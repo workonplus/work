@@ -3,6 +3,9 @@ package kr.or.kptu.work
 import java.io.File
 import java.io.IOException
 import java.net.URLEncoder
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.Base64
 
 /** 위젯 세션의 새로고침 토큰을 두는 곳. 기기에서는 KeystoreVault(Android Keystore 암호화), 시험에서는 메모리. */
 interface WidgetVault {
@@ -28,6 +31,8 @@ object WidgetRules {
 
     const val HANDOFF = "$SUPABASE/functions/v1/auth-handoff"
     const val TOKEN = "$SUPABASE/auth/v1/token?grant_type=refresh_token"
+    /** 구글 창에서 돌아온 코드를 앱이 만든 확인 값과 함께 내는 곳(웹 로그인 runtime-client.js와 같은 주소). */
+    const val TOKEN_CODE = "$SUPABASE/auth/v1/token?grant_type=pkce"
     const val LOGOUT = "$SUPABASE/auth/v1/logout?scope=local"
     const val CALENDAR_PREFIX = "$SUPABASE/functions/v1/google-calendar?action=events&timeMin="
     const val TASKS = "$SUPABASE/functions/v1/google-tasks?action=overview"
@@ -105,11 +110,27 @@ object WidgetRules {
         url.startsWith(WORKSPACE_PREFIX) && url.endsWith(WORKSPACE_SUFFIX) &&
             isUserId(url.substring(WORKSPACE_PREFIX.length, url.length - WORKSPACE_SUFFIX.length))
 
-    /** 단계 ①과 같은 로그인 주소(돌아올 주소가 같아 Supabase 허용 주소를 늘리지 않는다). */
-    val LOGIN_URL: String =
+    /**
+     * 구글 로그인 창 주소. 앱 안 웹 로그인(auth-service.js googleStart)과 같은 모양이다: 돌아올 화면이 같고(Supabase 허용 주소를 늘리지 않음),
+     * 주소에는 번호(lr)와 확인 값의 지문만 싣는다. 확인 값 자체는 싣지 않는다.
+     */
+    fun loginUrl(proof: LoginProof): String =
         "$SUPABASE/auth/v1/authorize?provider=google&redirect_to=" +
-            URLEncoder.encode(ShellRules.HOME + "native-callback.html?native=" + BuildConfig.LOGIN_RETURN, "UTF-8")
+            URLEncoder.encode(ShellRules.HOME + "native-callback.html?native=" + BuildConfig.LOGIN_RETURN + "&lr=" + proof.id, "UTF-8") +
+            "&code_challenge=" + proof.challenge + "&code_challenge_method=s256"
 
+    /** 위젯 로그인이 연 구글 창에서 돌아온 번호인가. 웹 로그인의 번호와 섞이지 않게 앞말을 붙인다. */
+    fun isLoginId(value: String?): Boolean = value != null && LOGIN_ID.matches(value)
+
+    /** 구글 창에서 돌아온 로그인 코드 모양(native-auth-bridge.js·runtime-client.js와 같음). */
+    fun isLoginCode(value: String?): Boolean = value != null && LOGIN_CODE.matches(value)
+
+    fun isVerifier(value: String?): Boolean = value != null && VERIFIER.matches(value)
+
+    const val LOGIN_ID_PREFIX = "widget-"
+    private val LOGIN_ID = Regex("^widget-[A-Za-z0-9_-]{22}$")
+    private val LOGIN_CODE = Regex("^[A-Za-z0-9-]{16,128}$")
+    private val VERIFIER = Regex("^[A-Za-z0-9_-]{43}$")
     private val HANDOFF_VALUE = Regex("^[A-Za-z0-9_-]{16,32768}$")
     private val UUID = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", RegexOption.IGNORE_CASE)
     private val ISO = Regex("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$")
@@ -125,7 +146,7 @@ object WidgetRules {
 
     /** 위젯이 보내도 되는 요청인지. 이 밖의 주소·방식은 보내지 않는다. */
     fun allowed(method: String, url: String): Boolean = PhotoLooksRules.allowed(method, url) || PhotoPeopleRules.allowed(method, url) || when (method) {
-        "POST" -> url == HANDOFF || url == TOKEN || url == LOGOUT || url == NOTES || url == TASK_CREATE || url == BASKET_FILES || url == LIBRARY_FILES ||
+        "POST" -> url == HANDOFF || url == TOKEN || url == TOKEN_CODE || url == LOGOUT || url == NOTES || url == TASK_CREATE || url == BASKET_FILES || url == LIBRARY_FILES ||
             url == PhotoWordsRules.URL || url == CLOUD_FILES || url == ShareSaveRules.URL || url == ShareSaveRules.LINK
         "GET" -> url == TASKS || url == FEATURES || isCalendarUrl(url) || isWorkspaceUrl(url) || PhotoWordsRules.isMineUrl(url) || ShareSaveRules.isFindUrl(url)
         else -> false
@@ -166,8 +187,14 @@ object WidgetLoginFlow {
 }
 
 /**
+ * 앱이 만든 확인 값에서 밖으로 나가도 되는 것: 번호(구글 창에서 돌아온 것을 알아봄)와 지문(SHA-256 base64url 43자).
+ * 확인 값 자체는 WidgetSession 메모리에만 있고 봉인·코드를 열 때 한 번 낸다.
+ */
+class LoginProof(val id: String, val challenge: String)
+
+/**
  * 위젯 전용 로그인 세션(같은 사용자의 두 번째 세션, 설계 2·3·5절).
- * - 새로고침 토큰: vault(암호화)에만. 접근 토큰: 메모리에만. 로그인 표시: 메모리에만, 10분·한 번.
+ * - 새로고침 토큰: vault(암호화)에만. 접근 토큰: 메모리에만. 로그인 표시·확인 값: 메모리에만, 10분·한 번.
  * - 토큰 갱신은 잠금 하나로 묶고, 새 토큰을 먼저 저장한 뒤 쓴다.
  * - 토큰·응답 본문은 어디에도 출력하지 않는다.
  */
@@ -193,11 +220,30 @@ class WidgetSession(
     private var access: String? = null
     private var accessUntil = 0L
     private var loginSince = 0L
+    private var loginId = ""
+    private var loginVerifier: String? = null
+    /** 앱이 꺼졌다 다시 떠서 시각만 이은 로그인(확인 값은 사라짐). */
+    private var loginResumed = false
 
     // ── 로그인 표시(설계 3절 1·3) ──
 
     fun beginLogin() {
-        synchronized(lock) { loginSince = now() }
+        synchronized(lock) {
+            dropProof()
+            loginSince = now()
+        }
+    }
+
+    /**
+     * 봉인을 부탁하거나 구글 창을 열기 직전에 새 확인 값을 만든다. 표시가 살아 있을 때만(아니면 null). 앞의 확인 값은 버려져 그것으로 시작한 로그인은 열리지 않는다.
+     */
+    fun newProof(): LoginProof? = synchronized(lock) {
+        if (!fresh(loginSince)) return null
+        val verifier = randomText(32)
+        loginResumed = false
+        loginVerifier = verifier
+        loginId = WidgetRules.LOGIN_ID_PREFIX + randomText(16)
+        LoginProof(loginId, fingerprint(verifier))
     }
 
     fun loginPending(): Boolean = synchronized(lock) { fresh(loginSince) }
@@ -205,16 +251,33 @@ class WidgetSession(
     /** 표시를 세운 시각(없으면 0). 화면 상태 저장(savedInstanceState)에 시각만 넣는다(비밀 아님, 폰 저장소에 쓰지 않음). */
     fun loginStartedAt(): Long = synchronized(lock) { if (fresh(loginSince)) loginSince else 0L }
 
-    /** 화면이 다시 만들어질 때 저장해 둔 시각을 잇는다. 10분이 지났거나 미래 시각이면 무시한다. */
+    /** 화면이 다시 만들어질 때 저장해 둔 시각을 잇는다. 10분이 지났거나 미래 시각이면 무시한다. 확인 값은 저장하지 않으므로 잇지 않는다. */
     fun resumeLogin(since: Long) {
-        synchronized(lock) { if (loginSince <= 0L && fresh(since)) loginSince = since }
+        synchronized(lock) {
+            if (loginSince <= 0L && fresh(since)) {
+                loginSince = since
+                loginResumed = true
+            }
+        }
     }
 
-    /** 표시가 살아 있으면 true를 돌려주고 지운다(한 번만). */
-    fun takeLogin(): Boolean = synchronized(lock) {
-        val ok = fresh(loginSince)
+    /** 표시와 확인 값을 지우고, 표시가 살아 있었으면 확인 값을 돌려준다(한 번만). 확인 값이 없으면 null — 그 로그인은 받지 않는다. */
+    fun takeLogin(): String? = synchronized(lock) {
+        val verifier = if (fresh(loginSince)) loginVerifier else null
         loginSince = 0L
-        ok
+        dropProof()
+        verifier
+    }
+
+    /** 구글 창에서 돌아온 번호가 지금 기다리는 로그인의 것인가. 앱이 다시 떠서 확인 값이 없는 때도 참이다(그 로그인을 끝내고 알리려고). */
+    fun expectsLogin(id: String?): Boolean = synchronized(lock) {
+        WidgetRules.isLoginId(id) && fresh(loginSince) && (loginResumed || id == loginId)
+    }
+
+    private fun dropProof() {
+        loginId = ""
+        loginVerifier = null
+        loginResumed = false
     }
 
     private fun fresh(since: Long): Boolean {
@@ -263,15 +326,15 @@ class WidgetSession(
     // ── handoff 받기(설계 3절 3·4) ──
 
     /** quiet: 앱이 저절로 만든 로그인(요청 4992) — 웹에 로그인한 사람과 같을 때만 받는다. */
-    fun consume(handoff: String, quiet: Boolean = false): Outcome<Unit> = synchronized(lock) {
-        if (!WidgetRules.isHandoff(handoff)) return Outcome.Failed("invalid_handoff")
+    fun consume(handoff: String, verifier: String, quiet: Boolean = false): Outcome<Unit> = synchronized(lock) {
+        if (!WidgetRules.isHandoff(handoff) || !WidgetRules.isVerifier(verifier)) return Outcome.Failed("invalid_handoff")
         val web = gate.state
         val res = try {
             send(
                 WidgetRequest(
                     "POST", WidgetRules.HANDOFF,
                     mapOf("Content-Type" to "application/json", "Origin" to WidgetRules.ORIGIN),
-                    "{\"action\":\"consume\",\"token\":" + ShellRules.jsonString(handoff) + "}",
+                    "{\"action\":\"consume\",\"token\":" + ShellRules.jsonString(handoff) + ",\"verifier\":" + ShellRules.jsonString(verifier) + "}",
                 ),
             )
         } catch (_: IOException) {
@@ -279,8 +342,33 @@ class WidgetSession(
             return Outcome.Failed("network")
         }
         if (res.status != 200) return Outcome.Failed("handoff_" + res.status)
-        val session = MiniJson.obj(MiniJson.obj(MiniJson.parse(res.body))?.get("session")) ?: return Outcome.Failed("handoff_body")
-        return when (val s = readSession(session, null)) {
+        val session = MiniJson.obj(MiniJson.obj(MiniJson.parse(res.body))?.get("session"))
+        return accept(session, web, quiet)
+    }
+
+    /** 구글 창에서 돌아온 코드를 확인 값과 함께 한 번 낸다. 짝이 맞지 않으면 서버(Auth)가 거절한다. 봉인은 쓰지 않는다. */
+    fun exchange(code: String, verifier: String): Outcome<Unit> = synchronized(lock) {
+        if (!WidgetRules.isLoginCode(code) || !WidgetRules.isVerifier(verifier)) return Outcome.Failed("invalid_code")
+        val web = gate.state
+        val res = try {
+            send(
+                WidgetRequest(
+                    "POST", WidgetRules.TOKEN_CODE,
+                    mapOf("apikey" to WidgetRules.PUBLIC_KEY, "Content-Type" to "application/json"),
+                    "{\"auth_code\":" + ShellRules.jsonString(code) + ",\"code_verifier\":" + ShellRules.jsonString(verifier) + "}",
+                ),
+            )
+        } catch (_: IOException) {
+            // 코드는 이미 쓰였을 수 있다. 다시 시도하지 않는다.
+            return Outcome.Failed("network")
+        }
+        if (res.status != 200) return Outcome.Failed("code_" + res.status)
+        return accept(MiniJson.obj(MiniJson.parse(res.body)), web, quiet = false)
+    }
+
+    /** 서버가 준 새 세션을 받는다(두 길 공통). web: 요청을 보내기 전의 웹 로그인. */
+    private fun accept(session: Map<String, Any?>?, web: AccountGate.State, quiet: Boolean): Outcome<Unit> {
+        return when (val s = session?.let { readSession(it, null) }) {
             null -> Outcome.Failed("handoff_body")
             else -> {
                 // 받는 사이 웹 로그인이 바뀌었거나 웹과 다른 사람이면 쓰지 않고 그 세션을 끝낸다.
@@ -1055,6 +1143,7 @@ class WidgetSession(
         val last = synchronized(lock) {
             userId()?.let(gate::turnOff)
             loginSince = 0L
+            dropProof()
             takeKeys()
         }
         endRemote(last)
@@ -1121,5 +1210,14 @@ class WidgetSession(
     companion object {
         const val LOGIN_WINDOW_MS = 10 * 60 * 1000L
         private const val VAULT_PREFIX = "v1\n"
+        private val random = SecureRandom()
+
+        private fun base64url(bytes: ByteArray): String = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+
+        private fun randomText(size: Int): String = base64url(ByteArray(size).also(random::nextBytes))
+
+        /** 확인 값의 지문: 서버(auth-handoff)와 Supabase Auth(s256)가 같은 셈을 한다. */
+        fun fingerprint(verifier: String): String =
+            base64url(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII)))
     }
 }
