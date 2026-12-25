@@ -194,7 +194,7 @@
   /* HABITAPPLY(확정 시안 docs/design/approved/habit-view.html): 습관 카드의 목표 대비 세 상태(덜함 파랑 · 알맞음 초록 · 넘침·모자람 노랑)와 습관 시트 작은 글자·칸.
      눈금 글자 9.5px·달력 칸 값 10px·설정 입력 16px(폰 확대 막기)·설정 −/+ 단추 32×28은 시안 값 그대로. */
   --ds-goal-under-bg:#e6edf4;--ds-goal-under-ink:#3d5a78;--ds-goal-ok-bg:#e3f1e6;--ds-goal-ok-ink:#2a6537;--ds-goal-over-bg:#f6ead2;--ds-goal-over-ink:#7a5410;
-  --ds-wear-cal-row:58px;--ds-wear-pane:min(34dvh,280px);--ds-habit-cal-row:38px;--ds-habit-note-dot:4px;--ds-habit-tick-text:9.5px;--ds-habit-cal-text:10px;--ds-habit-input-text:16px;--ds-habit-step-w:32px;--ds-habit-step-h:28px;--ds-habit-card-radius:6px;--ds-habit-panel-shadow:0 6px 24px rgb(0 0 0 / 20%);
+  --ds-wear-cal-row:58px;--ds-wear-cal-row-wide:96px;--ds-wear-pane:min(34dvh,280px);--ds-habit-cal-row:38px;--ds-habit-note-dot:4px;--ds-habit-tick-text:9.5px;--ds-habit-cal-text:10px;--ds-habit-input-text:16px;--ds-habit-step-w:32px;--ds-habit-step-h:28px;--ds-habit-card-radius:6px;--ds-habit-panel-shadow:0 6px 24px rgb(0 0 0 / 20%);
   /* UI-선택표시톤다운(명진 2026-10-28, docs/design-decisions.md '선택 표시 규칙'): 고른 메뉴·탭·전환·필터 = 연한 바탕 + 얇은 선(세로 메뉴·목록 줄은 왼쪽 --kptu-shadow-select, 가로 전환은 아래 2px 선(ui-standard.css ::before), 알약 칩은 테두리) + 보통 글자.
      꽉 칠한 주 색(--kptu-primary)은 [저장] 같은 누르는 주 버튼에만. 오늘 날짜는 칸 둘레 네모 선(--ds-today-line), 숫자는 강조 글자색(--ds-today-ink).
      선 색은 글자로 쓰는 강조색(--kptu-primary-text)이라 열 가지 색·밝은/어두운 화면 모두 연한 바탕 위에서 3:1 이상(tests/theme-contrast.test.mjs). */
