@@ -84,6 +84,28 @@ export async function finishScoped({r,result,body,areas,areaRows,title,allDay,st
   if(same())done(['Google 일정을 수정했습니다.',...notes].join(' '),event.calendarId,result.undo,r.epoch);
   return true;
 }
+// 수정 창 저장: 반복 일정이면 한 번 범위를 묻고 요청에 범위·규칙·읽은 판을 더한다. 반복이 아닌 일정에 반복을 넣는 저장도 여기서 채운다.
+// 반환: null(취소) | {error} | {} — 요청 번호는 창이 붙인다.
+export async function scopeForSave({current,rule,selected,body,anchor,whole}){
+  if(!whole){
+    if(body.target_calendar_id)return {error:'캘린더 옮기기와 반복 넣기는 따로 저장해 주세요.'};
+    Object.assign(body,{scope:'this',recurrence:rule},current.etag?{etag:current.etag}:{});
+    return {};
+  }
+  const calendarChanged=!!selected&&selected!==current.calendarId;
+  const scope=await askScope(anchor,{ruleChanged:rule!==undefined,calendarChanged,wholeOnly:!!current.series.master});
+  if(!scope)return null;
+  Object.assign(body,{scope},rule!==undefined?{recurrence:rule}:{},calendarChanged?{target_calendar_id:selected}:{},current.etag?{etag:current.etag}:{},current.series.etag?{series_etag:current.series.etag}:{});
+  return {};
+}
+// 끌어 옮기기: 요청에 범위·읽은 판·요청 번호를 더한다. 같은 옮기기를 다시 하면(답을 못 받았거나 중간에 멈춘 뒤) 같은 요청 번호라 서버가 이어서 마무리한다.
+// ids = 창이 쥔 '옮기기 → 요청 번호' 표. 반환: 그 표의 열쇠.
+export function scopeForMove({fresh,next,scope,body,ids}){
+  const key=JSON.stringify([fresh.id,fresh.calendarId,next,scope]);
+  if(!ids.has(key))ids.set(key,crypto.randomUUID());
+  Object.assign(body,{scope,request_id:ids.get(key)},fresh.etag?{etag:fresh.etag}:{},fresh.series.etag?{series_etag:fresh.series.etag}:{});
+  return key;
+}
 let seq=0;
 export function mountRepeat(host,{startDate=()=>'',onChange=()=>{}}={}){
   const id='calRepeat'+(++seq),doc=host.ownerDocument;
@@ -150,5 +172,7 @@ export function mountRepeat(host,{startDate=()=>'',onChange=()=>{}}={}){
     set({rule=null,text='',off=false}={}){initial=rule?{...rule}:null;keepText=!rule&&text?String(text):'';locked=!!off;options();fill(initial);freq.disabled=!!off;host.removeAttribute('data-hold');paint()},
     value,problem,draft:()=>JSON.stringify([freq.value,interval.value,pressed(),endKind.value,until.value,count.value]),
     refresh:paint,
+    // 연 일정으로 칸을 채운다. on = 규칙을 바꿀 수 있나(아니면 보이기만: 옛 서버·초대받은 일정·본 일정을 못 읽음).
+    show(e,on){const sr=e.series;host.removeAttribute('data-hold');this.set(on?{rule:sr?.rule||null,text:sr?.complex?sr.text:''}:{text:e.recurring?(sr?.text||'반복 일정'):'',off:true})},
   };
 }

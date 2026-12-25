@@ -11,8 +11,7 @@ import {word} from './brand/brand.mjs';
 import { eventFilesReady, sendEventFilesBehind } from './event-files.js'; // CAL-일정첨부: 새 일정도 같은 고르기 칸, 저장 뒤 뒤에서 올리기
 const CM_GOOGLE_DEFAULT='#4285f4';
 const CM_FALLBACK_EVENT_COLORS=['#a4bdfc','#7ae7bf','#dbadff','#ff887c','#fbd75b','#ffb878','#46d6db','#e1e1e1','#5484ed','#51b749','#dc2127'];
-// CAL-반복일정수정(요청 5206번): 새 일정에도 수정 창과 같은 '반복' 칸(calendar-repeat.js). 새 일정을 만들 때만 보낸다.
-// 부품은 첫 화면 뒤에 받아 두고(첫 화면 전에 받지 않는다), 받기 전 자리는 index.html의 같은 모양 한 줄이 잡고 있다.
+// 요청 5206번: 새 일정의 '반복' 칸(calendar-repeat.js, 늦게 받음).
 let cmRepeat=null;const cmRepeatReady=import('./calendar-repeat.js').then(mod=>{const host=document.querySelector('#eventRepeat');if(host)cmRepeat=mod.mountRepeat(host,{startDate:()=>document.querySelector('#eventStartDate')?.value||''})}).catch(()=>{});
 let cmEndLink=null,cmGoogle=null,cmSavePending=false,cmMode='event',cmProject='',cmProjectRows=[],cmFormEpoch=0,cmRequest=null,cmSaved=null;const cmAttempts=new Map();
 function cmHexRgb(hex){const h=String(hex||'').replace('#','');if(!/^[0-9a-f]{6}$/i.test(h))return null;return [parseInt(h.slice(0,2),16),parseInt(h.slice(2,4),16),parseInt(h.slice(4,6),16)]}
@@ -279,7 +278,6 @@ async function cmSaveGoogle(){
     }
     const destination=body.target_calendar_id||body.calendar_id;
     if(d?.partial_failure&&!d.moved)throw new Error(d.message||'일정 저장 결과를 확인하지 못했어요.');
-    // 방금 만든 반복 일정을 이어서 수정하면(전체) 시각이 바뀔 때 회차 id도 바뀐다 — 그때는 id가 달라도 된다.
     if(typeof d.event?.id!=='string'||!d.event.id||(body.event_id&&!body.scope&&d.event.id!==body.event_id)||d.event.calendarId!==destination)throw new Error('일정 저장 결과를 확인하지 못했어요.');
     if(d.partial_failure&&d.moved){
       cmSaved={kind:'event',record:d.event,body:null,unknown:false};let readFailed=false;
@@ -293,7 +291,7 @@ async function cmSaveGoogle(){
     // CAL-일정첨부: 새 일정이 만들어졌으니 고른 파일은 창을 닫은 뒤 뒤에서 그 일정에 올린다(일정 창과 같은 줄). 파일은 탭 메모리만.
     if(body.action==='create-event')cmEventMade(r,d.event);
     if(!await cmLinkProject(r)){if(cmClosed(r)){r.end();await cmFinishClosed(r,saved,body,{tried:r.linkFailed});return false}try{await window.__KPTU_RELOAD_GOOGLE_EVENTS__?.()}catch{}return false}
-    if(body.recurrence&&d.event.recurring!==true){cmStatus('일정은 저장했어요. 반복은 저장하지 못했어요. 일정을 열어 반복을 다시 넣어 주세요.',true);try{await window.__KPTU_RELOAD_GOOGLE_EVENTS__?.()}catch{}return false}
+    if(body.recurrence&&d.event.recurring!==true){cmStatus('일정은 저장했어요. 반복은 저장하지 못했어요.',true);try{await window.__KPTU_RELOAD_GOOGLE_EVENTS__?.()}catch{}return false}
     if(d.event.location!==body.location){cmStatus('일정은 저장했어요. 장소 저장은 확인하지 못했어요. 장소와 수정 입력은 유지했어요. 확인한 뒤 다시 저장해 주세요.',true);try{await window.__KPTU_RELOAD_GOOGLE_EVENTS__?.()}catch{}return false}
     const linked=!!cmSaved.areaRows?.length,unchanged=r.snapshot===cmSnapshot();if(unchanged){r.finished=true;cmSetBusy(false);button.textContent=label;cmCloseModal()}else cmStatus('보낸 내용은 저장했어요. 이후 수정한 내용은 아직 저장하지 않았어요.');
     try{await window.__KPTU_RELOAD_GOOGLE_EVENTS__?.()}catch{if(cmSameSession(r)&&unchanged&&r.seq+1===cmFormEpoch)cmToast('일정은 저장했습니다. 목록을 최신화해 주세요.');return true}

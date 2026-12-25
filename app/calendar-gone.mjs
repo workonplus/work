@@ -6,5 +6,5 @@ export const goneEventError = e => /Google Calendar 요청 실패 \((?:404|410)\
 // (살아 있는 일정은 시작·끝이 늘 있다).
 export const goneEvent = ev => ev?.status === 'cancelled' || !!(ev?.id && !ev.start && !ev.end);
 
-// CAL-반복일정수정(요청 5206번): 서버 답이 반복 범위를 아는 서버 것인가(옛 서버는 etag 칸이 없다 = 지금처럼 그 회차만).
+// 반복 범위를 아는 서버의 답인가(옛 서버는 etag 칸이 없다).
 export const seriesReady = ev => !!ev && Object.prototype.hasOwnProperty.call(ev, 'etag');

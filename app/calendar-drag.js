@@ -137,7 +137,7 @@ async function up(e){
   if(result.status==='stale'||result.status==='cancelled')return;
   if(result.status!=='saved'){if(result.text)toast(result.text);if(['changed','unknown'].includes(result.status))window.__KPTU_RELOAD_GOOGLE_EVENTS__?.()?.catch?.(()=>{});return}
   const after=original(result.event);
-  // CAL-반복일정수정: 이후 모두·전체로 옮긴 것은 서버가 준 되돌리기 표로 되돌린다(회차 id가 바뀌어 시간만 되돌릴 수 없다). 표가 없으면 [되돌리기]를 보이지 않는다.
+  // 이후 모두·전체: 서버가 준 표로 되돌린다.
   if(result.scope&&result.scope!=='this'){
     const text=result.scope==='following'?'옮김 · 이후 모두':'옮김 · 전체';
     if(!result.undo){toast(text);return}
