@@ -11,7 +11,8 @@ import {waitHtml, failHtml, emptyHtml} from './wait-state.js';
 //   S70-57 UI-검색창하나로: 옛 목록 위 찾기 줄([data-diary-lv-q])은 없앴고, 맨 위 칸 '하루 기록에서 찾기'(diary.js 등록)가 setQuery로 같은 걸러 내기를 쓴다.
 // - DAY-합치기(요청 4273): '오늘 한 일'은 하루 기록 글 그 자체다(따로 읽어 붙이던 '한 일만 있는 날' 줄은 없앴다).
 // - 기기 저장 없음: 펼친 달·찾기 글자·밀어 둔 줄은 메모리만, 고정·별표는 서버(일기 행 metadata).
-import {readDiaryList, readDiaryShortRows, setDiaryMark, diaryPhotos, diaryCover, photoElement, ownerScope} from './diary-data.js';
+import {readDiaryList, setDiaryMark, diaryPhotos, diaryCover, photoElement, ownerScope} from './diary-data.js';
+import {readDiaryShortRows} from './diary-tags-data.js';
 import {findFor} from './screen-find.js'; // S70-67 SEARCH-비슷한것찾기: 공용 판정
 import {buildDiaryList, rowText, dayLabel, diaryPinnedAt, diaryStarredAt, MARK_KEYS, withMark} from './diary-list-model.mjs';
 import {quickAct, freshRead} from './quick-act.js'; // UI-바로반영(이슈 3885)

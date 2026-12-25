@@ -1,9 +1,10 @@
-// 하루 기록 해시태그 화면 부품(2026-12-25 사용자 결정). 규칙은 diary-tags.mjs, 읽기는 diary-data.js(서버 app_diary_tag_words), 제안 목록은 ed-tag-suggest.js.
+// 하루 기록 해시태그 화면 부품(2026-12-25 사용자 결정). 규칙은 diary-tags.mjs, 읽기는 diary-tags-data.js(서버 app_diary_tag_words), 제안 목록은 ed-tag-suggest.js.
 // 이 모듈이 주인인 것: 찾기 글자(text)와 거기서 나온 거르기(on), 글에서 눌러 연 겹(frame), 태그 한 줄([data-diary-tag-bar]). 달력·목록 그리기는 그대로 diary.js·diary-list.js다.
 // - 거르기의 원본은 찾기 글자 하나다: 글 속 태그를 누르면 '#태그'를 찾기에 넣는 것과 같다. 그래서 어느 길로 와도 달력(그 날만 사진·점·바탕)과 목록(그 글만)이 같다.
 // - 글에서 눌러 열면 겹 하나를 얹는다: 뒤로가기·✕·같은 태그 다시 누르기 = 누르기 전 그날 그 자리. 거른 채로 다른 태그를 누르면 태그만 바뀐다(뒤로가기는 처음 그날).
 // - 날짜마다 든 태그는 한 번 읽어 이 탭 메모리에 두고(글은 받지 않음), 글이 바뀌면(stale) 다시 읽는다. 하루 기록이 잠긴 동안에는 화면이 열리지 않아 부르는 곳이 없다. 저장하는 것 없음.
-import {readDiaryTagWords, ownerScope} from './diary-data.js';
+import {ownerScope} from './diary-data.js';
+import {readDiaryTagWords} from './diary-tags-data.js';
 import {tagsInText, daysOfWords, tagGroupsOf, splitTagQuery, daysWithTags, diaryTagKey} from './diary-tags.mjs';
 import {tagSuggest} from './ed-tag-suggest.js';
 

@@ -42,7 +42,6 @@ export function matches(row, words) {
 const byDayDesc = (a, b) => String(b.journal_day).localeCompare(String(a.journal_day));
 // rows → {pinned:[행], months:[{key, label, count, rows, open}], total}. filter: 'all' | 'star'. opened: 사용자가 펼친(또는 접은) 달 {key: bool}.
 // find: 공용 비슷한 것 찾기 판정(screen-find.js findFor, S70-67)이 오면 그것으로 맞춘다(띄어쓰기·오타·초성·앞부분·비슷한 말·기간). 없으면 낱말 포함 그대로.
-// narrow: 태그로 모아 보는 중(맞는 줄만 온 목록이라 달을 모두 펼친다).
 export function buildDiaryList(rows, {filter = 'all', query = '', opened = {}, find = null, narrow = false} = {}) {
   const words = queryWords(query);
   const hit = find && !find.empty

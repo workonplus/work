@@ -471,7 +471,7 @@ function followWindowHead(root) {
 // tabMoves: true leaves Tab / Shift+Tab to the page (the focus goes to the next box — a table cell is left and saved). Default false (indent).
 // records: NRI2 조직 노트(요청 4088) — {org:true}이면 '/' › 날짜 줄과 addRecordLine()(맨 위 [+ 기록])이 날짜 줄을 넣는다. 날짜 칩을 바꾸면 그 줄이
 //   날짜 순서 자리로 옮겨 간다(record-line-model.mjs). 없으면(다른 노트·다른 화면) 날짜 줄을 새로 만드는 길이 없다.
-// typed: 치는 글자로 여는 작은 목록 부품 하나(ed-tag-suggest.js 모양, 하루 기록 '#태그'). noteLinks('[[')가 없는 곳만 — 같은 자리·같은 글쇠 차례를 쓴다.
+// typed: noteLinks 자리에 끼우는 목록 부품(ed-tag-suggest.js)
 export async function createDocEditor({host, value = null, onChange = null, label = '본문', placeholder = '', head = null, lead = null, photos = null, files = null, onFiles = null, onBox = null, shortcuts = false, lineWidth = false, blocks = null, slash = shortcuts, noteLinks = null, calendar = false, tasks = null, forms = null, pictures = null, tools: showTools = true, only = null, tabMoves = false, records = null, typed = null} = {}) {
   const pm = await loadEditorLib();
   // (묶음 단추·⋯ 는 안에 보일 단추가 있을 때만 서므로 only 와 상관없이 둔다.)
