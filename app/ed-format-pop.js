@@ -4,7 +4,7 @@
 import {FORMAT_BUTTONS, QUOTE_BUTTON, highlightChoices, colorChoices, nextIndex, tipText} from './ed-format-model.mjs';
 import {isWide, onViewportChange, visibleRoom} from './anchored-popup.js';
 import {pickBarSpot, pinBarTop} from './select-bar-place-model.mjs';
-// 손가락 기기(폰·펼친 폴드, 요청 #5213)도 같은 창·같은 단추·같은 색 목록이고, 다른 것은 셋뿐이다:
+// 손가락 기기(폰·펼친 폴드, 요청 5213번)도 같은 창·같은 단추·같은 색 목록이고, 다른 것은 셋뿐이다:
 // - 자리: 고른 글 아래(손잡이 자리 띄움) → 위(폰 자체 선택 메뉴 자리 띄움) → 하단바·자판 바로 위. 읽기 막대와 같은 자리 계산(select-bar-place-model.mjs).
 // - 때: 고른 글이 바뀌는 동안(손잡이 끌기)과 손가락이 글에 닿아 있는 동안은 숨고, 멈춘 뒤 한 번 뜬다.
 // - 누르는 사이 폰이 고른 글을 풀어도 뜰 때 받아 둔 자리(saved)에 적용한다(읽기 막대 text-select-bar.js와 같은 방식). [인용]도 이 줄 안에 있다.

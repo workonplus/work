@@ -3539,7 +3539,7 @@ export async function createDocEditor({host, value = null, onChange = null, labe
   // Shown while letters are chosen in the focused text and no press is held; placed right under the last chosen letter (a phone leaves
   // room for its selection handles), above the first one when there is no room below (the phone's bottom bar). Esc or the phone's
   // back closes it for that choice; choosing other letters brings it back. A right click pins it at the pointer for that choice.
-  // A finger (phone, unfolded fold, 요청 #5213): [인용] is in the format row (ed-format-pop.js); this menu is left only where that row is not (코드 칸).
+  // A finger (phone, unfolded fold, 요청 5213번): [인용] is in the format row (ed-format-pop.js); this menu is left only where that row is not (코드 칸).
   let quoteShut = null, quoteAt = null;
   const quoteKey = st => `${st.selection.from}:${st.selection.to}`;
   function placeQuoteMenu() {
