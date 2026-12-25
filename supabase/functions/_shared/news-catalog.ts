@@ -45,7 +45,9 @@ export const NEWS_REGIONS: readonly NewsRegion[] = Object.freeze(["domestic", "o
 export const NEWS_PRESS_REGIONS: readonly string[] = Object.freeze(["domestic", "opinion", "foreign"]);
 export const isNewsTopicRegion = (region: unknown): boolean => typeof region === "string" && region !== "" && !NEWS_PRESS_REGIONS.includes(region);
 export const NEWS_TOPIC_REGIONS: readonly NewsRegion[] = Object.freeze(NEWS_REGIONS.filter(isNewsTopicRegion));
-export type NewsSource = OutsideSource & { region: NewsRegion; paid?: boolean; take?: "all" | "keywords"; on?: true; linkOut?: true; httpsLinks?: true;
+// style(옷장 스타일, 설계 docs/design/wardrobe-style.md 3절): 옷차림 글이 나오는 매체 — 옷장 스타일 재료로 읽는다. only: "style" = 옷차림 글(style-read.ts)만 받는다.
+//   brief = 본문을 두지 않는 매체: 제목·주소·날과 피드 소개 앞 BRIEF_SUMMARY_CHARS자까지만 저장한다(news-feed runMedia).
+export type NewsSource = OutsideSource & { style?: true; only?: "style"; brief?: true; region: NewsRegion; paid?: boolean; take?: "all" | "keywords"; on?: true; linkOut?: true; httpsLinks?: true;
   beat?: "labor" | "tech" | "football" | "leisure"; daily?: number; sections?: readonly ("society" | "politics" | "economy" | "mixed" | "opinion")[]; mixedAs?: "society" | "politics" | "economy";
   // S70-17b NEWS-제목꼭얻기: 같은 기사 알아보기(공유·모바일·amp 주소처럼 모양이 달라도 기사 번호가 같으면 같은 기사). _shared/same-article.ts가 쓴다.
   // site = 그 매체 주소의 도메인(그 도메인과 하위 도메인만 본다), ref = 주소 → 기사 번호(모르면 null).
@@ -364,22 +366,22 @@ export const NEWS_CATALOG: readonly NewsSource[] = Object.freeze([
   //   규칙은 앞 주제 묶음과 같다: take 'all'·기본 켬·extract:false(글 쪽은 수집 때 읽지 않음), 외국어는 제목·소개만 한국어로, daily = 하루 새로 받는 글 수 상한.
   //   region life·culture·history는 beat "leisure"(거르지 않고 받음·등급 3·분야 칸 비움). 추천 재료는 업무 묶음과 따로 읽는다(read-rank.ts READS_LEISURE_KEYS).
   // 취미·생활(식물·요리·인테리어·남성 패션) — region "life"
-  { key: "news-gqkorea", name: "GQ 코리아", group: "movement", region: "life", beat: "leisure", lang: "ko", mode: "rss", take: "all", on: true, daily: 4,
+  { key: "news-gqkorea", style: true, name: "GQ 코리아", group: "movement", region: "life", beat: "leisure", lang: "ko", mode: "rss", take: "all", on: true, daily: 4,
     // 남성 패션·라이프스타일 매거진 RSS [사실, 12/04: 10건·전문 9, 최근 3일 10건].
     extract: false, lists: ["https://www.gqkorea.co.kr/feed/"], hosts: ["www.gqkorea.co.kr", "gqkorea.co.kr"], kindOf: article },
-  { key: "news-putthison", name: "Put This On", group: "foreign", region: "life", beat: "leisure", lang: "en", mode: "rss", take: "all", on: true, daily: 2,
+  { key: "news-putthison", style: true, name: "Put This On", group: "foreign", region: "life", beat: "leisure", lang: "en", mode: "rss", take: "all", on: true, daily: 2,
     // 클래식 남성복 블로그 RSS [사실, 12/04: 10건·전문, 최근 30일 9건].
     extract: false, lists: ["https://www.putthison.com/rss"], hosts: ["www.putthison.com", "putthison.com"], kindOf: article },
-  { key: "news-permanentstyle", name: "Permanent Style", group: "foreign", region: "life", beat: "leisure", lang: "en", mode: "rss", take: "all", on: true, daily: 3,
+  { key: "news-permanentstyle", style: true, name: "Permanent Style", group: "foreign", region: "life", beat: "leisure", lang: "en", mode: "rss", take: "all", on: true, daily: 3,
     // 남성 스타일·테일러링 RSS [사실, 12/04: 10건·전문, 최근 30일 10건].
     extract: false, lists: ["https://www.permanentstyle.com/feed"], hosts: ["www.permanentstyle.com", "permanentstyle.com"], kindOf: article },
-  { key: "news-heddels", name: "Heddels", group: "foreign", region: "life", beat: "leisure", lang: "en", mode: "rss", take: "all", on: true, daily: 3,
+  { key: "news-heddels", style: true, name: "Heddels", group: "foreign", region: "life", beat: "leisure", lang: "en", mode: "rss", take: "all", on: true, daily: 3,
     // 데님·워크웨어 매체 RSS [사실, 12/04: 10건, 최근 30일 10건].
     extract: false, lists: ["https://www.heddels.com/feed/"], hosts: ["www.heddels.com", "heddels.com"], kindOf: article },
-  { key: "news-ivystyle", name: "Ivy Style", group: "foreign", region: "life", beat: "leisure", lang: "en", mode: "rss", take: "all", on: true, daily: 2,
+  { key: "news-ivystyle", style: true, name: "Ivy Style", group: "foreign", region: "life", beat: "leisure", lang: "en", mode: "rss", take: "all", on: true, daily: 2,
     // 아이비·프레피 스타일 블로그 RSS [사실, 12/04: 8건, 최근 30일 6건].
     extract: false, lists: ["https://www.ivy-style.com/feed"], hosts: ["www.ivy-style.com", "ivy-style.com"], kindOf: article },
-  { key: "news-dieworkwear", name: "Die, Workwear!", group: "foreign", region: "life", beat: "leisure", lang: "en", mode: "rss", take: "all", on: true, daily: 2,
+  { key: "news-dieworkwear", style: true, name: "Die, Workwear!", group: "foreign", region: "life", beat: "leisure", lang: "en", mode: "rss", take: "all", on: true, daily: 2,
     // 남성복·워크웨어 블로그 RSS [사실, 12/04: 10건, 최근 30일 2건 — 글이 드묾]. 글 링크 호스트 하나가 다른 주소(oxs…myftpupload.com)로 적힌 줄은 허용 호스트 밖이라 받지 않는다..
     extract: false, lists: ["https://dieworkwear.com/feed/"], hosts: ["dieworkwear.com"], kindOf: article },
   { key: "news-dezeen-interiors", name: "Dezeen 인테리어", group: "foreign", region: "life", beat: "leisure", lang: "en", mode: "rss", take: "all", on: true, daily: 3,
@@ -497,19 +499,19 @@ export const NEWS_CATALOG: readonly NewsSource[] = Object.freeze([
   // ---- 한국어 매체 더하기(READ-한국어매체, 사용자 2026-12-05 "한국어 매체도 좀 더 찾아봐"). 확인: 원문 점검(12/05 1~3차, 운영과 같은 robots 판정) — 열리고 robots 허용·최근 글 있는 곳만. 뺀 곳·까닭은 docs/design/news-clipping.md 3.6절.
   //   규칙은 앞 큐레이션 묶음과 같다(beat leisure·take all·기본 켬·extract:false). 한국어라 제목·소개 번역을 부르지 않는다(lang ko).
   // 취미·생활 — region "life"
-  { key: "news-vogue-kr", name: "보그 코리아", group: "movement", region: "life", beat: "leisure", lang: "ko", mode: "rss", take: "all", on: true, daily: 3,
+  { key: "news-vogue-kr", style: true, name: "보그 코리아", group: "movement", region: "life", beat: "leisure", lang: "ko", mode: "rss", take: "all", on: true, daily: 3,
     // 패션·뷰티·라이프스타일 매거진 RSS [사실, 12/05 러너 확인: 10건·전문 10, 최근 3일 10건]. 한국어라 제목 번역 없음.
     extract: false, lists: ["https://www.vogue.co.kr/feed/"], hosts: ["www.vogue.co.kr", "vogue.co.kr"], kindOf: article },
-  { key: "news-wkorea", name: "W 코리아", group: "movement", region: "life", beat: "leisure", lang: "ko", mode: "rss", take: "all", on: true, daily: 3,
+  { key: "news-wkorea", style: true, name: "W 코리아", group: "movement", region: "life", beat: "leisure", lang: "ko", mode: "rss", take: "all", on: true, daily: 3,
     // 패션·문화·인테리어 매거진 RSS [사실, 12/05 러너 확인: 10건·전문 10, 최근 3일 10건]. 한국어라 제목 번역 없음.
     extract: false, lists: ["https://www.wkorea.com/feed/"], hosts: ["www.wkorea.com", "wkorea.com"], kindOf: article },
-  { key: "news-allurekorea", name: "얼루어 코리아", group: "movement", region: "life", beat: "leisure", lang: "ko", mode: "rss", take: "all", on: true, daily: 2,
+  { key: "news-allurekorea", style: true, name: "얼루어 코리아", group: "movement", region: "life", beat: "leisure", lang: "ko", mode: "rss", take: "all", on: true, daily: 2,
     // 뷰티·라이프스타일 매거진 RSS [사실, 12/05 러너 확인: 10건·전문 10, 최근 3일 10건]. 한국어라 제목 번역 없음.
     extract: false, lists: ["https://www.allurekorea.com/feed/"], hosts: ["www.allurekorea.com", "allurekorea.com"], kindOf: article },
   { key: "news-maisonkorea", name: "메종 코리아", group: "movement", region: "life", beat: "leisure", lang: "ko", mode: "rss", take: "all", on: true, daily: 3,
     // 인테리어·미술·디자인 매거진 RSS [사실, 12/05 러너 확인: 12건·전문 12, 최근 3일 4건, 경로 인테리어·미술디자인·스타일]. 한국어라 제목 번역 없음.
     extract: false, lists: ["https://www.maisonkorea.com/feed/"], hosts: ["www.maisonkorea.com", "maisonkorea.com"], kindOf: article },
-  { key: "news-noblesse", name: "노블레스", group: "movement", region: "life", beat: "leisure", lang: "ko", mode: "rss", take: "all", on: true, daily: 2,
+  { key: "news-noblesse", style: true, name: "노블레스", group: "movement", region: "life", beat: "leisure", lang: "ko", mode: "rss", take: "all", on: true, daily: 2,
     // 라이프스타일·시계·미식·여행 매거진 RSS [사실, 12/05 러너 확인: 10건·전문 10, 최근 3일 9건]. 한국어라 제목 번역 없음.
     extract: false, lists: ["https://noblesse.com/feed/"], hosts: ["noblesse.com", "www.noblesse.com"], kindOf: article },
   // 책·문화 — region "culture"
@@ -528,9 +530,29 @@ export const NEWS_CATALOG: readonly NewsSource[] = Object.freeze([
   { key: "news-segye-culture", name: "세계일보 문화", group: "movement", region: "culture", beat: "leisure", lang: "ko", mode: "rss", take: "all", on: true, daily: 2,
     // 문화 섹션 RSS [사실, 12/05 러너 확인: 20건, 최근 3일 20건]. 한국어라 제목 번역 없음.
     extract: false, lists: ["https://www.segye.com/Articles/RSSList/segye_culture.xml"], hosts: ["www.segye.com", "segye.com"], kindOf: article },
+  // ---- 옷차림 글(옷장 스타일, 설계 docs/design/wardrobe-style.md 3절 — 매체마다 robots·이용 조건·주기 표). 피드가 열리는 것은 2026-12-25 웹 읽기 도구로 확인 [사실],
+  //   운영 수집기에서 열리는지는 배포 뒤 probe로 본다. 옷차림 글만 받고(only) 본문은 두지 않는다(brief). 묶음은 '취미·생활' 그대로(새 묶음 없음).
+  { key: "news-esquire-kr", name: "에스콰이어 코리아", group: "movement", region: "life", beat: "leisure", lang: "ko", mode: "rss", take: "all", on: true, daily: 2, style: true, only: "style", brief: true,
+    // 남성 잡지, 주 65개 가운데 패션 18개쯤. RSS 안내: 개인 구독 이용.
+    extract: false, lists: ["https://www.esquirekorea.co.kr/rss?days=7"], hosts: ["www.esquirekorea.co.kr", "esquirekorea.co.kr"], kindOf: article },
+  { key: "news-the-edit", name: "디에디트", group: "movement", region: "life", beat: "leisure", lang: "ko", mode: "rss", take: "all", on: true, daily: 1, style: true, only: "style", brief: true,
+    // 생활 매거진, 주 4~5개.
+    extract: false, lists: ["https://the-edit.co.kr/feed"], hosts: ["the-edit.co.kr", "www.the-edit.co.kr"], kindOf: article },
+  { key: "news-arena-kr", name: "아레나 코리아", group: "movement", region: "life", beat: "leisure", lang: "ko", mode: "rss", take: "all", on: true, daily: 1, style: true, only: "style", brief: true,
+    // 남성 잡지, 주 25개쯤(화보 제목이 많음).
+    extract: false, lists: ["https://www.arenakorea.com/rss/allArticle.xml"], hosts: ["www.arenakorea.com", "arenakorea.com"], kindOf: article },
+  { key: "news-bazaar-kr", name: "하퍼스 바자 코리아", group: "movement", region: "life", beat: "leisure", lang: "ko", mode: "rss", take: "all", on: true, daily: 2, style: true, only: "style", brief: true,
+    // 패션 잡지, 주 72개쯤. RSS 안내: 개인 구독 이용.
+    extract: false, lists: ["https://www.harpersbazaar.co.kr/rss?days=7"], hosts: ["www.harpersbazaar.co.kr", "harpersbazaar.co.kr"], kindOf: article },
+  { key: "news-elle-kr", name: "엘르 코리아", group: "movement", region: "life", beat: "leisure", lang: "ko", mode: "rss", take: "all", on: true, daily: 2, style: true, only: "style", brief: true,
+    // 패션 잡지, 주 62개쯤. 글 링크가 절대 주소인지는 못 봄 [추정] — 0건이면 probe의 raw·listed부터 본다.
+    extract: false, lists: ["https://www.elle.co.kr/rss?days=7"], hosts: ["www.elle.co.kr", "elle.co.kr"], kindOf: article },
 ] as NewsSource[]);
 
 export const NEWS_SOURCE_KEYS: readonly string[] = Object.freeze(NEWS_CATALOG.map((s) => s.key));
+// 옷장 스타일 재료로 읽는 매체 키.
+export const STYLE_SOURCE_KEYS: readonly string[] = Object.freeze(NEWS_CATALOG.filter((s) => s.style === true).map((s) => s.key));
+export const BRIEF_SUMMARY_CHARS = 200;
 // 주제 묶음 매체 키(카탈로그 차례, 중복 없음). catalog를 넘기면 그 목록에서 같은 규칙으로 고른다(시험·소급 스크립트).
 export function newsTopicKeys(catalog: readonly { key: string; region: string }[] = NEWS_CATALOG): string[] {
   return [...new Set(catalog.filter((s) => isNewsTopicRegion(s.region)).map((s) => s.key))];

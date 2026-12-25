@@ -36,7 +36,7 @@
 import { readerUserAgent } from "../_shared/reader-headers.ts";
 import { isDelegatedToken } from "../_shared/delegated-token-guard.mjs";
 import { allowedUrl } from "../_shared/outside-catalog.ts";
-import { matchedKeywords, NEWS_CATALOG, newsSourceByKey, OPEN_ARTICLE_KEY, OPEN_ARTICLE_RULE, publicNewsCatalog, type NewsSource } from "../_shared/news-catalog.ts";
+import { BRIEF_SUMMARY_CHARS, matchedKeywords, NEWS_CATALOG, newsSourceByKey, OPEN_ARTICLE_KEY, OPEN_ARTICLE_RULE, publicNewsCatalog, type NewsSource } from "../_shared/news-catalog.ts";
 import { ACCEPT_FEED, ACCEPT_HTML, cleanArticleUrl, makeFeedReader, openArticleUrl, PERSON_FETCH_TIMEOUT_MS, urlKey, type FeedLog, type FeedReader } from "../_shared/feed-fetch.ts";
 import { aiConfigFrom, callOpenAi, outputText, tokenCount, type Env } from "../_shared/openai-responses.ts";
 import { FUNCTION_FEATURES, recordAiUsageEvent } from "../_shared/ai-features.mjs";
@@ -515,6 +515,8 @@ async function fillArticle(db: Db, reader: FeedReader, ai: AiDeps, article: Row,
     }
     return "ok";
   }
+  // 본문을 두지 않는 매체(brief): 누가 부르든(수집·다시 뽑기·사람이 연 읽기·원문 다시 가져오기) 글 쪽을 읽지도 저장하지도 않는다 — 화면은 원문으로 보낸다.
+  if (article.lane === "media" && newsSourceByKey(article.source_key)?.brief) return "original_only";
   const got = await reader.get(url, ACCEPT_HTML);
   if (!got.ok && opts.betterThan !== undefined) return "same";
   if (!got.ok) {
@@ -793,7 +795,9 @@ async function runMedia(db: Db, readers: Readers, ai: AiDeps, source: NewsSource
       const title = newsTitle(it.title, source.name);
       const content = { lane: "media" as const, url: clean, url_key: urlKey(clean), title, title_key: titleKey(title),
         lang: source.lang, publisher: source.name, source_key: source.key, published_at: it.published_at, fetched_at: nowIso, state: "ok" as const,
-        summary: oneLineLead(lead), body: full ?? (lead ? cut(lead, 1200) : null), body_kind: full ? "full" as const : lead ? "lead" as const : null };
+        // brief 매체(옷차림 글)는 본문을 두지 않는다: 피드가 전문을 실어도 소개 앞 200자까지만.
+        summary: source.brief ? oneLineLead(lead && cut(lead, BRIEF_SUMMARY_CHARS)) : oneLineLead(lead),
+        body: source.brief ? null : full ?? (lead ? cut(lead, 1200) : null), body_kind: source.brief ? null : full ? "full" as const : lead ? "lead" as const : null };
       let kept = false;
       for (const w of ws) {
         const kws = keywordHits(`${it.title}\n${it.summary ?? ""}`, wordsByWs.get(w) ?? []);

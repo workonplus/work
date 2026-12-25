@@ -47,6 +47,7 @@ export const AI_ASSIST_KIND_FEATURES = Object.freeze({
   home_day_picks: 'other',        // 홈 하루 채우기
   meal_photo: 'other',            // 꾸준히 식사 사진 → 음식 줄(HAB-식사음주)
   wear_photo: 'other',            // 옷장 입은 옷 사진 → 내 옷 번호(요청 #5186)
+  wardrobe_style: 'other',        // 옷장 스타일: 이번 주 입는 법·살 것·글 한 줄(일주일에 한 번)
   meal_parse: 'other',            // 꾸준히 식사 붙여 넣은 글 → 음식 줄(MEALPASTE3)
 });
 

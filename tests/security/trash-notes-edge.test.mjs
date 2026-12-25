@@ -58,6 +58,8 @@ const CLASSIFIED = {
   'document-actions/brief-note.mjs': 'user-token',
   // 옷장 시트(요청 #4756): 그림 보기 전에 그 옷 노트의 시트 이음 칸만 로그인 토큰으로 읽는다(서버 키 없음, 쓰기 없음) — 휴지통에 간 옷의 그림은 안 보인다
   'wardrobe-sheet/handler.ts': 'user-token',
+  // 옷장 스타일: 옷 노트의 제목·칸·입은 날만 로그인 토큰으로 읽는다(본문·첨부 없음, 서버 키 없음, 노트 쓰기 없음) — 휴지통에 간 옷은 재료에 안 들어간다
+  'ai-assist/wardrobe-style.ts': 'user-token',
   // 보드 링크 공유: 보드에 붙은 노트의 머리 칸(제목·종류·자리·첨부 종류)만 로그인 토큰으로 읽는다(본문 칸 없음, 서버 키로는 노트를 읽지 않음 —
   // tests/security/board-share.test.mjs가 지킨다). 휴지통 숨김 정책이 그대로 거르고, 사본 짓기도 deleted_at이 찬 노트를 뺀다
   'share-page-media/index.ts': 'user-token',
@@ -106,6 +108,7 @@ test('일부러 거르지 않는 곳과 사용자 토큰 곳은 서버 키로 ap
   assert.doesNotMatch(src('_shared/basket-file-origin.ts'), /deleted_at/);
   assert.doesNotMatch(src('ai-assist/handler.ts'), /SERVICE_ROLE/i);
   assert.doesNotMatch(src('ai-assist/index.ts'), /SERVICE_ROLE/i);
+  assert.doesNotMatch(src('ai-assist/wardrobe-style.ts'), /SERVICE_ROLE/i);
   for (const file of ['basket-files/ocr.ts', 'basket-files/photo.ts', 'basket-files/note-delete.ts']) {
     assert.doesNotMatch(src(file), /admin\.from\("app_notes"\)/, `${file}: 서버 키(admin)로 읽으면 deleted_at을 걸러야 한다`);
   }

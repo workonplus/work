@@ -25,14 +25,11 @@ const migrationKeys = () => {
   return [...list.matchAll(/'(news-[a-z0-9-]+)'/g)].map(m => m[1]);
 };
 
-test('topic list in the migration equals the catalog topic sources (new migration needed when the catalog changes)', () => {
-  const catalog = catalogTopicKeys(), fixed = migrationKeys();
-  assert.ok(catalog.length >= 66, 'catalog regex found the topic sources');
-  assert.equal(new Set(fixed).size, fixed.length, 'no duplicate keys');
-  assert.deepEqual([...fixed].sort(), [...catalog].sort(),
-    '카탈로그의 주제 묶음 매체(life·culture·history·football·tech)가 바뀌었다 → app_news_prune 목록을 다시 만드는 새 migration이 필요하다');
-  for (const k of fixed) assert.match(k, /^news-[a-z0-9][a-z0-9-]{1,34}$/);
-  assert.match(pair['summary.md'], new RegExp(catalog.length + '곳'));
+test('topic list in the migration is still all catalog topic sources of that time (the latest list is checked by news-topic-retention-style.test.mjs)', () => {
+  const catalog = new Set(catalogTopicKeys()), fixed = migrationKeys();
+  assert.equal(fixed.length, 66); assert.equal(new Set(fixed).size, 66, 'no duplicate keys');
+  for (const k of fixed) { assert.match(k, /^news-[a-z0-9][a-z0-9-]{1,34}$/); assert.ok(catalog.has(k), k); }
+  assert.match(pair['summary.md'], /66곳/);
 });
 
 test('function: only the topic source list grows compared with the 20261207120000 version', () => {
