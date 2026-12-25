@@ -786,7 +786,8 @@
     });
     // NAV-지금칸보이기(생활 하위 줄이 여섯으로 늘며 드러남): PC·폴드 왼쪽 메뉴가 화면보다 길어 굴러갈 때(낮은 창·하위 줄이 많은 칸) 지금 칸 줄이 창 밖이면
     // 메뉴 칸 안에서만 굴려 보이게 한다(페이지는 굴리지 않는다). 보이는 줄은 건드리지 않아, 사람이 굴려 둔 자리가 화면을 바꿀 때마다 튀지 않는다.
-    {const nav=document.querySelector('.app-nav'),row=nav?.querySelector(':is(.nav-sub-btn,.nav-btn)[aria-current]');
+    // 폰 틀(760px까지, topbar-actions.css)에는 이 메뉴가 없으므로 재지 않는다 — 높이를 물으면 화면을 옮길 때마다 문서 전체의 모양 계산·배치를 앞당겨 한 번 더 했다.
+    if(!window.matchMedia?.('(max-width:760px)').matches){const nav=document.querySelector('.app-nav'),row=nav?.querySelector(':is(.nav-sub-btn,.nav-btn)[aria-current]');
       if(nav&&row&&nav.scrollHeight>nav.clientHeight+1){const n=nav.getBoundingClientRect(),c=row.getBoundingClientRect();
         if(c.height&&c.top<n.top)nav.scrollTop+=c.top-n.top-8;else if(c.height&&c.bottom>n.bottom)nav.scrollTop+=c.bottom-n.bottom+8;}}
     // UI-모바일메뉴순서: the phone bottom tabs are marked in one place (mobile-tab-selection.mjs): exactly one is current —

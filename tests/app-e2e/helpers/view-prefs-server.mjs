@@ -18,7 +18,12 @@ export async function installViewPrefsServer(page,initial=null,{missingColumn=fa
     if(method==='GET-boot'){if(state.failRead)return {status:200,rows:[{}]};state.reads++;return {status:200,rows:[{view_prefs:served()}]}}
     if(method==='GET'){state.reads++;return state.failRead?{status:500,rows:{}}:{status:200,rows:[{view_prefs:served()}]}}
     // 잊지 말기 숫자 '새 것만': 홈 숫자를 셀 때 본 기록 한 칸만 다시 읽는다(forget-seen.js readSeenFresh, select=seen:view_prefs->forget_seen).
-    if(method==='GET-seen'){state.seenReads=(state.seenReads||0)+1;return state.failRead?{status:500,rows:{}}:{status:200,rows:[{seen:served()?.forget_seen??null}]}}
+    //   seenHold(약속)이 있으면 물은 때의 값을 정해 두고 답만 늦춘다(느린 서버 흉내, 이슈 #5218). seenAnswers = 답을 보낸 수.
+    if(method==='GET-seen'){
+      state.seenReads=(state.seenReads||0)+1;
+      const answer=state.failRead?{status:500,rows:{}}:{status:200,rows:[{seen:served()?.forget_seen??null}]},send=()=>{state.seenAnswers=(state.seenAnswers||0)+1;return answer};
+      return state.seenHold?state.seenHold.then(send):send();
+    }
     if(state.failWrite)return {status:500,rows:{}};
     // 서버 검사가 모르는 색(DB 적용 전)을 흉내 낸다: 값 검사 위반은 400.
     if(state.denyThemes.includes(body.view_prefs?.theme))return {status:400,rows:{code:'23514',message:'violates check constraint app_profiles_view_prefs_check'}};

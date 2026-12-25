@@ -40,7 +40,7 @@ export function mountHomeSummary({root, rt = window.KPTURuntime}) {
     const family = await familyRows();
     const upcoming = await upcomingRead, waiting = await waitingRead, seenThen = await seenRead;
     // 본 기록은 재료를 다 받은 뒤 맨 나중에 본다: 읽는 사이에 잊지 말기 목록을 열어 보면(forget-list.js markForgetSeen) 앞서 읽어 둔 본 기록이
-    // 낡아, 늦게 끝난 이 셈이 목록이 내린 숫자를 옛 숫자로 다시 덮었다(이슈 #5218).
+    // 낡아, 늦게 끝난 이 셈이 목록이 내린 숫자를 옛 숫자로 다시 덮었다(이슈 5218번).
     await parts.catch(() => {});
     const seen = newerSeen(seenThen, seenValue(rt));
     const count = await readForgetCount(rt, {parts, family, upcoming, waiting, seen});

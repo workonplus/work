@@ -1402,7 +1402,7 @@ function paintPaneTopNow(p) {
   if (!two()) { top.hidden = true; top.innerHTML = ''; if (pt) { pt.hidden = true; pt.innerHTML = ''; } return; }
   top.hidden = false;
   const fold = !WIDE.matches, i = idxOf(p);
-  // 같은 단추는 그대로 두고 바뀐 곳만 고친다(patchHtml). 통째로 갈아 끼우면 다른 칸 목록이 늦게 와 다시 그릴 때 칸 머리 단추의 키보드 초점과 펼친 정렬 고르기가 사라졌다(이슈 #5218).
+  // 같은 단추는 그대로 두고 바뀐 곳만 고친다(patchHtml). 통째로 갈아 끼우면 다른 칸 목록이 늦게 와 다시 그릴 때 칸 머리 단추의 키보드 초점과 펼친 정렬 고르기가 사라졌다(이슈 5218번).
   patchHtml(top, (fold ? `<button type="button" class="icon-btn fx-pdrop" data-fx-pdrop aria-expanded="${p.drop}" aria-label="${side(i)} 칸 폴더 나무">${treeIconHtml('folder', {open: p.drop, className: 'ft-ico'})}</button>` : '')
     + paneSrcHtml(p, i)
     + `<nav class="fx-crumb" aria-label="${side(i)} 칸 위치">${crumbHtml(p, {noRoot: !!p.where?.source && !p.query})}</nav>${sortHtml(p)}`);
@@ -2657,6 +2657,16 @@ function previewStep(dir) {
   openPreview(r);
   return true;
 }
+// 미리보기 칸 그리기: 머리 단추(‹·별표·접기)·같은 파일 줄은 그대로 두고 바뀐 곳만 고친다. 보기 칸(.fx-pv-view)은 보일 것(파일·상태·주소)이 바뀐 때만 새로 만든다
+// — 같은 때 다시 그려도 초점·글 스크롤·받은 사진이 남는다. 반환: 보기 칸을 새로 만들었는지(그림을 넣어야 하는지).
+function drawPreview(box, p, html) {
+  const was = box.fxView, view = box.querySelector('.fx-pv-view');
+  const same = !!view && !p.doc && was?.p === p && was.status === p.status && was.url === p.url;
+  if (!same) view?.remove();
+  patchHtml(box, html);
+  box.fxView = {p, status: p.status, url: p.url};
+  return !same;
+}
 function paintPreview() {
   const box = $('[data-fx-prev]');
   if (!box) return;
@@ -2691,17 +2701,18 @@ function paintPreview() {
   if (p.doc && p.host && p.host.isConnected && box.contains(p.host) && box.dataset.fxKey === p.key && box.dataset.fxLook === look) return;
   // 재생 중인 동영상·소리는 다시 그리지 않는다(다시 그리면 처음부터 다시 받거나 멈춤).
   if ((p.kind === 'video' || p.kind === 'audio') && p.status === 'done' && box.dataset.fxKey === p.key && box.dataset.fxLook === look && box.querySelector('[data-fx-media]')) return;
+  if (box.dataset.fxLook !== look) box.replaceChildren();
   box.dataset.fxKey = p.key; box.dataset.fxLook = look;
   if (r.source === PC) {
     // 내 PC 미리보기(S52-43 ① FILES-내PC쓰기): 사진·PDF·글은 클라우드와 같은 보기 칸(바구니 문에서 화면 메모리로 읽음), 그 밖은 이름·크기만.
     //   동작([이 PC에서 열기]·[탐색기에서 위치]·복사·옮기기·이름·휴지통)은 줄 ⋯·우클릭 메뉴(S70-72·S73-121).
     const big = p.big || (p.kind === 'none' && ['image', 'pdf'].includes(previewKind(r)) && Number(r.size_bytes) > PC_PREVIEW_MAX && pc.canXfer);
-    box.innerHTML = `<div class="fx-pv-head"><button type="button" class="fx-back" data-fx-close aria-label="미리보기 닫기">‹</button><span class="fx-pv-nm">${esc(r.name)}</span>${foldBtn}</div>`
+    const fresh = drawPreview(box, p, `<div class="fx-pv-head"><button type="button" class="fx-back" data-fx-close aria-label="미리보기 닫기">‹</button><span class="fx-pv-nm">${esc(r.name)}</span>${foldBtn}</div>`
       + `<div class="fx-pv-view">${p.kind === 'none' ? `<p class="fx-pv-note">${esc(p.big ? p.bigText : big ? PC_PREVIEW_BIG_TEXT : PC_PREVIEW_TEXT)}</p>` : view}</div>`
-      + (dock ? metaHtml(r, where) : '');
+      + (dock ? metaHtml(r, where) : ''));
     if (p.doc) { p.host = null; drawPages(p, Math.max(PDF_FIRST_PAGES, p.want || 0)); }
     const pcImg = box.querySelector('[data-fx-img]');
-    if (pcImg) {
+    if (pcImg && fresh) {
       slotBox(pcImg);
       if (p.status === 'done' && p.url) { const img = document.createElement('img'); img.className = 'fx-pv-img'; img.alt = r.name; slotImg(pcImg, img, p.url); }
       else if (p.status === 'fail') slotFailed(pcImg, () => { if (state.preview === p) { dropPreview(); openPreview(r); } }, p.err);
@@ -2709,15 +2720,14 @@ function paintPreview() {
     return;
   }
   const mine = r.source === PH;
-  box.innerHTML = `<div class="fx-pv-head"><button type="button" class="fx-back" data-fx-close aria-label="미리보기 닫기">‹</button><span class="fx-pv-nm">${esc(r.name)}</span>`
+  const fresh = drawPreview(box, p, `<div class="fx-pv-head"><button type="button" class="fx-back" data-fx-close aria-label="미리보기 닫기">‹</button><span class="fx-pv-nm">${esc(r.name)}</span>`
     + (mine || !dock ? '' : `<button type="button" class="mini fx-star-btn${r.starred ? ' on' : ''}" data-fx-star-one aria-pressed="${!!r.starred}" aria-label="${r.starred ? '별표 빼기' : '별표'}" title="${r.starred ? '별표 빼기' : '별표'}">${starFace(r.starred)}</button>`) + foldBtn + '</div>'
     + `<div class="fx-pv-view">${view}</div>`
-    + (dock ? metaHtml(r, where) + '<div class="fx-pv-twins" data-fx-twins hidden></div>' : '');
-  paintTwins();
+    + (dock ? metaHtml(r, where) + twinsHtml(p) : ''));
   if (p.doc) { p.host = null; drawPages(p, Math.max(PDF_FIRST_PAGES, p.want || 0)); }
   // 사진: 공용 그림 칸(img-slot.js) — 받는 중 회색, 못 받으면 ↻(그 사진만 다시 받기).
   const imgBox = box.querySelector('[data-fx-img]');
-  if (imgBox) {
+  if (imgBox && fresh) {
     slotBox(imgBox);
     if (p.status === 'done' && p.url) { const img = document.createElement('img'); img.className = 'fx-pv-img'; img.alt = r.name; slotImg(imgBox, img, p.url); }
     else if (p.status === 'fail') slotFailed(imgBox, () => { if (state.preview === p) { dropPreview(); openPreview(r); } }, p.err);
@@ -2738,13 +2748,15 @@ async function loadTwins(p) {
     paintTwins();
   } catch { /* 같은 파일 보기는 덧붙임: 못 읽으면 줄을 보이지 않는다 */ }
 }
+const twinsInner = list => (list.length ? `<span class="fx-pv-twins-t">같은 파일 ${list.length}</span>` + list.map(t =>
+  `<button type="button" class="fx-twin" data-fx-go="${esc(t.source)}" data-fx-id="${esc(t.parent_id || '')}" title="그 폴더 열기">${esc(t.name)}</button>`).join('') : '');
+const twinsHtml = p => `<div class="fx-pv-twins" data-fx-twins${p.twins?.length ? '' : ' hidden'}>${twinsInner(p.twins || [])}</div>`;
 function paintTwins() {
   const box = $('[data-fx-twins]'), p = state.preview;
   if (!box) return;
   const list = p?.twins || [];
   box.hidden = !list.length;
-  box.innerHTML = list.length ? `<span class="fx-pv-twins-t">같은 파일 ${list.length}</span>` + list.map(t =>
-    `<button type="button" class="fx-twin" data-fx-go="${esc(t.source)}" data-fx-id="${esc(t.parent_id || '')}" title="그 폴더 열기">${esc(t.name)}</button>`).join('') : '';
+  patchHtml(box, twinsInner(list));
 }
 function note(text) { const n = $('[data-fx-note]'); if (n) { n.textContent = text; n.hidden = !text; } }
 // 열기: 클라우드 보기 화면 새 창. 창은 누른 순간 열어 두고(팝업 막힘 피함) 주소를 받으면 넣는다.
@@ -2883,6 +2895,11 @@ function fxBarRows() {
   const pane = paneEl(P()), list = pane ? [...pane.querySelectorAll('[data-fx-row].fx-picked')] : [];
   return [...list, ...[...(root?.querySelectorAll('.ft-row .ft-main.fx-picked') || [])].filter(b => !list.includes(b))];
 }
+// 막대 내용이 같으면 그대로 둔다: 고른 채로 뒤에서 다시 그려도 막대 단추의 초점이 남는다. 공용 막대가 넣은 [메뉴]·⋯(select-bar.js)도 그대로라 patchHtml로 견주지 않는다.
+function drawBar(bar, html) {
+  if (bar.fxHtml === html && !!bar.firstChild === !!html) return;
+  bar.innerHTML = html; bar.fxHtml = html;
+}
 function paintBarNow() {
   pickBack.sync(state.panes.some(p => p.picked.size));
   const bar = $('[data-fx-bar]');
@@ -2890,7 +2907,7 @@ function paintBarNow() {
   const p = P(), n = p.picked.size, clip = state.clip;
   if (state.busy) {
     bar.hidden = false;
-    bar.innerHTML = `<span class="fx-bar-t kptu-sb-count" role="status">${esc(state.busy)}</span>`;
+    drawBar(bar, `<span class="fx-bar-t kptu-sb-count" role="status">${esc(state.busy)}</span>`);
     return;
   }
   if (clip) {
@@ -2898,17 +2915,17 @@ function paintBarNow() {
     const copy = clip.mode === 'copy';
     const ok = here && !pcWhy(clip.rows, here) && (copy ? xferPlan(clip.rows, here, 'copy').ok.length > 0 : moveTargetOk(clip.rows, here));
     bar.hidden = false;
-    bar.innerHTML = sbCloseHtml('data-fx-uncut', '취소') + countHtml(`${clip.rows.length}개 ${copy ? '복사하는' : '옮기는'} 중 · ${ok ? '이 폴더로' : `${copy ? '복사할' : '옮길'} 폴더를 여세요`}`)
-      + sbActHtml({attrs: `data-fx-paste${ok ? '' : ' disabled'}`, icon: 'paste', label: copy ? '여기에 복사' : '여기로 옮기기'});
+    drawBar(bar, sbCloseHtml('data-fx-uncut', '취소') + countHtml(`${clip.rows.length}개 ${copy ? '복사하는' : '옮기는'} 중 · ${ok ? '이 폴더로' : `${copy ? '복사할' : '옮길'} 폴더를 여세요`}`)
+      + sbActHtml({attrs: `data-fx-paste${ok ? '' : ' disabled'}`, icon: 'paste', label: copy ? '여기에 복사' : '여기로 옮기기'}));
     return;
   }
   bar.hidden = !n;
-  if (!n) { bar.innerHTML = ''; return; }
+  if (!n) { drawBar(bar, ''); return; }
   // 내 PC 줄: 옛 바구니 문이면 보기·열기만. 0.4.0+ 문이면 클라우드로 [복사][옮기기](두 칸은 반대 칸으로 — 반대 칸이 클라우드 폴더일 때).
   //   이름·휴지통은 다음 판(FILES-내PC쓰기)이라 두지 않는다.
   if (hasPc(pickedRows(p))) {
     if (!pcWrite()) {
-      bar.innerHTML = UNPICK_HTML + countHtml(`${n}개 · ${SOURCE_NAME[PC]} · 보기·열기만`, PC_READONLY_TEXT) + trashOff(PH_TRASH_HTML, 'pc');
+      drawBar(bar, UNPICK_HTML + countHtml(`${n}개 · ${SOURCE_NAME[PC]} · 보기·열기만`, PC_READONLY_TEXT) + trashOff(PH_TRASH_HTML, 'pc'));
       return;
     }
     const i = state.cur, dest = two() ? oppDest() : null, keys = WIDE.matches;
@@ -2916,7 +2933,7 @@ function paintBarNow() {
     const off = why ? ` disabled title="${esc(why)}"` : '';
     // 0.5.0+ 문(FILES-내PC쓰기)이면 클라우드 막대와 같은 [이름][휴지통]도.
     const edit = pcEdit() ? (n === 1 ? renameHtml(two() && keys) : '') + trashHtml(two() && keys) : trashOff(PH_TRASH_HTML, 'pc');
-    bar.innerHTML = UNPICK_HTML + countHtml(`${n}개 · ${SOURCE_NAME[PC]}`) + (two() ? sendButtonsHtml(i, off, keys) : COPY_CUT_HTML) + TOLIB_BTN + edit;
+    drawBar(bar, UNPICK_HTML + countHtml(`${n}개 · ${SOURCE_NAME[PC]}`) + (two() ? sendButtonsHtml(i, off, keys) : COPY_CUT_HTML) + TOLIB_BTN + edit);
     return;
   }
   // 폰 파일을 고르면 '클라우드에 복사'(받을 곳 창 / 두 칸이면 반대 칸이 클라우드 폴더일 때). 폰에 쓸 수 있는 앱이면 [옮기기]도(S52-43 ②, 복사 뒤 폰 원본 휴지통).
@@ -2924,11 +2941,11 @@ function paintBarNow() {
   if (hasPhone(pickedRows(p))) {
     const i = state.cur, dest = two() ? oppDest() : null, ok = dest && dest.source !== PC && (dest.source !== PH || phoneWrite());
     const off = ok ? '' : ` disabled title="${esc(side(i ^ 1))} 칸에서 받을 ${phoneWrite() ? '' : '클라우드 '}폴더를 여세요"`;
-    bar.innerHTML = UNPICK_HTML + countHtml(`${n}개 · ${SOURCE_NAME[PH]}`)
+    drawBar(bar, UNPICK_HTML + countHtml(`${n}개 · ${SOURCE_NAME[PH]}`)
       + (two() ? sbActHtml({attrs: `data-fx-send="copy"${off}`, icon: 'copy', label: sendLabel(i, 'copy', VERT()), rank: 5})
         + (phoneWrite() ? sbActHtml({attrs: `data-fx-send="move"${off}`, icon: 'send', label: sendLabel(i, 'move', VERT()), rank: 10}) : '')
         : sbActHtml({attrs: 'data-fx-copy', icon: 'copy', label: phoneWrite() ? '복사' : '클라우드에 복사', rank: 5}) + (phoneWrite() ? sbActHtml({attrs: 'data-fx-cut', icon: 'move', label: '옮기기', rank: 10}) : '')) + TOLIB_BTN + oneFileHtml(p)
-      + (phoneWrite() ? (n === 1 ? renameHtml(false) : '') + PH_TRASH_HTML : trashOff(PH_TRASH_HTML, 'ph'));
+      + (phoneWrite() ? (n === 1 ? renameHtml(false) : '') + PH_TRASH_HTML : trashOff(PH_TRASH_HTML, 'ph')));
     return;
   }
   if (two()) {
@@ -2937,13 +2954,13 @@ function paintBarNow() {
     // 반대 칸이 내 PC면 바구니 문이 받을 수 있을 때만(0.4.0+ · 드라이브나 폴더를 연 칸).
     const why = dest ? pcWhy(pickedRows(p), dest) : `${side(i ^ 1)} 칸에서 받을 폴더를 여세요`;
     const off = why ? ` disabled title="${esc(why)}"` : '';
-    bar.innerHTML = UNPICK_HTML + countHtml(`${n}개 (${side(i)})`) + enterPickedHtml(p) + sendButtonsHtml(i, off, keys)
-      + TOLIB_BTN + (n === 1 ? renameHtml(keys) : '') + lookButtonsHtml(p) + starHtml(p) + oneFileHtml(p) + trashHtml(keys);
+    drawBar(bar, UNPICK_HTML + countHtml(`${n}개 (${side(i)})`) + enterPickedHtml(p) + sendButtonsHtml(i, off, keys)
+      + TOLIB_BTN + (n === 1 ? renameHtml(keys) : '') + lookButtonsHtml(p) + starHtml(p) + oneFileHtml(p) + trashHtml(keys));
     return;
   }
   // 시안 ③: '✕ N개 · [복사] [옮기기] [자료실로] [이름] [별표] [휴지통]'(쓰지 않는 ⋯는 두지 않는다 — ⋯는 폭이 모자랄 때만).
-  bar.innerHTML = UNPICK_HTML + countHtml(`${n}개`) + enterPickedHtml(p) + COPY_CUT_HTML + TOLIB_BTN
-    + (n === 1 ? renameHtml(false) : '') + lookButtonsHtml(p) + starHtml(p) + oneFileHtml(p) + PH_TRASH_HTML;
+  drawBar(bar, UNPICK_HTML + countHtml(`${n}개`) + enterPickedHtml(p) + COPY_CUT_HTML + TOLIB_BTN
+    + (n === 1 ? renameHtml(false) : '') + lookButtonsHtml(p) + starHtml(p) + oneFileHtml(p) + PH_TRASH_HTML);
 }
 // UI-폴더줄크기(S69-99): 손가락 화면·좁은 폭 목록 칸(⋯가 없는 줄 — 폰 두 칸·좁은 폴드)에서 폴더 하나를 꾹 눌러(마우스는 Ctrl+누르기·우클릭) 고르면 막대 첫 단추 [들어가기](전의 두 손가락 벌리기 대신).
 // ⋯가 있는 줄(나무·'그 폴더만')은 ⋯ 첫 줄 [이 폴더로 들어가기], PC는 우클릭 같은 메뉴.
