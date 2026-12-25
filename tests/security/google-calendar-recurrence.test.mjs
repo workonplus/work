@@ -32,8 +32,18 @@ test('회차 id: 종일은 날짜, 시간 일정은 UTC 시각 — 읽고 다시
 test('앱이 나타낼 수 있는 규칙만 값으로 읽고, 나머지는 글로만', () => {
   const read = (lines, iso = seoul) => R.readRule(lines, at(iso, 'Asia/Seoul'), 'Asia/Seoul');
   assert.equal(read([]), null);
-  assert.deepEqual(read(['RRULE:FREQ=DAILY']), { rule: { freq: 'daily', interval: 1, days: [], until: null, count: null }, complex: false, text: '매일' });
+  assert.deepEqual(read(['RRULE:FREQ=DAILY']), { rule: { freq: 'daily', interval: 1, days: [], until: null, count: null, wkst: null }, complex: false, text: '매일' });
   assert.equal(read(['RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=TU,TH;WKST=SU']).text, '2주마다 화·목');
+  // WKST는 값으로 지켜 다시 쓸 때 잃지 않는다(월요일은 기본값이라 적지 않는다).
+  assert.equal(read(['RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=TU,TH;WKST=SU']).rule.wkst, 'SU');
+  assert.equal(R.ruleLine(read(['RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=TU,TH;WKST=SU']).rule, at(seoul, 'Asia/Seoul'), false, 'Asia/Seoul'), 'RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=TU,TH;WKST=SU');
+  // 앞에서 나눈 묶음의 끝(다음 회차 1초 전)은 그 전날까지로 읽는다 — 그날 23:59로 다시 쓰면 나눈 날이 되살아난다.
+  assert.deepEqual([read(['RRULE:FREQ=WEEKLY;BYDAY=WE;UNTIL=20270120T005959Z']).rule.until, read(['RRULE:FREQ=WEEKLY;BYDAY=WE;UNTIL=20270120T005959Z']).text], ['2027-01-19', '매주 수 · 2027-01-19까지']);
+  assert.equal(read(['RRULE:FREQ=MONTHLY;BYMONTHDAY=-1;UNTIL=20270228T005959Z'], '2027-01-31T10:00:00+09:00').text, '매월 말일 · 2027-02-27까지');
+  assert.deepEqual(R.shiftRule({ freq: 'weekly', days: [3], until: '2027-03-02' }, 2), { freq: 'weekly', days: [5], until: '2027-03-04' });
+  assert.deepEqual(R.readDates(['RDATE;TZID=Asia/Seoul:20270108T100000', 'RDATE;VALUE=DATE:20270110'], 'Asia/Seoul').map(n => new Date(n).toISOString().slice(0, 16)), ['2027-01-08T10:00', '2027-01-10T00:00']);
+  assert.equal(R.readDates(['RDATE;VALUE=PERIOD:20270108T100000Z/PT1H'], 'Asia/Seoul'), null);
+  assert.equal(R.dateLine('RDATE', [Date.UTC(2027, 0, 8, 10)], false, 'Asia/Seoul'), 'RDATE;TZID=Asia/Seoul:20270108T100000');
   assert.deepEqual(read(['RRULE:FREQ=WEEKLY']).rule.days, [3]);
   assert.equal(read(['RRULE:FREQ=MONTHLY;BYMONTHDAY=6;COUNT=10', 'EXDATE;TZID=Asia/Seoul:20270206T100000']).text, '매월 6일 · 10회');
   assert.equal(read(['RRULE:FREQ=YEARLY;BYMONTH=1;BYMONTHDAY=6']).text, '매년 1월 6일');

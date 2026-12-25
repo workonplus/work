@@ -1,31 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { stripTypeScriptTypes } from 'node:module';
-import { withOwner } from './helpers/owner-member.mjs';
-import { withEdgeShared } from './helpers/edge-shared.mjs';
-import { createFakeGoogle, createFakeDb, occurrences } from './helpers/fake-google-series.mjs';
-import { createSeries } from '../../supabase/functions/google-calendar/series.ts';
+import { occurrences } from './helpers/fake-google-series.mjs';
+import { harness, weekly, inst, edit, starts, titles } from './helpers/series-harness.mjs';
 
 // CAL-반복일정수정(요청 #5206): 반복 일정을 [이 일정만 / 이후 모두 / 전체]로 고치고 지우고 되돌리는 서버 길.
 // 운영 handler(index.ts)와 series.ts를 그대로 돌리고, Google만 가짜(helpers/fake-google-series.mjs)다. 값은 모두 지어낸 것이다.
-const source = stripTypeScriptTypes(withEdgeShared(readFileSync(new URL('../../supabase/functions/google-calendar/index.ts', import.meta.url), 'utf8')).replace(/^import .*$/gm, ''), { mode: 'strip' });
-function harness(seed, tables = {}) {
-  let handler;
-  const google = createFakeGoogle(seed), db = createFakeDb(tables);
-  const admin = { auth: { getUser: async () => ({ data: { user: { id: 'user-a' } }, error: null }) }, from: () => { const b = { select: () => b, eq: () => b, in: () => b, update: () => b, maybeSingle: async () => ({ data: { access_token: 'synthetic', token_expires_at: new Date(Date.now() + 3600000).toISOString() }, error: null }), then: r => r({ data: [], error: null }) }; return b; } };
-  const createClient = (_url, _key, options) => options?.global?.headers?.Authorization ? db : admin;
-  new Function('Deno', 'createClient', 'fetch', 'createSeries', 'createEventFiles', source)({ env: { get: key => ({ SUPABASE_URL: 'https://sb.example', SUPABASE_SERVICE_ROLE_KEY: 'synthetic-service', SUPABASE_ANON_KEY: 'synthetic-public' }[key]) }, serve: fn => handler = fn }, withOwner(createClient), google.fetch, createSeries, () => ({}));
-  const send = async (method, query, body) => { const r = await handler(new Request('https://sb.example/functions/v1/google-calendar' + query, { method, headers: { Authorization: 'Bearer user-token' }, body: body ? JSON.stringify(body) : undefined })); return { status: r.status, body: await r.json() }; };
-  return { google, db, post: body => send('POST', '', { calendar_id: 'cal', ...body }), event: id => send('GET', `?action=event&calendarId=cal&eventId=${encodeURIComponent(id)}`), writes: () => google.calls.filter(c => c.method !== 'GET') };
-}
-// 매주 수요일 10:00~11:00(서울), 2027-01-06부터. 회차 id의 원래 시작은 UTC(01:00Z).
-const weekly = (extra = {}) => ({ id: 'ser', summary: '합성 회의', location: '가상 회의실', description: '', start: { dateTime: '2027-01-06T10:00:00+09:00', timeZone: 'Asia/Seoul' }, end: { dateTime: '2027-01-06T11:00:00+09:00', timeZone: 'Asia/Seoul' }, recurrence: ['RRULE:FREQ=WEEKLY;BYDAY=WE'], organizer: { self: true }, ...extra });
-const inst = day => `ser_202701${day}T010000Z`;
-const edit = (day, extra = {}) => ({ action: 'update-event', event_id: inst(day), title: '합성 회의', memo: '', location: '가상 회의실', all_day: false, start_iso: `2027-01-${day}T01:00:00.000Z`, end_iso: `2027-01-${day}T02:00:00.000Z`, ...extra });
-const starts = (h, n = 8) => h.google.visible().slice(0, n).map(e => e.start);
-const titles = (h, n = 8) => h.google.visible().slice(0, n).map(e => e.title);
-
+// 끊김·답 잃음·본 일정 id·되살리기 뒷길은 google-calendar-edge-series-safety.test.mjs.
 test('옛 화면(범위 없음)은 지금 그대로: 그 회차 하나만 PATCH하고 본 일정은 읽지도 쓰지도 않는다', async () => {
   const h = harness([weekly()]);
   const r = await h.post(edit('20', { title: '이번만' }));
@@ -39,7 +19,7 @@ test('옛 화면(범위 없음)은 지금 그대로: 그 회차 하나만 PATCH�
 test('읽기: 반복 일정이면 규칙·글·첫 회차인지·본 일정 판을 같이 준다(참석자·만든 사람 주소는 주지 않는다)', async () => {
   const h = harness([weekly({ attendees: [{ email: 'guest@example.invalid' }], creator: { email: 'me@example.invalid', self: true } }), { id: 'one', summary: '한 번', start: { date: '2027-01-06' }, end: { date: '2027-01-07' } }]);
   const first = await h.event(inst('06')), third = await h.event(inst('20')), plain = await h.event('one');
-  assert.deepEqual(third.body.event.series, { id: 'ser', etag: h.google.store.get('ser').etag, rule: { freq: 'weekly', interval: 1, days: [3], until: null, count: null }, text: '매주 수', complex: false, first: false, locked: false });
+  assert.deepEqual(third.body.event.series, { id: 'ser', etag: h.google.store.get('ser').etag, rule: { freq: 'weekly', interval: 1, days: [3], until: null, count: null }, text: '매주 수', complex: false, first: false, locked: false, master: false });
   assert.equal(first.body.event.series.first, true);
   assert.equal(plain.body.event.series, undefined);
   assert.doesNotMatch(JSON.stringify([first.body, third.body]), /example\.invalid/);
@@ -211,38 +191,9 @@ test('반복이 아닌 일정에 반복 넣기 · 새 일정에 반복 넣기: �
   assert.equal(h.google.store.get('one').recurrence, undefined);
   const made = await h.post({ action: 'create-event', title: '새 반복', memo: '', location: '', all_day: true, start_date: '2027-02-01', end_date: '2027-02-01', recurrence: { freq: 'daily', interval: 3, count: 4 } });
   assert.equal(made.status, 200, JSON.stringify(made.body));
-  assert.deepEqual(h.google.store.get(made.body.event.id).recurrence, ['RRULE:FREQ=DAILY;INTERVAL=3;COUNT=4']);
-  assert.equal(made.body.event.recurring, true);
-});
-
-test('중간 실패: 앞 묶음을 끝내지 못하면 새 묶음을 지워 원래대로 둔다(사라지지도 두 벌이 되지도 않는다)', async () => {
-  const h = harness([weekly()]);
-  const before = h.google.visible().slice(0, 8);
-  h.google.failNext('PATCH', c => c.path.endsWith('/ser'), 500, 2);
-  const r = await h.post(edit('20', { scope: 'following', title: '바뀐 회의', request_id: 'req-00000002' }));
-  assert.equal(r.status, 400);
-  assert.deepEqual(h.google.visible().slice(0, 8), before);
-  assert.deepEqual(h.writes().map(c => c.method), ['POST', 'PATCH', 'PATCH', 'DELETE']);
-  // 같은 요청을 다시 보내면(지워 둔 id를 되살려) 한 번만 적용된다.
-  const again = await h.post(edit('20', { scope: 'following', title: '바뀐 회의', request_id: 'req-00000002' }));
-  assert.equal(again.status, 200, JSON.stringify(again.body));
-  assert.deepEqual(h.google.visible().slice(0, 8).map(e => e.start), before.map(e => e.start));
-  assert.deepEqual(titles(h, 4), ['합성 회의', '합성 회의', '바뀐 회의', '바뀐 회의']);
-});
-
-test('중간 실패 뒤 치우기도 실패: 두 벌일 수 있다고 사실대로 답하고, 같은 요청을 다시 보내면 이어서 마무리한다', async () => {
-  const h = harness([weekly()]);
-  const before = starts(h, 8);
-  h.google.failNext('PATCH', c => c.path.endsWith('/ser'), 500, 2);
-  h.google.failNext('DELETE', () => true, 500, 1);
-  const r = await h.post(edit('20', { scope: 'following', title: '바뀐 회의', request_id: 'req-00000003' }));
-  assert.equal(r.status, 200);
-  assert.deepEqual([r.body.ok, r.body.partial_failure, r.body.failed_stage], [false, true, 'split']);
-  assert.equal(h.google.visible().slice(0, 12).filter(e => e.start === '2027-01-20T01:00:00.000Z').length, 2);
-  const again = await h.post(edit('20', { scope: 'following', title: '바뀐 회의', request_id: 'req-00000003' }));
-  assert.equal(again.body.ok, true, JSON.stringify(again.body));
-  assert.deepEqual(starts(h, 8), before);
-  assert.equal([...h.google.store.values()].filter(e => e.recurrence).length, 2);
+  // 화면에는 본 일정이 아니라 첫 회차를 준다(우리 기록이 달력에 보이는 회차 id를 쥐게).
+  assert.deepEqual([made.body.event.id.replace(/^.*_/, ''), made.body.event.recurring, made.body.event.start], ['20270201', true, '2027-02-01']);
+  assert.deepEqual(h.google.store.get(made.body.event.recurringEventId).recurrence, ['RRULE:FREQ=DAILY;INTERVAL=3;COUNT=4']);
 });
 
 test('같은 저장이 두 번 가도 한 번만: 두 번째는 쓰지 않고 같은 결과를 답한다(이후 모두 · 전체)', async () => {
@@ -306,7 +257,7 @@ test('되돌리기는 그사이 바뀐 일정을 덮지 않고, 모양이 다른
     const bad = await h.post({ action: 'undo-series', undo });
     assert.equal(bad.status, 400, JSON.stringify(undo));
   }
-  assert.equal(h.writes().length, n + 1); // 판이 달라 거절된 되돌리기 요청 한 번뿐
+  assert.equal(h.writes().length, n); // 판이 다르면 쓰기 전에 읽어 보고 거절한다(쓰기 없음)
 });
 
 test('참석자가 있는 일정: 초대 메일을 보내지 않고(sendUpdates=none) 참석자는 새 묶음에 그대로, 화면 답에는 없다', async () => {

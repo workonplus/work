@@ -24,16 +24,17 @@ export function normalRule(rule,startDate){
 }
 export const sameRule=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 // 범위 묻기에 보일 줄: 규칙을 바꾸면 한 회차만 바꿀 수 없고, 캘린더를 옮기면 전체만 된다.
-export function scopeChoices({ruleChanged=false,calendarChanged=false}={}){
-  return [['this','이 일정만'],['following','이후 모두'],['all','전체']].filter(([v])=>calendarChanged?v==='all':!(ruleChanged&&v==='this')).map(([value,label])=>({value,label}));
+// wholeOnly = 연 일정이 어느 날의 회차가 아니라 묶음 자체(본 일정 id로 열림)라 전체만 된다.
+export function scopeChoices({ruleChanged=false,calendarChanged=false,wholeOnly=false}={}){
+  return [['this','이 일정만'],['following','이후 모두'],['all','전체']].filter(([v])=>calendarChanged||wholeOnly?v==='all':!(ruleChanged&&v==='this')).map(([value,label])=>({value,label}));
 }
 // 저장·삭제·끌어 옮기기에서 한 번 묻는다. 고른 값('this'·'following'·'all') 또는 null(취소).
-export function askScope(anchor,{remove=false,ruleChanged=false,calendarChanged=false,doc=globalThis.document}={}){
-  return askChoice(anchor,{text:remove?'반복 일정 삭제':'반복 일정 수정',choices:scopeChoices({ruleChanged,calendarChanged}).map(c=>({...c,danger:remove})),cancel:'취소',doc});
+export function askScope(anchor,{remove=false,ruleChanged=false,calendarChanged=false,wholeOnly=false,doc=globalThis.document}={}){
+  return askChoice(anchor,{text:remove?'반복 일정 삭제':'반복 일정 수정',choices:scopeChoices({ruleChanged,calendarChanged,wholeOnly}).map(c=>({...c,danger:remove})),cancel:'취소',doc});
 }
 // 반복 일정을 지우기 전에 한 번 묻는다. 반환: 요청에 더할 칸 또는 null(취소).
 export async function askRemove(e,anchor){
-  const scope=await askScope(anchor,{remove:true});
+  const scope=await askScope(anchor,{remove:true,wholeOnly:!!e.series?.master});
   return scope?{scope,...(e.series?.etag?{series_etag:e.series.etag}:{})}:null;
 }
 // [되돌리기]: 서버가 준 되돌리기 표를 그대로 돌려보낸다. call = 일정 창의 서버 부르기(calendar-interactions-v2.js).
@@ -42,7 +43,7 @@ export async function undoSeries(call,calendarId,undo,epoch=null){
   try{
     const d=await call('',{method:'POST',body:{action:'undo-series',calendar_id:calendarId,undo},...(epoch==null?{}:{expectedSessionEpoch:epoch})});
     window.KPTUCalendarDayOverflow?.renew?.();reload();
-    return d?.ok===true?{status:'restored',message:'반복 일정을 되돌렸어요.'}:{status:'failed',message:d?.message||'되돌리지 못했어요.'};
+    return d?.ok===true?{status:'restored',message:d.message||'반복 일정을 되돌렸어요.'}:{status:'failed',message:d?.message||'되돌리지 못했어요.'};
   }catch(e){reload();const raw=String(e?.message||'');return {status:'failed',message:/[가-힣]/.test(raw)&&e?.status===400?raw:'되돌리지 못했어요.'}}
 }
 // 끝난 일 알림: 되돌리기 표가 있으면 공용 [되돌리기]와 함께, 없으면 글만(toast).
@@ -55,6 +56,8 @@ export function savedNotes(result){
   const notes=[];
   if(result?.message)notes.push(result.message);
   if(result?.exceptions_lost)notes.push(`따로 수정한 회차 ${result.exceptions_lost}개는 옮기지 못했어요.`);
+  if(result?.cleanup_failed)notes.push('옛 회차 일부가 남아 두 벌로 보일 수 있어요.');
+  if(result?.conference_lost)notes.push('화상 회의 링크는 옮기지 못했어요.');
   if(result?.links_failed?.length)notes.push('이 일정에 이어 둔 기록 일부는 옮기지 못했어요.');
   return notes;
 }

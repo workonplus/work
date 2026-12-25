@@ -80,21 +80,24 @@ export function splitLines(recurrence) {
   return {
     rrules: lines.filter(l => /^RRULE:/i.test(l)),
     exdates: lines.filter(l => /^EXDATE[;:]/i.test(l)),
-    others: lines.filter(l => !/^RRULE:/i.test(l) && !/^EXDATE[;:]/i.test(l)),
+    rdates: lines.filter(l => /^RDATE[;:]/i.test(l)),
+    others: lines.filter(l => !/^(RRULE:|EXDATE[;:]|RDATE[;:])/i.test(l)),
   };
 }
 // start = 본 일정 시작 {allDay, naive}. 반환: {rule|null, complex, text}. 반복이 아니면 null.
 export function readRule(recurrence, start, tz) {
-  const {rrules, others} = splitLines(recurrence);
-  if (!rrules.length && !others.length) return null;
+  const {rrules, rdates, others} = splitLines(recurrence);
+  if (!rrules.length && !rdates.length && !others.length) return null;
   const complex = text => ({rule: null, complex: true, text});
-  if (rrules.length !== 1 || others.length) return complex(describeComplex(rrules[0], start));
+  const describeComplex = (line, at) => describeOther(line, at, tz);
+  if (rrules.length !== 1 || rdates.length || others.length) return complex(describeComplex(rrules[0], start));
   const p = ruleParts(rrules[0]), freq = FREQS[String(p.get('FREQ') || '').toUpperCase()];
   const known = ['FREQ', 'INTERVAL', 'BYDAY', 'UNTIL', 'COUNT', 'WKST', 'BYMONTHDAY', 'BYMONTH'];
   if (!freq || [...p.keys()].some(k => !known.includes(k))) return complex(describeComplex(rrules[0], start));
   const interval = p.has('INTERVAL') ? Number(p.get('INTERVAL')) : 1;
   if (!Number.isInteger(interval) || interval < 1 || interval > 99) return complex(describeComplex(rrules[0], start));
-  const s = new Date(start.naive), rule = {freq, interval, days: [], until: null, count: null};
+  const s = new Date(start.naive), rule = {freq, interval, days: [], until: null, count: null, wkst: null};
+  if (p.has('WKST')) { const w = p.get('WKST').toUpperCase(); if (!CODES.includes(w)) return complex(describeComplex(rrules[0], start)); if (w !== 'MO') rule.wkst = w; }
   if (p.has('BYDAY')) {
     if (freq !== 'weekly') return complex(describeComplex(rrules[0], start));
     const days = p.get('BYDAY').split(',').map(d => CODES.indexOf(d.toUpperCase()));
@@ -111,9 +114,15 @@ export function readRule(recurrence, start, tz) {
   if (p.has('UNTIL')) {
     const u = parseCompact(p.get('UNTIL'));
     if (!u || p.has('COUNT')) return complex(describeComplex(rrules[0], start));
-    rule.until = dateKey(u.date || !u.utc ? dayOf(u.value) : dayOf(toNaive(u.value, tz)));
+    rule.until = dateKey(lastDay(u, start, tz));
   }
   return {rule, complex: false, text: describeRule(rule, start)};
+}
+// UNTIL이 가리키는 '마지막으로 일정이 있을 수 있는 날'. 시각이 그날 시작 시각보다 이르면(앞에서 나눈 묶음: 다음 회차 1초 전) 그 전날이다.
+function lastDay(u, start, tz) {
+  if (u.date) return u.value;
+  const naive = u.utc ? toNaive(u.value, tz) : u.value, day = dayOf(naive);
+  return naive - day < start.naive - dayOf(start.naive) ? day - DAY : day;
 }
 const dayNames = days => days.map(d => NAMES[d]).join('·');
 const tail = rule => rule.until ? ` · ${rule.until}까지` : rule.count ? ` · ${rule.count}회` : '';
@@ -126,7 +135,7 @@ export function describeRule(rule, start) {
   return head + tail(rule);
 }
 const ORDINAL = {1: '첫째', 2: '둘째', 3: '셋째', 4: '넷째', 5: '다섯째', '-1': '마지막'};
-function describeComplex(line, start) {
+function describeOther(line, start, tz) {
   const fallback = '복잡한 반복';
   if (!line) return fallback;
   const p = ruleParts(line), freq = FREQS[String(p.get('FREQ') || '').toUpperCase()], n = Number(p.get('INTERVAL') || 1);
@@ -143,7 +152,7 @@ function describeComplex(line, start) {
   if ([...p.keys()].some(k => ['BYSETPOS', 'BYWEEKNO', 'BYYEARDAY', 'BYHOUR', 'BYMINUTE', 'BYSECOND'].includes(k))) return fallback;
   let end = '';
   if (p.has('COUNT')) end = ` · ${Number(p.get('COUNT'))}회`;
-  else if (p.has('UNTIL')) { const u = parseCompact(p.get('UNTIL')); if (u) end = ` · ${dateKey(dayOf(u.value))}까지`; }
+  else if (p.has('UNTIL')) { const u = parseCompact(p.get('UNTIL')); if (u) end = ` · ${dateKey(lastDay(u, start, tz))}까지`; }
   return [every, ...bits].join(' ') + end;
 }
 
@@ -153,7 +162,7 @@ export function cleanRule(raw) {
   if (!raw || typeof raw !== 'object' || !FREQ_CODE[raw.freq]) return undefined;
   const interval = raw.interval === undefined ? 1 : Number(raw.interval);
   if (!Number.isInteger(interval) || interval < 1 || interval > 99) return undefined;
-  const rule = {freq: raw.freq, interval, days: [], until: null, count: null};
+  const rule = {freq: raw.freq, interval, days: [], until: null, count: null, wkst: null};
   if (raw.freq === 'weekly' && raw.days !== undefined) {
     if (!Array.isArray(raw.days) || raw.days.some(d => !Number.isInteger(d) || d < 0 || d > 6)) return undefined;
     rule.days = [...new Set(raw.days)].sort((a, b) => a - b);
@@ -176,6 +185,7 @@ export function ruleLine(rule, start, allDay, tz) {
   }
   if (rule.until) parts.push(`UNTIL=${untilOfDay(parseDateKey(rule.until), allDay, tz)}`);
   else if (rule.count) parts.push(`COUNT=${rule.count}`);
+  if (rule.wkst) parts.push(`WKST=${rule.wkst}`);
   return 'RRULE:' + parts.join(';');
 }
 // 있는 RRULE 줄의 끝만 바꾼다(다른 칸은 글자 그대로). until=null이면 끝을 지운다. count는 숫자로 바꾼다.
@@ -196,13 +206,19 @@ export function shiftDays(rule, dayDelta) {
   if (rule.freq !== 'weekly' || !dayDelta) return rule;
   return {...rule, days: [...new Set((rule.days || []).map(d => (((d + dayDelta) % 7) + 7) % 7))].sort((a, b) => a - b)};
 }
+// 묶음을 날 수만큼 옮길 때: 요일과 끝나는 날을 같이 민다(끝나는 날을 두면 마지막 회차가 잘린다).
+export function shiftRule(rule, dayDelta) {
+  if (!dayDelta) return rule;
+  const next = shiftDays(rule, dayDelta);
+  return next.until ? {...next, until: dateKey(parseDateKey(next.until) + dayDelta * DAY)} : next;
+}
 
 // ── EXDATE(지운 회차) ──
 // 줄들 → 벽시계 값 목록. 읽지 못한 값이 있으면 null(그 줄을 건드리지 않게).
 export function readExdates(lines, tz) {
   const out = [];
   for (const line of lines) {
-    const m = /^EXDATE((?:;[^:]*)?):(.*)$/i.exec(String(line));
+    const m = /^(?:EXDATE|RDATE)((?:;[^:]*)?):(.*)$/i.exec(String(line));
     if (!m) return null;
     const zone = /;TZID=([^;:]+)/i.exec(m[1])?.[1];
     if (zone && !validZone(zone)) return null;
@@ -214,8 +230,11 @@ export function readExdates(lines, tz) {
   }
   return out;
 }
-export function exdateLine(naives, allDay, tz) {
+export function dateLine(name, naives, allDay, tz) {
   const list = [...new Set(naives)].sort((a, b) => a - b);
   if (!list.length) return null;
-  return allDay ? `EXDATE;VALUE=DATE:${list.map(n => compactDate(dayOf(n))).join(',')}` : `EXDATE;TZID=${tz}:${list.map(compactLocal).join(',')}`;
+  return allDay ? `${name};VALUE=DATE:${list.map(n => compactDate(dayOf(n))).join(',')}` : `${name};TZID=${tz}:${list.map(compactLocal).join(',')}`;
 }
+export const exdateLine = (naives, allDay, tz) => dateLine('EXDATE', naives, allDay, tz);
+// RDATE(따로 더한 날)도 같은 꼴로 읽는다. 기간 꼴(PERIOD) 등 읽지 못하면 null.
+export const readDates = readExdates;

@@ -10,13 +10,15 @@ const calendars=[{id:'own',summary:'내 캘린더',accessRole:'owner',background
 const iso=(d,t)=>new Date(`${d}T${t}:00+09:00`).toISOString();
 const SER='ser_20261021T010000Z',CX='cx_20261022T010000Z';
 const UNDO={v:1,calendar_id:'own',steps:[{op:'delete',id:'synthetic'}]};
+// 회차가 아니라 묶음 자체(본 일정 id)로 열릴 때의 답: 첫 회 날짜, recurringEventId 없음.
+const MASTER={id:'ser',calendarId:'own',title:'합성 주간 회의',start:iso('2026-10-07','10:00'),end:iso('2026-10-07','11:00'),allDay:false,description:'메모',location:'가상 회의실',organizationIds:[],source:'google',recurring:true,recurringEventId:null,etag:'"m-ser"'};
 const SIZES=[['PC 1280',{width:1280,height:844}],['폰 412',{width:412,height:915}],['폰 360',{width:360,height:780}],['폰 344',{width:344,height:882}]];
 test.use({timezoneId:'Asia/Seoul'});
 // oldServer = 범위를 모르는 옛 서버(etag·series 칸이 없다).
 async function open(page,{oldServer=false,view='week'}={}){
   const base={description:'메모',location:'가상 회의실',organizationIds:[],source:'google',allDay:false};
   const mark=e=>oldServer?e:{...e,etag:'"e-'+e.id+'"',recurringEventId:e.recurring?e.id.split('_')[0]:null};
-  const state={writes:[],events:[
+  const state={writes:[],failDelete:false,partialOnce:false,events:[
     mark({...base,id:SER,calendarId:'own',title:'합성 주간 회의',start:iso('2026-10-21','10:00'),end:iso('2026-10-21','11:00'),recurring:true}),
     mark({...base,id:CX,calendarId:'own',title:'합성 월말 마감',start:iso('2026-10-22','10:00'),end:iso('2026-10-22','11:00'),recurring:true}),
     mark({...base,id:'one',calendarId:'own',title:'합성 한 번 일정',start:iso('2026-10-20','10:00'),end:iso('2026-10-20','11:00'),recurring:false})
@@ -40,13 +42,16 @@ async function open(page,{oldServer=false,view='week'}={}){
       if(req.method()==='POST'){
         const body=req.postDataJSON();state.writes.push(body);
         if(body.action==='undo-series')return ok({ok:true});
-        if(body.action==='delete-event'){state.events=state.events.filter(e=>e.id!==body.event_id);return ok(body.scope?{ok:true,scope:body.scope,undo:UNDO}:{ok:true})}
+        if(body.action==='delete-event'){if(state.failDelete)return ok({ok:false,partial_failure:true,failed_stage:'write',scope:body.scope,message:'삭제 결과를 확인하지 못했어요. 달력에서 확인해 주세요.'});state.events=state.events.filter(e=>e.id!==body.event_id);return ok(body.scope?{ok:true,scope:body.scope,undo:UNDO}:{ok:true})}
         if(body.action==='create-event'){const made=mark({...base,id:'made',calendarId:body.calendar_id,title:body.title,start:body.start_iso||body.start_date,end:body.end_iso||body.end_date,allDay:!!body.all_day,location:body.location||'',description:body.memo||'',recurring:!!body.recurrence});state.events.push(made);return ok({ok:true,event:made})}
+        if(body.event_id==='ser')return ok({ok:true,scope:body.scope,event:MASTER,undo:UNDO});
         const ev=state.events.find(e=>e.id===body.event_id&&e.calendarId===body.calendar_id);
+        if(body.scope&&state.partialOnce){state.partialOnce=false;return ok({ok:false,partial_failure:true,failed_stage:'split',scope:body.scope,message:'저장을 끝내지 못해 이후 일정이 두 벌로 보일 수 있어요. 다시 저장하면 이어서 마무리해요.',event:{...ev}})}
         Object.assign(ev,{title:body.title,location:body.location??ev.location,start:body.start_iso,end:body.end_iso});
         if(body.scope==='following')ev.id='next_'+ev.id.split('_')[1];
         return ok(body.scope?{ok:true,scope:body.scope,event:{...ev},undo:UNDO}:{ok:true,event:{...ev}});
       }
+      if(action==='event'&&url.searchParams.get('eventId')==='ser'&&!oldServer)return ok({event:{...MASTER,series:{...series[SER],first:true,master:true}},eventColors:{}});
       if(action==='event'){const e=state.events.find(x=>x.id===url.searchParams.get('eventId'));return ok({event:e&&!oldServer&&e.recurring?{...e,series:series[e.id]||null}:e,eventColors:{}})}
       const status={connected:true,enabled:true,selected:['own','second'],calendars,colors:{},eventColors:{}};
       return ok(action==='events'?{...status,events:state.events.map(e=>({...e}))}:status);
@@ -237,6 +242,53 @@ for(const [name,viewport] of SIZES)test.describe(name,()=>{
   });
 });
 
+test.describe('PC 1280 묶음 id·실패 알림',()=>{
+  test.use({viewport:{width:1280,height:844}});
+  test('본 일정 id로 열린 창(어느 날인지 모름)은 저장·삭제 모두 전체만 고르게 한다',async({page})=>{
+    const state=await open(page);
+    await openEvent(page,'ser');
+    await expect(page.locator('#ciGoogleRepeat .cal-repeat-freq')).toHaveValue('weekly');
+    await page.locator('#ciGoogleTitle').fill('묶음 이름');
+    await page.locator('#ciGoogleSave').click();
+    await expect(picks(page)).toHaveText(['전체']);
+    await ask(page).getByRole('button',{name:'취소'}).click();
+    await page.locator('#ciGoogleDelete').click();
+    await expect(ask(page).locator('.kptu-ask-text')).toHaveText('반복 일정 삭제');
+    await expect(picks(page)).toHaveText(['전체']);
+    await ask(page).getByRole('button',{name:'취소'}).click();
+    expect(state.writes).toEqual([]);
+    await page.locator('#ciGoogleSave').click();
+    await picks(page).filter({hasText:'전체'}).click();
+    await expect.poll(()=>state.writes.length).toBe(1);
+    expect(state.writes[0]).toMatchObject({event_id:'ser',scope:'all',title:'묶음 이름'});
+  });
+  test('삭제 결과를 모른다고 서버가 답하면 삭제했다고 하지 않고 그대로 알린다(창은 열려 있다)',async({page})=>{
+    const state=await open(page);state.failDelete=true;
+    await openEvent(page,SER);
+    await page.locator('#ciGoogleDelete').click();
+    await picks(page).filter({hasText:'이후 모두'}).click();
+    await expect(page.locator('#ciGoogleStatus')).toHaveText('삭제 결과를 확인하지 못했어요. 달력에서 확인해 주세요.');
+    await expect(page.locator('#ciGoogleModal')).toBeVisible();
+    await expect(page.locator('[data-undo-notice]')).toHaveCount(0);
+    await expect(page.locator('#toast')).not.toContainText('삭제했습니다');
+  });
+  test('저장을 끝내지 못했다는 답 뒤 같은 내용으로 다시 저장하면 같은 요청 번호로 보낸다(서버가 이어서 마무리)',async({page})=>{
+    const state=await open(page);state.partialOnce=true;
+    await openEvent(page,SER);
+    await page.locator('#ciGoogleTitle').fill('바뀐 주간 회의');
+    await page.locator('#ciGoogleSave').click();
+    await picks(page).filter({hasText:'이후 모두'}).click();
+    await expect(page.locator('#ciGoogleStatus')).toContainText('다시 저장하면 이어서 마무리해요');
+    await expect(page.locator('#ciGoogleModal')).toBeVisible();
+    await expect(page.locator('#ciGoogleSave')).toBeEnabled();
+    await page.locator('#ciGoogleSave').click();
+    await picks(page).filter({hasText:'이후 모두'}).click();
+    await expect.poll(()=>state.writes.length).toBe(2);
+    expect(state.writes[1].request_id).toBe(state.writes[0].request_id);
+    await expect(page.locator('#ciGoogleModal')).toBeHidden();
+  });
+});
+
 test.describe('PC 1280 끌어 옮기기',()=>{
   test.use({viewport:{width:1280,height:844}});
   test('반복 일정을 끌어 놓으면 한 번 묻는다: 취소 = 옮기지 않음, 전체 = 그 범위로 저장 · 되돌리기',async({page})=>{
@@ -269,5 +321,23 @@ test.describe('PC 1280 끌어 옮기기',()=>{
     await expect.poll(()=>state.writes.length).toBe(2);
     expect(state.writes[1]).toEqual({action:'undo-series',calendar_id:'own',undo:UNDO});
     await expect(notice).toContainText('반복 일정을 되돌렸어요.');
+  });
+  test('끌어 옮기기가 끝나지 못했다는 답 뒤 같은 자리로 다시 끌면 같은 요청 번호로 보낸다',async({page})=>{
+    const state=await open(page);state.partialOnce=true;
+    const card=page.locator(`#calendarWeek .cwv-timeline [data-google-event="${SER}"]`);
+    await expect(card).toHaveAttribute('data-drag','timed');
+    await expect.poll(()=>page.evaluate(()=>!!window.__KPTU_CALENDAR_DRAG_READY__)).toBe(true);
+    for(const round of [1,2]){
+      await page.evaluate(()=>new Promise(done=>{const root=document.querySelector('#calendarWeek');let quiet=0,dirty=false;new MutationObserver(()=>{dirty=true}).observe(root,{childList:true,subtree:true});const tick=()=>{if(dirty){dirty=false;quiet=0}else quiet++;if(quiet>=10)done();else requestAnimationFrame(tick)};requestAnimationFrame(tick)}));
+      const b=await card.boundingBox();
+      await page.mouse.move(b.x+b.width/2,b.y+10);await page.mouse.down();
+      await page.mouse.move(b.x+b.width/2,b.y+30,{steps:3});await page.mouse.move(b.x+b.width/2,b.y+10+48,{steps:4});
+      await page.mouse.up();
+      await picks(page).filter({hasText:'이후 모두'}).click();
+      await expect.poll(()=>state.writes.length).toBe(round);
+      if(round===1)await expect(page.locator('#toast')).toContainText('다시 저장하면 이어서 마무리해요');
+    }
+    expect(state.writes[1].request_id).toBe(state.writes[0].request_id);
+    expect(state.writes[1]).toMatchObject({scope:'following',start_iso:iso('2026-10-21','11:00')});
   });
 });

@@ -45,7 +45,8 @@ function harness(options={}){
 for(const target of [undefined,'source'])test('unchanged target keeps the legacy PATCH path: '+target,async()=>{
   const h=harness();const r=await h.post(target?{target_calendar_id:target}:{});
   assert.equal(r.status,200);assert.equal(r.body.event.calendarId,'source');
-  assert.deepEqual(h.calls.map(c=>[c.method,c.path]),[['PATCH','/calendar/v3/calendars/source/events/ev']]);
+  // 쓰기는 PATCH 하나 그대로다. 그 앞의 읽기 한 번은 반복 일정의 본 일정 id가 통째로 바뀌지 않게 보는 것(요청 #5206).
+  assert.deepEqual(h.calls.map(c=>[c.method,c.path]),[['GET','/calendar/v3/calendars/source/events/ev'],['PATCH','/calendar/v3/calendars/source/events/ev']]);
 });
 test('milestone caller uses the public anon key with the caller Authorization header',async()=>{
   const h=harness();const r=await h.post({target_calendar_id:'target'});

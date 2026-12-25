@@ -1,6 +1,9 @@
 // CAL-반복일정수정(요청 #5206) 시험용 가짜 Google 캘린더: 반복 일정의 알려진 규칙만 흉내 낸다(실제 Google을 부르지 않는다).
 // - 본 일정(recurrence 있음) · 회차(`<본 일정 id>_<원래 시작>`) · 따로 고친 회차·지운 회차(예외 객체)
 // - PATCH는 칸을 합치고 null이면 지운다 · If-Match가 다르면 412 · 지운 일정의 id로 다시 만들면 409
+// - 답 잃음: failNext(…, {after:true})는 쓰기를 적용한 뒤 실패 답(또는 끊김)을 준다 — "쓰였는데 답만 못 받음"
+// - 예외만 읽기: events 목록(singleEvents=false, showDeleted=true)은 본 일정과 예외 일정을 펼치지 않고 쪽을 나눠 준다(pageLimit)
+// - strictCancelled: 지운 일정은 PATCH·PUT으로 되살릴 수 없다(410) — 되살리기가 안 되는 Google을 가정한 시험용
 // - Google이 거절하는 꼴: 시작에 date와 dateTime이 함께 있음, 반복인 시간 일정에 시간대 없음, UNTIL 꼴이 시작과 다름
 import { toNaive, fromNaive, dateKey, compactUtc, compactDate, parseDateKey, DAY } from '../../../supabase/functions/_shared/calendar-recurrence.mjs';
 
@@ -50,7 +53,7 @@ export function occurrences(master, limit = 800) {
   }
   return out.filter(n => !ex.has(n));
 }
-export function createFakeGoogle(seed = []) {
+export function createFakeGoogle(seed = [], { strictCancelled = false, pageLimit = 2500, rejectConference = false } = {}) {
   const store = new Map(), calls = [], fail = [];
   let tick = 0;
   const put = e => { const next = { status: 'confirmed', ...e, etag: `"v${++tick}"` }; store.set(next.id, next); return next; };
@@ -85,8 +88,18 @@ export function createFakeGoogle(seed = []) {
     const url = new URL(raw), method = init.method || 'GET', body = init.body ? JSON.parse(init.body) : null, ifMatch = init.headers?.['If-Match'] || null;
     const call = { path: decodeURIComponent(url.pathname), method, body, query: Object.fromEntries(url.searchParams), ifMatch };
     calls.push(call);
-    const planned = fail.findIndex(f => f.method === method && f.match(call));
-    if (planned >= 0) { const f = fail[planned]; if (--f.times <= 0) fail.splice(planned, 1); if (f.status === 0) throw new Error('network'); return json({ error: { code: f.status, message: 'Backend Error' } }, f.status); }
+    const planned = fail.findIndex(f => (f.method === '*' || f.method === method) && f.match(call));
+    if (planned >= 0) {
+      const f = fail[planned];
+      if (--f.times <= 0) fail.splice(planned, 1);
+      // after = 쓰기는 적용하고 답만 잃는다.
+      if (f.after) await answer(url, method, body, ifMatch, raw).catch(() => {});
+      if (f.status === 0) throw new Error('network');
+      return json({ error: { code: f.status, message: 'Backend Error' } }, f.status);
+    }
+    return answer(url, method, body, ifMatch, raw);
+  }
+  async function answer(url, method, body, ifMatch, raw) {
     if (url.pathname.endsWith('/colors')) return json({ event: {} });
     if (url.pathname.includes('/calendarList')) return json({ items: [{ id: 'cal', accessRole: 'owner', primary: true }, { id: 'other', accessRole: 'writer' }] });
     const m = /\/calendars\/([^/]+)\/events(?:\/([^/]+))?(?:\/(instances|move))?$/.exec(url.pathname);
@@ -94,9 +107,15 @@ export function createFakeGoogle(seed = []) {
     const id = m[2] ? decodeURIComponent(m[2]) : null;
     if (!id && method === 'POST') {
       if (body.id && store.has(body.id)) return json({ error: { code: 409, message: 'The requested identifier already exists.' } }, 409);
-      const bad = check(body);
+      const bad = check(body) || (body.conferenceData && (rejectConference || url.searchParams.get('conferenceDataVersion') !== '1') ? 'Invalid conference data.' : '');
       if (bad) return json({ error: { code: 400, message: bad } }, 400);
       return json(put({ ...body, id: body.id || `made${tick}`, organizer: { self: true } }));
+    }
+    if (!id && method === 'GET') {
+      // 펼치지 않은 목록: 본 일정·한 번 일정·예외 일정. 지운 것은 showDeleted일 때만.
+      const all = [...store.values()].filter(e => url.searchParams.get('showDeleted') === 'true' || e.status !== 'cancelled');
+      const size = Math.min(pageLimit, Number(url.searchParams.get('maxResults') || 250)), from = Number(url.searchParams.get('pageToken') || 0);
+      return json({ items: all.slice(from, from + size), ...(from + size < all.length ? { nextPageToken: String(from + size) } : {}) });
     }
     if (m[3] === 'instances') {
       const master = store.get(id);
@@ -122,6 +141,7 @@ export function createFakeGoogle(seed = []) {
       put({ ...cur, status: 'cancelled' });
       return new Response(null, { status: 204 });
     }
+    if (strictCancelled && cur.status === 'cancelled') return json({ error: { code: 410, message: 'Resource has been deleted' } }, 410);
     const next = method === 'PUT' ? { ...body, id, organizer: cur.organizer } : merge(cur, body);
     if (Array.isArray(next.recurrence) && !next.recurrence.length) delete next.recurrence;
     const bad = check(next);
@@ -142,17 +162,18 @@ export function createFakeGoogle(seed = []) {
     for (const e of store.values()) if (e.recurringEventId && e.status !== 'cancelled' && !seen.has(e.id) && store.get(e.recurringEventId)?.status !== 'cancelled') out.push(e);
     return out.map(e => ({ id: e.id, start: e.start.date || new Date(edgeMs(e.start, e.start.timeZone || 'Asia/Seoul')).toISOString(), title: e.summary || '', location: e.location || '' })).sort((a, b) => a.start.localeCompare(b.start) || a.id.localeCompare(b.id));
   }
-  return { fetch: fetchMock, calls, store, read, visible, failNext: (method, match, status, times = 1) => fail.push({ method, match, status, times }), touch: id => put(store.get(id)) };
+  return { fetch: fetchMock, calls, store, read, visible, failNext: (method, match, status, times = 1, { after = false } = {}) => fail.push({ method, match, status, times, after }), clearFails: () => { fail.length = 0; }, touch: id => put(store.get(id)) };
 }
 // 부른 사람 권한의 표 흉내(주인 RLS는 시험하지 않는다 — 어떤 줄을 어떻게 옮기는지만 본다).
-export function createFakeDb(tables = {}) {
+export function createFakeDb(tables = {}, { failInsert = null } = {}) {
   const data = Object.fromEntries(Object.entries(tables).map(([k, v]) => [k, structuredClone(v)]));
+  let made = 0;
   const from = table => {
     const rows = () => (data[table] ||= []);
     const b = { filters: [], op: 'select', payload: null };
     const api = {
       select: () => api, update: p => { b.op = 'update'; b.payload = p; return api; }, delete: () => { b.op = 'delete'; return api; },
-      insert: p => { for (const r of [].concat(p)) rows().push({ id: `n${rows().length + 1}`, ...r }); return Promise.resolve({ error: null }); },
+      insert: p => { if (failInsert === table) return Promise.resolve({ error: { code: 'synthetic' } }); for (const r of [].concat(p)) rows().push({ id: `n${++made}`, ...r }); return Promise.resolve({ error: null }); },
       eq: (c, v) => { b.filters.push(r => r[c] === v); return api; }, in: (c, v) => { b.filters.push(r => v.includes(r[c])); return api; },
       like: (c, pattern) => { const prefix = pattern.replace(/\\_%$/, '_').replace(/\\(.)/g, '$1'); b.filters.push(r => String(r[c] || '').startsWith(prefix)); return api; },
       then: resolve => {
