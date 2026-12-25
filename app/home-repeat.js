@@ -611,6 +611,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
       onAction: (button, active) => { const el = active.trigger;
         if (button.matches('[data-repeat-menu-note]')) void toNote(el.dataset.repeatTrack, cellDay(el));
         else if (button.matches('[data-repeat-menu-text]')) openDayNote(el);
+        else if (button.matches('[data-repeat-menu-paint]')) void paintDay(el.dataset.repeatTrack, cellDay(el));
         else if (button.matches('[data-repeat-menu-drop]')) void notes?.removeCell(el); }});
     cellMenu.open(cell, Number.isFinite(x) ? {at: {x, y}} : {});
   }
@@ -823,7 +824,8 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
     if (b.matches('[data-repeat-card]')) { openDetail(b.dataset.repeatCard); return; }
     if (b.matches('[data-repeat-detail-back]')) { closeDetail(); return; }
     if (b.matches('[data-hv-drink]')) { void cycleDrink(b.dataset.repeatTrack, b.dataset.hvDrink); return; }
-    if (b.matches('[data-hv-paint]')) { noteDays.set(b.dataset.repeatTrack, b.dataset.hvPaint); void paintDay(b.dataset.repeatTrack, b.dataset.hvPaint); return; }
+    if (b.matches('[data-noted]')) { openDayNote(b); return; } // 내용이 있는 날 = 내용 열기(HV8)
+    if (b.matches('[data-hv-paint]')) { void paintDay(b.dataset.repeatTrack, b.dataset.hvPaint); return; }
     if (b.matches('[data-hv-note]')) { openDayNote(b); return; }
     if (b.matches('[data-hv-notes-more]')) { sheet.noteMore = (sheet.noteMore || 0) + 1; paintSheet({inPlace: true}); return; }
     if (b.matches('[data-repeat-month]')) { sheet.month = shiftMonth(sheet.month, +b.dataset.repeatMonth); if (older?.fail) older = null; paintSheet(); return; }
@@ -961,9 +963,10 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
       return {silent: true};
     }});
   }
-  // HABITAPPLY 근력·칠하기 습관: 달력 칸 한 번 = 한 날 칠하기 ↔ 지우기(했음 줄). 그날 옛 무게·횟수 기록 줄이 있으면 줄은 그대로 두고, 지울 때 알림 [되돌리기].
+  // 달력 칸 한 번 = 칠하기 ↔ 지우기(했음 줄). 그날 기록 줄·내용이 있으면 그대로 두고 알림 [되돌리기].
   async function paintDay(id, day) {
     const t = S.tracks.find(x => x.id === id); if (!t || day > today()) return;
+    noteDays.set(id, day);
     const was = checkOf(id, day), kept = !!was && (S.entries.some(e => e.track_id === id && e.day === day) || !!notes?.of(id)?.some(n => n.day === day)); // 내용(노트)도 그대로 남는다
     if (was) dropCheck(id, day); else putCheck({track_id: id, day, num: null, minutes: null, memo: null});
     const sent = sendField(pendKey(id, day), was ? {gone: true} : {}, () => (was ? removeCheck(id, day, rt) : addCheck(id, day, {}, rt)));

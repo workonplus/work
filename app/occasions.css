@@ -53,7 +53,7 @@
 .occ-f > .occ-time{ flex:0 1 104px; width:104px; }
 .occ-f > .date-field.is-block{ flex:0 0 132px; width:132px; }
 .occ-f > .date-field > .occ-date{ width:100%; }
-.occ-f .occ-amt{ flex:none; width:96px; text-align:right; font-variant-numeric:tabular-nums; }
+.occ-f .occ-amt{ flex:none; width:124px; text-align:right; font-variant-numeric:tabular-nums; }
 .occ-f .occ-num{ flex:none; width:36px; text-align:right; font-variant-numeric:tabular-nums; }
 .occ-won{ flex:none; margin-left:-6px; }
 .occ-quick{ flex:1; display:flex; justify-content:flex-end; gap:0; }

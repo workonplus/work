@@ -246,7 +246,8 @@ export function createHabitNotes(ctx) {
   }
   // 꾹 누르기·우클릭 메뉴. [노트로]는 그날 기록이 있을 때만(지금 그대로).
   const menuHtml = (el, note) => { const had = noteOfCell(el), item = (key, word) => `<button type="button" class="row-act" data-repeat-menu-${key}>${word}</button>`;
-    return item('text', had ? '내용 열기' : '내용 적기') + note + (had ? item('drop', '내용 삭제') : ''); };
+    // 내용이 있는 날은 칸을 누르면 내용이 열리므로(HV8), 했음을 풀고 다시 남기는 것은 여기서 한다.
+    return item('text', had ? '내용 열기' : '내용 적기') + note + (had ? item('paint', ctx.checkOf(el.dataset.repeatTrack, dayOfCell(el)) ? '했음 풀기' : '했음') + item('drop', '내용 삭제') : ''); };
   window.addEventListener('kptu:basket-notes-restored', async () => {
     if (!rows) return;
     await load();

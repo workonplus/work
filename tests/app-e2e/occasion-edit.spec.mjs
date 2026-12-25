@@ -139,6 +139,27 @@ for (const how of ['뒤로가기', 'Esc', '다른 화면']) test(`고친 뒤 칸
   expect(srv.writes()).toHaveLength(1); expect(errors).toEqual([]);
 });
 
+// 이슈 #5215: 금액 칸(96px)에서 123,456,789의 끝이 '원'에 가렸다. 칸이 받는 가장 긴 금액(13글자)까지 다 보인다.
+for (const [w, h] of [[1280, 800], [412, 860], [344, 820]]) {
+  test(`폭 ${w}: 큰 금액도 '원'에 가리지 않는다 — 낸 돈 칸과 받은 돈 줄`, async ({ page }) => {
+    const { srv, errors } = await openOccasions(page, { width: w, height: h, ...SEED() });
+    const clear = async el => {
+      const v = await el.evaluate(e => { const s = getComputedStyle(e), c = document.createElement('canvas').getContext('2d'); c.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+        const r = e.getBoundingClientRect(), won = e.nextElementSibling.getBoundingClientRect(); return { cut: e.scrollWidth - e.clientWidth, room: Math.min(r.right, won.left) - r.left - c.measureText(e.value).width, won: e.nextElementSibling.textContent }; });
+      expect(v.won).toBe('원'); expect(v.cut).toBeLessThanOrEqual(0); expect(v.room).toBeGreaterThanOrEqual(0);
+    };
+    await row(page, '강하늘').click();
+    await cell(page, 'out').fill('1,234,567,890'); await clear(cell(page, 'out')); await fits(page);
+    await put(cell(page, 'out'), '123,456,789');
+    await expect.poll(() => srv.state.money.find(m => m.occasion_id === U(14))?.amount).toBe(123456789);
+    await clear(cell(page, 'out')); await fits(page);
+    await page.goBack(); await openMine(page);
+    const amt = await openMoney(page, U(22)); await amt.fill('1,234,567,890'); await clear(amt); await fits(page);
+    await put(amt, '123456789'); await expect(readAmount(page, U(22))).toContainText('123,456,789'); await fits(page);
+    expect(errors).toEqual([]);
+  });
+}
+
 test('일정을 읽는 사이 고친 장소를 옛 일정으로 덮지 않는다 · 일정을 못 옮겼으면 다시 열 때 옛 일정에 맞추지 않고 다시 옮긴다', async ({ page }) => {
   const { srv } = await openOccasions(page, { ...SEED(), events: { ev12: { start: '2026-10-09T03:30:00.000Z', allDay: false, location: '가상웨딩홀 2층 가람홀' } } });
   let go; const gate = new Promise(r => { go = r; });
