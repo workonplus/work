@@ -7,6 +7,7 @@
 //   사업영역을 다시 고르면 business_area_none=false. 칸(20261030090000)이 없는 서버면 [없음]을 두지 않고 지금처럼 저장한다. AI 추천은 [없음]을 고르지 않는다.
 import {areaAvailable,areaNoneAvailable} from './report-links.js';
 import {aiOn} from './ai-on.mjs';
+import {noteTaskMade} from './task-new.mjs'; // TASK-넣자마자보임
 import {newTaskDue} from './task-due.mjs'; // S50-36: 여기서 만드는 후속 할 일도 기한은 오늘(한 곳 규칙)
 import {dueInText} from './when-in-text.mjs'; // 요청 4814: 줄 속 날짜 = 기한(없으면 오늘)
 import {seoulDateKey} from './meeting-time.js';
@@ -109,6 +110,7 @@ export function paintAreaView(host,meeting,{tasks=[],onMessage=()=>{},onTaskMade
     try{
       // 기존 할 일 만들기 길(google-tasks create, 사업 보고 쓰기 창의 후속 할 일과 같은 요청)을 그대로 쓴다.
       const result=await window.KPTURuntime.api('/functions/v1/google-tasks?action=create',{method:'POST',body:{action:'create',title,notes:'',due:newTaskDue(dueInText([title],{base:meeting.meeting_at?seoulDateKey(meeting.meeting_at):''})),links:[{meeting_id:meeting.id},...(shown.id&&!shown.legacy?[{project_id:shown.id}]:[])]}});
+      noteTaskMade(result?.task,{links:[meeting.id]});
       b.replaceWith(Object.assign(document.createElement('span'),{className:'optional',textContent:result?.link_error?'할 일만 만듦(연결 못 함)':'할 일에 넣음'}));
       window.dispatchEvent(new CustomEvent('kptu:tasks-changed'));onTaskMade();
     }catch(err){b.disabled=false;b.textContent='할 일로';onMessage(err?.message||'할 일을 만들지 못했어요.')}

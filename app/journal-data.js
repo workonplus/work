@@ -36,6 +36,7 @@ import {callAiAssist} from './basket-ai-summary.js';
 import {word} from './brand/brand.mjs';
 import {dayLines, applyDayLines} from './day-lines-model.mjs';
 import {eventsPath, CALENDAR_STATUS_PATH, tasksPath, HOME_TASK_DAYS} from './home-first-reads.mjs';
+import {readMark, withNew} from './task-new.mjs';
 import {readPages} from './page-reads.mjs';
 import {shareCalendarWeek} from './calendar-week-share.mjs';
 import {readCalendarCopy, copiedEvents} from './calendar-copy.mjs';
@@ -239,12 +240,14 @@ export const DONE_TASK_DAYS = 3;
 export const DONE_TASK_DAYS_MAX = HOME_TASK_DAYS;
 // The same answer also holds the pending tasks in the server's default range (overdue, and due up to 6 days ahead in Korea
 // time — google-tasks pendingDueWindow; undated ones are not sent): 할 일 예정 uses them, so one read feeds both groups.
-export async function readDoneTasksWindow(rt = window.KPTURuntime, ask = DONE_TASK_DAYS_MAX) {
-  const data = await rt.api(tasksPath(ask));
+// fresh: 할 일이 바뀐 뒤의 읽기 — 바뀌기 전에 떠난 같은 읽기에 붙지 않는다. 방금 넣은 할 일이 답에 아직 없으면 얹는다(task-new.mjs).
+export async function readDoneTasksWindow(rt = window.KPTURuntime, ask = DONE_TASK_DAYS_MAX, {fresh = false} = {}) {
+  const since = readMark(), data = await (fresh ? rt.api(tasksPath(ask), {singleFlight:false}) : rt.api(tasksPath(ask)));
   if (!Array.isArray(data?.tasks) || data?.needs_reconnect || data?.error) throw new Error('tasks');
   const echoed = Number(data.completed_days);
   const days = Number.isInteger(echoed) && echoed >= 1 && echoed <= DONE_TASK_DAYS_MAX ? echoed : DONE_TASK_DAYS;
-  return {days, tasks:data.tasks.filter(isDone), pending:data.tasks.filter(task => task?.status !== 'completed' && !!dueDay(task))};
+  const all = withNew(data.tasks, {owner:rt.session?.read?.()?.user?.id || '', since});
+  return {days, tasks:all.filter(isDone), pending:all.filter(task => task?.status !== 'completed' && !!dueDay(task))};
 }
 const isDone = task => task?.status === 'completed' && Number.isFinite(Date.parse(task.completed || ''));
 // Google keeps a due date as midnight UTC of that date, so its day is the date part as written.

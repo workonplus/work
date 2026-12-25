@@ -90,7 +90,7 @@
       "buttonHeight": 3
     },
     "app/home-quick.css": {
-      "fontSize": 12,
+      "fontSize": 11,
       "buttonHeight": 0
     },
     "app/hwp-lab.css": {
@@ -202,7 +202,7 @@
       "buttonHeight": 3
     },
     "app/ui-standard.css": {
-      "fontSize": 36,
+      "fontSize": 35,
       "buttonHeight": 18
     },
     "app/weekly-org-lines.css": {

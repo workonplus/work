@@ -240,7 +240,8 @@ async function saveTask(s, title, extra) {
       s.sending = true;
     } else notes.push('파일은 붙이지 못했어요. 할 일 ⋯ → 파일 붙이기에서 다시 붙여 주세요.');
   }
-  window.dispatchEvent(new CustomEvent('kptu:tasks-changed'));
+  // TASK-넣자마자보임: 할 일 화면·홈·달력이 듣는 알림은 이것이다(전에는 듣는 할 일 목록이 없는 이름으로 알렸다). 새 줄은 createGoogleTask가 이미 넣었다.
+  window.dispatchEvent(new CustomEvent('kptu:google-tasks-changed', {detail:{source:'created', task:s.made}}));
   return notes;
 }
 
