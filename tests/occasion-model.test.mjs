@@ -149,3 +149,33 @@ test('경조사 읽기: 서버가 한 번에 1,000줄만 줘도 끝까지 이어
   assert.equal(got.money.length, 2300); assert.equal(new Set(got.money.map(m => m.id)).size, 2300);
   assert.equal(calls.filter(n => n === 'app_occasions').length, 1);
 });
+
+test('해마다 끈 생일: 음력은 적어 둔 날짜 한 번, 저장할 줄에는 다음 날짜가 함께 간다', () => {
+  const x = o('l', {kind: 'birthday', yearly: false, lunar_month: 9, lunar_day: 15, on_date: '2026-10-25'});
+  assert.equal(M.nextDate(x, T), '2026-10-25');
+  assert.equal(M.eventBody(x, people, T).start_date, '2026-10-25');
+  assert.doesNotMatch(M.whenLine(x, T), /해마다/);
+  const f = {...M.newForm(), kind: 'birthday', name: '한가람', date: '2026-12-30', yearly: false};
+  assert.equal(M.formRows(f, T).occasion.yearly, false);
+  if (!M.lunarReady()) return;
+  assert.deepEqual(M.lunarOf('2026-09-25'), {m: 8, d: 15});
+  const r = M.formRows({...f, cal: 'lunar', lm: '12', ld: '5'}, T).occasion;
+  assert.deepEqual([r.yearly, r.on_date, r.lunar_month], [false, '2027-01-12', 12]);
+});
+test('휴지통인 사람: 경조사·돈이 함께 빠지고(지우지 않음) 꺼내면 그대로, 합계도 맞는다', () => {
+  const all = {people: people.map(p => p.id === 'p2' ? {...p, deleted_at: '2026-12-20T00:00:00Z'} : p), occasions: occs, money};
+  const v = M.visible(all);
+  assert.deepEqual(v.people.map(p => p.id), ['p1']);
+  assert.deepEqual(v.occasions.map(x => x.id), ['a', 'b', 'f', 'g']);
+  assert.deepEqual(v.money.map(m => m.id), ['m2', 'm4']);
+  assert.equal(M.yearSum(v.occasions, v.money, 2025).in, 100000);
+  assert.equal(M.tiedTo('p2', all), '경조사 3건·받은 돈 1건');
+  assert.deepEqual(M.trashRows(all).map(x => [x.name, x.title, x.stuck]), [['people', '서다온 · 경조사 3건·받은 돈 1건', false], ['occasions', '한가람 결혼', false]]);
+  const back = M.visible({...all, people});
+  assert.equal(back.money.length, 4); assert.equal(M.yearSum(back.occasions, back.money, 2025).in, 150000);
+});
+test('해마다 오는 내 생일에 받은 돈은 적은 해의 합계에 들어간다(태어난 해·빈 날짜로 새지 않는다)', () => {
+  const mine = o('b1', {whose: 'mine', person_id: null, kind: 'birthday', yearly: true, on_date: '1990-05-03'}), lunar = {...mine, id: 'b2', on_date: null, lunar_month: 4, lunar_day: 9};
+  const m = [{id: 'x1', occasion_id: 'b1', person_id: 'p1', dir: 'in', amount: 30000, created_at: '2025-12-31T16:00:00Z'}, {id: 'x2', occasion_id: 'b2', person_id: 'p1', dir: 'in', amount: 20000, created_at: '2026-05-03T00:00:00Z'}];
+  assert.deepEqual([2026, 2025, 1990].map(y => M.yearSum([mine, lunar], m, y).in), [50000, 0, 0]);
+});

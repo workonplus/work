@@ -89,10 +89,18 @@ export function lunarNext(from, m, d) {
   return out;
 }
 export const lunarReady = () => !!dangiFormat();
-/** 다음에 오는 날짜: 음력 생일은 오늘 이후 처음 오는 날, 해마다(양력)는 올해 또는 내년, 그 밖은 적은 날짜. */
+/** 양력 날짜의 음력 월·일(윤달은 평달 번호). 달력이 없는 환경이면 null. */
+export function lunarOf(date) {
+  const f = dangiFormat();
+  if (!f || !isDay(date)) return null;
+  const ps = f.formatToParts(new Date(utc(date)));
+  const m = +String(ps.find(p => p.type === 'month')?.value).replace(/\D/g, ''), d = +ps.find(p => p.type === 'day')?.value;
+  return m >= 1 && m <= 12 && d >= 1 && d <= 30 ? {m, d} : null;
+}
+/** 다음에 오는 날짜: 해마다 음력 생일은 오늘 이후 처음 오는 날, 해마다(양력)는 올해 또는 내년, 그 밖(한 번만)은 적은 날짜. */
 export function nextDate(o, today) {
   const y = +today.slice(0, 4);
-  if (o.lunar_month) return lunarNext(today, o.lunar_month, o.lunar_day);
+  if (o.lunar_month && (o.yearly || !o.on_date)) return lunarNext(today, o.lunar_month, o.lunar_day);
   if (o.yearly && o.on_date) {
     const tail = o.on_date.slice(4);
     for (const yy of [y, y + 1]) { let s = yy + tail; if (!isDay(s)) s = `${yy}-02-28`; if (s >= today) return s; }
@@ -102,11 +110,33 @@ export function nextDate(o, today) {
 
 // ── 묶기·셈 ──
 const live = rows => (rows || []).filter(r => !r.deleted_at);
+/** 서버에서 읽은 모두({people, occasions, money}, 휴지통 줄 포함) → 화면에 보일 것. 사람이 휴지통이면 그 사람의 경조사·돈도 함께 빠진다(지우지 않았으므로 꺼내면 함께 돌아온다). */
+export function visible(all) {
+  const people = live(all.people), who = new Set(people.map(p => p.id));
+  const occasions = live(all.occasions).filter(o => o.whose === 'mine' || who.has(o.person_id)), at = new Set(occasions.map(o => o.id));
+  return {people, occasions, money: (all.money || []).filter(m => at.has(m.occasion_id) && who.has(m.person_id))};
+}
+/** 휴지통 줄(최근에 지운 것이 위). 돌려줌 [{name:'people'|'occasions', row, title, stuck}] — stuck = 그 사람이 휴지통이라 먼저 꺼내야 하는 경조사. */
+export function trashRows(all) {
+  const gone = rows => (rows || []).filter(r => r.deleted_at);
+  return [
+    ...gone(all.people).map(row => { const n = tiedTo(row.id, all); return {name: 'people', row, title: [row.name, n].filter(Boolean).join(' · '), stuck: false}; }),
+    ...gone(all.occasions).map(row => ({name: 'occasions', row, title: `${whoName(row, all.people)} ${kindLabel(row.kind)}`, stuck: !!personOf(all.people, row.person_id)?.deleted_at})),
+  ].sort((a, b) => String(b.row.deleted_at).localeCompare(String(a.row.deleted_at)));
+}
+/** 그 사람에게 이어진 것 '경조사 2건·받은 돈 1건'(없으면 ''). */
+export function tiedTo(personId, all) {
+  const mine = new Set(live(all.occasions).filter(o => o.whose === 'mine').map(o => o.id));
+  const n = live(all.occasions).filter(o => o.person_id === personId).length, g = (all.money || []).filter(m => m.person_id === personId && m.dir === 'in' && mine.has(m.occasion_id)).length;
+  return [n ? `경조사 ${n}건` : '', g ? `${DIR.in} ${g}건` : ''].filter(Boolean).join('·');
+}
 export const personOf = (people, id) => (people || []).find(p => p.id === id) || null;
 export const whoName = (o, people) => o.whose === 'mine' ? '나' : personOf(people, o.person_id)?.name || '';
 export const outOf = (o, money) => (money || []).find(m => m.occasion_id === o.id && m.dir === 'out') || null;
 export const giftsOf = (o, money) => (money || []).filter(m => m.occasion_id === o.id && m.dir === 'in');
 export const inSum = (o, money) => giftsOf(o, money).reduce((a, m) => a + m.amount, 0);
+// 돈을 주고받은 날: 해마다 오는 것(생일)은 적어 둔 날짜가 태어난 해이거나 비어 있어, 돈을 적은 날로 센다.
+const moneyDate = (o, m) => o.yearly && m.created_at ? dayKey(new Date(m.created_at)) : o.on_date || '';
 /** 다가오는 것·지난 것. 돌려줌 {next:[{o,date}], past:[{o,date}]}. */
 export function upcoming(occs, today) {
   const rows = live(occs).map(o => ({o, date: nextDate(o, today)})).filter(x => x.date);
@@ -127,9 +157,9 @@ export function history(personId, occs, money, exceptId = null) {
   for (const m of money || []) {
     const o = byId.get(m.occasion_id);
     if (!o || o.id === exceptId || m.person_id !== personId) continue;
-    const date = o.on_date || '';
-    if (m.dir === 'out' && o.whose === 'theirs') out.push({date, text: kindLabel(o.kind), dir: 'out', amount: m.amount, occasion: o.id});
-    if (m.dir === 'in' && o.whose === 'mine') out.push({date, text: o.memo || `내 ${kindLabel(o.kind)}`, dir: 'in', amount: m.amount, occasion: o.id});
+    const date = moneyDate(o, m);
+    if (m.dir === 'out' && o.whose === 'theirs') out.push({date, text: kindLabel(o.kind), dir: 'out', amount: m.amount, occasion: o.id, money: m.id});
+    if (m.dir === 'in' && o.whose === 'mine') out.push({date, text: o.memo || `내 ${kindLabel(o.kind)}`, dir: 'in', amount: m.amount, occasion: o.id, money: m.id});
   }
   return out.sort((a, b) => b.date.localeCompare(a.date));
 }
@@ -145,15 +175,16 @@ export function personSums(personId, occs, money) {
 }
 /** 연도 합계: 낸 돈·받은 돈·건수 + 종류별 줄(막대 폭 %). */
 export function yearSum(occs, money, year) {
-  const list = live(occs).filter(o => (o.on_date || '').startsWith(String(year)));
-  const paid = o => outOf(o, money)?.amount || 0;
-  const rows = KINDS.map(([k, label]) => { const l = list.filter(o => o.kind === k); return {kind: k, label, count: l.length, out: l.reduce((a, o) => a + paid(o), 0), in: l.reduce((a, o) => a + inSum(o, money), 0)}; }).filter(r => r.count);
+  const y = String(year), of = o => (money || []).filter(m => m.occasion_id === o.id);
+  const paid = (o, dir) => of(o).filter(m => m.dir === dir && moneyDate(o, m).startsWith(y)).reduce((a, m) => a + m.amount, 0);
+  const list = live(occs).filter(o => { const ms = o.yearly ? of(o) : []; return ms.length ? ms.some(m => moneyDate(o, m).startsWith(y)) : (o.on_date || '').startsWith(y); });
+  const rows = KINDS.map(([k, label]) => { const l = list.filter(o => o.kind === k), sum = dir => l.reduce((a, o) => a + paid(o, dir), 0); return {kind: k, label, count: l.length, out: sum('out'), in: sum('in')}; }).filter(r => r.count);
   const max = Math.max(1, ...rows.map(r => Math.max(r.out, r.in)));
   return {out: rows.reduce((a, r) => a + r.out, 0), in: rows.reduce((a, r) => a + r.in, 0), count: list.length, rows: rows.map(r => ({...r, outPct: Math.round(r.out / max * 100), inPct: Math.round(r.in / max * 100)}))};
 }
 
 // ── 새 경조사 칸 ──
-export const newForm = (name = '') => ({raw: '', note: '', miss: [], kind: 'wedding', name, names: [], cal: 'solar', date: '', time: '', lm: '', ld: '', place: '', memo: '', out: '', toCal: true});
+export const newForm = (name = '') => ({raw: '', note: '', miss: [], kind: 'wedding', name, names: [], cal: 'solar', yearly: true, date: '', time: '', lm: '', ld: '', place: '', memo: '', out: '', toCal: true});
 export function formOk(f) {
   if (!f || !KINDS.some(k => k[0] === f.kind) || !cleanField(f.name).text) return false;
   if (f.kind === 'birthday' && f.cal === 'lunar') return +f.lm >= 1 && +f.lm <= 12 && +f.ld >= 1 && +f.ld <= 30 && Number.isInteger(+f.lm) && Number.isInteger(+f.ld);
@@ -167,16 +198,16 @@ export function applyFill(f, r, note) {
  * 칸 → 저장할 줄. 글자 칸은 숫자 묶음을 지운다(서버도 같은 규칙으로 한 번 더).
  * 돌려줌 {person:{name}, occasion:{…}, out(정수|null), cut(지운 묶음 수)} 또는 null.
  */
-export function formRows(f) {
+export function formRows(f, today = '') {
   if (!formOk(f)) return null;
   const name = cleanField(f.name), place = cleanField(f.place), memo = cleanField(f.memo);
-  const lunar = f.kind === 'birthday' && f.cal === 'lunar';
+  const lunar = f.kind === 'birthday' && f.cal === 'lunar', yearly = f.kind === 'birthday' && f.yearly !== false;
   return {
     person: {name: name.text.slice(0, MAX.name)},
     occasion: {
       whose: 'theirs', kind: f.kind,
-      on_date: lunar ? null : f.date, at_time: lunar || !/^\d{2}:\d{2}/.test(f.time || '') ? null : f.time.slice(0, 5),
-      yearly: f.kind === 'birthday', lunar_month: lunar ? +f.lm : null, lunar_day: lunar ? +f.ld : null,
+      on_date: !lunar ? f.date : yearly ? null : lunarNext(today, +f.lm, +f.ld) || null, at_time: lunar || !/^\d{2}:\d{2}/.test(f.time || '') ? null : f.time.slice(0, 5),
+      yearly, lunar_month: lunar ? +f.lm : null, lunar_day: lunar ? +f.ld : null,
       place: place.text.slice(0, MAX.place), memo: memo.text.slice(0, MAX.memo), alerts: [],
     },
     out: amountOf(f.out),

@@ -61,6 +61,7 @@ const SHORT_OR_OTHER = {
   'markdown-render.mjs': '글 안 할 일 표시(읽기 전용)',
   'suborganizations.js': '일정의 관련 담당조직은 내 담당만(짧음), 담당자 선택은 사람 몇 명',
   'note-props.js': "노트 속성 '체크' 칸 값 하나(참·거짓, NTP 요청 3640번) — 고르는 목록이 아님",
+  'occasion-view.js': '경조사 생일의 [해마다] 켜기·끄기 한 칸 — 고르는 목록이 아님',
   'settings-list.mjs': "공용 설정 줄(UI-설정줄, S71-36)의 스위치 한 칸 — 설정 화면의 켜기·끄기(알림 종류·홈 칸·백업할 것·Claude 연결)이지 고르는 목록이 아님",
 };
 const walk = dir => readdirSync(dir).flatMap(name => { const p = join(dir, name); return statSync(p).isDirectory() ? walk(p) : [p]; });

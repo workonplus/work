@@ -1,8 +1,8 @@
 /* OCCASIONS(설계 docs/design/occasions.md, 가상 사이트 docs/design/prototypes/occasions/): 생활 › 경조사 칸의 자리·간격.
    단추 모양은 공용 6가지(ui-standard.css — primary·danger·row-act·ds-chip·ds-seg-btn·icon-btn)를 그대로 쓰고 여기서 정하지 않는다.
    글자 크기·높이는 --ds-* 값만. 경사·조사 꼬리표는 톤다운 바탕 두 색. 빨강은 지우기뿐. */
-.occ{ box-sizing:border-box; font-size:var(--ds-text-row); color:var(--kptu-ink); line-height:1.4;
-  --occ-joy-ink:var(--kptu-warning); --occ-joy-soft:var(--kptu-warning-soft);
+.occ{ box-sizing:border-box; font-size:var(--ds-text-row); color:var(--kptu-ink); line-height:1.4; }
+.occ,.occ-layer{ --occ-joy-ink:var(--kptu-warning); --occ-joy-soft:var(--kptu-warning-soft);
   --occ-sad-ink:color-mix(in srgb,var(--kptu-muted) 72%,var(--kptu-ink)); --occ-sad-soft:color-mix(in srgb,var(--kptu-muted) 14%,var(--kptu-surface));
   --occ-warn-ink:var(--kptu-warning); }
 .occ *{ box-sizing:border-box; min-width:0; }
@@ -51,6 +51,13 @@
 .occ-quick{ flex:1; display:flex; justify-content:flex-end; gap:0; }
 .occ-quick > .row-act{ flex:none; }
 .occ-miss{ flex:none; font-size:var(--ds-text-meta); color:var(--occ-warn-ink); white-space:nowrap; }
+.occ-f > .occ-check{ flex:none; margin:0; min-height:var(--ds-bar-touch); padding:0 6px; font-size:var(--ds-text-meta); font-weight:var(--ds-weight-regular); white-space:nowrap; }
+/* 저장하지 못한 칸 아래 한 줄 */
+.occ-keep{ display:flex; align-items:center; gap:4px; min-height:var(--ds-bar-touch); padding-left:52px; font-size:var(--ds-text-meta); color:var(--occ-warn-ink); border-bottom:var(--ds-line-width) solid var(--kptu-border); }
+.occ-keep > .row-act{ flex:none; white-space:nowrap; }
+.occ-f > .icon-btn,.occ-f > .row-act{ flex:none; }
+/* 사람 칸의 지난 기록 줄: 왼쪽을 누르면 그 경조사, 금액은 그 자리에서 고친다 */
+.occ-rec > .row-act.occ-to{ flex:1; justify-content:flex-start; text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding-left:0; font-variant-numeric:tabular-nums; }
 .occ-v{ flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .occ-open{ flex:none; text-decoration:none; }
 .occ-open[aria-hidden="true"]{ visibility:hidden; }
@@ -63,7 +70,6 @@
 .occ-past b{ color:var(--kptu-ink); font-weight:var(--ds-weight-medium); }
 .occ-foot{ padding-top:10px; }
 .occ-foot.occ-left{ justify-content:flex-start; }
-.occ-h1{ font-size:var(--ds-text-title); font-weight:var(--ds-weight-strong); margin:2px 0; line-height:1.3; overflow-wrap:anywhere; }
 .occ-sub{ color:var(--kptu-muted); margin:0 0 8px; overflow-wrap:anywhere; }
 .occ-fold{ border-bottom:var(--ds-line-width) solid var(--kptu-border); }
 .occ-fold > summary{ list-style:none; cursor:pointer; min-height:var(--ds-bar-touch); display:flex; align-items:center; gap:6px; font-size:var(--ds-text-meta); color:var(--kptu-muted); }
