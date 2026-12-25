@@ -1402,9 +1402,11 @@ function paintPaneTopNow(p) {
   if (!two()) { top.hidden = true; top.innerHTML = ''; if (pt) { pt.hidden = true; pt.innerHTML = ''; } return; }
   top.hidden = false;
   const fold = !WIDE.matches, i = idxOf(p);
-  top.innerHTML = (fold ? `<button type="button" class="icon-btn fx-pdrop" data-fx-pdrop aria-expanded="${p.drop}" aria-label="${side(i)} 칸 폴더 나무">${treeIconHtml('folder', {open: p.drop, className: 'ft-ico'})}</button>` : '')
+  // 같은 단추는 그대로 두고 바뀐 곳만 고친다(patchHtml). 통째로 갈아 끼우면 다른 칸 목록이 늦게 와 다시 그릴 때 칸 머리 단추의 키보드 초점과 펼친 정렬 고르기가 사라졌다(이슈 #5218).
+  patchHtml(top, (fold ? `<button type="button" class="icon-btn fx-pdrop" data-fx-pdrop aria-expanded="${p.drop}" aria-label="${side(i)} 칸 폴더 나무">${treeIconHtml('folder', {open: p.drop, className: 'ft-ico'})}</button>` : '')
     + paneSrcHtml(p, i)
-    + `<nav class="fx-crumb" aria-label="${side(i)} 칸 위치">${crumbHtml(p, {noRoot: !!p.where?.source && !p.query})}</nav>${sortHtml(p)}`;
+    + `<nav class="fx-crumb" aria-label="${side(i)} 칸 위치">${crumbHtml(p, {noRoot: !!p.where?.source && !p.query})}</nav>${sortHtml(p)}`);
+  syncSortSelect(top.querySelector('[data-fx-sort]'), p);
   paintPaneTree(p);
 }
 // S52-07 FILES-칸출처고르기(시안 morning-1107/4 1-A): 칸 머리 '원드라이브 ⌄'(고르기 꺾쇠, 폴더 세모 아님) → 출처 네 줄 목록. 쓸 수 없는 출처는 흐리게 + 이유. 고르면 그 칸만 그 출처 맨 위.
@@ -3437,8 +3439,8 @@ function paintDestNow(box) {
   // '내 PC' 맨 위(드라이브 목록)는 받을 곳이 아니다(드라이브나 폴더를 골라야 함).
   const can = !!x.dest && !state.ask && !(x.dest.source === PC && !x.dest.parent);
   // S69-62: 창 모양은 공용 부품 하나(folder-dest-sheet.mjs) — 자료실·노트·사진의 폴더 고르기도 같은 HTML을 쓴다.
-  box.innerHTML = destSheetHtml({title: destTitle(x.rows.length, x.mode), chips, tree, wait: waitHtml({rows: 3}), slot: state.ask ? askHtml(state.ask) : '',
-    at: x.dest ? SOURCE_NAME[x.dest.source] + (x.dest.parent ? ' › ' + destNameOf(x.dest) : '') : '', canMk: can, canGo: can, goLabel: destButton(x.mode)});
+  patchHtml(box, destSheetHtml({title: destTitle(x.rows.length, x.mode), chips, tree, wait: waitHtml({rows: 3}), slot: state.ask ? askHtml(state.ask) : '',
+    at: x.dest ? SOURCE_NAME[x.dest.source] + (x.dest.parent ? ' › ' + destNameOf(x.dest) : '') : '', canMk: can, canGo: can, goLabel: destButton(x.mode)}));
 }
 function pickDest(key, name) {
   const x = state.xfer, d = destOf(key);
@@ -3493,7 +3495,7 @@ function paintAsk() {
   const box = $('[data-fx-askbox]');
   if (!box) return;
   const show = !!state.ask && !state.xfer && !state.jobsOpen;
-  box.hidden = !show; box.innerHTML = show ? askHtml(state.ask) : '';
+  box.hidden = !show; patchHtml(box, show ? askHtml(state.ask) : ''); // 뒤에서 다시 그려도 초점·'남은 것도 모두 같게' 체크가 남는다
   if (state.jobsOpen) paintJobs();
 }
 function ask(a) {
@@ -4045,11 +4047,11 @@ function paintXfer() {
   // 폰 앱이 뒤에서 받는 중(APP-뒤에서받기 ①)·올리는 중(②): 앱이 알려 준 개수·바이트 그대로 한 줄.
   if (dn) { box.innerHTML = `<span class="fx-xfer-bar" style="width:${dn.percent}%"></span><span aria-hidden="true">↗</span><b>${esc(dn.text)}</b><span class="fx-xfer-nm">${esc(dn.note)}</span>`; return; }
   if (r) { box.innerHTML = `<span class="fx-xfer-bar" style="width:${xferPercent(r.done + r.failed, r.total)}%"></span><span aria-hidden="true">↗</span><b>${esc(xferLine(r.at, r.total))}</b><span class="fx-xfer-nm">${esc(r.name)}</span>`; return; }
-  box.innerHTML = `<span class="fx-xfer-bar" style="width:${s.percent}%"></span><button type="button" class="fx-xfer-go" data-fx-jobs-open aria-haspopup="dialog">`
+  patchHtml(box, `<span class="fx-xfer-bar" style="width:${s.percent}%"></span><button type="button" class="fx-xfer-go" data-fx-jobs-open aria-haspopup="dialog">`
     + `<span aria-hidden="true">↗</span><b>${esc(s.text)}</b>${s.name ? `<span class="fx-xfer-nm">${esc(s.name)}</span>` : '<span class="fx-xfer-nm"></span>'}`
     + `${s.paused || !s.percent ? '' : `<span class="fx-xfer-pc">${s.percent}%</span>`}<span class="fx-xfer-open">목록 ▸</span></button>`
     // 멈춤·못 보냄: 줄에서 바로 [다시 시도](서버가 잇는 줄만 — 멈춘 기기 줄은 목록에 없다).
-    + (s.retry?.length ? `<button type="button" class="fx-xfer-retry" data-fx-xfer-retry>다시</button>` : '');
+    + (s.retry?.length ? `<button type="button" class="fx-xfer-retry" data-fx-xfer-retry>다시</button>` : ''));
 }
 
 // ---------- 전송 목록(서버 작업표) ----------
@@ -4228,9 +4230,9 @@ function paintJobs() {
   // 2초마다 다시 그려도 누르던 단추의 포커스를 잃지 않게(키보드·화면 읽기).
   const f = document.activeElement, keep = f && box.contains(f) ? ['data-fx-job-id', 'data-fx-job-act', 'data-fx-job-cancel', 'data-fx-jobs-all', 'data-fx-jobs-cancel', 'data-fx-jobs-close', 'data-fx-ask']
     .filter(n => f.hasAttribute(n)).map(n => `[${n}="${CSS.escape(f.getAttribute(n))}"]`).join('') : '';
-  box.innerHTML = `<div class="fx-jobs-h"><span id="fxJobsTitle">${esc(jobsTitle(list, state.jobsBatch))}</span>${all}${stopAll}<button type="button" class="mini" data-fx-jobs-close aria-label="닫기">✕</button></div>${asking}`
-    + (list.length ? `<ul class="fx-jobs-list">${list.map(jobRowHtml).join('')}</ul>` : '<p class="fx-jobs-none">보낸 것이 없어요(하루 지난 것은 삭제돼요).</p>');
-  if (keep) (box.querySelector(keep) || box.querySelector('[data-fx-jobs-close]'))?.focus({preventScroll: true});
+  patchHtml(box, `<div class="fx-jobs-h"><span id="fxJobsTitle">${esc(jobsTitle(list, state.jobsBatch))}</span>${all}${stopAll}<button type="button" class="mini" data-fx-jobs-close aria-label="닫기">✕</button></div>${asking}`
+    + (list.length ? `<ul class="fx-jobs-list">${list.map(jobRowHtml).join('')}</ul>` : '<p class="fx-jobs-none">보낸 것이 없어요(하루 지난 것은 삭제돼요).</p>'));
+  if (keep && !box.contains(document.activeElement)) (box.querySelector(keep) || box.querySelector('[data-fx-jobs-close]'))?.focus({preventScroll: true});
 }
 // ---------- FILES-자료실로보내기(S52-26, 요청함 11/07 11:37, 시안 docs/design/mockups/files-to-library.html, 명진 11:41 '(가) 연결만') ----------
 // 파일 ⋯ · 미리보기 · 여러 개 고른 줄의 [자료실로] → 자료실 등록 창(library-upload.js, 같은 칸·같은 [등록]·같은 막대·%)에 그 파일들을 넣어 연다.
@@ -5118,9 +5120,9 @@ function paintDropAsk() {
   const main = dropMainMode(a.rows, a.dest, {copyOk, moveOk});
   const btn = (mode, label, ok) => `<button type="button" class="fx-drop-btn${mode === main ? ' fx-drop-main' : ''}" data-fx-drop-go="${mode}"${ok ? '' : ' disabled'}>${label}</button>`;
   box.hidden = false;
-  box.innerHTML = `<span class="fx-drop-t">${esc(DROP_ASK_TEXT)} → <b>${esc(destNameOf(a.dest))}</b></span>`
+  patchHtml(box, `<span class="fx-drop-t">${esc(DROP_ASK_TEXT)} → <b>${esc(destNameOf(a.dest))}</b></span>`
     + btn('copy', '복사', copyOk) + btn('move', '옮기기', moveOk)
-    + '<button type="button" class="mini" data-fx-drop-x aria-label="놓기 그만두기">✕</button>';
+    + '<button type="button" class="mini" data-fx-drop-x aria-label="놓기 그만두기">✕</button>');
   // 자리: 상자 폭을 잰 뒤 화면 안(좌우 8px)으로. 좁으면 안내 글이 말줄임으로 먼저 줄어든다(CSS max-width).
   const w = box.offsetWidth, h = box.offsetHeight;
   box.style.left = `${Math.max(8, Math.min(a.x - w / 2, window.innerWidth - w - 8))}px`;

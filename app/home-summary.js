@@ -11,9 +11,10 @@
 import {readForgetCount, readInboxParts} from './inbox-count.js';
 import {setHomeAsks} from './home-asks.js';
 import {hasFamily, readNotes} from './family-notes-data.js';
+import {newerSeen} from './forget-seen-model.mjs';
 import {readUpcomingItems} from './forget-upcoming.js';
 import {readWaitingLate} from './forget-waiting.js'; // FORGETWORK ①-c: 기다리는 것(지난 것만)
-import {readSeenFresh} from './forget-seen.js'; // 잊지 말기 숫자 '새 것만': 본 기록(서버 화면 기억)
+import {readSeenFresh, seenValue} from './forget-seen.js'; // 잊지 말기 숫자 '새 것만': 본 기록(서버 화면 기억)
 
 export function mountHomeSummary({root, rt = window.KPTURuntime}) {
   if (!root) return null;
@@ -37,7 +38,11 @@ export function mountHomeSummary({root, rt = window.KPTURuntime}) {
     // 잊지 말기 숫자 '새 것만'(사용자 결정 2026-12-21): 본 기록(다른 기기에서 본 것 포함)도 함께 읽고, 셈은 안 본 줄만(inbox-count.js forgetOpenCount 한 곳).
     const upcomingRead = readUpcomingItems(rt, undefined, early?.tasks || null).catch(() => []), waitingRead = readWaitingLate(rt).catch(() => []), seenRead = readSeenFresh(rt).catch(() => null);
     const family = await familyRows();
-    const upcoming = await upcomingRead, waiting = await waitingRead, seen = await seenRead;
+    const upcoming = await upcomingRead, waiting = await waitingRead, seenThen = await seenRead;
+    // 본 기록은 재료를 다 받은 뒤 맨 나중에 본다: 읽는 사이에 잊지 말기 목록을 열어 보면(forget-list.js markForgetSeen) 앞서 읽어 둔 본 기록이
+    // 낡아, 늦게 끝난 이 셈이 목록이 내린 숫자를 옛 숫자로 다시 덮었다(이슈 #5218).
+    await parts.catch(() => {});
+    const seen = newerSeen(seenThen, seenValue(rt));
     const count = await readForgetCount(rt, {parts, family, upcoming, waiting, seen});
     if (mine !== run || owner !== scope()) return;
     // HOME-잊지말기한줄: 셈이 실패해도 '받음(0)'으로 둔다 — 틀린 숫자 대신 줄 없음, 홈 할 일 칸이 숫자를 끝없이 기다리지 않게.
