@@ -35,7 +35,7 @@ export function readForm(name, rows) {
   const sets = [];
   for (const [i, r] of rows.entries()) {
     const kg = r.kg.trim() === '' && r.body ? 0 : Number(r.kg.trim().replace(',', '.') || NaN), reps = Number(r.reps.trim() || NaN);
-    if (!Number.isFinite(kg) || kg < 0 || kg > 500 || (!r.body && kg === 0)) return {error: '무게를 0.5~500 사이로 적거나 맨몸을 골라 주세요.', at: `kg${i}`};
+    if (!Number.isFinite(kg) || kg < 0 || kg > 500 || (!r.body && kg === 0)) return {error: '무게를 0.5~500 사이로 적거나 맨몸을 선택해 주세요.', at: `kg${i}`};
     if (!Number.isInteger(reps) || reps < 1 || reps > 100) return {error: '횟수를 1~100 사이로 적어 주세요.', at: `reps${i}`};
     sets.push({kg: roundKg(kg), reps, ...(r.body && roundKg(kg) > 0 ? {body: true} : {})});
   }
