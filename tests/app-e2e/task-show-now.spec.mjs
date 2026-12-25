@@ -214,7 +214,7 @@ test('찾기로 거르는 중에 넣어도 방금 넣은 줄은 보인다',async
 });
 test('첫 목록을 아직 못 읽었을 때 넣어도 바로 보이고, 읽은 뒤 이어진다',async({page})=>{
  const {s,gate}=await open(page,SIZES[1],{view:'home'});
- await page.evaluate(()=>{for(const k of Object.keys(localStorage))if(k.includes('google-tasks'))localStorage.removeItem(k)});
+ await page.evaluate(()=>window.KPTURuntime.ownerCache.clear('다른 사람')); // 이 기기의 할 일 저장본 없음(앱의 지우기 길)
  s.readGate=gate();await page.reload();await expect(page.locator('#appView')).toHaveClass(/kptu-ui-ready/,{timeout:20000});
  await go(page,'tasks');await add(page,'일찍 넣은 일');
  await expect(rows(page,'일찍 넣은 일')).toBeVisible({timeout:1500});
