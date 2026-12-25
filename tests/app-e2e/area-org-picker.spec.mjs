@@ -9,7 +9,10 @@ import { OPERATOR_ORG_ORDER } from '../org-order-fixture.mjs';
 const TEST_ORIGIN=process.env.APP_E2E_ORIGIN||'http://127.0.0.1:8123';
 const SB='https://xmlkxfjeagycwttklxjw.supabase.co';
 const LINKS='#gtEditLinkBody';
-const kstDateKey=(offset=0)=>new Date(Date.now()+9*60*60*1000+offset*24*60*60*1000).toISOString().slice(0,10);
+// 화면 시계를 이때(2026-10-06 화 10:00 KST)로 굳히고 '오늘'도 여기서 센다 — 실제 날짜를 쓰면 시험 도중 자정(KST·UTC)을 넘길 때 자료의 오늘과 화면의 오늘이 갈린다.
+const PAGE_NOW='2026-10-06T01:00:00Z';
+test.beforeEach(async({page})=>{await page.clock.setFixedTime(new Date(PAGE_NOW))});
+const kstDateKey=(offset=0)=>new Date(Date.parse(PAGE_NOW)+9*60*60*1000+offset*24*60*60*1000).toISOString().slice(0,10);
 const gt=(id,extra={})=>({id,title:id,taskListId:'@default',taskListTitle:'내 할 일',due:`${kstDateKey(0)}T00:00:00.000Z`,status:'needsAction',source:'google-task',...extra});
 
 async function setup(page,{saved=new Map(),used=[]}={}){

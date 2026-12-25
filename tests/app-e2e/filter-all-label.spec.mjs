@@ -13,12 +13,15 @@ import { installViewPrefsServer } from './helpers/view-prefs-server.mjs';
 // (가짜 서버·가짜 보고는 biz-filter-panel-narrow.spec.mjs와 같은 틀. 모든 이름·번호는 합성 값.)
 test.use({ timezoneId: 'Asia/Seoul' });
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
+// 화면 시계를 이때(2026-10-06 화 10:00 KST)로 굳히고 '오늘'도 여기서 센다 — 실제 날짜를 쓰면 시험 도중 자정(KST·UTC)을 넘길 때 자료의 오늘과 화면의 오늘이 갈린다.
+const PAGE_NOW = '2026-10-06T01:00:00Z';
+test.beforeEach(async ({page}) => { await page.clock.setFixedTime(new Date(PAGE_NOW)); });
 const ID = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const user = { id: 'user-1', email: 'owner@example.org', user_metadata: { display_name: '관리자' } };
 const workspace = { id: 'workspace-1', slug: 'team', name: '웹2' };
 
 function makeState() {
-  const today = new Date().toISOString(), old = '2025-03-04T01:00:00Z';
+  const today = new Date(PAGE_NOW).toISOString(), old = '2025-03-04T01:00:00Z';
   const meeting = (n, title, kind, area = null, at = today) => ({ id: ID(n), workspace_id: workspace.id, title, series_name: title, round_no: null, meeting_at: at, activity_kind: kind, created_by: user.id, notes: '', decisions: '', transcript_text: '', project_id: area });
   return {
     spaces: [{ id: 'area-1', workspace_id: workspace.id, name: '합성 사업', description: null, parent_id: null, status: 'active', visibility: 'private', owner_id: user.id, sort_order: 10, created_at: '2026-09-01T00:00:00Z', updated_at: '2026-09-01T00:00:00Z', metadata: { project_system: 'v2', management_version: 2 } }],

@@ -130,7 +130,9 @@ test('tg-bot life DB: 적용 파일·다섯 도구 동작·되돌리기', { time
     for (const name of ['app_mcp_arg', 'app_mcp_uuid', 'app_mcp_w_text', 'app_mcp_w_version', 'app_mcp_w_keys', 'app_mcp_w_pick', 'app_repeat_data_ok']) await pool.query(await lastSource(name));
     const TOOLS = ['tgb_habits_week', 'tgb_habit_set', 'tgb_plants_list', 'tgb_plant_add', 'tgb_plant_record_add'];
     const migration = await read('supabase/migrations/20261226040000_tg_bot_life.sql');
-    const today = (await pool.query("select to_char((now() at time zone 'Asia/Seoul')::date, 'YYYY-MM-DD') d, to_char((now() at time zone 'Asia/Seoul')::date - 1, 'YYYY-MM-DD') y, to_char((now() at time zone 'Asia/Seoul')::date + 1, 'YYYY-MM-DD') n")).rows[0];
+    // 한국 날짜를 부를 때마다 센다: 시작할 때 정한 '내일'은 시험 도중 자정을 넘기면 오늘이 되어 앞날 거절을 못 본다.
+    const seoulDay = async (plus = 0) => (await pool.query("select to_char((now() at time zone 'Asia/Seoul')::date + $1::int, 'YYYY-MM-DD') d", [plus])).rows[0].d;
+    const today = (await pool.query("select to_char((now() at time zone 'Asia/Seoul')::date, 'YYYY-MM-DD') d, to_char((now() at time zone 'Asia/Seoul')::date - 1, 'YYYY-MM-DD') y")).rows[0];
     const yes = async file => { for (const r of (await pool.query(await read(`docs/20261226040000_tg_bot_life.${file}`))).rows) assert.equal(r.value, '예', `${file}: ${r.item}`); };
 
     await t.test('자리(NOT_READY)가 없으면 멈추고 아무것도 바꾸지 않는다', async () => {
@@ -179,11 +181,12 @@ test('tg-bot life DB: 적용 파일·다섯 도구 동작·되돌리기', { time
     });
 
     await t.test('습관 목록: 보관·휴지통·남의 것은 없다', async () => {
-      const r = await call('tgb_habits_week', { from: today.y, to: today.d });
+      const near = [await seoulDay()], r = await call('tgb_habits_week', { from: today.y, to: today.d });
+      near.push(await seoulDay()); // 부르는 사이 자정을 넘기면 앞뒤 가운데 하나다
       assert.deepEqual(r.tracks.map(x => x.name), ['근력', '음주', '러닝', '식사', '걷기', '독서']);
-      assert.equal(r.today, today.d);
+      assert.ok(near.includes(r.today), r.today);
       await fails('tgb_habits_week', { from: today.d, to: today.y }, 'BAD_INPUT');
-      await fails('tgb_habits_week', { to: today.n }, 'BAD_INPUT');
+      await fails('tgb_habits_week', { to: await seoulDay(1) }, 'BAD_INPUT');
       await fails('tgb_habits_week', { extra: 1 }, 'BAD_INPUT');
     });
 
@@ -231,7 +234,7 @@ test('tg-bot life DB: 적용 파일·다섯 도구 동작·되돌리기', { time
       assert.deepEqual(await rows(`select (data ->> 'meters')::int m, deleted_at is not null gone from public.app_repeat_entries where track_id = '${RUN}' order by created_at`),
         [{ m: 5200, gone: true }, { m: 3000, gone: true }, { m: 10000, gone: false }]);
       await fails('tgb_habit_set', { track_id: RUN, day: today.y, mode: 'new', distance: 5 }, 'BAD_INPUT'); // 시간 없음
-      await fails('tgb_habit_set', { track_id: RUN, day: today.n, mode: 'new', distance: 5, seconds: 60 }, 'BAD_INPUT'); // 앞날
+      await fails('tgb_habit_set', { track_id: RUN, day: await seoulDay(1), mode: 'new', distance: 5, seconds: 60 }, 'BAD_INPUT'); // 앞날
     });
 
     await t.test('식사: 끼니 하루 포함, 같은 끼니·하루와 끼니가 섞이면 묻는다, 틀린 줄은 만들지 않는다', async () => {
@@ -275,7 +278,7 @@ test('tg-bot life DB: 적용 파일·다섯 도구 동작·되돌리기', { time
         { title: '가상꽃', raw_text: '', kind: 'note', metadata: { folder_id: ROOT, folder: '식물' }, props: { p_group: 'o_seen' } }]);
       assert.deepEqual(await call('tgb_plant_add', { title: '가상풀' }, { ws: OTHER }), { ok: true, action: 'none', reason: 'no_folder' });
       await fails('tgb_plant_add', { title: '' }, 'BAD_INPUT');
-      await fails('tgb_plant_add', { title: '가상풀', day: today.n }, 'BAD_INPUT');
+      await fails('tgb_plant_add', { title: '가상풀', day: await seoulDay(1) }, 'BAD_INPUT');
       await fails('tgb_plant_add', { title: '가상풀' }, 'LOCKED', { locks: JSON.stringify({ covered: [ROOT] }) });
     });
 
@@ -289,15 +292,16 @@ test('tg-bot life DB: 적용 파일·다섯 도구 동작·되돌리기', { time
       assert.equal(c.action, 'append');
       assert.deepEqual(await rows(`select day::text, memo, photo_files, version, pieces from public.app_note_timeline where note_id = '${PLANT}'`),
         [{ day: today.y, memo: '새 잎\n물 줌', photo_files: ['fileA', 'fileB'], version: 3, pieces: null }]);
-      assert.equal((await call('tgb_plant_record_add', { note_id: PLANT, photos: ['fileC'] })).action, 'create'); // 날짜 없으면 오늘, 새 줄
+      const free = await call('tgb_plant_record_add', { note_id: PLANT, photos: ['fileC'] });
+      assert.equal(free.action, 'create'); // 날짜 없으면 오늘, 새 줄
       assert.equal((await call('tgb_plant_record_add', { note_id: PLANT, day: today.y, memo: '글만' })).action, 'create'); // 글만 있으면 늘 새 줄
       // 조각 순서를 쓴 줄에는 더하지 않는다.
-      await pool.query(`update public.app_note_timeline set pieces = '[{"t":"photo","id":"fileC"}]' where note_id = '${PLANT}' and day = '${today.d}'`);
+      await pool.query(`update public.app_note_timeline set pieces = '[{"t":"photo","id":"fileC"}]' where id = '${free.id}'`);
       const d = await call('tgb_plant_record_add', { note_id: PLANT, photos: ['fileA'] });
       assert.equal(d.action, 'create');
       await fails('tgb_plant_record_add', { note_id: PLANT, photos: ['other'] }, 'BAD_INPUT');
       await fails('tgb_plant_record_add', { note_id: PLANT }, 'BAD_INPUT');
-      await fails('tgb_plant_record_add', { note_id: PLANT, day: today.n, memo: '가짜' }, 'BAD_INPUT');
+      await fails('tgb_plant_record_add', { note_id: PLANT, day: await seoulDay(1), memo: '가짜' }, 'BAD_INPUT');
       await fails('tgb_plant_record_add', { note_id: OUTSIDE, photos: ['fileA'] }, 'NOT_FOUND'); // 식물 폴더 밖 노트
       await fails('tgb_plant_record_add', { note_id: PLANT, memo: '가짜' }, 'LOCKED', { locks: JSON.stringify({ covered: [ROOT] }) });
     });

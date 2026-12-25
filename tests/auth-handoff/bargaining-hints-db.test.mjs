@@ -102,7 +102,7 @@ test('bargaining hints db: plan, apply, server-only save into an empty date fiel
   let caseA;
   await t.test('save: server key only, needs both features, only the newest open case of that organization, only an empty field, same suggestion once',async()=>{
    await pool.query("delete from public.app_operator_features where feature in ('bargaining','telegram','calls')");
-   caseA=await addCase(WS_A,ORG_A);
+   caseA=await addCase(WS_A,ORG_A,{updated_at:'2026-12-01T00:00:00Z'}); // 아래 '더 최근에 고친' 건(2027-01)보다 늘 앞선 때 — 실제 지금을 쓰면 2027년부터 순서가 뒤집힌다
    for(const fn of [owner,stranger]){await assert.rejects(fn('select public.app_bargaining_hints_save($1,$2::jsonb)',[WS_A,'[]']),{code:'42501'});await assert.rejects(fn('select public.app_bargaining_hints_ready($1)',[WS_A]),{code:'42501'});}
    await assert.rejects(as('anon','','select public.app_bargaining_hints_ready($1)',[WS_A]),{code:'42501'});
    await assert.rejects(server('select count(*) from public.app_bargaining_hints'),{code:'42501'});

@@ -200,6 +200,8 @@ test('mcp claude write db: plan, dry-run, apply, allow table, write switch, scop
   const undo=(claims,id)=>as('authenticated',claims,'select public.app_mcp_write_undo($1) as r',[id]).then(r=>r[0].r);
   const refuse=async(p,msg)=>{await assert.rejects(p,e=>{assert.equal(e.message,msg);return true;});};
   const logRows=async(ws=WS_A)=>(await pool.query('select * from public.app_mcp_write_log where workspace_id=$1 order by called_at, id',[ws])).rows;
+  // 하루 상한을 채우는 줄은 서버와 같은 '오늘 0시(KST)'에 넣는다 — 몇 분 전으로 넣으면 자정 직후에는 어제 몫이 되어 상한에 안 걸린다.
+  const DAY_START="((now() at time zone 'Asia/Seoul')::date)::timestamp at time zone 'Asia/Seoul'";
   const age=()=>pool.query("update public.app_mcp_write_log set called_at=called_at-interval '2 minutes' where called_at > now()-interval '2 minutes'");
   const note=async id=>(await pool.query('select * from public.app_notes where id=$1',[id])).rows[0];
   const counts=async()=>(await pool.query(`select (select count(*) from public.app_ledger_records)::int ledger,(select count(*) from public.${fam})::int fam,
@@ -453,9 +455,9 @@ test('mcp claude write db: plan, dry-run, apply, allow table, write switch, scop
    await w(delegated(),'web2_update_edit',{item_id:UPD,base_version:g.records[0].version,body:'고친 업데이트'});
    assert.equal((await pool.query('select count(*)::int n from public.app_mcp_write_before')).rows[0].n,1);
    // 하루 100번.
-   await pool.query(`insert into public.app_mcp_write_log(workspace_id,tool,kind,action,called_at) select '${WS_A}','web2_record_get','note','read',now()-interval '5 minutes' from generate_series(1,100)`);
+   const filled=(await pool.query(`insert into public.app_mcp_write_log(workspace_id,tool,kind,action,called_at) select '${WS_A}','web2_record_get','note','read',${DAY_START} from generate_series(1,100) returning id`)).rows.map(r=>r.id);
    await refuse(w(delegated(),'web2_record_get',{kind:'update',id:UPD}),'RATE_LIMITED');
-   await pool.query(`delete from public.app_mcp_write_log where called_at > now()-interval '6 minutes' and called_at < now()-interval '4 minutes'`);
+   await pool.query('delete from public.app_mcp_write_log where id=any($1)',[filled]);
   });
 
   // ---- ③ 파일 첨부(20261128120000_mcp_claude_attach + docs/ops/mcp-claude-attach-guard.*, 설계 11절) ----
@@ -563,13 +565,13 @@ test('mcp claude write db: plan, dry-run, apply, allow table, write switch, scop
    await pool.query(`update public.app_notes set attachments='[]' where id=$1`,[ATT_UPD]);
    await age();
    await pool.query(`insert into public.app_mcp_write_log(workspace_id,tool,kind,action,called_at,files,file_bytes,after_version)
-     select '${WS_A}','web2_attach_file','note','attach',now()-interval '3 minutes','[{"drive_file_id":"d","mime_type":"text/plain","size_bytes":1}]',1,now() from generate_series(1,27)`);
+     select '${WS_A}','web2_attach_file','note','attach',${DAY_START},'[{"drive_file_id":"d","mime_type":"text/plain","size_bytes":1}]',1,now() from generate_series(1,27)`);
    await refuse(check(delegated(),'web2_attach_file',fileArgs(ATT,{base_version:await ver(ATT)})),'RATE_LIMITED');
    await pool.query(`delete from public.app_mcp_write_log where workspace_id='${WS_A}' and action='attach' and file_bytes=1`);
    // 하루 1 GB.
    await pool.query(`insert into public.app_mcp_write_log(workspace_id,tool,kind,action,called_at,files,file_bytes,after_version) values
-     ('${WS_A}','web2_attach_drive_file','note','attach',now()-interval '3 minutes','[{"drive_file_id":"big","mime_type":"video/mp4","size_bytes":524288000}]',524288000,now()),
-     ('${WS_A}','web2_attach_drive_file','note','attach',now()-interval '3 minutes','[{"drive_file_id":"big2","mime_type":"video/mp4","size_bytes":524288000}]',524288000,now())`);
+     ('${WS_A}','web2_attach_drive_file','note','attach',${DAY_START},'[{"drive_file_id":"big","mime_type":"video/mp4","size_bytes":524288000}]',524288000,now()),
+     ('${WS_A}','web2_attach_drive_file','note','attach',${DAY_START},'[{"drive_file_id":"big2","mime_type":"video/mp4","size_bytes":524288000}]',524288000,now())`);
    await refuse(check(delegated(),'web2_attach_file',fileArgs(ATT,{base_version:await ver(ATT)})),'RATE_LIMITED');
    await pool.query(`delete from public.app_mcp_write_log where workspace_id='${WS_A}' and file_bytes=524288000`);
 
