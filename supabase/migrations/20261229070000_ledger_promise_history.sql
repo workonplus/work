@@ -6,8 +6,9 @@ begin;
 --   1) private.app_ledger_promise_due(작업공간, 약속): 말한 기한. 저절로 붙인 확인일(auto)이면 빈 값 — 단 사용자가 '2주 뒤에 다시'로 미룬 것이면 그 앞 약속의 말한 기한.
 --   2) public.app_ledger_promise_history(약속): 약속 이력 읽기. 대체된 옛 약속까지 이어 읽고 원문(source_id)마다 한 줄.
 --      횟수 = 기다리던 동안의 서로 다른 원문 수(지킴·취소를 알린 원문은 closed 줄로 가르고 세지 않음), 기한 미룸 = 말한 기한이 뒤로 간 수(사용자가 미룬 것·같은 일 묶기는 세지 않음),
---      같은 상대의 다른 약속 개수. 모르는 칸은 null. 글로 복사에 쓸 제목·기한(copy)은 통화·내부 전략(S2)에서 나온 것이면 뺀다.
+--      같은 상대의 다른 약속 개수. 모르는 칸은 null. 글로 복사에 쓸 제목·기한(copy)은 통화·내부 전략(S2)에서 나온 것이면 뺀다. 폐기된 약속은 '없음'.
 --   3) 있는 닫기 함수 둘(20261221193000)을 같은 이름·인자로 다시 만들어 'later'(2주 뒤에 다시)를 더한다: 옛 약속은 대체됨 + 확인일만 오늘 + 14일(auto)인 새 약속.
+--      새 약속은 아직 기다리는 중이라 근거 줄과 모든 연결(매달린 사건 포함)을 이어받는다. 옛 약속의 연결은 그대로 둔다.
 --      지킴·됐어의 동작·답은 그대로라 지금 화면과 텔레그램 봇이 그대로 돈다(봇 도구는 fulfilled·cancelled만 받는다).
 -- 권한: 모두 SECURITY INVOKER·search_path 빈칸·authenticated만 실행(PUBLIC·anon·service_role 없음). 표 RLS(주인만)를 그대로 지난다.
 --   이력 읽기와 'later'는 운영자 작업공간 기능(full_app)이 없으면 서버가 거절한다. 표·칸·정책·RLS·트리거·표 권한·자료 변경 없음. AI 호출 없음.
@@ -106,6 +107,10 @@ begin
     exit when not found;
     r := nx;
   end loop;
+  -- 폐기된 약속(되돌린 '2주 뒤에 다시'의 새 약속 등)은 이력을 주지 않는다.
+  if r.validity = 'retired' then
+    raise exception using errcode = 'P0002', message = 'LEDGER_HISTORY_NOT_FOUND';
+  end if;
   with recursive chain(id, n) as (
     select r.id, 0
     union
@@ -253,12 +258,13 @@ begin
     case p_to when 'later' then 'auto' else o.follow_up_basis end, o.event_turn, o.note)
   returning id, ledger_id into v_new, v_new_lid;
 
-  -- 근거 줄과 조직·사업·회의 연결을 옮겨 적는다(옛 줄 것은 그대로, 다른 원장 기록과의 연결은 옛 줄에 둔다).
+  -- 근거 줄과 조직·사업·회의 연결을 옮겨 적는다(옛 줄 것은 그대로). 다른 원장 기록과의 연결은 지킴·됐어면 옛 줄에 두고,
+  -- 'later'면 함께 옮겨 적는다: 새 약속이 아직 기다리는 중이라 매달린 사건(belongs_to)으로 조직을 찾는 곳에서 빠지지 않게(자동 고치기 app_auto_ledger_replace와 같음).
   perform private.app_ledger_copy_lines(o.workspace_id, o.id, v_new);
-  insert into public.app_ledger_links (workspace_id, record_id, target_organization_id, target_project_id, target_meeting_id, relation, note)
-  select o.workspace_id, v_new, l.target_organization_id, l.target_project_id, l.target_meeting_id, l.relation, l.note
+  insert into public.app_ledger_links (workspace_id, record_id, target_record_id, target_organization_id, target_project_id, target_meeting_id, relation, note)
+  select o.workspace_id, v_new, l.target_record_id, l.target_organization_id, l.target_project_id, l.target_meeting_id, l.relation, l.note
     from public.app_ledger_links l
-   where l.record_id = o.id and l.workspace_id = o.workspace_id and l.target_record_id is null;
+   where l.record_id = o.id and l.workspace_id = o.workspace_id and (p_to = 'later' or l.target_record_id is null);
 
   update public.app_ledger_records r
      set validity = 'superseded', superseded_by = v_new,
