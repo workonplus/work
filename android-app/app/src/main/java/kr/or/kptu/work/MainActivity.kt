@@ -1342,7 +1342,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** PHOTO-더하기 ⑤ 사진 속 글자 꺼내기: 한 번에 한 장(읽는 중이면 busy). 사진·글은 이 폰 안에서만 오간다. 실패는 예외 이름만 로그에. */
+    /** PHOTO-더하기 ⑤ 사진 속 글자 꺼내기: 한 번에 한 장(읽는 중이면 busy). 사진·글은 이 폰 안에서만 오가고 로그를 남기지 않는다. */
     private val textBusy = java.util.concurrent.atomic.AtomicBoolean(false)
 
     private fun startText(m: PhotoTextRules.Message) {
@@ -1365,7 +1365,6 @@ class MainActivity : ComponentActivity() {
                     else -> PhotoTextRules.doneMessage(m.n, true, PhotoText.read(app, media?.let(PhoneMedia::uriOf), bytes))
                 }
             } catch (e: Throwable) {
-                android.util.Log.w("PhotoText", "read " + e.javaClass.simpleName)
                 PhotoTextRules.doneMessage(m.n, false, error = "failed")
             } finally {
                 textBusy.set(false)
