@@ -182,7 +182,7 @@ export function openPhotoStrip(opts) {
   // PHOTO-사람 ③-4: 사진 아래쪽에 얼굴과 이름. faces(item) → 단추들 [] (늦게 오면 부르는 쪽이 photoStripRefresh로 다시 부른다). 사진 위에 얹어 늦게 와도 사진이 움직이지 않는다.
   const facesEl = box.querySelector('[data-diary-viewer-faces]');
   const around = () => Array.from({length:FACES_NEAR}, (_, i) => [items[at + i + 1], items[at - i - 1]]).flat().filter(Boolean); // 가까운 장부터 앞뒤 번갈아
-  const paintFaces = item => { if (!faces) return; const l = item.video ? [] : faces(item, around()); facesEl.replaceChildren(...l); facesEl.hidden = !l.length; };
+  let facesOf = ''; const paintFaces = item => { if (!faces) return; const l = item.video ? [] : faces(item, around()); facesEl.replaceChildren(...l); facesEl.hidden = !l.length; if (facesOf !== item.id) { facesOf = item.id; facesEl.scrollLeft = 0; } }; // 다른 사진이면 첫 얼굴부터
   const refresh = () => {
     const item = items[at]; if (!item) return; paintFaces(item);
     // 캡션이 나중에 읽힌 자료에 기대는 때(일기 '그날 맥락' 시각 맞춤 한 줄)도 다시 그리면 맞춰진다.

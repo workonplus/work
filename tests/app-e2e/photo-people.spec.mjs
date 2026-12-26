@@ -218,6 +218,12 @@ test.describe('크게 보기 할 일', () => {
     await page.locator('[data-ask-pick="yes"]').tap(); await expect(tags(page)).toHaveText(['이름 없음', '가온', '나래']); await expect(page.getByText('나래 사진에 1장을 넣었어요')).toBeVisible(); await expect.poll(() => s.faces.find(f => f.id === uid(3001)).person_id).toBe(B);
     await undo(page); await expect(tags(page)).toHaveText(['이름 없음', '가온', '나래?']); await expect.poll(() => all(s)).toBe(before); await expect(viewer(page)).toBeVisible();
   });
+  test('얼굴이 많고 이름이 길 때: 이름표가 화면보다 넓지 않고, 줄을 밀어 두고 넘겨도 다음 사진은 첫 얼굴부터', async ({page}) => {
+    const s = peopleServer(), base = s.faces[0]; s.people[0].name = '가나다라마바사아자차카타파하가나다라마바사아자차'; for (let i = 0; i < 9; i++) for (const key of ['ms:101', 'ms:103']) s.faces.push({...base, id: uid(3100 + i * 2 + (key === 'ms:103')), item_key: key, box: [20 + i * 60, 250, 60 + i * 60, 400], state: 'cluster', person_id: null, cluster_id: G});
+    await page.setViewportSize({width: 344, height: 860}); await start(page, 344, s); await inPerson(page, A, 4); await cells(page).first().tap(); await expect(viewer(page)).toBeVisible(); const line = page.locator('.diary-viewer-faces'), left = () => line.evaluate(e => e.scrollLeft); await expect(tags(page)).toHaveCount(10);
+    for (const w of await tags(page).evaluateAll(els => els.map(e => e.getBoundingClientRect().width))) expect(w).toBeLessThan(260); await line.evaluate(e => { e.scrollLeft = 9999; }); expect(await left()).toBeGreaterThan(100);
+    await page.keyboard.press('ArrowRight'); await expect.poll(left).toBe(0); await expect(tags(page).first()).toBeInViewport({ratio: 1});
+  });
   test('이름 없는 얼굴에 이름 붙이기: 창이 크게 보기 위에 뜨고, 저장하면 크게 보기는 그대로', async ({page}) => {
     const s = crowd(); await start(page, 412, s); const before = all(s); await look(page); await act(page, 0, 'move'); await expect(box(page).locator('h2')).toHaveText('이름 붙이기'); await name(page).fill('다온'); if (process.env.SHOT) await page.screenshot({path: `${process.env.SHOT}/vname-412.png`}); await box(page).locator('[data-pp-new]').tap();
     await expect(box(page)).toHaveCount(0); await expect(viewer(page)).toBeVisible(); await expect(tags(page)).toHaveText(['다온', '가온', '나래?']); await expect.poll(() => s.people.length).toBe(3); await expect.poll(() => s.faces.find(f => f.id === uid(3002)).state).toBe('me');

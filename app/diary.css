@@ -106,6 +106,7 @@ html.diary-viewer-open,html.diary-viewer-open body{ overflow:hidden; }
 #appView #photosView .diary-viewer-faces .photos-vface{ position:relative; flex:none; display:flex; align-items:center; gap:6px; width:auto; min-width:0; height:auto; min-height:0; margin:0; padding:3px 10px 3px 3px; border:0; border-radius:20px; background:var(--ds-photo-scrim); box-shadow:none; color:var(--ds-photo-ink); font-size:var(--ds-text-row,13px); font-weight:400; pointer-events:auto; }
 #appView #photosView .diary-viewer-faces .photos-vface::after{ content:""; position:absolute; left:0; right:0; top:calc(50% - var(--kptu-touch-target,44px) / 2); height:var(--kptu-touch-target,44px); }
 #appView #photosView .diary-viewer-faces .photos-vface .photos-face{ width:32px; }
+#appView #photosView .diary-viewer-faces .photos-vface > span:last-child{ max-width:12em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } /* 긴 이름은 말줄임(온 이름은 누르면) */
 #appView #photosView .diary-viewer-faces .photos-vface[data-asks]{ opacity:.85; }
 /* PHOTO-전체화면확대: 두 손가락·두 번 톡은 화면 전체 확대 대신 사진 안 확대(photo-strip.js). 확대 중에는 넘기기를 쉬고 끌기로 사진 안을 움직인다. */
 #appView :is(#diaryView,#photosView,#reviewView) .diary-viewer[data-strip-zoom] .diary-viewer-strip{ overflow-x:hidden; touch-action:none; cursor:grab; }
