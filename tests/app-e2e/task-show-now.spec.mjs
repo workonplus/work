@@ -68,7 +68,8 @@ for(const size of SIZES){
    await expect(rows(page,t)).toBeInViewport({timeout:1000});
    await expect(input(page)).toHaveValue('');await expect(input(page)).toBeFocused();await expect(input(page)).toBeEnabled();
   }
-  expect(s.creates.length,'저장은 차례로 하나씩').toBe(1);
+  // 줄은 보내기 전에 보이므로 첫 요청이 닿기를 기다린다. 답을 붙잡아 둔 동안 둘째·셋째는 나가지 않는다.
+  await expect.poll(()=>s.creates.length,{message:'저장은 차례로 하나씩'}).toBe(1);
   await expect(page.locator('#gtTaskBody [data-gt-today]')).toContainText('셋째 가짜 일');
   s.createGate.open();
   await expect.poll(()=>s.creates.map(c=>c.title)).toEqual(['첫째 가짜 일','둘째 가짜 일','셋째 가짜 일']);
@@ -93,11 +94,13 @@ for(const size of SIZES){
   s.readGate=null;
   await add(page,'옛 답이 못 지우는 일');
   await expect(page.locator('#gtTaskBody [data-google-task^="made-"]')).toBeVisible();
-  old.open();
+  const answered=page.waitForResponse(r=>/google-tasks\?action=(overview|tasks)/.test(r.url()));
+  old.open();await answered;
   await expect(page.locator('#gtTaskSection [data-gt-fresh]')).toBeHidden();
   await expect(rows(page,'옛 답이 못 지우는 일')).toHaveCount(1);
   // 다른 곳에서 지운 것은(한 번 읽힌 뒤 다음 읽기에서 빠짐) 남기지 않는다.
-  const again=async()=>{const m=s.reads;await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await expect.poll(()=>s.reads).toBeGreaterThan(m);await expect(page.locator('#gtTaskSection [data-gt-fresh]')).toBeHidden();};
+  // 앞 읽기가 끝나기 전의 돌아오기는 그 읽기에 합쳐진다(앱이 맞다). 끝난 뒤의 돌아오기가 새로 읽을 때까지 돌아온다.
+  const again=async()=>{const m=s.reads;await expect.poll(async()=>{await page.evaluate(()=>window.dispatchEvent(new Event('focus')));return s.reads}).toBeGreaterThan(m);await expect(page.locator('#gtTaskSection [data-gt-fresh]')).toBeHidden();};
   await again();await expect(rows(page,'옛 답이 못 지우는 일')).toHaveCount(1);
   s.tasks.splice(s.tasks.findIndex(t=>t.title==='옛 답이 못 지우는 일'),1);
   await again();await expect(rows(page,'옛 답이 못 지우는 일')).toHaveCount(0);
@@ -205,6 +208,21 @@ test('한글 조합 중 엔터는 넣지 않고, 조합이 끝난 엔터 한 번
  await input(page).press('Enter');
  await expect(rows(page,'조합 중인 글')).toHaveCount(1);await expect(rows(page,'조합 중인 글')).toHaveAttribute('data-google-task',/^made-/);
  expect(s.creates).toHaveLength(1);
+});
+test('할 일 창: 저장하는 사이 캘린더 목록이 늦게 와도 저장되면 창이 닫힌다',async({page})=>{
+ const {s,gate,errors}=await open(page,SIZES[0],{view:'home'});
+ const late=gate(),asked=[];
+ await page.route(/functions\/v1\/google-calendar[^/]*action=status/,async r=>{asked.push(1);await late.wait;return r.fulfill({json:{connected:true,authorized:true,selected:['qa-cal'],calendars:[{id:'qa-cal',summary:'가짜 캘린더',accessRole:'owner',primary:true,backgroundColor:'#7986cb'}]}})});
+ await page.evaluate(()=>{delete window.__KPTU_GOOGLE_STATE__});
+ s.createGate=gate();
+ await page.evaluate(()=>window.KPTUQuickWrite.open('task'));
+ await page.locator('#eventTitle').fill('목록보다 먼저 저장');
+ await page.locator('#eventModal').getByRole('button',{name:'저장',exact:true}).click();
+ await expect.poll(()=>s.creates.length).toBe(1);await expect.poll(()=>asked.length).toBeGreaterThan(0);
+ late.open();await expect(page.locator('#eventGoogleCalendar')).toHaveValue('qa-cal');
+ s.createGate.open();
+ await expect(page.locator('#eventModal')).toBeHidden();
+ expect(errors).toEqual([]);
 });
 test('찾기로 거르는 중에 넣어도 방금 넣은 줄은 보인다',async({page})=>{
  await open(page,SIZES[0]);
