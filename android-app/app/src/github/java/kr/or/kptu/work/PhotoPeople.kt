@@ -29,7 +29,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * 폰 사진에서 얼굴을 찾아(ML Kit, 앱에 묶인 모델) 숫자값을 만들고(SFace, 앱에 묶음) 내 작업공간 서버 표에 얼굴 줄을 올린다.
  * - 얼굴 계산은 폰 안에서만 한다. 사진은 작은 그림(loadThumbnail)만 읽고, 원본·작은 그림은 폰 밖으로 나가지 않는다.
  * - 켜고 끄는 스위치는 없다(2026-12-11 사용자 결정). 서버 허용(photo_people)이 켜진 계정에서만 돈다:
- *   실행마다 먼저 서버 기능 목록을 한 번 묻고, 꺼져 있으면 사진을 훑지도 올리지도 않고 하루 쉰다. 서버가 쓰기를 거절(403)하면 7일 쉰다.
+ *   실행마다 먼저 서버 기능 목록을 한 번 묻고, 꺼져 있으면 사진을 훑지도 올리지도 않고 한 시간 쉰다. 서버가 쓰기를 거절(403)하면 7일 쉰다. 앱 판이 바뀌면 쉼을 푼다.
  * - 배터리 부족 아님·인터넷 연결일 때만. 한 번에 사진 150장 또는 6분, 하루 8번·20MB까지. 잠깐 실패는 3번까지만 다시 한다.
  * - 진행 위치·오늘 쓴 양·쉬는 때는 앱 전용 설정 파일에(이 폰의 작업 상태 — 사용자 데이터가 아님). 얼굴 숫자값·상자는 폰에 저장하지 않는다.
  * - 실행마다 사진 훑기 앞에 묶기 뒷정리를 한다(PhotoPeopleRules.tidy): 숨긴 지 10분 지난 묶음 비우기, 자리 없는 얼굴 다시 묶기. 사진은 읽지 않는다.
@@ -43,6 +43,7 @@ object PhotoPeople {
     private const val KEY_PROGRESS = "progress"
     private const val KEY_BUDGET = "budget"
     private const val KEY_REST = "rest_until"
+    private const val KEY_REST_VER = "rest_ver"
     const val TAG = "PhotoPeople"
 
     const val available: Boolean = true
@@ -61,10 +62,10 @@ object PhotoPeople {
         prefs(context).edit().putString(KEY_BUDGET, PhotoPeopleRules.encodeBudget(b)).apply()
     }
 
-    fun resting(context: Context): Boolean = PhotoPeopleRules.resting(prefs(context).getLong(KEY_REST, 0L), System.currentTimeMillis())
+    fun resting(context: Context): Boolean = prefs(context).let { PhotoPeopleRules.resting(it.getLong(KEY_REST, 0L), System.currentTimeMillis(), it.getInt(KEY_REST_VER, 0), BuildConfig.VERSION_CODE) }
 
     fun rest(context: Context, ms: Long) {
-        if (ms > 0L) prefs(context).edit().putLong(KEY_REST, System.currentTimeMillis() + ms).apply()
+        if (ms > 0L) prefs(context).edit().putLong(KEY_REST, System.currentTimeMillis() + ms).putInt(KEY_REST_VER, BuildConfig.VERSION_CODE).apply()
     }
 
     private fun constraints(): Constraints = Constraints.Builder()
