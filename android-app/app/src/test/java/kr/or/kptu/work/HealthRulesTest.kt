@@ -8,10 +8,10 @@ import org.junit.Test
 import java.io.File
 import java.time.LocalDate
 
-/** HLTH-걷기(요청 4321번): Health Connect 하루 합계 → 웹2 걷기 카드 다리 글. 읽기 권한 셋만, 폰에 저장하지 않음. */
+/** HLTH-걷기(요청 4321번): Health Connect 하루 걸음 → 웹2 걷기 카드 다리 글. 걷기는 걸음 수만. 읽기 권한 셋만, 폰에 저장하지 않음. */
 class HealthRulesTest {
     private val today = LocalDate.parse("2026-12-21")
-    private fun day(d: String, steps: Long? = null, m: Double? = null, min: Long? = null) = HealthRules.Day(LocalDate.parse(d), steps, m, min)
+    private fun day(d: String, steps: Long, was: Long? = null) = HealthRules.Day(LocalDate.parse(d), steps, was)
 
     @Test
     fun getRangeIsCheckedStrictly() {
@@ -30,32 +30,21 @@ class HealthRulesTest {
     }
 
     @Test
-    fun cleanKeepsOnlyRangesAndRoundsMeters() {
-        assertEquals(day("2026-12-20", 8412, 6120.0, 34), HealthRules.clean(day("2026-12-20", 8412, 6119.6, 34)))
-        assertEquals(day("2026-12-20", 0, 0.0, 0), HealthRules.clean(day("2026-12-20", 0, 0.2, 0)))
-        // 범위 밖 칸만 버린다.
-        assertEquals(day("2026-12-20", null, 300000.0, 1440), HealthRules.clean(day("2026-12-20", 200001, 300000.4, 1440)))
-        assertEquals(day("2026-12-20", 200000, null, null), HealthRules.clean(day("2026-12-20", 200000, 300000.6, 1441)))
-        assertEquals(day("2026-12-20", 5, null, null), HealthRules.clean(day("2026-12-20", 5, Double.NaN, -1)))
-        assertEquals(day("2026-12-20", 5, null, null), HealthRules.clean(day("2026-12-20", 5, Double.POSITIVE_INFINITY, null)))
-        // 세 칸 모두 없으면 그 날을 보내지 않는다.
-        assertNull(HealthRules.clean(day("2026-12-20", -1, -3.0, 2000)))
-        assertNull(HealthRules.clean(day("2026-12-20")))
-    }
-
-    @Test
     fun daysMessageShape() {
         val msg = HealthRules.daysMessage(
             listOf(
-                day("2026-12-20", 8412, 6119.6, 34),
-                day("2026-12-19", 7000, null, null), // 거리·운동 권한 없음 → 칸 없음
-                day("2026-12-20", 1, 1.0, 1), // 같은 날짜 둘째는 버림
-                day("2026-12-18"), // 숫자 없음 → 날짜 없음
+                day("2026-12-20", 8412),
+                day("2026-12-19", 200_000),
+                day("2026-12-20", 1), // 같은 날짜 둘째는 버림
+                day("2026-12-18", 200_001), // 범위 밖 → 날짜 없음
+                day("2026-12-17", -1),
+                day("2026-12-16", 0, 900),
             ),
             " 삼성 헬스 ",
         )
+        // 걸음 수만 보낸다(거리·운동 시간 없음).
         assertEquals(
-            "health:days:{\"app\":\"삼성 헬스\",\"days\":[{\"d\":\"2026-12-19\",\"steps\":7000},{\"d\":\"2026-12-20\",\"steps\":8412,\"m\":6120,\"min\":34}]}",
+            "health:days:{\"app\":\"삼성 헬스\",\"days\":[{\"d\":\"2026-12-16\",\"steps\":0,\"was\":{\"steps\":900}},{\"d\":\"2026-12-19\",\"steps\":200000},{\"d\":\"2026-12-20\",\"steps\":8412}]}",
             msg,
         )
         assertEquals("health:days:{\"days\":[]}", HealthRules.daysMessage(emptyList(), null))
@@ -83,7 +72,7 @@ class HealthRulesTest {
         assertEquals(HealthRules.State.OFF, HealthRules.sdkState(3, false))
     }
 
-    private fun run(start: String, minutes: Long, m: Double?, origin: String = "com.sec.android.app.shealth", day: String = "2026-12-20", app: String? = null): HealthRules.Run {
+    private fun run(start: String, minutes: Long, m: Double?, origin: String = HealthRules.GARMIN, day: String = "2026-12-20", app: String? = null): HealthRules.Run {
         val at = java.time.LocalDateTime.parse("${day}T$start:00").toInstant(java.time.ZoneOffset.ofHours(9)).toEpochMilli()
         return HealthRules.Run(at, at + minutes * 60_000, LocalDate.parse(day), start, m, origin, app)
     }
@@ -99,22 +88,55 @@ class HealthRulesTest {
         assertNull(HealthRules.parseGet("health:runs:2026-12-18:2026-12-24", today))
     }
 
+    private val d19 = LocalDate.parse("2026-12-19")
+    private val d20 = LocalDate.parse("2026-12-20")
+
     @Test
-    fun runsMessageKeepsOneOfOverlappingAndDropsBad() {
-        val garmin = run("07:00", 30, 5012.4, HealthRules.GARMIN, app = "Garmin Connect")
-        val samsung = run("07:01", 31, 5100.0)
+    fun walkUsesSamsungStepsOnlyAndFillsEmptyDays() {
+        // 19일 = 삼성·가민 둘 다, 20일 = 가민만, 21일 = 아무것도 없음.
+        val days = HealthRules.walkDays(d19, today, mapOf(d19 to 8000L), mapOf(d19 to 9500L, d20 to 4000L, today to 0L))
+        // 가민만 있는 날은 0(다른 앱으로 채우지 않음), 옛 기준 걸음은 was에만. Health Connect가 빼고 준 빈 날도 0으로 채운다(웹의 '7일 내내 0' 안내가 뜨게).
+        assertEquals(listOf(day("2026-12-19", 8000), day("2026-12-20", 0, 4000), day("2026-12-21", 0)), days)
+        assertEquals(
+            "health:days:{\"app\":\"삼성 헬스\",\"days\":[{\"d\":\"2026-12-19\",\"steps\":8000}," +
+                "{\"d\":\"2026-12-20\",\"steps\":0,\"was\":{\"steps\":4000}},{\"d\":\"2026-12-21\",\"steps\":0}]}",
+            HealthRules.daysMessage(days, HealthRules.walkApp(days, null)),
+        )
+        // 꼬리표: 삼성 걸음이 하나도 없으면 이름도 없다. 폰에 보이는 이름이 있으면 그 이름.
+        assertNull(HealthRules.walkApp(days.drop(1), "삼성 헬스"))
+        assertEquals("Samsung Health", HealthRules.walkApp(days, "Samsung Health"))
+    }
+
+    @Test
+    fun walkReadsStepsOnlyAndKeepsPermissionSet() {
+        // 걷기 읽기에는 거리·운동 기록이 없다(달리기만 쓴다). 권한 묶음은 그대로라 이미 허용한 폰에 다시 묻지 않는다.
+        val read = File("src/main/java/kr/or/kptu/work/HealthRead.kt").readText()
+        val walk = read.substringAfter("suspend fun daysMessage").substringBefore("suspend fun runSessions")
+        assertTrue(walk.contains("StepsRecord.COUNT_TOTAL"))
+        for (w in listOf("DistanceRecord", "ExerciseSessionRecord", "METERS", "MINUTES")) assertFalse(w, walk.contains(w))
+        assertEquals(listOf("steps", "m", "min"), HealthRules.FIELDS)
+        for (r in listOf("StepsRecord::class", "DistanceRecord::class", "ExerciseSessionRecord::class")) assertTrue(r, read.contains("getReadPermission($r)"))
+    }
+
+    @Test
+    fun runsMessageTakesGarminOnly() {
+        val garmin = run("07:00", 30, 5012.4, app = "Garmin Connect")
+        val samsung = run("07:01", 31, 5100.0, HealthRules.SAMSUNG)
+        val samsungAlone = run("21:00", 25, 4000.0, HealthRules.SAMSUNG)
+        val other = run("22:00", 25, 4000.0, "a.b.c")
         val evening = run("19:30", 20, 3000.0)
         val zero = run("12:00", 20, 0.0)
         val none = run("13:00", 20, null)
         val tooLong = run("00:00", 25 * 60, 1000.0, day = "2026-12-19")
-        // 같은 달리기(절반 이상 겹침)는 가민 것 하나, 거리 0·거리 없음·24시간 넘는 것은 버림, 시작 순서.
+        // 가민 것만. 삼성 헬스·다른 앱 달리기는 겹치든 아니든 넣지 않는다. 거리 0·거리 없음·24시간 넘는 것은 버림, 시작 순서.
         assertEquals(
             "health:runs:{\"runs\":[{\"d\":\"2026-12-20\",\"start\":\"07:00\",\"sec\":1800,\"m\":5012,\"app\":\"Garmin Connect\"}," +
                 "{\"d\":\"2026-12-20\",\"start\":\"19:30\",\"sec\":1200,\"m\":3000}]}",
-            HealthRules.runsMessage(listOf(evening, zero, samsung, none, garmin, tooLong)),
+            HealthRules.runsMessage(listOf(evening, zero, samsung, samsungAlone, other, none, garmin, tooLong)),
         )
-        // 가민 것이 없으면 거리가 긴 쪽.
-        assertEquals(listOf(5100L), HealthRules.pickRuns(listOf(run("07:00", 30, 4000.0, "a"), samsung)).map { it.meters!!.toLong() })
+        assertEquals("health:runs:{\"runs\":[]}", HealthRules.runsMessage(listOf(samsung, samsungAlone, other)))
+        // 같은 가민 달리기 둘이 겹치면 거리가 긴 쪽.
+        assertEquals(listOf(5100L), HealthRules.pickRuns(listOf(run("07:00", 30, 4000.0), run("07:01", 31, 5100.0))).map { it.meters!!.toLong() })
         // 조금만 겹치면(짧은 쪽의 절반 미만) 다른 달리기.
         assertEquals(2, HealthRules.pickRuns(listOf(run("07:00", 30, 5000.0), run("07:20", 30, 5000.0))).size)
         assertEquals("health:runs:{\"runs\":[]}", HealthRules.runsMessage(emptyList()))
@@ -124,7 +146,7 @@ class HealthRulesTest {
         assertTrue(HealthRules.runsMessage(many).endsWith("\"m\":1069}]}"))
         assertEquals("health:runs:{\"none\":\"no-permission\"}", HealthRules.runsNone("no-permission"))
         assertEquals("health:runs:{\"none\":\"failed\"}", HealthRules.runsNone("\"}x"))
-        assertEquals(" KPTUHealth/2", HealthRules.UA)
+        assertEquals(" KPTUHealth/3", HealthRules.UA)
     }
 
     @Test

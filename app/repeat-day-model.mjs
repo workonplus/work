@@ -17,7 +17,7 @@ const entriesOf = (entries, id, day) => (Array.isArray(entries) ? entries : []).
 
 export function dayValue(track, check, dayEntries = []) {
   if (!track || (!check && !dayEntries.length)) return '';
-  if (track.shape === 'steps') return dayText(stepsValue(dayEntries[0], check)); // 걸음 · 거리 · 운동 시간(숫자가 없으면 '')
+  if (track.shape === 'steps') return dayText(stepsValue(dayEntries[0], check)); // 걸음 수(숫자가 없으면 '')
   if (track.shape === 'drink') return chipExtraMd('drink', dayEntries) || (check ? DRINK_LEVELS[drinkLevelOf(check)] : '');
   if (track.shape === 'meal') return chipExtraMd('meal', dayEntries) || (check ? '함' : '');
   if (track.shape === 'sets' || track.shape === 'distance') return chipExtra(track.shape, dayEntries) || (check ? '함' : '');

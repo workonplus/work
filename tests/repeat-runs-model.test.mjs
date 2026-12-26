@@ -10,7 +10,7 @@ const run = (day, start, seconds, meters) => ({day, start, seconds, meters});
 
 test('달리기 다리는 표시 2 이상인 폰 앱만', () => {
   assert.equal(runApp(`${UA} KPTUAndroid/0.5.62 KPTUHealth/2`), 'yes');
-  assert.equal(runApp(`${UA} KPTUAndroid/0.5.63 KPTUHealth/3`), 'yes');
+  assert.equal(runApp(`${UA} KPTUAndroid/0.5.66 KPTUHealth/3`), 'yes');
   assert.equal(runApp(`${UA} KPTUAndroid/0.5.61 KPTUHealth/1`), 'old');
   assert.equal(runApp(`${UA} KPTUAndroid/0.5.60`), 'old');
   assert.equal(runApp(`${UA} KPTUAndroid/0.5.62 KPTUHealth/2 WorkOnPlay`), '');
