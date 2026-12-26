@@ -35,10 +35,11 @@
 /* 이름은 두 줄까지 — 끝만 다른 옷이 같은 이름으로 보이지 않게. */
 .lw-open .lw-name .lw-t{ display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; white-space:normal; word-break:keep-all; overflow-wrap:anywhere; }
 .lw-card > .lw-more{ position:absolute; top:0; right:0; z-index:1; }
-/* [자세히] 보기(요청 4749번): 사진 옆에 글·상태·메모. 폰 한 줄에 하나, 넓으면 둘·셋. 사진은 왼쪽에 고정 폭. */
+/* [자세히] 보기(요청 4749번): 사진 옆에 글·상태·메모. 한 줄에 하나, 목록 칸이 넓으면 둘·셋. 창이 아니라 칸의 폭으로 정한다 — 하나를 열거나 칸 폭을 끌어 좁히면 바로 줄 수가 준다. 사진은 왼쪽에 고정 폭. */
+.lw-list:has(> .lw-rows){ container:lw-list / inline-size; }
 .lw-rows{ --lw-side:88px; display:grid; grid-template-columns:minmax(0,1fr); gap:0 var(--ds-gap-pane); padding:0 var(--ds-gap-bar); }
-@media (min-width:600px){ .lw-rows{ grid-template-columns:repeat(2,minmax(0,1fr)); } }
-@media (min-width:1100px){ .lw-rows{ grid-template-columns:repeat(3,minmax(0,1fr)); } .lw.has-detail .lw-rows{ grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@container lw-list (min-width:560px){ .lw-rows{ grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@container lw-list (min-width:884px){ .lw-rows{ grid-template-columns:repeat(3,minmax(0,1fr)); } }
 .lw-row{ box-sizing:border-box; min-height:calc(var(--lw-side) + var(--ds-gap-bar) * 2); padding:var(--ds-gap-bar) 0 var(--ds-gap-bar) calc(var(--lw-side) + var(--ds-button-gap)); border-bottom:var(--ds-line-width) solid var(--ds-line); }
 /* 단추가 사진 자리까지 품는다 — 누르는 동안 작아져도(공용 눌림) 사진과 글이 함께 움직이고 겹치지 않는다. */
 #appView .lw .lw-row button.lw-open{ --lw-in:calc(var(--lw-side) + var(--ds-button-gap)); position:relative; gap:0; width:calc(100% + var(--lw-in)); margin-left:calc(var(--lw-in) * -1); padding-left:var(--lw-in); white-space:normal; }
@@ -101,8 +102,10 @@
 .lw-unit{ display:inline-flex; align-items:baseline; gap:2px; white-space:nowrap; }
 #appView .lw .lw-field .lw-unit input{ flex:none; width:auto; min-width:2ch; max-width:12ch; field-sizing:content; }
 .lw-unit em{ font-style:normal; color:var(--kptu-muted); }
-/* 실측 숫자 칸: 이름 + 숫자 cm를 한 줄에 둘씩, 넘치면 다음 줄 */
-.lw-sizes{ flex:1 1 0; display:grid; grid-template-columns:repeat(auto-fill,minmax(8.5em,1fr)); gap:0 var(--ds-button-gap); min-width:0; }
+/* 실측 숫자 칸: 이름 + 숫자 cm를 한 줄에 둘씩, 넘치면 다음 줄. 10em = 가장 긴 이름('엉덩이 단면')과 숫자가 안 겹치는 폭. 옆에 둘이 안 들어가는 폰에서는 '실측' 아랫줄 전체를 쓴다. */
+.lw-field:has(.lw-sizes){ flex-wrap:wrap; row-gap:0; }
+.lw-value:has(> .lw-sizes),.lw-sizes{ flex:1 1 calc(20em + var(--ds-button-gap)); }
+.lw-sizes{ display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,10em),1fr)); gap:0 var(--ds-button-gap); min-width:0; }
 #appView .lw-size{ display:flex; flex-direction:row; align-items:center; justify-content:space-between; gap:var(--ds-chip-row-gap); min-width:0; min-height:var(--ds-bar-touch); margin:0; font-size:var(--ds-text-row); font-weight:var(--ds-weight-regular); }
 #appView .lw-size:has(.kptu-unsaved),.lw-size .lw-unit:has(.kptu-unsaved){ flex-wrap:wrap; justify-content:flex-end; max-width:100%; } /* 좁은 칸이라 '저장 안 됨'이 붙은 숫자는 아랫줄로 */
 .lw-size > span:first-child{ color:var(--kptu-muted); white-space:nowrap; }
@@ -225,7 +228,7 @@
 .lo-now{ flex:1 1 0; min-width:0; color:var(--kptu-ink); font-size:var(--ds-text-meta); line-height:1.3; }
 .lo-now > [data-lo-now]{ display:block; min-height:1.3em; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 .lo-now > .is-pair{ display:flex; }
-.lo-now > .is-pair > span{ flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.lo-now > .is-pair > span{ flex:1 1 0; min-width:0; max-width:max-content; /* 똑같이 나누고, 짧은 이름이 남긴 자리는 긴 이름이 쓴다 */ overflow:hidden; text-overflow:ellipsis; }
 .lo-now > .is-pair > i{ flex:none; margin:0 .35em; color:var(--kptu-muted); font-style:normal; }
 .lo-now em{ color:var(--kptu-muted); font-style:normal; }
 .lo-strip{ position:relative; display:flex; align-items:flex-start; gap:var(--ds-chip-row-gap); min-width:0; padding:var(--ds-chip-mark-gap) 0; overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain; scrollbar-width:none; }

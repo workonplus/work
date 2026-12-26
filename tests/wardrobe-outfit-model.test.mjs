@@ -192,3 +192,11 @@ test('시트 코디 탭: 옛 제목(니트·티셔츠)과 새 제목(미드레�
   // 사람이 앱에서 한 겹 더 고른 줄은 시트를 다시 읽어도 남는다
   const mine = noteAs(made); mine.metadata.wardrobe.outfit = tap(m.kindRows(made.outfit, topOf, partOf), KNIT); assert.deepEqual(m.shownSlots(m.kindRows(m.mergeOutfit(mine, read('S-1'), ids, [], topOf).outfit, topOf, partOf)).knit, [KNIT, FLEECE]);
 });
+test('유니폼(kit)은 긴팔과 겹치면 바깥이고, 받쳐 입는 티와는 같은 갈래라 바뀐다', async () => {
+  const {plyPart, partOfPly} = await import('../app/note-wardrobe-model.mjs');
+  for (const [part, name, want] of [['tee', '가상 축구 유니폼', 'kit'], ['tee', '가상 농구 저지', 'kit'], ['tee', '가상 흰 반팔 티셔츠', 'tee'], ['tee', '가상 축구 이너', 'tee'], ['long', '가상 긴팔 유니폼', 'long'], ['sweat', '가상 농구 후디', 'sweat'], ['knit', '가상 니트', 'knit']]) assert.equal(plyPart(part, name), want, name);
+  assert.deepEqual(['kit', 'tee', 'long'].map(partOfPly), ['tee', 'tee', 'long']);
+  const [TEE, LONG, KIT, SWEAT] = [901, 902, 903, 904].map(n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`), part = id => ({[TEE]: 'tee', [LONG]: 'long', [KIT]: 'kit', [SWEAT]: 'sweat'})[id], tap = (...list) => m.shownSlots(list.reduce((r, id) => m.tapCloth(r, 'tee', id, part), [])).tee;
+  assert.deepEqual(tap(KIT, LONG), [LONG, KIT]); assert.deepEqual(tap(LONG, KIT), [LONG, KIT]); assert.deepEqual(tap(TEE, KIT), [KIT]); assert.deepEqual(tap(KIT, LONG, TEE), [TEE, LONG]); assert.deepEqual(tap(KIT, SWEAT), [KIT, SWEAT]); assert.deepEqual(tap(LONG, KIT, SWEAT), [KIT, SWEAT]);
+  const was = [{...m.entry(KIT, 'tee'), order: 0}, {...m.entry(LONG, 'tee'), order: 1}]; assert.deepEqual(m.shownSlots(m.kindRows(was, () => 'tee', part)).tee, [LONG, KIT], '전에 저장한 코디도 열 때 차례가 맞음');
+});

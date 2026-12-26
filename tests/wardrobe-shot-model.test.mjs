@@ -76,3 +76,7 @@ test('겹쳐 입은 사진: 갈래가 다른 두 벌은 함께 얹고, 같은 �
   const kept = withSure([row(13, 'tee')], guess.slice(0, 1), slotOf, new Set(), partOf); assert.deepEqual(shownSlots(kept).tee, [U(13)]);
   assert.deepEqual(openGuess([row(13, 'tee')], [g('tee', {name: '흰 티셔츠'}), g('tee', {name: '회색 후디'})], new Set(), partOf).map(x => x.name), ['흰 티셔츠']);
 });
+test('유니폼은 받쳐 입는 티와 같은 갈래라 사진에서 읽어도 둘을 함께 놓지 않는다', () => {
+  const part = id => (id === U(21) ? 'kit' : id === U(22) ? 'long' : 'tee'), at = () => 'tee', both = (...n) => shownSlots(withSure([], n.map(i => g('tee', {id: U(i), name: '가상'})), at, new Set(), part)).tee;
+  assert.deepEqual(both(21, 23), [U(21)]); assert.deepEqual(both(21, 22), [U(22), U(21)]);
+});

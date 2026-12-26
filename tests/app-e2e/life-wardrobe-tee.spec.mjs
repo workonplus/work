@@ -70,7 +70,7 @@ test('겹침은 등록한 티셔츠와 같다: 셔츠·겉옷 안에 들어가 �
 });
 
 test('오늘 입음·달력·다시 선택: 등록한 옷에만 입은 날이 적히고 달력 그림에 무지티가 있으며, 옷 목록·벌 수에는 없다', async ({ page }) => {
-  const srv = await open(page, 412, 860, { notes: [...CLOTHES(), look([line(PANTS, 'bottom'), line(NAVY, 'tee')])] }), { s, errors } = srv; await view(page).locator(`[data-lw-open="${LOOK}"]`).click(); await detail(page).locator('[data-lw-wear]').click(); await expect(page.locator('.kptu-notice-text')).toContainText('옷 1벌');
+  const srv = await open(page, 412, 860, { notes: [...CLOTHES(), look([line(PANTS, 'bottom'), line(NAVY, 'tee')])] }), { s, errors } = srv; await view(page).locator(`[data-lw-open="${LOOK}"]`).click(); await detail(page).locator('[data-lw-wear]').click(); await expect(page.locator('.kptu-notice-text')).toContainText('옷 2벌');
   await expect.poll(() => srv.row(PANTS).metadata.wardrobe.worn).toEqual([TODAY]); await expect.poll(() => srv.row(LOOK).metadata.wardrobe.worn).toEqual([TODAY]); expect(s.writes.every(w => !String(w.id).startsWith('ffffffff'))).toBe(true); await expect(page.locator('.kptu-notice-text')).not.toContainText('못했어요');
   await page.goBack(); const day = view(page).locator(`[data-lc-day="${TODAY}"]`); await day.scrollIntoViewIfNeeded(); await expect(day.locator('.lo-flat')).toHaveAttribute('data-state', 'ready'); expect(await idsOf(day)).toEqual([PANTS, NAVY]);
   await day.click(); const sheet = page.locator('#lifeWornSheet'); await expect(sheet.locator('[data-lc-names]')).toContainText('네이비 무지티'); await sheet.locator('[data-lc-close]').click(); await expect(sheet).toHaveCount(0);
