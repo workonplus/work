@@ -156,9 +156,36 @@ test('떠나지 않는 누름은 닫지 않는다: 문서 안 자리·메일·�
   await expect(page.locator('#hf-root iframe')).toHaveCount(0, {timeout: 5000});
 });
 
-// 이슈 4945번 ③(그대로 둔다): load 뒤 스스로 다시 열어 쓰는 문서는 밖에서 보면 이동과 같은 세 번째 load라 닫는다. 가려내려면 답을 기다려야 하고 그동안 이동해 간 문서가 남는다.
-test('load 뒤 스스로 다시 열어 쓰면 닫힌다(이동과 가려낼 수 없어 닫는 쪽)', async ({page}) => {
+// 이슈 4945번 ③: load 뒤 스스로 document.open으로 다시 쓰는 문서(계산기·차트 등)는 이동이 아니다 — 창 안 host가 살아 있어 물음에 답하므로 남는다.
+// 다시 쓴 뒤 이동하면(끝나지 않는 주소·바로 이동·신호 흉내 포함) 전처럼 닫고, 묻는 동안 이동해 간 문서는 보이지 않는다.
+const REWRITE = (after = '', body = '<p id="card">다시 쓴 글</p>') => `<!doctype html><body>x<script>addEventListener("load",function(){setTimeout(function(){document.open();document.write(${JSON.stringify(body).replace(/<\//g, '<\\/')});document.close();${after}},50)})</script>`;
+for (const width of [344, 412, 880, 1280]) test(`load 뒤 스스로 다시 열어 쓰는 문서는 남고 높이도 맞는다 (${width})`, async ({page}) => {
+  await page.setViewportSize({width, height: 900});
   await mountPage(page);
-  await page.evaluate(list => window.__mount(list), ['<!doctype html><body>x<script>addEventListener("load",function(){setTimeout(function(){document.open();document.write("<p>다시</p>");document.close()},50)})</script>']);
+  await page.evaluate(list => window.__mount(list), [REWRITE('', '<div id="card" style="height:900px">다시 쓴 글</div>')]);
+  await expect.poll(async () => (await inner(page, 0))?.locator('#card').textContent().catch(() => ''), {timeout: 15000}).toBe('다시 쓴 글');
+  await page.waitForTimeout(2200);
+  await expect(page.locator('#hf-root iframe')).toHaveCount(1); await expect(page.locator('#hf-root iframe')).toBeVisible();
+  await expect(page.locator('.html-frame-note')).toHaveText('');
+  const h = (await page.locator('#hf-root iframe').boundingBox()).height; expect(h).toBeGreaterThan(900); expect(h).toBeLessThan(935);
+});
+for (const [name, after] of Object.entries({
+  '바로 이동': 'location.href="about:blank"',
+  '잠시 뒤 이동': 'setTimeout(function(){location.href="about:blank"},400)',
+  '답을 흉내 낸 뒤 이동': 'parent.postMessage({type:"same"},"*");parent.postMessage({type:"drawn"},"*");setTimeout(function(){location.href="about:blank"},30)',
+  '스스로 새로고침': 'setTimeout(function(){location.reload()},300)',
+  '끝나지 않는 주소': `setTimeout(function(){location.href=${JSON.stringify(HANG)}},600)`,
+})) test(`스스로 다시 쓴 뒤 이동하면 닫힌다: ${name}`, async ({page}) => {
+  await mountPage(page);
+  await page.evaluate(list => window.__mount(list), [REWRITE(after)]);
   await expectClosed(page);
+});
+test('다시 쓴 문서에도 같은 막음(CSP)이 남는다: 바깥 그림·요청이 나가지 않는다', async ({page}) => {
+  // 막힌 읽기도 브라우저는 '요청'으로 알린다 — 실패 까닭이 csp가 아닌 것만 나간 것이다.
+  const out = [], csp = []; const far = r => r.url().includes('elsewhere.example');
+  page.on('request', r => { if (far(r)) out.push(r.url()); }); page.on('requestfailed', r => { if (far(r) && r.failure()?.errorText === 'csp') csp.push(r.url()); });
+  await mountPage(page);
+  await page.evaluate(list => window.__mount(list), [REWRITE('', '<p id="card">다시 쓴 글</p><img src="https://elsewhere.example/a.png"><script>fetch("https://elsewhere.example/b").catch(function(){})<' + '/script>')]);
+  await expect.poll(async () => (await inner(page, 0))?.locator('#card').textContent().catch(() => ''), {timeout: 15000}).toBe('다시 쓴 글');
+  await page.waitForTimeout(500); expect(out).toEqual(csp);
 });

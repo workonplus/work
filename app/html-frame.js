@@ -81,7 +81,8 @@ function listen() {
       if (event.source !== frame.contentWindow) continue;
       const data = event.data;
       if (data?.type !== 'web2-html-height' || !Number.isFinite(data.height)) return;
-      frame.style.height = Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, Math.ceil(data.height))) + 'px';
+      // 칸막이 테두리는 안쪽 높이에 들지 않는다: 더해 주지 않으면 안쪽이 늘 2px 모자라 조금씩 줄어드는 알림이 되풀이됐다(이슈 4945번).
+      frame.style.height = Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, Math.ceil(data.height))) + Math.max(0, frame.offsetHeight - frame.clientHeight) + 'px';
       return;
     }
   });
@@ -136,12 +137,14 @@ export function mountHtmlFrame(host, html, {title = 'ChatGPT HTML', showTitle = 
     frame.style.height = was ? Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, Math.round(was * ratio))) + 'px' : '360px';
     // 이 칸막이가 스스로 내는 load는 정확히 두 번이다: ① 안쪽 문서(host) 자체 ② 넘겨받은 HTML을 document.write/close로 쓴 뒤.
     // host는 자기 load가 끝난 뒤에야 준비 신호를 보내므로(html-frame-host.js) ①·②가 하나로 합쳐지지 않는다(이슈 4934번의 원인이 이 순서였다).
-    // 세 번째 load(이동·새로고침·다시 열어 쓰기)나 두 번째 준비 신호(안쪽 문서가 다시 만들어짐)면 바로 닫는다.
+    // 두 번째 준비 신호(안쪽 문서가 다시 만들어짐)면 바로 닫는다. 세 번째부터의 load는 이동·새로고침이거나, 문서가 스스로 document.open으로 다시 쓴 것이다(이슈 4945번 ③).
+    // 다시 쓴 것이면 창 안의 host 스크립트가 그대로 살아 있고, 이동했으면 그 창의 스크립트와 port가 함께 사라진다. 그래서 port로 물어 답이 올 때만 그대로 둔다.
+    // 묻는 동안에는 감춰 두고(이동해 간 문서가 보이거나 눌리지 않게) 답이 없으면 닫는다. 답의 수를 물음의 수와 맞춰, 앞 물음의 답으로 뒤의 이동을 넘기지 않는다.
     // 두 번째 load가 써 넣은 문서의 것인지는 host에만 넘긴 MessagePort의 'drawn'으로 안다. 써 넣은 문서가 자기 load 전에 이동하면
     // 'drawn'이 오지 않으므로 DRAWN_WAIT_MS 뒤에 닫는다. 창 message로 오는 신호는 안쪽 HTML이 흉내 낼 수 있어 쓰지 않는다.
     // 같은 port의 'leaving'(문서가 떠나려는 순간)이 오면 load를 기다리지 않고 바로 닫는다 — 끝나지 않는 주소는 load가 오지 않는다(이슈 4945번 ②).
     // 앱 화면 자체가 움직이려 할 때(새로고침·앱의 전화 링크)도 안쪽 문서에 beforeunload가 난다. 그것은 문서의 이동이 아니라서 세지 않는다(안쪽 문서는 앱 화면을 움직일 수 없다).
-    let loads = 0, readies = 0, drawn = false, port = null, drawnTimer = 0, pageMoving = false, pageTimer = 0;
+    let loads = 0, readies = 0, drawn = false, port = null, drawnTimer = 0, asked = 0, pageMoving = false, pageTimer = 0;
     const view = frame;
     const onPageMove = () => { pageMoving = true; clearTimeout(pageTimer); pageTimer = setTimeout(() => { pageMoving = false; }, 1000); };
     const stopWaiting = () => { window.removeEventListener('message', onReady); window.removeEventListener('beforeunload', onPageMove); clearTimeout(drawnTimer); clearTimeout(pageTimer); port?.close(); };
@@ -162,7 +165,11 @@ export function mountHtmlFrame(host, html, {title = 'ChatGPT HTML', showTitle = 
     };
     frame.addEventListener('load', () => {
       if (frame !== view || redrawIfMoved()) return;
-      if (++loads > OWN_LOADS) return leave();
+      if (++loads > OWN_LOADS) {
+        if (!drawn || !port) return leave();
+        asked++; view.style.visibility = 'hidden'; clearTimeout(drawnTimer); drawnTimer = setTimeout(leave, DRAWN_WAIT_MS);
+        return port.postMessage({type: 'same'});
+      }
       if (loads === OWN_LOADS && !drawn) drawnTimer = setTimeout(leave, DRAWN_WAIT_MS);
     });
     // OPS1(요청 3646): srcdoc이 아니라 같은 주소의 안쪽 문서를 열고, 그 문서가 준비됐다고 알리면 HTML을 한 번 넘긴다(html-frame-host.js).
@@ -176,6 +183,7 @@ export function mountHtmlFrame(host, html, {title = 'ChatGPT HTML', showTitle = 
       port.onmessage = ({data}) => {
         if (data?.type === 'leaving' && !pageMoving) return leave();
         if (data?.type === 'drawn') { drawn = true; clearTimeout(drawnTimer); }
+        if (data?.type === 'same' && asked && !--asked) { clearTimeout(drawnTimer); view.style.visibility = ''; }
       };
       view.contentWindow.postMessage({type: 'web2-html-frame', html: doc}, '*', [channel.port2]);
     };

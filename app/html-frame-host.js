@@ -7,7 +7,9 @@
 // 보내는 함수는 HTML이 돌기 전에 묶어 두고, 브라우저가 낸 load(isTrusted)만 받는다. 쓰기는 message 처리 밖(setTimeout)에서 한다:
 // 처리 안에서 쓰면 HTML 속 스크립트가 window.event.ports로 port를 가져간다.
 // '떠남' 신호(이슈 4945번 ②): 문서가 다른 주소로 떠나려는 순간(beforeunload) 같은 port로 알린다. 답이 끝나지 않는 주소는 load가 오지 않아 부모가 이동을 알 길이 없었다.
-// 이 신호는 닫는 쪽으로만 쓰인다(더 오래 두게 하는 신호가 아니다). 신호가 없어도 부모는 load·준비 신호로 전처럼 닫는다.
+// '그대로' 답(이슈 4945번 ③): 그린 뒤 문서가 스스로 document.open으로 다시 쓰면 부모에게는 이동과 같은 load로 보인다. 부모가 port로 물으면 답한다 — 이동했으면 이 스크립트와
+// port가 사라져 답할 수 없다. 물음의 내용(event)은 읽지 않는다: 읽으면 HTML이 바꿔 둔 getter가 port를 볼 수 있다. document.open이 지운 듣기(떠남·높이)도 이때 다시 건다.
+// 떠남 신호는 닫는 쪽으로만 쓰인다(더 오래 두게 하는 신호가 아니다). 신호가 없어도 부모는 load·준비 신호로 전처럼 닫는다.
 (function () {
   'use strict';
   function draw(html, port) {
@@ -21,13 +23,28 @@
     });
     // 메일·전화 링크는 문서를 떠나지 않는데도(칸막이가 막는다) beforeunload가 난다 → 그 누름 바로 뒤의 것은 알리지 않는다.
     var outside = false;
-    addEventListener('click', function (event) {
+    function click(event) {
       var link = event.isTrusted && event.target.closest && event.target.closest('a[href]');
       if (!link || !/^(mailto|tel|sms):$/.test(link.protocol)) return;
       outside = true;
       setTimeout(function () { outside = false; }, 500);
-    }, true);
-    addEventListener('beforeunload', function () { if (!outside) send({type: 'leaving'}); });
+    }
+    function leaving() { if (!outside) send({type: 'leaving'}); }
+    // 같은 함수라 여러 번 걸어도 하나다.
+    function arm() { addEventListener('click', click, true); addEventListener('beforeunload', leaving); }
+    var tall = 0;
+    function height() {
+      var d = document.documentElement, b = document.body, h = 0, range;
+      if (!d || !b) return;
+      h = Math.max(d.scrollHeight, b.scrollHeight);
+      if (h <= innerHeight + 1) { // 글이 칸에 다 들어온다: 글의 끝까지만
+        range = document.createRange(); range.selectNodeContents(b);
+        h = Math.ceil(document.compatMode === 'BackCompat' ? range.getBoundingClientRect().bottom + 8 : d.getBoundingClientRect().height);
+      }
+      if (h && h !== tall) { tall = h; parent.postMessage({type: 'web2-html-height', height: h}, '*'); }
+    }
+    arm();
+    port.onmessage = function () { arm(); addEventListener('resize', height); tall = 0; send({type: 'same'}); height(); };
     document.write(html);
     document.close();
   }
