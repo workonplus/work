@@ -79,7 +79,8 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
   // 판 자신의 뒤로가기 칸(bottom-sheet.js)은 그대로 아래에 남는다. 판을 세부에서 닫으면 판이 자기 칸만 걷고 이 칸이 남으므로, 닫힌 뒤 한 칸 더 걷는다(sheetOrphan).
   const DETAIL_KEY = 'kptuRepeatDetail', SHEET_KEY = 'kptuBottomSheet';
   let detailTok = '', detailSeq = 0;
-  const armDetail = () => { if (detailTok) return; detailTok = `rd-${++detailSeq}`; try { history.pushState({...history.state, [DETAIL_KEY]: detailTok}, '', location.href); } catch { detailTok = ''; } };
+  // take: 다른 화면의 줄에서 온 첫 상세는 화면이 옮겨 온 그 칸을 쓴다(뒤로가기 한 번 = 누른 자리).
+  const armDetail = (take = false) => { if (detailTok) return; detailTok = `rd-${++detailSeq}`; try { history[take ? 'replaceState' : 'pushState']({...history.state, [DETAIL_KEY]: detailTok}, '', location.href); } catch { detailTok = ''; } };
   function dropDetail({user = false} = {}) {
     if (!detailTok) return;
     const t = detailTok; detailTok = '';
@@ -93,10 +94,10 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
     detailTok = '';
     if (sheet?.detail) { sheet.detail = null; sheet.pick = null; paintSheet(); }
   });
-  function openDetail(id) {
+  function openDetail(id, take = false) {
     if (!sheet) return;
     void ex.flushAll(); void md.flushAll();
-    sheet.detail = id; sheet.hadDetail = true; sheet.pick = null; sheet.form = null; armDetail(); paintSheet(); void loadEdit().catch(() => {});
+    sheet.detail = id; sheet.hadDetail = true; sheet.pick = null; sheet.form = null; armDetail(take); paintSheet(); void loadEdit().catch(() => {});
     sheet.panel.querySelector('[data-repeat-detail-back]')?.focus({preventScroll: true});
   }
   function closeDetail({focusCard = true} = {}) {
@@ -146,7 +147,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
   function openDay(id, day) {
     if (S.status !== 'ok') { askedDay = {id, day}; return; }
     askedDay = null; const t = S.tracks.find(x => x.id === id); if (!t || !sheet) return;
-    sheet.month = monthOf(day); openDetail(id); if (hasPanel(t)) sheet.pick = {id, day}; paintSheet();
+    sheet.month = monthOf(day); openDetail(id, true); if (hasPanel(t)) sheet.pick = {id, day}; paintSheet();
   }
   function openText(id) { if (S.status === 'ok') { askedNote = ''; void withNotes(n => n.openId(id)); } else askedNote = id; } // 전체 찾기에서 온 한 장: 습관을 다 읽은 뒤에
   // 쓰는 창은 화면 전체를 쓰므로 습관 시트(폰 판은 맨 위 겹이다)를 먼저 닫고, 창이 닫히면 보던 자리 그대로 다시 연다. 생활 › 습관 화면은 그대로 둔다.

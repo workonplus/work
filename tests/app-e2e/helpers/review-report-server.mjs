@@ -108,6 +108,7 @@ export async function openReviewHome(page, {now = F.NOW, query = '', ai = 'ok', 
           return r.fulfill({json:rows()});
         }
         if (kind !== 'eq.note') return r.fulfill({json:[]});
+        if (q.has('metadata->wardrobe->worn') || q.has('metadata->habit->>day') || q.has('metadata->>folder_id')) return r.fulfill({json:[]}); // 그날 생활 노트 없음
         const from = q.get('metadata->review->>from'), unit = q.get('metadata->review->>kind'), id = q.get('id');
         let list = state.notes;
         if (from) list = list.filter(n => `eq.${n.metadata?.review?.from}` === from && `eq.${n.metadata.review.kind}` === unit);
