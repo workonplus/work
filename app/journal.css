@@ -839,7 +839,7 @@
   #appView #homeView .journal-schedule-head{ position:relative; z-index:1; }
   #appView #homeView :is(.journal-schedule-cal,.journal-read-meta a,.journal-fill-more > summary){ position:relative; }
   #appView #homeView :is(.journal-schedule-cal,.journal-read-meta a,.journal-fill-more > summary)::after{ content:""; position:absolute; left:50%; bottom:-4px; width:max(100%,var(--kptu-touch-target)); height:var(--kptu-touch-target); transform:translateX(-50%); }
-  #appView #homeView .journal-read-meta a::after{ bottom:-6px; }
+  #appView #homeView .journal-read-meta a::after{ bottom:-2px; } /* 바로 아래 '더 보기' 줄의 누르는 범위와 겹치지 않게 위로 */
   #appView #homeView .journal-suggest-acts{ position:relative; z-index:1; }
   #appView #homeView :is(.journal-schedule-head,.journal-suggest-acts) .row-act::after{ left:50%; right:auto; width:max(100% + 8px,var(--kptu-touch-target)); transform:translateX(-50%); }
   #appView #homeView .journal-schedule-head .row-act::after{ top:calc(50% - var(--kptu-touch-target) / 2 - 4px); }
