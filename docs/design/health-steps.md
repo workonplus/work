@@ -233,6 +233,31 @@
 
 확인한 것: 삼성 개발자 글 [Accessing Samsung Health Data through Health Connect](https://developer.samsung.com/health/blog/en/accessing-samsung-health-data-through-health-connect)의 표 — 모든 걸음 → `StepsRecord`, 운동 → `ExerciseSessionRecord`, 운동의 거리 → `DistanceRecord`. 거리는 운동 기록과 짝이고 '활동' 자료는 넣지 않는다고 적혀 있다. Android [Read aggregated data](https://developer.android.com/health-and-fitness/health-connect/aggregate-data) — 앱 하나만 거르기(`dataOriginFilter`), 자료 없는 날은 답에서 빠질 수 있음. 저절로 잡힌 운동이 어떤 종류로 들어오는지는 문서에 없다 → 실기기 확인.
 
+## 14. '지난 30일 맞춤'을 한 번만 하기 — 설계만 (2026-12-26, DB가 필요해 아직 안 고침)
+
+**지금 [사실]**: 끝냈다는 표시가 화면 메모리(`repeat-steps.js`의 `last.wide`)에만 있다. 앱을 새로 열면 사라져 새 앱(표시 3)은 열 때마다 처음 한 번 30일을 묻는다. 바뀐 날만 저장하므로 숫자가 틀어지지는 않고, 폰 자료함 읽기와 견주기만 되풀이된다. 또 묻기가 끝나면 표시하므로, 다른 기기와 겹쳐 두 번 견주고도 남은 날이 있어도 그 화면에서는 끝난 것으로 본다.
+
+**있는 저장 자리로 안 되는 까닭 [사실]**
+
+| 자리 | 까닭 |
+| --- | --- |
+| 습관 설정 `app_repeat_tracks.fields` | 서버 검사(`app_repeat_tracks_fields_check`, 마지막 판 `20261227060000`)가 걷기 모양에는 `goal {num}`만 받는다. 모르는 이름은 저장이 거절된다(달리기의 `phone_run`은 거리 모양만) |
+| 날마다의 기록 `app_repeat_entries.data` | `private.app_repeat_data_ok`의 걷기 갈래가 `steps·m·min·edited·app` 말고는 거절한다 |
+| 화면 기억 `app_profiles.view_prefs` | 받는 이름이 서버 검사에 정해져 있다 |
+| 저장된 값으로 미루어 알기 | 앱 이름(`data.app`)은 옛 앱도 삼성 헬스로 적을 수 있었고(여러 앱 가운데 가장 많은 것), 저장된 숫자가 더 커서 그대로 둔 날은 맞춘 뒤에도 전과 똑같다. 고친 때(`updated_at`)로도 갈리지 않는다. 메모·추정 표시 같은 다른 뜻의 칸에 숨겨 적지 않는다 |
+
+**고칠 안**
+
+1. DB(승인형 workflow, 검사 하나만 넓힘): `fields`에 걷기 모양만 `walk_basis`(정수 3 하나)를 더 받는다. `phone_run`을 넣은 `20261227060000`과 같은 방식이고 새 표·칸·함수·권한·정책은 없다. 되돌리기는 앞 판 검사로 다시 만들기(그 전에 `walk_basis`가 든 줄에서 그 이름만 뺀다).
+2. `repeat-steps-pull.js`: 결과에 `done`을 더한다. 받은 날을 모두 견주고 저장까지 끝났을 때만 true — 두 번 견주고도 남은 날이 있거나, 저장이 실패했거나, 그사이 계정·습관이 바뀌었으면 false.
+3. `repeat-steps.js`: 30일을 묻는 조건을 `phoneSamsungOnly() && walk.fields.walk_basis !== 3`으로 바꾸고 `last.wide`를 없앤다. `done`이면 `updateTrack`으로 `{...fields, walk_basis: 3}`을 저장한다. 이 저장이 실패하면 다음에 다시 한다(이미 맞춘 날은 바뀐 것이 없어 다시 쓰지 않으므로 남은 날부터 잇는 것과 같다).
+4. `repeat-model.mjs` `trackDraft`: 습관 설정을 저장해도 `walk_basis`를 그대로 둔다(`phone_run`과 같게). 손 기록 습관을 걷기로 바꿀 때(`startHand`)는 넣지 않는다.
+5. 그대로인 것: 손으로 고친 날은 덮지 않음, 옛 앱(표시 2까지)은 7일만 묻고 표시도 하지 않음, 기기 저장 없음.
+
+**시험**: 앱을 새로 열면(새 페이지) 30일을 다시 묻지 않음 · 저장이 도중에 실패하면 표시하지 않고 다음에 30일을 다시 물어 남은 날만 저장 · 표시 저장만 실패 · 설정을 저장해도 표시가 남음 · 옛 앱은 7일만 · DB 검사(걷기만, 3만, 다른 모양 거절).
+
+**차례**: DB 적용 → 웹. 웹이 먼저 나가면 표시 저장이 거절되므로 순서를 지킨다.
+
 ## 재발 방지 점검 (docs/design/regression-checklist.md)
 
 | 묶음 | 해당 항목 | 이 기능의 대응 | 지키는 시험(없으면 새로 넣을 시험) |
