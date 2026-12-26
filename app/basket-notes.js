@@ -2585,7 +2585,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     if (newDraft.owner !== owner) newDraft = {owner, text:'', props:null};
     const {openNoteWindow} = await import('./note-window.js');
     if (owner !== scope() || selected || bigWriter) return;
-    const mine = bigWriter = openNoteWindow({text:dropped ? '' : newDraft.text, title:'새 노트', rt, dropped, blocks:true, heading:dropped ? droppedTitle(dropped) : '', noteFolder:{label:() => folderName(addTarget()) || OUTSIDE_NAME, get:() => addTarget(), open:trigger => openAddPicker(trigger)}, noteLinks:linksFor('', {big:true}),
+    const mine = bigWriter = openNoteWindow({text:dropped ? '' : newDraft.text, title:'새 노트', rt, dropped, blocks:true, heading:dropped ? droppedTitle(dropped) : '', noteFolder:{label:() => folderName(addTarget()) || OUTSIDE_NAME, get:() => addTarget(), set:id => { addPick = {at, folder:id}; }, open:trigger => openAddPicker(trigger)}, noteLinks:linksFor('', {big:true}),
       // 속성 줄(요청 4327번): 칸 세트가 있는 폴더면 만들기 창에서 값을 바로 넣는다. 그리기는 노트 열기와 같은 부품, 번호 계산은 fillAutoNumbers와 같은 nextNumber·numberValues.
       props:{initial:dropped ? null : newDraft.props, entries:(folderId, values) => folderById(folderId) ? noteProps({props:values}, folderId, folders) : [],
         next:prop => nextNumber(prop, numberValues(prop)), taken:(prop, value) => numberTaken(value, numberValues(prop))},
@@ -3118,6 +3118,12 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   async function saveNote({stay = false} = {}, markHeld = () => {}) {
     if (!selected || !editing || busy) return {ok:false, message:'지금은 저장할 수 없어요.'};
     if (!field) { const message = '수정 화면을 여는 중이에요. 잠시 뒤 다시 눌러 주세요.'; say(message); return {ok:false, message}; }
+    // 이슈 4988번의 3번: 하위 노트를 만드는 중이면 그 자리가 글에 들어온 뒤의 글을 저장한다(먼저 저장하면 본문에 자리가 빠진다 — 노트 창과 같은 규칙, ed-window.js).
+    if (field.settling?.()) {
+      const id = selected.id; markHeld(); say('저장 준비 중…');
+      await field.settle();
+      if (!selected || selected.id !== id || !field || !editing || busy) return {ok:false, message:'화면이 바뀌어 저장하지 못했어요.'};
+    }
     // PHOTO-넣기빠르게: 아직 올라가는 사진이 있으면 다 올라간 뒤(바꿔치기·노트 다시 읽기까지) 이어서 저장한다 — 저장하는 글에 올라가는 사진이 빠지지 않게.
     // S87-05: [저장]은 사진을 기다리지 않는다 — 아직 올라가는 사진은 글에 '올리는 중' 자리로 저장하고, 편집창을 닫은 뒤 뒤에서 올려 자리를 채운다.
     // (큰 창 저장 유지(stay)는 창이 열려 있어 편집기가 계속 올리므로 예전처럼 기다린다.)
