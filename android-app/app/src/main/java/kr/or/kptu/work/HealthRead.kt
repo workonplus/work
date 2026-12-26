@@ -134,7 +134,7 @@ object HealthRead {
         return HealthRules.runsMessage(runs)
     }
 
-    /** 다른 앱 이름은 매니페스트 <queries>에 적은 앱(삼성 헬스)만 보인다(안드로이드 11+ 앱 보기 제한). 못 찾으면 null. */
+    /** 다른 앱 이름은 매니페스트 <queries>에 적은 앱(삼성 헬스·가민)만 보인다(안드로이드 11+ 앱 보기 제한). 못 찾으면 null. */
     @Suppress("DEPRECATION")
     private fun label(context: Context, pkg: String): String? = try {
         val pm = context.packageManager

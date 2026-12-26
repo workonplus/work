@@ -46,9 +46,10 @@
         </intent>
         <package android:name="com.sec.android.mimage.photoretouching" />
         <package android:name="com.sec.android.gallery3d" />
-        <!-- HLTH-걷기: Health Connect 공급자(안드로이드 13 이하 설치 앱)와, 걷기 꼬리표에 보일 앱 이름을 읽을 삼성 헬스. -->
+        <!-- HLTH-걷기: Health Connect 공급자(안드로이드 13 이하 설치 앱)와, 걷기·달리기 꼬리표에 보일 앱 이름을 읽을 삼성 헬스와 가민. -->
         <package android:name="com.google.android.apps.healthdata" />
         <package android:name="com.sec.android.app.shealth" />
+        <package android:name="com.garmin.android.apps.connectmobile" />
     </queries>
     <application
         android:allowBackup="false"
