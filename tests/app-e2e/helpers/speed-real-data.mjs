@@ -76,6 +76,8 @@ export function selectRows(tables, table, params, {marks = false} = {}) {
   if (!rows) return null;
   const mark = `m:${table}_mark`;
   for (const [key, raw] of params) {
+    // 이슈 4876번: 제목이 글에서 나오는 노트만 묻는 조건 — 무시하면 엉뚱한 노트 글을 줘서 오가는 횟수가 실제보다 는다.
+    if (key === 'or' && raw.includes('metadata->>ai_title')) { rows = rows.filter(r => !!r.title === !!r.metadata?.ai_title); continue; }
     if (['select', 'order', 'limit', 'offset', 'or', 'and'].includes(key)) continue;
     const json = /^metadata->>(\w+)$/.exec(key);
     const get = r => json ? r.metadata?.[json[1]] : r[key];

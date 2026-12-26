@@ -78,6 +78,7 @@ async function server(page, { plain = false } = {}) {
         return ok(rows.map(r => ({ ...r, app_outside_articles: col === 'outside_article_id' ? s.posts.find(x => x.id === r[col]) : undefined,
           app_news_articles: col === 'news_article_id' ? { ...s.news.find(n => n.id === r[col]), app_news_marks: s.nmarks.has(r[col]) ? [{ ...s.nmarks.get(r[col]) }] : [] } : undefined })));
       }
+      if (s.holdList) { s.held = (s.held || 0) + 1; await s.holdList; }
       return ok([...s.reading].sort((x, y) => String(y.saved_at).localeCompare(String(x.saved_at))));
     }
     if (table === 'app_outside_articles') return ok(eq('id') ? s.posts.filter(x => x.id === eq('id')) : s.posts);
@@ -430,6 +431,35 @@ for (const width of [884, 1280]) {
     await page.locator('#rdRowMenu [data-rd-act="news"]').click();
     await expect(page.locator('#outsideView')).toBeVisible();
     await expect(root(page).locator('[data-now-detail] .nd-title')).toContainText(T_N1);
+    expect(errors).toEqual([]);
+  });
+}
+
+// 이슈 4837번: [되돌리기]로 살린 글은 서버가 새 번호로 만든다. 새 목록이 오기 전에 그 글(옛 번호 줄)을 눌러 열어도, 목록이 온 뒤 같은 기사의 새 줄로 이어져 닫히지 않는다.
+for (const width of [880, 1280]) {
+  test(`읽을 거리 ${width}: 되돌린 글을 목록이 새로 오기 전에 눌러도 열린 채 그대로`, async ({ page }) => {
+    const { errors, s } = await start(page, width);
+    await goReading(page, width);
+    await rlist(page).locator('.rd-switch [data-filter-value="all"]').click();
+    await expect.poll(() => titles(page)).toEqual([T_N1, T_R1, T_N2]);
+    // 읽을 거리 화면에서 그 기사를 지웠다가 되돌린다: 이 화면이 들고 있는 줄은 아직 옛 번호다.
+    await goNews(page, width);
+    await tab(page, '전체');
+    await page.evaluate(async id => { const m = await import('/app/now-row-acts.js'); m.dropSaved({ type: 'news', id }); }, N1);
+    await expect.poll(() => savedAt(s, N1)).toBeNull();
+    await page.locator('#kptuNotice .kptu-notice-undo').click();
+    await expect.poll(() => savedAt(s, N1)).toBe('2026-10-06T00:00:00Z');
+    let go; s.holdList = new Promise(r => { go = r; });
+    await goReading(page, width);
+    await expect.poll(() => s.held || 0).toBeGreaterThan(0); // 새 목록은 아직 오지 않았다
+    const title = page.locator('#readingView [data-rd-detail] .ds-doc-title'), made = s.reading.find(r => r.news_article_id === N1).id;
+    await row(page, T_N1).click();
+    await expect(title).toHaveText(T_N1);
+    s.holdList = null; go();
+    await expect(rlist(page).locator(`.rd-row[data-rd-pick="${made}"]`).first()).toBeVisible();
+    await expect(title).toHaveText(T_N1);
+    await expect(page.locator('#readingView [data-rd-detail]')).toContainText('읽을 거리 원문.');
+    await expect.poll(() => page.evaluate(() => new URL(location.href).searchParams.get('read'))).toBe(made);
     expect(errors).toEqual([]);
   });
 }

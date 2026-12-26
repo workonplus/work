@@ -44,9 +44,9 @@ const attached=page=>page.locator('#wdInboxFiles');
 const ORG_ROWS=[
   {name:'조직 기록 입력칸',ask:'새 기록',leavesQuietly:true,write:page=>box(page).fill(WRITTEN),kept:page=>expect(box(page)).toHaveValue(WRITTEN)},
   {name:'조직 기록 첨부만(글 없음)',ask:'첨부 파일',leavesQuietly:true,write:async page=>{await page.locator('#wdInboxClip input[type=file]').first().setInputFiles(FILE);await expect(attached(page)).toContainText('합성표')},kept:async page=>{await expect(attached(page)).toBeVisible();await expect(attached(page)).toContainText('합성표')}},
-  {name:'조직 기록 줄 [수정] 칸',ask:'기록 수정',write:async(page,id)=>{const r=page.locator(`#wdUpdates [data-wd-up="u-${id}"]`);await r.locator('[data-wd-up-menu]').click({force:true});await page.locator('#wdUpMenu').getByRole('button',{name:'수정',exact:true}).click();await r.locator('[data-wd-up-input]').fill(WRITTEN)},kept:page=>expect(page.locator('[data-wd-up-input]')).toHaveValue(WRITTEN)},
-  {name:"조직 '지금' 문단 수정 칸",ask:"'지금' 수정",write:async page=>{await page.locator('#wdNow [data-now-edit]').click();await page.locator('#wdNow [data-now-input]').fill(WRITTEN)},kept:page=>expect(page.locator('#wdNow [data-now-input]')).toHaveValue(WRITTEN)},
-  {name:'조직 기본 정보 수정 칸',ask:'기본 정보 수정',write:async page=>{await page.locator('#wdTab_basic').click();await page.locator('#wdEditBasic').click();await page.locator('#wdDescription').fill(WRITTEN)},kept:async page=>{await expect(page.locator('#wdDescription')).toBeVisible();await expect(page.locator('#wdDescription')).toHaveValue(WRITTEN)}},
+  {name:'조직 기록 줄 [수정] 칸',layer:true,ask:'기록 수정',write:async(page,id)=>{const r=page.locator(`#wdUpdates [data-wd-up="u-${id}"]`);await r.locator('[data-wd-up-menu]').click({force:true});await page.locator('#wdUpMenu').getByRole('button',{name:'수정',exact:true}).click();await r.locator('[data-wd-up-input]').fill(WRITTEN)},kept:page=>expect(page.locator('[data-wd-up-input]')).toHaveValue(WRITTEN)},
+  {name:"조직 '지금' 문단 수정 칸",layer:true,ask:"'지금' 수정",write:async page=>{await page.locator('#wdNow [data-now-edit]').click();await page.locator('#wdNow [data-now-input]').fill(WRITTEN)},kept:page=>expect(page.locator('#wdNow [data-now-input]')).toHaveValue(WRITTEN)},
+  {name:'조직 기본 정보 수정 칸',layer:true,ask:'기본 정보 수정',write:async page=>{await page.locator('#wdTab_basic').click();await page.locator('#wdEditBasic').click();await page.locator('#wdDescription').fill(WRITTEN)},kept:async page=>{await expect(page.locator('#wdDescription')).toBeVisible();await expect(page.locator('#wdDescription')).toHaveValue(WRITTEN)}},
 ];
 
 for(const width of [1280,412])for(const r of ORG_ROWS)test(`${width} ${r.name}: 옆 조직·뒤로가기는 한 번 묻고 아니오면 그대로, 뒤에서 온 갱신은 묻지 않고 그대로`,async({page})=>{
@@ -68,16 +68,19 @@ for(const width of [1280,412])for(const r of ORG_ROWS)test(`${width} ${r.name}: 
   if(width===1280)await expect(row(page,id)).toHaveAttribute('aria-current','true');
   // ③ 뒤로가기(PC = 앞 조직으로, 폰 = 창 닫기)
   await page.evaluate(()=>{history.back()});
-  await expect.poll(()=>state.asked.length).toBe(2);
+  // 이슈 4877번: 창 안 수정 칸은 한 겹이라 뒤로가기가 그 칸만 닫으려 묻는다(공용 물음 [머물기]·[닫기]).
+  if(r.layer){await expect(page.getByText('수정하던 내용을 저장하지 않고 닫을까요?',{exact:true})).toBeVisible();await page.getByRole('button',{name:'머물기',exact:true}).click()}
+  else await expect.poll(()=>state.asked.length).toBe(2);
+  const asked=r.layer?1:2;expect(state.asked).toHaveLength(asked);
   await expect(page.locator('#wdModal')).toBeVisible();await expect(title(page)).toHaveText(nameOf(id));await r.kept(page);
   // 같은 조직을 다시 열어도(검색 결과 등) 묻지 않고 그대로다.
-  await callOpen(page,id);await page.waitForTimeout(300);await r.kept(page);expect(state.asked).toHaveLength(2);
+  await callOpen(page,id);await page.waitForTimeout(300);await r.kept(page);expect(state.asked).toHaveLength(asked);
   // '예'면 옮기고, 새 조직의 칸은 비어 있으며 다시 묻지 않는다.
   state.answer=true;
   if(width===1280)await row(page,other).click();else await callOpen(page,other);
-  await shown(page,other);expect(state.asked).toHaveLength(3);
+  await shown(page,other);expect(state.asked).toHaveLength(asked+1);
   await expect(box(page)).toHaveValue('');await expect(attached(page)).toBeHidden();
-  await callOpen(page,id);await shown(page,id);expect(state.asked).toHaveLength(3);await expect(box(page)).toHaveValue('');
+  await callOpen(page,id);await shown(page,id);expect(state.asked).toHaveLength(asked+1);await expect(box(page)).toHaveValue('');
   expect(state.posts).toEqual([]);expect(errors).toEqual([]);
 });
 

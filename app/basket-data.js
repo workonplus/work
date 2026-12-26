@@ -16,7 +16,7 @@ import {NOTE_LIST_BASE, NOTE_LIST_FIELDS, NOTE_LIST_PAGE, NOTE_LIST_LANES, noteL
 import {stampDoc} from './note-doc.mjs';
 import {sameRecord} from './record-doc.mjs';
 import {saveIfSame, saveColumns, versionGuard} from './save-guard.mjs'; // 앱 점검 03: 고치려는 글이 그사이 바뀌었으면 저장하지 않는다
-import {createOnce} from './create-once.mjs'; // 앱 점검 04: 답이 끊긴 새로 만들기를 다시 눌러도 하나만
+import {createOnce, outcomeUnknown} from './create-once.mjs'; // 앱 점검 04: 답이 끊긴 새로 만들기를 다시 눌러도 하나만
 import {validateProps} from './note-props-model.mjs'; // NTP 노트 속성 값 검사(서버 표 검사와 같은 규칙)
 const PAGE_SIZE = 100;
 // 기록 넣기 01(docs/design/note-record-embed.md 2-4): 노트 본문을 보내는 세 곳(saveNoteDoc·saveImportedNote·createNoteDoc)이 블록 세대 표시 g를 찍는다.
@@ -482,6 +482,22 @@ export async function createNoteDoc({title, raw_text, markdown, doc, ai_export_a
   // 앱 점검 04 둘째(이슈 4988번의 2번): 새 노트도 화면이 정한 id로 보낸다 — 저장 답만 끊겨 다시 저장해도 노트가 둘 생기지 않는다(하위 노트도 같은 길).
   return createNoteRow('notedoc', workspace_id, body, async id => savedRow(await rt.api('/rest/v1/app_notes', {method:'POST', prefer:'return=representation', body:{id, workspace_id, ...body}})), rt);
 }
+// 이슈 4988번의 1번: 답을 못 받은 내 저장(노트 id → [{version, sent}], 탭 메모리). 다시 저장해 거절되면 note-cut-save.mjs가 가려 이어 쓴다.
+const cutSaves = new Map();
+async function keepAfterCut(id, version, sent, rt, write) {
+  const cut = error => { if (outcomeUnknown(error)) cutSaves.set(id, [...(cutSaves.get(id) || []), {version, sent}]); throw error; };
+  let row;
+  try { row = await write(version).catch(cut); }
+  catch (error) {
+    const mine = error?.code === 'note_changed' ? (cutSaves.get(id) || []).filter(c => c.version === version) : [];
+    if (!mine.length) throw error;
+    const at = await (await import('./note-cut-save.mjs')).landedAt({mine, version, read:() => readNoteDoc(id, rt)});
+    if (!at) throw error;
+    row = await write(at).catch(cut);
+  }
+  cutSaves.delete(id);
+  return row;
+}
 // markdown (optional, NOTE-마크다운선택): true/false to keep as metadata.markdown with the text. Without it the save is the same
 // PATCH as before. With it the row is read again and the other metadata keys are kept: the PATCH only applies while the row is
 // still the version read (updated_at and the keys the other metadata writers guard), as the pin and folder writes do.
@@ -499,10 +515,12 @@ export async function saveNoteDoc(id, {title, raw_text, markdown, doc, version, 
   if (doc !== undefined) {
     if (!doc || typeof doc !== 'object') throw new Error('노트 서식을 확인해 주세요.');
     if (typeof version !== 'string' || !Number.isFinite(Date.parse(version))) throw Object.assign(new Error('노트를 다시 불러온 뒤 저장해 주세요.'), {code:'note_changed'});
-    const where = `/rest/v1/app_notes?id=eq.${encodeURIComponent(id)}&workspace_id=eq.${workspace(rt)}&kind=eq.note${aiExcluded ? '&ai_export_allowed=is.false' : ''}&updated_at=eq.${encodeURIComponent(version)}&select=${noteFields()}`;
-    const saved = await rt.api(where, {method:'PATCH', prefer:'return=representation', body:{...body, doc:stampDoc(doc), updated_at:new Date().toISOString()}});
-    if (!Array.isArray(saved) || saved.length !== 1) throw Object.assign(new Error('노트가 그사이 바뀌었어요. 다시 불러온 뒤 저장해 주세요.'), {code:'note_changed'});
-    return saved[0];
+    const where = at => `/rest/v1/app_notes?id=eq.${encodeURIComponent(id)}&workspace_id=eq.${workspace(rt)}&kind=eq.note${aiExcluded ? '&ai_export_allowed=is.false' : ''}&updated_at=eq.${encodeURIComponent(at)}&select=${noteFields()}`;
+    return keepAfterCut(id, version, {...body, doc}, rt, async at => {
+      const saved = await rt.api(where(at), {method:'PATCH', prefer:'return=representation', body:{...body, doc:stampDoc(doc), updated_at:new Date().toISOString()}});
+      if (!Array.isArray(saved) || saved.length !== 1) throw Object.assign(new Error('노트가 그사이 바뀌었어요. 다시 불러온 뒤 저장해 주세요.'), {code:'note_changed'});
+      return saved[0];
+    });
   }
   if (typeof markdown !== 'boolean') return patchKind(id, 'note', body, rt);
   const base = `/rest/v1/app_notes?id=eq.${encodeURIComponent(id)}&workspace_id=eq.${workspace(rt)}&kind=eq.note`;
@@ -532,10 +550,13 @@ export async function saveRecordNoteDoc(id, {doc, version, tags}, rt = window.KP
   const changed = () => Object.assign(new Error('노트가 그사이 바뀌었어요. 최신화한 뒤 저장해 주세요.'), {code:'note_changed'});
   if (typeof version !== 'string' || !Number.isFinite(Date.parse(version))) throw changed();
   let res;
-  try { res = await rt.api('/rest/v1/rpc/app_record_note_save', {method:'POST', body:{p_note:id, p_doc:doc, p_base:version, p_props:null}}); }
-  catch (error) {
+  try {
+    res = await keepAfterCut(id, version, {doc}, rt, async at => {
+      try { return await rt.api('/rest/v1/rpc/app_record_note_save', {method:'POST', body:{p_note:id, p_doc:doc, p_base:at, p_props:null}}); }
+      catch (error) { if (/STALE/.test(`${error?.message || ''} ${error?.code || ''} ${error?.body?.message || ''}`)) throw changed(); throw error; }
+    });
+  } catch (error) {
     const text = `${error?.message || ''} ${error?.code || ''} ${error?.body?.message || ''}`;
-    if (/STALE/.test(text)) throw changed();
     const key = Object.keys(RECORD_SAVE_MESSAGES).find(k => text.includes(k));
     if (key) throw Object.assign(new Error(RECORD_SAVE_MESSAGES[key]), {code:'record_refused'});
     throw error;

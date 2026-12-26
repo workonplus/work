@@ -81,7 +81,7 @@ export async function moveNotesToFolder(ids, folder, {rt = window.KPTURuntime, f
 // initialId: 처음 고른 폴더 id(쓰던 글 이어 쓰기). initialWorkRoot: true면 처음 폴더를 이름이 아니라 서버 표시(work_root = 맨 위 '업무 메모')로 찾는다. 표시가 없는 작업공간(맞추기 전)이면 initial 이름을 그대로 쓴다.
 export function createNoteFolderPick({rt = window.KPTURuntime, initial = null, initialId = null, initialWorkRoot = false, title = '노트를 넣을 폴더', onChange = null} = {}) {
   const owner = rt.session.read()?.user?.id;
-  let folders = [], value = initialId || null, wantedName = initial || null, flight = null, closed = false, failed = false;
+  let folders = [], asked = initialId || null, value = asked, wantedName = initial || null, flight = null, closed = false, failed = false;
   const watchers = onChange ? [onChange] : [], tell = () => watchers.forEach(fn => fn());
   const alive = () => !closed && rt.session.read()?.user?.id === owner;
   const folderOf = id => folders.find(f => f.id === id) || null;
@@ -90,7 +90,7 @@ export function createNoteFolderPick({rt = window.KPTURuntime, initial = null, i
       folders = result.folders;
       if (initialWorkRoot && !value) { value = workRootOf(folders)?.id || null; if (value) wantedName = null; }
       if (wantedName && !value) { value = folderIdFromName(folders, wantedName); wantedName = null; if (value) tell(); }
-      else if (value) { if (initialId && value === initialId && !folderOf(value)) value = null; tell(); } // 그사이 없어진 폴더는 '폴더 없음'
+      else if (value) { if (asked && value === asked && !folderOf(value)) value = null; tell(); } // 그사이 없어진 폴더는 '폴더 없음'
       return folders;
     }).catch(() => { flight = null; return []; });
     return flight;
@@ -98,6 +98,7 @@ export function createNoteFolderPick({rt = window.KPTURuntime, initial = null, i
   return {
     title,
     get: () => value,
+    set(id) { asked = value = id || null; wantedName = null; initialWorkRoot = false; tell(); }, // 이어 쓰는 글의 폴더(id, null = 폴더 없음)
     label: () => folderOf(value)?.name || '폴더 없음',
     load,
     watch: fn => { watchers.push(fn); },

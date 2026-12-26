@@ -72,3 +72,24 @@ test('need: 판이 뒤처진 글(목록에서 다 받았다고 센 뒤)도 다�
   assert.equal(await f.bodies.need(['n0']), true);
   const now = f.rows()[0]; assert.equal(now.raw_text, '글 n0'); assert.equal(bodyAt(now), 'v2'); assert.ok(hasBody(now));
 });
+
+test('join(이슈 4876번): 목록과 나란히 물은 글은 그 답을 쓰고 또 묻지 않으며, 답에 없던 노트만 다시 묻는다', async () => {
+  const rows = new Map(['a', 'b', 'c'].map(id => [id, {id, updated_at: '1'}])), asked = [], done = [];
+  const bodies = createNoteBodies({rowOf: id => rows.get(id), readRows: async () => [], takeRow() {}, onDone: ok => done.push(ok),
+    readBodies: async ids => { asked.push(ids.slice()); return ids.map(id => ({id, updated_at: '1', raw_text: '글 ' + id, doc: null})); }});
+  bodies.track([...rows.values()]);
+  let give; const given = new Promise(r => { give = r; });
+  bodies.join(['a', 'b'], given); bodies.fill({first: ['a', 'b']});
+  assert.deepEqual(asked, [['c']], '미리 물은 a·b는 또 묻지 않는다');
+  const need = bodies.need(['b']);
+  give([{id: 'a', updated_at: '1', raw_text: '글 a', doc: null}]);
+  assert.equal(await need, true);
+  assert.deepEqual(asked, [['c'], ['b']]);
+  assert.equal(bodies.done(), true); await new Promise(r => setTimeout(r)); assert.deepEqual(done, [true]);
+});
+test('join: 미리 물은 읽기가 실패해도 여느 묶음처럼 다시 묻는다', async () => {
+  const row = {id: 'a', updated_at: '1'}, asked = [];
+  const bodies = createNoteBodies({rowOf: () => row, readRows: async () => [], takeRow() {}, readBodies: async ids => { asked.push(ids); return [{id: 'a', updated_at: '1', raw_text: '글', doc: null}]; }});
+  bodies.track([row]); bodies.join(['a'], Promise.reject(new Error('합성 실패'))); bodies.fill();
+  assert.equal(await bodies.need(['a']), true); assert.equal(asked.length, 1); assert.equal(row.raw_text, '글');
+});

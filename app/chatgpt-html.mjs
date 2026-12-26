@@ -64,7 +64,9 @@ export const FRAME_CSP = "default-src 'none'; style-src 'unsafe-inline'; script-
 export const FRAME_HOST_CSP = FRAME_CSP.replace("script-src 'unsafe-inline'", "script-src 'self' 'unsafe-inline'");
 
 // Runs inside the sandbox; it can only tell the parent its own height. The parent checks the sender frame.
-const HEIGHT_SCRIPT = '<script>(function(){var last=0;function send(){var d=document.documentElement,b=document.body;var h=Math.ceil(Math.max(d?d.scrollHeight:0,b?b.scrollHeight:0));if(h&&h!==last){last=h;try{parent.postMessage({type:"web2-html-height",height:h},"*")}catch(e){}}}addEventListener("load",send);addEventListener("resize",send);try{new ResizeObserver(send).observe(document.documentElement)}catch(e){setInterval(send,1000)}send()})()</script>';
+// 이슈 4945번: scrollHeight는 칸(viewport)보다 작아지지 않아, 넓혀서 글이 짧아지면 아래 빈 칸이 남았다. 글이 칸에 다 들어오면(넘치지 않으면) 문서 상자의 실제 높이를 보낸다.
+// (doctype 없는 옛 문서는 문서 상자가 늘 칸만 하므로 글의 끝을 잰다.) 상자 밖으로 삐져나온 것(띄운 칸 등)이 있어 줄인 뒤 넘치면 그 높이를 기억해(floor) 줄였다 늘렸다 되풀이하지 않는다.
+const HEIGHT_SCRIPT = '<script>(function(){var last=0,floor=0,at=0;function send(){var d=document.documentElement,b=document.body;if(!d)return;var full=Math.ceil(Math.max(d.scrollHeight,b?b.scrollHeight:0)),box=Math.ceil(d.getBoundingClientRect().height),h=full;if(document.compatMode==="BackCompat"&&b){var r=document.createRange();r.selectNodeContents(b);box=Math.ceil(r.getBoundingClientRect().bottom+(parseFloat(getComputedStyle(b).marginBottom)||0)+(parseFloat(getComputedStyle(b).paddingBottom)||0))}if(full>innerHeight+1){floor=full;at=box}else if(box<full)h=box===at?Math.max(floor,box):box;if(h&&h!==last){last=h;try{parent.postMessage({type:"web2-html-height",height:h},"*")}catch(e){}}}addEventListener("load",send);addEventListener("resize",send);try{new ResizeObserver(send).observe(document.documentElement)}catch(e){setInterval(send,1000)}send()})()</script>';
 
 // The policy comes first so it covers everything in the document. A leading doctype stays first (standards mode).
 // zoom: NOTE-내용확대축소 — 칸막이 안 문서 전체 배율(1 = 그대로). 문서 맨 앞 정책·높이 스크립트 다음에 인라인 style 하나(CSP가 이미 허용하는 inline style)로만 넣는다.

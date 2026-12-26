@@ -159,10 +159,21 @@ async function load() {
   if (scope === state.scope) { state.folders = sortFolders(got.folders); state.foldersReady = !!got.ready && folderColumn() === true; }
   await news;
   await trashN;
-  if (listed) { state.rows = listed; state.failed = false; state.loaded = true; }
+  const was = state.open ? rowOf(state.open) : null;
+  if (listed) { state.rows = listed; state.failed = false; state.loaded = true; followOpen(was); }
   else state.failed = true;
   void loadHighlights().then(() => draw()).catch(() => {});
   void loadMemos({force: true}); // S69-94: [메모 n]·[메모] 탭·글 아래 메모 칸(다 읽으면 onMemos가 다시 그린다)
+}
+
+// 이슈 4837번: 지웠다가 [되돌리기]로 살린 글은 서버가 새 번호로 다시 만든다. 그 사이 옛 줄을 눌러 열었으면 새 목록에 옛 번호가 없어 열린 글이 닫혔다 —
+// 같은 기사에 연결된 줄이 있으면 열린 글을 그 줄로 옮긴다(없으면 정말 지워진 글이라 지금처럼 닫힌다).
+function followOpen(was) {
+  if (!was || rowOf(was.id)) return;
+  const to = state.rows.find(r => ['news_article_id', 'outside_article_id'].some(k => was[k] && r[k] === was[k]));
+  if (!to) return;
+  if (state.editing === was.id) state.editing = to.id;
+  void openItem(to.id, {highlight: state.reveal});
 }
 
 // S69 READ-제목하나(명진 11/24 "목록에서 이상한 제목이 보임"): News에서 온 줄 중 사람이 글 보기에서 제목을 고친 기사(손으로 넣은 기사)는
