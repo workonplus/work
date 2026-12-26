@@ -45,6 +45,23 @@ export function noticeText(text){return String(text??'').replace(/\s+/g,' ').tri
 // --kptu-notice-strip 한 칸에 넣는다(CSS가 --kptu-notice-top에 더함). 화면마다 알림 자리를 따로 고치거나 줄을 숨기지 않는다.
 // 새 탭 줄·제목 줄이 생기면 NOTICE_AVOID 한 줄에 더한다. 열린 창이 있으면 그 창 안의 줄만 본다(뒷화면 줄은 뒷막 밑이라 가리지 않는다).
 export const NOTICE_AVOID='.ds-seg,.add-list-head',NOTICE_STRIP_GAP=4,NOTICE_ZONE=96;
+// PC에서는 그 자리에 글 쓰는 칸이 걸리는 화면이 있다(할 일 위쪽 입력칸 등, 이슈 4925번): 알림이 쓰던 글 위에 얹히지 않게 칸(한 줄짜리 입력 카드면 카드째) 바로 아래로 내린다.
+// 화면 반을 넘는 큰 편집 칸은 피할 자리가 없어 위쪽 자리 그대로다. 폰은 입력칸이 아래쪽이라 보지 않는다.
+export const NOTICE_FIELDS='textarea,input:not([type=checkbox],[type=radio],[type=file],[type=hidden],[type=range],[type=color],[type=button],[type=submit]),select,[contenteditable="true"]',NOTICE_HEIGHT=40,NOTICE_FORM_MAX=120;
+function clearFields(doc,scope,from,base,extra){
+  const win=doc.defaultView;if(!win?.matchMedia?.('(min-width:761px)')?.matches)return extra;
+  const mid=win.innerWidth/2,half=(from?.getBoundingClientRect?.().width||520)/2,boxes=[];
+  for(const el of scope.querySelectorAll(NOTICE_FIELDS)){
+    if(from&&from.contains(el))continue;
+    let r=el.getBoundingClientRect();
+    if(!(r.width>1&&r.height>1)||r.bottom<=base||r.top>win.innerHeight/2||win.getComputedStyle(el).visibility==='hidden')continue;
+    const form=el.closest('form')?.getBoundingClientRect();if(form&&form.height<=NOTICE_FORM_MAX&&form.height>=r.height)r=form;
+    if(r.left<mid+half&&r.right>mid-half)boxes.push(r);
+  }
+  let to=extra;
+  for(const r of boxes.sort((a,b)=>a.top-b.top))if(r.top<base+to+NOTICE_HEIGHT&&r.bottom>base+to)to=r.bottom+NOTICE_STRIP_GAP-base;
+  return base+to+NOTICE_HEIGHT<=win.innerHeight/2?to:extra;
+}
 export function syncNoticeTop(doc=globalThis.document,from=null){
   try{
     const root=doc?.documentElement;if(!root?.style||typeof doc.createElement!=='function'||!doc.body)return 0;
@@ -60,6 +77,7 @@ export function syncNoticeTop(doc=globalThis.document,from=null){
       if(r.bottom<=base||r.top>=base+NOTICE_ZONE)continue; // 지금 알림 자리에 걸치거나 바로 밑에 붙은 줄만
       extra=Math.max(extra,r.bottom+NOTICE_STRIP_GAP-base);
     }
+    extra=clearFields(doc,scope,from,base,extra);
     root.style.setProperty('--kptu-notice-strip',Math.ceil(extra)+'px');return extra;
   }catch{return 0}
 }
