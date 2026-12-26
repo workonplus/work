@@ -76,6 +76,8 @@ import {
 import {
   parseWearPhoto, parseWearPhotoRequest, WEAR_PHOTO_BODY_BYTES, WEAR_PHOTO_INSTRUCTIONS, WEAR_PHOTO_MAX_OUTPUT_TOKENS, WEAR_PHOTO_SCHEMA, wearMaterial, type WearRequest,
 } from "./wear-photo.ts";
+// 옷장 스타일(설계 docs/design/wardrobe-style.md): 일주일에 한 번 입는 법·살 것·글 한 줄(wardrobe-style.ts).
+import { parseWardrobeStyleRequest, runStyle, WARDROBE_STYLE_INSTRUCTIONS, WARDROBE_STYLE_MAX_OUTPUT_TOKENS, WARDROBE_STYLE_SCHEMA, type WardrobeStyleRequest } from "./wardrobe-style.ts";
 import {
   MEAL_PARSE_BODY_BYTES, MEAL_PARSE_INSTRUCTIONS, MEAL_PARSE_MAX_OUTPUT_TOKENS, MEAL_PARSE_SCHEMA, parseMealParse, parseMealParseRequest,
 } from "./meal-parse.ts";
@@ -224,7 +226,7 @@ export const MONTHLY_LIMIT_KRW = 15000;
 // 원장 후보 만들기는 하루 5회(원장 감사 기록의 실행 표시 app_ledger_audit event=note, 숫자만). 월 추정 한도는 모든 쓰임 합산.
 // 숫자는 _shared/ai-daily-usage.mjs 한 곳(녹음 요약·초안 함수와 같은 한도).
 export { DAILY_TOTAL_LIMIT };
-export const DAILY_LIMITS: Readonly<Record<string, number>> = Object.freeze({ link_summary: 50, todo_radar: 5, todo_recheck: 3, todo_rules_review: 2, ledger_candidates: 5, ledger_auto: 16, ledger_fix: 30, library_fill: 50, library_sort: 30, schedule_titles: 20, overlap_check: 30, call_refill: 30, hwp_convert: 20, note_title: 60, find_expand: 30, record_one_line: 120, file_name: 60, journal_draft: 3, journal_memorable: 24, home_day_picks: 8, share_draft: SHARE_LIMITS.daily, review_report: REVIEW_REPORT_LIMITS.daily, area_suggest: 60, report_group: 30, org_people_brief: 60, org_now: 60, ask_web2: ASK_DAILY_LIMIT, weekly_draft: 10, weekly_review: 5, work_scope: 30, now_detail: NOW_DETAIL_DAILY, now_interests: NOW_INTERESTS_DAILY, meal_photo: 30, meal_parse: 30, wear_photo: 30 });
+export const DAILY_LIMITS: Readonly<Record<string, number>> = Object.freeze({ link_summary: 50, todo_radar: 5, todo_recheck: 3, todo_rules_review: 2, ledger_candidates: 5, ledger_auto: 16, ledger_fix: 30, library_fill: 50, library_sort: 30, schedule_titles: 20, overlap_check: 30, call_refill: 30, hwp_convert: 20, note_title: 60, find_expand: 30, record_one_line: 120, file_name: 60, journal_draft: 3, journal_memorable: 24, home_day_picks: 8, share_draft: SHARE_LIMITS.daily, review_report: REVIEW_REPORT_LIMITS.daily, area_suggest: 60, report_group: 30, org_people_brief: 60, org_now: 60, ask_web2: ASK_DAILY_LIMIT, weekly_draft: 10, weekly_review: 5, work_scope: 30, now_detail: NOW_DETAIL_DAILY, now_interests: NOW_INTERESTS_DAILY, meal_photo: 30, meal_parse: 30, wear_photo: 30, wardrobe_style: 2 });
 // 챙길 것 찾기: 처음 찾을 때·오래 안 찾았을 때 보는 기간(일), 실행 중 표시가 유효한 시간.
 export const RADAR_FIRST_DAYS = 3;
 export const RADAR_MAX_DAYS = 7;
@@ -595,6 +597,7 @@ type NoteTitleInput = { kind: "note_title"; id: string };
 type MealPhotoInput = { kind: "meal_photo" } & MealRequest;
 type MealParseInput = { kind: "meal_parse"; text: string };
 type WearPhotoInput = { kind: "wear_photo" } & WearRequest;
+type WardrobeStyleInput = { kind: "wardrobe_style" } & WardrobeStyleRequest;
 type FindExpandInput = { kind: "find_expand"; text: string };
 type RecordOneLineInput = { kind: "record_one_line"; id: string };
 type FileNameInput = { kind: "file_name" } & FileNameRequest;
@@ -648,7 +651,7 @@ function parseLibraryFillRequest(b: Record<string, unknown>): LibraryFillInput {
   return { kind: "library_fill", mode: b.mode as LibraryMode, document_ids: unique, keep };
 }
 
-function parseRequest(body: unknown): LinkSummaryInput | TodoRadarInput | TodoRecheckInput | TodoRulesReviewInput | LedgerCandidatesInput | LedgerAutoInput | LedgerFixInput | LibraryFillInput | OrgPeopleBriefInput | OrgNowInput | ScheduleTitlesInput | OverlapCheckInput | CallRefillInput | HwpConvertInput | NoteTitleInput | FindExpandInput | RecordOneLineInput | FileNameInput | LibrarySortInput | JournalDraftInput | JournalMemorableInput | HomeDayPicksInput | ReadRecsInput | AreaSuggestInput | ShareDraftRequest | AskWeb2Input | WeeklyDraftInput | WeeklyReviewInput | WorkScopeInput | NowInput | AiMonthInput | ReportGroupInput | MealPhotoInput | MealParseInput | WearPhotoInput | ReviewReportInput {
+function parseRequest(body: unknown): LinkSummaryInput | TodoRadarInput | TodoRecheckInput | TodoRulesReviewInput | LedgerCandidatesInput | LedgerAutoInput | LedgerFixInput | LibraryFillInput | OrgPeopleBriefInput | OrgNowInput | ScheduleTitlesInput | OverlapCheckInput | CallRefillInput | HwpConvertInput | NoteTitleInput | FindExpandInput | RecordOneLineInput | FileNameInput | LibrarySortInput | JournalDraftInput | JournalMemorableInput | HomeDayPicksInput | ReadRecsInput | AreaSuggestInput | ShareDraftRequest | AskWeb2Input | WeeklyDraftInput | WeeklyReviewInput | WorkScopeInput | NowInput | AiMonthInput | ReportGroupInput | MealPhotoInput | MealParseInput | WearPhotoInput | WardrobeStyleInput | ReviewReportInput {
   if (!body || typeof body !== "object" || Array.isArray(body)) throw new Fail(400, "invalid_request");
   const b = body as Record<string, unknown>;
   if (typeof b.kind !== "string") throw new Fail(400, "invalid_request");
@@ -706,6 +709,12 @@ function parseRequest(body: unknown): LinkSummaryInput | TodoRadarInput | TodoRe
     const parsed = parseWearPhotoRequest(b);
     if (!parsed) throw new Fail(400, "invalid_request");
     return { kind: "wear_photo", ...parsed };
+  }
+  // 옷장 스타일(wardrobe_style): 날짜 하나만. 옷·글·평가·날씨는 서버가 로그인 토큰으로 읽는다.
+  if (b.kind === "wardrobe_style") {
+    const parsed = parseWardrobeStyleRequest(b);
+    if (!parsed) throw new Fail(400, "invalid_request");
+    return { kind: "wardrobe_style", ...parsed };
   }
   // 식사 붙여 넣은 글 읽기(meal_parse, MEALPASTE3): 글 하나(4000자)만 받는다. 다른 칸이 있으면 거절.
   if (b.kind === "meal_parse") {
@@ -5238,6 +5247,49 @@ async function runWearPhoto(ctx: Ctx, input: WearPhotoInput, deps: RadarDeps): P
   return json({ ok: true, kind: "wear_photo", items });
 }
 
+// ---- 쓰임 wardrobe_style: 옷장 스타일, 그 주에 한 번(wardrobe-style.ts) -----------------------------------------------------------
+// 재료 읽기·차지·답 검사·저장은 wardrobe-style.ts. 여기서는 월 AI 상한·하루 횟수 확인과 사용량 숫자 기록, AI 한 번만 한다.
+async function runWardrobeStyle(ctx: Ctx, input: WardrobeStyleInput, deps: RadarDeps): Promise<Response> {
+  const ask = async (text: string): Promise<string> => {
+    const config = aiConfig(deps.env);
+    if (!config) {
+      deps.log("ai_not_configured");
+      throw new Fail(503, "ai_not_configured");
+    }
+    const budget = await checkBudget(ctx, "wardrobe_style", deps.now(), config.price);
+    try {
+      await writeUsage(ctx, budget.day, budget.requests + 1, budget.input, budget.output, deps.now());
+    } catch {
+      throw new Fail(503, "usage_unavailable");
+    }
+    const result = await callOpenAi({ doFetch: deps.doFetch, sleep: deps.sleep, log: deps.log }, config.key, {
+      model: config.model,
+      store: false,
+      max_output_tokens: WARDROBE_STYLE_MAX_OUTPUT_TOKENS,
+      input: [{ role: "developer", content: WARDROBE_STYLE_INSTRUCTIONS }, { role: "user", content: text }],
+      text: { format: { type: "json_schema", name: "wardrobe_style", strict: true, schema: WARDROBE_STYLE_SCHEMA } },
+    });
+    const used = result.ok ? result.usage : result.charged ? { input: chars(text) * 2, output: WARDROBE_STYLE_MAX_OUTPUT_TOKENS } : { input: 0, output: 0 };
+    if (used.input || used.output) {
+      try {
+        await writeUsageAfterAi(ctx, budget, used, config.model, deps.now());
+      } catch {
+        deps.log("usage_record_failed");
+      }
+    }
+    if (!result.ok) {
+      deps.log(result.code);
+      throw new Fail(result.code === "ai_timeout" ? 504 : result.code === "ai_not_configured" || result.code === "ai_busy" ? 503 : 502, result.code);
+    }
+    return outputText(result.raw, 32 * 1024) ?? "";
+  };
+  return json(await runStyle(input, {
+    workspaceId: ctx.workspaceId, now: deps.now, log: deps.log, ask,
+    rest: (path, init) => rest(ctx, path, init), weather: () => askRpc(ctx, "app_weather_today", {}),
+    fail: (status, code) => new Fail(status, code),
+  }));
+}
+
 // ---- 쓰임 meal_parse: 붙여 넣은 식사 글 → 음식 줄(MEALPASTE3, meal-parse.ts) -------------------------------------------------------------
 // 앱이 못 읽은 글을 사용자가 [입력]으로 보냈을 때 한 번. 글은 이 호출의 AI 입력에만 쓴다(저장·로그 없음, store:false). 월 AI 상한·하루 횟수 안에서만 부르고
 // 사용량 줄에 숫자만 더한다. 답은 검사한 뒤 돌려주기만 한다 — 기록 줄 저장은 화면이 내 로그인(owner RLS)으로 한다.
@@ -6040,7 +6092,7 @@ export function createAiAssistHandler(deps: AiAssistDeps) {
       if ((body as { kind?: unknown } | null)?.kind !== "ai_month") await aiFrontGate(ctx, deps.env);
       const input = parseRequest(body);
       // 식사 기록과 옷장은 [생활](운영자 기능 키 life) 화면이다(요청 4882번). 화면 길만 닫혀 있던 것을 서버도 같은 키로 닫는다(없음·읽기 실패는 닫힌 쪽).
-      if ((input.kind === "meal_parse" || input.kind === "meal_photo" || input.kind === "wear_photo") && !await hasFeature(ctx, "life")) throw new Fail(403, "feature_off");
+      if ((input.kind === "meal_parse" || input.kind === "meal_photo" || input.kind === "wear_photo" || input.kind === "wardrobe_style") && !await hasFeature(ctx, "life")) throw new Fail(403, "feature_off");
       if (input.kind === "todo_radar") return await runTodoRadar(ctx, input, { env: deps.env, now, sleep, log, doFetch });
       if (input.kind === "todo_recheck") return await runTodoRecheck(ctx, { env: deps.env, now, sleep, log, doFetch });
       if (input.kind === "todo_rules_review") return await runTodoRulesReview(ctx, { env: deps.env, now, sleep, log, doFetch });
@@ -6058,6 +6110,7 @@ export function createAiAssistHandler(deps: AiAssistDeps) {
       if (input.kind === "find_expand") return await runFindExpand(ctx, input, { env: deps.env, now, sleep, log, doFetch });
       if (input.kind === "note_title") return await runNoteTitle(ctx, input, { env: deps.env, now, sleep, log, doFetch });
       if (input.kind === "meal_parse") return await runMealParse(ctx, input, { env: deps.env, now, sleep, log, doFetch });
+      if (input.kind === "wardrobe_style") return await runWardrobeStyle(ctx, input, { env: deps.env, now, sleep, log, doFetch });
       if (input.kind === "wear_photo") return await runWearPhoto(ctx, input, { env: deps.env, now, sleep, log, doFetch });
       if (input.kind === "meal_photo") return await runMealPhoto(ctx, input, { env: deps.env, now, sleep, log, doFetch });
       if (input.kind === "record_one_line") return await runRecordOneLine(ctx, input, { env: deps.env, now, sleep, log, doFetch });

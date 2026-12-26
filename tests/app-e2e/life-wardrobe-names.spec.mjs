@@ -91,7 +91,7 @@ for (const [label, width, height, hand] of SIZES) test.describe(label, () => {
     } else {
       await page.mouse.move(x, y); await expect(T).toHaveText(says); await page.mouse.move(x, 5); await expect(T).toHaveCount(0);
       await H.locator('[data-lo-slot="shirt"] [data-lo-pick]').first().focus(); await page.keyboard.press('ArrowRight'); await expect(T).toHaveCount(1); await page.keyboard.press('Tab');
-      const card = view(page).locator(`[data-lw-card="${LOOK}"]`), p = await (async () => { await card.scrollIntoViewIfNeeded(); return spot(card, 111); })(); await page.mouse.move(p.x, p.y); await expect(T).toContainText('가상 코트 · 울 · 남색');
+      const card = view(page).locator(`[data-lw-card="${LOOK}"]`), p = await (async () => { await card.scrollIntoViewIfNeeded(); await expect(card.locator('.lo-flat')).toHaveAttribute('data-state', 'ready'); return spot(card, 111); })(); await page.mouse.move(p.x, p.y); await expect(T).toContainText('가상 코트 · 울 · 남색');
       await view(page).locator('[data-lw-tab="cloth"]').click(); await view(page).locator(`[data-lw-card="${U(102)}"] .lw-pic`).hover(); await expect(T).toHaveText('가상 남색 셔츠 · 면 · 핏 딱 · 남색'); await view(page).locator('[data-lw-tab="outfit"]').click();
     }
     await expect(now(H, 'shirt')).toHaveText(was); expect(s.writes).toEqual([]); expect(errors).toEqual([]);

@@ -200,6 +200,11 @@ const NO_FIXED_COLOR_NEWS = {'news-segye-opinion': '세계일보는 사설·칼�
   'news-chosun-culture': '개인 블로그·뉴스레터·주제 묶음 매체라 정해진 상징색이 없어 언론 묶음 돌려쓰기 칸(READ-한국어매체 12/05)',
   'news-yna-culture': '개인 블로그·뉴스레터·주제 묶음 매체라 정해진 상징색이 없어 언론 묶음 돌려쓰기 칸(READ-한국어매체 12/05)',
   'news-segye-culture': '개인 블로그·뉴스레터·주제 묶음 매체라 정해진 상징색이 없어 언론 묶음 돌려쓰기 칸(READ-한국어매체 12/05)',
+  'news-esquire-kr': '개인 블로그·뉴스레터·주제 묶음 매체라 정해진 상징색이 없어 언론 묶음 돌려쓰기 칸(옷장 스타일 12/25)',
+  'news-the-edit': '개인 블로그·뉴스레터·주제 묶음 매체라 정해진 상징색이 없어 언론 묶음 돌려쓰기 칸(옷장 스타일 12/25)',
+  'news-arena-kr': '개인 블로그·뉴스레터·주제 묶음 매체라 정해진 상징색이 없어 언론 묶음 돌려쓰기 칸(옷장 스타일 12/25)',
+  'news-bazaar-kr': '개인 블로그·뉴스레터·주제 묶음 매체라 정해진 상징색이 없어 언론 묶음 돌려쓰기 칸(옷장 스타일 12/25)',
+  'news-elle-kr': '개인 블로그·뉴스레터·주제 묶음 매체라 정해진 상징색이 없어 언론 묶음 돌려쓰기 칸(옷장 스타일 12/25)',
 };
 const NO_FIXED_COLOR_OUTSIDE = {'comeandgo': '개인 블로그라 정해진 상징색이 없어 사회운동 묶음 돌려쓰기 칸(사회운동 블로그 12/05)'};
 const missingFixed = (catalog, fixed, skip) => catalog.filter(k => !fixed.includes(baseKey(k)) && !(k in skip));

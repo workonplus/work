@@ -64,7 +64,7 @@ for (const width of [412, 1440]) test(`paste and drop fill the attach list in ev
   await expect(rows).toHaveCount(20);
   await pasteInto(input, {files: [shot]});
   await expect(rows).toHaveCount(21);
-  await expect(home.locator('[data-quick-status]')).not.toContainText('20개');
+  await expect(page.locator('#toast')).not.toContainText('20개');
 
   expect(errors).toEqual([]);
 });

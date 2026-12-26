@@ -102,20 +102,34 @@ export const B = {
   cal: (b, key, eventId) => { const cal = {...(b.cal || {})}; if (idOk(eventId)) cal[key] = {id: eventId}; else delete cal[key]; return put(b, 'cal', cal); },
   check: (b, i, s) => put(b, 'check', at(b.check, i, x => ({...x, s: int(s, 0, 2, 0)}))),
   checkAdd: (b, g, t) => (text(t) && (b.check || []).length < ROWS_MAX ? put(b, 'check', [...(b.check || []), {g: text(g, 20) || '그 밖', t: text(t), s: 0}]) : b),
+  // 묶음을 바꾸거나 글을 고친다(상태는 그대로). 빈 글이면 그대로.
+  checkSet: (b, i, {g, t}) => (t == null || text(t) ? put(b, 'check', at(b.check, i, x => ({...x, ...(t == null ? {} : {t: text(t)}), ...(g == null ? {} : {g: text(g, 20) || x.g})}))) : b),
+  checkDrop: (b, i) => put(b, 'check', drop(b.check, i)),
   prog: (b, i, by) => put(b, 'prog', at(b.prog, i, x => ({...x, done: int(x.done + by * (x.step || 1), 0, x.total, 0)}))),
   progSet: (b, i, {n, u, total}) => put(b, 'prog', at(b.prog, i, x => { const tot = int(total, 1, 99999, x.total); return {...x, n: text(n, 40) || x.n, u: text(u, 8) || x.u, total: tot, done: Math.min(x.done, tot)}; })),
   progAdd: (b, {n, u, total}) => (text(n, 40) && (b.prog || []).length < ROWS_MAX ? put(b, 'prog', [...(b.prog || []), {n: text(n, 40), u: text(u, 8) || '개', done: 0, total: int(total, 1, 99999, 10), step: 1}]) : b),
+  progDrop: (b, i) => put(b, 'prog', drop(b.prog, i)),
   planTo: (b, to, today) => put(b, 'plan', {from: isDay(b.plan?.from) ? b.plan.from : today, base: int(b.plan?.base, 0, 1e6, 0), to: isDay(to) ? to : ''}),
   // 남은 날에 다시 나누기: 오늘부터 끝 날까지, 지금까지 한 양을 바탕으로 다시 고르게.
   replan: (b, today) => { const P = (b.prog || []).filter(p => !p.fixed); return put(b, 'plan', {...(b.plan || {}), from: today, base: P.reduce((n, x) => n + Math.min(x.done, x.total), 0)}); },
   mockAdd: (b, d, s) => (isDay(d) ? put(b, 'mocks', [{d, s: s.map(v => int(v, 0, 100, 0))}, ...(b.mocks || [])].sort((x, y) => (x.d < y.d ? 1 : -1)).slice(0, ROWS_MAX)) : b),
+  mockDrop: (b, i) => put(b, 'mocks', drop(b.mocks, i)),
+  mockSet: (b, i, d, s) => (isDay(d) ? B.mockAdd(B.mockDrop(b, i), d, s) : b),
   appSave: (b, i, a) => { const row = {co: text(a.co, 60), pos: text(a.pos, 60), due: isDay(a.due) ? a.due : '', stage: int(a.stage, 0, JOB_STAGES.length - 1, 0), next: text(a.next)}; if (!row.co) return b; return put(b, 'apps', i == null ? [...(b.apps || []), row].slice(0, ROWS_MAX) : at(b.apps, i, () => row)); },
   appDrop: (b, i) => put(b, 'apps', drop(b.apps, i)),
   docBump: (b, i, today) => put(b, 'docs', at(b.docs, i, x => ({...x, v: int(x.v, 1, 999, 1) + 1, d: today}))),
+  docSave: (b, i, a) => { const row = {n: text(a.n, 40), v: int(a.v, 1, 999, 1), d: isDay(a.d) ? a.d : '', used: int(a.used, 0, 999, 0)}; if (!row.n) return b; return put(b, 'docs', i == null ? [...(b.docs || []), row].slice(0, ROWS_MAX) : at(b.docs, i, () => row)); },
+  docDrop: (b, i) => put(b, 'docs', drop(b.docs, i)),
   linkAdd: (b, k, id) => (!idOk(id) || (b.links || []).some(l => l.k === k && l.id === id) || (b.links || []).length >= ROWS_MAX ? b : put(b, 'links', [...(b.links || []), {k, id}])),
   linkDrop: (b, i) => put(b, 'links', drop(b.links, i)),
   stepAdd: (b, id, n) => (text(n, 40) && (b.steps || []).length < 20 ? put(b, 'steps', [...(b.steps || []), {id, n: text(n, 40), m: '', d: [{k: ''}]}]) : b),
   stepName: (b, i, n) => (text(n, 40) ? put(b, 'steps', at(b.steps, i, x => ({...x, n: text(n, 40)}))) : b),
+  // 사람이 만든 단계 지우기: 그 단계의 날짜·일정 연결도 함께 빼고, 지금 단계 자리는 같은 단계를 가리키게 맞춘다(지금 단계를 지우면 그 다음 단계).
+  stepDrop: (b, i) => {
+    const gone = b.steps?.[i]; if (!gone) return b;
+    const rest = drop(b.steps, i), now = int(b.at, 0, 50, 0), keep = o => Object.fromEntries(Object.entries(o).filter(([k]) => !k.startsWith(`${gone.id}.`)));
+    return {...b, steps: rest, at: Math.max(0, Math.min(rest.length - 1, i < now ? now - 1 : now)), ...(b.dates ? {dates: keep(b.dates)} : {}), ...(b.cal ? {cal: keep(b.cal)} : {})};
+  },
   done: (b, today) => put(b, 'doneAt', today),
 };
 

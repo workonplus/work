@@ -25,6 +25,10 @@ async function open(page, width, height, { wear: read = READ, notes = NOTES(), .
   const srv = wardrobeServer(page, { folders: FOLDERS(), notes, pictures: PICTURES, ...server }); srv.s.photo = PHOTO; srv.s.wear = read;
   await openHome(page, { menuLayout: null, query: '?view=wardrobe', beforeLoad: srv.install }); await expect(day(page)).toBeAttached(); return { ...srv, errors };
 }
+const shot = (n, d, files, worn = [], at = '00') => note(U(n), '입은 옷', U(4), { created_at: `2026-01-01T00:${at}:00Z`, attachments: files.map(f => ({ drive_file_id: f, file_name: 'a.png', mime_type: 'image/png', size: 70 })), metadata: { folder_id: U(4), wardrobe: { shot: true, worn: [d], outfit: worn } } });
+const photo = (page, d = TODAY) => day(page, d).locator('[data-lc-day-shot] .lw-photo img:not(.img-slot-preview)'), mark = img => img.evaluate(i => { i.dataset.same = '1'; }), marked = img => img.evaluate(i => i.dataset.same === '1');
+// 그 표시가 사진에 가리지 않고 맨 위에 있는가(가운데 점을 눌러 본다).
+const onTop = el => el.evaluate(n => { n.scrollIntoView({ block: 'center' }); const r = n.getBoundingClientRect(); return n.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); });
 const give = async (page, files = FILE) => sheet(page).locator('[data-lc-file="file"]').setInputFiles(files);
 const upload = async (page, files = FILE) => { await view(page).locator('[data-lc-new]').click(); await give(page, files); await expect(sheet(page).locator('[data-lc-save]')).toBeVisible(); };
 // 찍은 때가 다른 사진(파일 시각): 고르기 칸에 직접 넣는다.
@@ -47,7 +51,7 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
     const want = [KNIT, PANTS, shoe.id].sort(); await expect.poll(() => rows(shots(s)[0])).toEqual(want); for (const id of want) await expect.poll(() => wear(s, id).worn_by).toEqual({ [TODAY]: [rec.id] }); expect(shots(s)[0].metadata.wardrobe.guess).toBeUndefined();
     await expect(view(page).locator('[data-lw-card]')).toHaveCount(0); // '내 코디'에는 섞이지 않는다
     await reload(page); await day(page).scrollIntoViewIfNeeded(); await expect(day(page).locator('.lo-flat')).toHaveAttribute('data-state', 'ready'); expect(await drawn(day(page))).toEqual(want); await day(page).click();
-    await expect(sheet(page).locator('[data-lc-photos] img')).toBeVisible(); expect(await drawn(sheet(page).locator('[data-lc-wide="draw"]'))).toEqual(want); await expect(sheet(page).locator('[data-lc-names]')).toContainText('가상 새 신발'); await expect(sheet(page).locator('[data-lc-swap]')).not.toHaveAttribute('open'); await expect(sheet(page).locator('[data-lc-outfit]')).toBeHidden(); await fits(page);
+    await expect(sheet(page).locator('[data-lc-photos] img:not(.img-slot-preview)')).toBeVisible(); expect(await drawn(sheet(page).locator('[data-lc-wide="draw"]'))).toEqual(want); await expect(sheet(page).locator('[data-lc-names]')).toContainText('가상 새 신발'); await expect(sheet(page).locator('[data-lc-swap]')).not.toHaveAttribute('open'); await expect(sheet(page).locator('[data-lc-outfit]')).toBeHidden(); await fits(page);
     await sheet(page).locator('[data-lc-wide="photo"]').click(); await expect(sheet(page).locator('[data-lc-wide="draw"]')).toBeHidden(); await sheet(page).locator('[data-lc-wide="photo"]').click(); await expect(sheet(page).locator('[data-lc-wide="draw"]')).toBeVisible();
     await page.goBack(); await expect(sheet(page)).toHaveCount(0); expect(await page.evaluate(() => window.KPTURouter.current)).toBe('wardrobe'); expect(s.wearCalls.length).toBe(1); expect(errors).toEqual([]);
   });
@@ -95,6 +99,48 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
   test('사진 저장이 실패하면 알리고 [다시 시도], 기록이 둘 생기지 않는다', async ({ page }) => {
     const { s, errors } = await open(page, width, height); s.fail.add('create'); await upload(page); await expect(says(page)).toContainText('사진을 저장하지 못했어요'); expect(shots(s).length).toBe(0); s.fail.add('upload'); await sheet(page).locator('[data-lc-again]').click(); await expect.poll(() => shots(s).length).toBe(1); await expect(says(page)).toContainText('사진을 저장하지 못했어요');
     await sheet(page).locator('[data-lc-again]').click(); await expect(says(page)).toContainText('선택할 옷 2'); expect([shots(s).length, shots(s)[0].attachments.length, s.wearCalls.length]).toEqual([1, 1, 1]); expect(errors).toEqual([]);
+  });
+
+  test('달력 칸은 올린 사진이 먼저: 옷을 고른 날도 사진, 사진 없는 날만 코디 그림, 점·수·날짜는 사진 위에', async ({ page }) => {
+    const notes = [...NOTES(), shot(301, TODAY, ['f1'], [line(KNIT, 'knit')]), shot(302, YESTERDAY, [], [line(SHIRT, 'top')], '01'), shot(303, YESTERDAY, ['f2'], [], '02'), shot(304, '2026-10-04', [], [line(PANTS, 'bottom')]), shot(305, '2026-09-30', ['f3'], [line(KNIT, 'knit')])];
+    const { s, errors } = await open(page, width, height, { notes }), asked = []; page.on('request', r => { if (r.url().includes('/functions/v1/basket-files?')) asked.push(new URL(r.url()).searchParams.get('size')); }); await reload(page); await day(page).scrollIntoViewIfNeeded();
+    for (const d of [TODAY, YESTERDAY]) { await expect(photo(page, d)).toBeVisible(); await expect.poll(() => photo(page, d).evaluate(i => i.naturalWidth)).toBeGreaterThan(0); }
+    await expect(day(page).locator('.lc-back')).toHaveCSS('opacity', '0');
+    // 첫 기록에 사진이 없으면 다음 사진 있는 기록: 사진 뒤 그림은 옷이 있는 기록의 것
+    await expect(day(page, YESTERDAY).locator('.lc-more')).toHaveText('2'); await expect(day(page, YESTERDAY).locator('.lc-dot')).toBeVisible();
+    for (const part of ['.lc-n', '.lc-more', '.lc-dot']) expect(await onTop(day(page, YESTERDAY).locator(part)), part).toBe(true);
+    await expect(photo(page, '2026-10-04')).toHaveCount(0); await expect(day(page, '2026-10-04').locator('.lo-flat')).toHaveAttribute('data-state', 'ready'); expect(await drawn(day(page, '2026-10-04'))).toEqual([PANTS]); await expect(day(page, '2026-10-04').locator('.lc-back')).toHaveCount(0);
+    await view(page).locator('[data-lc-month="-1"]').click(); await expect(photo(page, '2026-09-30')).toBeVisible(); await expect.poll(() => photo(page, '2026-09-30').evaluate(i => i.naturalWidth)).toBeGreaterThan(0);
+    expect(asked.length).toBeGreaterThan(0); expect([...new Set(asked)]).toEqual(['small']); expect(s.writes.filter(w => w.id === U(304))).toEqual([]); expect(errors).toEqual([]);
+  });
+
+  test('달력 칸의 사진은 잘리지 않고 다 보인다: 세로·가로 사진, 칸 높이는 사진이 있든 없든 같고 늦게 와도 자리가 그대로', async ({ page }) => {
+    const tall = artPng([[0, 0, 60, 130, [225, 222, 214]], [14, 20, 32, 100, [45, 60, 92]]], 60, 130), flat = artPng([[0, 0, 80, 60, [225, 222, 214]]], 80, 60), notes = [...NOTES(), shot(301, TODAY, ['tall'], [line(KNIT, 'knit')]), shot(302, YESTERDAY, ['flat']), shot(303, '2026-10-04', [], [line(PANTS, 'bottom')])];
+    const { errors } = await open(page, width, height, { notes }); let go; const wait = new Promise(ok => { go = ok; });
+    await page.route(u => u.pathname === '/functions/v1/basket-files' && ['tall', 'flat'].includes(u.searchParams.get('file_id')), async r => { await wait; return r.fulfill({ contentType: 'image/png', body: new URL(r.request().url()).searchParams.get('file_id') === 'tall' ? tall : flat }); }); await reload(page); await day(page).scrollIntoViewIfNeeded();
+    const grid = () => view(page).locator('.lc-grid').boundingBox(), before = await grid(); go(); await expect.poll(() => photo(page).evaluate(i => i.naturalHeight)).toBe(130); await expect.poll(() => photo(page, YESTERDAY).evaluate(i => i.naturalWidth)).toBe(80); expect(await grid()).toEqual(before);
+    for (const d of [TODAY, YESTERDAY]) { const at = await photo(page, d).evaluate(i => { const c = i.closest('.lc-cell').getBoundingClientRect(), r = i.getBoundingClientRect(), k = Math.min(r.width / i.naturalWidth, r.height / i.naturalHeight); return { fit: getComputedStyle(i).objectFit, inside: r.top >= c.top - .5 && r.bottom <= c.bottom + .5 && r.left >= c.left - .5 && r.right <= c.right + .5, tall: k * i.naturalHeight, wide: k * i.naturalWidth, cell: c.width }; });
+      expect([at.fit, at.inside]).toEqual(['contain', true]); if (d === TODAY) expect(at.tall).toBeGreaterThanOrEqual(width > 760 ? 90 : 56); else expect(at.wide).toBeGreaterThanOrEqual(at.cell * .85); }
+    expect(new Set(await view(page).locator('.lc-cell').evaluateAll(l => l.map(c => Math.round(c.getBoundingClientRect().height)))).size).toBe(1); expect(errors).toEqual([]);
+  });
+
+  test('올리는 중 사진도 칸에, 옷을 고르고 저장해도 같은 사진이 그대로(깜박임 없음), 지우면 그림', async ({ page }) => {
+    let up; const { s, errors } = await open(page, width, height, { notes: [...NOTES(), look([TODAY])] }); s.uploadHold = new Promise(ok => { up = ok; });
+    await day(page).click(); await give(page); await expect(says(page)).toHaveText('사진 저장 중'); await expect(photo(page)).toHaveAttribute('src', /^blob:/); await mark(photo(page)); await pick(page, 'knit', KNIT).click(); await save(page).click(); await expect(sheet(page)).toHaveCount(0); await expect.poll(() => shots(s).length).toBe(1);
+    await expect(day(page).locator('.lc-back')).toHaveCount(1); await expect(photo(page)).toBeVisible(); expect(await marked(photo(page))).toBe(true);
+    up(); await expect.poll(() => shots(s)[0].attachments.length).toBe(1); await expect.poll(() => s.wearCalls?.length).toBe(1); await expect(photo(page)).toBeVisible(); expect(await marked(photo(page))).toBe(true);
+    // 다시 연 화면(받은 사진): 옷을 바꿔 저장해도 그 사진 요소 그대로
+    await reload(page); await day(page).scrollIntoViewIfNeeded(); await expect.poll(() => photo(page).evaluate(i => i.naturalWidth)).toBeGreaterThan(0); await mark(photo(page));
+    await day(page).click(); await sheet(page).locator('[data-lc-tab]').first().click(); await sheet(page).locator('[data-lc-swap] > summary').click(); await pick(page, 'knit', KNIT2).click(); await save(page).click(); await expect.poll(() => rows(shots(s)[0])).toEqual([KNIT2]); await expect(photo(page)).toBeVisible(); expect(await marked(photo(page))).toBe(true);
+    await day(page).click(); await sheet(page).locator('[data-lc-delete]').click(); await expect.poll(() => shots(s).length).toBe(0); await expect(photo(page)).toHaveCount(0); await expect(day(page).locator('.lo-flat')).toBeVisible(); expect(errors).toEqual([]);
+  });
+
+  test('사진을 빼면 다음 사진, 사진을 못 읽으면 코디 그림', async ({ page }) => {
+    const { s, errors } = await open(page, width, height, { notes: [...NOTES(), shot(301, TODAY, ['f1', 'f2'], [line(KNIT, 'knit')]), shot(302, YESTERDAY, ['bad'], [line(PANTS, 'bottom')])] });
+    await page.route(u => u.pathname === '/functions/v1/basket-files' && u.searchParams.get('file_id') === 'bad', r => r.fulfill({ status: 404, contentType: 'application/json', body: '{}' })); await reload(page); await day(page).scrollIntoViewIfNeeded();
+    await expect(day(page, YESTERDAY).locator('.lc-back')).toHaveCSS('opacity', '1'); await expect(day(page, YESTERDAY).locator('.lo-flat')).toBeVisible(); await expect(day(page, YESTERDAY).locator('.lw-photo')).toBeHidden(); await expect(day(page, YESTERDAY).locator('.lo-flat')).toHaveAttribute('data-state', 'ready'); expect(await drawn(day(page, YESTERDAY))).toEqual([PANTS]);
+    await expect(day(page).locator('[data-lc-day-shot="f1"]')).toHaveCount(1); await expect(photo(page)).toBeVisible(); await day(page).click(); await sheet(page).locator('[data-lc-wide="photo"]').click(); await sheet(page).locator('[data-lc-out="f1"]').click(); await expect.poll(() => shots(s)[0].attachments.length).toBe(1);
+    await expect(day(page).locator('[data-lc-day-shot="f2"]')).toHaveCount(1); await expect(photo(page)).toBeVisible(); expect(errors).toEqual([]);
   });
 
   test('달을 넘겨도 ‹ › 가 제자리: 입은 옷 달력과 옷의 입은 날 달력', async ({ page }) => {

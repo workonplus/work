@@ -210,3 +210,10 @@ test('정렬: 이름은 한국어 가나다순(숫자·영문·괄호가 섞여�
   for (const key of ['name', 'amount']) for (const dir of ['asc', 'desc']) assert.deepEqual([same, [...same].reverse()].map(l => M.sortRows(l, {key, dir}).map(x => x.id)), [['a', 'b'], ['a', 'b']]);
   assert.deepEqual(same.map(x => x.id), ['b', 'a']); assert.deepEqual(M.sortRows(null), []);
 });
+
+test('맞는 사람: 이름 일부·초성·치는 중인 글자로 찾고, 똑같은 이름 하나뿐이면 비우며, 같은 정도면 이름순', () => {
+  const list = ['나가람', '가람빛', '한가람', '가람', '하늘'].map((name, i) => ({id: String(i), name})), names = q => M.matchPeople(list, q).map(p => p.name);
+  assert.deepEqual(names('가람'), ['가람', '가람빛', '나가람', '한가람']); // 똑같은 이름, 앞에서 맞은 이름이 먼저
+  assert.deepEqual(names('ㅎㄱㄹ'), ['한가람']); assert.deepEqual(names('하느'), ['하늘']); assert.deepEqual(names('한가람'), []);
+  assert.deepEqual(names('  '), []); assert.deepEqual(M.matchPeople(null, '가'), []);
+});

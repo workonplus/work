@@ -284,7 +284,7 @@ test('내 경조사: 받은 돈을 사람별로 적으면 그 사람의 지난 �
   await expect(p).toContainText('받은 돈 7만 원');
   await p.click();
   await expect(layer(page).locator('.occ-layer-title')).toHaveText('표나루');
-  await expect(layer(page).locator('.occ-rec')).toContainText('2025-05 내 결혼식받은 돈'); await expect(layer(page).locator('.occ-rec .occ-amt')).toHaveValue('70,000');
+  await expect(layer(page).locator('.occ-rec')).toContainText('2025-05 내 결혼식받은 돈'); await expect(layer(page).locator('.occ-rec .occ-read-amt')).toHaveText('70,000원');
   const rel = layer(page).locator('#occRel');
   await rel.fill('가짜 동네'); await rel.blur();
   await expect.poll(() => srv.state.people.find(x => x.name === '표나루').relation).toBe('가짜 동네');

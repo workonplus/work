@@ -97,7 +97,9 @@ const MORE_ON = ['news-simonwillison', 'news-lucumr', 'news-mitchellh', 'news-ad
   // READ-큐레이션(2026-12-04): 취미·생활·책·문화·역사 묶음과 AI 코딩·축구 추가분(tests/news-reading-curation.test.mjs)
   'news-gqkorea', 'news-putthison', 'news-permanentstyle', 'news-heddels', 'news-ivystyle', 'news-dieworkwear', 'news-dezeen-interiors', 'news-designmilk', 'news-guardian-gardens', 'news-guardian-food', 'news-bonappetit', 'news-saveur', 'news-parisreview', 'news-lithub', 'news-electricliterature', 'news-wwb', 'news-guardian-books', 'news-guardian-film', 'news-guardian-music', 'news-pitchfork', 'news-quietus', 'news-bandcampdaily', 'news-mubi', 'news-letterboxd', 'news-filmcomment', 'news-khan-culture', 'news-idology', 'news-smithsonian-history', 'news-publicdomainreview', 'news-jstordaily', 'news-medievalists', 'news-ageofrevolutions', 'news-historyextra', 'news-chinaheritage', 'news-historyworkshop', 'news-sslh', 'news-madeinchina', 'news-monthlyreview', 'news-historicalmaterialism', 'news-oneusefulthing', 'news-registerspill', 'news-guardian-football',
   // READ-한국어매체(2026-12-05): 한국어 취미·생활·책·문화 매체 10곳(tests/news-reading-curation.test.mjs)
-  'news-vogue-kr', 'news-wkorea', 'news-allurekorea', 'news-maisonkorea', 'news-noblesse', 'news-readersnews', 'news-mhns', 'news-chosun-culture', 'news-yna-culture', 'news-segye-culture'];
+  'news-vogue-kr', 'news-wkorea', 'news-allurekorea', 'news-maisonkorea', 'news-noblesse', 'news-readersnews', 'news-mhns', 'news-chosun-culture', 'news-yna-culture', 'news-segye-culture',
+  // 옷차림 글(옷장 스타일, 2026-12-25): tests/style-read.test.mjs
+  'news-esquire-kr', 'news-the-edit', 'news-arena-kr', 'news-bazaar-kr', 'news-elle-kr'];
 
 test('카탈로그: 종합지는 기본 켬·다 받기(NEWS-다받기 11/09)·수집 때 본문 안 읽음, 주소는 https, 화면 목록에 on이 실림', () => {
   // 기본 켬 매체는 이 목록과 정확히 같아야 한다(카탈로그에 줄을 더하면 여기도 고친다).

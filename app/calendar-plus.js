@@ -92,7 +92,8 @@ const cmSession=()=>cmRuntime().session.epoch();
 const cmCall=(r,path,options={})=>cmRuntime().api(path,{...options,expectedSessionEpoch:r.epoch});
 const cmSameSession=r=>r.owner===cmOwner()&&r.epoch===cmSession();
 const cmActive=r=>cmSameSession(r)&&cmRequest===r&&r.seq===cmFormEpoch&&!document.querySelector('#eventModal').classList.contains('hidden');
-function cmSnapshot(){return JSON.stringify([cmMode,cmProject,...['eventTitle','eventStartDate','eventStartTime','eventEndDate','eventEndTime','eventDescription','eventLocation','eventGoogleCalendar'].map(id=>document.getElementById(id)?.value||''),document.getElementById('eventAllDay')?.checked,cmColorValue('#eventGoogleColor'),window.__KPTU_SELECTED_EVENT_ORGS__?.()||[],cmEventAreas(),cmRepeat?.draft()||''])}
+// 저장을 보낸 뒤 더 고쳤는지 견주는 값. [할 일]은 할 일로 보내는 칸만 본다: 숨은 일정 칸(캘린더·색)은 목록이 늦게 오면 저절로 채워져, 다 저장하고도 창이 안 닫혔다.
+function cmSnapshot(){if(cmMode==='task')return JSON.stringify([cmMode,cmProject,...['eventTitle','eventStartDate','eventDescription'].map(id=>document.getElementById(id)?.value||'')]);return JSON.stringify([cmMode,cmProject,...['eventTitle','eventStartDate','eventStartTime','eventEndDate','eventEndTime','eventDescription','eventLocation','eventGoogleCalendar'].map(id=>document.getElementById(id)?.value||''),document.getElementById('eventAllDay')?.checked,cmColorValue('#eventGoogleColor'),window.__KPTU_SELECTED_EVENT_ORGS__?.()||[],cmEventAreas(),cmRepeat?.draft()||''])}
 const cmEventAreas=()=>[...(window.__KPTU_SELECTED_EVENT_AREAS__?.()||[])];
 function cmTaskLinks(d){if(!Array.isArray(d?.links)||(d.meeting_links!=null&&!Array.isArray(d.meeting_links)))throw new Error('연결 저장 결과를 확인하지 못했어요.');return [...d.links,...(d.meeting_links||[])].filter(l=>!l.status||l.status==='confirmed')}
 function cmUnknownNotice(kind,message){
