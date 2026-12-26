@@ -2407,7 +2407,7 @@ Codex 사용량 제한으로 Claude 커맨드센터가 이어받았다. 사용�
 | LIFE-옷장스타일(이어서) | #5279 | 완료(PR merge 12/26) | [#5279](https://github.com/workonplus/work/pull/5279) | 2026-12-26 원장 추가(묶음 #5281에 담겨 main에 들어감). 12/26 21:41 웹·Edge `ai-assist` 배포. 한 주 서너 벌 · 고른 이유 · 크게 보기 · 바꿔 입기 |
 | LIFE-옷장줄끌기·무지티그림 | #5280 | 완료(PR merge 12/26) | [#5280](https://github.com/workonplus/work/pull/5280) | 2026-12-26 원장 추가(묶음 #5281에 담겨 main에 들어감). 12/26 21:39 Edge `wardrobe-sheet` 배포(이슈 #5277). 옷을 위아래 줄로 끌어 옮기기 · 넣은 무지티 그림 쓰기 |
 | PHOTO-사람 ③-4·③-6 | #5282 | 완료(PR merge 12/26) | [#5282](https://github.com/workonplus/work/pull/5282) | 2026-12-26 원장 추가(묶음 #5284에 담겨 main에 들어감). #5053·#5055를 대신함. 크게 보기 얼굴·이름 줄 · 이름으로 찾기 · 함께 찍은 사람 |
-| PHOTO-더하기 ⑤ 사진 속 글자 꺼내기 | #5283 | 완료(PR merge 12/26) | [#5283](https://github.com/workonplus/work/pull/5283) | 2026-12-26 원장 추가(묶음 #5284에 담겨 main에 들어감). 폰 앱 0.5.67부터. 글자는 폰 안에서만 읽고 [노트로]를 누를 때만 저장. Edge 길(P3b)은 만들지 않음 |
+| PHOTO-더하기 ⑤ 사진 속 글자 꺼내기 | #5283 | 완료(PR merge 12/26) | [#5283](https://github.com/workonplus/work/pull/5283) | 2026-12-26 원장 추가(묶음 #5284에 담겨 main에 들어감, 12/26 23:02 웹 배포). 폰 앱 0.5.67(23:08 릴리스)부터. 글자는 폰 안에서만 읽고 [노트로]를 누를 때만 저장. Edge 길(P3b)은 만들지 않음 |
 
 비고: migration 버전 불일치 3건(enable_multiuser_personal_spaces, add_free_beta_controls, add_beta_access_status_rpc)은 RTW 작업(RTW-1~3) 소관이다. 읽생기 저장소 파일과 production 기록의 버전이 다르다. 대응은 [docs/migration-history.md](migration-history.md).
 
