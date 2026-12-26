@@ -4,7 +4,8 @@
 // - 사진 칸·크게 보기·고르기·알림은 사진 화면(photos.js)의 것을 그대로 쓴다(ctx로 받음). 얼굴은 폰의 작은 그림을 상자 자리로 잘라 그리고 저장하지 않는다.
 import {groupAsks, faceCrop, faceSize, phoneId, dayWord, byMonth, judgeWord, judgedWord, cleanName, nameTrouble, NAME_MAX, faceTags, splitNames} from './photo-people-model.mjs';
 import {readPeople, readAsks, readFaces, judgeFaces, undoJudge, tidyAsks, nameGroup, undoName, renamePerson, hideGroup, moveFaces, undoMove, notFaces, undoNot, chooseCover, undoCover, mergePeople, unmergePeople, deletePerson, readPhotoFaces, placeFace, undoPlace, findPeoplePhotos, readWith} from './photo-people-data.js';
-import {askChoice, askConfirm} from './small-notice.js';
+import {askConfirm} from './small-notice.js';
+import {askChoice} from './ask-pick.js';
 import {openFormModal} from './small-form-modal.js';
 import {compileFind} from './find-match-model.mjs';
 import {slotImg} from './img-slot.js';
@@ -168,7 +169,7 @@ export function createPhotoPeople(ctx) {
       if (t && fresh) l.push(newRow(t));
       box.replaceChildren(...(l.length ? l : [make('p', 'photos-muted', fresh ? '이름을 적으면 새로 만들어요.' : '맞는 사람이 없어요.')]));
     };
-    const w = openFormModal({id: 'photosPeopleName', className: 'photos-name-modal', title, ok: false, trigger, fill: body => { body.append(nameBox('', draw), box); draw(''); }});
+    const w = openFormModal({id: 'photosPeopleName', className: `photos-name-modal${ctx.viewing() ? ' is-over' : ''}`, title, ok: false, trigger, fill: body => { body.append(nameBox('', draw), box); draw(''); }});
     return w;
   }
   // 고른 사진에서 이 사람 얼굴을 빼 화면에서 걷어 낸다. 한 사진에 같은 사람 얼굴이 둘이면 둘 다.

@@ -33,7 +33,8 @@ function match(f, q) {
   return true;
 }
 // 가짜 사진: 400×300 바탕에 얼굴 자리마다 색 동그라미(눈 둘). 자르기가 맞으면 칸 가운데에 동그라미가 온다.
-const picture = f => { const [x, y, x2, y2] = f.box, cx = (x + x2) / 2 * 0.4, cy = (y + y2) / 2 * 0.3, r = (x2 - x) * 0.2; return `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="#dcd8cd"/><rect y="210" width="400" height="90" fill="#a98663"/><circle cx="${cx}" cy="${cy}" r="${r}" fill="${f.color}"/><circle cx="${cx - r / 3}" cy="${cy - r / 6}" r="${r / 9}" fill="#fff"/><circle cx="${cx + r / 3}" cy="${cy - r / 6}" r="${r / 9}" fill="#fff"/></svg>`; };
+const dot = f => { const [x, y, x2, y2] = f.box, cx = (x + x2) / 2 * 0.4, cy = (y + y2) / 2 * 0.3, r = (x2 - x) * 0.2; return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${f.color}"/><circle cx="${cx - r / 3}" cy="${cy - r / 6}" r="${r / 9}" fill="#fff"/><circle cx="${cx + r / 3}" cy="${cy - r / 6}" r="${r / 9}" fill="#fff"/>`; };
+const picture = list => `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="#dcd8cd"/><rect y="210" width="400" height="90" fill="#a98663"/>${list.map(dot).join('')}</svg>`;
 export async function routePeople(page, s, {features = ['photo_people']} = {}) {
   await page.route(u => u.origin === SB && u.pathname === '/rest/v1/rpc/app_my_features', r => r.fulfill({json: [...OPERATOR_MENU_FEATURES, ...features]}));
   await page.route(u => u.origin === SB && u.pathname === '/rest/v1/rpc/app_photo_people_list', async r => { s.calls.push('list'); if (s.hold) await new Promise(ok => setTimeout(ok, s.hold)); return s.fail === 'list' ? r.fulfill({status: 500, json: {message: 'x'}}) : r.fulfill({json: s.list()}); });
@@ -86,7 +87,7 @@ export async function routePeople(page, s, {features = ['photo_people']} = {}) {
   await page.route('**/__phone/**', r => {
     const u = new URL(r.request().url()), of = id => s.faces.find(f => f.item_key === `ms:${id}`);
     if (u.pathname.endsWith('/ids')) return r.fulfill({json: {items: u.searchParams.get('ids').split(',').filter(id => of(id) && !s.gone.has(id)).map(id => ({id, name: `IMG_${id}.jpg`, day: of(id).taken_day, taken_at: `${of(id).taken_day}T03:00:00.000Z`, size_bytes: 10, approx: false, kind: 'photo', width: 400, height: 300, duration_ms: null, screenshot: false, uploaded_at: `${of(id).taken_day}T03:00:00.000Z`}))}});
-    const hit = /\/(?:thumb|media)\/(\d+)/.exec(u.pathname), f = hit && of(hit[1]);
-    return f ? r.fulfill({status: 200, contentType: 'image/svg+xml', body: picture(f)}) : r.fallback();
+    const hit = /\/(?:thumb|media)\/(\d+)/.exec(u.pathname), on = hit ? s.faces.filter(f => f.item_key === `ms:${hit[1]}`) : [];
+    return on.length ? r.fulfill({status: 200, contentType: 'image/svg+xml', body: picture(on)}) : r.fallback();
   });
 }
