@@ -9,7 +9,7 @@
 // - 지난 옷(요청 4851번, 설계 docs/design/wardrobe.md 12절): 팔았거나 준 옷의 보관함. [옷] 보기의 [지난 옷 n]으로 열고, 보내는 판·되돌리기는 지난 식물과 같은 life-past.js.
 // - 뒤로가기: 판(bottom-sheet) → 고르기 → (코디에서 연 옷 →) 한 벌 → (지난 옷 →) 앞 화면, 한 겹씩. 기기 저장 없음(고른 종류·새 사진 미리보기는 화면 메모리).
 import {autoLink} from './video-embed.mjs';
-import {isShot, wardrobeFolder, wardrobeItems, kindChips, kindChoices, kindOf, drawingOf, drawingSrc, firstPhoto, shapeOf, SHAPE_PATHS, colorOfItem, propNamed, SEASONS, wornDays, cleanWorn, agoText, parsePrice, priceText, wardrobeLook, wardrobeLookView, detailLine, CONDITION, CONDITIONS, FAVORITE, FIT, FITS, MEASURE_MEMO, measureNames, measureText, parseMeasure, PAST_CLOTH, PAST_NAMES, BOUGHT_DAY, BOUGHT_PRICE, CLOTH_PAST_PROPS, clothPastProps, clothProps, pastCloth, clothBackPatch, dealText, dealSum} from './note-wardrobe-model.mjs';
+import {isShot, wardrobeFolder, wardrobeItems, kindChips, kindChoices, kindOf, drawingOf, drawingSrc, firstPhoto, shapeOf, SHAPE_PATHS, colorOfItem, propNamed, SEASONS, wornDays, cleanWorn, agoText, parsePrice, priceText, wardrobeLook, wardrobeLookView, detailLine, CONDITION, CONDITIONS, FAVORITE, FIT, FITS, MEASURE_MEMO, measureNames, measureText, parseMeasure, PAST_CLOTH, PAST_NAMES, BOUGHT_DAY, BOUGHT_PRICE, CLOTH_PAST_PROPS, clothPastProps, clothProps, pastCloth, clothBackPatch, dealText, dealSum, WEAR_ROWS, clothKindOf, kindNameIn, rowSet} from './note-wardrobe-model.mjs';
 import {readWardrobe, createCloth, moveCloth, saveLook, saveColors, readColorUsers, ensureDetailProps, ensurePastCloth, putPhotoBack} from './life-wardrobe-data.js';
 import {COLOR, colorNamed, colorProp, colorUsers} from './wardrobe-color-model.mjs';
 import {colorField, openColorNames} from './wardrobe-colors.js';
@@ -21,13 +21,13 @@ import {flatTee} from './wardrobe-plain-art.mjs';
 import {createShots} from './life-wardrobe-shots.js';
 import {PICS, sheetFile} from './wardrobe-sheet-model.mjs';
 import {picMark, picTag} from './life-wardrobe-flat.js';
-import {outfitFolders, outfitOf, putWorn, restoreDay, wornBy} from './wardrobe-outfit-model.mjs';
+import {SLOT_NAMES, outfitFolders, outfitOf, putWorn, restoreDay, wornBy} from './wardrobe-outfit-model.mjs';
 import {readNoteFolders} from './note-folders-data.js';
 import {effectiveProps, optionOf, setValue, PROP_TEMPLATES, TEXT_MAX} from './note-props-model.mjs';
 import {mergeSaved} from './life-folders.mjs';
 import {monthCells, monthLabel, monthOf, shiftMonth} from './repeat-model.mjs';
 import {noteFolderId, noteLineTitle} from './note-tree.mjs';
-import {saveNoteProps, renameNoteTitle, saveNoteLetters, setNoteWorn, readNoteDoc, detachNoteFile} from './basket-data.js';
+import {saveNoteProps, renameNoteTitle, saveNoteLetters, saveWardrobeNote, setNoteWorn, readNoteDoc, detachNoteFile} from './basket-data.js';
 import {saveAsking} from './save-guard.mjs'; // 앱 점검 03: 메모가 그사이 다른 곳에서 바뀌었으면 묻는다
 import {trashSubnotes} from './basket-record-delete.js';
 import {photoElement, dropLoosePhotos, isLoosePhoto, uploadDiaryPhoto, shrinkPhoto, todayKey, ownerScope} from './diary-data.js';
@@ -321,6 +321,13 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     }).join('');
   }
   const fitHtml = (p, note) => `<span class="lw-fits" role="group" aria-label="${FIT}">${(p.options || []).map(o => `<button type="button" class="ds-chip" data-lw-fit="${esc(o.id)}" data-lw-fit-prop="${esc(p.id)}" aria-pressed="${note.props?.[p.id] === o.id}">${esc(o.name)}</button>`).join('')}</span>`;
+  // 이 옷이 놓이는 코디 줄(윗옷·겉옷만, 아니면 ''). 사람이 고른 줄이 이기고, 저절로 정해지는 줄과 같으면 적어 두지 않는다.
+  const rowAuto = (note, set = '') => { const row = clothKindOf(kindNameIn(folderOf(note), root()?.id, S.folders), noteLineTitle(note), set); return WEAR_ROWS.includes(row) ? row : ''; }, rowNow = note => rowAuto(note, rowSet(note));
+  function setRow(id, row) {
+    const note = noteOf(id); if (!note || !WEAR_ROWS.includes(row) || row === rowNow(note)) return;
+    const had = rowSet(note) || null, next = row === rowAuto(note) ? null : row, put = v => { patchNote(id, n => ({...n, metadata: {...(n.metadata || {}), wardrobe: {...(n.metadata?.wardrobe || {}), row: v}}})); };
+    void quickAct({key: `cloth:${id}:row`, apply: () => put(next), revert: () => put(had), send: () => inLine(id, async () => { const saved = await saveWardrobeNote(id, () => ({wardrobe: {row: next}}), rt); if (!saved) throw new Error('missing'); merge(id, saved); return saved; })});
+  }
   const topHtml = (note, what) => `<div class="lw-top"><button type="button" class="icon-btn" data-lw-back aria-label="${S.from ? '코디로' : '목록으로'}">‹</button><span class="lw-top-name"></span><button type="button" class="icon-btn" data-lw-more="${esc(note.id)}" data-ctx="area" aria-label="이 ${what} 메뉴" aria-haspopup="true" aria-expanded="false"><span class="more-dots" aria-hidden="true">⋯</span></button></div>`;
   function detailHtml(note) {
     const props = propsOf(note), r = root(), past = !!pastNow(note), color = propNamed(props, '색', 'select'), seasons = SEASONS.map(s => propNamed(props, s, 'check')).filter(Boolean);
@@ -337,6 +344,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
       + (past ? pastFieldsHtml(note, props) : '')
       + (seasons.length ? fieldRow('계절', `<span class="lw-seasons" role="group" aria-label="계절">${seasons.map(p => propHtml(p, note)).join('')}</span>`) : '')
       + fieldRow('종류', `<select data-lw-kind-set aria-label="종류">${kindId ? '' : '<option value="">비어 있음</option>'}${kinds.map(k => `<option value="${esc(k.id || '+' + k.name)}"${k.id === kindId ? ' selected' : ''}>${esc(k.name)}</option>`).join('')}</select>`)
+      + (rowNow(note) ? fieldRow('코디 줄', `<select data-lw-row-set aria-label="코디 줄">${WEAR_ROWS.map(r => `<option value="${r}"${r === rowNow(note) ? ' selected' : ''}>${SLOT_NAMES[r]}</option>`).join('')}</select>`) : '')
       + (color ? `${fieldRow(COLOR, '<span data-lw-color-at></span>')}<div data-lw-color-list-at></div>` : '') + main.map(p => fieldRow(p.name, propHtml(p, note))).join('')
       + (fit ? fieldRow(FIT, fitHtml(fit, note)) : '') + (sizes.length ? fieldRow('실측', `<span class="lw-sizes" role="group" aria-label="실측">${sizes.map(p => `<label class="lw-size"><span>${esc(p.name)}</span>${propHtml(p, note)}</label>`).join('')}</span>`) : '')
       + `<details class="lw-more-box"><summary>더 적기${more.length ? ` · ${esc(more.slice(0, 2).map(p => p.name).join('·'))}·메모` : ' · 메모'}</summary>${more.map(p => fieldRow(sizes.length && p.name === MEASURE_MEMO ? '실측 메모' : p.name, propHtml(p, note))).join('')}${memoHtml}</details>`
@@ -407,7 +415,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     put(detail.querySelector('[data-lw-title]'), noteLineTitle(note)); put(detail.querySelector('[data-lw-memo]'), String(note.raw_text || ''));
     if (colorAt?.id === note.id) { if (colorAt.field.input !== document.activeElement && !saving.has(note.id)) colorAt.field.set(colorOf(note)); else colorAt.field.paint(); }
     for (const input of detail.querySelectorAll('[data-lw-prop]')) { if (input === colorAt?.field.input) continue; const v = note.props?.[input.dataset.lwProp]; put(input, typeof v === 'number' ? priceText(v) : String(v ?? '')); }
-    put(detail.querySelector('[data-lw-kind-set]'), kindFolderOf(note)?.id || '');
+    put(detail.querySelector('[data-lw-kind-set]'), kindFolderOf(note)?.id || ''); put(detail.querySelector('[data-lw-row-set]'), isOutfit(note) ? '' : rowNow(note));
     if (isOutfit(note)) fitAll(detail); else fitHeight(detail.querySelector('[data-lw-care]'));
   }
   function draw() { drawList(); drawDetail(); outfits.settle(); }
@@ -903,6 +911,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     if (t.matches('[data-lw-title]')) { const title = t.value.replace(/\s+/g, ' ').trim(); if (!title) t.value = noteLineTitle(note); else setTitle(id, title); return; }
     if (t.matches('[data-lw-memo]')) { setMemo(id, t.value); return; }
     if (t.matches('[data-lw-kind-set]')) { setKind(id, t.value); return; }
+    if (t.matches('[data-lw-row-set]')) { setRow(id, t.value); return; }
     const prop = propsOf(note).find(p => p.id === t.dataset.lwProp); if (!prop) return;
     const value = prop.type === 'number' ? (prop.unit === 'cm' ? parseMeasure : parsePrice)(t.value) : t.value.trim() || null;
     if (value === undefined) { t.value = priceText(note.props?.[prop.id]); notify('숫자로 써 주세요', {error: true, record: false}); return; }

@@ -6,7 +6,7 @@ import {readNoteFolders, createNoteFolder, deleteNoteFolder, setNoteFolderTableV
 import {OPTION_LIMIT, templateDef, effectiveProps, propsDef} from './note-props-model.mjs';
 import {noteFolderId, noteLineTitle} from './note-tree.mjs';
 import {nextSortOrder, folderSiblings} from './library-tree.js';
-import {HALF_TEE, LONG_TEE, TOPS, clothKindOf, kindNameIn, wardrobeFolder, wardrobeOnView, wardrobeLookView, withDetailProps, withMeasureProps, wardrobeRegionView, wardrobeSourceView, wardrobeWornView, kindChoices, kindFolders, kindOf, OUTFIT_FOLDER, CLOTH_PAST_PROPS, clothPastPlaces, clothPastProps, clothProps} from './note-wardrobe-model.mjs';
+import {HALF_TEE, LONG_TEE, WEAR_ROWS, clothKindOf, kindNameIn, rowSet, wardrobeFolder, wardrobeOnView, wardrobeLookView, withDetailProps, withMeasureProps, wardrobeRegionView, wardrobeSourceView, wardrobeWornView, kindChoices, kindFolders, kindOf, OUTFIT_FOLDER, CLOTH_PAST_PROPS, clothPastPlaces, clothPastProps, clothProps} from './note-wardrobe-model.mjs';
 import {COLOR_NOTE, KIND, clothId, colorName, sheetOf, isFileId, fileNews, kindFor, mergeItem, readItems, staleFiles, sourceValue, ROOT_PROPS} from './wardrobe-sheet-model.mjs';
 import {outfitFolders, outfitGone, outfitId, mergeOutfit, readOutfits} from './wardrobe-outfit-model.mjs';
 import {changeColors, colorProp, splitOlive} from './wardrobe-color-model.mjs';
@@ -275,7 +275,7 @@ export async function readWear(images, clothes, rt = window.KPTURuntime) {
 export async function applyOutfits(folders, jobs, ids, {gone = [], line = (id, run) => run(), isCurrent = () => true, clothes = [], held = null, fresh = false} = {}, rt = window.KPTURuntime) {
   const out = {folders, rows: [], failed: 0, gone: [], skipped: 0}; if (!jobs.length) return out;
   const a = await ensureRoot(folders, rt), ws = rt.context.read()?.workspace?.id, dropped = new Set(gone); out.folders = a.folders;
-  const byId = new Map(clothes.map(n => [n.id, n])), topOf = id => { const n = byId.get(id), k = n && clothKindOf(kindNameIn(noteFolderId(n, out.folders), a.root.id, out.folders), noteLineTitle(n)); return TOPS.includes(k) ? k : null; };
+  const byId = new Map(clothes.map(n => [n.id, n])), topOf = id => { const n = byId.get(id), k = n && clothKindOf(kindNameIn(noteFolderId(n, out.folders), a.root.id, out.folders), noteLineTitle(n), rowSet(n)); return WEAR_ROWS.includes(k) ? k : null; };
   const todo = [];
   for (const job of jobs) {
     if (job.id) { todo.push(job); continue; }

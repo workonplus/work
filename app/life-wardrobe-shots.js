@@ -3,7 +3,7 @@
 // 화면 상태(S)·옷·저장 줄은 life-wardrobe.js, 그림과 옷 고르는 줄은 life-wardrobe-outfit.js(kit)가 주인이다. 계산은 wardrobe-shot-model.mjs, 서버 길은 life-wardrobe-data.js.
 // 그날 사진 줄·데일리룩 추천·달력의 '사진 있는 날' 표시(요청 5215번, 설계 docs/design/wardrobe-looks.md)는 wardrobe-looks.js가 읽어 준다.
 // '바로 그 옷'으로 읽힌 것만 미리 골라 두고, 저장은 늘 사람이 [저장]을 눌러야 된다. 새 저장 길 없음(노트·첨부·AI 모두 있던 길), 기기 저장 없음.
-import {SLOT_NAMES, outfitOf as storedOutfit, setSlot, shownSlots} from './wardrobe-outfit-model.mjs';
+import {SLOT_NAMES, outfitOf as storedOutfit, setSlot} from './wardrobe-outfit-model.mjs';
 import {wornDays, wardrobeItems, kindChoices, clothKindOf, colorOfItem} from './note-wardrobe-model.mjs';
 import {isShot, isShotTitle, clothesList, cropRect, firstIn, groupShots, guessFrom, guessOf, kindForSlot, newName, teeKind, openGuess, shotDay, shotTitle, withSure, wornByDay, wornGaps, PHOTOS_MAX} from './wardrobe-shot-model.mjs';
 import {canReadWear, createShot, outfitPlace, readWear} from './life-wardrobe-data.js';
@@ -124,9 +124,10 @@ export function createShots({rt, S, list, root, noteOf, hidden, inLine, patchNot
 
   // ---------- 정하기 전 모양 ----------
   const slotOf = id => { const n = kit.live(id); return n ? kit.slotFor(n) : null; };
-  const draftOf = note => { const d = drafts.get(note.id), touched = d?.touched || new Set(), guess = guessOf(note), rows = withSure(d?.rows || rowsOf(note), guess, slotOf, touched); return {rows, touched, guess, open: openGuess(rows, guess, touched)}; };
-  function choose(note, slot, id) {
-    const d = draftOf(note), real = (id && slotOf(id)) || slot; drafts.set(note.id, {rows: setSlot(d.rows, real, id), touched: new Set([...d.touched, slot, real])}); if (W?.form && (W.form.slot === slot)) W.form = null; paint();
+  const draftOf = note => { const d = drafts.get(note.id), touched = d?.touched || new Set(), guess = guessOf(note), rows = withSure(d?.rows || rowsOf(note), guess, slotOf, touched, kit.partOf); return {rows, touched, guess, open: openGuess(rows, guess, touched, kit.partOf)}; };
+  // rows = 누른 단추로 바뀐 모양(없으면 새 옷 하나를 그 줄에 더함).
+  function choose(note, slot, id, rows = null) {
+    const d = draftOf(note), real = (id && slotOf(id)) || slot; drafts.set(note.id, {rows: rows || setSlot(d.rows, real, id, kit.partOf), touched: new Set([...d.touched, slot, real])}); if (W?.form && (W.form.slot === slot)) W.form = null; paint();
   }
   const changed = note => text(draftOf(note).rows) !== text(rowsOf(note));
   async function save() {
@@ -218,7 +219,7 @@ export function createShots({rt, S, list, root, noteOf, hidden, inLine, patchNot
     if (!imagesOf(note).length) return '사진이 없어요'; if (state === 'read') return `사진 속 옷 ${waitInlineHtml()} 기다리지 않고 선택해도 돼요`;
     if (state === 'fail') return `${job.why === 'limit' ? '오늘 AI 사용 횟수를 다 썼어요. 아래에서 선택해 주세요' : `옷을 읽지 못했어요. 아래에서 선택해 주세요${again('다시 읽기')}`}`;
     if (state === 'none') return '사진에서 옷을 찾지 못했어요. 아래에서 선택해 주세요';
-    if (d.open.length) return `선택할 옷 ${d.open.length} · ${d.open.map(g => SLOT_NAMES[g.slot]).join('·')}`;
+    if (d.open.length) return `선택할 옷 ${d.open.length} · ${[...new Set(d.open.map(g => SLOT_NAMES[g.slot]))].join(' · ')}`;
     return !d.rows.length && !d.guess.length ? `아직 옷을 선택하지 않았어요${canReadWear(rt) ? again('옷 찾기') : ''}` : '';
   }
   const setHtml = (el, html) => { if (el.lcHtml === html) return false; el.innerHTML = html; el.lcHtml = html; return true; };
@@ -251,7 +252,7 @@ export function createShots({rt, S, list, root, noteOf, hidden, inLine, patchNot
   // ---------- 새 옷으로 더하기(그 줄 바로 아래) ----------
   function openForm(note, slot, g) {
     const r = root();
-    const kinds = kindChoices(r?.id, S.folders), kind = (slot === 'tee' && teeKind(kinds, newName(g, slot))) || kindForSlot(kinds, slot, name => { const s = clothKindOf(name, SLOT_NAMES[slot]); return s === 'hanger' ? null : s; }), el = document.createElement('form'); el.className = 'lc-new';
+    const kinds = kindChoices(r?.id, S.folders), kind = (slot === 'tee' && !/맨투맨|스웨트|후드|후디/.test(newName(g, slot)) && teeKind(kinds, newName(g, slot))) || kindForSlot(kinds, slot, name => { const s = clothKindOf(name, SLOT_NAMES[slot]); return s === 'hanger' ? null : s; }), el = document.createElement('form'); el.className = 'lc-new';
     el.innerHTML = `<span class="lw-pic">${iconSvg('camera')}</span><input type="text" data-lc-name maxlength="200" value="${esc(newName(g, slot))}" aria-label="새 옷 이름" autocomplete="off" enterkeyhint="done"><select data-lc-kind aria-label="종류">${kinds.map((k, i) => `<option value="${i}"${k === kind ? ' selected' : ''}>${esc(k.name)}</option>`).join('')}</select>`
       + `<span data-lc-color-at></span><button type="submit" class="row-act">더하기</button><button type="button" class="icon-btn" data-lc-form-close aria-label="새 옷 닫기">✕</button><p class="lw-form-say" role="status"></p>`;
     const color = colorField({names: colorNames, value: g?.color || ''}); el.querySelector('[data-lc-color-at]').replaceWith(color.line); el.querySelector('.lw-form-say').before(color.list); color.input.placeholder = '색';
@@ -283,8 +284,8 @@ export function createShots({rt, S, list, root, noteOf, hidden, inLine, patchNot
     else if ('lcUnwear' in d) void w.sheet.close().then(() => toggleWorn(note.id, w.day));
     else if ('lcFormClose' in d) { w.form = null; paint(); }
     else if (d.lcAdd) openForm(note, d.lcAdd, d.lcGuess === '' ? null : guessOf(note)[+d.lcGuess]);
-    else if (d.loTone === '' || d.loSleeve) { const rows = draftOf(note).rows, next = kit.tapSlot(rows, b); if (next === rows) paint(); else choose(note, 'tee', shownSlots(next).tee[0] || null); }
-    else if ('loPick' in d) choose(note, b.closest('[data-lo-slot]').dataset.loSlot, d.loPick || null);
+    else if (d.loTone === '' || d.loSleeve) { const rows = draftOf(note).rows, next = kit.tapSlot(rows, b); if (next === rows) paint(); else choose(note, 'tee', null, next); }
+    else if ('loPick' in d) choose(note, b.closest('[data-lo-slot]').dataset.loSlot, d.loPick || null, kit.tapSlot(draftOf(note).rows, b));
   }
 
   // ---------- 달력 ----------

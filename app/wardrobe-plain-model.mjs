@@ -17,8 +17,6 @@ export function plainNote(id) {
   return made.get(m[0]);
 }
 export const plainNotes = sleeve => PLAIN_COLORS.map(c => plainNote(plainId(c.no, sleeve)));
-// 한 자리에서 옷 하나를 누른 뒤 그 자리에 둘 옷: 고른 기본 무지티를 다시 누르면 뺀다.
-export const tapPlain = (now, id) => (isPlain(id) && now.includes(id) ? null : id);
 // 지금 코디의 무지티 소매(없으면 null)와, 소매만 바꾼 번호.
 export const sleeveOf = ids => ids.map(plainNote).find(Boolean)?.plain.sleeve || null;
 export const withSleeve = (id, sleeve) => { const n = plainNote(id); return n ? plainId(n.plain.no, sleeve) : id; };

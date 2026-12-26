@@ -1,10 +1,10 @@
 // 기본 무지티(요청 12/26, 설계 docs/design/wardrobe-tee.md): 정해진 번호·코디 저장 모양·시트·추천·그림. 가짜 옷만.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {HALF, LONG, isPlain, plainCodes, plainId, plainNote, plainNotes, sleeveOf, tapPlain, withSleeve} from '../app/wardrobe-plain-model.mjs';
+import {HALF, LONG, isPlain, plainCodes, plainId, plainNote, plainNotes, sleeveOf, withSleeve} from '../app/wardrobe-plain-model.mjs';
 import {PLAIN_COLORS} from '../app/wardrobe-color-model.mjs';
 import {clothKindOf, colorCss} from '../app/note-wardrobe-model.mjs';
-import {cleanOutfit, entry, kindRows, mergeOutfit, readOutfits, setSlot, shownSlots} from '../app/wardrobe-outfit-model.mjs';
+import {cleanOutfit, entry, kindRows, mergeOutfit, readOutfits, setSlot, shownSlots, tapCloth} from '../app/wardrobe-outfit-model.mjs';
 import {codeKey} from '../app/wardrobe-sheet-model.mjs';
 import {anchorOf} from '../app/wardrobe-lay-model.mjs';
 import {wornGaps} from '../app/wardrobe-shot-model.mjs';
@@ -22,7 +22,7 @@ test('번호: 색·소매마다 늘 같은 옷 id 모양이고, 모르는 번호
   for (const [name, word] of [['검정', '검정'], ['네이비', '남색'], ['베이지', '베이지'], ['브라운', '갈색'], ['올리브그린', '올리브'], ['하늘색', '하늘']]) assert.equal(PLAIN_COLORS.find(c => c.name === name).css, colorCss(word));
 });
 test('고르기: 다시 누르면 빠지고, 소매만 바꾸면 색은 그대로, 등록한 티셔츠와 한 자리', () => {
-  assert.equal(tapPlain([WHITE], WHITE), null); assert.equal(tapPlain([], WHITE), WHITE); assert.equal(tapPlain([U(1)], U(1)), U(1)); assert.equal(withSleeve(NAVY, LONG), plainId(6, LONG)); assert.equal(withSleeve(U(1), LONG), U(1));
+  const one = [entry(WHITE, 'tee')], part = () => 'tee'; assert.deepEqual(tapCloth(one, 'tee', WHITE, part), []); assert.deepEqual(shownSlots(tapCloth([], 'tee', WHITE, part)).tee, [WHITE]); assert.deepEqual(shownSlots(tapCloth(one, 'tee', NAVY, part)).tee, [NAVY]); assert.equal(withSleeve(NAVY, LONG), plainId(6, LONG)); assert.equal(withSleeve(U(1), LONG), U(1));
   assert.equal(sleeveOf([U(1), plainId(6, LONG)]), LONG); assert.equal(sleeveOf([U(1)]), null);
   const rows = setSlot([entry(U(21), 'bottom'), entry(U(15), 'tee')], 'tee', WHITE); assert.deepEqual(shownSlots(rows).tee, [WHITE]);
 });
