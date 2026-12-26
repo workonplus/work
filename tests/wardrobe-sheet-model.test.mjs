@@ -168,7 +168,7 @@ test('잇기: 앱 이름에 색·사이즈·괄호 글이 붙고 사이즈 표�
 });
 test('연결 설정: 모양 검사, 다른 보기 설정은 남김 · 같은 코드는 늘 같은 노트 id', async () => {
   const s = {sheet: 'sheetFileAAAAAAAAAAAAAAAAAA', folder: 'bad', stamp: m.READ_MARK + 'x', gone: ['a', 1]};
-  assert.deepEqual(m.sourceOf({table_view: {wardrobe: {source: s}}}), {...s, folder: null, stamp: 'x', gone: ['a']}); assert.deepEqual(m.sourceValue({sheet: s.sheet, stamp: 'x'}), {sheet: s.sheet, stamp: 'a4:x'});
+  assert.deepEqual(m.sourceOf({table_view: {wardrobe: {source: s}}}), {...s, folder: null, stamp: 'x', gone: ['a']}); assert.deepEqual(m.sourceValue({sheet: s.sheet, stamp: 'x'}), {sheet: s.sheet, stamp: 'a5:x'});
   assert.equal(m.sourceOf({table_view: {wardrobe: {source: {...s, stamp: '3|예전 앱이 적은 판'}}}}).stamp, '', '새 열을 모르던 앱이 적은 판이면 한 번 다시 읽는다'); assert.equal('stamp' in m.sourceValue({sheet: s.sheet, stamp: 'x'.repeat(98)}), false, '서버 상한 100자를 넘지 않는다'); assert.equal(m.sourceOf({table_view: {wardrobe: {source: {sheet: 'x'}}}}), null); assert.equal(m.sourceOf(null), null);
   assert.deepEqual(wardrobeSourceView({table_view: {cols: ['a'], life: 'wardrobe', wardrobe: {on: true, look: 'detail'}}}, m.sourceValue({sheet: s.sheet, gone: ['k-1', 'K-1']})), {cols: ['a'], life: 'wardrobe', wardrobe: {on: true, look: 'detail', source: {sheet: s.sheet, gone: ['K-1']}}});
   const id = await m.clothId('w', 'r', 'k-01'); assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/); assert.equal(id, await m.clothId('w', 'r', 'K-01 ')); assert.notEqual(id, await m.clothId('w2', 'r', 'K-01'));

@@ -324,10 +324,18 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
   const fitHtml = (p, note) => `<span class="lw-fits" role="group" aria-label="${FIT}">${(p.options || []).map(o => `<button type="button" class="ds-chip" data-lw-fit="${esc(o.id)}" data-lw-fit-prop="${esc(p.id)}" aria-pressed="${note.props?.[p.id] === o.id}">${esc(o.name)}</button>`).join('')}</span>`;
   // 이 옷이 놓이는 코디 줄(윗옷·겉옷만, 아니면 ''). 사람이 고른 줄이 이기고, 저절로 정해지는 줄과 같으면 적어 두지 않는다.
   const rowAuto = (note, set = '') => { const row = clothKindOf(kindNameIn(folderOf(note), root()?.id, S.folders), noteLineTitle(note), set); return WEAR_ROWS.includes(row) ? row : ''; }, rowNow = note => rowAuto(note, rowSet(note));
+  // 옷 상세의 [코디 줄]과 코디에서 끌어 옮기기(life-wardrobe-outfit.js)가 같이 쓴다. 돌려줌: 저장이 끝난 약속(바뀔 것이 없으면 없음).
+  // 서버의 줄이 이 화면이 알던 줄이 아니면(다른 기기가 바꿈) 덮지 않고 그 줄을 보인다(코디 저장 setOutfit과 같은 규칙).
+  const rowBase = new Map();
   function setRow(id, row) {
     const note = noteOf(id); if (!note || !WEAR_ROWS.includes(row) || row === rowNow(note)) return;
     const had = rowSet(note) || null, next = row === rowAuto(note) ? null : row, put = v => { patchNote(id, n => ({...n, metadata: {...(n.metadata || {}), wardrobe: {...(n.metadata?.wardrobe || {}), row: v}}})); };
-    void quickAct({key: `cloth:${id}:row`, apply: () => put(next), revert: () => put(had), send: () => inLine(id, async () => { const saved = await saveWardrobeNote(id, () => ({wardrobe: {row: next}}), rt); if (!saved) throw new Error('missing'); merge(id, saved); return saved; })});
+    const key = `cloth:${id}:row`; if (!isPending(key)) rowBase.set(id, had);
+    return quickAct({key, apply: () => put(next), revert: () => put(had), send: () => inLine(id, async () => {
+      let other; const saved = await saveWardrobeNote(id, fresh => { const now = rowSet(fresh) || null; other = now === rowBase.get(id) || now === next ? undefined : now; return other === undefined ? {wardrobe: {row: next}} : null; }, rt); if (!saved) throw new Error('missing');
+      if (other === undefined) rowBase.set(id, next); else { put(other); notify('다른 기기에서 바꾼 옷이에요. 그 줄로 다시 불러왔어요', {error: true, record: false}); }
+      merge(id, saved); return saved;
+    })});
   }
   const topHtml = (note, what) => `<div class="lw-top"><button type="button" class="icon-btn" data-lw-back aria-label="${S.from ? '코디로' : '목록으로'}">‹</button><span class="lw-top-name"></span><button type="button" class="icon-btn" data-lw-more="${esc(note.id)}" data-ctx="area" aria-label="이 ${what} 메뉴" aria-haspopup="true" aria-expanded="false"><span class="more-dots" aria-hidden="true">⋯</span></button></div>`;
   function detailHtml(note) {
@@ -489,7 +497,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
   // 아직 서버에 안 간 코디(옷 고르기)·자리(놓기)는 화면 값을 남긴다: 앞서 보낸 저장의 늦은 답이 방금 고른 옷을 되돌리지 않게(takeRows와 같은 뜻). keep = 부르는 쪽이 더 새 뜻이 있음을 아는 칸.
   const merge = (id, row, keep = []) => {
     const old = row && noteOf(id); if (!old) return;
-    const got = mergeSaved(old, row, dirty.get(id)), mine = old.metadata?.wardrobe || {}, stay = row.metadata ? [...(isPending(`outfit:${id}`) ? ['outfit', 'lay', 'guess'] : []), ...keep].filter(k => k in mine) : [];
+    const got = mergeSaved(old, row, dirty.get(id)), mine = old.metadata?.wardrobe || {}, stay = row.metadata ? [...(isPending(`outfit:${id}`) ? ['outfit', 'lay', 'guess'] : []), ...(isPending(`cloth:${id}:row`) ? ['row'] : []), ...keep].filter(k => k in mine) : [];
     const next = stay.length ? {...got, metadata: {...got.metadata, wardrobe: {...(got.metadata.wardrobe || {}), ...Object.fromEntries(stay.map(k => [k, mine[k]]))}}} : got, all = new Set([...Object.keys(old.props || {}), ...Object.keys(next.props || {})]);
     S.notes = S.notes.map(n => n.id === id ? next : n);
     if (here() && [...all].some(k => old.props?.[k] !== next.props?.[k])) draw();
@@ -680,10 +688,10 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     }
     if (here() && rows.some(r => r.changed || before.get(r.row.id) !== picsNow(r.row.id))) draw(); // 같은 파일의 내용만 바뀐 것도 다시 그린다(알림은 없음)
   }
-  const sheet = createWardrobeSheet({rt, S, root, folderOf, kindFolderOf, propsOf, hidden, inLine, takeFolders, onRows: takeRows});
+  const sheet = createWardrobeSheet({rt, S, root, folderOf, kindFolderOf, propsOf, hidden, inLine, takeFolders, onRows: takeRows, onPlain: rows => { for (const row of rows) merge(row.id, row); if (here()) draw(); }});
 
   // ---------- 코디(life-wardrobe-outfit.js) ----------
-  const outfits = createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf, propsOf, noteOf, hidden, gone: note => !!pastNow(note), inLine, patchNote, merge, takeFolders, picHtml, fillPhotos, openCloth: id => show(id, {from: S.open, stay: true}),
+  const outfits = createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf, propsOf, noteOf, hidden, gone: note => !!pastNow(note), inLine, patchNote, merge, takeFolders, picHtml, fillPhotos, openCloth: id => show(id, {from: S.open, stay: true}), setRow,
     wear: (id, on, opts) => toggleWorn(id, todayKey(), opts), remove, redraw: () => { if (here()) draw(); }});
 
   // 새 옷에 쓴 색이 목록에 없으면 먼저 더한다(옷장이 아직 없으면 옷장부터 만든다).

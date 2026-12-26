@@ -13,26 +13,27 @@ export const plyOf = (slot, part) => (['tee', 'knit'].includes(slot) && UPPER.in
 // ---------- 파일 이름 ----------
 // 옛 그림: 이름 끝이 _OLD('K-01_OLD', 'K-01-w_OLD_V2').
 export const OLD = /_OLD(?:_[A-Z0-9]+)*$/;
-// 'K-05-w.png' → {wear:'K-05'}, 'BODY-01.png' → {body:true}, 이름 끝이 _OLD(뒤에 _V2 등이 붙은 것도)이거나 다른 몸 그림 → {}(쓰지 않음), 보통 옷 그림 → null.
+// 'K-05-w.png' → {wear:'K-05'}, 'BODY-01.png' → {body:true}, 기본 무지티 'PLAIN-S01-w.png' → {plain:'S01', on:true}(입은 그림)·'PLAIN-S01.png' → {plain:'S01', on:false}(펼친 그림, S = 반팔·L = 긴팔 + 두 자리 색 번호), 이름 끝이 _OLD(뒤에 _V2 등이 붙은 것도)이거나 다른 몸 그림 → {}(쓰지 않음), 보통 옷 그림 → null.
 export function wornName(name) {
   const base = String(name ?? '').replace(/\s+/g, ' ').trim().replace(/\.[a-z0-9]{2,5}$/i, '').trim().toUpperCase(), png = /\.png$/i.test(String(name ?? '').trim());
   if (OLD.test(base)) return {};
   if (/^BODY-\d+$/.test(base)) return base === BODY_NAME && png ? {body: true} : {};
+  const tee = base.match(/^PLAIN-([SL]\d{2})(-W)?$/); if (tee) return png ? {plain: tee[1], on: !!tee[2]} : {};
   const code = base.match(/^(.+)-W$/)?.[1].trim();
   return code ? (png ? {wear: code} : {}) : null;
 }
-// 그림 폴더 파일들 [{id, name, time?, at?(만든 때와 고친 때 가운데 늦은 것), w?, h?}] → {body, wear: Map(옷 코드 → id), not: Set(옷의 대표 그림으로 쓰지 않을 id)}.
+// 그림 폴더 파일들 [{id, name, time?, at?(만든 때와 고친 때 가운데 늦은 것), w?, h?}] → {body, wear: Map(옷 코드 → id), plain: {on, flat}(무지티 'S01' → {id, v(내용 지문)}), not: Set(옷의 대표 그림으로 쓰지 않을 id)}.
 // 같은 이름이 둘이면 새것. 새것의 크기가 약속과 다르면(드라이브가 알려 줄 때) 그 그림은 없는 것으로 본다.
 export const newerOf = f => Date.parse(f.at || f.time) || 0;
 export function wornFiles(files) {
-  const at = newerOf, out = {body: null, wear: new Map(), not: new Set()}, seen = new Set();
+  const at = newerOf, out = {body: null, wear: new Map(), plain: {on: {}, flat: {}}, not: new Set()}, seen = new Set();
   for (const f of [...files || []].sort((a, b) => at(b) - at(a))) {
     const got = wornName(f.name); if (!got) continue;
     out.not.add(f.id);
-    const key = got.body ? 'BODY' : got.wear && `W:${got.wear}`; if (!key || seen.has(key)) continue;
+    const key = got.body ? 'BODY' : got.plain ? `${got.on ? 'TW' : 'T'}:${got.plain}` : got.wear && `W:${got.wear}`; if (!key || seen.has(key)) continue;
     seen.add(key);
-    if (f.w && f.h && (f.w !== WORN.w || f.h !== WORN.h)) continue;
-    if (got.body) out.body = f.id; else out.wear.set(got.wear, f.id);
+    if (f.w && f.h && (got.on === false ? f.w !== f.h : f.w !== WORN.w || f.h !== WORN.h)) continue; // 펼친 무지티는 정사각형
+    if (got.plain) out.plain[got.on ? 'on' : 'flat'][got.plain] = {id: f.id, v: typeof f.v === 'string' ? f.v.slice(0, 40) : ''}; else if (got.body) out.body = f.id; else out.wear.set(got.wear, f.id);
   }
   return out;
 }

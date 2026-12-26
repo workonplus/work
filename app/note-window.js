@@ -205,7 +205,7 @@ export async function finishNewNote(note, {rt = window.KPTURuntime, noteFolder =
 // 이 창의 노트는 하나(made)다: 서버 쓰기는 모두 한 줄(inLine)로 서서, 처음 한 번만 만들고 그 뒤([저장]·두 번째 하위 노트·닫기)는 그 노트를 고친다.
 // 닫을 때 하위 노트나 저장이 끝나지 않았으면 끝난 뒤에 onClose를 부른다(late:true — 사용자는 이미 떠났으니 여는 곳은 화면을 옮기지 않는다. folder = 닫을 때의 폴더 id).
 // 뒤로가기·저장 중 닫기는 그 뒤에 쓴 글까지 저장하고, ✕ › 저장하지 않고 닫기는 이미 저장된 노트가 남는다고 알린다.
-// 닫힌 뒤 저장이 실패하면 글·노트를 이 탭 메모리(unsaved)에 두었다가 같은 창(title)을 다시 열 때 이어 쓴다(같은 노트를 고치므로 둘이 되지 않는다).
+// 닫힌 뒤 저장이 실패하면 글·노트·폴더를 이 탭 메모리(unsaved)에 두었다가 같은 창(title)을 다시 열 때 이어 쓴다(같은 노트를 고치므로 둘이 되지 않고, 폴더도 그때 것: noteFolder.set).
 // onClose의 saved.subs = 이 창에서 만든 하위 노트 줄들.
 // 속성 줄(NPSHEET, 요청 4327번, 설계 docs/design/note-props-sheet.md 7절): props = {initial, entries(folderId, values) → [{prop, value}], next(prop) → 다음 번호 글,
 // taken(prop, value) → 이미 있는 번호면 참}을 주면 [폴더 ▾] 줄 아래에 그 폴더(물려받은 칸 포함)의 속성 줄을 노트 열기와 같은 부품(paintNoteProps)으로 그린다.
@@ -222,6 +222,7 @@ export function openNoteWindow({text = '', title = '새 노트', rt = window.KPT
   const kept = !plain || resume ? null : takeKept('note', held ? toPlain(held.value) : text);
   if (kept?.gone) { text = ''; if (!held?.made) held = null; }
   resume ||= kept?.resume || null;
+  if (held && 'folder' in held) noteFolder?.set?.(held.folder?.id || null); // 이슈 4988번의 4번: 이어 쓰는 노트는 그때의 폴더 그대로(지금 보는 폴더로 옮기지 않는다)
   let own = upload ? null : held?.own || createUploadBatch(), saved = null, busy = false, handle = null, made = held?.made || null, line = null, last = null;
   const subs = held?.subs || [];
   if (made) saved = {kind: 'note', id: made.id, subs};
@@ -429,7 +430,7 @@ export function openNoteWindow({text = '', title = '새 노트', rt = window.KPT
     if (!result) { if (!back) tellKept(); }
     else if (!result.ok) {
       toast(plain ? '저장하지 못했어요. 새 노트를 열면 쓰던 글이 그대로 있어요.' : result.message);
-      if (plain) { end({late: true, hold: {value: full}}); return; }
+      if (plain) { end({late: true, hold: {value: full, folder: folderAt}}); return; }
     }
     end({text: letters, late: true});
   }

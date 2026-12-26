@@ -422,14 +422,14 @@ export function forgetDiaryPhoto(noteId, fileId, size, failedUrl, ver = '') {
   if (!flight) return Promise.resolve();
   return flight.then(url => { if (url === failedUrl && photoCache.get(key) === flight) { rereads.add(key); photoCache.delete(key); photoReady.delete(key); URL.revokeObjectURL(url); } }, () => {});
 }
-// via(옷장 시트, 요청 4756): 'pic'·'photo'·'wear'(입은 그림)·'body'(기준 몸)면 노트 첨부가 아니라 옷 노트에 적힌 시트 그림·사진이다 — 그 권한을 따로 보는 서버 함수 wardrobe-sheet에서 받는다.
+// via(옷장 시트, 요청 4756): 'pic'·'photo'·'wear'(입은 그림)·'body'(기준 몸)·'plain-pic'·'plain-wear'(기본 무지티)면 노트 첨부가 아니라 옷 노트에 적힌 시트 그림·사진이다 — 그 권한을 따로 보는 서버 함수 wardrobe-sheet에서 받는다.
 export function diaryPhotoUrl(noteId, fileId, size = 'small', {rt = window.KPTURuntime, fetcher = globalThis.fetch, via = '', keep = false, ver = ''} = {}) {
   const scope = ownerScope(rt);
   if (scope !== cacheScope) { clearPhotoCache(); cacheScope = scope; }
   const key = photoKey(noteId, fileId, size, ver);
   if (photoCache.has(key)) return photoCache.get(key);
   // 동시에 몇 장까지만(photo-queue.mjs): 사진이 많은 화면이 서버를 한꺼번에 붙잡아 다른 읽기를 밀지 않게. 답 없는 요청은 PHOTO_WAIT_MS에 자리를 놓는다.
-  const art = ['pic', 'wear', 'body'].includes(via), fresh = !!via && !ver; // 지문을 모르는 시트 그림은 브라우저가 들고 있던 옛 그림을 쓰지 않는다(지문이 있으면 주소가 달라 섞이지 않음)
+  const art = !!via && via !== 'photo', fresh = !!via && !ver; // 지문을 모르는 시트 그림은 브라우저가 들고 있던 옛 그림을 쓰지 않는다(지문이 있으면 주소가 달라 섞이지 않음)
   const kept = size === 'small' && (!!via || keep); // keep: 늘 같은 목록 대표 사진(식물 카드)도 작은 사본을 남겨 한 번에 읽는다. 첨부 사진은 내용이 바뀌지 않는다
   const again = rereads.delete(key), mark = thumbVer(via, ver); // mark: 사본의 판(지문을 모르는 시트 그림은 이 기기에 두지 않음)
   let loose = false;

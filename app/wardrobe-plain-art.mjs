@@ -1,6 +1,7 @@
 // 기본 무지티 그림(요청 12/26, 설계 docs/design/wardrobe-tee.md 3절) — 앱이 코드로 그린 티셔츠 한 벌(반팔·긴팔)에 색만 입힌다. AI·바깥 그림·상표 없음, 저장하지 않는다.
 // - 펼친 그림: 정해진 모양 하나(1000 × 1000).
 // - 입은 그림: 기준 몸의 알파에서 목·어깨·팔·몸통 자리를 재어(bodyMarks) 그 몸에 맞는 윤곽을 만든다(1000 × 1500, 다른 입은 그림과 같은 자리).
+// - 사용자가 그림 폴더에 넣은 무지티 그림이 있으면 그것을 쓰고(life-wardrobe-flat.js), 여기서는 둥근 목 옷 안에 받칠 때 그 그림의 목선만 올린다(raiseNeck).
 // 겹침·깃과 소매 가리기·넣어 입기는 등록한 티셔츠와 똑같이 wardrobe-worn-clip.mjs가 이 그림의 알파로 한다.
 import {WORN} from './wardrobe-worn-model.mjs';
 import {LONG} from './wardrobe-plain-model.mjs';
@@ -124,4 +125,24 @@ export const neckRim = (alpha, cols, rows) => { const x = Math.floor(WORN.mid * 
 export function wornTee(sleeve, css, alpha, cols, rows, rim = null) {
   const m = bodyMarks(alpha, cols, rows), long = sleeve === LONG, L = sideOf(m, long, -1), R = sideOf(m, long, 1), nl = L.top[0], nr = R.top[0];
   return teeSvg({w: WORN.w, h: WORN.h, neck: [nl, [(nl[0] + nr[0]) / 2, Math.min(Math.max(nl[1], nr[1]) + 46, rim === null ? Infinity : Math.max(Math.max(nl[1], nr[1]) + 14, rim - SHOW))], nr], rib: 12, hem: 7, long, sides: [L, R]}, css, {width: 640, height: 960});
+}
+
+// 넣은 그림의 목선을 바로 위 둥근 목 옷의 목선(rim)보다 SHOW칸 위로: 목 파임만 얕게 하고 목 옆·어깨·가슴 아래는 그대로 둔다. 목단(RIB칸)은 모양 그대로 올라가고 그 아래 SOFT칸까지 고르게 늘어난다.
+// data = 그림의 RGBA(w × h). 올릴 것이 없으면(이미 보이거나 목이 막힌 그림) null.
+const RIB = 34, SOFT = 170, SIDE = [30, 130], LEAST = 14;
+export function raiseNeck(data, w, h, rim) {
+  const kx = w / WORN.w, ky = h / WORN.h, mid = Math.floor(WORN.mid * kx), solid = (x, y) => data[(y * w + x) * 4 + 3] >= 128, high = x => { for (let y = 0; y < h; y++) if (solid(x, y)) return y; return h; };
+  // 목 옆: 가운데에서 SIDE칸 안에서 가장 높은 자리(좌우). 그 둘을 이은 선에서 가운데까지가 목 파임이다.
+  const peak = side => { let best = null; for (let d = Math.ceil(SIDE[0] * kx); d <= SIDE[1] * kx; d++) { const x = mid + side * d, y = high(x); if (!best || y < best.y) best = {x, y}; } return best; }, l = peak(-1), r = peak(1), low = high(mid);
+  if (rim === null || low >= h || l.y >= low || r.y >= low) return null;
+  const line = x => mix(l.y, r.y, (x - l.x) / (r.x - l.x)), deep = low - line(mid), by = Math.min(low - (rim - SHOW) * ky, deep - LEAST * ky); if (!(by > 1)) return null;
+  const out = new Uint8ClampedArray(data), rib = RIB * ky, soft = SOFT * ky;
+  for (let x = l.x + 1; x < r.x; x++) {
+    const top = high(x), up = by * clamp((top - line(x)) / deep, 0, 1.2); if (top >= h || up <= 0) continue;
+    for (let y = Math.max(0, Math.floor(top - up) - 3), end = Math.min(h - 1, Math.floor(top + soft)); y <= end; y++) {
+      const t = y - (top - up), from = clamp(t <= rib ? y + up : top + rib + (t - rib) * (soft - rib) / (soft - rib + up), 0, h - 1), a = Math.floor(from), b = Math.min(h - 1, a + 1), f = from - a, i = (y * w + x) * 4, p = (a * w + x) * 4, q = (b * w + x) * 4, pa = data[p + 3] * (1 - f), qa = data[q + 3] * f, sum = pa + qa;
+      for (let c = 0; c < 3; c++) out[i + c] = sum ? (data[p + c] * pa + data[q + c] * qa) / sum : 0; out[i + 3] = sum;
+    }
+  }
+  return out;
 }

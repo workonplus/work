@@ -89,6 +89,7 @@ export const photoStripPlantsChanged = () => viewer?.plantsChanged?.();
 //  (S73-140 PHOTO-정보찾는말, 선택) words(item) → Promise<[{word, origin}]>: '위치' 아래 '찾는 말' 줄(숨김 아닌 말 칩, 자동 = 점선 + '자동', 직접 = 색).
 //   말이 없으면 줄을 그리지 않는다(단 wordsEdit이 있고 words(item)이 null이 아니면 빈 줄 + [+], PHO3). 사진을 보일 때(앞뒤 장까지) 미리 받아 두고, 정보 칸은 받은 뒤 한 번에 그린다(받는 동안 앞 칸 자리를 그대로 두고 안 보이게).
 //   findWord(word)가 있으면 칩이 단추 — 누르면 크게 보기를 닫고 그 낱말로 사진 찾기(부르는 화면의 찾기 길).
+//  faces(item, 앞뒤 사진들) → 단추들 [](선택, PHOTO-사람 ③-4): 사진 아래쪽 얼굴 줄. 없으면 줄 없음.
 //  (PLANTPICK, 선택) plant(item, 단추): [공유] 메뉴 [식물에 넣기]. plants(item) → [{id, name, open}] | Promise: 정보 칸 '식물' 줄(없으면 줄 없음).
 //   길이 길면 앞을 '…'로 줄이고 '…'를 누르면 전체, 길을 누르면 open()(그 폴더 열기 — 크게 보기는 닫는다). open이 없으면 글자만.
 //  isStarred(item), toggleStar(item): 별표(서버 저장은 부르는 쪽)
@@ -116,10 +117,11 @@ export const stripPrio = (d, dir = 1) => stripPrioOf(d, dir);
 const NEAR_HTML = '<div class="diary-viewer-near" data-strip-near><button type="button" class="icon-btn diary-viewer-near-step" data-strip-near-step="-1" aria-label="이전 기록" hidden>‹</button>'
   + '<button type="button" class="row-act diary-viewer-near-row" data-strip-near-open hidden><span class="diary-viewer-near-word"></span><span class="diary-viewer-near-text" data-strip-near-text></span></button>'
   + '<span class="diary-viewer-near-count" data-strip-near-count aria-hidden="true"></span><button type="button" class="icon-btn diary-viewer-near-step" data-strip-near-step="1" aria-label="다음 기록" hidden>›</button></div>';
+const FACES_NEAR = 20; // 얼굴 줄을 한 번에 물을 앞뒤 장 수(부르는 쪽이 묶어서 묻는다)
 export function openPhotoStrip(opts) {
   const {host, list, index, title, layerName = 'diary-photo', element, label, when, caption = () => '', info, original, isStarred, toggleStar,
     deletable, take, restore, commit, errorText = (error, act = 'delete') => stripFailText(act), onError, onClose, play = null, download = null, badge = () => '', hires = null,
-    editable = null, edit = null, choose = null, ahead = true, diary = null, plant = null, plants = null, acts = null, location = null, words = null, findWord = null, wordsEdit = null, suggest = null, near:nearby = null} = opts;
+    editable = null, edit = null, choose = null, ahead = true, diary = null, plant = null, plants = null, acts = null, location = null, words = null, findWord = null, wordsEdit = null, suggest = null, near:nearby = null, faces = null} = opts;
   const first = list();
   if (!first[index] || viewer) return null;
   let items = first.slice(), at = index, noteTimer = null, dir = 1, near = new Set();
@@ -129,7 +131,7 @@ export function openPhotoStrip(opts) {
   const trigger = document.activeElement, box = document.createElement('div');
   box.className = 'diary-viewer'; box.dataset.diaryViewer = '';
   box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', title);
-  box.innerHTML = `<div class="diary-viewer-bar"><button type="button" class="diary-viewer-close" data-diary-viewer-close aria-label="크게 보기 닫기">✕</button><span class="diary-viewer-count" data-diary-viewer-count aria-live="polite"></span><span class="diary-viewer-when" data-diary-viewer-when></span></div><div class="diary-viewer-stage"><div class="diary-viewer-strip" data-diary-viewer-strip tabindex="0"></div><span class="diary-viewer-starfx" data-strip-starfx aria-hidden="true">★</span><span class="diary-viewer-finger" data-strip-finger aria-hidden="true" hidden></span></div>${nearby ? NEAR_HTML : ''}<p class="diary-viewer-hint" data-diary-viewer-hint hidden>${HINT_TEXT}</p><p class="diary-viewer-caption" data-diary-viewer-caption></p><dl class="diary-viewer-info" data-diary-viewer-info hidden></dl><p class="diary-viewer-note" data-diary-viewer-note role="status"><span data-diary-viewer-note-text></span><button type="button" class="diary-viewer-undo" data-diary-undo hidden>되돌리기</button></p><div class="diary-viewer-actions kptu-actbar kptu-actbar-icon" role="group" aria-label="사진 동작">${photoActButtons(barIds, barAttr)}</div>`;
+  box.innerHTML = `<div class="diary-viewer-bar"><button type="button" class="diary-viewer-close" data-diary-viewer-close aria-label="크게 보기 닫기">✕</button><span class="diary-viewer-count" data-diary-viewer-count aria-live="polite"></span><span class="diary-viewer-when" data-diary-viewer-when></span></div><div class="diary-viewer-stage"><div class="diary-viewer-strip" data-diary-viewer-strip tabindex="0"></div><span class="diary-viewer-starfx" data-strip-starfx aria-hidden="true">★</span><span class="diary-viewer-finger" data-strip-finger aria-hidden="true" hidden></span><div class="diary-viewer-faces" data-diary-viewer-faces role="group" aria-label="사진 속 사람" hidden></div></div>${nearby ? NEAR_HTML : ''}<p class="diary-viewer-hint" data-diary-viewer-hint hidden>${HINT_TEXT}</p><p class="diary-viewer-caption" data-diary-viewer-caption></p><dl class="diary-viewer-info" data-diary-viewer-info hidden></dl><p class="diary-viewer-note" data-diary-viewer-note role="status"><span data-diary-viewer-note-text></span><button type="button" class="diary-viewer-undo" data-diary-undo hidden>되돌리기</button></p><div class="diary-viewer-actions kptu-actbar kptu-actbar-icon" role="group" aria-label="사진 동작">${photoActButtons(barIds, barAttr)}</div>`;
   const strip = box.querySelector('[data-diary-viewer-strip]'), count = box.querySelector('[data-diary-viewer-count]'), captionEl = box.querySelector('[data-diary-viewer-caption]');
   const whenEl = box.querySelector('[data-diary-viewer-when]'), infoEl = box.querySelector('[data-diary-viewer-info]'), infoBtn = box.querySelector('[data-diary-info]');
   const starBtn = box.querySelector('[data-diary-star]'), delBtn = box.querySelector('[data-od-delete]'), undoBtn = box.querySelector('[data-diary-undo]');
@@ -177,8 +179,12 @@ export function openPhotoStrip(opts) {
     strip.replaceChildren(...items.map(() => Object.assign(document.createElement('figure'), {className:'diary-slide'})));
     items.forEach((item, i) => { if (item.kind === 'upload') fill(i); });
   };
+  // PHOTO-사람 ③-4: 사진 아래쪽에 얼굴과 이름. faces(item) → 단추들 [] (늦게 오면 부르는 쪽이 photoStripRefresh로 다시 부른다). 사진 위에 얹어 늦게 와도 사진이 움직이지 않는다.
+  const facesEl = box.querySelector('[data-diary-viewer-faces]');
+  const around = () => Array.from({length:FACES_NEAR}, (_, i) => [items[at + i + 1], items[at - i - 1]]).flat().filter(Boolean); // 가까운 장부터 앞뒤 번갈아
+  let facesOf = ''; const paintFaces = item => { if (!faces) return; const l = item.video ? [] : faces(item, around()); facesEl.replaceChildren(...l); facesEl.hidden = !l.length; if (facesOf !== item.id) { facesOf = item.id; facesEl.scrollLeft = 0; } }; // 다른 사진이면 첫 얼굴부터
   const refresh = () => {
-    const item = items[at]; if (!item) return;
+    const item = items[at]; if (!item) return; paintFaces(item);
     // 캡션이 나중에 읽힌 자료에 기대는 때(일기 '그날 맥락' 시각 맞춤 한 줄)도 다시 그리면 맞춰진다.
     captionEl.textContent = caption(item) || '';
     const on = isStarred(item);

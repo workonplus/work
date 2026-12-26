@@ -16,7 +16,7 @@ import './od-thumb-cache.js';
 // 첨부(식물)의 이미 저장한 640 사본은 그대로 쓴다.
 export const THUMB_EDGE = 480, WORN_EDGE = 640;
 export const NOTE_VER = 'note';
-const isWorn = via => via === 'wear' || via === 'body';
+const isWorn = via => /wear|body/.test(via); // 무지티의 입은 그림(plain-wear)도
 export const thumbEdge = via => isWorn(via) ? WORN_EDGE : THUMB_EDGE;
 // 사본의 판: 첨부 = NOTE_VER, 시트 그림 = 내용 지문(모르면 ''), 입은 모습은 지문 뒤에 '-w' — 같은 파일을 두 크기로 써도 줄과 기기 사본이 따로다.
 export const thumbVer = (via, ver) => !via ? ver || NOTE_VER : ver && isWorn(via) ? `${ver}-w` : ver;

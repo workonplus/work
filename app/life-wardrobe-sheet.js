@@ -6,8 +6,8 @@ import {pastCloth, wardrobeItems} from './note-wardrobe-model.mjs';
 import {REASON} from './life-past-model.mjs';
 import {KIND, NAME, clothNow, codeKey, planItems, sheetOf, sourceOf} from './wardrobe-sheet-model.mjs';
 import {outfitSheet, planOutfits} from './wardrobe-outfit-model.mjs';
-import {plainCodes} from './wardrobe-plain-model.mjs';
-import {applyOutfits, applySheet, goneOutfits, pickFiles, readSheet, saveSource} from './life-wardrobe-data.js';
+import {plainArt, plainCodes, plainJobs} from './wardrobe-plain-model.mjs';
+import {applyOutfits, applySheet, goneOutfits, pickFiles, readSheet, savePlain, saveSource} from './life-wardrobe-data.js';
 import {noteLineTitle} from './note-tree.mjs';
 import {ownerScope} from './diary-data.js';
 import {openBottomSheet} from './bottom-sheet.js';
@@ -20,8 +20,8 @@ const TEXT = {DRIVE_NOT_CONNECTED: '구글 드라이브가 연결되어 있지 �
 export const BACK_MS = 60 * 1000; // 앱으로 돌아왔을 때 다시 보는 간격([파일]의 SYNC_BACK_MS와 같은 1분)
 const say = (text, opts = {}) => notify(text, {record: false, ...opts});
 
-// {rt, S(life-wardrobe.js 상태), root, folderOf, kindFolderOf, propsOf, hidden, inLine, takeFolders, onRows(결과)}
-export function createWardrobeSheet({rt, S, root, folderOf, kindFolderOf, propsOf, hidden, inLine, takeFolders, onRows}) {
+// {rt, S(life-wardrobe.js 상태), root, folderOf, kindFolderOf, propsOf, hidden, inLine, takeFolders, onRows(결과), onPlain(저장된 옷 노트들)}
+export function createWardrobeSheet({rt, S, root, folderOf, kindFolderOf, propsOf, hidden, inLine, takeFolders, onRows, onPlain}) {
   let busy = null, seen = null, asks = [], told = '', tried = 0, done = '';
   const source = () => sourceOf(root());
   const listed = outfit => { const r = root(); return r ? wardrobeItems({rootId: r.id, folders: S.folders, notes: S.notes, folderOf, outfit, title: noteLineTitle}).map(x => x.note) : []; };
@@ -52,11 +52,16 @@ export function createWardrobeSheet({rt, S, root, folderOf, kindFolderOf, propsO
     if (scope !== ownerScope(rt)) return null;
     const old = new Set(before); takeFolders(worn.folders.filter(f => !old.has(f))); // 이 일이 더한 폴더와 칸만
     onRows([...out.rows, ...worn.rows], titles);
-    return {...out, worn, gone: [...out.gone, ...worn.gone]};
+    return {...out, worn, plain: await keepPlain(seen.plain, scope), gone: [...out.gone, ...worn.gone]};
+  }
+  // 넣은 무지티 그림은 시트에 줄이 없다 → 옷 한 벌에 파일 id를 적어 둔다. 못 적었으면 판을 적지 않아 다음에 열 때 다시 한다.
+  async function keepPlain(want, scope, notes = S.notes) {
+    const jobs = plainJobs(notes, want, clothes().filter(n => !hidden(n)).map(n => n.id)); if (!jobs.length) return true;
+    try { const rows = await savePlain(jobs, inLine, rt); if (scope === ownerScope(rt)) onPlain(rows); return true; } catch { return false; }
   }
   // 끝까지 반영했을 때만 판(stamp)을 적는다 — 고를 옷이 남았거나 저장에 실패했으면 다음에 열 때 다시 읽는다.
   async function settle(out) {
-    const now = source(), done = !asks.length && !out.failed && !out.worn.failed, gone = out.gone.length ? [...now.gone, ...out.gone] : null;
+    const now = source(), done = !asks.length && !out.failed && !out.worn.failed && out.plain, gone = out.gone.length ? [...now.gone, ...out.gone] : null;
     if ((done && seen.stamp !== now.stamp) || gone) await keep({...(done ? {stamp: seen.stamp} : {}), ...(gone ? {gone} : {})});
   }
   function report(out, {manual, extra = 0}) {
@@ -81,7 +86,7 @@ export function createWardrobeSheet({rt, S, root, folderOf, kindFolderOf, propsO
         if (!got.ready) throw new Error('NO_CODE');
         seen = got; const p = plan(); asks = p.ask;
         const out = await apply([...p.linked, ...p.fresh.map(item => ({item, id: null}))], scope, fresh); if (!out) return;
-        done = out.failed || out.worn.failed ? '' : got.stamp;
+        done = out.failed || out.worn.failed || !out.plain ? '' : got.stamp;
         report(out, {manual, extra: got.noCode + got.twice});
         await settle(out).catch(() => {}); // 판을 못 적으면 다음에 열 때 한 번 더 읽을 뿐이다
       } catch (error) { if (scope === ownerScope(rt)) fail(error, !manual); }
@@ -156,6 +161,7 @@ export function createWardrobeSheet({rt, S, root, folderOf, kindFolderOf, propsO
 
   // 앱에서 삭제한 옷의 코드와 코디: 시트에 줄이 남아 있어도 다시 만들지 않는다(되살린 것은 그대로 이어진다).
   async function dropped(notes) {
+    const art = notes.map(plainArt).find(Boolean); if (art) void keepPlain(art, ownerScope(rt)); // 무지티 그림이 적힌 옷이면 다른 옷에 옮겨 적는다
     const codes = notes.map(n => sheetOf(n)?.code).filter(Boolean), keys = notes.map(n => outfitSheet(n)?.outfit).filter(Boolean), r = root(); if (!r || !source() || !(codes.length || keys.length)) return;
     try { const more = await goneOutfits(r, keys, rt), now = source(); if (now) await keep({gone: [...now.gone, ...codes, ...more]}); }
     catch { say('삭제한 표시를 저장하지 못했어요. 시트를 다시 읽으면 다시 생길 수 있어요', {error: true}); }

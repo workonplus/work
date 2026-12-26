@@ -14,7 +14,7 @@ test('파일 이름: 옷 코드-w와 BODY-01만 쓰고, _OLD·다른 몸·투명
 test('고르기: 같은 이름이 둘이면 새것, 새것의 크기가 다르면 옛것으로 되돌아가지 않고 없는 것으로, 모르는 크기는 받음', () => {
   const size = (w, h) => ({w, h}), got = m.wornFiles([F('old', 'K-05-w.png', 1), F('new', 'K-05-w.png', 5, size(1000, 1500)), F('gone', 'K-05-w_OLD.png', 9), F('b1', 'BODY-01.png', 1), F('b2', 'BODY-01.png', 2, size(0, 0)), F('p', 'K-05.png', 3), F('s1', 'P-01-w.png', 1, size(1000, 1500)), F('s2', 'P-01-w.png', 2, size(1000, 1000))]);
   assert.equal(got.body, 'b2'); assert.deepEqual([...got.wear], [['K-05', 'new']]); assert.deepEqual([...got.not].sort(), ['b1', 'b2', 'gone', 'new', 'old', 's1', 's2']);
-  assert.deepEqual(m.wornFiles(null), {body: null, wear: new Map(), not: new Set()});
+  assert.deepEqual(m.wornFiles(null), {body: null, wear: new Map(), plain: {on: {}, flat: {}}, not: new Set()});
 });
 test('맞음 판정: 어깨·팔 너비 1.15배와 목 자리 안이면 맞고, 넓거나 목이 어긋나거나 크기가 다르면 안 맞음', () => {
   assert.equal(m.bodyFits(BODY), true);

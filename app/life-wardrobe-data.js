@@ -8,6 +8,8 @@ import {noteFolderId, noteLineTitle} from './note-tree.mjs';
 import {nextSortOrder, folderSiblings} from './library-tree.js';
 import {HALF_TEE, LONG_TEE, WEAR_ROWS, clothKindOf, kindNameIn, rowSet, wardrobeFolder, wardrobeOnView, wardrobeLookView, withDetailProps, withMeasureProps, wardrobeRegionView, wardrobeSourceView, wardrobeWornView, kindChoices, kindFolders, kindOf, OUTFIT_FOLDER, CLOTH_PAST_PROPS, clothPastPlaces, clothPastProps, clothProps} from './note-wardrobe-model.mjs';
 import {COLOR_NOTE, KIND, clothId, colorName, sheetOf, isFileId, fileNews, kindFor, mergeItem, readItems, staleFiles, sourceValue, ROOT_PROPS} from './wardrobe-sheet-model.mjs';
+import {plainStale} from './wardrobe-plain-model.mjs';
+import {wornFiles} from './wardrobe-worn-model.mjs';
 import {outfitFolders, outfitGone, outfitId, mergeOutfit, readOutfits} from './wardrobe-outfit-model.mjs';
 import {changeColors, colorProp, splitOlive} from './wardrobe-color-model.mjs';
 import {REASON, reasonProp} from './life-past-model.mjs';
@@ -151,9 +153,9 @@ export async function readSheet(source, {force = false, notes = []} = {}, rt = w
   const got = await askSheet({action: 'read', sheet: source.sheet, ...(source.folder ? {folder: source.folder} : {}), ...(!force && source.stamp ? {stamp: source.stamp} : {})}, rt);
   if (got?.same === true) return {same: true};
   if (!Array.isArray(got?.rows) || typeof got.stamp !== 'string') throw new Error('시트를 읽지 못했어요.');
-  const read = readItems(got.rows, got.pics), news = fileNews(got.pics, got.links, {items: read.items, notes}), stale = staleFiles(notes, news);
-  await Promise.all([dropThumbs([...stale.changed, ...stale.was.map(x => thumbKey(x.id, thumbVer(x.which, x.ver))).filter(Boolean)], rt), dropOldThumbs(stale.ask, rt).catch(() => {})]);
-  return {stamp: got.stamp, news, over: got.over === true, outfits: readOutfits(got.outfits), ...read};
+  const read = readItems(got.rows, got.pics), news = fileNews(got.pics, got.links, {items: read.items, notes}), stale = staleFiles(notes, news), plain = wornFiles((got.pics || []).filter(f => isFileId(f?.id))).plain;
+  await Promise.all([dropThumbs([...stale.changed, ...plainStale(notes, plain).map(x => thumbKey(x.id, thumbVer(x.which === 'on' ? 'wear' : 'pic', x.v))).filter(Boolean), ...stale.was.map(x => thumbKey(x.id, thumbVer(x.which, x.ver))).filter(Boolean)], rt), dropOldThumbs(stale.ask, rt).catch(() => {})]);
+  return {stamp: got.stamp, news, plain, over: got.over === true, outfits: readOutfits(got.outfits), ...read};
 }
 // 연결 저장. 옷장 폴더가 아직 없으면 만든다. 바뀐 폴더 목록을 돌려준다.
 export async function saveSource(folders, source, rt = window.KPTURuntime) {
@@ -236,6 +238,11 @@ export async function applySheet(folders, jobs, {line = (id, run) => run(), isCu
   };
   await inFours(jobs, one, isCurrent, out);
   return out;
+}
+// 넣은 무지티 그림의 파일 id를 옷 한 벌에 적는다(jobs = wardrobe-plain-model.mjs plainJobs). 돌려줌 [저장된 옷 노트].
+export async function savePlain(jobs, line, rt = window.KPTURuntime) {
+  const rows = []; for (const {id, plain} of jobs) { const row = await line(id, () => saveWardrobeNote(id, () => ({wardrobe: {plain}}), rt)); if (!row) throw new Error('missing'); rows.push(row); }
+  return rows;
 }
 async function inFours(jobs, one, isCurrent, out) {
   const queue = [...jobs];
