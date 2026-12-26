@@ -32,11 +32,14 @@ const BEFORE=['20261024140000_call_tg_feed','20261024210000_feed_item_guard_publ
  '20261025210000_feed_item_archive','20261026120000_call_user_edit','20261026190000_tg_sender_names','20261027010000_tg_room_day_group',
  '20261027030000_tg_sender_names_read','20261027200000_tg_summary_edit','20261028030000_tg_room_day_context','20261029090000_operator_features'];
 // 서울 날짜 기준 이번 달 1일·지난달 마지막 날(시험 시각에서 계산).
-const seoul=new Date(Date.now()+9*3600000);
+let THIS_MONTH,FIRST,LAST_PREV;
 const pad=n=>String(n).padStart(2,'0');
-const THIS_MONTH=`${seoul.getUTCFullYear()}-${pad(seoul.getUTCMonth()+1)}`;
-const FIRST=`${THIS_MONTH}-01`;
-const LAST_PREV=new Date(Date.UTC(seoul.getUTCFullYear(),seoul.getUTCMonth(),0)).toISOString().slice(0,10);
+function setMonth(){
+ const seoul=new Date(Date.now()+9*3600000);
+ THIS_MONTH=`${seoul.getUTCFullYear()}-${pad(seoul.getUTCMonth()+1)}`;FIRST=`${THIS_MONTH}-01`;
+ LAST_PREV=new Date(Date.UTC(seoul.getUTCFullYear(),seoul.getUTCMonth(),0)).toISOString().slice(0,10);
+}
+setMonth();
 
 test('ai user cap: per-workspace month totals, owner-only read, server-only cap, operator exempt; rollback restores',{timeout:300000},async t=>{
  const directory=await mkdtemp(join(tmpdir(),'ai-user-cap-pg-')),sock=createServer();await new Promise(r=>sock.listen(0,'127.0.0.1',r));const port=sock.address().port;await new Promise(r=>sock.close(r));
@@ -76,6 +79,14 @@ test('ai user cap: per-workspace month totals, owner-only read, server-only cap,
   const guardFails=async(pattern)=>{const c=await pool.connect();try{await assert.rejects(c.query(migration),pattern);await c.query('rollback');}finally{c.release();}};
   const feats=async()=>(await pool.query('select feature from public.app_operator_features order by feature')).rows.map(r=>r.feature);
 
+  let sBefore,opBefore,userBefore;
+  // 시험 도중 서울 달이 바뀌면(말일 자정) 앞 시험이 넣은 이번 달·지난달 줄과 적어 둔 답의 달도 새 달로 옮긴다.
+  t.beforeEach(async()=>{
+   const old=[THIS_MONTH,FIRST,LAST_PREV];setMonth();if(old[0]===THIS_MONTH)return;
+   for(const table of ['app_ai_daily_usage','app_news_days','app_ai_external_usage'])
+    await pool.query(`update public.${table} set day=case day when $1::date then $2::date else $4::date end where day in ($1::date,$3::date)`,[old[1],FIRST,old[2],LAST_PREV]);
+   for(const kept of [opBefore,userBefore])if(kept)kept.month=THIS_MONTH;
+  });
   await t.test('guard: stops without changes before the family step (20261105100000) is applied',async()=>{
    await guardFails(/AI_USER_CAP_PREREQUISITE_CHANGED/);
    assert.equal((await pool.query("select to_regclass('public.app_workspace_ai_caps') t")).rows[0].t,null);
@@ -203,7 +214,6 @@ test('ai user cap: per-workspace month totals, owner-only read, server-only cap,
   const sPostRows=async()=>Object.fromEntries((await readOnly(sPost)).map(r=>[r.item,r.ok]));
   const sAllYes=async()=>{for(const [k,v] of Object.entries(await sPostRows()))if(!/^\d+$/.test(v))assert.equal(v,'예',k);};
   const month=async(ws)=>(await server(c=>c.query('select public.app_workspace_ai_month($1) m',[ws]))).rows[0].m;
-  let sBefore,opBefore,userBefore;
 
   await t.test('slim: guard stops before the 22-key step; then the real 20261221110000 runs on a 20-key check',async()=>{
    const c=await pool.connect();try{await c.query(migration);}finally{c.release();}
