@@ -38,6 +38,7 @@ const WHITE_OK = {
     '#meetingList .mrd-docked .modal-head': '흰 상세 칸 안 제목 줄',
     '#reportAreaTagSheet .area-tag-foot': '아래 시트(흰 판) 안 버튼 줄',
   },
+  'occasions.css': { '.occ-gtop': '경조사 겹(흰 창) 안 받은 돈 제목·찾기·더하는 줄 — 창과 같은 색으로 위에 붙음' },
   'photos.css': { '#appView #photosView .photos-act': '아래 하단바 위에 붙는 고르기 버튼 줄(공용 .kptu-actbar, 하단바와 이어지는 흰 판)' },
   'project-system-v3.css': {
     '.ps3-modal-head': '프로젝트 상세 창 안 제목 줄',

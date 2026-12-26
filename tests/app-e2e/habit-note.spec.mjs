@@ -23,6 +23,8 @@ async function boot(page, width, height, { notes = NOTES(), entries = OLD, check
   await expect(box(page)).toHaveCount(1);
   return { srv, hn, errors, root: box(page) };
 }
+// 날짜 칸 메뉴: PC는 우클릭, 폰은 꾹 누르기
+const openCellMenu = async (el, w) => w >= 1100 ? el.click({ button: 'right' }) : (await import('./helpers/finger.mjs')).holdTouch(el);
 const type = async (page, words) => { await expect(text(page)).toBeVisible(); await text(page).click(); await page.keyboard.type(words); };
 const hangul = async (page, steps) => { const cdp = await page.context().newCDPSession(page); for (const [t, done] of steps) { if (done) await cdp.send('Input.insertText', { text: t }); else await cdp.send('Input.imeSetComposition', { text: t, selectionStart: t.length, selectionEnd: t.length }); } };
 
@@ -67,7 +69,7 @@ for (const [w, h] of [[1280, 900], [412, 915]]) {
     const f = await boot(page, w, h), card = f.root.locator('[data-repeat-card-item="s"]');
     await expect(note(card, REPEAT_TODAY)).toContainText('내용 적기');
     const y = async () => (await card.locator('.hv-dcal').boundingBox()).height, before = await y();
-    await card.locator('[data-hv-paint="2026-10-05"]').click(); // 내용이 있는 날을 지움
+    await openCellMenu(card.locator('[data-hv-paint="2026-10-05"]'), w); await page.locator('#hrpCellMenu [data-repeat-menu-paint]').click(); // 내용이 있는 날은 줄 메뉴에서 푼다(HV8)
     await expect(note(card, '2026-10-05')).toContainText('벤치프레스 다섯 세트');
     expect(await y()).toBe(before);
     await expect.poll(() => f.srv.state.checks.some(c => c.day === '2026-10-05')).toBe(false);
@@ -149,6 +151,42 @@ for (const [w, h] of [[1280, 900], [412, 915]]) {
   });
 }
 
+// 이슈 #5215(2026-12-26): 내용이 있는 날을 누르면 칠이 지워지던 것 — 그날 내용을 연다. 내용이 없는 날은 그대로 한 번에 칠하기 ↔ 지우기.
+for (const [w, h] of [[1280, 900], [412, 915], [344, 882]]) {
+  test(`${w}: 내용이 있는 날은 누르면 내용이 열리고 칠은 그대로, 했음 풀기는 메뉴에서(되돌리기)`, async ({ page }) => {
+    const f = await boot(page, w, h, { page: true }), card = f.root.locator('[data-repeat-card-item="s"]'), menu = page.locator('#hrpCellMenu');
+    const has = day => f.srv.state.checks.some(c => c.track_id === 's' && c.day === day), cell = (root, day) => root.locator(`[data-hv-paint="${day}"]`);
+    const menuOf = async (root, day) => { await openCellMenu(cell(root, day), w); await expect(menu).toBeVisible(); };
+    await cell(card, '2026-10-05').click();
+    await expect(text(page)).toContainText('벤치프레스 다섯 세트');
+    expect(has('2026-10-05')).toBe(true);
+    await page.goBack(); await expect(win(page)).toHaveCount(0);
+    await expect(cell(card, '2026-10-05')).toHaveAttribute('aria-label', '10/5 함, 내용 있음');
+    // 내용이 없는 날은 한 번에
+    await cell(card, '2026-10-01').click(); await expect.poll(() => has('2026-10-01')).toBe(false);
+    await cell(card, '2026-10-01').click(); await expect.poll(() => has('2026-10-01')).toBe(true);
+    await expect(win(page)).toHaveCount(0);
+    // 세부 달력도 같다
+    const item = await gotoRepeatDetail(f.root, 's');
+    await cell(item, '2026-10-05').click(); await expect(text(page)).toContainText('마지막에 힘들었다');
+    await page.goBack(); await expect(win(page)).toHaveCount(0);
+    // 했음 풀기 → 되돌리기 → 다시 풀고 메뉴 [했음]
+    await menuOf(item, '2026-10-05'); await menu.locator('button', { hasText: '했음 풀기' }).click();
+    await expect.poll(() => has('2026-10-05')).toBe(false);
+    await expect(cell(item, '2026-10-05')).toHaveAttribute('aria-label', '10/5 안 함, 내용 있음');
+    expect(f.hn.rows).toHaveLength(2); // 내용은 그대로
+    await page.locator('.kptu-notice-undo, [data-undo-action]').filter({ hasText: '되돌리기' }).last().click();
+    await expect.poll(() => has('2026-10-05')).toBe(true);
+    await menuOf(item, '2026-10-05'); await menu.locator('button', { hasText: '했음 풀기' }).click(); await expect.poll(() => has('2026-10-05')).toBe(false);
+    await menuOf(item, '2026-10-05'); await menu.getByRole('button', { name: '했음', exact: true }).click(); await expect.poll(() => has('2026-10-05')).toBe(true);
+    // 내용을 삭제하면 그날도 다시 한 번에 칠하기 ↔ 지우기
+    await menuOf(item, '2026-10-05'); await menu.locator('[data-repeat-menu-drop]').click(); await expect.poll(() => f.hn.rows.length).toBe(1);
+    await cell(item, '2026-10-05').click(); await expect.poll(() => has('2026-10-05')).toBe(false);
+    await expect(win(page)).toHaveCount(0);
+    expect(f.errors).toEqual([]);
+  });
+}
+
 test('412: 다른 기기에서 바뀐 글은 묻기 전에 덮지 않는다', async ({ page }) => {
   const f = await boot(page, 412, 915, { page: true }), item = await gotoRepeatDetail(f.root, 's'), id = NOTES()[0].id;
   await note(item, '2026-10-05').click();
@@ -207,7 +245,7 @@ test('412: 날짜 칸 꾹 누르기 메뉴에 내용 열기·삭제, 기록 없�
   await expect(menu.locator('button')).toHaveText(['내용 적기']);
   await page.keyboard.press('Escape');
   await holdTouch(note(item, '2026-10-05'));
-  await expect(menu.locator('button')).toHaveText(['내용 열기', '노트로', '내용 삭제']);
+  await expect(menu.locator('button')).toHaveText(['내용 열기', '노트로', '했음 풀기', '내용 삭제']);
   await menu.locator('[data-repeat-menu-drop]').click();
   await expect.poll(() => f.hn.rows.length).toBe(1);
   expect(f.errors).toEqual([]);

@@ -19,7 +19,7 @@ import {createAnchoredMenu} from './anchored-menu.js';
 import {offerUndoNotice} from './basket-record-delete.js';
 import {quickAct} from './quick-act.js'; // UI-바로반영(요청 3885 묶음 6): 기한 바꾸기·지우기는 화면부터 바꾸고 서버는 뒤에서
 import {moveTaskToDay, todayDueKey, tomorrowKey, dueDay, shortDay} from './task-due.mjs';
-import {openTaskDue, closeTaskDue} from './task-due-pick.js'; // TASK-기한창: ⋯ [기한 바꾸기] 창 하나
+import {closeBottomSheet} from './bottom-sheet.js';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
 const tasksApi = () => window.KPTUGoogleTasks;
@@ -44,10 +44,20 @@ export function moreButtonHtml({id, name, attr, menuId, className = ''}) {
   return `<button type="button" class="task-inline-more${className ? ' ' + className : ''}" data-${dataName(attr)}="${esc(id)}" aria-label="${esc(name || '(제목 없음)')} 더 보기" aria-haspopup="true" aria-expanded="false" aria-controls="${esc(menuId)}"><span class="more-dots" aria-hidden="true">⋯</span></button>`;
 }
 
-// ── 기한 바꾸기: TASK-기한창(2026-11-29 사용자 결정 "기한 창 C안") — 폰은 아래 판, PC는 ⋯ 메뉴 모양 목록. 창 주인은 task-due-pick.js 하나이고
-// 할 일 화면 ⋯ [기한 바꾸기](google-tasks.js)도 같은 것을 쓴다(S69-18, 새로 만들지 않음).
-export {openTaskDue, closeTaskDue};
-const openDue = openTaskDue, closeDue = closeTaskDue;
+// ── 기한 바꾸기(TASK-기한창): 창 주인은 task-due-pick.js 하나이고 할 일 화면(google-tasks.js)도 이 길을 쓴다.
+// 눌러야 쓰는 창이라 첫 화면과 함께 받지 않는다: ⋯ 메뉴가 열릴 때 받는다(readyTaskDue).
+let duePick = null, dueFlight = null, dueAsk = 0;
+const loadDue = () => dueFlight ||= import('./task-due-pick.js').then(m => duePick = m).catch(e => { dueFlight = null; throw e; });
+export const readyTaskDue = () => { if (!duePick) loadDue().catch(() => {}); };
+export function openTaskDue(anchor, opts) {
+  if (duePick) return duePick.openTaskDue(anchor, opts);
+  const ask = ++dueAsk;
+  loadDue().then(m => { if (ask === dueAsk) m.openTaskDue(anchor, opts); }, () => toast('기한 창을 열지 못했어요. 다시 눌러 주세요.'));
+}
+export function closeTaskDue(opts = {}) {
+  dueAsk++; // 창을 받기 전에 화면을 떠났으면 열지 않는다
+  if (duePick) duePick.closeTaskDue(opts); else void closeBottomSheet(opts);
+}
 
 // One screen's line handling. Options:
 //   menuId, historyKey, parent  the anchored menu (one per screen; by default it sits in the open dialog the line is in, else the page)
@@ -147,13 +157,14 @@ export function createTaskInline({menuId, historyKey, parent = dialogOf, menuAtt
   function chooseDue(id, anchor) {
     const task = look(id, anchor);
     if (!task || !anchor?.isConnected) return;
-    openDue(anchor, {name:shortName(task.title), value:dueDay(task), onPick:day => void moveDue(id, day, anchor)});
+    openTaskDue(anchor, {name:shortName(task.title), value:dueDay(task), onPick:day => void moveDue(id, day, anchor)});
   }
   // S51-27: openMenu(줄, {id, at}) = ⋯가 없는 줄(달력 칸 안 할 일 막대)을 PC 우클릭한 자리에 같은 메뉴로 연다.
   let menu = null, menuExtras = new Map();
   const menuIds = new WeakMap();
   function openMenu(trigger, {id = '', at = null} = {}) {
     if (id) menuIds.set(trigger, id);
+    readyTaskDue();
     menu ||= createAnchoredMenu({id:menuId, className:'task-inline-menu', label:'할 일 관리', historyKey, parent, key:t => menuIds.get(t) || t.dataset[menuAttr],
       render:id => {
         const active = menu?.active?.trigger || document.querySelector(`[data-${dataName(menuAttr)}="${CSS.escape(id)}"]`);
@@ -195,6 +206,6 @@ export function createTaskInline({menuId, historyKey, parent = dialogOf, menuAtt
     complete:(id, el = null) => setDone(id, true, {el}),
     openMenu, moveDue, remove, edit:openEditor,
     isBusy:id => busy.has(id),
-    close:() => { menu?.close(); closeDue({focus:false}); },
+    close:() => { menu?.close(); closeTaskDue({focus:false}); },
   };
 }

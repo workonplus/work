@@ -1320,6 +1320,9 @@
 #appView :is(#homeView,#habitsView,.hrp-bsheet,.hrp-panel) .hrp-run{ display:flex; align-items:center; flex-wrap:wrap; gap:var(--ds-chip-row-gap) var(--ds-button-gap); min-height:var(--ds-compact-height); border-top:var(--ds-line-width) solid var(--ds-line); }
 #appView :is(#homeView,#habitsView,.hrp-bsheet,.hrp-panel) .hrp-run .hrp-f{ display:inline-flex; flex-direction:row; align-items:center; gap:4px; margin:0; white-space:nowrap; }
 #appView :is(#homeView,#habitsView,.hrp-bsheet,.hrp-panel) .hrp-run input{ box-sizing:border-box; width:var(--ds-habit-num-w); min-width:5em; height:var(--ds-field-height); min-height:0; margin:0; padding:0 6px; font-size:var(--ds-text-meta); }
+/* 등산(이슈 #5215): 산 이름이 잘리지 않게 좁은 폭에서는 이름이 한 줄을 다 쓰고, 왕복 시간·[삭제]가 그 아래 한 줄에 함께 놓인다. */
+#appView :is(#homeView,#habitsView,.hrp-bsheet,.hrp-panel) .hrp-ex .hrp-run[data-hike] .hrp-memo{ flex:1 1 12em; width:auto; min-width:12em; max-width:20em; }
+@media (max-width:520px){ #appView :is(#homeView,#habitsView,.hrp-bsheet,.hrp-panel) .hrp-ex .hrp-run[data-hike] .hrp-memo{ flex-basis:100%; max-width:none; } }
 #appView :is(#homeView,#habitsView,.hrp-bsheet,.hrp-panel) .hrp-pace{ color:var(--ds-kind-journal-ink,var(--kptu-primary-ink)); font-variant-numeric:tabular-nums; }
 .hrp-ex-sum{ margin-top:2px; }
 .hrp-ex-sum .hrp-mini{ margin:0; }

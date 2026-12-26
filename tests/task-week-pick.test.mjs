@@ -37,7 +37,7 @@ test('빠른 기한 줄·[다음주] 목록은 공용 부품 하나를 쓴다(�
   // TASK-기한창(2026-11-29): ⋯ [기한 바꾸기]는 빠른 단추 줄·[다음주] 목록 대신 목록 창 하나(task-due-pick.js, '다음 주 월요일' 줄).
   const inline = read('app/task-inline.js');
   assert.doesNotMatch(inline, /QUICK_DUES|openWeekPick/);
-  assert.match(inline, /from '\.\/task-due-pick\.js'/);
+  assert.match(inline, /import\('\.\/task-due-pick\.js'\)/);
   // QUICK-입력정리(2026-11-28): 홈 빠른 쓰기의 기한 줄은 홈 막대째 지웠다([할 일] 화면 입력칸은 오늘 기한 그대로).
   assert.doesNotMatch(read('app/home-quick.js'), /openWeekPick|data-quick-day/);
   for (const file of ['app/basket-manual-link.js']) {

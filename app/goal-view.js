@@ -24,6 +24,7 @@ const uid = () => (globalThis.crypto?.randomUUID?.() || `${Date.now().toString(3
 const flat = v => (Array.isArray(v) ? v.map(flat) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, flat(v[k])])) : v ?? null);
 const same = (a, b) => JSON.stringify(flat(a)) === JSON.stringify(flat(b));
 const sameKey = (k, a, b) => (k === 'body' ? same(cleanBody(a), cleanBody(b)) : k === 'deleted_at' ? !a === !b : same(a, b));
+const CHECK_TONES = ['', 'mid', 'ok'], CHECK_GROUPS = ['서류', '돈', '신청', '그 밖'];
 const FOLDS = [['paused', '쉬는 목표'], ['done', '끝낸 목표'], ['trash', '휴지통']];
 
 export function mountGoals(el, rt = window.KPTURuntime) {
@@ -172,18 +173,20 @@ export function mountGoals(el, rt = window.KPTURuntime) {
       : (g.status === 'active' && at < steps.length - 1 ? small('다음 단계로', 'data-gl-advance') : '') + (own ? small('＋ 단계', 'data-gl-step-add') : '');
     const body = steps.map((s, i) => {
       const state = stepState(g, i);
-      return `<div class="gl-st is-${state}"><span class="gl-dot" aria-hidden="true"></span><div class="gl-st-in"><div>${own ? `<button type="button" class="row-act gl-sn gl-tx-btn" data-gl-step-name="${i}">${esc(s.n)}</button>` : `<span class="gl-sn">${esc(s.n)}</span>`} <span class="gl-sm-t">${state === 'now' ? '지금' : state === 'done' ? '지남' : ''}${s.m ? (state === 'next' ? '' : ' · ') + esc(s.m) : ''}</span></div>`
+      return `<div class="gl-st is-${state}"><span class="gl-dot" aria-hidden="true"></span><div class="gl-st-in"><div>${own || (!starts.length && g.status === 'active' && state !== 'now') ? `<button type="button" class="row-act gl-sn gl-tx-btn" data-gl-step-name="${i}">${esc(s.n)}</button>` : `<span class="gl-sn">${esc(s.n)}</span>`} <span class="gl-sm-t">${state === 'now' ? '지금' : state === 'done' ? '지남' : ''}${s.m ? (state === 'next' ? '' : ' · ') + esc(s.m) : ''}</span></div>`
         + `<div class="gl-dts">${s.d.map(x => `<button type="button" class="row-act gl-dt${x.a ? (daysLeft(x.b || x.a, today()) < 0 ? ' is-past' : '') : ' is-na'}" data-gl-date="${esc(x.key)}" aria-label="${esc(`${s.n} ${x.k} ${dateText(x, g)}`.replace(/\s+/g, ' '))}">${x.k ? `<span class="gl-k">${esc(x.k)}</span>` : ''}${esc(dateText(x, g))}${x.cal ? '<span class="gl-cal" title="일정에 있음" aria-label="일정에 있음">▣</span>' : ''}</button>`).join('')}</div></div></div>`;
     }).join('');
     return sec('단계', pick, `<div class="gl-box gl-tl">${body || emptyHtml('단계가 없어요')}</div>`, ' data-gl-sec="steps"');
   }
   function checkHtml(g) {
     const rows = g.body?.check || [], n = checkCount(g);
-    let html = '', last = null;
-    rows.forEach((c, i) => {
-      if (c.g !== last) { html += `<div class="gl-grp">${esc(c.g)}</div>`; last = c.g; }
-      html += `<div class="gl-ln"><span class="gl-tx">${esc(c.t)}</span><span class="ds-seg gl-s3" role="group" aria-label="${esc(c.t)}">${CHECK_STATES.map((t, s) => `<button type="button" class="ds-seg-btn gl-s3-${s}" data-gl-check="${i}.${s}" aria-pressed="${c.s === s}">${t}</button>`).join('')}</span></div>`;
-    });
+    // 묶음 차례는 늘 같고 같은 묶음은 한 번만(나중에 더하거나 묶음을 바꾼 줄도 제 묶음 아래). 칸 묶음은 공용 ⑤ 작은 판 그대로, 뜻 색만 data-seg-tone.
+    let html = '';
+    const has = new Set(rows.map(c => c.g));
+    for (const name of new Set([...CHECK_GROUPS.filter(x => has.has(x)), ...has])) {
+      html += `<div class="gl-grp">${esc(name)}</div>`;
+      rows.forEach((c, i) => { if (c.g === name) html += `<div class="gl-ln"><button type="button" class="row-act gl-tx gl-tx-btn" data-gl-check-edit="${i}">${esc(c.t)}</button><span class="ds-seg ds-seg-sm ds-seg-meta" role="group" aria-label="${esc(c.t)}">${CHECK_STATES.map((t, s) => `<button type="button" class="ds-seg-btn"${CHECK_TONES[s] ? ` data-seg-tone="${CHECK_TONES[s]}"` : ''} data-gl-check="${i}.${s}" aria-pressed="${c.s === s}">${t}</button>`).join('')}</span></div>`; });
+    }
     return sec(rows.length ? `점검 ${n.done}/${n.total}` : '점검', small('＋ 추가', 'data-gl-check-add'), rows.length ? `<div class="gl-box">${html}</div>` : '', ' data-gl-sec="check"');
   }
   function progHtml(g) {
@@ -195,7 +198,7 @@ export function mountGoals(el, rt = window.KPTURuntime) {
     if (shape.mocks) {
       const ms = g.body?.mocks || [];
       mock = `<div class="gl-sh gl-sub"><h3 class="gl-h">모의고사</h3><span class="gl-r">${small('＋ 점수', 'data-gl-mock')}</span></div><div class="gl-box">${ms.length
-        ? `<table class="gl-sc"><thead><tr><th>날짜</th>${shape.short.map(s => `<th>${esc(s)}</th>`).join('')}<th>평균</th></tr></thead><tbody>${ms.map(m => `<tr><td>${esc(mdLabel(m.d))}</td>${shape.short.map((_, j) => `<td>${m.s[j] ?? ''}</td>`).join('')}<td>${mockAvg(m)}</td></tr>`).join('')}</tbody></table>`
+        ? `<table class="gl-sc"><thead><tr><th>날짜</th>${shape.short.map(s => `<th>${esc(s)}</th>`).join('')}<th>평균</th></tr></thead><tbody>${ms.map((m, i) => `<tr><td><button type="button" class="row-act gl-dt" data-gl-mock-edit="${i}">${esc(mdLabel(m.d))}</button></td>${shape.short.map((_, j) => `<td>${m.s[j] ?? ''}</td>`).join('')}<td>${mockAvg(m)}</td></tr>`).join('')}</tbody></table>`
         : emptyHtml('아직 점수가 없어요')}</div>`;
     }
     return sec('진도', small('＋ 추가', 'data-gl-prog-add'), (rows.length ? `<div class="gl-box">${lines}${foot}</div>` : '') + mock, ' data-gl-sec="prog"');
@@ -206,9 +209,9 @@ export function mountGoals(el, rt = window.KPTURuntime) {
     const due = a => (a.due ? `${mdLabel(a.due)}${a.stage < 2 ? ` · ${ddLabel(a.due, today())}` : ''}` : '날짜 없음');
     const rows = apps.map((a, i) => `<button type="button" class="row-act gl-ap" data-gl-app="${i}"><span class="gl-ap-w gl-nm">${esc(a.co)}</span><span class="gl-ap-w">${esc(a.pos)}</span><span class="gl-ap-w">${esc(due(a))}</span><span class="gl-ap-w">${esc(stageName(a.stage))}</span><span class="gl-ap-w">${esc(a.next)}</span>`
       + `<span class="gl-ap-n"><span class="gl-a1"><span class="gl-nm">${esc(a.co)}</span><span class="gl-mt">${esc(a.pos)}</span></span><span class="gl-a2">${esc([stageName(a.stage), `마감 ${due(a)}`, a.next].filter(Boolean).join(' · '))}</span></span></button>`).join('');
-    const docRows = docs.map((d, i) => `<div class="gl-ln"><span class="gl-tx">${esc(d.n)}<small>${d.v}판${d.d ? ` · ${esc(mdLabel(d.d))}` : ''} · 낸 곳 ${d.used}</small></span>${small('＋ 새 판', `data-gl-doc="${i}"`)}</div>`).join('');
+    const docRows = docs.map((d, i) => `<div class="gl-ln"><button type="button" class="row-act gl-tx gl-tx-btn" data-gl-doc-edit="${i}">${esc(d.n)}<small>${d.v}판${d.d ? ` · ${esc(mdLabel(d.d))}` : ''} · 낸 곳 ${d.used}</small></button>${small('＋ 새 판', `data-gl-doc="${i}"`)}</div>`).join('');
     return sec(`지원한 곳 ${apps.length}`, small('＋ 추가', 'data-gl-app-add'), `<div class="gl-box gl-aps">${apps.length ? `<div class="gl-ap gl-ap-hd"><span>회사</span><span>자리</span><span>마감</span><span>지금 단계</span><span>다음 할 것</span></div>${rows}` : emptyHtml('아직 지원한 곳이 없어요')}</div>`, ' data-gl-sec="apps"')
-      + (docs.length ? sec('서류 판', '', `<div class="gl-box">${docRows}</div>`, ' data-gl-sec="docs"') : '');
+      + sec('서류 판', small('＋ 추가', 'data-gl-doc-add'), docs.length ? `<div class="gl-box">${docRows}</div>` : '', ' data-gl-sec="docs"');
   }
   function linksHtml(g) {
     const links = g.body?.links || [];
@@ -295,16 +298,25 @@ export function mountGoals(el, rt = window.KPTURuntime) {
       onSave: p => edit(g.id, b => B.appSave(b, i, {co: val(p, 'co'), pos: val(p, 'pos'), due: val(p, 'due'), stage: picked(p, 'stage'), next: val(p, 'next')})),
       onExtra: () => edit(g.id, b => B.appDrop(b, i), '삭제했어요')});
   }
-  function mockForm(g, trigger) {
-    const short = shapeOf(g.template, g.preset).short;
-    const html = field('날짜', `<input type="date" name="d" value="${esc(today())}">`) + `<div class="gl-sc5">${short.map((s, j) => `<label><span>${esc(s)}</span><input type="number" inputmode="numeric" min="0" max="100" name="s${j}"></label>`).join('')}</div>`;
-    openForm({id: 'goalMockSheet', label: '모의고사 점수', html, trigger, ready: p => isDay(val(p, 'd')) && short.every((_, j) => val(p, `s${j}`) !== ''),
-      onSave: p => edit(g.id, b => B.mockAdd(b, val(p, 'd'), short.map((_, j) => val(p, `s${j}`))), '점수를 넣었어요')});
+  function docForm(g, i, trigger) {
+    const d = i == null ? {n: '', v: 1, d: today(), used: 0} : g.body.docs[i];
+    const html = field('이름', `<input type="text" name="n" maxlength="40" value="${esc(d.n)}" autocomplete="off">`) + field('판', `<input type="number" inputmode="numeric" min="1" max="999" name="v" value="${d.v}">`)
+      + field('날짜', `<input type="date" name="d" value="${esc(d.d)}">`) + field('낸 곳', `<input type="number" inputmode="numeric" min="0" max="999" name="used" value="${d.used}">`);
+    openForm({id: 'goalDocSheet', label: i == null ? '서류 추가' : '서류', html, trigger, extra: i == null ? '' : '삭제', ready: p => !!val(p, 'n').trim(),
+      onSave: p => edit(g.id, b => B.docSave(b, i, {n: val(p, 'n'), v: val(p, 'v'), d: val(p, 'd'), used: val(p, 'used')})),
+      onExtra: () => edit(g.id, b => B.docDrop(b, i), '삭제했어요')});
+  }
+  function mockForm(g, i, trigger) {
+    const short = shapeOf(g.template, g.preset).short, m = i == null ? {d: today(), s: []} : g.body.mocks[i];
+    const html = field('날짜', `<input type="date" name="d" value="${esc(m.d)}">`) + `<div class="gl-sc5">${short.map((s, j) => `<label><span>${esc(s)}</span><input type="number" inputmode="numeric" min="0" max="100" name="s${j}" value="${m.s[j] ?? ''}"></label>`).join('')}</div>`;
+    openForm({id: 'goalMockSheet', label: '모의고사 점수', html, trigger, extra: i == null ? '' : '삭제', ready: p => isDay(val(p, 'd')) && short.every((_, j) => val(p, `s${j}`) !== ''),
+      onSave: p => { const s = short.map((_, j) => val(p, `s${j}`)); edit(g.id, b => (i == null ? B.mockAdd(b, val(p, 'd'), s) : B.mockSet(b, i, val(p, 'd'), s)), i == null ? '점수를 넣었어요' : ''); },
+      onExtra: () => edit(g.id, b => B.mockDrop(b, i), '삭제했어요')});
   }
   function progForm(g, i, trigger) {
     const x = i == null ? {n: '', u: '개', total: 10} : g.body.prog[i];
     const html = field('이름', `<input type="text" name="n" maxlength="40" value="${esc(x.n)}" autocomplete="off">`) + field('전체 양', `<input type="number" inputmode="numeric" min="1" max="99999" name="total" value="${x.total}">`) + field('단위', `<input type="text" name="u" maxlength="8" value="${esc(x.u)}" autocomplete="off">`);
-    openForm({id: 'goalProgSheet', label: i == null ? '진도 줄 추가' : '진도 줄', html, trigger, ready: p => !!val(p, 'n').trim() && Number(val(p, 'total')) >= 1,
+    openForm({id: 'goalProgSheet', label: i == null ? '진도 줄 추가' : '진도 줄', html, trigger, extra: i == null ? '' : '삭제', onExtra: () => edit(g.id, b => B.progDrop(b, i), '삭제했어요'), ready: p => !!val(p, 'n').trim() && Number(val(p, 'total')) >= 1,
       onSave: p => edit(g.id, b => (i == null ? B.progAdd(b, {n: val(p, 'n'), u: val(p, 'u'), total: val(p, 'total')}) : B.progSet(b, i, {n: val(p, 'n'), u: val(p, 'u'), total: val(p, 'total')})))});
   }
   // 날짜 판: 날짜(달력) 수정 · 비우기 · [일정으로](이미 있는 일정 창). 일정으로 보낸 날짜에만 달력 표시가 붙는다.
@@ -314,11 +326,13 @@ export function mountGoals(el, rt = window.KPTURuntime) {
     const choice = await askChoice(trigger, {text: `${name} · ${dateText(x, g)}`, choices: [
       {value: 'set', label: x.a ? '날짜 바꾸기' : '날짜 정하기'},
       ...(x.a ? [{value: 'end', label: x.b ? '끝 날 바꾸기' : '끝 날 더하기'}] : []),
+      ...(x.own && x.b ? [{value: 'noend', label: '끝 날 삭제'}] : []),
       ...(x.own ? [{value: 'clear', label: '내가 정한 날짜 삭제'}] : []),
       ...(x.a && !x.cal ? [{value: 'cal', label: '일정으로', note: '일정 창에서 저장해야 만들어져요'}] : []),
       ...(x.cal ? [{value: 'uncal', label: '일정 연결 끊기', note: '일정은 그대로 남아요'}] : [])]});
     if (choice === 'set') { const d = await askDate(trigger, {text: name, value: x.a || today()}); if (d) edit(g.id, b => B.date(b, key, d, x.b && x.b > d ? x.b : '')); }
     else if (choice === 'end') { const d = await askDate(trigger, {text: `${name} 끝 날`, value: x.b || x.a}); if (d && d > x.a) edit(g.id, b => B.date(b, key, x.a, d)); else if (d) fail('끝 날은 시작 날 뒤여야 해요'); }
+    else if (choice === 'noend') edit(g.id, b => B.date(b, key, x.a, ''), '끝 날을 삭제했어요');
     else if (choice === 'clear') edit(g.id, b => B.date(b, key, '', ''), '날짜를 삭제했어요');
     else if (choice === 'uncal') edit(g.id, b => B.cal(b, key, ''), '일정 연결을 끊었어요');
     else if (choice === 'cal') {
@@ -421,9 +435,10 @@ export function mountGoals(el, rt = window.KPTURuntime) {
     }
     else if (d.glNowEdit != null) {
       const i = n(d.glNowEdit), x = g.body.now[i];
-      const pick = await askChoice(t, {text: x.t, choices: [{value: 'edit', label: '수정'}, {value: 'due', label: x.due ? '기한 바꾸기' : '기한 정하기'}, ...(x.task ? [{value: 'untie', label: '할 일 연결 끊기', note: '할 일은 그대로 남아요'}] : []), {value: 'drop', label: '삭제'}]});
+      const pick = await askChoice(t, {text: x.t, choices: [{value: 'edit', label: '수정'}, {value: 'due', label: x.due ? '기한 바꾸기' : '기한 정하기'}, ...(x.due ? [{value: 'nodue', label: '기한 삭제'}] : []), ...(x.task ? [{value: 'untie', label: '할 일 연결 끊기', note: '할 일은 그대로 남아요'}] : []), {value: 'drop', label: '삭제'}]});
       if (pick === 'edit') { const v = await askText(t, {text: '지금 할 것', value: x.t, max: 200}); if (v != null) edit(g.id, b => B.nowEdit(b, i, v)); }
       else if (pick === 'due') { const v = await askDate(t, {text: '기한', value: x.due || today()}); if (v) edit(g.id, b => ({...b, now: b.now.map((y, j) => (j === i ? {...y, due: v} : y))})); }
+      else if (pick === 'nodue') edit(g.id, b => ({...b, now: b.now.map((y, j) => { if (j !== i) return y; const {due, ...rest} = y; return rest; })}), '기한을 삭제했어요');
       else if (pick === 'untie') edit(g.id, b => B.nowUntask(b, i), '할 일 연결을 끊었어요');
       else if (pick === 'drop') edit(g.id, b => B.nowDrop(b, i), '삭제했어요');
     }
@@ -436,20 +451,39 @@ export function mountGoals(el, rt = window.KPTURuntime) {
     }
     else if (t.matches('[data-gl-advance]')) edit(g.id, b => B.advance(b, stepsOf(g).length - 1), '다음 단계로 넘어갔어요');
     else if (t.matches('[data-gl-step-add]')) { const v = await askText(t, {text: '새 단계', max: 40}); if (v != null) edit(g.id, b => B.stepAdd(b, uid(), v)); }
-    else if (d.glStepName != null) { const i = n(d.glStepName), v = await askText(t, {text: '단계 이름', value: g.body.steps[i].n, max: 40}); if (v != null) edit(g.id, b => B.stepName(b, i, v)); }
+    else if (d.glStepName != null) {
+      // 틀이 준 단계는 이름·차례가 정해져 있어 '지금 단계로'만, 사람이 만든 단계는 이름 바꾸기·삭제까지.
+      const i = n(d.glStepName), own = !shapeOf(g.template, g.preset).steps, step = stepsOf(g)[i]; if (!step) return;
+      const pick = await askChoice(t, {text: step.n, choices: [...(i !== atOf(g) && g.status === 'active' ? [{value: 'now', label: '지금 단계로'}] : []), ...(own ? [{value: 'name', label: '이름 바꾸기'}, {value: 'drop', label: '삭제'}] : [])]});
+      if (pick === 'now') edit(g.id, b => B.stepAt(b, i), '지금 단계를 바꿨어요');
+      else if (pick === 'name') { const v = await askText(t, {text: '단계 이름', value: step.n, max: 40}); if (v != null) edit(g.id, b => B.stepName(b, i, v)); }
+      else if (pick === 'drop') edit(g.id, b => B.stepDrop(b, i), '삭제했어요');
+    }
     else if (d.glDate) void datePanel(g, d.glDate, t);
     else if (d.glCheck) { const [i, s] = d.glCheck.split('.').map(Number); edit(g.id, b => B.check(b, i, s)); }
     else if (t.matches('[data-gl-check-add]')) {
       const v = await askText(t, {text: '점검할 것', max: 200}); if (v == null || !v.trim()) return;
-      const grp = await askChoice(t, {text: '묶음', choices: ['서류', '돈', '신청', '그 밖'].map(x => ({value: x, label: x}))});
+      const grp = await askChoice(t, {text: '묶음', choices: CHECK_GROUPS.map(x => ({value: x, label: x}))});
       if (grp) edit(g.id, b => B.checkAdd(b, grp, v));
+    }
+    else if (d.glCheckEdit != null) {
+      const i = n(d.glCheckEdit), c = g.body.check[i];
+      const pick = await askChoice(t, {text: c.t, choices: [{value: 'edit', label: '수정'}, {value: 'group', label: '묶음 바꾸기'}, {value: 'drop', label: '삭제'}]});
+      if (pick === 'edit') { const v = await askText(t, {text: '점검할 것', value: c.t, max: 200}); if (v != null) edit(g.id, b => B.checkSet(b, i, {t: v})); }
+      else if (pick === 'group') { const v = await askChoice(t, {text: '묶음', choices: CHECK_GROUPS.filter(x => x !== c.g).map(x => ({value: x, label: x}))}); if (v) edit(g.id, b => B.checkSet(b, i, {g: v})); }
+      else if (pick === 'drop') edit(g.id, b => B.checkDrop(b, i), '삭제했어요');
     }
     else if (d.glProg) { const [i, by] = d.glProg.split('.').map(Number); edit(g.id, b => B.prog(b, i, by)); }
     else if (d.glProgEdit != null) progForm(g, n(d.glProgEdit), t);
     else if (t.matches('[data-gl-prog-add]')) progForm(g, null, t);
-    else if (t.matches('[data-gl-plan-to]')) { const v = await askDate(t, {text: '끝 날', value: g.body.plan?.to || today()}); if (v && v > today()) edit(g.id, b => B.planTo(b, v, today())); else if (v) fail('끝 날은 오늘 뒤여야 해요'); }
+    else if (t.matches('[data-gl-plan-to]')) {
+      if (g.body.plan?.to) { const pick = await askChoice(t, {text: `끝 날 ${mdLabel(g.body.plan.to)}`, choices: [{value: 'set', label: '끝 날 바꾸기'}, {value: 'drop', label: '끝 날 삭제'}]}); if (pick === 'drop') edit(g.id, b => B.planTo(b, '', today()), '끝 날을 삭제했어요'); if (pick !== 'set') return; }
+      const v = await askDate(t, {text: '끝 날', value: g.body.plan?.to || today()}); if (v && v > today()) edit(g.id, b => B.planTo(b, v, today())); else if (v) fail('끝 날은 오늘 뒤여야 해요'); }
     else if (t.matches('[data-gl-replan]')) { const before = g.body; edit(g.id, b => B.replan(b, today())); const next = goal(g.id)?.body; const p = pace(cur(), today()); if (p) say(`남은 ${p.weeks}주에 다시 나눴어요 · 한 주 ${p.perWeek}${p.unit}`, {undo: () => undoBody(g.id, before, next)}); }
-    else if (t.matches('[data-gl-mock]')) mockForm(g, t);
+    else if (t.matches('[data-gl-mock]')) mockForm(g, null, t);
+    else if (d.glMockEdit != null) mockForm(g, n(d.glMockEdit), t);
+    else if (d.glDocEdit != null) docForm(g, n(d.glDocEdit), t);
+    else if (t.matches('[data-gl-doc-add]')) docForm(g, null, t);
     else if (d.glApp != null) appForm(g, n(d.glApp), t);
     else if (t.matches('[data-gl-app-add]')) appForm(g, null, t);
     else if (d.glDoc != null) edit(g.id, b => B.docBump(b, n(d.glDoc), today()), '새 판으로 올렸어요');

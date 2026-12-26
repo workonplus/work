@@ -253,6 +253,11 @@
 .lc-d:has(.lc-pic) .lc-n{ left:1px; padding:0 3px; border-radius:var(--ds-radius-control); background:color-mix(in srgb,var(--kptu-surface) 78%,transparent); }
 .lc-pic{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background:var(--lo-bg); }
 .lc-pic .lo-flat,.has-worn .lc-pic .lo-flat{ height:100%; aspect-ratio:auto; }
+.lc-pic[data-lc-day-shot]{ background:var(--kptu-surface-subtle); }
+.lc-pic .lw-photo img{ object-fit:contain; } /* 옷차림은 위아래가 다 보여야 알아본다: 자르지 않고, 남는 자리는 칸 바탕 */
+.lc-back{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; opacity:0; background:var(--lo-bg); } /* 사진 뒤의 코디 그림: 사진을 못 읽었을 때만 */
+.lc-pic:has(.diary-photo[data-state="link"],img[data-lost]) > .lc-back{ opacity:1; }
+.lc-pic:has(> .lc-back):has(.diary-photo[data-state="link"],img[data-lost]) > .lw-photo{ visibility:hidden; }
 .lc-more{ position:absolute; right:1px; bottom:1px; z-index:1; min-width:1.4em; border-radius:var(--ds-tag-radius); background:var(--kptu-ink); color:var(--kptu-surface); font-style:normal; line-height:1.4; text-align:center; }
 .lc-dot{ position:absolute; right:4px; top:4px; z-index:1; width:.5em; height:.5em; border-radius:50%; background:var(--kptu-primary); box-shadow:0 0 0 1.5px var(--kptu-surface); } /* 옷을 아직 고르지 않은 기록 */
 .lc-look{ position:absolute; inset:0; display:grid; place-items:center; color:var(--kptu-faint); } /* 데일리룩 사진이 있는데 아직 적지 않은 날(요청 5215번) */
@@ -270,6 +275,7 @@
 .lc-day-acts{ display:flex; align-items:center; gap:var(--ds-gap-pane); min-height:var(--ds-bar-touch); }
 #appView .lc-day-acts button.row-act{ flex:none; color:var(--kptu-ink); font-size:var(--ds-text-button); font-weight:var(--ds-weight-medium); white-space:nowrap; }
 @media (prefers-color-scheme:dark){ .lc-grid,.lc-pics{ --lo-bg:color-mix(in srgb,var(--kptu-ink) 68%,var(--kptu-surface)); } }
+@media (min-width:761px){ .lc{ --ds-wear-cal-row:var(--ds-wear-cal-row-wide); } } /* 넓은 칸(130px쯤)에서도 세로 사진이 알아보일 만큼 */
 @media (min-width:1100px){ #lifeWornSheet.bottom-sheet{ max-height:calc(100dvh - 48px); } }
 .lc-date{ flex:1; min-width:0; }
 .lc-date input[type="date"]{ box-sizing:border-box; width:9.5em; height:var(--ds-compact-height); min-height:0; margin:0; font-size:var(--ds-text-row); }

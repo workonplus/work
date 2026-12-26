@@ -59,6 +59,28 @@ for (const [w, h] of [[1280, 900], [412, 915], [360, 780], [344, 882]]) {
   });
 }
 
+// 이슈 #5215: 산 이름 칸이 344에서 65px이라 '설악산 대청봉'이 잘렸다. 좁은 폭은 이름이 한 줄, 시간·[삭제]는 그 아래 한 줄.
+const wide = el => el.evaluate(e => { const s = getComputedStyle(e), c = document.createElement('canvas').getContext('2d'); c.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`; return e.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) - 20 - c.measureText(e.value).width; }); // 20 = 목록 화살표 자리
+for (const [w, h] of [[1280, 900], [412, 915], [360, 780], [344, 882]]) {
+  test(`${w}: 산 이름 '설악산 대청봉'이 잘리지 않고, 왕복 시간·[삭제]가 한 줄에 놓인다 — 홈 칸과 세부 달력 칸`, async ({ page }) => {
+    const f = await boot(page, w, h, [H('h1', TODAY, '설악산 대청봉', 12000)]);
+    const check = async row => {
+      const name = row.locator('[data-ex-mountain]'), time = row.locator('[data-ex-time]'), del = row.locator('[data-ex-trash]');
+      await expect(name).toHaveValue('설악산 대청봉');
+      expect(await wide(name)).toBeGreaterThanOrEqual(0);
+      const [n, t, d, r] = await Promise.all([name, time, del, row].map(x => laidOutBox(x))), mid = b => b.y + b.height / 2;
+      expect(Math.abs(mid(t) - mid(d))).toBeLessThanOrEqual(3); // 시간과 [삭제]는 한 줄
+      if (w <= 412) { expect(n.width).toBeGreaterThan(r.width * .9); expect(n.y + n.height).toBeLessThanOrEqual(t.y + 1); }
+      for (const b of [n, t, d]) expect(b.x + b.width).toBeLessThanOrEqual(w);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    };
+    await chip(page).click(); await check(panel(page).locator('[data-ex-run="h1"]'));
+    const item = await gotoRepeatDetail(await openSheet(page), 'r');
+    await item.locator(`[data-repeat-day="${TODAY}"]`).click(); await check(item.locator('[data-ex-run="h1"]'));
+    expect(f.errors).toEqual([]);
+  });
+}
+
 test('412: 전에 적은 산은 목록에서 고른다 — 12주보다 앞선 산도, 최근 순으로 한 번씩, 읽기는 한 번', async ({ page }) => {
   const f = await boot(page, 412, 915, [H('p0', '2025-05-01', '옛가상봉', 7200), H('p1', '2026-09-20', '모의산', 7200), H('p2', '2026-10-03', '가상산', 7200), H('p3', '2026-10-04', '모의산', 7200)]);
   await chip(page).click();

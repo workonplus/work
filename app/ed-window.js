@@ -26,7 +26,9 @@
 //   auto — 습관 근력 운동 내용(habit-note.js): 쓰는 대로 저장한다. 멈추면 save.run을 부르고(한 번에 하나씩 차례로), 닫을 때는 묻지 않고 남은 글까지 저장한다.
 //          아래 줄에 [취소]가 없다. onClose의 done = 마지막 저장이 끝나는 약속({ok, value, text}) — 창이 닫힌 뒤라 저장 못 한 것은 여는 곳이 알린다.
 //          올라가는 사진이 있으면 글부터 저장하고, 창 뒤에서 다 올린 다음 한 번 더 저장한 뒤 끝난다.
-//   remove — {aria}: 아래 줄 왼쪽 [삭제]. 누르면 저장하지 않고 닫고 onClose({removed: true})로 알린다(지우기는 여는 곳의 일).
+//   finish({removed}) — auto: 창이 닫히는 순간 한 번 부른다. 여는 곳이 창 안에서 하던 저장(넣는 중인 운동)의 약속을 돌려주면, 창은 바로 닫히고 뒤에서 그것을 기다려
+//          그동안 글에 들어온 것까지 한 번 더 저장한 뒤 done이 끝난다. 그때까지 글은 handle.late(닫힌 창의 편집기)로 고친다.
+//   remove — {aria}: 아래 줄 왼쪽 [삭제]. 누르면 남은 글까지 저장하고(되돌리면 지우기 바로 전 글) onClose({removed: true})로 알린다(지우기는 여는 곳의 일).
 //   spot — where to start (read-spot.js: the cursor and the scroll go to these letters); onClose gives back the place the cursor was at.
 //   onClose({saved, changed, value, text, spot}) — when it closes (not when silent): saved = the last save is still the latest, changed = there
 //                  are edits not saved, value/text = what was written, so the opener can keep an unsaved draft in this tab's memory.
@@ -114,7 +116,7 @@ function closeChoices() {
 }
 
 export function openEdWindow({title = '크게 쓰기', doc = null, text = '', convert = null, save = null, limit = 0, textOnly = false, draft = false, keepOpen = false, saveUnchanged = false,
-  placeholder = '', label = '본문', head: headNode = null, foot = null, dirty = null, photos = null, files = null, onFiles = null, shortcuts = false, blocks = null, noteLinks = null, calendar = false, tasks = null, forms = null, spot = null, keep = null, resume = null, auto = false, remove = null, onClose = () => {}} = {}) {
+  placeholder = '', label = '본문', head: headNode = null, foot = null, dirty = null, photos = null, files = null, onFiles = null, shortcuts = false, blocks = null, noteLinks = null, calendar = false, tasks = null, forms = null, spot = null, keep = null, resume = null, auto = false, finish = null, remove = null, onClose = () => {}} = {}) {
   // One big window at a time: this one is replaced when another opens.
   current?.close({silent: true});
   if (bigWindowOpen()) return null;
@@ -217,37 +219,35 @@ export function openEdWindow({title = '크게 쓰기', doc = null, text = '', co
 
   // ── 쓰는 대로 저장(auto) ──
   const AUTO_MS = 900;
-  let autoTimer = 0, autoLine = Promise.resolve(true), autoEditor = null;
+  let autoTimer = 0, autoLine = Promise.resolve(true), autoEditor = null, owed = false; // owed: 글은 그대로인데 다시 적어야 하는 것(saveNow)을 아직 저장하지 못했다
   const autoSay = (word, bad = '') => { if (closed) return; autoSaid.textContent = word; status.textContent = bad; };
   function autoTouched() { if (closed) return; clearTimeout(autoTimer); autoTimer = setTimeout(() => void autoSave(), AUTO_MS); }
   // 앞 저장이 끝난 뒤 그때의 글로 저장한다(차례가 바뀌지 않게). 바뀐 것이 없으면 아무것도 쓰지 않는다. 돌려줌: 저장된 글이 화면의 글과 같은가.
-  function autoSave({last = false} = {}) {
+  function autoSave({last = false, force = false} = {}) {
     clearTimeout(autoTimer);
     return autoLine = autoLine.then(async () => {
       if (!autoEditor) return true;
       const value = autoEditor.getValue();
-      if (!isChanged(baseValue(), value)) return true;
+      if (force) owed = true;
+      if (!owed && !isChanged(baseValue(), value)) return true;
       const prep = prepareSave({value, limit: typeof limit === 'function' ? limit() : limit});
       if (!prep.ok) { autoSay('', prep.message); return false; }
       autoSay('저장 중…', status.textContent);
       let result;
       try { result = await save.run({value: prep.value, text: prep.text, last}); } catch (error) { result = {ok: false, message: error?.message}; }
       if (!result?.ok) { autoSay('', result?.message || '저장하지 못했어요. 다시 눌러 주세요.'); return false; }
-      baseline = JSON.stringify(value); savedOnce = true; autoSay(result.message ?? '저장했어요');
+      baseline = JSON.stringify(value); savedOnce = true; owed = false; autoSay(result.message ?? '저장했어요');
       return true;
     });
   }
-  // 창을 닫은 뒤: 남은 글 저장 → 올라가던 사진을 기다려 한 번 더 → 편집기를 치운다.
-  async function autoFinish(removed) {
+  // 창을 닫은 뒤: 남은 글 저장 → 여는 곳이 하던 저장(work)과 올라가던 사진을 기다려 한 번 더 → 편집기를 치운다. 지우는 창은 사진을 기다리지 않는다.
+  async function autoFinish(removed, work) {
     const ed = autoEditor;
-    let ok = true, value = ed.getValue();
+    let ok = true, value;
     try {
-      if (removed) { baseline = JSON.stringify(value); await autoLine; }
-      else {
-        ok = await autoSave({last: true});
-        if (ed.pendingCount?.()) { await ed.photosSettled(); value = ed.getValue(); ok = await autoSave({last: true}); }
-      }
-    } finally { autoEditor = null; ed.destroy(); }
+      ok = await autoSave({last: true});
+      if (work || (!removed && ed.pendingCount?.())) { await work; if (!removed && ed.pendingCount?.()) await ed.photosSettled(); ok = await autoSave({last: true}); }
+    } finally { value = ed.getValue(); autoEditor = null; ed.destroy(); }
     return {ok, value, text: toPlain(value)};
   }
   const onHidden = () => { if (auto && document.visibilityState === 'hidden') void autoSave(); };
@@ -386,11 +386,12 @@ export function openEdWindow({title = '크게 쓰기', doc = null, text = '', co
     if (!asking && closeSheet && current === handle) closeSheet.dismiss();
     const value = now(), mine = own(), result = {saved: (saved || savedOnce) && !isChanged(baseValue(), value) && !mine, changed: (isChanged(baseValue(), value) && !!editor) || mine, back, saving: saving && !saved, left, value, text: toPlain(value), spot: editor?.caretSpot() || null};
     if (boxLayer) { const layer = boxLayer; boxLayer = null; layer.close(); }
+    const work = auto ? finish?.({removed}) || null : null;
     shell.classList.add('hidden'); shell.setAttribute('aria-hidden', 'true');
     window.KPTUA11y?.dialog.deactivate?.(shell, {restoreFocus: false});
     document.documentElement.classList.remove('ed-window-open');
     if (current === handle) current = null;
-    if (auto) { document.removeEventListener('visibilitychange', onHidden); Object.assign(result, {leaving, removed, silent, done: autoEditor ? autoFinish(removed) : Promise.resolve({ok: true})}); }
+    if (auto) { document.removeEventListener('visibilitychange', onHidden); Object.assign(result, {leaving, removed, silent, done: autoEditor ? autoFinish(removed, work) : Promise.resolve({ok: true})}); }
     else editor?.destroy();
     editor = null;
     // Let mobile-modal-history see the hidden state (and step back) before the node goes.
@@ -402,7 +403,8 @@ export function openEdWindow({title = '크게 쓰기', doc = null, text = '', co
 
   const handle = {
     close, say, prior, exportAs, closeChoice,
-    get changed() { return changed(); }, get closed() { return closed; }, get editor() { return editor; }, get element() { return shell; },
+    saveNow: () => autoSave({force: true}), // auto: 글은 그대로인데 글자가 달라졌을 때(넣은 운동을 고침)
+    get changed() { return changed(); }, get closed() { return closed; }, get editor() { return editor; }, get late() { return editor || autoEditor; }, get element() { return shell; },
     ready: null,
   };
 

@@ -157,7 +157,7 @@ test('옮긴 화면은 공용 부품을 쓴다', () => {
     'google-tasks.js', 'workplace-detail.js', 'quick-links.js', 'arsenal.js', 'team.js', 'meeting-round-detail.js', 'calendar-day-items.js', 'forget-list.js' /* S52-20: 정리함 목록의 기다림·없음은 한 목록(forget-list.js)이 그린다 */,
     // 2차
     'data-freshness.js', 'global-search.js', 'calendar-list-view.js', 'calendar-interactions-v2.js', 'calendar-plus.js', 'project-system-v3.js',
-    'basket-manual-link.js', 'business-area-fields.js', 'home-quick.js',
+    'basket-manual-link.js', 'business-area-fields.js', /* home-quick.js: TASK-넣자마자보임으로 기다리는 칸이 없어졌다 */
     'journal-hwpx.js', 'journal-weekly.js', 'photo-share.js', 'telegram-feed.js', 'diary.js']) {
     assert.match(read(rel), /from '\.\/wait-state\.js';/, rel);
   }

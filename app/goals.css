@@ -2,7 +2,7 @@
    글자 크기·단추 높이는 기준값(--ds-*)만. 빨강 없음(늦어도 탓하지 않음): 지난 날짜는 흐린 글자, '하는 중'은 누런빛, '됨'은 초록빛. */
 #appView #goalsView{ box-sizing:border-box; min-width:0; min-height:70dvh; } /* 빈 칸도 어디서나 좌우로 밀 수 있게(생활 다른 칸과 같음) */
 #appView #goalsView .life-body{ padding:0 0 var(--ds-bar-touch); }
-.gl{ --gl-ok-ink:var(--ds-goal-ok-ink); --gl-ok-bg:var(--ds-goal-ok-bg); --gl-mid-ink:var(--ds-goal-over-ink); --gl-mid-bg:var(--ds-goal-over-bg); }
+.gl{ --gl-ok-ink:var(--ds-goal-ok-ink); --gl-ok-bg:var(--ds-goal-ok-bg); }
 .gl .lw-list{ padding:0 var(--ds-gap-bar); box-sizing:border-box; }
 .gl-head{ display:flex; align-items:center; justify-content:flex-end; min-height:var(--ds-bar-touch); }
 #appView .gl .gl-add{ flex:none; color:var(--kptu-ink); font-size:var(--ds-text-button); font-weight:var(--ds-weight-medium); white-space:nowrap; }
@@ -72,15 +72,8 @@
 #appView .gl .gl-dt.is-na,#appView .gl .gl-dt.is-past{ color:var(--kptu-faint); }
 .gl-cal{ color:var(--kptu-muted); }
 
-/* 점검: 세 칸 단추(붙은 네모) */
+/* 점검: 칸 묶음 모양은 공용 ⑤ 보기 바꾸기 작은 판(.ds-seg-sm, ui-standard.css) 그대로 — 여기서 높이·테두리·바탕을 다시 쓰지 않는다. */
 .gl-grp{ padding:5px 10px 3px; font-size:var(--ds-tab-text); color:var(--kptu-faint); background:var(--kptu-surface-subtle); }
-.gl-s3{ flex:none; display:inline-flex; border:var(--ds-line-width) solid var(--kptu-border-strong); border-radius:6px; overflow:hidden; }
-#appView .gl .gl-s3{ gap:0; padding:0; background:none; border:var(--ds-line-width) solid var(--kptu-border-strong); border-radius:6px; overflow:hidden; }
-#appView .gl .gl-s3 > *{ flex:none; min-width:0; height:var(--ds-chip-row-height); min-height:var(--ds-chip-row-height); padding:0 6px; border:0; border-radius:0; box-shadow:none; background:none; color:var(--kptu-faint); font-size:var(--ds-text-meta); font-weight:var(--ds-weight-regular); white-space:nowrap; }
-#appView .gl .gl-s3 > * + *{ border-left:var(--ds-line-width) solid var(--kptu-border-strong); }
-#appView .gl .gl-s3 > [aria-pressed=true]{ color:var(--ds-pick-ink); background:var(--ds-pick-bg); font-weight:var(--ds-weight-medium); }
-#appView .gl .gl-s3 > .gl-s3-1[aria-pressed=true]{ color:var(--gl-mid-ink); background:var(--gl-mid-bg); }
-#appView .gl .gl-s3 > .gl-s3-2[aria-pressed=true]{ color:var(--gl-ok-ink); background:var(--gl-ok-bg); }
 
 /* 진도 */
 #appView .gl .gl-pn{ flex:1 1 90px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--ds-text-row); }
@@ -94,6 +87,7 @@
 .gl-sc th,.gl-sc td{ padding:5px 4px; text-align:right; border-top:var(--ds-line-width) solid var(--kptu-border); white-space:nowrap; }
 .gl-sc th{ font-weight:var(--ds-weight-regular); color:var(--kptu-faint); border-top:0; }
 .gl-sc th:first-child,.gl-sc td:first-child{ text-align:left; padding-left:10px; }
+.gl-sc td:first-child:has(> button){ padding-top:0; padding-bottom:0; }
 .gl-sc th:last-child,.gl-sc td:last-child{ padding-right:10px; }
 
 /* 지원한 곳: 폰은 두 줄, 1100px부터 표 */

@@ -117,3 +117,23 @@ html .modal.ed-window .edw-title-row button[data-edw-target] { max-width:min(14e
 .nq-foot { display:flex; align-items:center; justify-content:flex-end; gap:6px; }
 .nq-foot .nq-big { margin-right:auto; }
 .note-quick [hidden] { display:none; }
+
+/* 근력 운동 내용 창의 [운동 넣기](habit-sets.js): 도구 줄 바로 아래 한 줄, 누르면 그 자리에 작은 폼. 폰 자판이 올라와도 위에 있어 가리지 않는다. */
+.hs { padding:4px 12px; border-bottom:var(--ds-line-width) solid var(--ds-line); background:var(--kptu-surface); font-size:var(--ds-text-row); }
+.hs-form { display:flex; flex-direction:column; gap:6px; margin:0; }
+.hs-top, .hs-names, .hs-set, .hs-acts, .hs-f { display:flex; align-items:center; gap:6px; min-width:0; }
+.hs-names { overflow-x:auto; scrollbar-width:none; }
+.hs-names > * { flex:none; }
+.hs-hint { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--ds-text-meta); color:var(--kptu-muted); }
+.hs-sets { display:flex; flex-direction:column; gap:4px; max-height:min(32dvh, 220px); overflow-y:auto; }
+.hs-n { flex:none; width:1.6em; text-align:right; color:var(--kptu-muted); font-variant-numeric:tabular-nums; }
+.hs-gap { flex:1; }
+.hs-err { margin:0; font-size:var(--ds-text-meta); color:var(--kptu-danger, var(--kptu-ink)); }
+.hs-err:empty { display:none; }
+html .modal.ed-window .hs label.hs-f { display:flex; flex-direction:row; align-items:center; gap:4px; width:auto; margin:0; padding:0; font-size:var(--ds-text-meta); color:var(--kptu-muted); }
+html .modal.ed-window .hs input { box-sizing:border-box; height:var(--ds-compact-height); min-height:0; margin:0; padding:0 6px; font-size:var(--ds-habit-input-text); }
+html .modal.ed-window .hs input.hs-name { flex:1 1 9em; width:9em; min-width:0; max-width:16em; }
+html .modal.ed-window .hs .hs-f input { width:3.6em; text-align:right; }
+.ed-input .ed-embed.hs-line:not([data-embed-kind]) { display:flex; align-items:center; gap:6px; min-height:var(--ds-compact-height-sm); margin:0; padding:0; border:0; }
+.ed-input .hs-line button.hs-open { font-size:inherit; color:var(--kptu-ink); white-space:normal; text-align:left; padding:0; }
+.ed-input .hs-line .hs-open b { font-weight:var(--ds-weight-strong); }

@@ -63,7 +63,7 @@ export function createExercise(ctx) {
   function runRow({id = '', sport, dist = '', time = '', mountain = ''}, listId = '') {
     const pace = paceText(sport, parseDistance(sport, dist) || 0, parseTime(sport, time) || 0), hike = sport === 'hike';
     const seg = `<span class="ds-seg ds-seg-sm ds-seg-meta" role="group" aria-label="종류">${SPORTS.map(s => `<button type="button" class="ds-seg-btn" data-ex-sport="${s.id}" aria-pressed="${sport === s.id}">${s.name}</button>`).join('')}</span>`;
-    return `<div class="hrp-run" ${id ? `data-ex-run="${esc(id)}"` : 'data-ex-run-draft'}>${seg}`
+    return `<div class="hrp-run"${hike ? ' data-hike' : ''} ${id ? `data-ex-run="${esc(id)}"` : 'data-ex-run-draft'}>${seg}`
       + (hike ? `<input type="text" class="hrp-memo" data-ex-mountain list="${esc(listId)}" autocomplete="off" maxlength="30" value="${esc(mountain)}" placeholder="산 이름" aria-label="산 이름">`
         + `<label class="hrp-f"><span>왕복</span><input type="text" inputmode="numeric" class="hrp-time" data-ex-time value="${esc(time)}" placeholder="시:분" aria-label="왕복 시간(시:분)"></label>`
         : `<label class="hrp-f"><input type="number" inputmode="decimal" step="any" min="0" data-ex-dist value="${esc(dist)}" aria-label="거리(${sport === 'swim' ? 'm' : 'km'})"><span>${sport === 'swim' ? 'm' : 'km'}</span></label>`

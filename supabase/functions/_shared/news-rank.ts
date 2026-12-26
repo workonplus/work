@@ -19,6 +19,7 @@
 //   beat "tech"(AI 코딩)·"football"(축구 전술)은 그 주제만 쓰는 블로그·뉴스레터라 거르지 않고 받는다(위 늘 빼는 규칙의 '스포츠·축구·IT'는 종합지용).
 //   등급은 3(노동·사회 글 뒤 — 하루 목록에서 언론 기사를 밀어내지 않게), 분야 칸은 비운다(다섯 분야 밖 — DB 검사 app_news_articles_news_field_check 그대로).
 //   하루에 받는 수는 매체마다 카탈로그 daily로 막는다(news-feed runMedia — 양이 많은 피드가 하루 목록을 덮지 않게, 외국어 제목 번역도 그만큼만).
+import { isStyleRead } from "./style-read.ts";
 import type { NewsSource } from "./news-catalog.ts";
 
 export type NewsSection = "society" | "politics" | "economy" | "mixed" | "opinion";
@@ -63,7 +64,7 @@ const OPINION_HINT = /(사설|칼럼|오피니언|논설|기고|opinion|column|e
 const OFF_FIELD_HINT = /(국제|세계|해외|문화|생활|라이프|여행|건강|의학|과학|테크|자동차|게임|(^|[^a-z])(it|world|international|global|culture|living|life|lifestyle|travel|health|science|tech|tech_it|future|auto|cars?|games?)([^a-z]|$))/i;
 
 export type RankInput = {
-  source: Pick<NewsSource, "beat" | "sections" | "mixedAs" | "lists">;
+  source: Pick<NewsSource, "beat" | "sections" | "mixedAs" | "lists" | "only">;
   list: string; // 이 글이 나온 피드 주소(source.lists 가운데 하나)
   title: string;
   summary?: string | null;
@@ -102,6 +103,8 @@ function guessSection(category: string, path: string, fallback: Exclude<NewsSect
 // 받을 글이면 { rank, field }, 받지 않으면 null. 거르기·등급·분야를 한 번에 정한다(같은 규칙 한 곳). field null = 분야 칸 비움(주제 묶음).
 export function newsPick(input: RankInput): { rank: NewsRank; field: NewsField | null } | null {
   if (input.source.beat === "labor") return { rank: RANK_LABOR, field: "labor" };
+  // 옷차림 매체(only: "style")는 입는 법·옷 이야기 글만. 할인·상품 소식·화장품 글은 받지 않는다(style-read.ts 한 곳).
+  if (input.source.only === "style" && !isStyleRead(input)) return null;
   if (input.source.beat === "tech" || input.source.beat === "football" || input.source.beat === "leisure") return { rank: RANK_RELATED, field: null };
   const title = String(input.title ?? "");
   const text = `${title}\n${input.summary ?? ""}`;

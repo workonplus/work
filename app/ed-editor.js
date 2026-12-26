@@ -2622,6 +2622,7 @@ export async function createDocEditor({host, value = null, onChange = null, labe
   function embedView(node, getPos = () => undefined) {
     const dom = document.createElement('div');
     dom.className = 'ed-embed'; dom.contentEditable = 'false';
+    const own = noteLinks?.own?.[node.attrs.kind]; if (own) return own(node); // 여는 곳이 스스로 그리는 종류(근력 운동 내용 창의 운동 한 줄, habit-sets.js)
     const ctx = noteLinks?.embeds || null;
     if (!ctx) {
       const name = document.createElement('span'); name.className = 'ed-embed-name'; name.textContent = '넣은 기록';
