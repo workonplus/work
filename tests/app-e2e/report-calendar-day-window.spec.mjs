@@ -10,6 +10,9 @@ test.use({timezoneId: 'Asia/Seoul'});
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
 const ID = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const now = () => new Date().toISOString();
+// 화면 시계를 이때(2026-10-06 화 10:00 KST)로 굳히고 '오늘'도 여기서 센다 — 실제 날짜를 쓰면 시험 도중 자정(KST·UTC)을 넘길 때 자료의 오늘과 화면의 오늘이 갈린다.
+const PAGE_NOW = '2026-10-06T01:00:00Z';
+test.beforeEach(async ({page}) => { await page.clock.setFixedTime(new Date(PAGE_NOW)); });
 const seoulKey = d => new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Seoul'}).format(d);
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 // 이번 달의 날: 8일 = 6건('+3'), 9일 = 4건('+n' 없음), 10일 = 5건('+2'), 22일 = 0건(끌어 놓을 칸).
@@ -17,7 +20,7 @@ const SIX = 8, FOUR = 9, FIVE = 10, EMPTY = 22;
 const TIMES = ['09:00', '10:30', '13:00', '14:00', '16:30', '19:00'];
 
 function makeState() {
-  const [y, mo] = seoulKey(new Date()).split('-').map(Number);
+  const [y, mo] = seoulKey(new Date(PAGE_NOW)).split('-').map(Number);
   const key = day => `${y}-${String(mo).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
   const meeting = (n, title, day, time) => ({id: ID(n), workspace_id: 'workspace-1', title, series_name: title, round_no: null, meeting_at: new Date(`${key(day)}T${time}:00+09:00`).toISOString(), activity_kind: 'meeting', created_by: 'user-1', notes: '', decisions: '', transcript_text: '원문'});
   const meetings = [];

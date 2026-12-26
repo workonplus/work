@@ -430,6 +430,7 @@ test('tg bot event sheet: attached or single title org, ledger rows of the owner
    await age();
    const turned=await put('change','가상 2차 협의 결렬',{date:day(-60),turn:'collapsed',s2:true});await tie(turned,ledgerOrg);
    const veryOld=await put('event','아주 옛 타결',{date:day(-400),turn:'settled'});await tie(veryOld,ledgerOrg);
+   const lastDay=day(-1); // 넣은 날을 그대로 기대값으로(그 뒤 자정을 넘겨도 같다)
    for(const [n,d] of [['경과 가',-1],['경과 나',-2],['경과 다',-3],['경과 라',-4],['경과 마',-5]])await tie(await put(n==='경과 나'?'decision':'event',n,{date:day(d)}),ledgerOrg);
    await tie(await put('event','앞날의 일',{date:day(3)}),ledgerOrg);
    await tie(await put('event','폐기한 경과',{date:day(-1),validity:'retired'}),ledgerOrg);
@@ -438,10 +439,10 @@ test('tg bot event sheet: attached or single title org, ledger rows of the owner
    await put('event','조직 없는 경과',{date:day(-1)});
    let r=await sheet({title:'가상지부 실무협의'});
    assert.deepEqual(titles(r.past),['경과 가','경과 나','경과 다','경과 라','가상 2차 협의 결렬'],'최근 90일의 바뀐 일은 다섯 줄 안에 꼭 든다. 옛 타결은 밀어내지 않는다');
-   assert.deepEqual([r.past[4].turn,r.past[4].internal,r.past[4].call],['collapsed',true,false]);assert.equal(r.past[1].kind,'decision');assert.equal(r.past[0].date,day(-1));
+   assert.deepEqual([r.past[4].turn,r.past[4].internal,r.past[4].call],['collapsed',true,false]);assert.equal(r.past[1].kind,'decision');assert.equal(r.past[0].date,lastDay);
 
    // 약속: 처음 약속 → 기한을 미룬 새 약속(대체) → 지금 약속. 원문 셋 = 3번. 같은 원문 두 줄은 한 번.
-   const p3=await put('commitment','가상 인력 충원안 제출',{due:day(-2)}),p2=await put('commitment','가상 인력 충원안 제출(옛)',{due:day(-20),by:p3}),p1=await put('commitment','가상 인력 충원안 제출(처음)',{due:day(-40),by:p2});
+   const dueDay=day(-2),p3=await put('commitment','가상 인력 충원안 제출',{due:dueDay}),p2=await put('commitment','가상 인력 충원안 제출(옛)',{due:day(-20),by:p3}),p1=await put('commitment','가상 인력 충원안 제출(처음)',{due:day(-40),by:p2});
    for(const p of [p1,p2,p3])await tie(p,ledgerOrg);
    await from(p1,s1);await from(p2,s2);await from(p3,s2);await from(p3,call,'가상 위치 1');await from(p3,call,'가상 위치 2');
    await tie(await put('commitment','아직 기한 전',{due:day(5)}),ledgerOrg);await tie(await put('commitment','지킨 약속',{due:day(-3),status:'fulfilled'}),ledgerOrg);
@@ -455,7 +456,7 @@ test('tg bot event sheet: attached or single title org, ledger rows of the owner
    await pool.query(`insert into public.app_record_links(workspace_id,organization_id,google_task_id,status) values ($1,$2,'gt1','confirmed'),($1,$2,'gt2','suggested'),($1,$3,'gt3','confirmed'),($4,$2,'gt4','confirmed')`,[WS_A,ORG_A,O2,WS_B]);
    r=await sheet({title:'가상지부 실무협의'});
    assert.deepEqual(titles(r.promises),['가상 인력 충원안 제출','어긴 약속']);assert.equal(r.promise_count,2);
-   assert.deepEqual(r.promises[0],{title:'가상 인력 충원안 제출',who:'가상회사',due:day(-2),times:3,call:true,internal:false,check:false});
+   assert.deepEqual(r.promises[0],{title:'가상 인력 충원안 제출',who:'가상회사',due:dueDay,times:3,call:true,internal:false,check:false});
    assert.equal(r.promises[1].times,1,'원문이 없어도 한 번');assert.equal(r.promises[1].check,true);
    assert.deepEqual(r.evidence,[{title:'시설 12곳 중 5곳이 1인 근무',date:'2026-11-01',precision:'month',source:'업무일지',call:false,internal:false,check:false}]);
    assert.deepEqual(r.task_ids,['gt1']);assert.deepEqual([...r.task_words].sort(),['가 지부','가상지부','가상회사'],'짧은 상대 이름(회사)은 찾는 말에 넣지 않는다');
@@ -477,16 +478,16 @@ test('tg bot event sheet: attached or single title org, ledger rows of the owner
    const O5='21000000-0000-4000-8000-0000000000d7';
    await pool.query(`insert into public.app_suborganizations select (jsonb_populate_record(o,jsonb_build_object('id',$1::text,'name','다솜지부','aliases','[]'::jsonb))).* from public.app_suborganizations o where o.id=$2`,[O5,ORG_A]);
    const g=await ins(OWNER,'app_ledger_organizations',{workspace_id:WS_A,name:'다솜지부',suborganization_id:O5}),ev=await put('event','다솜 협의',{date:day(-20)});await tie(ev,g);
-   const p=await put('commitment','사건으로만 아는 약속',{due:day(-7)});await ins(OWNER,'app_ledger_links',{workspace_id:WS_A,record_id:p,target_record_id:ev,relation:'belongs_to'});await from(p,s1);
+   const due=day(-7),p=await put('commitment','사건으로만 아는 약속',{due});await ins(OWNER,'app_ledger_links',{workspace_id:WS_A,record_id:p,target_record_id:ev,relation:'belongs_to'});await from(p,s1);
    const ask=async()=>{const r=await sheet({title:'다솜지부 회의'});return r.promises.map(x=>[x.title,x.due,x.times]);};
    const hist=async id=>app(normal(),'app_ledger_promise_history',id);
-   assert.deepEqual(await ask(),[['사건으로만 아는 약속',day(-7),1]]);
+   assert.deepEqual(await ask(),[['사건으로만 아는 약속',due,1]]);
    const later=await app(normal(),'app_ledger_commitment_close',p,'later');
    assert.deepEqual(await ask(),[],'미뤄 둔 동안에는 잊지 말기처럼 보이지 않는다');assert.equal((await sheet({title:'다솜지부 회의'})).promise_count,0);
    const turn=(id,n)=>pool.query('update public.app_ledger_records set follow_up_on=$2 where id=$1',[id,day(n)]);
    await turn(later.id,0);assert.deepEqual(await ask(),[],'확인할 날 당일은 아직(잊지 말기와 같은 조건)');
-   await turn(later.id,-1);assert.deepEqual(await ask(),[['사건으로만 아는 약속',day(-7),1]],'확인할 날이 지나면 말한 기한으로 다시');
-   assert.equal((await hist(later.id)).due,day(-7),'약속 이력 한 장과 같은 기한');
+   await turn(later.id,-1);assert.deepEqual(await ask(),[['사건으로만 아는 약속',due,1]],'확인할 날이 지나면 말한 기한으로 다시');
+   assert.equal((await hist(later.id)).due,due,'약속 이력 한 장과 같은 기한');
    // 기한을 말한 적 없는 약속을 미룬 것은 확인할 날이 지나도 '안 지킨 약속'이 아니다. 어김으로 적힌 것도 말한 기한이 있어야 든다.
    const q=await put('commitment','기한 모르는 약속',{due:day(-3),auto:true});await tie(q,g);const q2=await app(normal(),'app_ledger_commitment_close',q,'later');await turn(q2.id,-1);
    await tie(await put('commitment','기한 없이 어긴 약속',{due:day(-3),auto:true,status:'broken'}),g);await tie(await put('commitment','앞날 기한 어긴 약속',{due:day(3),status:'broken'}),g);

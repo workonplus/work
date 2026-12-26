@@ -15,7 +15,10 @@ const USER={id:'cache-user',email:'cache@example.org',user_metadata:{display_nam
 // HOME-업무일지홈: 옛 홈 표시 사본(home-read-v1)은 홈 칸 화면과 함께 없앴다 — 달력은 더 이상 그 사본을 쓰지 않는다(HOME_KEY는 비어 있어야 한다).
 const COPY_KEY='kptu_owner_cache:calendar-events-v1:cache-user',HOME_KEY='kptu_owner_cache:home-read-v1:cache-user',TASK_KEY='kptu_owner_cache:google-tasks-v2:cache-user';
 const DAY=86400000;
-const kstKey=(offset=0)=>new Date(Date.now()+9*3600000+offset*DAY).toISOString().slice(0,10);
+// 화면 시계를 이때(2026-10-06 화 10:00 KST)로 굳히고 '오늘'도 여기서 센다 — 실제 날짜를 쓰면 시험 도중 자정(KST·UTC)을 넘길 때 자료의 오늘과 화면의 오늘이 갈린다.
+const PAGE_NOW='2026-10-06T01:00:00Z';
+test.beforeEach(async({page})=>{await page.clock.setFixedTime(new Date(PAGE_NOW))});
+const kstKey=(offset=0)=>new Date(Date.parse(PAGE_NOW)+9*3600000+offset*DAY).toISOString().slice(0,10);
 const at=(offset,hour)=>new Date(Date.parse(kstKey(offset)+'T00:00:00+09:00')+hour*3600000).toISOString();
 const event=(id,title,offset=0,hour=10)=>({id,title,start:at(offset,hour),end:at(offset,hour+1),allDay:false,calendarId:'primary',source:'google',location:'',description:'메모',recurring:false,organizationIds:[]});
 const task=(id,title)=>({id,title,taskListId:'l1',taskListTitle:'업무',due:kstKey(0)+'T00:00:00.000Z',notes:'',status:'needsAction',source:'google-task'});

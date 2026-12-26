@@ -7,7 +7,10 @@ const SB='https://xmlkxfjeagycwttklxjw.supabase.co';
 const APP=process.env.APP_E2E_ORIGIN||'http://127.0.0.1:8123';
 const user={id:'ui-system-user',email:'ui-system@example.org',user_metadata:{display_name:'UI QA'}};
 const workspace={id:'ui-system-workspace',slug:'ui-system',name:'웹2'};
-const tasks=Array.from({length:24},(_,i)=>({id:`ui-task-${i+1}`,title:`UI 점검 할 일 ${i+1}`,taskListId:'@default',taskListTitle:'내 할 일',status:'needsAction',due:new Date(Date.now()+9*60*60*1000).toISOString().slice(0,10)+'T00:00:00.000Z'}));
+// 화면 시계를 이때(2026-10-06 화 10:00 KST)로 굳히고 '오늘'도 여기서 센다 — 실제 날짜를 쓰면 시험 도중 자정(KST·UTC)을 넘길 때 자료의 오늘과 화면의 오늘이 갈린다.
+const PAGE_NOW='2026-10-06T01:00:00Z';
+test.beforeEach(async({page})=>{await page.clock.setFixedTime(new Date(PAGE_NOW))});
+const tasks=Array.from({length:24},(_,i)=>({id:`ui-task-${i+1}`,title:`UI 점검 할 일 ${i+1}`,taskListId:'@default',taskListTitle:'내 할 일',status:'needsAction',due:new Date(Date.parse(PAGE_NOW)+9*60*60*1000).toISOString().slice(0,10)+'T00:00:00.000Z'}));
 
 async function mockApp(page){
   await page.route(`${SB}/**`,async route=>{
