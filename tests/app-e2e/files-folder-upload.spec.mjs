@@ -160,6 +160,18 @@ test('PC 1280: 못 올린 것은 이름·까닭으로 모이고 [다시]는 그�
   expect(errors).toEqual([]);
 });
 
+test('PC 1280: 여는 요청이 서버에 닿기 전에 끊기면, 앞서 끝난 같은 이름 줄을 이번 것으로 잇지 않고 다시 열어 올린다', async ({ page }) => {
+  test.setTimeout(90000);
+  const { server } = await begin(page, 1280), file = { name: '가짜 같은 글.txt', mimeType: 'text/plain', buffer: Buffer.from('내용이 있는 글') };
+  const send = async () => { await root(page).locator('[data-fx-upload]').click(); const chooser = page.waitForEvent('filechooser'); await menu(page).getByRole('button', { name: '파일 업로드' }).click(); await (await chooser).setFiles(file); };
+  await send(); await expect.poll(() => doneJobs(server), { timeout: 30000 }).toBe(1);
+  // 새로 고침 = 앞 줄을 모르는 화면. 받을 곳의 같은 이름 묻기와 섞이지 않게 앞 파일은 치워 둔다(끝난 작업 줄만 남는다).
+  server.items = server.items.filter(i => i.name !== file.name); await page.reload(); await openFiles(page, 1280); await treeGo(page, 'od', ''); await enterRow(page, row(page, 'od:OD!1').first());
+  let cut = 1; await page.route('**/functions/v1/**', r => { let b = null; try { b = r.request().postDataJSON(); } catch { /* 글이 아닌 요청 */ } return cut && b?.action === 'upload_open' ? (cut--, r.abort('connectionreset')) : r.fallback(); });
+  await send(); await expect.poll(() => doneJobs(server), { timeout: 30000 }).toBe(2);
+  expect(cut).toBe(0); expect(server.items.filter(i => i.name === file.name)).toHaveLength(1);
+});
+
 test('PC 1280: 클라우드가 계속 거절하면 남은 것을 두드리지 않고 모두 [다시]로 남긴다', async ({ page }) => {
   test.setTimeout(180000);
   const { errors, server } = await begin(page, 1280);

@@ -148,11 +148,12 @@ export function createUploads(cx) {
     }
   }
   // 여는 요청의 답을 못 받음: 서버 작업표에 방금 이 파일로 열린(이 탭이 모르는) 기기 줄이 있으면 그것을 잇는다 — 줄·0바이트 파일이 두 벌 생기지 않게.
+  // 다 끝난 줄은 0바이트 파일일 때만 잇는다: 여는 답에서 바로 끝날 수 있는 것은 0바이트뿐이라, 내용이 있는 파일의 끝난 줄은 예전에 올린 다른 것이다(이으면 올리지 않고 '보냄', 옮기기면 원본까지 치운다).
   async function foundOpen(item) {
     let d;
     try { d = await cx.edge('job_list'); } catch { return null; }
     const j = (Array.isArray(d?.jobs) ? d.jobs : []).find(x => x?.origin === 'device' && !here.has(x.id) && x.name === item.src.name && Number(x.size_bytes) === Number(item.src.size)
-      && x.dest_source === item.dest.source && (x.dest_parent || null) === item.dest.parent && ['queued', 'running', 'paused', 'done'].includes(x.status)
+      && x.dest_source === item.dest.source && (x.dest_parent || null) === item.dest.parent && (['queued', 'running', 'paused'].includes(x.status) || (x.status === 'done' && Number(item.src.size) === 0))
       && Math.abs(Date.now() - Date.parse(x.created_at || '')) < 10 * 60 * 1000);
     return j ? {job: j} : null;
   }
