@@ -5,9 +5,11 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
+import { withoutCheckoutRetry } from './helpers/checkout-retry.mjs';
 
 const workflow = new URL('../../.github/workflows/db-migration-apply.yml', import.meta.url);
-const source = existsSync(workflow) ? readFileSync(workflow, 'utf8') : '';
+// 내려받기를 한 번 다시 받는 정해진 모양(checkout-retry.test.mjs)은 떼고 본다.
+const source = existsSync(workflow) ? withoutCheckoutRetry(readFileSync(workflow, 'utf8')) : '';
 const runner = new URL('../../scripts/ops/db-workflow.mjs', import.meta.url);
 const helper = new URL('../../scripts/ops/db-query.mjs', import.meta.url);
 const load = () => import(runner);
