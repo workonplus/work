@@ -35,7 +35,8 @@ import {fillGestureArea, settleGestureAreas} from './gesture-fill.js';
 import {bindTouchDrag} from './touch-drag.js';
 import {holdPick, createBackLayer} from './select-mode.js';
 import {bindMarquee, onGrip} from './marquee-select.js';
-import {appShare, docMimeOf, OUT_FILE_MAX} from './app-share.js';
+import {appShare} from './app-share.js';
+import {shareFileByApp} from './file-share.js';
 import {mountSplitResize} from './split-resize.js';
 import {twoPaneFrame} from './two-pane.js';
 import {folderLook} from './folder-prefs.js'; // FOLDER-순서·색 ③-2: 폴더 색·순서 읽기 사본([파일]·사진 폴더가 같이 씀)
@@ -2775,16 +2776,8 @@ async function pcOpen(r, {reveal = false} = {}) {
     note(done === 'revealed' && !reveal ? '이 종류는 탐색기에서 위치만 열었어요' : '');
   } catch (e) { note(errorText(codeOf(e))); }
 }
-// S50-16: 폰 앱 안의 [공유]. 문서를 받아 앱 다리로 넘긴다(바이트는 이 화면 메모리에만). 못 보내는 종류·크기는 이유를 알린다.
-async function shareViaApp(r) {
-  if (!docMimeOf(r.name) && !/^image\//.test(r.mime || '')) { note('이 종류는 공유 창으로 못 보내요. [받기]를 써 주세요.'); return; }
-  if (Number(r.size_bytes) > OUT_FILE_MAX) { note('파일이 너무 커서 공유 창으로 못 보내요.'); return; }
-  note('공유 창을 준비해요…');
-  const blob = await rowBlob(r, 'media');
-  const file = new File([blob], r.name, {type: blob.type || ''});
-  const result = await appShare().share([{file}]);
-  note(result === 'shared' ? '' : result === 'busy' ? '앞 공유가 끝나는 중이에요. 잠시 뒤 다시 눌러 주세요.' : '공유하지 못했어요. 잠시 뒤 다시 해 주세요.');
-}
+// S50-16: 폰 앱 안의 [공유]. 문서를 받아 앱 다리로 넘긴다(바이트는 이 화면 메모리에만). 못 보내는 종류·크기는 이유를 알린다(file-share.js, 업무 자료와 같은 길).
+const shareViaApp = r => shareFileByApp({name: r.name, mime: r.mime, size: r.size_bytes}, () => rowBlob(r, 'media'), note);
 async function download(r, {share = false} = {}) {
   try {
     if (share && !(typeof navigator.share === 'function' && typeof navigator.canShare === 'function') && appShare().known()) { await shareViaApp(r); return; }
