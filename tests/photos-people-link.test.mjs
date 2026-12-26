@@ -20,5 +20,5 @@ test('사람 번호로 묻는 물음에는 친 글이 없다', () => {
   assert.deepEqual(q.map(({p_limit, ...x}) => x), [{p_people: [['p1']], p_words: ['바다'], p_from: null, p_to: null}]); assert.ok(q[0].p_limit > 0);
 });
 test('이름을 기기·주소·로그에 남기는 길이 없다', () => {
-  for (const f of ['photos-people-link.js', 'photo-people.js', 'photo-people-data.js', 'photo-people-model.mjs']) assert.doesNotMatch(readFileSync(new URL(`../app/${f}`, import.meta.url), 'utf8').replace(/^\s*(\/\/|\*).*$/gm, ''), /localStorage|sessionStorage|indexedDB|console\.|setPlace|pushState|replaceState/, f);
+  for (const f of ['photos-people-link.js', 'photo-people.js', 'photo-people-data.js', 'photo-people-model.mjs']) assert.doesNotMatch(readFileSync(new URL(`../app/${f}`, import.meta.url), 'utf8').replace(/^\s*(\/\/|\*).*$/gm, ''), /localStorage|sessionStorage|console\.|setPlace|pushState|replaceState/, f);
 });

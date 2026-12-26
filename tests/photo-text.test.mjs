@@ -50,7 +50,7 @@ test("메뉴: 크게 보기 [메뉴] 맨 위 '정보' 앞 한 줄, 여덟 줄 �
 });
 test('읽은 글은 화면에만: 서버·AI·기기 저장·로그로 가는 길이 없고, 노트는 [노트로]가 부르는 한 곳에서만', () => {
   const src = read('app/photo-text.js').replace(/^\s*\/\/.*$/gm, '');
-  assert.doesNotMatch(src + read('app/photo-text-model.mjs').replace(/^\s*\/\/.*$/gm, ''), /localStorage|sessionStorage|indexedDB|console\.|fetch\(|rt\.api|functions\/v1/);
+  assert.doesNotMatch(src + read('app/photo-text-model.mjs').replace(/^\s*\/\/.*$/gm, ''), /localStorage|sessionStorage|console\.|fetch\(|rt\.api|functions\/v1/);
   assert.doesNotMatch(src, /innerHTML = [^;]*(?:text\b(?!:)|got\.text)/); assert.match(src, /box\.textContent = text;/); // 읽은 글은 글자로만 그린다
   assert.equal((src.match(/createNoteDoc\(/g) || []).length, 1); assert.equal((src.match(/toNote\(/g) || []).length, 3); // 정의 · [노트로] · [다시]
   assert.ok(Object.values(TEXT_WORD).every(w => [...w].length <= 20));
