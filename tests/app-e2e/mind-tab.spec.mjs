@@ -25,7 +25,7 @@ for (const [width, height] of WIDTHS) test(`한 장 ${width}: 묶음 다섯이 �
   const { srv, errors } = await openMind(page, { width, height, ...SEED() });
   const wide = width >= 1100;
   await expect.poll(() => view(page)).toBe('mind');
-  if (width === 412) await expect(page.locator('#mindView > [data-menu-sub-tabs] button')).toHaveText(['습관', '옷장', '식물', '하루 기록', '돌아보기', '마음챙김', '경조사', '준비']);
+  if (width === 412) await expect(page.locator('#mindView > [data-menu-sub-tabs] button')).toHaveText(['습관', '옷장', '식물', '하루 기록', '마음챙김', '경조사', '준비']);
   expect((await home(page).locator('.mind-t').allTextContents()).map(t => t.replace(/\s+/g, ' '))).toEqual(NAMES);
   await expect(home(page).locator('.mind-head .kptu-chev')).toHaveCount(5);
   await expect(sec(page, 'pause').locator('.mind-s')).toHaveText('다시 볼 글 1개 · 10분 뒤');
@@ -274,9 +274,9 @@ test('DB가 아직 없거나 서버가 거절: 칸에 아무것도 그리지 않
 
 test('PC 1280: 왼쪽 메뉴 [생활] 아래 [마음챙김], 폰은 하단바 위 탭 줄', async ({ page }) => {
   await openMind(page, { width: 1280, height: 860, ...SEED() });
-  await expect(page.locator('#appNav [data-nav-sub="life"] .nav-sub-btn')).toHaveText(['습관', '옷장', '식물', '하루 기록', '돌아보기', '마음챙김', '경조사', '준비']);
+  await expect(page.locator('#appNav [data-nav-sub="life"] .nav-sub-btn')).toHaveText(['습관', '옷장', '식물', '하루 기록', '마음챙김', '경조사', '준비']);
   await page.setViewportSize({ width: 412, height: 860 });
-  await expect(page.locator('#mindView > [data-menu-sub-tabs] button')).toHaveText(['습관', '옷장', '식물', '하루 기록', '돌아보기', '마음챙김', '경조사', '준비']);
+  await expect(page.locator('#mindView > [data-menu-sub-tabs] button')).toHaveText(['습관', '옷장', '식물', '하루 기록', '마음챙김', '경조사', '준비']);
 });
 
 for (const [width, height] of [WIDTHS[0], WIDTHS[2]]) test(`열 때 한 번에 최종 모양 ${width}: 서버가 늦어도 묶음·요약·높이가 바뀌며 그려지지 않는다`, async ({ page }) => {

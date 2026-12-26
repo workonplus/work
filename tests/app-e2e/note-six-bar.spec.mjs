@@ -79,7 +79,7 @@ for (const width of [412, 1280]) test(`노트 안 6칸이 모두 그 화면을 �
   await chooseBasketKind(page, 'note');
   const now = () => page.evaluate(() => [window.KPTURouter.current, window.KPTURouter.current === 'basket' ? document.querySelector('[data-note-list]').dataset.notesView : '']);
   for (const [id, view, noteView, panel] of [['board', 'basket', 'board', '#basketView'], ['saved', 'reading', '', '#readingView'], ['calendar', 'basket', 'calendar', '#basketView'],
-    ['feed', 'outside', '', '#outsideView'], ['marks', 'basket', 'highlight', '#basketView'], ['note', 'basket', 'folder', '#basketView']]) {
+    ['feed', 'recs', '', '#recsView'], ['marks', 'basket', 'highlight', '#basketView'], ['note', 'basket', 'folder', '#basketView']]) {
     await noteCell(page, id).click();
     await expect.poll(now).toEqual([view, noteView]);
     await expect(page.locator(panel)).toBeVisible();

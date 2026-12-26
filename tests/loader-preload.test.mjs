@@ -52,7 +52,7 @@ test('기능 모듈 미리 받기는 로그인 확인 뒤에만', () => {
 
 test('첫 화면 프로그램 사슬은 화면을 처음 부를 때 받기 시작하고, 담당조직은 목록만(P5)', () => {
   // V93-PF1: 목록 첫 그림이 함께 기다리는 목록 부품(묶음 손잡이·전체 표)도 뿌리에 있다 — 조직 상세 사슬은 여전히 없다(아래).
-  const first = views.match(/const firstModules=\{team:\/\*static-chain\*\/\[([^\]]*)\]\};/);
+  const first = views.match(/const firstModules=\{team:\/\*static-chain\*\/\[([^\]]*)\],recs:\/\*static-chain\*\/\['\.\/recs\.js'\]\};/); // recs: [읽을 거리]의 첫 화면(P10)
   assert.ok(first, 'firstModules team');
   const firstFiles = first[1].split(',').map(x => x.trim().replace(/^'\.\/|'$/g, ''));
   assert.deepEqual(firstFiles, ['suborganizations.js', 'org-groups-drag.js', 'org-overview.js']);

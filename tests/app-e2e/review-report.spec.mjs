@@ -918,7 +918,7 @@ for (const [name, use] of [['PC 1280', {viewport:{width:1280, height:900}}], ['�
     const {seen, v, title, paras, tap, fill, write, edits, named} = await setup(page);
     await write(title, '달에 지은 제목'); await expect.poll(() => edits().title).toBe('달에 지은 제목');
     const before = await paras(0).first().textContent();
-    const week = async () => { await tap(page.locator('[data-view="review"]:visible').first()); await expect(v.locator('[data-rr-name]')).not.toHaveText('2026년 12월', MADE); await ready(page); };
+    const week = async () => { await tap(page.locator('[data-read-pick]:visible')); await tap(page.locator('#readPickMenu [data-read-pick-view="review"]')); await expect(v.locator('[data-rr-name]')).not.toHaveText('2026년 12월', MADE); await ready(page); };
     await week();
     await fill(title, '주에 쓰던 제목'); await page.goBack(); await named('2026년 12월'); await ready(page);
     await expect(title).toHaveText('달에 지은 제목');

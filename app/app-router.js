@@ -750,9 +750,9 @@
   }
 
   function syncNavigationState(view){
-    // UI-일정탭달력기본(11/20 사용자 결정): 폰 [일정] 탭은 달력·할 일([생활]이 없는 사람은 하루 기록·돌아보기까지)을 묶지만, 누르면 늘 달력(data-view="calendar" 고정)을 연다.
+    // UI-일정탭달력기본(11/20 사용자 결정): 폰 [일정] 탭은 달력·할 일([생활]이 없는 사람은 하루 기록까지)을 묶지만, 누르면 늘 달력(data-view="calendar" 고정)을 연다.
     // 마지막으로 본 쪽을 기억해 열지 않는다 — 잠근 하루 기록을 보던 뒤 [일정]을 눌러도 잠금 화면이 아니라 달력. 하위 화면은 하위 줄(menu-sub-tabs.js)로.
-    // 탭의 선택 표시는 mobile-tab-selection.mjs가 묶음(group)으로 칠한다(할 일에서도 [일정]이 켜짐, 하루 기록·돌아보기는 서 있는 칸 — menu-model.mjs dayHome).
+    // 탭의 선택 표시는 mobile-tab-selection.mjs가 묶음(group)으로 칠한다(할 일에서도 [일정]이 켜짐, 하루 기록은 서 있는 칸 — menu-model.mjs dayHome).
     // UI-PC일정묶음: the PC sidebar [일정] heads a sub menu (달력·할 일). The head (data-nav-group) keeps the
     // selected look for every screen of its group but is the current page only on its own screen (달력), like [바구니]
     // over its sub rows. [달력] repeats the head's screen (data-goto), so it is marked as the current item, not a second page.
@@ -770,7 +770,7 @@
     });
     // RLN1(2026-12-10 사용자 결정, 요청 4014): 보이는 줄이 화면 여럿·한 화면 안 보기를 맡는 하위 줄([읽기] — menu-model.mjs rows, topbar-actions.js가 그린다)은
     // 맡는 화면(data-nav-views)과 보기(data-nav-tab)로 고른다: 한 묶음에서 줄 하나만 — 보기가 맞는 줄, 없으면 보기 없는 줄(menu-model.mjs navRowAt과 같은 규칙).
-    // 추천·아스날 화면(옛 주소 포함)에서는 '읽을 거리' 줄이 고른 줄이다.
+    // 추천·아스날·돌아보기 화면(옛 주소 포함)에서는 '읽을 거리' 줄이 고른 줄이다.
     // MENU125b: 노트 화면(basket)의 보기(주소 nv)도 같은 보기 값이다 — 보드·달력·밑줄·메모 줄은 그 보기로 고른다(nvTab: highlight·comment → marks). 노트 쪽이 아닌 정리함은 [노트] 줄을 켜지 않는다.
     const nvTab={board:'board',calendar:'calendar',highlight:'marks',comment:'marks'};
     const here=place(target);
