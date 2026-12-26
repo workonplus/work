@@ -60,3 +60,7 @@ test('겹: 코디의 자리와 갈래에서 정해지고, 맨투맨은 티셔츠
   assert.deepEqual([['tee', 'tee'], ['tee', 'long'], ['tee', 'sweat'], ['knit', 'knit'], ['knit', 'mid'], ['shirt', 'shirt'], ['outer', 'mid'], ['tee', undefined], ['bottom', 'bottom']].map(x => m.plyOf(...x)), ['tee', 'long', 'sweat', 'knit', 'mid', 'shirt', 'outer', 'tee', 'bottom']);
   const rows = ['outer', 'mid', 'sweat', 'knit', 'shirt', 'long', 'tee', 'bottom'].map(slot => ({slot})); assert.deepEqual(m.wornOrder(rows).map(x => x.slot), ['bottom', 'tee', 'long', 'shirt', 'sweat', 'knit', 'mid', 'outer']);
 });
+test('유니폼은 긴팔 위·셔츠 아래 겹이고, 윗옷이 기본 무지티뿐인 코디는 하의가 없어도 된다', () => {
+  assert.equal(m.plyOf('tee', 'kit'), 'kit'); assert.deepEqual(m.wornOrder(['shirt', 'kit', 'sweat', 'long', 'tee'].map(slot => ({slot}))).map(x => x.slot), ['tee', 'long', 'kit', 'shirt', 'sweat']);
+  const tee = {id: 'a', slot: 'tee', wear: true, body: true}; assert.deepEqual(m.wornBlock([tee]), {why: 'lack', slots: ['bottom']}); assert.equal(m.wornBlock([tee], null, true), null); assert.deepEqual(m.wornBlock([{...tee, body: false}], null, true), {why: 'nobody'});
+});

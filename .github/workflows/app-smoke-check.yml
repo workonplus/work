@@ -1653,7 +1653,7 @@ jobs:
         run: node --test tests/photo-share.test.mjs
 
       - name: Check phone app share bridge (PHOTO-폰앱공유, Android share sheet, quiet notice row, synthetic)
-        run: node --test tests/app-share.test.mjs
+        run: node --test tests/app-share.test.mjs tests/file-share.test.mjs
 
       - name: Check phone app background upload bridge (APP-뒤에서올리기, hand files to the app, synthetic)
         run: node --test tests/app-upload.test.mjs
@@ -1662,7 +1662,7 @@ jobs:
         run: node --test tests/back-down-model.test.mjs
 
       - name: Check phone app background phone-to-cloud upload bridge (APP-뒤에서올리기 ②, phone files handed to the app, synthetic)
-        run: node --test tests/back-put-model.test.mjs
+        run: node --test tests/back-put-model.test.mjs tests/files-put-groups.test.mjs
 
       - name: Check report save-then-close background send (BIZ-저장먼저닫기, one batch behind the screen, synthetic)
         run: node --test tests/meeting-send.test.mjs

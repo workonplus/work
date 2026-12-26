@@ -7,7 +7,7 @@
 | 파일 | 크기(KB) |
 | --- | --- |
 | `app/basket-notes.js` | 449 |
-| `app/files.js` | 440 |
+| `app/files.js` | 426 |
 | `app/photos.js` | 404 |
 | `app/library-upload.js` | 329 |
 | `app/ed-editor.js` | 293 |
@@ -29,7 +29,7 @@
 
 ## 3. 덩어리 지도
 
-### `app/files.js` (440KB, 구획 32개)
+### `app/files.js` (2026-12-24 440KB, 구획 32개 — 그 뒤 '올리기'를 떼어 426KB, 아래 줄 번호는 떼기 전 것)
 
 | 줄 | 크기(KB) | 구획(파일 안 주석 그대로, 60자까지) |
 | --- | --- | --- |
@@ -86,7 +86,7 @@
 | 2 | 쓰기(이름 바꾸기·새 폴더·지우기 창) | `app/files-write.js` | 39KB | 끝단. 끝나면 '다시 읽기' 되부름 하나 |
 | 3 | 복사·옮기기 받을 곳 창 + 전송 목록 | `app/files-transfer.js` | 33KB | 서버 작업표를 보는 한 묶음 |
 | 4 | 내 PC ↔ 클라우드 + 폴더째 내 PC·이 폰과 | `app/files-pc-cloud.js` | 50KB | 3의 전송 줄을 쓴다(3 뒤) |
-| 5 | 올리기 | `app/files-upload.js` | 17KB | 3의 같은 이름·큰 파일 묻기를 쓴다 |
+| 5 | 올리기 **(뗌 — FOLDER147, 2026-12-26)** | `app/files-upload.js` | 45KB | 화면 안 올리기 줄·폰 앱에 맡기기·폴더째 고르기. 묻기·그리기·상태는 `files.js`가 넘겨준다(cx). 무리 계산은 `app/files-put-groups.mjs` |
 | 6 | PC 나무 + 폰 나무 | `app/files-tree.js` | 32KB | 그리기에 가깝다 — 나무 그리는 주인은 그대로 하나 |
 | 7 | 기억 목록 + 드라이브 이어 받기 | `app/files-list-cache.js` | 36KB | 읽기 중심 — 열린 '나가는 데이터' PR들이 끝난 뒤 |
 | 8 | 보기 크기·사진 숨김(작은 그림) | `app/files-thumbs.js` | 30KB | |

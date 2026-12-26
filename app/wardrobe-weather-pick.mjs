@@ -1,7 +1,7 @@
 // 옷장 › 오늘 코디 세 벌(요청 4756번, 설계 docs/design/wardrobe.md 4-4·docs/design/wardrobe-outfit.md 2절) — 화면·네트워크·AI 없는 계산 한 곳.
 // 날씨 숫자(없으면 날짜의 계절)와 옷 칸(종류·계절·두께·재질·색·입은 날)만으로 고른다. 같은 날·같은 자료면 늘 같은 세 벌이다.
 // 오늘 적은 입은 날과 오늘 만든 코디는 셈에 넣지 않는다 — [오늘 입음]을 눌러도 보던 세 벌이 바뀌지 않게.
-import {colorCss, neckWordOf} from './note-wardrobe-model.mjs';
+import {colorCss, neckWordOf, partOfPly} from './note-wardrobe-model.mjs';
 import {isPlain, plainNote, plainPick, plainPicks, HALF, LONG} from './wardrobe-plain-model.mjs';
 import {SLOT_NAMES, entry, cleanOutfit, shownSlots} from './wardrobe-outfit-model.mjs';
 import {UPPER as plies} from './wardrobe-worn-model.mjs';
@@ -46,7 +46,7 @@ function candidates(clothes, plan) {
   for (const c of clothes) if (!unfit(c, plan)) fits.add(kind(c));
   return clothes.filter(c => !unfit(c, plan) || !fits.has(kind(c)));
 }
-// 옷 한 벌이 그날에 맞는 정도. cloth = {id, name, shape(자리: outer·knit·shirt·tee·bottom·shoes·hat·acc), part(겹의 갈래, 없으면 자리 그대로), seasons, color, thick, text, broken, favorite, worn}
+// 옷 한 벌이 그날에 맞는 정도. cloth = {id, name, shape(자리: outer·knit·shirt·tee·bottom·shoes·hat·acc), part(겹의 갈래 plyPart, 없으면 자리 그대로), seasons, color, thick, text, broken, favorite, worn}
 // 윗옷은 겹으로 고른다: 맨 위 윗옷(top) 하나 + 니트·맨투맨이면 그 안에 셔츠·티셔츠 하나(inner) + 쌀쌀하면 미드레이어의 재킷·조끼 하나(mid).
 function fit(c, plan, today, shuffle = 0) {
   if (c.plain) return PLAIN_FIT + turn(`${today}:${shuffle}:${c.id}`); // 등록한 옷이 아니라 입은 날·계절이 없다: 맞는 옷들 사이 가운데 점수
@@ -74,7 +74,7 @@ const goesUnder = (top, inner) => neckWordOf(top.name) !== 'wrap' || (inner.shap
 const partOf = c => c.part || c.shape, isSweat = c => partOf(c) === 'sweat';
 const LIGHT = /경량|초경량|라이트|light|플리스|후리스|fleece/i, PADDED = /패딩|다운|퍼|구스|puffer|down|padding/i, SHELL = /[쉘셸]|shell|하드|바람막이|방풍|방수|윈드|레인|고어|rain|wind|gore|waterproof/i;
 // 두꺼운 옷(두께 칸, 없으면 이름): 두꺼운 것끼리는 겹치지 않는다.
-const bulky = c => { const level = THICK.indexOf(c.thick); return level >= 0 ? level >= 2 : PADDED.test(c.name) && !LIGHT.test(c.name); };
+const bulky = c => { const level = THICK.indexOf(c.thick); return level >= 0 ? level >= 2 : /두꺼운|두툼한/.test(c.name) || (PADDED.test(c.name) && !LIGHT.test(c.name)); };
 // 셸: 바람·비를 막는 얇은 겉옷. 안에 미드레이어가 있으면 두께·철을 따지지 않고 맨 바깥에 온다.
 const isShell = c => !bulky(c) && SHELL.test(`${c.name} ${c.text || ''}`), LAYER_MAX = 3;
 // 운동복 상의는 받쳐 입는 티셔츠로 추천하지 않고, 등록한 티셔츠가 있는 것으로도 세지 않는다.
@@ -133,17 +133,17 @@ export function pickLooks({clothes, saved = [], today, weather = null, count = L
     if (prior.size) n -= list.filter(c => !c.plain && prior.has(c.id)).length * 1.5;
     all.push({slots, n: n + (from ? 1.5 : 0), from, key: list.map(c => c.id).join()});
   };
-  // 겉옷과 미드레이어의 짝: 둘 다는 추운 날과 비·눈·바람에만, 봄·가을에는 둘 중 하나. 두꺼운 것끼리는 겹치지 않고, 두꺼운 패딩 안에는 미드레이어를 넣지 않는다.
+  // 겉옷과 미드레이어의 짝: 둘 다는 추운 날과 비·눈·바람에만, 봄·가을에는 둘 중 하나. 두꺼운 것끼리는 겹치지 않고, 두꺼운 패딩 안에는 미드레이어를 넣지 않는다. 윗옷과 겉옷이 둘 다 두꺼우면 그 사이에도 넣지 않는다.
   const shut = plan.outer === 'no' ? [null] : plan.outer === 'need' && outers.length ? outers : [null, ...outers], covers = shut.map(outer => ({outer, mid: null}));
   for (const mid of mids) { if (cold || harsh) for (const outer of new Set([...outers, ...shells])) if (!(bulky(outer) && (bulky(mid) || PADDED.test(outer.name) || outer.thick === THICK[3]))) covers.push({outer, mid}); if (!cold || !outers.length) covers.push({outer: null, mid}); }
-  for (const {outer, mid} of covers) for (const top of mains) if (!(mid && bulky(mid) && bulky(top)))
+  for (const {outer, mid} of covers) for (const top of mains) if (!(mid && bulky(top) && (bulky(mid) || (outer && bulky(outer)))))
     for (const inner of plan.inner !== 'no' ? [null, ...under.get(top.id).filter(c => mid || !chilly.includes(c)).slice(0, mid ? 4 : undefined)] : [null]) for (const bottom of bottoms) for (const shoe of shoes.length ? shoes : [null]) push({outer, mid, top, inner, bottom, shoes: shoe});
   // 사람이 저장해 둔 조합도 후보(오늘 만든 것은 내일부터). 그날 안 입을 겉옷이 든 것은 뺀다.
   for (const s of saved) {
     if (s.made >= today) continue;
     const at = shownSlots(s.rows), all3 = [...at.knit, ...at.shirt, ...at.tee].map(id => byId.get(id)).filter(Boolean), mid = all3.length > 1 && all3.find(isMid) || null, ups = all3.filter(c => c !== mid).sort((a, b) => plies.indexOf(partOf(b)) - plies.indexOf(partOf(a))), one = k => byId.get(at[k].at(-1)) || null;
     const slots = {outer: one('outer'), mid, top: ups[0] || null, inner: ups[1] || null, under: ups[2] || null, bottom: one('bottom'), shoes: one('shoes')};
-    if (Object.values(at).flat().some(id => !byId.has(id)) || !slots.top || !slots.bottom || at.acc.length || at.hat.length || (plan.outer === 'no' && slots.outer) || ups.length > 3 || new Set(all3.map(partOf)).size < all3.length || ['outer', 'bottom', 'shoes'].some(k => at[k].length > 1)) continue; // 같은 갈래 두 벌은 뺀다
+    if (Object.values(at).flat().some(id => !byId.has(id)) || !slots.top || !slots.bottom || at.acc.length || at.hat.length || (plan.outer === 'no' && slots.outer) || ups.length > 3 || new Set(all3.map(c => partOfPly(partOf(c)))).size < all3.length || ['outer', 'bottom', 'shoes'].some(k => at[k].length > 1)) continue; // 같은 갈래 두 벌은 뺀다
     push(slots, s.name);
   }
   all.sort((a, b) => b.n - a.n || (a.key < b.key ? -1 : a.key > b.key ? 1 : a.from ? -1 : 1));

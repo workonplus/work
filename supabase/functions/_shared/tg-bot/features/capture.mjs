@@ -113,13 +113,21 @@ const looksArticle = (url) => {
   const u = new URL(url);
   return !NOT_ARTICLE_HOST.test(u.hostname) && !(u.pathname === '/' && !u.search) && !NOT_ARTICLE_PATH.test(u.pathname);
 };
+// 짧은 주소(줄인 주소): 어디로 가는지 주소만으로는 모른다(서버는 열어 보지 않는다). 홍보 링크가 이 모양으로 기사보다 앞에 오는 글이 많아 뒤 순위로 둔다.
+// 이름이 알려진 곳(앱 share-intake-model.mjs의 목록 포함)이거나, 짧은 도메인 뒤에 글자·숫자가 뒤섞인 토막 하나뿐인 주소. 빼지 않고 차례만 뒤로 하므로 잘못 봐도 저장은 된다.
+const SHORT_HOST = /^(bit\.ly|han\.gl|me2\.do|url\.kr|buly\.kr|vo\.la|naver\.me|kko\.to|lrl\.kr|tinyurl\.com|t\.ly|c11\.kr|zrr\.kr|abit\.ly|goo\.gl|forms\.gle|t\.co|is\.gd|v\.gd|ow\.ly|buff\.ly|dlvr\.it|ift\.tt|lnkd\.in|rb\.gy|cutt\.ly|tiny\.cc|shorturl\.at|s\.id)$/i;
+const isShort = (url) => {
+  const u = new URL(url), host = u.hostname.replace(/^www\./i, '');
+  if (SHORT_HOST.test(host)) return true;
+  return /^[a-z0-9-]{1,5}\.[a-z]{2,4}$/i.test(host) && !u.search && /^\/(?=[^/]*[A-Za-z])(?=[^/]*[A-Z0-9])[A-Za-z0-9_-]{3,10}\/?$/.test(u.pathname);
+};
 /** 전달한 글 하나의 링크들(글에 나온 순서) → { u: 저장할 주소 하나 또는 '', o: 함께 있던 다른 기사 링크 수 }.
- *  규칙: 기사로 보이는 첫 링크 하나. 그런 것이 없으면 저장할 수 있는 첫 링크. (글이 섞인 메시지는 첫 주소만 저장하는 readLinks와 같은 규칙) */
+ *  규칙: 기사로 보이는 첫 보통 주소 → 없으면 첫 짧은 주소 → 그것도 없으면 저장할 수 있는 첫 링크. (글이 섞인 메시지는 첫 주소만 저장하는 readLinks와 같은 규칙) */
 export function pickArticle(links) {
   const urls = [];
   for (const raw of Array.isArray(links) ? links : []) { const c = safeLink(raw); if (c && !urls.includes(c)) urls.push(c); }
   const articles = urls.filter(looksArticle);
-  return { u: articles[0] || urls[0] || '', o: Math.max(0, articles.length - 1) };
+  return { u: articles.find((url) => !isShort(url)) || articles[0] || urls[0] || '', o: Math.max(0, articles.length - 1) };
 }
 
 // 정리한 주소들을 하나씩 저장한다. names = 서버에 아직 제목이 없을 때 보여 줄 말(주소 → 글자).

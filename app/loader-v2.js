@@ -370,13 +370,14 @@
     const denied=result?.denied===true;
     // SEC-기능PIN잠금 ②: 잠긴 화면으로 시작하면 그 화면 프로그램은 받지 않고, 라우터가 잠금 화면으로 보낸다(하루 기록은 위에서 이미 보냄).
     const lockedAtStart=result?.locked===true;
-    if(denied)result=await viewLoader.load('home');
+    const instead=result?.to||'home'; // 막힌 화면 대신 열 화면(view-loader.js insteadOf)
+    if(denied)result=await viewLoader.load(instead);
     if(lockedAtStart){
       app?.classList.add('kptu-shell-ready');
       if(!shellFirst)window.KPTURouter?.go?.(requested,{scroll:false,source:'startup'});
     }else if(denied||!shellFirst){
       app?.classList.add('kptu-shell-ready');
-      window.KPTURouter?.go?.(denied?'home':requested,{scroll:false,source:'startup',updateUrl:denied,replaceUrl:denied});
+      window.KPTURouter?.go?.(denied?instead:requested,{scroll:false,source:'startup',updateUrl:denied,replaceUrl:denied});
     }
     startup?.mark('requestedViewReady',{view:requested});
   }catch(err){

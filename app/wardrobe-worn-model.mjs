@@ -3,11 +3,11 @@
 // 그림은 다른 AI가 그려 옷 그림과 같은 드라이브 폴더에 넣는다. 앱은 만들거나 고치지 않고, 몸과 안 맞는 그림은 쓰지 않는다(펼친 코디로).
 export const WORN = Object.freeze({w: 1000, h: 1500, mid: 500}), BODY_NAME = 'BODY-01';
 // 겹치는 차례(아래 → 위). 몸은 이보다 먼저.
-// 윗옷은 겹(설계 wardrobe-layers.md 3절): 티셔츠(맨 안) → 긴팔 → 셔츠 → 맨투맨 → 니트류 → 미드레이어 겉옷 → 겉옷. 바지 밑단은 신발 위(요청 4885번 이음새 ⑤ — 신발 → 하의).
+// 윗옷은 겹(설계 wardrobe-layers.md 3절): 티셔츠(맨 안) → 긴팔 → 유니폼(kit) → 셔츠 → 맨투맨 → 니트류 → 미드레이어 겉옷 → 겉옷. 바지 밑단은 신발 위(요청 4885번 이음새 ⑤ — 신발 → 하의).
 // 입은 모습의 slot은 코디의 자리가 아니라 겹이다(plyOf): 맨투맨은 티셔츠와 한 줄에 있어도 셔츠 위에 입는다.
-export const UPPER = Object.freeze(['tee', 'long', 'shirt', 'sweat', 'knit', 'mid']);
+export const UPPER = Object.freeze(['tee', 'long', 'kit', 'shirt', 'sweat', 'knit', 'mid']);
 export const WORN_ORDER = Object.freeze(['shoes', 'bottom', ...UPPER, 'outer', 'hat', 'acc']);
-// 코디의 자리와 옷의 갈래(note-wardrobe-model.mjs clothLayer의 part) → 겹.
+// 코디의 자리와 옷의 갈래(note-wardrobe-model.mjs plyPart) → 겹.
 export const plyOf = (slot, part) => (['tee', 'knit'].includes(slot) && UPPER.includes(part) ? part : slot);
 
 // ---------- 파일 이름 ----------
@@ -76,9 +76,9 @@ export const wornFits = (slot, pic, body) => !wornFault(slot, pic, body);
 // ---------- 코디 ----------
 // 입은 모습으로 볼 수 없는 까닭 하나. 없으면 null(아직 안 온 그림은 까닭이 아니다).
 // list = [{id, slot, wear(입은 그림이 있나), body(기준 몸이 있나), pic(잰 입은 그림, 아직이면 없음)}], body = 잰 기준 몸(아직이면 없음).
-// 윗옷(니트·셔츠·티셔츠 중 하나 이상)·하의가 있고 모든 옷에 몸과 맞는 입은 그림이 있어야 한다. 모자라면 lack의 자리 'top' = 윗옷, 'bottom' = 하의. 신발이 없으면 기준 몸의 발 그대로(2026-12-20 사용자 요청), 신발이 있으면 신발의 입은 그림도 있어야 한다.
-export function wornBlock(list, body = null) {
-  const of = (why, rows) => rows.length ? {why, ids: rows.map(x => x.id)} : null, lack = [!list.some(x => UPPER.includes(x.slot)) && 'top', !list.some(x => x.slot === 'bottom') && 'bottom'].filter(Boolean), bad = why => body ? list.filter(x => x.pic && wornFault(x.slot, x.pic, body) === why) : [];
+// 윗옷(니트·셔츠·티셔츠 중 하나 이상)·하의가 있고 모든 옷에 몸과 맞는 입은 그림이 있어야 한다. 모자라면 lack의 자리 'top' = 윗옷, 'bottom' = 하의. 윗옷이 기본 무지티뿐이면(bare) 하의가 없어도 된다 — 그런 코디에서 못 그리는 옷은 부르는 쪽(life-wardrobe-flat.js)이 미리 뺀다. 신발이 없으면 기준 몸의 발 그대로(2026-12-20 사용자 요청), 신발이 있으면 신발의 입은 그림도 있어야 한다.
+export function wornBlock(list, body = null, bare = false) {
+  const of = (why, rows) => rows.length ? {why, ids: rows.map(x => x.id)} : null, lack = [!list.some(x => UPPER.includes(x.slot)) && 'top', !bare && !list.some(x => x.slot === 'bottom') && 'bottom'].filter(Boolean), bad = why => body ? list.filter(x => x.pic && wornFault(x.slot, x.pic, body) === why) : [];
   return of('none', list.filter(x => !x.wear)) || (lack.length ? {why: 'lack', slots: lack} : null) || (list.some(x => !x.body) ? {why: 'nobody'} : null) || (body && !bodyFits(body) ? {why: 'body'} : null) || of('big', bad('big')) || of('off', bad('off'));
 }
 // 그 까닭을 한 줄로. nameOf(옷 id) = 옷 이름, slotName = 자리 이름표(윗옷 'top'은 '상의').

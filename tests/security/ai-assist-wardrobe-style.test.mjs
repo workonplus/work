@@ -201,6 +201,16 @@ test('겹쳐 입기: 티셔츠·맨투맨과 미드레이어 자리는 갈래가
   for (const wear of [[1, 8, 5], [2, 7, 1, 5], [6, 3, 10, 5], [4, 1, 5, 99]]) assert.equal(made(wear), 0, wear.join());
   assert.equal(made([2, 1, 5], '맨투맨 안에 티셔츠 받치기'), 1); assert.equal(made([1, 5], '맨투맨 안에 티셔츠 받치기'), 0, '고르지 않은 티셔츠를 말함'); assert.equal(made([1, 3, 5], '플리스를 겉옷처럼 걸치기'), 1); assert.equal(made([1, 5], '니트처럼 입기'), 0);
 });
+test('없는 옷 검사는 옮긴 줄이 아니라 원래 종류로 본다: 후디는 맨투맨이 아니고, 셔츠·티셔츠 줄로 옮긴 니트는 셔츠·맨투맨이 아니다', () => {
+  const c = (n, kind, name, set) => ({id: `c${n}`, ...ws.layerOf(kind, name, set), name, kind, color: '', material: '', fit: '', thick: '', seasons: [], last: null}), says = (text, ...wear) => ws.claimsOnly(text, wear), pants = c(9, '하의', '검정 바지');
+  const hood = c(1, '상의', '검정 후디'), sweat = c(2, '상의', '회색 스웨트셔츠'), asShirt = c(3, '상의', '와인 니트', 'shirt'), asTee = c(4, '상의', '와인 스웨터', 'tee'), plainTop = c(5, '상의', '와인 풀오버', 'shirt'), shirt = c(6, '상의', '하늘 셔츠', 'knit'), coat = c(7, '겉옷', '울 코트', 'knit');
+  assert.equal(asShirt.slot, 'shirt'); assert.equal(asTee.part, 'sweat');
+  for (const [text, x] of [['검정 맨투맨을 입는다', hood], ['셔츠를 입는다', asShirt], ['셔츠를 입는다', plainTop], ['맨투맨을 입는다', asTee], ['무지티를 입는다', asTee], ['니트를 입는다', shirt], ['패딩을 입는다', coat]]) assert.equal(says(text, x, pants), false, `${x.name}: ${text}`);
+  for (const [text, x] of [['검정 후디를 입는다', hood], ['후드를 꺼낸다', hood], ['맨투맨을 입는다', sweat], ['니트를 입는다', asShirt], ['니트를 입는다', asTee], ['니트를 입는다', plainTop], ['셔츠를 입는다', shirt], ['코트를 입는다', coat], ['겉옷을 걸친다', coat]]) assert.equal(says(text, x, pants), true, `${x.name}: ${text}`);
+  // 살 것이 맨투맨이어도 고르지 않은 티셔츠·니트를 말하면 버린다
+  const buy = why => ws.parseStyle(JSON.stringify({tips: [], reads: [], buys: [{kind: '맨투맨', color: '회색', material: '면', fit: '적당', low: 3, high: 6, why, wear: [1, 2]}]}), {clothes: [shirt, pants], articles: [], taste: ws.readTaste([], [])}).buys.length;
+  assert.equal(buy('셔츠 위에 맨투맨을 겹치기 좋음'), 1); assert.equal(buy('티셔츠 위에 맨투맨을 겹치기 좋음'), 0); assert.equal(buy('니트 대신 맨투맨'), 0);
+});
 test('사람이 고른 코디 줄(metadata.wardrobe.row)을 서버도 읽는다', async () => {
   const folders = ws.readFolders(FOLDERS, WS), base = NOTES[0], read = row => ws.readClothes([{...base, row}], F(1), folders, DAY)[0].slot; assert.deepEqual([read(undefined), read('tee'), read('bottom')], ['knit', 'tee', 'knit']);
   const {post, calls} = harness(); await post(); assert.match(decodeURIComponent(calls.rest.find(r => r.table === 'app_notes').q), /row:metadata->wardrobe->>row/);

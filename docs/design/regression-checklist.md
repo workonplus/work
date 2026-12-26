@@ -104,7 +104,7 @@
 | 번호 | 규칙 | 횟수 | 근거 | 장부 | 시험 |
 | --- | --- | --- | --- | --- | --- |
 | RC5-01 | 화면은 열 때 한 번에 최종 모양: 열린 뒤 여러 번 다시 그려 높이가 바뀌거나 열어 둔 메뉴가 닫히지 않는다. 늦는 칸은 자리를 미리 잡는다 | 9 | #3943 #3912 #3767 #3723 PR #3749 #3810 #3578 #3956 #3292 | U1, AGENTS 4절 '한 번에 최종 모양' | `screen-open-once.spec.mjs`, `journal.spec.mjs`, `biz-week-table-first-paint.spec.mjs`, `bargaining-cases.spec.mjs`(조직 관리 ⋯ 메뉴 구성 — 늦는 읽기와 상관없이 처음부터 같음), `note-six-bar.spec.mjs`(노트 안 여섯 칸 — 주소로 열기·새로고침·칸 옮기기 때 전환 줄·고른 칸, 옛 주소 포함) |
-| RC5-02 | 다시 그리기(폭 변화·자판 올라옴·저장 답 뒤)가 입력 초점·열린 메뉴·자판을 빼앗지 않는다 | 8 | #4101 #4102 #3654 #5218 PR #3459 #3597 #4107 #3968 | 15절 '다시 그려도 자판 초점', A1 | `read-memo-keyboard.spec.mjs`, `library-menu-keep.spec.mjs`, `keep-open-on-resume.spec.mjs`, `files-redraw-focus.spec.mjs`([파일] 칸 머리·고르기 막대·받을 곳 창·상세 칸·전송 목록) |
+| RC5-02 | 다시 그리기(폭 변화·자판 올라옴·저장 답 뒤)가 입력 초점·열린 메뉴·자판을 빼앗지 않는다 | 8 | #4101 #4102 #3654 #5218 PR #3459 #3597 #4107 #3968 | 15절 '다시 그려도 자판 초점', A1 | `read-memo-keyboard.spec.mjs`, `library-menu-keep.spec.mjs`, `keep-open-on-resume.spec.mjs`, `files-redraw-focus.spec.mjs`([파일] 칸 머리·고르기 막대·받을 곳 창·상세 칸·전송 목록), `review-return-same.spec.mjs`(돌아보기에 돌아왔을 때 바뀐 것이 없으면 다시 그리지 않음) |
 | RC5-04 | 느린 첫 표시는 구조(요청 순서·부수 요청 기다리지 않기)로 고치고 전후 숫자로 확인한다 | 3 | #3786 #3880 #3912 | — | `blog-speed.spec.mjs`, `org-biz-tabs-speed.spec.mjs` |
 | RC5-05 | 처음부터 받은 결과로 그린다(번역본·한국어 제목을 원문으로 먼저 그렸다 바꾸지 않음) | 3 | #3806 #3804 PR #3810 | O3 | `translate-default.spec.mjs`, `news-title-ko.spec.mjs` |
 | RC5-03 | 다른 화면으로 옮겨도 앞 화면 목록·늦게 온 그리기가 남아 보이지 않는다 | 1 | #3816 | — | `forget-note-leak.spec.mjs` |
@@ -199,6 +199,7 @@
 | RC10-03 | 옮길 곳 창 안에서 새 폴더를 만들 수 있고(빈 이름·같은 이름·못 쓰는 글자는 막아 알림), 만든 폴더는 바로 골라진다 | 1 | #4195(열림) | F1 | **시험 없음(요청 #4195 진행 중 — 그 PR 완료 기준이 이 시험)** |
 | RC10-04 | 표 줄도 Tab·Shift+Tab으로 들여쓰기, 표 칸 안에서는 칸 이동 | 1 | #3718 | — | `ed-table-indent.spec.mjs` |
 | RC10-05 | 글자로 된 표(마크다운 표·탭으로 나뉜 표)를 편집기에 붙이면 표가 되고, 앞뒤 글은 글로 남는다. 코드 칸 안·표 칸 안에서는 표를 만들지 않고, 너무 큰 표는 자르지 않고 글자로 둔다. 되돌리기 한 번에 붙인 글자로 | 1 | #4526 | — | `ed-table-paste.test.mjs`, `ed-table-paste.spec.mjs` |
+| RC10-06 | 폴더째·많은 파일 올리기는 개수에서 자르거나 막지 않고(차례로 이어 감), 못 올린 것은 이름·까닭과 [다시]로 남는다. 폴더째 옮기기의 원본은 모든 파일이 올라간 것이 확인된 뒤에만 치우고, 앱이 닫혀 모르게 되면 모두 그대로 둔다 | 1 | #4226 | files-unified-plan Q절 | `files-folder-upload.spec.mjs`, `files-put-groups.test.mjs` |
 
 ## 11. 글자 잘림·꺾임·넘침·스크롤
 

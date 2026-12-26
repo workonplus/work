@@ -855,7 +855,7 @@ function paint() {
   const human = humanNodes(st.book.note), had = keptPhotos(root), hold = root.querySelector('[data-rr-hold]')?.style.height || '';
   const side = root.querySelector('[data-rr-day-panel] .rr-strip')?.scrollLeft || 0; // 옆으로 밀어 둔 그날 사진 줄의 자리
   const on = root.contains(document.activeElement) && document.activeElement.closest('.rr-strip') ? document.activeElement.dataset.rrPhoto : ''; // 초점이 있던 그날 사진
-  st.report = edits.shown(st.book); st.sig = readSig();
+  st.report = edits.shown(st.book); st.sig = readSig(); st.look = lookOf();
   root.innerHTML = reportHtml(p, st.report, human);
   root.querySelector('[data-rr-hold]').style.height = hold;
   if (st.open) insertAfterRow(root.querySelector('.rr-cal'), st.open, dayHtml()); // 펼친 날은 다시 그려도 그대로(읽은 것 재사용)
@@ -865,7 +865,9 @@ function paint() {
   const strip = side && root.querySelector('[data-rr-day-panel] .rr-strip'); if (strip) strip.scrollLeft = side;
   if (on) root.querySelector(`.rr-strip [data-rr-photo="${CSS.escape(on)}"]`)?.focus({preventScroll:true});
 }
-const status = text => { const el = root.querySelector('[data-rr-status]'); if (el) el.textContent = text; };
+const status = text => { st.look = ''; const el = root.querySelector('[data-rr-status]'); if (el) el.textContent = text; };
+// 보고서 글(st.report) 말고 그 그림이 기대는 것 모두(reportHtml·머리 줄). 돌아왔을 때 둘 다 그대로면 다시 그리지 않는다.
+const lookOf = () => JSON.stringify([st.book.id, reading(), keptAt(st.book), reading() && lostCount(st.book), besides(), today(), st.phone, moving() || remaking(st.book), humanNodes(st.book.note)]);
 async function phoneOn() { // 폰 앱에서만 폰 사진첩 사진을 그린다(그리기 전에 안다 — 나중에 칸이 빠지지 않게)
   try { const p = await load.phone(); if (!p?.usable) return false; return !!(await p.hello())?.key; } catch { return false; }
 }
@@ -875,7 +877,7 @@ async function show(kind, from) {
   commitOpen(); // 쓰던 글은 보던 노트의 것이다: 기간이 바뀌기 전에 저장한다
   Object.assign(st, {kind, from});
   writePlace();
-  const againButton = root.querySelector('[data-rr-again]'); if (againButton && moving()) againButton.disabled = true;
+  const againButton = root.querySelector('[data-rr-again]'); if (againButton && moving()) { againButton.disabled = true; st.look = ''; } // 그림에 손을 댔으니 돌아오면 다시 그린다(다 읽기 전에 원래 기간으로 돌아와도 잠긴 채 남지 않게)
   const busy = making(kind, from, rt);
   try {
     if (!busy) {
@@ -892,6 +894,7 @@ async function show(kind, from) {
 let lastBook = null;
 function turn({note, report}) {
   if (st.book?.id !== note.id) commitOpen();
+  const seen = st.phase === 'shown' && st.look && !adjusting ? st.look + JSON.stringify(st.report) : ''; // 지금 화면에 그려진 것
   const book = edits.open(period0(), note, report);
   if (book !== lastBook) Object.assign(st, {open:'', day:null});
   lastBook = book; Object.assign(st, {book, phase:'shown'});
@@ -899,7 +902,8 @@ function turn({note, report}) {
   st.edit = kept && !!editLayer && inLayer('review-edit');
   if (!kept && editLayer && inLayer('review-edit')) { const l = editLayer; editLayer = null; void l.close(); } // 다른 기기에서 확정을 취소했다
   if (!kept && st.via === 'read') { st.via = ''; writePlace(); }
-  paint();
+  // 다른 화면에 다녀온 사이 바뀐 것이 없으면 그대로 둔다: 똑같은 그림으로 갈아 끼우면 막 누르려던 줄·초점이 사라진다.
+  if (seen && seen === lookOf() + JSON.stringify(edits.shown(book))) { restoreCells(); foldDay(); } else paint();
   if (st.open && !st.day) loadDay(st.open);
 }
 const period0 = () => reviewPeriod(st.kind, st.from); // 가려는 기간
