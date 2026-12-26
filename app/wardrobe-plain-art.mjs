@@ -118,7 +118,10 @@ function sideOf(m, long, k) {
   const side = [.3, .62, 1].map(t => [mix(pit[0], hx, t) + (t < 1 ? 1 : 0) * k, mix(pitY, hemY, t)]);
   return {top, tip, cuff: [out, low], inner, pit, side};
 }
-export function wornTee(sleeve, css, alpha, cols, rows) {
+// rim = 바로 위에 입은 둥근 목 옷(긴팔·맨투맨·니트)의 목선 줄: 받친 티셔츠의 목선이 그 안에서 가늘게 보이도록 SHOW칸 위로 올린다(목 뿌리보다 위로는 아님). 없으면 한 장으로 입은 목선.
+const SHOW = 15;
+export const neckRim = (alpha, cols, rows) => { const x = Math.floor(WORN.mid * cols / WORN.w); for (let y = Math.floor(230 * rows / WORN.h); y < 520 * rows / WORN.h; y++) if (alpha[y * cols + x] >= 128) return y * WORN.h / rows; return null; };
+export function wornTee(sleeve, css, alpha, cols, rows, rim = null) {
   const m = bodyMarks(alpha, cols, rows), long = sleeve === LONG, L = sideOf(m, long, -1), R = sideOf(m, long, 1), nl = L.top[0], nr = R.top[0];
-  return teeSvg({w: WORN.w, h: WORN.h, neck: [nl, [(nl[0] + nr[0]) / 2, Math.max(nl[1], nr[1]) + 46], nr], rib: 12, hem: 7, long, sides: [L, R]}, css, {width: 640, height: 960});
+  return teeSvg({w: WORN.w, h: WORN.h, neck: [nl, [(nl[0] + nr[0]) / 2, Math.min(Math.max(nl[1], nr[1]) + 46, rim === null ? Infinity : Math.max(Math.max(nl[1], nr[1]) + 14, rim - SHOW))], nr], rib: 12, hem: 7, long, sides: [L, R]}, css, {width: 640, height: 960});
 }

@@ -1,13 +1,14 @@
 // 옷장 '입은 옷' 기록(요청 5186번, 설계 docs/design/wardrobe-shot.md) — 화면·네트워크 없는 계산 한 곳.
 // 기록 하나 = '옷장/코디' 폴더의 노트 하나: metadata.wardrobe = {shot: true, worn: [그날], outfit(정한 옷), guess(사진에서 읽었지만 아직 정하지 않은 옷), lay}, 사진 = 그 노트의 첨부.
 // 코디 노트와 같은 저장 모양이라 그림·입은 날·휴지통이 그대로 되고, '내 코디' 목록과 코디 추천에는 나오지 않는다(note-wardrobe-model.mjs isShot).
-import {TOPS, colorCss, isShot, wornDays} from './note-wardrobe-model.mjs';
-import {ACC_MAX, SLOT_NAMES, outfitOf, sameLook, setSlot, shownSlots, wornBy} from './wardrobe-outfit-model.mjs';
+import {TOPS, clothLayer, colorCss, isShot, wornDays} from './note-wardrobe-model.mjs';
+import {ACC_MAX, PAIRS, SLOT_NAMES, outfitOf, sameLook, setSlot, shownSlots, wornBy} from './wardrobe-outfit-model.mjs';
 import {cleanWorn} from './worn-days.mjs';
 
 export {isShot};
 export const PHOTOS_MAX = 4, CLOTHES_MAX = 300, ALIKE_MAX = 4, GUESS_MAX = 14, TEXT_MAX = 80, NAME_MAX = 30;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, FILE = /^[\w-]{1,120}$/;
+const most = slot => (slot === 'acc' ? ACC_MAX : PAIRS.includes(slot) ? 2 : 1);
 const isSlot = s => typeof s === 'string' && Object.hasOwn(SLOT_NAMES, s);
 const cut = (v, max) => (typeof v === 'string' ? [...v.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').replace(/\s+/g, ' ').trim()].slice(0, max).join('') : '');
 
@@ -33,11 +34,11 @@ export function guessFrom(items, ids, files) {
   const at = n => (Number.isInteger(n) && n >= 1 && n <= ids.length ? ids[n - 1] : null);
   return cleanGuess((Array.isArray(items) ? items : []).map(i => (i && typeof i === 'object' ? {slot: i.slot, name: i.name, color: i.color, look: [i.pattern, i.neck].filter(v => v && v !== '해당 없음').join(' · '), box: i.box, file: files[i.photo - 1] || null, id: at(i.no), alike: (Array.isArray(i.alike) ? i.alike : []).map(at).filter(Boolean)} : null)));
 }
-// 서버에 있는 값도 믿지 않고 모양을 맞춘다. 한 자리에 하나(소품만 여럿).
+// 서버에 있는 값도 믿지 않고 모양을 맞춘다. 한 자리에 하나(겹쳐 입는 두 자리는 두 벌까지, 소품은 넷까지).
 export function cleanGuess(list) {
   const out = [];
   for (const g of Array.isArray(list) ? list : []) {
-    if (!g || typeof g !== 'object' || !isSlot(g.slot) || out.length >= GUESS_MAX || out.filter(x => x.slot === g.slot).length >= (g.slot === 'acc' ? ACC_MAX : 1)) continue;
+    if (!g || typeof g !== 'object' || !isSlot(g.slot) || out.length >= GUESS_MAX || out.filter(x => x.slot === g.slot).length >= most(g.slot)) continue;
     const id = UUID.test(g.id) ? g.id.toLowerCase() : null, file = FILE.test(g.file) ? g.file : null, box = file ? boxOf(g.box) : null;
     out.push({slot: g.slot, name: cut(g.name, NAME_MAX), color: colorCss(g.color) ? cut(g.color, 12) : '', look: cut(g.look, 30), ...(box ? {box, file} : {}), id, alike: id ? [] : [...new Set((Array.isArray(g.alike) ? g.alike : []).filter(x => UUID.test(x)).map(x => x.toLowerCase()))].slice(0, ALIKE_MAX)});
   }
@@ -46,24 +47,27 @@ export function cleanGuess(list) {
 export const guessOf = note => cleanGuess(note?.metadata?.wardrobe?.guess);
 
 // ---------- 정하기 전 모양 ----------
+const roomFor = (now, slot, part, partOf) => PAIRS.includes(slot) && now.length < 2 && now.every(id => partOf(id) !== part); // 겹쳐 입는 자리에 이 갈래가 들어갈 틈이 있나
+const guessPart = g => clothLayer('상의', g.name || '', g.slot).part; // 사진에서 읽은 이름의 갈래
 // 정한 옷(rows) 위에 '바로 그 옷'으로 읽힌 것만 미리 얹는다. slotOf(옷 id) = 그 옷의 지금 자리(없는 옷이면 null). touched = 사람이 손댄 자리(덮지 않음).
-export function withSure(rows, guess, slotOf, touched = new Set()) {
+// 겹쳐 입는 자리(partOf를 주면)는 갈래가 다른 옷이면 한 벌 더 얹는다.
+export function withSure(rows, guess, slotOf, touched = new Set(), partOf = null) {
   let out = rows;
   for (const g of guess) {
     const slot = g.id && slotOf(g.id); if (!slot || touched.has(slot)) continue;
-    const now = shownSlots(out)[slot]; if (slot === 'acc' ? !now.includes(g.id) : !now.length) out = setSlot(out, slot, g.id);
+    const now = shownSlots(out)[slot]; if (slot === 'acc' ? !now.includes(g.id) : !now.length || (partOf && roomFor(now, slot, partOf(g.id), partOf))) out = setSlot(out, slot, g.id, partOf);
   }
   return out;
 }
 // 아직 사람이 골라야 하는 자리: 사진에서 읽었는데 그 자리에 옷이 없고 손대지 않은 곳. 윗옷은 종류를 달리 읽었을 수 있어, 고른 옷 id가 놓였으면 끝난 것이다.
-export function openGuess(rows, guess, touched = new Set()) {
+export function openGuess(rows, guess, touched = new Set(), partOf = null) {
   const now = shownSlots(rows), on = new Set(Object.values(now).flat());
-  return guess.filter(g => !touched.has(g.slot) && ![g.id, ...g.alike].some(id => on.has(id)) && (g.slot === 'acc' || !now[g.slot].length));
+  return guess.filter(g => !touched.has(g.slot) && ![g.id, ...g.alike].some(id => on.has(id)) && (g.slot === 'acc' || !now[g.slot].length || (partOf && roomFor(now[g.slot], g.slot, guessPart(g), partOf))));
 }
 // 그 자리 줄의 맨 앞에 둘 옷: 읽힌 옷과 비슷한 옷(차례대로).
 export const firstIn = (guess, slot) => [...new Set(guess.filter(g => g.slot === slot).flatMap(g => [g.id, ...g.alike]).filter(Boolean))];
 // 새 옷 이름: 읽은 이름, 없으면 색 + 종류. 종류 폴더가 '상의' 하나여도 이름 낱말로 자리가 정해지므로 그 자리의 낱말을 꼭 담는다.
-export const newName = (g, slot) => g?.name || [g?.color, SLOT_NAMES[slot]].filter(Boolean).join(' ');
+export const newName = (g, slot) => g?.name || [g?.color, slot === 'tee' ? '티셔츠' : SLOT_NAMES[slot]].filter(Boolean).join(' ');
 
 // ---------- 입은 날을 옷에도 ----------
 // 기록 하나가 옷들에 적어 둔 날과 적어야 할 날의 차이 [{id, day, on}]. 기록이 원본이라, 저장 도중 멈췄어도 다음에 열 때 같은 계산으로 맞춘다.

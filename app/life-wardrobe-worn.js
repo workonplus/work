@@ -3,8 +3,8 @@
 import {WORN, wornBox, wornFit, wornOrder} from './wardrobe-worn-model.mjs';
 import {EDGE, UPPER, bodyMask, coverMask, dropFrom, footMask, frontMask, frontOver, frontRim, hemMask, neckGap, neckOf, outerCollar, shoulderDrop, sleeveTrim, SLACK, sleeveUnder, trimFrom, trimUnder, tuckAlpha, tuckEase, tuckOrder, tuckPlan} from './wardrobe-worn-clip.mjs';
 
-// 안의 옷은 그 바깥 옷들 밖으로 안 나온다(층마다): 티셔츠 < 셔츠 < 니트 < 겉옷.
-const COVERS = {tee: ['shirt', 'knit', 'outer'], shirt: ['knit', 'outer'], knit: ['outer']}, KEPT = 160;
+// 안의 옷은 그 바깥 옷들 밖으로 안 나온다(겹마다): 티셔츠 < 긴팔 < 셔츠 < 맨투맨 < 니트류 < 미드레이어 겉옷 < 겉옷. 여기서 slot은 겹이다(wardrobe-worn-model.mjs plyOf).
+const COVERS = Object.fromEntries(UPPER.map((ply, i) => [ply, [...UPPER.slice(i + 1), 'outer']])), KEPT = 160, JACKET = ['outer', 'mid']; // 미드레이어의 재킷·조끼는 겉옷처럼 그려진 그림이라 깃도 겉옷처럼 본다
 const sheet = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 // 칸 알파 → 그림에 대고 남길 자리를 파는 본. ink = 칸을 채울 색 [빨강, 초록, 파랑](그림에서 읽은 색으로 메울 때, 없으면 검정).
 const stencil = (mask, cols, rows, ink = [0, 0, 0]) => { const c = sheet(cols, rows), ctx = c.getContext('2d'), data = ctx.createImageData(cols, rows); for (let i = 0; i < mask.length; i++) { const j = i * 4; [data.data[j], data.data[j + 1], data.data[j + 2]] = ink; data.data[j + 3] = mask[i]; } ctx.putImageData(data, 0, 0); return c; };
@@ -52,7 +52,7 @@ export function createWornArt() {
   const once = (key, job) => { if (!cuts.has(key)) { if (cuts.size >= KEPT) cuts.delete(cuts.keys().next().value); cuts.set(key, job()); } return cuts.get(key); };
   const necks = new WeakMap(), collars = new WeakMap();
   // 깃이 있는 옷인가: 셔츠는 이름이 깃 없다고 할 때만 없음, 겉옷은 그림 → 이름 → 소매 차례(wardrobe-worn-clip.mjs outerCollar), 니트·티셔츠는 그림에 깃이 섰을 때만(neckOf). 이름은 옷마다 달라 그림과 함께 기억한다.
-  const collared = ({pic, slot, neck = ''}) => { if (slot !== 'outer') return slot === 'shirt' && neck !== 'bare'; if (!collars.has(pic)) collars.set(pic, new Map()); const had = collars.get(pic); if (!had.has(neck)) had.set(neck, outerCollar(pic.alpha, pic.cols, pic.rows, neck)); return had.get(neck); }
+  const collared = ({pic, slot, neck = ''}) => { if (!JACKET.includes(slot)) return slot === 'shirt' && neck !== 'bare'; if (!collars.has(pic)) collars.set(pic, new Map()); const had = collars.get(pic); if (!had.has(neck)) had.set(neck, outerCollar(pic.alpha, pic.cols, pic.rows, neck)); return had.get(neck); }
   const wrapOf = ({pic, slot}) => { if (slot === 'shirt' || slot === 'outer') return null; if (!necks.has(pic)) necks.set(pic, neckOf(pic.alpha, pic.cols, pic.rows)?.wrap ?? null); return necks.get(pic); };
   // 덮는 옷이 안의 옷(row)에게 내주는 자리. 안의 옷이 목을 감싸면(터틀넥·집업 — 단추를 다 채운 셔츠는 아님) 그 높이까지 다르므로 따로 기억한다.
   const maskOf = (x, row) => { const inner = wrapOf(row), {pic} = x, high = collared(x), way = `${high}:${inner}`; if (!masks.has(pic)) masks.set(pic, new Map()); const had = masks.get(pic); if (!had.has(way)) had.set(way, coverMask(pic.alpha, pic.cols, pic.rows, {collared: high, inner})); return had.get(way); };
@@ -67,7 +67,7 @@ export function createWornArt() {
   // 이 옷에 무엇을 할지(계산만). 손댈 것이 없으면 null.
   // 하의는 너무 긴 밑단을 자른다(신발 위 끝 조금 아래·발바닥까지, wardrobe-worn-clip.mjs hemMask).
   function cutOf(row, rows, tuck, body) {
-    const over = rows.filter(x => COVERS[row.slot]?.includes(x.slot) && maskOf(x, row)), low = tuck && rows.find(x => x.slot === 'bottom'), slots = UPPER, into = low && slots.includes(row.slot) && slots.indexOf(row.slot) <= slots.indexOf(rows.find(x => x.id === tuck).slot), waist = low === row, pants = row.slot === 'bottom', shoe = pants && rows.find(x => x.slot === 'shoes');
+    const at = rows.indexOf(row), over = rows.filter((x, i) => (COVERS[row.slot]?.includes(x.slot) || (i > at && x.slot === row.slot && UPPER.includes(x.slot))) && maskOf(x, row)), /* 옛 코디에 같은 겹이 둘이면 뒤의 것이 바깥이다 */ low = tuck && rows.find(x => x.slot === 'bottom'), slots = UPPER, into = low && slots.includes(row.slot) && slots.indexOf(row.slot) <= slots.indexOf(rows.find(x => x.id === tuck).slot), waist = low === row, pants = row.slot === 'bottom', shoe = pants && rows.find(x => x.slot === 'shoes');
     if (!over.length && !into && !waist && !pants) return null;
     const key = [row.pic, body, ...over.map(x => x.pic), ...(into ? [low.pic] : []), ...(shoe ? [shoe.pic] : [])].map(nameOf).join() + (waist ? ':waist' : into ? ':in' : '') + (pants ? ':hem' : '') + over.map(x => `:${x.neck || ''}`).join('');
     return once(key, () => {

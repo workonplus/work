@@ -3,8 +3,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runFeed, FeedFailure, FUNCTION_BASE } from '../../scripts/ops/outside-feed.mjs';
+import { withoutCheckoutRetry } from './helpers/checkout-retry.mjs';
 
-const workflow = readFileSync(new URL('../../.github/workflows/outside-feed.yml', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+// 내려받기를 한 번 다시 받는 정해진 모양(checkout-retry.test.mjs)은 떼고 본다.
+const workflow = withoutCheckoutRetry(readFileSync(new URL('../../.github/workflows/outside-feed.yml', import.meta.url), 'utf8').replace(/\r\n/g, '\n'));
 const script = readFileSync(new URL('../../scripts/ops/outside-feed.mjs', import.meta.url), 'utf8');
 const reply = (status, body) => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const ran = (source, extra = {}) => ({ ok: true, source, status: 'ok', workspaces: 1, listed: 3, fresh: 2, inserted: 2, skipped: 0, deferred: 0, ...extra });

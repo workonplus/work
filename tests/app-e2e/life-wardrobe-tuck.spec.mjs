@@ -171,7 +171,7 @@ test('없이 칸은 모든 자리 줄 맨 앞에 아이콘으로 있고(글자 �
 const TEE = U(105), withTee = () => [...CLOTHES(), cloth(TEE, '가상 흰 티셔츠', 2, 2)];
 test('줄은 종류: 이름·차례, 니트 줄엔 니트만·셔츠 줄엔 셔츠만, 옛 코디(안쪽·바깥 상의)도 제 종류 줄에', async ({ page }) => {
   const { s, errors } = await open(page, 412, 860, { outfit: ALL, clothes: withTee() }), D = detail(page); await openLook(page);
-  await expect(D.locator('[data-lo-slot] .lo-slot-head .lw-label')).toHaveText(['겉옷', '니트', '셔츠', '티셔츠', '하의']);
+  await expect(D.locator('[data-lo-slot] .lo-slot-head .lw-label')).toHaveText(['겉옷', '미드레이어', '셔츠', '티셔츠·맨투맨', '하의']);
   for (const [slot, has, not] of [['knit', [KNIT], [SHIRT, TEE]], ['shirt', [SHIRT], [KNIT, TEE]], ['tee', [TEE], [KNIT, SHIRT]]]) { for (const id of has) await expect(pick(D, slot, id)).toHaveCount(1); for (const id of not) await expect(pick(D, slot, id)).toHaveCount(0); }
   await expect(pick(D, 'knit', KNIT)).toHaveAttribute('aria-pressed', 'true'); await expect(pick(D, 'shirt', SHIRT)).toHaveAttribute('aria-pressed', 'true'); await expect(pick(D, 'tee')).toHaveAttribute('aria-pressed', 'true'); expect(s.writes).toEqual([]);
   // 니트 [없이]: 셔츠는 셔츠 줄에 남고 니트 줄은 비어 있다. 저장은 새 형식(종류 자리)

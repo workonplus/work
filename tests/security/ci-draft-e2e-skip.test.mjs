@@ -131,7 +131,7 @@ test('spec-repeat-check plans on drafts, repeats 20 times without retries and re
 
 // CI-흔들림막기 ②: 흔들림 기록 workflow는 workflow_run(main의 파일·main 코드)으로만 돌고, 이슈 쓰기는 이 workflow 하나, 재시도·건너뛰기는 쓰지 않는다.
 test('flaky-record runs from main via workflow_run, writes only issues and never retries or skips tests', () => {
-  const source = workflow('flaky-record.yml');
+  const source = withoutCheckoutRetry(workflow('flaky-record.yml'));
   assert.match(source, /workflow_run:\n    workflows: \['App browser E2E check'\]\n    types: \[completed\]/);
   assert.doesNotMatch(source, /pull_request|pull_request_target|continue-on-error|--retries|test\.skip|--grep-invert/);
   assert.match(source, /^permissions:\n  contents: read\n  actions: read\n  issues: write\n/m);

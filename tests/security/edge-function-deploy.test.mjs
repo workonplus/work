@@ -4,9 +4,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
+import { withoutCheckoutRetry } from './helpers/checkout-retry.mjs';
 
 const path = new URL('../../.github/workflows/edge-function-deploy.yml', import.meta.url);
-const source = existsSync(path) ? readFileSync(path, 'utf8') : '';
+// 내려받기를 한 번 다시 받는 정해진 모양(checkout-retry.test.mjs)은 떼고 본다.
+const source = existsSync(path) ? withoutCheckoutRetry(readFileSync(path, 'utf8')) : '';
 const script = name => {
   const block = source.split(`      - name: ${name}\n`)[1]?.split('\n      - name:')[0];
   assert.ok(block, `missing step: ${name}`);

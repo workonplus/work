@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { withoutCheckoutRetry } from './helpers/checkout-retry.mjs';
 
 // CI-내려받기멈춤: actions/checkout 안의 git fetch가 아무 말 없이 멈추면(2026-12-25~26, 길게는 57분) 3분에 끊고 한 번만 다시 받는다.
-// PR·merge 줄·push에서 도는 모든 job이 같은 모양이어야 한다. 새 workflow도 아래 두 단계를 그대로 쓴다.
+// 코드를 내려받는 모든 job이 같은 모양이어야 한다(검사, 그리고 CC147부터 DB 적용·배포·릴리스·예약 운영 workflow). 새 workflow도 아래 두 단계를 그대로 쓴다.
 //
 //   - uses: actions/checkout@<SHA>
 //     id: checkout
@@ -17,13 +17,24 @@ import { withoutCheckoutRetry } from './helpers/checkout-retry.mjs';
 //     timeout-minutes: 3
 //     with: …(첫 단계와 같게)
 //
-// 다시 받는 단계에는 continue-on-error가 없다: 두 번 다 못 받으면 job이 실패하고 뒤의 시험은 돌지 않는다.
+// 다시 받는 단계에는 continue-on-error가 없다: 두 번 다 못 받으면 job이 실패하고 뒤의 시험·적용·배포는 돌지 않는다.
 const dir = new URL('../../.github/workflows/', import.meta.url);
 const read = name => readFileSync(new URL(name, dir), 'utf8').replace(/\r\n/g, '\n');
 const files = readdirSync(dir).filter(name => /\.ya?ml$/.test(name));
 
-// 배포·릴리스 workflow는 검사가 아니므로 이 규칙에서 뺀다(그 밖의 예외는 두지 않는다).
+// 손으로만 돌리는 개발 도구(운영에 쓰지 않음)만 이 규칙에서 뺀다. 그 밖의 예외는 두지 않는다.
+const DEV_TOOLS = ['perf-baseline.yml', 'photo-clip-build.yml', 'visual-baseline-update.yml'];
+// push(main·태그)에서도 돌지만 검사가 아니라 배포·릴리스인 것. 아래 '운영 workflow' 규칙을 함께 지킨다.
 const DEPLOY = ['basket-pc-release.yml', 'cloudflare-worker-deploy.yml', 'pages-deploy.yml', 'phone-app-release.yml'];
+// 앞 단계가 실패해도 도는 단계는 운영 workflow에서 이것뿐이다: 기록 남기기·임시 파일 지우기만 하고 적용·배포·발송은 하지 않는다.
+const AFTER_FAILURE = {
+  'db-backup-daily.yml': ['Remove local backup files'],
+  'db-migration-apply.yml': ['Keep the pre-apply snapshot'],
+  'db-restore-test.yml': ['Remove local backup files'],
+  'edge-function-deploy.yml': ['Report final metadata and outcome'],
+  'stalled-scan.yml': ['Save read run logs'],
+  'web2-one-shot-schema-authz.yml': ['Destroy temporary schema and local stack'],
+};
 const RETRY_NAME = 'Checkout again (first try hung or failed)';
 const TRY_MINUTES = '3';
 const MIN_JOB_MINUTES = 10; // 끊기 3분 + 다시 받기 3분 + 시험
@@ -98,19 +109,70 @@ function problems(source) {
   return found;
 }
 
-test('PR·merge 줄·push에서 도는 검사는 내려받기가 멈추면 끊고 한 번 다시 받는다', () => {
-  let checked = 0;
+// 운영 workflow(DB 적용·배포·릴리스·예약): 못 받은 코드로 뒤 단계가 돌 길이 없는지 더 본다.
+function opsProblems(source, afterFailure = []) {
+  const found = problems(source);
+  const ran = [];
+  for (const job of jobsOf(source)) {
+    if (job.lines.some(line => /^    if:.*\b(?:always|failure|cancelled)\(/.test(line))) found.push(`${job.name}: 앞 job이 실패해도 도는 조건`);
+    const steps = stepsOf(job);
+    if (steps.some(step => /^actions\/checkout@/.test(step.uses ?? '')) && !/^actions\/checkout@/.test(steps[0].uses ?? '')) found.push(`${job.name}: 내려받기가 첫 단계가 아님`);
+    if (steps[0]?.id === 'checkout' && 'if' in steps[0]) found.push(`${job.name}: 첫 내려받기에 조건이 있으면 건너뛰고 지나갈 수 있음`);
+    for (const step of steps) if (/\b(?:always|failure|cancelled)\(/.test(step.if ?? '')) ran.push(step.name ?? step.uses);
+  }
+  if (ran.join('\n') !== afterFailure.join('\n')) found.push(`실패해도 도는 단계가 정해진 것과 다름: ${ran.join(', ')}`);
+  if (/continue-on-error|steps\.checkout\b/.test(lines(withoutCheckoutRetry(source)).join('\n'))) found.push('내려받기 말고 실패를 넘기는 곳이 있음');
+  return found;
+}
+
+test('코드를 내려받는 workflow는 모두 멈추면 끊고 한 번 다시 받는다', () => {
+  let checks = 0;
+  let ops = 0;
   for (const name of files) {
     const source = read(name);
-    if (DEPLOY.includes(name) || !isCheck(source)) continue;
+    if (DEV_TOOLS.includes(name) || !source.includes('actions/checkout@')) continue;
     assert.deepEqual(problems(source), [], `${name} — 모양은 tests/security/checkout-retry.test.mjs 맨 위`);
-    if (source.includes('actions/checkout@')) checked += 1;
+    if (isCheck(source) && !DEPLOY.includes(name)) checks += 1;
+    else {
+      assert.deepEqual(opsProblems(source, AFTER_FAILURE[name]), [], `${name} — 두 번 다 못 받으면 뒤 단계가 돌면 안 됨`);
+      ops += 1;
+    }
   }
-  assert.ok(checked >= 20, `본 workflow ${checked}개 — 읽는 방법이 깨졌는지 확인`);
+  assert.ok(checks >= 20, `본 검사 workflow ${checks}개 — 읽는 방법이 깨졌는지 확인`);
+  assert.ok(ops >= 20, `본 운영 workflow ${ops}개 — 읽는 방법이 깨졌는지 확인`);
 });
 
-test('예외로 둔 배포 workflow는 실제로 있다', () => {
-  for (const name of DEPLOY) assert.ok(files.includes(name), name);
+test('예외·목록에 적은 workflow는 실제로 있고, 예외는 손으로만 돌고 운영 비밀값·environment가 없다', () => {
+  for (const name of [...DEPLOY, ...DEV_TOOLS, ...Object.keys(AFTER_FAILURE)]) assert.ok(files.includes(name), name);
+  for (const name of DEV_TOOLS) {
+    const source = lines(read(name)).join('\n');
+    assert.equal(isCheck(source), false, name);
+    assert.match(source, /^  workflow_dispatch:/m, name);
+    assert.doesNotMatch(source, /^  (?:schedule|workflow_run):|secrets\.|environment:/m, name);
+  }
+});
+
+test('운영 workflow에서 못 받은 코드로 넘어가는 길은 잡아낸다', () => {
+  const db = read('db-migration-apply.yml');
+  const allowed = AFTER_FAILURE['db-migration-apply.yml'];
+  assert.deepEqual(opsProblems(db, allowed), []);
+  const run = db.indexOf('\n  run:\n');
+  const inRun = (from, to) => db.slice(0, run) + db.slice(run).replace(from, to);
+  const again = inRun(/(outcome == 'failure'[\s\S]*?)needs\.plan\.outputs\.source_sha/, '$1github.sha');
+  const broken = {
+    '다시 받을 때 다른 ref': again,
+    '다시 받을 때 깊이가 다름': inRun(/(outcome == 'failure'[\s\S]*?)(          persist-credentials: false\n)/, '$1          fetch-depth: 0\n$2'),
+    '두 번째 실패를 넘김': inRun(/(outcome == 'failure'\n)/, '$1        continue-on-error: true\n'),
+    '첫 내려받기를 건너뛸 수 있음': inRun('        id: checkout\n', "        id: checkout\n        if: inputs.mode != 'apply'\n"),
+    '적용 단계가 실패해도 돎': inRun('      - name: Run only the approved DB mode\n', '      - name: Run only the approved DB mode\n        if: always()\n'),
+    '적용 단계 실패를 넘김': inRun('      - name: Run only the approved DB mode\n', '      - name: Run only the approved DB mode\n        continue-on-error: true\n'),
+    'plan이 실패해도 run이 돎': db.replace('    needs: plan\n', '    needs: plan\n    if: always()\n'),
+    '내려받기 앞에 다른 단계': inRun('    steps:\n', '    steps:\n      - name: early\n        run: echo early\n'),
+  };
+  for (const [why, source] of Object.entries(broken)) {
+    assert.notEqual(source, db, why);
+    assert.notDeepEqual(opsProblems(source, allowed), [], why);
+  }
 });
 
 test('어긋난 모양은 잡아낸다', () => {
@@ -139,7 +201,11 @@ test('어긋난 모양은 잡아낸다', () => {
 
 test('다른 지킴 시험용 떼어 내기는 정해진 내려받기 모양만 뗀다', () => {
   const good = read('public-words-check.yml');
-  assert.doesNotMatch(withoutCheckoutRetry(good), /continue-on-error|steps\.checkout/);
+  assert.doesNotMatch(withoutCheckoutRetry(good), /continue-on-error|steps\.checkout|id: checkout/);
+  assert.equal([...withoutCheckoutRetry(good).matchAll(/actions\/checkout@/g)].length, 1);
+  // 두 단계의 설정이 다르면 떼지 않는다.
+  const last = good.lastIndexOf('persist-credentials: false');
+  assert.match(withoutCheckoutRetry(good.slice(0, last) + good.slice(last).replace('false', 'true')), /continue-on-error/);
   // 시험 단계나 다시 받는 단계에 붙은 continue-on-error는 남아서 걸린다.
   assert.match(withoutCheckoutRetry(good.replace('        run: node --test', '        continue-on-error: true\n        run: node --test')), /continue-on-error/);
   assert.match(withoutCheckoutRetry(good.replace(/(outcome == 'failure'\n)/, '$1        continue-on-error: true\n')), /continue-on-error/);

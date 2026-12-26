@@ -1,15 +1,15 @@
 // 기본 무지티(요청 12/26, 설계 docs/design/wardrobe-tee.md): 정해진 번호·코디 저장 모양·시트·추천·그림. 가짜 옷만.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {HALF, LONG, isPlain, plainCodes, plainId, plainNote, plainNotes, sleeveOf, tapPlain, withSleeve} from '../app/wardrobe-plain-model.mjs';
+import {HALF, LONG, isPlain, plainCodes, plainId, plainNote, plainNotes, sleeveOf, withSleeve} from '../app/wardrobe-plain-model.mjs';
 import {PLAIN_COLORS} from '../app/wardrobe-color-model.mjs';
 import {clothKindOf, colorCss} from '../app/note-wardrobe-model.mjs';
-import {cleanOutfit, entry, kindRows, mergeOutfit, readOutfits, setSlot, shownSlots} from '../app/wardrobe-outfit-model.mjs';
+import {cleanOutfit, entry, kindRows, mergeOutfit, readOutfits, setSlot, shownSlots, tapCloth} from '../app/wardrobe-outfit-model.mjs';
 import {codeKey} from '../app/wardrobe-sheet-model.mjs';
 import {anchorOf} from '../app/wardrobe-lay-model.mjs';
 import {wornGaps} from '../app/wardrobe-shot-model.mjs';
 import {pickLooks} from '../app/wardrobe-weather-pick.mjs';
-import {bodyMarks, flatTee, shades, wornTee} from '../app/wardrobe-plain-art.mjs';
+import {bodyMarks, flatTee, neckRim, shades, wornTee} from '../app/wardrobe-plain-art.mjs';
 
 const U = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, WHITE = plainId(1), NAVY = plainId(6);
 test('번호: 색·소매마다 늘 같은 옷 id 모양이고, 모르는 번호·보통 옷은 무지티가 아니다', () => {
@@ -22,7 +22,7 @@ test('번호: 색·소매마다 늘 같은 옷 id 모양이고, 모르는 번호
   for (const [name, word] of [['검정', '검정'], ['네이비', '남색'], ['베이지', '베이지'], ['브라운', '갈색'], ['올리브그린', '올리브'], ['하늘색', '하늘']]) assert.equal(PLAIN_COLORS.find(c => c.name === name).css, colorCss(word));
 });
 test('고르기: 다시 누르면 빠지고, 소매만 바꾸면 색은 그대로, 등록한 티셔츠와 한 자리', () => {
-  assert.equal(tapPlain([WHITE], WHITE), null); assert.equal(tapPlain([], WHITE), WHITE); assert.equal(tapPlain([U(1)], U(1)), U(1)); assert.equal(withSleeve(NAVY, LONG), plainId(6, LONG)); assert.equal(withSleeve(U(1), LONG), U(1));
+  const one = [entry(WHITE, 'tee')], part = () => 'tee'; assert.deepEqual(tapCloth(one, 'tee', WHITE, part), []); assert.deepEqual(shownSlots(tapCloth([], 'tee', WHITE, part)).tee, [WHITE]); assert.deepEqual(shownSlots(tapCloth(one, 'tee', NAVY, part)).tee, [NAVY]); assert.equal(withSleeve(NAVY, LONG), plainId(6, LONG)); assert.equal(withSleeve(U(1), LONG), U(1));
   assert.equal(sleeveOf([U(1), plainId(6, LONG)]), LONG); assert.equal(sleeveOf([U(1)]), null);
   const rows = setSlot([entry(U(21), 'bottom'), entry(U(15), 'tee')], 'tee', WHITE); assert.deepEqual(shownSlots(rows).tee, [WHITE]);
 });
@@ -71,6 +71,10 @@ test('입은 그림: 몸의 목·팔·몸통을 재어 그 몸에 맞고(반팔�
   const half = pathOf(wornTee(HALF, '#ffffff', body(), 200, 300)), long = pathOf(wornTee(LONG, '#ffffff', body(), 200, 300)), [l, r, t, b] = box(half); assert.ok(l < 285 && r > 715 && r - l <= 440 * 1.15, `${l} ${r}`); assert.ok(t >= 230 && t <= 400); assert.ok(b > 760 && b < 860); assert.ok(Math.abs(l + r - 1000) < 4, '좌우 같음');
   const sleeve = p => Math.max(...p.filter(q => q[0] < 340 && q[0] < 360).map(q => q[1])); assert.ok(sleeve(half) < 580); assert.ok(sleeve(long) > 700 && sleeve(long) < 800);
   for (const a of [body({arms: false}), new Uint8Array(60000), new Uint8Array(60000).fill(255)]) for (const s of [HALF, LONG]) assert.doesNotMatch(wornTee(s, '#2b2b2b', a, 200, 300), /NaN|undefined|Infinity/);
+});
+test('맨투맨·니트 안에 받치면 목선이 바깥 목선보다 조금 위라 가늘게 보이고, 목 뿌리보다 위로는 안 간다', () => {
+  const low = p => Math.max(...p.filter(q => Math.abs(q[0] - 500) < 3 && q[1] < 480).map(q => q[1])), at = rim => low(pathOf(wornTee(HALF, '#ffffff', body(), 200, 300, rim))), alone = at(null), cover = new Uint8Array(200 * 300); for (let y = 78; y < 170; y++) cover[y * 200 + 100] = 255;
+  assert.equal(neckRim(cover, 200, 300), 390); assert.equal(neckRim(new Uint8Array(200 * 300), 200, 300), null); assert.ok(at(alone) < alone); assert.equal(at(alone + 200), alone, '바깥 목이 더 파였으면 그대로'); assert.ok(at(200) > alone - 40);
 });
 test('그림의 결: 어두운 색은 빛, 밝은 색은 그늘이 더 진해 주름이 보이고, 글자·바깥 주소가 없다', () => {
   const dark = shades('#2b2b2b'), light = shades('#fafaf7'); assert.ok(dark.glow > .15 && light.glow === 0); assert.ok(dark.fold > light.fold);
