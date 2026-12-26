@@ -14,9 +14,8 @@ import {readPages, eachLane} from './page-reads.mjs';
 import {addLists, listInfo, listRead, markField, readList, readStamps} from './list-sync.mjs';
 import {NOTE_LIST_BASE, NOTE_LIST_FIELDS, NOTE_LIST_PAGE, NOTE_LIST_LANES, noteListPath} from './view-first-reads.mjs';
 import {stampDoc} from './note-doc.mjs';
-import {cleanDoc} from './ed-schema.mjs';
 import {sameRecord} from './record-doc.mjs';
-import {saveIfSame, saveColumns, sameValue, versionGuard} from './save-guard.mjs'; // 앱 점검 03: 고치려는 글이 그사이 바뀌었으면 저장하지 않는다
+import {saveIfSame, saveColumns, versionGuard} from './save-guard.mjs'; // 앱 점검 03: 고치려는 글이 그사이 바뀌었으면 저장하지 않는다
 import {createOnce, outcomeUnknown} from './create-once.mjs'; // 앱 점검 04: 답이 끊긴 새로 만들기를 다시 눌러도 하나만
 import {validateProps} from './note-props-model.mjs'; // NTP 노트 속성 값 검사(서버 표 검사와 같은 규칙)
 const PAGE_SIZE = 100;
@@ -483,24 +482,21 @@ export async function createNoteDoc({title, raw_text, markdown, doc, ai_export_a
   // 앱 점검 04 둘째(이슈 4988번의 2번): 새 노트도 화면이 정한 id로 보낸다 — 저장 답만 끊겨 다시 저장해도 노트가 둘 생기지 않는다(하위 노트도 같은 길).
   return createNoteRow('notedoc', workspace_id, body, async id => savedRow(await rt.api('/rest/v1/app_notes', {method:'POST', prefer:'return=representation', body:{id, workspace_id, ...body}})), rt);
 }
-// 이슈 4988번의 1번: 저장은 서버에 들어갔는데 답만 끊기면 부르는 화면은 옛 판을 들고 있어, 다시 저장할 때마다 '그사이 바뀌었어요'로 거절됐다. 노트 저장(고치기 화면·새 노트 창·
-// 큰 창·업무 자료 노트 창…)이 모두 지나는 saveNoteDoc 한 곳에서 가린다: 답을 못 받은 내 저장(글·판)을 이 탭 메모리에 두었다가, 같은 판에서 다시 저장해 거절되면 서버의 지금 줄을 읽어
-// 그 글이 내가 보낸 글과 같을 때만 내 저장이 들어간 것으로 보고 그 판 위에 이어 쓴다. 다르면(정말 다른 곳에서 고침) 지금처럼 거절한다. 서식은 cleanDoc 결과끼리 견준다.
-const cutSaves = new Map(); // 노트 id → [{version, sent}] (저장이 확인되면 지운다)
-const sameSaved = (row, sent) => Object.keys(sent).every(key => key === 'doc' ? sameValue(cleanDoc(row.doc), cleanDoc(sent.doc)) : key === 'tags' ? sameValue(row.tags ?? [], sent.tags ?? []) : sameValue(row[key], sent[key]));
+// 이슈 4988번의 1번: 답을 못 받은 내 저장(노트 id → [{version, sent}], 탭 메모리). 다시 저장해 거절되면 note-cut-save.mjs가 가려 이어 쓴다.
+const cutSaves = new Map();
 async function keepAfterCut(id, version, sent, rt, write) {
-  let at = version;
-  for (let turn = 0; ; turn++) {
-    try { const row = await write(at); cutSaves.delete(id); return row; }
-    catch (error) {
-      if (outcomeUnknown(error)) cutSaves.set(id, [...(cutSaves.get(id) || []), {version, sent}]);
-      if (error?.code !== 'note_changed' || turn) throw error;
-      const mine = (cutSaves.get(id) || []).filter(cut => cut.version === version);
-      const row = mine.length ? await readNoteDoc(id, rt).catch(() => null) : null;
-      if (!row || row.updated_at === at || !mine.some(cut => sameSaved(row, cut.sent))) throw error;
-      at = row.updated_at;
-    }
+  const cut = error => { if (outcomeUnknown(error)) cutSaves.set(id, [...(cutSaves.get(id) || []), {version, sent}]); throw error; };
+  let row;
+  try { row = await write(version).catch(cut); }
+  catch (error) {
+    const mine = error?.code === 'note_changed' ? (cutSaves.get(id) || []).filter(c => c.version === version) : [];
+    if (!mine.length) throw error;
+    const at = await (await import('./note-cut-save.mjs')).landedAt({mine, version, read:() => readNoteDoc(id, rt)});
+    if (!at) throw error;
+    row = await write(at).catch(cut);
   }
+  cutSaves.delete(id);
+  return row;
 }
 // markdown (optional, NOTE-마크다운선택): true/false to keep as metadata.markdown with the text. Without it the save is the same
 // PATCH as before. With it the row is read again and the other metadata keys are kept: the PATCH only applies while the row is

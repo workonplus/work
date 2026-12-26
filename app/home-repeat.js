@@ -186,7 +186,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
   // 읽기 전·못 읽은 달은 '기록 없음'이라 하지 않으며 날짜를 누르지 못하게 둔다(모르는 채 그날 값을 덮지 않게).
   let older = null; // {busy} 아직 답을 기다림 · {fail} 못 읽음
   const monthRead = (t, month) => { const first = `${month}-01`; return S.key === scope() && first >= S.from && (first >= S.linesFrom || (t.shape === 'check' && !isWalk(t))); };
-  // 홈에서 처음 읽은 12주보다 옛 날을 볼 때도 같은 길로 그 달부터만 더 읽는다(걷기·식사·운동은 기록 줄에서 나오므로, 읽기 전에는 안 한 날로 그리지 않는다).
+  // 홈에서 12주보다 옛 날을 볼 때도 그 달부터만 더 읽는다(걷기·식사는 기록 줄에서 나와, 읽기 전에는 안 한 날로 그리지 않는다).
   const dayUnread = () => S.status === 'ok' && S.key === scope() && !!S.day && S.linesFrom <= S.to && S.day < S.linesFrom && active().some(t => LINE_KINDS.includes(t.shape) || isWalk(t));
   async function loadOlder() {
     const t = sheet?.detail && S.tracks.find(x => x.id === sheet.detail);
@@ -247,7 +247,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
     return null;
   }
   function render(day, {hidden = false} = {}) {
-    if (day !== S.day && older?.fail && S.linesFrom <= S.to) older = null; // 못 읽은 뒤 다른 날로 옮기면 다시 읽어 본다
+    if (day !== S.day && older?.fail && S.linesFrom <= S.to) older = null;
     S.day = day; lastOpts = {hidden};
     if (!hidden && !isOff()) {
       const allowed = gate();

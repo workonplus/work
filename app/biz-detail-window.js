@@ -18,7 +18,7 @@ import {chevHtml} from './fold-chevron.mjs';
 import {rowMore} from './row-more.js';
 import {emptyHtml} from './wait-state.js';
 import {fitAll} from './auto-grow.js';
-import {createInlineEditBack} from './edit-back.js';
+import {createInlineEditBack} from './edit-back-inline.js';
 import {reportsMeeting, meetingKindKey, meetingKindName, validKindKey} from './journal-meeting-kinds.js';
 import * as D from './biz-detail-model.mjs';
 import * as NM from './business-now-model.mjs';

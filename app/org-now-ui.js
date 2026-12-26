@@ -9,7 +9,7 @@ import {callAiAssist} from './basket-ai-summary.js';
 import {aiOn} from './ai-on.mjs';
 import {emptyHtml} from './wait-state.js';
 import {notify} from './small-notice.js';
-import {createInlineEditBack} from './edit-back.js';
+import {createInlineEditBack} from './edit-back-inline.js';
 import {fullApp} from './my-features.js';
 import {kstDay} from './feed-model.mjs';
 import {word} from './brand/brand.mjs';

@@ -435,7 +435,7 @@ let earlyNotes=null;
 const takeEarlyNotes=()=>{const early=earlyNotes;earlyNotes=null;return early&&early.scope===scope()?early.docs:null};
 function loadNotes({read=false}={}){
   if(read&&!notesPart&&!earlyNotes&&!listHeld('notes',rt)){ // 다른 창이 받아 둔 목록이 있으면 노트 쪽이 그것으로 바로 그린다(미리 물을 것이 없다)
-    const docs=readNoteList(rt);docs.catch(()=>{});earlyNotes={scope:scope(),docs};}
+    const docs=readNoteList(rt);docs.catch(()=>{});docs.titles=import('./note-bodies.mjs').then(m=>m.readTitleBodies(rt));docs.titles.catch(()=>{});earlyNotes={scope:scope(),docs};}
   notesLoading||=import('./basket-notes.js').then(({mountNotes})=>notesPart||=mountNotes(noteHost,{esc,rt,takeFirstRead:takeEarlyNotes,onOpenChange:()=>paintListChrome(),onMovedToBasket:()=>void refresh()}))
     .catch(err=>{notesLoading=null;throw err;});
   return notesLoading;

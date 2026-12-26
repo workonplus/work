@@ -49,7 +49,7 @@ import {uploadJobs,watchUploads,paintUploadLine} from './upload-progress.js'; //
 import {fallbackFileLine} from './record-file-line.mjs';
 import {readPlaceWorkNotes,placeNoteRowHtml,bindPlaceNotes,mixByDate} from './work-notes-place.js'; // WORKNOTE PR-4(요청 4393): 자료 칸의 업무 메모 노트
 import {readBargainCases,paintBargainSection,resetBargain,bargainDirty} from './bargaining-cases.js'; // BARGAIN ②(요청 4399번): 기록 아래 '교섭' 칸(기능 bargaining 켠 작업공간만)
-import {createInlineEditBack} from './edit-back.js';
+import {createInlineEditBack} from './edit-back-inline.js';
 import {memosNow,loadMemos} from './memo-store.js'; // S69-95: 기록 ⋯ [메모 n]
 const wdRt=window.KPTURuntime;
 let wdEpoch=0,wdSessionEpoch=0,wdTargetId=null,wdLinks=[],wdLinkError=false,wdLinkEditor=null,wdLinkRun=0,wdLinkPending=false,wdDocs=[],wdNotes=[],wdDocsError=false,wdDocsRun=0,wdDocBusy=false,wdDocNote={text:'',error:false};

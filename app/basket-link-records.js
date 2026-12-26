@@ -196,7 +196,7 @@ export function mountLinkSummaryEditor(host,{getRecord,getName=()=>'',isCurrent=
   void loadFileMods();
   const states=new Map();let epoch=0;
   const valid=(state,run,owner)=>run===epoch&&states.get(state.id)===state&&owner===scope(rt)&&isCurrent()&&host.isConnected;
-  // 수정 칸이 열려 있으면 뒤로가기는 그 칸만 닫는다(이슈 4877번): 글·날짜·첨부를 바꿨으면 먼저 묻는다. inlineBack = 부르는 화면이 넘기는 edit-back.js createInlineEditBack(목록만 읽는 화면까지 딸려 가지 않게).
+  // 수정 칸이 열려 있으면 뒤로가기는 그 칸만 닫는다(이슈 4877번): 글·날짜·첨부를 바꿨으면 먼저 묻는다. inlineBack = 부르는 화면이 넘기는 createInlineEditBack(목록만 읽는 화면까지 딸려 가지 않게).
   const changed=state=>{const form=formFor(state.id);return !!form&&(form.querySelector('textarea')?.value!==state.text0||(form.querySelector('[data-link-summary-day]')?.value||'')!==state.day||!!state.removed?.size||!!state.batch?.entries?.length);};
   const editBack=(inlineBack||(()=>({sync(){}})))({editing:()=>states.size>0&&host.isConnected,busy:()=>[...states.values()].some(state=>state.busy),dirty:()=>[...states.values()].some(changed),end:()=>{while(states.size)end([...states.values()][0]);}});
   function end(state){states.delete(state.id);formFor(state.id)?.remove();editBack.sync();}

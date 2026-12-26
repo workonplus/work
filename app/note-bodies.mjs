@@ -5,6 +5,14 @@
 // - 먼저 필요한 것(need — 지금 여는 노트·제목을 아직 모르는 줄)은 기다리는 차례와 상관없이 바로 묻고, 뒤 채우기(fill)는 LANES개씩, prefer로 준 것부터.
 // - 한 번 실패한 묶음은 한 번 더 묻고, 그래도 안 되면 남겨 둔다(need·fill을 다시 부르면 또 묻는다). 메모리만 쓴다.
 export const BODY_CHUNK = 100, BODY_LANES = 4, BODY_LANES_HURRY = 8;
+// 이슈 4876번: 줄 제목이 글에서 나오는 노트(제목과 AI 제목이 둘 다 있거나 둘 다 없는 것 — note-title-text.js needsText와 같은 조건)의 글 첫 묶음을 목록과 나란히 받는다.
+// 목록을 받은 뒤 어차피 가장 먼저 묻던 바로 그 묶음(최근 고친 차례 100개)이라 받는 양은 늘지 않고, 오가는 횟수만 한 번 준다.
+export const TITLE_BODIES = BODY_CHUNK;
+export async function readTitleBodies(rt) {
+  const blank = 'metadata->>ai_title.is.null', where = `(and(title.neq."",metadata->>ai_title.neq.""),and(title.is.null,${blank}),and(title.eq."",${blank}))`, ws = rt.context.read()?.workspace?.id;
+  const rows = ws ? await rt.api(`/rest/v1/app_notes?workspace_id=eq.${encodeURIComponent(ws)}&kind=eq.note&or=${encodeURIComponent(where)}&select=id,updated_at,raw_text,doc&order=updated_at.desc,id.desc&limit=${TITLE_BODIES}`) : [];
+  return Array.isArray(rows) ? rows : [];
+}
 // 글의 판(body_at): 들고 있는 글이 서버의 어느 판(updated_at) 글인지. updated_at과 따로 다닌다 — 고정·폴더 같은 메타 쓰기의 답은
 // 서버의 지금 updated_at만 주고 글은 주지 않으므로, 그 답으로 updated_at만 올리면 옛 글이 새 판인 척하게 된다(다른 기기가 고친 글을 덮어쓰던 길).
 // 판을 올리는 것은 글을 함께 받은 답(글 묶음·줄 전체·저장한 답)뿐이다. body_at이 없는 줄은 서버가 글과 판을 함께 준 줄이다.
@@ -57,8 +65,15 @@ export function createNoteBodies({rowOf, readBodies, readRows, takeRow, owner = 
     }
     if (here.length) onBodies(here);
   }
-  function ask(ids, own = false) {
-    const flight = load(ids); flight.own = own; flight.catch(() => {});
+  // 목록과 나란히 미리 물은 답(given): 온 글은 채우고, 거기 없던 노트는 여느 묶음처럼 다시 묻는다.
+  async function take(ids, given) {
+    const mine = run, rows = await given.catch(() => []);
+    if (mine !== run || who !== owner()) return;
+    const here = put(rows); if (here.length) onBodies(here);
+    const left = ids.filter(id => missing.has(id)); if (left.length) await load(left);
+  }
+  function ask(ids, own = false, given = null) {
+    const flight = given ? take(ids, given) : load(ids); flight.own = own; flight.catch(() => {});
     for (const id of ids) flights.set(id, flight);
     const clear = () => { for (const id of ids) if (flights.get(id) === flight) flights.delete(id); };
     flight.then(clear, clear);
@@ -77,6 +92,8 @@ export function createNoteBodies({rowOf, readBodies, readRows, takeRow, owner = 
   }
   return {
     put,
+    // 이 노트들의 글은 이미 묻고 있다(목록과 나란히 보낸 읽기): fill·need가 또 묻지 않고 그 답을 쓴다.
+    join(ids, given) { const want = ids.filter(id => missing.has(id) && !flights.has(id)); if (want.length) { told = false; ask(want, false, given).then(pump, () => { queue.push(...want.filter(id => missing.has(id))); pump(); }); } },
     // 목록을 새로 읽은 뒤: 글 없는 줄을 세어 둔다(받는 중인 것은 그대로 쓴다). 아직 묻지는 않는다.
     track(rows) { missing = new Set((rows || []).filter(n => !hasBody(n)).map(n => n.id)); queue = []; tried.clear(); who = owner(); told = missing.size === 0; return missing.size; },
     // 뒤 채우기 시작(이미 도는 중이면 이어서). hurry: 이 화면이 글을 다 기다리는 중(찾기·보드 …)이면 더 많이 함께.

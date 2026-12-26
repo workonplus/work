@@ -15,14 +15,14 @@ const tree = page => page.evaluate(() => {
   return [...box.querySelectorAll('.ft-row,[data-nx-note]')].map(e => `${e.dataset.nxFolder || e.dataset.nxNote || e.className.split(' ').pop()} ${e.querySelector('.ft-num')?.textContent || ''} ${Math.round(e.getBoundingClientRect().top + scrollY)}`);
 });
 // 글 읽기를 붙들어 둔 채 연다. open(): 글을 풀어 준다.
-async function boot(page, { width = 412, open = [FID(1)], query = '', data = manyNotes({ notes: 420, folders: 40, tops: 12, lines: 6 }), prefs = {}, held = true } = {}) {
+async function boot(page, { width = 412, open = [FID(1)], query = '', data = manyNotes({ notes: 420, folders: 40, tops: 12, lines: 6 }), prefs = {}, held = true, passTitles = false } = {}) {
   await page.setViewportSize({ width, height: 860 });
   const errors = []; page.on('pageerror', e => errors.push(e.message));
   await installViewPrefsServer(page, { note_view: 'folder', note_open: { tree: open }, ...prefs });
   let release; const gate = new Promise(r => { release = r; });
   let srv; const first = { ids: null };
   await openHome(page, { query: '?view=basket&pane=note' + query, beforeLoad: async () => {
-    srv = await routeManyNotes(page, { data, hold: r => { if (!held || !wantsBody(r)) return; if (srv.pass?.(r)) return; return gate; } });
+    srv = await routeManyNotes(page, { data, hold: r => { if (!held || !wantsBody(r)) return; if (srv.pass?.(r)) return; return r.titles && passTitles ? undefined : gate; } });
   } });
   return { srv, release, errors, first };
 }
@@ -307,3 +307,21 @@ test("목록 '글자 수' 칸은 글이 안 온 줄을 0자로 보이지 않는�
   const zero = await cells.evaluateAll(els => els.filter(e => e.textContent.trim() === '0').length);
   expect(zero).toBe(0);
 });
+
+// 이슈 4876번: 제목이 글에서 나오는 줄(AI 제목·제목 없음)의 글은 목록과 나란히 물어, 첫 나무 직후 폴더를 펼쳐도 응답을 한 번 더 기다리지 않는다. 받는 글은 늘지 않는다.
+for (const width of [344, 412, 880, 1280]) {
+  test(`첫 나무 직후 폴더를 펼치면 뒤에 묻는 글을 기다리지 않고 제목이 다 보이며, 같은 글을 두 번 받지 않는다 (${width})`, async ({ page }) => {
+    // 목록을 받은 뒤에 묻는 글(id로 물음)은 모두 붙들어 둔다. 목록과 나란히 물은 것만 온다.
+    const { srv, release, errors } = await boot(page, { width, passTitles: true });
+    const f = page.locator(`[data-nx-folder="${FID(3)}"]:visible`).first(); await expect(f).toBeVisible({ timeout: 20000 });
+    await (width >= 600 ? f.locator('.ft-tog') : f.locator('[data-nx-open]')).click();
+    const inside = page.locator(`[data-nx-note][data-ft-parent="${FID(3)}"]:visible`); await expect(inside.first()).toBeVisible();
+    await expect(page.locator(`[data-ft-parent="${FID(3)}"] [data-nx-title-wait]`)).toHaveCount(0);
+    release();
+    await expect.poll(() => new Set(srv.reads.filter(wantsBody).flatMap(r => [...r.ids])).size, { timeout: 15000 }).toBe(srv.noteRows.length);
+    await page.waitForTimeout(300);
+    const got = srv.reads.filter(wantsBody), asked = got.flatMap(r => [...r.ids]);
+    expect(got.filter(r => r.titles).length).toBe(1); expect(asked.length, '두 번 물은 글이 없다').toBe(srv.noteRows.length);
+    expect(errors).toEqual([]);
+  });
+}

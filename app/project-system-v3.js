@@ -19,7 +19,7 @@ import {foldedSet,isFoldedOwn,partitionTree,blocks,foldedMetadata,foldSummary} f
 import {saveIfSame,versionGuard,paintConflict,askShowNew,changedOnly,sameValue} from './save-guard.mjs'; // 앱 점검 03: 그사이 다른 곳에서 바뀐 칸을 말없이 덮지 않는다
 import {inWeeklySummary,canToggleSummary,weeklySummaryMetadata} from './business-area-model.mjs'; // V93-BR5: 사업영역마다 주간 보고 사업요약표 넣기·빼기
 import {recordLines} from './note-preview.mjs';
-import {createInlineEditBack} from './edit-back.js';
+import {createInlineEditBack} from './edit-back-inline.js';
 import {readRecordPages,readLinkRecords,recordShownText,mountLinkSummaryEditor,recordMenuHtml,openLinkMemo} from './basket-link-records.js';
 import {recordFilesHtml,paintRecordFiles,bindRecordFiles,renameInRecordRows,applyRenamedLines,recordPhotosOpen} from './record-files.js';
 import {isPictureDoc,splitPictures} from './photo-fold-model.mjs'; // LIB-사진숨김: 사진은 [자료] 줄에서 빼고 칩 줄 끝 '사진 n'

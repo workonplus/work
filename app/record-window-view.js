@@ -23,7 +23,7 @@ import {seoulDateKey} from './meeting-time.js';
 import {chevHtml} from './fold-chevron.mjs';
 import {windowSaveKey} from './enter-save.js';
 import {watchLeave} from './leave-save.js';
-import {createInlineEditBack} from './edit-back.js';
+import {createInlineEditBack} from './edit-back-inline.js';
 import {rowMore} from './row-more.js';
 import {fitAll} from './auto-grow.js';
 import {waitHtml, waitInlineHtml, emptyHtml} from './wait-state.js';
