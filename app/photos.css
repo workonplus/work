@@ -462,3 +462,11 @@
 .ptr-ask-row b{ font-weight:var(--ds-weight-medium); }
 #appView .ptr-text{ box-sizing:border-box; width:100%; margin:0; font-size:var(--ds-text-row); }
 .ptr-foot{ display:flex; justify-content:flex-end; gap:var(--ds-button-gap); min-height:var(--ds-bar-touch); align-items:center; padding:var(--ds-gap-bar) 0; }
+/* PHOTO-사람 ③-4: 크게 보기(1000) 위에서 연 사람 고르기 창. */
+body:has([data-diary-viewer]) > .modal.photos-name-modal{ z-index:1001; }
+/* PHOTO-사람 ③-6: 함께 찍은 사람(옆으로 밀기, 누르면 둘이 나온 사진만). */
+#appView #photosView .photos-pp-with{ display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; }
+#appView #photosView .photos-pp-mate{ flex:none; display:flex; align-items:center; gap:6px; width:auto; min-width:0; height:auto; min-height:var(--kptu-touch-target,44px); margin:0; padding:3px 10px 3px 4px; border:0; border-radius:22px; background:none; box-shadow:none; color:var(--kptu-ink); font-size:var(--ds-text-row,13px); font-weight:400; }
+#appView #photosView .photos-pp-mate .photos-face{ width:32px; }
+#appView #photosView .photos-pp-mate small{ color:var(--kptu-muted); font-size:var(--ds-text-meta,12px); }
+#appView #photosView .photos-pp-mate:is(:hover,[aria-pressed="true"]){ background:var(--kptu-surface-subtle); }
