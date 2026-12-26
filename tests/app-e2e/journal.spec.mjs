@@ -3452,6 +3452,28 @@ test('[주간 정리] 2) 세부 내용 표: 앞 칸 저장 답을 기다리는 �
  expect(f.errors.filter(e=>!/400/.test(e))).toEqual([]);
 });
 
+// STAB-주간표저장: 앞 칸 저장이 도는 동안 고친 칸이 기다리는 채로 다른 주로 넘어가도 떠난 주에 저장된다(전에는 기다리던 글을 버렸다). 글은 합성 값.
+for(const width of [412,1440])test(`[주간 정리] 2) 세부 내용 표: 저장하는 중에 다른 칸을 고치고 다른 주로 넘어가도 앞 주에 둘 다 저장된다 ${width}`,async({page})=>{
+ const f=await weekLinesFixture(page,{width,hwpx:true});
+ await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/app_report_line_marks',r=>r.request().method()==='GET'?r.fulfill({json:[]}):r.fulfill({status:405,json:{}}));
+ await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/app_report_snapshots',r=>r.request().method()==='GET'?r.fulfill({json:[]}):r.fulfill({status:201,json:[{week_start:'2026-11-16',confirmed_at:'2026-11-17T05:00:00Z'}]}));
+ await openJournal(page,width);await openWeekly(page);for(let i=0;i<6;i++)await page.locator('#journalRoot [data-journal-next]').click();
+ const part=weekly(page,'meetings'),tables=part.locator('[data-wdt-table]'),cell=k=>tables.first().locator(`[data-wdt-cell$=":${k}"]`);
+ const row=()=>f.exec.rows.find(r=>r.week_start==='2026-11-16'),saved=()=>row()?.draft?.hand?.tables??[];
+ await part.locator('[data-wdt-add]').click();await expect(tables).toHaveCount(1);
+ // 한글 파일 상자의 첫 쓰기까지 끝나 화면이 서버 판을 그린 뒤에 붙잡는다(위 412 시험과 같은 까닭).
+ await expect.poll(()=>row()?.draft?.base?.document_id).toBe('doc-team');
+ await expect.poll(async()=>(await part.locator('[data-wdt]').getAttribute('data-wdt-saved'))===row()?.draft_saved_at).toBe(true);
+ const h=(await heldWrites(page))();
+ await cell('title').fill('가상 표 1');await cell('body').click();await h.arrived;
+ await cell('body').fill('가상 회의 내용');await cell('body').blur();
+ await page.locator('#journalRoot [data-journal-next]').click();await expect(tables).toHaveCount(0);
+ h.open();
+ await expect.poll(()=>saved()[0]?.body).toBe('가상 회의 내용');expect(saved()[0]?.title).toBe('가상 표 1');
+ await expect(tables).toHaveCount(0);
+ expect(f.errors.filter(e=>!/400/.test(e))).toEqual([]);
+});
+
 // BIZ-기록하나로 B-4 ①(설계 docs/design/record-one.md 4절 '한글 파일'): 전환 주(11.9)부터 한글 파일 2. 1) 요약 표의 내 줄 = 화면 2. 1) 사업요약 창
 // (지금 상황 + 담당) 그대로. 지난주 행 글이 이어 보이는 칸·이번 주 행 칸·화면에서 방금 고친 칸이 모두 파일에 같은 글로. 바탕(팀 확정본)의 지난 글은 깔지 않고,
 // 남의 줄은 개인본 규칙대로 빈 칸(표 틀 그대로), 남이 맡은 이름의 칸에 내 글이 있으면 그 묶음 맨 아래 내 줄. 폰 390·폴드 884·PC 1440. 이름·글은 합성 값.
@@ -6155,11 +6177,9 @@ for(const width of [412,1440])test(`[주간 정리] 2) 주요 일정·3) 상집 
  const d=discussBox(page),titles=d.locator('[data-journal-discuss-row] [data-journal-discuss-field="title"]'),notes=d.locator('[data-journal-discuss-row] [data-journal-discuss-field="note"]');
  await d.locator('[data-journal-discuss-add]').click();
  await d.locator('[data-journal-discuss-draft] [data-journal-discuss-field="title"]').fill('가상 안건 갑');
- // 새 줄 저장 요청의 답이 올 때까지 기다린 뒤 고친다(답이 고치는 도중에 와 다시 그려지며 이전 값을 읽는 흔들림 방지).
- const firstSave=page.waitForResponse(r=>r.url().includes('/rest/v1/app_weekly_exec_requests')&&r.request().method()==='PATCH'&&(r.request().postData()||'').includes('가상 안건 갑'));
  await d.locator('[data-journal-discuss-draft] [data-journal-discuss-field="title"]').press('Enter');
  await expectVals(titles,['가상 안건 갑']);
- await firstSave;
+ // 새 줄 저장 답을 기다리지 않고 바로 고친다 — 답이 고치는 도중에 와도 쓰던 글이 그 줄에 남는다(#3715, 아래 '느린 저장' 시험).
  await titles.first().click();await titles.first().fill('가상 안건 갑 고침');
  await notes.first().click();
  await expect(notes.first()).toBeFocused();
@@ -6192,7 +6212,7 @@ for(const width of [412,1440])test(`[주간 정리] 3) 상집 논의 표: 쓰는
  await draftTitle.fill('가상 안건 갑');
  await draftTitle.evaluate(el=>{el.dataset.oldDraw='1'});
  release.open();
- await expect.poll(()=>week()?.draft?.hq?.[0]?.title).toBe('가상 회의 둘');
+ await expect.poll(()=>week()?.draft?.hq?.map(r=>r.title)).toEqual(['가상 회의 둘']); // 새 줄 저장이 아직 도는 중이었어도 둘째 줄로 갈라지지 않는다
  await expect(draftTitle).not.toHaveAttribute('data-old-draw','1'); // 정말 다시 그려졌다(새 칸)
  await expect(draftTitle).toHaveValue('가상 안건 갑');await expect(draftTitle).toBeFocused();
  expect(week()?.draft?.discuss??[]).toEqual([]); // 다시 그리기로는 저장하지 않는다
@@ -6212,6 +6232,156 @@ for(const width of [412,1440])test(`[주간 정리] 3) 상집 논의 표: 쓰는
  await notes.first().click();await expect(notes.first()).toBeFocused();
  await expect.poll(()=>week()?.draft?.discuss?.[0]?.title).toBe('가상 안건 갑 고침');
  await expect(notes.first()).toBeFocused();
+ expect(f.errors).toEqual([]);
+});
+// STAB-주간표저장: 앞 저장이 도는 동안 고친 칸은 잃지 않는다(느린 저장을 일부러 만든다 — 쓰기 요청을 실제로 받은 뒤 붙잡아 두고, 풀어 줄 때까지 답하지 않음).
+// 세 표(1) 요청사항·2) 주요 일정·3) 상집 논의)가 같은 칸 부품·같은 저장 순서를 쓰므로 같은 시험을 표마다 돌린다. 글은 합성 값.
+async function heldWrites(page){
+ let held=null;
+ await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/app_weekly_exec_requests',async r=>{
+  const h=held;if(h&&r.request().method()!=='GET'){h.hit();await h.wait;}
+  return r.fallback();
+ });
+ // hold() 뒤의 쓰기를 붙잡는다. arrived: 붙잡은 쓰기가 하나라도 도착함, open: 풀어 줌(그 뒤 쓰기는 바로 지나감).
+ return ()=>{let hit,open;const arrived=new Promise(r=>{hit=r;}),wait=new Promise(r=>{open=r;});held={hit,wait};return {arrived,open:()=>{held=null;open();}};};
+}
+const hqWeekRow=f=>f.exec.rows.find(r=>r.week_start==='2026-10-05');
+const whatText=r=>[r.time,r.what??r.title,r.place].filter(Boolean).join(' / ');
+const EDIT_TABLES=[
+ {name:'1) 요청사항',box:page=>weekly(page,'ask'),p:'exec',main:'what',side:'who',sideText:'가상 임원 갑',need:['day','2026-10-15'],saved:f=>hqWeekRow(f)?.items??[],main_:whatText,side_:r=>r.who??''},
+ {name:'2) 주요 일정',box:hqBox,p:'hq',main:'what',side:'day',sideText:'2026-10-19',saved:f=>hqWeekRow(f)?.draft?.hq??[],main_:whatText,side_:r=>r.day??''},
+ {name:'3) 상집 논의',box:discussBox,p:'discuss',main:'title',side:'note',sideText:'가상 설명 갑',saved:f=>hqWeekRow(f)?.draft?.discuss??[],main_:r=>r.title,side_:r=>r.note??''},
+];
+async function openEditTable(page,t,width){
+ const f=await hwpxFixture(page,{width});
+ // 1) 표는 바탕을 열며 지난주 줄을 가져오므로(다른 줄이 섞임) 이 시험 동안 바탕을 열지 않는다. 2)·3)은 바탕을 연 뒤에 쓴다.
+ let base=()=>{};
+ if(t.p==='exec'){const gate=new Promise(r=>{base=r;});await page.route(SB+'/functions/v1/document-actions',async r=>{if(r.request().method()!=='OPTIONS')await gate;return r.fallback();});}
+ await openJournal(page,width);await openWeekly(page);if(t.p!=='exec')await openDraft(page);
+ const box=t.box(page),hold=await heldWrites(page);
+ const row=n=>box.locator(`tr[data-journal-${t.p}-row]`).nth(n),cell=(n,name)=>row(n).locator(`[data-journal-${t.p}-field="${name}"]`);
+ const draft=box.locator(`tr[data-journal-${t.p}-draft]`),add=async()=>{await box.locator(`[data-journal-${t.p}-add]`).click();await expect(draft).toHaveCount(1);};
+ const addRow=async(n,text)=>{await add();if(t.need)await cell(n,t.need[0]).fill(t.need[1]);await cell(n,t.main).fill(text);await cell(n,t.main).press('Enter');await expect(draft).toHaveCount(0);await expect(cell(n,t.main)).toHaveValue(text);await expect.poll(()=>t.saved(f).map(t.main_)).toContain(text);};
+ const mains=()=>t.saved(f).map(t.main_),sides=()=>t.saved(f).map(t.side_);
+ return {f,box,hold,row,cell,draft,add,addRow,mains,sides,base:()=>base()};
+}
+for(const t of EDIT_TABLES)for(const width of [412,1440])test.describe(`C13 [주간 정리] ${t.name} 표 느린 저장 ${width}`,()=>{
+ test(`새 줄을 저장하는 중에 다시 고쳐 떠나도 고친 글로 한 줄만 저장된다 ${width}`,async({page})=>{
+  const e=await openEditTable(page,t,width);
+  await e.add();if(t.need)await e.cell(0,t.need[0]).fill(t.need[1]);
+  await e.cell(0,t.main).fill('가상 글 하나');
+  const h=e.hold();await e.cell(0,t.main).press('Enter');await h.arrived;
+  await e.cell(0,t.main).click();await e.cell(0,t.main).fill('가상 글 둘');await e.cell(0,t.side).focus();
+  h.open();
+  await expect.poll(e.mains).toEqual(['가상 글 둘']);
+  await expect(e.draft).toHaveCount(0);await expect(e.cell(0,t.main)).toHaveValue('가상 글 둘');
+  await expect(e.cell(0,t.side)).toBeFocused();
+  e.base();expect(e.f.errors).toEqual([]);
+ });
+ test(`새 줄 저장 답이 고치는 도중에 와도 쓰던 글·초점이 그 줄에 남고 떠날 때 저장된다 ${width}`,async({page})=>{
+  const e=await openEditTable(page,t,width);
+  await e.add();if(t.need)await e.cell(0,t.need[0]).fill(t.need[1]);
+  await e.cell(0,t.main).fill('가상 글 하나');
+  const h=e.hold();await e.cell(0,t.main).press('Enter');await h.arrived;
+  await e.cell(0,t.main).click();await e.cell(0,t.main).fill('가상 글 둘');
+  h.open();
+  await expect(e.draft).toHaveCount(0);
+  await expect(e.cell(0,t.main)).toHaveValue('가상 글 둘');await expect(e.cell(0,t.main)).toBeFocused();
+  expect(e.mains()).toEqual(['가상 글 하나']); // 떠나기 전에는 저장하지 않는다
+  await e.cell(0,t.main).press('Enter');
+  await expect.poll(e.mains).toEqual(['가상 글 둘']);
+  e.base();expect(e.f.errors).toEqual([]);
+ });
+ test(`한 칸을 저장하는 중에 같은 줄 다른 칸을 고쳐도 두 칸 다 저장된다 ${width}`,async({page})=>{
+  const e=await openEditTable(page,t,width);await e.addRow(0,'가상 글 하나');
+  const h=e.hold();
+  await e.cell(0,t.main).click();await e.cell(0,t.main).fill('가상 글 둘');await e.cell(0,t.side).focus();await h.arrived;
+  await expect(e.cell(0,t.main)).toHaveValue('가상 글 둘'); // 저장하는 동안에도 옛 글로 돌아가 보이지 않는다
+  await e.cell(0,t.side).fill(t.sideText);await e.cell(0,t.side).blur();
+  h.open();
+  await expect.poll(e.sides).toEqual([t.sideText]);
+  expect(e.mains()).toEqual(['가상 글 둘']);
+  await expect(e.cell(0,t.main)).toHaveValue('가상 글 둘');await expect(e.cell(0,t.side)).toHaveValue(t.sideText);
+  e.base();expect(e.f.errors).toEqual([]);
+ });
+ test(`저장하는 중에 그 칸을 다시 눌렀다 떠나도 저장한 글이 옛 글로 돌아가지 않는다 ${width}`,async({page})=>{
+  const e=await openEditTable(page,t,width);await e.addRow(0,'가상 글 하나');
+  const h=e.hold();
+  await e.cell(0,t.main).click();await e.cell(0,t.main).fill('가상 글 둘');await e.cell(0,t.side).focus();await h.arrived;
+  await e.cell(0,t.main).click();await expect(e.cell(0,t.main)).toBeFocused();
+  await e.cell(0,t.main).evaluate(el=>{el.dataset.oldDraw='1';});
+  h.open();
+  await expect(e.cell(0,t.main)).not.toHaveAttribute('data-old-draw','1'); // 저장 답으로 다시 그려짐
+  await expect(e.cell(0,t.main)).toBeFocused();
+  await e.cell(0,t.side).focus();await e.cell(0,t.side).fill(t.sideText);await e.cell(0,t.side).blur(); // 저장은 차례로 — 이 칸이 저장되면 앞 저장도 다 끝난 것
+  await expect.poll(e.sides).toEqual([t.sideText]);
+  expect(e.mains()).toEqual(['가상 글 둘']);await expect(e.cell(0,t.main)).toHaveValue('가상 글 둘');
+  e.base();expect(e.f.errors).toEqual([]);
+ });
+ test(`저장하는 중에 다른 칸을 고치고 다른 주로 넘어가도 앞 주에 둘 다 저장된다 ${width}`,async({page})=>{
+  const e=await openEditTable(page,t,width);await e.addRow(0,'가상 글 하나');
+  const h=e.hold();
+  await e.cell(0,t.main).click();await e.cell(0,t.main).fill('가상 글 둘');await e.cell(0,t.side).focus();await h.arrived;
+  await e.cell(0,t.side).fill(t.sideText);await e.cell(0,t.side).blur();
+  await page.locator('#journalRoot [data-journal-next]').click();await expect(e.cell(0,t.main)).toHaveCount(0);
+  h.open();
+  await expect.poll(e.sides).toEqual([t.sideText]);expect(e.mains()).toEqual(['가상 글 둘']);
+  await expect(e.cell(0,t.main)).toHaveCount(0); // 앞 주 줄이 보고 있는 주에 그려지지 않는다
+  e.base();expect(e.f.errors).toEqual([]);
+ });
+ test(`저장하는 중에 다른 주로 갔다가 돌아와도 두 칸 다 저장된다 ${width}`,async({page})=>{
+  const e=await openEditTable(page,t,width);await e.addRow(0,'가상 글 하나');
+  const h=e.hold();
+  await e.cell(0,t.main).click();await e.cell(0,t.main).fill('가상 글 둘');await e.cell(0,t.side).focus();await h.arrived;
+  await e.cell(0,t.side).fill(t.sideText);await e.cell(0,t.side).blur();
+  await page.locator('#journalRoot [data-journal-next]').click();await expect(e.cell(0,t.main)).toHaveCount(0);
+  await page.locator('#journalRoot [data-journal-prev]').click();await expect(e.cell(0,t.main)).toBeVisible(); // 옛 판으로 다시 그려진 뒤에 앞 저장이 끝난다
+  h.open();
+  await expect.poll(e.sides).toEqual([t.sideText]);expect(e.mains()).toEqual(['가상 글 둘']);
+  await expect(e.cell(0,t.main)).toHaveValue('가상 글 둘');await expect(e.cell(0,t.side)).toHaveValue(t.sideText);
+  e.base();expect(e.f.errors).toEqual([]);
+ });
+ test(`저장하는 사이 다른 기기가 고친 같은 줄의 다른 칸은 그대로 남는다 ${width}`,async({page})=>{
+  const e=await openEditTable(page,t,width);await e.addRow(0,'가상 글 하나');
+  const h=e.hold();
+  await e.cell(0,t.main).click();await e.cell(0,t.main).fill('가상 글 둘');await e.cell(0,t.main).press('Enter');await h.arrived;
+  // 다른 기기의 저장: 같은 줄의 다른 칸 + 판 번호.
+  const row=hqWeekRow(e.f);
+  if(t.p==='exec'){row.items=row.items.map(i=>({...i,[t.side]:t.sideText}));row.updated_at='2026-10-06T03:00:00Z';}
+  else{row.draft={...row.draft,[t.p]:row.draft[t.p].map(i=>({...i,[t.side]:t.sideText}))};row.draft_saved_at=new Date(Date.parse(row.draft_saved_at)+1000).toISOString();}
+  h.open();
+  await expect.poll(e.mains).toEqual(['가상 글 둘']);expect(e.sides()).toEqual([t.sideText]);
+  await expect(e.cell(0,t.side)).toHaveValue(t.sideText);
+  e.base();expect(e.f.errors).toEqual([]);
+ });
+ test(`쓰다 둔 새 줄은 다른 줄 저장이 끝나도 그대로 남는다 ${width}`,async({page})=>{
+  const e=await openEditTable(page,t,width);await e.addRow(0,'가상 글 하나');
+  // 새 줄에 저장 조건이 안 되는 칸만 쓴다(1) 내용만 — 날짜 없음, 2) 날짜만, 3) 설명만).
+  await e.add();const only=t.p==='exec'?'what':t.side,text=t.p==='exec'?'가상 새 줄':t.sideText;
+  await e.cell(1,only).fill(text);
+  const h=e.hold();
+  await e.cell(0,t.main).click();await e.cell(0,t.main).fill('가상 글 둘');await e.cell(0,t.main).press('Enter');await h.arrived;h.open();
+  await expect.poll(e.mains).toEqual(['가상 글 둘']);
+  await expect(e.box.locator(`[data-journal-${t.p}-status]`)).not.toHaveText('저장하는 중…');
+  await expect(e.draft).toHaveCount(1);await expect(e.cell(1,only)).toHaveValue(text);
+  expect(e.mains()).toEqual(['가상 글 둘']);
+  e.base();expect(e.f.errors).toEqual([]);
+ });
+});
+// 2) 표의 달력 줄과 5. 주요 일정 [수정]은 같은 값: 2) 표 저장이 도는 동안 [수정]을 눌러도 옛 값이 채워지지 않고, 저장이 끝난 새 값으로 열린다(옛 값으로 열리면 그 상자를 저장할 때 새 글을 덮는다).
+for(const width of [412,1440])test(`C13 [주간 정리] 2) 주요 일정 표를 저장하는 중에 5. 주요 일정 [수정]을 눌러도 새 값으로 열린다 ${width}`,async({page})=>{
+ const f=await hwpxFixture(page,{width});
+ await openJournal(page,width);await openWeekly(page);await openDraft(page);
+ await hqBox(page).locator('[data-journal-hq-pick]').click();
+ await hqBox(page).locator('[data-journal-hq-pick-row]').filter({hasText:'가상 다음 주 회의'}).locator('input').check();
+ await hqBox(page).locator('[data-journal-hq-pick-save]').click();
+ await expectVals(hqTexts(page),['10:30 / 가상 다음 주 회의 / 가상 회의실']);
+ const h=(await heldWrites(page))();
+ await hqTexts(page).first().click();await hqTexts(page).first().fill('10:30 / 가상 다음 주 회의 / 가상 회관 6층');await hqTexts(page).first().press('Enter');
+ await h.arrived;
+ await pressMore(calBox(page).locator('tbody tr').filter({hasText:'가상 다음 주 회의'}).first(),'[data-journal-schedule-fix]');
+ h.open();
+ await expect(schedField(page,'place')).toHaveValue('가상 회관 6층');
  expect(f.errors).toEqual([]);
 });
 // WEEKLY-요약표처음부터묶음: 주간 보고 요약표는 양식(묶음 첫 칸) 읽기가 늦어도 '한 단계 밀린 모양'(묶음 없는 표)을 한 번도 그리지 않고, 묶음이 오면 처음부터 묶음 표로만 그린다.

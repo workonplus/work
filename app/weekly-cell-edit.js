@@ -14,6 +14,9 @@
 //   (쓰는 중에 줄이 저절로 저장되고 커서가 빠짐). 다시 그리는 쪽이 holdCell 로 잡아 둔 자리 안의 칸은 그동안 저장하지 않고,
 //   holdCell 이 쓰던 글·초점·커서를 새 칸으로 옮긴다. 저장할 글인지는 칸을 떠날 때 원래 글(data-wce-orig)과 지금 글을 비교해 정한다
 //   (옮겨 받은 새 칸도 떠날 때 그대로 저장된다).
+// - 앞 저장이 도는 동안 고친 칸(STAB-주간표저장): 저장은 '줄 id + 바뀐 칸'만 들고 차례를 기다리고, 차례가 오면 그때의 줄에 그 칸만 얹는다(누를 때의
+//   옛 줄로 다른 칸을 덮지 않음). 기다리는 글은 pendingEdits 가 들고 있어 그동안 다시 그려도 옛 글로 돌아가 보이지 않는다. 새 줄은 열 때 받은 id 그대로
+//   저장해, 저장하는 중에 다시 고친 글이 둘째 줄이 되거나 사라지지 않고 그 줄에 이어진다.
 import {oneLine} from './auto-grow.js';
 
 // 칸을 떠나며 초점이 옮겨 가는 칸 이름(저장 때문에 표를 다시 그리는 동안만). 누름·키·초점이 새로 생기면 지운다.
@@ -36,6 +39,19 @@ export const CELL = Object.freeze({
 export function serial() {
   let tail = Promise.resolve();
   return fn => { const next = tail.then(fn, fn); tail = next.catch(() => {}); return next; };
+}
+
+// 저장을 기다리는 칸 글(줄 id → 바뀐 칸들). 화면 메모리뿐. add(id, patch) → 끝났을 때 부를 함수, over(id, row) → 기다리는 글을 얹은 보이는 줄.
+export function pendingEdits() {
+  const waiting = new Map();
+  return {
+    add(id, patch) {
+      const list = waiting.get(id) ?? []; list.push(patch); waiting.set(id, list);
+      return () => { const at = list.indexOf(patch); if (at >= 0) list.splice(at, 1); if (!list.length && waiting.get(id) === list) waiting.delete(id); };
+    },
+    any:() => waiting.size > 0,
+    over:(id, row) => (waiting.has(id) ? Object.assign({}, row, ...waiting.get(id)) : row),
+  };
 }
 
 // 칸 하나. key = 칸 이름(다시 그린 뒤 같은 칸을 찾는 열쇠, 줄 id + 칸), onCommit(value, el) = 바뀐 글을 넘긴다(같은 글이면 부르지 않음).
@@ -97,13 +113,18 @@ function holdRestore(root) {
   }
   // data-wce-cell 은 값이 빈 표시라('') 있는지로 본다 — 전에는 빈 값을 '없음'으로 읽어 쓰던 칸을 한 번도 잡지 못했다.
   if (!at || !root.contains(at)) return () => {};
-  if (at.dataset?.wceCell === undefined || !at.dataset.wceKey) return keepMoved(doc, root, at);
-  const key = at.dataset.wceKey, value = at.value, pos = [at.selectionStart, at.selectionEnd];
+  if (at.dataset?.wceCell === undefined || !at.dataset.wceKey) {
+    // 날짜·고르기 칸(글 칸이 아닌 표 칸)은 새로 그린 같은 이름 칸으로 초점만 돌려준다.
+    const moved = keepMoved(doc, root, at), key = at.dataset?.wceKey;
+    return !key ? moved : () => { if (at.isConnected) return moved(); if (!doc.activeElement || doc.activeElement === doc.body) root.querySelector(`[data-wce-key="${CSS.escape(key)}"]`)?.focus({preventScroll:true}); };
+  }
+  // 고치지 않은 칸(눌러만 둔 칸)은 초점만 돌려준다 — 옛 글을 옮기면 방금 저장된 새 글을 옛 글로 덮고, 떠날 때 그 옛 글이 저장된다.
+  const key = at.dataset.wceKey, value = at.value, typed = value !== at.dataset.wceOrig, pos = [at.selectionStart, at.selectionEnd];
   return () => {
     const back = root.querySelector(`[data-wce-key="${CSS.escape(key)}"]`);
     if (!back) return;
     // 그리는 쪽이 새 칸에 먼저 초점을 주었어도(새 줄 첫 칸 등) 쓰던 글은 옮긴다.
-    if (back.value !== value) back.value = value;
+    if (typed && back.value !== value) back.value = value;
     if (back !== doc.activeElement) back.focus({preventScroll:true});
     try { back.setSelectionRange(pos[0], pos[1]); } catch { /* 글 칸이 아님 */ }
   };

@@ -9,11 +9,11 @@
 import {autoLink} from './video-embed.mjs'; // 이슈 4956 ④: 표 속 주소도 누르면 열린다(칸·줄 누름은 링크를 비켜 간다)
 import {dayFormHtml} from './record-day-edit.js';
 import {changeWeekDocs, withHq, withTitleEdit, draftHq, withLinePick} from './weekly-draft-store.js';
-import {withHqRow, withoutHqRow, movedHqRow, withPicked, eventFields, editFrom, cleanTime, hqLine, HQ_MAX, TITLE_MAX, PLACE_MAX, WHO_MAX} from './weekly-schedule-rows.mjs';
+import {withHqRow, withoutHqRow, movedHqRow, withPicked, eventFields, editFrom, titleFields, cleanTime, hqLine, HQ_MAX, TITLE_MAX, PLACE_MAX, WHO_MAX} from './weekly-schedule-rows.mjs';
 import {timeCell, TIME_HINT} from './time-input.js';
 import {scheduleItems, isWeekendLabel} from './weekly-hwpx/schedule.mjs';
-import {formDay, splitWhat} from './weekly-exec-requests.js';
-import {cellField, holdCell, serial, offerCellUndo} from './weekly-cell-edit.js'; // WEEKLY-표칸직접고치기: 칸을 눌러 그 자리에서 고침(공용 칸 부품)
+import {formDay, splitWhat, newId} from './weekly-exec-requests.js';
+import {cellField, holdCell, serial, pendingEdits, offerCellUndo} from './weekly-cell-edit.js'; // WEEKLY-표칸직접고치기: 칸을 눌러 그 자리에서 고침(공용 칸 부품)
 import {mountReorder} from './reorder-drag.js';
 import {emptyEl, waitHtml} from './wait-state.js';
 import {rowMore, partAdd} from './row-more.js'; // WEEKLY-화면디자인정리: 줄 끝 ⋯ · 제목 줄 오른쪽 [+ 추가]
@@ -37,7 +37,12 @@ const TEXT = Object.freeze({
   full:`줄은 ${HQ_MAX}개까지예요.`,
   noEvents:'이 2주 달력 일정이 없어요.',
 });
-const places = new Map(); // place → {ui, drag, run}
+// place → {ui, drag, run, pending(저장을 기다리는 칸 글), at(지금 그린 주), redraw(가장 최근 재료로 다시 그리기), weeks(주 → 마지막으로 안 그 주 줄 {row, rows, titles})}
+const places = new Map();
+const makeId = () => newId().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40);
+// 저장을 기다리는 2) 표 칸이 있으면 그 저장이 끝날 때(화면 재료까지 새 판) 끝나는 약속, 없으면 null.
+// 5. 주요 일정 [수정]은 같은 일정 값을 채워 여니, 저장이 끝나기 전에 열면 옛 값이 채워져 그 상자를 저장할 때 방금 쓴 글을 덮는다(journal.js 가 기다렸다 연다).
+export const hqSettled = (place = 'weekly') => { const own = places.get(place); return own?.pending.any() ? own.run(() => {}) : null; };
 // 동작 기록에 남길 줄 글(한글 파일 줄과 같은 모양, 앞 '- ' 뺌).
 const lineOf = f => hqLine({day:f.day ?? '', time:f.time ?? '', title:f.title ?? '', place:f.place ?? ''}).replace(/^-\s*/, '');
 function fresh(start) { return {start, editing:null, draft:{}, picking:false, picked:new Set(), saving:false, status:'', error:false, undo:null}; }
@@ -56,12 +61,16 @@ export function hqSuggestions(events, rows, titles, picks, learn, skipWords = []
 // slot: 자리, model: weeklySummary 결과(hq·calendar), start: 그 주 월요일, onSaved(row): 서버에 쓴 뒤(journal.js가 재료를 바꾸고 다시 그림).
 export function paintHqSchedule(slot, {model, start, rt = window.KPTURuntime, onSaved = () => {}, redraw = () => {}, place = 'weekly'}) {
   if (!slot) return;
-  if (!places.has(place)) places.set(place, {ui:fresh(''), drag:null, run:serial()});
+  if (!places.has(place)) places.set(place, {ui:fresh(''), drag:null, run:serial(), pending:pendingEdits(), at:'', redraw, weeks:new Map()});
   const own = places.get(place), run = own.run;
   let ui = own.ui;
   if (ui.start !== start) ui = own.ui = fresh(start);
+  own.at = start; own.redraw = redraw;
   own.drag?.destroy(); own.drag = null;
-  const setUi = next => { ui = own.ui = next; };
+  // 저장이 끝날 때쯤에는 다른 주를 보고 있거나 새 재료로 다시 그렸을 수 있다: 상태는 지금 것으로(sync), 그리기는 그 주를 보고 있을 때만 최근 재료로(repaint).
+  const setUi = next => { ui = next; if (own.at === start) own.ui = next; };
+  const sync = () => { if (own.ui.start === start) ui = own.ui; };
+  const repaint = () => { if (own.at === start) own.redraw(); };
   const doc = slot.ownerDocument;
   const el = (tag, cls, text) => { const n = doc.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
   const btn = (text, data, cls = 'mini') => { const b = el('button', cls, text); b.type = 'button'; b.dataset[data] = ''; return b; };
@@ -70,6 +79,7 @@ export function paintHqSchedule(slot, {model, start, rt = window.KPTURuntime, on
   if (hq.missing) { const p = el('p', 'journal-muted', TEXT.missing(title)); p.dataset.journalHqMissing = ''; slot.replaceChildren(p); return; }
   if (hq.failed || !hq.editable) { const p = el('p', 'wait-fail journal-failed', TEXT.failed(title)); slot.replaceChildren(p); return; }
   const rows = hq.rows, busy = ui.saving;
+  own.weeks.set(start, {row:hq.row, rows, titles:hq.titles});
   const events = scheduleItems(model.calendar?.allRows ? {...model.calendar, rows:model.calendar.allRows} : model.calendar);
   const eventOf = key => hq.events.get(key);
 
@@ -91,7 +101,7 @@ export function paintHqSchedule(slot, {model, start, rt = window.KPTURuntime, on
   if (ui.picking) parts.push(picker());
   // 기준에 맞는 달력 일정 제안(흐린 줄, 줄 끝 ⋯ 하나 — [넣기]·[이미 있음]·[빼기]). 고치는 중·고르는 중에는 그리지 않는다.
   const picks = hq.row?.draft?.picks ?? null;
-  const suggested = !ui.editing && !ui.picking ? hqSuggestions(events, rows, hq.titles, picks, learnFor(start, picks, {rt, redraw}).learn, wordsOf(model?.remembered?.kinds)) : [];
+  const suggested = !ui.editing && !ui.picking ? hqSuggestions(events, rows, hq.titles, picks, learnFor(start, picks, {rt, redraw:repaint}).learn, wordsOf(model?.remembered?.kinds)) : [];
   if (suggested.length) {
     const sg = el('ul', 'weekly-flow-lines weekly-flow-suggest journal-hq-suggest'); sg.dataset.journalHqSuggest = '';
     for (const x of suggested) {
@@ -121,22 +131,23 @@ export function paintHqSchedule(slot, {model, start, rt = window.KPTURuntime, on
     onDrop:({id, index}) => save(list => movedHqRow(list, id, index), '순서를 바꿨어요.'),
     onStep:(id, dir) => { const at = rows.findIndex(r => r.id === id); if (at >= 0) save(list => movedHqRow(list, id, Math.max(0, at + dir)), '순서를 바꿨어요.', `tr[data-reorder-id="${id}"] [data-reorder-handle]`); }});
   if (ui.focus) { slot.querySelector(ui.focus)?.focus(); ui.focus = ''; }
-  else if (ui.editing === 'new' && (!doc.activeElement || doc.activeElement === doc.body)) slot.querySelector('[data-journal-hq-draft] [data-journal-hq-field="what"]')?.focus({preventScroll:true});
+  else if (ui.editing === 'new' && !busy && (!doc.activeElement || doc.activeElement === doc.body)) slot.querySelector('[data-journal-hq-draft] [data-journal-hq-field="what"]')?.focus({preventScroll:true});
   return;
 
   // WEEKLY-표칸직접고치기: 줄 = 날짜 칸(달력) · 시간 / 내용 / 장소 한 칸(글) — 눌러서 그 자리에서 고친다(칸을 떠나거나 Enter 저장, Esc 취소). 새 줄(row null)은 내용을 쓰면 저장된다.
   function dataRow(row) {
-    const id = row?.id ?? 'new', cur = row ?? ui.draft ?? {};
+    // key = 줄 id(새 줄도 열 때 받은 id) — 새 줄이 저장돼 표의 줄이 되어도 같은 칸으로 이어져 쓰던 글·초점이 남는다.
+    const id = row?.id ?? 'new', key = row?.id ?? ui.draft.id, cur = own.pending.over(key, row ?? ui.draft);
     const tr = el('tr'); tr.dataset.journalHqRow = id; if (row) tr.dataset.reorderId = row.id; else tr.dataset.journalHqDraft = '';
     const dayText = cur.day ? formDay(cur.day) : '';
     const th = el('th', `journal-weekly-area${isWeekendLabel(dayText) ? ' journal-weekend-day' : ''}`); th.scope = 'row';
-    const day = el('input', 'wce-date'); day.type = 'date'; day.value = cur.day || ''; day.dataset.wceKey = `hq-${id}-day`; day.id = `wce-hq-${id}-day`; day.setAttribute('aria-label', '날짜');
+    const day = el('input', 'wce-date'); day.type = 'date'; day.value = cur.day || ''; day.dataset.wceKey = `hq-${key}-day`; day.id = `wce-hq-${key}-day`; day.setAttribute('aria-label', '날짜');
     day.dataset.journalHqField = 'day';
     day.addEventListener('change', () => { void commit(row, {day:day.value}); });
     th.append(day);
     const what = el('td', 'journal-weekly-what');
     const text = [cur.time, cur.title, cur.place].filter(Boolean).join(' / ');
-    what.append(cellField(doc, {value:text, key:`hq-${id}-what`, label:'시간 / 내용 / 장소', placeholder:'시간 / 내용 / 장소', max:TITLE_MAX + PLACE_MAX + 12, cls:'wce-what',
+    what.append(cellField(doc, {value:text, key:`hq-${key}-what`, label:'시간 / 내용 / 장소', placeholder:'시간 / 내용 / 장소', max:TITLE_MAX + PLACE_MAX + 12, cls:'wce-what',
       onCommit:value => { const f = splitWhat(value); void commit(row, {time:f.time, title:f.what, place:f.place}); }}));
     what.firstChild.dataset.journalHqField = 'what';
     if (row?.linked) { const tag = el('span', 'journal-exec-carried', '달력'); tag.title = `달력에서 넣은 줄 — 한글 파일 상자 ${model?.titles?.calendar ?? ''}과 같은 값`; tag.dataset.journalHqLinked = ''; what.append(tag); }
@@ -182,7 +193,7 @@ export function paintHqSchedule(slot, {model, start, rt = window.KPTURuntime, on
   function onClick(event) {
     const b = event.target.closest?.('button');
     if (!b || !slot.contains(b) || b.disabled) return;
-    if (b.matches('[data-journal-hq-add]')) { setUi({...fresh(start), editing:'new', draft:{day:'', time:'', title:'', place:''}, focus:'[data-journal-hq-draft] [data-journal-hq-field="what"]'}); redraw(); }
+    if (b.matches('[data-journal-hq-add]')) { setUi({...fresh(start), editing:'new', draft:{id:makeId(), day:'', time:'', title:'', place:''}, focus:'[data-journal-hq-draft] [data-journal-hq-field="what"]'}); redraw(); }
     else if (b.matches('[data-journal-hq-draft-cancel]')) { setUi(fresh(start)); ui.focus = '[data-journal-hq-add]'; redraw(); }
     else if (b.matches('[data-journal-hq-delete]')) { const id = b.dataset.journalHqDelete, row = rows.find(r => r.id === id); void save(list => withoutHqRow(list, id), '줄을 뺐어요.', '[data-journal-hq-add]', null, row ? [{act:'cut', text:lineOf(row)}] : []); }
     else if (b.matches('[data-journal-hq-suggest-take]')) {
@@ -208,51 +219,61 @@ export function paintHqSchedule(slot, {model, start, rt = window.KPTURuntime, on
       void save(list => withPicked(list, picked, {titles:hq.titles}), `${picked.length}줄을 넣었어요.`, '', null, picked.map(i => ({kind:'calendar', from:'calendar', act:'take', text:lineOf(eventFields(i, hq.titles.get(i.key)))})));
     }
   }
-  // 칸 하나가 바뀌었다: row(없으면 새 줄 초안)의 값에 patch 를 얹어 저장한다. 새 줄은 내용이 생기면 저장, 그 전에는 초안에만 둔다.
+  // 칸 하나가 바뀌었다: 그 줄(새 줄이면 초안)에 patch(바뀐 칸만)를 얹어 저장한다. 새 줄은 내용이 생기면 저장, 그 전에는 초안에만 둔다.
+  // 차례가 왔을 때의 줄을 다시 본다 — 앞 저장이 그 줄의 다른 칸을 바꿨거나 이 새 줄을 이미 저장했을 수 있다(누를 때의 줄로 쓰면 그 글을 덮는다).
   function commit(row, patch) {
+    const draft = row ? null : ui.draft, id = (row ?? draft).id, settle = own.pending.add(id, patch);
+    const stop = text => { settle(); ui.status = text; ui.error = !!text; repaint(); };
     return run(async () => {
-      const cur = row ?? ui.draft ?? {};
+      sync();
+      const week = own.weeks.get(start), saved = week.rows.find(r => r.id === id) ?? row, cur = saved ?? draft;
       const fields = {day:cur.day ?? '', time:cur.time ?? '', title:cur.title ?? '', place:cur.place ?? '', ...patch};
       const time = cleanTime(fields.time);
-      if (time === null && String(fields.time ?? '').trim() !== String(cur.time ?? '').trim()) { ui.status = TEXT.badTime; ui.error = true; redraw(); return; }
+      if (time === null && String(fields.time ?? '').trim() !== String(cur.time ?? '').trim()) return stop(TEXT.badTime);
       fields.time = time ?? cur.time ?? '';
-      if (!row) {
-        ui.draft = {...ui.draft, ...fields};
-        if (!String(fields.title ?? '').trim()) { ui.status = patch.title !== undefined ? TEXT.noTitle : ''; ui.error = patch.title !== undefined; redraw(); return; }
-        const next = {...fields, title:String(fields.title).trim()};
-        await save(list => withHqRow(list, next), '저장했어요.', '', null, [{act:'add', text:lineOf(next)}]);
+      if (!saved) {
+        Object.assign(draft, fields);
+        if (!String(fields.title ?? '').trim()) return stop(patch.title !== undefined ? TEXT.noTitle : '');
+        const next = {...fields, id, title:String(fields.title).trim()};
+        await save(list => withHqRow(list, next), '저장했어요.', '', null, [{act:'add', text:lineOf(next)}], {settle});
         return;
       }
-      const item = row.event ? eventOf(row.event) : null;
-      if (!String(fields.title ?? '').trim() && !item) { ui.status = TEXT.noTitle; ui.error = true; redraw(); return; }
+      const item = saved.event ? eventOf(saved.event) : null;
+      if (!String(fields.title ?? '').trim() && !item) return stop(TEXT.noTitle);
       if (item) {
         // 달력에서 넣은 줄: 그 일정의 칸별 고침을 고친다(한글 파일 상자 5번과 같은 항목). 참석은 상자에서만 고치므로 그대로 둔다.
-        const old = hq.titles.get(row.event), cur2 = eventFields(item, old, '');
+        const old = week.titles.get(saved.event), cur2 = eventFields(item, old, '');
         let edit = editFrom(item, {...cur2, ...fields, time:fields.time || cur2.time}, '');
         if (old?.who !== undefined) edit = {...(edit ?? {title:cur2.title, place:cur2.place}), who:old.who};
         const snap = eventFields(item, edit ?? undefined, '');
-        await save(list => withHqRow(list, {...row, day:snap.day, time:snap.time, title:snap.title, place:snap.place}), '저장했어요.', '', draft => withTitleEdit(draft, row.event, edit), [{act:'fix', text:lineOf(snap), before:lineOf(row)}]);
+        await save(list => withHqRow(list, {...saved, day:snap.day, time:snap.time, title:snap.title, place:snap.place}), '저장했어요.', '', draft => withTitleEdit(draft, saved.event, edit), [{act:'fix', text:lineOf(snap), before:lineOf(saved)}], {settle});
         return;
       }
-      const next = {...fields, title:String(fields.title).trim()};
-      const before = {day:row.day, time:row.time, title:row.title, place:row.place};
-      await save(list => withHqRow(list, {...row, ...next}), '저장했어요.', '', null, [{act:'fix', text:lineOf(next), before:lineOf(row)}]);
-      offerCellUndo('주요 일정 수정', () => save(list => withHqRow(list, {...row, ...before}), '되돌렸어요.', '', null, [{act:'fix', text:lineOf(row), before:lineOf(next)}]));
+      const next = {...fields, title:String(fields.title).trim()}, keys = Object.keys(patch);
+      // only: 이번에 바뀐 칸만 서버의 지금 줄에 얹는다(그 줄의 다른 칸·다른 기기가 고친 칸은 그대로).
+      const only = from => list => withHqRow(list, {...(list.find(r => r.id === id) ?? saved), ...Object.fromEntries(keys.map(k => [k, from[k]]))});
+      await save(only(next), '저장했어요.', '', null, [{act:'fix', text:lineOf(next), before:lineOf(saved)}], {settle});
+      offerCellUndo('주요 일정 수정', () => save(only(saved), '되돌렸어요.', '', null, [{act:'fix', text:lineOf(saved), before:lineOf(next)}]));
     });
   }
   // change(list) → 새 줄 목록(null이면 넘침). extra(draft) → 같은 쓰기에 실을 다른 칸 바꿈(일정 칸별 고침).
   // picks: 같은 쓰기에 실을 동작 기록 [{act, text, before?, kind?, from?}](칸 'requests:hq', weekly-draft-store.js withLinePick). 순서 바꾸기는 남기지 않는다.
-  async function save(change, done, focus = '', extra = null, picks = [], {undo = ''} = {}) {
+  async function save(change, done, focus = '', extra = null, picks = [], {undo = '', settle = () => {}} = {}) {
     let full = false;
-    ui.saving = true; ui.status = '저장하는 중…'; ui.error = false; redraw();
+    sync(); ui.saving = true; ui.status = '저장하는 중…'; ui.error = false; repaint();
     try {
-      const r = await changeWeekDocs({start, known:hq.row, change:draft => { const next = change(draftHq(draft)); if (!next) { full = true; return draft; } let out = withHq(draft, next); if (extra) out = extra(out); for (const p of picks) out = withLinePick(out, {cell:'requests:hq', ...p}); return out; }}, rt);
-      if (r.missing) { setUi({...fresh(start), status:TEXT.missing(title), error:true}); redraw(); return; }
-      setUi({...fresh(start), status:full ? TEXT.full : done, error:full, undo:undo ? {text:undo} : null});
+      const r = await changeWeekDocs({start, known:own.weeks.get(start)?.row ?? hq.row, change:draft => { const next = change(draftHq(draft)); if (!next) { full = true; return draft; } full = false; let out = withHq(draft, next); if (extra) out = extra(out); for (const p of picks) out = withLinePick(out, {cell:'requests:hq', ...p}); return out; }}, rt);
+      settle(); sync();
+      if (r.missing) { setUi({...fresh(start), status:TEXT.missing(title), error:true}); repaint(); return; }
+      const saved = draftHq(r.row.draft);
+      own.weeks.set(start, {row:r.row, rows:saved, titles:new Map((r.row.draft?.titles ?? []).map(t => [t.event, titleFields(t)]))});
+      // 쓰다 둔 새 줄(이번에 저장된 줄이 아님)은 다른 줄 저장이 끝나도 닫지 않는다.
+      const open = ui.editing === 'new' && !saved.some(x => x.id === ui.draft.id) ? {editing:'new', draft:ui.draft} : {};
+      setUi({...fresh(start), ...open, status:full ? TEXT.full : done, error:full, undo:undo ? {text:undo} : null});
       ui.focus = focus;
       onSaved(r.row);
     } catch {
-      ui.saving = false; ui.status = TEXT.saveFailed; ui.error = true; redraw();
+      settle(); sync(); ui.saving = false; ui.status = TEXT.saveFailed; ui.error = true; repaint();
     }
   }
 }
