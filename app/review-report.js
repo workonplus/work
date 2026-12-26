@@ -877,7 +877,7 @@ async function show(kind, from) {
   commitOpen(); // 쓰던 글은 보던 노트의 것이다: 기간이 바뀌기 전에 저장한다
   Object.assign(st, {kind, from});
   writePlace();
-  const againButton = root.querySelector('[data-rr-again]'); if (againButton && moving()) againButton.disabled = true;
+  const againButton = root.querySelector('[data-rr-again]'); if (againButton && moving()) { againButton.disabled = true; st.look = ''; } // 그림에 손을 댔으니 돌아오면 다시 그린다(다 읽기 전에 원래 기간으로 돌아와도 잠긴 채 남지 않게)
   const busy = making(kind, from, rt);
   try {
     if (!busy) {

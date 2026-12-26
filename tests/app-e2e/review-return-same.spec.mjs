@@ -57,4 +57,15 @@ for (const [width, height] of [[1280, 900], [880, 1000], [412, 900], [344, 800]]
     await expect(answer).toHaveValue('가상 답 쓰는 중');
     expect(seen.errors).toEqual([]);
   });
+
+  test('[주]를 누르고 다 읽기 전에 [월]로 돌아와도 [다시 만들기]가 눌린다', async ({page}) => {
+    const {seen} = await openReviewHome(page, {query:'?view=review&rp=month.2026-12-01'});
+    await ready(page); const again = view(page).locator('[data-rr-again]'); await expect(again).toBeEnabled();
+    let release, asked = 0; const gate = new Promise(r => { release = r; }), url = `${SB}/rest/v1/app_notes**`;
+    await page.route(url, async r => { if (r.request().method() === 'GET') { asked++; await gate; } await r.fallback(); });
+    await view(page).locator('[data-rr-unit="week"]').click(); await expect(again).toBeDisabled(); await expect.poll(() => asked).toBeGreaterThan(0);
+    await view(page).locator('[data-rr-unit="month"]').click(); release();
+    await expect(again).toBeEnabled(); await expect(view(page).locator('[data-rr-unit="month"]')).toHaveAttribute('aria-pressed', 'true');
+    expect(seen.errors).toEqual([]);
+  });
 });
