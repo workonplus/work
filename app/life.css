@@ -184,7 +184,7 @@
 .lo-day > button:first-child{ margin-left:-4px; }
 .lo-rail{ position:relative; display:flex; gap:var(--ds-gap-bar); overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain; scroll-snap-type:x mandatory; scrollbar-width:none; }
 .lo-rail::-webkit-scrollbar{ display:none; }
-.lo-look{ display:flex; flex-direction:column; flex:0 0 100%; box-sizing:border-box; min-width:0; scroll-snap-align:center; }
+.lo-look{ display:flex; flex-direction:column; flex:0 0 100%; box-sizing:border-box; min-width:0; scroll-snap-align:center; scroll-snap-stop:always; } /* 빠르게 튕겨도 한 번에 한 벌 */
 #appView .lw button.lo-look-pic{ position:relative; display:block; width:100%; padding:0; overflow:hidden; }
 #appView .lw .lo-look-pic{ border-radius:var(--ds-radius-box); } /* 단추 모양이 아니라 그림 틀: 크게 본 그림을 둥근 모서리로 자른다 */
 .lo-look-pic .lo-flat{ border-radius:var(--ds-radius-box); background:var(--lo-bg); }

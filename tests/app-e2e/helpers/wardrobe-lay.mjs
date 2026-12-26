@@ -26,6 +26,6 @@ export async function seeAll(box) {
   const page = box.page(), y = await page.evaluate(() => scrollY), at = await box.locator('[data-lo-look].is-on').evaluateAll(els => els.map(e => e.dataset.loLook)[0]);
   for (const f of await box.locator('.lo-flat').all()) { if (await f.getAttribute('data-state') !== 'ready') await f.evaluate(el => { const r = el.getBoundingClientRect(); if (r.left >= innerWidth || r.right <= 0 || r.top >= innerHeight || r.bottom <= 0) el.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' }); }); await expect(f).toHaveAttribute('data-state', 'ready'); }
   if (at === undefined) return;
-  const home = box.locator(`[data-lo-look="${at}"]`); if (!await home.evaluate(el => el.classList.contains('is-on'))) await home.evaluate(el => el.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' }));
+  const home = box.locator(`[data-lo-look="${at}"]`); await home.evaluate(el => el.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' })); // 표시(is-on)는 굴린 알림이 온 뒤에 바뀐다 — 표시를 보고 건너뛰지 않는다
   await expect(home).toHaveClass(/is-on/); await page.evaluate(top => scrollTo(0, top), y);
 }

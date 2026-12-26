@@ -32,7 +32,7 @@ const openLook = async page => { await view(page).locator(`[data-lw-open="${LOOK
 const zoomOf = frame => frame.evaluate(el => { const f = el.querySelector('.lo-flat'), m = new DOMMatrix(getComputedStyle(f).transform); return { s: Math.round(m.a * 100) / 100, x: Math.round(m.e), y: Math.round(m.f) }; }), scale = (frame, s) => expect.poll(async () => (await zoomOf(frame)).s).toBe(s);
 const mid = async frame => { const b = await frame.boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2, w: b.width, h: b.height }; };
 async function pinch(page, c, from = 30, to = 75, steps = 6) { const put = await fingers(page), at = d => [[c.x - d, c.y], [c.x + d, c.y]]; await put('touchStart', [at(from)[0]]); await put('touchStart', at(from)); for (let i = 1; i <= steps; i++) await put('touchMove', at(from + (to - from) * i / steps)); await put('touchEnd'); }
-// 벌 줄이 멎을 때까지: 접고 펴면 브라우저가 자리를 몇 번 다시 맞춘다(멈춘 자리에 붙이기) — 그 사이의 손짓은 끊긴다.
+// 벌 줄이 멎을 때까지(멈춘 자리를 돌려준다).
 const still = async rail => { let was = -1; await expect.poll(async () => { const now = await rail.evaluate(r => r.scrollLeft), same = now === was; was = now; return same; }, { intervals: [120] }).toBe(true); return was; };
 async function slide(page, c, dx, dy, steps = 8) { const put = await fingers(page); await put('touchStart', [[c.x, c.y]]); for (let i = 1; i <= steps; i++) await put('touchMove', [[c.x + dx * i / steps, c.y + dy * i / steps]]); await put('touchEnd'); }
 const twice = async (page, c) => { await page.waitForTimeout(350); await tapAt(page, c, 2); };
@@ -46,10 +46,10 @@ for (const [label, width, height] of PHONES) test.describe(label, () => {
     const { errors } = await open(page, width, height), rail = home(page).locator('[data-lo-rail]');
     const seen = () => rail.evaluate(el => { const r = el.getBoundingClientRect(); return [...el.children].map(c => { const b = c.getBoundingClientRect(); return Math.max(0, Math.min(b.right, r.right) - Math.max(b.left, r.left)) / r.width; }).map(v => Math.round(v * 1000) / 1000); }), dots = () => home(page).locator('.lo-dots i').evaluateAll(els => els.map(e => +e.classList.contains('is-on')));
     for (let i = 0; i < 3; i++) await ready(look(page, i).locator('.lo-flat')); // 넘기기 전에 옆 벌도 그려져 있다
-    expect(await seen()).toEqual([1, 0, 0]); expect(await dots()).toEqual([1, 0, 0]); const c = await mid(frameOf(page)), far = c.w * .7, next = () => slide(page, { x: c.x + far / 2, y: c.y }, -far, 0);
+    expect(await seen()).toEqual([1, 0, 0]); expect(await dots()).toEqual([1, 0, 0]); const c = await mid(frameOf(page)), far = c.w * .6, next = () => slide(page, { x: c.x + far / 2, y: c.y }, -far, 0);
     await next(); await expect.poll(seen).toEqual([0, 1, 0]); await expect(look(page, 1)).toHaveClass(/is-on/); expect(await dots()).toEqual([0, 1, 0]);
     await next(); await expect.poll(seen).toEqual([0, 0, 1]); expect(await dots()).toEqual([0, 0, 1]);
-    await page.setViewportSize({ width: 880, height: 900 }); await expect.poll(() => seen().then(v => v.every(x => x > .3))).toBe(true); await page.setViewportSize({ width, height }); await expect.poll(seen).toEqual([0, 0, 1]); await still(rail);
+    await page.setViewportSize({ width: 880, height: 900 }); await expect.poll(() => seen().then(v => v.every(x => x > .3))).toBe(true); await page.setViewportSize({ width, height }); await expect.poll(seen).toEqual([0, 0, 1]);
     await slide(page, { x: c.x - far / 2, y: c.y }, far, 0); await expect.poll(seen).toEqual([0, 1, 0]); expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0); expect(errors).toEqual([]);
   });
 
@@ -80,6 +80,13 @@ for (const [label, width, height] of PHONES) test.describe(label, () => {
     // 굴린 알림이 오기 전에 다시 그리기(보기 바꾸기는 목록을 통째로 다시 그린다)
     await rail.evaluate(r => { r.scrollTo({ left: r.clientWidth, behavior: 'instant' }); r.closest('[data-lo-home]').querySelector('[data-lo-spread]').click(); });
     await expect(look(page, 1)).toHaveClass(/is-on/); await page.waitForTimeout(200); expect(await rail.evaluate(r => Math.round(r.scrollLeft / r.clientWidth))).toBe(1); await expect(look(page, 1)).toHaveClass(/is-on/); expect(errors).toEqual([]);
+  });
+
+  test('빠르게 튕겨 밀어도 한 번에 한 벌만 넘어간다', async ({ page }) => {
+    const { errors } = await open(page, width, height), rail = home(page).locator('[data-lo-rail]'); for (let i = 0; i < 3; i++) await ready(look(page, i).locator('.lo-flat')); const c = await mid(frameOf(page)), cdp = await page.context().newCDPSession(page), at = () => still(rail).then(x => rail.evaluate((r, x) => Math.round(x / r.clientWidth), x));
+    // 엄지로 튕기기: 폭의 절반쯤을 0.1초에, 닿은 시각을 신호에 적는다(느린 기계에서도 같은 빠르기)
+    const flick = async dir => { const t0 = Date.now() / 1000, x0 = c.x - dir * c.w * .25, sent = []; for (let i = 0; i <= 8; i++) sent.push(cdp.send('Input.dispatchTouchEvent', { type: i ? 'touchMove' : 'touchStart', touchPoints: [{ x: x0 + dir * c.w * .06 * i, y: c.y, id: 0 }], timestamp: t0 + i * .012 })); sent.push(cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [], timestamp: t0 + .098 })); await Promise.all(sent); await page.waitForTimeout(150); };
+    await flick(-1); expect(await at()).toBe(1); await flick(-1); expect(await at()).toBe(2); await flick(1); expect(await at()).toBe(1); await flick(1); expect(await at()).toBe(0); expect(errors).toEqual([]);
   });
 
   test('넘기는 중에 높이만 바뀌어도 밀던 자리 그대로', async ({ page }) => {
