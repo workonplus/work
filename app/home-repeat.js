@@ -141,6 +141,13 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
   }).catch(() => { notesFail = true; paintSheet({inPlace: true}); }).finally(() => { notesRun = null; });
   const withNotes = async run => { if (!notes) await loadNotes(); if (notes) return run(notes); notify('내용을 열지 못했어요. 다시 눌러 주세요.', {error: true, record: false}); };
   const openDayNote = cell => void withNotes(n => n.openCell(cell));
+  // 그날 기록의 습관 줄: 그 습관을 그 달로 열고 그날을 고른다. 아직 읽는 중이면 다 읽은 뒤에.
+  let askedDay = null;
+  function openDay(id, day) {
+    if (S.status !== 'ok') { askedDay = {id, day}; return; }
+    askedDay = null; const t = S.tracks.find(x => x.id === id); if (!t || !sheet) return;
+    sheet.month = monthOf(day); openDetail(id); if (hasPanel(t)) sheet.pick = {id, day}; paintSheet();
+  }
   function openText(id) { if (S.status === 'ok') { askedNote = ''; void withNotes(n => n.openId(id)); } else askedNote = id; } // 전체 찾기에서 온 한 장: 습관을 다 읽은 뒤에
   // 쓰는 창은 화면 전체를 쓰므로 습관 시트(폰 판은 맨 위 겹이다)를 먼저 닫고, 창이 닫히면 보던 자리 그대로 다시 연다. 생활 › 습관 화면은 그대로 둔다.
   async function leaveSheet() {
@@ -233,6 +240,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
     S.entries = steps.overlay(entries || []);
     draw(); paintSheet();
     if (askedNote) openText(askedNote);
+    if (askedDay) openDay(askedDay.id, askedDay.day);
     if (entries) { steps.kick(); runs.kick(); } // 다 그린 뒤 한가할 때만(기록 줄을 못 읽었으면 비교할 값이 없어 가져오지 않는다)
   }
 
@@ -1042,5 +1050,5 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
 
   // 다른 화면(생활 › 습관)이 값을 고친 뒤 홈 줄이 옛 값을 그리지 않게: 그 화면이 떠날 때 이 알림을 보낸다.
   window.addEventListener('kptu:repeat-stale', () => { if (!sheet?.page) S.status = 'idle'; });
-  return {render, reload: () => { S.status = 'idle'; render(S.day); }, closeSheet: () => sheet?.close(), openPage, openText, closePage: () => { if (sheet?.page) sheet = null; }};
+  return {render, reload: () => { S.status = 'idle'; render(S.day); }, closeSheet: () => sheet?.close(), openPage, openText, openDay, closePage: () => { if (sheet?.page) sheet = null; }};
 }

@@ -27,6 +27,7 @@
 #reviewView .rr-body > section{ padding:40px 0 0; }
 #reviewView .rr-bone{ display:block; height:1em; margin:.35em 0; border-radius:4px; background:var(--rr-shade); }
 /* 사진 달력 */
+#reviewView .rr .rr-stale{ display:flex; flex-wrap:wrap; align-items:center; gap:var(--ds-chip-row-gap); margin-top:8px; color:var(--kptu-muted); font-size:var(--ds-report-note); }
 #reviewView .rr-cal{ display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:3px; margin-top:16px; }
 #reviewView .rr-cal > i{ text-align:center; font-style:normal; font-size:var(--ds-text-meta); color:var(--kptu-muted); }
 #reviewView .rr .rr-day{ position:relative; display:flex; flex-direction:column; justify-content:space-between; align-items:stretch; width:auto; min-width:0; height:auto; min-height:0; aspect-ratio:.82; margin:0; padding:4px; overflow:hidden; border:0; border-radius:6px;
@@ -157,17 +158,14 @@
 #reviewView .rr [data-rr-more][hidden]{ display:none; }
 #reviewView .rr-star{ position:absolute; top:3px; left:3px; padding:0 4px; border-radius:4px; background:var(--rr-go); color:var(--kptu-surface); font-size:var(--ds-text-meta); line-height:1.35; pointer-events:none; }
 #reviewView .rr-ghost{ visibility:hidden; }
-#reviewView .rr .rr-work li{ display:flex; gap:8px; align-items:baseline; padding:4px 0; border-top:1px solid var(--kptu-border); }
-#reviewView .rr .rr-work li:first-child{ border-top:0; }
+#reviewView .rr .rr-work li{ display:flex; gap:8px; align-items:baseline; padding:4px 0; }
 #reviewView .rr-work li > span:last-child,#reviewView .rr-line > span:last-child{ flex:1; min-width:0; }
 /* 누르면 원래 기록이 열리는 줄: 글자 모양은 그대로 두고 줄 전체가 누르는 칸 */
 #reviewView .rr .rr-work li:has(> .rr-line){ padding:0; }
 #reviewView .rr .rr-line{ display:flex; flex:1; gap:8px; align-items:baseline; min-width:0; padding:4px 0; border-radius:4px; cursor:pointer; }
 #reviewView .rr .rr-line:focus-visible{ outline:2px solid var(--kptu-primary-ink); outline-offset:-2px; }
 @media (hover:hover){ #reviewView .rr .rr-line:hover > span:last-child{ text-decoration:underline; text-underline-offset:3px; } }
-#reviewView .rr-work time{ color:var(--kptu-muted); font-variant-numeric:tabular-nums; }
 #reviewView .rr-work li.is-off{ opacity:.55; } /* 제목이 (취소)·(연기)인 일정 */
-#reviewView .rr-kind{ flex:none; padding:0 5px; border-radius:4px; background:var(--rr-shade); color:var(--kptu-muted); font-size:var(--ds-text-meta); }
 #reviewPhotoModal [data-rrp-drop]{ justify-self:start; margin-top:8px; }
 #reviewPhotoModal [data-rrp-drop][hidden]{ display:none; }
 /* 사진 위치 맞추기: 사진 칸 위를 덮는 끌기 판 + 작은 단추 셋. 아래 글은 비쳐 보이되 눌리지 않는다. */

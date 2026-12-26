@@ -8,6 +8,7 @@ import {mountHomeRepeat} from './home-repeat.js';
 import {todayKey, ownerScope} from './diary-data.js';
 import {failEl} from './wait-state.js';
 import {takeLifeOpen} from './basket-note-tasks.js';
+import {takeHabitDay} from './habit-day-request.mjs';
 
 const rt = window.KPTURuntime;
 const appView = document.getElementById('appView');
@@ -29,6 +30,7 @@ function enterHabits() {
   repeat.render(todayKey());
   repeat.openPage(box);
   const asked = takeLifeOpen(rt); if (asked) repeat.openText(asked); // 찾기에서 온 근력 운동 내용
+  const day = takeHabitDay(ownerScope(rt)); if (day) repeat.openDay(day.id, day.day); // 그날 기록의 습관 줄에서 옴
 }
 let wardrobe = null;
 async function enterWardrobe() {

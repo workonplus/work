@@ -135,6 +135,15 @@ export function madeText(report, key) {
   if (kind === 'd') return report.days[at]?.[part] || '';
   const w = report.weeks.find(x => x.from === at); return (part === 'title' ? w?.title : w?.text[Number(part)]) || '';
 }
+// 그날 사진(2026-12-27 사용자 지적 "왜 달력 하루하루마다 섬네일이 없지"): 보고서가 고른 대표 사진이 없는 날은 하루 기록 달력과 같은 사진을 쓴다.
+//   picks = {날: ref} 하루 기록에서 사람이 정한 대표 사진(이 보고서에서 따로 고친 날은 빼고 늘 먼저), autos = {날: ref} 그날 찍은 사진. 이 보고서에서 뺀 날('')은 그대로 비운다.
+export function withDayPhotos(report, {picks = {}, autos = {}} = {}) {
+  if (!report) return report;
+  const cover = {...report.cover}, mine = day => `p:d:${day}` in (report.edits || {});
+  for (const [day, ref] of Object.entries(picks)) if (!mine(day) && cleanRef(ref)) cover[day] = ref;
+  for (const [day, ref] of Object.entries(autos)) if (!mine(day) && !cover[day] && cleanRef(ref)) cover[day] = ref;
+  return {...report, cover};
+}
 // 자리 하나를 고친 새 보고서. value null = 고친 것을 거두고 만든 값으로. 만든 글과 같은 글도 거둔다.
 export function withEdit(report, key, value, period) {
   const edits = {...report.edits};

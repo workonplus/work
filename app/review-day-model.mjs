@@ -35,7 +35,7 @@ const copyOfUpdate = (record, updates) => record.source_kind === 'update' && upd
 //   업무가 아닌 일정 줄은 other(펼침 칸의 '그날 일정'), 제목에 (취소)·(연기)가 붙은 일정 줄은 off(흐리게).
 const CALLED_OFF = /[(（\[［]\s*(취소|연기)(됨|함)?\s*[)）\]］]/;
 const eventKey = e => `event:${e.calendarId || 'primary'}:${e.id ?? ''}`;
-export function dayRecords(day, {events = [], meetings = [], orgs = [], business = [], notes = [], updates = [], workCalendar = ''} = {}) {
+export function dayRecords(day, {events = [], meetings = [], orgs = [], business = [], notes = [], updates = [], workCalendar = '', mind = [], life = [], talk = []} = {}) {
   const upd = list(updates).filter(u => onDay(u.occurred_at, day)).map(u => ({kind:'update', ref:u.id, at:u.occurred_at, title:u.line}));
   const server = [
     ...list(meetings).filter(m => onDay(m.meeting_at, day)).map(m => ({kind:'report', sub:reportKindOf(m), ref:m.id, at:timed(m.meeting_at), title:m.name, more:m.summary})),
@@ -44,14 +44,14 @@ export function dayRecords(day, {events = [], meetings = [], orgs = [], business
     ...list(business).filter(b => b.day <= day && (b.end_day || b.day) >= day && !copyOfUpdate(b, upd)).map(b => ({kind:'business', sub:b.space, ref:b.key, at:null, title:b.text})),
     ...list(notes).filter(n => onDay(n.occurred_at, day) && !n.metadata?.review) // 돌아보기 노트 자신은 그날 기록이 아니다
       .map(n => ({kind:'note', ref:n.id, at:n.occurred_at, title:String(n.title || '').trim() || short(n.raw_text)})),
-    ...upd,
+    ...upd, ...list(talk),
   ];
   const work = calendarKey(workCalendar), other = new Set(work ? list(events).filter(e => calendarKey(e?.calendarName) !== work).map(eventKey) : []);
-  return timelineLines({server, events}).map(l => (l.group !== 'event' ? l : {...l, ...(other.has(l.key) ? {other:true} : {}), ...(CALLED_OFF.test(l.title) ? {off:true} : {})}));
+  return timelineLines({server, events, mind, life}).map(l => (l.group !== 'event' ? l : {...l, ...(other.has(l.key) ? {other:true} : {}), ...(CALLED_OFF.test(l.title) ? {off:true} : {})}));
 }
 
 // 눌러서 원래 기록을 열 수 있는 줄(여는 길은 review-day-open.js). 가리킬 것이 없는 줄은 글자로만 보인다.
-const OPENS = new Set(['event', 'report', 'org', 'note', 'update', 'business']);
+const OPENS = new Set(['event', 'report', 'org', 'note', 'update', 'business', 'call', 'telegram', 'mind', 'habit']);
 export const lineOpens = r => OPENS.has(r?.open?.kind) && !!r.open.ref && (r.open.kind !== 'business' || !!r.open.sub);
 
 // 펼침 칸의 사진(요청 4878 "그날 찍은 사진이 모두 나오게"): 하루 기록 사진(+별표한 원드라이브) base에 그날 원드라이브·폰 사진 items를 더한다.
@@ -85,8 +85,12 @@ export function composeReviewDay(day, {diary = null, photos = [], failed = [], .
   return {day, diary:diary && lines.length ? {id:diary.id, lines} : null, photos:list(photos).filter(p => p.day === day), records:dayRecords(day, rest), failed:[...failed]};
 }
 
+// 펼침 칸의 묶음(2026-12-27 사용자 요청 "이 날 기록을 다"): 업무 기록 · 일정 · 생활(마음·습관·옷장·식물) · 통화·메시지. 줄마다 하나.
+export const SECTIONS = Object.freeze([['work', '그날 업무 기록'], ['events', '그날 일정'], ['life', '그날 생활'], ['talk', '그날 통화·메시지']]);
+export const sectionOf = r => (r.other ? 'events' : r.group === 'life' || r.group === 'mind' ? 'life' : r.group === 'call' || r.group === 'telegram' ? 'talk' : 'work');
+
 // 펼칠 자리 크기: 하루 기록 줄 수·업무 기록 줄 수·사진 수.
 export const reviewDaySize = ({diary = null, records = [], photos = 0} = {}) => {
-  const events = records.filter(r => r.other).length; // '그날 일정'으로 따로 갈 줄 수
-  return {diaryLines:diaryShown(diary).length, records:records.length - events, photos, ...(events ? {events} : {})};
+  const n = key => records.filter(r => sectionOf(r) === key).length, more = Object.fromEntries(['events', 'life', 'talk'].map(k => [k, n(k)]).filter(([, v]) => v)); // 따로 갈 줄 수
+  return {diaryLines:diaryShown(diary).length, records:n('work'), photos, ...more};
 };

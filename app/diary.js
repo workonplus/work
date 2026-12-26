@@ -139,7 +139,7 @@ let mindDay = null, mindTurn = 0, mindShown = []; // 읽는 모듈(처음 쓸 �
 const mindMod = () => import('./mind-day.js').then(m => (mindDay = m));
 const mindSlotHtml = () => (linesAllowed() ? '<div class="diary-mind" data-diary-mind></div>' : '');
 function drawMind(slot, lines) {
-  const html = !lines.length ? '' : `<h4 class="diary-mind-head">이날 마음</h4><ul class="diary-mind-list">${lines.map((l, i) => { const body = `${l.at ? formatSeoulTime(l.at, {hour:'2-digit', minute:'2-digit', hourCycle:'h23'}) + ' · ' : ''}${l.title}`; return `<li><button type="button" class="row-act ddl-line diary-mind-line" data-diary-mind-open="${i}" aria-label="${esc(`${l.label} ${body}`)} 열기"><span class="ddl-kind">${esc(l.label)}</span><span class="ddl-title">${esc(body)}</span></button></li>`; }).join('')}</ul>`;
+  const html = !lines.length ? '' : `<h4 class="diary-mind-head">이날 마음</h4><ul class="diary-mind-list drl-list">${lines.map((l, i) => { const body = `${l.at ? formatSeoulTime(l.at, {hour:'2-digit', minute:'2-digit', hourCycle:'h23'}) + ' · ' : ''}${l.title}`; return `<li><button type="button" class="row-act ddl-line diary-mind-line" data-diary-mind-open="${i}" aria-label="${esc(`${l.label} ${body}`)} 열기"><span class="drl-kind ddl-kind">${esc(l.label)}</span><span class="drl-text ddl-title">${esc(body)}</span></button></li>`; }).join('')}</ul>`;
   mindShown = lines;
   if (slot.innerHTML !== html) slot.innerHTML = html;
 }

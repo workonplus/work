@@ -30,7 +30,7 @@ import {coverOf, keptBeside, keptItems, keptLabel, keptOf} from './review-keep-m
 import {heldKeeps, readKeeps} from './review-keep-data.js';
 import {coverHtml, editNavHtml, keepPlace, listHtml, morph, mountTiles, openingHtml, readNavHtml, readStoryHtml, readThemeHtml, tilePhotos, unitSeg} from './review-keep-view.js';
 import {takeReviewRequest, showReviewNote, reviewPlace, placeOf} from './review-open.js';
-import {ANSWER_MAX, ASK_MAX, PARAS_MAX, THEME_PHOTOS_MAX, calendarCells, cleanText, dayNo, dayName, gamesTitle, heroLabel, humanNodes, native, sortPick, refParts, textMax, themeKey} from './review-report-model.mjs';
+import {ANSWER_MAX, ASK_MAX, PARAS_MAX, THEME_PHOTOS_MAX, calendarCells, cleanText, dayNo, dayName, gamesTitle, heroLabel, humanNodes, native, sortPick, refParts, textMax, themeKey, withDayPhotos} from './review-report-model.mjs';
 
 const rt = window.KPTURuntime;
 const GLANCE = '한눈에 보기';
@@ -89,21 +89,39 @@ function dayHtml() {
   const d = st.day?.day === st.open ? st.day : null;
   return dayPanelHtml(st.open, st.report.days[st.open], d?.full ? dayFullHtml(d.full, st.report.cover[st.open], (ref, label) => photo(ref, '', label), reading()) : dayBoneHtml(d?.size), reading());
 }
+// 만든 뒤 날이 더 지난 보고서(이번 주·지난 것을 일찍 만든 것)는 어디까지 담겼는지와 [다시 만들기]를 달력 위에 보인다(2026-12-27 사용자 지적 "최신화할 방도가 없네").
+const staleHtml = (r, period) => {
+  if (reading() || r.today >= (period.to < today() ? period.to : today())) return '';
+  return `<p class="rr-stale" data-rr-stale><span>${Number(r.today.slice(5, 7))}월 ${dayNo(r.today)}일까지 담겼어요</span><button type="button" class="row-act" data-rr-again${off(anyWriting() || moving() || remaking(st.book))}>다시 만들기</button></p>`;
+};
+// 하루 기록 달력과 같은 그날 사진(readDayPhotosFor). 기간마다 한 번 읽고, 늦으면 온 뒤 한 번 다시 그린다.
+let dayPics = {key:'', got:null};
+const shownOf = book => withDayPhotos(edits.shown(book), dayPics.key === picsKey() ? dayPics.got || {} : {});
+const picsKey = () => `${st.kind}.${st.from}`;
+const PICS_MS = 1500;
+function loadDayPics(run) {
+  const key = picsKey(), had = dayPics.key === key ? dayPics.got : null, box = dayPics = {key, got:had};
+  const job = import('./review-report-data.js').then(m => m.readDayPhotosFor(reviewPeriod(st.kind, st.from), rt, today())).then(got => {
+    if (dayPics !== box || JSON.stringify(got) === JSON.stringify(box.got)) return;
+    box.got = got; if (live(run) && st.phase === 'shown' && !adjusting) paint();
+  }, () => {});
+  return had ? Promise.resolve() : Promise.race([job, new Promise(done => setTimeout(done, PICS_MS))]);
+}
 function calendarHtml(r, period) {
-  const c = calendarCells(period, r, r.today), week = period.kind === 'week', now = today();
+  const c = calendarCells(period, r, today() > r.today ? today() : r.today), week = period.kind === 'week', now = today();
   // 누를 수 있는 날은 오늘까지(보고서를 만든 뒤에 지난 날도). 앞날은 흐리게 글자만.
   const cells = c.days.map(d => {
     const future = d.day > now, tag = future ? 'span' : 'button';
     return `<${tag}${future ? '' : ' type="button"'} class="${future ? '' : 'icon-btn '}rr-day${d.ref ? ' has-ph' : ''}${d.mood ? ` is-${d.mood}` : ''}${future ? ' is-next' : ''}${d.cont ? ' is-cont' : ''}" ${future ? 'data-rr-next' : 'data-rr-day'}="${d.day}"${future ? '' : ` aria-expanded="${d.day === st.open}" aria-label="${esc(`${dayName(d.day)}${d.word ? ' ' + d.word : ''}${d.cont ? ' 일정 이어짐' : ''}`)}"`}>`
       + `${d.ref ? `<span class="rr-ph" data-rr-photo="${esc(d.ref)}"></span>` : ''}<b>${d.n}</b><span class="rr-word">${esc(d.word)}</span></${tag}>`;
   }).join('');
-  return `<section data-rr-calendar><h2>${GLANCE}</h2>`
+  return `<section data-rr-calendar><h2>${GLANCE}</h2>${staleHtml(r, period)}`
     + `<div class="rr-cal${week ? ' is-week' : ''}">${[...'일월화수목금토'].map(w => `<i aria-hidden="true">${w}</i>`).join('')}${'<span></span>'.repeat(week ? 0 : c.lead)}${cells}</div></section>`;
 }
 // ---- 하루하루: 날짜순으로 하루 한 토막(날짜·제목 → 글 → 사진). 셋 다 없는 날과 앞날은 뺀다. 값은 달력 칸·그날 펼침과 같은 것. ----
 function storyList(r, period) {
   const now = today();
-  return calendarCells(period, r, r.today).days.filter(d => d.day <= now).map(d => {
+  return calendarCells(period, r, today() > r.today ? today() : r.today).days.filter(d => d.day <= now).map(d => {
     const key = `p:d:${d.day}`, ref = d.ref.startsWith('ph:') && !st.phone ? '' : d.ref; // 폰 사진첩 사진은 폰 앱에서만
     return {day:d.day, w:d.word, t:r.days[d.day]?.t || '', ref, pos:ref ? r.edits[key]?.pos || null : null, put:!ref && r.edits[key] === ''};
   }).filter(x => x.w || x.t || x.ref);
@@ -275,7 +293,7 @@ const change = (book, key, value, label) => edits.submit(book, put(key, value), 
 // 고침·저장 결과를 화면에: 달라진 곳만 다시 그린다(다른 곳에서 막 누르려던 단추의 첫 누름을 잃지 않게). job = 그 자리에서 글만 바꾼 고침(칸은 이미 그 글이다).
 function redraw(job = null) {
   if (reading()) { if (readSig() !== st.sig) paint(); return; }
-  const was = st.report, now = st.report = edits.shown(st.book), text = v => JSON.stringify(v);
+  const was = st.report, now = st.report = shownOf(st.book), text = v => JSON.stringify(v);
   const wordOnly = d => text({...was.days[d], w:''}) === text({...now.days[d], w:''}), days = [...new Set([...Object.keys(was.days), ...Object.keys(now.days)])].filter(d => text(was.days[d]) !== text(now.days[d]));
   const frame = r => text({...r, edits:0, made_at:0, title:0, head:0, sub:0, titles:0, days:0, themes:r.themes.map(t => [t.id, !!t.loose])});
   if (job && text(was.themes.map(t => t.id)) === text(now.themes.map(t => t.id))) { sync(job.key); return; }
@@ -296,7 +314,7 @@ function redrawTheme(id) {
   art.outerHTML = themeHtml(th);
   mountPhotos(had);
   restoreCells();
-  const again = root.querySelector('[data-rr-again]'); if (again && !remaking(st.book)) again.disabled = anyWriting() || moving();
+  if (!remaking(st.book)) for (const again of root.querySelectorAll('[data-rr-again]')) again.disabled = anyWriting() || moving();
 }
 const fieldEl = key => root.querySelector(`[data-rr-edit="${CSS.escape(key)}"]`);
 const showText = (el, key, value) => { el.textContent = value || holderOf(key); el.setAttribute('role', 'button'); el.classList.toggle('is-empty', !value); };
@@ -712,7 +730,7 @@ async function sendAnswer(book, a) {
 
 async function openLine(key) {
   const line = st.day?.full?.records.find(r => r.key === key); if (!line) return;
-  try { await (await import('./review-day-open.js')).openDayRecord(line.open, rt); }
+  try { await (await import('./review-day-open.js')).openDayRecord(line.open, rt, st.open); }
   catch { notify('원래 기록을 열지 못했어요. 다시 눌러 주세요.', {error:true}); }
 }
 
@@ -855,7 +873,7 @@ function paint() {
   const human = humanNodes(st.book.note), had = keptPhotos(root), hold = root.querySelector('[data-rr-hold]')?.style.height || '';
   const side = root.querySelector('[data-rr-day-panel] .rr-strip')?.scrollLeft || 0; // 옆으로 밀어 둔 그날 사진 줄의 자리
   const on = root.contains(document.activeElement) && document.activeElement.closest('.rr-strip') ? document.activeElement.dataset.rrPhoto : ''; // 초점이 있던 그날 사진
-  st.report = edits.shown(st.book); st.sig = readSig(); st.look = lookOf();
+  st.report = shownOf(st.book); st.sig = readSig(); st.look = lookOf();
   root.innerHTML = reportHtml(p, st.report, human);
   root.querySelector('[data-rr-hold]').style.height = hold;
   if (st.open) insertAfterRow(root.querySelector('.rr-cal'), st.open, dayHtml()); // 펼친 날은 다시 그려도 그대로(읽은 것 재사용)
@@ -877,11 +895,12 @@ async function show(kind, from) {
   commitOpen(); // 쓰던 글은 보던 노트의 것이다: 기간이 바뀌기 전에 저장한다
   Object.assign(st, {kind, from});
   writePlace();
-  const againButton = root.querySelector('[data-rr-again]'); if (againButton && moving()) { againButton.disabled = true; st.look = ''; } // 그림에 손을 댔으니 돌아오면 다시 그린다(다 읽기 전에 원래 기간으로 돌아와도 잠긴 채 남지 않게)
-  const busy = making(kind, from, rt);
+  const againButtons = root.querySelectorAll('[data-rr-again]'); if (againButtons.length && moving()) { for (const b of againButtons) b.disabled = true; st.look = ''; } // 그림에 손을 댔으니 돌아오면 다시 그린다(다 읽기 전에 원래 기간으로 돌아와도 잠긴 채 남지 않게)
+  const busy = making(kind, from, rt), pics = loadDayPics(run);
   try {
     if (!busy) {
       const got = await openReport(kind, from, rt, async report => { if (live(run) && report.foods.some(f => f.ref.startsWith('ph:'))) st.phone = await phoneOn(); });
+      if (got.report) await pics; // 달력 사진과 함께 한 번에 그린다(늦으면 먼저 그리고 온 뒤 맞춘다)
       if (!live(run)) return;
       if (got.report) { turn(got); return; }
       if (st.via === 'read') { closeToList(); notify('돌아보기를 찾지 못했어요.', {error:true}); return; } // 그사이 없어진 것을 새로 만들지 않는다
@@ -903,7 +922,7 @@ function turn({note, report}) {
   if (!kept && editLayer && inLayer('review-edit')) { const l = editLayer; editLayer = null; void l.close(); } // 다른 기기에서 확정을 취소했다
   if (!kept && st.via === 'read') { st.via = ''; writePlace(); }
   // 다른 화면에 다녀온 사이 바뀐 것이 없으면 그대로 둔다: 똑같은 그림으로 갈아 끼우면 막 누르려던 줄·초점이 사라진다.
-  if (seen && seen === lookOf() + JSON.stringify(edits.shown(book))) { restoreCells(); foldDay(); } else paint();
+  if (seen && seen === lookOf() + JSON.stringify(shownOf(book))) { restoreCells(); foldDay(); } else paint();
   if (st.open && !st.day) loadDay(st.open);
 }
 const period0 = () => reviewPeriod(st.kind, st.from); // 가려는 기간

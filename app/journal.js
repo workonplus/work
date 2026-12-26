@@ -719,7 +719,7 @@ function renderReviewLine() {
   if (!wants.length) { slot.replaceChildren(); return; }
   slot.replaceChildren(...wants.map(({kind, label, period}) => {
     const row = document.createElement('div'); row.className = 'journal-review-line'; row.dataset.homeReview = period.from; if (kind === 'month') row.dataset.homeReviewKind = 'month';
-    row.innerHTML = `<button type="button" class="row-act journal-review-go" data-home-review-open aria-label="${label} 돌아보기 열기 — ${period.name}"><span class="journal-review-name">${label} 돌아보기</span><span class="journal-review-week">${period.name}</span><span class="journal-forget-go" aria-hidden="true">›</span></button><button type="button" class="icon-btn journal-review-off" data-home-off-hide="review" aria-label="'${label} 돌아보기' 줄 끄기">×</button>`;
+    row.innerHTML = `<button type="button" class="row-act journal-review-go" data-home-review-open aria-label="${label} 돌아보기 열기 — ${period.name}"><span class="journal-review-name">돌아보기</span><span class="journal-review-week">${period.name}</span><span class="journal-forget-go" aria-hidden="true">›</span></button>`;
     row.querySelector('[data-home-review-open]').addEventListener('click', async event => {
       const button = event.currentTarget; if (reviewBusy) return;
       reviewBusy = true; button.disabled = true; button.setAttribute('aria-busy', 'true');
@@ -729,7 +729,6 @@ function renderReviewLine() {
       } catch (error) { notify(error?.message || '돌아보기를 만들지 못했어요. 잠시 뒤 다시 눌러 주세요.'); }
       finally { reviewBusy = false; button.disabled = false; button.removeAttribute('aria-busy'); }
     });
-    row.querySelector('[data-home-off-hide]').addEventListener('click', () => hideHomeCard('review'));
     return row;
   }));
 }

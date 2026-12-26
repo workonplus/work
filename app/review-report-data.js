@@ -73,6 +73,25 @@ export async function readReportPhotos(period, rt, today) {
   for (const s of stars) if (s.source === 'onedrive' && inside(s.taken_day)) out.push({day:s.taken_day, ref:`od:${s.item_key}`, starred:true, cap:'', shot:false, words:0, extra:true, kind:subjectOf(wordsOf([{source:'onedrive', key:s.item_key}]))});
   return out;
 }
+// 달력 칸에 쓸 그날 사진: 하루 기록 달력과 같은 고르기(diaryCover) — 원드라이브 그 달 목록은 받아 둔 것을 쓴다. 화면 갈무리는 뺀다. 잠긴 것은 읽지 않는다.
+export async function readDayPhotosFor(period, rt = window.KPTURuntime, today = seoulDateKey(new Date())) {
+  const picks = {}, autos = {}, inside = d => d >= period.from && d <= period.to && d <= today;
+  if (hidden('photos')) return {picks, autos};
+  const [{diaryCover, coverPick}, od, {isShot}] = await Promise.all([import('./diary-data.js'), import('./diary-onedrive.js'), import('./home-day-photos-model.mjs')]);
+  const on = await quiet(async () => { const s = await od.odStatusCached(rt); return !!(s.connected && s.folder); }, false);
+  await Promise.all(monthsOf(period).map(async ([y, m]) => {
+    const [rows, month] = await Promise.all([hidden('diary') ? [] : quiet(() => readDiaryMonth(y, m, rt), []), on ? quiet(() => od.odTakeWarmMonth(rt, y, m) || od.odPhotos(rt, y, m), null) : null]);
+    const byDay = new Map((rows || []).map(r => [r.journal_day, r])), days = month?.days || {};
+    for (const day of new Set([...byDay.keys(), ...Object.keys(days)])) {
+      if (!inside(day)) continue;
+      const row = byDay.get(day) || null, list = (days[day] || []).filter(p => !isShot(p)), got = diaryCover(row, list);
+      const ref = !got ? '' : got.kind === 'od' ? `od:${got.item.id}` : `att:${row.id}:${got.file.drive_file_id}`;
+      if (!ref) continue;
+      if (coverPick(row) && got.key.endsWith(coverPick(row).replace(/^(od|file):/, ''))) picks[day] = ref; else if (got.kind === 'od') autos[day] = ref;
+    }
+  }));
+  return {picks, autos};
+}
 // 식사는 보기만 한다(look): 습관 화면이 띄워 둔 옛 줄의 견줄 값을 새 줄로 바꾸면, 거기서 고칠 때 다른 기기의 고침을 묻지 않고 덮는다.
 export async function readMeals(period, rt) {
   const rows = await readEntries({from:period.from, to:period.to, kinds:['meal'], look:true}, rt), out = [];
