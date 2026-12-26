@@ -237,6 +237,15 @@
 @media (prefers-color-scheme:dark){ .lo-look.is-on .lo-flat{ outline-color:var(--kptu-surface); outline-offset:-4px; } } /* 밝은 바탕 위라 밝은 테두리는 안 보인다 */
 #appView .lw button.lo-none[aria-pressed="true"]{ color:var(--kptu-primary-text); }
 #appView .lw button.lo-pick:disabled{ opacity:.35; }
+/* 기본 무지티: 티셔츠 줄 아래 색 동그라미 한 줄(색 값은 wardrobe-color-model.mjs) */
+.lo-basic{ align-items:center; gap:0; padding:0; }
+.lo-basic > .lo-tucks{ margin-right:var(--ds-chip-row-gap); }
+#appView .lw button.lo-tone{ flex:none; display:block; min-width:0; padding:0; color:var(--kptu-muted); font-size:var(--ds-text-meta); }
+.lo-tone > :is(span,svg){ display:block; box-sizing:border-box; width:1.7em; height:1.7em; margin:calc((var(--ds-bar-touch) - 1.7em) / 2); }
+.lo-tone > span{ border-radius:50%; border:var(--ds-line-width) solid color-mix(in srgb,var(--kptu-ink) 40%,transparent); }
+.lo-tone[aria-pressed="true"] > span{ outline:2px solid var(--kptu-primary); outline-offset:2px; }
+#appView .lw button.lo-tone:focus-visible{ outline:none; }
+.lo-tone:focus-visible > :is(span,svg){ outline:2px solid var(--kptu-primary); outline-offset:3px; border-radius:50%; }
 #appView .lw button.lo-pick:focus-visible{ outline:none; }
 .lo-pick:focus-visible .lw-pic{ outline:2px solid var(--kptu-primary); outline-offset:1px; }
 .lo-mine{ margin-bottom:0; }

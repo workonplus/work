@@ -17,6 +17,7 @@ import {createPastMover, openPastSheet} from './life-past.js';
 import {PAST_DAY, PAST_MEMO, PAST_PRICE, REASON, reasonCounts, reasonNames, sentPatch} from './life-past-model.mjs';
 import {createWardrobeSheet} from './life-wardrobe-sheet.js';
 import {createOutfits} from './life-wardrobe-outfit.js';
+import {flatTee} from './wardrobe-plain-art.mjs';
 import {createShots} from './life-wardrobe-shots.js';
 import {PICS, sheetFile} from './wardrobe-sheet-model.mjs';
 import {picMark, picTag} from './life-wardrobe-flat.js';
@@ -157,6 +158,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
   // 자리에 적는 그림 이름표: 파일이나 내용이 바뀌면 글자가 달라져, 글자로 견주는 줄([바꿔 보기])도 새로 채운다.
   const markOf = note => { const mark = picMark(note, sheetFile(note, 'pic') ? 'pic' : firstPhoto(note) ? '' : 'photo'); return mark ? ` data-lw-mark="${esc(mark)}"` : ''; };
   function picHtml(note, spot = '') {
+    if (note.plain) return `<img class="lw-svg" alt="" src="${esc(drawingSrc(flatTee(note.plain.sleeve, note.plain.css)))}">`; // 기본 무지티([스타일]의 입을 옷 줄)
     const svg = drawingOf(note), photo = shownPhoto(note), at = (spot ? ` data-lw-spot="${spot}"` : '') + markOf(note);
     if (sheetFile(note, 'pic')) return `<span class="lw-photo is-art" data-lw-photo="${esc(note.id)}" data-lw-via="pic"${at}></span>`;
     if (previews.has(note.id)) return `<span class="lw-photo"><img alt="" src="${esc(previews.get(note.id))}"></span>`;

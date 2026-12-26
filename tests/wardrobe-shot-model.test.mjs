@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {clothesList, cleanGuess, cropRect, firstIn, groupShots, guessFrom, guessOf, isShotTitle, kindForSlot, newName, openGuess, shotDay, shotTitle, withSure, wornByDay, wornGaps, PHOTOS_MAX} from '../app/wardrobe-shot-model.mjs';
+import {clothesList, cleanGuess, cropRect, firstIn, groupShots, guessFrom, guessOf, isShotTitle, kindForSlot, newName, openGuess, shotDay, shotTitle, teeKind, withSure, wornByDay, wornGaps, PHOTOS_MAX} from '../app/wardrobe-shot-model.mjs';
 import {putWorn, setSlot, shownSlots} from '../app/wardrobe-outfit-model.mjs';
 import {clothKindOf, isShot, wardrobeItems} from '../app/note-wardrobe-model.mjs';
 import {monthCells} from '../app/repeat-model.mjs';
@@ -65,3 +65,7 @@ test('달력: 기록 먼저, 같은 옷의 코디는 한 번만, 내 코디에�
 });
 
 test('달 격자는 어느 달이나 여섯 줄', () => { for (const m of ['2026-02', '2026-08', '2026-10', '2027-02']) { const cells = monthCells(m, new Set(), D); assert.equal(cells.length, 42); assert.equal(new Date(cells[0].day + 'T00:00:00Z').getUTCDay(), 0); assert.ok(cells[0].day <= `${m}-01`); } });
+test('사진에서 찾은 새 티셔츠는 이름의 소매를 보고 티셔츠 종류로, 티셔츠 종류가 없으면 정하지 않는다', () => {
+  const kinds = ['상의', '셔츠', '반팔 티셔츠', '긴팔 티셔츠'].map(name => ({name})), of = (list, name) => teeKind(list, name)?.name;
+  assert.deepEqual([of(kinds, '흰 로고'), of(kinds, '줄무늬 긴팔'), of([{name: '티셔츠'}], '줄무늬 긴팔'), of([{name: '상의'}], '흰 반팔')], ['반팔 티셔츠', '긴팔 티셔츠', '티셔츠', undefined]);
+});

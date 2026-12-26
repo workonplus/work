@@ -94,5 +94,7 @@ export function cropRect(box, width, height, pad = .03) {
   const [x, y, w, h] = box, x0 = Math.max(0, Math.floor((x - pad) * width)), y0 = Math.max(0, Math.floor(y * height));
   return {x: x0, y: y0, w: Math.max(1, Math.min(width, Math.ceil((x + w + pad) * width)) - x0), h: Math.max(1, Math.min(height, Math.ceil((y + h + pad) * height)) - y0)};
 }
+// 새 티셔츠를 넣을 종류: 이름이 긴팔이면 긴팔 티셔츠, 아니면 반팔(소매를 말하지 않는 '티셔츠' 폴더도 된다). 종류로 정해 두면 이름에 티셔츠라는 말이 없어도 티셔츠 줄이다.
+export function teeKind(kinds, name) { const long = /긴팔|긴소매/.test(name), ok = k => /티셔츠|반팔|긴팔/.test(k.name) && !(long ? /반팔/ : /긴팔/).test(k.name); return kinds.find(ok) || null; }
 // 새 옷을 넣을 종류: 그 자리가 되는 첫 종류. kinds = kindChoices, slotOfKind(종류 이름) = 그 이름만으로 정해지는 자리.
 export const kindForSlot = (kinds, slot, slotOfKind) => kinds.find(k => slotOfKind(k.name) === slot) || (TOPS.includes(slot) && kinds.find(k => TOPS.includes(slotOfKind(k.name)))) || kinds[0];

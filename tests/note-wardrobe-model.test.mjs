@@ -23,8 +23,12 @@ test('생활 옷장 폴더: life 표시가 먼저, 없으면 예전에 켠 폴�
 });
 
 test('새 옷 종류: 있는 종류 폴더(코디 빼고) + 아직 없는 기본 종류', () => {
-  assert.deepEqual(m.kindChoices('r', folders).map(k => [k.id, k.name]), [['t', '상의'], ['b', '하의'], [null, '겉옷'], [null, '신발'], [null, '모자'], [null, '소품']]);
+  assert.deepEqual(m.kindChoices('r', folders).map(k => [k.id, k.name]), [['t', '상의'], ['b', '하의'], [null, '반팔 티셔츠'], [null, '긴팔 티셔츠'], [null, '겉옷'], [null, '신발'], [null, '모자'], [null, '소품']]);
   assert.deepEqual(m.kindChoices(null, []).map(k => k.name), [...m.DEFAULT_KINDS]);
+  // 티셔츠 폴더가 이미 있으면 그 소매는 또 내지 않는다(소매를 말하지 않는 '티셔츠'면 둘 다). 종류 이름만으로 티셔츠 줄에 간다.
+  const tee = name => m.kindChoices('r', [...folders, {id: 'x', parent_id: 'r', name, sort_order: 9}]).filter(k => /티셔츠/.test(k.name)).map(k => k.name);
+  assert.deepEqual([tee('티셔츠'), tee('반팔'), tee('긴팔 티셔츠'), tee('카라티')], [['티셔츠'], ['긴팔 티셔츠'], ['긴팔 티셔츠', '반팔 티셔츠'], ['반팔 티셔츠', '긴팔 티셔츠']]);
+  for (const k of [m.HALF_TEE, m.LONG_TEE]) { assert.equal(m.clothKindOf(k, '가상 로고'), 'tee'); assert.ok(m.measureNames(k).length); }
 });
 
 test('입은 날·며칠 전·가격', () => {

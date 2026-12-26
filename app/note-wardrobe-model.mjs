@@ -146,11 +146,15 @@ export function colorOfItem(note, folderId, folders = []) {
 
 // ---------- 생활 › 옷장(LIFE-L2) ----------
 export const SEASONS = Object.freeze(['봄', '여름', '가을', '겨울']);
-export const DEFAULT_KINDS = Object.freeze(['상의', '하의', '겉옷', '신발', '모자', '소품']);
+export const HALF_TEE = '반팔 티셔츠', LONG_TEE = '긴팔 티셔츠';
+export const DEFAULT_KINDS = Object.freeze(['상의', HALF_TEE, LONG_TEE, '하의', '겉옷', '신발', '모자', '소품']);
+// 이미 있는 티셔츠 폴더가 그 소매를 맡는가: '티셔츠'처럼 소매를 말하지 않으면 둘 다, '반팔'·'긴팔 티'는 그 소매만.
+const TEE_ANY = /^(티|티셔츠|t-?shirts?|tees?)$/i, SLEEVES = [[HALF_TEE, /반팔|반소매/], [LONG_TEE, /긴팔|긴소매/]];
+const teeTaken = (kind, names) => { const own = SLEEVES.find(([k]) => k === kind)?.[1]; return !!own && names.some(n => TEE_ANY.test(n.trim()) || own.test(n)); };
 // [＋ 새 옷]에서 고를 종류: 지금 있는 종류 폴더 + 아직 없는 기본 종류({id:null} — 고르고 저장할 때 폴더를 만든다).
 export function kindChoices(rootId, folders = []) {
   const now = rootId ? kindFolders(rootId, folders) : [], names = new Set(now.map(f => f.name));
-  return [...now.map(f => ({id:f.id, name:f.name})), ...DEFAULT_KINDS.filter(n => !names.has(n)).map(name => ({id:null, name}))];
+  return [...now.map(f => ({id:f.id, name:f.name})), ...DEFAULT_KINDS.filter(n => !names.has(n) && !teeTaken(n, [...names])).map(name => ({id:null, name}))];
 }
 export const propNamed = (props, name, type = null) => (props || []).find(p => p.name === name && (!type || p.type === type)) || null;
 // 입은 날 목록(새 날 먼저, 같은 날 한 번, 365개까지). 노트 metadata.wardrobe.worn.
