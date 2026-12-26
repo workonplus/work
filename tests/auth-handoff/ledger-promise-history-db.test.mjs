@@ -92,7 +92,9 @@ test('약속 이력 한 장 DB: 파일, 권한, 횟수·미룸·원문 줄, 다�
 
   for(const [ws,who] of [[WS_A,owner],[WS_B,stranger]])
    await who(c=>c.query(`insert into public.app_ledger_id_counters(workspace_id,scope,prefix) select $1,k,v from jsonb_each_text($2::jsonb) e(k,v)`,[ws,JSON.stringify(PREFIX)]));
-  const TODAY=(await one("select (now() at time zone 'Asia/Seoul')::date::text d")).d;
+  // 하위 시험마다 다시 센다(시험 도중 서울 자정을 넘겨도 DB의 오늘과 같게).
+  let TODAY;const setToday=async()=>{TODAY=(await one("select (now() at time zone 'Asia/Seoul')::date::text d")).d;};
+  await setToday();t.beforeEach(setToday);
   const plus=n=>{const d=new Date(TODAY+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);};
   const add=(title,o={},who=owner,ws=WS_A)=>who(c=>c.query(`insert into public.app_ledger_records(workspace_id,kind,title,summary,counterparty,commitment_status,follow_up_on,follow_up_basis,validity,sensitivity)
     values($1,'commitment',$2,'가상 요지',$3,$4,$5,$6,$7,$8) returning id`,[ws,title,o.who||'가상회사',o.status||'waiting',o.due===undefined?plus(-20):o.due,o.basis||null,o.validity||'current',o.s||'S1'])).then(r=>r.rows[0].id);
@@ -133,12 +135,13 @@ test('약속 이력 한 장 DB: 파일, 권한, 횟수·미룸·원문 줄, 다�
   // 가상 약속 하나: 세 자리에서 약속, 기한 두 번 미룸(대체 두 번).
   const s1=await source({title:'가상 1차 회의',day:'2026-11-12',loc:'web2:meeting:11111111-1111-4111-8111-111111111111'}),s2=await source({title:'가상 2차 회의',day:'2026-11-20'}),s3=await source({title:'가상 3차 회의',day:'2026-12-03'});
   const p1=await add('점검표 공개',{due:plus(-30)});await line(p1,s1,{q:'11월 안에 공개하겠다',on:'2026-11-11',by:'가상 본부장',at:'가상 본사'});
-  const p2=await replace(p1,{src:s2,q:'12월 초로 미룬다',due:plus(-10)}),p3=await replace(p2,{src:s3,q:'한 번 더 미룬다',due:plus(-3)});
+  const p3Due=plus(-3); // 이 약속은 아래 여러 하위 시험이 함께 본다 — 넣은 날짜를 그대로 기대값으로
+  const p2=await replace(p1,{src:s2,q:'12월 초로 미룬다',due:plus(-10)}),p3=await replace(p2,{src:s3,q:'한 번 더 미룬다',due:p3Due});
 
   await t.test('대체된 약속까지 세 번 약속이면 3번, 두 번 세지 않음, 기한 미룸 2번',async()=>{
    assert.equal((await one('select count(*)::int n from public.app_ledger_record_sources where record_id=any($1)',[[p1,p2,p3]])).n,6,'옮겨 적은 줄까지 6줄');
    const h=await history(p3);
-   assert.equal(h.count,3);assert.equal(h.delays,2);assert.equal(h.lines.length,3);assert.equal(h.id,p3);assert.equal(h.due,plus(-3));assert.equal(h.check,null);assert.equal(h.status,'waiting');
+   assert.equal(h.count,3);assert.equal(h.delays,2);assert.equal(h.lines.length,3);assert.equal(h.id,p3);assert.equal(h.due,p3Due);assert.equal(h.check,null);assert.equal(h.status,'waiting');
    assert.deepEqual(h.lines.map(l=>l.source),['가상 3차 회의','가상 2차 회의','가상 1차 회의']);
    // 아는 칸은 그대로, 모르는 칸은 null(짐작하지 않음). 말한 날을 모르면 그 글의 날짜.
    assert.deepEqual([h.lines[2].day,h.lines[2].by,h.lines[2].place,h.lines[2].quotes],['2026-11-11','가상 본부장','가상 본사',['11월 안에 공개하겠다']]);
@@ -190,7 +193,7 @@ test('약속 이력 한 장 DB: 파일, 권한, 횟수·미룸·원문 줄, 다�
    assert.deepEqual(h.lines.map(l=>l.skip),['call',null]);assert.equal(h.title,'통화에서 바뀐 제목');assert.deepEqual(h.copy,{title:'공개 제목',due:null});
    const c=await replace(b,{src:secret,s:'S2'}),k=await history(c);assert.deepEqual(k.lines.map(l=>l.skip),['internal','call',null]);assert.deepEqual(k.copy,{title:'공개 제목',due:null});
    const s2=await add('전략 약속',{s:'S2',who:'라 회사'});await line(s2,open_);const z=await history(s2);assert.equal(z.lines[0].skip,'internal');assert.deepEqual(z.copy,{title:null,due:null});
-   assert.deepEqual((await history(p3)).copy,{title:'점검표 공개',due:plus(-3)});
+   assert.deepEqual((await history(p3)).copy,{title:'점검표 공개',due:p3Due});
    // 근거만 더한 통화 줄은 앞서 적힌 제목·기한을 가리지 않는다.
    await line(a,call_);assert.equal((await history(p3)).copy.title,'점검표 공개');
   });

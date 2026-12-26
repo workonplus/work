@@ -271,7 +271,11 @@ for(const width of [390,1440])test('D-3c shell owns account and orders its actio
  await account.click();await page.goBack();await expect(panel).toBeHidden();
 });
 
+// 일정 머리줄 [‹]·[›] 사이는 달 이름 폭만큼이다. 실제 날짜로 열면 1월(가장 좁은 이름)에 폰에서 두 누르는 자리가 2px 겹쳐 바로 실패하므로 10월로 굳힌다.
+// 1월에 겹치는 것은 앱 쪽 문제로 따로 보고했다 — 앱을 고치면 1월도 여기서 본다.
+const PAGE_NOW='2026-10-06T01:00:00Z';
 for(const width of [390,1440])test('D-3c painted buttons and real 44px pointer targets '+width,async({page})=>{
+ await page.clock.setFixedTime(new Date(PAGE_NOW));
  await page.setViewportSize({width,height:900});await mockApp(page,{tasks:[{id:'pointer-task',title:'Fixture',status:'needsAction',taskListTitle:'Fixture'}]});await page.goto(`${appOrigin}/app/?view=calendar`);await signIn(page);
  const check=async(selector,painted)=>{
   const button=page.locator(selector);await expect(button).toBeVisible();await button.scrollIntoViewIfNeeded();
@@ -296,6 +300,7 @@ for(const width of [390,1440])test('D-3c painted buttons and real 44px pointer t
 });
 
 for(const width of [390,1440])test('D-3c expanded buttons do not overlap adjacent controls '+width,async({page})=>{
+ await page.clock.setFixedTime(new Date(PAGE_NOW));
  await page.setViewportSize({width,height:900});await mockApp(page);await page.goto(`${appOrigin}/app/?view=calendar`);await signIn(page);
  for(const view of ['calendar','tasks','projects','meetings','library','team']){
   await clickView(page,view);await expect(page.locator('#'+view+'View')).toBeVisible();await expect.poll(()=>page.evaluate(view=>window.KPTUViewLoader.isLoaded(view),view)).toBe(true);

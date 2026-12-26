@@ -44,7 +44,14 @@ test('csp reports: allowed shapes only, daily counts merge, no API table access,
   const owner=fn=>as('authenticated',OWNER,fn),server=fn=>as('service_role','',fn),anon=fn=>as('anon','',fn);
   const add=items=>server(c=>c.query('select public.app_csp_report_add($1::jsonb) r',[JSON.stringify(items)]));
   const rows=async()=>(await pool.query("select day::text, directive, blocked, hits from public.app_csp_reports order by day, directive, blocked")).rows;
-  const today=(await pool.query("select (now() at time zone 'Asia/Seoul')::date::text d")).rows[0].d;
+  // 하위 시험마다 다시 센다. 그사이 서울 자정을 넘겼으면 앞 시험이 쌓은 줄도 같은 날수만큼 옮겨 '오늘 줄'로 이어지게 한다.
+  const seoulDay=async()=>(await pool.query("select (now() at time zone 'Asia/Seoul')::date::text d")).rows[0].d;
+  let today=await seoulDay();
+  t.beforeEach(async()=>{
+   const now=await seoulDay();if(now===today)return;
+   if((await pool.query("select to_regclass('public.app_csp_reports') r")).rows[0].r)await pool.query('update public.app_csp_reports set day=day+($1::date-$2::date)',[now,today]);
+   today=now;
+  });
   const allYes=async sql=>{for(const r of await readOnly(sql))if(/^(예|아니오)$/.test(r.value))assert.equal(r.value,'예',r.item);};
   const before=(await pool.query(snapshot)).rows;
 

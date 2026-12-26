@@ -10,6 +10,9 @@ import {showAllReportWeeks} from './helpers/report-week.mjs';
 
 test.use({timezoneId:'Asia/Seoul'});
 const SB='https://xmlkxfjeagycwttklxjw.supabase.co';
+// 화면 시계를 이때(2026-10-06 화 10:00 KST)로 굳히고 '오늘'도 여기서 센다 — 실제 날짜를 쓰면 시험 도중 자정(KST·UTC)을 넘길 때 자료의 오늘과 화면의 오늘이 갈린다.
+const PAGE_NOW='2026-10-06T01:00:00Z';
+test.beforeEach(async({page})=>{await page.clock.setFixedTime(new Date(PAGE_NOW))});
 const LINE='합성 안전 개정은 단기 접근이 어려워 연구·토론으로 요구안을 먼저 정돈하기로 함';
 const PLAN='합성 토론회 날짜 잡기';
 

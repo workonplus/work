@@ -105,11 +105,14 @@ test('사업 보고 후속 할 일 ⋯ 1280: 연 채 그 할 일이 없어지면
 
 // ---------- 창 밖 사업 보고 메뉴(달력 칸 제목·그날 창 줄 우클릭) — PC 우클릭 전용이라 1280만 ----------
 const ID = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+// 화면 시계를 이때(2026-10-06 화 10:00 KST)로 굳히고 '오늘'도 여기서 센다 — 실제 날짜를 쓰면 시험 도중 자정(KST·UTC)을 넘길 때 자료의 오늘과 화면의 오늘이 갈린다.
+const PAGE_NOW = '2026-10-06T01:00:00Z';
+test.beforeEach(async ({page}) => { await page.clock.setFixedTime(new Date(PAGE_NOW)); });
 const seoulKey = d => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(d);
 const SIX = 8, FOUR = 9;
 const TIMES = ['09:00', '10:30', '13:00', '14:00', '16:30', '19:00'];
 function calState() {
-  const [y, mo] = seoulKey(new Date()).split('-').map(Number);
+  const [y, mo] = seoulKey(new Date(PAGE_NOW)).split('-').map(Number);
   const key = day => `${y}-${String(mo).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
   const one = (n, title, day, time) => ({ id: ID(n), workspace_id: 'workspace-1', title, series_name: title, round_no: null, meeting_at: new Date(`${key(day)}T${time}:00+09:00`).toISOString(), activity_kind: 'meeting', created_by: 'user-1', notes: '', decisions: '', transcript_text: '원문' });
   const meetings = [];

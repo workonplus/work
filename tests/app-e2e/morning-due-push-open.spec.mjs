@@ -5,7 +5,10 @@ import {openSignedIn} from './helpers/session-login.mjs';
 // 주소 모양은 서버가 만드는 것(phone-push/done-items.ts openPath)과 같다 — 서버 쪽은 tests/security/phone-push-upcoming.test.mjs가 본다. 이름·내용은 지어낸 것.
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
 const TEST_ORIGIN = process.env.APP_E2E_ORIGIN || 'http://127.0.0.1:8123';
-const kst = (o = 0) => new Date(Date.now() + 9 * 3600000 + o * 86400000).toISOString().slice(0, 10);
+// 화면 시계를 이때(2026-10-06 화 10:00 KST)로 굳히고 '오늘'도 여기서 센다 — 실제 날짜를 쓰면 시험 도중 자정(KST·UTC)을 넘길 때 자료의 오늘과 화면의 오늘이 갈린다.
+const PAGE_NOW = '2026-10-06T01:00:00Z';
+test.beforeEach(async ({page}) => { await page.clock.setFixedTime(new Date(PAGE_NOW)); });
+const kst = (o = 0) => new Date(Date.parse(PAGE_NOW) + 9 * 3600000 + o * 86400000).toISOString().slice(0, 10);
 const REF = `td:${kst()}`;
 const NOTICE = `notice=task_due.${encodeURIComponent(REF)}`;
 const ONE = `?view=tasks&task=t-late&${NOTICE}`, MANY = `?view=tasks&${NOTICE}`;

@@ -20,7 +20,10 @@ const iso=d=>d.toISOString();
 
 // 앱 달력은 서울 날짜 기준이다. 러너(UTC) 날짜로 달을 고르면 서울 자정~오전 9시에 달이 어긋난다.
 // 서울은 일광절약시간이 없어 +9시간으로 '서울 오늘'의 연·월을 구한다.
-function seoulYearMonth(now=Date.now()){const d=new Date(now+9*3600000);return {y:d.getUTCFullYear(),m:d.getUTCMonth()}}
+// 화면 시계를 이때(2026-10-06 화 10:00 KST)로 굳히고 '오늘'도 여기서 센다 — 실제 날짜를 쓰면 시험 도중 자정(KST·UTC)을 넘길 때 자료의 오늘과 화면의 오늘이 갈린다.
+const PAGE_NOW='2026-10-06T01:00:00Z';
+test.beforeEach(async({page})=>{await page.clock.setFixedTime(new Date(PAGE_NOW))});
+function seoulYearMonth(now=Date.parse(PAGE_NOW)){const d=new Date(now+9*3600000);return {y:d.getUTCFullYear(),m:d.getUTCMonth()}}
 
 function monthEvents(){
   const {y,m}=seoulYearMonth(),out=[];
