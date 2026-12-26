@@ -321,6 +321,26 @@ for (const [width, height] of [[412, 915], [344, 882], [880, 900]]) {
       expect(errors).toEqual([]);
     });
 
+    test('이 폰 폴더 옮기기: 목록을 다시 읽는 사이 이미 끝나도 못 올렸다는 알림이 늦은 시작 알림에 덮이지 않는다', async ({ page }) => {
+      const { errors, st } = await beginPhone(page, width, 3);
+      let slow = false, held = 0;
+      await page.route(/supabase\.co\//, async r => { if (slow) { held++; await new Promise(ok => setTimeout(ok, 1200)); } await r.fallback(); });
+      const put = page.waitForFunction(() => !!document.querySelector('#filesRoot [data-fx-xfer]')?.textContent.includes('클라우드로 옮기는 중'));
+      const watch = setInterval(() => { if (st.sent.length) slow = true; }, 5);
+      try {
+        await sendFolder(page, 'move');
+        await expect.poll(() => st.sent.length).toBe(1);
+        await put;
+        await st.end(st.next(), 1);
+        await expect.poll(() => held).toBeGreaterThan(0);
+      } finally { clearInterval(watch); slow = false; }
+      await expect(page.locator('#kptuNotice')).toContainText('클라우드로 파일 3개 중 1개를 올리지 못했어요', { timeout: 15000 });
+      await page.waitForTimeout(1500);
+      await expect(page.locator('#kptuNotice')).toContainText('폰 원본은 모두 그대로 두었어요');
+      expect(st.trashed).toEqual([]);
+      expect(errors).toEqual([]);
+    });
+
     test('이 폰 폴더 201개 옮기기: 두 묶음이 다 올라간 뒤에만 원본 휴지통 · 하나라도 못 올리면 원본 모두 그대로 + [다시]는 그것만', async ({ page }) => {
       test.setTimeout(120000);
       const { errors, st } = await beginPhone(page, width, 201);

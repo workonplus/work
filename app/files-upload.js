@@ -529,8 +529,9 @@ export function createUploads(cx) {
     if (!chunks) return {ok: false};
     const r = await groups.start({mode, tree: true, chunks});
     if (!r.ok) return {ok: false};
+    r.group.hold = true; // 부른 곳이 시작 알림을 낸 뒤(after)에만 끝을 반영한다 — 그사이 끝난 무리의 '못 올렸어요'가 늦게 뜬 시작 알림에 덮이지 않게
     cx.paintXfer();
-    return {ok: true, note: startNote(r.group, 0), after: () => { if (r.group.blocked) blockedNotice(r.group, `파일 ${r.group.total - groups.rest(r.group)}개 업로드 시작`); void settleGroup(r.group); }};
+    return {ok: true, note: startNote(r.group, 0), after: () => { r.group.hold = false; if (r.group.blocked) blockedNotice(r.group, `파일 ${r.group.total - groups.rest(r.group)}개 업로드 시작`); void settleGroup(r.group); }};
   }
   // 앱이 올리기 묶음 상태를 알릴 때마다(올리는 중·끝남·멈춤) 전송 줄을 다시 그리고, 무리가 끝나면 한 번만 알린 뒤 클라우드 목록을 맞춘다.
   //   이 화면이 보일 때만 끝을 반영한다(다른 화면이면 돌아왔을 때 — shown()). 다음 묶음 맡기기(note)는 다른 화면에서도 이어진다.
@@ -541,7 +542,7 @@ export function createUploads(cx) {
     if (g) await settleGroup(g); else orphanSoon();
   }
   async function settleGroup(g) {
-    if (!cx.visible() || g.closed) return;
+    if (!cx.visible() || g.closed || g.hold) return;
     if (g.settling) { g.again = true; return; }
     g.settling = true;
     try {
@@ -632,7 +633,7 @@ export function createUploads(cx) {
   async function shown() {
     if (!appUp.usable) return;
     if (await appUp.ready()) groups.lost();
-    for (const g of groups.list()) await settleGroup(g);
+    for (const g of groups.list()) { g.hold = false; await settleGroup(g); }
     orphanSoon();
   }
 
