@@ -47,8 +47,8 @@ object PhotoPeopleRules {
     const val RUNS_PER_DAY = 8
     const val DAY_BYTES = 20L * 1024 * 1024
 
-    /** 서버 허용이 없을 때·서버가 거절했을 때 쉬는 시간. 쉬는 동안은 서버에 묻지도 않는다. */
-    const val OFF_REST_MS = 24L * 60 * 60 * 1000
+    /** 서버 허용이 없을 때·서버가 거절했을 때 쉬는 시간. 쉬는 동안은 서버에 묻지도 않는다. 꺼짐은 짧게 — 서버에서 켠 뒤 앱을 열면 곧 시작하게(하루였을 때는 켜고도 하루를 기다렸다). */
+    const val OFF_REST_MS = 60L * 60 * 1000
     const val DENIED_REST_MS = 7L * 24 * 60 * 60 * 1000
 
     /** 비교하려고 서버에서 받는 얼굴 수 상한(내가 맞다고 한 얼굴·자동으로 붙은 얼굴·이름 없는 묶음 얼굴). */
@@ -469,8 +469,8 @@ object PhotoPeopleRules {
         return Budget(p[0], runs, bytes)
     }
 
-    /** 쉬는 중인지. until이 너무 먼 미래면(폰 시계가 바뀜) 쉬지 않는다. */
-    fun resting(untilMs: Long, nowMs: Long): Boolean = untilMs > nowMs && untilMs - nowMs <= DENIED_REST_MS
+    /** 쉬는 중인지. until이 너무 먼 미래면(폰 시계가 바뀜) 쉬지 않는다. 앱 판이 바뀌었으면 옛 판이 적은 쉼은 버린다(restVer = 쉼을 적은 판, 옛 판은 적지 않아 0). */
+    fun resting(untilMs: Long, nowMs: Long, restVer: Int, appVer: Int): Boolean = restVer == appVer && untilMs > nowMs && untilMs - nowMs <= DENIED_REST_MS
 
     // ── 끝 모양과 다음 일 ──
 

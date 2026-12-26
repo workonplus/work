@@ -345,8 +345,9 @@ class PhotoPeopleTest {
         // 거절·꺼짐은 다시 시도도 이어 하기도 없고, 쉬는 시간이 있다.
         for (e in listOf(PhotoPeopleRules.End.Denied, PhotoPeopleRules.End.Off)) {
             for (attempt in 0..5) assertEquals(e.name, PhotoPeopleRules.Decision(PhotoPeopleRules.Verdict.Success, false), PhotoPeopleRules.decide(e, attempt))
-            assertTrue(e.name, PhotoPeopleRules.restAfter(e) >= 24L * 60 * 60 * 1000)
         }
+        assertTrue(PhotoPeopleRules.restAfter(PhotoPeopleRules.End.Denied) >= 24L * 60 * 60 * 1000)
+        assertEquals(60L * 60 * 1000, PhotoPeopleRules.restAfter(PhotoPeopleRules.End.Off))
         assertEquals(0L, PhotoPeopleRules.restAfter(PhotoPeopleRules.End.Finished))
         // 서버가 줄을 받지 않으면(400) 그 몫만 건너뛴다 — 같은 줄로 끝없이 막히지 않는다.
         val r = Server()
@@ -390,11 +391,13 @@ class PhotoPeopleTest {
             assertEquals(e.name, PhotoPeopleRules.Decision(PhotoPeopleRules.Verdict.Success, false), PhotoPeopleRules.decide(e, 0))
         }
         val now = 1_765_000_000_000L
-        assertTrue(PhotoPeopleRules.resting(now + 1000, now))
-        assertFalse(PhotoPeopleRules.resting(now, now))
-        assertFalse(PhotoPeopleRules.resting(0L, now))
+        assertTrue(PhotoPeopleRules.resting(now + 1000, now, 125, 125))
+        assertFalse(PhotoPeopleRules.resting(now, now, 125, 125))
+        assertFalse(PhotoPeopleRules.resting(0L, now, 125, 125))
         // 폰 시계가 바뀌어 쉬는 끝이 너무 멀면 쉬지 않는다.
-        assertFalse(PhotoPeopleRules.resting(now + PhotoPeopleRules.DENIED_REST_MS + 1, now))
+        assertFalse(PhotoPeopleRules.resting(now + PhotoPeopleRules.DENIED_REST_MS + 1, now, 125, 125))
+        // 새 판을 설치하면 옛 판이 적은 쉼(판 번호 없음 = 0, 또는 앞 판)을 버리고 바로 시작한다.
+        for (old in listOf(0, 124)) assertFalse(PhotoPeopleRules.resting(now + 1000, now, old, 125))
     }
 
     // ── 위젯 세션 ──
@@ -737,6 +740,11 @@ class PhotoPeopleTest {
         assertTrue(src.contains("setRequiresBatteryNotLow(true)"))
         assertTrue(src.contains("PhotoPeople.rest(ctx, PhotoPeopleRules.restAfter(end))"))
         assertTrue(src.contains("PhotoPeopleRules.decide(end, runAttemptCount)"))
+        // 쉼은 적은 앱 판과 함께 남기고, 앱을 열 때·로그인된 뒤 두 곳에서 다시 건다.
+        assertTrue(src.contains("putInt(KEY_REST_VER, BuildConfig.VERSION_CODE)"))
+        val main = File("src/main/java/kr/or/kptu/work/MainActivity.kt").readText()
+        assertEquals(1, Regex("PhotoPeople\\.sync\\(applicationContext\\)").findAll(main).count())
+        assertEquals(2, Regex("if \\(ok\\) WidgetGuard\\.run \\{ PhotoPeople\\.sync\\(app\\) }").findAll(main).count())
         // 플레이 판에는 기능이 없다(빈 판).
         val play = File("src/play/java/kr/or/kptu/work/PhotoPeople.kt").readText()
         assertTrue(play.contains("available: Boolean = false"))
