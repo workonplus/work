@@ -27,7 +27,7 @@ test('보내는 목록에는 옷 id가 없고, 돌아온 번호는 목록 안의
 });
 
 test('서버에 적힌 읽은 값도 모양을 맞춘다', () => {
-  assert.deepEqual(cleanGuess([g('knit', {id: 'x', alike: ['y', U(1), U(1)], color: '무지개', box: [0, 0, 2, 1], file: 'f'}), g('knit'), ...Array(6).fill(g('acc'))]).map(x => [x.slot, x.id, x.alike.length, x.color, !!x.box]), [['knit', null, 1, '', false], ...Array(4).fill(['acc', null, 0, '', false])]);
+  assert.deepEqual(cleanGuess([g('knit', {id: 'x', alike: ['y', U(1), U(1)], color: '무지개', box: [0, 0, 2, 1], file: 'f'}), g('knit'), ...Array(6).fill(g('acc'))]).map(x => [x.slot, x.id, x.alike.length, x.color, !!x.box]), [['knit', null, 1, '', false], ['knit', null, 0, '', false], ...Array(4).fill(['acc', null, 0, '', false])]);
   assert.deepEqual(guessOf({metadata: {wardrobe: {guess: {a: 1}}}}), []); assert.deepEqual(guessOf(null), []);
 });
 
@@ -68,4 +68,11 @@ test('달 격자는 어느 달이나 여섯 줄', () => { for (const m of ['2026
 test('사진에서 찾은 새 티셔츠는 이름의 소매를 보고 티셔츠 종류로, 티셔츠 종류가 없으면 정하지 않는다', () => {
   const kinds = ['상의', '셔츠', '반팔 티셔츠', '긴팔 티셔츠'].map(name => ({name})), of = (list, name) => teeKind(list, name)?.name;
   assert.deepEqual([of(kinds, '흰 로고'), of(kinds, '줄무늬 긴팔'), of([{name: '티셔츠'}], '줄무늬 긴팔'), of([{name: '상의'}], '흰 반팔')], ['반팔 티셔츠', '긴팔 티셔츠', '티셔츠', undefined]);
+});
+
+test('겹쳐 입은 사진: 갈래가 다른 두 벌은 함께 얹고, 같은 갈래면 이미 고른 옷을 지킨다. 빈 겹만 더 고르라고 한다', () => {
+  const part = {[U(11)]: 'tee', [U(12)]: 'sweat', [U(13)]: 'sweat', [U(14)]: 'knit', [U(15)]: 'mid'}, slot = {[U(11)]: 'tee', [U(12)]: 'tee', [U(13)]: 'tee', [U(14)]: 'knit', [U(15)]: 'knit'}, partOf = id => part[id] || 'tee', slotOf = id => slot[id] || null;
+  const guess = [g('tee', {id: U(12), name: '맨투맨'}), g('tee', {id: U(11), name: '티셔츠'}), g('knit', {id: U(15), name: '플리스'}), g('knit', {id: U(14), name: '니트'})], rows = withSure([], guess, slotOf, new Set(), partOf); assert.deepEqual([shownSlots(rows).tee, shownSlots(rows).knit], [[U(11), U(12)], [U(14), U(15)]]); assert.deepEqual(openGuess(rows, guess, new Set(), partOf), []);
+  const kept = withSure([row(13, 'tee')], guess.slice(0, 1), slotOf, new Set(), partOf); assert.deepEqual(shownSlots(kept).tee, [U(13)]);
+  assert.deepEqual(openGuess([row(13, 'tee')], [g('tee', {name: '흰 티셔츠'}), g('tee', {name: '회색 후디'})], new Set(), partOf).map(x => x.name), ['흰 티셔츠']);
 });

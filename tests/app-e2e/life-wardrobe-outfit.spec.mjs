@@ -59,10 +59,10 @@ for (const [label, width, height, hand] of SIZES) test.describe(label, () => {
     await page.reload(); await expect(worn3(page)).toHaveCount(3); await ready(page, home(page)); expect(await three(page)).toEqual(first); expect(s.writes).toEqual([]); expect(errors).toEqual([]);
   });
 
-  test('바꿔 보기 → 코디로 저장: 누르면 그림이 바로, 겉옷·티셔츠는 없이, 니트 줄엔 니트만·셔츠 줄엔 셔츠만, 저장은 노트 하나, 새로고침해도 내 코디에', async ({ page }) => {
+  test('바꿔 보기 → 코디로 저장: 누르면 그림이 바로, 겉옷·티셔츠는 없이, 미드레이어 줄엔 니트·셔츠 줄엔 셔츠·티셔츠 줄엔 맨투맨도, 저장은 노트 하나, 새로고침해도 내 코디에', async ({ page }) => {
     const srv = await open(page, width, height, { folders: FOLDERS().filter(f => f.name !== '코디'), notes: MANY() }), { s, errors } = srv, H = home(page); await ready(page, H); await expect(view(page)).toContainText('아직 코디가 없어요');
     const top = await H.locator('[data-lo-slots]').boundingBox(); await pick(H, 'outer').click(); await pick(H, 'bottom', JEANS).click(); await pick(H, 'knit', KNIT).click(); await pick(H, 'shirt', SHIRT).click(); await pick(H, 'tee').click(); await pick(H, 'shoes', SHOES).click();
-    await expect.poll(() => idsOf(worn3(page).nth(0))).toEqual([SHIRT, KNIT, JEANS, SHOES].sort()); await expect(pick(H, 'shirt', KNIT)).toHaveCount(0); await expect(pick(H, 'knit', SHIRT)).toHaveCount(0); await expect(pick(H, 'knit', U(122))).toHaveCount(1); await expect(pick(H, 'tee', U(140))).toHaveCount(1); await expect(H.locator('.lo-why').first()).toHaveText('내가 바꾼 코디'); expect(s.writes).toEqual([]);
+    await expect.poll(() => idsOf(worn3(page).nth(0))).toEqual([SHIRT, KNIT, JEANS, SHOES].sort()); await expect(pick(H, 'shirt', KNIT)).toHaveCount(0); await expect(pick(H, 'knit', SHIRT)).toHaveCount(0); await expect(pick(H, 'tee', U(122))).toHaveCount(1); await expect(pick(H, 'knit', U(122))).toHaveCount(0); await expect(pick(H, 'tee', U(140))).toHaveCount(1); await expect(H.locator('.lo-why').first()).toHaveText('내가 바꾼 코디'); expect(s.writes).toEqual([]);
     await page.evaluate(() => scrollTo(0, 0)); expect((await H.locator('[data-lo-slots]').boundingBox()).y).toBeCloseTo(top.y, 0);
     // 다른 벌을 보고 와도 바꾼 모양이 남는다
     const save = H.locator('[data-lo-save]'); await H.locator('[data-lo-at="0"]').press('ArrowRight'); await expect(worn3(page).nth(1)).toHaveClass(/is-on/); await H.locator('[data-lo-at="1"]').press('ArrowLeft'); await expect(worn3(page).nth(0)).toHaveClass(/is-on/); await expect(chosen(H, 'outer')).toHaveAttribute('aria-label', '없이');

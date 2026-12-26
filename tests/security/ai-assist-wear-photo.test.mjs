@@ -88,3 +88,10 @@ test('이름·상자·낱말: 위험한 글은 비우고, 사진 밖 상자는 �
   assert.equal(read(item('knit', {photo: 7}), 2).box, null); assert.equal(read(item('knit', {photo: 2}), 2).photo, 2); assert.equal(read(item('robe')), undefined);
   assert.deepEqual([...wp.WEAR_COLORS], PROP_TEMPLATES.find(t => t.key === 'wardrobe').props.find(p => p.name === '색').options.map(o => o[0])); assert.deepEqual([...wp.WEAR_SLOTS].sort(), Object.keys(SLOT_NAMES).sort());
 });
+
+test('겹쳐 입은 사진: 티셔츠·맨투맨과 미드레이어는 갈래가 다른 두 벌까지, 겉옷으로 읽은 내 플리스는 미드레이어 자리로', () => {
+  const mine = [{slot: 'tee', color: '회색', text: '회색 맨투맨 · 면'}, {slot: 'knit', color: '남색', text: '남색 플리스 재킷'}, {slot: 'knit', color: '회색', text: '회색 니트'}], read = (...items) => wp.parseWearPhoto(JSON.stringify({items}), mine, 1).map(x => [x.slot, x.name, x.no]);
+  assert.deepEqual(read(item('tee', {name: '회색 맨투맨', color: '회색', no: 1}), item('tee', {name: '흰 티셔츠', color: '흰색', no: 0}), item('tee', {name: '검정 후디', color: '검정', no: 0})).map(x => x[1]), ['회색 맨투맨', '흰 티셔츠']);
+  assert.deepEqual(read(item('outer', {name: '남색 플리스', color: '남색', no: 2}), item('outer', {name: '검정 셸', color: '검정', no: 0}), item('knit', {name: '회색 니트', color: '회색', no: 3})), [['outer', '검정 셸', null], ['knit', '남색 플리스', 2], ['knit', '회색 니트', 3]]);
+  assert.equal(read(item('shirt', {name: '흰 셔츠', no: 0}), item('shirt', {name: '파란 셔츠', no: 0})).length, 1);
+});

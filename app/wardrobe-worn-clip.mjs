@@ -2,7 +2,7 @@
 // 입은 그림은 저마다 몸에 맞춰 그린 것이라 겉옷이 안의 옷을 다 덮지 못한다 → 겉옷의 알파만 보고 '안의 옷이 보여도 되는 자리'를 정한다:
 // 앞이 열린 자리(좌우 앞판 사이), 목 위, 밑단 아래(몸통 폭만). 소매와 몸통 사이 틈·어깨선 위·소매 끝·옆선 바깥은 아니다.
 // 길이는 모두 1000 × 1500 칸 기준으로 적고, 잰 칸 수(cols × rows)로 바꿔 쓴다.
-import {WORN} from './wardrobe-worn-model.mjs';
+import {UPPER, WORN} from './wardrobe-worn-model.mjs';
 
 const SOLID = 128, UNDER = 10, NECK = 20, NECK_MAX = 75, JUMP = 60, THIN = 18, SEED = 95, WIDE = 300, TORSO = 155, DROP = 45, CURVE = 35;
 export const EDGE = 5;
@@ -333,7 +333,7 @@ export function neckGap(body, worn, cols, rows) {
 // 셔츠보다 안쪽 옷(티셔츠)도 함께 들어간다. list = [{id, slot}]
 export function tuckable(list) { return list.some(x => x.slot === 'bottom') && list.find(x => x.slot === 'shirt')?.id || null; }
 // 넣은 옷은 하의보다 먼저(아래에) 그린다. rows = wornOrder 결과.
-export const UPPER = Object.freeze(['tee', 'shirt', 'knit']); // 안 → 밖
+export {UPPER}; // 안 → 밖
 export function tuckOrder(rows, id) { const n = rows.findIndex(x => x.id === id); if (n < 0) return rows; const slots = UPPER, most = slots.indexOf(rows[n].slot), inside = rows.filter(x => slots.includes(x.slot) && slots.indexOf(x.slot) <= most); return [...inside, ...rows.filter(x => !inside.includes(x))]; }
 // 하의와 셔츠의 알파 → 넣은 모양. 허리 위 70칸(소매와 떨어진 줄부터) 동안 셔츠 몸통을 바지 허리 폭까지 부드럽게 줄이고, 허리 아래 몸통은 지운다. 소매는 그대로.
 // → {from, waist, cut(이 아래 몸통 지움), sides: 줄마다 [몸통 왼쪽 끝, 오른쪽 끝] (소매와의 틈 가운데), l, r(허리에서 왼쪽·오른쪽 반폭을 줄일 비율)} — 모두 1000 × 1500 칸 값, sides만 잰 줄마다. 못 재면 null.
