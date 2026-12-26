@@ -186,11 +186,15 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
   // 읽기 전·못 읽은 달은 '기록 없음'이라 하지 않으며 날짜를 누르지 못하게 둔다(모르는 채 그날 값을 덮지 않게).
   let older = null; // {busy} 아직 답을 기다림 · {fail} 못 읽음
   const monthRead = (t, month) => { const first = `${month}-01`; return S.key === scope() && first >= S.from && (first >= S.linesFrom || (t.shape === 'check' && !isWalk(t))); };
+  // 홈에서 처음 읽은 12주보다 옛 날을 볼 때도 같은 길로 그 달부터만 더 읽는다(걷기·식사·운동은 기록 줄에서 나오므로, 읽기 전에는 안 한 날로 그리지 않는다).
+  const dayUnread = () => S.status === 'ok' && S.key === scope() && !!S.day && S.linesFrom <= S.to && S.day < S.linesFrom && active().some(t => LINE_KINDS.includes(t.shape) || isWalk(t));
   async function loadOlder() {
     const t = sheet?.detail && S.tracks.find(x => x.id === sheet.detail);
-    if (!t || older || S.status === 'loading' || S.key !== scope() || monthRead(t, sheet.month)) return;
+    if (older || S.status === 'loading' || S.key !== scope()) return;
+    const month = t && !monthRead(t, sheet.month) ? sheet.month : dayUnread() ? monthOf(S.day) : '';
+    if (!month) return;
     const mine = older = {busy: true}, seq = S.seq, key = S.key, {from, linesFrom} = S;
-    const first = [`${sheet.month}-01`, ...(linesFrom > today() ? [addDays(today(), -ENTRY_DAYS)] : [])].sort()[0]; // 처음 읽기에서 기록 줄을 못 받았으면 12주치부터
+    const first = [`${month}-01`, ...(linesFrom > today() ? [addDays(today(), -ENTRY_DAYS)] : [])].sort()[0]; // 처음 읽기에서 기록 줄을 못 받았으면 12주치부터
     const [got, entries] = await Promise.all([first < from ? readRepeat({from: first, to: addDays(from, -1)}, rt) : {ok: true, checks: []},
       first < linesFrom ? readEntries({from: first, to: addDays(linesFrom, -1), kinds: LINE_KINDS}, rt).catch(() => null) : []]);
     if (older !== mine) return;
@@ -204,6 +208,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
       if (first < S.from) S.from = first;
       if (first < S.linesFrom) S.linesFrom = first;
     }
+    if (dayUnread() || S.day < linesFrom) draw();
     paintSheet({inPlace: true}); // 잇달아 누르는 중에 ‹ › 를 새 단추로 갈아 끼우면 그 누름이 사라진다
   }
   async function load(day) {
@@ -242,6 +247,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
     return null;
   }
   function render(day, {hidden = false} = {}) {
+    if (day !== S.day && older?.fail && S.linesFrom <= S.to) older = null; // 못 읽은 뒤 다른 날로 옮기면 다시 읽어 본다
     S.day = day; lastOpts = {hidden};
     if (!hidden && !isOff()) {
       const allowed = gate();
@@ -304,25 +310,26 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
 
     if (S.status === 'missing') { host.hidden = true; host.replaceChildren(); return; }
     host.hidden = false;
-    const day = S.day, list = active();
+    const day = S.day, list = active(), unread = dayUnread(), waiting = S.status === 'loading' || (unread && !older?.fail);
     let body;
-    if (S.status === 'error') body = failHtml({retry: 'data-repeat-retry', text: '습관을 불러오지 못했어요.'});
-    else if (S.status !== 'ok') body = '';
+    if (S.status === 'error' || (unread && older?.fail)) body = failHtml({retry: 'data-repeat-retry', text: '습관을 불러오지 못했어요.'});
+    else if (S.status !== 'ok' || unread) body = '';
     else if (!list.length) body = `<button type="button" class="row-act hrp-add" data-repeat-new>+ 습관</button>`;
     else {
       body = `<div class="hrp-chips" data-repeat-chips>${list.map(t => chipHtml(t, day)).join('')}</div><button type="button" class="icon-btn hrp-more" data-repeat-open aria-label="습관 모두 보기" aria-haspopup="dialog">›</button>`;
     }
-    const ft = S.field && list.find(t => t.id === S.field && (opensFirst(t) || checkOf(t.id, day)) && hasPanel(t));
+    const ft = !unread && S.field && list.find(t => t.id === S.field && (opensFirst(t) || checkOf(t.id, day)) && hasPanel(t));
     if (!ft) S.field = '';
     if (ft) armBack(); else { dropBack(); S.at = null; }
     const keep = host.querySelector('[data-repeat-chips]')?.scrollLeft || 0;
     const focusChip = document.activeElement?.closest?.('[data-repeat-chip]')?.dataset.repeatChip;
-    host.innerHTML = `<div class="hrp-line" data-repeat-line role="group" aria-label="습관" aria-busy="${S.status === 'loading'}"><span class="hrp-head">습관</span>${body}</div>${ft ? fieldHtml(ft, day) + steps.noteHtml(ft) : ''}`;
+    host.innerHTML = `<div class="hrp-line" data-repeat-line role="group" aria-label="습관" aria-busy="${waiting}"><span class="hrp-head">습관</span>${body}</div>${ft ? fieldHtml(ft, day) + steps.noteHtml(ft) : ''}`;
     const chips = host.querySelector('[data-repeat-chips]'); if (chips) chips.scrollLeft = keep;
     fitChips();
     placeField();
     md.mount(host); // MEALPHOTO: 식사 기록 줄 사진 칸에 그림 붙이기
     if (focusChip) host.querySelector(`[data-repeat-chip="${CSS.escape(focusChip)}"]`)?.focus({preventScroll: true});
+    if (unread) void loadOlder();
   }
 
   // 한 줄 칸의 자리(요청 4732): 첫 입력 칸의 가운데를 누른 칩의 가운데에 맞추고, 화면 밖으로 나가면 안쪽으로 민다. 그린 그 순간 한 번 정한다 —
