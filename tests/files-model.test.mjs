@@ -148,7 +148,7 @@ test('메뉴·화면 연결: [파일] 칸(하위 줄 업무 자료)은 하단바
   assert.match(read('app/view-loader.js'), /files:\['\.\/od-link\.css','\.\/folder-tree\.css','\.\/source-chips\.css','\.\/folder-dest-sheet\.css','\.\/files\.css'/);
   assert.match(read('app/view-loader.js'), /async function files\(\)\{ await screen\('\.\/files\.js','__KPTU_FILES_READY__'\)/);
   assert.match(read('app/app-router.js'), /files:\['at','shelf'\]/);
-  const js = read('app/files.js'), model = read('app/files-model.mjs');
+  const js = read('app/files.js') + read('app/files-upload.js'), model = read('app/files-model.mjs'); // FOLDER147: 올리기 덩어리는 files-upload.js
   const deviceStores = new RegExp([['local', 'Storage'], ['session', 'Storage'], ['indexed', 'DB'], ['caches', '\\.open']].map(p => p.join('')).join('|'));
   for (const [name, src] of [['files.js', js], ['files-model.mjs', model]]) assert.doesNotMatch(src, deviceStores, name);
   // 읽기: 색인 읽기 함수 3개 + Edge 읽기 동작. 쓰기(S48-45): Edge write()로 다섯 가지만(confirm:true를 붙임). 표에 직접 쓰지 않는다.
@@ -169,7 +169,10 @@ test('메뉴·화면 연결: [파일] 칸(하위 줄 업무 자료)은 하단바
   // FILES-전송취소: 취소(job_cancel)도 confirm:true + 화면에 보이는 멈춤·실패 줄 id만(모두 취소도 id로 — 이 탭이 올리는 중인 줄은 넣지 않음).
   assert.match(js, /body: \{action: 'job_cancel', confirm: true, ids: want\.slice\(i, i \+ 200\)\}/);
   assert.match(js, /body: \{action, confirm: true, \.\.\.\(ids \? \{ids\} : \{all: true\}\)\}/);
-  assert.deepEqual([...new Set([...js.matchAll(/jobsDo\((b\.dataset[^,)]+)/g)].map(m => m[1]))].sort(), ["b.dataset.fxJobAct === 'pause' ? 'job_pause' : 'job_resume'", "b.dataset.fxJobsAll === 'pause' ? 'job_pause' : 'job_resume'"]);
+  assert.deepEqual([...new Set([...js.matchAll(/jobsDo\((b\.dataset[^,)]+)/g)].map(m => m[1]))].sort(), ["b.dataset.fxJobsAll === 'pause' ? 'job_pause' : 'job_resume'"]);
+  // 줄 단추: [멈춤]은 그 줄만, [이어 하기]·[다시]는 jobsAgain — 이 탭이 쥔 못 올린 파일이면 그것만 다시 보내고(FOLDER147), 서버 줄이면 job_resume.
+  assert.match(js, /if \(b\.dataset\.fxJobAct === 'pause'\) jobsDo\('job_pause', \[b\.dataset\.fxJobId\]\); else jobsAgain\(\[b\.dataset\.fxJobId\]\)/);
+  assert.match(js, /if \(rest\.length\) jobsDo\('job_resume', rest\)/);
   assert.deepEqual([...new Set([...js.matchAll(/await write\('(\w+)'/g)].map(m => m[1]))].sort(), ['mkdir', 'rename', 'trash']);
   // 요청 #3885: 별표는 화면부터 바꾸고 quickAct 뒤에서 보낸다(write()의 '처리 중' 막기 없이). 보내는 몸에도 confirm:true.
   assert.match(js, /body: \{action: 'star', source: g\.source, ids, on, confirm: true\}/);
@@ -401,22 +404,20 @@ test('전송 목록(2-②): 상태 글·까닭·줄 아래 글·전송 줄 묶�
 });
 
 // S49-33 FILES-통합 2-④ 올리기·별표
-test('upload plan: name rule, 2GB cap, count cap; same name; big; resume match; pieces', async () => {
+test('upload plan: name rule, 2GB cap, no count cap; same name; big; resume match; pieces', async () => {
   const m = await import('../app/files-model.mjs');
   const ok = n => !/[\/\\:*?"<>|]/.test(n) && n.length > 0;
   const p = m.uploadPlan([{name: 'a.txt', size: 3}, {name: 'b/c.txt', size: 1}, {name: 'big.iso', size: m.UPLOAD_MAX_BYTES + 1}, {name: 'x', size: NaN}], ok);
   assert.deepEqual(p.ok.map(f => f.name), ['a.txt']);
   assert.equal(p.blocked.length, 3);
   assert.match(p.blocked.find(b => b.file.name === 'big.iso').reason, /2GB까지/);
-  assert.equal(m.uploadPlan(Array.from({length: 201}, (_, i) => ({name: `f${i}`, size: 1})), ok).ok.length, 200);
-  // FIX4561b: 폰 앱에 나눠 맡기는 길은 수 상한을 넘겨 준다(묻기 단계가 200개에서 먼저 자르지 않게).
-  const many = Array.from({length: 450}, (_, i) => ({name: `f${i}`, size: 1}));
-  const big = m.uploadPlan(many, ok, {max: 2000});
-  assert.equal(big.ok.length, 450);
-  assert.deepEqual(big.blocked, []);
-  const cut = m.uploadPlan(many, ok, {max: 300});
-  assert.equal(cut.ok.length, 300);
-  assert.equal(cut.blocked[0].reason, '한 번에 300개까지 올려요');
+  // FOLDER147: 수 상한이 없다(줄 세워 차례로 보낸다 — 200개·2,000개에서 자르지 않음).
+  for (const n of [1, 200, 201, 2500]) {
+    const all = m.uploadPlan(Array.from({length: n}, (_, i) => ({name: `f${i}`, size: 1})), ok);
+    assert.equal(all.ok.length, n);
+    assert.deepEqual(all.blocked, []);
+  }
+  assert.equal(m.UPLOAD_MAX, undefined);
   assert.equal(m.uploadPlan([], ok).reason, '선택한 파일이 없어요');
   assert.deepEqual(m.upSameName([{name: 'A.TXT', size: 1}, {name: 'b', size: 1}], [{name: 'a.txt'}, {name: 'b', trashed: true}]).map(f => f.name), ['A.TXT']);
   assert.equal(m.upBig({size: m.XFER_BIG_BYTES}), false);

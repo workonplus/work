@@ -31,14 +31,14 @@ export function putItems(rows, dest, toOf = null) {
   return out.length && out.length <= PUT_MAX ? out : null;
 }
 
-// FIX4561: 이 폰에서 고른 파일이 한 묶음(PUT_MAX)보다 많으면 PUT_MAX개씩 나눠 차례로 맡긴다. 한 번에 맡기는 전체는 이만큼까지
-//   (앱이 묶음 상태를 알려 주는 수 BackUploadRules.JOBS_MAX 20 안에서 다른 묶음 몫을 남긴 10묶음).
-export const PUT_HAND_TOTAL = PUT_MAX * 10;
+// FIX4561 → FOLDER147: 한 묶음(PUT_MAX)보다 많으면 PUT_MAX개씩 나눈다. 전체 수 한도는 없다 — 앱에 한꺼번에 맡겨 두는 것은 PUT_LIVE묶음까지고,
+//   남은 묶음은 앞 묶음이 끝나는 대로 이어 맡긴다(files-put-groups.mjs). 앱이 묶음 상태를 알려 주는 수(BackUploadRules.JOBS_MAX 20) 안에서 다른 묶음 몫을 남긴 수다.
+export const PUT_LIVE = 10;
 
-// 고른 폰 파일 줄 → PUT_MAX개씩 나눈 칸 묶음들. 줄 하나라도 모양이 틀리거나 PUT_HAND_TOTAL을 넘으면 null(부른 곳이 정한다).
+// 고른 폰 파일 줄 → PUT_MAX개씩 나눈 칸 묶음들. 줄 하나라도 모양이 틀리면 null(부른 곳이 정한다).
 export function putChunks(rows, dest, toOf = null) {
   const list = rows || [];
-  if (!list.length || list.length > PUT_HAND_TOTAL) return null;
+  if (!list.length) return null;
   const out = [];
   for (let i = 0; i < list.length; i += PUT_MAX) {
     const items = putItems(list.slice(i, i + PUT_MAX), dest, toOf);
@@ -46,22 +46,6 @@ export function putChunks(rows, dest, toOf = null) {
     out.push(items);
   }
   return out;
-}
-
-// 나눈 묶음을 차례로 앱에 맡긴다(put = appUp.put). onId(id) = 맡긴 묶음 id마다(화면이 한 무리로 묶음).
-//   답: {ids, handed(맡긴 파일 수), left(못 맡긴 수), error(처음 거절 까닭, 다 맡겼으면 '')}. 거절되면 거기서 멈춘다(남은 것은 사람이 다시 고름).
-export async function putHandAll(put, {mode, whole = false, chunks, onId = () => {}, alive = () => true}) {
-  const ids = [];
-  const total = (chunks || []).reduce((n, c) => n + c.length, 0);
-  let handed = 0;
-  for (const items of chunks || []) {
-    if (!alive()) break;
-    const r = await put({mode, whole, items});
-    if (!r?.ok) return {ids, handed, left: total - handed, error: r?.error || 'failed'};
-    ids.push(r.id); handed += items.length;
-    try { onId(r.id); } catch {}
-  }
-  return {ids, handed, left: total - handed, error: ''};
 }
 
 const live = j => j && j.state !== 'done' && j.state !== 'stopped';
@@ -84,18 +68,20 @@ export function putMerge(jobs) {
   };
 }
 
-// 전송 줄 한 줄(돌고 있는 묶음을 모두 더해): '파일 3/12 클라우드로 올리는 중'(옮기기면 '옮기는 중'), 막대 % = 보낸 바이트/전체. 도는 것이 없으면 null.
-//   linked(id) = 그 묶음과 함께 맡긴 묶음 id들(없으면 null). 같은 무리에 도는 묶음이 있으면 먼저 끝난 묶음도 더한다(전체 수 기준).
-export function putStrip(jobs, linked = null) {
-  const all = jobs || [], liveIds = new Set(all.filter(live).map(j => j.id));
-  const run = all.filter(j => live(j) || (linked && [...(linked(j.id) || [])].some(id => liveIds.has(id))));
+// 전송 줄 한 줄(돌고 있는 것을 모두 더해): '파일 3/12 클라우드로 올리는 중'(옮기기면 '옮기는 중'), 막대 % = 보낸 바이트/전체. 도는 것이 없으면 null.
+//   list = 앱 묶음, 또는 한 무리를 합친 것(files-put-groups.mjs view — 아직 맡기지 않은 rest까지 전체 수에 든다).
+export function putStrip(list) {
+  const run = (list || []).filter(live);
   if (!run.length) return null;
   const total = run.reduce((n, j) => n + j.total, 0), ended = run.reduce((n, j) => n + j.done + j.failed, 0);
   const size = run.reduce((n, j) => n + j.size, 0), sent = run.reduce((n, j) => n + Math.min(j.sent, j.size), 0);
   const percent = size > 0 ? Math.max(0, Math.min(100, Math.floor(sent / size * 100))) : Math.round(ended / Math.max(1, total) * 100);
   const verb = run.every(j => j.mode === 'move') ? '옮기는 중' : '올리는 중';
-  return {text: `파일 ${Math.min(ended + 1, total)}/${total} 클라우드로 ${verb}`, percent, note: '앱을 나가도 이어서 해요'};
+  const rest = run.reduce((n, j) => n + (Number(j.rest) || 0), 0);
+  return {text: `파일 ${Math.min(ended + 1, total)}/${total} 클라우드로 ${verb}`, percent, note: rest ? putRestText(rest) : '앱을 나가도 이어서 해요'};
 }
+// 앱에 아직 맡기지 않은 파일이 있을 때(PUT_LIVE묶음을 넘는 큰 폴더): 앱을 닫으면 여기서 멈춘다는 것을 미리 알린다.
+export const putRestText = rest => `뒤 ${rest}개는 앱을 닫지 않아야 이어서 올라가요`;
 
 // 까닭 코드(앱 BackPutRules와 같음) → 한 줄. 인터넷 탓이 아닐 때 '인터넷' 문구를 쓰지 않는다.
 export function putReasonText(code) {
@@ -124,6 +110,12 @@ export function putDoneText(j, {kept = 0} = {}) {
   if (j.state === 'stopped') {
     const tail = j.reason === 'signed_out' ? '앱 로그인을 확인하면 이어 올려요' : '앱을 다시 열면 남은 것부터 이어 올려요';
     return {text: `클라우드로 업로드가 멈췄어요(${j.left}개 남음)`, note: `${putReasonText(j.reason)} · ${tail}`, error: true};
+  }
+  // 여러 묶음으로 나눠 맡긴 폴더째 옮기기인데 화면이 그 무리를 잊은 경우(앱을 닫았다 엶): 원본은 하나도 치우지 않는다(files-put-groups.mjs).
+  if (j.mode === 'copy' && j.whole) {
+    const bad = j.failed > 0;
+    return {text: bad ? `클라우드로 파일 ${j.total}개 중 ${j.failed}개를 올리지 못했어요` : `클라우드로 파일 ${j.done}개를 올렸어요`,
+      note: `${bad ? putReasonText(j.first) + ' · ' : ''}옮기는 중에 앱이 닫혀 폰 원본은 모두 그대로 두었어요`, error: true};
   }
   const verb = j.mode === 'move' ? '옮겼어요' : '올렸어요';
   const text = j.failed <= 0 ? `클라우드로 파일 ${j.done}개를 ${verb}`

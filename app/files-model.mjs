@@ -546,11 +546,11 @@ export function jobStatusText(j) {
 // 줄 아래 작은 글: '원드라이브 → 구글 드라이브 · 240MB' + (같은 이름이면 '이름 (2)로'·실패면 까닭).
 export function jobLine(j) {
   if (!j) return '';
-  const from = j.origin === 'device' ? '이 기기' : SOURCE_NAME[j.src_source] || '';
+  const from = j.origin === 'phone' ? SOURCE_NAME.ph : j.origin === 'device' ? '이 기기' : SOURCE_NAME[j.src_source] || '';
   const to = SOURCE_NAME[j.dest_source] || '';
   const parts = [`${from} → ${to}${j.kind === 'move' ? ' 옮기기' : ''}`];
   if (j.size_bytes) parts.push(sizeText(j.size_bytes));
-  if (j.status === 'failed') parts.push(jobReason(j.error_code));
+  if (j.status === 'failed') parts.push(j.why || jobReason(j.error_code));
   else if (j.status === 'skipped') parts.push(j.error_code === 'cancelled' ? '취소함' : '같은 이름이라 건너뜀');
   else if (j.status === 'done' && j.result_name && j.result_name !== j.name) parts.push(`'${j.result_name}'로`);
   else if (j.status === 'done' && j.kept_original) parts.push('원본은 남겼어요');
@@ -564,7 +564,7 @@ export function jobStrip(jobs, batch = null) {
   const list = (jobs || []).filter(Boolean);
   const open = list.filter(j => jobActive(j) || j.status === 'paused');
   const failed = list.filter(j => j.status === 'failed').length;
-  const retry = list.filter(j => j.origin !== 'device' && (j.status === 'paused' || j.status === 'failed')).map(j => j.id).slice(0, 200);
+  const retry = list.filter(j => (j.local || j.origin !== 'device') && (j.status === 'paused' || j.status === 'failed')).map(j => j.id).slice(0, 200);
   if (!open.length) return failed ? {text: `${failed}개 못 보냄`, percent: 0, failed, name: '', retry} : null;
   const since = open.map(j => String(j.created_at || '')).sort()[0];
   const mine = list.filter(j => String(j.created_at || '') >= since);
@@ -589,6 +589,7 @@ export function jobsTitle(jobs, batch = null) {
 export function jobAction(j) {
   if (!j) return '';
   if (jobActive(j)) return 'pause';
+  if (j.local) return 'retry'; // 못 올린 파일을 이 탭(폰 앱)이 쥐고 있어 다시 고르지 않고 보낸다(FOLDER147)
   if (j.origin === 'device') return '';
   if (j.status === 'paused') return 'resume';
   if (j.status === 'failed') return 'retry';
@@ -596,7 +597,7 @@ export function jobAction(j) {
 }
 // FILES-전송취소: 줄 [취소] — 클라우드 사이(서버가 잇는) 멈춤·실패 줄만. 보내는 중·기다림은 먼저 [멈춤].
 //   기기 줄은 [취소]가 없다(FILES-기기멈춤줄없앰 — 멈추면 목록에서 빠진다).
-export const jobCancelable = j => !!j && j.origin !== 'device' && (j.status === 'paused' || j.status === 'failed');
+export const jobCancelable = j => !!j && (j.local || j.origin !== 'device') && (j.status === 'paused' || j.status === 'failed');
 // 머리 '멈춘 것 모두 취소'가 보낼 줄 id(화면에 멈춤·실패로 보이는 클라우드 사이 줄만).
 export const jobsToCancel = jobs => (jobs || []).filter(jobCancelable).map(j => j.id);
 // 서버가 끝낸(취소한) 줄을 목록에서 뺀다.
@@ -632,22 +633,18 @@ export function newlyDone(old, fresh) {
 // ---------- FILES-통합 2-④ 올리기(기기 → 클라우드, S49-33, 설계 docs/design/files-unified-plan.md J절 H-3·H-4·H-6) ----------
 // PC: 목록 칸에 바탕화면 파일을 끌어 놓기(시안 ⑦ 점선 '여기 놓으면 ○○에 올리기'), 폰·폴드: 위 줄 [올리기] → 고르기 창.
 // 서버(Edge upload_open)가 받을 클라우드의 이어 올리기 자리를 열어 주고 브라우저가 그 자리로 5MB씩 직접 보낸다(파일이 서버를 거치지 않음).
-export const UPLOAD_MAX = 200;                              // 한 번에 올리는 파일 수(고르기 상한과 같음)
 export const UPLOAD_MAX_BYTES = 2 * 1024 * 1024 * 1024;     // 한 파일 2GB까지(H-4 추천 상한, 서버도 같음)
 export const UPLOAD_BIG_HOW = '이 기기가 5MB씩 올려요. 화면을 닫으면 멈추고, 멈춘 줄은 전송 목록에서 [취소]로 끝내요.';
 export const upDropText = name => `여기 놓으면 ${name || '이 폴더'}에 업로드`;
 export const upStartText = n => `${n}개 업로드 시작 · 아래 전송 줄을 누르면 목록`;
-// 고른 파일({name,size}) 거르기: 이름 규칙(공용 checkFileBase는 화면이 넘김)·2GB·수 상한. {ok, blocked:[{file, reason}], reason}.
-//   max = 수 상한(기본 UPLOAD_MAX = 화면 안 올리기). 폰 앱에 맡기는 길은 나눠 맡기는 전체 상한(back-put-model PUT_HAND_TOTAL)을 넘긴다
-//   — 묻기 단계가 먼저 200개에서 자르면 나누기까지 가지 못한다(FIX4561b).
-export function uploadPlan(files, nameOk = () => true, {max = UPLOAD_MAX} = {}) {
+// 고른 파일({name,size}) 거르기: 이름 규칙(공용 checkFileBase는 화면이 넘김)·2GB. 수 상한은 없다(FOLDER147 — 줄 세워 하나씩). {ok, blocked:[{file, reason}], reason}.
+export function uploadPlan(files, nameOk = () => true) {
   const list = [...(files || [])].filter(Boolean), ok = [], blocked = [];
   for (const f of list) {
     const size = Number(f.size);
     if (!Number.isSafeInteger(size) || size < 0) blocked.push({file: f, reason: '크기를 모르는 파일은 올리지 않아요'});
     else if (size > UPLOAD_MAX_BYTES) blocked.push({file: f, reason: `${f.name}: 2GB까지 올려요`});
     else if (!nameOk(String(f.name || ''))) blocked.push({file: f, reason: `${f.name}: 쓸 수 없는 이름이에요`});
-    else if (ok.length >= max) blocked.push({file: f, reason: `한 번에 ${max}개까지 올려요`});
     else ok.push(f);
   }
   return {ok, blocked, reason: ok.length ? '' : blocked[0]?.reason || '선택한 파일이 없어요'};
