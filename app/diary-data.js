@@ -524,17 +524,3 @@ export function requestDiaryWrite(day, line, onSaved = null) { requestDiaryDay(d
 export const diaryDayOf = async (id, day, rt = window.KPTURuntime) => (id && (await readDiaryById(id, rt))?.journal_day) || day;
 export function requestDiaryResume(day, resume) { requestDiaryDay(day); requestedWrite = {day, line:'', onSaved:null, resume, scope:ownerScope()}; }
 export function takeRequestedWrite(day, rt = window.KPTURuntime) { const value = requestedWrite; requestedWrite = null; return value && value.day === day && value.scope === ownerScope(rt) ? value : null; }
-export async function diaryDayPreview(day, {rt = window.KPTURuntime} = {}) {
-  const row = await readDiaryDay(day, rt);
-  if (!row) return null;
-  const photos = diaryPhotos(row), text = diaryText(row), cover = diaryCover(row);
-  const button = document.createElement('button');
-  button.type = 'button'; button.className = 'diary-day-preview'; button.dataset.diaryPreview = day;
-  button.setAttribute('aria-label', `이 날 하루 기록 보기${photos.length ? `, 사진 ${photos.length}장` : ''}`);
-  if (cover) button.append(photoElement(row, cover.file, 'small', {label:'하루 기록 첫 사진', rt, link:false, retry:false}));
-  const body = document.createElement('span'); body.className = 'diary-day-preview-text';
-  const title = document.createElement('b'); title.textContent = '하루 기록';
-  const line = document.createElement('span'); line.textContent = text ? [...text.replace(/\s+/g, ' ').trim()].slice(0, 60).join('') : `사진 ${photos.length}장`;
-  body.append(title, line); button.append(body);
-  return button;
-}
