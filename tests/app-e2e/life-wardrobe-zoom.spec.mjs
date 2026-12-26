@@ -82,7 +82,7 @@ for (const [label, width, height] of PHONES) test.describe(label, () => {
 
   test('넘기는 중에 높이만 바뀌어도 밀던 자리 그대로', async ({ page }) => {
     const { errors } = await open(page, width, height), rail = home(page).locator('[data-lo-rail]'); for (let i = 0; i < 3; i++) await ready(look(page, i).locator('.lo-flat')); const c = await mid(frameOf(page)), put = await fingers(page), x = c.x + c.w * .3;
-    await put('touchStart', [[x, c.y]]); for (let i = 1; i <= 6; i++) await put('touchMove', [[x - i * c.w * .05, c.y]]); const was = await rail.evaluate(r => r.scrollLeft); expect(was).toBeGreaterThan(20);
+    await put('touchStart', [[x, c.y]]); for (let i = 1; i <= 6; i++) await put('touchMove', [[x - i * c.w * .05, c.y]]); let was = -1; await expect.poll(async () => { const now = await rail.evaluate(r => r.scrollLeft), same = now === was; was = now; return same; }, { intervals: [120] }).toBe(true); expect(was).toBeGreaterThan(20); // 마지막 손짓까지 굴린 뒤
     await rail.evaluate(r => { r.style.paddingBottom = '24px'; }); await page.waitForTimeout(150); expect(Math.abs(await rail.evaluate(r => r.scrollLeft) - was)).toBeLessThan(3); await put('touchEnd'); expect(errors).toEqual([]);
   });
 
