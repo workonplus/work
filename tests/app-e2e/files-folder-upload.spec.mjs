@@ -160,6 +160,28 @@ test('PC 1280: 못 올린 것은 이름·까닭으로 모이고 [다시]는 그�
   expect(errors).toEqual([]);
 });
 
+test('PC 1280: 여는 요청이 서버에 닿기 전에 끊겨도, 같은 이름·크기의 다른 올리기 줄(끝남·보내는 중)을 이번 것으로 잇지 않고 다시 열어 올린다', async ({ page }) => {
+  test.setTimeout(120000);
+  const { errors, server } = await begin(page, 1280);
+  // 다른 탭(또는 새로 고침 전)이 같은 폴더에 같은 이름·크기로 올린 줄 둘.
+  const other = (n, status) => ({ id: `c0000000-0000-4000-8000-00000000000${n}`, kind: 'copy', origin: 'device', src_source: 'dev', src_id: null, dest_source: 'od', dest_parent: 'OD!1', name: '가짜 겹침.txt', result_name: '가짜 겹침.txt', same_name: null,
+    is_folder: false, size_bytes: 3, big: false, status, sent_bytes: status === 'done' ? 3 : 0, result_item_id: null, kept_original: false, error_code: null, created_at: '2026-10-06T00:59:30Z', finished_at: null });
+  server.jobs.push(other(1, 'done'), other(2, 'queued'));
+  let cut = 1;
+  await page.route('**/functions/v1/cloud-files', route => (cut && route.request().postDataJSON?.()?.action === 'upload_open' ? (cut--, route.abort('connectionreset')) : route.fallback()));
+  await root(page).locator('[data-fx-upload]').click();
+  const chooser = page.waitForEvent('filechooser');
+  await menu(page).getByRole('button', { name: '파일 업로드' }).click();
+  await (await chooser).setFiles([{ name: '가짜 겹침.txt', mimeType: 'text/plain', buffer: Buffer.from('abc') }]);
+  await expect(dock(page)).toHaveText('1개 보냄', { timeout: 30000 });
+  expect(cut).toBe(0);
+  expect(edgeCalls(server, 'upload_open'), '서버에 닿은 여는 요청').toHaveLength(1);
+  expect(server.puts, '조각을 실제로 보냈다').toHaveLength(1);
+  expect(server.items.filter(i => i.name === '가짜 겹침.txt')).toHaveLength(1);
+  expect(edgeCalls(server, 'upload_resume').some(c => c.body.id.startsWith('c0000000')), '남의 줄을 잇지 않는다').toBe(false);
+  expect(errors.filter(e => !/ERR_CONNECTION_RESET|Failed to load/.test(e))).toEqual([]);
+});
+
 test('PC 1280: 클라우드가 계속 거절하면 남은 것을 두드리지 않고 모두 [다시]로 남긴다', async ({ page }) => {
   test.setTimeout(180000);
   const { errors, server } = await begin(page, 1280);

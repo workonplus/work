@@ -4151,7 +4151,7 @@ const devDropping = new Set();
 async function devDrop(rows) {
   const scope = state.scope, ids = rows.map(j => j.id);
   for (const id of ids) devDropping.add(id);
-  const tell = new Set(rows.filter(j => !((uploads.here(j.id) || uploads.tried(j)) && j.status === 'failed')).map(j => j.id));
+  const tell = new Set(rows.filter(j => !((uploads.here(j.id) && j.status === 'failed') || (!uploads.here(j.id) && uploads.tried(j)))).map(j => j.id));
   try {
     let gone = [];
     for (let i = 0; i < ids.length; i += 200) {
