@@ -81,7 +81,8 @@ function listen() {
       if (event.source !== frame.contentWindow) continue;
       const data = event.data;
       if (data?.type !== 'web2-html-height' || !Number.isFinite(data.height)) return;
-      frame.style.height = Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, Math.ceil(data.height))) + 'px';
+      // 칸막이 테두리는 안쪽 높이에 들지 않는다: 더해 주지 않으면 안쪽이 늘 2px 모자라 조금씩 줄어드는 알림이 되풀이됐다(이슈 4945번).
+      frame.style.height = Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, Math.ceil(data.height))) + Math.max(0, frame.offsetHeight - frame.clientHeight) + 'px';
       return;
     }
   });

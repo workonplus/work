@@ -18,7 +18,7 @@ const send = (body, status = 200, type = 'application/json') => new Response(bod
 const LOOKS = [['이름', '하의', '이유'], ['가상 출근', 'P-01', '=HYPERLINK("http://x") <b>글</b>']];
 const ROWS = [['코드', '제품명', '어깨'], ['K-01', '가상 <img src=x onerror=alert(1)> & 니트', 47.5], ['', '', ''], ['K-02', '=IMPORTXML("http://x")', '']];
 
-function harness({ owner = true, connected = true, files = {}, xlsx = fakeXlsx({ '메모': [['이름'], ['비밀']], '전체목록': ROWS, '코디': LOOKS }, { deflate: true }), sheetMeta = { code: 'K-01', pic: PIC }, noted = [sheetMeta], original = undefined, broken = {}, features = ['life'] } = {}) {
+function harness({ owner = true, connected = true, files = {}, xlsx = fakeXlsx({ '메모': [['이름'], ['비밀']], '전체목록': ROWS, '코디': LOOKS }, { deflate: true }), sheetMeta = { code: 'K-01', pic: PIC }, noted = [sheetMeta], plain = undefined, original = undefined, broken = {}, features = ['life'] } = {}) {
   const all = new Map(Object.entries({
     [SHEET]: { name: '가상 옷 시트', mimeType: SHEET_MIME, modifiedTime: '2026-12-01T00:00:00Z' }, [FOLDER]: { name: '가상 그림', mimeType: FOLDER_MIME, modifiedTime: '2026-12-01T00:00:00Z' },
     [PIC]: { name: 'K-01.png', mimeType: 'image/png', parents: [FOLDER], modifiedTime: '2026-12-02T00:00:00Z', size: '4' }, ...files }));
@@ -30,7 +30,7 @@ function harness({ owner = true, connected = true, files = {}, xlsx = fakeXlsx({
     if (u.pathname === '/rest/v1/rpc/app_my_features') { calls.features++; assert.equal(init.headers.Authorization, 'Bearer ' + TOKEN); return features instanceof Response ? features : send(features); }
     if (u.pathname === '/rest/v1/app_notes') { calls.notes.push([u.searchParams, init.headers]);
       if (!u.searchParams.get('id')) { assert.deepEqual([u.searchParams.get('workspace_id'), u.searchParams.get('kind'), init.headers.Authorization], [`eq.${WS}`, 'eq.note', 'Bearer ' + TOKEN]); return send(noted.map(sheet => ({ sheet }))); }
-      return send(u.searchParams.get('id') === `eq.${NOTE}` && u.searchParams.get('workspace_id') === `eq.${WS}` ? [{ id: NOTE, sheet: sheetMeta }] : []); }
+      return send(u.searchParams.get('id') === `eq.${NOTE}` && u.searchParams.get('workspace_id') === `eq.${WS}` ? [{ id: NOTE, sheet: u.searchParams.get('select').endsWith('->plain') ? plain ?? null : sheetMeta }] : []); }
     if (u.hostname === 'oauth2.googleapis.com') throw new Error('not here');
     calls.drive.push(u); assert.equal(init.headers.Authorization, 'Bearer drive-token-for-' + WS);
     if (u.pathname === '/drive/v3/files') {
@@ -203,4 +203,13 @@ test('생활 기능 키가 없는 작업공간은 드라이브·노트를 부르
     }
   }
   const ok = harness(); assert.equal((await ok.req(READ)).status, 200); assert.equal(ok.calls.features, 1);
+});
+
+test('기본 무지티 그림(요청 #5277): 본인 로그인으로 읽은 옷 노트의 plain에 적힌 파일만, 제 자리로만 준다. 시트 그림의 검사는 그대로', async () => {
+  const ON = 'plainOnAAAAAAAAAAAAAA', FLAT = 'plainFlatAAAAAAAAAAAA', plain = { on: { S01: { id: ON, v: 'x' } }, flat: { S01: { id: FLAT, v: 'y' }, L02: null } }, h = harness({ plain }), ask = (which, id) => PICTURE.replace('which=pic', 'which=' + which).replace(PIC, id);
+  assert.equal((await h.req(ask('plain-wear', ON))).status, 200); assert.deepEqual(h.calls.photo, [ON, 'image/png', 'small', WS, true]); assert.equal((await h.req(ask('plain-pic', FLAT))).status, 200);
+  const [q, head] = h.calls.notes.at(-1); assert.deepEqual([q.get('workspace_id'), q.get('id'), q.get('kind'), head.Authorization], [`eq.${WS}`, `eq.${NOTE}`, 'eq.note', 'Bearer ' + TOKEN]);
+  for (const [which, id] of [['plain-wear', FLAT], ['plain-pic', ON], ['plain-wear', PIC], ['wear', ON], ['pic', FLAT]]) assert.equal((await h.req(ask(which, id))).status, 404, `${which} ${id}`);
+  for (const kept of [undefined, null, 'x', [], { on: null }, { on: { S01: 'x' } }]) assert.equal((await harness({ plain: kept }).req(ask('plain-wear', ON))).status, 404);
+  assert.equal((await h.req(ask('plain-wear', ON), { token: '' })).status, 401); assert.equal((await harness({ plain, owner: false }).req(ask('plain-wear', ON))).status, 403); assert.equal((await h.req(ask('constructor', ON))).status, 400);
 });

@@ -15,7 +15,7 @@
 ## 2. 정적 문지기 (단위 시험)
 
 - 시험: `tests/egress-static.test.mjs`(세는 법 `tests/egress-static.mjs`). `app/`에서 파일별로 `select=*`가 든 줄(`star`)과 여러 줄 읽기인데 큰 글 칸을 고르는 줄(`body`)을 센다.
-- 기준선 `tests/fixtures/egress-static-baseline.json`보다 늘면 실패한다. 줄었으면 `node tests/egress-static.mjs --write`로 같은 PR에서 낮춘다.
+- 기준선 `tests/fixtures/egress-static-baseline.json`보다 늘면 실패한다. 줄었으면 `node tests/egress-static.mjs --write`로 같은 PR에서 낮춘다. 받는 양은 그대로인데 읽는 줄만 늘 때는 기준선을 손으로 올리고 까닭을 여기 적는다: `app/note-bodies.mjs` 1(2026-12-26) — 첫 나무 뒤 번호로 받던 제목 없는 노트 글 첫 100개를 목록과 함께 받는다. 받은 글은 다시 묻지 않아 바이트 예산(`egress-budget.spec.mjs`)은 늘지 않는다.
 
 ## 3. 운영에서 재기
 

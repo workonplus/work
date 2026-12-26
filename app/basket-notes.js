@@ -28,7 +28,7 @@ import { dateShortLabel } from './date-field.js';
 // 시안 docs/design/mockups/note-new-button.html): 옛 목록 입력 줄(BASKET-노트입력창, home-quick.js 노트 모드)은 지웠고, 보기 탭 줄 오른쪽 끝
 // [+ 새 노트](data-note-new, 폰은 아래 전환 줄 끝 네모 작은 +)가 처음부터 큰 쓰기 창(note-window.js, ED③ 노트)을 연다.
 // basket.js owns the [메모 | 노트] switch and decides when this host is shown.
-import { createNoteBodies, carryBodies, hasBody, bodyAt, mergeNote } from './note-bodies.mjs'; // NFT1(요청 4855번): 목록은 가벼운 줄로 먼저, 글은 뒤에서 채운다
+import { createNoteBodies, readTitleBodies, TITLE_BODIES, carryBodies, hasBody, bodyAt, mergeNote } from './note-bodies.mjs'; // NFT1(요청 4855번): 목록은 가벼운 줄로 먼저, 글은 뒤에서 채운다
 import './enter-save.js'; // UI-엔터저장: shared Enter-to-save rule for the data-enter-save roots below
 import { noteParentReady, createNoteDoc, readNoteList, readNoteBodies, readNoteRows, readNoteLinks, readNoteDoc, detachNoteFile, saveNoteDoc, saveNoteCheckLetters, renameNoteTitle, saveNoteTags, saveNoteDay, saveNoteProps, moveToBasket, noteState, validateNoteTitle, validateNoteBody, sortNotes, notePinnedAt, setNotePinned, setNoteFolderRef, setNoteParent, setNoteOrder, noteBlockEdit, setNoteBlockEdit, recordLinesOf, isOrgNote, isRecordLineNote } from './basket-data.js';
 // NOTE-탐색기(2026-10-28 09:24·10:34·11:01): 폴더 안 폴더(app_note_folders, 100단), 한 줄 노트, 끌어 옮기기·선택 모드·되돌리기.
@@ -1689,9 +1689,12 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
       // NFT1(요청 4855번): 나무의 최종 모양에 필요한 것만 함께 기다린다 — 폴더 목록·가벼운 노트 줄(개수·날짜·고정)·잠금·'저장한 글' 줄이 있는지.
       // 폴더 안에서 시작하면 그 안의 종류 묶음·'요약 만드는 중' 줄까지. 나머지 곁가지와 글은 뒤에서(전에는 열 가지와 노트 글 전부를 다 받은 뒤에야 그렸다).
       const asked = pendingOpen, early = asked && !loaded ? readNoteBodies([asked], rt).catch(() => []) : null; // 바로 열 노트는 글도 나란히
+      // 이슈 4876번: 제목이 글에서 나오는 줄의 글도 목록과 나란히(미리 보낸 첫 읽기에는 함께 붙어 온다) — 첫 나무 직후 폴더를 펼쳐도 제목이 함께 보이게.
+      let sent = takeFirstRead();
+      const titles = loaded ? null : sent?.titles || readTitleBodies(rt); titles?.catch(() => {});
       if (asked) readLinksOf(asked).catch(() => {});
       if (!late) readSides(owner); const inFolder = !!(pendingFolder || at);
-      const [rows, fold] = await Promise.all([freshRead(() => takeFirstRead() || readNoteList(rt, ahead ? {onFresh:() => { ahead.changed = true; if (ahead.drawn) redrawLate(owner); }} : {})), readNoteFolders(rt), pinLock.ready(), newsMarks.known(), viewPrefs.load?.(), ...(inFolder ? [sideRun.groups, sideRun.making] : [])]);
+      const [rows, fold] = await Promise.all([freshRead(() => { const got = sent; sent = null; return got || readNoteList(rt, ahead ? {onFresh:() => { ahead.changed = true; if (ahead.drawn) redrawLate(owner); }} : {}); }), readNoteFolders(rt), pinLock.ready(), newsMarks.known(), viewPrefs.load?.(), ...(inFolder ? [sideRun.groups, sideRun.making] : [])]);
       if (owner !== scope()) { if (marksRun === run) marksRun = 0; return; }
       const moved = run !== epoch, latest = lastRead === run; // latest: 더 새 읽기가 없다
       if (moved && !(latest && loaded && epoch - run === shown - shownAt && notes === had && !editing && !busy)) { if (marksRun === run) marksRun = 0; if (latest) missedRead = true; return; }
@@ -1702,7 +1705,9 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
       loaded = true;
       if (early) bodies.put(await early);
       if (owner !== scope()) return;
-      bodies.fill({first:[...notes.filter(n => !titleKnown(n)).map(n => n.id)]});
+      const untitled = notes.filter(n => !titleKnown(n)).map(n => n.id);
+      if (titles) bodies.join(untitled.slice(0, TITLE_BODIES), titles);
+      bodies.fill({first:untitled});
       void readAllLinks(owner);
       if (moved || late && selected) { // 그사이 사람이 연 노트·자리는 그대로 두고 글만 새로 읽은 것으로 — 열린 노트는 바뀐 것이 있을 때만 다시 그린다
         if (marksRun === run) marksRun = 0;
@@ -2585,7 +2590,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     if (newDraft.owner !== owner) newDraft = {owner, text:'', props:null};
     const {openNoteWindow} = await import('./note-window.js');
     if (owner !== scope() || selected || bigWriter) return;
-    const mine = bigWriter = openNoteWindow({text:dropped ? '' : newDraft.text, title:'새 노트', rt, dropped, blocks:true, heading:dropped ? droppedTitle(dropped) : '', noteFolder:{label:() => folderName(addTarget()) || OUTSIDE_NAME, get:() => addTarget(), open:trigger => openAddPicker(trigger)}, noteLinks:linksFor('', {big:true}),
+    const mine = bigWriter = openNoteWindow({text:dropped ? '' : newDraft.text, title:'새 노트', rt, dropped, blocks:true, heading:dropped ? droppedTitle(dropped) : '', noteFolder:{label:() => folderName(addTarget()) || OUTSIDE_NAME, get:() => addTarget(), set:id => { addPick = {at, folder:id}; }, open:trigger => openAddPicker(trigger)}, noteLinks:linksFor('', {big:true}),
       // 속성 줄(요청 4327번): 칸 세트가 있는 폴더면 만들기 창에서 값을 바로 넣는다. 그리기는 노트 열기와 같은 부품, 번호 계산은 fillAutoNumbers와 같은 nextNumber·numberValues.
       props:{initial:dropped ? null : newDraft.props, entries:(folderId, values) => folderById(folderId) ? noteProps({props:values}, folderId, folders) : [],
         next:prop => nextNumber(prop, numberValues(prop)), taken:(prop, value) => numberTaken(value, numberValues(prop))},
@@ -3118,6 +3123,12 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   async function saveNote({stay = false} = {}, markHeld = () => {}) {
     if (!selected || !editing || busy) return {ok:false, message:'지금은 저장할 수 없어요.'};
     if (!field) { const message = '수정 화면을 여는 중이에요. 잠시 뒤 다시 눌러 주세요.'; say(message); return {ok:false, message}; }
+    // 이슈 4988번의 3번: 하위 노트를 만드는 중이면 그 자리가 글에 들어온 뒤의 글을 저장한다(먼저 저장하면 본문에 자리가 빠진다 — 노트 창과 같은 규칙).
+    if (field.settling?.()) {
+      const id = selected.id; markHeld(); say('저장 준비 중…');
+      await field.settle();
+      if (!selected || selected.id !== id || !field || !editing || busy) return {ok:false, message:'화면이 바뀌어 저장하지 못했어요.'};
+    }
     // PHOTO-넣기빠르게: 아직 올라가는 사진이 있으면 다 올라간 뒤(바꿔치기·노트 다시 읽기까지) 이어서 저장한다 — 저장하는 글에 올라가는 사진이 빠지지 않게.
     // S87-05: [저장]은 사진을 기다리지 않는다 — 아직 올라가는 사진은 글에 '올리는 중' 자리로 저장하고, 편집창을 닫은 뒤 뒤에서 올려 자리를 채운다.
     // (큰 창 저장 유지(stay)는 창이 열려 있어 편집기가 계속 올리므로 예전처럼 기다린다.)

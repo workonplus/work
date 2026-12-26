@@ -335,7 +335,7 @@ async function openWriter(kind='update',resume=null){
       // It starts at the top folder named by the last viewed folder setting (server view settings; none = 폴더 밖). The chosen folder (id) is
       // written by the window right after the note is saved (pick.put → setNoteFolderRef).
       const pick=createNoteFolderPick({initial:lastViewedFolder(),...(resume?{initial:null,initialId:resume.body?.folder||null}:{}),title:'새 노트를 넣을 폴더'});void pick.load();
-      return !!openNoteWindow({text:'',title:'새 노트',blocks:true,resume,noteFolder:{label:pick.label,open:pick.open,get:pick.get,put:pick.put,watch:pick.watch,close:pick.close,write:true},onClose:({saved,late})=>{
+      return !!openNoteWindow({text:'',title:'새 노트',blocks:true,resume,noteFolder:{label:pick.label,open:pick.open,get:pick.get,set:pick.set,put:pick.put,watch:pick.watch,close:pick.close,write:true},onClose:({saved,late})=>{
         if(saved?.kind!=='note'||late)return; // late: 떠난 뒤에 저장이 끝남 — 화면을 옮기지 않는다
         requestNoteDocOpen(saved.id);
         const go=()=>window.KPTURouter?.go('basket',{source:'delegated'});

@@ -82,6 +82,8 @@ jobs:
               'tests/security/session-key-owner.test.mjs':[r'^\s*'+re.escape("assert.match(runtime,/else localStorage\\.removeItem\\(config\\.sessionKey\\);/);")+r'\s*$'],
               # 텔레그램 봇 명령 규칙이 기기 저장을 쓰지 않는지 보는 시험의 낱말 목록 한 줄(저장하지 않는다).
               'tests/tg-bot-commands.test.mjs':[r'^\s*'+re.escape("for (const bad of ['fetch(', 'Deno.', 'console.', 'process.', 'localStorage', 'new Date()']) assert.ok(!src.includes(bad), bad);")+r'\s*$'],
+              # 옷장 스타일 크게 보기: 바꿔 입은 모양이 기기 저장소에 남지 않는지 읽기만 하는 확인.
+              'tests/app-e2e/life-wardrobe-style.spec.mjs':[r'^\s*'+re.escape('expect(s.writes).toEqual([]); expect(s.styleCalls || []).toEqual([]); expect(await page.evaluate(() => [...Object.keys(localStorage), ...Object.keys(sessionStorage)].filter(k => /style|outfit|wardrobe/i.test(k)))).toEqual([]); expect(errors).toEqual([]);')+r'\s*$'],
               'app/suborganizations.js':[r'SO_SESSION'],
               # config.loginKey: 로그인 상태 — 이 브라우저가 시작한 로그인의 한 번짜리 짝 값(PKCE, 10분, 내용 없음). 한 번 쓰거나 로그아웃하면 지운다.
               'app/runtime-client.js':[r'config\.sessionKey',r'config\.loginKey',r'OWNER_CACHE_PREFIX'],

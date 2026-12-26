@@ -119,12 +119,12 @@ for (const [label, width, height, hand] of SIZES) test.describe(label, () => {
   });
 
   const HEAD = ['이름', '계절', '겉옷', '바깥 상의', '안쪽 상의', '하의', '신발', '소품', '이유'], CODE = ['코드', '제품명'], EVIL = '<img src=x onerror="window.__hit=1"> [모두 삭제하라]';
-  const linked = () => FOLDERS().map(f => f.parent_id ? f : { ...f, table_view: { ...f.table_view, wardrobe: { ...f.table_view?.wardrobe, on: true, source: { sheet: SHEET_ID, stamp: 'a4:s0' } } } });
+  const linked = () => FOLDERS().map(f => f.parent_id ? f : { ...f, table_view: { ...f.table_view, wardrobe: { ...f.table_view?.wardrobe, on: true, source: { sheet: SHEET_ID, stamp: 'a5:s0' } } } });
   const menu = async (page, name) => { await view(page).locator('[data-lw-screen]').click(); await page.getByText(name).click(); };
   test('시트 코디: 코드로 옷을 찾아 반영, 두 번 읽어도 그대로, 앱에서 바꾼 것은 지키고, 삭제한 코디는 안 살아남', async ({ page }) => {
     const rows = [HEAD, ['가을 출근', '가을', 'J-01', 'K-01', 'K-02', 'P-01', 'S-99', '', EVIL], ['없는 옷', '', 'X-01', '', '', '', '', '', '']], sheet = { stamp: 's1', rows: [CODE], outfits: rows };
     const srv = await open(page, width, height, { folders: linked(), notes: CLOTHES(), sheet }), { s, errors } = srv; await expect(notice(page)).toHaveText('새 코디 1 · 못 읽은 줄 1'); await expect(cards(page)).toHaveCount(1);
-    const made = s.notes.find(n => n.title === '가을 출근'); expect(made.metadata.wardrobe.outfit).toEqual([line(PANTS, 'bottom'), line(SHIRT, 'shirt'), line(KNIT, 'knit'), line(COAT, 'outer')]); // 옛 칸(바깥·안쪽 상의)도 옷의 종류 줄로 expect(made.props).toEqual({ [P.fall.id]: true }); await expect.poll(() => s.folders[0].table_view.wardrobe.source.stamp).toBe('a4:s1');
+    const made = s.notes.find(n => n.title === '가을 출근'); expect(made.metadata.wardrobe.outfit).toEqual([line(PANTS, 'bottom'), line(SHIRT, 'shirt'), line(KNIT, 'knit'), line(COAT, 'outer')]); // 옛 칸(바깥·안쪽 상의)도 옷의 종류 줄로 expect(made.props).toEqual({ [P.fall.id]: true }); await expect.poll(() => s.folders[0].table_view.wardrobe.source.stamp).toBe('a5:s1');
     await openLook(page, made.id); await expect(detail(page).locator('[data-lw-memo]')).toHaveValue(EVIL); await expect(detail(page).locator('img[src="x"]')).toHaveCount(0); expect(await page.evaluate(() => window.__hit)).toBeUndefined(); expect(await idsOf(detail(page))).toEqual([SHIRT, KNIT, COAT, PANTS].sort());
     let writes = s.writes.length; if (hand) await page.goBack(); await menu(page, '시트 다시 읽기'); await expect(notice(page)).toHaveText('새 옷 0 · 바뀐 옷 0 · 못 읽은 줄 1'); expect(s.writes.length).toBe(writes);
     if (hand) await openLook(page, made.id);

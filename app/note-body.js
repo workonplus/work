@@ -302,6 +302,7 @@ export async function mountEditField(host, note, {photos = null, files = null, l
     caretSpot: () => editor.caretSpot?.() || null,
     screenSpot: () => editor.screenSpot?.() || null,
     goTo: spot => (spot && editor.goTo ? editor.goTo(spot) : editor.focus()),
+    settling: () => !!editor.settling?.(), settle: () => editor.settle?.() || Promise.resolve(), // 만드는 중인 하위 노트가 글에 자리를 잡을 때까지
     photosGoing: () => !!editor.photosGoing?.(),
     photosSettled: () => editor.photosSettled?.() || Promise.resolve(),
     pendingCount: () => editor.pendingCount?.() || 0,

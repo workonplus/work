@@ -45,6 +45,18 @@ export function noticeText(text){return String(text??'').replace(/\s+/g,' ').tri
 // --kptu-notice-strip 한 칸에 넣는다(CSS가 --kptu-notice-top에 더함). 화면마다 알림 자리를 따로 고치거나 줄을 숨기지 않는다.
 // 새 탭 줄·제목 줄이 생기면 NOTICE_AVOID 한 줄에 더한다. 열린 창이 있으면 그 창 안의 줄만 본다(뒷화면 줄은 뒷막 밑이라 가리지 않는다).
 export const NOTICE_AVOID='.ds-seg,.add-list-head',NOTICE_STRIP_GAP=4,NOTICE_ZONE=96;
+// 이슈 4925번: PC는 위쪽 글 칸(한 줄 입력 카드면 카드째)도 비켜 그 아래에 뜬다. 화면 반을 넘는 편집 칸은 비킬 자리가 없어 그대로.
+const NOTICE_FIELDS='textarea,select,[contenteditable="true"],input:not([type=checkbox],[type=radio],[type=file],[type=hidden],[type=range],[type=color],[type=button],[type=submit])',NOTICE_HEIGHT=40;
+function clearFields(win,scope,from,base,extra){
+  if(!win?.matchMedia?.('(min-width:761px)')?.matches)return extra;
+  const mid=win.innerWidth/2,half=(from?.getBoundingClientRect().width||520)/2,boxes=[];let to=extra;
+  for(const el of scope.querySelectorAll(NOTICE_FIELDS)){
+    const r=el.getBoundingClientRect(),card=el.closest('form')?.getBoundingClientRect(),box=card&&card.height<=120&&card.height>=r.height?card:r;
+    if(r.width>1&&r.height>1&&!from?.contains(el)&&box.left<mid+half&&box.right>mid-half&&win.getComputedStyle(el).visibility!=='hidden')boxes.push(box);
+  }
+  for(const r of boxes.sort((a,b)=>a.top-b.top))if(r.top<base+to+NOTICE_HEIGHT&&r.bottom>base+to)to=r.bottom+NOTICE_STRIP_GAP-base;
+  return base+to+NOTICE_HEIGHT<=win.innerHeight/2?to:extra;
+}
 export function syncNoticeTop(doc=globalThis.document,from=null){
   try{
     const root=doc?.documentElement;if(!root?.style||typeof doc.createElement!=='function'||!doc.body)return 0;
@@ -60,6 +72,7 @@ export function syncNoticeTop(doc=globalThis.document,from=null){
       if(r.bottom<=base||r.top>=base+NOTICE_ZONE)continue; // 지금 알림 자리에 걸치거나 바로 밑에 붙은 줄만
       extra=Math.max(extra,r.bottom+NOTICE_STRIP_GAP-base);
     }
+    extra=clearFields(doc.defaultView,scope,from,base,extra);
     root.style.setProperty('--kptu-notice-strip',Math.ceil(extra)+'px');return extra;
   }catch{return 0}
 }

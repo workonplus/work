@@ -433,9 +433,10 @@ let notesPart=null,notesLoading=null;
 // 그 결과는 노트 쪽의 첫 읽기가 한 번만 받아 간다(같은 사람일 때만). 쉬는 틈에 미리 붙일 때(notesLater)는 읽지 않는다.
 let earlyNotes=null;
 const takeEarlyNotes=()=>{const early=earlyNotes;earlyNotes=null;return early&&early.scope===scope()?early.docs:null};
+const withTitles=docs=>{docs.catch(()=>{});docs.titles=import('./note-bodies.mjs').then(m=>m.readTitleBodies(rt));docs.titles.catch(()=>{});return docs;};
 function loadNotes({read=false}={}){
   if(read&&!notesPart&&!earlyNotes&&!listHeld('notes',rt)){ // 다른 창이 받아 둔 목록이 있으면 노트 쪽이 그것으로 바로 그린다(미리 물을 것이 없다)
-    const docs=readNoteList(rt);docs.catch(()=>{});earlyNotes={scope:scope(),docs};}
+    earlyNotes={scope:scope(),docs:withTitles(readNoteList(rt))};}
   notesLoading||=import('./basket-notes.js').then(({mountNotes})=>notesPart||=mountNotes(noteHost,{esc,rt,takeFirstRead:takeEarlyNotes,onOpenChange:()=>paintListChrome(),onMovedToBasket:()=>void refresh()}))
     .catch(err=>{notesLoading=null;throw err;});
   return notesLoading;
