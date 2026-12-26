@@ -485,9 +485,11 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
   const patchNote = (id, fn) => { S.notes = S.notes.map(n => n.id === id ? fn(n) : n); if (here()) draw(); };
   function inLine(id, job) { const run = (lines.get(id) || Promise.resolve()).then(job); lines.set(id, run.catch(() => {})); return run; }
   // 답에 다른 기기가 적은 칸이 섞여 있으면(화면 값과 다르면) 그때만 다시 그린다.
-  const merge = (id, row) => {
+  // 아직 서버에 안 간 코디(옷 고르기)·자리(놓기)는 화면 값을 남긴다: 앞서 보낸 저장의 늦은 답이 방금 고른 옷을 되돌리지 않게(takeRows와 같은 뜻). keep = 부르는 쪽이 더 새 뜻이 있음을 아는 칸.
+  const merge = (id, row, keep = []) => {
     const old = row && noteOf(id); if (!old) return;
-    const next = mergeSaved(old, row, dirty.get(id)), all = new Set([...Object.keys(old.props || {}), ...Object.keys(next.props || {})]);
+    const got = mergeSaved(old, row, dirty.get(id)), mine = old.metadata?.wardrobe || {}, stay = row.metadata ? [...(isPending(`outfit:${id}`) ? ['outfit', 'lay', 'guess'] : []), ...keep].filter(k => k in mine) : [];
+    const next = stay.length ? {...got, metadata: {...got.metadata, wardrobe: {...(got.metadata.wardrobe || {}), ...Object.fromEntries(stay.map(k => [k, mine[k]]))}}} : got, all = new Set([...Object.keys(old.props || {}), ...Object.keys(next.props || {})]);
     S.notes = S.notes.map(n => n.id === id ? next : n);
     if (here() && [...all].some(k => old.props?.[k] !== next.props?.[k])) draw();
   };

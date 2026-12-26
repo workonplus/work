@@ -213,7 +213,7 @@ export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf
     dirts.set(key, was && !d.seed ? {seed: was.seed, tuck: was.tuck || d.tuck, z: was.z || d.z, ids: [...new Set([...was.ids, ...d.ids])]} : d);
     return quickAct({key, apply: () => put(lay), revert: () => put(before), send: ({latest} = {}) => inLine(id, async () => {
       const dirt = dirts.get(key), theirs = fresh => (saved ? fresh.metadata?.wardrobe?.lay : layIn(fresh.metadata?.wardrobe, ids));
-      const row = await saveWardrobeNote(id, fresh => ({wardrobe: part(fresh.metadata?.wardrobe, lay && mergeLay(lay, theirs(fresh), dirt))}), rt); if (!row) throw new Error('missing'); merge(id, row);
+      const row = await saveWardrobeNote(id, fresh => ({wardrobe: part(fresh.metadata?.wardrobe, lay && mergeLay(lay, theirs(fresh), dirt))}), rt); if (!row) throw new Error('missing'); merge(id, row, latest?.() === false ? ['lay', 'lays'] : []);
       if (latest?.() !== false && !sameLay(theirs(row), lay)) redraw(); // 다른 기기에서 옮긴 옷이 섞여 왔으면 그 모양으로 다시 그린다
       return row;
     })});

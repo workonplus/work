@@ -57,6 +57,16 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
   });
 });
 
+// 빠르게 이어 누르기: 첫 옷의 저장 답이 늦게 와도 그사이 고른 옷이 화면·저장에서 빠지지 않는다(12/26 반복 시험에서 찾은 고장).
+test('빠르게 이어 누르기: 앞 저장의 늦은 답이 방금 고른 옷을 되돌리지 않는다', async ({ page }) => {
+  const { s, patches, saved, errors } = await open(page, 412, 860, { notes: [...CLOTHES(), look([line(PANTS, 'bottom')])], query: `&outfit=${LOOK}` }), D = detail(page), gate = () => { let go; s.hold = new Promise(ok => { go = ok; }); return go; };
+  const first = gate(); await pick(D, 'tee', SWEAT).click(); await expect.poll(() => patches(LOOK).length, { message: '첫 저장이 나감' }).toBe(1);
+  await pick(D, 'knit', KNIT).click(); await expect(now(D, 'knit')).toContainText('가상 와인 니트');
+  const second = gate(); first(); await expect.poll(() => patches(LOOK).length, { message: '첫 저장의 답을 받은 뒤 둘째 저장이 나감(붙잡혀 있음)' }).toBe(2);
+  await pick(D, 'outer', SHELL).click(); await expect(now(D, 'outer')).not.toHaveText(''); await expect(now(D, 'knit')).toContainText('가상 와인 니트');
+  s.hold = null; second(); await expect.poll(saved).toEqual([[PANTS, 'bottom'], [SWEAT, 'tee'], [KNIT, 'knit'], [SHELL, 'outer']]); await expect(now(D, 'knit')).toContainText('가상 와인 니트'); expect(errors).toEqual([]);
+});
+
 test('입는 차례: 꼭 되는 세 조합이 안에서 밖으로 보이고, 안쪽 옷이 바깥으로 삐져나오지 않는다', async ({ page }) => {
   const { errors } = await open(page, 412, 860, { notes: [...CLOTHES(), look([line(PANTS, 'bottom')])], query: `&outfit=${LOOK}` }), D = detail(page), wear = async list => { for (const slot of ['outer', 'knit', 'shirt', 'tee']) if (await pick(D, slot).getAttribute('aria-pressed') !== 'true') await pick(D, slot).click(); for (const [slot, id] of list) await pick(D, slot, id).click(); await expect(board(page)).toHaveAttribute('data-look', 'worn'); };
   const edge = [[[32, 82], 'skin', '손'], [[36, 65], 'none', '소매와 몸통 사이'], [[50, 15], 'skin', '얼굴']];
