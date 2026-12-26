@@ -9,7 +9,7 @@ const clock = v => String(v).slice(11, 16), dayOf = v => String(v).slice(0, 10),
 
 test('메뉴 한 줄: 세 입구 같은 이름, 끝 …, 막대 칸 수는 그대로, 넣은 뒤 고르기 풀기', () => {
   assert.equal(PHOTO_ACT_TEXT.record, '업무 기록에 넣기…');
-  assert.deepEqual(PHOTO_BAR_MENUS.viewBar.more.slice(0, 2), ['detail', 'record']); // 크게 보기 [더보기]: '정보' 다음 줄
+  assert.deepEqual(PHOTO_BAR_MENUS.viewBar.more.slice(0, 3), ['text', 'detail', 'record']); // 크게 보기 [더보기]: '정보' 다음 줄
   assert.equal(PHOTO_BAR_MENUS.selectBar.more[0], 'record'); // 고르기 [메뉴]: 앨범 줄 위
   assert.ok(PHOTO_MENUS.context.includes('record'));
   assert.equal(PHOTO_MENUS.selectBar.length, PHOTO_BAR_MAX); assert.equal(PHOTO_MENUS.viewBar.length, PHOTO_BAR_MAX);

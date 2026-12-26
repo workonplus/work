@@ -2135,6 +2135,7 @@ function runStripAct(id, item, btn) {
     case 'diary': return sendItemsTo(id, [item], btn);
     case 'plant': return toPlant([item], btn);
     case 'record': return toRecord([item], btn);
+    case 'text': return toText(item, btn);
     case 'move': return openPick(btn, {kind:'photos', ids:[item.id]});
     case 'tag': return openPick(btn, {kind:'tag', items:[item]});
     case 'untag': return untagPicked([item]);
@@ -2336,6 +2337,8 @@ function actAvail(id, group, on = true) {
     case 'desc': { const gdOne = group.length === 1 && group[0].kind === 'gdrive'; return {hidden: !(on && gdOne), disabled: busy && gdUsable(), ...(gdOne && !gdUsable() ? {why: photoOffWhy('desc', 'gdrive')} : {})}; }
     // PHOTO-더하기 P7(요청 4180번 ①-7): 운영자 작업공간만(recordOn), 휴지통 칸에는 없다. 동영상만이면 흐리게(넣을 사진이 없음).
     case 'record': return {hidden: !(on && recordOn() && !inTrash), disabled: none || !group.some(x => !x.video)};
+    // PHOTO-더하기 ⑤(요청 4180번 ①-5): 운영자 작업공간 + 이 기능을 아는 폰 앱에서만. 크게 보기의 사진 한 장(동영상·휴지통 아님).
+    case 'text': return {hidden: !(on && recordOn() && phone.canText() && !inTrash && group.length === 1 && !group[0].video)};
     case 'descAdd': { const anyGd = group.some(x => x.kind === 'gdrive'); return {hidden: !on || inTrash || !anyGd, disabled: busy && gdUsable(), ...(anyGd && !gdUsable() ? {why: photoOffWhy('desc', 'gdrive')} : {})}; }
     default: return {};
   }
@@ -2549,6 +2552,14 @@ async function toRecord(list, trigger, {fromPick = false} = {}) {
   part.openRecordPick(trigger, {items, rt, fileOf:itemFile, leave:leaveForPlant,
     over:fromPick && pickedItems().filter(x => !x.video).length > SHARE_MAX,
     done:() => { if (fromPick && releaseAfter('record', true) && select.active && sendablePicked().map(x => x.id).join() === ids) { select.stop(); paintSelect(); } }});
+}
+// PHOTO-더하기 ⑤(요청 4180번 ①-5, 설계 docs/design/photo-more-features.md 5절): [글자 꺼내기] — 같은 사진의 폰 사본이 있으면 앱이 그 원본을, 없으면 화면이 받은 큰 그림을 폰 안에서 읽는다.
+let textLoad = null;
+async function toText(item, trigger) {
+  let part;
+  try { part = await (textLoad ||= import('./photo-text.js').catch(error => { textLoad = null; throw error; })); } catch { notify('글자를 읽지 못했어요. 잠시 뒤 다시 해 주세요.', {error:true}); return; }
+  const own = mediaOrder(item)[0], file = () => itemFile(own);
+  part.openPhotoText(trigger, {rt, fileOf:file, leave:leaveForPlant, read:async () => phone.readText(own.kind === 'phone' ? {phoneId:own.phoneId} : {blob:await file()})});
 }
 function plantsIn(item) {
   const read = () => plantPart.plantsOfPhoto(item, {rt, copies:copiesOf(item, copyMap)});

@@ -19,8 +19,8 @@ android {
         applicationId 'kr.or.kptu.work'
         minSdk 29
         targetSdk 36
-        versionCode 123
-        versionName '0.5.66'
+        versionCode 124
+        versionName '0.5.67'
         // S73-132: ML Kit 묶음 모델의 기계어 조각이 CPU 종류마다 들어가 앱이 커진다. 이 앱은 안드로이드 폰(갤럭시) 전용이라 폰 CPU 두 종류만 담는다(x86 에뮬레이터·크롬북 빼기).
         ndk {
             abiFilters 'arm64-v8a', 'armeabi-v7a'
