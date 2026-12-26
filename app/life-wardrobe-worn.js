@@ -67,7 +67,7 @@ export function createWornArt() {
   // 이 옷에 무엇을 할지(계산만). 손댈 것이 없으면 null.
   // 하의는 너무 긴 밑단을 자른다(신발 위 끝 조금 아래·발바닥까지, wardrobe-worn-clip.mjs hemMask).
   function cutOf(row, rows, tuck, body) {
-    const over = rows.filter(x => COVERS[row.slot]?.includes(x.slot) && maskOf(x, row)), low = tuck && rows.find(x => x.slot === 'bottom'), slots = UPPER, into = low && slots.includes(row.slot) && slots.indexOf(row.slot) <= slots.indexOf(rows.find(x => x.id === tuck).slot), waist = low === row, pants = row.slot === 'bottom', shoe = pants && rows.find(x => x.slot === 'shoes');
+    const at = rows.indexOf(row), over = rows.filter((x, i) => (COVERS[row.slot]?.includes(x.slot) || (i > at && x.slot === row.slot && UPPER.includes(x.slot))) && maskOf(x, row)), /* 옛 코디에 같은 겹이 둘이면 뒤의 것이 바깥이다 */ low = tuck && rows.find(x => x.slot === 'bottom'), slots = UPPER, into = low && slots.includes(row.slot) && slots.indexOf(row.slot) <= slots.indexOf(rows.find(x => x.id === tuck).slot), waist = low === row, pants = row.slot === 'bottom', shoe = pants && rows.find(x => x.slot === 'shoes');
     if (!over.length && !into && !waist && !pants) return null;
     const key = [row.pic, body, ...over.map(x => x.pic), ...(into ? [low.pic] : []), ...(shoe ? [shoe.pic] : [])].map(nameOf).join() + (waist ? ':waist' : into ? ':in' : '') + (pants ? ':hem' : '') + over.map(x => `:${x.neck || ''}`).join('');
     return once(key, () => {

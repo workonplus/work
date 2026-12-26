@@ -53,10 +53,10 @@ const SHAPES: [string, RegExp][] = [
 ];
 const SHIRT = /(?<!티|스웨트|스웨트\s|스웻|스웻\s|맨투맨\s)셔츠|남방|블라우스|버튼\s?다운|(?<!t-?|sweat)shirt|blouse/i, KNIT = /니트|스웨터|가디건|카디건|터틀|목폴라|knit|sweater|cardigan/i;
 const FLEECE = /플리스|후리스|뽀글이|fleece/i, MID = /미드 ?레이어|플리스|후리스|뽀글이|집업|(?:풀|하프|반) ?집|경량 ?(?:패딩|다운|구스|푸퍼|점퍼)|누빔|퀼팅|깔깔이|조끼|질레|(?<!하|인)베스트(?! ?셀러)|mid ?layer|fleece|zip|quilt|light ?down|\bvest|gilet/i;
-const LAST = /코트|파카|[쉘셸]|바람막이|레인|트렌치|야상|롱 ?패딩|shell|coat|parka|wind|\brain/i, THICK_ZIP = /패딩|다운|puffer|down/i;
+const LAST = /코트|파카|[쉘셸]|바람막이|레인|트렌치|야상|롱 ?패딩|shell|coat|parka|wind|\brain/i, THICK_ZIP = /패딩|다운|puffer|down/i, CARDIGAN = /[가카]디건|cardigan/i;
 const SWEAT = /맨투맨|스웨트|스웻|후드|후디|hood|sweat(?!er)/i, UNIFORM = /유니폼|축구|풋볼|레플리카|어센틱|uniform|football|soccer/i;
-const TEE_NOUN = /티셔츠|카라티|(?:^|\s)티(?:$|\s)|\btee\b|\bt-?shirt/i, TEE = /반팔|반소매|긴팔|긴소매|민소매|나시|슬리브리스|탱크|폴로|피케|이너|히트텍|런닝|헨리|래글런|래[시쉬]가드|저지|져지|운동복|러닝|트레이닝|농구|야구|배구|드라이 ?핏|(?:홈|어웨이|원정|서드) ?킷|jersey|training|running/i;
-const LONG_SLEEVE = /긴팔|긴소매|long ?sleeve/i, UNDER_TEE = /이너|내의|히트텍|발열|런닝|언더/i;
+const TEE_NOUN = /티셔츠|카라티|(?:^|\s)티(?:$|\s)|\btee\b|\bt-?shirt/i, TEE = /반팔|반소매|긴팔|긴소매|민소매|나시|슬리브리스|탱크|폴로|피케|이너|히트텍|런닝|헨리|래글런|래[시쉬]가드|저지|져지|운동복|러닝|트레이닝|농구|야구|배구|드라이 ?핏|롱 ?슬리브|(?:홈|어웨이|원정|서드) ?킷|jersey|training|running/i;
+const LONG_SLEEVE = /긴팔|긴소매|롱 ?슬리브|long ?sleeve/i, UNDER_TEE = /이너|내의|히트텍|발열|런닝|언더/i;
 const WEAR_ROWS: readonly string[] = ["outer", "knit", "shirt", "tee"];
 const shapeOf = (kindName: string) => SHAPES.find(([, re]) => re.test(kindName))?.[0] ?? null;
 const wordRow = (t: string): StyleSlot | null => UNIFORM.test(t) && !MID.test(t) ? "tee" : SHIRT.test(t) ? "shirt" : KNIT.test(t) ? "knit" : TEE_NOUN.test(t) ? "tee" : MID.test(t) ? "knit" : SWEAT.test(t) || TEE.test(t) ? "tee" : null;
@@ -71,10 +71,10 @@ function topKindOf(kind: string, name: string): StyleSlot {
 export function layerOf(kindName: string, name: string, set: unknown = ""): { slot: StyleSlot; part: StylePart } | null {
   const shape = shapeOf(kindName);
   if (!shape) return null;
-  const says = (t: string) => MID.test(t) && !(THICK_ZIP.test(t) && !MID.test(t.replace(/집업|zip/gi, "")));
+  const says = (t: string) => CARDIGAN.test(t) || MID.test(t) && !(THICK_ZIP.test(t) && !MID.test(t.replace(/집업|zip/gi, "")));
   const auto = (shape === "top" ? topKindOf(kindName, name) : shape !== "outer" ? shape : !LAST.test(name) && (says(name) || says(kindName)) ? "knit" : "outer") as StyleSlot;
   const slot = (WEAR_ROWS.includes(String(set)) && WEAR_ROWS.includes(auto) ? String(set) : auto) as StyleSlot, all = `${kindName} ${name}`;
-  if (slot === "knit") return { slot, part: FLEECE.test(name) || (!KNIT.test(name) && (MID.test(name) || shape === "outer" || (MID.test(kindName) && !KNIT.test(kindName)))) ? "mid" : "knit" };
+  if (slot === "knit") return { slot, part: FLEECE.test(name) || shape === "outer" || (!KNIT.test(name) && (MID.test(name) || (MID.test(kindName) && !KNIT.test(kindName)))) ? "mid" : "knit" };
   if (slot === "tee") return { slot, part: auto !== "tee" || SWEAT.test(name) || (SWEAT.test(kindName) && !TEE_NOUN.test(all)) ? "sweat" : LONG_SLEEVE.test(all) && !UNDER_TEE.test(name) ? "long" : "tee" };
   return { slot, part: slot };
 }

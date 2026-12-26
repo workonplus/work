@@ -96,13 +96,13 @@ export const KIND_ICONS = Object.freeze({
 // 윗옷·겉옷의 줄과 겹 — 판별은 여기 한 곳(설계 docs/design/wardrobe-layers.md 1절). 코디의 줄, 종류 아이콘, 추천, 시트 코디 탭이 같이 쓰고, 서버 사본(ai-assist/wardrobe-style.ts)은 시험이 견준다.
 // 줄(row) = 입는 자리: outer 겉옷(마지막에 입는 옷) · knit 미드레이어 · shirt 셔츠 · tee 티셔츠·맨투맨. 열쇠 이름은 저장된 코디에 남은 옛것 그대로다.
 // 겹(part) = 한 줄 안에서 함께 입을 수 있는 갈래: tee 줄은 tee(반팔·받쳐 입는 티)·long(긴팔)·sweat(맨투맨·후디), knit 줄은 knit(니트류)·mid(플리스 재킷·집업·경량 패딩·누빔·조끼와 안에 입는 겉옷).
-// 차례: 사람이 옷 상세에서 고른 줄(set) → 종류 폴더 이름 → 옷 이름. 단 '니트' 폴더의 맨투맨·후디·유니폼과 '겉옷' 폴더의 플리스·조끼 등은 이름을 따른다. 아무 말도 없는 윗옷은 미드레이어 줄이다.
+// 차례: 사람이 옷 상세에서 고른 줄(set) → 종류 폴더 이름 → 옷 이름. 단 '니트' 폴더의 맨투맨·후디·유니폼과 '겉옷' 폴더의 플리스·가디건·조끼 등은 이름을 따른다. 아무 말도 없는 윗옷은 미드레이어 줄이다.
 const SHIRT = /(?<!티|스웨트|스웨트\s|스웻|스웻\s|맨투맨\s)셔츠|남방|블라우스|버튼\s?다운|(?<!t-?|sweat)shirt|blouse/i, KNIT = /니트|스웨터|가디건|카디건|터틀|목폴라|knit|sweater|cardigan/i;
 const FLEECE = /플리스|후리스|뽀글이|fleece/i, MID = /미드 ?레이어|플리스|후리스|뽀글이|집업|(?:풀|하프|반) ?집|경량 ?(?:패딩|다운|구스|푸퍼|점퍼)|누빔|퀼팅|깔깔이|조끼|질레|(?<!하|인)베스트(?! ?셀러)|mid ?layer|fleece|zip|quilt|light ?down|\bvest|gilet/i;
-const LAST = /코트|파카|[쉘셸]|바람막이|레인|트렌치|야상|롱 ?패딩|shell|coat|parka|wind|\brain/i, THICK_ZIP = /패딩|다운|puffer|down/i;
+const LAST = /코트|파카|[쉘셸]|바람막이|레인|트렌치|야상|롱 ?패딩|shell|coat|parka|wind|\brain/i, THICK_ZIP = /패딩|다운|puffer|down/i, CARDIGAN = /[가카]디건|cardigan/i;
 const SWEAT = /맨투맨|스웨트|스웻|후드|후디|hood|sweat(?!er)/i, UNIFORM = /유니폼|축구|풋볼|레플리카|어센틱|uniform|football|soccer/i;
-const TEE_NOUN = /티셔츠|카라티|(?:^|\s)티(?:$|\s)|\btee\b|\bt-?shirt/i, TEE = /반팔|반소매|긴팔|긴소매|민소매|나시|슬리브리스|탱크|폴로|피케|이너|히트텍|런닝|헨리|래글런|래[시쉬]가드|저지|져지|운동복|러닝|트레이닝|농구|야구|배구|드라이 ?핏|(?:홈|어웨이|원정|서드) ?킷|jersey|training|running/i;
-const LONG_SLEEVE = /긴팔|긴소매|long ?sleeve/i, UNDER_TEE = /이너|내의|히트텍|발열|런닝|언더/i;
+const TEE_NOUN = /티셔츠|카라티|(?:^|\s)티(?:$|\s)|\btee\b|\bt-?shirt/i, TEE = /반팔|반소매|긴팔|긴소매|민소매|나시|슬리브리스|탱크|폴로|피케|이너|히트텍|런닝|헨리|래글런|래[시쉬]가드|저지|져지|운동복|러닝|트레이닝|농구|야구|배구|드라이 ?핏|롱 ?슬리브|(?:홈|어웨이|원정|서드) ?킷|jersey|training|running/i;
+const LONG_SLEEVE = /긴팔|긴소매|롱 ?슬리브|long ?sleeve/i, UNDER_TEE = /이너|내의|히트텍|발열|런닝|언더/i;
 export const TOPS = Object.freeze(['tee', 'shirt', 'knit']), WEAR_ROWS = Object.freeze(['outer', 'knit', 'shirt', 'tee']); // 안 → 밖 / 사람이 옷마다 고를 수 있는 줄
 const wordRow = t => (UNIFORM.test(t) && !MID.test(t) ? 'tee' : SHIRT.test(t) ? 'shirt' : KNIT.test(t) ? 'knit' : TEE_NOUN.test(t) ? 'tee' : MID.test(t) ? 'knit' : SWEAT.test(t) || TEE.test(t) ? 'tee' : null);
 export function topKindOf(kindName, name = '') {
@@ -113,13 +113,13 @@ export function topKindOf(kindName, name = '') {
 }
 function wornRow(kindName, name) {
   const shape = shapeOf(kindName); if (shape === 'top') return topKindOf(kindName, name); if (shape !== 'outer') return shape;
-  const says = t => MID.test(t) && !(THICK_ZIP.test(t) && !MID.test(t.replace(/집업|zip/gi, ''))); // 패딩 집업은 겉옷
+  const says = t => CARDIGAN.test(t) || MID.test(t) && !(THICK_ZIP.test(t) && !MID.test(t.replace(/집업|zip/gi, ''))); // 패딩 집업은 겉옷
   return !LAST.test(name) && (says(String(name || '')) || says(String(kindName || ''))) ? 'knit' : 'outer';
 }
 // 옷 한 벌의 줄과 겹. set = 사람이 고른 줄(rowSet). part는 tee·knit 줄에만 있고 그 밖은 줄 이름 그대로.
 export function clothLayer(kindName, name = '', set = '') {
   const auto = wornRow(kindName, name), row = WEAR_ROWS.includes(set) && WEAR_ROWS.includes(auto) ? set : auto, n = String(name || ''), all = `${kindName || ''} ${n}`;
-  if (row === 'knit') return {row, part: FLEECE.test(n) || (!KNIT.test(n) && (MID.test(n) || shapeOf(kindName) === 'outer' || (MID.test(kindName) && !KNIT.test(kindName)))) ? 'mid' : 'knit'};
+  if (row === 'knit') return {row, part: FLEECE.test(n) || shapeOf(kindName) === 'outer' || (!KNIT.test(n) && (MID.test(n) || (MID.test(kindName) && !KNIT.test(kindName)))) ? 'mid' : 'knit'};
   if (row === 'tee') return {row, part: auto !== 'tee' || SWEAT.test(n) || (SWEAT.test(kindName) && !TEE_NOUN.test(all)) ? 'sweat' : LONG_SLEEVE.test(all) && !UNDER_TEE.test(n) ? 'long' : 'tee'};
   return {row, part: row};
 }
