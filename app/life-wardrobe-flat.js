@@ -10,7 +10,7 @@ import {LAY, isSmall, keepIn, layPlaces, shapeOfAlpha, turn} from './wardrobe-la
 import {WORN, plyOf, wornBlock, wornBox, wornOrder, wornView} from './wardrobe-worn-model.mjs';
 import {tuckable} from './wardrobe-worn-clip.mjs';
 import {createWornArt} from './life-wardrobe-worn.js';
-import {flatTee, wornTee} from './wardrobe-plain-art.mjs';
+import {flatTee, neckRim, wornTee} from './wardrobe-plain-art.mjs';
 import {diaryPhotoUrl, forgetDiaryPhoto, isLoosePhoto} from './diary-data.js';
 import {whenNear} from './photo-queue.mjs';
 import {esc} from './list-edit.mjs';
@@ -29,8 +29,10 @@ function iconSvg(shape, css) {
 export function createFlats({rt, about, shown = () => {}}) {
   const art = createWornArt(), last = new Map(), ready = new Map(), loading = new Map(), made = new Map(); // 옷 id → 마지막으로 잰 옷 그림(새 그림을 못 받은 동안 보임) / 그림 열쇠 → 잰 그림 / 아직 오고 있는 그림 / 자리 → {sig, el, both, why}(한 자리는 늘 같은 요소)
   const keyOf = note => { if (note.plain) return `plain:${note.id}`; const file = picMark(note, 'pic'), svg = file ? null : drawingOf(note); return file ? `${note.id}:${file}` : svg ? `${note.id}:svg:${note.updated_at}` : ''; };
+  // 기본 무지티 바로 위에 입은 둥근 목 옷(긴팔·맨투맨·니트). 셔츠가 사이에 있으면 없음 — 무지티의 목선을 이 옷 안으로 맞춘다.
+  const rimOf = list => { const over = wornOrder(list.map(x => ({note: x.note, slot: plyOf(x.slot, about(x.note).part)}))).find(x => !x.note.plain && ['long', 'shirt', 'sweat', 'knit'].includes(x.slot)); return over && over.slot !== 'shirt' && hasWear(over.note) ? over.note : null; };
   // 몸은 코디의 등록한 옷에 적힌 것 하나를 같이 쓴다(기본 무지티에는 몸이 없다).
-  const bodyKey = note => `body:${picMark(note, 'body') || null}`, bodyOf = list => (list.find(x => !x.note.plain) || list[0]).note, wearKey = (note, list) => `${note.id}:${note.plain ? bodyKey(bodyOf(list)) : picMark(note, 'wear') || null}`, hasWear = note => !!note.plain || !!sheetFile(note, 'wear');
+  const bodyKey = note => `body:${picMark(note, 'body') || null}`, bodyOf = list => (list.find(x => !x.note.plain) || list[0]).note, wearKey = (note, list) => `${note.id}:${note.plain ? `${bodyKey(bodyOf(list))}:${rimOf(list) ? wearKey(rimOf(list)) : ''}` : picMark(note, 'wear') || null}`, hasWear = note => !!note.plain || !!sheetFile(note, 'wear');
   // 그림 한 장을 받아 cols × rows칸 알파로 잰다. file = 드라이브 그림, 없으면 Claude 그림(SVG).
   async function measure(note, file, via, cols, rows, tries = 2) {
     const ver = file ? picTag(note, via) : '', url = file ? await diaryPhotoUrl(note.id, file, 'small', {rt, via, ver}) : drawingSrc(drawingOf(note));
@@ -58,7 +60,7 @@ export function createFlats({rt, about, shown = () => {}}) {
   }
   const picture = note => once(keyOf(note), async () => { const got = note.plain ? await painted(flatTee(note.plain.sleeve, note.plain.css), GRID, GRID) : await measure(note, sheetFile(note, 'pic'), 'pic', GRID, GRID); const box = opaqueBox(got.alpha, GRID, got.ratio); const pic = {...got, box, shape: shapeOfAlpha(got.alpha, GRID, box)}; last.set(note.id, pic); return pic; });
   const worn = (key, note, via) => once(key, async () => { const got = await measure(note, sheetFile(note, via), via, COLS, ROWS); return {...got, box: wornBox(got.alpha, COLS, ROWS)}; });
-  const wornPlain = (note, list) => once(wearKey(note, list), async () => { const at = bodyOf(list), body = await worn(bodyKey(at), at, 'body'), got = await painted(wornTee(note.plain.sleeve, note.plain.css, body.alpha, body.cols, body.rows), COLS, ROWS); return {...got, box: wornBox(got.alpha, COLS, ROWS)}; });
+  const wornPlain = (note, list) => once(wearKey(note, list), async () => { const at = bodyOf(list), body = await worn(bodyKey(at), at, 'body'), over = rimOf(list), top = over && await worn(wearKey(over), over, 'wear'), got = await painted(wornTee(note.plain.sleeve, note.plain.css, body.alpha, body.cols, body.rows, top ? neckRim(top.alpha, top.cols, top.rows) : null), COLS, ROWS); return {...got, box: wornBox(got.alpha, COLS, ROWS)}; });
   const wornAll = list => Promise.all([worn(bodyKey(bodyOf(list)), bodyOf(list), 'body'), ...list.map(x => x.note.plain ? wornPlain(x.note, list) : worn(wearKey(x.note), x.note, 'wear'))]);
   // 이 코디를 입은 모습으로 그릴 수 있나: {ok, block(못 하는 까닭)}. ok가 null이면 아직 그림을 다 재지 못함.
   function verdict(list) {

@@ -219,7 +219,7 @@ export function createShots({rt, S, list, root, noteOf, hidden, inLine, patchNot
     if (!imagesOf(note).length) return '사진이 없어요'; if (state === 'read') return `사진 속 옷 ${waitInlineHtml()} 기다리지 않고 선택해도 돼요`;
     if (state === 'fail') return `${job.why === 'limit' ? '오늘 AI 사용 횟수를 다 썼어요. 아래에서 선택해 주세요' : `옷을 읽지 못했어요. 아래에서 선택해 주세요${again('다시 읽기')}`}`;
     if (state === 'none') return '사진에서 옷을 찾지 못했어요. 아래에서 선택해 주세요';
-    if (d.open.length) return `선택할 옷 ${d.open.length} · ${[...new Set(d.open.map(g => SLOT_NAMES[g.slot]))].join(' · ')}`;
+    if (d.open.length) return `선택할 옷 ${d.open.length} · ${[...new Set(d.open.map(g => SLOT_NAMES[g.slot]))].join('·')}`;
     return !d.rows.length && !d.guess.length ? `아직 옷을 선택하지 않았어요${canReadWear(rt) ? again('옷 찾기') : ''}` : '';
   }
   const setHtml = (el, html) => { if (el.lcHtml === html) return false; el.innerHTML = html; el.lcHtml = html; return true; };

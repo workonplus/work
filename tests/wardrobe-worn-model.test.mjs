@@ -56,3 +56,7 @@ test('보일 자리: 사람 자리만 자르되 긴 겉옷·신발은 잘리지 
   assert.deepEqual(m.wornView(BODY.box, [box(286, 714, 300, 800)]), {x: 250, y: 35, w: 500, h: 1440});
   const v = m.wornView(BODY.box, [box(200, 720, 290, 1300), box(340, 660, 1380, 1490)]); assert.ok(v.x <= 190 && v.x + v.w >= 730); assert.equal(v.x + v.w / 2, 500); assert.equal(v.y + v.h, 1500);
 });
+test('겹: 코디의 자리와 갈래에서 정해지고, 맨투맨은 티셔츠와 한 줄이어도 셔츠 위에 그린다', () => {
+  assert.deepEqual([['tee', 'tee'], ['tee', 'long'], ['tee', 'sweat'], ['knit', 'knit'], ['knit', 'mid'], ['shirt', 'shirt'], ['outer', 'mid'], ['tee', undefined], ['bottom', 'bottom']].map(x => m.plyOf(...x)), ['tee', 'long', 'sweat', 'knit', 'mid', 'shirt', 'outer', 'tee', 'bottom']);
+  const rows = ['outer', 'mid', 'sweat', 'knit', 'shirt', 'long', 'tee', 'bottom'].map(slot => ({slot})); assert.deepEqual(m.wornOrder(rows).map(x => x.slot), ['bottom', 'tee', 'long', 'shirt', 'sweat', 'knit', 'mid', 'outer']);
+});

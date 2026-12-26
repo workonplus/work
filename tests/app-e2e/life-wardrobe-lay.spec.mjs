@@ -64,7 +64,7 @@ for (const [label, width, height, hand] of SIZES) test.describe(label, () => {
   });
 
   test('오늘 코디(아직 저장 전): 옮긴 자리가 새로고침해도 그대로, 코디로 저장해도 같은 자리, 옷을 바꾸면 새 옷이 그 자리, 빈 곳을 밀면 다음 벌', async ({ page }) => {
-    const extra = cloth(U(120), '가상 긴팔 티', 2, 2), srv = await open(page, width, height, { notes: [...CLOTHES(), extra] }), { s, errors } = srv, F = first(page); await ready(F); expect(s.writes).toEqual([]);
+    const extra = cloth(U(120), '가상 흰 반팔 티', 2, 2), srv = await open(page, width, height, { notes: [...CLOTHES(), extra] }), { s, errors } = srv, F = first(page); await ready(F); expect(s.writes).toEqual([]);
     const ids = (await laidIn(F)).map(p => p.id), was = await at(F, PANTS), [dx, dy] = inward(was); await drag(page, hand, F, PANTS, dx, dy); await expect.poll(() => s.notes.filter(n => n.metadata.wardrobe?.lays?.length).length).toBe(1); await expect(home(page).locator('[data-lo-look="0"]')).toHaveClass(/is-on/); const now = await laidIn(F); expect(Math.hypot(now.find(p => p.id === PANTS).x - was.x, now.find(p => p.id === PANTS).y - was.y)).toBeGreaterThan(5);
     await reload(page); await ready(F); sameAll(await laidIn(F), now);
     const top = ids.find(id => id === KNIT || id === SHIRT || id === U(120)), strip = home(page).locator('[data-lo-slot="tee"]'), swap = [KNIT, SHIRT, U(120)].find(id => !ids.includes(id)); if (swap) { await strip.locator(`[data-lo-pick="${swap}"]`).click(); await expect(F.locator(`[data-lo-g="${swap}"]`)).toHaveCount(1); near(await at(F, PANTS), now.find(p => p.id === PANTS)); expect(top).toBeTruthy(); }
