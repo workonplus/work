@@ -73,6 +73,22 @@ for (const [label, width, height] of PHONES) test.describe(label, () => {
     await slide(page, { x: c.x, y: t.y - 60 }, 0, 30); await expect(tip(page)).toHaveCount(0); await pinch(page, c, 90, 20); await scale(F, 1); expect(s.writes).toEqual([]); expect(errors).toEqual([]);
   });
 
+  test('넘긴 순간 목록을 다시 그려도 넘긴 벌 그대로(앞 벌로 되돌아가지 않음)', async ({ page }) => {
+    const { errors } = await open(page, width, height), rail = home(page).locator('[data-lo-rail]'); for (let i = 0; i < 3; i++) await ready(look(page, i).locator('.lo-flat'));
+    // 굴린 알림이 오기 전에 다시 그리기(보기 바꾸기는 목록을 통째로 다시 그린다)
+    await rail.evaluate(r => { r.scrollTo({ left: r.clientWidth, behavior: 'instant' }); r.closest('[data-lo-home]').querySelector('[data-lo-spread]').click(); });
+    await expect(look(page, 1)).toHaveClass(/is-on/); await page.waitForTimeout(200); expect(await rail.evaluate(r => Math.round(r.scrollLeft / r.clientWidth))).toBe(1); await expect(look(page, 1)).toHaveClass(/is-on/); expect(errors).toEqual([]);
+  });
+
+  test('옷 위에서 두 번 톡으로 키우고 다시 두 번 톡으로 돌리면 이름표도 고른 옷도 남지 않아, 이어서 두 손가락으로 크게 보기가 된다', async ({ page }) => {
+    const { s, errors } = await open(page, width, height, { worn: false }); await openLook(page); const B = board(page), flat = B.locator('.lo-flat'), writes = s.writes.length;
+    for (const id of [KNIT, PANTS, SHOES]) {
+      const p = await spotOf(flat, id); await twice(page, p); await scale(B, 2.5); await expect(tip(page)).toHaveCount(0); await twice(page, p); await scale(B, 1);
+      await expect(tip(page)).toHaveCount(0); await expect(flat.locator('.is-chosen')).toHaveCount(0); await pinch(page, await mid(B)); await scale(B, 2.5); await pinch(page, await mid(B), 75, 20); await scale(B, 1);
+    }
+    expect(s.writes.length, '옷 자리가 저장되지 않음').toBe(writes); expect(errors).toEqual([]);
+  });
+
   test('저장한 코디(펼쳐 놓기): 고른 옷이 있으면 두 손가락은 그 옷 돌리기, 없으면 크게 보기. 크게 본 채 고른 옷을 끌면 그 옷만', async ({ page }) => {
     const srv = await open(page, width, height, { worn: false }), { errors } = srv, B = board(page), flat = B.locator('.lo-flat'); await openLook(page); const c = await mid(B), before = await laidIn(flat), was = await places(page), chosen = B.locator('.is-chosen'), lay = () => srv.row(LOOK).metadata.wardrobe.lay;
     await pinch(page, c); await scale(B, 2.5); expect(await places(page)).toEqual(was); expect(await clipped(B)).toBe(true); expect(lay()).toBe(undefined); await twice(page, c); await scale(B, 1);

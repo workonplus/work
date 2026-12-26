@@ -7,8 +7,8 @@
 import {attachPhotoZoom} from './photo-zoom-gesture.js';
 
 const REST_MS = 200; // 손짓이 멎은 뒤에 원본을 받는다
-// {taken(event) = 다른 손짓(고른 옷 옮기기·돌리기) 몫인가, started(틀) = 확대가 시작됨, sharp(그림 칸, 켬) = 원본 그림으로}
-export function createPicZoom({taken = () => false, started = () => {}, sharp = () => {}}) {
+// {taken(event) = 다른 손짓(고른 옷 옮기기·돌리기) 몫인가, started(틀) = 확대가 시작됨, ended() = 원래 크기로 돌아옴, sharp(그림 칸, 켬) = 원본 그림으로}
+export function createPicZoom({taken = () => false, started = () => {}, ended = () => {}, sharp = () => {}}) {
   const bound = new WeakMap(); let now = null; // 지금 크게 본 틀(하나뿐)
   // 폴드를 접고 펴면 새 크기에 맞추고, 화면에서 사라지면 원래 크기로.
   const sizes = new ResizeObserver(list => { for (const {target} of list) if (target === now) { if (target.offsetWidth) bound.get(target).reclamp(); else reset(); } });
@@ -19,7 +19,7 @@ export function createPicZoom({taken = () => false, started = () => {}, sharp = 
     // 그림을 바꿔 끼우면 손가락 아래 요소가 사라져 손짓이 끊긴다 — 손을 다 뗀 뒤에.
     const soon = () => { clearTimeout(timer); timer = setTimeout(() => { if (el && !down) sharp(el, true); }, REST_MS); };
     const zoom = attachPhotoZoom(area, {photo: pic, can: () => !!pic()?.firstElementChild, size: f => ({nw: f.offsetWidth, nh: f.offsetHeight}), ctrlWheel: true, taken, onZoom: on => {
-      if (on) { reset(area); now = area; el = pic(); soon(); } else if (el) { sharp(el, false); el = null; if (now === area) now = null; }
+      if (on) { reset(area); now = area; el = pic(); soon(); } else if (el) { sharp(el, false); el = null; if (now === area) now = null; if (!zoom.pinching()) ended(); }
       area.classList.toggle('is-zoomed', on); if (on || zoom.pinching()) started(area);
     }});
     bound.set(area, zoom); sizes.observe(area);

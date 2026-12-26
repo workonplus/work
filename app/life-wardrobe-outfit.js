@@ -173,6 +173,7 @@ export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf
   function zoomReady() {
     if (zoom) { for (const area of [...home.querySelectorAll('[data-lo-at]'), ...detail.querySelectorAll('[data-lo-board]')]) zoom.attach(area); return; }
     zooming ||= import('./life-wardrobe-zoom.js').then(m => { zoom = m.createPicZoom({sharp: flats.sharp, taken: e => hands.some(h => h.takes(e)) || (e.touches?.length > 1 && !!picked()?.el.parentElement.contains(e.target)),
+      ended: () => { if (tip.pinned()) tip.hide(); }, // 원래 크기로 돌린 두 번 톡의 첫 톡이 고른 옷·이름표도 푼다
       started: area => { if (tip.pinned()) tip.hide(); if (area.dataset.loAt && +area.dataset.loAt !== H.at) toLook(+area.dataset.loAt); }}); zoomReady(); }, () => { zooming = null; });
   }
   const zoomOther = () => zoom?.reset(home.querySelector(`[data-lo-at="${H.at}"]`)); // 지금 벌이 아닌 그림만 원래 크기로
@@ -406,7 +407,7 @@ export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf
     syncSlots(home.querySelector('[data-lo-slots]'), rows, go); zoomReady();
   }
   // 목록 틀 안에 놓은 뒤 부른다. 떼었다 붙이면 굴린 자리가 처음으로 가므로 되돌린다.
-  const held = () => home.contains(document.activeElement) ? document.activeElement : null;
+  const held = () => { follow(); return home.contains(document.activeElement) ? document.activeElement : null; }; // 떼기 전에 보던 벌부터 맞춘다
   function place(slot, focus) {
     dropLeft(); tall(); if (!looks().length) { slot.remove(); return; }
     slot.replaceWith(home); syncHome(home.dataset.loHome === ''); settle(); focus?.focus?.({preventScroll: true});
@@ -430,11 +431,13 @@ export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf
     const left = el.offsetLeft - r.offsetLeft - (r.clientWidth - el.offsetWidth) / 2; if (Math.abs(r.scrollLeft - Math.max(0, Math.min(left, r.scrollWidth - r.clientWidth))) < 1) return;
     quiet = smooth ? Date.now() + 600 : 0; r.scrollTo({left, behavior: smooth && !matchMedia('(prefers-reduced-motion:reduce)').matches ? 'smooth' : 'instant'});
   }
-  home.addEventListener('scroll', e => {
-    const r = e.target; if (r !== rail() || Date.now() < quiet || beside(r) || r.clientWidth !== railWide) return;
+  // 굴린 자리의 벌을 고른다. 굴린 알림은 늦게 온다 — 그 전에 목록을 다시 그리면(늦게 온 자료·보기 바꾸기) 방금 넘긴 벌이 앞 벌로 되돌아가, 떼기 전에도 부른다.
+  function follow() {
+    const r = rail(); if (!r?.isConnected || !r.clientWidth || Date.now() < quiet || beside(r) || r.clientWidth !== railWide) return;
     const mid = r.scrollLeft + r.clientWidth / 2, off = el => Math.abs(el.offsetLeft - r.offsetLeft + el.offsetWidth / 2 - mid), i = [...r.children].reduce((b, el, j, all) => off(el) < off(all[b]) ? j : b, 0);
     if (i !== H.at) { H.at = i; zoomOther(); tip.hide(); syncHome(true); }
-  }, true);
+  }
+  home.addEventListener('scroll', e => { if (e.target === rail()) follow(); }, true);
   home.addEventListener('keydown', e => {
     const step = {ArrowLeft: -1, ArrowRight: 1}[e.key], b = e.target.closest?.('[data-lo-at],[data-lo-pick]'); if (!step || !b || e.ctrlKey || e.metaKey || e.altKey) return;
     e.preventDefault();
