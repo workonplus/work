@@ -67,6 +67,7 @@ for(const width of [390,1280])test.describe(`${width}px`,()=>{
   });
 
   test('회의 일시: 날짜 고르기 + 4자리 시간, 잘못된 시각은 저장 안 함',async({page})=>{
+    await page.clock.setFixedTime(new Date('2026-10-06T01:00:00Z')); // 화면이 정한 오늘과 시험이 읽는 오늘이 자정에 갈리지 않게
     const s=baseState();s.meetingWrites=[];s.meetings=[];await mockApp(page,s);await signIn(page,`${appOrigin}/app/?view=meetings`);await page.waitForFunction(()=>window.KPTUViewLoader?.isLoaded('meetings'));
     await addReport(page);
     const date=page.locator('#meetingAtDate'),time=page.locator('#meetingAtTime');
@@ -80,6 +81,7 @@ for(const width of [390,1280])test.describe(`${width}px`,()=>{
   });
   // MTG-보고창기본일시 + MTG-보고창칸정리: 새 입력 창을 열면 일시는 오늘(한국)·10:00, 칸 높이는 모두 같고 날짜는 한 가지 글자로 보인다.
   test('사업 보고 새 입력 창: 일시 기본값(오늘 10:00)과 칸 배치',async({page})=>{
+    await page.clock.setFixedTime(new Date('2026-10-06T01:00:00Z')); // 화면이 정한 오늘과 시험이 읽는 오늘이 자정에 갈리지 않게
     const s=baseState();s.meetings=[];await mockApp(page,s);await signIn(page,`${appOrigin}/app/?view=meetings`);await page.waitForFunction(()=>window.KPTUViewLoader?.isLoaded('meetings'));
     await addReport(page);
     const today=await page.evaluate(()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul'}).format(new Date()));

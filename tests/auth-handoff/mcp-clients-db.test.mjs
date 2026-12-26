@@ -288,7 +288,7 @@ test('mcp clients db: plan, dry-run, apply, per-connection gates, Claude unchang
 
   await t.test('limits are counted per connection: Claude at its daily cap does not block Muse',async()=>{
    await as('postgres',key(CLAUDE),`insert into public.app_mcp_read_log(workspace_id, tool, status, called_at)
-     select '${WS_A}', 'web2_org_status', 'ok', now() - interval '2 minutes' from generate_series(1, 300)`);
+     select '${WS_A}', 'web2_org_status', 'ok', ((now() at time zone 'Asia/Seoul')::date)::timestamp at time zone 'Asia/Seoul' from generate_series(1, 300)`); // 서버와 같은 '오늘 0시(KST)' — 몇 분 전으로 넣으면 자정 직후에는 어제 몫이 된다
    await refuse(gate(key(CLAUDE)),'RATE_LIMITED');
    assert.equal(await gate(key(MUSE)),WS_A);
    await as('postgres',key(CLAUDE),`insert into public.app_mcp_write_log(workspace_id, tool, kind, action) select '${WS_A}', 'web2_note_create', 'note', 'create' from generate_series(1, 10)`);

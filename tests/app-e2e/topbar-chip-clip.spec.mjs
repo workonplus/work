@@ -12,13 +12,16 @@ import { installViewPrefsServer } from './helpers/view-prefs-server.mjs';
 // (가짜 서버·가짜 보고는 biz-top-tidy.spec.mjs와 같은 틀. 모든 이름·번호는 합성 값.)
 test.use({ timezoneId: 'Asia/Seoul' });
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
+// 화면 시계를 이때(2026-10-06 화 10:00 KST)로 굳히고 '오늘'도 여기서 센다 — 실제 날짜를 쓰면 시험 도중 자정(KST·UTC)을 넘길 때 자료의 오늘과 화면의 오늘이 갈린다.
+const PAGE_NOW = '2026-10-06T01:00:00Z';
+test.beforeEach(async ({page}) => { await page.clock.setFixedTime(new Date(PAGE_NOW)); });
 const ID = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const user = { id: 'user-1', email: 'owner@example.org', user_metadata: { display_name: '관리자' } };
 const workspace = { id: 'workspace-1', slug: 'team', name: '웹2' };
 const LONG_WORDS = { menu_biz: '아주 긴 이름의 활동 기록 모음 화면', area: '우리 회사 아주 큰 프로젝트 묶음', menu_org: '맡은 곳 전부 모아 보는 긴 화면', org_one: '아주 길게 고친 담당 대상 이름' };
 
 function makeState(words = null) {
-  const today = new Date().toISOString();
+  const today = new Date(PAGE_NOW).toISOString();
   const meeting = (n, title, kind, area = null) => ({ id: ID(n), workspace_id: workspace.id, title, series_name: title, round_no: null, meeting_at: today, activity_kind: kind, created_by: user.id, notes: '', decisions: '', transcript_text: '', project_id: area });
   return {
     words,

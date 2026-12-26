@@ -4,6 +4,9 @@ import { answerAsk } from './helpers/small-notice.mjs';
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 
+// 화면 시계를 이때(2026-10-06 화 10:00 KST)로 굳히고 '오늘'도 여기서 센다 — 실제 날짜를 쓰면 시험 도중 자정(KST·UTC)을 넘길 때 자료의 오늘과 화면의 오늘이 갈린다.
+const PAGE_NOW='2026-10-06T01:00:00Z';
+test.beforeEach(async({page})=>{await page.clock.setFixedTime(new Date(PAGE_NOW))});
 const canonical=`${appOrigin}/tests/app-e2e/suborganization-filters-canonical-fixture.html`;
 
 async function deleteRecord(page,row){await row.getByRole('button',{name:'기록 메뉴'}).click();await page.locator('#wdUpMenu').getByRole('button',{name:'삭제',exact:true}).click()}
