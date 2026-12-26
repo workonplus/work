@@ -459,7 +459,14 @@ export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf
 
   // [스타일](life-wardrobe-style.js)이 옷 id 묶음을 코디로 다루는 길: 그림, 이미 저장한 코디인지, [코디로 저장].
   const lookOf = ids => { const rows = kindRows(cleanOutfit(ids.map(id => entry(id, slotFor(noteOf(id) || plainNote(id))))), topOf, partOf), saved = savedLike(rows); return {rows, saved, lay: saved ? noteLay(saved) : {seed: seedOf(textOf(rows))}}; };
-  const styleLooks = {picture: (place, ids) => { const {rows, lay} = lookOf(ids); return flat(place, rows, lay); }, saved: ids => { const {rows, saved} = lookOf(ids); return !!saved || sending.has(textOf(rows)); }, save: ids => { const {rows, lay} = lookOf(ids); return saveLook(rows, lay); }};
+  // base = 바꿔 입기 전 옷들: 바꾼 옷만 그 자리에 놓이고 나머지 옷은 놓인 자리 그대로.
+  const swapLay = (ids, base) => { const now = lookOf(ids); if (now.saved || base === ids) return now; const was = lookOf(base); return {...now, lay: carryLay(was.lay, shownSlots(was.rows), shownSlots(now.rows))}; };
+  const styleLooks = {picture: (place, ids, base = ids) => { const {rows, lay} = swapLay(ids, base); return flat(place, rows, lay); }, saved: ids => { const {rows, saved} = lookOf(ids); return !!saved || sending.has(textOf(rows)); }, save: (ids, base = ids) => { const {rows, lay} = swapLay(ids, base); return saveLook(rows, lay); },
+    // 크게 보기(life-wardrobe-style-big.js): 그림에서 누른 옷, 옷 정보, 입은 그림이 있는 옷장인가, 바꿔 입을 후보(지금 입은 옷들과 내 옷 모두 — 제철 옷 먼저, 티셔츠 줄이면 기본 무지티도).
+    hit: (el, x, y) => flats.hit(el, x, y)?.id || '', infoOf, tall: () => S.notes.some(n => sheetFile(n, 'wear') && sheetFile(n, 'body')), pool: (ids, from) => {
+      const season = seasonOf(todayKey()), late = n => { const s = seasonsOf(n); return s.length && !s.includes(season) ? 1 : 0; }, of = n => ({id: n.id, slot: slotFor(n), part: partFor(n)}), at = id => of(noteOf(id) || plainNote(id));
+      return {wear: ids.map(at), all: [...items(false).sort((a, b) => late(a) - late(b)), ...(at(from).slot === 'tee' ? plainNotes(sleeveOf(ids) || (/가을|겨울/.test(season) ? LONG : HALF)) : [])].map(of)};
+    }};
 
   // 입은 옷 기록(life-wardrobe-shots.js)이 같이 쓰는 부품.
   const kit = {live, tapSlot, infoOf, slotFor, partOf, outfitOf, noteLay, setOutfit, syncSlots, flat, namesHtml: rows => wornOf(rows).map(nameHtml).join('')};
