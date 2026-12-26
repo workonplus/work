@@ -33,6 +33,7 @@ export const cellIdOf = key => `wce-${key}`.replace(/[^A-Za-z0-9_-]/g, '-');
 export const CELL = Object.freeze({
   saving:'저장하는 중…',
   saveFailed:'저장하지 못했어요. 잠시 뒤 다시 해 주세요.',
+  missed:'앞 칸은 저장하지 못했어요. 다시 써 주세요.',
 });
 
 // 저장을 한 줄로 세운다: run(fn) → 앞 것이 끝난 뒤 fn 을 돌리고 그 결과를 돌려준다(앞 것이 실패해도 이어서).
@@ -42,14 +43,21 @@ export function serial() {
 }
 
 // 저장을 기다리는 칸 글(줄 id → 바뀐 칸들). 화면 메모리뿐. add(id, patch) → 끝났을 때 부를 함수, over(id, row) → 기다리는 글을 얹은 보이는 줄.
+// 끝났을 때 부르는 함수에 true를 주면 '못 저장한 칸'으로 적는다. missed() = 줄 선 저장 가운데 못 저장한 칸이 남았나 — 뒤 칸이 저장돼도 실패 안내를 지우지 않게.
+// 그 칸이 다시 저장되거나, 기다리는 저장이 없을 때(안내를 본 뒤) 새로 고치면 비운다.
 export function pendingEdits() {
-  const waiting = new Map();
+  const waiting = new Map(), missed = new Set();
   return {
     add(id, patch) {
-      const list = waiting.get(id) ?? []; list.push(patch); waiting.set(id, list);
-      return () => { const at = list.indexOf(patch); if (at >= 0) list.splice(at, 1); if (!list.length && waiting.get(id) === list) waiting.delete(id); };
+      if (!waiting.size) missed.clear();
+      const cells = Object.keys(patch).map(k => `${id}|${k}`), list = waiting.get(id) ?? []; list.push(patch); waiting.set(id, list);
+      return (failed = false) => {
+        const at = list.indexOf(patch); if (at >= 0) list.splice(at, 1); if (!list.length && waiting.get(id) === list) waiting.delete(id);
+        for (const cell of cells) if (failed === true) missed.add(cell); else missed.delete(cell);
+      };
     },
     any:() => waiting.size > 0,
+    missed:() => missed.size > 0,
     over:(id, row) => (waiting.has(id) ? Object.assign({}, row, ...waiting.get(id)) : row),
   };
 }

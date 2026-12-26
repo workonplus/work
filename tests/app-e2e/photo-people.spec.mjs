@@ -145,6 +145,8 @@ test.describe('이름', () => {
 });
 
 // ---- ③-3 옮기기·이 사람 아님·합치기·대표 얼굴·삭제 ----
+// [사진] 보기의 폰 사진 한 장. 첫 칸은 잠깐 원드라이브 사진이었다가 폰 사진으로 바뀌므로(약 10ms) 첫 칸이 아니라 번호로 누른다.
+const phoneCell = (page, n = 1) => root(page).locator(`[data-photos-id="ph:${n}"]`);
 const cells = page => root(page).locator('[data-photos-open]'), bar = page => page.locator('[data-photos-act]');
 const inPerson = async (page, id, n) => { await people(page); await root(page).locator(`[data-pp-person="${id}"]`).tap(); await expect(cells(page)).toHaveCount(n); };
 const menu = async (page, id) => { await page.locator('[data-photos-head-more]').first().tap(); await page.locator(`[data-photos-pp-menu="${id}"]`).tap(); };
@@ -239,31 +241,31 @@ test.describe('크게 보기 할 일', () => {
     await page.goBack(); await expect(root(page).locator('[data-pp-person]')).toHaveCount(2);
   });
   test('[사진] 보기의 크게 보기에서도 보이고, 그 사람 사진으로 갔다가 뒤로 온다. 못 읽으면 줄만 없다', async ({page}) => {
-    const s = crowd(), state = await start(page, 412, s); await expect(cells(page).first()).toBeVisible(); const id = (await cells(page).first().getAttribute('data-photos-id')).replace(/\D/g, ''); s.faces.push({...s.faces[0], id: uid(3009), item_key: `ms:${id}`, box: [300, 300, 500, 500]});
-    await cells(page).first().tap(); await expect(tags(page)).toHaveText(['가온']); await act(page, 0, 'all'); await expect(viewer(page)).toHaveCount(0); await expect(view(page)).toHaveValue('people'); await expect(root(page).locator('.photos-pp-here')).toContainText('가온');
+    const s = crowd(), state = await start(page, 412, s); s.faces.push({...s.faces[0], id: uid(3009), item_key: 'ms:1', box: [300, 300, 500, 500]});
+    await phoneCell(page).tap(); await expect(tags(page)).toHaveText(['가온']); await act(page, 0, 'all'); await expect(viewer(page)).toHaveCount(0); await expect(view(page)).toHaveValue('people'); await expect(root(page).locator('.photos-pp-here')).toContainText('가온');
     await page.goBack(); await expect(root(page).locator('[data-pp-person]')).toHaveCount(2); expect(state.errors).toEqual([]);
   });
   test('사진마다 묻지 않는다: 서른 장을 넘겨도 얼굴 물음은 많아야 셋', async ({page}) => {
     const s = crowd(), phone = Array.from({length: 60}, (_, i) => ({id: String(700 + i), name: `IMG_${700 + i}.jpg`, day: '2026-09-01', taken_at: `2026-09-01T03:${String(59 - i).padStart(2, '0')}:00.000Z`, size_bytes: 10 + i, approx: false, kind: 'photo', width: 10, height: 10, duration_ms: null, screenshot: false, uploaded_at: '2026-09-01T03:00:00.000Z'}));
     for (const n of [705, 730]) s.faces.push({...s.faces[0], id: uid(3000 + n), item_key: `ms:${n}`, box: [300, 300, 500, 500]});
     const {state} = await phonePhotosFixture(page, {app: true, extra: {phone}, before: () => routePeople(page, s)}); await openPhotos(page, 412);
-    await expect(cells(page).first()).toBeVisible(); await cells(page).first().tap(); await expect(viewer(page)).toBeVisible(); await expect.poll(() => s.calls.filter(c => c === 'photo-faces').length).toBe(1);
+    await phoneCell(page).tap(); await expect(viewer(page)).toBeVisible(); await expect.poll(() => s.calls.filter(c => c === 'photo-faces').length).toBe(1);
     const count = page.locator('[data-diary-viewer-count]'), at = Number((await count.textContent()).split('/')[1]) - 60; // 맨 끝 60장이 더한 사진
     for (let i = 1; i <= at + 30; i++) { await page.keyboard.press('ArrowRight'); await expect(count).toHaveText(new RegExp(`^${i + 1} `)); if (i === at + 5) await expect(tags(page)).toHaveText(['가온']); if (i === at + 6) await expect(tags(page)).toHaveCount(0); }
     await expect(tags(page)).toHaveText(['가온']); expect(s.calls.filter(c => c === 'photo-faces').length).toBeLessThanOrEqual(3); expect(s.calls.filter(c => c === 'list')).toHaveLength(1); expect(state.errors).toEqual([]);
   });
   test('얼굴이 아직 하나도 없으면: 크게 보기에 줄이 없고, 사람 보기는 빈 글, 찾기는 지금처럼', async ({page}) => {
-    const s = peopleServer(), state = await start(page, 412, Object.assign(s, {people: [], faces: [], clusters: []})); await expect(cells(page).first()).toBeVisible(); await cells(page).first().tap(); await expect(viewer(page)).toBeVisible();
+    const s = peopleServer(), state = await start(page, 412, Object.assign(s, {people: [], faces: [], clusters: []})); await phoneCell(page).tap(); await expect(viewer(page)).toBeVisible();
     await expect.poll(() => s.calls.filter(c => c === 'photo-faces').length).toBe(1); await settle(page); await expect(page.locator('[data-diary-viewer-faces]')).toBeHidden(); await page.goBack(); await expect(viewer(page)).toHaveCount(0);
     await people(page); await expect(root(page)).toContainText('모인 사람이 없어요.'); await view(page).selectOption('all'); await expect(cells(page).first()).toBeVisible();
     const asked = page.waitForRequest(r => /rpc\/app_photo_find$/.test(new URL(r.url()).pathname)); await (await screenFind(page)).fill('바다'); await asked; await expect(root(page).locator('[data-photos-people-found]')).toHaveCount(0); expect(state.errors).toEqual([]);
   });
   test('일부만 모였을 때: 이름을 하나도 안 붙였어도 얼굴은 이름 없음으로 보이고, 얼굴 없는 사진에는 줄이 없다', async ({page}) => {
     const s = peopleServer(); Object.assign(s, {people: [], faces: s.faces.filter(f => f.state === 'cluster').slice(0, 1).map(f => ({...f, item_key: 'ms:1'}))}); const state = await start(page, 412, s);
-    await expect(cells(page).first()).toBeVisible(); await cells(page).first().tap(); await expect(tags(page)).toHaveText(['이름 없음']); await page.keyboard.press('ArrowRight'); await expect(tags(page)).toHaveCount(0); await expect(page.locator('[data-diary-viewer-faces]')).toBeHidden(); expect(state.errors).toEqual([]);
+    await phoneCell(page).tap(); await expect(tags(page)).toHaveText(['이름 없음']); await page.keyboard.press('ArrowRight'); await expect(tags(page)).toHaveCount(0); await expect(page.locator('[data-diary-viewer-faces]')).toBeHidden(); expect(state.errors).toEqual([]);
   });
   test('서버 허용이 없으면 얼굴 줄도 요청도 없다', async ({page}) => {
-    const s = crowd(); await start(page, 412, s, {features: []}); await cells(page).first().tap(); await expect(viewer(page)).toBeVisible(); await settle(page); await expect(page.locator('[data-diary-viewer-faces]')).toBeHidden(); expect(s.calls).toEqual([]);
+    const s = crowd(); await start(page, 412, s, {features: []}); await phoneCell(page).tap(); await expect(viewer(page)).toBeVisible(); await settle(page); await expect(page.locator('[data-diary-viewer-faces]')).toBeHidden(); expect(s.calls).toEqual([]);
   });
 });
 

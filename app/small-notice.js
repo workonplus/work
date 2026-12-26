@@ -25,6 +25,7 @@
 //       다시 한 일은 되돌리기 기록 맨 위로 돌아가(같은 undo·redo) 또 되돌릴 수 있다. 새 일(새 기록)이 올라오면 다시 실행 기록은 비운다.
 //       redo가 돌려주는 값은 undo와 같다(실패·다른 곳에서 바뀜이면 기록에 다시 올리지 않음). 글 쓰는 칸 안이면 그 칸의 다시 실행 그대로.
 //       undo·redo는 하나씩 차례로 돈다(앞 것이 끝나기 전 누른 키는 줄을 서서 끝난 뒤에) — 서버 저장 순서가 꼬이지 않게.
+//   (사) 방금 바뀐 줄을 알림이 가리면 안 될 때: keep:그 줄 요소 — 알림이 그 줄 바로 아래에 뜬다(화면을 굴린 뒤에 부른다).
 //   (라) 되돌리기 말고 다른 버튼: notify('정리함에 넣었어요',{actions:[{label:'메모 달기',run:({box,close})=>{…}}],undo,…}) — [되돌리기] 앞에 놓인다.
 //       run은 알림을 닫지 않는다(필요하면 close()). box 안을 작은 입력칸으로 바꿔도 되고, 초점이 안에 있는 동안은 사라지지 않는다(SHARE-바로넣기).
 import {placeAnchored,clearAnchored,keepInside,bottomInset,isWide,onViewportChange,followAnchor,usableAnchor,pressAnchor,dragByTitle} from './anchored-popup.js';
@@ -47,17 +48,18 @@ export function noticeText(text){return String(text??'').replace(/\s+/g,' ').tri
 export const NOTICE_AVOID='.ds-seg,.add-list-head',NOTICE_STRIP_GAP=4,NOTICE_ZONE=96;
 // 이슈 4925번: PC는 위쪽 글 칸(한 줄 입력 카드면 카드째)도 비켜 그 아래에 뜬다. 화면 반을 넘는 편집 칸은 비킬 자리가 없어 그대로.
 const NOTICE_FIELDS='textarea,select,[contenteditable="true"],input:not([type=checkbox],[type=radio],[type=file],[type=hidden],[type=range],[type=color],[type=button],[type=submit])',NOTICE_HEIGHT=40;
-function clearFields(win,scope,from,base,extra){
-  if(!win?.matchMedia?.('(min-width:761px)')?.matches)return extra;
+// keep = 알림을 띄운 쪽이 '이것은 가리지 말라'고 준 칸 하나(notify의 keep, 옷장에서 옮긴 줄). 폭과 상관없이 같은 계산으로 비킨다.
+function clearFields(win,scope,from,base,extra,keep){
+  const wide=win?.matchMedia?.('(min-width:761px)')?.matches;if(!wide&&!keep)return extra;
   const mid=win.innerWidth/2,half=(from?.getBoundingClientRect().width||520)/2,boxes=[];let to=extra;
-  for(const el of scope.querySelectorAll(NOTICE_FIELDS)){
-    const r=el.getBoundingClientRect(),card=el.closest('form')?.getBoundingClientRect(),box=card&&card.height<=120&&card.height>=r.height?card:r;
+  for(const el of [...(keep?[keep]:[]),...(wide?scope.querySelectorAll(NOTICE_FIELDS):[])]){
+    const r=el.getBoundingClientRect(),card=el!==keep&&el.closest('form')?.getBoundingClientRect(),box=card&&card.height<=120&&card.height>=r.height?card:r;
     if(r.width>1&&r.height>1&&!from?.contains(el)&&box.left<mid+half&&box.right>mid-half&&win.getComputedStyle(el).visibility!=='hidden')boxes.push(box);
   }
   for(const r of boxes.sort((a,b)=>a.top-b.top))if(r.top<base+to+NOTICE_HEIGHT&&r.bottom>base+to)to=r.bottom+NOTICE_STRIP_GAP-base;
   return base+to+NOTICE_HEIGHT<=win.innerHeight/2?to:extra;
 }
-export function syncNoticeTop(doc=globalThis.document,from=null){
+export function syncNoticeTop(doc=globalThis.document,from=null,keep=null){
   try{
     const root=doc?.documentElement;if(!root?.style||typeof doc.createElement!=='function'||!doc.body)return 0;
     root.style.setProperty('--kptu-notice-strip','0px');
@@ -72,7 +74,7 @@ export function syncNoticeTop(doc=globalThis.document,from=null){
       if(r.bottom<=base||r.top>=base+NOTICE_ZONE)continue; // 지금 알림 자리에 걸치거나 바로 밑에 붙은 줄만
       extra=Math.max(extra,r.bottom+NOTICE_STRIP_GAP-base);
     }
-    extra=clearFields(doc.defaultView,scope,from,base,extra);
+    extra=clearFields(doc.defaultView,scope,from,base,extra,keep);
     root.style.setProperty('--kptu-notice-strip',Math.ceil(extra)+'px');return extra;
   }catch{return 0}
 }
@@ -80,8 +82,8 @@ export function syncNoticeTop(doc=globalThis.document,from=null){
 // 올려 두는 동안 멈추는 시계: 마우스가 실제로 움직여 올라오거나(가만히 있는 커서 밑에 알림이 새로 떠도 멈추지 않음),
 // 손가락이 누르고 있거나, 초점이 안에 있으면 멈추고, 떠나면 ms를 처음부터 다시 잰다. box에서 떼어 낼 때 stop()을 부른다.
 // 되돌리기 알림·작은 알림은 글 부분이 아래 목록 누르기를 막지 않게(pointer-events:none) 버튼에서만 이 신호가 온다.
-export function holdTimer(box,ms,onDone){
-  syncNoticeTop(box?.ownerDocument,box);
+export function holdTimer(box,ms,onDone,keep=null){
+  syncNoticeTop(box?.ownerDocument,box,keep);
   let t=0,over=false,focus=false,stopped=false;const ac=new AbortController(),o={signal:ac.signal};
   const arm=()=>{clearTimeout(t);if(!stopped&&!over&&!focus)t=setTimeout(()=>{if(!stopped){stop();onDone()}},ms)};
   const stop=()=>{stopped=true;clearTimeout(t);ac.abort()};
@@ -261,7 +263,7 @@ if(typeof globalThis.addEventListener==='function'&&!globalThis.__kptuNoticeView
 // {undo:async()=>…, label, undoLabel, deleted, note, error, ms}. 반환: {close} — 화면이 먼저 알림을 거둘 때.
 // undo가 있으면 되돌리기 기록에도 올린다(record:false면 올리지 않음). label은 '되돌렸어요: …'에 쓰는 말(없으면 알림 글 첫 문장).
 // [되돌리기]를 누르든 Ctrl+Z든 undo는 한 번만 돌고, 끝나면 결과 한 줄(되돌렸어요/되돌리지 못했어요/다른 곳에서 바뀜)을 이 부품이 알린다.
-export function notify(text,{undo=null,redo=null,label='',undoLabel:buttonLabel='되돌리기',actions=[],note='',error=false,deleted=false,ms,record=true,entry:given=null,doc=globalThis.document}={}){
+export function notify(text,{undo=null,redo=null,label='',undoLabel:buttonLabel='되돌리기',actions=[],note='',error=false,deleted=false,ms,record=true,entry:given=null,keep=null,doc=globalThis.document}={}){
   const line=noticeText(text);if(!doc||!line)return {close(){}};
   const box=ensureHost(doc),token=++seq;clock?.stop();clock=null;noticeView=routerView();noticeAt=Date.now();
   const shared=doc.getElementById?.('toast');if(shared&&!shared.classList.contains('hidden')){toastClock?.stop();toastClock=null;shared.classList.add('hidden')}
@@ -285,7 +287,7 @@ export function notify(text,{undo=null,redo=null,label='',undoLabel:buttonLabel=
   if(note){const small=doc.createElement('small');small.className='kptu-notice-note';small.textContent=noticeText(note);box.append(small)}
   const x=doc.createElement('button');x.type='button';x.className='kptu-notice-close';x.setAttribute('aria-label','알림 닫기');x.textContent='✕';x.addEventListener('click',close,{once:true});box.append(x);
   box.hidden=false;
-  clock=holdTimer(box,noticeMs({error,undo:!!undo,deleted,ms}),close);
+  clock=holdTimer(box,noticeMs({error,undo:!!undo,deleted,ms}),close,keep);
   return {close,undoId}; // undoId = 되돌리기 기록 번호(거둘 때 dropUndo(undoId))
 }
 

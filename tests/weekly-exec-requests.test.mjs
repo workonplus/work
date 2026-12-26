@@ -234,3 +234,11 @@ test('저장 차례: 앞 것이 실패해도 다음 것이 이어지고 순서�
   const a = run(async () => { seen.push('a'); throw new Error('x'); }), b = run(async () => { seen.push('b'); return 2; });
   await assert.rejects(a); assert.equal(await b, 2); assert.deepEqual(seen, ['a', 'b']);
 });
+
+test('못 저장한 칸: 줄 선 다른 칸이 저장돼도 남고, 그 칸이 저장되거나 기다리는 저장 없이 새로 고치면 비운다', () => {
+  const p = pendingEdits(), a = p.add('r1', {title:'둘'}), b = p.add('r1', {note:'글'});
+  a(true); b(); assert.equal(p.missed(), true);
+  const c = p.add('r2', {note:'새 글'}); assert.equal(p.missed(), false); // 안내를 본 뒤 새로 고침
+  const d = p.add('r2', {note:'다시'}); c(true); assert.equal(p.missed(), true);
+  d(); assert.equal(p.missed(), false); // 같은 칸이 이어서 저장됨
+});
