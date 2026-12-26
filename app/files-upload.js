@@ -147,14 +147,16 @@ export function createUploads(cx) {
       }
     }
   }
-  // 여는 요청의 답을 못 받음: 서버 작업표에 방금 이 파일로 열린(이 탭이 모르는) 기기 줄이 있으면 그것을 잇는다 — 줄·0바이트 파일이 두 벌 생기지 않게.
-  // 다 끝난 줄은 0바이트 파일일 때만 잇는다: 여는 답에서 바로 끝날 수 있는 것은 0바이트뿐이라, 내용이 있는 파일의 끝난 줄은 예전에 올린 다른 것이다(이으면 올리지 않고 '보냄', 옮기기면 원본까지 치운다).
+  // 여는 요청의 답을 못 받음: 0바이트 파일만 서버 작업표에서 방금 만들어졌는지 찾는다(서버가 여는 때 바로 만들므로 다시 열면 두 벌이 된다).
+  //   그 밖의 파일은 찾아 잇지 않고 새로 연다 — 같은 이름·크기의 남의 줄(다른 탭·앞서 올린 것)을 이번 것으로 잘못 세면 올리지 않은 파일이 '보냄'이 되고
+  //   옮기기는 원본까지 치운다. 여는 데 그친 줄에는 바이트가 없어 파일이 두 벌 되지 않고, 서버가 소식 없는 줄로 끝낸다.
   async function foundOpen(item) {
+    if (Number(item.src.size) !== 0) return null;
     let d;
     try { d = await cx.edge('job_list'); } catch { return null; }
     const j = (Array.isArray(d?.jobs) ? d.jobs : []).find(x => x?.origin === 'device' && !here.has(x.id) && x.name === item.src.name && Number(x.size_bytes) === Number(item.src.size)
-      && x.dest_source === item.dest.source && (x.dest_parent || null) === item.dest.parent && (['queued', 'running', 'paused'].includes(x.status) || (x.status === 'done' && Number(item.src.size) === 0))
-      && Math.abs(Date.now() - Date.parse(x.created_at || '')) < 10 * 60 * 1000);
+      && x.dest_source === item.dest.source && (x.dest_parent || null) === item.dest.parent && x.status === 'done'
+      && Math.abs(Date.now() - Date.parse(x.created_at || '')) < 2 * 60 * 1000);
     return j ? {job: j} : null;
   }
   // 줄 하나 열기: 서버가 작업표 줄(기기 줄)과 이어 올리기 자리를 연다. 답: 'open'(id 있음, 0바이트면 made) · 'gone'(줄에서 빠짐) · 던짐.

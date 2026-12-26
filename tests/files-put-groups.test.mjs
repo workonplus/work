@@ -143,6 +143,17 @@ test('폴더째 옮기기: 일부 묶음을 앱이 거절·그만두기·앱이 
   assert.deepEqual(cs.take(g), []);
 });
 
+test('앱이 올린 수를 적게 답하면(실패 0) 원본은 그대로이고, 옮겼다고 하지 않는다', async () => {
+  for (const n of [200, 201]) {
+    const a = app(), gs = groupsOn(a), {group} = await gs.start({mode: 'move', tree: true, chunks: chunksOf(n)});
+    await runAll({note: j => gs.note({...j, done: j.done - (j.total === 200 ? 1 : 0)})}, {...a, end: a.end});
+    assert.deepEqual(gs.take(group), []);
+    const t = putDoneText(gs.view(group));
+    assert.equal(t.text, `클라우드로 파일 ${n}개 중 1개를 올리지 못했어요`);
+    assert.match(t.note, /폰 원본은 모두 그대로 두었어요/);
+  }
+});
+
 test('멈춘 묶음이 있으면 더 맡기지 않고, 앱이 이어 올리면 다음을 맡긴다', async () => {
   const a = app(), gs = groupsOn(a), {group} = await gs.start({mode: 'copy', tree: true, chunks: chunksOf(2500)});
   const first = a.jobs.at(-1), second = a.jobs.at(-2);

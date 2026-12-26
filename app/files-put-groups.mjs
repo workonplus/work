@@ -107,8 +107,10 @@ export function createPutGroups({put, puts, seen, ready = async () => true, aliv
     view(g) {
       const m = putMerge([...g.ids.keys()].map(id => known(g, id)).filter(Boolean)) || {id: '', done: 0, failed: 0, sent: 0, reason: '', first: '', dirs: [], sids: []};
       const st = this.state(g);
-      const failed = m.failed + g.dropped;
-      return {...m, failed, first: m.first || (g.dropped ? 'cancelled' : ''), mode: g.mode, whole: g.tree && g.mode === 'move', total: g.total, size: g.size, left: g.total - m.done - failed, rest: restOf(g), state: st === 'blocked' ? 'stopped' : st};
+      // 모두 끝났는데 올린 수가 맡긴 수보다 적으면 모자란 만큼은 못 올린 것이다(올렸는지 확인되지 않음 — 원본을 두고 그렇게 알린다).
+      const short = st === 'done' ? Math.max(0, g.total - m.done - m.failed - g.dropped) : 0;
+      const failed = m.failed + g.dropped + short;
+      return {...m, failed, first: m.first || (g.dropped ? 'cancelled' : short ? 'unknown' : ''), mode: g.mode, whole: g.tree && g.mode === 'move', total: g.total, size: g.size, left: g.total - m.done - failed, rest: restOf(g), state: st === 'blocked' ? 'stopped' : st};
     },
     // 지금 휴지통으로 보낼 폰 원본 경로(한 번만 준다).
     //   폴더째: 모든 묶음이 끝났고 하나도 빠짐없이 올렸을 때만 전부, 아니면 하나도 없음. 낱개 옮기기: 앱이 '올렸다'고 알려 준 파일만(묶음마다).
