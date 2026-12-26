@@ -40,6 +40,7 @@ async function start(page, width, {app = true, features = ['photo_people'], old 
 }
 const viewer = page => page.locator('[data-diary-viewer]'), menu = page => page.locator('#photoBarMenu'), sheet = page => page.locator('#photoTextSheet'), box = page => sheet(page).locator('[data-ptx-text]');
 const copy = page => sheet(page).locator('[data-ptx-copy]'), toNote = page => sheet(page).locator('[data-ptx-note]');
+const settled = page => sheet(page).evaluate(e => Promise.all(e.getAnimations().map(x => x.finished.catch(() => {})))); // 판이 다 올라온 뒤에 잰다
 const cell = (page, id) => page.locator(`#photosRoot [data-photos-id$="${id}"]`).first();
 const view = async (page, id) => { await expect(cell(page, id)).toBeVisible(); await cell(page, id).click(); await expect(viewer(page)).toBeVisible(); };
 const openMenu = async page => { await viewer(page).locator('[data-strip-act="more"]').click(); await expect(menu(page).locator('button').first()).toBeVisible(); };
@@ -51,7 +52,7 @@ for (const [name, width] of [['폰 412', 412], ['접은 폴드 344', 344], ['펼
   test('메뉴 맨 위 한 줄 → 글이 줄바꿈 그대로, 사진은 번호만 앱에. 뒤로가기는 판만 닫고 크게 보기는 그대로', async ({page}) => {
     const {state, calls} = await start(page, width); await view(page, 'ph:1');
     await openMenu(page); const rows = menu(page).locator('button'); await expect(rows.first()).toHaveText('글자 꺼내기'); expect(await rows.count()).toBeLessThanOrEqual(8); await shot(page, `text-menu-${width}`);
-    await rows.first().click(); await expect(box(page)).toHaveText(LINES, {useInnerText: true}); await expect(copy(page)).toBeEnabled(); await expect(toNote(page)).toBeEnabled(); await shot(page, `text-sheet-${width}`);
+    await rows.first().click(); await expect(box(page)).toHaveText(LINES, {useInnerText: true}); await expect(copy(page)).toBeEnabled(); await expect(toNote(page)).toBeEnabled(); await settled(page); await shot(page, `text-sheet-${width}`);
     expect(await page.evaluate(() => window.__asks)).toEqual([{n: 1, kind: 'id', what: '1'}]); expect(calls.out.filter(x => /가짜 안내문|가상회관/.test(x))).toEqual([]);
     const fits = await sheet(page).evaluate(e => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && document.documentElement.scrollWidth <= document.documentElement.clientWidth; }); expect(fits).toBe(true);
     await page.goBack(); await expect(sheet(page)).toHaveCount(0); await expect(viewer(page)).toBeVisible(); await page.goBack(); await expect(viewer(page)).toHaveCount(0); expect(state.errors).toEqual([]);
@@ -61,7 +62,7 @@ test.describe('폰 412 할 일', () => {
   test.use({userAgent: ANDROID, viewport: {width: 412, height: 860}, hasTouch: true, isMobile: true, timezoneId: 'Asia/Seoul', permissions: ['clipboard-read', 'clipboard-write']});
   test('읽는 동안 자리가 다 있고 단추는 흐리다. 글이 와도 판 높이가 그대로', async ({page}) => {
     const {state} = await start(page, 412, {answer: null}); await view(page, 'ph:1'); await pull(page);
-    await expect(box(page)).toHaveText('글자 읽는 중…'); await expect(copy(page)).toBeDisabled(); await expect(toNote(page)).toBeDisabled(); await page.waitForTimeout(250); const h = (await sheet(page).boundingBox()).height;
+    await expect(box(page).locator('[data-wait]')).toHaveCount(1); await expect(copy(page)).toBeDisabled(); await expect(toNote(page)).toBeDisabled(); await settled(page); const h = (await sheet(page).boundingBox()).height;
     await page.evaluate(t => window.__tell(1, {text: t}), LINES); await expect(box(page)).toHaveText(LINES, {useInnerText: true}); expect((await sheet(page).boundingBox()).height).toBe(h); expect(state.errors).toEqual([]);
   });
   test('[복사]는 읽은 글 그대로', async ({page}) => {
@@ -82,7 +83,7 @@ test.describe('폰 412 할 일', () => {
   });
   test('글이 없으면 한 줄, 못 읽으면 까닭과 [다시]', async ({page}) => {
     await start(page, 412, {answer: {text: ''}}); await view(page, 'ph:1'); await pull(page); await expect(box(page)).toHaveText('읽을 글자가 없어요'); await expect(copy(page)).toBeDisabled(); await sheet(page).locator('[data-ptx-close]').click(); await expect(sheet(page)).toHaveCount(0);
-    await page.evaluate(() => { window.__text = () => ({ok: false, error: 'none'}); }); await pull(page); await expect(box(page)).toContainText('글자를 읽지 못했어요 · 이 폰에서 사진을 찾지 못했어요.'); await shot(page, 'text-fail-412');
+    await page.evaluate(() => { window.__text = () => ({ok: false, error: 'none'}); }); await pull(page); await expect(box(page)).toContainText('글자를 읽지 못했어요 · 이 폰에서 사진을 찾지 못함'); await settled(page); await shot(page, 'text-fail-412');
     await page.evaluate(() => { window.__text = () => ({text: '다시 읽은 가짜 글'}); }); await sheet(page).getByRole('button', {name: '다시', exact: true}).click(); await expect(box(page)).toHaveText('다시 읽은 가짜 글'); await expect(copy(page)).toBeEnabled();
   });
   test('폰에 없는 사진(원드라이브)은 화면이 받은 그림을 앱에 넘긴다', async ({page}) => {
@@ -90,7 +91,7 @@ test.describe('폰 412 할 일', () => {
   });
   test('긴 글은 판이 화면을 넘지 않고 판 안에서 밀린다', async ({page}) => {
     await start(page, 412, {answer: {text: Array.from({length: 120}, (_, i) => `가짜 줄 ${i + 1}`).join('\n')}}); await view(page, 'ph:1'); await pull(page); await expect(box(page)).toContainText('가짜 줄 120');
-    const r = await sheet(page).evaluate(e => ({top: e.getBoundingClientRect().top, more: e.scrollHeight > e.clientHeight})); expect(r.top).toBeGreaterThanOrEqual(0); expect(r.more).toBe(true); await page.waitForTimeout(250); await expect(toNote(page)).toBeInViewport(); await expect(copy(page)).toBeInViewport(); // 밀지 않아도 단추가 보인다
+    const r = await sheet(page).evaluate(e => ({top: e.getBoundingClientRect().top, more: e.scrollHeight > e.clientHeight})); expect(r.top).toBeGreaterThanOrEqual(0); expect(r.more).toBe(true); await settled(page); await expect(toNote(page)).toBeInViewport(); await expect(copy(page)).toBeInViewport(); // 밀지 않아도 단추가 보인다
     await shot(page, 'text-long-412');
   });
   for (const [why, opts] of [['옛 앱', {old: true}], ['서버 허용이 없는 작업공간', {features: []}]]) test(`${why}이면 메뉴 줄이 없다`, async ({page}) => {

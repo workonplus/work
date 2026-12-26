@@ -13,6 +13,7 @@ const staticRule=(section.match(/body\.kptu-mobile-keyboard :is\(([^)]*(?:\([^)]
 
 // 숨김 목록 밖에 두는 것과 그 까닭(셀렉터 앞부분으로 찾음).
 const exempt=[
+ ['.ptx-sheet .ptr-foot','사진 속 글자 판(photo-text.js)의 [복사]·[노트로] 줄 — 판 안에 쓰는 칸이 없어 자판이 열리지 않는다'],
  ['.modal','팝업 창 바탕(칸이 그 안에 있음). 자판 위에서 끝나게 bottom만 맞춘다'],
  ['.modal-action-footer','팝업 아래 버튼 줄: 자판이 열리면 data-keyboard-open으로 제자리 흐름(base-ui.css)'],
  ['#profileView .tgc-actions','보낼 글 확인 단추 줄: 자기 칸(.tgc) 안에서만 붙고 그 칸에는 쓰는 칸이 없다(입력칸은 그 아래라 덮지 않음)'],

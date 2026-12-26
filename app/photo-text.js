@@ -5,6 +5,7 @@ import {openBottomSheet, closeBottomSheet} from './bottom-sheet.js';
 import {notify} from './small-notice.js';
 import {copyText} from './copy-text.js';
 import {ownerScope} from './journal-data.js';
+import {waitHtml, failHtml, emptyHtml} from './wait-state.js';
 import {TEXT_WORD as W, textWhy} from './photo-text-model.mjs';
 
 const ID = 'photoTextSheet';
@@ -14,24 +15,20 @@ let openedAt = '', saving = false;
 export function openPhotoText(trigger, {rt = window.KPTURuntime, read, fileOf, leave = () => {}}) {
   openedAt = window.KPTURouter?.current || '';
   const scope = ownerScope(rt); let text = '', run = 0;
-  // 자리는 처음부터 다 있다(머리 · 글 칸 · 아래 두 단추). 읽는 동안에는 글 칸에 한 줄, 단추는 흐리게.
+  // 자리는 처음부터 다 있다(머리 · 글 칸 · 아래 두 단추). 읽는 동안에는 글 칸에 공용 기다림 줄, 단추는 흐리게.
   const html = `<div class="bottom-sheet-head ptr-head"><b>${W.title}</b><button type="button" class="icon-btn" data-ptx-close aria-label="닫기">✕</button></div>`
-    + '<div class="ptx-text" data-ptx-text role="status"></div>'
+    + '<div class="ptx-text" data-ptx-text></div>'
     + `<div class="ptr-foot"><button type="button" class="secondary" data-ptx-copy disabled>${W.copy}</button><button type="button" class="secondary" data-ptx-note disabled>${W.note}</button></div>`;
   const sheet = openBottomSheet({id: ID, className: 'ptx-sheet', label: W.title, html, trigger, host: document.querySelector('#appView') || document.body, onClick: click});
   const q = s => sheet.panel.querySelector(s), box = q('[data-ptx-text]'), live = () => sheet.panel.isConnected && scope === ownerScope(rt);
-  const say = (line, why = '') => { box.dataset.state = 'say'; box.textContent = why ? `${line} · ${why}` : line; };
   async function load() {
-    const mine = ++run; say(W.wait); text = '';
+    const mine = ++run; box.innerHTML = waitHtml({rows: 4, h: 20}); text = '';
     let got; try { got = await read(); } catch { got = null; }
     if (mine !== run || !live()) return;
-    if (!got?.ok) {
-      say(W.fail, textWhy(got?.error));
-      const again = Object.assign(document.createElement('button'), {type: 'button', className: 'row-act', textContent: W.retry}); again.dataset.ptxRetry = ''; box.append(' ', again); return;
-    }
+    if (!got?.ok) { box.innerHTML = failHtml({text: W.fail, reason: textWhy(got?.error), retry: 'data-ptx-retry'}); return; }
     text = got.text.trim();
-    if (!text) { say(W.none); return; }
-    box.dataset.state = 'text'; box.removeAttribute('role'); box.textContent = text; // 글자로만 그린다(사진 속 글은 외부 입력)
+    if (!text) { box.innerHTML = emptyHtml('읽을 글자가 없어요'); return; }
+    box.textContent = text; // 글자로만 그린다(사진 속 글은 외부 입력)
     for (const b of sheet.panel.querySelectorAll('.ptr-foot button')) b.disabled = false;
   }
   function click(b) {

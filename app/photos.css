@@ -444,7 +444,6 @@
 
 /* PHOTO-더하기 ⑤ [글자 꺼내기] 판(photo-text.js): 글 칸 높이는 미리 잡는다(읽은 글이 와도 판이 출렁이지 않게). 글은 꾹 눌러 일부만 고를 수 있다. */
 .ptx-text{ min-height:30dvh; padding:var(--ds-gap-bar) 0; color:var(--kptu-ink); font-size:var(--ds-text-row); line-height:1.6; white-space:pre-wrap; overflow-wrap:anywhere; -webkit-user-select:text; user-select:text; }
-.ptx-text[data-state="say"]{ color:var(--kptu-muted); }
 .ptx-sheet .ptr-foot{ position:sticky; bottom:0; background:var(--kptu-surface); } /* 긴 글을 미는 동안에도 두 단추가 보인다 */
 /* PHOTO-더하기 P7 [업무 기록에 넣기…] 판(photo-to-record.js, 요청 4180번 ①-7): 머리 → '조직 기록 | 사업 보고' → ＋ 새로 쓰기(맨 위 고정) → 찾기 → 그 무렵 줄.
    줄은 테두리 없는 글자 줄, 목록 칸 높이는 미리 잡는다(늦게 온 목록이 위 줄을 밀지 않게). 크기·글자는 기준값만. */
