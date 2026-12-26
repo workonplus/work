@@ -9,7 +9,7 @@ const at = clock => `${DAY}T${clock}:00+09:00`;
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', 'base64');
 
 test('날짜 하나 펼치기 자료: 그날 것만 모이고, 자리 크기가 사진 정보보다 먼저 온다', async ({page}) => {
-  const writes = [], reads = [];
+  const writes = [], reads = [], talk = [];
   await openHome(page);
   const get = (path, answer) => page.route(u => u.origin === SB && u.pathname === path, r => {
     if (r.request().method() !== 'GET') { writes.push(r.request().url()); return r.fulfill({status:500, json:{}}); }
@@ -26,6 +26,7 @@ test('날짜 하나 펼치기 자료: 그날 것만 모이고, 자리 크기가 
     if (kind === 'eq.note') return q.get('record_kind') === 'is.null' ? [{id:'n1', title:'가상 노트', raw_text:'', occurred_at:at('16:00'), metadata:{}}] : [];
     return [];
   });
+  await page.route(u => u.origin === SB && u.pathname === '/rest/v1/rpc/app_day_lines', r => { talk.push(r.request().postDataJSON()); return r.fulfill({json:{lines:[{kind:'call', ref:'c1', sub:null, at:at('15:00'), title:'가상 통화', more:''}, {kind:'ledger', ref:'L1', at:null, title:'가상 원장'}]}}); });
   await get('/rest/v1/app_meetings', () => [{id:'m1', title:'가상 회의', meeting_at:at('14:00'), transcript_text:'가상 결과'}]);
   await get('/rest/v1/app_suborganizations', () => [{id:'org1', name:'가상지부', active:true}]);
   await get('/rest/v1/app_suborganization_assignees', () => []);
@@ -54,10 +55,11 @@ test('날짜 하나 펼치기 자료: 그날 것만 모이고, 자리 크기가 
   expect(got.day.diary).toEqual({id:'d1', lines:['가상 하루 첫 줄', '둘째 줄']});
   expect(got.day.records.map(r => [r.time, r.label, r.title])).toEqual([
     ['', '사업', '가상 사업 줄'], ['', '조직', '가상지부 · 가상 현장 방문'],
-    ['09:00', '잊지 말기', '가상 업데이트'], ['10:00', '일정', '가상 일정'], ['14:00', '회의', '가상 회의'], ['16:00', '노트', '가상 노트'],
+    ['09:00', '잊지 말기', '가상 업데이트'], ['10:00', '일정', '가상 일정'], ['14:00', '회의', '가상 회의'], ['15:00', '통화', '가상 통화'], ['16:00', '노트', '가상 노트'],
   ]);
   expect(got.day.photos.map(p => p.ref)).toEqual(['od:od1', 'att:d1:a1']); // 별표 먼저(요청 4878)
-  expect(got.size).toEqual({diaryLines:2, records:6, photos:2});
+  expect(got.size).toEqual({diaryLines:2, records:6, photos:2, talk:1});
+  expect(talk).toEqual([{p_day:DAY, p_kinds:['call', 'telegram']}]); // 원장은 묻지도 보이지도 않는다
   // 좁힌 읽기: 업데이트·노트는 그날(서울) 범위만 묻는다
   expect(reads.filter(u => /app_notes\?.*kind=eq\.(basket|note)&.*occurred_at=gte\.2026-10-04T15/.test(decodeURIComponent(u))).length).toBeGreaterThanOrEqual(2);
   expect(writes).toEqual([]);

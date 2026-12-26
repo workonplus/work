@@ -38,15 +38,13 @@ for (const [width, height] of [[1280, 900], [880, 1000], [412, 900], [344, 800]]
     expect(seen.errors).toEqual([]);
   });
 
-  test('쓰던 답이 있어도 그대로, 다른 기기에서 제목이 바뀌었으면 새 제목으로 그리고 펼친 날과 답은 남는다', async ({page}) => {
+  test('다른 기기에서 제목이 바뀌었으면 새 제목으로 그리고 펼친 날은 남는다', async ({page}) => {
     const {seen, state} = await openReviewHome(page, {query:'?view=review&rp=month.2026-12-01'});
-    await ready(page); await view(page).locator('[data-rr-answer]').first().click();
-    const answer = view(page).locator('.rr-answer-form textarea'); await answer.fill('가상 답 쓰는 중');
+    await ready(page);
     await view(page).locator(`[data-rr-day="${D13}"]`).click(); await expect(view(page).locator('.rr-line').first()).toBeVisible();
     await mark(page);
     await (await leaveAndReturn(page))();
     expect(await same(page)).toEqual([true, true, true, true, true]);
-    await expect(answer).toHaveValue('가상 답 쓰는 중');
     await (await leaveAndReturn(page, {before:async () => {
       const note = state.notes.find(n => n.metadata.review.kind === 'month');
       note.metadata = {...note.metadata, review:{...note.metadata.review, report:{...note.metadata.review.report, edits:{...note.metadata.review.report.edits, title:'다른 기기의 가상 제목'}}}};
@@ -54,7 +52,6 @@ for (const [width, height] of [[1280, 900], [880, 1000], [412, 900], [344, 800]]
     }}))();
     await expect(view(page).locator('[data-rr-edit="title"]')).toHaveText('다른 기기의 가상 제목');
     await expect(view(page).locator('[data-rr-day-panel]')).toHaveAttribute('data-rr-day-panel', D13);
-    await expect(answer).toHaveValue('가상 답 쓰는 중');
     expect(seen.errors).toEqual([]);
   });
 

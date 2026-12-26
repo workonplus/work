@@ -56,24 +56,11 @@ test('사진 고르기(요청 4844번): 아직 읽지 않은 사진은 같은 �
   assert.equal(got.hero.ref, att('seen')); assert.equal(got.cover['2026-12-08'], att('guess'));
   assert.equal(R.pickPhotos({items:[ph('06', 'beer', {kind:'food'}), ph('08', 'guess', {unsure:true})]}).hero.ref, att('guess'), '음식보다는 앞');
 });
-test('먹은 것: 다른 날·다른 음식 넷까지 날짜 차례, 앞날·사진 없는 줄은 뺀다', () => {
-  const m = (d, n, name) => ({day:`2026-12-${d}`, ref:att(n), name});
-  const got = R.pickFoods([m('01', 'a', '국수'), m('01', 'b', '죽'), m('03', 'c', '국수'), m('05', 'd', '김밥'), m('08', 'e', '우동'), m('25', 'f', '떡'), {day:'2026-12-06', ref:'', name:'빵'}], {from:period.from, to:period.to, today:'2026-12-19'});
-  assert.deepEqual(got.map(f => f.name), ['국수', '죽', '김밥', '우동']);
-});
-test('경기: 우리 점수 먼저, 그 달 끝난 경기만, 제목은 센 것만', () => {
-  const g = (date, home, away, homeScore, awayScore, o = {}) => ({date, home, away, homeScore, awayScore, ...o});
-  const got = R.pickGames([g('2026-12-13', '아스날', '가상 타운', 3, 2), g('2026-12-06', '가상 유나이티드', '아스날', 2, 0, {nextWatch:['12월 14일 새벽(한국 시간) 가상 타운 홈 경기']}), g('2026-11-28', '아스날', '지난달', 1, 0), g('2026-12-21', '아스날', '앞날', 0, 0), g('2026-12-15', '아스날', '예정', 0, 0, {upcoming:true})], {from:period.from, to:period.to, today:'2026-12-19'});
-  assert.deepEqual(got.map(x => `${x.day.slice(8)} ${x.score} ${x.res}`), ['06 0:2 loss', '14 3:2 win']);
-  assert.equal(R.gamesTitle(got), '아스날 1승 1패');
-});
-
-test('경기 21: 새벽 경기는 한국 날짜로(자료에 적힌 한국 시간 → 평일 저녁은 이튿날), 예정 줄은 그대로', () => {
-  const g = (date, home, o = {}) => ({date, home, away:'아스날', homeScore:0, awayScore:1, ...o}), all = [g('2026-11-29', '나상', {nextWatch:['12월 7일 새벽(한국 시간) 가상 유나이티드 원정에서 이기는지.', '12월 13일 밤(한국 시간) 다상 홈 경기']})];
-  assert.equal(R.kstDay(g('2026-12-06', '가상 유나이티드'), all), '2026-12-07'); assert.equal(R.kstDay(g('2026-12-13', '다상 시티'), all), '2026-12-13');
-  assert.equal(R.kstDay(g('2026-12-09', '라상')), '2026-12-10', '수요일 저녁'); assert.equal(R.kstDay(g('2026-12-12', '라상')), '2026-12-12', '토요일은 모르면 그대로');
-  assert.equal(R.kstDay({...g('2026-12-21', '라상'), upcoming:true}), '2026-12-21');
-  assert.deepEqual(R.pickGames([g('2026-12-31', '라상'), g('2026-11-30', '마상')], {from:period.from, to:period.to, today:'2026-12-31'}).map(x => x.day), ['2026-12-01']);
+test('그날 사진(2026-12-27): 보고서에 사진 없는 날은 하루 기록 달력과 같은 사진, 정한 대표가 먼저, 여기서 바꾸거나 뺀 날은 그대로', () => {
+  const base = {cover:{'2026-12-05':att('ai'), '2026-12-06':att('ai6')}, edits:{'p:d:2026-12-08':'', 'p:d:2026-12-06':{ref:att('ai6'), day:'2026-12-06', cap:''}}};
+  const got = R.withDayPhotos(base, {picks:{'2026-12-05':'od:pick', '2026-12-06':'od:other'}, autos:{'2026-12-05':'od:auto', '2026-12-07':'od:seven', '2026-12-08':'od:eight', '2026-12-09':'http://x'}});
+  assert.deepEqual(got.cover, {'2026-12-05':'od:pick', '2026-12-06':att('ai6'), '2026-12-07':'od:seven'});
+  assert.equal(R.withDayPhotos(null, {}), null);
 });
 
 // ---- 글 안 사진·무엇을 찍은 사진인지·설명(요청 #4182 고치기 1~4·22) ----
@@ -105,10 +92,8 @@ test('사진 3: 설명은 바로 앞뒤 문단에서(사진과 맞는 쪽 먼저
   assert.equal(P.captionOf({before:'어머니 병원 검사 날.', after:''}), ''); assert.equal(P.captionOf(null), ''); assert.ok([...P.captionOf({before:'아주 긴 문장을 '.repeat(8), after:''})].length <= P.CAP_MAX + 1);
   const r = R.buildReport({period, answer, photos:[ph('11', 'x', {kind:'view'})]}); assert.equal(r.hero.cap, '');
 });
-test('사진 4: 하루 기록의 음식 사진도 먹은 것에 — 이름은 찾는 말·앞뒤 글, 모르면 날짜만', () => {
+test('사진 4: 음식 사진 이름은 찾는 말·앞뒤 글에서, 모르면 비운다', () => {
   assert.equal(P.foodLabel([word('맥주잔', 'object')]), '맥주'); assert.equal(P.foodLabel([word('음식', 'food')], '점심은 파스타'), '파스타'); assert.equal(P.foodLabel([word('음식', 'food')], '맛있었다'), '');
-  const r = R.buildReport({period, answer, photos:[ph('05', 'sea', {kind:'view'}), ph('08', 'pasta', {kind:'food', food:'파스타'}), ph('09', 'some', {kind:'food'}), ph('10', 'meal', {kind:'food'})], meals:[{day:'2026-12-10', ref:att('meal'), name:'죽'}]});
-  assert.deepEqual(r.foods.map(f => [f.day.slice(8), f.name]), [['08', '파스타'], ['09', ''], ['10', '죽']]);
 });
 test('사진 22: [다른 사진] 목록은 영수증·갈무리를 뒤로, 차례는 그대로', () => {
   const r = R.buildReport({period, answer, photos:[ph('05', 'r', {paper:true}), ph('06', 'a'), ph('07', 's', {shot:true}), ph('08', 'b')]});
@@ -140,7 +125,7 @@ test('저장 모양: 만든 것은 다시 읽어도 같고, 모르는 칸·틀�
   assert.deepEqual(R.cleanReport(JSON.parse(JSON.stringify(report)), period), report);
   assert.deepEqual(report.titles, ['쉬고 합의한 달', '합의의 달']); assert.equal(report.themes[0].body[1].photo.cap, '꽃집 앞', '사진 설명은 그 사진에 붙은 말');
   const bad = R.cleanReport({...report, evil:1, themes:[{id:'a b', body:[{t:'text', text:'x'}]}, {id:'t-c', title:'x', body:[{t:'photo', photo:{ref:'http://x', day:'2026-12-05'}}]}], hero:{day:'2026-12-05', ref:'javascript:1'}, cover:{'2026-12-05':'http://x', '2027-01-01':att('p')}, games:[{day:'2026-12-05', score:'x', res:'win'}]}, period);
-  assert.equal(bad.evil, undefined); assert.deepEqual(bad.themes, []); assert.equal(bad.hero, null); assert.deepEqual(bad.cover, {}); assert.deepEqual(bad.games, []);
+  assert.equal(bad.evil, undefined); assert.deepEqual(bad.themes, []); assert.equal(bad.hero, null); assert.deepEqual(bad.cover, {});
   for (const v of [null, {}, {v:9}, 'x']) assert.equal(R.cleanReport(v, period), null);
 });
 test('AI를 못 쓰면 덩어리 대신 까닭만 남고, 규칙으로 채운 달력 칸·사진은 그대로', () => {
@@ -266,16 +251,11 @@ test('고친 사진: 바꾼 사진·뺀 자리를 지킨다, 모르는 자리·�
   assert.deepEqual(shown.hero, pic); assert.equal(shown.cover['2026-12-05'], undefined);
   assert.deepEqual(R.cleanEdits({'p:hero':{ref:'http://x', day:'2026-12-09'}, 'p:d:2027-01-05':'', 'd:2026-11-01:t':'밖', 'w:2026-12-06:7':'x', __proto__x:'y', title:3, 'a:':'z'}, period), {});
 });
-test('물음의 답: 보고서에 남고, 노트 본문에도 들어가며, 사람이 덧붙인 글로 세지 않는다', () => {
-  const r = put(report, 'a:다 나았나요?', '다 나았다.'), shown = R.applyEdits(r, period);
-  assert.equal(shown.asks[0].answer, '다 나았다.');
-  const out = R.reportDoc(r, [], period), note = {doc:out.doc, metadata:{review:M.buildReviewMeta({kind:'month', from:'2026-12-01', to:'2026-12-31', blocks:out.blocks})}};
-  assert.ok(M.docContent(out.doc).some(n => M.nodeText(n) === '다 나았나요? 다 나았다.')); assert.deepEqual(R.humanNodes(note), []);
-});
-test('주: 이레 달력, 먹은 것·경기는 넣지 않는다', () => {
+test('주: 이레 달력, 마디·먹은 것·경기·빠진 것 칸은 없다(2026-12-27 사용자 결정)', () => {
   const week = M.reviewPeriod('week', '2026-12-09');
-  const r = R.buildReport({period:week, answer, photos:[ph('09', 'a')], meals:[{day:'2026-12-09', ref:att('m'), name:'국수'}], matches:[{date:'2026-12-09', home:'아스날', away:'가상 시티', homeScore:1, awayScore:0}]});
-  assert.deepEqual([r.foods.length, r.games.length], [0, 0]); assert.equal(R.calendarCells(week, r, r.today).days.length, 7);
+  const r = R.cleanReport({...R.buildReport({period:week, answer, photos:[ph('09', 'a')]}), quotes:[{day:'2026-12-09', text:'옛 마디'}], asks:[{title:'옛 물음'}], foods:[{day:'2026-12-09', ref:att('m')}], games:[{day:'2026-12-09', score:'1:0', res:'win'}]}, week);
+  for (const k of ['quotes', 'asks', 'foods', 'games']) assert.equal(k in r, false, k);
+  assert.equal(R.calendarCells(week, r, r.today).days.length, 7);
   assert.equal(R.heroLabel(week, '2026-12-10'), '12월 2주 · 12/6–12/12');
 });
 

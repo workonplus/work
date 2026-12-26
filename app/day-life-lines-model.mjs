@@ -5,7 +5,7 @@ import {wornBy} from './wardrobe-outfit-model.mjs';
 
 export const LIFE_LABEL = Object.freeze({wardrobe:'옷장', plants:'식물', habits:'습관'});
 const list = v => (Array.isArray(v) ? v : []), text = v => String(v ?? '').replace(/\s+/g, ' ').trim();
-const first = note => text(note.title) || text(String(note.raw_text || '').split('\n').find(l => l.trim())) || '(제목 없음)';
+const first = note => text(note.title) || '(제목 없음)'; // 본문은 받지 않는다(통째 읽기 줄이기)
 const MARK = new Map(list(TIMELINE_TEMPLATES?.plant?.marks).map(m => [m.key, m.label]));
 export function lifeLines(day, {made = [], worn = [], logs = [], habits = []} = {}) {
   const out = [], seen = new Set();

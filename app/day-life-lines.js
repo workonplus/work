@@ -16,9 +16,10 @@ export async function readLifeLines(day, rt = window.KPTURuntime, {today = seoul
   const [made, worn, logs, habits] = await Promise.all([
     part('notes', async () => {
       const got = await (await import('./note-folders-data.js')).readNoteFolders(rt), folders = got.ready ? got.folders : [], ids = [...lifeFolderMap(folders).keys()];
+      if (!got.ready && !got.missing) throw new Error('folders'); // 어느 폴더가 생활 것인지 모르면 섞지 않는다
       const [inFolders, habit] = await Promise.all([
-        ids.length ? get(rt, `${base}&metadata->>folder_id=in.(${ids.map(enc).join(',')})&occurred_at=gte.${enc(from)}&occurred_at=lt.${enc(to)}&select=id,title,raw_text,occurred_at,metadata&order=occurred_at.asc,id.asc&limit=60`) : [],
-        get(rt, `${base}&metadata->habit->>day=eq.${day}&select=id,title,raw_text,occurred_at,metadata&order=occurred_at.asc,id.asc&limit=20`)]);
+        ids.length ? get(rt, `${base}&metadata->>folder_id=in.(${ids.map(enc).join(',')})&occurred_at=gte.${enc(from)}&occurred_at=lt.${enc(to)}&select=id,title,occurred_at,metadata&order=occurred_at.asc,id.asc&limit=60`) : [],
+        get(rt, `${base}&metadata->habit->>day=eq.${day}&select=id,title,occurred_at,metadata&order=occurred_at.asc,id.asc&limit=20`)]);
       return splitLife(open([...new Map([...inFolders, ...habit].map(n => [n.id, n])).values()]), folders).life;
     }, []),
     part('worn', async () => open(await get(rt, `${base}&metadata->wardrobe->worn=cs.${enc(JSON.stringify([day]))}&select=id,title,metadata&order=title.asc&limit=60`)), []),

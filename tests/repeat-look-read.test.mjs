@@ -4,7 +4,6 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readdirSync, readFileSync} from 'node:fs';
 import {readEntries, updateEntry} from '../app/repeat-data.js';
-import {readMeals} from '../app/review-report-data.js';
 
 const item = kcal => ({name:'가상 국수', kcal}), meal = kcal => ({slot:'lunch', items:[item(kcal)]});
 // 줄 하나짜리 가짜 서버: 읽은 판(updated_at)이 다르면 0줄(PostgREST와 같음).
@@ -23,17 +22,17 @@ function server() {
 }
 const PERIOD = {from:'2026-12-01', to:'2026-12-31'}, HABIT = {...PERIOD, kinds:['meal']};
 
-test('돌아보기가 식사를 읽은 뒤에도, 옛 값에서 고친 저장은 다른 기기의 고침을 덮지 않고 알린다', async () => {
+test('보기만 하는 화면이 식사를 읽은 뒤에도, 옛 값에서 고친 저장은 다른 기기의 고침을 덮지 않고 알린다', async () => {
   const s = server();
   await readEntries(HABIT, s.rt); // 습관 화면이 480을 띄움
   s.elsewhere(700);
-  assert.deepEqual(await readMeals(PERIOD, s.rt), [{day:'2026-12-19', ref:'ph:7', name:'가상 국수'}]);
+  assert.equal((await readEntries({...HABIT, look:true}, s.rt))[0].data.items[0].kcal, 700);
   await assert.rejects(updateEntry(s.row.id, {data:meal(520)}, s.rt), e => e.code === 'note_changed' && e.fresh.data.items[0].kcal === 700);
   assert.equal(s.row.data.items[0].kcal, 700);
 });
-test('그사이 바뀐 것이 없으면 돌아보기를 열었어도 묻지 않고 저장된다', async () => {
+test('그사이 바뀐 것이 없으면 보기만 하는 화면을 열었어도 묻지 않고 저장된다', async () => {
   const s = server();
-  await readEntries(HABIT, s.rt); await readMeals(PERIOD, s.rt);
+  await readEntries(HABIT, s.rt); await readEntries({...HABIT, look:true}, s.rt);
   await updateEntry(s.row.id, {data:meal(520)}, s.rt);
   assert.equal(s.row.data.items[0].kcal, 520);
 });
@@ -53,5 +52,5 @@ test('보기만 하는 화면은 모두 look:true로 읽는다', () => {
     for (const [call] of src.matchAll(/\breadEntries\(\{[^}]*\}/g)) { if (/look:\s*true/.test(call)) looks++; else bad.push(`${f}: ${call}`); }
   }
   assert.deepEqual(bad, []);
-  assert.ok(looks >= 2, '하루 기록·돌아보기');
+  assert.ok(looks >= 2, '하루 기록·그날 생활');
 });

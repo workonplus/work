@@ -138,29 +138,5 @@ for (const [label, size] of [['폰 412', {width:412, height:900}], ['PC 1280', {
       expect(seen.errors).toEqual([]);
     });
 
-    test('다음 기간을 읽는 동안 [저장]한 물음의 답: 늦게 끝나도 새 화면을 옛 보고서로 덮지 않는다', async ({page}) => {
-      const {seen, state} = await openReviewHome(page, {query:'?view=review&rp=month.2026-12-01'});
-      await ready(page);
-      let releaseWeek, releaseDiary; const week = new Promise(r => { releaseWeek = r; }), diary = new Promise(r => { releaseDiary = r; });
-      await page.route(`${SB}/rest/v1/app_notes**`, async r => {
-        const req = r.request(), url = req.url();
-        if (req.method() === 'GET' && url.includes('eq.2026-12-13')) await week;
-        if (req.method() === 'PATCH' && url.includes('id=eq.d4000000')) await diary;
-        await r.fallback();
-      });
-      const li = view(page).locator('[data-rr-asks] li').filter({hasText:'병원에는 다시 갔나요?'});
-      await li.locator('[data-rr-answer]').click(); await li.locator('textarea').fill('새해에 다시 시작한다.');
-      await view(page).locator('[data-rr-unit="week"]').click();
-      await li.getByRole('button', {name:'저장'}).click(); // 주를 아직 읽는 중
-      releaseWeek();
-      await expect(name(page)).toHaveText(WEEK); await ready(page);
-      releaseDiary();
-      await expect.poll(() => Object.keys(edits(state, 'month') || {}).length).toBe(1);
-      await quiet(page);
-      await expect(view(page).locator('[data-rr-day]')).toHaveCount(7); // 주 화면 그대로
-      await expect(view(page)).not.toContainText('새해에 다시 시작한다.');
-      expect(edits(state, 'week') || {}).toEqual({});
-      expect(seen.errors).toEqual([]);
-    });
   });
 }

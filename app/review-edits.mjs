@@ -1,5 +1,5 @@
 // 돌아보기 고치기의 주인 한 곳(요청 4878). 화면(review-report.js)은 그리기만, 서버 길(review-report-data.js)은 읽고 쓰기만 한다.
-// - 책(book) = 노트 하나. 서버에 저장돼 있는 보고서(saved) + 가는 중인 고침(jobs, 누른 차례) + 저장하지 못했거나 쓰는 중인 글 칸(cells) + 쓰던 답(asks). 다른 기간에 다녀와도 그대로 있다(화면 메모리만).
+// - 책(book) = 노트 하나. 서버에 저장돼 있는 보고서(saved) + 가는 중인 고침(jobs, 누른 차례) + 저장하지 못했거나 쓰는 중인 글 칸(cells). 다른 기간에 다녀와도 그대로 있다(화면 메모리만).
 // - 고침(job) 하나는 제 책에 묶이고 '가는 중 → 됨/안 됨'을 스스로 든다. 값이 아니라 '그때의 보고서를 보고 고치는 법'(make)이라, 앞 고침이 실패하거나 다른 기기에서 바뀌어도 제 자리만 고친다.
 // - 보이는 값 = saved 위에 jobs를 차례로 얹은 것. 실패하면 그 고침만 빠지므로 옛 값으로 되돌려 쓰는 일이 없다.
 // - 답도 다시 읽기도 못 받은 저장은 '모름'(doubt)으로 적어 두고, 다음에 서버를 읽을 때 '어디에 무엇을 쓰려 했는지'로 판정한다. 들어가 있으면 그 칸은 그 자리를 고치는 칸이 되고, 더 쓸 것이 없으면 걷는다.
@@ -55,7 +55,7 @@ export function createEdits(host) {
   const books = new Map();
   let tracks = [], seq = 0; // tracks = 되돌리기 기록에 올라 있는 고침(누른 차례)
   function open(period, note, report) {
-    const book = books.get(note.id) || {id:note.id, kind:period.kind, from:period.from, period, note, saved:report, jobs:[], cells:new Set(), asks:new Map(), doubts:[], fresh:new Map() /* 새 문단: ord → {id, text} */};
+    const book = books.get(note.id) || {id:note.id, kind:period.kind, from:period.from, period, note, saved:report, jobs:[], cells:new Set(), doubts:[], fresh:new Map() /* 새 문단: ord → {id, text} */};
     books.set(note.id, book); adopt(book, {note, report}); return book;
   }
   const adopt = (book, now) => { book.note = now.note; book.saved = now.report; resolve(book, now.report); };

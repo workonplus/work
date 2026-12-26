@@ -64,7 +64,7 @@ export const openingHtml = (period, cover, nav) => `${readNavHtml(period, {...na
 
 // ---- 자리 ----
 // 보는 모드 ↔ 수정 모드: 읽던 이야기가 화면의 같은 자리에 있게 다시 그린다. at = 'foot'이면 맨 아래 줄을 지킨다(거기 단추를 눌렀을 때).
-const ANCHORS = {cover:'[data-rr-cover],.rr-hero', cal:'[data-rr-calendar]', story:'[data-rr-story]', theme:'[data-rr-theme]', quotes:'[data-rr-quotes]', foods:'[data-rr-foods]', games:'[data-rr-games]', mine:'[data-rr-mine]', foot:'.rr-foot'};
+const ANCHORS = {cover:'[data-rr-cover],.rr-hero', cal:'[data-rr-calendar]', story:'[data-rr-story]', theme:'[data-rr-theme]', mine:'[data-rr-mine]', foot:'.rr-foot'};
 const anchors = root => Object.entries(ANCHORS).flatMap(([k, sel]) => [...root.querySelectorAll(sel)].map(el => ({el, key:`${k}:${el.dataset.rrStory || el.dataset.rrTheme || ''}`})));
 export function keepPlace(root, change, at = '') {
   const line = window.innerHeight * 0.3, top = e => e.el.getBoundingClientRect().top;

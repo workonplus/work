@@ -1,5 +1,5 @@
 // 돌아보기 달력 '그날' 줄 → 누른 그 기록이 바로 열리고, 뒤로가기 한 번이면 펼친 날·스크롤 그대로(요청 #4182 뒤이음). 가짜 자료만.
-// 옷·식물(생활이 관리하는 노트)은 그날 줄에는 없지만 다른 화면이 쓰는 같은 여는 길로 열린다 — 노트 화면을 거치지 않고 한 칸. 노트 화면에 남은 자리(폴더 안·다른 노트)가 있을 때를 모두 본다.
+// 옷·식물(생활이 관리하는 노트)은 '그날 업무 기록'이 아니라 '그날 생활'에 있고(2026-12-27 사용자 결정) 같은 여는 길로 열린다 — 노트 화면을 거치지 않고 한 칸. 노트 화면에 남은 자리(폴더 안·다른 노트)가 있을 때를 모두 본다.
 import {test, expect as base} from '@playwright/test';
 import {openReviewHome, SB} from './helpers/review-report-server.mjs';
 import {folder, note, U, DEF, P} from './helpers/wardrobe-server.mjs';
@@ -42,7 +42,10 @@ const server = (page, notes = NOTES(), state = {}) => async () => {
     let rows = kind === 'eq.basket' ? [UPDATE] : kind === 'eq.note' ? notes : [...notes, UPDATE];
     if (ids) rows = rows.filter(n => ids.includes(n.id));
     if (!ids && !rows.length) return r.fallback();
-    if (dated) { rows = rows.filter(n => n.occurred_at.startsWith(D13)).filter(passes(q.get('or') || '')); if (kind === 'eq.note') (state.reads ||= []).push(q.get('or')); }
+    if (q.has('metadata->habit->>day') || q.has('metadata->wardrobe->worn')) return json(r, []);
+    const inLife = q.get('metadata->>folder_id')?.match(/^in\.\((.*)\)$/)?.[1].split(','); // '그날 생활'은 생활 폴더의 노트만 따로 묻는다
+    if (inLife) rows = rows.filter(n => inLife.includes(n.metadata.folder_id));
+    if (dated) { rows = rows.filter(n => n.occurred_at.startsWith(D13)).filter(passes(q.get('or') || '')); if (kind === 'eq.note' && !inLife) (state.reads ||= []).push(q.get('or')); }
     const from = Number(q.get('offset') || 0), folders = (q.get('or') || '').match(/folder_id\.in\.\(([^)]*)\)/)?.[1].split(',');
     if (folders) rows = rows.filter(n => folders.includes(n.metadata.folder_id));
     return json(r, rows.slice(from, from + Number(q.get('limit') || 1000)));
@@ -115,7 +118,7 @@ for (const [size, viewport] of [['폰 412', {width:412, height:900}], ['폴드 8
     expect(seen.errors).toEqual([]);
   });
 
-  test('옷 60벌 넘게 섞인 날: 업무 노트만 보이고 자리·제목 개수가 맞는다', async ({page}) => {
+  test('옷 60벌 넘게 섞인 날: 업무 기록에는 업무 노트만 보이고 자리·제목 개수가 맞는다', async ({page}) => {
     const many = Array.from({length:70}, (_, i) => day(U(600 + i), `가상 옷 ${i}`, i % 2 ? U(2) : U(1), '08:00'));
     const state = {}, old = day(U(700), '가상 이름만 적힌 옷', null, '08:30', {metadata:{folder:'가상 옷장'}});
     const {seen} = await openReviewHome(page, {query:'?view=review&rp=week.2026-12-13', beforeLoad:server(page, [...many, old, ...NOTES()], state)});
@@ -146,7 +149,9 @@ for (const [size, viewport] of [['폰 412', {width:412, height:900}], ['폴드 8
     state.down = false;
     await panel(page).locator('[data-rr-day-retry]').click();
     await expect(line(page, '가상 그날 노트')).toBeVisible({timeout:20000});
-    await expect(line(page, '가상 회색 니트')).toHaveCount(0);
+    const life = panel(page).locator('h3:has-text("그날 생활") + ul > li');
+    await expect(life.filter({hasText:'가상 회색 니트'})).toHaveCount(1); await expect(line(page, '가상 회색 니트')).toHaveCount(1); // 업무 기록에는 섞이지 않는다
+    await expect(life.filter({hasText:'가상 몬스테라'})).toHaveCount(1);
     await expect(panel(page)).not.toContainText('일부를 불러오지 못했어요');
   });
 });
