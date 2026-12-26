@@ -73,3 +73,29 @@ test('P10 412: 추천이 없는 이용자는 있는 첫 칸', async ({page}) => 
   await menu(page, 'note').click(); await on(page, 'basket'); await item(page, 'feed').click(); await on(page, 'arsenal');
   await pick(page).click(); await expect(page.locator('#readPickMenu button')).toHaveText(['아스날']);
 });
+
+// 추천을 쓸 수 없는 이용자가 추천 주소를 직접 열면 빈 틀이 아니라 그 이용자에게 있는 첫 보기. 읽을 거리 칸이 하나도 없으면 저장한 글.
+for (const [width, height] of [[1280, 860], [880, 1000], [412, 860], [344, 800]]) for (const [name, features, view] of [['아스날만 있는', ['arsenal'], 'arsenal'], ['돌아보기만 있는', ['full_app'], 'review'], ['읽을 거리가 없는', [], 'reading']])
+  test(`P10 ${width}: ${name} 이용자의 직접 주소 ?view=recs는 있는 첫 보기로 한 번에 열린다`, async ({page}) => {
+    await page.setViewportSize({width, height});
+    const errors = [], asked = [];
+    page.on('pageerror', e => errors.push(e.message));
+    page.on('request', r => { if (/\/app\/recs\.js|read_recs/.test(r.url() + (r.postData() || ''))) asked.push(r.url()); });
+    asUser(page); await watch(page); await openHome(page, {query:'?view=recs', features}); await on(page, view);
+    await expect(page.locator('#recsView')).toHaveCount(0);
+    await page.waitForTimeout(300);
+    expect(new URL(page.url()).searchParams.get('view')).toBe(view);
+    // 그려진 그림마다: 추천이나 다른 칸이 잠깐도 보이지 않는다.
+    expect((await seen(page)).filter(s => /recs|추천|outside|전체/.test(s) || (s.split(':')[0] && s.split(':')[0] !== view))).toEqual([]);
+    expect(asked).toEqual([]);
+    // 앱 안에서 추천을 불러도 같은 자리.
+    await page.evaluate(() => window.KPTURouter.go('calendar')); await on(page, 'calendar');
+    await page.evaluate(() => window.KPTURouter.go('recs')); await on(page, view);
+    expect(errors).toEqual([]);
+  });
+
+test('P10 412: 기능 답을 못 읽었으면 추천을 막지 않는다', async ({page}) => {
+  await page.setViewportSize({width:412, height:860});
+  await openHome(page, {query:'?view=recs', features:null, beforeLoad:() => page.route('**/rest/v1/rpc/app_my_features', r => r.fulfill({status:500, contentType:'application/json', body:'{"message":"x"}'}))});
+  await on(page, 'recs');
+});
