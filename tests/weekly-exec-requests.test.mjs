@@ -210,12 +210,12 @@ test('새 줄은 날짜와 내용이 갖춰지면 저장할 수 있고 열 때 �
 });
 test('저장을 기다리는 칸 글은 줄 위에 얹혀 보이고, 끝난 것만 빠진다', () => {
   const p = pendingEdits(), row = {id:'r1', title:'하나', note:''};
-  assert.equal(p.over('r1', row), row);
+  assert.equal(p.over('r1', row), row); assert.equal(p.any(), false);
   const first = p.add('r1', {title:'둘'}), second = p.add('r1', {note:'설명'});
   assert.deepEqual(p.over('r1', row), {id:'r1', title:'둘', note:'설명'});
   assert.deepEqual(row, {id:'r1', title:'하나', note:''}); // 원래 줄은 바꾸지 않는다
   first(); assert.deepEqual(p.over('r1', row), {id:'r1', title:'하나', note:'설명'});
-  first(); second(); assert.equal(p.over('r1', row), row);
+  first(); assert.equal(p.any(), true); second(); assert.equal(p.any(), false); assert.equal(p.over('r1', row), row);
   assert.deepEqual(p.over('r2', {id:'r2'}), {id:'r2'});
 });
 test('저장 차례: 앞 것이 실패해도 다음 것이 이어지고 순서가 지켜진다', async () => {

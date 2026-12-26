@@ -40,6 +40,9 @@ const TEXT = Object.freeze({
 // place → {ui, drag, run, pending(저장을 기다리는 칸 글), at(지금 그린 주), redraw(가장 최근 재료로 다시 그리기), weeks(주 → 마지막으로 안 그 주 줄 {row, rows, titles})}
 const places = new Map();
 const makeId = () => newId().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40);
+// 저장을 기다리는 2) 표 칸이 있으면 그 저장이 끝날 때(화면 재료까지 새 판) 끝나는 약속, 없으면 null.
+// 5. 주요 일정 [수정]은 같은 일정 값을 채워 여니, 저장이 끝나기 전에 열면 옛 값이 채워져 그 상자를 저장할 때 방금 쓴 글을 덮는다(journal.js 가 기다렸다 연다).
+export const hqSettled = (place = 'weekly') => { const own = places.get(place); return own?.pending.any() ? own.run(() => {}) : null; };
 // 동작 기록에 남길 줄 글(한글 파일 줄과 같은 모양, 앞 '- ' 뺌).
 const lineOf = f => hqLine({day:f.day ?? '', time:f.time ?? '', title:f.title ?? '', place:f.place ?? ''}).replace(/^-\s*/, '');
 function fresh(start) { return {start, editing:null, draft:{}, picking:false, picked:new Set(), saving:false, status:'', error:false, undo:null}; }

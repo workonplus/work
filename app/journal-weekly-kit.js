@@ -6,7 +6,7 @@ export {weeklySummary, renderWeekly, weeklyReportText} from './journal-weekly.js
 export {mountWeeklyHwpx} from './journal-hwpx.js';
 export {paintFlowCells, FLOW_SECTIONS, shownSiteNames, siteLayoutSettled} from './weekly-flow-cells.js';
 export {inSites} from './weekly-cell-names.mjs';
-export {paintHqSchedule} from './weekly-hq-schedule.js';
+export {paintHqSchedule, hqSettled} from './weekly-hq-schedule.js';
 export {paintDiscuss} from './weekly-discuss-table.js';
 export {colGripHtml, mountWeeklyCols, fitOrgColumn} from './weekly-cols.js'; // WEEKLY-조직이름한줄: 주간 정리 표 칸 폭 끌기
 export {paintHandLines, handEditing} from './weekly-hand-lines.js';

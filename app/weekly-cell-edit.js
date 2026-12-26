@@ -49,6 +49,7 @@ export function pendingEdits() {
       const list = waiting.get(id) ?? []; list.push(patch); waiting.set(id, list);
       return () => { const at = list.indexOf(patch); if (at >= 0) list.splice(at, 1); if (!list.length && waiting.get(id) === list) waiting.delete(id); };
     },
+    any:() => waiting.size > 0,
     over:(id, row) => (waiting.has(id) ? Object.assign({}, row, ...waiting.get(id)) : row),
   };
 }

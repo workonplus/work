@@ -6343,6 +6343,22 @@ for(const t of EDIT_TABLES)for(const width of [412,1440])test.describe(`C13 [주
   e.base();expect(e.f.errors).toEqual([]);
  });
 });
+// 2) 표의 달력 줄과 5. 주요 일정 [수정]은 같은 값: 2) 표 저장이 도는 동안 [수정]을 눌러도 옛 값이 채워지지 않고, 저장이 끝난 새 값으로 열린다(옛 값으로 열리면 그 상자를 저장할 때 새 글을 덮는다).
+for(const width of [412,1440])test(`C13 [주간 정리] 2) 주요 일정 표를 저장하는 중에 5. 주요 일정 [수정]을 눌러도 새 값으로 열린다 ${width}`,async({page})=>{
+ const f=await hwpxFixture(page,{width});
+ await openJournal(page,width);await openWeekly(page);await openDraft(page);
+ await hqBox(page).locator('[data-journal-hq-pick]').click();
+ await hqBox(page).locator('[data-journal-hq-pick-row]').filter({hasText:'가상 다음 주 회의'}).locator('input').check();
+ await hqBox(page).locator('[data-journal-hq-pick-save]').click();
+ await expectVals(hqTexts(page),['10:30 / 가상 다음 주 회의 / 가상 회의실']);
+ const h=(await heldWrites(page))();
+ await hqTexts(page).first().click();await hqTexts(page).first().fill('10:30 / 가상 다음 주 회의 / 가상 회관 6층');await hqTexts(page).first().press('Enter');
+ await h.arrived;
+ await pressMore(calBox(page).locator('tbody tr').filter({hasText:'가상 다음 주 회의'}).first(),'[data-journal-schedule-fix]');
+ h.open();
+ await expect(schedField(page,'place')).toHaveValue('가상 회관 6층');
+ expect(f.errors).toEqual([]);
+});
 // WEEKLY-요약표처음부터묶음: 주간 보고 요약표는 양식(묶음 첫 칸) 읽기가 늦어도 '한 단계 밀린 모양'(묶음 없는 표)을 한 번도 그리지 않고, 묶음이 오면 처음부터 묶음 표로만 그린다.
 // 가짜 서버가 양식 읽기를 일부러 늦게 준다. 표가 바뀔 때마다 그 모양(묶음 표인지·첫 칸 글자)을 기록해 틀린 모양이 한 번도 없었는지 본다. 이름·글은 합성 값.
 for(const width of [412,884,1280])test(`[주간 정리] 2. 1) 요약표는 양식이 늦게 와도 묶음 없는 밀린 모양을 그리지 않는다 ${width}`,async({page})=>{
