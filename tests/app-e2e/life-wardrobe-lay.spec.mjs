@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import { wardrobeServer, closet, folder, note, U, artPng } from './helpers/wardrobe-server.mjs';
-import { fingers, laidIn, reload, spotOf } from './helpers/wardrobe-lay.mjs';
+import { fingers, laidIn, reload, spotOf, tapAt } from './helpers/wardrobe-lay.mjs';
 import { seedOf } from '../../app/wardrobe-lay-model.mjs';
 
 // 옷장 펼친 코디를 손으로 놓기(요청 #4756, 확정 예시 docs/design/approved/wardrobe-lay/index.html): 끌어 옮기기·두 손가락 돌리기(PC는 손잡이)·[다시 놓기]·[앞으로]·[뒤로]가 서버에 남고 새로고침해도 그대로. 가짜 서버·가짜 옷·가짜 그림만.
@@ -22,7 +22,7 @@ const openLook = async page => { await view(page).locator(`[data-lw-open="${LOOK
 const at = async (flat, id) => (await laidIn(flat)).find(p => p.id === id), near = (a, b, off = 1.2) => { for (const k of ['x', 'y', 'r']) expect(Math.abs(a[k] - b[k]), k).toBeLessThan(off); };
 const sameAll = (a, b) => { expect(a.map(p => p.id)).toEqual(b.map(p => p.id)); a.forEach((p, i) => near(p, b[i])); };
 // 손가락은 한 번 눌러 고른 옷만 옮긴다. 이미 골랐으면 그대로(다시 누르면 풀린다).
-const chosen = flat => flat.locator('.lo-g.is-chosen'), choose = async (page, hand, flat, id) => { if (await flat.locator(`.lo-g.is-chosen[data-lo-g="${id}"]`).count()) return; const p = await spotOf(flat, id); await (hand ? page.touchscreen.tap(p.x, p.y) : page.mouse.click(p.x, p.y)); await expect(chosen(flat)).toHaveAttribute('data-lo-g', id); };
+const chosen = flat => flat.locator('.lo-g.is-chosen'), choose = async (page, hand, flat, id) => { if (await flat.locator(`.lo-g.is-chosen[data-lo-g="${id}"]`).count()) return; const p = await spotOf(flat, id); await page.waitForTimeout(350); /* 앞 누름과 이어져 두 번 톡(그림 크게 보기)이 되지 않게 */ await (hand ? tapAt(page, p) : page.mouse.click(p.x, p.y)); await expect(chosen(flat)).toHaveAttribute('data-lo-g', id); };
 const slide = async (page, from, dx, dy, steps = 6) => { const put = await fingers(page); await put('touchStart', [[from.x, from.y]]); for (let i = 1; i <= steps; i++) await put('touchMove', [[from.x + dx * i / steps, from.y + dy * i / steps]]); await put('touchEnd'); };
 const notice = page => page.locator('#kptuNotice'), scrolled = page => page.evaluate(() => scrollY + (document.querySelector('[data-lw-detail]')?.scrollTop || 0));
 // 민 뒤 미끄러지던 화면이 멎을 때까지(미끄러지는 동안의 누름은 브라우저가 멈추기로만 쓴다).
@@ -73,7 +73,7 @@ for (const [label, width, height, hand] of SIZES) test.describe(label, () => {
 
   test('[앞으로]·[뒤로]: 고른 옷에만 나오고, 겹친 옷과 차례가 바뀌어 새로고침해도 그대로, 줄 자리는 안 움직임', async ({ page }) => {
     const srv = await open(page, width, height), { errors } = srv; await openLook(page); const B = board(page), D = detail(page), order = D.locator('.lo-lay-bar .lo-order'), row = async () => { const b = await D.locator('[data-lw-title]').boundingBox(), t = await B.boundingBox(); return Math.round(b.y - t.y); }, y = await row(); await expect(order).toBeHidden();
-    const ids = (await laidIn(B)).map(p => p.id), low = ids[0], p = await spotOf(B, low); await (hand ? page.touchscreen.tap(p.x, p.y) : page.mouse.click(p.x, p.y)); await expect(order).toBeVisible(); expect(await row()).toBe(y);
+    const ids = (await laidIn(B)).map(p => p.id), low = ids[0], p = await spotOf(B, low); await (hand ? tapAt(page, p) : page.mouse.click(p.x, p.y)); await expect(order).toBeVisible(); expect(await row()).toBe(y);
     for (let i = 0; i < 5; i++) await order.getByText('앞으로').click(); await expect.poll(async () => (await laidIn(B)).at(-1).id).toBe(low); await expect(order).toBeVisible(); await expect.poll(() => srv.row(LOOK).metadata.wardrobe.lay?.z?.at(-1)).toBe(low); await reload(page); await ready(B); expect((await laidIn(B)).at(-1).id).toBe(low);
     await D.locator('[data-lw-title]').click(); await expect(order).toBeHidden(); expect(errors).toEqual([]);
   });
@@ -109,13 +109,19 @@ test.describe('폰: 고른 옷만 움직임', () => {
     await choose(page, true, B, SHOES); const shoe = before.find(p => p.id === SHOES), far = [shoe.x > 50 ? 12 : 88, shoe.y > 59 ? 14 : 104]; await twist(box.x + far[0] * box.width / 100, box.y + far[1] * box.width / 100); await page.waitForTimeout(200); sameAll(await laidIn(B), before); expect(s.writes.length).toBe(writes);
     const q = await spotOf(B, SHOES); await twist(q.x, q.y); await expect(notice(page)).toContainText('옷을 돌렸어요'); const now = await laidIn(B); expect(Math.abs(now.find(p => p.id === SHOES).r - shoe.r)).toBeGreaterThan(25); sameAll(now.filter(p => p.id !== SHOES), before.filter(p => p.id !== SHOES)); expect(await page.evaluate(() => visualViewport.scale)).toBe(1); expect(errors).toEqual([]);
   });
+  test('두 손가락으로 돌리다 한 손가락만 떼도 남은 손가락으로 이어서 옮겨진다', async ({ page }) => {
+    const srv = await open(page, 412, 860); await openLook(page); const flat = board(page); await choose(page, true, flat, KNIT); const was = await at(flat, KNIT), p = await spotOf(flat, KNIT), a = [p.x, p.y, 0], b = [p.x + 60, p.y, 1];
+    const cdp = await page.context().newCDPSession(page), send = (type, ...list) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: list.map(([x, y, id]) => ({ x, y, id })) }); // 뗄 손가락을 번호로 고른다
+    await send('touchStart', a); await send('touchStart', a, b); await send('touchMove', a, [b[0], b[1] + 8, 1]); await send('touchEnd', [b[0], b[1] + 8, 1]); const lifted = await at(flat, KNIT);
+    for (let i = 1; i <= 6; i++) await send('touchMove', [a[0], a[1] + i * 8, 0]); const mid = await at(flat, KNIT); await send('touchEnd'); expect(mid.y - lifted.y, '한 손가락을 뗀 뒤에도 따라옴').toBeGreaterThan(8); near(await at(flat, KNIT), mid, 1.5); expect(mid.y).toBeGreaterThan(was.y); expect(srv.errors).toEqual([]);
+  });
   test('고름 풀기: 빈 곳·다른 곳·뒤로가기 한 번, 고른 채 창을 열어도 창이 남고 뒤로가기는 창 → 목록 차례', async ({ page }) => {
     const { errors } = await open(page, 412, 860, { sky: { fresh: true, days: [] } }), F = first(page); await ready(F); const top = (await laidIn(F))[0].id;
     await choose(page, true, F, top); await page.goBack(); await expect(chosen(F)).toHaveCount(0); await expect(view(page).locator('[data-lo-tip]')).toHaveCount(0); await expect(home(page)).toBeVisible();
     for (const [button, panel] of [['[data-lo-region]', '#lifeRegionSheet'], ['#mobileMenuTab', '#mobileMenu']]) { await choose(page, true, F, top); await page.locator(button).tap(); const sheet = page.locator(panel); await expect(sheet).toBeVisible(); await page.waitForTimeout(300); await expect(sheet).toBeVisible(); await expect(chosen(F)).toHaveCount(0); await page.goBack(); await expect(sheet).toBeHidden(); await expect(home(page)).toBeVisible(); await page.waitForTimeout(200); }
     await choose(page, true, F, top); await page.locator('.mobile-tabs button:not(#mobileMenuTab):not([aria-current])').first().tap(); await expect(view(page)).toBeHidden(); await page.goBack(); await ready(F); await expect(chosen(F)).toHaveCount(0); await page.waitForTimeout(200);
     await openLook(page); const B = board(page); await choose(page, true, B, SHIRT); await page.goBack(); await expect(chosen(B)).toHaveCount(0); await expect(detail(page).locator('[data-lw-title]')).toHaveValue('가을 출근');
-    await choose(page, true, B, SHIRT); { const row = detail(page).locator('.lo-swap-sec'), r = await row.boundingBox(); await row.tap({ position: { x: r.width - 10, y: r.height / 2 } }); } await expect(chosen(B)).toHaveCount(0); await choose(page, true, B, COAT); const b = await B.boundingBox(), hole = await B.evaluate(el => { const f = el.getBoundingClientRect(), gs = [...el.querySelectorAll('.lo-g')].map(g => g.getBoundingClientRect()); for (let y = f.top + 3; y < f.bottom; y += 6) for (let x = f.left + 3; x < f.right; x += 6) if (!gs.some(r => x > r.left - 4 && x < r.right + 4 && y > r.top - 4 && y < r.bottom + 4)) return { x, y }; return null; }); if (hole) { await page.touchscreen.tap(hole.x, hole.y); await expect(chosen(B)).toHaveCount(0); } expect(b.width).toBeGreaterThan(200);
+    await choose(page, true, B, SHIRT); { const row = detail(page).locator('.lo-swap-sec'), r = await row.boundingBox(); await row.tap({ position: { x: r.width - 10, y: r.height / 2 } }); } await expect(chosen(B)).toHaveCount(0); await choose(page, true, B, COAT); const b = await B.boundingBox(), hole = await B.evaluate(el => { const f = el.getBoundingClientRect(), gs = [...el.querySelectorAll('.lo-g')].map(g => g.getBoundingClientRect()); for (let y = f.top + 3; y < f.bottom; y += 6) for (let x = f.left + 3; x < f.right; x += 6) if (!gs.some(r => x > r.left - 4 && x < r.right + 4 && y > r.top - 4 && y < r.bottom + 4)) return { x, y }; return null; }); if (hole) { await tapAt(page, hole); await expect(chosen(B)).toHaveCount(0); } expect(b.width).toBeGreaterThan(200);
     await page.waitForTimeout(200); await page.goBack(); if (!hole) await page.goBack(); await expect(detail(page)).toBeHidden(); await expect(home(page)).toBeVisible(); expect(errors).toEqual([]);
   });
   test('칸 밖으로 끌어도 옷의 대부분(70% 넘게)이 칸 안에 남고 새로고침해도 그대로', async ({ page }) => {

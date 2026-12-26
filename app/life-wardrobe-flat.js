@@ -27,7 +27,7 @@ function iconSvg(shape, css) {
 
 // {rt, bodied() = 옷장의 기준 몸이 적힌 옷(없으면 null), plainPic(무지티, 'on'|'flat') = 넣은 그림 {note, id, v}(없으면 null), about(옷 노트) → {kind, css(아이콘 색), neck(이름으로 아는 깃), part(겹의 갈래)}, shown(자리) = 늦게 온 그림을 다 그렸을 때}
 export function createFlats({rt, about, bodied = () => null, plainPic = () => null, shown = () => {}}) {
-  const art = createWornArt(), last = new Map(), ready = new Map(), loading = new Map(), made = new Map(); // 옷 id → 마지막으로 잰 옷 그림(새 그림을 못 받은 동안 보임) / 그림 열쇠 → 잰 그림 / 아직 오고 있는 그림 / 자리 → {sig, el, both, why}(한 자리는 늘 같은 요소)
+  const art = createWornArt(), last = new Map(), fine = new Map(), ready = new Map(), loading = new Map(), made = new Map(); // 옷 id → 마지막으로 잰 옷 그림(새 그림을 못 받은 동안 보임) / 그림 열쇠 → 잰 그림 / 아직 오고 있는 그림 / 자리 → {sig, el, both, why}(한 자리는 늘 같은 요소)
   const teeMark = (note, which) => { const f = plainPic(note.plain, which); return f ? `${f.id}.${f.v}` : ''; };
   const keyOf = note => { if (note.plain) return `plain:${note.id}:${teeMark(note, 'flat')}`; const file = picMark(note, 'pic'), svg = file ? null : drawingOf(note); return file ? `${note.id}:${file}` : svg ? `${note.id}:svg:${note.updated_at}` : ''; };
   // 기본 무지티 바로 위에 입은 둥근 목 옷(긴팔·맨투맨·니트). 셔츠가 사이에 있으면 없음 — 무지티의 목선을 이 옷 안으로 맞춘다.
@@ -90,8 +90,8 @@ export function createFlats({rt, about, bodied = () => null, plainPic = () => nu
   const frame = (el, look, pieces, style = '') => { const box = document.createElement('div'); box.className = look === 'worn' ? 'lo-on' : 'lo-laid'; box.style.cssText = style; box.append(...pieces); el.replaceChildren(box); el.dataset.look = look; el.dataset.state = 'ready'; };
   // 셔츠를 넣어 입을 수 있는 코디면 그 셔츠 id(wardrobe-worn-clip.mjs). 셔츠인지는 자리(셔츠 줄)가 말한다.
   const shirtOf = list => tuckable(list.map(({slot, note}) => ({id: note.id, slot})));
-  function fillWorn(el, list, lay) {
-    const body = ready.get(bodyKey(bodyOf(list))), rows = wornOrder(onBody(list, body).map(({slot, note}) => { const a = about(note); return {id: note.id, slot: plyOf(slot, a.part), neck: a.neck, pic: ready.get(wearKey(note, list))}; })), on = art.dress(rows, body, lay.tuck ? shirtOf(list) : null), v = wornView(body.box, on.rows.map(x => x.pic.box)); // 보일 자리는 줄인 뒤의 자리로
+  function fillWorn(el, list, lay, picOf = key => ready.get(key)) {
+    const body = picOf(bodyKey(bodyOf(list))), rows = wornOrder(onBody(list, body).map(({slot, note}) => { const a = about(note); return {id: note.id, slot: plyOf(slot, a.part), neck: a.neck, pic: picOf(wearKey(note, list))}; })), on = art.dress(rows, body, lay.tuck ? shirtOf(list) : null), v = wornView(body.box, on.rows.map(x => x.pic.box)); // 보일 자리는 줄인 뒤의 자리로
     const at = {left: -v.x / v.w, top: -v.y / v.h, width: WORN.w / v.w, height: WORN.h / v.h}, part = b => ({x: b.x0 / WORN.w, y: b.y0 / WORN.h, w: (b.x1 - b.x0) / WORN.w, h: (b.y1 - b.y0) / WORN.h});
     // 몸을 고친 조각(목 빈틈 메움 — 몸 바로 위·옷 아래, 얼굴·손 — 옷 위·모자와 소품 아래)은 누르지 않는 따로 칸(lo-g-lift).
     const lift = art => { const g = piece(at, body, part(body.box), '', art); g.className = 'lo-g-lift'; g.style.position = 'absolute'; g.style.pointerEvents = 'none'; return g; };
@@ -108,6 +108,21 @@ export function createFlats({rt, about, bodied = () => null, plainPic = () => nu
     }));
     el.loRows = rows;
   }
+  // 크게 보는 그림(life-wardrobe-zoom.js)은 줄인 그림(긴 변 480·640)으로는 뿌옇다 — 그 한 벌만 원본을 받아 같은 자리에 바꿔 끼운다. 못 받으면 보던 그림 그대로.
+  async function sharpen(now) {
+    const {el, list, lay, sig} = now, look = el.dataset.look; if (!sig || !list || now.fine === sig || el.dataset.state !== 'ready') return; now.fine = sig;
+    const at = look === 'worn' && bodyOf(list), wants = at ? [[bodyKey(at), at, 'body'], ...onBody(list, ready.get(bodyKey(at))).map(x => [wearKey(x.note, list), x.note, 'wear'])] : list.map(x => [keyOf(x.note), x.note, 'pic']), keys = new Set(wants.map(w => w[0])); for (const key of fine.keys()) if (!keys.has(key)) fine.delete(key); // 원본은 보는 한 벌 것만 들고 있는다
+    await Promise.all(wants.map(async ([key, note, via]) => {
+      const pic = ready.get(key), file = !note.plain && sheetFile(note, via); if (!pic || pic.loose || !file || fine.has(key)) return;
+      try { const url = await diaryPhotoUrl(note.id, file, 'large', {rt, via, ver: picTag(note, via)}), img = new Image(); img.src = url; await img.decode(); if (img.naturalWidth > pic.img.naturalWidth) fine.set(key, {...pic, img, url}); } catch { /* 보던 그림 그대로 */ }
+    }));
+    if (!now.sharp || now.sig !== sig || el.loHeld || el.dataset.look !== look) { if (now.fine === sig) now.fine = null; return; }
+    if (!wants.some(([key]) => fine.has(key))) return;
+    if (at) fillWorn(el, list, lay, key => fine.get(key) || ready.get(key));
+    else for (const {note} of list) { const big = fine.get(keyOf(note)), img = big && [...el.querySelectorAll('.lo-g')].find(g => g.dataset.loG === note.id)?.querySelector('img'); if (img) img.src = big.url; }
+  }
+  // 크게 보기 시작(on)·끝. 크게 보는 동안 옷을 바꾸면 새 옷도 원본으로(put).
+  function sharp(el, on) { const now = [...made.values()].find(x => x.el === el); if (!now) return; now.sharp = on; if (on) void sharpen(now); }
   // 손으로 옮기거나 돌리는 동안 그 옷만 바로 고친다. 저장은 손을 뗀 뒤(부르는 쪽이 el.loRows를 읽음). 실제로 놓인 자리를 돌려준다.
   function set(el, id, {x, y, r}) { const row = el.loRows.find(p => p.id === id), g = [...el.querySelectorAll('.lo-g')].find(x => x.dataset.loG === id); row.r = turn(r); [row.x, row.y] = keepIn(x, y, row); layAt(g, row); return {x: row.x, y: row.y, r: row.r}; }
   // 카드가 많아도 화면이 멈추지 않게, 자리 계산과 입은 모습 자르기는 한 번에 한 벌씩 쉬어 가며 한다.
@@ -120,9 +135,9 @@ export function createFlats({rt, about, bodied = () => null, plainPic = () => nu
     if (!now) { const el = document.createElement('div'); el.className = 'lo-flat'; el.setAttribute('role', 'img'); now = {sig: null, el, both: false, why: null}; made.set(place, now); }
     const {el} = now; el.setAttribute('aria-label', label);
     if (now.sig === sig || el.loHeld) return el; // 손으로 옮기는 중에는 다시 그리지 않는다(떼면 저장하며 다시 그림)
-    now.sig = sig; now.shirt = !!shirtOf(list); const mine = () => made.get(place) === now && now.sig === sig, laid = () => list.every(x => !keyOf(x.note) || ready.has(keyOf(x.note)));
+    now.sig = sig; now.list = list; now.lay = lay; now.fine = null; now.shirt = !!shirtOf(list); const mine = () => made.get(place) === now && now.sig === sig, laid = () => list.every(x => !keyOf(x.note) || ready.has(keyOf(x.note)));
     // 입은 그림과 옷 그림 가운데 실제로 그릴 것만 다 온 뒤 한 번에 그린다.
-    const put = () => { if (el.loHeld) { now.sig = null; return; } const got = verdict(list), {ok} = got; judge(now, got, on); if (on && ok) fillWorn(el, list, lay); else { fillFlat(el, list, lay); if (!laid() || (on && ok === null)) now.sig = null; } };
+    const put = () => { if (el.loHeld) { now.sig = null; return; } const got = verdict(list), {ok} = got; judge(now, got, on); if (on && ok) fillWorn(el, list, lay); else { fillFlat(el, list, lay); if (!laid() || (on && ok === null)) now.sig = null; else if (now.sharp) void sharpen(now); } };
     const first = verdict(list).ok, drawn = on && first ? true : (!on || first === false) && laid();
     // 펼친 코디로 보는 중이면 [입은 모습]을 누를 수 있는지 뒤에서 재어 둔다(작은 그림 카드·달력 칸·입은 옷 창은 단추가 없어 받지 않음).
     const both = !on && first === null && !/^(card|day|shot):/.test(place);
@@ -133,8 +148,8 @@ export function createFlats({rt, about, bodied = () => null, plainPic = () => nu
       if (!drawn) void (async () => { if (on && first !== false) await wornAll(list); if (!on || verdict(list).ok !== true) await Promise.all(list.map(x => picture(x.note))); await breathe(); if (mine()) { put(); shown(place); } })();
       if (both) void wornAll(list).then(() => { if (!mine()) return; judge(now, verdict(list), true); shown(place); });
     };
-    // 화면 아래의 내 코디와 옆으로 밀려난 오늘 코디는 가까이 올 때 받는다(사진 칸과 같은 규칙 photo-queue.mjs). 연 코디 한 벌은 바로.
-    if (/^(board|shot):/.test(place)) receive(); else whenNear(el, receive);
+    // 화면 아래의 내 코디는 가까이 올 때 받는다(사진 칸과 같은 규칙 photo-queue.mjs). 연 코디 한 벌과 오늘 코디 세 벌은 바로 — 폰에서 옆 벌은 넘기기 전까지 안 보이지만, 넘길 때는 그려져 있어야 한다.
+    if (/^(board|shot|look):/.test(place)) receive(); else whenNear(el, receive);
     return el;
   }
   // (x, y)(화면 기준)를 그 옷의 자리에서 잰 값: u·v = 옷 칸 안 0~1.
@@ -169,5 +184,5 @@ export function createFlats({rt, about, bodied = () => null, plainPic = () => nu
     if (loose.length) for (const now of made.values()) now.sig = null;
     return [...made.values()].some(now => now.sig === null && now.el.isConnected && !now.el.loHeld);
   }
-  return {flat, lost, hit, near, set, shirt: place => made.get(place)?.shirt === true, both: place => made.get(place)?.both === true, why: place => made.get(place)?.why || null, reset: () => { art.reset(); last.clear(); ready.clear(); loading.clear(); made.clear(); }};
+  return {flat, sharp, lost, hit, near, set, shirt: place => made.get(place)?.shirt === true, both: place => made.get(place)?.both === true, why: place => made.get(place)?.why || null, reset: () => { art.reset(); last.clear(); fine.clear(); ready.clear(); loading.clear(); made.clear(); }};
 }
