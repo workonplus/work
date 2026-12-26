@@ -10,7 +10,7 @@ const SPREAD = 1.15; // 보던 화면의 그림에서 두 손가락을 이만큼
 // {layer(뒤로가기 겹 이름), barHtml(고른 옷에 딸린 단추), sharp(그림 칸, 켬), taken(event), rest() = 고른 옷·이름표 풀기, tap(event) = 그림을 누름, act(단추)}
 export function createPicFull({layer, barHtml, sharp, taken, rest, tap, act}) {
   const box = document.createElement('dialog'); box.className = 'lw lo-full'; box.setAttribute('aria-label', '코디 크게 보기'); box.dataset.loFull = ''; box.dataset.noTabSwipe = '';
-  box.innerHTML = `<div class="lo-board" data-lo-full-pic></div><div class="lo-full-bar">${barHtml}<button type="button" class="icon-btn" data-lo-full-close aria-label="닫기">✕</button></div><div class="lo-look-name" role="group" aria-label="입은 옷" data-lo-full-names></div>`;
+  box.innerHTML = `<div class="lo-board" data-lo-full-pic></div><div class="lo-full-bar">${barHtml}<span><button type="button" class="icon-btn" data-lo-full-close aria-label="닫기">✕</button></span></div><div class="lo-look-name" role="group" aria-label="입은 옷" data-lo-full-names></div>`;
   const [pic, bar, names] = box.children; let now = null, since = 0; // now = {place, trigger, draw() → {el, names} 또는 null, el}
   const zoom = createPicZoom({taken, started: rest, ended: rest, sharp: (el, on) => { if (on) sharp(el, true); }}); zoom.attach(pic);
   pic.addEventListener('touchmove', e => { if (e.cancelable) e.preventDefault(); }, {passive: false}); // 굴릴 것이 없는 자리: 막지 않으면 브라우저가 튕김으로 여겨 바로 다음 톡을 버린다
@@ -22,7 +22,7 @@ export function createPicFull({layer, barHtml, sharp, taken, rest, tap, act}) {
   }
   function open(view) {
     if (now) return; now = view; since = performance.now(); (document.querySelector('#appView') || document.body).append(box); paint(); if (!now) return;
-    box.showModal(); names.scrollTop = 0; back.open(); sharp(now.el, true); bar.lastElementChild.focus({preventScroll: true}); // 화면 가득이라 처음부터 원본 그림
+    box.showModal(); names.scrollTop = 0; back.open(); sharp(now.el, true); bar.querySelector('[data-lo-full-close]').focus({preventScroll: true}); // 화면 가득이라 처음부터 원본 그림
   }
   function shut() {
     if (!now) return; const {trigger, el} = now; rest(); zoom.reset(); now = null; sharp(el, false); box.close(); box.remove(); pic.replaceChildren(); if (trigger?.isConnected) trigger.focus({preventScroll: true});
