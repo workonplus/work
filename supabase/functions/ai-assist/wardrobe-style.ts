@@ -313,7 +313,7 @@ export function parseStyle(raw: string, o: { clothes: StyleCloth[]; articles: St
     const line = say(t.say, 60), ids = wear.map((c) => c.id);
     if (!how.length || taste.sets.has(setKey([...ids]))) continue;
     const from = Number.isInteger(t.from) ? articles[(t.from as number) - 1] ?? null : null;
-    const facts = factsOf({ wear, sky, today, from, called: (c) => calledAs(c)?.word ?? SLOT_WORDS[c.slot] });
+    const facts = factsOf({ wear, sky, today, from, called: (c) => calledAs(c)?.word ?? SLOT_WORDS[c.slot as StyleSlot] });
     const why = checkWhy(whys.map((w) => ({ by: String(w.by), items: Array.isArray(w.no) ? w.no.map((n) => clothes[Number(n) - 1]) : [undefined], text: say(w.text, 90) ?? "" })), facts, (text) => claimsOnly(text, wear), STYLE_WHY_MAX);
     good.push({ n: 0, about, say: line && claimsOnly(line, wear) ? line : facts.name, how, wear: ids, from: from?.id ?? null, why, clothes: wear });
   }
