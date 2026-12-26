@@ -283,8 +283,8 @@ export const clothNow = (note, defs, kind) => Object.fromEntries([NAME, KIND, '�
 // ---------- 연결 설정(옷장 폴더 보기 설정 table_view.wardrobe.source) ----------
 // {sheet, folder?, stamp?, gone?}. stamp = 마지막으로 끝까지 반영한 판, gone = 앱에서 삭제한 옷의 코드(시트에 줄이 남아 있어도 다시 만들지 않음).
 // 판 앞에 이 앱이 시트를 읽는 방법의 번호를 붙여 적는다: 앱이 새 열을 읽게 되면 번호를 올린다 → 시트가 그대로여도 한 번은 다시 읽는다(서버 함수 변경 없음).
-// a2 = 처분·판 날·판 가격·처분 이유(요청 4851번). a3 = 그림·사진의 내용 지문(요청 4857번). a4 = 코디 탭의 니트·셔츠·티셔츠 칸(요청 4873번). 서버에는 번호를 뗀 판만 보낸다.
-export const READ_MARK = 'a4:', STAMP_MAX = 100;
+// a2 = 처분·판 날·판 가격·처분 이유(요청 4851번). a3 = 그림·사진의 내용 지문(요청 4857번). a4 = 코디 탭의 니트·셔츠·티셔츠 칸(요청 4873번). a5 = 기본 무지티 그림(요청 5277번). 서버에는 번호를 뗀 판만 보낸다.
+export const READ_MARK = 'a5:', STAMP_MAX = 100;
 const stampIn = v => (typeof v === 'string' && v.startsWith(READ_MARK) ? v.slice(READ_MARK.length) : '');
 export function sourceOf(folder) {
   const s = folder?.table_view?.wardrobe?.source;

@@ -240,6 +240,16 @@
 @media (prefers-color-scheme:dark){ .lo-look.is-on .lo-flat{ outline-color:var(--kptu-surface); outline-offset:-4px; } } /* 밝은 바탕 위라 밝은 테두리는 안 보인다 */
 #appView .lw button.lo-none[aria-pressed="true"]{ color:var(--kptu-primary-text); }
 #appView .lw button.lo-pick:disabled{ opacity:.35; }
+/* 옷을 위아래 줄로 끌어 옮기는 동안(life-wardrobe-drag.js): 놓을 수 있는 줄은 옅게, 손가락 아래 줄은 진하게. 옷이 없는 줄은 제 차례 자리에 띠로 뜬다(다른 줄을 밀지 않음). */
+.lo-slots.is-moving{ cursor:grabbing; user-select:none; -webkit-user-select:none; }
+#appView .lw .lo-slots.is-moving button{ cursor:grabbing; }
+.lo-slot.is-spot{ background:color-mix(in srgb,var(--kptu-primary) 7%,transparent); }
+.lo-slot.is-spot.is-over{ background:color-mix(in srgb,var(--kptu-primary) 20%,transparent); }
+.lo-pick.is-lifted{ opacity:.35; }
+.lo-spots{ position:absolute; left:0; right:0; z-index:2; display:grid; gap:var(--ds-chip-mark-gap); transform:translateY(-50%); }
+.lo-spots.is-first{ transform:none; }
+.lo-spot{ display:flex; align-items:center; box-sizing:border-box; min-height:var(--ds-bar-touch); padding:0 var(--ds-gap-bar); border:var(--ds-line-width) dashed var(--kptu-primary); border-radius:var(--ds-radius-control); background:var(--kptu-surface); color:var(--kptu-muted); font-size:var(--ds-text-meta); }
+.lo-spot.is-over{ background:color-mix(in srgb,var(--kptu-primary) 20%,var(--kptu-surface)); color:var(--kptu-ink); }
 /* 기본 무지티: 티셔츠 줄 아래 색 동그라미 한 줄(색 값은 wardrobe-color-model.mjs) */
 .lo-basic{ align-items:center; gap:0; padding:0; }
 .lo-basic > .lo-tucks{ margin-right:var(--ds-chip-row-gap); }
