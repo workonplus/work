@@ -23,10 +23,13 @@ async function open(page, width, height, { query = '', notes = CLOTHES(), ...ser
 }
 const mid = async el => { const b = await el.boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
 const inView = async el => { await el.evaluate(e => e.scrollIntoView({ block: 'center', inline: 'nearest' })); await el.page().evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); };
+// 앱이 옷을 집어 든 순간(집을 때 내는 떨림)을 기다린다: 정해 둔 시간만 기다리면 느린 기계에서 집기 전에 움직여 화면 넘기기가 됐다.
+const lifts = page => page.evaluate(() => { window.__lifted = false; Object.defineProperty(navigator, 'vibrate', { configurable: true, value: () => { window.__lifted = true; return true; } }); });
+const lifted = page => page.waitForFunction(() => window.__lifted, null, { polling: 20, timeout: 5000 });
 // 손짓 하나: 마우스면 누르고 끌기, 손가락이면 꾹 누른 뒤 끌기. held(점) = 놓기 직전에 볼 것. to = 자리를 돌려주는 함수(끌기 시작한 뒤에 뜨는 띠도 되게).
 async function drag(page, touch, from, to, held = async () => {}, { drop = true } = {}) {
   const [x, y] = await mid(from), put = touch ? await fingers(page) : null, move = async (a, b) => { if (touch) await put('touchMove', [[a, b]]); else await page.mouse.move(a, b); };
-  if (touch) { await put('touchStart', [[x, y]]); await page.waitForTimeout(620); } else { await page.mouse.move(x, y); await page.mouse.down(); }
+  if (touch) { await lifts(page); await put('touchStart', [[x, y]]); await lifted(page); } else { await page.mouse.move(x, y); await page.mouse.down(); }
   await move(x + 2, y + 18); await move(x + 2, y + 24); /* 크롬은 처음 15px 안의 움직임을 알리지 않는다 */ await expect(ghost(page)).toBeVisible(); const [tx, ty] = await to(); for (const t of [.35, .7, 1]) await move(x + (tx - x) * t, y + (ty - y) * t); await held([tx, ty]);
   if (!drop) return put; if (touch) await put('touchEnd'); else await page.mouse.up(); await expect(ghost(page)).toHaveCount(0); return put;
 }
