@@ -123,6 +123,9 @@ export function clothLayer(kindName, name = '', set = '') {
   if (row === 'tee') return {row, part: auto !== 'tee' || SWEAT.test(n) || (SWEAT.test(kindName) && !TEE_NOUN.test(all)) ? 'sweat' : LONG_SLEEVE.test(all) && !UNDER_TEE.test(n) ? 'long' : 'tee'};
   return {row, part: row};
 }
+// 겹의 차례에 쓰는 갈래: part와 같되, 받쳐 입는 티(tee) 가운데 유니폼·운동 저지는 'kit' — 긴팔 티와 함께 고르면 유니폼이 위에 온다(이너·언더 제외). 겹쳐 고를 수 있는지는 'tee'와 같다(partOfPly).
+const KIT = /저지|져지|농구|야구|배구|(?:홈|어웨이|원정|서드) ?킷|jersey/i;
+export const plyPart = (part, name = '') => (part === 'tee' && (UNIFORM.test(name) || KIT.test(name)) && !UNDER_TEE.test(name) ? 'kit' : part), partOfPly = ply => (ply === 'kit' ? 'tee' : ply);
 // 사람이 옷 상세에서 고른 줄: 노트 metadata.wardrobe.row(새 칸·DB 변경 없음). 없으면 ''.
 export const rowSet = note => (WEAR_ROWS.includes(note?.metadata?.wardrobe?.row) ? note.metadata.wardrobe.row : '');
 // 이름이 말하는 목 모양: 'wrap' 목을 감쌈(터틀넥·폴라·집업·스탠드카라) | 'collar' 깃이 있음 | 'bare' 깃이 없음(노카라·라운드·브이넥·카디건) | ''(말이 없음).

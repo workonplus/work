@@ -21,6 +21,7 @@ import {flatTee} from './wardrobe-plain-art.mjs';
 import {createShots} from './life-wardrobe-shots.js';
 import {PICS, sheetFile} from './wardrobe-sheet-model.mjs';
 import {picMark, picTag} from './life-wardrobe-flat.js';
+import {isPlain} from './wardrobe-plain-model.mjs';
 import {SLOT_NAMES, outfitFolders, outfitOf, putWorn, restoreDay, wornBy} from './wardrobe-outfit-model.mjs';
 import {readNoteFolders} from './note-folders-data.js';
 import {effectiveProps, optionOf, setValue, PROP_TEMPLATES, TEXT_MAX} from './note-props-model.mjs';
@@ -641,7 +642,8 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     const on = !wornDays(note).includes(day), label = day === todayKey() ? '오늘' : dateLabel(day, {today: todayKey()}), worn = isOutfit(note);
     const ids = worn ? setOutfitWorn(id, day, on) : (setWorn(id, day, on), []);
     if (quiet && quiet()) return;
-    notify(`${label} 입음${on ? '' : ' 뺌'} · ${noteLineTitle(note)}${worn && ids.length ? ` · 옷 ${ids.filter(noteOf).length}벌` : ''}`, {undo: async () => { if (worn) setOutfitWorn(id, day, !on, ids); else setWorn(id, day, !on); undone?.(); return true; }});
+    const count = worn ? ids.filter(noteOf).length + outfitOf(note).filter(r => !r.hidden && isPlain(r.note_id)).length : 0; // 기본 무지티는 입은 날을 적을 노트가 없지만 입은 옷 한 벌이다
+    notify(`${label} 입음${on ? '' : ' 뺌'} · ${noteLineTitle(note)}${count ? ` · 옷 ${count}벌` : ''}`, {undo: async () => { if (worn) setOutfitWorn(id, day, !on, ids); else setWorn(id, day, !on); undone?.(); return true; }});
   }
   // 입은 날: 달력(날짜를 누르면 넣고 뺌, 앞날은 못 누름)과 목록(새 날 먼저)을 함께. 달력은 늘 여섯 줄(monthCells)이라 달을 넘겨도 ‹ › 가 제자리(요청 5186번).
   function wornHtml(worn, today) {

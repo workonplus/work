@@ -1,7 +1,7 @@
 // 옷장 코디(요청 4756번, 설계 docs/design/wardrobe.md 4-1~4-3·docs/design/wardrobe-outfit.md) — 화면·네트워크 없는 계산 한 곳.
 // 코디 한 벌 = '옷장/코디' 노트 metadata.wardrobe.outfit = [{note_id, layer, order, dx, dy, hidden, tuck}]. 옷 그림은 기기에서 만들지 않고 겹쳐 놓기만 한다(AI 없음).
 // 시트 '코디' 탭 글은 자료일 뿐이다(뜻을 실행하지 않고, 화면은 글자로만 그린다).
-import {SEASONS, OUTFIT_FOLDER, TOPS, WEAR_ROWS, propNamed} from './note-wardrobe-model.mjs';
+import {SEASONS, OUTFIT_FOLDER, TOPS, WEAR_ROWS, partOfPly, propNamed} from './note-wardrobe-model.mjs';
 import {setValue} from './note-props-model.mjs';
 import {alike, cleanText, codeKey, cutText, parseSeasons, stableNoteId} from './wardrobe-sheet-model.mjs';
 
@@ -35,9 +35,9 @@ export const entry = (noteId, layer) => ({note_id: noteId, layer, order: 99, dx:
 // ---------- 옷 자리([바꿔 보기] 줄·펼친 코디·입은 모습이 같이 쓴다) ----------
 // 줄마다 그 종류 옷만. 뺀 채(hidden)인 옷은 세지 않는다.
 export const SLOT_NAMES = Object.freeze({outer: '겉옷', knit: '미드레이어', shirt: '셔츠', tee: '티셔츠·맨투맨', bottom: '하의', shoes: '신발', hat: '모자', acc: '소품'}), ACC_MAX = 4;
-// 저장된 줄을 옷의 지금 줄로: topOf(옷 id) = 'outer'|'knit'|'shirt'|'tee'(note-wardrobe-model.mjs clothLayer의 row) 또는 null(옷을 못 찾음), partOf(옷 id) = 그 옷의 갈래(주면 한 자리 안을 안 → 밖으로 세운다).
+// 저장된 줄을 옷의 지금 줄로: topOf(옷 id) = 'outer'|'knit'|'shirt'|'tee'(note-wardrobe-model.mjs clothLayer의 row) 또는 null(옷을 못 찾음), partOf(옷 id) = 그 옷의 갈래(note-wardrobe-model.mjs plyPart — 유니폼은 'kit', 주면 한 자리 안을 안 → 밖으로 세운다).
 // 윗옷·겉옷은 늘 지금 줄을 따른다(옛 위치 자리, 니트 자리에 저장된 맨투맨, 겉옷 자리에 저장된 플리스도 열면 제 줄로). 못 찾은 옛 줄은 바깥 = 미드레이어, 안쪽 = 셔츠로 둔다.
-export const PARTS = Object.freeze(['tee', 'long', 'sweat', 'knit', 'mid']), PAIRS = Object.freeze(['tee', 'knit']); // 안 → 밖 / 두 벌까지 겹치는 자리
+export const PARTS = Object.freeze(['tee', 'long', 'kit', 'sweat', 'knit', 'mid']), PAIRS = Object.freeze(['tee', 'knit']); // 안 → 밖 / 두 벌까지 겹치는 자리
 const isWear = layer => isTop(layer) || layer === 'outer', partAt = (partOf, id) => Math.max(0, PARTS.indexOf(partOf?.(id)));
 export function kindRows(rows, topOf, partOf = null) {
   if (!rows.some(r => isWear(r.layer))) return rows; let moved = false;
@@ -55,9 +55,9 @@ export function shownSlots(rows) {
   return out;
 }
 // 두 벌까지 겹치는 자리에 옷 하나를 더한 모양(안 → 밖). 갈래가 다르면 겹치고, 같으면 바뀐다. 티셔츠 자리에 갈래 셋이 만나면 맨투맨이 있을 때는 그 안의 옷이 바뀌고, 맨투맨을 새로 누르면 긴팔이 빠진다.
-function paired(ids, id, partOf) {
-  const p = partOf(id), rest = ids.filter(x => x !== id && partOf(x) !== p), keep = rest.length < 2 ? rest : [p === 'sweat' ? rest.find(x => partOf(x) === 'tee') || rest[0] : rest.find(x => partOf(x) === 'sweat') || rest.at(-1)];
-  return [...keep, id].sort((a, b) => partAt(partOf, a) - partAt(partOf, b));
+function paired(ids, id, plyOf) {
+  const partOf = x => partOfPly(plyOf(x)), p = partOf(id), rest = ids.filter(x => x !== id && partOf(x) !== p), keep = rest.length < 2 ? rest : [p === 'sweat' ? rest.find(x => partOf(x) === 'tee') || rest[0] : rest.find(x => partOf(x) === 'sweat') || rest.at(-1)];
+  return [...keep, id].sort((a, b) => partAt(plyOf, a) - partAt(plyOf, b));
 }
 // 줄에서 옷 하나를 누름: 두 벌까지 겹치는 자리에서는 고른 옷을 다시 누르면 그 옷만 빠진다.
 export const tapCloth = (rows, slot, id, partOf) => (PAIRS.includes(slot) && id && shownSlots(rows)[slot].includes(id) ? dropCloth(rows, id) : setSlot(rows, slot, id, partOf));

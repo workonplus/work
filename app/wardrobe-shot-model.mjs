@@ -1,7 +1,7 @@
 // 옷장 '입은 옷' 기록(요청 5186번, 설계 docs/design/wardrobe-shot.md) — 화면·네트워크 없는 계산 한 곳.
 // 기록 하나 = '옷장/코디' 폴더의 노트 하나: metadata.wardrobe = {shot: true, worn: [그날], outfit(정한 옷), guess(사진에서 읽었지만 아직 정하지 않은 옷), lay}, 사진 = 그 노트의 첨부.
 // 코디 노트와 같은 저장 모양이라 그림·입은 날·휴지통이 그대로 되고, '내 코디' 목록과 코디 추천에는 나오지 않는다(note-wardrobe-model.mjs isShot).
-import {TOPS, clothLayer, colorCss, isShot, wornDays} from './note-wardrobe-model.mjs';
+import {TOPS, clothLayer, colorCss, isShot, partOfPly, wornDays} from './note-wardrobe-model.mjs';
 import {ACC_MAX, PAIRS, SLOT_NAMES, outfitOf, sameLook, setSlot, shownSlots, wornBy} from './wardrobe-outfit-model.mjs';
 import {cleanWorn} from './worn-days.mjs';
 
@@ -47,7 +47,7 @@ export function cleanGuess(list) {
 export const guessOf = note => cleanGuess(note?.metadata?.wardrobe?.guess);
 
 // ---------- 정하기 전 모양 ----------
-const roomFor = (now, slot, part, partOf) => PAIRS.includes(slot) && now.length < 2 && now.every(id => partOf(id) !== part); // 겹쳐 입는 자리에 이 갈래가 들어갈 틈이 있나
+const roomFor = (now, slot, part, partOf) => PAIRS.includes(slot) && now.length < 2 && now.every(id => partOfPly(partOf(id)) !== partOfPly(part)); // 겹쳐 입는 자리에 이 갈래가 들어갈 틈이 있나
 const guessPart = g => clothLayer('상의', g.name || '', g.slot).part; // 사진에서 읽은 이름의 갈래
 // 정한 옷(rows) 위에 '바로 그 옷'으로 읽힌 것만 미리 얹는다. slotOf(옷 id) = 그 옷의 지금 자리(없는 옷이면 null). touched = 사람이 손댄 자리(덮지 않음).
 // 겹쳐 입는 자리(partOf를 주면)는 갈래가 다른 옷이면 한 벌 더 얹는다.

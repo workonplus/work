@@ -167,12 +167,19 @@ export const BUY_KINDS: readonly (readonly [string, string, StyleSlot, RegExp])[
 ];
 const kindByName = (name: unknown) => BUY_KINDS.find((k) => k[1] === name) ?? null;
 const textOf = (c: StyleCloth) => `${c.name} ${c.kind}`;
+// 글이 그 옷을 부를 수 있는 말: 옮겨 둔 코디 줄이 아니라 원래 종류로 정한다 — 셔츠 줄로 옮긴 니트는 여전히 '니트'이고 '셔츠'가 아니다. 후드·후디는 맨투맨이 아니다.
+const HOOD = /후드|후디|hood/i, CREW = /맨투맨|스웨트|스웻|sweat(?!er)/i;
+function calledAs(c: { kind: string; name: string }): { slot: StyleSlot; word: string } | null {
+  const own = layerOf(c.kind, c.name);
+  return own && { slot: own.slot, word: own.part === "sweat" && HOOD.test(`${c.name} ${c.kind}`) && !CREW.test(`${c.name} ${c.kind}`) ? "후드" : PART_WORDS[own.part] };
+}
 export const buyKey = (kind: string, color: string) => `${kind}:${(STYLE_COLORS as readonly string[]).indexOf(color)}`;
 // 글이 말하는 옷 종류가 고른 옷에 있나. 벨트·양말·가방은 옷장에 안 적는 사람이 많아 보지 않는다. extra = 살 것 자신.
 const NOT_CLAIMED = new Set(["belt", "socks", "bag"]);
 const GENERIC: [RegExp, StyleSlot][] = [[/무지\s?티/, "tee"], [/바지|팬츠/, "bottom"], [/신발/, "shoes"], [/겉옷|외투|아우터/, "outer"], [/모자/, "hat"]];
 export function claimsOnly(text: string, wear: StyleCloth[], extra = ""): boolean {
-  const has = (re: RegExp, slot: StyleSlot | null) => re.test(extra) || wear.some((c) => re.test(textOf(c)) || (slot !== null && c.slot === slot && re.test(PART_WORDS[c.part])));
+  const called = wear.map(calledAs);
+  const has = (re: RegExp, slot: StyleSlot) => re.test(extra) || wear.some((c) => re.test(textOf(c))) || called.some((c) => c !== null && c.slot === slot && re.test(c.word));
   for (const [key, , slot, re] of BUY_KINDS) if (!NOT_CLAIMED.has(key) && re.test(text) && !has(re, slot)) return false;
   for (const [re, slot] of GENERIC) if (re.test(text) && !wear.some((c) => (c.slot === slot && c.part !== "sweat") || (slot === "outer" && c.part === "mid")) && !re.test(extra)) return false;
   return true;
@@ -318,7 +325,7 @@ export function parseStyle(raw: string, o: { clothes: StyleCloth[]; articles: St
     if (taste.skip.has(kind[0]) || taste.have.has(key) || taste.pastBuys.has(key) || buys.some((x) => x.kind === kind[1])) continue;
     // 이미 가진 것: 같은 종류이면서 색이 같거나, 색이 비었거나 사람이 직접 쓴 색이라 견줄 수 없는 옷.
     if (clothes.some((c) => (c.slot === kind[2] || (kind[2] === "outer" && c.part === "mid")) && kind[3].test(textOf(c)) && (!(STYLE_COLORS as readonly string[]).includes(c.color) || c.color === color))) continue;
-    if (!claimsOnly(why, wear, `${kind[1]} ${PART_WORDS[kind[2]]}`)) continue;
+    if (!claimsOnly(why, wear, kind[0] === "sweat" || kind[0] === "hood" ? kind[1] : `${kind[1]} ${PART_WORDS[kind[2]]}`)) continue;
     buys.push({ key, kind: kind[1], color, material: mat, fit, low, high, why, wear: wear.map((c) => c.id) });
   }
   buys.sort((a, b) => b.wear.length - a.wear.length);

@@ -130,3 +130,8 @@ test('미드레이어가 없는 옷장의 겨울 추천은 겹을 알려 줘도 
   const mine = LAYERED.filter(x => [3, 5, 11, 13, 21].map(U).includes(x.id)), rows = [[21, 'bottom'], [13, 'shirt'], [11, 'knit'], [5, 'knit'], [3, 'outer']].map(([n, layer]) => entry(U(n), layer));
   const got = pickLooks({clothes: mine, today: TODAY, weather: {tmin: -8, tmax: 0}, saved: [{name: '가상 산책', rows, made: '2026-12-01'}]}); assert.ok(got.some(l => l.why === '내 코디 · 가상 산책' && ids(l).length === 5));
 });
+test('두꺼운 윗옷과 두꺼운 겉옷 사이에는 미드레이어를 더 넣지 않는다(두께 칸이 비면 이름으로). 얇은 셸과는 그대로 겹친다', () => {
+  const only = (coat, top) => [coat, top, p(6, '가상 경량 패딩', 'knit', 'mid', {seasons: W}), p(21, '가상 검정 바지', 'bottom', 'bottom', {color: '검정'}), p(31, '가상 운동화', 'shoes', 'shoes')];
+  for (const [coat, top] of [[p(1, '가상 울 코트', 'outer', 'outer', {thick: '두꺼움'}), p(11, '가상 터틀넥 니트', 'knit', 'knit', {thick: '두꺼움'})], [p(1, '가상 두꺼운 울 코트', 'outer', 'outer'), p(11, '가상 두꺼운 터틀넥 니트', 'knit', 'knit')]]) for (const l of layers({tmin: 3, tmax: 9}, {clothes: only(coat, top)}).flat()) assert.ok(!([U(1), U(6), U(11)].every(id => ids(l).includes(id))), '세 겹 모두 두꺼움');
+  const thin = layers({tmin: -8, tmax: 0}, {clothes: only(p(3, '가상 하드쉘 재킷', 'outer', 'outer'), p(11, '가상 두꺼운 니트', 'knit', 'knit'))}).flat(); assert.ok(thin.some(l => [U(3), U(6), U(11)].every(id => ids(l).includes(id))), '셸 안에는 겹친다');
+});
