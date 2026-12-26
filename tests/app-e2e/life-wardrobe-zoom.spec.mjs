@@ -32,6 +32,8 @@ const openLook = async page => { await view(page).locator(`[data-lw-open="${LOOK
 const zoomOf = frame => frame.evaluate(el => { const f = el.querySelector('.lo-flat'), m = new DOMMatrix(getComputedStyle(f).transform); return { s: Math.round(m.a * 100) / 100, x: Math.round(m.e), y: Math.round(m.f) }; }), scale = (frame, s) => expect.poll(async () => (await zoomOf(frame)).s).toBe(s);
 const mid = async frame => { const b = await frame.boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2, w: b.width, h: b.height }; };
 async function pinch(page, c, from = 30, to = 75, steps = 6) { const put = await fingers(page), at = d => [[c.x - d, c.y], [c.x + d, c.y]]; await put('touchStart', [at(from)[0]]); await put('touchStart', at(from)); for (let i = 1; i <= steps; i++) await put('touchMove', at(from + (to - from) * i / steps)); await put('touchEnd'); }
+// 벌 줄이 멎을 때까지: 접고 펴면 브라우저가 자리를 몇 번 다시 맞춘다(멈춘 자리에 붙이기) — 그 사이의 손짓은 끊긴다.
+const still = async rail => { let was = -1; await expect.poll(async () => { const now = await rail.evaluate(r => r.scrollLeft), same = now === was; was = now; return same; }, { intervals: [120] }).toBe(true); return was; };
 async function slide(page, c, dx, dy, steps = 8) { const put = await fingers(page); await put('touchStart', [[c.x, c.y]]); for (let i = 1; i <= steps; i++) await put('touchMove', [[c.x + dx * i / steps, c.y + dy * i / steps]]); await put('touchEnd'); }
 const twice = async (page, c) => { await page.waitForTimeout(350); await tapAt(page, c, 2); };
 const places = page => page.evaluate(() => [Math.round(scrollY), document.querySelector('[data-lo-rail]')?.scrollLeft || 0, document.querySelector('[data-lw-detail]')?.scrollTop || 0, visualViewport.scale, window.KPTURouter.current]);
@@ -47,7 +49,7 @@ for (const [label, width, height] of PHONES) test.describe(label, () => {
     expect(await seen()).toEqual([1, 0, 0]); expect(await dots()).toEqual([1, 0, 0]); const c = await mid(frameOf(page)), far = c.w * .7, next = () => slide(page, { x: c.x + far / 2, y: c.y }, -far, 0);
     await next(); await expect.poll(seen).toEqual([0, 1, 0]); await expect(look(page, 1)).toHaveClass(/is-on/); expect(await dots()).toEqual([0, 1, 0]);
     await next(); await expect.poll(seen).toEqual([0, 0, 1]); expect(await dots()).toEqual([0, 0, 1]);
-    await page.setViewportSize({ width: 880, height: 900 }); await expect.poll(() => seen().then(v => v.every(x => x > .3))).toBe(true); await page.setViewportSize({ width, height }); await expect.poll(seen).toEqual([0, 0, 1]);
+    await page.setViewportSize({ width: 880, height: 900 }); await expect.poll(() => seen().then(v => v.every(x => x > .3))).toBe(true); await page.setViewportSize({ width, height }); await expect.poll(seen).toEqual([0, 0, 1]); await still(rail);
     await slide(page, { x: c.x - far / 2, y: c.y }, far, 0); await expect.poll(seen).toEqual([0, 1, 0]); expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0); expect(errors).toEqual([]);
   });
 
@@ -82,7 +84,7 @@ for (const [label, width, height] of PHONES) test.describe(label, () => {
 
   test('넘기는 중에 높이만 바뀌어도 밀던 자리 그대로', async ({ page }) => {
     const { errors } = await open(page, width, height), rail = home(page).locator('[data-lo-rail]'); for (let i = 0; i < 3; i++) await ready(look(page, i).locator('.lo-flat')); const c = await mid(frameOf(page)), put = await fingers(page), x = c.x + c.w * .3;
-    await put('touchStart', [[x, c.y]]); for (let i = 1; i <= 6; i++) await put('touchMove', [[x - i * c.w * .05, c.y]]); let was = -1; await expect.poll(async () => { const now = await rail.evaluate(r => r.scrollLeft), same = now === was; was = now; return same; }, { intervals: [120] }).toBe(true); expect(was).toBeGreaterThan(20); // 마지막 손짓까지 굴린 뒤
+    await put('touchStart', [[x, c.y]]); for (let i = 1; i <= 6; i++) await put('touchMove', [[x - i * c.w * .05, c.y]]); const was = await still(rail); expect(was).toBeGreaterThan(20); // 마지막 손짓까지 굴린 뒤
     await rail.evaluate(r => { r.style.paddingBottom = '24px'; }); await page.waitForTimeout(150); expect(Math.abs(await rail.evaluate(r => r.scrollLeft) - was)).toBeLessThan(3); await put('touchEnd'); expect(errors).toEqual([]);
   });
 
