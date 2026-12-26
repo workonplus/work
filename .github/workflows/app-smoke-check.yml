@@ -1653,7 +1653,7 @@ jobs:
         run: node --test tests/photo-share.test.mjs
 
       - name: Check phone app share bridge (PHOTO-폰앱공유, Android share sheet, quiet notice row, synthetic)
-        run: node --test tests/app-share.test.mjs
+        run: node --test tests/app-share.test.mjs tests/file-share.test.mjs
 
       - name: Check phone app background upload bridge (APP-뒤에서올리기, hand files to the app, synthetic)
         run: node --test tests/app-upload.test.mjs
