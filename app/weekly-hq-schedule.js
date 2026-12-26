@@ -13,7 +13,7 @@ import {withHqRow, withoutHqRow, movedHqRow, withPicked, eventFields, editFrom, 
 import {timeCell, TIME_HINT} from './time-input.js';
 import {scheduleItems, isWeekendLabel} from './weekly-hwpx/schedule.mjs';
 import {formDay, splitWhat, newId} from './weekly-exec-requests.js';
-import {cellField, holdCell, serial, pendingEdits, offerCellUndo} from './weekly-cell-edit.js'; // WEEKLY-표칸직접고치기: 칸을 눌러 그 자리에서 고침(공용 칸 부품)
+import {CELL, cellField, holdCell, serial, pendingEdits, offerCellUndo} from './weekly-cell-edit.js'; // WEEKLY-표칸직접고치기: 칸을 눌러 그 자리에서 고침(공용 칸 부품)
 import {mountReorder} from './reorder-drag.js';
 import {emptyEl, waitHtml} from './wait-state.js';
 import {rowMore, partAdd} from './row-more.js'; // WEEKLY-화면디자인정리: 줄 끝 ⋯ · 제목 줄 오른쪽 [+ 추가]
@@ -59,7 +59,7 @@ export function hqSuggestions(events, rows, titles, picks, learn, skipWords = []
 }
 
 // slot: 자리, model: weeklySummary 결과(hq·calendar), start: 그 주 월요일, onSaved(row): 서버에 쓴 뒤(journal.js가 재료를 바꾸고 다시 그림).
-export function paintHqSchedule(slot, {model, start, rt = window.KPTURuntime, onSaved = () => {}, redraw = () => {}, place = 'weekly'}) {
+export function paintHqSchedule(slot, {model, start, rt = window.KPTURuntime, onSaved = () => {}, redraw = () => {}, notify = () => {}, place = 'weekly'}) {
   if (!slot) return;
   if (!places.has(place)) places.set(place, {ui:fresh(''), drag:null, run:serial(), pending:pendingEdits(), at:'', redraw, weeks:new Map()});
   const own = places.get(place), run = own.run;
@@ -223,7 +223,7 @@ export function paintHqSchedule(slot, {model, start, rt = window.KPTURuntime, on
   // 차례가 왔을 때의 줄을 다시 본다 — 앞 저장이 그 줄의 다른 칸을 바꿨거나 이 새 줄을 이미 저장했을 수 있다(누를 때의 줄로 쓰면 그 글을 덮는다).
   function commit(row, patch) {
     const draft = row ? null : ui.draft, id = (row ?? draft).id, settle = own.pending.add(id, patch);
-    const stop = text => { settle(); ui.status = text; ui.error = !!text; repaint(); };
+    const stop = text => { settle(); ui.status = text || (own.pending.missed() ? CELL.missed : ''); ui.error = !!ui.status; repaint(); };
     return run(async () => {
       sync();
       const week = own.weeks.get(start), saved = week.rows.find(r => r.id === id) ?? row, cur = saved ?? draft;
@@ -267,13 +267,15 @@ export function paintHqSchedule(slot, {model, start, rt = window.KPTURuntime, on
       if (r.missing) { setUi({...fresh(start), status:TEXT.missing(title), error:true}); repaint(); return; }
       const saved = draftHq(r.row.draft);
       own.weeks.set(start, {row:r.row, rows:saved, titles:new Map((r.row.draft?.titles ?? []).map(t => [t.event, titleFields(t)]))});
+      const missed = own.at === start && own.pending.missed(); // 줄 선 앞 칸이 저장되지 않았으면 이 칸이 저장돼도 그 안내를 남긴다
       // 쓰다 둔 새 줄(이번에 저장된 줄이 아님)은 다른 줄 저장이 끝나도 닫지 않는다.
       const open = ui.editing === 'new' && !saved.some(x => x.id === ui.draft.id) ? {editing:'new', draft:ui.draft} : {};
-      setUi({...fresh(start), ...open, status:full ? TEXT.full : done, error:full, undo:undo ? {text:undo} : null});
+      setUi({...fresh(start), ...open, status:full ? TEXT.full : missed ? CELL.missed : done, error:full || missed, undo:undo ? {text:undo} : null});
       ui.focus = focus;
       onSaved(r.row);
     } catch {
-      settle(); sync(); ui.saving = false; ui.status = TEXT.saveFailed; ui.error = true; repaint();
+      const here = own.at === start; settle(here); sync(); ui.saving = false; ui.status = TEXT.saveFailed; ui.error = true; repaint();
+      if (!here) notify(TEXT.saveFailed, {error:true}); // 다른 주로 넘어갔으면 이 표의 안내 줄이 안 보인다
     }
   }
 }

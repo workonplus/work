@@ -13,7 +13,7 @@ import {mountReorder} from './reorder-drag.js';
 import {emptyEl, waitHtml} from './wait-state.js';
 import {rowMore, partAdd} from './row-more.js'; // WEEKLY-화면디자인정리: 줄 끝 ⋯ · 제목 줄 오른쪽 [+ 추가]
 import {colGripHtml} from './weekly-cols.js'; // WEEKLY-조직이름한줄 덧붙임: 칸 폭 끌기 손잡이
-import {cellField, holdCell, serial, pendingEdits, offerCellUndo} from './weekly-cell-edit.js'; // WEEKLY-표칸직접고치기: 칸을 눌러 그 자리에서 고침
+import {CELL, cellField, holdCell, serial, pendingEdits, offerCellUndo} from './weekly-cell-edit.js'; // WEEKLY-표칸직접고치기: 칸을 눌러 그 자리에서 고침
 import {fitAll} from './auto-grow.js'; // UI-줄입력늘어나기: 글만큼 늘어나는 공용 칸
 import {word} from './brand/brand.mjs';
 
@@ -53,7 +53,7 @@ function orgNames(rt, onReady) {
 }
 
 // slot: 자리, model: weeklySummary 결과(discuss), start: 그 주 월요일, onSaved(row): 서버에 쓴 뒤(journal.js가 재료를 바꾸고 두 자리를 다시 그림).
-export function paintDiscuss(slot, {model, start, rt = window.KPTURuntime, onSaved = () => {}, redraw = () => {}, place = 'weekly'}) {
+export function paintDiscuss(slot, {model, start, rt = window.KPTURuntime, onSaved = () => {}, redraw = () => {}, notify = () => {}, place = 'weekly'}) {
   if (!slot) return;
   if (!places.has(place)) places.set(place, {ui:fresh(''), drag:null, run:serial(), pending:pendingEdits(), at:'', redraw, weeks:new Map()});
   const own = places.get(place), run = own.run;
@@ -184,7 +184,7 @@ export function paintDiscuss(slot, {model, start, rt = window.KPTURuntime, onSav
   // 차례가 왔을 때의 줄을 다시 본다 — 앞 저장이 그 줄의 다른 칸을 바꿨거나 이 새 줄을 이미 저장했을 수 있다(누를 때의 줄로 쓰면 그 글을 덮는다).
   function commit(row, patch, done = '저장했어요.') {
     const draft = row ? null : ui.draft, id = (row ?? draft).id, settle = own.pending.add(id, patch);
-    const stop = (text, error) => { settle(); ui.status = text; ui.error = error; repaint(); };
+    const stop = (text, error) => { settle(); const missed = !text && own.pending.missed(); ui.status = missed ? CELL.missed : text; ui.error = error || missed; repaint(); };
     return run(async () => {
       sync();
       const saved = own.weeks.get(start).rows.find(r => r.id === id) ?? row, cur = saved ?? draft;
@@ -213,13 +213,15 @@ export function paintDiscuss(slot, {model, start, rt = window.KPTURuntime, onSav
       if (r.missing) { setUi({...fresh(start), status:TEXT.missing(title), error:true}); repaint(); return; }
       const saved = draftDiscuss(r.row.draft);
       own.weeks.set(start, {row:r.row, rows:saved});
+      const missed = own.at === start && own.pending.missed(); // 줄 선 앞 칸이 저장되지 않았으면 이 칸이 저장돼도 그 안내를 남긴다
       // 쓰다 둔 새 줄(이번에 저장된 줄이 아님)은 다른 줄 저장이 끝나도 닫지 않는다.
       const open = ui.editing === 'new' && !saved.some(x => x.id === ui.draft.id) ? {editing:'new', draft:ui.draft} : {};
-      setUi({...fresh(start), ...open, status:full ? TEXT.full : done, error:full});
+      setUi({...fresh(start), ...open, status:full ? TEXT.full : missed ? CELL.missed : done, error:full || missed});
       ui.focus = focus;
       onSaved(r.row);
     } catch {
-      settle(); sync(); ui.saving = false; ui.status = TEXT.saveFailed; ui.error = true; repaint();
+      const here = own.at === start; settle(here); sync(); ui.saving = false; ui.status = TEXT.saveFailed; ui.error = true; repaint();
+      if (!here) notify(TEXT.saveFailed, {error:true}); // 다른 주로 넘어갔으면 이 표의 안내 줄이 안 보인다
     }
   }
 }

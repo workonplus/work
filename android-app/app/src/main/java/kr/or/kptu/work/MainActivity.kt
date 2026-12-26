@@ -855,6 +855,7 @@ class MainActivity : ComponentActivity() {
         Thread {
             val ok = login(WidgetHub.session(app)) is WidgetSession.Outcome.Ok
             HomeWidgets.signedInChanged(app, WidgetHub.session(app).signedIn())
+            if (ok) WidgetGuard.run { PhotoPeople.sync(app) }
             runOnUiThread {
                 if (!alive) return@runOnUiThread
                 if (!ok && fallbackOnFail) {
@@ -950,6 +951,8 @@ class MainActivity : ComponentActivity() {
             val ok = WidgetHub.session(app).consume(handoff, verifier, quiet) is WidgetSession.Outcome.Ok
             HomeWidgets.signedInChanged(app, WidgetHub.session(app).signedIn())
             if (ok) WidgetGuard.run { BackUpload.resume(app) }
+            // 앱을 열 때는 아직 로그인 전이라 건너뛴 얼굴 모으기를 로그인된 뒤 다시 건다(이미 걸려 있으면 그대로).
+            if (ok) WidgetGuard.run { PhotoPeople.sync(app) }
             runOnUiThread {
                 if (!alive) return@runOnUiThread
                 endUploadLogin(ok)

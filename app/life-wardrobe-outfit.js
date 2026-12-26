@@ -154,7 +154,6 @@ export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf
     const put = row => { moves.set(id, ++turn); return setRow(id, row); }, sent = put(to), mine = turn;
     if (open) { const now = outfitOf(noteOf(open)), next = now.some(r => r.note_id === id && !r.hidden) ? setSlot(now, to, id, partOf) : now; if (!sameLook(next, now)) { after = next; setOutfit(open, next); } }
     const back = () => { const n = after && noteOf(open); if (n && sameLook(outfitOf(n), after)) setOutfit(open, before); }, name = SLOT_NAMES[to];
-    const {undoId} = notify(`${name}${/(옷|맨투맨)$/.test(name) ? '으로' : '로'} 옮겼어요`, {label: '옷 줄 옮기기', undo: () => { const n = noteOf(id); if (!n || slotFor(n) !== to) return {status: 'conflict'}; void put(from); back(); return true; }});
     // 놓은 옷이 보이게: 그 줄을 옆으로, 화면은 위아래로 조금.
     const b = slots.querySelector(`[data-lo-slot="${to}"] [data-lo-pick="${id}"]`), strip = b?.closest('.lo-strip');
     if (b) {
@@ -162,6 +161,7 @@ export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf
       const view = scrollBoxesAt(slots)[0], r = b.getBoundingClientRect(), by = r.bottom > view.bottom ? r.bottom - view.bottom : r.top < view.top ? r.top - view.top : 0; if (by) view.node.scrollBy(0, by + Math.sign(by) * w / 4);
       if (focused) b.focus({preventScroll: true});
     }
+    const {undoId} = notify(`${name}${/(옷|맨투맨)$/.test(name) ? '으로' : '로'} 옮겼어요`, {label: '옷 줄 옮기기', keep: b?.closest('[data-lo-slot]'), undo: () => { const n = noteOf(id); if (!n || slotFor(n) !== to) return {status: 'conflict'}; void put(from); back(); return true; }});
     void sent?.then(got => { const n = noteOf(id); if ((got?.ok === false && !got.superseded) || (moves.get(id) === mine && n && slotFor(n) !== to)) { dropUndo(undoId); back(); } });
   }
   let dragging = null; // 옷 줄이 처음 그려진 뒤에 받는다
