@@ -2321,6 +2321,88 @@ Codex 사용량 제한으로 Claude 커맨드센터가 이어받았다. 사용�
 | `PHOTO-사람 ③-3 옮기기·합치기` | #5051 | 완료(PR merge 12/24) | [#5051](https://github.com/workonplus/work/pull/5051) | 2026-12-24 원장 추가(12/10~12/24 merge PR — PR 본문 '원장 반영' 절). 다른 사람으로·이 사람 아님·합치기(최근 것부터 되돌리기)·대표 얼굴·사람 삭제 |
 | 나가는 데이터 07 자료실↔드라이브 맞추기(요청 #4954) | #5058 | 완료(PR merge 12/24) | [#5058](https://github.com/workonplus/work/pull/5058) | 2026-12-24 원장 추가(12/10~12/24 merge PR — PR 본문 '원장 반영' 절). 맞출 때마다 자료 전부를 읽지 않고 자리가 어긋난 자료만 받는다. 덜 온 목록으로는 옮기거나 휴지통에 보내지 않고, 맞추는 도중 앱에서 바꾼 자료는 건드리지 않는다 |
 | FILES-원드라이브올리기주소 | #5061 | 완료(PR merge 12/24) | [#5061](https://github.com/workonplus/work/pull/5061) | 2026-12-24 원장 추가(12/10~12/24 merge PR — PR 본문 '원장 반영' 절). 개인용 원드라이브의 새 주소를 올리기에서도 받아들이고, 거절하면 까닭 코드를 남긴다 |
+| MIND-TAB · OCCASIONS · GOALS-TAB · DAY-열고닫기 | #5158 | 완료(PR merge 12/25) | [#5158](https://github.com/workonplus/work/pull/5158) | 2026-12-26 원장 추가(묶음 #5169에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 생활에 마음챙김·경조사·준비 칸, 홈에 시작 전 준비·퇴근 전 정리(운영자 작업공간 전용) |
+| AGREEMENT-합의서모음 · TGBOT 지난 약속 단추 | #5159 | 완료(PR merge 12/25) | [#5159](https://github.com/workonplus/work/pull/5159) | 2026-12-26 원장 추가(묶음 #5169에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 합의서를 조항으로 모아 두고 찾는 창과 AI 연결 읽기 도구, 봇에서 지난 약속 닫기 |
+| PHOTO-더하기 P1·P4b·P5·P7 | #5164 | 완료(PR merge 12/25) | [#5164](https://github.com/workonplus/work/pull/5164) | 2026-12-26 원장 추가(묶음 #5169에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 오래된 스크린샷 정리 · 비슷한 사진 정리 · '그 무렵' 줄 · 사진에서 업무 기록에 넣기 |
+| TGSEND2 단체방 · FORGETWORK ③ · CALLNAME | #5166 | 완료(PR merge 12/25) | [#5166](https://github.com/workonplus/work/pull/5166) | 2026-12-26 원장 추가(묶음 #5169에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 단체방 보내기(사람이 누를 때만) · 대화에서 찾은 날짜를 묻고 넣기 · 통화 상대 이름에서 일정 단계 걷어 냄 |
+| TGBOT 예약·등록 확인 | #5171 | 완료(PR merge 12/25) | [#5171](https://github.com/workonplus/work/pull/5171) | 2026-12-26 원장 추가(main에 들어감, DB 적용·배포 확인은 따로). 텔레그램 봇의 예약·등록 확인 방식 바꿈 |
+| 폰 앱 0.5.64 | #5172 | 완료(PR merge 12/25) | [#5172](https://github.com/workonplus/work/pull/5172) | 2026-12-26 원장 추가(main에 들어감, DB 적용·배포 확인은 따로). 걷기·달리기 기록, 사진 사람 묶기, 계정 거절 때 멈춤 |
+| STAB-흔들림 둘(#3383) | #5173 | 완료(PR merge 12/25) | [#5173](https://github.com/workonplus/work/pull/5173) | 2026-12-26 원장 추가(main에 들어감, DB 적용·배포 확인은 따로). 사진 별표 준비 차례와 합쳐 저장 시험의 간헐 실패 원인 고침 |
+| AGREEMENT ④(AI 연결 읽기) | #5182 | 완료(PR merge 12/25) | [#5182](https://github.com/workonplus/work/pull/5182) | 2026-12-26 원장 추가(main에 들어감, DB 적용·배포 확인은 따로). AI 연결에 합의서 문서 목록·조항 찾기·조항 전문 읽기 도구 셋 |
+| 텔레그램 봇 되돌리기 다시 누르기(#5187) | #5188 | 완료(PR merge 12/25) | [#5188](https://github.com/workonplus/work/pull/5188) | 2026-12-26 원장 추가(main에 들어감, DB 적용·배포 확인은 따로). [되돌리기]가 잠깐 안 되면 다시 누를 수 있고, 이미 되돌려졌으면 그렇게 답함 |
+| 노트 잔손질(#4945 · #4956 · #3669) | #5183 | 완료(PR merge 12/25) | [#5183](https://github.com/workonplus/work/pull/5183) | 2026-12-26 원장 추가(main에 들어감, DB 적용·배포 확인은 따로). 사진 올리는 중 저장 막힘과 html 첨부 닫힘 고침, 주간 보고 표 주소 링크 |
+| 폰 앱 위젯 로그인 정리 | #5174 | 완료(PR merge 12/25) | [#5174](https://github.com/workonplus/work/pull/5174) | 2026-12-26 원장 추가(main에 들어감, DB 적용·배포 확인은 따로). 위젯 로그인 흐름 정리, 구글 창 흐름은 그대로 |
+| 통화 제목 이름(#4723) · LEDGER 겹친 약속(#4696) | #5111 | 완료(PR merge 12/25) | [#5111](https://github.com/workonplus/work/pull/5111) | 2026-12-26 원장 추가(main에 들어감, DB 적용·배포 확인은 따로). 이미 저장된 통화 제목과 원장 약속을 확실한 것만 한 번 바로잡는 SQL 준비 |
+| 원드라이브 원본 주소 고장 | #5202 | 완료(PR merge 12/25) | [#5202](https://github.com/workonplus/work/pull/5202) | 2026-12-26 원장 추가(main에 들어감, DB 적용·배포 확인은 따로). 원본 주소가 빠져 오면 정식 길로 받기(다운로드·확대 원본·동영상 재생) |
+| LEDGER 약속 자동 정리(#4696) 설계 | #5199 | 완료(PR merge 12/25) | [#5199](https://github.com/workonplus/work/pull/5199) | 2026-12-26 원장 추가(main에 들어감, DB 적용·배포 확인은 따로). 약속 이력 한 장·일정 전 한 장의 눌러 보는 가상 사이트(문서만) |
+| MCP-Claude읽기(저장한 글) | #5181 | 완료(PR merge 12/25) | [#5181](https://github.com/workonplus/work/pull/5181) | 2026-12-26 원장 추가(묶음 #5182에 담겨 main에 들어감, DB 적용·배포 확인은 따로). AI 연결에 저장한 글 목록·한 건 읽기와 영역 스위치 |
+| 앱 점검 03 나머지(식사 기록 읽기) | #5176 | 완료(PR merge 12/25) | [#5176](https://github.com/workonplus/work/pull/5176) | 2026-12-26 원장 추가(묶음 #5191에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 돌아보기의 식사 기록을 읽기만 하게 해 다른 기기의 고침을 덮지 않음 |
+| 아침 할 일 알림(요청 #4504) | #5178 | 완료(PR merge 12/25) | [#5178](https://github.com/workonplus/work/pull/5178) | 2026-12-26 원장 추가(묶음 #5191에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 기한 지난 것·오늘·내일 마감 할 일을 묶어 하루 한 통 |
+| 내 기록 백업에 마음챙김 | #5179 | 완료(PR merge 12/25) | [#5179](https://github.com/workonplus/work/pull/5179) | 2026-12-26 원장 추가(묶음 #5191에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 백업 종류에 마음챙김 더함(기본 꺼짐) |
+| NOTE-주소로바로열기(요청 #5177) | #5184 | 완료(PR merge 12/25) | [#5184](https://github.com/workonplus/work/pull/5184) | 2026-12-26 원장 추가(묶음 #5191에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 밖에서 연 노트 주소가 그 노트를 바로 엶 |
+| 화면 손질(#4315 · #4912 · #4314 · #5175) | #5185 | 완료(PR merge 12/25) | [#5185](https://github.com/workonplus/work/pull/5185) | 2026-12-26 원장 추가(묶음 #5191에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 잠금 줄을 내 프로필로, 옷장·습관 찾기가 목록을 거름, 습관 목표 대비 %, 달 넘기기 단추 고정 |
+| 통화 제목 이름(#4723) | #5194 | 완료(PR merge 12/25) | [#5194](https://github.com/workonplus/work/pull/5194) | 2026-12-26 원장 추가(묶음 #5201에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 직책·부서·일감 낱말을 사람 이름으로 바꾸지 않음 |
+| LEDGER 약속 자동 정리(#4696) — 기한 | #5197 | 완료(PR merge 12/25) | [#5197](https://github.com/workonplus/work/pull/5197) | 2026-12-26 원장 추가(묶음 #5201에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 기한이 다른 약속은 함부로 묶지 않음 |
+| LEDGER 약속 자동 정리(#4696) — 손댄 기록 | #5198 | 완료(PR merge 12/25) | [#5198](https://github.com/workonplus/work/pull/5198) | 2026-12-26 원장 추가(묶음 #5201에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 자동 기록이 사람이 손댄 원장 기록을 '확인필요'로 바꾸지 않음 |
+| 폰 앱이 우리 웹 주소 받기(요청 #5180) | #5189 | 완료(PR merge 12/25) | [#5189](https://github.com/workonplus/work/pull/5189) | 2026-12-26 원장 추가(묶음 #5200에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 봇 [열기]를 누르면 폰 앱이 켜지고 그 기록이 열림 |
+| 옷장 입은 옷 사진 기록(요청 #5186) | #5192 | 완료(PR merge 12/25) | [#5192](https://github.com/workonplus/work/pull/5192) | 2026-12-26 원장 추가(묶음 #5200에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 입은 옷 사진을 올리면 그날에 저장하고 코디 그림과 함께 달력에 남김 |
+| DIARY-날짜바꾸기(요청 #5190) | #5193 | 완료(PR merge 12/25) | [#5193](https://github.com/workonplus/work/pull/5193) | 2026-12-26 원장 추가(묶음 #5200에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 저장한 하루 기록도 [수정]에서 날짜 바꿈, 이미 있는 날은 덮지 않음 |
+| 사진 메뉴 다운로드(#5195) | #5203 | 완료(PR merge 12/25) | [#5203](https://github.com/workonplus/work/pull/5203) | 2026-12-26 원장 추가(묶음 #5200에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 작은 사진 메뉴에 [다운로드], 사진 메뉴 글자 통일 |
+| 파일 받기 글자 '다운로드' 통일 | #5209 | 완료(PR merge 12/25) | [#5209](https://github.com/workonplus/work/pull/5209) | 2026-12-26 원장 추가(묶음 #5200에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 화면의 '내려받기'를 '다운로드'로 |
+| 속도(요청 #4488) 앱 시작 소속 확인 | #5211 | 완료(PR merge 12/25) | [#5211](https://github.com/workonplus/work/pull/5211) | 2026-12-26 원장 추가(main에 들어감, DB 적용·배포 확인은 따로). 소속 확인을 앞당겨 홈·오늘 일정·할 일이 일찍 뜸 |
+| 꾹 누르기 메뉴 바쁜 화면 · 폰 앱 0.5.65 | #5216 | 완료(PR merge 12/25) | [#5216](https://github.com/workonplus/work/pull/5216) | 2026-12-26 원장 추가(main에 들어감, DB 적용·배포 확인은 따로). 화면이 바빠도 0.5초 넘게 누르면 줄 메뉴가 열림 |
+| LINK-서로연결 2단계 DB | #5204 | 완료(PR merge 12/25) | [#5204](https://github.com/workonplus/work/pull/5204) | 2026-12-26 원장 추가(묶음 #5214에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 낱말이 겹치는 내 기록을 골라 제목만 답하는 읽기 함수 |
+| PLT-장소그림 | #5205 | 완료(PR merge 12/25) | [#5205](https://github.com/workonplus/work/pull/5205) | 2026-12-26 원장 추가(묶음 #5214에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 식물 장소마다 배치도 위에 식물 점, 끌어 옮기기 |
+| LINK-서로연결 2단계 화면 | #5207 | 완료(PR merge 12/25) | [#5207](https://github.com/workonplus/work/pull/5207) | 2026-12-26 원장 추가(묶음 #5214에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 연결 줄 [비슷한 것 찾기] |
+| LINK-서로연결 3단계(연결 지도) | #5208 | 완료(PR merge 12/25) | [#5208](https://github.com/workonplus/work/pull/5208) | 2026-12-26 원장 추가(묶음 #5214에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 이 기록 둘레와 전체 한 장 |
+| 노트 편집 서식 줄 폰·폴드(#5213) | #5217 | 완료(PR merge 12/25) | [#5217](https://github.com/workonplus/work/pull/5217) | 2026-12-26 원장 추가(main에 들어감, DB 적용·배포 확인은 따로). 폰·펼친 폴드에서도 글자를 고르면 서식 줄이 뜸 |
+| MY-옷장(#4185) 관리법 설계 | #5220 | 완료(PR merge 12/26) | [#5220](https://github.com/workonplus/work/pull/5220) | 2026-12-26 원장 추가(묶음 #5231에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 관리법 세 모양을 눌러 보는 가상 사이트(문서만) |
+| 약속 이력 한 장(요청 #4696) DB | #5221 | 완료(PR merge 12/26) | [#5221](https://github.com/workonplus/work/pull/5221) | 2026-12-26 원장 추가(묶음 #5231에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 약속 이력 읽기 함수와 [2주 뒤에 다시] 저장 길 |
+| LEDGER-일정 전 한 장 ① DB | #5222 | 완료(PR merge 12/26) | [#5222](https://github.com/workonplus/work/pull/5222) | 2026-12-26 원장 추가(묶음 #5231에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 봇이 읽을 지난 경과·안 지킨 약속·근거 읽기 함수 |
+| LEDGER-일정 전 한 장 ② 봇 | #5223 | 완료(PR merge 12/26) | [#5223](https://github.com/workonplus/work/pull/5223) | 2026-12-26 원장 추가(묶음 #5231에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 저녁에 내일 일정마다 한 장을 봇으로 보내고 직접 물을 수 있음 |
+| MY-옷장(#4185) 관리법 ① DB | #5227 | 완료(PR merge 12/26) | [#5227](https://github.com/workonplus/work/pull/5227) | 2026-12-26 원장 추가(묶음 #5231에 담겨 main에 들어감, DB 적용·배포 확인은 따로). Claude 대화에서 옷을 찾아 관리법 등 네 칸을 채우는 DB 함수 |
+| MY-옷장(#4185) 관리법 ② | #5228 | 완료(PR merge 12/26) | [#5228](https://github.com/workonplus/work/pull/5228) | 2026-12-26 원장 추가(묶음 #5231에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 택 사진으로 관리법 채우기, 긴 관리법 잘림 고침 |
+| 약속 이력 한 장(요청 #4696) 화면 | #5224 | 완료(PR merge 12/26) | [#5224](https://github.com/workonplus/work/pull/5224) | 2026-12-26 원장 추가(main에 들어감, DB 적용·배포 확인은 따로). 약속 줄을 누르면 이력 창, 글로 복사, 2주 뒤에 다시 |
+| CAL-반복일정수정(요청 #5206) | #5212 | 완료(PR merge 12/26) | [#5212](https://github.com/workonplus/work/pull/5212) | 2026-12-26 원장 추가(묶음 #5235에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 반복 일정을 이 일정만·이후 모두·전체로 수정·삭제·끌기, 되돌리기 |
+| LIFE-하루기록 자리(요청 #5219) | #5225 | 완료(PR merge 12/26) | [#5225](https://github.com/workonplus/work/pull/5225) | 2026-12-26 원장 추가(묶음 #5235에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 하루 기록·돌아보기를 [생활] 메뉴 아래로 |
+| STAB-파일초점·홈숫자(#5218) | #5226 | 완료(PR merge 12/26) | [#5226](https://github.com/workonplus/work/pull/5226) | 2026-12-26 원장 추가(묶음 #5235에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 파일 화면 초점 유지, 늦은 홈 셈이 본 숫자를 덮지 않음 |
+| MIND-고치기 ① DB | #5229 | 완료(PR merge 12/26) | [#5229](https://github.com/workonplus/work/pull/5229) | 2026-12-26 원장 추가(묶음 #5258에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 마음챙김 낱말·예시를 고친 것을 담는 자리 |
+| OCCASIONS-고쳐쓰기 ① DB | #5232 | 완료(PR merge 12/26) | [#5232](https://github.com/workonplus/work/pull/5232) | 2026-12-26 원장 추가(묶음 #5258에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 음력 생일을 한 번만으로도 저장 |
+| OCCASIONS-고쳐쓰기 ② 화면 | #5233 | 완료(PR merge 12/26) | [#5233](https://github.com/workonplus/work/pull/5233) | 2026-12-26 원장 추가(묶음 #5258에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 경조사에 적은 것은 모두 추가·수정·삭제, [해마다] 체크 |
+| MIND-고치기 ② 화면 | #5234 | 완료(PR merge 12/26) | [#5234](https://github.com/workonplus/work/pull/5234) | 2026-12-26 원장 추가(묶음 #5258에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 마음챙김 기록·예시를 모두 더하고 고치고 지움 |
+| HAB-등산 ① DB | #5236 | 완료(PR merge 12/26) | [#5236](https://github.com/workonplus/work/pull/5236) | 2026-12-26 원장 추가(묶음 #5258에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 거리 습관 기록 줄에 등산 갈래 |
+| OCCASIONS-정렬 | #5238 | 완료(PR merge 12/26) | [#5238](https://github.com/workonplus/work/pull/5238) | 2026-12-26 원장 추가(묶음 #5258에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 경조사 목록 정렬, 다시 누르면 반대로 |
+| 옷장 그날 사진·추천 ① DB | #5239 | 완료(PR merge 12/26) | [#5239](https://github.com/workonplus/work/pull/5239) | 2026-12-26 원장 추가(묶음 #5258에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 옷차림 사진이 있는 날을 답하는 읽기 함수 |
+| HABIT-순서바꾸기 | #5240 | 완료(PR merge 12/26) | [#5240](https://github.com/workonplus/work/pull/5240) | 2026-12-26 원장 추가(묶음 #5258에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 습관 카드를 끌어 순서 바꿈, 홈·하루 기록도 같은 순서 |
+| 하루 기록 해시태그 ① DB | #5241 | 완료(PR merge 12/26) | [#5241](https://github.com/workonplus/work/pull/5241) | 2026-12-26 원장 추가(묶음 #5258에 담겨 main에 들어감, DB 적용·배포 확인은 따로). #낱말과 짧은 목록 줄 읽기 함수 |
+| 옷장 그날 사진·추천·색 ② 화면 | #5242 | 완료(PR merge 12/26) | [#5242](https://github.com/workonplus/work/pull/5242) | 2026-12-26 원장 추가(묶음 #5258에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 그날 사진부터 고르기, 옷차림 추천, 색 직접 쓰기 |
+| 하루 기록 해시태그 ② 화면 | #5243 | 완료(PR merge 12/26) | [#5243](https://github.com/workonplus/work/pull/5243) | 2026-12-26 원장 추가(묶음 #5258에 담겨 main에 들어감, DB 적용·배포 확인은 따로). #낱말로 달력·목록 거르기, 쓰는 동안 제안 |
+| HAB-운동내용 1단계 | #5244 | 완료(PR merge 12/26) | [#5244](https://github.com/workonplus/work/pull/5244) | 2026-12-26 원장 추가(묶음 #5258에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 근력 운동 날짜마다 노트와 같은 편집기로 내용 적기 |
+| HAB-등산 ② 화면 | #5245 | 완료(PR merge 12/26) | [#5245](https://github.com/workonplus/work/pull/5245) | 2026-12-26 원장 추가(묶음 #5258에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 달리기 칸에서 [달리기 \| 수영 \| 등산] |
+| HAB-운동내용 2단계 DB | #5246 | 완료(PR merge 12/26) | [#5246](https://github.com/workonplus/work/pull/5246) | 2026-12-26 원장 추가(묶음 #5258에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 근력 세트에 맨몸에 더한 무게 표시 |
+| 마음챙김 화면 디자인(한 장) | #5251 | 완료(PR merge 12/26) | [#5251](https://github.com/workonplus/work/pull/5251) | 2026-12-26 원장 추가(묶음 #5258에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 마음챙김을 한 장으로, 하루 기록 '이날 마음' |
+| 옷장 스타일 ② DB | #5247 | 완료(PR merge 12/26) | [#5247](https://github.com/workonplus/work/pull/5247) | 2026-12-26 원장 추가(묶음 #5259에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 주마다의 제안과 평가를 둘 자리 |
+| 옷장 스타일 ③ 글 모으기 | #5248 | 완료(PR merge 12/26) | [#5248](https://github.com/workonplus/work/pull/5248) | 2026-12-26 원장 추가(묶음 #5259에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 옷차림 글 모으기와 거르기, 본문은 저장하지 않음 |
+| 옷장 스타일 ④ 만들기 | #5249 | 완료(PR merge 12/26) | [#5249](https://github.com/workonplus/work/pull/5249) | 2026-12-26 원장 추가(묶음 #5259에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 일주일에 한 번 입는 법·살 것 만들기 |
+| GOALS-TAB / SEG-칸채움 | #5252 | 완료(PR merge 12/26) | [#5252](https://github.com/workonplus/work/pull/5252) | 2026-12-26 원장 추가(묶음 #5259에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 준비 점검 단추 공용 모양, 더한 것 모두 수정·삭제 |
+| HAB-운동내용 2단계 화면 | #5253 | 완료(PR merge 12/26) | [#5253](https://github.com/workonplus/work/pull/5253) | 2026-12-26 원장 추가(묶음 #5259에 담겨 main에 들어감, DB 적용·배포 확인은 따로). [운동 넣기]: 이름·무게·횟수·세트 |
+| TASK-넣자마자보임 | #5254 | 완료(PR merge 12/26) | [#5254](https://github.com/workonplus/work/pull/5254) | 2026-12-26 원장 추가(묶음 #5259에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 새 할 일이 다시 읽기 전에 바로 보이고, 실패는 그 줄에서 다시 저장 |
+| 옷장 스타일 ⑤ 화면 | #5255 | 완료(PR merge 12/26) | [#5255](https://github.com/workonplus/work/pull/5255) | 2026-12-26 원장 추가(묶음 #5259에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 옷장에 새 보기 [스타일] |
+| 옷장 입은 옷 달력 | #5256 | 완료(PR merge 12/26) | [#5256](https://github.com/workonplus/work/pull/5256) | 2026-12-26 원장 추가(묶음 #5259에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 올린 사진을 코디 그림보다 먼저 보임 |
+| OCCASIONS-많은이름 | #5257 | 완료(PR merge 12/26) | [#5257](https://github.com/workonplus/work/pull/5257) | 2026-12-26 원장 추가(묶음 #5259에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 경조사 창 안 이름 찾기, 위에서 더하기, 이름 후보 |
+| CI-내려받기멈춤(검사) | #5263 | 완료(PR merge 12/26) | [#5263](https://github.com/workonplus/work/pull/5263) | 2026-12-26 원장 추가(main에 들어감, DB 적용·배포 확인은 따로). 검사 칸이 코드 내려받기에서 멈추면 3분에 끊고 한 번 다시 받음 |
+| HLTH-걷기·HLTH-달리기 · 폰 앱 0.5.66 | #5250 | 완료(PR merge 12/26) | [#5250](https://github.com/workonplus/work/pull/5250) | 2026-12-26 원장 추가(묶음 #5266에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 걷기는 걸음 수만(저장된 값은 보존), 달리기는 시계 기록만 |
+| TGBOT-전달한기사저장 | #5260 | 완료(PR merge 12/26) | [#5260](https://github.com/workonplus/work/pull/5260) | 2026-12-26 원장 추가(묶음 #5266에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 봇에 전달한 기사를 [저장한 글]로, 낱말 답 고침 |
+| TGBOT-열기주소 | #5262 | 완료(PR merge 12/26) | [#5262](https://github.com/workonplus/work/pull/5262) | 2026-12-26 원장 추가(묶음 #5266에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 봇 [열기]가 그 기록을 바로 엶 |
+| 옷장 티셔츠·기본 무지티 | #5264 | 완료(PR merge 12/26) | [#5264](https://github.com/workonplus/work/pull/5264) | 2026-12-26 원장 추가(묶음 #5266에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 티셔츠를 종류로 등록, 기본 무지티는 색만 골라 씀 |
+| READ-추천기본 · READ-돌아보기자리 | #5265 | 완료(PR merge 12/26) | [#5265](https://github.com/workonplus/work/pull/5265) | 2026-12-26 원장 추가(묶음 #5266에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 읽을 거리는 추천부터, 돌아보기는 읽을 거리 고르기 칸으로 |
+| 옷장 겹쳐 입기 | #5267 | 완료(PR merge 12/26) | [#5267](https://github.com/workonplus/work/pull/5267) | 2026-12-26 원장 추가(묶음 #5266에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 코디 줄을 입는 자리로 다시 나누고 한 겹 더 고름 |
+| CI-내려받기멈춤(운영 workflow) | #5268 | 완료(PR merge 12/26) | [#5268](https://github.com/workonplus/work/pull/5268) | 2026-12-26 원장 추가(묶음 #5266에 담겨 main에 들어감, DB 적용·배포 확인은 따로). DB 적용·배포·릴리스·예약 workflow도 같은 방식으로 다시 받음 |
+| CC147-작은고침 | #5269 | 완료(PR merge 12/26) | [#5269](https://github.com/workonplus/work/pull/5269) | 2026-12-26 원장 추가(묶음 #5273에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 봇 짧은 주소 순서 · 없는 할 일 알림 · 추천 주소 · 돌아보기 다시 그리기 |
+| FILES-폴더째많은파일(#4226) | #5270 | 완료(PR merge 12/26) | [#5270](https://github.com/workonplus/work/pull/5270) | 2026-12-26 원장 추가(묶음 #5273에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 폰은 200개가 넘어도 뒤에서 끝까지, PC [폴더째 업로드] |
+| 옷장 나머지 | #5271 | 완료(PR merge 12/26) | [#5271](https://github.com/workonplus/work/pull/5271) | 2026-12-26 원장 추가(묶음 #5273에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 좁은 목록 칸, 무지티만 있는 코디, 겹쳐 입기 뒷손질 |
+| STAB-주간표저장 | #5272 | 완료(PR merge 12/26) | [#5272](https://github.com/workonplus/work/pull/5272) | 2026-12-26 원장 추가(묶음 #5278에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 주간 보고 표에서 앞 저장 중에 고친 글이 사라지거나 두 줄이 되던 고장 고침 |
+| STAB-시험날짜 | #5275 | 완료(PR merge 12/26) | [#5275](https://github.com/workonplus/work/pull/5275) | 2026-12-26 원장 추가(묶음 #5278에 담겨 main에 들어감, DB 적용·배포 확인은 따로). 날짜가 바뀌면 떨어지는 화면·DB 시험 전수 고침 |
 
 비고: migration 버전 불일치 3건(enable_multiuser_personal_spaces, add_free_beta_controls, add_beta_access_status_rpc)은 RTW 작업(RTW-1~3) 소관이다. 읽생기 저장소 파일과 production 기록의 버전이 다르다. 대응은 [docs/migration-history.md](migration-history.md).
 
