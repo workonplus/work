@@ -15,9 +15,12 @@
 //   'photos:meta:write:{items:[{id,taken?,loc?}]}' → 수정 허락 창 한 번 → 'photos:metadone:{ok,count,failed,error}'(파일 EXIF + 사진첩 DATE_TAKEN).
 // - PHOTOPICK(요청 4379번 ②, 앱 0.5.53+, 상태에 pick): 'photos:pick:{max,video}' = 폰 앱 사진 선택기 → 'photos:picked:{ok,items,missing,cancel,error}'.
 //   items는 사진 메뉴 목록과 같은 한 장 모양(번호 = phoneId). 사진 바이트는 오지 않는다(미리보기는 element 길). 옛 앱·브라우저는 pickPhotos가 null.
+// - PHOTO-더하기 ⑤ 글자 꺼내기(요청 4180번, 앱 0.5.67+, 상태에 text): 'photos:text:<n>:id:<번호>' 또는 'photos:text:<n>:data:<base64>'(폰에 없는 사진 — 화면이 받은 그림)
+//   → 'photos:textdone:{n,ok,text,error}'. 폰 안에서만 읽는다. 글은 돌려주기만 하고 어디에도 남기지 않는다.
 import {phoneToItem, phoneFailure} from './photo-sources-model.mjs';
 import {slotImg, slotBox, slotLoading} from './img-slot.js';
 import {holdPhotoMaker} from './photo-share.js';
+import {textDone} from './photo-text-model.mjs';
 import {within, isLoadTimeout} from './load-deadline.js';
 import {createOriginalCache, canShowOriginal, originalKey, ORIGINAL_IDLE} from './phone-original-model.mjs';
 
@@ -26,7 +29,7 @@ const BRIDGE = 'KPTUAppShell';
 export const PHONE_READ_MS = 25000;
 // PHOTOPICK: 선택기에 머무는 시간(넉넉히 30분), 한 번에 고를 장수(앱 PhotoPickRules.PICK_MAX와 같게).
 export const PICK_MS = 30 * 60 * 1000, PICK_MAX = 30;
-const HELLO_MS = 1500, TRASH_MS = 120000, OP_MS = 180000, HIDE_MAX = 80, META_READ_MS = 30000, META_WRITE_MS = 180000, META_MAX = 200;
+const HELLO_MS = 1500, TRASH_MS = 120000, OP_MS = 180000, HIDE_MAX = 80, META_READ_MS = 30000, META_WRITE_MS = 180000, META_MAX = 200, TEXT_MS = 45000, TEXT_BYTES = 8 * 1024 * 1024, TEXT_TRIES = 12, TEXT_AGAIN_MS = 800;
 // 편집기에 머무는 시간(넉넉히 2시간), 받기 한 걸음 대기, 한 조각 바이트(base64로 512KB — 앱 한도 안), 받는 사진 한도(앱과 같게).
 const EDIT_MS = 2 * 60 * 60 * 1000, SAVE_STEP_MS = 30000, SAVE_PART = 384 * 1024, SAVE_MAX = 60 * 1024 * 1024;
 const SAVE_MIMES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'image/gif'];
@@ -37,8 +40,8 @@ export function createPhonePhotos(win = globalThis.window) {
   const ua = /KPTUAndroid/i.test(win?.navigator?.userAgent || '');
   const bridge = win?.[BRIDGE];
   const usable = ua && !!bridge && typeof bridge.postMessage === 'function' && typeof bridge.addEventListener === 'function';
-  let state = {known:false, access:'none', key:'', trash:false, hide:false, ops:false, manage:false, edit:false, restore:false, meta:false, pick:false};
-  let helloWait = null, trashWait = null, opWait = null, editWait = null, saveWait = null, metaWait = null, metaDoneWait = null, pickWait = null;
+  let state = {known:false, access:'none', key:'', trash:false, hide:false, ops:false, manage:false, edit:false, restore:false, meta:false, pick:false, text:false};
+  let helloWait = null, trashWait = null, opWait = null, editWait = null, saveWait = null, metaWait = null, metaDoneWait = null, pickWait = null, textWait = null, textNo = 0;
   const listeners = new Set();
   const send = t => { try { bridge.postMessage(t); return true; } catch { return false; } };
   if (usable) {
@@ -52,8 +55,8 @@ export function createPhonePhotos(win = globalThis.window) {
         // S70-45: 플레이 판 앱은 사진 권한이 없어 off:true로 답한다 → '폰 사진' 아이콘·메뉴를 그리지 않는다(available false, 열쇠·기능 모두 꺼짐).
         const off = v?.off === true;
         state = off
-          ? {known:true, off:true, access:'none', key:'', trash:false, hide:false, ops:false, manage:false, edit:false, restore:false, meta:false, pick:false}
-          : {known:true, access:key ? access : 'none', key, trash:v?.trash === true, hide:v?.hide === true, ops:v?.hide === true && v?.ops === true, manage:v?.manage === true, edit:v?.edit === true, restore:v?.restore === true, meta:v?.meta === true, pick:v?.pick === true};
+          ? {known:true, off:true, access:'none', key:'', trash:false, hide:false, ops:false, manage:false, edit:false, restore:false, meta:false, pick:false, text:false}
+          : {known:true, access:key ? access : 'none', key, trash:v?.trash === true, hide:v?.hide === true, ops:v?.hide === true && v?.ops === true, manage:v?.manage === true, edit:v?.edit === true, restore:v?.restore === true, meta:v?.meta === true, pick:v?.pick === true, text:v?.text === true};
         helloWait?.(state); helloWait = null;
         if (changed) listeners.forEach(fn => { try { fn(state); } catch { /* 한 곳 실패가 다른 곳을 막지 않게 */ } });
       } else if (d.startsWith('photos:trashed:')) {
@@ -82,6 +85,10 @@ export function createPhonePhotos(win = globalThis.window) {
         let v = null; try { v = JSON.parse(d.slice('photos:picked:'.length)); } catch { v = null; }
         const w = pickWait; pickWait = null;
         w?.(pickedOf(v));
+      } else if (d.startsWith('photos:textdone:')) {
+        const got = textDone(d.slice('photos:textdone:'.length));
+        if (!got || got.n !== textNo) return; // 앞 부탁의 늦은 답
+        const w = textWait; textWait = null; w?.(got);
       } else if (d.startsWith('photos:done:')) {
         let v = null; try { v = JSON.parse(d.slice('photos:done:'.length)); } catch { v = null; }
         const w = opWait; opWait = null;
@@ -309,6 +316,25 @@ export function createPhonePhotos(win = globalThis.window) {
       const fail = {ok:false, items:[], missing:0, cancel:false, error:'failed'}, busy = {...fail, error:'busy'};
       return waitOne(() => pickWait, f => { pickWait = f; }, 'photos:pick:' + JSON.stringify({max:n, video:video === true}), PICK_MS, fail, busy)
         .then(r => (r.items.length > n ? {...r, items:r.items.slice(0, n)} : r));
+    },
+    // PHOTO-더하기 ⑤: 이 앱이 [글자 꺼내기]를 안다(0.5.67+). PC·브라우저·옛 앱은 false → 메뉴 줄이 없다.
+    canText: () => usable && state.known && !state.off && state.text,
+    // 사진 한 장의 글 읽기 → {ok, text, error: none·big·busy·failed·old}. {phoneId} = 폰 사진(앱이 원본을 읽음), {blob} = 화면이 받은 그림.
+    async readText({phoneId = '', blob = null} = {}) {
+      const no = error => ({ok:false, text:'', error});
+      if (!api.canText()) return no('old');
+      const id = /^\d{1,18}$/.test(String(phoneId)) ? String(phoneId) : '';
+      if (!id && !(blob?.size > 0)) return no('none');
+      if (!id && blob.size > TEXT_BYTES) return no('big');
+      const what = id ? `id:${id}` : `data:${base64(new Uint8Array(await blob.arrayBuffer()))}`;
+      // 앱은 한 번에 한 장만 읽는다. 앞 사진(판을 닫은 것)을 아직 읽는 중이면 조금 뒤 다시 부탁한다. 새 부탁이 오면 앞 부탁은 'stale'로 끝난다.
+      for (let left = TEXT_TRIES; ; left--) {
+        const n = ++textNo;
+        const got = await waitOne(() => textWait, f => { textWait = f; }, `photos:text:${n}:${what}`, TEXT_MS, no('failed'), no('stale'));
+        if (got.error !== 'busy' || left <= 1) return got;
+        await new Promise(ok => setTimeout(ok, TEXT_AGAIN_MS));
+        if (n !== textNo) return no('stale');
+      }
     },
     // S48-60: 이 앱이 [정보 고치기]를 안다(0.4.15+). PC·브라우저·옛 앱은 false.
     canMeta: () => usable && state.known && state.meta,

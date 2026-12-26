@@ -222,6 +222,14 @@
 - 놓자마자 빈칸이 없게: 레이아웃 기본 글자(머리 '오늘'·'이번 주'·'텔레그램'·'아스날' + '불러오는 중'). 위젯 로그인이 없으면 '위젯 로그인 필요 · 누르면 로그인'.
 - 바로 갱신: '지금 한 번'은 안드로이드 12+에서 급한 작업(expedited, 몫이 없으면 일반 작업). 놓을 때·앱을 열 때(마지막 갱신에서 5분이 지났을 때만)·위젯 로그인 직후(도는 작업을 새로 바꿈). 30분 주기·같은 이름 KEEP 규칙은 그대로. 로그인 위젯을 먼저 읽고 아스날 파일은 그다음.
 
+## 사진 속 글자 꺼내기 (0.5.67, PHOTO-더하기 ⑤)
+
+설계: [docs/design/photo-more-features.md](../docs/design/photo-more-features.md) 5절.
+
+- 웹 크게 보기 [메뉴] '글자 꺼내기'가 `photos:text:<n>:id:<폰 사진 번호>`(앱이 원본을 읽음) 또는 `photos:text:<n>:data:<base64>`(폰에 없는 사진 — 화면이 받은 그림, 8MB까지)를 보내면, 앱이 폰 안에서 글을 읽어 `photos:textdone:{"n","ok","text","error"}`로 답한다(`none`·`busy`·`big`·`failed`). 상태의 `"text":true`가 이 다리를 아는 표시다.
+- 글자 인식은 찾는 말 만들기에 이미 묶인 ML Kit 한국어 모델을 그대로 쓴다(새 라이브러리·모델·권한 없음, 네트워크 안 씀). 긴 변 3200까지만 풀어 읽는다. 사람이 누를 때 한 장만 읽고, 사진·글은 저장·전송·로그하지 않는다.
+- 규칙 `PhotoTextRules`(JVM 시험 `PhotoTextTest`), 읽기 `PhotoText`(github 판만, 플레이 판은 빈 판).
+
 ## 폰 사진 찾는 말 만들기 (0.5.36, PHOTO-찾는말 ④)
 
 설계: [docs/design/photo-search-index.md](../docs/design/photo-search-index.md) 4절, 결정 [docs/design/approved/photo-search-index.md](../docs/design/approved/photo-search-index.md).

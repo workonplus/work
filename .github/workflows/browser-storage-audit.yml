@@ -84,6 +84,10 @@ jobs:
               'tests/tg-bot-commands.test.mjs':[r'^\s*'+re.escape("for (const bad of ['fetch(', 'Deno.', 'console.', 'process.', 'localStorage', 'new Date()']) assert.ok(!src.includes(bad), bad);")+r'\s*$'],
               # 옷장 스타일 크게 보기: 바꿔 입은 모양이 기기 저장소에 남지 않는지 읽기만 하는 확인.
               'tests/app-e2e/life-wardrobe-style.spec.mjs':[r'^\s*'+re.escape('expect(s.writes).toEqual([]); expect(s.styleCalls || []).toEqual([]); expect(await page.evaluate(() => [...Object.keys(localStorage), ...Object.keys(sessionStorage)].filter(k => /style|outfit|wardrobe/i.test(k)))).toEqual([]); expect(errors).toEqual([]);')+r'\s*$'],
+              # 사진 글자 꺼내기: 읽은 글을 기기 저장·로그·서버로 보내는 코드가 없는지 보는 시험의 낱말 목록 한 줄(저장하지 않는다).
+              'tests/photo-text.test.mjs':[r'^\s*'+re.escape("assert.doesNotMatch(src + read('app/photo-text-model.mjs').replace(/^\\s*\\/\\/.*$/gm, ''), /localStorage|sessionStorage|console\\.|fetch\\(|rt\\.api|functions\\/v1/);")+r'\s*$'],
+              # 사진 사람 이름으로 찾기: 이름을 기기 저장·로그·주소에 남기는 코드가 없는지 보는 같은 확인.
+              'tests/photos-people-link.test.mjs':[r'^\s*'+re.escape("for (const f of ['photos-people-link.js', 'photo-people.js', 'photo-people-data.js', 'photo-people-model.mjs']) assert.doesNotMatch(readFileSync(new URL(`../app/${f}`, import.meta.url), 'utf8').replace(/^\\s*(\\/\\/|\\*).*$/gm, ''), /localStorage|sessionStorage|console\\.|setPlace|pushState|replaceState/, f);")+r'\s*$'],
               'app/suborganizations.js':[r'SO_SESSION'],
               # config.loginKey: 로그인 상태 — 이 브라우저가 시작한 로그인의 한 번짜리 짝 값(PKCE, 10분, 내용 없음). 한 번 쓰거나 로그아웃하면 지운다.
               'app/runtime-client.js':[r'config\.sessionKey',r'config\.loginKey',r'OWNER_CACHE_PREFIX'],

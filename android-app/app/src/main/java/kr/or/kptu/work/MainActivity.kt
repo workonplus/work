@@ -1297,6 +1297,12 @@ class MainActivity : ComponentActivity() {
             startPick(pick)
             return
         }
+        val text = PhotoTextRules.message(data)
+        if (text != null) {
+            photoReply = reply
+            startText(text)
+            return
+        }
         val m = PhoneMediaRules.message(data) ?: return
         photoReply = reply
         when (m) {
@@ -1334,6 +1340,37 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /** PHOTO-더하기 ⑤ 사진 속 글자 꺼내기: 한 번에 한 장(읽는 중이면 busy). 사진·글은 이 폰 안에서만 오가고 로그를 남기지 않는다. */
+    private val textBusy = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    private fun startText(m: PhotoTextRules.Message) {
+        if (m is PhotoTextRules.Message.Bad) {
+            postPhotos(PhotoTextRules.doneMessage(m.n, false, error = m.error))
+            return
+        }
+        if (!PhotoText.AVAILABLE || !textBusy.compareAndSet(false, true)) {
+            postPhotos(PhotoTextRules.doneMessage(m.n, false, error = if (PhotoText.AVAILABLE) "busy" else "failed"))
+            return
+        }
+        val app = applicationContext
+        Thread {
+            val done = try {
+                val media = (m as? PhotoTextRules.Message.Id)?.let { PhoneMedia.shareMedia(app, it.id) }
+                val bytes = (m as? PhotoTextRules.Message.Data)?.let { PhotoTextRules.bytes(it.base64) }
+                when {
+                    m is PhotoTextRules.Message.Id && (media == null || media.video) -> PhotoTextRules.doneMessage(m.n, false, error = "none")
+                    m is PhotoTextRules.Message.Data && bytes == null -> PhotoTextRules.doneMessage(m.n, false, error = "failed")
+                    else -> PhotoTextRules.doneMessage(m.n, true, PhotoText.read(app, media?.let(PhoneMedia::uriOf), bytes))
+                }
+            } catch (e: Throwable) {
+                PhotoTextRules.doneMessage(m.n, false, error = "failed")
+            } finally {
+                textBusy.set(false)
+            }
+            ui.post { if (alive) postPhotos(done) }
+        }.start()
     }
 
     /** PHOTOPICK: 사진 선택기 열기. 접근 허용이 없으면 none(웹은 예전 파일 고르기 길로), 고르는 중이면 busy. */
