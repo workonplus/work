@@ -3976,7 +3976,7 @@ const upStub = r => r.file || {name: r.name, size: Number(r.size_bytes), type: r
 //   한 번에 하나씩: 폴더를 읽고 받을 곳에 폴더를 만드는 동안 또 누르면 두 벌이 되므로 그때는 알리고 그만둔다(다 만든 뒤에는 같은 이름 묻기가 막는다).
 async function treeUp(mode, folders, dest) {
   if (!dest?.source || !SOURCES.includes(dest.source)) return;
-  if (!uploads.treeStart()) { notify('앞에 선택한 폴더를 올릴 준비 중이에요. 끝난 뒤 다시 해 주세요', {record: false}); return; }
+  if (state.ask || !uploads.treeStart()) { notify('앞에 선택한 폴더를 올릴 준비 중이에요. 끝난 뒤 다시 해 주세요', {record: false}); return; }
   try { await treeUpNow(mode, folders, dest); } finally { uploads.treeEnd(); }
 }
 // 폴더 하나 만들기 + 잠깐 안 되면 다시. 답을 못 받은 만들기는 이미 됐을 수 있어, 다시 할 때 '같은 이름이 있음'이면 그 폴더를 찾아 쓴다(빈 폴더가 두 벌 생기지 않게).
@@ -4261,7 +4261,7 @@ function jobRowHtml(j) {
       + (stop ? `<button type="button" class="row-act is-danger" data-fx-job-cancel="${esc(j.id)}" aria-label="${esc(`'${j.name}' 전송 취소`)}">취소</button>` : '') + '</span>' : '') + '</li>';
 }
 const titleOf = s => { const m = s && /^(\d+\/\d+)/.exec(s.text); return m ? `전송 · ${m[1]}` : '전송'; };
-const more = (n, what) => (n > 0 ? `<li class="fx-job fx-job-more"><span class="fx-job-t"><small>${what} ${n}개 더 있어요</small></span></li>` : '');
+const more = (n, what) => (n > 0 ? `<li class="fx-job fx-job-more"><span class="fx-ico" aria-hidden="true"></span><span class="fx-job-t"><small>${what} ${n}개 더 있어요</small></span></li>` : '');
 function paintJobs() {
   const box = $('[data-fx-jobs]');
   if (!box) return;

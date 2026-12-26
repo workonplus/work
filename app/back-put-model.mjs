@@ -81,7 +81,7 @@ export function putStrip(list) {
   return {text: `파일 ${Math.min(ended + 1, total)}/${total} 클라우드로 ${verb}`, percent, note: rest ? putRestText(rest) : '앱을 나가도 이어서 해요'};
 }
 // 앱에 아직 맡기지 않은 파일이 있을 때(PUT_LIVE묶음을 넘는 큰 폴더): 앱을 닫으면 여기서 멈춘다는 것을 미리 알린다.
-export const putRestText = rest => `뒤 ${rest}개는 앱을 닫지 않아야 이어서 올라가요`;
+export const putRestText = rest => `뒤 ${rest}개는 앱을 열어 두세요`;
 
 // 까닭 코드(앱 BackPutRules와 같음) → 한 줄. 인터넷 탓이 아닐 때 '인터넷' 문구를 쓰지 않는다.
 export function putReasonText(code) {

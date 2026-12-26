@@ -237,8 +237,8 @@ export function createUploads(cx) {
       }
     } finally {
       up.pumping = false; up.cur = null;
-      if (cx.state.scope === scope && !up.queue.length) { flush(); cx.queueEnded(); }
-      else if (cx.state.scope === scope && !up.hiddenStop) void pump();
+      // 도는 사이 로그인이 바뀌었으면(reset) 앞 사람 줄은 이미 비었다. 남은 것은 새로 세운 줄이라 이어서 돈다.
+      if (up.queue.length) { if (!up.hiddenStop) void pump(); } else if (cx.state.scope === scope) { flush(); cx.queueEnded(); }
     }
   }
   async function upSend(item, slot, scope) {

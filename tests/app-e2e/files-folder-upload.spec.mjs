@@ -316,7 +316,7 @@ test.describe('폰 앱 412 · 많은 파일', () => {
     await sendFolder(page, 'move');
     await expect.poll(() => st.sent.length, { timeout: 60000 }).toBe(10);
     await expect(root(page).locator('[data-fx-xfer]')).toContainText('파일 1/2500');
-    await expect(root(page).locator('[data-fx-xfer]')).toContainText('뒤 500개는 앱을 닫지 않아야 이어서 올라가요');
+    await expect(root(page).locator('[data-fx-xfer]')).toContainText('뒤 500개는 앱을 열어 두세요');
     await shot(page, 'phone-2500-strip-412');
     for (let i = 0; i < 13; i++) {
       await expect.poll(() => !!st.next()).toBe(true);

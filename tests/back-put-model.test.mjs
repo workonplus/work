@@ -208,7 +208,7 @@ test('putStrip·putMerge: 나눠 맡긴 무리는 전체 수 기준 · 끝 알�
   // 먼저 끝난 A도 더해 '파일 251/450'(묶음 없이 보면 51/250).
   assert.equal(putStrip([putMerge([a, b, c])]).text, '파일 251/450 클라우드로 올리는 중');
   // 아직 맡기지 않은 것이 있으면 앱을 닫지 말라고 알린다.
-  assert.match(putStrip([{...putMerge([a, b, c]), rest: 50}]).note, /뒤 50개는 앱을 닫지 않아야/);
+  assert.match(putStrip([{...putMerge([a, b, c]), rest: 50}]).note, /뒤 50개는 앱을 열어 두세요/);
   assert.equal(putStrip([a, b, c]).text, '파일 51/250 클라우드로 올리는 중');
   const all = putMerge([a, {...b, done: 200, left: 0, state: 'done'}, {...c, done: 49, failed: 1, left: 0, state: 'done', first: 'missing'}]);
   assert.deepEqual({total: all.total, done: all.done, failed: all.failed, state: all.state}, {total: 450, done: 449, failed: 1, state: 'done'});
