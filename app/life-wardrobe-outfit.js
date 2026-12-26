@@ -87,14 +87,14 @@ export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf
   function setOutfit(id, next, extra = null) {
     const note = noteOf(id), before = outfitOf(note), was = note?.metadata?.wardrobe?.lay || null, lay = was && carryLay(cleanLay(was), shownSlots(before), shownSlots(next)), key = `outfit:${id}`, text = JSON.stringify; if (!note || text(next) === text(before)) return;
     const mine = era.get(id) || 0, had = extra && Object.fromEntries(Object.keys(extra).map(k => [k, note.metadata?.wardrobe?.[k] ?? null])), put = (rows, l, more = null) => patchNote(id, n => ({...n, metadata: {...(n.metadata || {}), wardrobe: {...(n.metadata?.wardrobe || {}), outfit: rows, ...(l ? {lay: l} : {}), ...more}}}));
-    if (!isPending(key)) base.set(id, text(storedOutfit(note))); // 적힌 그대로 견준다(그사이 옷의 줄이 바뀌어도 남이 바꾼 코디로 보지 않게)
+    if (!isPending(key)) base.set(id, [text(before), text(storedOutfit(note))]); // 읽은 모양이나 적힌 모양이 같으면 내가 알던 코디다(그사이 옷의 줄이 바뀌면 읽은 모양만 달라진다)
     return quickAct({key, apply: () => put(next, lay, extra), revert: () => put(before, was, had), send: () => inLine(id, async () => {
       if ((era.get(id) || 0) !== mine) return null;
       let other = null;
-      const row = await saveWardrobeNote(id, fresh => { const now = text(storedOutfit(fresh)); other = now === base.get(id) || now === text(next) ? null : fresh; return other ? null : {wardrobe: {outfit: next, ...(lay ? {lay} : {}), ...extra}}; }, rt);
+      const row = await saveWardrobeNote(id, fresh => { const now = [text(outfitOf(fresh)), text(storedOutfit(fresh))]; other = now.some((t, i) => t === base.get(id)[i] || t === text(next)) ? null : fresh; return other ? null : {wardrobe: {outfit: next, ...(lay ? {lay} : {}), ...extra}}; }, rt);
       if (!row) throw new Error('missing');
       if (other) { era.set(id, mine + 1); put(outfitOf(other), other.metadata?.wardrobe?.lay); notify('다른 기기에서 바꾼 코디예요. 그 모양으로 다시 불러왔어요', {error: true, record: false}); }
-      else base.set(id, text(next));
+      else base.set(id, [text(next), text(next)]);
       merge(id, row); return row;
     })});
   }
