@@ -6,7 +6,7 @@ import {readNoteFolders, createNoteFolder, deleteNoteFolder, setNoteFolderTableV
 import {OPTION_LIMIT, templateDef, effectiveProps, propsDef} from './note-props-model.mjs';
 import {noteFolderId, noteLineTitle} from './note-tree.mjs';
 import {nextSortOrder, folderSiblings} from './library-tree.js';
-import {TOPS, clothKindOf, kindNameIn, wardrobeFolder, wardrobeOnView, wardrobeLookView, withDetailProps, withMeasureProps, wardrobeRegionView, wardrobeSourceView, wardrobeWornView, kindChoices, kindFolders, kindOf, OUTFIT_FOLDER, CLOTH_PAST_PROPS, clothPastPlaces, clothPastProps, clothProps} from './note-wardrobe-model.mjs';
+import {HALF_TEE, LONG_TEE, WEAR_ROWS, clothKindOf, kindNameIn, rowSet, wardrobeFolder, wardrobeOnView, wardrobeLookView, withDetailProps, withMeasureProps, wardrobeRegionView, wardrobeSourceView, wardrobeWornView, kindChoices, kindFolders, kindOf, OUTFIT_FOLDER, CLOTH_PAST_PROPS, clothPastPlaces, clothPastProps, clothProps} from './note-wardrobe-model.mjs';
 import {COLOR_NOTE, KIND, clothId, colorName, sheetOf, isFileId, fileNews, kindFor, mergeItem, readItems, staleFiles, sourceValue, ROOT_PROPS} from './wardrobe-sheet-model.mjs';
 import {outfitFolders, outfitGone, outfitId, mergeOutfit, readOutfits} from './wardrobe-outfit-model.mjs';
 import {changeColors, colorProp, splitOlive} from './wardrobe-color-model.mjs';
@@ -175,6 +175,7 @@ async function ensureSheetColors(rootId, folders, jobs, held, rt) {
   const add = [...new Set(jobs.filter(open).map(j => j.item.values['색']).filter(w => w && !colorName(prop, w)))].slice(0, OPTION_LIMIT - (prop.options || []).length); if (!add.length) return folders;
   try { return (await saveColors(folders, {add}, rt)).folders; } catch { return folders; }
 }
+const TEE_KINDS = [HALF_TEE, LONG_TEE]; // 시트 읽기는 티셔츠 폴더를 새로 만들지 않는다(이미 '상의'에 든 옷이 옮겨지지 않게). 사람이 만든 뒤에는 시트 낱말대로 간다
 const FALLBACK_KIND = '소품'; // 모르는 종류 낱말의 새 옷이 갈 곳(종류 폴더를 시트 낱말대로 늘리지 않는다)
 const placeOf = (folder, rootId, folders) => folder && {id: folder.id, name: folder.name, defs: clothProps(folder.id, rootId, folders)};
 // 시트 '처분' 낱말이 사유 칸에 없으면 칸·사유를 먼저 갖춘다. 자리가 없으면(칸·사유 상한) 그 칸만 빼고 나머지는 그대로 들어간다.
@@ -204,7 +205,7 @@ export async function applySheet(folders, jobs, {line = (id, run) => run(), isCu
   const kinds = new Map();
   for (const {item, id} of jobs) {
     const word = item.values[KIND] || '', key = word + (id ? '' : '+'); if (kinds.has(key)) continue;
-    const choices = kindChoices(a.root.id, out.folders), choice = kindFor(word, choices) || (id ? null : choices.find(c => c.name === FALLBACK_KIND) || choices[0]);
+    const choices = kindChoices(a.root.id, out.folders).filter(c => c.id || !TEE_KINDS.includes(c.name)), choice = kindFor(word, choices) || (id ? null : choices.find(c => c.name === FALLBACK_KIND) || choices[0]);
     if (!choice) { kinds.set(key, null); continue; }
     const got = await ensurePlace(out.folders, choice, rt); out.folders = got.folders; kinds.set(key, got.kind.id);
   }
@@ -274,7 +275,7 @@ export async function readWear(images, clothes, rt = window.KPTURuntime) {
 export async function applyOutfits(folders, jobs, ids, {gone = [], line = (id, run) => run(), isCurrent = () => true, clothes = [], held = null, fresh = false} = {}, rt = window.KPTURuntime) {
   const out = {folders, rows: [], failed: 0, gone: [], skipped: 0}; if (!jobs.length) return out;
   const a = await ensureRoot(folders, rt), ws = rt.context.read()?.workspace?.id, dropped = new Set(gone); out.folders = a.folders;
-  const byId = new Map(clothes.map(n => [n.id, n])), topOf = id => { const n = byId.get(id), k = n && clothKindOf(kindNameIn(noteFolderId(n, out.folders), a.root.id, out.folders), noteLineTitle(n)); return TOPS.includes(k) ? k : null; };
+  const byId = new Map(clothes.map(n => [n.id, n])), topOf = id => { const n = byId.get(id), k = n && clothKindOf(kindNameIn(noteFolderId(n, out.folders), a.root.id, out.folders), noteLineTitle(n), rowSet(n)); return WEAR_ROWS.includes(k) ? k : null; };
   const todo = [];
   for (const job of jobs) {
     if (job.id) { todo.push(job); continue; }

@@ -158,7 +158,7 @@ for (const [name, viewport] of SIZES) {
     await openHome(page, { features: [...OPERATOR_MENU_FEATURES, 'ai_no_cap'], now: EVENING });
     await expect(page.locator('[data-journal-photos]')).toHaveCount(1);
     await expect(page.locator('[data-home-review]').first()).toBeAttached();
-    await expect(page.locator('#appView [data-view="review"]').first()).toBeAttached();
+    await expect(page.locator('#appView > .app-nav [data-read-bar-item="feed"]')).toHaveAttribute('data-nav-views', /(^| )review$/); // P11: 돌아보기는 읽을 거리 줄이 맡는다
     await expect(page.locator('#newDocumentBtn')).toHaveCount(1);
     const before = await shell(page);
     const other = await (await browser.newContext({ viewport })).newPage();

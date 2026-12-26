@@ -27,7 +27,7 @@
     <!-- S67-38 APP-뒤에서올리기: 사진·자료를 뒤에서 올리는 동안 앞쪽 작업 알림('사진 2장 올리는 중')으로 돈다(앱을 나가도·화면을 꺼도 끝까지).
          WorkManager의 뒤에서 올리기 작업만 쓰는 종류 dataSync. 사용자에게 묻지 않는 권한이다. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
-    <!-- HLTH-걷기(요청 4321번, 설계 docs/design/health-steps.md 2-1절): 꾸준히 '걷기' 카드에 하루 걸음·거리·운동 시간을 넣으려고
+    <!-- HLTH-걷기(요청 4321번, 설계 docs/design/health-steps.md 2-1절): 습관 '걷기'에 하루 걸음 수를, 달리기에 가민 달리기의 거리·시간을 넣으려고(거리·운동 기록 권한은 달리기에만)
          Health Connect(안드로이드 공용 건강 자료함)에서 읽기만 한다. 쓰기(WRITE_*)·뒤에서 읽기·옛 기록 읽기 권한은 선언하지 않는다.
          사용자가 꾸준히 걷기 카드에서 [허용]을 누를 때 Health Connect가 칸마다 묻는다. 플레이 판은 src/play에서 뺀다(건강 앱 신고서 전). -->
     <uses-permission android:name="android.permission.health.READ_STEPS" />
@@ -46,9 +46,10 @@
         </intent>
         <package android:name="com.sec.android.mimage.photoretouching" />
         <package android:name="com.sec.android.gallery3d" />
-        <!-- HLTH-걷기: Health Connect 공급자(안드로이드 13 이하 설치 앱)와, 걷기 꼬리표에 보일 앱 이름을 읽을 삼성 헬스. -->
+        <!-- HLTH-걷기: Health Connect 공급자(안드로이드 13 이하 설치 앱)와, 걷기·달리기 꼬리표에 보일 앱 이름을 읽을 삼성 헬스와 가민. -->
         <package android:name="com.google.android.apps.healthdata" />
         <package android:name="com.sec.android.app.shealth" />
+        <package android:name="com.garmin.android.apps.connectmobile" />
     </queries>
     <application
         android:allowBackup="false"

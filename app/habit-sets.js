@@ -2,12 +2,13 @@
 // 자료 = 기록 줄(app_repeat_entries kind 'sets', data {exercise, sets:[{kg, reps, body?}]}) — 글자로만 남기지 않는다(나중에 종목별 추이).
 //   body:true = 맨몸에 더한 무게(kg 0 = 맨몸). 서버 검사는 migration 20261229180000.
 // 글 안에는 넣은 기록 한 칸(record_embed kind 'workout', id = 기록 줄)만 두고, 보이는 글은 볼 때마다 기록 줄에서 읽는다. 누르면 다시 고친다.
+// 창이 먼저 닫혀도 하던 저장은 끝까지 가고 글에도 들어간다(finish). 못 넣은 것은 unsent에 남아 여는 곳(habit-note.js)이 알림 줄로 되찾게 한다.
 // 글에서 그 칸을 빼면 창을 닫을 때 기록 줄도 휴지통으로(알림 [되돌리기]). 이 파일은 내용 창을 열 때만 불러온다. 기기 저장 없음.
 import {exerciseName, sameExercise, recentExercises, roundKg, SETS_MAX, EXERCISE_MAX, setsSummary, setsStat, fmtNum} from './repeat-exercise-model.mjs';
 import {readEntries, addEntry, updateEntry, trashEntry, restoreEntry} from './repeat-data.js';
 import {EMBED_TEXT} from './ed-schema.mjs';
 import {embedsOf} from './embed-model.mjs';
-import {saveAsking} from './save-guard.mjs';
+import {saveAsking, sameValue} from './save-guard.mjs';
 import {notify} from './small-notice.js';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -42,10 +43,11 @@ export function readForm(name, rows) {
   return {data: {exercise, sets}};
 }
 
-// 창 하나에 하나. ctx: {rt, track, day, put(row): 화면 기록에 얹기, drop(id), changed(): 글자 다시 저장, handle(): 쓰는 창}
+// 창 하나에 하나. ctx: {rt, track, day, put(row): 화면 기록에 얹기, drop(id), changed(): 지금 글로 다시 저장(글자만 달라졌어도), handle(): 쓰는 창}
 export function createWorkouts(ctx) {
   const {rt, track, day} = ctx, views = new Set(), rows = new Map(), made = new Set(); // made: 이 창에서 넣은 줄, rows: 이 습관의 살아 있는 세트 줄(전체 기간 — 전에 쓴 이름·지난번)
-  let form = null, layer = null, ready = null;
+  const going = new Set(), unsent = []; // going: 보내는 중인 저장, unsent: 창이 닫힌 뒤 저장하지 못한 운동 {id(고치던 줄, 없으면 ''), data, tried, fresh(다른 곳에서 바뀜)}
+  let form = null, layer = null, ready = null, shut = false, cut = false; // shut: 창이 닫혔다, cut: 다 적지 않아 넣지 않은 폼이 있었다
   const dataOf = id => rows.get(id)?.data || null;
   const all = () => [...rows.values()];
   const load = () => ready ||= readEntries({from: '2000-01-01', to: '2100-12-31', kinds: ['sets'], look: true}, rt).then(list => { for (const e of list) if (e.track_id === track.id) rows.set(e.id, e); });
@@ -96,38 +98,73 @@ export function createWorkouts(ctx) {
     const d = id && dataOf(id), prev = form;
     form = d ? {id, name: exerciseName(d.exercise), rows: d.sets.map(rowOf)} : {id: '', name: '', rows: [{kg: '', reps: '', body: false}]};
     if (!form.rows.length) form.rows = [{kg: '', reps: '', body: false}];
-    // 뒤로가기 한 번 = 폼만 닫힘.
-    if (!prev) layer = window.KPTURouter?.layer?.open('habit-workout', {close: () => { layer = null; form = null; paint(); return true; }}) || null;
+    form.was = written(form);
+    if (!prev) openLayer();
     paint('[data-hs="name"]');
   }
+  const written = f => JSON.stringify([f.name, f.rows]);
+  // 뒤로가기 한 번 = 폼만 닫힘.
+  const openLayer = () => { layer = window.KPTURouter?.layer?.open('habit-workout', {close: () => { layer = null; form = null; paint(); return true; }}) || null; };
   function closeForm() { if (!form) return; form = null; paint(); const l = layer; layer = null; l?.close(); ctx.handle()?.editor?.focus(); }
-  async function submit() {
+  function submit() {
     if (!form || form.busy) return;
     keep();
     const got = readForm(form.name, form.rows);
     form.error = got.error || '';
     if (got.error) { const i = /\d+$/.exec(got.at)?.[0]; paint(i == null ? '[data-hs="name"]' : `[data-hs-row="${i}"] [data-hs="${got.at.replace(/\d+$/, '')}"]`); return; }
-    const mine = form; mine.busy = true; host.querySelector('[type="submit"]').disabled = true;
+    form.busy = true; for (const el of host.querySelectorAll('button,input')) if (el.type === 'text') el.readOnly = true; else el.disabled = true; // 보내는 동안 고친 것은 저장되지 않으므로 잠근다(글 칸은 초점을 두어 폰 자판이 내려가지 않게)
+    const work = send(form, got.data).finally(() => going.delete(work)); going.add(work);
+  }
+  // 새 줄 넣기. 실패한 것을 다시 넣을 때는(tried = 전에 보낸 것들) 답만 끊기고 서버에는 들어간 줄이 있는지 먼저 본다(같은 운동이 두 줄로 남지 않게).
+  async function add(data, tried) {
+    const there = tried && (await readEntries({from: day, to: day, kinds: ['sets'], look: true}, rt)).find(e => e.track_id === track.id && !rows.has(e.id) && tried.some(d => sameValue(e.data, d)));
+    if (there) return sameValue(there.data, data) ? there : updateEntry(there.id, {data}, rt);
+    return addEntry({trackId: track.id, day, kind: 'sets', data}, rt);
+  }
+  async function send(mine, data) {
+    const button = host.querySelector('[type="submit"]');
     try {
-      const row = mine.id ? await saveAsking(() => updateEntry(mine.id, {data: got.data}, rt), null, host.querySelector('[type="submit"]')) : await addEntry({trackId: track.id, day, kind: 'sets', data: got.data}, rt);
+      const row = mine.id ? await saveAsking(() => updateEntry(mine.id, {data}, rt), null, button, () => !shut) : await add(data, mine.tried);
       rows.set(row.id, row); ctx.put(row);
-      if (mine.id) { repaint(row.id); ctx.changed(); } else { made.add(row.id); insert(row.id); }
+      if (mine.id) repaint(row.id); else { made.add(row.id); insert(row.id); }
+      ctx.changed(); // 기록 줄과 글이 떨어져 있는 틈이 짧게, 바로 저장한다
       if (form === mine) closeForm();
     } catch (error) {
-      mine.busy = false; mine.error = error?.fresh ? '다른 곳에서 바뀌어 저장하지 않았어요.' : '저장하지 못했어요. 다시 눌러 주세요.';
-      if (form === mine) paint();
+      mine.tried = [...(mine.tried || []), data];
+      if (shut) { unsent.push({id: mine.id, data, tried: mine.tried, fresh: !!error?.fresh}); return; }
+      Object.assign(mine, {busy: false, error: error?.fresh ? '다른 곳에서 바뀌어 저장하지 않았어요.' : '저장하지 못했어요. 다시 눌러 주세요.'});
+      if (!form) { form = mine; openLayer(); } // 보내는 사이 폼을 닫았으면 적은 것을 담아 다시 연다
+      if (form === mine) paint(); else notify(`${workoutLine(data)} 저장하지 못했어요.`, {error: true, record: false});
     }
+  }
+  // 창이 닫히는 순간(ed-window finish): 적던 폼도 [넣기]·[저장]한 것으로 본다(이 창은 쓰는 대로 저장한다). 하던 저장이 모두 끝나는 약속을 돌려준다.
+  function finish({removed = false} = {}) {
+    const l = layer; layer = null;
+    if (form && !form.busy && !removed) { keep(); if (written(form) !== form.was) { if (readForm(form.name, form.rows).data) submit(); else cut = true; } }
+    l?.close(); shut = true;
+    return going.size ? Promise.all(going) : null;
+  }
+  // 창이 닫힌 뒤 못 넣은 운동을 다시. mine: 사람이 [내 글로 저장]을 눌렀다(다른 곳에서 바뀐 줄도 내 것으로). 돌려줌: {ids: 새로 들어간 줄, edited: 고친 줄이 있나}
+  async function resend(mine) {
+    const ids = []; let edited = false;
+    for (const u of unsent.splice(0)) {
+      if (u.fresh && !mine) { unsent.push(u); continue; }
+      try { const row = u.id ? await updateEntry(u.id, {data: u.data}, rt) : await add(u.data, u.tried); rows.set(row.id, row); ctx.put(row); if (u.id) edited = true; else { made.add(row.id); ids.push(row.id); } }
+      catch (error) { unsent.push({...u, fresh: !!error?.fresh}); }
+    }
+    return {ids, edited};
   }
   // 커서가 있는 맨 위 단 바로 아래에 한 칸. 커서 줄이 비었으면 그 줄을 바꾼다. 그 뒤에는 늘 쓸 줄이 있다.
   function insert(id) {
-    const ed = ctx.handle()?.editor; if (!ed) return;
+    const ed = ctx.handle()?.late; if (!ed) return;
     const {view} = ed, {state} = view, N = state.schema.nodes, $at = state.selection.$from, node = N.record_embed.create({kind: WORKOUT, id});
     let from = state.doc.content.size, to = from;
     if ($at.depth) { const top = $at.node(1); from = to = $at.after(1); if (top.type === N.paragraph && !top.content.size) from = $at.before(1); }
     else if (state.selection.node) from = to = state.selection.to;
     let tr = state.tr.replaceWith(from, to, node); const end = from + node.nodeSize;
     if (!tr.doc.resolve(end).nodeAfter) tr = tr.insert(end, N.paragraph.create());
-    view.dispatch(tr.setSelection(state.selection.constructor.near ? state.selection.constructor.near(tr.doc.resolve(end + 1)) : tr.selection).scrollIntoView());
+    tr = tr.setSelection(state.selection.constructor.near ? state.selection.constructor.near(tr.doc.resolve(end + 1)) : tr.selection);
+    view.dispatch(shut ? tr : tr.scrollIntoView());
   }
   function dropNode(id) {
     const ed = ctx.handle()?.editor; if (!ed) return;
@@ -137,7 +174,7 @@ export function createWorkouts(ctx) {
   }
   host.addEventListener('submit', e => { e.preventDefault(); void submit(); });
   host.addEventListener('keydown', e => { if (e.key === 'Escape' && form && !e.isComposing) { e.preventDefault(); e.stopPropagation(); closeForm(); } });
-  host.addEventListener('change', e => { if (form && e.target.matches('[data-hs="name"]')) { keep(); if (!!lastTime(all(), form.name, day) !== !!host.querySelector('[data-hs-last]')) { const to = e.target; setTimeout(() => { if (form && document.activeElement !== to && !host.contains(document.activeElement)) paint(); }, 0); } } });
+  host.addEventListener('change', e => { if (form && e.target.matches('[data-hs="name"]')) { keep(); if (!!lastTime(all(), form.name, day) !== !!host.querySelector('[data-hs-last]')) { const to = e.target; setTimeout(() => { if (form && !form.busy && document.activeElement !== to && !host.contains(document.activeElement)) paint(); }, 0); } } });
   host.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.matches('[data-hs-new]')) { openForm(); return; }
@@ -164,5 +201,5 @@ export function createWorkouts(ctx) {
     return done;
   }
   async function restore(ids) { for (const id of ids) { const row = await restoreEntry(id, rt); rows.set(row.id, row); ctx.put(row); } return {silent: true}; }
-  return {load, made, host, nodeView, dataOf, dayRows: () => all().filter(e => e.day === day), trash, restore, closeForm};
+  return {load, finish, resend, unsent, get cut() { return cut; }, made, host, nodeView, dataOf, dayRows: () => all().filter(e => e.day === day), trash, restore, closeForm};
 }

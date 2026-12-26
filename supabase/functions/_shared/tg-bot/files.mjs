@@ -11,6 +11,7 @@
 //  - 로그를 남기지 않는다(파일 이름·주소·토큰·답 원문 모두). 텔레그램 파일 주소는 core의 ctx.file 안에서만 쓰인다.
 import { driveRefreshCredentials, refreshAccessToken } from '../google-oauth-clients.mjs';
 import { fileNameTitle, isMeaninglessName } from '../library-file-name.mjs';
+import { openPath } from './open-path.mjs';
 
 const MB = 1024 * 1024;
 export const FILE_LIMITS = Object.freeze({ upload: 8 * MB, download: 10 * MB, downloadDay: 30 * MB });
@@ -249,7 +250,7 @@ export async function saveToLibrary(ctx, { file, folderId = null, title = null }
     const folder = typeof doc.folder_id === 'string' ? doc.folder_id : null;
     return {
       ok: true, renamed: name !== up.name,
-      document: { id: doc.id || null, title: doc.title || name, name, fileId: up.fileId, folderId: folder, url: appLink(ctx, folder ? `?view=library&folder=${folder}` : '?view=library') },
+      document: { id: doc.id || null, title: doc.title || name, name, fileId: up.fileId, folderId: folder, url: appLink(ctx, openPath('file', doc.id, { folder })) },
     };
   } catch {
     return fail('UNKNOWN');

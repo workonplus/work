@@ -46,7 +46,7 @@ async function openReadFromNote(page,view){
   await page.locator('[data-read-bar-item]:visible').first().waitFor();
   return openReadPlace(page,view);
 }
-// LIFE-하루기록(요청 5219번): 폰에서 하루 기록·돌아보기로 가는 사람의 길 — 하단바 [생활](없는 사람은 [일정])을 누르고 그 화면 하위 줄에서 고른다.
+// LIFE-하루기록(요청 5219번): 폰에서 하루 기록으로 가는 사람의 길(돌아보기는 읽을 거리 고르기 — P11) — 하단바 [생활](없는 사람은 [일정])을 누르고 그 화면 하위 줄에서 고른다.
 export async function openDayView(page,view='diary'){
   const life=page.locator('.mobile-tabs [data-menu-id="life"]:visible');
   const has=await life.count()>0,first=has?'habits':'calendar';
@@ -102,14 +102,14 @@ export async function clickView(page,view){
   // NAV-파일·읽기합침: [업무 자료](library)는 [파일] 아래, [읽을 거리]·[저장한 글]·[아스날]은 [읽기] 아래 하위 줄이다. PC는 왼쪽 메뉴 하위 줄(아래 direct),
   // 폰은 사람처럼 메뉴 칸([파일]·[읽기])을 누른 뒤 그 화면 맨 위 하위 탭 줄을 누른다(이미 그 묶음 화면이면 탭 줄만).
   // NAV-파일안브리핑(2026-11-29): [브리핑 룸](brief)도 [파일] 아래 하위 줄 셋째. 옛 판 화면([메뉴] 창에 브리핑 룸 칸이 있는 main 기준 페이지)은 아래 [메뉴] 창 길 그대로.
-  const SUB_GROUP={files:'files',library:'files',brief:'files',outside:'note',recs:'note',reading:'note',arsenal:'note',photos:'files'};
-  // RLN1(2026-12-10): PC 왼쪽 메뉴 [읽기] 아래 줄은 아래 막대와 같은 [읽을 거리·저장한 글·밑줄·메모] — 추천·아스날은 '읽을 거리' 줄 뒤 제목 고르기.
+  const SUB_GROUP={files:'files',library:'files',brief:'files',outside:'note',recs:'note',reading:'note',arsenal:'note',review:'note',photos:'files'};
+  // RLN1(2026-12-10): PC 왼쪽 메뉴 [읽기] 아래 줄은 아래 막대와 같은 [읽을 거리·저장한 글·밑줄·메모] — 전체·아스날·돌아보기는 '읽을 거리' 줄(추천이 열림 — P10) 뒤 제목 고르기.
   // 사람처럼 그 줄(좁은 PC 틀에서 숨은 '읽을 거리' 줄이면 머리 [읽기])을 누르고, 아직 그 화면이 아니면 제목 고르기(openReadPlace).
   const readHead=page.locator('#appView>.app-nav .nav-btn[data-menu-id="note"]:visible');
   if(newMenu&&SUB_GROUP[view]==='note'&&await readHead.count()){
     const row=page.locator(`#appView>.app-nav [data-nav-sub="note"] [data-read-bar-item="${view==='reading'?'saved':'feed'}"]:visible`);
     if(await row.count())await row.click();else await readHead.click();
-    await page.waitForFunction(()=>['outside','recs','reading','arsenal'].includes(window.KPTURouter?.current));
+    await page.waitForFunction(()=>['outside','recs','reading','arsenal','review','lock'].includes(window.KPTURouter?.current));
     if(await page.evaluate(()=>window.KPTURouter?.current)!==view)await openReadPlace(page,view);
     await page.waitForFunction(v=>window.KPTURouter?.current===v&&!document.getElementById(v+'View')?.classList.contains('hidden'),view);
     return;
@@ -120,7 +120,7 @@ export async function clickView(page,view){
     // RTB2(2026-12-10): [읽기] 칸은 맨 위 하위 탭 줄 대신 아래 막대·제목 고르기(openReadPlace). 그 칸 화면에 이미 있으면 그 길로 바로.
     // MENU125b: 읽을 거리·저장한 글은 [노트] 칸 안 칸이다 — 폰은 [노트] 칸을 누른 뒤 아래 막대·제목 고르기(openReadPlace).
     if(SUB_GROUP[view]==='note'){
-      const inNote=await page.evaluate(()=>['basket','outside','recs','reading','arsenal'].includes(window.KPTURouter?.current));
+      const inNote=await page.evaluate(()=>['basket','outside','recs','reading','arsenal','review'].includes(window.KPTURouter?.current));
       if(inNote&&await page.locator('[data-read-bar-item]:visible').count())await openReadPlace(page,view);
       else await openReadFromNote(page,view);
       await page.waitForFunction(v=>window.KPTURouter?.current===v&&!document.getElementById(v+'View')?.classList.contains('hidden'),view);
@@ -174,8 +174,8 @@ export async function clickView(page,view){
     await page.locator(`#calendarView [data-menu-sub-tabs] [data-view="${view}"]`).click();
     return;
   }
-  // LIFE-하루기록(요청 5219번): 하루 기록·돌아보기는 [생활](없으면 [일정]) 칸의 하위 줄이다.
-  if(['diary','review'].includes(view)&&await schedule.count()){await openDayView(page,view);return}
+  // LIFE-하루기록(요청 5219번): 하루 기록은 [생활](없으면 [일정]) 칸의 하위 줄이다.
+  if(view==='diary'&&await schedule.count()){await openDayView(page,view);return}
   await accountButton(page).click();
   const drawerButton=page.locator(`#mobileMenu [data-view="${view}"]:visible`);
   await drawerButton.click();
@@ -226,7 +226,7 @@ export async function clickSheetSub(page,view){
 }
 
 // RTB2(2026-12-10 사용자 결정, 요청 3992): [읽기] 칸 안에서 다른 화면으로 가는 사람의 길 — 맨 위 하위 탭 줄은 없고,
-// 저장한 글은 아래 막대 [저장한 글], 읽을 거리 칸(전체·추천·아스날)은 아래 막대 [읽을 거리] → 머리 제목 '읽을 거리 ▾' 고르기 창.
+// 저장한 글은 아래 막대 [저장한 글], 읽을 거리 칸(전체·추천·아스날·돌아보기)은 아래 막대 [읽을 거리](추천이 열린다 — P10) → 머리 제목 '읽을 거리 ▾' 고르기 창.
 // 폰은 앱 머리 이름 칸의 제목 단추, PC 틀은 맨 위 위치 줄의 제목 단추를 누른다(보이는 것 하나).
 export async function openReadPlace(page,view){
   // RBP1(2026-12-10): 아래 막대는 폰 틀(760px 이하)에만 있다. PC 틀은 같은 칸(data-read-bar-item)이 왼쪽 [읽기] 아래 줄이고,
@@ -237,14 +237,18 @@ export async function openReadPlace(page,view){
   if(phone&&!(await bar.count())){await page.locator('#outsideRoot [data-nd-close]:visible, #readingView [data-rd-back]:visible').first().click();await bar.first().waitFor()}
   if(view==='reading'){await item('saved').click();await page.waitForFunction(()=>window.KPTURouter?.current==='reading');return}
   const cur=await page.evaluate(()=>window.KPTURouter?.current);
-  if(!['outside','recs','arsenal'].includes(cur)){
+  if(!['outside','recs','arsenal','review'].includes(cur)){
     if(await item('feed').count())await item('feed').click();else await page.locator('#appView>.app-nav .nav-btn[data-menu-id="note"]:visible').click();
-    await page.waitForFunction(()=>['outside','recs','arsenal'].includes(window.KPTURouter?.current));
+    await page.waitForFunction(()=>['outside','recs','arsenal','review'].includes(window.KPTURouter?.current));
   }
   if(await page.evaluate(()=>window.KPTURouter?.current)===view)return;
+  await pickRead(page,view);
+  await page.waitForFunction(v=>window.KPTURouter?.current===v,view);
+}
+// 머리 제목 '읽을 거리 ▾' 고르기 창 [전체 · 추천 · 아스날 · 돌아보기]에서 한 칸을 누른다(보고 있는 칸이어도 누른다 — 돌아보기는 또 누르면 이번 주).
+export async function pickRead(page,view){
   await page.locator('[data-read-pick]:visible').click();
   await page.locator(`#readPickMenu [data-read-pick-view="${view}"]`).click();
-  await page.waitForFunction(v=>window.KPTURouter?.current===v,view);
 }
 
 // NAV-파일·읽기합침: 폰 [메뉴] 창이 열린 채 옛 메뉴 칸 이름으로 화면을 여는 시험의 한 길. 옛 칸(저장한 글·읽을 거리·아스날·자료실)은 [읽기]·[파일] 칸 → 하위 탭,

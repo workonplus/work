@@ -56,7 +56,7 @@ export function createStyle({rt, live, looks, picHtml, fillPhotos, openCloth, co
   // ---------- 그리기 ----------
   const picOf = attr => `<span class="lws-pic"${attr}></span>`;
   const shapeHtml = b => `<svg class="lw-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"${colorCss(b.color) ? ` style="--nw-fill:${esc(colorCss(b.color))}"` : ''}><path d="${SHAPE_PATHS[buyShape(b.kind)]}"/></svg>`;
-  const wearHtml = (ids, row) => (ids.length ? `<div class="lws-wear" role="group" aria-label="${row[0] === 'b' ? '함께 입을 옷' : '입을 옷'}" data-lws-strip="${esc(row)}" data-no-tab-swipe>${ids.map(id => { const n = live(id); return `<button type="button" class="row-act" data-lws-cloth="${esc(id)}"><span class="lw-pic">${picHtml(n, `style-${row}`)}</span><span class="lw-t">${esc(noteLineTitle(n))}</span></button>`; }).join('')}</div>` : '');
+  const wearHtml = (ids, row) => (ids.length ? `<div class="lws-wear" role="group" aria-label="${row[0] === 'b' ? '함께 입을 옷' : '입을 옷'}" data-lws-strip="${esc(row)}" data-no-tab-swipe>${ids.map(id => { const n = live(id); const plain = !!n.plain; return `<button type="button" class="row-act" ${plain ? 'aria-disabled="true"' : `data-lws-cloth="${esc(id)}"`}><span class="lw-pic">${picHtml(n, `style-${row}`)}</span><span class="lw-t">${esc(noteLineTitle(n))}</span></button>`; }).join('')}</div>` : '');
   function rateHtml(key) {
     const now = T.marks.get(key) || 0, one = (v, label, icon) => `<button type="button" class="icon-btn" data-lws-rate="${v}" data-lws-key="${esc(key)}" aria-pressed="${now === v}" aria-label="${label}">${iconHtml(icon, {size: 18})}</button>`;
     return `<span class="lws-rate">${one(LIKE, LIKE_LABEL, 'thumb-up')}${one(DISLIKE, DISLIKE_LABEL, 'thumb-down')}</span>`;

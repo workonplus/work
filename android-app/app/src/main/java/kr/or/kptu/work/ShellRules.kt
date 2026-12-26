@@ -182,7 +182,19 @@ object ShellRules {
         "note" to setOf("basket"), "doc" to setOf("basket"), "org" to setOf("team"),
         "meeting" to setOf("meetings", "reports"), "report" to setOf("meetings", "reports"),
         "folder" to setOf("library"), "date" to setOf("calendar"),
+        "rec" to setOf("team", "meetings", "reports", "reading", "plants", "library"),
+        "task" to setOf("tasks"), "event" to setOf("calendar"), "day" to setOf("home"),
     )
+    /** 함께 와도 되는 짝(app/phone-reopen.js PAIRS와 같다): 앞의 것이 열 기록, 뒤의 것은 그것이 든 조직·폴더·날. */
+    private val ITEM_PAIRS: Map<String, Set<String>> = mapOf("rec" to setOf("org", "folder"), "event" to setOf("date"))
+    private val TOKEN = Regex("^[A-Za-z0-9_.-]{1,80}$")
+
+    private fun fits(name: String, value: String, view: String): Boolean =
+        view in ITEM_VIEWS.getValue(name) && when (name) {
+            "date", "day" -> DAY
+            "task", "event" -> TOKEN
+            else -> RECORD_ID
+        }.matches(value)
 
     /** 이름=값 조각들. 못 읽으면 null. */
     private fun pairsOf(raw: String?): List<Pair<String, String>>? =
@@ -209,14 +221,10 @@ object ShellRules {
         val pane = at["pane"]
         if (pane != null && !SCREEN.matches(pane)) return Link.Home
         val items = known.filter { it.first in ITEM_VIEWS }
-        if (items.size > 1) return Link.Home
-        val item = items.firstOrNull()
-        if (item != null) {
-            if (view !in ITEM_VIEWS.getValue(item.first)) return Link.Home
-            if (!(if (item.first == "date") DAY else RECORD_ID).matches(item.second)) return Link.Home
-            if (pane != null && !(item.first == "doc" && pane == "note")) return Link.Home
-        }
-        return Link.Place(HOME + "?view=" + view + (pane?.let { "&pane=$it" } ?: "") + (item?.let { "&" + it.first + "=" + it.second } ?: ""))
+        if (items.any { !fits(it.first, it.second, view) }) return Link.Home
+        if (items.size > 2 || (items.size == 2 && items.none { a -> items.any { b -> b.first in ITEM_PAIRS[a.first].orEmpty() } })) return Link.Home
+        if (items.isNotEmpty() && pane != null && !(items.size == 1 && items[0].first == "doc" && pane == "note")) return Link.Home
+        return Link.Place(HOME + "?view=" + view + (pane?.let { "&pane=$it" } ?: "") + items.joinToString("") { "&" + it.first + "=" + it.second })
     }
 
     /** http(s) 주소인지(밖에서 들어온 것이 웹 주소면 위 규칙으로만 다룬다). */

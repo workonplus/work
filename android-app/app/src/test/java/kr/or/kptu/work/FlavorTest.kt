@@ -79,12 +79,13 @@ class FlavorTest {
             removed,
         )
         // 앱 구성 요소(화면·서비스·받는 곳)는 판마다 지우지 않는다. 뒤에서 올리기 서비스의 앞쪽 서비스 종류 속성만 지운다.
-        // HLTH-걷기만 예외: 권한 설명 화면 두 입구(화면·별칭)와 앱 보기 목록 두 패키지를 판에서 지운다(그 밖 구성 요소는 그대로).
+        // HLTH-걷기만 예외: 권한 설명 화면 두 입구(화면·별칭)와 앱 보기 목록 세 패키지를 판에서 지운다(그 밖 구성 요소는 그대로).
         val removedParts = Regex("""<(activity|activity-alias|package) android:name="([^"]+)" tools:node="remove" />""").findAll(text).map { it.groupValues[1] + ":" + it.groupValues[2] }.toSet()
         assertEquals(
             setOf(
                 "activity:.HealthRationaleActivity", "activity-alias:ViewPermissionUsageActivity",
                 "package:com.google.android.apps.healthdata", "package:com.sec.android.app.shealth",
+                "package:com.garmin.android.apps.connectmobile",
             ),
             removedParts,
         )

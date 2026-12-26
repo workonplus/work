@@ -40,16 +40,16 @@ const idsOf = box => box.locator('.lo-g').evaluateAll(els => els.map(e => e.data
 for (const [label, width, height, hand] of SIZES) test.describe(label, () => {
   test.use({ hasTouch: hand });
 
-  test('남색 상의 다섯 벌에서 고르기: 줄에 이름·재질·핏·색, 누르면 바로 바뀌고 줄은 안 움직임, 긴 이름은 두 줄, 빈 정보는 이름만', async ({ page }) => {
+  test('남색 상의 다섯 벌에서 고르기: 줄에 이름·재질·핏·색, 누르면 바로 바뀌고 줄은 안 움직임, 긴 이름도 한 줄(읽기 이름에는 다), 빈 정보는 이름만', async ({ page }) => {
     const { s, errors } = await open(page, width, height, { notes: [...TOPS(), ...REST()] }), H = home(page), before = await ys(H);
-    // 니트 줄엔 니트(와 셔츠·티셔츠가 아닌 윗옷), 셔츠 줄엔 셔츠만(요청 4873번)
+    // 미드레이어 줄엔 니트(와 아무 말도 없는 윗옷), 셔츠 줄엔 셔츠만(요청 4873번)
     for (const [slot, n, says] of [['knit', 101, '가상 남색 니트 · 울 · 핏 큼 · 남색'], ['shirt', 102, '가상 남색 셔츠 · 면 · 핏 딱 · 남색'], ['shirt', 103, '가상 남색 셔츠 · 린넨 · 핏 큼 · 남색'], ['knit', 105, '가상 무지 상의']]) {
       await tile(H, slot, n).click(); await expect(now(H, slot)).toHaveText(says); await expect(tile(H, slot, n)).toHaveAttribute('aria-label', says); expect(await ys(H)).toEqual(before);
     }
     for (const n of [102, 103]) await expect(tile(H, 'knit', n)).toHaveCount(0); for (const n of [101, 104, 105]) await expect(tile(H, 'shirt', n)).toHaveCount(0);
     await tile(H, 'knit', 104).click(); await expect(now(H, 'knit')).toContainText(LONG); expect(await ys(H)).toEqual(before);
-    // 긴 이름이 잘리지 않고 다 보인다(정보만 잘릴 수 있음)
-    expect(await now(H, 'knit').evaluate(el => { const r = document.createRange(); r.selectNodeContents(el.firstChild); return r.getBoundingClientRect().bottom <= el.getBoundingClientRect().bottom + 1; })).toBe(true);
+    // 긴 이름도 머리는 한 줄(사용자 결정 12/26: 빈 줄을 비워 두지 않고 모든 줄의 간격이 같게). 다 못 보인 이름은 옷 칸의 읽기 이름·이름표에 있다
+    const lines = await H.locator('.lo-slot-head').evaluateAll(els => [...new Set(els.map(e => Math.round(e.getBoundingClientRect().height)))]); expect(lines.length, String(lines)).toBe(1); expect(lines[0]).toBeLessThanOrEqual(20); await expect(tile(H, 'knit', 104)).toHaveAttribute('aria-label', new RegExp(LONG));
     await tile(H, 'outer', 0).click(); await expect(now(H, 'outer')).toHaveText('없이'); await tile(H, 'shirt', 0).click(); await expect(now(H, 'shirt')).toHaveText('없이'); await expect(now(H, 'knit')).toContainText(LONG); await tile(H, 'shirt', 102).click(); await expect(now(H, 'shirt')).toHaveText('가상 남색 셔츠 · 면 · 핏 딱 · 남색'); expect(await ys(H)).toEqual(before);
     expect(s.writes).toEqual([]); expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0); expect(errors).toEqual([]);
   });
@@ -91,7 +91,7 @@ for (const [label, width, height, hand] of SIZES) test.describe(label, () => {
     } else {
       await page.mouse.move(x, y); await expect(T).toHaveText(says); await page.mouse.move(x, 5); await expect(T).toHaveCount(0);
       await H.locator('[data-lo-slot="shirt"] [data-lo-pick]').first().focus(); await page.keyboard.press('ArrowRight'); await expect(T).toHaveCount(1); await page.keyboard.press('Tab');
-      const card = view(page).locator(`[data-lw-card="${LOOK}"]`), p = await (async () => { await card.scrollIntoViewIfNeeded(); return spot(card, 111); })(); await page.mouse.move(p.x, p.y); await expect(T).toContainText('가상 코트 · 울 · 남색');
+      const card = view(page).locator(`[data-lw-card="${LOOK}"]`), p = await (async () => { await card.scrollIntoViewIfNeeded(); await expect(card.locator('.lo-flat')).toHaveAttribute('data-state', 'ready'); return spot(card, 111); })(); await page.mouse.move(p.x, p.y); await expect(T).toContainText('가상 코트 · 울 · 남색');
       await view(page).locator('[data-lw-tab="cloth"]').click(); await view(page).locator(`[data-lw-card="${U(102)}"] .lw-pic`).hover(); await expect(T).toHaveText('가상 남색 셔츠 · 면 · 핏 딱 · 남색'); await view(page).locator('[data-lw-tab="outfit"]').click();
     }
     await expect(now(H, 'shirt')).toHaveText(was); expect(s.writes).toEqual([]); expect(errors).toEqual([]);

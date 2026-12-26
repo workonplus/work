@@ -19,7 +19,7 @@
 //   시트 맨 아래 접힌 '휴지통 N'은 공용 휴지통 부품(trash-box.js, 종류 'repeat_track')이 그린다 — 되살리기·영구 삭제·[휴지통 비우기]·고르기·밀기.
 //   모양 바꾸기(요청 4270)는 서버 함수 하나(reshapeTrack): 다른 모양 기록 줄이 있으면 확인 한 번 → 그 줄은 휴지통 + 알림 [되돌리기].
 //   음주는 주기 '기록만' 고정 — 주기 고르기 줄 대신 글자만, 목표·연속 숫자 없음(repeat-model isLog).
-//   걷기(steps, 요청 4321번): 칸·안내 한 줄·폰에서 가져오기는 repeat-steps.js. '했음' = 하루 목표를 넘긴 날(doneSet), 칩·날짜 = 숫자 셋 칸 열기.
+//   걷기(steps, 요청 4321번): 칸·안내 한 줄·폰에서 가져오기는 repeat-steps.js. '했음' = 하루 목표를 넘긴 날(doneSet), 칩·날짜 = 걸음 수 칸 열기.
 // 기기 저장 없음(모든 값·지난번 값은 서버 기록에서). 숫자는 repeat-model.mjs가 계산한다.
 import {SHAPES, CADENCES, WEEKDAY_NAMES, VIEW_ISO_ORDER, FIELD_KEYS, FIELD_NAMES, NAME_MAX, MEMO_MAX, STAT_DAYS, addDays, chipValue,
   monthOf, shiftMonth, monthLabel, trackDraft, checkValues, shapeOf, isDay, isLogOnlyShape, PRESETS, presetOf, CHECK_GOAL_MAX,
@@ -515,7 +515,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
     return false;
   }
   function fieldChange(event) {
-    if (event.target.matches?.('[data-walk-in]')) return true; // 걷기 숫자 셋은 칸 묶음을 떠날 때 한 번에(fieldOut)
+    if (event.target.matches?.('[data-walk-in]')) return true; // 걸음 수는 칸 묶음을 떠날 때 한 번에(fieldOut)
     const mdEl = event.target.closest?.('.hrp-md input,.hrp-md select');
     if (mdEl) { const t = trackOf(mdEl); if (t && md.onChange(mdEl, t, dayOf(mdEl))) return true; }
     const exEl = event.target.closest?.('.hrp-ex [data-ex-new],.hrp-ex [data-ex-kg],.hrp-ex [data-ex-reps],.hrp-ex [data-ex-dist],.hrp-ex [data-ex-mountain],.hrp-ex [data-ex-time]');
@@ -524,7 +524,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
     return false;
   }
   const fieldDown = () => { cleared = ''; }; // 새로 누르기 시작하면 앞서 비운 것과는 다른 누름이다(saveField)
-  // 걷기 숫자 셋: 같은 묶음 안에서 칸을 옮기는 동안은 보내지 않고, 묶음을 떠날 때 한 번만 저장한다([저장]은 그 단추가 저장).
+  // 걸음 수: 칸 묶음([저장] 포함)을 떠날 때 한 번만 저장한다([저장]은 그 단추가 저장).
   function fieldOut(event) {
     const el = event.target.closest?.('[data-walk-in]'), box = el?.closest('[data-repeat-field]'); if (!box?.hasAttribute('data-dirty') || box.contains(event.relatedTarget)) return;
     const t = trackOf(el); if (t) void steps.saveBox(el, t);

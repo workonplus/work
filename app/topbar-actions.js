@@ -143,7 +143,7 @@ function paintNavSubs(layout){
     const head=appNav.querySelector(`.nav-btn[data-menu-id="${item.id}"]`),box=appNav.querySelector(`[data-nav-sub="${item.id}"]`);
     if(!head||!box)continue;
     const entry=layout?.views?.[item.id]||viewOf(item.id,null),group=groupViews(item.id,dayHome(known,layout?.hidden)).join(' ');
-    if(item.group&&head.dataset.navGroup!==group)head.dataset.navGroup=group; // LIFE-하루기록: 하루 기록·돌아보기에서 켜지는 칸(생활 또는 일정)
+    if(item.group&&head.dataset.navGroup!==group)head.dataset.navGroup=group; // LIFE-하루기록: 하루 기록에서 켜지는 칸(생활 또는 일정)
     // RLN1(2026-12-10 사용자 결정, 요청 4014): 줄 목록은 메뉴 표 navRowsOf 한 곳([읽기]는 아래 막대와 같은 [읽을 거리·저장한 글·밑줄·메모]).
     const rows=navRowsOf(item.id,known,layout?.hidden);
     const keyOf=r=>navRowKey(r,entry,subLabel(r));
@@ -571,8 +571,8 @@ paintSteps();
 // 폰 머리줄 이름은 세 탭 모두 메뉴 이름 '조직·사업'(탭 이름은 바로 아래 큰 탭 줄이 보여 준다).
 // NAV-파일·읽기합침: [파일] 아래 [업무 자료]는 '파일 › 업무 자료'(V93-FT1 보강: [드라이브]는 '파일 › 드라이브' — 하위 이름이 큰 메뉴와 달라져 [읽기]처럼 머리 글자를 붙인다), [읽기] 안 세 화면은 '읽기 › 읽을 거리|저장한 글|아스날'(머리 글자를 누르면 [읽기]가 여는 첫 화면).
 // 폰 머리줄 이름은 그 화면 이름([일정]의 '할 일'처럼 — 머리줄 찾기 칸 '<화면 이름>에서 찾기'와 같은 이름, 메뉴 칸은 바로 아래 하위 탭 줄이 보여 준다, menu-sub-tabs.js).
-// LIFE-하루기록: [일정]·[생활] 묶음은 메뉴 표에서 읽는다(menuOfView — 하루 기록·돌아보기가 사람에 따라 다른 칸에 선다).
-const GROUPS={projects:'reports',hwp:'note',team:'orgbiz',meetings:'orgbiz',weekly:'orgbiz',library:'files',files:'files',photos:'files',outside:'read',recs:'read',reading:'read',arsenal:'read'};
+// LIFE-하루기록: [일정]·[생활] 묶음은 메뉴 표에서 읽는다(menuOfView — 하루 기록이 사람에 따라 다른 칸에 선다).
+const GROUPS={projects:'reports',hwp:'note',team:'orgbiz',meetings:'orgbiz',weekly:'orgbiz',library:'files',files:'files',photos:'files',outside:'read',recs:'read',reading:'read',arsenal:'read',review:'read'};
 const groupKeyOf=view=>({calendar:'schedule',life:'life'})[menuOfView(view,window.KPTUMenuLayout?.current?.())]||GROUPS[view]||null;
 const GROUP_HEAD={schedule:{name:'일정',view:'calendar'},orgbiz:{name:'조직·사업',view:'team'},reports:{name:word('사업 관리','tab'),view:'meetings'},note:{name:'노트',view:'note'},files:{name:'파일',get view(){return viewOf('files',currentFeatures())||'library'}},life:{name:'생활',view:'habits'},read:{name:'읽기',get view(){return navRowsOf('note',currentFeatures())[0]?.view||'reading'}}};
 const VIEW_NAMES={home:'홈',basket:'잊지 말기',reading:'저장한 글',calendar:'달력',tasks:'할 일',diary:'하루 기록',projects:word('사업영역 관리'),library:'업무 자료',files:'드라이브',meetings:word('사업 관리','tab'),team:word('조직 관리','tab'),weekly:word('주간 보고','tab'),hwp:'HWP 편집',profile:'내 프로필',settings:'설정',updates:'업데이트 기록',whatsnew:NEWS_NAME,review:'돌아보기',lock:'잠금',feedback:'받은 의견',signups:'가입자 현황',blog:'블로그',search:'검색',photos:'사진',calls:'통화',telegram:'텔레그램 소식',arsenal:'아스날',recs:'추천',outside:'읽을 거리',habits:'습관',wardrobe:'옷장',plants:'식물',mind:'마음챙김',occasions:'경조사',goals:'준비'};

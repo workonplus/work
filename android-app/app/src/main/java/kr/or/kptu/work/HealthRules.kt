@@ -7,18 +7,21 @@ import java.time.format.DateTimeParseException
  * HLTH-걷기(요청 4321번, 설계 docs/design/health-steps.md 2·3·6절): 웹2 꾸준히 '걷기' 카드와 폰 앱 사이의 다리 글 규칙.
  * 안드로이드 API를 쓰지 않아 JVM 시험 대상이다(HealthRulesTest). 실제 읽기는 HealthRead.kt.
  *
- * - 앱은 Health Connect(안드로이드 공용 건강 자료함)에서 **읽기만** 한다: 걸음·거리·운동 기록 세 권한, 쓰기·뒤에서 읽기·옛 기록 권한 없음.
+ * - 앱은 Health Connect(안드로이드 공용 건강 자료함)에서 **읽기만** 한다: 걸음(걷기)·거리·운동 기록(달리기) 세 권한, 쓰기·뒤에서 읽기·옛 기록 권한 없음.
+ * - 걷기는 걸음 수만 읽고 보낸다(2026-12-26 사용자 결정). 거리·운동 기록 권한은 달리기에만 쓴다. 이미 허용한 폰이 다시 허용하지 않게 권한 묶음은 그대로 둔다.
  * - 읽은 숫자는 폰에 저장하지 않고 다리 글로 넘긴 뒤 버린다. 앱은 토큰을 보지 않고, 서버 저장은 웹의 로그인 세션이 한다.
  * - 웹 → 앱(허용 Origin 최상위 화면만, MainActivity 다리):
  *     'health:state'                 지금 상태 묻기
  *     'health:ask'                   Health Connect 권한 화면 띄우기(사용자가 [허용]을 누를 때만 — 자동으로 되묻지 않음)
- *     'health:get:<시작일>:<끝일>'    날짜별 합계(YYYY-MM-DD, 최대 31일, 오늘까지, 30일 전보다 옛날은 받지 않음)
+ *     'health:get:<시작일>:<끝일>'    날짜별 걸음 합계(YYYY-MM-DD, 최대 31일, 오늘까지, 30일 전보다 옛날은 받지 않음)
  *     'health:settings'              Health Connect 설정(우리 앱 권한 끄고 켜기)
  *     'health:install'               Health Connect 설치 페이지(안드로이드 13 이하에서 없을 때)
  *     'health:runs:<시작일>:<끝일>'   달리기 운동 기록(HLTH-달리기, 설계 docs/design/health-runs.md 3절. 날짜 규칙은 get과 같다)
  * - 앱 → 웹:
  *     'health:state:<상태>[:<허용 칸>]'  상태 = ready·ask·no-app·update·off, 허용 칸 = steps·m·min 쉼표 목록(ready일 때만)
- *     'health:days:<JSON>'            {"app":"앱 이름"?, "days":[{"d":"YYYY-MM-DD","steps":n?,"m":n?,"min":n?}, …]}
+ *     'health:days:<JSON>'            {"app":"앱 이름"?, "days":[{"d":"YYYY-MM-DD","steps":n,"was":{"steps":n}?}, …]}
+ *                                     걸음은 삼성 헬스가 넣은 것만(2026-12-26 사용자 결정). was = 삼성 걸음이 0인 날의 옛 기준(모든 앱) 걸음 —
+ *                                     웹이 전에 저장한 숫자가 다른 앱 것인지 가릴 때만 쓰고 저장·표시하지 않는다. 옛 웹은 읽지 않고 지나간다.
  *     'health:none:<이유>'            no-app·no-permission·unsupported·failed·bad-range
  *     'health:runs:<JSON>'            {"runs":[{"d":"YYYY-MM-DD","start":"HH:MM","sec":n,"m":n,"app":"앱 이름"?}, …]} 또는 {"none":"<이유>"}
  *                                     (달리기 답은 늘 이 앞머리 하나 — 걸음 답 'health:none:'과 섞이지 않게)
@@ -33,23 +36,25 @@ object HealthRules {
     const val RUNS = "health:runs:"
     private val DATE = Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
-    /** 웹뷰 사용자 에이전트 표시(1 = 걷기 다리, 2 = 달리기 다리 'health:runs:'도 가짐). 플레이 판은 붙이지 않는다(권한이 없음). */
-    const val UA = " KPTUHealth/2"
+    /** 웹뷰 사용자 에이전트 표시(1 = 걷기 다리, 2 = 달리기 다리 'health:runs:'도 가짐, 3 = 걷기는 삼성 헬스 걸음 수만·달리기는 가민 것만). 플레이 판은 붙이지 않는다(권한이 없음). */
+    const val UA = " KPTUHealth/3"
+
+    /** 걸음을 받는 하나뿐인 앱: 삼성 헬스(2026-12-26 사용자 결정). 다른 앱으로 채우지 않는다. */
+    const val SAMSUNG = "com.sec.android.app.shealth"
+    const val SAMSUNG_NAME = "삼성 헬스"
 
     /** 한 번에 묻는 최대 날짜 수와 거슬러 올라가는 한도(권한을 준 날 기준 30일 전까지만 읽힌다 — 옛 기록 권한은 쓰지 않음). */
     const val MAX_DAYS = 31L
     const val BACK_DAYS = 30L
 
-    /** 칸 이름(웹·DB와 같은 낱말). */
+    /** 상태 글에 알리는 허용 칸 이름(웹과 같은 낱말): 걸음(걷기) · 거리·운동 기록(달리기). */
     const val STEPS = "steps"
     const val METERS = "m"
     const val MINUTES = "min"
     val FIELDS = listOf(STEPS, METERS, MINUTES)
 
-    /** 숫자 범위(DB 검사 private.app_repeat_data_ok의 steps 갈래와 같다). 넘으면 그 칸을 버린다. */
+    /** 하루 걸음 범위(DB 검사 private.app_repeat_data_ok의 steps 갈래와 같다). 넘으면 그 날을 보내지 않는다. */
     const val MAX_STEPS = 200_000L
-    const val MAX_METERS = 300_000L
-    const val MAX_MINUTES = 1_440L
 
     /** Health Connect 공급자 패키지(안드로이드 13 이하의 설치 앱, 14 이상은 OS 안). 설치 페이지에만 쓴다. */
     const val PROVIDER = "com.google.android.apps.healthdata"
@@ -60,8 +65,27 @@ object HealthRules {
 
     enum class State(val word: String) { READY("ready"), ASK("ask"), NO_APP("no-app"), UPDATE("update"), OFF("off") }
 
-    /** 날짜 하나의 합계. 값이 없거나 권한이 없는 칸은 null. */
-    data class Day(val date: LocalDate, val steps: Long?, val meters: Double?, val minutes: Long?)
+    /** 날짜 하나의 걸음 합계. was = 이 값이 0인데 옛 기준(모든 앱)으로는 있던 날의 옛 걸음(없으면 null). */
+    data class Day(val date: LocalDate, val steps: Long, val was: Long? = null)
+
+    /**
+     * 걷기 하루 값(2026-12-26 사용자 결정: 걷기는 삼성 헬스 걸음 수만). samsung = 삼성 헬스만 거른 하루 걸음.
+     * - 자료가 없는 날도 0으로 채워 모두 돌려준다: Health Connect는 빈 날을 빼고 주는데, 그대로 두면 웹이 '7일 내내 0' 안내를 못 띄운다.
+     * - mixed = 앱을 가리지 않은 걸음(옛 기준). 삼성 것이 0인 날에만 was로 붙인다. 걷기 값으로는 쓰지 않는다.
+     */
+    fun walkDays(start: LocalDate, end: LocalDate, samsung: Map<LocalDate, Long>, mixed: Map<LocalDate, Long>): List<Day> {
+        val out = mutableListOf<Day>()
+        var d = start
+        while (!d.isAfter(end)) {
+            val steps = samsung[d] ?: 0L
+            out += Day(d, steps, mixed[d]?.takeIf { steps == 0L && it > 0L })
+            d = d.plusDays(1)
+        }
+        return out
+    }
+
+    /** 걷기 꼬리표에 보일 앱 이름: 삼성 헬스 걸음이 하나라도 있을 때만(폰에 보이는 이름, 못 찾으면 정해진 이름). */
+    fun walkApp(days: List<Day>, label: String?): String? = if (days.any { it.steps > 0 }) appName(label) ?: SAMSUNG_NAME else null
 
     /** 'health:get:<시작일>:<끝일>' → 날짜 범위. 모양이 다르거나·거꾸로거나·31일 넘거나·오늘 뒤거나·30일 전보다 옛날이면 null. */
     fun parseGet(data: String?, today: LocalDate): Pair<LocalDate, LocalDate>? = parseRange(data, GET, today)
@@ -86,15 +110,6 @@ object HealthRules {
         return start to end
     }
 
-    /** 칸마다 범위 안의 정수로(거리는 m 반올림). 범위 밖·음수·숫자 아님은 그 칸만 버린다. 세 칸 모두 없으면 null(그 날을 보내지 않음). */
-    fun clean(day: Day): Day? {
-        val steps = day.steps?.takeIf { it in 0..MAX_STEPS }
-        val meters = day.meters?.takeIf { !it.isNaN() && !it.isInfinite() }?.let { Math.round(it) }?.takeIf { it in 0..MAX_METERS }?.toDouble()
-        val minutes = day.minutes?.takeIf { it in 0..MAX_MINUTES }
-        if (steps == null && meters == null && minutes == null) return null
-        return Day(day.date, steps, meters, minutes)
-    }
-
     /** 가져온 앱 이름: 앞뒤 빈칸을 걷고 제어 문자가 있거나 1~40자가 아니면 null(웹·DB가 같은 규칙으로 다시 본다). */
     fun appName(label: String?): String? {
         val s = label?.trim() ?: return null
@@ -102,20 +117,18 @@ object HealthRules {
         return s
     }
 
-    /** 앱 → 웹 'health:days:' 글. 날짜 순, 같은 날짜는 앞의 것 하나, 범위 밖 칸은 버림. */
+    /** 앱 → 웹 'health:days:' 글. 날짜 순, 같은 날짜는 앞의 것 하나, 범위 밖 걸음은 그 날을 뺀다. */
     fun daysMessage(days: List<Day>, app: String?): String {
         val sb = StringBuilder(PREFIX).append("days:{")
         val name = appName(app)
         if (name != null) sb.append("\"app\":").append(ShellRules.jsonString(name)).append(',')
         sb.append("\"days\":[")
         var first = true
-        for (d in days.mapNotNull(::clean).distinctBy { it.date }.sortedBy { it.date }) {
+        for (d in days.filter { it.steps in 0..MAX_STEPS }.distinctBy { it.date }.sortedBy { it.date }) {
             if (!first) sb.append(',')
             first = false
-            sb.append("{\"d\":\"").append(d.date).append('"')
-            d.steps?.let { sb.append(",\"steps\":").append(it) }
-            d.meters?.let { sb.append(",\"m\":").append(it.toLong()) }
-            d.minutes?.let { sb.append(",\"min\":").append(it) }
+            sb.append("{\"d\":\"").append(d.date).append("\",\"steps\":").append(d.steps)
+            d.was?.let { sb.append(",\"was\":{\"steps\":").append(it).append('}') }
             sb.append('}')
         }
         return sb.append("]}").toString()
@@ -133,7 +146,7 @@ object HealthRules {
 
     // ---- HLTH-달리기(요청 4321번, 설계 docs/design/health-runs.md 3·4절) ----
 
-    /** 가민 커넥트 패키지. 같은 달리기를 두 앱이 넣었을 때 가민 것을 쓴다. */
+    /** 달리기를 받는 하나뿐인 앱: 가민 커넥트(2026-12-26 사용자 결정). 삼성 헬스가 저절로 잡은 달리기 등 다른 앱 것은 넘기지 않는다. */
     const val GARMIN = "com.garmin.android.apps.connectmobile"
 
     /** 달리기 한 건의 범위(DB 검사 private.app_repeat_data_ok의 distance 갈래와 같다)와 한 번에 넘기는 최대 건수. */
@@ -164,21 +177,18 @@ object HealthRules {
         return shorter > 0 && overlap * 2 >= shorter
     }
 
-    /** 같은 달리기 둘 가운데 남길 것: 가민 것 먼저, 그다음 거리가 긴 것, 그다음 먼저 시작한 것. */
+    /** 같은 달리기 둘 가운데 남길 것: 거리가 긴 것, 그다음 먼저 시작한 것. */
     private fun better(a: Run, b: Run): Run {
-        val ga = a.origin == GARMIN
-        val gb = b.origin == GARMIN
-        if (ga != gb) return if (ga) a else b
         val ma = a.meters ?: 0.0
         val mb = b.meters ?: 0.0
         if (ma != mb) return if (ma > mb) a else b
         return if (a.startMs <= b.startMs) a else b
     }
 
-    /** 넘길 달리기 목록: 범위 밖을 버리고, 여러 앱이 겹쳐 넣은 같은 달리기는 하나만. 시작 순서. */
+    /** 넘길 달리기 목록: 가민이 넣은 것만, 범위 밖을 버리고, 겹쳐 들어온 같은 달리기는 하나만. 시작 순서. */
     fun pickRuns(runs: List<Run>): List<Run> {
         val kept = mutableListOf<Run>()
-        for (r in runs.mapNotNull(::cleanRun).sortedWith(compareBy<Run> { it.startMs }.thenBy { it.origin })) {
+        for (r in runs.filter { it.origin == GARMIN }.mapNotNull(::cleanRun).sortedBy { it.startMs }) {
             val i = kept.indexOfFirst { sameRun(it, r) }
             if (i < 0) kept += r else kept[i] = better(kept[i], r)
         }

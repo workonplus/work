@@ -23,8 +23,12 @@ test('생활 옷장 폴더: life 표시가 먼저, 없으면 예전에 켠 폴�
 });
 
 test('새 옷 종류: 있는 종류 폴더(코디 빼고) + 아직 없는 기본 종류', () => {
-  assert.deepEqual(m.kindChoices('r', folders).map(k => [k.id, k.name]), [['t', '상의'], ['b', '하의'], [null, '겉옷'], [null, '신발'], [null, '모자'], [null, '소품']]);
+  assert.deepEqual(m.kindChoices('r', folders).map(k => [k.id, k.name]), [['t', '상의'], ['b', '하의'], [null, '반팔 티셔츠'], [null, '긴팔 티셔츠'], [null, '겉옷'], [null, '신발'], [null, '모자'], [null, '소품']]);
   assert.deepEqual(m.kindChoices(null, []).map(k => k.name), [...m.DEFAULT_KINDS]);
+  // 티셔츠 폴더가 이미 있으면 그 소매는 또 내지 않는다(소매를 말하지 않는 '티셔츠'면 둘 다). 종류 이름만으로 티셔츠 줄에 간다.
+  const tee = name => m.kindChoices('r', [...folders, {id: 'x', parent_id: 'r', name, sort_order: 9}]).filter(k => /티셔츠/.test(k.name)).map(k => k.name);
+  assert.deepEqual([tee('티셔츠'), tee('반팔'), tee('긴팔 티셔츠'), tee('카라티')], [['티셔츠'], ['긴팔 티셔츠'], ['긴팔 티셔츠', '반팔 티셔츠'], ['반팔 티셔츠', '긴팔 티셔츠']]);
+  for (const k of [m.HALF_TEE, m.LONG_TEE]) { assert.equal(m.clothKindOf(k, '가상 로고'), 'tee'); assert.ok(m.measureNames(k).length); }
 });
 
 test('입은 날·며칠 전·가격', () => {
@@ -131,12 +135,13 @@ test('지난 옷(요청 4851번): 옷 목록·종류 칩에서 빠지고, 산 �
   assert.equal(w.dealSum([full, read({[id('판 값')]: 5000})]), '산 값 39,000원 · 판 값 25,000원'); assert.equal(w.dealSum([read({[id('판 값')]: 5000})]), '판 값 5,000원'); assert.equal(w.dealSum([read({})]), '');
 });
 
-test('윗옷 종류 한 곳(요청 4873번): 종류 폴더 이름이 먼저, 가르지 못하는 폴더면 옷 이름, 셋 다 아니면 니트 줄', async () => {
+test('윗옷 종류 한 곳(요청 4873번): 종류 폴더 이름이 먼저, 가르지 못하는 폴더면 옷 이름, 셋 다 아니면 미드레이어 줄', async () => {
   const {topKindOf, clothKindOf, kindIconOf} = await import('../app/note-wardrobe-model.mjs');
   for (const n of ['가상 체크 셔츠', '가상 남방', '옥스포드 버튼다운', 'Linen Shirt', '시티 셔츠', '가상 블라우스']) assert.equal(topKindOf('상의', n), 'shirt', n);
   for (const n of ['가상 니트', '가상 카디건', '터틀넥', 'Wool Sweater']) assert.equal(topKindOf('상의', n), 'knit', n);
   for (const n of ['가상 티셔츠', '반팔 티', 'T-shirt', '가상 폴로', '히트텍 이너', '긴팔 티셔츠']) assert.equal(topKindOf('상의', n), 'tee', n);
-  for (const n of ['스웨트셔츠', '스웨트 셔츠', 'sweatshirt', '가상 맨투맨', '가상 후디', '가상 집업', '']) assert.equal(topKindOf('상의', n), 'knit', `${n} — 니트 줄`);
+  for (const n of ['스웨트셔츠', '스웨트 셔츠', 'sweatshirt', '가상 맨투맨', '가상 후디', '가상 유니폼', '가상 축구 셔츠', '가상 저지', '운동복 상의']) assert.equal(topKindOf('상의', n), 'tee', `${n} — 티셔츠·맨투맨 줄`);
+  for (const n of ['가상 집업', '가상 후드집업', '가상 플리스', '가상 조끼', '']) assert.equal(topKindOf('상의', n), 'knit', `${n} — 미드레이어 줄`);
   assert.equal(topKindOf('셔츠', '가상 니트'), 'shirt', '종류 폴더가 셔츠면 이름보다 폴더'); assert.equal(topKindOf('니트 상의', '가상 셔츠'), 'knit'); assert.equal(topKindOf('티셔츠', ''), 'tee');
   assert.deepEqual(['겉옷', '하의', '신발', '모자', '소품', ''].map(k => clothKindOf(k, '가상 셔츠')), ['outer', 'bottom', 'shoes', 'hat', 'acc', 'hanger']);
   assert.equal(clothKindOf('상의', '가상 셔츠'), 'shirt'); assert.equal(kindIconOf('상의', '가상 티셔츠'), 'tee'); assert.equal(kindIconOf('', '가상 니트'), 'knit'); assert.equal(kindIconOf('', '가상 우산'), 'tee');
@@ -156,4 +161,19 @@ test('겉옷의 깃을 이름으로: 조끼라는 종류를 먼저 보고(집업
   for (const n of ['가상 카라 조끼', '가상 스탠드카라 베스트', '가상 코듀로이칼라 패딩 조끼', '가상 숄칼라 카디건', '가상 라운드카라 코트']) assert.equal(outerNeckOf(n), 'collar', n);
   for (const n of ['가상 후드 베스트', '가상 후드퀼팅베스트', '가상 후드 집업', '가상 hooded vest']) assert.equal(outerNeckOf(n), 'hood', n);
   for (const n of ['가상 점퍼', '가상 집업', '가상 베스트셀러 코트', '가상 하베스트 재킷', '가상 칼라블록 바람막이', '']) assert.equal(outerNeckOf(n), '', n);
+});
+
+// ---------- 입는 차례의 줄과 겹(설계 docs/design/wardrobe-layers.md 1절) ----------
+test('줄과 겹: 셸·코트는 겉옷, 플리스·경량 패딩·조끼·니트는 미드레이어, 운동복·맨투맨은 티셔츠 줄', () => {
+  const at = (k, n, set) => { const {row, part} = m.clothLayer(k, n, set); return part === row ? row : `${row}/${part}`; };
+  for (const [k, n, want] of [['겉옷', '가상 하드쉘 재킷', 'outer'], ['겉옷', '가상 울 코트', 'outer'], ['겉옷', '가상 누빔 코트', 'outer'], ['겉옷', '가상 롱패딩', 'outer'], ['겉옷', '가상 패딩 집업', 'outer'], ['겉옷', '가상 초경량 바람막이', 'outer'], ['겉옷', '가상 재킷', 'outer'], ['패딩', '가상', 'outer'],
+    ['겉옷', '가상 플리스 재킷', 'knit/mid'], ['겉옷', '가상 경량 패딩', 'knit/mid'], ['겉옷', '가상 패딩 조끼', 'knit/mid'], ['겉옷', '가상 퀼팅 재킷', 'knit/mid'], ['겉옷', '가상 울 가디건', 'knit/mid'], ['겉옷', '가상 니트 조끼', 'knit/mid'], ['상의', '가상 롱슬리브', 'tee/long'], ['상의', '가상 후드집업', 'knit/mid'], ['미드레이어', '가상', 'knit/mid'],
+    ['상의', '가상 니트', 'knit'], ['상의', '가상 니트 조끼', 'knit'], ['상의', '가상 하프집업 니트', 'knit'], ['상의', '가상 가디건', 'knit'], ['가디건', '가상', 'knit'], ['상의', '가상 로고', 'knit'],
+    ['상의', '가상 맨투맨', 'tee/sweat'], ['니트', '가상 맨투맨', 'tee/sweat'], ['니트', '가상 후디', 'tee/sweat'], ['맨투맨', '가상', 'tee/sweat'], ['니트·맨투맨', '가상 스웨트셔츠', 'tee/sweat'], ['니트·맨투맨', '가상 니트', 'knit'],
+    ['상의', '가상 축구 유니폼', 'tee'], ['니트', '가상 유니폼', 'tee'], ['상의', '가상 러닝 셔츠', 'shirt'], ['상의', '가상 트레이닝 상의', 'tee'], ['상의', '가상 카라티', 'tee'], ['반팔 티셔츠', '가상', 'tee'], ['상의', '가상 긴팔 티셔츠', 'tee/long'], ['긴팔 티셔츠', '가상', 'tee/long'], ['상의', '가상 긴팔 히트텍', 'tee'],
+    ['니트', '가상 긴팔 라운드', 'knit'], ['셔츠', '가상 맨투맨', 'shirt'], ['하의', '가상 플리스 바지', 'bottom'], ['신발', '가상 경량 운동화', 'shoes']]) assert.equal(at(k, n), want, `${k}/${n}`);
+  // 사람이 고른 줄이 이긴다. 바지·신발에는 쓰지 않는다.
+  assert.equal(at('겉옷', '가상 재킷', 'knit'), 'knit/mid'); assert.equal(at('겉옷', '가상 플리스', 'outer'), 'outer'); assert.equal(at('상의', '가상 맨투맨', 'knit'), 'knit'); assert.equal(at('상의', '가상 니트', 'tee'), 'tee/sweat'); assert.equal(at('하의', '가상 바지', 'tee'), 'bottom'); assert.equal(at('상의', '가상 니트', '없는 줄'), 'knit');
+  assert.deepEqual([{}, {metadata: {wardrobe: {row: 'knit'}}}, {metadata: {wardrobe: {row: 'bottom'}}}, null].map(m.rowSet), ['', 'knit', '', '']);
+  assert.equal(m.kindIconOf('겉옷', '가상 플리스 재킷'), 'outer'); assert.equal(m.kindIconOf('상의', '가상 맨투맨'), 'tee'); assert.equal(m.shapeOf('미드레이어'), 'top');
 });
