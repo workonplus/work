@@ -6329,6 +6329,31 @@ for(const t of EDIT_TABLES)for(const width of [412,1440])test.describe(`C13 [주
   await expect(e.cell(0,t.main)).toHaveCount(0); // 앞 주 줄이 보고 있는 주에 그려지지 않는다
   e.base();expect(e.f.errors).toEqual([]);
  });
+ test(`저장하는 중에 다른 주로 갔다가 돌아와도 두 칸 다 저장된다 ${width}`,async({page})=>{
+  const e=await openEditTable(page,t,width);await e.addRow(0,'가상 글 하나');
+  const h=e.hold();
+  await e.cell(0,t.main).click();await e.cell(0,t.main).fill('가상 글 둘');await e.cell(0,t.side).focus();await h.arrived;
+  await e.cell(0,t.side).fill(t.sideText);await e.cell(0,t.side).blur();
+  await page.locator('#journalRoot [data-journal-next]').click();await expect(e.cell(0,t.main)).toHaveCount(0);
+  await page.locator('#journalRoot [data-journal-prev]').click();await expect(e.cell(0,t.main)).toBeVisible(); // 옛 판으로 다시 그려진 뒤에 앞 저장이 끝난다
+  h.open();
+  await expect.poll(e.sides).toEqual([t.sideText]);expect(e.mains()).toEqual(['가상 글 둘']);
+  await expect(e.cell(0,t.main)).toHaveValue('가상 글 둘');await expect(e.cell(0,t.side)).toHaveValue(t.sideText);
+  e.base();expect(e.f.errors).toEqual([]);
+ });
+ test(`저장하는 사이 다른 기기가 고친 같은 줄의 다른 칸은 그대로 남는다 ${width}`,async({page})=>{
+  const e=await openEditTable(page,t,width);await e.addRow(0,'가상 글 하나');
+  const h=e.hold();
+  await e.cell(0,t.main).click();await e.cell(0,t.main).fill('가상 글 둘');await e.cell(0,t.main).press('Enter');await h.arrived;
+  // 다른 기기의 저장: 같은 줄의 다른 칸 + 판 번호.
+  const row=hqWeekRow(e.f);
+  if(t.p==='exec'){row.items=row.items.map(i=>({...i,[t.side]:t.sideText}));row.updated_at='2026-10-06T03:00:00Z';}
+  else{row.draft={...row.draft,[t.p]:row.draft[t.p].map(i=>({...i,[t.side]:t.sideText}))};row.draft_saved_at=new Date(Date.parse(row.draft_saved_at)+1000).toISOString();}
+  h.open();
+  await expect.poll(e.mains).toEqual(['가상 글 둘']);expect(e.sides()).toEqual([t.sideText]);
+  await expect(e.cell(0,t.side)).toHaveValue(t.sideText);
+  e.base();expect(e.f.errors).toEqual([]);
+ });
  test(`쓰다 둔 새 줄은 다른 줄 저장이 끝나도 그대로 남는다 ${width}`,async({page})=>{
   const e=await openEditTable(page,t,width);await e.addRow(0,'가상 글 하나');
   // 새 줄에 저장 조건이 안 되는 칸만 쓴다(1) 내용만 — 날짜 없음, 2) 날짜만, 3) 설명만).

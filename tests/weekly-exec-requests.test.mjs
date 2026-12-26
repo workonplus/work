@@ -8,7 +8,7 @@ import {readReport} from './fixtures/weekly-engine.mjs';
 import {prepareConfirmed, openConfirmed, startDraft, assembleDraft, buildHwpx} from './fixtures/weekly-engine.mjs';
 import {parseFormDay, splitWhat, carryOver, carryCutoff, cleanItem, readItems, sortItems, mergeCarried, formRequests, requestLine,
   relatedNames, readExecRequests, changeExecRequests, EXEC_MAX_ROWS, isExecRecord, requestedBy} from '../app/weekly-exec-requests.js';
-import {execPatch, execEdited, execReady, execItem} from '../app/weekly-exec-cell.js';
+import {execPatch, execEdited, execReady, execItem, execOnto, execBack} from '../app/weekly-exec-cell.js';
 import {pendingEdits, serial} from '../app/weekly-cell-edit.js';
 
 // WEEKLY-임원요청정리: 주간보고 1. 요청사항 › 1) 임원 일정 배정·논의 요청 줄(app/weekly-exec-requests.js). 이름·조직·사업은 모두 가짜.
@@ -200,6 +200,17 @@ test('칸 하나 얹기: 바뀐 칸만 바꾸고 다른 칸은 그 줄 것 그�
   assert.throws(() => execItem(who, ''), {code:'invalid', field:'time'});
   // 시작일이 끝 날짜에 닿으면 하루 줄로.
   assert.equal(execEdited(row, 'day', '2026-10-16').until, '');
+});
+test('서버의 지금 줄에 바뀐 칸만 얹고, 되돌리기도 그 칸만 — 다른 기기가 고친 칸은 그대로', () => {
+  const before = {id:'r1', day:'2026-10-15', time:'10:00~12:00', what:'하나', place:'', who:'', carried:true};
+  const now = {...before, who:'다른 기기 글'};
+  const saved = execOnto(now, 'what', '13:00 / 둘');
+  assert.deepEqual([saved.time, saved.what, saved.who, saved.carried], ['13:00', '둘', '다른 기기 글', undefined]);
+  assert.equal(execOnto(now, 'who', '갑').time, '10:00~12:00'); // 고치지 않은 옛 시간 글은 그대로
+  const back = execBack({...saved, who:'또 고침'}, before, 'what');
+  assert.deepEqual([back.time, back.what, back.who, back.carried], ['10:00~12:00', '하나', '또 고침', true]);
+  const day = execBack({...now, day:'2026-10-20'}, {...before, until:'2026-10-16'}, 'day');
+  assert.deepEqual([day.day, day.until, day.what], ['2026-10-15', '2026-10-16', '하나']);
 });
 test('새 줄은 날짜와 내용이 갖춰지면 저장할 수 있고 열 때 받은 id 를 그대로 쓴다', () => {
   const draft = {id:'n1', day:'', until:'', time:'', what:'', place:'', who:''};

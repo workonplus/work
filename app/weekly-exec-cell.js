@@ -25,6 +25,14 @@ export function execItem(draft, beforeTime = '') {
   return cleanItem({...draft, time:time ?? raw}, {id:draft.id});
 }
 
+// 서버의 지금 줄에 바뀐 칸만 얹은 줄(글은 저장 전에 이미 살폈다). 화면이 들고 있던 옛 줄 전체로 쓰면 그사이 저장된 다른 칸을 덮는다.
+export function execOnto(row, field, value) { const draft = execEdited(row, field, value); return execItem(draft, String(draft.time ?? '').trim()); }
+// 되돌리기: 그때 바꾼 칸만 앞 글로(날짜는 끝 날짜와 함께), 다른 칸은 지금 줄 그대로.
+export function execBack(row, before, field) {
+  const keys = field === 'what' ? ['time', 'what', 'place'] : field === 'day' ? ['day', 'until'] : [field];
+  return cleanItem({...row, ...Object.fromEntries(keys.map(k => [k, before[k] ?? ''])), carried:before.carried}, {id:row.id});
+}
+
 // 칸 저장 차례(한 번에 하나씩 — 앞 저장이 도는 동안 떠난 칸의 글도 버리지 않음). host = journal.js 가 주는 상태 읽기·쓰기·그리기.
 export function createExecCells(host) {
   const run = serial(), pending = pendingEdits(); // pending: 기다리는 동안 다시 그려도 옛 글로 돌아가 보이지 않게 표가 얹어 그린다
@@ -49,7 +57,7 @@ export function createExecCells(host) {
       catch (error) { settle(); mark({status:error.message, error:true, invalid:error.field || ''}); host.render(); return; }
       mark({where:where || ui().where, saving:true, status:'저장하는 중…', error:false}); host.render();
       try {
-        const result = await host.write(list => (list.some(row => row.id === id) ? list.map(row => (row.id === id ? item : row)) : [...list, item]));
+        const result = await host.write(list => (list.some(row => row.id === id) ? list.map(row => (row.id === id ? execOnto(row, field, value) : row)) : [...list, item]));
         settle();
         if (result.stale) return;
         // 쓰다 둔 새 줄(이번에 저장된 줄이 아님)은 다른 줄 저장이 끝나도 닫지 않는다.
@@ -58,7 +66,7 @@ export function createExecCells(host) {
         // 지난주에서 가져온 줄을 고치면 그 제안을 '고쳐서 넣음'(kind carried edit), 내 줄이면 줄 고침(fix), 새 줄은 손으로 더함(add).
         host.record(before?.carried ? {kind:'carried', act:'edit', text:lineOf(item), before:lineOf(before)} : before ? {act:'fix', text:lineOf(item), before:lineOf(before)} : {act:'add', text:lineOf(item)});
         if (before) offerCellUndo('요청 줄 수정', async () => {
-          const back = await host.write(list => list.map(row => (row.id === id ? before : row)));
+          const back = await host.write(list => list.map(row => (row.id === id ? execBack(row, before, field) : row)));
           if (!back.stale) host.renderSaved();
         });
       } catch (error) { settle(); mark({saving:false, status:host.errorText(error), error:true}); host.render(); }
