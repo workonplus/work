@@ -1951,7 +1951,7 @@ function treeMenu(b, at = null) {
   // S70-30: 고를 수 있는 나무 줄(한 칸 화면의 나무 — 꾹 누르기·Ctrl+클릭으로 고르는 그 줄)이면 [선택] = 그 줄을 고른 채 고르기 막대.
   const pick = treePickKey(b.closest('.ft-row')?.querySelector('[data-fx-tog], [data-fx-tfile], .ft-main[data-fx-go]'));
   const items = treeMenuItems(r, {folderUp: canPickFolder(), phoneWrite: phoneWrite(), pcWrite: pcWrite(), pcEdit: pcEdit(), copyPath: canCopyPath(), sibIndex: sib.indexOf(r.item_id), sibCount: sib.length, pinned: pinState(r), goto: inKey === 'recent', select: !!pick, detail: true, direct: menuDirect(), share: canShare()});
-  openRowMenu(b, {key, label: r.name, info: rowInfo(r), items, at, note: r.source === PC && !pcWrite() ? PC_READONLY_TEXT : '', run: id => { if (id === 'select') { holdPickRow(pick); return; } if (!offStop(items, id)) treeAct(id, r, inKey, liveMenuButton(key, b)); }});
+  openRowMenu(b, {key, label: r.name, info: rowInfo(r), items, at, note: r.source === PC && !pcWrite() ? PC_READONLY_TEXT : '', run: id => { if (id === 'select') { holdPickRow(pick); return; } if (!offStop(items, id)) treeAct(id, r, inKey, liveMenuButton(key, b), at); }});
 }
 // S53-10 메뉴 모양 통일: 흐린 항목(off — 지금은 지울 수 없는 줄의 [휴지통])을 누르면 지우지 않고 이유·할 일 한 줄만.
 function offText(code) {
@@ -1978,7 +1978,7 @@ const liveMenuButton = (key, b) => (b?.isConnected ? b : root?.querySelector(`[d
 // UI-PC줄⋯없앰(S73-137, 기준표 C11): 마우스 기기는 나무 줄 ⋯를 그리지 않는다 — 줄 자체(.ft-row)가 그 메뉴의 자리(우클릭·Shift+F10·메뉴 키).
 // 줄에는 ⋯와 같은 열쇠(data-fx-rmenu = 그 줄, data-fx-rin = 부모)를 늘 둔다(누르기 처리는 단추만 보므로 줄 div의 이 표시는 누르기에 닿지 않는다).
 const rowMenuAttrs = (key, parent) => (key ? {'data-fx-rmenu': key, 'data-fx-rin': parent || ''} : {});
-async function treeAct(id, r, inKey, anchor) {
+async function treeAct(id, r, inKey, anchor, at = null) {
   const key = rowKey(r), here = {source: r.source, parent: r.item_id};
   if (id === 'open') { openFile(r); return; }
   if (id === 'goto') { await gotoFolder(r); return; }
@@ -1991,8 +1991,7 @@ async function treeAct(id, r, inKey, anchor) {
   // S69-68: 줄 누르기가 그 자리 펼치기가 되어 '그 폴더만' 안 한 단계 들어가기는 이 메뉴 길 — 뒤로가기·[‹]가 한 단계 위로 오도록 내려온 길(down)에 적는다.
   if (id === 'only') { if (treePane()) focusTreeFolder(key); else goFolder(r.source, r.item_id, P(), {down: focusBox(P())}); return; }
   if (id === 'mkdir') { await makeFolder(anchor, here); return; }
-  if (id === 'upload') { pickFiles(here); return; }
-  if (id === 'upfolder') { pickFolder(here); return; }
+  if (id === 'upload') { askUpload(anchor, here, here, at); return; }
   if (id === 'tolib') { await sendToLibrary([r]); return; }
   if (id === 'libview') { openLibraryDoc(r.library_doc_id); return; }
   if (id === 'copy' || id === 'tocloud') { openDest('copy', [r]); return; }
@@ -4376,6 +4375,12 @@ function pickFolder(dest) {
   root.append(inp);
   inp.click();
 }
+// [업로드](머리 단추·폴더 줄 메뉴): 폴더를 고를 수 있는 기기(PC)는 그 자리 메뉴에서 파일·폴더째를 고른다. 그 밖은 바로 파일 고르기(plain = 그때 받을 곳).
+// at: 우클릭한 자리면 작은 메뉴도 그 자리에(앞 메뉴가 있던 곳).
+function askUpload(anchor, dest, plain = dest, at = null) {
+  if (!canPickFolder()) { pickFiles(plain); return; }
+  openRowMenu(anchor, {key: 'upload', label: '업로드', at, items: [{id: 'files', label: '파일 업로드'}, {id: 'folder', label: TREE_MENU_LABEL.upfolder}], run: id => (id === 'folder' ? pickFolder(dest) : pickFiles(dest))});
+}
 function pickFiles(to = null) { const inp = $('[data-fx-file]'); if (inp) { state.upTo = to; inp.value = ''; inp.click(); } }
 // 클라우드 → 폰(3-③): 파일(폴더는 xferRun이 treeDev로 — S53-8, 구글 문서·크기 모름은 xferPlan이 거름). 같은 이름은 한 번 묻고 [그래도 하기]면 앱이 '이름 (2)'로 둘 다 둔다(덮어쓰기 없음).
 //   S53-8: 폰 안끼리도 같은 길(폰에서 읽어 받을 폴더에 새 파일로, 옮기기면 다 쓴 것만 원본을 폰 휴지통으로).
@@ -4990,9 +4995,7 @@ root?.addEventListener('click', event => {
   if (b.matches('[data-fx-upload]')) {
     const dest = hereDest();
     if (!dest) return;
-    // 폴더를 고를 수 있는 기기(PC)는 그 자리 메뉴에서 파일·폴더째를 고른다. 그 밖은 지금처럼 바로 파일 고르기.
-    if (!canPickFolder()) { pickFiles(); return; }
-    openRowMenu(b, {key: 'upload', label: '업로드', items: [{id: 'files', label: '파일 업로드'}, {id: 'folder', label: TREE_MENU_LABEL.upfolder}], run: id => (id === 'folder' ? pickFolder(dest) : pickFiles(dest))});
+    askUpload(b, dest, null);
     return;
   }
   if (b.matches('[data-fx-star]')) { starRows(pickedRows()); return; }
@@ -5263,7 +5266,7 @@ function listMenu(b, event) {
   const items = treeMenuItems(r, {folderUp: canPickFolder(), phoneWrite: phoneWrite(), pcWrite: pcWrite(), pcEdit: pcEdit(), copyPath: canCopyPath(), pinned: pinState(r), zip: many.some(x => !x.is_folder), select: true, detail: true, direct: menuDirect(), share: canShare(), sibIndex: sib.indexOf(r.item_id), sibCount: sib.length}).map(it => (it.id === 'only' ? {...it, id: 'go', label: FOLDER_ENTER_LABEL} : it));
   return openRowMenu(b, {key: 'list:' + key, title: r.name, info: rowInfo(r), items, at, note: r.source === PC && !pcWrite() ? PC_READONLY_TEXT : '',
     run: id => { if (offStop(items, id)) return; if (id === 'select') { if (i >= 0) setCur(i); holdPickRow(key); return; }
-      if (id === 'up' || id === 'down') { lookSave(() => folderLook.step(rt(), r.source, sib, r.item_id, id === 'up' ? -1 : 1), '폴더 순서를 저장하지 못했어요.'); return; } if (id === 'go') goFolder(r.source, r.item_id, P(), {down: focusBox(P())}); else if (id === 'zip') void zipDownload(many); else void treeAct(id, r, '', b.isConnected ? b : root?.querySelector(`[data-fx-row="${CSS.escape(key)}"]`) || b); }});
+      if (id === 'up' || id === 'down') { lookSave(() => folderLook.step(rt(), r.source, sib, r.item_id, id === 'up' ? -1 : 1), '폴더 순서를 저장하지 못했어요.'); return; } if (id === 'go') goFolder(r.source, r.item_id, P(), {down: focusBox(P())}); else if (id === 'zip') void zipDownload(many); else void treeAct(id, r, '', b.isConnected ? b : root?.querySelector(`[data-fx-row="${CSS.escape(key)}"]`) || b, at); }});
 }
 // PC: 줄을 폴더(목록의 폴더 줄·나무의 폴더)로 끌어 놓아 옮기기. 끈 줄이 고른 것 안이면 고른 것 모두.
 // 두 칸: 반대 칸(그 칸의 지금 폴더 또는 그 칸의 폴더 줄)에 놓으면 '복사 · 옮기기' 작은 고르기.

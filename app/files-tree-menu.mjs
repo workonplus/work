@@ -25,7 +25,7 @@ import {MENU_WORDS} from './menu-words.mjs';
 import {GOTO_FOLDER_LABEL} from './goto-folder.mjs';
 // V91-MU1 ③: 폴더 줄 ⋯ 한 표(열기·새 폴더·이름 바꾸기·폴더로 옮기기…·색 선택… — 삭제). 폴더 줄은 이 표 순서, 파일 줄은 아래 세 묶음 그대로.
 import {folderRowItems, FOLDER_ROW_LABEL} from './folder-row-menu.mjs';
-const FOLDER_SIDE = ['upload', 'upfolder', 'tolib', 'tocloud', 'copy', 'path', 'pin', 'unpin', 'star', 'unstar', 'up', 'down'];
+const FOLDER_SIDE = ['upload', 'tolib', 'tocloud', 'copy', 'path', 'pin', 'unpin', 'star', 'unstar', 'up', 'down'];
 const CLOUD = ['od', 'gd'];
 // S70-72: 옮겨 온 항목의 작은 그림(공용 ROW_MENU_ICON에 없는 id만 여기서 준다 — 열기 꼴·받기 화살표·내보내기·폴더 위치).
 const OPEN_ICO = 'M6.5 3H3v10h10V9.5M9 3h4v4M13 3L7.5 8.5';
@@ -35,7 +35,7 @@ const SECOND = ['pin', 'unpin', 'star', 'unstar', 'color', 'up', 'down']; // 둘
 // pinned(S52-41 FILES-폴더고정): 폴더를 고정할 수 있으면 true(고정됨)·false(안 됨), 고정할 수 없는 곳이면 null(항목 없음).
 // zip(S52-44 ⑤): 이 줄을 포함해 파일을 여러 개 골랐으면 첫 묶음 끝에 [여러 개 받기](고른 파일을 zip 하나로, files-zip-model.mjs).
 // copyPath(S52-43 ③ FILES-관리자마무리): 화면이 클립보드에 위치를 넣을 수 있으면 첫 묶음 끝에 [경로 복사](내 PC는 실제 경로, 그 밖은 '원드라이브 › 문서 › 이름').
-// folderUp(FOLDER147): 폴더를 통째로 고를 수 있는 기기(PC)면 클라우드 폴더 줄 [업로드] 다음에 [폴더째 업로드].
+// folderUp(FOLDER147): 폴더를 통째로 고를 수 있는 기기(PC)면 클라우드 폴더 줄 [업로드…]가 작은 메뉴([파일 업로드]·[폴더째 업로드], files.js askUpload)를 연다 — 메뉴 줄은 늘리지 않는다(MN1).
 // select(S70-30 FILES-선택드래그, 명진 11/24 "파일에 선택 만들어줘"): 화면이 그 줄을 고를 수 있으면 첫 묶음 맨 위 [선택](파일은 맨 위·최근은 [폴더로 가기] 다음, 폴더는 [이 폴더로 들어가기] 다음)
 //   = 그 줄을 고른 상태로 고르기 막대(자료실 ⋯·노트 ⋯의 [선택]과 같은 글자·자리, 고르기는 공용 select-mode.js holdPick).
 // detail(S70-72 FILES-상세칸정리, 명진 11/26 08:50 "우클릭하면 메뉴가 나오기 때문에 … 상세화면에서 메뉴가 불필요"): PC 넓은 폭 오른쪽 상세 칸의 동작 줄을 지우며
@@ -67,7 +67,7 @@ export function treeMenuItems(row, {phoneWrite = false, pcWrite = false, pcEdit 
     if (!phoneWrite) off = 'ph';
   } else if (CLOUD.includes(row.source)) {
     if (folder) {
-      ids.push('only', 'mkdir', 'upload', ...(folderUp ? ['upfolder'] : []), 'tolib', 'copy', 'move', 'rename', 'color');
+      ids.push('only', 'mkdir', 'upload', 'tolib', 'copy', 'move', 'rename', 'color');
       if (sibIndex > 0) ids.push('up');
       if (sibIndex >= 0 && sibIndex < sibCount - 1) ids.push('down');
     } else ids.push('open', row.library_doc_id && row.source === 'gd' ? 'libview' : 'tolib', 'copy', 'move', 'rename');
@@ -89,7 +89,7 @@ export function treeMenuItems(row, {phoneWrite = false, pcWrite = false, pcEdit 
     const ID = {open: 'only', newFolder: 'mkdir', delete: 'trash'};
     return items.map(it => {
       const id = ID[it.key] || it.key;
-      return {id, label: TREE_MENU_LABEL[id], ...(DETAIL_ICON[id] ? {icon: DETAIL_ICON[id]} : {}), ...(id === 'trash' ? {last: true, ...(off ? {off} : {})} : {}), ...(it.popup ? {popup: true} : {}), ...(it.sep && id !== 'trash' ? {sep: true} : {})};
+      return {id, label: TREE_MENU_LABEL[id], ...(DETAIL_ICON[id] ? {icon: DETAIL_ICON[id]} : {}), ...(id === 'trash' ? {last: true, ...(off ? {off} : {})} : {}), ...(it.popup || (id === 'upload' && folderUp) ? {popup: true} : {}), ...(it.sep && id !== 'trash' ? {sep: true} : {})};
     });
   }
   const group = id => (SECOND.includes(id) ? 2 : id === 'trash' ? 3 : 1);

@@ -52,6 +52,26 @@ const pathsIn = (server, id) => { // 받을 폴더 안의 모양(폴더/…/파�
 };
 const beforeUnload = page => page.evaluate(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
 
+test('PC 1280: 폴더 줄 우클릭 [업로드…] ▸ [폴더째 업로드] → 그 폴더 안에 같은 모양으로(메뉴 줄은 늘지 않는다)', async ({ page }) => {
+  const { errors, server } = await begin(page, 1280);
+  await treeGo(page, 'od', '');
+  const at = folder('가짜 줄 자료', { '안내.txt': '맨 위', '1/둘.txt': '둘' });
+  const target = row(page, 'od:OD!1').first();
+  await target.click({ button: 'right', position: { x: 12, y: 8 } });
+  await expect(menu(page).getByRole('button', { name: '폴더째 업로드' })).toHaveCount(0);
+  await menu(page).getByRole('button', { name: '업로드…', exact: true }).click();
+  await expect(menu(page).locator('button')).toHaveText(['파일 업로드', '폴더째 업로드']);
+  const [rowBox, menuBox] = [await target.boundingBox(), await menu(page).boundingBox()];
+  expect(menuBox.x - rowBox.x, '작은 메뉴는 우클릭한 자리에 열린다').toBeLessThan(120);
+  await shot(page, 'pc-row-upload-menu-1280');
+  const chooser = page.waitForEvent('filechooser');
+  await menu(page).getByRole('button', { name: '폴더째 업로드' }).click();
+  await (await chooser).setFiles(at);
+  await expect.poll(() => doneJobs(server), { timeout: 30000 }).toBe(2);
+  expect(pathsIn(server, 'OD!1').filter(p => p.startsWith('가짜 줄 자료'))).toEqual(['가짜 줄 자료/', '가짜 줄 자료/1/', '가짜 줄 자료/1/둘.txt', '가짜 줄 자료/안내.txt'].sort());
+  expect(errors).toEqual([]);
+});
+
 test('PC 1280: [업로드] ▸ [폴더째 업로드] → 깊은 하위 폴더·같은 이름·0바이트까지 같은 모양으로 · 닫으려 하면 올리는 중에만 묻는다', async ({ page }) => {
   test.setTimeout(120000);
   const { errors, server } = await begin(page, 1280);
