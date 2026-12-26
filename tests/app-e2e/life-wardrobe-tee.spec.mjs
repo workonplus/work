@@ -103,9 +103,10 @@ test('날씨: 더운 날은 무지티 한 장 코디가 나오고, 등록한 티
   for (const [sky, notes, want] of [[{ tmin: 25, tmax: 33 }, [...CLOTHES(), cloth(TEE, '가상 줄무늬 반팔 티셔츠', 2, 5)], false], [{ tmin: -5, tmax: 3 }, CLOTHES(), false], [{ tmin: 12, tmax: 19 }, CLOTHES(), true]]) { await page.unrouteAll({ behavior: 'ignoreErrors' }); await open(page, 1280, 900, { sky, notes }); await expect(home(page).locator('.lo-day')).toContainText('마포구'); expect((await seen()).some(t => /무지티/.test(t)), JSON.stringify(sky)).toBe(want); }
 });
 
-test('[스타일]: 조언에 든 기본 무지티가 그림과 이름으로 보이고, 눌러도 옷이 열리지 않는다', async ({ page }) => {
+test('[스타일]: 조언에 든 기본 무지티가 그림과 이름으로 보이고, 크게 보기에서 다른 티셔츠로 바꿔 입어도 옷이 열리지 않는다', async ({ page }) => {
   const { s, errors } = await open(page, 412, 860, { query: '&cloth=style' }); s.style = { weeks: new Map([['2026-10-05', { v: 1, tips: [{ n: 1, about: 'layer', say: '셔츠를 열고 흰색 무지티 보이기', how: [{ part: '겹치기', text: '흰색 무지티를 안에 받친다.' }], wear: [SHIRT, WHITE, PANTS], from: null }], buys: [], reads: [] }]]), marks: new Map() }; await reload(page);
-  const strip = view(page).locator('[data-lws-strip="t1"] button'); await expect(strip).toHaveText(['가상 셔츠', '흰색 무지티', '가상 바지']); await expect(strip.nth(1).locator('img')).toBeVisible(); await expect(strip.nth(1)).toHaveAttribute('aria-disabled', 'true'); await strip.nth(1).click({ force: true }); await expect(view(page).locator('[data-lw-title]')).toHaveCount(0); expect(errors).toEqual([]);
+  await view(page).locator('[data-lws-tip="1"]').click(); const big = page.locator('#lifeStyleSheet'), strip = big.locator('[data-lwb-cloth]'); await expect(strip).toHaveText(['가상 셔츠', '흰색 무지티', '가상 바지']); await expect(strip.nth(1).locator('img')).toBeVisible(); await strip.nth(1).click();
+  await expect(big.locator('[data-lwb-open]')).toHaveCount(0); await expect(big.locator('[data-lwb-now]')).toHaveText('흰색 무지티 · 반팔'); await big.getByRole('button', { name: '회색 무지티 · 반팔', exact: true }).click(); await expect(strip.nth(1)).toHaveText('회색 무지티'); await expect(view(page).locator('[data-lw-title]')).toHaveCount(0); expect(errors).toEqual([]);
 });
 
 test.describe('폰 344 손가락', () => {

@@ -67,7 +67,7 @@ export const seatOf = slot => (UPPER.includes(slot) ? 'top' : slot);
 export function swapsFor(wear, from, all) {
   const now = wear.find(c => c.id === from), rest = wear.filter(c => c.id !== from); if (!now) return [];
   const fits = c => { const same = rest.filter(r => r.slot === c.slot); return c.slot === 'acc' || !same.length || (PAIRED.includes(c.slot) && same.length === 1 && partOfPly(same[0].part) !== partOfPly(c.part)); };
-  return all.filter(c => c.id === from || (seatOf(c.slot) === seatOf(now.slot) && !rest.some(r => r.id === c.id) && fits(c))).sort((a, b) => (b.slot === now.slot) - (a.slot === now.slot));
+  return all.filter(c => c.id === from || (seatOf(c.slot) === seatOf(now.slot) && !rest.some(r => r.id === c.id) && fits(c))).sort((a, b) => (b.id === from) - (a.id === from) || (b.slot === now.slot) - (a.slot === now.slot)); // 지금 입은 것이 맨 앞
 }
 
 // 살 것의 아이콘 모양: 종류 폴더 이름 판별(shapeOf)이 모르는 낱말(터틀넥·벨트 등)만 여기서.
