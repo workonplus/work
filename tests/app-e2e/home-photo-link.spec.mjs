@@ -40,7 +40,7 @@ const strip = page => page.locator('#journalRoot [data-journal-photos]');
 const viewer = page => page.locator('[data-diary-viewer]');
 
 for (const [width, height] of SIZES) {
-  test(`${width}: 홈 오늘 사진 썸네일 → [사진] 화면에서 그 사진 크게 보기, 뒤로가기는 홈`, async ({ page }) => {
+  test(`${width}: 홈 오늘 사진 썸네일 → [사진] 화면에서 그 사진 크게 보기, 뒤로가기 한 번 = 홈`, async ({ page }) => {
     const f = await boot(page, width, height);
     const cell = strip(page).locator('[data-journal-photo]').nth(1);
     await expect(cell).toBeVisible();
@@ -50,9 +50,8 @@ for (const [width, height] of SIZES) {
     await expect(page.locator('#diaryView')).toBeHidden();
     await expect(viewer(page)).toBeVisible();
     expect(key).toBeTruthy();
-    await page.goBack();
+    await page.goBack(); // 한 번 = 누른 자리(홈)
     await expect(viewer(page)).toBeHidden();
-    await page.goBack();
     await expect(page.locator('#homeView')).toBeVisible();
     expect(f.writes).toEqual([]);
     expect(f.errors).toEqual([]);
