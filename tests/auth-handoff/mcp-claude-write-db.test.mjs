@@ -564,6 +564,8 @@ test('mcp claude write db: plan, dry-run, apply, allow table, write switch, scop
    await refuse(check(delegated(),'web2_attach_file',fileArgs(ATT_UPD,{kind:'update',base_version:await ver(ATT_UPD)})),'TOO_MANY');
    await pool.query(`update public.app_notes set attachments='[]' where id=$1`,[ATT_UPD]);
    await age();
+   // 앞에서 붙인 것도 오늘 몫으로 센다(자정 직후에 돌면 age()가 어제로 보낸다). 자정 뒤가 아니면 아무것도 바뀌지 않는다.
+   await pool.query(`update public.app_mcp_write_log set called_at=greatest(called_at,${DAY_START}) where workspace_id='${WS_A}'`);
    await pool.query(`insert into public.app_mcp_write_log(workspace_id,tool,kind,action,called_at,files,file_bytes,after_version)
      select '${WS_A}','web2_attach_file','note','attach',${DAY_START},'[{"drive_file_id":"d","mime_type":"text/plain","size_bytes":1}]',1,now() from generate_series(1,27)`);
    await refuse(check(delegated(),'web2_attach_file',fileArgs(ATT,{base_version:await ver(ATT)})),'RATE_LIMITED');
@@ -574,6 +576,7 @@ test('mcp claude write db: plan, dry-run, apply, allow table, write switch, scop
      ('${WS_A}','web2_attach_drive_file','note','attach',${DAY_START},'[{"drive_file_id":"big2","mime_type":"video/mp4","size_bytes":524288000}]',524288000,now())`);
    await refuse(check(delegated(),'web2_attach_file',fileArgs(ATT,{base_version:await ver(ATT)})),'RATE_LIMITED');
    await pool.query(`delete from public.app_mcp_write_log where workspace_id='${WS_A}' and file_bytes=524288000`);
+   await age(); // 0시로 올린 줄이 자정 직후에는 1분 창에 걸리므로 다시 밀어낸다
 
    // 되돌리기: 1판 되돌리기 함수는 첨부 행을 거절, 첨부 되돌림 표시는 일반 로그인만·파일이 빠진 뒤에만.
    await refuse(undo(normal(),c1.log_id),'NOT_FOUND');
