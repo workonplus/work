@@ -9,6 +9,7 @@ import {callAiAssist} from './basket-ai-summary.js';
 import {aiOn} from './ai-on.mjs';
 import {emptyHtml} from './wait-state.js';
 import {notify} from './small-notice.js';
+import {createInlineEditBack} from './edit-back.js';
 import {fullApp} from './my-features.js';
 import {kstDay} from './feed-model.mjs';
 import {word} from './brand/brand.mjs';
@@ -74,6 +75,9 @@ async function readFacts({rt, workspaceId: ws, orgId: org, saved, today}) {
   return {complete, key, materials: updates.length + links.length + promises.length + (dispute ? 1 : 0)};
 }
 
+// 이슈 4877번: 문단을 수정하는 중 뒤로가기는 수정 칸만 닫는다(조직 창은 그대로).
+const editBack = createInlineEditBack({editing: () => !!ui?.editing, dirty: () => nowDirty(), busy: () => !!ui?.busyMine, end: () => endEdit()});
+
 // ───────────── 그리기 ─────────────
 export function paintNow(opts) {
   const host = opts?.host;
@@ -95,7 +99,7 @@ export function paintNow(opts) {
   paint();
   void settle(ui.run);
 }
-export function clearNow() { window.clearTimeout(ui?.timer); if (ui) { ui.host.replaceChildren(); ui.host.hidden = true; delete ui.host.dataset.nowState; } ui = null; }
+export function clearNow() { window.clearTimeout(ui?.timer); if (ui) { ui.host.replaceChildren(); ui.host.hidden = true; delete ui.host.dataset.nowState; } ui = null; editBack.sync(); }
 
 // 쓰던 글이 처음 넣어 준 글과 다른가(조직 상세가 떠나기 전 확인에 쓴다).
 export function nowDirty() { const input = ui?.editing && ui.host.querySelector('[data-now-input]'); return !!input && input.value !== ui.editStart; }
@@ -174,6 +178,7 @@ function savedBody() {
 
 function paint() {
   if (!ui) return;
+  editBack.sync();
   const {host, saved, facts, phase} = ui;
   // 고치는 중에는 쓰던 글을 지우지 않도록 머리만 새로 그린다(뒤에서 AI 답이 와도 칸은 그대로).
   const form = ui.editing && host.querySelector('[data-now-form]');

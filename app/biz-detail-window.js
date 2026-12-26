@@ -18,6 +18,7 @@ import {chevHtml} from './fold-chevron.mjs';
 import {rowMore} from './row-more.js';
 import {emptyHtml} from './wait-state.js';
 import {fitAll} from './auto-grow.js';
+import {createInlineEditBack} from './edit-back.js';
 import {reportsMeeting, meetingKindKey, meetingKindName, validKindKey} from './journal-meeting-kinds.js';
 import * as D from './biz-detail-model.mjs';
 import * as NM from './business-now-model.mjs';
@@ -159,7 +160,12 @@ export function createBizDetailBox({rt = window.KPTURuntime, kinds = false, onRe
     }
     fitAll(el);
     if (ctl.focus) { const f = el.querySelector(ctl.focus); f?.focus({preventScroll: true}); if (f?.matches('input, textarea, select')) f.scrollIntoView({block: 'nearest'}); ctl.focus = ''; }
+    editBack.sync();
   }
+  // 줄 수정·[+ 쓰기] 칸이 열려 있으면 뒤로가기는 그 칸만 닫는다(이슈 4877번). render가 늘 함께 맞춘다.
+  const editNow = () => { const d = ctl.draft || {}; return JSON.stringify([d.space, d.day, d.body].map(v => v ?? '')); };
+  const editBack = createInlineEditBack({editing: () => !!ctl.editing && el.isConnected, busy: () => ctl.busy, dirty: () => editNow() !== ctl.draftBase, end: () => cancel(),
+    text: () => ctl.editing?.id === 'new' ? '쓰던 내용을 저장하지 않고 닫을까요?' : '수정하던 내용을 저장하지 않고 닫을까요?'});
   const say = (text, error = false) => { ctl.msg = text || ''; ctl.error = !!error; const s = el.querySelector('[data-bd-status]'); if (s) { s.textContent = ctl.msg; s.classList.toggle('is-error', ctl.error); } };
 
   // ---- 쓰기 ----
@@ -234,7 +240,7 @@ export function createBizDetailBox({rt = window.KPTURuntime, kinds = false, onRe
   function cancel() { const e = ctl.editing; ctl.editing = null; ctl.draft = null; ctl.invalid = ''; ctl.focus = e?.id === 'new' ? `[data-bd-add="${CSS.escape(e.space || '')}"]` : e ? `[data-bd-more="${CSS.escape(e.id)}"] > summary` : ''; render(); say(''); }
   function openAdd(space) {
     const today = seoulDateKey(Date.now()), day = today >= ctl.week && today <= NM.sundayOf(ctl.week) ? today : ctl.week;
-    ctl.editing = {id: 'new', space}; ctl.draft = {day, body: '', space: ''}; ctl.invalid = ''; ctl.focus = space ? '[data-bd-field="body"]' : '[data-bd-field="space"]'; render(); say('');
+    ctl.editing = {id: 'new', space}; ctl.draft = {day, body: '', space: ''}; ctl.draftBase = editNow(); ctl.invalid = ''; ctl.focus = space ? '[data-bd-field="body"]' : '[data-bd-field="space"]'; render(); say('');
   }
 
   // ---- 입력 받기 ----
@@ -266,7 +272,7 @@ export function createBizDetailBox({rt = window.KPTURuntime, kinds = false, onRe
       }, 0);
       return;
     }
-    if (d.bdEdit) { ctl.editing = {id}; ctl.draft = {body: D.editBase(l)}; ctl.invalid = ''; ctl.focus = '[data-bd-field="body"]'; render(); say(''); return; }
+    if (d.bdEdit) { ctl.editing = {id}; ctl.draft = {body: D.editBase(l)}; ctl.draftBase = editNow(); ctl.invalid = ''; ctl.focus = '[data-bd-field="body"]'; render(); say(''); return; }
     if (d.bdOrig) void mark(l, {report_body: null}, TEXT.orig);
     else if (d.bdOut) void mark(l, {choice: 'out'}, TEXT.out);
     else if (d.bdBack) void mark(l, {choice: null}, TEXT.back);

@@ -3118,7 +3118,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   async function saveNote({stay = false} = {}, markHeld = () => {}) {
     if (!selected || !editing || busy) return {ok:false, message:'지금은 저장할 수 없어요.'};
     if (!field) { const message = '수정 화면을 여는 중이에요. 잠시 뒤 다시 눌러 주세요.'; say(message); return {ok:false, message}; }
-    // 이슈 4988번의 3번: 하위 노트를 만드는 중이면 그 자리가 글에 들어온 뒤의 글을 저장한다(먼저 저장하면 본문에 자리가 빠진다 — 노트 창과 같은 규칙, ed-window.js).
+    // 이슈 4988번의 3번: 하위 노트를 만드는 중이면 그 자리가 글에 들어온 뒤의 글을 저장한다(먼저 저장하면 본문에 자리가 빠진다 — 노트 창과 같은 규칙).
     if (field.settling?.()) {
       const id = selected.id; markHeld(); say('저장 준비 중…');
       await field.settle();

@@ -192,11 +192,15 @@ const LINK_KINDS=['basket','note'];
 let fileMods=null,fileModsRun=null;
 const loadFileMods=()=>fileModsRun||(fileModsRun=Promise.all([import('./basket-upload.js'),import('./diary-data.js'),import('./basket-data.js')]).then(([upload,diary,data])=>(fileMods={upload,diary,data})).catch(()=>{fileModsRun=null;return null}));
 const FILE_ID=/^[A-Za-z0-9_-]{1,255}$/;
-export function mountLinkSummaryEditor(host,{getRecord,getName=()=>'',isCurrent=()=>true,onUpdated=()=>{},onRemoved=()=>{},onBig=null,openRecordSheet=null,addFiles=null},rt=window.KPTURuntime){
+export function mountLinkSummaryEditor(host,{getRecord,getName=()=>'',isCurrent=()=>true,onUpdated=()=>{},onRemoved=()=>{},onBig=null,openRecordSheet=null,addFiles=null,inlineBack=null},rt=window.KPTURuntime){
   void loadFileMods();
   const states=new Map();let epoch=0;
   const valid=(state,run,owner)=>run===epoch&&states.get(state.id)===state&&owner===scope(rt)&&isCurrent()&&host.isConnected;
-  function clear(){epoch++;states.clear();host.querySelectorAll('[data-link-summary-form]').forEach(form=>form.remove());host.querySelectorAll('.basket-link-record [data-basket-link-menu]').forEach(button=>button.disabled=false);host.querySelectorAll('[data-link-action-status]').forEach(status=>{status.textContent='';status.hidden=true;});}
+  // 수정 칸이 열려 있으면 뒤로가기는 그 칸만 닫는다(이슈 4877번): 글·날짜·첨부를 바꿨으면 먼저 묻는다. inlineBack = 부르는 화면이 넘기는 edit-back.js createInlineEditBack(목록만 읽는 화면까지 딸려 가지 않게).
+  const changed=state=>{const form=formFor(state.id);return !!form&&(form.querySelector('textarea')?.value!==state.text0||(form.querySelector('[data-link-summary-day]')?.value||'')!==state.day||!!state.removed?.size||!!state.batch?.entries?.length);};
+  const editBack=(inlineBack||(()=>({sync(){}})))({editing:()=>states.size>0&&host.isConnected,busy:()=>[...states.values()].some(state=>state.busy),dirty:()=>[...states.values()].some(changed),end:()=>{while(states.size)end([...states.values()][0]);}});
+  function end(state){states.delete(state.id);formFor(state.id)?.remove();editBack.sync();}
+  function clear(){epoch++;states.clear();editBack.sync();host.querySelectorAll('[data-link-summary-form]').forEach(form=>form.remove());host.querySelectorAll('.basket-link-record [data-basket-link-menu]').forEach(button=>button.disabled=false);host.querySelectorAll('[data-link-action-status]').forEach(status=>{status.textContent='';status.hidden=true;});}
   function formFor(id){return [...host.querySelectorAll('[data-link-summary-form]')].find(form=>form.dataset.linkSummaryForm===id);}
   function open(id){
     if(!isCurrent())return;const record=getRecord(id);if(!record||recordLocked(record))return; // 잠긴 폴더 노트: 원문·요약 수정 칸을 열지 않는다
@@ -205,6 +209,7 @@ export function mountLinkSummaryEditor(host,{getRecord,getName=()=>'',isCurrent=
     const state={id,expected:record.summary??null,busy:false,needsReview:false,latest:null,ai:newAiState(),aiTarget:null};states.set(id,state);
     row.insertAdjacentHTML('beforeend',`<form data-enter-save data-link-summary-form="${escape(id)}"><label class="basket-link-day-field">날짜<input type="date" data-link-summary-day aria-label="기록 날짜"></label><label>내용<textarea data-autogrow data-link-summary-input rows="3"></textarea></label><p data-link-summary-status role="status" aria-live="polite"></p><div data-link-summary-latest hidden></div><button type="button" class="secondary" data-link-summary-current hidden>최신 요약 확인</button><div class="basket-link-actions">${onBig?'<button type="button" class="secondary" data-link-summary-big aria-haspopup="dialog" aria-label="크게" title="큰 창에서 수정"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M9.5 2.5h4v4M13.5 2.5 9 7M6.5 13.5h-4v-4M2.5 13.5 7 9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>':''}<button type="button" class="ghost" data-link-summary-cancel>취소</button><button type="submit" class="primary" data-link-summary-save aria-keyshortcuts="Control+Enter" title="Ctrl+Enter로 저장">저장</button></div></form>`);
     const form=formFor(id),input=form.querySelector('textarea');input.value=String(recordSourceText(record)??'');const dayInput=form.querySelector('[data-link-summary-day]');state.day=Number.isFinite(Date.parse(record.occurred_at))?seoulDateKey(record.occurred_at):'';state.noteId=record.note_id;state.noteKind=record.note_kind==='note'?'note':'basket';state.place=record.organization_id?{kind:'organization',id:record.organization_id}:record.project_id?{kind:'project',id:record.project_id}:null;state.text0=input.value;dayInput.value=state.day;input.focus(); // 기록에 보이는 글 그대로에서 고친다(저장은 이 연결 줄 글만 — 원문은 그대로)
+    editBack.sync();
     void aiGate(state,form,record);
     void mountFiles(state,form,record);
   }
@@ -313,7 +318,7 @@ export function mountLinkSummaryEditor(host,{getRecord,getName=()=>'',isCurrent=
       // 더한 파일은 저장 뒤 뒤에서 올린다(기록 입력칸과 같은 뒤 올리기 길). 끝나면 목록이 저절로 다시 읽힌다.
       if(adding.length&&addFiles){try{await addFiles({noteId:state.noteId,places:state.place?[state.place]:[],batch:state.batch,where:`${getName()||'기록'} 기록`});}catch(error){status.textContent=error?.message||'파일을 올리지 못했어요.';await onUpdated(fresh);invalidate();return;}}
       await onUpdated(fresh);if(!valid(state,run,owner)){invalidate();return;}
-      states.delete(state.id);form.remove();window.dispatchEvent(new Event('kptu:basket-links-changed'));
+      end(state);window.dispatchEvent(new Event('kptu:basket-links-changed'));
     }catch{
       if(!valid(state,run,owner)){if(acknowledged)invalidate();return;}
       if(valid(state,run,owner)){status.textContent=SUMMARY_ERROR_TEXT.RESULT_UNKNOWN;state.needsReview=true;await latest(state,form,run,owner);invalidate();}
@@ -364,7 +369,7 @@ export function mountLinkSummaryEditor(host,{getRecord,getName=()=>'',isCurrent=
     if(button.hasAttribute('data-link-summary-big')){onBig?.(form.querySelector('textarea'));return;}
     if(button.hasAttribute('data-link-summary-ai-run')){void runAi(state,form);return;}
     if(button.hasAttribute('data-link-summary-ai-apply')||button.hasAttribute('data-link-summary-ai-dismiss')){applyAi(state,form,button.hasAttribute('data-link-summary-ai-apply'));return;}
-    if(button.hasAttribute('data-link-summary-cancel')){states.delete(state.id);form.remove();}
+    if(button.hasAttribute('data-link-summary-cancel'))end(state);
     if(button.hasAttribute('data-link-summary-current')&&state.latest){state.expected=state.latest.summary;state.needsReview=false;form.querySelector('[data-link-summary-status]').textContent='최신 내용을 확인했어요. 작성 중인 글을 저장하려면 저장을 눌러 주세요.';button.hidden=true;form.querySelector('textarea').focus();}
   }
   function submit(event){const form=event.target.closest?.('[data-link-summary-form]');if(form&&host.contains(form)){event.preventDefault();void save(form);}}

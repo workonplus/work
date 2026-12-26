@@ -23,6 +23,7 @@ import {seoulDateKey} from './meeting-time.js';
 import {chevHtml} from './fold-chevron.mjs';
 import {windowSaveKey} from './enter-save.js';
 import {watchLeave} from './leave-save.js';
+import {createInlineEditBack} from './edit-back.js';
 import {rowMore} from './row-more.js';
 import {fitAll} from './auto-grow.js';
 import {waitHtml, waitInlineHtml, emptyHtml} from './wait-state.js';
@@ -188,7 +189,7 @@ export function createRecordWindow({rt, workspaceId, week = thisWeek(), repaint:
     if (!ctl.focus && f?.matches?.('[data-rw-field]') && ctl.host?.contains(f)) ctl.focus = `[data-rw-field="${f.dataset.rwField}"]`;
     repaint(); ctl.afterPaint();
   }
-  ctl.setWeek = week => { if (!week || week === ctl.week) return; ctl.week = week; ctl.editing = null; ctl.draft = null; ctl.foldOpen.clear(); ctl.outOpen.clear(); void ctl.load(ctl.orgs); };
+  ctl.setWeek = week => { if (!week || week === ctl.week) return; ctl.week = week; ctl.editing = null; ctl.draft = null; ctl.foldOpen.clear(); ctl.outOpen.clear(); editBack.sync(); void ctl.load(ctl.orgs); };
 
   // ---- 칸 계산 ----
   const events = () => (ctl.ev.week === ctl.week ? ctl.ev.items : []);
@@ -356,7 +357,11 @@ export function createRecordWindow({rt, workspaceId, week = thisWeek(), repaint:
     if (el?.matches('input, textarea')) el.scrollIntoView({block: 'nearest'});
     ctl.focus = '';
   };
-  const redraw = () => { repaint(); ctl.afterPaint(); };
+  // 줄 수정·[+ 쓰기] 칸이 열려 있으면 뒤로가기는 그 칸만 닫는다(이슈 4877번). 칸을 여닫는 길은 모두 redraw를 지난다.
+  const editNow = () => { const d = ctl.draft || {}; return JSON.stringify([d.mode, d.day, d.end_day, d.body].map(v => v ?? '')); };
+  const editBack = createInlineEditBack({editing: () => !!ctl.editing && !!ctl.host?.isConnected, busy: () => ctl.busy,
+    dirty: () => editNow() !== ctl.draftBase, end: () => ctl.cancel(), text: () => ctl.editing?.id === 'new' ? '쓰던 내용을 저장하지 않고 닫을까요?' : '수정하던 내용을 저장하지 않고 닫을까요?'});
+  const redraw = () => { repaint(); ctl.afterPaint(); editBack.sync(); };
   // 줄 순서: 서버 화면 설정에 저장(적용 전 서버가 거절하면 view-prefs가 되돌리고 알린다 — 표도 되돌아간 순서로 다시 그린다). 같은 탭의 다른 표도 같이 다시 그린다.
   ctl.setOrder = value => {
     const next = M.rowOrderOf(value);
@@ -506,7 +511,7 @@ export function createRecordWindow({rt, workspaceId, week = thisWeek(), repaint:
   }
   // [수정]·날짜 누름 → 같은 상자. from 'day'면 초점은 날짜 종류(고른 것), 아니면 보고용 글(없으면 날짜).
   const openEdit = (orgId, l, from = 'menu') => {
-    ctl.editing = {orgId, id: l.id, from}; ctl.lastField = ''; ctl.draft = editDraft(l); ctl.invalid = ''; say('');
+    ctl.editing = {orgId, id: l.id, from}; ctl.lastField = ''; ctl.draft = editDraft(l); ctl.draftBase = editNow(); ctl.invalid = ''; say('');
     const box = `[data-rw-form="${CSS.escape(l.id)}"]`;
     ctl.focus = from === 'day' || !ctl.marksOn ? `${box} [aria-pressed="true"]` : `${box} [data-rw-field="body"]`;
     redraw();
@@ -514,7 +519,7 @@ export function createRecordWindow({rt, workspaceId, week = thisWeek(), repaint:
   ctl.cancel = (quiet = false) => { const e = ctl.editing; ctl.editing = null; ctl.lastField = ''; ctl.draft = null; ctl.invalid = ''; ctl.focus = e && !quiet ? (e.id === 'new' ? `[data-rw-add="${e.orgId}"]` : e.from === 'day' ? `[data-rw-day="${CSS.escape(e.id)}"]` : '') : ''; say(''); redraw(); };
   const openAdd = (orgId, d = null) => {
     const today = seoulDateKey(Date.now());
-    ctl.editing = {orgId, id: 'new'}; ctl.draft = d || {...DE.newDayDraft(today), body: ''}; ctl.dayPick = false; ctl.invalid = ''; ctl.focus = '[data-rw-field="body"]'; say(''); redraw();
+    ctl.editing = {orgId, id: 'new'}; ctl.draft = {...DE.newDayDraft(today), body: ''}; ctl.draftBase = editNow(); if (d) ctl.draft = d; ctl.dayPick = false; ctl.invalid = ''; ctl.focus = '[data-rw-field="body"]'; say(''); redraw();
   };
 
   // ---- 입력 받기(화면 상자 하나에 한 번) ----
