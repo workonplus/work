@@ -605,8 +605,10 @@ function taskPlace(task){if(task)taskPlaceRead=true;if(window.KPTURouter?.curren
 function openRequestedTask(){
   const asked=takeTaskOpenRequest(rt),placed=taskPlaceRead||!tasksViewShown()?null:TASK_AT_LOAD;if(tasksViewShown())taskPlaceRead=true;const id=asked||placed;if(!id||!tasksViewShown())return;
   const task=lastTasks.find(t=>t.id===id);
-  if(!task&&!asked){taskPlace(null);return}
-  if(task)openEditor(task,{docked:true});else setSync('이 할 일을 목록에서 찾지 못했어요. 완료한 지 오래됐거나 삭제됐을 수 있어요.',true);
+  if(task){openEditor(task,{docked:true});return}
+  // 목록을 새로 다 읽은 뒤에만 온다(연결 끊김·읽기 실패면 여기까지 오지 않는다). 말은 다른 기록의 직접 주소(phone-link-open.js LINK_TEXT)와 같은 틀.
+  if(!asked)taskPlace(null);
+  notify('할 일을 찾을 수 없어요. 이미 삭제했거나 완료한 지 오래됐을 수 있어요.',{record:false});
 }
 // "나중 N ▸" open state survives the fold vanishing for a moment (delete, then undo): remembered here, reset when the screen is entered again
 // from a menu or tab. PERF-첫로딩 '연 화면 유지'(first-load.md 12절): coming back with the back button keeps the folds and the filter as they were.
