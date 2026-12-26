@@ -1,7 +1,7 @@
 // 수정 화면 뒤로가기 한 겹 (요청 4861번) — 노트 수정 화면(basket-notes.js 요청 4855번)과 같은 길(KPTURouter.layer)을 읽던 글 화면들이 함께 쓴다.
 // 읽던 글 위에서 수정 화면을 열면 겹을 하나 더 쌓는다: 뒤로가기·‹·Esc·[취소]·[저장] = 읽던 그 글의 읽던 자리, 한 번 더 = 들어왔던 곳.
 // 수정이 끝나는 길(off)이 겹을 돌려주고, 새로고침 뒤 기록에 남은 수정 칸은 adopt가 이어받아 닫는다(뒤로가기가 헛돌지 않게).
-export function createEditBack({name, close, reopen = () => {}}) {
+export function createEditBack({name, close: end, reopen = () => {}}) {
   let layer = null, top = 0, under = null;
   const own = on => { try { history.scrollRestoration = on ? 'manual' : 'auto'; } catch { /* 지원하지 않는 브라우저 */ } };
   const router = () => window.KPTURouter;
@@ -20,7 +20,9 @@ export function createEditBack({name, close, reopen = () => {}}) {
       if (layer || !router()?.layer) return;
       top = window.scrollY; under = history.state?.kptuOverlay || null; own(true);
       // 뒤로가기로 닫혔으면(false가 아니면) 라우터가 이 겹을 이미 뺐다: 여기서도 놓는다(다시 수정하면 새 겹).
-      const mine = layer = router().layer.open(name, {reopen, close: opts => { const done = close(opts) !== false; if (done && layer === mine) { layer = null; own(false); } return done; }}) || null;
+      let mine = null;
+      const close = opts => { const done = end(opts) !== false; if (done && layer === mine) { layer = null; own(false); } return done; };
+      mine = layer = router().layer.open(name, {close, reopen}) || null;
       if (!layer) own(false);
     },
     // 수정이 끝났을 때(저장·취소·글 닫기·다른 글로 바뀜). scroll:false = 글 자체를 닫는 길(목록 자리는 닫는 쪽이 맡는다).
