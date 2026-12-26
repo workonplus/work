@@ -895,7 +895,7 @@ const weekly=(page,key)=>page.locator(`#journalRoot [data-journal-weekly="${key}
 async function openRecords(page,key){const d=page.locator(`#journalRoot [data-journal-weekly-records="${key}"]`);await expect(d).toHaveCount(1);if(!(await d.evaluate(e=>e.open)))await d.locator(':scope > summary').click();await expect(d).toHaveJSProperty('open',true);}
 // 그 주 처음 [주간 정리]를 열면 바탕을 한 번 열어 본다(없으면 칸 자리에 까닭 한 줄). 그 시도가 끝나 다시 그린 뒤에 ⋯ 메뉴를 연다.
 async function settleBase(page){const slot=page.locator('#journalRoot [data-weekly-flow-cells="summary"]');await expect(slot.locator('[data-flow-cell]').or(slot.locator('[data-flow-no-base]').filter({hasText:'바탕을 열지 못해'})).first()).toBeVisible();await expect(page.locator('#journalRoot [data-weekly-flow-top]')).not.toContainText('바탕 여는 중');}
-async function pressMore(scope,button){const m=scope.locator('details.row-more').filter({has:scope.page().locator(button)}).first();if(!(await m.count())){await scope.locator(button).first().click();return;} // MNU2: 항목 1개짜리 ⋯는 줄 끝 글자 단추 — 바로 누른다
+async function pressMore(scope,button){const m=scope.locator('details.row-more').filter({has:scope.page().locator(button)}).first();const one=scope.locator(button).first();await expect(one).toBeAttached();if(!(await one.evaluate(e=>!!e.closest('details.row-more')))){await one.click();return;} // MNU2: 항목 1개짜리 ⋯는 줄 끝 글자 단추 — 바로 누른다. 단추가 그려진 뒤에 그 자리로 가린다(저장 답으로 줄을 다시 그리는 틈에 ⋯ 수를 세면 0이었다)
 if(!(await m.evaluate(e=>e.open)))await m.locator('summary').click();await expect(m).toHaveJSProperty('open',true);await m.locator(button).click();}
 async function openWeekly(page){
  await openWeeklyTab(page);
