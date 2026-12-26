@@ -12,7 +12,7 @@
 | `app/library-upload.js` | 329 |
 | `app/ed-editor.js` | 293 |
 | `app/note-board.js` | 270 |
-| `app/journal.js` | 187 |
+| `app/journal.js` | 195 |
 | `app/project-system-v3.js` | 184 |
 | `app/journal-hwpx.js` | 158 |
 | `app/team.js` | 156 |

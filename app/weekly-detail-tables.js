@@ -47,15 +47,34 @@ const queued = new Map();
 const ACTS = Object.freeze(['wdtAdd', 'wdtPut', 'wdtLoad', 'wdtDrop', 'wdtReload', 'wdtDel']);
 let waiting = null;
 // 접고 편 것과 쓰던 낱말은 저장 뒤 새로 그려도 그대로.
-const keepOpen = u => ({sugOpen:u.sugOpen, skipOpen:u.skipOpen, rulesOpen:u.rulesOpen, ruleMode:u.ruleMode, ruleDraft:u.ruleDraft});
+const keepOpen = u => ({ws:u.ws, sugOpen:u.sugOpen, skipOpen:u.skipOpen, rulesOpen:u.rulesOpen, ruleMode:u.ruleMode, ruleDraft:u.ruleDraft});
 const why = item => (item.dropped && !item.rule ? TEXT.dropped : item.rule ? `${isWordEntry(item.rule) ? '낱말' : '이름'} ‘${ruleText(item.rule)}’` : '');
 const fresh = start => ({start, saving:false, status:'', error:false, sugOpen:true, skipOpen:false, rulesOpen:false, ruleMode:'word', ruleDraft:'', ruleBusy:false, focus:''});
 const makeId = () => newId().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40) || `t${Date.now().toString(36)}`;
 
+// 앞 저장을 기다리던 칸 글이 있는 채 다른 주로 넘어감: 떠난 주 표에 그 칸만 얹어 쓴다(예전에는 버렸다). 화면은 지금 보는 주 그대로.
+async function saveLeft(week, cells, rt) {
+  try {
+    await changeWeekDocs({start:week, change:draft => {
+      const hand = draftHand(draft);
+      let list = handTables(hand);
+      for (const [cell, text] of cells) {
+        const [id, key] = cell.split(':'), f = T.FIELDS.find(x => x.key === key);
+        if (f && list.some(t => t.id === id)) list = T.withField(list, id, key, T.cleanField(f, text)) ?? list;
+      }
+      return withHand(draft, withHandTables(hand, list));
+    }}, rt);
+  } catch { notify(TEXT.saveFailed, {error:true}); }
+}
+
 // slot: 자리, model: weeklySummary 결과(hand·meetings), meetings: 그 주 읽은 사업 보고 행(회의 결과가 있는지·이름), start: 그 주 월요일.
 export function paintDetailTables(slot, {model, meetings = [], start, rt = window.KPTURuntime, onSaved = () => {}, redraw = () => {}, rules = null, setRule = null}) {
   if (!slot) return;
-  if (!ui || ui.start !== start) { ui = fresh(start); queued.clear(); waiting = null; }
+  const ws = rt?.context?.read?.()?.workspace?.id || '';
+  if (!ui || ui.start !== start) {
+    if (ui && queued.size && ui.ws === ws) void saveLeft(ui.start, [...queued], rt);
+    ui = {...fresh(start), ws}; queued.clear(); waiting = null;
+  }
   drag?.destroy(); drag = null; live = redraw;
   const doc = slot.ownerDocument;
   const el = (tag, cls, text) => { const n = doc.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
@@ -361,12 +380,14 @@ export function paintDetailTables(slot, {model, meetings = [], start, rt = windo
         if (pick?.text) out = withLinePick(out, pick);
         return out;
       }}, rt);
-      if (r.missing) { ui = {...fresh(start), status:TEXT.missing, error:true}; waiting = null; redraw(); return false; }
+      if (ui.start !== start) return !full; // 저장하는 사이 다른 주로 넘어감 — 지금 주의 상태는 건드리지 않는다
+      if (r.missing) { ui = {...fresh(start), ...keepOpen(ui), status:TEXT.missing, error:true}; waiting = null; redraw(); return false; }
       ui = {...fresh(start), ...keepOpen(ui), status:full ? TEXT.full : '', error:full, focus};
       if (done && !full) notify(done, {ms:5000});
       onSaved(r.row);
       return !full;
     } catch {
+      if (ui.start !== start) { notify(TEXT.saveFailed, {error:true}); return false; }
       ui = {...ui, saving:false, status:TEXT.saveFailed, error:true}; waiting = null; redraw();
       return false;
     }
