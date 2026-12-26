@@ -14,7 +14,7 @@ import { pickMyOrganizations } from './my-organizations.js';
 import { createGoogleTask } from './quick-save.js';
 // TASK-넣자마자보임(2026-12-25 사용자 지적): 방금 만든 할 일은 구글 목록을 다시 읽기 전에 이 목록에 바로 넣는다(임시 번호·실패·옛 답 규칙은 task-new.mjs 한 곳).
 import {onNewTask, applyNew, withNew, readMark, isNewId, currentTaskId, newTaskState, patchNewTask, hideNewTask, retryNewTask, dropNewTask, savedTask, forgetNewTasks} from './task-new.mjs';
-import { readTaskSourceNotes, requestBasketNote, takeTaskOpenRequest, basketNoteHref } from './basket-note-tasks.js';
+import { readTaskSourceNotes, takeTaskOpenRequest, basketNoteHref } from './basket-note-tasks.js';
 import { readTaskFiles, fileLinksHtml, mountTaskAttach, applyTaskAttachPlan, taskAttachNotice, splitTaskNotes, joinTaskNotes, taskAttachments, openTaskFilesDialog, taskFilesAvailable, taskFilesKnown, mountNewTaskFilePick, sendTaskFilesBehind, taskFileLine } from './task-files.js';
 import { paintFreshness } from './data-freshness.js';
 import { mountSplitResize } from './split-resize.js';
@@ -539,7 +539,7 @@ function openSourceNote(event){
   if(!id||event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
   event.preventDefault();
   if(!document.querySelector('#gtTaskModal')?.classList.contains('hidden'))closeEditor();
-  requestBasketNote(id,rt);void window.KPTURouter?.openFrom?.('basket'); // NAV-원문열기나머지: 뒤로가기 한 번 = 할 일 그 자리
+  void import('./source-open.js').then(m=>m.openNote(id,{rt})).catch(()=>{}); // NAV-원문열기나머지: 뒤로가기 한 번 = 할 일 그 자리
 }
 function paintSourceNote(task){
   const box=document.querySelector('#gtSourceNote');if(!box)return;

@@ -166,7 +166,7 @@ export function createOutsideSearch({box, nameOf, keysOf, workspaceOf}) {
     if ('osqMore' in d) { more(); return; }
     if (d.osqDoc) {
       const id = d.osqDoc;
-      import('./basket-library-send.js').then(m => { m.requestLibraryDocument(id); window.KPTURouter?.go?.('library', {source: 'delegated'}); });
+      void import('./source-open.js').then(m => m.openLibraryDocument(id));
     }
   });
 

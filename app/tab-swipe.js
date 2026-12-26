@@ -17,6 +17,8 @@ export function bindTabSwipe(panel, viewNow, step, enabled = () => true) {
       return !!(rows?.dataset.rowSwipeRow && target.closest(rows.dataset.rowSwipeRow));
     },
     onSwipe: (dir, _e, t0) => {
+      // 고르는 중(공용 고르기 막대가 떠 있음)의 옆 끌기는 '끌어 고르기'다 — 화면을 넘기면 고른 것이 사라진다(2026-12-27 사용자 요청). 어느 화면이든 여기 한 곳.
+      if (panel.querySelector('.kptu-selbar:not([hidden])')) return;
       const view = viewNow(), next = view ? step(view, dir) : null;
       if (!next) return;
       // 손짓 주인 표(줄 밀기·칸 폭 경계·손잡이가 적는 곳, gesture-claim.js). 첫 화면 사슬을 늘리지 않게 여기서 부른다.

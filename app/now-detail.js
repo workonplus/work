@@ -4,7 +4,6 @@ import {quickAct, freshRead} from './quick-act.js';
 import {keyOf, deleteMine, dropSaved, DELETE_LABEL, DELETE_BOTH_LABEL, SAVE_LABEL, SAVED_LABEL, SAVED_ARIA, RELEASE_LABEL, RELEASE_ARIA} from './now-row-acts.js';
 import {readMarkOf, readMemoNote, readBody, readArticleCols, readSentences, readSavedDetail} from './feed-shared.js';
 import {createMemoThread} from './memo-thread.js';
-import {requestNoteDocOpen} from './basket-note-tasks.js';
 import {plainText} from './news-clipping-model.mjs';
 import {textSizeHtml, textSize} from './text-size.js';
 import {bindReadHeadReveal} from './read-head-reveal.js'; // V91-RD1: 위로 밀면 글 머리 다시 보이기(저장한 글과 같은 부품)
@@ -16,7 +15,7 @@ import {copyText} from './copy-text.js';
 import {articleShare, SHARE_LABEL} from './link-share-model.mjs';
 import {shareArticleLink} from './link-share.js';
 import {notify, askText, askConfirm} from './small-notice.js';
-import {openOnScreen} from './source-open.js';
+import {openNote} from './source-open.js';
 import {flashDone} from './press-feedback.js';
 import {bindSelectZone} from './text-select-bar.js';
 import {paintMarks, bindMarks, sourceMarks, loadHighlights, highlightsNow, highlightById, onHighlights, noteFromSelection, revealMark, markActions, unplaced} from './text-highlights.js';
@@ -1122,7 +1121,7 @@ export function createNowDetail({box, topics = () => [], onClose, onChanged, onS
     if (b.matches('[data-nd-retry]')) { cur.failed = ''; cur.unread = ''; if (!shown(cur)) cur.show.summary = true; paintAi(); load(cur.item); return; }
     // A29: [요약]·[시사점] — 누른 칸만 펼치고 접는다. 처음 펼칠 때 저장본·이 탭 답이 없으면 그때 한 번 묻는다.
     if (b.matches('[data-nd-part]')) { const p = b.dataset.ndPart; cur.show[p] = !cur.show[p]; paintAi(); part(`[data-nd-part="${p}"]`)?.focus({preventScroll: true}); if (cur.show[p]) void askParts(cur); return; }
-    if (b.matches('[data-nd-oldmemo-open]')) { if (cur?.memo?.id) { requestNoteDocOpen(cur.memo.id); void openOnScreen('basket'); } return; }
+    if (b.matches('[data-nd-oldmemo-open]')) { if (cur?.memo?.id) void openNote(cur.memo.id); return; }
     if (b.matches('[data-nd-delete]')) { removeCur(); return; }
     if (b.matches('[data-nd-act]')) { toggle(b.dataset.ndAct); return; }
     if (b.matches('[data-nd-related]')) { const r = detailView(cur.detail).related[Number(b.dataset.ndRelated)]; if (r) onRelated?.(r); }

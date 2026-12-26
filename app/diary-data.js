@@ -52,8 +52,17 @@ export const diaryBodyPhotos = row => { const body = bodyPhotoIds(row); return i
 // DAYTHUMB(요청 4376): 하루를 사진 하나로 보이는 곳(달력 칸·목록 줄·그날 미리보기)의 대표 사진은 이 한 곳에서 고른다.
 // 사진 칸 첫 장 → 없으면 글 속 사진 첫 장 → 없으면 그날 원드라이브 첫 장(odItems: 달 단위로 이미 읽은 그날 목록, 새 호출 없음).
 // 돌려주는 key는 칸 다시 그리기 서명·사진 칸 옮겨 쓰기에 쓴다.
-export const diaryCover = (row, odItems = []) => {
-  const file = diaryPhotos(row)[0] || diaryBodyPhotos(row)[0];
+// DIARY-대표사진: 사람이 정한 사진(metadata.cover_photo = 'od:<원드라이브 id>' | 'file:<drive_file_id>')이 있으면 그것이 먼저다. 그 사진이 그날에서 없어졌으면 위 차례로 돌아간다.
+// wait: 그달 원드라이브 목록을 아직 못 받음 → 정한 원드라이브 사진을 id로 바로 그린다(다른 사진을 먼저 보였다가 바꾸지 않게).
+export const coverPick = row => { const v = row?.metadata?.cover_photo; return typeof v === 'string' && /^(od|file):./.test(v) ? v : ''; };
+export const coverValue = item => (!item?.key ? '' : item.source === 'onedrive' ? 'od:' + item.key : item.source === 'upload' ? 'file:' + item.key : ''); // 폰에만 있는 사진은 다른 기기에서 안 보여 정하지 못한다
+export const diaryCover = (row, odItems = [], {wait = false} = {}) => {
+  const pick = coverPick(row), pickId = pick.slice(pick.indexOf(':') + 1);
+  if (pick.startsWith('od:')) {
+    const chosen = (Array.isArray(odItems) ? odItems : []).find(it => it.id === pickId) || (wait ? {id:pickId} : null);
+    if (chosen) return {kind:'od', item:chosen, key:pick};
+  }
+  const file = (pick && imageFiles(row).find(f => f.drive_file_id === pickId)) || diaryPhotos(row)[0] || diaryBodyPhotos(row)[0];
   if (file) return {kind:'row', row, file, key:`${row.id}:${file.drive_file_id}`};
   const od = Array.isArray(odItems) ? odItems[0] : null;
   return od ? {kind:'od', item:od, key:`od:${od.id}`} : null;
@@ -173,6 +182,30 @@ export async function setDiaryMark(row, key, on, rt = window.KPTURuntime, now = 
   if (!Array.isArray(saved) || saved.length !== 1) throw Object.assign(new Error('하루 기록이 그사이 바뀌었어요. 다시 눌러 주세요.'), {code:'note_changed'});
   return saved[0];
 }
+// DIARY-대표사진: value = 'od:…'·'file:…', ''이면 뺀다. 📌·★처럼 고침으로 세지 않아 updated_at은 그대로다. 다시 읽은 그대로일 때만 쓴다(그사이 바뀌었으면 한 번 더 읽어 다시).
+// 그날 기록이 없으면 그 값을 든 기록을 만든다(글 자리는 HOLD_TEXT). 뺄 때 대표 사진만 든 기록이면 지우고 null을 돌려준다.
+export async function setDiaryCover(row, day, value, rt = window.KPTURuntime) {
+  if (value && !coverPick({metadata:{cover_photo:value}})) throw new Error('대표 사진을 확인해 주세요.');
+  for (let turn = 0; ; turn++) {
+    const where = row?.id ? `id=eq.${encode(row.id)}` : `journal_day=eq.${checkDay(day)}`;
+    const found = await rt.api(`${base(rt)}&${where}&select=${FIELDS}&limit=1`, {singleFlight:false});
+    const fresh = Array.isArray(found) ? found[0] : null;
+    if (!fresh) {
+      if (row?.id) throw new Error('하루 기록을 찾지 못했어요.');
+      if (!value) return null;
+      try { return await createDiary({day, metadata:{cover_photo:value}}, rt); }
+      catch (error) { if (error?.code !== 'diary_exists' || turn) throw error; continue; }
+    }
+    const old = fresh.metadata && typeof fresh.metadata === 'object' && !Array.isArray(fresh.metadata) ? fresh.metadata : {};
+    const metadata = {...old}; if (value) metadata.cover_photo = value; else delete metadata.cover_photo;
+    const guard = `${base(rt)}&id=eq.${encode(fresh.id)}&updated_at=eq.${encode(fresh.updated_at)}${markGuard('pinned_at', old.pinned_at)}${markGuard('starred_at', old.starred_at)}${markGuard('cover_photo', old.cover_photo)}`;
+    const only = !value && !!old.cover_photo && !Object.keys(metadata).length && fresh.raw_text === HOLD_TEXT && !fresh.doc && !fresh.attachments?.length;
+    const saved = only ? await rt.api(`${guard}&attachments=eq.%5B%5D`, {method:'DELETE', prefer:'return=representation'})
+      : await rt.api(`${guard}&select=${FIELDS}`, {method:'PATCH', prefer:'return=representation', body:{metadata}});
+    if (Array.isArray(saved) && saved.length === 1) return only ? null : saved[0];
+    if (turn) throw Object.assign(new Error('하루 기록이 그사이 바뀌었어요. 다시 눌러 주세요.'), {code:'note_changed'});
+  }
+}
 export async function readDiaryDay(day, rt = window.KPTURuntime) {
   const rows = await rt.api(`${base(rt)}&journal_day=eq.${checkDay(day)}&select=${FIELDS}&limit=1`);
   return Array.isArray(rows) ? rows[0] || null : null;
@@ -199,13 +232,13 @@ export async function readDiaryDayPhotos(day, rt = window.KPTURuntime) {
     metadata:Array.isArray(row.body_photos) ? {body_photos:row.body_photos} : {}};
 }
 // The same day twice is refused by app_notes_journal_day_unique (409); the screen then opens that day to edit.
-export async function createDiary({day, text = '', doc = null}, rt = window.KPTURuntime) {
+export async function createDiary({day, text = '', doc = null, metadata = null}, rt = window.KPTURuntime) {
   validateDiaryText(text);
   const form = diaryDocToStore(doc, text);
   const bad = diaryDocError(form); if (bad) throw new Error(bad);
   const workspace_id = workspace(rt);
   try {
-    return one(await rt.api('/rest/v1/app_notes', {method:'POST', prefer:'return=representation', body:{workspace_id, kind:'diary', journal_day:checkDay(day), raw_text:text.trim() ? text : HOLD_TEXT, ...(form ? {doc:form} : {}), ai_export_allowed:true}}));
+    return one(await rt.api('/rest/v1/app_notes', {method:'POST', prefer:'return=representation', body:{workspace_id, kind:'diary', journal_day:checkDay(day), raw_text:text.trim() ? text : HOLD_TEXT, ...(form ? {doc:form} : {}), ...(metadata ? {metadata} : {}), ai_export_allowed:true}}));
   } catch (error) {
     if (error?.status === 409) throw Object.assign(new Error('이 날 하루 기록이 이미 있어요. 수정으로 열게요.'), {code:'diary_exists'});
     throw error;

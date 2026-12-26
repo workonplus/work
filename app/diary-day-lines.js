@@ -143,7 +143,7 @@ export function createDayLines(ctx) {
     else if (o.kind === 'call') ok = await (await import('./source-open.js')).openCallSource(o.ref);
     else if (o.kind === 'mind') ok = await ctx.openMind(o.sub, o.ref);
     else if (o.kind === 'telegram') { const m = await import('./source-open.js'); ok = o.sub === 'mark' ? await m.openTelegramItem(o.ref) : await m.openTelegramSource(o.ref, day); }
-    else if (o.kind === 'note') { const [t, m] = await Promise.all([import('./basket-note-tasks.js'), import('./source-open.js')]); t.requestNoteDocOpen(o.ref, rt); ok = await m.openOnScreen('basket'); }
+    else if (o.kind === 'note') ok = await (await import('./source-open.js')).openNote(o.ref, {rt});
     else if (o.kind === 'task') { const [t, m] = await Promise.all([import('./basket-note-tasks.js'), import('./source-open.js')]); t.requestTaskOpen(o.ref, rt); ok = await m.openOnScreen('tasks'); }
     if (ok === false) { back = null; ctx.note('그 화면을 열지 못했어요. 다시 시도해 주세요.'); }
   }

@@ -12,7 +12,6 @@ import {openBottomSheet} from './bottom-sheet.js';
 import {openRowMenu} from './row-menu.js';
 import {createBackLayer} from './select-mode.js';
 import {syncLifePanes} from './life-split.js';
-import {requestTaskOpen} from './basket-note-tasks.js';
 import {TEMPLATES, EXAM_PRESETS, CHECK_STATES, JOB_STAGES, shapeOf, startsOf, presetOf, firstBody} from './goal-templates.mjs';
 import {B, NOW_MAX, groups, stepsOf, atOf, stepState, dateText, nextDate, summaryLine, checkCount, pace, paceText, mockAvg, stageName, nowDone, ddLabel, mdLabel, daysLeft, officialDates, isDay, cleanName, cleanBody} from './goal-model.mjs';
 import {listGoals, createGoal, patchGoal, purgeGoal, readExamDates, readTaskStates, readNoteTitles, GoalStale} from './goal-data.js';
@@ -423,7 +422,7 @@ export function mountGoals(el, rt = window.KPTURuntime) {
   detail.addEventListener('click', async event => {
     const g = cur(); if (!g) return;
     const note = event.target.closest('a[data-gl-note]');
-    if (note) { event.preventDefault(); const m = await import('./basket-note-tasks.js'); m.requestNoteDocOpen(note.dataset.glNote, rt); router()?.go?.('basket'); return; }
+    if (note) { event.preventDefault(); void (await import('./source-open.js')).openNote(note.dataset.glNote, {rt}); return; }
     const t = event.target.closest('button'); if (!t) return;
     const d = t.dataset, n = v => Number(v);
     if (t.matches('[data-gl-back]')) shut();
@@ -444,7 +443,7 @@ export function mountGoals(el, rt = window.KPTURuntime) {
     }
     else if (t.matches('[data-gl-now-add]')) { const v = await askText(t, {text: '지금 할 것', max: 200, placeholder: '예: 원서 접수 날짜 확인'}); if (v != null) edit(g.id, b => B.nowAdd(b, uid(), v)); }
     else if (d.glToTask != null) void toTask(g, n(d.glToTask));
-    else if (d.glTaskOpen != null) { const id = g.body.now[n(d.glTaskOpen)]?.task?.id; if (id) { requestTaskOpen(id, rt); router()?.go?.('tasks'); } }
+    else if (d.glTaskOpen != null) { const id = g.body.now[n(d.glTaskOpen)]?.task?.id; if (id) void import('./source-open.js').then(m => m.openTask(id, {rt})); }
     else if (t.matches('[data-gl-start]')) {
       const starts = startsOf(g.template, g.preset), pick = await askChoice(t, {text: '시작 단계', choices: starts.map(s => ({value: s.id, label: s.label}))});
       if (pick && pick !== g.body.start) edit(g.id, b => B.start(b, pick), '시작 단계를 바꿨어요');

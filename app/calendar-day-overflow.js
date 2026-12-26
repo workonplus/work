@@ -145,9 +145,8 @@ import {planMarkOf,planMarkEl,planMarkSuffix} from './report-plan-mark.js';
     const preview=event.target.closest?.('#calendarDayList [data-diary-preview]');
     if(preview){
       const modal=document.querySelector('#calendarDayModal'),day=preview.dataset.diaryPreview;
-      import('./diary-data.js').then(diary=>{
-        diary.requestDiaryDay(day);
-        const show=()=>window.KPTURouter?.go?.('diary');
+      import('./source-open.js').then(source=>{
+        const show=()=>source.openDiaryDay(day);
         if(window.KPTUMobileModalHistory)window.KPTUMobileModalHistory.closeThen(modal,show);
         else{modal?.classList.add('hidden');modal?.setAttribute('aria-hidden','true');window.KPTUA11y?.dialog.deactivate?.(modal,{restoreFocus:false});show()}
       }).catch(()=>{});
