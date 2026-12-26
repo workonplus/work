@@ -7,7 +7,7 @@ export const SHAPES = Object.freeze([
   Object.freeze({id: 'distance', name: '거리·시간', desc: '거리와 시간을 적어요', cadence: 'weekly_n', perWeek: 3}),
   Object.freeze({id: 'meal', name: '먹은 음식', desc: '먹은 음식을 적어요', cadence: 'log'}),
   Object.freeze({id: 'drink', name: '마신 술', desc: '마신 술을 적어요', cadence: 'log', logOnly: true}), // 음주 = 기록만 고정(설계 13절, 서버 제약 20261212213000)
-  Object.freeze({id: 'steps', name: '걸음 수', desc: '걸음·거리·운동 시간을 폰 앱이 가져와요', cadence: 'daily', presetOnly: true}), // HLTH-걷기(요청 4321번): 본보기로만 만든다(한 사람에 하나, 서버 20261221090000)
+  Object.freeze({id: 'steps', name: '걸음 수', desc: '걸음 수를 폰 앱이 가져와요', cadence: 'daily', presetOnly: true}), // HLTH-걷기(요청 4321번): 본보기로만 만든다(한 사람에 하나, 서버 20261221090000)
 ]);
 // 만들기 칸 본보기(요청 4312): 고르면 이름·기록 방식(서버 값 shape)·자주가 채워지고, 그 방식의 한 줄 설명만 보인다. '직접 만들기'만 방식을 직접 고른다.
 export const PRESETS = Object.freeze([

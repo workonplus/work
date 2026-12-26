@@ -7,6 +7,7 @@
 // - 로그를 남기지 않는다(제목·본문·토큰·구글 주소·구글 답 없음).
 import * as api from '../google-api.mjs';
 import { undoRetry } from '../core.mjs';
+import { openPath } from '../open-path.mjs';
 
 const DOW = ['일', '월', '화', '수', '목', '금', '토'];
 const DAY_MS = 24 * 60 * 60 * 1000, KST_MS = 9 * 60 * 60 * 1000;
@@ -46,11 +47,11 @@ const retry = (label, action, data) => [[{ label, action, data }]];
 // fresh = 방금 이 요청이 만든 것일 때만 되돌리기를 붙인다(다시 확인으로 '만들어져 있어요'를 찾은 것에는 붙이지 않는다).
 const undoOf = (ctx, data) => (data.etag ? { undo: { action: 'google.undo', data: { ...data, at: nowMs(ctx) } } } : {});
 const taskRecord = (ctx, task, fresh = false) => ({
-  kind: 'google_task', id: task.id, version: task.etag, title: task.title, url: appUrl(ctx, '?view=tasks') || task.url,
+  kind: 'google_task', id: task.id, version: task.etag, title: task.title, url: appUrl(ctx, openPath('google_task', task.id)) || task.url,
   ...(fresh ? undoOf(ctx, { kind: 'task', id: task.id, etag: task.etag, updated: task.updated }) : {}),
 });
 const eventRecord = (ctx, event, fresh = false) => ({
-  kind: 'google_event', id: event.id, version: event.etag, title: event.title, url: appUrl(ctx, `?view=calendar&date=${event.day}`) || event.url,
+  kind: 'google_event', id: event.id, version: event.etag, title: event.title, url: appUrl(ctx, openPath('google_event', event.id, { day: event.day })) || event.url,
   ...(fresh ? undoOf(ctx, { kind: 'event', calendarId: event.calendarId, id: event.id, etag: event.etag, updated: event.updated }) : {}),
 });
 
@@ -249,7 +250,7 @@ async function recheck(ctx, d) {
 async function undo(ctx, d) {
   const isEvent = d?.kind === 'event', what = isEvent ? '일정' : '할 일';
   const open = typeof d?.id === 'string' && d.id
-    ? { record: { kind: isEvent ? 'google_event' : 'google_task', id: d.id, version: typeof d.etag === 'string' ? d.etag : null, url: appUrl(ctx, isEvent ? '?view=calendar' : '?view=tasks') } }
+    ? { record: { kind: isEvent ? 'google_event' : 'google_task', id: d.id, version: typeof d.etag === 'string' ? d.etag : null, url: appUrl(ctx, openPath(isEvent ? 'google_event' : 'google_task', d.id)) } }
     : {};
   const r = await api.undoCreated(ctx, { kind: d?.kind, id: d?.id, calendarId: d?.calendarId ?? null, etag: d?.etag, updated: d?.updated ?? null, at: d?.at, slot: d?.slot });
   const unsure = d?.unsure === true;

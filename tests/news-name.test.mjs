@@ -38,10 +38,10 @@ test("화면 이름은 '읽을 거리'(라우터 outside·기능 키 outside 그
   // MENU125(2026-12-17 사용자 결정 "읽기는 노트 안으로"): 옛 [읽기] 칸은 [노트] 칸(id note) 안으로 들어왔다 — 하위 줄·화면 이름은 그대로.
   const read = MENU_ITEMS.find(m => m.id === 'note');
   assert.equal(read?.label, '노트');
-  assert.deepEqual(read.sub.map(s => [s.view, s.label, s.feature || '']), [['basket', '노트', ''], ['outside', '읽을 거리', 'outside'], ['recs', '추천', 'outside'], ['reading', '저장한 글', ''], ['arsenal', '아스날', 'arsenal']]);
+  assert.deepEqual(read.sub.map(s => [s.view, s.label, s.feature || '']), [['basket', '노트', ''], ['outside', '읽을 거리', 'outside'], ['recs', '추천', 'outside'], ['reading', '저장한 글', ''], ['arsenal', '아스날', 'arsenal'], ['review', '돌아보기', 'full_app']]);
   const html = readFileSync(join(APP, 'index.html'), 'utf8');
-  // MENU125b: 왼쪽 하위 줄은 아래 막대와 같은 [노트 · 보드 · 달력 · 밑줄·메모 · 읽을 거리 · 저장한 글](추천·아스날은 '읽을 거리' 줄이 맡는 화면).
-  assert.match(html, /data-read-bar-item="feed" data-nav-views="outside recs arsenal" href="\.\/\?view=outside">읽을 거리</);
+  // MENU125b: 왼쪽 하위 줄은 아래 막대와 같은 [노트 · 보드 · 달력 · 밑줄·메모 · 읽을 거리 · 저장한 글](추천·아스날·돌아보기는 '읽을 거리' 줄이 맡는 화면 — 누르면 추천, READ-추천기본).
+  assert.match(html, /data-read-bar-item="feed" data-nav-views="outside recs arsenal review" href="\.\/\?view=recs">읽을 거리</);
   assert.match(html, /data-read-bar-item="saved" data-nav-views="reading" href="\.\/\?view=reading">저장한 글</);
   const top = readFileSync(join(APP, 'topbar-actions.js'), 'utf8');
   assert.equal((top.match(/outside:'읽을 거리'/g) || []).length, 2, '폰 머리줄·위쪽 줄 화면 이름');

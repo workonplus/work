@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import { asUser } from './helpers/session-login.mjs'; // 시험 도구가 full_app(돌아보기 = 읽을 거리 고르기 넷째 칸, P11)을 더하지 않는 진짜 새 계정
 import {openHome, OPERATOR_MENU_FEATURES} from './helpers/home-entry.mjs';
 import {accountButton,clickSettingsRow} from './helpers/shell-navigation.mjs';
 import { NOTE_CELLS, NOTE_CELLS_NO_FEED } from './helpers/note-view.mjs';
@@ -25,7 +26,7 @@ for(const width of [1280,760,412]){
     await page.setViewportSize({width,height:900});
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
     // MULTI-하단바기본노트: 새 계정은 저장된 메뉴 순서가 없다(menuLayout: null) — 하단바 홈·노트·일정·생활·파일·조직·사업(MENU125 6칸).
-    await openHome(page,{features:[],menuLayout:null});await settle(page);
+    asUser(page);await openHome(page,{features:[],menuLayout:null});await settle(page);
     await expect.poll(async()=>{const p=await placed(page);return [...p.sheet,...p.pc].filter(v=>OP.includes(v)||v==='ledger')}).toEqual([]);
     const p=await placed(page);
     // MENU-폰막대(요청 4123번): 폰 하단바는 어느 폭이든 숨긴 메뉴 뺀 모든 메뉴, [메뉴] 창에는 메뉴 줄이 없다.

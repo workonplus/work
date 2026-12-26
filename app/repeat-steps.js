@@ -1,18 +1,19 @@
 // HLTH-걷기 ③(요청 4321번, 설계 docs/design/health-steps.md 3-1·5절): 걷기(걸음 수) 습관의 가져오기·고치기·안내 한 줄.
-// home-repeat.js가 줄·시트의 주인이고, 이 파일은 걷기 칸 글(HTML)과 그 안 누름·입력·저장, 폰에서 가져오기만 맡는다(그리기는 ctx로 주인에게).
+// home-repeat.js가 줄·시트의 주인이고, 이 파일은 걸음 수 칸 글(HTML)과 그 안 누름·입력·저장, 폰에서 가져오기만 맡는다(그리기는 ctx로 주인에게).
 // - 가져오기: 습관을 다 그린 뒤 한가할 때 최근 7일을 폰에 묻고, 서버 값과 달라진 날만 저장한다(새 날은 한 번에 한 요청). 10분 안에는 다시 묻지 않는다.
-// - 손으로 고친 칸(data.edited)은 가져오기가 덮지 않는다. [다시 가져오기]가 그날의 고친 표시를 푼다.
+// - 걷기를 삼성 헬스 것만 넘기는 앱(0.5.66~)이면 화면을 연 뒤 처음 한 번은 30일을 물어, 저장된 날도 새 기준으로 맞춘다(저장은 repeat-steps-pull.js).
+// - 손으로 고친 걸음(data.edited)은 가져오기가 덮지 않는다. [다시 가져오기]가 그날의 고친 표시를 푼다.
 // - 손으로 적던 '걸음 수' 습관은 사용자가 [허용]·[가져오기]를 누를 때 같은 습관 그대로 걷기 모양으로 바꾼다(이름·목표·적어 둔 숫자 그대로).
 // 기기 저장 없음. 숫자를 기록(log)에 남기지 않는다.
-import {STEP_KEYS, STEP_DAYS, STEP_GAP_MS, STEP_BACK_DAYS, stepsValue, mergeDay, editDay, fromPhone, kmInput, readInput, pickWalk, isWalk, noteLine} from './repeat-steps-model.mjs';
+import {STEP_DAYS, STEP_GAP_MS, STEP_BACK_DAYS, stepsValue, withSteps, byHand, fromPhone, readInput, pickWalk, isWalk, noteLine} from './repeat-steps-model.mjs';
 import {addDays, checkGoalOf, STEPS_GOAL} from './repeat-model.mjs';
-import {readEntries, addEntry, updateEntry, trashEntry, restoreEntry, addStepsDays, patchStepsDay, reshapeTrack, removeCheck, recordCheck, isDuplicate} from './repeat-data.js';
-import {phoneHealthApp, phoneHealthState, onPhoneHealth, askHealthState, askHealthPermission, openHealthSettings, openHealthInstall, readHealthDays} from './phone-health.js';
+import {readEntries, addEntry, updateEntry, trashEntry, restoreEntry, reshapeTrack, removeCheck, recordCheck, isDuplicate} from './repeat-data.js';
+import {phoneHealthApp, phoneSamsungOnly, phoneHealthState, onPhoneHealth, askHealthState, askHealthPermission, openHealthSettings, openHealthInstall, readHealthDays} from './phone-health.js';
 import {notify} from './small-notice.js';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
 const idle = fn => (globalThis.requestIdleCallback ? requestIdleCallback(fn, {timeout: 3000}) : setTimeout(fn, 300));
-let last = {key: '', at: 0}; // 홈 줄과 생활 › 습관이 함께 쓰는 '마지막으로 가져온 때'(화면 메모리)
+let last = {key: '', at: 0, wide: ''}; // 홈 줄과 생활 › 습관이 함께 쓰는 '마지막으로 가져온 때'와 지난 30일을 맞춘 습관(wide). 화면 메모리
 const phoneDay = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 // ctx: {rt, today(), scope(), ready(), loading(), visible(), tracks(), entries(), setEntries(fn), checkOf(id, day), putCheck(c), dropCheck(id, day),
@@ -98,64 +99,26 @@ export function createSteps(ctx) {
   }
   function sync({force = false} = {}) {
     const {walk} = pickWalk(ctx.tracks());
-    if (!walk || syncing || !ctx.ready() || !ctx.visible() || phoneHealthState().state !== 'ready') return syncing || Promise.resolve();
+    if (!walk || syncing || !ctx.ready() || !ctx.visible() || phoneHealthState().state !== 'ready' || !phoneHealthState().fields.includes('steps')) return syncing || Promise.resolve();
     const key = `${ctx.scope()}|${walk.id}`;
     if (!force && last.key === key && Date.now() - last.at < STEP_GAP_MS) return Promise.resolve();
-    last = {key, at: Date.now()};
-    const to = lastDay();
-    syncing = pull(walk, addDays(to, 1 - STEP_DAYS), to).then(got => { flags.fail = !got; if (got?.length) flags.zero = phoneHealthState().fields.includes('steps') && !got.some(d => d.steps > 0); },
+    last = {...last, key, at: Date.now()};
+    const to = lastDay(), near = addDays(to, 1 - STEP_DAYS), wide = phoneSamsungOnly() && last.wide !== key;
+    syncing = import('./repeat-steps-pull.js').then(m => m.pullSteps({ctx, entryOf, queue}, walk, wide ? addDays(to, -STEP_BACK_DAYS) : near, to, near)).then(got => { // 가져올 때만 받는 파일(첫 화면 무게)
+      flags.fail = !got; if (!got?.length) return;
+      if (wide) last.wide = key;
+      flags.zero = !got.some(d => d.day >= near && d.steps > 0);
+    },
       () => { flags.fail = true; }).finally(() => { syncing = null; paintNotes(); });
     return syncing;
   }
-  // 폰에 묻고 바뀐 날만 저장. 돌려줌: 받은 날들(실패면 null, 그사이 계정·화면이 바뀌었으면 []).
-  async function pull(t, from, to) {
-    const scope = ctx.scope(), gone = () => ctx.scope() !== scope || !ctx.tracks().some(x => x.id === t.id && isWalk(x));
-    const got = await readHealthDays(from, to);
-    if (gone()) return [];
-    if (got.none === 'no-permission' || got.none === 'no-app') { askHealthState(); return []; } // 그사이 권한이 꺼짐: 상태 줄이 알린다
-    if (got.none) return got.none === 'busy' ? [] : null;
-    const days = got.days.filter(d => d.day >= from && d.day <= to);
-    await Promise.all(queue.values());
-    let wrote = false;
-    for (let turn = 0; turn < 2 && !gone(); turn++) {
-      const add = [], fix = [];
-      for (const d of days) {
-        const e = entryOf(t.id, d.day), data = e?.tmp ? null : mergeDay(e, ctx.checkOf(t.id, d.day), d, got.app);
-        if (data) (e ? fix : add).push({e, day: d.day, data});
-      }
-      if (!add.length && !fix.length) break;
-      let stale = false;
-      if (add.length) try {
-        const rows = await addStepsDays(t.id, add, ctx.rt);
-        const mine = new Set(rows.map(r => r.day));
-        ctx.setEntries(list => [...list, ...rows.filter(r => !list.some(x => x.track_id === t.id && x.day === r.day && mine.has(x.day)))]);
-        wrote = true;
-      } catch (error) { if (!isDuplicate(error)) { if (wrote) ctx.changed(t.id); throw error; } stale = true; } // 다른 기기가 먼저 넣은 날
-      try {
-        for (const f of fix) {
-          const row = await patchStepsDay(f.e.id, f.data, f.e.updated_at, ctx.rt);
-          if (!row) { stale = true; continue; } // 그사이 다른 곳에서 고침 — 다시 읽어 맞춘다
-          ctx.setEntries(list => list.map(x => (x.id === row.id && x.data === f.e.data ? row : x))); // 보내는 사이 손으로 고쳤으면 그 값이 이긴다
-          wrote = true;
-        }
-      } catch (error) { if (wrote) ctx.changed(t.id); throw error; }
-      if (!stale) break;
-      const fresh = await readEntries({from, to, kinds: ['steps']}, ctx.rt);
-      ctx.setEntries(list => [...list.filter(x => x.tmp || x.track_id !== t.id || x.day < from || x.day > to), ...fresh.filter(f => f.track_id === t.id && !list.some(x => x.tmp && x.track_id === t.id && x.day === f.day))]);
-      wrote = true;
-    }
-    if (wrote) ctx.changed(t.id);
-    return days;
-  }
 
-  // ---- 그날 칸(숫자 셋) ----
-  const canAgain = (v, day) => !!v?.edited?.length && phoneHealthState().state === 'ready' && day <= lastDay() && day >= addDays(lastDay(), -STEP_BACK_DAYS);
-  const srcHtml = (v, day) => (!v ? '' : `<span>${v.edited?.length ? (fromPhone(v) || v.app ? '수정함' : '') : esc(v.app || '')}</span>${canAgain(v, day) ? '<button type="button" class="row-act" data-walk-again>다시 가져오기</button>' : ''}`);
-  const inputText = (k, v) => (k === 'm' ? kmInput(v?.m) : v?.[k] ?? '');
+  // ---- 그날 칸(걸음 수) ----
+  const canAgain = (v, day) => byHand(v) && phoneHealthState().state === 'ready' && day <= lastDay() && day >= addDays(lastDay(), -STEP_BACK_DAYS);
+  const srcHtml = (v, day) => (v?.steps == null ? '' : `<span>${byHand(v) ? (v.app ? '수정함' : '') : esc(v.app || '')}</span>${canAgain(v, day) ? '<button type="button" class="row-act" data-walk-again>다시 가져오기</button>' : ''}`);
   function panelHtml(t, day) {
     const v = valueOf(t.id, day), memo = ctx.checkOf(t.id, day)?.memo;
-    const cell = (k, before, unit, label) => `<label class="hrp-f">${before ? `<span>${before}</span>` : ''}<input type="number" inputmode="${k === 'm' ? 'decimal' : 'numeric'}" min="0" step="any" data-walk-in="${k}" value="${esc(inputText(k, v))}" aria-label="${esc(t.name)} ${label}"><span>${unit}</span></label>`;
-    return `<div class="hrp-walk">${cell('steps', '', '걸음', '걸음 수')}${cell('m', '', 'km', '거리(km)')}${cell('min', '운동', '분', '운동 시간(분)')}`
+    return `<div class="hrp-walk"><label class="hrp-f"><input type="number" inputmode="numeric" min="0" step="any" data-walk-in value="${v?.steps ?? ''}" aria-label="${esc(t.name)} 걸음 수"><span>걸음</span></label>`
       + `<button type="button" class="row-act" data-walk-save>저장</button><span class="hrp-saved" data-repeat-saved role="status" aria-live="polite"></span></div>`
       + `<div class="hrp-walk-src" data-walk-src>${srcHtml(v, day)}</div>${memo ? `<div class="hrp-walk-src">${esc(memo)}</div>` : ''}`;
   }
@@ -165,34 +128,31 @@ export function createSteps(ctx) {
       const day = ctx.dayOf(box), v = valueOf(id, day), src = box.querySelector('[data-walk-src]');
       for (const el of box.querySelectorAll('[data-walk-in]')) {
         if (el.value !== el.defaultValue || el === document.activeElement) continue;
-        el.defaultValue = String(inputText(el.dataset.walkIn, v)); el.value = el.defaultValue;
+        el.defaultValue = String(v?.steps ?? ''); el.value = el.defaultValue;
       }
       if (src) src.innerHTML = srcHtml(v, day);
     }
   }
-  // 칸에서 바뀐 숫자만 저장한다. button = [저장](바뀐 것이 없어도 알림).
+  // 바뀐 걸음 수만 저장한다. button = [저장](바뀐 것이 없어도 알림).
   async function saveBox(el, t, {button = false} = {}) {
-    const box = el.closest('[data-repeat-field]'), day = ctx.dayOf(box), changes = {}, moved = [];
+    const box = el.closest('[data-repeat-field]'), day = ctx.dayOf(box), inp = box.querySelector('[data-walk-in]');
     box.removeAttribute('data-dirty');
-    for (const inp of box.querySelectorAll('[data-walk-in]')) {
-      const got = inp.validity?.badInput ? readInput(inp.dataset.walkIn, 'x') : readInput(inp.dataset.walkIn, inp.value);
-      if (got.error) { notify(got.error, {error: true}); return false; }
-      if (inp.value !== inp.defaultValue) { changes[inp.dataset.walkIn] = got.value; moved.push(inp); }
-    }
-    for (const inp of moved) inp.defaultValue = inp.value; // 세 칸이 모두 맞을 때만 '보낸 값'으로 친다(한 칸이 틀려 멈추면 앞 칸에 친 숫자도 아직 안 보낸 것)
-    if (!Object.keys(changes).length) {
+    const got = readInput(inp.validity?.badInput ? 'x' : inp.value);
+    if (got.error) { notify(got.error, {error: true}); return false; }
+    if (inp.value === inp.defaultValue) {
       if (!button) return true;
       if (cleared === keyOf(t.id, day)) { cleared = ''; return true; }
       await queue.get(keyOf(t.id, day));
-      if (valueOf(t.id, day)) { ctx.showSaved(t.id, day); notify('저장했어요.'); } else notify('숫자를 넣어 주세요.');
+      if (valueOf(t.id, day)?.steps != null) { ctx.showSaved(t.id, day); notify('저장했어요.'); } else notify('숫자를 넣어 주세요.');
       return true;
     }
-    return commit(t, day, changes, {button});
+    inp.defaultValue = inp.value;
+    return commit(t, day, got.value, {button});
   }
-  async function commit(t, day, changes, {button = false} = {}) {
+  async function commit(t, day, value, {button = false} = {}) {
     cleared = '';
-    const next = editDay(valueOf(t.id, day), changes);
-    if (!next) return clear(t, day);
+    if (value === null) return clear(t, day);
+    const next = withSteps(valueOf(t.id, day), value, {hand: true});
     const was = entryOf(t.id, day);
     if (was) ctx.setEntries(list => list.map(x => (x === was ? {...x, data: next} : x)));
     else ctx.setEntries(list => [...list, {id: `tmp-${t.id}-${day}`, track_id: t.id, day, kind: 'steps', data: next, tmp: true}]);
@@ -201,7 +161,7 @@ export function createSteps(ctx) {
     const now = entryOf(t.id, day);
     if (now?.data === next) ctx.setEntries(list => (was ? list.map(x => (x === now ? was : x)) : list.filter(x => x !== now)));
     ctx.changed(t.id);
-    ctx.saveFail(`'${t.name}' 기록을`, () => void commit(t, day, changes, {button}));
+    ctx.saveFail(`'${t.name}' 기록을`, () => void commit(t, day, value, {button}));
     return false;
   }
   // 같은 날의 보내기는 한 줄로. 가져오기와 겹치면 서버의 '하루 한 줄' 열쇠가 막고 아래 store·위 pull이 다시 읽어 맞춘다.
@@ -226,27 +186,33 @@ export function createSteps(ctx) {
       if (!isDuplicate(error)) throw error; // 다른 기기(또는 가져오기)가 그날 줄을 먼저 넣음 → 그 줄에 이 값을 얹는다
       const [old] = (await readEntries({from: day, to: day, kinds: ['steps']}, ctx.rt)).filter(x => x.track_id === t.id);
       if (!old) throw error;
-      const mine = Object.fromEntries((data.edited || []).map(k => [k, data[k]]));
-      row = await updateEntry(old.id, {data: editDay(old.data, mine)}, ctx.rt);
+      row = await updateEntry(old.id, {data: byHand(data) ? withSteps(old.data, data.steps, {hand: true}) : old.data}, ctx.rt);
     }
     ctx.setEntries(list => [...list.filter(x => !(x.track_id === t.id && x.day === day && x.kind === 'steps')), (cur => (cur && cur.data !== data ? {...row, data: cur.data} : row))(entryOf(t.id, day))]);
   }
-  // 칸을 모두 비움 = 그날 기록 삭제(휴지통) + 옛 손 숫자도 뺌. 알림 [되돌리기]로 그대로 되살린다.
+  // 칸을 비움 = 그날 걸음 삭제(기록 줄은 휴지통) + 옛 손 숫자도 뺌. 알림 [되돌리기]로 그대로 되살린다.
+  // 전에 저장한 거리·운동 시간이 남아 있는 날은 그 값을 지우지 않게 걸음만 뺀다(휴지통으로 보내지 않음).
   async function clear(t, day) {
     await queue.get(keyOf(t.id, day));
-    const e = entryOf(t.id, day), c = ctx.checkOf(t.id, day);
+    const e = entryOf(t.id, day), c = ctx.checkOf(t.id, day), rest = e && withSteps(e.data, null), keep = c?.minutes != null;
     if (!e && !c) return true;
     cleared = keyOf(t.id, day);
-    ctx.setEntries(list => list.filter(x => x !== e)); ctx.dropCheck(t.id, day);
-    const ok = await send(t.id, day, async () => { if (e) await trashEntry(e.id, ctx.rt); if (c) await removeCheck(t.id, day, ctx.rt); });
+    ctx.setEntries(list => (rest ? list.map(x => (x === e ? {...e, data: rest} : x)) : list.filter(x => x !== e)));
+    if (keep) ctx.putCheck({...c, num: null}); else ctx.dropCheck(t.id, day);
+    const swap = row => ctx.setEntries(list => [...list.filter(x => x.id !== row.id), row]);
+    const put = num => recordCheck(t.id, day, {num, minutes: c.minutes ?? null, memo: c.memo ?? null}, {had: keep}, ctx.rt);
+    const ok = await send(t.id, day, async () => {
+      if (rest) swap(await updateEntry(e.id, {data: rest}, ctx.rt)); else if (e) await trashEntry(e.id, ctx.rt);
+      if (keep) await put(null); else if (c) await removeCheck(t.id, day, ctx.rt);
+    });
     if (!ok) {
-      if (e) ctx.setEntries(list => [...list, e]); if (c) ctx.putCheck(c);
+      if (e) swap(e); if (c) ctx.putCheck(c);
       ctx.redraw(); ctx.saveFail(`'${t.name}' 기록을`, () => void clear(t, day));
       return false;
     }
     notify(`${+day.slice(5, 7)}/${+day.slice(8)} '${t.name}' 기록을 삭제했어요.`, {deleted: true, label: `'${t.name}' 기록 삭제`, undo: async () => {
-      if (c) ctx.putCheck({...c, ...await recordCheck(t.id, day, {num: c.num ?? null, minutes: c.minutes ?? null, memo: c.memo ?? null}, {}, ctx.rt)});
-      if (e) { const row = await restoreEntry(e.id, ctx.rt); ctx.setEntries(list => [...list, row]); if (hold.has(keyOf(t.id, day))) hold.set(keyOf(t.id, day), row); } else hold.delete(keyOf(t.id, day));
+      if (c) ctx.putCheck({...c, ...await put(c.num ?? null)});
+      if (e) { const row = rest ? await updateEntry(e.id, {data: e.data}, ctx.rt) : await restoreEntry(e.id, ctx.rt); swap(row); if (hold.has(keyOf(t.id, day))) hold.set(keyOf(t.id, day), row); } else hold.delete(keyOf(t.id, day));
       ctx.redraw();
       return {silent: true};
     }});
@@ -256,10 +222,9 @@ export function createSteps(ctx) {
   async function again(t, day) {
     await syncing;
     const got = await readHealthDays(day, day), inc = got.days?.find(d => d.day === day);
-    if (!inc || !STEP_KEYS.some(k => inc[k] > 0)) { notify(got.none ? '걸음을 가져오지 못했어요.' : '폰에 그날 걸음이 없어요.', {error: !!got.none}); return; }
+    if (!(inc?.steps > 0)) { notify(got.none ? '걸음을 가져오지 못했어요.' : '폰에 그날 걸음이 없어요.', {error: !!got.none}); return; }
     const cur = valueOf(t.id, day), was = entryOf(t.id, day);
-    const data = mergeDay({data: {...cur, edited: []}}, null, inc, got.app) || {...cur, edited: undefined};
-    delete data.edited;
+    const data = withSteps(cur, inc.steps, {app: got.app || cur?.app});
     const row = {...(was || {id: `tmp-${t.id}-${day}`, track_id: t.id, day, kind: 'steps', tmp: true}), data};
     ctx.setEntries(list => (was ? list.map(x => (x === was ? row : x)) : [...list, row]));
     if (await send(t.id, day, () => store(t, day))) { ctx.changed(t.id); notify('폰 숫자로 바꿨어요.'); return; }

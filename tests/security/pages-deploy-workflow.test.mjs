@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { withoutCheckoutRetry } from './helpers/checkout-retry.mjs';
 
 // CI-버전자동화 2단계: the Pages deploy workflow must never deploy unchecked output, and must not
 // change production while Settings → Pages → Source is still the branch deployment.
 const read = name => readFileSync(new URL(`../../.github/workflows/${name}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-const source = read('pages-deploy.yml');
+// 내려받기를 한 번 다시 받는 정해진 모양(checkout-retry.test.mjs)은 떼고 본다.
+const source = withoutCheckoutRetry(read('pages-deploy.yml'));
 const job = name => source.match(new RegExp(`^  ${name}:\\n([\\s\\S]*?)(?=^  [\\w-]+:\\n|(?![\\s\\S]))`, 'm'))?.[1] ?? '';
 
 test('runs on main push and manual dispatch only, one release at a time', () => {

@@ -1,14 +1,16 @@
 // 생활 › 옷장의 코디 그림(요청 4756번, 설계 docs/design/wardrobe-worn.md·wardrobe-outfit.md 2절): 입은 모습과 펼친 코디를 그리는 한 곳(오늘 코디 세 벌·내 코디 작은 그림·코디 한 벌이 같이 쓴다).
 // - 입은 모습: 기준 몸 위에 입은 그림을 그대로 겹친다. 모든 옷에 입은 그림이 있고 몸과 맞을 때만, 아니면 펼친 코디. 판정은 wardrobe-worn-model.mjs, 겉옷 밖으로 나온 안의 옷을 자르고 셔츠를 넣어 입는 것은 life-wardrobe-worn.js(요청 4862번).
 // - 펼친 코디: 자리 계산은 wardrobe-lay-model.mjs(무작위로 살짝 겹침, 사람이 옮긴 자리). 그림은 시트 그림(투명 PNG)·Claude 그림(SVG)·없으면 종류·색 아이콘. 앱은 그림을 만들거나 고치지 않는다.
+// - 기본 무지티(note.plain, wardrobe-plain-model.mjs)는 노트가 아니라 앱이 그린 그림(wardrobe-plain-art.mjs)이다: 펼친 그림은 하나, 입은 그림은 그 코디의 기준 몸에 맞춰 그린다. 그 뒤로는 다른 옷과 같은 길.
 // 그림마다 여백이 달라, 받은 뒤 투명하지 않은 자리를 재어(기기 안 계산, 저장 없음) 크기를 맞춘다. 다 잰 뒤 한 번에 보이고, 옷을 바꾸면 새 그림이 올 때까지 앞 모양을 남긴다(깜박임 없음).
 import {drawingOf, drawingSrc, shapeOf, SHAPE_PATHS} from './note-wardrobe-model.mjs';
 import {sheetFile, sheetOf} from './wardrobe-sheet-model.mjs';
 import {iconBox, opaqueBox, shownSlots} from './wardrobe-outfit-model.mjs';
 import {LAY, isSmall, keepIn, layPlaces, shapeOfAlpha, turn} from './wardrobe-lay-model.mjs';
-import {WORN, wornBlock, wornBox, wornOrder, wornView} from './wardrobe-worn-model.mjs';
+import {WORN, plyOf, wornBlock, wornBox, wornOrder, wornView} from './wardrobe-worn-model.mjs';
 import {tuckable} from './wardrobe-worn-clip.mjs';
 import {createWornArt} from './life-wardrobe-worn.js';
+import {flatTee, neckRim, wornTee} from './wardrobe-plain-art.mjs';
 import {diaryPhotoUrl, forgetDiaryPhoto, isLoosePhoto} from './diary-data.js';
 import {whenNear} from './photo-queue.mjs';
 import {esc} from './list-edit.mjs';
@@ -23,20 +25,32 @@ function iconSvg(shape, css) {
   return `<svg class="lo-ico" ${SVG_NS} viewBox="0 0 ${shape === 'shoes' ? 48 : 24} 24" preserveAspectRatio="none" aria-hidden="true" focusable="false"${css ? ` style="--nw-fill:${esc(css)}"` : ''}>${shape === 'shoes' ? `<g transform="translate(24 0) scale(-1 1)">${path}</g><g transform="translate(24 0)">${path}</g>` : path}</svg>`;
 }
 
-// {rt, about(옷 노트) → {kind, css(아이콘 색), neck(이름으로 아는 깃)}, shown(자리) = 늦게 온 그림을 다 그렸을 때}
+// {rt, about(옷 노트) → {kind, css(아이콘 색), neck(이름으로 아는 깃), part(겹의 갈래)}, shown(자리) = 늦게 온 그림을 다 그렸을 때}
 export function createFlats({rt, about, shown = () => {}}) {
   const art = createWornArt(), last = new Map(), ready = new Map(), loading = new Map(), made = new Map(); // 옷 id → 마지막으로 잰 옷 그림(새 그림을 못 받은 동안 보임) / 그림 열쇠 → 잰 그림 / 아직 오고 있는 그림 / 자리 → {sig, el, both, why}(한 자리는 늘 같은 요소)
-  const keyOf = note => { const file = picMark(note, 'pic'), svg = file ? null : drawingOf(note); return file ? `${note.id}:${file}` : svg ? `${note.id}:svg:${note.updated_at}` : ''; };
-  const wearKey = note => `${note.id}:${picMark(note, 'wear') || null}`, bodyKey = note => `body:${picMark(note, 'body') || null}`;
+  const keyOf = note => { if (note.plain) return `plain:${note.id}`; const file = picMark(note, 'pic'), svg = file ? null : drawingOf(note); return file ? `${note.id}:${file}` : svg ? `${note.id}:svg:${note.updated_at}` : ''; };
+  // 기본 무지티 바로 위에 입은 둥근 목 옷(긴팔·맨투맨·니트). 셔츠가 사이에 있으면 없음 — 무지티의 목선을 이 옷 안으로 맞춘다.
+  const rimOf = list => { const over = wornOrder(list.map(x => ({note: x.note, slot: plyOf(x.slot, about(x.note).part)}))).find(x => !x.note.plain && ['long', 'shirt', 'sweat', 'knit'].includes(x.slot)); return over && over.slot !== 'shirt' && hasWear(over.note) ? over.note : null; };
+  // 몸은 코디의 등록한 옷에 적힌 것 하나를 같이 쓴다(기본 무지티에는 몸이 없다).
+  const bodyKey = note => `body:${picMark(note, 'body') || null}`, bodyOf = list => (list.find(x => !x.note.plain) || list[0]).note, wearKey = (note, list) => `${note.id}:${note.plain ? `${bodyKey(bodyOf(list))}:${rimOf(list) ? wearKey(rimOf(list)) : ''}` : picMark(note, 'wear') || null}`, hasWear = note => !!note.plain || !!sheetFile(note, 'wear');
   // 그림 한 장을 받아 cols × rows칸 알파로 잰다. file = 드라이브 그림, 없으면 Claude 그림(SVG).
   async function measure(note, file, via, cols, rows, tries = 2) {
     const ver = file ? picTag(note, via) : '', url = file ? await diaryPhotoUrl(note.id, file, 'small', {rt, via, ver}) : drawingSrc(drawingOf(note));
     const img = new Image(); img.src = url;
     try { await img.decode(); } catch (error) { if (!file || tries < 2) throw error; await forgetDiaryPhoto(note.id, file, 'small', url, ver); return measure(note, file, via, cols, rows, tries - 1); }
+    return {url, img, loose: !!file && isLoosePhoto(note.id, file, 'small', ver), ...alphaOf(img, cols, rows), ratio: img.naturalWidth / img.naturalHeight || 1};
+  }
+  function alphaOf(img, cols, rows) {
     const canvas = document.createElement('canvas'); canvas.width = cols; canvas.height = rows;
     const ctx = canvas.getContext('2d', {willReadFrequently: true}); ctx.drawImage(img, 0, 0, cols, rows);
     const data = ctx.getImageData(0, 0, cols, rows).data, alpha = new Uint8Array(cols * rows); for (let i = 0; i < alpha.length; i++) alpha[i] = data[i * 4 + 3];
-    return {url, img, loose: !!file && isLoosePhoto(note.id, file, 'small', ver), alpha, cols, rows, ratio: img.naturalWidth / img.naturalHeight || 1};
+    return {alpha, cols, rows};
+  }
+  // 앱이 그린 그림(SVG 글)을 한 번 칠해 둔 그림으로: 겹치기가 줄마다 다시 읽어도 빠르다.
+  async function painted(svg, cols, rows) {
+    const img = new Image(); img.src = drawingSrc(svg); await img.decode();
+    const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight; c.getContext('2d').drawImage(img, 0, 0);
+    return {url: c.toDataURL(), img: c, loose: false, ...alphaOf(c, cols, rows), ratio: c.width / c.height};
   }
   // 그림을 재어 둔다. 못 받으면 null — 화면을 다시 그릴 때 또 받아 본다.
   function once(key, job) {
@@ -44,13 +58,14 @@ export function createFlats({rt, about, shown = () => {}}) {
     if (!loading.has(key)) loading.set(key, job().then(got => { if (loading.has(key)) ready.set(key, got); return got; }, () => null).finally(() => loading.delete(key)));
     return loading.get(key);
   }
-  const picture = note => once(keyOf(note), async () => { const got = await measure(note, sheetFile(note, 'pic'), 'pic', GRID, GRID); const box = opaqueBox(got.alpha, GRID, got.ratio); const pic = {...got, box, shape: shapeOfAlpha(got.alpha, GRID, box)}; last.set(note.id, pic); return pic; });
+  const picture = note => once(keyOf(note), async () => { const got = note.plain ? await painted(flatTee(note.plain.sleeve, note.plain.css), GRID, GRID) : await measure(note, sheetFile(note, 'pic'), 'pic', GRID, GRID); const box = opaqueBox(got.alpha, GRID, got.ratio); const pic = {...got, box, shape: shapeOfAlpha(got.alpha, GRID, box)}; last.set(note.id, pic); return pic; });
   const worn = (key, note, via) => once(key, async () => { const got = await measure(note, sheetFile(note, via), via, COLS, ROWS); return {...got, box: wornBox(got.alpha, COLS, ROWS)}; });
-  const wornAll = list => Promise.all([worn(bodyKey(list[0].note), list[0].note, 'body'), ...list.map(x => worn(wearKey(x.note), x.note, 'wear'))]);
+  const wornPlain = (note, list) => once(wearKey(note, list), async () => { const at = bodyOf(list), body = await worn(bodyKey(at), at, 'body'), over = rimOf(list), top = over && await worn(wearKey(over), over, 'wear'), got = await painted(wornTee(note.plain.sleeve, note.plain.css, body.alpha, body.cols, body.rows, top ? neckRim(top.alpha, top.cols, top.rows) : null), COLS, ROWS); return {...got, box: wornBox(got.alpha, COLS, ROWS)}; });
+  const wornAll = list => Promise.all([worn(bodyKey(bodyOf(list)), bodyOf(list), 'body'), ...list.map(x => x.note.plain ? wornPlain(x.note, list) : worn(wearKey(x.note), x.note, 'wear'))]);
   // 이 코디를 입은 모습으로 그릴 수 있나: {ok, block(못 하는 까닭)}. ok가 null이면 아직 그림을 다 재지 못함.
   function verdict(list) {
     if (!list.length) return {ok: false, block: null};
-    const body = ready.get(bodyKey(list[0].note)), rows = list.map(({slot, note}) => ({id: note.id, slot, wear: !!sheetFile(note, 'wear'), body: !!sheetFile(note, 'body'), pic: ready.get(wearKey(note))})), block = wornBlock(rows, body);
+    const at = bodyOf(list), body = ready.get(bodyKey(at)), rows = list.map(({slot, note}) => ({id: note.id, slot, wear: hasWear(note), body: !!sheetFile(note.plain ? at : note, 'body'), pic: ready.get(wearKey(note, list))})), block = wornBlock(rows, body);
     return {ok: block ? false : body && rows.every(x => x.pic) ? true : null, block};
   }
   // 이 자리의 [입은 모습]: 둘 다 볼 수 있나(both), 못 하면 까닭(why). tried = 그림을 다 받아 본 뒤인가(그래도 없으면 못 받은 것).
@@ -64,7 +79,7 @@ export function createFlats({rt, about, shown = () => {}}) {
   // 셔츠를 넣어 입을 수 있는 코디면 그 셔츠 id(wardrobe-worn-clip.mjs). 셔츠인지는 자리(셔츠 줄)가 말한다.
   const shirtOf = list => tuckable(list.map(({slot, note}) => ({id: note.id, slot})));
   function fillWorn(el, list, lay) {
-    const body = ready.get(bodyKey(list[0].note)), rows = wornOrder(list).map(x => ({id: x.note.id, slot: x.slot, neck: about(x.note).neck, pic: ready.get(wearKey(x.note))})), on = art.dress(rows, body, lay.tuck ? shirtOf(list) : null), v = wornView(body.box, on.rows.map(x => x.pic.box)); // 보일 자리는 줄인 뒤의 자리로
+    const body = ready.get(bodyKey(bodyOf(list))), rows = wornOrder(list.map(({slot, note}) => { const a = about(note); return {id: note.id, slot: plyOf(slot, a.part), neck: a.neck, pic: ready.get(wearKey(note, list))}; })), on = art.dress(rows, body, lay.tuck ? shirtOf(list) : null), v = wornView(body.box, on.rows.map(x => x.pic.box)); // 보일 자리는 줄인 뒤의 자리로
     const at = {left: -v.x / v.w, top: -v.y / v.h, width: WORN.w / v.w, height: WORN.h / v.h}, part = b => ({x: b.x0 / WORN.w, y: b.y0 / WORN.h, w: (b.x1 - b.x0) / WORN.w, h: (b.y1 - b.y0) / WORN.h});
     // 몸을 고친 조각(목 빈틈 메움 — 몸 바로 위·옷 아래, 얼굴·손 — 옷 위·모자와 소품 아래)은 누르지 않는 따로 칸(lo-g-lift).
     const lift = art => { const g = piece(at, body, part(body.box), '', art); g.className = 'lo-g-lift'; g.style.position = 'absolute'; g.style.pointerEvents = 'none'; return g; };
@@ -88,7 +103,7 @@ export function createFlats({rt, about, shown = () => {}}) {
   // rows(코디 줄) → 그림 요소. place = 이 그림이 놓일 자리 이름. noteOf = 옷 노트 찾기(없거나 잠겼으면 null). on = [입은 모습]을 켰나. lay = 펼친 코디의 씨앗·옮긴 자리(wardrobe-lay-model.mjs cleanLay).
   function flat(place, rows, noteOf, label, on = true, lay = {seed: 0}) {
     const slots = shownSlots(rows.filter(r => noteOf(r.note_id))), list = Object.entries(slots).flatMap(([slot, ids]) => ids.map(id => ({slot, note: noteOf(id)})));
-    const sig = JSON.stringify([on, lay, list.map(({slot, note}) => [slot, note.id, keyOf(note), wearKey(note), bodyKey(note), about(note)])]);
+    const sig = JSON.stringify([on, lay, list.map(({slot, note}) => [slot, note.id, keyOf(note), wearKey(note, list), bodyKey(note), about(note)])]);
     let now = made.get(place);
     if (!now) { const el = document.createElement('div'); el.className = 'lo-flat'; el.setAttribute('role', 'img'); now = {sig: null, el, both: false, why: null}; made.set(place, now); }
     const {el} = now; el.setAttribute('aria-label', label);

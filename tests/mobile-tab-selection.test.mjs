@@ -12,7 +12,7 @@ test('메뉴 창이 열려 있으면 어느 화면에서든 [메뉴]만', () => 
 test('메뉴 창이 닫혀 있으면 지금 화면의 칸 하나', () => {
   // S68-37(명진 11/23): 처음 하단바는 홈·노트·일정·자료실·사진 — 잊지 말기·조직 관리·사업 관리는 [메뉴] 창 화면, 노트는 하단바 [노트] 칸.
   // NAV-파일·읽기합침: 하단바 자료실 자리는 [파일] — 파일·업무 자료(library) 두 화면이 그 칸.
-  const expected = {home: 'home', calendar: 'schedule', tasks: 'schedule', diary: 'life', review: 'life', library: 'files', files: 'files'};
+  const expected = {home: 'home', calendar: 'schedule', tasks: 'schedule', diary: 'life', review: 'note', library: 'files', files: 'files'};
   for (const [view, tab] of Object.entries(expected)) assert.equal(selectedMobileTab({view}), tab, view);
   // MENU125: 기본 구성은 6칸이 모두 하단바 칸이라(사진은 [파일] 칸 안, 읽기는 [노트] 칸 안) [메뉴] 창 화면은 없다.
   assert.equal(selectedMobileTab({view: 'photos'}), 'files', '사진 화면은 [파일] 칸');
@@ -34,7 +34,7 @@ test('NAV-파일·읽기합침: 하위 줄 칸 단추는 칸 이름(data-menu-id
   assert.equal(mobileTabKey(button({dataset: {basketKindNav: 'note', menuId: 'note'}})), 'note');
   assert.equal(mobileTabKey(button({dataset: {view: 'library', menuId: 'files'}})), 'files');
   const layout = {bar: ['home', 'note', 'files'], rest: [], tail: [], hidden: []};
-  for (const view of ['outside', 'recs', 'reading', 'arsenal']) assert.equal(selectedMobileTab({view, layout}), 'note', view);
+  for (const view of ['outside', 'recs', 'reading', 'arsenal', 'review']) assert.equal(selectedMobileTab({view, layout}), 'note', view);
   assert.equal(selectedMobileTab({view: 'library', layout}), 'files');
 });
 const tabs = () => [button({dataset: {view: 'home'}}), button({dataset: {view: 'basket'}}), button({dataset: {view: 'calendar', mobileScheduleTab: ''}}), button({dataset: {view: 'meetings'}}), button({dataset: {view: 'team'}}), button({id: 'mobileMenuTab'})];
@@ -59,8 +59,8 @@ test('하단바를 그릴 때 aria-current는 항상 한 칸이고 기기에 남
 test('일정 칸은 달력·할 일·일기 어디서든(HOME-업무일지홈: 업무일지는 홈) 그 칸으로 읽힌다', () => {
   globalThis.window = {KPTUMobileMenu: {isOpen: () => false}};
   const list = tabs();
-  // LIFE-하루기록: 하루 기록·돌아보기는 [생활]이 없는 하단바에서만 [일정] 칸이다.
+  // LIFE-하루기록: 하루 기록은 [생활]이 없는 하단바에서만 [일정] 칸이다.
   globalThis.window.KPTUMenuLayout = {current: () => null, phone: () => ({bar: ['home', 'note', 'calendar', 'files', 'team']})};
-  for (const view of ['calendar', 'tasks', 'diary', 'review']) { list[2].dataset.view = view; paintMobileTabs(root(list), {view}); assert.deepEqual(current(list), ['schedule']); }
+  for (const view of ['calendar', 'tasks', 'diary']) { list[2].dataset.view = view; paintMobileTabs(root(list), {view}); assert.deepEqual(current(list), ['schedule']); }
   delete globalThis.window;
 });

@@ -65,8 +65,8 @@ test('play 판 매니페스트는 정한 권한만 빼고, github 판(main)은 �
   // HLTH-걷기: 걷기 구성 요소(권한 설명 화면 두 입구·앱 보기 두 패키지)는 main에 있고 play 판에서 지운다.
   const parts = [...playManifest.matchAll(/<(activity|activity-alias|package) android:name="([^"]+)" tools:node="remove" \/>/g)].map(m => `${m[1]}:${m[2]}`).sort();
   assert.deepEqual(parts, ['activity-alias:ViewPermissionUsageActivity', 'activity:.HealthRationaleActivity',
-    'package:com.google.android.apps.healthdata', 'package:com.sec.android.app.shealth']);
-  for (const name of ['.HealthRationaleActivity', 'ViewPermissionUsageActivity', 'com.google.android.apps.healthdata', 'com.sec.android.app.shealth']) {
+    'package:com.garmin.android.apps.connectmobile', 'package:com.google.android.apps.healthdata', 'package:com.sec.android.app.shealth']);
+  for (const name of ['.HealthRationaleActivity', 'ViewPermissionUsageActivity', 'com.google.android.apps.healthdata', 'com.sec.android.app.shealth', 'com.garmin.android.apps.connectmobile']) {
     assert.match(mainManifest, new RegExp(`android:name="${name.replaceAll('.', '\\.')}"`));
   }
   // 알림·인터넷은 두 판 모두 남긴다(플레이 신고 대상 아님).

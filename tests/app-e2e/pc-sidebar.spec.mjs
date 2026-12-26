@@ -112,7 +112,8 @@ test('PC 1280: [일정] 아래 [달력]·[할 일], 상위는 달력, 현재 화
  const hb=await head.boundingBox(),first=await sub.getByRole('link').first().boundingBox();
  expect(first.y).toBeGreaterThan(hb.y);expect(first.x).toBeGreaterThan(hb.x);
  // 따로 있던 줄은 없다(사이드바 전체에서 화면마다 줄 하나).
- for(const view of ['tasks','diary','review'])await expect(nav(page).locator(`[data-view="${view}"]`)).toHaveCount(1);
+ for(const view of ['tasks','diary'])await expect(nav(page).locator(`[data-view="${view}"]`)).toHaveCount(1);
+ await expect(nav(page).locator('[data-view="review"]')).toHaveCount(0); // P11: 돌아보기는 왼쪽 줄이 아니라 읽을 거리 고르기
  await expect(nav(page).locator('[data-view="journal"]')).toHaveCount(0);
  await expect(nav(page).locator('.nav-btn[data-view="tasks"],.nav-btn[data-view="diary"]')).toHaveCount(0);
  // 상위 [일정] → 달력, [달력] 줄이 고른 표시.

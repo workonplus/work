@@ -10,6 +10,7 @@
 // - 생활은 운영자 기능이다. 허용 확인은 DB 도구가 한다(NOT_ALLOWED) — 이 파일은 그 답을 그대로 알린다.
 // - 로그를 남기지 않는다(본문·이름·파일 이름 없음). AI를 부르지 않는다.
 import { parseHabit } from '../commands.mjs';
+import { openPath } from '../open-path.mjs';
 import { parseMealPaste, pasteTotalDiff, parseDuration, exifTakenAt } from '../life-app-copies.mjs';
 
 // 시험·합치기 전 자리: files.mjs(7-browse 갈래)가 아직 없으면 식물 사진은 '준비 중'으로 답한다.
@@ -116,7 +117,7 @@ function habitValue(p, track, hour) {
 }
 
 // ---------- 습관 적기 ----------
-const habitUrl = ctx => ctx.appUrl('?view=habits');
+const habitUrl = ctx => ctx.appUrl(openPath('habit'));
 
 async function writeHabit(ctx, job) {
   // job = { track, name, day, mode, value, say, extra, base?, count? }
@@ -222,7 +223,7 @@ async function weekCommand(ctx) {
 }
 
 // ---------- 식물 ----------
-const plantUrl = ctx => ctx.appUrl('?view=plants');
+const plantUrl = (ctx, note = null) => ctx.appUrl(openPath('plant', note));
 const plantName = p => tidy(p?.title) || '이름 없는 식물';
 // 고르기 전에 들고 있는 것: 파일 번호와 종류만(이름·크기·바이트 없음). 설명 글은 코멘트로 쓸 앞부분만.
 export function holdFiles(files, caption, at) {
@@ -312,15 +313,15 @@ async function plantPick(ctx, data) {
     saved.push(`${md(g.day)} ${g.photos.length}장${d.action === 'none' ? '(이미 있음)' : ''}`);
     if (d.action !== 'none') last.rec = d;
   }
-  if (!saved.length) return { text: `사진은 식물 노트에 붙였지만 기록에 넣지 못했어요. ${failLine(fails)} 앱에서 확인해 주세요.`, buttons: [[{ label: '앱에서 열기', url: plantUrl(ctx) }]] };
+  if (!saved.length) return { text: `사진은 식물 노트에 붙였지만 기록에 넣지 못했어요. ${failLine(fails)} 앱에서 확인해 주세요.`, buttons: [[{ label: '앱에서 열기', url: plantUrl(ctx, data.note) }]] };
   const lines = [`식물 기록에 넣었어요 · ${data.n}`, saved.join(' · ')];
   if (unknown) lines.push(`찍은 날을 알 수 없는 ${unknown}장은 보낸 날(${md(sentDay)})로 넣었어요. '파일로 보내기'로 보내면 찍은 날이 남아요.`);
   if (fails.length) lines.push(`${total}장 가운데 ${done.length}장 올림. ${failLine(fails)}`);
   const one = groups.length === 1 && saved.length === 1 && last.rec?.fresh;
   if (!one && last.rec) lines.push('되돌리려면 앱에서 고쳐 주세요.');
   const reply = { text: lines.join('\n') };
-  if (one) reply.record = { kind: 'plant_record', id: last.rec.id, version: last.rec.version, title: data.n, url: plantUrl(ctx), undo: { tool: 'tgb_undo', args: { kind: 'plant_record', id: last.rec.id, version: last.rec.version } } };
-  else reply.buttons = [[{ label: '앱에서 열기', url: plantUrl(ctx) }]];
+  if (one) reply.record = { kind: 'plant_record', id: last.rec.id, version: last.rec.version, title: data.n, url: plantUrl(ctx, data.note), undo: { tool: 'tgb_undo', args: { kind: 'plant_record', id: last.rec.id, version: last.rec.version } } };
+  else reply.buttons = [[{ label: '앱에서 열기', url: plantUrl(ctx, data.note) }]];
   return reply;
 }
 function failLine(codes) {
@@ -347,11 +348,11 @@ async function plantNameGiven(ctx, data) {
   if (d.reason === 'no_seen') return { text: "'길에서 본 식물' 칸이 아직 없어요. 앱의 생활 › 식물에서 길에서 본 식물을 한 번 넣은 뒤 다시 보내 주세요. 사진은 저장하지 않았어요.", buttons: [[{ label: '앱에서 열기', url: plantUrl(ctx) }]] };
   if (d.action !== 'create' || !d.id) return { text: failText('UNKNOWN') };
   const made = { text: `새 식물을 만들었어요 · ${title}${data.seen ? ' (길에서 본 식물)' : ''}`,
-    record: { kind: 'note', id: d.id, version: d.version, title, url: plantUrl(ctx), undo: { tool: 'tgb_undo', args: { kind: 'note', id: d.id, version: d.version } } } };
+    record: { kind: 'note', id: d.id, version: d.version, title, url: plantUrl(ctx, d.id), undo: { tool: 'tgb_undo', args: { kind: 'note', id: d.id, version: d.version } } } };
   if (!(data.files || []).length) return made;
   const photo = await plantPick(ctx, { files: data.files, memo: data.memo, at: data.at, note: d.id, v: d.version, n: [...title].slice(0, 40).join('') });
   // 사진까지 넣었으면 새 식물 되돌리기는 붙이지 않는다(사진·기록이 딸려 있어 앱에서 정리한다).
-  return [{ text: made.text, buttons: [[{ label: '앱에서 열기', url: plantUrl(ctx) }]] }, photo];
+  return [{ text: made.text, buttons: [[{ label: '앱에서 열기', url: plantUrl(ctx, d.id) }]] }, photo];
 }
 
 // ---------- 동작 ----------

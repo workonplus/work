@@ -204,6 +204,7 @@ for(const width of [1280,412])for(const r of SCREEN_ROWS)test(`${width} ${r.name
   const field=r.field(page);await field.fill(WRITTEN);
   await refresh(page);await page.waitForTimeout(300);await expect(field).toHaveValue(WRITTEN);
   await clickView(page,'calendar');await clickView(page,r.view);await expect(field).toBeVisible();await expect(field).toHaveValue(WRITTEN);
-  await page.evaluate(()=>{history.back()});await expect.poll(()=>page.evaluate(()=>window.KPTURouter.current)).not.toBe(r.view);
+  // STAB(#4131과 같은 까닭): 뒤로가기가 끝나는 때와 겹친 evaluate를 CI 브라우저가 'Execution context was destroyed'로 끊는다(문서는 그대로). 끊겨도 다시 묻는 waitForFunction으로 기다린다.
+  await page.evaluate(()=>{history.back()});await page.waitForFunction(view=>window.KPTURouter.current!==view,r.view);
   await clickView(page,r.view);await expect(field).toBeVisible();await expect(field).toHaveValue(WRITTEN);expect(asked).toEqual([]);
 });

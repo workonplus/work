@@ -21,8 +21,12 @@
 | `meeting`·`report` | meetings·reports | 기록 번호 | 봇·웹 주소 |
 | `folder` | library | 기록 번호 | 봇, 웹 주소 |
 | `date` | calendar | 실제 달·날 범위의 YYYY-MM-DD | 봇, 웹 주소 |
+| `rec` | team·meetings·reports·reading·plants·library | 기록 번호(그 화면에 있는 기록 하나) | 봇 |
+| `task` | tasks | 글자·숫자·`_.-` 80자까지 | 봇, 웹 주소 |
+| `event` | calendar | 글자·숫자·`_.-` 80자까지 | 봇 |
+| `day` | home | YYYY-MM-DD | 봇, 웹 주소 |
 
-- 기록 칸은 하나만. 모르는 이름은 버린다(그 화면은 연다). 아는 칸이 겹치거나 모양·화면이 다르면 앱을 새로 켤 때는 첫 화면, 화면이 이미 떠 있으면 아무것도 열지 않는다(보던 화면·쓰던 글 그대로, `ShellRules.linkTarget`).
+- 기록 칸은 하나만. 다만 `rec`은 `org`나 `folder`와, `event`는 `date`와 함께 올 수 있다(뒤의 것은 그 기록이 든 자리). 모르는 이름은 버린다(그 화면은 연다). 아는 칸이 겹치거나 모양·화면이 다르면 앱을 새로 켤 때는 첫 화면, 화면이 이미 떠 있으면 아무것도 열지 않는다(보던 화면·쓰던 글 그대로, `ShellRules.linkTarget`).
 - 로그인·연결 값(`handoff`·`google`·`reason`·`code`·`state`·`access_token`·`gfin` 등, `#` 뒤 포함)이 하나라도 있으면 앱은 그 값을 읽지도 열지도 않는다. 로그인 복귀는 지금처럼 `kptuwork://auth`뿐이다.
 - **그런 주소는 첫 화면이 아니라 브라우저 탭으로 돌려보낸다.** 구글 캘린더·드라이브 연결은 `https://workonplus.com/work/app/?view=calendar&google=…&native=android#gfin=…`로 돌아와 그 브라우저 화면이 `kptuwork://auth`로 앱에 넘긴다(`calendar-return-bridge.js`). 폰 브라우저의 로그인(`?code=…`)도 같은 경로다. 앱이 가로채 버리면 연결·로그인이 끝나지 않는다. 같은 주소는 10초 안에는 한 번만 돌려보내고(`LinkGate.mayReturn`, `RETURN_MS`), 그 안에 다시 오면 맞지 않는 주소로 다룬다(새로 켠 앱은 첫 화면, 떠 있으면 그대로). 10초가 지나면 기억을 지워, 나중에 다시 하는 연결·로그인 복귀는 또 돌려보낸다.
 - 앱이 우리 주소를 탭으로 열 때는 브라우저를 정해 준다(정하지 않으면 앱이 자기에게 다시 보낸다).
@@ -31,7 +35,7 @@
 
 | 상태 | 동작 |
 | --- | --- |
-| 앱이 꺼져 있음 | 다시 지은 주소로 웹을 연다. 사업 보고(`meeting`)는 웹이 주소에서 읽지 않아 `phone-reopen.js`가 연다 |
+| 앱이 꺼져 있음 | 다시 지은 주소로 웹을 연다. `meeting`·`rec`·`event`는 화면이 주소에서 읽지 않아 `phone-reopen.js`의 `openStartAddress`가 연다(웹 브라우저도 같음) |
 | 떠 있음 | 알림과 같은 길 `openInPlace` → `KPTUAppNav.open`. 기록은 `phone-link-open.js`가 검색·연결 줄과 같은 라우터 길로 연다. 쓰던 글이 있으면 먼저 묻는다 |
 | 로그아웃 | 누른 주소를 10분 기억했다가 로그인 복귀(`handoff`) 때 그 자리로 연다 |
 | 잠금 화면 | 새로 켠 때는 PIN 뒤 원래 주소. 떠 있던 때는 PIN을 풀고 쓰던 화면으로 돌아온 뒤 연다(쓰던 글 물음을 거친다) |

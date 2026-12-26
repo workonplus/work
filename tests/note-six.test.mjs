@@ -31,7 +31,7 @@ test('저장한 글 화면에는 옛 [밑줄]·[메모] 보기가 없다(모아 
 
 test('아래 막대는 폰 노트 화면에도 서고, 머리 전환(.nv-switch)은 아래에 붙지 않는다', () => {
   const css = read('app/ui-standard.css');
-  assert.match(css, /#outsideView,#recsView,#arsenalView,#readingView,#basketView\):not\(\.hidden\) \.rd-bar/);
+  assert.match(css, /#outsideView,#recsView,#arsenalView,#readingView,#reviewView,#basketView\):not\(\.hidden\) \.rd-bar/);
   assert.doesNotMatch(css, /:is\([^)]*\.nv-switch,\.orgbiz-tabs,\.rd-bar,\.menu-sub-tabs-dock\):not\(\[hidden\]\)\{/, '.nv-switch는 아래 고정 줄 목록에 없다');
   const bar = read('app/read-bar.js');
   assert.match(bar, /basket: 'basketView'/);

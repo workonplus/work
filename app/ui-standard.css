@@ -933,11 +933,11 @@
      (menu-sub-tabs.js, menu-model.mjs subDock 'bottom' → .menu-sub-tabs-dock)도 같은 전환 줄(아래 가운데)이다 — 칸 맨 위 탭 줄은 없다. 화면 머리 줄에 같이 서던 단추는 앱 머리 줄 제목 오른쪽.
      목록 끝 여백은 아래 #filesView·#libraryView 규칙이 --kptu-switch-dock 몫을 비운다. 화면 이름을 늘어놓지 않는다 — 이 줄이 선 화면이면 모두([생활] 포함) 같은 몫. */
   html:has(:where(#appView .view-panel:not(.hidden) > .menu-sub-tabs-dock:not([hidden]))){ --kptu-switch-dock:var(--kptu-touch-target,44px); }
-  /* RTB2(2026-12-10 사용자 결정, 요청 3992 "D안 + 고르기는 C안처럼 제목에서"): [읽기] 칸 화면(읽을 거리·추천·아스날·저장한 글)의 아래 막대
+  /* RTB2(2026-12-10 사용자 결정, 요청 3992 "D안 + 고르기는 C안처럼 제목에서"): [읽기] 칸 화면(읽을 거리·추천·아스날·돌아보기·저장한 글)의 아래 막대
      [읽을 거리 · 저장한 글 · 밑줄 · 메모](read-bar.js .rd-bar)도 같은 전환 줄(아래 가운데) — 맨 위 하위 탭 줄은 없다. 글을 연 폰 화면(저장한 글 목록 숨김·
      읽을 거리 좁은 폰 상세)에는 없다 — 그 숨김과 이 값 0은 같은 조건으로 그 화면 CSS가 함께 둔다(reading.css·now.css, :has 안에 :has를 넣을 수 없어서).
      옛 저장한 글 [안 읽음|전체|밑줄|메모](.rd-switch)는 목록 맨 위 거르기 줄로 올라갔다. */
-  html:has(:where(#appView :is(#outsideView,#recsView,#arsenalView,#readingView,#basketView):not(.hidden) .rd-bar)){ --kptu-switch-dock:var(--kptu-touch-target,44px); }
+  html:has(:where(#appView :is(#outsideView,#recsView,#arsenalView,#readingView,#reviewView,#basketView):not(.hidden) .rd-bar)){ --kptu-switch-dock:var(--kptu-touch-target,44px); }
   /* LIB-위쪽한줄: 자료실은 아래 알약이 없어 --kptu-switch-dock을 쓰지 않는다. S70-54: 앱 머리 '자료실'에 찾기 돋보기·[+]·⋯(맨 위 칸 하나로), 화면 첫 줄은 고르기 둘. */
   /* UI-보기탭드롭다운(11/10): 사업 보고 보기는 위 줄 고르기 상자 [목록 ▾]라 아래 전환 줄이 없다(--kptu-switch-dock 쓰지 않음).
      S70-57: 앱 머리 '사업 관리'에 찾기 돋보기(맨 위 칸 하나로) — 화면 첫 줄의 아이콘·제목은 없앴고 첫 줄은 고르기·[녹음][+][⋯]. */
@@ -960,13 +960,13 @@
   #appView :is(.orgbiz-tabs,.rd-bar,.menu-sub-tabs-dock):not([hidden])::before{
     content:""; position:absolute; z-index:-1; left:-100vmax; right:-100vmax; top:0; bottom:0;
   }
-  /* LIFE-하루기록(요청 5219번): [생활] 하위 줄은 여덟 칸이라 좁은 폰에서 옆으로 밀린다(이름은 자르지도 두 줄로도 만들지 않음). 줄이 화면 폭을 다 써 옆 판(::before)이 필요 없고,
+  /* LIFE-하루기록(요청 5219번): [생활] 하위 줄은 일곱 칸이라 좁은 폰에서 옆으로 밀린다(이름은 자르지도 두 줄로도 만들지 않음). 줄이 화면 폭을 다 써 옆 판(::before)이 필요 없고,
      양끝 빈자리는 테두리로 둔다 — 밀리는 칸이 그 아래로 지나가지 않아 하루 기록 [+](줄 오른쪽 끝)와 겹치지 않는다. 다 들어가면 가운데. */
   #appView .menu-sub-tabs-dock[data-menu-sub-tabs="life"]:not([hidden]){ width:100%; max-width:none; overflow-x:auto; overflow-y:hidden; border:0 solid var(--kptu-surface); border-inline-width:var(--kptu-space-3); }
   #appView .menu-sub-tabs-dock[data-menu-sub-tabs="life"]:not([hidden])::before{ content:none; }
   #appView .menu-sub-tabs-dock[data-menu-sub-tabs="life"] > :first-child{ margin-left:auto; }
   #appView .menu-sub-tabs-dock[data-menu-sub-tabs="life"] > :last-child{ margin-right:auto; }
-  #appView :is(#diaryView,#reviewView):has(> [data-menu-sub-tabs="life"]){ box-sizing:border-box; min-height:70dvh; } /* 빈 칸도 어디서나 좌우로 밀 수 있게([생활] 다른 칸과 같음, life.css) */
+  #appView #diaryView:has(> [data-menu-sub-tabs="life"]){ box-sizing:border-box; min-height:70dvh; } /* 빈 칸도 어디서나 좌우로 밀 수 있게([생활] 다른 칸과 같음, life.css) */
   @media(max-width:599px){ #appView #diaryView > .menu-sub-tabs-dock[data-menu-sub-tabs="life"]:not([hidden]){ border-right-width:calc(var(--kptu-space-3) + var(--ds-compact-height) + var(--kptu-space-2)); } }
   /* UI-폴드보기탭가운데(S68-44, 명진 11/23 11:43): 펼친 폴드(600~760px, 폰 틀 — 공용 판정 screen-width.mjs)도 접은 폰과 같이 이 줄 하나로 아래 가운데.
      예전 노트만 오른쪽 아래(FILES-폴드나무목록 S51-18)였던 예외 규칙은 지웠다. 일정·노트·조직 관리 전환 줄이 모두 이 규칙 하나를 따른다. PC 틀(761px~)은 위 그대로. */

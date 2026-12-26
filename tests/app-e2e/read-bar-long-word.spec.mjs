@@ -97,8 +97,8 @@ test('폰(기기 흉내): 띄어쓰기 없는 긴 글자가 있는 밑줄·메�
     await expect(page.locator('#readingView .rd-row')).toHaveCount(6);
     await barsOnScreen(page, '저장한 글');
 
-    await barItem(page, 'feed').tap();
-    await expect.poll(() => page.evaluate(() => window.KPTURouter?.current)).toBe('outside');
+    await barItem(page, 'feed').tap(); // P10: 막대로 들어오면 추천
+    await expect.poll(() => page.evaluate(() => window.KPTURouter?.current)).toBe('recs');
     await barsOnScreen(page, '읽을 거리');
   }
   expect(errors).toEqual([]);

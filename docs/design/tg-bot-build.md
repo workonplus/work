@@ -50,10 +50,11 @@ export const feature = Object.freeze({
   id: 'browse',
   commands: { '폴더': { help: '폴더 목록 보기', run: async (ctx, cmd) => reply } },
   actions:  { 'browse.open': async (ctx, data) => reply },
+  answers:  { 'browse.open': (cmd, data) => true }, // 없어도 됨. 그 동작이 다음 글을 기다릴 때, 명령 이름과 같은 낱말 하나가 답인지
 });
 ```
 
-- `cmd` = `{ name, title, body, raw, messageId, replyTo, forwarded, files, date }`. `name`은 별칭을 푼 표준 이름. `files` = `[{ fileId, name, mime, size, kind: 'photo'|'document' }]`, `forwarded` = `{ from, at } | null`.
+- `cmd` = `{ name, title, body, raw, messageId, replyTo, forwarded, files, date }`. `name`은 별칭을 푼 표준 이름. `files` = `[{ fileId, name, mime, size, kind: 'photo'|'document' }]`, `forwarded` = `{ from, at } | null`. 전달된 글에만 `links` = 글·사진 설명·미리보기에서 뽑은 주소 목록(http·https만, 20개·2,000자까지 — 저장할 때 `news-url.ts`로 다시 검사).
 - `reply` = `{ text, buttons?, edit?, expect?, record?, document? }`
   - `buttons`: 줄의 배열. 한 칸은 `{ label, action, data }` 또는 `{ label, url }`. core가 한 번 쓰는 열쇠로 바꾼다.
   - `edit: true`: 새 글 대신 누른 메시지를 바꾼다. 목록 넘기기가 쓴다. 이때 단추는 여러 번 쓸 수 있게 `reuse: true`를 칸에 적는다.
