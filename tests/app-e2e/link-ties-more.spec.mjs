@@ -3,7 +3,10 @@ import {test,expect} from '@playwright/test';
 import {linkFixture,highlight,memo,openNotes,openNote,onNote,detailOf,linksOf,pick,N1,N2,NL,O,R1,R2,UP,D1,H1,U,SB} from './helpers/record-links-fixture.mjs';
 
 const E1='evgasang0001',E2='evgasang0002',M1=U(8,501);
-const day=new Date(Date.now()+3*86400000).toISOString().slice(0,10);
+// 화면 시계를 이때(2026-10-06 화 10:00 KST)로 굳히고 '오늘'도 여기서 센다 — 실제 날짜를 쓰면 시험 도중 자정(KST·UTC)을 넘길 때 자료의 오늘과 화면의 오늘이 갈린다.
+const PAGE_NOW='2026-10-06T01:00:00Z';
+test.beforeEach(async({page})=>{await page.clock.setFixedTime(new Date(PAGE_NOW))});
+const day=new Date(Date.parse(PAGE_NOW)+3*86400000).toISOString().slice(0,10);
 const event=(id,title,over={})=>({id,calendarId:'primary',title,start:`${day}T10:00:00+09:00`,end:`${day}T11:00:00+09:00`,allDay:false,recurring:false,files:[],...over});
 const record=page=>page.locator('#kptuRecordSheet');
 const report=page=>page.locator('#meetingRoundDetailModal');

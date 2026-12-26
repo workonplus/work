@@ -1891,12 +1891,12 @@ root.addEventListener('keydown', event => {
 root.addEventListener('change', event => {
   const t = event.target;
   if (!t.matches?.('[data-journal-exec-field]') || t.dataset.wceCell !== undefined) return;
-  void commitExecCell(t.dataset.journalExecId, t.dataset.journalExecField, t.value, execWhere(t));
+  void commitExecCell(t.dataset.journalExecKey, t.dataset.journalExecField, t.value, execWhere(t));
 });
 root.addEventListener('wce-commit', event => {
   const t = event.target;
   if (!t.matches?.('[data-journal-exec-field]')) return;
-  void commitExecCell(t.dataset.journalExecId, t.dataset.journalExecField, event.detail.value, execWhere(t));
+  void commitExecCell(t.dataset.journalExecKey, t.dataset.journalExecField, event.detail.value, execWhere(t));
 });
 
 // WEEKLY-임원요청정리 ---- 1. 요청사항 › 1) 임원 배정 요청: rows saved with the week (weekly-exec-requests.js).
@@ -1910,7 +1910,7 @@ const EXEC_ONLY = {refreshBox:false, only:'ask'};
 // [+ 추가]: 빈 새 줄을 표 끝에 그린다(날짜와 내용을 쓰면 저장). 고치기 창은 없다 — 칸을 눌러서 고친다.
 function openExecEdit(id, where = 'weekly') {
   if (execUi.saving || !execRead() || id !== 'new') return;
-  execUi = {...freshExec(), editing:'new', draft:{day:'', until:'', time:'', what:'', place:'', who:''}, where};
+  execUi = {...freshExec(), editing:'new', draft:{id:W.newId(), day:'', until:'', time:'', what:'', place:'', who:''}, where};
   renderWeekly_(EXEC_ONLY);
   execPlace().querySelector('[data-journal-exec-id="new"][data-journal-exec-field="what"]')?.focus();
 }
@@ -1928,46 +1928,13 @@ async function writeExec(change, {carry = false} = {}) {
   materials.execRequests = {status:'ok', items:{missing:false, row:result.row}};
   return result;
 }
-// 칸 저장은 한 번에 하나씩 차례로(앞 저장이 도는 동안 떠난 칸의 글도 버리지 않음).
-let execRunner = null;
-const execRun = fn => (execRunner ??= W.serial())(fn); // 키트(W)는 [주간 정리]를 열 때 불러오므로 처음 쓸 때 만든다
-const EXEC_FIELD_NAMES = {day:'날짜', what:'내용', who:'참석 요청'};
-// 칸 하나가 바뀜: 줄(없으면 새 줄 초안)에 그 칸의 값을 얹어 저장한다. 새 줄은 날짜와 내용이 갖춰지면 저장, 그 전에는 초안에만 둔다.
+// 칸 하나가 바뀜 → 그 줄에 얹어 차례로 저장(weekly-exec-cell.js). 상태(execUi)와 그리기는 여기, 저장 순서·칸 얹기는 그 모듈. 키트(W)는 [주간 정리]를 열 때 불러오므로 처음 쓸 때 만든다.
+let execCells = null;
 function commitExecCell(id, field, value, where) {
-  return execRun(async () => {
-    if (!execRead()) return;
-    const isNew = id === 'new', before = isNew ? null : execRows().find(row => row.id === id) ?? null;
-    if (!isNew && !before) return;
-    const base = isNew ? {...execUi.draft} : {day:before.day, until:before.until || '', time:before.time, what:before.what, place:before.place, who:before.who};
-    const draft = {...base};
-    if (field === 'day') { draft.day = value; if (draft.until && draft.until <= draft.day) draft.until = ''; }
-    else if (field === 'until') draft.until = value;
-    else if (field === 'who') draft.who = value;
-    else if (field === 'what') { const f = W.splitWhat(value); draft.time = f.time; draft.what = f.what; draft.place = f.place; }
-    let item;
-    try {
-      // FORM-시간숫자: 시간 칸은 '' | HH:MM | 종일. 고치지 않은 옛 글(지난주에서 가져온 '10:00~12:00' 등)은 그대로 둔다.
-      const raw = String(draft.time ?? '').trim(), time = W.cellTime(raw, {allDay:true});
-      if (time === null && raw !== (before?.time ?? '')) throw Object.assign(new Error(W.TIME_HINT), {code:'invalid', field:'time'});
-      if (isNew && (!draft.day || !String(draft.what ?? '').trim())) { execUi.draft = draft; execUi.status = field === 'day' || field === 'what' ? '날짜와 내용을 쓰면 저장돼요.' : ''; execUi.error = false; renderWeekly_(EXEC_ONLY); return; }
-      item = W.cleanItem({...draft, time:time ?? raw}, {id:isNew ? undefined : id});
-    } catch (error) { execUi.status = error.message; execUi.error = true; execUi.invalid = error.field || ''; if (isNew) execUi.draft = draft; renderWeekly_(EXEC_ONLY); return; }
-    execUi.where = where || execUi.where; execUi.saving = true; execUi.status = '저장하는 중…'; execUi.error = false; renderWeekly_(EXEC_ONLY);
-    try {
-      // An edited row is the owner's own now: the '지난주에서' mark goes.
-      const result = await writeExec(list => (isNew ? [...list, item] : list.some(row => row.id === id) ? list.map(row => (row.id === id ? item : row)) : [...list, item]));
-      if (result.stale) return;
-      const wasNew = isNew; execUi = {...freshExec(), status:wasNew ? '요청 줄을 더했어요.' : '', where:execUi.where}; renderWeekly_({only:'ask'});
-      // 지난주에서 가져온 줄을 고치면 그 제안을 '고쳐서 넣음'(kind carried edit), 내 줄이면 줄 고침(fix), 새 줄은 손으로 더함(add).
-      void recordExecPick(before?.carried ? {kind:'carried', act:'edit', text:execLine(item), before:execLine(before)} : before ? {act:'fix', text:execLine(item), before:execLine(before)} : {act:'add', text:execLine(item)});
-      if (before) W.offerCellUndo('요청 줄 수정', async () => {
-        const back = await writeExec(list => list.map(row => (row.id === id ? before : row)));
-        if (!back.stale) renderWeekly_({only:'ask'});
-      });
-    } catch (error) {
-      execUi.saving = false; execUi.status = execError(error); execUi.error = true; renderWeekly_(EXEC_ONLY);
-    }
-  });
+  execCells ??= W.createExecCells({rt, ui:() => execUi, setUi:next => { execUi = {...freshExec(), ...next}; }, week:() => start, scope:() => owner, scopeNow:() => ownerScope(rt),
+    readable:() => !!execRead(), rows:execRows, write:writeExec, render:() => renderWeekly_(EXEC_ONLY), renderSaved:() => renderWeekly_({only:'ask'}), reload:() => void loadGroup('execRequests'),
+    record:pick => void recordExecPick(pick), lineOf:execLine, errorText:execError, notify});
+  return execCells.commit(id, field, value, where);
 }
 // WEEKLY-한흐름확정 ⑤ 남은 부분: 1) 요청 줄 동작도 그 주 동작 기록(draft.picks, 칸 'requests:ask')에 남긴다 — 요청 줄은 따로 칸(items)이라
 // 줄 저장이 끝난 뒤 같은 행의 임시저장에 한 번 더 쓴다(덤: 실패해도 요청 줄 저장은 그대로, 화면에 아무것도 띄우지 않음). 글은 로그에 쓰지 않는다.
@@ -2089,7 +2056,7 @@ root.addEventListener('click', event => {
   if (button.matches('[data-journal-weekly-event]')) { void openOriginal({type:'event', id:button.dataset.journalWeeklyEvent, calendarId:button.dataset.journalWeeklyCalendar || 'primary'}, button); return; }
   if (button.matches('[data-journal-weekly-task]')) { void openOriginal({type:'task', id:button.dataset.journalWeeklyTask}, button); return; }
   // WEEKLY-환류전칸 ⑤: 5. 주요 일정 줄 ⋯ [고치기]·[빼기]·[다시 넣기] — 값은 한글 파일 칸 고치기와 같은 임시저장(journal-hwpx.js 가 씀).
-  if (button.matches('[data-journal-schedule-fix]')) { hwpx?.schedule(button.dataset.journalScheduleFix, 'fix'); return; }
+  if (button.matches('[data-journal-schedule-fix]')) { const key = button.dataset.journalScheduleFix, week = start, wait = W.hqSettled?.(), open = () => { if (week === start) hwpx?.schedule(key, 'fix'); }; if (wait) void wait.then(open); else open(); return; }
   if (button.matches('[data-journal-schedule-drop]')) { hwpx?.schedule(button.dataset.journalScheduleDrop, 'drop'); return; }
   if (button.matches('[data-journal-schedule-put]')) { hwpx?.schedule(button.dataset.journalSchedulePut, 'put'); return; }
   // S52-31 WEEKLY-주요일정제자리고치기: 줄 ⋯ [이번 주만 원래대로]·열린 줄 [저장]·[취소]·제목 줄 [AI로 다듬기].

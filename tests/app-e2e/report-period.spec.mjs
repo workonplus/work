@@ -15,11 +15,14 @@ const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 const ID = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const M1 = ID(901), M2 = ID(902), M3 = ID(903), M4 = ID(904), M5 = ID(905);
+// 화면 시계를 이때(2026-10-06 화 10:00 KST)로 굳히고 '오늘'도 여기서 센다 — 실제 날짜를 쓰면 시험 도중 자정(KST·UTC)을 넘길 때 자료의 오늘과 화면의 오늘이 갈린다.
+const PAGE_NOW = '2026-10-06T01:00:00Z';
+test.beforeEach(async ({page}) => { await page.clock.setFixedTime(new Date(PAGE_NOW)); });
 const now = () => new Date().toISOString();
 const seoulKey = d => new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Seoul'}).format(d);
 
 function makeState() {
-  const at = new Date(Date.now()), today = at.toISOString();
+  const at = new Date(PAGE_NOW), today = at.toISOString();
   const [y, mo] = seoulKey(at).split('-').map(Number);
   const meeting = (id, title, kind, when) => ({id, workspace_id: 'workspace-1', title, series_name: title, round_no: null, meeting_at: when, activity_kind: kind, created_by: 'user-1', notes: '', decisions: '', transcript_text: '원문'});
   const doc = (n, mid, name = `s${n}.jpg`) => ({id: ID(n), workspace_id: 'workspace-1', project_id: null, title: '사진 ' + n, file_name: name, mime_type: 'image/jpeg', category: '회의', tags: [], meeting_id: mid, file_id: 'drive-' + n, created_at: `2026-10-0${n % 9 + 1}T00:00:00Z`, document_date: '2026-10-20'});
@@ -31,7 +34,7 @@ function makeState() {
     user: {id: 'user-1', email: 'owner@example.org', user_metadata: {display_name: '관리자'}},
     workspace: {id: 'workspace-1', slug: 'team', name: '웹2'},
     meetings: [meeting(M1, '○○ 대표자 회의', 'meeting', today), meeting(M2, '□□ 실무 회의', 'meeting', today), meeting(M3, '△△ 점검 회의', 'meeting', today),
-      meeting(M4, '지난 회의', 'meeting', new Date(Date.now() - 40 * 86400000).toISOString()), meeting(M5, '◇◇ 결의대회', 'struggle', today)]
+      meeting(M4, '지난 회의', 'meeting', new Date(Date.parse(PAGE_NOW) - 40 * 86400000).toISOString()), meeting(M5, '◇◇ 결의대회', 'struggle', today)]
   };
 }
 
@@ -85,7 +88,7 @@ const period = page => page.locator('#reportPeriodPick [data-report-period]');
 // BIZ-위쪽정돈(11/09): 건수는 › 뒤로 나가 label 옆 .report-week-count로 갔으므로 이 시험의 '라벨'은 주 줄 전체(‹ 날짜 › · n건)다.
 const label = page => page.locator('#reportCount');
 const kindNamesIn = page => page.locator('#meetingList .mcol-kinds .mcol-name, #meetingList .meeting-list-title h3');
-const daysAgo = n => seoulKey(new Date(Date.now() - n * 86400000));
+const daysAgo = n => seoulKey(new Date(Date.parse(PAGE_NOW) - n * 86400000));
 
 for (const width of [1440, 390]) test(`${width}: 기간 — 기본은 이번 주(주간 보고 상자 ‹ ›), 전체 기간은 ‹ › 없이 첫 줄 'n건'`, async ({page}) => {
   const state = makeState();

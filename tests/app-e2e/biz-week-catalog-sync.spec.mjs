@@ -8,8 +8,11 @@ import {installBusinessNowServer} from './helpers/business-now-server.mjs';
 
 test.use({timezoneId:'Asia/Seoul'});
 const SB='https://xmlkxfjeagycwttklxjw.supabase.co';
+// 화면 시계를 이때(2026-12-08 화 10:00 KST — 새 기록 방식이 시작된 주 뒤, app/record-window-model.mjs RECORD_ONE_FROM)로 굳히고 '오늘'도 여기서 센다 — 실제 날짜를 쓰면 시험 도중 자정(KST·UTC)을 넘길 때 자료의 오늘과 화면의 오늘이 갈린다.
+const PAGE_NOW='2026-12-08T01:00:00Z';
+test.beforeEach(async({page})=>{await page.clock.setFixedTime(new Date(PAGE_NOW))});
 const seoul=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul'}).format(d);
-function monday(){const d=new Date(`${seoul(new Date())}T00:00:00Z`),back=(d.getUTCDay()+6)%7;return new Date(d.getTime()-back*864e5).toISOString().slice(0,10)}
+function monday(){const d=new Date(`${seoul(new Date(PAGE_NOW))}T00:00:00Z`),back=(d.getUTCDay()+6)%7;return new Date(d.getTime()-back*864e5).toISOString().slice(0,10)}
 const NEW_TASK='합성 새 세부 과제';
 
 for(const width of [1280,412])test(`${width}: 다른 화면에서 더한 세부 과제와 그 줄의 글이 새로 고침 없이 사업 관리 표에 보인다`,async({page})=>{

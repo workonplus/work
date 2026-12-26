@@ -282,7 +282,8 @@ test('mcp claude read areas db: plan, dry-run, apply, area switches, operator fe
    assert.deepEqual((await rpc(delegated(),'app_mcp_day_list',[null,null,'가상 줄 둘',20])).records.length,1);
    assert.equal((await rpc(delegated(),'app_mcp_day_list',[null,null,null,1])).truncated,true);
    await refuse(rpc(delegated(),'app_mcp_day_list',['2026-01-01','2026-06-01',null,20]),'BAD_INPUT');
-   const day1=(await pool.query(`select (${today}-1)::text d, (${today}-2)::text d2`)).rows[0];
+   // 넣을 때의 날로 읽는다(그 뒤 자정을 넘겨도 같은 줄).
+   const day1=(await pool.query(`select (select journal_day from public.app_notes where raw_text like '가상 일기 첫날%')::text d, (select journal_day from public.app_notes where raw_text='${long}')::text d2`)).rows[0];
    const one=await rpc(delegated(),'app_mcp_day_get',[day1.d,1]);
    assert.deepEqual(one.records[0].work_lines,['가상 줄 하나','가상 줄 둘']);
    assert.deepEqual(one.records[0].photo_names,['사진하나.jpg','사진둘.png']);
@@ -350,7 +351,7 @@ test('mcp claude read areas db: plan, dry-run, apply, area switches, operator fe
    await clearLog();
    const counts=async()=>(await pool.query(`select (select count(*) from public.app_notes)::int n,(select count(*) from public.app_feed_items)::int f,(select count(*) from public.app_meetings)::int m`)).rows[0];
    const was=await counts();
-   const day1=(await pool.query(`select (${today}-1)::text d`)).rows[0].d;
+   const day1=(await pool.query(`select (select journal_day from public.app_notes where raw_text like '가상 일기 첫날%')::text d`)).rows[0].d;
    const got=[await rpc(delegated(),'app_mcp_day_get',[day1,1]),await rpc(delegated(),'app_mcp_call_get',[CALL_W,1]),await rpc(delegated(),'app_mcp_basket_get',[BASKET,1])];
    const texts=[got[0].records[0].diary.text,got[1].records[0].transcript.text,got[2].records[0].body.text];
    for(const x of texts){assert.ok(x.includes(INJECT));}
