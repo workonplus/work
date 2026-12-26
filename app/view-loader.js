@@ -271,12 +271,18 @@ const VIEW_ALIAS={updates:'home',help:'home','hwp-lab':'hwp',reports:'meetings',
 // OPS-생활주간운영자만(요청 4882번): [생활] 세 화면은 'life', [주간 보고]는 'weekly_report'(menu-model.mjs LIFE_FEATURE·WEEKLY_FEATURE와 같은 글자).
 // 이용자 기능 줄이기(이슈 5071): 드라이브·사진·돌아보기·한글 편집은 전체 기능(full_app — 통화 작업공간도 전체 기능으로 봄, full-app.mjs)만.MIND-TAB: [마음챙김]은 'full_app'(전체 기능 작업공간 전용 — menu-model.mjs MIND_FEATURE와 같은 글자).
 // OCCASIONS: [경조사]는 'full_app'(전체 기능 작업공간 전용 — menu-model.mjs OCCASION_FEATURE와 같은 글자).
-const VIEW_FEATURES={outside:'outside',calls:'calls',telegram:'telegram',feedback:'dev_inbox',signups:'dev_inbox',habits:'life',wardrobe:'life',plants:'life',mind:'full_app',occasions:'full_app',weekly:'weekly_report',files:'full_app',photos:'full_app',review:'full_app',hwp:'full_app',goals:'full_app'};
+const VIEW_FEATURES={outside:'outside',recs:'outside',calls:'calls',telegram:'telegram',feedback:'dev_inbox',signups:'dev_inbox',habits:'life',wardrobe:'life',plants:'life',mind:'full_app',occasions:'full_app',weekly:'weekly_report',files:'full_app',photos:'full_app',review:'full_app',hwp:'full_app',goals:'full_app'};
 async function featureAllowed(key){
   const need=VIEW_FEATURES[key];
   if(!need)return true;
   try{const [{myFeaturesOrNull},{hasKey}]=await Promise.all([import('./my-features.js'),import('./full-app.mjs')]);return hasKey(await myFeaturesOrNull(),need)}
   catch{return true}
+}
+// 막힌 화면 대신 여는 화면: 홈. 추천(읽을 거리의 첫 칸)은 이 이용자에게 있는 읽기 화면의 첫 보기 — 읽을 거리에 남은 첫 칸, 하나도 없으면 저장한 글(메뉴 표 한 곳).
+async function insteadOf(key){
+  if(key!=='recs')return 'home';
+  try{const [{myFeaturesOrNull},{navRowsOf}]=await Promise.all([import('./my-features.js'),import('./menu-model.mjs')]);const have=await myFeaturesOrNull();return navRowsOf('note',have).find(row=>row.id==='feed')?.view||'reading'}
+  catch{return 'reading'}
 }
 function normalize(view){
   view=VIEW_ALIAS[view]||view;
@@ -291,8 +297,7 @@ function load(view){
   if(flights.has(key))return flights.get(key);
   const flight=featureAllowed(key).then(allowed=>{
     if(allowed)return prepare(key).then(()=>loaders[key]());
-    window.KPTURouter?.go?.('home',{replaceUrl:true});
-    return {ok:false,denied:true};
+    return insteadOf(key).then(to=>{window.KPTURouter?.go?.(to,{replaceUrl:true});return {ok:false,denied:true,to}});
   }).then(result=>{
     // 막힌 화면(ok:false, 예: 기능 키 없는 운영자 화면)은 불러온 것으로 치지 않는다 — 다음에 다시 판정.
     if(result&&result.ok===false)return {...result,view:key};

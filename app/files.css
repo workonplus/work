@@ -218,6 +218,8 @@
 .fx-job-st { font-size:12px; color:var(--kptu-muted); white-space:nowrap; }
 .fx-job-done .fx-job-st { color:var(--kptu-success); }
 .fx-job-failed .fx-job-st, .fx-job-failed small { color:var(--kptu-danger); }
+/* FOLDER147: 못 올린 까닭은 좁은 폰에서도 잘리지 않게 줄을 바꾼다 */
+.fx-job-failed small { white-space:normal; overflow-wrap:anywhere; }
 .fx-job-skipped .fx-job-nm { color:var(--kptu-muted); }
 .fx-jobs-none { margin:0; padding:16px 12px; color:var(--kptu-muted); font-size:12px; }
 

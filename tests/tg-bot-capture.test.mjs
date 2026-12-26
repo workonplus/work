@@ -399,6 +399,21 @@ test('전달한 글 → 저장한 글: 한 글에서는 기사로 보이는 첫 
   assert.deepEqual(pickArticle(undefined), { u: '', o: 0 });
 });
 
+test('전달한 글 → 저장한 글: 짧은 주소는 기사로 보이는 보통 주소 뒤 순위, 짧은 주소만 있으면 그것을 저장', async () => {
+  const news = 'https://news.example.com/a/1';
+  assert.deepEqual(pickArticle(['https://bit.ly/3gasang', news]), { u: news, o: 1 }, '이름이 알려진 짧은 주소');
+  assert.equal(pickArticle(['https://www.han.gl/abcde', 'https://ab.cd/x9Kq2', news]).u, news, 'www.가 붙은 것·이름을 모르는 짧은 주소');
+  assert.equal(pickArticle([news, 'https://bit.ly/3gasang']).u, news);
+  assert.deepEqual(pickArticle(['https://t.me/gasang', 'https://bit.ly/3gasang', 'https://url.kr/ab12']), { u: 'https://bit.ly/3gasang', o: 1 }, '짧은 주소만 있으면 지금처럼 첫 것');
+  assert.equal(pickArticle(['https://t.me/gasang/12', 'https://bit.ly/3gasang']).u, 'https://bit.ly/3gasang', '홍보 채널보다는 짧은 주소가 먼저');
+  // 짧아 보여도 기사 주소인 것은 그대로 앞 순위다.
+  for (const url of ['https://abc.kr/12345', 'https://abc.kr/news/A12', 'https://abc.kr/view?id=A12', 'https://gasang.example/x9Kq2', 'https://notbit.ly/news-one']) assert.equal(pickArticle([url, news]).u, url, url);
+  const ctx = fakeCtx(saved());
+  const ask = await A['capture.forward'](ctx, { input: post('첫 기사', ['https://bit.ly/3gasang', news]) });
+  await A['capture.pick'](ctx, press(ask, '저장한 글'));
+  assert.deepEqual(ctx.calls.map((c) => c.args), [{ url: news }]);
+});
+
 test('전달한 글 → 저장한 글: 여러 글이면 글마다 하나, 같은 기사는 한 번, 넣지 않은 것을 말한다', async () => {
   const ctx = fakeCtx(saved());
   let ask = await A['capture.forward'](ctx, { input: post('첫 기사', ['https://news.example.com/a/1', 'https://t.me/gasang']) });

@@ -17,6 +17,12 @@ test('S51-22 나무 ⋯ 메뉴: 클라우드 파일·폴더는 예전 고르기 
   // S51-31: 세 묶음 — 올리기·복사·옮기기·이름 바꾸기 | 별표·색·위로·아래로 | 휴지통.
   // S53-8 ②: 클라우드 폴더도 [자료실로 보내기](폴더째, 안의 파일).
   assert.deepEqual(ids({source: 'od', is_folder: true}, {sibIndex: 1, sibCount: 3}), ['only', 'mkdir', 'rename', 'move', 'color', 'upload', 'tolib', 'copy', 'star', 'up', 'down', 'trash']);
+  // FOLDER147: 폴더를 통째로 고를 수 있는 기기(PC)면 [업로드…]가 작은 메뉴(파일·폴더째)를 연다. 메뉴 줄 수는 그대로(MN1), 이 폰·내 PC 폴더에는 없다.
+  assert.deepEqual(ids({source: 'od', is_folder: true}, {folderUp: true}), ids({source: 'od', is_folder: true}));
+  const upPopup = opt => treeMenuItems({source: 'od', is_folder: true}, opt).find(x => x.id === 'upload').popup;
+  assert.equal(upPopup({folderUp: true}), true);
+  assert.equal(upPopup({}), undefined);
+  assert.equal(ids({source: 'ph', is_folder: true}, {phoneWrite: true, folderUp: true}).includes('upload'), false);
   assert.deepEqual(ids({source: 'od', is_folder: true}, {sibIndex: 0, sibCount: 1}), ['only', 'mkdir', 'rename', 'move', 'color', 'upload', 'tolib', 'copy', 'star', 'trash']);
   const folder = treeMenuItems({source: 'od', is_folder: true}, {sibIndex: 1, sibCount: 3});
   assert.deepEqual(folder.filter(x => x.sep).map(x => x.id), ['upload']); // V91-MU1 ③ 폴더 줄 ⋯ 한 표: 곁 항목 묶음 앞 선

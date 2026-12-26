@@ -4,7 +4,7 @@
 // - 펼친 코디는 손으로 옮기고 돌린다(life-wardrobe-hand.js). 자리는 코디 노트에(metadata.wardrobe.lay), 아직 저장하지 않은 오늘 코디는 그 코디의 옷 한 벌 노트에(lays) 서버 저장 — 계산은 wardrobe-lay-model.mjs.
 // - 고른 옷의 이름·정보는 줄마다 늘 보이고, 그림의 옷·옷 칸은 이름표(life-wardrobe-tip.js)로 보인다.
 // - [바꿔 보기] 줄은 오늘 코디와 저장한 코디가 같은 부품이다: 오늘 코디는 그림만 바뀌고, 저장한 코디는 바로 저장된다.
-import {KIND_ICONS, WEAR_ROWS, clothLayer, kindIconOf, rowSet, kindNameIn, PAST_CLOTH, colorOfItem, propNamed, wardrobeItems, traitsOf, wornDays, CONDITION, FAVORITE, SEASONS, wardrobeWorn, wardrobeWornView, neckWordOf, outerNeckOf} from './note-wardrobe-model.mjs';
+import {KIND_ICONS, WEAR_ROWS, clothLayer, plyPart, kindIconOf, rowSet, kindNameIn, PAST_CLOTH, colorOfItem, propNamed, wardrobeItems, traitsOf, wornDays, CONDITION, FAVORITE, SEASONS, wardrobeWorn, wardrobeWornView, neckWordOf, outerNeckOf} from './note-wardrobe-model.mjs';
 import {sheetFile} from './wardrobe-sheet-model.mjs';
 import {PAIRS, SLOT_NAMES, accSpot, cleanOutfit, entry, kindRows, outfitOf as storedOutfit, sameLook, setSlot, shownSlots, tapCloth} from './wardrobe-outfit-model.mjs';
 import {anchorOf, carryLay, cleanLay, layDiff, layFrom, layIn, mergeLay, nextSeed, putLay, sameLay, seedOf, setKey} from './wardrobe-lay-model.mjs';
@@ -38,7 +38,10 @@ export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf
   // 종류 이름: 옷이 든 폴더와 옷장 바로 아래 종류 폴더의 이름(folderOf는 폴더 id). 종류 아이콘과 코디 줄이 같은 판별(note-wardrobe-model.mjs clothLayer)을 쓴다.
   const kindNameOf = note => note.plain ? '티셔츠' : kindNameIn(folderOf(note), root()?.id, S.folders);
   const layerOf = note => note.plain ? {row: 'tee', part: 'tee'} : clothLayer(kindNameOf(note), nameOf(note), rowSet(note));
-  const flats = createFlats({rt, shown: () => syncWorn(), about: note => { if (note.plain) return {kind: '티셔츠', css: note.plain.css, neck: '', part: 'tee'}; const {part} = layerOf(note); return {kind: kindFolderOf(note)?.name || '', css: colorOfItem(note, folderOf(note), S.folders)?.css || null, neck: (['outer', 'mid'].includes(part) ? outerNeckOf : neckWordOf)(`${nameOf(note)} ${kindNameOf(note)}`), part}; }});
+  const partFor = note => plyPart(layerOf(note).part, `${kindNameOf(note)} ${nameOf(note)}`); // 겹치는 차례까지 말하는 갈래(유니폼은 긴팔 위)
+  // 입은 그림이 있는 옷장인가, 그 기준 몸이 적힌 옷(기본 무지티만 있는 코디가 쓴다).
+  const bodied = () => S.notes.find(n => sheetFile(n, 'wear') && sheetFile(n, 'body') && !hidden(n)) || null;
+  const flats = createFlats({rt, bodied, shown: () => syncWorn(), about: note => { if (note.plain) return {kind: '티셔츠', css: note.plain.css, neck: '', part: 'tee'}; const {part} = layerOf(note); return {kind: kindFolderOf(note)?.name || '', css: colorOfItem(note, folderOf(note), S.folders)?.css || null, neck: (['outer', 'mid'].includes(part) ? outerNeckOf : neckWordOf)(`${nameOf(note)} ${kindNameOf(note)}`), part: partFor(note)}; }});
   const outIn = (slot, ids) => PAIRS.includes(slot) ? [...ids].reverse() : ids; // 겹쳐 입은 두 벌은 바깥 옷부터 말한다
   const wornOf = rows => Object.entries(shownSlots(rows)).flatMap(([slot, ids]) => outIn(slot, ids)).map(seen).filter(Boolean), namesOf = rows => wornOf(rows).map(nameOf);
   // 그림 아래 옷 이름: 앞에 종류 아이콘(요청 4868번).
@@ -70,7 +73,7 @@ export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf
   const items = outfit => { const r = root(); return r ? wardrobeItems({rootId: r.id, folders: S.folders, notes: S.notes, folderOf, outfit, past: false, title: nameOf}).map(x => x.note).filter(n => !hidden(n)) : []; };
   // 옷의 자리(설계 docs/design/wardrobe-layers.md): 겉옷·미드레이어·셔츠·티셔츠·맨투맨·하의·신발·모자·소품. 소품 폴더에 둔 모자도 모자 자리로.
   const slotFor = note => { const s = layerOf(note).row; return s === 'hanger' || s === 'acc' ? (accSpot(nameOf(note)) === 'head' ? 'hat' : 'acc') : s; };
-  const topOf = id => { const n = noteOf(id), s = n && slotFor(n); return WEAR_ROWS.includes(s) ? s : null; }, partOf = id => { const n = noteOf(id) || plainNote(id); return n ? layerOf(n).part : 'tee'; };
+  const topOf = id => { const n = noteOf(id), s = n && slotFor(n); return WEAR_ROWS.includes(s) ? s : null; }, partOf = id => { const n = noteOf(id) || plainNote(id); return n ? partFor(n) : 'tee'; };
   // 읽을 때 맞춘다(저장은 다음에 옷을 바꿀 때 새 형식으로): 옛 위치 자리(안쪽·바깥 상의)와 줄이 바뀐 윗옷·겉옷은 그 옷의 지금 줄로 안 → 밖 차례로, 모자 자리가 생기기 전에 소품으로 넣은 모자 하나는 모자 자리로.
   const outfitOf = note => { const rows = kindRows(storedOutfit(note), topOf, partOf), i = rows.some(r => r.layer === 'hat') ? -1 : rows.findIndex(r => r.layer === 'acc' && !r.hidden && noteOf(r.note_id) && slotFor(noteOf(r.note_id)) === 'hat'); return i < 0 ? rows : rows.map((r, n) => (n === i ? {...r, layer: 'hat', order: 0} : r)); };
   const seasonsOf = note => { const props = propsOf(note); return SEASONS.filter(s => note.props?.[propNamed(props, s, 'check')?.id] === true); };
@@ -332,7 +335,7 @@ export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf
     const today = todayKey(); if (H.day !== today) { H.day = today; H.sig = ''; H.shuffle = 0; H.avoid = []; H.mine.clear(); H.lay.clear(); H.at = 0; }
     const clothes = items(false).map(n => {
       const props = propsOf(n), text = name => { const p = propNamed(props, name), v = p && n.props?.[p.id]; return (p?.type === 'select' ? optionOf(p, v)?.name : typeof v === 'string' ? v : '') || ''; };
-      return {id: n.id, name: nameOf(n), shape: slotFor(n), part: layerOf(n).part, seasons: seasonsOf(n), color: colorOfItem(n, folderOf(n), S.folders)?.name || '', thick: text('두께'), text: `${text('재질')} ${text('특이사항')}${slotFor(n) === 'tee' && /반팔|반소매/.test(kindNameOf(n)) ? ' 반팔' : ''}`.trim(), broken: text(CONDITION) === '수선 필요', favorite: n.props?.[propNamed(props, FAVORITE, 'check')?.id] === true, worn: wornDays(n).filter(d => d < today)};
+      return {id: n.id, name: nameOf(n), shape: slotFor(n), part: partFor(n), seasons: seasonsOf(n), color: colorOfItem(n, folderOf(n), S.folders)?.name || '', thick: text('두께'), text: `${text('재질')} ${text('특이사항')}${slotFor(n) === 'tee' && /반팔|반소매/.test(kindNameOf(n)) ? ' 반팔' : ''}`.trim(), broken: text(CONDITION) === '수선 필요', favorite: n.props?.[propNamed(props, FAVORITE, 'check')?.id] === true, worn: wornDays(n).filter(d => d < today)};
     }).sort((a, b) => (a.id < b.id ? -1 : 1));
     const saved = items(true).map(n => ({name: nameOf(n), rows: outfitOf(n), made: n.created_at ? seoulDateKey(new Date(n.created_at)) : ''})).filter(s => s.made < today), w = sky?.day, weather = w ? {tmin: w.tmin, tmax: w.tmax, feel: w.feel, pop: w.pop, rain: w.rain, wind: w.wind, wet: w.wet} : null, sig = JSON.stringify([clothes, saved, weather, H.shuffle]);
     if (sig !== H.sig) { H.sig = sig; H.looks = pickLooks({clothes, saved, today, weather, plain: true, shuffle: H.shuffle, avoid: H.avoid || []}); for (const [i, rows] of H.mine) if (i >= H.looks.length || rows.some(r => !live(r.note_id))) H.mine.delete(i); for (const i of H.lay.keys()) if (!H.mine.has(i)) H.lay.delete(i); H.at = Math.min(H.at, Math.max(0, H.looks.length - 1)); }
