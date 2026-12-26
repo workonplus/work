@@ -530,10 +530,11 @@ test('task screen requests all pending and an old response without the marker ke
 test('task rows appear before the separate link metadata read completes',async({page})=>{
   // UI-PC할일: 묶음 목록·수정 창 시험은 목록이 그대로인 폰 폭(599px, S51-13: 600px~ 폴드 펼침부터 목록 | 상세)에서 본다(PC 열은 tasks-pc-columns.spec.mjs).
   await page.setViewportSize({width:599,height:800});await mock(page);
-  let release,linkStarted=false;
+  // 화면이 연결을 두 번 읽을 수 있다(달력이 따로 한 번) — 요청마다 새 약속을 만들면 앞 요청이 영영 안 풀려 가끔 떨어졌다. 문 하나를 모두가 기다린다.
+  let release,linkStarted=false;const held=new Promise(resolve=>{release=resolve});
   await page.route(`${SB}/functions/v1/google-tasks**`,route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({connected:true,authorized:true,pending_scope:'all',tasks:[gt('pending',googleDue(0))]})}));
   await page.route(`${SB}/rest/v1/app_record_links**`,async route=>{
-    linkStarted=true;await new Promise(resolve=>{release=resolve});
+    linkStarted=true;await held;
     return route.fulfill({status:200,contentType:'application/json',body:'[]'});
   });
   await login(page);await page.evaluate(()=>window.KPTURouter.go('tasks',{source:'qa'}));
