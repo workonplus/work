@@ -1,3 +1,4 @@
+import {initialsOf} from './find-match-model.mjs';
 // PHOTO-사람 ③-1(요청 3652번, 설계 docs/design/photo-people-screen.md, 고른 모양 docs/design/approved/photo-people.md): 셈만(DOM·네트워크 없음).
 // 서버 답을 거르고, 얼굴 상자로 사진에서 얼굴만 보이게 할 자리를 셈하고, 달마다 묶는다. 얼굴 숫자값(embedding)은 이 화면 어디에서도 다루지 않는다.
 export const PEOPLE_FEATURE = 'photo_people';
@@ -62,4 +63,42 @@ export const cleanName = v => [...String(v ?? '').normalize('NFC').replace(/[\u0
 export function nameTrouble(name, people, {self = '', told = ''} = {}) {
   if (!name) return '이름을 적어 주세요.';
   return told !== name && people.some(p => p.id !== self && p.name === name) ? '같은 이름이 있어요. 다른 사람이면 저장을 한 번 더 누르세요.' : '';
+}
+
+// ---- ③-4 크게 보기 얼굴 줄 ----
+/** 한 얼굴 줄 → {id, key, box, state, person, group, ask}(ask = 묻는 중인 사람, '아님'이라고 했으면 없음). 모르는 모양은 null. */
+export function toPlace(r) {
+  const f = toFace(r?.id, r?.source, r?.item_key, r?.box);
+  if (!f) return null;
+  const ask = r.state === 'pending' && r.cand_person_id && !(r.nots || []).some(n => n?.person_id === r.cand_person_id) ? r.cand_person_id : '';
+  return {...f, state: r.state, person: ['auto', 'me'].includes(r.state) ? r.person_id || '' : '', group: r.cluster_id || '', cand: r.cand_person_id || '', ask};
+}
+/** 사진 하나의 얼굴 이름표(왼쪽부터): [{face, name, kind: 'person'|'ask'|'none', person}]. 이름을 모르는(방금 삭제된) 사람은 '이름 없음'. */
+export function faceTags(list, people) {
+  const of = id => people.find(p => p.id === id);
+  return [...list].sort((a, b) => a.box[0] - b.box[0]).map(face => {
+    const p = of(face.person), q = !p && of(face.ask);
+    return p ? {face, name: p.name, kind: 'person', person: p} : q ? {face, name: `${q.name}?`, kind: 'ask', person: q} : {face, name: '이름 없음', kind: 'none', person: null};
+  });
+}
+
+// ---- ③-6 이름으로 찾기 ----
+const bare = v => String(v ?? '').normalize('NFC').toLowerCase().replace(/\s+/g, '');
+/** 친 낱말이 이 이름인가: 이름 앞부분(치는 중 글자까지)이나 초성 앞부분. */
+export function nameMatches(name, word) {
+  const n = bare(name), w = bare(word);
+  if (!n || !w) return false;
+  return /^[ㄱ-ㅎ]+$/.test(w) ? initialsOf(n).startsWith(w) : n.normalize('NFD').startsWith(w.normalize('NFD')) || typing(n, w);
+}
+// '가오ㄴ'처럼 마지막 글자만 낱자로 남은 때.
+const typing = (n, w) => /[ㄱ-ㅎ]$/.test(w) && w.length > 1 && n.startsWith(w.slice(0, -1)) && initialsOf(n.slice(w.length - 1, w.length)) === w.slice(-1);
+/** 친 글 → {groups: [낱말마다 맞은 사람 번호들], words: 나머지 낱말, ids: 맞은 사람 모두}. 맞은 이름이 없으면 null. 이름은 groups·words 어디에도 남지 않는다. */
+export function splitNames(text, people) {
+  const t = String(text ?? '').normalize('NFC').trim().split(/\s+/).filter(Boolean), groups = [], words = [], ids = new Set();
+  for (let i = 0; i < t.length;) {
+    let hit = [], n = Math.min(4, t.length - i);
+    for (; n > 0; n--) { const w = t.slice(i, i + n).join(''); hit = people.filter(p => (n === 1 || /\s/.test(p.name)) && nameMatches(p.name, w)); if (hit.length) break; }
+    if (hit.length) { groups.push(hit.slice(0, 20).map(p => p.id)); hit.forEach(p => ids.add(p.id)); i += n; } else words.push(t[i++]);
+  }
+  return groups.length ? {groups: groups.slice(0, 5), words: words.slice(0, 10).map(w => [...w].slice(0, 30).join('')), ids: [...ids]} : null;
 }

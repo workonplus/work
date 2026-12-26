@@ -39,7 +39,8 @@ const WHITE_OK = {
     '#reportAreaTagSheet .area-tag-foot': '아래 시트(흰 판) 안 버튼 줄',
   },
   'occasions.css': { '.occ-gtop': '경조사 겹(흰 창) 안 받은 돈 제목·찾기·더하는 줄 — 창과 같은 색으로 위에 붙음' },
-  'photos.css': { '#appView #photosView .photos-act': '아래 하단바 위에 붙는 고르기 버튼 줄(공용 .kptu-actbar, 하단바와 이어지는 흰 판)' },
+  'photos.css': { '#appView #photosView .photos-act': '아래 하단바 위에 붙는 고르기 버튼 줄(공용 .kptu-actbar, 하단바와 이어지는 흰 판)',
+    '.ptx-sheet .ptr-foot': '사진 속 글자 판(공용 아래 판 = 흰 상자) 안 [복사]·[노트로] 줄 — 긴 글을 미는 동안 판 아래에 붙음(PHOTO-더하기 ⑤)' },
   'project-system-v3.css': {
     '.ps3-modal-head': '프로젝트 상세 창 안 제목 줄',
     '#appView #projectsView #projectGrid>.ps3-plist>.add-list-head': '흰 목록 카드(.ps3-plist) 안 머리 줄',

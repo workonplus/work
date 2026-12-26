@@ -34,6 +34,8 @@ export const PHOTO_ACT_TEXT = Object.freeze({
   descAdd: '설명 붙이기',
   // PHOTO-더하기 P7(요청 4180번 ①-7): 고른 사진·보고 있는 사진을 사업 보고·조직 기록에(photo-to-record.js). 창이 뜨는 항목이라 끝 '…'(MN4).
   record: '업무 기록에 넣기…',
+  // PHOTO-더하기 ⑤(요청 4180번 ①-5): 사진 속 글자를 폰 안에서 읽는 판(photo-text.js). 이 기능을 아는 폰 앱에서만 보인다.
+  text: '글자 꺼내기',
   // PHOTO-사람 ③-3: [사람] 한 사람 화면에서 고르면 별표·옮기기 자리에 서는 두 칸(photos.js paintSelect).
   personMove: '다른 사람으로',
   personNot: '이 사람 아님',
@@ -82,7 +84,7 @@ export const PHOTO_BAR_MENUS = Object.freeze({
   viewBar: Object.freeze({
     share: Object.freeze(['copy', ...SEND_ROWS, 'down', 'native']),
     edit: Object.freeze(['edit', 'info', 'desc']),
-    more: Object.freeze(['detail', 'record', 'move', 'tag', 'untag', 'restore', 'rename']),
+    more: Object.freeze(['text', 'detail', 'record', 'move', 'tag', 'untag', 'restore', 'rename']),
   }),
   selectBar: Object.freeze({
     share: Object.freeze([...SEND_ROWS, 'down', 'native']),
