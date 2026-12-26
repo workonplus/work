@@ -22,7 +22,7 @@ const openLook = async page => { await view(page).locator(`[data-lw-open="${LOOK
 const at = async (flat, id) => (await laidIn(flat)).find(p => p.id === id), near = (a, b, off = 1.2) => { for (const k of ['x', 'y', 'r']) expect(Math.abs(a[k] - b[k]), k).toBeLessThan(off); };
 const sameAll = (a, b) => { expect(a.map(p => p.id)).toEqual(b.map(p => p.id)); a.forEach((p, i) => near(p, b[i])); };
 // 손가락은 한 번 눌러 고른 옷만 옮긴다. 이미 골랐으면 그대로(다시 누르면 풀린다).
-const chosen = flat => flat.locator('.lo-g.is-chosen'), choose = async (page, hand, flat, id) => { if (await flat.locator(`.lo-g.is-chosen[data-lo-g="${id}"]`).count()) return; const p = await spotOf(flat, id); await (hand ? page.touchscreen.tap(p.x, p.y) : page.mouse.click(p.x, p.y)); await expect(chosen(flat)).toHaveAttribute('data-lo-g', id); };
+const chosen = flat => flat.locator('.lo-g.is-chosen'), choose = async (page, hand, flat, id) => { if (await flat.locator(`.lo-g.is-chosen[data-lo-g="${id}"]`).count()) return; const p = await spotOf(flat, id); await page.waitForTimeout(350); /* 앞 누름과 이어져 두 번 톡(그림 크게 보기)이 되지 않게 */ await (hand ? page.touchscreen.tap(p.x, p.y) : page.mouse.click(p.x, p.y)); await expect(chosen(flat)).toHaveAttribute('data-lo-g', id); };
 const slide = async (page, from, dx, dy, steps = 6) => { const put = await fingers(page); await put('touchStart', [[from.x, from.y]]); for (let i = 1; i <= steps; i++) await put('touchMove', [[from.x + dx * i / steps, from.y + dy * i / steps]]); await put('touchEnd'); };
 const notice = page => page.locator('#kptuNotice'), scrolled = page => page.evaluate(() => scrollY + (document.querySelector('[data-lw-detail]')?.scrollTop || 0));
 // 민 뒤 미끄러지던 화면이 멎을 때까지(미끄러지는 동안의 누름은 브라우저가 멈추기로만 쓴다).

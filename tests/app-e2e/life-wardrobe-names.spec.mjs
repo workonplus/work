@@ -33,7 +33,8 @@ async function open(page, width, height, { notes = CROWD(), dark = false, query 
 const openLook = async page => { await view(page).locator(`[data-lw-open="${LOOK}"]`).click(); await ready(detail(page)); };
 // 그림에서 그 옷이 보이는 자리(화면 기준).
 const spot = (box, n) => spotOf(box.locator('.lo-flat'), U(n));
-const press = async (page, hand, box, n) => { const p = await spot(box, n); await (hand ? page.touchscreen.tap(p.x, p.y) : page.mouse.click(p.x, p.y)); };
+// 이어서 누르는 두 번은 두 번 톡(그림 크게 보기)이 아니라 한 번씩 누르기다.
+const press = async (page, hand, box, n) => { const p = await spot(box, n); await page.waitForTimeout(350); await (hand ? page.touchscreen.tap(p.x, p.y) : page.mouse.click(p.x, p.y)); };
 const touch = async page => { const cdp = await page.context().newCDPSession(page); return (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] }); };
 const idsOf = box => box.locator('.lo-g').evaluateAll(els => els.map(e => e.dataset.loG));
 
@@ -56,7 +57,7 @@ for (const [label, width, height, hand] of SIZES) test.describe(label, () => {
 
   test('옷 40벌: 열 때·넘길 때·다시 들어올 때 고른 옷이 보이는 자리, 밀어 본 줄과 누른 직후는 그대로', async ({ page }) => {
     const { errors } = await open(page, width, height), H = home(page), strip = H.locator('[data-lo-slot="shirt"] .lo-strip'), at = () => strip.evaluate(el => Math.round(el.scrollLeft)); await all(H);
-    for (const i of [1, 2, 0]) { await H.locator(`[data-lo-at="${i}"]`).evaluate(el => el.focus()); await page.keyboard.press(i === 0 ? 'ArrowLeft' : 'ArrowRight'); if (i === 0) await page.keyboard.press('ArrowLeft'); await expect(H.locator(`[data-lo-look="${i}"]`)).toHaveClass(/is-on/); await all(H); }
+    for (const i of [1, 2, 0]) { await H.locator('.lo-look.is-on [data-lo-at]').evaluate(el => el.focus()); await page.keyboard.press(i === 0 ? 'ArrowLeft' : 'ArrowRight'); if (i === 0) await page.keyboard.press('ArrowLeft'); await expect(H.locator(`[data-lo-look="${i}"]`)).toHaveClass(/is-on/); await all(H); }
     // 사람이 민 자리에서 누르면 그 자리 그대로, 저장·다시 그리기에도 그대로
     await strip.evaluate(el => { el.scrollLeft = el.scrollWidth / 2; }); await page.waitForTimeout(100); const mine = await at(), id = await strip.evaluate(el => [...el.children].find(b => b.getBoundingClientRect().left > el.getBoundingClientRect().left + 10 && b.getAttribute('aria-pressed') === 'false').dataset.loPick);
     await strip.locator(`[data-lo-pick="${id}"]`).click(); await expect(strip.locator(`[data-lo-pick="${id}"]`)).toHaveAttribute('aria-pressed', 'true'); expect(await at()).toBe(mine);

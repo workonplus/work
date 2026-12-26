@@ -159,7 +159,9 @@
 .has-worn .lo-pic,.has-worn .lo-pic .lo-flat{ aspect-ratio:2/3; }
 .lo-pic .lo-flat{ aspect-ratio:1/1; }
 .lo-laid{ position:absolute; left:50%; top:50%; width:min(100cqw,100cqh * 100 / 118); aspect-ratio:100/118; transform:translate(-50%,-50%); } /* 어느 폭에서도 100 × 118 같은 비율 */
-:is(.lo-look.is-on,.lo-board) .lo-flat{ touch-action:pan-x pan-y; } /* 두 손가락은 옷 돌리기: 이 그림 위에서는 화면 확대를 받지 않는다 */
+/* 두 손가락은 옷 돌리기·그림 크게 보기(life-wardrobe-zoom.js): 이 그림 위에서는 화면 확대를 받지 않는다. 크게 본 동안에는 한 손가락도 그림 몫. */
+:is(.lo-look-pic,.lo-board),:is(.lo-look-pic,.lo-board) .lo-flat{ touch-action:pan-x pan-y; }
+.is-zoomed,:is(.lo-look-pic,.lo-board).is-zoomed .lo-flat,.is-zoomed .lo-tip,.is-zoomed .lo-tip *,.is-zoomed ~ .lo-tip,.is-zoomed ~ .lo-tip *{ touch-action:none; } /* 이름표 위에서 시작한 끌기도 벌을 넘기지 않는다 */
 :is(.lo-look,.lo-board) .lo-laid > .lo-g{ filter:drop-shadow(0 1.5px 2px color-mix(in srgb,black 20%,transparent)); } /* 색이 비슷한 옷이 겹쳐도 가장자리가 보이게 */
 /* 고른 옷: 옷 모양을 따라 얇은 선. 그림자라 자리는 안 움직인다. */
 :is(.lo-look,.lo-board) .lo-laid > .lo-g.is-chosen{ --w:calc(var(--ds-line-width) * 2); filter:drop-shadow(var(--w) 0 0 var(--lo-mark)) drop-shadow(calc(var(--w) * -1) 0 0 var(--lo-mark)) drop-shadow(0 var(--w) 0 var(--lo-mark)) drop-shadow(0 calc(var(--w) * -1) 0 var(--lo-mark)); }
@@ -172,7 +174,7 @@
 .lo-board .lo-flat{ width:min(100%,24em,40dvh); cursor:pointer; }
 .has-worn .lo-board .lo-flat{ width:min(100%,24em,42dvh); }
 .lo-meta{ overflow:hidden; color:var(--kptu-muted); font-size:var(--ds-text-meta); font-weight:var(--ds-weight-regular); line-height:1.3; white-space:nowrap; text-overflow:ellipsis; }
-/* 오늘 코디 세 벌: 폰은 옆으로 넘기고(다음 벌이 조금 보임), 넓으면 셋이 나란히. */
+/* 오늘 코디 세 벌: 폰은 한 벌이 칸을 채우고 옆으로 넘기며(옆 벌은 안 보임, 2026-12-27 사용자 결정), 넓으면 셋이 나란히. */
 .lo-home{ max-width:60em; padding:0 var(--ds-gap-bar); }
 .lo-dayrow{ display:flex; align-items:center; gap:var(--ds-chip-row-gap); }
 .lo-dayrow > .lo-day{ flex:1 1 auto; min-width:0; overflow:hidden; }
@@ -182,15 +184,15 @@
 .lo-day > button:first-child{ margin-left:-4px; }
 .lo-rail{ position:relative; display:flex; gap:var(--ds-gap-bar); overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain; scroll-snap-type:x mandatory; scrollbar-width:none; }
 .lo-rail::-webkit-scrollbar{ display:none; }
-.lo-look{ flex:0 0 88%; box-sizing:border-box; min-width:0; scroll-snap-align:center; }
-.lo-look:only-child{ flex-basis:100%; }
-#appView .lw button.lo-look-pic{ display:block; width:100%; padding:0; }
+.lo-look{ display:flex; flex-direction:column; flex:0 0 100%; box-sizing:border-box; min-width:0; scroll-snap-align:center; }
+#appView .lw button.lo-look-pic{ position:relative; display:block; width:100%; padding:0; overflow:hidden; border-radius:var(--ds-radius-box); }
 .lo-look-pic .lo-flat{ border-radius:var(--ds-radius-box); background:var(--lo-bg); }
 #appView .lw button.lo-look-pic:focus-visible{ outline:none; }
-.lo-look-pic:focus-visible .lo-flat{ outline:2px solid var(--kptu-primary); outline-offset:-2px; }
+.lo-look-pic::before{ content:''; position:absolute; inset:0; z-index:1; border-radius:inherit; pointer-events:none; } /* 고른 표시 테두리: 그림을 크게 봐도 틀에 그대로 */
+.lo-look-pic:focus-visible::before{ outline:2px solid var(--kptu-primary); outline-offset:-2px; }
 .lo-look-txt{ display:flex; align-items:center; gap:var(--ds-button-gap); min-height:var(--ds-bar-touch); }
-/* 옷 이름 모두: 이름마다 반 줄까지라 두 줄에 네 벌이 늘 들어간다(높이 고정 — 옷을 바꿔도 아래가 안 움직임). */
-.lo-look-name{ display:flex; flex-wrap:wrap; align-content:flex-start; box-sizing:content-box; height:2.6em; padding-top:var(--ds-chip-row-gap); overflow:hidden; color:var(--kptu-ink); font-size:var(--ds-text-meta); line-height:1.3; }
+/* 옷 이름 모두: 몇 벌이든 다 보인다(이름마다 반 줄까지, 줄 수는 입은 옷만큼). 세 벌은 이름이 가장 많은 벌에 맞춰 아래 줄이 같은 자리다 — 넘겨도 안 움직임. */
+.lo-look-name{ display:flex; flex-wrap:wrap; align-content:flex-start; flex:1 0 auto; padding-top:var(--ds-chip-row-gap); color:var(--kptu-ink); font-size:var(--ds-text-meta); line-height:1.3; }
 .lo-look-name > span{ display:flex; align-items:center; box-sizing:border-box; max-width:50%; padding-right:.7em; }
 .lo-kind{ flex:none; width:1.25em; height:1.25em; margin-right:.25em; fill:none; stroke:var(--kptu-muted); stroke-width:1.6; stroke-linejoin:round; stroke-linecap:round; } /* 옷 이름 앞 종류 아이콘(요청 4868번) — 점 대신 아이콘이 옷을 가른다 */
 .lo-why{ flex:1 1 0; min-width:0; display:block; overflow:hidden; color:var(--kptu-muted); font-size:var(--ds-text-meta); line-height:1.3; white-space:nowrap; text-overflow:ellipsis; }
@@ -208,7 +210,7 @@
 .lo-dots{ display:flex; justify-content:center; gap:var(--ds-chip-row-gap); min-height:.5em; }
 .lo-dots i{ width:.4em; height:.4em; border-radius:50%; background:var(--kptu-faint); opacity:.5; }
 .lo-dots i.is-on{ background:var(--kptu-primary); opacity:1; }
-@media (min-width:600px){ .lo-rail{ overflow:hidden; } .lo-look,.lo-look:only-child{ flex:0 1 calc((100% - var(--ds-gap-bar) * 2) / 3); } .lo-look.is-on .lo-flat{ outline:2px solid var(--kptu-primary); outline-offset:-2px; } .lo-dots{ display:none; } .has-worn .lo-look-pic .lo-flat{ aspect-ratio:2/3; } }
+@media (min-width:600px){ .lo-rail{ overflow:hidden; } .lo-look,.lo-look:only-child{ flex:0 1 calc((100% - var(--ds-gap-bar) * 2) / 3); } .lo-look.is-on .lo-look-pic::before{ outline:2px solid var(--kptu-primary); outline-offset:-2px; } .lo-dots{ display:none; } .has-worn .lo-look-pic .lo-flat{ aspect-ratio:2/3; } }
 .lo-swap-head{ display:flex; align-items:center; justify-content:space-between; min-height:var(--ds-bar-touch); font-size:var(--ds-text-row); }
 .lo-views{ flex:none; }
 .lo-tucks{ display:inline-flex; align-items:center; gap:var(--ds-button-gap); flex:none; }
@@ -224,12 +226,13 @@
 .lo-slot{ min-width:0; padding-top:var(--ds-chip-row-gap); border-top:var(--ds-line-width) solid var(--ds-line); }
 .lo-slot-head{ display:flex; align-items:baseline; gap:var(--ds-chip-row-gap); min-width:0; }
 .lo-slot-head > .lw-label{ width:6.6em; } /* 가장 긴 '티셔츠·맨투맨'이 안 잘리는 폭. 모든 줄이 같아 이름이 한 줄로 선다 */
-/* 고른 옷의 이름·정보는 늘 한 줄(이름 먼저, 넘치면 …) — 어느 옷을 골라도 줄 높이와 그림까지의 간격이 같다. 겹쳐 입은 두 벌은 저마다 줄어 둘 다 보인다. */
+/* 고른 옷의 이름·정보는 늘 한 줄(이름 먼저, 넘치면 …) — 어느 옷을 골라도 줄 높이와 그림까지의 간격이 같다. 겹쳐 입은 두 벌과 소품 여럿은 저마다 줄어 모두 보인다. */
 .lo-now{ flex:1 1 0; min-width:0; color:var(--kptu-ink); font-size:var(--ds-text-meta); line-height:1.3; }
 .lo-now > [data-lo-now]{ display:block; min-height:1.3em; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 .lo-now > .is-pair{ display:flex; }
 .lo-now > .is-pair > span{ flex:1 1 0; min-width:0; max-width:max-content; /* 똑같이 나누고, 짧은 이름이 남긴 자리는 긴 이름이 쓴다 */ overflow:hidden; text-overflow:ellipsis; }
 .lo-now > .is-pair > i{ flex:none; margin:0 .35em; color:var(--kptu-muted); font-style:normal; }
+.lo-now > .is-pair > i.is-comma{ margin:0 .35em 0 0; }
 .lo-now em{ color:var(--kptu-muted); font-style:normal; }
 .lo-strip{ position:relative; display:flex; align-items:flex-start; gap:var(--ds-chip-row-gap); min-width:0; padding:var(--ds-chip-mark-gap) 0; overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain; scrollbar-width:none; }
 .lo-strip::-webkit-scrollbar{ display:none; }
@@ -237,7 +240,7 @@
 .lo-pick .lw-pic{ background:var(--lo-bg); }
 .lo-none .lw-pic{ background:var(--kptu-surface-subtle); }
 .lo-none-icon{ flex:none; width:1.6em; height:1.6em; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; } /* [없이] 칸 아이콘 — 종류 아이콘(.lo-kind)과 같은 선 굵기 */
-@media (prefers-color-scheme:dark){ .lo-look.is-on .lo-flat{ outline-color:var(--kptu-surface); outline-offset:-4px; } } /* 밝은 바탕 위라 밝은 테두리는 안 보인다 */
+@media (prefers-color-scheme:dark){ .lo-look.is-on .lo-look-pic::before{ outline-color:var(--kptu-surface); outline-offset:-4px; } } /* 밝은 바탕 위라 밝은 테두리는 안 보인다 */
 #appView .lw button.lo-none[aria-pressed="true"]{ color:var(--kptu-primary-text); }
 #appView .lw button.lo-pick:disabled{ opacity:.35; }
 /* 옷을 위아래 줄로 끌어 옮기는 동안(life-wardrobe-drag.js): 놓을 수 있는 줄은 옅게, 손가락 아래 줄은 진하게. 옷이 없는 줄은 제 차례 자리에 띠로 뜬다(다른 줄을 밀지 않음). */
@@ -316,7 +319,7 @@
 #appView .lc-say button.row-act{ color:var(--kptu-primary-text); font-size:var(--ds-text-meta); }
 .lc-both{ display:flex; align-items:center; justify-content:space-between; gap:var(--ds-button-gap); min-height:var(--ds-bar-touch); font-size:var(--ds-text-meta); }
 #appView .lc-form [hidden][hidden][hidden]{ display:none; }
-.lc-names{ height:auto; min-height:1.3em; max-height:3.9em; }
+.lc-names{ min-height:1.3em; }
 .lc-lw{ display:block; }
 .lc-acts{ gap:var(--ds-button-gap); }
 #appView .lw .lc-acts button.lc-del{ margin-left:auto; color:var(--kptu-danger); }
