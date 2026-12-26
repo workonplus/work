@@ -109,6 +109,12 @@ test.describe('폰: 고른 옷만 움직임', () => {
     await choose(page, true, B, SHOES); const shoe = before.find(p => p.id === SHOES), far = [shoe.x > 50 ? 12 : 88, shoe.y > 59 ? 14 : 104]; await twist(box.x + far[0] * box.width / 100, box.y + far[1] * box.width / 100); await page.waitForTimeout(200); sameAll(await laidIn(B), before); expect(s.writes.length).toBe(writes);
     const q = await spotOf(B, SHOES); await twist(q.x, q.y); await expect(notice(page)).toContainText('옷을 돌렸어요'); const now = await laidIn(B); expect(Math.abs(now.find(p => p.id === SHOES).r - shoe.r)).toBeGreaterThan(25); sameAll(now.filter(p => p.id !== SHOES), before.filter(p => p.id !== SHOES)); expect(await page.evaluate(() => visualViewport.scale)).toBe(1); expect(errors).toEqual([]);
   });
+  test('두 손가락으로 돌리다 한 손가락만 떼도 남은 손가락으로 이어서 옮겨진다', async ({ page }) => {
+    const srv = await open(page, 412, 860); await openLook(page); const flat = board(page); await choose(page, true, flat, KNIT); const was = await at(flat, KNIT), p = await spotOf(flat, KNIT), a = [p.x, p.y, 0], b = [p.x + 60, p.y, 1];
+    const cdp = await page.context().newCDPSession(page), send = (type, ...list) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: list.map(([x, y, id]) => ({ x, y, id })) }); // 뗄 손가락을 번호로 고른다
+    await send('touchStart', a); await send('touchStart', a, b); await send('touchMove', a, [b[0], b[1] + 8, 1]); await send('touchEnd', [b[0], b[1] + 8, 1]); const lifted = await at(flat, KNIT);
+    for (let i = 1; i <= 6; i++) await send('touchMove', [a[0], a[1] + i * 8, 0]); const mid = await at(flat, KNIT); await send('touchEnd'); expect(mid.y - lifted.y, '한 손가락을 뗀 뒤에도 따라옴').toBeGreaterThan(8); near(await at(flat, KNIT), mid, 1.5); expect(mid.y).toBeGreaterThan(was.y); expect(srv.errors).toEqual([]);
+  });
   test('고름 풀기: 빈 곳·다른 곳·뒤로가기 한 번, 고른 채 창을 열어도 창이 남고 뒤로가기는 창 → 목록 차례', async ({ page }) => {
     const { errors } = await open(page, 412, 860, { sky: { fresh: true, days: [] } }), F = first(page); await ready(F); const top = (await laidIn(F))[0].id;
     await choose(page, true, F, top); await page.goBack(); await expect(chosen(F)).toHaveCount(0); await expect(view(page).locator('[data-lo-tip]')).toHaveCount(0); await expect(home(page)).toBeVisible();

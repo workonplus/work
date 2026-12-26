@@ -36,7 +36,7 @@ export function bindHands({box, target, hit, near, chosen, set, start, done}) {
   }, {passive: false});
   box.addEventListener('touchmove', e => { if (!g?.hand) return; own(e); const list = points(e, g.el); if (list.length) { if (list.length !== g.n) base(list); move(list); } }, {passive: false});
   for (const type of ['touchend', 'touchcancel']) box.addEventListener(type, e => {
-    if (!g?.hand) return; const twice = e.defaultPrevented; own(e); const {el, tap} = g, list = points(e, el); // twice = 두 번 톡으로 이미 쓴 손가락(그림 크게 보기) if (list.length) { base(list); return; }
+    if (!g?.hand) return; const twice = e.defaultPrevented; own(e); const {el, tap} = g, list = points(e, el); if (list.length) { base(list); return; } // twice = 두 번 톡으로 이미 쓴 손가락(그림 크게 보기)
     // 손짓을 맡으면 브라우저가 click을 보내지 않는다 — 안 움직이고 뗀 것은 여기서 누름으로 잇는다.
     if (!finish() && type === 'touchend' && !twice) (el.contains(tap.on) || tap.on.contains(el) ? el : tap.on).dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true, detail: 1, clientX: tap.x, clientY: tap.y}));
   }, {passive: false});
