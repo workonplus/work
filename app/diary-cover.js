@@ -2,7 +2,8 @@
 // 고르는 규칙은 diaryCover(diary-data.js) 한 곳, 저장은 하루 기록 행의 기존 metadata.cover_photo(setDiaryCover) — DB 변경·기기 저장 없음.
 // 글이 없는 날은 그 날 하루 기록을 만들어 적고, 대표 사진을 빼면 그것만 든 기록은 함께 없앤다.
 // 누르는 즉시 달력에 보이고 서버 쓰기는 quick-act.js 줄로 뒤에서(같은 날은 차례대로·마지막 뜻만, 실패하면 되돌리고 [다시 시도]).
-import {coverPick, coverValue, setDiaryCover} from './diary-data.js';
+import {coverPick} from './diary-data.js';
+import {coverValue, setDiaryCover} from './diary-cover-data.js';
 import {quickAct} from './quick-act.js';
 import {notify} from './small-notice.js';
 import {bindRowMenuInput, openRowMenu} from './row-menu.js';

@@ -275,23 +275,24 @@ test('대표 사진: 정한 사진이 먼저, 그날에서 없어졌으면 원�
   assert.equal(m.diaryCover({metadata:{cover_photo:'od:O2'}}, od).key, 'od:O2');
   assert.deepEqual(m.diaryCover(at('od:O2'), null, {wait:true}), {kind:'od', item:{id:'O2'}, key:'od:O2'});
   assert.equal(m.diaryCover(at({x:1}), od).key, 'd1:a');
-  assert.equal(m.coverValue({source:'onedrive', key:'O1'}), 'od:O1'); assert.equal(m.coverValue({source:'upload', key:'a'}), 'file:a'); assert.equal(m.coverValue({source:'phone', key:'ms:1'}), '');
+  const {coverValue} = await import('../app/diary-cover-data.js');
+  assert.equal(coverValue({source:'onedrive', key:'O1'}), 'od:O1'); assert.equal(coverValue({source:'upload', key:'a'}), 'file:a'); assert.equal(coverValue({source:'phone', key:'ms:1'}), '');
 });
 
 test('대표 사진 저장: 다른 metadata는 그대로·updated_at은 안 고침, 기록 없는 날은 만들고, 뺄 때 그것만 든 기록만 지운다', async () => {
   const m = await mod;
   const server = found => runtime((path, o) => (!o?.method || o.method === 'GET' ? found : [{...(found[0] || {}), id:'d1', ...(o.body || {})}]));
   let rt = server([row({metadata:{pinned_at:'2026-10-06T00:00:00Z', photo_comments:{a:'x'}}, attachments:[photo('a')]})]);
-  await m.setDiaryCover(row(), '2026-10-06', 'file:a', rt);
+  await (await import('../app/diary-cover-data.js')).setDiaryCover(row(), '2026-10-06', 'file:a', rt);
   assert.deepEqual(rt.calls[1].body, {metadata:{pinned_at:'2026-10-06T00:00:00Z', photo_comments:{a:'x'}, cover_photo:'file:a'}});
   assert.match(rt.calls[1].path, /updated_at=eq\./); assert.match(rt.calls[1].path, /metadata->>cover_photo=is\.null/);
   rt = server([]);
-  await m.setDiaryCover(null, '2026-10-06', 'od:O1', rt);
+  await (await import('../app/diary-cover-data.js')).setDiaryCover(null, '2026-10-06', 'od:O1', rt);
   assert.equal(rt.calls[1].method, 'POST'); assert.equal(rt.calls[1].body.raw_text, ' '); assert.deepEqual(rt.calls[1].body.metadata, {cover_photo:'od:O1'});
   rt = server([row({raw_text:' ', attachments:[], metadata:{cover_photo:'od:O1'}})]);
-  assert.equal(await m.setDiaryCover(row(), '2026-10-06', '', rt), null); assert.equal(rt.calls[1].method, 'DELETE');
+  assert.equal(await (await import('../app/diary-cover-data.js')).setDiaryCover(row(), '2026-10-06', '', rt), null); assert.equal(rt.calls[1].method, 'DELETE');
   for (const keep of [{raw_text:'글'}, {attachments:[photo('a')]}, {metadata:{cover_photo:'od:O1', starred_at:'2026-10-06T00:00:00Z'}}]) {
     rt = server([row({raw_text:' ', attachments:[], metadata:{cover_photo:'od:O1'}, ...keep})]);
-    assert.ok(await m.setDiaryCover(row(), '2026-10-06', '', rt)); assert.equal(rt.calls[1].method, 'PATCH');
+    assert.ok(await (await import('../app/diary-cover-data.js')).setDiaryCover(row(), '2026-10-06', '', rt)); assert.equal(rt.calls[1].method, 'PATCH');
   }
 });

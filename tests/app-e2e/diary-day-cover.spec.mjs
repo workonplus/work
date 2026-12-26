@@ -35,6 +35,9 @@ const cell = (page, day) => page.locator(`#diaryRoot [data-diary-day="${day}"]`)
 const thumb = (page, i) => page.locator('#diaryRoot [data-diary-detail] .diary-grid-item').nth(i);
 async function open(page, width, day) { if (width <= 760) await openDayView(page); else await page.locator('.app-nav [data-view="diary"]').click(); await expect(pic(page, '2026-10-04')).toBeVisible(); await cell(page, day).click(); await expect(thumb(page, 0)).toBeVisible(); }
 const hold = async (el, width) => { await el.scrollIntoViewIfNeeded(); if (width < 1000) await holdTouch(el); else await el.click({button:'right'}); };
+// 기록이 생기거나 없어지면 저장 답이 온 뒤 그날 상세를 다시 그린다. 옛 사진 칸이 새 칸으로 바뀐 뒤에 누른다.
+const mark = page => thumb(page, 0).evaluate(el => { el.dataset.testOld = '1'; });
+const redrawn = page => expect(page.locator('#diaryRoot [data-test-old]')).toHaveCount(0);
 const item = (page, name) => page.locator('#rowMenu').getByText(name, {exact:true});
 for (const width of [412, 884, 1280]) {
   test(`글이 있는 날: 고르면 달력 칸이 바로 바뀌고 다른 표시(고정)는 그대로, 다시 열어도 그대로, 빼면 처음 사진 ${width}`, async ({page}) => {
@@ -51,12 +54,15 @@ for (const width of [412, 884, 1280]) {
   });
   test(`글이 없는 날: 기록을 만들어 적고, 되돌리면 그 기록도 없어진다. 저장이 안 되면 달력도 원래대로 ${width}`, async ({page}) => {
     const s = await fixture(page, width); await open(page, width, '2026-10-04');
+    await mark(page);
     await hold(thumb(page, 1), width); await item(page, '이 날 대표 사진으로').click();
     await expect(pic(page, '2026-10-04')).toHaveAttribute('data-diary-cell-photo', 'od:A2');
     await expect.poll(() => s.rows.find(x => x.journal_day === '2026-10-04')?.metadata).toEqual({cover_photo:'od:A2'});
+    await redrawn(page); await mark(page);
     await page.locator('.kptu-notice').getByRole('button', {name:'되돌리기'}).click();
     await expect(pic(page, '2026-10-04')).toHaveAttribute('data-diary-cell-photo', 'od:A1');
     await expect.poll(() => s.rows.some(x => x.journal_day === '2026-10-04')).toBe(false);
+    await redrawn(page);
     s.fail = true;
     await hold(thumb(page, 1), width); await item(page, '이 날 대표 사진으로').click();
     await expect(page.getByText('대표 사진을 저장하지 못했어요').first()).toBeVisible();
