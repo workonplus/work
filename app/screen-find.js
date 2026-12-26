@@ -232,7 +232,7 @@ function afterApply(key, raw, opt) {
 }
 function considerMeaning(key, text) {
   const st = stateOf(key), spec = scopes.get(key);
-  if (!spec || spec.meaning === false || current?.key !== key || st.text !== text || st.seen !== text) return;
+  if (!spec || spec.meaning === false || (typeof spec.meaning === 'function' && !spec.meaning(text)) || current?.key !== key || st.text !== text || st.seen !== text) return;
   if (meanings.has(text)) return;
   if (!wantsMeaning(text, looksSentence(text) ? 0 : st.count)) return;
   const ask = askMeaning(text);
