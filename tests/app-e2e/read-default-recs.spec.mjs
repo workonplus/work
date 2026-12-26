@@ -24,7 +24,8 @@ const watch = page => page.addInitScript(() => {
   };
   loop();
 });
-const seen = page => page.evaluate(() => window.__feed);
+// 적는 쪽(watch)은 다음 그림에서 돈다. 화면이 바뀐 그 그림이 적힌 뒤에 읽게 그림 두 번을 기다린다(시간이 아니라 그리기 신호).
+const seen = page => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done([...window.__feed])))));
 const clear = page => page.evaluate(() => { window.__feed.length = 0; });
 
 for (const [width, height] of [[1280, 860], [880, 1000], [412, 860], [360, 780], [344, 800]]) test(`P10 ${width}: 메뉴·막대로 열면 추천 — 전체가 잠깐도 보이지 않고, 다른 칸을 보다 나갔다 와도 추천, 뒤로가기는 보던 칸`, async ({page}) => {
