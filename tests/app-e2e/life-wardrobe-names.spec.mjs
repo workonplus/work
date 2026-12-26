@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import { wardrobeServer, closet, folder, note, U, P, DEF, NAVY, GRAY, artPng } from './helpers/wardrobe-server.mjs';
-import { seeAll, spotOf, tapAt } from './helpers/wardrobe-lay.mjs';
+import { enlarge, full, seeAll, shrink, spotOf, tapAt } from './helpers/wardrobe-lay.mjs';
 
 // 옷장 코디: 고른 옷의 이름·정보(요청 #4756, 설계 docs/design/wardrobe-outfit.md 1-1절). 줄마다 이름, 그림의 옷을 누르면 이름표, 올리거나 꾹 누르면 고르지 않고 이름, 고른 옷이 보이는 자리로. 가짜 서버·가짜 옷·가짜 그림만. 시계 2026-10-06 10:00 KST(가을).
 const SIZES = [['폰 412', 412, 860, true], ['폴드 720', 720, 860, true], ['PC 1280', 1280, 900, false]];
@@ -18,7 +18,7 @@ const CROWD = () => [...TOPS(), ...REST(), ...Array.from({ length: 29 }, (_, i) 
 const line = (n, layer) => ({ note_id: U(n), layer, order: 0, dx: 0, dy: 0, hidden: false, tuck: false }), LOOK = U(301), FOUR = [line(113, 'bottom'), line(102, 'top_in'), line(101, 'top_out'), line(111, 'outer')];
 const look = outfit => note(LOOK, '가을 출근', U(4), { metadata: { folder_id: U(4), wardrobe: { outfit } } });
 const view = page => page.locator('#wardrobeView'), home = page => view(page).locator('[data-lo-home]'), detail = page => view(page).locator('[data-lw-detail]');
-const now = (box, slot) => box.locator(`[data-lo-slot="${slot}"] [data-lo-now]`), tile = (box, slot, n) => box.locator(`[data-lo-slot="${slot}"] [data-lo-pick="${n ? U(n) : ''}"]`), tip = page => view(page).locator('[data-lo-tip]');
+const now = (box, slot) => box.locator(`[data-lo-slot="${slot}"] [data-lo-now]`), tile = (box, slot, n) => box.locator(`[data-lo-slot="${slot}"] [data-lo-pick="${n ? U(n) : ''}"]`), tip = page => page.locator('#appView [data-lo-tip]');
 const ready = async box => { await expect(box.locator('.lo-flat').first()).toBeVisible(); await seeAll(box); };
 const ys = box => box.locator('[data-lo-slot]').evaluateAll(els => els.map(e => { const top = els[0].parentElement.getBoundingClientRect().top, r = e.getBoundingClientRect(); return [Math.round(r.top - top), Math.round(r.height)]; }));
 // 줄마다 고른 칸이 그 줄 안에 온전히 보이나.
@@ -71,13 +71,13 @@ for (const [label, width, height, hand] of SIZES) test.describe(label, () => {
     const { errors } = await open(page, width, height, { notes: [...TOPS(), ...REST(), look(FOUR)] }), H = home(page), first = H.locator('[data-lo-look="0"]'), T = tip(page);
     const names = first.locator('.lo-look-name > span'), ids = await idsOf(first); await expect(names).toHaveCount(ids.length);
     for (const i of [0, 1, 2, 3]) expect(await names.nth(i).evaluate(el => { const r = el.getBoundingClientRect(), b = el.parentElement.getBoundingClientRect(); return r.width > 20 && r.bottom <= b.bottom + 1 && r.right <= b.right + 1; })).toBe(true);
-    const n = +ids[0].slice(-3), where = await first.boundingBox(); await press(page, hand, first, n); await expect(T).toHaveAttribute('data-lo-tip', U(n)); const box = await T.boundingBox(), p = await spot(first, n);
-    expect(box.x).toBeGreaterThanOrEqual(where.x - 1); expect(box.x + box.width).toBeLessThanOrEqual(where.x + where.width + 1); expect(Math.abs(box.y - p.y)).toBeLessThan(160); expect(await first.boundingBox()).toEqual(where);
-    const other = ids.map(x => +x.slice(-3)).find(x => x !== n); await page.keyboard.press('Escape'); await expect(T).toHaveCount(0); await press(page, hand, first, n); await expect(T).toHaveCount(1);
-    await H.locator('.lo-day').click(); await expect(T).toHaveCount(0); await press(page, hand, first, other); await expect(T).toHaveAttribute('data-lo-tip', U(other));
-    if (width < 600) { const put = await touch(page), y = await first.locator('.lo-look-name').evaluate(el => el.getBoundingClientRect().top + 14); await put('touchStart', 330, y); for (let x = 300; x >= 60; x -= 30) await put('touchMove', x, y); await put('touchEnd'); await expect(H.locator('[data-lo-look="1"]')).toHaveClass(/is-on/); await expect(T).toHaveCount(0); }
+    const n = +ids[0].slice(-3), at0 = first.locator('[data-lo-at]'), Z = full(page), was = await first.boundingBox(); await enlarge(page, at0); const where = await Z.locator('[data-lo-full-pic]').boundingBox(); await press(page, hand, Z, n); await expect(T).toHaveAttribute('data-lo-tip', U(n)); const box = await T.boundingBox(), p = await spot(Z, n);
+    expect(box.x).toBeGreaterThanOrEqual(where.x - 1); expect(box.x + box.width).toBeLessThanOrEqual(where.x + where.width + 1); expect(Math.abs(box.y - p.y)).toBeLessThan(320); expect(await Z.locator('[data-lo-full-pic]').boundingBox()).toEqual(where); expect(await first.boundingBox()).toEqual(was); await expect(Z.locator('[data-lo-full-names] > span')).toHaveCount(ids.length);
+    const other = ids.map(x => +x.slice(-3)).find(x => x !== n); await page.keyboard.press('Escape'); await expect(T).toHaveCount(0); await expect(Z).toBeVisible(); await press(page, hand, Z, n); await expect(T).toHaveCount(1);
+    await Z.locator('[data-lo-full-names]').click(); await expect(T).toHaveCount(0); await press(page, hand, Z, other); await expect(T).toHaveAttribute('data-lo-tip', U(other)); await shrink(page); await expect(T).toHaveCount(0);
+    if (width < 600) { const put = await touch(page), y = await first.locator('.lo-look-name').evaluate(el => el.getBoundingClientRect().top + 14); await put('touchStart', 330, y); for (let x = 300; x >= 60; x -= 30) await put('touchMove', x, y); await put('touchEnd'); await expect(H.locator('[data-lo-look="1"]')).toHaveClass(/is-on/); }
     // 저장한 코디 한 벌
-    await openLook(page); const D = detail(page), board = D.locator('.lo-board'); await press(page, hand, board, 101); await expect(T).toContainText('가상 남색 니트 · 울 · 핏 큼 · 남색'); await press(page, hand, board, 113); await expect(T).toContainText('가상 바지 · 면 · 핏 큼 · 남색');
+    await openLook(page); const D = detail(page), board = Z; await enlarge(page, D.locator('.lo-board')); await press(page, hand, board, 101); await expect(T).toContainText('가상 남색 니트 · 울 · 핏 큼 · 남색'); await press(page, hand, board, 113); await expect(T).toContainText('가상 바지 · 면 · 핏 큼 · 남색');
     await press(page, hand, board, 113); await expect(T).toHaveCount(0); await press(page, hand, board, 113); await T.click(); await expect(D.locator('[data-lw-title]')).toHaveValue('가상 바지'); await page.goBack(); await expect(D.locator('[data-lw-title]')).toHaveValue('가을 출근'); await expect(T).toHaveCount(0);
     for (const [slot, says] of [['outer', '가상 코트'], ['knit', '가상 남색 니트'], ['shirt', '가상 남색 셔츠'], ['bottom', '가상 바지'], ['shoes', '없이']]) await expect(now(D, slot)).toContainText(says);
     await page.goBack(); await expect(D).toBeHidden(); expect(errors).toEqual([]);
@@ -105,6 +105,6 @@ test('손가락으로 줄을 밀고 있는 동안에는 벌이 바뀌어도 그 
   await H.locator('[data-lo-at="0"]').evaluate(el => { el.focus({ preventScroll: true }); el.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); }); await expect(H.locator('[data-lo-look="1"]')).toHaveClass(/is-on/); expect(await at()).toBe(mine); await put('touchEnd'); expect(errors).toEqual([]); await page.close();
 });
 test('어두운 화면: 고른 칸 테두리와 이름표 글자가 바탕과 또렷하게 다르다', async ({ page }) => {
-  await open(page, 412, 860, { dark: true, notes: [...TOPS(), ...REST()] }); const first = home(page).locator('[data-lo-look="0"]'); await press(page, false, first, +(await idsOf(first))[0].slice(-3));
+  await open(page, 412, 860, { dark: true, notes: [...TOPS(), ...REST()] }); const first = home(page).locator('[data-lo-look="0"]'); await enlarge(page, first.locator('[data-lo-at]')); await press(page, false, full(page), +(await idsOf(first))[0].slice(-3));
   const gap = await tip(page).evaluate(el => { const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true }), light = css => { c.fillStyle = css; c.fillRect(0, 0, 1, 1); const [r, g, b] = c.getImageData(0, 0, 1, 1).data; return (r * 3 + g * 6 + b) / 10; }, s = getComputedStyle(el); return [Math.abs(light(s.color) - light(s.backgroundColor)), ...[...document.querySelectorAll('[data-lo-home] .lo-pick:not(.lo-none)[aria-pressed="true"] .lw-pic')].map(x => { const p = getComputedStyle(x, '::after'); return p.outlineStyle === 'solid' ? Math.abs(light(p.outlineColor) - light(getComputedStyle(x).backgroundColor)) : 0; })]; }); for (const v of gap) expect(v).toBeGreaterThan(90);
 });

@@ -1,9 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import { wardrobeServer, closet, folder, note, U, artPng } from './helpers/wardrobe-server.mjs';
-import { fingers, laidIn, spotOf, tapAt } from './helpers/wardrobe-lay.mjs';
+import { bigPic, enlarge, fingers, full, laidIn, shrink, spotOf, tapAt } from './helpers/wardrobe-lay.mjs';
 
-// 옷장 코디 그림: 폰은 한 벌이 칸을 채우고(옆 벌 안 보임), 두 손가락·두 번 톡으로 그 자리에서 크게 보기, 입은 옷 이름은 몇 벌이든 모두(설계 docs/design/wardrobe-outfit.md 1·2-2절, 2026-12-27 사용자 결정).
+// 옷장 코디 그림: 폰은 한 벌이 칸을 채우고(옆 벌 안 보임), 그림을 누르면 그림만 전체 화면(아래에 입은 옷 이름, 두 손가락·두 번 톡 확대, 뒤로가기·✕ = 보던 자리), 입은 옷 이름은 몇 벌이든 모두(설계 docs/design/wardrobe-outfit.md 1·2-2절, 2026-12-27 사용자 결정).
 // 가짜 서버·가짜 옷·코드로 그린 가짜 도형 그림만. 손가락은 실제 터치 입력(CDP). 시계 2026-10-06 10:00 KST(가을).
 const PHONES = [['폰 344', 344, 882], ['폰 412', 412, 860]], WIDE = [['폴드 880', 880, 900, true], ['PC 1280', 1280, 900, false]];
 const [KNIT, SHIRT, PANTS, COAT, SHOES, TEE, FLEECE, CAP, BAG, BELT, WATCH] = [101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111].map(U), LOOK = U(201);
@@ -20,14 +20,14 @@ const MORE = () => [cloth(TEE, '가상 흰 반팔 티셔츠', 2), cloth(FLEECE, 
 const EXTRA = () => [[121, '가상 검정 니트', 2, KNIT], [122, '가상 흰 셔츠', 2, SHIRT], [123, '가상 회색 바지', 3, PANTS], [124, '가상 검정 바지', 3, PANTS], [125, '가상 감색 코트', 6, COAT], [126, '가상 흰 운동화', 7, SHOES]].map(([n, title, f, like]) => ({ ...cloth(like, title, f), id: U(n) }));
 const line = (id, layer, order = 0) => ({ note_id: id, layer, order, dx: 0, dy: 0, hidden: false, tuck: false }), FULL = [line(PANTS, 'bottom'), line(SHIRT, 'top_in'), line(KNIT, 'top_out'), line(COAT, 'outer'), line(SHOES, 'shoes')], ALL = [line(PANTS, 'bottom'), line(TEE, 'tee'), line(SHIRT, 'shirt'), line(KNIT, 'knit'), line(FLEECE, 'knit', 1), line(COAT, 'outer'), line(SHOES, 'shoes'), line(CAP, 'hat'), line(BAG, 'acc'), line(BELT, 'acc', 1), line(WATCH, 'acc', 2)];
 const saved = (id, title, outfit) => note(id, title, U(4), { created_at: '2026-01-01T00:00:00Z', metadata: { folder_id: U(4), wardrobe: { outfit } } });
-const view = page => page.locator('#wardrobeView'), home = page => view(page).locator('[data-lo-home]'), detail = page => view(page).locator('[data-lw-detail]'), look = (page, i) => home(page).locator(`[data-lo-look="${i}"]`), frameOf = (page, i = 0) => look(page, i).locator('[data-lo-at]'), board = page => detail(page).locator('[data-lo-board]'), tip = page => view(page).locator('[data-lo-tip]');
+const view = page => page.locator('#wardrobeView'), home = page => view(page).locator('[data-lo-home]'), detail = page => view(page).locator('[data-lw-detail]'), look = (page, i) => home(page).locator(`[data-lo-look="${i}"]`), frameOf = (page, i = 0) => look(page, i).locator('[data-lo-at]'), board = page => detail(page).locator('[data-lo-board]'), tip = page => page.locator('#appView [data-lo-tip]'), pane = page => full(page).locator('[data-lo-full-pic]');
 const ready = el => expect(el).toHaveAttribute('data-state', 'ready');
 async function open(page, width, height, { notes = [...CLOTHES(), ...EXTRA(), saved(LOOK, '가을 출근', FULL)], query = '', worn = true } = {}) {
   await page.setViewportSize({ width, height }); const errors = []; page.on('pageerror', e => errors.push(e.message));
-  const srv = wardrobeServer(page, { folders: [...closet({ wardrobe: { on: true, worn }, life: 'wardrobe' }), folder(6, '겉옷', U(1)), folder(7, '신발', U(1)), folder(8, '모자', U(1)), folder(9, '소품', U(1))], notes, pictures: PICTURES }), got = page.waitForResponse(r => r.url().includes('/life-wardrobe-zoom.js'));
-  await openHome(page, { menuLayout: null, query: '?view=wardrobe' + query, beforeLoad: srv.install }); if (!query.includes('style')) { await (await got).finished(); await page.evaluate(() => import('./life-wardrobe-zoom.js').then(() => new Promise(done => setTimeout(done)))); } return { ...srv, errors };
+  const srv = wardrobeServer(page, { folders: [...closet({ wardrobe: { on: true, worn }, life: 'wardrobe' }), folder(6, '겉옷', U(1)), folder(7, '신발', U(1)), folder(8, '모자', U(1)), folder(9, '소품', U(1))], notes, pictures: PICTURES }), got = page.waitForResponse(r => r.url().includes('/life-wardrobe-full.js'));
+  await openHome(page, { menuLayout: null, query: '?view=wardrobe' + query, beforeLoad: srv.install }); if (!query.includes('style')) { await (await got).finished(); await page.evaluate(() => import('./life-wardrobe-full.js').then(() => new Promise(done => setTimeout(done)))); } return { ...srv, errors };
 }
-const openLook = async page => { await view(page).locator(`[data-lw-open="${LOOK}"]`).click(); await ready(board(page).locator('.lo-flat')); await page.waitForTimeout(100); };
+const openLook = async page => { await view(page).locator(`[data-lw-open="${LOOK}"]`).click(); await enlarge(page, board(page)); };
 // 지금 크기: 틀 안 그림의 배율과 가운데가 옮겨 간 거리.
 const zoomOf = frame => frame.evaluate(el => { const f = el.querySelector('.lo-flat'), m = new DOMMatrix(getComputedStyle(f).transform); return { s: Math.round(m.a * 100) / 100, x: Math.round(m.e), y: Math.round(m.f) }; }), scale = (frame, s) => expect.poll(async () => (await zoomOf(frame)).s).toBe(s);
 const mid = async frame => { const b = await frame.boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2, w: b.width, h: b.height }; };
@@ -37,8 +37,9 @@ const still = async rail => { let was = -1; await expect.poll(async () => { cons
 async function slide(page, c, dx, dy, steps = 8) { const put = await fingers(page); await put('touchStart', [[c.x, c.y]]); for (let i = 1; i <= steps; i++) await put('touchMove', [[c.x + dx * i / steps, c.y + dy * i / steps]]); await put('touchEnd'); }
 const twice = async (page, c) => { await page.waitForTimeout(350); await tapAt(page, c, 2); };
 const places = page => page.evaluate(() => [Math.round(scrollY), document.querySelector('[data-lo-rail]')?.scrollLeft || 0, document.querySelector('[data-lw-detail]')?.scrollTop || 0, visualViewport.scale, window.KPTURouter.current]);
-// 커진 그림이 틀 밖을 덮지 않는다: 틀 바로 아래·위·옆을 눌렀을 때 그림이 받지 않고, 틀이 넘침을 자른다.
-const clipped = frame => frame.evaluate(el => { const r = el.getBoundingClientRect(), out = [[r.left + r.width / 2, r.bottom + 4], [r.left + r.width / 2, r.top - 4]].filter(([, y]) => y > 0 && y < innerHeight); return getComputedStyle(el).overflow === 'hidden' && out.every(([x, y]) => !document.elementFromPoint(x, y)?.closest('.lo-flat')); });
+// 전체 화면: 창이 화면을 다 덮고(하단바까지), 그림 칸 아래에 이름 줄이 바로 이어지며, 그린 옷은 그림 칸을 넘지 않고 폭이나 높이를 거의 다 쓴다.
+const fills = page => full(page).evaluate(d => { const r = e => e.getBoundingClientRect(), a = r(d), p = r(d.querySelector('[data-lo-full-pic]')), n = r(d.querySelector('[data-lo-full-names]')), o = r(d.querySelector('.lo-on,.lo-laid')), hit = document.elementFromPoint(innerWidth / 2, innerHeight - 4); return { all: [a.x, a.y, a.width, a.height].map(Math.round).join() === [0, 0, innerWidth, innerHeight].join(), under: Math.abs(p.bottom - n.top) <= 1 && Math.abs(n.bottom - a.bottom) <= 1, wide: Math.round(p.width) === innerWidth, inside: o.left >= p.left - 1 && o.right <= p.right + 1 && o.top >= p.top - 1 && o.bottom <= p.bottom + 1, most: Math.max(o.width / p.width, o.height / p.height) > .95, top: d.contains(hit) }; }), FILLS = { all: true, under: true, wide: true, inside: true, most: true, top: true };
+const names = box => box.locator('.lw-t').allTextContents();
 
 for (const [label, width, height] of PHONES) test.describe(label, () => {
   test.use({ hasTouch: true });
@@ -53,26 +54,32 @@ for (const [label, width, height] of PHONES) test.describe(label, () => {
     await slide(page, { x: c.x - far / 2, y: c.y }, far, 0); await expect.poll(seen).toEqual([0, 1, 0]); expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0); expect(errors).toEqual([]);
   });
 
-  test('오늘 코디 크게 보기: 두 손가락으로 커지고 한 손가락으로 옮김(화면·벌은 그대로), 두 번 톡 = 원래 ↔ 크게, 넘기거나 보기를 바꾸면 원래 크기', async ({ page }) => {
-    const { s, errors } = await open(page, width, height), F = frameOf(page), G = frameOf(page, 1); await ready(F.locator('.lo-flat')); const c = await mid(F), was = await places(page), under = await look(page, 0).locator('.lo-look-name').boundingBox();
-    await pinch(page, c); await scale(F, 2.5); expect(await places(page)).toEqual(was); expect(await clipped(F)).toBe(true); expect(await look(page, 0).locator('.lo-look-name').boundingBox()).toEqual(under); await expect(tip(page)).toHaveCount(0);
-    // 옮기기: 위아래로도 옆으로도 그림만, 끝에서 멈춘다
-    await slide(page, c, -60, -90); expect(await zoomOf(F)).toEqual({ s: 2.5, x: -60, y: -90 }); await slide(page, c, -150, 0); await slide(page, c, -150, 0); await slide(page, c, -150, 0); const edge = await zoomOf(F); expect(edge.x).toBe(Math.round(-c.w * .75)); await page.waitForTimeout(300); expect(await places(page)).toEqual(was); await expect(look(page, 0)).toHaveClass(/is-on/);
-    // 옷만 바꿔 입으면 크기 그대로
-    const swap = await home(page).locator('[data-lo-slot="outer"] [data-lo-pick][aria-pressed="false"]:not([data-lo-pick=""])').first().getAttribute('data-lo-pick'), other = home(page).locator(`[data-lo-slot="outer"] [data-lo-pick="${swap}"]`); await other.click(); await expect(other).toHaveAttribute('aria-pressed', 'true'); await ready(F.locator('.lo-flat')); expect(await zoomOf(F)).toEqual(edge);
-    await page.evaluate(() => scrollTo(0, 0)); await twice(page, c); await scale(F, 1); await expect(tip(page)).toHaveCount(0); await twice(page, c); await scale(F, 2.5); await expect(tip(page)).toHaveCount(0);
-    // 글 자리를 밀어 다른 벌로 → 원래 크기. 커지지 않았을 때 그림 위 한 손가락은 벌 넘기기 그대로
-    const n = await look(page, 0).locator('.lo-look-name').boundingBox(); await slide(page, { x: c.x + c.w * .35, y: n.y + 8 }, -c.w * .7, 0); await expect(look(page, 1)).toHaveClass(/is-on/); await scale(F, 1); await expect.poll(async () => Math.round((await G.boundingBox()).x)).toBe(Math.round(c.x - c.w / 2));
-    await page.waitForTimeout(400); await pinch(page, c); await scale(G, 2.5); await home(page).locator('[data-lo-spread]').click(); await scale(G, 1); await expect(G.locator('.lo-flat')).toHaveAttribute('data-look', 'flat'); await page.waitForTimeout(100); await pinch(page, c); await scale(G, 2.5);
-    await view(page).locator('[data-lw-tab="cloth"]').click(); await expect(home(page)).toHaveCount(0); await view(page).locator('[data-lw-tab="outfit"]').click(); await scale(G, 1); expect(s.writes.filter(w => !/folder/.test(JSON.stringify(w))).length).toBe(0); expect(errors).toEqual([]);
+  test('오늘 코디 그림을 누르면 그림만 전체 화면, 아래에 입은 옷 이름, 뒤로가기·✕ = 보던 자리. 보던 화면의 그림은 커지지 않는다', async ({ page }) => {
+    const { s, errors } = await open(page, width, height), F = frameOf(page), at = async i => names(look(page, i).locator('.lo-look-name')); await ready(F.locator('.lo-flat')); await page.evaluate(() => scrollTo(0, 60)); const was = await places(page);
+    await enlarge(page, F); expect(await fills(page)).toEqual(FILLS); expect(await names(full(page))).toEqual(await at(0)); await expect(tip(page)).toHaveCount(0); expect((await zoomOf(pane(page))).s).toBe(1);
+    await page.goBack(); await expect(full(page)).toHaveCount(0); expect(await places(page)).toEqual(was); await expect(look(page, 0)).toHaveClass(/is-on/); expect((await zoomOf(F)).s).toBe(1);
+    // 다음 벌에서 열면 그 벌, ✕로 닫아도 그 벌
+    await page.waitForTimeout(200); const c = await mid(F); await slide(page, { x: c.x + c.w * .3, y: c.y }, -c.w * .6, 0); await expect(look(page, 1)).toHaveClass(/is-on/); await still(home(page).locator('[data-lo-rail]')); const there = await places(page); await page.waitForTimeout(350); await enlarge(page, frameOf(page, 1)); expect(await names(full(page))).toEqual(await at(1)); expect(await names(full(page))).not.toEqual(await at(0));
+    // 전체 화면에서 옆으로 밀어도 뒤 화면의 벌·탭은 그대로
+    const m = await mid(pane(page)); await slide(page, { x: m.x + 120, y: m.y }, -240, 0); await page.waitForTimeout(300); await shrink(page); expect(await places(page)).toEqual(there); await expect(look(page, 1)).toHaveClass(/is-on/); expect(s.writes).toEqual([]); expect(errors).toEqual([]);
   });
 
-  test('크게 보면 원본 그림으로 또렷하게, 오므리면 원래 크기, 한 번 누르면 이름표가 틀 안에', async ({ page }) => {
-    const { s, errors } = await open(page, width, height), F = frameOf(page); await ready(F.locator('.lo-flat')); const c = await mid(F), wide = () => F.locator('.lo-flat').evaluate(el => { const p = el.querySelector('.lo-g').loPic.img; return p.naturalWidth || p.width; }); expect(await wide()).toBeLessThan(500);
-    await pinch(page, c); await scale(F, 2.5); await expect.poll(wide).toBe(800); expect((await zoomOf(F)).s).toBe(2.5); await page.waitForTimeout(350);
-    const p = await F.evaluate(el => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height * .4 }; }); await tapAt(page, p); await expect(tip(page)).toHaveCount(1); const t = await tip(page).boundingBox(), f = await F.boundingBox(); expect(t.y).toBeGreaterThanOrEqual(f.y - 1); expect(t.y + t.height).toBeLessThanOrEqual(f.y + f.height + 1); expect((await zoomOf(F)).s).toBe(2.5);
-    await page.waitForTimeout(350); await slide(page, { x: t.x + t.width / 2, y: t.y + t.height / 2 }, -c.w * .4, 0); await page.waitForTimeout(300); await expect(look(page, 0)).toHaveClass(/is-on/); expect(await home(page).locator('[data-lo-rail]').evaluate(el => el.scrollLeft)).toBe(0); // 이름표 위에서 민 것도 벌을 넘기지 않는다
-    await slide(page, { x: c.x, y: t.y - 60 }, 0, 30); await expect(tip(page)).toHaveCount(0); await pinch(page, c, 90, 20); await scale(F, 1); expect(s.writes).toEqual([]); expect(errors).toEqual([]);
+  test('보던 화면에서 두 손가락을 벌려도 전체 화면이 열린다', async ({ page }) => {
+    const { errors } = await open(page, width, height), F = frameOf(page); await ready(F.locator('.lo-flat')); const was = await places(page); await pinch(page, await mid(F)); await expect(full(page)).toBeVisible(); await ready(bigPic(page)); expect(await fills(page)).toEqual(FILLS); await page.waitForTimeout(200); await page.goBack(); await expect(full(page)).toHaveCount(0); expect(await places(page)).toEqual(was); expect(errors).toEqual([]);
+  });
+
+  test('전체 화면에서 두 손가락으로 커지고 한 손가락으로 옮김, 두 번 톡 = 원래 ↔ 크게, 다시 열면 원래 크기', async ({ page }) => {
+    const { s, errors } = await open(page, width, height), was = await places(page); await enlarge(page, frameOf(page)); const B = pane(page), c = await mid(B);
+    await pinch(page, c); await scale(B, 2.5); await expect(tip(page)).toHaveCount(0); await slide(page, c, -60, -90); expect(await zoomOf(B)).toEqual({ s: 2.5, x: -60, y: -90 }); for (let i = 0; i < 5; i++) await slide(page, c, -150, 0); expect((await zoomOf(B)).x).toBe(Math.round(-c.w * .75)); expect(await full(page).locator('[data-lo-full-close]').evaluate(el => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })).toBe(true);
+    await twice(page, c); await scale(B, 1); await expect(tip(page)).toHaveCount(0); await twice(page, c); await scale(B, 2.5); await expect(tip(page)).toHaveCount(0); expect(await places(page)).toEqual(was);
+    await shrink(page); expect((await zoomOf(frameOf(page))).s).toBe(1); await enlarge(page, frameOf(page)); expect((await zoomOf(B)).s).toBe(1); expect(s.writes).toEqual([]); expect(errors).toEqual([]);
+  });
+
+  test('전체 화면은 처음부터 원본 그림으로 또렷하게, 옷을 누르면 이름표가 그림 칸 안에, 이름표 → 그 옷', async ({ page }) => {
+    const { s, errors } = await open(page, width, height), wide = box => box.locator('.lo-flat').evaluate(el => { const p = el.querySelector('.lo-g').loPic.img; return p.naturalWidth || p.width; }); await ready(frameOf(page).locator('.lo-flat')); expect(await wide(frameOf(page))).toBeLessThan(500);
+    await enlarge(page, frameOf(page)); const B = pane(page); await expect.poll(() => wide(B)).toBe(800); const f = await B.boundingBox(), inside = async () => { const t = await tip(page).boundingBox(); expect(t.y).toBeGreaterThanOrEqual(f.y - 1); expect(t.y + t.height).toBeLessThanOrEqual(f.y + f.height + 1); expect(t.x).toBeGreaterThanOrEqual(-1); expect(t.x + t.width).toBeLessThanOrEqual(width + 1); };
+    const p = { x: f.x + f.width / 2, y: f.y + f.height * .4 }; await tapAt(page, p); await expect(tip(page)).toHaveCount(1); await inside(); await page.waitForTimeout(350); await full(page).locator('[data-lo-full-names]').click(); await expect(tip(page)).toHaveCount(0); await pinch(page, p); await scale(B, 2.5); await page.waitForTimeout(350); await expect(tip(page)).toHaveCount(0); await tapAt(page, p); await expect(tip(page)).toHaveCount(1); await inside();
+    await page.waitForTimeout(350); const name = (await tip(page).textContent()).split(' · ')[0].replace(' ›', ''); await tip(page).locator('button').click(); await expect(full(page)).toHaveCount(0); await expect(detail(page).locator('[data-lw-title]')).toHaveValue(name); await page.goBack(); await expect(home(page)).toBeVisible(); expect(s.writes).toEqual([]); expect(errors).toEqual([]);
   });
 
   test('넘긴 순간 목록을 다시 그려도 넘긴 벌 그대로(앞 벌로 되돌아가지 않음)', async ({ page }) => {
@@ -96,7 +103,7 @@ for (const [label, width, height] of PHONES) test.describe(label, () => {
   });
 
   test('옷 위에서 두 번 톡으로 키우고 다시 두 번 톡으로 돌리면 이름표도 고른 옷도 남지 않아, 이어서 두 손가락으로 크게 보기가 된다', async ({ page }) => {
-    const { s, errors } = await open(page, width, height, { worn: false }); await openLook(page); const B = board(page), flat = B.locator('.lo-flat'), writes = s.writes.length;
+    const { s, errors } = await open(page, width, height, { worn: false }); await openLook(page); const B = pane(page), flat = B.locator('.lo-flat'), writes = s.writes.length;
     for (const id of [KNIT, PANTS, SHOES]) {
       const p = await spotOf(flat, id); await twice(page, p); await scale(B, 2.5); await expect(tip(page)).toHaveCount(0); await twice(page, p); await scale(B, 1);
       await expect(tip(page)).toHaveCount(0); await expect(flat.locator('.is-chosen')).toHaveCount(0); await pinch(page, await mid(B)); await scale(B, 2.5); await pinch(page, await mid(B), 75, 20); await scale(B, 1);
@@ -104,9 +111,9 @@ for (const [label, width, height] of PHONES) test.describe(label, () => {
     expect(s.writes.length, '옷 자리가 저장되지 않음').toBe(writes); expect(errors).toEqual([]);
   });
 
-  test('저장한 코디(펼쳐 놓기): 고른 옷이 있으면 두 손가락은 그 옷 돌리기, 없으면 크게 보기. 크게 본 채 고른 옷을 끌면 그 옷만', async ({ page }) => {
-    const srv = await open(page, width, height, { worn: false }), { errors } = srv, B = board(page), flat = B.locator('.lo-flat'); await openLook(page); const c = await mid(B), before = await laidIn(flat), was = await places(page), chosen = B.locator('.is-chosen'), lay = () => srv.row(LOOK).metadata.wardrobe.lay;
-    await pinch(page, c); await scale(B, 2.5); expect(await places(page)).toEqual(was); expect(await clipped(B)).toBe(true); expect(lay()).toBe(undefined); await twice(page, c); await scale(B, 1);
+  test('저장한 코디(펼쳐 놓기) 전체 화면: 고른 옷이 있으면 두 손가락은 그 옷 돌리기, 없으면 크게 보기. 크게 본 채 고른 옷을 끌면 그 옷만', async ({ page }) => {
+    const srv = await open(page, width, height, { worn: false }), { errors } = srv, B = pane(page), flat = B.locator('.lo-flat'); await openLook(page); const c = await mid(B), before = await laidIn(flat), was = await places(page), chosen = B.locator('.is-chosen'), lay = () => srv.row(LOOK).metadata.wardrobe.lay;
+    await pinch(page, c); await scale(B, 2.5); expect(await places(page)).toEqual(was); expect(lay()).toBe(undefined); await twice(page, c); await scale(B, 1);
     const p = await spotOf(flat, COAT), at = async () => (await laidIn(flat)).find(q => q.id === COAT), old = before.find(q => q.id === COAT); await page.waitForTimeout(350); await tapAt(page, p); await expect(chosen).toHaveAttribute('data-lo-g', COAT);
     const put = await fingers(page), ring = deg => { const a = deg * Math.PI / 180; return [[p.x, p.y], [p.x + 70 * Math.cos(a), p.y + 70 * Math.sin(a)]]; }; await put('touchStart', [ring(90)[0]]); await put('touchStart', ring(90)); for (let d = 95; d <= 130; d += 5) await put('touchMove', ring(d)); await put('touchEnd');
     await expect.poll(async () => Math.abs((await at()).r - old.r - 40)).toBeLessThan(5); expect((await zoomOf(B)).s).toBe(1); await expect.poll(() => Object.keys(lay()?.at || {}).length).toBe(5);
@@ -119,18 +126,17 @@ for (const [label, width, height] of PHONES) test.describe(label, () => {
 
 for (const [label, width, height, hand] of WIDE) test.describe(label, () => {
   test.use({ hasTouch: hand });
-  test('셋이 나란히 그대로 보이고, 벌마다 크게 보기: 폴드는 두 손가락, PC는 Ctrl+휠·더블클릭·끌기(그냥 휠은 화면 굴리기)', async ({ page }) => {
+  test('셋이 나란히 그대로 보이고, 누른 벌이 골라지며 전체 화면: 폴드는 두 손가락, PC는 Ctrl+휠·더블클릭·끌기, Esc = 보던 자리', async ({ page }) => {
     const { errors } = await open(page, width, height), boxes = async () => Promise.all([0, 1, 2].map(i => look(page, i).boundingBox())), b = await boxes(); expect(new Set(b.map(x => Math.round(x.y))).size).toBe(1); expect(new Set(b.map(x => Math.round(x.width))).size).toBe(1); expect(b[2].x + b[2].width).toBeLessThanOrEqual(width); expect(b[1].x).toBeGreaterThan(b[0].x + b[0].width); await expect(home(page).locator('.lo-dots')).toBeHidden();
-    const F = frameOf(page), G = frameOf(page, 1); await ready(F.locator('.lo-flat')); await ready(G.locator('.lo-flat')); const c = await mid(G), was = await places(page);
-    if (hand) { await pinch(page, c); await scale(G, 2.5); await expect(look(page, 1)).toHaveClass(/is-on/); await slide(page, c, -40, -40); expect(await zoomOf(G)).toEqual({ s: 2.5, x: -40, y: -40 }); expect(await places(page)).toEqual(was); await pinch(page, await mid(F)); await scale(F, 2.5); await scale(G, 1); }
+    const G = frameOf(page, 1), was = await places(page); await enlarge(page, G); expect(await fills(page)).toEqual(FILLS); expect(await names(full(page))).toEqual(await names(look(page, 1).locator('.lo-look-name'))); await expect(look(page, 1)).toHaveClass(/is-on/); const B = pane(page), c = await mid(B);
+    if (hand) { await pinch(page, c); await scale(B, 2.5); await slide(page, c, -40, -40); expect(await zoomOf(B)).toEqual({ s: 2.5, x: -40, y: -40 }); }
     else {
-      await page.mouse.move(c.x, c.y); await page.keyboard.down('Control'); await page.mouse.wheel(0, -300); await page.keyboard.up('Control'); await expect.poll(async () => (await zoomOf(G)).s).toBeGreaterThan(1.5); await expect(look(page, 1)).toHaveClass(/is-on/); expect(await places(page)).toEqual(was);
-      const z = await zoomOf(G); await page.mouse.down(); await page.mouse.move(c.x - 30, c.y - 30, { steps: 4 }); await page.mouse.up(); expect(await zoomOf(G)).toEqual({ s: z.s, x: z.x - 30, y: z.y - 30 }); await expect(tip(page)).toHaveCount(0);
-      await page.mouse.dblclick(c.x, c.y); await scale(G, 1); await page.waitForTimeout(500); await page.mouse.dblclick(c.x, c.y); await scale(G, 2.5); await expect(tip(page)).toHaveCount(0); await page.mouse.wheel(0, 200); await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0); expect((await zoomOf(G)).s).toBe(2.5);
+      await page.mouse.move(c.x, c.y); await page.keyboard.down('Control'); await page.mouse.wheel(0, -300); await page.keyboard.up('Control'); await expect.poll(async () => (await zoomOf(B)).s).toBeGreaterThan(1.5);
+      const z = await zoomOf(B); await page.mouse.down(); await page.mouse.move(c.x - 30, c.y - 30, { steps: 4 }); await page.mouse.up(); expect(await zoomOf(B)).toEqual({ s: z.s, x: z.x - 30, y: z.y - 30 }); await expect(tip(page)).toHaveCount(0); await page.mouse.dblclick(c.x, c.y); await scale(B, 1);
     }
-    // 고른 표시 테두리는 커진 그림이 아니라 틀 둘레에
-    const edge = await (hand ? F : G).evaluate(el => { const p = getComputedStyle(el, '::before'), r = el.getBoundingClientRect(); return [p.outlineStyle, Math.abs(parseFloat(p.width) - r.width) < 1, Math.abs(parseFloat(p.height) - r.height) < 1]; }); expect(edge).toEqual(['solid', true, true]);
-    expect(await clipped(hand ? F : G)).toBe(true); expect(errors).toEqual([]);
+    await page.keyboard.press('Escape'); await expect(full(page)).toHaveCount(0); await expect(G).toBeFocused(); expect(await places(page)).toEqual(was); await page.waitForTimeout(200);
+    // 키보드: Enter로 열고, 저장한 코디도 같다
+    await page.keyboard.press('Enter'); await expect(full(page)).toBeVisible(); await page.keyboard.press('Escape'); await expect(full(page)).toHaveCount(0); await view(page).locator(`[data-lw-open="${LOOK}"]`).click(); await ready(board(page).locator('.lo-flat')); await board(page).focus(); await page.keyboard.press('Enter'); await expect(full(page)).toBeVisible(); expect(await fills(page)).toEqual(FILLS); await page.goBack(); await expect(full(page)).toHaveCount(0); await expect(detail(page).locator('[data-lw-title]')).toHaveValue('가을 출근'); expect(errors).toEqual([]);
   });
 });
 
@@ -157,14 +163,15 @@ for (const [label, width, height, hand] of [...PHONES.map(p => [...p, true]), ..
 
 test.describe('[스타일] 크게 보기', () => {
   test.use({ hasTouch: true });
-  test('폰 412: 두 손가락으로 커지고 옮겨도 판·코디·탭은 그대로, 옷을 바꿔도 크기 그대로, 다음 코디로 넘기거나 닫으면 원래 크기', async ({ page }) => {
+  test('폰 412: 그림을 누르거나 두 손가락으로 벌리면 전체 화면, 옷을 바꾼 그대로 보이고, 뒤로가기 한 번 = 크게 보기 판 그 자리', async ({ page }) => {
     const tip = (n, wear) => ({ n, about: 'layer', say: `가상 조언 ${n}`, how: [{ part: '소매', text: '한 번 접는다.' }], wear, from: 'none' }), sheet = page.locator('#lifeStyleSheet'), B = sheet.locator('[data-lwb-pic]'), count = sheet.locator('[data-lwb-count]');
     await page.setViewportSize({ width: 412, height: 860 }); const errors = []; page.on('pageerror', e => errors.push(e.message)); const srv = wardrobeServer(page, { folders: [...closet({ wardrobe: { on: true }, life: 'wardrobe' }), folder(6, '겉옷', U(1)), folder(7, '신발', U(1))], notes: [...CLOTHES(), ...EXTRA()], pictures: PICTURES });
     srv.s.style = { weeks: new Map([['2026-10-05', { v: 1, tips: [tip(1, [KNIT, PANTS, SHOES]), tip(2, [COAT, SHIRT, PANTS])], buys: [], reads: [] }]]), marks: new Map() }; await openHome(page, { menuLayout: null, query: '?view=wardrobe&cloth=style', beforeLoad: srv.install });
-    const row = view(page).locator('[data-lws-tip="1"]'), got = page.waitForResponse(r => r.url().includes('/life-wardrobe-zoom.js')); await row.click(); await (await got).finished(); await ready(B.locator('.lo-flat')); await sheet.evaluate(d => Promise.all(d.getAnimations().map(a => a.finished))); await page.waitForTimeout(100); const c = await mid(B), at = () => sheet.evaluate(d => [Math.round(d.getBoundingClientRect().top), d.scrollTop, getComputedStyle(d).transform]), was = await at();
-    await pinch(page, c); await scale(B, 2.5); await slide(page, c, 0, 60); expect((await zoomOf(B)).y).toBe(60); await slide(page, c, -40, 0, 6); expect(await at()).toEqual(was); await expect(count).toHaveText('1 / 2'); expect(await clipped(B)).toBe(true); expect((await zoomOf(B)).s).toBe(2.5);
-    await sheet.locator('[data-lwb-cloth="1"]').click(); await sheet.locator(`[data-lwb-to="${U(123)}"]`).click(); await expect(B.locator(`[data-lo-g="${U(123)}"]`)).toHaveCount(1); expect((await zoomOf(B)).s).toBe(2.5);
-    await sheet.getByRole('button', { name: '다음 코디' }).click(); await expect(count).toHaveText('2 / 2'); await scale(B, 1); await ready(B.locator('.lo-flat')); await pinch(page, c); await scale(B, 2.5); await sheet.locator('[data-lwb-close]').click(); await expect(sheet).toHaveCount(0);
-    await view(page).locator('[data-lws-tip="2"]').click(); await ready(B.locator('.lo-flat')); expect((await zoomOf(B)).s).toBe(1); await expect.poll(() => sheet.evaluate(d => d.getAnimations().length)).toBe(0); await slide(page, { x: c.x - 90, y: c.y }, 200, 0, 5); await expect(count).toHaveText('1 / 2'); expect(errors).toEqual([]);
+    const row = view(page).locator('[data-lws-tip="1"]'), got = page.waitForResponse(r => r.url().includes('/life-wardrobe-full.js')); await row.click(); await (await got).finished(); await ready(B.locator('.lo-flat')); await sheet.evaluate(d => Promise.all(d.getAnimations().map(a => a.finished))); await page.waitForTimeout(100); const c = await mid(B), at = () => sheet.evaluate(d => [Math.round(d.getBoundingClientRect().top), d.scrollTop, getComputedStyle(d).transform]), was = await at();
+    await enlarge(page, B); expect(await fills(page)).toEqual(FILLS); expect(await names(full(page))).toEqual(['가상 회색 니트', '가상 남색 바지', '가상 밤색 운동화']); const Z = pane(page), m = await mid(Z); await pinch(page, m); await scale(Z, 2.5); await slide(page, m, 0, 60); expect((await zoomOf(Z)).y).toBe(60); await slide(page, m, -40, 0, 6);
+    await page.goBack(); await expect(full(page)).toHaveCount(0); await expect(sheet).toBeVisible(); expect(await at()).toEqual(was); await expect(count).toHaveText('1 / 2'); expect((await zoomOf(B)).s).toBe(1);
+    await sheet.locator('[data-lwb-cloth="1"]').click(); await sheet.locator(`[data-lwb-to="${U(123)}"]`).click(); await expect(B.locator(`[data-lo-g="${U(123)}"]`)).toHaveCount(1); await page.waitForTimeout(200); await pinch(page, await mid(B)); await expect(full(page)).toBeVisible(); expect(await names(full(page))).toContain('가상 회색 바지'); await page.waitForTimeout(350); await full(page).press('Escape'); await expect(full(page)).toHaveCount(0); await expect(sheet).toBeVisible();
+    // 이름표 → 옷: 두 창이 모두 닫히고 그 옷이 열린다
+    await sheet.getByRole('button', { name: '다음 코디' }).click(); await expect(count).toHaveText('2 / 2'); await ready(B.locator('.lo-flat')); await page.waitForTimeout(350); await enlarge(page, B); const p = await spotOf(bigPic(page), SHIRT); await tapAt(page, p); await page.waitForTimeout(350); await full(page).locator('[data-lo-tip] button').click(); await expect(full(page)).toHaveCount(0); await expect(sheet).toHaveCount(0); await expect(detail(page).locator('[data-lw-title]')).toHaveValue('가상 하늘 셔츠'); await page.goBack(); await expect(view(page).locator('[data-lws-tip="2"]')).toBeVisible(); expect(errors).toEqual([]);
   });
 });

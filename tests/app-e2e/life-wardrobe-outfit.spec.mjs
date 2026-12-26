@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import { wardrobeServer, closet, folder, note, U, P, GRAY, NAVY, SVG, SHEET_ID, artPng } from './helpers/wardrobe-server.mjs';
-import { laidIn, seeAll, spotOf } from './helpers/wardrobe-lay.mjs';
+import { bigPic, enlarge, full, laidIn, seeAll, spotOf } from './helpers/wardrobe-lay.mjs';
 
 // 옷장 코디(요청 #4756, 설계 docs/design/wardrobe-outfit.md): [코디] 첫 화면 = 오늘 코디 세 벌 → [바꿔 보기] → [코디로 저장]·[오늘 입음] → 내 코디, 저장한 코디 한 벌, 시트 '코디' 탭. 가짜 서버·가짜 옷·가짜 그림만. 시계 2026-10-06 10:00 KST(가을).
 const SIZES = [['폰 412', 412, 860, true], ['폴드 720', 720, 860, true], ['PC 1280', 1280, 900, false]], TODAY = '2026-10-06';
@@ -51,7 +51,7 @@ for (const [label, width, height, hand] of SIZES) test.describe(label, () => {
     expect(first[0]).toContain(await bottomOf());
     const name = i => worn3(page).nth(i).locator('.lo-look-name');
     if (width < 600) { await swipe(page, name(0), -260); await expect(worn3(page).nth(1)).toHaveClass(/is-on/); await page.waitForTimeout(700); await swipe(page, name(1), -260); await expect(worn3(page).nth(2)).toHaveClass(/is-on/); await expect.poll(async () => { const b = await worn3(page).nth(2).boundingBox(); return b.x >= 0 && b.x + b.width <= width; }).toBe(true); }
-    else { const y = []; for (const el of await worn3(page).all()) y.push(Math.round((await el.boundingBox()).y)); expect(new Set(y).size).toBe(1); await home(page).locator('[data-lo-at="2"]').click(); }
+    else { const y = []; for (const el of await worn3(page).all()) y.push(Math.round((await el.boundingBox()).y)); expect(new Set(y).size).toBe(1); await home(page).locator('[data-lo-at="2"]').click(); await expect(full(page)).toBeVisible(); await page.keyboard.press('Escape'); await expect(full(page)).toHaveCount(0); }
     await expect.poll(bottomOf).toBe(first[2].find(id => [PANTS, JEANS, U(125), U(126)].includes(id)));
     // 옷 줄을 밀어도 탭이 넘어가지 않는다(넘칠 때도, 다 보일 때도)
     if (hand) for (const slot of ['knit', 'shoes']) { const strip = home(page).locator(`[data-lo-slot="${slot}"] .lo-strip`); await strip.evaluate(el => el.scrollIntoView({ block: 'center' })); await swipe(page, strip, -200); await page.waitForTimeout(150); }
@@ -81,7 +81,7 @@ for (const [label, width, height, hand] of SIZES) test.describe(label, () => {
     // 다시 들어온 뒤에는 코디를 남기고 입은 날만 뺀다
     await wear.click(); await expect(wear).toHaveText('오늘 입음'); for (const id of [made.id, ...first[0]]) await expect.poll(() => wornOf(srv, id)).toEqual([]); await expect(cards(page)).toHaveCount(1);
     // 같은 코디가 있으면 새로 만들지 않고, 방금 만든 것은 [되돌리기]로 코디까지 치운다
-    await wear.click(); await expect(wear).toHaveText('오늘 입음 ✓'); expect(madeIn(s).length).toBe(1); const other = home(page).locator('[data-lo-wear="1"]'); await home(page).locator('[data-lo-at="1"]').click(); await other.click(); await expect(other).toHaveText('오늘 입음 ✓'); await expect(cards(page)).toHaveCount(2); const id = madeIn(s).find(n => n.id !== made.id).id; await expect.poll(() => wornOf(srv, id)).toEqual([TODAY]);
+    await wear.click(); await expect(wear).toHaveText('오늘 입음 ✓'); expect(madeIn(s).length).toBe(1); const other = home(page).locator('[data-lo-wear="1"]'); await home(page).locator('[data-lo-at="0"]').press('ArrowRight'); await other.click(); await expect(other).toHaveText('오늘 입음 ✓'); await expect(cards(page)).toHaveCount(2); const id = madeIn(s).find(n => n.id !== made.id).id; await expect.poll(() => wornOf(srv, id)).toEqual([TODAY]);
     await page.locator('.kptu-notice').getByRole('button', { name: '되돌리기' }).click(); await expect(other).toHaveText('오늘 입음'); await expect(cards(page)).toHaveCount(1); await expect.poll(() => s.trash.map(n => n.id)).toEqual([id]); for (const x of first[1].filter(x => !first[0].includes(x))) await expect.poll(() => wornOf(srv, x)).toEqual([]); expect(errors).toEqual([]);
   });
 
@@ -91,7 +91,7 @@ for (const [label, width, height, hand] of SIZES) test.describe(label, () => {
     expect(await idsOf(D)).toEqual([SHIRT, KNIT, PANTS, SHOES].sort()); await expect(chosen(D, 'outer')).toHaveAttribute('aria-label', '없이'); await pick(D, 'bottom', JEANS).click(); await expect.poll(() => saved(srv)).toEqual([line(JEANS, 'bottom', { tuck: true }), line(SHIRT, 'shirt'), line(KNIT, 'knit', { dx: 5 }), line(COAT, 'outer', { hidden: true }), line(SHOES, 'shoes')]); // 옛 자리(안쪽·바깥 상의)는 저장할 때 종류 자리로
     await pick(D, 'outer', COAT).click(); await expect.poll(() => saved(srv).find(r => r.layer === 'outer')).toEqual(line(COAT, 'outer')); await pick(D, 'shirt').click(); await expect.poll(() => saved(srv).filter(r => ['knit', 'shirt', 'tee'].includes(r.layer)).map(r => [r.note_id, r.layer])).toEqual([[KNIT, 'knit']]); expect(srv.row(KNIT).metadata.wardrobe.place).toEqual(place);
     await page.reload(); await expect(board(page)).toHaveAttribute('data-state', 'ready'); expect(await idsOf(D)).toEqual([KNIT, COAT, JEANS, SHOES].sort()); await D.evaluate(el => el.scrollTo(0, 0)); await page.evaluate(() => scrollTo(0, 0));
-    const tap = async id => { await board(page).evaluate(el => el.scrollIntoView({ block: 'center' })); const p = await spotOf(board(page), id); await (hand ? page.touchscreen.tap(p.x, p.y) : page.mouse.click(p.x, p.y)); await D.locator(`[data-lo-tip="${id}"]`).click(); }, title = D.locator('[data-lw-title]');
+    const tap = async id => { await enlarge(page, D.locator('[data-lo-board]')); const p = await spotOf(bigPic(page), id); await (hand ? page.touchscreen.tap(p.x, p.y) : page.mouse.click(p.x, p.y)); await full(page).locator(`[data-lo-tip="${id}"]`).click(); await expect(full(page)).toHaveCount(0); }, title = D.locator('[data-lw-title]');
     await tap(KNIT); await expect(title).toHaveValue('가상 회색 니트'); await page.goBack(); await expect(title).toHaveValue('가을 출근'); await tap(KNIT); await D.locator('[data-lw-back]').click(); await expect(title).toHaveValue('가을 출근');
     await tap(KNIT); await D.locator('[data-lw-more]').click(); await page.locator('#rowMenu').getByText('삭제', { exact: true }).click(); await expect(title).toHaveValue('가을 출근'); await expect.poll(() => idsOf(D)).toEqual([COAT, JEANS, SHOES].sort()); await expect.poll(() => s.trash.map(n => n.id)).toEqual([KNIT]); expect(saved(srv).length).toBe(4);
     await page.goBack(); await expect(D).toBeHidden(); await expect(view(page).locator('[data-lw-tab="outfit"]')).toHaveAttribute('aria-pressed', 'true'); await expect(cards(page)).toHaveCount(1); expect(await page.evaluate(() => window.KPTURouter.current)).toBe('wardrobe');
