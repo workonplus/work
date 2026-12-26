@@ -38,3 +38,21 @@
 .lws :is(a,button):focus-visible{ outline:2px solid var(--kptu-primary); outline-offset:-2px; }
 /* 넓은 칸(PC): 왼쪽 이렇게 입기·살 것, 오른쪽 글. */
 @container (min-width:760px){ .lws-cols{ display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); column-gap:calc(var(--ds-gap-pane) * 3); align-items:start; } #appView .lws .lws-cols > div + div > .lws-h{ margin-top:0; } }
+/* 코디 크게 보기(life-wardrobe-style-big.js, 공용 아래 판): 폰은 그림 아래로 옷·바꿔 입기·이유, 넓은 화면은 왼쪽 그림·오른쪽 나머지. */
+.lw.lws-big{ display:block; padding:0; }
+.lws-big .lw-form-head{ gap:0; }
+.lws-big [data-lwb-count]{ min-width:3.4em; text-align:center; font-size:var(--ds-text-row); }
+.lws-big [data-lwb-close]{ margin-left:auto; }
+.lws-big .lo-board .lo-flat,.lws-big.has-worn .lo-board .lo-flat{ width:min(100%,46dvh); }
+#appView .lws-big .lws-wear .lo-pick[aria-pressed="true"]{ color:var(--kptu-primary-text); }
+.lws-big .lo-slot{ border-top:0; }
+.lws-big .lo-slot-head > .lw-label{ width:auto; }
+#appView .lws-big .lo-now button.row-act{ max-width:100%; min-height:var(--ds-compact-height); padding:0; overflow:hidden; color:var(--kptu-ink); font-size:var(--ds-text-meta); text-overflow:ellipsis; white-space:nowrap; }
+#appView .lws-big .lws-rate button.row-act{ padding:0; margin-left:var(--ds-gap-pane); color:var(--kptu-ink); font-size:var(--ds-text-button); white-space:nowrap; }
+.lws-big .lws-big-say,.lws-big .lws-why{ margin:0 0 var(--ds-gap-bar); }
+.lws-big .lws-big-say{ font-weight:var(--ds-weight-medium); }
+@media (min-width:761px){
+  .bottom-sheet.lws-sheet{ width:min(calc(var(--ds-sheet-width) * 1.75),100%); }
+  .lws-big-cols{ display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); column-gap:calc(var(--ds-gap-pane) * 2); align-items:start; }
+  .lws-big .lo-board .lo-flat,.lws-big.has-worn .lo-board .lo-flat{ width:min(100%,60dvh); }
+}

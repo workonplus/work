@@ -1,7 +1,7 @@
 // 옷장 [스타일]의 계산(app/wardrobe-style-model.mjs)과 서버 길(app/wardrobe-style-data.js) — 화면 없는 시험. 가짜 옷·가짜 글만.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buyShape, buysShown, cleanStyle, goneMark, HAVE, linkOf, NO, tipsShown, weekOf, weeksOf, WEEKS_MAX} from '../app/wardrobe-style-model.mjs';
+import {buyShape, buysShown, cleanStyle, goneMark, HAVE, linkOf, NO, swapsFor, tipsShown, weekOf, weeksOf, WEEKS_MAX} from '../app/wardrobe-style-model.mjs';
 
 const tip = (n, wear, extra = {}) => ({n, about: 'layer', say: `가상 조언 ${n}`, how: [{part: '소매', text: '한 번 접는다.'}, {part: '', text: 'x'}], wear, from: 'r1', ...extra});
 const buy = (key, extra = {}) => ({key, kind: '로퍼', color: '갈색', material: '가죽', fit: '보통', low: 10, high: 18, why: '가상 이유', wear: ['a', 'b'], ...extra});
@@ -37,6 +37,18 @@ test('[이미 있음]은 그 종류·색만, [필요 없음]은 그 종류 모�
 test('buyShape: 서버가 내는 살 것 종류마다 맞는 아이콘 모양', () => {
   const want = {outer: '코트 패딩 블레이저 재킷 바람막이', top: '터틀넥 가디건 니트 맨투맨 후드 셔츠 카라티 티셔츠', bottom: '청바지 슬랙스 코듀로이_바지 면바지 반바지', shoes: '운동화 로퍼 구두 부츠 샌들', hat: '볼캡 비니', acc: '목도리 장갑 벨트 가방 양말'};
   for (const [shape, names] of Object.entries(want)) for (const name of names.split(' ')) assert.equal(buyShape(name.replace('_', ' ')), shape, name);
+});
+
+test('고른 이유: 문장만 셋까지 읽고, 옛 주(이유 없음)는 빈 목록으로 그대로 열린다', () => {
+  const why = got => cleanStyle({tips: [tip(1, ['a', 'b'], got)]}).tips[0].why;
+  assert.deepEqual(why({}), []); assert.deepEqual(why({why: 'x'}), []); assert.deepEqual(why({why: [{by: 'color', text: ' 회색 니트라  차분해요. '}, {text: 1}, null, {text: '둘.'}, {text: '셋.'}, {text: '넷.'}]}), ['회색 니트라 차분해요.', '둘.', '셋.']);
+});
+test('swapsFor: 같은 자리의 옷만, 나머지 옷과 함께 입을 수 있는 것만, 같은 줄 먼저', () => {
+  const c = (id, slot, part = slot) => ({id, slot, part}), all = [c('니트1', 'knit'), c('니트2', 'knit'), c('플리스', 'knit', 'mid'), c('셔츠1', 'shirt'), c('셔츠2', 'shirt'), c('티1', 'tee'), c('유니폼', 'tee', 'kit'), c('맨투맨', 'tee', 'sweat'), c('바지1', 'bottom'), c('바지2', 'bottom'), c('코트', 'outer'), c('부츠', 'shoes'), c('벨트', 'acc'), c('목도리', 'acc')], of = id => all.find(x => x.id === id), run = (wear, from) => swapsFor(wear.map(of), from, all).map(x => x.id);
+  assert.deepEqual(run(['니트1', '셔츠1', '바지1'], '니트1'), ['니트1', '니트2', '플리스', '티1', '유니폼', '맨투맨'], '셔츠 줄은 이미 입어서 빠짐');
+  assert.deepEqual(run(['니트1', '셔츠1', '바지1'], '셔츠1'), ['셔츠1', '셔츠2', '플리스', '티1', '유니폼', '맨투맨'], '니트 두 벌은 안 되고 플리스는 됨');
+  assert.deepEqual(run(['맨투맨', '티1', '바지1'], '맨투맨'), ['맨투맨', '니트1', '니트2', '플리스', '셔츠1', '셔츠2']); assert.deepEqual(run(['니트1', '바지1'], '바지1'), ['바지1', '바지2']);
+  assert.deepEqual(run(['니트1', '코트'], '코트'), ['코트']); assert.deepEqual(run(['니트1', '벨트'], '벨트'), ['벨트', '목도리']); assert.deepEqual(run(['니트1'], '없음'), []);
 });
 
 // ---------- 서버 길 ----------
