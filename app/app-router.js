@@ -413,7 +413,12 @@
       // 미뤄 둔 이동이 있으면 뒤로가기는 닫힌 창·겹의 칸을 치운 것뿐이다: 새 화면의 주소를 적고 화면은 그대로 둔다.
       const stepped=lateSteps.length>0;
       if(!releasing)backsDone({settle:false});else watchBacks();
-      if(!stepped)restoreFromUrl('popstate');
+      if(!stepped){
+        restoreFromUrl('popstate');
+        // 다른 화면에서 연 상세를 ✕로 닫아 누른 자리로 왔다: 폰 뒤로가기처럼 그 자리에 열려 있던 겹(읽던 노트 등)도 다시 연다(B1-2).
+        const top=topOf(history.state);
+        if(!releasing&&top&&returns.has(here()?.key)&&!layers.some(layer=>layer.name===top))reopenHere(top);
+      }
       if(!releasing)settleReleased();
       return;
     }
