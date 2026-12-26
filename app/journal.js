@@ -863,9 +863,9 @@ function renderWeekly_({refreshBox = true, only = ''} = {}) {
   // WEEKLY-주요일정칸 B: 1. 2) 주요 일정 수기 표(weekly-hq-schedule.js가 그 자리만 그림). 쓰면 그 주 임시저장 행을 바꾸고 열린 한글 파일 상자도 맞춘다.
   const hqWeek = start;
   // S67-30: 칸 안 고치기 칸 열기·닫기·안내 줄(redraw)은 그 칸만 다시 그린다 — 주간 정리 전체를 새로 끼우면 화면이 위로 튄다. 저장(onSaved)은 지금처럼 전체.
-  slotPaint(W.paintHqSchedule, host.querySelector('[data-journal-weekly-hq-slot]'), {model:weekModel, start, rt, onSaved:draftSaved(hqWeek)});
+  slotPaint(W.paintHqSchedule, host.querySelector('[data-journal-weekly-hq-slot]'), {model:weekModel, start, rt, notify, onSaved:draftSaved(hqWeek)});
   // S46-27 3) 상집 논의 요청(weekly-discuss-table.js가 그 자리만 그림) — 2) 주요 일정과 같은 저장·같은 맞춤.
-  slotPaint(W.paintDiscuss, host.querySelector('[data-journal-weekly-discuss-slot]'), {model:weekModel, start, rt, onSaved:draftSaved(hqWeek)});
+  slotPaint(W.paintDiscuss, host.querySelector('[data-journal-weekly-discuss-slot]'), {model:weekModel, start, rt, notify, onSaved:draftSaved(hqWeek)});
   // WEEKLY-조직이름한줄 덧붙임: 표 칸 폭 끌기(1) 임원 배정·2) 주요 일정·3) 상집 논의·5. 주요 일정) — 공용 col-resize.js, 서버 저장(화면 종류별).
   for (const table of host.querySelectorAll('table[data-wk-cols]')) W.mountWeeklyCols(table, table.dataset.wkCols);
   // WEEKLY-한흐름확정 ⑤ 남은 부분: 5. 주요 일정·참고 [+ 추가](손으로 더한 줄, weekly-hand-lines.js가 그 자리만 그림) — 같은 저장·같은 맞춤.

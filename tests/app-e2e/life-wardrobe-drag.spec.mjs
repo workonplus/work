@@ -98,6 +98,19 @@ test('끌 수 없는 것과 놓을 수 없는 곳: 하의·무지티 색·[없�
   await drag(page, false, pick(D, 'knit', KNIT), head(D, 'bottom'), async () => expect(D.locator('.is-over')).toHaveCount(0)); await drag(page, false, pick(D, 'knit', KNIT), async () => { const b = await board(page).boundingBox(); return [b.x + 5, Math.max(80, b.y + 5)]; }); await drag(page, false, pick(D, 'knit', KNIT), head(D, 'knit')); await expect(pick(D, 'knit', KNIT)).toBeVisible(); await pressed(pick(D, 'knit', KNIT), false); expect(s.writes.length).toBe(writes); expect(errors).toEqual([]);
 });
 
+for (const [width, height] of [[412, 860], [344, 780]]) test.describe(`알림 자리 ${width}`, () => {
+  test.use({ hasTouch: true });
+  test('위 줄로 옮긴 뒤 뜨는 알림이 옮긴 줄을 가리지 않는다', async ({ page }) => {
+    const { errors, rowOf } = await open(page, width, height, { notes: [...CLOTHES(), look([line(PANTS, 'bottom')])], query: `&outfit=${LOOK}` }), D = detail(page); await expect(row(D, 'outer')).toBeVisible();
+    // 겉옷 줄이 알림이 뜨는 화면 위쪽에 오게 굴린다(끌기는 그대로 되는 자리).
+    await row(D, 'outer').evaluate(e => scrollBy(0, e.getBoundingClientRect().top - 60)); await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+    await drag(page, true, pick(D, 'knit', FLEECE), head(D, 'outer')); await expect(says(page)).toContainText('겉옷으로 옮겼어요');
+    const [a, n] = await Promise.all([row(D, 'outer').boundingBox(), page.locator('#kptuNotice').boundingBox()]);
+    expect(a.y, '옮긴 줄이 화면 위쪽').toBeLessThan(140); expect(n.y, '알림은 옮긴 줄 아래').toBeGreaterThanOrEqual(a.y + a.height); expect(n.y + n.height, '화면 위쪽 반 안').toBeLessThanOrEqual(height / 2 + 1);
+    await undo(page).click(); await expect(pick(D, 'knit', FLEECE)).toBeVisible(); await expect.poll(() => rowOf(FLEECE)).toBe(null); expect(errors).toEqual([]);
+  });
+});
+
 test.describe('화면 끝', () => {
   test.use({ hasTouch: true });
   test('아래 끝 가까이에 대고 있으면 화면이 저절로 넘어가고, 보이게 된 줄에 놓을 수 있다', async ({ page }) => {

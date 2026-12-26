@@ -1,7 +1,7 @@
 // 1. 요청사항 › 1) 임원 배정 요청 표에서 칸 하나를 고친 글을 그 줄에 얹어 차례로 저장한다. journal.js 에서 떼어 냄(docs/rules/big-files.md).
 // journal.js 가 부르고, 이 파일은 journal.js 를 부르지 않는다(상태·그리기 주인은 journal.js, 필요한 것은 인자로 받음). 브라우저 저장소에 아무것도 두지 않는다.
 import {cleanItem, splitWhat, readExecRequests, changeExecRequests} from './weekly-exec-requests.js';
-import {serial, pendingEdits, offerCellUndo} from './weekly-cell-edit.js';
+import {CELL, serial, pendingEdits, offerCellUndo} from './weekly-cell-edit.js';
 import {cellTime, TIME_HINT} from './time-input.js';
 
 // 칸 → 바뀐 값만. '시간/내용/장소'는 한 칸 글을 나눈다. 저장을 기다리는 동안 화면에 얹어 보일 때도 이것을 쓴다(weekly-cell-edit.js pendingEdits).
@@ -38,6 +38,8 @@ export function createExecCells(host) {
   const run = serial(), pending = pendingEdits(); // pending: 기다리는 동안 다시 그려도 옛 글로 돌아가 보이지 않게 표가 얹어 그린다
   const {rt, ui, lineOf} = host;
   const mark = patch => Object.assign(ui(), patch);
+  // 줄 선 앞 칸이 저장되지 않았으면 이 칸이 끝나도 그 안내를 남긴다.
+  const said = status => (pending.missed() ? {status:CELL.missed, error:true} : {status, error:false});
   // 칸 하나가 바뀜: 그 줄(새 줄이면 초안)에 그 칸의 값을 얹어 저장한다. 새 줄은 날짜와 내용이 갖춰지면 저장, 그 전에는 초안에만 둔다.
   // 차례가 왔을 때의 줄을 다시 본다 — 앞 저장이 이 새 줄을 이미 저장했거나(그러면 그 줄을 고친다), 그사이 다른 주로 넘어갔을 수 있다(그러면 떠난 주에 쓴다).
   function commit(id, field, value, where) {
@@ -51,7 +53,7 @@ export function createExecCells(host) {
       if (isNew && !left) return settle();
       const draft = execEdited(before ?? left, field, value);
       if (isNew) Object.assign(left, draft);
-      if (isNew && !execReady(draft)) { settle(); mark({status:field === 'day' || field === 'what' ? '날짜와 내용을 쓰면 저장돼요.' : '', error:false}); host.render(); return; }
+      if (isNew && !execReady(draft)) { settle(); mark({...said(field === 'day' || field === 'what' ? '날짜와 내용을 쓰면 저장돼요.' : '')}); host.render(); return; }
       let item;
       try { item = execItem(draft, before?.time ?? ''); }
       catch (error) { settle(); mark({status:error.message, error:true, invalid:error.field || ''}); host.render(); return; }
@@ -62,14 +64,14 @@ export function createExecCells(host) {
         if (result.stale) return;
         // 쓰다 둔 새 줄(이번에 저장된 줄이 아님)은 다른 줄 저장이 끝나도 닫지 않는다.
         const now = ui(), open = now.editing === 'new' && now.draft.id !== id ? {editing:'new', draft:now.draft} : {};
-        host.setUi({...open, status:isNew ? '요청 줄을 더했어요.' : '', where:now.where, pending}); host.renderSaved();
+        host.setUi({...open, ...said(isNew ? '요청 줄을 더했어요.' : ''), where:now.where, pending}); host.renderSaved();
         // 지난주에서 가져온 줄을 고치면 그 제안을 '고쳐서 넣음'(kind carried edit), 내 줄이면 줄 고침(fix), 새 줄은 손으로 더함(add).
         host.record(before?.carried ? {kind:'carried', act:'edit', text:lineOf(item), before:lineOf(before)} : before ? {act:'fix', text:lineOf(item), before:lineOf(before)} : {act:'add', text:lineOf(item)});
         if (before) offerCellUndo('요청 줄 수정', async () => {
           const back = await host.write(list => list.map(row => (row.id === id ? execBack(row, before, field) : row)));
           if (!back.stale) host.renderSaved();
         });
-      } catch (error) { settle(); mark({saving:false, status:host.errorText(error), error:true}); host.render(); }
+      } catch (error) { settle(week === host.week()); mark({saving:false, status:host.errorText(error), error:true}); host.render(); }
     });
   }
   // 앞 저장을 기다리는 사이 다른 주로 넘어간 칸 글: 그 주 줄을 다시 읽어 그 칸만 얹어 쓴다(화면은 지금 보는 주 그대로). left = 아직 저장되지 않은 새 줄 초안.

@@ -6239,11 +6239,11 @@ for(const width of [412,1440])test(`[주간 정리] 3) 상집 논의 표: 쓰는
 async function heldWrites(page){
  let held=null;
  await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/app_weekly_exec_requests',async r=>{
-  const h=held;if(h&&r.request().method()!=='GET'){h.hit();await h.wait;}
+  const h=held;if(h&&r.request().method()!=='GET'){h.hit();if(await h.wait)return r.fulfill({status:500,contentType:'application/json',body:'{}'});}
   return r.fallback();
  });
- // hold() 뒤의 쓰기를 붙잡는다. arrived: 붙잡은 쓰기가 하나라도 도착함, open: 풀어 줌(그 뒤 쓰기는 바로 지나감).
- return ()=>{let hit,open;const arrived=new Promise(r=>{hit=r;}),wait=new Promise(r=>{open=r;});held={hit,wait};return {arrived,open:()=>{held=null;open();}};};
+ // hold() 뒤의 쓰기를 붙잡는다. arrived: 붙잡은 쓰기가 하나라도 도착함, open: 풀어 줌(그 뒤 쓰기는 바로 지나감), open(true): 붙잡은 쓰기는 실패로 답함.
+ return ()=>{let hit,open;const arrived=new Promise(r=>{hit=r;}),wait=new Promise(r=>{open=r;});held={hit,wait};return {arrived,open:(fail=false)=>{held=null;open(fail);}};};
 }
 const hqWeekRow=f=>f.exec.rows.find(r=>r.week_start==='2026-10-05');
 const whatText=r=>[r.time,r.what??r.title,r.place].filter(Boolean).join(' / ');
@@ -6352,6 +6352,28 @@ for(const t of EDIT_TABLES)for(const width of [412,1440])test.describe(`C13 [주
   h.open();
   await expect.poll(e.mains).toEqual(['가상 글 둘']);expect(e.sides()).toEqual([t.sideText]);
   await expect(e.cell(0,t.side)).toHaveValue(t.sideText);
+  e.base();expect(e.f.errors).toEqual([]);
+ });
+ test(`앞 칸 저장이 실패하고 줄 선 다음 칸이 저장돼도 실패 안내가 남고, 앞 칸을 다시 저장하면 없어진다 ${width}`,async({page})=>{
+  const e=await openEditTable(page,t,width),status=e.box.locator(`[data-journal-${t.p}-status]`);await e.addRow(0,'가상 글 하나');
+  const h=e.hold();
+  await e.cell(0,t.main).click();await e.cell(0,t.main).fill('가상 글 둘');await e.cell(0,t.side).focus();await h.arrived;
+  await e.cell(0,t.side).fill(t.sideText);await e.cell(0,t.side).blur();
+  h.open(true);
+  await expect.poll(e.sides).toEqual([t.sideText]);expect(e.mains()).toEqual(['가상 글 하나']);
+  await expect(status).toHaveText('앞 칸은 저장하지 못했어요. 다시 써 주세요.');await expect(status).toHaveClass(/journal-failed/);
+  await e.cell(0,t.main).click();await e.cell(0,t.main).fill('가상 글 셋');await e.cell(0,t.main).press('Enter');
+  await expect.poll(e.mains).toEqual(['가상 글 셋']);await expect(status).not.toContainText('못했어요');await expect(status).not.toHaveClass(/journal-failed/);
+  e.base();expect(e.f.errors).toEqual([]);
+ });
+ test(`저장하는 중에 다른 주로 넘어간 뒤 그 저장이 실패하면 알린다 ${width}`,async({page})=>{
+  const e=await openEditTable(page,t,width);await e.addRow(0,'가상 글 하나');
+  const h=e.hold();
+  await e.cell(0,t.main).click();await e.cell(0,t.main).fill('가상 글 둘');await e.cell(0,t.main).press('Enter');await h.arrived;
+  await page.locator('#journalRoot [data-journal-next]').click();await expect(e.cell(0,t.main)).toHaveCount(0);
+  h.open(true);
+  await expect(t.p==='exec'?e.box.locator('[data-journal-exec-status]'):page.locator('.kptu-notice-text')).toContainText('저장하지 못했어요');
+  expect(e.mains()).toEqual(['가상 글 하나']);
   e.base();expect(e.f.errors).toEqual([]);
  });
  test(`쓰다 둔 새 줄은 다른 줄 저장이 끝나도 그대로 남는다 ${width}`,async({page})=>{
