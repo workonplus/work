@@ -1,7 +1,7 @@
 // HLTH-걷기 ③(요청 4321번): 폰 앱의 걷기 다리(KPTUAppShell 'health:' 글, 앱 쪽 HealthRules.kt·MainActivity.onHealthMessage) 한 곳.
 // 허용 Origin 최상위 화면에만 보이는 다리다. 숫자는 받아서 부른 곳에 넘기기만 하고 이 기기에 저장하지 않는다. 상태는 화면 메모리만.
 // 앱은 이 다리를 한 번 쓴 화면에 돌아올 때(onResume)마다 상태를 스스로 다시 알린다 — 그래서 여기서 되묻는 시계를 돌리지 않는다.
-import {healthApp, parseHealth} from './repeat-steps-model.mjs';
+import {healthApp, parseHealth, samsungOnlyApp} from './repeat-steps-model.mjs';
 import {runApp, parseRuns} from './repeat-runs-model.mjs'; // HLTH-달리기: 같은 다리의 'health:runs:' 글
 
 const BRIDGE = 'KPTUAppShell', WAIT_MS = 20000;
@@ -10,6 +10,7 @@ let state = '', fields = [], wait = null, waitRuns = null, bound = null;
 
 const bridge = () => { const b = globalThis[BRIDGE]; return b && typeof b.postMessage === 'function' && typeof b.addEventListener === 'function' ? b : null; };
 export const phoneHealthApp = () => { const kind = healthApp(globalThis.navigator?.userAgent); return kind === 'yes' && !bridge() ? 'old' : kind; };
+export const phoneSamsungOnly = () => phoneHealthApp() === 'yes' && samsungOnlyApp(globalThis.navigator?.userAgent);
 export const phoneHealthState = () => ({state, fields});
 export function onPhoneHealth(fn) { subs.add(fn); return () => subs.delete(fn); }
 const settle = value => { const w = wait; wait = null; if (w) { clearTimeout(w.timer); w.resolve(value); } };

@@ -42,7 +42,7 @@ test('폰 412: 생활 칸 열기 → [습관|옷장|식물] 하위 탭이 하단
   await page.locator('#appView .mobile-tabs button[data-menu-id="life"]').click();
   await expect.poll(() => view(page)).toBe('habits');
   const tabs = page.locator('#habitsView > [data-menu-sub-tabs]');
-  await expect(tabs.locator('button')).toHaveText(['습관', '옷장', '식물', '하루 기록', '돌아보기', '마음챙김', '경조사', '준비']);
+  await expect(tabs.locator('button')).toHaveText(['습관', '옷장', '식물', '하루 기록', '마음챙김', '경조사', '준비']);
   const geo = await page.evaluate(() => { const s = document.querySelector('#habitsView > [data-menu-sub-tabs]').getBoundingClientRect(), b = document.querySelector('#appView .mobile-tabs').getBoundingClientRect(); return { gap: b.top - s.bottom, over: document.documentElement.scrollWidth - innerWidth }; });
   expect(geo.gap).toBeGreaterThanOrEqual(-1); expect(geo.gap).toBeLessThan(40); expect(geo.over).toBeLessThanOrEqual(0);
   // 이 줄 몫(--kptu-switch-dock)을 화면 아래에 고정된 다른 것(알림·올리기 줄 등)이 비워 둔다 — [파일] 칸과 같은 규칙.
@@ -92,7 +92,7 @@ test('PC 1280: 왼쪽 메뉴 [생활] 아래 하위 줄 습관·옷장·식물, 
   const { errors } = await open(page, 1280, 900);
   const nav = page.locator('#appNav');
   await expect(nav.locator('.nav-btn[data-menu-id="life"]')).toHaveText('생활');
-  await expect(nav.locator('[data-nav-sub="life"] .nav-sub-btn')).toHaveText(['습관', '옷장', '식물', '하루 기록', '돌아보기', '마음챙김', '경조사', '준비']);
+  await expect(nav.locator('[data-nav-sub="life"] .nav-sub-btn')).toHaveText(['습관', '옷장', '식물', '하루 기록', '마음챙김', '경조사', '준비']);
   await expect(page.locator('#habitsView [data-repeat-card-item]')).toHaveCount(2);
   await expect(page.locator('#repeatPanel, #repeatSheet[open]')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);

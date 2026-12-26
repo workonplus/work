@@ -479,7 +479,7 @@ test('할일 내일 15:00 …: 구글에는 날짜로, 알림 시각은 알림 �
   assert.deepEqual(alerts(w), [{ task_id: 'task1', at: '2026-12-25T15:00:00+09:00' }]);
   assert.equal(reply.text, '할 일 만들었어요\n제목: 가상 자료 보내기\n날짜: 12/25(금) 15:00\n그 시각에 알려 드릴게요.');
   // record.undo → core가 한 번 쓰는 [되돌리기]를 붙인다. 자료에는 만든 때의 etag·updated·시각
-  assert.deepEqual(reply.record, { kind: 'google_task', id: 'task1', version: '"e1"', title: '가상 자료 보내기', url: 'https://app.example.test/app/?view=tasks',
+  assert.deepEqual(reply.record, { kind: 'google_task', id: 'task1', version: '"e1"', title: '가상 자료 보내기', url: 'https://app.example.test/app/?view=tasks&task=task1',
     undo: { action: 'google.undo', data: { kind: 'task', id: 'task1', etag: '"e1"', updated: new Date(NOW).toISOString(), at: NOW } } });
   assert.equal(reply.buttons, undefined);
   assert.equal(gates(w, 'write').length, 1);
@@ -665,7 +665,7 @@ test('일정 12/28 14:00 가상회의 @회의실: 내 달력에 1시간짜리로
   assert.match(p[0].url, /calendars\/me%40example\.test\/events$/);
   assert.deepEqual(p[0].body, { summary: '가상회의', description: '안건 메모', location: '가상 회의실', start: { dateTime: '2026-12-28T14:00:00+09:00', timeZone: 'Asia/Seoul' }, end: { dateTime: '2026-12-28T15:00:00+09:00', timeZone: 'Asia/Seoul' } });
   assert.equal(reply.text, '일정 만들었어요\n제목: 가상회의\n날짜: 12/28(월) 14:00~15:00\n장소: 가상 회의실\n달력: 가상 내 달력');
-  assert.deepEqual(reply.record, { kind: 'google_event', id: 'ev1', version: '"v1"', title: '가상회의', url: 'https://app.example.test/app/?view=calendar&date=2026-12-28',
+  assert.deepEqual(reply.record, { kind: 'google_event', id: 'ev1', version: '"v1"', title: '가상회의', url: 'https://app.example.test/app/?view=calendar&date=2026-12-28&event=ev1',
     undo: { action: 'google.undo', data: { kind: 'event', calendarId: 'me@example.test', id: 'ev1', etag: '"v1"', updated: new Date(NOW).toISOString(), at: NOW } } });
   assert.equal(reply.buttons, undefined);
   const day = await run(w, '일정', '12/30 가상행사');
@@ -914,7 +914,7 @@ test('되돌리기: 서버에 적힌 기록(slot)이 없거나 다르면 지우�
   for (const slot of [undefined, null, {}, { kind: 'note', id: 'task1', version: '"e1"' }, { kind: 'google_task', id: 'other', version: '"e1"' }, { kind: 'google_task', id: 'task1', version: '"e9"' }, { kind: 'google_event', id: 'task1', version: '"e1"' }]) {
     const r = await act(w, 'google.undo', { ...made.record.undo.data, slot });
     assert.equal(r.text, '봇이 방금 만든 것인지 확인하지 못해 지우지 않았어요. 앱에서 확인해 주세요.');
-    assert.deepEqual(r.record, { kind: 'google_task', id: 'task1', version: '"e1"', url: 'https://app.example.test/app/?view=tasks' }); // [열기]만
+    assert.deepEqual(r.record, { kind: 'google_task', id: 'task1', version: '"e1"', url: 'https://app.example.test/app/?view=tasks&task=task1' }); // [열기]만
   }
   // 단추 자료의 id를 남의 것으로 바꿔도 slot과 달라 거절
   const forged = await act(w, 'google.undo', { ...made.record.undo.data, id: 'other', slot: slotOf(made) });
@@ -946,7 +946,7 @@ test('되돌리기: 만든 뒤 바뀌었거나 끝냈으면 지우지 않는다'
   Object.assign(w.tasks[0], { title: '고친 제목', etag: '"zz"', updated: new Date(NOW + 5000).toISOString() });
   const r = await press(w, made);
   assert.equal(r.text, '만든 뒤에 바뀌었거나 끝낸 할 일이라 지우지 않았어요. 앱에서 확인해 주세요.');
-  assert.deepEqual(r.record, { kind: 'google_task', id: 'task1', version: '"e1"', url: 'https://app.example.test/app/?view=tasks' });
+  assert.deepEqual(r.record, { kind: 'google_task', id: 'task1', version: '"e1"', url: 'https://app.example.test/app/?view=tasks&task=task1' });
   // 봇에서 끝냄
   const w2 = world();
   const m2 = await run(w2, '할일', '내일 가상 자료 보내기');
@@ -976,7 +976,7 @@ test('되돌리기: 되풀이 일정·손님 있는 일정·남의 달력은 거
     Object.assign(w.events['me@example.test'][0], change); // etag는 그대로여도 거절해야 한다
     const r = await press(w, made);
     assert.equal(r.text, '되풀이 일정이거나 손님이 있는 일정이라 지우지 않았어요. 앱에서 확인해 주세요.');
-    assert.deepEqual(r.record, { kind: 'google_event', id: 'ev1', version: '"v1"', url: 'https://app.example.test/app/?view=calendar' });
+    assert.deepEqual(r.record, { kind: 'google_event', id: 'ev1', version: '"v1"', url: 'https://app.example.test/app/?view=calendar&event=ev1' });
     assert.equal(w.events['me@example.test'].length, 1);
     assert.equal(deletes(w).length, 0);
   }

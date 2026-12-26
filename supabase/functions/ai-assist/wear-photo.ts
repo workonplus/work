@@ -4,6 +4,7 @@
 // - AI 답은 믿지 않는 입력: 번호는 보낸 목록 안의 것만, 자리가 맞는 것만 받는다. '같은 옷'(no)은 AI가 그렇다고 했어도
 //   색이 서로 다르게 적혔거나 헷갈리는 옷이 함께 있으면 내려서 비슷한 옷(alike)으로만 돌려준다 — 화면은 그때 사람에게 고르게 한다.
 import { imageList } from "./meal-photo.ts";
+import { layerOf } from "./wardrobe-style.ts";
 
 export const WEAR_PHOTO_BODY_BYTES = 1480 * 1024; // 사진 합계(1,200KB 글자) + 옷 목록
 export const WEAR_CLOTHES_MAX = 300;
@@ -45,14 +46,14 @@ export function parseWearPhotoRequest(b: Record<string, unknown>): WearRequest |
   return { images, clothes };
 }
 
-const SLOT_WORDS: Record<WearSlot, string> = { outer: "겉옷", knit: "니트·맨투맨·후디", shirt: "셔츠", tee: "티셔츠", bottom: "하의", shoes: "신발", hat: "모자", acc: "소품" };
+const SLOT_WORDS: Record<WearSlot, string> = { outer: "겉옷", knit: "미드레이어(니트·가디건·플리스·집업·경량 패딩·조끼)", shirt: "셔츠", tee: "티셔츠·운동복 상의·맨투맨·후디", bottom: "하의", shoes: "신발", hat: "모자", acc: "소품" };
 export const wearMaterial = (clothes: WearCloth[]): string =>
   clothes.length ? clothes.map((c, i) => `${i + 1}. [${c.slot}] ${[c.color, c.text].filter(Boolean).join(" · ")}`).join("\n") : "(없음)";
 
 export const WEAR_PHOTO_INSTRUCTIONS = [
   "너는 개인 옷장 기록을 돕는다. 사진에서 한 사람이 입은 옷을 보이는 것마다 한 줄로 적고, 번호 붙은 내 옷 목록에서 같은 옷을 찾는다.",
   "사람이 여럿이면 가장 크게 나온 한 사람(거울 사진이면 그 사람)의 옷만 본다. 얼굴·몸·나이·사람이 누구인지·장소는 읽지도 적지도 않는다. 옷만 본다.",
-  `slot: ${WEAR_SLOTS.map((s) => `${s}=${SLOT_WORDS[s]}`).join(", ")}. 겹쳐 입은 옷은 저마다 한 줄. 소품은 가방·목도리·허리띠처럼 걸친 것만 많아야 4줄.`,
+  `slot: ${WEAR_SLOTS.map((s) => `${s}=${SLOT_WORDS[s]}`).join(", ")}. 겹쳐 입은 옷은 저마다 한 줄(맨투맨 목으로 보이는 티셔츠, 겉옷 안의 플리스와 그 안의 니트도 따로). 소품은 가방·목도리·허리띠처럼 걸친 것만 많아야 4줄.`,
   "사진이 여러 장이면 같은 날 같은 차림이다. 같은 옷은 가장 잘 보이는 사진(photo=몇째 장) 한 줄로만 적는다.",
   "name은 색과 종류를 넣은 짧은 한국어 이름(예 '회색 니트', 상표 없이). color·pattern·neck은 정해진 낱말에서 고른다(색을 모르겠으면 빈 글). 올리브는 초록 기가 도는 어두운 색, 카키는 누런 갈색 기가 도는 흙색이다.",
   "box는 그 옷만 담는 네모(사진 왼쪽 위가 0, 오른쪽 아래가 1인 x, y, w, h). 윗옷·겉옷은 목 아래부터이고 얼굴·머리·다른 사람은 넣지 않는다. 모르겠으면 모두 0.",
@@ -88,6 +89,8 @@ const TOPS: readonly string[] = ["tee", "shirt", "knit"];
 const sameSlot = (a: WearSlot, b: WearSlot) => a === b || (TOPS.includes(a) && TOPS.includes(b));
 // 비슷한 옷으로는 이웃 자리도 받는다(두꺼운 가디건과 얇은 겉옷처럼 종류를 다르게 적어 둔 옷). '같은 옷'으로는 받지 않는다.
 const nearSlot = (a: WearSlot, b: WearSlot) => sameSlot(a, b) || (a === "outer" && TOPS.includes(b)) || (b === "outer" && TOPS.includes(a));
+// 이름으로 아는 겹의 갈래(앱이 보내는 글은 '이름 · 정보').
+const partIn = (text: string, slot: WearSlot) => layerOf("상의", text.split(" · ")[0], slot)?.part;
 const known = (color: string) => (WEAR_COLORS as readonly string[]).includes(color);
 
 function boxOf(v: unknown): WearItem["box"] {
@@ -100,7 +103,7 @@ function boxOf(v: unknown): WearItem["box"] {
   return [r(x0), r(y0), r(x1 - x0), r(y1 - y0)];
 }
 
-// AI 답 검사. 모양이 틀리거나 줄이 너무 많으면 null(전체 버림). 맞지 않는 줄·번호만 버린다. 한 자리에는 한 벌(소품만 4개까지).
+// AI 답 검사. 모양이 틀리거나 줄이 너무 많으면 null(전체 버림). 맞지 않는 줄·번호만 버린다. 한 자리에는 한 벌(겹쳐 입는 티셔츠·맨투맨과 미드레이어는 갈래가 다른 두 벌까지, 소품은 4개까지).
 export function parseWearPhoto(raw: string, clothes: WearCloth[], photos: number): WearItem[] | null {
   let data: unknown;
   try { data = JSON.parse(raw); } catch { return null; }
@@ -109,7 +112,8 @@ export function parseWearPhoto(raw: string, clothes: WearCloth[], photos: number
   const items: WearItem[] = [], taken = new Set<number>();
   for (const it of data.items) {
     if (!isObject(it) || !isSlot(it.slot)) continue;
-    const slot = it.slot, color = known(String(it.color)) ? String(it.color) : "";
+    // 겉에 입은 플리스·조끼를 겉옷으로 읽어도, 그 번호의 내 옷이 미드레이어의 재킷·조끼면 그 자리로 본다.
+    const own = cloth(it.no), slot: WearSlot = it.slot === "outer" && own?.slot === "knit" && partIn(own.text, "knit") === "mid" ? "knit" : it.slot, color = known(String(it.color)) ? String(it.color) : "";
     const alike = [...new Set((Array.isArray(it.alike) ? it.alike : []).filter((n) => { const c = cloth(n); return c && nearSlot(slot, c.slot); }) as number[])];
     let no = cloth(it.no) ? it.no as number : null;
     if (no !== null) {
@@ -129,6 +133,10 @@ export function parseWearPhoto(raw: string, clothes: WearCloth[], photos: number
     });
   }
   const best = (i: WearItem) => (i.no !== null ? 2 : i.alike.length ? 1 : 0), out: WearItem[] = [];
-  for (const slot of WEAR_SLOTS) out.push(...items.filter((i) => i.slot === slot).sort((a, b) => best(b) - best(a)).slice(0, slot === "acc" ? WEAR_ACC_MAX : 1));
+  const partOf = (i: WearItem) => partIn(i.no ? clothes[i.no - 1].text : i.name, i.slot);
+  for (const slot of WEAR_SLOTS) {
+    const got = items.filter((i) => i.slot === slot).sort((a, b) => best(b) - best(a));
+    out.push(...(slot === "acc" ? got.slice(0, WEAR_ACC_MAX) : slot === "tee" || slot === "knit" ? got.filter((i, n) => got.findIndex((x) => partOf(x) === partOf(i)) === n).slice(0, 2) : got.slice(0, 1)));
+  }
   return out;
 }

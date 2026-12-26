@@ -7,6 +7,7 @@
 // 새 조직·사업을 만들지 않는다. 저장됐는지 모르면 '확인 못 했어요'라고 답한다. 로그를 남기지 않는다.
 // 고르기 전의 글은 서버에 10분 맡기고(ctx.hold) 단추에는 맡긴 번호만 싣는다.
 import { matchName, helpText } from '../commands.mjs';
+import { openPath } from '../open-path.mjs';
 
 const FAIL = Object.freeze({
   LOCKED: '잠긴 기록이라 봇으로는 할 수 없어요.',
@@ -47,11 +48,7 @@ const KIND_LABEL = Object.freeze({ note: '노트', update: '메모', org_record:
 const UNDOABLE = new Set(['note', 'update', 'org_record', 'business_record']);
 const KIND_WORD = Object.freeze({ org: '조직', business: '사업' });
 
-function openUrl(ctx, kind, id, extra = {}) {
-  if (kind === 'note') return ctx.appUrl(`?view=basket&note=${encodeURIComponent(id)}`);
-  if (kind === 'org_record' && extra.orgId) return ctx.appUrl(`?view=team&org=${encodeURIComponent(extra.orgId)}`);
-  return ctx.appUrl('');
-}
+const openUrl = (ctx, kind, id, extra = {}) => ctx.appUrl(openPath(kind, id, { org: extra.orgId }));
 // 만든 뒤의 답: 한 줄 + [열기] + [되돌리기].
 function made(ctx, done, label, title, extra = {}) {
   const d = done.data || {};
@@ -226,7 +223,7 @@ const commands = {
       const done = await ctx.tool('web2_work_line_add', { day, line: one });
       if (!done.ok) return text(`일지에 쓰지 못했어요. ${fail(done.code)}`);
       // 일지 줄은 봇으로 되돌릴 수 없다(앱에서). 그래서 [되돌리기]를 붙이지 않는다.
-      return { text: `오늘(${day}) 일지에 썼어요 · ${clip(one, 80)}`, buttons: [[{ label: '열기', url: ctx.appUrl('') }]] };
+      return { text: `오늘(${day}) 일지에 썼어요 · ${clip(one, 80)}`, buttons: [[{ label: '열기', url: ctx.appUrl(openPath('work', null, { day })) }]] };
     },
   },
   메모: { help: '빠른 메모', run: (ctx, cmd) => createMemo(ctx, joined(cmd)) },

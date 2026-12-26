@@ -35,8 +35,15 @@ const escape = text => text.replace(/[\\^$.*+?()[\]{}|\/]/g, '\\$&');
 export function titlePattern(spec) {
   return `(?:^| )${escape(spec.titles.join(' '))}$`;
 }
+// 리눅스는 인자 하나를 131072바이트로 막는다(넘으면 playwright가 시작도 못 하고 종료 코드 126). 시험마다 되풀이되던 앞뒤 틀과 파일 경로를
+// 한 번만 적어 줄인다 — 고르는 시험은 titlePattern을 하나씩 이은 것과 똑같다(tests/ci-e2e-shard.test.mjs).
+export const ARG_LIMIT = 131071;
 export function grepFor(specs) {
-  return `/${specs.map(titlePattern).join('|')}/`;
+  const byFile = new Map();
+  for (const {titles: [file, ...rest]} of specs) byFile.set(file, [...(byFile.get(file) || []), escape(rest.join(' '))]);
+  const grep = `/(?:^| )(?:${[...byFile].map(([file, names]) => `${escape(file)} (?:${names.join('|')})`).join('|')})$/`;
+  if (Buffer.byteLength(grep) > ARG_LIMIT) throw new Error(`시험 고르기 글이 인자 한도를 넘음(${Buffer.byteLength(grep)} > ${ARG_LIMIT}바이트): 갈래 수를 늘려야 함`);
+  return grep;
 }
 
 // 시험 시간 기록(scripts/ci/e2e-timings.json): 파일마다 {tests, seconds} = 지난 전체 실행에서 그 파일 시험 수와 걸린 시간 합.

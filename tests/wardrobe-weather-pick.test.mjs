@@ -105,3 +105,28 @@ test('감싼 목의 니트도 깃 없는 티셔츠는 전처럼 받친다: 옷�
   const shirts = Array.from({length: 6}, (_, i) => c(50 + i, `가상 셔츠 ${i}`, 'shirt', {favorite: true, seasons: W})), many = looks([...shoes, knit('가상 터틀넥 니트'), tee('가상 긴팔 티셔츠'), ...shirts]).filter(l => shownSlots(l.rows).knit.length); assert.ok(many.length); assert.ok(many.every(l => !shownSlots(l.rows).shirt.length)); assert.ok(many.some(l => shownSlots(l.rows).tee.length), '셔츠가 많아도 티셔츠가 후보에 남음');
   for (const name of ['가상 폴라 니트', '가상 목 폴라', '가상 지퍼 니트', '가상 스탠드카라 니트']) assert.ok(!looks([...shoes, knit(name), ...shirts], 20).some(l => { const s = shownSlots(l.rows); return s.knit.length && s.shirt.length; }), name);
 });
+
+// ---------- 겹쳐 입기(설계 docs/design/wardrobe-layers.md 4절) ----------
+const p = (n, name, shape, part, x = {}) => c(n, name, shape, {part, ...x}), LAYERED = [p(1, '가상 울 코트', 'outer', 'outer', {seasons: W, thick: '두꺼움'}), p(2, '가상 롱패딩', 'outer', 'outer', {seasons: W, thick: '아주 두꺼움'}), p(3, '가상 하드쉘 재킷', 'outer', 'outer'), p(4, '가상 얇은 재킷', 'outer', 'outer', {seasons: ['봄', '가을'], thick: '얇음'}),
+  p(5, '가상 플리스 재킷', 'knit', 'mid'), p(6, '가상 경량 패딩', 'knit', 'mid', {seasons: ['가을', '겨울']}), p(7, '가상 두꺼운 다운 조끼', 'knit', 'mid', {thick: '두꺼움'}), p(11, '가상 회색 니트', 'knit', 'knit', {seasons: ['가을', '겨울'], color: '회색'}), p(12, '가상 회색 맨투맨', 'tee', 'sweat', {color: '회색'}), p(13, '가상 흰 셔츠', 'shirt', 'shirt', {color: '흰색'}), p(17, '가상 축구 유니폼', 'tee', 'tee', {seasons: S}),
+  p(21, '가상 검정 바지', 'bottom', 'bottom', {color: '검정'}), p(22, '가상 면바지', 'bottom', 'bottom', {color: '베이지'}), p(31, '가상 운동화', 'shoes', 'shoes')];
+const layers = (weather, more = {}) => Array.from({length: 24}, (_, k) => pickLooks({clothes: LAYERED, today: `2026-12-${String(k + 1).padStart(2, '0')}`, weather, plain: true, ...more})), partIn = l => Object.fromEntries(LAYERED.filter(x => ids(l).includes(x.id)).map(x => [x.part, x]));
+test('추운 날: 세 벌 중 하나에는 꼭 미드레이어가 겉옷 안에 있고, 그 안에는 무지티 + 맨투맨이나 니트. 두꺼운 것끼리는 겹치지 않는다', () => {
+  for (const w of [{tmin: -8, tmax: 0}, {tmin: 3, tmax: 11}]) for (const looks of layers(w)) {
+    const over = looks.map(partIn).filter(x => x.mid); assert.ok(over.length, JSON.stringify(looks)); for (const x of over) { assert.ok(x.outer); assert.notEqual(x.outer.id, U(2), '롱패딩 안에는 넣지 않음'); assert.ok(!(x.mid.id === U(7) && x.outer.id === U(1)), '두꺼운 조끼 + 두꺼운 코트'); }
+    assert.ok(looks.some(l => { const s = shownSlots(l.rows); return s.tee[0]?.startsWith('ffffffff') && s.tee.length + s.knit.length >= 3 && s.outer.length === 1; }), '무지티 + 맨투맨·니트 + 미드레이어 + 겉옷'); for (const l of looks) assert.ok(new Set(ids(l)).size === ids(l).length && !ids(l).includes(U(17)));
+  }
+  const [first] = layers({tmin: -8, tmax: 0})[0]; assert.equal(first.why, '겉옷까지 네 겹');
+});
+test('아주 춥거나 비·눈·바람이면 미드레이어 위의 셸이 바깥에 온다. 비 오는 날 미드레이어만 걸치지 않는다', () => {
+  for (const w of [{tmin: -8, tmax: 0}, {tmin: 1, tmax: 7, wet: '비', pop: 80}, {tmin: 1, tmax: 6, wet: '눈'}, {tmin: 3, tmax: 11, wind: 9}, {tmin: 10, tmax: 17, wet: '비', pop: 80}]) for (const looks of layers(w)) { const x = partIn(looks[0]); assert.equal(x.outer?.id, U(3), JSON.stringify(w)); assert.ok(x.mid); for (const l of looks) { const y = partIn(l); assert.ok(!(y.mid && !y.outer)); } }
+});
+test('봄·가을은 겉옷과 미드레이어 가운데 하나만, 17도 이상은 따뜻한 미드레이어가 없고, 여름은 없다', () => {
+  for (const looks of layers({tmin: 10, tmax: 17})) for (const l of looks) { const x = partIn(l); assert.ok(!(x.mid && x.outer) && (x.mid || x.outer)); }
+  for (const looks of layers({tmin: 17, tmax: 22})) for (const l of looks) assert.ok(!partIn(l).mid); for (const looks of layers({tmin: 25, tmax: 33})) for (const l of looks) { const x = partIn(l); assert.ok(!x.mid && !x.outer && !x.sweat); }
+});
+test('미드레이어가 없는 옷장의 겨울 추천은 겹을 알려 줘도 전과 같고, 겹친 내 코디도 후보에 든다', () => {
+  const plain = CLOSET.map(x => ({...x, part: x.shape})); for (const weather of [null, {tmin: -5, tmax: 3}, {tmin: 4, tmax: 11}]) assert.deepEqual(pick({clothes: plain, weather, plain: true}), pick({weather}));
+  const mine = LAYERED.filter(x => [3, 5, 11, 13, 21].map(U).includes(x.id)), rows = [[21, 'bottom'], [13, 'shirt'], [11, 'knit'], [5, 'knit'], [3, 'outer']].map(([n, layer]) => entry(U(n), layer));
+  const got = pickLooks({clothes: mine, today: TODAY, weather: {tmin: -8, tmax: 0}, saved: [{name: '가상 산책', rows, made: '2026-12-01'}]}); assert.ok(got.some(l => l.why === '내 코디 · 가상 산책' && ids(l).length === 5));
+});

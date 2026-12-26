@@ -2,7 +2,7 @@
 // 기기 저장 없음. 표가 아직 없으면(DB 적용 전, 404·PGRST205) {missing:true}를 돌려주고 화면은 칸을 그리지 않는다.
 // 그만 챙기기 = 보관(archived_at, 기록 남음). [삭제] = 휴지통(trashTrack, 아래). '했음'은 풀기 = 그 줄 지우기(설계 2절).
 import {saveColumns} from './save-guard.mjs'; // 앱 점검 03: 고치는 사이 다른 기기에서 바뀐 기록을 덮지 않는다
-const wsId = rt => { const id = rt.context.read()?.workspace?.id; if (!id) throw new Error('작업공간을 확인하지 못했어요.'); return id; };
+export const wsId = rt => { const id = rt.context.read()?.workspace?.id; if (!id) throw new Error('작업공간을 확인하지 못했어요.'); return id; };
 const enc = encodeURIComponent;
 export const TRACK_FIELDS = 'id,name,shape,cadence,per_week,weekdays,fields,remind_at,in_review,sort,archived_at,created_at,updated_at';
 export const CHECK_FIELDS = 'track_id,day,num,minutes,memo';

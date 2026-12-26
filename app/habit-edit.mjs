@@ -15,7 +15,7 @@ export function editDraft(track) {
 }
 const unitOf = track => (track.shape === 'steps' ? '걸음' : track.fields?.number_unit || '');
 const kindText = (track, kind) => {
-  if (track.shape === 'steps') return '하루 걸음·거리·운동 시간';
+  if (track.shape === 'steps') return '하루 걸음 수';
   if (track.shape === 'check' && 'number_unit' in (track.fields || {})) return track.fields.number_unit === '보' ? '하루 걸음 수' : `하루 ${track.fields.number_unit || '숫자'}`;
   return {meal: '먹은 음식', drink: '마신 날(조금·적당히·많이)', distance: '거리·시간', sets: '한 날 칠하기', read: '한 날 칠하기'}[kind];
 };

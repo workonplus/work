@@ -117,7 +117,7 @@ test('하단바에서 지금 화면이 어느 칸인지', () => {
   const d = oldLayout();
   assert.equal(barItemForView(d, 'tasks'), 'calendar'); assert.equal(barItemForView(d, 'library'), null, '[파일]은 이 저장값에서 위 메뉴'); assert.equal(barItemForView(moveItem(d, 'note', 'rest', 0).layout, 'basket', true), null);
   // MENU125: [노트] 칸은 노트 화면에 더해 읽을 거리·추천·저장한 글·아스날 화면을 맡는다(옛 [읽기] 칸은 [노트] 안).
-  for (const view of ['outside', 'recs', 'reading', 'arsenal']) assert.equal(barItemForView(d, view), 'note', view);
+  for (const view of ['outside', 'recs', 'reading', 'arsenal', 'review']) assert.equal(barItemForView(d, view), 'note', view);
   assert.equal(barItemForView(moveItem(d, 'note', 'rest', 0).layout, 'reading'), null, '[노트]가 하단바에 없으면 읽기 화면도 [메뉴] 칸이 지금 화면');
   // NAV-조직사업합침: [조직·사업] 칸은 큰 탭 세 화면(조직 관리·사업 관리·주간 보고)과 사업영역 관리(projects, 사업 관리 위 창)를 맡는다.
   for (const view of ['team', 'meetings', 'projects', 'weekly']) assert.equal(barItemForView(d, view), 'team', view);
@@ -382,7 +382,7 @@ test('MULTI-처음쓰는사람 ④ → MENU125: withFeatures — [노트] 안 �
   assert.deepEqual(ITEMS.filter(i => i.feature).map(i => [i.id, i.feature]), [['life', 'life']]);
   const before = withFeatures(d, null);
   assert.deepEqual(before.off, []); assert.deepEqual(before.rest, d.rest); assert.deepEqual(before.tail, d.tail);
-  assert.deepEqual(before.subs, {note: ['basket', 'outside', 'recs', 'reading', 'arsenal'], files: ['library', 'files', 'photos'], calendar: ['calendar', 'tasks'], life: ['habits', 'wardrobe', 'plants', 'diary', 'review', 'mind', 'occasions', 'goals'], team: ['team', 'meetings', 'weekly']}, '답 전(null)에는 빼지 않는다');
+  assert.deepEqual(before.subs, {note: ['basket', 'outside', 'recs', 'reading', 'arsenal', 'review'], files: ['library', 'files', 'photos'], calendar: ['calendar', 'tasks'], life: ['habits', 'wardrobe', 'plants', 'diary', 'mind', 'occasions', 'goals'], team: ['team', 'meetings', 'weekly']}, '답 전(null)에는 빼지 않는다');
   assert.deepEqual(before.views, {note: null, files: 'library', calendar: 'calendar', life: 'habits', team: 'team'}); assert.equal(before.trimmed, false);
   const none = withFeatures(d, []);
   assert.deepEqual(none.off, ['life'], 'OPS-생활주간운영자만: 키 없는 새 계정은 [생활] 칸이 목록에서 빠진다');
@@ -392,15 +392,15 @@ test('MULTI-처음쓰는사람 ④ → MENU125: withFeatures — [노트] 안 �
   assert.equal(none.trimmed, true);
   // MIND-TAB: [마음챙김] 줄은 전체 기능 키(full_app)가 있는 작업공간에만 — [생활]만 있는 작업공간에서는 목록에서 빠진다(숨김이 아니라 빼기).
   assert.deepEqual(withFeatures(d, ['life']).subs.life, ['habits', 'wardrobe', 'plants', 'diary']);
-  assert.deepEqual(withFeatures(d, ['life', 'full_app']).subs.life, ['habits', 'wardrobe', 'plants', 'diary', 'review', 'mind', 'occasions', 'goals']);
+  assert.deepEqual(withFeatures(d, ['life', 'full_app']).subs.life, ['habits', 'wardrobe', 'plants', 'diary', 'mind', 'occasions', 'goals']);
   assert.deepEqual(withFeatures(d, ['full_app']).off, ['life'], '[생활] 칸이 없으면 그 안의 [마음챙김]도 메뉴에 없다');
   // OCCASIONS: [경조사] 줄은 전체 기능 키(full_app)가 있는 작업공간에만 — [생활]만 있는 작업공간에서는 목록에서 빠진다(숨김이 아니라 빼기).
   assert.deepEqual(withFeatures(d, ['life']).subs.life, ['habits', 'wardrobe', 'plants', 'diary']);
-  assert.deepEqual(withFeatures(d, ['life', 'full_app']).subs.life, ['habits', 'wardrobe', 'plants', 'diary', 'review', 'mind', 'occasions', 'goals']);
+  assert.deepEqual(withFeatures(d, ['life', 'full_app']).subs.life, ['habits', 'wardrobe', 'plants', 'diary', 'mind', 'occasions', 'goals']);
   assert.deepEqual(withFeatures(d, ['full_app']).off, ['life'], '[생활] 칸이 없으면 그 안의 [경조사]도 메뉴에 없다');
   const op = withFeatures(d, ['calls', 'telegram', 'files', 'gdrive_photos', 'arsenal', 'outside', 'family', 'life', 'weekly_report', 'full_app']);
   // GOALS-TAB: [생활] 하위 줄 [준비]는 전체 기능 키(full_app)가 있을 때만 — 생활 키만 있는 작업공간에는 줄이 없다(숨김이 아니라 빼기).
-  assert.deepEqual(op.subs.life, ['habits', 'wardrobe', 'plants', 'diary', 'review', 'mind', 'occasions', 'goals']);
+  assert.deepEqual(op.subs.life, ['habits', 'wardrobe', 'plants', 'diary', 'mind', 'occasions', 'goals']);
   const lifeOnly = withFeatures(d, ['life']);
   assert.deepEqual(lifeOnly.subs.life, ['habits', 'wardrobe', 'plants', 'diary']); assert.equal(lifeOnly.trimmed, true);
   assert.deepEqual(withFeatures(d, ['full_app']).off, ['life'], '전체 기능 키만으로 [생활] 칸이 생기지 않는다');
@@ -426,14 +426,15 @@ test('NAV-파일·읽기합침: 하위 줄·누르면 여는 화면·내 프로�
   assert.equal(iconOfView('files'), filesItem.icon, '[드라이브] 줄 그림 = [파일] 칸 그림');
   assert.equal(viewLabel('brief'), ''); assert.equal(iconOfView('brief'), '');
   assert.equal(ITEMS.find(i => i.id === 'files').subDock, 'bottom', 'V93-FT1: 폰 [파일] 하위 탭 줄은 하단바 위'); assert.deepEqual(ITEMS.filter(i => i.subDock).map(i => i.id), ['calendar', 'files', 'life'], '[일정]·[파일]·[생활]은 하단바 위(LIFE-L1), [읽기]는 그대로(칸 맨 위)');
-  assert.deepEqual(subsOf('note').map(s => [s.view, s.label, s.feature || '']), [['basket', '노트', ''], ['outside', '읽을 거리', 'outside'], ['recs', '추천', 'outside'], ['reading', '저장한 글', ''], ['arsenal', '아스날', 'arsenal']]);
+  assert.deepEqual(subsOf('note').map(s => [s.view, s.label, s.feature || '']), [['basket', '노트', ''], ['outside', '읽을 거리', 'outside'], ['recs', '추천', 'outside'], ['reading', '저장한 글', ''], ['arsenal', '아스날', 'arsenal'], ['review', '돌아보기', 'full_app']]);
   assert.deepEqual(subsOf('calendar').map(s => s.label), ['달력', '할 일'], 'LIFE-하루기록: [일정] 하위 줄도 이 표에서');
-  // MENU125b(2026-12-17 03:27 사용자 결정, 안 A): [노트] 보이는 줄 = 아래 막대와 같은 6줄. 앞 넷은 노트 화면(basket)의 보기, 추천·아스날은 '읽을 거리' 줄이 맡는 화면.
-  assert.deepEqual(navRowsOf('note').map(r => [r.id, r.label, r.view, r.views.join(' '), r.tab]), [['note', '노트', 'basket', 'basket', ''], ['board', '보드', 'basket', 'basket', 'board'], ['calendar', '달력', 'basket', 'basket', 'calendar'], ['marks', '밑줄·메모', 'basket', 'basket', 'marks'], ['feed', '읽을 거리', 'outside', 'outside recs arsenal', ''], ['saved', '저장한 글', 'reading', 'reading', '']]);
+  // MENU125b(2026-12-17 03:27 사용자 결정, 안 A): [노트] 보이는 줄 = 아래 막대와 같은 6줄. 앞 넷은 노트 화면(basket)의 보기, 추천·아스날·돌아보기는 '읽을 거리' 줄이 맡는 화면. READ-추천기본: 그 줄을 누르면 추천.
+  assert.deepEqual(navRowsOf('note').map(r => [r.id, r.label, r.view, r.views.join(' '), r.tab]), [['note', '노트', 'basket', 'basket', ''], ['board', '보드', 'basket', 'basket', 'board'], ['calendar', '달력', 'basket', 'basket', 'calendar'], ['marks', '밑줄·메모', 'basket', 'basket', 'marks'], ['feed', '읽을 거리', 'recs', 'outside recs arsenal review', ''], ['saved', '저장한 글', 'reading', 'reading', '']]);
   assert.deepEqual(navRowsOf('note', []).map(r => r.id), ['note', 'board', 'calendar', 'marks', 'saved'], '운영자 기능이 없으면 읽을 거리 줄 없음');
   assert.deepEqual(navRowsOf('note', ['arsenal']).map(r => [r.id, r.view]), [['note', 'basket'], ['board', 'basket'], ['calendar', 'basket'], ['marks', 'basket'], ['feed', 'arsenal'], ['saved', 'reading']]);
   assert.deepEqual(navRowsOf('files').map(r => [r.id, r.view, r.tab]), [['library', 'library', ''], ['files', 'files', ''], ['photos', 'photos', '']], 'rows가 없는 칸은 하위 화면 하나가 줄 하나');
-  for (const v of ['outside', 'recs', 'arsenal']) assert.equal(navRowAt('note', v), 'feed', `${v} 화면에서 고른 줄 = 읽을 거리`);
+  assert.equal(navRowsOf('note', ['full_app']).find(r => r.id === 'feed').view, 'review', '돌아보기만 있는 사람도 메뉴에서 갈 수 있다');
+  for (const v of ['outside', 'recs', 'arsenal', 'review']) assert.equal(navRowAt('note', v), 'feed', `${v} 화면에서 고른 줄 = 읽을 거리`);
   assert.equal(navRowAt('note', 'reading'), 'saved'); assert.equal(navRowAt('note', 'reading', 'unread'), 'saved');
   assert.equal(navRowAt('note', 'basket'), 'note'); assert.equal(navRowAt('note', 'basket', 'board'), 'board'); assert.equal(navRowAt('note', 'basket', 'calendar'), 'calendar'); assert.equal(navRowAt('note', 'basket', 'marks'), 'marks');
   assert.equal(navRowAt('note', 'files'), null); assert.equal(navRowAt('files', 'library'), 'library');
@@ -602,19 +603,21 @@ test('NAV-잊지말기메뉴뺌: 잊지 말기는 메뉴 칸이 아니고, 저�
   assert.deepEqual(full.bar, ['home', 'life', 'note'], '숨긴 기본 칸(일정)은 건너뛰고 다음 기본 칸'); assert.deepEqual(full.hidden, ['calendar']);
 });
 
-// LIFE-하루기록(요청 5219번, 2026-12-25 사용자 결정): 하루 기록·돌아보기는 [생활]이 보이면 [생활] 안 마음챙김 바로 앞, 없거나 숨겼으면 전처럼 [일정] 안. 어떤 저장값에서도 한 번씩만 있다.
-test('LIFE-하루기록: 하루 기록·돌아보기는 [생활] 또는 [일정] 한 곳에만 선다', () => {
+// LIFE-하루기록(요청 5219번, 2026-12-25 사용자 결정): 하루 기록은 [생활]이 보이면 [생활] 안 마음챙김 바로 앞, 없거나 숨겼으면 전처럼 [일정] 안. 어떤 저장값에서도 한 번씩만 있다.
+test('LIFE-하루기록 · READ-돌아보기자리: 하루 기록은 [생활] 또는 [일정] 한 곳에만, 돌아보기는 [노트] 칸 읽을 거리에만 선다', () => {
   const OP = ['life', 'full_app'], d = defaultLayout();
   const row = layout => ({cal: layout.subs.calendar.join(), life: layout.subs.life.join()});
-  assert.deepEqual(row(withFeatures(d, OP)), {cal: 'calendar,tasks', life: 'habits,wardrobe,plants,diary,review,mind,occasions,goals'});
-  assert.deepEqual(row(withFeatures(d, ['full_app'])), {cal: 'calendar,tasks,diary,review', life: 'mind,occasions,goals'}, '[생활]이 없으면 전과 같다([생활] 칸 자체가 메뉴에 없다)');
+  assert.deepEqual(row(withFeatures(d, OP)), {cal: 'calendar,tasks', life: 'habits,wardrobe,plants,diary,mind,occasions,goals'});
+  assert.deepEqual(row(withFeatures(d, ['full_app'])), {cal: 'calendar,tasks,diary', life: 'mind,occasions,goals'}, '[생활]이 없으면 전과 같다([생활] 칸 자체가 메뉴에 없다)');
   assert.equal(dayHome(['full_app']), 'calendar'); assert.equal(dayHome(OP), 'life'); assert.equal(dayHome(null), 'life'); assert.equal(dayHome(OP, ['life']), 'calendar');
-  // 저장값(순서·숨김) 어느 것이든, 기능이 어떻든 두 화면은 한 칸에만.
+  // 저장값(순서·숨김) 어느 것이든, 기능이 어떻든 하루 기록은 한 칸에만, 돌아보기는 [노트] 칸에만(옛 저장값에 화면 이름이 남아 있어도 깨지지 않는다).
   const saved = [null, {}, {bar: ['home', 'note', 'calendar', 'team'], rest: ['files']}, {bar: ['home', 'life'], rest: [TAIL_MARK, 'calendar']},
     {bar: ['home', 'note'], rest: ['files', TAIL_MARK, HIDDEN_MARK, 'life']}, {bar: ['home', 'note'], rest: [TAIL_MARK, HIDDEN_MARK, 'calendar']},
     {bar: ['home', 'diary', 'review'], rest: ['diary', 'life', 'calendar']}, {bar: ['home', 'note'], rest: [TAIL_MARK, HIDDEN_MARK, 'life', 'calendar']}];
   for (const raw of saved) for (const f of [OP, ['full_app'], null]) {
     const l = withFeatures(raw, f), all = Object.values(l.subs).flat(), why = JSON.stringify([raw, f]);
+    assert.equal(all.filter(x => x === 'review').length, 1, `돌아보기 한 번 ${why}`); assert.equal(menuOfView('review', l), 'note', why);
+    if (!l.hidden.includes('note')) assert.equal(barItemIn(phoneSplit(l).bar, 'review'), 'note', why);
     for (const v of DAY_VIEWS) {
       assert.equal(all.filter(x => x === v).length, 1, `${v} 한 번 ${why}`);
       const at = menuOfView(v, l), bar = phoneSplit(l).bar;
@@ -623,10 +626,10 @@ test('LIFE-하루기록: 하루 기록·돌아보기는 [생활] 또는 [일정]
       assert.ok(navRowsOf(at, f, l.hidden).some(r => r.view === v), why);
     }
   }
-  // [생활]을 숨기면 두 화면은 [일정]으로 돌아와 메뉴에서 사라지지 않는다. 다시 꺼내면 [생활]로.
+  // [생활]을 숨기면 하루 기록은 [일정]으로 돌아와 메뉴에서 사라지지 않는다. 다시 꺼내면 [생활]로.
   const hid = withFeatures(hideItem(d, 'life').layout, OP);
-  assert.deepEqual(row(hid).cal, 'calendar,tasks,diary,review'); assert.equal(hid.trimmed, true);
-  assert.deepEqual(groupViews('calendar', 'life'), ['calendar', 'tasks']); assert.deepEqual(groupViews('calendar', 'calendar'), ['calendar', 'tasks', 'diary', 'review']);
+  assert.deepEqual(row(hid).cal, 'calendar,tasks,diary'); assert.equal(hid.trimmed, true);
+  assert.deepEqual(groupViews('calendar', 'life'), ['calendar', 'tasks']); assert.deepEqual(groupViews('calendar', 'calendar'), ['calendar', 'tasks', 'diary']);
   assert.ok(!groupViews('life', 'calendar').includes('diary'));
   assert.equal(viewLabel('calendar'), '일정', '달력 화면 이름은 메뉴 이름 그대로');
 });

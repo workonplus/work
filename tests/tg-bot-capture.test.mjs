@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createFeature, feature, readLinks, pickWord, forwardBody, kstStamp, CAPTURE_LIMITS, TASK_ACTION, PLANT_ACTION } from '../supabase/functions/_shared/tg-bot/features/capture.mjs';
+import { createFeature, feature, readLinks, pickArticle, pickWord, forwardBody, kstStamp, CAPTURE_LIMITS, TASK_ACTION, PLANT_ACTION } from '../supabase/functions/_shared/tg-bot/features/capture.mjs';
 
 const NOW = Date.parse('2026-12-24T09:40:00+09:00');
 const ORG = '11111111-1111-4111-8111-111111111111';
@@ -329,6 +329,120 @@ test('전달한 글에 붙은 파일은 받지 않고(파일 받기 0번) 넣지
   const out = await A['capture.pick'](ctx, press(reply, '노트'));
   assert.equal(ctx.fileCalls.length, 0);
   assert.match(out.text, /첨부 1개는 넣지 않았어요/);
+});
+
+// ---- 전달한 글 → 저장한 글 ----
+const post = (raw, links, more = {}) => fwd(raw, '가상 채널', undefined, { links, ...more });
+const saved = (more = {}) => ({ tgb_reading_add: (a) => ({ ok: true, data: { kind: 'reading', id: 'r-' + new URL(a.url).pathname, version: 'v1', created: true, title: null, site: new URL(a.url).hostname, memo_added: null, ...more } }) });
+const labels = (reply) => reply.buttons.map((row) => row.map((b) => b.label));
+
+test('전달한 글 → 저장한 글: 링크가 있으면 맨 앞 단추·낱말 안내가 나오고, 한 줄은 셋까지, 단추에는 주소가 없다', async () => {
+  const ctx = fakeCtx();
+  const reply = await A['capture.forward'](ctx, { input: post('가상 기사 제목\nhttps://news.example.com/a/1', ['https://news.example.com/a/1']) });
+  assert.equal(ctx.calls.length, 0, '고르기 전에는 저장하지 않는다');
+  assert.deepEqual(labels(reply), [['저장한 글', '조직', '노트'], ['할 일', '메모', '버리기']]);
+  assert.match(reply.text, /낱말로 답해도 돼요: 저장한 글 · 조직 · 노트 · 할 일 · 메모 · 버리기$/);
+  for (const b of flat(reply)) { assert.deepEqual(Object.keys(b.data).sort(), ['b', 'to']); assert.doesNotMatch(JSON.stringify(b.data), /example/); }
+  const plain = await A['capture.forward'](ctx, { input: fwd('링크 없는 글') });
+  assert.deepEqual(labels(plain), [['조직', '노트', '할 일'], ['메모', '버리기']]);
+  assert.doesNotMatch(plain.text, /저장한 글/);
+  // 저장할 수 없는 주소(안쪽 주소)만 있으면 링크가 없는 것과 같다.
+  const inner = await A['capture.forward'](ctx, { input: post('안쪽', ['https://10.0.0.5/a', 'https://db.internal/a', 'https://u:p@news.example.com/a', 'javascript:alert(1)']) });
+  assert.ok(!flat(inner).some((b) => b.label === '저장한 글'));
+  assert.equal(inner.expect.data.s.i[0].u, undefined);
+});
+
+test('전달한 글 → 저장한 글: 단추·낱말로 한 건. 본문은 메모로 넣지 않고, 제목과 [열기]만(되돌리기 규칙이 없는 종류)', async () => {
+  for (const how of ['button', '저장한 글', '저장', '/저장']) {
+    const ctx = fakeCtx(saved());
+    const ask = await A['capture.forward'](ctx, { input: post('\n가상 기사 제목 https://news.example.com/a/1\n본문 요약', ['http://www.news.example.com/a/1?utm_source=tg#x']) });
+    const out = await A['capture.pick'](ctx, how === 'button' ? press(ask, '저장한 글') : nextText(ask, typed(how)));
+    assert.deepEqual(ctx.calls, [{ name: 'tgb_reading_add', args: { url: 'https://www.news.example.com/a/1' } }], how);
+    assert.equal(out.text, '저장한 글에 넣었어요 · 가상 기사 제목', how);
+    assert.equal(out.record.kind, 'reading');
+    assert.ok(out.record.url);
+    assert.equal(out.record.undo, undefined);
+    assert.equal(out.expect, null, '맡은 글을 비운다');
+  }
+});
+
+test('전달한 글 → 저장한 글: 이미 있으면 그렇게 말하고 되돌리기를 붙이지 않는다', async () => {
+  const ctx = fakeCtx(saved({ created: false, title: '전에 저장한 가상 기사' }));
+  const ask = await A['capture.forward'](ctx, { input: post('글', ['https://news.example.com/a/1']) });
+  const out = await A['capture.pick'](ctx, press(ask, '저장한 글'));
+  assert.equal(out.text, '이미 저장한 글에 있어요 · 전에 저장한 가상 기사');
+  assert.equal(out.record.undo, undefined);
+  assert.doesNotMatch(JSON.stringify(out), /tgb_undo|web2_trash/);
+});
+
+test('전달한 글 → 저장한 글: 링크가 없는데 "저장"이라 답하면 알리고 고르기를 유지한다', async () => {
+  const ctx = fakeCtx();
+  const ask = await A['capture.forward'](ctx, { input: fwd('링크 없는 글') });
+  const again = await A['capture.pick'](ctx, nextText(ask, typed('저장')));
+  assert.equal(ctx.calls.length, 0);
+  assert.match(again.text, /저장할 수 있는 링크가 없어요/);
+  assert.equal(again.expect.data.s.i.length, 1);
+  assert.equal(again.expect.data.s.b, ask.expect.data.s.b);
+  const note = await A['capture.pick'](ctx, nextText(again, typed('노트')));
+  assert.match(note.text, /노트 만들었어요/);
+  // 조직을 고르던 중이면 조직 묻기에서 나온다('저장' 다음 글이 조직 이름이 되지 않게).
+  const org = await A['capture.pick'](ctx, nextText(ask, typed('조직')));
+  assert.equal((await A['capture.pick'](ctx, nextText(org, typed('저장')))).expect.data.s.step, undefined);
+});
+
+test('전달한 글 → 저장한 글: 한 글에서는 기사로 보이는 첫 링크 하나(채널·SNS·첫 화면·구독·그림은 건너뜀), 없으면 첫 링크', () => {
+  const news = 'https://news.example.com/a/1';
+  assert.deepEqual(pickArticle(['https://t.me/gasang', 'https://www.youtube.com/@gasang', 'https://news.example.com/', 'https://news.example.com/subscribe', 'https://img.example.com/cover.jpg', news, 'https://x.com/gasang']), { u: news, o: 0 });
+  assert.deepEqual(pickArticle([news, 'https://news.example.com/a/2', news + '?utm_medium=x', 'https://other.example.com/view?id=3']), { u: news, o: 2 });
+  assert.deepEqual(pickArticle(['https://10.0.0.5/a', 'https://t.me/gasang/12', 'https://x.com/gasang']), { u: 'https://t.me/gasang/12', o: 0 });
+  assert.equal(pickArticle(['https://netflix.com/title/1', 'https://t.me/a']).u, 'https://netflix.com/title/1', '이름 끝이 비슷한 다른 사이트는 막지 않는다');
+  assert.deepEqual(pickArticle(undefined), { u: '', o: 0 });
+});
+
+test('전달한 글 → 저장한 글: 여러 글이면 글마다 하나, 같은 기사는 한 번, 넣지 않은 것을 말한다', async () => {
+  const ctx = fakeCtx(saved());
+  let ask = await A['capture.forward'](ctx, { input: post('첫 기사', ['https://news.example.com/a/1', 'https://t.me/gasang']) });
+  for (const c of [post('둘째 기사', ['https://news.example.com/a/2', 'https://news.example.com/a/9']), post('첫 기사 다시', ['https://news.example.com/a/1?utm_source=z']), fwd('링크 없는 글')]) ask = await A['capture.pick'](ctx, nextText(ask, c));
+  const out = await A['capture.pick'](ctx, press(ask, '저장한 글'));
+  assert.deepEqual(ctx.calls.map((c) => c.args), [{ url: 'https://news.example.com/a/1' }, { url: 'https://news.example.com/a/2' }]);
+  assert.equal(out.text, '저장한 글에 넣었어요 · 첫 기사\n저장한 글에 넣었어요 · 둘째 기사\n링크가 없는 글 1개는 넣지 않았어요.\n함께 있던 다른 링크 1개는 넣지 않았어요. 넣으려면 그 링크만 보내 주세요.');
+  assert.equal(out.record, undefined);
+  assert.deepEqual(flat(out).map((b) => [b.label, Boolean(b.url)]), [['열기', true]]);
+});
+
+test('전달한 글 → 저장한 글: 일부 실패는 된 것과 안 된 것을, 모두 거절이면 맡은 채 다시 묻고, 모르면 성공이라 하지 않는다', async () => {
+  const two = { inputs: [post('첫 기사', ['https://news.example.com/a/1']), post('둘째 기사', ['https://news.example.com/a/2'])] };
+  const some = fakeCtx({ tgb_reading_add: (a) => (/2$/.test(a.url) ? { ok: false, code: 'RATE_LIMITED' } : saved().tgb_reading_add(a)) });
+  const part = await A['capture.pick'](some, press(await A['capture.forward'](some, two), '저장한 글'));
+  assert.match(part.text, /넣었어요 · 첫 기사\n둘째 기사 · 잠시 뒤에.*\n링크 2개 중 1개만 넣었어요/);
+  assert.equal(part.expect, null);
+  const none = fakeCtx({ tgb_reading_add: { ok: false, code: 'NOT_READY' } });
+  const kept = await A['capture.pick'](none, press(await A['capture.forward'](none, two), '저장한 글'));
+  assert.doesNotMatch(kept.text, /넣었어요/);
+  assert.equal(kept.expect.data.s.i.length, 2);
+  const lost = fakeCtx({ tgb_reading_add: { ok: false, code: 'UNKNOWN' } });
+  const unknown = await A['capture.pick'](lost, press(await A['capture.forward'](lost, two), '저장한 글'));
+  assert.match(unknown.text, /확인 못 했어요/);
+  assert.doesNotMatch(unknown.text, /저장한 글에 넣었어요/);
+  assert.equal(unknown.expect, null);
+  assert.equal(unknown.buttons, undefined);
+});
+
+test('전달한 글 → 저장한 글: 전달한 글 속 "저장"·주소는 고른 것이 아니고, 맡긴 주소는 꺼낼 때 다시 검사한다', async () => {
+  const ctx = fakeCtx(saved());
+  let ask = await A['capture.forward'](ctx, { input: post('저장', ['https://news.example.com/a/1']) });
+  ask = await A['capture.pick'](ctx, nextText(ask, post('저장한 글', ['https://news.example.com/a/2'])));
+  assert.equal(ctx.calls.length, 0);
+  assert.equal(ask.expect.data.s.i.length, 2);
+  const bad = structuredClone(ask.expect.data);
+  bad.s.i = [{ f: '', t: null, x: '꾸민 값', u: 'https://10.0.0.5/a' }];
+  const out = await A['capture.pick'](ctx, { ...bad, input: typed('저장') });
+  assert.equal(ctx.calls.length, 0);
+  assert.match(out.text, /저장할 수 있는 링크가 없어요/);
+  // 사진 묶음에는 저장한 글이 없다.
+  const pics = await A['capture.photos'](ctx, { input: typed('', { files: [photo('f1')] }) });
+  assert.match((await A['capture.pick'](ctx, nextText(pics, typed('저장')))).text, /아직 고르지 않았어요/);
+  assert.equal(writes(ctx).length, 0);
 });
 
 // ---- 현장 사진 ----

@@ -9,10 +9,10 @@
 //   무게(sets)      = 했음 줄 = 한 날(칠하기). 그날 내용 = 노트 한 장(habit-note.js, metadata.habit) — 달력 칸 작은 점 + 달력 아래 '날짜 · 첫 줄' 줄(누르면 연다).
 //                     옛 무게·횟수 기록 줄은 그대로 두고, 내용이 없는 날의 줄에 흐린 글로 보인다.
 //   숫자 목표 체크  = 했음 줄 num(걸음 등), 목표 = fields.goal.num.
-//   걷기(steps)     = 기록 줄 data(걸음·거리·운동 시간, 요청 4321번), 기록 줄이 없는 날은 전에 손으로 적은 했음 줄 num. 그림은 숫자 목표 체크와 같다.
+//   걷기(steps)     = 기록 줄 data의 걸음 수(요청 4321번), 기록 줄이 없는 날은 전에 손으로 적은 했음 줄 num. 그림은 숫자 목표 체크와 같다.
 //   그 밖의 체크    = 했음 줄 = 한 날(칠하기).
 import {addDays, weekStartOf, isoWeekday, viewWeekIndex, WEEK_HEAD_NAMES, mealGoalOf, checkGoalOf, isLog, mealBaseOf, mealBand} from './repeat-model.mjs';
-import {stepsValue, dayParts, fromPhone} from './repeat-steps-model.mjs';
+import {stepsValue, dayText, fromPhone} from './repeat-steps-model.mjs';
 import {isHike, hikeTimeInput, hikeTimeText, setsSummary, exerciseName} from './repeat-exercise-model.mjs';
 import {emptyHtml, waitInlineHtml} from './wait-state.js'; // 빈 칸 글은 공용 없음 부품(모양은 시안 empty-line — journal.css [data-hv-empty])
 
@@ -76,7 +76,7 @@ export function habitData(track, {done = new Set(), checks = new Map(), entries 
     if (track.shape === 'steps') {
       const byDay = new Map(mine.map(e => [e.day, e]));
       out.WALK = {};
-      for (const d of new Set([...byDay.keys(), ...checks.keys()])) { const v = stepsValue(byDay.get(d), checks.get(d)); if (v) { out.WALK[d] = v; if (v.steps != null) out.STEPS[d] = v.steps; } }
+      for (const d of new Set([...byDay.keys(), ...checks.keys()])) { const v = stepsValue(byDay.get(d), checks.get(d)); if (v?.steps != null) { out.WALK[d] = v; out.STEPS[d] = v.steps; } }
     } else for (const [d, c] of checks) if (c && c.num != null && c.num !== '' && Number.isFinite(Number(c.num))) out.STEPS[d] = Number(c.num);
   }
   return out;
@@ -97,7 +97,7 @@ export function isEmpty(H) {
   if (H.kind === 'drink' || H.kind === 'sets') return false; // 카드 달력이 곧 적는 칸 — 기록이 없어도 보인다
   if (H.kind === 'meal') return !hasAny(H.MEAL);
   if (H.kind === 'distance') return !hasAny(H.RUN) && !hasAny(H.HIKE);
-  if (H.kind === 'check') return !hasAny(H.WALK || H.STEPS);
+  if (H.kind === 'check') return !hasAny(H.STEPS);
   return H.done.size === 0;
 }
 
@@ -141,10 +141,10 @@ function mealTrend(H, C) {
   });
   return h + '</div>';
 }
-// 걷기 오늘 줄(안 A: 걸음 · 거리 · 운동 시간 한 줄).
+// 걷기 오늘 줄(걸음 수).
 function walkToday(H, C) {
-  const [a, ...rest] = dayParts(H.WALK[C.TODAY]);
-  return a ? `<div class="hv-walk" data-walk-today><b>${esc(a)}</b>${rest.map(x => ` · ${esc(x)}`).join('')}</div>` : '<div class="hv-meta" data-walk-today>오늘은 아직 안 들어왔어요</div>';
+  const a = dayText(H.WALK[C.TODAY]);
+  return a ? `<div class="hv-walk" data-walk-today><b>${a}</b></div>` : '<div class="hv-meta" data-walk-today>오늘은 아직 안 들어왔어요</div>';
 }
 // 꼬리표: 가장 최근에 폰에서 온 날의 앱 이름(예: 삼성 헬스).
 function walkSource(H) {
@@ -154,7 +154,7 @@ function walkSource(H) {
 // 걷기 달력 아래: 이 달 합계·하루 평균.
 function walkMonth(H, month, read) {
   if (!read) return '<div class="hv-meta" data-walk-month>&nbsp;</div>'; // 아직 안 읽은 달: 자리만
-  const v = Object.keys(H.WALK).filter(d => d.slice(0, 7) === month && H.STEPS[d] != null).map(d => H.STEPS[d]), sum = v.reduce((a, b) => a + b, 0);
+  const v = Object.keys(H.STEPS).filter(d => d.slice(0, 7) === month).map(d => H.STEPS[d]), sum = v.reduce((a, b) => a + b, 0);
   return `<div class="hv-meta" data-walk-month>${v.length ? `이 달 ${fmt(sum)}걸음 · 하루 평균 ${fmt(sum / v.length)}` : '이 달 기록 없음'}</div>`; // 줄 자리는 늘 있다(요청 5175)
 }
 function dayGrid(C, {hit, label, weeks = 4, due = () => false}) {

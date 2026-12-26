@@ -32,7 +32,7 @@ test('workflow files contain no direct repository push path', () => {
 });
 
 test('Basket PC release workflow only runs for basket-pc-v tags or a manual run on main and keeps its write access to one job', () => {
-  const source = workflow('basket-pc-release.yml');
+  const source = withoutCheckoutRetry(workflow('basket-pc-release.yml'));
   // trigger: a tag push of the app's own tag pattern, or a manual run with one version input; nothing a pull request or a branch push could start
   assert.match(source, /^on:\n  push:\n    tags:\n      - 'basket-pc-v\*'\n  workflow_dispatch:\n    inputs:\n      version:\n(?:        .+\n)+\npermissions:/m);
   assert.doesNotMatch(source, /pull_request|schedule:|branches:|workflow_run/);

@@ -6,6 +6,7 @@
 // - 고르기 전 파일은 파일 번호·이름·크기만 맡긴다(바이트를 받지도 저장하지도 않는다). 고른 뒤에만 files.mjs가 받는다.
 // - 로그를 남기지 않는다. 답은 꾸밈 없는 일반 글자.
 import { downloadFile, saveMany, saveToLibrary, attachToRecord, failWord, uploadName, FILE_LIMITS } from '../files.mjs';
+import { openPath } from '../open-path.mjs';
 
 const PER = 10;      // 한 쪽
 const FETCH = 50;    // 한 번에 받아 두는 줄 수(다섯 쪽)
@@ -123,7 +124,7 @@ async function fileCard(ctx, data) {
   const row = [];
   if (f.drive_file_id) row.push({ label: '받기', action: 'browse.get', data: { id: data.id } });
   else lines.push('받을 파일이 없는 자료예요.');
-  row.push(...openButton(ctx, data.f ? `?view=library&folder=${data.f}` : '?view=library'), back);
+  row.push(...openButton(ctx, openPath('file', data.id, { folder: data.f })), back);
   return { text: lines.filter(Boolean).join('\n'), buttons: [row], edit: true };
 }
 // 받기: 10 MB·하루 30 MB 안이면 파일로, 넘으면 드라이브 링크(공유 상태는 바꾸지 않는다).
@@ -197,7 +198,7 @@ async function noteView(ctx, { id = null, title = null, page = 1 } = {}) {
   const body = typeof n.text === 'string' && n.text ? n.text : (at === 1 ? '(글이 없어요)' : '(끝)');
   const row = [];
   if (at < pages) row.push({ label: '이어 보기', action: 'browse.note', data: { id: n.id, p: at + 1 } });
-  row.push(...openButton(ctx, `?view=basket&note=${n.id}`));
+  row.push(...openButton(ctx, openPath('note', n.id)));
   const gets = atts.slice(0, 5).filter((a) => a.has_file).map((a) => ({ label: `받기 ${a.index + 1}`, action: 'browse.get', data: { n: n.id, i: a.index } }));
   return { text: [...head, '', body, ...tail.filter(Boolean).map((t, i) => (i === 0 ? '\n' + t : t))].join('\n'), buttons: [row, gets].filter((x) => x.length) };
 }
@@ -220,7 +221,9 @@ function resultText(r, where, extra = []) {
 }
 async function uploadToFolder(ctx, files, folder, extra = []) {
   const r = await saveMany(ctx, files, (file) => saveToLibrary(ctx, { file, folderId: folder ? folder.id : null }));
-  const url = link(ctx, folder ? `?view=library&folder=${folder.id}` : '?view=library');
+  // 하나만 올렸으면 그 파일, 여럿이면 넣은 폴더.
+  const only = r.ok === 1 ? r.done.find((d) => d.result.ok).result.document?.id : null;
+  const url = link(ctx, openPath('file', only, { folder: folder ? folder.id : null }));
   return { text: resultText(r, folder ? `자료실 › ${one(folder.path || folder.name, 60)}` : '자료실', extra), buttons: r.ok && url ? [[{ label: '앱에서 열기', url }]] : undefined };
 }
 // 이름으로 폴더 하나를 정한다. 여럿·없음이면 고르기 단추(파일은 맡긴 번호로 이어 간다).
@@ -272,7 +275,7 @@ async function upload(ctx, data) {
       if (out.ok && out.version) version = out.version;
       return out;
     });
-    const url = link(ctx, `?view=basket&note=${note.id}`);
+    const url = link(ctx, openPath('note', note.id));
     return { text: r.ok ? `노트 만들었어요 · ${title} · 파일 ${r.text}` : `노트는 만들었지만 파일은 붙이지 못했어요 · ${title} · ${failWord(r.done[0]?.result.code)}`, buttons: url ? [[{ label: '열기', url }]] : undefined };
   }
   return { text: failText('BAD_INPUT') };

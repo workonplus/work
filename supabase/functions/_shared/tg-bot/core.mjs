@@ -25,6 +25,8 @@ export const LIMITS = Object.freeze({
   tokenTimeoutMs: 10 * 1000, // 열쇠 갱신 요청은 10초 안에 답이 없으면 잠깐의 실패로 본다
   toolArgsBytes: 64 * 1024,
   fileBytes: 8 * 1024 * 1024,
+  links: 20, // 전달된 글 하나에서 받는 주소 수
+  linkChars: 2000,
 });
 export const SECRET_HEADER = 'X-Telegram-Bot-Api-Secret-Token';
 export const TICK_HEADER = 'X-Tg-Bot-Tick';
@@ -182,6 +184,30 @@ function forwardedOf(message) {
   return { from: name.trim() || '이름 숨김', at: at ? new Date(at * 1000).toISOString() : null };
 }
 
+// 전달된 글의 링크만 뽑는다(글자로 보이는 주소·글자에 걸린 주소·미리보기 주소). 글·사진 설명의 순서대로, http·https만, 개수·길이 상한.
+// 서버가 이 주소를 열지 않는다. 안쪽 주소 거절은 저장하는 기능(news-url.ts)과 DB가 한 번 더 본다.
+export function linksOf(message) {
+  const text = String(message.text ?? message.caption ?? '');
+  const marks = message.text != null ? message.entities : message.caption_entities;
+  const found = [];
+  for (const m of (Array.isArray(marks) ? marks : []).slice(0, 200)) {
+    if (m && m.type === 'text_link') found.push(m.url);
+    else if (m && m.type === 'url' && Number.isInteger(m.offset) && Number.isInteger(m.length)) {
+      const shown = text.slice(m.offset, m.offset + m.length);
+      // 앞머리 없이 쓴 주소는 길이 있는 것만(텔레그램은 'a.md' 같은 글자도 주소로 표시한다).
+      found.push(/^[a-z][a-z0-9+.-]*:/i.test(shown) ? shown : /^[^\s/]+\/\S/.test(shown) ? `https://${shown}` : null);
+    }
+  }
+  found.push(message.link_preview_options && message.link_preview_options.url);
+  const out = [];
+  for (const raw of found) {
+    if (typeof raw !== 'string' || raw.length > LIMITS.linkChars || !/^https?:\/\/[^\s\u0000-\u001f\u007f]+$/i.test(raw) || out.includes(raw)) continue;
+    out.push(raw);
+    if (out.length >= LIMITS.links) break;
+  }
+  return out;
+}
+
 const FAIL_TEXT = Object.freeze({
   LOCKED: '잠긴 기록이라 봇으로는 할 수 없어요.',
   CHANGED: '그사이 앱에서 바뀌었어요. 덮지 않았어요.',
@@ -264,9 +290,11 @@ export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), fe
   // 명령·동작 표(고정). 같은 이름이 두 기능에 있으면 먼저 온 것만 쓴다.
   const commandTable = new Map();
   const actionTable = new Map();
+  const answerTable = new Map(); // 기다리는 답 동작 → 이 글이 그 답인지(명령 이름과 같은 낱말일 때만 묻는다)
   for (const feature of features) {
     for (const [name, def] of Object.entries((feature && feature.commands) || {})) if (!commandTable.has(name) && def && typeof def.run === 'function') commandTable.set(name, def);
     for (const [name, fn] of Object.entries((feature && feature.actions) || {})) if (!actionTable.has(name) && typeof fn === 'function') actionTable.set(name, fn);
+    for (const [name, fn] of Object.entries((feature && feature.answers) || {})) if (!answerTable.has(name) && typeof fn === 'function') answerTable.set(name, fn);
   }
 
   const lockedSeen = new Set(); // 자동 잠금 안내를 보낸 묶음 번호(최근 500개)
@@ -752,6 +780,7 @@ export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), fe
       messageId: message.message_id,
       replyTo: reply && Number.isSafeInteger(reply.message_id) ? reply.message_id : null,
       forwarded,
+      ...(forwarded ? { links: linksOf(message) } : {}),
       files: filesOf(message),
       date: parsed.date || null,
       prefix: typeof parsed.prefix === 'string' ? parsed.prefix : '',
@@ -809,10 +838,15 @@ export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), fe
     const first = await dbQuiet('app_tg_bot_create_claim', { p_workspace_id: ws, p_message_id: message.message_id });
     if (first.status !== 'ok') return 'already_made';
 
-    const known = Boolean(cmd.name && commandTable.has(cmd.name));
+    let known = Boolean(cmd.name && commandTable.has(cmd.name));
     // 기다리는 답(10분). 명령으로 시작한 글이면 기다리던 것은 버리고 명령을 따른다.
+    // 다만 뒤에 아무것도 없는 낱말 하나('노트'·'저장')가 물음에 적힌 답이면 명령이 아니라 답이다 — 그 기능에 물어본다.
     let waiting = null;
-    if (known) await dbQuiet('app_tg_bot_expect_clear', { p_workspace_id: ws });
+    if (known && answerTable.size && !cmd.title && !cmd.body && !cmd.files.length) {
+      const took = await expectTake(ws);
+      const isAnswer = took && answerTable.get(took.action);
+      try { if (isAnswer && isAnswer(cmd, took.data) === true) { waiting = took; known = false; } } catch { /* 명령으로 본다 */ }
+    } else if (known) await dbQuiet('app_tg_bot_expect_clear', { p_workspace_id: ws });
     else {
       waiting = await expectTake(ws);
     }

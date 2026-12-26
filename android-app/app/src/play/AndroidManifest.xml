@@ -32,6 +32,7 @@
     <queries>
         <package android:name="com.google.android.apps.healthdata" tools:node="remove" />
         <package android:name="com.sec.android.app.shealth" tools:node="remove" />
+        <package android:name="com.garmin.android.apps.connectmobile" tools:node="remove" />
     </queries>
     <application>
         <activity android:name=".HealthRationaleActivity" tools:node="remove" />

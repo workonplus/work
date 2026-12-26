@@ -3,7 +3,7 @@
 // 열린 창 닫기·쓰던 글 물음([머물기]면 그대로)·뒤로가기 한 번 = 누르기 전 화면도 그 길의 것이다. 읽기는 소유자 RLS 그대로.
 import {openNote, openOnScreen} from './source-open.js';
 import {openPlace} from './place-open.js';
-import {requestBasketNote} from './basket-note-tasks.js';
+import {requestBasketNote, requestLifeOpen, requestTaskOpen} from './basket-note-tasks.js';
 import {requestLibraryFolder} from './basket-library-send.js';
 import {notify} from './small-notice.js';
 
@@ -14,10 +14,12 @@ export const LINK_TEXT = Object.freeze({
 const SAID = Symbol('said'); // 까닭을 이미 알렸다
 const say = (text, error = false) => { notify(text, {error, record: false}); return SAID; };
 
-async function row(rt, table, id, select, extra = '') {
+const ALIVE = '&deleted_at=is.null';
+// scoped: false = 작업공간 칸이 없는 표(조직 기록) — 조직을 거친 RLS가 내 것만 준다.
+async function row(rt, table, id, select, extra = '', {scoped = true} = {}) {
   const ws = rt?.context?.read?.()?.workspace?.id;
   if (!ws) throw new Error('workspace');
-  const rows = await rt.api(`/rest/v1/${table}?id=eq.${encodeURIComponent(id)}&workspace_id=eq.${encodeURIComponent(ws)}${extra}&select=${select}&limit=1`, {singleFlight: false});
+  const rows = await rt.api(`/rest/v1/${table}?id=eq.${encodeURIComponent(id)}${scoped ? `&workspace_id=eq.${encodeURIComponent(ws)}` : ''}${extra}&select=${select}&limit=1`, {singleFlight: false});
   if (!Array.isArray(rows)) throw new Error('rows');
   return rows.find(r => r?.id === id) || null;
 }
@@ -42,7 +44,79 @@ async function closeWindows(win) {
   return true;
 }
 
+// 화면마다 '기록 하나'(rec): 먼저 그 줄을 읽어 있는지 보고, 그 화면의 있는 여는 길로 연다. found = 읽은 줄.
+const RECORDS = {
+  team: {
+    read: (rt, id) => row(rt, 'app_suborganization_updates', id, 'id,organization_id', ALIVE, {scoped: false}),
+    open: (id, win, found) => win.KPTURouter.openFrom('team', async () => {
+      if (!win.KPTUWorkplace?.openRecord) await win.KPTUWorkplace?.load?.();
+      return win.KPTUWorkplace?.openRecord?.(found.organization_id, {id});
+    }),
+  },
+  // 사업 기록은 상세 창이 따로 없다: 사업 보고 화면의 줄 ⋯ [기록 열기]와 같은 기록 창으로 연다.
+  reports: {
+    read: (rt, id) => row(rt, 'app_business_records', id, 'id,day,end_day,body,space:app_spaces(name)', ALIVE),
+    open: (id, win, found) => openOnScreen('meetings', async () => {
+      const [{openRecordSheet}, {dayText}] = await Promise.all([import('./record-sheet.js'), import('./biz-detail-model.mjs')]);
+      // history: PC에서도 뒤로 한 번 = 창 닫기(홈 위에 남지 않게).
+      openRecordSheet({row: {raw_text: found.body, summary: null}, title: '원문', meta: [found.space?.name, dayText(found.day, found.end_day)].filter(Boolean).join(' · '), history: true});
+    }),
+  },
+  reading: {
+    read: (rt, id) => row(rt, 'app_reading_items', id, 'id', ALIVE),
+    open: async (id, win) => {
+      await win.KPTUViewLoader?.load?.('reading');
+      if (win.KPTURouter.current === 'reading') { win.KPTUReading.open(id); return true; }
+      win.KPTUReadingOpen = {id};
+      return openOnScreen('reading');
+    },
+  },
+  plants: {
+    read: (rt, id) => row(rt, 'app_notes', id, 'id', ALIVE + '&kind=eq.note'),
+    // 이미 식물 화면이면(이 주소로 새로 연 때 포함) 화면 이동이 없어 부탁을 꺼내 가지 않는다 — 그 화면의 들어오기를 직접 부른다.
+    open: async (id, win) => {
+      requestLifeOpen(id, win.KPTURuntime);
+      if (win.KPTURouter.current !== 'plants') return openOnScreen('plants');
+      (await import('./life-plants.js')).enterPlants(); return true;
+    },
+  },
+  library: {
+    read: (rt, id) => row(rt, 'app_documents', id, 'id', ALIVE),
+    open: id => openOnScreen('library', async () => (await import('./library-memo.js')).openDocumentMemo(id, {history: true})),
+  },
+};
+RECORDS.meetings = RECORDS.reports;
+
 const OPENERS = {
+  async rec(id, win, {view}) {
+    const router = win.KPTURouter, turn = router.askGo?.(), kind = RECORDS[view];
+    const found = await kind.read(win.KPTURuntime, id);
+    if (turn !== undefined && !router.stillLatest(turn)) return null;
+    if (!found) return say(LINK_TEXT.missing);
+    return await closeWindows(win) ? kind.open(id, win, found) : null;
+  },
+  async task(id, win) {
+    if (!await closeWindows(win)) return null;
+    requestTaskOpen(id, win.KPTURuntime);
+    if (win.KPTURouter.current !== 'tasks') return openOnScreen('tasks');
+    await win.KPTUGoogleTasks?.connect?.(); return true; // 이미 할 일 화면이면 화면 이동이 없다 — 목록을 다시 읽고 부탁한 할 일을 연다
+  },
+  async day(day, win) {
+    if (!await closeWindows(win)) return null;
+    return openOnScreen('home', async () => { await win.KPTUViewLoader?.load?.('home'); return win.KPTUJournal?.show?.(day); });
+  },
+  // 일정 하나: 그날로 옮긴 뒤 그 일정 창. 어느 달력인지는 주소에 싣지 않으므로 화면이 읽은 일정에서 번호로 찾는다(못 찾으면 그날까지만).
+  async event(id, win, {day}) {
+    if (day && !await OPENERS.date(day, win)) return null;
+    if (!day && (!await closeWindows(win) || !await openOnScreen('calendar'))) return null;
+    const still = () => win.KPTURouter.current === 'calendar';
+    for (let i = 0; i < 100 && still(); i++) {
+      const hit = (win.__KPTU_GOOGLE_EVENTS__ || []).find(e => e?.id === id);
+      if (hit) { await win.__KPTU_CALENDAR_INTERACTIONS_READY__; if (still()) win.KPTUCalendarEvents?.open?.(id, hit.calendarId, {history: true}); return true; }
+      await new Promise(done => setTimeout(done, 100));
+    }
+    return true;
+  },
   // 노트 주소는 노트와 잊지 말기 글이 함께 쓴다 — 어느 쪽인지 읽고 연다.
   async note(id, win) {
     const router = win.KPTURouter, turn = router.askGo?.();
@@ -90,11 +164,11 @@ OPENERS.doc = OPENERS.note;
 OPENERS.report = OPENERS.meeting;
 
 /** 돌려줌: true 열었음 · null [머물기]이거나 그 사이 다른 곳으로 감 · false 못 열었음(말로 알렸다). */
-export async function openAppLink({kind, id}, win = window) {
+export async function openAppLink({kind, id, ...at}, win = window) {
   const run = Object.hasOwn(OPENERS, kind) ? OPENERS[kind] : null;
   if (!run) return false;
   let ok = false;
-  try { ok = await run(kind === 'date' ? id : id.toLowerCase(), win); } catch (err) { console.warn('app link', err?.name || 'Error'); }
+  try { ok = await run(['date', 'day', 'task', 'event'].includes(kind) ? id : id.toLowerCase(), win, at); } catch (err) { console.warn('app link', err?.name || 'Error'); }
   if (ok === false) say(LINK_TEXT.failed, true);
   return ok === false || ok === SAID ? false : ok === null ? null : true;
 }
