@@ -5416,7 +5416,7 @@ if (root) mountReorder(root, {listSelector: '.fx-pins[data-reorder-list]', itemS
 document.addEventListener('visibilitychange', () => {
   // 올리는 중 화면을 숨기면 그 자리에서 멈춤(H-6), 다시 보이면 쥐고 있던 파일로 남은 조각부터.
   if (document.visibilityState === 'hidden') uploads.stop(); else uploads.show();
-  if (visible()) { tellSync(); sync({reason: 'back'}); loadJobs(); lookLoad(); }
+  if (visible()) { tellSync(); sync({reason: 'back'}); loadJobs(); lookLoad(); void uploads.shown(); }
 });
 folderLook.onChange(() => { if (root && visible()) { paintTree(); paintLists(); paintBar(); } });
 window.addEventListener('pagehide', () => uploads.stop());

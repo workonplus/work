@@ -172,9 +172,7 @@ export async function filesServer(page, { connected = { od: true, gd: true }, pr
               void seq;
             }
           }
-          // 운영 job_list처럼 열린 것 100줄 + 끝난 것 100줄까지만.
-          const all = list(), open = all.filter(x => ['queued', 'running', 'paused'].includes(x.status)), ends = all.filter(x => !open.includes(x)).slice(0, 100);
-          return ok({ ok: true, jobs: all.filter(x => open.slice(-100).includes(x) || ends.includes(x)) });
+          return ok({ ok: true, jobs: list() });
         }
         const pick = x => body.all === true || (body.ids || []).includes(x.id);
         if (a === 'job_cancel') {
