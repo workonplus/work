@@ -41,7 +41,7 @@ export function attachPhotoZoom(area, {photo, can = () => true, onZoom = () => {
     const t = event.touches, other = taken(event);
     if (t.length === 2 && !other && zoomable() && !onControl(event.target)) { pinch = {z0:{...zoom}, d0:dist(t), m0:mid(t)}; pan = tapStart = null; }
     else if (t.length === 1 && zoomable() && !onControl(event.target)) {
-      tapStart = {x:t[0].clientX, y:t[0].clientY, t:performance.now()};
+      tapStart = {x:t[0].clientX, y:t[0].clientY, t:event.timeStamp}; // 손가락이 닿은 시각 — 처리한 시각으로 재면 화면이 바쁠 때 두 번 톡을 놓친다
       pan = isZoomed(zoom) && !other ? {z0:{...zoom}, x:t[0].clientX, y:t[0].clientY} : null;
     } else { pinch = pan = tapStart = null; }
   }, {passive:true});
@@ -64,7 +64,7 @@ export function attachPhotoZoom(area, {photo, can = () => true, onZoom = () => {
     pan = null;
     const s = tapStart, p = event.changedTouches[0]; tapStart = null;
     if (!s || !p) return;
-    const cur = {x:p.clientX, y:p.clientY, t:performance.now()};
+    const cur = {x:p.clientX, y:p.clientY, t:event.timeStamp};
     if (!isTap({dx:cur.x - s.x, dy:cur.y - s.y, dt:cur.t - s.t})) { lastTap = null; return; }
     if (isDoubleTap(lastTap, cur)) {
       lastTap = null;

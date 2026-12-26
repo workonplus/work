@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import { wardrobeServer, closet, folder, note, U, P, DEF, NAVY, GRAY, artPng } from './helpers/wardrobe-server.mjs';
-import { seeAll, spotOf } from './helpers/wardrobe-lay.mjs';
+import { seeAll, spotOf, tapAt } from './helpers/wardrobe-lay.mjs';
 
 // 옷장 코디: 고른 옷의 이름·정보(요청 #4756, 설계 docs/design/wardrobe-outfit.md 1-1절). 줄마다 이름, 그림의 옷을 누르면 이름표, 올리거나 꾹 누르면 고르지 않고 이름, 고른 옷이 보이는 자리로. 가짜 서버·가짜 옷·가짜 그림만. 시계 2026-10-06 10:00 KST(가을).
 const SIZES = [['폰 412', 412, 860, true], ['폴드 720', 720, 860, true], ['PC 1280', 1280, 900, false]];
@@ -34,7 +34,7 @@ const openLook = async page => { await view(page).locator(`[data-lw-open="${LOOK
 // 그림에서 그 옷이 보이는 자리(화면 기준).
 const spot = (box, n) => spotOf(box.locator('.lo-flat'), U(n));
 // 이어서 누르는 두 번은 두 번 톡(그림 크게 보기)이 아니라 한 번씩 누르기다.
-const press = async (page, hand, box, n) => { const p = await spot(box, n); await page.waitForTimeout(350); await (hand ? page.touchscreen.tap(p.x, p.y) : page.mouse.click(p.x, p.y)); };
+const press = async (page, hand, box, n) => { const p = await spot(box, n); await page.waitForTimeout(350); await (hand ? tapAt(page, p) : page.mouse.click(p.x, p.y)); };
 const touch = async page => { const cdp = await page.context().newCDPSession(page); return (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] }); };
 const idsOf = box => box.locator('.lo-g').evaluateAll(els => els.map(e => e.dataset.loG));
 

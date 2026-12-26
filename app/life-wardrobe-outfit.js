@@ -410,16 +410,18 @@ export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf
   const held = () => { follow(); return home.contains(document.activeElement) ? document.activeElement : null; }; // 떼기 전에 보던 벌부터 맞춘다
   function place(slot, focus) {
     dropLeft(); tall(); if (!looks().length) { slot.remove(); return; }
-    slot.replaceWith(home); syncHome(home.dataset.loHome === ''); settle(); focus?.focus?.({preventScroll: true});
+    slot.replaceWith(home); syncHome(home.dataset.loHome === ''); settle(true); focus?.focus?.({preventScroll: true});
   }
-  function settle() {
-    if (!home.isConnected || !home.offsetWidth) {
+  let away = false; // 화면에서 가려졌었나
+  // again = 떼었다 붙였다. 그 밖에는 폭이 바뀌었거나 가려졌다 나온 때만 벌 자리를 맞춘다 — 높이만 바뀔 때도 맞추면 손가락으로 넘기던 벌이 되돌아간다.
+  function settle(again = false) {
+    if (!home.isConnected || !home.offsetWidth) { away = true;
       // 다른 화면·[옷]에 다녀오면 다시 고른 옷이 보이게 맞춘다. 여기서 연 옷·코디를 보고 돌아올 때는 밀어 둔 자리 그대로.
       const box = home.querySelector('[data-lo-slots]'); if (box && !S.open) box.loGo = true; if (!tip.at().startsWith('board:')) tip.hide(); return; // 열어 둔 코디 한 벌의 이름표는 이 화면 것이 아니다
     }
     const box = home.querySelector('[data-lo-slots]'); if (box.loGo) syncSlots(box, rowsAt(H.at), true);
     else for (const strip of box.querySelectorAll('.lo-strip')) { const x = box.loAt.get(stripKey(strip)) || 0; if (Math.abs(strip.scrollLeft - x) > 1) strip.scrollLeft = x; }
-    toLook(H.at, false);
+    if (again || away || rail().clientWidth !== railWide) { away = false; toLook(H.at, false); }
   }
   new ResizeObserver(() => settle()).observe(home); // 폴드를 펴고 접어도 보던 벌이 그대로
   const rail = () => home.querySelector('[data-lo-rail]');
