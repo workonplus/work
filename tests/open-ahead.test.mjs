@@ -1,0 +1,110 @@
+// SPEED-SWITCH(12/28 속도 요청): 미리 열기(app/open-ahead.mjs)가 지키는 것 — 잠긴 화면·기능 키 없는 화면은 열지 않음, 한 번에 하나·화면마다 한 번,
+// 누르는 동안은 쉼, 로그인이 바뀌면 멈춤, 데이터 아끼기면 하지 않음. 화면 없이 가짜 창으로 본다.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {startAhead, AHEAD_VIEWS, CALM_MS} from '../app/open-ahead.mjs';
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const NEED = {recs: 'outside', outside: 'outside', calls: 'calls', telegram: 'telegram', habits: 'life', wardrobe: 'life', plants: 'life', weekly: 'weekly_report', files: 'full_app', photos: 'full_app'};
+const LOCKABLE = {diary: 'diary', photos: 'photos', calls: 'calls', telegram: 'telegram'};
+let wins = 0;
+function fakeWin({features = ['full_app'], lock = {features: []}, lockKnown = true, saveData = false, loadMs = 0} = {}) {
+  const listeners = {}, opened = [], turnLog = [], loadedSet = new Set(), busy = new Set();
+  let now = 10000, open = 0, peak = 0; const seq = ++wins;
+  const win = {
+    opened, turnLog, loadedSet, peak: () => peak,
+    addEventListener: (t, f) => (listeners[t] ||= []).push(f),
+    emit: type => (listeners[type] || []).forEach(f => f({type, detail: {}})),
+    setTimeout, performance: {now: () => now}, tick: ms => { now += ms; },
+    navigator: {connection: {saveData}},
+    document: {visibilityState: 'visible', addEventListener() {}},
+    KPTURouter: {current: 'home'},
+    KPTUFeatureLock: {settings: () => lockKnown ? lock : null, locked: view => !!LOCKABLE[view] && lock.features.includes(LOCKABLE[view])},
+    KPTUViewLoader: {isLoaded: view => loadedSet.has(view), ahead: {
+      need: view => NEED[view] || '', busy: () => [...busy],
+      load: view => { opened.push(view); open++; peak = Math.max(peak, open); const p = sleep(loadMs).then(() => { open--; loadedSet.add(view); busy.delete(p); }); busy.add(p); return p; }}},
+    KPTURuntime: {
+      turns: null, quiet: () => Promise.resolve(), context: {read: () => ({user: {id: 'u' + seq}, workspace: {id: 'w' + seq}})}, // 기능 답은 사람·작업공간마다 기억된다(my-features.js) — 시험마다 다른 사람
+      api: async () => features,
+      setTurns(make) { this.turns = {front() {}, touch() {}, drop() {}, ahead: view => turnLog.push(view)}; void make; return this.turns; },
+    },
+  };
+  return win;
+}
+const settle = async (win, want) => { for (let i = 0; i < 400 && win.opened.length < want; i++) await sleep(5); await sleep(120); };
+
+test('전체 기능 계정: 잠금이 없으면 목록의 화면을 차례로 한 번씩, 한 번에 하나만 연다', async () => {
+  const all = ['full_app', 'outside', 'life', 'weekly_report', 'calls', 'telegram'];
+  const win = fakeWin({features: all, loadMs: 3});
+  assert.equal(startAhead(win), true);
+  assert.equal(startAhead(win), false, '두 번 시작하지 않는다');
+  await settle(win, AHEAD_VIEWS.length);
+  assert.deepEqual(win.opened, AHEAD_VIEWS);
+  assert.equal(win.peak(), 1);
+  // 여는 동안만 그 화면의 뒷줄로 표시하고, 끝나면 푼다.
+  assert.deepEqual(win.turnLog, AHEAD_VIEWS.flatMap(view => [view, null]));
+});
+
+test('잠근 기능의 화면과 기능 키가 없는 화면은 열지 않는다', async () => {
+  const win = fakeWin({features: ['full_app', 'outside', 'calls'], lock: {features: ['diary', 'photos', 'calls']}});
+  startAhead(win);
+  await settle(win, 9);
+  assert.deepEqual(win.opened, ['basket', 'calendar', 'tasks', 'team', 'meetings', 'library', 'files', 'reading', 'recs', 'outside']);
+});
+
+test('잠금 설정을 아직 모르면 아무것도 열지 않는다', async () => {
+  const win = fakeWin({lockKnown: false});
+  startAhead(win);
+  await sleep(200);
+  assert.deepEqual(win.opened, []);
+});
+
+test('기능 답을 못 읽었으면 운영자 화면은 열지 않는다(누를 때의 판정보다 좁다)', async () => {
+  const win = fakeWin({features: null});
+  startAhead(win);
+  await settle(win, 7);
+  assert.deepEqual(win.opened, ['basket', 'calendar', 'tasks', 'team', 'meetings', 'library', 'reading', 'diary']);
+});
+
+test('데이터 아끼기 설정이면 미리 열지 않는다(읽기 차례표는 붙인다)', async () => {
+  const win = fakeWin({saveData: true});
+  assert.equal(startAhead(win), false);
+  await sleep(100);
+  assert.deepEqual(win.opened, []);
+  assert.ok(win.KPTURuntime.turns);
+});
+
+test('방금 누르거나 쳤으면 그동안은 열지 않고, 조용해진 뒤에 잇는다', async () => {
+  const win = fakeWin();
+  startAhead(win);
+  win.emit('pointerdown');
+  await sleep(200);
+  assert.deepEqual(win.opened, []);
+  win.tick(CALM_MS + 1); // 시계가 조용한 시간만큼 흐름(기다림 자체는 실제 시간)
+  await sleep(CALM_MS + 300);
+  assert.ok(win.opened.length >= 1);
+});
+
+test('로그인이 바뀌면 그만둔다', async () => {
+  const win = fakeWin({loadMs: 1});
+  startAhead(win);
+  await settle(win, 1);
+  const before = win.opened.length;
+  assert.ok(before >= 1);
+  win.emit('kptu:session-changed');
+  await sleep(150);
+  assert.ok(win.opened.length <= before + 1, '바뀐 뒤에는 새 화면을 열지 않는다');
+  const stopped = win.opened.length;
+  await sleep(150);
+  assert.equal(win.opened.length, stopped);
+  assert.ok(CALM_MS >= 1000);
+});
+
+test('이미 연 화면은 다시 열지 않는다', async () => {
+  const win = fakeWin();
+  win.loadedSet.add('basket'); win.loadedSet.add('tasks');
+  startAhead(win);
+  await settle(win, 6);
+  assert.ok(!win.opened.includes('basket') && !win.opened.includes('tasks'));
+  assert.equal(new Set(win.opened).size, win.opened.length);
+});

@@ -13,11 +13,11 @@ import {hasKey} from './full-app.mjs';
 // 메뉴에 있는 화면(차례 = 메뉴 차례). 열 때 다른 화면으로 보낼 수 있는 화면(휴식)·무거운 편집기(HWP)·설정류는 넣지 않는다.
 export const AHEAD_VIEWS = ['basket', 'calendar', 'tasks', 'team', 'meetings', 'library', 'files', 'reading', 'photos', 'diary', 'habits', 'wardrobe', 'plants', 'recs', 'outside', 'weekly', 'telegram', 'calls'];
 export const CALM_MS = 1200;
-let started = false;
+const started = new WeakSet();
 export function startAhead(win = window) {
   const doc = win.document, loader = win.KPTUViewLoader, rt = win.KPTURuntime;
-  if (started || !loader?.ahead || !rt?.setTurns) return false;
-  started = true;
+  if (started.has(win) || !loader?.ahead || !rt?.setTurns) return false;
+  started.add(win);
   const turns = installTurns(win);
   if (win.navigator.connection?.saveData) return false;
   let off = false, lastInput = -CALM_MS;
