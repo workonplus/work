@@ -130,3 +130,17 @@ test('1280: 공용 — 줄이 하나뿐인 목록의 빈 곳은 줄 메뉴를 �
   }), kinds);
   expect(out).toEqual(kinds.map(k => `${k}: scr,scr,more`));
 });
+
+// 홈 첫 누름(journal-open.js를 떼어 낸 뒤): 앱이 보인 뒤 파일을 미리 받아 두고, 줄을 누르는 순간(손을 떼기 전) 실행까지 끝내 둔다.
+for (const size of SIZES) test(`${size[0]}: 원본 여는 파일은 누르기 전에 받아 두고, 누르는 순간 준비된다`, async ({ page }) => {
+  const asked = []; page.on('request', r => { const m = new URL(r.url()).pathname.match(/\/app\/(journal-open|google-tasks)\.js$/); if (m) asked.push(m[1]); });
+  await open(page, size);
+  await expect.poll(() => asked.includes('journal-open')).toBe(true);
+  const b = await taskLine(page).boundingBox();
+  await page.mouse.move(b.x + 20, b.y + b.height / 2); await page.mouse.down();
+  await expect.poll(() => asked.includes('google-tasks')).toBe(true);
+  await expect(page.locator('#gtTaskModal')).toBeHidden(); // 아직 손을 떼지 않았다
+  await page.mouse.up();
+  await expect(page.locator('#gtTaskModal')).toBeVisible();
+  expect(asked.filter(n => n === 'journal-open')).toHaveLength(1);
+});
