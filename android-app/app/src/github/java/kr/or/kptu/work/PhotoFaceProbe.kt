@@ -85,7 +85,7 @@ object PhotoFaceProbe {
         }
     }
 
-    private class Embedder(val input: PhotoFaceRules.Input, val env: OrtEnvironment, val session: OrtSession, val bytes: Long) : AutoCloseable {
+    internal class Embedder(val input: PhotoFaceRules.Input, val env: OrtEnvironment, val session: OrtSession, val bytes: Long) : AutoCloseable {
         // 모델에 따라 가중치가 입력 목록에 함께 보일 수 있어(SFace) manifest의 입력 이름을 쓴다.
         private val name = input.name.ifEmpty { session.inputNames.first() }
 
@@ -109,7 +109,7 @@ object PhotoFaceProbe {
         }
     }
 
-    private fun openEmbedder(context: Context): Embedder? = try {
+    internal fun openEmbedder(context: Context): Embedder? = try {
         val input = PhotoFaceRules.manifest(context.assets.open(PhotoFaceRules.MANIFEST_ASSET).use { it.readBytes().toString(Charsets.UTF_8) })
         val model = map(context, PhotoFaceRules.MODEL_ASSET)
         val bytes = model.remaining().toLong()
@@ -225,7 +225,7 @@ object PhotoFaceProbe {
         return if (n > 0) (s / n).toFloat() else Float.NaN
     }
 
-    private fun toFound(f: Face): PhotoFaceRules.Found {
+    internal fun toFound(f: Face): PhotoFaceRules.Found {
         fun p(type: Int) = f.getLandmark(type)?.position?.let { PhotoFaceRules.Pt(it.x, it.y) }
         val b = f.boundingBox
         return PhotoFaceRules.Found(
@@ -236,7 +236,7 @@ object PhotoFaceProbe {
     }
 
     /** 정렬 변환으로 112×112 얼굴 화소를 만든다(그림은 메모리에서 바로 버림). */
-    private fun crop(src: Bitmap, m: FloatArray): IntArray {
+    internal fun crop(src: Bitmap, m: FloatArray): IntArray {
         val s = PhotoFaceRules.SIDE
         val out = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
         try {

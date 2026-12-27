@@ -4,12 +4,13 @@ import {treeRows, recentRows, noteFolderId} from './note-tree.mjs';
 import {isTopNote} from './family-note-send.mjs';
 
 // 고르기 창 줄: {recent: 최근 노트(찾는 중에는 없음), tree: 폴더 나무 + 그 안 노트(찾는 중에는 맞는 노트가 든 폴더만 펼침)}.
-// family: 가족 줄 — AI가 읽지 않는 노트(ai_export_allowed=false)만 보인다(서버 읽기도 같은 조건, 저장 함수도 다시 확인).
-export function pickSections({notes = [], folders = [], query = '', open = new Set(), family = false, recent = 5} = {}) {
+// family: 가족 줄 — AI가 읽지 않는 노트(ai_export_allowed=false)만 보인다(저장 함수도 다시 확인).
+// inText: 글 속에 찾는 말이 있는 노트 id(서버가 답함 — 목록 줄에는 글이 없다).
+export function pickSections({notes = [], folders = [], query = '', open = new Set(), family = false, recent = 5, inText = null} = {}) {
   const list = (Array.isArray(notes) ? notes : []).filter(n => n?.id && (!family || n.ai_export_allowed === false));
   const folderOf = n => noteFolderId(n, folders);
   const q = String(query || '').trim().toLowerCase();
-  const matches = q ? n => `${n.title || ''}\n${n.metadata?.ai_title || ''}\n${n.raw_text || ''}`.toLowerCase().includes(q) : null;
+  const matches = q ? n => !!inText?.has(n.id) || `${n.title || ''}\n${n.metadata?.ai_title || ''}\n${n.raw_text || ''}`.toLowerCase().includes(q) : null;
   const tree = treeRows({folders, notes: list, folderOf, root: null, isOpen: id => open.has(id), matches});
   return {recent: q ? [] : recentRows({folders, notes: list, folderOf, count: recent}), tree};
 }

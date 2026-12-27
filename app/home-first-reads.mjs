@@ -2,7 +2,7 @@
 // 업무일지(journal-data.js)가 읽을 때와, 앱 시작(loader-v2.js)이 로그인 확인 직후 미리 보내 둘 때(KPTURuntime.prefetch) 같은 주소를 쓴다.
 // 미리 보낸 읽기는 메모리에만 잠깐 있고(runtime-client.js), 업무일지가 같은 주소를 처음 물을 때 한 번 받아 쓴다 — 기기 저장 없음.
 // 구글 읽기는 로그인만 확인되면 물을 수 있어서(서버 함수가 작업공간·권한을 다시 본다), 홈 프로그램을 받고 실행할 때까지 기다리지 않는다.
-// 하루 기록 줄(잠금 대상)은 미리 읽지 않는다. 화면에 그리는 것은 지금처럼 업무일지가 잠금·작업공간 확인 뒤에 한다.
+// 일기 줄(잠금 대상)은 미리 읽지 않는다. 화면에 그리는 것은 지금처럼 업무일지가 잠금·작업공간 확인 뒤에 한다.
 import {seoulDateKey, addSeoulDays, weekStartKey, VIEW_WEEK_START} from './meeting-time.js';
 
 const encode = encodeURIComponent;

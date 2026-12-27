@@ -16,6 +16,7 @@ import {arrangeSites, siteHidden, siteShown, siteMoved, siteKey, readSiteLayout}
 import {mountReorder} from './reorder-drag.js';
 import {readProposed} from './weekly-feedback.mjs';
 import {rowMore} from './row-more.js';
+import {autoLink} from './video-embed.mjs'; // 이슈 4956 ④: 표 속 주소도 누르면 열린다(칸·줄 누름은 링크를 비켜 간다)
 import {CARRIED_TAG} from './weekly-exec-requests.js';
 import {emptyEl, waitEl} from './wait-state.js';
 import {lineField, fitAll} from './auto-grow.js'; // UI-줄입력늘어나기: 긴 글 한 줄 칸 = 글만큼 늘어나는 공용 칸
@@ -165,7 +166,7 @@ export function paintFlowCells(slot, ctx) {
   // 그때는 손잡이에 초점이 들어올 때 적어 둔 줄(slot.__gripFocus)로 돌려준다 — 초점이 다른 곳에 있으면(사용자가 옮김) 건드리지 않는다.
   const active = doc.activeElement, lost = !active || active === doc.body;
   const held = active && slot.contains(active) && active.matches?.('[data-flow-line-grip]') ? active.closest('li[data-flow-line-id]')?.dataset.flowLineId : lost ? slot.__gripFocus ?? null : null;
-  slot.replaceChildren(...parts);
+  slot.replaceChildren(...parts); autoLink(slot);
   fitAll(slot); // UI-줄입력늘어나기
   if (held && !ui.focusLine) [...slot.querySelectorAll('li[data-flow-line-id]')].find(n => n.dataset.flowLineId === held)?.querySelector('[data-flow-line-grip]:not(:disabled)')?.focus();
   if (!slot.dataset.flowWired) wire();

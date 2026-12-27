@@ -57,10 +57,10 @@ test('홈: 잊지 말기 띠 줄·칩 없음(입력 막대째 지움). 숫자 = 
   assert.doesNotMatch(quick, /home-quick-head|home-forget-slot|data-home-summary|잊지 말기 전체 보기|home-basket-link/);
   assert.doesNotMatch(hs, /forgetChipHtml|home-forget-chip|data-home-forget-open/);
   assert.match(hs, /setHomeAsks\(count\)/);
-  assert.equal(forgetOpenCount({updates: 2, family: [{}]}), 3);
-  assert.equal(forgetOpenCount({updates: 0}), 0);
+  assert.equal(forgetOpenCount({updates: ['', ''], family: [{}]}), 3);
+  assert.equal(forgetOpenCount({updates: []}), 0);
   assert.equal(forgetOpenCount({updates: null}), null);
-  assert.equal(forgetOpenCount({updates: 1, family: null}), 1, '가족 기능 없음·못 읽음은 0');
+  assert.equal(forgetOpenCount({updates: [''], family: null}), 1, '가족 기능 없음·못 읽음은 0');
   assert.match(nb.headHtml({title: 'x', badge: 120}), /<span class="nbx-badge" data-nbx-badge>99\+<\/span>/);
   // LEDGER-화면에서빼기(2026-11-25): '내일 약속 n ›'(원장으로) 없음.
   assert.doesNotMatch(hs, /data-goto="ledger"|home-forget-promises|tomorrowCommitmentsPath/);
@@ -197,7 +197,7 @@ test('MU2-2 잊지 말기 ⋯ 한 표: [할 일로]는 창 안 · [보낼 곳…
   const both = [nb.NB_NOTE_ACTS.family, nb.NB_NOTE_ACTS.work];
   const full = nb.forgetMenu({notes: both, update: {copy: true, link: true, journal: 'journal', report: '사업 보고로 옮기기'}});
   assert.deepEqual(full.items.map(it => it.label), ['보낼 곳…', '복사', '수정', '연결하기', '업무일지에 남기기', '삭제']);
-  assert.deepEqual(full.send.map(it => it.label), ['가족 노트에', '업무 노트에', '일정으로', '할 일로', '노트로', '하루 기록으로', '사업 보고로 옮기기']);
+  assert.deepEqual(full.send.map(it => it.label), ['가족 노트에', '업무 노트에', '일정으로', '할 일로', '노트로', '일기로', '사업 보고로 옮기기']);
   assert.equal(full.items.find(it => it.act === 'copy').sep, true, '보낼 곳 다음 가는 줄');
   assert.equal(full.items.at(-1).danger, true, '삭제는 맨 끝 빨강');
   assert.equal(nb.forgetMenu({notes: [], update: {copy: false, link: false, journal: 'unjournal', report: 'x'}}).items.map(it => it.label).join(), '보낼 곳…,수정,업무일지에서 빼기,삭제');

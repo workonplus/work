@@ -16,7 +16,7 @@ const kindOf = url => {
 };
 export function trackRequests(page) {
   const all = [], marks = new Map(), open = new Map();
-  page.on('request', req => { const kind = kindOf(req.url()); if (kind === 'other' || req.method() === 'OPTIONS') return; const row = {url: req.url(), kind, start: Date.now(), end: Infinity}; all.push(row); open.set(req, row); });
+  page.on('request', req => { const kind = kindOf(req.url()); if (kind === 'other' || req.method() === 'OPTIONS') return; const row = {url: req.url(), kind, body: req.method() === 'POST' ? req.postData() || '' : '', start: Date.now(), end: Infinity}; all.push(row); open.set(req, row); });
   const done = req => { const row = open.get(req); if (row) { row.end = Date.now(); open.delete(req); } };
   page.on('requestfinished', done); page.on('requestfailed', done);
   return {
@@ -91,3 +91,27 @@ export async function waitScreenSettled(page, name, timeout = 15000) {
   if (name === '메뉴') await page.evaluate(() => document.querySelector('[data-mobile-menu-close]')?.click());
   return got;
 }
+// SPEEDNAV(요청 #4488): 화면 이름으로 열기(메뉴 누름과 같은 길 — openView, [노트]는 메뉴 단추). 누른 시각을 화면 안에 적는다.
+export const openScreen = (page, view) => page.evaluate(view => {
+  window.__SPEED_T0__ = performance.now();
+  if (view === 'note') document.querySelector('[data-basket-kind-nav="note"]').click();
+  else void window.KPTUDeferredFeatures.openView(view);
+}, view);
+// 그 화면이 보이고 글·목록 자리에 기다림이 없을 때까지 걸린 ms(못 보면 null). 맨 위 가는 줄(.wait-only-bar)과 화면 밖(굴려 내려야 보이는) 자리는 세지 않는다.
+// every: 그런 것까지 모두 센다('표시 끝').
+export const screenShown = (page, view, {timeout = 9000, every = false} = {}) => page.waitForFunction(({view, every}) => {
+  const want = view === 'note' ? 'basket' : view;
+  if (window.KPTURouter?.current !== want || (view === 'note' && document.querySelector('#basketView')?.dataset.kind !== 'note')) return false;
+  const panel = document.getElementById((want === 'weekly' ? 'home' : want) + 'View');
+  if (!panel || panel.classList.contains('hidden') || !panel.children.length || document.querySelector('#basketView [aria-busy="true"]')) return false;
+  const waits = [...panel.querySelectorAll('kptu-wait')].filter(el => {
+    const box = el.getClientRects()[0]; if (!box) return false;
+    return every || (!el.classList.contains('wait-only-bar') && !el.classList.contains('wait-inline') && box.top < innerHeight && box.bottom > 0);
+  });
+  return waits.length ? false : performance.now() - window.__SPEED_T0__;
+}, {view, every}, {polling: 'raf', timeout}).then(h => h.jsonValue()).catch(() => null);
+// 누른 것에 화면이 반응한 때: 본문 자리에 틀(opening-view.mjs)이 붙었거나 그 화면이 보인 때(ms).
+export const screenReacted = (page, view, {timeout = 9000} = {}) => page.waitForFunction(view => {
+  const want = view === 'note' ? 'basket' : view;
+  return document.querySelector('[data-opening-view]') || window.KPTURouter?.current === want ? performance.now() - window.__SPEED_T0__ : false;
+}, view, {polling: 'raf', timeout}).then(h => h.jsonValue()).catch(() => null);

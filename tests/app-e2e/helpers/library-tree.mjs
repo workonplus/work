@@ -13,13 +13,30 @@ export async function expandLibraryTree(page){
   await expect.poll(()=>page.locator('#documentList details[data-lu-node]:not([open])').count()).toBe(0);
 }
 // 한 자료 줄이 보이도록 그 자료가 든 토글만 연다(사용자가 토글 머리를 누르는 것과 같음).
+// 앱 점검 07(이슈 #4488): 접힌 묶음의 속은 펼칠 때 만들어지므로 줄이 아직 문서에 없을 수 있다. 그때는 접힌 묶음을 위에서부터 하나씩 펴 보고,
+// 그 안에 없으면 도로 접는다 — 끝나면 전처럼 그 자료가 든 묶음만 열려 있다.
 export async function revealLibraryRow(page,id){
   const row=page.locator(`#documentList [data-lu-document="${id}"]`);
-  await expect(row).toBeAttached();
+  const head=key=>page.locator(`#documentList details[data-lu-node="${key}"] > summary`);
+  // 지금 보이는 자리에서 바로 누를 수 있는 접힌 묶음(위 단이 모두 열린 것)들. scope가 있으면 그 묶음 속에서만.
+  const closedIn=scope=>page.evaluate(scope=>{
+    const all=[...document.querySelectorAll('#documentList details[data-lu-node]')],root=scope==null?document.querySelector('#documentList'):all.find(d=>d.dataset.luNode===scope);
+    return root?all.filter(d=>d!==root&&root.contains(d)&&!d.open&&(()=>{for(let p=d.parentElement?.closest('details');p&&p!==root&&root.contains(p);p=p.parentElement?.closest('details'))if(!p.open)return false;return true})()).map(d=>d.dataset.luNode):[];
+  },scope);
+  const dig=async scope=>{
+    if(await row.count())return true;
+    for(const key of await closedIn(scope)){
+      await head(key).click();
+      if(await row.count()||await dig(key))return true;
+      await head(key).click();
+    }
+    return false;
+  };
+  await expect(async()=>{expect(await dig(null),`자료 줄 ${id}이 든 묶음을 찾음`).toBe(true)}).toPass({timeout:10000});
   for(;;){
     const closed=await row.evaluate(el=>{const list=[];for(let d=el.closest('details');d;d=d.parentElement?.closest('details'))if(!d.open)list.push(d.dataset.luNode);return list.at(-1)||null});
     if(!closed)break;
-    await page.locator(`#documentList details[data-lu-node="${closed}"] > summary`).click();
+    await head(closed).click();
   }
   await expect(row).toBeVisible();
   return row;

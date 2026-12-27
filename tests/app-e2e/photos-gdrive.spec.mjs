@@ -24,7 +24,7 @@ const GD = [
   { id: 'G3', folder: 'GF1', name: 'IMG_3.jpg', day: '2026-10-27', taken_at: '2026-10-27T03:00:00+00:00', size_bytes: 30 },
 ].map(m => ({ ...m, video: false, approx: false }));
 
-async function fixture(page, { features = ['calls', 'gdrive_photos'], status = { ok: true, scope: true, folders_on: 0, synced_at: null }, statusCode = 200, prefs = null, counts = true, od = true, content = null, odOff = false, toggleDelay = 0 } = {}) {
+async function fixture(page, { features = ['calls', 'gdrive_photos'], status = { ok: true, scope: true, folders_on: 0, synced_at: null }, statusCode = 200, prefs = null, counts = true, od = true, content = null, odOff = false, toggleDelay = 0, statusHold = null } = {}) {
   const state = { errors: [], gd: [], od: [], folders: { root: [{ id: 'GF1', name: '카메라 백업', enabled: false }, { id: 'GF2', name: '업무', enabled: false }], GF1: [{ id: 'GF11', name: '2026', enabled: false }] }, photos: GD.slice() };
   page.on('pageerror', e => state.errors.push(e.message));
   await page.addInitScript(() => { window.KPTUOdWarm = { run: () => null }; });
@@ -49,7 +49,7 @@ async function fixture(page, { features = ['calls', 'gdrive_photos'], status = {
     await page.route(u => u.origin === SB && u.pathname === '/functions/v1/gdrive-photos', async r => {
       const body = r.request().postDataJSON();
       state.gd.push(body);
-      if (body.action === 'status') return r.fulfill({ status: statusCode, json: status });
+      if (body.action === 'status') { if (statusHold) await statusHold; return r.fulfill({ status: statusCode, json: status }); }
       if (body.action === 'thumb') return r.fulfill({ status: 200, contentType: 'image/png', body: PNG });
       // S71-21 사진 설명 색인: 지어낸 서버는 찾는 글 → 걸린 드라이브 파일 id만 돌려준다(설명 글 없음). 기능 키가 없으면 403.
       if (body.action === 'content-find') {
@@ -177,7 +177,7 @@ test.describe('PC 1440', () => {
     await page.locator('#photosRoot [data-photos-id="gd:G1"]').click({ button: 'right' });
     const menu = page.locator('#photosPhotoMenu');
     await expect(menu).toBeVisible();
-    await expect(menu.locator('button')).toHaveText(['선택', '공유', '하루 기록으로', '이름 바꾸기…', '폴더로 옮기기…', '정보 수정', '삭제']);
+    await expect(menu.locator('button')).toHaveText(['선택', '공유', '다운로드', '일기로', '이름 바꾸기…', '폴더로 옮기기…', '정보 수정', '삭제']); // OPS-생활주간운영자만(요청 4882번): 생활 키 없는 계정은 [식물에 넣기] 없음
     await menu.getByRole('button', { name: '삭제' }).click();
     const ask = page.locator('.kptu-ask');
     await expect(ask).toBeVisible();
@@ -311,6 +311,25 @@ test.describe('폰 412', () => {
       expect(state.errors).toEqual([]);
     });
   }
+  // 이슈 4795: 상태 답(status)이 오기 전에 [가져올 곳]을 열면 구글 드라이브 줄이 빠진 채로 남던 것. 줄 자리는 처음부터 있고, 답이 오면 열린 메뉴가 그대로 새 상태가 된다.
+  test('상태 답이 늦을 때 먼저 연 [가져올 곳] 메뉴: 줄은 처음부터 있고(확인 중), 답이 오면 닫히지 않고 그 상태로', async ({ page }) => {
+    let go; const statusHold = new Promise(r => { go = r; });
+    const { state } = await fixture(page, { statusHold, status: { ok: true, scope: false, folders_on: 0, synced_at: null }, prefs: { photo_sources_pc: { onedrive: true, gdrive: true, phone: true } } });
+    await openPhotos(page, 412);
+    await openSrcMenu(page);
+    const names = () => page.locator('#photosSrcMenu [data-photos-src]').evaluateAll(els => els.map(e => e.dataset.photosSrc));
+    const before = await names();
+    expect(before).toEqual(['onedrive', 'gdrive']);
+    await expect(gdBtn(page)).toBeDisabled();
+    await expect(gdBtn(page)).toHaveAttribute('aria-label', '구글 드라이브 · 확인 중');
+    go();
+    await expect(gdBtn(page)).toHaveAttribute('data-problem', 'scope_missing');
+    await expect(gdBtn(page)).toBeEnabled();
+    expect(await names()).toEqual(before);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#photosSrcMenu')).toBeHidden();
+    expect(state.errors).toEqual([]);
+  });
   test('구글 드라이브 권한 없음: 사진·달력·폴더·앨범 탭 모두 칩 점은 작고(10px 이하) 누르는 영역은 44px 이상', async ({ page }) => {
     const { state } = await fixture(page, { status: { ok: true, scope: false, folders_on: 0, synced_at: null }, prefs: { photo_sources_pc: { onedrive: true, gdrive: true, phone: true } } });
     await openPhotos(page, 412);
@@ -500,3 +519,57 @@ for (const [label, width] of [['PC 1280', 1280], ['폰 412', 412]]) {
     });
   });
 }
+
+// 사진 우클릭 [다운로드](2026-12-25): 구글 드라이브 원본. 폰 앱 화면은 blob: 내려받기를 받지 않으므로 앱 다리로 저장하고, 못 하면 못 한다고 말한다.
+const GD_PREFS = { photo_sources_pc: { onedrive: false, gdrive: true, phone: false }, photo_sources_phone: { onedrive: false, gdrive: true, phone: false } };
+async function gdDownloadFixture(page) {
+  const got = await fixture(page, { od: false, prefs: GD_PREFS, status: { ok: true, scope: true, folders_on: 1, synced_at: null } });
+  got.state.folders.root[0].enabled = true;
+  got.media = [];
+  await page.route(u => u.origin === SB && u.pathname === '/functions/v1/gdrive-photos', r => {
+    const body = r.request().postDataJSON();
+    if (body.action !== 'media') return r.fallback();
+    got.media.push(body.id);
+    return r.fulfill({ status: 200, contentType: 'image/png', body: PNG });
+  });
+  await openPhotos(page, 1280);
+  await expect.poll(() => ids(page)).toEqual(['gd:G1', 'gd:G2', 'gd:G3']);
+  await page.locator('#photosRoot [data-photos-id="gd:G1"]').click({ button: 'right' });
+  return got;
+}
+test.describe('우클릭 [다운로드] 구글 드라이브', () => {
+  test.use({ viewport: { width: 1280, height: 900 } });
+  test('PC: [공유] 바로 아래 [다운로드] → 원본 파일 하나', async ({ page }) => {
+    const got = await gdDownloadFixture(page);
+    await expect(page.locator('#photosPhotoMenu button')).toHaveText(['선택', '공유', '다운로드', '일기로', '이름 바꾸기…', '폴더로 옮기기…', '정보 수정', '삭제']);
+    const [file] = await Promise.all([page.waitForEvent('download'), page.locator('#photosPhotoMenu').getByRole('button', { name: '다운로드' }).click()]);
+    expect(file.suggestedFilename()).toBe('IMG_1.jpg');
+    expect(got.media).toEqual(['G1']);
+    expect(got.state.errors).toEqual([]);
+  });
+});
+for (const bridge of [true, false]) test.describe(`우클릭 [다운로드] 폰 앱 화면, 저장 다리 ${bridge ? '있음' : '없음'}`, () => {
+  test.use({ viewport: { width: 1280, height: 900 }, userAgent: 'Mozilla/5.0 (Linux; Android 14; wv) AppleWebKit/537.36 Chrome/141.0 Safari/537.36 KPTUAndroid/0.5.0' });
+  test(bridge ? '사진첩에 저장하고 그렇게 말한다' : 'blob 다운로드를 하지 않고 못 한다고 말한다', async ({ page }) => {
+    await page.addInitScript(on => {
+      const listeners = []; window.__saved = [];
+      const say = data => setTimeout(() => listeners.forEach(fn => fn({ data })), 0);
+      if (on) window.KPTUAppShell = {
+        postMessage(m) {
+          if (m === 'photos:hello' || m === 'photos:ask') say('photos:state:{"access":"full","key":"PhoneKeyForTest_0123456789","trash":true,"edit":true}');
+          if (m.startsWith('photos:save:')) { window.__saved.push(m.split(':')[2]); say(`photos:save:${JSON.stringify({ ok: true, step: m.split(':')[2], id: m === 'photos:save:end' ? '77' : '' })}`); }
+        },
+        addEventListener(type, fn) { if (type === 'message') listeners.push(fn); },
+      };
+    }, bridge);
+    await page.route('**/__phone/**', r => r.fulfill({ json: { items: [], next: null, total: 0, folders: [], months: {}, days: {} } }));
+    let downloads = 0;
+    page.on('download', () => { downloads++; });
+    const got = await gdDownloadFixture(page);
+    await page.locator('#photosPhotoMenu').getByRole('button', { name: '다운로드' }).click();
+    await expect(page.locator('.kptu-notice-text')).toContainText(bridge ? '폰에 저장했어요' : '이 파일을 다운로드하지 못해요');
+    if (bridge) expect(await page.evaluate(() => window.__saved)).toEqual(['begin', 'part', 'end']);
+    else expect(got.media).toEqual([]);
+    expect(downloads).toBe(0);
+  });
+});

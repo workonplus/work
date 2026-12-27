@@ -2,6 +2,7 @@
 // 종류는 DB가 저장할 때 저절로 정한다(migration 20261211070000). 화면이 쓰는 것은 사람이 [종류 바꾸기]로 고른 값(report_group_by = 'user')과
 // [자동으로 되돌리기](둘 다 null — DB가 규칙으로 다시 정함)뿐이다. 기기 저장 없음.
 import { isReportGroup } from './report-group-model.mjs';
+import {aiOn} from './ai-on.mjs';
 
 const ws = rt => { const id = rt.context.read()?.workspace?.id; if (!id) throw new Error('작업공간을 확인하지 못했어요.'); return encodeURIComponent(id); };
 const FIELDS = 'id,meeting_at,report_group,report_group_by,report_group_why,report_group_also';
@@ -39,7 +40,7 @@ export async function setReportGroup(ids, group, rt = window.KPTURuntime) {
 let asked = false;
 export function askReportGroupAi(meetings, rt = window.KPTURuntime) {
   // 종류 칸을 실제로 받은 보고 중 아직 못 정한 것(report_group_by가 null로 온 것)이 있을 때만. 칸이 없는 답(적용 전·다른 모양)으로는 부르지 않는다.
-  if (asked || !(meetings instanceof Map) || ![...meetings.values()].some(m => m && Object.hasOwn(m, 'report_group_by') && m.report_group_by === null)) return false;
+  if (asked || !aiOn(rt) || !(meetings instanceof Map) || ![...meetings.values()].some(m => m && Object.hasOwn(m, 'report_group_by') && m.report_group_by === null)) return false;
   asked = true;
   void Promise.resolve().then(() => rt.api('/functions/v1/ai-assist', {method: 'POST', body: {kind: 'report_group'}, singleFlight: false})).catch(() => {});
   return true;

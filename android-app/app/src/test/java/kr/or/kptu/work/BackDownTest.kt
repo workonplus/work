@@ -151,24 +151,108 @@ class BackDownTest {
             override fun clear() { v = null }
         }
         val session = WidgetSession(http, vault) { clock }
-        assertTrue(session.consume("abcDEF0123456789_-abcDEF0123456789") is WidgetSession.Outcome.Ok)
+        assertTrue(session.consume("abcDEF0123456789_-abcDEF0123456789", "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk") is WidgetSession.Outcome.Ok)
         sent.clear()
         answers.add { WidgetBytes(401, ByteArray(0), null) }
         answers.add { WidgetBytes(206, byteArrayOf(1, 2), "bytes 10-11/40") }
-        val p = session.cloudPiece("od", "ABC!12", 10, 11)
+        val p = session.cloudPiece("gd", "ABC_12", 10, 11)
         assertTrue(p is BackDownRules.Piece.Got)
         assertEquals(40L, (p as BackDownRules.Piece.Got).total)
         val media = sent.filter { it.url == url }
         assertEquals(2, media.size)
         assertEquals("bytes=10-11", media[1].headers["Range"])
         assertEquals("Bearer a2", media[1].headers["Authorization"])
-        assertEquals(BackDownRules.mediaBody("od", "ABC!12"), media[1].body)
+        assertEquals(BackDownRules.mediaBody("gd", "ABC_12"), media[1].body)
         answers.add { WidgetBytes(502, ByteArray(0), null) }
-        assertEquals(BackDownRules.Piece.Failed(BackDownRules.SERVER, true), session.cloudPiece("od", "ABC!12", 0, 1))
+        assertEquals(BackDownRules.Piece.Failed(BackDownRules.SERVER, true), session.cloudPiece("gd", "ABC_12", 0, 1))
         answers.add { throw IOException("x") }
-        assertEquals(BackDownRules.Piece.Failed(BackDownRules.NETWORK, true), session.cloudPiece("od", "ABC!12", 0, 1))
+        assertEquals(BackDownRules.Piece.Failed(BackDownRules.NETWORK, true), session.cloudPiece("gd", "ABC_12", 0, 1))
         answers.add { WidgetBytes(403, ByteArray(0), null) }
-        assertEquals(BackDownRules.Piece.Failed(BackDownRules.FORBIDDEN, false), session.cloudPiece("od", "ABC!12", 0, 1))
+        assertEquals(BackDownRules.Piece.Failed(BackDownRules.FORBIDDEN, false), session.cloudPiece("gd", "ABC_12", 0, 1))
+    }
+
+    /** 요청 #4954: 원드라이브는 서버에서 주소만 받고 조각은 그 주소에서(로그인 머리글 없음). 실패해도 media로 돌아가지 않는다. */
+    @Test
+    fun oneDrivePiecesComeStraightFromOneDrive() {
+        val sent = ArrayList<WidgetRequest>()
+        val got = ArrayList<Triple<String, Long, Long>>()
+        val direct = ArrayDeque<() -> WidgetBytes>()
+        val replies = ArrayDeque<WidgetResponse>()
+        val http = object : WidgetHttp {
+            override fun send(request: WidgetRequest): WidgetResponse {
+                sent.add(request)
+                return when {
+                    request.url == url -> replies.removeFirst()
+                    request.url.contains("/auth/v1/token") -> WidgetResponse(200, """{"access_token":"a2","refresh_token":"r2","expires_in":3600,"user":{"id":"$user"}}""")
+                    else -> WidgetResponse(200, """{"session":{"access_token":"a1","refresh_token":"r1","expires_in":3600,"user":{"id":"$user"}}}""")
+                }
+            }
+            override fun download(request: WidgetRequest, max: Long): WidgetBytes = throw AssertionError("원드라이브 바이트는 서버로 받지 않는다")
+            override fun direct(url: String, start: Long, end: Long): WidgetBytes {
+                got.add(Triple(url, start, end))
+                return direct.removeFirst()()
+            }
+        }
+        val vault = object : WidgetVault {
+            var v: String? = null
+            override fun exists() = v != null
+            override fun read() = v
+            override fun write(value: String) { v = value }
+            override fun clear() { v = null }
+        }
+        val session = WidgetSession(http, vault) { clock }
+        assertTrue(session.consume("abcDEF0123456789_-abcDEF0123456789", "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk") is WidgetSession.Outcome.Ok)
+        sent.clear()
+        fun address(n: Int) = WidgetResponse(200, """{"ok":true,"url":"https://a$n.files.1drv.com/x?tempauth=t$n","expires_in":3000,"size":40}""")
+        fun piece() = WidgetBytes(206, byteArrayOf(1, 2), "bytes 10-11/40")
+        // 토큰이 끝났으면(401) 한 번 새로 받아 주소를 묻고, 같은 파일의 다음 조각은 그 주소를 다시 쓴다.
+        replies.add(WidgetResponse(401, "{}")); replies.add(address(1))
+        direct.add { piece() }; direct.add { piece() }
+        val p = session.cloudPiece("od", "ABC!12", 10, 11)
+        assertTrue(p is BackDownRules.Piece.Got)
+        assertEquals(40L, (p as BackDownRules.Piece.Got).total)
+        assertTrue(session.cloudPiece("od", "ABC!12", 10, 11) is BackDownRules.Piece.Got)
+        val asked = sent.filter { it.url == url }
+        assertEquals(2, asked.size)
+        assertEquals("Bearer a2", asked[1].headers["Authorization"])
+        assertEquals(BackDownRules.directBody("ABC!12"), asked[1].body)
+        assertEquals(listOf("https://a1.files.1drv.com/x?tempauth=t1"), got.map { it.first }.distinct())
+        // 주소가 끝나면(403) 새 주소로 한 번만 다시.
+        direct.add { WidgetBytes(403, ByteArray(0), null) }; direct.add { piece() }
+        replies.add(address(2))
+        assertTrue(session.cloudPiece("od", "ABC!12", 10, 11) is BackDownRules.Piece.Got)
+        assertEquals("https://a2.files.1drv.com/x?tempauth=t2", got.last().first)
+        // 그래도 거절되면 까닭을 알린다(서버 중계로 돌아가지 않음 — download가 불리면 시험이 깨진다).
+        direct.add { WidgetBytes(403, ByteArray(0), null) }; direct.add { WidgetBytes(403, ByteArray(0), null) }
+        replies.add(address(3))
+        assertEquals(BackDownRules.Piece.Failed(BackDownRules.SERVER, true), session.cloudPiece("od", "ABC!12", 0, 1))
+        replies.add(address(4)); direct.add { throw IOException("x") }
+        assertEquals(BackDownRules.Piece.Failed(BackDownRules.NETWORK, true), session.cloudPiece("od", "ABC!12", 0, 1))
+        // 다른 파일은 새 주소. 서버가 거절하면(남의 것·색인 밖·옛 서버) 원드라이브로 가지 않는다.
+        val before = got.size
+        for ((status, code) in listOf(403 to BackDownRules.FORBIDDEN, 404 to BackDownRules.GONE, 400 to BackDownRules.REFUSED)) {
+            replies.add(WidgetResponse(status, "{}"))
+            assertEquals(BackDownRules.Piece.Failed(code, false), session.cloudPiece("od", "OTHER!$status", 0, 1))
+        }
+        replies.add(WidgetResponse(200, """{"ok":true,"url":"https://evil.example/x","expires_in":3000}"""))
+        assertEquals(BackDownRules.Piece.Failed(BackDownRules.REFUSED, false), session.cloudPiece("od", "OTHER!9", 0, 1))
+        assertEquals(before, got.size)
+        assertTrue(sent.none { it.body?.contains("\"media\"") == true })
+    }
+
+    @Test
+    fun directAddressIsOnlyOneDriveDelivery() {
+        assertTrue(BackDownRules.isDirectUrl("https://my.microsoftpersonalcontent.com/x?tempauth=a"))
+        assertTrue(BackDownRules.isDirectUrl("https://x-my.sharepoint.com/y"))
+        for (bad in listOf(null, "", "http://a.1drv.com/x", "https://a.1drv.com.evil.example/x", "https://u:p@a.1drv.com/x", "https://a.1drv.com:8443/x", "https://graph.microsoft.com/x")) {
+            assertFalse(bad ?: "null", BackDownRules.isDirectUrl(bad))
+        }
+        assertTrue(WidgetRules.allowedParts("POST", url, BackDownRules.directBody("ABC!12"), null))
+        assertFalse(WidgetRules.allowedParts("POST", url, """{"action":"media-url","source":"gd","id":"abc"}""", null))
+        assertFalse(WidgetRules.allowedParts("POST", url, """{"action":"media-url","source":"od","id":"a","workspace_id":"b"}""", null))
+        // 수명보다 1분 일찍 다시 묻는다.
+        val body = MiniJson.parse("""{"ok":true,"url":"https://a.1drv.com/x","expires_in":3000}""")
+        assertEquals(1000L + 2940_000L, BackDownRules.direct("A", body, 1000L)!!.until)
     }
 
     // ── 받기 ──
@@ -352,5 +436,86 @@ class BackDownTest {
         assertEquals("폰으로 파일 2개를 옮겼어요", BackDownRules.doneText(BackDownRules.Run.Done(2, 0, 2, null, 0, "move")))
         assertEquals("폰으로 받기가 멈췄어요(3개 남음) · 인터넷이 끊겨 있어요 · 앱을 열면 남은 것부터 이어 받아요",
             BackDownRules.stoppedText(BackDownRules.Run.Stopped(BackDownRules.NETWORK, true, 3, 5)))
+    }
+
+    // ── 서버가 계정 전체를 거절(403 feature_off): 남은 파일을 하나씩 물어보지 않는다(이슈 5071) ──
+
+    @Test
+    fun accountRefusalIsToldApartFromOneFileRefusal() {
+        fun body(code: String) = MiniJson.parse("""{"ok":false,"code":"$code"}""")
+        for (code in listOf("feature_off", "feature_required", "forbidden", "FEATURE_OFF")) assertTrue(code, BackUploadRules.accountRefused(403, body(code)))
+        // 파일 하나의 까닭(내 것이 아님·지울 수 없음)이나 다른 상태는 계정 거절이 아니다.
+        for (code in listOf("not_owner", "cannot_delete", "origin_invalid", "")) assertFalse(code, BackUploadRules.accountRefused(403, body(code)))
+        assertFalse(BackUploadRules.accountRefused(500, body("feature_off")))
+        assertFalse(BackUploadRules.accountRefused(403, null as Any?))
+        assertTrue(BackUploadRules.accountRefused(403, """{"error":"feature_off"}"""))
+        assertFalse(BackUploadRules.accountRefused(403, "not json"))
+        assertFalse(BackUploadRules.accountRefused(403, "x".repeat(2001)))
+        assertFalse(BackUploadRules.accountRefused(403, null as String?))
+        assertEquals(BackDownRules.Piece.Failed(BackDownRules.FORBIDDEN, false, whole = true), BackDownRules.pieceFailed(403, refused = true))
+        assertEquals(BackDownRules.Piece.Failed(BackDownRules.FORBIDDEN, false), BackDownRules.pieceFailed(403))
+        assertEquals(BackDownRules.Trashed.Failed(BackDownRules.FORBIDDEN, false, whole = true), BackDownRules.trashResult(403, body("feature_off"), 2))
+        assertEquals(BackDownRules.Trashed.Failed(BackDownRules.FORBIDDEN, false), BackDownRules.trashResult(403, body("cannot_delete"), 2))
+    }
+
+    @Test
+    fun accountRefusalStopsTheWholeBatchAfterOneAsk() {
+        val s = store()
+        File(root(), "Download").mkdirs()
+        val job = BackDownRules.Job("move", false, (0 until 5).map { item(it, "F$it", 10) })
+        val batch = s.create(job)
+        var asked = 0
+        var trashed = 0
+        val out = BackDownRules.run(
+            s, batch, root(),
+            trash = { _, ids -> trashed++; BackDownRules.Trashed.Ok(ids.size, 0) },
+            fetch = { _, _, _ -> asked++; BackDownRules.pieceFailed(403, refused = true) },
+        )
+        // 한 번 묻고 끝: 다섯 파일 모두 같은 까닭으로 실패, 다시 걸리지 않음(Stopped 아님), 옮기기 원본 휴지통도 묻지 않음.
+        assertEquals(1, asked)
+        assertEquals(0, trashed)
+        assertTrue(out is BackDownRules.Run.Done)
+        out as BackDownRules.Run.Done
+        assertEquals(0, out.done)
+        assertEquals(5, out.failed)
+        assertEquals(BackDownRules.FORBIDDEN, out.first)
+        assertTrue(s.left(batch).isEmpty())
+        // 받다 만 임시 파일이 남지 않는다.
+        assertTrue(File(root(), "Download").list().orEmpty().none { it.startsWith(PhoneFilesRules.TEMP_PREFIX) })
+    }
+
+    @Test
+    fun oneFileRefusalStillMovesOnToTheNextFile() {
+        val s = store()
+        File(root(), "Download").mkdirs()
+        val cloud = Cloud().apply { files["F1"] = bytes(10, 1) }
+        val batch = s.create(BackDownRules.Job("copy", false, listOf(item(0, "F0", 10), item(1, "F1", 10))))
+        var asked = 0
+        val out = BackDownRules.run(s, batch, root(), fetch = { it, a, b -> asked++; if (it.id == "F0") BackDownRules.pieceFailed(403) else cloud.fetch(it, a, b) })
+        out as BackDownRules.Run.Done
+        assertEquals(1, out.done)
+        assertEquals(1, out.failed)
+        assertEquals(2, asked)
+    }
+
+    @Test
+    fun trashRefusalStopsAskingForTheRestOfTheOriginals() {
+        val s = store()
+        File(root(), "Download").mkdirs()
+        val n = BackDownRules.TRASH_CHUNK + 5
+        val cloud = Cloud()
+        for (i in 0 until n) cloud.files["F$i"] = bytes(4, i)
+        val batch = s.create(BackDownRules.Job("move", false, (0 until n).map { item(it, "F$it", 4, name = "가짜$it.bin") }))
+        var trashed = 0
+        val out = BackDownRules.run(
+            s, batch, root(),
+            trash = { _, _ -> trashed++; BackDownRules.Trashed.Failed(BackDownRules.FORBIDDEN, false, whole = true) },
+            fetch = cloud::fetch,
+        )
+        out as BackDownRules.Run.Done
+        assertEquals(n, out.done)
+        // 받기는 다 됐고, 원본 휴지통은 한 번만 묻고 모두 그대로 둔다.
+        assertEquals(1, trashed)
+        assertEquals(n, out.kept)
     }
 }

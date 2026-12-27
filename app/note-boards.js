@@ -55,7 +55,7 @@ const shownFolders = list => pinLock.notesHidden() ? list.filter(f => !pinLock.f
 const shownNotes = list => pinLock.notesHidden() ? list.filter(n => !pinLock.noteHidden(n)) : list;
 // 잠긴 폴더 줄은 공용 노트 나무 줄(note-tree-row.js lockedFolderRowHtml): 누르면 다른 화면의 '잠김' 줄과 같은 그 자리 PIN 창. 풀리면 kptu:feature-lock-changed로 다시 그린다.
 
-export function createNoteBoards({esc, rt, links = null, wide, bar, side, notes, folderOf, folders, matches, rerender, toast, refresh, scope, openNoteMenu = () => {}, openFolderMenu = () => {}, moveToFolder = null, focusCard = () => false, centerPoint = () => null, openNote = () => {}, onExport = null, onBg = () => {}}) {
+export function createNoteBoards({esc, rt, links = null, wide, bar, side, notes, folderOf, folders, matches, rerender, toast, refresh, scope, openNoteMenu = () => {}, openFolderMenu = () => {}, moveToFolder = null, focusCard = () => false, centerPoint = () => null, openNote = () => {}, onExport = null, onShare = null, canShare = () => false, onBg = () => {}}) {
   const coarse = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(pointer: coarse)') : {matches:false};
   // NOTE-보드폴더: 보드·보드 폴더는 서버 표(note-boards-data.js)에서 한 번에 읽어 온 값. 읽기 전(loaded=false)에는 목록 자리에 '읽는 중' 줄만 그린다(U1: 나중에 덮어쓰지 않음).
   // 표가 없으면(legacy) 옛 화면 기억 목록을 읽기만 한다(고치려 하면 알림 한 줄).
@@ -465,6 +465,7 @@ export function createNoteBoards({esc, rt, links = null, wide, bar, side, notes,
     // S70-32 ③: 지금 연 보드면 [PDF로 내보내기]·[HTML로 내보내기](보드 전체를 이 기기로 내려받기). S71-50: [배경색] 한 줄 → 누르면 같은 자리에 색 칸.
     const items = kind === 'b'
       ? [['data-nbb-rename', '이름 바꾸기'], ['data-nbb-moveto', '폴더로 옮기기…'], ['data-nbb-bg-open', '배경색'],
+        ...(onShare && id === current && canShare() ? [['data-nbb-share', '공유']] : []), // 운영자 작업공간(전체 기능)만 — 아니면 메뉴 줄을 만들지 않는다. 서버도 거절한다
         ...(onExport && id === current ? [['data-nbb-export="pdf"', 'PDF로 내보내기'], ['data-nbb-export="html"', 'HTML로 내보내기']] : []), ['data-nbb-delete', '보드 삭제', 'basket-menu-danger']]
       : [['data-nbb-newboard', '새 보드'], ['data-nbb-newfolder', '새 폴더'], ['data-nbb-rename', '이름 바꾸기'], ['data-nbb-moveto', '폴더로 옮기기…'], ['data-nbb-delete', '폴더 삭제', 'basket-menu-danger']];
     el.innerHTML = items.map(menuItem).join('');
@@ -499,6 +500,7 @@ export function createNoteBoards({esc, rt, links = null, wide, bar, side, notes,
       else if (b.hasAttribute('data-nbb-newboard')) void create(a, m.id);
       else if (b.hasAttribute('data-nbb-newfolder')) void createFolder(a, m.id);
       else if (b.dataset.nbbExport && m.id === current) onExport(b.dataset.nbbExport);
+      else if (b.hasAttribute('data-nbb-share') && m.id === current && canShare()) onShare(a); // 보드 링크 공유(note-board-share.js)
       else if (b.hasAttribute('data-nbb-delete')) void (m.kind === 'b' ? removeBoardAt(m.id, a) : removeFolderAt(m.id, a));
     });
   }

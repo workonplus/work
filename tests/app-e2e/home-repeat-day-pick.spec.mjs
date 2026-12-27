@@ -92,7 +92,7 @@ test('412: ① 날짜 누르기 — 식사·달리기·숫자 칸은 그 날짜�
   const kcal = meal.locator('[data-meal-item="0"] [data-meal-k="kcal"]');
   await kcal.fill('310'); await kcal.press('Enter');
   await expect.poll(() => f.state.entries.find(e => e.id === 'm1')?.data.items[0].kcal).toBe(310);
-  await expect(meal.locator('[data-meal-total]')).toHaveText('오늘 310kcal · 탄 50 · 단 10 · 지 3g');
+  await expect(meal.locator('[data-meal-total]')).toHaveText('10월 3일 310kcal · 탄 50 · 단 10 · 지 3g'); // 지난 날은 그 날짜(요청 #4184)
   await meal.locator('[data-meal-q]').fill('볶음밥');
   await meal.locator('[data-meal-ref="0"]').click();
   await expect.poll(() => f.state.entries.find(e => e.id === 'm1')?.data.items.map(i => i.name)).toEqual(['가상 국수', '가상 볶음밥']);
@@ -148,9 +148,9 @@ test('1280: ① 날짜 고르기는 PC 떠 있는 창에서도 같다(달리기 
   expect(f.errors).toEqual([]);
 });
 
-// ② 이름을 바꾸면 참고 표에서 다시 계산, 양도, 표에 없으면 직접 넣기, 직접 고친 숫자는 유지.
+// ② 이름을 바꾸면 참고 표에서 다시 계산, 이름에 쓴 양도, 표에 없으면 직접 넣기, 직접 고친 숫자는 유지.
 for (const [width, height] of [[412, 915], [1280, 900]]) {
-  test(`${width}: ② 식사 이름 바꾸면 kcal·탄단지·하루 합계 다시 계산, 양 바꾸면 비례, 표에 없으면 직접 넣기, 직접 고친 숫자 유지, 후보 고르기`, async ({ page }) => {
+  test(`${width}: ② 식사 이름 바꾸면 kcal·탄단지·하루 합계 다시 계산, 이름에 쓴 인분만큼, 표에 없으면 직접 넣기, 직접 고친 숫자 유지, 후보 고르기`, async ({ page }) => {
     const f = await boot(page, width, height, { entries: [MEAL_NOW], checks: [{ track_id: 'm', day: TODAY }], ai: async body => ({ body: { ok: true, kind: 'meal_photo', food: true, items: [{ name: body.name, amount: body.amount, kcal: 120, carb_g: 20, protein_g: 4, fat_g: 3 }] } }) });
     await chip(page, '식사').click();
     const meal = line(page).locator('.hrp-meal');
@@ -165,11 +165,11 @@ for (const [width, height] of [[412, 915], [1280, 900]]) {
     await expect(meal.locator('[data-meal-total]')).toHaveText('오늘 230kcal · 탄 34 · 단 14 · 지 5g');
     await expect(chip(page, '식사')).not.toContainText('230kcal'); // 칩에는 값 글자 없음(요청 4312) — 값은 연 칸에서
     await expect.poll(() => f.state.entries.find(e => e.id === 't1')?.data.items[0]).toMatchObject({ name: '가상 국밥', kcal: 200, carb_g: 30, protein_g: 12, fat_g: 4, ref: 'D002' });
-    // 양을 바꾸면 비례.
-    await meal.locator('[data-meal-item="0"] [data-meal-k="amount"]').selectOption('½인분');
+    // 이름에 양을 쓰면 그만큼(요청 #4184).
+    await name(0).fill('가상 국밥 ½인분'); await name(0).press('Enter');
     await expect(num(0, 'kcal')).toHaveValue('100');
     await expect(meal.locator('[data-meal-total]')).toHaveText('오늘 130kcal · 탄 19 · 단 8 · 지 3g');
-    await meal.locator('[data-meal-item="0"] [data-meal-k="amount"]').selectOption('2인분');
+    await name(0).fill('가상 국밥 2인분'); await name(0).press('Enter');
     await expect(num(0, 'kcal')).toHaveValue('400');
     // 표에 없는 이름 = 서버 AI 추정(이름+양, 요청 #4323)으로 숫자를 채우고 '추정' 꼬리표. 표에 있는 이름은 AI를 부르지 않았다(위).
     expect(f.state.aiCalls).toHaveLength(0);
@@ -180,19 +180,18 @@ for (const [width, height] of [[412, 915], [1280, 900]]) {
     await expect(meal.locator('[data-meal-item="1"] [data-meal-manual]')).toHaveCount(0);
     expect(f.state.aiCalls).toEqual([{ kind: 'meal_photo', name: '가상 없는음식', amount: '1인분' }]);
     await expect.poll(() => f.state.entries.find(e => e.id === 't1')?.estimated).toBe(true);
-    // 사람이 숫자를 직접 고친 뒤에는 이름·양을 바꿔도 그 숫자 유지.
+    // 사람이 숫자를 직접 고친 뒤에는 이름(양까지)을 바꿔도 그 숫자 유지.
     await num(1, 'kcal').fill('250'); await num(1, 'kcal').press('Enter');
     await expect(meal.locator('[data-meal-est]')).toHaveCount(0); // 숫자를 고치면 꼬리표 사라짐
-    await name(1).fill('가상 국밥'); await name(1).press('Enter');
-    await meal.locator('[data-meal-item="1"] [data-meal-k="amount"]').selectOption('2인분');
+    await name(1).fill('가상 국밥 2인분'); await name(1).press('Enter');
     await page.waitForTimeout(500); // 참고 표 찾기가 끝날 시간
     await expect(num(1, 'kcal')).toHaveValue('250');
-    await expect.poll(() => f.state.entries.find(e => e.id === 't1')?.data.items[1]).toMatchObject({ name: '가상 국밥', kcal: 250, amount: '2인분' });
+    await expect.poll(() => f.state.entries.find(e => e.id === 't1')?.data.items[1]).toMatchObject({ name: '가상 국밥 2인분', kcal: 250, amount: '1인분' });
     // 이름이 여러 음식에 걸리면 후보를 그 자리에서 고른다.
-    await name(0).fill('가상 국'); await name(0).press('Enter');
+    await name(0).fill('가상 국 2인분'); await name(0).press('Enter');
     await expect(meal.locator('[data-meal-item="0"] [data-meal-swap]')).toHaveCount(2);
     await meal.locator('[data-meal-item="0"] [data-meal-swap="1"]').click();
-    await expect(name(0)).toHaveValue('가상 국수');
+    await expect(name(0)).toHaveValue('가상 국수 2인분');
     await expect(num(0, 'kcal')).toHaveValue('600'); // 2인분 = 250g × 2 × 1.2
     await expect(meal.locator('[data-meal-item="0"] [data-meal-swap]')).toHaveCount(0);
     expect(f.errors).toEqual([]);

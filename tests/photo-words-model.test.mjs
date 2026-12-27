@@ -78,8 +78,10 @@ test('답 합치기: 같은 사진 한 번, 최신순, 모르는 출처 빠짐, 
   assert.equal(m.more, true);
   assert.deepEqual(keysBySource(m.list), {phone: ['1'], onedrive: ['O1'], gdrive: ['gd:A']});
   assert.equal(mergeFound([{items: [{s: 'phone', k: 'ms:1'}, {s: 'phone', k: 'ms:2'}]}], {limit: 1}).more, true);
-  assert.equal(foundText(3, false), '찾은 사진 3장');
-  assert.match(foundText(2000, true), /최근 2000장까지만/);
+  assert.equal(foundText(3), '찾은 사진 3장');
+  assert.equal(foundText(5012), '찾은 사진 5,012장');
+  assert.equal(foundText(5012, {about: true}), '찾은 사진 약 5,012장');
+  assert.equal(foundText(2000, {more: true, about: true}), '찾은 사진 2,000장 넘게');
 });
 
 test('PHO3 ② 자동 말 고치기 = 짝 기록(learn) 함께 · 이미 있는 말로 고쳐도 짝은 기록 · 글자 크기만 바꾸면 짝 없음 · 내 말 고치기는 짝 없음', () => {

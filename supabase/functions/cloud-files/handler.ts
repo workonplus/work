@@ -1,5 +1,6 @@
 // S48-12b 파일 탐색기 ③ Edge(FILES-클라우드탐색기, 명진 결정 F1~F9 11/02). 설계: docs/design/files-explorer.md 3·4·5절, 7절 ③.
 // 읽기: status(맞춘 상태) · sync(바뀐 것만 색인에 반영) · thumb(썸네일 중계) · media(원본 중계, Range) · preview(오피스·구글 문서 → PDF)
+//   · media-url(요청 #4954: 원드라이브 원본을 화면·폰 앱이 직접 받는 짧게 사는 주소만 — 바이트는 이 함수를 거치지 않음)
 //   · open-url(클라우드 보기 주소) · trash_list(S69-62 구글 휴지통 목록, 원드라이브는 웹 휴지통 주소만).
 // 쓰기(S48-45 ⑤·⑦, 모두 confirm:true + 색인 안 항목만): rename(이름) · mkdir(새 폴더) · move(같은 클라우드 안, 한 번에 200개까지)
 //   · trash(그 클라우드 휴지통으로, F1: 원드라이브는 원드라이브 자체 휴지통) · across(원드라이브↔구글, F8: 한 번에 1개·200MB까지,
@@ -18,9 +19,11 @@
 // 1단계는 내 드라이브만(F6): 구글은 ownedByMe 파일만, 공유 드라이브·'공유 문서함'은 넣지 않는다. 원드라이브는 /me/drive만.
 // 함수에 없는 것(시험이 문자열로 막음): 휴지통 비우기, 휴지통 밖 파일의 영구 삭제, 원드라이브 영구 삭제, 공유 링크·권한 만들기, 소유자 바꾸기.
 //   영구 삭제는 purge 한 곳의 구글 DELETE뿐이고 그 앞에서 휴지통에 있는 내 파일인지 구글에 다시 묻는다(시험이 막음).
-// 토큰·임시 받기 주소는 service role로만 읽고 응답·로그에 싣지 않는다. 파일 본문은 저장하지 않는다(중계만).
+// 토큰은 service role로만 읽고 응답·로그에 싣지 않는다. 임시 받기 주소는 media-url이 그 파일 하나 것만 그 응답 하나에 싣고(로그·DB에는 없음),
+//   다른 응답에는 싣지 않는다. 파일 본문은 저장하지 않는다(중계만).
+import { createSlimGate, slimFullRestReader } from "../_shared/slim-gate.mjs";
 import { isDelegatedToken } from "../_shared/delegated-token-guard.mjs";
-import { GRAPH, normalizeScopes, safeDownloadUrl, SCOPE as OD_SCOPE, scopeAllowed, validItemId } from "../onedrive-photos/graph.ts";
+import { directAddress, GRAPH, MEDIA_URL_TTL_S, normalizeScopes, redirectAddress, safeDownloadUrl, SCOPE as OD_SCOPE, scopeAllowed, validItemId } from "../onedrive-photos/graph.ts";
 import { scopeHas } from "../gdrive-photos/handler.ts";
 import { DriveCredentialError, driveRefreshCredentials, refreshAccessToken } from "../_shared/google-oauth-clients.mjs";
 import { checkFileBase, numberedName } from "../_shared/file-rename-name.mjs";
@@ -31,6 +34,7 @@ import {
   CRON_HEADER, CRON_SCAN_MAX, CRON_WS_MAX, CRON_SECRET_NAME, FOREIGN_SECRET_HEADERS, cronSecretMatches, isUuid,
   DEVICE_CHUNK, DEVICE_STALE_MS, deviceStale, parseDeviceRef, parseStar, parseUpload, JOB_CANCELLED, CANCELABLE,
 } from "./jobs.mjs";
+import { isPiece, maybePiece, PIECE_MONTH } from "./pieces.mjs";
 import { WEB2_ORIGINS } from "../_shared/web-cors.ts";
 
 type Env = (name: string) => string | undefined;
@@ -54,6 +58,8 @@ export const SYNC_MAX_PAGES = 15;
 export const CHANGED_MAX = 1000;
 // 폴더 직접 읽기: 클라우드 쪽 상한(원드라이브 200개×쪽, 구글 1000개×쪽).
 const FOLDER_MAX_PAGES = 10;
+const ROWS_ALL_PAGE = 500, ROWS_ALL_MAX_PAGES = 400;
+const PIECE_FOLDER_LANES = 8;
 const UPSERT_CHUNK = 500, IN_CHUNK = 100, MAX_DELETE_DEPTH = 40;
 const OD_SELECT = "id,name,size,file,folder,root,deleted,parentReference,lastModifiedDateTime,createdDateTime";
 const GD_FIELDS = "id,name,mimeType,parents,size,modifiedTime,createdTime,md5Checksum,trashed,ownedByMe";
@@ -221,6 +227,12 @@ export function idList(v: unknown, source: Source): string[] | null {
 export function uniqueName(name: string, taken: Iterable<string>): string {
   return numberedName(name, taken);
 }
+// Microsoft 파일 호스트(끝자리)는 여기 한 곳에만 적는다 — 올리기·받기·복사 확인이 따로 적혀 있다가 올리기만 개인용 원드라이브의 새 주소
+// (*.microsoftpersonalcontent.com)를 몰라 자리를 열고도 거절했다. 화면 CSP(cloudflare/web2-csp.mjs ONEDRIVE_MEDIA)·폰 앱(BackPut.kt·BackDown.kt)도 같은 묶음이다.
+export const OD_FILE_HOSTS = [".sharepoint.com", ".1drv.com", ".microsoftpersonalcontent.com"];
+const hostIn = (h: string, tails: string[]) => tails.some((t) => h.endsWith(t));
+// 원드라이브 서비스 쪽(올리기 자리·복사 확인): 파일 호스트 + *.onedrive.com(api.onedrive.com 포함).
+const odServiceHost = (h: string) => h.endsWith(".onedrive.com") || hostIn(h, OD_FILE_HOSTS);
 // 이어 올리기 주소는 그 클라우드 올리기 주소일 때만 따라간다(토큰 없이 조각을 보내는 주소).
 export function safeUploadUrl(dest: Source, v: unknown): string | null {
   if (typeof v !== "string") return null;
@@ -230,11 +242,20 @@ export function safeUploadUrl(dest: Source, v: unknown): string | null {
     const h = u.hostname.toLowerCase();
     const ok = dest === "gd"
       ? h === "www.googleapis.com" && u.pathname.startsWith("/upload/drive/v3/files")
-      : h === "graph.microsoft.com" || h === "api.onedrive.com" || h.endsWith(".onedrive.com") || h.endsWith(".1drv.com") || h.endsWith(".sharepoint.com");
+      : h === "graph.microsoft.com" || odServiceHost(h);
     return ok ? u.toString() : null;
   } catch {
     return null;
   }
+}
+// 요청 #4954: 화면·폰 앱이 직접 받는 원드라이브 주소는 Microsoft 파일 배달 호스트일 때만 내준다.
+// 화면 CSP(cloudflare/web2-csp.mjs ONEDRIVE_MEDIA)가 이미 여는 묶음과 같다(시험이 맞춰 본다). 넓히려면 두 곳을 함께 고친다.
+export const DIRECT_HOSTS = [...OD_FILE_HOSTS, ".livefilestore.com", ".svc.ms"];
+export function safeDirectUrl(v: unknown): string | null {
+  const u = safeDownloadUrl(typeof v === "string" ? v : null);
+  if (!u || u.port) return null;
+  const h = u.hostname.toLowerCase();
+  return hostIn(h, DIRECT_HOSTS) ? u.toString() : null;
 }
 // 원드라이브 복사 진행 확인 주소(토큰 없이 읽음)는 원드라이브 주소일 때만 따라간다.
 export function safeMonitorUrl(v: unknown): string | null {
@@ -243,9 +264,7 @@ export function safeMonitorUrl(v: unknown): string | null {
     const u = new URL(v);
     if (u.protocol !== "https:" || u.username || u.password || u.port) return null;
     const h = u.hostname.toLowerCase();
-    const ok = h === "api.onedrive.com" || h.endsWith(".onedrive.com") || h.endsWith(".1drv.com") || h.endsWith(".sharepoint.com") ||
-      h === "my.microsoftpersonalcontent.com" || h.endsWith(".microsoftpersonalcontent.com");
-    return ok ? u.toString() : null;
+    return odServiceHost(h) ? u.toString() : null;
   } catch {
     return null;
   }
@@ -310,6 +329,25 @@ export function createCloudFilesHandler(options: CloudFilesOptions) {
     const v = await db(stage, path);
     return Array.isArray(v) ? v as Record<string, unknown>[] : [];
   };
+  // 색인 줄을 끝까지(FILES-천개넘는폴더): PostgREST는 답 하나를 정해 둔 줄 수(운영 1,000줄)에서 말없이 자른다 — limit=5000이라 적어도 1,000줄만 왔다.
+  //   item_id 차례로 '마지막으로 받은 id 다음부터' 이어 읽는다(건너뛰기 없음 — 읽는 사이 줄이 바뀌어도 빠짐·겹침 없음). path는 app_cloud_items 조건(select에 item_id 포함).
+  //   쪽 크기는 서버가 자르는 줄 수의 절반이라, 적게 온 것이 '끝'인지 '잘림'인지 헷갈리지 않는다.
+  const rowsAll = async (stage: string, path: string) => {
+    const out: Record<string, unknown>[] = [];
+    let after = "";
+    for (let turn = 0; turn < ROWS_ALL_MAX_PAGES; turn++) {
+      const part = await rows(stage, `${path}&order=item_id.asc&limit=${ROWS_ALL_PAGE}` + (after ? `&item_id=gt.${encodeURIComponent(after)}` : ""));
+      out.push(...part);
+      if (part.length < ROWS_ALL_PAGE) return out;
+      after = String(part[part.length - 1].item_id);
+    }
+    log(stage + "_too_many");
+    throw new Fail(503, "store_unavailable");
+  };
+
+  // 전체 기능(full_app) 판정: 서버 허용 표를 서버 키로 읽는다(app_workspace_is_full, 읽기만). 못 읽으면 닫힌 쪽.
+  const fullGate = (ws: string) => createSlimGate("cloud-files", slimFullRestReader(
+    (path: string, init: RequestInit) => db("full_app", path, init), ws));
 
   // ---- 문: 로그인 → owner(정확히 1개). 연결은 그 작업공간 행으로만(gdToken·odToken) ----
   async function authorize(jwt: string) {
@@ -470,14 +508,12 @@ export function createCloudFilesHandler(options: CloudFilesOptions) {
   }
   // 원드라이브가 302로 주는 임시 받기 주소(사전 인증, 토큰 없이)를 안전할 때만 따라간다.
   async function odRedirect(stage: string, token: string, url: string, headers: Record<string, string> = {}, ms = 25000) {
-    const first = await cloud(stage, token, url, { redirect: "manual" });
-    if (first.status !== 302 && first.status !== 301 && first.status !== 307) {
+    const first = await redirectAddress(await cloud(stage, token, url, { redirect: "manual" }), safeDownloadUrl);
+    if (!first.moved) {
       log(stage + "_" + first.status);
-      await drop(first);
       throw new Fail(first.status === 406 || first.status === 400 ? 415 : 502, first.status === 406 || first.status === 400 ? "preview_unsupported" : "cloud_unavailable");
     }
-    const loc = safeDownloadUrl(first.headers.get("location"));
-    await drop(first);
+    const loc = first.url;
     if (!loc) throw new Fail(502, "cloud_unavailable");
     const r = await call(stage + "_get", loc.toString(), { headers }, ms);
     if (!r.ok) {
@@ -489,7 +525,59 @@ export function createCloudFilesHandler(options: CloudFilesOptions) {
   }
 
   // ---- 색인 ----
+  // 자동 수집 조각(pieces.mjs) 가르기. 위 폴더 두 단계를 이번 묶음 → 색인 → 드라이브(색인에 아직 없는 폴더만) 차례로 찾는다.
+  //   드라이브에서 찾은 폴더 줄은 색인에 넣어 다음 쪽이 다시 묻지 않게 한다. 폴더를 못 찾으면(404·남의 폴더) 조각으로 보지 않는다.
+  type Folder = { name: unknown; parent_id: unknown } | null;
+  async function splitPieces(list: Record<string, unknown>[]) {
+    const maybe = list.filter(maybePiece);
+    if (!maybe.length) return { keep: list, pieces: [] as Record<string, unknown>[] };
+    const ws = String(maybe[0].workspace_id);
+    const folders = new Map<string, Folder>();
+    for (const r of list) if (r.source === "gd" && r.is_folder === true) folders.set(String(r.item_id), { name: r.name, parent_id: r.parent_id });
+    const load = async (ids: string[]) => {
+      let need = [...new Set(ids)].filter((id) => !folders.has(id));
+      for (let i = 0; i < need.length; i += IN_CHUNK) {
+        for (const r of await rows("piece_folders", `app_cloud_items?workspace_id=eq.${ws}&source=eq.gd&is_folder=is.true&item_id=${inList(need.slice(i, i + IN_CHUNK))}&select=item_id,name,parent_id`)) {
+          folders.set(String(r.item_id), { name: r.name, parent_id: r.parent_id });
+        }
+      }
+      need = need.filter((id) => !folders.has(id));
+      if (!need.length) return;
+      const token = await gdToken(ws), root = await rootId("gd", token);
+      const found: Record<string, unknown>[] = [];
+      for (let i = 0; i < need.length; i += PIECE_FOLDER_LANES) {
+        await Promise.all(need.slice(i, i + PIECE_FOLDER_LANES).map(async (id) => {
+          const d = await cloudJson("gd_piece_folder", token, `${DRIVE}/files/${encodeURIComponent(id)}?fields=${GD_FIELDS}`).catch((e) => {
+            if (e instanceof Fail && e.status === 404) return null;
+            throw e;
+          });
+          const row = d ? gdRow(ws, root, d, at()) : null;
+          folders.set(id, row?.is_folder === true ? { name: row.name, parent_id: row.parent_id } : null);
+          if (row?.is_folder === true) found.push(row);
+        }));
+      }
+      if (found.length) await putRows("piece_folder_upsert", found);
+    };
+    await load(maybe.map((r) => String(r.parent_id)));
+    const up = (r: Record<string, unknown>) => folders.get(String(r.parent_id)) ?? null;
+    // 달 폴더처럼 생긴 것의 위만 더 묻는다(보통 폴더의 숫자 이름 json 때문에 드라이브를 더 부르지 않게).
+    const months = maybe.map(up).filter((m) => typeof m?.name === "string" && PIECE_MONTH.test(m.name) && typeof m.parent_id === "string");
+    if (months.length) await load(months.map((m) => String(m?.parent_id)));
+    const out = new Set(maybe.filter((r) => {
+      const month = up(r);
+      return isPiece(r, month, typeof month?.parent_id === "string" ? folders.get(month.parent_id) : null);
+    }));
+    return { keep: list.filter((r) => !out.has(r)), pieces: [...out] };
+  }
+  // 색인에 쓰는 유일한 길. 조각은 넣지 않고, 전에 들어간 조각 줄이 있으면 색인에서만 뺀다(드라이브는 부르지 않음).
+  //   kept = 실제로 넣은 줄, removed = 색인에 있다가 빠진 id, pieces = 이번 묶음의 조각 수.
   async function upsertRows(stage: string, list: Record<string, unknown>[]) {
+    const { keep, pieces } = await splitPieces(lastById(list));
+    await putRows(stage, keep);
+    const removed = pieces.length ? await dropIndexed(String(pieces[0].workspace_id), "gd", pieces.map((r) => String(r.item_id))) : [];
+    return { kept: keep, removed, pieces: pieces.length };
+  }
+  async function putRows(stage: string, list: Record<string, unknown>[]) {
     // 한 번에 보내는 줄에 같은 id가 두 번 있으면 Postgres가 그 묶음 전체를 거절한다(ON CONFLICT … cannot affect row a second time).
     // 그러면 그 쪽을 넘기지 못해 처음 훑기가 영원히 그 쪽에서 멈춘다(S50-14). 같은 id는 마지막 것 하나만 보낸다.
     const rows = lastById(list);
@@ -509,7 +597,7 @@ export function createCloudFilesHandler(options: CloudFilesOptions) {
         const gone = await db("items_delete", `app_cloud_items?workspace_id=eq.${ws}&source=eq.${source}&item_id=${inList(part)}&select=item_id`,
           { method: "DELETE" }, "return=representation");
         for (const g of Array.isArray(gone) ? gone : []) removed.push(String(g.item_id));
-        const kids = await rows("items_children", `app_cloud_items?workspace_id=eq.${ws}&source=eq.${source}&parent_id=${inList(part)}&select=item_id&limit=5000`);
+        const kids = await rowsAll("items_children", `app_cloud_items?workspace_id=eq.${ws}&source=eq.${source}&parent_id=${inList(part)}&select=item_id`);
         for (const k of kids) next.push(String(k.item_id));
       }
       level = [...new Set(next)];
@@ -519,6 +607,20 @@ export function createCloudFilesHandler(options: CloudFilesOptions) {
         await db("stars_delete", `app_cloud_stars?workspace_id=eq.${ws}&source=eq.${source}&item_id=${inList(removed.slice(i, i + IN_CHUNK))}`,
           { method: "DELETE" }, "return=minimal");
       }
+    }
+    return removed;
+  }
+  // 색인 줄만 뺀다(파일이라 아래 줄이 없음). 별표 줄도 함께.
+  async function dropIndexed(ws: string, source: Source, ids: string[]) {
+    const removed: string[] = [];
+    for (let i = 0; i < ids.length; i += IN_CHUNK) {
+      const gone = await db("items_drop", `app_cloud_items?workspace_id=eq.${ws}&source=eq.${source}&item_id=${inList(ids.slice(i, i + IN_CHUNK))}&select=item_id`,
+        { method: "DELETE" }, "return=representation");
+      for (const g of Array.isArray(gone) ? gone : []) removed.push(String(g.item_id));
+    }
+    for (let i = 0; i < removed.length; i += IN_CHUNK) {
+      await db("stars_drop", `app_cloud_stars?workspace_id=eq.${ws}&source=eq.${source}&item_id=${inList(removed.slice(i, i + IN_CHUNK))}`,
+        { method: "DELETE" }, "return=minimal");
     }
     return removed;
   }
@@ -642,8 +744,9 @@ export function createCloudFilesHandler(options: CloudFilesOptions) {
         const d = await cloudJson("gd_list", token, u.toString());
         const list = (Array.isArray(d.files) ? d.files as Record<string, unknown>[] : [])
           .map((f) => gdRow(ws, root.id as string, f, stamp)).filter(Boolean) as Record<string, unknown>[];
-        await upsertRows("gd_upsert", list);
-        step.changed.push(...lastById(list));
+        const put = await upsertRows("gd_upsert", list);
+        step.changed.push(...put.kept);
+        step.removed.push(...put.removed);
         if (typeof d.nextPageToken === "string" && d.nextPageToken && d.nextPageToken.length < 3990) {
           nextPage = "list:" + d.nextPageToken;
           await save(ws, "gd", { next_page: nextPage });
@@ -688,8 +791,9 @@ export function createCloudFilesHandler(options: CloudFilesOptions) {
         if (row) up.push(row);
         else if (isGdId(c.fileId)) gone.push(c.fileId as string);
       }
-      await upsertRows("gd_upsert", up);
-      step.changed.push(...up);
+      const put = await upsertRows("gd_upsert", up);
+      step.changed.push(...put.kept);
+      step.removed.push(...put.removed);
       if (gone.length) step.removed.push(...await deleteTree(ws, "gd", gone));
       const next = typeof d.nextPageToken === "string" ? d.nextPageToken : null;
       const fresh = typeof d.newStartPageToken === "string" ? d.newStartPageToken : null;
@@ -784,8 +888,9 @@ export function createCloudFilesHandler(options: CloudFilesOptions) {
     return v;
   }
   async function siblingNames(ws: string, source: Source, parent: string | null) {
-    const list = await rows("items_siblings", `app_cloud_items?workspace_id=eq.${ws}&source=eq.${source}` +
-      `&parent_id=${parent ? "eq." + encodeURIComponent(parent) : "is.null"}&trashed=eq.false&select=item_id,name&limit=5000`);
+    // 같은 이름 검사는 그 폴더 전부를 봐야 한다: 앞 1,000줄만 보면 그 뒤에 있는 같은 이름을 놓쳐 번호를 붙이지 않고 올리다 클라우드가 거절한다.
+    const list = await rowsAll("items_siblings", `app_cloud_items?workspace_id=eq.${ws}&source=eq.${source}` +
+      `&parent_id=${parent ? "eq." + encodeURIComponent(parent) : "is.null"}&trashed=eq.false&select=item_id,name`);
     return list;
   }
   // 폴더 자기 자신이나 그 아래로 옮기지 않게: 옮길 곳에서 맨 위까지 올라가며 고른 것이 있는지 본다.
@@ -861,6 +966,8 @@ export function createCloudFilesHandler(options: CloudFilesOptions) {
       const d = await cloudWrite("od_session", token, `${GRAPH}/me/drive/${where}:/${encodeURIComponent(name)}:/createUploadSession`, "POST",
         { item: { "@microsoft.graph.conflictBehavior": "rename", name } });
       upUrl = safeUploadUrl("od", d.uploadUrl);
+      // 주소(그 자체가 쓰기 권한)는 적지 않고 까닭만: 주소가 없었나, 허용한 호스트가 아니었나.
+      if (!upUrl) log(typeof d.uploadUrl === "string" && d.uploadUrl ? "od_session_host" : "od_session_no_url");
     } else {
       const r = await cloud("gd_session", token, `https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=${GD_FIELDS}`, {
         method: "POST",
@@ -870,8 +977,10 @@ export function createCloudFilesHandler(options: CloudFilesOptions) {
         },
         body: JSON.stringify({ name, parents: [parent ?? "root"] }),
       });
-      upUrl = r.ok ? safeUploadUrl("gd", r.headers.get("location")) : null;
+      const loc = r.headers.get("location");
+      upUrl = r.ok ? safeUploadUrl("gd", loc) : null;
       if (!r.ok) log("gd_session_" + r.status);
+      else if (!upUrl) log(loc ? "gd_session_host" : "gd_session_no_url");
       await drop(r);
     }
     if (!upUrl) throw new Fail(502, "upload_failed");
@@ -1332,6 +1441,17 @@ export function createCloudFilesHandler(options: CloudFilesOptions) {
       log("job_workspace_invalid");
       return;
     }
+    // 이용자 기능 줄이기(이슈 #5071): 줄인 작업공간의 기다리는 클라우드 사이 일은 받지 않고 끝낸다(feature_required, 원본 파일은 그대로).
+    // 판정을 읽지 못한 실행은 아무것도 하지 않는다(줄을 끝내지도 받지도 않음 — 다음 실행이 다시 본다).
+    let full: boolean;
+    try { full = (await db("job_full_app", "rpc/app_workspace_is_full", { method: "POST", body: JSON.stringify({ p_workspace: ws }) })) === true; }
+    catch { log("job_full_app_unknown"); return; }
+    if (!full) {
+      await db("job_slim_end", `${JOBS}?workspace_id=eq.${ws}&origin=eq.cloud&status=in.(queued,running)`, {
+        method: "PATCH", body: JSON.stringify({ status: "failed", error_code: "feature_required", lease_until: null, finished_at: at(), updated_at: at() }),
+      }, "return=minimal");
+      return;
+    }
     for (let n = 0; n <= JOB_ADD_MAX; n++) {
       const next = (await rows("job_next", `${JOBS}?workspace_id=eq.${ws}&origin=eq.cloud&status=in.(queued,running)&select=${JOB_COLUMNS}&order=created_at.asc&limit=1`))[0];
       if (!next) return;
@@ -1621,7 +1741,8 @@ export function createCloudFilesHandler(options: CloudFilesOptions) {
         }
       }
       // 쪽을 넘기는 사이 같은 항목이 두 번 올 수 있다: 마지막 것 하나만(아래 upsert가 거절되지 않게).
-      const once = lastById(list);
+      // 자동 수집 조각은 목록에 넣지 않고 개수만 돌려준다(화면이 이 폴더를 '빈 폴더'로 보이지 않게).
+      const { keep: once, pieces } = await splitPieces(lastById(list));
       list.length = 0;
       list.push(...once);
       // 이미 색인에 같은 값으로 있는 줄은 되돌려 주지 않는다(바뀐 것·새로 찾은 것만 → 화면이 빈틈을 알아챔).
@@ -1636,9 +1757,26 @@ export function createCloudFilesHandler(options: CloudFilesOptions) {
       }
       const fresh = list.filter((r) => have.get(String(r.item_id)) !== same(r));
       await upsertRows("folder_upsert", list);
-      return json({ ok: true, found: list.length, added: fresh.length, truncated, changed: fresh.slice(0, CHANGED_MAX).map(pickRow), reload: fresh.length > CHANGED_MAX });
+      return json({ ok: true, found: list.length, added: fresh.length, pieces: pieces.length, truncated, changed: fresh.slice(0, CHANGED_MAX).map(pickRow), reload: fresh.length > CHANGED_MAX });
     },
-    // 원본(서버 중계, Range 그대로). 색인 안 파일만. 그림·동영상·소리·PDF·글만 그 종류로, 나머지는 받기로.
+    // 원드라이브 원본을 직접 받는 주소(요청 #4954: 원본 바이트가 이 함수를 거쳐 나가 한 달 전송량을 넘김). media와 같은 문(로그인·주인·색인 안 파일)을
+    //   지난 뒤 Microsoft가 그 파일 하나에 준 사전 인증 주소만 돌려준다(onedrive-photos media-url과 같은 종류). 접근·갱신 토큰은 싣지 않고, 로그·DB에 남기지 않는다.
+    //   구글 드라이브는 그런 주소가 없다(접근 토큰을 화면에 줘야 함) → 415. 화면은 구글만 media를 쓴다.
+    async "media-url"({ workspaceId, body: b }) {
+      const { source, id } = target(b);
+      if (source !== "od") throw new Fail(415, "direct_unsupported");
+      await indexed(workspaceId, source, id);
+      const token = await tokenFor(workspaceId, source);
+      const d = await cloudJson("od_media_url", token,
+        `${GRAPH}/me/drive/items/${encodeURIComponent(id)}?$select=id,size,file,@microsoft.graph.downloadUrl`);
+      if (d.id !== id || !d.file) throw new Fail(415, "media_unsupported");
+      // 정보 답에 주소가 빠져 오면 /content의 302 주소를 쓴다(같은 호스트 검사, 토큰은 Graph에만 — onedrive-photos와 공용).
+      const url = await directAddress({ stage: "od_media_url", id, raw: d["@microsoft.graph.downloadUrl"], check: safeDirectUrl, log,
+        ask: (stage, to, init) => cloud(stage, token, to, init) });
+      if (!url) throw new Fail(502, "direct_unavailable");
+      return json({ ok: true, url, expires_in: MEDIA_URL_TTL_S, size: typeof d.size === "number" ? d.size : null });
+    },
+    // 원본(서버 중계, Range 그대로). 원드라이브는 옛 폰 앱·옛 화면만 쓴다(새 것은 media-url). 색인 안 파일만. 그림·동영상·소리·PDF·글만 그 종류로, 나머지는 받기로.
     async media({ workspaceId, body: b, req }) {
       const { source, id } = target(b);
       const item = await indexed(workspaceId, source, id);
@@ -1721,9 +1859,8 @@ export function createCloudFilesHandler(options: CloudFilesOptions) {
       const d = source === "od"
         ? await cloudWrite("od_rename", token, `${GRAPH}/me/drive/items/${encodeURIComponent(id)}?@microsoft.graph.conflictBehavior=fail`, "PATCH", { name })
         : await cloudWrite("gd_rename", token, `${DRIVE}/files/${encodeURIComponent(id)}?fields=${GD_FIELDS}`, "PATCH", { name });
-      const row = rowOf(ws, source, root, d);
-      await upsertRows("write_upsert", [row]);
-      return json({ ok: true, changed: [pickRow(row)], removed: [] });
+      const put = await upsertRows("write_upsert", [rowOf(ws, source, root, d)]);
+      return json({ ok: true, changed: put.kept.map(pickRow), removed: put.removed.map((x) => ({ source, id: x })) });
     },
     // 새 폴더(parent null = 맨 위).
     async mkdir({ workspaceId: ws, body: b }) {
@@ -1790,8 +1927,8 @@ export function createCloudFilesHandler(options: CloudFilesOptions) {
         }
         changed.push(rowOf(ws, source, root, d));
       });
-      await upsertRows("write_upsert", changed);
-      return json({ ok: true, changed: changed.map(pickRow), removed: [], failed, left });
+      const put = await upsertRows("write_upsert", changed);
+      return json({ ok: true, changed: put.kept.map(pickRow), removed: put.removed.map((x) => ({ source, id: x })), failed, left });
     },
     // 휴지통으로(F1: 그 클라우드 휴지통, 되살리기는 그 클라우드 화면에서). 1~200개. 폴더면 색인에서 그 아래까지 뺀다.
     async trash({ workspaceId: ws, body: b }) {
@@ -1854,8 +1991,8 @@ export function createCloudFilesHandler(options: CloudFilesOptions) {
         const row = gdRow(ws, root, d, at());
         if (row) changed.push(row);
       });
-      if (changed.length) await upsertRows("untrash_upsert", changed);
-      return json({ ok: true, changed: changed.map(pickRow), removed: [], failed, left });
+      const put = changed.length ? await upsertRows("untrash_upsert", changed) : { kept: [], removed: [] };
+      return json({ ok: true, changed: put.kept.map(pickRow), removed: put.removed.map((id) => ({ source: "gd", id })), failed, left });
     },
     // FILES-휴지통영구삭제(사용자 결정 2026-11-28 "1 서버에 길을 둬요"): 구글 드라이브 휴지통의 내 파일을 영구 삭제(1~100개, confirm:true).
     //   화면이 보낸 id를 믿지 않고 줄마다 구글에 다시 묻는다: 지금 휴지통에 있고(trashed) 내 것이며(ownedByMe) 내 드라이브이고(driveId 없음 —
@@ -2208,6 +2345,9 @@ export function createCloudFilesHandler(options: CloudFilesOptions) {
       if (!b || typeof b !== "object" || Array.isArray(b)) throw new Fail(400, "json_invalid");
       const action = b.action;
       if (typeof action !== "string" || !Object.hasOwn(actions, action)) throw new Fail(400, "action_invalid");
+      // 이용자 기능 줄이기(이슈 #5071): 드라이브 화면·폰 앱 받기/보내기는 전체 기능 작업공간만. 동작 표는 _shared/slim-gate.mjs 한 곳.
+      // 색인·클라우드 읽기·쓰기 전에 거절한다. 판정을 못 읽으면 닫힌 쪽(403).
+      if (!(await fullGate(who.workspaceId).ok(action))) throw new Fail(403, "feature_off");
       return await actions[action]({ workspaceId: who.workspaceId, userId: who.userId, body: b, req });
     } catch (e) {
       if (e instanceof Fail) return json({ ok: false, error: e.code }, e.status);

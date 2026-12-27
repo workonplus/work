@@ -17,6 +17,8 @@
 // - 화면은 바로 바뀌고(서버 답을 기다리지 않음) 실패하면 알리고 서버 값으로 다시 불러온다.
 import { parseLink, parseText, endId } from './note-board-links-model.mjs';
 import { nodeShape } from './note-board-mindmap-model.mjs';
+import { saveColumns, saveAsking, createRowQueue } from './save-guard.mjs'; // 앱 점검 03: 상자 글이 그사이 바뀌었으면 묻는다
+import { keepMine, dropMine, hasMine } from './kept-mine.js'; // 그대로 두기로 한 내 글을 맨 위 줄에 남긴다
 
 const ws = rt => { const id = rt.context.read()?.workspace?.id; if (!id) throw new Error('작업공간을 확인하지 못했어요.'); return id; };
 const FIELDS_V1 = 'id,board_id,from_note,to_note,from_side,to_side,shape,dash,ends,label';
@@ -129,11 +131,15 @@ export async function addBoardText({board_id, body, x, y, ...rest}, rt = window.
   if (!text) throw new Error('상자를 저장하지 못했어요.');
   return text;
 }
-export async function updateBoardText(id, patch, rt = window.KPTURuntime, {mindmap = true, frame = true, decor = true, branch = false, photo = false} = {}) {
+// was({base, seen}, save-guard.mjs): 상자 글을 고칠 때만 — base의 글이 그사이 바뀌었으면 저장하지 않는다(note_changed). 이 표에는 updated_at이 없어 글(300자까지)로 견준다.
+// 자리·크기·꾸미기는 지금처럼 바로 쓴다(글과 한 요청이어도 견주는 것은 글뿐).
+export async function updateBoardText(id, patch, rt = window.KPTURuntime, {mindmap = true, frame = true, decor = true, branch = false, photo = false} = {}, was = null) {
   const body = mindmap ? mapBody(patch, frame, decor, branch, photo) : {};
   if (typeof patch.body === 'string') body.body = patch.body;
   for (const k of ['x', 'y']) if (Number.isFinite(patch[k])) body[k] = Math.round(patch[k]);
-  const rows = await rt.api(`${TEXTS}?id=eq.${enc(id)}&workspace_id=eq.${enc(ws(rt))}&select=${textFields({mindmap, frame, decor, branch, photo})}`, {method:'PATCH', prefer:'return=representation', body, singleFlight:false});
+  const at = `${TEXTS}?id=eq.${enc(id)}&workspace_id=eq.${enc(ws(rt))}`, select = textFields({mindmap, frame, decor, branch, photo});
+  const rows = was ? [await saveColumns({api:(p, o) => rt.api(p, o), at, select, body, versioned:false, check:['body'], ...was})]
+    : await rt.api(`${at}&select=${select}`, {method:'PATCH', prefer:'return=representation', body, singleFlight:false});
   const text = Array.isArray(rows) && rows.length === 1 ? toNode(rows[0]) : null;
   if (!text) throw new Error('상자를 바꾸지 못했어요.');
   return text;
@@ -154,6 +160,7 @@ const needsLines = body => LINE_KEYS.some(k => body[k] != null) || body.shape ==
 // 노트 화면 하나가 쓰는 연결선·글 상자 모음(한 작업공간). scope(): 지금 작업공간 표시(바뀌면 늦은 답은 버림). onChange: 다시 그리기. toast: 알림 한 줄.
 export function createBoardLinks({rt = window.KPTURuntime, scope = () => null, onChange = () => {}, toast = () => {}} = {}) {
   let links = [], texts = [], ready = false, v2 = false, lines = false, textsReady = false, mindmap = false, frame = false, decor = false, branch = false, photo = false, missing = false, loading = null, loadedFor;
+  const writing = createRowQueue(), bodies = new Map(), shown = new Map(); // bodies: 상자 id → 서버에서 마지막으로 받은 글
   const aliases = new Map(); // BOARD-다시실행: 되살린 칸의 옛 id → 새 id(idNow)
   // STAB-main간헐(이슈 4041): 저장 중 임시 칸(tempId)이 저장된 칸으로 바뀔 때도 임시 id → 저장된 id를 적는다(보드가 고르기·초점을 저장된 칸으로 잇는다).
   async function load(force = false) {
@@ -163,7 +170,7 @@ export function createBoardLinks({rt = window.KPTURuntime, scope = () => null, o
     const run = (async () => {
       const r = await readBoardLinks(rt);
       if (owner !== scope()) return;
-      links = r.links; ready = r.ready; v2 = !!r.v2; lines = !!r.lines; texts = r.texts || []; textsReady = !!r.textsReady; mindmap = !!r.mindmap; frame = !!r.frame; decor = !!r.decor; branch = !!r.branch; photo = !!r.photo; missing = !!r.missing; onChange();
+      links = r.links; ready = r.ready; v2 = !!r.v2; lines = !!r.lines; texts = r.texts || []; bodies.clear(); for (const t of texts) bodies.set(t.id, t.body); textsReady = !!r.textsReady; mindmap = !!r.mindmap; frame = !!r.frame; decor = !!r.decor; branch = !!r.branch; photo = !!r.photo; missing = !!r.missing; onChange();
     })();
     loading = run; try { await run; } finally { if (loading === run) loading = null; }
   }
@@ -226,6 +233,21 @@ export function createBoardLinks({rt = window.KPTURuntime, scope = () => null, o
     // S71-51: 부모를 바꾸는데 카드 표시가 없으면 글 상자 부모(화면 줄의 옛 parent_card가 남지 않게).
     const patch = Object.hasOwn(asked, 'parent_id') && !Object.hasOwn(asked, 'parent_card') ? {...asked, parent_card:false} : asked;
     return frame ? patch : Object.fromEntries(Object.entries(patch).filter(([k]) => !FRAME_KEYS.includes(k)));
+  };
+  // 앱 점검 03: 상자 하나 고치기. 글을 고친 것이면 그 글이 그사이 다른 곳에서 바뀌었는지 보고 묻는다.
+  // 견주는 글은 서버에서 마지막으로 받은 글(bodies)이다 — 판은 저장을 부르기 전에 상자의 글을 먼저 바꿔 놓는다(note-board.js endEdit).
+  // shown: 물음에서 그대로 두기로 한 다른 곳의 글(상자 id → 글). [내 글로 저장]은 그 글 위에만 저장한다 — 그사이 판을 다시 읽어 또 바뀌었으면 다시 묻는다.
+  const sendText = (id, patch, old) => {
+    const flags = {mindmap, frame, decor, branch, photo}, owner = scope(), was = {id, body:(hasMine(`board:${id}`) ? shown.get(id) : null) ?? bodies.get(id) ?? old.body}, kept = row => { bodies.set(id, row.body); if (typeof patch.body === 'string') { shown.delete(id); dropMine(`board:${id}`); } return row; };
+    if (typeof patch.body !== 'string' || patch.body === was.body) return updateBoardText(id, patch, rt, flags).then(kept);
+    return writing(id, was, {body:patch.body}, seen => saveAsking(base => updateBoardText(id, patch, rt, flags, {base, seen}), was, () => document.querySelector(`[data-nb-text="${CSS.escape(id)}"]`), () => owner === scope())).then(kept);
+  };
+  // 물음을 아니오로 닫았으면 다른 곳에서 바뀐 글을 보이고, 알림에서 한 번 더 고를 수 있게 한다.
+  const keptOther = (id, patch, error) => {
+    if (!error?.fresh) return false;
+    bodies.set(id, error.fresh.body); shown.set(id, error.fresh.body); texts = texts.map(t => (t.id === id ? toNode(error.fresh) || t : t)); onChange();
+    const owner = scope(); keepMine(`board:${id}`, '보드 상자', () => { if (owner === scope() && texts.some(t => t.id === id)) void api.updateText(id, {body:patch.body}); else { toast('그 상자가 지금 화면에 없어 저장하지 못했어요.'); return false; } });
+    return true;
   };
   // 지운 상자 아래 가지 id(서버 cascade와 같게 화면에서도 함께 뺀다).
   const branchOf = id => { const out = new Set([id]); let grew = true; while (grew) { grew = false; for (const t of texts) if (t.parent_id && out.has(t.parent_id) && !out.has(t.id)) { out.add(t.id); grew = true; } } return out; };
@@ -292,7 +314,7 @@ export function createBoardLinks({rt = window.KPTURuntime, scope = () => null, o
       const temp = {...nodeShape({id:tempId('t'), board_id:text.board_id, body:text.body, x:text.x, y:text.y}, text), pending:true};
       texts = [...texts, temp]; onChange();
       const owner = scope();
-      try { const saved = await addBoardText(text, rt, {mindmap, frame, decor, branch, photo}); if (owner !== scope()) return null; aliases.set(temp.id, saved.id); texts = texts.map(t => (t.id === temp.id ? saved : t)); onChange(); return saved; }
+      try { const saved = await addBoardText(text, rt, {mindmap, frame, decor, branch, photo}); if (owner !== scope()) return null; aliases.set(temp.id, saved.id); bodies.set(saved.id, saved.body); texts = texts.map(t => (t.id === temp.id ? saved : t)); onChange(); return saved; }
       catch { if (owner === scope()) await failed('상자를 저장하지 못했어요. 다시 불러올게요.'); return null; }
     },
     async updateText(id, asked) {
@@ -302,8 +324,8 @@ export function createBoardLinks({rt = window.KPTURuntime, scope = () => null, o
       if (!old || old.pending) return;
       texts = texts.map(t => (t.id === id ? {...t, ...patch} : t)); onChange();
       const owner = scope();
-      try { const saved = await updateBoardText(id, patch, rt, {mindmap, frame, decor, branch, photo}); if (owner === scope()) { texts = texts.map(t => (t.id === id ? saved : t)); onChange(); } }
-      catch { if (owner === scope()) await failed('상자를 바꾸지 못했어요. 다시 불러올게요.'); }
+      try { const saved = await sendText(id, patch, old); if (owner === scope()) { texts = texts.map(t => (t.id === id ? saved : t)); onChange(); } }
+      catch (error) { if (owner === scope() && !keptOther(id, patch, error)) await failed(error?.code === 'note_missing' ? '이미 없는 상자예요. 다시 불러올게요.' : '상자를 바꾸지 못했어요. 다시 불러올게요.'); }
     },
     // 여러 상자를 한 번에(형제 순서 다시 매기기·가지 옮겨 붙이기): 화면은 한 번에 바꾸고 서버에는 줄마다 보낸다.
     async updateTexts(list) {
@@ -311,11 +333,11 @@ export function createBoardLinks({rt = window.KPTURuntime, scope = () => null, o
       if (!items.length) return;
       const nowOf = id => texts.find(t => t.id === id);
       if (items.some(({id, patch}) => needsBranch(patch, nowOf(id))) ? branchBlocked() : items.some(({patch}) => needsDecor(patch)) ? decorBlocked() : items.some(({patch}) => needsMap(patch)) ? mapBlocked() : textBlocked()) { onChange(); return; }
-      const by = new Map(items.map(({id, patch}) => [id, patch]));
+      const by = new Map(items.map(({id, patch}) => [id, patch])), before = new Map(items.map(({id}) => [id, nowOf(id)]));
       texts = texts.map(t => (by.has(t.id) ? {...t, ...by.get(t.id)} : t)); onChange();
       const owner = scope();
       try {
-        const saved = await Promise.all(items.map(({id, patch}) => updateBoardText(id, patch, rt, {mindmap, frame, decor, branch, photo})));
+        const saved = (await Promise.all(items.map(({id, patch}) => sendText(id, patch, before.get(id)).catch(error => { if (owner !== scope() || !keptOther(id, patch, error)) throw error; return null; })))).filter(Boolean);
         if (owner === scope()) { const got = new Map(saved.map(t => [t.id, t])); texts = texts.map(t => got.get(t.id) || t); onChange(); }
       } catch { if (owner === scope()) await failed('상자를 바꾸지 못했어요. 다시 불러올게요.'); }
     },

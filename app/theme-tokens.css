@@ -91,6 +91,10 @@
   /* 돌아보기 보고서(요청 4182, 시안 docs/design/approved/review-report.html): 혼자 읽는 한 장이라 글이 크다. 맨 위 제목·묶음 제목은 화면 칸 폭(cqw)을 따라 커진다. */
   --ds-report-title:clamp(28px,7.4cqw,50px);--ds-report-h2:clamp(22px,5.6cqw,30px);--ds-report-h3:22px;--ds-report-quote:20px;--ds-report-lead:18px;--ds-report-body:16px;--ds-report-note:14px;--ds-report-small:13px;
   --ds-report-day-word:clamp(11px,2.9cqw,15px);
+  /* 돌아보기 모음의 잡지 표지·보는 모드(요청 4878, docs/design/approved/review-keep.md). 표지 글자는 표지 한 장의 폭(cqw)을 따라 커진다. 색은 사진 없는 표지의 바탕(테마와 상관없이 고정). */
+  --ds-cover-mast:clamp(14px,8cqw,36px);--ds-cover-mast-month:clamp(30px,15cqw,84px);--ds-cover-title:clamp(19px,11.4cqw,64px);--ds-cover-title-month:clamp(24px,9.6cqw,64px);--ds-cover-title-plain:clamp(24px,14cqw,96px);--ds-cover-sub:clamp(14px,4.4cqw,20px);--ds-cover-line:clamp(11.5px,3.7cqw,17px);
+  --ds-cover-ink:#fbf8ef;--ds-cover-0:#7a3f2e;--ds-cover-1:#2f4d57;--ds-cover-2:#4c5530;--ds-cover-3:#5b4766;--ds-cover-4:#76551f;--ds-cover-5:#34424f;--ds-cover-6:#5e2f3a;
+  --ds-mag-body:17px;--ds-mag-body-wide:18px;--ds-mag-h2:clamp(28px,8cqw,42px);--ds-mag-quote:24px;
   /* MENU-폰막대(요청 4123번): 폰 하단바는 숨긴 메뉴 뺀 모든 메뉴(+[메뉴], 기본 8칸)라 412px에서 칸 폭 약 51px — 칸 이름 11px·그림 둘레 가로 8px로 '조직·사업'도 한 줄. */
   --ds-tab-text:11px;--ds-tab-icon-pad-x:8px;
   /* S87-09 보드 노트·파일 카드(A안, docs/design/approved/board-card-A.md): 제목 14px · 아이콘 18px · 노트 아이콘 남색 선 · 고른 카드 연한 남색 바탕. 카드 기본 폭·높이(210×40)는 note-board-model.mjs CARD_W×CARD_H와 같다. */
@@ -123,7 +127,7 @@
   /* MTG-보고창칸정리(명진 2026-10-27): 창 안 한 줄 입력·고르기 칸 높이 하나(전에는 46px). 큰 버튼(--ds-control-height)과 별개다. */
   --ds-field-height:28px;
   /* HABFIX(요청 4424): 습관 칸의 숫자 칸·양 고르기 칸 최소 폭(소수 한 자리 '7.5'·'작은 접시'가 잘리지 않게). 글자 크기 기준 em이라 PC·폰 같다. */
-  --ds-habit-num-w:4.6em;--ds-habit-select-w:9.4em;
+  --ds-habit-num-w:4.6em;
   /* NOTE-입력줄높이(S71-67, 2026-11-26 사용자 결정 B): 빠른 입력 줄(입력칸·폴더 아이콘·[추가]) 세 칸이 같은 높이 하나. 누르는 범위는 44px. */
   --ds-quick-row-height:40px;
   /* UI-버튼크기(2026-10-17 사용자 결정): 큰 버튼(--ds-control-height)은 그 화면의 주 동작만. 전환(세그먼트)·필터(알약 칩)·보조 버튼은
@@ -184,10 +188,13 @@
   --ds-kind-diary-soft:#eee8f8;--ds-kind-diary-ink:#5a3d8f;
   --ds-kind-task-soft:#e1f5ee;--ds-kind-task-ink:#0f6e56;
   --ds-kind-other-soft:#efede6;--ds-kind-other-ink:#55534a;
+  /* LINK-서로연결(설계 highlight-note-link.md 10절): 두 글자 종류 꼬리표 크기, 위 종류 색에 없는 밑줄(노랑)·메모(분홍). */
+  --ds-link-tag-width:32px;--ds-link-tag-height:18px;
+  --ds-link-highlight-soft:#fbf0c4;--ds-link-highlight-ink:#6b5200;--ds-link-memo-soft:#fbe6ee;--ds-link-memo-ink:#8c2f55;
   /* HABITAPPLY(확정 시안 docs/design/approved/habit-view.html): 습관 카드의 목표 대비 세 상태(덜함 파랑 · 알맞음 초록 · 넘침·모자람 노랑)와 습관 시트 작은 글자·칸.
      눈금 글자 9.5px·달력 칸 값 10px·설정 입력 16px(폰 확대 막기)·설정 −/+ 단추 32×28은 시안 값 그대로. */
   --ds-goal-under-bg:#e6edf4;--ds-goal-under-ink:#3d5a78;--ds-goal-ok-bg:#e3f1e6;--ds-goal-ok-ink:#2a6537;--ds-goal-over-bg:#f6ead2;--ds-goal-over-ink:#7a5410;
-  --ds-habit-tick-text:9.5px;--ds-habit-cal-text:10px;--ds-habit-input-text:16px;--ds-habit-step-w:32px;--ds-habit-step-h:28px;--ds-habit-card-radius:6px;--ds-habit-panel-shadow:0 6px 24px rgb(0 0 0 / 20%);
+  --ds-wear-cal-row:58px;--ds-wear-cal-row-wide:96px;--ds-wear-pane:min(34dvh,280px);--ds-habit-cal-row:38px;--ds-habit-note-dot:4px;--ds-habit-tick-text:9.5px;--ds-habit-cal-text:10px;--ds-habit-input-text:16px;--ds-habit-step-w:32px;--ds-habit-step-h:28px;--ds-habit-card-radius:6px;--ds-habit-panel-shadow:0 6px 24px rgb(0 0 0 / 20%);
   /* UI-선택표시톤다운(명진 2026-10-28, docs/design-decisions.md '선택 표시 규칙'): 고른 메뉴·탭·전환·필터 = 연한 바탕 + 얇은 선(세로 메뉴·목록 줄은 왼쪽 --kptu-shadow-select, 가로 전환은 아래 2px 선(ui-standard.css ::before), 알약 칩은 테두리) + 보통 글자.
      꽉 칠한 주 색(--kptu-primary)은 [저장] 같은 누르는 주 버튼에만. 오늘 날짜는 칸 둘레 네모 선(--ds-today-line), 숫자는 강조 글자색(--ds-today-ink).
      선 색은 글자로 쓰는 강조색(--kptu-primary-text)이라 열 가지 색·밝은/어두운 화면 모두 연한 바탕 위에서 3:1 이상(tests/theme-contrast.test.mjs). */
@@ -351,6 +358,7 @@
     --ds-kind-diary-soft:#2b2440;--ds-kind-diary-ink:#c8b5ee;
     --ds-kind-task-soft:#16332b;--ds-kind-task-ink:#8ad6bd;
     --ds-kind-other-soft:#2d2c27;--ds-kind-other-ink:#cbc8bd;
+    --ds-link-highlight-soft:#35300f;--ds-link-highlight-ink:#e6d27a;--ds-link-memo-soft:#3a1f2b;--ds-link-memo-ink:#eeaac4;
     --ds-goal-under-bg:#1d2a37;--ds-goal-under-ink:#9dbbd8;--ds-goal-ok-bg:#1c3022;--ds-goal-ok-ink:#9fd2a9;--ds-goal-over-bg:#372c17;--ds-goal-over-ink:#e2b866;
     /* S51-8 News 매체 색·꼬리표 어두운 값: 같은 색 계열, 어두운 바탕에서 읽히게 밝게. */
     --ds-news-labor-1:#e59a8a;--ds-news-labor-2:#e8909a;--ds-news-labor-3:#e6a07e;--ds-news-labor-4:#d19a8c;

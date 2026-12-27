@@ -399,5 +399,18 @@ export function createDocumentText(deps: Deps) {
     return tidy.text ? { text: tidy.text, source: "content", reason: "ok", cut: tidy.cut } : none("empty");
   }
 
-  return { extract };
+  // AGREEMENT ②: PDF 원본 바이트만 내려받는다(OCR 없음, Drive 사본 없음). 글자층 읽기(_shared/pdf-text.mjs)는 부르는 쪽이 한다.
+  async function pdfBytes(file: DocumentFile): Promise<{ bytes: Uint8Array | null; reason: string }> {
+    if (!DRIVE_ID.test(file.fileId)) return { bytes: null, reason: "no_file" };
+    if (!isPdf(file.name, file.mime)) return { bytes: null, reason: "unsupported" };
+    const size = typeof file.size === "number" && Number.isSafeInteger(file.size) ? file.size : null;
+    if (size !== null && size > CONVERT_MAX_BYTES) return { bytes: null, reason: "too_large" };
+    try {
+      return { bytes: await download(file.fileId, await deps.driveToken(), CONVERT_MAX_BYTES), reason: "ok" };
+    } catch (e) {
+      return { bytes: null, reason: e instanceof Error && e.message === "TOO_LARGE" ? "too_large" : "read_failed" };
+    }
+  }
+
+  return { extract, pdfBytes };
 }

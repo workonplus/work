@@ -49,7 +49,7 @@ async function sample(file) {
   const at = (fx, fy) => [...g.getImageData(Math.floor((bmp.width - 1) * fx), Math.floor((bmp.height - 1) * fy), 1, 1).data.slice(0, 3)];
   return {w: bmp.width, h: bmp.height, px: [at(0.05, 0.05), at(0.95, 0.05), at(0.05, 0.95), at(0.95, 0.95)]};
 }
-const photos = {max: 40, crop: params.get('nocrop') !== '1', instant: params.get('instant') === '1',
+const photos = {max: 40, nameOf: () => params.get('name') || '', crop: params.get('nocrop') !== '1', instant: params.get('instant') === '1',
   async url(src) {
     if (window.cropLoad === 'hang') return new Promise(() => {});
     if (window.cropLoad === 'fail') return null;

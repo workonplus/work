@@ -137,16 +137,142 @@ object ShellRules {
     /**
      * kptuwork://auth?handoff=… → HOME?handoff=…
      * 웹의 auth-handoff-client.js가 handoff를 한 번 쓰고 지운다. 앱은 값을 보관하지 않는다.
+     * link: 로그인 전에 밖에서 누른 웹2 주소(요청 5180, outsideLink를 지난 것). 로그인(handoff)에서 돌아올 때만 그 자리를 같이 연다.
      */
-    fun homeForReturn(url: String?): String {
+    fun homeForReturn(url: String?, link: String? = null): String {
         if (!isAppReturn(url)) return HOME
         val pairs = RETURN_PARAMS.mapNotNull { name ->
             val value = queryValue(url, name)
             if (value.isNullOrEmpty() || value.length > MAX_RETURN_VALUE) null else name to value
         }
         if (pairs.isEmpty()) return HOME
-        return HOME + "?" + pairs.joinToString("&") { (k, v) -> k + "=" + URLEncoder.encode(v, "UTF-8") }
+        val back = pairs.joinToString("&") { (k, v) -> k + "=" + URLEncoder.encode(v, "UTF-8") }
+        val place = if (pairs.any { it.first == "handoff" }) (outsideLink(link) as? Link.Place)?.url else null
+        return if (place == null) "$HOME?$back" else "$place&$back"
     }
+
+    // ── 요청 5180: 밖(텔레그램 봇 [열기] 등)에서 누른 웹2 주소 ──
+    // 다른 앱이 아무 글이나 보낼 수 있는, 믿지 않는 입력이다. 받은 주소를 그대로 열지 않고 아는 칸만으로 주소를 다시 짓는다.
+
+    /** 받는 호스트. src/github/AndroidManifest.xml의 host와 같다(FlavorTest). 옛 주소는 다시 지을 때 WEB2_HOST가 된다. */
+    val LINK_HOSTS: Set<String> = setOf(WEB2_HOST, "work.bokdoong.com")
+    private const val MAX_LINK = 4096
+
+    sealed class Link {
+        /** 그 자리. 늘 HOME + 아는 칸(view·pane·기록 하나)뿐이다. */
+        data class Place(val url: String) : Link()
+        /** 모양이 다르다 → 앱 첫 화면. */
+        object Home : Link()
+        /** 로그인·연결에서 돌아온 값이 든 우리 주소. 앱은 읽지도 열지도 않고, 원래 받던 브라우저 화면으로 돌려보낸다. */
+        object Browser : Link()
+    }
+
+    /** 로그인·연결 복귀에 쓰이는 이름(소문자). 하나라도 있으면 이 길로 받지 않는다(로그인 복귀는 kptuwork://auth뿐). */
+    private val LOGIN_NAMES: Set<String> = setOf(
+        "handoff", "google", "reason", "code", "lr", "state", "payload", "sb", "gfin", "native", "drive", "return",
+        "access_token", "refresh_token", "provider_token", "provider_refresh_token", "id_token", "token", "token_type",
+        "expires_in", "expires_at", "error", "error_code", "error_description",
+    )
+    private val SCREEN = Regex("^[a-z][a-z0-9-]{0,31}$")
+    private val RECORD_ID = Regex("^[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$")
+    private val DAY = Regex("^\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])$")
+
+    /** 기록 하나를 가리키는 칸 → 그 칸을 쓰는 화면. app/phone-reopen.js ITEMS와 같다(tests/fixtures/app-link-cases.tsv를 두 쪽 시험이 읽음). */
+    private val ITEM_VIEWS: Map<String, Set<String>> = mapOf(
+        "note" to setOf("basket"), "doc" to setOf("basket"), "org" to setOf("team"),
+        "meeting" to setOf("meetings", "reports"), "report" to setOf("meetings", "reports"),
+        "folder" to setOf("library"), "date" to setOf("calendar"),
+        "rec" to setOf("team", "meetings", "reports", "reading", "plants", "library"),
+        "task" to setOf("tasks"), "event" to setOf("calendar"), "day" to setOf("home"),
+    )
+    /** 함께 와도 되는 짝(app/phone-reopen.js PAIRS와 같다): 앞의 것이 열 기록, 뒤의 것은 그것이 든 조직·폴더·날. */
+    private val ITEM_PAIRS: Map<String, Set<String>> = mapOf("rec" to setOf("org", "folder"), "event" to setOf("date"))
+    private val TOKEN = Regex("^[A-Za-z0-9_.-]{1,80}$")
+
+    private fun fits(name: String, value: String, view: String): Boolean =
+        view in ITEM_VIEWS.getValue(name) && when (name) {
+            "date", "day" -> DAY
+            "task", "event" -> TOKEN
+            else -> RECORD_ID
+        }.matches(value)
+
+    /** 이름=값 조각들. 못 읽으면 null. */
+    private fun pairsOf(raw: String?): List<Pair<String, String>>? =
+        (raw ?: "").split('&').filter { it.isNotEmpty() }.map { part ->
+            val eq = part.indexOf('=')
+            val name = decode(if (eq < 0) part else part.substring(0, eq)) ?: return null
+            name to (decode(if (eq < 0) "" else part.substring(eq + 1)) ?: return null)
+        }
+
+    fun outsideLink(url: String?): Link {
+        if (url == null || url.length > MAX_LINK) return Link.Home
+        val u = parse(url) ?: return Link.Home
+        if (!"https".equals(u.scheme, ignoreCase = true) || u.rawUserInfo != null || (u.port != -1 && u.port != 443)) return Link.Home
+        if (u.host?.lowercase() !in LINK_HOSTS || u.rawPath != APP_PATH) return Link.Home
+        val query = pairsOf(u.rawQuery) ?: return Link.Home
+        val hash = pairsOf(u.rawFragment) ?: return Link.Home
+        if ((query + hash).any { it.first.lowercase() in LOGIN_NAMES }) return Link.Browser
+        if (hash.isNotEmpty()) return Link.Home
+        // 모르는 이름은 버리고 아는 칸만 쓴다. 아는 칸이 겹치거나 모양이 다르면 첫 화면.
+        val known = query.filter { it.first == "view" || it.first == "pane" || it.first in ITEM_VIEWS }
+        if (known.isEmpty() || known.map { it.first }.toSet().size != known.size) return Link.Home
+        val at = known.toMap()
+        val view = at["view"]?.takeIf { SCREEN.matches(it) } ?: return Link.Home
+        val pane = at["pane"]
+        if (pane != null && !SCREEN.matches(pane)) return Link.Home
+        val items = known.filter { it.first in ITEM_VIEWS }
+        if (items.any { !fits(it.first, it.second, view) }) return Link.Home
+        if (items.size > 2 || (items.size == 2 && items.none { a -> items.any { b -> b.first in ITEM_PAIRS[a.first].orEmpty() } })) return Link.Home
+        if (items.isNotEmpty() && pane != null && !(items.size == 1 && items[0].first == "doc" && pane == "note")) return Link.Home
+        return Link.Place(HOME + "?view=" + view + (pane?.let { "&pane=$it" } ?: "") + items.joinToString("") { "&" + it.first + "=" + it.second })
+    }
+
+    /** http(s) 주소인지(밖에서 들어온 것이 웹 주소면 위 규칙으로만 다룬다). */
+    fun isWebAddress(url: String?): Boolean =
+        url != null && (url.startsWith("https:", ignoreCase = true) || url.startsWith("http:", ignoreCase = true))
+
+    /** 같은 주소를 두 번 처리하지 않게 막는 기억(앱 메모리만, 주소 대신 지문 숫자). */
+    class LinkGate {
+        private var last = 0
+        private var lastAt = Long.MIN_VALUE
+        private val returned = mutableMapOf<Int, Long>()
+
+        /** 방금(REPEAT_MS 안) 처리한 같은 주소면 false. */
+        fun fresh(url: String, now: Long): Boolean {
+            val key = url.hashCode()
+            if (key == last && lastAt != Long.MIN_VALUE && now - lastAt in 0 until REPEAT_MS) return false
+            last = key
+            lastAt = now
+            return true
+        }
+
+        /**
+         * 브라우저로 돌려보낸 주소가 곧바로(RETURN_MS 안) 다시 앱으로 오면(브라우저가 또 넘김) false — 끝없이 오가지 않는다.
+         * 시간이 지난 기억은 지운다: 나중에 다시 하는 연결·로그인 복귀는 또 돌려보내고, 기억이 끝없이 쌓이지 않는다.
+         */
+        fun mayReturn(url: String, now: Long): Boolean {
+            returned.values.removeAll { now - it !in 0 until RETURN_MS }
+            val key = url.hashCode()
+            if (key in returned) return false
+            returned[key] = now
+            return true
+        }
+    }
+
+    /**
+     * 밖에서 받은 주소로 무엇을 열까. 맞는 주소(Place)는 그 자리. 맞지 않는 주소(Home)는 앱을 새로 켤 때만 첫 화면이고,
+     * 화면이 이미 떠 있으면 null(아무것도 열지 않는다) — 엉뚱한 주소 하나로 보던 화면·쓰던 글이 첫 화면으로 밀려나지 않는다.
+     */
+    fun linkTarget(link: Link, running: Boolean): String? = when {
+        link is Link.Place -> link.url
+        running -> null
+        else -> HOME
+    }
+    const val REPEAT_MS = 1_500L
+    /** 브라우저로 돌려보낸 같은 주소를 다시 돌려보내지 않는 시간. */
+    const val RETURN_MS = 10_000L
+    /** 로그인 전에 누른 주소를 기억하는 시간. */
+    const val LINK_WAIT_MS = 10 * 60_000L
 
     /** 웹 theme-color 값(#rgb, #rrggbb) → 불투명 ARGB. 그 밖의 값은 버린다. */
     fun parseColor(value: String?): Int? {
@@ -213,25 +339,31 @@ object ShellRules {
      */
     const val SHARE_TO_NOTE = "ShareToNote"
     const val SHARE_TO_TASK = "ShareToTask"
-    /** S62-22 APP-공유로뉴스보관: 네 번째 칸 'WORK ON+ 저장'(S68-35 옛 'News 보관', 같은 activity-alias 방식). 웹은 글에서 기사 주소만 골라 서버로 보낸다. */
-    const val SHARE_TO_NEWS = "ShareToNews"
-    /** S68-09 READ-읽을거리함: 다섯 번째 칸 'WORK ON+ 저장한 글'(S68-34 옛 'WORK ON+ 읽을 거리', 같은 activity-alias 방식). 웹은 글에서 주소 하나만 골라 읽을 거리에 넣는다. */
+    /** 저장 칸 하나 'WORK ON+ 저장한 글'(옛 'WORK ON+ 읽을 거리', 같은 activity-alias 방식). 웹은 글에서 주소 하나만 골라 저장한 글에 넣는다. 옛 'WORK ON+ 저장'(news)은 요청 4992로 없앴다. */
     const val SHARE_TO_READING = "ShareToReading"
-    val SHARE_TARGETS = setOf("basket", "note", "task", "news", "reading")
+    /** 요청 4992: 'WORK ON+ 저장한 글'은 ShareSaveActivity가 화면 없이 넣는다. 못 넣을 때(로그인 없음·주소 없음 등) 앱을 여는 내보내지 않은 이름. */
+    const val SHARE_TO_READING_OPEN = "ShareToReadingOpen"
+    val SHARE_TARGETS = setOf("basket", "note", "task", "reading")
 
     fun shareTarget(className: String?): String {
         val simple = className?.substringAfterLast('.') ?: return "basket"
         return when (simple) {
             SHARE_TO_NOTE -> "note"
             SHARE_TO_TASK -> "task"
-            SHARE_TO_NEWS -> "news"
-            SHARE_TO_READING -> "reading"
+            SHARE_TO_READING, SHARE_TO_READING_OPEN -> "reading"
             else -> "basket"
         }
     }
 
-    /** 공유를 받으면 여는 주소. 웹 basket-share.js가 번호를 읽고 다리로 목록을 묻는다. */
-    fun shareHome(id: String): String = HOME + "?view=basket&share=" + id
+    /**
+     * 공유를 받으면 여는 주소. 웹 basket-share.js가 번호를 읽고 다리로 목록을 묻는다.
+     * 첫 화면이 곧 넣는 곳이다: 저장한 글 → 저장한 글, 할 일 → 할 일, 노트·기본 공유 → 노트(웹 share-start.mjs SHARE_PLACES와 같은 표).
+     */
+    fun shareHome(id: String, target: String): String = HOME + when (target) {
+        "reading" -> "?view=reading"
+        "task" -> "?view=tasks"
+        else -> "?view=basket&pane=note"
+    } + "&share=" + id
 
     /**
      * 웹이 파일 내용을 받으려고 부르는 주소(https://<허용 호스트>/work/app/__share/<번호>/<순번>)인지.
@@ -253,11 +385,15 @@ object ShellRules {
         data class Get(val id: String?) : ShareMessage()
         data class Done(val id: String) : ShareMessage()
         object Back : ShareMessage()
+        object Failed : ShareMessage()
+        data class FailedDone(val key: String) : ShareMessage()
     }
 
     fun shareMessage(data: String?): ShareMessage? {
         if (data == null) return null
         if (data == "share:back") return ShareMessage.Back
+        if (data == "share:failed") return ShareMessage.Failed
+        if (data.startsWith("share:failed:done:")) return data.substring("share:failed:done:".length).takeIf(ShareSaveRules::isKey)?.let { ShareMessage.FailedDone(it) }
         if (data.startsWith("share:get:")) {
             val id = data.substring("share:get:".length)
             return if (id.isEmpty()) ShareMessage.Get(null) else if (isShareId(id)) ShareMessage.Get(id) else null

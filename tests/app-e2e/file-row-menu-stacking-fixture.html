@@ -9,7 +9,7 @@
 </div></div>
 <script type="module">
 const mk=(prefix,n)=>[...Array(n)].map((_,i)=>`가짜 자료 ${i+1}.pdf`);
-const items=`<button type="button">Drive에서 열기</button><button type="button">내려받기</button><button type="button">이름 바꾸기</button><button type="button">수정</button>`;
+const items=`<button type="button">Drive에서 열기</button><button type="button">다운로드</button><button type="button">이름 바꾸기</button><button type="button">수정</button>`;
 document.querySelector('#wdDocBody').innerHTML=mk('wd',4).map((t,i)=>`<div class="wd-doc-row" data-wd-doc="d${i}" data-fr-row><a class="wd-doc-main" href="#" onclick="return false"><b>${t}</b><small>교섭자료 2026-10-0${i+1}</small></a><details class="wd-doc-more"><summary class="icon-btn" aria-label="자료 관리: ${t}"><span class="more-dots" aria-hidden="true">⋯</span></summary><div class="wd-doc-panel" role="group" aria-label="자료 관리">${items}</div></details></div>`).join('');
 document.querySelector('#ps3DocBody').innerHTML=mk('ps3',4).map((t,i)=>`<div class="ps3-line ps3-doc-row" data-fr-row><a class="ps3-line-main" href="#" onclick="return false"><b>${t}</b><small>교섭자료 2026-10-0${i+1}</small></a><details class="ps3-more ps3-line-more"><summary class="icon-btn" aria-label="자료 관리: ${t}"><span class="more-dots" aria-hidden="true">⋯</span></summary><div class="ps3-more-panel" role="group" aria-label="자료 관리">${items}</div></details></div>`).join('');
 </script></body></html>

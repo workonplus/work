@@ -1,5 +1,5 @@
 const SB='https://xmlkxfjeagycwttklxjw.supabase.co';
-// 로그인 세션 저장은 runtime-client.js(KPTURuntime.session) 한 곳이 맡는다. 로그인 화면·loader-v2 모두 runtime을 먼저 불러온다.
+// 로그인 세션 저장과 로그인에서 돌아온 값 처리는 runtime-client.js 한 곳이 맡는다. 로그인 화면·loader-v2 모두 runtime을 먼저 불러온다.
 
 function decodeJwt(token){
   try{
@@ -8,36 +8,6 @@ function decodeJwt(token){
     return JSON.parse(json);
   }catch{return null}
 }
-
-function parseOAuthHash(){
-  if(!location.hash || !location.hash.includes('access_token=')) return false;
-  const p=new URLSearchParams(location.hash.slice(1));
-  const access_token=p.get('access_token');
-  const refresh_token=p.get('refresh_token');
-  if(!access_token || !refresh_token) return false;
-  const expires_in=Number(p.get('expires_in')||3600);
-  const payload=decodeJwt(access_token)||{};
-  const session={
-    access_token,
-    refresh_token,
-    expires_in,
-    expires_at:Math.floor(Date.now()/1000)+expires_in,
-    token_type:p.get('token_type')||'bearer',
-    user:{
-      id:payload.sub,
-      email:payload.email,
-      role:payload.role||'authenticated',
-      aud:payload.aud||'authenticated',
-      app_metadata:payload.app_metadata||{},
-      user_metadata:payload.user_metadata||{}
-    }
-  };
-  window.KPTURuntime.session.write(session);
-  history.replaceState({},'',location.pathname+location.search);
-  return true;
-}
-
-parseOAuthHash();
 
 const rawFetch=window.fetch.bind(window);
 window.fetch=async function(input,init){

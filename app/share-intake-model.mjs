@@ -70,7 +70,7 @@ export function skippedText(skipped = {}) {
 export const sizeText = size => size >= 1048576 ? `${(size / 1048576).toFixed(1)}MB` : size >= 1024 ? `${(size / 1024).toFixed(1)}KB` : `${size}B`;
 
 // S62-22 APP-공유로뉴스보관: 공유된 글(본문 먼저, 그다음 제목)에서 기사 주소(http·https) 하나. 없으면 ''.
-// 브라우저 [공유]는 보통 '제목\n주소' 또는 주소 하나를 넘긴다. 끝에 붙은 문장부호·닫는 괄호는 뗀다. 서버(news-feed save_url)가 다시 검사한다.
+// 브라우저 [공유]는 보통 '제목\n주소' 또는 주소 하나를 넘긴다. 끝에 붙은 문장부호·닫는 괄호는 뗀다. 서버(note-import)가 다시 검사한다.
 export const SHARE_URL_MAX = 2000;
 export function shareArticleUrl({subject = '', text = ''} = {}) {
   for (const src of [text, subject]) {
@@ -115,4 +115,29 @@ export function shareArticleTitle({subject = '', text = ''} = {}) {
     if (l) return [...l].slice(0, SHARE_TITLE_SEND_MAX).join('');
   }
   return '';
+}
+
+// SHARE-저장하나(요청 4992): 공유 창 '저장' 칸을 없애며 그 칸의 서버 길(news-feed save_url)이 하던 다듬기 둘을 '저장한 글' 길로 옮겼다.
+// 1) 같은 기사를 다른 앱에서 다시 공유해도 한 줄이게: 추적 값(utm_* 등)과 조각(#…)을 뗀다. 떼는 이름은 서버 _shared/news-url.ts TRACKING과 같다(시험이 맞춰 본다).
+//    조각이 화면 자리를 뜻하는 주소(#/…·#!…)만 그대로 둔다. 남는 물음표 뒤 글자는 바꾸지 않는다.
+// 폰 앱(ShareUrlRules.kt)도 같은 규칙이고, 시험 자료 하나(tests/fixtures/share-url-cases.tsv)를 두 쪽 시험이 함께 읽는다.
+const TRACKING = /^(utm_[a-z]+|fbclid|gclid|dclid|msclkid|igshid|mc_cid|mc_eid|ref|ref_src|cmpid|from)$/i;
+export function cleanShareUrl(raw) {
+  let href = '';
+  try { href = new URL(String(raw ?? '')).href; } catch { return ''; }
+  const cut = href.indexOf('#'), hash = cut < 0 ? '' : href.slice(cut), base = cut < 0 ? href : href.slice(0, cut);
+  const q = base.indexOf('?');
+  const query = q < 0 ? '' : base.slice(q + 1).split('&').filter(part => part && !TRACKING.test(part.split('=')[0])).join('&');
+  return (q < 0 ? base : base.slice(0, q)) + (query ? '?' + query : '') + (/^#[/!]/.test(hash) ? hash : '');
+}
+// 2) 포털이 공유 제목에 붙이는 머리·꼬리('[네이버 뉴스]'·' : 네이버 뉴스')를 뗀다. 떼고 남는 글이 없으면 그대로.
+const PORTAL = '(?:네이버\\s*(?:뉴스|연예|엔터|스포츠)?|naver(?:\\s*(?:news|entertain|sports))?|다음\\s*(?:뉴스|연예|스포츠)?|daum(?:\\s*news)?|네이트\\s*(?:뉴스)?|nate(?:\\s*news)?|msn|google\\s*news|구글\\s*뉴스)';
+const PORTAL_TAIL = new RegExp(`\\s*[:|\\-–—]\\s*${PORTAL}\\s*$`, 'i'), PORTAL_HEAD = new RegExp(`^\\s*[\\[(【]\\s*${PORTAL}\\s*[\\])】]\\s*`, 'i');
+export const cleanShareTitle = title => { const t = String(title ?? '').trim(); return t.replace(PORTAL_HEAD, '').replace(PORTAL_TAIL, '').trim() || t; };
+
+/** 폰 앱이 뒤에서 넣다 끝내 못 넣은 글 목록('share:failed:' 뒤, 요청 4992). 모양이 틀린 줄은 버린다. 주소 확인은 넣을 때 한 번 더 한다. */
+export function parseFailedShares(text) {
+  let rows; try { rows = JSON.parse(text); } catch { return []; }
+  return (Array.isArray(rows) ? rows : []).filter(r => /^[0-9a-f]{32}$/.test(r?.key || '') && typeof r.url === 'string' && /^https?:\/\//.test(r.url) && r.url.length <= 2000)
+    .slice(0, 50).map(r => ({key: r.key, url: r.url, title: typeof r.title === 'string' ? r.title.slice(0, 300) : ''}));
 }

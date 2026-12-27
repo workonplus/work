@@ -23,7 +23,7 @@ export const TODO = {
   'app/meeting-name-panel.js': 2,
   'app/quick-links.js': 2,
   'app/weekly-own-form-edit.js': 2,
-  'app/project-system-v3.js': 8,
+  'app/project-system-v3.js': 4,
   'app/photos.js': 4,
 };
 const SKIP_DIR = /(^|\/)(node_modules|vendor|rhwp-[\d.]+|release-notes)(\/|$)/;

@@ -43,13 +43,13 @@ async function begin(page, width = 1440) {
   await openFiles(page, width);
   return { errors, server, lib };
 }
-const mediaCalls = (server, id) => server.calls.filter(c => c.what === 'edge' && c.action === 'media' && c.body.id === id);
-// 원본 바이트 받기(cloud-files media)를 붙잡거나 실패시키는 문(나중에 붙인 길이 먼저 본다). hold = 풀어 줄 때까지 응답을 미룸, failOnce = 그 id의 첫 받기만 실패.
+const mediaCalls = (server, id) => server.calls.filter(c => c.what === 'edge' && c.action === 'media-url' && c.body.id === id);
+// 원본 받을 주소(cloud-files media-url)를 붙잡거나 실패시키는 문(나중에 붙인 길이 먼저 본다). hold = 풀어 줄 때까지 응답을 미룸, failOnce = 그 id의 첫 받기만 실패.
 async function mediaGate(page) {
   const gate = { seen: [], release: () => {}, held: null, failOnce: new Set() };
   await page.route(SB + '/functions/v1/cloud-files', async route => {
     const body = route.request().postDataJSON?.() || {};
-    if (body.action !== 'media') return route.fallback();
+    if (body.action !== 'media-url') return route.fallback();
     gate.seen.push(body.id);
     if (gate.held) await gate.held;
     if (gate.failOnce.delete(body.id)) return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'cloud_throttled' }) });

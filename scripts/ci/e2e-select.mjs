@@ -91,10 +91,28 @@ export const SCREEN_SPECS = [
   [/^app\/photos?[^/]*\.(m?js|css)$/, ['standard-interactions.spec.mjs']],
   [/^app\/brief-[^/]+\.(m?js|css)$/, ['standard-interactions.spec.mjs']], // 브리핑 룸
   [/^app\/reading[^/]*\.(m?js|css)$/, ['standard-interactions.spec.mjs']], // 저장한 글
-  [/^app\/(life|note-wardrobe|wardrobe)[^/]*\.(m?js|css)$/, ['life-tab.spec.mjs', 'life-wardrobe.spec.mjs', 'life-wardrobe-sheet.spec.mjs', 'life-wardrobe-outfit.spec.mjs', 'life-plants.spec.mjs']], // LIFE-L1·L2·L3: [생활] 화면 틀·습관·옷장·식물 칸
+  [/^app\/(life|note-wardrobe|wardrobe|weather)[^/]*\.(m?js|css)$/, ['life-tab.spec.mjs', 'life-wardrobe.spec.mjs', 'life-wardrobe-sheet.spec.mjs', 'life-wardrobe-outfit.spec.mjs', 'life-wardrobe-weather.spec.mjs', 'life-wardrobe-worn.spec.mjs', 'life-plants.spec.mjs', 'life-plants-photo-day.spec.mjs']], // LIFE-L1·L2·L3: [생활] 화면 틀·습관·옷장·식물 칸
+  [/^app\/(life-plants|life-past)[^/]*\.(m?js|css)$|^app\/life\.css$/, ['life-plants-past.spec.mjs']], // PLANTPAST: 식물 › 지난 식물
+  [/^app\/(life-plants|note-boards?-)[^/]*\.(m?js|css)$|^app\/life\.css$/, ['life-plants-map.spec.mjs']], // 식물 › 장소 그림(노트 보드 표·계산을 같이 씀, 요청 4187)
+  [/^app\/(life-wardrobe|life-past|note-wardrobe|wardrobe)[^/]*\.(m?js|css)$|^app\/life\.css$/, ['life-wardrobe-past.spec.mjs']], // 옷장 › 지난 옷(요청 4851번)
+  [/^app\/(life-wardrobe|wardrobe-sheet|photo-thumbs|diary-data)[^/]*\.(m?js|css)$/, ['life-wardrobe-photo-sync.spec.mjs']], // 옷장 › 드라이브에서 바뀐 사진(요청 4857번)
+  [/^app\/(life-wardrobe|wardrobe)[^/]*\.(m?js|css)$|^app\/life\.css$/, ['life-wardrobe-tuck.spec.mjs']], // 옷장 › 입은 모습의 안의 옷·넣어 입기(요청 4862번)
+  [/^app\/life-wardrobe[^/]*\.(m?js|css)$/, ['life-wardrobe-first.spec.mjs']], // 옷장 › 첫 칸은 [코디], 주소·뒤로가기·받는 그림
+  [/^app\/(life-wardrobe|wardrobe)[^/]*\.(m?js|css)$|^app\/life\.css$/, ['life-wardrobe-style.spec.mjs']], // 옷장 › 스타일(요청 4185번)
+  [/^app\/(life-wardrobe|wardrobe|note-wardrobe)[^/]*\.(m?js|css)$|^app\/life\.css$/, ['life-wardrobe-tee.spec.mjs', 'life-wardrobe-layers.spec.mjs', 'life-wardrobe-rest.spec.mjs']], // 옷장 › 기본 무지티·겹쳐 입기·나머지(12/26)
+  [/^app\/(life-wardrobe|wardrobe|note-wardrobe|repeat-model)[^/]*\.(m?js|css)$|^app\/life\.css$/, ['life-wardrobe-shot.spec.mjs']], // 옷장 › 입은 옷 사진 기록과 달력(요청 5186번)
+  [/^app\/(life-wardrobe|wardrobe|note-wardrobe|home-day-(fill|photos-model)|photo-twin-words)[^/]*\.(m?js|css)$|^app\/life\.css$/, ['life-wardrobe-looks.spec.mjs', 'life-wardrobe-color.spec.mjs']], // 옷장 › 그날 사진·데일리룩 추천·색(요청 5215번)
+  [/^app\/(life-plant|photo-plant)[^/]*\.(m?js|css)$/, ['life-plant-asks.spec.mjs']], // PLANTFIND ②: 식물 상세 '이 식물 같은 사진'
+  [/^app\/(life|note-wardrobe|wardrobe|weather)[^/]*\.(m?js|css)$/, ['life-tab.spec.mjs', 'life-wardrobe.spec.mjs', 'life-wardrobe-sheet.spec.mjs', 'life-wardrobe-outfit.spec.mjs', 'life-wardrobe-weather.spec.mjs', 'life-wardrobe-worn.spec.mjs', 'life-plants.spec.mjs', 'life-plants-photo-day.spec.mjs', 'life-plants-pieces.spec.mjs']], // LIFE-L1·L2·L3: [생활] 화면 틀·습관·옷장·식물 칸
+  [/^app\/(life|note-wardrobe|wardrobe|weather)[^/]*\.(m?js|css)$/, ['life-tab.spec.mjs', 'life-wardrobe.spec.mjs', 'life-wardrobe-sheet.spec.mjs', 'life-wardrobe-outfit.spec.mjs', 'life-wardrobe-names.spec.mjs', 'life-wardrobe-lay.spec.mjs', 'life-wardrobe-weather.spec.mjs', 'life-wardrobe-worn.spec.mjs', 'life-plants.spec.mjs', 'life-plants-photo-day.spec.mjs']], // LIFE-L1·L2·L3: [생활] 화면 틀·습관·옷장·식물 칸
   [/^app\/(outside-statements|news-clipping)[^/]*\.(m?js|css)$/, ['standard-interactions.spec.mjs']], // 읽을 거리
   [/^app\/recs[^/]*\.(m?js|css)$/, ['reading-recommend.spec.mjs']], // 읽기 › 추천(READ-추천 ③)
   [/^app\/google-tasks[^/]*\.(m?js|css)$/, ['standard-interactions.spec.mjs']], // 할 일
+  // 나가는 데이터(요청 #4954): 목록을 통째로 읽는 파일을 고치면 받는 양을 다시 잰다(docs/design/egress-budget.md).
+  [/^app\/(report-list-read|basket-data|note-folders-data|library-folder-data|view-first-reads|list-sync|diary-onedrive)\.m?js$/, ['egress-budget.spec.mjs']],
+  [/^app\/(report-list-read|list-sync|team|library-upload|project-catalog)\.m?js$/, ['list-docs-meetings.spec.mjs', 'list-meetings-back.spec.mjs']],
+  [/^app\/(basket-data|list-sync|inbox-count|journal-data)\.m?js$/, ['home-request-count.spec.mjs']],
+  [/^app\/(basket-data|basket-notes|list-sync|note-pick|note-links|note-title-text|note-bodies|view-first-reads)\.m?js$/, ['list-notes.spec.mjs', 'list-notes-late.spec.mjs', 'list-notes-pick.spec.mjs']],
   // RULE-한번에그리기: 화면을 열 때 머리 줄 구성이 한 번에 최종 모양인지(공통 시험 화면 표). 표에 화면을 더하면 그 화면 파일도 여기에.
   [/^app\/(team|files|report-filter-chip)[^/]*\.(m?js|css)$/, ['screen-open-once.spec.mjs']],
   // DESIGN-검증하네스 ③(S73-04): 화면 CSS를 고치면 주요 화면 기준 사진도 함께(공용 CSS는 위 FULL_PATTERNS로 이미 전체).
@@ -111,7 +129,22 @@ export const SPEC_WEIGHT = new Map([['width-layout.spec.mjs', 48]]);
 export const SCREEN_VIEWS = new Map([
   ['standard-interactions.spec.mjs', ['basket', 'library', 'files', 'photos', 'brief', 'reading', 'outside', 'tasks']],
   ['life-tab.spec.mjs', ['habits', 'wardrobe', 'plants']],
+  ['mind-tab.spec.mjs', ['mind']],
+  ['mind-remind.spec.mjs', ['mind']],
+  ['mind-edit.spec.mjs', ['mind']],
+  ['mind-diary.spec.mjs', ['mind', 'diary']],
+  ['occasion-tab.spec.mjs', ['occasions']],
+  ['occasion-edit.spec.mjs', ['occasions']],
+  ['occasion-sort.spec.mjs', ['occasions']],
+  ['occasion-many.spec.mjs', ['occasions']],
+  ['life-plants-past.spec.mjs', ['plants']],
+  ['life-plants-map.spec.mjs', ['plants']],
+  ['life-wardrobe-past.spec.mjs', ['wardrobe']],
   ['life-plants.spec.mjs', ['plants']],
+  ['life-plants-photo-day.spec.mjs', ['plants']],
+  ['life-plant-asks.spec.mjs', ['plants']],
+  ['life-plants-pieces.spec.mjs', ['plants']],
+  ['goal-tab.spec.mjs', ['goals']], // GOALS-TAB: 생활 › 준비(모양 파일 goals.css·life.css를 고쳐도 돈다)
 ]);
 // app/view-loader.js의 routeStyles 표에서 화면 이름 → 그 화면 모양 파일들.
 export function routeStylesOf(text = '') {

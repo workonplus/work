@@ -22,7 +22,8 @@
 //        [그 보고에 잇기](join_start + 그 전사 작업 id). 안 고르면 지금처럼 그 회의 [수정] 창에 넣고 저장은 사람이.
 //   (라) [회의] 입력 창의 전사 글 물음은 S61-24(REC-요약단추삭제)에서 화면과 함께 뺐다.
 // 글 내용은 서버로 다시 보내지 않고(잇기는 id만), 기기에 저장하지 않는다. 바깥 행동(할 일·일정·공유·삭제)을 저절로 하지 않는다(3-6절).
-import {askChoice,askConfirm,notify} from './small-notice.js';
+import {askConfirm,notify} from './small-notice.js';
+import {askChoice} from './ask-pick.js';
 import {putNotice,removeNotice} from './notice-bar.js';
 import {joinFailText,joinCanRetry,joinErrorCode,joinUnknown,undoFailText} from './meeting-server-job.mjs';
 import {atMs,seoulDayKey,whenText,mergeCandidates,pickRows,lineState,progressText,doneText,stopText,labelWhen,reportName,undoChoice,UNDO_LABEL,candidateItems,hasJoinMark,isMeetingReport,watchJoin} from './meeting-join-model.mjs';
@@ -38,6 +39,8 @@ const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 if(!document.querySelector('link[data-rec-join-style]')){const l=document.createElement('link');l.rel='stylesheet';l.href='./meeting-join.css';l.dataset.recJoinStyle='1';document.head.appendChild(l)}
 
 const rt=()=>window.KPTURuntime;
+// 이용자 기능 줄이기(이슈 5071): 합치기는 AI가 다시 요약하는 일이라 AI가 꺼진 계정에는 메뉴 줄을 그리지 않는다(되돌리기는 그대로).
+let aiIsOn=()=>true;import('./ai-on.mjs').then(m=>{aiIsOn=m.aiOn}).catch(()=>{});
 const ws=()=>rt()?.context?.read?.()?.workspace?.id||'';
 const enc=encodeURIComponent;
 const call=(action,body,extra={})=>rt().api(`${FN}?action=${action}`,{method:'POST',body,singleFlight:false,...extra});
@@ -242,7 +245,7 @@ function probe(){
 }
 // 메뉴에 [다른 보고에 합치기]를 그릴까: 서버가 잇기를 알고 [회의] 칸 보고일 때만(설계 3-3 — 모르면 그리지 않음).
 function canMerge(m){
-  if(!m?.id||!UUID.test(String(m.id))||m.deleted_at||!isMeetingReport(m))return false;
+  if(!m?.id||!UUID.test(String(m.id))||m.deleted_at||!isMeetingReport(m)||!aiIsOn())return false;
   if(known===null)probe();
   return known===true;
 }

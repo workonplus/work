@@ -4,41 +4,9 @@
 //   (여는 괄호가 주소 안에 있으면 닫는 괄호는 주소에 남긴다).
 // - bookmarkLine(line): 줄 전체가 주소 하나면 그 주소(북마크 줄로 그린다), 아니면 ''.
 // - linkHost(url): 보이는 도메인('www.' 뺌). http·https가 아니거나 읽을 수 없으면 ''.
-const URL_RE = /https?:\/\/[^\s<>"'`]+/gi;
-const TRAIL = /[.,;:!?'"’”」』>\]}]+$/;
-
-export function linkHost(url) {
-  try {
-    const u = new URL(String(url ?? ''));
-    if (u.protocol !== 'http:' && u.protocol !== 'https:') return '';
-    return u.hostname.replace(/^www\./i, '');
-  } catch { return ''; }
-}
-
-function trimUrl(raw) {
-  let url = raw;
-  for (;;) {
-    const next = url.replace(TRAIL, '');
-    const closes = (next.match(/\)/g) || []).length, opens = (next.match(/\(/g) || []).length;
-    const cut = next.endsWith(')') && closes > opens ? next.slice(0, -1) : next;
-    if (cut === url) return url;
-    url = cut;
-  }
-}
-
-export function recordLinkParts(line) {
-  const text = String(line ?? ''), parts = [];
-  let at = 0;
-  for (const m of text.matchAll(URL_RE)) {
-    const url = trimUrl(m[0]);
-    if (!linkHost(url)) continue;
-    if (m.index > at) parts.push({text: text.slice(at, m.index)});
-    parts.push({url});
-    at = m.index + url.length;
-  }
-  if (at < text.length) parts.push({text: text.slice(at)});
-  return parts;
-}
+// 주소를 가려내는 함수는 video-embed.mjs에 있다(공유 페이지가 받는 파일 안, 요청 4944).
+import {linkHost, recordLinkParts} from './video-embed.mjs';
+export {linkHost, recordLinkParts};
 
 export function bookmarkLine(line) {
   const parts = recordLinkParts(String(line ?? '').trim());

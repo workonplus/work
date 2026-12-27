@@ -4,8 +4,9 @@
 
 import {orgKind} from './org-name-match.mjs';
 
-export const KINDS = Object.freeze([['wage', '임협'], ['collective', '단협'], ['supplement', '보충협약'], ['subcontract', '원하청']]);
-export const KIND_TITLE = Object.freeze({wage: '임금교섭', collective: '단체교섭', supplement: '보충교섭', subcontract: '원하청교섭'});
+// AGREEMENT ①(20261226170000): '별도 합의'(교섭 없이 맺은 합의서가 놓일 자리)를 더했다 — DB 구분 검사와 같은 값.
+export const KINDS = Object.freeze([['wage', '임협'], ['collective', '단협'], ['supplement', '보충협약'], ['subcontract', '원하청'], ['separate', '별도 합의']]);
+export const KIND_TITLE = Object.freeze({wage: '임금교섭', collective: '단체교섭', supplement: '보충교섭', subcontract: '원하청교섭', separate: '별도 합의'});
 export const STATUSES = Object.freeze([['preparing', '준비중'], ['bargaining', '교섭진행중'], ['tentative', '잠정합의'], ['concluded', '체결']]);
 export const METHODS = Object.freeze([['assembly', '총회'], ['electronic', '전자투표'], ['delegates', '대의원대회']]);
 export const RESULTS = Object.freeze([['passed', '가결'], ['failed', '부결']]);

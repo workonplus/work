@@ -24,6 +24,43 @@ export function safeClaudeRedirect(raw) {
   } catch { return ''; }
 }
 
+// TGBOT(설계 docs/design/tg-bot-commands.md 4절, tg-bot-build.md 1절): 텔레그램 봇 연결도 같은 동의 화면을 쓴다.
+// 봇 연결은 연결 표(app_mcp_clients)의 kind 'bot' 줄이다. 화면은 그 줄의 client_id·redirect_uri와 글자 하나까지 같을 때만 봇 연결로 받는다.
+// 줄은 SQL로만 생기고(화면·API로 못 넣음) 주인 읽기 정책으로 읽으므로, 여기서 비교하는 값은 내 작업공간에 등록된 값뿐이다.
+export const BOT_KIND = 'bot';
+const plainHttps = raw => {
+  if (typeof raw !== 'string' || !raw || /[\s\u0000-\u001f]/.test(raw)) return null;
+  try {
+    const u = new URL(raw);
+    return u.protocol === 'https:' && !u.username && !u.password && !u.hash && u.href === raw ? u : null;
+  } catch { return null; }
+};
+/** 연결 표 줄 → 동의 화면이 믿을 봇 연결 목록. 모양이 틀린 줄(다른 종류·https 아님·# 뒤가 있는 주소)은 뺀다. */
+export function botClients(rows) {
+  return (Array.isArray(rows) ? rows : []).filter(r => r && typeof r === 'object' && r.kind === BOT_KIND
+    && typeof r.client_id === 'string' && r.client_id && plainHttps(r.redirect_uri))
+    .map(r => ({clientId: r.client_id, name: String(r.name || '').slice(0, 40), redirectUri: r.redirect_uri}));
+}
+/** 동의 요청이 등록된 봇 연결이면 그 줄, 아니면 null. client_id가 정확히 같을 때만(이름·주소로 짐작하지 않는다). */
+export const botClientFor = (details, bots) => (details?.kind === 'ask' && details.clientId
+  ? (Array.isArray(bots) ? bots : []).find(b => b.clientId === details.clientId) || null : null);
+/** Auth가 준 되돌아갈 주소가 등록된 봇 주소(같은 곳·같은 길, 등록된 물음표 값도 그대로, 뒤에 code·state가 더 붙음)일 때만 그대로. 아니면 ''. */
+export function safeBotRedirect(raw, bots) {
+  if (typeof raw !== 'string' || !raw) return '';
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== 'https:' || u.username || u.password) return '';
+    for (const b of Array.isArray(bots) ? bots : []) {
+      const reg = plainHttps(b?.redirectUri);
+      if (reg && u.origin === reg.origin && u.pathname === reg.pathname
+        && [...reg.searchParams].every(([k, v]) => u.searchParams.getAll(k).length === 1 && u.searchParams.get(k) === v)) return u.href;
+    }
+    return '';
+  } catch { return ''; }
+}
+/** 되돌아갈 주소 한 곳 판정: claude.ai이거나 등록된 봇 주소. */
+export const safeConsentRedirect = (raw, bots) => safeClaudeRedirect(raw) || safeBotRedirect(raw, bots);
+
 /** 열쇠 몸통 읽기(서명 검사는 Auth 몫). 동의 화면은 일반 로그인 열쇠로만 연다 — 위임 열쇠(client_id 있음)면 거절. */
 export function tokenClaims(token) {
   try {
@@ -42,16 +79,23 @@ export const isDelegatedToken = token => {
 // TG-수집함찾기 ⑥(docs/design/telegram-archive-search.md 6절, 요청 #3657): 텔레그램 수집함은 운영자 기능 telegram이 있는 계정에만
 // 스위치를 그린다(feature). 칸(area_telegram, 기본 켬)은 모든 설정 행에 있고, 기능이 없으면 DB 문지기가 어차피 막는다.
 export const AREAS = Object.freeze([
-  {key: 'diary', label: '하루 기록', desc: '그날 쓴 글·업무일지 줄·사진 이름'},
+  {key: 'diary', label: '일기', desc: '그날 쓴 글·업무일지 줄·사진 이름'},
   {key: 'calls', label: '통화', desc: '요약·전사'},
   {key: 'recordings', label: '녹음', desc: '회의록 전문·회의 결과'},
   {key: 'basket', label: '잊지 말기 원문', desc: '글·첨부 이름'},
   {key: 'family', label: '가족 방', desc: '잊지 말기 줄·가족 노트'},
   {key: 'telegram', label: '텔레그램 수집함', desc: '단체방 메시지·첨부 이름', feature: 'telegram'},
 ]);
-/** 이 계정에 그릴 영역 줄(features: 서버 허용 표의 기능 이름 목록). 기능이 필요한 영역은 그 기능이 있을 때만. */
-export const shownAreas = features => AREAS.filter(a => !a.feature || (Array.isArray(features) && features.includes(a.feature)));
+// 저장한 글(요청 #4994, 설계 18절): Claude 연결 칸의 일곱째 영역. 칸 area_reading은 DB 20261228100000이 더한다. 화면이 DB보다 먼저 나가도 연결 칸 전체가
+// 사라지지 않게, 늦게 생기는 칸(late)은 설정 행에 그 칸이 있을 때만 줄을 그린다(화면은 그 칸을 뺀 모양으로 한 번 더 읽는다 — mcp-read-settings.js).
+// AREAS·AREA_COLUMNS(여섯)는 그대로 둔다: 텔레그램 봇 설정(tg-bot-settings.js)이 연결 표에서 이 칸들을 읽으므로, 늦게 생기는 칸을 거기에 섞으면
+// DB 적용 전에 봇 설정의 '읽을 영역'이 통째로 사라진다. 봇은 저장한 글 도구를 부르지 않아 그 화면에는 이 줄이 없다.
+export const READ_AREAS = Object.freeze([...AREAS, Object.freeze({key: 'reading', label: '저장한 글', desc: '받아 둔 본문·내 밑줄·메모', late: true})]);
+/** 이 계정에 그릴 영역 줄(features: 서버 허용 표의 기능 이름 목록, has: Claude 연결 설정 행에 있는 영역 칸 — 주면 늦게 생기는 칸까지 본다). 기능이 필요한 영역은 그 기능이 있을 때만. */
+export const shownAreas = (features, has = null) => (has ? READ_AREAS : AREAS).filter(a => (!a.feature || (Array.isArray(features) && features.includes(a.feature)))
+  && (!a.late || has[a.key] === true));
 export const AREA_COLUMNS = AREAS.map(a => `area_${a.key}`);
+export const READ_AREA_COLUMNS = READ_AREAS.map(a => `area_${a.key}`);
 const areaOn = (row, key) => key === 'family' ? row[`area_${key}`] === true : row[`area_${key}`] !== false;
 
 // 내 프로필 칸에서 쓰는 설정 행. 행이 없으면(운영자 작업공간 말고는 SQL로 넣지 않음, 설계 7.6) 칸을 보이지 않는다.
@@ -63,14 +107,15 @@ export function settingsState(rows) {
     enabled: row.enabled === true,
     revokedBefore: row.revoked_before || null,
     allowedClientId: typeof row.allowed_client_id === 'string' ? row.allowed_client_id : null,
-    areas: Object.fromEntries(AREAS.map(a => [a.key, areaOn(row, a.key)])),
+    areas: Object.fromEntries(READ_AREAS.map(a => [a.key, areaOn(row, a.key)])),
+    has: Object.fromEntries(READ_AREAS.map(a => [a.key, typeof row[`area_${a.key}`] === 'boolean'])),
   };
 }
 
 /** 동의 요청 정보(GET 응답) 정리. 이미 허락한 연결이면 Auth가 redirect_url만 준다. */
-export function readDetails(data) {
+export function readDetails(data, bots) {
   if (!data || typeof data !== 'object') return {kind: 'bad'};
-  if (typeof data.authorization_id !== 'string' && typeof data.redirect_url === 'string') return {kind: 'redirect', url: safeClaudeRedirect(data.redirect_url)};
+  if (typeof data.authorization_id !== 'string' && typeof data.redirect_url === 'string') return {kind: 'redirect', url: safeConsentRedirect(data.redirect_url, bots)};
   const client = data.client && typeof data.client === 'object' ? data.client : {};
   return {
     kind: 'ask',
@@ -91,12 +136,17 @@ export const REFUSE = Object.freeze({
   not_ready: '이 계정은 Claude 연결을 쓰지 않아요.',
   client: '등록된 Claude 연결이 아니에요. 허락하지 마세요.',
   redirect: '되돌아갈 곳이 claude.ai가 아니에요. 허락하지 마세요.',
+  bot_redirect: '되돌아갈 곳이 등록된 텔레그램 봇 주소가 아니에요. 허락하지 마세요.',
   failed: '연결 요청을 읽지 못했어요. claude.ai에서 다시 연결해 주세요.',
 });
 
-export function consentRefusal({details, owner, settings}) {
+export function consentRefusal({details, owner, settings, bots}) {
   if (!details || details.kind !== 'ask') return 'bad_request';
   if (!owner) return 'not_owner';
+  // 등록된 봇 연결(client_id 정확히 같음): 되돌아갈 곳도 등록된 주소와 정확히 같아야 한다. 봇은 Claude 설정 행이 없어도 된다(연결 줄이 따로).
+  const bot = botClientFor(details, bots);
+  if (bot) return details.redirectUri === bot.redirectUri ? '' : 'bot_redirect';
+  // 그 밖은 모두 Claude 검사 그대로(봇 주소로 돌아가려는 다른 클라이언트도 여기서 거절된다).
   if (!settings) return 'not_ready';
   if (details.redirectUri !== CLAUDE_CALLBACK) return 'redirect';
   if (settings.allowedClientId) { if (details.clientId !== settings.allowedClientId) return 'client'; }
@@ -108,18 +158,21 @@ export function consentRefusal({details, owner, settings}) {
 export const TOOL_LABELS = Object.freeze({
   web2_org_status: word('조직 현황'), web2_business_reports: word('사업 보고'), web2_project_status: '프로젝트 현황',
   ledger_search: '원장 검색', ledger_get: '원장 한 건', web2_notes_search: '노트 검색', google_where: '할 일·일정 찾는 길',
-  web2_day_list: '하루 기록 목록', web2_day_get: '하루 기록', web2_calls_list: '통화 목록', web2_call_get: '통화 한 건',
+  web2_day_list: '일기 목록', web2_day_get: '일기', web2_calls_list: '통화 목록', web2_call_get: '통화 한 건',
   web2_recordings_list: '녹음 목록', web2_recording_get: '녹음 한 건', web2_basket_search: '잊지 말기 검색', web2_basket_get: '잊지 말기 한 건',
   web2_family_list: '가족 방 목록', web2_family_get: '가족 노트',
   web2_tg_search: '텔레그램 수집함 찾기', web2_tg_get: '텔레그램 메시지 앞뒤',
+  web2_bargaining_cases: '교섭 건 찾기', web2_bargaining_case_get: '교섭 건 한 건',
+  reading_list: '저장한 글 목록', reading_get: '저장한 글 한 건',
+  web2_agreement_outline: '합의서 목록', web2_agreement_clauses_find: '합의서 조항 찾기', web2_agreement_clause_get: '합의서 조항 전문',
 });
 export const STATUS_LABELS = Object.freeze({ok: '읽음', limited: '잠깐 멈춤', denied: '막음', error: '오류'});
 // MCP-Claude쓰기(설계 docs/design/mcp-claude-write.md 5.2): 최근 Claude가 수정한 것 한 줄(종류·동작·글자 수만, 내용은 기록에 없다).
 export const WRITE_KIND_LABELS = Object.freeze({note: '노트', update: '잊지 말기', work: '업무일지', org_record: word('담당조직 기록'), business_record: '사업 기록',
-  ledger: '원장', call: '통화', family_line: '가족 줄'});
+  ledger: '원장', call: '통화', family_line: '가족 줄', cloth: '옷'});
 export const WRITE_ACTION_LABELS = Object.freeze({create: '새로 씀', edit: '수정', trash: '휴지통으로', append: '한 줄 더함', attach: '파일 첨부', supersede: '대체'});
-// MCX 열기(설계 13절): 원장·통화·가족 줄 줄의 되돌리기는 app_mcp_write_undo_ext(화면 전용)로 간다.
-export const EXT_UNDO_KINDS = Object.freeze(['ledger', 'call', 'family_line']);
+// MCX 열기(설계 13절)·옷장 관리법(14절): 원장·통화·가족 줄·옷 줄의 되돌리기는 app_mcp_write_undo_ext(화면 전용)로 간다.
+export const EXT_UNDO_KINDS = Object.freeze(['ledger', 'call', 'family_line', 'cloth']);
 export const isExtRow = r => EXT_UNDO_KINDS.includes(r?.kind);
 export const writeLabel = r => `${WRITE_KIND_LABELS[r?.kind] || '기록'} ${WRITE_ACTION_LABELS[r?.action] || ''}`.trim();
 // ③ 첨부 줄(설계 11.6): 파일 수·크기만(이름은 기록에 없다). 붙이지 못한 시도는 '첨부 못 함'.

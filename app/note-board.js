@@ -1108,7 +1108,7 @@ export function mountNoteBoard(box, {esc, cardText, onMenu = () => {}, onCardLab
     if (!asked) return false;
     const onlyCards = cards.length === n, label = onlyCards ? `보드에서 빼기 ${n}개` : `보드에서 삭제 ${n}개`;
     const shown = notify(onlyCards ? (n === 1 ? '보드에서 뺐어요' : `보드에서 ${n}개 뺐어요`) : n === 1 ? '삭제했어요' : `${n}개 삭제했어요`,
-      {label, ...removalCycle(asked)});
+      {deleted:!onlyCards, label, ...removalCycle(asked)});
     if (!(await asked.saved)) { shown.close(); dropUndo(shown.undoId); return false; }
     return true;
   }

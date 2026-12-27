@@ -695,3 +695,5 @@
 .lu-note-read .lu-nr-text[hidden],.lu-note-read [hidden]{display:none}
 .lu-nr-files-head{margin:0;font-size:var(--ds-text-meta,12px);color:var(--kptu-muted)}
 #libraryPath[hidden]{display:none} /* FIX111: 노트를 읽는 동안 폴더 길 줄은 읽기 머리의 길 한 줄로 합쳐진다(두 겹 없음) */
+/* SPEEDNAV: 큰 목록(자료 줄 300개 넘음) — 화면 밖 줄은 그리지 않는다(files.css 'data-fx-many'와 같은 방식). */
+#documentList[data-lu-many] .lu-row { content-visibility:auto; contain-intrinsic-size:auto 31px; }

@@ -18,7 +18,7 @@ const REVIEW=process.env.UI_REVIEW_DIR||'';
 const hwpSample=readFileSync(new URL('../fixtures/hwp-lab/sample.hwp',import.meta.url));
 const pdf=(name,lines=['material'])=>({name,mimeType:'application/pdf',buffer:tinyPdf(lines)});
 
-async function fixture(page,{width=1280,scheme='light',failUpload=()=>false,failPost=false,extraKinds=[]}={}){
+async function fixture(page,{width=1280,scheme='light',failUpload=()=>false,failPost=false,extraKinds=[],sameFileWait=null}={}){
   await page.setViewportSize({width,height:width<761?844:900});
   await page.emulateMedia({colorScheme:scheme});
   await servePagesCors(page);
@@ -45,6 +45,7 @@ async function fixture(page,{width=1280,scheme='light',failUpload=()=>false,fail
       if(id)return ok(f.meetings.filter(m=>m.id===id));
       return ok(f.meetings);
     }
+    if(sameFileWait&&path==='/rest/v1/app_documents'&&url.searchParams.has('file_size')){f.sameAsked=true;await sameFileWait;return ok([])}
     if(path==='/functions/v1/meeting-files'){
       const body=req.postDataBuffer()?.toString('latin1')||'';
       const meeting=body.match(/name="meeting_id"\r\n\r\n([^\r]+)/)?.[1];
@@ -213,6 +214,25 @@ test('a file the name cannot place is orange until its role is chosen; a result-
     ['본부 운영위원회',null,'2025-09-30T15:00:00.000Z','결정 사항\n- 승인'],
     ['중앙집행위원회',8,'2025-12-19T15:00:00.000Z','Eighth result'],
   ]);
+  expect(f.errors).toEqual([]);
+});
+
+// 이슈 #3383: 고른 파일은 '이미 있는 자료' 찾기가 끝나야 목록에 들어온다. 그 사이 붙여 넣은 글만으로 [만들기]가 열려 있으면 파일이 조용히 빠진 채 저장됐다.
+test('[만들기] stays locked while picked files are still being checked, so no file is left out',async({page})=>{
+  let release;const sameFileWait=new Promise(r=>{release=r});
+  const f=await fixture(page,{sameFileWait});
+  await page.locator('#mffText').fill('제5차 중앙집행위원회 결과 2025.10.15\n- 승인');
+  await expect(create(page)).toBeEnabled();
+  await page.locator('#mffFiles').setInputFiles([pdf('251015 제5차 중앙집행위원회 회의자료.pdf')]);
+  await expect.poll(()=>f.sameAsked).toBe(true);
+  await expect(create(page)).toBeDisabled();
+  await expect(create(page)).toHaveAttribute('aria-busy','true');
+  release();
+  await expect(create(page)).toBeEnabled();
+  await expect(row(page,'중앙집행위원회').locator('summary')).toHaveAttribute('aria-label',/자료 1개/);
+  await create(page).click();
+  await expect.poll(()=>f.uploads.map(u=>u.file)).toEqual(['251015 제5차 중앙집행위원회 회의자료.pdf']);
+  expect(f.posts).toHaveLength(1);
   expect(f.errors).toEqual([]);
 });
 

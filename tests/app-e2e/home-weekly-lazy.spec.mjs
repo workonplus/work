@@ -100,6 +100,7 @@ test('주소가 [주간 보고](?view=weekly)면 새로고침 뒤에도 바로 �
 const WEEK_ONLY = [
   /app_weekly_org_summaries/, /app_weekly_exec_requests/,
   /app_profiles\?.*select=weekly_schedule_memory/, /app_profiles\?.*select=ledger_calendar/,
+  /app_documents\?.*or=\(and\(created_at/, /app_share_pages\?/, // 요청 4823 ②: 자료실 새 자료·공유 페이지는 주간 보고만 쓴다
 ];
 test('하루 화면은 [주간 정리] 전용 자료를 읽지 않고, [주간 정리]를 열 때 읽어 채운다', async ({ page }) => {
   const errors = [];
@@ -166,7 +167,7 @@ test('[주간 정리] 줄을 받는 중에 [하루]로 갔다 다시 와도 방�
   await openHome(page);
   await expect(page.locator('#journalRoot [data-journal-day]')).toBeVisible();
   await page.waitForFunction(() => window.KPTUJournal);
-  // 이제부터 그 주 오늘 한 일 줄(DAY-합치기: 하루 기록) 읽기는 시험이 놓아 줄 때까지 답하지 않는다.
+  // 이제부터 그 주 오늘 한 일 줄(DAY-합치기: 일기) 읽기는 시험이 놓아 줄 때까지 답하지 않는다.
   let release; const held = new Promise(r => { release = r; });
   let heldReads = 0;
   await page.route(u => u.pathname === '/rest/v1/app_notes' && u.searchParams.get('kind') === 'eq.diary' && String(u.searchParams.get('journal_day') || '').startsWith('gte.'), async route => {

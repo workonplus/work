@@ -65,17 +65,23 @@ export function parseMealPhotoRequest(b: Record<string, unknown>): MealRequest |
     const image = oneImage(b.image);
     return image ? { images: [image] } : null;
   }
-  if (sorted !== "images,kind" || !Array.isArray(b.images) || b.images.length < 1 || b.images.length > MEAL_IMAGES_MAX) return null;
+  if (sorted !== "images,kind") return null;
+  const images = imageList(b.images);
+  return images ? { images } : null;
+}
+// 사진 1~4장(장마다·합계 상한). 옷 사진 읽기(wear-photo.ts, 요청 #5186)도 같은 검사를 쓴다.
+export function imageList(list: unknown): string[] | null {
+  if (!Array.isArray(list) || list.length < 1 || list.length > MEAL_IMAGES_MAX) return null;
   const images: string[] = [];
   let total = 0;
-  for (const raw of b.images) {
+  for (const raw of list) {
     const image = oneImage(raw);
     if (!image) return null;
     total += image.length;
     if (total > MEAL_IMAGES_TOTAL_CHARS) return null;
     images.push(image);
   }
-  return { images };
+  return images;
 }
 
 export const MEAL_PHOTO_INSTRUCTIONS = [

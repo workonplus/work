@@ -114,7 +114,7 @@ for(const viewport of [{width:390,height:844},{width:1280,height:900}]){
     await expect(q.locator('[data-basket-files] .library-selected-file b')).toHaveText(['안건.txt']);
     expect(await noSideScroll(page)).toBe(true);
     await q.locator('[data-quick-input]').fill('안건 보내기');
-    await q.locator('[data-quick-save]').click();
+    await q.locator('[data-quick-input]').press('Enter');
     await expect(q.locator('[data-quick-input]')).toHaveValue('');
     expect(state.calls.creates.map(c=>c.title)).toEqual(['안건 보내기']);
     await expect.poll(()=>state.calls.attach).toEqual([{taskId:'new1',name:'안건.txt'}]);

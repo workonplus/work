@@ -262,6 +262,11 @@ const SAMPLES={
  'news-chosun-culture':l=>wrap(`<article>${body(l)}${FIG()}</article>`),
  'news-yna-culture':l=>wrap(`<article>${body(l)}${FIG()}</article>`),
  'news-segye-culture':l=>wrap(`<article>${body(l)}${FIG()}</article>`),
+ 'news-esquire-kr':l=>wrap(`<article>${body(l)}${FIG()}</article>`),
+ 'news-the-edit':l=>wrap(`<article>${body(l)}${FIG()}</article>`),
+ 'news-arena-kr':l=>wrap(`<article>${body(l)}${FIG()}</article>`),
+ 'news-bazaar-kr':l=>wrap(`<article>${body(l)}${FIG()}</article>`),
+ 'news-elle-kr':l=>wrap(`<article>${body(l)}${FIG()}</article>`),
 };
 const TELEGRAM={justice:'justice-telegram.html',socialist:'socialist-telegram.html'};
 

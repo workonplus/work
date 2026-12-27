@@ -1,6 +1,6 @@
 // Fresh local PostgreSQL only. No Supabase or production credentials. All data synthetic.
 // MEALPHOTO(요청 #4344) DB(20261213120000_repeat_meal_photo_goal) — through the approved DB workflow runner.
-// 지킬 것: 기록 줄 사진 = 앞 판 한 장 모양 그대로 + 1~4장 배열(ph 폰 번호·att 하루 기록 첨부·gd), 그 밖 모양 거절.
+// 지킬 것: 기록 줄 사진 = 앞 판 한 장 모양 그대로 + 1~4장 배열(ph 폰 번호·att 일기 첨부·gd), 그 밖 모양 거절.
 // 식사 하루 목표(fields.goal) = 식사 모양에서만, 숫자 칸 1~4개·범위 안. 정책·권한 그대로(남의 작업공간 거절), 되돌리기 = snapshot 그대로.
 import test from 'node:test';
 import assert from 'node:assert/strict';

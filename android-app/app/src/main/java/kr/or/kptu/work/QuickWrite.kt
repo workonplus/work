@@ -31,6 +31,8 @@ class QuickWriteActivity : Activity() {
     private var status: TextView? = null
     private var save: Button? = null
     private var timed = false
+    /** 창을 연 때의 로그인 사람(요청 4992): 쓰는 사이 다른 사람으로 바뀌면 넣지 않고 글은 창에 둔다. */
+    private var owner: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -44,6 +46,7 @@ class QuickWriteActivity : Activity() {
             openBig(k)
             return
         }
+        owner = savedInstanceState?.getString(STATE_OWNER) ?: WidgetGuard.get { WidgetHub.session(applicationContext).userId() }
         setContentView(build(k))
         window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         window.setGravity(Gravity.BOTTOM)
@@ -57,6 +60,11 @@ class QuickWriteActivity : Activity() {
             timed = true
             QuickWriteTiming.ready(kind, createdAt)
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_OWNER, owner)
     }
 
     private fun build(k: WidgetAction): View {
@@ -134,8 +142,9 @@ class QuickWriteActivity : Activity() {
         show("저장하는 중")
         val app = applicationContext
         val started = SystemClock.elapsedRealtime()
+        val who = owner
         Thread {
-            val r = WidgetGuard.get { WidgetHub.session(app).write(k, text) } ?: WidgetSession.Write.Failed(QuickWriteRules.NETWORK)
+            val r = WidgetGuard.get { WidgetHub.session(app).let { s -> s.only(who) { s.write(k, text) } } } ?: WidgetSession.Write.Failed(QuickWriteRules.NETWORK)
             QuickWriteTiming.saved(k, started, r)
             runOnUiThread { done(k, r) }
         }.start()
@@ -153,7 +162,7 @@ class QuickWriteActivity : Activity() {
             }
             WidgetSession.Write.SignedOut -> {
                 show(QuickWriteRules.SIGNED_OUT)
-                WidgetGuard.run { HomeWidgets.signedInChanged(applicationContext, false) }
+                WidgetGuard.run { HomeWidgets.signedInChanged(applicationContext, WidgetHub.session(applicationContext).signedIn()) }
             }
             is WidgetSession.Write.Failed -> show(r.reason)
         }
@@ -166,6 +175,7 @@ class QuickWriteActivity : Activity() {
 
     companion object {
         /** 입력칸 id(화면이 다시 만들어질 때 쓰던 글을 입력칸 상태로 잇는다. 폰 저장소에는 쓰지 않는다). */
+        private const val STATE_OWNER = "owner"
         private const val ID_INPUT = 0x7f0b7001
     }
 }

@@ -8,8 +8,8 @@ export const repeatEntry = (id, trackId, day, kind, data, extra = {}) => ({ id, 
 // HAB-식사음주: foods = 영양 참고 표(app_food_ref) 가짜 줄, ai = 식사 사진 AI 가짜 답(body → {status, body} 또는 Promise) — 주면 ai-assist meal_photo만 받는다.
 // HAB-지우기: trash = 서버가 휴지통 종류 'repeat_track'을 아는가(false면 DB 적용 전 — app_trash_list가 TRASH_KIND_UNKNOWN).
 // trashed = 처음부터 휴지통에 든 항목(repeatTrack 모양 + deleted_at). trashFail = 휴지통 보내기가 서버 오류(500).
-// MEALPHOTO(요청 #4344): 식사 사진은 폰 앱 밖이면 하루 기록 사진 길(app_notes kind=diary + basket-files 업로드)로 남긴다.
-// 그 길을 흉내 낸다(diaries = 날짜별 하루 기록 가짜 행, uploads = 받은 업로드 수, photoReads = 사진 그림 읽기). photoFail = 서버가 사진 가리키기를 거절(DB 적용 전).
+// MEALPHOTO(요청 #4344): 식사 사진은 폰 앱 밖이면 일기 사진 길(app_notes kind=diary + basket-files 업로드)로 남긴다.
+// 그 길을 흉내 낸다(diaries = 날짜별 일기 가짜 행, uploads = 받은 업로드 수, photoReads = 사진 그림 읽기). photoFail = 서버가 사진 가리키기를 거절(DB 적용 전).
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', 'base64');
 export const DIARY_NOTE = '00000000-0000-4000-8000-00000000d1a7';
 // PHOTOSPEED(요청 #4379): upload(n) = n번째 사진 올리기 흉내 조절({ms: 늦추기, fail: 거절}). uploadBodies = 받은 몸통(작은 사본 크기 확인),
@@ -43,6 +43,7 @@ export function repeatServer(page, { tracks = [], checks = [], entries = [], hol
     if (!row) return route.fulfill({ status: 400, contentType: 'application/json', body: '{"error":"no note"}' });
     const n = ++state.uploadTries, how = (await upload?.(n, req)) || {};
     state.uploadNow++; state.uploadPeak = Math.max(state.uploadPeak, state.uploadNow);
+    if (how.wait) await how.wait; // 부른 시험이 답을 붙잡았다 놓는다
     if (how.ms) await new Promise(r => setTimeout(r, how.ms));
     state.uploadNow--;
     if (how.fail) return route.fulfill({ status: 400, contentType: 'application/json', body: '{"code":"drive_upload_failed"}' });
@@ -123,9 +124,14 @@ export function repeatServer(page, { tracks = [], checks = [], entries = [], hol
     if (hold) await hold;
     const eq = k => (u.searchParams.getAll(k).find(v => v.startsWith('eq.')) || '').slice(3);
     if (p.endsWith('/app_repeat_tracks')) {
-      if (m === 'GET') return ok(state.tracks.filter(t => !t.deleted_at).map(({ deleted_at, ...t }) => t));
+      // 순서(sort → 만든 때)는 실제 서버처럼 읽을 때 정한다. sort 저장은 '읽은 값 그대로일 때만'(sort=eq.) 조건을 지키고, sortHook(id, body)이 실패·끼어들기를 흉내 낸다.
+      if (m === 'GET') return ok(state.tracks.filter(t => !t.deleted_at).sort((a, b) => a.sort - b.sort || (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0)).map(({ deleted_at, ...t }) => t));
       if (m === 'POST') { const row = repeatTrack('t' + (state.tracks.length + 1), body.name, { ...body }); delete row.workspace_id; state.tracks.push(row); return ok([row], 201); }
-      if (m === 'PATCH') { const row = state.tracks.find(t => t.id === eq('id')); Object.assign(row, body); return ok([row]); }
+      if (m === 'PATCH') {
+        if ('sort' in body && await state.sortHook?.(eq('id'), body) === 'fail') return route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"synthetic failure"}' });
+        const row = state.tracks.find(t => t.id === eq('id')); if (!row || (eq('sort') && row.sort !== +eq('sort'))) return ok([]);
+        Object.assign(row, body); return ok([row]);
+      }
     }
     if (p.endsWith('/app_repeat_checks')) {
       if (m === 'GET') return ok(state.checks.filter(c => live(c.track_id)));
@@ -135,7 +141,29 @@ export function repeatServer(page, { tracks = [], checks = [], entries = [], hol
     }
     if (p.endsWith('/app_repeat_entries')) {
       if (state.entryFail && m !== 'GET') return route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"fail"}' }); // 시험이 켜는 저장 실패(요청 #4323)
-      if (m === 'GET') return ok(state.entries.filter(e => !e.deleted_at && live(e.track_id)));
+      // HLTH-달리기(요청 4321번): 종류 하나를 휴지통 거르기(deleted_at=is.null) 없이 읽으면 휴지통 줄까지 준다(지운 달리기 견주기).
+      // 줄 하나를 id로 다시 읽는 요청(고치기 전 확인)은 종류 칸이 없으므로 아래 길로 간다.
+      if (m === 'GET' && !u.searchParams.has('deleted_at') && u.searchParams.has('kind')) return ok(state.entries.filter(e => live(e.track_id) && e.kind === eq('kind')));
+      if (m === 'GET') return ok(state.entries.filter(e => !e.deleted_at && live(e.track_id) && (!eq('id') || e.id === eq('id'))));
+      // MEALDAY(요청 #4184): DB 적용 전 서버 흉내 — 끼니 '하루'(slot day)를 표 검사가 거절한다(시험이 켜고 끈다).
+      if (state.refuseDay && body?.data?.slot === 'day') return route.fulfill({ status: 400, contentType: 'application/json', body: '{"code":"23514","message":"new row for relation \\"app_repeat_entries\\" violates check constraint \\"app_repeat_entries_data_check\\""}' });
+      // HLTH-걷기(요청 4321번): 걷기 새 날들은 배열 한 요청. 살아 있는 걷기 줄은 하루 하나(서버 20261221090000 부분 고유 색인), 겹치면 모두 거절.
+      if (m === 'POST' && [].concat(body)[0]?.kind === 'steps') {
+        const list = [].concat(body);
+        if (list.some(b => state.entries.some(e => e.track_id === b.track_id && e.day === b.day && e.kind === 'steps' && !e.deleted_at))) return route.fulfill({ status: 409, contentType: 'application/json', body: '{"code":"23505","message":"duplicate key value violates unique constraint \\"app_repeat_entries_steps_day_key\\""}' });
+        const rows = list.map(b => repeatEntry('e' + (++seq), b.track_id, b.day, b.kind, b.data));
+        state.entries.push(...rows);
+        for (const r of rows) if (!state.checks.some(c => c.track_id === r.track_id && c.day === r.day)) state.checks.push({ track_id: r.track_id, day: r.day, num: null, minutes: null, memo: null }); // 서버 트리거
+        return ok(rows, 201);
+      }
+      // HLTH-달리기: 폰에서 온 새 달리기들은 배열 한 요청.
+      if (m === 'POST' && Array.isArray(body)) {
+        const rows = body.map(b => repeatEntry('e' + (++seq), b.track_id, b.day, b.kind, b.data));
+        state.entries.push(...rows);
+        for (const r of rows) if (!state.checks.some(c => c.track_id === r.track_id && c.day === r.day)) state.checks.push({ track_id: r.track_id, day: r.day, num: null, minutes: null, memo: null }); // 서버 트리거
+        return ok(rows, 201);
+      }
+      if (m === 'PATCH' && eq('updated_at') && state.entries.find(e => e.id === eq('id'))?.updated_at !== eq('updated_at')) return ok([]); // 읽은 판이 아니면 고치지 않는다
       if (m === 'POST') {
         const row = repeatEntry('e' + (++seq), body.track_id, body.day, body.kind, body.data, { estimated: body.estimated ?? false, photo: body.photo ?? null });
         state.entries.push(row);
@@ -144,7 +172,8 @@ export function repeatServer(page, { tracks = [], checks = [], entries = [], hol
       }
       if (m === 'PATCH') {
         if (photoFail && body && 'photo' in body) return route.fulfill({ status: 400, contentType: 'application/json', body: '{"code":"23514","message":"new row violates check constraint"}' });
-        const row = state.entries.find(e => e.id === eq('id')); Object.assign(row, body, { updated_at: new Date().toISOString() }); return ok([row]);
+        const row = state.entries.find(e => e.id === eq('id')); if (!row || (eq('updated_at') && eq('updated_at') !== row.updated_at)) return ok([]); // 앱 점검 03: 판이 다르면 0줄
+        Object.assign(row, body, { updated_at: new Date(Date.parse(row.updated_at) + 1000).toISOString() }); return ok([row]);
       }
     }
     return ok([]);

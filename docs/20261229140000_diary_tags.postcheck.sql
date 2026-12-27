@@ -1,0 +1,8 @@
+-- SELECT only. pg_catalog·migration 기록만 읽는다(앱 기록 내용 없음). 적용 뒤 모두 예, notes policies는 precheck와 같은 값. 되돌린 뒤에는 아니오.
+-- expect: notes policies = 기록
+select 'migration recorded' as item,case when (select count(*) from supabase_migrations.schema_migrations where version='20261229140000' and name='diary_tags')=1 then '예' else '아니오' end as value
+union all select 'two functions: invoker, stable, empty search_path, authenticated only',case when (select count(*) from pg_proc where oid in (to_regprocedure('public.app_diary_tag_words(uuid)'),to_regprocedure('public.app_diary_short_rows(uuid,date[])'))
+  and not prosecdef and provolatile='s' and proconfig=array['search_path=""'] and has_function_privilege('authenticated',oid,'execute') and not has_function_privilege('anon',oid,'execute') and not has_function_privilege('service_role',oid,'execute') and proacl::text!~'(^|[{,])=')=2 then '예' else '아니오' end
+union all select 'both check the operator feature and leave out the trash',case when (select count(*) from pg_proc where oid in (to_regprocedure('public.app_diary_tag_words(uuid)'),to_regprocedure('public.app_diary_short_rows(uuid,date[])')) and strpos(prosrc,'full_app')>0 and strpos(prosrc,'deleted_at is null')>0)=2 then '예' else '아니오' end
+union all select 'notes RLS on, anon nothing',case when (select relrowsecurity from pg_class where oid=to_regclass('public.app_notes')) and not has_table_privilege('anon','public.app_notes','select,insert,update,delete') then '예' else '아니오' end
+union all select 'notes policies',(select count(*)::text from pg_policy where polrelid=to_regclass('public.app_notes'));

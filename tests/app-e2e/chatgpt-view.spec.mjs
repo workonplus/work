@@ -169,8 +169,8 @@ for(const width of [390,1280]){
   await page.screenshot({path:info.outputPath(`chatgpt-html-full-${width}.png`)});
   await page.keyboard.press('Escape');await expect(view.locator('.html-frame-full')).toHaveCount(0);
   // A page that navigates itself away is closed; [다시 보기] opens the original again.
-  await inner.locator('#leave').click();
-  await expect(view.locator('iframe')).toHaveCount(0);
+  // 크게 보기에서 돌아온 직후엔 안쪽 문서가 다시 자리 잡는 중이라 첫 클릭이 헛나갈 수 있다(느린 기계에서 확인) → 이동할 때까지 클릭을 다시 한다.
+  await expect(async()=>{await inner.locator('#leave').click({timeout:3000});await expect(view.locator('iframe')).toHaveCount(0,{timeout:3000});}).toPass({timeout:30000});
   await expect(view.locator('.html-frame-note')).toContainText('다른 주소로 이동하려 해서 닫았어요');
   await press(page,view.getByRole('button',{name:'다시 보기'}),width);
   await expect(page.frameLocator('[data-basket-html-view="html_1"] iframe').locator('#card')).toContainText('카드 모양');

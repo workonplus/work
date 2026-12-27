@@ -16,7 +16,7 @@ async function open(page,{readFail=false}={}){
   await page.route(SB+'/**',async route=>{
     const req=route.request(),u=new URL(req.url()),p=u.pathname,q=u.searchParams;
     if(p.endsWith('google-calendar')&&q.get('action')==='event')return route.fulfill({json:{event}});
-    if(p.endsWith('google-calendar')&&req.method()==='POST'){const b=req.postDataJSON();googleWrites.push(b);return route.fulfill({json:{ok:true,event:{...event,id:b.event_id||'created-event',calendarId:b.target_calendar_id||b.calendar_id,title:b.title,location:b.location||'',organizationIds:b.organization_ids||[]}}})}
+    if(p.endsWith('google-calendar')&&req.method()==='POST'){const b=req.postDataJSON();googleWrites.push(b);return route.fulfill({json:{ok:true,event:{...event,id:b.event_id||(b.recurrence?'created-series_20261006T010000Z':'created-event'),calendarId:b.target_calendar_id||b.calendar_id,title:b.title,location:b.location||'',organizationIds:b.organization_ids||[],...(b.recurrence?{recurring:true,recurringEventId:'created-series',etag:'"i"'}:{})}}})}
     if(p.endsWith('app_project_milestones')){
       const m=req.method(),gid=(q.get('google_event_id')||'').replace(/^eq\./,''),pid=(q.get('project_id')||'').replace(/^eq\./,'');
       if(m==='GET'&&gid&&readFail)return route.fulfill({status:500,json:{message:'합성 읽기 실패'}});
@@ -71,6 +71,16 @@ for(const [name,viewport] of [['폰 412',{width:412,height:915}],['PC',{width:12
       await expect(page.locator('#ciGoogleStatus')).toHaveText('');
       await page.locator('#ciGoogleTitle').fill('오전 일정 바꿈');await saveEdit(page);
       expect(s.googleWrites).toHaveLength(1);expect(s.writes).toHaveLength(0);
+    });
+    // 요청 5206번: 새 반복 일정에 고른 사업영역은 첫 회차가 아니라 묶음 전체에 건다(묶음 id로 한 행).
+    test('일정 추가(반복): 고른 사업영역은 묶음 전체에 건다 — 첫 회차 id가 아니라 묶음 id',async({page})=>{
+      const s=await open(page);await page.locator('#newEventBtn').click();await expect(page.locator('#eventModal')).toBeVisible();
+      await page.locator('#eventTitle').fill('합성 반복 일정');
+      await page.locator('#eventRepeat .cal-repeat-freq').selectOption('weekly');
+      await openPicker(page,'#soEventOrgChecks','area');await pressNamesAndSave(page,['테스트 프로젝트']);
+      await page.locator('#saveEventBtn').click();await expect(page.locator('#eventModal')).toBeHidden();
+      expect(s.googleWrites[0]).toMatchObject({action:'create-event',recurrence:{freq:'weekly'}});
+      expect(s.rows.map(r=>[r.project_id,r.google_event_id])).toEqual([['p','created-series']]);
     });
     test('일정 추가: 사업영역 두 개 → Google 저장 뒤 사업영역마다 주요 일정 한 행, 새 창은 비어 있음',async({page})=>{
       const s=await open(page);await page.locator('#newEventBtn').click();await expect(page.locator('#eventModal')).toBeVisible();

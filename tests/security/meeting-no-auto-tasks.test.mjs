@@ -68,10 +68,7 @@ test('후속 할 일 입력 줄을 읽는 곳은 손으로 쓰는 길과 저장�
   assert.deepEqual(users, ['index.html', 'task-workflow.js', 'team.js']);
 });
 
-test('옛 AI 창(로더에 없음)도 확정·자동 분류로 할 일을 만들거나 입력 줄을 채우지 않는다', () => {
-  const legacy = read('app/workflow-ai-v3.js');
-  assert.doesNotMatch(legacy, /createConfirmedTasks/);
-  assert.doesNotMatch(legacy, /\/rest\/v1\/app_tasks['"`],\s*\{\s*method:\s*['"]POST/);
-  assert.doesNotMatch(legacy, /meetingActionList|addMeetingAction/);
+test('옛 AI 창은 파일째 지웠고(앱 점검 08) 로더에도 없다', () => {
+  assert.equal(existsSync(new URL('../../app/workflow-ai-v3.js', import.meta.url)), false);
   assert.doesNotMatch(read('app/loader-v2.js'), /workflow-ai-v3\.js/);
 });

@@ -14,7 +14,7 @@
 // - 칸이 아직 없는 서버(적용 전)는 읽기·쓰기가 400이라 기본값으로 동작하고 기기 값은 건드리지 않는다.
 //   report_view(사업 보고 보기)는 DB 검사가 새로 허용하는 칸이라 그 적용 전에는 쓰기가 400(검사 위반)이고 같은 방식으로 기억만 건너뛴다.
 // - 거절 알림(UI-화면색10): set(..., {rejectable:true})로 바꾼 칸을 서버 검사가 거절하면(읽기는 되는데 쓰기만 400 — 새 색 6가지를 DB가 아직 모를 때)
-//   그 칸만 따로 다시 보내 다른 칸이 같이 거절되지 않게 하고, 서버 값으로 되돌린 뒤 kptu:view-prefs-rejected 알림({paths})을 보낸다. 화면은 원래 값으로 돌아가고 안내한다.
+//   칸마다 따로 다시 보내 다른 칸이 같이 거절되지 않게 하고(앱 점검 03: rejectable이 아닌 칸도 — 한 칸이 거절돼도 그 접속의 뒤 변경은 계속 저장된다), 거절된 칸만 서버 값으로 되돌린 뒤 kptu:view-prefs-rejected 알림({paths})을 보낸다. 화면은 원래 값으로 돌아가고 안내한다.
 // 화면 색 허용 목록은 여기 한 곳이다(UI-화면색10, 2026-10-27 재정리로 열 가지: 수수한 다섯 → 산뜻한 다섯 차례). 고르는 창·저장 확인·시험이 이 목록을 읽는다. DB 검사(app_profiles_view_prefs_check)와 같은 값이어야 한다.
 // 빠진 색(terracotta·sand·mugwort·rose·mustard) 이름이 서버에 남아 있으면 parsePrefs가 그 칸만 버려 기본(ink, 먹)으로 보이고, 다른 칸을 저장할 때 다시 쓰지 않는다.
 import {PICK_TONE_IDS} from './pick-tone-model.mjs';
@@ -22,6 +22,8 @@ import {noteOpenOk} from './note-open-model.mjs';
 import {gripsOffOk} from './ed-grips-model.mjs';
 import {compactPrefs} from './view-prefs-size.mjs';
 import {seoulDateKey} from './meeting-time.js';
+import {forgetSeenOk} from './forget-seen-model.mjs';
+import {dayPlanOk} from './day-plan-model.mjs';
 // THEME-흙빛·탭색(사용자 2026-11-30): 고르는 창 차례 그대로. 뺀 이름(lavender·sky·mint·coral·lemon·red)은 parsePrefs가 버려 기본(먹)으로 보이고 다음 저장 때 서버 값이 바뀐다.
 export const THEMES = Object.freeze(['olive', 'khaki', 'army', 'beige', 'sage', 'mocha', 'navy', 'ink', 'teal']);
 export const DEFAULT_THEME = 'ink'; // S67-64: 기본 색은 먹(명진 2026-11-21)
@@ -31,7 +33,8 @@ export const QUICK_MODES = Object.freeze(['update', 'task']);
 // (migration 20261029010000_profile_view_prefs_split_screens. 적용 전에는 새 이름 쓰기가 400이라 이 화면은 그 DB 적용 뒤 merge).
 // UI-칸폭끌기전수(요청함 10/30 10:29): 사진 폴더·아스날·노트 폴더·노트 보드 넷을 더함(migration 20261031030000_profile_view_prefs_split_more).
 // 적용 전에는 새 이름 쓰기가 400이라 칸 폭은 rejectable로 보내 그 칸만 되돌린다(다른 화면 기억은 그대로 저장, 새로고침하면 기본 폭).
-export const SPLIT_SCREENS = Object.freeze(['tasks', 'projects', 'team', 'reports', 'telegram', 'calls', 'refs', 'reports3', 'photos', 'arsenal', 'notes', 'noteboard', 'now', 'files', 'library', 'reading', 'brief']);
+export const SPLIT_SCREENS = Object.freeze(['tasks', 'projects', 'team', 'reports', 'telegram', 'calls', 'refs', 'reports3', 'photos', 'arsenal', 'notes', 'noteboard', 'now', 'files', 'library', 'reading', 'brief', 'plants', 'wardrobe']);
+// 생활 두 칸(식물·옷장) 폭 저장: plants·wardrobe(migration 20261221150000_profile_view_prefs_split_life). 적용 전에는 쓰기가 400이라 rejectable로 그 칸만 되돌린다.
 // S70-58 READ-두칸보기: 저장한 글 목록 | 글 칸 비율 reading(migration 20261126063000_profile_view_prefs_reading_split). 적용 전에는 쓰기가 400이라 rejectable로 그 칸만 되돌린다.
 // S70-84 BRIEF-두칸폴더: 브리핑 룸 목록 | 브리핑 칸 비율 brief(migration 20261126120000_profile_view_prefs_brief_room). 적용 전에는 같은 방식으로 그 칸만 되돌린다.
 const LEGACY_SPLIT_SCREENS = ['tasks', 'projects', 'team', 'reports']; // 옛 기기 저장 키가 있던 화면(새 이름은 기기에 쓴 적 없음)
@@ -42,7 +45,8 @@ export const REPORT_VIEWS = Object.freeze(['list', 'calendar', 'photo']); // 사
 export const PHOTO_COLS = Object.freeze([2, 3, 4, 6]), PHOTO_COLS_WIDE = Object.freeze([6, 8, 10]);
 export const DIARY_VIEWS = Object.freeze(['calendar', 'list']); // 일기 [달력|목록] (JOURNAL-일기목록, migration 20261028100000). 적용 전에는 쓰기가 400이라 달력 그대로
 // PHOTO-사진메뉴 2차: photo_view = 사진 메뉴 거르기·칸 수 {filter: all|star|video|shot, cols: 3~12}(둘 다 선택, 명진 결정 6 — 일기 photo_cols와 따로). migration 20261028220000
-export const PHOTO_VIEW_FILTERS = Object.freeze(['all', 'star', 'video', 'shot']);
+// PHOTO-더하기 P4b: 'alike'(비슷한 사진) — migration 20261227120000(적용 전에는 그 값 쓰기가 400이라 rejectable로 그 칸만 되돌린다).
+export const PHOTO_VIEW_FILTERS = Object.freeze(['all', 'star', 'video', 'shot', 'alike']);
 // PHOTO-연속묶기: photo_view.burst = 연속 사진 묶어 보기 켜기·끄기(boolean, 없으면 켜짐). migration 20261205030000(적용 전에는 끄기 쓰기가 400이라 rejectable로 되돌리고 알린다).
 // PHOTO-정렬: photo_view.sort = 사진·폴더·앨범 정렬 기준(없으면 찍은 날 최근 먼저). migration 20261030150000. 뜻은 photos-model.mjs SORTS. 적용 전에는 쓰기가 400이라 rejectable로 되돌리고 알린다.
 export const PHOTO_VIEW_SORTS = Object.freeze(['taken_desc', 'taken_asc', 'uploaded_desc', 'name_asc', 'size_desc', 'duration_desc']);
@@ -194,8 +198,8 @@ const NOTE_BOARD_ID_RE = /^b[0-9a-z]{6,12}$/;
 // 보드 바탕색 이름(note-boards-model.mjs BOARD_BGS와 같음 — tests/note-board-bg.test.mjs가 둘과 DB 검사를 맞춘다).
 export const NOTE_BOARD_BGS = Object.freeze(['sand', 'sage', 'sky', 'lilac', 'peach', 'mint', 'rose', 'gray']);
 const noteBoardName = v => typeof v === 'string' && v.length > 0 && [...v].length <= 20 && !/[\p{Cc}]/u.test(v);
-export const KEYS = Object.freeze(['theme', 'nav_collapsed', 'calendar_view', 'home_quick_mode', 'note_folder', 'split_ratio', 'collect_hidden_on', 'report_view', 'menu_layout', 'home_cards', 'photo_cols', 'photo_cols_wide', 'diary_view', 'diary_onedrive', 'photo_view', 'quiet_weeks', 'note_view', 'note_boards', 'note_board', 'photo_hint', 'photo_sources', 'org_tab', 'tg_view', 'phone_folders_off', 'album_view', 'link_hidden_on', 'ed_more', 'phone_folders_known', 'now_tab', 'photo_sources_phone', 'photo_sources_pc', 'photo_level', 'col_widths', 'report_period', 'files_sources', 'files_dest_recent', 'files_two', 'note_sort', 'photo_zoom', 'org_order', 'report_calendar', 'news_tab', 'news_font', 'files_look', 'recent_folded', 'files_panes', 'box_shut', 'files_tree', 'files_pins', 'files_last', 'category_roles', 'org_row_order', 'library_two', 'biz_week_open', 'note_zoom', 'record_backup', 'home_off', 'drive_import_folder', 'files_sort', 'note_blocks', 'row_size', 'note_list_sort', 'note_cols', 'files_prev_shut', 'brief_sort', 'note_board_bg', 'share_folder', 'pick_tone', 'note_open', 'split_shut', 'rec_size', 'forget_shut', 'phone_folders_new', 'resurface', 'voice_dest', 'voice_auto', 'ed_grips_off', 'upcoming_done']);
-export const VOICE_DESTS_SAVED = Object.freeze(['note', 'work']); // voice_dest 서버 값(기본 하루 기록 'diary'는 저장하지 않는다, DB 검사와 같음)
+export const KEYS = Object.freeze(['theme', 'nav_collapsed', 'calendar_view', 'home_quick_mode', 'note_folder', 'split_ratio', 'collect_hidden_on', 'report_view', 'menu_layout', 'home_cards', 'photo_cols', 'photo_cols_wide', 'diary_view', 'diary_onedrive', 'photo_view', 'quiet_weeks', 'note_view', 'note_boards', 'note_board', 'photo_hint', 'photo_sources', 'org_tab', 'tg_view', 'phone_folders_off', 'album_view', 'link_hidden_on', 'ed_more', 'phone_folders_known', 'now_tab', 'photo_sources_phone', 'photo_sources_pc', 'photo_level', 'col_widths', 'report_period', 'files_sources', 'files_dest_recent', 'files_two', 'note_sort', 'photo_zoom', 'org_order', 'report_calendar', 'news_tab', 'news_font', 'files_look', 'recent_folded', 'files_panes', 'box_shut', 'files_tree', 'files_pins', 'files_last', 'category_roles', 'org_row_order', 'library_two', 'biz_week_open', 'note_zoom', 'record_backup', 'home_off', 'drive_import_folder', 'files_sort', 'note_blocks', 'row_size', 'note_list_sort', 'note_cols', 'files_prev_shut', 'brief_sort', 'note_board_bg', 'share_folder', 'pick_tone', 'note_open', 'split_shut', 'rec_size', 'forget_shut', 'phone_folders_new', 'resurface', 'voice_dest', 'voice_auto', 'ed_grips_off', 'upcoming_done', 'forget_seen', 'day_plan']);
+export const VOICE_DESTS_SAVED = Object.freeze(['note', 'work']); // voice_dest 서버 값(기본 일기 'diary'는 저장하지 않는다, DB 검사와 같음)
 export const ID_RE = /^[a-z][a-z0-9_-]{0,29}$/;
 // S51-22 '최근' 상자 접기: recent_folded = 접은 화면 이름 배열(4개까지, 값은 아래 셋). migration 20261106233000. 적용 전에는 쓰기가 400이라 rejectable로 보내 이번 접속만 접힌다(알림 없음).
 export const FORGET_GROUPS = Object.freeze(['work', 'family']); // 잊지 말기 두 묶음 이름(forget-list.js)
@@ -286,7 +290,7 @@ export function validValue(key, value) {
     // READ-밑줄다시보기(요청 4214): resurface = 홈 '다시 볼 밑줄' 본 기록 {seen?: {날짜: [열쇠 8자 1~30개]}(날짜 1~15개), skip?: [열쇠 8자 1~30개]}(resurface-model.mjs).
     // 열쇠는 밑줄·메모 id의 짧은 해시(글 내용 없음). 비면 칸을 지운다(null). migration 20261212170000. 적용 전에는 쓰기가 400이라 rejectable로 보내 이번 접속만 기억한다.
     case 'resurface': return resurfaceOk(value);
-    // REC-말로남기기(요청 4213): voice_dest = '말로 남기기' 창의 지난번 넣을 곳('note'|'work', 기본 하루 기록은 칸을 지움), voice_auto = '말하고 바로 넣기'(켜면 true, 끄면 칸을 지움).
+    // REC-말로남기기(요청 4213): voice_dest = '말로 남기기' 창의 지난번 넣을 곳('note'|'work', 기본 일기는 칸을 지움), voice_auto = '말하고 바로 넣기'(켜면 true, 끄면 칸을 지움).
     // migration 20261212190000. 적용 전에는 쓰기가 400이라 rejectable로 이 칸만 되돌린다(이번 접속만 기억, 알림 없음).
     case 'voice_dest': return VOICE_DESTS_SAVED.includes(value);
     case 'voice_auto': return typeof value === 'boolean';
@@ -296,6 +300,12 @@ export function validValue(key, value) {
     // FW112(요청 4411 ④-a 뒤처리): upcoming_done = 잊지 말기 '다가오는 것'에서 [준비됨](d)·[알림 끄기](o)를 누른 일정 열쇠 배열(일정 id 해시 8자·날짜, 제목 없음, 1~20개).
     // 지난 날짜는 화면이 새로 표시할 때 지우고, 비면 칸을 지운다(null). migration 20261214180000. 적용 전에는 쓰기가 400이라 rejectable로 보내 이번 접속만 기억한다(forget-upcoming.js).
     case 'upcoming_done': return upcomingDoneOk(value);
+    // 잊지 말기 숫자 '새 것만'(사용자 결정 2026-12-21): forget_seen = 잊지 말기 목록을 마지막으로 본 때 {at: ISO 시각, keys?: 다가오는 것 본 열쇠 '<해시 8자>:<날짜>' 1~20개}
+    // (forget-seen-model.mjs, 제목·id 원문 없음). migration 20261221170000. 적용 전에는 쓰기가 400이라 rejectable로 보내 이번 접속만 기억한다(forget-seen.js).
+    case 'forget_seen': return forgetSeenOk(value);
+    // DAY-열고닫기: day_plan = 시작 전 준비·퇴근 전 정리의 가장 최근 하루치 {open?: {day, picks?}, close?: {day, at?, first?, moved?}}(day-plan-model.mjs, 할 일 id 해시뿐 — 제목 없음).
+    // migration 20261226140000. 운영자 작업공간만 쓸 수 있다(서버 트리거가 거절). 적용 전·허용 밖에서는 화면이 입구를 만들지 않는다(day-plan.js).
+    case 'day_plan': return dayPlanOk(value);
     case 'split_shut': return Array.isArray(value) && value.length >= 1 && value.length <= SPLIT_SCREENS.length && new Set(value).size === value.length && value.every(v => SPLIT_SCREENS.includes(v));
     case 'diary_onedrive':
     case 'ed_more': return typeof value === 'boolean';
@@ -444,7 +454,8 @@ const defaultStorage = () => { try { return globalThis.localStorage || null; } c
 const getPath = (prefs, path) => path.startsWith('split_ratio.') ? prefs.split_ratio?.[path.slice(12)] : path.startsWith('col_widths.') ? prefs.col_widths?.[colScreen(path)]
   : devKeyOf(path) ? prefs[devKeyOf(path)]?.[devOf(path)] : prefs[path];
 
-export function createViewPrefs({ runtime = () => globalThis.window?.KPTURuntime, storage = defaultStorage, setTimer = setTimeout, clearTimer = clearTimeout, delay = 400, retryDelay = 5000, loadTimeout = 4000, today = () => seoulDateKey(new Date()) } = {}) {
+const tellRefused = () => { if (globalThis.document) void import('./small-notice.js').then(m => m.notify('화면 설정 하나를 저장하지 못했어요. 다음에 열면 전 설정으로 보여요.', { error: true, record: false })).catch(() => {}); };
+export function createViewPrefs({ onRefused = tellRefused, runtime = () => globalThis.window?.KPTURuntime, storage = defaultStorage, setTimer = setTimeout, clearTimer = clearTimeout, delay = 400, retryDelay = 5000, loadTimeout = 4000, today = () => seoulDateKey(new Date()) } = {}) {
   // FORGET(요청 4686): 보낼 값은 이 한 곳에서 정리한다(지난 날짜 열쇠 버리기·전체 한도 넘으면 기록형 칸 줄이기, view-prefs-size.mjs).
   const outgoing = (base, part) => compactPrefs(applyChanges(base, part), today());
   let prefs = {};          // 화면이 쓰는 값(이번 접속). 서버 값 + 옮긴 기기 값 + 이번 접속에서 바꾼 값.
@@ -466,6 +477,16 @@ export function createViewPrefs({ runtime = () => globalThis.window?.KPTURuntime
       return { status: 'ok', prefs: parsePrefs(rows[0]?.view_prefs) };
     } catch (error) { return { status: error?.status === 400 ? 'pending' : 'error' }; }
   }
+  // 앱 점검 06 다(이슈 4488번): 앱 시작 때 loader-v2.js가 내 프로필 한 줄(custom_words + view_prefs)을 이미 읽었으면 그 줄을 그대로 쓴다(같은 줄을 두 번 묻지 않는다).
+  // 같은 사람의 첫 읽기 한 번만. 넘겨받은 것이 없거나(실패·시간 초과·소속 없음), view_prefs 칸이 든 줄이 아니면 null — 그때는 전처럼 스스로 읽는다.
+  async function bootRow(id) {
+    const boot = globalThis.window?.__KPTU_BOOT_PROFILE__;
+    if (!boot || boot.used || !id || boot.userId !== id) return null;
+    boot.used = true;
+    const handed = boot.row; boot.row = null; // 한 번 쓴 줄은 창에 남기지 않는다
+    try { const row = await handed; return row && typeof row === 'object' && 'view_prefs' in row ? row : null; } catch { return null; }
+  }
+  const firstRead = async (id, timeoutMs) => { const row = await bootRow(id); return row ? { status: 'ok', prefs: parsePrefs(row.view_prefs) } : fetchServer(id, timeoutMs); };
   const removeKeys = keys => { const s = storage(); if (!s) return; for (const k of keys) { try { s.removeItem(k); } catch { /* 막힌 저장소는 그대로 둔다 */ } } };
   // 이 기기에 남은 옛 값을 읽어 서버 값과 맞춘다. 서버에 없는 칸만 올릴 후보로 돌려주고, 이미 서버에 있거나 쓸 수 없는 값은 바로 지운다.
   function legacyPlan(server) {
@@ -493,7 +514,7 @@ export function createViewPrefs({ runtime = () => globalThis.window?.KPTURuntime
       if (!owner || !rt()?.api) { state = 'error'; return state; }
       let timedOut = false, cancel = null;
       const guard = new Promise(resolve => { cancel = setTimer(() => { timedOut = true; resolve({ status: 'error' }); }, loadTimeout + 500); });
-      const result = await Promise.race([fetchServer(owner, loadTimeout), guard]);
+      const result = await Promise.race([firstRead(owner, loadTimeout), guard]);
       clearTimer(cancel);
       if (timedOut || result.status !== 'ok') { state = result.status === 'pending' ? 'pending' : 'error'; return state; }
       prefs = { ...result.prefs }; lastRead = { ...result.prefs };
@@ -532,21 +553,19 @@ export function createViewPrefs({ runtime = () => globalThis.window?.KPTURuntime
               if (await send(server.prefs, batch)) { outcome = 'ok'; merged = applyChanges(server.prefs, batch); }
             } catch (error) {
               if (error?.status !== 400) throw error;
-              // 읽기는 됐는데 쓰기가 400 = 검사가 값을 거절. 거절 알림 칸은 하나씩 따로 보내 어느 값이 거절됐는지 가리고, 나머지는 묶어 다시 보낸다.
-              const alone = Object.keys(batch).filter(path => rejectable.has(path));
-              if (!alone.length) throw error;
+              // 읽기는 됐는데 쓰기가 400 = 검사가 값을 거절. 칸마다 하나씩 따로 보내 거절된 칸만 되돌리고 알린다(앱 점검 03: 거절 알림 칸이 하나도 없어도 —
+              // 전에는 그 접속의 뒤 변경까지 멈췄다). 거절된 것이 없던 칸은 그대로 저장된다.
+              const alone = Object.keys(batch);
               let base = server.prefs;
               for (const path of alone) {
                 try { if (await send(base, { [path]: batch[path] })) base = applyChanges(base, { [path]: batch[path] }); else throw Object.assign(new Error('x'), { status: 500 }); }
                 catch (inner) { if (inner?.status !== 400) throw inner; rejected.push(path); }
               }
-              const rest = Object.fromEntries(Object.entries(batch).filter(([path]) => !rejectable.has(path)));
-              if (Object.keys(rest).length) { if (await send(base, rest)) base = applyChanges(base, rest); else throw Object.assign(new Error('x'), { status: 500 }); }
               outcome = 'ok'; merged = base;
             }
           }
         }
-      } catch (error) { outcome = error?.status === 400 ? 'pending' : 'error'; }
+      } catch { outcome = 'error'; }
       if (outcome === 'ok') {
         retried = false; state = 'ok'; lastRead = merged;
         for (const path of Object.keys(batch)) { const keys = written.get(path); if (keys && !rejected.includes(path)) { removeKeys(keys); written.delete(path); } }
@@ -556,6 +575,8 @@ export function createViewPrefs({ runtime = () => globalThis.window?.KPTURuntime
         if (reverted.length) {
           prefs = applyChanges(prefs, Object.fromEntries(reverted.map(path => [path, getPath(merged, path) ?? null])));
           try { globalThis.window?.dispatchEvent?.(new CustomEvent('kptu:view-prefs-rejected', { detail: { paths: reverted } })); } catch { /* 알림만 */ }
+          // 거절을 스스로 알리지 않는 칸(rejectable이 아닌 칸)은 여기서 한 줄로 알린다.
+          if (reverted.some(path => !rejectable.has(path))) onRefused();
         }
       } else if (outcome === 'pending') { state = 'pending'; }
       else if (outcome === 'error') {
@@ -563,9 +584,13 @@ export function createViewPrefs({ runtime = () => globalThis.window?.KPTURuntime
         changes = { ...batch, ...changes };
         if (!retried) { retried = true; timer = setTimer(() => { timer = null; void flush(); }, retryDelay); }
       }
+      return outcome === 'error';
     })();
-    try { await flushing; } finally { flushing = null; }
-    if (Object.keys(changes).length && !timer) return flush();
+    let failed = false;
+    try { failed = await flushing; } finally { flushing = null; }
+    // 실패했으면 여기서 곧바로 다시 부르지 않는다: 한 번만 뒤에 다시 보내고(retryDelay), 그 뒤는 다음 변경이나 화면을 떠날 때 함께 보낸다.
+    // (전에는 두 번째 실패부터 쉬지 않고 읽기를 되풀이했다.)
+    if (!failed && Object.keys(changes).length && !timer) return flush();
   }
   // 화면을 떠날 때(pagehide·탭 숨김) 모인 변경이 있으면 바로 보낸다. 다시 읽을 수 없으므로 마지막으로 아는 서버 값에 얹고,
   // 브라우저가 요청을 끝까지 보내도록 keepalive로 한다. 실패하면 변경을 되돌려 두어 다음 기회에 보낸다.

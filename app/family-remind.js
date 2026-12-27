@@ -17,9 +17,17 @@
 import {esc} from './notice-box.mjs';
 import {seoulDateKey} from './meeting-time.js';
 import {readRemind, remindLines, pickToday, pickOther} from './family-remind-model.mjs';
-import {openRemindMenu, remindMenuFollower} from './family-remind-menu.js';
 import {keepMenus} from './anchored-menu.js';
 import {listSpec, listLine, listDocOf, REMIND_CHANGED} from './family-note-send.mjs';
+import {notify} from './small-notice.js';
+
+// 줄 ⋯ 메뉴는 누를 때 받는다(첫 화면 무게). 받기 전에는 열린 메뉴도 없다.
+let menu = null;
+const remindMenuFollower = {get active() { return menu?.remindMenuFollower.active || null; }, follow: find => menu?.remindMenuFollower.follow(find)};
+async function openRemindMenu(trigger, c) {
+  try { menu ||= await import('./family-remind-menu.js'); } catch { notify('메뉴를 열지 못했어요. 다시 눌러 주세요.', {error: true, record: false}); return; }
+  if (trigger.isConnected) menu.openRemindMenu(trigger, c);
+}
 
 // 기준 노트: 가장 최근에 고친 '잊지 말기' 노트 하나(홈 [노트 열기 ›]·openListNote와 같은 노트, kind 'work'면 업무 노트). 줄과 본 기록(metadata.remind)을 함께 읽는다.
 // STAB113c: 칸을 그리는 이 부품이 직접 읽는다 — 예전에는 family-note-send.js(노트 폴더·나무 등 사슬)를 import()한 뒤 읽어, 그 사슬을 받는 동안
@@ -35,6 +43,7 @@ export function mountFamilyRemind(host, {rt = window.KPTURuntime, win = window, 
   if (!host) return null;
   const spec = listSpec(kind), head = esc(spec.head), work = spec.kind === 'work';
   // known: 서버에서 한 번 읽어 본 뒤(없음·실패 포함) 참. onState(HOME-오늘한장 홈 '기억할 것' 줄)는 그릴 때마다 {known, count, first}를 받는다.
+  // failed(요청 4823): 물어봤지만 못 읽음 — '없음'과 구분한다.
   let note = null, picks = [], total = 0, run = 0, status = '', loaded = false, adding = false, known = false;
   const ws = () => rt.context?.read?.()?.workspace?.id || '';
   // 다시 그리는 칸(main)과 처음 한 번만 만드는 입력 줄(업무 칸만).
@@ -61,7 +70,7 @@ export function mountFamilyRemind(host, {rt = window.KPTURuntime, win = window, 
   function paint() { return keepMenus([remindMenuFollower], {attrs: ['data-fam-more'], root: host}, paintNow); }
   // 잠금 대상 아님(명진 12/3 15:55 "가족 기억할 것 업무 기억할 것도 잠그지말고"): 이 카드는 노트 폴더·통화·텔레그램 잠금과 상관없이 늘 줄을 그린다(화면 가림이지 보안 경계가 아님). 노트 화면에서 그 노트를 열 때의 잠금은 그대로.
   function paintNow() {
-    onState?.({known, count: note ? picks.length : 0, first: note ? (picks[0]?.text || '') : ''});
+    onState?.({known, failed: known && !loaded && !!ws(), count: note ? picks.length : 0, first: note ? (picks[0]?.text || '') : ''});
     const lines = !!note && picks.length > 0;
     // 업무 칸은 처음부터 늘 머리 줄 + 입력칸(열 때 최종 모양 — 노트를 읽은 뒤 칸이 새로 끼어들어 아래 목록·열린 메뉴를 밀지 않게).
     // 줄은 읽은 뒤에 칸 안에 채운다. 가족 칸은 가족 노트가 있을 때만(줄이 없어도 노트가 있으면 머리 줄 + 입력칸).
@@ -128,9 +137,8 @@ export function mountFamilyRemind(host, {rt = window.KPTURuntime, win = window, 
   }
   async function openNote() {
     if (!note?.id) return;
-    const tasks = await import('./basket-note-tasks.js');
-    tasks.requestNoteDocOpen(note.id, rt);
-    win.KPTURouter?.go?.('basket', {source: 'delegated'});
+    const id = note.id, {openNote: openIt} = await import('./source-open.js');
+    await openIt(id, {rt});
   }
   host.addEventListener('click', event => {
     const b = event.target.closest?.('button');
@@ -139,7 +147,7 @@ export function mountFamilyRemind(host, {rt = window.KPTURuntime, win = window, 
     if (b.dataset.famOpen !== undefined) { void openNote(); return; }
     const key = b.dataset.famMore;
     const line = key && picks.find(p => p.key === key);
-    if (line) openRemindMenu(b, {rt, noteId: note.id, text: line.text, kind: spec.kind, row: b.closest('li'),
+    if (line) void openRemindMenu(b, {rt, noteId: note.id, text: line.text, kind: spec.kind, row: b.closest('li'),
       onOpen: () => void openNote(),
       onMoved: () => { status = ''; },
       onUndone: () => { status = ''; },

@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as m from '../app/wardrobe-sheet-model.mjs';
 import {templateDef, propsDef} from '../app/note-props-model.mjs';
-import {withMeasureProps, wardrobeSourceView, propNamed} from '../app/note-wardrobe-model.mjs';
+import {withMeasureProps, wardrobeSourceView, propNamed, clothPastProps, clothPastPlaces, clothProps, pastCloth, clothBackPatch, CLOTH_PAST_PROPS} from '../app/note-wardrobe-model.mjs';
 
 const HEAD = ['코드', '카테고리', '브랜드', '제품명', '색', '색 자세히', '사이즈', '핏', '계절', '재질', '두께', '가격', '산 날', '어깨', '가슴 단면', '총장', '소매', '허리 단면', '엉덩이 단면', '허벅지 단면', '밑위', '밑단', '특이사항', '사진', '그림'];
 const line = (v, head = HEAD) => head.map(h => v[h] ?? '');
@@ -25,6 +25,14 @@ test('시트 줄 읽기: 제목 차례가 바뀌거나 열이 빠지거나 모�
   const none = m.readItems([['제품명'], ['가상 옷']]); assert.equal(none.ready, false); assert.deepEqual(none.items, []);
   assert.deepEqual(m.readItems([]).items, []);
 });
+test('그림 폴더의 입은 그림·기준 몸: 새 옷이나 옷 그림이 되지 않고 그 코드의 옷에만 이어지며, 파일이 빠지면 이음도 빠진다', () => {
+  const id = c => `wornFile${c.repeat(20)}`, wear = {id: id('W'), name: 'K-01-w.png', time: '2026-12-02T00:00:00Z', w: 1000, h: 1500}, body = {id: id('B'), name: 'BODY-01.png', time: '2026-12-01T00:00:00Z'}, pics = [body, wear, {id: id('X'), name: 'Z-09-w.png'}, {id: id('O'), name: 'K-01_OLD.png'}, {id: PIC, name: 'K-01.png'}];
+  const got = m.readItems([HEAD, line(KNIT), line({'코드': 'K-02', '제품명': '가상 셔츠'})], pics); assert.deepEqual(got.items.map(i => [i.code, i.pic, i.wear, i.body]), [['K-01', PIC, wear.id, body.id], ['K-02', null, null, null]]); assert.equal(m.planItems(got.items).fresh.length, 2);
+  for (const ref of ['K-01-w.png', `https://drive.google.com/file/d/${wear.id}/view`, 'BODY-01.png', body.id]) for (const cell of ['그림', '사진']) { const i = one({...KNIT, [cell]: ref}, null, pics); assert.deepEqual([i.pic, i.photo], [PIC, null], cell + ref); }
+  const first = m.mergeItem(null, got.items[0], null, place(TOP)); assert.deepEqual([first.sheet.pic, first.sheet.wear, first.sheet.body], [PIC, wear.id, body.id]);
+  const note = {title: first.title, props: first.props, metadata: {wardrobe: {sheet: first.sheet}}}; assert.equal(m.sheetFile(note, 'wear'), wear.id); assert.equal(m.mergeItem(note, got.items[0], place(TOP), place(TOP)).same, true);
+  const less = m.mergeItem(note, one(KNIT, null, [{...wear, name: 'K-01-w_OLD.png'}, body]), place(TOP), place(TOP)); assert.deepEqual([less.changed, less.sheet.pic, less.sheet.wear, less.sheet.body], [true, PIC, undefined, undefined]);
+});
 test('시트 줄 읽기: 빈칸·모르는 핏·숫자 아닌 실측·없는 날짜는 그 칸만 빠진다', () => {
   assert.deepEqual(one({'코드': 'K-02', '제품명': '가상 셔츠', '핏': '루즈', '어깨': '약 47', '총장': '1234', '가격': '모름', '산 날': '2026-02-30', '계절': '아무 때', '색': ''}).values, {'이름': '가상 셔츠'});
   assert.equal(one({...KNIT, '어깨': '55.50000000000001'}).values['어깨'], 55.5);
@@ -44,6 +52,47 @@ test('그림·사진: 파일 이름 = 코드, 칸에 적은 이름·드라이브
   assert.equal(one({...KNIT, '사진': `https://drive.google.com/open?id=${PIC2}`}).photo, PIC2);
   for (const bad of ['https://example.invalid/d/' + PIC, 'javascript:alert(1)', `https://drive.google.com.evil.invalid/d/${PIC}/`]) assert.equal(one({...KNIT, '사진': bad}).photo, null, bad);
   assert.equal(one({...KNIT, '코드': 'K-03'}, null, pics).pic, null);
+});
+test('바뀐 사진(요청 4857번): 내용 지문을 적고, 지문만 바뀌면 알림 없이 저장, 갈아 끼운 파일로 옮겨 잇고 시트 링크가 그대로인 동안 지킴', () => {
+  const at = place(TOP), link = id => `https://drive.google.com/file/d/${id}/view`, NEW = PIC2.slice(0, -1) + 'Z', cell = {...KNIT, '사진': link(PIC2)}, news = (pics, links) => m.fileNews(pics, links), pics = v => [{id: PIC, name: 'K-01.png', ...(v ? {v} : {})}];
+  const merge = (note, p, links, c = cell) => m.mergeItem(note, one(c, null, p), at, at, news(p, links)), note = row('가상 회색 니트', 't');
+  const a = merge(note, pics('a1'), [{id: PIC2, v: 'p1'}]); assert.deepEqual(a.sheet.ver, {pic: 'a1', photo: 'p1'}); const n1 = again(note, a);
+  assert.equal(merge(n1, pics('a1'), [{id: PIC2, v: 'p1'}]).same, true); const b = merge(n1, pics('a2'), [{id: PIC2, v: 'p1'}]); assert.deepEqual([b.changed, b.same, b.sheet.ver], [false, false, {pic: 'a2', photo: 'p1'}]);
+  assert.equal(merge(n1, pics(''), undefined).same, true, '예전 서버 함수: 적어 둔 지문을 지우지 않음');
+  const c = merge(n1, pics('a1'), [{id: PIC2, now: NEW, v: 'p9'}]); assert.deepEqual([c.sheet.photo, c.sheet.ver.photo, c.sheet.from, c.changed], [NEW, 'p9', {photo: PIC2}, true]); const n2 = again(n1, c);
+  assert.equal(merge(n2, pics('a1'), [{id: NEW, v: 'p9'}]).same, true, '시트 칸은 아직 옛 링크'); assert.equal(merge(n2, pics('a1'), [{id: NEW, v: 'p9'}], {...KNIT, '사진': link(PIC)}).sheet.photo, PIC, '시트 링크를 바꾸면 그것으로');
+  assert.equal(merge(n1, pics('a1'), [{id: PIC2, gone: true}]).sheet.photo, PIC2);
+  const g = merge(note, pics('a1'), [{id: PIC2, gone: true}], {...KNIT, '그림': link(PIC2)}); assert.deepEqual([g.sheet.pic, g.sheet.from], [PIC, {pic: PIC2}], '영구 삭제된 그림 링크 → 코드 이름 그림');
+});
+test('같은 이름이 둘이면 가장 새 파일: 옛 파일을 안 지우고 또 올림·확장자만 다름·옛 파일 이름이 _OLD로 바뀜. 링크가 다른 파일로 바뀌면 그 링크', () => {
+  const at = place(TOP), link = id => `https://drive.google.com/file/d/${id}/view`, f = (c, name, day, made = day) => ({id: 'dupFile' + c.repeat(18), name, v: c, time: `2026-12-0${day}T00:00:00Z`, at: `2026-12-0${made}T00:00:00Z`}), A = f('A', 'K-01.png', 1), B = f('B', 'K-01.jpg', 1, 5), C = f('C', '가상 다른 그림.png', 1);
+  const merge = (cell, pics, note = null) => m.mergeItem(note, one({...KNIT, ...cell}, null, pics), note && at, at, m.fileNews(pics, [])), pic = (...a) => merge(...a).sheet.pic;
+  for (const pics of [[A, B], [B, A]]) for (const cell of [{}, {'그림': 'K-01.png'}, {'그림': 'K-01'}, {'그림': link(A.id)}, {'그림': link(B.id)}]) assert.equal(pic(cell, pics), B.id, JSON.stringify(cell));
+  assert.equal(merge({'사진': link(A.id)}, [A, B]).sheet.photo, B.id); assert.equal(pic({'그림': link(C.id)}, [A, B, C]), C.id, '이름이 다른 파일을 가리키는 링크가 이김');
+  for (const name of ['K-01_OLD.png', 'k-01_old_v2.png']) { const old = {...A, name, at: '2026-12-09T00:00:00Z'}; for (const key of ['그림', '사진']) { const got = merge({[key]: link(A.id)}, [old, B]); assert.equal(got.sheet[key === '그림' ? 'pic' : 'photo'], B.id, name); } assert.equal(merge({'사진': link(A.id)}, [old]).sheet.photo, A.id, '새 파일이 없으면 그대로'); }
+  // 시트 링크가 옛 파일인 채로 또 올려도 새것으로, 다시 읽어도 그대로, 링크를 새 파일로 바꿔도 그대로
+  const first = merge({'그림': link(A.id)}, [A, B]), note = again(row('가상 회색 니트', 't'), first), D = f('D', 'K-01.png', 7); assert.deepEqual(first.sheet.from, {pic: A.id}); assert.equal(merge({'그림': link(A.id)}, [A, B], note).same, true); assert.equal(pic({'그림': link(A.id)}, [A, B, D], note), D.id); assert.equal(pic({'그림': link(B.id)}, [A, B], note), B.id);
+  const wornOld = {...A, name: 'K-01-w_OLD_V2.png'}; assert.equal(one({...KNIT, '그림': link(A.id)}, null, [wornOld]).pic, null); assert.equal(one(KNIT, null, [wornOld]).wear, null);
+});
+test('서로 다른 옷의 사진 이름이 같아도 섞이지 않음: 살아 있는 링크가 이기고, 다른 옷이 쓰는 파일은 끼우지 않으며, 잘못 끼운 것도 링크로 되돌아옴', () => {
+  const at = place(TOP), link = id => `https://drive.google.com/file/d/${id}/view`, id = c => 'samFile' + c.repeat(18), [A, B, C] = ['A', 'B', 'C'].map(id), f = (x, name, day) => ({id: x, name, v: x.at(-1), time: `2026-12-0${day}T00:00:00Z`, at: `2026-12-0${day}T00:00:00Z`});
+  const run = (cells, {pics = [], links = [], had = {}} = {}) => { const items = m.readItems([HEAD, ...Object.entries(cells).map(([code, v]) => line({'코드': code, '제품명': code, '사진': link(v)}))], pics).items, notes = Object.entries(had).map(([code, s]) => row(code, 't', null, {wardrobe: {sheet: {code, last: {}, ...s}}})), news = m.fileNews(pics, links, {items, notes});
+    return items.map(i => m.mergeItem(notes.find(n => n.title === i.code) || null, i, at, at, news).sheet).map(s => [s.photo.at(-1), s.from?.photo?.at(-1) || '']).join(' '); };
+  for (const [a, b] of [['image.jpg', 'image.jpg'], ['1.jpg', '1.png']]) for (const pics of [[f(A, a, 1), f(B, b, 5)], [f(B, b, 5), f(A, a, 1)]]) assert.equal(run({'K-01': A, 'K-02': B}, {pics}), 'A, B,', a);
+  assert.equal(run({'K-01': A}, {pics: [f(A, 'image.jpg', 1), f(B, 'image.jpg', 5)]}), 'A,');
+  assert.equal(run({'K-01': A, 'K-02': B}, {pics: [f(A, 'image_OLD.jpg', 1), f(B, 'image.jpg', 5)]}), 'A, B,', '새 파일은 다른 옷의 것'); assert.equal(run({'K-01': A}, {pics: [f(A, 'image_OLD.jpg', 1), f(B, 'image.jpg', 5)], had: {'K-02': {photo: B}}}), 'A,', '다른 옷 노트에 이어짐');
+  assert.equal(run({'K-01': A, 'K-02': C}, {pics: [f(A, 'image_OLD.jpg', 1), f(C, 'image_OLD_V2.jpg', 2), f(B, 'image.jpg', 5)]}), 'A, C,', '누구 것인지 모름'); assert.equal(run({'K-01': A}, {pics: [f(A, 'image_OLD.jpg', 1), f(B, 'image.jpg', 5)]}), 'B,A');
+  // 서버가 시트를 보기 전에 끼우라고 했어도 시트가 다른 옷에 링크했으면 안 끼움
+  assert.equal(run({'K-01': A, 'K-02': B}, {links: [{id: A, now: B, v: '2'}]}), 'A, B,'); assert.equal(run({'K-01': A}, {links: [{id: A, now: B, v: '2'}]}), 'B,A');
+  // 잘못 끼운 것: 링크한 파일이 살아 있거나 다른 옷의 것이면 되돌아옴. 링크한 파일이 여전히 없으면 그대로
+  const had = {'K-01': {photo: B, from: {photo: A}}}; assert.equal(run({'K-01': A}, {had, links: [{id: A, v: '1'}, {id: B, v: '2'}]}), 'A,'); assert.equal(run({'K-01': A, 'K-02': B}, {had, links: [{id: A, gone: true}, {id: B, v: '2'}]}), 'A, B,');
+  assert.equal(run({'K-01': A}, {had, links: [{id: A, gone: true}, {id: B, v: '2'}]}), 'B,A'); assert.equal(run({'K-01': A}, {had, links: [{id: A, now: B, v: '2'}]}), 'B,A'); assert.equal(run({'K-01': A}, {had}), 'B,A', '이번에 못 물어본 파일');
+});
+test('작은 사본 다시 만들 파일: 적어 둔 지문과 다른 것(몰랐던 것도 한 번), 예전 서버 함수면 고친 시각으로', () => {
+  const n = (sheet) => ({metadata: {wardrobe: {sheet: {code: 'K', ...sheet}}}}), id = c => 'picFile' + c.repeat(15), time = '2026-12-01T00:00:00Z';
+  const news = m.fileNews([{id: id('A'), name: 'a.png', v: '1', time}, {id: id('B'), name: 'b.png', v: '2', time}, {id: id('C'), name: 'c.png', v: '3', time}, {id: id('P'), name: 'p.png', v: '9', time}], [{id: id('D'), now: id('E'), v: '5', time}]);
+  assert.deepEqual(m.staleFiles([n({pic: id('A'), ver: {pic: '1'}}), n({pic: id('B'), ver: {pic: 'x'}}), n({pic: id('C')}), n({pic: id('D'), ver: {pic: '4'}}), n({photo: id('P'), ver: {photo: '8'}})], news), {changed: [id('B'), id('C'), id('D'), id('P')], ask: [], was: [{id: id('B'), ver: 'x', which: 'pic'}, {id: id('D'), ver: '4', which: 'pic'}, {id: id('P'), ver: '8', which: 'photo'}]});
+  assert.deepEqual(m.staleFiles([n({pic: id('A'), ver: {pic: '1'}}), n({pic: id('C')})], m.fileNews([{id: id('A'), name: 'a.png', time}, {id: id('C'), name: 'c.png', time}])), {changed: [], ask: [{id: id('A'), time}, {id: id('C'), time}], was: []});
 });
 test('종류·색 낱말: 같은 이름 → 같은 계열 → 모르면 건드리지 않음', () => {
   const kinds = [{id: 't', name: '상의'}, {id: 'b', name: '하의'}, {id: null, name: '겉옷'}];
@@ -118,10 +167,54 @@ test('잇기: 앱 이름에 색·사이즈·괄호 글이 붙고 사이즈 표�
   {linked: [['A-01', 'gray'], ['A-02', 'brown'], ['A-05', 'w33'], ['A-06', 'w34'], ['A-07', 'black']], fresh: ['A-08'], ask: [['A-03', ['b1', 'b2']], ['A-04', ['b1', 'b2']]]});
 });
 test('연결 설정: 모양 검사, 다른 보기 설정은 남김 · 같은 코드는 늘 같은 노트 id', async () => {
-  const s = {sheet: 'sheetFileAAAAAAAAAAAAAAAAAA', folder: 'bad', stamp: 'x', gone: ['a', 1]};
-  assert.deepEqual(m.sourceOf({table_view: {wardrobe: {source: s}}}), {...s, folder: null, gone: ['a']}); assert.equal(m.sourceOf({table_view: {wardrobe: {source: {sheet: 'x'}}}}), null); assert.equal(m.sourceOf(null), null);
+  const s = {sheet: 'sheetFileAAAAAAAAAAAAAAAAAA', folder: 'bad', stamp: m.READ_MARK + 'x', gone: ['a', 1]};
+  assert.deepEqual(m.sourceOf({table_view: {wardrobe: {source: s}}}), {...s, folder: null, stamp: 'x', gone: ['a']}); assert.deepEqual(m.sourceValue({sheet: s.sheet, stamp: 'x'}), {sheet: s.sheet, stamp: 'a5:x'});
+  assert.equal(m.sourceOf({table_view: {wardrobe: {source: {...s, stamp: '3|예전 앱이 적은 판'}}}}).stamp, '', '새 열을 모르던 앱이 적은 판이면 한 번 다시 읽는다'); assert.equal('stamp' in m.sourceValue({sheet: s.sheet, stamp: 'x'.repeat(98)}), false, '서버 상한 100자를 넘지 않는다'); assert.equal(m.sourceOf({table_view: {wardrobe: {source: {sheet: 'x'}}}}), null); assert.equal(m.sourceOf(null), null);
   assert.deepEqual(wardrobeSourceView({table_view: {cols: ['a'], life: 'wardrobe', wardrobe: {on: true, look: 'detail'}}}, m.sourceValue({sheet: s.sheet, gone: ['k-1', 'K-1']})), {cols: ['a'], life: 'wardrobe', wardrobe: {on: true, look: 'detail', source: {sheet: s.sheet, gone: ['K-1']}}});
   const id = await m.clothId('w', 'r', 'k-01'); assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/); assert.equal(id, await m.clothId('w', 'r', 'K-01 ')); assert.notEqual(id, await m.clothId('w2', 'r', 'K-01'));
+});
+
+
+// ---------- 지난 옷(요청 4851번): 처분·판 날·판 가격·처분 이유 ----------
+const SOLD = {...KNIT, '처분': '당근', '판 날': '2026. 12. 1.', '판 가격': '20,000', '처분 이유': '안 입어서'}, SOLD_HEAD = [...HEAD, '처분', '판 날', '판 가격', '처분 이유'];
+const PASTDEF = propsDef([], CLOTH_PAST_PROPS), WITH = f => ({...f, props_def: [...f.props_def, ...PASTDEF]}), TOP2 = WITH(TOP), BOTTOM2 = WITH(BOTTOM), CLOSET = [ROOT, TOP2, BOTTOM2];
+const spot = f => ({id: f.id, name: f.name, defs: clothProps(f.id, 'r', CLOSET)});
+test('지난 옷 열 읽기: 처분에 글이 있을 때만 네 칸, 열이 없는 시트·빈 처분은 예전과 같다', () => {
+  const v = one(SOLD, SOLD_HEAD).values; assert.deepEqual([v['보낸 사유'], v['보낸 날'], v['판 값'], v['보낸 한마디']], ['당근', '2026-12-01', 20000, '안 입어서']);
+  assert.deepEqual(one({...SOLD, '처분': ''}, SOLD_HEAD).values, one(KNIT).values); assert.deepEqual(one(SOLD).values, one(KNIT).values);
+  const bare = one({...SOLD, '판 날': '작년', '판 가격': '몰라', '처분 이유': ''}, SOLD_HEAD).values; assert.deepEqual(['보낸 사유', '보낸 날', '판 값', '보낸 한마디'].map(k => bare[k]), ['당근', undefined, undefined, undefined]);
+});
+test('지난 옷: 시트의 0원은 값으로 들어가고 빈칸은 모름으로 남는다(판 가격이 비어도 처분이 있으면 지난 옷)', () => {
+  const item = one({...SOLD, '가격': '0', '판 가격': ''}, SOLD_HEAD), got = m.mergeItem(null, item, null, spot(TOP2)), past = pastCloth({props: got.props}, spot(TOP2).defs); assert.deepEqual([past.reason, past.boughtPrice, past.price], ['당근', 0, null]);
+  const free = m.mergeItem(null, one({...SOLD, '가격': '', '판 가격': '0원'}, SOLD_HEAD), null, spot(TOP2)), other = pastCloth({props: free.props}, spot(TOP2).defs); assert.deepEqual([other.boughtPrice, other.price], [null, 0]);
+});
+test('지난 옷 반영: 처음 한 번 옮기고, 앱에서 수정하거나 다시 옷장으로 되돌린 것은 시트가 다시 바꾸지 않는다', () => {
+  const first = m.mergeItem(null, one(KNIT), null, spot(TOP2)), note = {title: first.title, props: first.props, metadata: {wardrobe: {sheet: first.sheet}}}; assert.equal(pastCloth(note, spot(TOP2).defs), null);
+  const moved = m.mergeItem(note, one(SOLD, SOLD_HEAD), spot(TOP2), spot(TOP2)), sold = {...note, props: moved.props, metadata: {wardrobe: {sheet: moved.sheet}}};
+  assert.equal(moved.changed, true); assert.deepEqual(pastCloth(sold, spot(TOP2).defs), {reason: '당근', day: '2026-12-01', memo: '안 입어서', price: 20000, boughtDay: '2026-03-05', boughtPrice: 39000});
+  assert.equal(m.mergeItem(sold, one(SOLD, SOLD_HEAD), spot(TOP2), spot(TOP2)).same, true); assert.equal(m.mergeItem(sold, one(KNIT), spot(TOP2), spot(TOP2)).same, true, '시트 칸을 비워도 그대로');
+  const price = PASTDEF.find(p => p.name === '판 값').id, mine = {...sold, props: {...sold.props, [price]: 25000}}; assert.equal(m.mergeItem(mine, one({...SOLD, '판 가격': '30000'}, SOLD_HEAD), spot(TOP2), spot(TOP2)).props[price], 25000);
+  const props = {...sold.props}; for (const k of Object.keys(clothBackPatch(spot(TOP2).defs))) delete props[k];
+  for (const v of [SOLD, {...SOLD, '처분': '나눔'}, {...SOLD, '판 가격': '1000'}]) { const again = m.mergeItem({...sold, props}, one(v, SOLD_HEAD), spot(TOP2), spot(TOP2)); assert.equal(pastCloth({props: again.props}, spot(TOP2).defs), null); }
+  // 종류를 옮겨도 칸 id가 같아 지난 옷 그대로
+  assert.equal(pastCloth(sold, spot(BOTTOM2).defs).reason, '당근');
+});
+test('이을 옷: 지난 옷은 코드·확실한 짝으로만 잇고, 묻는 목록에는 처분이 적힌 줄에만 나온다', () => {
+  const now = {'이름': '니트', '종류': '상의', '브랜드': '', '색': '', '사이즈': ''}, rows = v => m.readItems([SOLD_HEAD, line({'코드': 'K-09', '제품명': '가상 니트', ...v}, SOLD_HEAD)]).items, plan = (v, past) => m.planItems(rows(v), [{id: 'a', code: null, past, now}]);
+  assert.equal(plan({}, false).ask.length, 1); assert.equal(plan({}, true).fresh.length, 1); assert.equal(plan({'처분': '당근'}, true).ask.length, 1);
+  assert.equal(m.planItems(rows({}), [{id: 'a', code: 'k-09', past: true, now}]).linked.length, 1);
+});
+test('칸 갖추기: 꽉 찬 옷장 폴더(20칸)는 두고 종류 폴더마다 같은 칸을, 사람이 만든 칸이 있으면 그것을 쓴다 · 새 사유는 모든 폴더에', async () => {
+  globalThis.window ??= new EventTarget(); const {ensurePastCloth} = await import('../app/life-wardrobe-data.js');
+  assert.equal(ROOT.props_def.length, 20); assert.deepEqual(clothPastPlaces('r', [ROOT, TOP, BOTTOM]), ['t', 'b']);
+  const server = list => { let rows = structuredClone(list); const writes = [], rt = {context: {read: () => ({workspace: {id: 'w'}})}, api: async (path, o = {}) => { if (path.includes('set_props_def')) { writes.push(o.body.p_id); rows = rows.map(f => f.id === o.body.p_id ? {...f, props_def: o.body.p_def} : f); return {ok: true, props_def: o.body.p_def}; } return rows; }}; return {rt, writes, rows: () => rows}; };
+  const a = server([ROOT, TOP, BOTTOM].map((f, i) => ({workspace_id: 'w', sort_order: i, ...f}))), got = await ensurePastCloth('r', [ROOT, TOP, BOTTOM], {add: ['가상 교환']}, a.rt);
+  assert.deepEqual(a.writes, ['t', 'b']); const of = id => got.find(f => f.id === id).props_def.filter(p => CLOTH_PAST_PROPS.some(w => w.name === p.name)); assert.equal(of('t').length, 4); assert.deepEqual(of('t'), of('b')); assert.deepEqual(of('t')[0].options.map(o => o.name), ['당근', '나눔', '버림', '가상 교환']);
+  await ensurePastCloth('r', got, {add: ['당근']}, a.rt); assert.equal(a.writes.length, 2, '갖춘 뒤에는 쓰지 않는다');
+  await assert.rejects(ensurePastCloth('r', got, {rename: [['당근', '나눔']]}, a.rt), /같은 이름/);
+  const named = await ensurePastCloth('r', got, {rename: [['당근', '가상 장터']]}, a.rt); for (const id of ['t', 'b']) assert.equal(named.find(f => f.id === id).props_def.find(p => p.name === '보낸 사유').options[0].name, '가상 장터');
+  const own = {...TOP, props_def: [...TOP.props_def, {id: 'p_mine0001', name: '판 값', type: 'number'}]}, b = server([ROOT, own, BOTTOM].map((f, i) => ({workspace_id: 'w', sort_order: i, ...f}))), kept = await ensurePastCloth('r', [ROOT, own, BOTTOM], {}, b.rt);
+  assert.equal(clothPastProps('r', kept).find(p => p.name === '판 값').id, 'p_mine0001'); assert.equal(kept.find(f => f.id === 't').props_def.filter(p => p.name === '판 값').length, 1);
 });
 
 // ---------- 저장 길 ----------

@@ -53,8 +53,8 @@ const press = async (page, l, width) => { await expect(l).toBeVisible(); if (wid
 const menu = page => page.locator('#basketRowMenu');
 const rowMore = (page, id) => page.locator(`[data-basket-row-more="${id}"]`);
 const detail = page => page.locator('[data-basket-detail]');
-// MU2-2 FORGET-보낼곳: 보낼 곳 갈래(노트 갈래·일정으로·노트로·하루 기록으로·사업 보고로 옮기기)는 ⋯ [보낼 곳…] 하위 창(공용 고르기 창) 안.
-const SEND = new Set(['업무 노트에', '가족 노트에', '일정으로', '할 일로', '노트로', '하루 기록으로', '사업 보고로 옮기기']);
+// MU2-2 FORGET-보낼곳: 보낼 곳 갈래(노트 갈래·일정으로·노트로·일기로·사업 보고로 옮기기)는 ⋯ [보낼 곳…] 하위 창(공용 고르기 창) 안.
+const SEND = new Set(['업무 노트에', '가족 노트에', '일정으로', '할 일로', '노트로', '일기로', '사업 보고로 옮기기']);
 const sendSheet = page => page.locator('#forgetSendSheet');
 async function choose(page, id, label, width) {
   await press(page, rowMore(page, id), width);
@@ -194,7 +194,7 @@ for (const width of [390, 1280]) {
 }
 
 // MU2-2 FORGET-보낼곳(2026-12-08 사용자 결정 "'할 일로'는 맨 위에 두고 나머지 보낼 곳을 하위 창으로"): 업데이트 줄 ⋯ [보낼 곳…] → 공용 고르기 창.
-// 창 안 차례 [업무 노트에][일정으로][노트로][하루 기록으로][사업 보고로 옮기기](가족 기능 없는 계정 — [가족 노트에] 없음), ⋯ 바로 아래·화면 안·하단바 위.
+// 창 안 차례 [업무 노트에][일정으로][노트로][일기로][사업 보고로 옮기기](가족 기능 없는 계정 — [가족 노트에] 없음), ⋯ 바로 아래·화면 안·하단바 위.
 // Esc·뒤로가기는 창만 닫고(아무것도 쓰지 않음, 초점은 ⋯), 창 안 항목은 메뉴에 있던 때와 같은 길([노트로]는 같은 질문·같은 PATCH).
 for (const width of [390, 1280]) test(`update row ⋯ [보낼 곳…]: sub sheet items and order, Esc·Back close it, an item takes the same path ${width}`, async ({ page }) => {
   const f = await fixture(page, width);
@@ -204,7 +204,7 @@ for (const width of [390, 1280]) test(`update row ⋯ [보낼 곳…]: sub sheet
   await expect(menu(page)).toBeHidden();
   await expect(sendSheet(page)).toBeVisible();
   await expect(sendSheet(page).locator('h2')).toHaveText('보낼 곳');
-  await expect(sendSheet(page).locator('[data-nbx-send]')).toHaveText(['업무 노트에', '일정으로', '할 일로', '노트로', '하루 기록으로', '사업 보고로 옮기기']);
+  await expect(sendSheet(page).locator('[data-nbx-send]')).toHaveText(['업무 노트에', '일정으로', '할 일로', '노트로', '일기로', '사업 보고로 옮기기']);
   await expect(sendSheet(page).locator('[data-nbx-send]').first()).toBeFocused();
   await expectChoiceAtButton(page, sendSheet(page), more); // 공용 고르기 창 기준: ⋯ 바로 아래(위)·화면 안·하단바 위·첫 줄 보임
   for (const b of await sendSheet(page).locator('[data-nbx-send]').all()) expect((await b.boundingBox()).height).toBeGreaterThanOrEqual(36);
@@ -272,6 +272,9 @@ test('업데이트 줄 ⋯ 메뉴: 뒤로가기 = 메뉴만 닫기, 메뉴로 �
   await expect(page).toHaveURL(/view=basket/);
   await choose(page, A, '수정', 412);
   await expect(detail(page)).toBeVisible();
+  await page.goBack(); // 요청 4861번: ⋯ [수정]으로 연 수정 화면 = 읽던 그 글 위의 한 겹 — 뒤로 한 번 = 그 글 읽기, 한 번 더 = 목록
+  await expect(detail(page)).toBeVisible();
+  await expect(page.locator('[data-basket-read]')).toBeVisible();
   await page.goBack();
   await expect(detail(page)).toBeHidden();
   await expect(page.locator(`[data-basket-row="${A}"]`)).toBeVisible();

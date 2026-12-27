@@ -16,11 +16,11 @@ const pcMain=page=>page.evaluate(()=>{
 const shot=async(page,name)=>{if(process.env.SHOT_DIR)await page.screenshot({path:`${process.env.SHOT_DIR}/${name}.png`})};
 
 for(const width of [360,412]){
-  test(`새 계정 폰 하단바 (${width}px): 홈·노트·일정·생활·파일·조직·사업·메뉴(6칸 + 메뉴), [메뉴] 창에 메뉴 줄 없음`,async({page})=>{
+  test(`새 계정 폰 하단바 (${width}px): 홈·노트·일정·파일·조직·사업·메뉴(5칸 + 메뉴, 생활은 운영자만), [메뉴] 창에 메뉴 줄 없음`,async({page})=>{
     await page.setViewportSize({width,height:900});
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
     await openHome(page,{features:[],menuLayout:null});
-    await expect.poll(()=>tabLabels(page)).toEqual(['홈','노트','일정','생활','파일','조직·사업','메뉴']); // MENU-폰막대(요청 4123번) · LIFE-L1: [생활]은 일정 뒤
+    await expect.poll(()=>tabLabels(page)).toEqual(['홈','노트','일정','파일','조직·사업','메뉴']); // MENU-폰막대(요청 4123번) · OPS-생활주간운영자만(요청 4882번): [생활]은 운영자 기능 키 life가 있는 계정만
     await shot(page,`${width}-1-bar`);
     // [노트] 칸을 누르면 노트가 열리고 그 칸이 켜진다.
     await page.locator('.mobile-tabs [data-basket-kind-nav="note"]').click();
@@ -42,12 +42,12 @@ for(const width of [360,412]){
 }
 
 for(const width of [840,1280]){
-  test(`새 계정 PC 왼쪽 메뉴(${width}px, 폴드 펼침·PC): 하단바 기본과 같은 순서 — 노트·일정·생활·파일·조직·사업`,async({page})=>{
+  test(`새 계정 PC 왼쪽 메뉴(${width}px, 폴드 펼침·PC): 하단바 기본과 같은 순서 — 노트·일정·파일·조직·사업(생활은 운영자만)`,async({page})=>{
     await page.setViewportSize({width,height:900});
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
     await openHome(page,{features:[],menuLayout:null});
     // 홈은 왼쪽 메뉴 맨 위 이름 줄(홈 줄은 폭에 따라 숨음)이라 비교에서 뺀다.
-    await expect.poll(async()=>(await pcMain(page)).filter(id=>id!=='home')).toEqual(['note','calendar','life','files','team']);
+    await expect.poll(async()=>(await pcMain(page)).filter(id=>id!=='home')).toEqual(['note','calendar','files','team']); // OPS-생활주간운영자만(요청 4882번)
     await shot(page,`${width}-1-side`);
     expect(errors).toEqual([]);
   });

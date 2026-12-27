@@ -12,6 +12,7 @@
 //   고르기 창(area-org-picker.js, 하나만 고르기: 맨 위 '고르기'·'없음', 큰 묶음만 + 꺾쇠, 찾기·자주 쓴 것)이 이 창 위에 뜬다(뒤로가기는 위 창부터).
 //   단추가 값(data-value: 사업영역 id | AREA_NONE | '')을 갖고, 저장 길은 그대로다.
 import {createChoiceSheet} from './choice-sheet.js';
+import {aiOn} from './ai-on.mjs';
 import {readMeetingBody} from './report-list-read.js';
 import {untaggedInWeek,presetArea,reportDay,AREA_NONE,hasAreaNone,rememberedAreaRows} from './business-area-model.mjs';
 import {loadReportPlaces,areaNameIn} from './report-places-sheet.js';
@@ -75,6 +76,7 @@ function preset(m,aiId=''){
 async function suggestAll(mine){
   const rt=window.KPTURuntime,workspace=rt?.context?.read?.()?.workspace?.id;if(!rt?.api||!workspace)return;
   const left=active.list.filter(m=>!preset(m));let asked=0;
+  if(!aiOn(rt))return; // AI가 꺼진 계정(이슈 5071): 연결에서 미리 고르기까지만
   for(const m of left){
     if(mine!==run||!active||asked>=AI_ROWS)return;
     // S48-64: 특이사항(=[회의] 칸 '회의록 전문')은 맨 뒤 300자만(전사 전문이 추천 재료를 밀어내지 않게).

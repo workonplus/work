@@ -191,3 +191,50 @@ test.describe('PC 1280 휠', () => {
     expect(errors).toEqual([]);
   });
 });
+
+// RH5(2026-12-20 사용자 요청 "너무 길어, 영문 제목은 안 보여줘도 돼"): 위로 밀어 다시 나온 머리는 제목 한 줄·원제 없음. 제자리는 그대로, 글은 움직이지 않고 빈 띠도 없다.
+for (const width of [412, 1280]) test.describe(`RH5 ${width}`, () => {
+  if (width === 412) test.use({ hasTouch: true, isMobile: true });
+  test(`RH5 번역 글: 다시 나온 머리는 제목 한 줄·원제 없음, 맨 위는 그대로 (${width})`, async ({ page }) => {
+    test.setTimeout(90000);
+    const keep = { ...post }, wheel = width === 1280;
+    Object.assign(post, { lang: 'en', title: 'An imaginary and rather long English headline about an imaginary convention that takes two lines', title_ko: '가상 협약에 관한 가상 소식을 전하는 꽤 긴 한국어 제목이라서 좁은 화면과 넓은 화면 어디서든 두 줄이 되도록 일부러 더 길게 적어 둔 가상 제목이며 여기서 끝납니다' });
+    try {
+      const errors = await start(page, width);
+      await openOutside(page, width);
+      const S = SPOT.outside, zone = page.locator(S.zone), title = zone.locator('.nd-title'), orig = zone.locator('.nd-orig');
+      const box = sel => page.locator(sel).first().evaluate(e => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, h: r.height }; });
+      const line = await title.evaluate(e => parseFloat(getComputedStyle(e).lineHeight));
+      await expect(orig).toBeVisible();
+      const full = (await box(S.head)).h;
+      expect((await title.evaluate(e => e.getBoundingClientRect().height))).toBeGreaterThan(line * 1.5);
+      const height = () => page.locator(S.head).evaluate(e => { for (let n = e.parentElement; n; n = n.parentElement) { const o = getComputedStyle(n).overflowY; if ((o === 'auto' || o === 'scroll') && n.scrollHeight > n.clientHeight + 1) return n.scrollHeight; } return document.documentElement.scrollHeight; });
+      const long = await height();
+      await scrollBy(page, S.para, 900, { wheel });
+      await scrollBy(page, S.para, 300, { wheel });
+      const before = await topOf(page, S.para);
+      await scrollBy(page, S.para, -90, { wheel });
+      await expect(page.locator(S.head)).toBeVisible();
+      await expect(orig).toBeHidden();
+      expect(await title.evaluate(e => e.getBoundingClientRect().height)).toBeLessThan(line * 1.2);
+      expect((await box(S.head)).h).toBeLessThan(full - line);
+      expect(Math.abs((await topOf(page, S.para)) - before - 90)).toBeLessThanOrEqual(2);
+      expect(Math.abs((await height()) - long)).toBeLessThanOrEqual(1);
+      expect(Math.abs((await box(S.bar)).top - (await box(S.head)).bottom)).toBeLessThanOrEqual(1.5);
+      if (process.env.CAPTURE_DIR) await page.screenshot({ path: `${process.env.CAPTURE_DIR}/read-head-${width}.png` });
+      // 맨 위로 조금씩 올라가는 내내 머리와 원문 칸 사이에 빈 띠가 없고, 글은 민 만큼만 움직인다.
+      await scrollBy(page, S.para, -900, { wheel });
+      for (let i = 0; i < 12; i++) {
+        const at = await topOf(page, S.para), y = await box(S.head), sec = await box('#outsideRoot [data-now-detail] [data-nd-body]');
+        expect(sec.top - y.bottom, `빈 띠 ${i}`).toBeLessThanOrEqual(8);
+        await scrollBy(page, S.para, -20, { wheel });
+        const moved = (await topOf(page, S.para)) - at;
+        expect(moved, `글 움직임 ${i}`).toBeGreaterThanOrEqual(-1); expect(moved, `글 움직임 ${i}`).toBeLessThanOrEqual(21);
+      }
+      await scrollBy(page, S.para, -20000, { wheel });
+      await expect(orig).toBeVisible();
+      expect(Math.abs((await box(S.head)).h - full)).toBeLessThanOrEqual(1);
+      expect(errors).toEqual([]);
+    } finally { Object.assign(post, keep); }
+  });
+});

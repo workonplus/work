@@ -14,6 +14,14 @@ async function leaveAndBack(page, atMs) {
   if (atMs) await page.clock.setFixedTime(new Date(atMs));
   await page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' }); document.dispatchEvent(new Event('visibilitychange')); });
 }
+// 돌아오면 n번째 맞추기가 나간다. 앞 맞추기가 아직 도는 중이면 앱은 돌아오기를 지나치므로(이미 맞추는 중) 끝날 때까지 다시 다녀온다.
+// 시각을 같은 값에 고정해 두어 두 번 나가지는 않는다(1분 규칙).
+async function backSyncs(page, server, atMs, n) {
+  await expect(async () => {
+    if (syncs(server) < n) await leaveAndBack(page, atMs);
+    await expect.poll(() => syncs(server), { timeout: 700 }).toBe(n);
+  }).toPass({ timeout: 10000 });
+}
 
 for (const width of [1280, 390]) {
   test(`${width}: 맞춤 글자·단추 없음, 들어오면 저절로 맞추고, 창으로 돌아오면 1분 지났을 때만 다시`, async ({ page }) => {
@@ -29,8 +37,7 @@ for (const width of [1280, 390]) {
     await page.waitForTimeout(300);
     expect(syncs(server)).toBe(1);
     // 1분 넘게 지나 돌아오면 저절로 맞춘다.
-    await leaveAndBack(page, BASE + 2 * 60 * 1000);
-    await expect.poll(() => syncs(server)).toBe(2);
+    await backSyncs(page, server, BASE + 2 * 60 * 1000, 2);
     // F2는 맞추기를 부르지 않는다(앱 전체에서 F2 = 이름 바꾸기).
     await root(page).locator('button:visible').first().focus();
     await page.keyboard.press('F2');
@@ -48,12 +55,10 @@ for (const width of [1280, 390]) {
     await page.waitForTimeout(300);
     await expect(notice(page)).toHaveCount(0);
     await expect(root(page)).not.toContainText('맞추기 안 됨');
-    await leaveAndBack(page, BASE + 2 * 60 * 1000);
-    await expect.poll(() => syncs(server)).toBe(2);
+    await backSyncs(page, server, BASE + 2 * 60 * 1000, 2);
     await page.waitForTimeout(300);
     await expect(notice(page)).toHaveCount(0);
-    await leaveAndBack(page, BASE + 4 * 60 * 1000);
-    await expect.poll(() => syncs(server)).toBe(3);
+    await backSyncs(page, server, BASE + 4 * 60 * 1000, 3);
     await expect(notice(page)).toBeVisible();
     // [다시]: 지금 다시 맞춘다(서버에 '지금'으로). 이번엔 성공.
     server.syncReply = null;
@@ -74,5 +79,25 @@ test('1280: 화면에 머무는 동안 2분마다 저절로 맞춘다(새 시계
   await expect.poll(() => syncs(server)).toBe(2);
   await page.clock.runFor(2 * 60 * 1000 + 100);
   await expect.poll(() => syncs(server)).toBe(3);
+  expect(errors).toEqual([]);
+});
+
+test('412: 세 번째 실패가 화면이 가려진 사이에 끝나도 돌아오면 알림이 나온다', async ({ page }) => {
+  const { errors, server } = await start(page, 412);
+  server.syncReply = { od: { error: 'store_unavailable', more: false, done: false } };
+  await openFiles(page, 412);
+  await expect.poll(() => syncs(server)).toBe(1);
+  await backSyncs(page, server, BASE + 2 * 60 * 1000, 2);
+  // 세 번째 답은 화면이 가려진 뒤에 온다.
+  let go; const gate = new Promise(r => { go = r; });
+  let held = false;
+  await page.route('**/functions/v1/**', async route => { if (/"action":"sync"/.test(route.request().postData() || '')) { held = true; await gate; } return route.fallback(); });
+  await expect(async () => { if (!held) await leaveAndBack(page, BASE + 4 * 60 * 1000); await expect.poll(() => held, { timeout: 700 }).toBe(true); }).toPass({ timeout: 10000 });
+  const hide = v => page.evaluate(v => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => v }); document.dispatchEvent(new Event('visibilitychange')); }, v);
+  await hide('hidden');
+  go(); await expect.poll(() => syncs(server)).toBe(3); await page.waitForTimeout(500);
+  await expect(notice(page)).toHaveCount(0);
+  await hide('visible');
+  await expect(notice(page)).toBeVisible();
   expect(errors).toEqual([]);
 });

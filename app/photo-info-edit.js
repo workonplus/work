@@ -200,7 +200,7 @@ async function removeWord(id) {
   const rt = state.rt;
   await runWordOps([op], {saved: false, undo: () => {
     const s = state;
-    notify('찾는 말을 삭제했어요', {ms: 6000, undo: async () => {
+    notify('찾는 말을 삭제했어요', {deleted: true, ms: 6000, undo: async () => {
       if (s !== state || !s.words) { try { await applyWordOp(rt, w.items[0], planRestore(row, op)); s.onWords?.(); } catch { notify(W_FAIL, {error: true}); } return; }
       await runWordOps([planRestore(row, op)], {saved: false});
     }});

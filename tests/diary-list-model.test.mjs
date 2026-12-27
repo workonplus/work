@@ -100,8 +100,8 @@ test('화면 연결: 기기 저장 없음, 보기는 view_prefs로만, 일기 �
   assert.doesNotMatch(mark, /updated_at:new Date/);
 });
 
-// DAY-합치기(요청 #4273): '오늘 한 일'의 원본이 하루 기록 자체라, 하루 기록 화면·목록·달력 날짜 창은 '오늘 한 일'을 따로 읽어 붙이지 않는다(두 번 보이지 않게).
-test('DAY-합치기: 하루 기록 화면·목록·달력 날짜 창은 따로 읽던 오늘 한 일 칸이 없음', () => {
+// DAY-합치기(요청 #4273): '오늘 한 일'의 원본이 일기 자체라, 일기 화면·목록·달력 날짜 창은 '오늘 한 일'을 따로 읽어 붙이지 않는다(두 번 보이지 않게).
+test('DAY-합치기: 일기 화면·목록·달력 날짜 창은 따로 읽던 오늘 한 일 칸이 없음', () => {
   for (const file of ['app/diary.js', 'app/diary-list.js', 'app/calendar-day-overflow.js']) {
     const code = read(file);
     assert.doesNotMatch(code, /work-day-lines|readDone(Between|Recent)|readDayDone|data-diary-done|calendarDayDone/, file);

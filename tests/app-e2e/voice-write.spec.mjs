@@ -4,7 +4,7 @@ import {installViewPrefsServer} from './helpers/view-prefs-server.mjs';
 // REC-말로남기기(요청 4213, 설계 docs/design/voice-day-record.md, 시안 ②-A): 홈 머리 줄 [말] → '말로 남기기' 아래 판(받아 쓴 글 + 넣을 곳 칩 셋 + [넣기]).
 // 받아쓰기는 가짜만 쓴다: 브라우저는 가짜 webkitSpeechRecognition, 폰 앱은 가짜 다리(KPTUAppShell 'voice:listen' → 'voice:text:<JSON>').
 // 마이크를 쥐는 길(getUserMedia)은 한 번도 불리지 않아야 한다(2026-12-09 '녹음은 앱 밖에서만').
-// 시계: 2026-10-06 10:00 KST(home-entry.mjs 기본) → 하루 기록 줄은 '· 10:00 …'.
+// 시계: 2026-10-06 10:00 KST(home-entry.mjs 기본) → 일기 줄은 '· 10:00 …'.
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
 const PC = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
 const APP = 'Mozilla/5.0 (Linux; Android 14; SM-F956N; wv) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36 KPTUAndroid/0.5.51 KPTUVoice/1';
@@ -52,7 +52,7 @@ async function fakeApp(page) {
     };
   });
 }
-// 노트·하루 기록 서버 흉내(소유자 표 app_notes만). fail: 넣기 실패(500).
+// 노트·일기 서버 흉내(소유자 표 app_notes만). fail: 넣기 실패(500).
 function notesServer(page, state) {
   return page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_notes', async r => {
     const req = r.request(), q = new URL(req.url()).searchParams;
@@ -96,7 +96,7 @@ const chip = (page, d) => sheet(page).locator(`[data-vw-dest="${d}"]`);
 test.describe('PC 브라우저(받아쓰기 있음) 1280', () => {
   test.use({userAgent: PC, viewport: {width: 1280, height: 860}});
 
-  test('홈 [말] → 듣고 받은 글 → 하루 기록에 · 10:00 줄로 넣기 → 창 닫힘·알림·되돌리기, 마이크를 쥐지 않음', async ({page}) => {
+  test('홈 [말] → 듣고 받은 글 → 일기에 · 10:00 줄로 넣기 → 창 닫힘·알림·되돌리기, 마이크를 쥐지 않음', async ({page}) => {
     await fakeSpeech(page);
     const {state, prefs} = await boot(page);
     await expect(voiceBtn(page)).toBeVisible();
@@ -107,26 +107,26 @@ test.describe('PC 브라우저(받아쓰기 있음) 1280', () => {
     await expect(sheet(page).locator('.vw-title')).toHaveText('말로 남기기');
     await expect(sheet(page).locator('[data-vw-text]')).toHaveValue('저녁 운동 30분 걷기 함');
     await expect(chip(page, 'diary')).toHaveAttribute('aria-pressed', 'true');
-    await expect(sheet(page).locator('[data-vw-dest]')).toHaveText(['하루 기록', '노트', '업무 · 기억할 것']);
+    await expect(sheet(page).locator('[data-vw-dest]')).toHaveText(['일기', '노트', '업무 · 기억할 것']);
     await sheet(page).locator('[data-vw-put]').click();
     await expect(sheet(page)).toHaveCount(0);
     expect(state.posts).toHaveLength(1);
     expect(state.posts[0]).toMatchObject({kind: 'diary', journal_day: '2026-10-06', raw_text: '· 10:00 저녁 운동 30분 걷기 함', ai_export_allowed: true});
-    const notice = page.locator('.kptu-notice-text', {hasText: '하루 기록에 넣었어요'});
+    const notice = page.locator('.kptu-notice-text', {hasText: '일기에 넣었어요'});
     await expect(notice).toBeVisible();
     await expect(page.getByRole('button', {name: '되돌리기'})).toBeVisible();
-    // DAYFIX3 + HOMEFOLD2: 하루 기록 줄 = 홈 '오늘 하루 기록 ›' 링크의 줄 수(같은 저장 길, 홈에는 줄 목록이 없다) — 넣자마자 1줄, [되돌리기]는 그 줄만 빼서 빈 날의 행은 지운다.
+    // DAYFIX3 + HOMEFOLD2: 일기 줄 = 홈 '오늘 일기 ›' 링크의 줄 수(같은 저장 길, 홈에는 줄 목록이 없다) — 넣자마자 1줄, [되돌리기]는 그 줄만 빼서 빈 날의 행은 지운다.
     const diaryLink = page.locator('#journalRoot [data-journal-diary-open]');
-    await expect(diaryLink).toHaveText('오늘 하루 기록 1줄 ›');
+    await expect(diaryLink).toHaveText('오늘 일기 1줄 ›');
     await page.getByRole('button', {name: '되돌리기'}).click();
     await expect.poll(() => state.deletes || 0).toBe(1);
-    await expect(diaryLink).toHaveText('오늘 하루 기록 ›');
-    // 하루 기록은 기본 곳이라 서버 화면 기억에 남기지 않는다.
+    await expect(diaryLink).toHaveText('오늘 일기 ›');
+    // 일기는 기본 곳이라 서버 화면 기억에 남기지 않는다.
     expect(JSON.stringify(prefs.patches)).not.toContain('voice_dest');
     expect(await page.evaluate(() => window.__micAsked)).toBe(0);
   });
 
-  test('있던 하루 기록 끝에 한 줄, [노트] 고르면 새 노트 + 지난번 곳을 서버에 기억 → 다시 열면 처음부터 [노트]', async ({page}) => {
+  test('있던 일기 끝에 한 줄, [노트] 고르면 새 노트 + 지난번 곳을 서버에 기억 → 다시 열면 처음부터 [노트]', async ({page}) => {
     await fakeSpeech(page);
     const {state, prefs} = await boot(page);
     state.rows.push({id: 'diary-0', kind: 'diary', journal_day: '2026-10-06', raw_text: '아침에 쓴 글', doc: null, attachments: [], metadata: {}, updated_at: '2026-10-06T00:30:00Z'});
@@ -215,7 +215,7 @@ test.describe('PC 브라우저(받아쓰기 있음) 1280', () => {
     const {state} = await boot(page, {prefs: {voice_auto: true}});
     await page.evaluate(() => { window.__say.push('운전 중 한 말'); });
     await voiceBtn(page).click();
-    await expect(sheet(page).locator('[data-vw-status]')).toContainText('초 뒤 하루 기록에 넣어요');
+    await expect(sheet(page).locator('[data-vw-status]')).toContainText('초 뒤 일기에 넣어요');
     await page.clock.runFor(3500);
     await expect(sheet(page)).toHaveCount(0);
     expect(state.posts.at(-1)).toMatchObject({kind: 'diary', raw_text: '· 10:00 운전 중 한 말'});

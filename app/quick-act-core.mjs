@@ -5,6 +5,17 @@ export const FAIL_TEXT = '저장하지 못했어요', OFFLINE_TEXT = '인터넷�
 const lines = new Map(); // key → {first(처음 뜻), ok(서버에 들어간 마지막 뜻), latest(누른 마지막 뜻), active(보내는 중), next(기다리는 뜻)}
 let waiters = [], epoch = 0; const touches = new Map(); // // epoch: 누른 뜻이 하나 올라올 때마다 +1(읽는 사이 누름이 있었는지 알아보는 값)
 
+// 앱 점검 03: 글·숫자 칸(quickAct의 stay:true)은 저장에 실패해도 쓴 값을 되돌리지 않는다 — 그 뜻을 여기 적어 두고(이 탭 메모리만), 화면은 그 칸에 '저장 안 됨 [다시 시도]'를 남긴다.
+const stays = new Map(), stayHooks = new Set(); // key → 저장 못 한 마지막 뜻
+const stayChanged = () => { for (const fn of [...stayHooks]) { try { fn(); } catch { /* 듣는 화면 하나가 다른 화면을 막지 않는다 */ } } };
+export function onStays(fn) { stayHooks.add(fn); return () => stayHooks.delete(fn); }
+export const stayed = key => stays.has(String(key));
+export function retryStay(key) { const job = stays.get(String(key)); return job ? quickAct({key: job.key, apply: job.apply, revert: job.revert, send: job.send, fail: job.fail, stay: true}) : null; }
+// 다른 저장에 함께 실려 들어갔거나 대상이 없어졌다: 표시를 거둔다. match = 열쇠 하나 또는 (열쇠) => 참.
+export function dropStays(match) { let n = 0; for (const key of [...stays.keys()]) if (typeof match === 'function' ? match(key) : key === match) { stays.delete(key); n++; } if (n) stayChanged(); }
+// 목록을 서버에서 새로 읽은 뒤: 아직 저장 안 된 쓴 값을 화면에 다시 얹는다.
+export function reapplyStays(match) { for (const [key, job] of [...stays]) if (match(key)) { try { job.apply(); } catch { /* 화면이 바뀌었으면 그대로 */ } } }
+
 export const offline = () => globalThis.navigator?.onLine === false;
 function checkIdle() {
   if (lines.size) return;
@@ -27,6 +38,11 @@ function start(line, job) {
     line.ok = job; out = {ok: true, value};
   }, error => {
     if (job !== line.latest) { out = {ok: false, error, superseded: true}; return; } // 더 새 뜻이 있음 → 그것이 최종
+    if (job.stay) { // 쓴 값은 그대로 두고 표시만
+      job.error = error; out = {ok: false, error, stayed: true}; stays.set(job.key, job); stayChanged();
+      try { reporter?.({text: offline() ? OFFLINE_TEXT : job.fail || FAIL_TEXT, retry: () => retryStay(job.key), error}); } catch { /* 알림 실패는 무시 */ }
+      return;
+    }
     // 마지막 뜻이 실패: 서버에 실제로 들어간 모양으로 되돌린다.
     const ok = line.ok, first = line.first;
     const restore = () => { if (ok) ok.apply(); else first.revert?.(); };
@@ -42,13 +58,14 @@ function pump(line) {
   checkIdle();
 }
 
-export function quickAct({key, apply, revert, send, fail = ''}) {
-  const job = {key: String(key || ''), apply: typeof apply === 'function' ? apply : () => {}, revert, send, fail, started: false};
+export function quickAct({key, apply, revert, send, fail = '', stay = false}) {
+  const job = {key: String(key || ''), apply: typeof apply === 'function' ? apply : () => {}, revert, send, fail, stay, started: false};
   const done = new Promise(resolve => { job.finish = resolve; });
   if (typeof send !== 'function') { try { job.apply(); job.finish({ok: true}); } catch (error) { job.finish({ok: false, error}); } return done; }
   // 줄에 먼저 올리고 화면을 바꾼다 — 화면을 바꾸며 목록 다시 읽기를 부르는 쪽(writesSettled)이 이 뜻을 기다리게.
   let line = lines.get(job.key);
   const fresh = !line, dropped = line?.next || null, latest = line?.latest || null;
+  if (stays.delete(job.key)) stayChanged(); // 다시 보내는 중에는 표시를 거둔다(또 실패하면 다시 뜬다)
   epoch++; touches.set(job.key, (touches.get(job.key) || 0) + 1);
   if (fresh) { line = {key: job.key, first: job, ok: null, latest: job, active: new Set(), next: null}; lines.set(job.key, line); }
   else { line.latest = job; line.next = job; }

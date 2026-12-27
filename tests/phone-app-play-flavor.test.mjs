@@ -52,12 +52,23 @@ const PLAY_REMOVED = [
   'android.permission.READ_MEDIA_VISUAL_USER_SELECTED',
   'android.permission.REQUEST_INSTALL_PACKAGES',
   'android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION',
+  // HLTH-걷기(요청 4321번): Health Connect 읽기 셋은 github 판만(플레이 건강 앱 신고서 전).
+  'android.permission.health.READ_DISTANCE',
+  'android.permission.health.READ_EXERCISE',
+  'android.permission.health.READ_STEPS',
 ];
 
 test('play 판 매니페스트는 정한 권한만 빼고, github 판(main)은 그대로 둔다', () => {
   const removed = [...playManifest.matchAll(/<uses-permission android:name="([^"]+)" tools:node="remove" \/>/g)].map(m => m[1]).sort();
   assert.deepEqual(removed, PLAY_REMOVED);
   for (const p of removed) assert.match(mainManifest, new RegExp(`android:name="${p.replaceAll('.', '\\.')}"`));
+  // HLTH-걷기: 걷기 구성 요소(권한 설명 화면 두 입구·앱 보기 두 패키지)는 main에 있고 play 판에서 지운다.
+  const parts = [...playManifest.matchAll(/<(activity|activity-alias|package) android:name="([^"]+)" tools:node="remove" \/>/g)].map(m => `${m[1]}:${m[2]}`).sort();
+  assert.deepEqual(parts, ['activity-alias:ViewPermissionUsageActivity', 'activity:.HealthRationaleActivity',
+    'package:com.garmin.android.apps.connectmobile', 'package:com.google.android.apps.healthdata', 'package:com.sec.android.app.shealth']);
+  for (const name of ['.HealthRationaleActivity', 'ViewPermissionUsageActivity', 'com.google.android.apps.healthdata', 'com.sec.android.app.shealth', 'com.garmin.android.apps.connectmobile']) {
+    assert.match(mainManifest, new RegExp(`android:name="${name.replaceAll('.', '\\.')}"`));
+  }
   // 알림·인터넷은 두 판 모두 남긴다(플레이 신고 대상 아님).
   for (const keep of ['POST_NOTIFICATIONS', 'INTERNET']) assert.doesNotMatch(playManifest, new RegExp(`permission\\.${keep}"`));
   // 앱 안 녹음 삭제(2026-12-09 사용자 결정, 녹음은 앱 밖에서만): 마이크·앞쪽 서비스(마이크) 권한은 두 판 어디에도 없다.
@@ -102,15 +113,17 @@ test('로그인 복귀: android는 지금 앱, android-play는 플레이 판, �
   assert.notEqual(x.ctx.window.__KPTU_NATIVE_BRIDGE__, true);
 });
 
-test('로그인 시작: 플레이 판 사용자 에이전트(WorkOnPlay)는 android-play로 돌아온다', () => {
-  const src = read('app/login/native-google-return.js');
-  const run = ua => {
-    const auth = { APP_ROOT: 'https://desk.bokdoong.com/work/app/', googleUrl: () => 'https://example.supabase.co/auth/v1/authorize?provider=google' };
-    vm.runInContext(src, vm.createContext({ window: { KPTUAuth: auth }, navigator: { userAgent: ua }, URL }));
-    return new URL(auth.googleUrl()).searchParams.get('redirect_to');
+test('로그인 시작: 플레이 판 사용자 에이전트(WorkOnPlay)는 android-play로 돌아온다', async () => {
+  const run = async ua => {
+    const window = { KPTURuntime: { config: { url: 'https://example.supabase.co', key: 'synthetic' }, login: { begin: async () => ({ id: 'synthetic-id', challenge: 'c' }) } } };
+    const ctx = vm.createContext({ window, navigator: { userAgent: ua }, URL, location: { origin: 'https://desk.bokdoong.com', pathname: '/work/app/login/' } });
+    for (const file of ['app/auth-service.js', 'app/login/native-google-return.js']) vm.runInContext(read(file), ctx);
+    return new URL(await window.KPTUAuth.googleStart('https://desk.bokdoong.com/work/app/?view=tasks')).searchParams.get('redirect_to');
   };
-  assert.match(run('Mozilla/5.0 (Linux; Android 15; wv) KPTUAndroid/0.5.11 WorkOnPlay'), /native-callback\.html\?native=android-play$/);
-  assert.match(run('Mozilla/5.0 (Linux; Android 15; wv) KPTUAndroid/0.5.11'), /native-callback\.html\?native=android$/);
+  assert.match(await run('Mozilla/5.0 (Linux; Android 15; wv) KPTUAndroid/0.5.11 WorkOnPlay'), /native-callback\.html\?native=android-play&lr=synthetic-id$/);
+  assert.match(await run('Mozilla/5.0 (Linux; Android 15; wv) KPTUAndroid/0.5.11'), /native-callback\.html\?native=android&lr=synthetic-id$/);
+  // 옛 윈도우 앱 표시는 돌아올 주소를 바꾸지 않는다(일반 브라우저와 같음).
+  for (const ua of ['Mozilla/5.0 (Windows NT 10.0) KPTUWindows/0.1.0', 'Mozilla/5.0 (Windows NT 10.0) Chrome']) assert.equal(await run(ua), 'https://desk.bokdoong.com/work/app/?view=tasks&lr=synthetic-id');
 });
 
 test('S69-10: 플레이 판은 새 앱 com.workonplus.app — 옛 초안 앱 ID는 코드·workflow·시험 어디에도 남지 않는다', () => {

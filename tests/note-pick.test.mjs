@@ -57,8 +57,8 @@ test('가족 노트 경계: 저장 함수가 읽은 행을 다시 보고, PATCH�
   assert.match(append, /if \(familyOnly && row\.ai_export_allowed !== false\) throw/);
   assert.match(append, /aiExcluded: familyOnly/);
   assert.match(data, /\$\{aiExcluded \? '&ai_export_allowed=is\.false' : ''\}/);
-  // 고르기 창 읽기도 가족 줄은 가족 노트만(서버 조건).
-  assert.match(src('note-pick.js'), /\$\{family \? '&ai_export_allowed=is\.false' : ''\}/);
+  // 고르기 창도 가족 줄은 가족 노트만(목록 한 벌에서 거름).
+  assert.match(src('note-pick.js'), /family \? list\.filter\(n => n\.ai_export_allowed === false\) : list/);
   // 새 가족 노트·잊지 말기 노트는 늘 AI 재료에서 뺀다.
   // FORGET-업무노트: 줄 모으는 노트를 kind로 나눴다 — 가족 갈래(family)만 AI 제외로 만들고, 그 노트에 더할 때는 가족 노트 확인(familyOnly)을 그대로 건다.
   assert.match(fam, /createNoteDoc\(\{title: where === 'list' \? spec\.title : [^\n]*\.\.\.\(family \? \{ai_export_allowed: false\} : \{\}\),/);

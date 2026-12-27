@@ -6,7 +6,11 @@
 // MTG-사업영역없음(요청 10/30 07:51): 고르기 창에 [없음](사업영역이 원래 없는 보고). 저장은 business_area_id=null·business_area_none=true,
 //   사업영역을 다시 고르면 business_area_none=false. 칸(20261030090000)이 없는 서버면 [없음]을 두지 않고 지금처럼 저장한다. AI 추천은 [없음]을 고르지 않는다.
 import {areaAvailable,areaNoneAvailable} from './report-links.js';
+import {aiOn} from './ai-on.mjs';
+import {noteTaskMade} from './task-new.mjs'; // TASK-넣자마자보임
 import {newTaskDue} from './task-due.mjs'; // S50-36: 여기서 만드는 후속 할 일도 기한은 오늘(한 곳 규칙)
+import {dueInText} from './when-in-text.mjs'; // 요청 4814: 줄 속 날짜 = 기한(없으면 오늘)
+import {seoulDateKey} from './meeting-time.js';
 import {waitInlineHtml} from './wait-state.js'; // UI-기다림표시통일 2차: 누른 뒤 기다리는 동안 상태 줄은 글자 없는 회색 칸(wait-state.js)
 import {shownArea,hasAreaNone,areaBody,AREA_NONE,nextPlanLines,nextPlanValue,NEXT_PLAN_MAX} from './business-area-model.mjs';
 import {word} from './brand/brand.mjs';
@@ -32,6 +36,7 @@ export async function saveReportArea(rt,workspace,id,value,withNone){
 // material(): 추천 재료 {title, text}(창의 제목·결과 칸). 없으면 [AI 추천]을 두지 않는다. 다음 할 일 글은 이 부품이 덧붙인다.
 export function mountAreaFields(host,{onMessage=()=>{},material=null}={}){
   if(!host)return null;
+  if(!aiOn())material=null; // AI가 꺼진 계정(이슈 5071): 추천 단추를 그리지 않는다
   host.classList.add('biz-area-fields');host.hidden=true;
   host.innerHTML=word`<label>사업영역<button type="button" class="secondary field-btn" data-biz-area-pick aria-haspopup="dialog">꼬리표 없음</button></label>${material?word(`<div class="biz-area-suggest"><button type="button" class="secondary" data-biz-area-ai>사업영역 추천</button><span class="biz-area-sugs" data-biz-area-sugs role="status" aria-live="polite"></span></div>`):''}
 <details class="biz-next-plan" data-biz-plan-box><summary>다음 할 일 <span class="optional" data-biz-plan-count></span></summary><textarea data-autogrow rows="3" maxlength="${NEXT_PLAN_MAX}" data-biz-plan aria-label="다음 할 일" placeholder="한 줄에 하나 — 주간 보고 '이후 계획'에 들어가요"></textarea></details>`;
@@ -104,7 +109,8 @@ export function paintAreaView(host,meeting,{tasks=[],onMessage=()=>{},onTaskMade
     const title=lines[Number(b.dataset.bizPlanTask)];if(!title)return;b.disabled=true;b.textContent='넣는 중…';
     try{
       // 기존 할 일 만들기 길(google-tasks create, 사업 보고 쓰기 창의 후속 할 일과 같은 요청)을 그대로 쓴다.
-      const result=await window.KPTURuntime.api('/functions/v1/google-tasks?action=create',{method:'POST',body:{action:'create',title,notes:'',due:newTaskDue(''),links:[{meeting_id:meeting.id},...(shown.id&&!shown.legacy?[{project_id:shown.id}]:[])]}});
+      const result=await window.KPTURuntime.api('/functions/v1/google-tasks?action=create',{method:'POST',body:{action:'create',title,notes:'',due:newTaskDue(dueInText([title],{base:meeting.meeting_at?seoulDateKey(meeting.meeting_at):''})),links:[{meeting_id:meeting.id},...(shown.id&&!shown.legacy?[{project_id:shown.id}]:[])]}});
+      noteTaskMade(result?.task,{links:[meeting.id]});
       b.replaceWith(Object.assign(document.createElement('span'),{className:'optional',textContent:result?.link_error?'할 일만 만듦(연결 못 함)':'할 일에 넣음'}));
       window.dispatchEvent(new CustomEvent('kptu:tasks-changed'));onTaskMade();
     }catch(err){b.disabled=false;b.textContent='할 일로';onMessage(err?.message||'할 일을 만들지 못했어요.')}

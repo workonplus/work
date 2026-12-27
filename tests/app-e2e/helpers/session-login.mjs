@@ -2,7 +2,53 @@
 // session the way the Google return does: a session object is written through the runtime
 // session store (here taken from the fixture's mocked token response), then the login
 // page's own "already signed in" path returns to the requested screen.
+// 이용자 기능 줄이기(#5071): 시험 계정은 기본이 운영자(전체 기능 + AI)다. 시험이 흉내 낸 기능 답(app_my_features 목록)에 두 키를 더해 넘긴다 —
+// 앱이 받는 답만 바뀌고 요청 수·순서는 그대로다. 목록이 아닌 답(못 읽음)은 손대지 않는다. 줄인 이용자 계정을 보는 시험은 로그인 전에 asUser(page)를 부른다.
+const users=new WeakSet();
+export const asUser=page=>{users.add(page)};
+// E2E_ACCOUNT=user로 돌리면 모든 시험이 줄인 이용자 계정으로 돈다(남긴 기능을 기존 시험으로 눌러 볼 때 쓰는 손 점검용 — CI는 쓰지 않는다).
+const ALL_USERS=process.env.E2E_ACCOUNT==='user';
+async function operatorAccount(page){
+  if(ALL_USERS&&process.env.E2E_GATE_LOG&&!page.__gateLog){
+    page.__gateLog=true;
+    const {appendFileSync}=await import('node:fs');
+    page.on('request',r=>{
+      const m=/\/functions\/v1\/(cloud-files|gdrive-photos|onedrive-photos|photo-looks-drive|library-files|document-actions|workspace-drive|ai-assist|plant-info|meeting-ai-draft|meeting-ai-ingest)(?:\?([^#]*))?/.exec(r.url());
+      if(!m)return;
+      let body='';try{body=(r.postData()||'').slice(0,400).replace(/\s+/g,' ')}catch{}
+      appendFileSync(process.env.E2E_GATE_LOG,JSON.stringify({fn:m[1],method:r.method(),q:m[2]||'',body})+'\n');
+    });
+  }
+  if(ALL_USERS){
+    // 손 점검: 기능 답을 늘 '줄인 이용자' 목록으로 만든다(못 읽은 답·운영자 키가 든 답도) — '모름 = 켬' 규칙에 기대어 통과하지 않게.
+    await page.addInitScript(()=>{
+      if(window.__e2eUserAccount)return;window.__e2eUserAccount=true;
+      const send=window.fetch;
+      window.fetch=async function(input,init){
+        if(!String(input?.url||input).includes('/rest/v1/rpc/app_my_features'))return send.call(this,input,init);
+        const response=await send.call(this,input,init).catch(()=>null);
+        const list=response?.ok?await response.clone().json().catch(()=>null):null;
+        const drop=['full_app','ai_no_cap','ai_on','calls'];
+        return new Response(JSON.stringify(Array.isArray(list)?list.filter(k=>!drop.includes(k)):[]),{status:200,headers:{'content-type':'application/json'}});
+      };
+    });
+    return;
+  }
+  if(users.has(page))return;
+  await page.addInitScript(keys=>{
+    if(window.__e2eOperatorAccount)return;window.__e2eOperatorAccount=true;
+    const send=window.fetch;
+    window.fetch=async function(input,init){
+      const response=await send.call(this,input,init);
+      if(!String(input?.url||input).includes('/rest/v1/rpc/app_my_features')||!response.ok)return response;
+      const list=await response.clone().json().catch(()=>null);
+      if(!Array.isArray(list))return response;
+      return new Response(JSON.stringify([...new Set([...list,...keys])]),{status:200,headers:{'content-type':'application/json'}});
+    };
+  },['full_app','ai_no_cap']);
+}
 export async function signInWithSession(page,email='qa@example.org'){
+  await operatorAccount(page);
   await page.waitForFunction(()=>location.pathname.endsWith('/app/login/')&&!!window.KPTUAuth&&!!window.KPTURuntime&&!!document.querySelector('#googleLoginBtn'));
   await page.evaluate(async address=>{
     const {url,key}=window.KPTURuntime.config;
@@ -41,6 +87,7 @@ export async function openSignedIn(page,targetUrl,email='qa@example.org'){
   // 로그인 화면의 safeReturn과 같은 조건: 앱 안 주소이고 로그인 화면이 아니어야 한다(시험 실수를 바로 알리기 위해 던진다).
   if(!target.pathname.startsWith('/app/')||target.pathname.startsWith('/app/login/'))throw new Error(`openSignedIn: 앱 화면 주소가 아님: ${target.href}`);
   const start=new URL(START_PATH,target.origin).href;
+  await operatorAccount(page);
   const serve=route=>route.fulfill({status:200,contentType:'text/html; charset=utf-8',body:START_HTML});
   await page.route(start,serve);
   try{

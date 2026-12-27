@@ -57,7 +57,7 @@ test('the line is one line of 1~300 characters, counted like PostgreSQL length()
   assert.equal([...m.validateWorkLine('😀'.repeat(300))].length, 300);
 });
 
-// DAY-합치기(요청 #4273): '오늘 한 일'은 그날 하루 기록(kind=diary)을 읽고 쓴다.
+// DAY-합치기(요청 #4273): '오늘 한 일'은 그날 일기(kind=diary)을 읽고 쓴다.
 test('week and day reads are the day\'s diary (kind=diary) in the signed-in workspace only', async () => {
   const m = await mod, rt = runtime();
   await m.readWorkWeek('2026-10-05', rt); await m.readWorkDay('2026-10-06', rt);
@@ -760,4 +760,78 @@ test('S49-12: journal_memorable migration has its 5 pair files and the operator-
   assert.match(sql, /app_workspace_has_feature/);
   assert.doesNotMatch(sql, /grant[^;]* to [^;]*\b(anon|public|service_role)\b/i);
   assert.doesNotMatch(sql, /grant\s+[^;]*\bdelete\b/i);
+});
+
+// 요청 4823: 못 읽은 칸도 앞서 본 값(saved)으로 그리고, 정말 다 읽었을 때만 '없음'이 되게 구분한다.
+test('the day card shows saved values while reading or after a failure, and never calls an unread day empty', async () => {
+  const m = await mod, day = '2026-10-06';
+  const line = {id:'a', title:'저장', start:'2026-10-06T10:00:00+09:00', end:'2026-10-06T11:00:00+09:00'};
+  const card = events => m.dayCard({events}, day).events;
+  const early = card({status:'loading', saved:{items:[line], at:5}});
+  assert.deepEqual([early.loading, early.refreshing, early.savedAt, early.items.length, early.failed], [undefined, true, 5, 1, undefined]);
+  assert.equal(card({status:'loading', saved:{items:[], at:5}}).loading, true, '저장본에 그날 줄이 없으면 기다린다');
+  const failed = card({status:'failed', saved:{items:[line], at:5}});
+  assert.deepEqual([failed.failed, failed.savedAt, failed.items.length], [['events'], 5, 1]);
+  const ok = card({status:'ok', items:[]});
+  assert.deepEqual([ok.failed, ok.savedAt, ok.items.length], [undefined, undefined, 0]);
+  const partial = card({status:'ok', items:Object.assign([], {partial:true})});
+  assert.deepEqual([partial.failed, partial.partial], [['events'], true]);
+  assert.equal(m.dayCard(m.freshOnly({events:{status:'failed', saved:{items:[line], at:5}}}), day).events.items.length, 0, 'AI 초안 재료에는 저장본을 쓰지 않는다');
+});
+test('the calendar copy is used only when one saved range of the chosen calendars holds the whole week', async () => {
+  const {copiedEvents} = await import('../app/calendar-copy.mjs');
+  const ev = {id:'a', start:'2026-10-06', end:'2026-10-07'}, range = (s, e, at, events = [ev]) => ({s, e, at, events});
+  const copy = ranges => ({owner:'u', status:{selected:['c']}, ranges}), s = Date.parse('2026-10-04T00:00:00+09:00'), e = s + 7 * 86400000;
+  assert.equal(copiedEvents(null, s, e), null);
+  assert.equal(copiedEvents(copy({'u|c|x':range(s + 1, e, 1)}), s, e), null, '주 일부만 담은 것');
+  assert.deepEqual(copiedEvents(copy({'u|c|x':range(s + 1, e, 1)}), s, e, [s + 86400000, s + 2 * 86400000]).events.map(x => x.id), ['a'], '꼭 담겨야 하는 날을 담았으면 쓴다');
+  assert.equal(copiedEvents(copy({'u|c,d|x':range(s, e, 1)}), s, e), null, '다른 캘린더를 고르고 읽은 것');
+  const got = copiedEvents(copy({'u|c|x':range(s, e, 1, []), 'u|c|y':range(s - 9, e + 9, 2, [ev, {...ev, id:'out', start:'2026-10-11', end:'2026-10-12'}])}), s, e);
+  assert.deepEqual([got.at, got.events.map(x => x.id)], [2, ['a']]);
+});
+// 요청 4823 ②: 홈이 읽은 그 주 일정·캘린더 목록 답을 잊지 말기 '다가오는 것'이 같이 쓴다(메모리만, 1분, 같은 사람만).
+test('the home week read is shared with a reader inside the same week, for the same owner and for a minute only', async () => {
+  const m = await mod, share = await import('../app/calendar-week-share.mjs');
+  const ev = (id, day) => ({id, start:`${day}T10:00:00+09:00`, end:`${day}T11:00:00+09:00`});
+  const rt = runtime(path => path.includes('action=status') ? {connected:true, calendars:[{id:'c', summary:'가상'}]} : {events:[ev('a', '2026-10-06'), ev('b', '2026-10-09')]});
+  const at = day => Date.parse(`${day}T00:00:00+09:00`);
+  await m.readWeekScheduleEvents('2026-10-05', rt);
+  const got = await share.sharedCalendar({rt, from:at('2026-10-06'), to:at('2026-10-08')});
+  assert.deepEqual([got.events.map(e => e.id), got.status.calendars.length], [['a'], 1]);
+  assert.equal(share.sharedCalendar({rt, from:at('2026-10-11'), to:at('2026-10-13')}), null, '그 주를 벗어나면 따로 읽는다');
+  assert.equal(share.sharedCalendar({rt:{context:{read:() => ({user:{id:'x'}, workspace:{id:'w'}})}}, from:at('2026-10-06'), to:at('2026-10-08')}), null, '다른 사람');
+  const now = Date.now;
+  try { Date.now = () => now() + 61000; assert.equal(share.sharedCalendar({rt, from:at('2026-10-06'), to:at('2026-10-08')}), null); } finally { Date.now = now; }
+  share.dropCalendarWeek();
+  assert.equal(share.sharedCalendarStatus(rt), null);
+});
+// HOME-오늘한장 TODAY-2(요청 4215, 사용자 결정 5 '행사 전부'): 어제 열린 사업 보고 가운데 결과를 안 쓴 것.
+test('unwritten reports of a day: every kind, no result of any sort, one-line reports left out', async () => {
+  const m = await mod, at = '2026-10-05T05:00:00Z';
+  const rows = [
+    {id:'a', series_name:'가상 회의', round_no:3, meeting_at:at},
+    {id:'b', title:'가상 집회', activity_kind:'struggle', meeting_at:at, transcript_text:'   ', decisions:''},
+    {id:'c', title:'결과 쓴 것', meeting_at:at, transcript_text:'정리함'},
+    {id:'d', title:'예전 결과', meeting_at:at, decisions:'결정'},
+    {id:'e', title:'요약만 있는 것', meeting_at:at, link_summaries:['이어진 기록 요약']},
+    {id:'f', title:'한 줄', activity_kind:'oneline', meeting_at:at},
+    {id:'g', title:'다른 날', meeting_at:'2026-10-06T05:00:00Z'},
+    {title:'id 없음', meeting_at:at},
+  ];
+  const got = m.unwrittenReportsOn(rows, '2026-10-05');
+  assert.deepEqual(got.map(x => x.id), ['a', 'b']);
+  assert.equal(got[0].text, '가상 회의 3차');
+  assert.match(got[1].text, /^\[.+\] 가상 집회$/, '회의가 아닌 종류는 이름 앞에 종류 꼬리표');
+  assert.ok(got.every(x => x.summary === '' && x.open.type === 'meeting'));
+  assert.deepEqual(m.unwrittenReportsOn(null, '2026-10-05'), []);
+  assert.equal(m.dayBefore('2026-10-01'), '2026-09-30');
+});
+test('unwritten reports read one day only, with the same meeting read as the week', async () => {
+  const m = await mod;
+  const rt = runtime(() => [{id:'a', title:'가상', meeting_at:'2026-10-05T05:00:00Z', links:[]}]);
+  const got = await m.readUnwrittenReports('2026-10-05', rt);
+  assert.deepEqual(got.map(x => x.id), ['a']);
+  const q = rt.calls.filter(c => c.path.startsWith('/rest/v1/app_meetings'));
+  assert.equal(q.length, 1);
+  assert.deepEqual(params(q[0]).getAll('meeting_at'), ['gte.2026-10-04T15:00:00.000Z', 'lt.2026-10-05T15:00:00.000Z']);
 });

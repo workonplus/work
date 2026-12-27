@@ -22,9 +22,10 @@ import {attachPhotoLongPress, pointAnchor, LONG_PRESS_MS, LONG_PRESS_MOVE} from 
 import {notify} from './small-notice.js';
 import {shareFrom} from './share-menu.js';
 import {ACT_ICON} from './action-bar.mjs'; // UI-고르기줄(S48-54): 아래 줄 공용 부품
-import {PHOTO_MENUS, PHOTO_BAR_MENUS} from './photo-menu-items.mjs';
+import {PHOTO_ACT_TEXT, PHOTO_MENUS, PHOTO_BAR_MENUS} from './photo-menu-items.mjs';
 import {openBarMenu} from './photo-bar-menu.js'; // PHOTO-아래줄정돈(S49-34): [편집 ▾]·[더보기] 글자 메뉴
 import {photoActButtons} from './photo-act-bar.mjs'; // PHOTO-크게보기메뉴통일(S49-23): 아래 버튼줄 그리기는 고르기 줄과 같은 코드 하나
+import {playGot, playInto} from './video-play.js'; // 칸 안 재생·다음 원본·실패 판단(노트 영상과 같은 부품)
 import {partStyles} from './part-styles.js';
 import {locationText, LOCATION_SEP} from './photo-location-model.mjs';
 import {chipsOf, splitWords, planAdd, planRemove, planRestore, planEdit, chipName, suggestWords, suggestName} from './photo-words-model.mjs'; // S73-140: 정보 칸 '찾는 말' 칩 순서·숨김 규칙은 정보 수정 창과 같은 한 곳
@@ -65,6 +66,7 @@ if (typeof document !== 'undefined') {
 const zoomed = () => (globalThis.visualViewport?.scale || 1) > 1.05;
 const still = () => !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
 const buzz = () => { try { globalThis.navigator?.vibrate?.(12); } catch { /* 진동 없는 기기 */ } };
+import {NEAR_WORD, nearText, nearStep, nearSame, nearSwipe} from './photo-near-model.mjs';
 export const photoStripOpen = () => !!viewer;
 export const photoStripNote = text => viewer?.note(text);
 export const photoStripRefresh = () => viewer?.refresh();
@@ -75,6 +77,8 @@ export const photoStripItem = () => viewer?.current?.() || null;
 export const photoStripCommit = () => commitPending();
 // S73-140: 찾는 말이 바뀌었을 때(정보 수정 창) 크게 보기 정보 칸의 '찾는 말' 줄을 새로 읽어 다시 그린다.
 export const photoStripWordsChanged = () => viewer?.wordsChanged?.();
+// PLANTPICK: 정보 칸 '식물' 줄이 바뀌었을 때(사진을 식물에 넣기·되돌리기) 열린 정보 칸만 다시 그린다.
+export const photoStripPlantsChanged = () => viewer?.plantsChanged?.();
 
 // opts:
 //  host: 붙일 곳, list(): 지금 목록(부르는 화면의 배열), index, title(aria 이름), layerName: 라우터 겹 이름
@@ -85,8 +89,11 @@ export const photoStripWordsChanged = () => viewer?.wordsChanged?.();
 //  (S73-140 PHOTO-정보찾는말, 선택) words(item) → Promise<[{word, origin}]>: '위치' 아래 '찾는 말' 줄(숨김 아닌 말 칩, 자동 = 점선 + '자동', 직접 = 색).
 //   말이 없으면 줄을 그리지 않는다(단 wordsEdit이 있고 words(item)이 null이 아니면 빈 줄 + [+], PHO3). 사진을 보일 때(앞뒤 장까지) 미리 받아 두고, 정보 칸은 받은 뒤 한 번에 그린다(받는 동안 앞 칸 자리를 그대로 두고 안 보이게).
 //   findWord(word)가 있으면 칩이 단추 — 누르면 크게 보기를 닫고 그 낱말로 사진 찾기(부르는 화면의 찾기 길).
+//  faces(item, 앞뒤 사진들) → 단추들 [](선택, PHOTO-사람 ③-4): 사진 아래쪽 얼굴 줄. 없으면 줄 없음.
+//  (PLANTPICK, 선택) plant(item, 단추): [공유] 메뉴 [식물에 넣기]. plants(item) → [{id, name, open}] | Promise: 정보 칸 '식물' 줄(없으면 줄 없음).
 //   길이 길면 앞을 '…'로 줄이고 '…'를 누르면 전체, 길을 누르면 open()(그 폴더 열기 — 크게 보기는 닫는다). open이 없으면 글자만.
 //  isStarred(item), toggleStar(item): 별표(서버 저장은 부르는 쪽)
+//  (선택) ahead:false = 앞뒤 장을 미리 만들지 않고 보는 장만 받는다(돌아보기). deletable을 안 주면 [지우기] 단추가 없다.
 //  deletable(item) → {ok, title, remain?}, take(item) → token|null(목록에서 빼고 다시 그림), restore(token), commit(token, {keepalive}) → Promise,
 //  errorText(error, act), onError(text): 실패 알림 글. act = 'delete'(지우기) | 'play'(재생) — 글 머리는 동작별(stripFailText, 요청 4246). onClose({starChanged, restore})
 //  (PHOTO-사진메뉴 2차, 선택) play(item) → Promise<주소 | {url, next}>: item.video면 칸 위 ▶를 누를 때 받아 <video>로 재생(주소는 메모리에만, 닫으면 버림).
@@ -94,22 +101,27 @@ export const photoStripWordsChanged = () => viewer?.wordsChanged?.();
 //  (PHOTO-전체화면확대, 선택) hires(item) → Promise<주소 | {url, revoke}>: 확대할 때 받을 원본 해상도 그림 주소. revoke:true면 다 쓰고 놓는다(blob:).
 //  (PHOTO-갤러리편집, 선택) editable(item) → true면 [✎ 편집]을 보인다(폰 앱만, 부르는 쪽이 정함). edit(item, 단추)는 누를 때.
 //  (S48-32, 선택) choose(item, 단추, plain) → true면 부르는 쪽이 지우기를 맡는다(두 갈래 창 등). 두 갈래가 아니면 plain()으로 예전 지우기.
-//   original(item)이 {download:true}를 돌려주면 [ⓘ] 판 맨 아래가 [⤓ 원본 받기] 단추가 되고 download(item)을 부른다. badge(item): 칸 위 작은 글('▶ 0:42').
+//   original(item)이 {download:true}를 돌려주면 [ⓘ] 판 맨 아래가 [⤓ 원본 다운로드] 단추가 되고 download(item)을 부른다. badge(item): 칸 위 작은 글('▶ 0:42').
 // 크게 보기 받는 순서(작을수록 먼저): 보는 장 -2, 바로 앞뒤 -1, 두 장 건너 0. 격자 칸은 보이는 것 0·곧 보일 것 1(od-thumb-loader.js)이라 크게 보기가 앞선다.
 // 크게 보기 아래 줄의 기본 목록(부르는 화면이 acts를 안 줄 때: 일기). 속성은 예전 이름 그대로(시험·손동작이 찾는다).
-// 요청 4221: 동영상 재생 실패 알림. 첫 장면을 이만큼 기다려도 안 오면 실패로 본다(도는 표시만 계속 두지 않음).
-export const PLAY_WAIT_MS = 15000;
-export const PLAY_FAIL = '재생하지 못했어요. ▶를 다시 눌러 보세요.';
+export {PLAY_WAIT_MS, PLAY_FAIL} from './video-play.js';
 const STRIP_BASIC_BAR = Object.freeze(['star', 'share', 'edit', 'delete', 'detail']);
 const STRIP_ACT_ATTR = Object.freeze({star:'data-diary-star aria-pressed="false"', share:'data-diary-share', edit:'data-strip-edit', delete:'data-od-delete', detail:'data-diary-info'});
 // acts를 받은 화면(사진)의 [편집 ▾]·[더보기]는 글자 메뉴를 연다(data-strip-act). [정보]는 '더보기' 안 항목이라 정보 판 단추가 줄에 없다.
 const STRIP_MENU_ATTR = Object.freeze({edit:'data-strip-act="edit"', more:'data-strip-act="more"'});
 // PHOTO-폰사진선명빨리(S73-139): 순서는 넘기는 방향을 따른다(photo-viewer-model.mjs stripOrder·stripPrio).
 export const stripPrio = (d, dir = 1) => stripPrioOf(d, dir);
+// PHOTO-더하기 P5 '그 무렵' 줄(요청 4180번 ①-6, 고른 모양 B①): 부르는 화면이 near({rows(item), open(row, item)})를 주면 사진 칸 바로 아래 한 줄.
+// 자리(높이)는 열 때부터 늘 잡아 두고 글만 바꾼다(기록이 늦게 와도 사진이 밀리지 않음). 사진 칸 밖 형제라 사진 넘기기·별표·닫기 손동작과 겹치지 않는다.
+// 줄 위 좌우 밀기·‹ ›·(줄에 초점이 있을 때) ←/→ = 앞뒤 기록, 누르기·Enter = 그 기록으로(크게 보기는 닫는다). 저절로 돌지 않는다.
+const NEAR_HTML = '<div class="diary-viewer-near" data-strip-near><button type="button" class="icon-btn diary-viewer-near-step" data-strip-near-step="-1" aria-label="이전 기록" hidden>‹</button>'
+  + '<button type="button" class="row-act diary-viewer-near-row" data-strip-near-open hidden><span class="diary-viewer-near-word"></span><span class="diary-viewer-near-text" data-strip-near-text></span></button>'
+  + '<span class="diary-viewer-near-count" data-strip-near-count aria-hidden="true"></span><button type="button" class="icon-btn diary-viewer-near-step" data-strip-near-step="1" aria-label="다음 기록" hidden>›</button></div>';
+const FACES_NEAR = 20; // 얼굴 줄을 한 번에 물을 앞뒤 장 수(부르는 쪽이 묶어서 묻는다)
 export function openPhotoStrip(opts) {
   const {host, list, index, title, layerName = 'diary-photo', element, label, when, caption = () => '', info, original, isStarred, toggleStar,
     deletable, take, restore, commit, errorText = (error, act = 'delete') => stripFailText(act), onError, onClose, play = null, download = null, badge = () => '', hires = null,
-    editable = null, edit = null, choose = null, diary = null, acts = null, location = null, words = null, findWord = null, wordsEdit = null, suggest = null} = opts;
+    editable = null, edit = null, choose = null, ahead = true, diary = null, plant = null, plants = null, acts = null, location = null, words = null, findWord = null, wordsEdit = null, suggest = null, near:nearby = null, faces = null} = opts;
   const first = list();
   if (!first[index] || viewer) return null;
   let items = first.slice(), at = index, noteTimer = null, dir = 1, near = new Set();
@@ -119,7 +131,7 @@ export function openPhotoStrip(opts) {
   const trigger = document.activeElement, box = document.createElement('div');
   box.className = 'diary-viewer'; box.dataset.diaryViewer = '';
   box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', title);
-  box.innerHTML = `<div class="diary-viewer-bar"><button type="button" class="diary-viewer-close" data-diary-viewer-close aria-label="크게 보기 닫기">✕</button><span class="diary-viewer-count" data-diary-viewer-count aria-live="polite"></span><span class="diary-viewer-when" data-diary-viewer-when></span></div><div class="diary-viewer-stage"><div class="diary-viewer-strip" data-diary-viewer-strip tabindex="0"></div><span class="diary-viewer-starfx" data-strip-starfx aria-hidden="true">★</span><span class="diary-viewer-finger" data-strip-finger aria-hidden="true" hidden></span></div><p class="diary-viewer-hint" data-diary-viewer-hint hidden>${HINT_TEXT}</p><p class="diary-viewer-caption" data-diary-viewer-caption></p><dl class="diary-viewer-info" data-diary-viewer-info hidden></dl><p class="diary-viewer-note" data-diary-viewer-note role="status"><span data-diary-viewer-note-text></span><button type="button" class="diary-viewer-undo" data-diary-undo hidden>되돌리기</button></p><div class="diary-viewer-actions kptu-actbar kptu-actbar-icon" role="group" aria-label="사진 동작">${photoActButtons(barIds, barAttr)}</div>`;
+  box.innerHTML = `<div class="diary-viewer-bar"><button type="button" class="diary-viewer-close" data-diary-viewer-close aria-label="크게 보기 닫기">✕</button><span class="diary-viewer-count" data-diary-viewer-count aria-live="polite"></span><span class="diary-viewer-when" data-diary-viewer-when></span></div><div class="diary-viewer-stage"><div class="diary-viewer-strip" data-diary-viewer-strip tabindex="0"></div><span class="diary-viewer-starfx" data-strip-starfx aria-hidden="true">★</span><span class="diary-viewer-finger" data-strip-finger aria-hidden="true" hidden></span><div class="diary-viewer-faces" data-diary-viewer-faces role="group" aria-label="사진 속 사람" hidden></div></div>${nearby ? NEAR_HTML : ''}<p class="diary-viewer-hint" data-diary-viewer-hint hidden>${HINT_TEXT}</p><p class="diary-viewer-caption" data-diary-viewer-caption></p><dl class="diary-viewer-info" data-diary-viewer-info hidden></dl><p class="diary-viewer-note" data-diary-viewer-note role="status"><span data-diary-viewer-note-text></span><button type="button" class="diary-viewer-undo" data-diary-undo hidden>되돌리기</button></p><div class="diary-viewer-actions kptu-actbar kptu-actbar-icon" role="group" aria-label="사진 동작">${photoActButtons(barIds, barAttr)}</div>`;
   const strip = box.querySelector('[data-diary-viewer-strip]'), count = box.querySelector('[data-diary-viewer-count]'), captionEl = box.querySelector('[data-diary-viewer-caption]');
   const whenEl = box.querySelector('[data-diary-viewer-when]'), infoEl = box.querySelector('[data-diary-viewer-info]'), infoBtn = box.querySelector('[data-diary-info]');
   const starBtn = box.querySelector('[data-diary-star]'), delBtn = box.querySelector('[data-od-delete]'), undoBtn = box.querySelector('[data-diary-undo]');
@@ -139,7 +151,6 @@ export function openPhotoStrip(opts) {
   };
   // 동영상 재생: 그 장의 썸네일 자리에 기기 기본 재생 막대(소리 켠 채). 다른 장으로 넘기면 멈춘다.
   // 요청 4246: play가 {url, next}를 주면 이 주소를 못 틀 때 next(다음 원본)로 한 번씩 넘어간다(폰 원본 → 클라우드). 다 못 틀면 실패 알림.
-  const playGot = got => (got && typeof got === 'object' ? {url:got.url || '', next:typeof got.next === 'function' ? got.next : null} : {url:got || '', next:null});
   const playBtn = (slide, item, i) => {
     if (slide.querySelector('[data-strip-play]')) return;
     const b = Object.assign(document.createElement('button'), {type:'button', className:'diary-viewer-play', textContent:`▶${badge(item) ? ' ' + badge(item) : ''}`});
@@ -154,47 +165,26 @@ export function openPhotoStrip(opts) {
     if (viewer?.box !== box || items[i] !== item) return;
     startVideo(i, item, slide, got);
   }
-  function startVideo(i, item, slide, {url, next}) {
-    const v = document.createElement('video');
-    // 요청 4221: 첫 장면이 오기 전에는 칸의 미리보기 그림을 그대로 보인다(기기 기본 회색 재생 그림 대신).
-    const thumb = slide.querySelector('img'), poster = thumb?.currentSrc || thumb?.src || '';
-    v.className = 'diary-viewer-video'; v.controls = true; v.playsInline = true; v.preload = 'metadata';
-    if (poster) v.poster = poster;
-    v.src = url;
-    // 재생 실패 알림: 오류가 나도, 오류 없이 첫 장면이 끝내 안 와도(도는 표시만 남는 경우) 다음 원본으로, 없으면 한 줄로 알리고 ▶를 되돌린다.
-    let done = false, wait = 0;
-    const giveUp = text => {
-      slide.dataset.stripPlayFailed = '1';
-      playBtn(slide, item, i);
-      if (items[at] === item) note(text, 8000);
-    };
-    const fail = () => {
-      if (done) return; done = true; clearTimeout(wait);
-      if (viewer?.box !== box || !v.isConnected) return;
-      v.pause?.(); v.removeAttribute('src'); v.load?.(); v.remove();
-      if (!next) { giveUp(PLAY_FAIL); return; }
-      if (items[at] === item) note(PHOTO_WAIT);
-      Promise.resolve().then(next).then(playGot).then(nextGot => {
-        if (viewer?.box !== box || items[i] !== item || slide.querySelector('video')) return;
-        startVideo(i, item, slide, nextGot);
-      }, error => { if (viewer?.box === box && items[i] === item) giveUp(errorText(error, 'play')); });
-    };
-    const ok = () => { if (!done) { done = true; clearTimeout(wait); } };
-    v.addEventListener('error', fail, {once:true});
-    v.addEventListener('loadeddata', ok, {once:true});
-    wait = setTimeout(() => { if (!done && !(v.readyState >= 2)) fail(); }, PLAY_WAIT_MS);
-    slide.querySelector('[data-strip-play]')?.remove();
-    delete slide.dataset.stripPlayFailed;
-    slide.append(v); note('');
-    v.play?.()?.catch?.(() => {});
+  function startVideo(i, item, slide, got) {
+    const thumb = slide.querySelector('img');
+    playInto(slide, got, {className:'diary-viewer-video', poster:thumb?.currentSrc || thumb?.src || '',
+      alive:() => viewer?.box === box, same:() => items[i] === item, errorText:error => errorText(error, 'play'),
+      onStart:() => { slide.querySelector('[data-strip-play]')?.remove(); delete slide.dataset.stripPlayFailed; note(''); },
+      onWait:() => { if (items[at] === item) note(PHOTO_WAIT); },
+      // 다 못 틀면 한 줄로 알리고 ▶를 되돌린다.
+      onFail:text => { slide.dataset.stripPlayFailed = '1'; playBtn(slide, item, i); if (items[at] === item) note(text, 8000); }});
   }
   const buildSlides = () => {
     near = new Set();
     strip.replaceChildren(...items.map(() => Object.assign(document.createElement('figure'), {className:'diary-slide'})));
     items.forEach((item, i) => { if (item.kind === 'upload') fill(i); });
   };
+  // PHOTO-사람 ③-4: 사진 아래쪽에 얼굴과 이름. faces(item) → 단추들 [] (늦게 오면 부르는 쪽이 photoStripRefresh로 다시 부른다). 사진 위에 얹어 늦게 와도 사진이 움직이지 않는다.
+  const facesEl = box.querySelector('[data-diary-viewer-faces]');
+  const around = () => Array.from({length:FACES_NEAR}, (_, i) => [items[at + i + 1], items[at - i - 1]]).flat().filter(Boolean); // 가까운 장부터 앞뒤 번갈아
+  let facesOf = ''; const paintFaces = item => { if (!faces) return; const l = item.video ? [] : faces(item, around()); facesEl.replaceChildren(...l); facesEl.hidden = !l.length; if (facesOf !== item.id) { facesOf = item.id; facesEl.scrollLeft = 0; } }; // 다른 사진이면 첫 얼굴부터
   const refresh = () => {
-    const item = items[at]; if (!item) return;
+    const item = items[at]; if (!item) return; paintFaces(item);
     // 캡션이 나중에 읽힌 자료에 기대는 때(일기 '그날 맥락' 시각 맞춤 한 줄)도 다시 그리면 맞춰진다.
     captionEl.textContent = caption(item) || '';
     const on = isStarred(item);
@@ -324,11 +314,34 @@ export function openPhotoStrip(opts) {
     dd.append(box2);
     return dd;
   };
+  // PLANTPICK(요청 4187): '식물' 줄 = 이 사진이 든 식물 이름. plants(item) → [{id, name, open}] | Promise(목록을 처음 읽는 동안, 그 뒤는 바로 답함).
+  // 정보 칸을 열었을 때만 묻는다(사진을 넘길 때마다 묻지 않음). 없으면 줄이 없고, 늦거나 못 읽으면 이번 크게 보기에서는 줄 없이 그린다.
+  let plantsOff = false, plantsWait = null;
+  const plantsOf = item => {
+    if (typeof plants !== 'function' || plantsOff || item.video) return [];
+    let r; try { r = plants(item); } catch { r = []; }
+    if (typeof r?.then !== 'function') return Array.isArray(r) ? r : [];
+    if (!plantsWait) {
+      const late = new Promise((_, no) => setTimeout(no, WORDS_WAIT_MS, new Error('late')));
+      plantsWait = Promise.race([r, late]).catch(() => { plantsOff = true; }).then(() => { plantsWait = null; if (viewer?.box === box) repaintKeep(); });
+    }
+    return 'wait';
+  };
+  const plantsDd = list => {
+    const dd = document.createElement('dd'); dd.dataset.stripPlants = '';
+    list.forEach((p, i) => {
+      const b = Object.assign(document.createElement('button'), {type:'button', className:'diary-viewer-loc-open', textContent:p.name});
+      b.dataset.stripPlant = p.id; b.setAttribute('aria-label', `${p.name} 식물 보기`); b.addEventListener('click', event => { event.stopPropagation(); p.open(); });
+      dd.append(...(i ? [document.createTextNode(' · ')] : []), b);
+    });
+    return dd;
+  };
   const paintInfo = () => {
     const item = items[at]; if (!item || infoEl.hidden) return;
     // 찾는 말을 받는 중이면 다시 그리지 않고(칸이 두 번 그려져 밀리지 않게) 앞 칸 자리를 그대로 둔 채 안 보이게 — 오면 한 번에 그린다.
     const wl = wordsOf(item);
-    if (wl === 'wait') { infoEl.dataset.stripWait = ''; infoEl.setAttribute('aria-busy', 'true'); return; }
+    const pl = plantsOf(item);
+    if (wl === 'wait' || pl === 'wait') { infoEl.dataset.stripWait = ''; infoEl.setAttribute('aria-busy', 'true'); return; }
     delete infoEl.dataset.stripWait; infoEl.removeAttribute('aria-busy');
     const row = (k, dd) => [Object.assign(document.createElement('dt'), {textContent:k}), dd];
     const rows = info(item).filter(([, v]) => v).flatMap(([k, v]) => row(k, Object.assign(document.createElement('dd'), {textContent:v})));
@@ -348,6 +361,7 @@ export function openPhotoStrip(opts) {
       const after = names.lastIndexOf('위치') >= 0 ? names.lastIndexOf('위치') : names.lastIndexOf('출처');
       rows.splice(after >= 0 ? after * 2 + 2 : rows.length, 0, ...row('찾는 말', wordsDd(live, wedit, sugOf(item, Array.isArray(wl) ? wl : []))));
     }
+    if (pl.length) rows.push(...row('식물', plantsDd(pl)));
     const hadFocus = infoEl.contains(document.activeElement);
     infoEl.replaceChildren(...rows);
     if (hadFocus && !box.contains(document.activeElement)) { infoEl.tabIndex = -1; infoEl.focus({preventScroll:true}); } // 입력칸이 사라져도 키(Esc·←→)가 크게 보기 안에서 들리게
@@ -355,10 +369,10 @@ export function openPhotoStrip(opts) {
     if (wi) { wedit.focus = false; wi.focus(); wi.select?.(); }
     const o = original(item) || {}, dd = document.createElement('dd');
     if (o.download && download) {
-      const b = Object.assign(document.createElement('button'), {type:'button', className:'diary-viewer-original', textContent:'⤓ 원본 받기'});
+      const b = Object.assign(document.createElement('button'), {type:'button', className:'diary-viewer-original', textContent:`⤓ ${PHOTO_ACT_TEXT.original}`});
       b.dataset.stripOriginal = ''; dd.append(b);
     } else if (o.href) {
-      const a = Object.assign(document.createElement('a'), {href:o.href, target:'_blank', rel:'noopener noreferrer', className:'diary-viewer-original', textContent:'원본 내려받기'});
+      const a = Object.assign(document.createElement('a'), {href:o.href, target:'_blank', rel:'noopener noreferrer', className:'diary-viewer-original', textContent:PHOTO_ACT_TEXT.original});
       a.dataset.diaryOriginal = ''; dd.append(a);
     } else dd.textContent = o.text || '';
     // PHOTO-정보위치: 받을 길도 글도 없으면(폰 사진 = 폰에 있는 그 파일이 원본) 빈 '원본' 줄을 그리지 않는다.
@@ -379,6 +393,7 @@ export function openPhotoStrip(opts) {
   });
   const toggleInfo = () => { infoEl.hidden = !infoEl.hidden; infoBtn?.setAttribute('aria-expanded', String(!infoEl.hidden)); paintInfo(); };
   // 정보 수정 창에서 찾는 말이 바뀌면 지금 사진 것을 버리고 다시 받는다(받는 동안 칸은 그 자리 그대로).
+  const plantsChanged = () => { if (items[at]) repaintKeep(); };
   const wordsChanged = () => { const item = items[at]; if (!item) return; wordRows.delete(item.id); sugNear.delete(item.id); wordsOf(item); paintInfo(); };
   // ---- PHOTO-찾는말고치기: 칩 한 번 누르기 = 메뉴, 꾹 누르기 = 흔들리는 고치는 상태, 입력은 즉시 서버 저장 ----
   const WORD_FAIL = '찾는 말을 저장하지 못했어요';
@@ -422,7 +437,7 @@ export function openPhotoStrip(opts) {
   const removeWord = (item, row) => {
     const op = planRemove(row);
     void runWordOps(item, [op]).then(ok => {
-      if (ok) notify('찾는 말을 삭제했어요', {ms:6000, undo:async () => { await runWordOps(item, [planRestore(row, op)]); }});
+      if (ok) notify('찾는 말을 삭제했어요', {deleted:true, ms:6000, undo:async () => { await runWordOps(item, [planRestore(row, op)]); }});
     });
   };
   const wordRowsOf = item => (Array.isArray(wordRows.get(item?.id)) ? wordRows.get(item.id) : []);
@@ -536,7 +551,8 @@ export function openPhotoStrip(opts) {
       const b = actBtn(id); if (!b) continue;
       let a = {hidden:false};
       // S53-7: 못 지우는 사진도 [지우기]를 눌리게 두고(흐리게·aria-disabled) 누르면 이유를 한 줄 보인다 — 폰에서는 title(마우스 올림)이 안 보여 무반응처럼 보였다.
-      if (id === 'delete') { const d = deletable(item); b.title = d.title; b.hidden = false; b.disabled = false; b.setAttribute('aria-disabled', String(!d.ok)); continue; }
+      if (id === 'delete' && !deletable) { b.hidden = true; continue; }
+      if (id === 'delete') { const d = deletable(item); b.title = d.title; b.hidden = !!d.none; b.disabled = false; b.setAttribute('aria-disabled', String(!d.ok)); continue; }
       else if (id === 'edit' && !acts) a = {hidden:!(editable && edit && editable(item))};
       else if (acts && (id === 'edit' || id === 'more')) {
         // [편집 ▾]·[더보기]도 안 항목이 모두 못 쓰는 때 무반응 대신 누르면 한 줄(S53-7).
@@ -545,16 +561,66 @@ export function openPhotoStrip(opts) {
       b.hidden = !!a.hidden; b.disabled = !!a.disabled;
     }
   };
+  const nearEl = box.querySelector('[data-strip-near]');
+  let nearList = [], nearAt = 0, nearDay = null, nearItem = null, nearTouch = null;
+  function paintNear() {
+    if (!nearEl) return;
+    const row = nearList[nearAt] || null, open = nearEl.querySelector('[data-strip-near-open]'), many = nearList.length > 1;
+    open.hidden = !row;
+    nearEl.querySelector('.diary-viewer-near-word').textContent = row ? `${NEAR_WORD} · ` : '';
+    nearEl.querySelector('[data-strip-near-text]').textContent = nearText(row);
+    if (row) open.setAttribute('aria-label', `${NEAR_WORD} ${nearText(row)}${many ? ` (${nearAt + 1}/${nearList.length})` : ''} 열기`);
+    nearEl.querySelector('[data-strip-near-count]').textContent = many ? `${nearAt + 1}/${nearList.length}` : '';
+    for (const b of nearEl.querySelectorAll('[data-strip-near-step]')) { b.hidden = !many; b.disabled = nearStep(nearAt, nearList.length, Number(b.dataset.stripNearStep)) === nearAt; }
+  }
+  // 사진이 바뀌면 그 사진의 첫 기록으로. 같은 날이면 답이 올 때까지 보이던 글을 두고(깜박임 없음), 다른 날이면 글만 비운다(자리는 그대로).
+  function askNear(item) {
+    if (!nearEl || !nearby || nearItem === item) return;
+    nearItem = item;
+    const day = item?.day || null;
+    if (day !== nearDay) { nearDay = day; nearList = []; nearAt = 0; paintNear(); }
+    Promise.resolve().then(() => nearby.rows(item)).then(list => {
+      if (viewer?.box !== box || nearItem !== item) return;
+      const next = Array.isArray(list) ? list : [];
+      if (nearSame(nearList, next) && nearAt === 0) return;
+      nearList = next; nearAt = 0; paintNear();
+    }, () => {});
+  }
+  const stepNear = d => { const next = nearStep(nearAt, nearList.length, d); if (next === nearAt) return; nearAt = next; nearEl.dataset.stripNearDir = d < 0 ? 'back' : 'next'; paintNear(); };
+  const openNear = () => { const row = nearList[nearAt], item = nearItem; if (!row || !nearby?.open) return; closePhotoStrip({restore:false}); void Promise.resolve().then(() => nearby.open(row, item)).catch(() => {}); };
+  if (nearEl) {
+    nearEl.addEventListener('click', event => {
+      event.stopPropagation();
+      const b = event.target.closest('[data-strip-near-step]');
+      if (b) { stepNear(Number(b.dataset.stripNearStep)); return; }
+      if (event.target.closest('[data-strip-near-open]')) { if (nearTouch?.moved) { nearTouch = null; return; } openNear(); }
+    });
+    nearEl.addEventListener('keydown', event => {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      event.preventDefault(); event.stopPropagation(); stepNear(event.key === 'ArrowRight' ? 1 : -1);
+    });
+    // 줄 안 손가락은 줄이 처리하고 위로 보내지 않는다(크게 보기 밖 탭 밀기·뒤로 밀기로 새지 않게). 위아래는 아무것도 하지 않는다.
+    nearEl.addEventListener('touchstart', event => { event.stopPropagation(); nearTouch = event.touches.length === 1 ? {x:event.touches[0].clientX, y:event.touches[0].clientY, moved:false} : null; }, {passive:true});
+    nearEl.addEventListener('touchmove', event => { event.stopPropagation(); }, {passive:true});
+    nearEl.addEventListener('touchend', event => {
+      event.stopPropagation();
+      const t = nearTouch, p = event.changedTouches[0]; if (!t || !p) return;
+      const d = nearSwipe(p.clientX - t.x, p.clientY - t.y);
+      if (d) { t.moved = true; stepNear(d); setTimeout(() => { if (nearTouch === t) nearTouch = null; }, 400); } else nearTouch = null;
+    }, {passive:true});
+    nearEl.addEventListener('touchcancel', () => { nearTouch = null; }, {passive:true});
+  }
   const show = () => {
     const item = items[at];
     count.textContent = `${at + 1} / ${items.length}`;
     whenEl.textContent = when(item);
     captionEl.textContent = caption(item) || '';
+    askNear(item);
     paintBar();
     // PHOTO-폰사진선명빨리(S73-139): 넘기는 쪽을 먼저 미리 받는다(stripOrder). 가까운 범위(앞뒤 두 장)를 벗어난 칸에는 STRIP_IDLE을 보내
     // 아직 받는 중이면 취소하게 한다(폰 원본 칸이 듣는다, 원드라이브 대기열은 순서를 당기기만 하므로 그대로).
     const nowNear = new Set();
-    for (const step of stripOrder(dir)) {
+    for (const step of ahead ? stripOrder(dir) : [0]) {
       const i = at + step;
       if (!strip.children[i]) continue;
       nowNear.add(i);
@@ -605,6 +671,7 @@ export function openPhotoStrip(opts) {
   function deleteCurrent() {
     const item = items[at];
     const d = item ? deletable(item) : {ok:false, title:''};
+    if (d.none) return; // 지우기가 없는 화면(보기만, 이슈 5071)
     if (!d.ok) { note(d.title, 3000); return; }
     if (choose && choose(item, delBtn, () => plainDelete(item))) return;
     plainDelete(item);
@@ -632,7 +699,7 @@ export function openPhotoStrip(opts) {
       // PHOTO-아래줄정돈(S49-34): 사진 화면(acts)의 [받기]는 아래 줄이 예전에 부르던 같은 동작(앱 받기·알림 위치)으로.
       download:acts && !item.video ? () => acts.run('down', item, trigger) : item.video && download ? () => download(item) : null,
       // S49-9 PHOTO-메뉴항목통일: 부르는 화면이 diary(item, trigger)를 주면 [일기에 넣기](그 사진 찍은 날 일기)도 보인다.
-      diary:diary && !item.video ? () => diary(item, trigger) : undefined}, menu ? {wide:true} : {});
+      diary:diary && !item.video ? () => diary(item, trigger) : undefined, plant:plant && !item.video ? () => plant(item, trigger) : undefined}, menu ? {wide:true} : {});
   }
   const star = item => { if (!item) return; if (viewer) viewer.starChanged = true; return toggleStar(item); };
   // 별 움직임: on = 지금 별표됨. 큰 별이 '톡' 커졌다가 [별표] 버튼 자리로 날아가 작아지며 사라진다 / 풀면 빈 별이 흐려진다.
@@ -790,7 +857,7 @@ export function openPhotoStrip(opts) {
     else if (event.target.closest('[data-diary-info]')) toggleInfo();
   });
   buildSlides(); host.append(box);
-  viewer = {box, trigger, refresh, reload, reloadKeep:() => reload(null, items[at] || null), dropById, paintBar, wordsChanged, current:() => items[at] || null, note, onClose, dispose:() => { resetZoom(); dropHires(); }, starChanged:false, undoShown:on => { undoBtn.hidden = !on; if (!on && !pending) noteText(''); },
+  viewer = {box, trigger, refresh, reload, reloadKeep:() => reload(null, items[at] || null), dropById, paintBar, wordsChanged, plantsChanged, current:() => items[at] || null, note, onClose, dispose:() => { resetZoom(); dropHires(); }, starChanged:false, undoShown:on => { undoBtn.hidden = !on; if (!on && !pending) noteText(''); },
     layer:window.KPTURouter?.layer?.open(layerName, {close:() => { closePhotoStrip({fromBack:true}); return true; }}) || null};
   document.documentElement.classList.add('diary-viewer-open');
   goTo(index); show();

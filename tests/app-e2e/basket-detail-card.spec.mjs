@@ -74,7 +74,7 @@ for (const width of [390, 1280]) {
     for (const b of ab) { expect(Math.round(b.y)).toBe(Math.round(ab[0].y)); expect(b.y + b.height).toBeLessThanOrEqual(box.y + box.height); }
     // ⋯ keeps 수정·보관·삭제 only.
     await press(page, page.locator('[data-basket-note-more]'), width);
-    await expect(page.locator('#basketNoteMenu button')).toHaveText(['수정', '보류로', '하루 기록으로', '업무일지에 남기기', '삭제']);
+    await expect(page.locator('#basketNoteMenu button')).toHaveText(['수정', '보류로', '일기로', '업무일지에 남기기', '삭제']);
     await page.keyboard.press('Escape');
     // Photo: a small preview through the owner-only photo view (never a public or Drive share address).
     const photo = card.locator('[data-basket-file-card="drive-photo"]');
@@ -89,7 +89,7 @@ for (const width of [390, 1280]) {
     // Size in KB/MB; small text links with an icon under the name and size, 44px to press.
     await expect(photo.locator('.basket-file-meta')).toHaveText('120.6 KB');
     await expect(card.locator('[data-basket-file-card="drive-pdf"] .basket-file-meta')).toHaveText('3.0 MB');
-    await expect(card.locator('[data-basket-file-card="drive-hwp"] .basket-file-links > *')).toHaveText(['Drive에서 열기', '내려받기', '업무 자료로 보내기', '수정']);
+    await expect(card.locator('[data-basket-file-card="drive-hwp"] .basket-file-links > *')).toHaveText(['Drive에서 열기', '다운로드', '업무 자료로 보내기', '수정']);
     const nameBox = await photo.locator('.basket-file-meta').boundingBox();
     for (const link of await photo.locator('.basket-file-link').all()) {
       const b = await link.boundingBox(); expect(b.y).toBeGreaterThanOrEqual(nameBox.y + nameBox.height - 1); expect(b.height).toBeGreaterThanOrEqual(44);

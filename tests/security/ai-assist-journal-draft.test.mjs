@@ -78,7 +78,7 @@ test('evening, no line yet: one AI call, the draft stored only in app_journal_dr
 
 for(const [name,opts,body,reason,draft] of [
   ['a draft already made today',{drafts:[{workspace_id:WS,journal_day:DAY,draft_text:'이미 만든 초안임.'}]},{},'done','이미 만든 초안임.'],
-  // DAY-합치기: '그날 줄' = 그날 하루 기록(kind=diary) 글의 줄.
+  // DAY-합치기: '그날 줄' = 그날 일기(kind=diary) 글의 줄.
   ['a line already written today',{work:[{id:'n1',workspace_id:WS,kind:'diary',journal_day:DAY,raw_text:'직접 쓴 한 줄'}]},{},'has_line',null],
   ['before 18:00 KST',{now:MORNING},{},'not_evening',null],
   ['another day than today',{},{day:'2026-10-28'},'not_today',null],

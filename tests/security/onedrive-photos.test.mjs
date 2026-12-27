@@ -13,13 +13,15 @@ const ENV={ONEDRIVE_CLIENT_ID:'synthetic-client-id',ONEDRIVE_CLIENT_SECRET:'synt
 const REFRESH='synthetic-refresh-token-AAAA',REFRESH2='synthetic-refresh-token-BBBB',ACCESS='synthetic-access-token';
 
 // 연결 표는 운영 권한을 흉내 낸다(workspace_id 고치기·upsert 거절). 색인 표 두 개는 메모리 표(onedrive-fake-db.mjs).
+// 이용자 기능 줄이기(이슈 #5071): 이 파일의 시험은 전체 기능(full_app) 작업공간 — 운영자 — 의 동작을 본다. 줄인 작업공간의 거절은 slim-gate-actions.test.mjs.
+const FULL_APP=async()=>true;
 function fakeAdmin({role='owner',row=null,saveError=false,index={}}={}){
   const mem=memTables(index);
   const state={row,writes:[],mem};
   const conn=()=>{
     const q={filters:[]};
     const api={
-      select(){return api;},eq(k,v){q.filters.push([k,v]);return api;},
+      select(c){(state.connReads||=[]).push(c);return api;},eq(k,v){q.filters.push([k,v]);return api;},
       maybeSingle(){return Promise.resolve({data:state.row,error:null});},
       // 운영 DB처럼: service_role에는 workspace_id 고치기 권한이 없어 upsert(ON CONFLICT DO UPDATE SET workspace_id=…)는 항상 42501.
       upsert(v){state.writes.push({op:'upsert',v});return Promise.resolve({error:{code:'42501'}});},
@@ -37,7 +39,7 @@ function fakeAdmin({role='owner',row=null,saveError=false,index={}}={}){
           const ok=state.row&&u.filters.every(([k,val])=>k==='workspace_id'?val===WS:state.row[k]===val)
             &&(!u.or||state.row.index_lock_until==null||String(state.row.index_lock_until)<u.or);
           if(ok)Object.assign(state.row,v);
-          return {error:null,data:ok?[{workspace_id:WS}]:[]};
+          return {error:null,data:ok?[{...state.row,workspace_id:WS}]:[]};
         };
         const c={eq(k,val){u.filters.push([k,val]);return c;},or(expr){u.or=expr.split('.lt.')[1];return c;},select(){u.ret=true;return c;},
           then(res,rej){return Promise.resolve().then(run).then(r=>u.ret?r:{error:r.error}).then(res,rej);}};
@@ -168,7 +170,7 @@ const connected={refresh_token:REFRESH,scope:'files.readwrite user.read',folder_
 const FIX0='2000-01-01T00:00:00Z';
 // takenFixAt: 찍은 시각 고침 기준(운영 값은 graph.ts TAKEN_FIX_AT). 다른 시험은 옛 색인 다시 받기와 상관없게 아주 이른 값으로 둔다.
 const make=({admin=fakeAdmin({row:{...connected}}),ms=fakeMicrosoft(),env=ENV,now=()=>NOW,takenFixAt=FIX0}={})=>({
-  admin,ms,handler:createOneDriveHandler(admin,{env:n=>env[n],fetch:ms.fetch,now,log:()=>{},takenFixAt}),
+  admin,ms,handler:createOneDriveHandler(admin,{fullApp:FULL_APP,env:n=>env[n],fetch:ms.fetch,now,log:()=>{},takenFixAt}),
 });
 const post=(handler,body,{jwt=JWT,type='application/json',method='POST'}={})=>handler(new Request('https://synthetic.test/functions/v1/onedrive-photos',{
   method,headers:{...(jwt?{Authorization:`Bearer ${jwt}`}:{}),...(type?{'Content-Type':type}:{})},...(method==='POST'?{body:typeof body==='string'?body:JSON.stringify(body)}:{})}));
@@ -243,7 +245,7 @@ test('auth-finish: exchanges the code on the server, stores the refresh token, a
 
 test('auth-finish first connection: plain insert with workspace_id, no upsert; save failures log the stage and DB code only',async()=>{
   const logs=[];const admin=fakeAdmin();const ms=fakeMicrosoft();
-  const handler=createOneDriveHandler(admin,{env:n=>ENV[n],takenFixAt:FIX0,fetch:ms.fetch,now:()=>NOW,log:c=>logs.push(c)});
+  const handler=createOneDriveHandler(admin,{fullApp:FULL_APP,env:n=>ENV[n],takenFixAt:FIX0,fetch:ms.fetch,now:()=>NOW,log:c=>logs.push(c)});
   const r=await post(handler,{action:'auth-finish',code:'synthetic-code-123',state:await startState(handler)});
   assert.equal(r.status,200);assert.deepEqual(admin.state.writes.map(w=>w.op),['insert']);
   assert.equal(admin.state.writes[0].v.workspace_id,WS);assert.equal(admin.state.row.refresh_token,REFRESH2);
@@ -252,7 +254,7 @@ test('auth-finish first connection: plain insert with workspace_id, no upsert; s
   assert.equal((await read(await post(handler,{action:'status'}))).connected,true);
   for(const [saveError,row,code] of [['insert',null,'onedrive_save_failed:insert:42501'],['update',{...connected},'onedrive_save_failed:update:42501']]){
     const logs2=[];const a=fakeAdmin({row,saveError});const m=fakeMicrosoft();
-    const h=createOneDriveHandler(a,{env:n=>ENV[n],takenFixAt:FIX0,fetch:m.fetch,now:()=>NOW,log:c=>logs2.push(c)});
+    const h=createOneDriveHandler(a,{fullApp:FULL_APP,env:n=>ENV[n],takenFixAt:FIX0,fetch:m.fetch,now:()=>NOW,log:c=>logs2.push(c)});
     const res=await post(h,{action:'auth-finish',code:'synthetic-code-123',state:await startState(h)});
     assert.equal(res.status,503);assert.deepEqual(await read(res),{error:'onedrive_unavailable'});
     assert.deepEqual(logs2,[code]);
@@ -265,7 +267,7 @@ test('auth-finish first connection: plain insert with workspace_id, no upsert; s
     [{status:500,body:{error:'server_error'}},503,'onedrive_token_rejected:500:server_error'],
   ]){
     const logs3=[];const a=fakeAdmin();const m=fakeMicrosoft({tokenReply:()=>reply});
-    const h=createOneDriveHandler(a,{env:n=>ENV[n],takenFixAt:FIX0,fetch:m.fetch,now:()=>NOW,log:c=>logs3.push(c)});
+    const h=createOneDriveHandler(a,{fullApp:FULL_APP,env:n=>ENV[n],takenFixAt:FIX0,fetch:m.fetch,now:()=>NOW,log:c=>logs3.push(c)});
     const res=await post(h,{action:'auth-finish',code:'synthetic-code-123',state:await startState(h)});
     assert.equal(res.status,status,code);assert.deepEqual(logs3,[code]);assert.equal(a.state.writes.length,0);
   }
@@ -278,7 +280,7 @@ test('auth-finish rejects forged, other-user, expired and replayed-shape states 
   for(const bad of [forged,state+'x','a.b','nodot',body,42,null,state+'.extra']){
     const r=await post(ctx.handler,{action:'auth-finish',code:'synthetic-code-123',state:bad});assert.equal(r.status,400,String(bad));
   }
-  const late=createOneDriveHandler(ctx.admin,{env:n=>ENV[n],takenFixAt:FIX0,fetch:ctx.ms.fetch,now:()=>NOW+11*60*1000,log:()=>{}});
+  const late=createOneDriveHandler(ctx.admin,{fullApp:FULL_APP,env:n=>ENV[n],takenFixAt:FIX0,fetch:ctx.ms.fetch,now:()=>NOW+11*60*1000,log:()=>{}});
   assert.equal((await post(late,{action:'auth-finish',code:'synthetic-code-123',state})).status,400);
   // 같은 서명이어도 다른 사용자 이름으로는 못 쓴다: 다른 사용자가 만든 상태를 이 사용자가 내면 거절
   const otherAdmin=fakeAdmin();const otherUser=createOneDriveHandler({...otherAdmin,from:t=>t==='app_workspace_members'?{select(){return this;},eq(){return this;},maybeSingle:async()=>({data:{workspace_id:WS,role:'owner'},error:null})}:otherAdmin.from(t)},{env:n=>ENV[n],takenFixAt:FIX0,fetch:ctx.ms.fetch,now:()=>NOW,log:()=>{}});
@@ -429,6 +431,27 @@ test('photo-urls: Microsoft 429 on the batch or on one photo becomes failed:thro
   assert.equal((await post(expired.handler,{action:'photo-urls',ids:['A1']})).status,424);
   const broken=make({ms:fakeMicrosoft({batchReply:()=>new Response('{}',{status:500})})});
   assert.deepEqual(await read(await post(broken.handler,{action:'photo-urls',ids:['A1']})),{urls:{},failed:{A1:'unavailable'}});
+});
+
+// SPEEDNAV(요청 #4488): 함수가 여러 벌 떠 있어도(배포 환경) 한 벌의 갱신이 다른 벌의 유효한 접근 토큰을 버리게 하지 않는다.
+test('photo-urls: two running copies of the function do not refresh the token again and again',async()=>{
+  const inside=id=>({id,file:{mimeType:'image/jpeg'},parentReference:{path:'/drive/root:/Pictures/Camera'}});
+  let n=0;const admin=fakeAdmin({row:{...connected}});
+  const ms=fakeMicrosoft({itemById:{A1:inside('A1')},tokenReply:()=>({status:200,body:{access_token:ACCESS,refresh_token:'synthetic-rotated-'+(++n),scope:'Files.ReadWrite User.Read',expires_in:3600}})});
+  const one=make({admin,ms}),two=make({admin,ms});
+  for(const copy of [one,two,one,two,one])assert.deepEqual(Object.keys((await read(await post(copy.handler,{action:'photo-urls',ids:['A1']}))).urls),['A1']);
+  assert.equal(n,2,'one refresh per copy, not one per request');
+  // 다시 연결하면(connected_at이 바뀜) 옛 접근 토큰을 쓰지 않는다.
+  admin.state.row.connected_at='2026-11-20T00:00:00.000Z';
+  await post(one.handler,{action:'photo-urls',ids:['A1']});assert.equal(n,3);
+  // 연결을 끊었으면 기억이 있어도 거절한다.
+  admin.state.row=null;
+  const off=await post(one.handler,{action:'photo-urls',ids:['A1']});assert.equal(off.status,424);
+});
+test('photo-urls: Server-Timing carries only durations',async()=>{
+  const ms=fakeMicrosoft({itemById:{A1:{id:'A1',file:{mimeType:'image/jpeg'},parentReference:{path:'/drive/root:/Pictures/Camera'}}}});
+  const r=await post(make({ms}).handler,{action:'photo-urls',ids:['A1']});
+  assert.match(r.headers.get('server-timing'),/^db;dur=\d+, token;dur=\d+, graph;dur=\d+$/);
 });
 
 test('refresh token rotation is saved, access token is reused, expired grant becomes 424',async()=>{
@@ -593,12 +616,12 @@ test('sync: 410 from Graph clears the index and starts over; deleted items and n
   assert.equal(ctx.admin.state.mem.tables.app_onedrive_photos.length,5);
   ctx.ms.calls.length=0;
   const changes=[{id:'P1',deleted:{}},{id:'S21',deleted:{}},{id:'P2',name:'now.mp4',file:{mimeType:'video/mp4'},parentReference:{id:'S2'}}];
-  const later=createOneDriveHandler(ctx.admin,{env:n=>ENV[n],takenFixAt:FIX0,fetch:fakeMicrosoft({deltaPages:tree(),deltaChanges:changes}).fetch,now:()=>NOW,log:()=>{}});
+  const later=createOneDriveHandler(ctx.admin,{fullApp:FULL_APP,env:n=>ENV[n],takenFixAt:FIX0,fetch:fakeMicrosoft({deltaPages:tree(),deltaChanges:changes}).fetch,now:()=>NOW,log:()=>{}});
   assert.deepEqual(await read(await post(later,{action:'sync'})),{more:false,indexing:false,changed:2},'지운 사진·지운 폴더만 셈(사진 아닌 파일은 세지 않음)');
   assert.deepEqual(ctx.admin.state.mem.tables.app_onedrive_photos.map(p=>p.item_id).sort(),['P0']);
   assert.ok(!ctx.admin.state.mem.tables.app_onedrive_folders.some(f=>f.item_id==='S21'));
   let gone=0;
-  const resync=createOneDriveHandler(ctx.admin,{env:n=>ENV[n],takenFixAt:FIX0,fetch:fakeMicrosoft({deltaPages:tree(),deltaReply:tok=>tok==='latest'&&!gone++?new Response('{}',{status:410}):null}).fetch,now:()=>NOW,log:()=>{}});
+  const resync=createOneDriveHandler(ctx.admin,{fullApp:FULL_APP,env:n=>ENV[n],takenFixAt:FIX0,fetch:fakeMicrosoft({deltaPages:tree(),deltaReply:tok=>tok==='latest'&&!gone++?new Response('{}',{status:410}):null}).fetch,now:()=>NOW,log:()=>{}});
   assert.deepEqual(await read(await post(resync,{action:'sync'})),{more:false,indexing:false,changed:5});
   assert.equal(ctx.admin.state.mem.tables.app_onedrive_photos.length,5,'rebuilt from the first page');
 });
@@ -801,6 +824,78 @@ test('library: cursor pages walk ties at the same second without gaps or repeats
   assert.equal((await post(ctx.handler,{action:'library'},{jwt:'other'})).status,403);
 });
 
+// SPEEDNAV(요청 #4488): 사진이 많아도 색인을 한 쪽(1000장)씩 앞뒤로 기다려 읽지 않는다 — 첫 쪽이 꽉 차면 다음 쪽들을 함께. 장수는 빠짐없이.
+test('months: a large index is read with several pages at once and every photo is counted once',async()=>{
+  const ctx=lib(),total=5200,from=ctx.admin.from;let open=0,most=0,steps=0;
+  const base=ctx.admin.state.mem.tables.app_onedrive_photos.find(r=>r.item_id==='A1');
+  ctx.admin.state.mem.tables.app_onedrive_photos=Array.from({length:total},(_,i)=>({...base,item_id:'N'+String(i).padStart(5,'0')}));
+  ctx.admin.from=t=>{const q=from(t);if(t!=='app_onedrive_photos')return q;const then=q.then;q.then=(res,rej)=>{if(!open++)steps++;most=Math.max(most,open);
+    return new Promise(r=>setTimeout(r,3)).then(()=>{open--;return then.call(q,res,rej);});};return q;};
+  assert.equal((await read(await post(ctx.handler,{action:'months'}))).total,total);
+  assert.ok(steps<=3&&most<=8,`steps ${steps}, at once ${most}`);
+});
+// 요청 #4954: 색인을 통째로 받지 않고 DB 함수가 고른 줄만 받는다. 사진 3만 장·폴더 400개(절반 꺼짐)에서 DB에서 받은 줄 수를 센다.
+const PAGE_FNS=['app_onedrive_recent','app_onedrive_months','app_onedrive_month_rows','app_onedrive_folder_counts','app_onedrive_visible_folders'];
+const withFns=admin=>{admin.rpc=admin.state.mem.rpc;return admin;};
+function bigIndex(){
+  const folders=[frow('F1!100',null,'카메라'),...Array.from({length:400},(_,i)=>frow('G'+i,'F1!100','g'+i,{enabled:i%2===0}))];
+  const photos=Array.from({length:30000},(_,i)=>{const day=new Date(Date.parse('2026-10-20T01:00:00Z')-Math.floor(i/3)*6*3600e3).toISOString();return prow('N'+String(i).padStart(5,'0'),'G'+(i%400),day);});
+  return {app_onedrive_folders:folders,app_onedrive_photos:photos};
+}
+test('index reads: a page, month counts and one month receive only the rows they need; same answers without the DB functions',async()=>{
+  const index=bigIndex(),plain=lib({admin:fakeAdmin({row:{...fresh},index})}),fast=lib({admin:withFns(fakeAdmin({row:{...fresh},index}))});
+  const months=new Set(index.app_onedrive_photos.map(p=>p.taken_day.slice(0,7))).size;
+  const inMonth=index.app_onedrive_photos.filter(p=>p.taken_day.startsWith('2026-09')&&Number(p.parent_id.slice(1))%2===0).length;
+  const got=async(ctx,body)=>{const log=ctx.admin.state.mem.log;log.length=0;const out=await read(await post(ctx.handler,{sync:false,...body}));return {out,rows:log.reduce((n,l)=>n+(l.rows||0),0),folders:log.filter(l=>l.table==='app_onedrive_folders').length};};
+  for(const [body,most] of [[{action:'library',limit:120},121],[{action:'months'},months],[{action:'photo-months'},months],[{action:'photos',month:'2026-09',sync:undefined},inMonth],[{action:'days',month:'2026-09'},inMonth],[{action:'folders-tree'},401+400]]){
+    const b=await got(fast,body);assert.ok(b.rows>0&&b.rows<=most,`${body.action}: ${b.rows} rows, at most ${most}`);
+    if(body.action!=='folders-tree')assert.equal(b.folders,0,body.action+' reads no folder rows');
+  }
+  // DB 함수가 없어도 같은 답이고, 첫 쪽은 1,000줄이 아니라 달라는 장수의 두 배부터 받는다(폴더 401줄 + 사진 240 + 480 + 같은 시각 묶음).
+  const slow=await got(plain,{action:'library',limit:120});assert.ok(slow.rows<=401+240+480+3,String(slow.rows));
+  assert.deepEqual(slow.out,(await got(fast,{action:'library',limit:120})).out);
+  // 다른 정렬: 꺼진 폴더 사진 줄은 받지 않는다(사진 15,000 + 폴더 401).
+  const sorted=await got(fast,{action:'library',sort:'name_asc'});assert.ok(sorted.rows<=401+15000,String(sorted.rows));
+  assert.deepEqual(sorted.out.items.slice(0,2).map(i=>i.id),['N00000','N00002']);
+  // 작은 색인에서 모든 동작의 답이 DB 함수가 있을 때와 없을 때 같다(큰 색인·여러 판은 진짜 PostgreSQL 시험).
+  const a=lib(),b=lib({admin:withFns(fakeAdmin({row:{...fresh},index:library()}))}),star_ids=['B1','T2','H1','X1'];
+  for(const body of [{action:'library',limit:3},{action:'library',filter:'video'},{action:'library',filter:'star',star_ids},{action:'library',folder_id:'OFF'},{action:'library',folder_id:TRASH},{action:'library',sort:'name_asc'},
+    {action:'months'},{action:'months',filter:'star',star_ids},{action:'photo-months'},{action:'photos',month:'2026-10'},{action:'days',month:'2026-10',star_ids},{action:'days',month:'2026-10',filter:'shot'},{action:'folders-tree'}]){
+    const [x,y]=[await post(a.handler,body),await post(b.handler,body)];assert.equal(y.status,x.status);assert.deepEqual(await y.json(),await x.json(),JSON.stringify(body));}
+});
+
+test('index reads: a missing DB function is remembered for 5 minutes (one failed request), other DB errors are not hidden',async()=>{
+  for(const code of ['PGRST202','42883']){
+    const admin=fakeAdmin({row:{...fresh},index:library()});let asked=0,clock=NOW;
+    const fail=()=>{asked++;const b={select:()=>b,order:()=>b,range:()=>b,then:(res,rej)=>Promise.resolve({data:null,error:{code}}).then(res,rej)};return b;};
+    admin.rpc=fail;
+    const h=createOneDriveHandler(admin,{fullApp:FULL_APP,env:n=>ENV[n],fetch:async()=>{throw new Error('no network');},now:()=>clock,log:()=>{}});
+    for(const body of [{action:'library'},{action:'months'},{action:'photos',month:'2026-10'},{action:'folders-tree'},{action:'library',sort:'name_asc'}])assert.equal((await post(h,{sync:false,...(body.action==='photos'?{sync:undefined}:{}),...body})).status,200,code+body.action);
+    assert.equal(asked,1,'한 번만 묻는다');
+    clock=NOW+5*60*1000+1;admin.rpc=(fn,args)=>{asked++;return admin.state.mem.rpc(fn,args);};
+    assert.equal(ids(await read(await post(h,{action:'library',sync:false}))).length,9);assert.equal(asked,2,'5분 뒤 다시 묻는다');
+    assert.ok(PAGE_FNS.includes(admin.state.mem.log.at(-1).fn));
+  }
+  const denied=fakeAdmin({row:{...fresh},index:library()});denied.rpc=()=>{const b={select:()=>b,order:()=>b,range:()=>b,then:(res,rej)=>Promise.resolve({data:null,error:{code:'42501'}}).then(res,rej)};return b;};
+  assert.equal((await post(lib({admin:denied}).handler,{action:'library',sync:false})).status,503);
+});
+
+test('photo-months: photos only, visible folders, not trashed; same as photos per month; owner only, no Graph call; links are read only when the index is received',async()=>{
+  const ctx=lib({admin:withFns(fakeAdmin({row:{...fresh},index:library()}))});
+  const out=await read(await post(ctx.handler,{action:'photo-months'}));
+  assert.deepEqual(out,{months:{'2026-09':1,'2026-10':7},total:8,indexing:false});
+  assert.equal(Object.values((await read(await post(ctx.handler,{action:'photos',month:'2026-10'}))).days).flat().length,7);
+  assert.equal(ctx.ms.calls.length,0);
+  assert.ok(ctx.admin.state.connReads.every(c=>!/delta_link|next_link/.test(c)));
+  assert.equal((await post(ctx.handler,{action:'photo-months'},{jwt:'other'})).status,403);
+  assert.equal((await post(ctx.handler,{action:'photo-months'},{jwt:'nope'})).status,401);
+  // 색인이 오래됐어도 부르지 않는다.
+  const old=lib({admin:withFns(fakeAdmin({row:{...fresh,synced_at:'2026-10-20T00:00:00Z'},index:library()}))});
+  assert.equal((await post(old.handler,{action:'photo-months'})).status,200);assert.equal(old.ms.calls.length,0);
+  // 받을 때는 잠금을 잡은 줄에서 이어 받기 주소를 읽어 그 자리부터 잇는다.
+  assert.equal((await post(ctx.handler,{action:'sync'})).status,200);assert.ok(ctx.ms.calls.some(c=>/delta\?token=latest$/.test(c.url)));
+});
+
 test('months and days: counts per month and day over visible photos, star cover first, filters shared with library',async()=>{
   const ctx=lib();
   const m=await read(await post(ctx.handler,{action:'months'}));
@@ -832,6 +927,70 @@ test('media-url: a short-lived address for one photo or video inside the chosen 
   const unsafe=make({ms:{calls:[],fetch:async(url,init)=>{const res=await fakeMicrosoft({itemById}).fetch(url,init);
     if(String(url).includes('downloadUrl')){const b=await res.json();b['@microsoft.graph.downloadUrl']='http://127.0.0.1/x';return new Response(JSON.stringify(b));}return res;}}});
   assert.equal((await post(unsafe.handler,{action:'media-url',id:'V1'})).status,502);
+});
+
+// 사진 원본 받기 고장: 정보 답에 받기 주소가 빠져 오면 정식 길 /content의 302 Location을 쓴다(주소만 받고 본문은 받지 않음).
+const PRE='https://media.synthetic.example.test/pre/abc?tempauth=synthetic-secret';
+const bare=({address,content,item={}}={})=>{
+  const base=fakeMicrosoft({itemById:{V1:{id:'V1',name:'clip.mp4',size:5,file:{mimeType:'video/mp4'},parentReference:{path:'/drive/root:/Pictures/Camera'}},
+    P1:{id:'P1',name:'a.jpg',size:3,file:{mimeType:'image/jpeg'},parentReference:{path:'/drive/root:/Pictures/Camera'}},
+    OUT:{id:'OUT',file:{mimeType:'image/jpeg'},parentReference:{path:'/drive/root:/Pictures/Camera2'}},...item}});
+  const seen=[],logs=[];
+  const fetch=async(url,init={})=>{
+    url=String(url);
+    if(/^https:\/\/graph\.microsoft\.com\/v1\.0\/me\/drive\/items\/[^/]+\/content$/.test(url)){
+      seen.push({url,init});assert.equal(init.redirect,'manual');assert.equal(init.headers.Authorization,'Bearer '+ACCESS);
+      return content?content():new Response('body-not-read',{status:302,headers:{location:PRE}});
+    }
+    assert.ok(!url.startsWith('https://media.synthetic.example.test/'),'the address itself is never opened by the server');
+    const res=await base.fetch(url,init);
+    if(!decodeURIComponent(url).includes('downloadUrl')||!res.ok)return res;
+    const b=await res.json();delete b['@microsoft.graph.downloadUrl'];if(address!==undefined)b['@microsoft.graph.downloadUrl']=address;
+    return new Response(JSON.stringify(b));
+  };
+  const handler=createOneDriveHandler(fakeAdmin({row:{...connected}}),{fullApp:FULL_APP,env:n=>ENV[n],fetch,now:()=>NOW,log:c=>logs.push(c),takenFixAt:FIX0});
+  return {handler,seen,logs,ask:b=>post(handler,{action:'media-url',...b})};
+};
+
+test('media-url: when the item answer has no address, the 302 Location of /content is used; the token never goes there',async()=>{
+  for(const address of [undefined,'',null]){
+    const w=bare({address}),r=await w.ask({id:'P1'}),text=await r.text();
+    assert.equal(r.status,200);assert.deepEqual(JSON.parse(text),{url:PRE,expires_in:3000,kind:'photo',mime:'image/jpeg',size:3,name:'a.jpg'});
+    assert.ok(!text.includes(ACCESS));assert.equal(w.seen.length,1);
+    assert.deepEqual(w.logs,['onedrive_media_url_absent']);
+  }
+  const play=bare();assert.equal((await read(await play.ask({id:'V1',purpose:'play'}))).url,PRE);
+});
+
+test('media-url: refusals stay the same before /content is asked — outside the folder, not a video, missing',async()=>{
+  const w=bare();
+  assert.equal((await w.ask({id:'OUT'})).status,403);
+  assert.equal((await w.ask({id:'P1',purpose:'play'})).status,400);
+  assert.equal((await w.ask({id:'NOPE'})).status,404);
+  assert.equal(w.seen.length,0);
+});
+
+test('media-url: /content that is not a redirect, has no or a strange Location, is throttled or denied; logs tell which, without address, name or id',async()=>{
+  const to=location=>()=>new Response(null,{status:302,headers:location?{location}:{}}),st=(status,headers={})=>()=>new Response('{}',{status,headers});
+  const cases=[
+    [st(200),502,'onedrive_media_unavailable','onedrive_media_url_content_no_redirect:200'],
+    [to(''),502,'onedrive_media_unavailable','onedrive_media_url_content_absent'],
+    [to('http://files.host.example.test/x?tempauth=leak'),502,'onedrive_media_unavailable','onedrive_media_url_content_refused:example.test'],
+    [to('https://10.0.0.1/x'),502,'onedrive_media_unavailable','onedrive_media_url_content_refused:ip'],
+    [to('https://u:p@a.b.example.test/x'),502,'onedrive_media_unavailable','onedrive_media_url_content_refused:example.test'],
+    [to('/relative/P1'),502,'onedrive_media_unavailable','onedrive_media_url_content_refused:invalid'],
+    [st(429,{'retry-after':'7'}),429,'onedrive_throttled','onedrive_media_url_content_throttled:429'],
+    [st(401),424,'onedrive_auth_expired',null],[st(403),424,'onedrive_auth_expired',null],[st(404),404,'onedrive_item_missing',null],
+  ];
+  for(const [content,status,error,line] of cases){
+    const w=bare({content}),r=await w.ask({id:'P1'}),d=await read(r);
+    assert.equal(r.status,status,line||String(status));assert.equal(d.error,error);if(status===429)assert.equal(d.retry_after,7);
+    assert.deepEqual(w.logs,['onedrive_media_url_absent',...(line?[line]:[])]);
+    assert.ok(!/tempauth|files\.host|a\.b\.|10\.0|a\.jpg|P1/.test(w.logs.join('\n')));
+  }
+  // 주소가 왔지만 거절된 것은 다른 이름으로 남고, 다른 길로 돌아가지 않는다.
+  const bad=bare({address:'http://files.host.example.test/x?tempauth=leak'});
+  assert.equal((await bad.ask({id:'P1'})).status,502);assert.equal(bad.seen.length,0);assert.deepEqual(bad.logs,['onedrive_media_url_refused:example.test']);
 });
 
 test('photo-delete with ids: up to 50 in $batch, per-photo results, index rows move into the trash with their folder',async()=>{
@@ -1254,7 +1413,7 @@ test('whole-drive: the chosen folder and its visible sub-folders stay on, hidden
   ms.calls.length=0;
   const rootPages=[[{id:'ROOT!1',name:'root',folder:{},root:{}},dir('PIC!1','ROOT!1','Pictures'),dir('DOC!1','ROOT!1','문서'),...tree()[0],pic('R0','ROOT!1'),pic('D0','DOC!1')]];
   const ms2=fakeMicrosoft({deltaPages:rootPages});
-  const ctx2={admin:ctx.admin,ms:ms2,handler:createOneDriveHandler(ctx.admin,{env:n=>ENV[n],fetch:ms2.fetch,now:()=>NOW,log:()=>{},takenFixAt:FIX0})};
+  const ctx2={admin:ctx.admin,ms:ms2,handler:createOneDriveHandler(ctx.admin,{fullApp:FULL_APP,env:n=>ENV[n],fetch:ms2.fetch,now:()=>NOW,log:()=>{},takenFixAt:FIX0})};
   await post(ctx2.handler,{action:'sync'});
   assert.ok(ms2.calls.some(c=>c.url.includes('/me/drive/items/ROOT!1/delta')),'the index now walks from the drive root');
   assert.deepEqual([f('DOC!1').enabled,f('ROOT!1').enabled,f('F1!100').enabled,f('S1').enabled],[false,false,true,true],'new folders and the root start off; kept switches are not overwritten');

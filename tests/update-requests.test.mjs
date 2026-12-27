@@ -51,7 +51,7 @@ test('the guard compares the marks as PostgREST shows the jsonb text; no key is 
 test('a new update is inserted without any request marks', async () => {
   const rt = runtime(null);
   await createNote({raw_text: '가상 업데이트', requests: ['discussion']}, rt);
-  assert.deepEqual(rt.calls[0].options.body, {workspace_id: 'w', raw_text: '가상 업데이트'});
+  assert.deepEqual((({id,...rest})=>rest)(rt.calls[0].options.body), {workspace_id: 'w', raw_text: '가상 업데이트'});
   assert.equal(Object.hasOwn(basketData, 'setUpdateRequests'), false);
 });
 

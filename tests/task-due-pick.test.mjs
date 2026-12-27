@@ -27,7 +27,7 @@ test('⋯ [기한 바꾸기]를 쓰는 곳은 모두 task-due-pick.js 하나(폰
   assert.doesNotMatch(pick, /isWide/);
   assert.doesNotMatch(pick, /바꾸기<\/button>|data-task-due-cancel|QUICK_DUES/);
   const inline = read('app/task-inline.js');
-  assert.match(inline, /import \{openTaskDue, closeTaskDue\} from '\.\/task-due-pick\.js'/);
+  assert.match(inline, /import\('\.\/task-due-pick\.js'\)/);
   assert.doesNotMatch(inline, /taskDuePopup|task-due-form|type="date"/);
   // 할 일 화면은 task-inline.js가 내보내는 같은 openTaskDue를 쓴다.
   assert.match(read('app/google-tasks.js'), /openTaskDue\(anchor,\{name:shortName\(task\.title\),value:dueDay\(task\)/);

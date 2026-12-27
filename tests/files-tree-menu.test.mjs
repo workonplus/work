@@ -17,6 +17,12 @@ test('S51-22 나무 ⋯ 메뉴: 클라우드 파일·폴더는 예전 고르기 
   // S51-31: 세 묶음 — 올리기·복사·옮기기·이름 바꾸기 | 별표·색·위로·아래로 | 휴지통.
   // S53-8 ②: 클라우드 폴더도 [자료실로 보내기](폴더째, 안의 파일).
   assert.deepEqual(ids({source: 'od', is_folder: true}, {sibIndex: 1, sibCount: 3}), ['only', 'mkdir', 'rename', 'move', 'color', 'upload', 'tolib', 'copy', 'star', 'up', 'down', 'trash']);
+  // FOLDER147: 폴더를 통째로 고를 수 있는 기기(PC)면 [업로드…]가 작은 메뉴(파일·폴더째)를 연다. 메뉴 줄 수는 그대로(MN1), 이 폰·내 PC 폴더에는 없다.
+  assert.deepEqual(ids({source: 'od', is_folder: true}, {folderUp: true}), ids({source: 'od', is_folder: true}));
+  const upPopup = opt => treeMenuItems({source: 'od', is_folder: true}, opt).find(x => x.id === 'upload').popup;
+  assert.equal(upPopup({folderUp: true}), true);
+  assert.equal(upPopup({}), undefined);
+  assert.equal(ids({source: 'ph', is_folder: true}, {phoneWrite: true, folderUp: true}).includes('upload'), false);
   assert.deepEqual(ids({source: 'od', is_folder: true}, {sibIndex: 0, sibCount: 1}), ['only', 'mkdir', 'rename', 'move', 'color', 'upload', 'tolib', 'copy', 'star', 'trash']);
   const folder = treeMenuItems({source: 'od', is_folder: true}, {sibIndex: 1, sibCount: 3});
   assert.deepEqual(folder.filter(x => x.sep).map(x => x.id), ['upload']); // V91-MU1 ③ 폴더 줄 ⋯ 한 표: 곁 항목 묶음 앞 선
@@ -81,8 +87,8 @@ test('S52-44 ⑤ 여러 개 골랐을 때만 첫 묶음 끝에 [여러 개 받�
   assert.equal(ids({}).includes('zip'), false);
   const list = ids({zip: true, copyPath: true});
   assert.ok(list.indexOf('zip') > list.indexOf('path') && list.indexOf('zip') < list.indexOf('star'), list.join(','));
-  assert.equal(treeMenuItems(file, {zip: true}).find(it => it.id === 'zip').label, '여러 개 내려받기');
-  assert.match(rowMenuHtml({items: [{id: 'zip', label: '여러 개 내려받기'}]}), /row-menu-ico/);
+  assert.equal(treeMenuItems(file, {zip: true}).find(it => it.id === 'zip').label, '여러 개 다운로드');
+  assert.match(rowMenuHtml({items: [{id: 'zip', label: '여러 개 다운로드'}]}), /row-menu-ico/);
 });
 
 test('S53-10 FILES-이폰지우기 덧붙임: 모든 저장소·파일·폴더 ⋯에 [휴지통]이 맨 아래 같은 자리, 못 지우면 흐리게(off) — 이유는 화면이', () => {
@@ -155,7 +161,7 @@ test('detail: 클라우드 파일 [열기] 다음 [새 창에서 열기][받기]
   assert.deepEqual(ids({source: 'pc', is_folder: false, parent_id: 'C:\\'}, {detail: true}), ['open', 'pcopen', 'reveal', 'trash']);
   assert.deepEqual(ids({source: 'od', is_folder: true}, {detail: true, share: true}), ids({source: 'od', is_folder: true}, {}));
   const labels = treeMenuItems(od, {detail: true, share: true}).map(x => x.label);
-  assert.deepEqual(labels.slice(0, 4), ['열기', '새 창에서 열기', '내려받기', '공유']);
+  assert.deepEqual(labels.slice(0, 4), ['열기', '새 창에서 열기', '다운로드', '공유']);
   assert.deepEqual(treeMenuItems({source: 'pc', is_folder: false, parent_id: 'C:\\'}, {detail: true}).map(x => x.label).slice(0, 3), ['열기', '이 PC에서 열기', '탐색기에서 위치']);
 });
 

@@ -3,6 +3,7 @@ import {createTaskInline} from './task-inline.js';
 import {applyCheckPop} from './check-motion.js'; // UI-누름움직임: 끝낸 줄의 체크 움직임
 import {moveTaskToDay,dueDay} from './task-due.mjs';
 import {quickAct} from './quick-act.js'; // UI-바로반영(요청 3885 묶음 6)
+import {onNewTask,applyNew,currentTaskId} from './task-new.mjs'; // TASK-넣자마자보임(2026-12-25 사용자 지적)
 (()=>{
 'use strict';
 if(window.KPTUCalendarTasks)return;
@@ -16,7 +17,7 @@ if(window.KPTUCalendarTasks)return;
 // The first calendar screen never waits for tasks: the view loader brings this module in after the first render, this device's
 // copy is shown at once, and the fresh read starts a moment later and only while the calendar is still shown.
 const FETCH_DELAY_MS=1200,REFRESH_MIN_MS=30*1000;
-let tasks=[],tasksAt=0,fetchedAt=0,epoch=0,timer=0,fetching=null,owner='';
+let tasks=[],tasksAt=0,fetchedAt=0,epoch=0,timer=0,fetching=null,owner='',changes=0,again=false;
 const api=()=>window.KPTUGoogleTasks;
 const currentOwner=()=>window.KPTURuntime?.session?.read?.()?.user?.id||'';
 const shown=()=>{const v=document.querySelector('#calendarView');return !!v&&!v.classList.contains('hidden')};
@@ -34,19 +35,20 @@ function publish(list,at){tasks=list;tasksAt=at;window.KPTUCalendarMonthView?.se
 function applyCopy(){const copy=api()?.peekTasks?.();if(copy&&copy.owner===currentOwner()&&copy.savedAt>tasksAt)publish(copy.tasks,copy.savedAt)}
 // fresh: after a change, never join a read that another screen started before the change (runtime single flight).
 function refresh(fresh=false){
-  if(fetching)return fetching;
-  const g=api(),me=currentOwner(),at=epoch;
+  if(fetching){if(fresh)again=true;return fetching} // 읽는 사이 바뀌었다: 이 답은 옛것일 수 있어 끝난 뒤 한 번 더 읽는다
+  const g=api(),me=currentOwner(),at=epoch,seen=changes;
   if(!g?.listTasks||!me)return Promise.resolve();
   fetching=(async()=>{
     try{
       const r=await g.listTasks({fresh});
       if(at!==epoch||r.owner!==me||currentOwner()!==me)return;
+      if(seen!==changes&&again)return; // 바뀌기 전에 떠난 읽기의 답으로 지금 화면을 덮지 않는다
       fetchedAt=Date.now();
       publish(r.status==='ok'?r.tasks:[],fetchedAt);
     }catch(e){
       // Keep what is shown. The task view reports Google errors; the calendar stays quiet.
       if(at===epoch)console.warn('[calendar tasks]',e?.message||e);
-    }finally{fetching=null}
+    }finally{fetching=null;if(again){again=false;if(shown())void refresh(true)}}
   })();
   return fetching;
 }
@@ -98,7 +100,7 @@ function restoreRow(id){
   if(!g.section.isConnected&&g.host?.isConnected)g.host.insertBefore(g.section,g.after&&g.after.parentNode===g.host?g.after:null);
   if(!g.line.isConnected&&g.section.isConnected)g.section.insertBefore(g.line,g.ref&&g.ref.parentNode===g.section?g.ref:null);
 }
-const findTask=id=>{const raw=tasks.find(x=>x.id===id);if(!raw)return null;const row=rowOf(id);return {...(api()?.taskState?.(id)?.task||raw),...(row?{status:row.classList.contains('cmv-task-done')?'completed':'needsAction'}:{})}};
+const findTask=was=>{const id=currentTaskId(was),raw=tasks.find(x=>x.id===id);if(!raw)return null;const row=rowOf(id)||rowOf(was);return {...(api()?.taskState?.(id)?.task||raw),...(row?{status:row.classList.contains('cmv-task-done')?'completed':'needsAction'}:{})}};
 const line=createTaskInline({menuId:'calendarTaskMenu',historyKey:'kptuCalendarTaskMenu',menuAttr:'calendarTaskMenu',find:findTask,
   begin:id=>{const l=lineOf(id);if(l)l.dataset.busy='1';cellsOf(id).forEach(b=>{b.dataset.busy='1'})},
   end:id=>{const l=lineOf(id);if(l)delete l.dataset.busy;cellsOf(id).forEach(b=>{delete b.dataset.busy})},
@@ -106,9 +108,9 @@ const line=createTaskInline({menuId:'calendarTaskMenu',historyKey:'kptuCalendarT
   edit:id=>open(id,document.querySelector('#calendarDayModal')),
   // S51-27: 칸 안 할 일 막대에는 동그라미가 없어 PC 우클릭 메뉴에 [완료]를 더한다(동그라미와 같은 완료·되돌리기).
   extras:(task,el)=>el&&!el.closest('#calendarDayTasks')&&task.status!=='completed'?[{key:'done',label:'완료',run:()=>void line.complete(task.id,el)}]:[],
-  saved:(id,task)=>{tasks=tasks.map(x=>x.id===id?{...x,...task}:x);publish(tasks,Date.now());dropRow(id)},
-  removed:id=>{tasks=tasks.filter(x=>x.id!==id);publish(tasks,Date.now());dropRow(id)},
-  restored:(id,task)=>{tasks=tasks.some(x=>x.id===id)?tasks.map(x=>x.id===id?{...x,...task}:x):[...tasks,task];publish(tasks,Date.now());restoreRow(id)}});
+  saved:(id,task)=>{tasks=tasks.map(x=>x.id===currentTaskId(id)?{...x,...task,id:x.id}:x);publish(tasks,Date.now());dropRow(id)},
+  removed:id=>{tasks=tasks.filter(x=>x.id!==currentTaskId(id));publish(tasks,Date.now());dropRow(id)},
+  restored:(was,old)=>{const id=currentTaskId(was),task={...old,id};tasks=tasks.some(x=>x.id===id)?tasks.map(x=>x.id===id?{...x,...task}:x):[...tasks,task];publish(tasks,Date.now());restoreRow(id)}});
 function boot(){
   owner=currentOwner();
   document.addEventListener('click',e=>{
@@ -125,7 +127,9 @@ function boot(){
   // A save or delete from the task editor (opened here or elsewhere) is read again at once while the calendar is shown.
   // STAB-달력할일토글: a confirmed toggle / save carries the saved task (detail.task); this list takes it at once, so a date list
   // opened before the fresh read returns already shows it (the read used to be the only way in, and a slow one left it stale).
-  window.addEventListener('kptu:google-tasks-changed',e=>{const t=e.detail?.task;if(t?.id&&tasks.some(x=>x.id===t.id)){tasks=tasks.map(x=>x.id===t.id?{...x,...t}:x);publish(tasks,Date.now())}fetchedAt=0;if(shown())schedule(0,true)});
+  // 방금 넣은 할 일(어느 자리에서 넣었든)은 다시 읽기 전에 그 날에 바로 넣는다. 달력이 안 보일 때도 넣어 두어 달력에 오면 처음부터 있다.
+  onNewTask(e=>{if(!e.owner||e.owner!==currentOwner())return;const next=applyNew(tasks,e);if(next!==tasks)publish(next,tasksAt)});
+  window.addEventListener('kptu:google-tasks-changed',e=>{if(e.detail?.source==='created')return;changes++;const t=e.detail?.task;if(t?.id&&tasks.some(x=>x.id===t.id)){tasks=tasks.map(x=>x.id===t.id?{...x,...t}:x);publish(tasks,Date.now())}fetchedAt=0;if(shown())schedule(0,true)});
   // The session is rewritten on every token refresh too; only a change of owner (sign-out, another account) clears the list.
   window.addEventListener('kptu:session-changed',()=>{if(currentOwner()===owner)return;owner=currentOwner();epoch++;clearTimeout(timer);fetchedAt=0;publish([],0)});
   applyCopy();
@@ -144,12 +148,12 @@ async function moveDue(id,day){
   // 요청 3885: 놓자마자 달력이 새 날짜로 바뀌고, 저장은 뒤에서 한다. 거절하면 원래 날짜로 돌아오고 '저장하지 못했어요 [다시 시도]'가 뜬다.
   // 키는 할 일 줄 ⋯의 기한 바꾸기(task-inline.js)와 같아, 같은 할 일의 저장이 차례대로 간다.
   const out=await quickAct({key:`task-due:${id}`,fail:'기한을 바꾸지 못했어요',
-    apply:()=>{tasks=tasks.map(x=>x.id===id?{...x,due:`${day}T00:00:00.000Z`}:x);publish(tasks,Date.now())},
-    revert:()=>{tasks=tasks.map(x=>x.id===id?{...x,...was}:x);publish(tasks,Date.now())},
+    apply:()=>{tasks=tasks.map(x=>x.id===currentTaskId(id)?{...x,due:`${day}T00:00:00.000Z`}:x);publish(tasks,Date.now())},
+    revert:()=>{tasks=tasks.map(x=>x.id===currentTaskId(id)?{...x,...was,id:x.id}:x);publish(tasks,Date.now())},
     send:async()=>{
       const t=await moveTaskToDay(base,day,window.KPTURuntime);
       if(me!==currentOwner())return;
-      next=t;tasks=tasks.map(x=>x.id===id?{...x,...t}:x);publish(tasks,Date.now());
+      next=t;tasks=tasks.map(x=>x.id===t.id?{...x,...t}:x);publish(tasks,Date.now());
       const g=api();if(g?.taskSaved)g.taskSaved(t);else window.dispatchEvent(new CustomEvent('kptu:google-tasks-changed'));
     }});
   if(me!==currentOwner())return {status:'stale'};

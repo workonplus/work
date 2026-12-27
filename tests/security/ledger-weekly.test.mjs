@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {FIXTURE_FORM, FIXTURE_PROFILE} from '../fixtures/weekly-engine-core.mjs';
+import {boxProfile} from '../../app/weekly-hwpx/form-profile.mjs';
 
 // WEEKLY-개인본대조 W-3: 개인본 글 → 절 나누기('내 양식' profile) → 줄 비교(순수 함수). 글은 모두 지어낸 것(가 지부·나 사업장), hwpx 본문 XML도 지어낸 것이다.
 // 양식은 시험용 지어낸 고정 양식(tests/fixtures/weekly-own-form-legacy-shape.json)이다.
@@ -26,7 +27,9 @@ const text=hwpxSectionText(xmlOf(FILE));
 test('Edge 의 양식 → profile 사본은 앱(app/weekly-hwpx/form-profile.mjs)과 바이트까지 같고, 같은 profile 을 만든다',()=>{
   assert.deepEqual(readFileSync('supabase/functions/_shared/weekly-form-profile.mjs'),readFileSync('app/weekly-hwpx/form-profile.mjs'));
   assert.deepEqual(readFileSync('supabase/functions/_shared/weekly-lines.mjs'),readFileSync('app/weekly-lines.mjs'));
-  assert.deepEqual(PROFILE,FIXTURE_PROFILE);
+  // 요청 4949: Edge 도 앱과 같은 공용 정의(boxProfile)로 회의 결과 상자 칸 이름(새 네 칸 + 옛 이름)을 더한다.
+  assert.deepEqual(PROFILE,boxProfile(FIXTURE_PROFILE));
+  for(const word of ['제목','일시/장소','참석자','회의 내용','회의제목','내용','차기일정','*차기회의'])assert.ok(PROFILE.boxLabels.includes(word),word);
   for(const bad of [null,{},{sections:[]},{sections:FIXTURE_FORM.sections.slice(1)},'x'])assert.equal(w.weeklyProfileOf(bad),null);
   // 회의 결과 상자 칸 이름이 없는 양식도 줄 나누기에는 쓴다
   const noBoxes={...FIXTURE_FORM,sections:FIXTURE_FORM.sections.map(s=>s.role==='details'?{...s,columns:[]}:s)};
@@ -124,4 +127,19 @@ test('왕복: 앱이 내준 .hwpx 의 issued 를 기준으로 고치지 않은 �
   const edited=personal.map(l=>l===target?{...l,text:`${l.text} (고침)`}:l).concat([{section:'orgs',text:'- 새로 쓴 가짜 줄 하나'}]);
   const c=w.compareWeekly(edited,baseline);
   assert.deepEqual(c.diffs.map(d=>[d.kind,d.text,d.before??null]),[['changed',`${target.text} (고침)`,target.text],['new','- 새로 쓴 가짜 줄 하나',null]]);
+});
+
+// 요청 4949: 앱 한글 파일이 쓰는 회의 결과 상자 칸 이름(옛 이름만 아는 '내 양식'이어도)은 Edge 줄 나누기에서 칸 이름으로 빠진다(새 줄로 잡히지 않음).
+test('회의 결과 상자 새 칸 이름·옛 이름은 저장된 양식에 없어도 줄로 세지 않는다(앱·Edge 같은 정의)',async()=>{
+  const old={...FIXTURE_FORM,sections:FIXTURE_FORM.sections.map(s=>s.role==='details'?{...s,columns:['회의제목','일시/장소','참석자','내용','차기일정']}:s)};
+  const prof=w.weeklyProfileOf(old);
+  const box=['2) 세부 내용','(1) 가상 회의','제목','가상 회의','일시/장소','1.5.(월) 10:00 / 가상 장소','참석자','가상 참석','회의 내용','- 가상 결과','- 차기 회의 : 가상 다음'];
+  const file=FILE.slice(0,FILE.indexOf('2) 세부 내용')).concat(box,FILE.slice(FILE.indexOf('3. 투쟁 사업')));
+  const lines=w.weeklyLines(hwpxSectionText(xmlOf(file)),prof).filter(l=>l.section==='work').map(l=>l.text);
+  for(const label of ['제목','일시/장소','참석자','회의 내용'])assert.ok(!lines.includes(label),label);
+  assert.ok(lines.includes('- 가상 결과')&&lines.includes('- 차기 회의 : 가상 다음'));
+  // 앱(weekly-engine-form.js)과 같은 함수: 앱 공용 정의의 칸 이름이 Edge profile 에 모두 들어 있다.
+  const {FIELDS,BOX_WORDS}=await import('../../app/weekly-detail-tables.mjs');
+  assert.ok(BOX_WORDS.every(x=>prof.boxLabels.includes(x)));
+  assert.deepEqual(FIELDS.map(f=>f.label),['제목','일시/장소','참석자','회의 내용']);
 });

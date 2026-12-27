@@ -15,19 +15,21 @@ const pager = (total, field = 'document_id') => {
   return {api, calls};
 };
 
-test('readLibraryFolderItems: 2500줄을 1000줄씩 세 번에 모두 읽는다', async () => {
+// SPEEDNAV(요청 #4488): 첫 쪽이 꽉 차면 다음 쪽들은 한 쪽씩 기다리지 않고 함께 묻는다(page-reads.mjs) — 줄은 빠짐없이, 순서 그대로.
+test('readLibraryFolderItems: 2500줄을 1000줄씩, 첫 쪽 뒤 나머지는 함께 모두 읽는다', async () => {
   const {api, calls} = pager(2500);
   const rows = await readLibraryFolderItems(api, 'w1');
   assert.equal(rows.length, 2500);
-  assert.equal(calls.length, 3);
+  assert.deepEqual(rows.map(r => r.document_id), Array.from({length: 2500}, (_, i) => 'd' + i));
+  assert.equal(calls.length, 5); // 1쪽 + 함께 4쪽(빈 쪽 둘 포함)
   assert.match(calls[0], /order=document_id\.asc&limit=1000&offset=0/);
   assert.match(calls[2], /offset=2000/);
 });
 
-test('readLibraryFolderItems: 딱 1000줄이면 한 번 더 물어 빈 줄로 끝낸다', async () => {
+test('readLibraryFolderItems: 딱 1000줄이면 다음 쪽이 비어 끝나고, 1000줄이 안 되면 한 번으로 끝난다', async () => {
   const {api, calls} = pager(1000);
   assert.equal((await readLibraryFolderItems(api, 'w1')).length, 1000);
-  assert.equal(calls.length, 2);
+  assert.ok(calls.length > 1 && calls.length <= 5, '다음 쪽을 물어 빈 줄로 끝낸다');
 });
 
 test('readDocuments: 1000개 넘는 자료도 모두 읽고, 순서는 id로 끊김 없이', async () => {

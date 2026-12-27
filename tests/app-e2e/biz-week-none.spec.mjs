@@ -12,7 +12,7 @@ const SB='https://xmlkxfjeagycwttklxjw.supabase.co',NOW='2026-11-09T00:30:00Z';
 const SHOTS=process.env.S62_05_SHOTS;
 const HINT='사업(예: 임단협, 조직 확대)을 만들면 회의·결과가 사업별로 모여요';
 
-async function open(page,width,{spaces=[],spacesLate=0,url='/app/?view=reports'}={}){
+async function open(page,width,{spaces=[],spacesLate=0,spacesGate=null,url='/app/?view=reports'}={}){
   await page.setViewportSize({width,height:900});
   await page.clock.setFixedTime(new Date(NOW));
   const st=baseState();st.spaces=spaces;
@@ -20,6 +20,7 @@ async function open(page,width,{spaces=[],spacesLate=0,url='/app/?view=reports'}
   await page.route(`${SB}/rest/v1/app_weekly_exec_requests**`,route=>route.fulfill({status:200,contentType:'application/json',body:'[]'}));
   await installBusinessNowServer(page,{});
   // BIZ-빈표잠깐보임다시: 사업영역 목록(app_spaces)이 늦게 오는 느린 망 — 나중에 단 route가 먼저 받아 기다린 뒤 원래 가짜 서버로 넘긴다.
+  if(spacesGate)await page.route(`${SB}/rest/v1/app_spaces**`,async route=>{await spacesGate;await route.fallback()}); // 시험이 열어 줄 때까지 오지 않는 목록
   if(spacesLate)await page.route(`${SB}/rest/v1/app_spaces**`,async route=>{await new Promise(r=>setTimeout(r,spacesLate));await route.fallback()});
   // 칸이 보이는 동안 표 모양 자리·표·양식 제목이 한 번이라도 그려졌는지 매 그림마다 센다.
   await page.addInitScript(()=>{
@@ -74,6 +75,18 @@ test('사업영역을 만들면 같은 칸이 표로 바뀐다',async({page})=>{
   await expect(page.locator('#bizWeekBox [data-bw-journal]')).toBeVisible();
 });
 
+// 이슈 4454: 사업영역이 0개라고 이미 받은 계정에서 상세 부품이 같은 목록을 한 번 더 기다려 화면이 두 배 늦게 열렸다(느린 기계에서 아래 폭 바꾸기 시험이 떨어짐).
+test('412: 사업영역 0개를 받은 뒤 같은 목록을 한 번 더 기다리지 않는다(두 번째 읽기가 안 와도 화면이 열림)',async({page})=>{
+  await open(page,412,{url:'/app/'});
+  await page.waitForFunction(()=>window.KPTUViewLoader?.isLoaded('home'));
+  let again=0;
+  await page.route(u=>u.pathname.endsWith('/rest/v1/app_spaces')&&u.searchParams.get('select')==='id,name,status,parent_id',()=>{again++}); // 답하지 않는다
+  await page.evaluate(()=>{window.KPTURouter.go('meetings')});
+  await hintShown(page);
+  await page.waitForFunction(()=>window.KPTUViewLoader?.isLoaded('meetings'));
+  expect(again).toBe(0);
+});
+
 // BIZ-빈표잠깐보임다시(명진 11/15 18:11 '여전히 표를 잠깐 그렸다 가림'): 실제 순서마다 표·표 모양 자리(회색 칸)가 0프레임인지 센다(재시도·대기 늘리기 없음).
 for(const width of [412,880,1280]){
   test(`${width}: 사업영역 목록이 늦게 와도(느린 망) 표 모양이 한 번도 안 보인다`,async({page})=>{
@@ -81,11 +94,16 @@ for(const width of [412,880,1280]){
     await hintShown(page);await noTableYet(page);
   });
   test(`${width}: 목록이 오기 전에 화면 폭이 바뀌어(폴드 접고 펴기·회전) 다시 그려져도 표 모양 0프레임`,async({page})=>{
-    await open(page,width,{spacesLate:2500,url:'/app/'});
+    let arrive;const spacesGate=new Promise(r=>{arrive=r});
+    const part=page.waitForResponse(r=>r.url().includes('/weekly-summary-table.js'));
+    await open(page,width,{spacesGate,url:'/app/'});
     await page.waitForFunction(()=>window.KPTUViewLoader?.isLoaded('home'));
     await page.evaluate(()=>{window.KPTURouter.go('meetings')});
-    await page.waitForTimeout(900); // 사업 보고 부품은 왔고 사업영역 목록은 아직(2.5초)
+    // 사업 보고 부품은 왔고 사업영역 목록은 아직(시각이 아니라 실제 순서로 만든다)
+    await part;await page.waitForFunction(()=>window.KPTUTeamData);
     await page.setViewportSize({width:width<600?700:412,height:900});await page.waitForTimeout(200);await page.setViewportSize({width,height:900});
+    arrive();
+    await page.waitForFunction(()=>window.KPTUViewLoader?.isLoaded('meetings')); // 화면이 열린 뒤에 본다(여는 데 걸린 시간은 이 시험이 재는 것이 아님)
     await hintShown(page);await noTableYet(page);
   });
   test(`${width}: 홈에서 시작해 사업 보고로 → 다른 화면 → 다시 사업 보고`,async({page})=>{

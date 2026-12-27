@@ -13,6 +13,7 @@
 import {readOwnForm, saveOwnForm} from './weekly-own-form-store.js';
 import {profileOf} from './weekly-hwpx/form-profile.mjs';
 import {readBaseForm} from './hwpx-form-read.mjs';
+import {boxProfile} from './weekly-detail-tables.mjs'; // 요청 4949: 앱이 쓰는 상자 칸 이름(제목·회의 내용 등)과 옛 이름도 상자로 알아보게
 
 // 화면 글(docs/design/ui-words.md). 상태 줄 한 줄.
 export const ENGINE_FORM_TEXT = Object.freeze({
@@ -28,7 +29,7 @@ export async function engineForm(rt = window.KPTURuntime) {
   catch { return {status: 'readFailed', profile: null, row: null, note: ENGINE_FORM_TEXT.readFailed}; }
   if (read.missing) return {status: 'missing', profile: null, row: null, note: ''};
   if (!read.row) return {status: 'none', profile: null, row: null, note: ''};
-  const profile = profileOf(read.row.form);
+  const profile = boxProfile(profileOf(read.row.form));
   return profile ? {status: 'own', profile, row: read.row, note: ''} : {status: 'broken', profile: null, row: read.row, note: ''};
 }
 
@@ -37,11 +38,12 @@ export function baseForm(pkg, draft) {
   let read;
   try { read = readBaseForm(pkg); } catch { read = {reason: 'unreadable'}; }
   if (!read.form) return {note: ENGINE_FORM_TEXT.baseFailed, reason: read.reason};
-  const profile = profileOf(read.form, {allowNoBoxes: true});
-  if (!profile) return {note: ENGINE_FORM_TEXT.baseFailed, reason: 'items'};
+  const own = profileOf(read.form, {allowNoBoxes: true});
+  if (!own) return {note: ENGINE_FORM_TEXT.baseFailed, reason: 'items'};
+  const profile = boxProfile(own);
   let prepared;
   try { prepared = draft.prepareConfirmed(pkg, {profile}); } catch { return {note: ENGINE_FORM_TEXT.baseFailed, reason: 'engine'}; }
-  return {profile, form: read.form, savable: profile.boxLabels.length > 0, prepared};
+  return {profile, form: read.form, savable: own.boxLabels.length > 0, prepared};
 }
 
 const saving = new Map(); // 작업공간 → 저장 약속(한 번만)

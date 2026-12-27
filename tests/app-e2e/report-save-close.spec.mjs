@@ -38,7 +38,7 @@ async function boot(page,width,height=900){
       if(req.method()==='POST'){
         state.posts++;
         if(state.failMeeting)return route.fulfill({status:500,contentType:'application/json',body:JSON.stringify({message:'가짜 저장 실패'})});
-        const row={id:NEW_ID,workspace_id:'ws',created_by:'owner',...req.postDataJSON()};
+        const row={workspace_id:'ws',created_by:'owner',...req.postDataJSON(),id:NEW_ID};
         state.meetings=[row];return ok([row]);
       }
       const id=url.searchParams.get('id')?.replace(/^eq\./,'');

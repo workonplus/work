@@ -14,7 +14,7 @@ import { withEdgeShared } from './helpers/edge-shared.mjs';
 
 const read = rel => readFileSync(new URL('../../supabase/functions/' + rel, import.meta.url), 'utf8');
 const source = stripTypeScriptTypes(withEdgeShared(read('document-actions/index.ts')), { mode: 'strip' })
-  .replace(/^import .*(?:basket-file-origin\.ts|bounded-json\.mjs|hwp-edit\.ts|document-text\.ts|file-rename\.ts|file-trash\.ts|dev-inbox\.ts|\/brief\.ts|brief-run\.mjs).*;\s*$/gm, '');
+  .replace(/^import .*(?:pdf-text\.mjs|agreement-run\.mjs).*;\s*$/gm, '').replace(/^import .*(?:basket-file-origin\.ts|bounded-json\.mjs|hwp-edit\.ts|document-text\.ts|file-rename\.ts|file-trash\.ts|dev-inbox\.ts|\/brief\.ts|brief-run\.mjs).*;\s*$/gm, '');
 
 const MEETING = '20000000-0000-4000-8000-000000000001', OTHER_MEETING = '20000000-0000-4000-8000-000000000002';
 const PHOTO = 'ev-photo_1', LIB = 'lib-folder-1', EVENT_FOLDER = 'event-folder-1';
@@ -46,6 +46,8 @@ function harness(o = {}) {
   const calls = [];
   let handler, seq = 0;
   const fetchMock = async (url, init = {}) => {
+    // 이슈 #5071: 이 시험의 작업공간은 전체 기능(full_app)이다 — 줄인 작업공간의 거절은 slim-gate-actions.test.mjs·slim-edge-functions.test.mjs가 본다.
+    if (String(url).includes('/rest/v1/rpc/app_workspace_is_full')) return Response.json(true);
     const u = new URL(String(url)), method = init.method || 'GET';
     const headers = new Headers(init.headers);
     calls.push({ host: u.host, path: u.pathname + u.search, method, auth: headers.get('Authorization') || '', body: typeof init.body === 'string' && init.body.startsWith('{') ? JSON.parse(init.body) : String(init.body ?? '') });

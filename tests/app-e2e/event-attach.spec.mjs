@@ -55,6 +55,8 @@ async function calendarServer(page, events) {
     if (body.action === 'create-event') {
       const ev = {id: 'new-ev', calendarId: body.calendar_id, source: 'google', title: body.title, start: body.start_iso || body.start_date, end: body.end_iso || body.end_date,
         allDay: !!body.all_day, color: '#4285f4', location: body.location || '', description: body.memo || '', organizationIds: [], recurring: false, files: []};
+      // 반복 일정이면 실제 서버처럼 첫 회차를 답한다(묶음 id = recurringEventId).
+      if (body.recurrence) { const series = {...ev, id: 'new-series', recurring: true, recurringEventId: null, etag: '"s"'}; state.events.set(series.id, series); Object.assign(ev, {id: 'new-series_20261020', recurring: true, recurringEventId: 'new-series', etag: '"i"'}); }
       state.events.set(ev.id, ev);
       return ok({ok: true, event: ev});
     }
@@ -101,7 +103,7 @@ for (const width of [1280, 412]) {
     // 폰 412에서도 가로로 넘치지 않는다.
     expect(await page.evaluate(() => { const c = document.querySelector('#ciGoogleModal .modal-card'); return c.scrollWidth <= c.clientWidth + 1; })).toBe(true);
     await field.locator('.ci-file-row summary').click();
-    await expect(field.locator('.ci-file-row .row-more-menu button')).toHaveText(['열기', '내려받기', '이름 바꾸기', '빼기', '삭제']);
+    await expect(field.locator('.ci-file-row .row-more-menu button')).toHaveText(['열기', '다운로드', '이름 바꾸기', '빼기', '삭제']);
     await shot(page, `window-${width}`);
     expect(external).toEqual([]);
   });
@@ -200,3 +202,63 @@ test('새 일정 만들기 창도 같은 고르기 칸 — 만든 뒤 그 일정
   await expect.poll(() => state.uploads.map(c => [c.event_id, c.name])).toEqual([['new-ev', '미리 붙일 그림.png']]);
   expect(state.calls.findIndex(c => c.action === 'create-event')).toBeLessThan(state.calls.findIndex(c => c.action === 'attach-file'));
 });
+
+// 요청 5206번: 새 반복 일정에 고른 파일은 첫 회차가 아니라 묶음 전체에 붙는다(묶음 id로 올린다).
+test('새 반복 일정에 고른 파일은 묶음 전체에 붙인다(첫 회차 id가 아니라 묶음 id로)', async ({page}) => {
+  await page.setViewportSize({width: 1280, height: 900});
+  const events = [blue, meetingEvent([])];
+  await openEmphasisFixture(page, {events});
+  const state = await calendarServer(page, events);
+  await page.locator('#newEventBtn').click();
+  const modal = page.locator('#eventModal'), pick = page.locator('#eventTaskFiles');
+  await expect(pick).toBeVisible();
+  await page.locator('#eventTitle').fill('예시 반복 일정');
+  await page.locator('#eventRepeat .cal-repeat-freq').selectOption('weekly');
+  await pick.locator('[data-gt-pick-input]').setInputFiles({name: '매주 볼 그림.png', mimeType: 'image/png', buffer: PNG});
+  await expect(pick.locator('.gt-pick-list li')).toHaveCount(1);
+  await page.locator('#saveEventBtn').click();
+  await expect(modal).toBeHidden();
+  await expect.poll(() => state.uploads.map(c => [c.event_id, c.name])).toEqual([['new-series', '매주 볼 그림.png']]);
+  expect(state.calls.find(c => c.action === 'create-event').recurrence).toMatchObject({freq: 'weekly'});
+});
+
+test('새 일정 창: 달력 목록이 오기 전에 열어도, 목록이 오면 [파일 붙이기]가 보인다(전에는 숨은 채 남음)', async ({page}) => {
+  await page.setViewportSize({width: 412, height: 860});
+  const bare = structuredClone(blue); delete bare.files; // 처음 목록만으로는 서버가 첨부를 아는지 모른다
+  await openEmphasisFixture(page, {events: [bare]});
+  await calendarServer(page, [blue]);
+  let go; const held = new Promise(r => { go = r; }); let asked = 0;
+  await page.route(u => new URL(u).pathname === '/functions/v1/google-calendar' && new URL(u).searchParams.get('action') === 'events', async route => { asked++; await held; return route.fallback(); });
+  await page.evaluate(() => { void window.KPTUCalendarPersistence.refresh({force: true}); });
+  await expect.poll(() => asked).toBe(1);
+  await page.evaluate(() => { void window.KPTUEventCreate.open({title: '예시 새 일정'}); });
+  await expect(page.locator('#eventModal')).toBeVisible(); await expect(page.locator('#eventGoogleCalendar')).not.toHaveValue('');
+  await expect(page.locator('#eventTaskFiles')).toBeHidden();
+  go();
+  await expect(page.locator('#eventTaskFiles [data-gt-pick]')).toBeVisible(); await expect(page.locator('#eventTaskFiles [data-gt-pick]')).toBeEnabled();
+  await expect(page.locator('#eventTitle')).toHaveValue('예시 새 일정');
+});
+// 고른 파일은 같은 파일 찾기(서버 읽기)가 끝난 뒤에 담긴다. 찾기가 끝나기 전에 [저장]을 누르면 그 파일이 빠진 채 저장됐다(할 일은 이미 기다린다 — task-save-first.spec).
+for (const [what, late] of [['저장', false], ['기다리는 사이 창을 닫으면 저장하지 않음', true]])
+  test(`새 일정: 같은 파일 찾기가 끝나기 전에 [저장]해도 고른 파일이 빠지지 않는다 — ${what}`, async ({page}) => {
+    await page.setViewportSize({width: 1280, height: 900});
+    await openEmphasisFixture(page, {events: [blue]});
+    const state = await calendarServer(page, [blue]);
+    let go; const held = new Promise(r => { go = r; }); let asked = 0;
+    await page.route(u => /\/rest\/v1\/(app_documents|app_task_attachments|app_notes)$/.test(new URL(u).pathname), async route => {
+      if (!/file_name=in|attachments=cs/.test(decodeURIComponent(route.request().url()))) return route.fallback();
+      asked++; await held; return route.fallback();
+    });
+    await page.locator('#newEventBtn').click();
+    await expect(page.locator('#eventTaskFiles')).toBeVisible(); await page.locator('#eventTitle').fill('예시 새 일정'); await expect(page.locator('#eventGoogleCalendar')).not.toHaveValue('');
+    await page.locator('#eventTaskFiles [data-gt-pick-input]').setInputFiles({name: '바로 저장.png', mimeType: 'image/png', buffer: PNG});
+    await expect.poll(() => asked).toBeGreaterThan(0);
+    await page.locator('#saveEventBtn').click(); await page.waitForTimeout(300);
+    await expect(page.locator('#eventStatus')).toHaveText('Google Calendar에 저장 중…'); // 찾기를 기다리는 동안에도 상태가 보인다
+    expect(state.calls.filter(c => c.action === 'create-event')).toHaveLength(0);
+    if (late) { await page.evaluate(() => { const m = document.querySelector('#eventModal'); m.classList.add('hidden'); m.setAttribute('aria-hidden', 'true'); }); go(); await page.waitForTimeout(500); expect(state.calls.filter(c => c.action === 'create-event')).toHaveLength(0); return; }
+    go();
+    await expect(page.locator('#eventModal')).toBeHidden();
+    await expect.poll(() => state.uploads.map(c => [c.event_id, c.name])).toEqual([['new-ev', '바로 저장.png']]);
+    expect(state.calls.filter(c => c.action === 'create-event')).toHaveLength(1);
+  });

@@ -3,6 +3,7 @@
 // - 줄 = 그 주 사업 기록 + 그 주 사업 보고를 사업별로 묶음(규칙은 biz-detail-model.mjs). 사업 보고 결과 본문이 있으면 기본 '상세 포함'(줄 아래 본문).
 // - 줄 ⋯ = [수정](보고용 글)(작은 ✓)·[원래 글로]·[이번 보고에서 빼기]·[한 줄만 ↔ 상세 포함](본문 있는 사업 보고만)·[기록 열기](사업 보고 줄은 [보고 열기])(+ 홈에서는 [이 종류 늘 빼기]).
 //   보고에만 다른 것은 app_report_line_marks(section 'biz_detail', '그 주부터' 이어짐)에 한 행. 원래 사업 기록·사업 보고는 바꾸지 않는다.
+import {autoLink} from './video-embed.mjs';
 import {windowSaveKey} from './enter-save.js';
 // - ORG-빠진일2차 3번(S59-3, 명진 결정 11/11 '가'): 사업 기록(한 줄 글) 줄 ⋯ 맨 아래에만 빨간 [삭제]. TRASH-사업기록 ②(이슈 3636번): 묻지 않고 휴지통으로 +
 //   '사업 기록을 휴지통으로 옮겼어요 · [되돌리기]'(K1). 서버 길은 project-record-delete.js 하나(기존 owner RLS DELETE를 서버 트리거가 휴지통 표시로 바꿈).
@@ -17,6 +18,7 @@ import {chevHtml} from './fold-chevron.mjs';
 import {rowMore} from './row-more.js';
 import {emptyHtml} from './wait-state.js';
 import {fitAll} from './auto-grow.js';
+import {createInlineEditBack} from './edit-back-inline.js';
 import {reportsMeeting, meetingKindKey, meetingKindName, validKindKey} from './journal-meeting-kinds.js';
 import * as D from './biz-detail-model.mjs';
 import * as NM from './business-now-model.mjs';
@@ -151,13 +153,19 @@ export function createBizDetailBox({rt = window.KPTURuntime, kinds = false, onRe
   }
   function render() {
     el.innerHTML = html();
+    el.querySelectorAll('.bd-body').forEach(autoLink); // 요청 4944
     for (const slot of el.querySelectorAll('[data-wl-more]')) {
       let spec = null; try { spec = JSON.parse(slot.dataset.wlMore); } catch { /* 깨진 자리표는 ⋯ 없이 */ }
       if (spec) slot.replaceWith(rowMore(document, spec)); else slot.remove();
     }
     fitAll(el);
     if (ctl.focus) { const f = el.querySelector(ctl.focus); f?.focus({preventScroll: true}); if (f?.matches('input, textarea, select')) f.scrollIntoView({block: 'nearest'}); ctl.focus = ''; }
+    editBack.sync();
   }
+  // 줄 수정·[+ 쓰기] 칸이 열려 있으면 뒤로가기는 그 칸만 닫는다(이슈 4877번). render가 늘 함께 맞춘다.
+  const editNow = () => { const d = ctl.draft || {}; return JSON.stringify([d.space, d.day, d.body].map(v => v ?? '')); };
+  const editBack = createInlineEditBack({editing: () => !!ctl.editing && el.isConnected, busy: () => ctl.busy, dirty: () => editNow() !== ctl.draftBase, end: () => cancel(),
+    text: () => ctl.editing?.id === 'new' ? '쓰던 내용을 저장하지 않고 닫을까요?' : '수정하던 내용을 저장하지 않고 닫을까요?'});
   const say = (text, error = false) => { ctl.msg = text || ''; ctl.error = !!error; const s = el.querySelector('[data-bd-status]'); if (s) { s.textContent = ctl.msg; s.classList.toggle('is-error', ctl.error); } };
 
   // ---- 쓰기 ----
@@ -232,7 +240,7 @@ export function createBizDetailBox({rt = window.KPTURuntime, kinds = false, onRe
   function cancel() { const e = ctl.editing; ctl.editing = null; ctl.draft = null; ctl.invalid = ''; ctl.focus = e?.id === 'new' ? `[data-bd-add="${CSS.escape(e.space || '')}"]` : e ? `[data-bd-more="${CSS.escape(e.id)}"] > summary` : ''; render(); say(''); }
   function openAdd(space) {
     const today = seoulDateKey(Date.now()), day = today >= ctl.week && today <= NM.sundayOf(ctl.week) ? today : ctl.week;
-    ctl.editing = {id: 'new', space}; ctl.draft = {day, body: '', space: ''}; ctl.invalid = ''; ctl.focus = space ? '[data-bd-field="body"]' : '[data-bd-field="space"]'; render(); say('');
+    ctl.editing = {id: 'new', space}; ctl.draft = {day, body: '', space: ''}; ctl.draftBase = editNow(); ctl.invalid = ''; ctl.focus = space ? '[data-bd-field="body"]' : '[data-bd-field="space"]'; render(); say('');
   }
 
   // ---- 입력 받기 ----
@@ -264,7 +272,7 @@ export function createBizDetailBox({rt = window.KPTURuntime, kinds = false, onRe
       }, 0);
       return;
     }
-    if (d.bdEdit) { ctl.editing = {id}; ctl.draft = {body: D.editBase(l)}; ctl.invalid = ''; ctl.focus = '[data-bd-field="body"]'; render(); say(''); return; }
+    if (d.bdEdit) { ctl.editing = {id}; ctl.draft = {body: D.editBase(l)}; ctl.draftBase = editNow(); ctl.invalid = ''; ctl.focus = '[data-bd-field="body"]'; render(); say(''); return; }
     if (d.bdOrig) void mark(l, {report_body: null}, TEXT.orig);
     else if (d.bdOut) void mark(l, {choice: 'out'}, TEXT.out);
     else if (d.bdBack) void mark(l, {choice: null}, TEXT.back);

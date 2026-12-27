@@ -15,18 +15,24 @@ export function linkFromStatus(kind, data) {
   return '';
 }
 
-export async function googleLinkState(kind, rt = window.KPTURuntime) {
-  if (!FN[kind] || !rt?.api) return '';
-  try { return linkFromStatus(kind, await rt.api(`/functions/v1/${FN[kind]}?action=status`)); } catch { return ''; }
+// 서버가 답하지 않은 실패(시간 초과·끊김)는 '연결 없음'이 아니므로 묻지 않고 바로 고장으로 둔다 — 이미 다 기다린 칸을 또 기다리게 하지 않는다(요청 4823).
+// 답이 온 실패도 묻기는 LINK_WAIT_MS까지만.
+const NO_ANSWER = new Set(['timeout', 'network_error', 'aborted']);
+export const LINK_WAIT_MS = 5000;
+export async function googleLinkState(kind, rt = window.KPTURuntime, error = null) {
+  if (!FN[kind] || !rt?.api || NO_ANSWER.has(error?.code)) return '';
+  let timer = 0;
+  const late = new Promise(done => { timer = setTimeout(() => done(null), LINK_WAIT_MS); });
+  try { return linkFromStatus(kind, await Promise.race([rt.api(`/functions/v1/${FN[kind]}?action=status`), late])); } catch { return ''; } finally { clearTimeout(timer); }
 }
 
-const platform = () => /KPTUAndroid/i.test(navigator.userAgent) || new URLSearchParams(location.search).get('native') === 'android' ? 'android' : 'web';
+// 폰 앱에서 시작했는지(끝난 뒤 앱으로 돌아오게 서버에 알린다). 구글 연결을 시작하는 모든 곳이 이 판정을 쓴다.
+export const googlePlatform = () => /KPTUAndroid/i.test(navigator.userAgent) || new URLSearchParams(location.search).get('native') === 'android' ? 'android' : 'web';
 
 // 구글 연결 화면으로 이동한다. 주소를 받지 못하면 오류를 던진다(부르는 쪽이 한 줄로 알린다).
 export async function startGoogleLink(kind, rt = window.KPTURuntime) {
   if (!FN[kind]) throw new Error('kind');
-  const extra = kind === 'tasks' ? `&platform=${platform()}` : '';
-  const data = await rt.api(`/functions/v1/${FN[kind]}?action=start${extra}`);
+  const data = await rt.api(`/functions/v1/${FN[kind]}?action=start&platform=${googlePlatform()}`);
   if (!data?.url) throw new Error('연결 주소를 받지 못했어요.');
   location.href = data.url;
 }

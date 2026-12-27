@@ -83,7 +83,7 @@ test('화면 연결: 쓰기 창·고치기 창·보기 면·미리보기·⋯ �
   assert.match(html, /<section id="bizWeekBox" class="biz-week" aria-label="이번 주 주간 보고" hidden><h3 class="biz-week-title"><button type="button" class="row-act biz-week-fold" data-bw-fold aria-expanded="true">이번 주 주간 보고 <i class="kptu-chev is-open" aria-hidden="true"><\/i><\/button><\/h3>/);
   assert.doesNotMatch(html, /<details id="bizWeekBox"/);
   assert.match(team, /createAnchoredMenu\(\{id:'bizAddMenu',className:'topline-add-menu biz-add-menu'/);
-  assert.match(team, /activity_kind:entryKind\(\),project_id:projectId,\.\.\.areaBody,/);
+  assert.match(team, /activity_kind:kind,project_id:projectId,\.\.\.areaBody,/);
   assert.match(team, /weekBoxKit\.mountWeekSummary\(el,\{meetings:\(\)=>meetings,week,fold:many,auto:weekAuto,visit:weekVisit,onFold:weekBoxFolded,areas:areaCount,nav:weekOn\(\)\?weekNavHtml:'',groups:gs\?names=>gs\.groups\(week,names\):null,groupsPending:gs\?\(\)=>reportActive\(\)\?gs\.pending\(week\):true:null,groupsReady:gs\?\(\)=>reportActive\(\)\?gs\.ensure\(week\):null:null,groupsFailed:gs\?\(\)=>gs\.failed\(week\):\(\)=>true\}\)/); // WEEKLY-요약표사업관리마감: 양식 묶음 읽기(weekly-area-groups.js)를 같이 넘김. BIZ-빈표잠깐보임다시: 부품을 미리 받아 같은 순간에 그림. BIZ-주간보고접기: 보고를 열면 자동 접힘·화면 떠나면 잊음·위 띠도 같이. MULTI-사업보고빈화면: 사업영역 수(0이면 안내 한 줄)
   assert.match(mrd, /id="mrdEditArea"/); assert.match(mrd, /id="mrdAreaView"/);
   assert.match(mrd, /Object\.assign\(body,await \(mrdAreaFields\?\.body\(\{only:true\}\)/);
@@ -91,7 +91,8 @@ test('화면 연결: 쓰기 창·고치기 창·보기 면·미리보기·⋯ �
   assert.match(fields, /\/functions\/v1\/google-tasks\?action=create/);
   assert.match(read('basket-manual-link.js'), /data-manual-pick="project"[^>]*>사업영역 꼬리표 달기 ▾</);
   assert.match(read('journal.js'), /show:showDay, showWeek\};/);
-  assert.match(read('report-links.js'), /select=business_area_id,next_plan&limit=1/);
+  assert.doesNotMatch(read('report-links.js'), /select=business_area_id,next_plan&limit=1/); // 앱 점검 10: 묻는 요청을 걷음(20261028191500 적용 확인)
+  assert.match(read('report-links.js'), /export const areaAvailable=\(rt\)=>answer\('area',rt\);/);
 });
 
 test('사업영역 선택: 보고가 있는 1단만(트리 순서), 옛 보고는 빌린 꼬리표로, 안 단 보고는 목록에 없음(S52-22)', () => {

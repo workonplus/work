@@ -67,7 +67,7 @@ for(const width of [412,1280]){
     expect((await mark(page)).attr).toBeNull();
   });
 
-  test(`${width}px: 처리 전 줄 2 → 점(PC '2'), 홈 숫자 = 목록 줄 수, 처리하면 그 자리에서 1`,async({page})=>{
+  test(`${width}px: 처리 전 줄 2 → 점(PC '2'), 목록을 열어 보면 숫자는 빠지고 줄은 남는다`,async({page})=>{
     // FORGETWORK(2026-12-14 사용자 결정, 요청 4411): 처리 전 후보(c:)는 세지도 그리지도 않는다 — 줄 2 = 미분류 업데이트 둘.
     const cands=[cand(1),cand(2,{status:'dismissed',decided_at:'2026-10-06T05:00:00Z'})];
     await fixture(page,{width,cands,notes:[note(4),note(6),note(5,{archived_at:'2026-10-06T06:00:00Z'})]});
@@ -75,14 +75,15 @@ for(const width of [412,1280]){
     expect((await mark(page)).content).toBe(width<=760?'""':width<1024?'"2"':'"잊지 말기 2"'); // UI-색범례(요청 4514): 펼친 PC 메뉴는 숫자 옆에 뜻
     await openList(page);
     await expect(rows(page)).toHaveCount(2);
-    expect(await rows(page).count()).toBe(Number((await mark(page)).attr));
+    // 잊지 말기 숫자 '새 것만'(사용자 결정 2026-12-21): 목록을 열어 본 줄은 숫자에서 빠진다(줄은 목록에 그대로).
+    await expect.poll(async()=>(await mark(page)).attr).toBeNull();
     await expect(page.locator(`#basketView [data-nbx-row="c:${cid(1)}"]`)).toHaveCount(0);
-    // 업데이트 줄 [이미 함] → 목록에서 빠지고 점 숫자도 바로 1(홈 다시 읽기 없이 같은 셈).
+    // 업데이트 줄 [이미 함] → 목록에서 빠지고 숫자는 그대로 없음(본 줄만 남음).
     const row=page.locator(`#basketView [data-nbx-row="u:${uid(4)}"]`);
     const done=row.locator('[data-nbx-act="done"]');
     await done.click(); // FORGET-줄단추정리: [이미 함]은 모든 폭에서 줄에 있다
     await expect(row).toHaveCount(0);
-    await expect.poll(async()=>(await mark(page)).attr).toBe('1');
     await expect(rows(page)).toHaveCount(1);
+    expect((await mark(page)).attr).toBeNull();
   });
 }

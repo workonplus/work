@@ -6,8 +6,14 @@ import {readNoteFolders, createNoteFolder, deleteNoteFolder, setNoteFolderTableV
 import {templateDef, propsDef, effectiveProps, addOption, setValue} from './note-props-model.mjs';
 import {noteFolderId} from './note-tree.mjs';
 import {nextSortOrder, folderSiblings} from './library-tree.js';
-import {plantFolder, plantCandidates, plantsOnView, treeIds, plantProp, seenValue, PLACE, STARTED, GROUP, GROUP_PROP, SEEN, PLANT_FOLDER_NAME} from './life-plants-model.mjs';
+import {plantFolder, plantCandidates, plantsOnView, treeIds, plantProp, seenValue, PLACE, STARTED, GROUP, GROUP_PROP, SEEN, PLANT_FOLDER_NAME, PLANT_DEF, PAST_PROPS} from './life-plants-model.mjs';
+import {savePastProps} from './life-past-data.js';
 import {lifeOf} from './life-folders.mjs';
+import {listNoteTimeline, addNoteTimeline, editNoteTimeline} from './note-timeline-data.js';
+import {entryBody, photoDays, placeEntry, coverOff} from './note-timeline-model.mjs';
+import {photoTaken, samePhoto} from './photo-taken-model.mjs';
+import {uploadDiaryPhoto, shrinkPhoto} from './diary-data.js';
+import {videoLook, keepLook} from './note-video.js';
 
 const sortOrder = (folders, parentId) => nextSortOrder(folderSiblings(folders, {free: true, parentId: parentId || null}));
 const replace = (folders, id, patch) => folders.map(f => f.id === id ? {...f, ...patch} : f);
@@ -42,7 +48,7 @@ export async function adoptFolder(id, folders, rt = window.KPTURuntime) {
   if (!effectiveProps(id, next).length) next = replace(next, id, {props_def: await setNoteFolderProps(id, templateDef(next.find(f => f.id === id)?.props_def, 'plant'), rt)});
   return next;
 }
-// 식물은 '노트 폴더로 되돌리기'가 없다: 식물 틀 칸이 깔린 옛 폴더는 life 표시가 없어도 열 때 다시 붙는 길(readPlants)이라, 표시만 떼어서는 되돌려지지 않는다(옷장과 달리 되돌림을 남길 DB 칸이 없음 — PR 본문 '남은 위험').
+// 식물에는 '노트 폴더로 되돌리기'가 없다(옷장에서도 개발 흔적이라 뺐다): 식물 틀 칸이 깔린 옛 폴더는 life 표시가 없어도 열 때 다시 붙는 길(readPlants)이다.
 
 // 식물 폴더가 없으면 만든다. 표시를 못 붙이면(다른 기기가 먼저 만들었거나 저장 실패) 방금 만든 빈 폴더는 지우고, 서버에 식물 폴더가 있으면 그것을 쓴다.
 async function ensureRoot(folders, rt) {
@@ -78,6 +84,12 @@ export async function ensureSeen(root, folders, rt = window.KPTURuntime) {
   const def = await setNoteFolderProps(owner.id, prop ? addOption(owner.props_def, prop.id, SEEN) : propsDef(owner.props_def, [GROUP_PROP]), rt), next = replace(folders, owner.id, {props_def: def});
   return {folders: next, ...seenValue(effectiveProps(root.id, next))};
 }
+// '지난 식물' 칸 셋을 갖추고(없는 것만), 새 사유를 더하거나(add) 이름을 고친다(rename). 저장 길은 지난 옷과 같은 life-past-data.js. 돌려줌 {folders, props}.
+export async function ensurePast(root, folders, {add = '', rename = []} = {}, rt = window.KPTURuntime) {
+  const propsOf = list => effectiveProps(root.id, list);
+  const next = await savePastProps({folders, rootId: root.id, want: PAST_PROPS, propsOf, placesOf: () => [root.id], add: add ? [add] : [], rename}, rt);
+  return {folders: next, props: propsOf(next)};
+}
 // 새 식물 한 그루: 폴더(없으면)·장소(새 이름이면) 갖춤 → 노트 하나. 번호는 서버가 붙인다(P-00n).
 export async function createPlant(folders, {title, place, day, seen = false}, rt = window.KPTURuntime) {
   const a = await ensureRoot(folders, rt), g = seen ? await ensureSeen(a.root, a.folders, rt) : null, b = g || await ensurePlace(a.root, a.folders, place, rt);
@@ -102,13 +114,73 @@ export async function readLogSummary(noteIds, rt = window.KPTURuntime) {
   } catch (error) { if (missing(error)) return null; throw error; }
 }
 // 새 사진을 식물 노트에 붙이고(기록 사진은 그 노트 첨부만 가리킴) 대표 사진으로 맨 앞에 둔다 — 옛 사진은 기록이 쓰므로 빼지 않는다.
+const coverPatch = async (id, row, body, rt) => {
+  const saved = await rt.api(`/rest/v1/app_notes?id=eq.${encodeURIComponent(id)}&updated_at=eq.${encodeURIComponent(row.updated_at)}&select=id,updated_at,attachments,metadata`,
+    {method: 'PATCH', prefer: 'return=representation', body: {...body, updated_at: new Date().toISOString()}, singleFlight: false});
+  if (!Array.isArray(saved) || saved.length !== 1) throw Object.assign(new Error('노트가 그사이 바뀌었어요.'), {code: 'note_changed'});
+  return saved[0];
+};
+// 대표에서 뺀 번호(metadata.plant_cover_off)를 바꾼 몸통 조각. 바뀔 것이 없으면 {}. 다른 metadata 칸은 그대로 둔다.
+const offBody = (row, {add = [], remove = []}) => {
+  const now = coverOff(row), next = [...new Set([...now, ...add])].filter(x => !remove.includes(x));
+  return next.length === now.length && next.every((x, i) => x === now[i]) ? {} : {metadata: {...(row.metadata || {}), plant_cover_off: next}};
+};
 export async function moveFirst(id, fileId, rt = window.KPTURuntime) {
   const row = await readNoteDoc(id, rt), files = Array.isArray(row?.attachments) ? row.attachments : [];
   if (!row || !files.some(f => f?.drive_file_id === fileId)) throw new Error('사진을 찾지 못했어요.');
-  const next = [...files].sort((a, b) => (b?.drive_file_id === fileId) - (a?.drive_file_id === fileId));
-  if (next.every((f, i) => f === files[i])) return row;
-  const saved = await rt.api(`/rest/v1/app_notes?id=eq.${encodeURIComponent(id)}&updated_at=eq.${encodeURIComponent(row.updated_at)}&select=id,updated_at,attachments`,
-    {method: 'PATCH', prefer: 'return=representation', body: {attachments: next, updated_at: new Date().toISOString()}, singleFlight: false});
-  if (!Array.isArray(saved) || saved.length !== 1) throw Object.assign(new Error('노트가 그사이 바뀌었어요.'), {code: 'note_changed'});
-  return saved[0];
+  const next = [...files].sort((a, b) => (b?.drive_file_id === fileId) - (a?.drive_file_id === fileId)), off = offBody(row, {remove: [fileId]});
+  if (next.every((f, i) => f === files[i]) && !off.metadata) return row;
+  return coverPatch(id, row, {attachments: next, ...off}, rt);
+}
+// 대표 사진에서 빼기(add)·되돌리기(remove). 첨부·파일은 건드리지 않는다.
+export async function setCoverOff(id, change, rt = window.KPTURuntime) {
+  const row = await readNoteDoc(id, rt); if (!row) throw new Error('사진을 찾지 못했어요.');
+  const body = offBody(row, change);
+  return body.metadata ? coverPatch(id, row, body, rt) : row;
+}
+
+// ---- 사진 → 찍은 날 기록(요청 4187 '사진 기록은 사진 날짜로') ----
+// 식물에 사진을 넣는 모든 길이 이 둘을 차례로 부른다: attachPlantPhoto(노트에 붙임) → recordPlantPhotos(찍은 날 기록에 넣음).
+// 찍은 날 판단은 photo-taken-model.mjs photoTaken 한 곳. known = 사진 목록에서 고른 사진이면 그 목록 칸({taken_at, approx, name}).
+// 같은 사진이 이미 붙어 있으면 다시 올리지 않는다. 돌려줌 {fileId, taken: {iso, day, from}, row: {updated_at, attachments}}.
+export async function attachPlantPhoto(id, file, {known = null, taken = null, isCurrent = () => true, rt = window.KPTURuntime} = {}) {
+  const at = taken || await photoTaken(file, {known}), [row, small] = await Promise.all([readNoteDoc(id, rt), shrinkPhoto(file)]);
+  if (!row) throw new Error('missing');
+  const has = samePhoto(row.attachments, {name: known?.name || file.name, iso: at.iso, size: small.size});
+  // 대표에서 뺐던 사진을 다시 넣으면 다시 대표가 될 수 있다.
+  if (has) return {fileId: has.drive_file_id, taken: at, row: await setCoverOff(id, {remove: [has.drive_file_id]}, rt)};
+  const sent = await uploadDiaryPhoto(row, small, {rt, source: file, ownEnd: true, isCurrent, taken: at.iso});
+  if (!sent.added) throw new Error('missing');
+  return {fileId: sent.added.drive_file_id, taken: at, row: {updated_at: row.updated_at, attachments: sent.attachments}};
+}
+// 영상도 같은 길로 붙인다(줄이지 않은 원본, 같은 올리기 함수·같은 100MB 한도). 첫 장면은 이번 접속 동안만 들고 있고, 그 뒤에는 Drive가 만든 썸네일을 쓴다. 돌려줌 + ms(길이, 모르면 0).
+export async function attachPlantVideo(id, file, {isCurrent = () => true, rt = window.KPTURuntime} = {}) {
+  const [taken, look, row] = await Promise.all([photoTaken(file), videoLook(file), readNoteDoc(id, rt)]);
+  if (!row) throw new Error('missing');
+  const has = samePhoto(row.attachments, {name: file.name, iso: taken.iso, size: file.size});
+  if (has) { keepLook(has.drive_file_id, look.poster, rt); return {fileId: has.drive_file_id, taken, ms: look.ms, row}; }
+  const sent = await uploadDiaryPhoto(row, file, {rt, source: file, ownEnd: true, isCurrent, taken: taken.iso});
+  if (!sent.added) throw new Error('missing');
+  keepLook(sent.added.drive_file_id, look.poster, rt);
+  return {fileId: sent.added.drive_file_id, taken, ms: look.ms, row: {updated_at: row.updated_at, attachments: sent.attachments}};
+}
+// 기록 몸통들(entryBody 결과, 날짜마다 하나)을 쓴다. 그 날짜에 기록이 있으면 거기에 더하고, 그사이 바뀌었으면 한 번 다시 읽어 더한다.
+// 돌려줌 {rows: 그 식물의 새 기록 목록(표가 아직 없으면 null), saved: 쓴 줄 수}. 중간에 실패해도 다시 누르면 이미 든 사진은 빠진다.
+export async function saveDayEntries(id, bodies, rt = window.KPTURuntime) {
+  let rows = await listNoteTimeline(id, rt), saved = 0; if (!rows) return {rows, saved};
+  for (const body of bodies) {
+    for (let again = true; ; again = false) {
+      const plan = placeEntry(rows, body, PLANT_DEF); if (!plan) break;
+      try {
+        const done = plan.row ? await editNoteTimeline(plan.row, plan.body, rt) : await addNoteTimeline(id, plan.body, rt);
+        rows = plan.row ? rows.map(r => r.id === done.id ? done : r) : [done, ...rows]; saved++; break;
+      } catch (error) { if (!again || error?.code !== 'timeline_changed') throw error; rows = await listNoteTimeline(id, rt) || []; }
+    }
+  }
+  return {rows, saved};
+}
+// 노트에 붙은 사진들 → 찍은 날 기록. photos: [{id: drive_file_id, day: 찍은 날 또는 null}].
+export function recordPlantPhotos(id, photos, {today, rt = window.KPTURuntime} = {}) {
+  const ids = photos.map(p => p.id);
+  return saveDayEntries(id, photoDays(photos, {today}).groups.map(g => entryBody({day: g.day, photos: g.photos}, {today, def: PLANT_DEF, photoIds: ids})), rt);
 }

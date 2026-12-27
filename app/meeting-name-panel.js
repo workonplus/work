@@ -185,18 +185,28 @@ function choose(value) {
     select.dispatchEvent(new Event('change', {bubbles: true}));
   }
 }
-// stay: 저장 뒤에도 그 줄 메뉴에 머문다([위로]·[아래로]를 이어서 누르게). 저장 중에는 다시 누른 것을 받지 않는다(순서가 엇갈리지 않게).
+// stay: 저장 뒤에도 그 줄 메뉴에 머문다([위로]·[아래로]를 이어서 누르게). 저장 중에 또 누른 [위로]·[아래로]는 버리지 않고 앞 저장이 끝난 뒤 차례로 한다(step).
 async function save(change, done, {stay = ''} = {}) {
   const cur = ui, select = ui?.select; if (!cur || cur.busy) return;
   cur.busy = true; cur.msg = '저장하는 중…'; paint();
   const r = await changeSorts(change);
   cur.busy = false;
   if (ui !== cur) return;
+  const next = r.ok && stay && ui.mode === 'menu' ? cur.steps?.shift() : null;
+  if (!next) cur.steps = [];
   ui.msg = r.ok ? done : failText(r.reason);
   if (r.ok && !stay) { ui.mode = 'list'; ui.target = null; }
   if (r.ok) paintOptions(select);
   paint();
   if (stay) (panel.querySelector(`[data-mnp-act="${stay}"]`) || panel.querySelector('[data-mnp-act="up"],[data-mnp-act="down"],[data-mnp-act]'))?.focus({preventScroll: true});
+  if (next) step(next.target, next.act);
+}
+// 한 칸 옮기기. 저장 중이면 같은 줄에서 누른 것만 차례를 세운다(줄 메뉴를 떠나거나 저장이 실패하면 비운다).
+function step(target, act) {
+  if (ui.target !== target) return;
+  if (ui.busy) { (ui.steps ||= []).push({target, act}); return; }
+  const ents = entriesOf(ui.select), opts = {keep: currentName(ui.select)};
+  void save(s => stepOrder(ents, s, target.name, act === 'up' ? -1 : 1, opts), '', {stay: act});
 }
 // 열린 고르기 상자를 새 이름으로(옛 이름 option·날짜 목록을 바꿈). 고른 이름이었으면 새 이름을 고른 채로 둔다.
 function renameInSelect(select, from, next) {
@@ -234,7 +244,7 @@ panel.addEventListener('click', async e => {
     if (act === 'folder') { const select = ui.select; const [m] = await Promise.all([import('./meeting-folder.js'), close({focus: false})]); void m.chooseMeetingFolder({anchor: select, name: target.name}); return; }
     if (act === 'regular') { void save(s => setPlace(s, target.names, REGULAR), '정기 목록에 두었어요.'); return; }
     if (act === 'rename') { ui.mode = 'rename'; ui.draft = target.name; ui.msg = ''; paint({focus: '[data-mnp-rename]'}); return; }
-    if (act === 'up' || act === 'down') { const ents = entriesOf(ui.select), opts = {keep: currentName(ui.select)}; void save(s => stepOrder(ents, s, target.name, act === 'up' ? -1 : 1, opts), '', {stay: act}); return; }
+    if (act === 'up' || act === 'down') { step(target, act); return; }
     if (act === 'unpreset') {
       const select = ui.select, yes = await askConfirm(b, {text: `‘${target.name}’을 회의명 목록에서 뺄까요?`, note: '아직 보고가 없는 회의예요. 필요하면 다시 넣을 수 있어요.', ok: '빼기'});
       if (!yes || ui?.select !== select) return;

@@ -21,7 +21,8 @@ async function fixture(page,{width,features=['bargaining'],failPatch=false,holdE
  await page.setViewportSize({width,height:900});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  const f=await openHome(page,{features});
- const db={cases:seedCases(),posts:[],patches:[],deletes:[],reads:0,seq:0};
+ const withStamp=rows=>rows.map(c=>({...c,updated_at:stamp,app_bargaining_mandates:c.app_bargaining_mandates.map(m=>({...m,updated_at:stamp})),app_bargaining_ratifications:c.app_bargaining_ratifications.map(r=>({...r,updated_at:stamp}))})); // 서버 줄에는 늘 고친 시각이 있다
+ const db={cases:withStamp(seedCases()),posts:[],patches:[],deletes:[],reads:0,seq:0};
  db.expiryGate=new Promise(r=>{db.releaseExpiry=r}); // holdExpiry: 만료 읽기(조직 관리 목록용)를 일부러 늦춘다
  const json=(route,data,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});
  await page.route(SB+'/rest/v1/app_suborganizations?**',route=>{const q=new URL(route.request().url()).searchParams,id=q.get('id');return json(route,id?orgs.filter(o=>'eq.'+o.id===id):orgs)});
@@ -31,14 +32,14 @@ async function fixture(page,{width,features=['bargaining'],failPatch=false,holdE
  await page.route(/\/rest\/v1\/app_bargaining_cases(\?|$)/,async route=>{
   const req=route.request(),url=new URL(req.url());
   if(req.method()==='GET'){db.reads++;const org=(url.searchParams.get('organization_id')||'').slice(3);if(!org){db.expiryReads=(db.expiryReads||0)+1;if(holdExpiry)await db.expiryGate}return json(route,db.cases.filter(c=>(!org||c.organization_id===org)&&!c.deleted_at))}
-  if(req.method()==='POST'){const b=req.postDataJSON();db.posts.push({table:'cases',...b});const row={id:'cn'+(++db.seq),folder_id:null,deleted_at:null,created_at:'2026-10-06T00:00:0'+db.seq+'Z',counterpart:null,app_bargaining_mandates:[],app_bargaining_ratifications:[],...b};db.cases.push(row);return json(route,[row],201)}
-  if(req.method()==='PATCH'){const b=req.postDataJSON();db.patches.push({table:'cases',id:idOf(url),...b});if(failPatch)return json(route,{message:'가짜 실패'},500);Object.assign(db.cases.find(c=>c.id===idOf(url))||{},b);return json(route,[])}
+  if(req.method()==='POST'){const b=req.postDataJSON();db.posts.push({table:'cases',...b});const row={id:'cn'+(++db.seq),folder_id:null,deleted_at:null,created_at:'2026-10-06T00:00:0'+db.seq+'Z',updated_at:stamp,counterpart:null,app_bargaining_mandates:[],app_bargaining_ratifications:[],...b};db.cases.push(row);return json(route,[row],201)}
+  if(req.method()==='PATCH'){const b=req.postDataJSON();db.patches.push({table:'cases',id:idOf(url),...b});if(failPatch)return json(route,{message:'가짜 실패'},500);const hit=db.cases.filter(c=>c.id===idOf(url));hit.forEach(c=>Object.assign(c,b));return json(route,hit)}
   return route.continue();
  });
  const child=(table,key)=>page.route(new RegExp(`/rest/v1/${table}(\\?|$)`),async route=>{
   const req=route.request(),url=new URL(req.url());
-  if(req.method()==='POST'){const b=req.postDataJSON();db.posts.push({table:key,...b});const row={id:key[0]+'n'+(++db.seq),created_at:'2026-10-06T00:00:0'+db.seq+'Z',...b};db.cases.find(c=>c.id===b.case_id)?.[table].push(row);return json(route,[row],201)}
-  if(req.method()==='PATCH'){const b=req.postDataJSON();db.patches.push({table:key,id:idOf(url),...b});for(const c of db.cases){const r=c[table].find(x=>x.id===idOf(url));if(r)Object.assign(r,b)}return json(route,[])}
+  if(req.method()==='POST'){const b=req.postDataJSON();db.posts.push({table:key,...b});const row={id:key[0]+'n'+(++db.seq),created_at:'2026-10-06T00:00:0'+db.seq+'Z',updated_at:stamp,...b};db.cases.find(c=>c.id===b.case_id)?.[table].push(row);return json(route,[row],201)}
+  if(req.method()==='PATCH'){const b=req.postDataJSON();db.patches.push({table:key,id:idOf(url),...b});const hit=db.cases.flatMap(c=>c[table]).filter(x=>x.id===idOf(url));hit.forEach(r=>Object.assign(r,b));return json(route,hit)}
   if(req.method()==='DELETE'){db.deletes.push({table:key,id:idOf(url)});for(const c of db.cases)c[table]=c[table].filter(x=>x.id!==idOf(url));return json(route,[])}
   return route.continue();
  });
@@ -271,11 +272,11 @@ for(const width of [412,1280])test(`교섭 건 파일 칸: 종류 7줄·기기�
  await expect(win.locator('[data-bg-fk="demand"] .bg-fa')).toHaveText('2026 요구안');
  await expect(win.locator('[data-bg-group="files"] .bg-gist')).toHaveText('1개 · 요구안');
  expect(db.uploads).toHaveLength(1);
- expect(db.docPatches).toEqual([expect.objectContaining({id:'dn1',organization_id:'oa'})]); // 조직 자료로도 붙음 → 조직 [자료]에 그대로 보임
- expect(db.folderPosts).toEqual([expect.objectContaining({parent_id:'forg',name:'2026 임금교섭',workspace_id:'w'})]); // 조직 폴더 › 교섭 건 하위 폴더
+ await expect.poll(()=>db.docPatches).toEqual([expect.objectContaining({id:'dn1',organization_id:'oa'})]); // 조직 자료로도 붙음 → 조직 [자료]에 그대로 보임
+ await expect.poll(()=>db.folderPosts).toEqual([expect.objectContaining({parent_id:'forg',name:'2026 임금교섭',workspace_id:'w'})]); // 조직 폴더 › 교섭 건 하위 폴더
  await expect.poll(()=>db.patches).toContainEqual(expect.objectContaining({table:'cases',id:'c1',folder_id:'fcase1'}));
- expect(db.itemPosts).toEqual([expect.objectContaining({document_id:'dn1',folder_id:'fcase1'})]);
- expect(db.filePosts).toEqual([expect.objectContaining({case_id:'c1',document_id:'dn1',file_kind:'demand',workspace_id:'w'})]);
+ await expect.poll(()=>db.itemPosts).toEqual([expect.objectContaining({document_id:'dn1',folder_id:'fcase1'})]);
+ await expect.poll(()=>db.filePosts).toEqual([expect.objectContaining({case_id:'c1',document_id:'dn1',file_kind:'demand',workspace_id:'w'})]);
  // 두 번째 파일(합의서)은 이미 이은 하위 폴더를 다시 쓴다(폴더를 또 만들지 않음).
  await win.locator('[data-bg-file-add="agreement"]').click();
  const chooser2=page.waitForEvent('filechooser');
@@ -283,7 +284,7 @@ for(const width of [412,1280])test(`교섭 건 파일 칸: 종류 7줄·기기�
  await (await chooser2).setFiles({name:'잠정 합의서.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4 가짜')});
  await expect(win.locator('[data-bg-fk="agreement"] .bg-fa')).toHaveText('잠정 합의서');
  expect(db.folderPosts).toHaveLength(1);
- expect(db.itemPosts.at(-1)).toEqual(expect.objectContaining({document_id:'dn2',folder_id:'fcase1'}));
+ await expect.poll(()=>db.itemPosts.at(-1)).toEqual(expect.objectContaining({document_id:'dn2',folder_id:'fcase1'}));
  await noOverflow(page);
  expect(await oneLine(page)).toEqual([]);
  const plusRight=await win.locator('[data-bg-file-add="demand"]').evaluate(b=>{const r=b.getBoundingClientRect(),card=b.closest('.bg-body').getBoundingClientRect();return r.right<=card.right+0.5});
@@ -291,7 +292,7 @@ for(const width of [412,1280])test(`교섭 건 파일 칸: 종류 7줄·기기�
  // [끊기]: 연결 줄만 지운다.
  await win.locator('[data-bg-fk="demand"] [data-bg-file-unlink]').click();
  await expect(win.locator('[data-bg-fk="demand"] [data-wait-empty]')).toHaveText('없음');
- expect(db.fileDeletes).toEqual(['cfn1']);
+ await expect.poll(()=>db.fileDeletes).toEqual(['cfn1']); // 화면의 '없음'은 줄을 지운 뒤 바로 나오고, 서버 삭제 요청은 그 뒤에 닿는다 → 요청이 닿기를 기다린다
  expect(db.deletes).toEqual([]);
  expect(errors).toEqual([]);
 });
@@ -317,7 +318,7 @@ for(const width of [412,1280])test(`교섭 건 파일 칸: 한 종류 파일 2�
  await page.mouse.click(box.x+box.width/2,box.y+box.height/2);
  await expect(win.locator(`[data-bg-file-unlink="${upper}"]`)).toHaveCount(0);
  await expect(btns).toHaveCount(1);
- expect(db.fileDeletes).toEqual([upper]);
+ await expect.poll(()=>db.fileDeletes).toEqual([upper]);
  expect(errors).toEqual([]);
 });
 

@@ -64,11 +64,18 @@ for(const width of [412,1280]){
   });
 
   test(`${width}: 펼침은 키보드·터치로 열리고 다음 일정·약속 줄이 나온다(지난 일정은 흐리게, 원장 약속은 '원장')`,async({page})=>{
-    const st=makeState();const {errors}=await fixture(page,width,st);
+    const st=makeState(),g=gate();st.gateFacts=g.p;const {errors}=await fixture(page,width,st);
     await openOrg(page);
     const sum=nowBox(page).locator('[data-now-more] summary');
     await expect(nowBox(page).locator('[data-now-next]')).toBeHidden();
+    // 재료 읽기 답이 오면 앱이 이 칸을 한 번 더 통째로 다시 그린다(초점·펼침이 사라짐). 그 마지막 다시 그리기가 끝난 뒤에 키를 누른다 —
+    // 답을 붙잡아 두고(gate) 다시 그리기를 지켜본 뒤 푼다. 그냥 누르면 다시 그리는 사이에 눌러 펼침이 거꾸로 되거나 초점이 사라진다.
+    await page.evaluate(()=>{window.__nowRepaint=new Promise(res=>{const mo=new MutationObserver(()=>{mo.disconnect();res(true)});mo.observe(document.querySelector('#wdNow'),{childList:true,subtree:true})})});
+    g.open();await expect.poll(()=>st.factReads).toBeGreaterThanOrEqual(1);
+    await page.evaluate(()=>window.__nowRepaint);
+    await expect(sum).toBeVisible();
     await sum.focus();await page.keyboard.press('Enter');
+    await expect(nowBox(page).locator('[data-now-next]')).toBeVisible();
     await expect(nowBox(page).locator('[data-now-next] li')).toHaveCount(2);
     await expect(nowBox(page).locator('[data-now-next] li').first()).toContainText('10.9.');
     await expect(nowBox(page).locator('[data-now-next] li.wd-now-past')).toContainText('사전 협의(지남)');
@@ -80,6 +87,25 @@ for(const width of [412,1280]){
     await tap(page,sum,width);
     await expect(nowBox(page).locator('[data-now-next]')).toBeVisible();
     expect(errors).toEqual([]);
+  });
+
+  test(`${width}: 안 끝난 약속을 누르면 약속 이력이 이 조직 창 위에 열리고, 뒤로 한 번이면 그 조직 상세(요청 #4696)`,async({page})=>{
+    const st=makeState(),asked=[];const {errors}=await fixture(page,width,st);
+    await page.route('**/rest/v1/rpc/app_ledger_promise_history',r=>{asked.push(r.request().postDataJSON().p_record_id);return r.fulfill({json:{id:'x',title:'합성 약속',counterparty:'합성 사측',status:'waiting',due:'2026-10-01',check:null,count:1,delays:0,
+      lines:[{day:'2026-09-20',by:null,place:'합성 협의',quotes:['보내겠다'],source:'합성',location:'',skip:null,closed:false}],others:{kept:0,late:0,waiting:0,rows:[]},copy:{title:null,due:null}}});});
+    await openOrg(page);
+    const promise=nowBox(page).locator('[data-now-promise]'),sheet=page.locator('#promiseHistorySheet');
+    await nowBox(page).locator('[data-now-more] summary').click();
+    await expect(promise).toHaveText('사측 자료 보내 주기로 함');
+    await promise.click();await expect(sheet.locator('[data-ph-lines] li')).toHaveText('9/20 · 합성 협의보내겠다');
+    if(width<761){ // 조직 창이 하단바를 덮고 있으니 그 자리를 비우지 않고 화면 아래 끝에 붙는다
+      await sheet.evaluate(n=>Promise.all(n.getAnimations().map(a=>a.finished.catch(()=>{}))));
+      const box=await sheet.boundingBox();expect(Math.abs(box.y+box.height-page.viewportSize().height)).toBeLessThan(.5);
+    }
+    await page.goBack();await expect(sheet).toHaveCount(0);await expect(nowBox(page)).toBeVisible();
+    await promise.focus();await page.keyboard.press('Enter');await expect(sheet.locator('[data-ph-lines] li')).toHaveCount(1);
+    await page.keyboard.press('Escape');await expect(sheet).toHaveCount(0);await expect(nowBox(page)).toBeVisible();
+    expect(asked).toHaveLength(2);expect(errors).toEqual([]);
   });
 
   test(`${width}: 근거 번호를 누르면 그 기록이 열리고 닫으면 이 조직 상세로 돌아온다`,async({page})=>{

@@ -17,7 +17,7 @@ const clean = (v, max) => [...String(v ?? '').replace(/[\u0000-\u001f\u007f]+/g,
 export function cleanWaiting(rows) {
   return (Array.isArray(rows) ? rows : []).filter(r => r && UUID.test(String(r.id)) && r.status === 'waiting' && DAY.test(String(r.said_day)) && clean(r.what, 100))
     .map(r => ({id: r.id, origin: r.origin === 'call' ? 'call' : 'telegram', who: clean(r.who_name, 40) || '상대', what: clean(r.what, 100),
-      due: DAY.test(String(r.due_day || '')) ? r.due_day : null, said: r.said_day, ref: String(r.source_ref || ''), remindAt: r.remind_at || null}));
+      due: DAY.test(String(r.due_day || '')) ? r.due_day : null, said: r.said_day, ref: String(r.source_ref || ''), remindAt: r.remind_at || null, created: r.created_at || null}));
 }
 // 기다림이 끝나는 날(이날부터 '지남'): 기한 + 1일, 기한이 없으면 말한 날 + 3일.
 export const lateFrom = item => item.due ? keyDays(item.due, 1) : keyDays(item.said, NO_DUE_WAIT_DAYS);

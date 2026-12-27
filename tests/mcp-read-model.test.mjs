@@ -73,7 +73,7 @@ test('③ 첨부 줄: 파일 수·크기(이름 없음), 못 붙인 시도는 �
 test('화면 파일 경계: 설정 칸은 enabled·revoked_before·영역 칸(area_*)·쓰기 스위치(write_enabled)만 PATCH, 기록은 읽기만(되돌리기 RPC 하나), 기기 저장 없음', () => {
   const src = read('app/mcp-read-settings.js');
   assert.match(src, /patch\(area \? \{\[`area_\$\{area\}`\]: want\} : \{enabled: want\}\)/);
-  assert.match(src, /if \(area && !AREAS\.some\(a => a\.key === area\)\) return;/);
+  assert.match(src, /if \(area && !READ_AREAS\.some\(a => a\.key === area\)\) return;/);
   assert.match(src, /patch\(\{revoked_before: now\(\)\.toISOString\(\)\}\)/);
   // PATCH는 둘: 읽기 칸(위 셋)과 쓰기 스위치(write_enabled 하나만, MCP-Claude쓰기). POST는 되돌리기 RPC 하나뿐.
   assert.equal((src.match(/method: 'PATCH'/g) || []).length, 2);
@@ -92,22 +92,40 @@ test('화면 파일 경계: 설정 칸은 enabled·revoked_before·영역 칸(ar
   const consent = read('app/oauth-consent/consent.js');
   for (const s of [src, consent]) assert.doesNotMatch(s, /local[S]torage|session[S]torage|indexed[D]B/);
   assert.match(consent, /window\.top !== window\.self/);
-  assert.match(consent, /safeClaudeRedirect/);
+  // 되돌아갈 곳은 판정 한 곳(claude.ai 또는 등록된 봇 주소)을 거친 주소만.
+  assert.match(consent, /const url = safeConsentRedirect\(raw, bots\);\n  if \(!url\) \{ refuse\('redirect'\); return; \}\n  location\.replace\(url\);/);
+  assert.doesNotMatch(consent, /redirect_url(?![,)]\s*bots\)|, bots\))/);
   assert.doesNotMatch(consent, /location\.(assign|replace|href\s*=)\((?!url\)|window\.KPTUAuth\.loginUrl)/);
   assert.match(read('app/profile-settings.js'), /import\('\.\/mcp-read-settings\.js'\)\.then\(m=>m\.mountMcpReadSettings/);
 });
 
 test('3판 영역: 여섯 칸(텔레그램 수집함은 기능 telegram 계정에만 그림), 가족 방만 기본 꺼짐, 칸이 없으면 기본값, 기록 도구 이름', () => {
+  // 여섯 영역(봇 설정과 함께 쓰는 목록)은 그대로, Claude 연결 칸만 일곱째 '저장한 글'(늦게 생기는 칸)을 더 본다.
   assert.deepEqual(M.AREAS.map(a => a.key), ['diary', 'calls', 'recordings', 'basket', 'family', 'telegram']);
   assert.deepEqual(M.AREA_COLUMNS, ['area_diary', 'area_calls', 'area_recordings', 'area_basket', 'area_family', 'area_telegram']);
-  assert.deepEqual(M.settingsState([{workspace_id: 'w', enabled: false}]).areas, {diary: true, calls: true, recordings: true, basket: true, family: false, telegram: true});
+  assert.deepEqual(M.READ_AREAS.map(a => a.key), ['diary', 'calls', 'recordings', 'basket', 'family', 'telegram', 'reading']);
+  assert.deepEqual(M.READ_AREA_COLUMNS, [...M.AREA_COLUMNS, 'area_reading']);
+  assert.deepEqual(M.shownAreas(['telegram']).map(a => a.key), ['diary', 'calls', 'recordings', 'basket', 'family', 'telegram']); // 봇 설정: 칸 정보 없이 부름 — 저장한 글 줄 없음
+  assert.deepEqual(M.settingsState([{workspace_id: 'w', enabled: false}]).areas, {diary: true, calls: true, recordings: true, basket: true, family: false, telegram: true, reading: true});
   assert.deepEqual(M.settingsState([{workspace_id: 'w', enabled: true, area_diary: false, area_family: true, area_telegram: false}]).areas,
-    {diary: false, calls: true, recordings: true, basket: true, family: true, telegram: false});
+    {diary: false, calls: true, recordings: true, basket: true, family: true, telegram: false, reading: true});
   // TG-수집함찾기 ⑥(요청 #3657): 텔레그램 수집함 줄은 기능 telegram이 있을 때만(없으면 다섯 줄 그대로).
   assert.deepEqual(M.shownAreas([]).map(a => a.key), ['diary', 'calls', 'recordings', 'basket', 'family']);
   assert.deepEqual(M.shownAreas(['calls', 'mcp_write']).map(a => a.key), ['diary', 'calls', 'recordings', 'basket', 'family']);
   assert.deepEqual(M.shownAreas(['telegram']).map(a => a.key), ['diary', 'calls', 'recordings', 'basket', 'family', 'telegram']);
   assert.deepEqual(M.shownAreas(null).map(a => a.key), ['diary', 'calls', 'recordings', 'basket', 'family']);
+  // 저장한 글(요청 #4994): 칸 area_reading이 설정 행에 있을 때만 줄을 그린다(DB 적용 전에는 줄 없음 — 다른 줄은 그대로). 기본 켬.
+  const withCol = M.settingsState([{workspace_id: 'w', enabled: true, area_reading: false}]), noCol = M.settingsState([{workspace_id: 'w', enabled: true}]);
+  assert.equal(withCol.areas.reading, false);
+  assert.equal(withCol.has.reading, true);
+  assert.equal(noCol.has.reading, false);
+  assert.deepEqual(M.shownAreas([], withCol.has).map(a => a.key), ['diary', 'calls', 'recordings', 'basket', 'family', 'reading']);
+  assert.deepEqual(M.shownAreas(['telegram'], withCol.has).map(a => a.key), ['diary', 'calls', 'recordings', 'basket', 'family', 'telegram', 'reading']);
+  assert.deepEqual(M.shownAreas(['telegram'], noCol.has).map(a => a.key), ['diary', 'calls', 'recordings', 'basket', 'family', 'telegram']);
+  assert.equal(M.toolLabel('reading_list'), '저장한 글 목록');
+  assert.equal(M.toolLabel('reading_get'), '저장한 글 한 건');
+  assert.equal(M.toolLabel('web2_bargaining_cases'), '교섭 건 찾기');
+  assert.deepEqual(['web2_agreement_outline', 'web2_agreement_clauses_find', 'web2_agreement_clause_get'].map(M.toolLabel), ['합의서 목록', '합의서 조항 찾기', '합의서 조항 전문']);
   assert.equal(M.toolLabel('web2_tg_search'), '텔레그램 수집함 찾기');
   assert.equal(M.toolLabel('web2_tg_get'), '텔레그램 메시지 앞뒤');
   assert.equal(M.toolLabel('web2_call_get'), '통화 한 건');
@@ -130,8 +148,80 @@ test('MCX 열기: 최근 Claude가 수정한 것 — 원장·통화·가족 줄 
   assert.equal(M.writeLabel({kind: 'ledger', action: 'supersede'}), '원장 대체');
   assert.equal(M.writeLabel({kind: 'call', action: 'edit'}), '통화 수정');
   assert.equal(M.writeLabel({kind: 'family_line', action: 'edit'}), '가족 줄 수정');
-  assert.deepEqual(['ledger', 'call', 'family_line', 'note', 'update', 'work', 'org_record', 'business_record'].map(kind => M.isExtRow({kind})),
-    [true, true, true, false, false, false, false, false]);
+  assert.equal(M.writeLabel({kind: 'cloth', action: 'edit'}), '옷 수정');
+  assert.deepEqual(['ledger', 'call', 'family_line', 'cloth', 'note', 'update', 'work', 'org_record', 'business_record'].map(kind => M.isExtRow({kind})),
+    [true, true, true, true, false, false, false, false, false]);
   assert.equal(M.writeChars({kind: 'call', action: 'edit', chars_before: null, chars_after: null}), '');
   assert.equal(M.AREAS.find(a => a.key === 'family').desc.includes('꺼짐'), false);
+});
+
+// TGBOT PR4: 동의 화면이 텔레그램 봇 연결을 받는 판정. 봇은 연결 표의 등록 값(client_id·redirect_uri)과 글자 하나까지 같을 때만.
+const BOT_URI = 'https://server.example/functions/v1/tg-bot?action=oauth-callback';
+const botRows = [{kind: 'bot', client_id: 'bot-cid', name: '텔레그램 봇', redirect_uri: BOT_URI}];
+const botAsk = (over = {}) => ({kind: 'ask', clientId: 'bot-cid', clientName: '텔레그램 봇', redirectUri: BOT_URI, scope: '', ...over});
+
+test('봇 줄 읽기: 종류 bot·https·# 없는 주소만 믿는다', () => {
+  assert.deepEqual(M.botClients(botRows), [{clientId: 'bot-cid', name: '텔레그램 봇', redirectUri: BOT_URI}]);
+  for (const bad of [
+    {...botRows[0], kind: 'general'}, {...botRows[0], kind: 'photo'}, {...botRows[0], client_id: ''}, {...botRows[0], client_id: 7},
+    {...botRows[0], redirect_uri: 'http://server.example/functions/v1/tg-bot'}, {...botRows[0], redirect_uri: 'https://u:p@server.example/x'},
+    {...botRows[0], redirect_uri: 'https://server.example/x#frag'}, {...botRows[0], redirect_uri: 'javascript:alert(1)'},
+    {...botRows[0], redirect_uri: 'https://server.example/a b'}, {...botRows[0], redirect_uri: 'HTTPS://Server.Example/x'}, null, 'x',
+  ]) assert.deepEqual(M.botClients([bad]), [], JSON.stringify(bad));
+  assert.deepEqual(M.botClients(null), []);
+});
+
+test('봇 동의: client_id와 되돌아갈 곳이 등록 값과 정확히 같을 때만 허용, Claude 설정 행은 없어도 됨', () => {
+  const bots = M.botClients(botRows);
+  assert.equal(M.consentRefusal({details: botAsk(), owner: true, settings: null, bots}), '');
+  assert.equal(M.consentRefusal({details: botAsk(), owner: false, settings: null, bots}), 'not_owner');
+  for (const uri of [BOT_URI + '&x=1', BOT_URI.replace('server.example', 'server.example.evil.test'), 'https://server.example/functions/v1/tg-bot',
+    BOT_URI + '/', BOT_URI.toUpperCase(), 'https://claude.ai/api/mcp/auth_callback', ''])
+    assert.equal(M.consentRefusal({details: botAsk({redirectUri: uri}), owner: true, settings: null, bots}), 'bot_redirect', uri);
+  assert.ok(M.REFUSE.bot_redirect);
+});
+
+test('봇 주소를 빌린 다른 클라이언트·봇 줄이 없는 작업공간은 Claude 검사 그대로 거절', () => {
+  const bots = M.botClients(botRows);
+  const settings = M.settingsState([{workspace_id: 'w', enabled: true, allowed_client_id: 'cid'}]);
+  // 이름만 봇이고 client_id가 다름 → 봇으로 보지 않는다.
+  assert.equal(M.consentRefusal({details: botAsk({clientId: 'other'}), owner: true, settings, bots}), 'redirect');
+  assert.equal(M.consentRefusal({details: botAsk({clientId: 'other'}), owner: true, settings: null, bots}), 'not_ready');
+  // 등록된 Claude 클라이언트가 봇 주소로 돌아가려 함 → 거절.
+  assert.equal(M.consentRefusal({details: botAsk({clientId: 'cid', clientName: 'Claude'}), owner: true, settings, bots}), 'redirect');
+  // 봇 줄이 없으면(허용 안 된 작업공간) 봇 요청도 거절.
+  assert.equal(M.consentRefusal({details: botAsk(), owner: true, settings, bots: []}), 'redirect');
+  assert.equal(M.consentRefusal({details: botAsk(), owner: true, settings: null}), 'not_ready');
+  assert.equal(M.botClientFor(botAsk({clientId: ''}), bots), null);
+  // Claude 요청은 봇 줄이 있어도 앞과 같다.
+  const claude = {kind: 'ask', clientId: 'cid', clientName: 'Claude', redirectUri: M.CLAUDE_CALLBACK, scope: ''};
+  assert.equal(M.consentRefusal({details: claude, owner: true, settings, bots}), '');
+  assert.equal(M.consentRefusal({details: {...claude, redirectUri: 'https://claude.ai/other'}, owner: true, settings, bots}), 'redirect');
+});
+
+test('허락 뒤 따라갈 주소: claude.ai 또는 등록된 봇 주소(같은 곳·같은 길·등록된 물음표 값 그대로)만', () => {
+  const bots = M.botClients(botRows);
+  assert.equal(M.safeConsentRedirect(BOT_URI + '&code=abc&state=s1', bots), BOT_URI + '&code=abc&state=s1');
+  assert.equal(M.safeConsentRedirect('https://claude.ai/api/mcp/auth_callback?code=1', bots), 'https://claude.ai/api/mcp/auth_callback?code=1');
+  assert.equal(M.safeConsentRedirect('https://claude.ai/api/mcp/auth_callback?code=1'), 'https://claude.ai/api/mcp/auth_callback?code=1');
+  for (const bad of [
+    'https://server.example/functions/v1/tg-bot?code=abc', // 등록된 action 값이 빠짐
+    'https://server.example/functions/v1/tg-bot?action=tick&code=abc', 'https://server.example/functions/v1/tg-bot?action=oauth-callback&action=tick',
+    'https://server.example/functions/v1/other?action=oauth-callback', 'https://server.example.evil.test/functions/v1/tg-bot?action=oauth-callback',
+    'http://server.example/functions/v1/tg-bot?action=oauth-callback', 'https://u:p@server.example/functions/v1/tg-bot?action=oauth-callback',
+    'https://evil.test/?next=' + encodeURIComponent(BOT_URI), 'javascript:alert(1)', '', null,
+  ]) assert.equal(M.safeConsentRedirect(bad, bots), '', String(bad));
+  assert.equal(M.safeConsentRedirect(BOT_URI + '&code=abc', []), '');
+  assert.equal(M.safeBotRedirect(BOT_URI + '&code=abc', [{redirectUri: 'https://server.example/x#y'}]), '');
+  // 이미 허락한 연결이라 Auth가 주소만 줄 때도 같은 판정.
+  assert.deepEqual(M.readDetails({redirect_url: BOT_URI + '&code=1'}, bots), {kind: 'redirect', url: BOT_URI + '&code=1'});
+  assert.deepEqual(M.readDetails({redirect_url: BOT_URI + '&code=1'}), {kind: 'redirect', url: ''});
+});
+
+test('동의 화면 파일: 봇 줄은 주인일 때만 믿고, 글은 읽기와 내가 명령한 쓰기', () => {
+  const consent = read('app/oauth-consent/consent.js');
+  assert.match(consent, /if \(!owner\) bots = \[\];\n  const details = readDetails\(raw, bots\);/);
+  assert.match(consent, /app_mcp_clients\?kind=eq\.\$\{BOT_KIND\}&select=client_id,name,redirect_uri,kind/);
+  assert.match(consent, /<b>읽기와 내가 명령한 쓰기<\/b>/);
+  assert.match(consent, /consentRefusal\(\{details, owner, settings, bots\}\)/);
 });

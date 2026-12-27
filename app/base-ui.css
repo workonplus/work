@@ -99,6 +99,8 @@ button:disabled,[aria-disabled="true"]{opacity:.5;cursor:not-allowed}
 .status{font-size:12px;color:var(--kptu-muted);min-height:18px;margin-top:var(--kptu-space-2)}
 .status.error{color:var(--kptu-danger)}
 .status.ok{color:var(--kptu-success)}
+/* 앱 점검 03: 저장하지 못한 글·숫자 칸 바로 뒤에 남는 표시(quick-act.js paintStay) */
+.kptu-unsaved{flex:none;font-size:var(--ds-text-meta);color:var(--kptu-danger);white-space:nowrap}
 .notice{padding:10px var(--kptu-space-3);background:var(--kptu-success-soft);color:var(--kptu-success);border-radius:var(--kptu-radius-md);font-size:12px;margin:var(--kptu-space-3) 0}
 .center-card{margin:11vh auto}
 /* APP-다시열림: 새로고침·복원으로 다시 여는 중에는 큰 카드 대신 맨 위 가는 줄 하나(문구는 화면 읽기용으로만 남김). */
@@ -389,7 +391,9 @@ button.back-text:focus-visible{outline:2px solid var(--kptu-info);outline-offset
 .kptu-ask.kptu-ask-choice .kptu-ask-check{padding:0 6px}
 .kptu-ask-actions button{min-height:var(--kptu-action-compact-height)}
 /* S48-17 작은 고르기창(askChoice): 줄마다 [아이콘 | 굵은 글 + 작은 설명]. 위험한 줄은 빨간 글자. 맨 아래 흐린 글자 한 줄. */
-.kptu-ask.kptu-ask-choice{padding:6px}
+.kptu-ask.kptu-ask-choice{--ask-pad:6px;padding:var(--ask-pad)}
+/* 고르기창 맨 아래 [취소] 줄: 누르는 범위(--kptu-touch-target)를 줄 높이로 가져, 고르는 줄을 덮지도 창 밖으로 넘치지도 않는다(창 아래 여백은 그 줄 안에 든다). */
+.kptu-ask-choice .kptu-ask-actions{align-items:center;min-height:var(--kptu-touch-target);margin:0 0 calc(var(--ask-pad) * -1)}
 .kptu-ask-pick{display:flex;align-items:flex-start;gap:8px;width:100%;margin:0;padding:6px;border:0;border-radius:var(--kptu-radius-sm,6px);background:none;color:var(--kptu-ink);font:inherit;text-align:left;cursor:pointer}
 .kptu-ask-pick:hover:not(:disabled),.kptu-ask-pick:focus-visible{background:var(--kptu-surface-subtle)}
 .kptu-ask-pick:disabled{opacity:.45;cursor:default}
@@ -461,6 +465,9 @@ html .img-slot[data-img-preview="shown"]:not([data-img-state="shown"]){backgroun
 .wait.wait-inline{display:inline;padding:0;color:var(--kptu-muted)}
 .wait.wait-inline::after{content:"…"}
 .wait.wait-only-bar{padding:0;gap:0;display:block;height:0}
+/* SPEEDNAV: 처음 여는 화면을 받는 동안 본문 자리를 덮는 회색 빈 줄(opening-view.mjs). 누르자마자 보여야 하므로 늦은 표시 없음. 위·왼쪽·폭은 앞 화면 칸 자리 그대로(JS), 하단 탭·창보다 아래. */
+.opening-view{position:fixed;bottom:0;z-index:5;box-sizing:border-box;overflow:hidden;padding:var(--kptu-space-3,12px);background:var(--kptu-bg)}
+.opening-view>.wait{animation:none;gap:10px}
 .wait-fail{margin:4px 0;font-size:var(--kptu-text-meta,12px);color:var(--kptu-danger);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .wait-fail .wait-retry{min-height:24px;padding:0 8px;border:1px solid var(--kptu-border);border-radius:var(--kptu-radius-sm,6px);background:transparent;color:var(--kptu-ink);font-size:var(--kptu-text-meta,12px);font-weight:400;cursor:pointer}
 .wait-fail .wait-retry:hover{background:var(--kptu-surface-subtle)}
@@ -555,6 +562,8 @@ html .img-slot[data-img-preview="shown"]:not([data-img-state="shown"]){backgroun
 #appView .hl-bar .hl-bar-more .hl-bar-act:is(:hover,:focus-visible){background:var(--kptu-surface-subtle)}
 mark.hl-mark{background:var(--kptu-hl-mark-yellow);color:inherit;border-radius:2px;cursor:pointer;-webkit-box-decoration-break:clone;box-decoration-break:clone}
 mark.hl-mark:focus-visible{outline:2px solid currentColor;outline-offset:1px}
+/* LINK(요청 4325): 이어진 밑줄 끝의 작은 ↔N(글자만) */
+mark.hl-mark[data-tie]::after{content:attr(data-tie);margin-left:2px;font-size:var(--ds-text-meta);color:var(--kptu-muted);vertical-align:super;line-height:1;user-select:none}
 /* S70-16 형광 색(톤다운 — 바탕색에 섞어 어두운 바탕에서도 눈부시지 않게). V89-HL2: 옅은 넷(노랑·초록·파랑·분홍) + 진한 넷(주황·진한 초록·진한 파랑·진한 분홍).
    옛 밑줄 줄(모양 칸 비움)도 옅은 노랑 형광으로 보인다(결정 G '밑줄 기능 없음' — 자료는 그대로). */
 :root{--kptu-hl-yellow:#e8c84a;--kptu-hl-green:#7fb36a;--kptu-hl-blue:#6f9cc8;--kptu-hl-pink:#d68a9c}
@@ -643,3 +652,6 @@ html.anchored-drag-active,html.anchored-drag-active *{user-select:none;-webkit-u
 /* WEEKLY-일정정돈(결정 docs/design/approved/weekly-tidy.md ⑤ B·⑥): 줄 [수정]을 누르면 그 줄 자리에 뜨는 작은 수정 상자의 틀 한 곳.
    주간보고 줄 수정(weekly-hq-schedule.js dayRowForm)·조직 기록 줄 수정(record-window-view.js)이 이 틀 하나를 같이 쓴다 — 안쪽 줄 배치만 각 화면 CSS. */
 .row-edit-box{box-sizing:border-box;padding:4px 6px;border:1px solid var(--ds-select-line);border-radius:var(--ds-radius-control);background:var(--kptu-surface);font-weight:var(--ds-weight-regular)}
+
+/* 요청 4944: 글 속 주소를 저절로 링크로 바꾼 것(video-embed.mjs autoLink). 긴 주소는 칸 안에서 접힌다(글자·주소는 그대로). */
+a.auto-link{color:var(--kptu-link);text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}

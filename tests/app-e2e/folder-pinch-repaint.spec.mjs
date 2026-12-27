@@ -12,7 +12,7 @@ const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
 async function holdList(page, parent) {
   let release, asked;
   const gate = new Promise(r => { release = r; }), seen = new Promise(r => { asked = r; });
-  await page.route(SB + '/rest/v1/rpc/app_cloud_list', async route => {
+  await page.route(SB + '/rest/v1/rpc/app_cloud_list**', async route => {
     if (route.request().postDataJSON()?.p_parent_id !== parent) return route.fallback();
     asked();
     await gate;

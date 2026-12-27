@@ -4,6 +4,7 @@
 // - 그림(썸네일·원본·동영상)은 서버를 거쳐 받아 이 탭 메모리(blob: 주소, 상한 300장)에만 둔다. 기기 저장 없음(od-thumb-cache.js 사본도 쓰지 않음).
 // - 썸네일은 한 번에 4장까지만 받는다(요청마다 서버가 Drive 열쇠를 새로 받으므로 몰아치지 않게). 화면 밖으로 나간 차례 안 된 요청은 거둔다.
 import {slotBox, slotLoading, slotShown, slotFailed} from './img-slot.js';
+import {nearOptions} from './photo-queue.mjs'; // 사진 미리 받기 여유 폭 규칙 한 곳
 import {within, isLoadTimeout} from './load-deadline.js';
 import {myFeatures as featureList} from './my-features.js';
 
@@ -42,7 +43,8 @@ export const gdDescSet = (rt, driveIds, text, mode = 'set') => gdCall(rt, {actio
 export const gdDescWords = rt => gdCall(rt, {action:'desc-words'});
 // 자료실과 같은 [Drive 다시 연결](public-policy-drive drive-start → Google 동의 화면으로).
 export async function gdReconnect(rt) {
-  const d = await rt.api('/functions/v1/public-policy-drive', {method:'POST', body:{action:'drive-start'}, singleFlight:false});
+  const {googlePlatform} = await import('./google-link.js');
+  const d = await rt.api('/functions/v1/public-policy-drive', {method:'POST', body:{action:'drive-start', platform:googlePlatform()}, singleFlight:false});
   const url = d?.url || d?.auth_url;
   if (!url) throw new Error('구글 드라이브 연결 주소를 받지 못했어요.');
   location.href = url;
@@ -135,7 +137,7 @@ export function gdPhotoElement(item, size, {label = '', rt = window.KPTURuntime,
     if (!box.isConnected && state !== 'loading') { io.disconnect(); return; }
     if (on) load(); else if (job && state === 'loading') { job.cancel(); }
     if (state === 'shown') io.disconnect();
-  }, {rootMargin:'400px 0px'});
+  }, nearOptions('400px 0px'));
   io.observe(box);
   return box;
 }

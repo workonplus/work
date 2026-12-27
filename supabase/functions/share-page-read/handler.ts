@@ -10,7 +10,8 @@
 // 둘 다 링크 값을 아는 요청에만 열리고, 링크가 꺼짐·기한 지남·초안이면 다른 요청과 같은 404다. Drive 번호·원본 사진 주소·작성자 정보는 담지 않는다.
 // BLOG ①(docs/design/blog.md 4절): {blog:…} 모양은 블로그 길(./blog.ts)로 간다. 링크 길 코드는 그대로다.
 import { type BlogReader, type BlogRequest, parseBlogRequest, readBlog, signPhotos, SIGN_BATCH } from "./blog.ts";
-import { photoLook, PUBLISH_PHOTO_MAX } from "../_shared/ed-schema.mjs";
+import { cleanBoard } from "../_shared/board-share.mjs";
+import { photoLook, publicLetters, publicText, publicValue, PUBLISH_PHOTO_MAX } from "../_shared/ed-schema.mjs";
 
 export type ShareLinkRow = {
   page_id: string;
@@ -42,9 +43,14 @@ export type ShareReader = {
   // 노트 id → 그 노트의 보여 줄 칸만(제목·글·종류·휴지통·보관). 작업공간·첨부·메타는 읽지 않는다.
   noteForPage?(pageId: string): Promise<NotePairRow | null>;
   noteById?(id: string): Promise<NoteRow | null>;
+  // 보드 링크 공유(docs/design/board-share-security.md): 페이지 id → 사본 짝(없으면 null). 사본은 돌려주기 전에 허용 목록으로 다시 거른다.
+  boardForPage?(pageId: string): Promise<BoardPairRow | null>;
+  boardSeen?(pageId: string): Promise<void>;
   // BLOG ①: 블로그 길 질의(없으면 블로그 요청은 모두 404).
   blog?: BlogReader;
 };
+type CleanBoard = { board: { title: string; boxes: Array<{ photo?: string; [key: string]: unknown }>; [key: string]: unknown }; media: Record<string, string> };
+export type BoardPairRow = { board_id: string | null; snapshot: unknown; taken_at: string | null };
 export type NotePairRow = { note_id: string | null };
 export type NoteRow = {
   id: string;
@@ -69,6 +75,8 @@ export function noteTitle(note: NoteRow, fallback: string): string {
 // 사진 칸: 주소·번호(drive:<id> 등)는 지운다. NOTE-게시 ③: 주인이 게시하며 짝 페이지 사진으로 올려 둔 사진(photos: 노트 src → 짝 페이지 사진 id)만
 // src "share:<id>"로 바꿔 넣는다(주소는 아래에서 그 페이지 소속 기록만 짧게 서명). 그 밖의 사진은 자리만 남는다.
 // 파일 칸(노트 첨부): 이름·크기만 남기고 src(Drive 파일 번호)는 지운다 — 첨부 파일은 공개하지 않는다.
+// 넣은 기록 블록과 그 id는 빼고 기록 링크는 글자만 남긴다(_shared/ed-schema.mjs publicValue — 원본은 비공개 기록이다).
+// 달력 블록은 자리와 보기 종류만 남는다(같은 publicValue — 기준 날짜·고른 캘린더는 나가지 않는다).
 export function noteBlocks(note: NoteRow, photos: Map<string, string> = new Map()): unknown[] {
   const strip = (node: unknown, depth: number): unknown => {
     if (!node || typeof node !== "object" || Array.isArray(node) || depth > MAX_NOTE_DEPTH) return null;
@@ -100,10 +108,10 @@ export function noteBlocks(note: NoteRow, photos: Map<string, string> = new Map(
   const d = note.doc && typeof note.doc === "object" ? note.doc as Record<string, unknown> : null;
   const inner = d && d.v === "ed1" && d.doc && typeof d.doc === "object" ? d.doc as Record<string, unknown> : null;
   if (inner && Array.isArray(inner.content)) {
-    const doc = strip({ ...inner, type: "doc" }, 0);
+    const doc = strip(publicValue({ ...inner, type: "doc" }), 0);
     if (doc) return [{ type: "doc", doc: { v: "ed1", doc } }];
   }
-  const lines = String(note.raw_text ?? "").split(/\r?\n/);
+  const lines: string[] = publicLetters(String(note.raw_text ?? "")).split(/\r?\n/);
   const content = lines.map((line) => line ? { type: "paragraph", content: [{ type: "text", text: line }] } : { type: "paragraph" });
   return [{ type: "doc", doc: { v: "ed1", doc: { type: "doc", content } } }];
 }
@@ -167,7 +175,7 @@ export const MAX_MEDIA = PUBLISH_PHOTO_MAX;
 export const PREVIEW_TEXT_MAX = 120;
 export const MAX_IMAGE_BYTES = 1500000;
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
-const SKIP_TEXT_TYPES = new Set(["image", "file", "video", "embed", "table"]);
+const SKIP_TEXT_TYPES = new Set(["image", "file", "video", "embed", "record_embed", "calendar", "table"]);
 export function cleanPreviewText(raw: string): string | null {
   const flat = String(raw).replace(/\s+/g, " ")
     .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "").trim();
@@ -184,7 +192,7 @@ export function docPreviewText(node: unknown): string | null {
     if (Array.isArray(n)) { for (const c of n) walk(c, depth + 1); return; }
     const o = n as Record<string, unknown>;
     if (typeof o.type === "string" && SKIP_TEXT_TYPES.has(o.type)) return;
-    if (o.type === "text") { if (typeof o.text === "string") { parts.push(o.text); size += o.text.length; } return; }
+    if (o.type === "text") { if (typeof o.text === "string") { const t = publicText(o.text); parts.push(t); size += t.length; } return; }
     if (Array.isArray(o.content)) walk(o.content, depth + 1);
     parts.push(" ");
   };
@@ -411,6 +419,35 @@ export function createShareReadHandler(
         }
         return reply({ ok: true, page: { title, ...(description ? { description } : {}), ...(path ? { image: true } : {}) } }, 200);
       };
+      // 보드 링크 공유: 사본 짝이 있는 페이지는 보드 길로만 간다(블록·HTML·노트 길로 내려가지 않는다).
+      // 보드가 지워졌거나(board_id 빔) 사본이 비었거나(공유 멈춤) 모양이 깨졌으면 없는 링크와 같은 404.
+      // 짝 질의가 실패하면(새 표 적용 전 배포·일시 오류) 옛 길로 내려가되, 맨 끝에서 빈 페이지를 보여 주지 않고 503.
+      let boardUnknown = false;
+      if (reader.boardForPage) {
+        let bp: BoardPairRow | null = null;
+        try { bp = await reader.boardForPage(link.page_id); }
+        catch { log("share_page_board_unavailable"); boardUnknown = true; }
+        if (bp) {
+          const clean = typeof bp.board_id === "string" && bp.board_id ? cleanBoard(bp.snapshot) as CleanBoard | null : null;
+          if (!clean) return notFound();
+          const title = clean.board.title || page.title;
+          // 링크 미리보기에는 보드 이름만(상자 글·사진 없음).
+          if (image) return notFound();
+          if (head || preview) return reply({ ok: true, page: { title } }, 200);
+          const photos: Record<string, string> = {};
+          const keys = Object.keys(clean.media);
+          if (keys.length) {
+            try {
+              const signed: Record<string, string> = await signPhotos(reader, link.page_id, [...new Set(Object.values(clean.media))], SIGN_SECONDS);
+              for (const k of keys) if (Object.hasOwn(signed, clean.media[k])) photos[k] = signed[clean.media[k]];
+            } catch { log("share_page_media_unavailable"); for (const k of Object.keys(photos)) delete photos[k]; }
+          }
+          // 주소를 못 받은 사진은 자리만 남긴다.
+          for (const b of clean.board.boxes) if (b.photo && !Object.hasOwn(photos, b.photo)) delete b.photo;
+          if (reader.boardSeen) { try { await reader.boardSeen(link.page_id); } catch { log("share_page_board_seen_failed"); } }
+          return reply({ ok: true, page: { kind: "board", title }, board: { ...clean.board, title, until: link.expires_at, photos } }, 200);
+        }
+      }
       // NOTE-게시: 노트를 게시한 페이지면(짝 표에 그 페이지 줄이 있으면) 그 노트의 지금 제목·글만 보여 준다(HTML·사진·첨부 없음).
       // 짝 질의가 실패하면(새 표 적용 전 배포·일시 오류) 블록이 있는 옛 페이지는 그대로 보여 주고, 블록이 없으면 503.
       if (reader.noteForPage && reader.noteById) {
@@ -428,7 +465,7 @@ export function createShareReadHandler(
           if (head) return reply({ ok: true, page: { title } }, 200);
           if (preview || image) {
             const d = note!.doc && typeof note!.doc === "object" ? note!.doc as Record<string, unknown> : null;
-            const description = (d && d.v === "ed1" ? docPreviewText(d.doc) : null) ?? cleanPreviewText(String(note!.raw_text ?? ""));
+            const description = (d && d.v === "ed1" ? docPreviewText(d.doc) : null) ?? cleanPreviewText(publicLetters(String(note!.raw_text ?? ""), "").replace(/^\[넣은 기록\]$/gm, ""));
             const ordered: string[] = [];
             if (mirror && mirror.size) {
               try {
@@ -477,13 +514,14 @@ export function createShareReadHandler(
       }
       // 사진 주소: 링크가 살아 있고 게시된 페이지일 때만, 그 페이지 소속으로 기록된 사진에만 만든다. 사진 쪽 문제는 글 읽기를 막지 않는다.
       // BLP2: 사진이 많아도 묶음 서명 한 번(blog.ts signPhotos). 실패하면 사진만 비운다(글은 그대로).
+      if (boardUnknown && !page.blocks.length) return reply({ error: "unavailable" }, 503);
       let media: Record<string, string> = {};
       const ids = reader.mediaForPage && (reader.signMediaMany || reader.signMedia) ? sharePhotoIds(page.blocks) : [];
       if (ids.length) {
         try { media = await signPhotos(reader, link.page_id, ids, SIGN_SECONDS); }
         catch { log("share_page_media_unavailable"); }
       }
-      return reply({ ok: true, page: { title: page.title, blocks: page.blocks }, ...(ids.length ? { media } : {}) }, 200);
+      return reply({ ok: true, page: { title: page.title, blocks: publicValue(page.blocks) }, ...(ids.length ? { media } : {}) }, 200);
     } catch {
       log("share_page_read_unavailable");
       return reply({ error: "unavailable" }, 503);

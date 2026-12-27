@@ -79,11 +79,14 @@ for (const width of [412, 1280]) {
     await expect.poll(() => f.rpc.length).toBe(1);
     expect(f.rpc[0].p_def).toHaveLength(1);
     expect(f.rpc[0].p_def[0]).toMatchObject({ name: '날짜', type: 'date' });
+    // 앱은 저장 중(aria-busy)에는 다음 [+ 속성] 누름을 받지 않는다 → 저장이 끝나 다시 그려진 뒤에 이름을 고친다.
+    await settled(page, [f.rpc[0].p_def[0].id]);
     const nameIn = editor(page).locator('[data-np-ed-name]').first();
     await expect(nameIn).toBeFocused();
     await nameIn.fill('회의일'); await nameIn.press('Enter');
     await expect.poll(() => f.folders[2].props_def?.[0]?.name).toBe('회의일');
-    // 상태(세 묶음 틀)
+    // 상태(세 묶음 틀): 이름 저장이 끝나 다시 그려진 뒤(바쁨 표시가 풀린 뒤)에 누른다 — 저장 중 누름은 앱이 무시한다.
+    await settled(page, [f.folders[2].props_def[0].id]);
     await editor(page).locator('[data-np-ed-add="status"]').click();
     await expect.poll(() => f.folders[2].props_def?.length).toBe(2);
     expect(f.folders[2].props_def[1].options.map(o => o.name)).toEqual(['할 일', '진행', '끝']);

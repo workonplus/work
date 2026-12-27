@@ -9,7 +9,7 @@ const row = (page, key) => root(page).locator(`[data-fx-row="${key}"]`).first();
 // 색인 읽기(app_cloud_list) 응답을 붙잡아 두는 문. open()이면 흘려보내고, fail()이면 500으로 실패시킨다.
 async function holdList(page) {
   const gate = { held: false, waiters: [], failNext: false };
-  await page.route('**/rest/v1/rpc/app_cloud_list', async route => {
+  await page.route('**/rest/v1/rpc/app_cloud_list**', async route => {
     if (!gate.held) return route.fallback();
     await new Promise(r => gate.waiters.push(r));
     if (gate.failNext) return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ code: 'XX000', message: 'fake down' }) });

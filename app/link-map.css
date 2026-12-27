@@ -1,0 +1,21 @@
+/* LINK 연결 지도(link-map.js, 설계 5-3·17절). 상자(.lm-cell)는 꼬리표 + 제목 한 줄, 높이·글자는 --ds-* 만. 자리(left·top)는 비율이라 폭이 바뀌어도 다시 그리지 않는다. */
+.lm-box.link-box { margin: 0; border-top: 0; padding-top: 0; }
+.lm-head { display: flex; justify-content: flex-end; margin-bottom: 4px; }
+.lm-map { position: relative; height: calc(var(--lm-rows) * (var(--ds-bar-touch) + 20px)); }
+.lm-map[data-lm-map="all"] { height: calc(var(--lm-rows) * (var(--ds-bar-touch) + 14px)); }
+.lm-map svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.lm-map path { fill: none; stroke: var(--kptu-border); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.lm-map path.lm-hot { stroke: var(--kptu-muted); stroke-width: 1.5; }
+.lm-cell { position: absolute; display: flex; box-sizing: border-box; align-items: center; width: calc(100% / 3 - 8px); height: var(--ds-bar-touch); overflow: hidden; transform: translate(-50%, -50%); border: 1px solid var(--kptu-border); border-radius: var(--ds-radius-control); background: var(--kptu-surface); }
+.lm-map[data-lm-map="all"] .lm-cell { width: calc(20% - 4px); height: calc(var(--ds-bar-touch) + 6px); }
+.lm-cell.lm-me { border: 2px solid var(--kptu-primary); }
+.lm-cell:is(:hover, :focus-within) { background: var(--kptu-surface-subtle); }
+/* 단추는 칸 폭 전체. ③ 글자 단추의 넓힌 누름 범위는 상자를 채우고, 상자(overflow) 밖 이웃을 덮지 않는다. 초점 테두리도 상자에. */
+.lm-cell:has(:focus-visible) { outline: 2px solid var(--kptu-primary-ink); outline-offset: 1px; }
+.lm-cell > button.lm-node.row-act { position: static; display: flex; flex: 1 1 auto; align-items: center; gap: 4px; min-width: 0; color: var(--kptu-ink); font-size: var(--ds-text-meta); text-align: left; }
+.lm-map[data-lm-map="all"] .lm-cell > button.lm-node.row-act { flex-direction: column; justify-content: center; gap: 0; padding: 0 2px; line-height: 1.25; text-align: center; }
+.lm-cell .link-kind { flex: none; }
+.lm-title { flex: 1 1 auto; min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.lm-map[data-lm-map="all"] .lm-title { flex: none; }
+.lm-map .lm-cell > button.lm-more.row-act { justify-content: center; color: var(--kptu-primary-ink); }
+.lm-box .lm-list { margin-top: 6px; }

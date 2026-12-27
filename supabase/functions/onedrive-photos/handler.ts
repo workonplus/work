@@ -1,8 +1,9 @@
+import { createSlimGate, slimFullReader } from "../_shared/slim-gate.mjs";
 import { isDelegatedToken } from "../_shared/delegated-token-guard.mjs";
 import {
   AUTO_SYNC_BUDGET_MS, AUTO_SYNC_MAX_PAGES, cleanFolderName, DELTA_SELECT, folderPathOf, GRAPH, GRAPH_BATCH_MAX, GRAPH_BATCH_PHOTOS, graphNextLink, insideFolder,
   isMediaMime, LIBRARY_DEFAULT, LIBRARY_MAX, LIBRARY_SCAN_PAGES, MAX_FOLDER_DEPTH, MAX_IMAGE_BYTES, MAX_ITEMS, MEDIA_URL_TTL_S, mediaFields,
-  MOVE_MAX, PHOTO_URLS_MAX, normalizeScopes, retryAfterSeconds, safeDownloadUrl, SCOPE, scopeAllowed, seoulDay, SIZES, STAR_IDS_MAX,
+  MOVE_MAX, PHOTO_URLS_MAX, directAddress, normalizeScopes, retryAfterSeconds, safeDownloadUrl, SCOPE, scopeAllowed, seoulDay, SIZES, STAR_IDS_MAX,
   SYNC_BUDGET_MS, SYNC_LOCK_MS, SYNC_MAX_PAGES, SYNC_STALE_MS, TAKEN_FIX_AT, takenOf, TRASH_DAYS, TRASH_LIST_MAX, TRASH_NAME, TRASH_OLD_NAMES, isTrashName, TRASH_PURGE_STEP, validItemId,
   SORTS, VIDEO_MIME,
 } from "./graph.ts";
@@ -86,7 +87,7 @@ const KEPT_MAX = 2000, KEPT_DROP_MAX = 100;
 const LOG_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // deno-lint-ignore no-control-regex
 const validRelPath = (v: unknown) => typeof v === "string" && v.length >= 1 && v.length <= 255 && !/[\u0000-\u001f\u007f]/.test(v) && !/(^|\/)\.\.(\/|$)/.test(v) && !v.startsWith("/");
-const DB_PAGE = 1000, UPSERT_CHUNK = 500, IN_CHUNK = 100;
+const DB_PAGE = 1000, READ_LANES = 8, UPSERT_CHUNK = 500, IN_CHUNK = 100;
 type FolderRow = { item_id: string; parent_id: string | null; name: string; enabled: boolean; role?: string | null };
 type PhotoRow = { item_id: string; parent_id: string; name: string; taken_at: string; approx: boolean; taken_day: string; lat?: number | null; lon?: number | null };
 // 색인의 찍은 곳 → {lat, lon}(둘 다 있고 범위 안일 때만, 소수 다섯째 자리). 없으면 빈 객체.
@@ -118,6 +119,8 @@ export type OneDriveAdmin = {
 };
 export type OneDriveOptions = {
   env?: (name: string) => string | undefined;
+  // 전체 기능 판정 읽기(시험이 바꿔 끼운다). 없으면 admin.rpc("app_workspace_is_full")로 읽고, 못 읽으면 닫힌 쪽.
+  fullApp?: (workspaceId: string) => Promise<unknown>;
   fetch?: typeof fetch;
   now?: () => number;
   log?: (code: string) => void;
@@ -142,6 +145,9 @@ export function createOneDriveHandler(admin: OneDriveAdmin, options: OneDriveOpt
   const now = options.now ?? Date.now;
   const log = options.log ?? ((code: string) => console.error(code));
   const takenFixAt = Date.parse(options.takenFixAt ?? TAKEN_FIX_AT);
+  // 이용자 기능 줄이기(이슈 #5071): 그 작업공간이 전체 기능(full_app)인가. 기본은 서버 허용 표를 서버 키로 읽는다(app_workspace_is_full, 읽기만).
+  // deno-lint-ignore no-explicit-any
+  const fullApp = options.fullApp ?? ((workspaceId: string) => slimFullReader(admin as any, workspaceId)());
   // 찍은 시각 규칙(graph.ts cameraClockToUtc)을 고치기 전에 다 받은 색인인가. 그렇다면 한 번 처음부터 다시 받는다.
   const needsTakenRefix = (done: string | null | undefined) => !!done && Date.parse(done) < takenFixAt;
 
@@ -196,14 +202,15 @@ export function createOneDriveHandler(admin: OneDriveAdmin, options: OneDriveOpt
     throw new Fail(503, "onedrive_unavailable");
   };
 
+  // 색인 이어 받기 주소(delta_link·next_link)는 길어서 여기서 읽지 않는다. 쓰는 곳은 syncStep 하나이고, 잠금을 잡을 때 함께 받는다(요청 #4954).
   async function readConnection(workspaceId: string) {
     const { data, error } = await admin.from(CONN)
-      .select("refresh_token,scope,folder_id,folder_name,folder_path,connected_at,delta_link,next_link,index_done_at,synced_at")
+      .select("refresh_token,scope,folder_id,folder_name,folder_path,connected_at,index_done_at,synced_at")
       .eq("workspace_id", workspaceId).maybeSingle();
     if (error) dbFail("onedrive_read_failed", error);
     return data as null | {
       refresh_token: string; scope?: string | null; folder_id: string | null; folder_name: string | null; folder_path: string | null; connected_at: string;
-      delta_link?: string | null; next_link?: string | null; index_done_at?: string | null; synced_at?: string | null;
+      index_done_at?: string | null; synced_at?: string | null;
     };
   }
 
@@ -227,19 +234,22 @@ export function createOneDriveHandler(admin: OneDriveAdmin, options: OneDriveOpt
 
   // 갱신 토큰으로 접근 토큰을 받는다. 새 갱신 토큰이 오면 바로 바꿔 저장한다(Microsoft는 갱신 때마다 새 토큰을 줄 수 있다).
   // 접근 토큰은 만료 1분 전까지 이 함수 안에서만 기억한다(사진 여러 장을 연달아 받을 때 갱신 요청을 줄임).
-  const cached = new Map<string, { token: string; refresh: string; until: number }>();
+  // SPEEDNAV(요청 4488): 이 기억은 '같은 연결'(connected_at)이면 쓴다. 전에는 저장된 갱신 토큰 글자가 같은지로 봤는데, 함수가 여러 벌 동시에 떠 있으면
+  // 한 벌이 갱신할 때마다 저장된 글자가 바뀌어 다른 벌의 (아직 유효한) 기억이 버려지고, 번갈아 매번 새로 갱신했다(요청마다 왕복 하나 더).
+  // 연결을 끊으면 연결 행이 없어 쓰지 못하고, 다시 연결하면 connected_at이 바뀌어 옛 기억을 쓰지 않는다.
+  const cached = new Map<string, { token: string; connected: string; until: number }>();
   // 같은 순간에 여러 요청이 오면(사진 묶음 여러 개) 갱신 요청은 하나만 보내고 함께 기다린다(OD-속도).
-  const tokenFlights = new Map<string, { refresh: string; flight: Promise<string> }>();
-  function accessToken(workspaceId: string, conn: { refresh_token: string }): Promise<string> {
+  const tokenFlights = new Map<string, { connected: string; flight: Promise<string> }>();
+  function accessToken(workspaceId: string, conn: { refresh_token: string; connected_at: string }): Promise<string> {
     const hit = cached.get(workspaceId);
-    if (hit && hit.refresh === conn.refresh_token && hit.until > now()) return Promise.resolve(hit.token);
+    if (hit && hit.connected === conn.connected_at && hit.until > now()) return Promise.resolve(hit.token);
     const going = tokenFlights.get(workspaceId);
-    if (going && going.refresh === conn.refresh_token) return going.flight;
+    if (going && going.connected === conn.connected_at) return going.flight;
     const flight = freshToken(workspaceId, conn).finally(() => { if (tokenFlights.get(workspaceId)?.flight === flight) tokenFlights.delete(workspaceId); });
-    tokenFlights.set(workspaceId, { refresh: conn.refresh_token, flight });
+    tokenFlights.set(workspaceId, { connected: conn.connected_at, flight });
     return flight;
   }
-  async function freshToken(workspaceId: string, conn: { refresh_token: string }) {
+  async function freshToken(workspaceId: string, conn: { refresh_token: string; connected_at: string }) {
     const c = needConfig();
     cached.delete(workspaceId);
     const d = await tokenRequest(c, { grant_type: "refresh_token", refresh_token: conn.refresh_token });
@@ -250,7 +260,7 @@ export function createOneDriveHandler(admin: OneDriveAdmin, options: OneDriveOpt
     }
     const expires = Number(d.expires_in);
     if (Number.isFinite(expires) && expires > 120) {
-      cached.set(workspaceId, { token: d.access_token, refresh: (typeof d.refresh_token === "string" && d.refresh_token) || conn.refresh_token, until: now() + (expires - 60) * 1000 });
+      cached.set(workspaceId, { token: d.access_token, connected: conn.connected_at, until: now() + (expires - 60) * 1000 });
     }
     return d.access_token;
   }
@@ -294,6 +304,16 @@ export function createOneDriveHandler(admin: OneDriveAdmin, options: OneDriveOpt
     return (await bodyJson(r)) as OneDriveItem;
   }
 
+  // 파일 하나의 받기 주소(graph.ts directAddress). 정보 답에 주소가 빠져 오면 /content의 302 주소를 쓴다. 토큰은 Graph에만 보낸다.
+  const directOf = (stage: string, token: string, id: string, item: OneDriveItem) => directAddress({
+    stage, id, raw: item["@microsoft.graph.downloadUrl"], check: safeDownloadUrl, log,
+    ask: async (at, url, init) => {
+      const r = await call(at, url, { ...init, headers: { Authorization: `Bearer ${token}` } });
+      if (r.status < 300 || r.status >= 400) graphCheck(at, r, "onedrive_item_missing");
+      return r;
+    },
+  });
+
   const folderOf = (conn: Awaited<ReturnType<typeof readConnection>>) => {
     if (!conn) throw new Fail(424, "onedrive_not_connected");
     if (!conn.folder_id || !conn.folder_path) throw new Fail(424, "onedrive_folder_not_set");
@@ -302,14 +322,19 @@ export function createOneDriveHandler(admin: OneDriveAdmin, options: OneDriveOpt
 
   // ── 사진 색인(서버 표) ──────────────────────────────────────────────────────────────
   // 모든 읽기·쓰기는 이 작업공간(workspace_id) 행만 다룬다. 사진 이름 등 목록 내용은 로그에 남기지 않는다.
+  // SPEEDNAV(요청 4488): 첫 쪽이 꽉 찼을 때만 다음 쪽들을 함께 읽는다(4쪽 → 그 뒤 READ_LANES쪽씩). 전에는 한 쪽을 받은 뒤에야 다음 쪽을 읽어
+  // 사진이 3만 장이면 달별 장수 한 번에 30번 넘게 앞뒤로 기다렸다. 순서는 쪽 차례 그대로이고 한 쪽이라도 실패하면 전체 실패다.
   async function readAll<T>(stage: string, build: () => Query): Promise<T[]> {
     const out: T[] = [];
-    for (let from = 0;; from += DB_PAGE) {
-      const { data, error } = await build().range(from, from + DB_PAGE - 1);
-      if (error) dbFail(stage, error);
-      const rows = Array.isArray(data) ? data as T[] : [];
-      out.push(...rows);
-      if (rows.length < DB_PAGE) return out;
+    for (let from = 0, lanes = 1;; from += DB_PAGE * lanes, lanes = lanes === 1 ? 4 : READ_LANES) {
+      const pages = await Promise.all(Array.from({ length: lanes }, (_, i) => build().range(from + i * DB_PAGE, from + (i + 1) * DB_PAGE - 1)));
+      for (const { data, error } of pages) {
+        if (error && isMissingFn(error)) throw error;
+        if (error) dbFail(stage, error);
+        const rows = Array.isArray(data) ? data as T[] : [];
+        for (const row of rows) out.push(row);
+        if (rows.length < DB_PAGE) return out;
+      }
     }
   }
   const readFolders = (workspaceId: string) => readAll<FolderRow>("onedrive_index_read_failed:folders", () =>
@@ -339,6 +364,56 @@ export function createOneDriveHandler(admin: OneDriveAdmin, options: OneDriveOpt
       }
     }
     return { byId, kids, reach };
+  }
+
+  // ── 색인을 DB에서 고르고 세기(요청 #4954, 20261223170000_onedrive_index_reads) ─────────────────────────
+  // 폴더 줄·사진 줄을 통째로 받아 버리지 않고, 보이는 폴더 계산·달별 세기·쪽 자르기를 DB 함수가 한다(답은 아래 옛 길과 같다 — 시험으로 지킴).
+  // 함수가 아직 없으면(적용 전·되돌린 뒤) null을 돌려주고 부른 쪽이 옛 길로 간다. 없다는 것은 5분 기억해 부를 때마다 실패 요청을 보내지 않는다.
+  const FN_MISSING_MS = 5 * 60 * 1000;
+  let fnMissingUntil = 0;
+  type Folder = { id: string; whole: boolean };
+  const isMissingFn = (error: unknown) => ["PGRST202", "42883"].includes(String((error as { code?: unknown } | null)?.code));
+  const indexArgs = (workspaceId: string, folder: Folder) => ({ p_workspace: workspaceId, p_top: folder.id, p_whole: folder.whole });
+  async function viaFn<T>(read: () => Promise<T>): Promise<T | null> {
+    if (!admin.rpc || fnMissingUntil > now()) return null;
+    try {
+      return await read();
+    } catch (e) {
+      if (!isMissingFn(e)) throw e;
+      fnMissingUntil = now() + FN_MISSING_MS;
+      log("onedrive_index_fn_missing");
+      return null;
+    }
+  }
+  // 줄이 1,000개를 넘을 수 있는 함수는 readAll로 이어 읽는다(order는 쪽 나누기를 결정적으로 만든다).
+  const fnRows = <T>(stage: string, fn: string, args: Record<string, unknown>, cols: string, order: string) =>
+    viaFn(() => readAll<T>("onedrive_index_read_failed:" + stage, () => (admin.rpc!(fn, args) as Query).select(cols).order(order)));
+  // 맨 위 폴더에서 이어진 폴더 → 보임 여부(folderTree의 reach와 같은 답, 이름·부모는 받지 않는다).
+  async function visibleFolders(workspaceId: string, folder: Folder): Promise<Map<string, boolean>> {
+    const rows = await fnRows<{ folder_id: string; visible: boolean }>("visible_folders", "app_onedrive_visible_folders", indexArgs(workspaceId, folder),
+      "folder_id,visible", "folder_id");
+    if (rows) return new Map(rows.map((r) => [r.folder_id, r.visible === true]));
+    const { reach } = folderTree(await readFolders(workspaceId), folder.id, folder.whole);
+    return new Map([...reach].map(([id, r]) => [id, r.visible]));
+  }
+  // 보이는 폴더의 달별 장수.
+  async function countMonths(workspaceId: string, folder: Folder, filter: Filter, stars: Set<string> | null, photoOnly = false) {
+    const months: Record<string, number> = {};
+    let total = 0;
+    const add = (m: string, n: number) => {
+      months[m] = (months[m] || 0) + n;
+      total += n;
+    };
+    const counted = filter === "star" ? null : await fnRows<{ month: string; photos: number }>("months", "app_onedrive_months",
+      { ...indexArgs(workspaceId, folder), p_filter: filter, p_photo_only: photoOnly }, "month,photos", "month");
+    if (counted) {
+      for (const r of counted) add(r.month, Number(r.photos));
+      return { months, total };
+    }
+    const shown = await visibleFolders(workspaceId, folder);
+    const rows = await readVisible(workspaceId, "item_id,parent_id,taken_day,kind,screenshot", filter, stars, photoOnly ? (q) => q.eq("kind", "photo") : undefined);
+    for (const r of rows) if (shown.get(r.parent_id) && passes(r, filter, stars)) add(String(r.taken_day).slice(0, 7), 1);
+    return { months, total };
   }
 
   async function deleteIn(stage: string, table: string, workspaceId: string, column: string, ids: string[]) {
@@ -472,11 +547,13 @@ export function createOneDriveHandler(admin: OneDriveAdmin, options: OneDriveOpt
       .update({ index_lock_until: new Date(startAt + SYNC_LOCK_MS).toISOString() })
       .eq("workspace_id", workspaceId)
       .or(`index_lock_until.is.null,index_lock_until.lt.${stamp}`)
-      .select("workspace_id");
+      .select("workspace_id,delta_link,next_link,index_done_at,synced_at");
     if (error) dbFail("onedrive_index_lock_failed", error);
     if (!Array.isArray(locked) || locked.length !== 1) throw new Fail(409, "onedrive_index_busy");
     const first = `${GRAPH}/me/drive/items/${encodeURIComponent(folder.id)}/delta?$select=${DELTA_SELECT}`;
-    let next = graphNextLink(conn.next_link), delta = graphNextLink(conn.delta_link), done = conn.index_done_at || null;
+    // 진행 네 칸은 잠금을 잡은 줄에서 함께 읽는다(연결을 읽은 뒤 다른 요청이 더 받았어도 주소와 시각이 서로 맞는다).
+    const at = locked[0] as { delta_link?: string | null; next_link?: string | null; index_done_at?: string | null; synced_at?: string | null };
+    let next = graphNextLink(at.next_link), delta = graphNextLink(at.delta_link), done = at.index_done_at || null;
     // 옛 시각 규칙으로 다 받은 색인: 이어 받기 주소를 버리고 처음부터 다시 받는다(줄은 지우지 않으므로 그동안에도 사진이 보이고,
     // 다시 받는 줄마다 새 규칙의 시각·날짜로 덮인다). 진행 칸이 '처음 받는 중'이 되므로 다음 요청들은 이어서 받는다.
     if (needsTakenRefix(done)) {
@@ -485,7 +562,7 @@ export function createOneDriveHandler(admin: OneDriveAdmin, options: OneDriveOpt
       delta = null;
       done = null;
     }
-    let synced = conn.synced_at || null, url = next || delta || first, more = true, pages = 0, changed = 0;
+    let synced = at.synced_at || null, url = next || delta || first, more = true, pages = 0, changed = 0;
     try {
       let trashId = await readTrashId(workspaceId);
       const token = await accessToken(workspaceId, conn);
@@ -645,7 +722,7 @@ export function createOneDriveHandler(admin: OneDriveAdmin, options: OneDriveOpt
 
   // PHOTO-정렬: 찍은 날 최근 먼저가 아닌 기준의 쪽 읽기. 보이는 줄을 모두 읽어(달별 장수·별표와 같은 방식) 기준대로 줄 세운 뒤 cursor 다음 limit장.
   // cursor = 앞 쪽 마지막 {v: 그 기준 값, id}. 같은 값은 id로 순서가 정해져 빠지거나 겹치지 않는다. folder_id·거르기는 찍은 날 기준과 같다.
-  async function sortedLibrary(workspaceId: string, conn: Conn, folder: { id: string; whole?: boolean }, body: Record<string, unknown>, filter: Filter,
+  async function sortedLibrary(workspaceId: string, conn: Conn, folder: Folder, body: Record<string, unknown>, filter: Filter,
     stars: Set<string> | null, limit: number, sort: Sort) {
     let cursor: { v: SortKey; id: string } | null = null;
     if (body.cursor !== undefined && body.cursor !== null) {
@@ -661,10 +738,17 @@ export function createOneDriveHandler(admin: OneDriveAdmin, options: OneDriveOpt
       folderId = body.folder_id;
     }
     const indexing = await autoSync(workspaceId, conn, folder, body);
-    const { reach } = folderTree(await readFolders(workspaceId), folder.id, folder.whole);
-    if (folderId && !reach.has(folderId)) throw new Fail(404, "onedrive_folder_missing");
-    const shows = (r: MediaRow) => folderId ? r.parent_id === folderId : !!reach.get(r.parent_id)?.visible;
-    const rows = (await readVisible(workspaceId, MEDIA_COLS, filter, stars, (q) => folderId ? q.eq("parent_id", folderId) : q))
+    const shown = await visibleFolders(workspaceId, folder);
+    if (folderId && !shown.has(folderId)) throw new Fail(404, "onedrive_folder_missing");
+    const shows = (r: MediaRow) => folderId ? r.parent_id === folderId : !!shown.get(r.parent_id);
+    // 꺼진 폴더가 있으면 켠 폴더 줄만 묶음으로 받는다(꺼진 폴더 사진을 받아 버리지 않게). 켠 폴더가 아주 많으면 지금처럼 한 번에 읽고 거른다.
+    const on = [...shown].filter(([, v]) => v).map(([id]) => id);
+    const chunks = folderId || filter === "star" || on.length === shown.size || on.length > IN_CHUNK * 4 ? null
+      : Array.from({ length: Math.ceil(on.length / IN_CHUNK) }, (_, i) => on.slice(i * IN_CHUNK, (i + 1) * IN_CHUNK));
+    const read = chunks
+      ? (await Promise.all(chunks.map((ids) => readVisible(workspaceId, MEDIA_COLS, filter, stars, (q) => q.in("parent_id", ids))))).flat()
+      : await readVisible(workspaceId, MEDIA_COLS, filter, stars, (q) => folderId ? q.eq("parent_id", folderId) : q);
+    const rows = read
       .filter(shows).map((r) => ({ r, k: sortKey(sort, r) })).sort((a, b) => sortCmp(sort, a.k, a.r.item_id, b.k, b.r.item_id));
     const start = cursor ? rows.findIndex((x) => sortCmp(sort, x.k, x.r.item_id, cursor!.v, cursor!.id) > 0) : 0;
     const page = start < 0 ? [] : rows.slice(start, start + limit);
@@ -834,16 +918,18 @@ export function createOneDriveHandler(admin: OneDriveAdmin, options: OneDriveOpt
       const month = body.month;
       if (!validMonth(month)) throw new Fail(400, "onedrive_request_invalid");
       const indexing = await autoSync(workspaceId, conn!, folder);
-      const end = monthEnd(month);
-      const { reach } = folderTree(await readFolders(workspaceId), folder.id, folder.whole);
-      const rows = await readAll<PhotoRow>("onedrive_index_read_failed:photos", () =>
-        admin.from(PHOTOS).select("item_id,parent_id,name,taken_at,approx,taken_day,lat,lon").eq("workspace_id", workspaceId).eq("kind", "photo")
-          .is("trashed_at", null).gte("taken_day", `${month}-01`).lt("taken_day", end).order("item_id"));
+      let rows = await fnRows<Omit<PhotoRow, "parent_id">>("month_rows", "app_onedrive_month_rows",
+        { ...indexArgs(workspaceId, folder), p_month: `${month}-01`, p_filter: "all", p_photo_only: true }, "item_id,name,taken_at,approx,taken_day,lat,lon", "item_id");
+      if (!rows) {
+        const shown = await visibleFolders(workspaceId, folder), end = monthEnd(month);
+        rows = (await readAll<PhotoRow>("onedrive_index_read_failed:photos", () =>
+          admin.from(PHOTOS).select("item_id,parent_id,name,taken_at,approx,taken_day,lat,lon").eq("workspace_id", workspaceId).eq("kind", "photo")
+            .is("trashed_at", null).gte("taken_day", `${month}-01`).lt("taken_day", end).order("item_id"))).filter((r) => shown.get(r.parent_id));
+      }
       // S48-58 그 장소 사진: 찍은 곳(색인 lat·lon, 원드라이브가 준 사진 자체의 위치)이 있으면 소수 다섯째 자리(약 1m)로 함께 준다.
       // 소유자 본인 요청에만 답하는 기존 경로 그대로다(새 저장·외부 호출 없음).
       const days: Record<string, { id: string; name: string; taken_at: string; approx: boolean; lat?: number; lon?: number }[]> = {};
       for (const r of rows) {
-        if (!reach.get(r.parent_id)?.visible) continue;
         const day = String(r.taken_day).slice(0, 10);
         if (!day.startsWith(month + "-")) continue;
         const at = placeOf(r);
@@ -866,10 +952,14 @@ export function createOneDriveHandler(admin: OneDriveAdmin, options: OneDriveOpt
       const conn = await readConnection(workspaceId);
       const folder = folderOf(conn);
       const { byId, kids, reach } = folderTree(await readFolders(workspaceId), folder.id, folder.whole);
-      const parents = await readAll<{ parent_id: string }>("onedrive_index_read_failed:counts", () =>
-        admin.from(PHOTOS).select("parent_id").eq("workspace_id", workspaceId).order("item_id"));
       const count = new Map<string, number>();
-      for (const p of parents) count.set(p.parent_id, (count.get(p.parent_id) || 0) + 1);
+      const counted = await fnRows<{ parent_id: string; photos: number }>("counts", "app_onedrive_folder_counts", { p_workspace: workspaceId }, "parent_id,photos", "parent_id");
+      if (counted) for (const r of counted) count.set(r.parent_id, Number(r.photos));
+      else {
+        const parents = await readAll<{ parent_id: string }>("onedrive_index_read_failed:counts", () =>
+          admin.from(PHOTOS).select("parent_id").eq("workspace_id", workspaceId).order("item_id"));
+        for (const p of parents) count.set(p.parent_id, (count.get(p.parent_id) || 0) + 1);
+      }
       const total = new Map<string, number>();
       // 깊은 폴더부터 더한다(재귀 없이).
       const order = [...reach.entries()].sort((a, b) => b[1].depth - a[1].depth).map(([id]) => id);
@@ -908,7 +998,7 @@ export function createOneDriveHandler(admin: OneDriveAdmin, options: OneDriveOpt
 
     // 최신순 쪽 읽기(사진 메뉴 '사진' 보기). 켠 폴더(휴지통 제외)의 사진·동영상을 찍은 시각 내림차순으로 limit장씩.
     // cursor = 앞 쪽 마지막 {t: 찍은 시각, id}. 같은 시각 묶음은 이 함수가 통째로 읽어 id 순서로 자르므로 빠지거나 겹치지 않는다.
-    // folder_id를 주면 그 폴더 바로 안만(꺼진 폴더도 열어 볼 수 있음). 한 요청은 색인 20쪽(2만 행)까지만 훑고, 못 채우면 그 자리 cursor를 준다.
+    // folder_id를 주면 그 폴더 바로 안만(꺼진 폴더도 열어 볼 수 있음). DB 함수가 없을 때의 옛 길은 한 요청에 2만 줄까지만 훑고, 못 채우면 그 자리 cursor를 준다.
     async library({ workspaceId, body }) {
       const conn = await readConnection(workspaceId);
       const folder = folderOf(conn);
@@ -930,9 +1020,23 @@ export function createOneDriveHandler(admin: OneDriveAdmin, options: OneDriveOpt
         folderId = body.folder_id;
       }
       const indexing = await autoSync(workspaceId, conn!, folder, body);
-      const { reach } = folderTree(await readFolders(workspaceId), folder.id, folder.whole);
-      if (folderId && !reach.has(folderId)) throw new Fail(404, "onedrive_folder_missing");
-      const shows = (r: MediaRow) => folderId ? r.parent_id === folderId : !!reach.get(r.parent_id)?.visible;
+      // 한 쪽 + 한 줄만 받는다(한 줄이 더 있으면 다음 쪽이 있음). 별표 거르기는 고른 id만 읽는 아래 길 그대로.
+      const page = filter === "star" ? null : await viaFn(async () => {
+        const { data, error } = await admin.rpc!("app_onedrive_recent", { ...indexArgs(workspaceId, folder), p_filter: filter, p_folder: folderId,
+          p_before_at: cursor?.t ?? null, p_before_id: cursor?.id ?? null, p_limit: limit + 1 });
+        if (error && isMissingFn(error)) throw error;
+        if (error) dbFail("onedrive_index_read_failed:recent", error);
+        return Array.isArray(data) ? data as MediaRow[] : [];
+      });
+      if (page) {
+        // 폴더 하나 보기에서 0줄이면 빈 폴더인지 나무 밖 폴더인지 확인한다.
+        if (folderId && !page.length && !(await visibleFolders(workspaceId, folder)).has(folderId)) throw new Fail(404, "onedrive_folder_missing");
+        const items = page.slice(0, limit), last = items[items.length - 1];
+        return json({ items: items.map(itemOut), next_cursor: page.length > limit ? { t: iso(last.taken_at), id: last.item_id } : null, indexing });
+      }
+      const shown = await visibleFolders(workspaceId, folder);
+      if (folderId && !shown.has(folderId)) throw new Fail(404, "onedrive_folder_missing");
+      const shows = (r: MediaRow) => folderId ? r.parent_id === folderId : !!shown.get(r.parent_id);
       const after = (r: MediaRow) => {
         if (!cursor) return true;
         const t = iso(r.taken_at);
@@ -949,8 +1053,10 @@ export function createOneDriveHandler(admin: OneDriveAdmin, options: OneDriveOpt
         if (cursor) add(await sameTime(cursor.t));
         let found = 0, lastT: string | null = null;
         exhausted = false;
-        for (let page = 0;; page++) {
-          if (page >= LIBRARY_SCAN_PAGES) break;
+        // 첫 쪽은 달라는 장수에 맞춰 작게(DB 함수가 없을 때도 120장에 1,000줄을 받지 않게), 모자라면 두 배씩 1,000줄까지 키운다. 훑는 상한(2만 줄)은 그대로다.
+        const most = LIBRARY_SCAN_PAGES * DB_PAGE;
+        for (let from = 0, size = Math.max(limit * 2, 240); from < most; from += size, size = Math.min(size * 2, DB_PAGE)) {
+          size = Math.min(size, most - from);
           let q = admin.from(PHOTOS).select(MEDIA_COLS).eq("workspace_id", workspaceId).is("trashed_at", null);
           if (filter === "video") q = q.eq("kind", "video");
           if (filter === "shot") q = q.eq("screenshot", true);
@@ -958,13 +1064,13 @@ export function createOneDriveHandler(admin: OneDriveAdmin, options: OneDriveOpt
           if (cursor) q = q.lt("taken_at", cursor.t);
           // item_id 2차 정렬은 쪽 나누기를 결정적으로 만들 뿐이다(DB 정렬 규칙과 이 함수의 id 순서가 달라도, 같은 시각 묶음은 아래에서 통째로 다시 읽어 맞춘다).
           const { data, error } = await q.order("taken_at", { ascending: false }).order("item_id", { ascending: false })
-            .range(page * DB_PAGE, page * DB_PAGE + DB_PAGE - 1);
+            .range(from, from + size - 1);
           if (error) dbFail("onedrive_index_read_failed:library", error);
           const rows = Array.isArray(data) ? data as MediaRow[] : [];
           add(rows);
           for (const r of rows) if (shows(r)) found++;
           if (rows.length) lastT = iso(rows[rows.length - 1].taken_at);
-          if (rows.length < DB_PAGE) {
+          if (rows.length < size) {
             exhausted = true;
             break;
           }
@@ -997,17 +1103,16 @@ export function createOneDriveHandler(admin: OneDriveAdmin, options: OneDriveOpt
       const folder = folderOf(conn);
       const { filter, stars } = readFilter(body);
       const indexing = await autoSync(workspaceId, conn!, folder, body);
-      const { reach } = folderTree(await readFolders(workspaceId), folder.id, folder.whole);
-      const rows = await readVisible(workspaceId, "item_id,parent_id,taken_day,kind,screenshot", filter, stars);
-      const months: Record<string, number> = {};
-      let total = 0;
-      for (const r of rows) {
-        if (!reach.get(r.parent_id)?.visible || !passes(r, filter, stars)) continue;
-        const m = String(r.taken_day).slice(0, 7);
-        months[m] = (months[m] || 0) + 1;
-        total++;
-      }
-      return json({ months, total, indexing });
+      return json({ ...await countMonths(workspaceId, folder, filter, stars), indexing });
+    },
+
+    // 달별 '사진' 장수(photos가 그 달에 주는 사진 수와 같다: 동영상·꺼진 폴더·휴지통 제외). 화면 미리 받기가 바뀐 달만 받게 한다.
+    // 색인만 읽고 원드라이브(Microsoft)는 부르지 않는다.
+    async "photo-months"({ workspaceId }) {
+      const conn = await readConnection(workspaceId);
+      const folder = folderOf(conn);
+      const indexing = !conn!.index_done_at || needsTakenRefix(conn!.index_done_at);
+      return json({ ...await countMonths(workspaceId, folder, "all", null, true), indexing });
     },
 
     // 한 달의 날별 장수와 대표 1장(달력 보기). 대표 = 그날 별표한 첫 장(star_ids), 없으면 첫 장(찍은 시각 오름차순).
@@ -1017,9 +1122,15 @@ export function createOneDriveHandler(admin: OneDriveAdmin, options: OneDriveOpt
       const month = body.month;
       if (!validMonth(month)) throw new Fail(400, "onedrive_request_invalid");
       const { filter, stars } = readFilter(body);
-      const { reach } = folderTree(await readFolders(workspaceId), folder.id, folder.whole);
-      const rows = (await readVisible(workspaceId, MEDIA_COLS, filter, stars, (q) => q.gte("taken_day", `${month}-01`).lt("taken_day", monthEnd(month))))
-        .filter((r) => reach.get(r.parent_id)?.visible && passes(r, filter, stars) && String(r.taken_day).startsWith(month + "-"))
+      type DayRow = Pick<MediaRow, "item_id" | "taken_at" | "taken_day" | "kind">;
+      let picked: DayRow[] | null = filter === "star" ? null : await fnRows<DayRow>("month_rows", "app_onedrive_month_rows",
+        { ...indexArgs(workspaceId, folder), p_month: `${month}-01`, p_filter: filter, p_photo_only: false }, "item_id,taken_at,taken_day,kind", "item_id");
+      if (!picked) {
+        const shown = await visibleFolders(workspaceId, folder);
+        picked = (await readVisible(workspaceId, "item_id,parent_id,taken_at,taken_day,kind,screenshot", filter, stars, (q) =>
+          q.gte("taken_day", `${month}-01`).lt("taken_day", monthEnd(month)))).filter((r) => shown.get(r.parent_id) && passes(r, filter, stars));
+      }
+      const rows = picked.filter((r) => String(r.taken_day).startsWith(month + "-"))
         .sort((a, b) => iso(a.taken_at).localeCompare(iso(b.taken_at)) || (a.item_id < b.item_id ? -1 : a.item_id > b.item_id ? 1 : 0));
       const days: Record<string, { count: number; cover: { id: string; kind: string } }> = {};
       for (const r of rows) {
@@ -1711,7 +1822,7 @@ export function createOneDriveHandler(admin: OneDriveAdmin, options: OneDriveOpt
     if (bad) throw new Fail(404, "onedrive_item_missing");
     const mime = String(item.file?.mimeType || "").toLowerCase();
     if (purpose === "play" && !VIDEO_MIME.test(mime)) throw new Fail(400, "onedrive_request_invalid");
-    const url = safeDownloadUrl(typeof item["@microsoft.graph.downloadUrl"] === "string" ? item["@microsoft.graph.downloadUrl"] : null);
+    const url = await directOf("onedrive_media_url", token, body.id, item);
     if (!url) throw new Fail(502, "onedrive_media_unavailable");
     return json({
       url: url.toString(), expires_in: MEDIA_URL_TTL_S, kind: VIDEO_MIME.test(mime) ? "video" : "photo", mime,
@@ -1729,8 +1840,11 @@ export function createOneDriveHandler(admin: OneDriveAdmin, options: OneDriveOpt
   // 여러 장의 썸네일 주소(photo-urls). 사진마다 ① 사진 정보(폴더 안인지 확인) ② 썸네일 목록을 Graph $batch 한 번에 묻는다.
   // 돌려주는 주소는 Microsoft가 그 썸네일 하나에만 준 짧게 사는 사전 인증 주소다(기존 photo의 302 위치와 같은 종류). 접근 토큰·갱신 토큰은 주소에 들어가지 않고 응답에도 싣지 않는다.
   // 폴더 밖·사진 아님·없음·요청 많음은 사진별 failed로 알려 준다(주소를 주지 않음). 요청 많음이면 retry_after(초)를 함께 준다.
+  // 걸린 시간(밀리초)만 Server-Timing 머리글로 알린다(db = 연결 읽기, token = 접근 토큰, graph = 원드라이브 답) — 어디서 늦는지 브라우저에서 보기 위해. 사진 id·주소·이름은 싣지 않는다.
   async function photoUrls(workspaceId: string, body: Record<string, unknown>): Promise<Response> {
+    const began = now();
     const conn = await readConnection(workspaceId);
+    const read = now();
     const folder = folderOf(conn);
     const size = body.size === undefined ? "small" : body.size;
     const ids = body.ids;
@@ -1739,6 +1853,7 @@ export function createOneDriveHandler(admin: OneDriveAdmin, options: OneDriveOpt
     const unique = [...new Set(ids as string[])];
     const sizeKey = SIZES[size as keyof typeof SIZES];
     const token = await accessToken(workspaceId, conn!);
+    const ready = now();
     const urls = new Map<string, string>(), failed = new Map<string, string>();
     let retryAfter = 0;
     const throttled = (id: string, header: string | null) => {
@@ -1790,7 +1905,9 @@ export function createOneDriveHandler(admin: OneDriveAdmin, options: OneDriveOpt
         urls.set(id, safe.toString());
       });
     }));
-    return json({ urls: Object.fromEntries(urls), failed: Object.fromEntries(failed), ...(retryAfter ? { retry_after: retryAfter } : {}) });
+    const reply = json({ urls: Object.fromEntries(urls), failed: Object.fromEntries(failed), ...(retryAfter ? { retry_after: retryAfter } : {}) });
+    reply.headers.set("Server-Timing", `db;dur=${read - began}, token;dur=${ready - read}, graph;dur=${now() - ready}`);
+    return reply;
   }
 
   // 사진 한 장(작게/크게). 지정 폴더 안의 사진만 돌려주고, 바이트는 서버가 받아 그대로 전달한다(원드라이브 주소·토큰은 화면에 가지 않음).
@@ -1843,8 +1960,18 @@ export function createOneDriveHandler(admin: OneDriveAdmin, options: OneDriveOpt
     if (trashId && item.parentReference?.id === trashId) return { why: "trashed" } as const;
     if (!isJpeg(item)) return { why: "not_jpeg" } as const;
     if (typeof item.size !== "number" || item.size <= 0 || item.size > META_BYTES) return { why: "too_big" } as const;
-    const url = safeDownloadUrl(typeof item["@microsoft.graph.downloadUrl"] === "string" ? item["@microsoft.graph.downloadUrl"] : null);
-    if (!url || typeof item.eTag !== "string" || !item.eTag || item.eTag.length > 300) return { why: "unavailable" } as const;
+    if (typeof item.eTag !== "string" || !item.eTag || item.eTag.length > 300) return { why: "unavailable" } as const;
+    let url: URL | null;
+    try {
+      url = await directOf("onedrive_meta_url", token, id, item);
+    } catch (e) {
+      // 이 사진만의 실패는 사진별 이름으로(위 정보 답과 같은 가르기). 연결 끊김·연결 풀림은 요청 전체 실패 그대로.
+      if (e instanceof Fail && e.status === 404) return { why: "missing" } as const;
+      if (e instanceof Fail && e.status === 429) return { why: "throttled", wait: Number(e.extra?.retry_after) || 30 } as const;
+      if (e instanceof Fail && e.status === 502) return { why: "unavailable" } as const;
+      throw e;
+    }
+    if (!url) return { why: "unavailable" } as const;
     return { item, url, etag: item.eTag } as const;
   }
   // 사전 인증 주소에서 받는다(토큰 없이). 앞부분만(head) 또는 전부. 크기 한도를 넘으면 중간에 멈춘다.
@@ -2011,6 +2138,8 @@ export function createOneDriveHandler(admin: OneDriveAdmin, options: OneDriveOpt
     return json({ done, failed, ...(retryAfter ? { retry_after: retryAfter } : {}) });
   }
 
+  // actions 표 밖에서 바로 가르는 동작(아래 if 줄). 문(slim-gate)이 이 이름들도 표에서 찾는다 — 시험이 if 줄과 이 묶음을 맞춰 본다.
+  const DIRECT_ACTIONS = new Set(["photo", "photo-urls", "photo-delete", "media-url", "photos-meta-read", "photos-meta-write"]);
   return async (req: Request): Promise<Response> => {
     if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
     try {
@@ -2039,6 +2168,13 @@ export function createOneDriveHandler(admin: OneDriveAdmin, options: OneDriveOpt
       }
       if (!body || typeof body !== "object" || Array.isArray(body)) throw new Fail(400, "json_invalid");
       const action = body.action;
+      // 이용자 기능 줄이기(이슈 #5071): 원드라이브·사진 기록에 쓰는 동작(지우기·옮기기·폴더·휴지통 되살리기/비우기·찍은 정보 쓰기)은 전체 기능 작업공간만.
+      // 연결·읽기(일기의 그날 사진, 보드에 사진 넣기)는 그대로 — 판정을 읽지도 않는다. 동작 표는 _shared/slim-gate.mjs 한 곳.
+      // 모르는 동작은 아래에서 전처럼 400. 아는 동작은 원드라이브·색인에 닿기 전에 거절하고, 판정을 못 읽으면 닫힌 쪽(403).
+      if (typeof action === "string" && (DIRECT_ACTIONS.has(action) || Object.hasOwn(actions, action))) {
+        const gate = createSlimGate("onedrive-photos", () => fullApp(member.workspace_id));
+        if (!(await gate.ok(action))) throw new Fail(403, "feature_off");
+      }
       if (action === "photo") return await photo(member.workspace_id, body);
       if (action === "photo-urls") return await photoUrls(member.workspace_id, body);
       if (action === "photo-delete") return await photoDelete(member.workspace_id, body);

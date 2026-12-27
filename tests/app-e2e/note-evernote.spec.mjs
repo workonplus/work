@@ -61,6 +61,17 @@ for (const width of [1280, 390]) {
   const touch = width < 761;
   const press = l => (touch ? l.tap() : l.click());
 
+  // 요청 #4814(2026-12-20): 체크 줄에 날짜가 있으면 만든 구글 할 일의 기한이 그날(없으면 위처럼 기한 없이).
+  test(`①-b 날짜가 적힌 체크 줄 → 구글 할 일 기한 ${width}`, async ({page}) => {
+    await page.setViewportSize({width, height: 900});
+    const s = await setup(page, {doc: ed1({type: 'bullet_list', attrs: {marker: 'check'}, content: [{type: 'list_item', content: [p('10월 13일까지 가상 보고서')]}]})});
+    await openNote(page, touch);
+    await noteMenuAction(page, 'data-note-edit', {width});
+    await press(noteField(page).locator('li p').first());
+    await edCmd(page.locator('[data-note-body-field]'), 'gtask', {tap: touch});
+    await expect.poll(() => s.calls.filter(c => c.action === 'create').map(c => [c.body.title, c.body.due])).toEqual([['10월 13일까지 가상 보고서', '2026-10-13']]);
+  });
+
   test(`① 체크칸 → 구글 할 일 생김 → 구글에서 끝냄 → 노트 체크 반영 → 노트에서 풀면 구글도 ${width}`, async ({page}) => {
     test.setTimeout(60000);
     await page.setViewportSize({width, height: 900});

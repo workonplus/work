@@ -8,7 +8,6 @@
 // (AI 요약 제목을 부르지 않고, 노트는 AI 재료에서 뺀 채 만든다 ai_export_allowed=false). 기기에 아무것도 저장하지 않는다(메모리뿐).
 import {createNoteDoc, saveImportedNote, setNoteSource, setNoteLinkAskOff} from './basket-data.js';
 import {notify} from './small-notice.js';
-import {requestNoteDocOpen} from './basket-note-tasks.js';
 import {readImportUrl, safeHttps, makeSource, noteSource, isUrlOnly, urlOnlyDoc, urlOnlyTitle, importedNote, failInfo, requestFailReason, resultOutcome, doneText, createImportQueue, mergeImported, noteLinkUrl} from './note-import-model.mjs';
 
 const FN = '/functions/v1/note-import';
@@ -88,7 +87,7 @@ function report(event) {
   if (outcome.quiet || (!sameUser(job) && !(outcome.reason === 'login' && !job.rt.session.read()?.user?.id))) return;
   // 노트 화면이 아니면 알림에 [보기]를 붙인다(노트 화면이면 그 줄이 이미 바뀌어 있다).
   const router = globalThis.window?.KPTURouter;
-  const actions = router?.current && router.current !== 'basket' ? [{label: '보기', run: ({close}) => { close(); requestNoteDocOpen(job.id, job.rt); router.go('basket', {source: 'delegated'}); }}] : [];
+  const actions = router?.current && router.current !== 'basket' ? [{label: '보기', run: ({close}) => { close(); void import('./source-open.js').then(m => m.openNote(job.id, {rt: job.rt})); }}] : [];
   if (outcome.state === 'ok') notify(doneText(outcome.reason), {actions, record: false});
   else notify(failInfo(outcome.reason).text, {actions, record: false, ms: 5000});
 }

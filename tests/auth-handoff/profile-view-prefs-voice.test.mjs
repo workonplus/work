@@ -1,6 +1,6 @@
 // Fresh local PostgreSQL only. No Supabase or production credentials. All data synthetic.
 // REC-말로남기기 VOX-기억(20261212190000_profile_view_prefs_voice, 요청 4213): app_profiles_view_prefs_check에 칸 두 개를 더한다 —
-// voice_dest('note'·'work', 기본 하루 기록은 저장하지 않음)·voice_auto(참/거짓) — through the approved DB workflow runner.
+// voice_dest('note'·'work', 기본 일기는 저장하지 않음)·voice_auto(참/거짓) — through the approved DB workflow runner.
 // - 다른 칸 규칙 그대로(앞 판 profile_view_prefs_phone_folders_new의 칸을 그대로 받고, 전에 거절하던 다른 값은 계속 거절).
 // - 권한 그대로: 프로필은 내 행만, anon은 못 읽는다. 표 권한·정책 수 그대로.
 // - 승인형 workflow의 plan·dry-run·apply가 통과하고, rollback은 말로 남기기 값이 저장돼 있으면 멈춘 뒤 없애면 앞 판 검사와 글자 그대로 같은 모양으로 돌아간다.

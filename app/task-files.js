@@ -1,3 +1,4 @@
+import {MENU_WORDS} from './menu-words.mjs';
 import {emptyHtml} from './wait-state.js';
 import {bindPaste} from './paste-files.mjs';
 // TASK-파일붙이기: files attached to a Google task (read: app_task_attachments; change: google-tasks Edge action=attach / detach).
@@ -446,7 +447,7 @@ export function taskAttachHtml({base = [], edits = new Map(), added = [], editab
       + `<details class="journal-kind-more row-more gt-att-more-menu"><summary data-ctx="off" aria-label="${name} 메뉴"><span class="more-dots" aria-hidden="true">⋯</span></summary><div class="row-more-menu" role="group" aria-label="${name} 메뉴">`
       // V91-MU1 ②: 파일 줄 ⋯ 한 표 — [내려받기] · (곁 항목 [교체]) — [빼기]. 열기는 이름 누르기(위 gt-att-open).
       + fileRowItems({download: true, side: editable ? [{key: 'swap', label: '교체'}] : [], remove: editable}).map(it => it.key === 'download'
-        ? item(it.label, `data-fa-menu="download"${attrs}`, `첨부 내려받기: ${f.file_name}`, false)
+        ? item(it.label, `data-fa-menu="download"${attrs}`, `첨부 ${MENU_WORDS.download}: ${f.file_name}`, false)
         : it.key === 'swap' ? item(it.label, `data-gt-att-swap="${id}"`, `첨부 교체: ${f.file_name}`, busy)
           : item(it.label, `data-gt-att-remove="${id}"`, `첨부 빼기: ${f.file_name}`, busy, 'row-more-danger')).join('')
       + `</div></details></div>`;

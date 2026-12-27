@@ -36,6 +36,13 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: checkout
+        timeout-minutes: 3
+        continue-on-error: true
+      - name: Checkout again (first try hung or failed)
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 3
       - name: Enforce shared-storage policy
         run: |
           python3 - <<'PY'
@@ -73,8 +80,17 @@ jobs:
               'tests/app-e2e/project-pc-split.spec.mjs':[r'^\s*'+re.escape("expect(await page.evaluate(()=>Object.keys(localStorage).filter(k=>k.includes('project-last')))).toEqual([]);")+r'\s*$'],
               # QA-미완점검(S47-54) 정적 시험: 로그아웃이 runtime-client.js에서 세션 저장 이름을 지우는지 원문을 읽어 확인한다(저장 사용 없음).
               'tests/security/session-key-owner.test.mjs':[r'^\s*'+re.escape("assert.match(runtime,/else localStorage\\.removeItem\\(config\\.sessionKey\\);/);")+r'\s*$'],
+              # 텔레그램 봇 명령 규칙이 기기 저장을 쓰지 않는지 보는 시험의 낱말 목록 한 줄(저장하지 않는다).
+              'tests/tg-bot-commands.test.mjs':[r'^\s*'+re.escape("for (const bad of ['fetch(', 'Deno.', 'console.', 'process.', 'localStorage', 'new Date()']) assert.ok(!src.includes(bad), bad);")+r'\s*$'],
+              # 옷장 스타일 크게 보기: 바꿔 입은 모양이 기기 저장소에 남지 않는지 읽기만 하는 확인.
+              'tests/app-e2e/life-wardrobe-style.spec.mjs':[r'^\s*'+re.escape('expect(s.writes).toEqual([]); expect(s.styleCalls || []).toEqual([]); expect(await page.evaluate(() => [...Object.keys(localStorage), ...Object.keys(sessionStorage)].filter(k => /style|outfit|wardrobe/i.test(k)))).toEqual([]); expect(errors).toEqual([]);')+r'\s*$'],
+              # 사진 글자 꺼내기: 읽은 글을 기기 저장·로그·서버로 보내는 코드가 없는지 보는 시험의 낱말 목록 한 줄(저장하지 않는다).
+              'tests/photo-text.test.mjs':[r'^\s*'+re.escape("assert.doesNotMatch(src + read('app/photo-text-model.mjs').replace(/^\\s*\\/\\/.*$/gm, ''), /localStorage|sessionStorage|console\\.|fetch\\(|rt\\.api|functions\\/v1/);")+r'\s*$'],
+              # 사진 사람 이름으로 찾기: 이름을 기기 저장·로그·주소에 남기는 코드가 없는지 보는 같은 확인.
+              'tests/photos-people-link.test.mjs':[r'^\s*'+re.escape("for (const f of ['photos-people-link.js', 'photo-people.js', 'photo-people-data.js', 'photo-people-model.mjs']) assert.doesNotMatch(readFileSync(new URL(`../app/${f}`, import.meta.url), 'utf8').replace(/^\\s*(\\/\\/|\\*).*$/gm, ''), /localStorage|sessionStorage|console\\.|setPlace|pushState|replaceState/, f);")+r'\s*$'],
               'app/suborganizations.js':[r'SO_SESSION'],
-              'app/runtime-client.js':[r'config\.sessionKey',r'OWNER_CACHE_PREFIX'],
+              # config.loginKey: 로그인 상태 — 이 브라우저가 시작한 로그인의 한 번짜리 짝 값(PKCE, 10분, 내용 없음). 한 번 쓰거나 로그아웃하면 지운다.
+              'app/runtime-client.js':[r'config\.sessionKey',r'config\.loginKey',r'OWNER_CACHE_PREFIX'],
               # 묶음C-2: per-owner read cache of Google Tasks (Google stays the source of truth),
               # dropped by KPTURuntime on sign-out or owner change.
               'app/google-tasks.js':[r'gtCacheKey\('],
@@ -87,6 +103,8 @@ jobs:
               # SEC-1 synthetic session adapter and a read-only assertion that
               # failed handoffs never persist a session. No application grant.
               'tests/security/auth-handoff-browser.test.mjs':[r'^\s*localStorage:\s*\{'],
+              # 로그인 돌아오기 단위 시험: 진짜 runtime-client.js를 돌리는 VM에 넣는 지어낸 저장소 한 줄(브라우저 저장 사용 없음).
+              'tests/security/login-return.test.mjs':[r'^\s*localStorage:\s*\{'],
               'tests/app-e2e/google-tasks-cache.spec.mjs':[r'\blocalStorage\b'],
               # Exact synthetic Map adapter and injection into the real runtime VM.
               # No application storage grant or other test-file usage is allowed.
@@ -103,6 +121,10 @@ jobs:
               'tests/app-e2e/library-list-filters.spec.mjs':[r'^\s*'+re.escape('expect(await page.evaluate(()=>Object.keys(localStorage).concat(Object.keys(sessionStorage)).filter(k=>/library|group|categor|filter/i.test(k)))).toEqual([]);')+r'\s*$'],
               # LIB: exact read-only assertion that disclosure never creates storage keys.
               'tests/app-e2e/library-row-list.spec.mjs':[r'^\s*'+re.escape('const storageKeys=()=>page.evaluate(()=>({local:Object.keys(localStorage).sort(),session:Object.keys(sessionStorage).sort()}));')+r'\s*$'],
+              # 9A 시험(노트 속성 새 노트 창·내 틀·보드 공유): 기기 저장소에 아무것도 남지 않음을 읽기만 해서 확인하는 단언 줄. 저장 사용 없음.
+              'tests/app-e2e/note-window-props.spec.mjs':[r'^\s*'+re.escape('expect(await page.evaluate(() => Object.keys(localStorage).filter(k => /prop|draft/i.test(k)).length + Object.keys(sessionStorage).filter(k => /prop/i.test(k)).length)).toBe(0);')+r'\s*$'],
+              'tests/app-e2e/note-prop-templates.spec.mjs':[r'^\s*'+re.escape('expect(await page.evaluate(() => Object.keys(localStorage).filter(k => /templ|틀/i.test(k)).length)).toBe(0); // 기기 저장 없음')+r'\s*$'],
+              'tests/app-e2e/board-share.spec.mjs':[r'^\s*'+re.escape('expect(await page.evaluate(() => localStorage.length + sessionStorage.length)).toBe(0);')+r'\s*$',r'^\s*'+re.escape('expect(await page.evaluate(t => JSON.stringify({ ...localStorage, ...sessionStorage }).includes(t), TOKEN)).toBe(false);')+r'\s*$'],
               # Active-saver tests: read-only privacy observation and a synthetic adapter
               # whose write always throws. No application storage permission.
               'tests/app-e2e/save-other-active.spec.mjs':[

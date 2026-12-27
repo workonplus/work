@@ -423,7 +423,7 @@ function board(o){const pc=document.body.classList.contains('pc');const col=V.c=
 function wearItem(it){const d='2026-12-16';if(it.worn[0]===d){toast('이미 오늘 입음으로 적혀 있어요');return;}it.worn.unshift(d);render();toast(`오늘 입음 · ${it.n}`,()=>{it.worn.shift();render();});}
 function wearOutfit(o){const d='2026-12-16';const ch=[];if(o.worn&&o.worn[0]!==d){o.worn.unshift(d);ch.push(()=>o.worn.shift());}
  o.L.filter(l=>!l.hidden).forEach(l=>{const c=byId(l.c);if(c&&c.worn[0]!==d){c.worn.unshift(d);ch.push(()=>c.worn.shift());}});
- render();toast(`오늘 입음 · 옷 ${o.L.filter(l=>!l.hidden).length}벌 마지막 입은 날도 바뀜 · 하루 기록에 한 줄`,()=>{ch.forEach(f=>f());render();});}
+ render();toast(`오늘 입음 · 옷 ${o.L.filter(l=>!l.hidden).length}벌 마지막 입은 날도 바뀜 · 일기에 한 줄`,()=>{ch.forEach(f=>f());render();});}
 function editField(it,f){if(!f)return;
  const lab={k:'종류',br:'브랜드',sz:'사이즈',pr:'가격',bd:'산 날',cl:'색',mt:'재질',se:'계절',th:'두께',wp:'방수',st:'상태',care:'관리법',memo:'메모',ms:'실측(cm)'}[f];
  let inp;if(f==='bd')inp=`<input type="date" id="fv" value="${it.bd}">`;

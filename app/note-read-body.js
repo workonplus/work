@@ -2,7 +2,7 @@
 // 순서는 노트 화면 그대로 — 새 편집기로 저장한 본문(doc) → 있는 그대로(마크다운 끔) → 마크다운(사진 있는 글 → 마크다운 그림).
 // 화면마다 다른 일(밑줄 칠하기·사진 기다림 표시 등)은 onDoc·onText 콜백으로 받는다.
 import {renderMarkdownInto, showPlainText} from './markdown-view.js';
-import {addVideoBoxes} from './video-embed.mjs';
+import {addVideoBoxes, autoLink} from './video-embed.mjs';
 import {paintDoc, paintMarkdownPhotos} from './note-body.js';
 import {noteMarkdown} from './note-markdown.mjs';
 import {bindQuoteJump, decorateQuotes} from './quote-jump.js';
@@ -15,7 +15,7 @@ export function paintNoteBody(text, note, {rt, docNote = note, docOpts = {}, isC
   showPlainText(text, raw);
   text.dataset.noteView = noteMarkdown(note) ? 'markdown' : 'plain';
   // NOTE-유튜브보기: 있는 그대로 보기에서도 글 속 유튜브 주소마다 영상 칸(글 끝에). 글자는 그대로.
-  if (!noteMarkdown(note)) { addVideoBoxes(text, {whole: true}); onText(); return; }
+  if (!noteMarkdown(note)) { autoLink(text); addVideoBoxes(text, {whole: true}); onText(); return; } // 요청 4944: 있는 그대로 노트의 주소도 누르면 열린다(원문 그대로 보기 단추는 글자만).
   // IMG1: 글 줄에 사진(`![설명](drive:<id>)`)이 있는 마크다운 노트는 변환한 모양으로 사진을 그 자리에.
   void paintMarkdownPhotos(text, note, {rt, isCurrent}).then(drew => drew ? onText() : renderMarkdownInto(text, raw, {isCurrent, videos: true}).then(onText));
 }

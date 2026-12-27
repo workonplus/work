@@ -5,7 +5,7 @@ import {cleanDoc} from './ed-schema.mjs';
 import {toPlain} from './ed-text.mjs';
 import {exportFileName} from './note-board-export-model.mjs';
 
-export const NOTE_SHARE_NOTE = Object.freeze({copied: '복사했어요', copyFail: '복사하지 못했어요. 다시 눌러 주세요.', noText: '보낼 글이 없어요', making: '파일을 만드는 중이에요…', saved: '파일을 내려받았어요', again: '공유 창이 막혔어요. [보내기]를 한 번 더 눌러 주세요.', failed: '파일을 만들지 못했어요. 다시 눌러 주세요.', linkFail: '링크를 만들지 못했어요. 다시 시도해 주세요.'});
+export const NOTE_SHARE_NOTE = Object.freeze({copied: '복사했어요', copyFail: '복사하지 못했어요. 다시 눌러 주세요.', noText: '보낼 글이 없어요', making: '파일을 만드는 중이에요…', saved: '파일을 다운로드했어요', again: '공유 창이 막혔어요. [보내기]를 한 번 더 눌러 주세요.', failed: '파일을 만들지 못했어요. 다시 눌러 주세요.', linkFail: '링크를 만들지 못했어요. 다시 시도해 주세요.'});
 
 const hasDocValue = note => !!cleanDoc(note?.doc);
 // 보낼 글: 제목 + 빈 줄 + 본문(서식 없는 글). 둘 다 비면 null.

@@ -13,7 +13,7 @@ test('주제 묶음 목록: 카탈로그 주제 묶음(tech·football·life·cul
   const keys = topicSourceKeys();
   const expected = NEWS_CATALOG.filter(s => TOPIC_REGIONS.includes(s.region)).map(s => s.key);
   assert.deepEqual(keys, expected);
-  assert.equal(keys.length, 66);
+  assert.equal(keys.length, 71);
   assert.equal(new Set(keys).size, keys.length);
   assert.ok(!keys.includes('news-hani'));
 });
@@ -21,7 +21,7 @@ test('주제 묶음 목록: 카탈로그 주제 묶음(tech·football·life·cul
 test('입력 검증: 매체 키 하나 또는 topic-all, days 기본 30·1~35 정수', () => {
   assert.deepEqual(parseInput({ source: 'news-geeknews', days: '' }), { sources: ['news-geeknews'], days: 30 });
   assert.deepEqual(parseInput({ source: 'news-geeknews', days: '7' }), { sources: ['news-geeknews'], days: 7 });
-  assert.equal(parseInput({ source: 'topic-all', days: '35' }).sources.length, 66);
+  assert.equal(parseInput({ source: 'topic-all', days: '35' }).sources.length, 71);
   for (const bad of ['0', '36', '-1', '1.5', 'abc', '7 ', '１0']) {
     assert.throws(() => parseInput({ source: 'news-geeknews', days: bad }), BackfillFailure, bad);
   }

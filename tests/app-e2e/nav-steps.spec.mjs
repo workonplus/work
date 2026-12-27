@@ -60,11 +60,12 @@ for(const width of [1440,412,884]){
 
 // 메뉴 화면 한 바퀴: 홈 → 화면 → ‹ 홈 → › 그 화면. 폰 폭은 같은 기록을 브라우저 뒤로/앞으로가 같은 결과로 지난다.
 // HOME-업무일지홈: 업무일지는 홈이라 이 한 바퀴에서는 같은 묶음의 일기를 지난다.
-const SCREENS=['basket','library','tasks','calendar','diary','meetings','team'];
-for(const width of [1440,884]){
- test(`${width}: 메뉴 화면마다 ‹ 는 이전 화면, › 는 다시 그 화면`,async({page})=>{
+// 일곱 화면을 한 시험에서 다 돌면 한가할 때도 30초 제한에 가까워, 화면 묶음마다 시험 하나로 나눈다(보는 화면·차례·확인은 같다).
+const SCREEN_GROUPS=[['basket','library','tasks'],['calendar','diary'],['meetings','team']];
+for(const width of [1440,884])for(const screens of SCREEN_GROUPS){
+ test(`${width}: 메뉴 화면마다 ‹ 는 이전 화면, › 는 다시 그 화면 (${screens.join('·')})`,async({page})=>{
   await fixture(page,width);const step=stepper(page,width);
-  for(const view of SCREENS){
+  for(const view of screens){
    await page.evaluate(v=>window.KPTURouter.go(v,{source:'delegated'}),view);
    await expect(page.locator(`#${view}View`)).toBeVisible();
    await step.back();await expect(page.locator('#homeView'),view).toBeVisible();

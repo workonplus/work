@@ -5,7 +5,7 @@ import {zlib, SAMPLE} from '../scripts/weekly-hwpx/cli.mjs';
 import {writeZip, readZip, crc32} from '../app/weekly-hwpx/zip.mjs';
 import {parseXml, toXml, walk, textOf} from '../app/weekly-hwpx/xml.mjs';
 import {openHwpx, packHwpx, validateHwpx, readXml, setText, headerStyles, REQUIRED_PARTS} from '../app/weekly-hwpx/hwpx.mjs';
-import {extractBlankTemplate, assertBlank, readPrototypes, PROTO_ORDER} from './fixtures/weekly-engine.mjs';
+import {extractBlankTemplate, assertBlank, readPrototypes, PROTO_ORDER, MEETING_BOX_SHAPE} from './fixtures/weekly-engine.mjs';
 import {FIXTURE_PROFILE} from './fixtures/weekly-engine.mjs';
 import {buildReport, readReport, reportTexts, lineText, isChanged} from './fixtures/weekly-engine.mjs';
 import {personalFromTeam, personalReportFromTeam, applyPatch, applyReportPatch, diffLines, diffRows, isMine} from '../app/weekly-hwpx/delta.mjs';
@@ -192,7 +192,9 @@ test('사용자가 한글에서 고친 서식: 제목·일시 사이 빈 줄, �
       assert.equal(Number(kid(tc, 'hp:cellSz').attrs.height), rowH.slice(r, r + rs).reduce((a, b) => a + b, 0));
     }
     assert.equal(Number(kid(tbl, 'hp:sz').attrs.height), rowH.reduce((a, b) => a + b, 0));
-    assert.ok(rowH.every(h => h >= 1570 && h < 20000), String(rowH)); // 견본 칸 높이를 베껴 길게 늘어나지 않음
+    // 회의 결과 상자(요청 4949 기본 모양)는 칸 위아래 여백 0.5mm(141) → 1줄 1282(팀 자료집 상자 4.52mm와 같음). 나머지 표는 여백 285 → 1570.
+    const min = kids(kids(tbl, 'hp:tr')[0], 'hp:tc').some(tc => kid(tc, 'hp:cellMargin').attrs.top === MEETING_BOX_SHAPE.margin.top) ? 1282 : 1570;
+    assert.ok(rowH.every(h => h >= min && h < 20000), String(rowH)); // 견본 칸 높이를 베껴 길게 늘어나지 않음
   }
   const two = [...walk(sec.root)].filter(n => n.name === 'hp:tc').find(tc => kids(kid(tc, 'hp:subList'), 'hp:p').length === 2 && textOf(tc).includes('바뀐 가짜'));
   assert.equal(kid(two, 'hp:cellSz').attrs.height, '3070');

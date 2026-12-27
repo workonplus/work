@@ -29,18 +29,24 @@ export const PART_STYLES = Object.freeze({
   'list-edit': ['./list-edit.css'],
   'google-tasks': ['./google-tasks.css'],
   'task-files': ['./google-tasks.css'],
-  'todo-radar': ['./todo-radar.css'],
   'record-window-view': ['./weekly-org-lines.css'],
   'biz-detail-window': ['./weekly-org-lines.css', './biz-summary.css'],
   'weekly-summary-table': ['./biz-summary.css'],
   'text-highlights': ['./news-mark-rows.css'],
   'photo-strip': ['./diary.css'],
+  'photo-plant': ['./life.css'],
   'marquee-select': ['./marquee-select.css'],
   'folder-dest-sheet': ['./folder-tree.css', './folder-dest-sheet.css'],
   'memo-thread': ['./memo-thread.css'],
   'memo-lines': ['./news-mark-rows.css', './memo-thread.css'], // MML1: 메모 모아 보기 줄 = 밑줄 줄 공용 모양 + 메모만의 차이
+  'link-line': ['./choice-sheet.css', './link-line.css'],
+  'link-gather': ['./link-line.css'], // 연결 모아 보기(기록 창 안 묶음 — 줄 모양은 연결 줄과 같은 파일)
+  'link-similar': ['./link-line.css'],
+  'link-map': ['./link-line.css', './link-map.css'],
   'lock-pad': ['./lock.css'],
   'trash-row': ['./trash-row.css'],
+  'promise-history': ['./promise-history.css'], // 약속 이력 한 장(잊지 말기·그날 줄·조직 '지금' 어디서 열어도)
+  'day-record-line': ['./day-record-line.css'], // 그날 기록 한 줄(돌아보기 '그날' 펼침·일기 [이 날 기록])
   'voice-write': ['./voice-write.css'], // REC-말로남기기: '말로 남기기' 아래 판(홈·위젯·바로가기 어디서 열어도)
 });
 

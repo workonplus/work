@@ -156,3 +156,49 @@ for (const width of WIDTHS) {
     expect(await page.evaluate(() => window.__sheetClosed)).toBe(0);
   });
 }
+
+// 요청 #4696 검증(2026-12-25): 공용 머리 줄(.bottom-sheet-head)은 판 위 여백까지 가린다 — 붙은 머리 줄 위 틈으로 지나가는 글이 비치지 않는다(칠해진 점을 센다).
+for (const width of WIDTHS) {
+  test(`${width}: 넘긴 판의 머리 줄 위 틈으로 지나가는 내용이 비치지 않는다(BS6)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 600 });
+    await openHome(page);
+    await page.evaluate(async () => {
+      const m = await import('/app/bottom-sheet.js');
+      m.openBottomSheet({ id: 'npHeadSheet', label: '시험 판', html: '<div class="bottom-sheet-head"><b>가상 머리</b></div><div style="height:2000px;background:rgb(255,0,255)"></div>' });
+    });
+    const sheet = page.locator('#npHeadSheet');
+    await sheet.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+    await sheet.evaluate(el => { el.scrollTop = 400; });
+    const box = await sheet.boundingBox(), head = await sheet.locator('.bottom-sheet-head').boundingBox();
+    const clip = { x: Math.round(box.x + box.width / 2 - 40), y: Math.ceil(box.y), width: 80, height: Math.floor(head.y + head.height - box.y) };
+    const png = (await page.screenshot({ clip })).toString('base64');
+    const seen = await page.evaluate(async b64 => {
+      const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+      const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+      const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+      const d = g.getImageData(0, 0, c.width, c.height).data; let n = 0;
+      for (let i = 0; i < d.length; i += 4) if (d[i] > 200 && d[i + 1] < 80 && d[i + 2] > 200) n++;
+      return n;
+    }, png);
+    expect(seen, '머리 줄 아래 끝까지 비친 점 수').toBe(0);
+  });
+}
+
+test('412: 하단바가 보이면 그 위에서, 큰 창이 하단바를 덮고 있으면 화면 아래 끝에 붙는다(BS7)', async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 600 });
+  await openHome(page);
+  const bar = await page.locator('.mobile-tabs').boundingBox();
+  let sheet = await openFake(page, 20), box = await sheet.boundingBox();
+  expect(box.y + box.height).toBeLessThanOrEqual(bar.y + .5);
+  await page.goBack(); await expect(sheet).toHaveCount(0);
+  await page.evaluate(() => { const w = document.createElement('div'); w.className = 'modal'; w.id = 'npCover'; document.querySelector('#appView').append(w); });
+  for (const n of [20, 2]) {
+    sheet = await openFake(page, n); box = await sheet.boundingBox();
+    expect(Math.abs(box.y + box.height - 600), `${n}줄 판의 아래 끝`).toBeLessThan(.5);
+    expect(box.y).toBeGreaterThanOrEqual(15);
+    await page.goBack(); await expect(sheet).toHaveCount(0);
+  }
+  await page.evaluate(() => document.querySelector('#npCover').remove());
+  sheet = await openFake(page, 20); box = await sheet.boundingBox();
+  expect(box.y + box.height).toBeLessThanOrEqual(bar.y + .5);
+});

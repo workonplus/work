@@ -34,7 +34,7 @@ test('파일 1280: 목록 줄 우클릭 → 그 줄 메뉴(고르기 아님), �
   await expect(page.locator('#filesRoot [data-fx-list] [data-fx-row="od:OD!11"]')).toBeVisible();
   // 파일 줄: [선택](S70-30)[열기][새 창에서 열기][받기](S70-72 상세 칸에서 옮김 — 공유 창이 없는 브라우저라 [공유]는 없음)[자료실로 보내기][복사][옮기기][이름 바꾸기][경로 복사][별표] … [휴지통] (FILES-자료실로보내기 S52-26, S52-43 ③ 경로 복사)
   await rightAt(page,page.locator('#filesRoot [data-fx-list] [data-fx-row="od:OD!11"]'));
-  expect(await labels(menu(page))).toEqual(['선택','열기','새 창에서 열기','내려받기','업무 자료로 보내기','복사','폴더로 옮기기…','이름 바꾸기','경로 복사','별표','삭제']);
+  expect(await labels(menu(page))).toEqual(['선택','열기','새 창에서 열기','다운로드','업무 자료로 보내기','복사','폴더로 옮기기…','이름 바꾸기','경로 복사','별표','삭제']);
   await page.keyboard.press('Escape');await expect(menu(page)).toBeHidden();
   expect(errors).toEqual([]);
 });

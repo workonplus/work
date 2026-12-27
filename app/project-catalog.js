@@ -2,6 +2,7 @@ import {isProject,select,active,archived,tops,kids,tree,basketProjects} from './
 import {compareOrder,ordered,siblings,reorderPlan} from './project-order.mjs';
 import {foldedSet,partitionTree} from './project-fold.mjs';
 import {word} from './brand/brand.mjs';
+import {readSpaces} from './report-list-read.js';
 (()=>{
 'use strict';
 if(window.KPTUProjectCatalog)return;
@@ -29,7 +30,10 @@ function publish({workspaceId,userId,spaces}){
 async function fetchSpaces(workspaceId,userId){
   const api=window.KPTURuntime?.api;
   if(typeof api!=='function')throw new Error('앱이 아직 준비되지 않았어요.');
-  return await api(`/rest/v1/app_spaces?workspace_id=eq.${encodeURIComponent(workspaceId)}&owner_id=eq.${encodeURIComponent(userId)}&select=*&order=sort_order.asc,created_at.asc`)||[]
+  // 나가는 데이터 04: 사업 나무도 한 벌(report-list-read.js readSpaces). force로 다시 읽어도 바뀐 것이 없으면 판만 묻는다. 내 줄만 거르기는 받은 줄에서 한다.
+  let old=false;
+  const rows=await readSpaces(api,workspaceId,()=>{old=true;return api(`/rest/v1/app_spaces?workspace_id=eq.${encodeURIComponent(workspaceId)}&owner_id=eq.${encodeURIComponent(userId)}&select=*&order=sort_order.asc,created_at.asc`)});
+  return old?rows||[]:rows.filter(p=>p.owner_id===userId)
 }
 async function load({workspaceId,userId,force=false}={}){
   if(!workspaceId||!userId)return snapshot();

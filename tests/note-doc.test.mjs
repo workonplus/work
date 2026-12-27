@@ -40,7 +40,7 @@ test('drive: photos are found anywhere in a saved form; the read view marks them
 test('the note screen uses the new editor and window; the [마크다운] box is gone; copies use ed-text when a doc exists',()=>{
   const notes=readFileSync('app/basket-notes.js','utf8');
   assert.doesNotMatch(notes,/data-note-markdown|openMarkdownEditor|openWriteWindow|md-editor\.js|write-window\.js/);
-  assert.match(notes,/docCopy\(note\) \|\| noteCopyPayload\(note\)/);
+  assert.match(notes,/docCopy\(note, \{titleOf:embedTitle\}\) \|\| noteCopyPayload\(note\)/);
   assert.match(notes,/version:fieldBase/);
   const body=readFileSync('app/note-body.js','utf8');
   assert.match(body,/shortcuts: true/);assert.match(body,/toTelegram as docTelegram/);

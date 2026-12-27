@@ -22,7 +22,7 @@ const baseDoc = (over = {}) => ({
   previous_files: [], reclassify_needed: false, extracted_text: '옛 글자', extraction_status: 'ready', extraction_error: null, extracted_at: '2026-10-01T00:00:00Z', updated_at: '2026-10-01T00:00:00Z', ...over
 });
 
-function harness({ rows = [baseDoc(), baseDoc({ id: OTHER, workspace_id: 'workspace-2', file_id: 'otherFile' })], role = 'owner', readError = null, updateError = null, raceFileId = null,
+function harness({ rows = [baseDoc(), baseDoc({ id: OTHER, workspace_id: 'workspace-2', file_id: 'otherFile' })], role = 'owner', readError = null, updateError = null, raceFileId = null, full = true,
   uploadPut = () => json({ id: 'newDriveFile', webViewLink: 'https://drive.example/new' }), driveDelete = () => new Response(null, { status: 204 }) } = {}) {
   const calls = { fetch: [], updates: [], errors: [], selects: [] };
   const filters = [];
@@ -58,7 +58,8 @@ function harness({ rows = [baseDoc(), baseDoc({ id: OTHER, workspace_id: 'worksp
     app_drive_settings: () => simple(() => ({ data: { library_folder_id: 'folder-1', root_folder_id: 'root-1' } })),
     app_documents: documents
   };
-  const admin = { auth: { getUser: async () => ({ data: { user: { id: 'user-1' } }, error: null }) }, from: t => tables[t]() };
+  // 이슈 #5071: 이 시험의 작업공간은 전체 기능(full_app)이다 — 줄인 작업공간의 거절은 slim-gate-actions.test.mjs·slim-edge-functions.test.mjs가 본다.
+  const admin = { auth: { getUser: async () => ({ data: { user: { id: 'user-1' } }, error: null }) }, from: t => tables[t](), rpc: async fn => (fn === 'app_workspace_is_full' ? (full instanceof Error ? { data: null, error: { message: 'down' } } : { data: full, error: null }) : { data: null, error: { message: 'unexpected rpc ' + fn } }) };
   const fetchMock = async (url, init = {}) => {
     const href = String(url), method = init.method || 'GET';
     calls.fetch.push(`${method} ${href}`);
@@ -192,4 +193,25 @@ test('replace: an empty file is refused by the existing checks; a plain upload w
   assert.equal(empty.body.code, 'file_empty');
   assert.equal(h.calls.updates.length, 0);
   assert.match(SOURCE, /if\(replaceId\)return await replaceDocument\(wm\.workspace_id,file,replaceId,userDbFor\(req\)\)/);
+});
+
+// 이용자 기능 줄이기(이슈 #5071): 줄인 작업공간(full_app 줄 없음)은 업무 자료에 쓰는 올리기 모양이 Drive·자료 행 전에 403 feature_off.
+// 사업 보고 첨부·이어진 곳 없는 새 파일(조직 화면 첨부)·기록 한 줄은 문에서 막히지 않는다. 판정을 못 읽어도 닫힌 쪽.
+test('slim workspace: replace / receive folder / fixed folder uploads are refused before Drive or any row write; kept upload shapes pass the gate', async () => {
+  const FOLDER = '30000000-0000-4000-8000-000000000001', MEETING = '40000000-0000-4000-8000-000000000001';
+  for (const full of [false, null, 'true', new Error('down')]) {
+    for (const fields of [{ replace_document_id: DOC }, { receive: 'required' }, { folder_id: FOLDER }]) {
+      const h = harness({ full });
+      const r = await send(h, { fields });
+      assert.equal(r.status, 403, JSON.stringify(fields));
+      assert.equal(r.body.code, 'feature_off'); assert.equal(r.body.error, '이 계정에서는 쓰지 않는 기능이에요.'); assert.equal(r.body.retryable, false);
+      assert.deepEqual(h.calls.fetch, [], 'no Drive call'); assert.deepEqual(h.calls.updates, [], 'no row write');
+    }
+  }
+  for (const fields of [{}, { meeting_id: MEETING }, { mode: 'record_line' }]) {
+    const h = harness({ full: false });
+    let code = null;
+    try { code = (await send(h, { fields })).body?.code ?? null; } catch { code = 'threw_after_gate'; } // 이 가짜 DB는 교체 길만 안다 — 문을 지난 뒤의 일은 다른 시험이 본다
+    assert.notEqual(code, 'feature_off', JSON.stringify(fields));
+  }
 });

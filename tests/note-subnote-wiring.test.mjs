@@ -30,7 +30,8 @@ test('/ 메뉴 하위 노트는 칸이 준비됐을 때만(subnote null이면 �
   assert.match(notes, /subnote:noteParentReady\(\) && canAddSubnote\(notes, id\) \? \(\) => makeSubnote\(id\) : null/); // NT3: 세 단계째에는 없음
   assert.match(notes, /createNoteDoc\(newSubnote\(parent\), rt\)/);
   assert.match(blocks, /it\[0\] !== 'subnote' \|\| !!insert\.subnote/);
-  assert.match(editor, /subnote: noteLinks\?\.subnote \? async \(\) =>/);
+  assert.match(editor, /const makeSubnote = noteLinks\?\.subnote \? async \(\) =>/); // '/' 목록과 [넣기 ▾]가 같은 함수(#4981)
+  assert.match(editor, /subnote: addSubnote,/);
   assert.match(editor, /insertBlock\(N\.subnote\.create\(\{id: String\(made\.id\)\.toLowerCase\(\)\}\)\);/); // NTB2: 링크 줄 대신 블록
 });
 test('서버에 칸이 없으면 지금 칸으로 읽고 보내지 않는다(깨지지 않음), 칸이 있으면 모든 읽기·저장 답에 같이 받는다', () => {
@@ -49,7 +50,7 @@ test('하위 노트 뒤로가기: 열 때 겹을 쌓고, 뒤로가기·Esc·위 
   assert.match(notes, /let subLayers = \[\];/);
   assert.match(notes, /layer\?\.open\(`basket-notesub-\$\{subLayers\.length \+ 1\}`/);
   assert.match(notes, /if \(downFrom\) pushSubLayer\(downFrom, selected\.id\);\n    showDetail\(\);/);
-  assert.match(notes, /releaseSubLayers\(\); const openedLayer = layer; layer = null; if \(!fromBack\) openedLayer\?\.close\(\);/);
+  assert.match(notes, /releaseSubLayers\(\); const openedLayer = layer; layer = null; pageOwnsScroll\(false\); if \(!fromBack\) openedLayer\?\.close\(\);/);
   assert.match(notes, /else void askUp\(/);
   assert.match(notes, /void goUp\(id\)/);
   const back = notes.slice(notes.indexOf('function pushSubLayer'), notes.indexOf('// 뒤로가기(겹 닫기)는 라우터가'));

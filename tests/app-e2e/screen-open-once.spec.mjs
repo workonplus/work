@@ -19,12 +19,15 @@ const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
 const ID = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const user = { id: 'user-1', email: 'owner@example.org', user_metadata: { display_name: '관리자' } };
 const workspace = { id: 'workspace-1', slug: 'team', name: '웹2' };
+// 화면 시계를 이때(2026-10-06 화 10:00 KST)로 굳히고 '오늘'도 여기서 센다 — 실제 날짜를 쓰면 시험 도중 자정(KST·UTC)을 넘길 때 자료의 오늘과 화면의 오늘이 갈린다.
+const PAGE_NOW = '2026-10-06T01:00:00Z';
+test.beforeEach(async ({page}) => { await page.clock.setFixedTime(new Date(PAGE_NOW)); });
 const SLOW_MS = 600;
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 // ---------- 사업 관리 ----------
 async function meetings(page, width) {
-  const today = new Date().toISOString();
+  const today = new Date(PAGE_NOW).toISOString();
   const meeting = (n, title, kind, area = null) => ({ id: ID(n), workspace_id: workspace.id, title, series_name: title, round_no: null, meeting_at: today, activity_kind: kind, created_by: user.id, notes: '', decisions: '', transcript_text: '', project_id: area });
   // 사업영역이 달린 보고가 있어야 [사업영역 ▾]가 보인다(사용자 화면과 같은 네 상자: 종류·사업영역·기간·보기).
   const spaces = [{ id: 'area-1', workspace_id: workspace.id, name: '합성 사업', description: null, parent_id: null, status: 'active', visibility: 'private', owner_id: user.id, sort_order: 10, created_at: '2026-09-01T00:00:00Z', updated_at: '2026-09-01T00:00:00Z', metadata: { project_system: 'v2', management_version: 2 } }];
@@ -83,7 +86,7 @@ async function files(page, width) {
 // ---------- 일정 ----------
 // 구글 연결 상태(google-calendar status)를 늦게 준다. 연결 안 된 계정에서도 구글 칸이 저절로 열려 일정 줄이 밀리지 않는다(V89-CG1).
 async function calendar(page, width) {
-  const today = new Date().toISOString();
+  const today = new Date(PAGE_NOW).toISOString();
   await page.setViewportSize({ width, height: 860 });
   await installViewPrefsServer(page, null);
   await page.route(`${SB}/**`, async route => {

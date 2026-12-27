@@ -5,6 +5,7 @@
 - 화면은 모두 `https://bokdoong.com/work/app/` 웹이다(0.3.1부터, 주소 이전 ①-D1). 웹을 배포하면 앱을 다시 열 때 바로 반영된다.
 - 앱 안 주소(`ShellRules.isInternalApp`, 시험으로 고정): `https` + 호스트 `bokdoong.com`·`desk.bokdoong.com`·`work.bokdoong.com`·`mj880616.github.io`의 `/work/app/` 아래, 그리고 `bokdoong.com`·`desk`의 맨 앞 `/`(Worker가 Web2로 보냄). desk·work는 넘김(302) 기간 동안 안쪽으로 둔다. 그 밖(`bokdoong.com/p/` 같은 Web1 공개 페이지, 공유 짧은 주소 `bokdoong.com/s/…`, 공유 페이지 `work.bokdoong.com/work/share/`, `work`의 Web1)은 바깥 브라우저 탭으로 연다(설계 `docs/design/domain-move.md` 4.3절).
 - 앱이 맡는 것: 시스템 바 색(웹 theme-color를 따라감), 뒤로가기(`window.KPTUNativeBack`), 로그인 복귀(`kptuwork://auth?handoff=` → 웹 `auth-handoff-client.js`), 바깥 링크(앱 위 브라우저 탭), 파일 선택, 새 버전 줄과 앱 스스로 업데이트(아래), 공유 받기(아래).
+- 밖에서 누른 우리 웹 주소(요청 5180, github 판만): `https://workonplus.com/work/app/`·`https://work.bokdoong.com/work/app/`을 받아 `ShellRules.outsideLink`가 아는 칸만으로 다시 지은 주소를 연다. 로그인 값이 든 주소는 브라우저로 돌려보낸다. 떠 있으면 화면 안에서 옮긴다. 자세한 것은 [docs/design/phone-app-links.md](../docs/design/phone-app-links.md).
 - 앱은 웹 화면의 토큰·업무 데이터를 따로 저장하지 않는다(위젯 세션의 새로고침 토큰 하나만 아래처럼 암호화해 둔다). 요청 권한은 인터넷과 사진 메뉴 '폰 사진'용 사진·동영상 읽기(아래, 0.3.9), 폰 알림·뒤에서 올리기용 알림·앞쪽 서비스(dataSync), 앱 스스로 업데이트용 '이 앱에서 설치 허용'(`REQUEST_INSTALL_PACKAGES`)·`UPDATE_PACKAGES_WITHOUT_USER_ACTION`(아래, WorkManager가 일반 권한 몇 개를 자동으로 더함). 백업·새 폰 옮기기에서 앱 저장 공간을 뺀다.
 - 앱 ID `kr.or.kptu.work`, 이름 "웹2"는 옛 앱과 같다(설계 D2·D11). 옛 앱은 debug 키 서명이라 덮어 깔리지 않으므로 한 번 지우고 깐다.
 
@@ -12,9 +13,15 @@
 
 - 다른 앱 [공유] → "WORK ON+ 노트로 보내기"(0.5.32부터. 그전 "업데이트(잊지 말기)로 보내기"·"웹2 정리함". 웹이 새 노트로 바로 넣는다)·"웹2 노트"·"웹2 할 일"(노트·할 일은 같은 화면의 activity-alias, 받기 길 하나). 글·링크(`text/plain`), 사진·파일 1개·여러 개(`SEND`/`SEND_MULTIPLE`).
 - 앱은 받은 항목을 메모리에만 든다(`ShareIntake.kt`). 폰 저장소에 복사하지 않고, 앱을 닫으면 버린다. `content://`만 받는다.
-- 웹을 `?view=basket&share=<일회용 번호>`로 열거나(이미 웹2 화면이면 `window.KPTUShareIntake.arrive`로 알림) → 웹 `basket-share.js`가 바 색 다리(`KPTUAppShell`, 허용 Origin 최상위 화면만)로 `share:get:<번호>`를 보내 목록(이름·종류·크기·글)만 받는다.
+- 저장 칸은 "WORK ON+ 저장한 글" 하나다(0.5.63부터. 옛 "WORK ON+ 저장"은 없앰, 글 `text/*`만). 공유로 들어오면 늘 넣은 곳의 화면으로 가고(쓰던 글이 있으면 그대로), 거기서 뒤로 한 번이면 공유하던 앱이다.
+- "WORK ON+ 저장한 글"은 화면을 띄우지 않는다(0.5.63, 요청 4992): 그리지 않는 `ShareSaveActivity`가 글에서 주소·제목만 읽고 바로 닫히고(브라우저 그대로), `ShareSaveWorker`(WorkManager)가 위젯과 같은 앱 쪽 로그인(`WidgetHub.session`)으로 저장한 글 표에 한 줄 넣는다(소유자 RLS, 보내는 주소·본문은 `WidgetRules.allowed`·`ShareSaveRules.allowedBody`가 고정). 넣은 줄은 이어서 서버 `news-feed save_url`로 읽을 거리 기사에 잇는다(요약·시사점·번역이 열리게, 웹과 같은 길·같은 하루 한도, 안 되면 조용히 그만둠). 끝나면 토스트 "저장한 글에 넣었어요"·"이미 저장한 글에 있어요", 인터넷이 없으면 연결된 뒤 이어서, 끝내 안 되면 지우지 않고 두고 폰 알림 하나(알림을 꺼 두었으면 토스트) — 앱을 열면 웹이 다리 `share:failed`로 물어 알리고 다시 넣는다(`share:failed:done:<열쇠>`로 하나씩 지움, 30일 뒤 저절로 지움). 기다리는 글마다 공유할 때의 로그인 사람을 적어 그 사람의 로그인으로만 보낸다. 기다리는 주소·제목은 백업에서 빠지는 앱 전용 폴더(`noBackupFilesDir/share-save`)에 두고 끝나면 지운다. 로그에는 남기지 않는다.
+- **앱 쪽 로그인은 웹 화면에 로그인한 사람과 같을 때만 쓴다**(`AccountGate`, 요청 4992). 웹(`runtime-client.js`)이 열릴 때와 로그인이 바뀔 때 `widget:user:<사용자 id>`·`widget:user:none`을 보내고, 다른 사람이거나 로그아웃이면 위젯·뒤에서 올리기·받기·빠른 쓰기·찾는 말·공유 저장이 `WidgetSession` 한 곳에서 막히며 폰의 열쇠를 지운다(인터넷 없이도, 서버 쪽 끝내기는 그다음). 뒤에서 하는 묶음은 맡긴 사람(`owner` 파일)의 것만 보내고 보인다.
+- 앱을 쓰는 동안(`widget:ready`) 앱 쪽 로그인이 없으면 위젯 로그인과 같은 길(`widget:mint` → `auth-handoff widget_seal` → consume)로 조용히 미리 만든다. [위젯 로그아웃]을 직접 누른 사람은 하지 않는다. 저절로 만든 로그인만으로는 '폰 사진 찾는 말 만들기'가 돌기 시작하지 않는다(스위치를 직접 켜거나 위젯 로그인·뒤에서 올리기를 쓰면 지금처럼 돈다).
+- 앱 쪽 로그인이 없거나 웹에 로그인한 사람과 같은지 모르거나 주소가 없는 글, 앱이 다듬지 않는 드문 주소(다른 포트·숫자 주소·한글 도메인 등)는 내보내지 않는 이름 `ShareToReadingOpen`으로 앱을 열어 아래 웹 길로 넣는다. 본문은 앱에서 저장한 글을 열 때 받는다('대기' 상태).
+- 주소·제목을 다듬는 규칙은 웹(`app/share-intake-model.mjs`)과 앱(`ShareUrlRules.kt`)이 같고, 시험 자료 `tests/fixtures/share-url-cases.tsv`·`share-title-cases.tsv`를 두 쪽 시험이 함께 읽는다.
+- 웹을 넣는 곳의 화면 주소(`ShellRules.shareHome`: `?view=reading`·`?view=tasks`·`?view=basket&pane=note` + `&share=<일회용 번호>`)로 열거나(이미 웹2 화면이면 `window.KPTUShareIntake.arrive`로 알리고 웹이 옮김) → 웹 `basket-share.js`가 바 색 다리(`KPTUAppShell`, 허용 Origin 최상위 화면만)로 `share:get:<번호>`를 보내 목록(이름·종류·크기·글)만 받는다.
 - 파일 내용은 웹이 `__share/<번호>/<순번>`을 fetch하면 앱이 `shouldInterceptRequest`(서비스 워커 요청 포함)로 가로채 흘려준다. 서버로 나가지 않는다. 항목마다 한 번만 열리고, 다 열리거나 `share:done`이면 번호를 버린다.
-- 공유가 들어오면 확인 줄·[넣기] 없이 바로 넣는다(SHARE-바로넣기, 2026-10-30). 저장은 웹 바구니 기존 길 그대로(`basket-upload.js` → `basket-files`, 글만은 `app_notes`). 앱은 토큰을 보지 않는다. 결과는 위쪽 작은 알림 "정리함에 넣었어요 [메모 달기] [되돌리기]", 실패하면 "넣지 못했어요 [다시]"(웹 메모리의 파일로 다시 보냄, 폰에 따로 남기지 않음). 앱 쪽 바뀐 것은 없다(`share:back`은 웹이 더 보내지 않지만 앱은 그대로 받는다).
+- 공유가 들어오면 확인 줄·[넣기] 없이 바로 넣는다(SHARE-바로넣기, 2026-10-30). 저장은 웹 바구니 기존 길 그대로(`basket-upload.js` → `basket-files`, 글만은 `app_notes`). 앱은 토큰을 보지 않는다. 결과는 위쪽 작은 알림 "정리함에 넣었어요 [메모 달기] [되돌리기]", 실패하면 "넣지 못했어요 [다시]"(웹 메모리의 파일로 다시 보냄, 폰에 따로 남기지 않음). 앱 쪽 바뀐 것은 없다(`share:back` = 앱을 뒤로 보냄 — 홈의 마지막 뒤로와 공유로 온 자리의 뒤로에서 웹이 보낸다).
 
 ## 홈 화면 위젯 (단계 ③)
 
@@ -23,12 +30,12 @@
 - 지금 남은 위젯(2026-11-22 S68-13): 빠른 쓰기·한 칸·이번 주. '지금'(다음 일정)·'아스날' 위젯은 쓰지 않아 지웠다(사용자). 두 위젯만 읽던 처리 전 후보(`app_todo_candidates`)·아스날 경기 파일 주소도 위젯 허용 목록에서 뺐다. 아래 절의 두 위젯 설명은 지난 기록이다.
 
 - '웹2 오늘' 위젯(홈 화면 전용): 오늘 일정(서울 0시~24시)·할 일(기한 오늘·지난 것) 몇 줄, [＋바구니], [↻]. 줄을 누르면 앱의 달력·할 일 화면, 바구니는 `?view=basket`.
-- 위젯 로그인(W-D1): 위젯 [로그인] 줄 → 내보내지 않은 `WidgetLoginActivity`가 메모리 표시(10분·한 번)를 세움 → 단계 ①과 같은 로그인 주소 → 돌아온 handoff를 표시가 있을 때만 앱이 직접 `auth-handoff` `consume`(Origin `https://bokdoong.com`, 0.3.0까지는 desk). 표시가 없으면 지금처럼 웹 화면으로 넘긴다. 서버·허용 주소는 바꾸지 않았다.
-- 위젯 자동 로그인(0.3.2, 설계 12절): 앱 웹 화면이 로그인돼 있으면 그 화면(`app/phone-widget-auth.js`)이 `auth-handoff` `widget_seal`로 같은 사용자의 새 세션 봉인만 받아 다리(`widget:ready`→`widget:mint`→`widget:handoff:`)로 넘기고, 앱이 지금의 consume으로 위젯 세션을 만든다(구글 화면 없음). 웹이 로그아웃·실패·시간 초과면 구글 로그인 탭(대체 길)을 화면이 앞에 나온 뒤 연다(`WidgetLoginFlow`).
+- 위젯 로그인(W-D1): 위젯 [로그인] 줄 → 내보내지 않은 `WidgetLoginActivity`가 메모리 표시(10분·한 번)를 세움 → 단계 ①과 같은 로그인 주소 → 돌아온 코드를 앱이 만든 확인 값(메모리에만, 10분·한 번)과 함께 `auth/v1/token?grant_type=pkce`에 낸다. 번호(`reason`)가 `widget-`으로 시작하는 것만 앱이 받고, 그 밖(웹 로그인)은 웹 화면으로 넘긴다(설계 22절. 0.5.64까지는 봉인을 `auth-handoff` `consume`).
+- 위젯 자동 로그인(0.3.2, 설계 12절): 앱 웹 화면이 로그인돼 있으면 그 화면(`app/phone-widget-auth.js`)이 `auth-handoff` `widget_seal`로 같은 사용자의 새 세션 봉인만 받아 다리(`widget:ready`→`widget:mint:<앱이 만든 확인 값의 지문>`→`widget:handoff:`)로 넘기고, 앱이 확인 값과 함께 `auth-handoff` `consume`으로 위젯 세션을 만든다(구글 화면 없음). 웹이 로그아웃·실패·시간 초과면 구글 로그인 탭(대체 길)을 화면이 앞에 나온 뒤 연다(`WidgetLoginFlow`).
 - HTTP 도구는 OkHttp. 자바 표준 `HttpURLConnection`은 Origin 머리글을 소리 없이 버린다(`WidgetHttpTest`가 둘 다 확인).
 - 토큰: 새로고침 토큰은 Android Keystore AES-GCM 키로 암호화해 `noBackupFilesDir/widget_session.bin` 하나에(`KeystoreVault.kt`), 접근 토큰은 메모리에만. 위젯 내용은 폰에 저장하지 않는다(W-D2, 마지막 그림은 프로세스 메모리에만). 자동으로 끊지 않는다(W-D3).
 - 갱신: WorkManager 고유 작업(30분 주기 + 지금 한 번, 같은 이름은 KEEP), 토큰 갱신은 `WidgetSession` 잠금 하나, 새 토큰을 먼저 저장한 뒤 사용. 400·401·403은 열쇠 삭제 → [로그인] 줄, 네트워크·5xx·429는 그대로 두고 다음 갱신.
-- 위젯이 부르는 주소는 아래 목록뿐(0.3.6에서 텔레그램·아스날 읽기 넷이 더해짐, 아래 '텔레그램·아스날' 절. `WidgetRules.allowed`, 시험으로 고정): `auth-handoff`(POST), `auth/v1/token?grant_type=refresh_token`, `auth/v1/logout?scope=local`, `google-calendar?action=events`(GET), `google-tasks?action=overview`(GET), `rest/v1/app_todo_candidates?status=eq.open&select=source_kind,summary&order=created_at.desc&limit=100`(GET, 0.3.5).
+- 위젯이 부르는 주소는 아래 목록뿐(0.3.6에서 텔레그램·아스날 읽기 넷이 더해짐, 아래 '텔레그램·아스날' 절. `WidgetRules.allowed`, 시험으로 고정): `auth-handoff`(POST), `auth/v1/token?grant_type=refresh_token`, `auth/v1/token?grant_type=pkce`, `auth/v1/logout?scope=local`, `google-calendar?action=events`(GET), `google-tasks?action=overview`(GET), `rest/v1/app_todo_candidates?status=eq.open&select=source_kind,summary&order=created_at.desc&limit=100`(GET, 0.3.5).
 - 끊기(W-D5): 웹 내 프로필 '계정' 칸의 [위젯 로그아웃](앱에서만 보임, `app/phone-widget-line.js`) → 다리 `widget:logout` → `logout?scope=local` + 파일·키 삭제. 앱 지우기, PC 웹 로그아웃(모든 세션이면 위젯도 끊김, 실기기 확인 필요)도 끊는다.
 - WorkManager가 매니페스트에 일반 권한(`WAKE_LOCK`·`ACCESS_NETWORK_STATE`·`RECEIVE_BOOT_COMPLETED`·`FOREGROUND_SERVICE`)을 자동으로 더한다. 사용자에게 묻지 않는 권한이고 데이터 접근을 넓히지 않는다.
 
@@ -98,6 +105,19 @@
 - 앱 안 녹음(사업 보고 [녹음], 녹음 앞쪽 서비스·알림줄, 홈 위젯 [녹음] 칸, 웹과의 `rec:` 다리·`__rec` 가로채기, 마이크·앞쪽 서비스(마이크) 권한)은 0.5.41에서 없앴다. 녹음은 앱 밖(폰 녹음 앱 등)에서만 한다.
 - 이미 서버에 올라간 녹음·받아쓴 글·회의 기록은 그대로다(서버 쪽은 바꾸지 않음). 옛 판이 앱 전용 공간(`noBackupFilesDir/rec/`)에 남긴 못 올린 조각은 지우지 않고 그대로 두며(앱을 지우면 함께 사라짐), 옛 '녹음' 알림 종류만 폰 설정에서 지운다.
 
+## 걷기 숫자 가져오기 (0.5.61, HLTH-걷기 — 요청 4321번)
+
+설계: [docs/design/health-steps.md](../docs/design/health-steps.md). 결정 D3(지금은 앱 열 때만).
+
+- **걷기는 삼성 헬스 것만, 달리기는 가민 것만(0.5.66, 2026-12-26 사용자 결정, 설계 13절)**: 걷기는 **걸음 수만** 읽고 보낸다(거리·운동 시간 없음). 합계 묻기에 삼성 헬스(`HealthRules.SAMSUNG`)만 거르고, 다른 앱만 있는 날은 0으로 보낸다. 0인 날에만 옛 기준(모든 앱) 걸음을 `was`로 붙여, 웹이 전에 저장한 다른 앱 걸음을 가려 비운다.
+- 앱은 Health Connect(안드로이드 공용 건강 자료함)에서 **읽기만** 한다: `READ_STEPS`(걷기)·`READ_DISTANCE`·`READ_EXERCISE`(달리기) 셋. 걷기가 거리·운동을 읽지 않게 된 뒤에도 달리기에 필요해 묶음을 그대로 둔다(이미 허용한 폰에 다시 묻지 않음). 쓰기·뒤에서 읽기·옛 기록 읽기 권한은 없다(`HealthRulesTest`·`check-flavor-manifests.py`가 지킴). 삼성 헬스와 직접 붙지 않는다.
+- 웹 꾸준히 '걷기' 카드가 다리로 묻는다(`HealthRules`, 다리 `health:`): `health:state`·`health:ask`(사용자가 [허용]을 누를 때만 권한 화면)·`health:get:<시작일>:<끝일>`(최대 31일, 오늘까지, 30일 전까지)·`health:settings`·`health:install`. 답은 `health:state:<상태>`·`health:days:<JSON>`·`health:none:<이유>`.
+- 걷기 읽기는 날짜별 걸음 합계 묻기(`aggregateGroupByPeriod`)만. 자료가 없는 날은 Health Connect가 빼고 주므로 앱이 0으로 채운다. 숫자는 폰에 저장하지 않고 다리 글로만 넘긴다. 서버 저장은 웹의 로그인 세션이 한다(앱은 토큰을 보지 않음).
+- 권한 설명 화면(`HealthRationaleActivity`, 13 이하 `ACTION_SHOW_PERMISSIONS_RATIONALE`·14 이상 `VIEW_PERMISSION_USAGE`)은 개인정보 처리방침 건강 절을 연다.
+- 달리기(HLTH-달리기, 설계 `docs/design/health-runs.md`): `health:runs:<시작일>:<끝일>` → 달리기·러닝머신 운동 기록만 읽어 `health:runs:{"runs":[{"d","start","sec","m","app"?}]}`(못 읽으면 `{"none":"이유"}`). 새 권한 없음(운동·거리 둘 다 허용돼야 함). 가민 커넥트가 넣은 것만 넘긴다(0.5.66~, 삼성 헬스가 저절로 잡은 달리기는 넣지 않음). 표시 ` KPTUHealth/2` 이상, 0.5.66부터 ` KPTUHealth/3`.
+- 웹은 사용자 에이전트의 ` KPTUHealth/1` 이상 표시로 가져오기를 할지 안다. 플레이 판은 권한을 빼고(`src/play`) `BuildConfig.HEALTH=false`라 표시가 없다(건강 앱 신고서 전).
+- 실기기 확인 필요(D4): 삼성 헬스 → 설정 → Health Connect 연결이 켜져 있는지, 워치 걸음이 넘어오는지.
+
 ## 말로 남기기 (0.5.58, REC-말로남기기 — 요청 #4213)
 
 - 빠른 쓰기 위젯 4×1 맨 끝 [말] 칸, 한 칸 위젯 고르기 '말로 남기기', 앱 아이콘을 꾹 누르면 나오는 바로가기 '말로 남기기'.
@@ -146,7 +166,7 @@
 
 - 웹 화면이 고른 사진·파일을 앱에 넘기면 앱이 뒤에서 끝까지 올린다(다른 앱으로 가도·앱을 닫아도·인터넷이 잠깐 끊겨도). 1단계 대상은 사업 보고 사진·회의자료(`kinds`의 `meeting`). 설계·보안 근거는 `docs/design/phone-widget-auth.md` 16절.
 - 다리(`up:*`, 웹 `app/app-upload.js`): `up:hello` → `up:state:{"v":1,"on","kinds","jobs"}`(답이 없으면 옛 앱, `on:false`면 위젯 로그인 없음 → 웹이 지금 길로 올림). `up:start:{"kind","meeting","project","count"}` → 파일마다 `up:begin:{"name","mime","size","title","category","date"}`·`up:part:<base64>`·`up:end` → `up:go`. 걸음마다 `up:ack:{"ok","step","error","id"}`. 그 밖에 `up:cancel`·`up:seen:<묶음>`, 앱 → 웹 `up:job:{…}`(묶음 진행·끝). 규칙은 `BackUploadRules`(JVM 시험 `BackUploadTest`).
-- APP-뒤에서받기 ①(0.5.50, 요청 4226): [파일] 클라우드(원드라이브·구글 드라이브) → 이 폰 받기(복사·옮기기)도 같은 다리·같은 `BackUploadWorker`(앞쪽 작업 dataSync·같은 알림 자리)로 돈다. `up:hello` 답의 `kinds`에 `"down"`, `downs:[…]`. `up:down:{"mode","whole","confirm":true,"items":[{"source","id","size","dir","name"}]}` → `up:ack`(step `down`, id), 앱 → 웹 `up:djob:{…}`(개수·바이트·폴더만), `up:dseen:<묶음>`. 앱이 위젯 세션으로 `cloud-files`의 `media`(Range 4MB씩)·`trash`(옮기기 원본, 다 받은 뒤에만) 두 모양만 보낸다(`WidgetRules`가 고정). 받는 동안은 받을 폴더의 숨긴 임시 파일(`.web2-part-bd-…`)에 이어 쓰므로 앱이 멈췄다 다시 걸려도 그 자리부터 잇는다. 규칙은 `BackDownRules`·`BackDownStore`(JVM 시험 `BackDownTest`).
+- APP-뒤에서받기 ①(0.5.50, 요청 4226): [파일] 클라우드(원드라이브·구글 드라이브) → 이 폰 받기(복사·옮기기)도 같은 다리·같은 `BackUploadWorker`(앞쪽 작업 dataSync·같은 알림 자리)로 돈다. `up:hello` 답의 `kinds`에 `"down"`, `downs:[…]`. `up:down:{"mode","whole","confirm":true,"items":[{"source","id","size","dir","name"}]}` → `up:ack`(step `down`, id), 앱 → 웹 `up:djob:{…}`(개수·바이트·폴더만), `up:dseen:<묶음>`. 앱이 위젯 세션으로 `cloud-files`의 `media`(Range 4MB씩)·`trash`(옮기기 원본, 다 받은 뒤에만) 두 모양만 보낸다(`WidgetRules`가 고정). 받는 동안은 받을 폴더의 숨긴 임시 파일(`.web2-part-bd-…`)에 이어 쓰므로 앱이 멈췄다 다시 걸려도 그 자리부터 잇는다. 규칙은 `BackDownRules`·`BackDownStore`(JVM 시험 `BackDownTest`). 0.5.62부터(요청 #4954) 원드라이브 원본은 서버를 거치지 않는다: `media-url`로 짧게 사는 주소만 받아 메모리에 두고, 조각은 그 주소(Microsoft 파일 배달 호스트만, `isDirectUrl`)에서 로그인 머리글 없이 바로 받는다. 못 받으면 까닭을 알리고 `media`로 돌아가지 않는다. 구글 드라이브는 `media` 그대로.
 - 임시 파일: 앱 전용·백업 제외 폴더 `noBackupFilesDir/back-upload/<묶음>/`에만 둔다. 끝낸 파일은 바로 지우고, 끝난 묶음 기록(자료 id·까닭 코드)은 `up:seen` 또는 3일 뒤 지운다. 받다 만 묶음은 다음 `up:hello`·`up:start` 때 지운다. 20개·한 개 100MiB.
 - 올리기: `BackUploadWorker`(WorkManager, 인터넷 연결 조건, 안드로이드 12+는 급한 작업, 묶음마다 이름 하나)가 위젯 세션으로 `POST /functions/v1/library-files`(파일 하나 + `meeting_id` + 선택 `project_id`·`title`·`category`·`document_date`)만 부른다(`WidgetRules.allowedParts`). 웹↔앱 사이에 토큰·로그인 정보를 넘기지 않는다. 새 권한·내보내는 부품 없음.
 - 실패: 보내기 전·보내는 중 끊김과 서버가 다시 해도 된다고 답한 실패는 저절로 다시(최대 3번), 그래도 안 되면 토스트 한 줄 + 남은 파일은 앱 화면이 열릴 때 다시 건다. 다 보낸 뒤 답을 못 받은 파일은 겹쳐 올라가지 않게 다시 보내지 않는다(`WidgetSentException`). 권한 없음·사업 보고가 지워짐은 남은 파일도 보내지 않는다. 결과는 토스트 한 줄(폰 알림줄 알림 없음).
@@ -167,6 +187,7 @@
 | `app/src/main/java/kr/or/kptu/work/MainActivity.kt` | WebView 껍데기 |
 | `app/src/main/java/kr/or/kptu/work/PullRefreshLayout.kt` | 당겨서 새로고침(손가락 움직임만 웹 판정으로 막음 `ShellRules.pullBlocked`, 옆으로 가는 손가락은 가로채지 않음 `ShellRules.pullAxis`) |
 | `app/src/main/java/kr/or/kptu/work/ShellRules.kt` | 주소 판정·로그인 복귀 값·바 색·버전 비교·공유 번호·목록 JSON 규칙(단위 시험 대상) |
+| `app/src/main/java/kr/or/kptu/work/HealthRules.kt`·`HealthRead.kt`·`HealthRationaleActivity.kt` | 걷기 숫자 다리 글 규칙(단위 시험 대상)·Health Connect 하루 합계 읽기·권한 설명 화면 |
 | `app/src/main/java/kr/or/kptu/work/ShareIntake.kt` | 공유 받기(메모리 보관·`__share` 가로채기) |
 | `app/src/main/java/kr/or/kptu/work/UpdateCheck.kt` | 공개 릴리스 `phone-app-v*` 최신 버전 확인 |
 | `app/src/main/java/kr/or/kptu/work/UpdateRules.kt` | 앱 스스로 업데이트 규칙(릴리스 고르기·허용 주소·넘김·크기·버전·서명 비교·상태 줄, 단위 시험 대상) |
@@ -200,6 +221,14 @@
 - 울타리(`WidgetGuard`, `WidgetRefresh.kt`): 위젯마다 그리기·내용 만들기를 따로 감싸 한 위젯 실패가 다른 위젯·갱신 작업을 막지 않는다. 그리다 실패하면 빈칸 대신 '불러오지 못했어요 · ↻로 다시'.
 - 놓자마자 빈칸이 없게: 레이아웃 기본 글자(머리 '오늘'·'이번 주'·'텔레그램'·'아스날' + '불러오는 중'). 위젯 로그인이 없으면 '위젯 로그인 필요 · 누르면 로그인'.
 - 바로 갱신: '지금 한 번'은 안드로이드 12+에서 급한 작업(expedited, 몫이 없으면 일반 작업). 놓을 때·앱을 열 때(마지막 갱신에서 5분이 지났을 때만)·위젯 로그인 직후(도는 작업을 새로 바꿈). 30분 주기·같은 이름 KEEP 규칙은 그대로. 로그인 위젯을 먼저 읽고 아스날 파일은 그다음.
+
+## 사진 속 글자 꺼내기 (0.5.67, PHOTO-더하기 ⑤)
+
+설계: [docs/design/photo-more-features.md](../docs/design/photo-more-features.md) 5절.
+
+- 웹 크게 보기 [메뉴] '글자 꺼내기'가 `photos:text:<n>:id:<폰 사진 번호>`(앱이 원본을 읽음) 또는 `photos:text:<n>:data:<base64>`(폰에 없는 사진 — 화면이 받은 그림, 8MB까지)를 보내면, 앱이 폰 안에서 글을 읽어 `photos:textdone:{"n","ok","text","error"}`로 답한다(`none`·`busy`·`big`·`failed`). 상태의 `"text":true`가 이 다리를 아는 표시다.
+- 글자 인식은 찾는 말 만들기에 이미 묶인 ML Kit 한국어 모델을 그대로 쓴다(새 라이브러리·모델·권한 없음, 네트워크 안 씀). 긴 변 3200까지만 풀어 읽는다. 사람이 누를 때 한 장만 읽고, 사진·글은 저장·전송·로그하지 않는다.
+- 규칙 `PhotoTextRules`(JVM 시험 `PhotoTextTest`), 읽기 `PhotoText`(github 판만, 플레이 판은 빈 판).
 
 ## 폰 사진 찾는 말 만들기 (0.5.36, PHOTO-찾는말 ④)
 

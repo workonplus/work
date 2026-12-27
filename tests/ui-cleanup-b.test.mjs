@@ -43,7 +43,8 @@ test('⑤ 공용 formatSeoulTime은 시·분을 받으면 초 없이 24시간 �
 });
 
 // '오전'·'오후' 글자를 쓰는 곳은 글 속 시각을 읽는 해석기·흔한 낱말 목록·반나절 표시뿐이다(시각 표기 아님).
-const MERIDIEM_OK = new Set(['meeting-when.js', 'weekly-hwpx/schedule.mjs', 'library-file-name.mjs', 'weekly-exec-requests.js', 'collection-status.js', 'meeting-time.js', 'calendar-create-slot.js']);
+const MERIDIEM_OK = new Set(['meeting-when.js', 'when-in-text.mjs', 'weekly-hwpx/schedule.mjs', 'library-file-name.mjs', 'weekly-exec-requests.js', 'collection-status.js', 'meeting-time.js', 'calendar-create-slot.js',
+  'mind-model.mjs' /* MIND-TAB 휴식 돌아보기의 '때' 막대(오전·오후·저녁·밤 — 반나절 갈래 이름, 시각 표기 아님) */]);
 test('⑤ 오전/오후 글자를 새로 화면 시각에 붙이지 않는다', () => {
   const found = scripts.filter(f => /['"`]오[전후]|오[전후]['"`]/.test(code(read(f)))).filter(f => !MERIDIEM_OK.has(f));
   assert.deepEqual(found, []);
@@ -76,7 +77,7 @@ test('① 화면 큰 제목은 공용 .screen-title(폰 머리줄·PC 위쪽 줄
   assert.match(read('suborganizations.js'), /class="so-team-title screen-title">조직 관리</);
   assert.match(read('telegram-feed.js'), /feed-head-title screen-title" aria-hidden="true">텔레그램 소식</);
   assert.match(read('basket.js'), /const basketTitle=root\.querySelector\('\.basket-head > h2'\);basketTitle\.classList\.add\('a11y-only'\);/);
-  assert.match(read('topbar-actions.js'), /tasks:'할 일',diary:'하루 기록'/);
+  assert.match(read('topbar-actions.js'), /tasks:'할 일',diary:'일기'/);
 });
 
 test('② 고르지 않은 칩은 칠하지 않고, 글자 링크는 점선 밑줄을 쓰지 않는다', () => {

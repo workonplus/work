@@ -3,6 +3,7 @@
 // 로그인한 사람·작업공간이 바뀌면 목록을 버리고 새로 읽는다. 원문이 아직 있는지(노트 밖 종류)는 처음 한 번 id만 읽어 둔다(memoExists).
 import {readMemos, addMemo, updateMemo, deleteMemo, existingTargets} from './memo-data.js';
 import {memoKey, MEMO_OPEN, titleCopy} from './memo-model.mjs';
+import {moveTies} from './link-ties.js';
 
 const rt = () => window.KPTURuntime;
 const scopeNow = () => { const c = rt()?.context?.read?.(); return c?.workspace?.id ? `${c.user?.id || ''}:${c.workspace.id}` : ''; };
@@ -67,9 +68,12 @@ export async function leaveMemo(target, body, {quote = null, kind = null} = {}) 
   emit();
   return saved;
 }
-export async function editMemo(id, body) {
+// 그사이 바뀐 메모를 보기로 했을 때: 서버에서 읽은 줄을 목록에 넣는다.
+export function takeMemo(row) { const x = own(); x.memos = x.memos.map(m => (m.id === row?.id ? {...m, ...row} : m)); emit(); }
+// base = 고치기를 시작할 때의 메모(목록이 뒤에서 새로 와도 이것과 견준다).
+export async function editMemo(id, body, base) {
   const x = own();
-  const saved = await updateMemo(id, body, rt());
+  const saved = await updateMemo(id, body, base, rt());
   if (s !== x) return saved;
   x.memos = x.memos.map(m => (m.id === id ? {...m, ...saved} : m));
   emit();
@@ -86,6 +90,9 @@ export async function removeMemo(id) {
   return was;
 }
 export async function restoreMemo(was) {
-  return leaveMemo({type: was.target_type, id: was.target_id, title: was.target_title}, was.body, {quote: was.quote || null, kind: was.kind || null});
+  const saved = await leaveMemo({type: was.target_type, id: was.target_id, title: was.target_title}, was.body, {quote: was.quote || null, kind: was.kind || null});
+  // LINK(요청 4325): 되살린 메모는 새 id — 이은 연결을 옮긴다. 못 옮겨도 메모는 그대로.
+  await moveTies('memo', was.id, saved?.id).catch(() => {});
+  return saved;
 }
 export function resetMemos() { s = fresh(scopeNow()); emit(); }

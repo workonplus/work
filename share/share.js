@@ -96,6 +96,7 @@ function show(nodes, title) {
 
 async function start() {
   document.body.classList.remove('is-html');
+  document.body.classList.remove('is-board');
   const ask = askFor(location.hash, location.search);
   if (!ask) { show(renderClosed()); return; }
   let page, media = null;
@@ -110,6 +111,16 @@ async function start() {
     if (data.page.kind === 'html') {
       if (typeof data.page.html !== 'string' || !data.page.html) throw new Error('closed');
       showHtml(data.page.html, data.page.title);
+      return;
+    }
+    // 보드 링크 공유: 보드 공유본은 따로 그린다(./board.js — 캔버스 한 장, 글자는 fillText·textContent만).
+    if (data.page.kind === 'board') {
+      const b = data.board;
+      if (!b || !Array.isArray(b.boxes) || !Array.isArray(b.lines)) throw new Error('closed');
+      const view = await import('./board.js').catch(() => null);
+      clearTimeout(timer);
+      if (!view) { show(renderFailed()); return; }
+      view.showBoard(main, b);
       return;
     }
     if (!Array.isArray(data.page.blocks)) throw new Error('closed');

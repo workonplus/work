@@ -82,6 +82,7 @@ test('PC: 손잡이 끌어 잇기 → 카드 옮기면 선이 따라옴 → 메�
   await page.mouse.move(to.x - 40, to.y, { steps: 5 }); await page.mouse.up();
   await expect(lines(page)).toHaveCount(1);
   await expect.poll(() => linkCalls.some(c => c.method === 'POST')).toBe(true);
+  await expect(page.locator('[data-nb-line].nb-pending')).toHaveCount(0); // 서버가 받은 것(위)과 화면이 답을 받은 것은 다른 때 — 저장 중인 선은 눌러도 메뉴가 없다(#4975)
   const post = linkCalls.find(c => c.method === 'POST');
   expect(post.body).toEqual({ workspace_id: expect.any(String), board_id: BID, from_note: 'n1', to_note: 'n2', from_text: null, to_text: null, from_side: 'right', to_side: 'left', shape: 'line', dash: 'solid', ends: 'end', label: null, bend_x: null, bend_y: null });
   await expect(page.locator('[data-note-detail]')).toBeHidden(); // 선 긋기는 노트 열기가 아니다

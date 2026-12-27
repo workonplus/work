@@ -1,3 +1,4 @@
+import {finalPolicies} from './helpers/final-policies.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readdirSync, readFileSync} from 'node:fs';
@@ -53,6 +54,9 @@ const REVIEWED = {
   // ORN1 조직 폴더 번호(20261217150000): 그 작업공간 주인만(p_workspace 주인 확인 뒤), 그 작업공간 조직 행만 번호를 매기고 그 작업공간 폴더·노트만 고친다.
   // 다른 작업공간 조직 id를 보내도 live(같은 작업공간)에 없어 무시된다. 조직 이름은 그 작업공간 폴더 이름에만 쓰고, 돌려주는 값은 숫자뿐.
   'public.app_org_numbers_apply': /not private\.app_is_workspace_owner\(p_workspace\)[\s\S]*where s\.workspace_id = p_workspace and s\.deleted_at is null[\s\S]*where f\.workspace_id = p_workspace and s\.workspace_id = p_workspace[\s\S]*'folders_renamed', v_folders/i,
+  // NOTE-기록넣기 DB ①(note_embed_read, 요청 #4980): 넣은 기록이 내 휴지통에 있는지와 그 제목(조직 이름 · 한 줄)만 답한다. authenticated만 실행.
+  // 작업공간은 서버가 정한다(부른 사람이 주인인 작업공간). 남의 조직 기록은 없는 것과 같은 답(null)이다.
+  'private.app_embed_hidden': /from public\.app_suborganization_updates u join public\.app_suborganizations o on o\.id = u\.organization_id\s+where u\.id = p_id and \(u\.deleted_at is not null or o\.deleted_at is not null\)\s+and o\.workspace_id = any \(array\(select private\.app_my_owner_workspaces\(\)\)\)/i,
   'private.app_report_area_by_name': /from public\.app_suborganizations so[\s\S]*l\.workspace_id = p_ws[\s\S]*m\.workspace_id = p_ws[\s\S]*where so\.workspace_id = p_ws/i,
 };
 
@@ -81,13 +85,10 @@ test('조직 이름을 돌려주는 DEFINER 함수는 anon·PUBLIC에 실행 권
 });
 
 test('app_suborganizations 정책: 허용(permissive) 정책은 작업공간 주인 확인 하나뿐', () => {
-  const policies = new Map();
-  for (const [, sql] of migrations) {
-    for (const m of sql.matchAll(/create\s+policy\s+"?([\w-]+)"?\s+on\s+public\.app_suborganizations\b([^;]*);/gi)) policies.set(m[1], m[2]);
-    for (const m of sql.matchAll(/drop\s+policy\s+(?:if\s+exists\s+)?"?([\w-]+)"?\s+on\s+public\.app_suborganizations\b/gi)) policies.delete(m[1]);
-  }
-  const permissive = [...policies].filter(([, def]) => !/as\s+restrictive/i.test(def));
-  assert.deepEqual(permissive.map(([name]) => name), ['task12a_owner_all']);
-  assert.match(permissive[0][1], /to\s+authenticated/i);
-  assert.match(permissive[0][1], /private\.app_is_workspace_owner\s*\(\s*workspace_id\s*\)/i);
+  const permissive = [...finalPolicies().values()].filter(p => p.table === 'app_suborganizations' && p.kind === 'permissive');
+  assert.deepEqual(permissive.map(p => p.name), ['task12a_owner_all']);
+  assert.equal(permissive[0].roles, 'authenticated');
+  // 읽기(USING)는 2026-12-20부터 '질의마다 한 번 묻기'(내가 owner인 작업공간들), 쓰기(WITH CHECK)는 쓰는 줄마다 주인 확인.
+  assert.equal(permissive[0].using, 'workspace_id = any (array(select private.app_my_owner_workspaces()))');
+  assert.equal(permissive[0].check, 'private.app_is_workspace_owner(workspace_id)');
 });

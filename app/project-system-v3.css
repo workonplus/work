@@ -58,33 +58,8 @@
 .ps3-page-child{padding-left:var(--kptu-space-4)}
 .ps3-comment-form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;margin-top:var(--kptu-space-2)}
 .ps3-comment-form input{margin:0}
-.ps3-content-section{border-top:1px solid var(--kptu-border);padding:10px 0}
-.ps3-content-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
-.ps3-content-heading h4,.ps3-content-heading h5{margin:0;font-size:12px}
-.ps3-content-heading h5{font-size:11px}
-.ps3-content-heading small{display:block;color:var(--kptu-muted);font-size:9px}
-.ps3-content-actions{display:flex;align-items:center;gap:4px;flex-wrap:wrap;justify-content:flex-end}
-.ps3-content-actions .mini{padding:3px 6px;min-height:26px}
 /* UI-저장자리: 저장 중·오류 글은 버튼 줄 왼쪽, [취소][저장]은 오른쪽(글이 비어도 버튼은 오른쪽 끝). */
-.ps3-content-actions>[role="status"]{margin-right:auto}
-.ps3-content-block{padding:8px 0 8px 12px;border-top:1px solid var(--kptu-border)}
-.ps3-content-body{font-size:11px;line-height:1.55;white-space:normal;overflow-wrap:anywhere}
-.ps3-content-body p{margin:5px 0;white-space:pre-wrap}
-.ps3-content-body ul{margin:5px 0;padding-left:18px}
-.ps3-content-body li{margin:3px 0}
-.ps3-content-body dl{margin:5px 0}
-.ps3-content-body dl div{display:flex;gap:9px;padding:3px 0}
-.ps3-content-body dt{font-weight:700;min-width:74px}
-.ps3-content-body dd{margin:0;white-space:pre-wrap}
-.ps3-content-table-wrap{overflow:auto;max-width:100%}
-.ps3-content-table-wrap table{border-collapse:collapse;width:100%;font-size:10px}
-.ps3-content-table-wrap th,.ps3-content-table-wrap td{border-bottom:1px solid var(--kptu-border);padding:5px;text-align:left;vertical-align:top;white-space:pre-wrap}
-.ps3-content-editor{display:grid;gap:8px;margin-top:7px}
 .ps3-new-form{border:1px solid var(--kptu-border);border-radius:var(--kptu-radius-md);padding:10px;background:var(--kptu-surface-subtle);margin:9px 0}
-.ps3-content-editor label{display:grid;gap:3px;font-size:10px}
-.ps3-content-editor input,.ps3-content-editor textarea{width:100%;margin:0}
-.ps3-content-fields{display:grid;gap:6px}
-.ps3-content-field-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:5px}
 .ps3-save-state{font-size:10px;color:var(--kptu-muted)}
 .ps3-public [data-ps3-public-status]{display:inline-block;margin-left:5px;border-radius:var(--kptu-radius-tag);padding:2px 7px;background:var(--kptu-info-soft);color:var(--kptu-info);font-size:10px;vertical-align:middle}
 .ps3-public-summary-edit{display:flex;align-items:flex-end;gap:8px;margin:8px 0}

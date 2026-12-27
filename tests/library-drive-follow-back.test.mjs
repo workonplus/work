@@ -1,8 +1,11 @@
 // S69-52 ①: 드라이브에서 바꾼 것을 자료실이 따라가기(library-mirror.mjs decideFolder). S70-76: 점검 창([드라이브와 맞는지 보기])은 지웠고
 // 그 시험(어긋남 찾기·맞추기·되돌리기)도 함께 지웠다. 이 파일은 늘 같게(auto)의 양쪽 판단만 본다. 가짜 드라이브·가짜 DB, 값은 모두 가짜.
-import test from 'node:test';
+import nodeTest from 'node:test';
 import assert from 'node:assert/strict';
-import { DriveFail, FOLDER_MIME, MIRROR_MARK, SYNC_HOLD, SYNC_NAME, SYNC_PARENT, decideFolder, mirrorLibrary, nameSig } from '../supabase/functions/_shared/library-mirror.mjs';
+import { DriveFail, FOLDER_MIME, MIRROR_MARK, SYNC_HOLD, SYNC_NAME, SYNC_PARENT, decideFolder, mirrorLibrary as realMirror, nameSig } from '../supabase/functions/_shared/library-mirror.mjs';
+import { twoPaths } from './helpers/mirror-two-paths.mjs';
+// 요청 #4954 07: 모든 판을 옛 길·새 길 둘 다로.
+const { test, mirrorLibrary } = twoPaths(nodeTest, realMirror);
 
 const LIB = 'libraryFolder0001';
 let seq = 0;

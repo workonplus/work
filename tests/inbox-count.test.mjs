@@ -19,7 +19,7 @@ test('update count: unclassified only (classified and 보류 are not counted)', 
 
 // FORGETWORK(2026-12-14 사용자 결정, 요청 4411): 업무 쪽 잊지 말기 제안(챙길 것 후보·소식)은 세지 않는다 — 후보 표를 읽지도 않는다.
 test('readForgetCount: 미분류 업데이트 + 가족 제안만 센다(후보 표는 읽지 않음), 읽기 실패는 null', async () => {
-  assert.equal(count.forgetOpenCount({updates: count.unsortedUpdates([note(1)], [])}), 1);
+  assert.equal(count.forgetOpenCount({updates: count.unsortedUpdateStamps([note(1)], [])}), 1);
   const calls = [];
   const rtWith = api => ({context: {read: () => ({user: {id: 'u'}, workspace: {id: 'w'}})}, session: {ensure: async () => true, read: () => ({access_token: 't'}), epoch: () => 1}, api: async (path, opts) => { calls.push(path); return api(path, opts); }});
   const ok = rtWith(async path => path.includes('app_todo_candidates') ? [cand(1), cand(2)] : []);
@@ -48,7 +48,7 @@ test('PERF 요청 합치기(S48-59): 홈 요약은 들어올 때 숫자 재료 �
   const src = readFileSync(new URL('../app/home-summary.js', import.meta.url), 'utf8');
   const enter = src.slice(src.indexOf('enter() {'), src.indexOf('refresh,', src.indexOf('enter() {')));
   assert.ok(enter.indexOf('readInboxParts(rt)') > 0 && enter.indexOf('readInboxParts(rt)') < enter.indexOf('listTasks'), enter);
-  assert.match(enter, /refresh\(\{parts\}\)/); // LEDGER-화면에서빼기: 내일 약속(원장) 읽기 없음
+  assert.match(enter, /refresh\(\{parts, tasks:/); // LEDGER-화면에서빼기: 내일 약속(원장) 읽기 없음
   const journal = readFileSync(new URL('../app/journal.js', import.meta.url), 'utf8');
   const jEnter = journal.slice(journal.indexOf('function enter(detail'));
   assert.ok(jEnter.indexOf('homeTop?.enter()') < jEnter.indexOf('loadWeek('), '홈 요약 enter가 loadWeek보다 먼저(같은 주소 읽기가 함께 나가 한 번으로 합쳐짐)');

@@ -53,10 +53,11 @@ test('한 묶음은 시각 순, 줄 글은 내일/오늘 시각 제목', () => {
   assert.equal(model.upcomingLine(items[0], NOW).body, '할 일 · 가상 정리');
 });
 test('홈 숫자는 같은 함수 한 곳(forgetOpenCount)에 다가오는 것을 더한다', () => {
-  assert.equal(count.forgetOpenCount({updates: 2, upcoming: 3}), 5);
-  assert.equal(count.forgetOpenCount({updates: 2, upcoming: null}), 2);
-  assert.equal(count.forgetOpenCount({updates: null, upcoming: 3}), null);
-  assert.match(read('app/home-summary.js'), /readUpcomingCount/);
+  const up = n => Array.from({length: n}, (_, i) => ({kind: 'event', id: 'e' + i, day: '2026-12-16'}));
+  assert.equal(count.forgetOpenCount({updates: ['', ''], upcoming: up(3)}), 5);
+  assert.equal(count.forgetOpenCount({updates: ['', ''], upcoming: null}), 2);
+  assert.equal(count.forgetOpenCount({updates: null, upcoming: up(3)}), null);
+  assert.match(read('app/home-summary.js'), /readUpcomingItems/);
   assert.match(read('app/forget-list.js'), /upcoming: upcoming\.loaded/);
 });
 test('표시 상태는 서버 화면 기억 upcoming_done 한 칸(일정 id 해시 8자·날짜, 제목·id 원문 없음) — 기기 저장·AI 호출 없음', () => {

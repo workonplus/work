@@ -18,7 +18,10 @@ async function hangingPhone(page) {
     if (ctl.hang && u.pathname.endsWith('/page')) { state.phoneReads.push(u.pathname.replace(/^.*__phone\//, '') + u.search); return; }
     return r.fallback();
   });
-  await page.clock.install();
+  // 시계는 홈 흉내의 고정 시각에서 이어 간다. 시각 없이 걸면 실제 오늘이 되어 흉내 로그인(만료 시각 고정)이 늘 만료로 보이고,
+  // 로그인 잇기 → 기능 목록 다시 읽기가 끝없이 되풀이돼(26초 당기는 사이 수백 번) 이 시험이 30초 한도를 넘나들었다.
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.install({ time: now });
   return { ctl, state };
 }
 const foot = page => page.locator('#photosRoot [data-photos-foot]');

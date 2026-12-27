@@ -17,13 +17,32 @@ export const OUTSIDE = 'out';
 // 폴더에 안 든 노트 묶음 이름(10/28 17:45 ④: '폴더 밖' → '폴더 없음', 나무 맨 아래).
 export const OUTSIDE_NAME = '폴더 없음';
 
+// NFT1(요청 4855번): 폴더 목록 하나에 찾기표 하나(id → 폴더, 맨 위 폴더 이름 → id, 위 폴더 → 형제 차례). 노트 1,500개마다 폴더 100개를 훑던 것을 없앤다.
+// 폴더 목록은 바뀌면 새 배열이다(제자리에 더한 것은 길이로 알아본다).
+const folderIndexes = new WeakMap();
+function indexOf(folders) {
+  let x = folderIndexes.get(folders);
+  if (!x || x.size !== folders.length) { x = {size: folders.length, byId: new Map(folders.map(f => [f.id, f])), tops: null, kids: new Map()}; folderIndexes.set(folders, x); }
+  return x;
+}
+const folderOfId = (folders, id) => indexOf(folders).byId.get(id);
+function topByName(folders, name) {
+  const x = indexOf(folders);
+  if (!x.tops) { x.tops = new Map(); for (const f of folders.filter(f => !f.parent_id).sort((a, b) => (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0))) if (!x.tops.has(f.name)) x.tops.set(f.name, f.id); }
+  return x.tops.get(name) ?? null;
+}
+function siblingsIn(folders, parentId) {
+  const x = indexOf(folders), key = parentId || null;
+  if (!x.kids.has(key)) x.kids.set(key, folderSiblings(folders, {free: true, parentId: key}));
+  return x.kids.get(key);
+}
 // 노트 → 폴더 id(없으면 null = 폴더 밖). folder_id가 적혀 있으면 그것만 본다(그 폴더가 없으면 폴더 밖).
 export function noteFolderId(note, folders) {
   const meta = plain(note?.metadata) ? note.metadata : {};
-  if (meta.folder_id !== undefined && meta.folder_id !== null) return isFolderId(meta.folder_id) && folders.some(f => f.id === meta.folder_id) ? meta.folder_id : null;
+  if (meta.folder_id !== undefined && meta.folder_id !== null) return isFolderId(meta.folder_id) && folderOfId(folders, meta.folder_id) ? meta.folder_id : null;
   const name = typeof meta.folder === 'string' ? meta.folder : '';
   if (!name) return null;
-  return folders.filter(f => !f.parent_id && f.name === name).sort((a, b) => (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0))[0]?.id ?? null;
+  return topByName(folders, name);
 }
 
 // 표가 아직 없을 때(DB 적용 전): 노트에 적힌 이름으로 맨 위 폴더만 읽기 전용으로 만든다(id는 'name:<이름>').
@@ -47,7 +66,7 @@ export function autoNoteTitle(text) {
 export function noteLineTitle(note) {
   const own = String(note?.title || '').trim();
   const ai = plain(note?.metadata) && typeof note.metadata.ai_title === 'string' ? note.metadata.ai_title.trim() : '';
-  if (own && (own !== autoNoteTitle(note?.raw_text) || !ai)) return own;
+  if (own && (!ai || own !== autoNoteTitle(note?.raw_text))) return own;
   if (ai) return ai;
   const first = String(note?.raw_text || '').split('\n').map(l => plainInline(l.replace(/^\s{0,3}(#{1,6}\s+|[-*+]\s+(\[[ xX]\]\s+)?|\d+[.)]\s+|>\s?)/, ''))).find(Boolean) || '';
   if (first) return first;
@@ -63,7 +82,7 @@ export function placeNotes(notes, folders, folderOf) {
   for (const f of folders) byFolder.set(f.id, []);
   for (const n of notes) { const id = folderOf(n); (byFolder.get(id) || byFolder.get(null)).push(n); }
   const total = new Map();
-  const count = id => { if (total.has(id)) return total.get(id); total.set(id, 0); let c = (byFolder.get(id) || []).length; for (const k of folderSiblings(folders, {free: true, parentId: id})) c += count(k.id); total.set(id, c); return c; };
+  const count = id => { if (total.has(id)) return total.get(id); total.set(id, 0); let c = (byFolder.get(id) || []).length; for (const k of siblingsIn(folders, id)) c += count(k.id); total.set(id, c); return c; };
   for (const f of folders) count(f.id);
   return {byFolder, total};
 }
@@ -91,15 +110,15 @@ export function treeRows({folders, notes, folderOf, root = null, isOpen = () => 
   const {byFolder, total} = placeNotes(notes, folders, folderOf);
   const hits = matches ? new Map() : null;
   if (matches) {
-    const up = id => { for (let cur = id, guard = 0; cur && guard < 200; guard++) { hits.set(cur, (hits.get(cur) || 0) + 1); cur = folders.find(f => f.id === cur)?.parent_id || null; } };
+    const up = id => { for (let cur = id, guard = 0; cur && guard < 200; guard++) { hits.set(cur, (hits.get(cur) || 0) + 1); cur = folderOfId(folders, cur)?.parent_id || null; } };
     for (const n of notes) if (matches(n)) up(folderOf(n));
   }
   const rows = [];
   const walk = (parent, depth) => {
-    for (const f of folderSiblings(folders, {free: true, parentId: parent})) {
+    for (const f of siblingsIn(folders, parent)) {
       if (hits && !hits.has(f.id)) continue;
       const open = hits ? true : isOpen(f.id);
-      const hasChildren = folderSiblings(folders, {free: true, parentId: f.id}).length > 0;
+      const hasChildren = siblingsIn(folders, f.id).length > 0;
       rows.push({type: 'folder', id: f.id, name: f.name, depth, indent: folderIndent(depth), count: total.get(f.id) || 0, color: colorOf(f), open, hasChildren, hasContent: hasChildren || (total.get(f.id) || 0) > 0, parent});
       if (open) walk(f.id, depth + 1);
       if (open && emptyRows && !foldersOnly && !hasChildren && !(total.get(f.id) || 0)) rows.push({type: 'empty', id: f.id, depth: depth + 1, indent: folderIndent(depth + 1), parent: f.id});
@@ -131,7 +150,7 @@ export function folderContents({folders, notes, folderOf, at = null, matches = n
     // 찾는 중이면 폴더와 상관없이 맞는 노트 전부(줄마다 폴더 경로).
     return sort(notes.filter(matches)).map(n => ({type: 'note', id: n.id, note: n, depth: 0, indent: 0, path: folderPath(folders, folderOf(n)).map(f => f.name).join(' › ')}));
   }
-  const rows = folderSiblings(folders, {free: true, parentId: at}).map(f => ({type: 'folder', id: f.id, name: f.name, depth: 0, indent: 0, count: total.get(f.id) || 0, color: colorOf(f), open: false}));
+  const rows = siblingsIn(folders, at).map(f => ({type: 'folder', id: f.id, name: f.name, depth: 0, indent: 0, count: total.get(f.id) || 0, color: colorOf(f), open: false}));
   for (const n of sort(byFolder.get(at) || [])) rows.push({type: 'note', id: n.id, note: n, depth: 0, indent: 0});
   return rows;
 }
@@ -144,7 +163,7 @@ export function paneRows({folders, notes, folderOf, at = null, matches = null, p
   if (matches) return folderContents({folders, notes, folderOf, at, matches, sort});
   const {byFolder, total} = placeNotes(notes, folders, folderOf);
   const noteRows = list => { const rows = []; for (const n of sort(list)) noteRowsOf(n, 0, undefined, subs, rows, d => d); for (const r of rows) if (r.parent === undefined) delete r.parent; return rows; };
-  const folderRows = parent => folderSiblings(folders, {free: true, parentId: parent}).map(f => ({type: 'folder', id: f.id, name: f.name, depth: 0, indent: 0, count: total.get(f.id) || 0, color: colorOf(f), open: false}));
+  const folderRows = parent => siblingsIn(folders, parent).map(f => ({type: 'folder', id: f.id, name: f.name, depth: 0, indent: 0, count: total.get(f.id) || 0, color: colorOf(f), open: false}));
   const inFolder = at && at !== OUTSIDE && folders.some(f => f.id === at) ? at : null;
   // S69-38 UI-탐색기나무누르기: PC·폴드 오른쪽 칸도 그 폴더 바로 안 하위 폴더 줄(누르면 들어감) → 그 폴더 노트. 맨 위·'폴더 없음'은 노트만.
   if (!phone) return inFolder ? [...folderRows(inFolder), ...noteRows(byFolder.get(inFolder) || [])] : noteRows(byFolder.get(inFolder) || []);
@@ -161,7 +180,7 @@ export function paneHead({folders, notes, folderOf, at = null}) {
 // 위치 줄: 맨 위부터 그 폴더까지(돌고 도는 값이 섞여도 200번에서 멈춤).
 export function folderPath(folders, id) {
   const out = [], seen = new Set();
-  for (let f = folders.find(x => x.id === id); f && !seen.has(f.id) && out.length < 200; f = f.parent_id ? folders.find(x => x.id === f.parent_id) : null) { seen.add(f.id); out.unshift(f); }
+  for (let f = folderOfId(folders, id); f && !seen.has(f.id) && out.length < 200; f = f.parent_id ? folderOfId(folders, f.parent_id) : null) { seen.add(f.id); out.unshift(f); }
   return out;
 }
 // 폴더를 옮길 수 있나: 자기·자기 아래로는 안 됨(DB 트리거가 다시 지킴), 합친 깊이가 한도 안.
@@ -188,9 +207,10 @@ export const RECENT_NAME = '최근';
 export const RECENT_COUNT = 5;
 const changedAt = n => { const t = Date.parse(n?.updated_at || n?.created_at || ''); return Number.isNaN(t) ? -Infinity : t; };
 export function recentNotes(notes, count = RECENT_COUNT) {
-  return [...(notes || [])].sort((a, b) => changedAt(b) - changedAt(a) || String(a?.id || '').localeCompare(String(b?.id || ''))).slice(0, Math.max(0, count));
+  const at = new Map((notes || []).map(n => [n, changedAt(n)])); // 날짜 글은 노트마다 한 번만 읽는다(견줄 때마다 아님)
+  return [...(notes || [])].sort((a, b) => at.get(b) - at.get(a) || String(a?.id || '').localeCompare(String(b?.id || ''))).slice(0, Math.max(0, count));
 }
 // 줄로: 오른쪽에 작은 폴더 이름(폴더에 안 든 노트는 비움).
 export function recentRows({folders, notes, folderOf, count = RECENT_COUNT}) {
-  return recentNotes(notes, count).map(n => { const f = folders.find(x => x.id === folderOf(n)); return {type: 'note', id: n.id, note: n, depth: 0, indent: 0, path: f ? f.name : '', fc: f ? colorOf(f) : null, recent: true}; });
+  return recentNotes(notes, count).map(n => { const f = folderOfId(folders, folderOf(n)); return {type: 'note', id: n.id, note: n, depth: 0, indent: 0, path: f ? f.name : '', fc: f ? colorOf(f) : null, recent: true}; });
 }

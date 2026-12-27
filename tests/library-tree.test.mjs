@@ -262,3 +262,19 @@ test('폴더 추천 S68-16: 제목 정리·폴더 이름 포함·같은 회차 �
   // 낱말 하나만 겹치면(회차 낱말 아님) 따라가지 않는다.
   assert.equal(m.folderSuggestions([doc('o2','q',{title:'철도공사 체육대회'})],{docs:[doc('i3','q',{title:'한국 철도공사'})],items:[{document_id:'i3',folder_id:'g'}],folders}).size,0);
 });
+
+// 앱 점검 07(이슈 #4488): lazy=true면 접힌 묶음의 속을 만들지 않고 data-lu-unfilled 표시만 둔다. only=키는 그 묶음 속만 돌려준다(펼치기 직전 채우기).
+test('treeHtml lazy: 접힌 묶음은 속 없이 표시만, 열린 묶음은 그대로, only는 그 묶음 속만(통째 그리기와 같은 줄)',()=>{
+  const docs=[doc('x1','a'),doc('x2','a'),doc('y1','b')];
+  const out=m.buildTree(base({docs}));
+  const esc=s=>String(s);
+  const opts={isOpen:k=>k===out[1]?.key,showAll:()=>false,fileHtml:d=>`<article data-id="${d.id}"></article>`,esc,kindKey:k=>k};
+  const full=m.treeHtml(out,opts),lazy=m.treeHtml(out,{...opts,lazy:true});
+  assert.equal((full.match(/<article/g)||[]).length,3,'lazy가 아니면 접힌 속도 그대로 만든다(옛 동작)');
+  assert.doesNotMatch(full,/data-lu-unfilled/);
+  const closed=out.filter(n=>n.key!==out[1]?.key),openFiles=out[1]?out[1].files.length:0;
+  assert.equal((lazy.match(/<article/g)||[]).length,openFiles,'접힌 묶음의 줄은 만들지 않는다');
+  assert.equal((lazy.match(/data-lu-unfilled/g)||[]).length,closed.length,'접힌 묶음마다 표시 하나');
+  for(const n of out){const body=m.treeHtml(out,{...opts,lazy:true,only:n.key});assert.deepEqual((body.match(/data-id="[^"]+"/g)||[]).map(x=>x.slice(9,-1)),n.files.map(d=>d.id),`only=${n.key}: 그 묶음의 줄만`);assert.doesNotMatch(body,/<summary/)}
+  assert.equal(m.treeHtml(out,{...opts,lazy:true,only:'없는 키'}),'');
+});

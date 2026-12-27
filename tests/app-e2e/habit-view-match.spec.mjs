@@ -68,6 +68,7 @@ for (const [width, mobile] of [[412, true], [884, true], [1280, false]]) for (co
     await openHome(page, { repeatLine: true, beforeLoad: async () => { await srv.install(); await farSession(page); }, now: HV_NOW });
     await page.locator('#journalRoot [data-journal-repeat] [data-repeat-open]').click();
     await page.locator('[data-repeat-sheet] .hv-card').first().waitFor();
+    await page.addStyleTag({ content: '.hv .hv-notes{display:none}' }); // 근력 운동 그날 내용 줄(HV8, 2026-12-25 사용자 결정)은 시안 뒤에 더한 앱 전용 줄 — 빼고 잰다
     await page.waitForTimeout(300);
     const mockCtx = await browser.newContext({ ...opts, viewport: { width: width + 40, height: 1000 }, colorScheme: 'light' }), mp = await mockCtx.newPage();
     await mp.goto(MOCK);
@@ -78,6 +79,8 @@ for (const [width, mobile] of [[412, true], [884, true], [1280, false]]) for (co
     const one = async (name, anchors) => {
       // 사용자 결정(12/15)으로 앱에서 뺀 시안 머리 [+ 습관]은 시안 화면에서도 걷어 내고 잰다(건너뛰기만 하면 머리 줄 높이·빈칸 폭이 시안 쪽만 달라진다).
       if (name === 'cards') await mp.evaluate(() => document.querySelector('#sheet .sheet-head .row-act')?.remove());
+      // 근력 설정의 '무게·횟수는 적지 않아요'는 [운동 넣기](HV7, 2026-12-25 사용자 결정)로 바뀐 말 — 시안 쪽 글도 바꿔 놓고 잰다.
+      if (name === 'edit-gym') await mp.evaluate(() => { for (const el of document.querySelectorAll('#sheet *')) if (!el.children.length && el.textContent === '무게·횟수는 적지 않아요') el.textContent = '무게·횟수는 그날 내용의 [운동 넣기]에 적어요'; });
       const m = await mp.evaluate(collect, { root: '#sheet', anchor: anchors[0], mock: true });
       const a = await page.evaluate(collect, { root: '[data-repeat-sheet]', anchor: anchors[1], mock: false });
       expect(m.length, `${name}: 비교한 요소 수`).toBeGreaterThan(name === 'cards' ? 400 : name.startsWith('edit') ? 12 : 60); // 빈 비교로 통과하지 않게

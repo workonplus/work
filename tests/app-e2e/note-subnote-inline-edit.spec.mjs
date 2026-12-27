@@ -67,7 +67,7 @@ for(const [name,size] of [['PC 1280',{width:1280,height:800}],['폰 412',{width:
   expect(errors).toEqual([]);
  });
 
- test('편집 중 하위 노트 [열기] = 상위 글 저장 + 하위 노트 편집 상태, 뒤로 = 상위 노트 편집 상태',async({page})=>{
+ test('편집 중 하위 노트 [열기] = 상위 글 저장 + 하위 노트 편집 상태, 뒤로 = 하위 노트 읽기, 한 번 더 = 상위 노트 편집 상태',async({page})=>{
   const {errors,rows,patches}=await fixture(page);
   await startParentEdit(page);
   await body(page).locator('p',{hasText:'끝'}).click();
@@ -80,7 +80,10 @@ for(const [name,size] of [['PC 1280',{width:1280,height:800}],['폰 412',{width:
   await expect(page.locator('[data-note-title-input]')).toHaveValue('하위 시험 노트');
   await expect(body(page)).toBeVisible();
   await expect(body(page)).toContainText('하위 본문');
-  // 뒤로 → 상위 노트가 편집 상태
+  // 뒤로 한 번 = 하위 노트 읽기(수정 겹만 닫힘, 요청 4855번), 한 번 더 = 상위 노트가 편집 상태
+  await page.evaluate(()=>history.back());
+  await expect(page.locator('[data-note-edit-actions]')).toBeHidden();
+  await expect(page.locator('[data-note-detail] [data-basket-read-text]')).toContainText('하위 본문');
   await page.evaluate(()=>history.back());
   await expect(page.locator('[data-note-title-input]')).toHaveValue('상위 시험 노트');
   await expect(body(page)).toContainText('끝 추가');

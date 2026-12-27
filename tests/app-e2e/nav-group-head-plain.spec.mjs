@@ -18,7 +18,7 @@ test('PC 1280: 하위 줄을 고르면 묶음 이름은 다른 묶음 이름과 
   test.setTimeout(90000);
   await page.setViewportSize({width:1280,height:800});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
-  await openHome(page,{features:[],menuLayout:null});
+  await openHome(page,{features:['life'],menuLayout:null}); // OPS-생활주간운영자만(요청 4882번): 기준 머리 [생활]은 생활 키가 있는 계정에만 있다
   const nav=page.locator('#appView>.app-nav');
   const first=await navRows(page);
   await page.waitForTimeout(1500);

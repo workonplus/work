@@ -3,8 +3,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runPush, pickSlot, PushFailure, FUNCTION_BASE, SCHEDULE_SLOTS, SLOTS } from '../../scripts/ops/phone-push.mjs';
+import { withoutCheckoutRetry } from './helpers/checkout-retry.mjs';
 
-const workflow = readFileSync(new URL('../../.github/workflows/phone-push-schedule.yml', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+// 내려받기를 한 번 다시 받는 정해진 모양(checkout-retry.test.mjs)은 떼고 본다.
+const workflow = withoutCheckoutRetry(readFileSync(new URL('../../.github/workflows/phone-push-schedule.yml', import.meta.url), 'utf8').replace(/\r\n/g, '\n'));
 const script = readFileSync(new URL('../../scripts/ops/phone-push.mjs', import.meta.url), 'utf8');
 const reply = (status, body) => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const noSleep = async () => {};

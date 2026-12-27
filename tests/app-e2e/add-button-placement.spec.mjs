@@ -79,7 +79,7 @@ async function assertFloating(page,button){
   // Painted circle 36px; the ::after touch target is 44px and sits 12px above the tabs —
   // or, where the phone switch row sits on the tabs (UI-버튼작게 ③: 일정·할 일, 44px row), 12px above that row.
   // UI-보기탭드롭다운(11/10): 사업 보고 보기는 위 줄 고르기 상자라 아래 줄을 차지하지 않는다(자료실 묶기 알약은 LIB-위쪽한줄로 없앴다).
-  const dock=await control.evaluate(n=>{const sw=n.closest('.view-panel')?.querySelector(':scope > .schedule-switch');return sw&&sw.getClientRects().length?44:0;});
+  const dock=await control.evaluate(n=>{const sw=n.closest('.view-panel')?.querySelector(':scope > [data-menu-sub-tabs]');return sw&&sw.getClientRects().length?44:0;});
   expect(b.width).toBe(36);expect(b.height).toBe(36);const el=control;const t=await el.evaluate(n=>{const r=n.getBoundingClientRect(),p=getComputedStyle(n,'::after');return {w:parseFloat(p.width),h:parseFloat(p.height),bottom:r.top+parseFloat(p.top)+parseFloat(p.height)};});expect(t.w).toBe(44);expect(t.h).toBe(44);expect(Math.round(tabs.y-dock-t.bottom)).toBe(12);
 }
 // S48-6 UI-폰달력월보기 결정 6: 달력 [+]는 전환 줄(44px, 탭 바로 위) 안 오른쪽 끝 작은 단추 — 보이는 32px, 누르는 범위 44px이 전환 줄에 꼭 맞음.
@@ -170,7 +170,7 @@ for(const width of [390,1440]){
       page.on('request',request=>{if(new URL(request.url()).pathname.endsWith('/calendar-mobile-ui.js'))calendarUiRequests.push(request.url())});
       await openApp(page,'tasks',{entryView:'tasks'});
       // UI-할일입력: [할 일] adds through its always-visible input ([추가]), not a [+ 할 일] button.
-      await expect(page.locator('#newTaskBtn')).toHaveCount(0);await expect(page.locator('#tasksView .home-quick [data-quick-save]')).toHaveText('추가');
+      await expect(page.locator('#newTaskBtn')).toHaveCount(0);await expect(page.locator('#tasksView .home-quick [data-quick-save]')).toHaveCount(0);
       // S52-08 ①: 쉬는 틈 미리 받기(view-loader.js warm, modulepreload — 받기만, 실행 안 함)는 달력 사슬에 calendar-mobile-ui.js를 담는다.
       // 그래서 "할 일 화면이 달력 화면 프로그램을 띄우지 않는다"는 실행 여부(준비 표시·달력 불러옴)로 보고, 요청은 미리 받기 밖의 것만 센다.
       const calendarUiRan=()=>page.evaluate(()=>({ready:window.__KPTU_CALENDAR_MOBILE_UI_READY__!==undefined,loaded:!!window.KPTUViewLoader?.isLoaded?.('calendar')}));
@@ -183,7 +183,7 @@ for(const width of [390,1440]){
       await page.reload();
       await expect(page.locator('#appView')).toHaveClass(/kptu-ui-ready/,{timeout:15000});
       await expect(page.locator('#tasksView')).toBeVisible();
-      await expect(page.locator('#tasksView .home-quick [data-quick-save]')).toHaveText('추가');
+      await expect(page.locator('#tasksView .home-quick [data-quick-save]')).toHaveCount(0);
       expect(await calendarUiRan()).toEqual({ready:false,loaded:false});
       expect(await notWarm()).toEqual([]);
     });
@@ -191,7 +191,7 @@ for(const width of [390,1440]){
       await openApp(page,'tasks');
       await expect(page.locator('#newTaskBtn')).toHaveCount(0);
       await expect(page.locator('#tasksView .home-quick [data-quick-input]')).toBeVisible();
-      await expect(page.locator('#tasksView .home-quick [data-quick-save]')).toHaveText('추가');
+      await expect(page.locator('#tasksView .home-quick [data-quick-save]')).toHaveCount(0);
       await page.waitForFunction(()=>window.KPTUGoogleTasks?.openEditor);await page.evaluate(()=>window.KPTUGoogleTasks.openEditor());
       await expect(page.locator('#gtTaskModal')).toBeVisible();
     });

@@ -4,6 +4,7 @@ import {dayKey,ranges} from './home-read-model.js';
 import {createAnchoredMenu} from './anchored-menu.js';
 import {swatchHtml,swatchColor} from './color-swatch.mjs';
 import {DEFAULT_GOOGLE} from './event-color.mjs';
+import {COPY_NAME,readCalendarCopy} from './calendar-copy.mjs';
 import {syncEventMilestones} from './event-milestone-sync.js';
 let cpState=null,cpEvents=[],cpSavePromise=null,cpSaveQueued=false,cpOwner=null;
 // 메모리 캐시: status는 연결 상태일 때만 5분, 범위별 events는 5분 동안 먼저 보여주고 항상 뒤에서 다시 읽는다.
@@ -15,9 +16,9 @@ let cpStatusAt=0,cpEventSeq=0,cpCacheGen=0,cpShownKey='',cpShownAt=0;
 // What the screen shows: the time span its events cover, whether they came from this device's copy, when they were last confirmed,
 // and the freshness line state (data-freshness.js). cpAnswered: the status read answered at least once for this owner.
 let cpCover=null,cpFromCopy=false,cpCheckedAt=0,cpFresh='',cpAnswered=false;
-const CP_COPY_NAME='calendar-events-v1',CP_COPY_RANGES=8,CP_COPY_MAX=1500000;
-const cpCacheKey=owner=>{const p=window.KPTURuntime?.ownerCache?.prefix;return p&&owner?`${p}${CP_COPY_NAME}:${owner}`:''};
-function cpCopyRead(owner){const k=cpCacheKey(owner);if(!k)return null;try{const v=JSON.parse(localStorage.getItem(k)||'null');return v&&v.version===1&&v.owner===owner&&v.status?.connected&&v.ranges&&typeof v.ranges==='object'?v:null}catch{return null}}
+const CP_COPY_RANGES=8,CP_COPY_MAX=1500000;
+const cpCacheKey=owner=>{const p=window.KPTURuntime?.ownerCache?.prefix;return p&&owner?`${p}${COPY_NAME}:${owner}`:''};
+function cpCopyRead(owner){return readCalendarCopy(owner)}
 function cpCopyStore(owner,v){const keys=Object.keys(v.ranges).sort((a,b)=>v.ranges[b].at-v.ranges[a].at);for(const k of keys.slice(CP_COPY_RANGES))delete v.ranges[k];let raw=JSON.stringify(v);for(const k of keys.slice(0,CP_COPY_RANGES).reverse()){if(raw.length<=CP_COPY_MAX||Object.keys(v.ranges).length<=1)break;delete v.ranges[k];raw=JSON.stringify(v)}if(raw.length>CP_COPY_MAX)return cpCopyDrop(owner);try{localStorage.setItem(cpCacheKey(owner),raw)}catch{cpCopyDrop(owner)}}
 function cpCopyDrop(owner){const k=cpCacheKey(owner);if(!k)return;try{localStorage.removeItem(k)}catch{}}
 const cpCopyStatus=()=>{const {email,warning,...rest}=cpState||{};return rest};
@@ -34,7 +35,7 @@ function cpCopySave(owner,key,s,e,d){
 const cpTime=v=>/^\d{4}-\d{2}-\d{2}$/.test(String(v||''))?Date.parse(v+'T00:00:00+09:00'):Date.parse(v);
 function cpFreshness(state){
   // Only the day placeholder (불러오는 중… / 불러오지 못함) depends on this state; other changes are painted by their own events.
-  if(cpFresh!==state){const repaint=(cpFresh==='failed')!==(state==='failed');cpFresh=state;if(repaint)cpPaint()}
+  if(cpFresh!==state){const repaint=(cpFresh==='failed')!==(state==='failed');cpFresh=state;if(repaint)cpPaint();cpTell()}
   paintFreshness(document.querySelector('#calendarFreshness'),{state,checkedAt:cpCheckedAt,onRetry:()=>cpStatusAt&&cpState?.connected?cpLoadEvents({force:true}):cpStatus({force:true})});
 }
 // The list asks this before writing "일정 없음" for a day: only a confirmed answer (fresh or saved) for that span may say so.
@@ -53,7 +54,9 @@ function cpPaint(){window.__KPTU_RENDER_CALENDAR__?.()}
 function cpStatusFresh(){return !!cpState?.connected&&!!cpStatusAt&&cpOwner===cpSessionOwner()&&Date.now()-cpStatusAt<CP_STATUS_TTL}
 function cpEventsKey(owner,s,e){return [owner,(cpState?.selected||[]).join(','),s.toISOString(),e.toISOString()].join('|')}
 function cpCalendarVisible(){const v=document.querySelector('#calendarView');return !v||!v.classList.contains('hidden')}
-function cpSyncEvents(){window.__KPTU_GOOGLE_EVENTS__=cpEvents;window.__KPTU_SYNC_GOOGLE_EVENTS__?.(cpEvents);cpPaint()}
+function cpSyncEvents(){window.__KPTU_GOOGLE_EVENTS__=cpEvents;window.__KPTU_SYNC_GOOGLE_EVENTS__?.(cpEvents);cpPaint();cpTell()}
+// 일정 목록이 왔거나 읽는 상태가 바뀌었다(듣는 곳: calendar-plus.js 새 일정 창의 [파일 붙이기]).
+function cpTell(){window.dispatchEvent(new CustomEvent('kptu:google-events'))}
 // CAL-캘린더색칩(S52-18): 표시할 캘린더 칩(team.js calendarChipHtml)의 누름·색 점·저장을 여기 한 곳이 맡는다.
 // 칩 = 보이기/숨기기(aria-pressed), 색 점(또는 길게 누르기·우클릭·Shift+F10) = 작은 색 고르기 상자(공용 작은 메뉴 + 공용 색 칸).
 // 색 목록은 일정 색과 같은 목록(KPTUCalendarColors.palette, 없으면 Google 일정 색) 앞에 그 캘린더의 Google 기본 색. 저장 길(preferences)은 그대로.

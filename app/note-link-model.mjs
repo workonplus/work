@@ -23,9 +23,9 @@ export function noteLinkId(href) {
   const id = url.searchParams.get('note') || '';
   return url.searchParams.get('view') === 'basket' && UUID.test(id) ? id.toLowerCase() : '';
 }
-// 커서 앞 글자에서 '[[찾는말'(줄바꿈·괄호 없이 30자까지)을 찾는다 → {query, length} | null. length = '[[' 포함 지울 글자 수.
+// 커서 앞 글자에서 '[[찾는말'(줄바꿈·괄호 없이 30자까지, 폰 자판의 전각 '［［'도)을 찾는다 → {query, length} | null. length = '[[' 포함 지울 글자 수.
 export function linkTyping(before) {
-  const m = /\[\[([^\[\]\n]{0,30})$/u.exec(String(before ?? ''));
+  const m = /[\[［]{2}([^\[\]［］\n]{0,30})$/u.exec(String(before ?? ''));
   return m ? {query: m[1], length: m[0].length} : null;
 }
 const norm = v => String(v ?? '').replace(/\s+/g, '').toLowerCase();

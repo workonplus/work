@@ -168,3 +168,23 @@ for (const width of [412, 884]) test(`잠긴 폴더는 처음부터 가려지고
   await expect(title(page, 'n2')).toHaveText('감춘 노트');
   expect(server.calls.filter(c => c === 'app_lock_check').length).toBe(1);
 });
+
+// NMR1: 잠긴 폴더 노트를 PIN으로 열고 [메모] 칸을 띄운 채 자리를 비워 다시 잠기면, 메모 칸도 잠금 화면 위에 남지 않는다.
+for (const width of [412, 1280]) test(`다시 잠기면 열어 둔 노트 [메모] 칸도 닫힌다 (${width})`, async ({ page }) => {
+  const server = lockServer({ pin: '1234', locked: [F1] });
+  await page.setViewportSize({ width, height: 860 });
+  await openHome(page, { beforeLoad: () => server.install(page) });
+  await openNotes(page, server); await listView(page);
+  await page.locator('#noteRows [data-note-row="n2"]').click();
+  await hereKeys(page, '1234');
+  await expect(page.locator('dialog.lk-here')).toHaveCount(0);
+  if (!(await page.locator('[data-note-detail]').isVisible())) await page.locator('#noteRows [data-note-row="n2"]').click();
+  await page.locator('[data-note-detail] [data-note-memo]:visible').click();
+  await expect(page.locator('#noteMemoSheet')).toBeVisible();
+  const look = v => page.evaluate(v => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => v }); Object.defineProperty(document, 'hidden', { configurable: true, get: () => v === 'hidden' }); document.dispatchEvent(new Event('visibilitychange')); }, v);
+  await look('hidden');
+  await page.clock.setFixedTime(new Date(T0 + 6 * 60 * 1000));
+  await look('visible');
+  await expect(page.locator('#noteMemoSheet')).toHaveCount(0);
+  await expect(page.locator('[data-note-detail]')).toBeHidden();
+});

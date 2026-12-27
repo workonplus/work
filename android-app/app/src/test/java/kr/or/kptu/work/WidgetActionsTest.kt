@@ -195,6 +195,8 @@ class WidgetActionsTest {
                 "android.permission.MANAGE_EXTERNAL_STORAGE",
                 // S67-38: 뒤에서 올리기 앞쪽 작업 알림(종류 dataSync). 사용자에게 묻지 않는 권한.
                 "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
+                // HLTH-걷기(요청 4321번): Health Connect 읽기 셋(쓰기·뒤에서 읽기 없음). 위젯과 무관, 걷기 카드에서 [허용]을 누를 때만 묻는다.
+                "android.permission.health.READ_STEPS", "android.permission.health.READ_DISTANCE", "android.permission.health.READ_EXERCISE",
             ),
             perms,
         )

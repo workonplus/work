@@ -2,12 +2,13 @@
 // 다른 화면에 잇는 글 한 곳. DOM 없음(Node 시험이 돌림). 저장하지 않는다 — 원본은 습관 기록(했음 줄 app_repeat_checks·기록 줄 app_repeat_entries) 하나.
 //   dayValue(track, check, dayEntries)        — 그날 값 짧은 글('3,200보'·'5.20km'·'2세트'·'1,850kcal'·'맥주 2잔'·'조금'·'함'). 기록이 없으면 ''.
 //   steadyItems(tracks, checks, entries, day, today) — 그날 보일 습관 [{id, name, text, missed}]. 한 것은 값과 함께, 매일 습관을 지난날에 안 했으면 missed.
-//   steadyLine(items)                           — 하루 기록 글 위 한 줄 '습관 · 걷기 3200보 · 달리기 5.20km · 약 ✕'(화면 말은 '습관', habit-words 시험). 보일 것이 없으면 ''(줄 없음).
+//   steadyLine(items)                           — 일기 글 위 한 줄 '습관 · 걷기 3200보 · 달리기 5.20km · 약 ✕'(화면 말은 '습관', habit-words 시험). 보일 것이 없으면 ''(줄 없음).
 //   noteDraft(track, day, check, dayEntries)    — [노트로]가 만들 새 노트 {title:'걷기 12.12', text:'그날 값·세부·메모 줄'}. 기록이 없으면 null.
 import {chipValue, trimNum} from './repeat-model.mjs';
-import {chipExtra, setsSummary, exerciseName, distanceLine} from './repeat-exercise-model.mjs';
-import {chipExtraMd, mealTotals, fmtInt} from './repeat-meal-model.mjs';
+import {chipExtra, setsSummary, exerciseName, distanceLine, isHike} from './repeat-exercise-model.mjs';
+import {chipExtraMd, mealTotals, fmtInt, foodLabel} from './repeat-meal-model.mjs';
 import {DRINK_LEVELS, drinkLevelOf} from './habit-view.mjs';
+import {stepsValue, dayText} from './repeat-steps-model.mjs';
 
 const isDay = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 const live = t => t && !t.archived_at && !t.deleted_at;
@@ -16,6 +17,7 @@ const entriesOf = (entries, id, day) => (Array.isArray(entries) ? entries : []).
 
 export function dayValue(track, check, dayEntries = []) {
   if (!track || (!check && !dayEntries.length)) return '';
+  if (track.shape === 'steps') return dayText(stepsValue(dayEntries[0], check)); // 걸음 수(숫자가 없으면 '')
   if (track.shape === 'drink') return chipExtraMd('drink', dayEntries) || (check ? DRINK_LEVELS[drinkLevelOf(check)] : '');
   if (track.shape === 'meal') return chipExtraMd('meal', dayEntries) || (check ? '함' : '');
   if (track.shape === 'sets' || track.shape === 'distance') return chipExtra(track.shape, dayEntries) || (check ? '함' : '');
@@ -50,8 +52,8 @@ function detailLines(track, check, dayEntries) {
   for (const e of dayEntries) {
     const d = e.data || {};
     if (e.kind === 'sets' && Array.isArray(d.sets)) lines.push(`${exerciseName(d.exercise) || '운동'} ${setsSummary(d.sets)}`.trim());
-    else if (e.kind === 'distance' && Number.isFinite(d.meters)) lines.push(distanceLine(d));
-    else if (e.kind === 'meal') { const t = mealTotals([e]); const names = (d.items || []).map(i => i?.name).filter(Boolean).join(', '); lines.push([names, t.kcal ? `${fmtInt(t.kcal)}kcal` : ''].filter(Boolean).join(' · ')); }
+    else if (e.kind === 'distance' && (Number.isFinite(d.meters) || isHike(d))) lines.push(distanceLine(d));
+    else if (e.kind === 'meal') { const t = mealTotals([e]); const names = (d.items || []).map(foodLabel).filter(Boolean).join(', '); lines.push([names, t.kcal ? `${fmtInt(t.kcal)}kcal` : ''].filter(Boolean).join(' · ')); }
     else if (e.kind === 'drink') { const v = chipExtraMd('drink', [e]); if (v) lines.push(v); }
     if (e.memo) lines.push(String(e.memo));
   }

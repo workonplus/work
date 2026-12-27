@@ -2,9 +2,10 @@ name: Authorization security check
 
 on:
   push:
-    # 태그 push(예: basket-pc-v*)에는 돌지 않음. 브랜치 push 동작은 그대로.
-    tags-ignore:
-      - '**'
+    # 브랜치 push에만 돈다(branches-ignore만 두면 태그 push에는 돌지 않음). 기능 갈래(preview/**)는 작업 중 검사를 돌리지 않고
+    # 합칠 때 PR에서 한 번 본다(OPS-기능갈래미리보기, docs/command-center-ops.md 2-2절).
+    branches-ignore:
+      - 'preview/**'
     paths:
       - 'supabase/**'
       - 'app/project-catalog-model.mjs'
@@ -12,6 +13,12 @@ on:
       - 'app/ledger-import-model.mjs'
       - 'app/ledger-candidate-model.mjs'
       - 'app/ledger-browse-model.mjs'
+      # tests/security/의 로그인·돌아오기 단위 시험이 보는 웹 파일.
+      - 'app/runtime-client.js'
+      - 'app/auth-bootstrap.js'
+      - 'app/native-auth-bridge.js'
+      - 'app/phone-widget-auth.js'
+      - 'app/login/**'
       - 'tests/ledger-import-fixture.mjs'
       - 'scripts/check-drive-summary-isolation.mjs'
       - 'tests/security/**'
@@ -20,6 +27,15 @@ on:
       - '.github/workflows/**'
       - 'scripts/ops/**'
       - 'docs/main-pr-gate-ruleset.json'
+      # OPS-기능갈래미리보기: tests/security/feature-branch-preview.test.mjs가 보는 파일.
+      - 'scripts/build-previews.mjs'
+      - 'scripts/preview-model.mjs'
+      - '.github/feature-previews.json'
+      - 'app/auth-service.js'
+      - 'app/google-connect-return.js'
+      - 'app/calendar-return-bridge.js'
+      - 'app/google-link.js'
+      - 'cloudflare/**'
   pull_request:
     branches:
       - main
@@ -30,6 +46,12 @@ on:
       - 'app/ledger-import-model.mjs'
       - 'app/ledger-candidate-model.mjs'
       - 'app/ledger-browse-model.mjs'
+      # tests/security/의 로그인·돌아오기 단위 시험이 보는 웹 파일.
+      - 'app/runtime-client.js'
+      - 'app/auth-bootstrap.js'
+      - 'app/native-auth-bridge.js'
+      - 'app/phone-widget-auth.js'
+      - 'app/login/**'
       - 'tests/ledger-import-fixture.mjs'
       - 'scripts/check-drive-summary-isolation.mjs'
       - 'tests/security/**'
@@ -38,6 +60,15 @@ on:
       - '.github/workflows/**'
       - 'scripts/ops/**'
       - 'docs/main-pr-gate-ruleset.json'
+      # OPS-기능갈래미리보기: tests/security/feature-branch-preview.test.mjs가 보는 파일.
+      - 'scripts/build-previews.mjs'
+      - 'scripts/preview-model.mjs'
+      - '.github/feature-previews.json'
+      - 'app/auth-service.js'
+      - 'app/google-connect-return.js'
+      - 'app/calendar-return-bridge.js'
+      - 'app/google-link.js'
+      - 'cloudflare/**'
   workflow_dispatch:
 
 # 같은 PR에 다시 push하면 옛 시험 실행을 취소한다(PR 밖 이벤트는 취소하지 않음).
@@ -50,17 +81,25 @@ permissions:
 
 jobs:
   # 실제 PostgreSQL 시험 파일(300개 넘음)은 파일마다 임시 클러스터를 띄우고, 보기 설정 시험은 앞 migration을 모두 다시 적용해
-  # 한 작업에 몰면 느린 실행기에서 5분을 넘는다(STAB-authhandoff-시간). 제한 시간은 그대로 두고 파일을 3묶음으로 나눠 따로 돈다
+  # 한 작업에 몰면 느린 실행기에서 5분을 넘는다(STAB-authhandoff-시간). 파일을 3묶음으로 나눠 따로 돈다
   # (node --test-shard, 파일 목록은 package.json의 test 한 곳). 한 묶음이라도 실패하면 이 검사는 실패다.
+  # job 제한 10분은 내려받기가 멈췄을 때 끊고 다시 받는 시간까지다. 시험 단계의 5분은 그대로다(tests/security/sec-workflow-boundary.test.mjs가 지킴).
   auth-handoff-postgres:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
         shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: checkout
+        timeout-minutes: 3
+        continue-on-error: true
+      - name: Checkout again (first try hung or failed)
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 3
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
@@ -72,13 +111,21 @@ jobs:
         working-directory: tests/auth-handoff
         env:
           NODE_OPTIONS: --test-shard=${{ matrix.shard }}/3
+        timeout-minutes: 5
         run: npm test
 
   static-authz-regression:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: checkout
+        timeout-minutes: 3
+        continue-on-error: true
+      - name: Checkout again (first try hung or failed)
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 3
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:

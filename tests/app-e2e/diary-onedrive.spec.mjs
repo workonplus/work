@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
+import {openDayView} from './helpers/shell-navigation.mjs';
 import { testOrigin } from './helpers/test-origin.mjs';
 import { answerAsk } from './helpers/small-notice.mjs';
 // JOURNAL-일기원드라이브 2단계: [일기]의 원드라이브 사진(날짜별 모아 보기)·스와이프 ☆ 별표·지우기(휴지통)·연결 한 줄.
@@ -58,9 +59,7 @@ async function fixture(page, { width = 390, status = { configured: true, connect
 }
 async function openDiary(page, width) {
   if (width <= 760) {
-    await page.locator('.mobile-tabs [data-mobile-schedule-tab]').click();
-    await expect(page.locator('#calendarView')).toBeVisible();
-    await page.locator('#calendarView .schedule-switch [data-view="diary"]').click();
+    await openDayView(page);
   } else await page.locator('.app-nav [data-view="diary"]').click();
   await expect(page.locator('#diaryView')).toBeVisible();
   await expect(page.locator('#diaryRoot [data-diary-title]')).toHaveText('2026년 10월');
@@ -97,7 +96,7 @@ for (const width of [390, 1280]) {
     expect(f.edge.some(b => b.action === 'photos' && b.month === '2026-10')).toBe(true);
     await day.click();
     const detail = page.locator('#diaryRoot [data-diary-detail]'), grid = detail.locator('[data-diary-grid] .diary-grid-item');
-    await expect(detail).toContainText('하루 기록 없음');
+    await expect(detail).toContainText('일기 없음');
     await expect(grid).toHaveCount(6);
     await expect(grid.first().locator('img')).toBeVisible();
     // OD-사진크기: [－]는 칸을 늘리고 [＋]는 줄인다(폰 4→6, 넓은 화면 6→8). 끝 단계 버튼은 누를 수 없다. 격자를 다시 그리지 않는다.
@@ -249,13 +248,13 @@ test('연결 전: 한 줄 안내 → 연결 버튼은 마이크로소프트 로�
   expect(f.errors).toEqual([]);
 });
 
-test('원드라이브 준비가 안 된 서버에서는 연결 줄이 없고 하루 기록은 그대로다', async ({ page }) => {
+test('원드라이브 준비가 안 된 서버에서는 연결 줄이 없고 일기는 그대로다', async ({ page }) => {
   const f = await fixture(page, { status: { configured: false, connected: false, folder: null }, days: {} });
   await openDiary(page, 390);
   await expect(page.locator('#diaryRoot [data-diary-od]')).toBeHidden();
   await expect(odIcon(page)).toBeHidden();
   await cell(page, '2026-10-12').click();
-  await expect(page.locator('#diaryRoot [data-diary-detail]')).toContainText('하루 기록 없음');
+  await expect(page.locator('#diaryRoot [data-diary-detail]')).toContainText('일기 없음');
   await expect(page.locator('#diaryRoot [data-diary-detail] [data-diary-source]')).toHaveCount(0);
   // 원드라이브에는 연결 확인만 묻는다(OD-미리받기: 앱을 켤 때 한 번 + 일기를 열 때 한 번까지. '연결 안 됨'은 다시 쓰지 않는다).
   const actions = f.edge.map(b => b.action);
@@ -322,6 +321,39 @@ for (const width of [390, 1280]) {
     await expect.poll(() => f.edge.filter(b => b.action === 'photos').length).toBeGreaterThan(before);
     expect(f.errors).toEqual([]);
   });
+  // STAB-메뉴닫힘(흔들림 묶음 B, 이슈 4821 — 뒤로가기 뒤 다시 연 창에서 '봄 하위 폴더' 30초 초과): 폴더 목록 답이 늦은 채 창을 뒤로가기로 닫고
+  // 바로 다시 열면, 전에는 앞 창의 읽기가 끝날 때까지 '바쁨'이 남아 [하위 폴더 켜고 끄기]가 아무 일도 하지 않았다. 앞 창의 답을 붙잡아
+  // 같은 차례를 만든다(시간이 아니라 순서로): 다시 연 창은 곧바로 뜨고, 앞 창의 늦은 답이 와도 새 창은 그대로다.
+  test(`설정 창: 폴더 목록 답이 오기 전에 뒤로가기로 닫고 다시 열어도 창이 뜬다(앞 창의 늦은 답은 새 창에 닿지 않음) ${width}`, async ({ page }) => {
+    const f = await fixture(page, { width });
+    f.tree = TREE();
+    let release; const gate = new Promise(r => { release = r; }); let trees = 0;
+    await page.route(u => u.origin === SB && u.pathname === '/functions/v1/onedrive-photos', async r => {
+      if (r.request().postDataJSON()?.action === 'folders-tree' && trees++ === 0) await gate;
+      await r.fallback();
+    });
+    await openDiary(page, width);
+    const panel = page.locator('#diaryRoot [data-diary-od]'), sheet = panel.locator('[data-od-modal] [role="dialog"]');
+    await odPick(page, '하위 폴더 켜고 끄기');
+    await expect(sheet).toBeVisible(); // 창은 뜨고 폴더 목록은 아직(답을 붙잡음)
+    await expect(sheet.locator('.diary-od-row')).toHaveCount(0);
+    await page.goBack();
+    await expect(sheet).toHaveCount(0);
+    await odPick(page, '하위 폴더 켜고 끄기');
+    await expect(sheet.locator('.diary-od-row')).toHaveCount(2);
+    await sheet.getByRole('button', { name: '봄 하위 폴더' }).click();
+    await expect(sheet.locator('.diary-od-row')).toHaveCount(3);
+    // 앞 창의 답을 놓는다: 새 창(펼친 하위 폴더·단추)은 그대로, 바쁨 표시 없음.
+    const answered = page.waitForResponse(r => r.url().includes('/functions/v1/onedrive-photos') && r.request().postDataJSON()?.action === 'folders-tree');
+    release(); await answered;
+    await expect(sheet.locator('.diary-od-row')).toHaveCount(3);
+    await sheet.getByRole('switch', { name: '봄 여행 사진 보기' }).click();
+    await expect(sheet.getByRole('switch', { name: '봄 여행 사진 보기' })).toHaveAttribute('aria-checked', 'false');
+    await sheet.getByRole('button', { name: '저장' }).click();
+    await expect(sheet).toHaveCount(0);
+    expect(f.toggles).toEqual([{ action: 'folder-toggle', folder_id: 'A1', enabled: false }]);
+    expect(f.errors).toEqual([]);
+  });
 }
 
 test('사진 목록 받는 중: 429면 retry_after초 뒤, 409면 몇 초 뒤 다시 부르고 more:false에서 멈춘다. 화면을 떠나면 반복이 멈춘다', async ({ page }) => {
@@ -352,7 +384,7 @@ test('사진 목록 받기를 알 수 없는 오류가 막으면 알려진 문�
 });
 
 for (const width of [390, 1280]) {
-  test(`원드라이브 아이콘: [오늘] 오른쪽 작은 아이콘, 드롭다운 항목, '하루 기록에서 사진 보이기'를 끄면 원드라이브 사진만 빠지고 다시 켜면 돌아온다 ${width}`, async ({ page }) => {
+  test(`원드라이브 아이콘: [오늘] 오른쪽 작은 아이콘, 드롭다운 항목, '일기에서 사진 보이기'를 끄면 원드라이브 사진만 빠지고 다시 켜면 돌아온다 ${width}`, async ({ page }) => {
     const f = await fixture(page, { width });
     await openDiary(page, width);
     const icon = odIcon(page), today = page.locator('#diaryRoot [data-diary-today]');
@@ -366,11 +398,11 @@ for (const width of [390, 1280]) {
     await icon.click();
     const menu = odMenu(page);
     await expect(menu).toContainText('연결됨 · 카메라');
-    await expect(menu.locator('button')).toHaveText(['폴더 바꾸기', '하위 폴더 켜고 끄기', '✓하루 기록에서 사진 보이기', '연결 끊기']);
+    await expect(menu.locator('button')).toHaveText(['폴더 바꾸기', '하위 폴더 켜고 끄기', '✓일기에서 사진 보이기', '연결 끊기']);
     // 뒤로가기로 닫힌다.
     await page.goBack();
     await expect(menu).toBeHidden();
-    await odPick(page, '하루 기록에서 사진 보이기');
+    await odPick(page, '일기에서 사진 보이기');
     await expect(cell(page, '2026-10-12').locator('[data-diary-od-dot]')).toHaveCount(0);
     await icon.click();
     await expect(menu.locator('[data-od-act="show"]')).toHaveAttribute('aria-checked', 'false');
@@ -394,7 +426,7 @@ test('원드라이브 상태 확인이 실패하면 아이콘에 빨간 점, 드
 
 // DIARY-넣은사진표시: 그날 사진 모음에서 일기에 넣은 사진(일기 첨부)에만 왼쪽 위 '일기' 띠, 오른쪽 위 별표와 겹치지 않는다.
 for (const width of [390, 1280]) {
-  test(`하루 기록에 넣은 사진에만 왼쪽 위 '하루 기록' 띠가 보이고 별표와 겹치지 않는다 ${width}`, async ({ page }) => {
+  test(`일기에 넣은 사진에만 왼쪽 위 '일기' 띠가 보이고 별표와 겹치지 않는다 ${width}`, async ({ page }) => {
     const at = '2026-10-05T01:00:00Z';
     const att = id => ({ drive_file_id: id, file_name: id + '.jpg', mime_type: 'image/jpeg', size_bytes: 1200 });
     const diary = { id: 'd12', workspace_id: 'w', kind: 'diary', title: null, journal_day: '2026-10-12', raw_text: '', occurred_at: at, created_at: at, updated_at: at, archived_at: null, ai_export_allowed: false, attachments: [att('U1'), att('U2')], metadata: {} };
@@ -408,7 +440,7 @@ for (const width of [390, 1280]) {
     await expect(grid).toHaveCount(8);
     const marks = page.locator('#diaryRoot [data-diary-grid] .diary-in-mark');
     await expect(marks).toHaveCount(2);
-    await expect(marks.first()).toHaveText('하루 기록');
+    await expect(marks.first()).toHaveText('일기');
     for (let i = 0; i < 8; i++) await expect(grid.nth(i).locator('.diary-in-mark')).toHaveCount(i < 2 ? 1 : 0);
     // 세 칸 위치를 따로 읽으면 그 사이 화면이 밀릴 때(사진·덧글 줄 배치) 서로 다른 순간 값이 섞인다. 한 번에 같이 읽는다.
     const { m, s, g } = await grid.nth(0).evaluate(el => {
@@ -418,8 +450,8 @@ for (const width of [390, 1280]) {
     expect(m.x).toBeLessThan(g.x + g.width / 2); expect(m.y).toBeLessThan(g.y + 12);
     expect(m.x + m.width).toBeLessThanOrEqual(s.x + 1);
     expect(m.height).toBeGreaterThanOrEqual(16); expect(m.height).toBeLessThanOrEqual(18);
-    await expect(grid.nth(0)).toHaveAttribute('aria-label', /하루 기록에 넣은 사진, 별표/);
-    await expect(grid.nth(2)).not.toHaveAttribute('aria-label', /하루 기록에 넣은/);
+    await expect(grid.nth(0)).toHaveAttribute('aria-label', /일기에 넣은 사진, 별표/);
+    await expect(grid.nth(2)).not.toHaveAttribute('aria-label', /일기에 넣은/);
     expect(f.errors).toEqual([]);
   });
 }
@@ -485,7 +517,7 @@ test.describe('DIARY-넣은사진원본', () => {
     return { state, rows };
   };
 
-  test('원드라이브·폰 사진을 하루 기록에 넣으면 원본 식별값이 하루 기록 행에 저장되고, 두 원본 칸에 띠가 붙고 같은 날 다른 사진 칸에는 안 붙는다', async ({ page }) => {
+  test('원드라이브·폰 사진을 일기에 넣으면 원본 식별값이 일기 행에 저장되고, 두 원본 칸에 띠가 붙고 같은 날 다른 사진 칸에는 안 붙는다', async ({ page }) => {
     const { state, rows } = await frame(page, 390);
     const r = await putIn(page, ['onedrive:A1', 'phone:ms:5', '']);
     expect(r).toMatchObject({ ok: true, count: 3 });
@@ -500,8 +532,8 @@ test.describe('DIARY-넣은사진원본', () => {
     // 직접 올린 3장(U1~U3) 뒤에 원드라이브 6장(A1~A6), 폰 2장(P5·P6)
     const marked = await grid.evaluateAll(els => els.map(el => el.querySelectorAll('.diary-in-mark').length));
     expect(marked).toEqual([1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 0]);
-    await expect(grid.nth(3)).toHaveAttribute('aria-label', /하루 기록에 넣은 사진/);
-    await expect(grid.nth(9)).toHaveAttribute('aria-label', /하루 기록에 넣은 사진/);
+    await expect(grid.nth(3)).toHaveAttribute('aria-label', /일기에 넣은 사진/);
+    await expect(grid.nth(9)).toHaveAttribute('aria-label', /일기에 넣은 사진/);
     // 띠와 별표 위치를 같은 순간에 한 번에 읽는다
     const { m, g } = await grid.nth(3).evaluate(el => { const r = n => { const b = n.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width }; }; return { m: r(el.querySelector('.diary-in-mark')), g: r(el) }; });
     expect(m.x).toBeLessThan(g.x + g.width / 2); expect(m.y).toBeLessThan(g.y + 12);

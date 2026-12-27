@@ -1,7 +1,7 @@
-// DAY-합치기 ②(요청 4273, 2026-12-12 사용자 지시 "앞으로는 홈 화면에서 오늘 한 일에 뭘 입력하면 하루 기록으로 가"): '오늘 한 일' 줄의
-// 원본은 이제 그날 하루 기록(app_notes kind='diary', 하루 1행)이다. 줄 = 하루 기록 글의 빈 줄이 아닌 줄(day-lines-model.mjs). 홈은 줄 하나를
-// 더하고·고치고·지우고, 하루 기록 화면은 같은 글을 편집기로 고친다. 옛 kind=work 행은 migration 20261213020000이 하루 기록으로 옮기고
-// 지우지 않고 남긴다(이 파일은 더 읽지도 쓰지도 않는다). 아래 옛 설명의 'kind=work 행'은 이제 '하루 기록 행'으로 읽는다.
+// DAY-합치기 ②(요청 4273, 2026-12-12 사용자 지시 "앞으로는 홈 화면에서 오늘 한 일에 뭘 입력하면 일기로 가"): '오늘 한 일' 줄의
+// 원본은 이제 그날 일기(app_notes kind='diary', 하루 1행)이다. 줄 = 일기 글의 빈 줄이 아닌 줄(day-lines-model.mjs). 홈은 줄 하나를
+// 더하고·고치고·지우고, 일기 화면은 같은 글을 편집기로 고친다. 옛 kind=work 행은 migration 20261213020000이 일기로 옮기고
+// 지우지 않고 남긴다(이 파일은 더 읽지도 쓰지도 않는다). 아래 옛 설명의 'kind=work 행'은 이제 '일기 행'으로 읽는다.
 // JOURNAL-일지 2단계(업무일지): the only stored part is the day's "오늘 한 줄" list — an app_notes row with kind=work, one per
 // day (journal_day, app_notes_journal_day_unique), no attachments. JOURNAL-오늘한줄목록: raw_text holds the day's lines in
 // saving order, joined by one "\n" (1~50 lines, each 1~300 characters, no empty line — app_notes_work_line_check after
@@ -31,15 +31,19 @@ import {noteRequests} from './update-requests.js';
 import {noteJournalAt} from './update-journal.js';
 import {dueDay, shortDay, tomorrowKey, moveTaskToDay} from './task-due.mjs';
 import {reportsMeeting, meetingKindKey, meetingKindName} from './journal-meeting-kinds.js';
-import {reportKindOf, reportKindLabel, DEFAULT_KIND} from './report-kinds.mjs';
+import {reportKindOf, reportKindLabel, DEFAULT_KIND, isOnelineReport} from './report-kinds.mjs';
 import {callAiAssist} from './basket-ai-summary.js';
 import {word} from './brand/brand.mjs';
 import {dayLines, applyDayLines} from './day-lines-model.mjs';
 import {eventsPath, CALENDAR_STATUS_PATH, tasksPath, HOME_TASK_DAYS} from './home-first-reads.mjs';
+import {readMark, withNew} from './task-new.mjs';
+import {readPages} from './page-reads.mjs';
+import {shareCalendarWeek} from './calendar-week-share.mjs';
+import {readCalendarCopy, copiedEvents} from './calendar-copy.mjs';
 
 export const WORK_LINE_MAX = 300;
 export const WORK_LINES_PER_DAY = 50;
-// 하루 기록 글 상한(app_notes_raw_text_check, diary-data.js DIARY_TEXT_MAX와 같음).
+// 일기 글 상한(app_notes_raw_text_check, diary-data.js DIARY_TEXT_MAX와 같음).
 export const DAY_TEXT_MAX = 20000;
 const FIELDS = 'id,journal_day,raw_text,doc,attachments,metadata,updated_at';
 const encode = encodeURIComponent;
@@ -112,7 +116,7 @@ export const restoreLine = (index, text) => lines => { const next = [...lines]; 
 // for a text written in the new editor, its other paragraphs as they are). A new day that another device wrote meanwhile (409), or a known row
 // that changed (no row back from the guarded write), is read again and the same change is applied once more on its current lines.
 // A new day's row is AI material like any record (2026-12-12 사용자 결정, migration 20261213010000 — before it the database refuses it).
-const tooLong = () => Object.assign(new Error(`하루 기록 글은 ${DAY_TEXT_MAX.toLocaleString('ko-KR')}자까지 쓸 수 있어요.`), {code:'too_long'});
+const tooLong = () => Object.assign(new Error(`일기 글은 ${DAY_TEXT_MAX.toLocaleString('ko-KR')}자까지 쓸 수 있어요.`), {code:'too_long'});
 export async function changeWorkDay({day, row = null, change}, rt = window.KPTURuntime) {
   checkDay(day);
   let current = row;
@@ -120,7 +124,7 @@ export async function changeWorkDay({day, row = null, change}, rt = window.KPTUR
     const before = workLines(current), next = change(before);
     try {
       if (!current) {
-        // 줄 하나 300자는 홈 입력칸 규칙(addLine·editLine·restoreLine이 본다). 여기서는 하루 기록 글 전체 상한만 — 말로 남기기 긴 줄도 같은 길.
+        // 줄 하나 300자는 홈 입력칸 규칙(addLine·editLine·restoreLine이 본다). 여기서는 일기 글 전체 상한만 — 말로 남기기 긴 줄도 같은 길.
         const raw_text = next.map(line => String(line ?? '').trim()).filter(Boolean).join('\n');
         if (!raw_text) return {row:null};
         if ([...raw_text].length > DAY_TEXT_MAX) throw tooLong();
@@ -182,7 +186,8 @@ async function readEventsBetween(first, end, rt) {
   const data = await rt.api(eventsPath(checkDay(first), checkDay(end)));
   const events = Array.isArray(data?.events) ? data.events : null;
   if (!events || data?.connected === false || data?.needs_reconnect || data?.authorized === false || (data?.warning && !events.length)) throw new Error('calendar');
-  return events;
+  // 일부 캘린더만 못 읽은 답(failedCalendars): 읽은 것은 보이고, 그날 일정이 하나도 없을 때 '없음'이라고 하지 않게 표시해 둔다(요청 4823).
+  return data.failedCalendars?.length ? Object.assign(events, {partial:true}) : events;
 }
 export const readWeekEvents = (start, rt = window.KPTURuntime, {days = 7} = {}) => readEventsBetween(weekDays(start)[0], endOf(start, days), rt);
 // WEEKLY-주요일정 (2026-10-21 사용자 결정): the weekly report's "5. 주요 일정" is the two weeks (Monday to Sunday, twice) from the
@@ -201,7 +206,7 @@ const readCalendarStatus = async rt => {
   if (!Array.isArray(data?.calendars) || data?.connected === false || data?.warning) throw new Error('calendar');
   return data;
 };
-async function readCalendarNames(rt) {
+export async function readCalendarNames(rt) {
   return new Map((await readCalendarStatus(rt)).calendars.map(c => [c?.id, String(c?.summary ?? '')]));
 }
 // JOURNAL-하루일정다시: the [하루] card's 그날 일정 line. The same events read as the calendar screen (owner's selected calendars; a
@@ -209,8 +214,20 @@ async function readCalendarNames(rt) {
 // own color → my calendar color → the calendar's color). The color needs the calendar list; when only that read fails the lines still
 // come, in the page's own accent (displayColor '').
 export async function readWeekScheduleEvents(start, rt = window.KPTURuntime) {
-  const [events, status] = await Promise.all([readWeekEvents(start, rt), readCalendarStatus(rt).catch(() => null)]);
-  return events.filter(event => event?.status !== 'cancelled').map(event => ({...event, displayColor:eventColor(event, status)}));
+  const reading = readWeekEvents(start, rt), statusReading = readCalendarStatus(rt).catch(() => null), days = weekDays(start);
+  shareCalendarWeek({rt, from:Date.parse(dayStartIso(days[0])), to:Date.parse(dayStartIso(endOf(start, 7))), events:reading, status:statusReading}); // 잊지 말기 '다가오는 것'이 같은 답을 쓴다(요청 4823)
+  const [events, status] = await Promise.all([reading, statusReading]);
+  return Object.assign(shownEvents(events, status), events.partial ? {partial:true} : {});
+}
+const shownEvents = (events, status) => events.filter(event => event?.status !== 'cancelled').map(event => ({...event, displayColor:eventColor(event, status)}));
+// 요청 4823: 일정 화면이 이 기기에 남긴 저장본(calendar-copy.mjs, 주인별·로그아웃 때 지움)에서 그 주 일정. 홈이 새로 읽는 동안·못 읽었을 때 먼저 보인다.
+// 오늘(다른 주를 볼 때는 그 주 전체)을 담은 저장본이 없으면 null. 읽기만 한다.
+const shiftDay = day => seoulDateKey(addSeoulDays(day, 1));
+export function savedWeekScheduleEvents(start, rt = window.KPTURuntime) {
+  const copy = readCalendarCopy(rt.context?.read?.()?.user?.id || '', rt), days = weekDays(start);
+  const ms = day => Date.parse(dayStartIso(day)), from = ms(days[0]), to = ms(endOf(start, 7)), today = todayKey();
+  const got = copiedEvents(copy, from, to, days.includes(today) ? [ms(today), ms(shiftDay(today))] : undefined);
+  return got && {at:got.at, items:shownEvents(got.events, copy.status)};
 }
 export async function readScheduleEvents(start, rt = window.KPTURuntime) {
   const [events, names] = await Promise.all([readEventsBetween(shiftWeek(start, 1), shiftWeek(start, 1 + SCHEDULE_WEEKS), rt), readCalendarNames(rt)]);
@@ -223,12 +240,14 @@ export const DONE_TASK_DAYS = 3;
 export const DONE_TASK_DAYS_MAX = HOME_TASK_DAYS;
 // The same answer also holds the pending tasks in the server's default range (overdue, and due up to 6 days ahead in Korea
 // time — google-tasks pendingDueWindow; undated ones are not sent): 할 일 예정 uses them, so one read feeds both groups.
-export async function readDoneTasksWindow(rt = window.KPTURuntime, ask = DONE_TASK_DAYS_MAX) {
-  const data = await rt.api(tasksPath(ask));
+// fresh: 할 일이 바뀐 뒤의 읽기 — 바뀌기 전에 떠난 같은 읽기에 붙지 않는다. 방금 넣은 할 일이 답에 아직 없으면 얹는다(task-new.mjs).
+export async function readDoneTasksWindow(rt = window.KPTURuntime, ask = DONE_TASK_DAYS_MAX, {fresh = false} = {}) {
+  const since = readMark(), data = await (fresh ? rt.api(tasksPath(ask), {singleFlight:false}) : rt.api(tasksPath(ask)));
   if (!Array.isArray(data?.tasks) || data?.needs_reconnect || data?.error) throw new Error('tasks');
   const echoed = Number(data.completed_days);
   const days = Number.isInteger(echoed) && echoed >= 1 && echoed <= DONE_TASK_DAYS_MAX ? echoed : DONE_TASK_DAYS;
-  return {days, tasks:data.tasks.filter(isDone), pending:data.tasks.filter(task => task?.status !== 'completed' && !!dueDay(task))};
+  const all = withNew(data.tasks, {owner:rt.session?.read?.()?.user?.id || '', since});
+  return {days, tasks:all.filter(isDone), pending:all.filter(task => task?.status !== 'completed' && !!dueDay(task))};
 }
 const isDone = task => task?.status === 'completed' && Number.isFinite(Date.parse(task.completed || ''));
 // Google keeps a due date as midnight UTC of that date, so its day is the date part as written.
@@ -248,13 +267,7 @@ export async function readBasketUpdates(rt = window.KPTURuntime) {
 }
 const PAGE = 100;
 async function pages(path, rt, size = PAGE) {
-  const rows = [];
-  for (let offset = 0;; offset += size) {
-    const page = await rt.api(`${path}&limit=${size}&offset=${offset}`);
-    if (!Array.isArray(page)) throw new Error('read');
-    rows.push(...page);
-    if (page.length < size) return rows;
-  }
+  return readPages(offset => rt.api(`${path}&limit=${size}&offset=${offset}`), {size});
 }
 // 돌아보기(달) 읽기: 주 읽기와 같은 읽기를 start부터 days일(기본 7일)로 넓힌다. 큰 쪽(size)으로 읽어 요청 수를 줄인다(주는 그대로 100).
 const endOf = (start, days) => seoulDateKey(addSeoulDays(checkDay(start), days));
@@ -593,9 +606,23 @@ export const moveTaskToTomorrow = (task, rt = window.KPTURuntime, today = todayK
 export const ACTIVITY_SOURCES = Object.freeze(['meetings']);
 const meetingResult = meeting => firstLine(meeting?.link_summaries?.[0]) || firstLine(meeting?.transcript_text) || firstLine(meeting?.decisions);
 export function activityResultsOn(materials, day, hiddenKinds = null) {
-  const meetings = materials?.meetings?.status === 'ok' ? materials.meetings.items : [];
+  const meetings = shownItems(materials, 'meetings') || [];
   return meetingsOn(meetings, day).map(meeting => ({text:meetingLine(meeting), summary:meetingResult(meeting),
     hidden:!reportsMeeting(meeting, hiddenKinds), open:{type:'meeting', id:meeting.id, kind:meetingKindKey(meetingKindName(meeting))}}));
+}
+
+// HOME-오늘한장 TODAY-2(요청 4215, 설계 docs/design/today-sheet.md 8절 '2단계', 사용자 결정 5 '행사 전부'): 그날 열린 사업 보고 가운데
+// 결과를 아직 안 쓴 것. 종류를 거르지 않는다(회의·투쟁·교육·국회 등 모두). '결과'는 하루 카드 '회의·활동 결과' 줄과 같은 규칙(meetingResult:
+// 이어진 기록 요약 → 전사 글 → 예전 회의결과) — 그 카드가 '결과 아직 없음'이라고 쓰는 줄과 같은 줄이다. 줄 자체가 기록인 '한 줄' 보고는 뺀다.
+// 줄 모양은 그 카드 줄과 같다({text, summary:'', open}) — 화면이 '결과 아직 없음'을 붙이고, 누르면 그 사업 보고가 열린다.
+export function unwrittenReportsOn(meetings, day) {
+  return meetingsOn(meetings, day).filter(meeting => meeting?.id && !isOnelineReport(meeting) && !meetingResult(meeting))
+    .map(meeting => ({id:String(meeting.id), text:meetingName(meeting), summary:'', open:{type:'meeting', id:meeting.id, kind:meetingKindKey(meetingKindName(meeting))}}));
+}
+// 어제 하루만 읽는다(같은 읽기 함수 readWeekMeetings를 하루 폭으로 — 새 읽기 길 없음).
+export const dayBefore = day => seoulDateKey(addSeoulDays(checkDay(day), -1));
+export async function readUnwrittenReports(day, rt = window.KPTURuntime) {
+  return unwrittenReportsOn(await readWeekMeetings(day, rt, {days:1}), day);
 }
 
 const stateOf = (materials, sources) => {
@@ -604,6 +631,10 @@ const stateOf = (materials, sources) => {
   return {loading:false, failed:sources.filter((_, i) => states[i].status !== 'ok'), capped:states.some(s => s.status === 'ok' && s.items?.capped)};
 };
 const okItems = (materials, source) => materials?.[source]?.status === 'ok' ? materials[source].items : null;
+// 요청 4823: 새로 읽는 중이거나 못 읽었을 때 먼저 보일 값(saved: {items, at} — 이 화면이 앞서 읽은 값 또는 이 기기의 일정 저장본, journal.js loadGroupNow).
+export const shownItems = (materials, source) => okItems(materials, source) ?? materials?.[source]?.saved?.items ?? null;
+// 저장본을 뺀 재료(AI 초안처럼 방금 읽은 것만 써야 하는 곳).
+export const freshOnly = materials => Object.fromEntries(Object.entries(materials || {}).map(([key, read]) => [key, read?.saved ? {...read, saved:null} : read]));
 // The parts of the day card and their reads (journal.js [다시 시도] uses these keys).
 export const DAY_SOURCES = Object.freeze({
   tasks:['tasks'], activities:ACTIVITY_SOURCES, business:['basket', 'projectUpdates'], orgs:['basket', 'orgUpdates'],
@@ -615,28 +646,36 @@ export const REPORT_PARTS = Object.freeze([['activities', '회의·활동 결과
 // capped, items:[{text, open, ...}], sections:[{name, items, opens, tags?}]}. kinds: journal-meeting-kinds readKinds() result.
 export function dayCard(materials, day, {kinds = null, tree = null} = {}) {
   const part = (key, label, build) => {
-    const s = stateOf(materials, DAY_SOURCES[key]);
-    if (s.loading) return {key, label, loading:true, items:[], sections:[]};
-    // A failed read gives nothing (okItems → null), so build() shows what the other reads gave.
+    const s = stateOf(materials, DAY_SOURCES[key]), waiting = {key, label, loading:true, items:[], sections:[]};
+    // 읽는 중이어도 먼저 보일 값(saved)이 있으면 그것으로 그린다(아래 refreshing). 그날 보일 줄이 없으면 '없음'이라고 하지 않고 기다린다.
+    const reads = DAY_SOURCES[key].map(source => materials?.[source]), early = s.loading && reads.every(read => read?.status === 'ok' || read?.saved);
+    if (s.loading && !early) return waiting;
+    const built = build();
+    if (early && !built.items?.length && !built.todo?.length && !built.overdue?.length && !built.done?.length) return waiting;
+    const savedAt = Math.min(...reads.filter(read => read.status !== 'ok' && read.saved).map(read => read.saved.at || 0)); // 없으면 Infinity
+    // A failed read gives nothing (shownItems → null), so build() shows what the other reads gave.
     // MULTI-처음쓰는사람 ①: 실패한 읽기가 모두 같은 '구글 연결 없음(link)'이면 그 값을 칸에 넘긴다(journal.js가 연결 안내 한 줄을 그림).
     const links = new Set(s.failed.map(source => materials[source]?.link || ''));
     const link = links.size === 1 ? [...links][0] : '';
-    return {key, label, items:[], sections:[], ...build(), ...(s.failed.length ? {failed:s.failed} : {}), ...(link ? {link} : {}), ...(s.capped ? {capped:true} : {})};
+    return {key, label, items:[], sections:[], ...built, ...(Number.isFinite(savedAt) ? {savedAt} : {}), ...(early ? {refreshing:true} : {}), ...(s.failed.length ? {failed:s.failed} : {}), ...(link ? {link} : {}), ...(s.capped ? {capped:true} : {})};
   };
-  const basket = okItems(materials, 'basket');
+  // 이 카드는 못 읽은 묶음도 앞서 본 값(saved)으로 그린다(요청 4823)
+  const basket = shownItems(materials, 'basket');
   // JOURNAL-하루일정다시: 그날 일정 sits above 오늘 한 줄 (it was a group of the day card before JOURNAL-하루개편, then only a count in
   // 그 밖의 기록, which no longer lists it). One line per event: {time, title, color, text, open:{type:'event', id, calendarId}}.
-  const events = part('events', '일정', () => ({items:eventsOn(okItems(materials, 'events'), day).map(event => {
+  const events = part('events', '일정', () => ({items:eventsOn(shownItems(materials, 'events'), day).map(event => {
     const title = event.title || '(제목 없음)', calendarId = event.calendarId || 'primary';
     return {id:event.id, time:eventTime(event), title, color:event.displayColor || '', text:`${eventTime(event)} ${title}`, open:{type:'event', id:event.id, calendarId}};
   })}));
-  const tasks = part('tasks', '할 일', () => tasksPart(okItems(materials, 'tasks'), day));
+  // 일부 캘린더를 못 읽은 답: 그날 일정이 하나도 없으면 '없음'이 아니라 '일부를 못 읽음'이다.
+  if (!events.loading && !events.items.length && materials?.events?.items?.partial) Object.assign(events, {failed:['events'], partial:true});
+  const tasks = part('tasks', '할 일', () => tasksPart(shownItems(materials, 'tasks'), day));
   const hidden = kinds?.status === 'ok' ? kinds.list : null;
   const sectioned = sections => ({sections, items:sections.flatMap(section => section.items)});
   const report = [
     part('activities', '회의·활동 결과', () => ({items:activityResultsOn(materials, day, hidden)})),
-    part('business', '사업 소식', () => (basket || okItems(materials, 'projectUpdates')) ? sectioned(projectNewsOn({basket, projectUpdates:okItems(materials, 'projectUpdates')}, day, tree, {open:true})) : {}),
-    part('orgs', word('조직 소식'), () => (basket || okItems(materials, 'orgUpdates')) ? sectioned(orgNewsOn({basket, orgUpdates:okItems(materials, 'orgUpdates')}, day, {open:true, unsorted:false})) : {}),
+    part('business', '사업 소식', () => (basket || shownItems(materials, 'projectUpdates')) ? sectioned(projectNewsOn({basket, projectUpdates:shownItems(materials, 'projectUpdates')}, day, tree, {open:true})) : {}),
+    part('orgs', word('조직 소식'), () => (basket || shownItems(materials, 'orgUpdates')) ? sectioned(orgNewsOn({basket, orgUpdates:shownItems(materials, 'orgUpdates')}, day, {open:true, unsorted:false})) : {}),
   ];
   // 기타 메모: 화면에는 그리지 않고 오늘 한 줄 AI 초안 재료(journal-draft-model.mjs draftMaterial)로만 쓴다.
   const memos = part('memos', '기타 메모', () => ({items:journalMemoItemsOn(basket, day)}));

@@ -141,7 +141,7 @@ body.pc .lay{display:grid;grid-template-columns:300px minmax(0,1fr);gap:16px;ali
 <body>
 <div class="var" id="var"></div>
 <div class="app" id="app"><nav class="rail" id="rail"></nav><div class="main"><div class="top" id="top"></div><div id="tabs"></div><div class="body" id="body"></div><div class="bar" id="bar"></div></div></div>
-<p class="note">가짜 기록만 들어 있는 시안(요청 #4520). 기존 '하루 기록' 날짜 화면을 넓혀, 그날 일정·통화·메시지·사진·원장(사건·결정·약속)·할 일·조직 기록·하루 기록 줄을 시간순 한 줄로 모읍니다. 해 볼 것: ‹ ›·좌우 밀기로 전날·다음날(12-13은 빈 날) → 날짜 글자 눌러 달력 → 종류 칩 켜고 끄기 → 줄 ▸ 눌러 펼치기 → 줄 누르기 = 원래 화면으로(흉내). 맨 위 '상황'으로 불러오는 중·영역 꺼짐을 봅니다. '제목만' 줄은 민감도 S2 원장(서버가 본문을 보내지 않음).</p>
+<p class="note">가짜 기록만 들어 있는 시안(요청 #4520). 기존 '일기' 날짜 화면을 넓혀, 그날 일정·통화·메시지·사진·원장(사건·결정·약속)·할 일·조직 기록·일기 줄을 시간순 한 줄로 모읍니다. 해 볼 것: ‹ ›·좌우 밀기로 전날·다음날(12-13은 빈 날) → 날짜 글자 눌러 달력 → 종류 칩 켜고 끄기 → 줄 ▸ 눌러 펼치기 → 줄 누르기 = 원래 화면으로(흉내). 맨 위 '상황'으로 불러오는 중·영역 꺼짐을 봅니다. '제목만' 줄은 민감도 S2 원장(서버가 본문을 보내지 않음).</p>
 <script>
 /* 공용 흉내 부품(가상 사이트 전용): 안 고르기 줄·뒤로가기 겹·메뉴(꾹 누르기·우클릭·Shift+F10 같은 메뉴)·아래 창·알림+되돌리기·좌우 밀기 */
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
@@ -215,11 +215,11 @@ function railBar(items,on){
 
 {
 const V={a:'a1',b:'b1',c:'c1',d:'d1',ld:'ok',ar:'on'};
-const KINDS=[['일정','일정'],['통화','통화'],['메시지','메시지'],['사진','사진'],['원장','원장'],['할일','할 일'],['기록','조직·사업 기록'],['하루','하루 기록']];
+const KINDS=[['일정','일정'],['통화','통화'],['메시지','메시지'],['사진','사진'],['원장','원장'],['할일','할 일'],['기록','조직·사업 기록'],['하루','일기']];
 const PH=['#c9d8c5','#d9c9b5','#b8c8d8','#d8c0c8','#c8d0b0'];
 const D={
 '2026-12-16':{diary:'오전 교섭 준비 자료 정리.\n점심 뒤 가상지부 현장 방문, 사진 몇 장.\n저녁엔 다음 주 일정 맞춤.',L:[
- {t:'08:40',k:'하루',one:'오전 교섭 준비 자료 정리',src:'하루 기록 줄'},
+ {t:'08:40',k:'하루',one:'오전 교섭 준비 자료 정리',src:'일기 줄'},
  {t:'09:30',k:'일정',one:'주간 회의',more:'09:30~10:30 · 사무실 3층\n참석 표시 4명',src:'Google 일정'},
  {t:'10:12',k:'통화',one:'가상지부 사무장과 통화 6분 — 현장 방문 시간 정함',more:'요약: 오후 2시 방문, 안전 점검 자료 챙기기\n다음 할 일: 점검표 출력',src:'통화'},
  {t:'10:40',k:'메시지',one:'[가상 공동방] 내일 집회 장소 바뀜 안내 (중요 표시)',more:'방 요약: 장소 광장 → 구민회관 앞, 시간 그대로',src:'텔레그램'},
@@ -258,7 +258,7 @@ function lineHtml(l,i){const op=S.open.has(i);const tag=`<span class="tag k ${'k
  return `<div class="ln" data-i="${i}" tabindex="0"><span class="tm">${l.t}</span>${tag}${body}${fx}</div>`;}
 function timeline(){if(V.ld==='load')return `<div class="box">${[60,80,50,70,40].map(w=>`<div class="sk"><i style="width:30px"></i><i style="width:36px"></i><i style="width:${w}%"></i></div>`).join('')}</div>`;
  const L=shown();const all=lines();
- if(!all.length)return `<div class="box" style="padding:22px 10px;text-align:center"><div class="meta" style="margin-bottom:8px">이 날 기록 없음</div><button class="btn" data-act="write">하루 기록 쓰기</button></div>`;
+ if(!all.length)return `<div class="box" style="padding:22px 10px;text-align:center"><div class="meta" style="margin-bottom:8px">이 날 기록 없음</div><button class="btn" data-act="write">일기 쓰기</button></div>`;
  if(!L.length)return `<div class="box" style="padding:18px 10px;text-align:center" class="meta"><span class="meta">고른 종류에 해당하는 기록 없음 · </span><button class="lnk" data-act="allon">모두 켜기</button></div>`;
  const idx=l=>D[S.day].L.indexOf(l);
  if(V.b==='b2'){let h='',last='';L.forEach(l=>{const hh=l.t.slice(0,2);if(hh!==last){h+=`<div class="hr">${+hh}시</div>`;last=hh;}h+=lineHtml(l,idx(l));});return `<div class="box rail2">${h}</div>`;}
@@ -272,14 +272,14 @@ function calHtml(){const [y,m]=S.day.split('-').map(Number);const f=new Date(y,m
  return `<div style="display:flex;align-items:center;gap:6px;margin-bottom:4px"><b style="font-weight:500">${y}년 ${m}월</b></div><div class="cal">${'일월화수목금토'.split('').map(x=>`<div class="wd">${x}</div>`).join('')}${h}</div>`;}
 function render(){const rb=railBar([['day','☀','하루'],['todo','✓','할 일'],['note','▤','노트'],['photo','▣','사진'],['more','≡','더보기']],'day');$('#rail').innerHTML=rb.rail;$('#bar').innerHTML=rb.bar;closeMenu();
  const T=$('#top'),Tb=$('#tabs'),B=$('#body');const pc=document.body.classList.contains('pc');
- T.innerHTML=`<span class="t">하루 기록</span><span class="r"><button class="ib" data-act="today">오늘</button><button class="ib" data-act="more" aria-label="더보기">⋯</button></span>`;
+ T.innerHTML=`<span class="t">일기</span><span class="r"><button class="ib" data-act="today">오늘</button><button class="ib" data-act="more" aria-label="더보기">⋯</button></span>`;
  const nav=`<div class="dnav"><button class="ib" data-act="prev" aria-label="전날">‹</button><label class="dd">${fmt(S.day)}<input type="date" id="dp" value="${S.day}" aria-label="날짜 고르기"></label><button class="ib" data-act="next" aria-label="다음날">›</button>${V.ld==='ok'?`<span class="sum">${esc(summaryLine())}</span>`:''}</div>`;
- const diaryBox=()=>{const x=D[S.day];return `<div class="diary" data-act="write">${x&&x.diary?esc(x.diary):'<span class="meta">하루 기록 쓰기</span>'}</div>`;};
+ const diaryBox=()=>{const x=D[S.day];return `<div class="diary" data-act="write">${x&&x.diary?esc(x.diary):'<span class="meta">일기 쓰기</span>'}</div>`;};
  Tb.innerHTML='';
  if(V.a==='a1'){Tb.innerHTML=`<div class="tabs" role="tablist"><button role="tab" data-tab="w" class="${S.tab!=='t'?'':'on'}" ${S.tab==='t'?'':''}>글</button><button role="tab" data-tab="t" class="${S.tab==='t'?'on':''}">그날 줄<span class="n">${lines().length}</span></button></div>`;
   B.innerHTML=nav+(S.tab==='t'?filters()+timeline():diaryBox());}
  else if(V.a==='a2'){const open=S.fold!==false;B.innerHTML=nav+diaryBox()+`<div class="sec" style="cursor:pointer" data-act="foldAll">${open?'▾':'▸'} 그날 줄 ${lines().length}<span class="meta" style="font-weight:400">${open?'':' · '+esc(summaryLine())}</span></div>`+(open?filters()+timeline():'');}
- else {B.innerHTML=nav+filters()+timeline().replace(/^<div class="box">/,`<div class="box"><div class="ln" data-act="write" style="background:var(--kptu-surface-subtle)"><span class="tm">글</span><span class="tag k k-하루">하루</span><div class="tx"><div class="one">${esc((D[S.day]?.diary||'하루 기록 쓰기').split('\n')[0])}</div></div><span class="fx"></span></div>`);}
+ else {B.innerHTML=nav+filters()+timeline().replace(/^<div class="box">/,`<div class="box"><div class="ln" data-act="write" style="background:var(--kptu-surface-subtle)"><span class="tm">글</span><span class="tag k k-하루">하루</span><div class="tx"><div class="one">${esc((D[S.day]?.diary||'일기 쓰기').split('\n')[0])}</div></div><span class="fx"></span></div>`);}
  if(pc){B.innerHTML=`<div class="lay"><div class="side box" style="padding:10px">${calHtml()}</div><div>${B.innerHTML}</div></div>`;}
  const dp=$('#dp');if(dp)dp.onchange=()=>{if(dp.value){S.day=dp.value;S.open.clear();render();}};}
 S.tab='t';
@@ -289,8 +289,8 @@ app.addEventListener('click',e=>{const t=e.target;const a=t.closest('[data-act]'
  if(a==='prev'){shift(-1);return;}if(a==='next'){shift(1);return;}if(a==='today'){S.day='2026-12-16';render();return;}
  if(a==='allon'){S.off.clear();render();return;}
  if(a==='foldAll'){S.fold=S.fold===false;render();return;}
- if(a==='write'){openSheet('하루 기록 · '+fmt(S.day),`<textarea style="width:100%;height:140px;border:var(--ds-line-width) solid var(--kptu-border-strong);border-radius:8px;padding:8px">${esc(D[S.day]?.diary||'')}</textarea><p class="meta">흉내: 기존 하루 기록 편집기 그대로(글 줄은 '그날 줄'에 '하루'로 함께 나와요)</p><div style="display:flex;justify-content:flex-end"><button class="btn p" data-ok>저장</button></div>`,p=>p.querySelector('[data-ok]').onclick=()=>{const v=$('textarea',p).value;D[S.day]=D[S.day]||{diary:'',L:[]};D[S.day].diary=v;const L=D[S.day].L;const old=L.filter(l=>l.k==='하루');old.forEach(o=>L.splice(L.indexOf(o),1));if(v.trim())L.unshift({t:'—',k:'하루',one:v.split('\n')[0],src:'하루 기록 줄'});closeSheet();render();toast('저장됨');});return;}
- if(a==='more'){const r=t.getBoundingClientRect();openMenu(r.left-120,r.bottom,[{t:'하루 기록 목록',f:()=>toast('흉내: 하루 기록 목록')},{t:'모든 종류 켜기',f:()=>{S.off.clear();render();}}]);return;}
+ if(a==='write'){openSheet('일기 · '+fmt(S.day),`<textarea style="width:100%;height:140px;border:var(--ds-line-width) solid var(--kptu-border-strong);border-radius:8px;padding:8px">${esc(D[S.day]?.diary||'')}</textarea><p class="meta">흉내: 기존 일기 편집기 그대로(글 줄은 '그날 줄'에 '하루'로 함께 나와요)</p><div style="display:flex;justify-content:flex-end"><button class="btn p" data-ok>저장</button></div>`,p=>p.querySelector('[data-ok]').onclick=()=>{const v=$('textarea',p).value;D[S.day]=D[S.day]||{diary:'',L:[]};D[S.day].diary=v;const L=D[S.day].L;const old=L.filter(l=>l.k==='하루');old.forEach(o=>L.splice(L.indexOf(o),1));if(v.trim())L.unshift({t:'—',k:'하루',one:v.split('\n')[0],src:'일기 줄'});closeSheet();render();toast('저장됨');});return;}
+ if(a==='more'){const r=t.getBoundingClientRect();openMenu(r.left-120,r.bottom,[{t:'일기 목록',f:()=>toast('흉내: 일기 목록')},{t:'모든 종류 켜기',f:()=>{S.off.clear();render();}}]);return;}
  if(a==='fmenu'){const r=t.getBoundingClientRect();const c=counts();openMenu(r.left-60,r.bottom,KINDS.filter(k=>c[k[0]]).map(k=>({t:(S.off.has(k[0])?'☐ ':'☑ ')+k[1]+' '+c[k[0]],f:()=>{S.off.has(k[0])?S.off.delete(k[0]):S.off.add(k[0]);render();}})));return;}
  const tb=t.closest('[data-tab]');if(tb){S.tab=tb.dataset.tab;render();return;}
  const k=t.closest('[data-k]');if(k){const x=k.dataset.k;S.off.has(x)?S.off.delete(x):S.off.add(x);render();return;}

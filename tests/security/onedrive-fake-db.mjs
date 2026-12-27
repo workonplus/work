@@ -38,6 +38,7 @@ export function memTables(seed={}){
       else if(keys.includes('item_id'))out.sort((a,b)=>String(a.item_id).localeCompare(String(b.item_id)));
       if(q.single)return {data:out[0]??null,error:null};
       if(q.range)out=out.slice(q.range[0],q.range[1]+1);
+      log.at(-1).rows=out.length;
       return {data:out,error:null};
     }
     if(q.op==='insert'){for(let v of [].concat(q.value)){if(table==='app_phone_trash_log'&&!v.id)v={id:'log'+(rows.length+1),gone_at:null,seen_at:null,...v};if(rows.some(r=>same(r,v)))return {error:{code:'23505'}};rows.push({...v});}return {error:null};}
@@ -53,5 +54,27 @@ export function memTables(seed={}){
     if(q.op==='delete'){const keep=rows.filter(r=>!match(r));const n=rows.length-keep.length;tables[table]=keep;return {data:null,error:null,count:n};}
     return {error:{code:'XX000'}};
   }
-  return {tables,log,from};
+  // 색인 읽기 DB 함수(20261223170000_onedrive_index_reads) 흉내. SQL 자체가 옛 길과 같은지는 진짜 PostgreSQL 시험
+  // (tests/auth-handoff/onedrive-index-reads-db.test.mjs)이 본다. 여기서는 handler가 부르는 모양과 받는 줄 수만 본다.
+  const ofWs=(t,a)=>tables[t].filter(r=>r.workspace_id===a.p_workspace);
+  const reach=a=>{const fs=ofWs('app_onedrive_folders',a),out=new Map([[a.p_top,a.p_whole?fs.find(f=>f.item_id===a.p_top)?.enabled===true:true]]);
+    const kids=Map.groupBy(fs.filter(f=>f.item_id!==a.p_top&&f.role!=='trash'),f=>f.parent_id);
+    for(let level=[a.p_top],d=0;level.length&&d<64;d++)level=level.flatMap(id=>(kids.get(id)||[]).map(f=>{out.set(f.item_id,(a.p_whole||out.get(id))&&f.enabled!==false);return f.item_id;}));
+    return out;};
+  const shown=a=>{const v=reach(a);return ofWs('app_onedrive_photos',a).filter(r=>v.get(r.parent_id)&&r.trashed_at==null&&(a.p_filter==='video'?r.kind==='video':a.p_filter==='shot'?r.screenshot===true:true)&&(!a.p_photo_only||r.kind==='photo'));};
+  const newer=(x,y)=>Date.parse(y.taken_at)-Date.parse(x.taken_at)||(x.item_id<y.item_id?1:-1);
+  const fns={
+    app_onedrive_visible_folders:a=>[...reach(a)].map(([folder_id,visible])=>({folder_id,visible})),
+    app_onedrive_months:a=>[...Map.groupBy(shown(a),r=>r.taken_day.slice(0,7))].map(([month,l])=>({month,photos:l.length})),
+    app_onedrive_month_rows:a=>shown(a).filter(r=>r.taken_day.slice(0,7)===a.p_month.slice(0,7)),
+    app_onedrive_recent:a=>{const all=a.p_folder===null?shown(a):reach(a).has(a.p_folder)?shown({...a,p_top:a.p_folder,p_whole:false}).filter(r=>r.parent_id===a.p_folder):[];
+      return all.filter(r=>a.p_before_at===null||newer({taken_at:a.p_before_at,item_id:a.p_before_id},r)<0).sort(newer).slice(0,a.p_limit);},
+    app_onedrive_folder_counts:a=>[...Map.groupBy(ofWs('app_onedrive_photos',a),r=>r.parent_id)].map(([parent_id,l])=>({parent_id,photos:l.length})),
+  };
+  // PostgREST처럼 함수 답도 한 번에 1,000줄까지, select로 고른 칸만.
+  const rpc=(fn,args)=>{const q={cols:null,order:null,range:[0,999]};const b={
+    select(c){q.cols=c.split(',');return b;},order(k){q.order=k;return b;},range(x,y){q.range=[x,Math.min(y,x+999)];return b;},
+    then(res,rej){return Promise.resolve().then(()=>{let out=fns[fn](args);if(q.order)out.sort((x,y)=>x[q.order]<y[q.order]?-1:1);out=out.slice(q.range[0],q.range[1]+1);
+      log.push({fn,op:'rpc',args,rows:out.length});return {data:out.map(r=>Object.fromEntries((q.cols||Object.keys(r)).map(c=>[c,r[c]]))),error:null};}).then(res,rej);}};return b;};
+  return {tables,log,from,rpc};
 }

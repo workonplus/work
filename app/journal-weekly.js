@@ -1,4 +1,6 @@
+import {withoutNoteLines} from './day-plan-model.mjs';
 import {waitHtml, emptyEl} from './wait-state.js';
+import {autoLink} from './video-embed.mjs'; // 이슈 4956 ④: 표 속 주소도 누르면 열린다(칸·줄 누름은 링크를 비켜 간다)
 // JOURNAL-주간보고허브 2단계: [주간 정리] — one week of the journal's materials grouped in the order of the weekly report form
 // (docs/design/weekly-report-hub.md 4절 2단계, 7절 결정; the form is docs/design/weekly-hwpx-draft.md 1.2·1.3절):
 //   1. 요청사항 — 1) 임원 배정 요청 (WEEKLY-임원요청정리, 2026-10-23; S46-27에서 이름만 바꿈): the week's own request rows (일 | 시간/내용/장소 |
@@ -419,7 +421,8 @@ export function weeklySummary({start, lines, linesState = 'ok', materials = {}, 
   });
 
   const notes = {
-    lines:part('lines', () => ({items:perDay('lines', (read, day) => workLines(read?.get?.(day)))})),
+    // DAY-열고닫기: '내일의 나에게:' 머리말 줄은 한 일이 아니라 주간 정리 재료에서 뺀다(줄 거르기 한 곳 — day-plan-model.mjs withoutNoteLines).
+    lines:part('lines', () => ({items:perDay('lines', (read, day) => withoutNoteLines(workLines(read?.get?.(day))))})),
     // HOME-줄누르기 ⑦: 끝낸 할 일·할 일 예정 줄은 누르면 그 할 일 수정 창(업무일지 하루 할 일 줄과 같은 열기). 글은 그대로.
     tasks:part('tasks', () => ({items:perDayTasks((read, day) => tasksOn(read, day)),
       ...(days[0] < doneCoverFrom(doneDays, today) ? {note:`Google 할 일은 최근 ${doneDays}일 안에 끝낸 것만 모여요.`} : {})})),
@@ -873,10 +876,11 @@ export function renderWeekly(host, model, esc, orgUi = {}, execUi = {}, memoryUi
   learned.append(learnedHead, ...memoryBox(doc, el, model.remembered, memoryUi, model.picks, model.titles?.groups), learn);
   const oldFive = only === 'calendar' ? host.querySelector?.('[data-journal-weekly-chapter="calendar"]') : null;
   const putBack = keepSlots(oldFive ? five : null);
-  if (oldFive) { oldFive.replaceWith(five); putBack(); fitAll(five); return true; }
+  if (oldFive) { autoLink(five); oldFive.replaceWith(five); putBack(); fitAll(five); return true; }
   // S67-31: only = 'ask' — 1) 임원 배정 요청 칸만(줄 [수정]·[+ 추가] 칸 열기·닫기·저장 중·저장됨). 그 칸 안에는 다른 모듈이 채우는 자리가 없다.
   const oldAsk = only === 'ask' ? host.querySelector?.('[data-journal-weekly="ask"]') : null;
-  if (oldAsk) { oldAsk.replaceWith(ask); fitAll(ask); return true; }
+  if (oldAsk) { autoLink(ask); oldAsk.replaceWith(ask); fitAll(ask); return true; }
+  for (const part of [one, two, three, four, five]) autoLink(part);
   host.replaceChildren(when, one, two, three, four, five, confirmSlot, learned);
   putBack();
   fitAll(host); // UI-줄입력늘어나기: 자료 줄·요청 표 고치기 칸은 열자마자 글 전체가 보이게
@@ -985,22 +989,23 @@ function execTable(doc, el, items, ui, place = 'weekly') {
 // WEEKLY-표칸직접고치기: 줄 = 날짜 칸(달력) · 시간/내용/장소 한 칸(글) · 참석 요청 칸(글). 눌러서 그 자리에서 고친다(저장·되돌리기는 journal.js 가 칸 change 로 받는다).
 // 새 줄(item null)은 날짜와 내용을 쓰면 저장된다. 칸 모양·키(Enter 저장·Esc 취소)는 공용 cellField 하나.
 function execRow(doc, el, item, ui, place) {
-  const id = item?.id ?? 'new', cur = item ?? ui.draft ?? {};
+  // key = 줄 id(새 줄도 열 때 받은 id) — 새 줄이 저장돼 표의 줄이 되어도 같은 칸으로 이어져 쓰던 글·초점이 남는다. 저장을 기다리는 글(ui.pending)은 얹어 보인다.
+  const id = item?.id ?? 'new', key = item?.id ?? ui.draft?.id ?? 'new', base = item ?? ui.draft ?? {}, cur = ui.pending?.over(key, base) ?? base;
   const tr = el('tr'); tr.dataset.journalExecRow = id; if (!item) tr.dataset.journalExecDraft = '';
   const th = el('th', 'journal-weekly-area'); th.scope = 'row';
-  const mark = (node, field) => { node.dataset.journalExecField = field; node.dataset.journalExecId = id; return node; };
-  const day = mark(el('input', 'wce-date'), 'day'); day.type = 'date'; day.value = cur.day || ''; day.dataset.wceKey = `exec-${place}-${id}-day`; day.id = `wce-exec-${place}-${id}-day`; day.setAttribute('aria-label', '날짜');
+  const mark = (node, field) => { node.dataset.journalExecField = field; node.dataset.journalExecId = id; node.dataset.journalExecKey = key; return node; };
+  const day = mark(el('input', 'wce-date'), 'day'); day.type = 'date'; day.value = cur.day || ''; day.dataset.wceKey = `exec-${place}-${key}-day`; day.id = `wce-exec-${place}-${key}-day`; day.setAttribute('aria-label', '날짜');
   th.append(day);
   // 여러 날 줄: 끝 날짜 칸(달력)도 같은 자리에 — 줄 끝 ⋯ [끝 날짜 넣기]로 열고, 비우면 한 날 줄로 돌아간다.
   if ((cur.until && cur.until !== cur.day) || ui.untilFor === id) {
-    const end = mark(el('input', 'wce-date wce-until'), 'until'); end.type = 'date'; end.value = cur.until || ''; end.min = cur.day || ''; end.dataset.wceKey = `exec-${place}-${id}-until`; end.id = `wce-exec-${place}-${id}-until`; end.setAttribute('aria-label', '끝 날짜(여러 날이면)');
+    const end = mark(el('input', 'wce-date wce-until'), 'until'); end.type = 'date'; end.value = cur.until || ''; end.min = cur.day || ''; end.dataset.wceKey = `exec-${place}-${key}-until`; end.id = `wce-exec-${place}-${key}-until`; end.setAttribute('aria-label', '끝 날짜(여러 날이면)');
     th.append(end);
   }
   const what = el('td', 'journal-weekly-what');
-  what.append(mark(cellField(doc, {value:whatCell(cur), key:`exec-${place}-${id}-what`, label:'시간/내용/장소', placeholder:'시간 / 내용 / 장소', max:EXEC_LIMITS.time + EXEC_LIMITS.what + EXEC_LIMITS.place + 12, cls:'wce-what'}), 'what'));
+  what.append(mark(cellField(doc, {value:whatCell(cur), key:`exec-${place}-${key}-what`, label:'시간/내용/장소', placeholder:'시간 / 내용 / 장소', max:EXEC_LIMITS.time + EXEC_LIMITS.what + EXEC_LIMITS.place + 12, cls:'wce-what'}), 'what'));
   if (item?.carried) { const tag = el('span', 'journal-exec-carried', CARRIED_TAG); tag.title = '지난주 확정본에서 가져온 줄'; tag.dataset.journalExecCarried = ''; what.append(' ', tag); }
   const who = el('td', 'journal-exec-who');
-  who.append(mark(cellField(doc, {value:cur.who ?? '', key:`exec-${place}-${id}-who`, label:'참석 요청', max:EXEC_LIMITS.who, cls:'wce-who'}), 'who'));
+  who.append(mark(cellField(doc, {value:cur.who ?? '', key:`exec-${place}-${key}-who`, label:'참석 요청', max:EXEC_LIMITS.who, cls:'wce-who'}), 'who'));
   const cell = el('td', 'journal-exec-tools');
   // 줄 끝 작은 ⋯ = [삭제]만(고치기는 칸을 눌러서). 새 줄은 [취소].
   if (!item) { const cancel = el('button', 'row-act', '취소'); cancel.type = 'button'; cancel.dataset.journalExecDraftCancel = ''; cell.append(cancel); }

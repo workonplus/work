@@ -85,9 +85,9 @@ const sub = n => `sub:${n.slice(-2)}`;
 async function freshList(page) {
   await page.evaluate(() => history.back());
   await expect(page.locator('[data-note-detail]')).toBeHidden();
-  const got = page.waitForResponse(r => r.url().includes('/rest/v1/app_notes') && r.request().method() === 'GET');
+  const got = page.waitForResponse(r => r.url().includes('/rest/v1/app_notes') && r.url().includes('kind=eq.note') && r.request().method() === 'GET');
   await page.evaluate(() => window.dispatchEvent(new Event('kptu:basket-notes-restored')));
-  await got;
+  await got; // 업데이트 목록(kind가 다름) 읽기의 답이 아니라 노트 목록 읽기의 답
 }
 // 폰 손가락 끌기(note-block-hold.spec.mjs와 같은 합성 꾹 누르기): 0.65초 누른 뒤 toY까지 옮기고 놓는다.
 async function holdDrag(page, {x, y}, toY) {
@@ -173,6 +173,22 @@ for (const [name, size] of [['폰 412', {width: 412, height: 860}], ['폴드 884
     await freshList(page); await openRow(page, P);
     await expect(readBlocks(page)).toHaveText(['둘째 하위 노트', '이름 바꾼 하위 노트']);
     expect(f.errors).toEqual([]);
+  });
+
+  // STAB131: 목록을 새로 읽는 동안 노트를 열면 그 읽기가 통째로 버려져, 연 노트의 블록도 뒤로 간 목록도 옛 이름으로 남았다(merge 줄 실행 50557046695).
+  test('NB2 목록을 새로 읽는 중에 노트를 열어도 읽은 새 이름이 열린 노트와 목록에 들어온다', async ({page}) => {
+    const f = await fixture(page);
+    await openRow(page, P); await expect(readBlocks(page)).toHaveCount(2);
+    f.db.find(n => n.id === A).title = '이름 바꾼 하위 노트';
+    await page.evaluate(() => history.back()); await expect(page.locator('[data-note-detail]')).toBeHidden();
+    let open, asked = 0; const gate = new Promise(done => { open = done; });
+    await page.route(`${SB}/rest/v1/app_notes**`, async r => { if (r.request().method() === 'GET') { asked++; await gate; } return r.fallback(); });
+    await page.evaluate(() => window.dispatchEvent(new Event('kptu:basket-notes-restored')));
+    await expect.poll(() => asked).toBeGreaterThan(0);
+    await openRow(page, P); await expect(readBlocks(page)).toHaveText(['첫째 하위 노트', '둘째 하위 노트']); // 아직 읽는 중
+    open();
+    await expect(readBlocks(page)).toHaveText(['이름 바꾼 하위 노트', '둘째 하위 노트']);
+    expect(f.patches).toEqual([]); expect(f.errors).toEqual([]);
   });
 
   test('NB3 블록을 지우고 저장하면 그 하위 노트가 휴지통 + 되돌리기, 2개는 한 번 묻고, 회차 블록은 지워지지 않는다', async ({page}) => {

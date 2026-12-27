@@ -138,4 +138,84 @@ test(`폰 ${width}: 꾹 누르기 [고정] → 맨 위 칸, 폴더를 선택하�
  expect(rpc(f,'app_feed_room_pin')).toEqual([{p_room_key:'room-a',p_pinned:true},{p_room_key:'room-b',p_pinned:true},{p_room_key:'room-a',p_pinned:false}]);
  expect(f.errors).toEqual([]);
 });
+// STAB-메뉴닫힘(흔들림 묶음 B, main 실행 50621599979 tg-room-pin 884 [고정] 누르기 30초 초과): 첫 [고정]의 서버 답이 늦게 와
+// 다음 꾹 누르기 메뉴가 열린 뒤 목록을 다시 그리면, 공용 keepMenus가 새로 그린 숨은 ⋯(펼침 표시 전이라 안 그려짐)를 '안 보임'으로 보고
+// 메뉴를 닫았다. 답을 메뉴가 열린 뒤로 붙잡아 같은 차례를 만든다(시간이 아니라 순서로): 다시 그린 뒤에도 메뉴가 같은 자리에 남고 [고정]이 된다.
+test(`폰 ${width}: [고정] 답이 다음 꾹 누르기 메뉴가 열린 뒤 와서 목록을 다시 그려도 메뉴는 그대로`,async({page})=>{
+ const f=await fixture(page,{width});
+ let release;const gate=new Promise(r=>{release=r});let held=0;
+ await page.route(u=>u.pathname==='/rest/v1/rpc/app_feed_room_pin',async r=>{if(held++===0)await gate;await r.fallback();});
+ await openTelegram(page,width);
+ const view=page.locator('#telegramView'),menu=page.locator('#tgRowMenu');
+ await hold(page,rd(view,A6).locator('.feed-rl'));
+ await menu.getByRole('button',{name:'고정',exact:true}).tap();
+ await expect.poll(()=>pinKeys(view)).toEqual([A6]); // 화면은 곧바로(서버 답 전)
+ await hold(page,rd(view,B6).locator('.feed-rl'));
+ await expect(menu).toBeVisible();
+ const at=await menu.boundingBox();
+ // 목록 줄에 표시를 달고 답을 놓는다 → 표시가 사라짐 = 다시 그렸음.
+ await rd(view,B6).evaluate(el=>{el.dataset.before='1';});
+ release();
+ await expect(view.locator('[data-tg-rd][data-before]')).toHaveCount(0);
+ await expect(menu).toBeVisible();
+ expect(await menu.boundingBox()).toEqual(at);
+ await menu.getByRole('button',{name:'고정',exact:true}).tap();
+ await expect.poll(()=>pinKeys(view)).toEqual([A6,B6]);
+ expect(rpc(f,'app_feed_room_pin')).toEqual([{p_room_key:'room-a',p_pinned:true},{p_room_key:'room-b',p_pinned:true}]);
+ expect(f.errors).toEqual([]);
+});
+});
+
+// 이슈 3383(12/23): 고정은 화면부터 바꾸고 서버 답이 오면 한 번 더 그린다. 그 답이 다른 줄을 꾹 누르는 사이에 오면 누르던 줄이 새 줄로 바뀌어 손을 떼도 메뉴가 열리지 않았다.
+// 답을 붙들었다가 누르는 도중에 풀고, 진짜 손가락(브라우저 터치)으로 누른다.
+test.describe('꾹 누르는 사이',()=>{test.use({hasTouch:true,isMobile:true});
+const finger=async page=>{const cdp=await page.context().newCDPSession(page);return (type,at)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:at?[at]:[]});};
+const spot=async locator=>{await expect(locator).toBeVisible();const b=await locator.boundingBox();return {x:Math.round(b.x+b.width/2),y:Math.round(b.y+b.height/2)};};
+test('폰 412: 앞 고정의 서버 답이 다른 줄을 꾹 누르는 사이에 와도 누르던 줄이 그대로고, 손을 떼면 메뉴가 열린다',async({page})=>{
+ const f=await fixture(page,{width:412});
+ let answer=()=>{},asked=0;const held=new Promise(done=>{answer=done;});
+ await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/rpc/app_feed_room_pin',async r=>{asked++;await held;return r.fallback();});
+ await openTelegram(page,412);
+ const view=page.locator('#telegramView'),menu=page.locator('#tgRowMenu'),touch=await finger(page);
+ await hold(page,rd(view,A6).locator('.feed-rl'));
+ await menu.getByRole('button',{name:'고정',exact:true}).tap();
+ await expect.poll(()=>pinKeys(view)).toEqual([A6]);
+ await expect.poll(()=>asked).toBe(1);
+ await expect(menu).toBeHidden();
+ await rd(view,B6).evaluate(el=>{window.__pressed=el;});
+ const at=await spot(rd(view,B6).locator('.feed-rl'));
+ const answered=page.waitForResponse(r=>r.url().includes('/rpc/app_feed_room_pin'));
+ await touch('touchStart',at);
+ answer();await answered;
+ await page.waitForTimeout(700); // 꾹 누르기 시간(0.5초)이 지나게 누르고 있는다
+ expect(await page.evaluate(()=>window.__pressed.isConnected),'누르던 줄').toBe(true);
+ await touch('touchEnd');
+ await expect(menu).toBeVisible();
+ await menu.getByRole('button',{name:'고정',exact:true}).tap();
+ await expect.poll(()=>pinKeys(view)).toEqual([A6,B6]);
+ expect(f.errors).toEqual([]);
+});
+test('폰 412: 화면이 바빠 꾹 누르기 시각이 늦게 와도 0.5초 넘게 눌렀다 떼면 메뉴가 열린다',async({page})=>{
+ const f=await fixture(page,{width:412});
+ await openTelegram(page,412);
+ const view=page.locator('#telegramView'),menu=page.locator('#tgRowMenu');
+ await expect(rd(view,A6)).toBeVisible();
+ // 누른 뒤 0.7초 동안 화면이 멈춰, 꾹 누르기 예약보다 손을 뗀 이벤트가 먼저 처리되는 차례.
+ await rd(view,A6).locator('.feed-rl').evaluate(el=>{
+  const b=el.getBoundingClientRect(),o={bubbles:true,cancelable:true,clientX:b.x+b.width/2,clientY:b.y+b.height/2,pointerType:'touch',pointerId:21,isPrimary:true};
+  el.dispatchEvent(new PointerEvent('pointerdown',o));const until=performance.now()+700;while(performance.now()<until);el.dispatchEvent(new PointerEvent('pointerup',o));
+ });
+ await expect(menu).toBeVisible();
+ expect(f.errors).toEqual([]);
+});
+test('폰 412: 손 뗌·취소 신호가 둘 다 오지 않아도, 다른 화면에 갔다 오면 미룬 그리기가 된다',async({page})=>{
+ const f=await fixture(page,{width:412});
+ await openTelegram(page,412);
+ const view=page.locator('#telegramView');
+ await rd(view,B6).locator('.feed-rl').evaluate(el=>{window.__old=el;const b=el.getBoundingClientRect();el.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true,clientX:b.x+20,clientY:b.y+8,pointerType:'touch',pointerId:31,isPrimary:true}));});
+ await page.evaluate(()=>{window.KPTURouter.go('home');window.KPTURouter.go('telegram');});
+ await expect.poll(()=>page.evaluate(()=>window.__old.isConnected),'다시 그려졌는가').toBe(false);
+ await expect(rd(view,B6)).toBeVisible();
+ expect(f.errors).toEqual([]);
+});
 });

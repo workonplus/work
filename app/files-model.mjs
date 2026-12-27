@@ -5,6 +5,8 @@ import {phoneErrorText} from './phone-files-model.mjs';
 import {pcErrorText} from './pc-files-model.mjs';
 import {naturalCompare} from './head-sort.mjs';
 import {folderFileText, countText} from './folder-count.mjs';
+import {ext, KIND, kindOf} from './file-kind.mjs'; // 종류 판정은 가벼운 파일 한 곳(홈 사슬의 photo-fold-model.mjs도 그 파일만 가져온다)
+export {KIND, kindOf};
 
 export const SOURCES = Object.freeze(['od', 'gd']);
 // 'ph' = 이 폰 저장 공간(S49-51 FILES-통합 3단계, 폰 앱에서만). 클라우드 목록(SOURCES)에는 넣지 않는다 — 서버 색인·맞추기·쓰기는 클라우드 둘만.
@@ -31,42 +33,6 @@ export const PDF_FIRST_PAGES = 3;
 export const OD_PDF_EXT = /\.(docx?|dotx?|dotm|pptx?|ppsx?|xlsx?|xlsm|odt|odp|ods|rtf)$/i;
 export const GD_EXPORT_MIME = /^application\/vnd\.google-apps\.(document|spreadsheet|presentation|drawing)$/;
 
-const ext = name => { const m = /\.([A-Za-z0-9]{1,8})$/.exec(String(name || '')); return m ? m[1].toLowerCase() : ''; };
-const KIND_BY_EXT = {
-  jpg: 'image', jpeg: 'image', png: 'image', gif: 'image', webp: 'image', heic: 'image', heif: 'image', bmp: 'image',
-  mp4: 'video', mov: 'video', m4v: 'video', webm: 'video', avi: 'video', mkv: 'video',
-  mp3: 'audio', m4a: 'audio', wav: 'audio', aac: 'audio', ogg: 'audio', flac: 'audio', amr: 'audio',
-  pdf: 'pdf', hwp: 'hwp', hwpx: 'hwp',
-  doc: 'word', docx: 'word', dot: 'word', dotx: 'word', dotm: 'word', odt: 'word', rtf: 'word',
-  xls: 'excel', xlsx: 'excel', xlsm: 'excel', ods: 'excel', csv: 'excel',
-  ppt: 'slide', pptx: 'slide', pps: 'slide', ppsx: 'slide', odp: 'slide',
-  txt: 'text', md: 'text', log: 'text', json: 'text', xml: 'text',
-  html: 'web', htm: 'web',
-  zip: 'zip', '7z': 'zip', rar: 'zip', gz: 'zip', alz: 'zip', egg: 'zip',
-};
-export const KIND = Object.freeze({
-  // S51-25: 그림 문자(📁📄)·기기마다 그림이 되는 기호(▶♪)는 글자 대신 공용 SVG(tree-icons.js, svg = 그림 이름). 나머지는 짧은 글자.
-  folder: {label: '폴더', icon: '', svg: 'folder'}, image: {label: '사진', icon: '▣'}, video: {label: '동영상', icon: '', svg: 'play'},
-  audio: {label: '소리', icon: '', svg: 'note'}, pdf: {label: 'PDF', icon: 'P'}, hwp: {label: '한글', icon: '한'},
-  word: {label: '워드', icon: 'W'}, excel: {label: '표', icon: '표'}, slide: {label: '발표', icon: '슬'},
-  text: {label: '글', icon: '글'}, web: {label: '웹', icon: '<>'}, zip: {label: '압축', icon: '압'},
-  gdoc: {label: '구글 문서', icon: 'G'}, file: {label: '파일', icon: '', svg: 'doc'},
-});
-// 종류: 폴더 → 구글 문서류(mime) → 확장자 → mime 앞부분 → 파일.
-export function kindOf(row) {
-  if (!row) return 'file';
-  if (row.is_folder) return 'folder';
-  const mime = String(row.mime || '').toLowerCase();
-  if (mime.startsWith('application/vnd.google-apps.')) return 'gdoc';
-  const byExt = KIND_BY_EXT[ext(row.name)];
-  if (byExt) return byExt;
-  if (mime === 'application/pdf') return 'pdf';
-  if (mime.startsWith('image/')) return 'image';
-  if (mime.startsWith('video/')) return 'video';
-  if (mime.startsWith('audio/')) return 'audio';
-  if (mime.startsWith('text/')) return 'text';
-  return 'file';
-}
 export const kindLabel = row => KIND[kindOf(row)].label;
 export const kindIcon = row => KIND[kindOf(row)].icon;
 export const kindSvg = row => KIND[kindOf(row)].svg || '';
@@ -122,7 +88,8 @@ export const isLockedItem = r => !!r && r.source === 'od' && !r.is_folder && !r.
 // 폴더 줄 개수: 그 폴더를 실제로 읽어 센 값(counts)이 있을 때만 글을 준다. 모르면 빈 글(색인 장수는 아직 안 읽은 폴더에서 0으로 나와 틀린다).
 // LIB-폴더개수: '폴더 n · 파일 m' 글자는 자료실과 같은 한 곳(folder-count.mjs).
 export function folderCountText(c) {
-  if (!c || !Number.isFinite(c.files) || !Number.isFinite(c.folders)) return '';
+  // files는 'n+'일 수 있다(한 폴더 5,000줄 상한에 닿아 더 있는 폴더 — 딱 떨어지는 수로 보이지 않는다).
+  if (!c || !(Number.isFinite(c.files) || /^\d+\+$/.test(String(c.files))) || !Number.isFinite(c.folders)) return '';
   return folderFileText(c.folders, c.files, {alone: n => `${countText(n)}개`});
 }
 export {countText};
@@ -309,6 +276,18 @@ export function findSummary(rows) {
   const list = rows || [], name = list.filter(r => r.match_in === 'name').length, text = list.filter(r => r.match_in === 'text').length;
   return `찾은 것 ${list.length}${text ? ` · 이름 ${name} · 업무 자료 글자 ${text}` : ''}`;
 }
+// ---------- 원드라이브 원본 직접 받기(요청 4954) ----------
+// 서버(cloud-files media-url)가 준 주소가 Microsoft 파일 배달 주소일 때만 쓴다(서버 DIRECT_HOSTS·화면 CSP ONEDRIVE_MEDIA와 같은 묶음, 시험이 맞춰 본다).
+export const DIRECT_HOSTS = Object.freeze(['.sharepoint.com', '.1drv.com', '.livefilestore.com', '.microsoftpersonalcontent.com', '.svc.ms']);
+export function directUrl(v) {
+  let u; try { u = new URL(typeof v === 'string' ? v : ''); } catch { return ''; }
+  return u.protocol === 'https:' && !u.username && !u.password && !u.port && DIRECT_HOSTS.some(h => u.hostname.toLowerCase().endsWith(h)) ? u.href : '';
+}
+// 받은 바이트에 붙일 종류: 그림·동영상·소리·PDF·글만 그대로, 나머지(HTML·SVG 등)는 받기용으로(서버 servedType과 같은 규칙).
+export function directType(raw) {
+  const t = String(raw || '').split(';')[0].trim().toLowerCase();
+  return /^(image\/(jpeg|png|webp|gif|heic|heif|bmp)|video\/[a-z0-9.+-]{1,40}|audio\/[a-z0-9.+-]{1,40}|application\/pdf|text\/plain)$/.test(t) ? t : 'application/octet-stream';
+}
 // 서버 오류 코드 → 한 줄.
 export function errorText(code) {
   const c = String(code || '');
@@ -317,7 +296,9 @@ export function errorText(code) {
   if (c === 'feature_required' || c === 'forbidden' || c === 'drive_owner_mismatch' || c === 'http_403') return '이 작업공간에서는 쓰지 않는 기능입니다';
   if (/not_connected|not_configured|reconnect|auth_expired|scope_missing|cloud_denied/.test(c)) return '클라우드 연결을 다시 해야 합니다';
   if (c === 'cloud_throttled') return '클라우드가 잠시 바쁩니다. 조금 뒤 다시 보세요';
+  if (c === 'folder_too_many') return '한 폴더에 5,000개가 넘게 든 폴더는 폴더째 보내지 못해요';
   if (c === 'preview_unsupported' || c === 'media_unsupported') return '미리보기가 없는 파일입니다';
+  if (c.startsWith('direct_')) return '원드라이브에서 바로 받지 못했어요. 잠시 뒤 다시 해 주세요';
   if (c === 'preview_too_large') return '너무 커서 미리보기를 하지 않습니다';
   if (c === 'not_in_index' || c === 'not_found' || c === 'http_404') return '목록에 없는 파일입니다. 잠시 뒤 다시 보세요';
   return '불러오지 못했어요';
@@ -444,6 +425,12 @@ export function treeDoneText(mode, {folders = 0, files = 0, skipped = 0} = {}) {
   const head = `폴더 ${folders}개 · 파일 ${files}개 ${mode === 'move' ? '옮기기' : '복사'} 시작 · 아래 전송 줄을 누르면 목록`;
   return skipped ? `${head} · ${skipped}개 건너뜀` : head;
 }
+// DBSIZE130: 텔레그램 자동 수집 글(글 하나 = 파일 하나)은 서버가 목록 사본에 넣지 않는다(cloud-files/pieces.mjs). 그 달 폴더는 줄이 없어도
+// 빈 폴더가 아니므로 '비어 있어요'로 보이지 않게 한다. 위치 줄(depth 0 = 지금 폴더)의 두 폴더 이름(달 ← messages)만 본다 — 서버 판정과 같은 폴더.
+export const isPieceFolder = (source, trail) => source === 'gd' && Array.isArray(trail)
+  && /^[0-9]{4}-(0[1-9]|1[0-2])$/.test(trail.find(t => t?.depth === 0)?.name || '') && trail.find(t => t?.depth === 1)?.name === 'messages';
+export const PIECE_FOLDER_TEXT = '텔레그램 수집 글은 여기 보이지 않아요(구글 드라이브에 그대로)';
+export const PIECE_SEND_NOTE = '텔레그램 수집 글은 함께 보내지 않고 원래 폴더에 그대로 두었어요';
 export const TREE_MOVE_NOTE = '파일이 다 옮겨지면 원래 폴더는 빈 폴더로 남아요(삭제하려면 휴지통으로)';
 // S53-8 FILES-폴더째PC폰: 내 PC·이 폰이 낀 폴더째 옮기기 — 안의 파일이 하나도 빠짐없이 다 복사된 뒤에만 원본 파일을 휴지통으로(중간에 하나라도 못 하면 원본 그대로).
 export const TREE_DEV_MOVE_NOTE = '안의 파일이 모두 복사된 뒤에만 원본을 휴지통으로 보내요(하나라도 못 하면 원본 그대로). 원래 폴더는 빈 폴더로 남아요';
@@ -559,11 +546,11 @@ export function jobStatusText(j) {
 // 줄 아래 작은 글: '원드라이브 → 구글 드라이브 · 240MB' + (같은 이름이면 '이름 (2)로'·실패면 까닭).
 export function jobLine(j) {
   if (!j) return '';
-  const from = j.origin === 'device' ? '이 기기' : SOURCE_NAME[j.src_source] || '';
+  const from = j.origin === 'phone' ? SOURCE_NAME.ph : j.origin === 'device' ? '이 기기' : SOURCE_NAME[j.src_source] || '';
   const to = SOURCE_NAME[j.dest_source] || '';
   const parts = [`${from} → ${to}${j.kind === 'move' ? ' 옮기기' : ''}`];
   if (j.size_bytes) parts.push(sizeText(j.size_bytes));
-  if (j.status === 'failed') parts.push(jobReason(j.error_code));
+  if (j.status === 'failed') parts.push(j.why || jobReason(j.error_code));
   else if (j.status === 'skipped') parts.push(j.error_code === 'cancelled' ? '취소함' : '같은 이름이라 건너뜀');
   else if (j.status === 'done' && j.result_name && j.result_name !== j.name) parts.push(`'${j.result_name}'로`);
   else if (j.status === 'done' && j.kept_original) parts.push('원본은 남겼어요');
@@ -577,7 +564,7 @@ export function jobStrip(jobs, batch = null) {
   const list = (jobs || []).filter(Boolean);
   const open = list.filter(j => jobActive(j) || j.status === 'paused');
   const failed = list.filter(j => j.status === 'failed').length;
-  const retry = list.filter(j => j.origin !== 'device' && (j.status === 'paused' || j.status === 'failed')).map(j => j.id).slice(0, 200);
+  const retry = list.filter(j => (j.local || j.origin !== 'device') && (j.status === 'paused' || j.status === 'failed')).map(j => j.id).slice(0, 200);
   if (!open.length) return failed ? {text: `${failed}개 못 보냄`, percent: 0, failed, name: '', retry} : null;
   const since = open.map(j => String(j.created_at || '')).sort()[0];
   const mine = list.filter(j => String(j.created_at || '') >= since);
@@ -602,6 +589,7 @@ export function jobsTitle(jobs, batch = null) {
 export function jobAction(j) {
   if (!j) return '';
   if (jobActive(j)) return 'pause';
+  if (j.local) return 'retry'; // 못 올린 파일을 이 탭(폰 앱)이 쥐고 있어 다시 고르지 않고 보낸다(FOLDER147)
   if (j.origin === 'device') return '';
   if (j.status === 'paused') return 'resume';
   if (j.status === 'failed') return 'retry';
@@ -609,7 +597,7 @@ export function jobAction(j) {
 }
 // FILES-전송취소: 줄 [취소] — 클라우드 사이(서버가 잇는) 멈춤·실패 줄만. 보내는 중·기다림은 먼저 [멈춤].
 //   기기 줄은 [취소]가 없다(FILES-기기멈춤줄없앰 — 멈추면 목록에서 빠진다).
-export const jobCancelable = j => !!j && j.origin !== 'device' && (j.status === 'paused' || j.status === 'failed');
+export const jobCancelable = j => !!j && (j.local || j.origin !== 'device') && (j.status === 'paused' || j.status === 'failed');
 // 머리 '멈춘 것 모두 취소'가 보낼 줄 id(화면에 멈춤·실패로 보이는 클라우드 사이 줄만).
 export const jobsToCancel = jobs => (jobs || []).filter(jobCancelable).map(j => j.id);
 // 서버가 끝낸(취소한) 줄을 목록에서 뺀다.
@@ -645,22 +633,18 @@ export function newlyDone(old, fresh) {
 // ---------- FILES-통합 2-④ 올리기(기기 → 클라우드, S49-33, 설계 docs/design/files-unified-plan.md J절 H-3·H-4·H-6) ----------
 // PC: 목록 칸에 바탕화면 파일을 끌어 놓기(시안 ⑦ 점선 '여기 놓으면 ○○에 올리기'), 폰·폴드: 위 줄 [올리기] → 고르기 창.
 // 서버(Edge upload_open)가 받을 클라우드의 이어 올리기 자리를 열어 주고 브라우저가 그 자리로 5MB씩 직접 보낸다(파일이 서버를 거치지 않음).
-export const UPLOAD_MAX = 200;                              // 한 번에 올리는 파일 수(고르기 상한과 같음)
 export const UPLOAD_MAX_BYTES = 2 * 1024 * 1024 * 1024;     // 한 파일 2GB까지(H-4 추천 상한, 서버도 같음)
 export const UPLOAD_BIG_HOW = '이 기기가 5MB씩 올려요. 화면을 닫으면 멈추고, 멈춘 줄은 전송 목록에서 [취소]로 끝내요.';
 export const upDropText = name => `여기 놓으면 ${name || '이 폴더'}에 업로드`;
 export const upStartText = n => `${n}개 업로드 시작 · 아래 전송 줄을 누르면 목록`;
-// 고른 파일({name,size}) 거르기: 이름 규칙(공용 checkFileBase는 화면이 넘김)·2GB·수 상한. {ok, blocked:[{file, reason}], reason}.
-//   max = 수 상한(기본 UPLOAD_MAX = 화면 안 올리기). 폰 앱에 맡기는 길은 나눠 맡기는 전체 상한(back-put-model PUT_HAND_TOTAL)을 넘긴다
-//   — 묻기 단계가 먼저 200개에서 자르면 나누기까지 가지 못한다(FIX4561b).
-export function uploadPlan(files, nameOk = () => true, {max = UPLOAD_MAX} = {}) {
+// 고른 파일({name,size}) 거르기: 이름 규칙(공용 checkFileBase는 화면이 넘김)·2GB. 수 상한은 없다(FOLDER147 — 줄 세워 하나씩). {ok, blocked:[{file, reason}], reason}.
+export function uploadPlan(files, nameOk = () => true) {
   const list = [...(files || [])].filter(Boolean), ok = [], blocked = [];
   for (const f of list) {
     const size = Number(f.size);
     if (!Number.isSafeInteger(size) || size < 0) blocked.push({file: f, reason: '크기를 모르는 파일은 올리지 않아요'});
     else if (size > UPLOAD_MAX_BYTES) blocked.push({file: f, reason: `${f.name}: 2GB까지 올려요`});
     else if (!nameOk(String(f.name || ''))) blocked.push({file: f, reason: `${f.name}: 쓸 수 없는 이름이에요`});
-    else if (ok.length >= max) blocked.push({file: f, reason: `한 번에 ${max}개까지 올려요`});
     else ok.push(f);
   }
   return {ok, blocked, reason: ok.length ? '' : blocked[0]?.reason || '선택한 파일이 없어요'};
@@ -706,16 +690,19 @@ export function applyStars(rows, source, ids, on) {
 // 그 폴더 맨 끝에 {type:'pending', rest} 한 줄 — 화면이 그 줄('n개 더 보기')에 닿으면 다음 쪽을 받는다. rest가 숫자가 아니면(옛 앱 안내 등) 화면이 그 줄을 정한다.
 // FILES-빈폴더줄(S70-70): loading이면 펼쳤는데 아직 못 읽은 폴더 안에 {type:'wait'}(뼈대 줄), failed(folderKey 묶음)에 든 폴더는 {type:'fail'}(불러오지 못했어요 [다시]).
 // '빈 폴더'({type:'empty'})는 다 읽었고 정말 비었을 때만 — 셋은 섞이지 않는다.
-export function boxRows({source, children = new Map(), files = new Map(), open = new Set(), more = new Set(), order = (s, rows) => rows, limit = 5, isPhoto = null, pending = null, loading = false, failed = new Set()} = {}) {
+export function boxRows({source, children = new Map(), files = new Map(), open = new Set(), more = new Set(), order = (s, rows) => rows, limit = 5, isPhoto = null, pending = null, waiting = null, photoAny = null, loading = false, failed = new Set()} = {}) {
   const out = [];
   const fileRows = (parent, depth) => {
     const key = folderKey(source, parent), all = files.get(key) || [], cap = more.has(key) ? Infinity : limit;
     const list = isPhoto ? all.filter(r => !isPhoto(r)) : all, photos = isPhoto ? all.filter(isPhoto) : [];
     for (const r of list.slice(0, cap)) out.push({type: 'file', source, row: r, key: source + ':' + r.item_id, parent: key, depth});
-    if (list.length > cap) out.push({type: 'more', source, key, parent: key, depth, rest: list.length - cap});
-    if (photos.length) out.push({type: 'photos', source, key, parent: key, depth, rows: photos});
-    const rest = list.length > cap ? 0 : pending?.(key) || 0;
-    if (rest) out.push({type: 'pending', source, key, parent: key, depth, rest});
+    // 드라이브 이어 받기: waiting = 사진 아닌 줄 가운데 아직 안 받은 수(그 줄은 [사진 n] 위), photoAny = 아직 안 받은 사진이라도 있는가.
+    const wait = waiting?.(key) || 0;
+    if (list.length > cap) out.push({type: 'more', source, key, parent: key, depth, rest: list.length - cap + wait});
+    const rest = list.length > cap ? 0 : pending?.(key) || 0, last = {type: 'pending', source, key, parent: key, depth, rest};
+    if (rest && wait) out.push(last);
+    if (photos.length || photoAny?.(key)) out.push({type: 'photos', source, key, parent: key, depth, rows: photos});
+    if (rest && !wait) out.push(last);
   };
   const walk = (parent, depth) => {
     if (depth > 40) return;

@@ -81,13 +81,13 @@ test('PC 1440: 한글 파일 미리보기 = 쪽 그림(blob: SVG <img>), 화면 
   await expect(pageImg).toBeVisible({ timeout: 60000 });
   expect(await pageImg.getAttribute('src')).toMatch(/^blob:/);
   expect(await pageImg.evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
-  expect(server.calls.some(c => c.what === 'edge' && c.action === 'media' && c.body.id === 'OD!60')).toBe(true); // 흉내 서버가 시험용 한글 파일을 줌
+  expect(server.calls.some(c => c.what === 'edge' && c.action === 'media-url' && c.body.id === 'OD!60')).toBe(true); // 흉내 서버가 시험용 한글 파일을 줌
   // 30MB 넘는 한글은 받지 않고 한 줄.
-  const before = server.calls.filter(c => c.what === 'edge' && c.action === 'media').length;
+  const before = server.calls.filter(c => c.what === 'edge' && c.action === 'media-url').length;
   await row(page, 'od:OD!61').click();
   await expect(prev(page)).toContainText('30MB가 넘는 한글 파일은 여기서 보지 않아요');
   await expect(prev(page).locator('img.fx-hwp-page')).toHaveCount(0);
-  expect(server.calls.filter(c => c.what === 'edge' && c.action === 'media').length).toBe(before);
+  expect(server.calls.filter(c => c.what === 'edge' && c.action === 'media-url').length).toBe(before);
   expect(errors).toEqual([]);
 });
 
@@ -103,14 +103,14 @@ test('PC 1440: 여러 개 선택한 뒤 ⋯(우클릭) [여러 개 받기] = 파
   await row(page, 'od:OD!10').click({ modifiers: ['Control'] }); // 폴더는 빠진다
   await row(page, 'od:OD!13').click({ button: 'right' });
   const download = page.waitForEvent('download');
-  await page.locator('#rowMenu').getByRole('button', { name: '여러 개 내려받기' }).click();
+  await page.locator('#rowMenu').getByRole('button', { name: '여러 개 다운로드' }).click();
   const file = await download;
   expect(file.suggestedFilename()).toMatch(/^가짜 문서함 \d\d-\d\d\.zip$/);
   const bytes = readFileSync(await file.path());
   const names = readZip(new Uint8Array(bytes), { inflateRaw: () => { throw new Error('압축 없음'); } }).map(e => e.name);
   expect(names.sort()).toEqual(['가짜 메모 (2).txt', '가짜 메모.txt', '가짜 안내문.pdf'].sort());
   await expect(page.getByText('3개를 zip 하나로 받았어요 (폴더 1개는 뺐어요)').first()).toBeVisible();
-  expect(server.calls.filter(c => c.what === 'edge' && c.action === 'media').length).toBe(3);
+  expect(server.calls.filter(c => c.what === 'edge' && c.action === 'media-url').length).toBe(3);
   expect(errors).toEqual([]);
 });
 
@@ -120,7 +120,11 @@ test('PC 1440: 3000개 폴더 — 화면 밖 줄은 그리지 않고(content-vis
   const { errors } = await begin(page, { items: many });
   await treeGo(page, 'od', '');
   await enterRow(page, row(page, 'od:OD!2'));
-  await expect(row(page, 'od:OD!B0')).toBeVisible({ timeout: 30000 }); // 흉내 서버가 3000줄 개수를 세느라 느림(화면 시간 아님)
+  await expect(row(page, 'od:OD!B0')).toBeVisible({ timeout: 30000 });
+  // 드라이브 이어 받기: 처음에는 앞쪽 줄만 오고, 'n개 더 보기' 줄이 보일 때마다 다음 쪽이 붙는다. 사람처럼 끝까지 내린다.
+  const rest = root(page).locator('[data-fx-list] [data-fx-pmore]');
+  const left = () => rest.evaluateAll(els => { els[0]?.scrollIntoView({ block: 'end' }); return els[0]?.textContent || ''; });
+  await expect.poll(left, { timeout: 60000 }).toBe('');
   await expect(root(page).locator('[data-fx-list]')).toHaveAttribute('data-fx-many', '');
   // 폴더를 열면 색인 목록을 먼저 그리고, 클라우드에서 그 폴더를 바로 읽은 뒤(directRead) 목록을 한 번 더 통째로 그린다.
   // 줄을 잡은 뒤 따로 계산하면 그 사이 옛 줄이 빠져 빈 값('')이 나온다 — 찾기·계산을 한 번에(지금 붙어 있는 줄) 하고, 값이 될 때까지 상태로 기다린다.

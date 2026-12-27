@@ -31,6 +31,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.browser.customtabs.CustomTabColorSchemeParams
+import androidx.browser.customtabs.CustomTabsClient
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.content.ContextCompat
 import androidx.core.content.pm.ShortcutInfoCompat
@@ -42,20 +43,25 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.inputmethod.InputConnectionCompat
 import androidx.core.view.inputmethod.InputContentInfoCompat
+import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.PermissionController
+import androidx.lifecycle.lifecycleScope
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.ServiceWorkerClientCompat
 import androidx.webkit.ServiceWorkerControllerCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import org.json.JSONArray
+import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 /**
  * 웹2 폰 앱 껍데기(설계 docs/design/phone-app-v2.md 단계 ①).
  * 화면은 모두 workonplus.com/work/app/ 웹이다(0.5.16까지 bokdoong.com, DOMAIN-workonplus). 앱은 시스템 바 색, 뒤로가기, 로그인 복귀, 바깥 링크, 파일 선택만 맡는다.
  * 단계 ②: 다른 앱의 [공유]로 받은 것을 메모리에 들고 웹 바구니 확인 줄로 넘긴다(ShareIntake, 폰에 저장하지 않음).
  * 앱은 웹 화면의 토큰·업무 데이터를 따로 저장하지 않는다. 로그인은 브라우저 탭에서 하고 기존 handoff로 돌아온다.
- * 단계 ③: 홈 화면 위젯은 따로 로그인한 위젯 세션(WidgetSession)을 쓴다. 위젯 로그인 표시가 있을 때만 앱이 handoff를 직접 받고,
- * 없으면 지금처럼 웹 화면으로 넘긴다(설계 docs/design/phone-widget-auth.md 3절). 위젯 토큰은 WebView에 넘기지 않는다.
+ * 단계 ③: 홈 화면 위젯은 따로 로그인한 위젯 세션(WidgetSession)을 쓴다. 위젯 로그인이 연 창에서 돌아온 것(번호로 앎)만 앱이 직접 받고,
+ * 그 밖은 지금처럼 웹 화면으로 넘긴다(설계 docs/design/phone-widget-auth.md 3·22절). 위젯 토큰은 WebView에 넘기지 않는다.
  */
 class MainActivity : ComponentActivity() {
     private lateinit var root: LinearLayout
@@ -82,6 +88,13 @@ class MainActivity : ComponentActivity() {
     private var widgetAuto = WidgetLoginFlow.Step.IDLE
     /** S67-38: 지금 자동 로그인이 뒤에서 올리기(up:login)를 위한 것인가. 그러면 실패해도 구글 탭을 열지 않고 다리에 실패만 알린다. */
     private var uploadLogin = false
+    /** 요청 5180: 로그아웃 상태에서 누른 웹2 주소(ShellRules.outsideLink가 다시 지은 것)와 시각. 로그인하고 돌아올 때 한 번 쓴다. */
+    private var waitingLink: String? = null
+    private var waitingLinkAt = 0L
+    private val linkGate = ShellRules.LinkGate()
+    /** 요청 4992: 지금 자동 로그인이 앱이 미리 갖추는 것인가(알림·답 없이 조용히). 한 사람에 한 번만 해 본다(quietTried). */
+    private var quietLogin = false
+    private var quietTried = ""
     /** 위젯 로그인 대체 길: 화면이 앞에 나온 뒤(onResume) 구글 로그인 탭을 연다. */
     private var widgetTabWanted = false
     private var resumed = false
@@ -117,6 +130,15 @@ class MainActivity : ComponentActivity() {
     private var pushReply: JavaScriptReplyProxy? = null
     private val pushPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted && PushSetup.canPost(this)) pushOn() else postPush(PushRules.STATE_DENIED)
+    }
+
+    /**
+     * HLTH-걷기(요청 4321번): 꾸준히 '걷기' 카드(웹)가 'health:' 글로 연 다리. Health Connect 권한 화면·설정에서 돌아오면 상태를 다시 알린다.
+     * 읽은 숫자는 이 다리 글로만 넘기고 저장하지 않는다(HealthRules·HealthRead).
+     */
+    private var healthReply: JavaScriptReplyProxy? = null
+    private val healthPermission = registerForActivityResult(PermissionController.createRequestPermissionResultContract()) { _ ->
+        postHealthState()
     }
 
     /** PHOTO-출처 ①: 사진 메뉴(app/phone-photos.js)가 'photos:hello'로 연 다리. 접근 상태가 바뀌면 여기로 알린다. */
@@ -272,9 +294,9 @@ class MainActivity : ComponentActivity() {
     private var upIntake: BackUploadRules.Intake? = null
     /** 뒤에서 올리던 묶음이 바뀌면(Worker 스레드) 화면에 그 묶음 상태를 알린다. 묶음 이름·자료 id·까닭 코드만 싣는다. */
     private val upListener: (String) -> Unit = { batch ->
-        val message = WidgetGuard.get { BackUploadRules.jobMessage(BackUpload.store(applicationContext), batch) }
-            ?: WidgetGuard.get { BackDownRules.jobMessage(BackUpload.downStore(applicationContext), batch) }
-            ?: WidgetGuard.get { BackPutRules.jobMessage(BackUpload.putStore(applicationContext), batch) }
+        val message = WidgetGuard.get { BackUpload.myStore(applicationContext).takeIf { it.mine(batch) }?.let { BackUploadRules.jobMessage(it, batch) } }
+            ?: WidgetGuard.get { BackUpload.myDownStore(applicationContext).takeIf { it.mine(batch) }?.let { BackDownRules.jobMessage(it, batch) } }
+            ?: WidgetGuard.get { BackUpload.myPutStore(applicationContext).takeIf { it.mine(batch) }?.let { BackPutRules.jobMessage(it, batch) } }
         if (message != null) ui.post { if (alive) postUp(message) }
     }
 
@@ -344,6 +366,8 @@ class MainActivity : ComponentActivity() {
         BackUpload.listener = upListener
         // S73-132 PHOTO-찾는말 ④: 폰 사진 찾는 말 만들기(기본 켬) 주기 작업을 맞춘다(켜져 있으면 걸고, 꺼져 있으면 지움).
         WidgetGuard.run { PhotoWords.sync(applicationContext) }
+        // PHOTO-사람 ③: 폰이 얼굴을 찾아 올리는 주기 작업(github 판만, 서버 허용 photo_people이 꺼진 계정은 작업이 스스로 쉰다).
+        WidgetGuard.run { PhotoPeople.sync(applicationContext) }
         // 앱 안 녹음 삭제(2026-12-09 사용자 결정): 옛 판이 만든 '녹음' 알림 종류를 폰 설정의 알림 목록에서도 지운다. 녹음 파일은 건드리지 않는다.
         WidgetGuard.run { getSystemService(android.app.NotificationManager::class.java)?.deleteNotificationChannel(OLD_RECORDING_CHANNEL) }
 
@@ -386,6 +410,9 @@ class MainActivity : ComponentActivity() {
         val reopenKind = if (ReopenBook.engineGone) "engine" else ReopenRules.createKind(savedInstanceState != null, ReopenBook.freshProcess)
         ReopenBook.engineGone = false
         ReopenBook.freshProcess = false
+        // 요청 5180: 화면을 다시 만들거나 최근 앱 목록에서 다시 열면 안드로이드가 처음 눌렀던 주소를 또 준다. 이미 처리한 주소라 버린다.
+        if ((savedInstanceState != null || (intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) && ShellRules.isWebAddress(intent?.dataString)) intent.data = null
+        savedInstanceState?.getString(STATE_LINK)?.let { waitingLink = it; waitingLinkAt = savedInstanceState.getLong(STATE_LINK_AT) }
         if (savedInstanceState == null || webView.restoreState(savedInstanceState) == null) loadFromIntent(intent)
         ReopenBook.log.expect(reopenKind, System.currentTimeMillis())
         if (savedInstanceState == null) checkForUpdate(force = true)
@@ -437,7 +464,7 @@ class MainActivity : ComponentActivity() {
             // 웹은 이 표시로 앱인지 안다(native-google-return.js, native-back-guard.js, google-tasks.js).
             // REC-말로남기기: 받아쓰기 다리(voice:)가 있는 판은 " KPTUVoice/1"을 붙인다 — 웹 홈 [말] 단추는 이 표시가 있을 때만 처음부터 그린다.
             // S62-34: 플레이 판은 뒤에 " WorkOnPlay"를 붙인다(native-google-return.js가 로그인 복귀를 플레이 판으로 돌린다). github 판은 그대로.
-            userAgentString = "$userAgentString KPTUAndroid/${BuildConfig.VERSION_NAME}${VoiceRules.UA}${BuildConfig.UA_MARK}"
+            userAgentString = "$userAgentString KPTUAndroid/${BuildConfig.VERSION_NAME}${VoiceRules.UA}${if (BuildConfig.HEALTH) HealthRules.UA else ""}${BuildConfig.UA_MARK}"
         }
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
 
@@ -449,6 +476,7 @@ class MainActivity : ComponentActivity() {
                 val data = message.data ?: return@addWebMessageListener
                 if (data.startsWith("bar:")) ShellRules.parseColor(data.substring(4))?.let(::applyBarColor)
                 else if (data.startsWith("share:")) onShareMessage(data, reply)
+                else if (data.startsWith(AccountGate.MESSAGE)) { if (sourceOrigin.toString() == WidgetRules.ORIGIN) onWebAccount(data.substring(AccountGate.MESSAGE.length)) }
                 else if (data.startsWith("widget:")) onWidgetMessage(data, reply)
                 else if (data.startsWith("photos:")) onPhotoMessage(data, reply)
                 else if (data.startsWith("pfiles:")) onPhoneFilesMessage(data, reply)
@@ -462,6 +490,7 @@ class MainActivity : ComponentActivity() {
                 else if (data.startsWith("update:")) onUpdateMessage(data, reply)
                 else if (data.startsWith("words:")) onPhotoWordsMessage(data, reply)
                 else if (data.startsWith("face:")) onFaceProbeMessage(data, reply)
+                else if (data.startsWith(HealthRules.PREFIX)) onHealthMessage(data, reply)
                 else if (data.startsWith(GestureRules.PREFIX)) onGestureMessage(data)
             }
         }
@@ -608,17 +637,19 @@ class MainActivity : ComponentActivity() {
         }
         val data = intent?.data?.toString()
         if (ShellRules.isAppReturn(data)) {
-            // 위젯 로그인 표시(메모리, 10분·한 번)가 살아 있을 때만 앱이 직접 받는다. 캘린더 연결 복귀(google=)는 건드리지 않는다.
-            val handoff = ShellRules.queryValue(data, "handoff")
-            if (handoff != null && WidgetHub.session(this).takeLogin()) {
-                finishWidgetLogin(handoff)
+            // 위젯 로그인이 연 구글 창에서 돌아온 것(번호 앞말)만 앱이 받는다. 웹 로그인·캘린더 연결(google=) 복귀는 아래에서 웹으로 넘긴다.
+            val id = ShellRules.queryValue(data, "reason")
+            if (WidgetRules.isLoginId(id)) {
+                val session = WidgetHub.session(this)
+                // 지금 기다리는 로그인이 아니면(이미 끝났거나 앞에 연 창) 아무것도 하지 않는다. 확인 값은 한 번만 꺼낸다.
+                if (session.expectsLogin(id)) finishWidgetTab(ShellRules.queryValue(data, "handoff").orEmpty(), session.takeLogin())
                 if (!ShellRules.isInternalApp(webView.url)) load(ShellRules.HOME, "signin")
                 return
             }
         }
         when {
-            ShellRules.isAppReturn(data) -> load(ShellRules.homeForReturn(data), "signin")
-            ShellRules.isInternalApp(data) -> load(data!!, "link")
+            ShellRules.isAppReturn(data) -> load(ShellRules.homeForReturn(data, takeWaitingLink(data)), "signin")
+            ShellRules.isWebAddress(data) -> openLink(data!!, false, ::load)
             else -> load(ShellRules.HOME, "start")
         }
     }
@@ -642,6 +673,38 @@ class MainActivity : ComponentActivity() {
         webView.evaluateJavascript(NAV_SCRIPT.replace("%Q%", query)) { value ->
             if (value != "true") load(url, kind)
         }
+    }
+
+    /**
+     * 요청 5180: 밖에서 누른 웹2 주소(텔레그램 봇 [열기] 등). 받은 글이 아니라 ShellRules.outsideLink가 다시 지은 주소만 연다.
+     * open: 앱을 새로 켤 때는 load, 떠 있을 때는 openInPlace(쓰던 글 물음을 거치는 화면 안 이동).
+     * running: 화면이 이미 떠 있다 — 맞지 않는 주소면 첫 화면으로 보내지 않고 보던 화면을 그대로 둔다(ShellRules.linkTarget).
+     */
+    private fun openLink(data: String, running: Boolean, open: (String, String) -> Unit) {
+        val now = System.currentTimeMillis()
+        val link = ShellRules.outsideLink(data)
+        if (link == ShellRules.Link.Browser && linkGate.mayReturn(data, now)) {
+            // 구글 연결·브라우저 로그인에서 돌아오던 주소를 앱이 가로챈 것이다. 값을 읽지 않고 브라우저 화면으로 돌려보낸다(거기서 kptuwork 길로 돌아온다).
+            openTab(Uri.parse(data))
+            if (!ShellRules.isInternalApp(webView.url)) load(ShellRules.HOME, "start")
+            return
+        }
+        if (!linkGate.fresh(data, now)) return
+        val target = ShellRules.linkTarget(link, running && ShellRules.isInternalApp(webView.url))
+        if (target == null) return
+        if (readyReply == null) {
+            waitingLink = (link as? ShellRules.Link.Place)?.url
+            waitingLinkAt = now
+        }
+        open(target, "link")
+    }
+
+    /** 로그인에서 돌아올 때 열 자리(한 번만, 10분 안). 캘린더 연결 복귀(google=)는 건드리지 않는다. */
+    private fun takeWaitingLink(data: String?): String? {
+        if (ShellRules.queryValue(data, "handoff").isNullOrEmpty()) return null
+        val url = waitingLink
+        waitingLink = null
+        return url?.takeIf { System.currentTimeMillis() - waitingLinkAt in 0..ShellRules.LINK_WAIT_MS }
     }
 
     /** APP-다시열림: 웹2(프로필 '다시 연 기록')가 묻는 기록과, 웹2가 스스로 다시 열기 직전에 보내는 까닭. */
@@ -685,17 +748,17 @@ class MainActivity : ComponentActivity() {
         }
         val data = intent.data?.toString()
         // APP-다시열림: 웹2 링크로 들어오면 떠 있는 화면 안에서 자리만 옮긴다(못 옮기는 주소만 통째로 연다).
-        if (!ShellRules.isAppReturn(data) && ShellRules.isInternalApp(data) && intent.action != WidgetRules.ACTION_WIDGET_LOGIN) {
-            openInPlace(data!!, "link")
+        if (ShellRules.isWebAddress(data) && intent.action != WidgetRules.ACTION_WIDGET_LOGIN) {
+            openLink(data!!, true, ::openInPlace)
             return
         }
-        // 로그인·캘린더 복귀 또는 웹2 주소일 때만 화면을 바꾼다. 아이콘으로 다시 열면 보던 화면을 그대로 둔다.
-        if (ShellRules.isAppReturn(data) || ShellRules.isInternalApp(data) || intent.action == WidgetRules.ACTION_WIDGET_LOGIN) loadFromIntent(intent)
+        // 로그인·캘린더 복귀일 때만 화면을 바꾼다. 아이콘으로 다시 열면 보던 화면을 그대로 둔다.
+        if (ShellRules.isAppReturn(data) || intent.action == WidgetRules.ACTION_WIDGET_LOGIN) loadFromIntent(intent)
     }
 
     /**
      * 위젯 [로그인] 줄 → WidgetLoginActivity가 표시를 세운 뒤 여기로 온다. 표시가 없으면(밖에서 보낸 동작) 아무것도 열지 않는다.
-     * 1) 웹2 화면이 로그인돼 있으면(widget:ready) 그 화면에 widget:mint를 보내 위젯 전용 새 세션의 봉인을 받는다(구글 화면 없음).
+     * 1) 웹2 화면이 로그인돼 있으면(widget:ready) 그 화면에 widget:mint:<확인 값의 지문>을 보내 위젯 전용 새 세션의 봉인을 받는다(구글 화면 없음).
      * 2) 웹 화면이 로그아웃이거나(로그인 화면으로 감) 정해진 시간 안에 봉인이 안 오면 구글 로그인 탭을 연다(대체 길).
      */
     private fun startWidgetLogin() {
@@ -703,6 +766,7 @@ class MainActivity : ComponentActivity() {
             if (!ShellRules.isInternalApp(webView.url)) webView.loadUrl(ShellRules.HOME)
             return
         }
+        if (uploadLogin) endUploadLogin(false)
         ui.removeCallbacks(widgetTimeout)
         widgetTabWanted = false
         widgetAuto = WidgetLoginFlow.Step.WAITING
@@ -718,8 +782,13 @@ class MainActivity : ComponentActivity() {
 
     private fun askMint(reply: JavaScriptReplyProxy) {
         if (!onWidgetAuto(WidgetLoginFlow.Event.WEB_READY)) return
+        val proof = WidgetHub.session(this).newProof()
+        if (proof == null) {
+            onWidgetAuto(WidgetLoginFlow.Event.MINT_FAILED)
+            return
+        }
         try {
-            reply.postMessage("widget:mint")
+            reply.postMessage("widget:mint:" + proof.challenge)
             ui.removeCallbacks(widgetTimeout)
             ui.postDelayed(widgetTimeout, MINT_WAIT_MS)
         } catch (_: Exception) {
@@ -759,22 +828,34 @@ class MainActivity : ComponentActivity() {
         if (!WidgetHub.session(this).loginPending()) return
         if (resumed) {
             widgetTabWanted = false
+            val proof = WidgetHub.session(this).newProof() ?: return
             Toast.makeText(this, "위젯 로그인: 구글 로그인 창을 엽니다", Toast.LENGTH_SHORT).show()
-            openTab(Uri.parse(WidgetRules.LOGIN_URL))
+            openTab(Uri.parse(WidgetRules.loginUrl(proof)))
         } else {
             widgetTabWanted = true
         }
     }
 
     /**
-     * 위젯용 handoff를 앱이 직접 consume한다(Origin: 웹2 주소 ShellRules.WEB2_HOST). 결과만 짧게 알리고 토큰은 보이지 않는다.
-     * fallbackOnFail: 자동 로그인(웹 화면이 만든 봉인)이 실패하면 표시를 다시 세우고 구글 로그인 탭(대체 길)으로 간다.
+     * 자동 로그인: 웹 화면이 만든 봉인을 앱이 확인 값과 함께 직접 consume한다(Origin: 웹2 주소 ShellRules.WEB2_HOST).
+     * 실패하면 표시를 다시 세우고 구글 로그인 탭(대체 길)으로 간다.
      */
-    private fun finishWidgetLogin(handoff: String, fallbackOnFail: Boolean = false) {
+    private fun finishWidgetLogin(handoff: String, verifier: String) =
+        finishWidget(fallbackOnFail = true) { it.consume(handoff, verifier) }
+
+    /** 구글 창에서 돌아온 코드를 확인 값과 함께 낸다. 확인 값이 없으면(앱이 그사이 꺼졌다 켜짐) 받지 않고 다시 누르라고 알린다. */
+    private fun finishWidgetTab(code: String, verifier: String?) =
+        finishWidget(fallbackOnFail = false) {
+            if (verifier == null) WidgetSession.Outcome.Failed("no_verifier") else it.exchange(code, verifier)
+        }
+
+    /** 위젯 로그인을 뒤 스레드에서 마친다. 결과만 짧게 알리고 토큰은 보이지 않는다. */
+    private fun finishWidget(fallbackOnFail: Boolean, login: (WidgetSession) -> WidgetSession.Outcome<Unit>) {
         val app = applicationContext
         Thread {
-            val ok = WidgetHub.session(app).consume(handoff) is WidgetSession.Outcome.Ok
+            val ok = login(WidgetHub.session(app)) is WidgetSession.Outcome.Ok
             HomeWidgets.signedInChanged(app, WidgetHub.session(app).signedIn())
+            if (ok) WidgetGuard.run { PhotoPeople.sync(app) }
             runOnUiThread {
                 if (!alive) return@runOnUiThread
                 if (!ok && fallbackOnFail) {
@@ -790,20 +871,58 @@ class MainActivity : ComponentActivity() {
 
     /**
      * S67-38(명진 결정 11/14 ①: 위젯 로그인 없어도 앱 로그인으로 뒤에서 끝까지): 웹이 up:login을 보내면 위젯 자동 로그인(12절)과 같은 길로 세션을 만든다.
-     * 앱이 표시(10분·한 번)를 세우고 로그인된 웹 화면에 widget:mint → 웹이 자기 접근 토큰으로 widget_seal 봉인만 받아 widget:handoff → 앱이 consume.
+     * 앱이 표시(10분·한 번)를 세우고 로그인된 웹 화면에 widget:mint:<지문> → 웹이 자기 접근 토큰으로 widget_seal 봉인만 받아 widget:handoff → 앱이 확인 값과 함께 consume.
      * 다리에는 토큰을 싣지 않는다. 실패·시간 초과면 구글 탭을 열지 않고 up:ack login 실패만 알린다(웹은 지금 길, 화면 안 올리기).
      * 이미 위젯 로그인이 있으면 바로 성공. 다른 위젯 로그인이 진행 중이면 기다리지 않고 실패(busy).
      */
     private fun startUploadLogin() {
         val app = applicationContext
         if (BackUpload.signedIn(app)) {
+            // 사용자가 뒤에서 올리기를 썼다 = 직접 만든 로그인과 같게 친다.
+            WidgetHub.session(app).gate.signedIn(quiet = false)
             postUp(BackUploadRules.ackMessage(true, "login"))
+            return
+        }
+        // 앱이 미리 갖추던 중이면 그 결과로 답한다.
+        if (uploadLogin && quietLogin) {
+            quietLogin = false
             return
         }
         if (widgetAuto != WidgetLoginFlow.Step.IDLE || ShellRules.isLoginPage(webView.url)) {
             postUp(BackUploadRules.ackMessage(false, "login", if (uploadLogin || widgetAuto != WidgetLoginFlow.Step.IDLE) "busy" else "off"))
             return
         }
+        beginUploadLogin()
+    }
+
+    /**
+     * 요청 4992: 앱을 쓰는 동안 앱 쪽 로그인을 미리 갖춘다(위 up:login과 같은 길, 화면·알림 없음). 그래야 다른 앱에서 공유할 때 화면을 띄우지 않고 넣는다.
+     * 웹에 로그인한 사람과 같을 때만 받고(consume quiet), 사용자가 [위젯 로그아웃]을 누른 사람은 하지 않는다. 안 되면 그 사람은 이번 실행에서 다시 하지 않는다.
+     */
+    private fun startQuietLogin() {
+        val session = WidgetHub.session(this)
+        val who = session.gate.quietUser() ?: return
+        if (who == quietTried || widgetAuto != WidgetLoginFlow.Step.IDLE || session.loginPending() || session.signedIn()) return
+        quietTried = who
+        quietLogin = true
+        beginUploadLogin()
+    }
+
+    /** 웹이 알린 로그인(요청 4992). 문은 바로 닫고, 다른 사람이거나 로그아웃이면 열쇠를 지운다(뒤 스레드, 인터넷 없이도). */
+    private fun onWebAccount(value: String) {
+        val app = applicationContext
+        val session = WidgetHub.session(app)
+        session.gate.web(value)
+        if (value == AccountGate.NONE) quietTried = ""
+        Thread {
+            if (session.settle()) {
+                HomeWidgets.signedInChanged(app, session.signedIn())
+                runOnUiThread { if (alive) { notifyWidgetStatus(); if (readyReply != null) startQuietLogin() } }
+            }
+        }.apply { isDaemon = true }.start()
+    }
+
+    private fun beginUploadLogin() {
         WidgetHub.session(this).beginLogin()
         uploadLogin = true
         ui.removeCallbacks(widgetTimeout)
@@ -815,16 +934,25 @@ class MainActivity : ComponentActivity() {
 
     private fun endUploadLogin(ok: Boolean) {
         uploadLogin = false
+        if (quietLogin) {
+            quietLogin = false
+            return
+        }
+        // 미리 갖추던 중에 up:login이 온 경우: 저절로 만든 것이라는 표시를 지운다.
+        if (ok) WidgetHub.session(this).gate.signedIn(quiet = false)
         postUp(BackUploadRules.ackMessage(ok, "login", if (ok) "" else "failed"))
     }
 
     /** up:login이 받은 봉인을 consume한다(토스트 없음). 되면 멈춰 있던 묶음(로그인 풀림 등)을 다시 건다. */
-    private fun finishUploadLogin(handoff: String) {
+    private fun finishUploadLogin(handoff: String, verifier: String) {
         val app = applicationContext
+        val quiet = quietLogin
         Thread {
-            val ok = WidgetHub.session(app).consume(handoff) is WidgetSession.Outcome.Ok
+            val ok = WidgetHub.session(app).consume(handoff, verifier, quiet) is WidgetSession.Outcome.Ok
             HomeWidgets.signedInChanged(app, WidgetHub.session(app).signedIn())
             if (ok) WidgetGuard.run { BackUpload.resume(app) }
+            // 앱을 열 때는 아직 로그인 전이라 건너뛴 얼굴 모으기를 로그인된 뒤 다시 건다(이미 걸려 있으면 그대로).
+            if (ok) WidgetGuard.run { PhotoPeople.sync(app) }
             runOnUiThread {
                 if (!alive) return@runOnUiThread
                 endUploadLogin(ok)
@@ -836,18 +964,21 @@ class MainActivity : ComponentActivity() {
     /** 웹 프로필의 [위젯 로그아웃] 줄(phone-widget-line.js)과 주고받는다. 허용 Origin 최상위 화면만 이 다리를 본다. */
     private fun onWidgetMessage(data: String, reply: JavaScriptReplyProxy) {
         if (data.startsWith("widget:handoff:")) {
-            // 로그인된 웹2 화면이 위젯 전용 새 세션의 봉인을 보냈다. 표시(10분·한 번)가 살아 있을 때만 앱이 consume한다.
+            // 로그인된 웹2 화면이 위젯 전용 새 세션의 봉인을 보냈다. 확인 값(10분·한 번)이 살아 있을 때만 앱이 consume한다.
             val handoff = data.substring("widget:handoff:".length)
-            if (widgetAuto == WidgetLoginFlow.Step.MINTING && WidgetRules.isHandoff(handoff) && WidgetHub.session(this).takeLogin()) {
+            if (widgetAuto == WidgetLoginFlow.Step.MINTING && WidgetRules.isHandoff(handoff)) {
+                val verifier = WidgetHub.session(this).takeLogin() ?: return
                 onWidgetAuto(WidgetLoginFlow.Event.HANDOFF)
-                if (uploadLogin) finishUploadLogin(handoff) else finishWidgetLogin(handoff, fallbackOnFail = true)
+                if (uploadLogin) finishUploadLogin(handoff, verifier) else finishWidgetLogin(handoff, verifier)
             }
             return
         }
         when (data) {
             "widget:ready" -> {
                 readyReply = reply
+                waitingLink = null // 로그인된 화면이 떴다 = 누른 주소를 이미 열었다
                 if (widgetAuto == WidgetLoginFlow.Step.WAITING && WidgetHub.session(this).loginPending()) askMint(reply)
+                else startQuietLogin()
                 return
             }
             "widget:mint:fail" -> {
@@ -933,8 +1064,9 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * 공유를 받으면 웹 바구니로 넘긴다. 웹2 화면이 이미 떠 있으면 다시 불러오지 않고 그 화면에 번호만 알리고(arrive),
-     * 아니면 ?view=basket&share=<번호>로 연다. 로그인 전이면 로그인 뒤 웹이 빈 번호로 다시 묻는다.
+     * 공유를 받으면 웹으로 넘긴다. 웹2 화면이 이미 떠 있으면 다시 불러오지 않고 번호만 알리고(arrive — 넣는 곳의 화면으로 옮기는 일은 웹이 한다),
+     * 아니면 넣는 곳의 화면 주소(ShellRules.shareHome)로 연다. 로그인 전이면 로그인 뒤 웹이 빈 번호로 다시 묻는다.
+     * 뒤로 가기 한 번 = 공유하던 앱: 웹(native-back-guard.js)이 옮겨 온 자리에서 share:back을 보내면 이 앱을 뒤로 보낸다(onShareMessage).
      */
     private fun deliverShare(intent: Intent) {
         val share = ShareIntake.receive(intent, contentResolver, packageName)
@@ -942,7 +1074,7 @@ class MainActivity : ComponentActivity() {
             if (!ShellRules.isInternalApp(webView.url)) webView.loadUrl(ShellRules.HOME)
             return
         }
-        val target = ShellRules.shareHome(share.id)
+        val target = ShellRules.shareHome(share.id, share.target)
         if (!ShellRules.isInternalApp(webView.url)) {
             load(target, "share")
             return
@@ -1168,6 +1300,12 @@ class MainActivity : ComponentActivity() {
             startPick(pick)
             return
         }
+        val text = PhotoTextRules.message(data)
+        if (text != null) {
+            photoReply = reply
+            startText(text)
+            return
+        }
         val m = PhoneMediaRules.message(data) ?: return
         photoReply = reply
         when (m) {
@@ -1205,6 +1343,37 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /** PHOTO-더하기 ⑤ 사진 속 글자 꺼내기: 한 번에 한 장(읽는 중이면 busy). 사진·글은 이 폰 안에서만 오가고 로그를 남기지 않는다. */
+    private val textBusy = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    private fun startText(m: PhotoTextRules.Message) {
+        if (m is PhotoTextRules.Message.Bad) {
+            postPhotos(PhotoTextRules.doneMessage(m.n, false, error = m.error))
+            return
+        }
+        if (!PhotoText.AVAILABLE || !textBusy.compareAndSet(false, true)) {
+            postPhotos(PhotoTextRules.doneMessage(m.n, false, error = if (PhotoText.AVAILABLE) "busy" else "failed"))
+            return
+        }
+        val app = applicationContext
+        Thread {
+            val done = try {
+                val media = (m as? PhotoTextRules.Message.Id)?.let { PhoneMedia.shareMedia(app, it.id) }
+                val bytes = (m as? PhotoTextRules.Message.Data)?.let { PhotoTextRules.bytes(it.base64) }
+                when {
+                    m is PhotoTextRules.Message.Id && (media == null || media.video) -> PhotoTextRules.doneMessage(m.n, false, error = "none")
+                    m is PhotoTextRules.Message.Data && bytes == null -> PhotoTextRules.doneMessage(m.n, false, error = "failed")
+                    else -> PhotoTextRules.doneMessage(m.n, true, PhotoText.read(app, media?.let(PhoneMedia::uriOf), bytes))
+                }
+            } catch (e: Throwable) {
+                PhotoTextRules.doneMessage(m.n, false, error = "failed")
+            } finally {
+                textBusy.set(false)
+            }
+            ui.post { if (alive) postPhotos(done) }
+        }.start()
     }
 
     /** PHOTOPICK: 사진 선택기 열기. 접근 허용이 없으면 none(웹은 예전 파일 고르기 길로), 고르는 중이면 busy. */
@@ -1582,7 +1751,7 @@ class MainActivity : ComponentActivity() {
                 // 3일 지난 묶음·받다 만 묶음을 치우고, 멈춰 있던 묶음은 다시 건다(위젯 로그인이 있을 때만).
                 WidgetGuard.run { store?.sweep(upIntake?.batch) }
                 if (on) WidgetGuard.run { BackUpload.resume(app) }
-                answer(BackUploadRules.stateMessage(on, store, down = WidgetGuard.get { BackUpload.downStore(app) }, put = WidgetGuard.get { BackUpload.putStore(app) }))
+                answer(BackUploadRules.stateMessage(on, WidgetGuard.get { BackUpload.myStore(app) }, down = WidgetGuard.get { BackUpload.myDownStore(app) }, put = WidgetGuard.get { BackUpload.myPutStore(app) }))
             }
             is BackUploadRules.Message.Start -> saveWorker.execute {
                 dropIntake()
@@ -1852,6 +2021,9 @@ class MainActivity : ComponentActivity() {
             }
             is ShellRules.ShareMessage.Done -> ShareIntake.done(m.id)
             ShellRules.ShareMessage.Back -> moveTaskToBack(true)
+            // 요청 4992: 뒤에서 넣다 끝내 못 넣은 글(웹에 로그인한 사람 것만). 웹이 알리고 다시 넣은 뒤 하나씩 지운다.
+            ShellRules.ShareMessage.Failed -> reply.postMessage(ShareSave.failedMessage(applicationContext))
+            is ShellRules.ShareMessage.FailedDone -> ShareSave.dropFailed(applicationContext, m.key)
             null -> Unit
         }
     }
@@ -1869,6 +2041,8 @@ class MainActivity : ComponentActivity() {
         }
         // FILES-통합 3단계: '모든 파일 접근' 설정에서 돌아왔을 수 있다.
         if (filesReply != null) postFiles(PhoneFiles.stateMessage())
+        // HLTH-걷기: Health Connect 권한 화면·설정에서 돌아왔을 수 있다. 걷기 카드가 다리를 연 적이 있으면 상태를 다시 알린다(숫자는 웹이 다시 묻는다).
+        if (healthReply != null) postHealthState()
         // FIX-위젯: 앱을 열면 위젯도 바로 새로(마지막 갱신에서 5분이 지났을 때만, 같은 이름 작업은 KEEP).
         WidgetGuard.run { WidgetJobs.refreshOnOpen(applicationContext) }
         // APP-알림숫자지우기 ①: 앱이 앞에 나오면 알림창에 남은 웹2 폰 알림을 지운다(아이콘 숫자도 사라짐). 업데이트 알림은 두고, 웹2 안 알림 줄·최근 알림은 서버 기록이 정한다.
@@ -1908,6 +2082,7 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         webView.saveState(outState)
+        waitingLink?.let { outState.putString(STATE_LINK, it); outState.putLong(STATE_LINK_AT, waitingLinkAt) }
         WidgetHub.session(this).loginStartedAt().takeIf { it > 0L }?.let { outState.putLong(STATE_WIDGET_LOGIN, it) }
     }
 
@@ -1923,15 +2098,97 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openTab(uri: Uri) {
+        val ours = ShellRules.isInternalApp(uri.toString())
         val colors = CustomTabColorSchemeParams.Builder().setToolbarColor(barColor).setNavigationBarColor(barColor).build()
         try {
-            CustomTabsIntent.Builder()
+            val tab = CustomTabsIntent.Builder()
                 .setShowTitle(true)
                 .setDefaultColorSchemeParams(colors)
                 .build()
-                .launchUrl(this, uri)
+            if (ours) {
+                // 요청 5180: 이 앱이 우리 웹 주소를 받으므로, 우리 주소를 탭으로 열 때는 브라우저를 정해 준다(정하지 않으면 앱이 다시 받는다).
+                val browser = CustomTabsClient.getPackageName(this, null)
+                if (browser != null) tab.intent.setPackage(browser)
+                else tab.intent.selector = Intent(Intent.ACTION_VIEW, Uri.fromParts("https", "", null)).addCategory(Intent.CATEGORY_BROWSABLE)
+            }
+            tab.launchUrl(this, uri)
         } catch (_: ActivityNotFoundException) {
-            openView(uri)
+            if (!ours) openView(uri)
+        }
+    }
+
+    /**
+     * HLTH-걷기(요청 4321번, 설계 docs/design/health-steps.md 3-1절): 걷기 카드의 다리 글. 정해진 글 여섯 가지(달리기 'health:runs:' 포함) 말고는 무시한다.
+     * 권한 화면은 사용자가 [허용]을 누를 때(health:ask)만 띄우고 자동으로 되묻지 않는다. 플레이 판(HEALTH=false)은 늘 'off'.
+     */
+    private fun onHealthMessage(data: String, reply: JavaScriptReplyProxy) {
+        healthReply = reply
+        when {
+            data == HealthRules.STATE -> postHealthState()
+            data == HealthRules.ASK -> {
+                val blocked = try { HealthRead.sdkState(this) } catch (_: Exception) { HealthRules.State.NO_APP }
+                if (blocked != null) postHealth(HealthRules.stateMessage(blocked))
+                else try {
+                    healthPermission.launch(HealthRead.PERMISSIONS.values.toSet())
+                } catch (_: Exception) {
+                    postHealthState()
+                }
+            }
+            data == HealthRules.SETTINGS -> if (BuildConfig.HEALTH) {
+                try {
+                    startActivity(Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS))
+                } catch (_: Exception) {
+                    openView(Uri.parse(HealthRules.INSTALL_URL))
+                }
+            }
+            data == HealthRules.INSTALL -> if (BuildConfig.HEALTH) openView(Uri.parse(HealthRules.INSTALL_URL))
+            data.startsWith("health:get:") -> {
+                val range = HealthRules.parseGet(data, LocalDate.now())
+                if (range == null) { postHealth(HealthRules.noneMessage("bad-range")); return }
+                lifecycleScope.launch {
+                    val message = try {
+                        HealthRead.daysMessage(applicationContext, range.first, range.second)
+                    } catch (_: Exception) {
+                        HealthRules.noneMessage("failed")
+                    }
+                    postHealth(message)
+                }
+            }
+            // HLTH-달리기(설계 docs/design/health-runs.md 3절): 달리기 운동 기록. 답은 늘 'health:runs:' 앞머리 하나.
+            data.startsWith(HealthRules.RUNS) -> {
+                val range = HealthRules.parseRuns(data, LocalDate.now())
+                if (range == null) { postHealth(HealthRules.runsNone("bad-range")); return }
+                lifecycleScope.launch {
+                    val message = try {
+                        HealthRead.runsMessage(applicationContext, range.first, range.second)
+                    } catch (_: Exception) {
+                        HealthRules.runsNone("failed")
+                    }
+                    postHealth(message)
+                }
+            }
+        }
+    }
+
+    private fun postHealthState() {
+        lifecycleScope.launch {
+            val message = try {
+                HealthRead.stateMessage(applicationContext)
+            } catch (_: Exception) {
+                HealthRules.noneMessage("failed")
+            }
+            postHealth(message)
+        }
+    }
+
+    /** 웹2 화면(앱 안 주소, 로그인 화면 아님)일 때만 넘긴다. 다리가 끊겼으면 버린다. */
+    private fun postHealth(message: String) {
+        val reply = healthReply ?: return
+        if (!ShellRules.isInternalApp(webView.url) || ShellRules.isLoginPage(webView.url)) return
+        try {
+            reply.postMessage(message)
+        } catch (_: Exception) {
+            healthReply = null
         }
     }
 
@@ -2188,6 +2445,8 @@ class MainActivity : ComponentActivity() {
         const val BAR_BRIDGE = "KPTUAppShell"
         /** PHOTO-갤러리편집: 편집기를 열지 않은 상태. */
         const val EDIT_IDLE = Long.MIN_VALUE
+        const val STATE_LINK = "waiting_link"
+        const val STATE_LINK_AT = "waiting_link_at"
         const val STATE_WIDGET_LOGIN = "widget_login_since"
         /** 없앤 앱 안 녹음(0.5.40까지)의 알림 종류 이름. 폰 설정에 남지 않게 지울 때만 쓴다. */
         const val OLD_RECORDING_CHANNEL = "recording"

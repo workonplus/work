@@ -664,3 +664,14 @@ test('영향이 넓은 파일과 다른 파일을 함께 고치면 뒤에 오는
   assert.deepEqual(wide.related, [`tests/app-e2e/${WIDE_SPECS[0]}`]);
   assert.match(wide.reasons.at(-1), /너무 많아 대표 시험만/);
 });
+
+// 요청 #4954: 목록 읽기 파일을 고친 PR은 받는 양을 재는 시험을 꼭 함께 돈다(파일 이름을 부르지 않고 화면을 여는 시험이라 자동 계산으로는 빠진다).
+test('목록을 읽는 파일을 고치면 바이트 예산 시험이 돈다', () => {
+  const {appFiles, testFiles} = loadRepo('.');
+  for (const name of ['report-list-read.js', 'basket-data.js', 'note-folders-data.js', 'library-folder-data.js', 'view-first-reads.mjs', 'diary-onedrive.js']) {
+    const sel = select([`app/${name}`], appFiles, testFiles);
+    assert.ok((sel.mode === 'full' ? sel.related : sel.specs).includes('tests/app-e2e/egress-budget.spec.mjs'), name);
+  }
+  const later = select(['app/list-sync.mjs'], new Map([...app, ['app/list-sync.mjs', 'export const a = 1;']]), new Map([...tests, ['tests/app-e2e/egress-budget.spec.mjs', "test('b', () => {});"]]));
+  assert.ok((later.mode === 'full' ? later.related : later.specs).includes('tests/app-e2e/egress-budget.spec.mjs'));
+});

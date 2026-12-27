@@ -60,15 +60,15 @@ for (const width of WIDTHS) test(`공용 입력 줄: [할 일] 빠른 입력 ${w
   await page.evaluate(() => window.KPTURouter.go('tasks'));
   const line = page.locator('#tasksView .home-quick[data-home-quick] .ds-iline');
   await expect(line).toHaveCount(1);
-  const input = line.locator('[data-quick-input]'), save = line.locator('[data-quick-save]');
+  const input = line.locator('[data-quick-input]');
   await expect(input).toBeVisible();
-  await expect(save).toHaveText('추가');
-  await expect(save, '빈 글: 흐림').toHaveAttribute('data-empty', '');
-  await input.fill('할 일 하나');
-  await expect(save, '글이 있으면 보통').not.toHaveAttribute('data-empty', '');
-  await input.fill('');
-  await expect(save, '비우면 다시 흐림').toHaveAttribute('data-empty', '');
-  // [할 일] 입력칸은 카메라가 없고 칸 안 오른쪽 아래 도구는 ⤢(큰 창에서 쓰기) 하나다.
-  await expectShape(line, { iconSel: '[data-quick-detail]', saveSel: '[data-quick-save]', label: `할 일 ${width}` });
+  // QUICK-한줄(2026-12-21): [할 일] 빠른 입력은 칸 한 줄뿐 — [추가] 단추·칸 아래 줄이 없고 엔터가 저장이다. 칸 안 오른쪽 아래 도구(⤢)는 그대로.
+  await expect(line.locator('[data-quick-save], .ds-iline-meta')).toHaveCount(0);
+  const icon = line.locator('[data-quick-detail]'), ib = await input.boundingBox(), cb = await icon.boundingBox();
+  await expect(line.locator('.ds-iline-box').locator('[data-quick-detail]')).toHaveCount(1);
+  await expect(icon).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
+  expect(cb.x + cb.width).toBeLessThanOrEqual(ib.x + ib.width + 0.5);
+  expect(cb.y + cb.height).toBeLessThanOrEqual(ib.y + ib.height + 0.5);
+  expect(await icon.evaluate(e => parseFloat(getComputedStyle(e, '::after').height))).toBeGreaterThanOrEqual(44);
   expect(errors).toEqual([]);
 });

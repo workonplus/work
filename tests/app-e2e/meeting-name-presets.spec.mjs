@@ -213,6 +213,22 @@ test('조직에 넣은 회의가 미리 넣은 회의뿐이어도 조직 머리�
   await expect(picks(page)).toHaveText(['예시 회의 9', '예시 회의 2', '예시 회의 3', '예시 회의 1', '예시 회의 4']);
 });
 
+test('저장이 느릴 때 [위로]를 이어서 두 번 누르면 두 칸 다 옮겨진다(앞 저장 중에 누른 것을 버리지 않음)', async ({page}) => {
+  await page.setViewportSize({width: 412, height: 915});
+  const names = ['예시 회의 3', '예시 회의 1', '예시 회의 9', '예시 회의 10'];
+  const state = {sorts: {parents: PARENTS, orgs: Object.fromEntries(names.map(n => [key(n), A])), presets: ['예시 회의 9', '예시 회의 10'], order: names.map(key)}, writes: []};
+  await openEntry(page, state);
+  await page.route(`${SB}/rest/v1/app_profiles**`, async route => { if (route.request().method() === 'PATCH') await new Promise(r => setTimeout(r, 500)); return route.fallback(); });
+  await openPanel(page);
+  await menuOf(page, '예시 회의 9');
+  await panel(page).locator('[data-mnp-act="up"]').click();
+  await expect(panel(page).locator('.mnp-msg')).toHaveText('저장하는 중…');
+  await panel(page).locator('[data-mnp-act="up"]').click();
+  await expect.poll(() => state.writes.at(-1)?.order).toEqual(['예시 회의 9', '예시 회의 3', '예시 회의 1', '예시 회의 10'].map(key));
+  expect(state.writes).toHaveLength(2);
+  await expect(panel(page).locator('[data-mnp-act="up"]')).toHaveCount(0);
+});
+
 test('서버가 새 칸을 아직 받지 않으면(DB 적용 전) 저장 실패만 알리고 목록은 그대로다', async ({page}) => {
   await page.setViewportSize({width: 412, height: 915});
   const state = {sorts: {parents: PARENTS, orgs: {[key('예시 회의 3')]: A}}, writes: []};

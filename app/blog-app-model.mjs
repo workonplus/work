@@ -2,9 +2,10 @@
 // 공개 글 = 게시 순간의 노트 사본(app_share_pages.blocks, 결정 C '[다시 게시]'). 서버 읽기 길(share-page-read 블로그 길)이 이 사본만 읽는다.
 // 사본은 서버 링크 길의 noteBlocks(supabase/functions/share-page-read/handler.ts)와 같은 규칙으로 만든다: 사진은 이 글 페이지 사진(share:<id>)만,
 // 파일 칸은 이름·크기만(Drive 번호·첨부는 공개하지 않음). 서식이 없는 옛 노트는 줄마다 문단 하나.
+// 넣은 기록 블록과 그 id는 빼고 기록 링크는 글자만 남긴다(ed-schema.mjs publicValue, 서버 길과 같은 함수).
 // 사진 놓는 모양(크기·정렬·글 옆·묶음 줄·글 폭 넘게·보이는 부분·전체 보이기)은 편집기 문서 거르기와 같은 photoLook(ed-schema.mjs)으로 남긴다(#3785).
 import {pageTitleFor, notePhotoSrcs, notePhotoPlan} from './note-publish-model.mjs';
-import {photoLook} from './ed-schema.mjs';
+import {photoLook, publicValue, publicLetters} from './ed-schema.mjs';
 
 export const BLOG_ORIGIN = 'https://bokdoong.com';
 export const BOARD_NAME_MAX = 40;
@@ -89,10 +90,10 @@ export function blogBlocks(note, photos = new Map()) {
   const inner = d && d.v === 'ed1' && d.doc && typeof d.doc === 'object' ? d.doc : null;
   let blocks;
   if (inner && Array.isArray(inner.content)) {
-    const doc = strip({...inner, type: 'doc'}, 0);
+    const doc = strip(publicValue({...inner, type: 'doc'}), 0);
     blocks = [{type: 'doc', doc: {v: 'ed1', doc}}];
   } else {
-    const content = String(note?.raw_text ?? '').split(/\r?\n/).map(line => line ? {type: 'paragraph', content: [{type: 'text', text: line}]} : {type: 'paragraph'});
+    const content = publicLetters(String(note?.raw_text ?? '')).split(/\r?\n/).map(line => line ? {type: 'paragraph', content: [{type: 'text', text: line}]} : {type: 'paragraph'});
     blocks = [{type: 'doc', doc: {v: 'ed1', doc: {type: 'doc', content}}}];
   }
   const bytes = new TextEncoder().encode(JSON.stringify(blocks)).length;

@@ -19,7 +19,7 @@ const none=()=>({cands:[cand(1,{status:'tasked',decided_at:'2026-10-06T05:00:00Z
 async function fixture(page,{width,cands,notes,query='',menuLayout}){
   await page.setViewportSize({width,height:900});
   const opts={query,beforeLoad:async()=>{
-    await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/rpc/app_my_features',r=>r.fulfill({json:['telegram']}));
+    await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/rpc/app_my_features',r=>r.fulfill({json:['telegram','life']})); // OPS-생활주간운영자만(요청 4882번): 기본 칸 [생활]을 보는 시험이라 생활 키를 켠다
     await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/app_todo_candidates',r=>{
       const q=new URL(r.request().url()).searchParams;
       if(r.request().method()!=='GET')return r.fulfill({json:[]});

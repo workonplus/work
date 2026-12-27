@@ -9,6 +9,7 @@
 // - 자료실 파일 원본은 이미 내 드라이브에 있다. 여기서는 목록(이름·분류·드라이브 주소)만 담는다.
 // - 요청 #3648 B2(2026-12-11 사용자 결정): 가족 기록·텔레그램·통화도 종류로 더한다. 셋 다 기본 꺼짐(defaultOn:false — 고를 때만, 매주 자동 백업에는 안 들어감).
 //   · 가족 기록(family): 본인 기록이라 누구나 종류로 보인다. 읽기는 다른 표와 같이 사용자 토큰 — 표의 RLS(owner + 서버 허용 표 'family')가 그대로 거른다.
+//   · 휴식(mind, 2026-12-25 사용자 결정): 기본 꺼짐. 그 칸이 있는 전체 기능(full_app) 작업공간에서만 종류로 보인다(아래와 같은 서버 허용 표 거르기).
 //   · 텔레그램(telegram)·통화(calls): 운영자 기능이라 서버 허용 표(app_operator_features, 로그인 토큰으로 부른 app_my_features)에 그 기능이 있는
 //     작업공간에서만 종류로 보이고 받는다(feature 칸, availableCategories). 화면 숨김이 아니라 서버가 status 목록에서 빼고 run에서 BAD_KINDS로 거절한다.
 //     표의 RLS(op_feature_read)도 한 번 더 거른다.
@@ -20,7 +21,33 @@
 // 백업에 담지 않는 새 표와 까닭. 2026-12-19 뒤에 만드는 작업공간 표는 CATEGORIES나 여기에 적어야 한다(tests/record-backup-model.test.mjs) —
 // 새 기록 표(식물·습관·교섭 등)가 백업에서 빠진 채 몇 주가 지난 일을 막는다.
 export const NOT_BACKED = Object.freeze({
+  app_plant_asks: "'이 식물 같은 사진' 물음. 맞다고 한 사진은 식물 기록(app_note_timeline)에 있고, 물음은 다시 만들어 넣는다",
   app_photo_thumbs: '옷 그림의 작은 사본. 원본은 드라이브에 있고 다시 만들어진다',
+  app_input_drafts: '입력 창에 쓰던 글의 임시 보관. 저장·닫기 때 지우고 7일 뒤 사라지며, 저장한 글은 본 기록 표에 있다(표 권한이 없어 읽을 수도 없음)',
+  app_board_share_pages: '보드 링크 공유의 사본과 본 횟수. 원본은 보드(상자·선·노트)에 있고 [다시 공유]하면 새로 만들어진다(사본 칸은 화면 권한으로 읽을 수도 없음)',
+  app_photo_face_nots: "사진 '사람' 묶기의 '이 사람 아님' 표시. 얼굴 자료는 파일로 내보내지 않는다(docs/design/photo-people.md 4-4절)",
+  app_tg_group_candidates: '텔레그램 [+ 단체방]에서 찾은 방 후보. 60분만 쓰는 임시 줄이고 다시 찾으면 생긴다. 고른 방은 주소록에 있다(표 권한이 없어 읽을 수도 없음)',
+  app_call_title_copies: '통화 제목 한 번 바로잡기의 옛 제목 사본. 되돌릴 때만 쓰고 확인이 끝나면 표를 지운다. 통화 자체는 통화 정리 백업에 있다(표 권한이 없어 읽을 수도 없음)',
+  app_bargaining_hints: "'교섭 건에 넣을까요?' 후보. 넣은 날짜는 교섭 건에 있고, 후보는 수집한 대화에서 다시 찾아 넣는다",
+  app_mind_prefs: '생활 › 휴식 칸의 알림 켬 설정 한 줄(기록이 아님)',
+  app_occasion_people: "생활 '경조사' 칸의 사람(이름·관계). 1판은 본인 로그인으로만 읽는 표라(서버 열쇠 권한 없음) 백업이 읽을 길이 없다 — 백업에 넣을지는 따로 정한다(docs/design/approved/occasions.md)",
+  app_occasions: "생활 '경조사' 칸의 경조사. 위와 같은 까닭",
+  app_occasion_money: "생활 '경조사' 칸의 낸 돈·받은 돈. 위와 같은 까닭",
+  app_goals: "생활 '준비' 칸의 목표. 1판은 본인 로그인으로만 읽는 표라(서버 열쇠 권한 없음) 백업이 읽을 길이 없다 — 백업에 넣을지는 따로 정한다(docs/design/approved/goals-tab.md)",
+  // 텔레그램 봇(TGBOT)의 상태 표: 기록이 아니라 연결 상태·한 번 쓰는 값이다. 기록은 노트·조직·사업 등 본 기록 표에 있다(표 권한이 없어 읽을 수도 없음).
+  app_tg_bot_links: '텔레그램 봇 연결 상태(묶인 방·시각). 끊으면 비우고 앱에서 다시 연결한다',
+  app_tg_bot_keys: '텔레그램 봇 갱신 열쇠의 암호문. 비밀값이라 파일로 내보내지 않는다(다시 연결하면 새로 생김)',
+  app_tg_bot_codes: '텔레그램 봇 동의·짝짓기 코드의 해시. 한 번 쓰고 10분 뒤 사라진다',
+  app_tg_bot_updates: '텔레그램 봇이 받은 묶음 번호(두 번 처리 막기). 본문이 없고 14일 뒤 지운다',
+  app_tg_bot_creates: '텔레그램 봇 메시지 번호(만들기 한 번). 본문이 없고 14일 뒤 지운다',
+  app_tg_bot_buttons: '텔레그램 봇 단추 값(한 번 쓰기·만료). 만료 뒤 지운다',
+  app_tg_bot_expect: '텔레그램 봇이 다음 글을 기다리는 상태. 10분 뒤 지운다',
+  app_tg_bot_holds: '텔레그램 봇이 고르기 전에 잠깐 맡은 글. 10분 뒤 지우고, 고른 글은 본 기록 표에 저장된다',
+  app_tg_bot_messages: '텔레그램 봇이 보낸 메시지 번호 → 기록 번호(답장 대상 찾기). 글이 없고 30일 뒤 지운다',
+  app_tg_bot_alert_state: '텔레그램 봇 알림 설정(종류마다 켜기·끄기와 시각)과 하루 한 번 읽어 둔 일정·할 일 사본. 원본은 구글에 있고 설정은 봇의 알림설정에서 다시 정한다',
+  app_tg_bot_alert_items: '텔레그램 봇에 예약한 한 번 알림(시각과 한 줄). 울리고 나면 지운다 — 남길 일은 할 일·기록으로 만든다',
+  app_tg_bot_alert_sent: '텔레그램 봇이 보낸 알림 열쇠(두 번 보내기 막기). 내용이 없다',
+  app_tg_bot_downloads: '텔레그램 봇 파일 받기 하루 합계(상한 세기). 파일은 드라이브에 있다',
 });
 export const KEEP_WEEKS = 4;            // 11/16 명진 확정: 최근 4주만 보관(오래된 날짜 폴더는 드라이브 휴지통으로)
 export const AUTO_EVERY_DAYS = 7;       // 매주 자동 백업
@@ -36,12 +63,14 @@ export const CATEGORIES = Object.freeze([
     { name: 'app_note_folders', label: '노트 폴더', ...ws },
     { name: 'app_note_timeline', label: '노트 날짜 기록(식물 등)', ...ws },
     { name: 'app_note_templates', label: '노트 틀', ...ws },
+    { name: 'app_note_prop_templates', label: '노트 속성 틀', ...ws }, // 표가 아직 없으면 handler가 건너뜀
     { name: 'app_note_boards', label: '보드', ...ws },
     { name: 'app_note_board_folders', label: '보드 폴더', ...ws },
     { name: 'app_note_board_links', label: '보드 선', ...ws },
     { name: 'app_note_board_texts', label: '보드 글 상자', ...ws },
     { name: 'app_note_comments', label: '옛 노트 메모', ...ws },
     { name: 'app_memos', label: '메모', ...ws }, // S69-94 NOTE-메모통일: 노트·읽을 거리·저장한 글 메모(표가 아직 없으면 handler가 건너뜀)
+    { name: 'app_record_ties', label: '서로 이은 기록', ...ws }, // 요청 #4325: 이은 짝(표가 아직 없으면 handler가 건너뜀)
   ] },
   { key: 'reports', label: '조직 보고 · 사업 보고', tables: [
     { name: 'app_suborganizations', label: '담당조직', ...ws },
@@ -55,6 +84,7 @@ export const CATEGORIES = Object.freeze([
     { name: 'app_bargaining_mandates', label: '교섭 위임', ...ws },
     { name: 'app_bargaining_ratifications', label: '교섭 찬반투표', ...ws },
     { name: 'app_bargaining_case_files', label: '교섭 파일 목록', ...ws },
+    { name: 'app_bargaining_clauses', label: '합의서 조항', ...ws }, // 표가 아직 없으면 handler가 건너뜀
   ] },
   { key: 'plans', label: '일정 · 할 일', note: '구글에 이미 있음', tables: [
     { name: 'app_record_links', label: '일정·할 일 연결', ...ws },
@@ -80,7 +110,7 @@ export const CATEGORIES = Object.freeze([
     { name: 'app_repeat_tracks', label: '습관', ...ws },
     { name: 'app_repeat_entries', label: '습관 기록', ...ws },
     { name: 'app_repeat_checks', label: '습관 체크', ...ws, order: 'track_id,day' },
-    { name: 'app_diary_stars', label: '하루 기록 별표', ...ws },
+    { name: 'app_diary_stars', label: '일기 별표', ...ws },
     { name: 'app_body_measures', label: '몸 치수', ...ws },
     { name: 'app_body_shapes', label: '몸 모양', ...ws },
     { name: 'app_reading_items', label: '저장한 글', ...ws },
@@ -94,6 +124,14 @@ export const CATEGORIES = Object.freeze([
   ] },
   { key: 'family', label: '가족 기록', defaultOn: false, tables: [
     { name: 'app_family_notes', label: '가족 기록', ...ws },
+  ] },
+  // 사용자 결정 2026-12-25: 생활 › 휴식 칸에 적은 것(잠깐 멈춤·두 칸 적기·하루 낱말·내 말·담은 말·내 구절). 가족 기록과 같은 모양 — 기본 꺼짐, 고를 때만.
+  // 이 칸은 전체 기능('full_app') 작업공간에만 있고 표의 RLS도 그렇게 거르므로 종류도 그 작업공간에만 보인다. 알림 켬 한 줄(app_mind_prefs)은 기록이 아니라 뺀다.
+  { key: 'mind', label: '휴식', defaultOn: false, feature: 'full_app', tables: [
+    { name: 'app_mind_pauses', label: '잠깐 멈춤', ...ws },
+    { name: 'app_mind_controls', label: '두 칸 적기', ...ws },
+    { name: 'app_mind_moods', label: '하루 낱말', ...ws, order: 'day' },
+    { name: 'app_mind_texts', label: '내 말 · 담은 말', ...ws },
   ] },
   { key: 'telegram', label: '텔레그램 정리', defaultOn: false, feature: 'telegram', tables: [
     { name: 'app_feed_items', label: '텔레그램 소식', ...ws, filter: { source: 'eq.telegram' } },

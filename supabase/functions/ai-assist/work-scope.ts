@@ -36,7 +36,7 @@ export function parseWorkScopeRequest(b: Record<string, unknown>): { week_start:
 }
 
 export type WorkScopeLine = { ref: string; day: string; text: string };
-// 읽은 노트 행 → AI에 보낼 줄. 그 주·그 작업공간의 하루 기록(kind=diary, DAY-합치기: '오늘 한 일'의 원본) 행만, 보관·AI 내보내기 끔 행은 통째로 뺀다. 줄 글은 원래 글(가림은 workScopeMaterial).
+// 읽은 노트 행 → AI에 보낼 줄. 그 주·그 작업공간의 일기(kind=diary, DAY-합치기: '오늘 한 일'의 원본) 행만, 보관·AI 내보내기 끔 행은 통째로 뺀다. 줄 글은 원래 글(가림은 workScopeMaterial).
 // skipped = 보내지 않은 줄 수(기록용 숫자).
 export function workScopeLines(rows: unknown, monday: string, workspaceId: string): { lines: WorkScopeLine[]; all: { day: string; text: string }[]; skipped: number } {
   const days = new Set(weekDayKeys(monday)), lines: WorkScopeLine[] = [], every: { day: string; text: string }[] = [];

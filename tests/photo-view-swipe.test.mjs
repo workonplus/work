@@ -222,7 +222,7 @@ test('연결: 기록 줄·잊지 말기·노트 첨부·노트 본문 사진은 
   assert.match(read('app/basket.js'), /openPhotoView\(\{row:selected,file,files:/);
   const notes = read('app/basket-notes.js');
   assert.match(notes, /files: attachedPhotos\(selected\)/);
-  // S73-13: 본문 사진(노트·잊지 말기·하루 기록)은 글 읽기 공용 부품 note-body.js 한 곳이 같은 본문 사진끼리 연다 — 화면마다 따로 넘기지 않는다.
+  // S73-13: 본문 사진(노트·잊지 말기·일기)는 글 읽기 공용 부품 note-body.js 한 곳이 같은 본문 사진끼리 연다 — 화면마다 따로 넘기지 않는다.
   const body = read('app/note-body.js');
   assert.match(body, /openPhotoView\(\{row: note, file, files: bodyPhotos\(box, note\), trigger: place, rt\}\)/);
   for (const f of ['app/basket.js', 'app/basket-notes.js', 'app/diary.js']) assert.doesNotMatch(read(f), /paintDoc\([^)]*onOpen|fillPhotos\([^)]*onOpen/, `${f}: 본문 사진 여는 길을 따로 두지 않는다`);

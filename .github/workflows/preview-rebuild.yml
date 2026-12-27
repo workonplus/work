@@ -1,0 +1,42 @@
+name: Rebuild feature-branch preview
+
+# OPS-기능갈래미리보기(docs/command-center-ops.md '기능 갈래·미리보기'): 기능 갈래(가지 preview/<이름>)에 push하면,
+# 그 이름이 main의 허용 목록(.github/feature-previews.json)에 있을 때만 Pages 배포(pages-deploy.yml)를 main에서 다시 돌린다.
+# 굽기·배포는 늘 main의 workflow·스크립트·허용 목록으로 한다(이 갈래의 파일로 굽거나 배포하지 않는다). 이 job은 시작만 한다.
+on:
+  push:
+    branches: ['preview/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview-rebuild
+  cancel-in-progress: true
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Start the Pages build on main when this branch is on the list
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          name="${REF_NAME#preview/}"
+          if ! [[ "$name" =~ ^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$ ]]; then
+            echo "미리보기 이름 모양이 아님: 건너뜀" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          list="$(gh api "repos/$GITHUB_REPOSITORY/contents/.github/feature-previews.json?ref=main" -H 'Accept: application/vnd.github.raw')"
+          if ! jq -e --arg n "$name" '[.previews[]?.name] | index($n) != null' <<<"$list" >/dev/null; then
+            echo "main 허용 목록에 없음($name): 굽지 않음" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          gh workflow run pages-deploy.yml --repo "$GITHUB_REPOSITORY" --ref main
+          echo "Pages 배포를 main에서 다시 시작함(미리보기 $name)" >> "$GITHUB_STEP_SUMMARY"

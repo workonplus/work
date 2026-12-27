@@ -7,7 +7,7 @@ import { ANDROID } from './helpers/phone-photos-fixture.mjs';
 // ① 고르자마자 칸에 그림 — 사진 남기기는 뒤에서 장마다(흐린 칸 → 그림), 못 남긴 칸은 [다시].
 //   MEALPASTE(요청 #4483): 사진은 기록용으로 남기기만 한다(AI로 음식 찾기·계산 없음, 음식 줄 없음).
 //   폰 앱 0.5.53+ 사진 선택기(가짜 다리)로 고르면 폰 사진첩을 훑지 않고(page 읽기 0번) 그 번호를 바로 가리킨다.
-// ③ 하루 기록 길은 긴 변 1280px JPEG 사본, 2~3장 함께(고른 순서대로 가리킴). AI에는 보내지 않는다.
+// ③ 일기 길은 긴 변 1280px JPEG 사본, 2~3장 함께(고른 순서대로 가리킴). AI에는 보내지 않는다.
 // 가짜 서버(helpers/repeat-server.mjs)·가짜 AI·가짜 폰 다리·가짜 이름만. 시계 2026-10-06(화) 10:00 KST = 아침.
 const line = page => page.locator('#journalRoot [data-journal-repeat]');
 const chip = (page, name) => line(page).locator('[data-repeat-chip]', { hasText: name });
@@ -117,12 +117,15 @@ test('412: 사진 저장 실패 → 그 칸에 [다시](식사 기록은 남음)
   expect(f.errors).toEqual([]);
 });
 
-test('412: 사진 4장 — 하루 기록 길로 2~3장 함께 올리고(늦게 끝나도) 가리키기는 고른 순서 그대로', async ({ page }) => {
+test('412: 사진 4장 — 일기 길로 2~3장 함께 올리고(늦게 끝나도) 가리키기는 고른 순서 그대로', async ({ page }) => {
   // 앞 사진일수록 늦게 끝나게: 끝난 차례와 고른 차례가 다르다.
   // STAB113b(main 깨짐 #4458): 늦추기는 받은 차례(n)가 아니라 보낸 사진 이름(IMG_MEAL_<고른 차례>)으로 정한다 — 함께 올리면 장마다 작은 사본을 따로 만들어
   // 요청이 서버에 닿는 차례가 고른 차례와 다를 수 있다(바쁜 기기에서 2번 사진 요청이 먼저 닿으면 600ms가 2번에 걸려 1번이 drv_3이 됐다).
-  const f = await boot(page, { upload: async (n, req) => ({ ms: [600, 400, 200, 50][photoNo(req) - 1] ?? 0 }) });
+  // 걸린 시간이 아니라 순서로 정한다: 첫 장의 답은 나머지 세 장이 모두 붙은 뒤에 놓는다(전에는 600ms — 바쁜 기기에서 4번째 장이 더 늦게 끝났다).
+  const f1 = later(), f = await boot(page, { upload: async (n, req) => (photoNo(req) === 1 ? { wait: f1.p } : {}) });
+  const others = expect.poll(() => f.state.uploads, { timeout: 10000 }).toBe(3).then(() => f1.open());
   await meal(page).locator('[data-meal-file]').setInputFiles([1, 2, 3, 4].map(n => file(n)));
+  await others;
   await expect(meal(page).locator('[data-meal-pic]')).toHaveCount(4, { timeout: 10000 });
   await expect.poll(() => photoPatches(f.state).length).toBe(1);
   expect(f.state.uploadPeak).toBeGreaterThanOrEqual(2);
@@ -131,7 +134,7 @@ test('412: 사진 4장 — 하루 기록 길로 2~3장 함께 올리고(늦게 �
   const ids = photoPatches(f.state)[0].body.photo.map(r => r.id.split(':')[1]);
   expect(ids).toHaveLength(4);
   expect(new Set(ids).size).toBe(4);
-  expect(ids[0]).toBe('drv_4'); // 600ms로 가장 늦은 첫 장이 마지막으로 붙음
+  expect(ids[0]).toBe('drv_4'); // 답을 붙잡아 둔 첫 장이 마지막으로 붙음
   expect(f.state.aiCalls).toEqual([]);
   expect(f.errors).toEqual([]);
 });

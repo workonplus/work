@@ -10,9 +10,11 @@ import { createWardrobeSheetHandler } from "./handler.ts";
 const env = (name: string) => Deno.env.get(name);
 const admin = createClient(env("SUPABASE_URL")!, env("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 
+const photo = createDrivePhoto(admin, { fetch });
 Deno.serve(withWebCors(createWardrobeSheetHandler({
   env,
   ownerWorkspace: (userId) => callerOwnerWorkspace(admin, userId),
   driveToken: (workspaceId) => workspaceDriveToken(admin, workspaceId, { fetch }),
-  photo: createDrivePhoto(admin, { fetch }),
+  photo,
+  original: photo.original,
 })));

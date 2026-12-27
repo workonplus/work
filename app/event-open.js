@@ -16,7 +16,8 @@ async function calendarReady() {
 export async function openGoogleEvent(id, calendarId) {
   if (!id) return false;
   await calendarReady();
-  window.KPTUCalendarEvents.open(String(id), calendarId || 'primary');
+  // 넓은 화면에서도 이 창은 기록 칸 하나를 쓴다(history): 다른 화면의 겹(노트 등) 위에 뜨므로, 뒤로가기 한 번 = 이 창 닫기(아래 겹이 먼저 닫히지 않게).
+  window.KPTUCalendarEvents.open(String(id), calendarId || 'primary', {history: true});
   return true;
 }
 // BIZ-보고할일정 PR B: 일정 줄의 □(보고할 일정)를 눌렀을 때 — 달력 일정 메뉴 [결과 남기기]와 같은 길(KPTUCalendarEvents.act 'report':
@@ -52,9 +53,17 @@ export function bindLineHold(root, {selector, onHold, wide = () => window.matchM
     const line = e.target.closest?.(selector); if (!line || !root.contains(line)) return;
     const x = e.clientX, y = e.clientY;
     clearTimeout(hold?.timer);
-    hold = {x, y, timer:setTimeout(() => { hold = null; swallow = true; try { navigator.vibrate?.(10); } catch {} onHold(line, x, y + 4); }, HOLD_MS)};
+    const fire = () => { clearTimeout(hold?.timer); hold = null; swallow = true; try { navigator.vibrate?.(10); } catch {} onHold(line, x, y + 4); };
+    hold = {x, y, t:e.timeStamp, fire, timer:setTimeout(fire, HOLD_MS)};
   });
-  const cancel = e => { if (!hold) return; if (e.type === 'pointermove' && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) < MOVE_PX) return; clearTimeout(hold.timer); hold = null; };
+  // 화면이 바쁘면 손 떼기가 밀린 타이머보다 먼저 온다: 그때도 누른 시간이 HOLD_MS를 넘었으면 꾹 누르기다(feed-hold.js·photos.js와 같은 규칙).
+  const cancel = e => {
+    if (!hold) return;
+    const still = Math.hypot(e.clientX - hold.x, e.clientY - hold.y) < MOVE_PX;
+    if (e.type === 'pointermove' && still) return;
+    if (e.type === 'pointerup' && still && e.timeStamp - hold.t >= HOLD_MS) { hold.fire(); return; }
+    clearTimeout(hold.timer); hold = null;
+  };
   root.addEventListener('pointermove', cancel); root.addEventListener('pointerup', cancel); root.addEventListener('pointercancel', cancel);
   root.addEventListener('contextmenu', e => {
     const line = e.target.closest?.(selector); if (!line || !root.contains(line)) return;

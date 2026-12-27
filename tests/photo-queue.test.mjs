@@ -37,3 +37,8 @@ test('사진 주소 받기(diaryPhotoUrl)도 서버에 동시에 4장까지만 �
   const urls = await Promise.all(Array.from({length: 46}, (_, i) => m.diaryPhotoUrl('n', 'f' + i, 'small', {rt, fetcher})));
   assert.equal(urls.length, 46); assert.equal(peak, 4); m.clearPhotoCache();
 });
+
+test('곧 보일 곳 여유 폭은 하나만: scrollMargin을 아는 브라우저는 scrollMargin만, 모르면 rootMargin만(둘을 같이 주면 문서 스크롤 화면에서 여유가 두 배)', () => {
+  assert.deepEqual(Q.nearOptions('300px 0px', true), {scrollMargin: '300px 0px'});
+  assert.deepEqual(Q.nearOptions('300px 0px', false), {rootMargin: '300px 0px'});
+});

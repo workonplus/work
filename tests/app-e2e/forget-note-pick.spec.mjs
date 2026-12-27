@@ -99,7 +99,7 @@ for(const width of [390,884,1440])test(`가족 줄 [노트]: 같은 창, '잊지
   await expect(page.locator('#basketView [data-forget-status]')).toContainText("'가족' 폴더 노트에 넣었어요");
 });
 
-test('가족 줄: 고르기 창은 가족 노트만(서버 조건), 새 노트도 AI 재료에서 뺀다. 그사이 AI가 읽는 노트로 바뀌면 저장 함수가 거절한다',async({page})=>{
+test('가족 줄: 고르기 창은 가족 노트만, 새 노트도 AI 재료에서 뺀다. 그사이 AI가 읽는 노트로 바뀌면 저장 함수가 거절한다',async({page})=>{
   const f=await fixture(page,{width:1440});
   await pressRowAct(page,box(page).locator(`[data-nbx-row="f:${famId}"]`),'note');
   await page.locator("[data-nq-big]").click(); // FORGET-노트작은창: 작은 창에서 [크게 수정 ↗]로 큰 창
@@ -107,7 +107,7 @@ test('가족 줄: 고르기 창은 가족 노트만(서버 조건), 새 노트�
   await expect(pick(page).locator('[data-np-list]')).toHaveText('잊지 말기 노트에 더하기');
   await expect(pick(page).locator('[data-np-list]')).toHaveAttribute('aria-pressed','true');
   await expect(pick(page).locator('.nbb-pick-list [data-np-note]').first()).toBeVisible();
-  expect(f.noteLists.at(-1).ai_export_allowed).toBe('is.false');
+  expect(f.noteLists.filter(q=>/raw_text/.test(q.select)&&!q.id&&q.limit==='1000')).toEqual([]); // 나가는 데이터 05: 목록 한 벌(글 없음)에서 가족 노트만 거른다
   await expect(pick(page).locator(`[data-np-note="${N(1)}"]`)).toHaveCount(0);
   await pick(page).locator(`.nbb-pick-list [data-np-note="${N(3)}"]`).first().click();
   await expect(win(page).locator('[data-edw-target]')).toHaveText('가족 장보기 ▾');

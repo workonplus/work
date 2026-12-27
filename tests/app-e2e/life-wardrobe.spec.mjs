@@ -13,12 +13,12 @@ const detail = page => view(page).locator('[data-lw-detail]');
 const now = page => page.evaluate(() => window.KPTURouter?.current);
 const over = page => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 
-async function open(page, width, height, { query = '?view=wardrobe', ...server } = {}) {
+async function open(page, width, height, { query = '?view=wardrobe&cloth=all', ...server } = {}) {
   await page.setViewportSize({ width, height });
   const errors = []; page.on('pageerror', e => errors.push(e.message));
   const srv = wardrobeServer(page, server);
   await openHome(page, { menuLayout: null, query, beforeLoad: srv.install });
-  if (query === '?view=wardrobe') { await expect.poll(() => now(page)).toBe('wardrobe'); await expect(view(page).locator('[data-lw-new]')).toBeVisible(); }
+  if (query === '?view=wardrobe&cloth=all') { await expect.poll(() => now(page)).toBe('wardrobe'); await expect(view(page).locator('[data-lw-new]')).toBeVisible(); }
   return { ...srv, errors };
 }
 const openCloth = async (page, n) => { await view(page).locator(`[data-lw-open="${U(n)}"]`).click(); await expect(detail(page).locator('[data-lw-title]')).toBeVisible(); };
@@ -44,7 +44,7 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
 
   test('한 벌: 사진 크게, 계절 한 줄·원은 값 옆, 노트 머리·본문 안내·관련 칸 없음, 뒤로가기 = 목록 → 앞 화면', async ({ page }) => {
     const { errors } = await open(page, width, height, { query: '?view=home' });
-    await page.evaluate(() => window.KPTURouter.go('wardrobe', { source: 'delegated' }));
+    await page.evaluate(() => window.KPTURouter.go('wardrobe', { source: 'delegated' })); await view(page).locator('[data-lw-tab="cloth"]').click();
     await expect(cards(page)).toHaveCount(3);
     await openCloth(page, 103);
     const hero = await detail(page).locator('.lw-hero').boundingBox();
@@ -100,7 +100,7 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
     await sheet.locator('[data-ls-file="file"]').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: PNG });
     await expect(sheet.locator('[data-ls-pic] img')).toHaveCount(1);
     await sheet.locator('[data-ls-name]').fill('가상 코트'); await sheet.locator('[data-ls-kind]', { hasText: '겉옷' }).click();
-    await sheet.locator('[data-ls-color]', { hasText: '남색' }).click(); await sheet.locator('[data-ls-season="겨울"]').click();
+    await sheet.locator('[data-lw-hue]', { hasText: '남색' }).click(); await sheet.locator('[data-ls-season="겨울"]').click();
     s.fail.add('create'); await sheet.locator('[data-ls-save]').click();
     await expect(sheet.locator('[data-ls-say]')).toContainText('저장하지 못했어요'); await expect(sheet.locator('[data-ls-name]')).toHaveValue('가상 코트');
     await expect(sheet.locator('[data-ls-save]')).toBeEnabled(); await sheet.locator('[data-ls-save]').click();
@@ -196,13 +196,13 @@ test('다른 기기가 그사이 고친 옷: 내 칸만 얹고 그쪽 칸은 남
   await expect.poll(() => row(U(101)).props).toMatchObject({ [P.size.id]: '95', [P.brand.id]: '가상상회', [P.price.id]: 39000 });
 });
 
-test('예전에 노트에서 켠 옷장 폴더는 열 때 저절로 생활 것이 되고, [노트 폴더로 되돌리기]로 표시만 뗌', async ({ page }) => {
+test('예전에 노트에서 켠 옷장 폴더는 열 때 저절로 생활 것이 되고, 옷장 ⋯ 메뉴에 [노트 폴더로 되돌리기]는 없음', async ({ page }) => {
   const { s } = await open(page, 1280, 900, { folders: closet({ wardrobe: { on: true }, cols: ['x'] }) });
   await expect(cards(page)).toHaveCount(3);
   expect(s.views).toEqual([{ p_id: U(1), p_view: { cols: ['x'], wardrobe: { on: true }, life: 'wardrobe' } }]);
-  await view(page).locator('[data-lw-screen]').click(); await page.getByText('노트 폴더로 되돌리기', { exact: true }).click();
-  await expect(view(page)).toContainText('아직 옷이 없어요');
-  expect(s.folders.find(f => f.id === U(1)).table_view).toEqual({ cols: ['x'] }); expect(s.notes.length).toBe(5);
+  await view(page).locator('[data-lw-screen]').click(); await expect(page.getByText('시트 연결', { exact: true })).toBeVisible();
+  await expect(page.getByText('노트 폴더로 되돌리기')).toHaveCount(0);
+  expect(s.folders.find(f => f.id === U(1)).table_view).toEqual({ cols: ['x'], wardrobe: { on: true }, life: 'wardrobe' });
 });
 
 test('두 기기가 같이 처음 저장: 서버가 이미 옷장이 있다고 하면 그 옷장에 넣고 빈 폴더를 남기지 않음', async ({ page }) => {
@@ -219,7 +219,7 @@ test('노트 폴더 ⋯: 옷장이 이미 있으면 [생활 옷장으로]가 없
   await page.evaluate(() => window.KPTURouter.go('basket', { source: 'delegated' })); await chooseBasketKind(page, 'note');
   await page.locator(`#basketView [data-nx-tree] [data-nx-folder="${U(5)}"]`).first().click({ button: 'right' });
   await page.locator('#noteDocMenu [data-nx-wardrobe]').click();
-  await expect.poll(() => now(page)).toBe('wardrobe'); await expect(names(page)).toHaveText(['가상 외투']);
+  await expect.poll(() => now(page)).toBe('wardrobe'); await view(page).locator('[data-lw-tab="cloth"]').click(); await expect(names(page)).toHaveText(['가상 외투']);
   expect(s.folders[0].table_view.life).toBe('wardrobe'); expect(s.folders[0].props_def.length).toBe(19);
 });
 
@@ -251,7 +251,7 @@ for (const [label, width, height, touch] of SIZES) test.describe(`자세히 ${la
     const row = view(page).locator(`[data-lw-card="${U(101)}"]`), pic = await row.locator('.lw-pic').boundingBox(), text = await row.locator('.lw-t').boundingBox(), conds = await row.locator('[data-lw-cond]').first().boundingBox();
     expect(text.x).toBeGreaterThan(pic.x + pic.width); expect(conds.x).toBeGreaterThan(pic.x + pic.width - 1); expect(conds.y).toBeGreaterThan(text.y);
     expect(await over(page)).toBeLessThanOrEqual(0);
-    await page.evaluate(() => window.KPTURouter.go('home')); await page.evaluate(() => window.KPTURouter.go('wardrobe')); await expect(view(page).locator('.lw-rows')).toBeVisible();
+    await page.evaluate(() => window.KPTURouter.go('home')); await page.evaluate(() => window.KPTURouter.go('wardrobe')); await view(page).locator('[data-lw-tab="cloth"]').click(); await expect(view(page).locator('.lw-rows')).toBeVisible();
     await look.click(); await expect(view(page).locator('.lw-grid')).toBeVisible(); await expect.poll(() => s.views.at(-1)?.p_view).toEqual({ wardrobe: { on: true }, life: 'wardrobe' });
     s.fail.add('view'); await look.click(); await expect(look).toHaveAttribute('aria-pressed', 'false'); await expect(view(page).locator('.lw-grid')).toBeVisible();
     expect(errors).toEqual([]);

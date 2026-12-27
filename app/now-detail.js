@@ -4,7 +4,6 @@ import {quickAct, freshRead} from './quick-act.js';
 import {keyOf, deleteMine, dropSaved, DELETE_LABEL, DELETE_BOTH_LABEL, SAVE_LABEL, SAVED_LABEL, SAVED_ARIA, RELEASE_LABEL, RELEASE_ARIA} from './now-row-acts.js';
 import {readMarkOf, readMemoNote, readBody, readArticleCols, readSentences, readSavedDetail} from './feed-shared.js';
 import {createMemoThread} from './memo-thread.js';
-import {requestNoteDocOpen} from './basket-note-tasks.js';
 import {plainText} from './news-clipping-model.mjs';
 import {textSizeHtml, textSize} from './text-size.js';
 import {bindReadHeadReveal} from './read-head-reveal.js'; // V91-RD1: 위로 밀면 글 머리 다시 보이기(저장한 글과 같은 부품)
@@ -16,7 +15,7 @@ import {copyText} from './copy-text.js';
 import {articleShare, SHARE_LABEL} from './link-share-model.mjs';
 import {shareArticleLink} from './link-share.js';
 import {notify, askText, askConfirm} from './small-notice.js';
-import {openOnScreen} from './source-open.js';
+import {openNote} from './source-open.js';
 import {flashDone} from './press-feedback.js';
 import {bindSelectZone} from './text-select-bar.js';
 import {paintMarks, bindMarks, sourceMarks, loadHighlights, highlightsNow, highlightById, onHighlights, noteFromSelection, revealMark, markActions, unplaced} from './text-highlights.js';
@@ -421,7 +420,7 @@ export function createNowDetail({box, topics = () => [], onClose, onChanged, onS
     const imp = impHtml(), sum = sumHtml(), bar = partsBarHtml();
     box.innerHTML = `<article class="nd" data-nd="${esc(itemKey(cur.item))}" data-text-size-target data-read-width-target data-text-size="${textSize()}" style="--txs:${textScale(textSize())}" aria-label="글 상세">
 <div class="rh-head" data-rh-head><div class="ds-doc-top nd-top"><button type="button" class="nd-back" data-nd-close aria-label="목록으로"><span aria-hidden="true">‹</span></button><p class="ds-doc-meta nd-meta">${h.meta.filter(Boolean).map(m => `<span>${esc(m)}</span>`).join('')}${h.manual ? '<span class="nd-hand-mark" data-nd-manual>직접 넣음</span>' : ''}${hit ? `<span class="now-hit">${esc(hit)}</span>` : ''}</p>${h.url ? `<span class="ds-doc-icons">${siteLink('↗', 'ds-doc-icon nd-link nd-site', '원래 페이지')}</span>` : ''}</div>
-<h3 class="ds-doc-title nd-title" tabindex="-1"${h.titleLang ? ` lang="${esc(h.titleLang)}"` : ''}>${esc(h.title)}</h3>${h.origTitle ? `<p class="nd-orig" lang="${esc(h.lang || 'en')}">${esc(h.origTitle)}</p>` : ''}</div>
+<h3 class="ds-doc-title nd-title" tabindex="-1"${h.titleLang ? ` lang="${esc(h.titleLang)}"` : ''}>${esc(h.title)}</h3>${h.origTitle ? `<p class="nd-orig" data-rh-full lang="${esc(h.lang || 'en')}">${esc(h.origTitle)}</p>` : ''}</div>
 <section class="nd-box nd-orig-box" data-nd-body aria-label="원문 전체">${bodyHtml()}</section>
 <div class="nd-parts" data-nd-parts role="group" aria-label="요약·시사점"${bar ? '' : ' hidden'}>${bar}</div>
 <section class="nd-box" id="${uid}-summary" data-nd-summary aria-label="요약"${sum ? '' : ' hidden'}>${sum}</section>
@@ -564,6 +563,8 @@ export function createNowDetail({box, topics = () => [], onClose, onChanged, onS
   // 답은 화면이 그 글을 떠났어도 이 탭 메모리에 둔다(다시 열면 바로).
   function fetchDetail(item) {
     const key = itemKey(item);
+    // 칩을 누르고 저장본 읽기(c.ready)를 기다리는 사이 먼저 나간 요청의 답이 왔으면 그 답을 쓴다 — 다시 묻지 않는다(전에는 요약 요청이 한 번 더 나갔다).
+    if (details.has(key)) return Promise.resolve(details.get(key));
     let p = asking.get(key);
     if (!p) {
       p = askDetail(item).then(r => {
@@ -640,13 +641,24 @@ export function createNowDetail({box, topics = () => [], onClose, onChanged, onS
     } finally { c.asking = false; }
   }
   // from: 어디서 열었나 — 'saved'면 저장한 글에서 연 글(아래 줄에 [관심 없음] 없음). 같은 글을 다시 열면 새 값으로.
+  // INPUT-묻지않고버림(앱 점검 02): [직접 넣기] 칸에 쓰던 것을 둔 채 옆 글을 열거나 뒤로 가면 묻지 않고 사라졌다 —
+  // 그 글의 쓰던 칸(값·고른 사진)을 이 탭 메모리에 남겨 두고, 그 글을 다시 열면 칸을 그대로 다시 연다. 저장하거나 [취소]하면 버린다. 기기에 저장하지 않는다.
+  const handKept = new Map(); // 글 열쇠 → 쓰던 직접 넣기 칸
+  function leaveHand(c) {
+    const h = c?.hand, form = h?.open && !h.busy && h.init ? part('[data-nd-hand-form]') : null;
+    if (!form || !(h.touched || [...h.pics.values()].some(p => p.file))) { dropPics(h); return; }
+    handKept.set(itemKey(c.item), {...h, shown: handValues(form), note: '', up: ''});
+    notify('쓰던 글은 남겨 뒀어요. 그 글을 다시 열면 이어서 쓸 수 있어요.', {record: false});
+  }
+  globalThis.addEventListener?.('kptu:session-changed', () => { for (const h of handKept.values()) dropPics(h); handKept.clear(); });
   function open(item, head, {highlight = null, from = ''} = {}) {
     if (!item || !head) return;
     const same = cur && itemKey(cur.item) === itemKey(item);
-    if (!same) { dropPics(cur?.hand); dropField(cur?.edit); }
+    if (!same) { leaveHand(cur); dropField(cur?.edit); }
     // READ-번역기본: 이 탭에서 서버 저장 번역본을 이미 받은 글(translations — 서버 body_ko에서만 채워짐)은 닫았다 다시 열어도 처음부터 번역 보기.
     if (!same) cur = {item, head, detail: null, failed: '', unread: '', reading: false, show: {summary: false, implications: false}, ready: null, asking: false, note: '', marks: null, memo: null, busy: false, tr: {on: translations.has(itemKey(item)) && !edited.has(itemKey(item)) && canTranslate(item, head), busy: false, note: ''}, hand: idleHand(), edit: idleEdit()};
     else cur.head = head;
+    if (!same && handKept.has(itemKey(item))) { cur.hand = handKept.get(itemKey(item)); handKept.delete(itemKey(item)); cur.tr.on = false; }
     cur.reveal = highlight;
     cur.revealTr = false;
     cur.from = from;
@@ -655,7 +667,7 @@ export function createNowDetail({box, topics = () => [], onClose, onChanged, onS
     box?.querySelector('.nd-title')?.focus({preventScroll: true});
     if (!same || cur.failed || cur.unread) { cur.failed = ''; cur.unread = ''; if (same) paintAi(); load(item); }
   }
-  function close() { seq++; dropField(cur?.edit); cur = null; paint(); }
+  function close() { seq++; leaveHand(cur); dropField(cur?.edit); cur = null; paint(); }
 
   // ---------- 누르기 ----------
   // UI-바로반영(이슈 3885): 별표·관심 없음·저장 빼기·삭제는 누르는 즉시 단추(와 목록)를 바꾸고 서버는 뒤에서(quick-act.js — 같은 글은 목록 줄과 한 줄).
@@ -1109,7 +1121,7 @@ export function createNowDetail({box, topics = () => [], onClose, onChanged, onS
     if (b.matches('[data-nd-retry]')) { cur.failed = ''; cur.unread = ''; if (!shown(cur)) cur.show.summary = true; paintAi(); load(cur.item); return; }
     // A29: [요약]·[시사점] — 누른 칸만 펼치고 접는다. 처음 펼칠 때 저장본·이 탭 답이 없으면 그때 한 번 묻는다.
     if (b.matches('[data-nd-part]')) { const p = b.dataset.ndPart; cur.show[p] = !cur.show[p]; paintAi(); part(`[data-nd-part="${p}"]`)?.focus({preventScroll: true}); if (cur.show[p]) void askParts(cur); return; }
-    if (b.matches('[data-nd-oldmemo-open]')) { if (cur?.memo?.id) { requestNoteDocOpen(cur.memo.id); void openOnScreen('basket'); } return; }
+    if (b.matches('[data-nd-oldmemo-open]')) { if (cur?.memo?.id) void openNote(cur.memo.id); return; }
     if (b.matches('[data-nd-delete]')) { removeCur(); return; }
     if (b.matches('[data-nd-act]')) { toggle(b.dataset.ndAct); return; }
     if (b.matches('[data-nd-related]')) { const r = detailView(cur.detail).related[Number(b.dataset.ndRelated)]; if (r) onRelated?.(r); }
@@ -1156,6 +1168,7 @@ export function createNowDetail({box, topics = () => [], onClose, onChanged, onS
     addPics(input.closest('[data-nd-hand-form]'), files);
   });
   box?.addEventListener('input', event => {
+    if (cur?.hand.open && event.target.closest?.('[data-nd-hand-form]')) cur.hand.touched = true; // 쓰기 시작함(떠날 때 남길지 가린다)
     const area = event.target;
     if (!(area instanceof HTMLTextAreaElement) || !area.matches('[data-nd-hand-in="body"]') || !cur?.hand.pics.size) return;
     const on = new Set(tokensIn(area.value)), strip = area.parentElement?.querySelector('[data-nd-hand-pics]');

@@ -1,10 +1,10 @@
 // RLB1(2026-12-10 사용자 신고, 요청 4014): [읽기] 아래 막대 [읽을 거리 · 저장한 글 · 밑줄 · 메모]에서 [밑줄]을 누르면 아래 막대와 앱 하단바가
 // 둘 다 사라지던 고장(RTB2 뒤). 네 화면을 막대로 차례로 눌러도 막대·하단바(폰)는 늘 보이고, 글 상세를 열 때만 막대가 빠졌다가 뒤로 하면 돌아온다.
-// 함께(사용자 결정): 머리 제목은 네 화면 모두 '읽기' 고정, 읽을 거리 화면만 옆에 작은 '전체 ▾'(전체·추천·아스날).
+// 함께(사용자 결정): 머리 제목은 네 화면 모두 '읽기' 고정, 읽을 거리 화면만 옆에 작은 '전체 ▾'(전체·추천·아스날·돌아보기).
 // 밑줄·메모·저장한 글은 실제처럼 줄이 여럿 있는 상태(가짜 서버, 글·주소·이름은 모두 예시).
 import { test, expect } from '@playwright/test';
 import { start } from './helpers/news-server.mjs';
-import { clickSheetSub } from './helpers/shell-navigation.mjs';
+import { clickSheetSub, openReadPlace } from './helpers/shell-navigation.mjs';
 import { readPicked } from './helpers/read-switch.mjs';
 import { noteViewOpen, MARKS_BOX, MEMOS_BOX } from './helpers/note-view.mjs';
 
@@ -72,12 +72,12 @@ async function titleIs(page, width, { pickText, noteSide = false }) {
 }
 
 for (const width of WIDTHS) {
-  test(`${width}: 네 화면을 막대로 차례로 눌러도 막대·하단바가 늘 보이고, 제목은 '읽기'(읽을 거리만 '전체 ▾'), 글 상세만 막대를 뺐다가 뒤로 하면 돌아온다`, async ({ page }) => {
+  test(`${width}: 네 화면을 막대로 차례로 눌러도 막대·하단바가 늘 보이고, 제목은 '읽기'(읽을 거리만 '추천 ▾'), 글 상세만 막대를 뺐다가 뒤로 하면 돌아온다`, async ({ page }) => {
     test.setTimeout(150000);
     const { errors } = await start(page, width);
     await savedServer(page);
     if (phone(width)) { await page.locator('#mobileMenuTab').click(); await clickSheetSub(page, 'outside'); }
-    else await page.locator('#appView>.app-nav [data-nav-sub="note"] [data-read-bar-item="feed"]').click();
+    else { await page.locator('#appView>.app-nav [data-nav-sub="note"] [data-read-bar-item="feed"]').click(); await openReadPlace(page, 'outside'); }
     await expect.poll(() => current(page)).toBe('outside');
     await barsShown(page, width, '읽을 거리');
     await titleIs(page, width, { pickText: '전체' });
@@ -99,10 +99,10 @@ for (const width of WIDTHS) {
       await barsShown(page, width, '밑줄·메모');
       await titleIs(page, width, { noteSide: true });
 
-      await barItem(page, 'feed').click();
-      await expect.poll(() => current(page)).toBe('outside');
+      await barItem(page, 'feed').click(); // P10: 막대로 들어오면 늘 추천
+      await expect.poll(() => current(page)).toBe('recs');
       await barsShown(page, width, '읽을 거리');
-      await titleIs(page, width, { pickText: '전체' });
+      await titleIs(page, width, { pickText: '추천' });
     }
 
     // 글 상세: 저장한 글에서 글을 열면 폰에서는 그때만 막대가 빠지고(하단바는 그대로), 뒤로 하면 돌아온다.

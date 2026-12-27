@@ -1,19 +1,27 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readNoteDocs, createNoteDoc, saveNoteDoc, saveNoteTags, validateNoteTags, moveToNote, moveToBasket, validateNoteTitle, validateNoteBody, suggestNoteTitle, setNoteSource, saveImportedNote } from '../app/basket-data.js';
+import { readNoteList, readNoteBodies, readNoteLinks, createNoteDoc, saveNoteDoc, saveNoteTags, validateNoteTags, moveToNote, moveToBasket, validateNoteTitle, validateNoteBody, suggestNoteTitle, setNoteSource, saveImportedNote } from '../app/basket-data.js';
 
 // MEMO-노트 PR 3: notes reuse the owner-RLS app_notes REST path; every write carries the kind it expects.
 const runtime = api => ({context:{read:()=>({workspace:{id:'w'}, user:{id:'u'}})}, api});
 const q = path => new URL(path, 'http://x').searchParams;
 
-test('note list reads kind=note newest change first, with its links', async () => {
+test('note list reads kind=note newest change first without the letters (NFT1)', async () => {
   const calls = [];
-  const result = await readNoteDocs(runtime(async path => { calls.push(path); return path.includes('app_record_links') ? [{note_id:'n', status:'confirmed'}] : Number(q(path).get('offset')) ? [] : [{id:'n', title:'노트'}]; }));
-  assert.deepEqual(result, {notes:[{id:'n', title:'노트'}], links:[{note_id:'n', status:'confirmed'}]});
+  const rows = await readNoteList(runtime(async path => { calls.push(path); return Number(q(path).get('offset')) ? [] : [{id:'n', title:'노트'}]; }));
+  assert.deepEqual(rows, [{id:'n', title:'노트'}]);
   assert.equal(q(calls[0]).get('kind'), 'eq.note'); assert.equal(q(calls[0]).get('order'), 'updated_at.desc,id.desc');
   assert.match(q(calls[0]).get('select'), /(^|,)title(,|$)/);
   assert.match(q(calls[0]).get('select'), /(^|,)tags(,|$)/, 'V90-TG1: 태그 칸도 함께 읽는다');
+  for (const path of calls) assert.doesNotMatch(q(path).get('select'), /(^|,)(raw_text|doc)(,|$)/, '글은 목록에서 읽지 않는다');
+});
+test('note letters are read by id with their version, links by note id', async () => {
+  const calls = [], rt = runtime(async path => { calls.push(path); return path.includes('app_record_links') ? [{note_id:'n', status:'confirmed'}] : [{id:'n', updated_at:'1', raw_text:'글', doc:null}]; });
+  assert.equal((await readNoteBodies(['n'], rt))[0].raw_text, '글');
+  assert.equal(q(calls[0]).get('id'), 'in.(n)'); assert.equal(q(calls[0]).get('kind'), 'eq.note'); assert.equal(q(calls[0]).get('select'), 'id,updated_at,raw_text,doc');
+  assert.deepEqual(await readNoteLinks(['n'], rt), [{note_id:'n', status:'confirmed'}]);
   assert.equal(q(calls[1]).get('note_id'), 'in.(n)');
+  assert.deepEqual(await readNoteBodies([], rt), []); assert.equal(calls.length, 2);
 });
 
 // V90-TG1(#3777): 태그만 바꾸는 저장 — 태그 칸과 판(updated_at)만 보내고 본문·제목은 보내지 않는다. 읽은 판이 아니면 거절(note_changed).
@@ -98,12 +106,12 @@ test('a note that the basket rules would refuse is not sent back', async () => {
 
 test('a new note is one owner-RLS insert of kind=note, checked before it is sent', async () => {
   const calls = [];
-  const rt = runtime(async (path, options) => { calls.push({path, options}); return [{id:'new', ...options.body}]; });
+  const rt = runtime(async (path, options) => { calls.push({path, options}); return [{...options.body, id:'new'}]; });
   assert.deepEqual(await createNoteDoc({title:'새 노트', raw_text:''}, rt), {id:'new', workspace_id:'w', kind:'note', title:'새 노트', raw_text:''});
   assert.equal(calls.length, 1);
   assert.equal(calls[0].path, '/rest/v1/app_notes');
   assert.deepEqual({method:calls[0].options.method, prefer:calls[0].options.prefer}, {method:'POST', prefer:'return=representation'});
-  assert.deepEqual(Object.keys(calls[0].options.body).sort(), ['kind', 'raw_text', 'title', 'workspace_id']);
+  assert.deepEqual(Object.keys(calls[0].options.body).sort(), ['id', 'kind', 'raw_text', 'title', 'workspace_id']); // 앱 점검 04: 새 줄 id는 화면이 정한다
   const refuse = runtime(async () => { throw new Error('must not write'); });
   await assert.rejects(createNoteDoc({title:' ', raw_text:'본문'}, refuse), /제목/);
   await assert.rejects(createNoteDoc({title:'가'.repeat(201), raw_text:''}, refuse), /200자/);
@@ -123,7 +131,7 @@ test('saveNoteDoc with doc: one PATCH, guarded by the opened version, no metadat
   assert.equal(calls[0].options.method, 'PATCH');
   assert.deepEqual([p.get('id'), p.get('workspace_id'), p.get('kind'), p.get('updated_at')], ['eq.n', 'eq.w', 'eq.note', 'eq.2026-10-21T01:00:00Z']);
   assert.deepEqual(Object.keys(calls[0].options.body).sort(), ['doc', 'raw_text', 'title', 'updated_at']);
-  assert.deepEqual(saved.doc, doc);
+  assert.deepEqual(saved.doc, {...doc, g:2}); // 기록 넣기 01: 본문에는 블록 세대 표시 g를 찍어 보낸다
   // V90-TG1: 고치기 화면의 [저장]은 태그 칸도 같은 PATCH에 싣는다(넘기지 않으면 태그 칸은 보내지 않음).
   await saveNoteDoc('n', {title:'제목', raw_text:'본문', doc, version:'2026-10-21T01:00:00Z', tags:['가상']}, rt);
   assert.deepEqual(Object.keys(calls[1].options.body).sort(), ['doc', 'raw_text', 'tags', 'title', 'updated_at']);
@@ -132,7 +140,7 @@ test('saveNoteDoc with doc: one PATCH, guarded by the opened version, no metadat
   await assert.rejects(saveNoteDoc('n', {title:'제목', raw_text:'본문', doc}, rt), e => e.code === 'note_changed');
   const bodies = [];
   await createNoteDoc({title:'새', raw_text:'본문', markdown:false, doc}, runtime(async (path, options) => { bodies.push(options.body); return [{id:'x', ...options.body}]; }));
-  assert.deepEqual(bodies[0].doc, doc);
+  assert.deepEqual(bodies[0].doc, {...doc, g:2});
 });
 
 // NOTE-주소로 가져오기 2단계: 원문 정보는 기존 metadata 칸(metadata.source) 하나. 주소·이름은 가짜(example.com).

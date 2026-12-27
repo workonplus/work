@@ -17,6 +17,8 @@ export async function moveTaskToDay(task, day, rt = globalThis.window?.KPTURunti
   if (!task?.id) throw new Error('할 일을 확인할 수 없어요.');
   // S46-30: '' = 기한 없음(수정 창의 [기한 없음]과 같이 due:null을 보낸다).
   if (day !== '' && !DAY.test(String(day || ''))) throw new Error('날짜를 확인할 수 없어요.');
+  if (String(task.id).startsWith('new:')) task = await (await import('./task-new.mjs')).savedTask(task); // TASK-넣자마자보임: 방금 넣어 아직 저장 중인 할 일이면 저장이 끝난 뒤 그 번호로 고친다
+  if (!task) throw new Error('아직 저장되지 않은 할 일이에요.');
   const data = await rt.api('/functions/v1/google-tasks?action=update', {method:'POST', body:{action:'update', task_id:task.id, task_list_id:task.taskListId || null,
     title:String(task.title || ''), notes:String(task.notes || ''), due:day || null}});
   if (data?.ok !== true || data.task?.id !== task.id || dueDay(data.task) !== day) throw new Error('기한을 바꾸지 못했어요. 다시 시도해 주세요.');

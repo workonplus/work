@@ -84,7 +84,7 @@
 
 - **한 번만 쓰기**: 확인 함수는 `status = 'draft'`이고 만료 전인 행만 `confirmed`로 바꾼다(행 잠금 `for update`). 두 번째 확인은 `DRAFT_USED`.
 - **해시가 바뀌면 다시 확인**: 초안은 고칠 수 없다(고치는 함수 없음). 글·받는 사람·첨부를 바꾸려면 새 초안을 만들고, 옛 초안은 자동으로 `cancelled`(작업공간마다 열린 초안 **하나**). 첨부 파일이 확인 사이에 바뀌었으면(드라이브 바뀐 시각·md5가 다름) 보내기 직전 Edge가 다시 계산해 `CHANGED_FILE`로 멈춤 — 사람마다 '보내지 않음'.
-- 1단계 `tg_send`(바로 보내기)는 **없앤다**(9절 PR 순서 마지막에 닫음). 남겨 두면 두 걸음을 건너뛰는 길이 되므로. 옛 이름 호출은 `USE_PREPARE` + "tg_send_prepare로 초안을 먼저 만드세요".
+- 1단계 `tg_send`(바로 보내기)는 **없앤다**(11절 PR 순서 마지막에 닫음 — PR7, 11.1절). 남겨 두면 두 걸음을 건너뛰는 길이 되므로. 옛 이름 호출은 `USE_PREPARE` + "tg_send_prepare로 초안을 먼저 만드세요".
 
 ### 2.5 흐름
 
@@ -210,6 +210,17 @@ Claude ─tg_send_confirm(draft_id, content_hash)─▶ tg-send?action=mcp-confi
 | 다시 확인 | 보내기 직전 인원수를 다시 세어 초안 때보다 **20% 넘게 늘었으면** 멈춤(`CHANGED_GROUP`, 다시 확인) — 사람이 많이 들어온 방에 모르고 보내지 않게 |
 | 오류 | `CHAT_WRITE_FORBIDDEN`(글쓰기 막힘)·`SLOWMODE_WAIT`(느린 모드)·내가 나간 방(`CHANNEL_PRIVATE`) → 실패 이유로 일상어 |
 | 찾기 | `tg_recipients_find`에 `kinds: ['group']`을 더해 내 대화 목록(`messages.getDialogs`)의 단체방 이름에서 찾음(전체 공개 찾기는 여전히 버림) |
+
+### 4.1 첫 구현(TGSEND2-PR5, 2026-12-24) — 설계와 다르거나 정해진 것
+
+- **단체방을 주소록에 넣는 것은 사람만, 화면에서만**: 내 프로필 → 텔레그램 보내기 → 주소록 [+ 단체방] → 방 이름으로 찾기(비우면 최근 방) → 고르기. Claude(위임 열쇠)는 단체방을 주소록에 넣지 못한다(DB 함수 `app_tg_contact_app_add_group`이 위임 열쇠를 거절). 그래서 `tg_recipients_find`의 `kinds`(8.3절)는 만들지 않았다 — Claude는 주소록의 단체방 줄을 `tg_contacts_resolve`로 찾아 `tg_send_prepare`에 `contact_id`로 넣는다(`mcp-read` 변경 없음). 설계보다 좁다.
+- **이름이 비슷한 방**: 화면 찾기는 같은 이름의 방을 줄마다 인원수와 함께 따로 보여 주어 사람이 고른다. 대화에서는 `tg_contacts_resolve`가 여럿이면 `many`로 답해 Claude가 고르게 묻는다(3.4절 그대로).
+- **찾는 곳**: 내 대화 목록 앞 100개의 방 + (찾는 말이 있으면) 텔레그램 개인 찾기 결과의 방. 방송 채널·나간 방·닫힌 방·옮겨 간 옛 방은 뺀다. 후보는 새 표 `app_tg_group_candidates`에 60분(정책 없음·API 역할 권한 없음), 한 시간 60번까지.
+- **확인**: DB가 단체방 초안을 늘 strict로 만든다(대화 확인은 `NEEDS_APP_CONFIRM`). Edge는 초안 때 방 이름·지금 인원수를 텔레그램에서 읽어 미리 보기에 넣고, **읽지 못하면 초안을 안 보냄으로 돌린다**(확인 안 된 단체방 초안은 남지 않음 — 사람 초안의 `checked=false`와 다름). WORK ON+ 확인 칸은 제목 '보낼 글 확인 · 단체방', 받는 곳 줄 '[단체방] 방 이름 · n명', 단추 **[단체방에 보내기 · n명]**으로 보이고, 인원수가 없는 초안은 단추가 열리지 않는다. 휴대폰 알림 제목은 '텔레그램 보낼 글 확인 · 단체방'(방 이름은 싣지 않음).
+- **보내기 직전**: 초안 때 인원수(`app_tg_send_group_base` — 사람이 WORK ON+ [보내기]로 확인한 일(strict·app)만 답하고, 답이 없으면 텔레그램에 연결하지 않고 멈춤)와 다시 읽은 인원수를 견줘 20% 넘게 늘었으면 보내지 않고 `CHANGED` + `CHANGED_GROUP`으로 적는다(일 자체는 끝남 — 다시 보내려면 초안부터). 방이 없거나 방송 채널이 됐으면 `GONE`, 글쓰기 막힘은 `PRIVACY` + 텔레그램 오류 이름, 느린 모드는 `TG_BLOCKED`.
+- **첨부**: 단체방에도 사람과 같은 길로 간다(DB가 막지 않음, 한 초안에 방 하나).
+- 안 만든 것: 내가 관리자인지·느린 모드 여부를 확인 칸에 따로 보이기(서버 미리 보기 자료에는 들어 있음), [최근 대화 상대 보기], 방 인원수를 주소록 줄에 다시 맞추기(넣을 때 값 그대로).
+- 적용 순서: DB `20261227140000_tg_group_add` → Edge `tg-send` → 화면. DB 없이 Edge·화면이 먼저 나가면 찾기는 '찾지 못했어요', 단체방 줄이 없으니 단체방 초안도 생기지 않는다. 옛 Edge에 새 DB면 단체방 초안은 옛 Edge가 거절한다(`NOT_YET`).
 
 ## 5. 사진·파일 첨부 (요청 4)
 
@@ -363,7 +374,7 @@ Claude: (resolve → none → tg_recipients_find "최가상" → 후보 1명, �
 | --- | --- |
 | 새 표 `app_tg_contacts` 1개 | 3.3절. RLS 켬, 주인 정책, `access_hash`는 열 권한으로 서버 전용, anon·PUBLIC 없음 |
 | `app_tg_sends`·`app_tg_send_items` 칸 더함 | 2.4절. 기존 행은 `draft` 칸 비움(옛 일은 그대로 읽힘) |
-| 도구 갈래(`private.app_mcp_write_ext`) | `web2_tg_contacts_resolve`(읽기·맞추기), `web2_tg_contact_save`·`web2_tg_contact_trash`(쓰기, 판 확인·되돌리기), `web2_tg_send_prepare`(초안 — 받는 사람 확인·등급·상한 미리 셈), `web2_tg_send_confirm`(대화 확인 — normal만), `web2_tg_send_cancel`. 기존 `web2_tg_send`는 PR7에서 `USE_PREPARE`로 닫음 |
+| 도구 갈래(`private.app_mcp_write_ext`) | `web2_tg_contacts_resolve`(읽기·맞추기), `web2_tg_contact_save`·`web2_tg_contact_trash`(쓰기, 판 확인·되돌리기), `web2_tg_send_prepare`(초안 — 받는 사람 확인·등급·상한 미리 셈), `web2_tg_send_confirm`(대화 확인 — normal만), `web2_tg_send_cancel`. 기존 `web2_tg_send`는 PR7에서 `USE_PREPARE`로 닫음(`20261223120000_tg_send_close_old`) |
 | 화면 함수 | `app_tg_send_app_confirm(job_id, content_hash)`: INVOKER, authenticated만, **위임 열쇠 거절**(기존 화면 확인 함수와 같은 검사), strict·normal 모두 받음. `app_tg_send_drafts_open()`: 열린 초안(확인 칸용) |
 | 서버 키 전용 | `app_tg_send_preview_put(job_id, preview, files)`(prepare 뒤 Edge가 텔레그램에서 확인한 값), `app_tg_contacts_peer_put`(찾기 결과 → 주소록 아이디·access_hash), 기존 `app_tg_send_claim`이 `confirmed`만 잡게 |
 | 상한 | 단체방 하루 10통, 열린 초안 하나, 주소록 500행. 첨부 크기 사용 한도는 없음(D-S5 — 기술 최대 크기를 넘으면 드라이브 링크) |
@@ -376,7 +387,7 @@ Claude: (resolve → none → tg_recipients_find "최가상" → 후보 1명, �
 
 | 함수 | 바뀜 |
 | --- | --- |
-| `tg-send` | 새 길: `mcp-prepare`·`mcp-confirm`(위임 열쇠만), `app-confirm`·`app-find`·`app-dialogs`(일반 로그인만, 위임 열쇠 401). 기존 `mcp-send`는 PR7에서 닫음. 단체방 보내기(`messages.sendMessage` peer chat/channel, 인원수 `getFullChat`/`getFullChannel`). 첨부: Drive 읽기(`_shared/drive-upload.ts`의 파일 정보 읽기·내려받기 — 이미 `basket-files`가 쓰는 공용 코드)·텔레그램 올리기(`upload.saveFilePart`·`sendMedia`/`sendMultiMedia`) |
+| `tg-send` | 새 길: `mcp-prepare`·`mcp-confirm`(위임 열쇠만), `app-confirm`·`app-find`·`app-dialogs`(일반 로그인만, 위임 열쇠 401). 기존 `mcp-send`는 PR7에서 닫음(410 `USE_PREPARE`). 단체방 보내기(`messages.sendMessage` peer chat/channel, 인원수 `getFullChat`/`getFullChannel`). 첨부: Drive 읽기(`_shared/drive-upload.ts`의 파일 정보 읽기·내려받기 — 이미 `basket-files`가 쓰는 공용 코드)·텔레그램 올리기(`upload.saveFilePart`·`sendMedia`/`sendMultiMedia`) |
 | `mcp-read` | 도구 바뀜(아래). `tg_send_prepare`만 첨부 몸통 12 MB, 나머지 64 KB |
 | `push-notifications`(또는 기존 알림 길) | 엄격 초안이 생기면 '보낼 글 확인' 알림 한 통(글 내용 없이 "보낼 글 확인 — 받는 곳 이름"). 새 Edge 함수 없음 — `tg-send`가 기존 알림 표에 한 줄 넣는 길(CC가 PR3에서 기존 구조 확인 후 정함) |
 
@@ -394,7 +405,7 @@ Claude: (resolve → none → tg_recipients_find "최가상" → 후보 1명, �
 | `tg_send_confirm` | 새: `draft_id`·`content_hash` | **매번 묻기**(사용자 할 일) |
 | `tg_send_cancel` | 새 | 늘 허용 |
 | `tg_sends_list` | 단체방·첨부·확인 방식 칸 더함 | 늘 허용 |
-| `tg_send` | **닫음**(PR7) | — |
+| `tg_send` | **닫음**(PR7 — 목록에 없음, 옛 이름으로 불러도 `USE_PREPARE`) | — |
 
 ## 9. 보안 (위협 표 — 1단계 9절 G1~G9에 더함)
 
@@ -436,6 +447,14 @@ Claude: (resolve → none → tg_recipients_find "최가상" → 후보 1명, �
 
 - PR2 → PR3 → PR4는 줄 세움(같은 파일·같은 기능). PR5·PR6은 PR4 뒤 서로 독립(다른 파일이 겹치면 PR5 먼저). PR7은 PR3 운영 확인 뒤 바로 — **PR3과 PR7 사이 동안은 옛 바로 보내기가 남아 있으니 짧게** 둔다(CC: PR3 배포 확인 당일 PR7).
 - 순서가 어긋나도 닫힌 쪽: DB 없이 Edge가 나가면 DB 갈래 이름이 없어 `BAD_INPUT`, 화면 없이 엄격 초안이 생기면 확인할 곳이 없어 10분 뒤 만료(보내지 않음).
+
+### 11.1 옛 길 닫기 첫 구현(PR7, 2026-12-23) — 정해진 것
+
+- 닫는 곳은 셋이고 서로 기대지 않는다: ① `mcp-read` — 도구 목록에서 `tg_send`를 빼고, `tg_send`·`web2_tg_send`로 부르면 어디에도 넘기지 않고 `USE_PREPARE` ② `tg-send` — `mcp-send`는 위임 열쇠 확인 뒤 410 `USE_PREPARE`(몸통·DB·서버 키·텔레그램 0건) ③ DB `20261223120000_tg_send_close_old` — `web2_tg_send` 갈래가 늘 거절(허용된 연결은 `USE_PREPARE`, 허용 안 된 연결은 앞과 같은 거절), 그 갈래만 쓰던 옛 줄 세우기 함수는 API 역할이 못 부름.
+- 그대로: 초안·확인·안 보냄·보낸 기록, WORK ON+ '보낼 글 확인' [보내기], 이미 줄에 선 일, 도구 이름 목록·호출 기록 제약(옛 기록이 남아 있음).
+- 적용 순서: DB → `tg-send` → `mcp-read`. 하나만 들어가도 옛 길은 닫히고 새 길은 셋 어느 상태에서도 그대로라, 순서가 바뀌어도 중간에 열리거나 막히지 않는다. DB만 먼저 들어간 동안 옛 이름 호출은 옛 Edge가 이 코드를 몰라 일상어 안내 대신 일반 거절로 보인다(보내지 않음).
+- 되돌리기: 새 길에 문제가 있으면 문제가 있는 Edge 하나만 직전 ref로 되돌리고 **DB는 닫힌 채로 둔다**. 짝 rollback은 DB 자체가 문제일 때만, 두 Edge는 이 판을 둔 채로 실행한다.
+- 시험: `tests/security/tg-send.test.mjs`(목록·옛 이름·옛 동작), `tests/auth-handoff/tg-send-close-old-db.test.mjs`(DB 갈래·새 2단계·이미 선 일·되돌리기).
 
 ## 12. 사용자 결정 항목 (일상어, ★ 추천)
 

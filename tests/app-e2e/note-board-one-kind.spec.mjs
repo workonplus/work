@@ -69,7 +69,7 @@ test('PC 1280: [+ 상자]·연결점에서 뻗은 칸·[+ 하위]·노트 카드
   const { errors, textCalls, textRows, rows } = await boardFixture(page, 1280, { bid: BID, seed: SEED });
   // ① [+ 상자] — 기본 글자 크기(보통)로 저장(예전에는 '크게').
   await addBox(page, '상자 칸');
-  expect(textCalls.filter(c => c.method === 'POST').at(-1).body).toMatchObject({ font: 2, parent_id: null });
+  await expect.poll(() => textCalls.filter(c => c.method === 'POST').at(-1)?.body).toMatchObject({ font: 2, parent_id: null });
   // ② 연결점에서 뻗어 빈 곳에 놓은 새 칸.
   const start = nbNode(page, '시작 칸');
   await start.hover();

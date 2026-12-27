@@ -1,8 +1,8 @@
 // WEEKLY-세부내용표(2026-11-29 사용자 결정, docs/design/approved/weekly-tidy.md ⑦): [주간 정리] '2. › 2) 세부 내용' 자리 — 하나씩 넣는 회의 결과 표.
 // - 맨 위 제안(접기): 이번 주 회의·활동 가운데 아직 넣지 않은 것을 '날짜 제목' 한 줄씩 + 오른쪽 글자 단추 [불러오기][넣기][빼기](모든 줄 같은 자리).
 //   [불러오기] = 그 회의에 회의 결과가 있을 때만 켜짐(없으면 흐린 꺼진 글자로 자리만, 누르면 아무 일 없음). 누르면 표 하나 + 모든 칸을 회의 결과에서.
-//   [넣기] = 표 하나(회의제목·일시/장소만). [빼기] = 이번 주 제안에서 뺌(되돌리기 알림). 답은 지금 길(동작 기록 칸 'details' take·drop·none) 그대로.
-// - 본문: 넣을 때마다 '(1) 제목', '(2) 제목'… + 바로 밑에 표(칸: 회의제목·일시/장소·참석자·내용·차기일정 — 서식 상자 칸 그대로, weekly-detail-tables.mjs).
+//   [넣기] = 표 하나(제목·일시/장소만). [빼기] = 이번 주 제안에서 뺌(되돌리기 알림). 답은 지금 길(동작 기록 칸 'details' take·drop·none) 그대로.
+// - 본문: 넣을 때마다 '(1) 제목', '(2) 제목'… + 바로 밑에 표(칸: 제목·일시/장소·참석자·회의 내용 — 요청 4949, 차기 일정은 회의 내용 끝 한 줄 — 서식 상자 칸 그대로, weekly-detail-tables.mjs).
 //   (n) 머리 = 초록((1) 단계 토큰) + ⋮([회의 결과 불러오기](넣은 회의에 결과가 있을 때)·[삭제]). 줄을 끌어 순서를 바꾸면 번호를 다시 매긴다(키보드 Alt+↑↓ — reorder-drag.js).
 //   칸은 눌러 바로 쓴다(빈 칸은 흐린 칸 이름 자리표시). 칸을 떠나면 그 칸만 저장. 맨 아래 [+ 표 추가].
 // - 요청 4726(2026-12-18): 제안 아래 접힌 '늘 빼는 회의 n' = 늘 빼기 목록(낱말·이름)에 걸리거나 이번 주에 [빼기]한 회의 + 까닭 + [불러오기](결과가 없으면 [넣기]). 제안이 없어도 보인다.
@@ -19,7 +19,8 @@ import {mountReorder} from './reorder-drag.js';
 import {rowMore} from './row-more.js';
 import {fitAll} from './auto-grow.js';
 import {waitHtml} from './wait-state.js';
-import {notify, askConfirm, askChoice} from './small-notice.js';
+import {notify, askConfirm} from './small-notice.js';
+import {askChoice} from './ask-pick.js';
 import {newId} from './weekly-exec-requests.js';
 import {word} from './brand/brand.mjs';
 
@@ -46,15 +47,34 @@ const queued = new Map();
 const ACTS = Object.freeze(['wdtAdd', 'wdtPut', 'wdtLoad', 'wdtDrop', 'wdtReload', 'wdtDel']);
 let waiting = null;
 // 접고 편 것과 쓰던 낱말은 저장 뒤 새로 그려도 그대로.
-const keepOpen = u => ({sugOpen:u.sugOpen, skipOpen:u.skipOpen, rulesOpen:u.rulesOpen, ruleMode:u.ruleMode, ruleDraft:u.ruleDraft});
+const keepOpen = u => ({ws:u.ws, sugOpen:u.sugOpen, skipOpen:u.skipOpen, rulesOpen:u.rulesOpen, ruleMode:u.ruleMode, ruleDraft:u.ruleDraft});
 const why = item => (item.dropped && !item.rule ? TEXT.dropped : item.rule ? `${isWordEntry(item.rule) ? '낱말' : '이름'} ‘${ruleText(item.rule)}’` : '');
 const fresh = start => ({start, saving:false, status:'', error:false, sugOpen:true, skipOpen:false, rulesOpen:false, ruleMode:'word', ruleDraft:'', ruleBusy:false, focus:''});
 const makeId = () => newId().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40) || `t${Date.now().toString(36)}`;
 
+// 앞 저장을 기다리던 칸 글이 있는 채 다른 주로 넘어감: 떠난 주 표에 그 칸만 얹어 쓴다(예전에는 버렸다). 화면은 지금 보는 주 그대로.
+async function saveLeft(week, cells, rt) {
+  try {
+    await changeWeekDocs({start:week, change:draft => {
+      const hand = draftHand(draft);
+      let list = handTables(hand);
+      for (const [cell, text] of cells) {
+        const [id, key] = cell.split(':'), f = T.FIELDS.find(x => x.key === key);
+        if (f && list.some(t => t.id === id)) list = T.withField(list, id, key, T.cleanField(f, text)) ?? list;
+      }
+      return withHand(draft, withHandTables(hand, list));
+    }}, rt);
+  } catch { notify(TEXT.saveFailed, {error:true}); }
+}
+
 // slot: 자리, model: weeklySummary 결과(hand·meetings), meetings: 그 주 읽은 사업 보고 행(회의 결과가 있는지·이름), start: 그 주 월요일.
 export function paintDetailTables(slot, {model, meetings = [], start, rt = window.KPTURuntime, onSaved = () => {}, redraw = () => {}, rules = null, setRule = null}) {
   if (!slot) return;
-  if (!ui || ui.start !== start) { ui = fresh(start); queued.clear(); waiting = null; }
+  const ws = rt?.context?.read?.()?.workspace?.id || '';
+  if (!ui || ui.start !== start) {
+    if (ui && queued.size && ui.ws === ws) void saveLeft(ui.start, [...queued], rt);
+    ui = {...fresh(start), ws}; queued.clear(); waiting = null;
+  }
   drag?.destroy(); drag = null; live = redraw;
   const doc = slot.ownerDocument;
   const el = (tag, cls, text) => { const n = doc.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
@@ -214,7 +234,7 @@ export function paintDetailTables(slot, {model, meetings = [], start, rt = windo
     // 저장되면 journal.js 가 새 목록으로 이 자리를 다시 그린다(done = 그리기 직전). 실패하면 여기서 그대로 다시.
     const done = () => { ui.ruleBusy = false; ui.focus = '[data-wdt-rule-input]'; };
     const ok = await setRule(entry, on, done);
-    if (ok && undo) notify(on ? '늘 빼기에 더했어요.' : '늘 빼기에서 삭제했어요.', {ms:5000, undo:() => { void changeRules(entry, !on, false); }});
+    if (ok && undo) notify(on ? '늘 빼기에 더했어요.' : '늘 빼기에서 삭제했어요.', {deleted:!on, ms:5000, undo:() => { void changeRules(entry, !on, false); }});
     if (!ok) { notify(TEXT.saveFailed, {error:true}); done(); live(); }
     return ok;
   }
@@ -287,7 +307,7 @@ export function paintDetailTables(slot, {model, meetings = [], start, rt = windo
     if (d.wdtReload) { void reload(d.wdtReload, menu?.querySelector('summary') || b); return; }
     if (d.wdtDel) {
       const at = tables.findIndex(x => x.id === d.wdtDel), gone = tables[at]; if (!gone) return;
-      void save(l => T.withoutTable(l, gone.id), null, '[data-wdt-add]').then(ok => { if (ok) notify('표를 삭제했어요.', {ms:5000, undo:() => { void save(l => { const back = T.withTable(l, gone); return back ? T.movedTable(back, gone.id, at) : null; }, '되돌렸어요.'); }}); });
+      void save(l => T.withoutTable(l, gone.id), null, '[data-wdt-add]').then(ok => { if (ok) notify('표를 삭제했어요.', {deleted:true, undo:() => { void save(l => { const back = T.withTable(l, gone); return back ? T.movedTable(back, gone.id, at) : null; }, '되돌렸어요.'); }}); });
     }
   }
   function onChange(event) {
@@ -360,12 +380,14 @@ export function paintDetailTables(slot, {model, meetings = [], start, rt = windo
         if (pick?.text) out = withLinePick(out, pick);
         return out;
       }}, rt);
-      if (r.missing) { ui = {...fresh(start), status:TEXT.missing, error:true}; waiting = null; redraw(); return false; }
+      if (ui.start !== start) return !full; // 저장하는 사이 다른 주로 넘어감 — 지금 주의 상태는 건드리지 않는다
+      if (r.missing) { ui = {...fresh(start), ...keepOpen(ui), status:TEXT.missing, error:true}; waiting = null; redraw(); return false; }
       ui = {...fresh(start), ...keepOpen(ui), status:full ? TEXT.full : '', error:full, focus};
       if (done && !full) notify(done, {ms:5000});
       onSaved(r.row);
       return !full;
     } catch {
+      if (ui.start !== start) { notify(TEXT.saveFailed, {error:true}); return false; }
       ui = {...ui, saving:false, status:TEXT.saveFailed, error:true}; waiting = null; redraw();
       return false;
     }

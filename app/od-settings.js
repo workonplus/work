@@ -54,21 +54,31 @@ export function createOdSettings({rt, layerName, back = '', hint = '하위 폴�
     const opened = layer; layer = null; if (!fromBack) opened?.close();
   }
   function close({fromBack = false} = {}) {
-    browse = null; tree = null; message(''); setOpen(false, {fromBack}); paint();
+    browse = null; tree = null; message('');
+    // STAB-메뉴닫힘(흔들림 묶음 B, 이슈 4821): 폴더 목록을 읽는 중에 창을 닫으면(뒤로가기·[취소]) 그 읽기는 이 창 몫이라 버린다.
+    // 전에는 읽기가 끝날 때까지 '바쁨'이 남아, 바로 다시 연 [하위 폴더 켜고 끄기]가 아무 일도 하지 않았다(창이 안 뜸 — 답이 늦은 바쁜 기기).
+    // 쓰기(저장·폴더 고르기·연결 끊기)는 끝까지 바쁨을 지킨다(그 일이 끝나며 창을 닫거나 다시 읽으므로 새 창과 겹치지 않게).
+    if (busy && job.read) { job = {read: false}; busy = false; }
+    setOpen(false, {fromBack}); paint();
   }
   // 서버 일 하나: 그동안 창의 단추를 막고, 실패하면 안내 한 줄과 오류 표시. reload면 끝난 뒤 사진을 다시 읽는다.
-  async function run(task, {reload: again = false} = {}) {
+  // 폴더 목록 읽기(창 열기·폴더 들어가기)는 read — 창을 닫으면 버려지고, 버려진 읽기의 끝(바쁨 풀기·오류 안내)은 새 창에 닿지 않는다.
+  let job = {read: false};
+  const READS = new Set([startBrowse, openTree]); // 밖(일기·사진 메뉴)에서 run(startBrowse)·run(openTree)로 여는 창도 읽기
+  async function run(task, {reload: again = false, read = READS.has(task)} = {}) {
     if (busy) return;
+    const mine = job = {read};
     busy = true; message(''); paint();
-    try { await task(); } catch (error) { message(odErrorText(error)); fault(); }
-    busy = false; paint();
+    try { await task(); } catch (error) { if (job === mine) { message(odErrorText(error)); fault(); } }
+    if (job === mine) { busy = false; paint(); }
     if (again) reload();
   }
   async function browseFolders(parentId) {
-    browse.folders = null; paint();
-    browse.folders = await odFolders(rt, parentId);
+    const into = browse; // 창을 닫았다 다시 열면 browse는 새 것 — 늦게 온 옛 목록이 새 창에 들어가지 않게 읽기 시작한 칸에만 넣는다
+    into.folders = null; paint();
+    into.folders = await odFolders(rt, parentId);
   }
-  function upOne() { browse.stack.pop(); const top = browse.stack.at(-1); run(() => browseFolders(top.id)); }
+  function upOne() { browse.stack.pop(); const top = browse.stack.at(-1); run(() => browseFolders(top.id), {read: true}); }
   function startBrowse() { setOpen(true); tree = null; browse = {stack:[{id:null, name:'맨 위'}], folders:null}; return browseFolders(null); }
   function refreshKeep() { odKeepCount(rt).then(n => { keep = n; if (open) paint(); }, () => {}); }
   async function openTree() {
@@ -103,7 +113,7 @@ export function createOdSettings({rt, layerName, back = '', hint = '하위 폴�
   function click(button, panel) {
     const keepTreeScroll = (fn, focusSel) => { const at = panel.querySelector('.diary-od-tree')?.scrollTop || 0; fn(); paint(); const ul = panel.querySelector('.diary-od-tree'); if (ul) ul.scrollTop = at; panel.querySelector(focusSel)?.focus(); };
     if (button.matches('[data-od-connect]')) { connect(); return true; }
-    if (button.matches('[data-od-change]')) { run(startBrowse); return true; }
+    if (button.matches('[data-od-change]')) { run(startBrowse, {read: true}); return true; }
     if (button.matches('[data-od-cancel]')) { close(); return true; }
     if (button.matches('[data-od-sw]')) {
       const f = tree?.data?.folders.find(x => x.id === button.dataset.odSw); if (!f) return true;
@@ -123,7 +133,7 @@ export function createOdSettings({rt, layerName, back = '', hint = '하위 폴�
       return true;
     }
     if (button.matches('[data-od-up]')) { upOne(); return true; }
-    if (button.matches('[data-od-enter]')) { browse.stack.push({id:button.dataset.odEnter, name:button.dataset.odName}); run(() => browseFolders(button.dataset.odEnter)); return true; }
+    if (button.matches('[data-od-enter]')) { browse.stack.push({id:button.dataset.odEnter, name:button.dataset.odName}); run(() => browseFolders(button.dataset.odEnter), {read: true}); return true; }
     if (button.matches('[data-od-pick]')) {
       run(async () => { await odFolderSet(rt, button.dataset.odPick); await refresh(true); browse = null; tree = null; setOpen(false); reset({disconnected:false}); message(''); }, {reload:true});
       return true;

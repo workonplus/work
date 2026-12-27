@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {ratioValue, fullRect, isFull, clampRect, applyRatio, moveRect, resizeRect, keyRect, outputSize, fitScale, cropName, RATIOS, MIN_SIDE, OUT_MAX} from '../app/note-image-crop-model.mjs';
+import {isShot} from '../app/home-day-photos-model.mjs';
 
 const W = 640, H = 480;
 test('비율 값', () => {
@@ -55,6 +56,9 @@ test('outputSize: 긴 변 상한, 작은 사진은 그대로', () => {
 test('fitScale은 키우지 않는다 · 파일 이름', () => {
   assert.equal(fitScale(100, 100, 500, 500), 1); assert.equal(fitScale(1000, 500, 500, 500), 0.5);
   assert.match(cropName(new Date(2026, 11, 5, 9, 8, 7)), /^사진 자름 20261205-090807\.jpg$/);
+  // 요청 4844번: 화면 갈무리를 자르면 새 이름도 갈무리로 알아본다(자른 것을 또 잘라도).
+  const once = cropName(new Date(2026, 11, 5, 9, 8, 7), 'Screenshot_20261205_090000.png'); assert.equal(once, '화면 캡처 자름 20261205-090807.jpg');
+  assert.equal(isShot({file:{file_name:once}}), true); assert.match(cropName(new Date(), once), /^화면 캡처 자름 /); assert.match(cropName(new Date(), 'IMG_1.jpg'), /^사진 자름 /);
 });
 test('연결 정적 확인: 노트 사진만 crop, 편집기 메뉴·창·모양 파일', () => {
   const ed = readFileSync(new URL('../app/ed-editor.js', import.meta.url), 'utf8');

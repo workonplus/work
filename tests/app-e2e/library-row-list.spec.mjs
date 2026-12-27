@@ -221,7 +221,7 @@ for(const width of [390,1440]){
     await page.locator('[data-undo-notice] [data-undo-action]').click();await expect(page.locator('[data-lu-document="row-0"]')).toHaveCount(1);expect(state.docTrash).toEqual([]);
     await menu(page);await page.locator('[data-lu-delete]').click();await expect(page.locator('[data-lu-document="row-0"]')).toHaveCount(0);
     await expect.poll(()=>state.docTrash.map(d=>d.id)).toEqual(['row-0']);expect(state.deletes).toEqual([1,2].map(()=>({action:'delete-many',document_ids:['row-0']})));expect(dialogs).toEqual([]);page.off('dialog',onDialog);
-    await menu(page,'row-1');await expect(page.locator('.lu-more-panel button').filter({hasText:/^(Drive에서 열기|내려받기)$/})).toHaveText(['Drive에서 열기','내려받기']);await page.locator('[data-lu-download]').click();await expect(page).toHaveURL(/library-open-fixture.*download=1/);
+    await menu(page,'row-1');await expect(page.locator('.lu-more-panel button').filter({hasText:/^(Drive에서 열기|다운로드)$/})).toHaveText(['Drive에서 열기','다운로드']);await page.locator('[data-lu-download]').click();await expect(page).toHaveURL(/library-open-fixture.*download=1/);
     expect(state.downloads).toEqual([{document_id:'row-1'}]);
   });
 }

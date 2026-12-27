@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>식물 정보 틀 시안</title>
+<meta name="claude:search" content="식물 기록 앱의 한 그루 상세 화면 시안. 식물 이름 아래에 학명·원산지·겨울나기 같은 주요 식물 정보를 6줄 남짓 작은 카드로 보여 준다. 남천·호야·올리브 예시를 바꿔 보고, 서울 기준 겨울나기·번식·참고 링크를 보며, 이름으로 AI가 채운 칸을 눌러 고칠 수 있는 가짜 자료 화면.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f1f2ee,#171a17);--card:light-dark(#fbfbf8,#20241f);--ink:light-dark(#22261f,#e6e8e1);--mut:light-dark(#6d7468,#9aa294);--line:light-dark(#dfe2d9,#33382f);--acc:light-dark(#3f5f4a,#8fb39a);--ai:light-dark(#8a6a1f,#d6b36a);--aibg:light-dark(#f6efdc,#2e2919);--warn:light-dark(#a3402f,#e08a78)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:8px;padding:5px 10px;min-height:34px;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+.top{max-width:560px;margin:0 auto;padding:14px 16px 4px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.top h1{font-size:15px;margin:0;font-weight:600}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;border-radius:0;padding:5px 12px}
+.seg button[aria-pressed=true]{background:var(--acc);color:#fff}
+.note{max-width:560px;margin:0 auto;padding:0 16px 10px;color:var(--mut);font-size:13px}
+</style>
+<div class="top"><h1>식물 정보 카드 시안</h1>
+<div class="seg" role="group" aria-label="예시 식물" id="tabs"></div></div>
+<p class="note">가짜 화면이에요. 정보는 AI가 이름으로 채운 예시이고, 줄을 누르면 고칠 수 있어요.</p>
+
+<style>
+.wrap{max-width:560px;margin:0 auto;padding:0 16px 40px}
+.ph{height:150px;border-radius:12px}
+.name{display:flex;align-items:baseline;gap:8px;margin:10px 0 6px}
+.name b{font-size:20px}.name span{color:var(--mut);font-size:13px}
+.info{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+.row{display:grid;grid-template-columns:4.6em minmax(0,1fr);gap:8px;font-size:14px;line-height:1.45;padding:3px 0}
+.row .k{color:var(--mut);font-size:13px;padding-top:1px}
+.row .v{border-radius:4px;outline:none;padding:0 2px}
+.row .v:focus{background:var(--bg);box-shadow:0 0 0 1px var(--line)}
+.row .v i{font-style:italic}
+.links a{color:var(--acc)}
+.story{margin-top:8px;font-size:14px;line-height:1.6}
+.story p{margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.story.open p{-webkit-line-clamp:5}
+.story button{border:0;padding:0;min-height:28px;color:var(--mut);font-size:13px}
+.foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px;padding-top:5px;border-top:1px solid var(--line);font-size:12px;color:var(--mut)}
+.foot .ai{color:var(--ai);background:var(--aibg);border-radius:5px;padding:0 6px}
+.foot button{min-height:28px;padding:2px 8px;font-size:12px}
+.acts{display:flex;gap:6px;margin-top:10px}
+.rec{margin-top:14px;font-size:14px;color:var(--mut)}
+</style>
+<main class="wrap"><div class="ph" id="ph" role="img"></div><div id="card"></div>
+<div class="acts"><button>+ 기록</button></div>
+<style>
+.recs{margin-top:14px}.recs h2{font-size:14px;color:var(--mut);font-weight:500;margin:0 0 6px}
+.r{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.r .d{font-size:13px;color:var(--mut);white-space:nowrap}
+.r .t{font-size:14px}.r .t em{font-style:normal;font-size:12px;border:1px solid var(--line);border-radius:999px;padding:0 7px;margin-right:6px}
+.r .s{height:64px;border-radius:8px;margin-top:6px;max-width:220px}
+</style>
+<section class="recs"><h2>기록</h2><div id="recs"></div></section></main>
+
+<script>
+{
+const P=[
+ {n:'남천',story:"이름은 한자 '남천촉(南天燭)'에서 왔고, 영어로는 '천국의 대나무'라 불리지만 대나무가 아니라 매자나무 무리예요. 마디진 줄기와 깃꼴 잎이 대나무를 닮아 붙은 이름이에요. 중국·일본에서는 '어려움을 돌린다'는 뜻으로 읽혀 집 앞에 심는 복 나무로 여겨 왔어요. 겨울이면 잎이 붉게 물들고 빨간 열매가 오래 달려, 눈 덮인 정원에서 가장 눈에 띄는 나무 중 하나예요. 한국에서는 남부 정원수로 흔하고, 서울에서도 바람 막힌 곳이면 노지에서 겨울을 나요.",id:'P-015',sci:'Nandina_domestica',bg:'linear-gradient(160deg,#2f4a35,#6b8a54 55%,#b5452f)',rows:[
+  ['이름','<i>Nandina domestica</i> · 매자나무과'],
+  ['원산지','중국·일본 · 늘푸른 떨기나무'],
+  ['크기','키 1.5–2.5m · 폭 1–1.5m'],
+  ['겨울나기','서울 실외 노지 가능 (−15℃ ~ 35℃)'],
+  ['한 해','꽃 6–7월 흰색 · 열매 10–2월 빨강 · 겨울 붉은 잎'],
+  ['번식','씨앗 파종 · 포기나누기 · 꺾꽂이']]},
+ {n:'호야',story:"호야라는 이름은 18세기 영국 정원사 토머스 호이의 이름을 딴 거예요. 꽃 하나하나가 별 모양에 밀랍을 바른 듯 반짝여 '왁스 플랜트'라고도 불려요. 꽃이 진 꽃대를 자르지 않으면 이듬해 같은 자리에서 또 피는 특이한 버릇이 있어요. 밤에 향이 짙어지고, 꽃에서 꿀방울이 맺히기도 해요. 잎이 두꺼워 물을 오래 품고 있어서, 물을 자주 주는 것보다 조금 말려 키우는 편이 잘 자라요.",id:'P-113',sci:'Hoya_carnosa',bg:'linear-gradient(160deg,#5d7a3a,#a9c26a 60%,#e8e2c4)',rows:[
+  ['이름','<i>Hoya carnosa</i> · 협죽도과'],
+  ['원산지','동남아시아·호주 · 늘푸른 덩굴(다육 잎)'],
+  ['크기','덩굴 2–4m · 지지대·걸이 화분'],
+  ['겨울나기','서울 실내 (10℃ ~ 30℃)'],
+  ['한 해','꽃 5–9월 분홍·흰색 별 모양, 향'],
+  ['번식','꺾꽂이(줄기·잎) · 휘묻이']]},
+ {n:'올리브',story:'지중해 문명과 함께 자란 나무로, 수천 년 산 올리브나무가 지금도 열매를 맺어요. 고대 그리스에서는 승리와 평화의 상징이라 올림픽 우승자에게 올리브 가지관을 씌웠어요. 꽃눈이 생기려면 겨울에 한동안 서늘한 기온을 겪어야 해서, 따뜻한 실내에만 두면 꽃이 잘 안 피어요. 열매는 그대로는 써서 먹을 수 없고 소금물에 우려야 먹을 수 있어요. 한 그루만으로는 열매가 잘 안 달려, 다른 품종을 곁에 두면 더 잘 맺혀요.',id:'P-082',sci:'Olea_europaea',bg:'linear-gradient(160deg,#55604a,#8d9a73 55%,#c9ccb4)',rows:[
+  ['이름','<i>Olea europaea</i> · 물푸레나무과'],
+  ['원산지','지중해 연안 · 늘푸른 큰키나무'],
+  ['크기','화분 1–2m(땅에선 10m까지)'],
+  ['겨울나기','서울 베란다 (−5℃ ~ 38℃)'],
+  ['한 해','꽃 5–6월 연노랑 · 열매 10–12월'],
+  ['번식','꺾꽂이 · 접붙이기 · 씨앗 파종']]}];
+let at=0;
+const $=i=>document.getElementById(i);
+$('tabs').innerHTML=P.map((p,i)=>`<button data-i="${i}" aria-pressed="${i===0}">${p.n}</button>`).join('');
+function draw(){
+ const p=P[at];
+ $('ph').style.background=p.bg;$('ph').setAttribute('aria-label',p.n+' 사진 자리');
+ $('card').innerHTML=`<div class="name"><b>${p.n}</b><span>${p.id}</span></div>
+ <div class="info">${p.rows.map(([k,v])=>`<div class="row"><span class="k">${k}</span><span class="v" contenteditable="true" spellcheck="false">${v}</span></div>`).join('')}
+ <div class="row"><span class="k">자세히</span><span class="v links"><a href="https://ko.wikipedia.org/wiki/${encodeURIComponent(p.n)}">위키백과</a> · <a href="https://en.wikipedia.org/wiki/${p.sci}">Wikipedia</a> · <a href="https://www.nature.go.kr/kbi/plant/pilbk/selectPlantPilbkList.do?searchWrd=${encodeURIComponent(p.n)}">국가생물종지식정보</a></span></div>
+ <div class="story" id="story"><p>${p.story}</p><button id="more">더보기</button></div>
+ <div class="foot"><span><span class="ai">AI</span> 이름으로 찾아 채움 · 줄을 눌러 고치기</span><button>다시 채우기</button></div></div>`;
+ const R=[['12.21 (월)','열매','올겨울 열매 가득',1],['11.02 (일)','낙엽','잎이 붉게 물들기 시작',1],['06.18 (수)','개화','첫 꽃',1],['04.05 (토)','새순','새순 올라옴',0],['2024.07.21','','들인 날 사진',1]];
+ $('recs').innerHTML=R.map(([d,m,t,s])=>`<div class="r"><span class="d">${d}</span><div><div class="t">${m?`<em>${m}</em>`:''}${t}</div>${s?`<div class="s" style="background:${p.bg}"></div>`:''}</div></div>`).join('');
+}
+document.addEventListener('click',e=>{if(e.target.id==='more'){const st=$('story');st.classList.toggle('open');e.target.textContent=st.classList.contains('open')?'접기':'더보기'}});
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;at=+b.dataset.i;[...$('tabs').children].forEach((x,i)=>x.setAttribute('aria-pressed',i===at));draw()});
+draw();
+}
+</script></body></html>

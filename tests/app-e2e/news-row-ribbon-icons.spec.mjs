@@ -26,8 +26,9 @@ for (const width of [412, 1280]) {
       const row = item(page, id);
       await expect(row.locator('.row-ribbon.nw-star')).toHaveCount(1);
       await expect(row).toBeVisible();
-      await expect.poll(async () => (await geo(row)).lines >= lines, { message: `${id} 제목 줄 수` }).toBe(true);
-      const g = await geo(row);
+      // 목록을 다시 그리는 순간 잰 줄은 문서에서 빠져 모든 값이 0이다. 그려진 줄에서 잰 값 하나를 받아 그것으로 끝까지 본다.
+      let g = null;
+      await expect.poll(async () => { g = await geo(row); return g.h > 0 && g.lines >= lines; }, { message: `${id} 제목 줄 수` }).toBe(true);
       expect(g.text, `${id} 별표 글자 없음`).toBe('');
       expect(g.inMeta, `${id} 리본은 꼬리 줄 밖`).toBe(false);
       expect(g.top, `${id} 리본은 줄 맨 위에 걸림`).toBeLessThanOrEqual(1);

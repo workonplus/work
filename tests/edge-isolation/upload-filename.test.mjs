@@ -46,7 +46,9 @@ function from(table){
     maybeSingle:async()=>result(),single:async()=>result(),then:(ok,no)=>Promise.resolve(result()).then(ok,no)};
   return b;
 }
-export function createClient(){return {from,auth:{getUser:async()=>({data:{user:{id:'u1'}},error:null})}}}
+// 이용자 기능 줄이기(이슈 #5071): 이 시험의 작업공간은 전체 기능(운영자) — 서버 판정 함수 답만 흉내 낸다.
+const rpc=async name=>name==='app_workspace_is_full'?{data:true,error:null}:{data:null,error:{message:'unexpected rpc '+name}};
+export function createClient(){return {from,rpc,auth:{getUser:async()=>({data:{user:{id:'u1'}},error:null})}}}
 `;
 const STUB_HWPX='export class HwpxReader{}\nexport async function hwpToText(){return ""}\n';
 const RUNNER=`

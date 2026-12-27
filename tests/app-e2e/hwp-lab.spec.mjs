@@ -79,7 +79,7 @@ for(const width of [390,1280])test(`open, edit and download an HWP file inside t
   const saved=await download(page);
   expect(saved.name).toBe('sample-수정.hwp');
   expect(saved.bytes.slice(0,4)).toEqual(HWP_MAGIC);
-  await expect(page.locator('#hwpLabStatus')).toHaveText(/sample-수정\.hwp\(\d+KB\)을 내려받았습니다/);
+  await expect(page.locator('#hwpLabStatus')).toHaveText(/sample-수정\.hwp\(\d+KB\)을 다운로드했습니다/);
 
   // The downloaded copy carries the typed text and still opens in the lab.
   expect(await pageText(page,saved.bytes,saved.name)).toContain('추가문장HWP편집기시험문서');

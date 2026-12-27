@@ -44,8 +44,17 @@ test('접기·코드는 본문으로만, 구분선·첨부·모르는 종류는 
 
 test('모든 종류에 복제·삭제가 있고, 돌려준 목록을 고쳐도 표는 그대로', () => {
   // NTB2: 하위 노트 블록은 복제가 없다(같은 노트 블록 둘은 첫 것만 보인다) — 삭제만.
-  for (const [kind, keys] of Object.entries(MENU_BY_KIND)) { if (kind === 'subnote') { assert.deepEqual(keys, ['del']); continue; } assert.ok(keys.includes('copy') && keys.includes('del'), kind); }
+  for (const [kind, keys] of Object.entries(MENU_BY_KIND)) { if (kind === 'subnote') { assert.deepEqual(keys, ['del']); continue; } if (kind === 'embed') continue; /* 넣은 기록: 복제 없음(아래 시험) */ assert.ok(keys.includes('copy') && keys.includes('del'), kind); }
   assert.equal(menuKindOf('subnote'), 'subnote');
   menuKeysFor('text').pop();
   assert.equal(MENU_BY_KIND.text.length, 12);
+});
+
+// 기록 넣기 07(요청 #4980): 넣은 기록 칸의 메뉴 — 원본 열기 / 한 줄 · 앞 몇 줄 · 전체 글 / 빼기, 이 차례. 복제는 없고 삭제 말은 '빼기'.
+test('넣은 기록 칸: 종류 embed의 항목과 차례, 삭제 말은 빼기', async () => {
+  const {DEL_LABELS} = await import('../app/ed-block-menu-model.mjs');
+  assert.equal(menuKindOf('record_embed'), 'embed');
+  assert.deepEqual(menuKeysFor('embed'), ['x:embed-open', 'x:embed-line', 'x:embed-mid', 'x:embed-full', 'del']);
+  assert.equal(DEL_LABELS.embed, '빼기');
+  assert.ok(menuKeysFor('embed').length <= 8);
 });

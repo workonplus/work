@@ -157,9 +157,9 @@ test('PC: where shows group › screen and the group word opens the group',async
  // HOME-업무일지홈: 홈 날짜는 본문 머리줄 제목([data-journal-title])이고 상단 줄에는 날짜를 두지 않는다(같은 이름 두 번 없음).
  await expect(line(page).locator('[data-topline-date]')).toHaveCount(0);
  await expect(page.locator('#journalRoot [data-journal-title]')).toHaveText(/\d+월 \d+일 [일월화수목금토]요일/);
- await show(page,'diary');
+ await show(page,'tasks');
  await expect(line(page).locator('[data-topline-date]')).toHaveCount(0);
- await expect(where(page).locator('[aria-current="page"]')).toHaveText('하루 기록');
+ await expect(where(page).locator('[aria-current="page"]')).toHaveText('할 일');
  await where(page).getByRole('button',{name:'일정'}).click();
  await expect(page.locator('#calendarView')).toBeVisible();
  await expect(where(page).locator('[aria-current="page"]')).toHaveText('달력');
@@ -180,7 +180,7 @@ test('PC: [+ 추가] opens the existing windows for 할 일·노트·일정',asy
  const add=page.locator('[data-quick-add]'),menu=page.locator('#toplineAddMenu');
  await add.click();await expect(menu).toBeVisible();
  // QUICK-입력정리(2026-11-28): '잊지 말기' 줄은 없다.
- await expect(menu.locator('button')).toHaveText(['할 일','노트','일정','하루 기록','사업 보고']);
+ await expect(menu.locator('button')).toHaveText(['할 일','노트','일정','일기','사업 보고']);
  await expect(menu.locator('button').first()).toBeFocused();
  await page.keyboard.press('Escape');await expect(menu).toBeHidden();await expect(add).toBeFocused();
  // 노트 (ED③ 노트): the note's new big window (title row, new editor, no [업데이트|노트] switch).

@@ -199,7 +199,7 @@ test('미리 골라 두기: 일정에서 연 쓰기 창만, [저장] 뒤 같은 
   assert.match(team,/meetingEntryPreset=!!meetingEntryEvent&&!!String\(at\|\|''\)\.trim\(\)/); // 일정 id와 시각이 있을 때만(종일 일정·[+] 새 보고는 지금처럼)
   assert.match(team,/preset:\(\)=>meetingEntryPreset/);
   assert.match(team,/timePicks=meetingTimePhotos\?\.chosen\?\.\(\)\|\|\[\]/); // [저장]을 누른 때 골라 둔 칸만
-  assert.match(team,/closeModal\('meetingModal'\);showSaved\(meeting,meetingAt\);if\(files\.length\|\|timePicks\.length\)void sendReportFiles\(/); // 창 먼저 닫고
+  assert.match(team,/if\(mine\(\)\)\{meetingEntryOnClosed=null;closeModal\('meetingModal'\)\}showSaved\(meeting,meetingAt\);if\(files\.length\|\|timePicks\.length\)void sendReportFiles\(/); // 창 먼저 닫고
   assert.match(team,/window\.KPTULibrary\.sendForMeeting\(target,files\)/); // 공용 한 묶음 길 하나
   assert.doesNotMatch(team,/uploadFileForMeeting\(.*timePick/);
   assert.match(ui,/export async function timePhotoFiles\(/);

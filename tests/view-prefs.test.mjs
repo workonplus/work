@@ -57,6 +57,14 @@ test('a failed write keeps the screen value and tries again once',async()=>{
   const e=env({patchFail:true});await e.api.load();e.api.set('theme','navy');
   await e.api.flush();assert.equal(e.api.get('theme'),'navy');assert.equal(e.row,null);
 });
+test('계속 실패하면 한 번만 다시 보내고 멈춘다(쉬지 않고 되풀이하지 않음), 다음 변경 때 함께 간다',async()=>{
+  const e=env({patchFail:true}),go=async()=>{await e.fire();await new Promise(r=>setImmediate(r))}; // 예약된 보내기가 끝날 때까지
+  await e.api.load();e.calls.length=0;e.api.set('theme','navy');
+  await go();assert.equal(e.calls.length,2,'첫 번째: 읽기 1 + 쓰기 1');
+  await go();assert.equal(e.calls.length,4,'한 번 더 보내고 멈춤');
+  await go();assert.equal(e.calls.length,4,'더 부르지 않음');
+  e.api.set('calendar_view','week');await go();assert.equal(e.calls.at(-1).body.view_prefs.theme,'navy','남겨 둔 변경이 함께 감');
+});
 test('leaving the page sends pending changes at once on top of the last known server value',async()=>{
   const e=env({server:{theme:'olive'}});await e.api.load();
   e.api.set('calendar_view','month');
@@ -103,10 +111,11 @@ test('a color the server check refuses goes back to the old value and is announc
     assert.equal(e.api.status(),'ok','later saves still work');
     e.api.set('theme','ink',{rejectable:true});await e.api.flush();
     assert.equal(e.api.get('theme'),'ink');assert.deepEqual(e.row,{theme:'ink',nav_collapsed:true});
-    // A refusal for a field that did not ask for the notice keeps the old quiet behavior (no revert, no announcement).
+    // 앱 점검 03: 거절 알림을 따로 청하지 않은 칸이 거절돼도 그 칸만 되돌리고, 함께 보낸 칸과 그 뒤에 바꾼 칸은 저장된다(전에는 그 접속의 뒤 변경까지 말없이 멈췄다).
     heard.length=0;const q=env({server:{},oldCheck:true});await q.api.load();
-    q.api.set('theme','mocha');await q.api.flush();
-    assert.equal(q.api.get('theme'),'mocha');assert.equal(q.api.status(),'pending');assert.equal(heard.some(h=>h[0]==='kptu:view-prefs-rejected'),false);
+    q.api.set('theme','mocha');q.api.set('nav_collapsed',true);await q.api.flush();
+    assert.equal(q.api.get('theme'),undefined);assert.equal(q.api.status(),'ok');assert.deepEqual(heard.find(h=>h[0]==='kptu:view-prefs-rejected')?.[1],{paths:['theme']});assert.deepEqual(q.row,{nav_collapsed:true});
+    q.api.set('calendar_view','week');await q.api.flush();assert.deepEqual(q.row,{nav_collapsed:true,calendar_view:'week'});
   }finally{if(had===undefined)delete globalThis.window;else globalThis.window=had}
 });
 test('a newer choice made while the refusal was on its way is not undone',async()=>{
@@ -177,4 +186,25 @@ test('files split ratio and col_widths: shape, merge by screen, and a server tha
     assert.equal(old.api.getCols('files'),undefined,'back to the default widths');
     assert.deepEqual(old.row,{nav_collapsed:true},'the other change was still saved');
   }finally{if(had===undefined)delete globalThis.window;else globalThis.window=had}
+});
+// 앱 점검 06 다(이슈 #4488): 앱 시작 때 loader-v2.js가 읽은 내 프로필 줄을 넘겨받으면 같은 줄을 다시 읽지 않는다.
+test('시작 때 넘겨받은 프로필 줄이 있으면 다시 읽지 않고, 없거나 못 쓰는 줄이면 전처럼 스스로 읽는다',async()=>{
+  const hand=row=>{globalThis.window={__KPTU_BOOT_PROFILE__:{userId:OWNER,row:Promise.resolve(row)}}};
+  try{
+    hand({custom_words:null,view_prefs:{theme:'ink'}});
+    const a=env({server:{theme:'navy'}});assert.equal(await a.api.load(),'ok');
+    assert.equal(a.api.get('theme'),'ink','넘겨받은 값');assert.equal(a.calls.length,0,'읽기 0번');
+    // 고칠 때는 전처럼 서버 값을 새로 읽고 보낸다(넘겨받은 줄은 첫 읽기 한 번만 쓴다).
+    a.api.set('calendar_view','list');await a.fire();await a.api.flush();
+    assert.deepEqual(a.calls.map(c=>c.method),['GET','PATCH']);
+    // view_prefs 칸이 없는 줄(칸이 아직 없는 서버에서 custom_words만 다시 읽은 줄)·못 읽음(null)·다른 사람 것이면 스스로 읽는다.
+    for(const row of [{custom_words:null},null]){hand(row);const b=env({server:{theme:'navy'}});assert.equal(await b.api.load(),'ok');assert.equal(b.api.get('theme'),'navy');assert.equal(b.calls.filter(c=>c.method==='GET').length,1)}
+    globalThis.window={__KPTU_BOOT_PROFILE__:{userId:'other',row:Promise.resolve({view_prefs:{theme:'ink'}})}};
+    const c=env({server:{theme:'navy'}});await c.api.load();assert.equal(c.api.get('theme'),'navy');assert.equal(c.calls.length,1);
+    // 넘겨받기가 실패한 뒤의 읽기 실패는 전과 같은 상태(기본값으로 연다).
+    hand(null);const d=env({status:500});await d.api.load();assert.equal(d.api.status(),'error');
+    // 넘겨받은 줄은 한 번만 쓴다.
+    hand({view_prefs:{theme:'ink'}});const e1=env({server:{theme:'navy'}});await e1.api.load();const e2=env({server:{theme:'navy'}});await e2.api.load();
+    assert.equal(e1.calls.length,0);assert.equal(e2.calls.length,1);
+  }finally{delete globalThis.window}
 });

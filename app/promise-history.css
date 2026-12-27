@@ -1,0 +1,27 @@
+/* 약속 이력 한 장(promise-history.js, 고른 안 docs/design/approved/promise-history.md). 자리·바탕·닫기는 공용 .bottom-sheet(ui-standard.css) — 여기서는 줄 모양만.
+   높이를 처음부터 정해 둔다: 받는 동안과 받은 뒤의 창 크기가 같다(늦게 온 줄이 창을 밀어 올리지 않게). 길면 창 안에서 넘긴다. 글자·높이는 --ds-*만. */
+#promiseHistorySheet.promise-history{ height:min(62dvh,30em); font-size:var(--ds-text-row); }
+@media (min-width:1100px){ #promiseHistorySheet.promise-history{ inset:auto 24px 24px auto; border-radius:var(--ds-radius-box); } }
+.ph-head{ display:flex; align-items:flex-start; gap:var(--ds-button-gap); padding:0 4px var(--ds-gap-bar); }
+.ph-title{ flex:1; min-width:0; min-height:calc(var(--ds-text-head) * 1.4 + var(--ds-text-meta) * 1.4); }
+.ph-title b{ display:block; font-size:var(--ds-text-head); font-weight:var(--ds-weight-medium); line-height:1.4; overflow-wrap:anywhere; }
+.ph-meta{ color:var(--kptu-muted); font-size:var(--ds-text-meta); font-weight:var(--ds-weight-regular,400); line-height:1.4; }
+.ph-title .ph-meta{ display:block; }
+.ph-body{ padding:0 4px; }
+.ph-bar{ display:flex; flex-wrap:wrap; align-items:center; gap:var(--ds-button-gap); min-height:var(--ds-compact-height); }
+.ph-nums{ flex:1; min-width:min-content; line-height:1.4; font-variant-numeric:tabular-nums; }
+.ph-nums > span{ white-space:nowrap; } /* 좁으면 '안 지킴 · 3일 지남' 같은 한 덩어리째 다음 줄로 */
+.ph-late{ color:var(--kptu-danger); }
+.ph-skip{ flex:none; color:var(--kptu-faint); font-size:var(--ds-text-meta); }
+.ph-copy{ flex:none; }
+.ph-list{ margin:0; padding:0; list-style:none; }
+.ph-list > li{ border-top:var(--ds-line-width) solid var(--ds-line); }
+.ph-line{ display:block; box-sizing:border-box; width:100%; padding:var(--ds-gap-bar) 0; color:var(--kptu-ink); line-height:1.4; text-align:left; }
+.ph-line .ph-meta,.ph-q{ display:block; overflow-wrap:anywhere; }
+.ph-tag{ margin-left:var(--ds-gap-bar); color:var(--kptu-faint); }
+.ph-others{ margin-top:var(--ds-gap-bar); border-top:var(--ds-line-width) solid var(--ds-line); }
+.ph-others > summary{ display:flex; align-items:center; gap:var(--ds-gap-bar); list-style:none; min-height:var(--ds-compact-height); line-height:var(--ds-compact-height); cursor:pointer; }
+.ph-others > summary::-webkit-details-marker{ display:none; }
+.ph-list .ph-other{ display:flex; align-items:baseline; gap:var(--ds-gap-bar); }
+.ph-other .ph-t{ flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.ph-other .ph-meta{ flex:none; }

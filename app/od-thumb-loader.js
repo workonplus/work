@@ -6,7 +6,7 @@
 // - 요청이 많다(429)는 답을 받으면 retry_after초 동안 대기열 전체를 쉰다.
 
 export const VISIBLE = 0, NEAR = 1, IDLE = 2;
-export const LOADER_DEFAULTS = Object.freeze({limit: 4, batchMax: 20, memMax: 300, ttlMs: 20 * 60 * 1000});
+export const LOADER_DEFAULTS = Object.freeze({limit: 4, idleLimit: 2, batchMax: 20, memMax: 300, ttlMs: 20 * 60 * 1000});
 const MISSING = new Set(['missing', 'outside']);
 // 묶음 요청이 이 오류로 실패하면 그 사진들도 실패로 끝낸다(다시 받아도 안 되는 로그인·연결 문제).
 const STOP = /^(session|onedrive_(auth_expired|not_connected|not_configured|folder_not_set|reconnect_needed)|forbidden|session_required)$/;
@@ -18,21 +18,32 @@ export const GATHER_MS = 16;
 // FIX-main시험(이슈 3270): 16ms는 '보통 빠르기'를 가정한 값이라, 기기가 바쁘면 보관본 찾기 답이 그보다 늦어 첫 묶음이 다시 1~4장짜리로 쪼개졌다.
 // 그래서 칸이 보관본을 찾는 동안(hold) 대기열에 알리고, 모으기는 그 칸들이 다 답할 때까지 한다. 답이 늦어도 이 시간(밀리초)을 넘겨 기다리지 않는다.
 export const HOLD_MAX_MS = 250;
+export const LEAVE_MS = 3000;
 
 export class ThumbError extends Error {
   constructor(code, {retryAfter = 0} = {}) { super(code); this.code = code; this.retryAfter = retryAfter; }
 }
 
-// fetchUrls(ids, size) → {urls:Map|object, failed:Map|object, retryAfter} (요청 실패는 throw, 서버가 이 동작을 모르면 ThumbError('unsupported'))
+// quiet() → 화면 요청이 조용해질 때까지의 약속(KPTURuntime.quiet). 주면 미리 받기(IDLE) 묶음은 그 뒤에만, idleLimit개까지만 보낸다(보이는 칸이 늘 먼저).
+// fetchUrls(ids, size, {signal}) → {urls:Map|object, failed:Map|object, retryAfter} (요청 실패는 throw, 서버가 이 동작을 모르면 ThumbError('unsupported'))
 // fetchBytes(id, size) → object URL(문자열) (실패는 throw, 429는 ThumbError('throttled', {retryAfter}))
 // revoke(url): bytes로 만든 object URL을 놓을 때 부른다.
-export function createThumbLoader({fetchUrls, fetchBytes, revoke = () => {}, now = Date.now, setTimer = setTimeout, gatherMs = 0, ...options} = {}) {
-  const {limit, batchMax, memMax, ttlMs} = {...LOADER_DEFAULTS, ...options};
+export function createThumbLoader({fetchUrls, fetchBytes, revoke = () => {}, now = Date.now, setTimer = setTimeout, gatherMs = 0, quiet = null, ...options} = {}) {
+  const {limit, idleLimit, batchMax, memMax, ttlMs} = {...LOADER_DEFAULTS, ...options};
   const memo = new Map();      // key → {url, kind:'remote'|'blob', at}  (넣은 순서 = 오래된 순)
-  const flights = new Map();   // key → {promise, resolve, reject, id, size, prio, queued}
+  const flights = new Map();   // key → {promise, resolve, reject, id, size, prio, queued, wants: 기다리는 수, eyes: 그중 화면 칸(미리 받기 빼고)}
   const bytesOnly = new Set(); // 주소로는 그림이 안 떠서 ②로만 받을 사진 key
   let mode = fetchUrls ? 'urls' : 'bytes', active = 0, pausedUntil = 0, wake = null, generation = 0;
   const stats = {requests: 0, maxActive: 0};
+  const batches = new Set();   // 보낸 묶음 {take, stop}
+  let idleActive = 0, idleOpen = false, idleAsked = false;
+  // 미리 받기를 지금 보내도 되는지. 화면이 바쁘면 조용해진 뒤 대기열을 다시 돌린다. 한 번 풀리면 그 차례의 묶음만 보내고 다시 묻는다.
+  function idleTurn() {
+    if (idleActive >= idleLimit) return false;
+    if (!quiet || idleOpen) { idleOpen = false; return true; }
+    if (!idleAsked) { idleAsked = true; const gen = generation; Promise.resolve(quiet()).then(() => { idleAsked = false; if (gen !== generation) return; idleOpen = true; pump(); }); }
+    return false;
+  }
   const keyOf = (id, size) => `${id}:${size}`;
 
   function remember(key, url, kind) {
@@ -73,24 +84,31 @@ export function createThumbLoader({fetchUrls, fetchBytes, revoke = () => {}, now
       const queue = pending();
       if (!queue.length) return;
       const [firstKey, first] = queue[0];
-      const useUrls = mode === 'urls' && !bytesOnly.has(firstKey);
+      const useUrls = mode === 'urls' && !bytesOnly.has(firstKey), idleOnly = first.prio >= IDLE;
       // 한 장씩 받는 길에서는 미리 받기(IDLE)를 하지 않는다(요청 수를 늘리지 않게). 칸이 실제로 보이면 그때 받는다.
       if (!useUrls && first.prio >= IDLE) { settle(firstKey, new ThumbError('dropped')); continue; }
+      if (idleOnly && !idleTurn()) return;
       const take = useUrls
         ? queue.filter(([k, f]) => f.size === first.size && !bytesOnly.has(k)).slice(0, batchMax)
         : [queue[0]];
       for (const [, f] of take) f.queued = false;
-      active++; stats.requests++; stats.maxActive = Math.max(stats.maxActive, active);
+      active++; if (idleOnly) idleActive++;
+      stats.requests++; stats.maxActive = Math.max(stats.maxActive, active);
       const gen = generation;
       const job = useUrls ? runUrls(take, first.size, gen) : runBytes(firstKey, first, gen);
-      job.finally(() => { if (gen === generation) { active--; pump(); } });
+      job.finally(() => { if (gen === generation) { active--; if (idleOnly) idleActive--; pump(); } });
     }
   }
   async function runUrls(take, size, gen) {
     let out;
-    try { out = await fetchUrls(take.map(([, f]) => f.id), size); }
+    const stop = typeof AbortController === 'function' ? new AbortController() : null, batch = {take, stop};
+    batches.add(batch);
+    try { out = await fetchUrls(take.map(([, f]) => f.id), size, {signal: stop?.signal}); }
     catch (error) {
+      batches.delete(batch);
       if (gen !== generation) return;
+      // 화면을 옮겨 거둔 묶음(yieldTurn): 기다리는 칸이 없으면 놓고, 미리 받기는 다시 줄 세운다(다음 조용한 때).
+      if (stop?.signal.aborted) { for (const [key, f] of take) { if (f.wants > 0) f.queued = true; else settle(key, new ThumbError('dropped')); } return; }
       if (error?.code === 'unsupported') { mode = 'bytes'; for (const [, f] of take) f.queued = true; return; }
       if (error?.code === 'throttled') { pause(error.retryAfter); for (const [, f] of take) f.queued = true; return; }
       // PHOTO-못받은사진: 로그인·연결 문제는 묶음 전체가 실패다. 그 밖(서버 시간 초과·잠깐 끊김 등 묶음 요청 자체의 실패)은
@@ -100,6 +118,7 @@ export function createThumbLoader({fetchUrls, fetchBytes, revoke = () => {}, now
       for (const [key, f] of take) { bytesOnly.add(key); f.queued = true; }
       return;
     }
+    batches.delete(batch);
     if (gen !== generation) return;
     const urls = out?.urls instanceof Map ? out.urls : new Map(Object.entries(out?.urls || {}));
     const failed = out?.failed instanceof Map ? out.failed : new Map(Object.entries(out?.failed || {}));
@@ -171,11 +190,11 @@ export function createThumbLoader({fetchUrls, fetchBytes, revoke = () => {}, now
     const key = keyOf(id, size), hit = cachedUrl(key);
     if (hit) return Promise.resolve(hit);
     const f = flights.get(key);
-    if (f) { f.wants++; if (prio < f.prio) f.prio = prio; schedule(); return f.promise; }
+    if (f) { f.wants++; if (prio < IDLE) f.eyes++; if (prio < f.prio) f.prio = prio; schedule(); return f.promise; }
     let resolve, reject;
     const promise = new Promise((a, b) => { resolve = a; reject = b; });
     promise.catch(() => {});
-    flights.set(key, {promise, resolve, reject, id, size, prio, queued: true, seq: seq++, wants: 1});
+    flights.set(key, {promise, resolve, reject, id, size, prio, queued: true, seq: seq++, wants: 1, eyes: prio < IDLE ? 1 : 0});
     schedule();
     return promise;
   }
@@ -188,8 +207,19 @@ export function createThumbLoader({fetchUrls, fetchBytes, revoke = () => {}, now
   function drop(id, size = 'small') {
     const key = keyOf(id, size), f = flights.get(key);
     if (!f) return;
-    f.wants--;
+    f.wants--; f.eyes = Math.max(0, f.eyes - 1);
+    if (!f.eyes && f.wants > 0) f.prio = IDLE; // 남은 것이 미리 받기뿐이면 다시 맨 뒤로
     if (f.wants <= 0 && f.queued) { flights.delete(key); f.reject(new ThumbError('dropped')); }
+    else if (!f.eyes && now() < leavingUntil) takeBack();
+  }
+  // 화면을 옮겼다: 보이는 칸이 하나도 기다리지 않는 묶음(미리 받기·떠난 화면 칸)은 거둬 자리를 새 화면에 준다.
+  // 떠난 칸이 '안 보임'으로 바뀌는 답(drop)은 화면이 바쁘면 늦게 오므로 LEAVE_MS 동안은 칸이 놓일 때마다 다시 본다(평소 굴릴 때는 거두지 않는다).
+  let leavingUntil = 0;
+  function yieldTurn() { leavingUntil = now() + LEAVE_MS; return takeBack(); }
+  function takeBack() {
+    let n = 0;
+    for (const b of batches) if (b.stop && !b.stop.signal.aborted && b.take.every(([, f]) => !f.eyes)) { n++; b.stop.abort(); }
+    return n;
   }
   // 그림이 안 뜬 주소: 기억에서 지우고, 주소로 받은 것이었으면 다음에는 그 사진만 한 장씩 받는다.
   function bad(id, size, url) {
@@ -205,9 +235,9 @@ export function createThumbLoader({fetchUrls, fetchBytes, revoke = () => {}, now
     for (const [, f] of flights) f.reject(new ThumbError('dropped'));
     flights.clear();
     for (const hit of memo.values()) if (hit.kind === 'blob') revoke(hit.url);
-    memo.clear(); bytesOnly.clear(); active = 0; pausedUntil = 0; holds = 0; waitSince = 0;
+    memo.clear(); bytesOnly.clear(); for (const b of batches) b.stop?.abort(); batches.clear(); active = 0; idleActive = 0; idleOpen = false; idleAsked = false; pausedUntil = 0; holds = 0; waitSince = 0;
   }
-  return {get, bump, drop, bad, forget, clear, hold, stats, get mode() { return mode; }, get size() { return memo.size; }, has: (id, size = 'small') => !!cachedUrl(keyOf(id, size)),
+  return {get, bump, drop, yieldTurn, bad, forget, clear, hold, stats, get mode() { return mode; }, get size() { return memo.size; }, has: (id, size = 'small') => !!cachedUrl(keyOf(id, size)),
     // PHOTO-크게보기빨리: 이미 받아 둔 주소만(요청 없음). 크게 보기가 큰 그림을 받는 동안 작은 그림을 먼저 띄울 때 쓴다.
     peek: (id, size = 'small') => cachedUrl(keyOf(id, size))};
 }

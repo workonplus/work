@@ -6,7 +6,8 @@
 // - 폰은 끌어 놓기가 없으니 첨부 [+] 버튼 그대로다.
 import {roleOf,appendResult} from './meeting-file-parse.mjs';
 import {readFileText,createHwpReader,kindOf} from './meeting-file-text.js';
-import {askChoice,askConfirm} from './small-notice.js';
+import {askConfirm} from './small-notice.js';
+import {askChoice} from './ask-pick.js';
 
 export {appendResult};
 

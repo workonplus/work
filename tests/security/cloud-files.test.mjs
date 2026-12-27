@@ -4,9 +4,10 @@ import {readFileSync} from 'node:fs';
 
 // S48-12b ③: 실제 cloud-files handler를 지어낸 Supabase(PostgREST)·원드라이브(Graph)·구글 드라이브로 돌린다. 네트워크 없음.
 // 비밀값·토큰·계정·파일 이름은 모두 고정 가짜 글자다.
-const {createCloudFilesHandler,odRow,gdRow,lastById,lastDeltaItems,safeOpenUrl,servedType,FRESH_MS,cleanName,idList,uniqueName,safeUploadUrl,safeMonitorUrl,ACROSS_MAX_BYTES,COPY_TREE_MAX}=await import('../../supabase/functions/cloud-files/handler.ts');
+const {createCloudFilesHandler,odRow,gdRow,lastById,lastDeltaItems,safeOpenUrl,servedType,FRESH_MS,cleanName,idList,uniqueName,safeUploadUrl,safeMonitorUrl,safeDirectUrl,DIRECT_HOSTS,OD_FILE_HOSTS,ACROSS_MAX_BYTES,COPY_TREE_MAX,SYNC_BUDGET_MS}=await import('../../supabase/functions/cloud-files/handler.ts');
 const {createHash}=await import('node:crypto');
 const {tickSign,TICK_HEADER,BIG_BYTES,JOB_STEP_MS,CRON_HEADER,LEASE_MS,cronSecretMatches}=await import('../../supabase/functions/cloud-files/jobs.mjs');
+const {isPiece}=await import('../../supabase/functions/cloud-files/pieces.mjs');
 const root=new URL('../../',import.meta.url);
 const read=p=>readFileSync(new URL(p,root),'utf8');
 
@@ -16,7 +17,10 @@ const JWT='synthetic-user-jwt',JWT2='synthetic-other-jwt',GD_ACCESS='synthetic-g
 const ENV={SUPABASE_URL:SB,SUPABASE_SERVICE_ROLE_KEY:'synthetic-service-key',SUPABASE_ANON_KEY:'synthetic-anon-key',
  ONEDRIVE_CLIENT_ID:'synthetic-client',ONEDRIVE_CLIENT_SECRET:'synthetic-secret-0123456789',ONEDRIVE_TENANT:'common',
  CLOUD_FILES_CRON_SECRET:'synthetic-cron-secret-0123456789abcdef'};
-const DL='https://dl.example-1drv.test/x';
+const DL='https://dl.example-1drv.test/x',DIRECT='https://my.microsoftpersonalcontent.com/personal/x/download.aspx?tempauth=synthetic-pre-auth';
+
+// 원드라이브 이어 올리기 자리 호스트: 옛 주소와 개인용 원드라이브의 새 주소.
+const NEW_SLOT='my.microsoftpersonalcontent.com',isOdSlot=h=>h==='sn1.up.1drv.com'||h===NEW_SLOT;
 
 function world({gdConn={[WS]:'synthetic-gd-refresh'},gdScope=FULL,odScope='Files.ReadWrite offline_access User.Read',odConn=true,env=ENV}={}){
  let clock=Date.parse('2026-11-02T08:00:00Z');
@@ -68,6 +72,8 @@ function world({gdConn={[WS]:'synthetic-gd-refresh'},gdScope=FULL,odScope='Files
     ticks.push({sig:h[TICK_HEADER],body:JSON.parse(init.body)});return ok({ok:true},202);}
    if(u.pathname==='/auth/v1/user'){const t=h.Authorization?.slice(7);return t===JWT?ok({id:USER}):t===JWT2?ok({id:OTHER}):ok({msg:'bad'},401);}
    assert.equal(h.Authorization,'Bearer '+ENV.SUPABASE_SERVICE_ROLE_KEY);
+   // 이용자 기능 줄이기(이슈 #5071): 이 시험의 작업공간은 전체 기능(full_app)이다. 판정 읽기는 서버가 정한 작업공간으로만(줄인 작업공간의 거절은 slim-gate-actions.test.mjs).
+   if(u.pathname==='/rest/v1/rpc/app_workspace_is_full'){assert.equal(typeof JSON.parse(init.body).p_workspace,'string');return ok(true);}
    assert.ok(!u.pathname.startsWith('/rest/v1/rpc/'),'no feature or operator RPC: '+u.pathname);
    const name=u.pathname.replace('/rest/v1/',''),p=u.searchParams;
    if(name==='app_workspace_members'){const id=p.get('user_id').slice(3);return ok(id===USER?[{workspace_id:WS}]:id===OTHER?[{workspace_id:WS2}]:[]);}
@@ -76,7 +82,11 @@ function world({gdConn={[WS]:'synthetic-gd-refresh'},gdScope=FULL,odScope='Files
    if(name==='app_drive_connections'){const ws=p.get('workspace_id').slice(3);return ok(gdConn[ws]?[{google_refresh_token:gdConn[ws]}]:[]);}
    const t=T[name];assert.ok(t,name);
    const rep=/representation/.test(h.Prefer||'');
-   if(method==='GET'){const r=db[t].filter(x=>match(x,p));if(/count=exact/.test(h.Prefer||'')){const n=r.length,lim=Number(p.get('limit')||n);return ok(r.slice(0,lim),200,{'content-range':n?`0-${Math.min(n,lim)-1}/${n}`:'*/0'});}return ok(r);}
+   if(method==='GET'){let r=db[t].filter(x=>match(x,p));
+    // 운영 PostgREST처럼: order(한 칸 오름차순)·limit를 입히고, 답 하나는 1,000줄(db.maxRows)에서 말없이 자른다.
+    const ord=/^([a-z_]+)\.asc$/.exec(p.get('order')||'');if(ord)r=[...r].sort((a,b)=>String(a[ord[1]])<String(b[ord[1]])?-1:String(a[ord[1]])>String(b[ord[1]])?1:0);
+    if(!/count=exact/.test(h.Prefer||''))r=r.slice(0,Math.min(Number(p.get('limit'))||Infinity,db.maxRows||1000));
+    if(/count=exact/.test(h.Prefer||'')){const n=r.length,lim=Number(p.get('limit')||n);return ok(r.slice(0,lim),200,{'content-range':n?`0-${Math.min(n,lim)-1}/${n}`:'*/0'});}return ok(r);}
    if(method==='POST'){const ignore=/ignore-duplicates/.test(h.Prefer||'');const made=[];
     // 운영 Postgres와 같게: merge-duplicates(ON CONFLICT DO UPDATE) 한 묶음 안에 같은 키가 두 번이면 묶음 전체를 거절(21000, HTTP 500).
     if(/merge-duplicates/.test(h.Prefer||'')){const ks=[].concat(JSON.parse(init.body)).map(r=>key[t]?.(r));if(new Set(ks).size!==ks.length){db.rejected=(db.rejected||0)+1;return ok({code:'21000',message:'ON CONFLICT DO UPDATE command cannot affect row a second time'},500);}}
@@ -97,13 +107,13 @@ function world({gdConn={[WS]:'synthetic-gd-refresh'},gdScope=FULL,odScope='Files
    assert.equal(u.search,'','no query on Google DELETE (no supportsAllDrives)');const f=gdFile(gm[1]);
    assert.ok(f&&f.trashed===true&&f.ownedByMe===true&&!f.driveId&&f.canDelete!==false,'Google DELETE only for my trashed deletable file');}
   // FILES-전송취소: 원드라이브 이어 올리기 자리 취소(DELETE 자리 주소, 토큰 없이). 자리만 없어지고 파일은 생기지 않는다.
-  else if(method==='DELETE'&&u.host==='sn1.up.1drv.com'){assert.equal(h.Authorization,undefined,'upload cancel gets no token');const up=uploads[url];if(up)up.gone=true;(od.cancelled||=[]).push(url);return new Response(null,{status:204});}
+  else if(method==='DELETE'&&isOdSlot(u.host)){assert.equal(h.Authorization,undefined,'upload cancel gets no token');const up=uploads[url];if(up)up.gone=true;(od.cancelled||=[]).push(url);return new Response(null,{status:204});}
   else if(method==='DELETE')assert.match(u.pathname,/^\/v1\.0\/me\/drive\/items\/[^/]+$/,'only OneDrive recycle-bin delete');
   if(method!=='GET')writes.push({method,host:u.host,path:u.pathname,search:u.search,body:typeof init.body==='string'?JSON.parse(init.body):null});
-  if(method==='GET'&&u.host==='sn1.up.1drv.com'){assert.equal(h.Authorization,undefined,'upload status gets no token');const up=uploads[url];
+  if(method==='GET'&&isOdSlot(u.host)){assert.equal(h.Authorization,undefined,'upload status gets no token');const up=uploads[url];
    if(!up||up.gone)return ok({error:{}},404);return ok({nextExpectedRanges:[up.bytes.length+'-']});}
   // 이어 올리기 조각(토큰 없이).
-  if(method==='PUT'&&(u.host==='sn1.up.1drv.com'||(u.host==='www.googleapis.com'&&u.searchParams.get('upload_id')))){
+  if(method==='PUT'&&(isOdSlot(u.host)||(u.host==='www.googleapis.com'&&u.searchParams.get('upload_id')))){
    assert.equal(h.Authorization,undefined,'upload URL gets no token');
    const up=uploads[url];if(!up||up.gone)return new Response(null,{status:404});const m=/^bytes (\d+)-(\d+)\/(\d+)$|^bytes \*\/(\d+)$/.exec(h['Content-Range']);assert.ok(m,h['Content-Range']);
    if(m[1]!==undefined){assert.equal(Number(m[1]),up.bytes.length);up.bytes=Buffer.concat([up.bytes,Buffer.from(init.body)]);}
@@ -138,6 +148,7 @@ function world({gdConn={[WS]:'synthetic-gd-refresh'},gdScope=FULL,odScope='Files
    if(wm&&method==='GET'&&u.searchParams.get('fields')==='id,trashed,ownedByMe,driveId,capabilities(canDelete)'){const f=gdFile(wm[1]);if(!f)return ok({error:{}},404);
     return ok({id:f.id,trashed:f.trashed===true,ownedByMe:f.ownedByMe,...(f.driveId?{driveId:f.driveId}:{}),capabilities:{canDelete:f.canDelete!==false}});}
    if(wm&&method==='GET'&&u.searchParams.get('fields')==='id,trashed,ownedByMe'){const f=gdFile(wm[1]);if(!f)return ok({error:{}},404);return ok({id:f.id,trashed:f.trashed===true,ownedByMe:f.ownedByMe});}
+   if(wm&&method==='GET'&&u.searchParams.get('fields')==='id,name,mimeType,parents,size,modifiedTime,createdTime,md5Checksum,trashed,ownedByMe'){const f=gdFile(wm[1])||(gd.elsewhere||[]).find(x=>x.id===wm[1]);return f?ok(f):ok({error:{}},404);}
    if(P==='/files'&&u.searchParams.get('q')==="'me' in owners and trashed=true"){gd.trashLists=(gd.trashLists||0)+1;assert.equal(u.searchParams.get('pageSize'),'100');const tok=u.searchParams.get('pageToken');const all=(gd.trash||[]).filter(f=>f.trashed===true);const i=tok?Number(tok):0;
     return ok({files:all.slice(i,i+2),...(i+2<all.length?{nextPageToken:String(i+2)}:{})});}
    if(wm&&u.searchParams.get('fields')==='parents,ownedByMe'){const f=gdFile(wm[1]);return ok({parents:f.parents,ownedByMe:f.ownedByMe});}
@@ -176,7 +187,7 @@ function world({gdConn={[WS]:'synthetic-gd-refresh'},gdScope=FULL,odScope='Files
     const bytes=Buffer.from(init.body);return ok({id:'OUP!7',name:nm,size:bytes.length,file:{mimeType:'application/octet-stream',hashes:{sha1Hash:hashOf('sha1',bytes)}},parentReference:{id:par?decodeURIComponent(par):od.root},createdDateTime:new Date(clock).toISOString()},201);}
    // 받을 폴더의 이름으로 찾기(올리기 끝, 새 id를 화면이 못 받았을 때).
    if(method==='GET'&&/:\/[^/]+$/.test(P)&&!/:\/content$/.test(P)){const nm=decodeURIComponent(P.split(':/')[1]);const hit=Object.values(od.copies||{}).find(x=>x.name===nm);return hit?ok(hit):ok({error:{}},404);}
-   if(method==='POST'&&/:\/createUploadSession$/.test(P)){const par=/items\/([^/:]+)/.exec(P)?.[1];const loc='https://sn1.up.1drv.com/up/'+(Object.keys(uploads).length+1);
+   if(method==='POST'&&/:\/createUploadSession$/.test(P)){const par=/items\/([^/:]+)/.exec(P)?.[1];const loc=od.slotUrl??`https://${od.slotHost||'sn1.up.1drv.com'}/up/`+(Object.keys(uploads).length+1);
     uploads[loc]={dest:'od',name:JSON.parse(init.body).item.name,parent:par?decodeURIComponent(par):od.root,bytes:Buffer.alloc(0),corrupt:od.corrupt};return ok({uploadUrl:loc});}
    if(method==='POST'&&/\/children$/.test(P)){const b=JSON.parse(init.body);assert.equal(b['@microsoft.graph.conflictBehavior'],'fail');
     const par=/items\/([^/]+)\/children/.exec(P)?.[1];return ok({id:'ONEW!9',name:b.name,folder:{childCount:0},parentReference:{id:par?decodeURIComponent(par):od.root}},201);}
@@ -193,9 +204,11 @@ function world({gdConn={[WS]:'synthetic-gd-refresh'},gdScope=FULL,odScope='Files
     if(b.name){if(od.taken===b.name)return ok({error:{code:'nameAlreadyExists'}},409);it.name=b.name;}
     if(b.parentReference)it.parentReference={id:b.parentReference.id};
     return ok({...it});}
-   if(/\/content$/.test(P)){assert.equal(init.redirect,'manual');const iid=/items\/([^/]+)\//.exec(P)?.[1]||'';
+   if(/\/content$/.test(P)){assert.equal(init.redirect,'manual');if(od.contentReply)return od.contentReply();const iid=/items\/([^/]+)\//.exec(P)?.[1]||'';
     return new Response(null,{status:302,headers:{location:DL+'?i='+iid+(u.searchParams.get('format')?'&pdf':'')}});}
    const m=/^\/me\/drive\/items\/([^/]+)$/.exec(P);
+   if(m&&(u.searchParams.get('$select')||'').includes('downloadUrl')){const iid=decodeURIComponent(m[1]);
+    return ok({id:iid,size:5,...(od.noFile?{}:{file:{mimeType:'image/jpeg'}}),'@microsoft.graph.downloadUrl':od.directUrl??DIRECT});}
    if(m)return ok({id:decodeURIComponent(m[1]),webUrl:'https://onedrive.live.com/?id=x'});
   }
   if(url.startsWith(DL)){assert.equal(h.Authorization,undefined,'pre-authenticated URL gets no token');
@@ -528,6 +541,31 @@ test('write helpers: names, id lists, unique names, upload hosts',()=>{
  assert.equal(safeUploadUrl('od','https://sn1.up.1drv.com/up/1'),'https://sn1.up.1drv.com/up/1');
  assert.equal(safeUploadUrl('od','https://1drv.com.evil.example/up'),null);
  assert.equal(safeUploadUrl('od','http://sn1.up.1drv.com/up/1'),null);
+});
+
+test('OneDrive hosts: upload, download and copy-monitor share one list; the personal host passes, look-alikes do not',()=>{
+ const good='https://my.microsoftpersonalcontent.com/personal/x/up?tempauth=synthetic';
+ for(const f of [v=>safeUploadUrl('od',v),safeDirectUrl,safeMonitorUrl])assert.equal(f(good),good);
+ for(const t of OD_FILE_HOSTS){const u=`https://a${t}/x`;assert.equal(safeUploadUrl('od',u),u);assert.equal(safeDirectUrl(u),u);assert.equal(safeMonitorUrl(u),u);}
+ for(const bad of ['https://evil-microsoftpersonalcontent.com/up','https://microsoftpersonalcontent.com.evil.test/up','https://my.microsoftpersonalcontent.com.evil.test/up',
+  'http://my.microsoftpersonalcontent.com/up','https://my.microsoftpersonalcontent.com:8443/up','https://u:p@my.microsoftpersonalcontent.com/up','https://evil.test/my.microsoftpersonalcontent.com','',null]){
+  for(const f of [v=>safeUploadUrl('od',v),safeDirectUrl,safeMonitorUrl])assert.equal(f(bad),null,String(bad));
+ }
+ assert.equal(safeUploadUrl('gd',good),null);
+ // 더 넓히지 않았다: 받기에만 쓰는 호스트는 올리기 자리가 아니고, Graph는 받기·복사 확인 주소가 아니다.
+ for(const h of ['a.livefilestore.com','a.svc.ms'])assert.equal(safeUploadUrl('od',`https://${h}/x`),null,h);
+ assert.equal(safeDirectUrl('https://graph.microsoft.com/x'),null);assert.equal(safeMonitorUrl('https://graph.microsoft.com/x'),null);
+ assert.equal(safeUploadUrl('od','https://api.onedrive.com/rup/x'),'https://api.onedrive.com/rup/x');
+ // 폰 앱도 같은 끝자리를 모두 안다.
+ for(const f of ['BackPut.kt','BackDown.kt']){const kt=read('android-app/app/src/main/java/kr/or/kptu/work/'+f);for(const t of OD_FILE_HOSTS)assert.ok(kt.includes(`"${t}"`),f+t);}
+});
+
+// 화면이 자리로 조각을 직접 보낸다(PUT): 서버가 내주는 원드라이브 파일 호스트는 화면 정책 connect-src에도 있어야 한다.
+test('OneDrive upload hosts are all open in the page CSP connect-src',async()=>{
+ const {WEB2_CSP}=await import('../../cloudflare/web2-csp.mjs');
+ const connect=WEB2_CSP.split('; ').find(x=>x.startsWith('connect-src ')).split(' ');
+ assert.ok(OD_FILE_HOSTS.includes('.microsoftpersonalcontent.com'));
+ for(const t of OD_FILE_HOSTS){assert.ok(safeUploadUrl('od',`https://my${t}/up`),t);assert.ok(connect.includes('https://*'+t),t);}
 });
 
 test('deploy table: cloud-files registered once with verify_jwt true, live in production',()=>{
@@ -992,6 +1030,20 @@ test('upload gate: confirm, login, owner, Web2 origin only, size rules, indexed 
  assert.equal(w.db.jobs.length,0);assert.equal(w.db.jobup.length,0);assert.equal(Object.keys(w.uploads).length,0);assert.equal(w.writes.length,0);
 });
 
+test('over 1,000 siblings: the same-name check reads the whole folder (the store cuts one answer at 1,000 rows), so the upload gets a numbered name',async()=>{
+ const w=world();
+ await w.post({action:'sync'});
+ // 받을 폴더에 2,300줄. 같은 이름은 id 차례로도, 넣은 차례로도 1,000번째 뒤에 있다.
+ for(let i=0;i<2300;i++)w.db.items.push({workspace_id:WS,source:'od',item_id:'OP!'+String(10000+i),parent_id:'OF!2',name:i===2100?'가상 사진.jpg':`가상 사진 ${i}.jpg`,is_folder:false,trashed:false,size_bytes:5});
+ const r=await j(await upOpen(w,{to_source:'od',to:'OF!2',name:'가상 사진.jpg',size:12,mime:'image/jpeg'}));
+ assert.equal(r.status,200);
+ assert.equal(r.body.job.result_name,'가상 사진 (2).jpg');assert.equal(r.body.job.same_name,'numbered');
+ assert.equal(Object.values(w.uploads)[0].name,'가상 사진 (2).jpg','the cloud slot is opened with the free name');
+ const reads=w.calls.filter(c=>c.path==='/rest/v1/app_cloud_items'&&/trashed=eq\.false&select=item_id,name/.test(c.search));
+ assert.equal(reads.length,5,'2,304 rows in pages of 500');
+ assert.ok(reads.every(c=>/order=item_id\.asc&limit=500/.test(c.search))&&reads.slice(1).every(c=>/item_id=gt\./.test(c.search)),'keyset pages, no offset');
+});
+
 test('upload to Google: one slot per job, opened with the Web2 origin; slot address only in that reply (never in job_list); browser bytes verified by the cloud',async()=>{
  const w=world();
  await w.post({action:'sync'});
@@ -1056,6 +1108,41 @@ test('upload to OneDrive: same name gets a number; done checks folder, size and 
  // 줄을 열기 전부터 있던 파일도 끝으로 보지 않는다.
  w2.od.copies['OZ!1']={...w2.od.copies['OZ!1'],size:10,createdDateTime:'2026-01-01T00:00:00Z'};
  assert.equal((await w2.post({action:'upload_done',confirm:true,id:r2.body.job.id,item_id:'OZ!1'})).status,409);
+});
+
+test('upload to OneDrive: a slot on the personal host opens, resumes, finishes and is cancelled',async()=>{
+ const w=world();
+ await w.post({action:'sync'});
+ w.od.slotHost=NEW_SLOT;
+ const bytes=Buffer.alloc(900,7);
+ const r=await j(await upOpen(w,{to_source:'od',to:'OF!2',name:'가상 새 파일.bin',size:bytes.length}));
+ assert.equal(r.status,200);assert.equal(new URL(r.body.upload.url).host,NEW_SLOT);
+ browserSends(w,r.body.upload.url,bytes.subarray(0,500));
+ const again=await j(await w.post({action:'upload_resume',confirm:true,id:r.body.job.id,name:'가상 새 파일.bin',size:bytes.length}));
+ assert.equal(again.status,200);assert.equal(again.body.upload.url,r.body.upload.url,'same slot');assert.equal(again.body.upload.offset,500);
+ await fetchPut(w,r.body.upload.url,bytes.subarray(500),500,bytes.length);
+ const d=await j(await w.post({action:'upload_done',confirm:true,id:r.body.job.id,item_id:'OUP!7'}));
+ assert.equal(d.status,200);assert.equal(d.body.job.status,'done');
+ const c=await j(await upOpen(w,{to_source:'od',to:'OF!2',name:'가상 취소.bin',size:900}));
+ await w.post({action:'job_pause',confirm:true,ids:[c.body.job.id]});
+ assert.deepEqual((await j(await w.post({action:'job_cancel',confirm:true,ids:[c.body.job.id]}))).body.cancelled,[c.body.job.id]);
+ assert.deepEqual(w.od.cancelled,[c.body.upload.url],'the slot is closed at Microsoft too');
+});
+
+test('upload to OneDrive: a refused slot address leaves only a code in the log',async()=>{
+ const lines=[],keep={};
+ for(const k of ['log','info','warn','error']){keep[k]=console[k];console[k]=(...a)=>lines.push(a.join(' '));}
+ try{
+  for(const [bad,code] of [['https://evil-microsoftpersonalcontent.com/up?tempauth=leak','od_session_host'],['http://my.microsoftpersonalcontent.com/up?tempauth=leak','od_session_host'],['','od_session_no_url']]){
+   const w=world();
+   await w.post({action:'sync'});
+   w.od.slotUrl=bad;lines.length=0;
+   assert.deepEqual(await j(await upOpen(w,{to_source:'od',to:null,name:'가상 비밀 이름.bin',size:10})),{status:502,body:{ok:false,error:'upload_failed'}});
+   assert.deepEqual(lines.filter(l=>l.includes('session')),['cloud_files:'+code]);
+   assert.ok(!lines.join('\n').match(/https?:|tempauth|microsoftpersonalcontent|가상/),'no address or name in logs');
+   assert.equal(w.db.jobs[0].status,'failed');assert.equal(w.db.jobup.length,0);
+  }
+ }finally{Object.assign(console,keep);}
 });
 
 // ---- FILES-전송취소: 멈춘·실패한 줄 취소(job_cancel) ----
@@ -1252,6 +1339,89 @@ test('S54-16: access tokens kept per source+workspace+refresh fingerprint; gate 
  assert.equal((await w.post({action:'media',source:'od',id:'OH!4'})).status,424);
 });
 
+// 요청 #4954: 원드라이브 원본은 주소만 준다(바이트는 Edge를 거치지 않음).
+test('media-url: OneDrive only, same gate as media, one short-lived address, no bytes through Edge',async()=>{
+ const w=world();
+ await w.post({action:'sync'});
+ const before=w.calls.length;
+ const r=await w.post({action:'media-url',source:'od',id:'OH!4'});
+ assert.equal(r.status,200);assert.equal(r.headers.get('cache-control'),'no-store');
+ const text=await r.text();
+ assert.deepEqual(JSON.parse(text),{ok:true,url:DIRECT,expires_in:3000,size:5});
+ for(const secret of [OD_ACCESS,'synthetic-refresh',ENV.SUPABASE_SERVICE_ROLE_KEY])assert.ok(!text.includes(secret),'no token in reply');
+ // 파일 바이트 요청(/content·받기 주소)이 이 함수에서 나가지 않는다.
+ const mine=w.calls.slice(before);
+ assert.ok(mine.some(c=>c.host==='graph.microsoft.com'));
+ assert.ok(!mine.some(c=>/\/content$/.test(c.path||'')||c.host==='my.microsoftpersonalcontent.com'||c.host==='dl.example-1drv.test'));
+ // 주소는 DB에 쓰지 않는다.
+ assert.ok(!JSON.stringify(w.db).includes('tempauth'));
+});
+
+test('media-url: refusals — no login, expired login, other workspace, not indexed, folder, Google, odd ids, no connection',async()=>{
+ const w=world();
+ await w.post({action:'sync'});
+ const graph=()=>w.calls.filter(c=>c.host==='graph.microsoft.com').length,g0=graph();
+ const ask=(b,...a)=>w.post({action:'media-url',...b},...a);
+ const none=await w.handler(new Request('https://fn.example.test/cloud-files',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'media-url',source:'od',id:'OH!4'})}));
+ assert.deepEqual(await j(none),{status:401,body:{ok:false,error:'session_required'}});
+ assert.deepEqual(await j(await ask({source:'od',id:'OH!4'},'synthetic-expired-jwt')),{status:401,body:{ok:false,error:'session_required'}});
+ assert.deepEqual(await j(await ask({source:'od',id:'OH!4'},JWT2)),{status:404,body:{ok:false,error:'not_in_index'}});
+ // 화면이 보낸 작업공간 값은 쓰지 않는다.
+ assert.equal((await ask({source:'od',id:'OH!4',workspace_id:WS},JWT2)).status,404);
+ assert.deepEqual(await j(await ask({source:'od',id:'NOPE!1'})),{status:404,body:{ok:false,error:'not_in_index'}});
+ assert.deepEqual(await j(await ask({source:'gd',id:'GA'})),{status:415,body:{ok:false,error:'direct_unsupported'}});
+ assert.equal((await ask({source:'od',id:'../x'})).status,400);
+ assert.equal((await ask({source:'xx',id:'OH!4'})).status,400);
+ assert.equal(graph(),g0,'refused before asking Microsoft');
+ w.db.conn.length=0;
+ assert.equal((await ask({source:'od',id:'OH!4'})).status,424);
+});
+
+test('media-url: no address in the item answer → the /content 302 address, same host check; throttled and denied keep their codes',async()=>{
+ const lines=[],keep=console.error;console.error=(...a)=>lines.push(a.join(' '));
+ try{
+  const w=world();await w.post({action:'sync'});w.od.directUrl='';
+  const ask=()=>w.post({action:'media-url',source:'od',id:'OH!4'});
+  w.od.contentReply=()=>new Response(null,{status:302,headers:{location:DIRECT}});
+  const before=w.calls.length;
+  assert.deepEqual(await j(await ask()),{status:200,body:{ok:true,url:DIRECT,expires_in:3000,size:5}});
+  assert.ok(w.calls.slice(before).every(c=>c.host!==new URL(DIRECT).host),'address is not opened by the server');
+  for(const [reply,status,error,line] of [
+   [()=>new Response(null,{status:302,headers:{location:'https://files.evil.example.test/x?tempauth=leak'}}),502,'direct_unavailable','od_media_url_content_refused:example.test'],
+   [()=>new Response(null,{status:302}),502,'direct_unavailable','od_media_url_content_absent'],
+   [()=>new Response('x'),502,'direct_unavailable','od_media_url_content_no_redirect:200'],
+   [()=>new Response('{}',{status:429}),503,'cloud_throttled',null],[()=>new Response('{}',{status:404}),404,'not_found',null],[()=>new Response('{}',{status:401}),424,'cloud_denied','od_media_url_content_401']]){
+   w.od.contentReply=reply;lines.length=0;
+   assert.deepEqual(await j(await ask()),{status,body:{ok:false,error}});
+   assert.deepEqual(lines,['cloud_files:od_media_url_absent',...(line?['cloud_files:'+line]:[])]);
+  }
+ }finally{console.error=keep;}
+});
+
+test('media-url: an address outside the Microsoft delivery hosts is refused and never logged',async()=>{
+ const lines=[],keep={};
+ for(const k of ['log','info','warn','error']){keep[k]=console[k];console[k]=(...a)=>lines.push(a.join(' '));}
+ try{
+  const w=world();
+  await w.post({action:'sync'});
+  await w.post({action:'media-url',source:'od',id:'OH!4'});
+  for(const bad of ['https://evil.example.test/x?tempauth=leak','http://my.microsoftpersonalcontent.com/x','https://my.microsoftpersonalcontent.com.evil.test/x','https://u:p@a.1drv.com/x','https://a.1drv.com:8443/x','']){
+   w.od.directUrl=bad;
+   assert.deepEqual(await j(await w.post({action:'media-url',source:'od',id:'OH!4'})),{status:502,body:{ok:false,error:'direct_unavailable'}},bad);
+   assert.equal(safeDirectUrl(bad),null);
+  }
+  w.od.noFile=true;
+  assert.equal((await w.post({action:'media-url',source:'od',id:'OH!4'})).status,415);
+ }finally{Object.assign(console,keep);}
+ // 거절 줄에는 호스트 끝 두 마디까지만 남는다(하위 호스트·길·id·주소 값은 남지 않음).
+ assert.ok(!lines.join('\n').match(/tempauth|https?:|a\.1drv|my\.microsoft|8443|\/x|OH!4/),'no address or id in logs');
+ assert.ok(lines.includes('cloud_files:od_media_url_refused:example.test')&&lines.includes('cloud_files:od_media_url_refused:1drv.com'));
+ assert.ok(lines.includes('cloud_files:od_media_url_absent'),'an empty address is logged as absent, not refused');
+ // 화면 CSP가 여는 호스트 묶음과 같다(더 넓지 않게).
+ const {ONEDRIVE_MEDIA}=await import('../../cloudflare/web2-csp.mjs');
+ assert.deepEqual([...DIRECT_HOSTS].sort(),ONEDRIVE_MEDIA.map(x=>x.replace('https://*','')).sort());
+});
+
 // S69-62 휴지통 보기: 구글 휴지통 목록(읽기만, 내 파일·직접 지운 것만, 쪽 이어 받기) · 되살리기(confirm:true, 휴지통에 있는 내 파일만, 색인에 넣음) ·
 // 원드라이브는 목록 길이 없어 unsupported + 웹 휴지통 주소. 남의 작업공간 연결로 넘어가지 않는다. 영구 삭제·휴지통 비우기 길은 여전히 없다.
 test('trash: Google trash list (mine, explicitly trashed, paged), untrash only my trashed files with confirm, OneDrive = web link only',async()=>{
@@ -1367,4 +1537,92 @@ test('job_list: over the list limit, the server counts this batch (total/ended) 
  assert.ok(!JSON.stringify(l.body).includes('가짜900'),'no other workspace rows');
  const o=await j(await w.post({action:'job_list'},JWT2));
  assert.equal(o.body.batch,undefined,'small list: no count');assert.equal(o.body.jobs.length,5);
+});
+
+// ---- DBSIZE130: 텔레그램 자동 수집 조각은 목록 사본에 넣지 않는다(pieces.mjs). 이름은 모두 가짜. ----
+const FD='application/vnd.google-apps.folder';
+const dir=(id,up,name)=>({id,name,mimeType:FD,parents:[up],ownedByMe:true});
+const jf=(id,up,name,size='900')=>({id,name,mimeType:'application/json',parents:[up],size,ownedByMe:true});
+const gdIds=w=>w.db.items.filter(x=>x.source==='gd').map(x=>x.item_id).sort();
+const noDriveWrite=w=>assert.deepEqual(w.writes.filter(x=>x.host==='www.googleapis.com'),[],'드라이브에는 아무것도 쓰지 않음');
+
+test('pieces: the rule needs Google + digits.json + small + messages/YYYY-MM',()=>{
+ const r={source:'gd',is_folder:false,parent_id:'M',name:'12.json',size_bytes:900},m={name:'2026-12'},h={name:'messages'};
+ assert.equal(isPiece(r,m,h),true);assert.equal(isPiece({...r,size_bytes:65536},m,h),true);
+ for(const x of [{source:'od'},{is_folder:true},{parent_id:null},{name:'room.json'},{name:'12 (2).json'},{name:'-12.json'},{name:'12.JSON'},{name:'12.json.txt'},{name:'1'.repeat(21)+'.json'},{size_bytes:65537},{size_bytes:null}])assert.equal(isPiece({...r,...x},m,h),false,JSON.stringify(x));
+ for(const [a,b] of [[{name:'2026-13'},h],[{name:'자료'},h],[m,{name:'자료'}],[m,null],[null,null]])assert.equal(isPiece(r,a,b),false);
+});
+
+test('pieces: first scan leaves them out across pages, folder seen later or only in Drive; ordinary json stays; paging continues',async()=>{
+ const w=world();
+ // 첫 쪽: 폴더보다 조각이 먼저 온다(달 폴더는 둘째 쪽, messages는 목록에 안 옴 = 드라이브에 직접 물어야 앎). 셋째 쪽까지 이어진다.
+ w.gd.pages=[[jf('T1','GM','101.json'),jf('U1','GY','2026.json'),jf('U2','ROOTG','7.json'),jf('U3','LOST','8.json')],
+  [dir('GM','GH','2026-11'),dir('GY','ROOTG','2026-12'),jf('T2','GM','102.json'),jf('T3','GM','103.json','70000')],
+  [jf('T4','GM','104.json'),jf('U4','GM','room.json')]];
+ w.gd.elsewhere=[dir('GH','GR','messages')];
+ const r=await j(await w.post({action:'sync',source:'gd'}));
+ assert.equal(r.body.gd.done,true);assert.equal(r.body.gd.error,undefined);
+ assert.deepEqual(gdIds(w),['GH','GM','GY','T3','U1','U2','U3','U4'],'조각 T1·T2·T4만 빠짐');
+ assert.ok(!r.body.changed.some(x=>/^T[124]$/.test(x.item_id)));
+ assert.ok(w.db.sync.find(x=>x.source==='gd').index_done_at);
+ const asked=w.calls.filter(c=>/\/files\/(GM|GH|GY|LOST)$/.test(c.path)).map(c=>c.path.split('/').pop()).sort();
+ assert.deepEqual(asked,['GH','GM','GY','LOST'],'모르는 폴더는 드라이브에 한 번씩만 묻는다');
+ noDriveWrite(w);
+});
+
+test('pieces: a scan cut by the time budget resumes at the saved page and still leaves them out',async()=>{
+ const w=world();
+ w.gd.pages=[[dir('GH','ROOTG','messages'),dir('GM','GH','2026-11'),jf('T1','GM','1.json')],[jf('T2','GM','2.json'),jf('U1','GH','3.json')]];
+ w.gd.callMs=SYNC_BUDGET_MS+1;
+ const a=await j(await w.post({action:'sync',source:'gd'}));
+ assert.equal(a.body.gd.more,true);assert.equal(w.db.sync.find(x=>x.source==='gd').next_page,'list:1');
+ w.gd.callMs=0;
+ const b=await j(await w.post({action:'sync',source:'gd'}));
+ assert.equal(b.body.gd.done,true);assert.deepEqual(gdIds(w),['GH','GM','U1']);
+ assert.equal(w.calls.filter(c=>/\/files\/G[HM]$/.test(c.path)).length,0,'색인이 아는 폴더는 드라이브에 묻지 않음');
+});
+
+test('pieces: changes leave new ones out, drop an old row from the list only, keep ordinary files, cursor moves on',async()=>{
+ const w=world();
+ w.gd.pages=[[dir('GH','ROOTG','messages'),dir('GM','GH','2026-11'),jf('U1','ROOTG','내 설정.json')]];
+ await w.post({action:'sync',source:'gd'});
+ // 옛 판이 넣어 둔 줄
+ w.db.items.push({workspace_id:WS,source:'gd',item_id:'T9',parent_id:'GM',name:'9.json',is_folder:false,size_bytes:900,trashed:false,seen_at:'2026-11-02T08:00:00.000Z'},
+  {workspace_id:WS2,source:'gd',item_id:'T9',parent_id:'GM',name:'9.json',is_folder:false,size_bytes:900,trashed:false,seen_at:'2026-11-02T08:00:00.000Z'});
+ w.tick(FRESH_MS+1);
+ const c=f=>({fileId:f.id,file:f});
+ w.gd.changes=[c(jf('T9','GM','9.json','901')),c(dir('GN','GH','2026-12')),c(jf('T10','GN','10.json')),c({...jf('T11','GM','11.json'),trashed:true}),c(jf('U2','ROOTG','12.json'))];
+ const r=await j(await w.post({action:'sync',source:'gd'}));
+ assert.equal(r.body.gd.done,true);
+ assert.deepEqual(w.db.items.filter(x=>x.workspace_id===WS).map(x=>x.item_id).sort(),['GH','GM','GN','U1','U2']);
+ assert.ok(w.db.items.some(x=>x.workspace_id===WS2&&x.item_id==='T9'),'다른 작업공간 줄은 그대로');
+ assert.deepEqual(r.body.changed.map(x=>x.item_id).sort(),['GN','U2']);assert.deepEqual(r.body.removed,[{source:'gd',id:'T9'}]);
+ assert.equal(w.db.sync.find(x=>x.source==='gd').cursor,'101');
+ noDriveWrite(w);
+});
+
+test('pieces: opening the month folder reports how many, adds no rows; trashing the folder never lists them as missing',async()=>{
+ const w=world();
+ w.gd.pages=[[dir('GH','ROOTG','messages'),dir('GM','GH','2026-11')]];
+ await w.post({action:'sync',source:'gd'});
+ w.gd.children=[jf('T1','GM','1.json'),jf('T2','GM','2.json'),jf('U1','GM','room.json')];
+ const r=await j(await w.post({action:'folder',source:'gd',id:'GM'}));
+ assert.deepEqual([r.body.found,r.body.added,r.body.pieces],[1,1,2]);
+ assert.deepEqual(gdIds(w),['GH','GM','U1']);
+ noDriveWrite(w);
+});
+
+test('pieces: rename, move and untrash into the month folder answer as removed from the list, not as an error',async()=>{
+ const w=world();
+ w.gd.pages=[[dir('GH','ROOTG','messages'),dir('GM','GH','2026-11'),jf('A','GM','a.json'),jf('B','ROOTG','5.json')]];
+ await w.post({action:'sync',source:'gd'});
+ const n=await j(await w.post({action:'rename',source:'gd',id:'A',name:'4.json',confirm:true}));
+ assert.equal(n.status,200);assert.deepEqual([n.body.changed,n.body.removed],[[],[{source:'gd',id:'A'}]]);
+ const m=await j(await w.post({action:'move',source:'gd',ids:['B'],to:'GM',confirm:true}));
+ assert.deepEqual([m.body.changed,m.body.removed,m.body.failed],[[],[{source:'gd',id:'B'}],[]]);
+ w.gd.trash=[{...jf('C','GM','6.json'),trashed:true}];
+ const u=await j(await w.post({action:'untrash',source:'gd',ids:['C'],confirm:true}));
+ assert.deepEqual([u.body.changed,u.body.failed],[[],[]]);
+ assert.deepEqual(gdIds(w),['GH','GM']);
+ assert.ok(!w.writes.some(x=>x.method==='DELETE'||x.body?.trashed===true),'드라이브에서 지우거나 휴지통에 넣지 않음');
 });

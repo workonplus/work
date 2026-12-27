@@ -28,12 +28,12 @@ test("화면 글자 '주간 정리' → '주간 보고': 남은 자리가 늘지
 test('[조직·사업] 큰 탭·주간 제목·사업 보고 아래 버튼·한글 파일 안내가 주간 보고', () => {
   const journal = readFileSync('app/journal.js', 'utf8');
   // NAV-조직사업합침(2026-11-28): 홈 [하루|주간 보고] 전환 대신 [조직·사업] 큰 탭 [주간 보고](모든 사람 같은 이름, 고친 이름은 이어짐).
-  assert.match(readFileSync('app/menu-model.mjs', 'utf8'), /sub\('weekly', '주간 보고', null, null, 'tab'\)/); // NAV-조직사업하위줄: 큰 탭 목록 원본은 메뉴 하위 줄
+  assert.match(readFileSync('app/menu-model.mjs', 'utf8'), /sub\('weekly', '주간 보고', WEEKLY_FEATURE, null, 'tab'\)/); // NAV-조직사업하위줄: 큰 탭 목록 원본은 메뉴 하위 줄
   assert.match(journal, /`\$\{word\('주간 보고'\)\} · \$\{longDay\(list\[0\]\)\}/);
   assert.match(readFileSync('app/weekly-summary-table.js', 'utf8'), /data-bw-journal>주간 보고에서 보기 ›/);
   const hwpx = readFileSync('app/journal-hwpx.js', 'utf8');
   assert.match(hwpx, /\[주간 보고\]의 \$\{titles\(\)\.calendar\}에서/); // ⑤-3b: 절 이름은 '내 양식' 제목
-  assert.match(hwpx, /act\('⤓', '내려받기', 'hwpxDraftGet', word\('주간 보고 초안 한글 파일 내려받기'\)\)/); // WEEKLY-아래칸파일만 아래 칸 초안 줄 [⤓ 받기](22:41 확정 시안)
+  assert.match(hwpx, /act\('⤓', MENU_WORDS\.download, 'hwpxDraftGet', word\('주간 보고 초안 한글 파일 다운로드'\)\)/); // WEEKLY-아래칸파일만 아래 칸 초안 줄 [⤓ 받기](22:41 확정 시안)
   assert.match(hwpx, /fileRow\('draft', 'doc', word\('주간 보고 초안'\)/); // 초안 줄 이름
   assert.equal(countFile('a.js', "x = '주간 정리';").length, 0, '기존 용어 검사기와는 따로 센다');
 });

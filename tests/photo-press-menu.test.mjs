@@ -159,7 +159,7 @@ test('공유(브라우저): 효력을 알 수 없는 브라우저는 일단 shar
 
 // ---- 연결·이름 ----
 test('메뉴 목록: 꾹 누르기 메뉴는 PC 공유 메뉴와 같은 항목([사진 복사]·[일기에 넣기]·[업데이트로 보내기]·[다운로드]·[다른 앱으로 공유…])', () => {
-  assert.deepEqual(shareRows({native: true, diary: true}), PHOTO_MENUS.viewerShare);
+  assert.deepEqual(shareRows({native: true, diary: true, plant: true}), PHOTO_MENUS.viewerShare);
   const strip = read('app/photo-strip.js'), view = read('app/photo-view.js');
   assert.match(strip, /attachPhotoLongPress\(box/);
   assert.match(strip, /shareCurrent\(pointAnchor\(box, x, y\), \{menu:true\}\)/);

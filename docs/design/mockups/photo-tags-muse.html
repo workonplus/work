@@ -114,7 +114,7 @@ main{max-width:720px;margin:0 auto;padding:8px 12px 80px}
 const $ = s => document.querySelector(s);
 const toast = t => { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => el.classList.remove('on'), 1800); };
 let alt = 'ga';
-const AREAS = [['diary','하루 기록'],['calls','통화'],['recordings','녹음'],['basket','자료실'],['family','가족 방'],['telegram','텔레그램']];
+const AREAS = [['diary','일기'],['calls','통화'],['recordings','녹음'],['basket','자료실'],['family','가족 방'],['telegram','텔레그램']];
 const mk = (name, kind, outside) => ({name, kind, outside, on: false, write: false, photo: kind === 'photo', open: true,
   areas: Object.fromEntries(AREAS.map(([k]) => [k, true])), cut: ''});
 let conns = [];

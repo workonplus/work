@@ -10,8 +10,13 @@ export const PHOTO_SIZES = { small: 480, large: 1600 } as const;
 const MAX_IMAGE = 8 * 1024 * 1024;
 // Fresh uploads may not have a Drive thumbnail yet; a small original is sent as is.
 const MAX_ORIGINAL = 5 * 1024 * 1024;
+// 원본을 그대로 흘려보내는 길(original)의 한도.
+const MAX_EXACT = 20 * 1024 * 1024;
 // 구글 열쇠 수명(약 1시간)보다 훨씬 짧게.
 const TOKEN_KEEP_MS = 5 * 60 * 1000;
+// 영상 원본은 통째로 흘려보낸다(올리기 한도 100MB). 시간 한도는 몸통까지 덮으므로 길게 둔다.
+const MEDIA_MS = 5 * 60 * 1000;
+export const PHOTO_VIDEO = /^video\/[a-z0-9.+-]+$/;
 export const PHOTO_IMAGE = /^image\/(jpeg|png|webp|gif)$/;
 export const isUuid = (v: unknown): v is string =>
   typeof v === "string" &&
@@ -83,11 +88,11 @@ export function createDrivePhoto(
     entry.token.catch(() => { if (tokens.get(workspaceId) === entry) tokens.delete(workspaceId); });
     return entry.token;
   }
-  async function get(url: string, token: string) {
+  async function get(url: string, token: string, ms = 30000) {
     return await request(url, {
       headers: { Authorization: `Bearer ${token}` },
       redirect: "error",
-      signal: AbortSignal.timeout(30000),
+      signal: AbortSignal.timeout(ms),
     });
   }
   async function image(response: Response) {
@@ -102,19 +107,8 @@ export function createDrivePhoto(
     }
     return { type, bytes };
   }
-  // fileId and the recorded mime type must already come from a row the caller's
-  // JWT may read; a non-image row is refused before any Drive call.
-  return async (
-    fileId: string,
-    recordedMime: unknown,
-    size: keyof typeof PHOTO_SIZES,
-    workspaceId: string,
-    // true: 배경이 투명한 그림(옷장 시트 그림). 줄인 그림을 PNG로 달라고 하고, 그래도 투명이 사라졌으면 원본을 그대로 준다.
-    keepAlpha = false,
-  ) => {
-    if (!PHOTO_IMAGE.test(String(recordedMime || "").toLowerCase())) {
-      throw new PhotoError(415, "photo_not_image");
-    }
+  // 그 작업공간의 드라이브에서 파일 하나를 확인한다: 있고, 내 것이고, 휴지통이 아니고, 받을 종류여야 한다.
+  async function ownedFile(fileId: string, workspaceId: string, kind: (mime: unknown) => boolean, more = "") {
     let token = "";
     try {
       token = await driveToken(workspaceId);
@@ -125,7 +119,7 @@ export function createDrivePhoto(
     try {
       const url = `${DRIVE}/${
         encodeURIComponent(fileId)
-      }?fields=id,mimeType,ownedByMe,trashed,size,thumbnailLink`;
+      }?fields=id,mimeType,ownedByMe,trashed,size,thumbnailLink${more}`;
       let r = await get(url, token);
       if (r.status === 401) {
         tokens.delete(workspaceId);
@@ -140,15 +134,35 @@ export function createDrivePhoto(
     }
     if (
       !meta || meta.id !== fileId || meta.ownedByMe !== true ||
-      meta.trashed !== false || !PHOTO_IMAGE.test(String(meta.mimeType || ""))
+      meta.trashed !== false || !kind(meta.mimeType)
     ) throw new PhotoError(404, "photo_not_found");
+    return { token, meta };
+  }
+  // fileId and the recorded mime type must already come from a row the caller's
+  // JWT may read; a non-image row is refused before any Drive call.
+  const photo = async (
+    fileId: string,
+    recordedMime: unknown,
+    size: keyof typeof PHOTO_SIZES,
+    workspaceId: string,
+    // true: 배경이 투명한 그림(옷장 시트 그림). 줄인 그림을 PNG로 달라고 하고, 그래도 투명이 사라졌으면 원본을 그대로 준다.
+    keepAlpha = false,
+    // true: 영상도 첫 장면 그림(Drive가 만든 썸네일)을 준다. 아직 못 만들었으면 502 — 원본을 그림 대신 주지 않는다.
+    video = false,
+  ) => {
+    const kind = (mime: unknown) => {
+      const type = String(mime || "").toLowerCase();
+      return PHOTO_IMAGE.test(type) || (video && PHOTO_VIDEO.test(type));
+    };
+    if (!kind(recordedMime)) throw new PhotoError(415, "photo_not_image");
+    const { token, meta } = await ownedFile(fileId, workspaceId, kind);
     let out;
     try {
       const link = typeof meta.thumbnailLink === "string"
         ? new URL(meta.thumbnailLink)
         : null;
       const original = () => get(`${DRIVE}/${encodeURIComponent(fileId)}?alt=media`, token);
-      const small = Number(meta.size) > 0 && Number(meta.size) <= MAX_ORIGINAL;
+      const small = !PHOTO_VIDEO.test(String(meta.mimeType)) && Number(meta.size) > 0 && Number(meta.size) <= MAX_ORIGINAL;
       if (
         link && link.protocol === "https:" &&
         link.hostname.endsWith(".googleusercontent.com")
@@ -179,4 +193,43 @@ export function createDrivePhoto(
       },
     });
   };
+  // 영상 원본(재생용). 기록된 종류와 드라이브의 종류가 모두 영상일 때만, 바이트를 쌓지 않고 그대로 흘려보낸다.
+  const media = async (fileId: string, recordedMime: unknown, workspaceId: string) => {
+    const kind = (mime: unknown) => PHOTO_VIDEO.test(String(mime || "").toLowerCase());
+    if (!kind(recordedMime)) throw new PhotoError(415, "media_not_video");
+    const { token, meta } = await ownedFile(fileId, workspaceId, kind);
+    let r;
+    try {
+      r = await get(`${DRIVE}/${encodeURIComponent(fileId)}?alt=media`, token, MEDIA_MS);
+    } catch {
+      throw new PhotoError(502, "media_unavailable");
+    }
+    if (!r.ok || !r.body) throw new PhotoError(502, "media_unavailable");
+    const length = r.headers.get("content-length");
+    return new Response(r.body, {
+      status: 200,
+      headers: {
+        ...photoCors,
+        "Content-Type": String(meta.mimeType).toLowerCase(),
+        ...(length ? { "Content-Length": length } : {}),
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  };
+  // 원본 그림 그대로(줄인 그림은 구글이 나중에 새로 만들어 방금 바뀐 파일이면 옛 그림일 수 있다 — 내용이 확실해야 하는 곳만 쓴다).
+  // 쌓지 않고 흘려보낸다. md5 = 이 요청에서 읽은 파일 내용의 지문. 너무 크면 null(부르는 쪽이 줄인 그림으로).
+  const original = async (fileId: string, workspaceId: string, max = MAX_EXACT) => {
+    const { token, meta } = await ownedFile(fileId, workspaceId, (mime) => PHOTO_IMAGE.test(String(mime || "").toLowerCase()), ",md5Checksum");
+    if (!(Number(meta.size) > 0 && Number(meta.size) <= max)) return null;
+    let r;
+    try {
+      r = await get(`${DRIVE}/${encodeURIComponent(fileId)}?alt=media`, token, 60000);
+    } catch {
+      throw new PhotoError(502, "photo_unavailable");
+    }
+    if (!r.ok || !r.body) throw new PhotoError(502, "photo_unavailable");
+    return { body: r.body, type: String(meta.mimeType).toLowerCase(), md5: String(meta.md5Checksum || "").toLowerCase() };
+  };
+  return Object.assign(photo, { media, original });
 }

@@ -26,6 +26,8 @@ const SERVICES = Object.freeze({
 const WEB2_HOST = 'bokdoong.com';
 const WEB2_ORIGIN = `https://${WEB2_HOST}`;
 const WEB2_PREFIX = '/work/app/';
+// OPS-기능갈래미리보기: 기능 갈래 미리보기가 구워지는 자리(scripts/build-previews.mjs PREVIEW_DIR).
+const PREVIEW_PREFIX = '/work/app/preview/';
 
 // (Since DOMAIN-workonplus PR-B, nojoplus.com / and /work/app/** answer the moved notice below instead; the rest stays.)
 // DOMAIN-nojoplus 1단계 (docs/design/domain-nojoplus.md): nojoplus.com is a second Web2 host that answers exactly like
@@ -774,6 +776,10 @@ export default {
     // SEC-보안헤더: bokdoong.com의 Web2 응답(화면·파일·오류 모두)에 끼워 넣기 금지·형식 추측 금지를 붙인다.
     if (web2Path(host, incoming.pathname)) {
       for (const [name, value] of WEB2_SECURITY_HEADERS) responseHeaders.set(name, value);
+    }
+    // OPS-기능갈래미리보기: 기능 갈래 미리보기(/work/app/preview/**)는 화면·파일 모두 검색 제외(HTML 안 noindex와 같은 뜻, 파일까지).
+    if (web2Path(host, incoming.pathname) && incoming.pathname.startsWith(PREVIEW_PREFIX)) {
+      responseHeaders.set('X-Robots-Tag', 'noindex, nofollow');
     }
     // SEC-Web2CSP: Web2 첫 화면·로그인 화면에만 보고 전용 CSP(정책 전체)와 Referrer-Policy. 304에도 붙여 저장된 헤더를 갱신한다.
     // OPS1(#3646) 2단계 첫 판: 같은 두 화면의 막는 CSP는 스크립트 쪽 정책(frame-ancestors 포함)으로 바꾼다(위 frame-ancestors 한 줄을 대신함).

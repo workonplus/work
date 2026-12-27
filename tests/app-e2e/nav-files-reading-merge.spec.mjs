@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { asUser } from './helpers/session-login.mjs'; // 시험 도구가 full_app(돌아보기 = 읽을 거리 고르기 넷째 칸, P11)을 더하지 않는 진짜 새 계정
 import { openHome } from './helpers/home-entry.mjs';
 import { clickView, openReadPlace } from './helpers/shell-navigation.mjs';
 import { NOTE_CELLS, NOTE_CELLS_NO_FEED } from './helpers/note-view.mjs';
@@ -7,12 +8,12 @@ import { NOTE_CELLS, NOTE_CELLS_NO_FEED } from './helpers/note-view.mjs';
 // - 메뉴 [파일] 한 칸, 그 아래 하위 줄 [드라이브][업무 자료](옛 자료실 — V93-FT1 보강: 하위 이름 '파일' → '드라이브'). 메뉴 [읽기] 한 칸, 그 아래 [읽을 거리][추천][저장한 글][아스날].
 // - MENU125(2026-12-17 사용자 결정, 요청 4688번 "읽기는 노트 안으로" · "목표는 7개 유지"): [읽기] 칸은 없어지고 그 줄들이 [노트] 칸 아래로, [사진] 칸은 [파일] 셋째 하위 줄로 들어갔다.
 //   화면·주소는 그대로다. 칸 [노트]를 누르면 노트 화면이고, 읽기 화면에 있으면 [노트] 칸이 켜진다.
-// - PC는 왼쪽 메뉴 칸 아래 하위 줄(일정 아래 달력·할 일·하루 기록과 같은 부품), 폰은 그 화면 맨 위 하위 탭 줄(공용 보기 바꾸기).
+// - PC는 왼쪽 메뉴 칸 아래 하위 줄(일정 아래 달력·할 일·일기와 같은 부품), 폰은 그 화면 맨 위 하위 탭 줄(공용 보기 바꾸기).
 // - 통화·텔레그램 소식은 메뉴 칸이 아니라 내 프로필 화면 안 줄(NAV-프로필안수집). 운영자 기능(읽을 거리·아스날·통화·텔레그램)은 서버 기능 목록에 있을 때만 줄이 있다.
 // - 화면 내용·주소는 그대로이고 들어가는 길과 이름만 바뀌었다. 옛 주소·저장된 메뉴 구성(옛 칸)은 새 자리로 이어진다. 가짜 서버·합성 자료만 쓴다(openHome).
 
 const SHEET = '#mobileMenu .mobile-menu-panel nav[aria-label="더 보기"]';
-const PANEL = { photos: '#photosView', files: '#filesView', library: '#libraryView', outside: '#outsideView', reading: '#readingView', arsenal: '#arsenalView', calls: '#callsView', telegram: '#telegramView' };
+const PANEL = { photos: '#photosView', files: '#filesView', library: '#libraryView', outside: '#outsideView', recs: '#recsView', reading: '#readingView', arsenal: '#arsenalView', calls: '#callsView', telegram: '#telegramView' };
 const GONE = ['읽기', '사진', '자료실', '저장한 글', '읽을 거리', '아스날', '통화', '텔레그램 소식'];
 const view = page => page.evaluate(() => window.KPTURouter?.current);
 const texts = async loc => (await loc.allTextContents()).map(t => t.trim());
@@ -102,7 +103,7 @@ for (const width of [412, 690, 1280]) test(`${width}: 메뉴 [파일](하위 업
   for (const next of ['reading', 'arsenal']) {
     if (width > 760) { // RLN1: 저장한 글은 왼쪽 줄, 아스날은 '읽을 거리' 줄 → 제목 고르기
       if (next === 'reading') await page.locator('#appView > .app-nav [data-nav-sub="note"] [data-read-bar-item="saved"]').click();
-      else { await page.locator('#appView > .app-nav [data-nav-sub="note"] [data-read-bar-item="feed"]').click(); await expectView(page, 'outside'); await openReadPlace(page, next); }
+      else { await page.locator('#appView > .app-nav [data-nav-sub="note"] [data-read-bar-item="feed"]').click(); await expectView(page, 'recs'); await openReadPlace(page, next); }
     }
     else {
       // RTB2(2026-12-10 사용자 결정, 요청 3992): 폰 [읽기]는 맨 위 하위 탭 줄 대신 아래 막대 + 제목 '읽을 거리 ▾' 고르기(read-bottom-bar.spec.mjs가 자세히 지킨다).
@@ -114,7 +115,7 @@ for (const width of [412, 690, 1280]) test(`${width}: 메뉴 [파일](하위 업
     if (width > 760) await expect(pcHead(page, 'note')).toHaveClass(/active/);
   }
   // 뒤로가기 = 이전 화면. RTB2: 폰은 저장한 글 → 아래 막대 [읽을 거리](읽을 거리 한 걸음) → 제목 고르기 [아스날]이라 한 걸음이 더 있다.
-  await page.goBack(); await expectView(page, 'outside'); // RLN1: PC도 왼쪽 '읽을 거리' 줄 → 제목 고르기 [아스날]이라 한 걸음이 더 있다
+  await page.goBack(); await expectView(page, 'recs'); // P10: 읽을 거리 줄 = 추천. RLN1: PC도 왼쪽 '읽을 거리' 줄 → 제목 고르기 [아스날]이라 한 걸음이 더 있다
   await page.goBack();
   await expectView(page, 'reading');
   await page.goBack();
@@ -127,13 +128,13 @@ for (const width of [412, 690, 1280]) test(`${width}: 메뉴 [파일](하위 업
 
 for (const width of [412, 1280]) test(`${width}: 운영자 기능이 없는 계정 — [노트] 아래 읽기 줄은 저장한 글·밑줄·메모만, 내 프로필에 통화·텔레그램 없음`, async ({ page }) => {
   await page.setViewportSize({ width, height: width > 760 ? 900 : 860 });
-  await openHome(page, { menuLayout: null, features: [] });
+  asUser(page); await openHome(page, { menuLayout: null, features: [] });
   const names = await menuNames(page, width);
   expect(names.filter(t => t === '노트')).toHaveLength(1);
   for (const gone of GONE) expect(names).not.toContain(gone);
   if (width > 760) {
     await expect(pcSubs(page, 'note')).toHaveText(NOTE_CELLS_NO_FEED); // RLN1: 아래 막대와 같은 줄, 읽을 거리 줄만 빠짐
-    await expect(pcSubs(page, 'files')).toHaveText(['업무 자료', '드라이브', '사진']);
+    await expect(pcSubs(page, 'files')).toHaveText(['업무 자료']); // 이슈 5071번: 드라이브·사진은 전체 기능만
   }
   await clickView(page, 'reading');
   await expectView(page, 'reading');
@@ -208,10 +209,11 @@ for (const features of [[], ['arsenal', 'calls', 'files', 'outside', 'telegram']
     };
     new MutationObserver(note).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'data-view'] });
   });
+  if (!features.length) asUser(page);
   await openHome(page, { menuLayout: null, features });
   await expect(page.locator('#appView')).toHaveClass(/kptu-ui-ready/);
   await page.waitForTimeout(800);
   const seen = await page.evaluate(() => [...new Set(window.__menuSeen)]);
   expect(seen).toHaveLength(1);
-  expect(seen[0]).toBe(features.length ? '6:6:note:' : '6:5:note:'); // NAV-파일안브리핑: 브리핑 룸 칸 없음 · NAV-잊지말기홈맨아래: 잊지 말기 칸 없음(메뉴 칸 6 — MENU125) · MENU-폰막대: [메뉴] 창 메뉴 줄 없음
+  expect(seen[0]).toBe(features.length ? '5:6:note:' : '5:5:note:'); // OPS-생활주간운영자만(요청 4882번): 두 경우 모두 생활 키가 없어 [생활] 칸이 처음부터 없다(메뉴 칸 5) // NAV-파일안브리핑: 브리핑 룸 칸 없음 · NAV-잊지말기홈맨아래: 잊지 말기 칸 없음(메뉴 칸 6 — MENU125) · MENU-폰막대: [메뉴] 창 메뉴 줄 없음
 });

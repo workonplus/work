@@ -13,18 +13,11 @@ import {readLibraryFolders} from './library-folder-data.js';
 import {MENU_WORDS} from './menu-words.mjs';
 import {menuItemsHtml} from './file-actions.js';
 import {word} from './brand/brand.mjs';
+import {readPages} from './page-reads.mjs';
 
 const enc = encodeURIComponent;
 const PAGE = 1000;
-async function pages(api, path) {
-  const out = [];
-  for (let off = 0; ; off += PAGE) {
-    const got = await api(`${path}&limit=${PAGE}&offset=${off}`);
-    if (!Array.isArray(got)) throw new Error('읽지 못했어요.');
-    out.push(...got);
-    if (got.length < PAGE) return out;
-  }
-}
+const pages = (api, path) => readPages(off => api(`${path}&limit=${PAGE}&offset=${off}`), {size: PAGE});
 
 // 조직 또는 사업영역(들)의 업무 노트 줄. 반환: [{id, note:true, title, updated_at, ..., linkId(조직 확정 연결 줄 id, 없으면 null)}](고친 날 최신 먼저).
 export async function readPlaceWorkNotes(api, workspace, {organizationId = null, projectIds = []} = {}) {
@@ -90,17 +83,17 @@ export function bindPlaceNotes(root, {rt = globalThis.window?.KPTURuntime, refre
   root.dataset.wnBound = '1';
   root.addEventListener('keydown', e => {
     if ((e.key !== 'Enter' && e.key !== ' ') || !e.target.matches?.('[data-wn-open]') || !root.contains(e.target)) return;
-    e.preventDefault(); void openWorkNote(e.target.dataset.wnOpen, {rt, onMissing: refresh, onClose: ({saved} = {}) => { if (saved) void refresh(); }});
+    e.preventDefault(); void openWorkNote(e.target.dataset.wnOpen, {rt, onMissing: refresh, onSavedLate: refresh, onClose: ({saved} = {}) => { if (saved) void refresh(); }});
   });
   root.addEventListener('click', async e => {
     const open = e.target.closest?.('[data-wn-open]');
-    if (open && root.contains(open)) { e.preventDefault(); void openWorkNote(open.dataset.wnOpen, {rt, onMissing: refresh, onClose: ({saved} = {}) => { if (saved) void refresh(); }}); return; }
+    if (open && root.contains(open)) { e.preventDefault(); void openWorkNote(open.dataset.wnOpen, {rt, onMissing: refresh, onSavedLate: refresh, onClose: ({saved} = {}) => { if (saved) void refresh(); }}); return; }
     const b = e.target.closest?.('[data-wn-act]');
     if (!b || !root.contains(b)) return;
     e.preventDefault();
     const id = b.dataset.wnId, act = b.dataset.wnAct, menu = b.closest('details');
     if (menu) menu.open = false;
-    if (act === 'open') void openWorkNote(id, {rt, onMissing: refresh, onClose: ({saved} = {}) => { if (saved) void refresh(); }});
+    if (act === 'open') void openWorkNote(id, {rt, onMissing: refresh, onSavedLate: refresh, onClose: ({saved} = {}) => { if (saved) void refresh(); }});
     else if (act === 'view') void viewWorkNote(id, rt);
     else if (act === 'delete') { if (await trashWorkNote(id, rt)) void refresh(); }
     else if (act === 'unlink') {

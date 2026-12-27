@@ -22,9 +22,8 @@ test('S71-01 scope request goes through the shared helper; no scope literal, no 
   assert.match(source,/const fullDrive = clientKind === 'full' && grantsFullDrive\(tokens\.scope\);/);
 });
 
-test('callback keeps saving the connection and only flags the photo source when the operator misses full drive',()=>{
-  assert.match(source,/return Response\.redirect\(driveRedirect\('connected', undefined, isOperator && !fullDrive \? 'scope_missing' : undefined, state\), 302\);/);
-  assert.match(source,/if \(photos\) u\.searchParams\.set\('photos', photos\);/);
+test('finish keeps saving the connection and only flags the photo source when the operator misses full drive',()=>{
+  assert.match(source,/return isOperator && !fullDrive \? \{ photos: 'scope_missing' \} : \{\};/);
   // 기존 확인(about·폴더 접근)과 토큰 저장 순서는 그대로. 창구 기록은 연결 저장 뒤, id=1 갱신 앞.
   const about=source.indexOf("drive/v3/about?fields=user(emailAddress)"),client=source.indexOf("await saveConnectionClient(workspaceId, clientKind, now);"),save=source.indexOf("servicePatch('public_policy_drive_config?id=eq.1'");
   assert.ok(about>0&&client>about&&save>client);
@@ -37,9 +36,9 @@ test('MULTI ②-2: Drive 연결은 부른 사람의 owner 작업공간에 저장
   // 고정 작업공간 이름으로 찾지 않는다.
   assert.doesNotMatch(source,/slug=eq\./);
   assert.doesNotMatch(source,/assertDriveAdmin/);
-  // 시작: 로그인 → 본인 owner 작업공간(정확히 1개). 콜백: state에 저장된 user_id로 다시 확인(화면 값 없음).
+  // 시작: 로그인 → 본인 owner 작업공간(정확히 1개). 마무리: 부른 사람(= state를 시작한 사람)으로 다시 확인(화면 값 없음).
   assert.match(source,/await ownWorkspace\(user\.id\);/);
-  assert.match(source,/const workspaceId = await callerOwnerWorkspace\(\{ rest: serviceGet \}, row\.user_id\)/);
+  assert.match(source,/const workspaceId = await callerOwnerWorkspace\(\{ rest: serviceGet \}, userId\)/);
   // 작업공간별 표에 그 작업공간 행만 쓴다.
   assert.match(source,/servicePatch\(`app_drive_connections\?workspace_id=eq\.\$\{encodeURIComponent\(workspaceId\)\}`/);
   assert.match(source,/servicePost\('app_drive_connections', \{\n\s+workspace_id: workspaceId,/);

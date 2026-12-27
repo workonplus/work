@@ -19,7 +19,7 @@ jobs:
   deploy:
     name: Deploy and verify bokdoong-router
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     env:
       # 현황판(/cc-board)이 GitHub 공개 자료를 읽을 때 쓰는 읽기 전용 토큰이 저장소 비밀값에 있는지(값은 쓰지 않음).
       HAS_CC_BOARD_READ_TOKEN: ${{ secrets.CC_BOARD_READ_TOKEN != '' }}
@@ -27,6 +27,13 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        id: checkout
+        timeout-minutes: 3
+        continue-on-error: true
+      - name: Checkout again (first try hung or failed)
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        timeout-minutes: 3
 
       - name: Run router regression tests
         run: node --test tests/domain/bokdoong-router.test.mjs tests/domain/orgmove-pages-origin.test.mjs tests/web2-csp.test.mjs tests/domain/cc-board.test.mjs

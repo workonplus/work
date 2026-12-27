@@ -48,6 +48,8 @@
 #readingView .rd-edit{flex-direction:column;align-items:stretch;gap:4px;margin:2px 0 6px}
 #readingView .rd-edit-f{display:flex;align-items:center;gap:6px;min-width:0;font-size:var(--ds-text-meta);color:var(--kptu-muted)}
 #readingView .rd-edit-f > span{flex:none;width:3em}
+#readingView .rd-edit-body{align-items:flex-start}
+#readingView textarea.rd-url{height:auto;min-height:calc(var(--ds-compact-height,32px) * 4);padding:6px 8px;resize:vertical;font:inherit}
 #readingView .rd-edit-end{display:flex;justify-content:flex-end;align-items:center;gap:4px}
 #readingView .rd-edit-end .rd-faint{margin-right:auto}
 /* S70-83 READ-저장한글폴더: 왼쪽 목록 위 폴더 상자 — 상자·줄 모양은 공용 folder-tree.css(.ft-*) 그대로, 여기는 목록과의 간격만. */

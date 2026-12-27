@@ -66,10 +66,7 @@ async function arsenalData(page){
   await page.route('**/arsenal/matches.js',route=>route.fulfill({status:200,contentType:'application/javascript',body:ARSENAL_FAKE}));
 }
 async function openDiary(page){
-  // 폰: [일정] 탭 → 위 [달력 | 할 일 | 하루 기록] 전환. PC: 왼쪽 메뉴 줄.
-  if((page.viewportSize()?.width||0)>760)return clickView(page,'diary');
-  await clickView(page,'calendar');
-  await page.locator('.schedule-switch [data-view="diary"]:visible').click();
+  await clickView(page,'diary'); // 폰: [생활] 칸 → 하위 줄. PC: 왼쪽 메뉴 줄.
 }
 const panel=sel=>page=>expect(page.locator(sel)).toBeVisible({timeout:20000});
 const go=view=>async page=>{await clickView(page,view)};

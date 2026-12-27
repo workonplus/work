@@ -72,19 +72,21 @@ import {planMarkOf,planMarkEl,planMarkSuffix} from './report-plan-mark.js';
     const list=document.querySelector('#calendarDayList'),title=document.querySelector('#calendarDayTitle');
     title.textContent=formatSeoulTime(date,{month:'long',day:'numeric',weekday:'long'});
     list.replaceChildren();
-    const known=knownDay(date);
+    // STAB136: 받은 줄(events)은 누른 화면이 지난번에 그린 값이다. 새 자료를 받고 다시 그리기를 기다리는 중이면(다음 프레임) 그 줄은 옛 값일 수 있어
+    // '안다'로 확정하지 않고 대답 전에 연 창처럼 둔다 — 곧 오는 그 그리기가 한 번 다시 채운다(refresh). 전에는 0줄을 '일정 없음'으로 확정해 비어 있었다.
+    const known=knownDay(date)&&!window.__KPTU_RENDER_CALENDAR__?.pending?.();
     list.append(...dayRows(events,known));
     // STAB-main간헐: 구글 일정이 그날을 아직 대답하지 않았을 때 연 창은 자료가 온 뒤 첫 그리기에서 한 번 다시 채운다(refresh).
     // 대답을 받은 뒤 연 창은 지금처럼 그대로 둔다(창 안 할 일 완료·되돌리기·고치기는 calendar-tasks.js가 줄을 직접 고친다).
     waiting=known?null:{seq,date,owner};current={seq,date,owner};
     // JOURNAL-일기: that day's diary first photo, small, on top of the list (opens [일기] on that day).
-    // SEC-기능PIN잠금 ②: 하루 기록을 잠갔고 아직 안 풀었으면(잠금 설정을 모르면 그것도) 그날 사진을 읽지도 그리지도 않는다.
+    // SEC-기능PIN잠금 ②: 일기를 잠갔고 아직 안 풀었으면(잠금 설정을 모르면 그것도) 그날 사진을 읽지도 그리지도 않는다.
     const diaryLock=window.KPTUFeatureLock;
-    if(!diaryLock||diaryLock.settings()&&!diaryLock.hides('diary'))Promise.all([import('./diary-data.js'),window.KPTUViewLoader?.prepare?.('diary')]).then(([diary])=>diary.diaryDayPreview(seoulDateKey(date))).then(preview=>{
+    if(!diaryLock||diaryLock.settings()&&!diaryLock.hides('diary'))Promise.all([import('./diary-day-preview.js'),window.KPTUViewLoader?.prepare?.('diary')]).then(([diary])=>diary.diaryDayPreview(seoulDateKey(date))).then(preview=>{
       if(!preview||seq!==openSeq||owner!==window.KPTURuntime?.session?.read?.()?.user?.id)return;
       const section=document.createElement('section');section.id='calendarDayDiary';section.append(preview);list.prepend(section);
     }).catch(()=>{});
-    // DAY-합치기(요청 4273): 그날 '오늘 한 일'은 위 하루 기록 미리보기 글 그대로다(따로 읽어 붙이던 칸은 없앴다).
+    // DAY-합치기(요청 4273): 그날 '오늘 한 일'은 위 일기 미리보기 글 그대로다(따로 읽어 붙이던 칸은 없앴다).
     reveal();
   }
   function apply(){return true}
@@ -143,9 +145,8 @@ import {planMarkOf,planMarkEl,planMarkSuffix} from './report-plan-mark.js';
     const preview=event.target.closest?.('#calendarDayList [data-diary-preview]');
     if(preview){
       const modal=document.querySelector('#calendarDayModal'),day=preview.dataset.diaryPreview;
-      import('./diary-data.js').then(diary=>{
-        diary.requestDiaryDay(day);
-        const show=()=>window.KPTURouter?.go?.('diary');
+      import('./source-open.js').then(source=>{
+        const show=()=>source.openDiaryDay(day);
         if(window.KPTUMobileModalHistory)window.KPTUMobileModalHistory.closeThen(modal,show);
         else{modal?.classList.add('hidden');modal?.setAttribute('aria-hidden','true');window.KPTUA11y?.dialog.deactivate?.(modal,{restoreFocus:false});show()}
       }).catch(()=>{});

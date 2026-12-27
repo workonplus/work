@@ -21,7 +21,9 @@ import java.security.SecureRandom
  * - (앱 → 웹) up:djob:{"id","mode","total","done","failed","left","state","reason","first","kept","got","size","dirs":[…]}
  * - up:hello 답(up:state)의 kinds에 "down", downs:[djob…]
  * 넘기는 것은 클라우드 id·이름·크기·받을 폰 폴더뿐이다. 로그인 정보·토큰은 웹↔앱 어느 쪽으로도 넘기지 않는다.
- * 서버 입구는 지금 것(cloud-files의 media·trash, 웹 화면이 쓰는 그대로). 서버·DB·Edge 변경 없음.
+ * 서버 입구는 지금 것(cloud-files의 media·media-url·trash, 웹 화면이 쓰는 그대로).
+ * 요청 #4954: 원드라이브 원본은 서버를 거치지 않는다 — 서버(media-url)는 권한을 보고 짧게 사는 주소만 주고, 조각은 그 주소에서 바로 받는다(로그인 머리글 없음).
+ *   주소는 앱 메모리에만 하나 두고(기록·다리 글·알림에 없음), 못 받으면 까닭을 알리고 멈춘다. 서버를 거치는 옛 길로 돌아가지 않는다. 구글 드라이브는 그런 주소가 없어 media 그대로.
  * 로그·다리 글·알림에 파일 이름·id·토큰·응답 원문을 싣지 않는다(다리 글은 개수·바이트·폴더 경로만 — 폴더 경로는 화면이 넘긴 것 그대로 돌려준다).
  */
 object BackDownRules {
@@ -76,11 +78,40 @@ object BackDownRules {
         return Job(mode, whole, items)
     }
 
-    // ── 서버 요청 모양(WidgetRules가 cloud-files에 이 두 모양만 보낸다) ──
+    // ── 서버 요청 모양(WidgetRules가 cloud-files에 이 세 모양만 보낸다) ──
 
     fun mediaBody(source: String, id: String): String {
         require(isId(source, id))
         return "{\"action\":\"media\",\"source\":" + ShellRules.jsonString(source) + ",\"id\":" + ShellRules.jsonString(id) + "}"
+    }
+
+    /** 원드라이브 원본을 직접 받을 주소 묻기(요청 #4954). 원드라이브만. */
+    fun directBody(id: String): String {
+        require(isId("od", id))
+        return "{\"action\":\"media-url\",\"source\":\"od\",\"id\":" + ShellRules.jsonString(id) + "}"
+    }
+
+    /** 직접 받는 주소는 Microsoft 파일 배달 주소일 때만 따라간다(서버 DIRECT_HOSTS·웹 directUrl과 같은 규칙). 로그인 머리글은 싣지 않는다. */
+    private val DIRECT_HOSTS = listOf(".sharepoint.com", ".1drv.com", ".livefilestore.com", ".microsoftpersonalcontent.com", ".svc.ms")
+
+    fun isDirectUrl(url: String?): Boolean {
+        if (url == null || url.length > 8000) return false
+        val u = try { java.net.URI(url) } catch (_: Exception) { return false }
+        if (u.scheme != "https" || u.rawUserInfo != null || u.port != -1) return false
+        val h = u.host?.lowercase() ?: return false
+        return DIRECT_HOSTS.any { h.endsWith(it) }
+    }
+
+    /** 직접 받을 주소 하나(메모리에만). until까지만 쓰고 다시 묻는다. */
+    class Direct(val id: String, val url: String, val until: Long)
+
+    /** media-url 답 → 주소. 모양이 다르면 null. 서버가 알린 수명보다 1분 일찍, 길어도 50분까지만 쓴다. */
+    fun direct(id: String, body: Any?, now: Long): Direct? {
+        val o = MiniJson.obj(body) ?: return null
+        val url = MiniJson.str(o["url"])
+        if (o["ok"] != true || !isDirectUrl(url)) return null
+        val live = (MiniJson.num(o["expires_in"]) ?: 0.0).coerceIn(0.0, 3000.0).toLong() - 60
+        return Direct(id, url!!, now + live.coerceAtLeast(0) * 1000)
     }
 
     fun trashBody(source: String, ids: List<String>): String {
@@ -89,13 +120,14 @@ object BackDownRules {
             ",\"ids\":[" + ids.joinToString(",") { ShellRules.jsonString(it) } + "]}"
     }
 
-    /** cloud-files에 보내도 되는 본문인지: media(읽기) 하나, 또는 trash(원본 휴지통, confirm) 하나. 그 밖의 action·칸은 거절. */
+    /** cloud-files에 보내도 되는 본문인지: media(읽기) 하나, media-url(원드라이브 주소 묻기) 하나, 또는 trash(원본 휴지통, confirm) 하나. 그 밖의 action·칸은 거절. */
     fun allowedBody(body: String?): Boolean {
         val o = try { MiniJson.obj(MiniJson.parse(body)) } catch (_: Exception) { null } ?: return false
         val source = MiniJson.str(o["source"])
         if (source !in SOURCES) return false
         return when (MiniJson.str(o["action"])) {
             "media" -> o.keys == setOf("action", "source", "id") && isId(source, MiniJson.str(o["id"]))
+            "media-url" -> o.keys == setOf("action", "source", "id") && source == "od" && isId("od", MiniJson.str(o["id"]))
             "trash" -> {
                 val ids = MiniJson.list(o["ids"]) ?: return false
                 o.keys == setOf("action", "confirm", "source", "ids") && o["confirm"] == true && ids.size in 1..TRASH_CHUNK &&
@@ -111,12 +143,13 @@ object BackDownRules {
         /** total = 서버가 알려 준 파일 전체 크기(Content-Range 끝, 모르면 null). */
         class Got(val bytes: ByteArray, val total: Long?) : Piece()
         object SignedOut : Piece()
-        data class Failed(val code: String, val retry: Boolean) : Piece()
+        /** whole = 계정 전체의 거절(403 feature_off 등): 남은 파일도 받지 않고 묶음을 거기서 끝낸다. */
+        data class Failed(val code: String, val retry: Boolean, val whole: Boolean = false) : Piece()
     }
 
     /** 서버 답 상태 → 실패 갈래(200·206이 아닌 것만). 429·5xx는 잠시 뒤 다시(서버 중계 cloud_unavailable 포함). */
-    fun pieceFailed(status: Int): Piece.Failed = when {
-        status == 403 -> Piece.Failed(FORBIDDEN, false)
+    fun pieceFailed(status: Int, refused: Boolean = false): Piece.Failed = when {
+        status == 403 -> Piece.Failed(FORBIDDEN, false, whole = refused)
         status == 404 || status == 410 -> Piece.Failed(GONE, false)
         status == 413 || status == 415 -> Piece.Failed(REFUSED, false)
         status == 429 || status in 500..599 || status == 408 -> Piece.Failed(SERVER, true)
@@ -130,13 +163,13 @@ object BackDownRules {
         /** gone = 휴지통으로 간 것(이미 없던 것 포함), kept = 못 보낸 것(원본 그대로). */
         data class Ok(val gone: Int, val kept: Int) : Trashed()
         object SignedOut : Trashed()
-        data class Failed(val code: String, val retry: Boolean) : Trashed()
+        data class Failed(val code: String, val retry: Boolean, val whole: Boolean = false) : Trashed()
     }
 
     /** trash 답 → 결과. 404(이미 색인에 없음 = 앞선 실행에서 이미 보냄)는 간 것으로 센다. */
     fun trashResult(status: Int, body: Any?, sent: Int): Trashed {
         if (status == 404) return Trashed.Ok(sent, 0)
-        if (status != 200) return pieceFailed(status).let { Trashed.Failed(it.code, it.retry) }
+        if (status != 200) return pieceFailed(status, BackUploadRules.accountRefused(status, body)).let { Trashed.Failed(it.code, it.retry, it.whole) }
         val map = MiniJson.obj(body)
         if (map?.get("ok") != true) return Trashed.Failed(UNKNOWN, false)
         val failed = MiniJson.list(map["failed"])?.size ?: 0
@@ -171,15 +204,25 @@ object BackDownRules {
         val job = store.job(batch) ?: return Run.Done(0, 0, 0, null, 0, "copy").also { store.drop(batch) }
         val total = job.items.size
         var left = store.left(batch)
+        // 서버가 계정 전체를 거절했나(403 feature_off 등): 남은 파일을 하나씩 물어보지 않고, 옮기기 원본 휴지통도 묻지 않는다.
+        var refused = false
         for (item in left) {
             if (stopped()) return Run.Stopped(INTERNAL, true, store.left(batch).size, total)
             when (val r = one(store, batch, root, item, stopped, after, scan, fetch)) {
                 null -> {}
-                is Piece.Failed -> if (r.retry) return Run.Stopped(r.code, true, store.left(batch).size, total) else store.finish(batch, item.index, r.code)
+                is Piece.Failed -> when {
+                    r.retry -> return Run.Stopped(r.code, true, store.left(batch).size, total)
+                    r.whole -> {
+                        refused = true
+                        store.left(batch).forEach { store.finish(batch, it.index, r.code) }
+                    }
+                    else -> store.finish(batch, item.index, r.code)
+                }
                 Piece.SignedOut -> return Run.Stopped(SIGNED_OUT, false, store.left(batch).size, total)
                 is Piece.Got -> {}
             }
             after()
+            if (refused) break
         }
         left = store.left(batch)
         if (left.isNotEmpty()) return Run.Stopped(INTERNAL, true, left.size, total)
@@ -190,15 +233,20 @@ object BackDownRules {
         var kept = store.kept(batch)
         if (job.mode == "move" && kept == null) {
             val landed = results.filter { it.error == null }.mapNotNull { r -> job.items.getOrNull(r.index) }
-            kept = if (job.whole && failed > 0) landed.size else {
+            kept = if ((job.whole && failed > 0) || refused) landed.size else {
                 var k = 0
                 for ((source, group) in landed.groupBy { it.source }) {
                     for (chunk in group.map { it.id }.chunked(TRASH_CHUNK)) {
                         if (stopped()) return Run.Stopped(INTERNAL, true, 0, total)
+                        // 앞 묶음에서 계정 전체가 거절됐으면 남은 묶음은 묻지 않고 원본을 그대로 둔다.
+                        if (refused) { k += chunk.size; continue }
                         when (val t = trash(source, chunk)) {
                             is Trashed.Ok -> k += t.kept
                             Trashed.SignedOut -> return Run.Stopped(SIGNED_OUT, false, 0, total)
-                            is Trashed.Failed -> if (t.retry) return Run.Stopped(t.code, true, 0, total) else k += chunk.size
+                            is Trashed.Failed -> when {
+                                t.retry -> return Run.Stopped(t.code, true, 0, total)
+                                else -> { k += chunk.size; if (t.whole) refused = true }
+                            }
                         }
                     }
                 }
@@ -363,6 +411,9 @@ object BackDownRules {
  * 안드로이드 API 없이 java.io만 써서 JVM 시험 대상이다.
  */
 class BackDownStore(private val root: File, private val now: () -> Long = System::currentTimeMillis) {
+    /** 목록(batches·pending)에 보일 묶음(기본 모두). 화면·이어 하기는 지금 로그인한 사람 것만(BackUpload.mine). */
+    var mine: (String) -> Boolean = { true }
+
     data class Result(val index: Int, val error: String?)
 
     private val random = SecureRandom()
@@ -472,7 +523,7 @@ class BackDownStore(private val root: File, private val now: () -> Long = System
 
     /** 목록을 다 쓴 묶음들(새 것부터). */
     fun batches(): List<String> =
-        root.listFiles().orEmpty().filter { it.isDirectory && QuickPhotoRules.isBatch(it.name) && File(it, JOB).isFile }
+        root.listFiles().orEmpty().filter { it.isDirectory && QuickPhotoRules.isBatch(it.name) && File(it, JOB).isFile && mine(it.name) }
             .sortedByDescending { createdAt(it.name) ?: 0L }.map { it.name }
 
     /** 아직 끝나지 않은 묶음(받을 것이 남았거나 옮기기 원본 정리가 남음). */

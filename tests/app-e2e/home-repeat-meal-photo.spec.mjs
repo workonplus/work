@@ -4,7 +4,7 @@ import { repeatServer, repeatTrack as T, repeatEntry as E, REPEAT_TODAY as TODAY
 import { ANDROID } from './helpers/phone-photos-fixture.mjs';
 // MEALPHOTO(요청 #4344, 설계 docs/design/repeat-tracks.md 18절):
 // A. 사진으로 만든 식사 기록에 그 사진을 남기고(작은 칸 → 누르면 공용 크게 보기). 폰 앱에서 고른 폰 사진은 다시 올리지 않고 폰 사진 번호만 가리킨다.
-//    폰 밖(PC 파일)은 기존 하루 기록 사진 길(basket-files)로 올리고 그 첨부를 가리킨다. 서버가 사진 가리키기를 거절해도 식사 기록은 남는다.
+//    폰 밖(PC 파일)은 기존 일기 사진 길(basket-files)로 올리고 그 첨부를 가리킨다. 서버가 사진 가리키기를 거절해도 식사 기록은 남는다.
 // B. 식사 습관 하루 목표(kcal·탄·단·지) → '오늘' 줄이 목표 대비(글 + 작은 막대, 넘김 표시). 목표가 없으면 지금 모양.
 // 가짜 서버(helpers/repeat-server.mjs)·가짜 AI·가짜 폰 사진첩·가짜 이름만. 시계 2026-10-06(화) 10:00 KST = 아침.
 const line = page => page.locator('#journalRoot [data-journal-repeat]');
@@ -45,12 +45,12 @@ async function boot(page, width, height, { tracks = [T('m', '식사', { shape: '
 }
 
 for (const [width, height] of [[412, 915], [1280, 900]]) {
-  test(`${width}: 폰 밖 — 사진으로 만든 식사 기록에 그 사진이 남는다(하루 기록 사진 길로 한 번 올림), 작은 칸을 누르면 크게 보기`, async ({ page }) => {
+  test(`${width}: 폰 밖 — 사진으로 만든 식사 기록에 그 사진이 남는다(일기 사진 길로 한 번 올림), 작은 칸을 누르면 크게 보기`, async ({ page }) => {
     const f = await boot(page, width, height);
     await chip(page, '식사').click();
     await meal(page).locator('[data-meal-file]').setInputFiles(photo);
     await expect(meal(page).locator('[data-meal-item]')).toHaveCount(0); // MEALPASTE(요청 #4483): 사진은 기록만(AI 계산·음식 줄 없음)
-    // 기록 줄 아래 사진 칸(처음 그릴 때부터) — 하루 기록 첨부를 가리킨다.
+    // 기록 줄 아래 사진 칸(처음 그릴 때부터) — 일기 첨부를 가리킨다.
     const pic = meal(page).locator('[data-meal-pic]');
     await expect(pic).toHaveCount(1);
     await expect(pic.locator('img')).toHaveAttribute('src', /^blob:/);
@@ -90,7 +90,7 @@ test.describe('폰 앱', () => {
     await expect(pic.locator('img')).toHaveAttribute('src', /^blob:/);
     await expect.poll(() => photoPatches(f.state).length).toBe(1);
     expect(photoPatches(f.state)[0].body).toEqual({ photo: [{ src: 'ph', id: '501' }] });
-    // 다시 올리지 않는다: 하루 기록 길(업로드·하루 기록 만들기) 없음.
+    // 다시 올리지 않는다: 일기 길(업로드·일기 만들기) 없음.
     expect(f.state.uploads).toBe(0);
     expect(f.state.diaries).toEqual([]);
     expect(f.phoneReads.some(r => r.startsWith('page?'))).toBe(true);
@@ -102,7 +102,7 @@ test.describe('폰 앱', () => {
     await expect(view).toHaveCount(0);
     expect(f.errors).toEqual([]);
   });
-  test('412: 폰 사진첩에 없는 사진(새로 찍음 등)은 폰 밖과 같은 하루 기록 길', async ({ page }) => {
+  test('412: 폰 사진첩에 없는 사진(새로 찍음 등)은 폰 밖과 같은 일기 길', async ({ page }) => {
     const f = await boot(page, 412, 915, { phone: { key: 'PhoneKeyForTest_0123456789', items: [] } });
     await chip(page, '식사').click();
     await meal(page).locator('[data-meal-file]').setInputFiles(photo);
@@ -280,9 +280,9 @@ for (const [width, height] of [[360, 800], [412, 915], [1280, 900]]) {
   });
 }
 
-// 요청 #4424: 숫자 칸·양 고르기 칸이 내용을 자르지 않고(PC 숫자 화살표 포함), 최근 음식 칩에 오늘 다른 끼니 것도 뜬다.
+// 요청 #4424: 숫자 칸·이름 칸이 내용을 자르지 않고(PC 숫자 화살표 포함), 최근 음식 칩에 오늘 다른 끼니 것도 뜬다.
 for (const [width, height] of [[360, 800], [412, 915], [1280, 900]]) {
-  test(`${width}: 식사 줄 — 탄·단·지·kcal 칸에 소수 한 자리·네 자리, 양 칸에 '작은 접시'가 잘리지 않고 한 줄에 들어간다`, async ({ page }) => {
+  test(`${width}: 식사 줄 — 탄·단·지·kcal 칸에 소수 한 자리·네 자리, 이름 칸에 옛 양 '작은 접시'까지 잘리지 않고 한 줄에 들어간다`, async ({ page }) => {
     const items = [{ name: '가상 볶음밥', amount: '작은 접시', kcal: 1234, carb_g: 7.5, protein_g: 12.5, fat_g: 99.9 }];
     await boot(page, width, height, { entries: [E('e1', 'm', TODAY, 'meal', { slot: 'lunch', items })] });
     await chip(page, '식사').click();
@@ -298,13 +298,8 @@ for (const [width, height] of [[360, 800], [412, 915], [1280, 900]]) {
       });
       expect(fit.room, `${k} 칸 안쪽 여유`).toBeGreaterThanOrEqual(0);
     }
-    const amt = await row.locator('[data-meal-k="amount"]').evaluate(el => {
-      const cs = getComputedStyle(el), probe = document.createElement('span');
-      probe.style.cssText = `position:absolute;visibility:hidden;white-space:pre;font:${cs.font}`; probe.textContent = el.options[el.selectedIndex].text; document.body.append(probe);
-      const text = probe.getBoundingClientRect().width; probe.remove();
-      return { room: el.getBoundingClientRect().width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 22 - text }; // 22 = 고르기 화살표 몫
-    });
-    expect(amt.room, '양 칸 안쪽 여유').toBeGreaterThanOrEqual(0);
+    const nm = await row.locator('[data-meal-k="name"]').evaluate(el => ({ value: el.value, room: el.clientWidth - el.scrollWidth }));
+    expect(nm).toEqual({ value: '가상 볶음밥 작은 접시', room: 0 });
     // 첫 줄 칸들이 줄 밖으로 밀려 나가지 않는다(누르는 범위용 ::after는 세지 않으려고 칸 자체의 오른쪽 끝만 본다).
     const l1 = await row.locator('.hrp-meal-l1').evaluate(el => { const box = el.getBoundingClientRect(); return Math.max(...[...el.children].map(c => c.getBoundingClientRect().right - box.right)); });
     expect(l1).toBeLessThanOrEqual(1);

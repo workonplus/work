@@ -49,6 +49,8 @@ test('key is owner/size/month/id on this site only; only small image bytes insid
   assert.equal(blob.size, 10); assert.equal(blob.type, 'image/jpeg');
   assert.equal(await s.get('u:w', 'A!1', 'small', '2026-09'), null);
   assert.equal(await s.count('u:w'), 1);
+  await s.put('u:w', 'A!2', 'small', '2026-10', img()); await s.put('u:w', 'C', 'small', '2026-08', img()); await s.put('other:w', 'Z', 'small', '2026-10', img());
+  assert.deepEqual([...await s.monthCounts('u:w', 'small')], [['2026-10', 2], ['2026-08', 1]], 'counts per month, own pictures only');
 });
 
 test('limits: other owners go, then the least recently used beyond the count; full prune also caps bytes', async () => {

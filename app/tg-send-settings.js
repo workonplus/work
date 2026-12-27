@@ -184,7 +184,7 @@ export function mountTgSendSettings(host, {rt = window.KPTURuntime, onSummary} =
       const jobs = await rt.api(`${SENDS}?select=id,created_at,text,status,recipient_count,files&or=(confirmed_at.not.is.null,drafted_at.is.null)&order=created_at.desc&limit=${RECENT}`, {singleFlight: false});
       const list = Array.isArray(jobs) ? jobs : [];
       const ids = list.map(j => j.id).filter(id => /^[0-9a-f-]{36}$/i.test(String(id)));
-      const items = ids.length ? await rt.api(`${ITEMS}?select=job_id,position,name,status,reason,reason_detail&job_id=in.(${ids.join(',')})`, {singleFlight: false}) : [];
+      const items = ids.length ? await rt.api(`${ITEMS}?select=job_id,position,name,status,reason,reason_detail,peer_kind&job_id=in.(${ids.join(',')})`, {singleFlight: false}) : [];
       sends = {jobs: list, items: Array.isArray(items) ? items : []};
     } catch { sendsFailed = true; }
     render();

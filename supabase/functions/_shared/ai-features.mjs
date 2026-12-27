@@ -46,6 +46,8 @@ export const AI_ASSIST_KIND_FEATURES = Object.freeze({
   review_report: 'journal',       // 돌아보기 보고서(한 주·한 달)
   home_day_picks: 'other',        // 홈 하루 채우기
   meal_photo: 'other',            // 꾸준히 식사 사진 → 음식 줄(HAB-식사음주)
+  wear_photo: 'other',            // 옷장 입은 옷 사진 → 내 옷 번호(요청 #5186)
+  wardrobe_style: 'other',        // 옷장 스타일: 이번 주 입는 법·살 것·글 한 줄(일주일에 한 번)
   meal_parse: 'other',            // 꾸준히 식사 붙여 넣은 글 → 음식 줄(MEALPASTE3)
 });
 
@@ -61,6 +63,7 @@ export const FUNCTION_FEATURES = Object.freeze({
   'collector-feed': 'telegram',      // 텔레그램 판정·가족 기록 뽑기
   'news-feed': 'news',               // 뉴스 요약·제목·[번역]
   'outside-feed': 'news',            // 사회운동 [번역]·찾는 말 넓히기
+  'plant-info': 'other',             // 식물 정보 채우기(이름 → 학명·원산지·겨울나기 등)
 });
 
 /** @param {unknown} kind */

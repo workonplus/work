@@ -1,0 +1,23 @@
+// 공유한 글 → 저장할 주소(없으면 빈 칸). 웹(tests/share-start.test.mjs)과 폰 앱(ShareUrlRulesTest)이 함께 읽는다. 칸 사이는 탭, 모두 가짜 주소.
+https://news.example.org/a/1	https://news.example.org/a/1
+http://news.example.org/a/1	https://news.example.org/a/1
+합성 제목 https://news.example.org/a/1?utm_source=share&utm_medium=social	https://news.example.org/a/1
+https://news.example.org/a?id=3&fbclid=abc&page=2	https://news.example.org/a?id=3&page=2
+https://news.example.org/a?from=share&ref=x	https://news.example.org/a
+https://news.example.org/a?id=1#section-2	https://news.example.org/a?id=1
+https://news.example.org/a#:~:text=hello	https://news.example.org/a
+https://app.example.org/#/read/7	https://app.example.org/#/read/7
+이것 보세요 (https://news.example.org/a/2).	https://news.example.org/a/2
+“https://news.example.org/a/3”	https://news.example.org/a/3
+https://ko.example.org/wiki/A_(B)	https://ko.example.org/wiki/A_(B)
+https://News.Example.ORG	https://news.example.org/
+https://news.example.org:443/a	https://news.example.org/a
+https://news.example.org/기사/하나?q=가	https://news.example.org/%EA%B8%B0%EC%82%AC/%ED%95%98%EB%82%98?q=%EA%B0%80
+첫 https://one.example.org/a 둘 https://two.example.org/b	https://one.example.org/a
+👉bit.ly/Ab3 보기	https://bit.ly/Ab3
+주소 없는 글	
+javascript:alert(1)	
+ftp://news.example.org/a	
+https://localhost	
+https://user:pw@news.example.org/a	
+www.example.org/a	

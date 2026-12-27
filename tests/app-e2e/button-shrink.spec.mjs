@@ -36,7 +36,7 @@ for(const width of [390,1280]){
   const errors=await boot(page,width);
   // NOTE-입력줄높이(S71-67): 빠른 입력 줄 [추가]는 입력칸과 같은 40px, 칸 안 [+]는 칸 안쪽 높이 38px.
   // QUICK-입력정리(2026-11-28): 홈·잊지 말기 손 입력칸은 지웠다 — [할 일] 화면 입력 줄을 본다.
-  await go(page,'tasks');await check(page.locator('#tasksView .home-quick [data-quick-save]'),32,'할 일 [추가]'); // CAMPOS: 칸 아래 글자 단추 32px
+  await go(page,'tasks');await expect(page.locator('#tasksView .home-quick [data-quick-save]')).toHaveCount(0); // QUICK-한줄: [추가] 없음
   await check(page.locator('#tasksView .home-quick [data-quick-detail]'),32,'할 일 [상세 설정으로 추가]');
   await page.locator('#tasksView [data-quick-detail]').click();await expect(page.locator('#eventModal')).toBeVisible();
   await modalSave(page,'#eventModal','#saveEventBtn','할 일 창 [저장]');

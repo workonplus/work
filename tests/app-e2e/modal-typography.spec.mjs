@@ -119,7 +119,7 @@ for(const width of [390,1440])test('D-3e modal roles and excluded list computed 
     await expect(page.locator('[data-gt-count]')).toHaveCSS('font-size','12px');
     await expect(page.locator('#gtTaskBody .gt-main b')).toHaveCSS('font-size','13px');
     await expect(page.locator('#gtTaskBody .gt-meta')).toHaveCSS('font-size','12px');
-    await expect(page.locator('#newTaskBtn')).toHaveCount(0);await expect(page.locator('#tasksView .home-quick [data-quick-save]')).toHaveCSS('height','32px'); // CAMPOS: [추가]는 칸 아래 글자 단추(--ds-compact-height)
+    await expect(page.locator('#newTaskBtn')).toHaveCount(0);await expect(page.locator('#tasksView .home-quick [data-quick-save]')).toHaveCount(0); // QUICK-한줄: [추가] 없음
     for(const selector of ['[data-gt-info]','[data-gt-menu]','[data-gt-toggle]']){
       const box=await page.locator(selector).boundingBox();expect(box.width).toBe(44);expect(box.height).toBe(44);
     }
@@ -137,7 +137,7 @@ for(const width of [390,1440])test('D-3e modal roles and excluded list computed 
     await expect(page.locator('#gtTaskBody .gt-meta')).toHaveCSS('font-size','12px');
     await expect(page.locator('#gtTaskBody .gt-meta')).toHaveCSS('color',await page.locator('[data-gt-count]').evaluate(el=>getComputedStyle(el).color));
     // UI-할일입력: no [+ 할 일]; the always-visible input's [추가] is 13px. UI-버튼줄이기: 폰도 36px(누르는 범위 44px).
-    await expect(page.locator('#newTaskBtn')).toHaveCount(0);await expect(page.locator('#tasksView .home-quick [data-quick-save]')).toHaveCSS('height','32px');/* CAMPOS */await expect(page.locator('#tasksView .home-quick [data-quick-save]')).toHaveCSS('font-size','13px');
+    await expect(page.locator('#newTaskBtn')).toHaveCount(0);await expect(page.locator('#tasksView .home-quick [data-quick-save]')).toHaveCount(0);/* QUICK-한줄 */
     for(const selector of ['[data-gt-info]','[data-gt-menu]']){
       const box=await page.locator(selector).boundingBox();expect(box.width).toBe(44);expect(box.height).toBe(44);
     }
@@ -148,7 +148,7 @@ for(const width of [390,1440])test('D-3e modal roles and excluded list computed 
   const snapshot=async p=>p.locator('#'+name+'View').evaluate(el=>[...el.querySelectorAll('*')].filter(e=>!(e.id==='gt-week-head'&&el.querySelector('#gt-today-head'))&&!e.closest('#gtTaskSection,.calendar-view-switch,#calendarTodayBtn,.cmv-task-count,[data-calendar-task],#meetingTypeFilter,label[for="meetingTypeFilter"],#documentProject,label[for="documentProject"],#libraryViewFilter')&&e.checkVisibility()&&[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())).map(e=>{const s=getComputedStyle(e);const title=e.closest('#monthTitle');if(title)return ['B','',e.id==='monthTitle'&&innerWidth<=760?'20px':s.fontSize,s.color,s.fontWeight,e.id==='monthTitle'&&innerWidth<=760?'24px':s.lineHeight];if(e.id==='prevMonthBtn'||e.id==='nextMonthBtn')return [e.tagName,e.className,'calendar-arrow','muted',s.fontWeight,'1'];return [e.tagName,e.className,s.fontSize,s.color,s.fontWeight,s.lineHeight]}));
   // STAB-E2E간헐1104: 목록이 아직 그려지는 중에 한 번만 찍으면 어긋난다(#1845 브랜치에서 390 연속 실패, 재실행 통과). 옛 화면은 같은 값이 두 번 연달아 나올 때까지(그려짐이 끝날 때까지), 새 화면은 기대 값과 같아질 때까지 다시 읽는다.
   let expected=await snapshot(original);
-  await expect.poll(async()=>{const next=await snapshot(original),same=JSON.stringify(next)===JSON.stringify(expected);expected=next;return same}).toBe(true);
+  await expect.poll(async()=>{const next=await snapshot(original),same=JSON.stringify(next)===JSON.stringify(expected);expected=next;return same&&(name!=='projects'||next.some((row,i)=>row[0]==='SPAN'&&row[1]===''&&next.slice(0,i).some(r=>r[1]==='ps3-prow-name')))}).toBe(true); // 사업 목록은 줄 끝 숫자까지 그려져야 다 그린 것이다
   if(name==='projects'){
     // D-project-list changes exactly these retained list roles; other views and all dialog audits remain.
     const muted=await original.evaluate(()=>{const e=document.createElement('span');e.style.color='var(--kptu-muted)';document.body.append(e);const color=getComputedStyle(e).color;e.remove();return color});
@@ -238,7 +238,7 @@ async function audit(page,id){
  for(const h2 of await modal.locator('.modal-head h2').all())await expect(h2).toHaveCSS('font-size','18px');
 }
 
-const modalIds=['ps3DetailModal','ps3CreateModal','ps3WorkstreamModal','ps3ProgressModal','ps3MilestoneModal','ps3ArchiveModal','ps3DeleteModal','meetingModal','meetingRoundDetailModal','wfMeetingAiModal','wdModal','wdAffModal','wdTimeModal','soEditModal','soAssignModal','documentModal','libraryEditModal','libraryManageModal','eventModal','ciGoogleModal','taskModal','gtTaskModal','gtPickModal','gtScopeModal','themeModal','warDraftModal','polManageModal'];
+const modalIds=['ps3DetailModal','ps3CreateModal','ps3WorkstreamModal','ps3ProgressModal','ps3MilestoneModal','ps3ArchiveModal','ps3DeleteModal','meetingModal','meetingRoundDetailModal','wdModal','wdAffModal','wdTimeModal','soEditModal','soAssignModal','documentModal','libraryEditModal','libraryManageModal','eventModal','ciGoogleModal','taskModal','gtTaskModal','gtPickModal','gtScopeModal','themeModal','warDraftModal','polManageModal'];
 for(const width of [390,1440])test('D-3e installed dialog templates use role sizes '+width,async({page},testInfo)=>{
  await page.setViewportSize({width,height:900});await boot(page);
  for(const name of ['projects','meetings','team','library','tasks','calendar'])await view(page,name);
@@ -316,12 +316,8 @@ async function d6bPrepare(page,source){
  await expect(page.locator('#ps3Body [data-ps3-gtasks] .gt-row')).toHaveCount(1);
  await page.evaluate(()=>KPTUGoogleTasks.openLinkPicker({project_id:'type-project'}));
  await expect(page.locator('#gtPickModal')).toBeVisible();
- // Render the retained but unloaded workflow markup without loading or executing its module.
- const workflow=source('workflow-ai-v3.js');
- const ai=workflow.match(/function installMeetingAi\(\).*?insertAdjacentHTML\('beforeend',(?:word\()?`([^`]+)`/s)[1]; // S67-43: 화면 글자는 word(`…`)를 거친다
- const rule=workflow.match(/<p id="wfTaskRule"[^>]+>[^<]+<\/p>/)[0];
- await page.evaluate(({ai,rule})=>{
-  document.body.insertAdjacentHTML('beforeend',ai);document.querySelector('#taskModal').insertAdjacentHTML('beforeend',rule);
+ // 앱 점검 08: 옛 회의 AI 창(workflow-ai-v3.js)은 파일째 지웠다 — 그 창과 할 일 창 안 안내 줄의 글자 검사도 함께 걷었다.
+ await page.evaluate(()=>{
   // Deferred/retained roles whose normal templates need additional API data, or no longer render.
   // Same structural markup on both sides, including status variants overridden by D-3e metadata color.
   const deferred={
@@ -331,7 +327,7 @@ async function d6bPrepare(page,source){
    documentModal:'<div class="library-selected-file error"><span class="library-upload-state">실패</span></div><div class="library-selected-file unknown"><span class="library-upload-state">확인</span></div>'
   };
   for(const [id,html] of Object.entries(deferred))document.getElementById(id).insertAdjacentHTML('beforeend',html);
- },{ai,rule});
+ });
 }
 
 // UI-PC프로젝트좌우: on a PC (≥1024) the project detail element sits in the projects screen's right pane, earlier in the
@@ -391,6 +387,8 @@ for(const width of [390,1280])test('D-6b all 16 rules preserve main font-size an
   // FORM-시간입력 added the place field to the event edit window; compare it under both style sets too.
   const placeField=await page.locator('#ciGoogleLocation').evaluate(el=>el.closest('label').outerHTML);
   await original.locator('#ciGoogleEndTime').evaluate((el,html)=>el.closest('.ci-date-grid').insertAdjacentHTML('afterend',html),placeField);
+  // CAL-반복일정수정(요청 5206번): 일정 수정·등록 창의 날짜 칸 아래에 '반복' 칸이 생겼다. 현재 마크업을 main 쪽에도 넣어 양쪽 스타일로 비교한다(기존 요소는 하나도 빼지 않는다).
+  for(const [sel,near] of [['#ciGoogleRepeat','#ciGoogleEndTime'],['#eventRepeat','#eventEndTime']]){const html=await page.locator(sel).evaluate(el=>el.outerHTML);await original.locator(near).evaluate((el,html)=>el.closest('.ci-date-grid').insertAdjacentHTML('afterend',html),html)}
   // BIZ-보고할일정 PR A(S57-20): Google 일정 수정 창 메모 아래에 '보고할 일정' 한 줄 칸(기존 '종일' 칸과 같은 모양, 새 CSS 없음)이 생겼다.
   // 현재 마크업을 main 쪽에도 넣어 양쪽 스타일로 비교한다(기존 요소는 하나도 빼지 않는다).
   {const html=await page.locator('#ciGooglePlanRow').evaluate(el=>el.outerHTML);await original.locator('#ciGoogleMemo').evaluate((el,html)=>el.closest('label').insertAdjacentHTML('afterend',html),html)}

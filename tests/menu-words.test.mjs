@@ -16,19 +16,20 @@ test('규칙 문서: standard-interactions 19절 MN1~MN4와 ui-words 메뉴 항�
   for (const id of ['MN1', 'MN2', 'MN3', 'MN4']) assert.match(std, new RegExp(`\\| ${id} \\|`), id);
   assert.match(std, /app\/menu-words\.mjs/);
   const words = read('docs/design/ui-words.md');
-  for (const w of ['**이름 바꾸기**', '**내려받기**', '**영구 삭제**', '**빼기**', '**폴더로 옮기기…**', '**노트로**', '**하루 기록으로**', '**연결하기**', '**연결 해제**', '**연결 끊기**', '**수정한 날**', '**Drive에서 열기**']) assert.ok(words.includes(w), w);
+  for (const w of ['**이름 바꾸기**', '**다운로드**', '**영구 삭제**', '**빼기**', '**폴더로 옮기기…**', '**노트로**', '**일기로**', '**연결하기**', '**연결 해제**', '**연결 끊기**', '**수정한 날**', '**Drive에서 열기**']) assert.ok(words.includes(w), w);
 });
 
 test('말 한 곳: 바꾸기로 한 말이 상수에 그대로', () => {
   assert.equal(MENU_WORDS.rename, '이름 바꾸기');
-  assert.equal(MENU_WORDS.download, '내려받기');
+  assert.equal(MENU_WORDS.download, '다운로드');
   assert.equal(MENU_WORDS.delete, '삭제');
   assert.equal(MENU_WORDS.deleteForever, '영구 삭제');
   assert.equal(MENU_WORDS.remove, '빼기');
   assert.equal(MENU_WORDS.newFolder, '새 폴더');
   assert.equal(MENU_WORDS.moveToFolder, '폴더로 옮기기…');
   assert.equal(MENU_WORDS.toNote, '노트로');
-  assert.equal(MENU_WORDS.toDay, '하루 기록으로');
+  assert.equal(MENU_WORDS.noteContinue, '노트로 이어 쓰기');
+  assert.equal(MENU_WORDS.toDay, '일기로');
   assert.deepEqual([MENU_WORDS.link, MENU_WORDS.unlink, MENU_WORDS.disconnect], ['연결하기', '연결 해제', '연결 끊기']);
   assert.equal(MENU_WORDS.sortModified, '수정한 날');
   assert.equal(MENU_WORDS.openDrive, 'Drive에서 열기');
@@ -74,6 +75,8 @@ test('항목 표가 한 곳의 말을 쓴다: [파일] 줄 메뉴 · 사진 메�
   assert.equal(PHOTO_ACT_TEXT.rename, MENU_WORDS.rename);
   assert.equal(PHOTO_ACT_TEXT.download, MENU_WORDS.download);
   assert.equal(PHOTO_ACT_TEXT.down, MENU_WORDS.download);
+  assert.equal(PHOTO_ACT_TEXT.original, `원본 ${MENU_WORDS.download}`);
+  assert.equal(MENU_WORDS.downloadMany, '여러 개 다운로드');
   assert.equal(PHOTO_ACT_TEXT.diary, MENU_WORDS.toDay);
   assert.equal(PHOTO_BAR_TEXT.move, MENU_WORDS.moveToFolder);
   assert.ok(eventMenuItems(true).some(it => it.label.endsWith('연결하기')), '담당조직 연결하기');

@@ -6,21 +6,23 @@ import {sealedToken, startWidgetAuth} from '../app/phone-widget-auth.js';
 
 const TOKEN = 'abcDEF0123456789_-abcDEF0123456789';
 
-function setup({ua = 'Mozilla/5.0 KPTUAndroid/0.3.2', session = {access_token: 'synthetic-access'}, ensure = true, reply = {status: 200, body: {token: TOKEN}}} = {}) {
+function setup({ua = 'Mozilla/5.0 KPTUAndroid/0.3.2', session = {access_token: 'synthetic-access'}, ensure = true, refresh = true, reply = {status: 200, body: {token: TOKEN}}} = {}) {
   const sent = [];
   const requests = [];
+  const order = [];
   let onMessage = null;
   const win = {
     navigator: {userAgent: ua},
     KPTUAppShell: {postMessage: m => sent.push(m), addEventListener: (t, fn) => { if (t === 'message') onMessage = fn; }},
-    KPTURuntime: {session: {ensure: async () => ensure, read: () => session}},
+    KPTURuntime: {session: {refresh: async () => { order.push('refresh'); if (refresh instanceof Error) throw refresh; return refresh; }, ensure: async () => { order.push('ensure'); return ensure; }, read: () => session}},
     fetch: async (url, init) => {
       requests.push({url, init});
+      order.push('fetch');
       if (reply instanceof Error) throw reply;
       return {ok: reply.status >= 200 && reply.status < 300, json: async () => reply.body};
     }
   };
-  return {win, sent, requests, message: async data => { onMessage?.({data}); await new Promise(r => setTimeout(r, 0)); await new Promise(r => setTimeout(r, 0)); }};
+  return {win, sent, requests, order, message: async data => { onMessage?.({data}); await new Promise(r => setTimeout(r, 0)); await new Promise(r => setTimeout(r, 0)); }};
 }
 
 test('sealedToken은 봉인 모양의 글만 꺼낸다', () => {
@@ -54,12 +56,50 @@ test('앱에서는 widget:ready를 알리고, widget:mint에만 봉인을 받아
 });
 
 test('로그인이 없거나 서버가 실패하면 widget:mint:fail만 보낸다', async () => {
-  for (const options of [{ensure: false}, {session: null}, {reply: {status: 502, body: {error: 'x'}}}, {reply: {status: 200, body: {}}}, {reply: new Error('network')}]) {
+  for (const options of [{ensure: false}, {session: null}, {refresh: false, ensure: false}, {refresh: new Error('x'), session: {}}, {reply: {status: 502, body: {error: 'x'}}}, {reply: {status: 200, body: {}}}, {reply: new Error('network')}]) {
     const s = setup(options);
     startWidgetAuth(s.win);
     await s.message('widget:mint');
     assert.deepEqual(s.sent, ['widget:ready', 'widget:mint:fail']);
   }
+});
+
+const PRINT = 'A'.repeat(21) + '_-' + 'b'.repeat(20);
+
+test('widget:mint:<지문>이면 로그인을 한 번 갱신한 뒤 지문을 함께 보낸다', async () => {
+  const s = setup();
+  startWidgetAuth(s.win);
+  await s.message('widget:mint:' + PRINT);
+  assert.deepEqual(s.order, ['refresh', 'ensure', 'fetch']);
+  assert.deepEqual(JSON.parse(s.requests[0].init.body), {action: 'widget_seal', challenge: PRINT});
+  assert.deepEqual(s.sent, ['widget:ready', 'widget:handoff:' + TOKEN]);
+});
+
+test('지문이 없어도 갱신한 뒤 지금처럼 보내고, 갱신이 겹쳐 false여도 저장된 열쇠로 부른다', async () => {
+  for (const refresh of [true, false, new Error('busy')]) {
+    const s = setup({refresh});
+    startWidgetAuth(s.win);
+    await s.message('widget:mint');
+    assert.deepEqual(s.order, ['refresh', 'ensure', 'fetch']);
+    assert.deepEqual(JSON.parse(s.requests[0].init.body), {action: 'widget_seal'});
+    assert.deepEqual(s.sent, ['widget:ready', 'widget:handoff:' + TOKEN]);
+  }
+});
+
+test('갱신도 로그인 확인도 안 되면 요청 없이 widget:mint:fail', async () => {
+  const s = setup({refresh: false, ensure: false});
+  startWidgetAuth(s.win);
+  await s.message('widget:mint:' + PRINT);
+  assert.equal(s.requests.length, 0);
+  assert.deepEqual(s.sent, ['widget:ready', 'widget:mint:fail']);
+});
+
+test('모양이 틀린 다리 글은 무시한다', async () => {
+  const s = setup();
+  startWidgetAuth(s.win);
+  for (const data of ['widget:mint:', 'widget:mint:short', 'widget:mint:' + PRINT + 'x', 'widget:mint:' + PRINT.slice(1) + '=', 'widget:mint:fail', 'xwidget:mint', 'widget:mint\n', 7, null, {}]) await s.message(data);
+  assert.deepEqual(s.order, []);
+  assert.deepEqual(s.sent, ['widget:ready']);
 });
 
 test('웹 세션 토큰을 저장하거나 출력하지 않는다', () => {

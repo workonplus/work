@@ -42,8 +42,7 @@ for (const width of WIDTHS) test(`같은 입력 줄([할 일])도 같은 높이 
   await expect(page.locator(`${tasks} [data-quick-input]`)).toBeVisible();
   await expect(page.locator(`${tasks} [data-quick-file-picker]`)).toBeVisible();
   b = await rowBoxes(page, tasks);
-  expect(b.input.h).toBe(40); expect(b.save.h).toBe(32); // CAMPOS: 입력칸 40px, [추가]는 칸 아래 글자 단추 32px
-  expect(b.save.y).toBeGreaterThanOrEqual(b.input.b - 0.5); expect(b.save.r).toBeLessThanOrEqual(b.input.r + 0.5);
+  expect(b.input.h).toBe(40); expect(b.save).toBeNull(); // QUICK-한줄: 입력칸 40px, [추가] 단추 없음
   expect(b.outsideClip).toBe(false); expect(inside(b.clip, b.input)).toBe(true);
   expect(errors).toEqual([]);
 });

@@ -7,12 +7,13 @@ export const SHAPES = Object.freeze([
   Object.freeze({id: 'distance', name: '거리·시간', desc: '거리와 시간을 적어요', cadence: 'weekly_n', perWeek: 3}),
   Object.freeze({id: 'meal', name: '먹은 음식', desc: '먹은 음식을 적어요', cadence: 'log'}),
   Object.freeze({id: 'drink', name: '마신 술', desc: '마신 술을 적어요', cadence: 'log', logOnly: true}), // 음주 = 기록만 고정(설계 13절, 서버 제약 20261212213000)
+  Object.freeze({id: 'steps', name: '걸음 수', desc: '걸음 수를 폰 앱이 가져와요', cadence: 'daily', presetOnly: true}), // HLTH-걷기(요청 4321번): 본보기로만 만든다(한 사람에 하나, 서버 20261221090000)
 ]);
 // 만들기 칸 본보기(요청 4312): 고르면 이름·기록 방식(서버 값 shape)·자주가 채워지고, 그 방식의 한 줄 설명만 보인다. '직접 만들기'만 방식을 직접 고른다.
 export const PRESETS = Object.freeze([
   Object.freeze({id: 'walk', name: '걷기·달리기', title: '걷기', shape: 'distance'}),
-  // 요청 4424: 걸음 수 본보기 = 했음 줄 숫자 칸(단위 '보') + 하루 목표(fields.goal.num, 서버 20261214150000). 새 저장소 없음.
-  Object.freeze({id: 'steps', name: '걸음 수', title: '걷기', shape: 'check', desc: '하루 걸음 수를 적어요', fields: Object.freeze({number_unit: '보', goal: Object.freeze({num: 10000})})}),
+  // 요청 4321번: 걸음 수 본보기 = 폰 앱이 삼성 헬스 걸음을 가져오는 'steps' 모양 + 하루 목표 7,000(fields.goal.num). 앞 본보기(숫자 칸 '보', 요청 4424)로 만든 습관은 그대로 쓰고, 폰에서 허용하면 이어 쓴다(repeat-steps.js).
+  Object.freeze({id: 'steps', name: '걸음 수', title: '걷기', shape: 'steps', fields: Object.freeze({goal: Object.freeze({num: 7000})})}),
   Object.freeze({id: 'strength', name: '근력 운동', title: '근력 운동', shape: 'sets'}),
   Object.freeze({id: 'meal', name: '식사', title: '식사', shape: 'meal'}),
   Object.freeze({id: 'drink', name: '음주', title: '음주', shape: 'drink'}),
@@ -134,12 +135,10 @@ export function chipValue(track, check) {
 export const trimNum = v => { const n = Number(v); return Number.isFinite(n) ? String(Math.round(n * 100) / 100) : ''; };
 
 // 달 격자(화면 주 첫날 시작): 칸마다 {day, inMonth, done, today, future}. month = 'YYYY-MM'.
+// 늘 여섯 주(42칸): 달마다 주 수(4~6)가 달라도 달력 높이가 같아 ‹ › 가 제자리에 있다(요청 5175와 같은 방식, 옷장은 요청 5186).
 export function monthCells(month, doneDays, today) {
-  const first = `${month}-01`, last = addDays(`${shiftMonth(month, 1)}-01`, -1);
-  const cells = [];
-  for (let d = weekStartOf(first), end = addDays(weekStartOf(last), 6); d <= end; d = addDays(d, 1))
-    cells.push({day: d, inMonth: d.slice(0, 7) === month, done: doneDays.has(d), today: d === today, future: d > today});
-  return cells;
+  const from = weekStartOf(`${month}-01`);
+  return Array.from({length: 42}, (_, i) => { const d = addDays(from, i); return {day: d, inMonth: d.slice(0, 7) === month, done: doneDays.has(d), today: d === today, future: d > today}; });
 }
 export const monthOf = day => day.slice(0, 7);
 export const shiftMonth = (month, n) => { const y = +month.slice(0, 4), m = +month.slice(5, 7) - 1 + n; const d = new Date(Date.UTC(y, m, 1)); return d.toISOString().slice(0, 7); };
@@ -149,6 +148,7 @@ export const monthLabel = month => `${+month.slice(0, 4)}년 ${+month.slice(5, 7
 // ---- MEALPHOTO: 식사 하루 목표(kcal·탄·단·지). 저장 자리 = 기존 fields 칸의 goal(식사 모양만). ----
 export const MEAL_GOAL_KEYS = Object.freeze(['kcal', 'carb_g', 'protein_g', 'fat_g']);
 export const MEAL_GOAL_NAMES = Object.freeze({kcal: 'kcal', carb_g: '탄', protein_g: '단', fat_g: '지'});
+export const MEAL_MAINT_KEY = 'maintain_kcal';
 export const MEAL_GOAL_MAX = Object.freeze({kcal: 10000, carb_g: 2000, protein_g: 2000, fat_g: 2000});
 // 칸 글 → {goal}(빈 칸만이면 goal null = 목표 없음) 또는 {error}. 숫자는 소수 한 자리까지.
 export function cleanMealGoal(raw) {
@@ -161,6 +161,13 @@ export function cleanMealGoal(raw) {
     if (!Number.isFinite(n) || n < 1 || n > MEAL_GOAL_MAX[k]) return {error: `하루 목표 ${MEAL_GOAL_NAMES[k]}는 1~${MEAL_GOAL_MAX[k].toLocaleString('ko-KR')}${unit}로 넣어 주세요.`};
     out[k] = Math.round(n * 10) / 10;
   }
+  // 요청 4886: 유지 칼로리(하루 이만큼 먹으면 몸무게 유지) — 식사 달력 색 구간의 기준. 목표 칸(kcal·탄·단·지)과 따로 저장한다.
+  const m = raw?.[MEAL_MAINT_KEY];
+  if (m !== '' && m != null) {
+    const n = typeof m === 'number' ? m : Number(String(m).replace(/,/g, '').trim());
+    if (!Number.isFinite(n) || n < 1 || n > MEAL_GOAL_MAX.kcal) return {error: `유지 칼로리는 1~${MEAL_GOAL_MAX.kcal.toLocaleString('ko-KR')}kcal로 넣어 주세요.`};
+    out[MEAL_MAINT_KEY] = Math.round(n * 10) / 10;
+  }
   return {goal: Object.keys(out).length ? out : null};
 }
 // 저장된 목표 읽기(이상한 값은 버림). 없으면 null.
@@ -168,12 +175,30 @@ export function mealGoalOf(track) {
   if (track?.shape !== 'meal') return null;
   const g = track?.fields?.goal;
   if (!g || typeof g !== 'object' || Array.isArray(g)) return null;
-  const got = cleanMealGoal(Object.fromEntries(MEAL_GOAL_KEYS.filter(k => typeof g[k] === 'number').map(k => [k, g[k]])));
+  const got = cleanMealGoal(Object.fromEntries([...MEAL_GOAL_KEYS, MEAL_MAINT_KEY].filter(k => typeof g[k] === 'number').map(k => [k, g[k]])));
   return got.goal || null;
+}
+
+// ---- 요청 4886: 식사 달력 색 구간. 기준 = 유지 칼로리(없으면 목표 kcal). 기준 ±10% 안 = 유지(색 없음), 넘게 적음 = 감량(초록 1~3), 넘게 많음 = 증가(빨강 1~3). ----
+export const MEAL_KEEP_PCT = 10;
+export const MEAL_DOWN_STEPS = Object.freeze([10, 20, 30]); // 기준보다 이만큼(%) 넘게 적으면 1·2·3단계(경계값은 윗 단계)
+export const MEAL_UP_STEPS = Object.freeze([10, 25, 40]);   // 기준보다 이만큼(%) 넘게 많으면 1·2·3단계
+export function mealBaseOf(goal) {
+  const n = [goal?.[MEAL_MAINT_KEY], goal?.kcal].find(v => typeof v === 'number' && v > 0);
+  return n ?? null;
+}
+// 그날 kcal·기준 → {band: 'down'|'keep'|'up', level: 0~3}. 기록 없음(0 이하)·기준 없음 = null(색 없음·옛 모양).
+export function mealBand(kcal, base) {
+  if (!(kcal > 0) || !(base > 0)) return null;
+  const pct = Math.round((kcal - base) / base * 1e8) / 1e6; // 기준 대비 %(부동소수 오차 제거)
+  if (Math.abs(pct) <= MEAL_KEEP_PCT) return {band: 'keep', level: 0};
+  const [band, steps, mag] = pct < 0 ? ['down', MEAL_DOWN_STEPS, -pct] : ['up', MEAL_UP_STEPS, pct];
+  return {band, level: steps.filter(t => mag >= t).length};
 }
 
 // ---- 요청 4424: 숫자 칸(했음 줄 number_unit)이 있는 '했다·안 했다' 습관의 하루 목표(예: 걸음 10,000보). 저장 자리 = 기존 fields.goal 의 num 하나. ----
 export const CHECK_GOAL_MAX = 1000000;
+export const STEPS_GOAL = 7000; // 걷기 하루 목표를 비웠을 때(요청 4321번 D5)
 export function cleanCheckGoal(raw) {
   const v = raw?.num;
   if (v === '' || v == null) return {goal: null};
@@ -181,8 +206,9 @@ export function cleanCheckGoal(raw) {
   if (!Number.isFinite(n) || n < 1 || n > CHECK_GOAL_MAX) return {error: `하루 목표는 1~${CHECK_GOAL_MAX.toLocaleString('ko-KR')}로 넣어 주세요.`};
   return {goal: {num: Math.round(n * 10) / 10}};
 }
-// 저장된 목표 읽기(숫자 칸이 있는 했다·안 했다 습관만). 없으면 null.
+// 저장된 목표 읽기(숫자 칸이 있는 했다·안 했다 습관과 걷기). 없으면 null, 걷기는 기본 목표.
 export function checkGoalOf(track) {
+  if (track?.shape === 'steps') return cleanCheckGoal({num: track.fields?.goal?.num}).goal?.num ?? STEPS_GOAL;
   if (track?.shape !== 'check' || !track?.fields || !('number_unit' in track.fields)) return null;
   const g = track.fields.goal;
   if (!g || typeof g !== 'object' || Array.isArray(g) || typeof g.num !== 'number') return null;
@@ -212,6 +238,13 @@ export function trackDraft({name, shape = 'check', cadence, perWeek, weekdays, f
     if (g.error) return {error: g.error};
     if (g.goal) out.fields = {goal: g.goal};
   }
+  if (shape === 'steps' && fields?.goal) {
+    const g = cleanCheckGoal(fields.goal);
+    if (g.error) return {error: g.error};
+    if (g.goal) out.fields = {goal: g.goal};
+  }
+  // HLTH-달리기(요청 4321번): 거리 습관의 '폰에서 달리기 받기' 표시(fields.phone_run)는 설정을 저장해도 그대로 둔다(켜기는 카드의 [가져오기]).
+  if (shape === 'distance' && fields?.phone_run === true) out.fields = {phone_run: true};
   if (shape === 'check' && fields) {
     const f = {};
     for (const k of FIELD_KEYS) if (fields[k] != null && fields[k] !== false) {

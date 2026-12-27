@@ -207,7 +207,7 @@ test('큰 사진은 올리기 전에 기기 안에서 긴 변 2560px 이하로 �
 });
 
 test('못 올린 사진 자리에는 [다시 올리기]·[지우기]가 있고, 지우면 그 한 장만 지워진다(나머지 사진은 그대로 올라간다)',async({page})=>{
- const f=await fixture(page,{upDelay:300,failFirst:true});
+ const f=await fixture(page,{upDelay:300,failMap:{'가짜1.png':1}}); // 먼저 '도착한' 것이 아니라 첫 사진을 거절(두 장이 함께 가면 도착 차례가 바뀔 수 있다)
  await pick(page,f.box,[1,2].map(n=>({name:`가짜${n}.png`,mimeType:'image/png',buffer:PNG})));
  const fail=f.field.locator('figure.ed-photo .ed-photo-fail');
  await expect(fail).toHaveCount(1,{timeout:6000}); // 첫 장만 실패
@@ -276,8 +276,10 @@ for(const {width,count,upDelay} of [{width:412,count:4,upDelay:600},{width:1280,
   await expect(f.field.locator('figure.ed-photo img.ed-photo-img')).toHaveCount(count,{timeout:1500});
   // 요청 3669 2단계: 3장까지 함께 올라가므로 첫 장이 끝날 때 여러 장이 한꺼번에 끝날 수 있다(남은 사진이 있는 채로 저장).
   await expect.poll(()=>f.uploads.length,{timeout:5000}).toBeGreaterThanOrEqual(1);
+  // #toast 알림은 2초 뒤 사라지는 한순간의 표시라 한 번 읽어 맞추면 늦게 읽은 쪽이 놓친다 → 저장 누르기 전에 #toast 글이 바뀌는 것을 모두 기록해 두고, 그 기록에서 저장 알림이 나왔는지 기다린다.
+  await page.evaluate(()=>{window.__toastLog=[];const t=document.querySelector('#toast');new MutationObserver(()=>{if(t.textContent)window.__toastLog.push(t.textContent)}).observe(t,{childList:true,characterData:true,subtree:true})});
   await page.locator('[data-note-detail] [data-note-save]').click();
-  await expect(page.locator('#toast')).toContainText('노트를 저장했습니다.');
+  await expect.poll(()=>page.evaluate(()=>window.__toastLog.join('|')),{timeout:15000}).toContain('노트를 저장했습니다.');
   await expect(f.box).toBeHidden();
   expect(f.writes.some(w=>w.body?.doc&&JSON.stringify(w.body.doc).includes('"wait"')||w.body?.doc&&JSON.stringify(w.body.doc).includes('drive:photo_'))).toBe(true); // 저장된 글에 사진 자리(또는 올라간 사진)가 있다
   await expect.poll(()=>f.uploads.map(u=>u.name).sort(),{timeout:20000}).toEqual([...names].sort());
@@ -293,6 +295,31 @@ const OWN=['가짜1.png','가짜2.png','가짜3.png'];
 const three=name=>({name,mimeType:'image/png',buffer:PNG});
 const save=page=>page.locator('[data-note-detail] [data-note-save]');
 const noStale=async page=>expect(page.locator('body')).not.toContainText('그사이 바뀌었어요');
+// STAB131: 함께 올라가던 사진이 다 끝나 노트 다시 읽기가 새 판을 먼저 가져온 뒤에, 옛 판으로 보낸 저장의 거절이 늦게 오는 차례.
+// 기준 판은 이미 새 판이라 '판이 안 바뀌었다'로 잘못 보고 저장을 멈췄다(merge 줄 실행 50557046695). 서버 답 차례를 정해 늘 그 차례로 돈다.
+for(const width of [412,1280]){
+ test(`저장 거절 답이 노트 다시 읽기보다 늦게 와도 새 판으로 이어서 저장한다(${width})`,async({page})=>{
+  const f=await fixture(page,{width,delayFor:{'가짜1.png':100,'가짜2.png':900,'가짜3.png':900}});
+  let late=0;
+  await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/app_notes',async r=>{
+   if(r.request().method()!=='PATCH'||late++)return r.fallback();
+   const version=new URL(r.request().url()).searchParams.get('updated_at')?.slice(3),read=f.rereads.length;
+   await expect.poll(()=>f.uploads.length,{timeout:5000}).toBe(3);
+   await expect.poll(()=>f.rereads.length,{timeout:5000}).toBeGreaterThan(read); // 마지막 사진 뒤 노트 다시 읽기
+   await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>setTimeout(done,50)))); // 그 답이 화면에 들어간 뒤
+   expect(f.notes[0].updated_at).not.toBe(version);
+   return r.fulfill({json:[]}); // 옛 판으로 보낸 저장이라 서버가 거절(고친 줄 0)
+  });
+  await pick(page,f.box,OWN.map(three));
+  await expect.poll(()=>f.uploads.length,{timeout:5000}).toBe(1);
+  await save(page).click();
+  await expect(page.locator('#toast')).toContainText('노트를 저장했습니다.',{timeout:10000});
+  await expect(f.box).toBeHidden();await noStale(page);
+  await expect.poll(()=>{const w=JSON.stringify(f.writes.at(-1)?.body.doc||'');return [1,2,3].every(n=>w.includes(`"src":"drive:photo_${n}"`))&&!w.includes('"wait"');},{timeout:10000}).toBe(true);
+  expect(late).toBeGreaterThan(1);expect(f.errors).toEqual([]);
+ });
+}
+
 for(const width of [412,1280]){
  test(`2장 올라간 뒤 마지막 장 실패 → [지우기] → 저장(${width}): 창이 닫히고 '그사이 바뀌었어요'가 없다`,async({page})=>{
   const f=await fixture(page,{width,upDelay:200,failMap:{'가짜3.png':99}});

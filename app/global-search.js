@@ -14,12 +14,13 @@ import {iconNode} from './tree-icons.js';
 import {waitEl, waitInlineEl, emptyEl} from './wait-state.js';
 import {renderFilterChips} from './filter-chips.js';
 import {placeAnchored, clearAnchored, followAnchor} from './anchored-popup.js';
-import {LIFE_VIEWS, lifeFolderMap} from './life-folders.mjs';
+import {HABIT_KIND, lifeViewOf, lifeFolderMap} from './life-folders.mjs';
 import {requestBasketNote, requestNoteDocOpen, requestTaskOpen, requestLifeOpen} from './basket-note-tasks.js';
 import {requestLibraryDocument, requestLibrarySelection} from './basket-library-send.js';
+import {fullApp} from './my-features.js';
 import {createAnchoredMenu, keepMenus} from './anchored-menu.js';
 import {notify} from './small-notice.js';
-import {openCallSource, openTelegramSource} from './source-open.js';
+import {openCallSource, openNote, openTelegramSource} from './source-open.js';
 // SEC-기능PIN잠금 노트 폴더(S67-14): 잠근 노트 폴더(하위 포함)의 노트 결과는 제목·내용 대신 '잠김'. 판정은 feature-lock.js 한 곳.
 import * as lock from './feature-lock.js';
 import {word} from './brand/brand.mjs';
@@ -280,10 +281,10 @@ async function loadNoteMeta() {
   const api = window.KPTURuntime?.api; if (!ids.length || typeof api !== 'function') return;
   const mine = noteSeq;
   try {
-    const rows = await api(`/rest/v1/app_notes?kind=eq.note&id=in.(${ids.map(encodeURIComponent).join(',')})&select=id,folder_id:metadata->>folder_id,folder:metadata->>folder`);
+    const rows = await api(`/rest/v1/app_notes?kind=eq.note&id=in.(${ids.map(encodeURIComponent).join(',')})&select=id,folder_id:metadata->>folder_id,folder:metadata->>folder,habit:metadata->habit->>track,props`);
     if (mine !== noteSeq) return;
     for (const id of ids) noteMeta.set(id, {});
-    for (const r of Array.isArray(rows) ? rows : []) noteMeta.set(r.id, {...(r.folder_id ? {folder_id: r.folder_id} : {}), ...(r.folder ? {folder: r.folder} : {})});
+    for (const r of Array.isArray(rows) ? rows : []) noteMeta.set(r.id, {...(r.folder_id ? {folder_id: r.folder_id} : {}), ...(r.folder ? {folder: r.folder} : {}), ...(r.habit ? {habit: r.habit} : {}), ...(r.props ? {props: r.props} : {})});
     paintAll();
   } catch { /* 못 읽으면 잠근 폴더가 있는 동안 노트 결과는 '잠김'으로 둔다 */ }
 }
@@ -296,14 +297,14 @@ function noteLocked(item) {
 }
 // LIFE-L2(요청 4634, 확정 6번 '찾기에는 생활 표시로 남아 누르면 생활 화면'): 생활이 관리하는 폴더(옷장) 안 노트인지. 폴더 표는 노트 결과가 처음 그려질 때 한 번 읽고,
 // 그런 폴더가 하나도 없는 사람은 더 읽지 않는다. 노트의 폴더는 위 noteMeta를 같이 쓴다.
-let lifeMap = null, lifeRun = null;
+let lifeMap = null, lifeRun = null, pastTag = () => ''; // pastTag(노트 meta) = 지난 식물·지난 옷이면 그 표시(계산은 life-plants-model.mjs·note-wardrobe-model.mjs, 생활 폴더가 있을 때만 불러온다)
 function noteLife(item) {
   if (item.source !== 'note' || item.kind !== 'note') return null;
   if (!lifeMap) { void loadLife(); return null; }
   if (!lifeMap.size) return null;
   const meta = noteMeta.get(item.id);
   if (!meta) { noteAsk.add(item.id); return null; }
-  return lifeMap.get(meta.folder_id) || null;
+  return meta.habit ? HABIT_KIND : lifeMap.get(meta.folder_id) || null; // habit = 습관 근력 운동의 그날 내용(life-folders.mjs)
 }
 function loadLife() {
   return lifeRun ||= (async () => {
@@ -312,6 +313,11 @@ function loadLife() {
       const {readNoteFolders} = await import('./note-folders-data.js');
       const got = await readNoteFolders(window.KPTURuntime);
       if (mine !== noteSeq) return;
+      if (got.ready && lifeFolderMap(got.folders).size) {
+        const [{PAST, isPast}, {PAST_CLOTH, isPastCloth}, {effectiveProps}] = await Promise.all([import('./life-plants-model.mjs'), import('./note-wardrobe-model.mjs'), import('./note-props-model.mjs')]);
+        if (mine !== noteSeq) return;
+        pastTag = meta => { const kind = lifeMap?.get(meta.folder_id); return kind === 'plants' && isPast({props: meta.props}, effectiveProps(meta.folder_id, got.folders)) ? PAST : kind === 'wardrobe' && isPastCloth(meta, got.folders) ? PAST_CLOTH : ''; };
+      }
       lifeMap = got.ready ? lifeFolderMap(got.folders) : new Map();
       if (lifeMap.size && state.groups) paintAll();
     } catch { lifeMap = new Map(); } finally { lifeRun = null; }
@@ -329,7 +335,7 @@ function rowNode(item, key, where) {
   if (noteLocked(item)) { row.dataset.gsLocked = ''; row.dataset.lockHere = 'notes'; head.append(el('span', 'gs-row-title', '잠김'), el('span', 'lk-open', '풀기')); main.append(head); row.append(main); return row; }
   head.append(marked(item.title, state.words, 'gs-row-title'));
   if (item.state && STATE_LABEL[item.state]) head.append(el('span', `gs-state gs-state-${item.state}`, STATE_LABEL[item.state]));
-  if (noteLife(item)) head.append(el('span', 'row-tail gs-row-folder', '생활'));
+  if (noteLife(item)) head.append(el('span', 'row-tail gs-row-folder', pastTag(noteMeta.get(item.id)) || '생활'));
   if (item.source === 'document') { const f = docFolder.get(item.id); if (f) { const tail = el('span', 'row-tail gs-row-folder'); tail.append(iconNode('folder', {className: 'gs-folder-ico'}), ` ${f}`); head.append(tail); } else if (f === undefined) folderAsk.add(item.id); }
   main.append(head);
   const meta = [dateLabel(item), placeLabel(item)].filter(Boolean).join(' · ');
@@ -371,7 +377,7 @@ function activate(option) {
 let opening = 0;
 function openItem(item) {
   const life = noteLife(item);
-  return openView(life ? {view: LIFE_VIEWS[life], life: item.id} : openTarget(item));
+  return openView(life ? {view: lifeViewOf(life), life: item.id} : openTarget(item));
 }
 async function openView(target) {
   if (!target) return;
@@ -386,6 +392,8 @@ async function openView(target) {
     // 뒤로가기 한 번이면 검색을 연 화면 그 자리로 돌아온다.
     if (target.life) { requestLifeOpen(target.life); await r.openFrom(target.view); }
     else if (target.view === 'basket') {
+      // 생활 노트인지 아직 모르면(폴더 자리를 읽기 전에 누름) 여는 곳이 읽고 가른다.
+      if (target.note === 'doc' && !(lifeMap && (!lifeMap.size || noteMeta.get(target.id)))) { await openNote(target.id); if (mine === opening) void revealFound(find.words, {also: find.also, view: router()?.current}); return; }
       if (target.note === 'doc') requestNoteDocOpen(target.id); else requestBasketNote(target.id);
       await r.openFrom('basket');
     } else if (target.view === 'library') { requestLibraryDocument(target.id); await r.openFrom('library'); }
@@ -589,6 +597,7 @@ const docKeys = host => [...(host?.querySelectorAll('[role="option"][data-gs-key
 const isNoteDoc = key => rowsByKey.get(key)?.source === 'note' && rowsByKey.get(key)?.kind === 'note';
 const noteKeys = host => [...(host?.querySelectorAll('[role="option"][data-gs-key^="note:"]') || [])].map(o => o.dataset.gsKey).filter(isNoteDoc);
 const resultsHost = key => document.querySelector(`[role="option"][data-gs-key="${CSS.escape(key)}"]`)?.closest('.gs-panel, #searchView');
+const OPEN_ROW = '<button type="button" data-gs-act="open">열기</button>';
 function gsRowMenu() {
   if (rowMenu) return rowMenu;
   rowMenu = createAnchoredMenu({id: 'gsRowMenu', className: 'lu-more-panel gs-row-menu', label: '검색 결과 메뉴', historyKey: 'kptuSearchRowMenu',
@@ -596,10 +605,11 @@ function gsRowMenu() {
     render: key => {
       const host = resultsHost(key), docs = docKeys(host), notes = noteKeys(host);
       if (isNoteDoc(key)) {
-        return `<button type="button" data-gs-act="note-move">폴더로 옮기기…</button>${notes.length > 1 ? `<button type="button" data-gs-act="note-all">노트 결과 ${notes.length}개 폴더로 옮기기…</button>` : ''}${docs.length ? `<button type="button" data-gs-act="all">업무 자료 결과 ${docs.length}개 모두 선택</button>` : ''}<button type="button" data-gs-act="open">열기</button>`;
+        return `<button type="button" data-gs-act="note-move">폴더로 옮기기…</button>${notes.length > 1 ? `<button type="button" data-gs-act="note-all">노트 결과 ${notes.length}개 폴더로 옮기기…</button>` : ''}${docs.length && fullApp() ? `<button type="button" data-gs-act="all">업무 자료 결과 ${docs.length}개 모두 선택</button>` : ''}${OPEN_ROW}`;
       }
+      if (!fullApp()) return OPEN_ROW; // 이용자 기능 줄이기(이슈 5071): 업무 자료는 보기만
       // 빠짐11: 자료실 자료도 검색 결과 안에서 바로 폴더로(자료실 화면으로 넘어가지 않음) — 이 자료 하나, 또는 자료실 결과 모두.
-      return `<button type="button" data-gs-act="pick">선택</button><button type="button" data-gs-act="doc-move">폴더로 옮기기…</button>${docs.length > 1 ? `<button type="button" data-gs-act="doc-all">업무 자료 결과 ${docs.length}개 폴더로 옮기기…</button><button type="button" data-gs-act="all">업무 자료 결과 ${docs.length}개 모두 선택</button>` : ''}<button type="button" data-gs-act="open">열기</button>`;
+      return `<button type="button" data-gs-act="pick">선택</button><button type="button" data-gs-act="doc-move">폴더로 옮기기…</button>${docs.length > 1 ? `<button type="button" data-gs-act="doc-all">업무 자료 결과 ${docs.length}개 폴더로 옮기기…</button><button type="button" data-gs-act="all">업무 자료 결과 ${docs.length}개 모두 선택</button>` : ''}${OPEN_ROW}`;
     },
     onAction: (button, active) => {
       const act = button.dataset.gsAct, option = active.trigger, item = rowsByKey.get(active.id);

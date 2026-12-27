@@ -1,0 +1,19 @@
+-- SELECT only. pg_catalog·migration 기록만 읽는다(얼굴·이름·숫자값 줄 없음). 적용 뒤 모두 예.
+-- expect: history row = 예
+-- expect: asked person and group links empty instead of delete = 예
+-- expect: person link still deletes its faces = 예
+-- expect: state check without rejected = 예
+-- expect: not-this-person table owner only = 예
+-- expect: no anon or service_role anywhere = 예
+-- expect: group hidden time is the only group update = 예
+-- expect: merge functions invoker and signed-in only = 예
+select 'history row' as item,case when (select count(*) from supabase_migrations.schema_migrations where version='20261224210000' and name='photo_people_keep_faces')=1 then '예' else '아니오' end as value
+union all select 'asked person and group links empty instead of delete',case when (select count(*) from pg_constraint where conrelid=to_regclass('public.app_photo_faces') and contype='f' and confdeltype='n' and cardinality(confdelsetcols)=1 and convalidated and conname in ('app_photo_faces_cand_fkey','app_photo_faces_cluster_fkey'))=2 then '예' else '아니오' end
+union all select 'person link still deletes its faces',case when (select count(*) from pg_constraint where conrelid=to_regclass('public.app_photo_faces') and conname='app_photo_faces_person_fkey' and confdeltype='c')=1 then '예' else '아니오' end
+union all select 'state check without rejected',case when (select count(*) from pg_constraint where conrelid=to_regclass('public.app_photo_faces') and conname='app_photo_faces_state_check' and convalidated and pg_get_constraintdef(oid) !~ '''rejected''')=1 then '예' else '아니오' end
+union all select 'not-this-person table owner only',case when (select count(*) from pg_class where oid=to_regclass('public.app_photo_face_nots') and relrowsecurity)=1 and (select count(*) from pg_policy where polrelid=to_regclass('public.app_photo_face_nots'))=1
+  and (select count(*) from pg_policy where polrelid=to_regclass('public.app_photo_face_nots') and polcmd='*' and polroles=array[to_regrole('authenticated')::oid] and pg_get_expr(polqual,polrelid) like '%app_my_owner_workspaces%' and pg_get_expr(polwithcheck,polrelid) like '%app_is_workspace_owner%' and pg_get_expr(polwithcheck,polrelid) like '%app_workspace_has_feature(workspace_id, ''photo_people''::text)%')=1
+  and has_table_privilege('authenticated','public.app_photo_face_nots','select,delete') and not has_any_column_privilege('authenticated','public.app_photo_face_nots','update') then '예' else '아니오' end
+union all select 'no anon or service_role anywhere',case when not exists(select 1 from (values ('public.app_photo_people'),('public.app_photo_clusters'),('public.app_photo_faces'),('public.app_photo_face_nots')) v(t) cross join (values ('anon'),('service_role')) r(r) where has_table_privilege(r.r,v.t,'select,insert,update,delete') or has_any_column_privilege(r.r,v.t,'select,insert,update')) then '예' else '아니오' end
+union all select 'group hidden time is the only group update',case when has_column_privilege('authenticated','public.app_photo_clusters','hidden_at','update') and not has_column_privilege('authenticated','public.app_photo_clusters','id','update') and not has_column_privilege('authenticated','public.app_photo_clusters','workspace_id','update') and not has_column_privilege('authenticated','public.app_photo_clusters','created_at','update') then '예' else '아니오' end
+union all select 'merge functions invoker and signed-in only',case when (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.app_photo_people_merge(uuid,uuid)'),to_regprocedure('public.app_photo_people_unmerge(jsonb)')) and not p.prosecdef and p.proconfig=array['search_path=""'] and has_function_privilege('authenticated',p.oid,'execute') and not has_function_privilege('anon',p.oid,'execute') and not has_function_privilege('service_role',p.oid,'execute'))=2 then '예' else '아니오' end;

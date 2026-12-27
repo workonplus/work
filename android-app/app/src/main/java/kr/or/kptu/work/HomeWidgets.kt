@@ -30,7 +30,8 @@ object WidgetHub {
 
     fun session(context: Context): WidgetSession =
         session ?: synchronized(this) {
-            session ?: WidgetSession(OkHttpWidgetHttp(), KeystoreVault(context.applicationContext)).also { session = it }
+            session ?: WidgetSession(OkHttpWidgetHttp(), KeystoreVault(context.applicationContext),
+                AccountGate(java.io.File(context.applicationContext.noBackupFilesDir, "web-account"))).also { session = it }
         }
 }
 

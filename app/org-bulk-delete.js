@@ -37,6 +37,7 @@ export async function deleteOrgsToTrash({ids, rt = window.KPTURuntime, anchor = 
   try { await afterChange(); } catch { /* 목록 다시 읽기 실패는 다음 읽기 때 맞춰진다 */ }
   if (!moved.length) { notify(TRASH_TEXT.NOT_CONFIRMED); return {status: 'unconfirmed', moved, left}; }
   offerUndoNotice({
+    deleted: true,
     text: orgBulkMovedText(moved.length, left.length),
     onUndo: async () => {
       let back = 0, failed = 0;

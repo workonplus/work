@@ -1,0 +1,5 @@
+-- SELECT only. 적용 뒤 기대: 모두 예. 되돌린 뒤 기대: function body unchanged 예 / 나머지 아니오.
+select 'function body unchanged' as item,case when (select count(*) from pg_proc where oid=to_regprocedure('public.app_public_post(text)') and md5(pg_get_functiondef(oid))='5b5577eba2fb6d44f336b912b0a26abe')=1 then '예' else '아니오' end as value
+union all select 'migration recorded',case when exists(select 1 from supabase_migrations.schema_migrations where version='20261220100000' and name='web1_public_post_close') then '예' else '아니오' end
+union all select 'closed to anon and authenticated',case when not has_function_privilege('anon',to_regprocedure('public.app_public_post(text)'),'execute') and not has_function_privilege('authenticated',to_regprocedure('public.app_public_post(text)'),'execute') then '예' else '아니오' end
+union all select 'owner and service_role keep execute',case when has_function_privilege('service_role',to_regprocedure('public.app_public_post(text)'),'execute') and has_function_privilege('postgres',to_regprocedure('public.app_public_post(text)'),'execute') then '예' else '아니오' end;

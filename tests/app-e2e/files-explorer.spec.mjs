@@ -123,7 +123,7 @@ for (const width of [884, 1440]) {
       await page.keyboard.press('ArrowDown');
       await expect(prev.locator('.fx-pv-nm')).toHaveText('가짜 메모.txt');
       await expect(prev.locator('.fx-pv-text')).toHaveText('가짜 메모 첫 줄\n둘째 줄');
-      expect(server.calls.find(c => c.action === 'media' && c.body.id === 'OD!13').range).toBe('bytes=0-204799');
+      expect(server.calls.some(c => c.action === 'media-url' && c.body.id === 'OD!13')).toBe(true);
     } else {
       await expect(row(page, 'od:OD!12')).toHaveAttribute('aria-selected', 'true');
       await expect(prev).toBeHidden();

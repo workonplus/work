@@ -15,8 +15,8 @@ const MEDIA = Array.from({ length: N }, (_, i) => {
   return { id: 'P' + pad(i), name: 'p.jpg', day, taken_at: `${day}T${pad(3 + (12 - (i % 12)), 2)}:00:00.000Z`, approx: false, kind: 'photo', screenshot: false, duration_ms: null };
 });
 
-async function fixture(page, width) {
-  const state = { media: [], originals: [], errors: [] };
+async function fixture(page, width, { stall = false } = {}) {
+  const state = { media: [], originals: [], errors: [], held: [], bytes: [] };
   page.on('pageerror', e => state.errors.push(e.message));
   await page.setViewportSize({ width, height: 900 });
   await page.addInitScript(() => { window.KPTUOdWarm = { run: () => null }; });
@@ -26,10 +26,12 @@ async function fixture(page, width) {
     await page.route(u => u.origin === CDN, async r => {
       const [, size, file] = new URL(r.request().url()).pathname.split('/');
       if (size === 'orig') state.originals.push(file.replace(/\.png$/, ''));
+      if (stall && size === 'large') { state.held.push(r); return undefined; } // 답 없이 멈춘 큰 그림
       return r.fulfill({ status: 200, contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: PNG });
     });
     await page.route(u => u.origin === SB && u.pathname === '/functions/v1/onedrive-photos', async r => {
       const body = r.request().postDataJSON();
+      if (body.action === 'photo') state.bytes.push(`${body.size}:${body.id}`);
       if (body.action === 'photo') return r.fulfill({ status: 200, contentType: 'image/png', body: PNG });
       if (body.action === 'status') return r.fulfill({ json: { configured: true, connected: true, folder: { name: '카메라' }, can_delete: true } });
       if (body.action === 'sync') return r.fulfill({ json: { more: false, indexing: false, changed: 0 } });
@@ -186,5 +188,27 @@ test('PC 1280: 휠 확대·축소, 확대 중 끌기, 더블클릭 확대 ↔ �
   await expect(count(page)).toHaveText(`7 / ${N}`);
   await expect(viewer(page)).not.toHaveAttribute('data-strip-zoom', '');
   expect(await transformOf(photo(page, 5))).toBe('');
+  expect(f.errors).toEqual([]);
+});
+
+// 큰 그림 주소가 답 없이 멈추면 작은 미리보기가 늘어난 채 남았다 → 20초(URL_SHOW_MS) 뒤 그 사진만 한 장씩 받는 길로, 늦게 온 답은 버린다.
+test('크게 보기: 큰 그림 주소가 멈추면 한 장씩 받아 띄우고, 늦게 온 답은 덮지 않는다', async ({ page }) => {
+  await page.clock.install();
+  const f = await fixture(page, 1280, { stall: true });
+  await openPhotos(page, 1280);
+  await page.locator('#photosRoot [data-photos-open="5"]').click();
+  const box = photo(page, 5), img = box.locator('img:not(.img-slot-preview)');
+  await expect(img).toHaveAttribute('src', /\/large\/P005\.png$/);
+  expect(f.bytes).not.toContain('large:P005');
+  await page.clock.fastForward(21000);
+  await expect(box).toHaveAttribute('data-state', 'retry');
+  await page.clock.fastForward(4000);
+  await expect(box).toHaveAttribute('data-img-state', 'shown');
+  await expect(img).toHaveAttribute('src', /^blob:/);
+  expect(f.bytes).toContain('large:P005');
+  const src = await img.getAttribute('src');
+  for (const r of f.held) await r.fulfill({ status: 200, contentType: 'image/png', body: PNG }).catch(() => {});
+  await page.waitForTimeout(200);
+  await expect(img).toHaveAttribute('src', src);
   expect(f.errors).toEqual([]);
 });

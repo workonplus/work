@@ -151,7 +151,7 @@ for (const [label, width] of [['phone-412', 412], ['pc-1280', 1280]]) {
     await expect(noteRows(page)).toHaveCount(3);
     await noteRows(page).first().locator('[data-nh-more]').click();
     const menu = page.locator('#hlMarkMenu');
-    await expect(menu.locator('button:visible')).toHaveText(['메모 달기', '원문에서 보기', '노트로', '복사', '삭제']);
+    await expect(menu.locator('button:visible')).toHaveText(['메모 달기', '원문에서 보기', '노트로 이어 쓰기', '연결하기', '복사', '삭제']);
     // [메모 달기] → 메모 표에 그 칠의 글과 함께 → 줄에 메모가 보인다.
     await menu.locator('[data-hl-menu="pen-memo"]').click();
     await page.locator('#kptuAskField').fill('형광 줄 메모');

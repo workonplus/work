@@ -54,7 +54,7 @@ test('the editor loads only same-origin files; readers never load the editor bun
 });
 
 test('the Web1 reader modules keep to syntax older Samsung Internet parses and never say "share" in class names',()=>{
-  for(const file of ['app/ed-render.mjs','app/ed-schema.mjs']){
+  for(const file of ['app/ed-render.mjs','app/ed-schema.mjs','app/video-embed.mjs']){
     const src=readFileSync(file,'utf8').replace(/^\s*\/\/.*$/gm,'');
     assert.doesNotMatch(src,/\?\.|\?\?|replaceChildren|structuredClone|\.at\(/,file);
   }
@@ -237,7 +237,7 @@ test('phone toolbar: one grouped row in the requested order, every button still 
   const items=Object.fromEntries(groups.map(g=>[g[0],g[3]]));
   assert.deepEqual(items.gText,['em','underline','strike','color','highlight','clear']);
   assert.deepEqual(items.gPara,['align','bullet','ordered','indent','outdent','quote','gtask']); // S69-97: [구글 할 일로] only where the opener gives tasks
-  assert.deepEqual(items.gInsert,['table','photo','file','link','scan','rule','vrule','nowStamp','plainPaste','form']); // S87-04 [구분선]·[세로 구분선] · S48-21 [파일] · S69-98 [문서 스캔](노트만) · S71-65 [서식](새 노트 창만)
+  assert.deepEqual(items.gInsert,['table','photo','file','link','noteLink','subnote','calendar','scan','rule','vrule','nowStamp','plainPaste','form']); // #4981 [노트 연결]·[하위 노트](noteLinks를 주는 곳만) · S87-04 [구분선]·[세로 구분선] · S48-21 [파일] · S69-98 [문서 스캔](노트만) · S71-65 [서식](새 노트 창만)
   assert.deepEqual(items.gSym,['symNote','symArrow','symCircled','symBracket']);
   // Every existing button (the row and the [⌄] list) is on the phone row or in exactly one group, none twice.
   const tables=edSource.slice(edSource.indexOf('const BUTTONS = ['),edSource.indexOf('const ALIGNS'));
@@ -278,7 +278,7 @@ test('wide row (A안): every button of the model exists, nothing twice, text for
   assert.deepEqual(lay.segments[1],['bullet','ordered','check','align']);
   assert.deepEqual(lay.segments[2].slice(0,4),['table','photo','file','link']);
   assert.deepEqual(lay.segments[3],['blocks','undo','redo']);
-  assert.deepEqual(lay.more,['indent','outdent','quote','rule','vrule','nowStamp','plainPaste','form','gtask']);
+  assert.deepEqual(lay.more,['noteLink','subnote','calendar','indent','outdent','quote','rule','vrule','nowStamp','plainPaste','form','gtask']);
   for(const k of model.WIDE_TEXT_FORMAT) assert.ok(!placed.includes(k),`${k} is in the format window, not on the row`);
   // Every button the layout names is made by the editor (a table row in BUTTONS·GROUPS·MORE or the wide-only [⋯]).
   const made=[...edSource.matchAll(/\['(\w+)', '[^']*', (?:'[^']*'|null)(?:, '\w+')?\]/g)].map(m=>m[1]);
@@ -314,4 +314,30 @@ test('편집기: 만들기가 끝나기 전에는 dispatchTransaction이 paint�
   assert.match(src, /let built = false;\n\s*const view = new pm\.EditorView\(/);
   assert.match(src, /if \(built\) paint\(\);\n\s*blockPart\?\.update\(\);/);
   assert.match(src, /syncLayout\(\);\n\s*built = true;\n\s*paint\(\);/);
+});
+
+// 기록 넣기 01(요청 #4980): 편집기 스키마로 연 글을 고쳐도 넣은 기록이 같은 자리에 남는다(실제 편집기 라이브러리, 화면 없이. 화면은 app-e2e/ed-record-embed.spec.mjs).
+test('편집기 스키마: 넣은 기록이 든 글을 열어 글자를 고친 뒤 꺼내도 블록이 같은 자리에 남는다',async()=>{
+  const {buildSchema,loadEditorLib}=await import('../app/ed-editor.js');
+  const pm=await loadEditorLib(),schema=buildSchema(pm),spec=schema.nodes.record_embed.spec;
+  assert.deepEqual([spec.group,spec.atom,spec.selectable,spec.draggable],['sub',true,true,true]);
+  // #4980 댓글 3번: 이 편집기에서 잘라내 붙이면 칸 그대로(종류·id·모양만 실은 표시 하나). 모양이 틀린 표시는 칸이 되지 않고, 밖에서 온 글은 표시를 뗀다.
+  assert.deepEqual(spec.parseDOM.map(r=>r.tag),['div[data-record-embed]']);
+  const made=schema.nodes.record_embed.create({kind:'org_record',id:'e5000000-0000-4000-8000-000000000009',look:'full'}),dom=spec.toDOM(made);
+  assert.deepEqual([dom[0],dom[1]],['div',{'data-record-embed':'org_record.e5000000-0000-4000-8000-000000000009','data-embed-look':'full'}]);
+  const el=attrs=>({getAttribute:k=>attrs[k]??null}),parse=spec.parseDOM[0].getAttrs;
+  assert.deepEqual(parse(el(dom[1])),{kind:'org_record',id:'e5000000-0000-4000-8000-000000000009',look:'full'});
+  assert.deepEqual(parse(el({'data-record-embed':'meeting.E5000000-0000-4000-8000-000000000001','data-embed-look':'weird'})),{kind:'meeting',id:'e5000000-0000-4000-8000-000000000001',look:null});
+  for(const bad of ['','meeting','meeting.x','Bad kind.e5000000-0000-4000-8000-000000000001','.e5000000-0000-4000-8000-000000000001'])assert.equal(parse(el({'data-record-embed':bad})),false,bad);
+  assert.deepEqual(Object.keys(spec.attrs),['kind','id','look']);
+  const embed=(n,attrs={})=>({type:'record_embed',attrs:{kind:'meeting',id:`e5000000-0000-4000-8000-00000000000${n}`,...attrs}});
+  const value=cleanDoc(doc(p('앞'),embed(1),{type:'toggle',content:[p('접기'),embed(2,{look:'line'})]},p('끝')));
+  const node=schema.nodeFromJSON(value.doc);node.check();
+  const state=pm.EditorState.create({doc:node});
+  const out=cleanDoc({v:'ed1',doc:state.apply(state.tr.insertText('고침 ',1)).doc.toJSON()});
+  assert.deepEqual(out,cleanDoc(doc(p('고침 앞'),embed(1),{type:'toggle',content:[p('접기'),embed(2,{look:'line'})]},p('끝'))));
+  assert.throws(()=>schema.nodeFromJSON({type:'blockquote',content:[embed(1)]}).check(),'맨 위 단·접기 밖에는 놓이지 않는다');
+  const editor=readFileSync('app/ed-editor.js','utf8');
+  assert.match(editor,/record_embed: \(node, v, getPos\) => embedView\(node, getPos\)/);
+  assert.match(editor,/if \(!\/data-pm-slice\/\.test\(html\)\) for \(const el of doc\.querySelectorAll\('\[data-record-embed\]'\)\) el\.removeAttribute\('data-record-embed'\);/);
 });

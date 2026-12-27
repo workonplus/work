@@ -114,7 +114,7 @@ export function mountRecordDoc(box, {title = '크게 쓰기', placeholder = ''} 
     event.preventDefault();
     void openBig(field, {title, trigger: button}).catch(() => { button.title = '큰 창을 열지 못했어요. 다시 눌러 주세요.'; });
   });
-  void build(field, {placeholder: field.placeholder, label: name}).catch(() => { host.dataset.recordDocFailed = '1'; box.hidden = false; box.removeAttribute('aria-hidden'); box.tabIndex = 0; });
+  field.ready = build(field, {placeholder: field.placeholder, label: name}).catch(() => { host.dataset.recordDocFailed = '1'; box.hidden = false; box.removeAttribute('aria-hidden'); box.tabIndex = 0; });
 }
 
 // Open a stored row's text: the saved form when it still writes these letters (else the letters, as before).
@@ -124,6 +124,9 @@ export function setRecordDoc(box, {text = '', doc = null} = {}) {
   field.next = doc;
   box.value = String(text ?? '');
 }
+
+// 칸의 글이 화면에 보일 때까지(편집기가 실리거나, 못 받아 글자 칸으로 바뀌거나).
+export const recordDocReady = box => Promise.resolve(fields.get(box)?.ready);
 
 // The person changed the text in the editor or the big window since it was last put in (a format-only change leaves the letters as they were).
 export const recordDocTouched = box => !!fields.get(box)?.touched;

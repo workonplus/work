@@ -90,7 +90,8 @@ for (const width of [412, 884, 1440]) {
     expect(lib[0].cursor).toBeUndefined();
     for (const b of lib) expect(b.sync).toBe(false);
     expect(f.edge.filter(b => b.action === 'months')).toEqual([{ action: 'months', filter: 'all', sync: false }]);
-    expect(f.edge.filter(b => b.action === 'sync')).toHaveLength(1);
+    // SPEEDNAV(요청 #4488): 사진 목록 맞추기는 화면 읽기가 모두 끝나 조용해진 뒤에 한 번 간다(runtime-client.js quiet).
+    await expect.poll(() => f.edge.filter(b => b.action === 'sync').length).toBe(1);
     const cellsNow = await layout(page);
     const asked = smallIds(f), near = new Set(cellsNow.filter(c => c.near).map(c => c.id));
     expect(new Set(asked).size).toBe(asked.length); // 같은 사진을 두 번 묻지 않는다

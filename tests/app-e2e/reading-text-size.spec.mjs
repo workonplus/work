@@ -5,7 +5,7 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import { pickNowGroup } from './helpers/now-tabs.mjs';
-import { clickSheetSub } from './helpers/shell-navigation.mjs';
+import { openReadPlace, clickSheetSub } from './helpers/shell-navigation.mjs';
 import { expectDocIconRule } from './helpers/doc-icon-box.mjs';
 
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
@@ -63,6 +63,7 @@ async function go(page, width, name) {
     await page.locator('#mobileMenuTab').click();
     await clickSheetSub(page, {'저장한 글': 'reading', '읽을 거리': 'outside'}[name]); // NAV-파일·읽기합침: [읽기] 칸 → 하위 탭
   } else await page.locator('#appView>.app-nav').getByRole('link', { name, exact: true }).click();
+  if (width > 760 && name === '읽을 거리') await openReadPlace(page, 'outside'); // P10: 왼쪽 줄은 추천을 연다 — 제목 고르기 [전체]
 }
 const detail = page => page.locator('#readingView [data-rd-detail]');
 const prose = page => detail(page).locator('[data-rd-prose]');

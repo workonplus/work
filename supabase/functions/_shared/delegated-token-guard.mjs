@@ -44,6 +44,11 @@ function decodePayload(token) {
   }
 }
 
+// Auth가 이미 확인한 열쇠의 내용(payload)을 읽는다. 읽을 수 없으면 null. 서명은 보지 않으므로 Auth 확인 뒤에만 쓴다.
+export function tokenClaims(token) {
+  return decodePayload(bearerless(token));
+}
+
 // 열쇠(또는 "Bearer <열쇠>" 머리글 값)가 OAuth 위임 열쇠인지. true면 거절해야 한다.
 export function isDelegatedToken(token) {
   const payload = decodePayload(bearerless(token));

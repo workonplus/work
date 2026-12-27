@@ -145,7 +145,7 @@ test('confirmed Project body is not created again when modules fail',async({page
   await savedHandlerFinished(page,1);observation('body confirmed; module response unknown',state);expect(state.calls('app_spaces','POST')).toHaveLength(1);expect(state.calls('app_project_modules','POST')).toHaveLength(1);
 });
 test('Project zero-row PATCH keeps the draft and offers result confirmation',async({page})=>{
-  const state=await fixture(page);await editProject(page);await trackClickedSave(page,'#ps3CreateSave');state.next('app_spaces','PATCH',{apply:false,response:[]});await page.locator('#ps3CreateName').fill('행 확인 없는 초안');await page.locator('#ps3CreateSave').click();await savedHandlerFinished(page);
+  const state=await fixture(page);await editProject(page);await trackClickedSave(page,'#ps3CreateSave');for(let i=0;i<4;i++)state.next('app_spaces','PATCH',{apply:false,response:[]});/* 앱 점검 03: 0줄이면 다시 읽어 견준 뒤 다시 보낸다(네 번까지) */await page.locator('#ps3CreateName').fill('행 확인 없는 초안');await page.locator('#ps3CreateSave').click();await savedHandlerFinished(page);
   await expect(page.locator('#ps3CreateModal')).toBeVisible();await expect(page.locator('#ps3CreateName')).toHaveValue('행 확인 없는 초안');await expect(page.getByRole('button',{name:'저장 결과 확인',exact:true})).toBeVisible();
 });
 

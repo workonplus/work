@@ -15,13 +15,13 @@ const images = page => page.evaluate(() => window.ed.getValue().doc.content.filt
 const rgbNear = (px, want) => px.every((v, i) => Math.abs(v - want[i]) < 40);
 const RED = [0xee, 0x22, 0x22], GREEN = [0x22, 0xbb, 0x22], BLUE = [0x22, 0x22, 0xee], YELLOW = [0xee, 0xee, 0x22];
 
-async function open(page, {width = 1280, exif = '', touch = false} = {}) {
+async function open(page, {width = 1280, exif = '', touch = false, name = ''} = {}) {
   await page.setViewportSize({width, height: 900});
   if (touch) await finger(page);
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
-  await page.goto(`${fixture}?doc=${encodeURIComponent(JSON.stringify(DOC))}${exif ? `&exif=${exif}` : ''}`);
+  await page.goto(`${fixture}?doc=${encodeURIComponent(JSON.stringify(DOC))}${exif ? `&exif=${exif}` : ''}${name ? `&name=${encodeURIComponent(name)}` : ''}`);
   await expect(page.locator('body')).toHaveAttribute('data-ready', '1');
   await expect(page.locator('.ed-input .ed-photo-img').first()).toBeVisible();
   return errors;
@@ -49,6 +49,13 @@ async function dragHandle(page, handle, fx, fy) {
   await page.mouse.move(s.x + s.width * fx, s.y + s.height * fy, {steps: 6}); await page.mouse.up();
 }
 
+test('화면 갈무리를 자르면 새 파일 이름도 갈무리로 알아본다(요청 4844번)', async ({page}) => {
+  const errors = await open(page, {width:1280, name:'Screenshot_20261205_090000.png'});
+  await openCrop(page); await dragHandle(page, 'se', 0.5, 0.5); await apply(page);
+  await expect(modal(page)).toHaveCount(0);
+  expect((await page.evaluate(() => window.cropAdds[0])).name).toMatch(/^화면 캡처 자름 \d{8}-\d{6}\.jpg$/);
+  expect(errors).toEqual([]);
+});
 for (const width of [1280, 884, 412]) {
   test(`[자르기]: 블록 메뉴 → 틀 끌기 → [적용] → 본문 사진이 잘린 새 파일로 (${width})`, async ({page}) => {
     const errors = await open(page, {width});
@@ -233,7 +240,7 @@ test('[자르기]는 사진을 올릴 수 있는 노트 편집기에만 (crop �
   for (const f of ['share-photos.js', 'diary.js']) { try { expect(readFileSync(new URL(`../../app/${f}`, import.meta.url), 'utf8')).not.toMatch(/\bcrop: true/); } catch (e) { if (e.code !== 'ENOENT') throw e; } }
 });
 
-// 편집 화면 반영(CROPFIX, 명진 "자르기 적용했는데 편집화면에서 반영 안 됨, 저장하니 반영"): 이번 편집에서 넣은 사진(하루 기록·노트의 즉시 넣기 = 기기 사본 → 올라가면 서버 주소)도
+// 편집 화면 반영(CROPFIX, 사용자 "자르기 적용했는데 편집화면에서 반영 안 됨, 저장하니 반영"): 이번 편집에서 넣은 사진(일기·노트의 즉시 넣기 = 기기 사본 → 올라가면 서버 주소)도
 // [적용] 즉시 편집 화면 그림이 잘린 모양이어야 한다(저장·다시 열기 없이). ↶·[취소]는 위 시험들이 지킨다(즉시 넣은 사진의 ↶는 PR 본문 범위 밖 발견사항).
 const shownSize = page => page.evaluate(() => { const i = document.querySelector('.ed-input .ed-photo-img'); return i ? {w: i.naturalWidth, h: i.naturalHeight, src: i.currentSrc.slice(0, 5)} : null; });
 async function pastePhoto(page) {

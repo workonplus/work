@@ -132,13 +132,19 @@ async function up(e){
   if(g.blocked||same(g.raw,g.next)){if(g.blocked)toast(g.copy?(g.kind==='timed'&&g.view==='week'?'시간 일정은 종일 줄로 복사할 수 없어요.':g.kind==='band'?'종일 일정은 시간표로 복사할 수 없어요.':'여기로는 복사할 수 없어요.'):g.kind==='timed'&&g.view==='week'?'시간 일정은 종일 줄로 옮길 수 없어요.':g.kind==='band'?'종일 일정은 시간표로 옮길 수 없어요.':'여기로는 옮길 수 없어요.');cancel();return}
   if(g.copy)return dropCopy();
   const drop=g;drop.saving=true;paint();
-  const before=original(drop.raw),result=await window.KPTUCalendarEvents?.saveMove?.(drop.key.id,drop.key.calendarId,before,drop.next)||{status:'unknown',text:'저장 경로를 불러오지 못했어요.'};
+  const before=original(drop.raw),result=await window.KPTUCalendarEvents?.saveMove?.(drop.key.id,drop.key.calendarId,before,drop.next,{anchor:drop.el})||{status:'unknown',text:'저장 경로를 불러오지 못했어요.'};
   if(g===drop){g=null;show(null,drop.view)}
-  if(result.status==='stale')return;
+  if(result.status==='stale'||result.status==='cancelled')return;
   if(result.status!=='saved'){if(result.text)toast(result.text);if(['changed','unknown'].includes(result.status))window.__KPTU_RELOAD_GOOGLE_EVENTS__?.()?.catch?.(()=>{});return}
   const after=original(result.event);
+  // 이후 모두·전체: 서버가 준 표로 되돌린다.
+  if(result.scope&&result.scope!=='this'){
+    const text=result.scope==='following'?'옮김 · 이후 모두':'옮김 · 전체';
+    if(!result.undo){toast(text);return}
+    offerUndoNotice({text,onUndo:()=>window.KPTUCalendarEvents.undoSeries(drop.key.calendarId,result.undo,result.epoch)});return;
+  }
   offerUndoNotice({text:result.recurring?'옮김 · 반복 일정 중 이 일정만':'옮김',onUndo:async()=>{
-    const back=await window.KPTUCalendarEvents.saveMove(drop.key.id,drop.key.calendarId,after,before);
+    const back=await window.KPTUCalendarEvents.saveMove(drop.key.id,drop.key.calendarId,after,before,{scope:'this'});
     if(back.status==='stale')return {status:'stale'};
     if(back.status==='saved')return {status:'restored',message:'원래 시간으로 되돌렸어요.'};
     if(['changed','unknown'].includes(back.status))window.__KPTU_RELOAD_GOOGLE_EVENTS__?.()?.catch?.(()=>{});

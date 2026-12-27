@@ -21,7 +21,7 @@ async function mount(page,width,mode){
   const trigger=document.querySelector('#opener');
   window.__pvOpen=(at=0)=>{
    // 'strip' = 사업 보고 사진 줄(nav + ⋯ 메뉴) · 'one' = 사진 한 장(nav 없음) · 'note' = 노트·잊지 말기 사진(openPhotoView 한 장)
-   if(mode==='strip')return mod.openDocumentPhotoView({...itemOf(at),trigger,nav:{count:files.length,index:at,item:itemOf},actions:()=>[{label:'내려받기',run:async()=>false}]});
+   if(mode==='strip')return mod.openDocumentPhotoView({...itemOf(at),trigger,nav:{count:files.length,index:at,item:itemOf},actions:()=>[{label:'다운로드',run:async()=>false}]});
    if(mode==='nav')return mod.openDocumentPhotoView({...itemOf(at),trigger,nav:{count:files.length,index:at,item:itemOf}});
    if(mode==='one')return mod.openDocumentPhotoView({...itemOf(at),trigger});
    return false;

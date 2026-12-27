@@ -4,12 +4,18 @@ import {cleanName} from './tg-confirm-model.mjs';
 const CONTROL = /[\u0000-\u001f\u007f]/g;
 const one = v => String(v ?? '').replace(CONTROL, ' ').replace(/\s+/g, ' ').trim();
 export const nameOf = c => cleanName(c?.name);
+export const isGroup = c => c?.kind === 'group';
+/** 찾은 단체방 한 줄 아래 작은 글: 인원수(이름이 같은 방을 가려 고르게). */
+export const foundGroupDesc = g => [Number.isInteger(g?.member_count) ? `${g.member_count}명` : '인원 모름', g?.kind === 'chat' ? '작은 방' : ''].filter(Boolean).join(' · ');
+/** 주소록 접는 줄 오른쪽 요약. */
+export const bookSum = list => { const rooms = list.filter(isGroup).length, n = list.length - rooms; return rooms ? `${n}명 · 방 ${rooms}` : `${n}명`; };
 
 /** 줄 아래 작은 글: 지금 직책 · 지난 직책 · 별칭 · 텔레그램 이름(다를 때만). */
 export function contactDesc(c, orgs = new Map()) {
   const role = r => cleanName([orgs.get(r.org_id), r.title].filter(Boolean).join(' '));
   const roles = Array.isArray(c.roles) ? c.roles : [];
   const tg = cleanName(c.tg_name);
+  if (isGroup(c)) return ['단체방', Number.isInteger(c.member_count) ? `${c.member_count}명` : '', (c.aliases || []).length ? `별칭 ${c.aliases.map(cleanName).join(', ')}` : '', tg && tg !== nameOf(c) ? `텔레그램 ${tg}` : ''].filter(Boolean).join(' · ');
   return [
     roles.filter(r => !r.until).map(role).filter(Boolean).join(', '),
     roles.filter(r => r.until).map(role).filter(Boolean).map(x => `전 ${x}`).join(', '),
@@ -18,7 +24,7 @@ export function contactDesc(c, orgs = new Map()) {
   ].filter(Boolean).join(' · ');
 }
 /** 아직 대화의 "예"로 못 보내는 새 줄인가(서버가 정한 시각). 아니면 ''. */
-export const waitUntil = (c, now = Date.now()) => (Date.parse(c.trusted_at) > now ? c.trusted_at : '');
+export const waitUntil = (c, now = Date.now()) => (!isGroup(c) && Date.parse(c.trusted_at) > now ? c.trusted_at : '');
 
 /** 고친 칸 → 저장할 값. 틀리면 {error}. roles: [{org_id, title, since?, until?}] — 조직·직책이 둘 다 빈 줄은 뺀다. */
 export function contactPatch({name, aliases, roles}) {

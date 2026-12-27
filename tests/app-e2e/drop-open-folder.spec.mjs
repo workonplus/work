@@ -46,6 +46,8 @@ for(const two of [false,true])test(`자료실 PC 1280 ${two?'두 칸':'한 칸'}
   await expect(line(page)).toContainText('옮겼어요 1개 → 가상 A 폴더');await expect(line(page).locator('.lu-undo')).toHaveText('되돌리기');
   await expect(page.locator('#documentList .lu-drop-group,#documentList .lu-drop-into')).toHaveCount(0);
   await line(page).locator('.lu-undo').click();await expect.poll(()=>folderOf(s,'b1')).toBe('fb');
+  // 서버가 받은 뒤에도 목록을 다시 읽는 동안은 다음 옮기기를 받지 않는다(library-folders.js run의 busy). '되돌렸어요'가 보이면 받을 수 있다.
+  await expect(line(page)).toContainText('되돌렸어요');
   // #2448 뒤 묶음 끝 [사진 n] 위에 놓아도 그 폴더(한 칸 목록은 전에 아무 일도 없었다).
   await expect(doc('b2')).toBeVisible();
   await dragByName(doc('b2'), page.locator(`${root} .lu-photo-fold`).first());
@@ -92,6 +94,8 @@ for(const width of [1280,884])test(`파일 ${width} 두 칸 목록: 명진 예 �
   expect(seen.head).toMatch(/fx-drop-on/);expect(seen.head).toMatch(/fx-drop-head/);expect(seen.memo).toMatch(/fx-drop-group/);expect(seen.label).toContain('여기에 놓기');
   await expect.poll(()=>server.items.find(i=>i.item_id==='OD!22').parent_id).toBe('OD!1');
   await expect(page.locator('#filesRoot .fx-drop-on,#filesRoot .fx-drop-group')).toHaveCount(0);
+  // 서버가 받은 뒤에도 답을 받아 목록에 넣는 동안은 다음 옮기기를 받지 않는다(files.js xferRun의 state.run). '1개 옮김'이 보이면 받을 수 있다(자료실 시험과 같은 까닭).
+  await expect(page.locator('#kptuNotice')).toContainText('1개 옮김');
   // 사진함 묶음 끝 [사진 1] 위에 문서함 '안내문'을 놓으면 사진함.
   const fold=list.locator('[data-fx-photos="od:OD!2"]');await expect(fold).toBeVisible();
   await dragByName(row('od:OD!11'), fold);

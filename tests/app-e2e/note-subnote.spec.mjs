@@ -1,5 +1,5 @@
 // NOTE-하위노트: 노트 편집기 '/' 목록의 [하위 노트] — 열어 주는 곳이 새 노트를 만들어 주면(합성 {id, title}) 그 자리에 하위 노트 블록(NTB2, id만 저장)이 들어간다.
-// 열어 주는 곳이 없으면(새 노트 창·하루 기록 등) 목록에 없다. 모바일(412)·PC(1280) 둘 다. 합성 데이터만.
+// 열어 주는 곳이 없으면(새 노트 창·일기 등) 목록에 없다. 모바일(412)·PC(1280) 둘 다. 합성 데이터만.
 import {test, expect} from '@playwright/test';
 import {appOrigin} from './helpers/test-origin.mjs';
 

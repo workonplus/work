@@ -297,6 +297,8 @@ test('PC: 노트 카드 크기 손잡이·새로고침 뒤 유지, [보드에 �
   await expect(card).not.toHaveAttribute('data-nb-alias', '');
   await relabel('산별 전환 요약');
   await expect(card.locator('.nb-title')).toHaveText('산별 전환 요약');
+  // 카드 글자는 서버 답을 기다리지 않고 먼저 바뀐다. 새로고침이 보려는 것은 저장된 값이므로, 서버에 저장된 것을 본 뒤에 새로고침한다(저장 요청이 나가기 전이면 요청이 끊긴다).
+  await expect.poll(() => noteRows[0].metadata.boards[BID].label).toBe('산별 전환 요약');
   // 새로고침 뒤 그대로.
   await page.reload();
   await expect(page.locator('#appView')).toHaveClass(/kptu-ui-ready/, { timeout: 20000 });

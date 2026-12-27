@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>코디 놓는 방식 예시</title>
+<meta name="claude:search" content="옷장 코디 그림을 잡지 사진처럼 살짝 겹쳐 놓는 방식을 눌러 보는 예시. 겉옷, 상의, 안쪽 상의, 하의, 신발, 모자를 바꾸고 다시 놓기를 누르면 배치가 조금씩 달라진다. 옷을 누르면 이름이 나온다. 가짜 옷 자료.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eff2ec,#191d1a);--card:light-dark(#f7faf5,#e9ede6);--ink:light-dark(#20261f,#e8ece5);--sub:light-dark(#5d695d,#a4b0a3);--line:light-dark(#cdd5ca,#39413a);--on:light-dark(#4f665a,#9dbba9)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+main{max-width:980px;margin:auto;padding:12px 16px 32px}
+button{font:inherit;color:inherit;background:none;border:0;min-height:40px;cursor:pointer}button:focus-visible{outline:2px solid var(--on);outline-offset:2px}
+.bar{display:flex;flex-wrap:wrap;gap:0 14px;align-items:center}.bar button{color:var(--sub);padding:0 2px}.bar button[aria-pressed=true]{color:var(--ink);font-weight:700;box-shadow:inset 0 -2px var(--on)}.bar .go{margin-left:auto;font-weight:700;color:var(--on)}
+#stage{position:relative;background:var(--card);border-radius:14px;aspect-ratio:100/118;width:100%;max-width:520px;margin:4px auto;overflow:hidden;user-select:none;-webkit-user-select:none}
+#stage svg{position:absolute;overflow:visible;pointer-events:none;touch-action:none;cursor:grab;transition:transform .35s,left .35s,top .35s;filter:drop-shadow(0 1.5px 2px #0003)}
+#stage svg *{pointer-events:auto;touch-action:none}#stage{touch-action:pan-y}#stage.sel{touch-action:none}#stage.hold svg{transition:none}@media(hover:none){#knob{display:none!important}}#knob{position:absolute;width:44px;height:44px;margin:-22px;display:grid;place-items:center;touch-action:none;cursor:grab;z-index:21}#knob::before{content:"↻";width:28px;height:28px;border-radius:50%;background:#4f665a;color:#fff;display:grid;place-items:center;font-size:17px;box-shadow:0 1px 3px #0005}#tip{position:absolute;background:#20261fe6;color:#fff;font-size:13px;padding:4px 9px;border-radius:8px;transform:translate(-50%,-50%);max-width:70%;pointer-events:none;z-index:20}
+.row{border-top:1px solid var(--line);padding:7px 0 8px}.row p{margin:0 0 4px;font-size:14px}.row p b{font-weight:400;color:var(--sub);display:inline-block;width:72px}.row p i{font-style:normal;color:var(--sub)}
+.opts{display:flex;gap:7px;overflow-x:auto;scrollbar-width:none;padding:2px}.opts button{flex:none;width:58px;height:58px;background:var(--card);color:#5d695d;border-radius:10px;display:grid;place-items:center;font-size:13px}.opts button[aria-pressed=true]{box-shadow:0 0 0 2px var(--on)}.opts svg{width:48px;height:48px}
+small{color:var(--sub);font-size:13px}
+@media(min-width:820px){main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 28px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body><main>
+<section><div class="bar" id="season"></div><div id="stage"></div>
+<div class="bar"><span id="pickd" class="bar"></span><button class="go" id="again">다시 놓기</button></div></section>
+<section id="rows"></section><small>가짜 옷 자료입니다. 옷을 누르면 이름이 나오고, 끌면 옮겨지고, 두 손가락으로 비틀면 방향이 바뀝니다(PC는 동그란 손잡이).</small>
+</main>
+<script>
+{
+const LINE='stroke="#2a2a2a" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"';
+const LONG='M70 14Q100 30 130 14L160 26Q176 34 182 60L197 150L172 157L154 82L153 180Q100 188 47 180L46 82L28 157L3 150L18 60Q24 34 40 26Z';
+const SHORT='M70 14Q100 30 130 14L160 24L195 70L167 88L152 70L153 180Q100 187 47 180L48 70L33 88L5 70L40 24Z';
+const PANTS='M24 4L96 4L112 212Q90 217 69 214L60 74L51 214Q30 217 8 212Z', SHORTS='M22 4L98 4L114 104Q90 110 66 106L60 60L54 106Q30 110 6 104Z';
+const CAP='M18 54Q18 8 64 8Q106 8 108 50Q130 52 134 64Q110 72 78 62Q48 66 18 54Z', BEANIE='M18 66Q14 8 62 8Q110 8 106 66Q62 78 18 66Z';
+const SHOE='M4 42Q4 12 26 14L50 28Q66 38 84 40Q96 44 94 58L4 58ZM44 78Q44 48 66 50L90 64Q106 74 124 76Q136 80 134 94L44 94Z';
+let uid=0;
+const folds=s=>`<g fill="none" stroke="#0003" stroke-width="1.5" stroke-linecap="round">${s}</g>`;
+const G={
+ knit:c=>[200,190,LONG,`<path d="${LONG}" fill="${c}" ${LINE}/><path d="M70 14Q100 46 130 14" fill="none" stroke="#0000003a" stroke-width="7"/><path d="M48 170Q100 178 152 170M5 141L30 147M195 141L170 147" stroke="#0005" fill="none"/>`+folds('<path d="M74 168Q80 130 76 104M128 166Q120 130 126 100M60 70Q66 60 64 48"/>')],
+ tee:c=>[200,190,SHORT,`<path d="${SHORT}" fill="${c}" ${LINE}/><path d="M70 14Q100 44 130 14" fill="none" stroke="#0002" stroke-width="5"/>`+folds('<path d="M10 66L36 82M190 66L164 82M78 160Q84 120 78 96M124 160Q118 120 124 96"/>')],
+ ltee:c=>[200,190,LONG,`<path d="${LONG}" fill="${c}" ${LINE}/><path d="M70 14Q100 44 130 14" fill="none" stroke="#0002" stroke-width="4"/>`+folds('<path d="M76 164Q82 130 76 100M126 164Q120 130 126 100"/>')],
+ polo:c=>[200,190,SHORT,`<path d="${SHORT}" fill="${c}" ${LINE}/><path d="M66 12L100 34L134 12L140 30L112 46L100 34L88 46L60 30Z" fill="${c}" ${LINE}/><path d="M94 40V84H106V40" fill="none" ${LINE}/><circle cx="100" cy="54" r="2"/><circle cx="100" cy="70" r="2"/>`+folds('<path d="M10 66L36 82M190 66L164 82"/>')],
+ shirt:(c,k)=>{const i='p'+(++uid);return[200,190,LONG,`<defs><pattern id="${i}" width="16" height="16" patternUnits="userSpaceOnUse"><rect width="16" height="16" fill="${c}"/>${k?`<path d="M0 4H16M4 0V16" stroke="${k}" stroke-width="7" opacity=".6"/>`:''}</pattern></defs><path d="${LONG}" fill="url(#${i})" ${LINE}/><path d="M66 12L100 36L134 12L142 32L114 50L100 36L86 50L58 32Z" fill="${c}" ${LINE}/><path d="M100 38V183" ${LINE}/>${[60,86,112,138,164].map(y=>`<circle cx="104" cy="${y}" r="1.8" fill="#fff" stroke="#333"/>`).join('')}`]},
+ jacket:(c,k)=>[200,214,LONG.replace('L153 180Q100 188 47 180','L156 204Q100 212 44 204'),`<path d="M72 16H128L124 196H76Z" fill="${k}" ${LINE}/><path d="M66 12L84 30L80 206Q60 207 44 204L46 82L28 157L3 150L18 60Q24 34 40 26Z" fill="${c}" ${LINE}/><path d="M134 12L116 30L120 206Q140 207 156 204L154 82L172 157L197 150L182 60Q176 34 160 26Z" fill="${c}" ${LINE}/><path d="M66 12L86 34L76 58L54 30ZM134 12L114 34L124 58L146 30Z" fill="${k}" ${LINE}/><path d="M50 140H74V174H50ZM126 140H150V174H126Z" fill="${c}" ${LINE}/>`],
+ pants:c=>[120,220,PANTS,`<path d="${PANTS}" fill="${c}" ${LINE}/><path d="M23 16H97M60 16V74M28 18Q32 34 22 44M92 18Q88 34 98 44" fill="none" ${LINE}/>`+folds('<path d="M34 80L30 200M86 80L92 200"/>')],
+ shorts:c=>[120,112,SHORTS,`<path d="${SHORTS}" fill="${c}" ${LINE}/><path d="M21 16H99M60 16V60M27 18Q31 34 18 42M93 18Q89 34 102 42" fill="none" ${LINE}/>`],
+ shoes:(c,k)=>[138,98,SHOE,[[0,0],[40,36]].map(([x,y])=>`<g transform="translate(${x} ${y})"><path d="M4 50Q2 12 26 14L50 28Q66 38 84 40Q96 44 94 52Z" fill="${c}" ${LINE}/><path d="M3 50H95Q96 59 90 59H8Q2 59 3 50Z" fill="${k}" ${LINE}/><path d="M34 22L28 32M42 27L36 37M50 31L45 41" ${LINE}/></g>`).join('')],
+ cap:c=>[138,76,CAP,`<path d="M18 54Q18 8 64 8Q108 8 108 52Q60 46 18 54Z" fill="${c}" ${LINE}/><path d="M62 50Q124 42 134 64Q104 74 62 56Z" fill="${c}" ${LINE}/><path d="M64 8Q48 24 48 49M64 8Q84 22 84 48" fill="none" stroke="#0004"/><circle cx="64" cy="7" r="3"/>`],
+ beanie:c=>[124,80,BEANIE,`<path d="${BEANIE}" fill="${c}" ${LINE}/><path d="M15 50Q62 64 109 50" fill="none" ${LINE}/>${[30,46,62,78,94].map(x=>`<path d="M${x} ${x==62?10:18}V70" stroke="#0003"/>`).join('')}`]};
+const I=(name,info,kind,...a)=>({name,info,kind,a});
+const SLOT=[
+ ['outer','겉옷',1,[I('왁스 헌팅 재킷','면 · 레귤러','jacket','#3d4632','#8a7a55'),I('보아 카라 사파리 점퍼','나일론 · 오버핏','jacket','#37383c','#e6d8b8'),I('싱글 코트','울 · 레귤러','jacket','#b9bcbe','#d9dbdc')]],
+ ['top','상의',0,[I('크루넥 니트','울 · 레귤러','knit','#c23238'),I('남색 라운드 니트','면 · 레귤러','knit','#2e3c58'),I('남색 케이블 니트','울 · 오버핏','knit','#2a3550'),I('피케 카라티','면 · 슬림','polo','#2f5d50'),I('흰 카라티','면 · 레귤러','polo','#f2f1ec'),I('무지 반팔 티','면 · 오버핏','tee','#f4f3ef'),I('회색 긴팔 티','면 · 레귤러','ltee','#a7abad'),I('데님 셔츠','데님 · 레귤러','shirt','#6f92b5')]],
+ ['inner','안쪽 상의',1,[I('버펄로 체크 셔츠','플란넬 · 레귤러','shirt','#b5323a','#222'),I('옥스퍼드 셔츠','면 · 슬림','shirt','#dfe8f2'),I('흰 반팔 티','면 · 레귤러','tee','#f7f6f2'),I('검정 긴팔 티','면 · 슬림','ltee','#33343a')]],
+ ['bottom','하의',0,[I('와이드 치노','면 · 와이드','pants','#d3c6b0'),I('코듀로이 팬츠','코듀로이 · 레귤러','pants','#6b5443'),I('생지 데님','데님 · 스트레이트','pants','#2d3d5a'),I('린넨 반바지','린넨 · 와이드','shorts','#d9cdb6')]],
+ ['shoes','신발',1,[I('흰 스니커즈','가죽','shoes','#f5f5f2','#fff'),I('갈색 처카','스웨이드','shoes','#8a6144','#d8c8a8'),I('검정 러닝화','메시','shoes','#33363b','#eee')]],
+ ['hat','모자',1,[I('남색 볼캡','면','cap','#2c3a57'),I('회색 비니','울','beanie','#8d9094')]]];
+const SEASON={겨울:[1,0,0,0,1,1],'봄·가을':[0,7,2,2,0,0],여름:[-1,5,-1,3,0,0],'카라티':[-1,3,-1,0,0,-1]};
+let pick=[...SEASON.겨울],season='겨울',seed=3,open=null,lay=[];
+const draw=it=>{const[w,h,d,s]=G[it.kind](...it.a);return{w,h,d,s}};
+const $=i=>document.getElementById(i),W=100,H=118,cv=document.createElement('canvas');cv.width=W;cv.height=H;const cx=cv.getContext('2d',{willReadFrequently:true});
+const rng=s=>()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+// 실제 크기 느낌: 옷 그림 1단위가 모두 같은 크기(소매가 짧아도 몸통이 커지지 않는다)
+const SC={outer:.235,top:.225,inner:.215,bottom:.265,shoes:.17,hat:.175};
+const Z=['bottom','inner','outer','top','shoes','hat'];
+const Q=.5,QW=W*Q,QH=H*Q;cv.width=QW;cv.height=QH;
+const mask=g=>{cx.setTransform(1,0,0,1,0,0);cx.clearRect(0,0,QW,QH);cx.scale(Q,Q);cx.translate(g.x,g.y);cx.rotate(g.r*Math.PI/180);cx.scale(g.k,g.k);cx.translate(-g.w/2,-g.h/2);cx.fill(g.p);const p=cx.getImageData(0,0,QW,QH).data,m=[];for(let i=0;i<QW*QH;i++)if(p[i*4+3]>120)m.push(i);return m};
+const small=g=>g.id=='hat'||g.id=='shoes';
+function cost(c){const top=new Int8Array(QW*QH).fill(-1),on=c.map(()=>0);let sc=0;
+ for(let i=c.length-1;i>=0;i--){const g=c[i],m=g.m,a=-g.r*Math.PI/180,ca=Math.cos(a),sa=Math.sin(a);let hid=0,key=0,kh=0;
+  for(const q of m){const cov=top[q]>=0;hid+=cov;if(cov)on[top[q]]++;const px=(q%QW+.5)/Q-g.x,py=((q/QW|0)+.5)/Q-g.y,lx=(px*ca-py*sa)/(g.w*g.k),ly=(px*sa+py*ca)/(g.h*g.k);if(Math.abs(lx)<.27&&ly<.1){key++;kh+=cov}if(!cov)top[q]=i}
+  const h=hid/Math.max(1,m.length),k=kh/Math.max(1,key);
+  sc+=small(g)?h*30:Math.max(0,h-.24)*40+Math.max(0,k-.08)*30+Math.max(0,.07-h)*(i<c.length-3?3:0);
+  const A=Math.abs(g.r)*Math.PI/180,bw=(g.w*Math.cos(A)+g.h*Math.sin(A))*g.k/2,bh=(g.h*Math.cos(A)+g.w*Math.sin(A))*g.k/2;
+  sc+=(Math.max(0,bw+1-g.x)+Math.max(0,g.x+bw-99)+Math.max(0,bh+1-g.y)+Math.max(0,g.y+bh-117))*.5}
+ // 모자·신발은 옷 위에 얹지 않고 가장자리에 살짝만 걸친다
+ c.forEach((g,i)=>{if(small(g))sc+=Math.max(0,on[i]/g.m.length-.22)*14});
+ // 한쪽에 쏠리거나 혼자 떨어지지 않게
+ let X=0,Y=0,M=0;for(const g of c){const a=g.m.length;X+=g.x*a;Y+=g.y*a;M+=a}sc+=(Math.abs(X/M-50)+Math.abs(Y/M-59))*.06;
+ for(const g of c){let d=1e9;for(const o of c)if(o!=g)d=Math.min(d,Math.hypot(o.x-g.x,o.y-g.y)-(o.w*o.k+g.w*g.k)/2);sc+=Math.max(0,d-1)*.25}
+ return sc}
+function place(){
+ const R=rng(seed*7919),items=SLOT.map((s,i)=>pick[i]<0?null:{id:s[0],it:s[3][pick[i]],...draw(s[3][pick[i]])}).filter(Boolean);
+ const big=items.length<=4?1.13:1;items.forEach(g=>{g.p=new Path2D(g.d);g.k=SC[g.id]*big;g.z=small(g)?2:R()});items.sort((a,b)=>a.z-b.z);
+ let best=null,bs=1e9;
+ for(let t=0;t<5&&(bs>1.2||t<2);t++){
+  const c=items.map(g=>{const o={...g,x:22+R()*56,y:26+R()*66,r:(R()-.5)*(small(g)?60:26)};o.m=mask(o);return o});let s=cost(c);
+  for(let n=0;n<330;n++){const T=1-n/330,i=R()*c.length|0,old=c[i],j=4+30*T*T;
+   if(R()<.12){const z=R()*c.length|0,o=c[z];if(z!=i&&small(o)==small(old)){const a={...old,x:o.x,y:o.y},b={...o,x:old.x,y:old.y};a.m=mask(a);b.m=mask(b);c[i]=a;c[z]=b;const v=cost(c);if(v<s+T*.5*R())s=v;else{c[i]=old;c[z]=o}continue}}
+   const g={...old,x:old.x+(R()-.5)*2*j,y:old.y+(R()-.5)*2*j,r:Math.max(-30,Math.min(30,old.r+(R()-.5)*16*T))};if(!small(g))g.r=Math.max(-14,Math.min(14,g.r));g.m=mask(g);c[i]=g;const v=cost(c);if(v<s+T*.4*R())s=v;else c[i]=old}
+  if(s<bs){bs=s;best=c}}
+ lay=best;window.__cost=bs}
+// 옷만 바꿀 때는 그 자리·방향을 그대로 쓴다
+function swap(){for(const[i,s]of SLOT.entries()){const g=lay.find(g=>g.id==s[0]);if(!g!=(pick[i]<0))return place();if(g&&g.it!=s[3][pick[i]]){const d=draw(s[3][pick[i]]);Object.assign(g,d,{it:s[3][pick[i]]})}}}
+const label=it=>`${it.name}<i> · ${it.info}</i>`;
+const css=g=>`width:${g.w*g.k}%;left:${g.x-g.w*g.k/2}%;top:${(g.y-g.h*g.k/2)/H*100}%;transform:rotate(${g.r}deg)`;
+const knobAt=g=>{const a=g.r*Math.PI/180,d=g.h*g.k/2+3,c=n=>Math.max(5,Math.min(95,n));return`left:${c(g.x+Math.sin(a)*d)}%;top:${c((g.y-Math.cos(a)*d)/H*100)}%`};
+function paint(){const o=lay.find(g=>g.id==open);$('stage').classList.toggle('sel',!!o);
+ $('stage').innerHTML=lay.map(g=>`<svg data-id="${g.id}" role="button" aria-label="${g.it.name}" viewBox="0 0 ${g.w} ${g.h}" style="${css(g)}">${g.s}</svg>`).join('')+(o?`<div id="tip" style="left:${Math.min(70,Math.max(30,o.x))}%;top:${Math.min(96,(o.y+o.h*o.k/2+2)/H*100)}%">${o.it.name} · ${o.it.info}</div><div id="knob" role="slider" aria-label="방향" style="${knobAt(o)}"></div>`:'');
+ $('pickd').innerHTML=o?'<button data-z="1">앞으로</button><button data-z="-1">뒤로</button>':'<small>한 손가락 옮기기 · 두 손가락 돌리기</small>';
+ $('season').innerHTML=Object.keys(SEASON).map(k=>`<button data-s="${k}" aria-pressed="${k==season}">${k}</button>`).join('')}
+function rows(){const keep=[...document.querySelectorAll('.opts')].map(o=>o.scrollLeft);
+ $('rows').innerHTML=SLOT.map((s,i)=>`<div class="row"><p><b>${s[1]}</b>${pick[i]<0?'없이':label(s[3][pick[i]])}</p><div class="opts">${s[2]?`<button data-r="${i}" data-o="-1" aria-pressed="${pick[i]<0}">없이</button>`:''}${s[3].map((it,o)=>{const g=draw(it);return`<button data-r="${i}" data-o="${o}" aria-pressed="${pick[i]==o}" aria-label="${it.name} ${it.info}" title="${it.name} · ${it.info}"><svg viewBox="0 0 ${g.w} ${g.h}">${g.s}</svg></button>`}).join('')}</div></div>`).join('');
+ document.querySelectorAll('.opts').forEach((o,i)=>{o.scrollLeft=keep[i]||0;if(!keep.length){const b=o.querySelector('[aria-pressed=true]');if(b)o.scrollLeft=b.offsetLeft-o.offsetLeft-70}})}
+const all=()=>{place();paint();rows()};
+$('again').onclick=()=>{seed++;open=null;place();paint()};
+$('season').onclick=e=>{const k=e.target.dataset.s;if(k){season=k;pick=[...SEASON[k]];open=null;$('rows').innerHTML='';all()}};
+$('rows').onclick=e=>{const b=e.target.closest('[data-r]');if(b){pick[+b.dataset.r]=+b.dataset.o;open=null;swap();paint();rows()}};
+$('pickd').onclick=e=>{const d=+e.target.dataset.z;if(!d)return;const i=lay.findIndex(g=>g.id==open),j=i+d;if(lay[j]){[lay[i],lay[j]]=[lay[j],lay[i]];paint()}};
+let h=null;const st=$('stage'),P=new Map();
+// 손가락 하나 = 옮기기, 둘 = 비틀어 돌리기(두 손가락 가운데를 따라 옮겨지기도 함). 둘째 손가락은 그림 칸 어디에 놓아도 된다
+const two=()=>{const[a,b]=[...P.values()];return{a:Math.atan2(b.y-a.y,b.x-a.x),x:(a.x+b.x)/2,y:(a.y+b.y)/2}};
+const base=()=>{const g=h.g;h.x=g.x;h.y=g.y;h.r=g.r;if(P.size>1){const t=two();h.a0=h.al=t.a;h.sx=t.x;h.sy=t.y;h.tw=0}else{const[p]=P.values();h.sx=p.x;h.sy=p.y}};
+const ang=(e,g,b)=>Math.atan2(e.clientY-b.top-g.y/100*b.width,e.clientX-b.left-g.x/100*b.width);
+st.onpointerdown=e=>{const k=e.target.closest('#knob'),v=e.target.closest('svg');
+ if(h){if(P.size<2&&!h.k){P.set(e.pointerId,{x:e.clientX,y:e.clientY});st.setPointerCapture(e.pointerId);h.moved=true;base();e.preventDefault()}return}
+ const id=k?open:v?.dataset.id||(e.pointerType=='touch'&&open);if(!id){open=null;return paint()}
+ const b=st.getBoundingClientRect(),g=lay.find(g=>g.id==id);P.clear();P.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ h={g,k:!!k,b,was:open==id,bg:!k&&!v,moved:false};base();if(k)h.a0=ang(e,g,b);open=id;paint();st.classList.add('hold');st.setPointerCapture(e.pointerId);e.preventDefault()};
+st.onpointermove=e=>{if(!h||!P.has(e.pointerId))return;P.set(e.pointerId,{x:e.clientX,y:e.clientY});const{g,b}=h,u=100/b.width;
+ if(P.size>1){const t=two();h.tw+=Math.atan2(Math.sin(t.a-h.al),Math.cos(t.a-h.al));h.al=t.a;g.r=h.r+h.tw*180/Math.PI;move(g,h.x+(t.x-h.sx)*u,h.y+(t.y-h.sy)*u)}
+ else{if(!h.moved&&Math.hypot(e.clientX-h.sx,e.clientY-h.sy)<5)return;if(h.bg)return;h.moved=true;if(h.k)g.r=h.r+(ang(e,g,b)-h.a0)*180/Math.PI;else move(g,h.x+(e.clientX-h.sx)*u,h.y+(e.clientY-h.sy)*u)}
+ st.querySelector(`[data-id=${g.id}]`).style.cssText=css(g);$('knob').style.cssText=knobAt(g);$('tip').style.display='none'};
+const move=(g,x,y)=>{g.x=Math.max(4,Math.min(96,x));g.y=Math.max(4,Math.min(H-4,y))};
+st.onpointerup=st.onpointercancel=e=>{if(!h||!P.delete(e.pointerId))return;if(P.size){h.bg=false;return base()}if(!h.moved&&!h.k&&(h.was||h.bg))open=null;h=null;st.classList.remove('hold');paint()};
+all();
+}
+</script></body></html>

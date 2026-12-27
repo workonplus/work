@@ -52,9 +52,9 @@ test('칩 값·주기 글자·달 격자', () => {
   assert.equal(cadenceLabel({cadence: 'weekdays', weekdays: [6, 1, 7]}), '일·월·토'); // 화면 순서(일요일 먼저), 저장 값(월=1…일=7)은 그대로
   assert.equal(cadenceLabel({cadence: 'weekly_n', per_week: 3}), '주 3회');
   const cells = monthCells('2026-12', set('2026-12-01'), T);
-  assert.equal(cells.length % 7, 0);
+  assert.equal(cells.length, 42); // 늘 여섯 줄(요청 5175·5186)
   assert.equal(cells[0].day, '2026-11-29'); // 일요일부터
-  assert.equal(cells.at(-1).day, '2027-01-02'); // 토요일까지
+  assert.equal(cells.at(-1).day, '2027-01-09'); // 토요일까지
   assert.equal(cells.filter(c => c.inMonth).length, 31);
   assert.equal(cells.find(c => c.day === '2026-12-01').done, true);
   assert.equal(cells.find(c => c.day === T).today, true);

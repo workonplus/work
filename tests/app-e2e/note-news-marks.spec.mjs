@@ -138,7 +138,7 @@ for (const width of [412, 880, 1280]) {
     await expect(b.locator('.nh-row').first().locator('.nh-src')).toHaveText('읽을 거리');
     await press(page, b.locator('.nh-row').first().locator('[data-nh-more]'), width);
     const menu = page.locator('#hlMarkMenu');
-    await expect(menu.locator('button')).toHaveText(['메모 수정', '원문에서 보기', '노트로', '복사', '삭제']);
+    await expect(menu.locator('button')).toHaveText(['메모 수정', '원문에서 보기', '노트로 이어 쓰기', '연결하기', '복사', '삭제']);
     if (SHOTS) await page.screenshot({ path: SHOTS + `${width}-2-highlights-menu.png` });
     await page.keyboard.press('Escape');
     // [노트] 칸 [폴더]로 돌아가면 밑줄 목록은 사라진다.
@@ -265,9 +265,9 @@ for (const width of [412, 880, 1280]) {
     await expect(read).toBeVisible();
     await expect(read.locator(`mark.hl-mark[data-hl-id="${HL3}"]`)).toHaveText('메모 노트 본');
     expect(await page.evaluate(() => window.KPTURouter.current)).toBe('basket');
-    // 노트 안 밑줄을 누르면 밑줄 메뉴(노트 안이라 [노트로]는 없음).
+    // 노트 안 밑줄을 누르면 밑줄 메뉴(요청 4325: 모든 밑줄에 [노트로 이어 쓰기]·[연결하기]).
     await read.locator(`mark.hl-mark[data-hl-id="${HL3}"]`).click();
-    await expect(page.locator('#hlMarkMenu button')).toHaveText(['메모 달기', '복사', '삭제']);
+    await expect(page.locator('#hlMarkMenu button')).toHaveText(['메모 달기', '노트로 이어 쓰기', '연결하기', '복사', '삭제']);
     await page.keyboard.press('Escape');
     // 본문에서 글을 골라 형광펜 노랑(V89-HL2: [밑줄 저장]은 없앰) → 서버에 note 종류·노트 id·제목, 노란 칠.
     await pickInNote(page, '가상');
