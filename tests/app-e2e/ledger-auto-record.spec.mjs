@@ -105,7 +105,7 @@ const saveUpdate=page=>page.evaluate(ws=>window.KPTURuntime.api('/rest/v1/app_no
 const autoCalls=db=>db.ai.filter(b=>b&&JSON.parse(b).kind==='ledger_auto');
 const noSideScroll=page=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth);
 
-// LEDGER-화면에서빼기(2026-11-25 명진 결정): 원장은 AI가 쓰는 뒤쪽 자료라 사용자 화면이 없다. 옛 ?view=ledger 주소는 홈을 열고,
+// LEDGER-화면에서빼기(2026-11-25 사용자 결정): 원장은 AI가 쓰는 뒤쪽 자료라 사용자 화면이 없다. 옛 ?view=ledger 주소는 홈을 열고,
 // 하루 카드의 '새로 기록된 약속' 줄도 없다. 자동 기록(저장 → 10분 묶어 ai-assist ledger_auto 한 번)은 화면 없이 그대로다.
 // 2026-12-12 사용자 결정: Claude용 원장 Drive 사본은 없앴다(Claude 연결이 원장을 직접 읽고, 원장은 WORK ON+ 백업에 들어 있다).
 // 원장이 바뀌어도 drive-summary ?action=ledger_export·ledger_status를 부르지 않는다.

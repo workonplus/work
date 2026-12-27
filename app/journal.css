@@ -26,7 +26,7 @@
 #appView #homeView .journal-num{ box-sizing:border-box; display:grid; place-items:center; min-width:24px; height:24px; padding:0 4px; font-size:var(--ds-text-row); line-height:1; border-radius:var(--kptu-radius-tag); }
 #appView #homeView .journal-date:focus-visible{ outline:2px solid var(--kptu-primary-ink); outline-offset:2px; }
 @media(hover:hover){ #appView #homeView .journal-date:not([aria-pressed="true"]):hover{ background:var(--kptu-surface-subtle); } }
-/* HOME-날짜줄고른날(명진 2026-11-12, 시안 #2431): 요일은 위에 작게, 날짜는 아래(폰·폴드·PC 모두 두 줄). 고른 날 = 진한 채운 동그라미·흰 숫자(앱 공용 .ds-day-sel·.ds-day-num,
+/* HOME-날짜줄고른날(사용자 2026-11-12, 시안 #2431): 요일은 위에 작게, 날짜는 아래(폰·폴드·PC 모두 두 줄). 고른 날 = 진한 채운 동그라미·흰 숫자(앱 공용 .ds-day-sel·.ds-day-num,
    UI-고른날진하게), 오늘 = 동그라미 선, 오늘을 고르면 채운 동그라미 하나. 앱 공용 '오늘 = 칸 둘레 네모 선'에서 홈 날짜 줄만 빠지는 예외(칸 테두리가 없는 날짜 줄이라)다.
    칸 바탕·테두리를 없애는 규칙은 화면 칸 규칙을 이기려고 :not(#ds-none)을 붙인다. 한 줄 쓴 날 초록 점은 그대로. */
 #appView #homeView .journal-date.journal-date:not(#ds-none){ background:transparent; border-color:transparent; }
@@ -118,7 +118,7 @@
 #appView #homeView [data-journal-weekly-chapter] .wl-table.wl-weekly .wl-org{ font-size:var(--ds-weekly-h3-text); font-weight:var(--ds-weight-medium); color:var(--kptu-ink); border-left:var(--ds-weekly-name-bar-width) solid var(--ds-weekly-name-bar); border-radius:0; padding-left:var(--ds-weekly-name-gap); }
 #appView #homeView [data-journal-weekly-chapter] :is([data-weekly-flow-cells="sites"],[data-weekly-flow-cells="orgs"]) .weekly-flow-label b{ font-weight:inherit; color:inherit; }
 #appView #homeView .journal-weekly-part{ display:flex; flex-direction:column; gap:4px; }
-/* WEEKLY-화면정돈 ①(명진 11/28 '폰트크기 들쑥날쑥', docs/design/approved/weekly-tidy.md): 주간 보고 글자는 네 단계뿐 — 큰 제목(1.~5.) --ds-text-head,
+/* WEEKLY-화면정돈 ①(사용자 11/28 '폰트크기 들쑥날쑥', docs/design/approved/weekly-tidy.md): 주간 보고 글자는 네 단계뿐 — 큰 제목(1.~5.) --ds-text-head,
    소제목(1) 요약 등) --ds-text-row 굵게·흐린 색, 줄 글자 --ds-text-row, 날짜·보조 --ds-text-meta. 칸 이름(사업장·조직·사업영역 › 세부 과제)은 줄 글자 크기·흐린 색. */
 #appView #homeView .journal-weekly-sub{ margin:0; font-size:var(--ds-text-row); font-weight:var(--ds-weight-strong); color:var(--kptu-muted); }
 /* WEEKLY-일정머리줄(weekly-tidy.md ⑤ A3): 날짜 범위 머리 줄('11월 30일(월) ~ 12월 13일(일)')은 굵지 않은 흐린 작은 글자 — 1) 제목 단계(네이비 굵게)를 쓰지 않는다. */
@@ -416,7 +416,7 @@
 /* WEEKLY-제목서식 ②(2026-11-28 사용자 결정 "3번과 4번 좌우 말고 위아래로 해줘"): PC(761px부터)에서 3·4·5번을 두 칸 격자로 나란히 두던 배치를 없앴다 —
    본문은 PC·폰 모두 한 칸(전체 폭, 위 .journal-weekly-body 세로 쌓기). weekly-tidy.md ② 결정 3번 '본문 한 칸'과 같다. 격자 밑에 남아 있던 닫는 괄호 하나
    (옛 오른쪽 확정 칸 묶음의 짝 잃은 '}')도 함께 지웠다 — 그 괄호 때문에 바로 뒤 '.journal-tasks' 규칙이 통째로 무시되고 있었다. */
-/* WEEKLY-화면정돈 ②(명진 11/28 결정): 본문은 PC·폰 모두 한 칸(전체 폭). 앞 ④의 PC 오른쪽 확정 칸은 없앴다 — 확정은 화면 아래 고정 막대(아래 '확정 막대'). */
+/* WEEKLY-화면정돈 ②(사용자 11/28 결정): 본문은 PC·폰 모두 한 칸(전체 폭). 앞 ④의 PC 오른쪽 확정 칸은 없앴다 — 확정은 화면 아래 고정 막대(아래 '확정 막대'). */
 
 /* JOURNAL-하루개편 (2026-10-22 요청함 14:26·12:55): 하루 카드 = 오늘 한 줄 → 할 일 / 한 일 → 챙길 것(todo-radar.css) → 주간보고 재료
    (회의·활동 결과 → 사업 소식 → 조직 소식) → 그 밖의 기록(접힘, 개수 한 줄). 할 일 / 한 일은 761px부터 좌우, 폰은 위아래.
@@ -543,7 +543,7 @@
 #appView #homeView .journal-head .journal-week-nav{ gap:2px; min-width:0; }
 #appView #homeView .journal-head .journal-days{ display:flex; gap:2px; }
 #appView #homeView .journal-head .journal-date{ flex:0 0 auto; width:auto; min-width:32px; min-height:32px; height:32px; padding:0 4px 2px; flex-direction:column; justify-content:flex-start; align-items:center; gap:0; border-color:transparent; background:transparent; }
-/* HOME-날짜줄고른날(S60-2, 명진 11/12 "그리고 일 요일 지금 방식 어색", 시안 #2431이 S57-16 한 줄 '수 11'을 대체): 요일은 위에 작게, 날짜는 아래 두 줄(폰·폴드·PC 모두). 높이는 옆 단추와 같은 32px 그대로.
+/* HOME-날짜줄고른날(S60-2, 사용자 11/12 "그리고 일 요일 지금 방식 어색", 시안 #2431이 S57-16 한 줄 '수 11'을 대체): 요일은 위에 작게, 날짜는 아래 두 줄(폰·폴드·PC 모두). 높이는 옆 단추와 같은 32px 그대로.
    오늘·고른 날 표시는 위 HOME-날짜줄고른날 묶음(동그라미)이다. */
 #appView #homeView .journal-head .journal-weekday{ margin:0; line-height:1; }
 #appView #homeView .journal-head .journal-num{ min-width:18px; width:18px; height:18px; padding:0; }
@@ -577,7 +577,7 @@
 #appView #homeView .journal-top-cols{ display:grid; grid-template-columns:minmax(0,1fr); gap:12px 16px; }
 @media(min-width:761px){ #appView #homeView .journal-top-cols{ grid-template-columns:repeat(2,minmax(0,1fr)); } }
 #appView #homeView .journal-top-cols > *{ min-width:0; }
-/* S49-8 JOURNAL-두칸구분선(2026-11-03 명진): 두 칸으로 나란할 때(761px~) 사이에 엷은 세로선(다른 구분선과 같은 색·두께), 오른쪽 칸 위 가로선은 빼서
+/* S49-8 JOURNAL-두칸구분선(2026-11-03 사용자): 두 칸으로 나란할 때(761px~) 사이에 엷은 세로선(다른 구분선과 같은 색·두께), 오른쪽 칸 위 가로선은 빼서
    두 칸 제목(그날 일정 / 할 일)이 같은 높이. 폰 한 칸일 때는 지금처럼 할 일 칸 위 가로선. */
 @media(min-width:761px){
   #appView #homeView .journal-top-cols{ column-gap:0; }
@@ -650,7 +650,7 @@
 #appView #homeView .journal-hwpx-gone > summary,
 #appView #homeView .journal-weekly-gone > summary{ cursor:pointer; }
 
-/* WEEKLY-화면디자인정리·요청사항버튼정리·칸밖재료접기(요청함 11/01 01:08·01:21·01:22, 명진 시안 "ㅇㅋ" 01:28): 주간 정리 화면 버튼 하나의 규칙.
+/* WEEKLY-화면디자인정리·요청사항버튼정리·칸밖재료접기(요청함 11/01 01:08·01:21·01:22, 사용자 시안 "ㅇㅋ" 01:28): 주간 정리 화면 버튼 하나의 규칙.
    - 줄마다의 [고치기]·[지우기/빼기]는 줄 끝 작은 ⋯ 하나(row-more.js). 누르면 ⋯ 바로 아래 오른쪽 맞춤의 작은 글자 줄 메뉴로 뜨고 줄을 밀지 않는다.
    - 묶음의 [+ 추가](와 [달력에서]·[요약 만들기])는 묶음 제목 줄 오른쪽 테두리 없는 작은 버튼(32px·13px, .journal-part-add). 표 아래 따로 한 줄을 두지 않는다.
    - 폰(~760px)에서 표가 줄마다 쌓일 때도 ⠿·⋯ 는 그 줄 오른쪽 위에 겹쳐 두어(빈 줄 없음) 줄은 날짜 줄 + 내용 줄까지만.
@@ -761,7 +761,7 @@
 #appView #homeView .weekly-flow-lines.re-drop-end{ box-shadow:inset 0 -2px 0 var(--kptu-primary-ink); }
 #appView #homeView .weekly-flow-site-add{ display:flex; flex-wrap:wrap; align-items:center; gap:4px; padding-top:4px; }
 #appView #homeView .weekly-flow-team{ font-size:var(--ds-text-meta); color:var(--kptu-muted); }
-/* WEEKLY-화면정돈 ②(명진 11/28 '[저장]·[취소] 크기'): 주간 보고 화면의 모든 [취소][저장] 짝은 한 기준 — [취소]는 공용 글자 단추(③ row-act, 각 화면 코드),
+/* WEEKLY-화면정돈 ②(사용자 11/28 '[저장]·[취소] 크기'): 주간 보고 화면의 모든 [취소][저장] 짝은 한 기준 — [취소]는 공용 글자 단추(③ row-act, 각 화면 코드),
    [저장]은 작은 채운 버튼(--ds-compact-height, 아래 '.journal-hwpx'와 같은 규칙을 주간 보고 화면 전체에). */
 /* 한 줄 입력(칸 줄·자료 줄·손으로 더한 줄): 입력칸이 남는 폭, [취소][저장]은 같은 줄 끝. */
 #appView #homeView .journal-weekly .weekly-flow-edit{ flex-wrap:nowrap; }
@@ -802,7 +802,7 @@
 /* 홈 [하루]의 '나한테 온 요청'·'잊지 말기' 상자 모양은 ui-standard.css 'UI-요청상자통일' 한 곳(S52-09, 공용 부품 notice-box.mjs). */
 /* 3. 2) 사업장 칸 안쪽 창 줄([주간 정리]). */
 #appView #homeView .weekly-flow-window{ min-width:0; padding:2px 0 0; }
-/* HOME-하루채우기(2026-11-09 명진 시안 ④ 승인): 오늘 한 일 아래 세 칸 — 오늘 사진 한 줄 · 읽을 만한 글 · 이런 기록은 어때요?
+/* HOME-하루채우기(2026-11-09 사용자 시안 ④ 승인): 오늘 한 일 아래 세 칸 — 오늘 사진 한 줄 · 읽을 만한 글 · 이런 기록은 어때요?
    칸 모양은 기존 .journal-group(위 선 한 줄)·머리 줄(.journal-schedule-head)·공용 사진 칸(.act-photo-thumb)·버튼(row-act·secondary)을 그대로 쓴다.
    여기는 자리(간격·줄)만 정한다. 셋 다 비면 칸째 숨는다(home-day-fill.js). */
 #appView #homeView .journal-fill{ display:flex; flex-direction:column; gap:10px; }
@@ -850,7 +850,7 @@
 #appView #homeView .journal-suggest-text{ display:flex; flex-direction:column; flex:1; min-width:0; }
 #appView #homeView .journal-suggest-acts{ flex:none; display:flex; align-items:center; gap:2px; } /* S67-52: [일기 쓰기](secondary) + [빼기](row-act) 자리만 */
 
-/* FOLD-넓은화면 ④(S57-16, 시안 docs/design/mockups/home-fold-two-columns.html '안 1', 명진 선택 11/11 09:51): 폴드 펼침(600~1199px, 공용 판정 screen-width.mjs와 같은 값,
+/* FOLD-넓은화면 ④(S57-16, 시안 docs/design/mockups/home-fold-two-columns.html '안 1', 사용자 선택 11/11 09:51): 폴드 펼침(600~1199px, 공용 판정 screen-width.mjs와 같은 값,
    PC는 1200~)에서 [하루] 카드를 5:5 두 단으로 — 왼쪽 [그날 일정 · 할 일], 오른쪽 [오늘 한 일 · 읽을 글·사진 · 소식], '다가오는 일' 줄은 두 단 폭 전체 한 줄.
    두 단은 같이 내린다(스크롤 칸 하나). 입력 줄(home-quick)은 카드 밖이라 그대로 날짜 줄 아래 전체 폭. 폰(600 미만)·PC(1200~)는 아래 묶음 두 개가 없는 것과 같아 그대로다.
    .journal-top-cols·.journal-schedule은 display:contents로 접어 날짜 줄·일정 묶음·할 일·오른쪽 묶음이 .journal-day 격자의 칸이 된다(DOM 순서는 그대로 → 키보드 순서 그대로).
@@ -1011,7 +1011,7 @@
 /* 요청 4890번: 한 줄에 다 안 들어가면 이름을 감추고 그림만(home-repeat.js fitChips). 이름은 읽어 주는 이름(aria-label)에 그대로. */
 #appView #homeView .journal-repeat[data-icons] .hrp-name{ position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 #appView #homeView .hrp-chip{ -webkit-touch-callout:none; user-select:none; padding:0 var(--ds-habit-chip-pad-x); gap:var(--ds-habit-chip-gap); font-size:var(--ds-text-row); }
-/* HABITCHIPC(명진 결정 12/16 '칩은 크고 아침 점심 저녁은 작게'): ① 칩 글자 = --ds-text-row(13px). 폰 412에서 5개가 한 줄을 넘으면 칩 줄을 가로로 밀어 본다(마지막 칩이 잘려 보여 밀 수 있음을 알림, 줄 높이·간격 그대로).
+/* HABITCHIPC(사용자 결정 12/16 '칩은 크고 아침 점심 저녁은 작게'): ① 칩 글자 = --ds-text-row(13px). 폰 412에서 5개가 한 줄을 넘으면 칩 줄을 가로로 밀어 본다(마지막 칩이 잘려 보여 밀 수 있음을 알림, 줄 높이·간격 그대로).
    열린 칸 안(입력·+ 항목·끼니 단추)은 모두 --ds-text-meta(12px) 한 단계 — 끼니 단추는 공용 보기 탭의 작은 글자 판(.ds-seg-meta)으로, 화면 CSS가 덮어쓰지 않는다.
    ② 지금 열린 칩 = 진한 글자 + 아래 짧은 줄(굵기는 안 바꿔 폭이 흔들리지 않음). '오늘 했음'은 아이콘 색, '지금 열림'은 글자 색·아래 줄 — 서로 다른 표시. */
 #appView :is(#homeView,#habitsView,.hrp-bsheet,.hrp-panel) .hrp-field .row-act{ font-size:var(--ds-text-meta); }
@@ -1428,7 +1428,7 @@
 #appView :is(#homeView,#habitsView,.hrp-bsheet,.hrp-panel) .hrp-drink-name{ min-width:3.5em; color:var(--kptu-ink); }
 #appView :is(#homeView,#habitsView,.hrp-bsheet,.hrp-panel) .hrp-drink-n{ min-width:1.5em; text-align:center; font-weight:var(--ds-weight-medium); font-variant-numeric:tabular-nums; }
 #appView :is(#homeView,#habitsView,.hrp-bsheet,.hrp-panel) .hrp-drink-week{ margin:0; }
-/* HOMEFOLD(명진 "홈에서는 접혀있는 걸 기본으로" · "사진은 이모티콘으로 / 저장 맨 우측"): 홈 오늘 한 일 줄 글은 처음부터 한 줄 높이(말줄임), 누르면 그 자리에서 펼침.
+/* HOMEFOLD(사용자 "홈에서는 접혀있는 걸 기본으로" · "사진은 이모티콘으로 / 저장 맨 우측"): 홈 오늘 한 일 줄 글은 처음부터 한 줄 높이(말줄임), 누르면 그 자리에서 펼침.
    접힘 모양은 공용 .kptu-clamp(base-ui.css)를 한 줄로 쓴다. 입력칸 오른쪽 단추 차례 = [📷 아이콘(테두리 없음)] [저장](맨 오른쪽), 크기는 공용 작은 단추 기준값. */
 
 /* HOME-급한것(요청 #4510, 고른 안 docs/design/approved/home-urgent.md): 홈 맨 위 한 줄. 새 카드가 아니라 날짜 줄 아래 한 줄 띠(습관 줄 .journal-repeat와 같은 테두리·바탕).

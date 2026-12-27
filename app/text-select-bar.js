@@ -10,7 +10,7 @@ import {swatchHtml, setSwatchOn} from './color-swatch.mjs';
 // - 글 칸(zone)은 화면 주인이 bindSelectZone(container, {zone, source, onNote, marks})로 알린다. 고른 글의 처음과 끝이 같은 글 칸 안일 때만 뜬다.
 // - 줄 버튼을 누르는 사이 폰이 고른 글을 풀어도, 줄이 뜰 때 받아 둔 글자·자리로 실행한다(이 탭 메모리만, 서버 저장은 marks가 맡는다).
 // - 모양은 base-ui.css .hl-bar·.hl-bar-act(색 칸은 공용 color-swatch.mjs). 줄은 하나(문서에 한 번만 만든다).
-// S70-16 UI-고른글메뉴·형광펜(명진 2026-11-25 09:51·09:54, 시안 docs/design/mockups/highlight-underline-options.html):
+// S70-16 UI-고른글메뉴·형광펜(사용자 2026-11-25 09:51·09:54, 시안 docs/design/mockups/highlight-underline-options.html):
 // - 자리: 고른 글과 앞뒤 줄을 가리지 않는 곳. 순수 계산은 select-bar-place-model.mjs. 마우스로 끌어 고르는 동안(누른 채)에는 뜨지 않고 뗀 뒤 뜬다.
 //   S70-80(11/26): 옛 '글 칸 옆 여백' 자리는 두 칸 보기에서 목록 칸 위에 떠서 없앴다. PC = 고른 글 위(한 줄 띄움) → 아래, 폰 = 아래(손잡이 자리 띄움) → 위.
 //   둘 다 안 되면 하단바 바로 위 고정 줄(base-ui.css .hl-bar 기본 자리).

@@ -1450,7 +1450,7 @@ test('E3 translate 거절: 차단 명단 사람·owner 아닌 사람·없는 id�
   assert.equal((await (await h.user('translate',{id:ART_A})).json()).status,'translated');
 });
 
-// NEWS-운영자만(S63-03, 명진 11/16): [사회운동] 수집·화면 입구도 운영자 기능 키 'outside' 작업공간만. 화면 숨김만으로 끝내지 않는다.
+// NEWS-운영자만(S63-03, 사용자 11/16): [사회운동] 수집·화면 입구도 운영자 기능 키 'outside' 작업공간만. 화면 숨김만으로 끝내지 않는다.
 test("NEWS-운영자만: 'outside' 키가 없는 작업공간의 화면 입구는 읽기·AI·저장 없이 403, 키가 아무 곳에도 없으면 예약 수집도 하지 않음", async () => {
   for(const newsWs of [WS2,null]){
     const h=harness({newsWs,sources:[{workspace_id:WS,source_key:'kctu'}],sites:kctuSites()});

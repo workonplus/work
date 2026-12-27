@@ -1,4 +1,4 @@
-// OD-크게보기 (명진 요청 2026-10-28 07:28·07:45): 사진 크게 보기의 손동작 판정과 공유 파일 이름. 화면 없는 순수 함수(단위 시험 대상).
+// OD-크게보기 (사용자 요청 2026-10-28 07:28·07:45): 사진 크게 보기의 손동작 판정과 공유 파일 이름. 화면 없는 순수 함수(단위 시험 대상).
 // 손동작: 위로 밀기 = 별표 토글, 아래로 밀기 = 닫기, 좌우 = 앞뒤 사진(가로 넘기기는 브라우저 스크롤이 맡는다).
 // 실수 방지: 세로로 SWIPE_MIN px 이상, 세로가 가로의 SWIPE_RATIO배 이상, SWIPE_MAX_MS 안에 끝난 한 손가락 손동작만 센다.
 export const SWIPE_MIN = 72, SWIPE_RATIO = 1.6, SWIPE_MAX_MS = 900;
@@ -36,7 +36,7 @@ export function putBack(list, photo, index) {
   return out;
 }
 
-// PHOTO-스와이프안내(2026-10-30 명진 결정 "스와이프 모션 좋아"): 손가락을 따라 사진이 움직이는 세로 밀기.
+// PHOTO-스와이프안내(2026-10-30 사용자 결정 "스와이프 모션 좋아"): 손가락을 따라 사진이 움직이는 세로 밀기.
 // - 손가락이 DRAG_START px 넘게 움직이면 방향을 정한다: 세로가 가로의 SWIPE_RATIO배 이상이면 세로(사진이 따라 움직임), 아니면 가로(넘기기는 브라우저).
 //   두 손가락·확대 중이면 none(움직이지 않음).
 // - 놓을 때: 위로 STAR_DIST 넘게 = 별표 토글, 아래로 CLOSE_DIST 넘게 = 닫기, 그 밖 = 제자리(별표 안 됨).
@@ -156,7 +156,7 @@ export const isDoubleTap = (prev, cur) => !!prev && !!cur && cur.t - prev.t >= 0
 // 다 놓았을 때: 원래 크기 가까이면 원래 크기로 붙인다.
 export const settleZoom = (z, box = {}) => (clampScale(z?.s) < 1.05 ? {...ZOOM_ONE} : clampPan(z, box));
 export const zoomTransform = z => (isZoomed(z) ? `translate(${num(z.x).toFixed(1)}px, ${num(z.y).toFixed(1)}px) scale(${clampScale(z.s).toFixed(3)})` : '');
-// PHOTO-크게보기정렬(S73-12, 명진 11/27 22:50 "섬네일에서 클릭한거 하나 뒤에거가 나옴 / 확대하면 또 다른 사진이 확대됨"): 크게 보기 가로 줄에서 몇 번째 칸이 보이는지.
+// PHOTO-크게보기정렬(S73-12, 사용자 11/27 22:50): 크게 보기 가로 줄에서 몇 번째 칸이 보이는지.
 // 칸 폭은 화면 배율이 소수인 폰(폴드 등)에서 411.43px처럼 소수인데, 예전에는 정수로 반올림된 clientWidth로 나누고 곱해 뒤 칸일수록 어긋났다
 // (1218번째면 한두 장). 폭은 실제 칸 폭(소수)을 받고, 칸 수 안으로 묶는다.
 export function slideAt(scrollLeft, slideWidth, count) {

@@ -1,7 +1,7 @@
 import {test,expect} from '@playwright/test';
 import {namePoint} from './helpers/grab-name.mjs';
 import {bootLibrary,libFolder,libDoc} from './helpers/library-folder-server.mjs';
-// S69-17 UI-끌어고르기(명진 11/24 08:30 "자료실에서 선택 말고 드래그해서 파일 선택 가능하게"): PC 1440 두 칸 보기에서
+// S69-17 UI-끌어고르기(사용자 11/24 08:30 "자료실에서 선택 말고 드래그해서 파일 선택 가능하게"): PC 1440 두 칸 보기에서
 // 칸 목록 빈 곳(마지막 줄 아래)을 마우스로 끌면 사각형에 닿은 줄이 골라지고(기존 선택 모드·위 막대), Ctrl과 끌면 더하기,
 // 줄의 이름 글자에서 끌면 폴더로 옮기기(S71-45: 이름 오른쪽 빈칸은 사각형), Shift+클릭은 범위. 이름은 지어낸 것.
 const FOLDERS=[libFolder('src',null,{name:'가상 시작',sort_order:1024}),libFolder('dst',null,{name:'가상 도착',sort_order:2048})];

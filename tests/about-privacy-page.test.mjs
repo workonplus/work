@@ -55,7 +55,7 @@ test('로그인 화면 아래에 공개 처리방침 링크가 있다', () => {
   assert.ok(login.includes(`href="${PRIVACY_URL}"`), '로그인 화면에 처리방침 링크 없음');
 });
 
-// 2026-11-05 명진 결정(MULTI D4): Google 앱 인증용 공개 연락처 메일 한 주소만 싣는다.
+// 2026-11-05 사용자 결정(MULTI D4): Google 앱 인증용 공개 연락처 메일 한 주소만 싣는다.
 // 어떤 주소를 허용하는지는 scripts/personal-data-allowlist.json(about/ email hash 1건)이 정하고 check-personal-data가 검사한다.
 test('공개 소개 페이지들의 상대 링크가 저장소 안 파일로 이어지고, 메일은 공개 연락처 한 주소를 mailto 링크로만 싣는다', () => {
   const mails = new Set();

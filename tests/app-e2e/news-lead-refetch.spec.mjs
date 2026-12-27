@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { start, openNews } from './helpers/news-server.mjs';
 import { openParts } from './helpers/now-detail-parts.mjs';
-// S68-52(명진 11/23 14:48 "원문 다시 가져오기를 글 눌렀을 때도 / 버튼 눌러도 원문 못 가져옴 조선일보 저 기사"): 유료벽이 아닌데 본문 칸을 못 뽑아
+// S68-52(사용자 11/23 14:48 "원문 다시 가져오기를 글 눌렀을 때도 / 버튼 눌러도 원문 못 가져옴 조선일보 저 기사"): 유료벽이 아닌데 본문 칸을 못 뽑아
 // 메타 설명(리드)만 남은 뉴스 기사(lead·no_body — 문단이 페이지 스크립트 데이터에 있는 매체)도 원문 칸 까닭 줄 끝에 [원문 다시 가져오기].
 // 누르면 서버 news-feed open(기사 id만)을 한 번 부르고, 전문이 오면 본문으로 바꾼다. 또 앞부분이면 단추를 거두고 한 줄(요약을 다시 만들지 않음).
 // 유료벽 리드(lead·paywall)에는 단추가 없다. 서버는 흉내, 기사·주소는 모두 가짜(example.org).
@@ -79,7 +79,7 @@ test('리드만 남은 뉴스 기사: 다시 읽어도 앞부분이면 한 줄(�
   expect(errors).toEqual([]);
 });
 
-// S69-02(명진 11/24 "글 안에서도 원문 다시 불러오기 버튼"): 유료벽 리드에도 단추는 있다(누르면 서버가 다시 읽되 유료벽은 넘지 않음). 열기만으로는 읽지 않는다.
+// S69-02(사용자 11/24 "글 안에서도 원문 다시 불러오기 버튼"): 유료벽 리드에도 단추는 있다(누르면 서버가 다시 읽되 유료벽은 넘지 않음). 열기만으로는 읽지 않는다.
 test('유료벽 리드(lead·paywall) 뉴스 기사에도 까닭 줄 단추가 있다(열 때 저절로 읽지는 않음)', async ({ page }) => {
   test.setTimeout(60000);
   const { opens } = await setup(page, 1280, { reason: 'paywall', after: 'lead' });

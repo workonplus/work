@@ -1,4 +1,4 @@
-// UI-업데이트안내(docs/design/update-notice-release-notes.md 9장, 2026-10-27 명진 결정): "업데이트 기록"의 모양과 계산.
+// UI-업데이트안내(docs/design/update-notice-release-notes.md 9장, 2026-10-27 사용자 결정): "업데이트 기록"의 모양과 계산.
 // - 작업 세션이 앱 화면이 바뀐 PR마다 app/release-notes/<날짜>-<시각>-<작업이름>.json 파일 1개를 더한다(PR끼리 충돌 없음).
 //   {"date":"2026-10-28","changes":["바뀐 점 한 줄"],"checks":["확인할 것 한 줄"]}
 // - Pages 빌드(scripts/build-pages.mjs)가 그 파일들을 모아 버전명(날짜-그날 순번, 예: 10/28-2)을 붙여 배포물에만 app/release-notes.json을 만든다.

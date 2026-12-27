@@ -199,7 +199,7 @@ test('girok 빌드 + 고친 이름 없음: 메뉴·화면 이름이 WORK ON+ 기
   await noUnionWords(page, 'PC team (고친 이름 없음)');
 });
 
-// S67-62 바탕 낱말 묶음: 서버 허용 표 'nojo_words'인 사람(명진, docs/ops/nojo-words-operator.apply.sql)은 girok 운영 빌드에서도
+// S67-62 바탕 낱말 묶음: 서버 허용 표 'nojo_words'인 사람(사용자, docs/ops/nojo-words-operator.apply.sql)은 girok 운영 빌드에서도
 // 노동조합+ 낱말 전체가 바탕이고 그 위에 고친 이름 15칸이 얹힌다 → 화면 글자가 nojo 빌드(바뀌기 전 운영)와 한 글자도 다르지 않아야 한다.
 // 같은 흉내 서버·같은 시각으로 두 빌드를 띄워 화면마다 보이는 글자 전부와, JS word() 고정 글자 전부를 견준다.
 const nojoOrigin = process.env.PAGES_BUILD_ORIGIN || 'http://127.0.0.1:8125';

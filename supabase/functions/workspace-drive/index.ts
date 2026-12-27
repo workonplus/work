@@ -10,7 +10,7 @@ import { createSlimGate, slimFullReader, slimVerdict, SLIM_CODE, SLIM_MESSAGE, S
 import { ROOT_FOLDER_NAME } from '../_shared/brand-folders.mjs';
 // S69-20 ①: 자료실 저장 위치 한 줄(드라이브 폴더 이름 경로·열기 주소). 폴더 이름만 읽고 파일 내용은 열지 않는다.
 import { drivePlace, metaUrl, parsePlaceRequest } from './drive-place.mjs';
-// S69-22: [앱 폴더 한곳에 모으기] — 명진이 누를 때만. 내 드라이브 맨 위의 앱 폴더를 맨 위 앱 폴더 아래로(부모만 바꿈, 지우지 않음).
+// S69-22: [앱 폴더 한곳에 모으기] — 사용자가 누를 때만. 내 드라이브 맨 위의 앱 폴더를 맨 위 앱 폴더 아래로(부모만 바꿈, 지우지 않음).
 // S69-41: 같은 누름에서 표식으로 알아본 앱 폴더의 옛 이름도 새 이름으로(이름·표식만, 사람이 바꾼 이름은 그대로).
 import { gatherCandidates, gatherFolders, gatherIntoNewRoot, GatherError, parseGatherRequest, renameCandidates } from '../_shared/gather-folders.mjs';
 // S69-20 ③④⑤·S70-76: 자료실 앱 폴더 = 드라이브 폴더(늘 같게 'auto' 하나 — 옮길 때마다 화면이 부름). 규칙은 library-mirror.mjs 한 곳.

@@ -50,14 +50,14 @@
 @keyframes kptu-menu-enter{from{transform:translateX(100%)}to{transform:translateX(0)}}
 @media(prefers-reduced-motion:reduce){.mobile-menu-panel{animation:none}}
 @media(max-width:760px){
-  /* S48-6 UI-폰하단고정(2026-11-02 명진 결정, #1708 질문 3): 하단바 56px → 44px. 그림 22px·글자 12px는 그대로, 위아래 여백만 줄인다(누르는 범위 44px).
+  /* S48-6 UI-폰하단고정(2026-11-02 사용자 결정, #1708 질문 3): 하단바 56px → 44px. 그림 22px·글자 12px는 그대로, 위아래 여백만 줄인다(누르는 범위 44px).
      이 한 값을 [+]·빠른 입력·전환 줄·시트·알림 자리가 함께 읽는다. */
   /* 앱 점검 05(이슈 4488번): 작업공간 껍데기·폰 자판 표시는 body와 html에 함께 붙는다(team.js showOnly·loader-v2.js·accessibility-dialog.js — 붙이는 곳은 그대로 그 셋).
      html 쪽 규칙은 html의 표시를 바로 본다 — 전에는 html:has(body.표시)로 물어 모양 계산 때마다 문서를 뒤졌다. 끝의 :is(html)은 옛 고르개와 무게를 같게 두는 자리다. */
   html.kptu-workspace-shell:is(html){--kptu-mobile-tab-height:48px}
-  /* S49-8 UI-하단바위여백(2026-11-03 명진): 아이콘 위에 4px 여백. 그 만큼만 높이를 올리고(44→48) 같은 변수를 읽는 팝업·+ 버튼·시트는 자동으로 따라간다. */
+  /* S49-8 UI-하단바위여백(2026-11-03 사용자): 아이콘 위에 4px 여백. 그 만큼만 높이를 올리고(44→48) 같은 변수를 읽는 팝업·+ 버튼·시트는 자동으로 따라간다. */
   html.kptu-mobile-keyboard:is(html){--kptu-mobile-tab-height:0px}
-  /* S48-6b UI-메뉴판쓰기창(2026-11-02 명진 결정, #1708 질문 5): 폰 쓰기 창(ed-window.js가 html.ed-window-open 하나를 켬)이 열리면 하단바를 숨기고 창이 화면 끝까지 쓴다.
+  /* S48-6b UI-메뉴판쓰기창(2026-11-02 사용자 결정, #1708 질문 5): 폰 쓰기 창(ed-window.js가 html.ed-window-open 하나를 켬)이 열리면 하단바를 숨기고 창이 화면 끝까지 쓴다.
      자판 상태와 같은 길: 이 한 값을 0으로 받아 창·창 안 고르기 시트가 함께 따라온다. 나가기는 ✕·뒤로 가기. */
   html.kptu-workspace-shell.ed-window-open:is(html){--kptu-mobile-tab-height:0px}
   #appView>.app-nav{display:none}

@@ -27,7 +27,7 @@ export const num = v => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const f1 = v => (Math.round(v * 10) / 10).toLocaleString('ko-KR');
 
 export const DRINK_LEVELS = Object.freeze(['', '조금', '적당히', '많이']);
-export const DRINK_DEFAULT_LEVEL = 2; // 단계 없는 옛 음주 기록이 보이는 단계(사용자 결정 전 기본 — PR 댓글 '명진 결정 필요')
+export const DRINK_DEFAULT_LEVEL = 2; // 단계 없는 옛 음주 기록이 보이는 단계(사용자 결정 전 기본 — PR 댓글 '사용자 결정 필요')
 export const drinkLevelOf = check => { const n = Math.round(Number(check?.num)); return n >= 1 && n <= 3 ? n : DRINK_DEFAULT_LEVEL; };
 export const nextDrinkLevel = cur => ((cur || 0) + 1) % 4; // 조금 → 적당히 → 많이 → 안 마심(0)
 

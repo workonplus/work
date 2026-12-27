@@ -209,7 +209,7 @@ export function weekRecords(items, week, map = null) {
   for (const list of out.values()) list.sort((a, b) => a.day.localeCompare(b.day) || a.text.localeCompare(b.text, 'ko') || a.key.localeCompare(b.key));
   return out;
 }
-// 진행 칸 아래 '이번 주 기록'을 보이는 방식(명진 결정 12/5, docs/design/record-one.md 2-4): 기록이 없으면 'none', 진행 글이 비었으면 칸에 바로 펼침 'inline'(읽기만 — 기록을 진행 글로 복사하지 않음), 글이 있으면 접힘 'fold'.
+// 진행 칸 아래 '이번 주 기록'을 보이는 방식(사용자 결정 12/5, docs/design/record-one.md 2-4): 기록이 없으면 'none', 진행 글이 비었으면 칸에 바로 펼침 'inline'(읽기만 — 기록을 진행 글로 복사하지 않음), 글이 있으면 접힘 'fold'.
 // V93-BR6: pending = 아직 칸 글로 들어가지 않은 기록 수(못 덧붙인 주·옛 주). 칸에 바로 펼치는 것은 그 줄뿐이다 — 칸 글로 들어간 뒤 사람이 지운 줄은
 // 다시 펼치지 않는다(글이 비어도 접힘 '이번 주 기록 n'에서만 원본을 본다). pending을 주지 않으면 전과 같다(모두 기다리는 줄).
 export function recsMode(body, n, pending = n) {

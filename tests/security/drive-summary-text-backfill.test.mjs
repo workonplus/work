@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync, readFileSync} from 'node:fs';
-// S70-29 APP-일회용기능정리(2026-11-25 명진 '다 없애 1회용 기능', 조사 문서 14번 '예'): LIB-글자채우기야간을 지웠다.
+// S70-29 APP-일회용기능정리(2026-11-25 사용자 '다 없애 1회용 기능', 조사 문서 14번 '예'): LIB-글자채우기야간을 지웠다.
 // 밤 글자 읽기(text_backfill)·홈 알림 닫기(text_backfill_dismiss)는 410 GONE — 사본 다시 만들기·DB·Drive로 흐르지 않는다.
 const {createHandler} = await import('../../supabase/functions/drive-summary/core.mjs');
 const exists = p => existsSync(new URL('../../' + p, import.meta.url));

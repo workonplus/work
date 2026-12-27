@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-// FEAT-1029 ⑤ 텔레그램에서 나한테 온 요청(docs/design/feature-bundle-1029.md 5.2절, 명진 결정 10/29 5-①~③).
+// FEAT-1029 ⑤ 텔레그램에서 나한테 온 요청(docs/design/feature-bundle-1029.md 5.2절, 사용자 결정 10/29 5-①~③).
 // 소식 고르는 같은 AI 호출의 ask_me 칸. 지어낸 Supabase·OpenAI로 실제 handler를 돌린다. 네트워크 없음. 이름·글은 지어낸 것이다.
 // FORGETWORK(2026-12-14 사용자 결정, 요청 4411): 나한테 온 요청을 챙길 것 후보(업무 잊지 말기 제안)로 넣던 길은 없앴다 — 후보 함수 셋은 부르지 않고
 // 알아본 요청 수만 로그(telegram_ask_not_saved)에 남긴다. 아래 거르기 시험(단체방 전체 부탁 빼기 등)은 그 수로 본다.

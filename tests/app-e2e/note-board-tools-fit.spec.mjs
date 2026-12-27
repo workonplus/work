@@ -4,7 +4,7 @@ import { chooseBasketKind } from './helpers/basket-kind.mjs';
 import { installViewPrefsServer } from './helpers/view-prefs-server.mjs';
 import { mkdirSync } from 'node:fs';
 
-// S69-09 (명진 11/24 07:46 "노트보드 쪽에 글상자랑 더하기버튼 버튼 전체 여기 뭔가 겹쳐져 있고 잘려져 있는 느낌"):
+// S69-09 (사용자 11/24 07:46 "노트보드 쪽에 글상자랑 더하기버튼 버튼 전체 여기 뭔가 겹쳐져 있고 잘려져 있는 느낌"):
 // BOARD-세로막대(요청 #3642 머리줄 B 나안, 시안 docs/design/approved/board-tools-vertical.md): 넣기 단추는 판 왼쪽 위 세로 막대(.nb-rail),
 // 보기 단추는 판 오른쪽 위 한 줄(.nb-view). 아래 옛 설명은 가로 한 줄 시절 원인 기록.
 // 보드 판 오른쪽 위 단추 묶음 [+ 글 상자][－][＋][전체](S69-33부터 [맞추기]). 원인: 공용 .icon-btn 고정 폭(32px)이 그대로 남아 [+ 글 상자](글자 약 56px)가

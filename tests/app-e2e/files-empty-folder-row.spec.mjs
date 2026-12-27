@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { start, openFiles, enterRow } from './helpers/files-server.mjs';
 import { installViewPrefsServer } from './helpers/view-prefs-server.mjs';
-// FILES-빈폴더줄(S70-70, 명진 11/26 08:46 PC [파일] 사진 "이 빈폴더 왜 나오는거? 그리고 여백도 없고 의미도 잘 모르겠음"):
+// FILES-빈폴더줄(S70-70, 사용자 11/26 08:46 PC [파일] 사진 "이 빈폴더 왜 나오는거? 그리고 여백도 없고 의미도 잘 모르겠음"):
 // ① 칸이 기억한 하위 폴더(서버 view_prefs.files_last)로 다시 열면 나무 저장소 상자 머리에 지금 위치('› … › 지금 폴더', '…'는 한 단계 위·전체 경로는 title)가 보인다.
 // ② 나무 저장소 맨 위도 클라우드에서 바로 한 번 읽는다 — 색인이 아직 비어 있어도 '빈 폴더'로 굳지 않는다(전에는 [맨 위]를 눌러야 다시 보였다).
 // ③ 빈 폴더 안내는 '이 폴더는 비어 있어요', 다른 줄 이름과 같은 왼쪽 자리. 못 읽음('불러오지 못했어요 [다시]')·읽는 중(뼈대 줄)은 각기 다른 줄.
