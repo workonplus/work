@@ -2599,15 +2599,15 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     if (newDraft.owner !== owner) newDraft = {owner, text:'', props:null};
     const {openNoteWindow} = await import('./note-window.js');
     if (owner !== scope() || selected || bigWriter) return;
-    const mine = bigWriter = openNoteWindow({text:dropped ? '' : newDraft.text, title:'새 노트', rt, dropped, blocks:true, heading:dropped ? droppedTitle(dropped) : '', noteFolder:{label:() => folderName(addTarget()) || OUTSIDE_NAME, get:() => addTarget(), set:id => { addPick = {at, folder:id}; }, open:trigger => openAddPicker(trigger)}, noteLinks:linksFor('', {big:true}),
+    const mine = bigWriter = openNoteWindow({text:dropped ? '' : newDraft.text, title:'새 노트', rt, dropped, day:dropped ? '' : newDraft.day, blocks:true, heading:dropped ? droppedTitle(dropped) : '', noteFolder:{label:() => folderName(addTarget()) || OUTSIDE_NAME, get:() => addTarget(), set:id => { addPick = {at, folder:id}; }, open:trigger => openAddPicker(trigger)}, noteLinks:linksFor('', {big:true}),
       // 속성 줄(요청 4327번): 칸 세트가 있는 폴더면 만들기 창에서 값을 바로 넣는다. 그리기는 노트 열기와 같은 부품, 번호 계산은 fillAutoNumbers와 같은 nextNumber·numberValues.
       props:{initial:dropped ? null : newDraft.props, entries:(folderId, values) => folderById(folderId) ? noteProps({props:values}, folderId, folders) : [],
         next:prop => nextNumber(prop, numberValues(prop)), taken:(prop, value) => numberTaken(value, numberValues(prop))},
-      onClose:({saved, text:letters, late, folder, props:typed}) => {
+      onClose:({saved, text:letters, day:pickedDay, late, folder, props:typed}) => {
       if (!late || bigWriter === mine) bigWriter = null;
       if (owner !== scope()) return;
       if (saved?.subs) notes = [...saved.subs, ...notes]; // 새 노트 창에서 만든 하위 노트
-      if (!dropped) newDraft = {owner, text:saved ? '' : String(letters || ''), props:saved ? null : (typed && Object.keys(typed).length ? typed : null)};
+      if (!dropped) newDraft = {owner, text:saved ? '' : String(letters || ''), day:saved || !letters ? '' : pickedDay, props:saved ? null : (typed && Object.keys(typed).length ? typed : null)};
       // NOTE-주소로 가져오기: [가져오기]로 만든 노트는 폴더까지 넣은 채 만들어졌고 목록 줄은 아래 syncImported가 올린다(열지 않고 목록에 둔다).
       if (saved?.kind === 'note' && !saved.imported) { noteAdded(saved, {open:!late || (!selected && window.KPTURouter?.current === 'basket'), into:late ? folder : addTarget()}); return; }
       const again = host.querySelector('[data-note-new]'); if (again?.getClientRects().length) again.focus({preventScroll:true});

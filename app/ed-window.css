@@ -80,6 +80,17 @@ html .modal.ed-window .edw-title-row :is(button[data-edw-folder],button[data-edw
 html .modal.ed-window .edw-place-row button[data-edw-place] { position:relative; flex:0 1 auto; box-sizing:border-box; max-width:16em; height:var(--ds-compact-height, 32px); min-height:0; margin:0; padding:0 var(--ds-compact-pad-x, 12px); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--ds-compact-text, 13px); line-height:1; font-weight:var(--ds-weight-medium, 500); color:var(--kptu-ink); background:var(--kptu-surface); border:var(--ds-line-width, 1px) solid var(--ds-line, var(--kptu-border)); border-radius:var(--ds-radius-control, 8px); }
 html .modal.ed-window .edw-title-row :is(button[data-edw-folder],button[data-edw-target])::after { content:""; position:absolute; left:0; right:0; top:calc(50% - var(--kptu-touch-target, 44px) / 2); height:var(--kptu-touch-target, 44px); }
 html .modal.ed-window .edw-place-row button[data-edw-place]::after { content:""; position:absolute; left:0; right:0; top:calc(50% - var(--kptu-touch-target, 44px) / 2); height:var(--kptu-touch-target, 44px); }
+/* NOTE-새노트날짜: 새 노트 창 제목 줄의 노트 날짜 칸 — 정보 줄의 노트 날짜처럼 테두리 없는 작은 글자 단추(공용 날짜 칸). 폭은 글자 길이에 맞춘다. */
+.edw-title-row .edw-day { flex:0 0 auto; display:inline-flex; align-items:center; }
+html .modal.ed-window .edw-day input[type="date"] { box-sizing:content-box; width:calc(var(--date-short-em, 3em) + 2.2em); height:var(--kptu-touch-target, 44px); min-height:0; margin:0; padding:0 1.2em 0 .3em; border:0; background:transparent; font-size:var(--ds-compact-text, 13px); opacity:0; }
+.edw-day .date-field::before { border:0; background-color:transparent; background-position:right .15em center; }
+.edw-day .date-field::after { left:.3em; right:1.2em; color:var(--kptu-primary-ink, var(--kptu-primary)); }
+/* 폰: 제목이 한 줄을 다 쓰고 폴더·날짜는 그 아래 한 줄(폴더 이름이 길어도 제목 칸이 좁아지지 않고, 이름이 늦게 와도 줄 수가 바뀌지 않는다). */
+@media (max-width:600px) {
+  .edw-title-row.has-day { flex-wrap:wrap; gap:0 8px; padding-bottom:4px; }
+  html .modal.ed-window .edw-title-row.has-day input[data-edw-title] { flex:1 0 100%; }
+  html .modal.ed-window .edw-title-row.has-day .edw-day input[type="date"] { height:var(--ds-compact-height, 32px); }
+}
 .edw-place-row { display:flex; align-items:center; flex-wrap:wrap; gap:4px 8px; min-height:var(--kptu-touch-target, 44px); padding:0 8px; border-bottom:1px solid var(--kptu-border); background:var(--kptu-surface); box-sizing:border-box; }
 .edw-place-label { flex:0 0 auto; font-size:13px; color:var(--kptu-muted, var(--kptu-ink)); }
 /* FORGET-노트고르기(시안 docs/design/mockups/forget-note-pick.html): 잊지 말기 [노트] 창 제목 줄 앞 [새 노트 ▾]·옆 '폴더 · 끝에 더함'·아래 흐린 마지막 두 줄,
