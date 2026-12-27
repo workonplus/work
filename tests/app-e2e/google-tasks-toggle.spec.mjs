@@ -318,6 +318,24 @@ test('leaving during the three second display keeps the saved completion',async(
   await context.close();
 });
 
+// UI-바로반영(요청 #3885): 연결 할 일 줄의 [연결 해제]는 누르면 바로 빠지고, 거절되면 제자리로 돌아와 까닭을 알린다.
+test('unlinking a linked task leaves at once and comes back when refused',async({browser})=>{
+  const {context,page}=await openTasks(browser);
+  await page.route(`${SB}/functions/v1/google-tasks?action=linked**`,route=>ok(route,{tasks:[gt('a','2026-09-27T00:00:00.000Z'),gt('b','2026-09-28T00:00:00.000Z')]}));
+  let answer;const gate=new Promise(r=>{answer=r});
+  await page.route(`${SB}/functions/v1/google-tasks?action=unlink**`,async route=>{await gate;return ok(route,{error:'거절'},500)});
+  await page.evaluate(()=>{const box=document.createElement('div');box.id='linkedTest';document.body.append(box);window.KPTUGoogleTasks.mountLinked(box,{project_id:'project-1'})});
+  const ids=()=>page.locator('#linkedTest [data-google-task]').evaluateAll(els=>els.map(el=>el.dataset.googleTask));
+  await expect.poll(ids).toEqual(['a','b']);
+  await page.locator('#linkedTest [data-gt-linked-more="a"]').click();
+  await page.locator('#gtLinkedMenu').getByRole('button',{name:'연결 해제'}).click();
+  await expect.poll(ids).toEqual(['b']);
+  answer();
+  await expect.poll(ids).toEqual(['a','b']);
+  await expect(page.locator('#kptuNotice.error')).toContainText('연결을 해제하지 못했어요');
+  await context.close();
+});
+
 test('a failed linked save restores the row and announces the error',async({browser})=>{
   const {context,page}=await openTasks(browser,{onToggle:route=>ok(route,{error:'Google 저장 실패'},500)});
   await page.route(`${SB}/functions/v1/google-tasks?action=linked**`,route=>ok(route,{tasks:[gt('a','2026-09-27T00:00:00.000Z')]}));

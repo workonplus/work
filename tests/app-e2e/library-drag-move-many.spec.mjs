@@ -29,8 +29,8 @@ async function dragWithBar(page,from,to){
     const over=new DragEvent('dragover',{bubbles:true,cancelable:true,dataTransfer:dt,clientX:x,clientY:y});el.dispatchEvent(over);
     await new Promise(res=>setTimeout(res,20));
     const during=bar();
-    el.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:dt,clientX:x,clientY:y}));
-    src.dispatchEvent(new DragEvent('dragend',{bubbles:true,dataTransfer:dt}));
+    // 놓는 즉시 옮겨지며 선택이 끝나고(뒤로가기 한 칸), 그 이동이 이 호출의 답과 겹치면 CI 브라우저가 호출을 끊는다 — 놓기는 답이 돌아간 뒤에.
+    setTimeout(()=>{el.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:dt,clientX:x,clientY:y}));src.dispatchEvent(new DragEvent('dragend',{bubbles:true,dataTransfer:dt}))},50);
     return {before,during,allowed:over.defaultPrevented};
   },{from,to});
 }

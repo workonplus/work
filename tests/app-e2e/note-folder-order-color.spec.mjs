@@ -88,6 +88,8 @@ async function pickColor(page, id, name) {
   await rootMenu(page).locator(`[aria-label="${name}"]`).click();
 }
 
+// 서버에 들어간 순서(갑 폴더 노트). 순서 값이 하나라도 없으면 아직이다.
+const savedOrder = f => { const l = f.rows.filter(r => r.metadata.folder_id === U(1)); return l.every(r => Number.isInteger(r.metadata.order)) ? l.sort((a, b) => a.metadata.order - b.metadata.order).map(r => r.id) : null; };
 test.describe('PC 1440', () => {
   test.use({ hasTouch: false });
   test('폴더: 줄 사이에 놓으면 순서, 가운데 놓으면 안으로 / 되돌리기', async ({ page }) => {
@@ -248,8 +250,7 @@ test.describe('PC 1440', () => {
     // n3을 n1 앞으로 → n3 맨 앞.
     await mouseDrag(page, '#noteRows [data-nx-note="n3"]', '#noteRows [data-nx-note="n1"]', 'before');
     await expect.poll(() => noteOrder(page)).toEqual(['n3', 'n1', 'n2']);
-    const orders = Object.fromEntries(f.rows.map(r => [r.id, r.metadata.order]));
-    expect(orders.n3).toBeLessThan(orders.n1); expect(orders.n1).toBeLessThan(orders.n2);
+    await expect.poll(() => savedOrder(f)).toEqual(['n3', 'n1', 'n2']); // 요청 3885: 화면이 먼저, 서버는 뒤에서
     // 순서 쓰기는 고친 날을 바꾸지 않는다.
     expect(f.rows.find(r => r.id === 'n3').updated_at).toBe('2026-10-14T01:00:00Z');
     // S70-04: ⋯ 메뉴에 [위로][아래로]가 없다. 키보드 Alt+↓ = 한 칸 아래(끌기 직후 누름 삼킴 시간이 지난 뒤).
@@ -261,6 +262,7 @@ test.describe('PC 1440', () => {
     await page.locator('#noteRows [data-nx-note="n3"] button').first().focus();
     await page.keyboard.press('Alt+ArrowDown');
     await expect.poll(() => noteOrder(page)).toEqual(['n1', 'n3', 'n2']);
+    await expect.poll(() => savedOrder(f)).toEqual(['n1', 'n3', 'n2']);
     // 새로고침해도 같은 정렬·같은 순서.
     await page.reload(); await f.show();
     await enterNxFolder(page, U(1));

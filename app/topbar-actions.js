@@ -312,11 +312,9 @@ function paintMobileName(view=window.KPTURouter?.current){
 }
 window.addEventListener('kptu:read-place',()=>{const v=window.KPTURouter?.current;if(readTitle(v)){paintMobileName(v);paintWhere(v)}window.KPTURouter?.syncNavigation?.()}); // RLN1: 저장한 글 보기가 바뀌면 왼쪽 [읽기] 줄의 고른 표시도(라우터 한 곳)
 // [+ 추가] (UI-디자인손질 8, BASKET-업데이트통합 PR 2, ED③): openWriter('update') opens the update's big window (update-window.js) with no place
-// (= the basket). QUICK-입력정리: [+ 추가] no longer offers it. SHARE-노트로(2026-11-28): the phone widget [업데이트] cell is gone too, so no
-// screen calls KPTUQuickWrite.open('update') now; it stays only because the browser tests open the update window through it (PR 본문 '범위 밖 발견사항').
-// [노트] opens the note's (note-window.js). Each saves through its existing owner-RLS path and the window closes (저장하고 닫기). A saved
-// note then opens on the basket's [노트] side. Text closed without saving stays in this tab's memory for the next time only
-// (never in browser storage).
+// (= the basket); only the browser tests open it now (KPTUQuickWrite.open('update')).
+// [노트] opens the note's (note-window.js). Each saves through its existing owner-RLS path and closes. Text closed without saving stays in
+// this tab's memory for the next time only (never in browser storage).
 let writeDraft='',writeDraftDoc=null,writerOpening=false;
 const writeToast=message=>{const toast=document.querySelector('#toast');if(!toast)return;toast.textContent=message;kptuHoldToast(toast)};
 // kind: 'update' (top line [+ 추가] → 업데이트) or 'note' (top line → 노트).
@@ -326,16 +324,13 @@ async function openWriter(kind='update',resume=null){
   writerOpening=true;
   try{
     const owner=window.KPTURuntime?.session?.read?.()?.user?.id;
-    // ED③ 노트: [+ 추가] → [노트] opens the note's new big window (note-window.js: title, [📎 첨부], the new editor). The saved note opens on
-    // the basket's [노트] side.
+    // ED③ 노트: [+ 추가] → [노트] opens the note's new big window (note-window.js: title, [📎 첨부], the new editor).
     if(kind==='note'){
       const [{openNoteWindow},{createNoteFolderPick,lastViewedFolder}]=await Promise.all([import('./note-window.js'),import('./note-folder-pick.js'),window.KPTUViewLoader?.prepare?.('basket')]);
       if(owner!==window.KPTURuntime?.session?.read?.()?.user?.id)return;
-      // NOTE-탐색기 후속 ⑤: the note window's [폴더 ▾] is the same folder tree picker as the note screen (note-folder-pick.js → library-move-picker.js).
-      // It starts at the top folder named by the last viewed folder setting (server view settings; none = 폴더 밖). The chosen folder (id) is
-      // written by the window right after the note is saved (pick.put → setNoteFolderRef).
+      // [폴더 ▾] = the note screen's folder picker, starting at the last viewed top folder; the window writes the chosen folder after the save (pick.put).
       const pick=createNoteFolderPick({initial:lastViewedFolder(),...(resume?{initial:null,initialId:resume.body?.folder||null}:{}),title:'새 노트를 넣을 폴더'});void pick.load();
-      // 요청 4824번(사용자 결정 2026-12-20): 저장하면 보던 화면에 그대로 있고 '저장됨 · [열기]' 알림만 띄운다. 노트 화면에서 쓴 것만 전처럼 그 노트를 연다(새 줄이 목록에 바로 보임).
+      // T16(요청 4824번): 저장하면 보던 화면 그대로 '저장됨 · [열기]'. 노트 화면에서 쓴 것만 전처럼 그 노트를 연다.
       return !!openNoteWindow({text:'',title:'새 노트',blocks:true,resume,quiet:true,noteFolder:{label:pick.label,open:pick.open,get:pick.get,set:pick.set,put:pick.put,watch:pick.watch,close:pick.close,write:true},onClose:({saved,late,ok,warning})=>{
         if(saved?.kind!=='note')return;
         const go=()=>void import('./source-open.js').then(m=>m.openNote(saved.id));
