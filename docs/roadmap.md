@@ -2429,6 +2429,9 @@ Codex 사용량 제한으로 Claude 커맨드센터가 이어받았다. 사용�
 | 묶음-12/27 저녁 | #5317 | 완료(PR merge 12/27) | [#5317](https://github.com/workonplus/work/pull/5317) | 2026-12-27 원장 추가. 담은 PR: #5302 #5305 #5306 #5307 #5308 #5310 #5311 #5312 #5313 #5314 #5315 #5316 #5319 + 할 일 빠른 입력 칸 안 [추가]. DB 20261229190000 · 20270101010000 · 20270101011000, Edge share-page-read · ai-assist · drive-summary |
 | STAB-식물·옷장 삭제·넣기 겹침 | #5320 | 완료(PR merge 12/27) | [#5320](https://github.com/workonplus/work/pull/5320) | 2026-12-27 원장 추가. 다시 읽는 사이 삭제한 줄이 되살아나고 새 줄이 사라져 보이던 것 |
 | SEC-공개저장소 이름 정리 | #5321 | 완료(PR merge 12/27) | [#5321](https://github.com/workonplus/work/pull/5321) | 2026-12-27 원장 추가. 주석·문서의 실제 이름을 사용자로(#3647). 시험 자료와 SQL은 남음 |
+| UI-옮기기 바로 반영 | #5323 | 완료(PR merge 12/27) | [#5323](https://github.com/workonplus/work/pull/5323) | 2026-12-27 원장 추가. 업무 자료 옮기기·폴더 순서·노트 순서·할 일 연결 해제(#3885). 사진 옮기기·사진 폴더 삭제·노트 폴더 순서는 남음 |
+| LIFE-입은 옷 사진 전체 화면 | #5317 | 완료(PR merge 12/27) | [#5317](https://github.com/workonplus/work/pull/5317) | 2026-12-27 원장 추가. 마지막 묶음. 그날 사진을 누르면 공용 사진 크게 보기로 전체 화면(사용자 요청) |
+| LIFE-바지 밑단과 신발 | #5324 | 완료(PR merge 12/27) | [#5324](https://github.com/workonplus/work/pull/5324) | 2026-12-27 원장 추가. 앞 밑단이 발등에서 들리고 신발 위에 그늘, 비스듬한 신발의 뒤축 조각을 뺌(사용자 재요청) |
 
 비고: migration 버전 불일치 3건(enable_multiuser_personal_spaces, add_free_beta_controls, add_beta_access_status_rpc)은 RTW 작업(RTW-1~3) 소관이다. 읽생기 저장소 파일과 production 기록의 버전이 다르다. 대응은 [docs/migration-history.md](migration-history.md).
 
