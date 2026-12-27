@@ -22,7 +22,7 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '
 const encode = encodeURIComponent;
 
 export function callPush(rt, action, body = {}) {
-  return rt.api(`${ENDPOINT}?action=${encode(action)}`, {method: 'POST', body, singleFlight: false});
+  return rt.api(`${ENDPOINT}?action=${encode(action)}`, {method: 'POST', body, singleFlight: false, readOnly: action === 'notices' || action === 'recent'}); // 목록 읽기는 '저장됨'으로 알리지 않는다
 }
 
 /**

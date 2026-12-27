@@ -167,7 +167,8 @@ export const ROOTS = new Set(['app/index.html', 'app/app.js', 'app/loader-v2.js'
 // 앱 시작 사슬: 이 파일들이 바로 부르는 파일은 로그인 뒤 모든 화면에 붙는다(view-loader.js는 화면을 고르는 곳이라 빼고, 그 자체는 FULL).
 // OPS-시험선택구멍(2026-11-27): 예전에는 index.html이 부르는 파일만 전체로 봐서, loader-v2.js가 부르는 details-menu-back.js(모든 ⋯ 메뉴의
 // Esc·뒤로가기)를 고쳐도 시험 1개만 돌았다(사진 크게 보기 ⋯ 시험 report-photo-row가 빠짐).
-export const STARTUP = new Set(['app/index.html', 'app/app.js', 'app/loader-v2.js']);
+// after-first-screen.mjs: loader-v2.js가 첫 화면 뒤에 부르는 '뒤 기능 시작' 묶음 — 거기서 부르는 파일도 모든 화면에 붙는다.
+export const STARTUP = new Set(['app/index.html', 'app/app.js', 'app/loader-v2.js', 'app/after-first-screen.mjs']);
 
 const CODE_EXT = /\.(m?js|css|html)$/i;
 const REF = /(?:['"`(]|@import\s+)(\.{0,2}\/?[\w@.+\-/]+?\.(?:m?js|css|html|json|svg))(?:[?#][^'"`)]*)?['"`)]/g;

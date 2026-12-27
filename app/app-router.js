@@ -846,7 +846,7 @@
     const request=++goSeq;
     if(!allowUnloaded&&lazy?.isLoaded&&!lazy.isLoaded(view)){
       const requestedEntry=window.navigation?.currentEntry?.key,requestedUrl=location.href;
-      window.KPTURuntime?.turns?.front(view); // SPEED-SWITCH: 누른 순간부터 이 화면의 읽기가 앞줄이다(받는 동안의 읽기 포함, runtime-client.js 읽기 차례표)
+      window.KPTURuntime?.turns?.front(view); // 누른 화면의 읽기가 앞줄(읽기 차례표)
       const opened=window.KPTUOpeningView?.(); // SPEEDNAV: 받는 동안 본문 자리에 회색 빈 줄(opening-view.mjs, 메뉴 누름과 같은 부품)
       lazy.load(view).then(()=>{
         if(request!==goSeq)return false;

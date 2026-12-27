@@ -13,6 +13,7 @@ export const FRONT = 6, BEHIND = 2;
 export function makeTurns({send, quiet, keyOf, epoch, RuntimeError}, {front = null} = {}) {
   const lanes = {db: {queue: [], running: new Set()}, fn: {queue: [], running: new Set()}}, all = [lanes.db, lanes.fn];
   let frontView = front, aheadView = null, touched = false;
+  const aheadNow = () => !!aheadView && !touched; // 미리 열기가 화면을 여는 중(사람이 건드리기 전)
   const laneOf = path => lanes[String(path).includes('/functions/v1/') ? 'fn' : 'db'];
   // 0 = 앞줄, 1 = 떠난 화면, 2 = 미리 열기·뒤에서 하는 일.
   const rank = e => e.owner === frontView ? 0 : (e.behind ? 2 : 1);
@@ -30,9 +31,11 @@ export function makeTurns({send, quiet, keyOf, epoch, RuntimeError}, {front = nu
   const gone = () => new RuntimeError('화면을 떠나 요청을 거뒀어요.', {code: 'aborted', retryable: true});
   async function request(path, options = {}) {
     if (String(options.method || 'GET').toUpperCase() !== 'GET' && !options.readOnly) return send(path, options);
+    // behind: 이미 조용해질 때까지 기다린 뒤에서 하는 일(차례표가 붙기 전에 떠난 back 요청 — runtime-client.js). 또 기다리지 않고 뒷줄에 선다.
+    const back = !!options.back || !!options.behind;
     if (options.back) { await quiet(); if (options.signal?.aborted) throw gone(); }
-    const lane = laneOf(path), ahead = !options.back && !!aheadView && !touched;
-    const entry = {owner: options.back ? Symbol('back') : (ahead ? aheadView : frontView), behind: !!options.back || ahead, key: options.back ? null : keyOf(path, options), epoch: epoch()};
+    const lane = laneOf(path), ahead = !back && aheadNow();
+    const entry = {owner: back ? Symbol('back') : (ahead ? aheadView : frontView), behind: back || ahead, key: back ? null : keyOf(path, options), epoch: epoch()};
     await new Promise((go, fail) => {
       const leave = () => { const at = lane.queue.indexOf(entry); if (at >= 0) { lane.queue.splice(at, 1); fail(gone()); } };
       entry.go = () => { options.signal?.removeEventListener?.('abort', leave); go(); }; entry.fail = fail;
@@ -40,7 +43,7 @@ export function makeTurns({send, quiet, keyOf, epoch, RuntimeError}, {front = nu
       options.signal?.addEventListener?.('abort', leave, {once: true});
       lane.queue.push(entry); pump(lane);
     });
-    try { return await send(path, options.back ? {...options, back: false} : options); }
+    try { return await send(path, back ? {...options, back: false, behind: false} : options); }
     finally { lane.running.delete(entry); pump(lane); }
   }
   return {
@@ -51,7 +54,7 @@ export function makeTurns({send, quiet, keyOf, epoch, RuntimeError}, {front = nu
     ahead(view) { aheadView = view || null; touched = false; },
     touch() { touched = true; },
     lift(path, options = {}) {
-      if (options.back || options.singleFlight === false) return;
+      if (options.back || options.singleFlight === false || aheadNow()) return; // 미리 열기가 또 물은 것은 올리지 않는다(뒷줄 그대로)
       const key = keyOf(path, options);
       if (!key) return;
       let moved = false;

@@ -40,7 +40,7 @@ export function validateLinkSummary(value){
   if([...value].length>2000)throw Error('기록 요약은 2,000자까지 쓸 수 있어요.');
   return value;
 }
-// size: 줄이 가벼운 목록(날짜·열쇠만)은 서버가 한 번에 주는 최대(LIGHT_PAGE)로 읽어 요청 수를 줄인다. 글이 든 줄은 기본(100)을 그대로 쓴다.
+// size: 가벼운 줄(날짜·열쇠만)은 LIGHT_PAGE로 읽어 요청 수를 줄인다(글이 든 줄은 기본 100).
 export const LIGHT_PAGE=1000;
 export async function readRecordPages(path,rt=window.KPTURuntime,{size=PAGE_SIZE}={}){
   const owner=scope(rt);

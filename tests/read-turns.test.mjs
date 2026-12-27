@@ -23,6 +23,7 @@ function boot({turns = true} = {}) {
   class CustomEvent { constructor(type, init = {}) { this.type = type; this.detail = init.detail; } }
   vm.runInNewContext(readFileSync(new URL('../app/runtime-client.js', import.meta.url), 'utf8'), {window, localStorage, fetch, performance, URL, URLSearchParams, AbortController, FormData, CustomEvent, setTimeout, clearTimeout, console});
   const rt = window.KPTURuntime;
+  globalThis.__lastWindow = window;
   if (turns) installTurns(window);
   rt.session.write({access_token: 'synthetic-access', refresh_token: 'synthetic-refresh', expires_at: Math.floor(Date.now() / 1000) + 3600, user: {id: 'owner-a'}});
   const answer = path => { const at = open.findIndex(r => r.path === path); assert.ok(at >= 0, '보낸 적 없는 요청: ' + path); open.splice(at, 1)[0].ok(new Response('[]', {status: 200})); return tick(); };
@@ -183,4 +184,66 @@ test('차례표가 붙기 전(앱 시작)의 읽기는 전처럼 모두 바로 �
   assert.equal(sent.length, 30);
   assert.equal(rt.turns, null);
   assert.deepEqual([FRONT, BEHIND], [6, 2]);
+});
+
+// #5339(다시 읽기 겹침)과 차례표가 어긋나지 않는지: 쓰기가 끝난 뒤의 읽기는 쓰기 전에 줄에 선 같은 읽기에 붙지 않는다(붙으면 저장 전 답을 받을 수 있다).
+test('쓰기 전에 줄에 선 읽기에 쓰기 뒤의 같은 읽기가 붙지 않는다 — 새 요청이 앞줄로 따로 나간다', async () => {
+  const {sent, view, read, flush, rt, answer} = boot();
+  view('home');
+  rt.turns.ahead('calendar');
+  for (const p of paths('cal', 5)) read(p);
+  rt.turns.ahead(null);
+  await flush();
+  assert.deepEqual(sent, ['/rest/v1/cal0', '/rest/v1/cal1']);
+  const save = rt.api('/rest/v1/app_notes', {method: 'POST', body: {title: 'x'}}); save.catch(() => {});
+  await flush(); await answer('/rest/v1/app_notes'); await save; await flush();
+  const old = sent.length;
+  const after = read('cal4');
+  await flush();
+  assert.deepEqual(sent.slice(old), ['/rest/v1/cal4'], '쓰기 뒤 읽기는 곧바로 새 요청으로');
+  assert.equal(rt.turns.waiting(), 3, '쓰기 전에 줄에 선 cal2·cal3·cal4는 뒷줄 그대로(올려 붙이지 않음)');
+  void after;
+});
+
+test('미리 열기가 또 물은 같은 읽기는 뒷줄에 선 것을 앞줄로 올리지 않는다', async () => {
+  const {sent, view, read, flush, rt} = boot();
+  view('home');
+  rt.turns.ahead('calendar');
+  for (const p of paths('cal', 5)) read(p);
+  read('cal4');
+  await flush();
+  assert.deepEqual(sent, ['/rest/v1/cal0', '/rest/v1/cal1']);
+});
+
+// 앱 시작: 첫 화면에 보이지 않는 재료(later 맞춤)는 보이는 칸의 읽기가 끝나 조용해진 뒤에 나간다. 같은 읽기는 전처럼 하나로 합친다.
+test('앱 시작의 나중 읽기는 보이는 칸의 읽기가 끝난 뒤에, 같은 읽기는 한 번만 나간다', async () => {
+  const {sent, read, flush, rt, answer} = boot({turns: false});
+  rt.later = /\/rest\/v1\/later/;
+  read('later0'); read('later0'); read('later1');
+  for (const p of paths('seen', 3)) read(p);
+  await flush();
+  assert.deepEqual(sent, paths('/rest/v1/seen', 3));
+  for (const p of paths('/rest/v1/seen', 3)) await answer(p);
+  await new Promise(r => setTimeout(r, 700));
+  assert.deepEqual(sent.slice(3), ['/rest/v1/later0', '/rest/v1/later1']);
+  // 시작이 끝나면(later = null) 같은 주소도 평소처럼 바로 나간다.
+  rt.later = null;
+  read('later2');
+  await flush();
+  assert.equal(sent.at(-1), '/rest/v1/later2');
+});
+
+test('앱 시작의 나중 읽기는 그 사이 차례표가 붙었으면 뒷줄로 둘씩 나간다', async () => {
+  const {sent, read, flush, rt, answer} = boot({turns: false});
+  rt.later = /\/rest\/v1\/later/;
+  for (const p of paths('later', 5)) read(p);
+  read('seen0');
+  await flush();
+  assert.deepEqual(sent, ['/rest/v1/seen0']);
+  installTurns(globalThis.__lastWindow);
+  await answer('/rest/v1/seen0');
+  await new Promise(r => setTimeout(r, 700));
+  assert.deepEqual(sent.slice(1), ['/rest/v1/later0', '/rest/v1/later1']);
+  await answer('/rest/v1/later0'); await flush();
+  assert.deepEqual(sent.slice(1), ['/rest/v1/later0', '/rest/v1/later1', '/rest/v1/later2']);
 });

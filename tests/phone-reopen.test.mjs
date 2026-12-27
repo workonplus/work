@@ -90,7 +90,9 @@ test('웹이 스스로 다시 열 때는 까닭을 앱에 먼저 알린다(로�
   assert.match(loader, /markReopen\('bfcache'\);\n\s+location\.reload\(\);/);
   // 같은 사람의 토큰 갱신은 다시 열지 않는다(기존 동작 유지).
   assert.match(loader, /if\(next&&nextOwner&&nextOwner===bootOwner\)return;\n\s+lockPrivateUi\(\);/);
-  assert.match(loader, /if\(\/KPTUAndroid\/i\.test\(navigator\.userAgent\|\|''\)\|\|\/\[\?&\]\(rec\|event\|meeting\)=\/\.test\(location\.search\)\)import\('\.\/phone-reopen\.js'\)/);
+  // 첫 화면 뒤에 시작하는 일(after-first-screen.mjs — loader-v2.js가 첫 화면 뒤에 부른다)에서 같은 조건으로 불러온다.
+  assert.match(read('../app/after-first-screen.mjs'), /if\(\/KPTUAndroid\/i\.test\(navigator\.userAgent\|\|''\)\|\|\/\[\?&\]\(rec\|event\|meeting\)=\/\.test\(location\.search\)\)import\('\.\/phone-reopen\.js'\)/);
+  assert.match(loader, /import\('\.\/after-first-screen\.mjs'\)\.then\(m=>m\.startAfterFirstScreen\(window,viewLoader,defer\)\)/);
   // 조용한 시작 줄은 로그인 확인이 끝난 뒤, 같은 첫 화면 칸에만 붙는다.
   const shown = loader.indexOf("bootView.classList.add('boot-quiet')"), checked = loader.indexOf("startup?.mark('sessionCheckComplete'");
   assert.ok(checked > 0 && shown > checked);

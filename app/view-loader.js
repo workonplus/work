@@ -297,7 +297,7 @@ function load(view,{ahead=false}={}){
   if(flights.has(key))return flights.get(key);
   const flight=featureAllowed(key).then(allowed=>{
     if(allowed)return prepare(key).then(()=>loaders[key]());
-    if(ahead)return {ok:false,denied:true}; // 미리 열기(open-ahead.mjs)는 막힌 화면 대신 다른 화면으로 보내지 않는다
+    if(ahead)return {ok:false,denied:true}; // 미리 열기는 다른 화면으로 보내지 않는다
     return insteadOf(key).then(to=>{window.KPTURouter?.go?.(to,{replaceUrl:true});return {ok:false,denied:true,to}});
   }).then(result=>{
     // 막힌 화면(ok:false, 예: 기능 키 없는 운영자 화면)은 불러온 것으로 치지 않는다 — 다음에 다시 판정.
@@ -390,7 +390,7 @@ function warm(){
 // 부르는 쪽은 /*static-chain*/ 목록(뿌리만, 빌드가 사슬을 채움)을 넘긴다. 받기만 하고 실행은 부르는 쪽 import() 그대로.
 function preload(paths){for(const path of paths||[])hint('modulepreload',path)}
 // loading(view): 그 화면 프로그램을 지금 불러오는 중인지(V93-PF1 — 화면 모듈이 '이번 들어오기에 방금 읽었음'을 알아 같은 읽기를 두 번 하지 않게).
-// ahead: 미리 열기(open-ahead.mjs)가 쓰는 문 — 같은 load 길로 열되 막힌 화면이면 그만둔다. busy = 지금 부르는 중인 화면들, need = 그 화면의 운영자 기능 키.
+// ahead: 미리 열기(open-ahead.mjs)의 문. busy = 부르는 중인 화면들, need = 그 화면의 기능 키.
 window.KPTUViewLoader={load,loadAll,prepare,normalize,warm,preload,style,ahead:{load:view=>load(view,{ahead:true}),busy:()=>[...flights.values()],need:view=>VIEW_FEATURES[view]||''},allowed:view=>featureAllowed(normalize(view)),isLoaded:view=>loaded.has(normalize(view)),loading:view=>flights.has(normalize(view)),justLoaded:view=>justLoaded.has(normalize(view))};
 // S67-41: 공용 부품(part-styles.js)이 이 도구를 기다리고 있으면 알려 준다.
 window.dispatchEvent(new Event('kptu:view-loader-installed'));
