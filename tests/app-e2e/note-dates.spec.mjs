@@ -96,6 +96,22 @@ for(const width of [412,1280]){
   });
 }
 
+for(const width of [344,412,880])test(`노트 날짜 줄은 좁은 폭에서도 잘리지 않는다(요청 4824번) (${width})`,async({page})=>{
+  await fixture(page,width,{first:{occurred_at:'2025-11-22T03:00:00Z',created_at:'2025-11-22T03:00:00Z',updated_at:'2025-12-25T05:00:00Z',tags:['가나다','라마바사','아자차카']}});
+  await page.locator('[data-note-row="d-one"]').click();
+  const days=page.locator('[data-note-detail] [data-note-meta-days]');await expect(days.locator('.date-field')).toHaveAttribute('data-date-text',/2025\.11\.22/);
+  const got=await days.evaluate(el=>{
+    const card=el.closest('[data-note-detail]').getBoundingClientRect(),cut=[];
+    for(const x of el.querySelectorAll('.note-meta-day-name,.note-meta-made,.date-field')){
+      const r=x.getBoundingClientRect(),over=getComputedStyle(x).overflowX!=='visible'&&x.scrollWidth>x.clientWidth+1;
+      if(over||r.left<card.left-1||r.right>Math.min(card.right,innerWidth)+1)cut.push([x.className,r.left,r.right,x.scrollWidth,x.clientWidth]);
+    }
+    const f=el.querySelector('.date-field'),a=getComputedStyle(f,'::after'),c=document.createElement('canvas').getContext('2d');c.font=a.font;
+    return {cut,text:c.measureText(f.dataset.dateText).width,room:f.clientWidth-parseFloat(a.left)-parseFloat(a.right),wide:document.documentElement.scrollWidth-innerWidth};
+  });
+  expect(got.cut).toEqual([]);expect(got.text).toBeLessThanOrEqual(got.room+1);expect(got.wide).toBeLessThanOrEqual(0);
+});
+
 test('기록 노트(본문에 날짜 줄)는 노트 날짜를 글로만 보인다',async({page})=>{
   // 기록 노트 판정 = 본문 doc의 record_line(basket-data.js recordLinesOf).
   const doc={v:'ed1',doc:{type:'doc',content:[{type:'record_line',attrs:{rid:'r1'}},...RECORD_DOC.doc.content]}};

@@ -9,7 +9,7 @@ import { marksTab, noteViewOpen, MEMOS_BOX } from './helpers/note-view.mjs';
 // 메모를 모아두는 화면에서는 메모도 보이지만 그 메모를 남긴 원문 기록으로 연결도 되어야"):
 // - 노트·저장한 글(읽을 거리 글은 now-detail.spec·news-clipping-star.spec)이 같은 메모 칸(memo-thread.js): 시간순 줄 · 줄 메뉴 [메모 수정]·[메모 삭제](MTL1) · [메모 남기기]. 생각·질문·인용 칩 없음.
 // - 노트 보기 탭 [메모](옛 [댓글]) = 모든 메모 모아 보기: 출처 칩(전체·노트·저장한 글…), 줄 = 메모 + 출처 꼬리표 + 원문 제목.
-//   줄을 누르면 그 원문이 열리고 그 메모로 내려가 잠깐 칠해진다. 원문이 지워졌으면 메모는 남고 '원래 기록이 없어요'(링크만 꺼짐).
+//   줄을 누르면 그 원문이 열리고 그 메모로 내려가 잠깐 칠해진다. 원문이 지워졌으면 메모는 남고 '원래 기록이 없어요'(링크만 꺼짐). 노트만은 삭제하면 메모도 목록에서 함께 빠진다(요청 4824번).
 // - 폴더 목록 '밑줄' 아래 '메모' 한 줄 = 같은 [메모] 보기. 태그 칸(V90-TG1) → [태그] 모아 보기는 그대로. 새 표가 없으면(DB 적용 전) 옛 댓글을 메모로 읽음.
 // 폰 390·PC 1280. 이름·글은 지어낸 것.
 test.use({ hasTouch: true });
@@ -126,8 +126,8 @@ for (const width of [390, 1280]) {
     if (width < 761) await page.locator('#readingView [data-rd-back]').click();
     // MENU125b: [메모]는 [노트] 안 [밑줄·메모] 칸의 전환 하나다(저장한 글 화면에서 바로 간다).
     await noteViewOpen(page, 'comment');
-    await expect(page.locator(MEMOS_BOX + ' [data-memo-line]')).toHaveCount(5); // 저장한 글 2 + 노트 3 — 모아 보기는 노트 화면 한 곳
-    await expect(page.locator(MEMOS_BOX + ' .memo-line-off').filter({ hasText: '원래 기록이 없어요' })).toHaveCount(2);
+    await expect(page.locator(MEMOS_BOX + ' [data-memo-line]')).toHaveCount(4); // 저장한 글 2 + 노트 2(삭제한 노트의 메모는 함께 빠짐 — 요청 4824번) — 모아 보기는 노트 화면 한 곳
+    await expect(page.locator(MEMOS_BOX + ' .memo-line-off').filter({ hasText: '원래 기록이 없어요' })).toHaveCount(1);
     // 같은 메모 줄 부품(memoRowHtml)을 쓰는 다른 화면(저장한 글 [메모] 탭)도 같은 모양 — 상자 없음·왼쪽 정렬·두 줄.
     await expectMemoLines(page, MEMOS_BOX);
 
@@ -138,28 +138,28 @@ for (const width of [390, 1280]) {
     await expect(page.locator('.nv-switch:visible')).not.toContainText('댓글');
     await tap(page, view(page), width);
     // NOTE-밑줄탭 ①: 칩마다 개수.
-    await expect(page.locator('[data-memo-group]')).toHaveText(['전체 5', '노트 3', '저장한 글 2']);
+    await expect(page.locator('[data-memo-group]')).toHaveText(['전체 4', '노트 2', '저장한 글 2']);
     await expectMemoLines(page, '#noteRows', '[data-nt-chips]');
     await expect(page.locator('#basketView')).not.toContainText('생각');
     await expect(page.locator('[data-nt-kind]')).toHaveCount(0);
     const rows = page.locator('#noteRows [data-memo-line]');
-    await expect(rows).toHaveCount(5);
+    await expect(rows).toHaveCount(4);
     await expect(rows.first()).toContainText('칼럼에 남긴 메모');
     await expect(rows.first().locator('.memo-src')).toHaveText('저장한 글');
     await expect(rows.first().locator('.memo-title')).toContainText('가상 칼럼');
     // 옛 인용 글은 메모 앞에 작게 그대로(종류 칩은 없음).
     await expect(line(page, '인용 달린 옛 메모').locator('q')).toHaveText('바다는 넓고 깊다.');
     // 원문이 지워진 메모: 메모·제목 사본은 남고 '원래 기록이 없어요', 누를 단추 없음.
-    for (const text of ['지운 노트에 단 메모', '삭제한 저장 글 메모']) {
-      await expect(line(page, text)).toContainText('원래 기록이 없어요');
-      await expect(line(page, text).locator('[data-memo-open]')).toHaveCount(0); // MML1: ⋯(수정·복사·삭제)는 남는다
-    }
-    await expect(line(page, '지운 노트에 단 메모').locator('.memo-title')).toContainText('지운 가상 노트');
+    await expect(line(page, '삭제한 저장 글 메모')).toContainText('원래 기록이 없어요');
+    await expect(line(page, '삭제한 저장 글 메모').locator('[data-memo-open]')).toHaveCount(0); // MML1: ⋯(수정·복사·삭제)는 남는다
+    await expect(line(page, '삭제한 저장 글 메모').locator('.memo-title')).toContainText('지운 가상 칼럼');
+    // 노트만 다르다(요청 4824번): 삭제한 노트의 메모는 목록에서 함께 빠진다(되살리면 돌아옴 — note-memo-with-trash.spec.mjs).
+    await expect(line(page, '지운 노트에 단 메모')).toHaveCount(0);
     // 출처 칩으로 거르기.
     await tap(page, page.locator('[data-memo-group="reading"]'), width);
     await expect(rows).toHaveCount(2);
     await tap(page, page.locator('[data-memo-group=""]'), width);
-    await expect(rows).toHaveCount(5);
+    await expect(rows).toHaveCount(4);
     // 저장한 글 메모 줄 → 저장한 글 화면에서 그 글이 열리고 그 메모로 내려가 칠해진다.
     await tap(page, line(page, '칼럼에 남긴 메모').locator('[data-memo-open]'), width);
     await expect(page.locator('#readingView')).toBeVisible();
@@ -214,10 +214,10 @@ test('[폴더]에는 메모·밑줄 줄이 없고 [메모] 보기 단추로 모�
   await marksTab(page, 'comment');
   await view(page).tap();
   await expect(view(page)).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('#noteRows [data-memo-line]')).toHaveCount(4);
-  await expect(page.locator('[data-memo-group]')).toHaveText(['전체 4', '노트 3', '저장한 글 1']);
-  await page.locator('[data-memo-group="note"]').tap();
   await expect(page.locator('#noteRows [data-memo-line]')).toHaveCount(3);
+  await expect(page.locator('[data-memo-group]')).toHaveText(['전체 3', '노트 2', '저장한 글 1']);
+  await page.locator('[data-memo-group="note"]').tap();
+  await expect(page.locator('#noteRows [data-memo-line]')).toHaveCount(2);
   await noteViewOpen(page, 'tag'); // [노트] 칸으로 돌아와 [태그]
   await expect(page.locator('[data-nt-tag]')).toHaveText(['#읽기2', '#바다1', '#회의1']);
   expect(errors).toEqual([]);

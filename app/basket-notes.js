@@ -1565,15 +1565,19 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   }
   // S69-94 NOTE-메모통일 [메모] 모아 보기(옛 [댓글]): 노트·읽을 거리·저장한 글에 남긴 모든 메모 한 목록(최근 쓴 순), 출처 칩(전체·노트·읽을 거리·저장한 글)으로 거른다.
   // 줄 = [밑줄] 보기와 같은 흰 카드 안 공용 줄(MML1, memo-lines.js): 색 막대 + 메모 글(여러 줄) + 인용 한 줄 + '종류 · 날짜 · 원문 제목' + ⋯. 누르면 그 원문을 열고 그 메모로 내려가 칠한다(memo-open.js).
-  // 원문이 없으면(지운 노트·삭제된 글) 메모는 남고 '원래 기록이 없어요'(링크만 꺼짐). 잠긴 폴더 노트의 메모는 글·제목 대신 '잠김'(누르면 잠금 풀기).
-  const noteMemoTitle = m => { const n = notes.find(x => x.id === m.target_id); return n ? lineTitle(n) : m.target_title; };
-  const noteMemoExists = m => (m.target_type === 'note' ? notes.some(x => x.id === m.target_id) : memoExists(m));
+  // 원문이 없으면(삭제된 글) 메모는 남고 '원래 기록이 없어요'(링크만 꺼짐). 잠긴 폴더 노트의 메모는 글·제목 대신 '잠김'(누르면 잠금 풀기).
+  // 노트에 단 메모만 다르다(요청 4824번, 사용자 결정 2026-12-20): 노트를 삭제하면 그 메모도 목록·칩 수에서 함께 빠지고, 되살리면 돌아온다.
+  // 메모 줄은 서버에 그대로 있고(지우지 않음), 지금 있는 노트의 메모만 보이는 규칙이다. 생활(옷장·식물) 노트도 있는 노트다.
+  const memoNote = m => notes.find(n => n.id === m.target_id) || lifeNotes.find(x => x.note.id === m.target_id)?.note || null;
+  const shownMemos = () => { const live = new Set([...notes, ...lifeNotes.map(x => x.note)].map(n => n.id)); return memosNow().filter(m => m.target_type !== 'note' || live.has(m.target_id)); };
+  const noteMemoTitle = m => { const n = memoNote(m); return n ? lineTitle(n) : m.target_title; };
+  const noteMemoExists = m => (m.target_type === 'note' ? !!memoNote(m) : memoExists(m));
   // S69-95: 텔레그램 메모는 텔레그램 잠금이 걸려 있으면 가린다(누르면 그 자리 잠금 풀기 창 — memo-thread.js data-lock-here).
-  const noteMemoHidden = m => (m.target_type === 'note' ? pinLock.noteHidden(notes.find(x => x.id === m.target_id)) : memoLocked(m));
+  const noteMemoHidden = m => (m.target_type === 'note' ? pinLock.noteHidden(memoNote(m)) : memoLocked(m));
   function paintCommentView(chipsBox, rowsBox) {
     chipsBox.setAttribute('aria-label', '메모 출처');
     chipsBox.hidden = false;
-    const st = memoState(), all = memosNow();
+    const st = memoState(), all = shownMemos();
     memoGroup = keepMemoGroup(memoGroup, all);
     chipsBox.innerHTML = memoChipsHtml(memoGroupsPresent(all), memoGroup);
     if (!st.loaded) { rowsBox.innerHTML = waitHtml({rows:3, h:40}); return; }
@@ -1597,7 +1601,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     const m = memosNow().find(x => x.id === id); if (!m) return;
     if (memoLocked(m)) return; // 잠금 풀기 창은 줄의 data-lock-here가 먼저 띄운다
     if (noteMemoHidden(m)) { pinLock.askNotes(); return; }
-    openMemoSource(m, {exists:noteMemoExists, inPlace:o => { if (o.type !== 'note') return false; open(o.id); return true; }});
+    openMemoSource(m, {exists:noteMemoExists, inPlace:o => { if (o.type !== 'note') return false; if (!openLife(o.id)) open(o.id); return true; }});
   }
   // MML1: [메모] 보기 줄 ⋯·우클릭·꾹 누르기 = 메모 줄 메뉴(원문에서 보기 = 위 줄 누르기와 같은 길 · 메모 수정 · 복사 · 삭제 — memo-lines.js 한 곳).
   bindMemoLines(host.querySelector('[data-note-rows]'), {openLine:openMemoLine, exists:noteMemoExists});

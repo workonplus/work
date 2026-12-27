@@ -9,6 +9,7 @@
 import {waitInlineHtml} from '../wait-state.js';
 import {authorizationPath, consentPath, validAuthorizationId, safeConsentRedirect, isDelegatedToken, settingsState, readDetails, consentRefusal, REFUSE, BOT_KIND, botClients, botClientFor} from '../mcp-read-model.mjs';
 import {word} from '../brand/brand.mjs';
+import {myFeaturesOrNull} from '../my-features.js';
 
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -63,14 +64,35 @@ function renderBot(bot, id, rt) {
   bindActions(id, rt, [bot]);
 }
 
-function render(details, settings, id, rt) {
+// Claude에게 열리는 쓰기(요청 4189번 곁가지): 서버 허용 표(mcp_write)와 내 프로필 [Claude 쓰기 켜기] 값 그대로 말한다. 판정은 DB 문지기(app_mcp_write_gate)가 한다.
+// 'no' = 쓰기를 쓰지 않는 계정, 'on'·'off' = 스위치, null = 확인하지 못함(읽기만 한다고 단정하지 않는다).
+async function readWrite(rt) {
+  const features = await myFeaturesOrNull(rt);
+  if (!features) return {write: null, send: true};
+  const send = features.includes('tg_send');
+  if (!features.includes('mcp_write')) return {write: 'no', send: false};
+  try {
+    const rows = await rt.api('/rest/v1/app_mcp_settings?select=write_enabled&limit=1', {singleFlight: false});
+    return {write: rows?.length === 1 ? (rows[0].write_enabled === true ? 'on' : 'off') : null, send};
+  } catch { return {write: null, send}; }
+}
+
+function render(details, settings, id, rt, {write, send}) {
   const off = settings.enabled ? '' : word('<p class="mc-note">허락한 뒤 WORK ON+ 내 프로필 › Claude 연결을 켜야 읽기가 시작돼요.</p>');
+  const who = word`<b>${esc(details.clientName || 'Claude')}</b>(claude.ai)가 내 WORK ON+ 기록을 `;
+  const lead = {
+    no: '<b>읽기만</b> 해요. 쓰기·삭제·보내기는 할 수 없어요.',
+    on: '<b>읽고, 내가 대화에서 시킨 것을 써요</b>. 삭제는 휴지통으로만 가요.',
+    off: '읽어요. 지금은 쓰기가 꺼져 있고, 내 프로필에서 <b>Claude 쓰기</b>를 켜면 내가 대화에서 시킨 것도 써요.',
+  }[write] || '읽어요. 내 프로필에서 <b>Claude 쓰기</b>를 켜 두었으면 내가 대화에서 시킨 것도 써요.';
+  const can = write === 'no' ? '' : `<div class="mc-row"><span class="mc-k">쓸 수 있는 것</span><span class="mc-v">Claude 쓰기를 켠 동안 내가 대화에서 시킨 기록 만들기·수정, 삭제는 휴지통으로.${send ? ' 텔레그램 보내기는 미리 보기를 보고 내가 허락한 것만' : ''}</span></div>\n`;
+  const cannot = write === 'no' ? '' : `<div class="mc-row"><span class="mc-k">할 수 없는 것</span><span class="mc-v">영구 삭제, 연결·쓰기 설정 바꾸기</span></div>\n`;
   $('#mcCard').innerHTML = word`<h1>Claude 연결</h1>
-<p class="mc-lead"><b>${esc(details.clientName || 'Claude')}</b>(claude.ai)가 내 WORK ON+ 기록을 <b>읽기만</b> 해요. 쓰기·삭제·보내기는 할 수 없어요.</p>
+<p class="mc-lead">${who}${lead}</p>
 <div class="mc-list">
-<div class="mc-row"><span class="mc-k">볼 수 있는 것</span><span class="mc-v">담당조직 현황·조직 기록 요지, 사업 보고, 프로젝트 현황, 원장(민감한 기록은 제목만), 노트 제목과 앞부분, 구글 캘린더·할 일 목록 이름. 내 프로필에서 켠 영역(일기·통화·녹음·잊지 말기 원문, 가족 방은 따로 켜야 해요)</span></div>
-<div class="mc-row"><span class="mc-k">볼 수 없는 것</span><span class="mc-v">텔레그램·바깥 수집 원문, 첨부·사진 파일 내용, 꺼 둔 영역, 앱 잠금을 건 영역·잠근 폴더, AI 재료에서 뺀 잊지 말기</span></div>
-<div class="mc-row"><span class="mc-k">되돌아갈 곳</span><span class="mc-v">claude.ai</span></div>
+<div class="mc-row"><span class="mc-k">볼 수 있는 것</span><span class="mc-v">담당조직 현황·조직 기록 요지, 사업 보고, 프로젝트 현황, 원장, 노트, 구글 캘린더·할 일 목록 이름. 내 프로필에서 켠 영역(일기·통화·녹음·잊지 말기 원문·가족 방·텔레그램 수집함·저장한 글)</span></div>
+<div class="mc-row"><span class="mc-k">볼 수 없는 것</span><span class="mc-v">첨부·사진 파일 내용, 꺼 둔 영역, 앱 잠금을 건 영역·잠근 폴더</span></div>
+${can}${cannot}<div class="mc-row"><span class="mc-k">되돌아갈 곳</span><span class="mc-v">claude.ai</span></div>
 </div>${off}
 <p class="mc-note">언제든 내 프로필 › Claude 연결에서 끄거나 모든 연결을 끊을 수 있어요.</p>
 <p class="mc-status" id="mcStatus" role="status"></p>
@@ -106,7 +128,7 @@ async function start() {
   if (bot) { title = '텔레그램 봇 연결'; document.title = word('텔레그램 봇 연결 · WORK ON+'); }
   const problem = consentRefusal({details, owner, settings, bots});
   if (problem) { refuse(problem); return; }
-  if (bot) renderBot(bot, id, rt); else render(details, settings, id, rt);
+  if (bot) renderBot(bot, id, rt); else render(details, settings, id, rt, await readWrite(rt));
 }
 
 start().catch(() => refuse('failed'));

@@ -206,14 +206,15 @@ export async function finishNewNote(note, {rt = window.KPTURuntime, noteFolder =
 // 닫을 때 하위 노트나 저장이 끝나지 않았으면 끝난 뒤에 onClose를 부른다(late:true — 사용자는 이미 떠났으니 여는 곳은 화면을 옮기지 않는다. folder = 닫을 때의 폴더 id).
 // 뒤로가기·저장 중 닫기는 그 뒤에 쓴 글까지 저장하고, ✕ › 저장하지 않고 닫기는 이미 저장된 노트가 남는다고 알린다.
 // 닫힌 뒤 저장이 실패하면 글·노트·폴더를 이 탭 메모리(unsaved)에 두었다가 같은 창(title)을 다시 열 때 이어 쓴다(같은 노트를 고치므로 둘이 되지 않고, 폴더도 그때 것: noteFolder.set).
-// onClose의 saved.subs = 이 창에서 만든 하위 노트 줄들.
+// onClose의 saved.subs = 이 창에서 만든 하위 노트 줄들. ok = [저장]이 끝났음, warning = 저장은 됐지만 알릴 글(폴더에 못 넣음 등).
+// quiet: 저장 알림을 여는 곳이 띄운다(맨 위 [+ 추가] '저장됨 · [열기]').
 // 속성 줄(NPSHEET, 요청 4327번, 설계 docs/design/note-props-sheet.md 7절): props = {initial, entries(folderId, values) → [{prop, value}], next(prop) → 다음 번호 글,
 // taken(prop, value) → 이미 있는 번호면 참}을 주면 [폴더 ▾] 줄 아래에 그 폴더(물려받은 칸 포함)의 속성 줄을 노트 열기와 같은 부품(paintNoteProps)으로 그린다.
 // 노트가 아직 없으니 값은 이 창 안 초안에만 담고(서버·기기 저장 없음), '번호' 칸은 처음 보일 때 다음 번호를 미리 채운다(고칠 수 있고 같은 번호는 칸에서 막는다).
 // [폴더 ▾]를 바꾸면 그 폴더 칸 세트로 다시 그리고 같은 칸 id 값은 남는다. 값은 onClose의 props(저장했으면 saved.props도)로 여는 곳에 넘기고, 서버 저장은 여는 곳이 한다.
 const unsaved = [];
 const SAVE_FAIL = '저장하지 못했어요. 다시 눌러 주세요.';
-export function openNoteWindow({text = '', title = '새 노트', rt = window.KPTURuntime, upload = null, noteFolder = null, target = null, dropped = null, heading: firstHeading = '', blocks = false, noteLinks = null, resume = null, props: propsOf = null, onClose = () => {}} = {}) {
+export function openNoteWindow({text = '', title = '새 노트', rt = window.KPTURuntime, upload = null, noteFolder = null, target = null, dropped = null, heading: firstHeading = '', blocks = false, noteLinks = null, resume = null, props: propsOf = null, quiet = false, onClose = () => {}} = {}) {
   const owner = rt.session.read()?.user?.id;
   const place = `${owner}/${rt.context?.read?.()?.workspace?.id || ''}/${title}`, plain = !upload && !target;
   const heldAt = plain && !dropped && !text && !resume ? unsaved.findIndex(u => u.place === place) : -1;
@@ -387,8 +388,8 @@ export function openNoteWindow({text = '', title = '새 노트', rt = window.KPT
     } catch (error) { return {ok: false, message: plainErrorText(error, SAVE_FAIL)}; }
     finally { busy = false; files.picker.render(); }
     // UX-알림하나로(S59-21): 사진·파일을 올리는 진행·끝은 하단바 위 한 줄 하나가 말한다(저장 알림에 '올리는 중'을 또 쓰지 않는다).
-    toast(warning || '노트로 저장했어요.');
-    return {ok: true};
+    if (!quiet) toast(warning || '노트로 저장했어요.');
+    return {ok: true, warning};
   }
   // INPUT-쓰던글임시저장(요청 5020번): 새 노트로만 저장하는 창의 제목·글·폴더를 맡긴다. 아직 안 올린 사진·파일은 맡기지 못해 장수만 적는다.
   // 하위 노트를 만들며 이미 저장된 노트(made)는 노트 목록에 있으므로 따로 맡기지 않는다(이어 쓰면 노트가 둘이 된다).
@@ -413,7 +414,7 @@ export function openNoteWindow({text = '', title = '새 노트', rt = window.KPT
     waitingRows.destroy(); noteFolder?.close?.(); target?.close?.();
     if (hold) unsaved.push({place, own, media, subs, made, heading: head.input.value, ...hold}); else media.clear();
     flushProps();
-    onClose({saved: saved && propsBox ? {...saved, props: draftProps} : saved, text: hold ? '' : letters, ...(propsBox ? {props: draftProps} : {}), ...(late ? {late, folder: folderAt?.id || ''} : {})});
+    onClose({saved: saved && propsBox ? {...saved, props: draftProps} : saved, ok: !!last?.ok, warning: last?.warning || '', text: hold ? '' : letters, ...(propsBox ? {props: draftProps} : {}), ...(late ? {late, folder: folderAt?.id || ''} : {})});
   }
   async function closeLate({value, text: letters, changed, back, saving, left}) {
     left?.own(); // 닫힌 뒤의 저장까지 여기서 끝낸다: 그때까지 '쓰던 글' 줄을 띄우지 않는다

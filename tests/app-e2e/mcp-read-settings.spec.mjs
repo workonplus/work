@@ -172,6 +172,28 @@ async function openConsent(page, {stay = true} = {}) {
   if (stay) await expect(page).toHaveURL(/\/app\/oauth-consent\/\?authorization_id=/, {timeout: 15000});
 }
 
+// 요청 4189번 곁가지: 쓰기도 되는 계정에 '읽기만 해요'라고 하지 않는다. 서버 허용 표(mcp_write)와 쓰기 스위치 값 그대로 말한다.
+for (const [name, opt, lead, send] of [
+  ['쓰기 켜짐', {features: ['mcp_write', 'tg_send'], row: {...ROW, write_enabled: true}}, '읽고, 내가 대화에서 시킨 것을 써요', true],
+  ['쓰기 꺼짐', {features: ['mcp_write'], row: {...ROW, write_enabled: false}}, '지금은 쓰기가 꺼져 있고', false],
+  ['확인 못 함', {features: {message: 'no'}}, '켜 두었으면 내가 대화에서 시킨 것도 써요', true],
+]) test(`동의 화면: 실제 권한대로 말한다 — ${name} (412px)`, async ({page}) => {
+  await page.setViewportSize({width: 412, height: 900});
+  const state = await boot(page, {details: DETAILS, ...opt});
+  await openConsent(page);
+  await expect(page.locator('[data-mc="approve"]')).toHaveText('허락', {timeout: 15000});
+  await expect(page.locator('.mc-lead')).toContainText(lead);
+  await expect(page.locator('.mc-lead')).not.toContainText('읽기만');
+  await expect(page.locator('.mc-card')).not.toContainText('쓰기·삭제·보내기는 할 수 없어요');
+  await expect(page.locator('.mc-row')).toHaveCount(5);
+  await expect(page.locator('.mc-row').nth(2)).toContainText('삭제는 휴지통으로');
+  if (send) await expect(page.locator('.mc-row').nth(2)).toContainText('텔레그램 보내기는 미리 보기를 보고'); else await expect(page.locator('.mc-row').nth(2)).not.toContainText('텔레그램');
+  await expect(page.locator('.mc-row').nth(4)).toContainText('claude.ai');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+  expect(state.consents).toEqual([]);
+  expect(state.errors).toEqual([]);
+});
+
 for (const width of [412, 884, 1280]) test(`동의 화면: 읽기만·볼 수 있는 것·볼 수 없는 것·되돌아갈 곳 (${width}px)`, async ({page}) => {
   await page.setViewportSize({width, height: 900});
   const state = await boot(page, {details: DETAILS});
@@ -181,8 +203,9 @@ for (const width of [412, 884, 1280]) test(`동의 화면: 읽기만·볼 수 �
   await expect(page.locator('.mc-lead')).toContainText('읽기만');
   await expect(page.locator('.mc-row')).toHaveCount(3);
   await expect(page.locator('.mc-row').nth(2)).toContainText('claude.ai');
-  // 3판(설계 15절): 켠 영역만 보이고, 가족 방은 따로 켜야 한다는 것을 허락 전에 보여 준다.
-  await expect(page.locator('.mc-row').nth(0)).toContainText('가족 방은 따로 켜야 해요');
+  // 3판(설계 15절): 켠 영역만 보인다는 것을 허락 전에 보여 준다.
+  await expect(page.locator('.mc-row').nth(0)).toContainText('내 프로필에서 켠 영역(');
+  await expect(page.locator('.mc-row').nth(0)).toContainText('가족 방');
   await expect(page.locator('.mc-row').nth(1)).toContainText('꺼 둔 영역');
   await expect(page.locator('.mc-note').first()).toContainText('켜야 읽기가 시작돼요');
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
