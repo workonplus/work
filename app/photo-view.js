@@ -31,7 +31,13 @@ function showPhotoBox(shown, content, trigger) {
   box.querySelector('.basket-photo-stage').append(content);
   box.addEventListener('click', e => { if (e.target.closest('[data-basket-photo-close]') || e.target === box.querySelector('.basket-photo-stage')) closePhotoView(); });
   box.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePhotoView(); } });
-  document.body.append(box);
+  // 아래 판(<dialog>)이 열려 있으면 그 안에 넣고 맨 위 겹(popover)으로 올린다: 판 밖은 브라우저가 막아 두어 body에 넣으면 판 뒤에 깔리고 눌리지 않는다.
+  const sheet = [...document.querySelectorAll('dialog:modal')].at(-1) || null;
+  (sheet || document.body).append(box);
+  if (sheet) {
+    box.popover = 'manual'; box.showPopover();
+    for (const type of ['pointerdown', 'pointermove', 'pointerup', 'touchstart', 'touchmove', 'touchend']) box.addEventListener(type, e => e.stopPropagation(), {passive: true}); // 사진을 미는 손짓에 아래 판이 딸려 움직이지 않게
+  }
   // PHOTO-삼성공유(S49-18): 크게 보기 그림이 뜨면 그 바이트를 미리 받아 둔다(이 화면 메모리만) — [공유]를 누르자마자 기다림 없이 넘기려고.
   const stage = box.querySelector('.basket-photo-stage');
   const prepare = () => { const el = stage.querySelector('.diary-photo'); if (el) preparePhotoBlob(el); };
