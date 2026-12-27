@@ -302,12 +302,14 @@
   const writeLog=new Map();let writeTurn=0;
   function writes(match){let turn=0;const going=[];for(const [name,w] of writeLog)if(match.test(name)){turn+=w.turn;going.push(...w.going)}return {turn,going}}
   function apiRequest(path,options={}){
-    if(options.readOnly||String(options.method||'GET').toUpperCase()==='GET')return sendRequest(path,options);
+    if(options.readOnly||String(options.method||'GET').toUpperCase()==='GET')return sendVia(path,options);
     const name=path.split('?')[0].split('/').slice(0,5).join('/'),log=writeLog.get(name)||{turn:0,going:new Set()};writeLog.set(name,log);
-    const flight=sendRequest(path,options).finally(()=>{log.turn++;writeTurn++;log.going.delete(flight)});
+    const flight=sendVia(path,options).finally(()=>{log.turn++;writeTurn++;log.going.delete(flight)});
     log.going.add(flight);return flight;
   }
-  async function sendRequest(path,{method='GET',body=null,prefer='',auth=true,headers={},timeoutMs=config.timeoutMs,refreshSession=true,expectedSessionEpoch=null,keepalive=false,readOnly=false,signal=null,back=false}={}){
+  // 읽기 차례표(read-turns.mjs)가 붙어 있으면 그 줄을 거쳐 보낸다(쓰기는 차례표가 줄 세우지 않고 바로 보낸다). 쓰기 기록은 그 바깥(apiRequest)에서 센다.
+  const sendVia=(path,options={})=>turns?turns.request(path,options):sendNow(path,options);
+  async function sendNow(path,{method='GET',body=null,prefer='',auth=true,headers={},timeoutMs=config.timeoutMs,refreshSession=true,expectedSessionEpoch=null,keepalive=false,readOnly=false,signal=null,back=false}={}){
     checkRequestSession(expectedSessionEpoch);
     if(back){await quiet();if(signal?.aborted)throw new RuntimeError('화면을 떠나 요청을 거뒀어요.',{code:'aborted',retryable:true});checkRequestSession(expectedSessionEpoch)}
     if(auth&&refreshSession){
@@ -410,6 +412,9 @@
   function quiet(){return new Promise(done=>{quietWaiters.push(done);quietTimer||=setTimeout(checkQuiet,QUIET_MS)})}
   function countScreen(flight){const mine={at:clock()};lastTurn=mine.at;screenFlights.add(mine);const end=()=>{screenFlights.delete(mine);lastTurn=clock();if(quietTimer){clearTimeout(quietTimer);quietTimer=setTimeout(checkQuiet,QUIET_MS)}};flight.then(end,end);return flight}
   window.addEventListener?.('kptu:view-changed',()=>{lastTurn=clock()});
+  // SPEED-SWITCH: 읽기 차례표(read-turns.mjs)가 첫 화면 뒤에 붙는다 — 붙기 전(앱 시작)과 쓰기는 전처럼 바로 보낸다. 합치기·미리 보낸 읽기의 뜻은 그대로.
+  let turns=null;
+  function setTurns(make){turns=make({send:sendNow,quiet,keyOf:getKey,epoch:()=>sessionEpoch,RuntimeError});return turns}
   // 이용자 기능 줄이기(이슈 5071): AI가 꺼진 계정은 AI 주소로 요청을 보내지 않는다. 어떤 주소가 AI인지·켬 판정은 ai-on.mjs 한 곳이 정한다(AI 주소가 아니면 null — 기다림 없음).
   let aiGate=null;
   function setAiGate(gate){aiGate=typeof gate==='function'?gate:null}
@@ -418,6 +423,7 @@
     if(wait)await wait;
     // Validate before sharing a flight: a stale caller must not join a current one.
     checkRequestSession(options.expectedSessionEpoch);
+    turns?.lift(path,options);
     if(options.back)return apiRequest(path,options); // 뒤에서 하는 요청은 화면 요청과 합치지 않는다(차례를 기다리는 것에 화면이 붙지 않게)
     const dedupe=options.singleFlight!==false;
     const readKey=dedupe?getKey(path,options):null,getFlightKey=readKey&&readKey+'\n'+writeTurn;
@@ -451,6 +457,8 @@
     setAiGate,
     quiet,
     writes,
-    prefetch
+    prefetch,
+    setTurns,
+    get turns(){return turns}
   };
 })();

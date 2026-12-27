@@ -342,6 +342,7 @@
     event.preventDefault();event.stopImmediatePropagation();
     // 먼저 누른 화면의 프로그램이 늦게 도착해도, 그 사이 다른 메뉴를 눌렀으면 그 화면을 되가져가지 않는다.
     const turn=window.KPTURouter?.askGo?.();
+    front(view);
     loadThen(view,()=>{
       if(control.dataset?.view||control.dataset?.goto){if(turn===undefined||window.KPTURouter?.stillLatest?.(turn))window.KPTURouter?.go?.(control.dataset.view||control.dataset.goto,{source:'delegated'})} // 부른 이름 그대로(옛 별칭은 라우터가 바꾼다 — 화면 불러오기용 이름 view로 부르면 별칭의 뜻(ALIAS_SUB 등)이 사라진다)
       else control.click();
@@ -354,10 +355,12 @@
     if(!status){const t=document.createElement('template');t.innerHTML=wait.barHtml();status=t.content.firstElementChild;status.id='deferredFeatureStatus';document.querySelector('#appView .app-nav')?.after(status)}
     document.querySelector('#deferredFeatureError')?.remove();
     const opened=window.KPTUOpeningView?.(); // SPEEDNAV: 받는 동안 본문 자리에 회색 빈 줄(opening-view.mjs)
-    return viewLoader.load(view).then(()=>{status.remove();then()}).catch(err=>{status.remove();showFeatureError(err,retry)}).finally(()=>opened?.());
+    return viewLoader.load(view).then(()=>{status.remove();then()}).catch(err=>{status.remove();front(window.KPTURouter?.current);showFeatureError(err,retry)}).finally(()=>opened?.());
   }
+  // SPEED-SWITCH: 메뉴를 누른 순간부터 그 화면의 읽기가 앞줄이다(runtime-client.js 읽기 차례표). 받다 실패하면 보이는 화면으로 되돌린다.
+  function front(view){window.KPTURuntime.turns?.front(view)}
   // BIZ-버튼줄정리: 공용 메뉴 판(anchored-menu, body에 붙음)의 항목이 화면을 열 때 쓰는 길 — 위 [data-view] 위임 클릭과 같은 기다림·실패 표시.
-  const openView=name=>{const view=viewLoader.normalize(name);const turn=window.KPTURouter?.askGo?.();const go=()=>{if(turn===undefined||window.KPTURouter?.stillLatest?.(turn))window.KPTURouter?.go?.(view,{source:'delegated'})};if(viewLoader.isLoaded(view)){go();return Promise.resolve()}return loadThen(view,go,()=>openView(view))};
+  const openView=name=>{const view=viewLoader.normalize(name);const turn=window.KPTURouter?.askGo?.();const go=()=>{if(turn===undefined||window.KPTURouter?.stillLatest?.(turn))window.KPTURouter?.go?.(view,{source:'delegated'})};if(viewLoader.isLoaded(view)){go();return Promise.resolve()}front(view);return loadThen(view,go,()=>openView(view))};
 
   // withView: 화면이 아닌 묶음(사업영역 관리 창의 'projects')을 같은 기다림 줄·실패 줄 [다시]로 불러온 뒤 then을 부른다.
   const withView=(name,then)=>viewLoader.isLoaded(name)?Promise.resolve().then(then):loadThen(name,then,()=>withView(name,then));
@@ -439,6 +442,8 @@
   // UI-기다림표시통일 ⑤: 첫 화면이 다 뜬 뒤 쉬는 틈에 메뉴 화면 프로그램을 미리 받아 둔다(받기만, 실행 안 함 — 처음 눌러도 '불러오는 중'이 거의 안 보이게).
   // 기기 저장 없음: 브라우저 기본 캐시만 쓴다.
   defer(()=>viewLoader.warm?.(),{timeout:8000});
+  // SPEED-SWITCH(12/28 속도 요청): 그 뒤 쉬는 틈마다 자주 쓰는 메뉴 화면을 하나씩 미리 열어 둔다(읽기 차례표 read-turns.mjs를 붙인 뒤 open-ahead.mjs — 조용할 때만, 잠긴 화면·기능 없는 화면은 빼고, 켤 때 한 번).
+  defer(()=>import('./open-ahead.mjs').then(m=>m.startAhead(window)).catch(err=>console.warn('open ahead load failed',err?.name||'Error')),{timeout:8000});
   defer(()=>import('./od-warm.js').catch(err=>console.warn('onedrive warm load failed',err?.name||'Error')),{timeout:5000});
   // PLANTFIND ①(요청 4187): 폰 앱이면 뒤에서 폰 사진의 '식물' 낱말을 같은 원드라이브 사진에도 잇는다(photo-twin-words.js, 20초 뒤 시작, 화면 없음). 앱이 아니면 불러오지 않는다.
   if(/KPTUAndroid/i.test(navigator.userAgent||''))defer(()=>import('./photo-twin-words.js').catch(err=>console.warn('photo twin words load failed',err?.name||'Error')),{timeout:8000});
