@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { plantAsks, asksFor, line, sheet, cell, cells, notice } from './helpers/plant-asks-server.mjs';
 import { U } from './helpers/wardrobe-server.mjs';
+import { holdTouch } from './helpers/finger.mjs';
 import { row } from './helpers/plants-server.mjs';
 
 // PLANTFIND ②(요청 #4187, 사용자 2026-12-20 "이것도 조팝나무 아니에요?"): 식물 상세 맨 아래 '이 식물 같은 사진 n장' → 묻는 판 [맞아요]/[아니에요].
@@ -120,6 +121,14 @@ test.describe('폰 손가락', () => {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point }); await page.waitForTimeout(650); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await expect(sheet(page).locator('.kptu-sb-count')).toHaveText('1개 선택'); await expect(cell(page, 2).locator('[data-pa-pic]')).toHaveAttribute('aria-pressed', 'true'); await expect(big(page)).toBeHidden();
     await cell(page, 3).locator('[data-pa-pic]').tap(); await expect(sheet(page).locator('.kptu-sb-count')).toHaveText('2개 선택'); expect(srv.errors).toEqual([]);
+  });
+  // 화면이 바쁘면 브라우저는 밀린 0.5초 예약보다 손 뗌을 먼저 처리한다. 그 차례를 늘 같게 만들려고 0.5초 예약만 늦춘다(pcm2-hold-menu.spec.mjs와 같은 방법).
+  test('화면이 바빠 손 뗌이 먼저 처리돼도 꾹 누르면 선택, 짧게 누르면 크게 보기', async ({ page }) => {
+    await page.setViewportSize({ width: 412, height: 860 }); const srv = await plantAsks(page); await srv.open(); await askSheet(page);
+    await page.evaluate(() => { const real = window.setTimeout; window.setTimeout = (fn, wait, ...rest) => real(fn, wait === 500 ? 2500 : wait, ...rest); });
+    const count = sheet(page).locator('.kptu-sb-count'); await holdTouch(cell(page, 2).locator('[data-pa-pic]'));
+    await expect(count).toHaveText('1개 선택'); await expect(cell(page, 2).locator('[data-pa-pic]')).toHaveAttribute('aria-pressed', 'true'); await expect(big(page)).toBeHidden();
+    await page.goBack(); await expect(count).toHaveCount(0); await cell(page, 2).locator('[data-pa-pic]').tap(); await expect(big(page)).toBeVisible(); await expect(count).toHaveCount(0); expect(srv.errors).toEqual([]);
   });
 });
 test('PC 키: Ctrl·Shift+누름, Ctrl+A, ←→, Esc는 한 겹씩', async ({ page }) => {

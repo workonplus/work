@@ -94,6 +94,8 @@ function pickDue(key) {
   paintDues();
 }
 
+// 폴더 칸은 창이 열릴 때부터 제자리에 있고(목록이 오기 전·폴더가 없을 때는 '폴더 밖'만, 못 누름) 목록이 오면 안쪽만 채운다 —
+// 늦게 온 폴더 칸이 끼어들며 아래 [식물에 넣기]·[저장]이 밀려, 막 누른 손가락이 빗나가던 것을 막는다(#3383).
 async function paintFolders() {
   const select = $('[data-st-folder]'), run = state?.run;
   try {
@@ -111,10 +113,8 @@ async function paintFolders() {
     out.value = '';
     out.textContent = '폴더 밖';
     select.replaceChildren(out, ...options);
-    select.hidden = !options.length;
-  } catch {
-    if (state?.run === run) select.hidden = true;
-  }
+    select.disabled = !options.length;
+  } catch { /* 못 읽음: '폴더 밖' 그대로 */ }
 }
 
 /**
@@ -141,7 +141,9 @@ export function openShareTarget(share) {
   const what = [shareSummary({items, text, subject}), skippedText(skipped)].filter(Boolean).join(' · ');
   $('[data-st-what]').textContent = what;
   const folder = $('[data-st-folder]');
-  folder.hidden = true;
+  folder.hidden = kind !== 'note';
+  folder.disabled = true;
+  folder.value = '';
   $('[data-st-dues]').hidden = kind !== 'task';
   $('[data-st-week]').hidden = true;
   if (kind === 'task') paintDues();

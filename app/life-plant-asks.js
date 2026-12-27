@@ -163,8 +163,11 @@ export function createPlantAsks({rt = window.KPTURuntime, noteOf}) {
     let press = null; const lift = () => { clearTimeout(press?.timer); press = null; };
     grid.addEventListener('pointerdown', e => {
       lift(); held = 0; const b = e.target.closest?.('[data-pa-pic]'); if (!b || pick.active || e.pointerType === 'mouse') return;
-      press = {x: e.clientX, y: e.clientY, timer: setTimeout(() => { press = null; held = Date.now(); pick.start([b.dataset.paPic], b.dataset.paPic); view.paint(); }, LONG_PRESS_MS)};
+      const fire = () => { lift(); held = Date.now(); pick.start([b.dataset.paPic], b.dataset.paPic); view.paint(); };
+      press = {x: e.clientX, y: e.clientY, t: e.timeStamp, fire, timer: setTimeout(fire, LONG_PRESS_MS)};
     });
+    // 화면이 바쁘면 손 떼기가 밀린 타이머보다 먼저 온다: 그때도 누른 시간이 LONG_PRESS_MS를 넘었으면 꾹 누르기다(event-open.js·feed-hold.js와 같은 규칙).
+    grid.addEventListener('pointerup', e => { if (press && e.timeStamp - press.t >= LONG_PRESS_MS) press.fire(); });
     grid.addEventListener('pointermove', e => { if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > LONG_PRESS_MOVE) lift(); });
     for (const t of ['pointerup', 'pointercancel', 'pointerleave']) grid.addEventListener(t, lift);
     grid.addEventListener('contextmenu', e => { if (e.target.closest?.('[data-pa-pic]')) e.preventDefault(); });
