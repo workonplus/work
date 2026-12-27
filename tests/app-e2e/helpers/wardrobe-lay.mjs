@@ -29,3 +29,7 @@ export async function seeAll(box) {
   const home = box.locator(`[data-lo-look="${at}"]`); await home.evaluate(el => el.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' })); // 표시(is-on)는 굴린 알림이 온 뒤에 바뀐다 — 표시를 보고 건너뛰지 않는다
   await expect(home).toHaveClass(/is-on/); await page.evaluate(top => scrollTo(0, top), y);
 }
+// 코디 그림 전체 화면(app/life-wardrobe-full.js): 그림 틀을 눌러 열고, ✕로 닫는다. 여는 누름의 둘째 톡을 버리는 동안(DOUBLE_TAP_MS)은 기다린다.
+export const full = page => page.locator('[data-lo-full]'), bigPic = page => full(page).locator('.lo-flat');
+export async function enlarge(page, area) { await expect(area.locator('.lo-flat')).toHaveAttribute('data-state', 'ready'); await area.click(); await expect(bigPic(page)).toHaveAttribute('data-state', 'ready'); await page.waitForTimeout(350); }
+export async function shrink(page) { await full(page).getByRole('button', { name: '닫기', exact: true }).click(); await expect(full(page)).toHaveCount(0); await page.waitForTimeout(100); }
