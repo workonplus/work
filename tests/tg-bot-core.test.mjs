@@ -1163,6 +1163,9 @@ test('열쇠 모양: 32바이트 hex·base64url만 받는다', async () => {
   const b = await seal(key, refreshScope(WS), '가상 값');
   assert.notEqual(a, b, '같은 값도 매번 다른 암호문');
   assert.equal(await unseal(key, refreshScope(WS), a), '가상 값');
-  assert.equal(await unseal(key, refreshScope(WS), `${a.slice(0, -2)}AA`), null);
+  // 끝 글자를 정해진 글자로 바꾸면 우연히 같은 암호문이 될 수 있다 — 가운데 한 바이트를 뒤집어 늘 다른 값으로 만든다.
+  const head = a.slice(0, a.lastIndexOf('.') + 1), broken = Buffer.from(a.slice(head.length), 'base64url');
+  broken[broken.length >> 1] ^= 1;
+  assert.equal(await unseal(key, refreshScope(WS), head + broken.toString('base64url')), null);
   assert.equal(await unseal(key, refreshScope(WS), 'plain'), null);
 });

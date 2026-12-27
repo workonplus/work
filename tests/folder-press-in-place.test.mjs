@@ -90,7 +90,7 @@ test('⋯ 메뉴 첫 줄 = [이 폴더로 들어가기] — 자료실·[파일]�
   }
   // 자료실: 폴더 메뉴 render가 들어가기 단추로 시작한다.
   // V91-MU1 ③: 폴더 줄 ⋯ 한 표(folder-row-menu.mjs)의 첫 칸 open = 들어가기.
-  assert.match(src('library-folders.js'), /folderRowItems\(\{open:!!\(enter&&s\(\)\.free\),newFolder:/);
+  assert.match(src('library-folders.js'), /folderRowItems\(\{open:!!\(enter&&s\(\)\.free\),top:[^\n]*?,newFolder:/);
   assert.match(src('library-folders.js'), /open:`<button type="button" data-lu-folder-action="enter">\$\{FOLDER_ROW_LABEL\.open\}<\/button>`/);
   // 노트: 폴더 메뉴 항목 배열의 첫 줄.
   assert.match(src('basket-notes.js'), /return \[\['data-nx-enter', '이 폴더로 들어가기'\], \['data-nx-new-note'/);

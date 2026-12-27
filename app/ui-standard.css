@@ -2067,6 +2067,9 @@ button.icon-btn.ds-cam:has(.ds-cam-count){ display:inline-flex; align-items:cent
 .ds-iline button.row-act.ds-iline-save{ height:var(--ds-compact-height); margin:0 0 0 auto; padding:0 var(--kptu-space-2); color:var(--kptu-primary-ink); font-size:var(--ds-text-button); font-weight:var(--ds-weight-medium); line-height:1; }
 .ds-iline button.row-act.ds-iline-save[data-empty]{ opacity:.5; font-weight:var(--ds-weight-regular,400); }
 .ds-iline button.row-act.ds-iline-save:disabled{ opacity:.5; cursor:wait; }
+/* QUICK-추가칸안(2026-12-27): 할 일 빠른 입력은 [추가]가 칸 안 ⤢ 다음에 있다. 단추 폭을 정해 두어 긴 글이 그 뒤로 가지 않는다. */
+#appView #tasksView .ds-iline .ds-iline-box textarea[data-quick-input]{ padding-right:calc(var(--ds-compact-height) + var(--kptu-touch-target,44px) + var(--kptu-space-2)); }
+.ds-iline .ds-iline-tools button.row-act.ds-iline-save{ width:var(--kptu-touch-target,44px); min-width:0; padding:0; text-align:center; justify-content:center; }
 
 /* ===== UI-요청상자통일(S52-09, 요청함 11/07 10:52, 시안 docs/design/mockups/home-asks-box.html 명진 'ㅇ') =====
    홈 '나한테 온 요청'·'잊지 말기' 상자와 정리함 '나한테 온 요청' 상자가 함께 쓰는 공용 부품(app/notice-box.mjs) 한 곳의 모양.

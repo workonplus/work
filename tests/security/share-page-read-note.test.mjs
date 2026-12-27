@@ -8,7 +8,7 @@ import {prepareMigration} from '../../scripts/ops/db-migration-plan.mjs';
 // Real handler, synthetic reader. Without a link, with a stopped page, or for any other note: the same 404.
 const {createShareReadHandler,noteBlocks,noteShowable}=await import('../../supabase/functions/share-page-read/handler.ts');
 const URL_='https://example.supabase.co/functions/v1/share-page-read';
-const ORIGIN='https://work.bokdoong.com';
+const ORIGIN='https://share.workonplus.com';
 const P={note:'40000000-0000-4000-8000-000000000001',stopped:'40000000-0000-4000-8000-000000000002',old:'40000000-0000-4000-8000-000000000003',
  trashed:'40000000-0000-4000-8000-000000000004',purged:'40000000-0000-4000-8000-000000000005',memo:'40000000-0000-4000-8000-000000000006',
  plain:'40000000-0000-4000-8000-000000000007',kept:'40000000-0000-4000-8000-000000000008'};

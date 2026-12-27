@@ -117,7 +117,7 @@ export function mountLibraryFolders({api,esc,state,reload,render=()=>{},status,r
       await moves?.idle();
       // WORKNOTE PR-3(사용자 결정 2026-12-14 질문 1): 이 폴더(와 아래 폴더)의 업무 메모 노트가 있으면 먼저 묻는다 — [함께 삭제](노트 휴지통)·[노트는 남기기](한 단 위로).
       // 둘 다 폴더를 되살리면 노트도 돌아온다(서버). 노트가 0개이거나 서버 함수가 아직 없으면(적용 전) 묻지 않고 지금 길(폴더 DELETE, 서버는 남기기로 봄).
-      const [{deleteToTrash},notes]=await Promise.all([import('./trash-actions.js'),import('./library-notes.js')]);
+      const [{deleteToTrash},notes]=await Promise.all([import('./trash-actions.js'),import('./library-folder-notes.js')]);
       const pick=await notes.askFolderNotes(api,f.id,trigger);
       if(pick.cancel)return false;
       const r=await deleteToTrash({kind:'library_folder',id:f.id,name:f.name,detail:folderTrashCounts(s().folders,s().items,f.id),
@@ -187,7 +187,7 @@ export function mountLibraryFolders({api,esc,state,reload,render=()=>{},status,r
   // S55-08 LIB-우클릭메뉴 ②: 왼쪽 나무 폴더 줄(data-lu-nav=폴더 id)도 같은 폴더 메뉴의 주인이 될 수 있다(우클릭 = 오른쪽 폴더 줄 ⋯와 같은 메뉴·같은 실행).
   const menu=createAnchoredMenu({id:'luFolderMenu',className:'lu-folder-menu',label:'폴더 관리',historyKey:'kptuLibraryFolderMenu',key:t=>t.dataset.luNodeMenu||t.dataset.luHeadMenu||(t.dataset.luNav?'f:'+t.dataset.luNav:'')||(t.dataset.luNavMore?'f:'+t.dataset.luNavMore:''),
     render:key=>{
-      // FOLDER-순서·색 ③: [색 고르기…]를 누르면 같은 자리에 동그라미 8개 + [기본]을 다시 연다(고르면 바로 저장).
+      // [색 선택…]은 같은 자리에 색 칸을 다시 연다.
       if(colorFor===key&&key.startsWith('f:')){const f0=folder(key.slice(2));return f0?colorChoiceHtml(colorOf(f0)):''}
       if(!key.startsWith('f:'))return '<button type="button" data-lu-folder-action="create">새 폴더</button>'+(key===OUTSIDE_KEY&&selectNode?.(key)?'<button type="button" data-lu-folder-action="select-all">전체 선택</button>':'');
       const f=folder(key.slice(2));if(!f)return '';
@@ -196,13 +196,12 @@ export function mountLibraryFolders({api,esc,state,reload,render=()=>{},status,r
       // '폴더 밖'이 비어 그 줄이 없으면(LIB-정리보충) 맨 위 폴더 메뉴 첫 줄이 맨 위 새 폴더 자리.
       // 탐색기(S69-28)는 '폴더 밖' 머리가 늘 없지만 맨 위 ⋯·빈 자리 우클릭 [새 폴더]가 맨 위 자리라 이 줄을 더하지 않는다.
       // V91-MU1 ③ 폴더 줄 ⋯ 한 표(folder-row-menu.mjs): [이 폴더로 들어가기] · [새 폴더](누른 폴더 안) · [이름 바꾸기] · [폴더로 옮기기…] · [색 선택…] — 곁 항목(펼치기·받는 폴더·주간 보고 폴더·정렬·정돈 제안) — [삭제].
-      // 옛 [맨 위에 새 폴더]는 맨 위 ⋯·빈 자리 우클릭 [새 폴더](폴더 밖 자리)와 같은 일이라 뺐다(라-6 '새 폴더 하나, 자리는 누른 곳').
-      // UI-폴더이름펼치기(명진 11/24 18:09): 폴더 이름 누르기는 그 자리 펼치기·접기만이라, 들어가기는 이 메뉴 첫 줄 [이 폴더로 들어가기]로만.
+          // UI-폴더이름펼치기(사용자 11/24 18:09): 폴더 이름 누르기는 그 자리 펼치기·접기만이라, 들어가기는 이 메뉴 첫 줄 [이 폴더로 들어가기]로만.
       // S69-28 LIB-한칸탐색기: 탐색기(한 칸 폴더 보기)의 폴더 줄은 펼치지 않고 들어가므로 [펼치기·접기] 줄이 없다(왼쪽 나무는 줄 앞 폴더 그림).
       const extra=(s().explorer?'':`<button type="button" data-lu-folder-action="toggle">${s().isOpen?.(key)?'접기':'펼치기'}</button>`)
         +setLine(f)+sortLine(f)+(tidy&&s().free?'<button type="button" class="row-act lu-menu-tidy" data-lu-folder-action="tidy">정돈 제안</button>':'');
-      const items=folderRowItems({open:!!(enter&&s().free),newFolder:canAddChild(s().folders,f.id),rename:true,move:folderMoveTargets(s().folders,f.id,!!s().free).length>0,color:true,nameSort:canNameSort(f),side:extra?[{key:'extra',label:'-'}]:[],delete:true});
-      const B={open:`<button type="button" data-lu-folder-action="enter">${FOLDER_ROW_LABEL.open}</button>`,newFolder:`<button type="button" data-lu-folder-action="create">${FOLDER_ROW_LABEL.newFolder}</button>`,
+      const items=folderRowItems({open:!!(enter&&s().free),top:s().free&&notes?.canCreate?.()?[{key:'newNote',label:notes.newLabel}]:[],newFolder:canAddChild(s().folders,f.id),rename:true,move:folderMoveTargets(s().folders,f.id,!!s().free).length>0,color:true,nameSort:canNameSort(f),side:extra?[{key:'extra',label:'-'}]:[],delete:true});
+      const B={newNote:`<button type="button" class="row-act lu-menu-tidy" data-lu-folder-action="new-note">${esc(notes?.newLabel||'')}</button>`,open:`<button type="button" data-lu-folder-action="enter">${FOLDER_ROW_LABEL.open}</button>`,newFolder:`<button type="button" data-lu-folder-action="create">${FOLDER_ROW_LABEL.newFolder}</button>`,
         rename:`<button type="button" data-lu-folder-action="rename" aria-keyshortcuts="F2">${FOLDER_ROW_LABEL.rename}<span class="lu-menu-key" aria-hidden="true">F2</span></button>`,
         move:`<button type="button" data-lu-folder-action="move">${FOLDER_ROW_LABEL.move}</button>`,color:`<button type="button" data-lu-folder-action="paint">${FOLDER_ROW_LABEL.color}</button>`,nameSort:`<button type="button" class="row-act lu-menu-namesort" data-lu-folder-action="namesort">${FOLDER_ROW_LABEL.nameSort}</button>`,
         extra,delete:`<button type="button" class="lu-menu-danger" data-lu-folder-action="delete">${FOLDER_ROW_LABEL.delete}</button>`};
@@ -213,6 +212,7 @@ export function mountLibraryFolders({api,esc,state,reload,render=()=>{},status,r
   function folderAction(id,action,trigger){
     const f=folder(id);if(!f)return;
     if(action==='create')askName({title:'새 폴더',hint:pathName(id)+' 안에 만들어요.',trigger,then:name=>createFolder(f.project_id||null,id,name)});
+    else if(action==='new-note')void notes?.create?.(id,trigger);
     else if(action==='enter')enter?.(id,trigger); // LIB-두칸폴더펼치기: 두 칸이면 메뉴를 연 칸에서 들어간다
     else if(action==='rename')startRename(id,trigger);
     else if(action==='toggle')toggleNode('f:'+id);

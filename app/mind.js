@@ -33,20 +33,37 @@ const fail = error => { console.error('mind', error?.name || 'Error'); notify('�
 const todayMood = () => S.d.moods.find(m => m.day === dayKey(now()));
 function fillMood() { const m = todayMood(); S.mood = {words: m ? [...m.words] : [], line: m?.line || '', dirty: false}; }
 
+// ── 저장 중 표시 ── 서버에 쓰는 길은 모두 saving()을 지난다(화면에 먼저 그린 때부터 서버 답을 화면에 맞추거나 되돌린 때까지).
+// 다시 읽기(load)가 이것을 보고, 읽는 사이 시작됐거나 가는 중인 저장을 옛 답으로 덮지 않는다. run 안에서 load를 부르지 않는다(서로 기다리게 된다).
+const saves = new Set();
+let saveCount = 0;
+function saving(run) {
+  const one = {scope: scopeNow(), done: null};
+  saveCount++; saves.add(one);
+  const out = (async () => { try { return await run(); } finally { saves.delete(one); } })();
+  one.done = out.catch(() => {});
+  return out;
+}
+const savesNow = () => [...saves].filter(one => one.scope === scopeNow()).map(one => one.done);
+
 // ── 읽기 ──
+const READ_TRIES = 3; // 저장과 겹쳐 버린 답은 이만큼까지만 다시 읽는다. 그래도 겹치면 화면에 있는 것(저장한 것이 다 들어 있음)을 그대로 둔다.
 // 돌려줌: 'ready' | 'missing'(표가 아직 없거나 서버가 거절) | 'failed'
 async function load({fresh = false} = {}) {
   if (S.loading) return S.loading;
   if (S.state === 'ready' && !fresh) return 'ready';
   S.loading = (async () => {
     try {
-      let got, remind;
+      let got, remind, scope, count, tries = 0;
       // 읽는 사이 사람·작업공간이 바뀌었으면 그 답은 버리고 지금 사람 것을 다시 읽는다.
+      // 화면에 이미 그린 것이 있으면 가는 중인 저장이 끝난 뒤 읽고, 읽는 사이 저장이 시작됐으면 그 답도 버린다(더한 줄이 사라지거나 지운 줄이 되살아나지 않게).
       do {
-        S.scope = scopeNow();
+        if (S.state === 'ready') { if (tries++ === READ_TRIES) return 'ready'; await Promise.all(savesNow()); }
+        S.scope = scope = scopeNow(); count = saveCount;
+        if (S.state === 'ready' && savesNow().length) continue;
         try { [got, remind] = await Promise.all([readMind(S.rt || window.KPTURuntime), readRemind(S.rt || window.KPTURuntime)]); }
-        catch (error) { if (S.scope === scopeNow()) throw error; }
-      } while (S.scope !== scopeNow());
+        catch (error) { if (scope === scopeNow()) throw error; }
+      } while (scope !== scopeNow() || (S.state === 'ready' && (count !== saveCount || savesNow().length)));
       S.remind = remind === true;
       if (!got) { S.state = 'missing'; window.__KPTU_MIND_MISSING__ = true; return 'missing'; }
       S.d = got; S.state = 'ready'; window.__KPTU_MIND_MISSING__ = false;
@@ -283,11 +300,13 @@ function steady(k, change) {
 const focusOn = id => { const el = document.getElementById(id); if (!el) return; el.focus({preventScroll: true}); el.scrollIntoView({block: 'nearest', behavior: 'instant'}); };
 
 // ── 저장(화면에 바로 + 서버 뒤 + 실패하면 되돌림) ──
-async function commit(apply, server, revert) {
-  const scope = scopeNow();
-  apply(); render();
-  try { const got = await server(); if (scope === scopeNow()) render(); return got ?? true; }
-  catch (error) { if (scope === scopeNow()) { revert(); render(); } fail(error); return false; }
+function commit(apply, server, revert) {
+  return saving(async () => {
+    const scope = scopeNow();
+    apply(); render();
+    try { const got = await server(); if (scope === scopeNow()) render(); return got ?? true; }
+    catch (error) { if (scope === scopeNow()) { revert(); render(); } fail(error); return false; }
+  });
 }
 const list = name => S.d[name];
 const swap = (name, id, row) => { S.d[name] = list(name).map(x => x.id === id ? row : x); };
@@ -316,9 +335,13 @@ function removeRow(name, id, said = '삭제했어요') {
     if (old.kind === 'word' && await wordTaken(old.body)) return kept(WORD_TAKEN);
     if (old.kind === 'line' && keptIds(S.d.texts).includes(old.line_id)) return kept('이미 담은 말이에요');
     const {workspace_id, ...row} = old;
-    back(); render();
-    try { await addRow(name, row, S.rt); }
-    catch (error) { S.d[name] = list(name).filter(x => x.id !== id); render(); if (mindExists(error)) return changedElsewhere(); throw error; }
+    try {
+      await saving(async () => {
+        back(); render();
+        try { await addRow(name, row, S.rt); }
+        catch (error) { S.d[name] = list(name).filter(x => x.id !== id); render(); throw error; }
+      });
+    } catch (error) { if (mindExists(error)) return changedElsewhere(); throw error; }
   };
   return commit(() => { S.d[name] = list(name).filter(x => x.id !== id); }, async () => { await dropRow(name, id, S.rt); notify(said, {deleted: true, label: said, undo}); }, back);
 }
@@ -331,10 +354,12 @@ async function hideBuiltin(kind, tag, slot) {
   const id = old ? old.id : ok.id, body = old ? old.body : null;
   notify('삭제했어요', {deleted: true, label: '삭제했어요', undo: async () => {
     if (kind === 'word' && await wordTaken(body ?? WORDS[slot][1])) return kept(WORD_TAKEN);
-    const got = await unhideRow(id, body, S.rt);
+    const got = await saving(async () => {
+      const row = await unhideRow(id, body, S.rt);
+      if (row) { if (old) swap('texts', id, row); else S.d.texts = S.d.texts.filter(t => t.id !== id); render(); }
+      return row;
+    });
     if (!got) return changedElsewhere();
-    if (old) swap('texts', id, got); else S.d.texts = S.d.texts.filter(t => t.id !== id);
-    render();
   }});
 }
 // 오늘 마음은 날짜가 열쇠라 같은 날 지우기·새 저장·되돌리기가 같은 줄에 닿는다: 서버에는 누른 차례대로 하나씩 보낸다(늦게 닿은 지우기가 새 글을 지우지 않게).
@@ -354,9 +379,8 @@ async function removeMood(day) {
   const put = () => { if (moodOf(day)) return; setMood(day, old); if (day === dayKey(now()) && !S.mood.dirty) fillMood(); };
   const undo = async () => {
     if (moodOf(day)) return kept('그날 새로 적은 것이 있어 되돌리지 않았어요');
-    try { await inMoodTurn(() => addMood({day, words: old.words, line: old.line}, S.rt)); }
+    try { await saving(async () => { await inMoodTurn(() => addMood({day, words: old.words, line: old.line}, S.rt)); put(); render(); }); }
     catch (error) { if (mindExists(error)) return changedElsewhere(); throw error; }
-    put(); render();
   };
   await commit(() => { setMood(day, null); if (today) S.mood = {words: [], line: '', dirty: false}; }, async () => {
     await inMoodTurn(() => dropMood(day, S.rt));
@@ -462,7 +486,7 @@ async function onClick(event) {
     case 'save': await saveNow(); return;
     case 'remind': {
       // 알림 켬(서버 설정, 기본 꺼짐). 알림 글은 고정 문장 하나뿐이다.
-      try { S.remind = await saveRemind(!S.remind, S.rt); } catch (error) { fail(error); return; }
+      try { await saving(async () => { S.remind = await saveRemind(!S.remind, S.rt); }); } catch (error) { fail(error); return; }
       notify(S.remind ? `알림을 켰어요 · ‘${NOTICE_TEXT}’만 보여요` : '알림을 껐어요');
       window.dispatchEvent(new CustomEvent('kptu:mind-remind', {detail: {on: S.remind}}));
       break;

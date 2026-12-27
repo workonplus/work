@@ -106,7 +106,7 @@ test('share pages: migration, owner-only RLS, no anon, service_role column reads
    pageById:id=>as('service_role',null,async c=>(await c.query('select id,title,blocks,status from public.app_share_pages where id=$1',[id])).rows[0]??null),
   };
   const handler=createShareReadHandler({linkByHash:async h=>{const r=await reader.linkByHash(h);return r&&{...r,expires_at:r.expires_at?.toISOString()??null,disabled_at:r.disabled_at?.toISOString()??null};},pageById:reader.pageById},{log:()=>{}});
-  const call=token=>handler(new Request('https://x.supabase.co/functions/v1/share-page-read',{method:'POST',headers:{'Content-Type':'application/json',Origin:'https://work.bokdoong.com'},body:JSON.stringify({token})}));
+  const call=token=>handler(new Request('https://x.supabase.co/functions/v1/share-page-read',{method:'POST',headers:{'Content-Type':'application/json',Origin:'https://share.workonplus.com'},body:JSON.stringify({token})}));
   const tokenOf=async label=>(await owner(c=>c.query('select token from public.app_share_page_links where label=$1',[label]))).rows[0].token;
   const newLink=async(page,label,extra='')=>(await owner(c=>c.query(`insert into public.app_share_page_links(workspace_id,page_id,label${extra?',expires_at':''}) values($1,$2,$3${extra?',$4':''}) returning token`,extra?[WS_A,page,label,extra]:[WS_A,page,label]))).rows[0].token;
   const expectNotFound=async r=>{assert.equal(r.status,404);assert.deepEqual(await r.json(),{error:'not_found'});};

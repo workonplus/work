@@ -152,3 +152,13 @@ test('노트로: 걷기 하루 글, 숫자 없는 했음 줄만 남은 날은 �
   assert.equal(noteDraft(T, TODAY, {num: null}, [row(TODAY, {m: 3300, min: 25})]), null);
   assert.equal(noteDraft(T, TODAY, {num: 6000}, []).text, '2026-12-15 걷기 6,000걸음');
 });
+
+test('설정을 저장해도 지난 30일을 맞춘 표시(walk_basis)는 남고, 다른 모양·다른 값에는 붙지 않는다', () => {
+  const draft = (shape, fields) => trackDraft({name: '걷기', shape, cadence: 'daily', perWeek: 3, fields}).value.fields;
+  assert.deepEqual(draft('steps', {goal: {num: '8000'}, walk_basis: 3}), {goal: {num: 8000}, walk_basis: 3});
+  assert.deepEqual(draft('steps', {goal: {num: ''}, walk_basis: 3}), {walk_basis: 3});
+  assert.deepEqual(draft('steps', {goal: {num: 8000}}), {goal: {num: 8000}});
+  assert.deepEqual(draft('steps', {goal: {num: 8000}, walk_basis: 2}), {goal: {num: 8000}});
+  assert.deepEqual(draft('check', {number_unit: '보', walk_basis: 3}), {number_unit: '보'});
+  assert.deepEqual(draft('distance', {walk_basis: 3}), {});
+});

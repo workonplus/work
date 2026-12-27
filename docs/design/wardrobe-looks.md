@@ -11,7 +11,7 @@
 
 ## 2. 데일리룩 후보 (DB 함수 `app_day_looks`)
 
-새로 AI를 부르지 않는다. 폰 앱이 사진마다 이미 달아 둔 자동 낱말(`app_photo_words`, 사전 `app/photo-labels/ko-dict.tsv`)과 생김새 줄(`app_photo_alikes`의 `look`)로 가린다. 얼굴 표와 얼굴 줄은 읽지 않는다.
+새로 AI를 부르지 않는다. 폰 앱이 사진마다 이미 달아 둔 자동 낱말(`app_photo_words`, 사전 `app/photo-labels/ko-dict.tsv`)과 생김새 줄(`app_photo_alikes`의 `look`)로 가린다. 얼굴 표와 얼굴 줄은 읽지 않는다. 닮은 사진 짝은 한 줄(A→B)로만 있을 수 있어 두 방향을 다 본다(`20270101010000_day_looks_both_ways`). 이 표를 읽는 새 코드도 한 방향만 읽지 않는다.
 
 | 확실한 정도 | 근거 |
 | --- | --- |

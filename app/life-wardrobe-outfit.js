@@ -520,7 +520,7 @@ export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf
     }};
 
   // 입은 옷 기록(life-wardrobe-shots.js)이 같이 쓰는 부품.
-  const kit = {live, tapSlot, infoOf, slotFor, partOf, outfitOf, noteLay, setOutfit, syncSlots, flat, namesHtml: rows => wornOf(rows).map(nameHtml).join('')};
+  const kit = {live, tapSlot, infoOf, slotFor, partOf, outfitOf, noteLay, setOutfit, syncSlots, flat, openFull, spread: (box, area, run) => void fullReady()?.then(m => m?.bindSpread(box, area, run)), namesHtml: rows => wornOf(rows).map(nameHtml).join('')};
   return {kit, looks: styleLooks, lost: () => flats.lost(), readSky, skyReady: () => sky?.key === skyFor(), boardHtml, swapHtml, sync, click, homeClick, held, place, settle, card: note => flat(`card:${note.id}`, outfitOf(note), noteLay(note)),
     reset: () => { void full?.close(); sky = null; skyTurn++; flats.reset(); base.clear(); era.clear(); sleeve = HALF; sending.clear(); auto.clear(); Object.assign(H, {day: '', sig: '', shuffle: 0, avoid: [], looks: [], at: 0}); H.mine.clear(); H.lay.clear(); H.held.clear(); moves.clear(); home.dataset.loHome = ''; home.replaceChildren(); tip.hide(); }};
 }

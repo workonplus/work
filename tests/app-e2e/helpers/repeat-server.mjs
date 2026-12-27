@@ -130,6 +130,12 @@ export function repeatServer(page, { tracks = [], checks = [], entries = [], hol
       if (m === 'PATCH') {
         if ('sort' in body && await state.sortHook?.(eq('id'), body) === 'fail') return route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"synthetic failure"}' });
         const row = state.tracks.find(t => t.id === eq('id')); if (!row || (eq('sort') && row.sort !== +eq('sort'))) return ok([]);
+        // HLTH-걷기(설계 14절): 표시(fields.walk_basis)는 걷기 모양에 3만(서버 20261229190000). refuseBasis = DB 적용 전, basisFail = 표시 저장만 서버 오류.
+        if (body.fields && 'walk_basis' in body.fields) {
+          if (state.basisFail) return route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"synthetic failure"}' });
+          if (state.refuseBasis || row.shape !== 'steps' || body.fields.walk_basis !== 3) return route.fulfill({ status: 400, contentType: 'application/json', body: '{"code":"23514","message":"new row for relation \\"app_repeat_tracks\\" violates check constraint \\"app_repeat_tracks_fields_check\\""}' });
+        }
+        if (eq('updated_at')) { if (row.updated_at !== eq('updated_at')) return ok([]); row.updated_at = new Date(Date.parse(row.updated_at) + 60000).toISOString(); } // 읽은 판일 때만
         Object.assign(row, body); return ok([row]);
       }
     }
@@ -140,7 +146,8 @@ export function repeatServer(page, { tracks = [], checks = [], entries = [], hol
       if (m === 'PATCH') { const row = state.checks.find(c => c.track_id === eq('track_id') && c.day === eq('day')); Object.assign(row, body); return ok([row]); }
     }
     if (p.endsWith('/app_repeat_entries')) {
-      if (state.entryFail && m !== 'GET') return route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"fail"}' }); // 시험이 켜는 저장 실패(요청 #4323)
+      // entryHook(방법, id) = 저장이 도중에 하나만 실패하거나('fail') 그사이 다른 기기가 끼어드는 흉내(시험이 켠다).
+      if ((state.entryFail && m !== 'GET') || state.entryHook?.(m, eq('id')) === 'fail') return route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"fail"}' }); // 시험이 켜는 저장 실패(요청 #4323)
       // HLTH-달리기(요청 4321번): 종류 하나를 휴지통 거르기(deleted_at=is.null) 없이 읽으면 휴지통 줄까지 준다(지운 달리기 견주기).
       // 줄 하나를 id로 다시 읽는 요청(고치기 전 확인)은 종류 칸이 없으므로 아래 길로 간다.
       if (m === 'GET' && !u.searchParams.has('deleted_at') && u.searchParams.has('kind')) return ok(state.entries.filter(e => live(e.track_id) && e.kind === eq('kind')));

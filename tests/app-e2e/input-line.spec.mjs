@@ -62,8 +62,8 @@ for (const width of WIDTHS) test(`공용 입력 줄: [할 일] 빠른 입력 ${w
   await expect(line).toHaveCount(1);
   const input = line.locator('[data-quick-input]');
   await expect(input).toBeVisible();
-  // QUICK-한줄(2026-12-21): [할 일] 빠른 입력은 칸 한 줄뿐 — [추가] 단추·칸 아래 줄이 없고 엔터가 저장이다. 칸 안 오른쪽 아래 도구(⤢)는 그대로.
-  await expect(line.locator('[data-quick-save], .ds-iline-meta')).toHaveCount(0);
+  // QUICK-한줄(2026-12-21): [할 일] 빠른 입력은 칸 한 줄뿐 — 칸 아래 줄이 없고 [추가]는 칸 안 오른쪽 끝(2026-12-27). 칸 안 오른쪽 아래 도구(⤢)는 그대로.
+  await expect(line.locator('.ds-iline-meta')).toHaveCount(0);
   const icon = line.locator('[data-quick-detail]'), ib = await input.boundingBox(), cb = await icon.boundingBox();
   await expect(line.locator('.ds-iline-box').locator('[data-quick-detail]')).toHaveCount(1);
   await expect(icon).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
