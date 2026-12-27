@@ -98,14 +98,16 @@ test('쓰던 글로 맡겨 두었다 이어 써도 고른 날짜가 남는다', 
   expect(dayKey(f.posts[0].occurred_at)).toBe('2026-03-05');
 });
 
-test('기존 노트에 더하는 창과 수정 창에는 날짜 칸이 없다', async ({page}) => {
+test('기존 노트에 더하는 창에는 날짜 칸이 없다', async ({page}) => {
   await boot(page, 1280);
   await page.evaluate(async () => {
     const button = document.createElement('button'), info = document.createElement('span'), tail = document.createElement('div');
     (await import('/app/note-window.js')).openNoteWindow({title: '노트에 저장', target: {button, info, tail, get: () => ({kind: 'new'}), isNew: () => true, watch() {}, close() {}}});
   });
   await expect(page.locator(NEW)).toBeVisible(); await expect(page.locator(day)).toHaveCount(0);
-  await page.locator('#edWindow .ed-window-close').click(); await expect(page.locator('#edWindow')).toHaveCount(0);
+});
+test('수정 창에는 날짜 칸이 없다', async ({page}) => {
+  await boot(page, 1280);
   await page.evaluate(async () => { (await import('/app/note-window.js')).openNoteEditWindow({value: null, title: '가', save: async () => ({ok: true})}); });
   await expect(page.locator(NEW)).toBeVisible(); await expect(page.locator(day)).toHaveCount(0);
 });
