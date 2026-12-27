@@ -41,12 +41,13 @@ async function phone(page, { ua = 'new', state = 'ready', fields = 'steps,m,min'
     };
   }, { ua, state, fields, days: v < 3 ? days : days.map(({ d, steps, was }) => ({ d, steps, ...(was ? { was } : {}) })), afterAsk, v });
 }
-async function boot(page, width, height, { app = {}, ...opts } = {}) {
+async function boot(page, width, height, { app = {}, server = {}, ...opts } = {}) {
   await page.setViewportSize({ width, height });
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await phone(page, app);
   const srv = repeatServer(page, { tracks: [WALK], ...opts });
+  Object.assign(srv.state, server); // 처음 읽기부터 켜 둘 가짜 서버 흉내(저장 실패 등)
   await openHome(page, { repeatLine: true, beforeLoad: srv.install });
   await expect(line(page).locator('[data-repeat-chip]')).toHaveCount((opts.tracks || [WALK]).length);
   return { ...srv, errors };
@@ -222,13 +223,108 @@ for (const [width, height] of [[412, 915], [1280, 900]]) test(`${width}: 새 앱
   expect(live(f, '2026-09-20')).toEqual([]); // 옛날에 없던 날은 새로 넣지 않는다
   expect(data('2026-09-01')).toEqual({ steps: 7000, m: 4000 });
   expect(data('2026-10-05')).toMatchObject({ steps: 9100, app: APP });
-  // 다음부터는 최근 7일만 묻고, 바뀐 것이 없으면 쓰지 않는다.
+  // 다 맞추면 습관에 표시를 남기고, 다음부터는 최근 7일만 묻고, 바뀐 것이 없으면 쓰지 않는다.
+  await expect.poll(() => f.state.tracks[0].fields).toEqual({ goal: { num: 7000 }, walk_basis: 3 });
   const n = entryWrites(f).length;
   await page.clock.setFixedTime(new Date('2026-10-06T01:11:00Z'));
   await page.evaluate(() => window.__health.tell());
   await expect.poll(() => gets(page)).toEqual(['health:get:2026-09-07:2026-10-06', 'health:get:2026-09-30:2026-10-06']);
   await page.waitForTimeout(300);
   expect(entryWrites(f).length).toBe(n);
+  expect(f.errors).toEqual([]);
+});
+
+// 설계 14절: '지난 30일 맞춤'은 한 번만. 끝냈다는 표시는 서버(fields.walk_basis = 3)에만 있다.
+const WIDE = 'health:get:2026-09-07:2026-10-06', WEEK = 'health:get:2026-09-30:2026-10-06';
+const basisWrites = f => f.state.calls.filter(c => c.method === 'PATCH' && c.path.endsWith('/app_repeat_tracks'));
+const again = async page => { await page.reload(); await expect(chip(page, '걷기')).toBeVisible(); }; // 앱을 새로 연 것과 같다(화면 메모리가 사라짐)
+const later = async page => { await page.clock.setFixedTime(new Date('2026-10-06T01:11:00Z')); await page.evaluate(() => window.__health.tell()); };
+const WIDE_DAYS = [{ d: '2026-09-12', steps: 8000 }, { d: '2026-09-16', steps: 4000 }, ...DAYS];
+const wideRows = () => [E('a1', 'w', '2026-09-12', 'steps', { steps: 9500, app: APP }), E('a2', 'w', '2026-09-16', 'steps', { steps: 5500, app: APP })];
+
+test('412: 새 앱 — 30일을 맞춘 뒤 앱을 새로 열면 다시 묻지 않고, 설정을 저장해도 표시가 남는다', async ({ page }) => {
+  const f = await boot(page, 412, 915, { entries: wideRows(), app: { v: 3, days: WIDE_DAYS } });
+  await expect.poll(() => f.state.tracks[0].fields.walk_basis).toBe(3);
+  expect(await gets(page)).toEqual([WIDE]);
+  expect(basisWrites(f).map(c => c.body)).toMatchObject([{ fields: { goal: { num: 7000 }, walk_basis: 3 } }]);
+  await again(page);
+  await expect.poll(() => gets(page)).toEqual([WEEK]);
+  const item = await gotoRepeatDetail(await openList(page), 'w');
+  await item.locator('[data-repeat-edit="w"]').click();
+  await sheetBox(page).locator('[data-hv-ed-save]').click();
+  await expect(sheetBox(page).locator('[data-hv-ed-save]')).toHaveCount(0);
+  expect(f.state.tracks[0].fields).toEqual({ goal: { num: 7000 }, walk_basis: 3 });
+  expect(f.errors).toEqual([]);
+});
+
+test('412: 새 앱 — 맞추는 도중 저장이 실패하면 표시하지 않고, 다음에 30일을 다시 물어 남은 날만 저장', async ({ page }) => {
+  const f = await boot(page, 412, 915, { entries: wideRows(), app: { v: 3, days: WIDE_DAYS }, server: { entryHook: (m, id) => (m === 'PATCH' && id === 'a2' ? 'fail' : '') } });
+  await expect.poll(() => live(f, '2026-09-12')[0].data.steps).toBe(8000);
+  await expect((await openList(page)).locator('[data-walk-note="w"]')).toHaveText('걸음을 가져오지 못했어요다시'); // 가져오기가 끝남
+  expect(basisWrites(f)).toEqual([]);
+  expect(live(f, '2026-09-16')[0].data.steps).toBe(5500);
+  f.state.entryHook = null;
+  const n = entryWrites(f).length;
+  await again(page);
+  await expect.poll(() => f.state.tracks[0].fields.walk_basis).toBe(3);
+  expect(await gets(page)).toEqual([WIDE]);
+  expect(entryWrites(f).slice(n).map(c => c.body)).toEqual([{ data: { steps: 4000, app: APP } }]); // 이미 맞춘 날은 다시 쓰지 않는다
+  expect(f.errors).toEqual([]);
+});
+
+// 표시 저장만 안 됨: refuseBasis = 화면이 DB보다 먼저 나감(서버 검사가 거절), basisFail = 서버 오류. 걸음은 전처럼 들어오고 알림·안내가 없다.
+for (const why of ['refuseBasis', 'basisFail']) test(`412: 새 앱 — 표시 저장만 실패(${why})해도 걸음은 그대로 들어오고 다음에 다시 한다`, async ({ page }) => {
+  const f = await boot(page, 412, 915, { entries: wideRows(), app: { v: 3, days: WIDE_DAYS }, server: { [why]: true } });
+  await expect.poll(() => basisWrites(f).length).toBeGreaterThan(0);
+  const sheet = await openList(page);
+  await expect(sheet.locator('[data-walk-today]')).toHaveText('4,200걸음');
+  await expect(sheet.locator('[data-walk-note="w"]')).toBeHidden();
+  await expect(page.getByText('저장하지 못했어요')).toHaveCount(0);
+  expect(live(f, '2026-09-12')[0].data.steps).toBe(8000);
+  expect(f.state.tracks[0].fields).toEqual({ goal: { num: 7000 } });
+  const n = entryWrites(f).length;
+  f.state[why] = false; // DB 적용·연결 회복
+  await later(page);
+  await expect.poll(() => f.state.tracks[0].fields.walk_basis).toBe(3);
+  expect(await gets(page)).toEqual([WIDE, WIDE]);
+  expect(entryWrites(f).length).toBe(n); // 이미 맞춘 날은 다시 쓰지 않는다
+  expect(f.errors).toEqual([]);
+});
+
+test('412: 새 앱 — 그사이 다른 기기가 목표를 바꿨으면 표시가 그 목표를 덮지 않는다', async ({ page }) => {
+  const f = await boot(page, 412, 915, { app: { v: 3 }, server: { entryHook(m) { if (m === 'POST') Object.assign(this.tracks[0], { fields: { goal: { num: 9000 } }, updated_at: '2026-10-06T01:00:30Z' }); } } }); // 걸음을 저장하는 사이 PC에서 목표를 바꿈
+  await expect.poll(() => basisWrites(f).length).toBe(1);
+  expect(f.state.tracks[0].fields).toEqual({ goal: { num: 9000 } });
+  await again(page);
+  await expect.poll(() => f.state.tracks[0].fields).toEqual({ goal: { num: 9000 }, walk_basis: 3 });
+});
+
+test('412: 저장된 기록 줄을 못 읽었거나 폰에 걸음이 하나도 없으면 맞췄다고 표시하지 않는다', async ({ page }) => {
+  const f = await boot(page, 412, 915, { entries: wideRows(), app: { v: 3, days: DAYS.map(d => zeroWas(d.d, 0)) } });
+  await expect((await openList(page)).locator('[data-walk-note="w"]')).toContainText('연결을 켜 주세요'); // 가져오기가 끝남
+  expect(await gets(page)).toEqual([WIDE]);
+  expect(basisWrites(f)).toEqual([]);
+  f.state.entryHook = m => (m === 'GET' ? 'fail' : '');
+  await page.addInitScript(days => { window.__health.days = days; }, WIDE_DAYS);
+  await again(page);
+  await page.evaluate(() => window.__health.tell());
+  await expect.poll(() => live(f, TODAY).length).toBe(1); // 최근 날은 들어왔지만
+  await later(page);
+  await expect.poll(() => gets(page)).toEqual([WIDE, WIDE]); // 맞췄다고 보지 않아 30일을 다시 묻는다
+  expect(basisWrites(f)).toEqual([]);
+  f.state.entryHook = null;
+  await again(page);
+  await expect.poll(() => f.state.tracks[0].fields.walk_basis).toBe(3);
+  expect(live(f, '2026-09-12')[0].data.steps).toBe(8000);
+});
+
+test('412: 옛 앱(표시 2까지)은 7일만 묻고 표시하지 않는다', async ({ page }) => {
+  const f = await boot(page, 412, 915, { entries: wideRows(), app: { v: 2, days: WIDE_DAYS } });
+  await expect.poll(() => entryWrites(f).length).toBe(1);
+  await later(page);
+  await expect.poll(() => gets(page)).toEqual([WEEK, WEEK]);
+  expect(basisWrites(f)).toEqual([]);
+  expect(live(f, '2026-09-12')[0].data.steps).toBe(9500);
   expect(f.errors).toEqual([]);
 });
 

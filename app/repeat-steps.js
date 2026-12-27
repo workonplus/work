@@ -1,7 +1,7 @@
 // HLTH-걷기 ③(요청 4321번, 설계 docs/design/health-steps.md 3-1·5절): 걷기(걸음 수) 습관의 가져오기·고치기·안내 한 줄.
 // home-repeat.js가 줄·시트의 주인이고, 이 파일은 걸음 수 칸 글(HTML)과 그 안 누름·입력·저장, 폰에서 가져오기만 맡는다(그리기는 ctx로 주인에게).
 // - 가져오기: 습관을 다 그린 뒤 한가할 때 최근 7일을 폰에 묻고, 서버 값과 달라진 날만 저장한다(새 날은 한 번에 한 요청). 10분 안에는 다시 묻지 않는다.
-// - 걷기를 삼성 헬스 것만 넘기는 앱(0.5.66~)이면 화면을 연 뒤 처음 한 번은 30일을 물어, 저장된 날도 새 기준으로 맞춘다(저장은 repeat-steps-pull.js).
+// - 걷기를 삼성 헬스 것만 넘기는 앱(0.5.66~)이면 30일을 물어 저장된 날도 새 기준으로 맞춘다. 다 맞추면 습관에 표시(fields.walk_basis = 3)를 서버에 남겨 한 번만 한다(repeat-steps-pull.js).
 // - 손으로 고친 걸음(data.edited)은 가져오기가 덮지 않는다. [다시 가져오기]가 그날의 고친 표시를 푼다.
 // - 손으로 적던 '걸음 수' 습관은 사용자가 [허용]·[가져오기]를 누를 때 같은 습관 그대로 걷기 모양으로 바꾼다(이름·목표·적어 둔 숫자 그대로).
 // 기기 저장 없음. 숫자를 기록(log)에 남기지 않는다.
@@ -13,11 +13,11 @@ import {notify} from './small-notice.js';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
 const idle = fn => (globalThis.requestIdleCallback ? requestIdleCallback(fn, {timeout: 3000}) : setTimeout(fn, 300));
-let last = {key: '', at: 0, wide: ''}; // 홈 줄과 생활 › 습관이 함께 쓰는 '마지막으로 가져온 때'와 지난 30일을 맞춘 습관(wide). 화면 메모리
+let last = {key: '', at: 0}; // 홈 줄과 생활 › 습관이 함께 쓰는 '마지막으로 가져온 때'. 화면 메모리
 const phoneDay = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 // ctx: {rt, today(), scope(), ready(), loading(), visible(), tracks(), entries(), setEntries(fn), checkOf(id, day), putCheck(c), dropCheck(id, day),
-//       setTrack(row), roots(), dayOf(el), changed(id), redraw(), reload(), flush(), showSaved(id, day), saveFail(what, retry)}
+//       linesRead(day) = 그날부터의 기록 줄을 읽었나, setTrack(row), roots(), dayOf(el), changed(id), redraw(), reload(), flush(), showSaved(id, day), saveFail(what, retry)}
 export function createSteps(ctx) {
   const flags = {want: false, asked: false, denied: false, zero: false, fail: false, busy: false};
   let syncing = null, cleared = ''; // cleared = 방금 비워서 삭제한 날(같은 누름의 [저장]이 삭제 알림을 덮지 않게, 한 번만)
@@ -102,14 +102,14 @@ export function createSteps(ctx) {
     if (!walk || syncing || !ctx.ready() || !ctx.visible() || phoneHealthState().state !== 'ready' || !phoneHealthState().fields.includes('steps')) return syncing || Promise.resolve();
     const key = `${ctx.scope()}|${walk.id}`;
     if (!force && last.key === key && Date.now() - last.at < STEP_GAP_MS) return Promise.resolve();
-    last = {...last, key, at: Date.now()};
-    const to = lastDay(), near = addDays(to, 1 - STEP_DAYS), wide = phoneSamsungOnly() && last.wide !== key;
-    syncing = import('./repeat-steps-pull.js').then(m => m.pullSteps({ctx, entryOf, queue}, walk, wide ? addDays(to, -STEP_BACK_DAYS) : near, to, near)).then(got => { // 가져올 때만 받는 파일(첫 화면 무게)
-      flags.fail = !got; if (!got?.length) return;
-      if (wide) last.wide = key;
-      flags.zero = !got.some(d => d.day >= near && d.steps > 0);
-    },
-      () => { flags.fail = true; }).finally(() => { syncing = null; paintNotes(); });
+    last = {key, at: Date.now()};
+    const to = lastDay(), near = addDays(to, 1 - STEP_DAYS), wide = phoneSamsungOnly() && walk.fields?.walk_basis !== 3;
+    syncing = import('./repeat-steps-pull.js').then(async m => { // 가져올 때만 받는 파일(첫 화면 무게)
+      const got = await m.pullSteps({ctx, entryOf, queue}, walk, wide ? addDays(to, -STEP_BACK_DAYS) : near, to, near);
+      flags.fail = !got; if (!got?.days.length) return;
+      flags.zero = !got.days.some(d => d.day >= near && d.steps > 0);
+      if (wide && got.done) { paintNotes(); await m.markWide(ctx, walk.id); }
+    }).catch(() => { flags.fail = true; }).finally(() => { syncing = null; paintNotes(); });
     return syncing;
   }
 
