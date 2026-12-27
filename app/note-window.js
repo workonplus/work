@@ -11,7 +11,6 @@ import {holdToast as kptuHoldToast} from './small-notice.js'; // UI-작은알림
 import {openEdWindow} from './ed-window.js';
 import {createNoteDoc, noteDayValue, noteTitleFromText, readNoteDoc, saveNoteDay, saveNoteDoc, setNoteFolderRef} from './basket-data.js';
 import {seoulDateKey} from './meeting-time.js';
-import {dateShortLabel} from './date-field.js'; // 공용 날짜 칸(붙이기는 그 파일의 관찰자가 한다)
 import {createUploadBatch, mountBasketPicker, fileTitle, sendNoteBehind} from './basket-upload.js';
 import {NOTE_TEXT_MAX, NOTE_PHOTOS_MAX} from './note-doc.mjs';
 import {requestNoteAiTitle} from './note-ai-title.js';
@@ -56,7 +55,7 @@ function dayField(first = '') {
   let picked = noteDayValue(first) ? first : '';
   const node = document.createElement('span'), input = document.createElement('input');
   const day = () => picked || opened, paint = () => { input.value = day(); };
-  node.className = 'edw-day'; node.style.setProperty('--date-short-em', `${dateShortLabel(day()).length * 0.5}em`); // 공용 칸이 붙기 전에도 같은 폭
+  node.className = 'edw-day'; // 보이는 글자·폭은 공용 날짜 칸(date-field.js의 관찰자)이 화면이 그려지기 전에 붙인다
   input.type = 'date'; input.dataset.edwDay = ''; input.dataset.enterField = 'off'; input.setAttribute('aria-label', '노트 날짜'); input.title = '노트 날짜';
   paint(); node.append(input);
   input.addEventListener('change', () => { if (noteDayValue(input.value)) { if (input.value !== day()) picked = input.value; } else paint(); });
