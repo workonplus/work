@@ -1076,8 +1076,8 @@
   ]
  },
  "library": {
-  "files": 275,
-  "kb": 3228,
+  "files": 276,
+  "kb": 3231,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -1197,6 +1197,7 @@
    "library-html-view.js",
    "library-learn-model.mjs",
    "library-memo.js",
+   "library-move-write.mjs",
    "library-move.mjs",
    "library-notes-model.mjs",
    "library-notes.js",

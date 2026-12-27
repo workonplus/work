@@ -628,13 +628,7 @@ const metaGuardValue = (key, value) => typeof value === 'string' ? `&metadata->>
 // The same guard as noteTaskGuard (basket-note-tasks.js) for the first recorded task.
 const taskGuard = id => `&metadata->tasks->0->>task_id=${id == null ? 'is.null' : 'eq.' + encodeURIComponent(typeof id === 'string' ? id : JSON.stringify(id))}`;
 const firstTaskId = metadata => { const first = Array.isArray(metadata.tasks) ? metadata.tasks[0] : null; return plainObject(first) ? first.task_id : null; };
-// 같은 노트의 metadata는 하나씩 쓴다(요청 3885).
-const metaTurn = new Map();
-function patchNoteMetadata(note, ...rest) {
-  const mine = Promise.resolve(metaTurn.get(note.id)).then(() => patchNoteMetadataNow(note, ...rest)), done = mine.catch(() => {});
-  metaTurn.set(note.id, done); return mine;
-}
-async function patchNoteMetadataNow(note, change, rt, extra = null, own = () => '') {
+async function patchNoteMetadata(note, change, rt, extra = null, own = () => '') {
   const base = `/rest/v1/app_notes?id=eq.${encodeURIComponent(note.id)}&workspace_id=eq.${workspace(rt)}&kind=eq.note`;
   const pick = extra ? 'id,updated_at,metadata,parent_note_id' : 'id,updated_at,metadata';
   const rows = await rt.api(`${base}&select=${pick}`, {singleFlight:false});
