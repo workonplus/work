@@ -334,25 +334,44 @@ function besideOf(shoes, {left, edge, hem}, cols, rows, a, b) {
   return {dir: left ? 1 : -1, x0: edge, y0: hem, x1, y1};
 }
 export function besideTop({dir, x0, y0, x1, y1}, x) { const d = (x - x0) * dir, wide = (x1 - x0) * dir; if (d <= 0) return d > -TUCKED ? y0 - 4 + d / 2 : 0; if (d >= wide) return 1e9; const u = d / wide, from = Math.min(y1, y0 + 8); return from + (y1 - from) * (u + 1 - Math.sqrt(1 - u * u)) / 2; }
+// 신발을 그 다리 밑단의 가운데로(2026-12-28 사용자 요청): 입은 신발 그림은 발 간격이 저마다라 통 넓은 바지에서는 바깥 끝에 붙어 보인다 → 한 짝씩 좌우로만 옮긴다.
+// 신발의 가운데 = 밑단 아래로 보이는 줄마다의 가운데를 고르게 더한 값(신발 목과 앞코를 함께 봄). APART = 두 신발이 가운데 선에서 이만큼은 떨어진다.
+const APART = 3;
+// 한 줄의 불투명 구간 [p, q]의 가운데를 옅은 가장자리 칸까지 읽어 소수로(한 칸 = 5칸이라 끝 칸만으로는 좌우가 어긋난다).
+const middleOf = (alpha, y, p, q, cols) => { const at = x => (x >= 0 && x < cols ? alpha[y * cols + x] / 255 : 0); return (p + 1 - at(p) - at(p - 1) + q - 1 + at(q - 1) + at(q)) / 2; };
+export function shoeMiddle(shoes, hem, cols, rows, a, b) {
+  let sum = 0, n = 0, l = cols, r = -1; for (let y = Math.floor(hem * rows / WORN.h); y < rows; y++) { let p = -1, q = -1; for (let x = a; x < b; x++) if (shoes[y * cols + x] >= SOLID) { if (p < 0) p = x; q = x + 1; } if (p < 0) continue; sum += middleOf(shoes, y, p, q, cols); n++; l = Math.min(l, p); r = Math.max(r, q); }
+  const k = cols / WORN.w; return n ? {at: sum / n / k, l: l / k, r: r / k} : null;
+}
+// 알파의 세로줄 a~b를 by칸(1000 × 1500 기준, 소수까지) 옆으로 옮긴다. 그 밖으로 나간 것은 버린다.
+function slide(from, by, cols, rows, a, b) {
+  const out = Uint8Array.from(from), d = by * cols / WORN.w, n = Math.floor(d), f = d - n, at = (y, x) => (x >= a && x < b ? from[y * cols + x] : 0);
+  for (let y = 0; y < rows; y++) for (let x = a; x < b; x++) out[y * cols + x] = Math.round(at(y, x - n) * (1 - f) + at(y, x - n - 1) * f); return out;
+}
 export const hemShift = (up, t) => -up + (up + HEM.down) * Math.min(1, Math.abs(t)) ** 2;
-// pants(자른 뒤)·shoes 알파 → {up(들림), legs: [{l, r, hem, edge: [[x, 밑단 줄], …], side(besideOf)}], heel, shoes(뒤축을 뺀 알파)} 또는 null(그림 그대로).
+// pants(자른 뒤)·shoes 알파 → {up(들림), legs: [{l, r, hem, edge: [[x, 밑단 줄], …], side(besideOf), by(신발을 옆으로 옮긴 만큼)}], heel, shoes(옮기고 뒤축을 뺀 알파)} — 모두 옮긴 자리 또는 null(그림 그대로).
 // null인 때: 신발이나 두 가랑이가 없음(맨발·치마), 밑단이 신발 윗선을 못 덮음(짧은 바지), 신발 목이 바지통 바깥쪽 옆으로 나와 있음(바지보다 넓은 부츠). 두 다리가 모두 맞을 때만 하고 들림은 두 다리가 같다.
 export function hemPlan(pants, shoes, cols, rows) {
   if (!pants || !shoes) return null;
   const k = cols / WORN.w, ky = rows / WORN.h, mid = Math.round(WORN.mid * k), heel = heelCut(shoes, cols, rows), legs = [], ends = (alpha, y, a, b) => { let l = -1, r = -1; for (let x = a; x < b; x++) if (alpha[y * cols + x] >= SOLID) { if (l < 0) l = x; r = x + 1; } return l < 0 ? null : [l, r]; };
-  const kept = Uint8Array.from(shoes); for (const [cut, inside] of [[heel.l, x => x >= heel.l.at * k && x < mid], [heel.r, x => x < heel.r.at * k && x >= mid]]) if (cut) for (let x = 0; x < cols; x++) if (inside(x)) for (let y = 0; y < rows; y++) kept[y * cols + x] = 0;
+  let kept = Uint8Array.from(shoes); for (const [cut, inside] of [[heel.l, x => x + .5 >= heel.l.at * k && x < mid], [heel.r, x => x + .5 < heel.r.at * k && x >= mid]]) if (cut) for (let x = 0; x < cols; x++) if (inside(x)) for (let y = 0; y < rows; y++) kept[y * cols + x] = 0;
   let up = HEM.up;
   for (const [a, b] of [[0, mid], [mid, cols]]) {
     let low = -1; const all = []; for (let x = a; x < b; x++) { const y = brink(pants, x, cols, rows, 1); all.push(y); if (y > low) low = y; } if (low < 0) return null;
     const calf = ends(pants, Math.max(0, Math.floor(low - CALF * ky)), a, b); if (!calf) return null; const [l, r] = calf, hem = low / ky;
     const edge = []; for (let x = l; x < r; x++) edge.push([(x + .5) / k, all[x - a] / ky]);
-    const left = a === 0, tall = Math.max(0, Math.floor((hem - SHAFT) * ky)), over = ends(kept, tall, a, b), c = (l + r) / 2, half = (r - l) / 2; if (over && (left ? over[0] < l - BESIDE * k : over[1] > r + BESIDE * k)) return null;
-    const side = besideOf(kept, {left, edge: (left ? r : l) / k, hem}, cols, rows, a, b); if (side) for (let y = 0; y < rows; y++) for (let x = a; x < b; x++) if ((y + .5) / ky < besideTop(side, (x + .5) / k)) kept[y * cols + x] = 0;
+    const left = a === 0, tall = Math.max(0, Math.floor((hem - SHAFT) * ky)), c = (l + r) / 2, half = (r - l) / 2, middle = middleOf(pants, Math.max(0, Math.floor(low - CALF * ky)), l, r, cols);
+    // 뒤축을 다듬으면 보이는 가운데가 조금 달라지므로 두 번 잰다
+    let by = 0, side = null; const still = kept, foot = shoeMiddle(still, hem, cols, rows, a, b); if (!foot) return null;
+    const trim = () => { side = besideOf(kept, {left, edge: (left ? r : l) / k, hem}, cols, rows, a, b); if (side) for (let y = 0; y < rows; y++) for (let x = a; x < b; x++) if ((y + .5) / ky < besideTop(side, (x + .5) / k)) kept[y * cols + x] = 0; };
+    for (let i = 0; i < 2; i++) { by += middle / k - shoeMiddle(kept, hem, cols, rows, a, b).at; by = left ? Math.min(by, WORN.mid - APART - foot.r) : Math.max(by, WORN.mid + APART - foot.l); kept = slide(still, by, cols, rows, a, b); if (!i) trim(); }
+    const over = ends(kept, tall, a, b); if (over && (left ? over[0] < l - BESIDE * k : over[1] > r + BESIDE * k)) return null;
+    trim();
     const tops = []; for (let x = a; x < b; x++) { const y = brink(kept, x, cols, rows, -1); if (y >= 0) tops.push([x, y / ky]); } if (!tops.length) return null;
     const top = Math.min(...tops.map(p => p[1]));
     // 잘린 윗선이 있는 세로줄마다: 밑단 + 밀림 ≥ 윗선 + HIDE → 들림의 끝
     for (const [x, y] of tops) { if (y > top + FLAT) continue; if (x < l || x >= r) return null; const u = Math.min(1, Math.abs((x + .5 - c) / half)) ** 2, room = all[x - a] / ky - y - HIDE + HEM.down * u; if (room < -1) return null; if (u < 1) up = Math.min(up, Math.max(0, room) / (1 - u)); }
-    legs.push({l: l / k, r: r / k, hem, edge, side});
+    const cut = heel[left ? 'l' : 'r']; if (cut) cut.at += by; legs.push({l: l / k, r: r / k, hem, edge, side, by});
   }
   if (legs[1].l <= legs[0].r) return null; // 두 가랑이가 붙은 그림(치마)
   return {up, legs, heel, shoes: kept};
@@ -364,7 +383,7 @@ export function hemPlan(pants, shoes, cols, rows) {
 // 입구부터 아래: 그 줄 신발의 왼쪽 끝~오른쪽 끝 안만 남긴다(발등이 파인 신발은 파인 자리로 발이 보인다). 발목과 입구 사이: 벌어지기 시작한 발등을 입구 폭까지만, 바짓단이 발목을 덮은 줄은 바지 폭까지만. 발목 위 다리는 그대로.
 // body·shoes(없으면 null)·pants(자른 뒤, 없으면 null) = 알파 → 몸을 남길 자리 0/255 또는 null(신발 밖으로 나온 발이 없음). 손까지 닿지 않게 발바닥에서 LEG칸 안만 본다.
 const FOOT = 60, ANKLE = 160, FIT = 10, LEG = 450;
-// hems = 밑단이 신발을 덮는 코디의 좌우 밑단 줄(hemPlan): 뒤축을 뺀 신발이 발목보다 좁아 입구를 못 찾아도 밑단부터 아래는 신발 안에서만 발을 그린다.
+// hems = 밑단이 신발을 덮는 코디의 좌우 밑단 줄(hemPlan): 뒤축을 빼거나 옆으로 옮긴 신발이 발목을 다 감싸지 못해 입구를 못 찾아도 밑단부터 아래는 신발 안에서만 발을 그린다.
 export function footMask(body, shoes, cols, rows, pants = null, hems = null) {
   if (!shoes) return null; const k = cols / WORN.w, ky = rows / WORN.h, mid = Math.round(WORN.mid * k), out = new Uint8Array(cols * rows).fill(255); let any = false;
   const ends = (alpha, solid, y, a, b) => { let l = -1, r = -1; for (let x = a; x < b; x++) if (alpha[y * cols + x] >= solid) { if (l < 0) l = x; r = x + 1; } return l < 0 ? null : [l, r]; };
@@ -374,7 +393,7 @@ export function footMask(body, shoes, cols, rows, pants = null, hems = null) {
     for (let y = sole; y > sole - FOOT * ky && y >= 0; y--) { const e = ends(body, SOLID, y, a, b); if (e && size(e) > size(leg)) { ankle = y; leg = e; } }
     for (let y = ankle; y > sole - ANKLE * ky && y >= 0; y--) { const e = ends(body, SOLID, y, a, b); if (e && size(e) < size(leg)) { ankle = y; leg = e; } }
     const from = Math.max(0, Math.round(sole - LEG * ky)); const wraps = e => e && e[0] <= leg[0] + FIT * k && e[1] >= leg[1] - FIT * k; let open = from, mouth = null; for (; open < rows; open++) { const e = ends(shoes, SOLID, open, a, b); if (wraps(e)) { mouth = e; break; } }
-    if (!mouth && hems) { open = ankle = Math.min(rows - 1, Math.floor(hems[a ? 1 : 0] * ky)); mouth = ends(shoes, SOLID, open, a, b); }
+    const low = hems && Math.min(rows - 1, Math.floor(hems[a ? 1 : 0] * ky)); if (hems && (!mouth || open > low)) { open = ankle = low; mouth = ends(shoes, SOLID, open, a, b); }
     if (!mouth) continue;
     for (let y = Math.min(open, ankle); y < rows; y++) {
       const hem = y < open && pants && ends(pants, SOLID, y, a, b), under = wraps(hem), e = y >= open ? ends(shoes, SOLID, y, a, b) : under ? [Math.max(mouth[0], hem[0]), Math.min(mouth[1], hem[1])] : mouth, edge = y < open && !under ? 0 : EDGE * k; // 신발 선 안쪽으로 조금 더 가려, 신발의 옅은 가장자리로 살색이 비치지 않게

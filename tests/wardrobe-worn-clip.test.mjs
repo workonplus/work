@@ -259,7 +259,7 @@ const hemArt = (...boxes) => { const a = new Uint8Array(FC * FR); for (const [x,
 const TROUSERS = (hem = 1400) => hemArt([370, 900, 110, hem - 900]), FRONT_ON = hemArt([385, 1360, 80, 40], [375, 1400, 100, 60]), ANGLED = hemArt([385, 1360, 75, 40], [375, 1400, 85, 60], [460, 1380, 40, 50]);
 test('뒤축 조각: 정면 신발은 그대로, 비스듬한 신발은 바닥선이 뜬 안쪽만 양쪽 똑같이 지운다', () => {
   assert.deepEqual(m.heelCut(FRONT_ON, FC, FR), {l: null, r: null}); const {l, r} = m.heelCut(ANGLED, FC, FR); assert.deepEqual([l.at, r.at], [458, 542]); assert.ok(Math.abs(l.sole - 1460) < 1);
-  const plan = m.hemPlan(TROUSERS(), ANGLED, FC, FR), on = (x, y) => plan.shoes[y / 5 * FC + x / 5]; for (const x of [465, 490, 505, 530]) assert.equal(on(x, 1410), 0, `조각 ${x}`); for (const x of [380, 450, 545, 620]) assert.equal(on(x, 1410), 255, `신발 ${x}`);
+  const plan = m.hemPlan(TROUSERS(), ANGLED, FC, FR), on = (x, y) => plan.shoes[y / 5 * FC + x / 5]; for (const x of [475, 490, 505, 520]) assert.equal(on(x, 1410), 0, `조각 ${x}`); for (const x of [390, 450, 545, 610]) assert.equal(on(x, 1410), 255, `신발 ${x}`);
   assert.deepEqual(m.hemPlan(TROUSERS(), FRONT_ON, FC, FR).shoes, FRONT_ON, '정면 신발은 한 칸도 안 바뀜');
 });
 test('밑단 곡선: 가운데는 13칸 들리고 양 끝은 3칸 내려오며 좌우가 같다', () => {
@@ -279,8 +279,20 @@ test('그대로 두는 코디: 맨발·짧은 바지·바지보다 넓은 부츠
 });
 test('바닥선이 평평한 신발의 뒤축이 바짓단 안쪽 옆으로 밑단보다 높이 나오면 바짓단 끝에서 밑창까지 둥글게 정리한다', () => {
   const plan = m.hemPlan(TROUSERS(), hemArt([385, 1360, 110, 40], [365, 1400, 130, 60]), FC, FR), on = (x, y) => plan.shoes[y / 5 * FC + x / 5]; assert.ok(plan.legs.every(g => g.side));
-  for (const y of [1365, 1385, 1395]) for (const x of [485, 490, 505, 510]) assert.equal(on(x, y), 0, `밑단 위 옆 ${x},${y}`); for (const x of [485, 490, 505, 510]) assert.equal(on(x, 1450), 255, `밑창 ${x}`); assert.equal(on(425, 1365), 255);
+  for (const y of [1365, 1385, 1395]) for (const x of [485, 490, 505, 510]) assert.equal(on(x, y), 0, `밑단 위 옆 ${x},${y}`); for (const x of [480, 515]) assert.equal(on(x, 1450), 255, `밑창 ${x}`); assert.equal(on(425, 1365), 255);
 });
 test('신발 속 발: 뒤축 조각을 뺀 신발이 발목보다 좁아도 밑단 아래로 맨발이 안 나온다', () => {
   const body = hemArt([380, 700, 95, 755]), {shoes, legs} = m.hemPlan(TROUSERS(), ANGLED, FC, FR), mask = m.footMask(body, shoes, FC, FR, TROUSERS(), legs.map(g => g.hem)); for (const y of [1405, 1430, 1450]) for (const x of [465, 530]) assert.equal(mask[y / 5 * FC + x / 5], 0, `${x},${y}`);
+});
+// 신발을 밑단 가운데로(2026-12-28 사용자 요청): 어긋남 한도는 밑단 너비의 5%.
+const offOf = plan => plan.legs.map((g, n) => { const f = m.shoeMiddle(plan.shoes, g.hem, FC, FR, n ? 100 : 0, n ? 200 : 100); return (f.at - (g.l + g.r) / 2) / (g.r - g.l) * (n ? 1 : -1); });
+const FLARED = hemArt([330, 900, 150, 500]), SHOE_SHAPES = {정면: hemArt([335, 1360, 80, 40], [330, 1400, 90, 60]), 비스듬: hemArt([335, 1360, 75, 40], [325, 1400, 85, 60], [410, 1380, 60, 50]), '안쪽으로 치우침': hemArt([395, 1360, 80, 100]), '바지만큼 넓음': hemArt([345, 1360, 120, 40], [330, 1400, 150, 60])};
+for (const [name, shoes] of Object.entries(SHOE_SHAPES)) test(`신발 자리(${name}): 통 넓은 바지에서도 밑단 가운데에서 밑단 너비의 5% 안, 좌우 대칭이고 겹치지 않는다`, () => {
+  const plan = m.hemPlan(FLARED, shoes, FC, FR); assert.ok(plan); for (const v of offOf(plan)) assert.ok(Math.abs(v) <= .05, `${v}`); assert.ok(Math.abs(plan.legs[0].by + plan.legs[1].by) < .5);
+  const [l, r] = [m.shoeMiddle(plan.shoes, 1400, FC, FR, 0, 100), m.shoeMiddle(plan.shoes, 1400, FC, FR, 100, 200)]; assert.ok(r.l > l.r);
+});
+test('신발 자리: 좌우 너비가 다른 바지는 다리마다 제 밑단을 따르고, 신발이 바지보다 넓어도 가운데 선을 넘지 않는다. 밑단이 안 덮는 바지는 옮기지 않는다', () => {
+  const uneven = new Uint8Array(FC * FR); for (let y = 180; y < 280; y++) { uneven.fill(255, y * FC + 62, y * FC + 96); uneven.fill(255, y * FC + 104, y * FC + 130); }
+  const plan = m.hemPlan(uneven, FRONT_ON, FC, FR); for (const v of offOf(plan)) assert.ok(Math.abs(v) <= .05, `${v}`);
+  const near = m.hemPlan(hemArt([400, 900, 95, 500]), hemArt([395, 1360, 95, 40], [360, 1400, 130, 60]), FC, FR), [l, r] = [m.shoeMiddle(near.shoes, 1400, FC, FR, 0, 100), m.shoeMiddle(near.shoes, 1400, FC, FR, 100, 200)]; assert.ok(l.r < 500 && r.l > 500); assert.equal(m.hemPlan(TROUSERS(1200), SHOE_SHAPES['정면'], FC, FR), null);
 });
