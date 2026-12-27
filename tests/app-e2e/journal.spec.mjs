@@ -2800,11 +2800,11 @@ for(const width of [390,1280])test(`[업무일지] 줄 ⋯ 수정: 할 일 화�
  expect(f.writes).toEqual([]);
 });
 // 줄의 글을 누르면 그 할 일이 할 일 화면에 열리는 것은 그대로.
-test('[업무일지] 할 일 줄의 글을 누르면 할 일 화면의 그 할 일 1280',async({page})=>{
+test('[업무일지] 할 일 줄의 글을 누르면 홈 위에 그 할 일 창 1280',async({page})=>{
  const f=await fixture(page,{width:1280});await mockTasks(page);
  await openJournal(page,1280);
  await itemTexts(page,'done').click();
- await expect(page.locator('#tasksView')).toBeVisible();
+ await expect(page.locator('#gtTaskModal')).toBeVisible();await expect(page.locator('#homeView')).toBeVisible();await expect(page.locator('#tasksView')).toBeHidden();
  expect(f.writes).toEqual([]);expect(f.errors).toEqual([]);
 });
 
