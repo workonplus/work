@@ -131,12 +131,10 @@ test('손 맨 위: 손 바로 위에서 팔이 몸통에 붙은 몸은 떨어진
   const front = m.frontMask(draw([41, 6, 18, 20], [45, 26, 10, 6], [30, 32, 40, 52], [30, 84, 6, 6], [64, 84, 6, 6], [38, 84, 24, 60]), C, R), on = (x, y) => front[y * C + x] === 255;
   assert.ok(on(32, 88) && on(67, 88), '손'); for (const y of [81, 83, 88]) assert.equal(on(50, y), false, `허리 ${y}`); assert.equal(on(32, 82), false, '몸통에 붙은 팔');
 });
-test('바지 밑단: 신발 위 끝에서 조금 아래까지만 남기고, 신발 없는 곳은 발바닥까지, 짧은 바지는 그대로', () => {
-  const body = draw([40, 8, 20, 20], [37, 30, 26, 110], [38, 140, 10, 6], [52, 140, 10, 6]), shoes = draw([36, 138, 13, 9], [51, 138, 13, 9]), long = draw([37, 70, 26, 80]);
-  const hem = m.hemMask(long, shoes, body, C, R), on = (x, y) => hem[y * C + x] === 255;
-  assert.ok(on(40, 120) && on(40, 140), '신발 위 끝 조금 아래까지는 남김(밑단이 신발 등을 덮음)'); assert.equal(on(40, 143), false, '신발 위 끝에서 4칸 넘게 내려간 밑단'); assert.equal(on(50, 147), false, '발바닥 아래');
-  assert.equal(m.hemMask(draw([37, 70, 26, 60]), shoes, body, C, R), null, '짧은 바지는 자를 것 없음');
-  assert.equal(m.hemMask(long, null, body, C, R)[148 * C + 40], 0, '신발이 없으면 발바닥 아래만');
+test('바지 밑단: 신발이 어떻게 생겼든 바지는 그림 그대로이고, 발바닥보다 내려간 밑단만 자른다', () => {
+  const body = draw([40, 8, 20, 20], [37, 30, 26, 110], [38, 140, 10, 6], [52, 140, 10, 6]);
+  assert.equal(m.hemMask.length, 4, '신발은 보지 않는다(바지·몸·칸 수만)'); assert.equal(m.hemMask(draw([37, 70, 26, 74]), body, C, R), null, '신발 등을 덮는 밑단은 자를 것 없음');
+  const hem = m.hemMask(draw([37, 70, 26, 80]), body, C, R), on = (x, y) => hem[y * C + x] === 255; for (const x of [38, 44, 50, 60]) { assert.ok(on(x, 120) && on(x, 145), `발바닥까지는 그대로 ${x}`); assert.equal(on(x, 147), false, `발바닥 아래 ${x}`); }
 });
 test('목 빈틈: 목보다 넓게 파인 깃과 목 사이 빈칸만 고르고, 어깨 위 하늘·목·옷은 고르지 않는다', () => {
   const body = draw([42, 8, 16, 18], [46, 26, 8, 8], [33, 32, 34, 60]), knit = draw([30, 30, 12, 50], [58, 30, 12, 50], [30, 36, 40, 44]);

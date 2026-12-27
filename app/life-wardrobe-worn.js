@@ -65,15 +65,15 @@ export function createWornArt() {
     const got = frontRim(lines, plan.ends); rims.set(pic, got); return got;
   }
   // 이 옷에 무엇을 할지(계산만). 손댈 것이 없으면 null.
-  // 하의는 너무 긴 밑단을 자른다(신발 위 끝 조금 아래·발바닥까지, wardrobe-worn-clip.mjs hemMask).
+  // 하의는 발바닥 아래로 내려간 밑단만 자른다(wardrobe-worn-clip.mjs hemMask). 신발에 맞춰 자르지 않는다.
   function cutOf(row, rows, tuck, body) {
-    const at = rows.indexOf(row), over = rows.filter((x, i) => (COVERS[row.slot]?.includes(x.slot) || (i > at && x.slot === row.slot && UPPER.includes(x.slot))) && maskOf(x, row)), /* 옛 코디에 같은 겹이 둘이면 뒤의 것이 바깥이다 */ low = tuck && rows.find(x => x.slot === 'bottom'), slots = UPPER, into = low && slots.includes(row.slot) && slots.indexOf(row.slot) <= slots.indexOf(rows.find(x => x.id === tuck).slot), waist = low === row, pants = row.slot === 'bottom', shoe = pants && rows.find(x => x.slot === 'shoes');
+    const at = rows.indexOf(row), over = rows.filter((x, i) => (COVERS[row.slot]?.includes(x.slot) || (i > at && x.slot === row.slot && UPPER.includes(x.slot))) && maskOf(x, row)), /* 옛 코디에 같은 겹이 둘이면 뒤의 것이 바깥이다 */ low = tuck && rows.find(x => x.slot === 'bottom'), slots = UPPER, into = low && slots.includes(row.slot) && slots.indexOf(row.slot) <= slots.indexOf(rows.find(x => x.id === tuck).slot), waist = low === row, pants = row.slot === 'bottom';
     if (!over.length && !into && !waist && !pants) return null;
-    const key = [row.pic, body, ...over.map(x => x.pic), ...(into ? [low.pic] : []), ...(shoe ? [shoe.pic] : [])].map(nameOf).join() + (waist ? ':waist' : into ? ':in' : '') + (pants ? ':hem' : '') + over.map(x => `:${x.neck || ''}`).join('');
+    const key = [row.pic, body, ...over.map(x => x.pic), ...(into ? [low.pic] : [])].map(nameOf).join() + (waist ? ':waist' : into ? ':in' : '') + (pants ? ':hem' : '') + over.map(x => `:${x.neck || ''}`).join('');
     return once(key, () => {
       const {alpha, cols, rows: high} = row.pic, plan = into ? tuckPlan(alpha, low.pic.alpha, cols, high) : null, out = {}; let now = plan ? tuckAlpha(alpha, plan, cols, high) : alpha;
       if (waist) { const own = tuckPlan(alpha, alpha, cols, high), rim = own && rimOf(row.pic, own); if (rim) Object.assign(out, {rim, ends: own.ends, top: own.waist}); }
-      if (pants) { const hem = hemMask(alpha, shoe?.pic.alpha || null, body.alpha, cols, high); if (hem) { out.mask = stencil(hem, cols, high); now = now.map((v, i) => (hem[i] ? v : 0)); } }
+      if (pants) { const hem = hemMask(alpha, body.alpha, cols, high); if (hem) { out.mask = stencil(hem, cols, high); now = now.map((v, i) => (hem[i] ? v : 0)); } }
       else if (over.length) {
         const all = over.map(x => maskOf(x, row)), mask = all[0].map((v, i) => Math.min(...all.map(m => m[i]))); for (const x of over) sleeveUnder(mask, x.pic.alpha, body.alpha, cols, high); out.mask = stencil(mask, cols, high); now = now.map((v, i) => (mask[i] ? v : 0));
       }
