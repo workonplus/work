@@ -296,7 +296,18 @@
   function checkRequestSession(expectedSessionEpoch){
     if(expectedSessionEpoch!=null&&expectedSessionEpoch!==sessionEpoch)throw new RuntimeError('로그인 상태가 바뀌어 요청을 중단했습니다.',{code:'session_changed',retryable:false});
   }
-  async function apiRequest(path,{method='GET',body=null,prefer='',auth=true,headers={},timeoutMs=config.timeoutMs,refreshSession=true,expectedSessionEpoch=null,keepalive=false,readOnly=false,signal=null,back=false}={}){
+  // 쓰기 기록: 읽기만 하는 요청(GET·readOnly)이 아닌 요청이 길(주소 앞 다섯 마디)마다 몇 번 끝났고 지금 무엇이 가는 중인지. 메모리만 쓴다.
+  // 쓰기가 하나라도 끝나면 그 뒤의 읽기는 먼저 떠난 읽기에 붙지 않는다(writeTurn이 아래 api의 합치기 열쇠에 들어감) — 붙으면 저장 전의 옛 답을 받는다.
+  // 목록을 그리는 쪽은 writes(주소 맞춤)로 '읽는 사이 이 표에 쓰기가 있었나'를 본다(quick-act-core.mjs freshRead의 on).
+  const writeLog=new Map();let writeTurn=0;
+  function writes(match){let turn=0;const going=[];for(const [name,w] of writeLog)if(match.test(name)){turn+=w.turn;going.push(...w.going)}return {turn,going}}
+  function apiRequest(path,options={}){
+    if(options.readOnly||String(options.method||'GET').toUpperCase()==='GET')return sendRequest(path,options);
+    const name=path.split('?')[0].split('/').slice(0,5).join('/'),log=writeLog.get(name)||{turn:0,going:new Set()};writeLog.set(name,log);
+    const flight=sendRequest(path,options).finally(()=>{log.turn++;writeTurn++;log.going.delete(flight)});
+    log.going.add(flight);return flight;
+  }
+  async function sendRequest(path,{method='GET',body=null,prefer='',auth=true,headers={},timeoutMs=config.timeoutMs,refreshSession=true,expectedSessionEpoch=null,keepalive=false,readOnly=false,signal=null,back=false}={}){
     checkRequestSession(expectedSessionEpoch);
     if(back){await quiet();if(signal?.aborted)throw new RuntimeError('화면을 떠나 요청을 거뒀어요.',{code:'aborted',retryable:true});checkRequestSession(expectedSessionEpoch)}
     if(auth&&refreshSession){
@@ -409,8 +420,8 @@
     checkRequestSession(options.expectedSessionEpoch);
     if(options.back)return apiRequest(path,options); // 뒤에서 하는 요청은 화면 요청과 합치지 않는다(차례를 기다리는 것에 화면이 붙지 않게)
     const dedupe=options.singleFlight!==false;
-    const getFlightKey=dedupe?getKey(path,options):null;
-    const early=takeHeld(getFlightKey);
+    const readKey=dedupe?getKey(path,options):null,getFlightKey=readKey&&readKey+'\n'+writeTurn;
+    const early=takeHeld(readKey);
     if(early)return early.catch(e=>{if(e?.code==='timeout')throw e;return api(path,options)});
     if(getFlightKey&&getFlights.has(getFlightKey))return getFlights.get(getFlightKey);
     const mutationFlightKey=dedupe?mutationKey(path,options):null;
@@ -439,6 +450,7 @@
     api,
     setAiGate,
     quiet,
+    writes,
     prefetch
   };
 })();

@@ -16,6 +16,7 @@ import {isDay} from './repeat-model.mjs';
 import {isHabitNote} from './life-folders.mjs';
 import {deleteNoteOriginal} from './basket-record-delete.js';
 import {notify} from './small-notice.js';
+import {freshRead} from './quick-act.js';
 import {keepMine, dropMine} from './kept-mine.js';
 import {createWorkouts, workoutIds, workoutText, WORKOUT} from './habit-sets.js';
 
@@ -71,7 +72,7 @@ export function createHabitNotes(ctx) {
   async function load() {
     const mine = ++run, who = ctx.scope();
     if (owner !== who) { rows = null; owner = who; }
-    try { const got = await readHabitNotes(rt); if (mine !== run || who !== ctx.scope()) return; rows = got; failed = false; }
+    try { const got = await freshRead(() => readHabitNotes(rt), {on: /\/app_(notes|trash_restore)$/}); if (mine !== run || who !== ctx.scope()) return; rows = got; failed = false; }
     catch { if (mine !== run || who !== ctx.scope()) return; failed = true; }
     ctx.changed();
   }
@@ -237,6 +238,7 @@ export function createHabitNotes(ctx) {
     drop(id); ctx.changed();
     const r = await deleteNoteOriginal(id, {rt, trash: true, confirmed: true, movedText: gone ? `${dayTitle(gone.day)} 내용을 휴지통으로 옮겼어요.` : ''}).catch(() => null);
     if (r?.status === 'deleted' || r?.status === 'missing') {
+      drop(id); ctx.changed(); // 삭제를 보내기 직전에 다시 읽은 목록에서도 뺀다
       const sent = [];
       for (const e of sets) await trashEntry(e, rt).then(() => { dropEntry(e); sent.push(e); }, () => {});
       if (sent.length) { together.set(id, sent); ctx.changed(); }

@@ -90,13 +90,18 @@ export function writesSettled() {
 export const touched = key => touches.get(String(key)) || 0;
 // 목록·표시를 서버에서 읽는 함수를 감싼다: 누른 뜻이 다 들어간 뒤에 읽고, 읽는 사이 또 누름이 있었으면(그 답은 옛 값) 다시 읽는다.
 // 늦게 온 옛 읽기가 방금 누른 화면을 덮지 않게 하는 한 가지 길(화면마다 따로 순번을 두지 않음). 세 번까지 다시 읽고 그래도 바쁘면 마지막 답을 쓴다.
-export async function freshRead(read, {tries = 3} = {}) {
+// on(주소 맞춤, 예: /\/app_feed_/)을 주면 이 줄을 지나지 않는 쓰기까지 본다: 앱이 그 주소로 보낸 저장·삭제(runtime-client.js writes)가 가는 중이면 끝난 뒤에 읽고,
+// 읽는 사이 하나라도 끝났으면 다시 읽는다. 쓰는 곳마다 표시할 필요가 없다. 읽기만 하는 POST는 부르는 쪽에서 readOnly:true로 뺀다.
+export async function freshRead(read, {tries = 3, on = null} = {}) {
+  const sent = () => (on && globalThis.KPTURuntime?.writes?.(on)) || {turn: 0, going: []};
   let out;
   for (let i = 0; i < tries; i++) {
     await writesSettled();
-    const at = epoch;
+    const {going} = sent(); if (going.length) await Promise.allSettled(going);
+    const at = epoch, {turn} = sent();
     out = await read();
-    if (at === epoch && !lines.size) return out;
+    const now = sent();
+    if (at === epoch && !lines.size && now.turn === turn && !now.going.length) return out;
   }
   return out;
 }

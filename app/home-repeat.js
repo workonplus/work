@@ -36,6 +36,7 @@ import {openBottomSheet, sheetWide} from './bottom-sheet.js';
 import {placeAnchored, clearAnchored} from './anchored-popup.js';
 import {bindLineHold} from './event-open.js';
 import {notify, askConfirm} from './small-notice.js';
+import {freshRead} from './quick-act.js';
 import {emptyHtml, failHtml, waitHtml, waitInlineHtml} from './wait-state.js';
 import {createAnchoredMenu} from './anchored-menu.js';
 import {featuresNow, myFeaturesOrNull} from './my-features.js'; // 요청 4890번·4883번 PR: 습관(생활)은 운영자 기능 'life'가 있는 작업공간만
@@ -226,7 +227,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
     S.status = 'loading';
     steps.wake(); runs.wake();
     const mark = order?.mark();
-    const [got, entries] = await Promise.all([readRepeat({from, to}, rt), readEntries({from: linesFrom, to, kinds: LINE_KINDS}, rt).catch(() => null), page || sheet ? loadNotes() : null]);
+    const [[got, entries]] = await Promise.all([freshRead(() => Promise.all([readRepeat({from, to}, rt), readEntries({from: linesFrom, to, kinds: LINE_KINDS}, rt).catch(() => null)]), {on: /\/app_(repeat_\w+|trash_restore)$/}), page || sheet ? loadNotes() : null]);
     if (seq !== S.seq || key !== scope()) return;
     if (!got.ok) { settle(); steps.settle(); S.status = got.missing ? 'missing' : 'error'; draw(); return; }
     S.key = key; S.from = from; S.linesFrom = entries ? linesFrom : addDays(to, 1); S.to = to; S.status = 'ok'; older = entries ? null : {fail: true};

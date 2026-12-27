@@ -159,5 +159,6 @@ test('요청 계획: 첫 목록은 방·날 줄·방 상태·폴더·고친 요�
   // 화면 파일이 이 계획 그대로 읽기를 시작한다(이름마다 읽기가 하나씩 있다).
   const src = (await import('node:fs')).readFileSync(new URL('../app/telegram-feed.js', import.meta.url), 'utf8');
   for (const name of all) assert.match(src, new RegExp(`\\b${name}:\\(\\) =>`), name);
-  assert.match(src, /await reads\.first;/);
+  assert.match(src, /freshRead\(\(\) => \(reads = startReads\(from, today\)\)\.first,/); // 첫 목록은 first만 기다린다(읽는 사이 쓰기가 있었으면 다시)
+  assert.match(src, /await firstRead;/);
 });
