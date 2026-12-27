@@ -12,7 +12,7 @@ import { readdirSync } from 'node:fs';
 const read = file => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
 const nojo = FACES.nojo, girok = FACES.girok;
 const say = (face, text, slot) => wordIn(face, text, slot);
-// 지금 노동조합+ 화면 이름 그대로(명진이 기록+에서 고친 이름으로 넣을 값, docs/ops/custom-words-operator.apply.sql).
+// 지금 노동조합+ 화면 이름 그대로(사용자가 기록+에서 고친 이름으로 넣을 값, docs/ops/custom-words-operator.apply.sql).
 const OPERATOR = JSON.parse(read('docs/ops/custom-words-operator.apply.sql').match(/set custom_words = '(\{[^']*\})'::jsonb/)[1]);
 // app/의 word('글자')·word('글자','자리') 고정 글자(정규식으로 모음 — 전수는 scripts/check-girok-words.mjs가 AST로 본다).
 function wordLiterals() {
@@ -211,7 +211,7 @@ test('운영자 이름 SQL: 코드에 계정을 넣지 않고 운영자 허용 �
 });
 
 // S67-57: 내 프로필·묶음·주간 캘린더 칸의 소속·주간 이름.
-// 소속·주간은 이름 바꾸기 칸이 아니다(DB 변경 없음): 명진(서버 허용 표 nojo_words)은 바탕 낱말 묶음으로 지금 글자 그대로다.
+// 소속·주간은 이름 바꾸기 칸이 아니다(DB 변경 없음): 사용자(서버 허용 표 nojo_words)은 바탕 낱말 묶음으로 지금 글자 그대로다.
 test('소속·주간 자리: WORK ON 기본은 노조 색 없음, 명진(바탕 nojo + 15칸)은 예시·안내까지 지금 글자 그대로', () => {
   const EXAMPLES = ['○○노동조합 ○○지부', '○○사업팀', '국장'];
   const EMPTY = '같은 부서·같은 노조 사람과 일정·자료·조직·사업을 선택해서 나눠 볼 수 있어요. 나누는 건 항목마다 직접 켜요.';
@@ -225,7 +225,7 @@ test('소속·주간 자리: WORK ON 기본은 노조 색 없음, 명진(바탕 
   assert.equal(say(nojo, '노조', 'group'), '노조');
   assert.equal(say(nojo, '주간 보고', 'weekly'), '주간 보고');
   for (const text of EXAMPLES) assert.equal(say(nojo, text, 'example'), text);
-  // WORK ON + 명진(바탕 nojo + 15칸)
+  // WORK ON + 사용자(바탕 nojo + 15칸)
   const mine = applyCustomWords(withWordBaseSync(girok, 'nojo'), OPERATOR);
   assert.equal(say(mine, '노조', 'group'), '노조');
   assert.equal(say(mine, '주간 보고', 'weekly'), '주간 보고');

@@ -2,7 +2,7 @@ import {test,expect} from '@playwright/test';
 import {bootLibrary,libFolder,menuButton,openFolderMenu,folderMenuItem} from './helpers/library-folder-server.mjs';
 import {treeEnter} from './helpers/tree-enter.mjs';
 import { openRowMenuOn } from './helpers/finger.mjs'; // S73-137: 손가락 기기는 줄 ⋯, 마우스 기기는 그 줄 우클릭(C11)
-// S69-19(명진 11/24 08:35 '자료실 특정 폴더로 들어왔을 때 다시 목록으로 돌아가는게 쉬워야함'):
+// S69-19(사용자 11/24 08:35 '자료실 특정 폴더로 들어왔을 때 다시 목록으로 돌아가는게 쉬워야함'):
 // 위치 줄 앞 칸은 링크 모양(색·마우스 올리면 밑줄), 길면 가운데 '…'(누르면 가려진 단계 목록), Backspace = 한 단계 위,
 // 뒤로가기(PC 직전 폴더·폰 한 단계 위), 빈 폴더는 '빈 폴더' 옆 작은 [위 폴더로]. 두 칸 보기·한 칸 보기·폰 모두. 이름은 지어낸 것.
 const FOLDERS=[
@@ -81,7 +81,7 @@ test('PC 1440 한 칸(나무 | 목록): 위치 줄 링크 · Backspace 한 단�
   const head=key=>page.locator(`#documentList details[data-lu-node="${key}"] > summary`);
   await openFolderMenu(page,'f:fa');await folderMenuItem(page,'이 폴더로 들어가기').click();
   await curIs('가상 A');
-  // S69-68(명진 11/24 20:09): 오른쪽 폴더 줄은 두 번 눌러도 들어가지 않는다(그 자리 펼치기). 들어가기는 왼쪽 나무.
+  // S69-68(사용자 11/24 20:09): 오른쪽 폴더 줄은 두 번 눌러도 들어가지 않는다(그 자리 펼치기). 들어가기는 왼쪽 나무.
   // #2994(왼쪽 나무: 누르면 바로 펼치기·접기 + 오른쪽은 늘 그 폴더): 이미 펼쳐 둔 폴더를 다시 누르면 접힐 수 있어, 들어간 뒤 접혀 있으면 그림으로 펼친다(다음 단계 줄이 보이게).
   const navGo=async id=>{await treeEnter(page.locator(`#libraryFolderNav [data-lu-nav="${id}"]`));await curIs(`가상 ${id.slice(1).toUpperCase()}`);const t=page.locator(`#libraryFolderNav [data-lu-nav-tog="${id}"]`);if(await t.count()&&(await t.getAttribute('aria-expanded'))==='false')await t.click()};
   await head('f:fb').dblclick();
@@ -112,7 +112,7 @@ test('폰 412: 두 단계 들어간 폴더 → 위치 줄 자료실 = 맨 위 ·
   const enterTop=async key=>{await openRowMenuOn(head(key),'[data-lu-node-menu]');await page.locator('#luFolderMenu [data-lu-folder-action="enter"]').click()}; // S69-99: 들어가기는 ⋯ 첫 줄(두 손가락은 줄 크기)
   await enterTop('f:fa');
   // S69-28 LIB-한칸탐색기: 폰 '그 폴더만'도 탐색기 칸 — 위치 줄 끝에 지금 폴더 이름(굵게 한 번).
-  // S69-68(명진 11/24 20:09): 안의 폴더 줄 누르기 = 그 자리 펼치기(두 번 눌러도 들어가지 않음). 한 단계 들어가기는 ⋯ [이 폴더로 들어가기].
+  // S69-68(사용자 11/24 20:09): 안의 폴더 줄 누르기 = 그 자리 펼치기(두 번 눌러도 들어가지 않음). 한 단계 들어가기는 ⋯ [이 폴더로 들어가기].
   const enter=async key=>{await openRowMenuOn(head(key),'[data-lu-node-menu]');await page.locator('#luFolderMenu [data-lu-folder-action="enter"]').click()};
   await head('f:fb').dblclick();
   await expect(path).toHaveText('‹업무 자료›가상 A');

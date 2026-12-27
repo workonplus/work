@@ -1,4 +1,4 @@
-// 기사 쪽 제목 읽기 한 곳(S69 NEWS-제목늘읽기, 명진 11/24 "제목은 읽어놔야 누르든 말든하지").
+// 기사 쪽 제목 읽기 한 곳(S69 NEWS-제목늘읽기, 사용자 11/24 "제목은 읽어놔야 누르든 말든하지").
 // - pageTitle(html, base?): og:title → twitter:title → <title> → 게시판 제목 칸 → 본문 h1·h2 순서로 한 줄 제목(사이트 이름뿐·게시판 이름뿐인 후보는 건너뜀, S70-44). 글자 풀기·500자 자르기. 없으면 null.
 //   news-feed 원문 읽기(page.ts readArticlePage)와 아래 peekTitle이 같은 규칙을 쓴다.
 // - titleKey(title): 같은 제목 알아보기 열쇠(예전 page.ts에서 옮김 — page.ts는 다시 내보낸다).

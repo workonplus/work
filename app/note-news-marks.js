@@ -24,7 +24,7 @@ import {visibleMarks, marksNewsOn, NEWS_HL, NEWS_SAVED, isNewsAt, NEWS_NAMES, SA
 const readSavedFresh = () => freshRead(() => listItems()).then(rows => (Array.isArray(rows) ? savedEntries(rows) : null));
 // 내가 넣은 기사의 [기사 삭제] 판단에만 쓰는 News 글 칸(기사 origin·manual_at). 못 읽어도 줄은 그대로 보인다.
 const readArticles = () => readSavedRows().then(rows => new Map((rows || []).filter(r => r?.type === 'news').map(r => [r.id, r.row]))).catch(() => new Map());
-// NOTE-News밑줄보관보기(명진 11/15 '가'·'추천대로', 시안 docs/design/mockups/note-news-marks.html ①~④):
+// NOTE-News밑줄보관보기(사용자 11/15 '가'·'추천대로', 시안 docs/design/mockups/note-news-marks.html ①~④):
 // 노트 [폴더] 목록 맨 아래(폴더 없음 밑) 얇은 줄 'News에서' + [밑줄 n]·[보관한 글 n]. 노트가 아니라 News와 같은 서버 자료를 그대로 읽어 보인다 —
 // 밑줄은 text-highlights.js가 들고 있는 같은 목록(News에서 지우거나 메모를 고치면 이 칸도 바로 같게), 보관한 글은 읽을 거리 [News]와 같은 읽기(now-saved.js readSavedRows — S68-24 News [보관] 탭은 없앰).
 // 새 저장 표·기기 저장·복사본 없음. 이 모듈은 노트 칸의 두 상자([data-nnm-head] 찾은 수 머리, [data-nnm] 목록)의 유일한 그리기 주인이다.
@@ -34,7 +34,7 @@ const readArticles = () => readSavedRows().then(rows => new Map((rows || []).fil
 // NOTE-밑줄탭(2026-11-30 사용자 "밑줄도 메모처럼 따로 탭을 만들어 주는 게 어때요? 그리고 폴더에서는 밑줄이랑 메모를 빼는 거죠" · "밑줄은 지금이 좋아 유지"):
 // 밑줄 목록은 [폴더] 아래 '밑줄' 줄이 아니라 노트 보기 [밑줄]에 그린다(줄 모양·메뉴·누르면 원문 그 자리·'원문이 바뀌었어요'는 그대로, 위에 출처 칩).
 // [폴더] 아래 상자에는 '저장한 글'(운영자 기능일 때만) 한 줄만 남는다('메모' 줄도 뺐다 — [메모] 보기가 그 자리).
-// S62-17 NOTE-노트에서도밑줄(11/15 명진): 노트 본문에서 저장한 밑줄(source_type 'note')도 같은 '밑줄' 목록에 새 것이 위로 함께 쌓인다.
+// S62-17 NOTE-노트에서도밑줄(11/15 사용자): 노트 본문에서 저장한 밑줄(source_type 'note')도 같은 '밑줄' 목록에 새 것이 위로 함께 쌓인다.
 // 줄 앞 출처 꼬리표 노트·News·텔레그램. 노트 밑줄 줄을 누르면 껍데기의 openNote(노트 id, 밑줄 id)로 그 노트 그 자리, 노트 글이 바뀌어 고른 글이 없으면 줄에 '원문이 바뀌었어요'.
 // 머리 줄 [News에서 보기 ↗]는 뺐다(11/15 17:57 확정 — 줄마다 원문으로 감). '보관한 글' 머리 줄도 같은 규칙으로 뺐다.
 // 바깥 글자는 모두 esc로만 그린다. 로그에 밑줄 글·제목을 남기지 않는다.

@@ -122,7 +122,7 @@ test('뺀 줄·지난 기록 줄 = 줄 ⋯ 맨 위 [되돌리기]/[넣기](큰 �
   assert.match(view, /window\.addEventListener\('kptu:org-records-changed', quiet\)/);
 });
 
-// ORG-빠진일2차 3번(S59-3, 명진 결정 11/11 '가'): 사업 보고 상세 창 줄 ⋯ — 사업 기록 줄만 [삭제], 사업 보고 줄은 [보고 열기]만.
+// ORG-빠진일2차 3번(S59-3, 사용자 결정 11/11 '가'): 사업 보고 상세 창 줄 ⋯ — 사업 기록 줄만 [삭제], 사업 보고 줄은 [보고 열기]만.
 // TRASH-사업기록 ②(이슈 #3636): [삭제]는 묻지 않고 휴지통으로(되돌리기 알림, K1). 서버 길은 project-record-delete.js 한 곳(기존 owner RLS DELETE를 서버 트리거가 휴지통 표시로).
 test('사업 보고 상세 창: 사업 기록 줄 ⋯ 맨 아래에만 [삭제](묻지 않고 휴지통으로), 사업 보고 줄은 [보고 열기]·삭제 없음, 서버 길은 한 곳', () => {
   const biz = read('app/biz-detail-window.js'), data = read('app/business-now-data.js'), del = read('app/project-record-delete.js');

@@ -31,7 +31,7 @@ import { SPLIT_QUERY } from './screen-width.mjs'; // FILES-폴드나무목록 �
 import { chevHtml } from './fold-chevron.mjs';
 import {word} from './brand/brand.mjs';
 import {partStyles} from './part-styles.js';
-// S70-57 UI-검색창하나로(명진 11/26 "메뉴별 검색창은 그 메뉴에서 찾기로 통일"): 맨 위 칸 '할 일에서 찾기' = 할 일 제목 거르기(renderTasks 안, 서버 검색 없음, 메모리만).
+// S70-57 UI-검색창하나로(사용자 11/26): 맨 위 칸 '할 일에서 찾기' = 할 일 제목 거르기(renderTasks 안, 서버 검색 없음, 메모리만).
 import {registerScreenFind,findFor} from './screen-find.js';
 import {mountQuick} from './home-quick.js'; // S71-74: 입력칸은 화면이 보이기 전에 한 번(늦은 끼어들기 없음)
 // S67-41: 이 부품의 모양 파일(part-styles.js 표)을 부품이 열리기 전에 붙인다 — 화면 모양 목록에 없어도 꾸밈 없이 그려지지 않게.
@@ -82,7 +82,7 @@ function section(){
   if(!taskMenu)taskMenu=createAnchoredMenu({id:'gtTaskMenu',className:'gt-task-menu',label:'할 일 관리',historyKey:'kptuTaskMenu',key:trigger=>trigger.dataset.gtMenu,onClose:()=>{if(taskRenderPending){taskRenderPending=false;renderTasks(lastTasks)}},
     // TASK-파일붙이기: "파일 붙이기" only once the server and table answered action=files for this owner.
     // 첨부 목록 답이 오기 전에 연 메뉴는 자리를 흐리게 잡아 두고, 답이 오면 열린 채로 바꾼다(loadTaskFiles → refresh). 전에는 다시 열 때까지 항목이 없었다(이슈 3383).
-    // S69-18(명진 11/24): [수정] 바로 아래 [기한 바꾸기] — 메뉴 자리에 작은 기한 고르기(task-inline.js 날짜 칸), 고르면 바로 저장·5초 [되돌리기]. 끝낸 할 일에는 없다.
+    // S69-18(사용자 11/24): [수정] 바로 아래 [기한 바꾸기] — 메뉴 자리에 작은 기한 고르기(task-inline.js 날짜 칸), 고르면 바로 저장·5초 [되돌리기]. 끝낸 할 일에는 없다.
     render:raw=>{readyTaskDue();const id=currentTaskId(raw);const failed=newTaskState(id)==='failed';return `<button type="button" data-gt-menu-action="${failed?'retry':'edit'}">${failed?'다시 시도':'수정'}</button>`+(failed||lastTasks.find(t=>t.id===id)?.status==='completed'?'':'<button type="button" data-gt-menu-action="due">기한 바꾸기</button>')+(!isNewId(id)&&(filesSupported()||filesUnknown())?`<button type="button" data-gt-menu-action="files"${filesUnknown()?' disabled':''}>파일 붙이기</button>`:'')+'<button type="button" class="gt-menu-danger" data-gt-menu-action="delete">삭제</button>'},
     onAction:(button,active)=>{active.trigger.focus({preventScroll:true});const action=button.dataset.gtMenuAction,id=currentTaskId(active.id),task=lastTasks.find(t=>t.id===id);if(action==='retry')retryNewTask(id);else if(action==='edit'){if(task)openEditor(task,{docked:true,picked:true})}else if(action==='due'){chooseTaskDue(id,active.trigger)}else if(action==='files'){if(task)openFiles(task)}else queueDelete(active.id)}
   });
@@ -120,7 +120,7 @@ function closeEditor(){editorSeq++;editorRequest=null;editorSaving=false;const m
 // UI-PC할일: on a wide screen the [할 일] screen shows the same editor docked in the right pane instead of as a popup.
 // It is the same element (it keeps its .modal look: buttons, labels) and the same save, complete and delete functions; only its place
 // changes, and it is not a modal dialog there (no focus trap). Phones keep the popup.
-// S51-13 TODO-폴드목록상세(2026-11-06 명진 'ㅇ', docs/design/mockups/todo-fold-list-detail.html): the unfolded Fold (600px~, phone
+// S51-13 TODO-폴드목록상세(2026-11-06 사용자 'ㅇ', docs/design/mockups/todo-fold-list-detail.html): the unfolded Fold (600px~, phone
 // frame below 761) shows the same '왼쪽 목록 | 오른쪽 상세' as the PC. In the pane every change is saved at once (no [저장]; see
 // autoSave below), ✕·Esc·Back close the pane (one history step, router layer 'task-detail'), and with nothing chosen there is no
 // pane: the list takes the whole width (TASK-넓게쓰기, 2026-11-10; paintPane below). The folded phone keeps the popup and its [저장].
@@ -133,7 +133,7 @@ const isDocked=()=>document.querySelector('#gtTaskModal')?.dataset.gtDocked==='1
 // UI-저장자리(2026-10-27): [저장]과 상태 글은 팝업이든 PC 상세 칸이든 아래 줄(.modal-action-footer) 오른쪽 아래에 둔다. 예전에는 PC 상세 칸에서 제목 줄로 옮겨 있었다(2026-10-20).
 // UI-칸안스크롤하나로(시안 A): PC 상세 칸은 따로 스크롤 없이 화면에 붙어 따라오고(follow-pane.js), 할 일을 열 때마다 칸 머리부터 보인다.
 // S51-13: the pane is not a window of mobile-modal-history.js (data-kptu-history-off); its Back step is the router layer below.
-// TASK-넓게쓰기(2026-11-10 명진 B안, docs/design/mockups/task-wide-list.html): with nothing chosen there is no right pane — the
+// TASK-넓게쓰기(2026-11-10 사용자 B안, docs/design/mockups/task-wide-list.html): with nothing chosen there is no right pane — the
 // list takes the whole width (every bucket stacked, titles not cut). Choosing a task opens '왼쪽 목록 | 오른쪽 상세' as before and
 // closing it (✕·Esc·Back) widens the list again. This is the one place that decides it: the pane's hidden attribute and the
 // section's gt-wide class follow whether the editor is docked in the pane; the drag boundary shows only with the pane.
@@ -506,7 +506,7 @@ async function saveToggle(id,p,epoch,owner){p.busy=true;let failed=null;
   while((p.base.status==='completed')!==p.want){const want=p.want;try{const d=await rt.api(endpoint('toggle'),{method:'POST',body:{action:'toggle',task_list_id:p.base.taskListId,task_id:id,task_list_title:p.base.taskListTitle,completed:want}});if(!stillCurrent(epoch,owner))return;p.base=d?.task?.id===id?{...d.task,unlinked:p.base.unlinked}:withStatus(p.base,want)}catch(e){if(!stillCurrent(epoch,owner))return;failed=e;break}}pendingToggles.delete(id);savedToggles.set(id,{task:p.base,seq:++toggleSeq});const shown=lastTasks.find(t=>t.id===id);if(shown&&isDone(shown)!==isDone(p.base))showChange(id,shown,p.base);putTask(p.base,owner);syncLinkedTask(p.base);syncEditorTask(p.base);fetchedOwner='';if(!failed){window.dispatchEvent(new CustomEvent('kptu:google-tasks-changed',{detail:{source:'toggle',task:p.base}}));return {ok:true}};const msg=String(failed?.message||failed),notice=(p.want?'완료를 저장하지 못해 되돌렸습니다':'완료 취소를 저장하지 못해 되돌렸습니다');if(/TASKS_SCOPE_REQUIRED|권한/.test(msg))renderConnect('reconnect');else setSync(notice,true);for(const box of linkedBoxes.keys())if(box.isConnected&&box.querySelector(`[data-gt-linked-toggle="${CSS.escape(id)}"]`))linkedMessage(box,notice+' '+errorText(failed));return {ok:false,message:notice+' '+errorText(failed)}}
 // Overdue pending tasks (묶음C-4) come first in their own group, oldest due first; then today and tomorrow..+7 days; then every task completed
 // in the last 3 days whatever its due date (2026-09-27 decision: completing an overdue or undated task keeps it visible).
-// TASK-제목날짜만(2026-11-09 명진 결정): 할 일 줄은 '○ 제목… 날짜 ⋯' 한 줄. 연결 조직·사업 이름은 줄에 쓰지 않는다(연결은 상세·담당조직·사업 화면에서 본다).
+// TASK-제목날짜만(2026-11-09 사용자 결정): 할 일 줄은 '○ 제목… 날짜 ⋯' 한 줄. 연결 조직·사업 이름은 줄에 쓰지 않는다(연결은 상세·담당조직·사업 화면에서 본다).
 const taskMeta=t=>dueDateKey(t.due)?`<span class="gt-meta"><span class="gt-due">${esc(due(t.due))}</span></span>`:'';
 // 저장하지 못한 새 할 일: 쓴 글은 줄에 그대로 있고 그 줄에서 다시 보낸다(ui-words '저장 안 됨 [다시 시도]').
 const newFail=t=>newTaskState(t.id)==='failed'?`<span class="kptu-unsaved gt-new-fail" role="status">저장 안 됨 <button type="button" class="row-act" data-gt-new-retry="${esc(t.id)}">다시 시도</button></span>`:'';
@@ -662,7 +662,7 @@ function renderTasks(tasks){
   body.querySelectorAll('[data-gt-retry]').forEach(b=>b.onclick=()=>load(true));
   body.querySelectorAll('[data-gt-toggle]').forEach(b=>b.onclick=()=>void completeTask(lastTasks.find(t=>t.id===b.dataset.gtToggle)));
   // UI-목록밀기 → UI-줄밀기 Raindrop식(S68-26): 폰 할 일 줄 — 왼쪽으로 밀기 [완료]/[완료 취소](✓와 같은 길, 다시 밀면 되돌아감).
-  // S68-31(명진 11/23 02:24): 맨 끝에 [삭제] — ⋯ [삭제]와 같은 queueDelete(5초 '삭제 대기 [되돌리기]' 뒤에 지움). 삭제가 맨 끝이라 끝까지 밀어도 칸만 열린다.
+  // S68-31(사용자 11/23 02:24): 맨 끝에 [삭제] — ⋯ [삭제]와 같은 queueDelete(5초 '삭제 대기 [되돌리기]' 뒤에 지움). 삭제가 맨 끝이라 끝까지 밀어도 칸만 열린다.
   // 오른쪽으로 밀기 = 여러 개 선택(막대 '[전체 선택][삭제]' 두 칸, S70-64b — 완료는 줄 밀기·✓로).
   if(!body.dataset.rowSwipe){taskSwipe=bindRowSwipe(body,{row:'.gt-row[data-google-task]',actions:el=>{const t=lastTasks.find(x=>x.id===el.dataset.googleTask);return t?{start:PICK,end:[{key:'toggle',label:t.status==='completed'?'완료 취소':'완료',tone:'info'},EDIT,DELETE]}:null},
     run:(key,el)=>{const t=lastTasks.find(x=>x.id===el.dataset.googleTask);if(!t)return;if(key==='toggle')void completeTask(t);else if(key==='edit')openEditor(t,{docked:false,picked:false});else if(key==='delete')queueDelete(t.id)},

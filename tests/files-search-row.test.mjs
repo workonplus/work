@@ -21,7 +21,7 @@ test('보기 단추는 하나 · 지금 보기 그림만 · 누르면 다른 보
   assert.doesNotMatch(css, /\.fx-view-seg|\.fx-seg-t/);
 });
 
-// S70-57(명진 11/26 "검색창은 하나로만"): 화면 안 찾기 칸(.fx-search)은 없앴다 — 찾기는 맨 위 칸 '드라이브에서 찾기'(V93-FT1 보강 전 '파일에서 찾기', screen-find.js에 지금 칸의 setQuery를 넘긴다).
+// S70-57(사용자 11/26 "검색창은 하나로만"): 화면 안 찾기 칸(.fx-search)은 없앴다 — 찾기는 맨 위 칸 '드라이브에서 찾기'(V93-FT1 보강 전 '파일에서 찾기', screen-find.js에 지금 칸의 setQuery를 넘긴다).
 test('화면 안 찾기 칸 없음 · 맨 위 칸 \'드라이브에서 찾기\' = 지금 칸 setQuery', () => {
   assert.doesNotMatch(js, /data-fx-search|class="fx-search"/);
   assert.doesNotMatch(css, /\.fx-search\b/);

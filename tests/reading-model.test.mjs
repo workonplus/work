@@ -224,7 +224,7 @@ test('화면 연결: 열릴 때 자동 다시 가져오기(기존 startFetch, 2�
   assert.match(data, /const copy = await newsCopy\(row\);/);
 });
 
-// S69 READ-제목하나(명진 11/24 "목록에서 이상한 제목이 보임"): News에서 온 줄의 제목 주인은 사람이 고친 기사 제목(손으로 넣은 기사).
+// S69 READ-제목하나(사용자 11/24 "목록에서 이상한 제목이 보임"): News에서 온 줄의 제목 주인은 사람이 고친 기사 제목(손으로 넣은 기사).
 test('titleFixes: 손으로 넣은 기사 제목이 사본과 다를 때만 고칠 줄, 수집 기사·빈 제목·같은 제목은 그대로', async () => {
   const {titleFixes, ownTitle} = await import('../app/reading-model.mjs');
   const R = n => `a6900000-0000-4000-8000-00000000000${n}`, A = n => `c6900000-0000-4000-8000-00000000000${n}`;

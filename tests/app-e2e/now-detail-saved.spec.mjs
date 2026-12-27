@@ -3,7 +3,7 @@ import { openHome } from './helpers/home-entry.mjs';
 import { pickNowGroup } from './helpers/now-tabs.mjs';
 import { clickSheetSub, clickView } from './helpers/shell-navigation.mjs';
 import { openParts } from './helpers/now-detail-parts.mjs';
-// S69-01(명진 11/24 06:40·06:46): 읽을 거리·저장한 글 글 보기에서 요약·시사점을 "매번 다시 만들고", "무한 로딩만 반복".
+// S69-01(사용자 11/24 06:40·06:46): 읽을 거리·저장한 글 글 보기에서 요약·시사점을 "매번 다시 만들고", "무한 로딩만 반복".
 // A29: 글을 열 때는 묻지 않고 요약·시사점 칩([data-nd-part])을 누른 뒤에 그린다. 아래 ①②③은 모두 '칩을 누른 뒤'의 동작이다.
 // ① 내 저장본(요약·시사점)이 있으면 서버 답을 기다리지 않고 바로 그린다 — '만드는 중' 없음.
 // ② 같은 글에 요약 요청이 겹쳐 나가지 않는다(열었다 닫았다 다시 열어도 한 번), 받은 답은 다시 열면 바로.

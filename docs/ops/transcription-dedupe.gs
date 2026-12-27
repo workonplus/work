@@ -1,7 +1,7 @@
 /*************************************************
  * 녹음 중복 막기·정리 (S69 녹음중복, 2026-11-24)
  *
- * 명진의 전사 앱 스크립트(Code.gs)에 붙여 넣는 교체본·추가본이다. 붙이는 곳과 순서: docs/ops/transcription-dedupe-patch.md
+ * 사용자의 전사 앱 스크립트(Code.gs)에 붙여 넣는 교체본·추가본이다. 붙이는 곳과 순서: docs/ops/transcription-dedupe-patch.md
  * 폴더 ID·파일 이름·번호는 이 파일에 없다(Code.gs의 PIPELINES가 그대로 쓰인다).
  *
  * 원인(확인한 사실):

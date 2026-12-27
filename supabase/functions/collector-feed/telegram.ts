@@ -38,7 +38,7 @@ export type TgEarlier = { at: number; title: string | null; summary: string };
 export type TgMessage = { ref: string; at: number; sender: string; text: string; reply_to: string | null; forwarded: boolean };
 export type LinkOption = { ref: string; id: string; name: string };
 // S67-47 ORG-근거만: AI가 고른 담당조직은 그 소식의 근거 글(방 이름·근거 메시지·보낸 이의 표시 이름)에
-// 그 조직의 이름·약칭이 실제로 적혀 있을 때만 남긴다(근거가 없으면 비워 두고 명진이 고른다). 통화의 연락처 근거와 같은 공용 판단(mentionedOrgs).
+// 그 조직의 이름·약칭이 실제로 적혀 있을 때만 남긴다(근거가 없으면 비워 두고 사용자가 고른다). 통화의 연락처 근거와 같은 공용 판단(mentionedOrgs).
 export function tgOrgEvidenced(orgId: string | null, orgs: OrgRow[], evidence: string): boolean {
   if (!orgId) return false;
   return (mentionedOrgs(evidence, orgs.filter((o) => o && o.active !== false)) as OrgRow[]).some((o) => o.id === orgId);

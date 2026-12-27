@@ -128,7 +128,7 @@ test('규칙 상태(WEEKLY-규칙합의): 옛 줄은 후보, [ㅇ]·[고쳐서 �
   assert.deepEqual(r.candidates, []);
   assert.deepEqual(r.retired, [{text:'후보 셋'}]);
   assert.equal(r.at, 'd');
-  // 없는 후보는 그대로, 확정과 같은 후보·폐기는 읽을 때 빠짐. 폐기 줄을 다시 후보로 돌리는 길은 없다(명진 11/13 — 폐기 데이터는 그대로).
+  // 없는 후보는 그대로, 확정과 같은 후보·폐기는 읽을 때 빠짐. 폐기 줄을 다시 후보로 돌리는 길은 없다(사용자 11/13 — 폐기 데이터는 그대로).
   assert.equal(takeCandidate(r, '없는 후보', 'f').at, 'd');
   const mixed = readRules({v:2, at:'g', lines:[{text:'같은 줄', from:'added'}], candidates:[{text:'같은 줄'}, {text:'폐기 줄'}, {text:'새 후보'}], retired:[{text:'폐기 줄'}]});
   assert.deepEqual([mixed.lines.length, mixed.candidates.map(c => c.text), mixed.retired.map(c => c.text)], [1, ['새 후보'], ['폐기 줄']]);

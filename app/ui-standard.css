@@ -201,10 +201,10 @@
 #appView #calendarView #calendarList .clv-date{ font-size:var(--ds-text-section); color:var(--kptu-muted); }
 #appView #calendarView #calendarList .clv-date.clv-today{ color:var(--ds-today-ink); font-weight:var(--ds-weight-medium); }
 #appView #calendarView #calendarList .clv-day.ds-today{ margin-inline:-6px; padding:2px 6px; border-radius:var(--ds-radius-control); }
-/* UI-오늘표시통일(명진 2026-10-29) → UI-오늘네모(명진 2026-10-30): 앱의 모든 달력·날짜 줄의 '오늘'과 '고른 날'은 이 규칙 하나로 그린다.
+/* UI-오늘표시통일(사용자 2026-10-29) → UI-오늘네모(사용자 2026-10-30): 앱의 모든 달력·날짜 줄의 '오늘'과 '고른 날'은 이 규칙 하나로 그린다.
    오늘 = 칸 둘레 진한 네모 선(::before, 칸 위 일정 막대·사진 위에도 보이게)만. 날짜 숫자는 오늘 색 글자(동그라미 없음). 칸이 작으면 .ds-today-sm(얇은 선).
    사진이 깔린 오늘 칸의 숫자는 글자가 보이게 어두운 띠(다른 날 사진 위 숫자와 같은 모양)만.
-   UI-고른날진하게(명진 2026-11-12, 홈 [하루] 날짜 줄 시안 home-week-days.html과 같은 원리): 고른 날 = 칸은 그대로, 날짜 숫자만 진한 채운 동그라미·흰 숫자
+   UI-고른날진하게(사용자 2026-11-12, 홈 [하루] 날짜 줄 시안 home-week-days.html과 같은 원리): 고른 날 = 칸은 그대로, 날짜 숫자만 진한 채운 동그라미·흰 숫자
    (.ds-day-sel 칸 안의 .ds-day-num, --ds-day-sel-bg·--ds-day-sel-ink). 사진이 깔린 칸도 숫자 동그라미가 사진 위에 보인다. 오늘을 고르면 네모 + 채운 동그라미.
    동그라미 크기는 각 달력의 날짜 숫자 상자(늘 같은 크기)가 정하고, 여기서는 색만 바꾼다 — 골라도 칸·숫자 크기가 변하지 않는다.
    화면은 오늘 칸에 .ds-today, 오늘 날짜 숫자에 .ds-today-num, 고른 날 칸에 .ds-day-sel, 고를 수 있는 날짜 숫자에 .ds-day-num만 붙인다.
@@ -307,7 +307,7 @@
 #appView #meetingsView #meetingList.meeting-list{ gap:0; }
 #appView #meetingsView #meetingList .meeting-list-row{ box-sizing:border-box; display:flex; align-items:center; min-height:var(--kptu-touch-target,44px); padding:var(--ds-row-pad-y) 0; border:0; border-top:var(--ds-line-width) solid var(--ds-line); border-radius:0; background:transparent; box-shadow:none; }
 #appView #meetingsView #meetingList .meeting-list-row:first-child{ border-top:0; }
-/* UI-화면폭넘침: 줄 앞 색 점은 두지 않는다(같은 칸이면 의미 없는 색 차이, 명진 결정 10/26). 회의 색은 필터 칩 점만 쓴다. */
+/* UI-화면폭넘침: 줄 앞 색 점은 두지 않는다(같은 칸이면 의미 없는 색 차이, 사용자 결정 10/26). 회의 색은 필터 칩 점만 쓴다. */
 #appView #teamView .so-group-card .kptu-list-row{ border-bottom-width:var(--ds-line-width); border-bottom-color:var(--ds-line); }
 
 /* 자료실 종류 표시: 연한 바탕 + 진한 글자(원장 CC18). PDF 빨강·HWP 파랑·엑셀 초록·워드 남색·PPT 주황·나머지 회색. */
@@ -352,7 +352,7 @@
 @media(max-width:760px){
   /* [달력 | 할 일 | 일기 | 돌아보기]의 폰 위치·모양은 아래 "UI-버튼작게 ③"(하단 전환 줄)이 정한다. */
 
-  /* UI-동그란더하기삭제(2026-11-09 명진 ㅇ, 시안 #2205): 폰에는 아래에 떠 있는 동그란 [+]를 새로 만들지 않는다.
+  /* UI-동그란더하기삭제(2026-11-09 사용자 ㅇ, 시안 #2205): 폰에는 아래에 떠 있는 동그란 [+]를 새로 만들지 않는다.
      화면의 새 항목 추가는 PC 오른쪽 위 작은 [+ ○○], 폰은 위쪽 줄 안 네모 작은 + 하나다(보이는 32px, 누르는 범위 44px).
      달력·일기는 전환 줄 안(아래 S48-6), 사업 보고는 맨 위 줄(meeting-ui.css), 원장은 찾기 줄 오른쪽 끝, 공유 페이지는 첫 줄(누르면 작은 메뉴).
      같은 버튼(같은 창)의 모양만 바꾼다. 아래 한 규칙이 네모 작은 +의 모양이고, 새 화면도 이 모양을 쓴다.
@@ -592,8 +592,8 @@
 #appView #teamView .so-team-actions{ justify-content:flex-end; }
 @media(max-width:760px){ #appView #teamView .so-team-actions{ display:none; } }
 
-/* 4 ☰ 메뉴 판(폰): 하단 탭 바로 위로 올라오는 판. S48-6b UI-메뉴판쓰기창(2026-11-02 명진 결정, #1708 질문 4): 위에서부터
-   손잡이(= 닫기 버튼, 누르거나 아래로 밀면 닫힘) → [S68-36, 명진 11/23] 설정 링크 묶음 → 운영 줄(+ 로그아웃) → 선 → 전체 검색 →
+/* 4 ☰ 메뉴 판(폰): 하단 탭 바로 위로 올라오는 판. S48-6b UI-메뉴판쓰기창(2026-11-02 사용자 결정, #1708 질문 4): 위에서부터
+   손잡이(= 닫기 버튼, 누르거나 아래로 밀면 닫힘) → [S68-36, 사용자 11/23] 설정 링크 묶음 → 운영 줄(+ 로그아웃) → 선 → 전체 검색 →
    메뉴 줄 목록(2열, 보이는 줄 36px·누르는 범위 44px) → 선 아래 붙는 메뉴(맨 아래, 하단바 바로 위). 판 높이는 내용만큼(화면을 넘으면 아래 끝에 맞춰 열리고
    판 안에서 스크롤). PC 사이드바(761px~)는 모양 그대로. */
 @media(max-width:760px){ #appView > .app-nav .nav-sub{ display:none; } }
@@ -631,7 +631,7 @@
   #appView #mobileMenu .mobile-menu-panel nav button[aria-current="page"] svg{ color:inherit; }
   #appView #mobileMenu .mobile-menu-panel nav button[aria-current="page"]{ color:var(--kptu-primary-ink); background:var(--kptu-primary-soft); border-color:var(--kptu-primary-soft); font-weight:var(--ds-weight-medium); }
   #appView #mobileMenu .mobile-menu-panel nav button:hover{ background:var(--kptu-surface-subtle); }
-  /* S68-36 메뉴 창 정리(명진 11/23 확정): 계정 묶음이 맨 위(손잡이 바로 아래). ① 설정 링크 — 작은 글씨(13px)·보조 글자색·작은 그림 + 이름, 줄바꿈 흐름.
+  /* S68-36 메뉴 창 정리(사용자 11/23 확정): 계정 묶음이 맨 위(손잡이 바로 아래). ① 설정 링크 — 작은 글씨(13px)·보조 글자색·작은 그림 + 이름, 줄바꿈 흐름.
      ② 운영 줄 — 더 작은 글씨(12px, 보이는 높이는 같은 32px). 운영자에게만 서버가 보이게 한 줄(업데이트 기록·가입자 현황·받은 의견)과 줄 끝 오른쪽 로그아웃(위험 색). 운영자가 아니면 로그아웃만.
      보이는 줄 32px, 줄 사이 12px라 누르는 범위 44px(::after)가 위아래로 겹치지 않는다. 그 아래 선 → 전체 검색 → 메뉴 칸(맨 아래, 하단바 바로 위). */
   #appView .mobile-menu-panel #mobileAccountGroup{ display:flex; flex-direction:column; gap:12px; margin:0; padding:2px 0 0; border:0; }
@@ -968,10 +968,10 @@
   #appView .menu-sub-tabs-dock[data-menu-sub-tabs="life"] > :last-child{ margin-right:auto; }
   #appView #diaryView:has(> [data-menu-sub-tabs="life"]){ box-sizing:border-box; min-height:70dvh; } /* 빈 칸도 어디서나 좌우로 밀 수 있게([생활] 다른 칸과 같음, life.css) */
   @media(max-width:599px){ #appView #diaryView > .menu-sub-tabs-dock[data-menu-sub-tabs="life"]:not([hidden]){ border-right-width:calc(var(--kptu-space-3) + var(--ds-compact-height) + var(--kptu-space-2)); } }
-  /* UI-폴드보기탭가운데(S68-44, 명진 11/23 11:43): 펼친 폴드(600~760px, 폰 틀 — 공용 판정 screen-width.mjs)도 접은 폰과 같이 이 줄 하나로 아래 가운데.
+  /* UI-폴드보기탭가운데(S68-44, 사용자 11/23 11:43): 펼친 폴드(600~760px, 폰 틀 — 공용 판정 screen-width.mjs)도 접은 폰과 같이 이 줄 하나로 아래 가운데.
      예전 노트만 오른쪽 아래(FILES-폴드나무목록 S51-18)였던 예외 규칙은 지웠다. 일정·노트·조직 관리 전환 줄이 모두 이 규칙 하나를 따른다. PC 틀(761px~)은 위 그대로. */
 
-  /* S48-6 UI-폰달력월보기 결정 6(2026-11-02 명진, #1708 시안 안 a): 전환 줄이 있는 일정 화면(달력·일기)의 [+]는
+  /* S48-6 UI-폰달력월보기 결정 6(2026-11-02 사용자, #1708 시안 안 a): 전환 줄이 있는 일정 화면(달력·일기)의 [+]는
      전환 줄 오른쪽 끝에 놓는다(모양은 위 네모 작은 + 한 규칙). 달력 칸·목록을 가리지 않고 높이도 늘지 않는다.
      같은 버튼(같은 창)의 자리만 정한다. 자판이 열리면 숨는 규칙은 맨 아래 UI-자판가림 그대로. */
   #appView :is(#calendarView .calendar-toolbar #newEventBtn,#diaryView #newDiaryBtn){
@@ -1196,7 +1196,7 @@ body:has(.basket-photo-view) > :is(.kptu-ask,.kptu-notice,.kptu-undo-notice,.toa
 #appView #homeView .update-request-tags{ margin-right:6px; }
 #appView :is(#basketView,#homeView) .update-request-tag{ display:inline-flex; align-items:center; padding:1px 6px; font-size:12px; line-height:1.4; font-weight:var(--ds-weight-medium); border:var(--ds-line-width) solid transparent; border-radius:var(--kptu-radius-tag); white-space:nowrap; }
 
-/* ───────── UI-선택표시톤다운(2026-10-28 명진 결정, 2026-10-22 UI-테마선택색을 바꿈) ─────────
+/* ───────── UI-선택표시톤다운(2026-10-28 사용자 결정, 2026-10-22 UI-테마선택색을 바꿈) ─────────
    선택 표시 규칙(docs/design-decisions.md '선택 표시 규칙'): 고른 쪽 = 연한 바탕(--ds-select-bg) + 얇은 선(--ds-select-line) + 보통 글자(--ds-select-ink).
    꽉 칠한 주 색(--kptu-primary)은 [저장]·[추가] 같은 누르는 주 버튼에만 쓴다. 값은 theme-tokens.css 한 곳이라 열 가지 색·다크 모드를 따라 바뀐다.
    ① 가로 전환(세그먼트)은 아래 선, 알약 칩·필터는 테두리 선. 안 고른 쪽은 기존 그대로 옅은 바탕.
@@ -1444,7 +1444,7 @@ html .doc-kind-pick > select.cc-kind-select.is-on{ color:var(--kptu-ink); font-w
 .basket-photo-note:empty{display:none}
 .basket-photo-note:not(:empty){text-shadow:0 0 4px var(--ds-photo-stage)}
 
-/* MTG-보고창칸정리(명진 2026-10-27 ⑤): 창 안 한 줄 입력칸·고르기 칸·고르기 버튼은 높이 하나(--ds-field-height 28px). 위 입력 규칙이 input·select를,
+/* MTG-보고창칸정리(사용자 2026-10-27 ⑤): 창 안 한 줄 입력칸·고르기 칸·고르기 버튼은 높이 하나(--ds-field-height 28px). 위 입력 규칙이 input·select를,
    아래가 칸처럼 생긴 버튼(.field-btn)과 날짜 칸(.dt-date)을 같은 높이·선·모서리로 맞춘다. 창마다 따로 덮지 않는다. */
 /* 같은 창의 공용 보조 버튼 규칙(.modal button.secondary, 32px·가운데 맞춤)보다 앞서도록 클래스를 겹쳐 쓴다. */
 .modal button.field-btn.field-btn{ position:relative; justify-content:flex-start; display:block; width:100%; box-sizing:border-box; height:var(--ds-field-height); min-height:var(--ds-field-height); margin:0; padding:0 24px 0 10px; line-height:calc(var(--ds-field-height) - 2px); text-align:left; font-size:var(--kptu-text-body); font-weight:var(--ds-weight-regular); border-width:var(--ds-line-width); border-color:var(--ds-line); border-radius:var(--ds-radius-control); }
@@ -1479,11 +1479,11 @@ html .doc-kind-pick > select.cc-kind-select.is-on{ color:var(--kptu-ink); font-w
   .modal fieldset.meeting-entry-section:has(>.two-col)>.biz-area-fields>label:has(>.field-btn){ grid-column:auto; }
 }
 
-/* MTG-3칸정리 ①(명진 2026-10-27): 고른 줄 표시 공용 규칙. 연한 강조 바탕(색마다 정한 --kptu-primary-soft) + 왼쪽 굵은 줄(--kptu-primary) + 진한 글자(--kptu-ink).
+/* MTG-3칸정리 ①(사용자 2026-10-27): 고른 줄 표시 공용 규칙. 연한 강조 바탕(색마다 정한 --kptu-primary-soft) + 왼쪽 굵은 줄(--kptu-primary) + 진한 글자(--kptu-ink).
    바탕·줄·글자 모두 색 열 가지의 밝은/어두운 값에 이미 있고, 글자 대비는 tests/theme-contrast.test.mjs가 색마다 막는다. 줄은 안쪽 그림자라 칸 크기·글자 위치가 안 변한다. */
 #appView .kptu-pick-row[aria-current="true"]{ background:var(--ds-select-bg); box-shadow:var(--kptu-shadow-select); color:var(--ds-select-ink); font-weight:var(--ds-weight-medium); }
 
-/* ───────── UI-저장자리(2026-10-27 명진 요청, 사이트 전체·PC와 폰 공통) ─────────
+/* ───────── UI-저장자리(2026-10-27 사용자 요청, 사이트 전체·PC와 폰 공통) ─────────
    ① 저장 버튼의 기본 자리는 창(칸)의 오른쪽 아래. 순서는 [취소] 왼쪽, [저장] 맨 오른쪽(버튼 줄 안 글 순서를 이 순서로 쓴다).
       공용 줄 부품은 .save-row 하나이고, 팝업 아래 줄(.modal-action-footer, base-ui.css)도 같은 모양이다.
       왼쪽에 둘 버튼([큰 창에서 수정]·[삭제] 등)은 .save-row-start(그 버튼까지 왼쪽에 모이고 나머지는 오른쪽). 상태 글은 버튼 줄 위 한 줄.
@@ -1501,7 +1501,7 @@ html .doc-kind-pick > select.cc-kind-select.is-on{ color:var(--kptu-ink); font-w
   margin-top:var(--kptu-space-2); padding:var(--kptu-space-2) 0;
   background:var(--kptu-bg); border-top:var(--ds-line-width,1px) solid var(--ds-line,var(--kptu-border));
 }
-/* UI-아래저장줄흰띠(S56-39, 명진 11/10 18:21 "여기 흰 배경 이것도 이상"): 아래 저장 줄 바탕 = 그 줄이 놓인 곳 바탕.
+/* UI-아래저장줄흰띠(S56-39, 사용자 11/10 18:21 "여기 흰 배경 이것도 이상"): 아래 저장 줄 바탕 = 그 줄이 놓인 곳 바탕.
    화면 바탕 위(노트 고치기·내 프로필)는 위 기본값 화면 바탕(--kptu-bg, #2268 위쪽 줄과 같은 규칙). 흰색으로 칠하면 베이지 바탕 위에 흰 띠로 떠 보인다.
    칠한 칸 안에 바로 놓인 줄(업데이트 고치기 .basket-card, 일기 쓰기 .diary-editor)은 그 칸 바탕을 그대로 물려받는다(inherit — 칸 색이 테마로 바뀌어도 같이).
    위 가는 선·아래 탭·전환 줄 위에 붙는 자리·자판 숨김은 그대로. 이 줄을 새 칠한 칸 안에 넣으면 아래 목록에 그 칸을 더한다(tests/app-e2e/bottom-save-bar-band.spec.mjs). */
@@ -1515,7 +1515,7 @@ html .doc-kind-pick > select.cc-kind-select.is-on{ color:var(--kptu-ink); font-w
    (자료실 폴더 목록, 노트·사진 폴더 나무, 파일 왼쪽 나무)에만. 입력칸(이름 바꾸기)은 그대로 글자를 고를 수 있다. */
 #appView :is(#libraryView #documentList .lu-node,.nx-tree,.fx-tree){ -webkit-user-select:none; user-select:none; }
 #appView :is(#libraryView #documentList .lu-node,.nx-tree,.fx-tree) :is(input,textarea,[contenteditable="true"]){ -webkit-user-select:text; user-select:text; }
-/* UI-눌림느낌(2026-10-27 명진 요청, 사이트 전체): 누를 수 있는 모든 것이 누르는 순간 살짝 작아지고(scale) 바탕이 조금 진해진다.
+/* UI-눌림느낌(2026-10-27 사용자 요청, 사이트 전체): 누를 수 있는 모든 것이 누르는 순간 살짝 작아지고(scale) 바탕이 조금 진해진다.
    정의는 여기 한 곳이다. 화면마다 :active 모양을 새로 만들지 않는다(예전 달력 일정·회의 카드의 개별 :active 크기 규칙은 이 규칙으로 합쳤다).
    - 누르는 중인 것: ① 진짜 버튼류(button·summary·role=button 등·링크·제출 버튼)는 :active로, ② 버튼이 아닌데 눌리는 줄·카드·칩·라벨 등
      (cursor:pointer)은 press-feedback.js가 누르는 동안 data-pressing을 달아 같은 규칙을 쓴다. 큰 줄·카드는 그 도우미가 --ds-press-scale-wide로 낮춘다.
@@ -1542,7 +1542,7 @@ html.marquee-on :active,html.marquee-on [data-pressing]{
   :is(button,summary,a[href],[role="button"],[role="tab"],[role="menuitem"],[role="menuitemradio"],[role="menuitemcheckbox"],[role="option"],[role="switch"],input:is([type="button"],[type="submit"],[type="reset"])):active:not(:disabled,[aria-disabled="true"],[data-press="off"]),
   [data-pressing]{ scale:none; transition:none; }
 }
-/* UI-누름움직임(2026-11-06 명진 요청 22:44, 시안 docs/design/mockups/press-motion.gif): 위 눌림 규칙을 '명확하게' — 버튼은 .94배·바탕 14%(토큰 값만 바꿈),
+/* UI-누름움직임(2026-11-06 사용자 요청 22:44, 시안 docs/design/mockups/press-motion.gif): 위 눌림 규칙을 '명확하게' — 버튼은 .94배·바탕 14%(토큰 값만 바꿈),
    폰은 손가락을 대는 순간(pointerdown, press-feedback.js)부터이고, 톡 쳐도 끝까지 작아지게 작아지는 시간을 0.04초로 줄였다. 화면마다 눌림을 새로 만들지 않는 것은 그대로다.
    할 일 체크(홈·할 일·일정·연결 목록·회의 상세): 방금 끝낸 줄(check-motion.js가 다는 [data-check-pop])에서 동그라미가 작게 눌렸다 살짝 튀어나오며
    둘레로 옅은 물결 → 색이 채워지고 체크가 그려짐 → 글자 줄이 그어짐. 전체 --ds-check-ms(0.24초) 안. 끝 모양은 각 화면 규칙 그대로(움직임은 from 쪽만 정한다).
@@ -1562,7 +1562,7 @@ html.marquee-on :active,html.marquee-on [data-pressing]{
 /* [복사]처럼 결과가 눈에 안 보이는 동작: 버튼 글자가 잠깐 '✓ 복사됨'(초록)으로 바뀐다(press-feedback.js flashDone). 아래 알림에 기대지 않는다. */
 [data-done]{ color:var(--ds-done-ink) !important; }
 
-/* ===== UI-버튼통일·화면정리 A(2026-10-28 명진 요청 19:16·20:03, 시안 승인): 공용 부품 세 가지 =====
+/* ===== UI-버튼통일·화면정리 A(2026-10-28 사용자 요청 19:16·20:03, 시안 승인): 공용 부품 세 가지 =====
    B단계(공용 부품 통일)가 그대로 쓰도록 여기 한 곳에 둔다. 값은 --ds-*·--kptu-* 토큰만 쓴다.
    ① 작은 버튼: 사이트 어디서든 button.secondary·ghost·danger는 32px 작은 버튼(13px/500·얇은 선)이다. 화면별로 더 구체적인 규칙이 있으면 그 규칙이 이긴다
       (이 규칙의 강도는 클래스 하나+태그). 채운 버튼(.primary)은 한 화면에 주 동작 하나만, 36px 그대로. 누르는 범위 44px은 base-ui.css ::after.
@@ -1615,7 +1615,7 @@ select:not([multiple],[size]),:is(#libraryView,.screen-seg-slot) button.lu-cat-p
 /* ⑤ 체크칸·라디오 줄(A1 내 프로필 담당 사업장에서 발견, 전수): 공용 label 기본(base-ui.css label{flex-direction:column})이 체크칸을 글자 위 가운데로
    올려놓지 않도록, 바로 안에 체크칸·라디오가 있는 label은 한 줄 '☐ 이름'이다. 강도는 label 기본과 같고(뒤에 와서 이김) 화면 규칙은 그대로 이긴다. */
 label:where(:has(> input:is([type="checkbox"],[type="radio"]))){ flex-direction:row; align-items:center; gap:6px; cursor:pointer; }
-/* UI-체크칸통일(2026-10-31 명진 요청 00:33): 앱의 모든 체크칸·라디오는 이 규칙 하나가 모양을 정한다 — 작은 16px 네모, 앱 기본색(토큰).
+/* UI-체크칸통일(2026-10-31 사용자 요청 00:33): 앱의 모든 체크칸·라디오는 이 규칙 하나가 모양을 정한다 — 작은 16px 네모, 앱 기본색(토큰).
    최초 원인: base-ui.css의 글 칸 기본(input{width:100%; min-height; 테두리; 안쪽 여백})이 체크칸에도 걸려, 화면 규칙이 따로 크기를 막지 않은 곳
    (한글 상자 '다음 주에도 쓸까요?' 등)에서 체크칸이 큰 칸으로 혼자 한 줄을 차지했다. 화면마다 따로 두던 크기(14·16·18px) 규칙은 지우고 여기로 모았다.
    강도는 input 기본과 같게(:where) 두어, 일부러 감춘 체크칸(칩 위 투명 체크칸 등) 같은 화면 규칙은 그대로 이긴다. 재발 방지 시험: tests/ui-check-unify.test.mjs. */
@@ -1639,7 +1639,7 @@ select:not([multiple],[size],[hidden]),:is(#libraryView,.screen-seg-slot) button
 /* S67-75: 고르기 상자 자리에 놓인 '여러 상자를 여는 칩'(사업 관리 폰 윗줄 걸러보기 칩)은 고르기 상자와 같은 높이·테두리·모서리·바탕, 고른 게 있으면 진한 선. */
 button.report-filter-chip{ height:var(--ds-compact-height); min-height:var(--ds-compact-height); border:var(--ds-line-width) solid var(--ds-line); border-radius:var(--ds-radius-control); background-color:var(--ds-select-bg,var(--kptu-surface)); }
 button.report-filter-chip.is-on{ border-color:var(--ds-select-line,var(--kptu-border-strong)); } /* S56-11: ▾ 그림을 쓰는 고르기 단추도 같은 여백 */
-/* ===== UI-화면정리 B(2026-10-28 명진 요청 20:03): 공용 부품 통일 — A 묶음의 부품을 그대로 쓰고, 화면마다 따로 있던 모양을 여기 한 곳으로 =====
+/* ===== UI-화면정리 B(2026-10-28 사용자 요청 20:03): 공용 부품 통일 — A 묶음의 부품을 그대로 쓰고, 화면마다 따로 있던 모양을 여기 한 곳으로 =====
    기록: docs/design-decisions.md "UI-화면정리 B". 값은 --ds-*·--kptu-* 토큰만 쓴다. 재발 방지 시험: tests/ui-cleanup-b.test.mjs.
    ① 화면 큰 제목(.screen-title): 폰(~760px)은 위 머리줄, PC(761px~, UI-폴드PC틀)는 위쪽 경로 줄이 화면 이름을 보이므로 본문의 큰 제목은 모든 폭에서
       읽기 프로그램용으로만 남긴다. 화면 이름이 두 번 나오지 않게 한다(자료실·담당조직·텔레그램 소식, 정리함·노트는 basket.js). */
@@ -1738,7 +1738,7 @@ button.report-filter-chip.is-on{ border-color:var(--ds-select-line,var(--kptu-bo
    기록: docs/design-decisions.md "UI-점검1030손질". 재발 방지: tests/ui-audit-1030.test.mjs(App smoke check), tests/app-e2e/ui-audit-1030.spec.mjs(412·1440 실측).
    C2(옆으로 미는 칩 줄 끝 흐림)·C7(PC만 종류 칩 줄바꿈)은 아래 "UI-칩줄두줄"로 바뀌어 지웠다. */
 
-/* ===== UI-칩줄두줄(2026-10-31 명진 결정, 요청함 11:14): 앱 전체 칩 줄 = 줄바꿈 두 줄 + [더보기 ▾] =====
+/* ===== UI-칩줄두줄(2026-10-31 사용자 결정, 요청함 11:14): 앱 전체 칩 줄 = 줄바꿈 두 줄 + [더보기 ▾] =====
    폰·PC 모두 칩 줄은 옆으로 밀지 않고 줄바꿈으로 두 줄까지만 보인다. 넘치면 끝에 작은 [더보기 ▾] → 누르면 전부, [접기 ▴]로 다시 두 줄(펼침은 저장 안 함).
    부품 하나: app/chip-rows.js(재기·접기) + 이 묶음(모양). 접힌 칩은 data-chip-cut, [더보기]는 .chip-rows-more 하나. 고른 칩은 접혀도 보인다.
    [더보기]는 칩 줄 안의 작은 글자 버튼이라 줄마다 있는 칩 버튼 규칙을 이기도록 :is(html,#appView)를 겹쳐 강도를 올렸다(모양은 이 한 곳). */
@@ -1761,7 +1761,7 @@ button.report-filter-chip.is-on{ border-color:var(--ds-select-line,var(--kptu-bo
 /* HOME-업무일지홈 B: 할 일 줄 끝 연결된 사업 보고 이름(옛 파란 [사업 보고 후속] 꼬리표 대신) — 흐린 글씨. */
 #appView .task-meeting-text,.modal .task-meeting-text{ font-size:var(--ds-text-meta,12px); font-weight:var(--ds-weight-regular,400); color:var(--kptu-faint); }
 
-/* ───────── UI-자판가림(2026-10-31 명진 결정, 앱 전체 한 규칙) ─────────
+/* ───────── UI-자판가림(2026-10-31 사용자 결정, 앱 전체 한 규칙) ─────────
    폰에서 자판이 열리면(accessibility-dialog.js 공용 감지 하나: body.kptu-mobile-keyboard, 쓰는 칸에 data-keyboard-field)
    화면 아래에 붙은 줄은 모두 숨는다. 그 줄 안의 칸에 쓰는 중일 때만 그 줄이 남는다(홈 빠른 입력에 쓰면 빠른 입력은 자판 위에).
    자판을 내리면 돌아온다. 아래에 붙는 줄을 새로 만들면 이 목록에 더한다(tests/ui-keyboard-cover.test.mjs가 CSS 전체를 보고 막는다).
@@ -1910,7 +1910,7 @@ button.row-act.row-more-solo.row-more-danger{ color:var(--kptu-danger); }
 .wl-line:has(> .row-more){ padding-right:calc(var(--ds-compact-height-sm) + 2px); }
 #appView .wl-line > .row-more{ position:absolute; top:2px; right:0; margin:0; }
 
-/* ===== S67-64 UI-윗줄한줄(2026-11-21 명진 08:12·08:25, 시안 D3 + D2 제목 글씨): 폰(~760px) 화면 윗줄은 한 줄 =
+/* ===== S67-64 UI-윗줄한줄(2026-11-21 사용자 08:12·08:25, 시안 D3 + D2 제목 글씨): 폰(~760px) 화면 윗줄은 한 줄 =
    [WORK ON 아이콘 20px(누르면 홈)] [화면 이름 15px·500, 테두리·칩 없는 글자] [그 화면의 걸러보기 칩(있을 때만. 사업 관리는 다 안 들어가면 칩 하나로 묶음 — 아래 S67-75)] … [+]·[⋯].
    아이콘 글자는 head-mark.mjs 하나(앱 머리줄은 index.html, 홈은 journal.js). 줄을 그리는 주인은 그대로다:
    앱 머리줄 = topbar-actions.js(일정·노트·조직 관리·사업 관리 등 — 사업 관리 고르기·건수·[+]는 그 줄 도구 칸으로 옮겨 온 #reportTop), 홈 = journal.js 머리줄.
@@ -2071,7 +2071,7 @@ button.icon-btn.ds-cam:has(.ds-cam-count){ display:inline-flex; align-items:cent
 #appView #tasksView .ds-iline .ds-iline-box textarea[data-quick-input]{ padding-right:calc(var(--ds-compact-height) + var(--kptu-touch-target,44px) + var(--kptu-space-2)); }
 .ds-iline .ds-iline-tools button.row-act.ds-iline-save{ width:var(--kptu-touch-target,44px); min-width:0; padding:0; text-align:center; justify-content:center; }
 
-/* ===== UI-요청상자통일(S52-09, 요청함 11/07 10:52, 시안 docs/design/mockups/home-asks-box.html 명진 'ㅇ') =====
+/* ===== UI-요청상자통일(S52-09, 요청함 11/07 10:52, 시안 docs/design/mockups/home-asks-box.html 사용자 'ㅇ') =====
    홈 '나한테 온 요청'·'잊지 말기' 상자와 정리함 '나한테 온 요청' 상자가 함께 쓰는 공용 부품(app/notice-box.mjs) 한 곳의 모양.
    같은 둥근 상자·머리 줄·줄·버튼, 색만 tone(ask = 톤다운 파랑 --kptu-info, forget = 톤다운 노랑 --kptu-warning). 버튼 모양은 'UI-버튼6가지'
    (② secondary·③ row-act·⑥ icon-btn) 그대로이고 여기서는 자리(간격·줄바꿈)만 정한다. 화면 id를 쓰지 않는다(홈·정리함 같은 규칙). */
@@ -2087,7 +2087,7 @@ button.icon-btn.ds-cam:has(.ds-cam-count){ display:inline-flex; align-items:cent
 .nbx-head button.row-act.nbx-title-btn{ display:flex; align-items:center; flex:1 1 auto; min-width:0; justify-content:flex-start; gap:6px; padding:0; color:inherit; font-size:inherit; text-align:left; }
 .nbx-list{ list-style:none; margin:0; padding:0; }
 .nbx-item{ padding:6px 0 4px; border-top:var(--ds-line-width) solid var(--ds-line); }
-/* S71-19(명진 11/26 '구분감이 없어 위에거랑'): 목록 맨 아래 '잠김' 묶음 줄(locked-line.mjs) — 위 줄과 사이 얇은 선(목록 줄 구분선 .nbx-item과 같은 선),
+/* S71-19(사용자 11/26 '구분감이 없어 위에거랑'): 목록 맨 아래 '잠김' 묶음 줄(locked-line.mjs) — 위 줄과 사이 얇은 선(목록 줄 구분선 .nbx-item과 같은 선),
    맨 앞 작은 통화·텔레그램 아이콘(메뉴 아이콘 그대로, 흐린 색). 목록 맨 위(첫 줄)면 선 없음. */
 .locked-line{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:0;padding-top:6px;border-top:var(--ds-line-width) solid var(--ds-line)}
 .locked-line:first-child{border-top:0}
@@ -2110,7 +2110,7 @@ button.icon-btn.ds-cam:has(.ds-cam-count){ display:inline-flex; align-items:cent
 .nbx-plain{ margin:0 0 8px; font-size:var(--ds-text-meta); }
 .nbx-plain .nbx-foot{ margin:0; padding:0; border-top:0; }
 .nbx .row-act.nbx-foot-open,.nbx-plain .row-act.nbx-foot-open{ font-size:var(--ds-text-meta); color:var(--kptu-faint); }
-/* S52-20 HOME-잊지말기한목록(시안 docs/design/mockups/forget-one-list.html 명진 14:44 '좋은데'): 같은 줄을 상자 없이 화면 목록으로(tone list),
+/* S52-20 HOME-잊지말기한목록(시안 docs/design/mockups/forget-one-list.html 사용자 14:44 '좋은데'): 같은 줄을 상자 없이 화면 목록으로(tone list),
    아래 작은 줄 맨 앞 흐린 출처 꼬리표, 처리한 줄의 오른쪽 상태 글, 내용을 누르면 기록을 여는 글자 버튼. */
 .nbx[data-nbx-tone="list"]{ --nbx-ink:var(--kptu-muted); --nbx-bg:transparent; margin:0; padding:0; border:0; border-radius:0; font-size:var(--ds-text-meta); }
 .nbx[data-nbx-tone="list"] > .nbx-list > .nbx-item:first-child{ border-top:0; }
@@ -2118,7 +2118,7 @@ button.icon-btn.ds-cam:has(.ds-cam-count){ display:inline-flex; align-items:cent
 .nbx-src{ display:inline-block; margin-right:4px; padding:0 4px; border-radius:var(--ds-radius-control); background:var(--kptu-surface-subtle); color:var(--kptu-muted); }
 .nbx-done{ flex:none; margin-left:auto; color:var(--kptu-faint); }
 .nbx .row-act.nbx-body-btn{ display:inline; width:auto; height:auto; min-height:0; padding:0; color:var(--kptu-ink); font-size:var(--ds-text-row); font-weight:inherit; line-height:inherit; text-align:left; white-space:normal; overflow-wrap:anywhere; }
-/* FORGET-소식바로잡기(시안 docs/design/mockups/forget-news-fix.html 명진 'ㅇ'): 줄 버튼(위 .nbx-acts 버튼 사이 2px, 줄바꿈 없음 — 누르는 범위 44px는 그대로).
+/* FORGET-소식바로잡기(시안 docs/design/mockups/forget-news-fix.html 사용자 'ㅇ'): 줄 버튼(위 .nbx-acts 버튼 사이 2px, 줄바꿈 없음 — 누르는 범위 44px는 그대로).
    폰·PC에서 보이는 버튼은 아래 'UI-잊지말기줄단추'. 버튼 모양은 ③ 글자 버튼 그대로.
    AI가 고른 맞는 버튼만 중간 굵기·밑줄, 내용 아래 흐린 이유 한 줄. */
 .nbx .row-act.nbx-hint{ color:var(--kptu-ink); font-weight:var(--ds-weight-medium); text-decoration:underline; text-underline-offset:2px; }
@@ -2174,7 +2174,7 @@ button.icon-btn.ds-cam:has(.ds-cam-count){ display:inline-flex; align-items:cent
 .nbx-group[data-nbx-kind] > details > .nbx-group-rows:empty{ display:none; }
 .nbx-group[data-nbx-kind] > details > .nbx-group-rows > .nbx-item:first-child{ border-top:0; }
 
-/* ===== UI-색점·색점칩(S52-18 CAL-캘린더색칩, 2026-11-07 명진 14:33 '캘린더 종류 옆에 색상 표시 버튼 크기', 시안 docs/design/mockups/calendar-color-chip.html 14:35 'A') =====
+/* ===== UI-색점·색점칩(S52-18 CAL-캘린더색칩, 2026-11-07 사용자 14:33 '캘린더 종류 옆에 색상 표시 버튼 크기', 시안 docs/design/mockups/calendar-color-chip.html 14:35 'A') =====
    이름 옆 색 표시는 사이트 어디서나 같은 점 하나: .ui-color-dot = 지름 --ds-color-dot(12px) 동그라미 + 옅은 테두리 한 겹(연한 색도 바탕에서 보이게).
    점의 색은 화면이 정한다(화면 규칙의 background, 또는 --ui-dot 변수). 화면 CSS는 점의 크기·모양을 따로 정하지 않는다.
    색점칩: ④ 칩(button.ds-chip) 안 맨 앞에 점을 둔 것. data-dot-toggle 칩은 눌림 = 보이기라서, 꺼지면(aria-pressed=false) 빈 점 + 흐린 글자.
@@ -2185,7 +2185,7 @@ button.ds-chip[data-dot-toggle]{ color:var(--kptu-ink); }
 button.ds-chip[data-dot-toggle][aria-pressed="false"]{ color:var(--kptu-faint); background:transparent; }
 button.ds-chip[data-dot-toggle][aria-pressed="false"] > .ui-color-dot{ background:transparent; box-shadow:inset 0 0 0 1.5px currentColor; }
 
-/* ===== S70-40b READ-글보기머리(docs/design/reading-screens.md 4절, 명진 11/25 16:16 "추천대로" ①③ (가)): 공용 '글 보기 머리' 한 곳.
+/* ===== S70-40b READ-글보기머리(docs/design/reading-screens.md 4절, 사용자 11/25 16:16 "추천대로" ①③ (가)): 공용 '글 보기 머리' 한 곳.
    쓰는 곳: 저장한 글 글 보기(reading.js drawDetail)·읽을 거리 글 상세(now-detail.js 머리). 화면 CSS는 자리만.
    첫 줄 .ds-doc-top = [‹](폰) 출처 · 날짜(.ds-doc-meta) + 오른쪽 작은 아이콘 줄(.ds-doc-icons): [↗ 원래 페이지][−][+][⋯] — 모두 보이는 높이 --ds-compact-height,
    선 없음(⑥ 아이콘 모양), 누르는 범위 44px(::after). 이 줄은 높이가 --ds-compact-height로 고정이라 옆 칸(목록) 첫 줄과 위 끝이 같다.
@@ -2197,7 +2197,7 @@ button.ds-chip[data-dot-toggle][aria-pressed="false"] > .ui-color-dot{ backgroun
   margin:0; padding:0 var(--ds-seg-inset,4px); border:0; border-radius:var(--ds-radius-control); background:transparent; box-shadow:none;
   color:var(--kptu-muted); font:inherit; font-size:var(--ds-text-row); line-height:1; text-decoration:none; cursor:pointer; }
 .ds-doc-icons .ds-doc-icon:is(:hover,:focus-visible,:active,[aria-expanded="true"]){ background:var(--kptu-surface-subtle); color:var(--kptu-ink); }
-/* V88-RD1 원문 막대 A안(명진 12/7 "A안처럼 테두리 없는 디자인"): 막대 아이콘 단추는 [복사][번역][−][+][⋯] 모두 이 한 규격(보이는 32px 정사각·선 없음·누를 때만 연한 바탕, 그림 = icons.js).
+/* V88-RD1 원문 막대 A안(사용자 12/7 "A안처럼 테두리 없는 디자인"): 막대 아이콘 단추는 [복사][번역][−][+][⋯] 모두 이 한 규격(보이는 32px 정사각·선 없음·누를 때만 연한 바탕, 그림 = icons.js).
    고른 상태(번역해서 보는 중)는 고른 칸 바탕(--ds-pick-bg), 꺼짐(끝 단계 −+)은 흐리게. [−][+] 한 쌍(.ds-doc-icon-grp)은 틀 없이 단추 둘이 나란히. */
 .ds-doc-icons .ds-doc-icon[aria-pressed="true"]{ background:var(--ds-pick-bg); color:var(--ds-pick-ink); }
 .ds-doc-icons .ds-doc-icon:disabled{ opacity:.4; cursor:default; }
@@ -2211,7 +2211,7 @@ button.ds-chip[data-dot-toggle][aria-pressed="false"] > .ui-color-dot{ backgroun
 .ds-doc-fail{ margin:0; color:var(--kptu-muted); font-size:var(--ds-text-meta); }
 
 
-/* V91-RD1 읽기-머리다시보기(명진 2026-12-08, 시안 docs/design/approved/read-head-reveal.html): 글 읽기 화면(읽을 거리·추천·저장한 글) 공용.
+/* V91-RD1 읽기-머리다시보기(사용자 2026-12-08, 시안 docs/design/approved/read-head-reveal.html): 글 읽기 화면(읽을 거리·추천·저장한 글) 공용.
    글 머리 묶음 [data-rh-head](매체·날짜 줄 + 제목)과 원문 막대 [data-rh-bar](있을 때만)는 sticky — 제자리에서는 지금과 똑같고,
    내려 읽다가 위로 조금 밀면 맨 위에 붙은 채 다시 보인다. 자리를 그대로 차지하므로(겹쳐 붙음) 보이고 숨을 때 글이 움직이지 않는다.
    붙는 자리 --rh-top: 화면 전체 스크롤은 PC 맨 위 줄 아래(--kptu-stick-top, 폰 0), 따라오는 오른쪽 칸(.kptu-follow-pane, 칸 안 스크롤)은 칸 맨 위.
@@ -2234,7 +2234,7 @@ button.ds-chip[data-dot-toggle][aria-pressed="false"] > .ui-color-dot{ backgroun
   [data-rh-head],[data-rh-bar],[data-rh-off] > [data-rh-head],[data-rh-off] [data-rh-bar]{ transition:none; }
 }
 
-/* ===== UI-버튼6가지(2026-11-06 명진 요청 23:23 '버튼 모양 크기 색깔 테두리 등 전수조사 통일감', 시안 docs/design/mockups/button-six-kinds.html 승인 'ㅇ') =====
+/* ===== UI-버튼6가지(2026-11-06 사용자 요청 23:23 '버튼 모양 크기 색깔 테두리 등 전수조사 통일감', 시안 docs/design/mockups/button-six-kinds.html 승인 'ㅇ') =====
    사이트 버튼은 이 6가지뿐이고 모양(높이·모서리·바탕·테두리·글자)은 여기 한 곳이 정한다. 화면 CSS는 자리(간격·순서)만 정한다.
    ① 주 동작 button.primary — 진한 주 색 채움, 한 화면·창에 하나(UI-저장자리), 높이 --kptu-control-height(위 'UI-버튼통일' 그대로)
    ② 작은 버튼 button.secondary(.ghost) — 흰 바탕·얇은 회색 선, --ds-compact-height. 지우기만 button.danger(빨강)
@@ -2322,7 +2322,7 @@ button.icon-btn{ border-color:transparent; background:transparent; box-shadow:no
    앞서도록 !important(꺼짐 모양 하나만, 고르는 범위는 채운 버튼뿐). */
 :is(button.primary,button.quick-pill-primary,button[data-basket-save],button.fx-pri,button.ql-primary):disabled:not(.icon-btn){ opacity:1 !important; color:var(--kptu-primary-ink) !important; background:var(--kptu-primary-soft) !important; border-color:var(--kptu-primary-soft) !important; background-image:none !important; cursor:not-allowed; }
 
-/* ===== UI-창아래버튼통일(2026-11-07 명진 요청 10:55 '삭제 완료 저장 … 같은 디자인에서의 배리에이션으로 안느껴짐', 시안 docs/design/mockups/sheet-footer-buttons.html 'A') =====
+/* ===== UI-창아래버튼통일(2026-11-07 사용자 요청 10:55 '삭제 완료 저장 … 같은 디자인에서의 배리에이션으로 안느껴짐', 시안 docs/design/mockups/sheet-footer-buttons.html 'A') =====
    창 아래 버튼 줄은 공용 부품 하나다: 팝업·아래에서 올라오는 창의 .modal-action-footer(base-ui.css)와 화면 안 창·칸의 .save-row(위 UI-저장자리). ②(S54-08)에서 이름이 다른 같은 종류의 줄 .home-choice-foot(고르기 창)·.record-sheet-foot(노트 기록 창)·.diary-od-foot(원드라이브 설정 창)도 같은 부품으로 넣었다. DESIGN-반복단추 나머지(2026-11-29 사용자 신고 "단추문제 여기도"): 공용 작은 창(small-form-modal.js)의 .sfm-foot도 같은 부품.
    (작은 확인 말풍선 .kptu-ask-actions는 창이 아니라 누른 자리 옆 말풍선이라 이 가족에 넣지 않는다 — 아래 'UI-반복단추줄이기 확인 상자' 규칙이 따로 작게 정한다.)
    그 줄 안의 ① 주 동작·② 작은 버튼·지우기는 한 가족 — 높이(--ds-compact-height-sm, 누르는 범위는 ::after로 --kptu-touch-target)·모서리(--ds-radius-control)·글자(--ds-text-button / --ds-weight-medium)·

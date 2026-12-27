@@ -37,7 +37,7 @@ android {
 
     // S62-34 APP-플레이스토어비공개테스트: 같은 코드(namespace 그대로)로 두 판을 만든다. applicationId만 판마다 다르다.
     //   github = 지금까지의 앱(kr.or.kptu.work). GitHub 공개 릴리스 APK, 앱 안 스스로 업데이트, '모든 파일 접근' 그대로.
-    //   play   = 플레이 스토어 판(com.workonplus.app, S69-10 명진 결정 11/24 — 플레이 콘솔의 옛 초안 앱은 나중 노조+ 앱 몫으로 남긴다). 업데이트는 플레이가 한다. 스스로 업데이트·설치 요청·'모든 파일 접근'을 뺀다
+    //   play   = 플레이 스토어 판(com.workonplus.app, S69-10 사용자 결정 11/24 — 플레이 콘솔의 옛 초안 앱은 나중 노조+ 앱 몫으로 남긴다). 업데이트는 플레이가 한다. 스스로 업데이트·설치 요청·'모든 파일 접근'을 뺀다
     //            (권한은 src/play/AndroidManifest.xml에서 빼고, 기능은 아래 BuildConfig 값으로 끈다).
     // versionCode·versionName은 defaultConfig 하나를 두 판이 같이 쓴다(올릴 때 둘 다 늘어난다).
     flavorDimensions.add('channel')
@@ -62,7 +62,7 @@ android {
             applicationId = 'com.workonplus.app'
             buildConfigField 'boolean', 'SELF_UPDATE', 'false'
             buildConfigField 'boolean', 'ALL_FILES', 'false'
-            // S70-45(명진 결정 11/25 '플레이 판만 빼고 먼저'): 플레이 검토의 앞쪽 서비스·사진 권한 신고를 피한다.
+            // S70-45(사용자 결정 11/25 '플레이 판만 빼고 먼저'): 플레이 검토의 앞쪽 서비스·사진 권한 신고를 피한다.
             //   FG_SERVICES=false → 뒤에서 올리기는 알림 없는 보통 작업(앱 안 녹음은 2026-12-09 사용자 결정으로 없앰).
             //   PHONE_GALLERY=false → 사진 메뉴 '폰 사진'(폰 사진 폴더 전체 보기·폴더 바꾸기·정보 고치기)을 다리가 '없음'으로 알려 웹이 그리지 않는다.
             //   권한·서비스 종류는 src/play/AndroidManifest.xml에서 뺀다.

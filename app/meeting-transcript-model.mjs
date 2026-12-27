@@ -1,7 +1,7 @@
 // MTG-녹음초안(2026-10-29 사용자 결정): 사업 보고 › 회의 입력 창의 [녹음·전사 넣기]가 쓰는 순수 함수.
 // 전사 글(붙여 넣기·txt 등 파일)을 읽고, 서버(meeting-ai-draft) 답을 회의 기록 초안(일시·참석·결정·공유·후속 할 일)으로 바꾼다.
 // 여기서는 DOM·네트워크를 쓰지 않는다(단위 검사 대상).
-// S61-24 REC-요약단추삭제(명진 11/13): [녹음·전사 넣기] 화면(meeting-transcript-draft.js)은 뺐다. 이 파일은 잇기 요약 후보(meeting-join-model.mjs
+// S61-24 REC-요약단추삭제(사용자 11/13): [녹음·전사 넣기] 화면(meeting-transcript-draft.js)은 뺐다. 이 파일은 잇기 요약 후보(meeting-join-model.mjs
 //   normalizeDraft·actionRows)와 Edge 같은 규칙 시험(splitTranscript·partsText·draftText)의 기준으로 남긴다.
 // V93-RM1(2026-12-09 사용자 결정 '올린 녹음 파일을 글로 바꾸는 기능도 같이 지워'): 녹음 파일 → 전사 규칙(소리 파일 판별·상한·전사 실패 글)은 지웠다.
 //   소리 파일은 다른 자료처럼 열기·내려받기만 한다. 이미 만든 회의록 전문·회의 결과(데이터)는 그대로다.

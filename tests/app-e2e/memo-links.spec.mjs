@@ -3,7 +3,7 @@ import { openHome } from './helpers/home-entry.mjs';
 import { routeMemos } from './helpers/memo-server.mjs';
 import { answerAsk } from './helpers/small-notice.mjs';
 
-// 읽기 › 저장한 글 글 아래 메모(댓글) 속 주소 링크(명진 12/04 "글에 남긴 메모(댓글)에서도 링크가 작동하게").
+// 읽기 › 저장한 글 글 아래 메모(댓글) 속 주소 링크(사용자 12/04 "글에 남긴 메모(댓글)에서도 링크가 작동하게").
 // - 메모 글 속 http·https 주소는 눌러서 새 탭으로 열리는 링크(<a target=_blank rel="noopener noreferrer">), 끝 문장부호는 주소 밖.
 // - javascript: 같은 주소는 링크가 아니라 글자, <script>·<img onerror> 글자는 실행되지 않고 글자 그대로.
 // - 링크를 눌러도 메모 [메모 수정]으로 넘어가지 않고, [메모 수정]을 누르면 칸에는 원문 그대로(링크 변환은 보기에서만).

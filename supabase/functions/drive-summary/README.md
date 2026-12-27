@@ -114,7 +114,7 @@
 
 ## LIB-글자채우기야간 — 지움 (S70-29, 2026-11-25)
 
-명진 결정 "ㅇㅇ 다 없애 1회용 기능"(`docs/design/one-time-features-audit.md` 14번)으로 밤 글자 읽기(`POST ?action=text_backfill`)·홈 알림 닫기(`POST ?action=text_backfill_dismiss`)·`GET ?action=status`의 `text_backfill` 칸·`text-backfill.mjs`·`.github/workflows/library-text-nightly.yml`·`scripts/ops/library-text-nightly.mjs`를 지웠다. 두 옛 주소는 사본 다시 만들기로 흐르지 않게 410 `GONE`으로 끊는다. 자료 글자는 지금처럼 화면 길(`app/document-text-read.js`)과 `document-actions` `document-text`가 읽는다. 사본 폴더에 남은 `text_backfill_*` 속성·`app_documents` 글자 칸은 그대로 둔다(데이터 보존).
+사용자 결정 "ㅇㅇ 다 없애 1회용 기능"(`docs/design/one-time-features-audit.md` 14번)으로 밤 글자 읽기(`POST ?action=text_backfill`)·홈 알림 닫기(`POST ?action=text_backfill_dismiss`)·`GET ?action=status`의 `text_backfill` 칸·`text-backfill.mjs`·`.github/workflows/library-text-nightly.yml`·`scripts/ops/library-text-nightly.mjs`를 지웠다. 두 옛 주소는 사본 다시 만들기로 흐르지 않게 410 `GONE`으로 끊는다. 자료 글자는 지금처럼 화면 길(`app/document-text-read.js`)과 `document-actions` `document-text`가 읽는다. 사본 폴더에 남은 `text_backfill_*` 속성·`app_documents` 글자 칸은 그대로 둔다(데이터 보존).
 
 ## LIB-이전파일정리 · `POST ?action=library_prev_prune[&dry_run=1]`
 

@@ -163,7 +163,7 @@ test('노조 색 화면 이름은 단어표를 거쳐 나온다(글자를 곧바
   assert.match(read('app/basket-note-tasks.js'), /projects:word\('사업영역'\),team:word\('조직 관리'\)/);
 });
 
-// S68-56(명진 11/23 15:06·15:12): 브리핑은 미리 정한 칸 이름을 쓰지 않는다(소제목은 AI가 자료에서 정함). 단어표의 브리핑 칸 열쇠('#brief')도 없앴다.
+// S68-56(사용자 11/23 15:06·15:12): 브리핑은 미리 정한 칸 이름을 쓰지 않는다(소제목은 AI가 자료에서 정함). 단어표의 브리핑 칸 열쇠('#brief')도 없앴다.
 test('S68-56 요약: 단어표에 고정 칸 이름 열쇠가 없고, 옛 형식 소제목에 노조 색 글자가 없다', async () => {
   const {GIROK_WORDS} = await import('../app/brand/girok-words.mjs');
   assert.deepEqual(Object.keys(GIROK_WORDS).filter(k => k.endsWith('#brief')), []);
@@ -172,8 +172,8 @@ test('S68-56 요약: 단어표에 고정 칸 이름 열쇠가 없고, 옛 형식
   for (const t of titles) assert.doesNotMatch(t, /조직|노조|사업/);
 });
 
-// S68-02(11/22 명진 결정): WORK ON+ 기본 얼굴(girok)에 남은 노조 단어 — 한글 문서 서식 버튼·편집 백업·백업·휴지통 폴더 이름·PC 도우미 글자.
-// 명진 화면(운영자 기능 nojo_words = 바탕 낱말 묶음 'nojo')은 지금 글자 그대로.
+// S68-02(11/22 사용자 결정): WORK ON+ 기본 얼굴(girok)에 남은 노조 단어 — 한글 문서 서식 버튼·편집 백업·백업·휴지통 폴더 이름·PC 도우미 글자.
+// 사용자 화면(운영자 기능 nojo_words = 바탕 낱말 묶음 'nojo')은 지금 글자 그대로.
 test('S68-02: girok에서는 서식·WORK ON+ 글자, nojo_words 바탕에서는 지금 글자 그대로', async () => {
   const { withWordBase } = await import('../app/brand/custom-words-model.mjs');
   const girok = FACES.girok, mine = withWordBase(girok, 'nojo');
@@ -224,7 +224,7 @@ test('S68-02: 화면 글자가 word()를 거친다 — HWP 스타일 묶음 이�
   }
 });
 
-// S68-21(명진 11/22 17:04): PC 도우미 프로그램 자체 글자 — 웹 안내가 가리키는 이름·트레이 메뉴와 프로그램 소스가 같다.
+// S68-21(사용자 11/22 17:04): PC 도우미 프로그램 자체 글자 — 웹 안내가 가리키는 이름·트레이 메뉴와 프로그램 소스가 같다.
 test('S68-21: PC 도우미 이름·트레이 메뉴는 웹 안내와 프로그램이 같은 WORK ON+ 글자', async () => {
   const { PC_TRAY_SHOW_ITEM } = await import('../app/pc-files-model.mjs');
   const { PC_HELPER_NAME } = await import('../app/app-download.mjs');

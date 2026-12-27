@@ -18,7 +18,7 @@ const short = (v: unknown, n: number) => typeof v === "string" ? [...v.replace(/
 const unContact = (s: string) => s.replace(new RegExp(EMAIL.source, "g"), "[이메일]").replace(new RegExp(PHONE.source, "g"), "[전화]");
 
 // ---- 홈 점수(home-day-picks.ts에서 옮김) ----
-// 가족 관련 줄은 재료에서 뺀다(명진 11/09 지시: 가족 통화·가족 관련 내용은 재료·화면에 넣지 않는다).
+// 가족 관련 줄은 재료에서 뺀다(사용자 11/09 지시: 가족 통화·가족 관련 내용은 재료·화면에 넣지 않는다).
 export const FAMILY_WORDS = /가족|아내|남편|어머니|아버지|엄마|아빠|장모|장인|시댁|처가|부모님|시어머니|시아버지/;
 
 // group(HOME-읽을만한글넓힘): 'news'(국내 뉴스) · 'opinion'(사설·칼럼) · 'foreign'(외국) · 'reads'(그 밖 읽을 거리 묶음 — 카탈로그 region이 위 셋이 아닌 것).

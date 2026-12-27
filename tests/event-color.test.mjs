@@ -1,6 +1,6 @@
 // S67-65 CAL-꽉찬색(E1): 일정 칩 색 표 하나 + 글자 대비 자동 판정.
-// S68-03 CAL-밝은색 G2(명진 11/22): E1은 흰 글자 4.5:1을 맞추려 모든 색을 어둡게 눌러 '거무티티'해졌다.
-// 명진이 고른 G2는 구글처럼 밝은 색 + 흰 글자 기본이므로, 기준을 '흰 글자면 2.7:1 이상, 진한 글자면 4.5:1 이상'으로 바꾼다.
+// S68-03 CAL-밝은색 G2(사용자 11/22): E1은 흰 글자 4.5:1을 맞추려 모든 색을 어둡게 눌러 '거무티티'해졌다.
+// 사용자가 고른 G2는 구글처럼 밝은 색 + 흰 글자 기본이므로, 기준을 '흰 글자면 2.7:1 이상, 진한 글자면 4.5:1 이상'으로 바꾼다.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {WHITE_MIN, EVENT_COLOR_IDS, CALENDAR_COLOR_TONES, COLOR_TONES, toneColor, eventInk, eventChip, contrastRatio, INK_LIGHT, INK_DARK, DEFAULT_GOOGLE} from '../app/event-color.mjs';

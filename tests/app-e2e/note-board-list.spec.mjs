@@ -4,7 +4,7 @@ import { chooseBasketKind } from './helpers/basket-kind.mjs';
 import { installViewPrefsServer, leftoverDeviceKeys } from './helpers/view-prefs-server.mjs';
 import { boardListScope, boardRowIn, pickBoard, currentBoardName } from './helpers/note-board-list.mjs';
 
-// NOTE-보드폴더(명진 12/5 14:54 "보드도 폴더 관리해주고 목록과 보드 본문을 구분 목록은 접었다 펼 수 있게"): 보드 목록 = PC·폴드 왼쪽 칸 '보드' 상자, 폰은 ≡ 서랍.
+// NOTE-보드폴더(사용자 12/5 14:54 "보드도 폴더 관리해주고 목록과 보드 본문을 구분 목록은 접었다 펼 수 있게"): 보드 목록 = PC·폴드 왼쪽 칸 '보드' 상자, 폰은 ≡ 서랍.
 // 보드·보드 폴더는 서버 표(app_note_boards·app_note_board_folders)에 저장하고 기기에는 남기지 않는다. 이름은 지어낸 것.
 test.use({ hasTouch: true });
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';

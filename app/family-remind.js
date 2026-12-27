@@ -1,4 +1,4 @@
-// FAMILY-기억알림(요청함 11/12 10:40, 시안 docs/design/mockups/family-note-remind.html ①②③, 명진 10:47 "나"): '잊지 말기' 화면 맨 위
+// FAMILY-기억알림(요청함 11/12 10:40, 시안 docs/design/mockups/family-note-remind.html ①②③, 사용자 10:47 "나"): '잊지 말기' 화면 맨 위
 // '가족 · 기억할 것 n/전체' 칸. 가족 '잊지 말기' 노트(가장 최근에 고친 것 하나)의 줄 3줄을 날마다 바꿔 보인다(오래 못 본 줄 먼저).
 // - [↻ 다른 줄]: 다음 3줄. [노트 열기 ›]: 그 노트. 줄 ⋯: [노트에서 보기] [과거 기록으로] — 노트 화면(가족 노트)의 [줄 정리]와 같은 메뉴(family-remind-menu.js).
 // - [과거 기록으로]: 그 줄을 같은 폴더 '과거 기록' 노트로 옮긴다(family-note-send.js moveToPast, 지우지 않음) → '과거 기록으로 옮겼어요 · 되돌리기'.
@@ -68,7 +68,7 @@ export function mountFamilyRemind(host, {rt = window.KPTURuntime, win = window, 
 
   // MENU-자리나머지: 줄 ⋯ 메뉴를 연 채 다시 그려도(다시 읽기·다른 화면 알림) 열린 메뉴는 같은 줄의 새 ⋯에 붙고, 그 줄이 없어지면 닫힌다(공용 keepMenus).
   function paint() { return keepMenus([remindMenuFollower], {attrs: ['data-fam-more'], root: host}, paintNow); }
-  // 잠금 대상 아님(명진 12/3 15:55 "가족 기억할 것 업무 기억할 것도 잠그지말고"): 이 카드는 노트 폴더·통화·텔레그램 잠금과 상관없이 늘 줄을 그린다(화면 가림이지 보안 경계가 아님). 노트 화면에서 그 노트를 열 때의 잠금은 그대로.
+  // 잠금 대상 아님(사용자 12/3 15:55): 이 카드는 노트 폴더·통화·텔레그램 잠금과 상관없이 늘 줄을 그린다(화면 가림이지 보안 경계가 아님). 노트 화면에서 그 노트를 열 때의 잠금은 그대로.
   function paintNow() {
     onState?.({known, failed: known && !loaded && !!ws(), count: note ? picks.length : 0, first: note ? (picks[0]?.text || '') : ''});
     const lines = !!note && picks.length > 0;

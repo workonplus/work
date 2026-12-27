@@ -1,4 +1,4 @@
-// HOME-업무일지홈(2026-10-30 명진 시안 v2): 홈 = 업무일지. 요약 줄 숫자 규칙과 화면 순서·메뉴 정의를 본다(DOM 없음).
+// HOME-업무일지홈(2026-10-30 사용자 시안 v2): 홈 = 업무일지. 요약 줄 숫자 규칙과 화면 순서·메뉴 정의를 본다(DOM 없음).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';

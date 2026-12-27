@@ -82,7 +82,7 @@ test('사진 메뉴들은 공용 목록을 읽고 옛 이름이 남지 않는다
   assert.doesNotMatch(manifest, /android:label="노동조합\+ 정리함"/);
 });
 
-// PHOTO-아래줄정돈(S49-34, 요청함 11/04 11:40·명진 결정 12:06 'A안'): 아래 줄은 다섯 칸까지. 나머지 기능은 [공유 ▾]·[편집 ▾]·[더보기] 안 글자 항목.
+// PHOTO-아래줄정돈(S49-34, 요청함 11/04 11:40·사용자 결정 12:06 'A안'): 아래 줄은 다섯 칸까지. 나머지 기능은 [공유 ▾]·[편집 ▾]·[더보기] 안 글자 항목.
 test('아래 줄은 다섯 칸까지: 고르기 줄·크게 보기 줄 모두, 빠진 기능은 ▾·더보기 안에 다 있다', async () => {
   const {PHOTO_ACT_DEF, photoActButton, photoActButtons} = await import('../app/photo-act-bar.mjs');
   const {PHOTO_BAR_MAX, PHOTO_BAR_MENUS, barItemText} = await import('../app/photo-menu-items.mjs');

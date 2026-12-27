@@ -1,4 +1,4 @@
-// 노트 사진 주소 붙여넣기(명진 결정 2026-12-03 B안): 순수 부분(app/ed-image-link.mjs) — 어떤 글이 '사진 주소'인지,
+// 노트 사진 주소 붙여넣기(사용자 결정 2026-12-03 B안): 순수 부분(app/ed-image-link.mjs) — 어떤 글이 '사진 주소'인지,
 // 서버가 준 사진 → 파일, 실패 까닭 → 일상어 안내. 편집기 동작은 tests/app-e2e/ed-image-link.spec.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';

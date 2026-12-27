@@ -19,7 +19,7 @@ a.memo-th-link:focus-visible { outline:2px solid var(--kptu-link,var(--kptu-prim
 .memo-th-quote, .memo-line-text q { display:block; margin:0 0 2px; font-size:12px; color:var(--kptu-muted); }
 .memo-line-text q { display:inline; }
 /* 꼬리 ⋯(좁은 터치 화면만)는 공용 아이콘 버튼(.icon-btn) 그대로 — 자리만 꼬리 안. */
-/* S70-06 MEMO-입력칸작게(명진 11/25 09:33 "메모가 없으면 메모칸은 일반적인 댓글창 수준으로"): 쓰기 칸은 댓글창처럼 한 줄 + 같은 줄 오른쪽 작은 [남기기](공용 ② 작은 버튼).
+/* S70-06 MEMO-입력칸작게(사용자 11/25 09:33 "메모가 없으면 메모칸은 일반적인 댓글창 수준으로"): 쓰기 칸은 댓글창처럼 한 줄 + 같은 줄 오른쪽 작은 [남기기](공용 ② 작은 버튼).
    글만큼 늘고(auto-grow.js data-autogrow="5", 5줄 뒤 칸 안 스크롤) 남기면 다시 한 줄. 크기 손잡이 없음.
    원인: 노트 화면의 넓은 글 칸 규칙(basket.css #basketView textarea — 높이 240px·안쪽 12px·크기 손잡이)이 이 부품 칸에도 걸렸다(다른 화면 넓은 칸 규칙도 같은 위험).
    그래서 부품 칸 규칙은 :is(#appView, body)로 id 하나 무게를 갖게 해 어느 화면·창에 붙어도 이 모양이 이긴다(화면 쪽은 고치지 않음). */

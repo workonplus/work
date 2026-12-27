@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test';
 import {appOrigin} from './helpers/test-origin.mjs';
-// ORG-빠진일2차 3번(S59-3, 명진 결정 11/11 14:55 '가'): 사업 보고 상세 창(app/biz-detail-window.js)의 줄 ⋯.
+// ORG-빠진일2차 3번(S59-3, 사용자 결정 11/11 14:55 '가'): 사업 보고 상세 창(app/biz-detail-window.js)의 줄 ⋯.
 //  · 사업 기록(한 줄 글) 줄 ⋯ 맨 아래에만 빨간 [삭제] — TRASH-사업기록 ②(이슈 #3636): 묻지 않고 그 작업공간의 그 기록 한 행 DELETE(기존 owner RLS, 서버 트리거가
 //    휴지통 표시로 바꿈) → 휴지통 목록(app_trash_list 'project_record')으로 확인 → '사업 기록을 휴지통으로 옮겼어요 · [되돌리기]'. 보이는 줄·뺀 줄 모두.
 //    서버가 아직 휴지통 종류를 모르면(DB 적용 전) 지우기 요청을 보내지 않고 '준비 중'을 알린다.

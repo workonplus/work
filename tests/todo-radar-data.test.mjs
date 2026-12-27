@@ -137,7 +137,7 @@ test('the 사업 보고 window uses the 정리함 list part and the existing tas
   // RADAR-AI없앰: [할 일 후보 찾기] 단추와 안내 줄은 없다. 이 보고의 후보 줄 자리는 그대로.
   assert.doesNotMatch(detail,/id="mrdMakeTodos"|id="mrdTodoLine"|할 일 후보 찾기/);assert.match(detail,/id="mrdTodoCand"/);assert.match(detail,/mountMeetingTodos\(/);assert.match(detail,/mrdTodos\?\.open\(\)/);assert.match(detail,/mrdTodos\?\.close\(\)/);
   assert.doesNotMatch(css,/\.mrd-make-todos|#mrdTodoLine/);
-  // 11/02 명진 결정 '고쳐서 넣기 둠': 이 창 후보 줄도 정리함과 같은 ⋯ [고쳐서 할 일로](제목·기한 고쳐 넣기)를 쓴다 — 창 안에서 메뉴가 열리고 입력 줄 모양이 있다.
+  // 11/02 사용자 결정 '고쳐서 넣기 둠': 이 창 후보 줄도 정리함과 같은 ⋯ [고쳐서 할 일로](제목·기한 고쳐 넣기)를 쓴다 — 창 안에서 메뉴가 열리고 입력 줄 모양이 있다.
   assert.doesNotMatch(box,/menu\s*:\s*false|noEdit|withEdit/);
   assert.match(inbox,/data-inbox-todo-menu="edit">수정해서 할 일로</);assert.match(inbox,/parent:trigger => trigger\.closest\('dialog,\.modal'\)/);
   assert.match(inbox,/data-inbox-todo-more="\$\{id\}"/);
