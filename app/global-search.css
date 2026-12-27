@@ -13,7 +13,9 @@
   .gs-field.gs-has-text:has(.gs-scope-tag:not(:empty)) .gs-input{padding-right:calc(var(--gs-tag-ch,0) * 1em + 2.8em)}
 }
 .gs-input:focus-visible{outline:2px solid var(--kptu-primary-ink);outline-offset:-1px}
+/* 글자가 있으면 지우기(×)는 늘 보인다 — 브라우저 기본은 커서가 있거나 마우스를 올렸을 때만이라, 화면을 옮긴 뒤 남은 글자를 지울 길이 안 보였다. */
 .gs-input::-webkit-search-cancel-button{cursor:pointer}
+.gs-has-text>.gs-input::-webkit-search-cancel-button{opacity:1;pointer-events:auto}
 /* 상단 줄 칸 자리(761px~): 가운데 칸 하나, 너무 넓어지지 않게. */
 .app-topline .gs-top-field{flex:1 1 auto;width:100%;max-width:440px}
 
@@ -38,6 +40,8 @@
 /* 결과 줄: 한 칸 들여쓰기. */
 .gs-row,.gs-more{position:relative;display:flex;align-items:flex-start;gap:8px;min-height:var(--kptu-touch-target,44px);box-sizing:border-box;padding:var(--ds-row-pad-y,9px) 12px var(--ds-row-pad-y,9px) 28px;cursor:pointer;font-size:var(--ds-text-row,13px)}
 .gs-row .gs-icon{margin-top:1px}
+p.gs-row{margin:0;cursor:default}
+p.gs-row:hover{background:none}
 .gs-row+.gs-row,.gs-row+.gs-more{border-top:var(--ds-line-width,.5px) solid color-mix(in srgb,var(--ds-line) 50%,transparent)}
 .gs-row:hover,.gs-more:hover,.gs-row.is-active,.gs-more.is-active{background:var(--kptu-primary-soft)}
 .gs-row.is-active,.gs-more.is-active{outline:2px solid var(--kptu-primary-ink);outline-offset:-2px}
