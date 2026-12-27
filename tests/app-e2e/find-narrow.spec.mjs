@@ -27,7 +27,7 @@ async function open(page,width,{rows=[],found=[],more=async()=>{}}={}){
   const get=(path,answer)=>page.route(u=>u.origin===SB&&u.pathname===path,r=>r.fulfill({json:answer(new URL(r.request().url()).searchParams,r.request())}));
   await openHome(page,{beforeLoad:async()=>{
     await get('/rest/v1/app_note_folders',()=>FOLDERS);
-    for(const t of ['app_record_links','app_note_comments','app_journal_memorable','app_family_notes','app_todo_candidates'])await get('/rest/v1/'+t,()=>[]);
+    for(const t of ['app_record_links','app_note_comments','app_journal_memorable','app_todo_candidates'])await get('/rest/v1/'+t,()=>[]);
     await page.route(u=>u.origin===SB&&u.pathname==='/functions/v1/ai-assist',r=>r.fulfill({json:{words:[],from:'',to:''}}));
     await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/app_notes',r=>{
       const q=new URL(r.request().url()).searchParams,is=(k,v)=>!q.get(k)||q.get(k)==='eq.'+v;

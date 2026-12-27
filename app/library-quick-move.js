@@ -113,7 +113,11 @@ export function createQuickMoves({api: call, state, render = () => {}, reload = 
     const go = plan => act(inside, plan, async () => {
       await setFolderItemOrder(api, folderId, plan.get(key('m')) === 'manual', files.map(f => ({document_id: f.document_id, sort_order: plan.get(key('f', f.document_id))})));
       for (const [k, v] of plan) if (k[0] !== 'n') inside.places.set(k, v);
-      for (const n of rows) { const k = key('n', n.id); await notes.setOrder(n.id, plan.get(k)); inside.places.set(k, plan.get(k)); }
+      // 노트는 네 개씩 함께 보낸다(하나씩이면 많을 때 오래 걸리고, 그 사이 앱을 닫으면 나머지가 닿지 않는다). 하나라도 거절되면 들어간 것만 두고 나머지는 제자리로.
+      const left = [...rows]; let bad = null;
+      const next = async () => { for (let n = left.shift(); n; n = left.shift()) { const k = key('n', n.id); try { await notes.setOrder(n.id, plan.get(k)); inside.places.set(k, plan.get(k)); } catch (error) { bad = error; } } };
+      await Promise.all([next(), next(), next(), next()]);
+      if (bad) throw bad;
       return {};
     });
     return {job: go(to), undo: async () => (await go(was)).ok};
