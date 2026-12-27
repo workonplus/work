@@ -542,7 +542,7 @@ for (const [width, height] of [[412, 915], [1280, 900]]) {
 }
 
 test('412: 식사 [입력] — 앱이 못 읽는 글은 AI(meal_parse)가 읽어 채움(읽는 중… → 줄), 못 읽은 숫자만 숫자 확인, 실패하면 글 그대로', async ({ page }) => {
-  const FREE = '점심으로 가상 비빔밥 한 그릇 먹었어요. 대략 700 kcal 정도, 탄수화물 110 g, 단백질 25 g, 지방 18 g 래요.\n가상 미역국도 한 그릇 마셨고 칼로리는 모르겠어요.';
+  const FREE = '점심으로 가상 비빔밥 한 그릇 먹었어요.\n가상 미역국도 한 그릇 마셨고 칼로리는 모르겠어요.'; // 숫자가 하나도 없는 글
   const answers = [
     { status: 502, body: { ok: false, error: 'ai_invalid_response', message: 'AI 답을 읽지 못했어요.' } },
     { body: { ok: true, kind: 'meal_parse', food: true, items: [{ name: '가상 비빔밥', amount: '1그릇', kcal: 700, carb_g: 110, protein_g: 25, fat_g: 18 }, { name: '가상 미역국', amount: '', kcal: 0, carb_g: 0, protein_g: 0, fat_g: 0 }] } },
@@ -571,6 +571,19 @@ test('412: 식사 [입력] — 앱이 못 읽는 글은 AI(meal_parse)가 읽어
   expect(f.state.aiCalls.map(b => b.kind)).toEqual(['meal_parse', 'meal_parse']);
   expect(f.state.aiCalls[0]).toEqual({ kind: 'meal_parse', text: FREE });
   expect(await noOverflow(page)).toBe(true);
+  expect(f.errors).toEqual([]);
+});
+
+test('412: 식사 [입력] — 설명이 섞인 글은 AI가 실패해도 찾은 숫자를 한 줄로 넣음', async ({ page }) => {
+  const f = await boot(page, 412, 915, { ai: async () => ({ status: 502, body: { ok: false, error: 'ai_invalid_response', message: 'AI 답을 읽지 못했어요.' } }) });
+  await chip(page, '식사').click();
+  await meal(page).locator('[data-meal-slot="lunch"]').click();
+  await pasteInto(meal(page).locator('[data-meal-q]'), '점심으로 가상 비빔밥 한 그릇 먹었어요. 대략 700 kcal 정도, 탄수화물 110 g, 단백질 25 g, 지방 18 g 래요.');
+  await meal(page).locator('[data-meal-go]').click();
+  await expect(meal(page).locator('[data-meal-item]')).toHaveCount(1);
+  for (const [k, v] of [['kcal', '700'], ['carb_g', '110'], ['protein_g', '25'], ['fat_g', '18']]) await expect(num(page, 0, k)).toHaveValue(v);
+  await expect(meal(page).locator('[data-meal-q]')).toHaveValue('');
+  expect(f.state.aiCalls.map(b => b.kind)).toEqual(['meal_parse']);
   expect(f.errors).toEqual([]);
 });
 
