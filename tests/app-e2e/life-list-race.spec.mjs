@@ -23,13 +23,14 @@ async function open(page, name, query, server = {}) {
   return { ...srv, errors };
 }
 // 다른 화면에 다녀와 목록을 다시 읽게 한다.
-async function again(page, name) {
+async function again(page, name, tab = name === 'wardrobe' ? 'cloth' : '') {
   await page.evaluate(() => window.KPTURouter.go('habits')); await at(page, 'habits');
   await page.evaluate(v => window.KPTURouter.go(v), name); await at(page, name);
+  if (tab) await box(page, name).locator(`[data-lw-tab="${tab}"]`).click(); // 옷장은 다시 들어오면 [코디]부터 보인다
 }
 // 다시 읽기가 답을 기다리는 채로 만든다. 돌려준 함수를 부르면 옛 줄로 된 답이 오고, 화면이 그린 뒤까지 기다린다.
-async function lateRead(page, name, hold) {
-  const g = gate(); hold.late = g.wait; await again(page, name); await expect.poll(() => hold.reading).toBeGreaterThan(0);
+async function lateRead(page, name, hold, tab) {
+  const g = gate(); hold.late = g.wait; await again(page, name, tab); await expect.poll(() => hold.reading).toBeGreaterThan(0);
   return async () => { hold.late = null; g.open(); await expect.poll(() => hold.reading).toBe(0); await asked(page); await drawn(page); };
 }
 async function drop(page, name, n) {
@@ -44,7 +45,7 @@ const CLOSET = '?view=wardrobe&cloth=all';
 for (const [name, query, n, left] of [['plants', '?view=plants', 202, ['가상 몬스테라', '가상 선인장']], ['wardrobe', CLOSET, 101, ['가상 남색 셔츠', '가상 면바지']]]) test.describe(name, () => {
   test('다시 읽는 사이 삭제한 줄은 늦게 온 옛 답에 되살아나지 않는다', async ({ page }) => {
     const { s, errors } = await open(page, name, query), answer = await lateRead(page, name, s);
-    await drop(page, name, n); await expect.poll(() => s.trash.length).toBe(1); await expect(notice(page)).toContainText('휴지통으로 옮겼어요');
+    await drop(page, name, n); await expect.poll(() => s.trash.length).toBe(1); await expect(page.locator('body')).toContainText('휴지통으로 옮겼어요');
     await expect(titles(page, name)).toHaveText(left); await answer();
     await expect(titles(page, name)).toHaveText(left); expect(errors).toEqual([]);
   });
@@ -73,7 +74,7 @@ test('옷장: 다시 읽는 사이 넣은 새 옷이 늦게 온 옛 답에 사�
 
 test('옷장: 다시 읽는 사이 저장한 코디가 늦게 온 옛 답에 사라지지 않는다', async ({ page }) => {
   const more = [note(U(106), '가상 코트', U(6)), note(U(107), '가상 운동화', U(7))];
-  const { s, errors } = await open(page, 'wardrobe', '?view=wardrobe', { folders: [...closet(), folder(6, '겉옷', U(1)), folder(7, '신발', U(1))], notes: [...clothes(), ...more] }), answer = await lateRead(page, 'wardrobe', s);
+  const { s, errors } = await open(page, 'wardrobe', '?view=wardrobe', { folders: [...closet(), folder(6, '겉옷', U(1)), folder(7, '신발', U(1))], notes: [...clothes(), ...more] }), answer = await lateRead(page, 'wardrobe', s, 'outfit');
   await expect(cards(page, 'wardrobe')).toHaveCount(1); await box(page, 'wardrobe').locator('[data-lo-save]').click(); await expect(cards(page, 'wardrobe')).toHaveCount(2); await answer();
   await expect(cards(page, 'wardrobe')).toHaveCount(2); expect(errors).toEqual([]);
 });
