@@ -95,14 +95,14 @@ function dayHtml() {
 }
 // 하루 기록 달력과 같은 그날 사진(readDayPhotosFor). 기간마다 한 번 읽고, 늦으면 온 뒤 한 번 다시 그린다.
 let dayPics = {key:'', got:null};
-const shownOf = book => withDayPhotos(edits.shown(book), dayPics.key === picsKey() ? dayPics.got || {} : {});
+const shownOf = book => withDayPhotos(edits.shown(book), dayPics.key === `${book.kind}.${book.from}` ? dayPics.got || {} : {});
 const picsKey = () => `${st.kind}.${st.from}`;
 const PICS_MS = 1500;
 function loadDayPics(run) {
   const key = picsKey(), had = dayPics.key === key ? dayPics.got : null, box = dayPics = {key, got:had};
   const job = import('./review-report-data.js').then(m => m.readDayPhotosFor(reviewPeriod(st.kind, st.from), rt, today())).then(got => {
     if (dayPics !== box || JSON.stringify(got) === JSON.stringify(box.got)) return;
-    box.got = got; if (live(run) && st.phase === 'shown' && !adjusting) paint();
+    box.got = got; if (live(run) && st.phase === 'shown' && `${st.book?.kind}.${st.book?.from}` === key && !adjusting) paint(); // 앞 기간이 아직 보이는 동안은 그리지 않는다
   }, () => {});
   return had ? Promise.resolve() : Promise.race([job, new Promise(done => setTimeout(done, PICS_MS))]);
 }

@@ -1040,8 +1040,8 @@ for (const [name, use] of [['PC 1280', {viewport:{width:1280, height:900}}], ['�
     const n = seen.ai.length;
     await tap(v.locator('[data-rr-go="-1"]'));
     await expect.poll(() => page.url()).toContain('rp=month.2026-11-01');
-    await expect(v.locator('[data-rr-again]')).toBeDisabled();
-    await v.locator('[data-rr-again]').click({force:true});
+    // 꺼진 것을 본 그 순간에 바로 누른다: 맨 밑까지 스크롤하는 사이 기다림 모양으로 바뀌면 누를 단추가 없다.
+    await expect.poll(() => v.locator('[data-rr-again]').evaluate(b => { const off = b.disabled; b.click(); return off; })).toBe(true);
     release();
     await named('2026년 11월'); await ready(page);
     await expect(v.locator('[data-rr-again]')).toBeEnabled();
