@@ -30,7 +30,7 @@ import { dateShortLabel } from './date-field.js';
 // basket.js owns the [메모 | 노트] switch and decides when this host is shown.
 import { createNoteBodies, readTitleBodies, TITLE_BODIES, carryBodies, hasBody, bodyAt, mergeNote } from './note-bodies.mjs'; // NFT1(요청 4855번): 목록은 가벼운 줄로 먼저, 글은 뒤에서 채운다
 import './enter-save.js'; // UI-엔터저장: shared Enter-to-save rule for the data-enter-save roots below
-import { noteParentReady, createNoteDoc, readNoteList, readNoteBodies, readNoteRows, readNoteLinks, readNoteDoc, detachNoteFile, saveNoteDoc, saveNoteCheckLetters, renameNoteTitle, saveNoteTags, saveNoteDay, saveNoteProps, moveToBasket, noteState, validateNoteTitle, validateNoteBody, sortNotes, notePinnedAt, setNotePinned, setNoteFolderRef, setNoteParent, setNoteOrder, noteBlockEdit, setNoteBlockEdit, recordLinesOf, isOrgNote, isRecordLineNote } from './basket-data.js';
+import { noteParentReady, createNoteDoc, readNoteList, readNoteBodies, readNoteRows, readNoteLinks, readNoteDoc, detachNoteFile, saveNoteDoc, saveNoteCheckLetters, renameNoteTitle, saveNoteTags, saveNoteDay, saveNoteProps, moveToBasket, noteState, validateNoteTitle, validateNoteBody, sortNotes, notePinnedAt, setNotePinned, setNoteFolderRef, setNoteParent, noteBlockEdit, setNoteBlockEdit, recordLinesOf, isOrgNote, isRecordLineNote } from './basket-data.js';
 // NOTE-탐색기(2026-10-28 09:24·10:34·11:01): 폴더 안 폴더(app_note_folders, 100단), 한 줄 노트, 끌어 옮기기·선택 모드·되돌리기.
 import { readNoteFolders, createNoteFolder, updateNoteFolder, deleteNoteFolder, setNoteFolderColor, setNoteFolderSort, setNoteFolderProps, setNoteFolderTableView, trashWorkFolder } from './note-folders-data.js';
 import { isWorkFolder, isWorkRoot, isWorkChild, workRootOf, workMoveBlock, canMoveWork, workErrorKind, WORK_TAG, WORK_OPEN_LABEL } from './note-work-mirror.mjs'; // WORKNOTE PR-2: 업무 자료 거울 폴더(서버 표시) 알아보기·옮길 곳 규칙·말
@@ -1566,8 +1566,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   // S69-94 NOTE-메모통일 [메모] 모아 보기(옛 [댓글]): 노트·읽을 거리·저장한 글에 남긴 모든 메모 한 목록(최근 쓴 순), 출처 칩(전체·노트·읽을 거리·저장한 글)으로 거른다.
   // 줄 = [밑줄] 보기와 같은 흰 카드 안 공용 줄(MML1, memo-lines.js): 색 막대 + 메모 글(여러 줄) + 인용 한 줄 + '종류 · 날짜 · 원문 제목' + ⋯. 누르면 그 원문을 열고 그 메모로 내려가 칠한다(memo-open.js).
   // 원문이 없으면(삭제된 글) 메모는 남고 '원래 기록이 없어요'(링크만 꺼짐). 잠긴 폴더 노트의 메모는 글·제목 대신 '잠김'(누르면 잠금 풀기).
-  // 노트에 단 메모만 다르다(요청 4824번, 사용자 결정 2026-12-20): 노트를 삭제하면 그 메모도 목록·칩 수에서 함께 빠지고, 되살리면 돌아온다.
-  // 메모 줄은 서버에 그대로 있고(지우지 않음), 지금 있는 노트의 메모만 보이는 규칙이다. 생활(옷장·식물) 노트도 있는 노트다.
+  // T17(요청 4824번): 삭제한 노트의 메모는 목록·칩 수에서 함께 빠지고 되살리면 돌아온다(서버에서 지우지 않음). 생활 노트도 있는 노트다.
   const memoNote = m => notes.find(n => n.id === m.target_id) || lifeNotes.find(x => x.note.id === m.target_id)?.note || null;
   const shownMemos = () => { const live = new Set([...notes, ...lifeNotes.map(x => x.note)].map(n => n.id)); return memosNow().filter(m => m.target_type !== 'note' || live.has(m.target_id)); };
   const noteMemoTitle = m => { const n = memoNote(m); return n ? lineTitle(n) : m.target_title; };
@@ -3965,7 +3964,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     if (openCellPop(cell)) { e.preventDefault(); e.stopPropagation(); }
   }, true);
   host.querySelector('[data-nl-prop-pop]')?.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); closeCellPop({focus:true, discard:true}); } }, true); // 잡는 차례: 칸의 Esc(되돌림)보다 먼저 — 창째 닫음
-  // ---- 순서 쓰기: 폴더(sort_order)·노트(metadata.order). 바꾼 줄만 저장하고, 실패하면 서버에서 다시 읽는다. 알림의 [되돌리기]가 이전 값으로 돌린다. ----
+  // ---- 순서 쓰기: 폴더(sort_order)·노트(metadata.order). 바꾼 줄만 저장, 알림의 [되돌리기]가 이전 값으로. ----
   const folderSibs = parent => folderSiblings(folders, {free:true, parentId:parent || null});
   async function applyFolderOrder(id, parent, changes) {
     if (busy || !canEditFolders() || !changes.length) return;
@@ -4007,30 +4006,20 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   const sameLevel = (a, b) => (parentIdOf(a) || '') === (parentIdOf(b) || '');
   const levelOf = (list, id) => { const me = notes.find(n => n.id === id); return me ? list.filter(n => sameLevel(n, me)) : list; };
   const shownList = (folderId, list) => { const own = notes.filter(n => folderOf(n) === folderId && !notePinnedAt(n)); return list === 'rows' && wideList.matches ? paneListSort(own) : sortNotes(own); };
-  // switchTo(선택): 순서를 저장한 뒤 그 폴더를 '내가 정한 순서'로(놓는 순간 그 폴더만 바뀐다). 되돌리기는 순서와 정렬을 함께 돌린다.
+  // 저장·바로 반영(switchTo = 그 폴더를 '내가 정한 순서'로)은 note-order.js — 처음 순서를 바꿀 때 받는다.
+  let noteOrder = null;
   async function applyNoteOrder(changes, {switchTo} = {}) {
     if (busy || !changes.length) return;
-    const owner = scope(), before = changes.map(c => ({id:c.id, order:noteOrderOf(notes.find(n => n.id === c.id))}));
-    const sortWas = switchTo !== undefined ? folderSortValue(switchTo) : undefined;
-    busy = true; paintSelectBar(); let failed = 0;
-    try {
-      for (const c of changes) {
-        const note = notes.find(n => n.id === c.id); if (!note) continue;
-        try { const saved = await setNoteOrder(note, c.order, rt); if (owner !== scope()) return; applySaved(c.id, saved); } catch { failed++; }
-      }
-    } finally { busy = false; }
-    if (failed) { folderSay('순서를 저장하지 못한 노트가 있어요. 다시 불러올게요.'); renderList(); void refresh(); return; }
-    if (switchTo !== undefined && !(await setFolderSort(switchTo, 'manual', {quiet:true}))) { if (owner === scope()) renderList(); return; }
-    if (owner !== scope()) return;
-    folderSay(''); renderList(); flash({notes:[{id:changes[0].id}], folders:[]});
-    notify('노트 순서를 바꿨어요.', {label:'노트 순서 바꾸기', undo:async () => {
-      for (const d of before) { const note = notes.find(n => n.id === d.id); if (note) applySaved(d.id, await setNoteOrder(note, d.order, rt)); }
-      if (switchTo !== undefined) await setFolderSort(switchTo, sortWas, {quiet:true});
-      renderList(); return true;
-    }});
+    const owner = scope();
+    noteOrder ??= import('./note-order.js').then(m => m.createNoteOrder({rt, scope, tableFolder, sortOf:folderSortValue, note:id => notes.find(n => n.id === id),
+      putNote:(id, change) => { notes = notes.map(n => n.id === id ? change(n) : n); if (selected?.id === id) selected = notes.find(n => n.id === id) || selected; },
+      putSort:(id, value) => { if (tableFolder(id)) folders = folders.map(x => x.id === id ? {...x, note_sort:value} : x); else if (isNoteSort(value)) setNoteSort(value, {quiet:true}); },
+      render:renderList, reread:() => void refresh({back:true}), moved:id => { folderSay(''); flash({notes:[{id}], folders:[]}); }}));
+    const apply = await noteOrder.catch(() => null);
+    if (!apply) { noteOrder = null; folderSay('순서를 바꾸지 못했어요. 다시 해 주세요.'); return; }
+    if (!busy && owner === scope()) apply(changes, switchTo);
   }
-  // NOR1: 그 폴더가 '내가 정한 순서'면 그 순서 안에서 옮기고, '수정한 날 순'이면 보이는 순서 그대로 모두 새 번호를 매긴 뒤 옮긴 자리를 넣고
-  // 그 폴더만 '내가 정한 순서'로 바꾼다(다른 폴더는 그대로). 제자리 놓기는 아무것도 저장하지 않는다.
+  // NOR1: 자리 정하기 규칙은 note-order.js 머리 설명.
   async function reorderNote({id, folder, over, after, list:from}) {
     const manual = folderManual(folder), list = levelOf(manual ? manualList(folder) : shownList(folder, from), id);
     const others = list.filter(n => n.id !== id), at = others.findIndex(n => n.id === over) + (after ? 1 : 0);
