@@ -20,7 +20,6 @@ import { paintFreshness } from './data-freshness.js';
 import { mountSplitResize } from './split-resize.js';
 import { followPane } from './follow-pane.js';
 import { createTaskInline, moreButtonHtml, openTaskDue, closeTaskDue, readyTaskDue, shortName, objectParticle, toast as inlineToast } from './task-inline.js';
-import {quickAct} from './quick-act.js';
 import { connectNoteFor, connectText } from './connect-note.mjs'; // S62-16 TASK-구글할일연결문구: 처음 = '연결', 권한 빠짐 = '다시 연결'(글 한 줄 → 아래 버튼 공용 부품)
 import { noteChecked, noteUnchecked, checkPopAttr } from './check-motion.js'; // UI-누름움직임: 방금 끝낸 할 일의 체크 움직임(모든 목록 공용)
 import { bindRowSwipe, PICK, EDIT, DELETE } from './row-swipe.js';
@@ -811,11 +810,7 @@ const linkedLine=createTaskInline({menuId:'gtLinkedMenu',historyKey:'kptuLinkedT
   edit:(id,task)=>openEditor(task),
   extras:(task,el)=>{const box=linkedBoxOf(el);return box?[{key:'unlink',label:'연결 해제',danger:true,run:()=>{const t=linkedTask(task.id,el);if(t)void unlinkFrom(box,t)}}]:[]}});
 function linkedMessage(box,text){const el=box.querySelector('[data-gt-linked-msg]');if(el)el.innerHTML=`<span class="gt-error">${esc(text)}</span>`}
-// 요청 3885: 누르면 줄이 바로 빠지고 서버는 뒤에서. 거절되면 제자리로 돌아오고 까닭·[다시 시도]를 알린다.
-function unlinkFrom(box,t){const s=linkedBoxes.get(box);if(!s||!t)return;const key=linkKey(s.target),at=Math.max(0,(linkedCache.get(key)?.tasks||[]).findIndex(x=>x.id===t.id));
-  const put=on=>{const hit=linkedCache.get(key);if(hit){hit.tasks=hit.tasks.filter(x=>x.id!==t.id);if(on)hit.tasks.splice(at,0,t)}for(const [b,x] of linkedBoxes)if(b.isConnected&&linkKey(x.target)===key)renderLinked(b)};
-  return quickAct({key:`task-unlink:${t.id}:${key}`,apply:()=>put(false),revert:()=>put(true),fail:e=>'연결을 해제하지 못했어요. '+errorText(e),
-    send:()=>rt.api(endpoint('unlink'),{method:'POST',body:{action:'unlink',task_id:t.id,links:[s.target]}})}).then(r=>{if(r.ok){put(false);if(tasksViewShown())load(true)}})}
+async function unlinkFrom(box,t){const s=linkedBoxes.get(box);if(!s||!t)return;const id=CSS.escape(t.id),btns=[...box.querySelectorAll(`[data-gt-linked-toggle="${id}"],[data-gt-linked-more="${id}"]`)];btns.forEach(b=>b.disabled=true);try{await rt.api(endpoint('unlink'),{method:'POST',body:{action:'unlink',task_id:t.id,links:[s.target]}});const hit=linkedCache.get(linkKey(s.target));if(hit)hit.tasks=hit.tasks.filter(x=>x.id!==t.id);renderLinked(box);if(tasksViewShown())load(true)}catch(e){btns.forEach(b=>b.disabled=false);linkedMessage(box,'연결을 해제하지 못했어요. '+errorText(e))}}
 // Linking an existing task from a project (decision 6): the picker offers the unlinked pending tasks. A task already linked elsewhere
 // gets more links from its editor.
 let pickTarget=null,pickSeq=0,pickTasks=[];const pickDone=new Set();

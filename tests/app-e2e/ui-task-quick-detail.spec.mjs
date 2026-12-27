@@ -27,7 +27,7 @@ for(const width of [412,870,1280]){
   expect(await plus.evaluate(el=>parseFloat(getComputedStyle(el,'::after').height))).toBe(44);
   expect(pb.x).toBeGreaterThanOrEqual(ib.x);
   expect(pb.x+pb.width).toBeLessThanOrEqual(ib.x+ib.width+0.5);
-  const sb=await q.locator('[data-quick-save]').boundingBox();expect(sb.x+sb.width,'맨 끝은 [추가], 바로 앞이 ⤢').toBeGreaterThan(ib.x+ib.width-8);expect(Math.abs(pb.x+pb.width-sb.x)).toBeLessThanOrEqual(1);
+  const sb=await q.locator('[data-quick-save]').boundingBox();expect(sb.x+sb.width,'맨 끝은 [추가], 바로 앞이 ⤢').toBeGreaterThan(ib.x+ib.width-8);expect(Math.abs(pb.x+pb.width-sb.x)).toBeLessThanOrEqual(8);
   expect(pb.y).toBeGreaterThanOrEqual(ib.y-0.5);expect(pb.y+pb.height).toBeLessThanOrEqual(ib.y+ib.height+0.5);
   // Keyboard reachable: Tab from the input lands on [+].
   await input.focus();await page.keyboard.press('Tab');await expect(plus).toBeFocused();

@@ -28,7 +28,7 @@ export function setFailReport(fn) { reporter = typeof fn === 'function' ? fn : n
 // 실패한 뜻을 같은 모양으로 다시 보낸다(알림 [다시 시도]). 화면은 다시 그 뜻으로, 또 실패하면 restore 모양으로.
 export const retryOf = (job, restore) => () => quickAct({key: job.key, apply: job.apply, revert: restore, send: job.send, fail: job.fail});
 function report(job, restore) {
-  const text = offline() ? OFFLINE_TEXT : (typeof job.fail === 'function' ? job.fail(job.error) : job.fail) || FAIL_TEXT;
+  const text = offline() ? OFFLINE_TEXT : job.fail || FAIL_TEXT;
   try { reporter?.({text, retry: retryOf(job, restore), error: job.error}); } catch { /* 알림 실패는 무시 */ }
 }
 function start(line, job) {
