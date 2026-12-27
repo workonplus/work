@@ -15,7 +15,7 @@ const send = (body, status = 200) => new Response(JSON.stringify(body), { status
 const GOOD = { sci: 'Nandina domestica', family: '매자나무과', origin: '중국·일본', life: '늘푸른 떨기나무', size: '키 1.5–2.5m · 폭 1–1.5m', winter: '실외 노지', tmin: -15, tmax: 35, year: '꽃 6–7월 흰색 · 열매 10–2월 빨강', grow: '씨앗 파종 · 포기나누기 · 꺾꽂이', story: '가상 이야기 첫 문장이에요. 둘째 문장이에요.' };
 const aiAnswer = obj => ({ status: 'completed', model: 'gpt-test', usage: { input_tokens: 100, output_tokens: 50 }, output: [{ type: 'web_search_call', id: 'x' }, { type: 'message', content: [{ type: 'output_text', text: JSON.stringify(obj) }] }] });
 
-function harness({ owner = true, requests = 0, monthTokens = 0, month = { month: '2026-12', exempt: false, cap_krw: 3000, openai_input_tokens: 0, openai_output_tokens: 0, gemini: [] }, ai = [send(aiAnswer(GOOD))], key = 'sk-synthetic' } = {}) {
+function harness({ owner = true, requests = 0, monthTokens = 0, month = { month: '2026-12', exempt: false, cap_krw: 3000, openai_input_tokens: 0, openai_output_tokens: 0, gemini: [] }, ai = [send(aiAnswer(GOOD))], key = 'sk-synthetic', features = ['life'] } = {}) {
   const calls = { logs: [], ai: [], rest: [], usage: [], events: [] };
   const fetch = async (url, init = {}) => {
     const u = new URL(url);
@@ -29,7 +29,8 @@ function harness({ owner = true, requests = 0, monthTokens = 0, month = { month:
     if (u.pathname === '/rest/v1/app_ai_daily_usage' && (init.method ?? 'GET') === 'GET') return send([{ day: '2026-12-21', user_id: OWNER, requests, input_tokens: monthTokens, output_tokens: 0 }]);
     if (u.pathname === '/rest/v1/app_ai_daily_usage') { calls.usage.push(JSON.parse(init.body)); return new Response(null, { status: 201 }); }
     if (u.pathname === '/rest/v1/app_ai_usage_events') { calls.events.push(JSON.parse(init.body)); return new Response(null, { status: 201 }); }
-    if (u.pathname === '/rest/v1/rpc/app_my_ai_month') return send(month);
+    if (u.pathname === '/rest/v1/rpc/app_my_ai_month') return month instanceof Response ? month : send(month);
+    if (u.pathname === '/rest/v1/rpc/app_my_features') { assert.equal(init.body, '{}', '기능 목록은 인자 없이 묻는다'); return features instanceof Response ? features : send(features); }
     throw new Error('unexpected ' + u.pathname);
   };
   const handler = H.createPlantInfoHandler({
@@ -108,4 +109,23 @@ test('로그는 코드만: 이름·AI 답·열쇠를 싣지 않는다', async ()
   const src = ['handler.ts', 'index.ts', 'model.mjs'].map(f => readFileSync(new URL('../../supabase/functions/plant-info/' + f, import.meta.url), 'utf8')).join('\n');
   assert.doesNotMatch(src, /SERVICE_ROLE|service_role/, '서버 키를 읽지 않는다');
   assert.doesNotMatch(src, /Deno\.env\.get\("(?!SUPABASE_URL|SUPABASE_ANON_KEY|WEB2_)/);
+});
+
+// 이용자 기능 줄이기(이슈 #5071): 식물은 [생활](기능 키 life) 화면이다. 서버도 같은 키로 닫고, AI를 끈 작업공간·판정 함수 없음도 닫힌다.
+test('life 키가 없거나 기능 목록을 못 읽으면 403 feature_off — 몸통·한도·AI 0번; AI 끔은 403 ai_off; 한도 함수가 없으면(404) 503', async () => {
+  for (const features of [[], ['calls', 'full_app'], send({}, 404), send({}, 500), 'life', [1, 'life']]) {
+    const h = harness({ features }); const r = await h.req({ name: '남천' });
+    assert.equal(r.status, 403); assert.deepEqual(r.body, { ok: false, error: 'feature_off' });
+    assert.equal(h.calls.ai.length, 0); assert.equal(h.calls.usage.length, 0);
+    assert.deepEqual(h.calls.rest, ['/rest/v1/app_workspace_members', '/rest/v1/rpc/app_my_features']);
+  }
+  const off = harness({ month: { month: '2026-12', exempt: false, ai_off: true, cap_krw: 0, openai_input_tokens: 0, openai_output_tokens: 0, gemini: [] } });
+  const r = await off.req({ name: '남천' });
+  assert.equal(r.status, 403); assert.deepEqual(r.body, { ok: false, error: 'ai_off', message: '이 계정에서는 AI 기능을 쓰지 않아요.' });
+  assert.equal(off.calls.ai.length, 0); assert.equal(off.calls.usage.length, 0);
+  for (const status of [404, 500, 403]) {
+    const gone = harness({ month: send({}, status) }); const g = await gone.req({ name: '남천' });
+    assert.equal(g.status, 503, '한도 함수 ' + status); assert.equal(g.body.error, 'usage_unavailable'); assert.equal(gone.calls.ai.length, 0);
+  }
+  const ok = harness(); assert.equal((await ok.req({ name: '남천' })).status, 200, '운영자(life 키)는 그대로');
 });

@@ -131,3 +131,28 @@ for (const [name, doc] of Object.entries(HOSTILE)) test(`옮겨 붙인 문서가
   await page.evaluate(() => window.__move());
   await closed(page);
 });
+
+// 이슈 4945번: 넓히면 글이 짧아지는데 칸은 앞 높이를 물려받아 아래 빈 칸이 몇 초에 걸쳐 조금씩 줄었다. 넓히자마자 글 높이에 맞고, 가만히 있으면 더 바뀌지 않는다.
+const WORDS = '바다와 산을 걸은 이야기를 적는다. '.repeat(90);
+for (const [name, extra] of [['보통 글', ''], ['상자 밖으로 띄운 칸이 있는 글', '<div id="pop" style="position:absolute;top:30px;left:0;height:2600px;width:10px;background:teal"></div>']])
+  for (const [from, to] of [[344, 880], [412, 1280]]) test(`넓히면 빈 칸이 바로 없어진다: ${name} (${from} → ${to})`, async ({page}) => {
+    const f = await openHtmlNote(page, from, `<!doctype html><html><body><p id="card">${WORDS}</p>${extra}</body></html>`);
+    const frame = f.view.locator('iframe.html-frame-view'), inside = page.frameLocator('[data-basket-html-view="note_html"] iframe');
+    const gap = async () => { const box = await frame.boundingBox(); if (!box) return 999; return inside.locator('html').evaluate((d, h) => Math.round(h - 2 - Math.max(d.getBoundingClientRect().height, document.querySelector('#pop')?.getBoundingClientRect().bottom || 0)), box.height).catch(() => 999); };
+    await expect.poll(async () => Math.abs(await gap())).toBeLessThanOrEqual(2);
+    const tall = (await frame.boundingBox()).height;
+    await page.setViewportSize({width: to, height: 900});
+    await expect.poll(async () => Math.abs(await gap()), {timeout: 1500}).toBeLessThanOrEqual(2);
+    if (!extra) expect((await frame.boundingBox()).height).toBeLessThan(tall - 200);
+    await page.waitForTimeout(300); const h = (await frame.boundingBox()).height; await page.waitForTimeout(700); expect((await frame.boundingBox()).height).toBe(h);
+    expect(f.errors).toEqual([]);
+  });
+test('글이 줄거나 배율을 바꿔도 칸 높이가 글에 맞고, 화면 높이만큼 쓰는 문서도 저절로 줄지 않는다', async ({page}) => {
+  const f = await openHtmlNote(page, 1280, '<!doctype html><html><body style="margin:0"><button id="card" onclick="document.getElementById(\'x\').remove()">접기</button><div id="x" style="height:900px"></div></body></html>');
+  const frame = f.view.locator('iframe.html-frame-view'), h = async () => Math.round((await frame.boundingBox()).height);
+  await expect.poll(h).toBeGreaterThan(900);
+  await page.frameLocator('[data-basket-html-view="note_html"] iframe').locator('#card').click();
+  await expect.poll(h).toBeLessThanOrEqual(122);
+  const g = await openHtmlNote(page, 1280, '<!doctype html><html><body style="margin:0"><div id="card" style="height:100vh">가득</div></body></html>').catch(() => null);
+  if (g) { const at = await h(); await page.waitForTimeout(900); expect(await h()).toBe(at); }
+});

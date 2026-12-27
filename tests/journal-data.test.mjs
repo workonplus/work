@@ -805,3 +805,33 @@ test('the home week read is shared with a reader inside the same week, for the s
   share.dropCalendarWeek();
   assert.equal(share.sharedCalendarStatus(rt), null);
 });
+// HOME-오늘한장 TODAY-2(요청 4215, 사용자 결정 5 '행사 전부'): 어제 열린 사업 보고 가운데 결과를 안 쓴 것.
+test('unwritten reports of a day: every kind, no result of any sort, one-line reports left out', async () => {
+  const m = await mod, at = '2026-10-05T05:00:00Z';
+  const rows = [
+    {id:'a', series_name:'가상 회의', round_no:3, meeting_at:at},
+    {id:'b', title:'가상 집회', activity_kind:'struggle', meeting_at:at, transcript_text:'   ', decisions:''},
+    {id:'c', title:'결과 쓴 것', meeting_at:at, transcript_text:'정리함'},
+    {id:'d', title:'예전 결과', meeting_at:at, decisions:'결정'},
+    {id:'e', title:'요약만 있는 것', meeting_at:at, link_summaries:['이어진 기록 요약']},
+    {id:'f', title:'한 줄', activity_kind:'oneline', meeting_at:at},
+    {id:'g', title:'다른 날', meeting_at:'2026-10-06T05:00:00Z'},
+    {title:'id 없음', meeting_at:at},
+  ];
+  const got = m.unwrittenReportsOn(rows, '2026-10-05');
+  assert.deepEqual(got.map(x => x.id), ['a', 'b']);
+  assert.equal(got[0].text, '가상 회의 3차');
+  assert.match(got[1].text, /^\[.+\] 가상 집회$/, '회의가 아닌 종류는 이름 앞에 종류 꼬리표');
+  assert.ok(got.every(x => x.summary === '' && x.open.type === 'meeting'));
+  assert.deepEqual(m.unwrittenReportsOn(null, '2026-10-05'), []);
+  assert.equal(m.dayBefore('2026-10-01'), '2026-09-30');
+});
+test('unwritten reports read one day only, with the same meeting read as the week', async () => {
+  const m = await mod;
+  const rt = runtime(() => [{id:'a', title:'가상', meeting_at:'2026-10-05T05:00:00Z', links:[]}]);
+  const got = await m.readUnwrittenReports('2026-10-05', rt);
+  assert.deepEqual(got.map(x => x.id), ['a']);
+  const q = rt.calls.filter(c => c.path.startsWith('/rest/v1/app_meetings'));
+  assert.equal(q.length, 1);
+  assert.deepEqual(params(q[0]).getAll('meeting_at'), ['gte.2026-10-04T15:00:00.000Z', 'lt.2026-10-05T15:00:00.000Z']);
+});

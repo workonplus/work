@@ -105,7 +105,7 @@ test('412: 텔레그램을 잠그면 [밑줄] 탭의 텔레그램 밑줄은 "잠
   await expect(page.locator(MARKS_BOX + ' [data-nh-locked]')).toHaveText('텔레그램 밑줄 2줄 · 잠김 풀기');
   // S71-19: 같은 잠김 줄 — 맨 앞 작은 텔레그램 아이콘 하나. 여기는 밑줄이 모두 텔레그램이라 위에 줄이 없으니 선도 없다(맨 위 줄은 선 없음).
   await expect(page.locator(MARKS_BOX + ' [data-nh-locked] .locked-line-ic svg')).toHaveCount(1);
-  expect(await page.locator(MARKS_BOX + ' [data-nh-locked]').evaluate(el => getComputedStyle(el).borderTopStyle)).toBe('none');
+  await expect(page.locator(MARKS_BOX + ' [data-nh-locked]')).toHaveCSS('border-top-style', 'none'); // 메모·밑줄 읽기가 차례로 오며 줄이 새로 그려진다 — 떨어져 나간 옛 줄(값이 빈 글자)이 아니라 지금 줄을 잰다
   await expect(page.locator('#basketView')).not.toContainText(QUOTE);
   await expect(page.locator(MARKS_BOX + ' .wait-empty')).toHaveCount(0);
   expect(errors).toEqual([]);

@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 // 합성 Supabase(Auth + PostgREST owner 줄 + 기능 판정), OpenAI는 부르면 실패로 잡는다(AI 없음). 네트워크·실제 열쇠 없음, 합성 글만.
 const {createAiAssistHandler}=await import('../supabase/functions/ai-assist/handler.ts');
 const rec=await import('../supabase/functions/ai-assist/read-recs.ts');
+// 맨 앞 문(이슈 #5071)이 모든 쓰임 앞에서 이번 달 판정을 한 번 읽는다 — 기본 답(운영자 아님·AI 켬)을 붙인다.
+const {withAiMonth}=await import('./security/helpers/ai-month-fake.mjs');
 
 const SB='https://synthetic.supabase.test',FN=`${SB}/functions/v1/ai-assist`;
 const WS='a0000000-0000-4000-8000-000000000001',OWNER='b0000000-0000-4000-8000-000000000001',OTHER_WS='a0000000-0000-4000-8000-000000000009',STRANGER='b0000000-0000-4000-8000-000000000009';
@@ -69,7 +71,7 @@ function harness({features=['outside'],articles=null,outsides=[],interests=[],ra
     throw new Error('unexpected write '+method+' '+table);
   };
   const env=k=>({SUPABASE_URL:SB,SUPABASE_ANON_KEY:'anon-key',OPENAI_API_KEY:'sk-test'}[k]);
-  const handler=createAiAssistHandler({env,fetch:doFetch,now:()=>now,log:(code,detail)=>calls.logs.push({code,detail}),sleep:async()=>{}});
+  const handler=createAiAssistHandler(withAiMonth({env,fetch:doFetch,now:()=>now,log:(code,detail)=>calls.logs.push({code,detail}),sleep:async()=>{}}));
   const call=(body,token='owner-token')=>handler(new Request(FN,{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify(body)}));
   return {db,calls,call};
 }

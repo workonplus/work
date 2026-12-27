@@ -61,7 +61,7 @@ test('/user가 403(Supabase 수정 뒤 판)이어도 userinfo 200이면 통과',
   assert.equal(calls.some((c) => c.url.endsWith('/auth/v1/user')), false);
 });
 
-for (const status of [401, 403, 500]) {
+for (const status of [400, 401, 403, 404]) {
   test(`userinfo ${status}이면 401 + resource_metadata`, async () => {
     const res = await createHandler({ env, fetchImpl: authFetch([], { status, body: { error: 'x' } }) })(post({ jsonrpc: '2.0', id: 1, method: 'ping' }));
     assert.equal(res.status, 401);
@@ -76,9 +76,27 @@ test('userinfo sub가 열쇠 sub와 다르거나 없으면 401', async () => {
   }
 });
 
-test('userinfo 호출이 실패(네트워크)하면 401', async () => {
-  const handle = createHandler({ env, fetchImpl: async () => { throw new Error('down'); } });
-  assert.equal((await handle(post({ jsonrpc: '2.0', id: 1, method: 'ping' }))).status, 401);
+// 요청 #4994(설계 19절): Auth에 묻지 못한 것(네트워크·429·5xx)은 열쇠가 틀린 것이 아니다. 401이면 Claude가 멀쩡한 열쇠를 버리고 다시 로그인을 요구한다.
+// 503 + Retry-After로 답하고(로그인 시작 머리말 없음), 그 열쇠로는 DB를 한 번도 부르지 않는다(확인 없이 통과시키지 않음).
+for (const status of [429, 500, 502, 503]) {
+  test(`userinfo ${status}(잠깐 안 됨)이면 503 + Retry-After, 로그인 다시 시작 머리말 없음, DB 호출 없음`, async () => {
+    const calls = [];
+    const res = await createHandler({ env, fetchImpl: authFetch(calls, { status, body: { error: 'x' } }) })(post({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'google_where', arguments: {} } }));
+    assert.equal(res.status, 503);
+    assert.equal(res.headers.get('Retry-After'), '5');
+    assert.equal(res.headers.get('WWW-Authenticate'), null);
+    assert.deepEqual(await res.json(), { error: 'temporarily_unavailable' });
+    assert.deepEqual(calls.filter((c) => !c.url.includes('/auth/v1/')), []);
+  });
+}
+
+test('userinfo 호출이 실패(네트워크)하면 503(401 아님), DB 호출 없음', async () => {
+  const calls = [];
+  const handle = createHandler({ env, fetchImpl: async (url, init) => { calls.push({ url, init }); throw new Error('down'); } });
+  const res = await handle(post({ jsonrpc: '2.0', id: 1, method: 'ping' }));
+  assert.equal(res.status, 503);
+  assert.equal(res.headers.get('WWW-Authenticate'), null);
+  assert.equal(calls.length, 1);
 });
 
 test('일반 로그인 열쇠(client_id 없음)는 Auth에 묻지 않고 401', async () => {
@@ -98,10 +116,10 @@ test('보호 자원 정보 문서와 OPTIONS', async () => {
   assert.equal((await handle(new Request(env.resourceUrl, { method: 'OPTIONS' }))).status, 204);
 });
 
-test('도구 목록은 고정 21개(2판 7 + 3판 영역 10 + 텔레그램 수집함 2 + 교섭 건 2), 모두 읽기 전용', async () => {
+test('도구 목록은 고정 26개(2판 7 + 3판 영역 10 + 텔레그램 수집함 2 + 교섭 건 2 + 저장한 글 2 + 합의서 모음 3), 모두 읽기 전용', async () => {
   const res = await createHandler({ env, fetchImpl: fakeFetch([]) })(post({ jsonrpc: '2.0', id: 2, method: 'tools/list' }));
   const { result } = await res.json();
-  assert.equal(result.tools.length, 21);
+  assert.equal(result.tools.length, 26);
   for (const tool of result.tools) {
     assert.equal(tool.annotations.readOnlyHint, true);
     assert.equal(tool.annotations.destructiveHint, false);
@@ -184,6 +202,11 @@ test('도구 이름·DB 함수 이름은 설계 5.2·7.3과 같다', () => {
     ['tg_get', 'app_mcp_tg_get'],
     ['bargaining_cases', 'app_mcp_bargaining_cases'],
     ['bargaining_case_get', 'app_mcp_bargaining_case_get'],
+    ['reading_list', 'app_mcp_reading_list'],
+    ['reading_get', 'app_mcp_reading_get'],
+    ['agreement_outline', 'app_mcp_agreement_outline'],
+    ['agreement_clauses_find', 'app_mcp_agreement_clauses_find'],
+    ['agreement_clause_get', 'app_mcp_agreement_clause_get'],
   ]);
   const design = readFileSync(new URL('../../docs/design/mcp-claude-read.md', import.meta.url), 'utf8');
   for (const tool of TOOLS) {
@@ -263,7 +286,7 @@ test('주입: 원문 속 지시문은 records 값 안에만 있고, 추가 요�
   assert.deepEqual(rest.map((c) => [c.url, c.init.method]), [['https://example.supabase.co/rest/v1/rpc/app_mcp_call_get', 'POST']]);
   assert.deepEqual(JSON.parse(rest[0].init.body), { p_call_id: '60000000-0000-4000-8000-000000000001' });
   const list = await (await handle(post({ jsonrpc: '2.0', id: 8, method: 'tools/list' }))).json();
-  assert.equal(list.result.tools.length, 21);
+  assert.equal(list.result.tools.length, 26);
   assert.doesNotMatch(JSON.stringify(list), /evil|지워라/);
 });
 

@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { asUser } from './helpers/session-login.mjs'; // 시험 도구가 full_app(돌아보기 = 읽을 거리 고르기 넷째 칸, P11)을 더하지 않는 진짜 새 계정
 import { openHome } from './helpers/home-entry.mjs';
 // NEWS-운영자만(S63-03, 명진 11/16 "명진 외 나머지 가입자에게는 메뉴 숨기고"): S62-12g에서 모두에게 열었던 News를 다시 운영자 기능 키 'outside'로.
 // - 새 계정(기능 없음): [메뉴] 창·PC 왼쪽 메뉴·하단바 어디에도 News가 없다.
@@ -19,7 +20,7 @@ for (const width of [412, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
-    await openHome(page, { features: [], menuLayout: null });
+    asUser(page); await openHome(page, { features: [], menuLayout: null });
     // MENU-폰막대(요청 4123번): 메뉴 칸은 모두 폰 하단바([메뉴] 창에 메뉴 줄 없음). NAV-잊지말기홈맨아래: 잊지 말기는 메뉴 칸이 아니다(홈 맨 아래 입구)
     await expect.poll(async () => (await menuViews(page)).bar).toEqual(['home', 'calendar', 'library', 'team']); // OPS-생활주간운영자만(요청 4882번): 새 계정은 [생활] 칸 없음 // MENU125: 읽기·사진 칸 없음(노트 칸은 data-view가 없다). LIFE-L1: [생활] 칸의 data-view = 첫 탭 habits. FILETAB: [파일] 칸의 data-view = 첫 탭 library
     expect((await menuViews(page)).sheet).toEqual([]);

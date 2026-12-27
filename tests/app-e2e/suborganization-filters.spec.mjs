@@ -4,6 +4,9 @@ import { answerAsk } from './helpers/small-notice.mjs';
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 
+// 화면 시계를 이때(2026-10-06 화 10:00 KST)로 굳히고 '오늘'도 여기서 센다 — 실제 날짜를 쓰면 시험 도중 자정(KST·UTC)을 넘길 때 자료의 오늘과 화면의 오늘이 갈린다.
+const PAGE_NOW='2026-10-06T01:00:00Z';
+test.beforeEach(async({page})=>{await page.clock.setFixedTime(new Date(PAGE_NOW))});
 const canonical=`${appOrigin}/tests/app-e2e/suborganization-filters-canonical-fixture.html`;
 
 async function deleteRecord(page,row){await row.getByRole('button',{name:'기록 메뉴'}).click();await page.locator('#wdUpMenu').getByRole('button',{name:'삭제',exact:true}).click()}
@@ -94,8 +97,8 @@ test('저장하면 날짜·시간과 함께 기록 맨 위에 쌓이고 입력�
   await expect(rows.nth(0).locator('.wd-log-day')).toHaveText('9.26.'); // ORG-기록하나로 O-5: '날짜 | 기록' 한 표 — 왼쪽 날짜 칸(시각 없이)
   const posts=await page.evaluate(()=>window.__updatePosts);
   expect(posts).toEqual([
-    {organization_id:'org-rail',raw_text:'오늘 지부장 통화. 사측 12명, 노조 20명 요구.',created_by:'user-me'},
-    {organization_id:'org-rail',raw_text:'다음주 화요일 교섭 예정',created_by:'user-me'}
+    {id:expect.stringMatching(/^[0-9a-f-]{36}$/),organization_id:'org-rail',raw_text:'오늘 지부장 통화. 사측 12명, 노조 20명 요구.',created_by:'user-me'},
+    {id:expect.stringMatching(/^[0-9a-f-]{36}$/),organization_id:'org-rail',raw_text:'다음주 화요일 교섭 예정',created_by:'user-me'}
   ]);
   expect(await page.evaluate(()=>window.__patches.length)).toBe(0);
 });
@@ -120,7 +123,7 @@ test('기록 입력 칸에서 저장 전에 날짜를 고르면 그 날짜로 �
   await page.locator('#wdInboxSave').click();
   await expect(page.locator('#wdInboxState')).toHaveText('저장했습니다.');
   const posts=await page.evaluate(()=>window.__updatePosts);
-  expect(posts.at(-1)).toEqual({organization_id:'org-rail',raw_text:'11월 10일 지부 간담회',created_by:'user-me',occurred_at:'2026-11-10T12:00:00+09:00'});
+  expect(posts.at(-1)).toEqual({id:expect.stringMatching(/^[0-9a-f-]{36}$/),organization_id:'org-rail',raw_text:'11월 10일 지부 간담회',created_by:'user-me',occurred_at:'2026-11-10T12:00:00+09:00'});
   await expect(chip).toHaveText(/^오늘/);
   // 기간: 끝나는 날이 앞서면 저장하지 않고 칸을 연다
   await chip.click();

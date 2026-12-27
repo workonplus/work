@@ -133,3 +133,16 @@ test('시간 기록 파일(scripts/ci/e2e-timings.json): 모양이 맞고 시험
   assert.ok(alive / entries.length > 0.9, `살아 있는 파일 ${alive}/${entries.length}`);
   assert.equal(timingWeights(data).known, true);
 });
+
+test('grep: 틀과 파일 경로를 한 번만 적어도 시험마다 하나씩 이은 것과 똑같이 고르고 더 짧다 · 인자 한도를 넘으면 계획에서 멈춘다', () => {
+  const spec = (file, ...names) => ({id: file + names.join(), file, titles: [file, ...names], tests: 1});
+  const all = [spec('a.spec.mjs', '묶음 (1)', '시험 a|b'), spec('a.spec.mjs', '시험 a'), spec('a.spec.mjs', '시험 a 더'), spec('b.spec.mjs', '시험 a'), spec('ba.spec.mjs', '시험 a')];
+  for (const some of [[0, 1], [1, 3], [2, 4], [0, 1, 2, 3, 4]]) {
+    const mine = some.map(i => all[i]), grep = grepFor(mine), re = new RegExp(grep.slice(1, -1)), old = new RegExp(mine.map(titlePattern).join('|'));
+    const pick = r => all.filter(s => r.test(' chromium ' + s.titles.join(' '))).map(s => s.id);
+    assert.deepEqual(pick(re), mine.map(s => s.id)); assert.deepEqual(pick(re), pick(old));
+  }
+  const many = Array.from({length: 900}, (_, i) => spec('a.spec.mjs', `가상 시험 ${i} ${'가'.repeat(20)}`));
+  assert.ok(grepFor(many).length < many.map(titlePattern).join('|').length - 900 * 15);
+  assert.throws(() => grepFor([spec('a.spec.mjs', '가'.repeat(50000))]), /인자 한도/);
+});

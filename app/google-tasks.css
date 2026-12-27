@@ -121,6 +121,10 @@ div.gt-main{cursor:default}
 #gtTaskBody .gt-row .gt-source{grid-column:2;justify-self:start;display:inline-flex;align-items:center;min-height:32px;margin-top:-6px;font-size:var(--kptu-text-meta);color:var(--kptu-primary-ink)}
 
 /* TASK-파일붙이기: attached file names under the task title (small, each opens the file in Drive), and the ⋯ → 파일 붙이기 dialog. */
+/* TASK-넣자마자보임: 저장하지 못한 새 할 일 줄의 '저장 안 됨 [다시 시도]'(제목 아래 한 줄). 넣은 줄로 옮길 때 폰의 아래 고정 줄(탭·전환 줄·입력칸)에 가리지 않게. */
+#gtTaskBody .gt-row .gt-new-fail{grid-column:2;justify-self:start;margin-top:-6px}
+#gtTaskBody .gt-row{scroll-margin:72px 0 8px}
+@media(max-width:760px){#gtTaskBody .gt-row{scroll-margin-bottom:calc(var(--kptu-mobile-tab-height,0px) + var(--kptu-switch-dock,0px) + var(--kptu-quick-dock,0px) + 8px)}}
 #gtTaskBody .gt-row .gt-files{grid-column:2;display:flex;max-width:100%;flex-wrap:wrap;gap:0 var(--kptu-space-3);min-width:0;margin-top:-6px}
 .gt-files .gt-file,.gt-files-list .gt-file{display:block;min-width:0;line-height:32px;min-height:32px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--kptu-text-meta);color:var(--kptu-primary-ink)}
 .gt-files-task{margin:0 0 var(--kptu-space-2);font-weight:700;overflow-wrap:anywhere}

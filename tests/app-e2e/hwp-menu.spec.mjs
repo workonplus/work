@@ -161,7 +161,7 @@ test('leaving with unsaved edits asks first; a downloaded file leaves without as
 
   const [file]=await Promise.all([page.waitForEvent('download'),hwpPress(page,'hwpLabSave')]);
   expect(file.suggestedFilename()).toBe('sample-수정.hwp');
-  await expect(status(page)).toHaveText(/sample-수정\.hwp\(\d+KB\)을 내려받았습니다/);
+  await expect(status(page)).toHaveText(/sample-수정\.hwp\(\d+KB\)을 다운로드했습니다/);
   await page.locator('#hwpLabClose').click();
   // S71-61: 들어온 곳이 노트 화면이므로 [✕](= 뒤로가기)는 노트 화면으로 돌아간다(예전 메뉴 입구 때는 홈).
   await expectNoteScreen(page);

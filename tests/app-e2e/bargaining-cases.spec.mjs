@@ -21,7 +21,8 @@ async function fixture(page,{width,features=['bargaining'],failPatch=false,holdE
  await page.setViewportSize({width,height:900});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  const f=await openHome(page,{features});
- const db={cases:seedCases(),posts:[],patches:[],deletes:[],reads:0,seq:0};
+ const withStamp=rows=>rows.map(c=>({...c,updated_at:stamp,app_bargaining_mandates:c.app_bargaining_mandates.map(m=>({...m,updated_at:stamp})),app_bargaining_ratifications:c.app_bargaining_ratifications.map(r=>({...r,updated_at:stamp}))})); // 서버 줄에는 늘 고친 시각이 있다
+ const db={cases:withStamp(seedCases()),posts:[],patches:[],deletes:[],reads:0,seq:0};
  db.expiryGate=new Promise(r=>{db.releaseExpiry=r}); // holdExpiry: 만료 읽기(조직 관리 목록용)를 일부러 늦춘다
  const json=(route,data,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});
  await page.route(SB+'/rest/v1/app_suborganizations?**',route=>{const q=new URL(route.request().url()).searchParams,id=q.get('id');return json(route,id?orgs.filter(o=>'eq.'+o.id===id):orgs)});
@@ -31,14 +32,14 @@ async function fixture(page,{width,features=['bargaining'],failPatch=false,holdE
  await page.route(/\/rest\/v1\/app_bargaining_cases(\?|$)/,async route=>{
   const req=route.request(),url=new URL(req.url());
   if(req.method()==='GET'){db.reads++;const org=(url.searchParams.get('organization_id')||'').slice(3);if(!org){db.expiryReads=(db.expiryReads||0)+1;if(holdExpiry)await db.expiryGate}return json(route,db.cases.filter(c=>(!org||c.organization_id===org)&&!c.deleted_at))}
-  if(req.method()==='POST'){const b=req.postDataJSON();db.posts.push({table:'cases',...b});const row={id:'cn'+(++db.seq),folder_id:null,deleted_at:null,created_at:'2026-10-06T00:00:0'+db.seq+'Z',counterpart:null,app_bargaining_mandates:[],app_bargaining_ratifications:[],...b};db.cases.push(row);return json(route,[row],201)}
-  if(req.method()==='PATCH'){const b=req.postDataJSON();db.patches.push({table:'cases',id:idOf(url),...b});if(failPatch)return json(route,{message:'가짜 실패'},500);Object.assign(db.cases.find(c=>c.id===idOf(url))||{},b);return json(route,[])}
+  if(req.method()==='POST'){const b=req.postDataJSON();db.posts.push({table:'cases',...b});const row={id:'cn'+(++db.seq),folder_id:null,deleted_at:null,created_at:'2026-10-06T00:00:0'+db.seq+'Z',updated_at:stamp,counterpart:null,app_bargaining_mandates:[],app_bargaining_ratifications:[],...b};db.cases.push(row);return json(route,[row],201)}
+  if(req.method()==='PATCH'){const b=req.postDataJSON();db.patches.push({table:'cases',id:idOf(url),...b});if(failPatch)return json(route,{message:'가짜 실패'},500);const hit=db.cases.filter(c=>c.id===idOf(url));hit.forEach(c=>Object.assign(c,b));return json(route,hit)}
   return route.continue();
  });
  const child=(table,key)=>page.route(new RegExp(`/rest/v1/${table}(\\?|$)`),async route=>{
   const req=route.request(),url=new URL(req.url());
-  if(req.method()==='POST'){const b=req.postDataJSON();db.posts.push({table:key,...b});const row={id:key[0]+'n'+(++db.seq),created_at:'2026-10-06T00:00:0'+db.seq+'Z',...b};db.cases.find(c=>c.id===b.case_id)?.[table].push(row);return json(route,[row],201)}
-  if(req.method()==='PATCH'){const b=req.postDataJSON();db.patches.push({table:key,id:idOf(url),...b});for(const c of db.cases){const r=c[table].find(x=>x.id===idOf(url));if(r)Object.assign(r,b)}return json(route,[])}
+  if(req.method()==='POST'){const b=req.postDataJSON();db.posts.push({table:key,...b});const row={id:key[0]+'n'+(++db.seq),created_at:'2026-10-06T00:00:0'+db.seq+'Z',updated_at:stamp,...b};db.cases.find(c=>c.id===b.case_id)?.[table].push(row);return json(route,[row],201)}
+  if(req.method()==='PATCH'){const b=req.postDataJSON();db.patches.push({table:key,id:idOf(url),...b});const hit=db.cases.flatMap(c=>c[table]).filter(x=>x.id===idOf(url));hit.forEach(r=>Object.assign(r,b));return json(route,hit)}
   if(req.method()==='DELETE'){db.deletes.push({table:key,id:idOf(url)});for(const c of db.cases)c[table]=c[table].filter(x=>x.id!==idOf(url));return json(route,[])}
   return route.continue();
  });

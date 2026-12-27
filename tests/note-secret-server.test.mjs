@@ -38,13 +38,17 @@ test('aiNoteRow: 제목·본문·AI 제목만 가린 복사본, 원래 행과 �
   assert.equal(server.aiNoteRow(null), null);
 });
 
+const ACCOUNT_AI_OFF = ['ai-assist/handler.ts', 'meeting-transcribe/index.ts', '_shared/news-days.ts'];
 test('옛 통째 제외 함수는 없다: noteAiOff·noteRowAiBlocked·ai_off를 서버 어디서도 읽지 않는다', () => {
   for (const name of ['noteAiOff', 'noteAiOffMark', 'noteRowAiBlocked', 'noteLooksSecret', 'NOTE_GUARD_FIELDS']) assert.equal(server[name], undefined, name);
   const dir = new URL('../supabase/functions/', import.meta.url);
   const walk = d => readdirSync(d, {withFileTypes: true}).flatMap(e => e.isDirectory() ? walk(new URL(`${e.name}/`, d)) : e.name.endsWith('.ts') ? [new URL(e.name, d)] : []);
   for (const f of walk(dir)) {
     const src = readFileSync(f, 'utf8').split('\n').filter(l => !l.trim().startsWith('//')).join('\n');
-    assert.ok(!/\bai_off\b|noteAiOff|noteRowAiBlocked/.test(src), f.pathname.split('/functions/')[1]);
+    const name = f.pathname.split('/functions/')[1];
+    assert.ok(!/noteAiOff|noteRowAiBlocked/.test(src), name);
+    // 이슈 5071: 계정 단위 'AI 끔'(DB 한도 답의 ai_off 칸·거절 코드)을 읽는 세 파일만 그 낱말을 쓴다 — 노트별 제외 표시가 아니다. 이 목록 밖에 생기면 깨진다.
+    assert.ok(ACCOUNT_AI_OFF.includes(name) || !/\bai_off\b/.test(src), name);
   }
 });
 

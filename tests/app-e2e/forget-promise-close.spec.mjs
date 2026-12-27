@@ -109,7 +109,7 @@ test('6번째 줄이 빈자리를 채운다(5줄 + 그 밖 n건 그대로)',asyn
   await expect(undo(page)).toContainText('기다리지 않기로 했어요.');
   await expect(rows(page)).toHaveCount(5);
   await expect(rows(page).last().locator('.nbx-body')).toHaveText('가상 약속 6');
-  await expect(rows(page).last().locator('button')).toHaveText(['지킴','됐어']);
+  await expect(rows(page).last().locator('.nbx-acts button')).toHaveText(['지킴','됐어']);
 });
 
 test('마지막 한 줄을 [됐어]하면 묶음이 사라지고, 되돌리면 다시 생긴다',async({page})=>{

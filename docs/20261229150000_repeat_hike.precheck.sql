@@ -1,0 +1,11 @@
+-- SELECT only. Run before dry-run/apply. pg_catalog·migration 기록만 읽는다(행 값 없음).
+-- 적용 전 기대: 모두 예. recent migrations는 기록만.
+-- expect: recent migrations = 기록
+select 'new migration absent' as item,case when not exists(select 1 from supabase_migrations.schema_migrations where version='20261229150000') then '예' else '아니오' end as value
+union all select 'steps and bot life migrations recorded' as item,case when (select count(*) from supabase_migrations.schema_migrations where (version,name) in (('20261221090000','repeat_steps'),('20261226040000','tg_bot_life')))=2 then '예' else '아니오' end as value
+union all select 'data check function is the repeat_steps version' as item,case when (select count(*) from pg_proc where oid=to_regprocedure('private.app_repeat_data_ok(text,jsonb)') and not prosecdef and provolatile='i' and proconfig=array['search_path=""'] and md5(prosrc)='646b0c3531000bafc5e856e32a830732')=1 then '예' else '아니오' end as value
+union all select 'bot habit set function is the tg_bot_life version' as item,case when (select count(*) from pg_proc where oid=to_regprocedure('private.app_mcp_w_tgb_habit_set(jsonb)') and not prosecdef and provolatile='v' and proconfig=array['search_path=""'] and md5(prosrc)='183da563b986e8cf5cc6db00c650d71c')=1 then '예' else '아니오' end as value
+union all select 'two functions run for authenticated only' as item,case when (select count(*) from pg_proc where oid in (to_regprocedure('private.app_repeat_data_ok(text,jsonb)'),to_regprocedure('private.app_mcp_w_tgb_habit_set(jsonb)'))
+  and has_function_privilege('authenticated',oid,'execute') and not has_function_privilege('anon',oid,'execute') and not has_function_privilege('service_role',oid,'execute'))=2 then '예' else '아니오' end as value
+union all select 'entries RLS on, anon nothing' as item,case when (select relrowsecurity from pg_class where oid=to_regclass('public.app_repeat_entries')) and not has_table_privilege('anon',to_regclass('public.app_repeat_entries'),'select,insert,update,delete') then '예' else '아니오' end as value
+union all select 'recent migrations',(select string_agg(version||':'||name,' / ' order by version desc) from (select version,name from supabase_migrations.schema_migrations order by version desc limit 3) r);

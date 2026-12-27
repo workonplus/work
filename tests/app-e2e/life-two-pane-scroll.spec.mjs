@@ -31,7 +31,7 @@ test.describe('PC 두 칸: 목록·상세 따로 스크롤', () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     const clothes = Array.from({ length: 60 }, (_, i) => note(U(400 + i), `가상 옷 ${i + 1}`, U(2)));
     const srv = wardrobeServer(page, { folders: closet(), notes: clothes });
-    await openHome(page, { menuLayout: null, query: '?view=wardrobe', beforeLoad: srv.install });
+    await openHome(page, { menuLayout: null, query: '?view=wardrobe&cloth=all', beforeLoad: srv.install });
     const v = page.locator('#wardrobeView');
     await expect(v.locator('[data-lw-card]').first()).toBeVisible();
     await v.locator(`[data-lw-open="${U(400)}"]`).click();

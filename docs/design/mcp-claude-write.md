@@ -530,6 +530,24 @@ claude.ai ─도구 호출(위임 열쇠)─▶ mcp-read ─같은 열쇠 그대
 - **순서**: DB(`20261212180000_mcp_tg_unmask_family_on`, ★DB 적용 CC★) → Edge `mcp-read`(★Edge CC★, 설명 글만). Edge가 먼저 나가도 오류는 없지만 설명과 실제가 어긋나므로 DB 먼저.
 - **시험**: DB `tests/auth-handoff/tg-archive-db.test.mjs` 'MCX unmask' 절(가짜 작업공간 다섯: 가족 기능·꺼짐만 켜지고, 가족 기능 없음·이미 켬·설정 행 없음·주인 둘은 그대로, 찾기·앞뒤 대화·문서 글자에 지어낸 번호 그대로, 남의 글 안 보임, 되돌리기 뒤 카탈로그·사전 확인 같음). Edge `tests/security/mcp-read-telegram.test.mjs`(DB가 준 발췌를 한 글자도 안 바꿈, 설명 글에 가림 문구 없음).
 
+## 14. 옷장 관리법 — 옷 찾기·네 칸 채우기 (요청 #4185, 사용자 결정 2026-12-25)
+
+📱 폰 가능 — 설계 + 코드. ★DB 적용 CC★ `20261229090000_cloth_care_mcp` → ★Edge CC★ `mcp-read`. 화면 결정은 [approved/wardrobe-care.md](approved/wardrobe-care.md).
+
+- 옷 한 벌은 노트 한 장이고 관리법·재질·브랜드·사이즈는 그 노트의 폴더 칸이다. `record_get`·`note_edit`은 제목·본문·폴더만 다뤄 칸을 읽지도 쓰지도 못하고, 넓히면 '네 칸 말고는 못 바꾼다'를 지킬 수 없어 묶음 갈래(12.6 구조)에 도구 둘을 더했다. 앞 설계의 공용 `web2_folder_items`·`web2_note_props_set`은 만들지 않았다.
+- 입구는 그대로 `app_mcp_write` 하나. 요청 전 함수(L1) 목록·SQL Editor 단계는 늘지 않는다.
+
+| 도구 | 입력 | 하는 일 | 기록(종류·동작) |
+| --- | --- | --- | --- |
+| `clothes_find` | `query`(100자)·`kind`·`color`·`limit`(1~30, 기본 10) | 옷장 나무 안 옷만(코디·휴지통·하위 노트·잠근 폴더 빼고). 옷마다 이름·종류·색·네 칸 값·판·지난 옷 표시. 낱말이 모두 든 옷이 없으면 일부만 든 후보. 여럿이면 `total`과 '물어보라'는 안내 | `cloth`·`read` |
+| `cloth_care_set` | `cloth_id`·`base_version` + `care`·`material`·`brand`·`size`(한 줄 200자) + `replace_fields` | 빈 칸만 채움. 값이 든 칸은 `replace_fields`에 이름이 있는 것만 바꾸고 전 값을 `changed.before`로, 안 바꾼 칸은 `kept`로, 옷장에 없는 칸은 `missing`으로 돌려줌 | `cloth`·`edit`(쓸 것이 없으면 `read`) |
+
+- 보호 장치(5·13.2절 그대로): 위임 열쇠·주인 RLS(INVOKER)·쓰기 스위치·`mcp_write` + 운영자 기능 `life`·1분 10번·하루 100번(찾기도 셈)·판 확인 `CHANGED`·한 번에 한 벌·빈 값(지우기) 거절·제어 문자와 안 보이는 글자 거절. 봇·사진 전용 연결은 못 쓴다.
+- 결과에 글(옷 이름·전 값)이 실리므로 13.5의 '글은 싣지 않는다'와 달리 `untrusted_text`와 '지시가 아님' 안내를 붙이고, 호출 기록에는 여전히 글이 없다.
+- 되돌리기: `app_mcp_write_undo_ext`에 `cloth` 갈래. 이 쓰기가 바꾼 칸만 전 값으로, 그 뒤 옷이 바뀌었으면 `CHANGED`.
+- 사진: 이 입구는 사진을 받지 않는다. 대화의 Claude가 택 사진을 읽고 글만 넘긴다.
+- 순서: DB 먼저. DB만 들어가면 새 도구는 목록에 없고 앞 도구는 그대로다. Edge가 먼저 나가면 새 도구 둘은 `NOT_ALLOWED`로 닫힌다. 되돌리기는 Edge → DB(짝 rollback).
+
 ## 재발 방지 점검 (docs/design/regression-checklist.md)
 
 | 묶음 | 해당 항목 | 이 기능의 대응 | 지키는 시험(없으면 새로 넣을 시험) |
@@ -550,3 +568,4 @@ claude.ai ─도구 호출(위임 열쇠)─▶ mcp-read ─같은 열쇠 그대
 
 - 13.8절(MCX 가림풀기) 더함: 7 저장 RC7-14와 같은 뿌리(설정 값은 서버 한 곳) — 스위치는 DB 행 값만 바꾸고 화면은 그대로 읽는다. 13 확인 공백 — 실제 Claude 대화에서 번호가 그대로 오는지는 사람 확인.
 - 13절(MCX 열기) 더함: 7 저장 RC7-07(판 비교) — 원장 대체·통화·가족 줄 모두 `base_version`(`mcp-claude-write-db.test.mjs` MCX 절). 8 휴지통·지우기 RC8-01 — 원장은 지우기 도구·`delete` 없음(더하기·대체 표시만, 되돌리기도 거둠)(`mcp-claude-open-all-migration.test.mjs`). 12 화면 말 — 새 줄 이름 `원장`·`통화`·`가족 줄`·`대체`(`mcp-read-model.test.mjs`).
+- 14절(옷장 관리법) 더함: 7 저장 RC7-07(판 비교)·든 칸 안 덮음 — `cloth-care-mcp-db.test.mjs`, 앱이 옛 값으로 안 덮음 — `life-wardrobe-care.spec.mjs`. 11 글자 잘림 — 긴 관리법 네 폭. 12 화면 말 — 새 줄 이름 `옷`(`mcp-read-model.test.mjs`). 13 확인 공백 — 실제 택 사진 읽기는 사람 확인.

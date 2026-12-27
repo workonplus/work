@@ -19,15 +19,17 @@ async function readDocument(id) {
   return Array.isArray(rows) && rows[0]?.id === id ? rows[0] : null;
 }
 
-// doc = 이미 읽은 자료 줄(자료실 목록), 없으면 읽는다. trigger = 누른 단추(닫으면 초점이 돌아감). 열었으면 true.
-export async function openDocumentMemo(id, {doc = null, trigger = null} = {}) {
+// doc = 이미 읽은 자료 줄(자료실 목록), 없으면 읽는다. trigger = 누른 단추(닫으면 초점이 돌아감). history = PC에서도 뒤로 한 번 = 닫기(연결 줄에서 열 때). 열었으면 true.
+export async function openDocumentMemo(id, {doc = null, trigger = null, history = false} = {}) {
   let d = doc?.id === id ? doc : null;
   if (!d) { try { d = await readDocument(id); } catch { d = null; } }
   if (!d) return false;
   const title = documentTitle(d), meta = ['업무 자료', d.category || '', dayOf(d.document_date || d.created_at)].filter(Boolean).join(' · ');
+  const tie = {type: 'document', ref: d.id, title}; // LINK(요청 4325): 메모 위 '연결' 줄
   return openRecordSheet({
+    tie, memoLine: true, // 9-2: 머리 아래 최근 메모 한 줄
     row: {raw_text: String(d.description || ''), occurred_at: null},
-    title, meta, trigger,
+    title, meta, trigger, history,
     memo: {type: 'document', id: d.id, title},
     fullLabel: '파일 열기',
     onOpenFull: () => void pressFile(fileOf(d), {api: (...a) => rt().api(...a), onError: m => notify(m, {error: true}),

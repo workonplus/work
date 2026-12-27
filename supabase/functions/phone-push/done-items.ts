@@ -44,10 +44,12 @@ const PLACE: Record<string, string> = {
   signup: "?view=signups", // 운영자 전용 '가입자' 목록(OPS-새가입알림 ③)
   evening: "?view=news", // 저녁 Now 한 줄(OUTSIDE-바깥성명 ⑥) → News 화면
 };
-export function openPath(kind: string, refKey: string) {
+// taskId: 할 일 하나짜리 기한 알림이 그 할 일 창까지 열 때만(할 일 화면이 처음 열 때 주소의 task=를 읽는다). 최근 알림 목록은 id를 남기지 않아 할 일 화면으로 간다.
+export function openPath(kind: string, refKey: string, taskId: string | null = null) {
   const place = PLACE[kind] ?? "";
   const notice = `notice=${kind}.${encodeURIComponent(refKey)}`;
-  return `${APP}${place ? `${place}&${notice}` : `?${notice}`}`;
+  const task = kind === "task_due" && taskId ? `&task=${taskId}` : "";
+  return `${APP}${place ? `${place}${task}&${notice}` : `?${notice}`}`;
 }
 
 type Read = (path: string) => Promise<Record<string, unknown>[]>;

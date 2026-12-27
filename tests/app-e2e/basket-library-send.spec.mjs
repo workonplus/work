@@ -27,13 +27,13 @@ const press=async(page,locator,width)=>{await expect(locator).toBeVisible();if(w
 for(const width of [390,1280])test(`sending an attachment registers it once and shows the library state ${width}`,async({page},info)=>{
  const f=await fixture(page,width,(route,body)=>route.fulfill({json:{ok:true,result:body.drive_file_id==='drive-a'?'created':'exists',document:{id:'doc-'+body.drive_file_id,title:'x'}}}));
  const a=f.box('drive-a'),b=f.box('drive-b');
- await expect(a.getByRole('button')).toHaveText(['내려받기','업무 자료로 보내기']);await expect(b.getByRole('button')).toHaveText(['내려받기','업무 자료로 보내기']);
+ await expect(a.getByRole('button')).toHaveText(['다운로드','업무 자료로 보내기']);await expect(b.getByRole('button')).toHaveText(['다운로드','업무 자료로 보내기']);
  await expect(f.send('drive-a')).toHaveText('업무 자료로 보내기');await expect(f.send('drive-b')).toHaveText('업무 자료로 보내기');
  await press(page,f.send('drive-a'),width);
  // UI-바구니상세개편: the result is a short notice; the file's size line says it is in the library, and the small
  // [자료실로 보내기] link becomes [자료실에서 보기] (no button to press again).
  await expect(page.locator('#toast')).toHaveText('업무 자료로 보냈어요. 잊지 말기와 같은 Drive 원본을 씁니다.');await expect(f.result('drive-a')).toHaveCount(0);
- await expect(f.meta('drive-a')).toHaveText('2.0 KB · 업무 자료에 있음 ✓');await expect(a.getByRole('button')).toHaveText(['내려받기']);
+ await expect(f.meta('drive-a')).toHaveText('2.0 KB · 업무 자료에 있음 ✓');await expect(a.getByRole('button')).toHaveText(['다운로드']);
  await expect(a.getByRole('link',{name:'회의 사진.jpg 업무 자료에서 보기'})).toHaveAttribute('data-basket-library-open','doc-drive-a');
  expect(f.sends).toEqual([{action:'register-basket-attachment',note_id:n,drive_file_id:'drive-a'}]);
  await expect.poll(()=>f.changed.length).toBe(1);
@@ -87,7 +87,7 @@ test(`an unknown result (${name}) is reported and never sent again`,async({page}
  await expect(f.meta('drive-a')).toHaveText('2.0 KB · 업무 자료에서 확인해 주세요');
  const card=await page.locator('[data-basket-file-card="drive-a"] .basket-file-body').boundingBox(),line=await f.result('drive-a').boundingBox();
  expect(line.y).toBeGreaterThanOrEqual(card.y+card.height-1);
- await expect(a.getByRole('button')).toHaveText(['내려받기']);await expect(a.getByRole('link')).toHaveText(['Drive에서 열기']);
+ await expect(a.getByRole('button')).toHaveText(['다운로드']);await expect(a.getByRole('link')).toHaveText(['Drive에서 열기']);
  await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>setTimeout(r,50))));
  expect(f.sends).toHaveLength(1);expect(f.changed).toEqual([]);
  // The other attachment is independent.

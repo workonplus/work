@@ -79,6 +79,7 @@ function harness({ owner = true, connected = true, root = 'rootApp1', extraFolde
     ownerWorkspace: async uid => (owner && uid === OWNER ? WS : null),
     driveToken: async ws => { calls.driveFor.push(ws); if (!connected) throw Object.assign(new Error('x'), { code: 'drive_not_connected' }); return 'drive-token-for-' + ws; },
     appRootId: async ws => (ws === WS ? root : null),
+    fullApp: async ws => ws === WS, // 이슈 #5071: 이 시험의 작업공간은 전체 기능(full_app). 줄인 작업공간의 거절은 slim-gate-actions.test.mjs
     fetch, log: c => calls.logs.push(c),
   });
   const req = (method, query, { body, token = USER_TOKEN } = {}) => handler(new Request(`${FN}?${query}`, {
@@ -195,7 +196,11 @@ test('model: names, base64 limits, bucket parsing', () => {
 
 test('source boundaries: no DB writes, no new Google scope, no secrets, registered as a new verify_jwt=true function', () => {
   const src = ['handler.ts', 'index.ts', 'model.mjs'].map(f => readFileSync(new URL(`../../supabase/functions/photo-looks-drive/${f}`, import.meta.url), 'utf8')).join('\n');
-  const code = src.replace(/\/\/.*$/gm, '');
+  const all = src.replace(/\/\/.*$/gm, '');
+  // 이슈 #5071: DB 함수 호출은 읽기 전용 판정 하나(app_workspace_is_full)뿐이다. 그 한 줄만 빼고 본다.
+  const FULL_READ = 'admin.rpc("app_workspace_is_full", { p_workspace: workspaceId })';
+  assert.equal(all.split(FULL_READ).length - 1, 1);
+  const code = all.replace(FULL_READ, '');
   assert.doesNotMatch(code, /\.(insert|update|upsert|delete|rpc)\(|\/rest\/v1\//);
   assert.doesNotMatch(code, /scope|client_secret|Deno\.env\.get\("(?!SUPABASE_URL|SUPABASE_SERVICE_ROLE_KEY|SUPABASE_ANON_KEY)/);
   assert.doesNotMatch(code, /drive\.appdata|appDataFolder/);

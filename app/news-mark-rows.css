@@ -19,6 +19,7 @@
 /* 노트 밑줄의 원문 글이 바뀜(S62-17): 작은 표시만 — 밑줄은 그대로 남는다. */
 #appView :is(#outsideView, #basketView, #readingView) .nh-meta .nh-gone{ color:var(--kptu-warning); }
 #appView :is(#basketView, #readingView) .nh-meta .nh-src{ font-weight:600; }
+#appView :is(#basketView, #readingView) .nh-meta .nh-ties{ font-weight:600; }
 /* HLS1: 요약·시사점 칸에 칠한 줄의 칸 이름(메타 줄 끝). */
 #appView :is(#outsideView, #basketView, #readingView) .nh-meta .nh-part{ font-weight:600; color:var(--kptu-ink); }
 #appView :is(#outsideView, #basketView, #readingView) .nh-more{ flex:0 0 auto; }

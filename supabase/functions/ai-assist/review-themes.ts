@@ -68,12 +68,11 @@ export function lineFacts(c: CheckContext): Fact[] {
         const t = [...oneLine(part)].slice(0, THEME_LIMITS.rewriteLine).join("");
         if (!t || chars(t) > left) continue;
         left -= chars(t);
-        out.push({ day, text: t, who: m[1] === "하루 기록" ? "me" : "other", kind: "work", big: 1, plan: false });
+        out.push({ day, text: t, who: m[1] === "하루 기록" ? "me" : "other", kind: "work", big: 1 });
       }
     }
   }
-  const told = c.lanes.told.map((t) => ({ day: t.day, text: t.text, who: "other" as const, kind: "work" as const, big: t.big ? 3 : 2, plan: t.plan }));
-  return [...out, ...told].map((f, i) => ({ id: i + 1, ...f }));
+  return out.map((f, i) => ({ id: i + 1, ...f }));
 }
 export function rewriteMaterial(facts: Fact[], c: CheckContext, photos: ReviewPhoto[], r: ReviewRewrite): string {
   const now = r.text.map((t, i) => `(${i + 1}) ${materialText(maskSecret(t), 1200)}`);
@@ -145,12 +144,12 @@ export function parseWebzineReport(raw: string, c: CheckContext & { facts: Fact[
     if (!themes.length) {
       // 검사에서 기사가 다 빠지면 주마다 사실 문장을 그대로 담은 덩어리를 만든다.
       for (const w of c.material.weeks) {
-        const got = c.facts.filter((f) => !f.plan && f.day >= w.from && f.day <= w.to && (f.big >= 2 || f.kind === "life")).slice(0, L.paragraphs);
+        const got = c.facts.filter((f) => f.day >= w.from && f.day <= w.to && (f.big >= 2 || f.kind === "life")).slice(0, L.paragraphs);
         if (got.length && themes.length < max) themes.push({ id: newId(ids), title: "", body: got.map((f) => ({ t: "text", text: f.text })), days: got.map((f) => f.day) });
       }
     } else {
       // 큰 일(★★★)이 빠졌으면 날짜가 가장 가까운 기사에 사실 문장을 그대로 더한다.
-      for (const f of c.facts.filter((x) => !x.plan && x.big === 3 && !told.has(x.id))) {
+      for (const f of c.facts.filter((x) => x.big === 3 && !told.has(x.id))) {
         const near = themes.filter((t) => t.body.filter((b) => b.t === "text").length < L.paragraphs)
           .sort((a, b) => Math.min(...a.days.map((x) => gap(x, f.day))) - Math.min(...b.days.map((x) => gap(x, f.day))))[0];
         if (near && !near.body.some((b) => b.t === "text" && flat(b.text).includes(flat(f.text)))) near.body.push({ t: "text", text: f.text });

@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { start, openFiles } from './helpers/files-server.mjs';
+import { laidOutBox } from './helpers/laid-out.mjs';
 // FILES-전송취소(2026-11-29 사용자 요청 "멈춘거 그냥 취소하는 방법이 필요"): 전송 목록 멈춘·실패한 줄 [취소](확인 한 번, 되돌리기 없음),
 // 머리 '멈춘 것 모두 취소'(멈춘·실패 줄만, 보내는 중 줄은 그대로), 다 취소하면 아래 전송 줄도 사라진다. 서버는 흉내(이름은 모두 가짜).
 // FILES-기기멈춤줄없앰(2026-11-30 사용자 결정 "파일을 다시 선택하는 방식이면은 의미가 없다"): 다시 연 화면에서 멈춘 기기 줄은 목록·아래 전송 줄에 없다 —
@@ -57,7 +58,7 @@ for (const width of [412, 1280]) {
     await expect(line(2).locator('[data-fx-job-cancel]')).toHaveAttribute('aria-label', "'가짜 파일 2.pdf' 전송 취소");
     await expect(jobs.locator('.fx-jobs-h button')).toHaveText(['모두 멈춤', '멈춘 것 모두 취소', '✕']);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    const box = await line(2).boundingBox(), btn = await line(2).locator('[data-fx-job-cancel]').boundingBox();
+    const box = await laidOutBox(line(2)), btn = await laidOutBox(line(2).locator('[data-fx-job-cancel]'));
     expect(btn.x + btn.width).toBeLessThanOrEqual(box.x + box.width + 1);
     expect(btn.y).toBeGreaterThanOrEqual(box.y - 1);
     // 한 줄 [취소]: 확인 한 번(되돌리기 없음). [닫기]면 아무 일 없음.

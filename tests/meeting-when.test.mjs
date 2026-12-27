@@ -62,3 +62,13 @@ for(const tz of ['Europe/Rome','Asia/Seoul','UTC'])test(`보여 줄 회의 시�
     assert.equal(formatMeetingWhen({meeting_at:null}),'');
   }finally{if(previous===undefined)delete process.env.TZ;else process.env.TZ=previous}
 });
+
+// 나가는 데이터 09: 목록 줄은 전문 대신 앞부분(transcript_head)을 달고 온다. 전문이 있으면 전문이 먼저다(빈 전문도 전문).
+test('meetingWhen은 전문이 없을 때만 앞부분에서 시각을 읽는다', () => {
+  const at = '2026-10-19T00:00:00+09:00';
+  assert.equal(meetingWhen({meeting_at: at, transcript_head: '일시: 2026. 10. 19. 14:00'}).time, '14:00');
+  assert.equal(meetingWhen({meeting_at: at, transcript_text: '일시: 2026. 10. 19. 16:00', transcript_head: '일시: 2026. 10. 19. 14:00'}).time, '16:00');
+  assert.equal(meetingWhen({meeting_at: at, transcript_text: '', transcript_head: '일시: 2026. 10. 19. 14:00'}).time, '');
+  assert.equal(meetingWhen({meeting_at: at, transcript_text: null, transcript_head: '일시: 2026. 10. 19. 14:00'}).time, '14:00');
+  assert.equal(meetingWhen({meeting_at: '2026-10-19T10:30:00+09:00', transcript_head: '일시: 2026. 10. 19. 14:00'}).time, '10:30');
+});

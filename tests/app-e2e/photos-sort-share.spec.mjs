@@ -143,7 +143,8 @@ for (const width of [1440, 884, 412]) {
   });
 }
 
-test('PC 공유: 넓은 화면 [공유] → Web2 메뉴 4줄(하루 기록에 넣기 포함, 업데이트로 보내기 없음), 사진 복사는 image/png 클립보드, 동영상은 복사·보내기 없음 1440', async ({ page }) => {
+// 2026-12-25 사용자 결정: 데스크톱 브라우저의 사진 메뉴에는 [다른 앱으로 공유…]가 없다(윈도우 공유 창이 빈 채 멈춤). 동영상은 [다운로드] 한 줄.
+test('PC 공유: 넓은 화면 [공유] → Web2 메뉴(다른 앱으로 공유 없음), 사진 복사는 image/png 클립보드, 동영상은 다운로드만 1440', async ({ page }) => {
   const f = await fixture(page, 1440);
   await openPhotos(page, 1440);
   await expect.poll(() => order(page)).toEqual(EXPECT.taken_desc);
@@ -154,28 +155,46 @@ test('PC 공유: 넓은 화면 [공유] → Web2 메뉴 4줄(하루 기록에 �
   const shareMenu = page.locator('#shareMenu');
   await viewer.locator('[data-diary-share]').click();
   await expect(shareMenu).toBeVisible();
-  await expect(shareMenu.locator('button')).toHaveText(['사진 복사', '하루 기록으로', '식물에 넣기', '내려받기', '다른 앱으로 공유…']);
+  await expect(shareMenu.locator('button')).toHaveText(['사진 복사', '하루 기록으로', '식물에 넣기', '다운로드']);
   expect(await page.evaluate(() => window.__shared)).toBe(0);
   await shareMenu.getByRole('button', { name: '사진 복사' }).click();
   await expect.poll(() => page.evaluate(() => window.__clip)).toEqual([{ types: ['image/png'], type: 'image/png', size: PNG.length }]);
   await expect(viewer.locator('[data-diary-viewer-note-text]')).toHaveText('복사했어요');
   await expect(viewer).toBeVisible();
-  // [다른 앱으로 공유…] = 지금의 기기 공유 창.
-  await viewer.locator('[data-diary-share]').click();
-  await shareMenu.getByRole('button', { name: '다른 앱으로 공유…' }).click();
-  await expect.poll(() => page.evaluate(() => window.__shared)).toBe(1);
   // 잊지 말기로 올리는 일(basket-files)은 없다.
   expect(f.uploads).toEqual([]);
   // 동영상: [사진 복사]·[일기에 넣기] 없음.
   await viewer.locator('[data-diary-viewer-strip]').focus();
   for (let k = 2; k <= 5; k++) { await page.keyboard.press('ArrowRight'); await expect(viewer.locator('[data-diary-viewer-count]')).toHaveText(`${k} / 7`); }
   await viewer.locator('[data-diary-share]').click();
-  await expect(shareMenu.locator('button')).toHaveText(['내려받기', '다른 앱으로 공유…']);
+  await expect(shareMenu.locator('button')).toHaveText(['다운로드']);
+  expect(await page.evaluate(() => window.__shared)).toBe(0);
   await page.keyboard.press('Escape');
   await expect(shareMenu).toBeHidden();
   await expect(viewer).toBeVisible();
 });
 
+test('PC 좁은 창(412, 마우스)도 기기 공유 창을 열지 않고 작은 메뉴', async ({ page }) => {
+  await fixture(page, 412);
+  await openPhotos(page, 412);
+  await expect.poll(() => order(page)).toEqual(EXPECT.taken_desc);
+  await root(page).locator('[data-photos-id="A3"]').click();
+  await root(page).locator('[data-diary-viewer] [data-diary-share]').click();
+  await expect(page.locator('#shareMenu button')).toHaveText(['사진 복사', '하루 기록으로', '식물에 넣기', '다운로드']);
+  expect(await page.evaluate(() => window.__shared)).toBe(0);
+});
+
+test.describe('터치 기기(폰·펼친 폴드 안드로이드 브라우저)', () => {
+test.use({ hasTouch: true, isMobile: true, userAgent: 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/141.0 Mobile Safari/537.36' });
+test('펼친 폴드 884: [공유] 메뉴에 [다른 앱으로 공유…]가 그대로 있고 기기 공유 창을 연다', async ({ page }) => {
+  await fixture(page, 884);
+  await openPhotos(page, 884);
+  await expect.poll(() => order(page)).toEqual(EXPECT.taken_desc);
+  await root(page).locator('[data-photos-id="A3"]').click();
+  await root(page).locator('[data-diary-viewer] [data-diary-share]').click();
+  await page.locator('#shareMenu').getByRole('button', { name: '다른 앱으로 공유…' }).click();
+  await expect.poll(() => page.evaluate(() => window.__shared)).toBe(1);
+});
 test('폰 공유: 좁은 화면(412)도 [공유 ▾] 작은 메뉴 → [다른 앱으로 공유…]가 기기 공유 창', async ({ page }) => {
   await fixture(page, 412);
   await openPhotos(page, 412);
@@ -188,6 +207,7 @@ test('폰 공유: 좁은 화면(412)도 [공유 ▾] 작은 메뉴 → [다른 �
   await expect.poll(() => page.evaluate(() => window.__shared)).toBe(1);
   await expect(page.locator('#shareMenu')).toBeHidden();
   expect(await page.evaluate(() => window.__clip.length)).toBe(0);
+});
 });
 
 // S49-9 PHOTO-보낸뒤선택풀기(요청함 11/03 17:07): [별표]는 그 자리 표시만 바뀌므로 고른 채 둔다. 우클릭·고르기 줄·공유 메뉴의 이름은 공용 목록과 같다.
@@ -209,9 +229,9 @@ test('선택한 사진: 어느 메뉴에도 업데이트로 보내기 없음, [�
   await expect(root(page).locator('[data-photos-sel-count]')).toHaveText('2개 선택됨');
   // 고르기 줄은 다섯 칸([별표][공유 ▾][옮기기][지우기][더보기]) — 일기는 [공유 ▾] 안(S49-34).
   await expect(bar.locator('button:visible')).toHaveCount(5);
-  // 여러 장 [공유] 메뉴: 복사 없이 일기에 넣기 · 다운로드 · 다른 앱으로 공유….
+  // 여러 장 [공유] 메뉴: 복사 없이 일기에 넣기 · 다운로드(데스크톱은 다른 앱으로 공유 없음).
   await bar.locator('[data-photos-act-share]').click();
-  await expect(page.locator('#shareMenu button')).toHaveText(['하루 기록으로', '식물에 넣기', '내려받기', '다른 앱으로 공유…']);
+  await expect(page.locator('#shareMenu button')).toHaveText(['하루 기록으로', '식물에 넣기', '다운로드']);
   await page.keyboard.press('Escape');
   // [별표]: 고른 채 둔다.
   await bar.locator('[data-photos-act-star]').click();

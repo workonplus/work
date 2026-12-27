@@ -215,6 +215,15 @@ export function settlePairs(k, found) {
   const twins = [...k.twins, ...(Array.isArray(ft) ? ft : [])];
   return {pairs, twins, odUnread:k.unsureOd.length && !Array.isArray(ft) ? k.unsureOd : []};
 }
+// 한꺼번에 지우기의 지킴(held(칸) → '' 아님 = ★·앨범): 고른 칸 자신이나 뒤에서 찾은 짝이 지킴이면 그 사진은 짝째 뺀다.
+// 짝은 누른 뒤에야 알게 되기도 한다(출처를 끈 쪽·숨긴 폴더) — 그래서 지울 것을 정하기 직전에 settlePairs 답으로 한 번 더 본다. held가 없으면 그대로.
+export function heldOut(picked, settled, held = null) {
+  const all = picked || [];
+  if (typeof held !== 'function') return {list:all, kept:[]};
+  const bad = new Set(all.filter(x => held(x)).map(x => x.id));
+  for (const {item, copy} of [...(settled?.pairs?.pairs || []), ...(settled?.twins || [])]) if (held(item) || held(copy)) { bad.add(item.id); bad.add(copy.id); }
+  return {list:all.filter(x => !bad.has(x.id)), kept:all.filter(x => bad.has(x.id))};
+}
 // 고르기 창 글(시안 확정 00:27). S52-06 PHOTO-폰지우기안전장치: backed = 서버(copy-check)가 원드라이브 사본을 다시 확인한 폰 칸 id(Set).
 // 백업 없음(backed 밖 폰 칸)은 공간만 비우기에서 빠지고, 완전히 지우기에서도 기본으로 빠진다(체크 한 줄을 켜야만 함께). 장수 옆에 용량.
 // backed를 주지 않으면 plan.space(짝 찾기 결과)를 백업으로 본다(단위 시험용 — 화면은 늘 서버 확인 결과를 준다).

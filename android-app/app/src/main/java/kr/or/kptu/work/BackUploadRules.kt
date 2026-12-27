@@ -216,6 +216,27 @@ object BackUploadRules {
 
     // ── 한 개 올린 결과 ──
 
+    /**
+     * 서버가 '이 계정은 이 기능을 쓰지 않는다'고 답했나(403 + feature_off·feature_required·forbidden).
+     * 파일 하나의 문제가 아니라 계정 전체의 거절이라, 뒤에서 도는 일은 남은 파일도 보내지 않고 거기서 멈춘다(요청 4226 ①·이슈 5071).
+     * 같은 403이라도 파일 하나의 까닭(not_owner·cannot_delete 등)은 여기 들지 않는다.
+     */
+    val ACCOUNT_REFUSED = setOf("feature_off", "feature_required", "forbidden")
+
+    fun accountRefused(status: Int, body: Any?): Boolean {
+        if (status != 403) return false
+        val map = MiniJson.obj(body) ?: return false
+        val code = MiniJson.str(map["code"]) ?: MiniJson.str(map["error"])
+        return code?.lowercase() in ACCOUNT_REFUSED
+    }
+
+    /** 글로 온 답(바이트 받기 길의 오류 답)에서 같은 판정. 길거나 JSON이 아니면 false. */
+    fun accountRefused(status: Int, text: String?): Boolean {
+        if (status != 403 || text == null || text.length > 2000) return false
+        val body = try { MiniJson.parse(text) } catch (_: Exception) { return false }
+        return accountRefused(status, body)
+    }
+
     sealed class One {
         data class Saved(val docId: String) : One()
         /** 위젯 로그인이 없거나 끝남. 남은 파일을 두고 멈춘다. */
@@ -402,6 +423,9 @@ object BackUploadRules {
  * 안드로이드 API 없이 java.io만 써서 JVM 시험 대상이다.
  */
 class BackUploadStore(private val root: File, private val now: () -> Long = System::currentTimeMillis) {
+    /** 목록(batches·pending)에 보일 묶음(기본 모두). 화면·이어 하기는 지금 로그인한 사람 것만(BackUpload.mine). */
+    var mine: (String) -> Boolean = { true }
+
     data class Item(val index: Int, val name: String, val type: String, val file: File, val fields: BackUploadRules.Fields)
     data class Result(val index: Int, val doc: String?, val error: String?)
 
@@ -569,11 +593,11 @@ class BackUploadStore(private val root: File, private val now: () -> Long = Syst
 
     /** 닫은 묶음들(새 것부터). 받는 중인 묶음(목록 없음)은 뺀다. */
     fun batches(): List<String> =
-        root.listFiles().orEmpty().filter { it.isDirectory && QuickPhotoRules.isBatch(it.name) && File(it, "meta").isFile }
+        root.listFiles().orEmpty().filter { it.isDirectory && QuickPhotoRules.isBatch(it.name) && File(it, "meta").isFile && mine(it.name) }
             .sortedByDescending { File(it, "meta").lastModified() }.map { it.name }
 
     /** 닫았고 아직 끝내지 않은 파일이 남은 묶음. */
-    fun pending(): List<String> = files.pending()
+    fun pending(): List<String> = files.pending().filter(mine)
 
     fun drop(batch: String) = files.drop(batch)
 

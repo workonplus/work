@@ -2,6 +2,7 @@
 // 새 표가 아직 없으면(DB 적용 전, PostgREST 404/PGRST205) 옛 노트 댓글 표(app_note_comments)를 메모 모양으로 읽는다 — legacy:true.
 // 그때는 노트 메모만 남기기·지우기가 되고(옛 표 그대로), 고치기와 노트 밖 메모는 '준비 중'(화면이 legacy를 보고 정한다). 적용하면 옛 댓글은 새 표로 옮겨져 있다.
 import {fromNoteComment, MEMO_OPEN} from './memo-model.mjs';
+import {saveColumns} from './save-guard.mjs'; // 앱 점검 03: 고치는 사이 다른 곳에서 바뀐 메모를 덮지 않는다
 
 const ws = rt => { const id = rt.context.read()?.workspace?.id; if (!id) throw new Error('작업공간을 확인하지 못했어요.'); return id; };
 const FIELDS = 'id,target_type,target_id,target_title,body,quote,kind,created_at,updated_at';
@@ -40,11 +41,9 @@ export async function addMemo({target_type, target_id, target_title = null, body
   return rows[0];
 }
 
-// 고치기: 글만(대상·시각은 그대로, 고친 시각만 새로).
-export async function updateMemo(id, body, rt = window.KPTURuntime) {
-  const rows = await rt.api(`/rest/v1/app_memos?id=eq.${enc(id)}&workspace_id=eq.${enc(ws(rt))}&select=${FIELDS}`, {method: 'PATCH', prefer: 'return=representation', body: {body, updated_at: new Date().toISOString()}});
-  if (!Array.isArray(rows) || rows.length !== 1) throw new Error('메모를 수정하지 못했어요.');
-  return rows[0];
+// 고치기: 글만(대상·시각은 그대로, 고친 시각만 새로). base = 고치기를 시작할 때의 메모 — 그 글이 그사이 바뀌었으면 저장하지 않는다(note_changed).
+export async function updateMemo(id, body, base, rt = window.KPTURuntime) {
+  return saveColumns({api: (p, o) => rt.api(p, o), at: `/rest/v1/app_memos?id=eq.${enc(id)}&workspace_id=eq.${enc(ws(rt))}`, base, body: {body, updated_at: new Date().toISOString()}, select: FIELDS});
 }
 
 export async function deleteMemo(id, {legacy = false} = {}, rt = window.KPTURuntime) {

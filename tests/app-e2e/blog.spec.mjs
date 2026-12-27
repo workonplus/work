@@ -10,6 +10,9 @@ import { answerAsk } from './helpers/small-notice.mjs';
 import { openNoteRowMenu } from './helpers/note-row-menu.mjs'; // C11: ⋯ 없는 기기는 줄 우클릭
 
 const origin = appOrigin, SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
+// 화면 시계를 자료의 글(2026-12-05) 다음 날로 굳힌다 — 실제 날짜로 열면 2027년부터 '올림' 날짜에 해가 붙어 떨어진다.
+const PAGE_NOW = '2026-12-06T01:00:00Z';
+test.beforeEach(async ({page}) => { await page.clock.setFixedTime(new Date(PAGE_NOW)); });
 const N1 = '81000000-0000-4000-8000-000000000001';
 const user = { id: 'bg-user', email: 'bg@example.org' }, workspace = { id: 'bg-ws', name: 'QA', slug: 'qa' };
 

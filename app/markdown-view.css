@@ -15,6 +15,8 @@
 .md-body li.md-task-item { list-style:none; margin-left:-1.4em; }
 /* Read-only checkbox: undo the app-wide text-field look of input. */
 .md-body input.md-task { display:inline-block; width:1.05em; height:1.05em; min-height:0; margin:0 6px 0 0; padding:0; border:0; box-shadow:none; vertical-align:-0.15em; }
+/* NRC1 노트 읽기 화면 체크: 누를 수 있게 켠 체크 칸(주인의 노트 읽기 화면만) */
+.md-body input.md-task:enabled { cursor:pointer; }
 .md-body blockquote { padding:4px 0 4px 12px; color:var(--kptu-muted); border-left:3px solid var(--kptu-border-strong); }
 .md-body a { color:var(--kptu-link); text-decoration:underline; }
 .md-body hr { margin:16px 0; border:0; border-top:1px solid var(--kptu-border); }

@@ -14,6 +14,8 @@ export const FORMAT_BUTTONS = [
   ['highlight', '형광펜', '형광펜', 'Ctrl+Shift+H', 'paint'], ['color', '글자색', '글자색', null, 'paint'],
   ['link', '링크', '링크', 'Ctrl+K', 'more'], ['clear', '서식 삭제', '서식 삭제', 'Ctrl+\\', 'more'],
 ];
+// 손가락 기기(폰·펼친 폴드)의 서식 줄 맨 끝에 하나 더: [인용]. PC는 고른 글 아래 작은 [인용] 메뉴가 따로 있다(ed-editor.js qmenu).
+export const QUOTE_BUTTON = ['quote', '인용', '선택한 글 인용', null, 'quote'];
 export const FORMAT_SHORTCUTS = {strike: 'Mod-Shift-s', highlight: 'Mod-Shift-h', enter: 'Mod-/'};
 
 // 방향키로 단추 사이를 옮길 때 다음 자리(처음·끝에서 돌아 감).

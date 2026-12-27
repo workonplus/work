@@ -14,7 +14,7 @@ test('파일 이름: 옷 코드-w와 BODY-01만 쓰고, _OLD·다른 몸·투명
 test('고르기: 같은 이름이 둘이면 새것, 새것의 크기가 다르면 옛것으로 되돌아가지 않고 없는 것으로, 모르는 크기는 받음', () => {
   const size = (w, h) => ({w, h}), got = m.wornFiles([F('old', 'K-05-w.png', 1), F('new', 'K-05-w.png', 5, size(1000, 1500)), F('gone', 'K-05-w_OLD.png', 9), F('b1', 'BODY-01.png', 1), F('b2', 'BODY-01.png', 2, size(0, 0)), F('p', 'K-05.png', 3), F('s1', 'P-01-w.png', 1, size(1000, 1500)), F('s2', 'P-01-w.png', 2, size(1000, 1000))]);
   assert.equal(got.body, 'b2'); assert.deepEqual([...got.wear], [['K-05', 'new']]); assert.deepEqual([...got.not].sort(), ['b1', 'b2', 'gone', 'new', 'old', 's1', 's2']);
-  assert.deepEqual(m.wornFiles(null), {body: null, wear: new Map(), not: new Set()});
+  assert.deepEqual(m.wornFiles(null), {body: null, wear: new Map(), plain: {on: {}, flat: {}}, not: new Set()});
 });
 test('맞음 판정: 어깨·팔 너비 1.15배와 목 자리 안이면 맞고, 넓거나 목이 어긋나거나 크기가 다르면 안 맞음', () => {
   assert.equal(m.bodyFits(BODY), true);
@@ -55,4 +55,12 @@ test('볼 수 없는 까닭: 몸보다 넓은 옷·자리가 어긋난 옷·안 
 test('보일 자리: 사람 자리만 자르되 긴 겉옷·신발은 잘리지 않고 몸은 늘 가운데', () => {
   assert.deepEqual(m.wornView(BODY.box, [box(286, 714, 300, 800)]), {x: 250, y: 35, w: 500, h: 1440});
   const v = m.wornView(BODY.box, [box(200, 720, 290, 1300), box(340, 660, 1380, 1490)]); assert.ok(v.x <= 190 && v.x + v.w >= 730); assert.equal(v.x + v.w / 2, 500); assert.equal(v.y + v.h, 1500);
+});
+test('겹: 코디의 자리와 갈래에서 정해지고, 맨투맨은 티셔츠와 한 줄이어도 셔츠 위에 그린다', () => {
+  assert.deepEqual([['tee', 'tee'], ['tee', 'long'], ['tee', 'sweat'], ['knit', 'knit'], ['knit', 'mid'], ['shirt', 'shirt'], ['outer', 'mid'], ['tee', undefined], ['bottom', 'bottom']].map(x => m.plyOf(...x)), ['tee', 'long', 'sweat', 'knit', 'mid', 'shirt', 'outer', 'tee', 'bottom']);
+  const rows = ['outer', 'mid', 'sweat', 'knit', 'shirt', 'long', 'tee', 'bottom'].map(slot => ({slot})); assert.deepEqual(m.wornOrder(rows).map(x => x.slot), ['bottom', 'tee', 'long', 'shirt', 'sweat', 'knit', 'mid', 'outer']);
+});
+test('유니폼은 긴팔 위·셔츠 아래 겹이고, 윗옷이 기본 무지티뿐인 코디는 하의가 없어도 된다', () => {
+  assert.equal(m.plyOf('tee', 'kit'), 'kit'); assert.deepEqual(m.wornOrder(['shirt', 'kit', 'sweat', 'long', 'tee'].map(slot => ({slot}))).map(x => x.slot), ['tee', 'long', 'kit', 'shirt', 'sweat']);
+  const tee = {id: 'a', slot: 'tee', wear: true, body: true}; assert.deepEqual(m.wornBlock([tee]), {why: 'lack', slots: ['bottom']}); assert.equal(m.wornBlock([tee], null, true), null); assert.deepEqual(m.wornBlock([{...tee, body: false}], null, true), {why: 'nobody'});
 });

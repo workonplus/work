@@ -33,7 +33,7 @@ async function fixture(page, width, {failUpload = null, lostReply = null, delay 
     if (method === 'GET') { if (q.get('metadata')) return r.fulfill({json:[]}); return r.fulfill({json:notes.filter(pick).slice(Number(q.get('offset') || 0)).map(x => structuredClone(x))}); }
     if (method === 'POST') {
       const body = req.postDataJSON(); writes.push({method, body});
-      const row = {id:uuid(++made), occurred_at:at, created_at:`2026-10-06T01:00:${String(made).padStart(2, '0')}Z`, updated_at:`2026-10-06T01:00:${String(stamp++).padStart(2, '0')}Z`, archived_at:null, ai_export_allowed:true, attachments:[], metadata:{}, doc:null, parent_note_id:null, ...body};
+      const row = {occurred_at:at, created_at:`2026-10-06T01:00:${String(++made).padStart(2, '0')}Z`, updated_at:`2026-10-06T01:00:${String(stamp++).padStart(2, '0')}Z`, archived_at:null, ai_export_allowed:true, attachments:[], metadata:{}, doc:null, parent_note_id:null, ...body, id:uuid(made)}; // 화면이 정해 보낸 id 대신 차례 번호 id로 답한다(아래 시험들이 만든 차례로 노트를 가리킨다 — 화면은 답의 id를 쓴다)
       notes.unshift(row); return r.fulfill({status:201, json:[structuredClone(row)]});
     }
     if (method === 'PATCH') {

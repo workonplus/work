@@ -1,26 +1,18 @@
 // 노트를 쓰는 창(note-window.js: 새 노트 · 큰 창에서 수정)이 편집기에 주는 노트 연결 재료(noteLinks) 한 곳(요청 4981).
 // 전에는 노트 화면(basket-notes.js)이 연 수정 창만 재료를 받아, 새 노트 창 등에서는 '[['가 아무 반응이 없었다.
 // 여는 곳이 제 노트 목록을 이미 갖고 있으면(노트 화면) 그것을 그대로 쓰고, 없으면 windowNoteLinks가 처음 쓸 때 한 번 읽는다(목록은 가벼운 줄).
-import {readNoteList, readNoteBodies, createNoteDoc, noteParentReady, renameNoteTitle} from './basket-data.js';
+import {readNoteList, createNoteDoc, noteParentReady, renameNoteTitle} from './basket-data.js';
 import {noteLineTitle} from './note-tree.mjs';
+import {addTitleText} from './note-title-text.js';
 import {newSubnote, subnoteErrorText, plainErrorText, SUBNOTE_FAIL} from './note-subnote-model.mjs';
 import * as lock from './feature-lock.js';
-
-const CHUNK = 100;
-// 제목 칸과 AI 제목이 둘 다 있는 노트는 글을 봐야 어느 쪽이 줄 제목인지 안다(note-tree.mjs noteLineTitle).
-const needsText = n => !!String(n?.title || '').trim() && !!String(n?.metadata?.ai_title || '').trim() && !Object.hasOwn(n, 'raw_text');
 
 // {notes, self, hidden, titleOf, base, ready} — ready() = 다 읽었으면 null, 아니면 읽기 약속(실패하면 거절, 다시 부르면 다시 읽는다).
 export function windowNoteLinks({rt = window.KPTURuntime, self = () => ''} = {}) {
   let rows = null, flight = null;
   const read = async () => {
     const [list] = await Promise.all([readNoteList(rt), lock.ready()]);
-    const wait = list.filter(needsText);
-    for (let at = 0; at < wait.length; at += CHUNK) {
-      const got = new Map((await readNoteBodies(wait.slice(at, at + CHUNK).map(n => n.id), rt)).map(b => [b.id, b]));
-      for (const n of wait.slice(at, at + CHUNK)) n.raw_text = got.get(n.id)?.raw_text ?? '';
-    }
-    rows = list;
+    rows = await addTitleText(list, {rt});
   };
   return {
     notes: () => rows || [], self, hidden: n => lock.noteHidden(n), titleOf: noteLineTitle, base: () => location.href,

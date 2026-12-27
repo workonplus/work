@@ -119,7 +119,7 @@ export function rowHtml({id, body: rawBody, meta = '', prefix = '', busy = false
   // (data-nbx-open → openFromMeta: 내용 버튼의 click 하나로, 여는 길은 줄마다 하나). 키보드·화면 읽기는 내용 버튼 하나로 충분하므로
   // 이 버튼은 탭 순서·읽기에서 뺀다(같은 이름 두 번 읽지 않게). 원문 없는 줄은 그대로 글.
   const metaHtml = open
-    ? `<button type="button" class="row-act nbx-meta nbx-meta-open" data-nbx-open tabindex="-1" aria-hidden="true">${metaIn}<span class="nbx-open-mark">›</span></button>`
+    ? `<button type="button" class="row-act nbx-meta nbx-meta-open" data-nbx-open tabindex="-1" aria-hidden="true">${metaIn}${open.mark === false ? '' : '<span class="nbx-open-mark">›</span>'}</button>`
     : `<span class="nbx-meta">${metaIn}</span>`;
   // PCM2: ⋯를 그리지 않는 줄(dots:false — 넓은 화면, input-kind.mjs rowDotsShown)은 ⋯의 표시(more·메뉴 굵게)를 줄 자체에 단다 — 줄이 메뉴 주인이고
   // 우클릭·꾹 누르기(row-menu.js bindRowMenuInput)가 그 줄로 같은 메뉴를 연다. 처리 중(busy)인 줄은 ⋯가 꺼지듯 메뉴 주인 표시도 달지 않는다.

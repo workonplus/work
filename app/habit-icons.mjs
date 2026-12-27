@@ -14,6 +14,7 @@ export function habitIconKey(t) {
   if (shape === 'drink') return 'drink';
   if (shape === 'meal') return 'meal';
   if (shape === 'distance') return /걷|산책|걸음/.test(name) ? 'walk' : 'run';
+  if (shape === 'steps') return 'walk';
   if (t?.fields && t.fields.number_unit === '보') return 'walk';
   return 'check';
 }

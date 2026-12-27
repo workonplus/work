@@ -74,7 +74,7 @@ test('▾ 거르기 칩은 공용 ▾ 상자(.ds-pick)로', () => {
   assert.match(read('basket-notes.js'), /class="ds-pick\$\{fid \? ' is-set' : ''\} nl-folder-chip"/);
   assert.match(read('basket-notes.js'), /class="ds-pick is-set nl-filter-chip"/);
   assert.match(read('files.js'), /class="ds-pick\$\{f\[d\] !== 'all' \? ' is-set' : ''\}" data-fx-fdim=/);
-  assert.match(read('files.css'), /\.fx-sort \{[^}]*border:0; border-radius:var\(--ds-pick-radius\); background:var\(--ds-pick-bg\);/);
+  assert.match(read('files.css'), /\.fx-sort \{[^}]*border:0; border-radius:var\(--ds-pick-radius\); [^}]*appearance:none; background:var\(--ds-pick-chev\)[^;}]*,var\(--ds-pick-bg\);/);
   assert.match(read('record-day-edit.js'), /class="ds-pick rde-chip"/);
   assert.match(strip(read('meeting-ui.css')), /\.due-chip\{[^}]*border:0;border-radius:var\(--kptu-radius-sm\);background:var\(--ds-pick-bg\);/);
 });

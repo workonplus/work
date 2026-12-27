@@ -158,7 +158,7 @@ test('자료실 문서: 확장자로 종류를 정해 begin에 싣는다', async
 
 test('자료실 [공유]는 폰 앱 다리가 있으면 보인다(files.js)', () => {
   const src = read('app/files.js');
-  assert.match(src, /import \{appShare, docMimeOf, OUT_FILE_MAX\} from '\.\/app-share\.js'/);
+  assert.match(src, /import \{appShare\} from '\.\/app-share\.js'/);
   assert.match(src, /appShare\(\)\.known\(\)/);
   assert.match(src, /shareViaApp\(r\)/);
 });

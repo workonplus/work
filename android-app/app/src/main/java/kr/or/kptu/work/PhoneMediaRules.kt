@@ -264,7 +264,7 @@ object PhoneMediaRules {
     const val OFF_MESSAGE = "photos:state:{\"access\":\"none\",\"off\":true}"
 
     /** 다리로 보내는 상태 글. 접근이 없으면 열쇠를 주지 않는다. trash = 폰 휴지통 보내기를 할 수 있는 폰(안드로이드 11+). */
-    fun stateMessage(access: Access, key: String, sdk: Int, manage: Boolean = false): String {
+    fun stateMessage(access: Access, key: String, sdk: Int, manage: Boolean = false, text: Boolean = false): String {
         val name = access.name.lowercase()
         val sb = StringBuilder("photos:state:{\"access\":\"").append(name).append('"')
         if (access != Access.NONE) sb.append(",\"key\":").append(ShellRules.jsonString(key))
@@ -279,6 +279,8 @@ object PhoneMediaRules {
         sb.append(",\"meta\":true")
         // PHOTOPICK(0.5.53, 요청 #4379 ②): pick = 사진 선택기로 고르고 폰 사진 번호만 돌려주기(photos:pick → photos:picked, PhotoPickRules)를 안다.
         sb.append(",\"pick\":true")
+        // PHOTO-더하기 ⑤(0.5.67): text = 사진 속 글자 꺼내기(photos:text → photos:textdone, PhotoTextRules)를 안다.
+        if (text) sb.append(",\"text\":true")
         return sb.append('}').toString()
     }
 

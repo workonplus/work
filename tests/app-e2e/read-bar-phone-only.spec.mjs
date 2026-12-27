@@ -42,8 +42,8 @@ for (const width of [1280, 884]) test(`PC 틀 ${width}: 네 화면(읽을 거리
     await none();
   }
   // 왼쪽 아래 줄로 저장한 글·밑줄·메모·보드·달력·노트·읽을 거리.
-  for (const [item, view, nv] of [['saved', 'reading', null], ['marks', 'basket', 'highlight'], ['board', 'basket', 'board'], ['calendar', 'basket', 'calendar'], ['note', 'basket', 'folder'], ['feed', 'arsenal', null]]) {
-    // '읽을 거리' = 마지막으로 고른 읽을 거리 칸(아스날). 그 줄이 안 보이는 폭(884)은 칸 머리 [읽기]가 맡는다(첫 하위 화면).
+  for (const [item, view, nv] of [['saved', 'reading', null], ['marks', 'basket', 'highlight'], ['board', 'basket', 'board'], ['calendar', 'basket', 'calendar'], ['note', 'basket', 'folder'], ['feed', 'recs', null]]) {
+    // '읽을 거리' = 늘 추천(P10 — 마지막에 아스날을 봤어도). 그 줄이 안 보이는 폭(884)은 칸 머리 [읽기]가 맡는다(첫 하위 화면).
     if (await navRow(page, item).isVisible()) await navRow(page, item).click();
     else { await page.locator('#appView > .app-nav [data-nav-sub="note"] [data-read-bar-item="feed"]').click(); await expect.poll(() => current(page)).toMatch(/^(outside|recs|arsenal)$/); await none(); continue; }
     await expect.poll(() => current(page)).toBe(view);
@@ -51,7 +51,7 @@ for (const width of [1280, 884]) test(`PC 틀 ${width}: 네 화면(읽을 거리
     await none();
   }
   // 막대 몫 끝 여백이 남지 않는다(PC 틀에는 막대가 없으므로).
-  const pad = await page.locator('#arsenalView').evaluate(el => parseFloat(getComputedStyle(el).paddingBottom));
+  const pad = await page.locator('#recsView').evaluate(el => parseFloat(getComputedStyle(el).paddingBottom));
   expect(pad).toBeLessThan(44);
   expect(errors).toEqual([]);
 });

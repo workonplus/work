@@ -5,7 +5,10 @@ import { openSignedIn } from './helpers/session-login.mjs';
 // 새로고침해도 닫은 창이 다시 열리지 않는다. 닫기(×)·Esc 길과 PC 두 칸(옆 칸) 길도 같은지 함께 본다. 이름·내용은 지어낸 것.
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
 const TEST_ORIGIN = process.env.APP_E2E_ORIGIN || 'http://127.0.0.1:8123';
-const kst = (o = 0) => new Date(Date.now() + 9 * 3600000 + o * 86400000).toISOString().slice(0, 10);
+// 화면 시계를 이때(2026-10-06 화 10:00 KST)로 굳히고 '오늘'도 여기서 센다 — 실제 날짜를 쓰면 시험 도중 자정(KST·UTC)을 넘길 때 자료의 오늘과 화면의 오늘이 갈린다.
+const PAGE_NOW = '2026-10-06T01:00:00Z';
+test.beforeEach(async ({page}) => { await page.clock.setFixedTime(new Date(PAGE_NOW)); });
+const kst = (o = 0) => new Date(Date.parse(PAGE_NOW) + 9 * 3600000 + o * 86400000).toISOString().slice(0, 10);
 const task = (id, title) => ({id, title, taskListId: 'l1', taskListTitle: '업무', due: `${kst(0)}T00:00:00.000Z`, notes: '', status: 'needsAction', source: 'google-task'});
 
 async function boot(page, width) {

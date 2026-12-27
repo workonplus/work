@@ -13,6 +13,7 @@ import {canDeleteNews} from './now-marks.js';
 import {requestNewsOpen} from './news-request.mjs';
 import {openOnScreen, openTelegramItem} from './source-open.js';
 import {lockedLineHtml} from './locked-line.mjs';
+import {sourceLocked} from './source-lock.js';
 import {notify} from './small-notice.js';
 import {openRowMenu, appMenuPoint} from './row-menu.js';
 import {sourceTag, quoteGone} from './text-highlights-model.mjs';
@@ -54,7 +55,7 @@ export function createNoteNewsMarks({head, box, onChange = () => {}, openNote = 
   // MENU125b: 옛 저장한 글 [밑줄] 보기가 하던 잠금 규칙(SEC-기능PIN잠금)도 여기서 지킨다 — 텔레그램을 잠가 두었으면 텔레그램 밑줄은 목록·출처 칩·찾기에 글로 나오지 않고
   // 목록 맨 아래 '텔레그램 밑줄 n줄 · 잠김 [풀기]' 한 줄(공용 locked-line.mjs — 풀기는 공용 잠금 창).
   const hlAll = () => visibleMarks(highlightsNow(), {newsOn, noteHidden});
-  const tgLocked = () => !!window.KPTUFeatureLock?.hides?.('telegram') && !!window.KPTUFeatureLock?.settings?.();
+  const tgLocked = () => sourceLocked('telegram');
   const hlNow = () => { const all = hlAll(); return all && tgLocked() ? all.filter(h => h.source_type !== 'telegram') : all; };
   const lockedLine = () => { const n = tgLocked() ? (hlAll() || []).filter(h => h.source_type === 'telegram').length : 0; return n ? lockedLineHtml({features: ['telegram'], label: '텔레그램 밑줄', count: n, cls: 'nbx-faint forget-locked', attrs: 'data-nh-locked'}) : ''; };
   window.addEventListener('kptu:feature-lock-changed', () => { if (!off) onChange(); });

@@ -2,6 +2,7 @@
 // - Claude가 만든 초안을 사람이 보고 [보내기]·[안 보냄]을 누르는 자리. 확인 등급·만료(10분)·한 번만·내용 해시는 서버가 지킨다(이 화면은 낮추지 않음).
 // - 초안 자료(받는 사람·글·첨부)를 다 받은 뒤 한 번에 그린다. 그림 자리는 미리 잡고 그림만 나중에 채운다.
 // - 같은 초안이면 다시 그리지 않는다(펼친 글·그림·누르는 중인 단추를 빼앗지 않게).
+// - 단체방 초안(TGSEND2 PR5): 제목·받는 곳 줄·단추에 단체방임과 지금 인원수를 밝힌다. 방·인원수를 서버가 확인하지 못한 초안은 [보내기]가 열리지 않는다.
 // - 누른 뒤의 말은 늘 서버 기록(readJob)으로 한다. 답을 못 받아도 '안 갔다'고 하지 않고 기록을 보고 말한다.
 import {refreshWaiting, onWaiting, waitingNow, sendDraft, cancelDraft, readJob, photoUrl} from './tg-confirm-data.js';
 import {confirmError, outcome} from './tg-confirm-model.mjs';
@@ -16,7 +17,8 @@ const FOLLOW_MS = [2000, 3000, 5000, 8000, 12000, 20000, 30000]; // [보내기] 
 export function mountTgConfirm(host, {rt = window.KPTURuntime, onSettled} = {}) {
   let shown = null, drawn = '', busy = false, urls = [], expiry = 0, follow = 0;
   const gone = new Set(); // 이 화면에서 끝낸 초안: 먼저 떠난 읽기가 늦게 와도 다시 세우지 않는다
-  const title = end => `<div class="sl-group-title tgc-title"><span>보낼 글 확인</span>${end ? `<span>${esc(end)}</span>` : ''}</div>`;
+  const title = (end, group = false) => `<div class="sl-group-title tgc-title"><span>보낼 글 확인${group ? ' · 단체방' : ''}</span>${end ? `<span>${esc(end)}</span>` : ''}</div>`;
+  const sendWord = d => (d?.group ? `단체방에 보내기${d.members !== null ? ` · ${d.members}명` : ''}` : '보내기');
 
   function clear() {
     for (const url of urls) URL.revokeObjectURL(url);
@@ -29,13 +31,14 @@ export function mountTgConfirm(host, {rt = window.KPTURuntime, onSettled} = {}) 
     const body = [
       d.text ? `<p class="tgc-text" data-tgc-text>${esc(d.text)}</p><button type="button" class="row-act tgc-more" data-tgc-more aria-expanded="false" hidden>전체</button>` : '',
       d.ready && images.length ? `<ul class="tgc-photos">${images.map(f => `<li><span class="tgc-photo" data-tgc-photo="${f.index}"></span><span class="tgc-file">${esc(label(f))}</span></li>`).join('')}</ul>` : '',
-      d.ready ? rest.map(f => `<p class="tgc-file">${esc(label(f))}</p>`).join('') : '<p class="tgc-file">첨부 파일 확인이 아직 안 끝났어요. <button type="button" class="row-act" data-tgc-again>다시</button></p>',
+      d.ready ? rest.map(f => `<p class="tgc-file">${esc(label(f))}</p>`).join('')
+        : `<p class="tgc-file">${d.group && d.members === null ? '방 인원수를 확인하지 못했어요.' : '첨부 파일 확인이 아직 안 끝났어요.'} <button type="button" class="row-act" data-tgc-again>다시</button></p>`,
     ].join('');
-    host.innerHTML = `<section class="tgc" data-tgc="${esc(d.id)}" aria-label="보낼 글 확인">${title(`${clock(d.until)}까지`)}`
-      + groupHtml([...d.people.map(p => infoRow({label: p.name, desc: p.desc})), `<div class="tgc-body">${body}</div>`])
+    host.innerHTML = `<section class="tgc" data-tgc="${esc(d.id)}"${d.group ? ' data-tgc-group' : ''} aria-label="보낼 글 확인${d.group ? ' · 단체방' : ''}">${title(`${clock(d.until)}까지`, d.group)}`
+      + groupHtml([...d.people.map(p => infoRow({label: p.name, desc: p.desc, attrs: p.group ? {'data-tgc-room': true} : undefined})), `<div class="tgc-body">${body}</div>`])
       + (d.left > 0 ? noteHtml(`10분 안에 같은 글을 받은 ${d.left}명은 빼고 보내요`) : '')
       + `<p class="sl-status sl-error" role="alert" data-tgc-error>${esc(error)}</p>`
-      + `<div class="btn-row tgc-actions"><button type="button" class="secondary" data-tgc-cancel>안 보냄</button><button type="button" class="primary" data-tgc-send${d.ready ? '' : ' disabled'}>보내기</button></div>`
+      + `<div class="btn-row tgc-actions"><button type="button" class="secondary" data-tgc-cancel>안 보냄</button><button type="button" class="primary" data-tgc-send${d.ready ? '' : ' disabled'}>${esc(sendWord(d))}</button></div>`
       + (d.isNew && !waitingNow()?.always ? noteHtml('주소록에 넣고 24시간이 지난 사람은 Claude 대화의 "예"로 보내요') : '') + '</section>';
     const text = host.querySelector('[data-tgc-text]'), more = host.querySelector('[data-tgc-more]');
     // [전체]는 세 줄을 넘을 때만. 장이 나중에 보여도(폭이 생길 때) 그리기 전에 맞춘다.
@@ -66,7 +69,7 @@ export function mountTgConfirm(host, {rt = window.KPTURuntime, onSettled} = {}) 
   function setBusy(on, button) {
     busy = on;
     host.querySelectorAll('.tgc-actions button').forEach(b => { b.disabled = on || (b.hasAttribute('data-tgc-send') && !shown?.ready); });
-    if (button) { button.toggleAttribute('aria-busy', on); button.textContent = on ? '보내는 중…' : '보내기'; }
+    if (button) { button.toggleAttribute('aria-busy', on); button.textContent = on ? '보내는 중…' : sendWord(shown); }
   }
   const job = id => readJob(rt, id).catch(() => null);
   function followUp(id, n = 0) {

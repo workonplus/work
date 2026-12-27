@@ -180,6 +180,8 @@ object PhotoWordsRules {
         object SignedOut : Sent()
         data class Failed(val reason: String) : Sent()
         object Rejected : Sent()
+        /** 서버가 이 계정의 쓰기를 받지 않음(HTTP 403 — 기능을 줄인 계정). 다시 보내도 같으니 되풀이하지 않고 멈춘다(이슈 5071). */
+        object Denied : Sent()
     }
 
     /**
@@ -270,6 +272,8 @@ object PhotoWordsRules {
         ModelFailed("model"),
         /** 뜻밖의 오류(메모리 부족 포함): 다시 시도(요청 #3653 — 전에는 작업이 '실패'로 끝나 이어 하기·다시 시도가 둘 다 끊겼다). */
         Crashed("error"),
+        /** 서버가 이 계정의 쓰기를 받지 않음(403): 다시 시도·이어 하기 없이 멈추고 DENIED_REST_MS 동안 쉰다(쉬는 동안은 Blocked). */
+        Denied("denied"),
         /** 다른 찾는 말 작업이 이미 돌고 있음: 그쪽이 이어 하기를 맡는다(모델을 두 번 올리거나 진행 위치를 서로 덮어쓰지 않게). 기록하지 않는다. */
         Busy("busy"),
     }
@@ -280,7 +284,7 @@ object PhotoWordsRules {
 
     /** 끝 모양 → 다음 일. 남았으면 반드시 이어 하기가 걸리고, 일시 실패는 반드시 다시 시도로 이어진다. */
     fun decide(end: End): Decision = when (end) {
-        End.Blocked, End.SignedOut, End.Finished, End.Busy -> Decision(Verdict.Success, false)
+        End.Blocked, End.SignedOut, End.Finished, End.Busy, End.Denied -> Decision(Verdict.Success, false)
         End.ListFailed, End.SendFailed, End.ModelFailed, End.Crashed -> Decision(Verdict.Retry, false)
         End.Leftover -> Decision(Verdict.Success, true)
     }
@@ -289,6 +293,15 @@ object PhotoWordsRules {
     fun endOf(sent: Sent?, ids: List<Long>, p: Progress): End = when (sent) {
         is Sent.Failed, Sent.Rejected -> End.SendFailed
         Sent.SignedOut -> End.SignedOut
+        Sent.Denied -> End.Denied
         else -> if (plan(ids, p, 1).isEmpty()) End.Finished else End.Leftover
     }
+
+    /**
+     * 서버가 거절(403)한 뒤 쉬는 동안: 사진을 훑지도 서버에 보내지도 않는다(6시간 주기·앱 열 때 걸리는 작업이 같은 거절을 되풀이하지 않게).
+     * 기간이 지나면 한 번 다시 해 본다(그사이 계정이 다시 열렸을 수 있다). 스위치를 직접 켜면 바로 풀린다. 폰 시계가 뒤로 갔으면 쉬지 않는다.
+     */
+    const val DENIED_REST_MS = 7L * 24 * 60 * 60 * 1000
+
+    fun resting(deniedAtMs: Long, nowMs: Long): Boolean = deniedAtMs > 0L && nowMs >= deniedAtMs && nowMs - deniedAtMs < DENIED_REST_MS
 }

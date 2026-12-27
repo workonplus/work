@@ -129,12 +129,16 @@ for (const [width, touch] of [[390, true], [1280, false]]) {
       const nb = await page.getByRole('button', { name: '최신으로' }).evaluateAll(els => els.length);
       expect(nb).toBe(0);
     });
-    test('[최신으로] 단추는 누르는 범위 44px', async ({ page }) => {
+    test('[최신으로] 단추는 누르는 범위 44px, 위쪽 사진이 붙어도 저절로 숨지 않는다', async ({ page }) => {
       await fixture(page, width).then(g => g.release());
       await openPhotos(page, width);
       await expect(dayOf(page, '2026-10').first()).toBeVisible();
       await jumpDown(page, 6);
       const btn = page.getByRole('button', { name: '최신으로', exact: true });
+      await expect(btn).toBeVisible();
+      // 손을 대지 않았는데 위쪽(더 최근) 사진이 붙는 것만으로 머리 줄이 숨으면 안 된다. 붙은 뒤 화면이 두 번 그려지고 숨는 움직임(0.15초)까지 끝난 모습을 본다.
+      await expect(dayOf(page, '2026-05').first()).toBeAttached();
+      await page.evaluate(async () => { for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame); await Promise.all(document.getAnimations().filter(x => x instanceof CSSTransition).map(x => x.finished.catch(() => {}))); });
       await expect(btn).toBeVisible();
       const hit = await btn.evaluate(el => { const a = getComputedStyle(el, '::after'); return Math.max(el.getBoundingClientRect().height, parseFloat(a.height) || 0); });
       expect(hit).toBeGreaterThanOrEqual(44);

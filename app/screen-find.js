@@ -14,6 +14,7 @@
 //     ([data-screen-note="head"]), PC 틀은 맨 위 줄 위치(›) 뒤([data-screen-note="top"]). 단추 상자와 같이 지금 화면 것만 보이고, 글자는 그 화면이 채운다.
 // 저장하는 것 없음(화면 찾기 글자·비슷한 말은 이 탭 메모리).
 import {compileFind, inPeriod, markRanges, wantsMeaning, looksSentence} from './find-match-model.mjs';
+import {aiOn} from './ai-on.mjs';
 import {viewLabel, viewInfo} from './menu-model.mjs'; // 요청 4512번: 메뉴 화면 이름(화면 안 글자 찾기 칸 이름)
 import {word} from './brand/brand.mjs';
 import {lineSlot} from './screen-tools.js'; // S71-59 UI-화면메뉴안으로: PC 틀 단추 상자 자리 = 그 화면 안 첫 줄 오른쪽 끝(표는 screen-tools.js 한 곳)
@@ -93,10 +94,11 @@ export function pageViewName(view) {
 }
 // 자기 걸러 내기(registerScreenFind)를 가진 화면. 그 화면 모듈이 늦게 등록해도 처음 그림부터 글자 찾기 칸을 먼저 그렸다 바꾸지 않게 이름으로 둔다
 // (목록이 가려진 상세 상태 등 자기 찾기가 꺼진 동안은 지금처럼 칸이 없다). tests/screen-page-find.test.mjs가 등록한 화면이 모두 여기 있는지 본다.
-export const OWN_FIND_VIEWS = Object.freeze(['basket', 'calendar', 'tasks', 'diary', 'files', 'library', 'photos', 'outside', 'reading', 'arsenal', 'plants', 'team', 'meetings', 'telegram', 'calls', 'updates']);
+export const OWN_FIND_VIEWS = Object.freeze(['basket', 'calendar', 'tasks', 'diary', 'files', 'library', 'photos', 'outside', 'reading', 'arsenal', 'plants', 'wardrobe', 'habits', 'occasions', 'team', 'meetings', 'telegram', 'calls', 'updates']);
 function pageScope() {
   const view = window.KPTURouter?.current;
   if (OWN_FIND_VIEWS.includes(view)) return null;
+  if (view === 'review') return null; // 메뉴 표에 이름이 있어도 찾기 칸은 전처럼 없다
   const name = pageViewName(view);
   if (!name) return null;
   let spec = pageScopes.get(view);
@@ -230,7 +232,7 @@ function afterApply(key, raw, opt) {
 }
 function considerMeaning(key, text) {
   const st = stateOf(key), spec = scopes.get(key);
-  if (!spec || spec.meaning === false || current?.key !== key || st.text !== text || st.seen !== text) return;
+  if (!spec || spec.meaning === false || (typeof spec.meaning === 'function' && !spec.meaning(text)) || current?.key !== key || st.text !== text || st.seen !== text) return;
   if (meanings.has(text)) return;
   if (!wantsMeaning(text, looksSentence(text) ? 0 : st.count)) return;
   const ask = askMeaning(text);
@@ -247,7 +249,7 @@ export function askMeaning(text) {
   const t = norm(text);
   if (!t) return null;
   if (meanings.has(t)) { const m = meanings.get(t); return m instanceof Promise ? m : Promise.resolve(m); }
-  if (meaningOff || meaningCalls >= MEANING_MAX || !window.KPTURuntime?.api) return null;
+  if (!aiOn() || meaningOff || meaningCalls >= MEANING_MAX || !window.KPTURuntime?.api) return null;
   meaningCalls++;
   const ask = window.KPTURuntime.api('/functions/v1/ai-assist', {method: 'POST', body: {kind: 'find_expand', text: t}, singleFlight: false, timeoutMs: 20000})
     .then(data => {

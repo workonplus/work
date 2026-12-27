@@ -156,16 +156,21 @@ test.describe('PC 1280', () => {
 test.describe('폰 412', () => {
   test.use({viewport: {width: 412, height: 860}, hasTouch: true, isMobile: true});
 
+  // 폰은 서식 줄(ED2, 요청 #5213) 안의 [인용] — 작은 메뉴가 따로 뜨지 않는다.
+  const bar = page => page.getByRole('toolbar', {name: '글자 서식'});
+  const phoneQuote = page => bar(page).getByRole('button', {name: '선택한 글 인용'});
+
   test('Q1 길게 눌러 고른 글 → 아래 [인용] 누르기 → 글쓰기 자리 그대로(자판 열린 채)', async ({page}) => {
     const box = await open(page, docOf([P('폰에서 고른 문장 하나'), P('다음 문단')]));
     await box.focus();
     await choose(page, 'p', '고른 문장');
-    await expect(quoteButton(page)).toBeVisible();
+    await expect(phoneQuote(page)).toBeVisible();
+    await expect(menu(page)).toBeHidden();
     // 폰 기본 잘라내기·복사 줄(고른 글 위)과 겹치지 않게 고른 글 아래, 손잡이 자리를 비우고.
-    const m = await menu(page).boundingBox(), sel = await page.evaluate(() => getSelection().getRangeAt(0).getBoundingClientRect().bottom);
+    const m = await bar(page).boundingBox(), sel = await page.evaluate(() => getSelection().getRangeAt(0).getBoundingClientRect().bottom);
     expect(m.y).toBeGreaterThan(sel + 10);
-    expect(m.height).toBeLessThanOrEqual(40);
-    await quoteButton(page).tap();
+    expect(m.height).toBeLessThan(48); // 한 줄
+    await phoneQuote(page).tap();
     await expect(box).toBeFocused();
     await expect.poll(() => shape(page)).toEqual([{paragraph: ['폰에서 고른 문장 하나']}, {blockquote: [{paragraph: ['고른 문장']}]}, {paragraph: []}, {paragraph: ['다음 문단']}]);
     await page.keyboard.insertText('폰 코멘트');

@@ -7,7 +7,10 @@ import { signInWithSession } from './helpers/session-login.mjs';
 const SB='https://xmlkxfjeagycwttklxjw.supabase.co';
 const user={id:'a11y-user',email:'a11y@example.org',user_metadata:{display_name:'접근성 QA'}};
 const workspace={id:'a11y-workspace',slug:'a11y',name:'웹2'};
-const tasks=[{id:'a11y-task-1',title:'접근성 점검 할 일',taskListId:'@default',taskListTitle:'내 할 일',status:'needsAction',due:new Date(Date.now()+9*60*60*1000).toISOString().slice(0,10)+'T00:00:00.000Z'}];
+// 화면 시계를 이때(2026-10-06 화 10:00 KST)로 굳히고 '오늘'도 여기서 센다 — 실제 날짜를 쓰면 시험 도중 자정(KST·UTC)을 넘길 때 자료의 오늘과 화면의 오늘이 갈린다.
+const PAGE_NOW='2026-10-06T01:00:00Z';
+test.beforeEach(async({page})=>{await page.clock.setFixedTime(new Date(PAGE_NOW))});
+const tasks=[{id:'a11y-task-1',title:'접근성 점검 할 일',taskListId:'@default',taskListTitle:'내 할 일',status:'needsAction',due:new Date(Date.parse(PAGE_NOW)+9*60*60*1000).toISOString().slice(0,10)+'T00:00:00.000Z'}];
 const orgs=[{id:'a11y-org-1',workspace_id:workspace.id,name:'철도노조',aliases:['철도'],description:'철도 산하조직',organization_type:'철도·도시철도',default_assignee_name:null,active:true,created_by:user.id}];
 
 function deferred(){let resolve;const promise=new Promise(r=>{resolve=r});return {promise,resolve}}
@@ -222,6 +225,7 @@ test('saving exposes busy and polite status semantics, then releases them on suc
   await boot(page,{width:1024,height:768},{eventSaveGate:gate.promise});
   await clickView(page,'calendar');
   await page.locator('#newEventBtn').click();
+  await expect(page.locator('#eventGoogleCalendar')).toHaveValue('primary'); // 캘린더 목록이 오기 전의 [저장]은 '캘린더를 선택해 주세요'로 끝나 저장 중이 되지 않는다
   await page.locator('#eventTitle').fill('접근성 일정');
   await page.locator('#eventStartDate').fill('2026-09-18');
   await page.locator('#eventStartTime').fill('10:00');
@@ -247,6 +251,7 @@ test('failed save releases busy state and announces the error',async({page})=>{
   await boot(page,{width:1024,height:768},{eventSaveGate:gate.promise,failEventSave:true});
   await clickView(page,'calendar');
   await page.locator('#newEventBtn').click();
+  await expect(page.locator('#eventGoogleCalendar')).toHaveValue('primary'); // 캘린더 목록이 오기 전의 [저장]은 '캘린더를 선택해 주세요'로 끝나 저장 중이 되지 않는다
   await page.locator('#eventTitle').fill('실패 일정');
   await page.locator('#eventStartDate').fill('2026-09-18');
   await page.locator('#eventStartTime').fill('11:00');

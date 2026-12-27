@@ -57,7 +57,7 @@ function analysis({version='3.2',work='true',status='검토대기',title='가상
 const openaiOk=(items)=>({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({items})}]}],usage:{input_tokens:5000,output_tokens:600}});
 const respond=(body,status=200)=>new Response(typeof body==='string'?body:JSON.stringify(body),{status,headers:{'Content-Type':'application/json'}});
 
-function harness({env={},openai=[()=>respond(openaiOk([{title:'교섭 일정 변경',summary:'가상지부 교섭이 다음 주 화요일로 미뤄졌다.',refs:['m1','m2'],organization:'o1',project:'p1'}]))],days=[],items=[],personal=[],choices=[],dbFail=null,featureWs=undefined,tgNames=[]}={}){
+function harness({env={},openai=[()=>respond(openaiOk([{title:'교섭 일정 변경',summary:'가상지부 교섭이 다음 주 화요일로 미뤄졌다.',refs:['m1','m2'],organization:'o1',project:'p1'}]))],days=[],items=[],personal=[],choices=[],dbFail=null,featureWs=undefined,tgNames=[],waitingFail=false}={}){
   const calls={openai:[],rest:[],logs:[]};
   const db={
     app_workspaces:[{id:WS,slug:'kptu-work'},{id:OTHER_WS,slug:'other-work'}],
@@ -93,6 +93,8 @@ function harness({env={},openai=[()=>respond(openaiOk([{title:'교섭 일정 변
       if(open){open.counterpart=a.p_counterpart;open.counterpart_basis=a.p_basis;return respond(JSON.stringify('updated'));}
       return respond(JSON.stringify(rows.length?'kept':'absent'));
     }
+    // FORGETWORK ①-b3: 통화 쪽 '기다리는 것' 넣기(서버 함수 하나). waitingFail이면 함수가 없는 서버(DB 적용 전)처럼 답한다.
+    if(url.pathname==='/rest/v1/rpc/app_waiting_save'){if(waitingFail)return respond({code:'PGRST202'},404);const b=JSON.parse(init.body);calls.waiting=[...(calls.waiting||[]),b];return respond({added:b.p_rows.length,renewed:0,skipped:0});}
     if(url.pathname.startsWith('/rest/v1/rpc/'))return respond({ok:true});
     const table=url.pathname.replace('/rest/v1/','');const g=GRANTS[table];assert.ok(g,'table without grant: '+table);
     const body=init.body?JSON.parse(init.body):null;calls.rest.push({method,table,url:String(input),body});
@@ -862,15 +864,16 @@ test('CALLNAME: 연락처 이름이 사람 이름이면 분석 본문과 달라�
   assert.ok(!h.calls.logs.some(l=>/김가상|홍길동/.test(l)),'이름은 로그에 없다');
 });
 
-test('CALLNAME: 번호 연락처 + 통화 무렵 일정 참석자 한 사람 → 그 사람(근거 일정). 일정 칸은 저장하지 않고, 틀린 일정 줄은 버린다',async()=>{
+// 2026-12-16 사용자 결정(요청 #4503): 통화 무렵 일정은 상대 이름 재료가 아니다. 칸이 와도 읽지 않고 통화는 그대로 저장한다.
+test('CALLNAME: 번호 연락처에 통화 무렵 일정 칸이 와도 일정으로 상대를 정하지 않는다. 칸 모양이 틀려도 통화는 저장한다',async()=>{
   const h=harness();
   const cal=[{start:'2026-10-24T09:00:00+09:00',end:'2026-10-24T10:00:00+09:00',title:'교섭 일정 협의',people:['박가상']},'깨진줄',{start:'아님'}];
   const r=await h.send('call',callBody({head:'- 상대 이름: 확인필요\n- 주체 확인필요: 예',body:{calendar:cal}}));
   assert.equal(r.status,200);
   const row=h.db.app_feed_items[0];
-  assert.equal(row.counterpart,'박가상');assert.equal(row.counterpart_basis,'calendar');
-  assert.ok(!JSON.stringify(h.calls.rest).includes('교섭 일정 협의'),'일정 제목은 어디에도 저장하지 않는다');
-  // 일정 칸 모양이 틀려도(배열 아님) 통화는 저장한다
+  assert.notEqual(row.counterpart,'박가상');assert.notEqual(row.counterpart_basis,'calendar');
+  assert.ok(!(h.calls.sets??[]).some(x=>x.p_basis==='calendar'),'일정 근거는 새로 붙지 않는다');
+  assert.ok(!JSON.stringify(h.calls.rest).includes('교섭 일정 협의')&&!JSON.stringify(h.calls.rest).includes('박가상'),'일정 제목·참석자는 어디에도 저장하지 않는다');
   const h2=harness();assert.equal((await h2.send('call',callBody({body:{calendar:'x'}}))).status,200);assert.equal(h2.db.app_feed_items.length,1);
 });
 
@@ -961,4 +964,86 @@ test('TGBACK ①: 원장 후보·원장 자동 기록은 텔레그램 소식·�
   const feedReads=[...code.matchAll(/app_feed_items\?[^`]*/g)].map((m)=>m[0]);
   assert.ok(feedReads.length>=1);
   for(const q of feedReads)assert.match(q,/&source=eq\.call&/,'소식 표는 통화 출처만 읽는다: '+q.slice(0,60));
+});
+
+// ---- FORGETWORK ①-b3(요청 4411, 통화 쪽): 통화 분석의 '약속 후보' 중 상대가 하기로 한 것 → '기다리는 것' --------------------------------
+const {callPromisesToMe,promiseDueDay,CALL_PROMISE_LIMITS}=await import('../../supabase/functions/collector-feed/call-analysis.ts');
+const {callWaitingRows}=await import('../../supabase/functions/collector-feed/handler.ts');
+const withPromises=(lines,o={})=>analysis(o).replace(/## 약속 후보[\s\S]*?## 결정 후보/,['## 약속 후보',...lines,'','## 결정 후보'].join('\n'));
+
+test('통화 약속: 상대측 주체 항목만 고른다(우리측·제3자·확인필요·근거 줄 없는 항목은 뺌), 근거 글은 옮기지 않는다',()=>{
+  const md=withPromises(['### 1. 요구안 초안 보내기 10. 27.(월)까지','- 주체: 사측 (상대측)','- 원문표현: “근거원문비밀”',
+    '### 2. 자료 정리해 보내기','- 주체: 가상인물 (우리측)','### 3. 일정 다시 잡기','- 주체: 가상기관 (제3자)',
+    '### 4. 모르는 일','- 주체: 확인필요 (확인필요)','### 5. 근거 없는 일','### 6. 회의록 회신','- 주체: 가상지부 (상대측)']);
+  const got=callPromisesToMe(md,'2026-10-24');
+  assert.deepEqual(got,[{what:'요구안 초안 보내기 10. 27.(월)까지',due:'2026-10-27'},{what:'회의록 회신',due:null}]);
+  assert.ok(!JSON.stringify(got).includes('근거원문비밀'));
+  assert.deepEqual(callPromisesToMe('앞머리 없는 글','2026-10-24'),[]);
+  // 같은 글은 한 번, 다섯 줄까지.
+  const many=withPromises(Array.from({length:8},(_,i)=>[`### ${i+1}. 가상 일 ${i<2?0:i}`,'- 주체: 가상 (상대측)']).flat());
+  assert.equal(callPromisesToMe(many,'2026-10-24').length,CALL_PROMISE_LIMITS.items);
+});
+
+test('통화 약속 기한: 기한임이 드러난 날짜만 읽고, 해는 통화한 날 기준, 없는 날짜는 버린다',()=>{
+  const d=t=>promiseDueDay(t,'2026-12-20');
+  assert.equal(d('서면 회신 12. 27.(일)까지'),'2026-12-27');
+  assert.equal(d('서면 회신 · 주체 사측 · 기한 12. 27.'),'2026-12-27');
+  assert.equal(d('1월 5일까지 자료 보내기'),'2027-01-05','해를 넘기는 기한');
+  assert.equal(d('12/22 이내 회신'),'2026-12-22');
+  assert.equal(d('2027. 2. 3.까지 보고'),'2027-02-03');
+  assert.equal(d('12. 18.까지 주기로 함'),'2026-12-18','며칠 지난 기한은 그 해 그대로');
+  assert.equal(d('3차 교섭 12. 28. 14:00 자료 보내기'),null,'기한 표시가 없는 날짜는 기한이 아니다');
+  assert.equal(d('2월 30일까지'),null);
+  assert.equal(d('13. 40.까지'),null);
+  assert.equal(d('다음 주까지 보내기'),null);
+  assert.equal(promiseDueDay('12. 27.까지','날짜아님'),null);
+});
+
+test('통화 약속 줄: 상대를 모르면 넣지 않고, 열쇠 모양이 다르면 열쇠 없이, 출처는 통화 id와 차례',()=>{
+  const p=[{what:'가상 자료 보내기',due:'2026-10-27'},{what:'가상 회신',due:null}];
+  assert.deepEqual(callWaitingRows('SRCFAKE0001aa',p,null,'abc','2026-10-24','2026-10-24T00:30:00.000Z'),[]);
+  assert.deepEqual(callWaitingRows('SRCFAKE0001aa',p,'  ','abc','2026-10-24','2026-10-24T00:30:00.000Z'),[]);
+  const rows=callWaitingRows('SRCFAKE0001aa',p,'가상노동조합 홍길동 위원장','k_1.a:b-2','2026-10-24','2026-10-24T00:30:00.000Z');
+  assert.deepEqual(rows.map(r=>r.source_ref),['wait:call:SRCFAKE0001aa:1','wait:call:SRCFAKE0001aa:2']);
+  assert.deepEqual(rows[0],{origin:'call',who_key:'k_1.a:b-2',who_name:'가상노동조합 홍길동 위원장',what:'가상 자료 보내기',due_day:'2026-10-27',said_day:'2026-10-24',said_at:'2026-10-24T00:30:00.000Z',source_ref:'wait:call:SRCFAKE0001aa:1'});
+  assert.equal(callWaitingRows('SRCFAKE0001aa',p,'가'.repeat(60),'열쇠 아님','2026-10-24','2026-10-24T00:30:00.000Z')[0].who_key,null);
+  assert.equal([...callWaitingRows('SRCFAKE0001aa',p,'가'.repeat(60),null,'2026-10-24','2026-10-24T00:30:00.000Z')[0].who_name].length,40);
+});
+
+test('통화 업무: 상대가 한 약속을 서버 함수 하나로 기다리는 것에 넣는다(AI 0회, 원문·번호 없음), 같은 통화가 다시 오면 넣지 않는다',async()=>{
+  const h=harness();
+  const res=await h.send('call',callBody());
+  assert.equal(res.status,200);assert.equal((await res.json()).kept,1);
+  assert.equal(h.calls.openai.length,0);
+  assert.equal(h.calls.waiting.length,1);
+  const sent=h.calls.waiting[0];
+  assert.equal(sent.p_workspace,WS);
+  assert.equal(sent.p_rows.length,1);
+  const row=sent.p_rows[0];
+  assert.deepEqual(Object.keys(row).sort(),['due_day','origin','said_at','said_day','source_ref','what','who_key','who_name']);
+  assert.equal(row.origin,'call');assert.equal(row.source_ref,'wait:call:SRCFAKE0001aa:1');
+  assert.equal(row.what,'사측 안 서면 회신 10. 27.(월)까지');assert.equal(row.due_day,'2026-10-27');assert.equal(row.said_day,'2026-10-24');
+  assert.equal(row.who_name,h.db.app_feed_items[0].counterpart,'통화함 줄과 같은 상대 글');
+  assert.ok(row.who_key===null||/^[A-Za-z0-9_.:-]{1,80}$/.test(row.who_key));
+  const text=JSON.stringify(sent);
+  assert.ok(!text.includes(RAW_MARK)&&!text.includes('근거원문비밀')&&!/010-0000-0000/.test(text));
+  assert.ok(h.calls.logs.some(l=>l.includes('call_waiting_saved'))&&!h.calls.logs.join('').includes('서면 회신'),'로그에는 개수만');
+  // 같은 통화 다시: 중복으로 끝나고 약속도 다시 넣지 않는다.
+  assert.equal((await (await h.send('call',callBody())).json()).duplicate,true);
+  assert.equal(h.calls.waiting.length,1);
+});
+
+test('통화 약속: 개인 통화·상대측 약속이 없는 통화는 넣지 않고, 함수가 없는 서버(DB 적용 전)여도 통화 저장은 그대로다',async()=>{
+  const personal=harness();
+  await personal.send('call',callBody({work:'false',status:'개인'}));
+  assert.equal((personal.calls.waiting||[]).length,0);
+  const none=harness();
+  await none.send('call',callBody({body:{analysis_md:withPromises(['### 1. 자료 정리해 보내기','- 주체: 가상인물 (우리측)'])}}));
+  assert.equal((none.calls.waiting||[]).length,0);
+  assert.equal(none.db.app_feed_items.length,1);
+  const old=harness({waitingFail:true});
+  const res=await old.send('call',callBody());
+  assert.equal(res.status,200);assert.equal((await res.json()).kept,1);
+  assert.equal(old.db.app_feed_items.length,1);
+  assert.ok(old.calls.logs.some(l=>l.includes('call_waiting_failed')));
 });

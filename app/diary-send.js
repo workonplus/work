@@ -147,7 +147,7 @@ export async function putPhotosInDiary(files, {rt = window.KPTURuntime, day = to
 // 노트 ⋯·업데이트 ⋯ [일기로 보내기] 한 곳: 날짜를 묻고(기본 = 그 기록을 쓴 날, 달력) 보낸다. 결과 알림까지 여기서 한다.
 // 돌려주는 값: sendRecordToDiary 결과, 또는 {status:'cancelled'}. 다 들어가면 휴지통 알림('M월 D일 일기로 보냈어요 · 되돌리기')이 뜬다.
 export async function askSendToDiary(anchor, id, {rt = window.KPTURuntime, kind = 'note', isCurrent = () => true} = {}) {
-  const {askDate, notify} = await import('./small-notice.js');
+  const [{notify}, {askDate}] = await Promise.all([import('./small-notice.js'), import('./ask-pick.js')]);
   let row;
   try { row = await readSendRecord(id, rt); } catch { notify('기록을 읽지 못했어요. 다시 눌러 주세요.', {error:true}); return {status:'failed'}; }
   if (!row) { notify('기록을 찾지 못했어요. 다시 불러와 주세요.', {error:true}); return {status:'missing'}; }

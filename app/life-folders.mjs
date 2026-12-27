@@ -35,10 +35,14 @@ export function withoutLife(folders = []) {
   return life.size ? folders.filter(f => !life.has(f.id)) : folders;
 }
 // 노트를 노트 화면 것과 생활 것으로 가른다. folders = 빼기 전 폴더 전부. life 줄 = {note, kind}.
+// 습관의 그날 내용(근력 운동, metadata.habit = {track, day}, habit-note.js)도 생활 것이다: 폴더 없이 노트에 붙은 표시로 가린다.
+export const HABIT_KIND = 'habits', HABIT_VIEW = 'habits';
+export const lifeViewOf = kind => (kind === HABIT_KIND ? HABIT_VIEW : LIFE_VIEWS[kind] || null);
+export const isHabitNote = note => { const h = note?.metadata?.habit; return !!h && typeof h === 'object' && typeof h.track === 'string'; };
 export function splitLife(notes = [], folders = []) {
   const map = lifeFolderMap(folders);
-  if (!map.size) return {notes, life: []};
+  if (!map.size && !notes.some(isHabitNote)) return {notes, life: []};
   const keep = [], life = [];
-  for (const note of notes) { const kind = map.get(noteFolderId(note, folders)); if (kind) life.push({note, kind}); else keep.push(note); }
+  for (const note of notes) { const kind = isHabitNote(note) ? HABIT_KIND : map.get(noteFolderId(note, folders)); if (kind) life.push({note, kind}); else keep.push(note); }
   return {notes: keep, life};
 }

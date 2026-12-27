@@ -87,7 +87,8 @@ test('정적: 사용자 확인(/auth/v1/user·auth.getUser)을 하는 모든 Web
     'phone-push', 'photo-looks-drive', 'plant-info', 'public-policy-drive', 'record-backup', 'share-page-media', 'tg-send', 'wardrobe-sheet', 'weather-feed', 'workspace-drive',
   ]);
   // 사용자 확인이 없는 함수(서버 예약 키·공개 읽기·비밀번호 확인)는 검사를 부르지 않아도 된다. 다만 목록이 바뀌면 다시 보게 고정한다.
-  assert.deepEqual(rows.filter(r => r.authSites === 0).map(r => r.name).sort(), ['collector-feed', 'csp-report', 'push-notifications', 'release-notes-sync', 'share-page-read']);
+  // tg-bot(TGBOT): 함수 폴더에는 사용자 확인이 없고, 화면 길의 확인(/auth/v1/user)과 위임 열쇠 401은 _shared/tg-bot/core.mjs에 있다 — 그 파일은 tests/tg-bot-core.test.mjs의 정적·동작 시험이 지킨다.
+  assert.deepEqual(rows.filter(r => r.authSites === 0).map(r => r.name).sort(), ['collector-feed', 'csp-report', 'push-notifications', 'release-notes-sync', 'share-page-read', 'tg-bot']);
 });
 
 test('정적: 검사 공용 파일은 Deno 전역·서버 키·바깥 주소를 쓰지 않는 순수 함수다', () => {
@@ -133,7 +134,7 @@ for (const [name, make, body, query = ''] of HANDLERS) {
 
 // auth-handoff: 로그인 넘기기(seal)·폰 위젯 새 세션(widget_seal)은 위임 열쇠로 새 로그인을 만들 수 있는 길이라 특히 막는다.
 import { stripTypeScriptTypes } from 'node:module';
-import { webcrypto } from 'node:crypto';
+import { runHandoff } from './helpers/auth-handoff.mjs';
 const handoffSource = stripTypeScriptTypes(readFileSync(new URL('../../supabase/functions/auth-handoff/index.ts', import.meta.url), 'utf8').replace(/^import .*\r?\n/gm, ''), { mode: 'strip' });
 function handoff() {
   let handler; const calls = [];
@@ -143,7 +144,7 @@ function handoff() {
     if (url === `${SB}/auth/v1/user`) return new Response(JSON.stringify({ id: USER, email: 'synthetic@example.invalid' }), { status: 200 });
     return new Response('{}', { status: 500 });
   };
-  new Function('Deno', 'fetch', 'crypto', 'Date', 'isDelegatedToken', handoffSource)(Deno, fetch, webcrypto, Date, isDelegatedToken);
+  runHandoff(handoffSource, { Deno, fetch });
   const send = (token, body) => handler(new Request(`${SB}/functions/v1/auth-handoff`, { method: 'POST', headers: { Origin: 'https://desk.bokdoong.com', 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify(body) }));
   return { send, calls };
 }

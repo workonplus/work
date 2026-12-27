@@ -17,7 +17,9 @@ export async function routeMemos(page, { memos = [], gone = [], missing = false 
       const row = { id: `bbbbbbbb-bbbb-4bbb-8bbb-${String(n).padStart(12, '0')}`, quote: null, kind: null, target_title: null, ...body, created_at: at, updated_at: at };
       s.memos.push(row); return r.fulfill({ status: 201, json: [row] });
     }
-    if (method === 'PATCH') { const body = req.postDataJSON(); s.patches.push({ id, body }); const row = s.memos.find(m => m.id === id); if (!row) return r.fulfill({ json: [] }); Object.assign(row, body); return r.fulfill({ json: [row] }); }
+    if (method === 'PATCH') { const body = req.postDataJSON(); const row = s.memos.find(m => m.id === id), at = q.get('updated_at'), text = q.get('body');
+      if (!row || (at && at !== 'eq.' + row.updated_at) || (text && text !== 'eq.' + row.body)) return r.fulfill({ json: [] }); // 앱 점검 03: 조건(판·글)이 안 맞으면 0줄
+      s.patches.push({ id, body }); if (!row) return r.fulfill({ json: [] }); Object.assign(row, body); return r.fulfill({ json: [row] }); }
     if (method === 'DELETE') { s.deletes.push(id); const i = s.memos.findIndex(m => m.id === id); const out = i >= 0 ? s.memos.splice(i, 1) : []; return r.fulfill({ json: out.map(m => ({ id: m.id })) }); }
     return r.fulfill({ status: 500, json: {} });
   });

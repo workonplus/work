@@ -124,7 +124,7 @@ for(const [name,width] of [['PC',1280],['폰',412]]){
 
 // ---- 공용 그리기 표 ----
 const BAD='javascript:alert(1) data:text/html,<b>x</b> file:///etc/passwd ftp://example.org/a <img src=x onerror="window.__xss=1">';
-test('공용 그리기마다 http(s) 주소만 링크, 글자는 그대로, 고치기용 그림은 링크 없음, 접힌 기록 줄은 펴면 링크',async({page})=>{
+test('공용 그리기마다 http(s) 주소만 링크, 글자는 그대로, 고치기용 그림은 링크 없음, 접힌 기록 줄도 링크(누르면 펴지지 않고 주소만)',async({page})=>{
   await openHome(page);
   const out=await page.evaluate(async({url,bad})=>{
     const load=name=>import(new URL(name,document.baseURI).href);
@@ -149,9 +149,12 @@ test('공용 그리기마다 http(s) 주소만 링크, 글자는 그대로, 고�
     const long=list.querySelector('#alLong p'),short=list.querySelector('#alShort p');
     long.textContent=`하나\n둘\n셋\n${url}`;long.dataset.writtenRaw=long.textContent;short.textContent=url;
     const opts={row:'.al-row',text:'p'};clamp.bindRecordFold(list,opts);clamp.syncRecordFold(list,opts);
-    const folded=hrefs(long);long.click();await new Promise(r=>setTimeout(r,50));const opened=hrefs(long),openedSame=long.textContent===long.dataset.writtenRaw;
+    // 이슈 4956 ②: 접힌 줄에서도 주소는 링크다. 링크를 누르면 줄이 펴지지 않고(주소만 열림 — 여기서는 새 창을 막고 본다), 링크 밖 글자를 누르면 펴진다.
+    const folded=hrefs(long);let followed=0;const stop=e=>{if(e.target.closest?.('a[href]')){followed++;e.preventDefault()}};document.addEventListener('click',stop);
+    long.querySelector('a[href]')?.click();await new Promise(r=>setTimeout(r,50));const foldedStays=!long.classList.contains('is-open');document.removeEventListener('click',stop);
+    long.click();await new Promise(r=>setTimeout(r,50));const opened=hrefs(long),openedSame=long.textContent===long.dataset.writtenRaw;
     list.querySelector('#alLong button').click();await new Promise(r=>setTimeout(r,50));
-    return {table,letters:letters.children.length,editing:hrefs(editing),folded,opened,openedSame,closed:hrefs(long),short:hrefs(short),xss:window.__xss||0,images:document.querySelectorAll('img[src="x"]').length};
+    return {table,letters:letters.children.length,editing:hrefs(editing),folded,foldedStays,followed,opened,openedSame,closed:hrefs(long),short:hrefs(short),xss:window.__xss||0,images:document.querySelectorAll('img[src="x"]').length};
   },{url:URL1,bad:BAD});
   for(const [screen,got] of Object.entries(out.table)){
     expect(got.hrefs,screen).toEqual([URL1]);
@@ -159,11 +162,33 @@ test('공용 그리기마다 http(s) 주소만 링크, 글자는 그대로, 고�
   }
   expect(out.editing).toEqual([]);
   expect(out.letters).toBe(0);
-  expect(out.folded).toEqual([]);
+  expect(out.folded).toEqual([URL1]);
+  expect(out.foldedStays).toBe(true);
+  expect(out.followed).toBe(1);
   expect(out.opened).toEqual([URL1]);
   expect(out.openedSame).toBe(true);
-  expect(out.closed).toEqual([]);
+  expect(out.closed).toEqual([URL1]);
   expect(out.short).toEqual([URL1]);
   expect(out.xss).toBe(0);
   expect(out.images).toBe(0);
+});
+// 이슈 4956 ③: 칠한(밑줄·형광펜) 글이 주소이면 누름은 링크만 연다 — 밑줄 메뉴와 새 창이 함께 뜨지 않는다. 주소가 아닌 칠한 글은 전처럼 메뉴가 열린다.
+test('칠한 글이 주소이면 누를 때 링크만 열리고 밑줄 메뉴는 뜨지 않는다(주소가 아닌 칠한 글은 메뉴)',async({page})=>{
+  await openHome(page);
+  await page.evaluate(async url=>{
+    const marks=await import(new URL('./text-highlights.js',document.baseURI).href),{autoLink}=await import(new URL('./video-embed.mjs',document.baseURI).href);
+    const box=document.createElement('div');box.id='alMarks';box.style.cssText='position:fixed;left:8px;top:120px;z-index:5;background:Canvas;padding:8px';
+    const p=document.createElement('p');
+    const mark=(id,text)=>{const m=document.createElement('mark');m.className='hl-mark';m.dataset.hlId=id;m.tabIndex=0;m.textContent=text;return m};
+    p.append(mark('al-url',url),document.createTextNode(' 그리고 '),mark('al-text','칠한 글'));box.append(p);document.body.append(box);
+    autoLink(box);marks.bindMarks(box);
+    window.__alFollowed=0;document.addEventListener('click',e=>{if(e.target.closest?.('#alMarks a[href]')){window.__alFollowed++;e.preventDefault()}}); // 새 창은 열지 않고 센다
+  },URL1);
+  const menu=page.locator('#hlMarkMenu');
+  await expect(page.locator('#alMarks a[href]')).toHaveCount(1);
+  await page.locator('#alMarks mark[data-hl-id="al-url"]').click();
+  await expect.poll(()=>page.evaluate(()=>window.__alFollowed)).toBe(1);
+  await expect(menu).toBeHidden();
+  await page.locator('#alMarks mark[data-hl-id="al-text"]').click();
+  await expect(menu).toBeVisible();
 });

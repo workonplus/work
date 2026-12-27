@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 요청 5180: github 판만 우리 웹 앱 주소(텔레그램 봇 [열기] 등)를 받는다. 플레이 판은 받지 않는다(docs/design/play-store-workonplus.md 'Android App Links').
+     - 호스트 둘·경로 하나(/work/app/ 정확히)만. 공유 화면(/work/share/)·로그인 화면(/work/app/login/)·로그인 복귀 화면(native-callback.html)은 경로가 달라 받지 않는다.
+     - 물음표 뒤는 안드로이드가 가르지 못하므로 ShellRules.outsideLink가 아는 칸만 골라 다시 짓는다(로그인 값은 받지 않음).
+     - autoVerify: 각 호스트의 /.well-known/assetlinks.json이 있으면 묻지 않고 열린다. 없으면 폰 설정에서 한 번 켠다(docs/design/phone-app-links.md). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <queries>
+        <!-- 우리 주소를 브라우저 탭으로 돌려보낼 때 기본 브라우저를 고른다(MainActivity.openTab). -->
+        <intent>
+            <action android:name="android.support.customtabs.action.CustomTabsService" />
+        </intent>
+    </queries>
+    <application>
+        <activity android:name=".MainActivity">
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="workonplus.com" />
+                <data android:host="work.bokdoong.com" />
+                <data android:path="/work/app/" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

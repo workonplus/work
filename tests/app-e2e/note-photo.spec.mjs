@@ -87,7 +87,7 @@ test('a drive: photo that is not one of this note\'s attachments shows as a plac
 // (asks for nothing), and an outside address stays letters. Nothing is saved by reading.
 for(const width of [390,1280]){
  test(`markdown note: ![설명](drive:<id>) of its own attachment shows in place, other ids and addresses do not ${width}`,async({page})=>{
-  const raw='## 현장\n\n![현장 사진](drive:photo_md1)\n\n![남의 사진](drive:other_note_file)\n\n![밖 그림](https://img.example/a.png)\n\n끝 줄';
+  const raw='## 현장\n\n![현장 사진](drive:photo_md1)\n\n![남의 사진](drive:other_note_file)\n\n![밖 그림](https://img.example/a.png)\n\n- [ ] **1/5까지** 접수\n- [x] 전화\n\n끝 줄';
   const f=await fixture(page,width,{doc:null,raw_text:raw,metadata:{markdown:true},attachments:[{drive_file_id:'photo_md1',file_name:'현장.png',mime_type:'image/png',size_bytes:PNG.length}]});
   await page.locator('[data-note-row="n-text"]').click();
   const read=page.locator('[data-note-detail] [data-basket-read-text]');
@@ -97,6 +97,10 @@ for(const width of [390,1280]){
   await expect(read.locator('.ed-photo.is-place')).toHaveCount(1);
   await expect(read).not.toContainText('drive:');
   await expect(read).toContainText('끝 줄');
+  // MD-체크줄: "- [ ]" lines of such a note are boxes, not the letters [ ] after a bullet.
+  await expect(read.locator('ul.ed-ul-check>li')).toHaveText(['1/5까지 접수','전화']);
+  await expect(read.locator('ul.ed-ul-check>li[data-checked="true"]')).toHaveText('전화');
+  await expect(read).not.toContainText('[ ]');
   expect(JSON.stringify(f.photos)).toContain('photo_md1');expect(JSON.stringify(f.photos)).not.toContain('other_note_file');
   expect(f.writes).toEqual([]);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);

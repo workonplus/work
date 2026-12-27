@@ -110,7 +110,7 @@ export function download(data, name, type) {
 export async function exportBoard(kind, {getSnapshot, name}) {
   const snapshot = await getSnapshot();
   if (!snapshot?.bounds) return '보드가 비어 있어 내보낼 것이 없어요.';
-  if (kind === 'html') { download(await boardHtml(snapshot, name), exportFileName(name, 'html'), 'text/html;charset=utf-8'); return 'HTML 파일을 내려받았어요.'; }
+  if (kind === 'html') { download(await boardHtml(snapshot, name), exportFileName(name, 'html'), 'text/html;charset=utf-8'); return 'HTML 파일을 다운로드했어요.'; }
   download(await boardPdf(snapshot), exportFileName(name, 'pdf'), 'application/pdf');
-  return 'PDF 파일을 내려받았어요.';
+  return 'PDF 파일을 다운로드했어요.';
 }

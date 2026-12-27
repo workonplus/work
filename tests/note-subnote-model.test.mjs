@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {parentIdOf, isSubnote, listedNotes, childrenOf, pathOf, newSubnote, syncSubnoteTitles, subnoteLine, SUBNOTE_TITLE, SUBNOTE_DEPTH, depthOf, canAddSubnote, subtreeIds} from '../app/note-subnote-model.mjs';
+import {parentIdOf, isSubnote, listedNotes, childrenOf, pathOf, newSubnote, syncSubnoteTitles, subnoteLine, SUBNOTE_TITLE, SUBNOTE_DEPTH, depthOf, canAddSubnote, subtreeIds, placeSubnotes} from '../app/note-subnote-model.mjs';
 import {noteLinkHref, noteLinkId} from '../app/note-link-model.mjs';
 import {cleanDoc, safeHref} from '../app/ed-schema.mjs';
 
@@ -102,4 +102,15 @@ test('NT3 휴지통: 한 노트와 그 아래 모든 하위 노트 id(자기 포
   assert.deepEqual(subtreeIds(notes, id(5)), [id(5)]);
   assert.deepEqual(subtreeIds([note(1, 2), note(2, 1)], id(1)).sort(), [id(1), id(2)].sort());
   assert.deepEqual(subtreeIds(notes, ''), []);
+});
+// 기록 넣기 01(요청 #4980): 하위 노트 자리 맞추기는 하위 노트 블록만 옮기고, 넣은 기록과 본문을 감싸는 값(g)은 건드리지 않는다.
+test('placeSubnotes: 넣은 기록은 제자리에 그대로', () => {
+  const line = text => ({type: 'paragraph', attrs: {style: 'body2'}, content: [{type: 'text', text}]});
+  const embed = n => ({type: 'record_embed', attrs: {kind: 'note', id: id(n)}});
+  // 넣은 기록이 하위 노트와 같은 노트를 가리켜도(2) 하위 노트 블록으로 바꾸거나 그 자리를 대신하지 않는다.
+  const value = {v: 'ed1', g: 2, doc: {type: 'doc', content: [line('앞'), embed(2), {type: 'toggle', content: [line('접기'), embed(9)]}, line('뒤')]}};
+  const kids = childrenOf([note(1), note(2, 1)], id(1)), got = placeSubnotes(value, kids);
+  assert.deepEqual(got.value, {...value, doc: {type: 'doc', content: [...value.doc.content, {type: 'subnote', attrs: {id: id(2)}}]}});
+  const only = {v: 'ed1', doc: {type: 'doc', content: [embed(2)]}};
+  assert.equal(placeSubnotes(only, []).value, only);
 });

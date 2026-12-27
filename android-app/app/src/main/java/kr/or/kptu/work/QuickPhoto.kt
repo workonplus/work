@@ -34,6 +34,8 @@ object QuickPhoto {
     /** 백업에서 빠지는 앱 전용 폴더(다른 앱이 못 읽음). 캐시가 아니어서 올리기 전에 폰이 지우지 않는다. */
     fun store(context: Context): QuickPhotoStore = QuickPhotoStore(File(context.noBackupFilesDir, DIR).apply { mkdirs() })
 
+    fun owners(context: Context) = BatchOwners(File(context.noBackupFilesDir, DIR))
+
     data class Staged(val batch: String, val count: Int, val skipped: Int)
 
     /** 고른 사진을 임시 묶음으로 복사한다. 한 장도 못 넣으면 null(묶음을 지움). 창(UI 스레드) 밖에서 부른다. */
@@ -64,6 +66,7 @@ object QuickPhoto {
     /** 뒤에서 올리기를 맡긴다(묶음마다 이름 하나, 이미 기다리면 그대로). */
     fun start(context: Context, batch: String) {
         require(QuickPhotoRules.isBatch(batch))
+        owners(context).claim(batch, WidgetHub.session(context.applicationContext).userId())
         val builder = OneTimeWorkRequest.Builder(QuickPhotoWorker::class.java)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setInputData(Data.Builder().putString(EXTRA_BATCH, batch).build())
@@ -87,7 +90,9 @@ object QuickPhoto {
     /** 위젯 [사진]을 누를 때: 위젯 로그인이 있으면 남아 있는 묶음(실패·로그인 풀림으로 멈춘 것)을 다시 맡긴다. 이미 도는 묶음은 그대로(KEEP). */
     fun resume(context: Context): Int {
         if (!signedIn(context)) return 0
-        val pending = store(context).pending()
+        val who = WidgetHub.session(context.applicationContext).userId()
+        val owners = owners(context)
+        val pending = store(context).pending().filter { owners.mine(it, who) }
         pending.forEach { WidgetGuard.run { start(context, it) } }
         return pending.size
     }
@@ -106,7 +111,9 @@ class QuickPhotoWorker(context: Context, params: WorkerParameters) : Worker(cont
             QuickPhotoRules.Run.Stopped(QuickPhotoRules.NETWORK, true, 0, store.total(batch))
         } else {
             WidgetGuard.get {
-                QuickPhotoRules.run(store, batch) { item, note -> session.uploadPhoto(item.file, item.name, item.type, note) }
+                session.only(QuickPhoto.owners(ctx).of(batch)) {
+                    QuickPhotoRules.run(store, batch) { item, note -> session.uploadPhoto(item.file, item.name, item.type, note) }
+                }
             } ?: QuickPhotoRules.Run.Stopped(QuickPhotoRules.NETWORK, true, 0, store.total(batch))
         }
         when (run) {

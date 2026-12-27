@@ -1,7 +1,7 @@
 // Fresh local PostgreSQL only. No Supabase, Google or production credentials. All data synthetic (made-up names).
 // 요청 #4954(나가는 데이터 줄이기): 20261223090000_ledger_auto_unseen — '아직 안 본 글'의 id만 주는 읽기 함수.
 // - 파일: 확장 규칙 통과(DEFINER 없음), dry-run은 아무것도 안 바꿈, apply 뒤 사후 확인 모두 예, 두 번째 apply 거절, rollback 뒤 다시 적용 가능.
-// - 고르기: 가짜 자료 여러 판에서 범위·조건·처리 표 비교가 Edge 시험의 가짜(ledger-unseen-fake.mjs)와 같다. 마이크로초까지 견준다.
+// - 고르기: 가짜 자료 여러 판에서 범위·조건·처리 표 비교가 앞 판 가짜(ledger-unseen-window-fake.mjs)와 같다. 마이크로초까지 견준다.
 // - 권한: 남의 작업공간·비로그인·service_role 거절, 통화 정책이 막으면 통화 없음, 본문은 답에 없음.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,7 +15,7 @@ import pg from 'pg';
 import {trackPool,closePool} from './pg-close.mjs';
 import {fixture,OWNER,STRANGER,WS_A,WS_B,PROJECT_A,PROJECT_B,ORG_A,ORG_B} from './basket4-fixture.mjs';
 import {prerequisites as recordOnePrereq} from './record-one-fixture.mjs';
-import {unseenFake} from '../security/helpers/ledger-unseen-fake.mjs';
+import {unseenFake} from './ledger-unseen-window-fake.mjs';
 import {prepareMigration,checkSQL} from '../../scripts/ops/db-migration-plan.mjs';
 import {runMigrationPlan} from '../../scripts/ops/db-migration-run.mjs';
 const STEM='20261223090000_ledger_auto_unseen',VERSION=STEM.slice(0,14);

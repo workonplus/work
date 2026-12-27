@@ -12,10 +12,10 @@
 //     at = 만든 때와 고친 때 가운데 늦은 것(같은 이름이 둘이면 새것을 고르는 데 씀).
 //     links = 옷 노트에 적혀 있지만 그림 폴더에 없는 파일(시트 '사진' 칸 등): {id,v,time} 그대로 있음 | {id,now,v,time} 지워졌거나 이름이 _OLD로 바뀌었고, 같은 폴더에 같은 이름의 새 파일(now)이 있음(다른 옷에 이어진 파일은 끼우지 않음) | {id,gone:true} 볼 수 없음. 드라이브가 잠깐 답하지 못한 파일은 빠진다(나머지는 그대로).
 //     outfits = 탭 '코디'의 줄(첫 줄 = 제목). 탭이 없거나 비었거나 못 읽으면 빈 목록 — 옷 읽기를 막지 않는다.
-//   ?action=picture&note_id=<옷>&which=pic|photo|wear|body&file_id=<id>[&size=small|large][&exact=1][&v=<지문>] → 줄인 그림 바이트
+//   ?action=picture&note_id=<옷>&which=pic|photo|wear|body|plain-pic|plain-wear&file_id=<id>[&size=small|large][&exact=1][&v=<지문>] → 줄인 그림 바이트
 //     exact=1 = 원본 그대로(20MB까지). 머리글 X-Photo-Exact: 1 = 이 그림이 지문 v의 내용임(v가 없으면 지금 원본), 0 = 확인 못 함(화면은 사본으로 남기지 않고 다음에 다시 받는다).
 // 그림 보기 권한: 노트 첨부만 보여 주는 basket-files의 검사는 그대로 두고 여기에 따로 둔다. 그 사람 로그인(RLS)으로 읽은 옷 노트가
-//   metadata.wardrobe.sheet에 적어 둔 파일이고, 본인 소유·휴지통 아님·이미지일 때만 준다(_shared/drive-photo.ts가 다시 확인).
+//   metadata.wardrobe.sheet(기본 무지티는 metadata.wardrobe.plain)에 적어 둔 파일이고, 본인 소유·휴지통 아님·이미지일 때만 준다(_shared/drive-photo.ts가 다시 확인).
 // 시트 글은 자료일 뿐이다(뜻을 읽거나 실행하지 않음). 로그·오류에는 코드만 싣는다(파일 id·이름·칸 글 없음).
 import { isDelegatedToken } from "../_shared/delegated-token-guard.mjs";
 import { openBook } from "./xlsx.mjs";
@@ -54,6 +54,7 @@ class Fail extends Error {
 const oneLine = (v: unknown) => [...String(v ?? "").replace(/[\u0000-\u001f\u007f]+/g, " ").trim()].slice(0, 200).join("");
 const edge = (v: unknown) => (Number.isInteger(v) && (v as number) > 0 ? v as number : 0);
 const WHICH = ["pic", "photo", "wear", "body"]; // 옷 노트에 적힌 네 자리: 옷 그림·사진·입은 그림·기준 몸
+const PLAIN: Record<string, string> = { "plain-pic": "flat", "plain-wear": "on" }; // 같은 옷 노트의 metadata.wardrobe.plain에 적힌 기본 무지티 그림(요청 #5277): 펼친 그림·입은 그림
 type Pic = { id: string; name: string; time: string; at: string; w: number; h: number; v: string };
 type Link = { id: string; now?: string; v?: string; time?: string; gone?: true };
 const PIC_FIELDS = "id,name,mimeType,createdTime,modifiedTime,md5Checksum,imageMediaMetadata(width,height)";
@@ -262,12 +263,13 @@ export function createWardrobeSheetHandler(deps: SheetDeps) {
 
   async function picture(workspaceId: string, auth: string, q: URLSearchParams) {
     const note = q.get("note_id") || "", which = q.get("which") || "", want = q.get("file_id") || "", size = q.get("size") || "small";
-    if (!UUID.test(note) || !DRIVE_ID.test(want) || !WHICH.includes(which) || (size !== "small" && size !== "large")) throw new Fail(400, "BAD_REQUEST");
-    const p = new URLSearchParams({ id: `eq.${note}`, workspace_id: `eq.${workspaceId}`, kind: "eq.note", select: "id,sheet:metadata->wardrobe->sheet", limit: "1" });
+    if (!UUID.test(note) || !DRIVE_ID.test(want) || !(WHICH.includes(which) || Object.hasOwn(PLAIN, which)) || (size !== "small" && size !== "large")) throw new Fail(400, "BAD_REQUEST");
+    const p = new URLSearchParams({ id: `eq.${note}`, workspace_id: `eq.${workspaceId}`, kind: "eq.note", select: `id,sheet:metadata->wardrobe->${PLAIN[which] ? "plain" : "sheet"}`, limit: "1" });
     const res = await call(`${SB}/rest/v1/app_notes?${p}`, { apikey: ANON, Authorization: auth }, "NOTE_READ_FAILED");
     const rows = res.ok ? await res.json().catch(() => null) : null;
     if (!Array.isArray(rows)) throw new Fail(502, "NOTE_READ_FAILED");
-    if (rows[0]?.id !== note || rows[0]?.sheet?.[which] !== want) throw new Fail(404, "PICTURE_NOT_FOUND");
+    const kept = rows[0]?.sheet, has = PLAIN[which] ? Object.values(kept?.[PLAIN[which]] ?? {}).some((f) => (f as { id?: unknown } | null)?.id === want) : kept?.[which] === want;
+    if (rows[0]?.id !== note || !has) throw new Fail(404, "PICTURE_NOT_FOUND");
     const exact = q.get("exact") === "1", v = q.get("v") || "";
     if (v && !/^[a-z0-9]{1,40}$/.test(v)) throw new Fail(400, "BAD_REQUEST");
     const tell = (body: BodyInit | null, type: string, sure: boolean) => new Response(body, { headers: { ...cors, "Content-Type": type, "X-Content-Type-Options": "nosniff", "Access-Control-Expose-Headers": "X-Photo-Exact",

@@ -6,6 +6,11 @@
 // ORGNOW-수정(요청 4608, 설계 3절): 머리 끝 ✎로 문단을 직접 더하기·수정·삭제한다. 내 글은 AI 칸과 따로(now_edited) 저장해 AI가 덮지 않고,
 //   AI가 그 뒤 새로 정리하면 머리 오른쪽에 '새 정리 있음' → 누르면 새 정리와 [그대로]/[바꾸기]. 쓰기는 내 로그인(owner RLS)으로 새 칸 3개만.
 import {callAiAssist} from './basket-ai-summary.js';
+import {aiOn} from './ai-on.mjs';
+import {emptyHtml} from './wait-state.js';
+import {notify} from './small-notice.js';
+import {createInlineEditBack} from './edit-back-inline.js';
+import {fullApp} from './my-features.js';
 import {kstDay} from './feed-model.mjs';
 import {word} from './brand/brand.mjs';
 import {chevHtml} from './fold-chevron.mjs'; // 접기 표시는 공용 꺾쇠 하나(UI-접기꺾쇠)
@@ -70,11 +75,14 @@ async function readFacts({rt, workspaceId: ws, orgId: org, saved, today}) {
   return {complete, key, materials: updates.length + links.length + promises.length + (dispute ? 1 : 0)};
 }
 
+// 이슈 4877번: 문단을 수정하는 중 뒤로가기는 수정 칸만 닫는다(조직 창은 그대로).
+const editBack = createInlineEditBack({editing: () => !!ui?.editing, dirty: () => nowDirty(), busy: () => !!ui?.busyMine, end: () => endEdit()});
+
 // ───────────── 그리기 ─────────────
 export function paintNow(opts) {
   const host = opts?.host;
   if (!host || !opts.orgId || !opts.rt?.api) return;
-  const same = !!ui && ui.host === host && ui.orgId === opts.orgId && ui.nowSrc === opts.now;
+  const same = !!ui && ui.host === host && ui.orgId === opts.orgId && (ui.nowSrc === opts.now || nowDirty()); // 쓰던 중이면 뒤에서 온 다시 읽기가 칸을 지우지 않는다
   if (same) {
     // 같은 읽기(같은 열기)에서 다시 그릴 때는 진행 중인 부탁·기다리는 시간·펼침을 그대로 두고 값만 새로 받는다.
     const {sig, now, ...rest} = opts;
@@ -91,7 +99,10 @@ export function paintNow(opts) {
   paint();
   void settle(ui.run);
 }
-export function clearNow() { window.clearTimeout(ui?.timer); if (ui) { ui.host.replaceChildren(); ui.host.hidden = true; delete ui.host.dataset.nowState; } ui = null; }
+export function clearNow() { window.clearTimeout(ui?.timer); if (ui) { ui.host.replaceChildren(); ui.host.hidden = true; delete ui.host.dataset.nowState; } ui = null; editBack.sync(); }
+
+// 쓰던 글이 처음 넣어 준 글과 다른가(조직 상세가 떠나기 전 확인에 쓴다).
+export function nowDirty() { const input = ui?.editing && ui.host.querySelector('[data-now-input]'); return !!input && input.value !== ui.editStart; }
 
 const mineOf = () => ui.noMine ? null : readMine(ui.row);
 const mayEdit = () => !!ui.canEdit && !ui.noMine;
@@ -142,12 +153,22 @@ function refsHtml(evIdx, num) {
   return out.join('');
 }
 
+// 안 끝난 약속 줄: 근거가 원장 약속이면 누르면 약속 이력 한 장(요청 4696번, 잊지 말기 '지난 약속' 줄과 같은 창). 아니면 글.
+function promiseHtml(p) {
+  const id = p.ev.map(i => ui.saved.evidence[i]).find(e => e?.kind === 'ledger')?.id;
+  return id && fullApp(ui.rt) ? `<span role="button" tabindex="0" class="wd-now-promise" data-now-promise="${esc(id)}" aria-haspopup="dialog">${esc(p.text)}</span>` : esc(p.text);
+}
+async function openPromise(el) {
+  const id = el.dataset.nowPromise, host = ui.host;
+  try { (await import('./promise-history.js')).openPromiseHistory({id, title: el.textContent, trigger: el, rt: ui.rt, refocus: () => host.querySelector(`[data-now-promise="${CSS.escape(id)}"]`)}); }
+  catch { notify('약속 이력을 열지 못했어요. 다시 눌러 주세요.', {error: true, record: false}); }
+}
 function savedBody() {
   const s = ui.saved, num = numberer();
   const stateHtml = `<p class="wd-now-state" data-now-state>${esc(s.state.text)}${refsHtml(s.state.ev, num)}</p>`;
   if (!s.next.length && !s.promises.length) return stateHtml;
   const nextRows = s.next.map(n => `<li${isPast(n.end, ui.today) ? ' class="wd-now-past"' : ''}><span class="wd-now-d">${esc(mdRange(n.day, n.end))}</span><span>${esc(n.text)}${refsHtml(n.ev, num)}</span></li>`).join('');
-  const proRows = s.promises.map(p => `<li><span class="wd-now-d">${esc(p.due ? md(p.due) : '')}</span><span>${esc(p.text)}${refsHtml(p.ev, num)}</span></li>`).join('');
+  const proRows = s.promises.map(p => `<li><span class="wd-now-d">${esc(p.due ? md(p.due) : '')}</span><span>${promiseHtml(p)}${refsHtml(p.ev, num)}</span></li>`).join('');
   const sum = `다음 일정 ${s.next.length} · 약속 ${s.promises.length}`;
   return stateHtml + `<details class="wd-now-more" data-now-more${ui.open ? ' open' : ''}><summary>${sum}${chevHtml()}</summary>`
     + (s.next.length ? `<div class="wd-now-sub">다음 일정</div><ul class="wd-now-rows" data-now-next>${nextRows}</ul>` : '')
@@ -157,6 +178,7 @@ function savedBody() {
 
 function paint() {
   if (!ui) return;
+  editBack.sync();
   const {host, saved, facts, phase} = ui;
   // 고치는 중에는 쓰던 글을 지우지 않도록 머리만 새로 그린다(뒤에서 AI 답이 와도 칸은 그대로).
   const form = ui.editing && host.querySelector('[data-now-form]');
@@ -172,15 +194,17 @@ function paint() {
   if (ui.editing) body = editorHtml();
   else if (mine) body = mineBody(mine);
   else if (saved) body = savedBody() + (ui.phase === 'failed' && ui.showWhy ? `<p class="wd-now-why" data-now-why-text>${esc(whyOf(ui.failCode))}</p>` : '');
+  else if (!aiOn(ui.rt)) body = emptyHtml('없음', {attrs: 'data-now-empty'});
   else if (phase === 'failed') body = '<p class="wd-now-empty wd-now-fixed" data-now-failed>지금은 정리하지 못했어요.</p>';
   else if (facts && facts.complete && !facts.materials) body = '<p class="wd-now-empty wd-now-fixed" data-now-empty>기록이 쌓이면 지금 상태를 정리해 보여 줘요.</p>';
   else body = '<div class="wd-now-skel wd-now-fixed" data-now-skel aria-hidden="true"><i></i><i></i></div>';
-  host.dataset.nowState = ui.editing ? 'editing' : mine ? 'mine' : saved ? 'saved' : phase === 'failed' ? 'failed' : facts && facts.complete && !facts.materials ? 'empty' : 'making';
+  host.dataset.nowState = ui.editing ? 'editing' : mine ? 'mine' : saved ? 'saved' : !aiOn(ui.rt) ? 'empty' : phase === 'failed' ? 'failed' : facts && facts.complete && !facts.materials ? 'empty' : 'making';
   host.innerHTML = word(headHtml() + body);
   host.hidden = false;
   if (ui.editing) {
     const input = host.querySelector('[data-now-input]');
     input.value = mine ? mine.text : saved ? saved.text : '';
+    ui.editStart = input.value;
     input.dispatchEvent(new Event('input', {bubbles: true})); // 자동 높이
     input.focus({preventScroll: true});
   }
@@ -198,6 +222,7 @@ async function settle(run) {
 // 지문을 보고 부탁할지 정한다(처음 열 때·기록이 바뀐 뒤 조용해졌을 때 같은 길).
 async function decide(run, facts) {
   ui.facts = facts;
+  if (!aiOn(ui.rt)) { ui.phase = 'idle'; paint(); return; } // AI가 꺼진 계정(이슈 5071): 저장된 글·내 글만 보인다
   const plan = askPlan({saved: ui.saved, key: facts.key, complete: facts.complete, materials: facts.materials, today: ui.today, row: ui.row});
   if (ui.canEdit && plan !== 'none') { await ask(run); return; }
   // 부탁하지 않는 경우: 저장된 문단이 있으면 그대로. 없는데 기록은 있으면(덜 읽음·오늘 횟수 다 씀·읽기용) 실패 한 줄, 기록이 아예 없으면 '기록 없음' 한 줄.
@@ -260,6 +285,8 @@ function bind(host) {
       if (ev) ui.openEvidence?.(ev.kind, ev.id, ref);
       return;
     }
+    const promise = e.target.closest?.('[data-now-promise]');
+    if (promise) { void openPromise(promise); return; }
     if (e.target.closest?.('[data-now-why]')) { ui.showWhy = !ui.showWhy; paint(); host.querySelector('[data-now-why]')?.focus({preventScroll: true}); return; }
     if (e.target.closest?.('[data-now-new]')) { ui.showNew = !ui.showNew; paint(); host.querySelector('[data-now-new]')?.focus({preventScroll: true}); return; }
     if (e.target.closest?.('[data-now-edit]')) { if (mayEdit() && !ui.editing) { ui.editing = true; ui.mineErr = ''; ui.showNew = false; paint(); } return; }
@@ -281,7 +308,7 @@ function bind(host) {
   });
   // 글자 단추(번호·'다시 정리 못 함')는 줄 안 작은 글자라 단추 6가지 모양을 쓰지 않고 role=button 글자로 둔다 — Enter·Space로도 눌린다.
   host.addEventListener('keydown', e => {
-    if ((e.key === 'Enter' || e.key === ' ') && e.target?.matches?.('[role="button"][data-now-ref], [role="button"][data-now-why], [role="button"][data-now-new], [role="button"][data-now-edit]')) { e.preventDefault(); e.target.click(); }
+    if ((e.key === 'Enter' || e.key === ' ') && e.target?.matches?.('[role="button"][data-now-ref], [role="button"][data-now-promise], [role="button"][data-now-why], [role="button"][data-now-new], [role="button"][data-now-edit]')) { e.preventDefault(); e.target.click(); }
   });
   host.addEventListener('toggle', e => {
     if (ui && e.target?.matches?.('[data-now-more]')) ui.open = e.target.open;

@@ -1,6 +1,7 @@
 import {test,expect} from '@playwright/test';
 import { openNoteFiles } from './helpers/note-files.mjs';
 import {openHome} from './helpers/home-entry.mjs';
+import {clickView} from './helpers/shell-navigation.mjs';
 import {noteMenuAction} from './helpers/note-menu.mjs';
 import { chooseBasketKind, basketPaneButton, openForget } from './helpers/basket-kind.mjs';
 import { closeNote } from './helpers/note-close.mjs';
@@ -77,12 +78,12 @@ test('① the shared [+] stays at the bottom right whatever is pressed (calendar
   expect(await fabSpot(page,fab),target).toEqual(home);
  }
  // Tab change ([달력 | 할 일 | 일지 | 일기]) and the next screen's [+]: the same spot.
- const tasks=await pressAndMeasure(page,'#calendarView .schedule-switch [data-view="tasks"]',fab);
+ const tasks=await pressAndMeasure(page,'#calendarView [data-menu-sub-tabs] [data-view="tasks"]',fab);
  expect(tasks.during).toEqual(home);
  await expect(page.locator('#tasksView')).toBeVisible();
  // UI-할일입력: [할 일] has the always-visible input instead of a [+].
  await expect(page.locator('#tasksView #newTaskBtn')).toHaveCount(0);await expect(page.locator('#tasksView .home-quick [data-quick-input]')).toBeVisible();
- await page.locator('#tasksView .schedule-switch [data-view="diary"]').click();
+ await clickView(page,'diary');
  await expect(page.locator('#diaryRoot [data-diary-day="2026-10-06"]')).toBeVisible();
  const diaryFab='#diaryRoot #newDiaryBtn';
  expect(await fabSpot(page,diaryFab)).toEqual(home);
@@ -149,7 +150,7 @@ test('③ no write button under the date; [+] writes the chosen day, an existing
  await page.locator('#diaryRoot [data-diary-day="2026-10-02"]').click();
  const detail=page.locator('#diaryRoot [data-diary-detail]');
  await expect(detail).toContainText('하루 기록 없음');
- await expect(detail.locator('button')).toHaveText(['×']);// 쓰기 단추도, 돌아보기 단추(일정 메뉴로 옮김)도 없고 닫기만
+ await expect(detail.locator('button')).toHaveText(['×','글','그날 줄']);// 쓰기 단추도, 돌아보기 단추(일정 메뉴로 옮김)도 없고 닫기와 그날 보기 둘(전체 기능 계정)만
  await expect(detail.getByText('이 날 하루 기록 쓰기')).toHaveCount(0);
  await plus.click();
  await expect(editor.locator('[data-diary-date]')).toHaveValue('2026-10-02');

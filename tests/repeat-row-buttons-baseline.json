@@ -5,8 +5,6 @@
  "app/connect-note.mjs": 1,
  "app/feedback-inbox.js": 2,
  "app/google-tasks.js": 5,
- "app/legacy/meeting-detail-patches.js": 1,
- "app/legacy/project-child-header.js": 1,
  "app/meeting-from-files.js": 2,
  "app/memo-thread.js": 2,
  "app/now-row-acts.js": 1,

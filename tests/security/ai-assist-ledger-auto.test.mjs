@@ -785,6 +785,17 @@ test('DAY-합치기: a diary merged and never edited since is stamp-only; edited
   const handler=(await import('node:fs')).readFileSync(new URL('../../supabase/functions/ai-assist/handler.ts',import.meta.url),'utf8');
   assert.match(handler,/kind === "diary" && mergedUntouched\(n\)\) stampOnly\.push\(src\)/);
   assert.match(handler,/kind: n\.kind === "diary" \? "work"/);
+  // 요청 #4991 ③: 처음 한 번도 AI에 가지 않는다. 다른 글 때문에 실행이 일어나면 처리 표에만 적힌다.
+  const h=harness({openai:[o=>respond(answer([item({source:refOf(o,'임금교섭 시작')})]))]});
+  const diary=h.db.app_notes.find(n=>n.id===id(6));diary.metadata={day_merge:{at:diary.updated_at}};
+  assert.equal((await post(h.handler,run)).status,200);
+  assert.ok(!h.calls.openai[0].input[1].content.includes('WORK_TEXT'),'옮긴 뒤 고치지 않은 하루 기록은 AI에 가지 않는다');
+  assert.ok(batchOf(h).sources.some(s=>s.kind==='work'&&s.id===id(6)),'처리 표에는 적는다');
+  assert.equal(batchOf(h).sources.length,7);
+  // 그런 하루 기록만 남았으면 실행도 AI도 없다.
+  const others=['basket:'+id(1),'note:'+id(5),'meeting:'+id(10),'meeting:'+id(14),'org_update:'+id(11),'project_update:'+id(13)].map(k=>{const [kind,sid]=k.split(':');return {workspace_id:WS,source_kind:kind,source_id:sid,seen_updated_at:RECENT,last_run_id:id(500)};});
+  const h2=harness({seen:others});const d2=h2.db.app_notes.find(n=>n.id===id(6));d2.metadata={day_merge:{at:d2.updated_at}};
+  assert.deepEqual(await (await post(h2.handler,run)).json(),{ok:true,kind:'ledger_auto',skipped:true,partial:false});assert.equal(h2.calls.openai.length,0);
 });
 
 // 요청 #4696 2단계: 1단계 DB가 들어간 작업공간에서 서버가 읽는 것(약속 목록·대체 사슬·사람이 손댄 자국·바깥에서 온 줄)과 보내는 묶음.
@@ -937,4 +948,41 @@ test('#4954 DB 함수가 없거나 답 모양이 틀리면 본문을 읽지 않�
     await expectError(await post(h.handler,run),503,code);
     assert.equal(bodyRows(h.calls.read),0);assert.equal(h.calls.openai.length,0);assert.equal(h.calls.rpc.length,0);
   }
+});
+
+// 요청 #4991: 안 본 것부터 고른다. 예전에는 개인본은 오래된 20건, 노트는 최근 200줄 '안'에서만 골라 그 밖의 안 본 글이 끝내 빠졌다.
+test('#4991 개인본이 20건을 넘어도 새 개인본을 본다(이미 본 20건이 자리를 차지하지 않는다)',async()=>{
+  const minute=n=>`2026-10-26T01:${String(n).padStart(2,'0')}:00.000Z`;
+  const docs=Array.from({length:23},(_,i)=>wDoc(20+i,{extracted_at:minute(i),document_date:W_DAY}));
+  const seen=docs.slice(0,20).map(d=>({workspace_id:WS,source_kind:'weekly_personal',source_id:d.id,seen_updated_at:d.extracted_at,last_run_id:id(500)}));
+  const h=harness({...weeklyOnly(docs,[issuedRow()]),seen});
+  await post(h.handler,run);
+  const asked=h.calls.rest.filter(c=>c.table==='app_documents'&&/id=in\./.test(c.query)).map(c=>c.query).join(' ');
+  for(const d of docs.slice(20))assert.ok(asked.includes(d.id),'21번째부터의 새 개인본을 읽는다');
+  for(const d of docs.slice(0,20))assert.ok(!asked.includes('('+d.id)&&!asked.includes(','+d.id),'이미 본 것은 다시 읽지 않는다');
+});
+
+test('#4991 노트가 200줄 넘게 밀려도 오래된 쪽부터 이어서 모두 본다',async()=>{
+  const h=harness({openai:[()=>respond(answer([]))]});
+  const minute=n=>new Date(Date.parse('2026-10-24T02:00:00.000Z')+n*1000).toISOString();
+  h.db.app_notes.length=0;h.db.app_meetings.length=0;h.db.app_suborganization_updates.length=0;h.db.app_project_progress_updates.length=0;
+  for(let i=0;i<230;i++)h.db.app_notes.push({id:id(3000+i),workspace_id:WS,kind:'note',title:null,raw_text:'밀린 노트 '+i,occurred_at:null,updated_at:minute(i),journal_day:null,archived_at:null,ai_export_allowed:true});
+  // 최근 200줄은 이미 봤고 가장 오래된 30줄만 안 본 상태(앞 판에서는 이 30줄이 범위 밖이라 영영 빠졌다).
+  for(const n of h.db.app_notes.slice(30))h.db.app_ledger_auto_sources.push({workspace_id:WS,source_kind:'note',source_id:n.id,seen_updated_at:n.updated_at,last_run_id:id(500)});
+  const got=[];
+  for(let i=0;i<5;i++){const before=h.calls.rpc.length;const body=await (await post(h.handler,run)).json();assert.equal(body.ok,true);if(body.skipped)break;
+    got.push(...h.calls.rpc.slice(before).find(c=>c.name==='app_auto_ledger_record').args.p_batch.sources.map(s=>s.id));}
+  assert.deepEqual(got.sort(),h.db.app_notes.slice(0,30).map(n=>n.id).sort());
+});
+
+test('a run never sends the database more than 200 sources: stamp-only rows fill what the AI rows leave, the rest wait for the next run',()=>{
+  const row=(n,extra={})=>({kind:'note',id:id(n),stamp:RECENT,written:RECENT,...extra});
+  const many=(from,count)=>Array.from({length:count},(_,i)=>row(from+i));
+  assert.equal(auto.stampRoom(many(1,150),many(1000,200)).length,50);
+  assert.deepEqual(auto.stampRoom(many(1,150),many(1000,200)).map(x=>x.id),many(1000,50).map(x=>x.id),'앞(오래된 것)부터');
+  assert.equal(auto.stampRoom(many(1,3),many(1000,10)).length,10);
+  assert.equal(auto.stampRoom(many(1,200),many(1000,1)).length,0);
+  const empty=auto.parseLedgerAuto(JSON.stringify({items:[],outdated:[]}),many(1,150),new Map(),[],TODAY);
+  const batch=auto.buildAutoBatch(empty,many(1,150),new Map(),{input:1,output:1},many(1000,200));
+  assert.equal(batch.sources.length,200);
 });

@@ -56,6 +56,6 @@ test('쓰기 창: 사진 칸 아래 자리, 일정에서 연 창만, 저장하�
   assert.match(team, /resetMeetingTimePhotos\(\);resetMeetingEventPhotos\(\);openModal\('meetingModal'/);
   assert.match(team, /eventPicks=meetingEventPhotos\?\.chosen\?\.\(\)\|\|\[\]/);
   // 창을 먼저 닫고(closeModal) 그 뒤에 보낸다 — 성공 길·연결 실패 길 둘 다.
-  const sends = [...team.matchAll(/closeModal\('meetingModal'\);showSaved\([^)]*\);if\(files\.length\|\|timePicks\.length\)void sendReportFiles\([^;]*;sendEventPhotos\(/g)];
+  const sends = [...team.matchAll(/if\(mine\(\)\)\{meetingEntryOnClosed=null;closeModal\('meetingModal'\)\}showSaved\([^)]*\);if\(files\.length\|\|timePicks\.length\)void sendReportFiles\([^;]*;sendEventPhotos\(/g)];
   assert.equal(sends.length, 2);
 });

@@ -73,7 +73,10 @@ async function signIn(page,view,options){
   return state;
 }
 
-function today(){return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul'}).format(new Date())}
+// 화면 시계를 이때(2026-10-06 화 10:00 KST)로 굳히고 '오늘'도 여기서 센다 — 실제 날짜를 쓰면 시험 도중 자정(KST·UTC)을 넘길 때 자료의 오늘과 화면의 오늘이 갈린다.
+const PAGE_NOW='2026-10-06T01:00:00Z';
+test.beforeEach(async({page})=>{await page.clock.setFixedTime(new Date(PAGE_NOW))});
+function today(){return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul'}).format(new Date(PAGE_NOW))}
 
 // 두 번 빠르게 누르고(dblclick), 버튼 비활성화를 거치지 않는 재진입(onclick 직접 호출)까지 더한 뒤 요청 수를 센다.
 async function pressTwiceWhileSaving(page,state,selector,kind,label){

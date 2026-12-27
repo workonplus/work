@@ -10,6 +10,9 @@
 // 쓰는 법: bindRowSwipe(목록을 담은 고정 칸, {row:'줄 선택자', enabled:()=>bool,
 //   actions:row=>({start:PICK|{key,label,tone,icon}|null, end:[{key,label,tone,icon}, …]|{…}|null}), run:(key,row)=>void,
 //   select:{attr:'줄 id 속성', acts:()=>[{key,label,danger}], run:(key,ids)=>Promise, open?:row=>void(그 목록에 이미 있는 고르기를 여는 길)},
+//     pc?:true(요청 4386 C, 표준 S2·S3 — 고르기 전에도 Ctrl(⌘)+누름 = 그 줄 고르기, Shift+누름 = 마지막으로 고른 줄부터 거기까지),
+//     shown?:줄=>지금 보이는 줄인가(접힌 묶음 안 줄을 [전체 선택]·Shift 범위에서 뺀다),
+//     hold?:true(표준 P4 — 손가락으로 움직이지 않고 꾹 누르면 고르기 + 그 줄, 고르기 중이면 더 고르기. 메뉴는 뜨지 않는다)},
 //   key?:row=>'줄 열쇠'(없으면 select.attr)})
 // 돌려주는 것: {close, picking, stopPicking, pickRow, hold, restore, keep} — 목록을 통째로 다시 그리는 주인은 그리기를 keep(paint)로 감싼다
 //   (또는 그리기 전 hold(), 그린 뒤 restore(held) — 아래 '열린 칸 지키기').
@@ -25,6 +28,7 @@ await partStyles('row-swipe');
 
 const PHONE = '(max-width:760px)';
 const SKIP = 'input,textarea,select,[contenteditable],[data-row-swipe-act]';
+const HOLD_MS = 500, HOLD_MOVE = 10; // select.hold: 다른 화면 꾹 누르기와 같은 값(feed-hold.js)
 // 오른쪽 밀기 한 칸: 여러 개 고르기(노랑 톤, 체크 칸 그림). 화면 글자는 용어 기준표(docs/design/ui-words.md: 고르기 → 선택)를 따른다.
 export const PICK = Object.freeze({key:'select', label:'선택', tone:'pick', icon:'pick'});
 // 이름이 같은 일은 같은 그림(그 목록이 icon을 주지 않았을 때).
@@ -43,12 +47,12 @@ let roots = 0;
 export {claimedSince};
 
 export function bindRowSwipe(root, {row, enabled = () => true, actions, run, select = null, key = null}) {
-  const none = {close() {}, picking:() => false, stopPicking() {}, pickRow() {}, hold:() => null, restore() {}, keep:paint => paint()};
+  const none = {close() {}, picking:() => false, stopPicking() {}, pickRow() {}, picked:() => [], setPicked() {}, pickAll:() => false, hold:() => null, restore() {}, keep:paint => paint()};
   if (!root || root.dataset.rowSwipe) return none;
   const rootId = String(++roots);
   root.dataset.rowSwipe = rootId;
   if (typeof row === 'string') root.dataset.rowSwipeRow = row; // 줄 위에서 시작한 밀기는 줄 몫 — 하위 탭 밀기(tab-swipe.js)가 이 줄 위에서는 시작하지 않는다
-  let drag = null, open = null, swallow = false;
+  let drag = null, open = null, swallow = false, heldClick = false;
   const phone = () => window.matchMedia(PHONE).matches;
   const pick = select && !select.open ? createSelectMode({layer:'row-swipe-pick', onBack:() => paintPick()}) : null;
   const picking = () => !!pick?.active;
@@ -119,7 +123,8 @@ export function bindRowSwipe(root, {row, enabled = () => true, actions, run, sel
   // 고른 줄 표시는 줄 id 속성을 가리키는 모양 한 벌(<style>)로 그린다 — 목록이 줄을 다시 그려도 그대로 보이고, 목록 그리기에 끼어들지 않는다.
   let bar = null, look = null, running = false;
   const idOf = el => el?.getAttribute?.(select.attr) || '';
-  const shownIds = () => [...root.querySelectorAll(row)].map(idOf).filter(Boolean);
+  // select.shown(줄): 접힌 묶음 안처럼 지금 안 보이는 줄을 [전체 선택]·범위에서 뺀다(없으면 목록의 모든 줄).
+  const shownIds = () => [...root.querySelectorAll(row)].filter(el => !select.shown || select.shown(el)).map(idOf).filter(Boolean);
   function startPick(el) {
     if (select.open) { select.open(el); return; }
     pick.start([idOf(el)].filter(Boolean)); paintPick();
@@ -132,6 +137,15 @@ export function bindRowSwipe(root, {row, enabled = () => true, actions, run, sel
     if (select.open || !picking()) { startPick(el); return; }
     if (!pick.has(id)) { pick.toggle([id]); paintPick(); }
   }
+  // 요청 4386 C: 목록 주인의 PC 길(Ctrl+A·사각형)이 같은 고르기를 쓴다. 화면에 있는 줄만 고른다, 비면 고르기 끝.
+  const picked = () => (picking() ? [...pick.items] : []);
+  function setPicked(ids) {
+    if (!pick) return;
+    const shown = new Set(shownIds()), next = [...new Set(ids || [])].filter(id => shown.has(id));
+    if (!next.length) { stopPicking(); return; }
+    pick.items = new Set(next); paintPick();
+  }
+  function pickAll() { const ids = shownIds(); if (!pick || !ids.length) return false; setPicked(ids); return true; }
   function ensureBar() {
     if (bar?.isConnected) return bar;
     bar ||= document.createElement('div');
@@ -232,16 +246,43 @@ export function bindRowSwipe(root, {row, enabled = () => true, actions, run, sel
   window.addEventListener('click', e => {
     if (!root.contains(e.target)) return;
     if (swallow) { swallow = false; e.preventDefault(); e.stopImmediatePropagation(); return; }
+    if (heldClick) { heldClick = false; e.preventDefault(); e.stopImmediatePropagation(); return; } // 꾹 눌러 고른 손을 뗄 때 따라온 누름
     if (open && open.el.contains(e.target)) { e.preventDefault(); e.stopImmediatePropagation(); close(); return; }
     // PCM3: 고르기 막대 [메뉴]가 누른 줄 ⋯(e.kptuBarMenu, select-bar.js)는 고름/풀림이 아니라 그 줄 메뉴.
+    // select.pc(S2·S3): 고르기 전의 Ctrl(⌘)·Shift+누름이 고르기를 켠다(링크는 브라우저 몫 그대로).
+    if (pick && select.pc && !picking() && (e.ctrlKey || e.metaKey || e.shiftKey) && !e.target.closest?.('a[href]')) {
+      const el = e.target.closest?.(row), id = idOf(el); if (!el || !root.contains(el) || !id) return;
+      e.preventDefault(); e.stopImmediatePropagation(); if (open) close(); pick.start([id], id); paintPick(); return;
+    }
     if (picking() && !e.kptuBarMenu) {
       const el = e.target.closest?.(row), id = idOf(el); if (!el || !root.contains(el) || !id) return;
-      e.preventDefault(); e.stopImmediatePropagation(); pick.toggle([id]);
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (select.pc && e.shiftKey) pick.range(shownIds(), id); else pick.toggle([id]);
       if (!pick.size) stopPicking(); else paintPick();
     }
   }, true);
   document.addEventListener('pointerdown', e => { if (open && !root.contains(e.target)) close(); }, true);
   window.addEventListener('scroll', e => { if (open && !drag && e.target instanceof Node && e.target.contains?.(open.el)) close(); }, {capture:true, passive:true});
+
+  // select.hold(P4): 손가락으로 움직이지 않고 꾹 = 고르기 + 그 줄. 밀기·굴리기로 움직이면 그만둔다. 칸이 열려 있으면(닫는 누름) 하지 않는다.
+  if (pick && select.hold) {
+    let h = null;
+    const drop = () => { if (h) { clearTimeout(h.timer); h = null; } };
+    root.addEventListener('pointerdown', e => {
+      drop(); heldClick = false;
+      if (e.pointerType !== 'touch' || e.isPrimary === false || !enabled() || open) return;
+      const el = e.target.closest?.(row); if (!el || !root.contains(el) || !idOf(el) || e.target.closest(SKIP)) return;
+      h = {x:e.clientX, y:e.clientY, timer:setTimeout(() => {
+        h = null; if (drag?.on || open || !el.isConnected) return;
+        drag = null; heldClick = true; try { navigator.vibrate?.(10); } catch { /* 진동 없음 */ }
+        pickRow(el);
+      }, HOLD_MS)};
+    });
+    window.addEventListener('pointermove', e => { if (h && Math.hypot(e.clientX - h.x, e.clientY - h.y) > HOLD_MOVE) drop(); }, {passive:true});
+    for (const t of ['pointerup', 'pointercancel']) window.addEventListener(t, drop);
+    // 꾹 누르면 뜨는 브라우저 메뉴(글자 고르기·링크 메뉴)는 이 줄에서는 띄우지 않는다.
+    root.addEventListener('contextmenu', e => { if (heldClick && e.target.closest?.(row)) e.preventDefault(); });
+  }
 
   // ---- 목록을 통째로 다시 그릴 때 열린 칸 지키기 ----
   // V91-ST1: 목록 주인이 늦게 온 자료(예: 일정 목록의 할 일)로 줄을 모두 새로 그리면, 열려 있던 칸(줄 바로 뒤에 붙인 칸 묶음)이 옛 줄과 함께 빠져
@@ -284,5 +325,5 @@ export function bindRowSwipe(root, {row, enabled = () => true, actions, run, sel
   }
   // keep(paint): 그리기 하나를 hold·restore로 감싼다(공용 keepMenus와 같은 꼴).
   function keep(paint) { const held = hold(); try { return paint(); } finally { restore(held); } }
-  return {close, picking, stopPicking, pickRow, hold, restore, keep};
+  return {close, picking, stopPicking, pickRow, picked, setPicked, pickAll, hold, restore, keep};
 }

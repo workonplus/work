@@ -96,11 +96,11 @@ body.pc .note{width:1240px}
 .urg .l1 .sep{color:var(--kptu-faint)}
 .urg .l1 .nx{overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
 .urg .l1 .cv{margin-left:auto;color:var(--kptu-faint);font-size:12px}
-.urg .it{display:flex;align-items:center;gap:8px;min-height:32px;padding:3px 10px;border-top:var(--ds-line-width) solid var(--kptu-border);cursor:pointer}
-.urg .it:hover{background:var(--kptu-surface-subtle)}
-.urg .it .x{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.urg .it .ck{width:18px;height:18px;border:1.5px solid var(--kptu-border-strong);border-radius:50%;flex:none}
-.urg .it .ck:hover{border-color:var(--kptu-primary)}
+.it{display:flex;align-items:center;gap:8px;min-height:32px;padding:3px 10px;border-top:var(--ds-line-width) solid var(--kptu-border);cursor:pointer}
+.it:hover{background:var(--kptu-surface-subtle)}
+.it .x{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.it .ck{width:18px;height:18px;border:1.5px solid var(--kptu-border-strong);border-radius:50%;flex:none}
+.it .ck:hover{border-color:var(--kptu-primary)}
 .over{color:var(--bad-ink)}
 .dz{font-size:11px;line-height:18px;padding:0 6px;border-radius:9px;white-space:nowrap}
 .hl{display:flex;align-items:center;gap:8px;min-height:32px;padding:3px 10px;border-bottom:var(--ds-line-width) solid var(--kptu-border)}
@@ -116,6 +116,13 @@ body.pc .lay{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:
 .prm .x{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .prm .who{flex:none;max-width:88px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--ds-text-meta);color:var(--kptu-muted)}
 .prm .dz{flex:none}
+.prm .tx{flex:1;display:flex;flex-direction:column;gap:1px;padding:3px 0}
+.prm .tx .x{flex:none}
+.prm .sub{font-size:var(--ds-text-meta);color:var(--kptu-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prm .mini{flex:none;height:var(--ds-compact-height-sm);padding:0 8px;border-radius:var(--ds-radius-control);border:var(--ds-line-width) solid var(--kptu-border-strong);font-size:var(--ds-text-meta);white-space:nowrap}
+.prm.plain{cursor:default}
+.grp{padding:6px 10px 4px;font-size:var(--ds-text-meta);color:var(--kptu-muted);font-weight:var(--ds-weight-medium)}
+.push.bot{border-radius:4px 14px 14px 14px;background:var(--t1-soft)}
 .tl{border-left:2px solid var(--kptu-border-strong);margin:8px 4px;padding-left:10px}
 .tl div{padding:3px 0}.tl .old{color:var(--kptu-faint);text-decoration:line-through}
 .urg .l1{width:100%;text-align:left}
@@ -136,7 +143,7 @@ body.pc .push{left:auto;width:380px}.push .meta{display:block;margin-bottom:2px}
 <body>
 <div class="var" id="var"></div>
 <div class="app" id="app"><nav class="rail" id="rail"></nav><div class="main"><div class="top" id="top"></div><div class="body" id="body"></div><div class="bar" id="bar"></div></div></div>
-<p class="note">가짜 자료만 든 시안(요청 #4696 2판). 원장 화면은 없습니다. <b>홈</b>에서 약속 줄을 누르면 약속 이력 한 장이 열리고, 꾹 누르거나 우클릭하면 [지킴]·[2주 뒤에 다시]가 나옵니다. 홈의 '내일'로 넘기면 일정 줄 끝에 '한 장'이 있습니다. <b>전날 알림</b>은 저녁 6시 22분에 폰에 뜨는 알림이며, 누르면 일정 전 한 장이 열립니다. 이력의 [글로 복사]는 통화와 내부 줄을 빼고 줄글로 만듭니다.</p>
+<p class="note">가짜 자료만 든 시안(요청 #4696, 2026-12-25 고침 — 지금 앱 모양에 맞춤). 원장 화면은 없습니다. 맨 위 줄에서 <b>고를 점 셋</b>을 바꿔 가며 눌러 보세요. ① <b>이력 여는 길</b>: 홈 잊지 말기 '지난 약속' 줄을 누르면 / 줄 끝 '이력 ›'을 누르면 / 화면 없이(Claude 대화·봇에서만). ② <b>이력 모양</b>: 한 겹 들어가는 화면 / 아래에서 올라오는 창. ③ <b>한 장 알리는 길</b>: 폰 알림 / 텔레그램 봇 / 알림 없이 일정 줄의 '한 장 ›'만('보기 → 전날 알림'에서 확인). 줄의 [지킴]·[됐어]는 지금 앱에 있는 그대로이고, 꾹 누르거나 우클릭하면 [열기]·[2주 뒤에 다시]가 나옵니다. 홈의 '내일'로 넘기면 일정 줄 끝에 '한 장'이 있습니다. 이력의 [글로 복사]는 통화와 내부 줄을 빼고 줄글로 만듭니다.</p>
 <script>
 /* 공용 흉내 부품(가상 사이트 전용): 안 고르기 줄·뒤로가기 겹·메뉴(꾹 누르기·우클릭·Shift+F10 같은 메뉴)·아래 창·알림+되돌리기·좌우 밀기 */
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
@@ -202,7 +209,7 @@ function railBar(items,on){
 }
 
 {
-const V={s:'home'};
+const V={s:'home',open:'row',shape:'page',tell:'push'};
 // 가짜 자료. basis: auto = 저절로 붙인 확인일(약속한 날 + 14일). out: 복사에서 빼는 까닭
 const P0=[
  {id:'p1',t:'안전 점검표 공개',w:'가상회사',d:'12/10',n:7,moved:2,ev:[
@@ -225,9 +232,10 @@ const by=id=>P0.find(x=>x.id===id);
 const badge=x=>`<span class="dz ${x.auto?'warn':'bad'}">${x.auto?`확인할 때 ${x.d}`:`${x.d} · ${x.n}일 지남`}</span>`;
 const row=(a,b,c='')=>`<div class="hl"><span class="meta" style="width:38px">${a}</span><span class="x">${b}</span>${c}</div>`;
 const one='<button class="go" data-act="sheet">한 장 ›</button>';
-const prm=x=>`<div class="prm" data-id="${x.id}" tabindex="0" role="button"><span class="x">${esc(x.t)}</span><span class="who">${esc(x.w)}</span>${badge(x)}</div>`;
+// 잊지 말기 '지난 약속' 줄(지금 앱 모양): 제목 + 작은 줄 `확인일(n일 지남) · 상대` + [지킴]·[됐어]. 이력 여는 길은 고르기 줄(V.open)을 따른다.
+const prm=x=>`<div class="prm${V.open==='row'?'':' plain'}" data-id="${x.id}" ${V.open==='row'?'tabindex="0" role="button"':''}><span class="tx"><span class="x">${esc(x.t)}</span><span class="sub">${x.auto?`확인할 때 ${x.d}`:`${x.d}(${x.n}일 지남)`} · ${esc(x.w)}</span></span>${V.open==='link'?'<button class="go" data-act="hist">이력 ›</button>':''}<button class="mini" data-act="kept">지킴</button><button class="mini" data-act="drop">됐어</button></div>`;
 function home(){const n=P.length;
- const urg=S.day?'':`<div class="urg"><button class="l1" data-act="tog" aria-expanded="${S.open}"><span class="p">오늘 마감 <b>1</b></span>${n?`<span class="sep">·</span><span class="p over">약속 지남 <b>${n}</b></span>`:''}<span class="cv">${S.open?'▴':'▾'}</span></button>${S.open?`<div class="it"><span class="ck"></span><span class="x">홍보물 시안 검토</span><span class="dz warn">오늘</span></div>`+P.map(prm).join(''):''}</div>`;
+ const urg=S.day?'':`<div class="sec">잊지 말기</div><div class="box"><div class="grp">기다리는 것 1</div><div class="it"><span class="ck"></span><span class="x">홍보물 시안 답 기다림</span><span class="dz warn">3일째</span></div>${n?`<div class="grp">지난 약속 ${n}</div>`+P.map(prm).join(''):''}</div>`;
  const ev=S.day?row('10:00','주간 회의')+row('14:00','가상회사 4차 실무협의',one):row('09:30','주간 회의')+row('15:00','가상지부 방문',one);
  return ['<button class="ib" data-act="day" aria-label="날짜 바꾸기">'+(S.day?'‹':'›')+'</button>',`<div class="lay"><div>${urg}<div class="sec">${S.day?'내일':'오늘'} 일정</div><div class="box">${ev}</div></div><div><div class="sec">${S.day?'':'오늘 한 일'}</div>${S.day?'':`<div class="box">${row('11:20','가상기관 담당자와 자료 협의')}</div>`}</div></div>`];}
 function hist(x){const c=x.ev.length;
@@ -248,7 +256,8 @@ function sheet(){const s=SHEETS(),pr=s.pr.filter(i=>P.some(x=>x.id===i)).map(by)
  sec('우리 할 일',tk.map(t=>`<div class="row" data-task="${esc(t.t)}"><button class="ck" aria-label="끝냄"></button><span class="x">${esc(t.t)}</span><span class="m">${t.d}</span></div>`).join(''))+
  sec('쓸 근거',s.ev.map(r=>`<button class="ev" data-src="${esc(r[1])}"><span class="q">${esc(r[0])}</span><span class="meta">${esc(r[1])}</span></button>`).join(''))+'</div>';}
 function push(){$$('.push',APP()).forEach(n=>n.remove());if(V.s!=='push')return;
- const b=document.createElement('button');b.className='push';b.innerHTML='<span class="meta">WORK ON+ · 오후 6:22</span>내일 14:00 가상회사 4차 실무협의 · 한 장';
+ if(V.tell==='none'){toast('알림 없음 — 내일 일정 줄의 한 장 ›으로만 엽니다');return;}
+ const b=document.createElement('button');b.className='push'+(V.tell==='bot'?' bot':'');b.innerHTML=V.tell==='bot'?'<span class="meta">텔레그램 · 내 봇 · 오후 6:22</span>내일 14:00 가상회사 4차 실무협의<br><span class="meta">지난 경과 5 · 안 지킨 약속 1 · 우리 할 일 2 — 눌러서 한 장 열기</span>':'<span class="meta">WORK ON+ · 오후 6:22</span>내일 14:00 가상회사 4차 실무협의 · 한 장';
  b.onclick=()=>{b.remove();V.s='home';K.varDraw();S.sheetToday=false;go('sheet');};APP().appendChild(b);}
 function render(fwd,top){const c=cur(),rb=railBar([['day','☀','하루'],['todo','✓','할 일'],['note','▤','노트'],['photo','▣','사진'],['more','≡','더보기']],'day');
  $('#rail').innerHTML=rb.rail;$('#bar').innerHTML=rb.bar;closeMenu();closeSheet();
@@ -261,19 +270,26 @@ NAV.render=render;
 const keep=f=>{f();render();};
 const take=(id,msg)=>{const i=P.findIndex(x=>x.id===id),x=P[i];P.splice(i,1);if(cur().scr==='hist')NAV.stack.pop();render();toast(msg+' · '+x.t,()=>keep(()=>P.splice(i,0,x)));};
 const app=$('#app');
-bindMenu(app,'.prm',el=>{const id=el.dataset.id;return [{t:'열기',f:()=>go('hist',{id})},{t:'지킴',f:()=>take(id,'지킴')},{t:'2주 뒤에 다시',f:()=>take(id,'2주 뒤에 다시')}];});
+// 약속 이력 열기: 고른 모양대로(한 겹 화면 / 아래 창). 화면을 두지 않는 안이면 열지 않는다.
+const openHist=id=>{if(V.open==='none'){toast('이 안은 화면이 없습니다 — Claude 대화나 봇에서 "이 약속 이력"을 물어봅니다');return;}S.histId=id;if(V.shape==='sheet')openSheet('약속 이력',hist(by(id)));else go('hist',{id});};
+bindMenu(app,'.prm',el=>{const id=el.dataset.id;return [...(V.open==='none'?[]:[{t:'열기',f:()=>openHist(id)}]),{t:'2주 뒤에 다시',f:()=>take(id,'2주 뒤에 다시')}];});
 app.addEventListener('click',e=>{const a=e.target.closest('[data-act]')?.dataset.act;
  if(a==='tog'){S.open=!S.open;render();$('[data-act=tog]').focus();return;}
  if(a==='day'){S.day=S.day?0:1;render(true);return;}
  if(a==='back'){back();return;}
+ if(a==='kept'||a==='drop'){take(e.target.closest('.prm').dataset.id,a==='kept'?'지킴':'됐어');return;}
+ if(a==='hist'){openHist(e.target.closest('.prm').dataset.id);return;}
  if(a==='sheet'){S.sheetToday=!S.day;go('sheet');return;}
- if(a==='copy'){const x=by(cur().p.id),out=x.ev.filter(v=>v[5]).length;openSheet('글로 복사',`<p class="cp">${esc(x.copy)}</p><p class="meta" style="margin:0 0 8px">${out?`${out}건 뺌(통화)`:''}</p><button class="btn p" id="cp">복사</button>`,p=>{p.querySelector('#cp').onclick=()=>{closeSheet();toast('복사함 — 흉내');};});return;}
+ if(a==='copy'){const x=by(S.histId||cur().p.id),out=x.ev.filter(v=>v[5]).length;openSheet('글로 복사',`<p class="cp">${esc(x.copy)}</p><p class="meta" style="margin:0 0 8px">${out?`${out}건 뺌(통화)`:''}</p><button class="btn p" id="cp">복사</button>`,p=>{p.querySelector('#cp').onclick=()=>{closeSheet();toast('복사함 — 흉내');};});return;}
  const k=e.target.closest('.row .ck');if(k){const t=k.closest('.row').dataset.task;S.done.add(t);render();toast('끝냄 · '+t,()=>keep(()=>S.done.delete(t)));return;}
  const s=e.target.closest('[data-src]');if(s){toast(s.dataset.src+' 열기 — 흉내');return;}
- const r=e.target.closest('.prm');if(r)go('hist',{id:r.dataset.id});});
-app.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('.prm'))go('hist',{id:e.target.dataset.id});});
-varBar([{k:'s',label:'보기',opts:[['home','홈'],['push','전날 알림'],['hist','약속 이력'],['sheet','일정 전 한 장']]}],V,k=>{
- if(k==='s'){NAV.stack=[{scr:'home',p:{}}];S.day=0;if(V.s==='hist')NAV.stack.push({scr:'hist',p:{id:'p1'},y:0});if(V.s==='sheet'){S.sheetToday=false;NAV.stack.push({scr:'sheet',p:{},y:0});}}
+ const r=e.target.closest('.prm');if(r&&(V.open==='row'||cur().scr!=='home'))openHist(r.dataset.id);});
+app.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('.prm'))openHist(e.target.dataset.id);});
+varBar([{k:'s',label:'보기',opts:[['home','홈'],['push','전날 알림'],['hist','약속 이력'],['sheet','일정 전 한 장']]},
+ {k:'open',label:'① 이력 여는 길',opts:[['row','줄을 누르면'],['link','이력 ›'],['none','화면 없이']]},
+ {k:'shape',label:'② 이력 모양',opts:[['page','한 겹 화면'],['sheet','아래 창']]},
+ {k:'tell',label:'③ 한 장 알림',opts:[['push','폰 알림'],['bot','텔레그램 봇'],['none','없이']]}],V,k=>{
+ if(k==='s'){NAV.stack=[{scr:'home',p:{}}];S.day=0;S.histId='p1';if(V.s==='hist')NAV.stack.push({scr:'hist',p:{id:'p1'},y:0});if(V.s==='sheet'){S.sheetToday=false;NAV.stack.push({scr:'sheet',p:{},y:0});}}
  render(true);});
 NAV.stack=[{scr:'home',p:{}}];render();
 }

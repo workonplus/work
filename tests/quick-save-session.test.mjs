@@ -34,7 +34,8 @@ test('project update saves the same row shape as the project screen progress inp
   const {saveProjectProgress}=await import('../app/quick-save.js');const sent=[];
   await saveProjectProgress({project_id:'project-a',raw_text:'내용',created_by:'owner-a'},{api:(path,options)=>{sent.push({path,options});return Promise.resolve([]);}});
   assert.equal(sent[0].path,'/rest/v1/app_project_progress_updates');assert.equal(sent[0].options.method,'POST');
-  const {effective_on,...rest}=sent[0].options.body;
+  const {effective_on,id,...rest}=sent[0].options.body;assert.match(id,/^[0-9a-f-]{36}$/); // 앱 점검 04: 새 줄 id는 화면이 정한다
+ 
   assert.deepEqual(rest,{project_id:'project-a',workstream_id:null,author_id:'owner-a',status_label:null,summary:'내용',next_step:null,metadata:{}});
   assert.match(effective_on,/^\d{4}-\d{2}-\d{2}$/);
 });
@@ -98,4 +99,16 @@ test('미리 보낸 읽기의 시간 초과는 다시 보내지 않고, 그 뒤 
   rt.config.timeoutMs = 2000;
   assert.equal((await rt.api(path)).length, 0);
   assert.equal(sent.length, 2);
+});
+
+// 요청 5206번: 반복 일정의 한 회차를 열 때 묶음 전체에 건 사업영역(묶음 id 줄)도 함께 읽는다. 반복이 아닌 일정은 주소가 지금 그대로다.
+test('eventAreaRows: 회차 id와 묶음 id의 줄을 함께 읽고, 묶음 id가 없으면 지금 주소 그대로',async()=>{
+  const {eventAreaRows}=await import('../app/quick-save.js');
+  const seen=[],rt={api:async url=>{seen.push(url);return [{id:'row-1',project_id:'p-1'},{id:'',project_id:'x'}]}};
+  assert.deepEqual(await eventAreaRows('one',rt),[{id:'row-1',project_id:'p-1'}]);
+  assert.equal(seen[0],'/rest/v1/app_project_milestones?google_event_id=eq.one&select=id,project_id');
+  await eventAreaRows('ser_20261021T010000Z',rt,{seriesId:'ser'});
+  assert.equal(decodeURIComponent(seen[1]),'/rest/v1/app_project_milestones?google_event_id=in.("ser_20261021T010000Z","ser")&select=id,project_id');
+  await eventAreaRows('ser',rt,{seriesId:'ser'});
+  assert.equal(seen[2],'/rest/v1/app_project_milestones?google_event_id=eq.ser&select=id,project_id');
 });

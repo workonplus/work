@@ -11,7 +11,10 @@ const SB='https://xmlkxfjeagycwttklxjw.supabase.co';
 const TEST_ORIGIN=process.env.APP_E2E_ORIGIN||'http://127.0.0.1:8123';
 const CACHE_KEY='kptu_owner_cache:google-tasks-v2:qa-user',OLD_CACHE_KEY='kptu_owner_cache:google-tasks-v1:qa-user';
 // The app judges due dates in Korean time, so fixtures use the Korean date too.
-const kstDateKey=(offset=0,now=Date.now())=>new Date(now+9*60*60*1000+offset*24*60*60*1000).toISOString().slice(0,10);
+// 화면 시계를 이때(2026-10-06 화 10:00 KST)로 굳히고 '오늘'도 여기서 센다 — 실제 날짜를 쓰면 시험 도중 자정(KST·UTC)을 넘길 때 자료의 오늘과 화면의 오늘이 갈린다.
+const PAGE_NOW='2026-10-06T01:00:00Z';
+test.beforeEach(async({page})=>{await page.clock.setFixedTime(new Date(PAGE_NOW))});
+const kstDateKey=(offset=0,now=Date.parse(PAGE_NOW))=>new Date(now+9*60*60*1000+offset*24*60*60*1000).toISOString().slice(0,10);
 const googleDue=(offset=0)=>`${kstDateKey(offset)}T00:00:00.000Z`;
 const task=(id,title)=>({id,title,taskListId:'l1',taskListTitle:'업무',due:googleDue(0),notes:'',status:'needsAction',source:'google-task'});
 
@@ -162,7 +165,7 @@ test('a cached copy from before 묶음C-4 (v1) is never shown and is removed',as
     holding=true;await new Promise(r=>{release=r});
     return {body:{connected:true,authorized:true,needs_reconnect:false,tasks:[task('n1','새 결과'),{...task('o1','밀린 할 일'),due:googleDue(-3)}]}};
   });
-  await page.addInitScript(([k,v])=>{if(!sessionStorage.getItem('qa-seeded')){localStorage.setItem(k,v);sessionStorage.setItem('qa-seeded','1')}},[OLD_CACHE_KEY,JSON.stringify({owner:'qa-user',savedAt:Date.now(),tasks:[task('v1','옛 사본 결과')]})]);
+  await page.addInitScript(([k,v])=>{if(!sessionStorage.getItem('qa-seeded')){localStorage.setItem(k,v);sessionStorage.setItem('qa-seeded','1')}},[OLD_CACHE_KEY,JSON.stringify({owner:'qa-user',savedAt:Date.parse(PAGE_NOW),tasks:[task('v1','옛 사본 결과')]})]);
   await login(page);await openTasks(page);
   await expect.poll(()=>holding).toBeTruthy();
   await expect(page.locator('#gtTaskBody [data-wait]')).toHaveCount(1);
@@ -225,7 +228,7 @@ test('completing a task updates the stored last result at once and a failed save
     if(action!=='toggle')return {status:500,body:{error:'unexpected '+action}};
     if(fail)return {status:500,body:{error:'Google 저장 실패'}};
     await new Promise(r=>{release=r});
-    return {body:{ok:true,task:{...task('t1','완료할 일'),status:'completed',completed:new Date().toISOString()}}};
+    return {body:{ok:true,task:{...task('t1','완료할 일'),status:'completed',completed:new Date(PAGE_NOW).toISOString()}}};
   });
   await login(page);await openTasks(page);
   const statusOf=async()=>(JSON.parse(await cached(page))?.tasks||[]).map(t=>t.id+':'+t.status);
@@ -314,7 +317,7 @@ async function start(page,phase){
     const owner=request.headers().authorization==='Bearer fixture-previous'?'previous':'current';
     requests[owner]++;
     await gates[owner].promise;
-    const due=new Date(Date.now()+9*60*60*1000).toISOString().slice(0,10)+'T00:00:00.000Z';
+    const due=new Date(Date.parse(PAGE_NOW)+9*60*60*1000).toISOString().slice(0,10)+'T00:00:00.000Z';
     await route.fulfill({json:{connected:true,authorized:true,tasks:[{
       id:owner,title:'fixture',taskListId:'fixture-list',due,status:'needsAction',notes:''
     }]}});

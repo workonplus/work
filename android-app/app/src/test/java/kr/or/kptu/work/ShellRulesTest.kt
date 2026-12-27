@@ -253,7 +253,11 @@ class ShellRulesTest {
         assertNull(ShellRules.shareRequest("https://desk.bokdoong.com/work/app/__share/$shareId/../0"))
         assertNull(ShellRules.shareRequest("https://desk.bokdoong.com/work/app/x/__share/$shareId/0"))
         assertNull(ShellRules.shareRequest(null))
-        assertEquals("https://workonplus.com/work/app/?view=basket&share=$shareId", ShellRules.shareHome(shareId))
+        val home = "https://workonplus.com/work/app/"
+        assertEquals("$home?view=reading&share=$shareId", ShellRules.shareHome(shareId, "reading"))
+        assertEquals("$home?view=tasks&share=$shareId", ShellRules.shareHome(shareId, "task"))
+        for (target in listOf("note", "basket", "trash")) assertEquals("$home?view=basket&pane=note&share=$shareId", ShellRules.shareHome(shareId, target))
+        for (target in ShellRules.SHARE_TARGETS) assertTrue(ShellRules.isInternalApp(ShellRules.shareHome(shareId, target)))
     }
 
     @Test
@@ -290,7 +294,8 @@ class ShellRulesTest {
     fun shareTargets() {
         assertEquals("note", ShellRules.shareTarget("kr.or.kptu.work.ShareToNote"))
         assertEquals("task", ShellRules.shareTarget("kr.or.kptu.work.ShareToTask"))
-        assertEquals("news", ShellRules.shareTarget("kr.or.kptu.work.ShareToNews"))
+        assertEquals("reading", ShellRules.shareTarget("kr.or.kptu.work.ShareToReadingOpen"))
+        assertEquals("basket", ShellRules.shareTarget("kr.or.kptu.work.ShareToNews")) // 요청 4992: 없앤 칸
         assertEquals("reading", ShellRules.shareTarget("kr.or.kptu.work.ShareToReading"))
         assertEquals("basket", ShellRules.shareTarget("kr.or.kptu.work.MainActivity"))
         assertEquals("basket", ShellRules.shareTarget(null))
@@ -298,7 +303,6 @@ class ShellRulesTest {
         val list = listOf(ShellRules.ShareMeta("a.png", "image/png", 3))
         assertTrue(ShellRules.shareListJson(shareId, null, "t", list, "note").endsWith("],\"target\":\"note\"}"))
         assertTrue(ShellRules.shareListJson(shareId, null, "t", list, "task").endsWith("],\"target\":\"task\"}"))
-        assertTrue(ShellRules.shareListJson(shareId, null, "t", list, "news").endsWith("],\"target\":\"news\"}"))
         assertTrue(ShellRules.shareListJson(shareId, null, "t", list, "reading").endsWith("],\"target\":\"reading\"}"))
         // 정리함·알 수 없는 값은 이전 모양 그대로(칸 없음).
         assertFalse(ShellRules.shareListJson(shareId, null, "t", list, "basket").contains("target"))
@@ -318,5 +322,85 @@ class ShellRulesTest {
             val actions = Regex("action android:name=\"([^\"]+)\"").findAll(block).map { it.groupValues[1] }.toSet()
             assertEquals(setOf("android.intent.action.SEND", "android.intent.action.SEND_MULTIPLE"), actions)
         }
+    }
+
+    // ── 요청 5180: 밖에서 누른 웹2 주소 ──
+
+    @Test
+    fun outsideLinksAreRebuiltFromKnownNamesOnly() {
+        val file = listOf("../../tests/fixtures/app-link-cases.tsv", "tests/fixtures/app-link-cases.tsv").map { java.io.File(it) }.first { it.exists() }
+        val rows = file.readLines().filter { it.isNotBlank() && !it.startsWith("#") }.map { it.split("\t") }
+        assertTrue(rows.size > 55)
+        for ((address, want) in rows) {
+            val got = when (val link = ShellRules.outsideLink(address)) {
+                is ShellRules.Link.Place -> link.url
+                ShellRules.Link.Home -> "home"
+                ShellRules.Link.Browser -> "browser"
+            }
+            assertEquals(address, if (want.startsWith("?")) ShellRules.HOME + want else want, got)
+            // 다시 지은 주소는 떠 있는 화면 안에서 옮길 수 있는 모양이다(통째로 다시 열지 않음).
+            if (want.startsWith("?")) assertEquals(want, ShellRules.inPlaceQuery(got))
+        }
+        assertEquals(ShellRules.Link.Home, ShellRules.outsideLink(null))
+        assertEquals(ShellRules.Link.Home, ShellRules.outsideLink(""))
+        assertEquals(ShellRules.Link.Home, ShellRules.outsideLink("https://workonplus.com/work/app/?view=tasks&x=" + "a".repeat(5000)))
+    }
+
+    @Test
+    fun aLinkPressedBeforeLoginIsOpenedAfterIt() {
+        val note = "https://workonplus.com/work/app/?view=basket&note=00000000-0000-4000-8000-000000000011"
+        assertEquals("$note&handoff=abc&reason=n1", ShellRules.homeForReturn("kptuwork://auth?handoff=abc&reason=n1", note))
+        // 캘린더 연결 복귀와 모르는 주소에는 붙이지 않는다.
+        assertEquals("https://workonplus.com/work/app/?google=connected", ShellRules.homeForReturn("kptuwork://auth?google=connected", note))
+        assertEquals("https://workonplus.com/work/app/?handoff=abc", ShellRules.homeForReturn("kptuwork://auth?handoff=abc", "https://evil.example/work/app/?view=tasks"))
+        assertEquals("https://workonplus.com/work/app/?handoff=abc", ShellRules.homeForReturn("kptuwork://auth?handoff=abc", "https://workonplus.com/work/app/?code=x"))
+        assertEquals("https://workonplus.com/work/app/", ShellRules.homeForReturn("kptuwork://auth", note))
+    }
+
+    @Test
+    fun theSameLinkIsHandledOnce() {
+        val gate = ShellRules.LinkGate()
+        assertTrue(gate.fresh("a", 1_000))
+        assertFalse(gate.fresh("a", 1_500))
+        assertTrue(gate.fresh("b", 1_600))
+        assertTrue(gate.fresh("a", 1_700))
+        assertTrue("잠시 뒤 다시 누르면 다시 연다", gate.fresh("a", 1_700 + ShellRules.REPEAT_MS))
+        assertTrue(gate.mayReturn("c", 5_000))
+        assertFalse("브라우저로 한 번만 돌려보낸다", gate.mayReturn("c", 5_001))
+        assertFalse(gate.mayReturn("c", 5_000 + ShellRules.RETURN_MS - 1))
+        assertTrue("다른 주소는 따로 센다", gate.mayReturn("d", 5_002))
+        assertTrue("시간이 지나면 다시 돌려보낸다(나중의 연결·로그인 복귀)", gate.mayReturn("c", 5_000 + ShellRules.RETURN_MS))
+        assertFalse(gate.mayReturn("c", 5_001 + ShellRules.RETURN_MS))
+        assertTrue("시계가 뒤로 가면 옛 기억은 버린다", gate.mayReturn("c", 1_000))
+    }
+
+    @Test
+    fun aWrongLinkLeavesTheOpenScreenAlone() {
+        val place = ShellRules.outsideLink("https://workonplus.com/work/app/?view=basket&note=11111111-2222-3333-4444-555555555555")
+        val wrong = ShellRules.outsideLink("https://workonplus.com/work/app/?view=basket&note=1")
+        assertTrue(place is ShellRules.Link.Place)
+        assertEquals(ShellRules.Link.Home, wrong)
+        assertEquals((place as ShellRules.Link.Place).url, ShellRules.linkTarget(place, running = true))
+        assertEquals(place.url, ShellRules.linkTarget(place, running = false))
+        assertEquals("앱을 새로 켤 때는 첫 화면", ShellRules.HOME, ShellRules.linkTarget(wrong, running = false))
+        assertNull("떠 있으면 보던 화면 그대로", ShellRules.linkTarget(wrong, running = true))
+        // 로그인 복귀 값이 든 주소가 곧바로 또 오면(이미 한 번 돌려보냄) 떠 있는 화면을 바꾸지 않는다
+        assertNull(ShellRules.linkTarget(ShellRules.Link.Browser, running = true))
+        assertEquals(ShellRules.HOME, ShellRules.linkTarget(ShellRules.Link.Browser, running = false))
+    }
+
+    @Test
+    fun activityOpensOnlyTheRebuiltAddress() {
+        val main = java.io.File("src/main/java/kr/or/kptu/work/MainActivity.kt").readText()
+        val open = main.substringAfter("private fun openLink(").substringBefore("private fun takeWaitingLink(")
+        assertTrue(open.contains("val link = ShellRules.outsideLink(data)"))
+        assertTrue(open.contains("val target = ShellRules.linkTarget(link, running && ShellRules.isInternalApp(webView.url))"))
+        assertTrue(open.contains("if (target == null) return"))
+        assertTrue(open.contains("open(target, \"link\")"))
+        assertFalse(open.contains("load(data") || open.contains("open(data"))
+        assertTrue(main.contains("ShellRules.isWebAddress(data) -> openLink(data!!, false, ::load)"))
+        assertTrue(main.contains("openLink(data!!, true, ::openInPlace)"))
+        assertFalse(main.contains("load(data!!") || main.contains("openInPlace(data!!"))
+        assertTrue(main.contains("FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY"))
     }
 }

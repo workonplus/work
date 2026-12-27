@@ -18,7 +18,7 @@ export const WIDE_ROW = [
 // 기호 단추 하나 안에 들어가는 것(묶음 목록 안, 줄이 모자라면 ⋯ 안으로 같이 간다).
 export const WIDE_SYMBOLS = ['symDot', 'symNote', 'symArrow', 'symCircled', 'symBracket'];
 // ⋯ 안(위에서 아래로). 줄이 모자라 밀려난 단추는 이 목록 맨 앞에 원래 순서대로 들어간다.
-export const WIDE_MORE = ['noteLink', 'subnote', 'indent', 'outdent', 'quote', 'rule', 'vrule', 'nowStamp', 'plainPaste', 'form', 'gtask'];
+export const WIDE_MORE = ['noteLink', 'subnote', 'calendar', 'indent', 'outdent', 'quote', 'rule', 'vrule', 'nowStamp', 'plainPaste', 'form', 'gtask'];
 // 줄이 모자랄 때 밀려나는 차례(뒤에서부터). 글 단계 단추와 ⋯는 늘 줄에 남는다.
 const FIXED = new Set(['style']);
 

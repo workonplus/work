@@ -8,6 +8,7 @@ import './od-thumb-cache.js';
 import {reportLink} from './link-state.js';
 import {ownerScope, diaryPhotos, todayKey, photoElement} from './diary-data.js';
 import {seoulDateKey} from './meeting-time.js';
+import {readPages} from './page-reads.mjs';
 import {placeOf} from './time-photos-model.mjs'; // S48-58: 찍은 곳(lat·lon)은 모양이 맞을 때만 받는다(메모리에서만 씀)
 import {createThumbLoader, retryDelay, ThumbError, VISIBLE, NEAR, IDLE, GATHER_MS} from './od-thumb-loader.js';
 import {holdPhotoBlob, holdPhotoMaker, forgetPhotoBlob, localImageBlob, readyPhotoBlob} from './photo-share.js';
@@ -289,6 +290,22 @@ export async function odPhotos(rt, year, month) {
   return {days, truncated: d?.truncated === true};
 }
 
+// 달별 사진 장수(요청 4954번): {months:{'YYYY-MM': 장수}}. 미리 받기가 기기에 든 장수와 다른 달만 목록을 받는 데 쓴다. 모양이 맞는 것만 받는다.
+// 서버가 아직 이 동작을 모르면(배포 전·되돌린 뒤) null을 주고, 앱을 다시 열 때까지 다시 묻지 않는다. 그 밖의 실패는 그대로 던진다.
+let monthsUnknown = false;
+export async function odPhotoMonths(rt) {
+  if (monthsUnknown) return null;
+  let d;
+  try { d = await odCall(rt, {action: 'photo-months'}, {back: true}); }
+  catch (error) {
+    if (String(error?.message || '') !== 'action_invalid') throw error;
+    monthsUnknown = true;
+    return null;
+  }
+  if (!d?.months || typeof d.months !== 'object' || Array.isArray(d.months)) return null;
+  return {months: Object.fromEntries(Object.entries(d.months).filter(([ym, n]) => /^\d{4}-(0[1-9]|1[0-2])$/.test(ym) && Number.isInteger(n) && n > 0))};
+}
+
 // ---- OD-미리받기(2026-10-28): 앱을 켠 뒤 한가할 때 받아 둔 연결 상태·이번 달 목록 ----
 // od-warm.js가 첫 화면이 다 뜬 뒤 odWarm()을 한 번 부른다. 받아 둔 것은 이 탭 메모리에만 있고(기기 저장 없음), 로그인한 사람이 바뀌면 버린다.
 // 일기·일기 목록은 처음 열 때 이것을 먼저 쓰고(기다리던 요청이면 그 요청을 함께 기다린다), 다시 읽기(force)는 늘 서버에 묻는다.
@@ -555,7 +572,7 @@ export async function odKeepClear() { odStopPrefetch(); return (await keepStore(
 export function odKeepForOwner(rt = window.KPTURuntime) { const owner = ownerScope(rt); return owner && owner !== ':' ? keepStore()?.prune(owner) : keepStore()?.clear(); }
 
 // ---- OD-폰보관: 미리 받기 ----
-// 색인된 사진을 최근 달부터 거꾸로(켠 폴더만 — 서버 photos가 켠 폴더만 준다), 화면이 열려 있으면 한가할 때 하나씩 받는다.
+// 달별 장수(photo-months)를 한 번 물어, 기기에 든 장수와 다른 달만 최근부터 거꾸로(켠 폴더만 — 서버 photos가 켠 폴더만 준다), 화면이 열려 있으면 한가할 때 하나씩 받는다.
 // 화면이 가려지면(앱 닫기·다른 앱) 이미 주소를 받아 둔 다음 몫(최대 100장)을 Background Fetch로 넘긴다(지원 브라우저만). 그 사이 이 반복은 쉰다.
 // 데이터 절약·배터리로 멈추는 장치는 두지 않는다(명진 결정). 주소는 메모리에만 잠시 두고 넘긴 뒤 버린다.
 // recentBig(PHOTO-미리받기앱시작): 가장 최근 100장은 큰 그림도 받아 둔다(크게 보기가 바로 뜨게). 큰 그림은 폰 보관(OD-폰보관은 작은 그림만) 밖이라
@@ -645,24 +662,58 @@ export async function bytesThumb(rt, id, fetcher = globalThis.fetch) {
   finally { URL.revokeObjectURL(local); }
 }
 async function prefetchLoop(my, rt, owner, year, month, first) {
-  const store = keepStore(), l = odThumbLoader(rt);
-  let y = year, m = month, empty = 0, big = 0, kept = await store.count(owner);
+  const store = keepStore(), l = odThumbLoader(rt), start = monthParam(year, month);
+  let big = 0, kept = await store.count(owner);
   const live = () => pf.run === my;
-  for (let i = 0; i < PREFETCH.maxMonths && empty < PREFETCH.emptyStop; i++, m = m === 0 ? 11 : m - 1, y = m === 11 ? y - 1 : y) {
-    if (!live()) return;
-    const ym = monthParam(y, m);
-    let data = i === 0 ? first : null;
-    if (!data) {
-      await untilVisible(); await idle();
+  // 받아 둔 이번 달 목록이 있으면 묻지 않고 그 달부터 받는다.
+  if (first && await takeMonth(start, first) === 'stop') return;
+  if (!await ready()) return;
+  let counts;
+  try { counts = await odPhotoMonths(rt); } catch { return; } // 연결 풀림·요청 많음 등: 이번 미리 받기는 멈춘다(다음에 앱을 열면 다시).
+  if (!live()) return;
+  if (counts) {
+    // 사진이 있는 달만 최근부터(요청 4954번). 기기에 든 장수가 서버 장수와 같은 달은 목록을 받지 않는다. 그 달의 사본 정리는 그 달을 열 때 한다.
+    // 최근 100장(recentBig)이 찰 때까지의 달은 큰 그림을 받으려고 장수가 같아도 목록을 받는다.
+    const keptByMonth = await store.monthCounts(owner, KEEP_SIZE);
+    for (const ym of Object.keys(counts.months).filter(k => k < start || (k === start && !first)).sort().reverse()) {
       if (!live()) return;
-      await rt.quiet?.();
-      if (!live()) return;
-      try { data = await odPhotos(rt, y, m); } catch { return; } // 연결 풀림·요청 많음 등: 이번 미리 받기는 멈춘다(다음에 앱을 열면 다시).
-      if (!live()) return;
-      if (!data.truncated) await store.reconcileMonth(owner, ym, new Set(prefetchOrder(data, ym).map(p => p.id)));
+      if (big >= PREFETCH.recentBig) {
+        if (keptByMonth.get(ym) === counts.months[ym]) continue;
+        if (kept >= store.limits.maxEntries) return; // 상한까지 찼다: 받아도 넣지 않을 목록을 묻지 않는다.
+      }
+      if (await askMonth(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1) === 'stop') return;
     }
+    return;
+  }
+  // 서버가 달별 장수를 모를 때: 예전처럼 한 달씩 거꾸로 묻고, 빈 달이 24번 이어지면 멈춘다.
+  let y = year, m = month, empty = first && !prefetchOrder(first, start).length ? 1 : 0;
+  for (let i = 0; i < PREFETCH.maxMonths && empty < PREFETCH.emptyStop; i++, m = m === 0 ? 11 : m - 1, y = m === 11 ? y - 1 : y) {
+    if (i === 0 && first) continue;
+    const got = await askMonth(y, m);
+    if (got === 'stop') return;
+    empty = got === 'empty' ? empty + 1 : 0;
+  }
+  // 화면이 보이고 한가하고 다른 읽기가 끝날 때까지 기다린다. 멈췄으면 false.
+  async function ready() {
+    if (!live()) return false;
+    await untilVisible(); await idle();
+    if (!live()) return false;
+    await rt.quiet?.();
+    return live();
+  }
+  // 달 목록을 물어 그 달 사본을 맞추고 없는 그림을 받는다. 'stop' | 'empty'(사진 없는 달) | 'go'.
+  async function askMonth(y, m) {
+    if (!await ready()) return 'stop';
+    const ym = monthParam(y, m);
+    let data;
+    try { data = await odPhotos(rt, y, m); } catch { return 'stop'; }
+    if (!live()) return 'stop';
+    if (!data.truncated) await store.reconcileMonth(owner, ym, new Set(prefetchOrder(data, ym).map(p => p.id)));
+    return takeMonth(ym, data);
+  }
+  async function takeMonth(ym, data) {
     const list = prefetchOrder(data, ym);
-    empty = list.length ? 0 : empty + 1;
+    if (!list.length) return 'empty';
     const have = await store.monthIds(owner, KEEP_SIZE, ym);
     // 최근 100장(PREFETCH.recentBig): 작은 그림 → 큰 그림 순으로 먼저, 그다음 이 달의 나머지 작은 그림.
     const recent = list.slice(0, Math.max(0, PREFETCH.recentBig - big));
@@ -670,9 +721,9 @@ async function prefetchLoop(my, rt, owner, year, month, first) {
     const recentIds = new Set(recent.map(p => p.id));
     const want = list.filter(p => !have.has(p.id));
     const wantRecent = want.filter(p => recentIds.has(p.id)), wantRest = want.filter(p => !recentIds.has(p.id));
-    if (await smallParts(wantRecent, ym) === 'stop') return;
-    if (recent.length && await bigParts(recent) === 'stop') return;
-    if (await smallParts(wantRest, ym) === 'stop') return;
+    if (await smallParts(wantRecent, ym) === 'stop') return 'stop';
+    if (recent.length && await bigParts(recent) === 'stop') return 'stop';
+    return smallParts(wantRest, ym);
   }
   async function smallParts(want, ym) {
     for (let at = 0; at < want.length; at += PREFETCH.chunk) {
@@ -760,6 +811,7 @@ function observers() {
   return views;
 }
 const RETRY_GAP_MS = 3000;
+export const URL_SHOW_MS = 20000;
 // PHOTO-크게보기빨리(2026-10-30 명진 결정 "둘다 넣어"): 크게 보기를 누른 순간 먼저 띄울 작은 그림(요청 없음).
 // ① 화면에 이미 떠 있는 같은 사진 칸(격자·날짜 칸; 크게 보기 안은 빼고) ② 대기열 메모리의 작은 그림 주소. 둘 다 없으면 null(부르는 쪽이 폰 보관 사본을 찾는다).
 export function shownSmallSrc(id, rt = window.KPTURuntime, doc = globalThis.document) {
@@ -854,9 +906,16 @@ export function odPhotoElement(item, size, {label = '', rt = window.KPTURuntime,
     img.onerror = () => { img.onload = img.onerror = null; URL.revokeObjectURL(local); forgetPhotoBlob(box); img.removeAttribute('src'); if (url) l.bad(item.id, size, url); else if (keep) keepStore().remove(keep.owner, item.id); else if (big) heldLarge.delete(item.id); busy = false; failed('img-blob'); };
     img.src = local;
   }
+  // 주소로 띄우는 그림도 끝이 있다: URL_SHOW_MS 안에 안 뜨면(답 없이 멈춤 — 작은 미리보기가 늘어난 채 남음) 실패로 치고 그 사진만 한 장씩 받는 길로.
+  // 주소와 처리기를 떼므로 뒤늦게 온 답은 새 그림을 덮지 않는다.
   function showUrl(url) {
-    img.onload = () => { img.onload = img.onerror = null; holdPhotoMaker(box, () => odShownBlob(rt, item.id, size, url)); shown(); };
-    img.onerror = () => { img.onload = img.onerror = null; forgetPhotoBlob(box); img.removeAttribute('src'); l.bad(item.id, size, url); busy = false; failed('img-url'); };
+    let timer = 0;
+    const end = () => { clearTimeout(timer); img.onload = img.onerror = null; };
+    const drop = why => { end(); forgetPhotoBlob(box); img.removeAttribute('src'); l.bad(item.id, size, url); busy = false; failed(why); };
+    img.onload = () => { end(); holdPhotoMaker(box, () => odShownBlob(rt, item.id, size, url)); shown(); };
+    img.onerror = () => drop('img-url');
+    // 이미 닫힌 칸(크게 보기를 닫음)은 다시 받지 않는다.
+    timer = setTimeout(() => { if (box.isConnected) drop('img-slow'); else { end(); img.removeAttribute('src'); busy = false; box.dataset.state = 'idle'; } }, URL_SHOW_MS);
     img.src = url;
   }
   function fromLoader(keep, force = false) {
@@ -901,16 +960,17 @@ export function odPhotoElement(item, size, {label = '', rt = window.KPTURuntime,
 // ---- 별표 (app_diary_stars, owner RLS) ----
 export const starKey = (source, key) => `${source}:${key}`;
 // 사진 메뉴 ★ 거르기: 원드라이브 별표 전체(서버 owner RLS 표).
+// 서버는 한 번에 1,000줄까지만 준다 → 1,000줄씩 끝까지 이어 읽는다(잘리면 오래된 별표가 '별표 없음'으로 보여 한꺼번에 지우기의 지킴이 샌다).
+const STAR_PAGE = 1000;
+const readAllStars = (source, rt) => readPages(from => rt.api(`/rest/v1/app_diary_stars?workspace_id=eq.${encode(workspace(rt))}&source=eq.${source}&select=source,item_key,taken_day&order=taken_day.desc,item_key.asc&limit=${STAR_PAGE}&offset=${from}`), {size: STAR_PAGE});
 export async function readOdStars(rt = window.KPTURuntime) {
-  const rows = await rt.api(`/rest/v1/app_diary_stars?workspace_id=eq.${encode(workspace(rt))}&source=eq.onedrive&select=source,item_key,taken_day&order=taken_day.desc&limit=10000`);
-  if (!Array.isArray(rows)) throw new Error('stars');
+  const rows = await readAllStars('onedrive', rt);
   return rows.filter(r => r && r.source === 'onedrive' && typeof r.item_key === 'string');
 }
 // PHOTO-출처 ①: 폰 사진 별표(source 'phone', 열쇠 'ms:<번호>'). DB 20261030230000 적용 전에는 읽기가 빈 목록이고 넣기가 400(별표가 저장되지 않음).
 const STAR_SOURCES = ['onedrive', 'upload', 'phone'];
 export async function readPhoneStars(rt = window.KPTURuntime) {
-  const rows = await rt.api(`/rest/v1/app_diary_stars?workspace_id=eq.${encode(workspace(rt))}&source=eq.phone&select=source,item_key,taken_day&order=taken_day.desc&limit=10000`);
-  if (!Array.isArray(rows)) throw new Error('stars');
+  const rows = await readAllStars('phone', rt);
   return rows.filter(r => r && r.source === 'phone' && typeof r.item_key === 'string');
 }
 // 일기 그 달 별표: 직접 올린 사진·원드라이브, 그리고 S46-20 ⑥부터 그날 폰 사진('phone', 사진 메뉴와 같은 줄).
@@ -932,6 +992,39 @@ export async function addStar({source, key, day}, rt = window.KPTURuntime) {
 export async function removeStar({source, key}, rt = window.KPTURuntime) {
   if (!STAR_SOURCES.includes(source) || !key) throw new Error('별표를 풀 사진을 확인해 주세요.');
   await rt.api(`/rest/v1/app_diary_stars?workspace_id=eq.${encode(workspace(rt))}&source=eq.${source}&item_key=eq.${encode(key)}`, {method: 'DELETE', prefer: 'return=representation'});
+}
+// DIARY-날짜바꾸기(요청 5190): 하루 기록에 올린 사진의 별표는 그 하루 기록의 날짜로 달마다 읽는다(readStars) → 기록이 다른 달로 가면 별표 날짜도 옮긴다.
+// 표에 고치기 권한이 없어(넣기·지우기만) 지우고 새 날짜로 넣는다. 넣지 못하면 한 번 더, 그래도 안 되면 옛 날짜로라도 남긴다. 던지지 않는다. 답: 모두 옮겼는가.
+export async function moveUploadStars(keys, day, rt = window.KPTURuntime) {
+  if (!keys.length) return true;
+  let ok = true;
+  try {
+    const rows = await rt.api(`/rest/v1/app_diary_stars?workspace_id=eq.${encode(workspace(rt))}&source=eq.upload&item_key=in.(${keys.map(encode).join(',')})&select=source,item_key,taken_day`, {singleFlight: false});
+    for (const row of rows) {
+      if (row.taken_day === day) continue;
+      const star = {source: 'upload', key: row.item_key, day};
+      await removeStar(star, rt);
+      await addStar(star, rt).catch(() => addStar(star, rt)).catch(() => { ok = false; return addStar({...star, day: row.taken_day}, rt); });
+    }
+  } catch { ok = false; }
+  warm.stars.clear();
+  return ok;
+}
+// 별표 켜기·끄기(하루 기록·돌아보기 크게 보기 공용). targets = [{source, key, day}]. set(starKey 모음)을 먼저 바꾸고 paint()한 뒤 서버에 저장한다.
+// 하나라도 저장하지 못하면 화면과 서버를 누르기 전으로 되돌리고 false. 저장됐으면 'kptu:stars-changed'로 다른 화면이 이미 읽어 둔 별표를 맞춘다.
+export async function saveStars({set, targets, on, rt = window.KPTURuntime, paint = () => {}}) {
+  const todo = targets.filter(t => set.has(starKey(t.source, t.key)) !== on);
+  const mark = value => { for (const t of todo) if (value) set.add(starKey(t.source, t.key)); else set.delete(starKey(t.source, t.key)); paint(); };
+  mark(on);
+  const results = await Promise.allSettled(todo.map(t => (on ? addStar(t, rt) : removeStar(t, rt))));
+  if (results.some(r => r.status !== 'fulfilled')) {
+    await Promise.allSettled(todo.filter((_, i) => results[i].status === 'fulfilled').map(t => (on ? removeStar(t, rt) : addStar(t, rt))));
+    mark(!on);
+    return false;
+  }
+  warm.stars.clear();
+  window.dispatchEvent(new CustomEvent('kptu:stars-changed', {detail:{targets:todo, on, set}}));
+  return true;
 }
 
 // ---- 그날의 사진 목록: 직접 올린 사진 먼저, 그 뒤 원드라이브(찍은 시각 순) ----

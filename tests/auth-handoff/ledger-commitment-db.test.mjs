@@ -72,7 +72,9 @@ test('LEDGER stage 1 DB: plan, dry-run, apply, owner only, follow-up date, repla
   const lines=async id=>(await pool.query('select s.location,l.locator,l.said_on::text,l.said_by,l.said_where from public.app_ledger_record_sources l join public.app_ledger_sources s on s.id=l.source_id where l.record_id=$1 order by l.created_at,s.location',[id])).rows;
   // 서울 날짜(오늘 ± n일)는 DB 시계로 잡는다(밤 12시 근처에도 같게).
   const day=async n=>(await one("select ((now() at time zone 'Asia/Seoul')::date + $1::int)::text d",[n])).d;
-  const D={};for(const n of [-60,-30,-5,-3,-2,-1,0,5,9,12,13,14,30])D[n]=await day(n);
+  // 하위 시험마다 다시 센다: 한 번만 정하면 시험 도중 서울 자정을 넘긴 뒤 '오늘 + 14일' 같은 기대값이 하루 밀린다.
+  const D={},setDays=async()=>{const today=await day(0);for(const n of [-60,-30,-5,-3,-2,-1,0,5,9,12,13,14,30])D[n]=new Date(Date.parse(today)+n*864e5).toISOString().slice(0,10);};
+  await setDays();t.beforeEach(setDays);
   const T='2026-10-24T01:00:00Z',NOW=()=>new Date(Date.now()+60000).toISOString();
   const begin=(who=owner,ws=WS_A)=>call('public.app_auto_ledger_begin($1)',[ws],who);
   const src=(kind,n,date=D[-2])=>({kind,id:uid(n),title:'가상 원문 '+n,doc_type:kind==='call'?'call_transcript':'internal_doc',source_date:date});
@@ -228,7 +230,7 @@ test('LEDGER stage 1 DB: plan, dry-run, apply, owner only, follow-up date, repla
 
   await t.test('limits: 5 per run, 10 per Seoul day, the rest only add evidence',async()=>{
    await freshDay();
-   const done=(await one("select count(*)::int n from public.app_ledger_record_changes where action='replaced' and route='auto' and detail ? 'effect'")).n;
+   const done=(await one("select count(*)::int n from public.app_ledger_record_changes where action='replaced' and route='auto' and detail ? 'effect' and created_at>=((now() at time zone 'Asia/Seoul')::date)::timestamp at time zone 'Asia/Seoul'")).n; // 상한과 같은 '서울 하루' 몫만
    assert.ok(done<9);
    const names=Array.from({length:12},(_,i)=>'상한 '+i);await go(names.map(title=>commit({title,record:{follow_up_on:D[5]}})));
    const ids=[];for(const n of names)ids.push((await made(n)).ledger_id);

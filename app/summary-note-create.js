@@ -4,6 +4,7 @@
 import { createNoteDoc } from './basket-data.js';
 import { readNoteFolders, createNoteFolder } from './note-folders-data.js';
 import { requestNoteDocOpen } from './basket-note-tasks.js';
+import { openOnScreen } from './source-open.js';
 import { findSummaryFolder, summaryFolderOrder, summaryTitle, summaryOf, SUMMARY_FOLDER } from './summary-note-model.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -42,7 +43,7 @@ export async function startSummaryNote(doc, rt = window.KPTURuntime) {
 // 만든·있는 요약 노트를 노트 화면에서 연다.
 export function openSummaryNote(id, rt = window.KPTURuntime) {
   requestNoteDocOpen(id, rt);
-  void window.KPTURouter?.go?.('basket');
+  void openOnScreen('basket');
 }
 
 // 자료 id를 가리키는 요약 노트가 있으면 노트 화면에서 열고 true, 없으면 false(알림은 부르는 쪽 몫). 옛 브리핑 밑줄의 [원문에서 보기]가 쓴다.

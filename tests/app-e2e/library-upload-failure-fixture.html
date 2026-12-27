@@ -29,7 +29,7 @@
       // Task2 deletion requires the real runtime's owner, epoch and context agreement.
       session:{ensure:async()=>true,read:()=>({access_token:'token',expires_at:9999999999,user:{id:'user-1'}}),epoch:()=>0},
       context:{read:()=>({user:{id:'user-1'},workspace:{id:'workspace-1'},membership:{role:'owner'}})},
-      api:async(path,opts={})=>{
+      api:async(path,opts={})=>{if(String(path).includes('/rpc/app_my_features'))return ['full_app','ai_no_cap'];/* 이슈 5071: 시험 계정은 기본이 운영자 */
         if(path==='/auth/v1/user')return {id:'user-1'};
         if(path.startsWith('/rest/v1/app_workspace_members'))return [{workspace_id:'workspace-1',role:'owner'}];
         if(path.startsWith('/rest/v1/app_spaces'))return [];

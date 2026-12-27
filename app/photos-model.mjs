@@ -10,13 +10,16 @@ export const MAX_MONTHS = 240;
 export const TABS = Object.freeze(['all', 'calendar', 'folders', 'albums', 'trash']);
 // UI-보기탭드롭다운(11/10): 위 [사진 ▾] 고르기 상자의 보기 이름(고른 이름이 상자 글자).
 export const TAB_TEXT = Object.freeze({all: '사진', calendar: '달력', folders: '폴더', albums: '앨범', trash: '휴지통'});
-export const FILTERS = Object.freeze(['all', 'star', 'video', 'shot']);
-export const FILTER_TEXT = Object.freeze({all: '전체', star: '★', video: '동영상', shot: '스크린샷'});
+// 'alike' = 비슷한 사진 정리(PHOTO-더하기 P4b): [사진] 보기에서만, 서버 허용이 있는 작업공간에만 고르기 줄이 생긴다(photos.js paintAlikeOption). 화면은 photo-alike.js.
+export const FILTERS = Object.freeze(['all', 'star', 'video', 'shot', 'alike']);
+export const FILTER_TEXT = Object.freeze({all: '전체', star: '★', video: '동영상', shot: '스크린샷', alike: '비슷한 사진'});
 export const SELECT_MAX = 50;
 const dayRe = /^\d{4}-\d{2}-\d{2}$/;
 const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
 
-export const validTab = v => (TABS.includes(v) ? v : 'all');
+// PHOTO-사람 ③-1: [사람]은 폰 앱이고 서버 허용(photo_people)이 있을 때만 고르기 상자에 더한다(photos.js paintPeopleOption) — 늘 있는 보기(TABS)가 아니다.
+export const PEOPLE_TAB = 'people', PEOPLE_TAB_TEXT = '사람';
+export const validTab = v => (TABS.includes(v) || v === PEOPLE_TAB ? v : 'all');
 export const monthKey = (year, month) => `${year}-${String(month + 1).padStart(2, '0')}`;
 export function prevMonth({year, month}) { return month === 0 ? {year: year - 1, month: 11} : {year, month: month - 1}; }
 export function nextMonth({year, month}) { return month === 11 ? {year: year + 1, month: 0} : {year, month: month + 1}; }

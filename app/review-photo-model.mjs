@@ -6,6 +6,7 @@ import {diaryPhotos, diaryBodyPhotos, photoComments} from './diary-data.js';
 import {photoOrigins} from './diary-list-model.mjs';
 import {takenOtherDay} from './photo-taken-model.mjs';
 import {privateLine} from './review-private.mjs';
+import {seoulDateKey} from './meeting-time.js';
 
 export const CAP_MAX = 28;
 // 찾는 말 사전(app/photo-labels/ko-dict.tsv)의 분류 → 사진의 종류. 자동 말은 label 'clip:<판>:<분류>-<번호>'에 분류가 들어 있다.
@@ -82,4 +83,19 @@ export function diaryPhotoItems(row) {
     }
   }
   return out;
+}
+
+// ---- 별표 ----
+// 돌아보기 사진 가리키기(ref)와 그 사진의 날 → 별표(app_diary_stars)를 두는 자리 [{source, key, day}]. 사진 화면·하루 기록과 같은 열쇠다.
+//   'od:<id>' = 원드라이브, 'ph:<번호>' = 폰('ms:<번호>'),
+//   'att:<노트>:<파일>' = 하루 기록에 넣은 사진('upload') + 원드라이브·폰에서 가져온 것이면 그 원본(사진 화면은 원본만 본다).
+// row = att의 하루 기록 행. 없거나 그 파일이 없으면 빈 목록(별표를 둘 곳이 없다).
+export function starTargets(ref, day, row = null) {
+  const m = /^(od|ph):(.+)$/.exec(String(ref || ''));
+  if (m) return day ? [{source:m[1] === 'od' ? 'onedrive' : 'phone', key:m[1] === 'od' ? m[2] : `ms:${m[2]}`, day}] : [];
+  const id = /^att:[0-9a-f-]{36}:(.+)$/i.exec(String(ref || ''))?.[1];
+  const file = id && row?.journal_day ? (Array.isArray(row.attachments) ? row.attachments : []).find(f => f?.drive_file_id === id) : null;
+  if (!file) return [];
+  const origin = /^(onedrive|phone):(.+)$/.exec(photoOrigins(row)[id] || ''), taken = Date.parse(file.taken_at || '');
+  return [{source:'upload', key:id, day:row.journal_day}, ...(origin ? [{source:origin[1], key:origin[2], day:Number.isFinite(taken) ? seoulDateKey(new Date(taken)) : row.journal_day}] : [])];
 }

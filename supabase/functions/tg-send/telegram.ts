@@ -10,7 +10,7 @@ import { LogLevel } from "npm:telegram@2.26.22/extensions/Logger.js";
 import bigInt from "npm:big-integer@1.6.52";
 import { Buffer } from "node:buffer";
 import { tgTryConnect } from "./handler.ts";
-import type { TgClient, TgConnect, TgUser } from "./handler.ts";
+import type { TgClient, TgConnect, TgGroup, TgPeer, TgUser } from "./handler.ts";
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
@@ -37,6 +37,28 @@ const inputUser = (id: string, accessHash: string | null) =>
   new Api.InputUser({ userId: bigInt(id) as Any, accessHash: bigInt(accessHash ?? "0") as Any });
 const inputPeer = (u: TgUser) =>
   u.self ? new Api.InputPeerSelf() : new Api.InputPeerUser({ userId: bigInt(u.id) as Any, accessHash: bigInt(u.accessHash ?? "0") as Any });
+// 단체방(TGSEND2 PR5): 일반 단체방(Chat)과 큰 단체방(megagroup Channel)만. 방송 채널·나간 방·닫힌 방·옮겨 간 옛 방은 방으로 치지 않는다.
+const count = (v: Any) => (Number.isInteger(Number(v)) && Number(v) >= 0 && v != null ? Number(v) : null);
+function groupOf(c: Any): TgGroup | null {
+  if (!c) return null;
+  if (c.className === "Chat") {
+    if (c.left || c.deactivated || c.migratedTo) return null;
+    return { kind: "chat", id: String(c.id), accessHash: null, title: String(c.title ?? ""), members: count(c.participantsCount), admin: Boolean(c.creator || c.adminRights), slow: false };
+  }
+  if (c.className === "Channel") {
+    if (!c.megagroup || c.broadcast || c.left) return null;
+    return {
+      kind: "channel", id: String(c.id), accessHash: c.accessHash != null ? String(c.accessHash) : null, title: String(c.title ?? ""),
+      members: count(c.participantsCount), admin: Boolean(c.creator || c.adminRights), slow: Boolean(c.slowmodeEnabled),
+    };
+  }
+  return null;
+}
+const isGroup = (p: TgPeer): p is TgGroup => (p as TgGroup).kind === "chat" || (p as TgGroup).kind === "channel";
+const peerOf = (p: TgPeer) =>
+  !isGroup(p) ? inputPeer(p) : p.kind === "chat"
+    ? new Api.InputPeerChat({ chatId: bigInt(p.id) as Any })
+    : new Api.InputPeerChannel({ channelId: bigInt(p.id) as Any, accessHash: bigInt(p.accessHash ?? "0") as Any });
 
 function sentMessageId(result: Any): number {
   if (!result) return 0;
@@ -44,7 +66,7 @@ function sentMessageId(result: Any): number {
   const updates: Any[] = Array.isArray(result.updates) ? result.updates : [];
   const byId = updates.find((x) => x?.className === "UpdateMessageID");
   if (byId) return Number(byId.id) || 0;
-  const created = updates.find((x) => x?.className === "UpdateNewMessage");
+  const created = updates.find((x) => x?.className === "UpdateNewMessage" || x?.className === "UpdateNewChannelMessage");
   return Number(created?.message?.id) || 0;
 }
 
@@ -144,9 +166,33 @@ export const connectGramjs: TgConnect = async (session, creds) => {
       const r: Any = await client.invoke(new Api.users.GetUsers({ id: [inputUser(id, accessHash)] }));
       return userOf(Array.isArray(r) ? r[0] : null);
     },
+    async groups(query) {
+      // 내 대화 목록 앞 100개의 방 + (찾는 말이 있으면) 개인 찾기 결과(my_results)의 방. 전체 공개 찾기 결과(results)는 버린다.
+      const dialogs: Any = await client.invoke(new Api.messages.GetDialogs({
+        offsetDate: 0, offsetId: 0, offsetPeer: new Api.InputPeerEmpty(), limit: 100, hash: bigInt(0) as Any,
+      }));
+      const out: TgGroup[] = (Array.isArray(dialogs?.chats) ? dialogs.chats : []).map(groupOf).filter(Boolean) as TgGroup[];
+      if (query) {
+        const r: Any = await client.invoke(new Api.contacts.Search({ q: query, limit: 20 }));
+        const mine = new Set((Array.isArray(r?.myResults) ? r.myResults : []).map((p: Any) =>
+          p?.className === "PeerChat" ? `chat:${p.chatId}` : p?.className === "PeerChannel" ? `channel:${p.channelId}` : ""));
+        for (const g of (Array.isArray(r?.chats) ? r.chats : []).map(groupOf)) if (g && mine.has(`${g.kind}:${g.id}`)) out.push(g);
+      }
+      return out;
+    },
+    async getGroup(kind, id, accessHash) {
+      const r: Any = kind === "chat"
+        ? await client.invoke(new Api.messages.GetFullChat({ chatId: bigInt(id) as Any }))
+        : await client.invoke(new Api.channels.GetFullChannel({ channel: new Api.InputChannel({ channelId: bigInt(id) as Any, accessHash: bigInt(accessHash ?? "0") as Any }) }));
+      const g = groupOf((Array.isArray(r?.chats) ? r.chats : []).find((c: Any) => String(c?.id) === id));
+      if (!g || g.kind !== kind) return null;
+      const full = r?.fullChat;
+      const members = kind === "chat" ? count(Array.isArray(full?.participants?.participants) ? full.participants.participants.length : null) : count(full?.participantsCount);
+      return { ...g, members: members ?? g.members, slow: g.slow || Number(full?.slowmodeSeconds) > 0 };
+    },
     async send(user, text, randomId) {
       const r: Any = await client.invoke(new Api.messages.SendMessage({
-        peer: inputPeer(user), message: text, randomId: bigInt(randomId.toString()) as Any, noWebpage: true,
+        peer: peerOf(user), message: text, randomId: bigInt(randomId.toString()) as Any, noWebpage: true,
       }));
       return sentMessageId(r);
     },
@@ -189,7 +235,7 @@ export const connectGramjs: TgConnect = async (session, creds) => {
     },
     async sendMedia(user, media, caption, randomIds) {
       const long = (v: bigint) => bigInt(v.toString()) as Any;
-      const peer = inputPeer(user);
+      const peer = peerOf(user);
       const r: Any = await within(client.invoke(media.length === 1
         ? new Api.messages.SendMedia({ peer, media: media[0] as Any, message: caption, randomId: long(randomIds[0]) })
         : new Api.messages.SendMultiMedia({

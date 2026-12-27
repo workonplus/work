@@ -31,11 +31,12 @@ import {noteRequests} from './update-requests.js';
 import {noteJournalAt} from './update-journal.js';
 import {dueDay, shortDay, tomorrowKey, moveTaskToDay} from './task-due.mjs';
 import {reportsMeeting, meetingKindKey, meetingKindName} from './journal-meeting-kinds.js';
-import {reportKindOf, reportKindLabel, DEFAULT_KIND} from './report-kinds.mjs';
+import {reportKindOf, reportKindLabel, DEFAULT_KIND, isOnelineReport} from './report-kinds.mjs';
 import {callAiAssist} from './basket-ai-summary.js';
 import {word} from './brand/brand.mjs';
 import {dayLines, applyDayLines} from './day-lines-model.mjs';
 import {eventsPath, CALENDAR_STATUS_PATH, tasksPath, HOME_TASK_DAYS} from './home-first-reads.mjs';
+import {readMark, withNew} from './task-new.mjs';
 import {readPages} from './page-reads.mjs';
 import {shareCalendarWeek} from './calendar-week-share.mjs';
 import {readCalendarCopy, copiedEvents} from './calendar-copy.mjs';
@@ -205,7 +206,7 @@ const readCalendarStatus = async rt => {
   if (!Array.isArray(data?.calendars) || data?.connected === false || data?.warning) throw new Error('calendar');
   return data;
 };
-async function readCalendarNames(rt) {
+export async function readCalendarNames(rt) {
   return new Map((await readCalendarStatus(rt)).calendars.map(c => [c?.id, String(c?.summary ?? '')]));
 }
 // JOURNAL-하루일정다시: the [하루] card's 그날 일정 line. The same events read as the calendar screen (owner's selected calendars; a
@@ -239,12 +240,14 @@ export const DONE_TASK_DAYS = 3;
 export const DONE_TASK_DAYS_MAX = HOME_TASK_DAYS;
 // The same answer also holds the pending tasks in the server's default range (overdue, and due up to 6 days ahead in Korea
 // time — google-tasks pendingDueWindow; undated ones are not sent): 할 일 예정 uses them, so one read feeds both groups.
-export async function readDoneTasksWindow(rt = window.KPTURuntime, ask = DONE_TASK_DAYS_MAX) {
-  const data = await rt.api(tasksPath(ask));
+// fresh: 할 일이 바뀐 뒤의 읽기 — 바뀌기 전에 떠난 같은 읽기에 붙지 않는다. 방금 넣은 할 일이 답에 아직 없으면 얹는다(task-new.mjs).
+export async function readDoneTasksWindow(rt = window.KPTURuntime, ask = DONE_TASK_DAYS_MAX, {fresh = false} = {}) {
+  const since = readMark(), data = await (fresh ? rt.api(tasksPath(ask), {singleFlight:false}) : rt.api(tasksPath(ask)));
   if (!Array.isArray(data?.tasks) || data?.needs_reconnect || data?.error) throw new Error('tasks');
   const echoed = Number(data.completed_days);
   const days = Number.isInteger(echoed) && echoed >= 1 && echoed <= DONE_TASK_DAYS_MAX ? echoed : DONE_TASK_DAYS;
-  return {days, tasks:data.tasks.filter(isDone), pending:data.tasks.filter(task => task?.status !== 'completed' && !!dueDay(task))};
+  const all = withNew(data.tasks, {owner:rt.session?.read?.()?.user?.id || '', since});
+  return {days, tasks:all.filter(isDone), pending:all.filter(task => task?.status !== 'completed' && !!dueDay(task))};
 }
 const isDone = task => task?.status === 'completed' && Number.isFinite(Date.parse(task.completed || ''));
 // Google keeps a due date as midnight UTC of that date, so its day is the date part as written.
@@ -606,6 +609,20 @@ export function activityResultsOn(materials, day, hiddenKinds = null) {
   const meetings = shownItems(materials, 'meetings') || [];
   return meetingsOn(meetings, day).map(meeting => ({text:meetingLine(meeting), summary:meetingResult(meeting),
     hidden:!reportsMeeting(meeting, hiddenKinds), open:{type:'meeting', id:meeting.id, kind:meetingKindKey(meetingKindName(meeting))}}));
+}
+
+// HOME-오늘한장 TODAY-2(요청 4215, 설계 docs/design/today-sheet.md 8절 '2단계', 사용자 결정 5 '행사 전부'): 그날 열린 사업 보고 가운데
+// 결과를 아직 안 쓴 것. 종류를 거르지 않는다(회의·투쟁·교육·국회 등 모두). '결과'는 하루 카드 '회의·활동 결과' 줄과 같은 규칙(meetingResult:
+// 이어진 기록 요약 → 전사 글 → 예전 회의결과) — 그 카드가 '결과 아직 없음'이라고 쓰는 줄과 같은 줄이다. 줄 자체가 기록인 '한 줄' 보고는 뺀다.
+// 줄 모양은 그 카드 줄과 같다({text, summary:'', open}) — 화면이 '결과 아직 없음'을 붙이고, 누르면 그 사업 보고가 열린다.
+export function unwrittenReportsOn(meetings, day) {
+  return meetingsOn(meetings, day).filter(meeting => meeting?.id && !isOnelineReport(meeting) && !meetingResult(meeting))
+    .map(meeting => ({id:String(meeting.id), text:meetingName(meeting), summary:'', open:{type:'meeting', id:meeting.id, kind:meetingKindKey(meetingKindName(meeting))}}));
+}
+// 어제 하루만 읽는다(같은 읽기 함수 readWeekMeetings를 하루 폭으로 — 새 읽기 길 없음).
+export const dayBefore = day => seoulDateKey(addSeoulDays(checkDay(day), -1));
+export async function readUnwrittenReports(day, rt = window.KPTURuntime) {
+  return unwrittenReportsOn(await readWeekMeetings(day, rt, {days:1}), day);
 }
 
 const stateOf = (materials, sources) => {

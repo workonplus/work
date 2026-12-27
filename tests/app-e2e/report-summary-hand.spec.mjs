@@ -14,10 +14,13 @@ import {expectDocOpen,setDocValue,saveDoc} from './helpers/cell-doc.mjs';
 test.use({timezoneId:'Asia/Seoul'});
 const SB='https://xmlkxfjeagycwttklxjw.supabase.co';
 const AREA='공공기관 기능개혁 대응',TASK_WITH='국토부 대응',TASK_EMPTY='산자부 대응';
+// 화면 시계를 이때(2026-12-08 화 10:00 KST — 새 기록 방식이 시작된 주 뒤, app/record-window-model.mjs RECORD_ONE_FROM)로 굳히고 '오늘'도 여기서 센다 — 실제 날짜를 쓰면 시험 도중 자정(KST·UTC)을 넘길 때 자료의 오늘과 화면의 오늘이 갈린다.
+const PAGE_NOW='2026-12-08T01:00:00Z';
+test.beforeEach(async({page})=>{await page.clock.setFixedTime(new Date(PAGE_NOW))});
 const seoul=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul'}).format(d);
 // 이번 주(서울 월~일)의 화요일·수요일 오전 10시(서울) = 01:00Z.
 function weekDay(offsetFromMonday){
-  const today=seoul(new Date()),d=new Date(`${today}T00:00:00Z`),back=(d.getUTCDay()+6)%7;
+  const today=seoul(new Date(PAGE_NOW)),d=new Date(`${today}T00:00:00Z`),back=(d.getUTCDay()+6)%7;
   const day=new Date(d.getTime()-back*864e5+offsetFromMonday*864e5).toISOString().slice(0,10);
   return {day,at:`${day}T01:00:00Z`,monday:new Date(d.getTime()-back*864e5).toISOString().slice(0,10)};
 }

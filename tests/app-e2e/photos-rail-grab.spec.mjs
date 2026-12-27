@@ -59,7 +59,7 @@ const root = page => page.locator('#photosRoot');
 const railOf = page => root(page).locator('[data-photos-rail]');
 const box = async loc => (await loc.boundingBox());
 // 손잡이가 멈출 때까지(휠 넘기기가 이어지는 동안 손잡이가 따라 움직인다) 기다린 뒤 그 자리 — 움직이는 손잡이 자리를 재고 누르면 빗나간다.
-const stillBox = async loc => { let a = await box(loc); await expect.poll(async () => { const b = await box(loc); const same = Math.abs(b.y - a.y) < 0.5; a = b; return same; }, { intervals: [120] }).toBe(true); return a; };
+const stillBox = async loc => { let a = await box(loc); await expect.poll(async () => { const b = await box(loc); const same = !!a && !!b && Math.abs(b.y - a.y) < 0.5; a = b; return same; }, { intervals: [120] }).toBe(true); return a; };
 // 손잡이를 깨워 둔 채로(막대 초점 = 6초 깨움, 기존 키보드 동작) 누른다. 넘긴 뒤 1.8초면 숨으므로 느린 CI에서는 자리를 재는 사이 숨어
 // 누르기가 빗나갔다(CI 반복 실패, 마지막 넘기기에서 누르기까지 1.8~2.8초). 넘겨서 깨우는 동작은 photo-year-bar·photos-rail-hold가 지킨다.
 const keepAwake = rail => rail.evaluate(el => { el.blur(); el.focus({ preventScroll: true }); return el.classList.contains('is-awake'); });
@@ -74,6 +74,7 @@ async function setup(page) {
   await openPhotos(page, W);
   const rail = railOf(page), chip = rail.locator('[data-photos-rail-bubble]');
   await expect(root(page).locator('[data-photos-day]').first()).toBeVisible();
+  await expect(rail).not.toHaveAttribute('hidden', /.*/); // 막대는 달 목록을 받은 뒤에 나온다(첫 사진보다 늦을 수 있음). 숨은 때 굴린 휠은 막대를 깨우지 않는다
   const wake = async () => { await page.mouse.move(W / 2, 500); await page.mouse.wheel(0, 300); await expect(rail).toHaveClass(/is-awake/); await expect(chip).toBeVisible(); };
   const cdp = await page.context().newCDPSession(page);
   const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });

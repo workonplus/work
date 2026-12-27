@@ -26,8 +26,8 @@ for(const width of [412,1280])test(`${width}px: 잊지 말기 안 '지난 약속
   await expect(rows(page).nth(0).locator('.nbx-body')).toHaveText('가상 약속 1');
   await expect(rows(page).nth(0).locator('.nbx-meta')).toHaveText('10-03(3일 지남) · 가상회사 1');
   await expect(rows(page).nth(1).locator('.nbx-meta')).toHaveText('10-05(1일 지남)');
-  // 요청 4905번: 줄마다 [지킴][됐어] 버튼 두 개뿐(열기·⋯ 메뉴 없음). 누른 뒤 동작은 forget-promise-close.spec.mjs.
-  await expect(rows(page).nth(0).locator('button')).toHaveText(['지킴','됐어']);
+  // 요청 4905번: 줄 오른쪽 버튼은 [지킴][됐어] 두 개뿐(⋯ 없음). 2026-12-25 사용자 결정으로 줄 글을 누르면 약속 이력(ledger-promise-history.spec.mjs) — '이력 ›' 같은 글자·표시는 없다.
+  await expect(rows(page).nth(0).locator('.nbx-acts button')).toHaveText(['지킴','됐어']);await expect(rows(page).nth(0).locator('.nbx-open-mark')).toHaveCount(0);
   await expect(group(page).locator('[data-forget-more],.nbx-more')).toHaveCount(0);
   // 빨간 강조 없음: 머리·줄 글자색이 위험(빨강) 색이 아니라 다른 묶음(기다리는 것·업무 묶음)과 같은 톤 변수다.
   const colors=await page.evaluate(()=>{const g=document.querySelector('#basketView [data-nbx-group="promise"]'),danger=getComputedStyle(document.documentElement).getPropertyValue('--kptu-danger').trim();const c=e=>getComputedStyle(e).color;return {danger:danger,head:c(g.querySelector('summary')),body:c(g.querySelector('.nbx-body')),meta:c(g.querySelector('.nbx-meta')),rowBg:getComputedStyle(g.querySelector('.nbx-item')).backgroundColor,headBg:getComputedStyle(g.querySelector('summary')).backgroundColor}});

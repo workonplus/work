@@ -66,7 +66,9 @@ export function startTwinWords(win = window, {run = linkTwinWords, startMs = STA
   }));
   const locked = () => { const fl = win.KPTUFeatureLock; return !!(fl?.settings?.() && fl.anyHidden?.('photos')); };
   const rest = async () => { await wait(stepMs); await shown(); };
-  win.KPTUTwinWords = wait(startMs).then(shown).then(() => (locked() ? {why: 'locked'} : run(win.KPTURuntime, {rest, alive: () => !locked()}))).catch(() => ({why: 'error'}));
+  win.KPTUTwinWords = wait(startMs).then(shown).then(() => (locked() ? {why: 'locked'} : run(win.KPTURuntime, {rest, alive: () => !locked()})))
+    .then(async out => { if (out.why !== 'locked' && !locked()) await import('./wardrobe-looks.js').then(m => m.linkRecentLooks(win.KPTURuntime, {alive: () => !locked()})).catch(() => 0); return out; }) // 옷장 코디 달력의 데일리룩 후보도 같은 원드라이브 사진에(요청 5215번)
+    .catch(() => ({why: 'error'}));
   return win.KPTUTwinWords;
 }
 if (typeof window !== 'undefined') startTwinWords(window);

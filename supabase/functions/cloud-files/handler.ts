@@ -21,8 +21,9 @@
 //   영구 삭제는 purge 한 곳의 구글 DELETE뿐이고 그 앞에서 휴지통에 있는 내 파일인지 구글에 다시 묻는다(시험이 막음).
 // 토큰은 service role로만 읽고 응답·로그에 싣지 않는다. 임시 받기 주소는 media-url이 그 파일 하나 것만 그 응답 하나에 싣고(로그·DB에는 없음),
 //   다른 응답에는 싣지 않는다. 파일 본문은 저장하지 않는다(중계만).
+import { createSlimGate, slimFullRestReader } from "../_shared/slim-gate.mjs";
 import { isDelegatedToken } from "../_shared/delegated-token-guard.mjs";
-import { GRAPH, MEDIA_URL_TTL_S, normalizeScopes, safeDownloadUrl, SCOPE as OD_SCOPE, scopeAllowed, validItemId } from "../onedrive-photos/graph.ts";
+import { directAddress, GRAPH, MEDIA_URL_TTL_S, normalizeScopes, redirectAddress, safeDownloadUrl, SCOPE as OD_SCOPE, scopeAllowed, validItemId } from "../onedrive-photos/graph.ts";
 import { scopeHas } from "../gdrive-photos/handler.ts";
 import { DriveCredentialError, driveRefreshCredentials, refreshAccessToken } from "../_shared/google-oauth-clients.mjs";
 import { checkFileBase, numberedName } from "../_shared/file-rename-name.mjs";
@@ -57,6 +58,7 @@ export const SYNC_MAX_PAGES = 15;
 export const CHANGED_MAX = 1000;
 // 폴더 직접 읽기: 클라우드 쪽 상한(원드라이브 200개×쪽, 구글 1000개×쪽).
 const FOLDER_MAX_PAGES = 10;
+const ROWS_ALL_PAGE = 500, ROWS_ALL_MAX_PAGES = 400;
 const PIECE_FOLDER_LANES = 8;
 const UPSERT_CHUNK = 500, IN_CHUNK = 100, MAX_DELETE_DEPTH = 40;
 const OD_SELECT = "id,name,size,file,folder,root,deleted,parentReference,lastModifiedDateTime,createdDateTime";
@@ -225,6 +227,12 @@ export function idList(v: unknown, source: Source): string[] | null {
 export function uniqueName(name: string, taken: Iterable<string>): string {
   return numberedName(name, taken);
 }
+// Microsoft 파일 호스트(끝자리)는 여기 한 곳에만 적는다 — 올리기·받기·복사 확인이 따로 적혀 있다가 올리기만 개인용 원드라이브의 새 주소
+// (*.microsoftpersonalcontent.com)를 몰라 자리를 열고도 거절했다. 화면 CSP(cloudflare/web2-csp.mjs ONEDRIVE_MEDIA)·폰 앱(BackPut.kt·BackDown.kt)도 같은 묶음이다.
+export const OD_FILE_HOSTS = [".sharepoint.com", ".1drv.com", ".microsoftpersonalcontent.com"];
+const hostIn = (h: string, tails: string[]) => tails.some((t) => h.endsWith(t));
+// 원드라이브 서비스 쪽(올리기 자리·복사 확인): 파일 호스트 + *.onedrive.com(api.onedrive.com 포함).
+const odServiceHost = (h: string) => h.endsWith(".onedrive.com") || hostIn(h, OD_FILE_HOSTS);
 // 이어 올리기 주소는 그 클라우드 올리기 주소일 때만 따라간다(토큰 없이 조각을 보내는 주소).
 export function safeUploadUrl(dest: Source, v: unknown): string | null {
   if (typeof v !== "string") return null;
@@ -234,7 +242,7 @@ export function safeUploadUrl(dest: Source, v: unknown): string | null {
     const h = u.hostname.toLowerCase();
     const ok = dest === "gd"
       ? h === "www.googleapis.com" && u.pathname.startsWith("/upload/drive/v3/files")
-      : h === "graph.microsoft.com" || h === "api.onedrive.com" || h.endsWith(".onedrive.com") || h.endsWith(".1drv.com") || h.endsWith(".sharepoint.com");
+      : h === "graph.microsoft.com" || odServiceHost(h);
     return ok ? u.toString() : null;
   } catch {
     return null;
@@ -242,12 +250,12 @@ export function safeUploadUrl(dest: Source, v: unknown): string | null {
 }
 // 요청 #4954: 화면·폰 앱이 직접 받는 원드라이브 주소는 Microsoft 파일 배달 호스트일 때만 내준다.
 // 화면 CSP(cloudflare/web2-csp.mjs ONEDRIVE_MEDIA)가 이미 여는 묶음과 같다(시험이 맞춰 본다). 넓히려면 두 곳을 함께 고친다.
-export const DIRECT_HOSTS = [".sharepoint.com", ".1drv.com", ".livefilestore.com", ".microsoftpersonalcontent.com", ".svc.ms"];
+export const DIRECT_HOSTS = [...OD_FILE_HOSTS, ".livefilestore.com", ".svc.ms"];
 export function safeDirectUrl(v: unknown): string | null {
   const u = safeDownloadUrl(typeof v === "string" ? v : null);
   if (!u || u.port) return null;
   const h = u.hostname.toLowerCase();
-  return DIRECT_HOSTS.some((d) => h.endsWith(d)) ? u.toString() : null;
+  return hostIn(h, DIRECT_HOSTS) ? u.toString() : null;
 }
 // 원드라이브 복사 진행 확인 주소(토큰 없이 읽음)는 원드라이브 주소일 때만 따라간다.
 export function safeMonitorUrl(v: unknown): string | null {
@@ -256,9 +264,7 @@ export function safeMonitorUrl(v: unknown): string | null {
     const u = new URL(v);
     if (u.protocol !== "https:" || u.username || u.password || u.port) return null;
     const h = u.hostname.toLowerCase();
-    const ok = h === "api.onedrive.com" || h.endsWith(".onedrive.com") || h.endsWith(".1drv.com") || h.endsWith(".sharepoint.com") ||
-      h === "my.microsoftpersonalcontent.com" || h.endsWith(".microsoftpersonalcontent.com");
-    return ok ? u.toString() : null;
+    return odServiceHost(h) ? u.toString() : null;
   } catch {
     return null;
   }
@@ -323,6 +329,25 @@ export function createCloudFilesHandler(options: CloudFilesOptions) {
     const v = await db(stage, path);
     return Array.isArray(v) ? v as Record<string, unknown>[] : [];
   };
+  // 색인 줄을 끝까지(FILES-천개넘는폴더): PostgREST는 답 하나를 정해 둔 줄 수(운영 1,000줄)에서 말없이 자른다 — limit=5000이라 적어도 1,000줄만 왔다.
+  //   item_id 차례로 '마지막으로 받은 id 다음부터' 이어 읽는다(건너뛰기 없음 — 읽는 사이 줄이 바뀌어도 빠짐·겹침 없음). path는 app_cloud_items 조건(select에 item_id 포함).
+  //   쪽 크기는 서버가 자르는 줄 수의 절반이라, 적게 온 것이 '끝'인지 '잘림'인지 헷갈리지 않는다.
+  const rowsAll = async (stage: string, path: string) => {
+    const out: Record<string, unknown>[] = [];
+    let after = "";
+    for (let turn = 0; turn < ROWS_ALL_MAX_PAGES; turn++) {
+      const part = await rows(stage, `${path}&order=item_id.asc&limit=${ROWS_ALL_PAGE}` + (after ? `&item_id=gt.${encodeURIComponent(after)}` : ""));
+      out.push(...part);
+      if (part.length < ROWS_ALL_PAGE) return out;
+      after = String(part[part.length - 1].item_id);
+    }
+    log(stage + "_too_many");
+    throw new Fail(503, "store_unavailable");
+  };
+
+  // 전체 기능(full_app) 판정: 서버 허용 표를 서버 키로 읽는다(app_workspace_is_full, 읽기만). 못 읽으면 닫힌 쪽.
+  const fullGate = (ws: string) => createSlimGate("cloud-files", slimFullRestReader(
+    (path: string, init: RequestInit) => db("full_app", path, init), ws));
 
   // ---- 문: 로그인 → owner(정확히 1개). 연결은 그 작업공간 행으로만(gdToken·odToken) ----
   async function authorize(jwt: string) {
@@ -483,14 +508,12 @@ export function createCloudFilesHandler(options: CloudFilesOptions) {
   }
   // 원드라이브가 302로 주는 임시 받기 주소(사전 인증, 토큰 없이)를 안전할 때만 따라간다.
   async function odRedirect(stage: string, token: string, url: string, headers: Record<string, string> = {}, ms = 25000) {
-    const first = await cloud(stage, token, url, { redirect: "manual" });
-    if (first.status !== 302 && first.status !== 301 && first.status !== 307) {
+    const first = await redirectAddress(await cloud(stage, token, url, { redirect: "manual" }), safeDownloadUrl);
+    if (!first.moved) {
       log(stage + "_" + first.status);
-      await drop(first);
       throw new Fail(first.status === 406 || first.status === 400 ? 415 : 502, first.status === 406 || first.status === 400 ? "preview_unsupported" : "cloud_unavailable");
     }
-    const loc = safeDownloadUrl(first.headers.get("location"));
-    await drop(first);
+    const loc = first.url;
     if (!loc) throw new Fail(502, "cloud_unavailable");
     const r = await call(stage + "_get", loc.toString(), { headers }, ms);
     if (!r.ok) {
@@ -574,7 +597,7 @@ export function createCloudFilesHandler(options: CloudFilesOptions) {
         const gone = await db("items_delete", `app_cloud_items?workspace_id=eq.${ws}&source=eq.${source}&item_id=${inList(part)}&select=item_id`,
           { method: "DELETE" }, "return=representation");
         for (const g of Array.isArray(gone) ? gone : []) removed.push(String(g.item_id));
-        const kids = await rows("items_children", `app_cloud_items?workspace_id=eq.${ws}&source=eq.${source}&parent_id=${inList(part)}&select=item_id&limit=5000`);
+        const kids = await rowsAll("items_children", `app_cloud_items?workspace_id=eq.${ws}&source=eq.${source}&parent_id=${inList(part)}&select=item_id`);
         for (const k of kids) next.push(String(k.item_id));
       }
       level = [...new Set(next)];
@@ -865,8 +888,9 @@ export function createCloudFilesHandler(options: CloudFilesOptions) {
     return v;
   }
   async function siblingNames(ws: string, source: Source, parent: string | null) {
-    const list = await rows("items_siblings", `app_cloud_items?workspace_id=eq.${ws}&source=eq.${source}` +
-      `&parent_id=${parent ? "eq." + encodeURIComponent(parent) : "is.null"}&trashed=eq.false&select=item_id,name&limit=5000`);
+    // 같은 이름 검사는 그 폴더 전부를 봐야 한다: 앞 1,000줄만 보면 그 뒤에 있는 같은 이름을 놓쳐 번호를 붙이지 않고 올리다 클라우드가 거절한다.
+    const list = await rowsAll("items_siblings", `app_cloud_items?workspace_id=eq.${ws}&source=eq.${source}` +
+      `&parent_id=${parent ? "eq." + encodeURIComponent(parent) : "is.null"}&trashed=eq.false&select=item_id,name`);
     return list;
   }
   // 폴더 자기 자신이나 그 아래로 옮기지 않게: 옮길 곳에서 맨 위까지 올라가며 고른 것이 있는지 본다.
@@ -942,6 +966,8 @@ export function createCloudFilesHandler(options: CloudFilesOptions) {
       const d = await cloudWrite("od_session", token, `${GRAPH}/me/drive/${where}:/${encodeURIComponent(name)}:/createUploadSession`, "POST",
         { item: { "@microsoft.graph.conflictBehavior": "rename", name } });
       upUrl = safeUploadUrl("od", d.uploadUrl);
+      // 주소(그 자체가 쓰기 권한)는 적지 않고 까닭만: 주소가 없었나, 허용한 호스트가 아니었나.
+      if (!upUrl) log(typeof d.uploadUrl === "string" && d.uploadUrl ? "od_session_host" : "od_session_no_url");
     } else {
       const r = await cloud("gd_session", token, `https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=${GD_FIELDS}`, {
         method: "POST",
@@ -951,8 +977,10 @@ export function createCloudFilesHandler(options: CloudFilesOptions) {
         },
         body: JSON.stringify({ name, parents: [parent ?? "root"] }),
       });
-      upUrl = r.ok ? safeUploadUrl("gd", r.headers.get("location")) : null;
+      const loc = r.headers.get("location");
+      upUrl = r.ok ? safeUploadUrl("gd", loc) : null;
       if (!r.ok) log("gd_session_" + r.status);
+      else if (!upUrl) log(loc ? "gd_session_host" : "gd_session_no_url");
       await drop(r);
     }
     if (!upUrl) throw new Fail(502, "upload_failed");
@@ -1413,6 +1441,17 @@ export function createCloudFilesHandler(options: CloudFilesOptions) {
       log("job_workspace_invalid");
       return;
     }
+    // 이용자 기능 줄이기(이슈 #5071): 줄인 작업공간의 기다리는 클라우드 사이 일은 받지 않고 끝낸다(feature_required, 원본 파일은 그대로).
+    // 판정을 읽지 못한 실행은 아무것도 하지 않는다(줄을 끝내지도 받지도 않음 — 다음 실행이 다시 본다).
+    let full: boolean;
+    try { full = (await db("job_full_app", "rpc/app_workspace_is_full", { method: "POST", body: JSON.stringify({ p_workspace: ws }) })) === true; }
+    catch { log("job_full_app_unknown"); return; }
+    if (!full) {
+      await db("job_slim_end", `${JOBS}?workspace_id=eq.${ws}&origin=eq.cloud&status=in.(queued,running)`, {
+        method: "PATCH", body: JSON.stringify({ status: "failed", error_code: "feature_required", lease_until: null, finished_at: at(), updated_at: at() }),
+      }, "return=minimal");
+      return;
+    }
     for (let n = 0; n <= JOB_ADD_MAX; n++) {
       const next = (await rows("job_next", `${JOBS}?workspace_id=eq.${ws}&origin=eq.cloud&status=in.(queued,running)&select=${JOB_COLUMNS}&order=created_at.asc&limit=1`))[0];
       if (!next) return;
@@ -1727,14 +1766,14 @@ export function createCloudFilesHandler(options: CloudFilesOptions) {
       const { source, id } = target(b);
       if (source !== "od") throw new Fail(415, "direct_unsupported");
       await indexed(workspaceId, source, id);
-      const d = await cloudJson("od_media_url", await tokenFor(workspaceId, source),
+      const token = await tokenFor(workspaceId, source);
+      const d = await cloudJson("od_media_url", token,
         `${GRAPH}/me/drive/items/${encodeURIComponent(id)}?$select=id,size,file,@microsoft.graph.downloadUrl`);
       if (d.id !== id || !d.file) throw new Fail(415, "media_unsupported");
-      const url = safeDirectUrl(d["@microsoft.graph.downloadUrl"]);
-      if (!url) {
-        log("od_media_url_refused");
-        throw new Fail(502, "direct_unavailable");
-      }
+      // 정보 답에 주소가 빠져 오면 /content의 302 주소를 쓴다(같은 호스트 검사, 토큰은 Graph에만 — onedrive-photos와 공용).
+      const url = await directAddress({ stage: "od_media_url", id, raw: d["@microsoft.graph.downloadUrl"], check: safeDirectUrl, log,
+        ask: (stage, to, init) => cloud(stage, token, to, init) });
+      if (!url) throw new Fail(502, "direct_unavailable");
       return json({ ok: true, url, expires_in: MEDIA_URL_TTL_S, size: typeof d.size === "number" ? d.size : null });
     },
     // 원본(서버 중계, Range 그대로). 원드라이브는 옛 폰 앱·옛 화면만 쓴다(새 것은 media-url). 색인 안 파일만. 그림·동영상·소리·PDF·글만 그 종류로, 나머지는 받기로.
@@ -2306,6 +2345,9 @@ export function createCloudFilesHandler(options: CloudFilesOptions) {
       if (!b || typeof b !== "object" || Array.isArray(b)) throw new Fail(400, "json_invalid");
       const action = b.action;
       if (typeof action !== "string" || !Object.hasOwn(actions, action)) throw new Fail(400, "action_invalid");
+      // 이용자 기능 줄이기(이슈 #5071): 드라이브 화면·폰 앱 받기/보내기는 전체 기능 작업공간만. 동작 표는 _shared/slim-gate.mjs 한 곳.
+      // 색인·클라우드 읽기·쓰기 전에 거절한다. 판정을 못 읽으면 닫힌 쪽(403).
+      if (!(await fullGate(who.workspaceId).ok(action))) throw new Fail(403, "feature_off");
       return await actions[action]({ workspaceId: who.workspaceId, userId: who.userId, body: b, req });
     } catch (e) {
       if (e instanceof Fail) return json({ ok: false, error: e.code }, e.status);

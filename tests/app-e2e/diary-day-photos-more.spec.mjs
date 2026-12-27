@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
+import {openDayView} from './helpers/shell-navigation.mjs';
 import { testOrigin } from './helpers/test-origin.mjs';
 // JOURNAL-일기원드라이브 2단계: [일기]의 원드라이브 사진(날짜별 모아 보기)·스와이프 ☆ 별표·지우기(휴지통)·연결 한 줄.
 // 지어낸 Supabase: onedrive-photos(Edge)와 app_diary_stars(별표 표). 시계는 2026-10-06 KST. 사진 바이트는 1x1 그림 하나다.
@@ -57,9 +58,7 @@ async function fixture(page, { width = 390, status = { configured: true, connect
 }
 async function openDiary(page, width) {
   if (width <= 760) {
-    await page.locator('.mobile-tabs [data-mobile-schedule-tab]').click();
-    await expect(page.locator('#calendarView')).toBeVisible();
-    await page.locator('#calendarView .schedule-switch [data-view="diary"]').click();
+    await openDayView(page);
   } else await page.locator('.app-nav [data-view="diary"]').click();
   await expect(page.locator('#diaryView')).toBeVisible();
   await expect(page.locator('#diaryRoot [data-diary-title]')).toHaveText('2026년 10월');

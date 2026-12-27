@@ -214,10 +214,12 @@ for (const scheme of ['light', 'dark']) {
           {x: R.left + inset, y: R.top + size, width: size, height: 120}, {x: R.right - inset - size, y: R.top + size, width: size, height: 120},
           {x: R.left + size, y: R.top + inset, width: 200, height: 46}, {x: R.left + size, y: R.bottom - inset - 46, width: 200, height: 46},
         ];
-        const shoot = async () => { const out = []; for (const clip of clips) out.push((await page.screenshot({clip})).toString('base64')); return out; };
-        const withEdge = await shoot();
+        const shoot = async () => { const out = []; for (const clip of clips) out.push((await page.screenshot({clip, animations: 'disabled', caret: 'hide'})).toString('base64')); return out; };
+        // 창을 연 직후에는 늦게 그려지는 것(글꼴·상태 글)이 있을 수 있다. 이어서 두 번 찍은 그림이 같아진 뒤의 그림을 기준으로 삼는다.
+        const settled = async () => { let last = await shoot(); await expect.poll(async () => { const now = await shoot(), same = now.every((x, i) => x === last[i]); last = now; return same; }).toBe(true); return last; };
+        const withEdge = await settled();
         await page.addStyleTag({content: '.ed-window-edge { display:none !important; }'});
-        const withoutEdge = await shoot();
+        const withoutEdge = await settled();
         clips.forEach((_, i) => expect(withEdge[i] === withoutEdge[i], `창 안쪽 그림 ${i + 1}번이 바깥 덮개 없을 때와 다름`).toBe(true));
       });
     });

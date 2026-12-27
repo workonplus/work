@@ -3,7 +3,7 @@
 // - 파일 종류 판정은 [파일]과 같은 공용 판정 하나(files-model.mjs kindOf). 종류 'image'면 사진.
 // - 숨기는 건 목록 줄 보이기뿐이다. 자료·파일은 그대로 있고, 자료 수·검색·사진 화면은 바뀌지 않는다(그리는 곳이 줄만 거른다).
 // - 펼친 것은 기억하지 않는다(저장 없음). 화면을 새로 열면 늘 숨김으로 시작한다.
-import {kindOf, KIND} from './files-model.mjs';
+import {kindOf, KIND} from './file-kind.mjs';
 
 // 이름·mime으로 사진인가.
 export const isPictureFile = ({name = '', mime = ''} = {}) => kindOf({name, mime}) === 'image';

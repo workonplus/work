@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readFileSync, existsSync} from 'node:fs';
 import {join, dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
@@ -40,9 +40,7 @@ test('C6 홈 ⋯는 AI 사용량 제목 줄 끝 자리로(폰·중간 폭), 그 
 });
 
 test('C9 → HOME-업무일지홈: 홈·업무일지 챙길 것 상자(✎ 고치기 칸)는 화면째 없앴다 — 후보 줄은 정리함 하나', () => {
-  const src = read('todo-radar.js');
-  assert.doesNotMatch(src, /export function mountRadar|data-radar-date/);
-  // RADAR-AI없앰(2026-12-12 사용자 결정): 그날 첫 홈 열기 자동 찾기(autoFindToday)도 없앴다.
-  assert.doesNotMatch(src, /autoFindToday|todo_radar'/);
+  // 앱 점검 08: 옛 상자 파일(todo-radar.js)은 파일째 지웠다. RADAR-AI없앰(2026-12-12 사용자 결정): 그날 첫 홈 열기 자동 찾기도 없다.
+  assert.equal(existsSync(new URL('../app/todo-radar.js', import.meta.url)), false);
   assert.doesNotMatch(read('home-summary.js'), /autoFindToday|todo-radar\.js/);
 });

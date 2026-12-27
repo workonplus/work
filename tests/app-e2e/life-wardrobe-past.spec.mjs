@@ -20,10 +20,10 @@ const notice = page => page.locator('.kptu-notice-text'), over = page => page.ev
 const menu = (page, text) => page.getByText(text, { exact: true }).filter({ visible: true }).last(), reason = (page, name) => sheet(page).locator('[data-lt-reason]', { hasText: name }), undo = page => page.getByRole('button', { name: '되돌리기' }).last().click();
 const field = (page, label) => detail(page).getByLabel(label, { exact: true });
 
-async function open(page, width, height, { query = '?view=wardrobe', ...server } = {}) {
+async function open(page, width, height, { query = '?view=wardrobe&cloth=all', ...server } = {}) {
   await page.setViewportSize({ width, height }); const errors = []; page.on('pageerror', e => errors.push(e.message));
   const srv = wardrobeServer(page, { folders: rooms(), ...server }); await openHome(page, { menuLayout: null, query, beforeLoad: srv.install });
-  if (query === '?view=wardrobe') await expect(view(page).locator('[data-lw-screen]')).toBeVisible();
+  if (query === '?view=wardrobe&cloth=all') await expect(view(page).locator('[data-lw-screen]')).toBeVisible();
   const defs = () => srv.s.folders.filter(f => [U(1), U(2), U(3)].includes(f.id)).flatMap(f => f.props_def || []), prop = name => defs().find(p => p.name === name);
   const saved = n => { const row = srv.row(U(n)), r = prop('보낸 사유'), v = name => row.props?.[prop(name)?.id] ?? null; return { reason: r?.options.find(o => o.id === row.props?.[r.id])?.name ?? null, day: v('보낸 날'), price: v('판 값'), memo: v('보낸 한마디') }; };
   return { ...srv, errors, prop, saved };
@@ -66,7 +66,7 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
 
   test('뒤로가기: 판 → 한 벌 → 지난 옷 → 옷장 → 앞 화면, 한 겹씩', async ({ page }) => {
     const { errors } = await open(page, width, height, { query: '?view=home', folders: withDefs(), notes: [...clothes(), ...gone()] });
-    await page.evaluate(() => window.KPTURouter.go('wardrobe', { source: 'delegated' })); await expect(names(page)).toHaveCount(3); await opener(page).click(); await ask(page, 111, '사유·날짜 수정');
+    await page.evaluate(() => window.KPTURouter.go('wardrobe', { source: 'delegated' })); await view(page).locator('[data-lw-tab="cloth"]').click(); await expect(names(page)).toHaveCount(3); await opener(page).click(); await ask(page, 111, '사유·날짜 수정');
     await expect(reason(page, '당근')).toHaveAttribute('aria-pressed', 'true'); await expect(sheet(page).locator('[data-lt-price]')).toHaveValue('20,000'); await expect(sheet(page).locator('[data-lt-day]')).toHaveValue('2026-09-01');
     await page.goBack(); await expect(sheet(page)).toHaveCount(0); await expect(detail(page)).toBeVisible(); await page.goBack(); await expect(detail(page)).toBeHidden(); await expect(names(page)).toHaveText(['가상 줄무늬 니트', '가상 체크 바지']);
     await page.goBack(); await expect(names(page)).toHaveCount(3); expect(await now(page)).toBe('wardrobe'); await page.goBack(); await expect.poll(() => now(page)).toBe('home'); expect(errors).toEqual([]);
@@ -89,11 +89,11 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
     const notes = clothes().map(n => { const c = codes.find(([id]) => U(id) === n.id); return c ? { ...n, metadata: { ...n.metadata, wardrobe: { ...n.metadata.wardrobe, sheet: { code: c[1], at: n.metadata.folder_id, last: { '이름': n.title, '종류': c[2] } } } } } : n; });
     const rows = [HEAD, ['K-01', '상의', '가상 회색 니트', '2025-01-02', '', '', '당근', '2026-10-01', '20000', '안 입음'], ['K-02', '하의', '가상 면바지', '', '0', '', '당근', '', '', ''], ['K-03', '상의', '가상 남색 셔츠', '', '', '', '가상 교환', '46296', '0', ''], ['K-04', '상의', '가상 흰 셔츠', '', '', '', '', '2026-01-01', '', '']];
     const { s, row, saved, errors } = await open(page, width, height, { folders: rooms({ source: { sheet: SHEET_ID, stamp: 's1' } }), notes, sheet: { stamp: 's1', rows, pics: [] } });
-    await expect(notice(page)).toHaveText('새 옷 1 · 바뀐 옷 3'); await expect(names(page)).toHaveText(['가상 흰 셔츠']); await expect(opener(page)).toHaveText('지난 옷 3'); await expect.poll(() => s.folders[0].table_view.wardrobe.source.stamp).toBe('a4:s1');
+    await expect(notice(page)).toHaveText('새 옷 1 · 바뀐 옷 3'); await expect(names(page)).toHaveText(['가상 흰 셔츠']); await expect(opener(page)).toHaveText('지난 옷 3'); await expect.poll(() => s.folders[0].table_view.wardrobe.source.stamp).toBe('a5:s1');
     expect([101, 102, 103].map(saved)).toEqual([{ reason: '당근', day: '2026-10-01', price: 20000, memo: '안 입음' }, { reason: '당근', day: null, price: null, memo: null }, { reason: '가상 교환', day: '2026-10-01', price: 0, memo: null }]); expect(row(U(101)).props[P.price.id]).toBe(39000);
     await opener(page).click(); await expect(sum(page)).toHaveText('산 값 39,000원 · 판 값 20,000원'); // 공짜로 받은 옷(0원)은 '0원', 모르는 값은 빈칸 — 섞이지 않는다
     await expect(card(page, 102).locator('.lw-note')).toHaveText(['0원', '당근']); await expect(card(page, 103).locator('.lw-note')).toHaveText(['→ 2026. 10. 1. · 0원', '가상 교환']); await openCloth(page, 102); await expect(field(page, '산 값(원)')).toHaveValue('0'); await expect(field(page, '판 값(원)')).toHaveValue(''); await expect(detail(page).locator('.lw-unit em').nth(0)).toBeVisible(); await expect(detail(page).locator('.lw-unit em').nth(1)).toBeHidden(); await detail(page).locator('[data-lw-back-cloth]').click(); await expect(names(page)).toHaveCount(2); await expect.poll(() => saved(102).reason).toBe(null); await view(page).locator('[data-lw-past-close]').click();
-    rows[2][8] = '7000'; s.sheet = { stamp: 's2', rows, pics: [] }; await view(page).locator('[data-lw-screen]').click(); await menu(page, '시트 다시 읽기').click(); await expect.poll(() => s.folders[0].table_view.wardrobe.source.stamp).toBe('a4:s2');
+    rows[2][8] = '7000'; s.sheet = { stamp: 's2', rows, pics: [] }; await view(page).locator('[data-lw-screen]').click(); await menu(page, '시트 다시 읽기').click(); await expect.poll(() => s.folders[0].table_view.wardrobe.source.stamp).toBe('a5:s2');
     expect(saved(102).reason).toBe(null); await expect(opener(page)).toHaveText('지난 옷 2'); await expect(names(page)).toHaveCount(2); expect(s.notes.length).toBe(6); expect(errors).toEqual([]);
   });
 });

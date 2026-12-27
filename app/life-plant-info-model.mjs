@@ -119,6 +119,10 @@ export function infoLinks(name, info) {
 export const seoulDayOf = iso => { const t = Date.parse(iso); return Number.isFinite(t) ? new Date(t + 9 * 3600 * 1000).toISOString().slice(0, 10) : ''; };
 // 오늘 물어본(시도했거나 채운) 그루 수. 받은 줄 = {tried, at}.
 export const triesOn = (rows, today) => (rows || []).filter(r => [r?.tried, r?.at].some(v => v && seoulDayOf(v) === today)).length;
+// 오늘 저절로 채울 수 있는 남은 그루 수.
+export const roomLeft = (rows, today, cap = BG_DAILY) => Math.max(0, cap - triesOn(rows, today));
+// 남은 자리가 이 수 이하로 줄면 채우기 전에 서버를 다시 읽는다(그 위에서는 처음 읽은 수에서 줄여 가며 쓴다).
+export const ROOM_RECHECK = 2;
 // 빈 식물 차례로 채우기: 오늘 물어본 그루 수를 빼고 남은 만큼, 지금 물어도 되는 식물(이번 접속에 해 본 것 제외) id. 한 번도 안 물은 식물 먼저, 그다음 오래전에 실패한 것부터.
 export function backlog(notes, {today, tried = new Set(), cap = BG_DAILY} = {}) {
   const all = notes || [], room = Math.max(0, cap - triesOn(all.map(readInfo), today)), last = n => readInfo(n)?.tried || '';

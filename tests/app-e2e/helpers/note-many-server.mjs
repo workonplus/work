@@ -21,6 +21,9 @@ export function manyNotes({notes = 1500, folders = 100, tops = 20, lines = 40, a
   return {noteRows, folderRows};
 }
 
+// 이슈 4876번: 제목이 글에서 나오는 노트만 묻는 조건(or=(and(title…,metadata->>ai_title…)…)). 다른 or는 그대로 둔다.
+const titleless = (n, or) => !or?.includes('metadata->>ai_title') || !!n.title === !!n.metadata?.ai_title;
+
 export async function routeManyNotes(page, {wait = 0, hold = null, data = manyNotes()} = {}) {
   const state = {...data, wait, hold, reads: [], saves: [], fail: null, at: 0};
   const later = async req => { if (state.wait) await new Promise(r => setTimeout(r, state.wait)); await state.hold?.(req); };
@@ -35,7 +38,7 @@ export async function routeManyNotes(page, {wait = 0, hold = null, data = manyNo
   await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_record_links' && u.searchParams.has('note_id'), async r => { await later({path: 'links', select: '', ids: null}); return r.fulfill({json: []}); });
   await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_notes', async r => {
     const req = r.request(), q = new URL(req.url()).searchParams, ids = idsOf(q), select = q.get('select') || '', method = req.method();
-    const rows = () => state.noteRows.filter(n => (!q.get('kind') || q.get('kind') === 'eq.' + n.kind) && (!ids || ids.has(n.id)) && (!q.get('updated_at') || Date.parse(q.get('updated_at').slice(3)) === Date.parse(n.updated_at)));
+    const rows = () => state.noteRows.filter(n => (!q.get('kind') || q.get('kind') === 'eq.' + n.kind) && (!ids || ids.has(n.id)) && titleless(n, q.get('or')) && (!q.get('updated_at') || Date.parse(q.get('updated_at').slice(3)) === Date.parse(n.updated_at)));
     if (q.get('metadata') || q.get('kind') === 'eq.diary' || [...q.keys()].some(k => k.startsWith('metadata->'))&&method==='GET') return r.fulfill({json: []});
     if (method === 'PATCH') {
       const body = req.postDataJSON(), hit = rows()[0]; state.saves.push({id: [...(ids || [])][0], body});
@@ -44,6 +47,7 @@ export async function routeManyNotes(page, {wait = 0, hold = null, data = manyNo
     }
     if (method !== 'GET') return r.fulfill({status: 500, json: {}});
     const from = Number(q.get('offset') || 0), size = Math.min(1000, Number(q.get('limit') || 1000)), what = {path: q.get('kind') === 'eq.note' ? 'notes' : 'updates', select, ids, from};
+    if (q.get('or')?.includes('metadata->>ai_title')) { what.titles = true; what.ids = new Set(rows().slice(from, from + size).map(n => n.id)); } // 조건으로 물은 글 읽기도 받은 노트를 센다
     state.reads.push(what);
     await later(what);
     if (state.fail?.(what)) return r.fulfill({status: 500, json: {message: '가상 실패'}});

@@ -90,7 +90,7 @@ test('놓인 곳이 없으면 줄도 안내도 없다(확정 전 제안은 세�
   await expect(d.locator('[data-note-places]')).toBeHidden();
   await expect(d.locator('[data-note-place-add]')).toHaveCount(0);
   await expect(d.locator('[data-note-read]')).not.toContainText('놓인 곳');
-  await expect(d.locator('[data-note-meta]')).toContainText('연결 없음');
+  await expect(d.locator('[data-note-meta]')).not.toContainText('연결 없음');
   expect(f.errors).toEqual([]);
 });
 
@@ -157,6 +157,30 @@ test('칩이 두 줄이어도 윗줄 칩은 맨 아래 끝까지 윗줄 칩이 �
     return {wrapped:next.top>r.bottom,taken:[r.bottom-1,r.bottom-4].map(y=>document.elementFromPoint(r.left+r.width/2,y)?.closest('[data-note-place]')!==first)};
   });
   expect(hit).toEqual({wrapped:true,taken:[false,false]});
+});
+
+// #4979: 쓰던 글 물음창이 떠 있을 때 뒤로가기 = 물음창만 닫기([머물기]와 같음). 아래 노트·쓰던 글·기록 칸은 그대로.
+for(const width of [412,1280])test(`쓰던 글 물음창이 떠 있을 때 뒤로가기: 물음창만 닫히고 노트는 그대로 (${width})`,async({page})=>{
+  const f=await fixture(page,width),d=detailOf(page),box=d.locator('[data-note-comments] textarea');
+  await openNote(page,N1);
+  await box.fill('남기지 않은 가상 메모');
+  const at=await page.evaluate(()=>navigation.currentEntry.index);
+  await page.evaluate(()=>{window.__opened=0;window.__answer=undefined;void window.KPTURouter.openFrom('team',()=>{window.__opened++;return true;}).then(v=>{window.__answer=v;});});
+  const leave=page.getByRole('button',{name:'나가기',exact:true});
+  await expect(leave).toBeVisible();
+  await page.goBack();
+  await expect(leave).toBeHidden();
+  await expect.poll(()=>page.evaluate(()=>window.__answer)).toBe(null);
+  await page.waitForTimeout(400);
+  await stillOnNote(page);
+  await expect(box).toHaveValue('남기지 않은 가상 메모');
+  expect(await page.evaluate(()=>[window.__opened,window.KPTURouter.current,navigation.currentEntry.index])).toEqual([0,await page.evaluate(()=>window.KPTURouter.current),at]);
+  // 그 뒤에도 물음은 다시 뜨고 [나가기]가 된다(멈추지 않음).
+  await page.evaluate(()=>{window.__answer=undefined;void window.KPTURouter.openFrom('team',()=>{window.__opened++;return true;}).then(v=>{window.__answer=v;});});
+  await leave.click();
+  await expect.poll(()=>page.evaluate(()=>window.__answer)).toBe(true);
+  expect(await page.evaluate(()=>window.KPTURouter.current)).toBe('team');
+  expect(f.errors).toEqual([]);
 });
 
 // 요청 #4973: 라우터 openFrom 자체 — 쓰던 글 물음 뒤 [머물기]면 null(열지 않음·글 그대로), [나가기]면 open()을 부르고 뒤로 한 번에 그 노트.

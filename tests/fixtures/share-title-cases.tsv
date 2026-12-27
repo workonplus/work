@@ -1,0 +1,10 @@
+// 공유 제목 칸 → 본문 → 저장할 제목. 웹(tests/share-start.test.mjs)과 폰 앱(ShareUrlRulesTest)이 함께 읽는다. 칸 사이는 탭, 본문의 줄바꿈은 \n. 모두 가짜 글.
+합성 기사 제목	https://news.example.org/a	합성 기사 제목
+	합성 기사 제목\nhttps://news.example.org/a	합성 기사 제목
+	[네이버 뉴스] 합성 기사 제목\nhttps://news.example.org/a	합성 기사 제목
+합성 기사 제목 : 네이버 뉴스	https://news.example.org/a	합성 기사 제목
+합성 - 기사 제목	https://news.example.org/a	합성 - 기사 제목
+	“합성 기사 제목” https://news.example.org/a	합성 기사 제목
+	👉 합성 “인용” 제목 ⭐️ https://news.example.org/a	합성 “인용” 제목
+https://news.example.org/a	https://news.example.org/a\n\n  둘째 줄   제목  	둘째 줄 제목
+	https://news.example.org/a	

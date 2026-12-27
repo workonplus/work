@@ -89,6 +89,26 @@ export function aiWrite(prompt) {
   };
 }
 
+// ②' 웹진(v:2) 글쓰기: 주제 기사와 제목 후보. 사진은 서버가 매긴 번호 가운데 같은 날 것을 넣는다.
+const factList = prompt => [...prompt.matchAll(/^#(\d+) \| .*\| (.+)$/gm)].map(m => [Number(m[1]), m[2]]);
+export function aiThemes(prompt) {
+  const list = factList(prompt), n = head => list.find(([, t]) => t.startsWith(head))?.[0] ?? 999;
+  const pics = [...prompt.matchAll(/^P\d+ = (\d+) \| [^|]*?(\d+)일/gm)].map(m => [Number(m[1]), Number(m[2])]);
+  const text = (t, ...heads) => ({kind:'text', text:t, photo:0, facts:heads.map(n)}), photo = d => pics.filter(([, day]) => day === d).slice(0, 1).map(([no]) => ({kind:'photo', text:'', photo:no, facts:[]}));
+  return {
+    titles:aiWrite(prompt).titles.concat({text:'산에 오르고 고향에 내려갔다', facts:[n('산에 올라'), n('기차를 타고')]}),
+    themes:[
+      {title:'앓고 일어난 초순', body:[text('3일과 4일은 누워서 보냈고 5일에 털고 일어나 사람들을 만났다.', '겨우 일어나', '몸이 무거워', '몸이 나아져'), ...photo(5)]},
+      {title:'한꺼번에 온 합의', body:[text('11일 오후에는 세 곳의 합의 소식이 이어졌다.', '오후 들어'), text('9일에는 공원을 걸으며 머리를 식혔다.', '공원을 한 바퀴'), ...photo(9)]},
+      {title:'고향에서 쉬고', body:[text('16일에 기차를 타고 고향에 내려갔다.', '기차를 타고'), ...photo(16), text('17일에는 김장을 했다.', '여럿이 모여'), ...photo(17)]},
+    ],
+  };
+}
+export function aiRewrite(prompt) {
+  const list = factList(prompt), [id, t] = list.find(([, x]) => x.startsWith('산에 올랐다')) ?? list[0];
+  return {title:'산에 오른 날', body:[{kind:'text', text:t, photo:0, facts:[id]}]};
+}
+
 // 12/18에 조직 단계만 '찬반투표'로 바꾸고, 투표는 다음 주 12/21부터인 세 곳(사용자 지적 2026-12-20의 모양을 가짜로). 한 곳은 '체결됨'이라고 날짜 없이 적었다.
 const soonRec = (day, lane, text) => ({kind:'org', day, name:lane, lane, text});
 export const SOON = {

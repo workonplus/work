@@ -434,9 +434,10 @@ test.describe('폰 앱 412', () => {
     await menu.getByRole('button', { name: '복사', exact: true }).click();
     await sheet.locator('[data-fx-dest-pick="od:"]').first().click();
     await sheet.locator('[data-fx-dest-go]').click();
-    await expect.poll(() => edgeCalls(server, 'upload_open').length, { timeout: 120000 }).toBe(600);
-    await expect(page.locator('#kptuNotice')).toContainText('폴더 1개 · 파일 600개 복사 시작', { timeout: 30000 });
+    // FOLDER147: 폴더를 만든 뒤 바로 알리고, 파일은 보낼 차례에 맞춰 하나씩 연다(전에는 600개를 모두 연 뒤에야 알렸다).
+    await expect(page.locator('#kptuNotice')).toContainText('폴더 1개 · 파일 600개 복사 시작', { timeout: 60000 });
     await expect(page.locator('#kptuNotice')).toContainText("'가짜 아주 큰.mp4'는 한 파일 1GB가 넘어 보내지 않아요");
+    await expect.poll(() => edgeCalls(server, 'upload_open').length, { timeout: 120000 }).toBe(600);
     await expect(page.locator('body')).not.toContainText('너무 많아요');
     expect(edgeCalls(server, 'mkdir')).toHaveLength(121);
     expect(edgeCalls(server, 'upload_open').some(c => c.body.name === '가짜 아주 큰.mp4')).toBe(false);

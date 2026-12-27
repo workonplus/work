@@ -12,13 +12,14 @@
 // 받은 것은 내 노트에만 들어간다. 밖으로 보내거나 공유하는 흐름은 없다.
 // APP-공유노트할일(요청함 11/02 00:22): 공유 창 '웹2 노트'·'웹2 할 일'로 온 공유(목록의 target)는 같은 받기 길로 받고,
 // 바로 넣지 않고 작은 창(share-target.js: 제목·폴더/기한·한 줄 더하기 → [저장])으로 노트·할 일에 넣는다.
-// S62-22 APP-공유로뉴스보관: 공유 창 'WORK ON+ 저장'(target news, S68-35 옛 'News 보관')은 창 없이 글에서 기사 주소 하나를 골라 서버(news-feed ?action=save_url)에 보낸다.
-// 서버가 로그인·작업공간을 정하고 원문을 읽어(공개 본문만) 내 News에 넣고 바로 보관한다. 알림 한 줄 '저장한 글에 넣었어요 [열기]'.
-// 주소가 없는 글·사진이면 '기사 주소가 없어요 [노트로 넣기]'(누를 때만 새 노트 길로, SHARE-노트로). 발송·공유·삭제로 이어지는 흐름은 없다.
-import {isShareId, shareArticleUrl, shareArticleTitle, parseShareList, pickShareItems, shareSummary, skippedText, SHARE_MAX_BYTES} from './share-intake-model.mjs';
+// SHARE-저장하나(요청 4992, 2026-12-23 사용자 결정): 저장 칸은 'WORK ON+ 저장한 글'(target reading) 하나. 이미 깔린 옛 앱의 'WORK ON+ 저장'(target news)도
+// 같은 길로 받는다. 글에서 주소 하나만 골라 저장한 글에 넣고(창 없음), 주소가 없으면 안내 한 줄 + [노트로 넣기](누를 때만 새 노트 길).
+// 공유로 들어오면 앱이 뒤에 켜져 있었어도 넣은 곳의 화면으로 간다(쓰던 글이 있을 때만 그대로 둠, share-land.js). 새로 열릴 때의 첫 화면은 share-start.mjs가 이미 정했다.
+import {isShareId, parseShareList, parseFailedShares, pickShareItems, shareSummary, skippedText, SHARE_MAX_BYTES} from './share-intake-model.mjs';
 import {noteDraft, linkedNoteDoc} from './share-target-model.mjs';
 import {notify} from './small-notice.js';
-import {NEWS_NOTE} from './share-news-words.mjs';
+import {coverNow, landOn, landed, backLeaves, canLand} from './share-land.js';
+import {placedSearch} from './share-start.mjs';
 
 const BRIDGE = 'KPTUAppShell';
 export const SAVED_MS = 6000, FAILED_MS = 20000, WORKING_MS = 600000;
@@ -36,6 +37,9 @@ function start() {
   // 한 번에 하나의 공유만 다룬다. share: 앱 목록 + 고른 항목(made: 만든 노트 — [다시]로 두 번 만들지 않음), files: 받은 File(메모리).
   // 다 넣은 공유는 share.done으로 남겨 같은 번호가 다시 와도 두 번 넣지 않는다.
   let share = null, files = null, busy = false, owner = '';
+  // arrived: 떠 있던 앱에 공유가 들어왔다(화면을 옮긴다). started: 공유로 새로 열린 화면(이미 맞는 화면이라 옮기지 않음). waiting: 넣는 중에 들어온 다음 공유 번호.
+  let arrived = false, started = window.__KPTU_SHARE_START__ === true, waiting = '', seen = '', uncover = () => {}, moving = Promise.resolve();
+  const dropCover = () => { const f = uncover; uncover = () => {}; f(); };
   const scope = () => { const c = window.KPTURuntime?.context?.read?.(); return `${c?.user?.id || ''}:${c?.workspace?.id || ''}`; };
   const send = message => { try { bridge.postMessage(message); } catch { /* 다리가 사라진 화면: 아무것도 하지 않는다. */ } };
   const ask = id => send('share:get:' + (isShareId(id) ? id : ''));
@@ -44,11 +48,22 @@ function start() {
 
   bridge.addEventListener('message', event => {
     const data = typeof event?.data === 'string' ? event.data : '';
+    if (data.startsWith('share:failed:')) { offerFailed(parseFailedShares(data.slice('share:failed:'.length))); return; }
+    if (data === 'share:none') { arrived = false; dropCover(); return; }
     if (!data.startsWith('share:list:')) return;
     const list = parseShareList(data.slice('share:list:'.length));
-    if (!list || busy || share?.id === list.id) return;
+    if (!list || busy || seen === list.id) { dropCover(); return; }
+    seen = list.id;
     void open(list);
   });
+  // 넣을 곳의 화면으로. 못 옮기면(쓰던 글·잠금) 덮개만 걷고 그대로 둔다 — 넣기와 알림은 똑같이 한다.
+  async function place(target) {
+    const move = arrived, first = started;
+    arrived = false; started = false;
+    if (first && !move) { backLeaves(); return; }
+    if (move) await landOn(target).catch(() => false);
+    dropCover();
+  }
 
   function stripAddress() {
     // 다시 불러와도 앱이 아직 들고 있으면 빈 번호로 다시 묻는다(아래 ask('')). 주소에는 번호를 남기지 않는다.
@@ -58,21 +73,13 @@ function start() {
   async function open(list) {
     const picked = pickShareItems(list.items);
     if (list.target === 'note' || list.target === 'task') { await openTarget(list, picked); return; }
-    // S68-09 READ-읽을거리함: '읽을 거리'(모든 사람) — 글에서 주소 하나만 골라 읽을 거리에 넣는다(파일은 받지 않음).
-    if (list.target === 'reading') { await openReading(list, picked); return; }
-    // NEWS-운영자만(S63-03): 'News 보관' 공유는 운영자 기능 키 'outside'가 있는 계정만. 키가 없다는 답이면 새 노트 길(SHARE-노트로)로 받는다
-    // (앱의 공유 목록은 앱 판이 정해 웹에서 뺄 수 없다 — 서버도 같은 키로 막는다). 답을 모르면(null) 지금처럼 News로 보낸다.
-    if (list.target === 'news') {
-      const {myFeaturesOrNull} = await import('./my-features.js');
-      const features = await myFeaturesOrNull().catch(() => null);
-      if (!Array.isArray(features) || features.includes('outside')) { await openNews(list, picked); return; }
-      list = {...list, target:'basket'};
-    }
+    // '저장한 글'(모든 사람)과 옛 앱의 '저장' — 글에서 주소 하나만 골라 저장한 글에 넣는다(파일은 받지 않음).
+    if (list.target === 'reading' || list.target === 'news') { await openReading(list, picked); return; }
     share = {...list, keep:picked.keep, skipped:picked.skipped};
     files = null; owner = scope();
     stripAddress();
-    // SHARE-노트로: 화면은 옮기지 않는다(지금 화면 그대로, 알림 [열기]로 그 노트).
-    await put();
+    moving = place('basket');
+    await Promise.all([moving, put()]);
   }
 
   // 노트·할 일: 같은 공유를 두 번 열지 않게 done으로 남기고 작은 창을 연다. 창이 [저장] 때 receive로 파일을 받고, 닫히면 앱에 끝났다고 알린다.
@@ -81,55 +88,53 @@ function start() {
     share = one; files = null; owner = scope();
     stripAddress();
     const who = owner, done = () => send('share:done:' + one.id);
+    await place(list.target);
     try {
       const {openShareTarget} = await import('./share-target.js');
       openShareTarget({target:list.target, subject:list.subject, text:list.text, items:one.keep, skipped:one.skipped,
-        receive:only => receive(only ? {...one, keep:one.keep.filter(only)} : one), release:done, isCurrent:() => scope() === who});
-    } catch {
-      done();
-      notify('넣지 못했어요', {error:true, ms:FAILED_MS, note:'창을 열지 못했어요. 그 앱에서 다시 공유해 주세요.'});
+        receive:only => receive(only ? {...one, keep:one.keep.filter(only)} : one), release:done, isCurrent:() => scope() === who,
+        saved:row => void landed(list.target, row, {asked:true})});
+    } catch { again(list, '넣지 못했어요', () => openTarget(list, picked)); }
+  }
+  // 화면 조각을 못 받음(인터넷 끊김): 공유한 것을 버리지 않는다 — 앱에도 끝났다고 알리지 않아 화면을 다시 열어도 이어진다.
+  // [다시]를 누르거나 인터넷이 돌아오면 같은 공유를 처음부터 잇는다(둘 중 먼저 온 것 한 번).
+  // 브라우저는 한 번 못 받은 조각을 기억해 다시 받지 않기도 한다: 또 못 받으면 앱이 여는 것과 같은 주소로 화면을 새로 열어 잇는다(쓰던 글이 있으면 열지 않고 다시 알린다).
+  let retried = '';
+  function again(list, text, run) {
+    if (retried === list.id && navigator.onLine !== false && canLand()) {
+      location.replace(location.pathname + placedSearch('?share=' + encodeURIComponent(list.id), list.target));
+      return;
     }
+    let used = false, shown = null;
+    const who = scope(); // 그사이 다른 계정으로 바뀌었으면 넣지 않는다
+    const go = () => { if (used) return; used = true; window.removeEventListener('online', go); shown?.close?.(); if (scope() !== who) return; retried = list.id; arrived = true; void run(); };
+    window.addEventListener('online', go);
+    shown = notify(text, {error:true, ms:WORKING_MS, note:'인터넷 연결을 확인해 주세요. 연결되면 저절로 다시 넣어요.', actions:[{label:'다시', run:go}]});
   }
 
-  // News 보관: 주소(+ 공유 창이 넘긴 제목 한 줄, S67-10)만 서버로 보낸다(파일은 받지 않음). 같은 공유를 두 번 넣지 않게 done으로 남기고 앱에 바로 끝났다고 알린다.
-  // 주소가 없으면 [노트로 넣기]를 누를 때만 새 노트 길(put)로 — 그때 파일도 받는다(앱이 아직 들고 있을 때까지).
-  async function openNews(list, picked) {
-    const url = shareArticleUrl({subject:list.subject, text:list.text});
-    owner = scope(); files = null;
-    stripAddress();
-    if (!url) {
-      share = {...list, keep:picked.keep, skipped:picked.skipped, target:'basket'};
-      const one = share;
-      notify(NEWS_NOTE.noUrl, {error:true, ms:FAILED_MS, actions:[{label:NEWS_NOTE.toNote, run:({close}) => { close(); if (share === one) void put(); }}]});
-      // 알림이 사라질 때까지 누르지 않으면 앱이 든 공유를 놓아 준다(폰에 따로 남기지 않음).
-      setTimeout(() => { if (share === one && !one.done && !busy && !files) { one.done = true; release(); } }, FAILED_MS + 1000);
-      return;
-    }
-    share = {...list, keep:[], skipped:{}, done:true};
-    send('share:done:' + list.id);
-    const who = owner;
-    try { const {saveSharedNews} = await import('./share-news.js'); await saveSharedNews(url, {title:shareArticleTitle({subject:list.subject, text:list.text}), isCurrent:() => scope() === who}); }
-    catch { notify(NEWS_NOTE.fail, {error:true, ms:FAILED_MS, note:'그 앱에서 다시 공유해 주세요.'}); }
-  }
-  // 읽을 거리: 주소(+ 공유 창 제목 한 줄)만 읽을 거리 표에 넣는다(owner RLS). 원문은 기존 note-import로 뒤에서 받는다.
-  // 주소가 없으면 안내 한 줄 + [노트로 넣기](누를 때만 새 노트 길 put — News 보관과 같은 규칙).
+  // 저장한 글: 주소(+ 공유 창 제목 한 줄)만 저장한 글 표에 넣는다(owner RLS). 원문은 기존 note-import로 뒤에서 받는다.
+  // 주소가 없으면 안내 한 줄 + [노트로 넣기](누를 때만 새 노트 길 put — 그때 파일도 받는다, 앱이 아직 들고 있을 때까지). 이때도 화면은 저장한 글로 온다.
+  const readingParts = () => Promise.all([import('./reading-model.mjs'), import('./reading-data.js')]);
   async function openReading(list, picked) {
-    const {sharedReading} = await import('./reading-model.mjs');
-    const {url, title} = sharedReading({subject:list.subject, text:list.text});
     owner = scope(); files = null;
+    const moved = place('reading'); // 덮개는 여기서 걷힌다 — 아래에서 무엇을 못 받아도 남지 않는다.
+    let parts;
+    try { parts = await readingParts(); } catch { await moved; again(list, '저장한 글에 넣지 못했어요', () => openReading(list, picked)); return; }
+    const [{sharedReading}, {SHARE_NOTE, saveSharedReading}] = parts;
+    const {url, title} = sharedReading({subject:list.subject, text:list.text});
     stripAddress();
-    const {SHARE_NOTE, saveSharedReading} = await import('./reading-data.js');
     if (!url) {
+      await moved;
       share = {...list, keep:picked.keep, skipped:picked.skipped, target:'basket'};
       const one = share;
-      notify(SHARE_NOTE.noUrl, {error:true, ms:FAILED_MS, actions:[{label:SHARE_NOTE.toNote, run:({close}) => { close(); if (share === one) void put(); }}]});
+      notify(SHARE_NOTE.noUrl, {error:true, ms:FAILED_MS, actions:[{label:SHARE_NOTE.toNote, run:({close}) => { close(); if (share === one) { arrived = true; moving = place('basket'); void put(); } }}]});
       setTimeout(() => { if (share === one && !one.done && !busy && !files) { one.done = true; release(); } }, FAILED_MS + 1000);
       return;
     }
     share = {...list, keep:[], skipped:{}, done:true};
     send('share:done:' + list.id);
     const who = owner;
-    try { await saveSharedReading(url, {title, notify, isCurrent:() => scope() === who}); }
+    try { await saveSharedReading(url, {title, notify, isCurrent:() => scope() === who, saved:async id => { await moved; if (!(await landed('reading', {id}))) window.KPTUReading?.refresh?.(); }}); }
     catch { notify(SHARE_NOTE.fail, {error:true, ms:FAILED_MS, note:'그 앱에서 다시 공유해 주세요.'}); }
   }
   // 앱이 흘려주는 파일을 한 번씩 받는다. 받은 파일은 이 화면 메모리에만 있다. 다 받으면 앱에 끝났다고 알린다(앱이 번호·권한을 버림).
@@ -155,9 +160,11 @@ function start() {
     if (scope() !== owner) { failed('로그인 계정이 바뀌어 넣지 않았어요. 다시 공유해 주세요.', false); return; }
     busy = true;
     const working = notify(`${SHARE_NOTE_TEXT.busy} · ${shareSummary({items:share.keep, text:share.text, subject:share.subject})}`, {ms:WORKING_MS});
-    let status = skippedText(share.skipped), noteId = '', error = null, behind = false;
+    let status = skippedText(share.skipped), noteId = '', error = null, behind = false, parts;
+    try { parts = await Promise.all([import('./basket-data.js'), import('./basket-upload.js')]); }
+    catch { busy = false; working.close(); const one = share; again(one, '노트에 넣지 못했어요', () => { share = one; moving = place('basket'); return put(); }); next(); return; }
     try {
-      const [{createNoteDoc}, {createUploadBatch, sendNoteBehind}] = await Promise.all([import('./basket-data.js'), import('./basket-upload.js')]);
+      const [{createNoteDoc}, {createUploadBatch, sendNoteBehind}] = parts;
       if (!files) {
         const got = share.keep.length ? await receive() : {out:[], failed:0, large:0, empty:0};
         files = got.out;
@@ -174,7 +181,7 @@ function start() {
         const folder = await import('./share-folder.js').then(m => m.shareFolder()).catch(() => null);
         if (scope() !== owner) { share.lost = true; throw new Error('로그인 계정이 바뀌어 넣지 않았어요. 다시 공유해 주세요.'); }
         share.made = await createNoteDoc({title:draft.title, raw_text:draft.body, doc:linkedNoteDoc(draft.body), ...(folder ? {folder} : {})});
-        share.folder = folder?.name || '';
+        share.folder = folder?.name || ''; share.folderId = folder?.id || '';
       }
       noteId = share.made?.id || '';
       if (!noteId) throw new Error('저장한 노트를 확인하지 못했어요.');
@@ -191,13 +198,41 @@ function start() {
       busy = false;
       working.close();
     }
-    if (error) { failed(error?.message || '', !share.lost); return; }
+    if (error) { failed(error?.message || '', !share.lost); next(); return; }
     share = {...share, done:true, keep:[]};
     files = null;
     release();
     refresh();
     saved(noteId, status, behind, share.folder);
+    const row = {id:noteId, folder:share.folderId || ''};
+    void moving.then(() => landed('basket', row));
+    next();
   }
+
+  // 앱이 화면을 띄우지 않고 넣다 끝내 못 넣은 글(폰 알림을 꺼 두어도 여기서 안다): 한 줄로 알리고 [다시 넣기]·[삭제].
+  // ✕로 닫으면 앱이 그대로 들고 있어 다음에 앱을 열 때 다시 알린다. 앱은 지금 로그인한 사람의 글만 알려 준다.
+  let offered = '';
+  function offerFailed(list) {
+    const keys = list.map(r => r.key).join();
+    if (!list.length) { offered = ''; return; }
+    if (keys === offered) return;
+    if (busy || arrived || document.querySelector('#kptuNotice:not([hidden])')) { setTimeout(askFailed, SAVED_MS); return; } // 지금 보이는 알림을 덮지 않는다
+    offered = keys;
+    const who = scope(), drop = key => send('share:failed:done:' + key), isCurrent = () => scope() === who;
+    notify(`저장한 글에 넣지 못한 글이 ${list.length}개 있어요`, {error:true, ms:WORKING_MS, actions:[
+      {label:'다시 넣기', run:({close}) => { close(); if (isCurrent()) void putFailed(list, isCurrent, drop); }},
+      {label:'삭제', run:({close}) => { close(); if (isCurrent()) list.forEach(r => drop(r.key)); }}]});
+  }
+  async function putFailed(list, isCurrent, drop) {
+    const working = notify('저장한 글에 넣는 중…', {ms:WORKING_MS, record:false});
+    let left = list.length;
+    try { left = await (await readingParts())[1].saveFailedShares(list, {isCurrent, done:drop}); } catch { /* 아래에서 알린다. */ }
+    working.close();
+    if (!isCurrent()) return;
+    if (left) { offered = ''; notify(`저장한 글에 ${left}개를 넣지 못했어요`, {error:true, ms:FAILED_MS, note:'앱을 다시 열면 이어서 넣을 수 있어요.'}); return; }
+    notify(`저장한 글에 ${list.length}개를 넣었어요`, {ms:SAVED_MS, actions:[{label:SHARE_NOTE_TEXT.open, run:({close}) => { close(); window.KPTURouter?.go?.('reading', {source:'delegated'}); }}]});
+  }
+  function askFailed() { if (!document.hidden) send('share:failed'); }
 
   function failed(message, canRetry) {
     const note = [message, canRetry ? '' : '보내지 못한 것은 폰에 따로 남기지 않아요.'].filter(Boolean).join(' ');
@@ -214,10 +249,17 @@ function start() {
     notify(SHARE_NOTE_TEXT.done, {ms:SAVED_MS, note:[folderName ? `‘${folderName}’ 폴더` : '', status, behind ? '첨부는 아래 줄에서 올라가요.' : ''].filter(Boolean).join(' · '), actions:[open]});
   }
 
-  // 앱이 이미 열린 화면 위로 새 공유를 넘길 때 부른다(MainActivity의 arrive). 다시 불러오지 않고 목록만 묻는다.
-  window.KPTUShareIntake = Object.freeze({arrive(id) { if (!isShareId(id) || busy) return false; ask(id); return true; }});
+  // 넣는 중에 들어온 다음 공유는 끝난 뒤 잇는다(앞 것을 끊고 화면을 통째로 다시 열지 않게).
+  function next() { const id = waiting; waiting = ''; if (id) arrive(id); }
+  function arrive(id) { arrived = true; dropCover(); uncover = coverNow(); ask(id); }
+  // 공유가 오기 전에 미리 받아 둔다(인터넷이 끊긴 뒤 공유해도 알림·다시 넣기가 되게). 못 받아도 공유 때 다시 받는다.
+  (window.requestIdleCallback || (fn => setTimeout(fn, 500)))(() => { readingParts().catch(() => {}); });
+  // 앱이 이미 열린 화면 위로 새 공유를 넘길 때 부른다(MainActivity의 arrive). 다시 불러오지 않고 목록을 묻고 넣은 곳의 화면으로 옮긴다.
+  window.KPTUShareIntake = Object.freeze({arrive(id) { if (!isShareId(id)) return false; if (busy) waiting = id; else arrive(id); return true; }});
   // 로그인 복귀 등으로 주소에 번호가 없을 때도 앱이 들고 있는 공유가 있으면 이어서 넣는다(설계 4.3).
   ask(new URLSearchParams(location.search).get('share') || '');
+  askFailed();
+  document.addEventListener('visibilitychange', askFailed);
 }
 
 start();

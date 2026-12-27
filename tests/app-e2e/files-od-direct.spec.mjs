@@ -25,7 +25,7 @@ async function menuPick(page, key, name) {
   await page.locator('#rowMenu').getByRole('button', { name, exact: true }).click();
 }
 
-test('PC 1440: 원드라이브 미리보기(PDF·글·동영상)·내려받기는 원드라이브에서 바로 — Edge로 원본 0번, 로그인 정보·주소가 새지 않음', async ({ page }) => {
+test('PC 1440: 원드라이브 미리보기(PDF·글·동영상)·다운로드는 원드라이브에서 바로 — Edge로 원본 0번, 로그인 정보·주소가 새지 않음', async ({ page }) => {
   test.setTimeout(90000);
   // 서버 함수가 화면에 돌려준 바이트를 센다(작은 그림 제외, JSON이 아닌 답).
   const heavy = [];
@@ -42,7 +42,7 @@ test('PC 1440: 원드라이브 미리보기(PDF·글·동영상)·내려받기�
   await row(page, 'od:OD!40').click();
   await expect(prev(page).locator('video[data-fx-media]')).toHaveAttribute('src', /^blob:/);
   const dl = page.waitForEvent('download');
-  await menuPick(page, 'od:OD!11', '내려받기');
+  await menuPick(page, 'od:OD!11', '다운로드');
   expect((await dl).url()).toMatch(/^blob:/);
 
   expect(server.direct.map(d => d.id)).toEqual(['OD!11', 'OD!13', 'OD!40', 'OD!11']);
@@ -73,7 +73,7 @@ for (const [why, directFail] of [['막힘·끊김', 'abort'], ['주소 기한 �
     const { server } = await begin(page, s => { s.directFail = directFail; });
     await row(page, 'od:OD!11').click();
     await expect(prev(page)).toContainText(FAIL);
-    await menuPick(page, 'od:OD!13', '내려받기');
+    await menuPick(page, 'od:OD!13', '다운로드');
     await expect(root(page).locator('[data-fx-note]')).toHaveText(FAIL);
     expect(edgeOriginals(server)).toEqual([]);
     // 다시 되면 같은 줄이 그대로 열린다(새 주소를 다시 받음).

@@ -320,6 +320,8 @@ details.okp-brief>summary{display:flex;gap:6px;align-items:baseline;cursor:point
 .wd-now-ref{position:relative;display:inline-block;margin:0 .1em;padding:0 .1em;font-size:var(--ds-text-meta);line-height:1;color:var(--ds-kind-note-ink);vertical-align:super;cursor:pointer}
 .wd-now-ref::after{content:"";position:absolute;inset:-.6em -.4em}
 .wd-now-ref:focus-visible{outline:.15em solid var(--ds-kind-note-ink);outline-offset:.1em;border-radius:var(--kptu-radius-sm)}
+.wd-now-promise{cursor:pointer}
+.wd-now-promise:focus-visible{outline:.15em solid var(--ds-kind-note-ink);outline-offset:.1em;border-radius:var(--kptu-radius-sm)}
 .wd-now-ledger{margin-left:.2em;font-size:var(--ds-text-meta);color:var(--kptu-faint);vertical-align:super}
 .wd-now-fixed{min-height:3.1em}
 .wd-now-skel{display:flex;flex-direction:column;justify-content:center;gap:.5em}

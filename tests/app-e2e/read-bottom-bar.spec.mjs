@@ -3,13 +3,14 @@
 // MENU125b(2026-12-17 사용자 결정 안 A): 그 막대는 이제 [노트] 안 6칸 [노트 · 보드 · 달력 · 밑줄·메모 · 읽을 거리 · 저장한 글]이고, 밑줄·메모는 노트 화면의 한 칸이다(제목 '노트').
 // - 아래 떠 있는 막대 한 줄(폰·펼친 폴드 690 = 노트 보기 막대와 같은 공용 전환 줄 자리).
 //   RBP1(2026-12-10 사용자 "pc에서 하단 탭을 보여주면 어떡해"): PC 틀 1280에는 막대가 없고 왼쪽 [노트] 아래 줄 여섯이 같은 일을 한다(read-bar-phone-only.spec.mjs),
-// - 머리 제목 '읽을 거리 ▾'(누르면 바로 아래 [전체 · 추천 · 아스날] 고르기, 고른 것이 제목에 '추천'), 저장한 글은 고르기 없음,
+// - 머리 제목 '읽을 거리 ▾'(누르면 바로 아래 [전체 · 추천 · 아스날 · 돌아보기] 고르기, 고른 것이 제목에 '추천'), 저장한 글은 고르기 없음,
 // - 머리 줄 '읽을 거리 ▾ · 새 글 n · 찾기 · [매체 ▾] · ⋯'은 폰 412에서도 한 줄.
 // 옛 주소(?view=recs·arsenal·reading&tab=marks)는 새 자리로, 뒤로가기 = 앞 화면, 막대는 하단바에 가리지 않는다. 글·주소·이름은 모두 예시(가짜 서버).
 import { test, expect } from '@playwright/test';
+import { asUser } from './helpers/session-login.mjs'; // 시험 도구가 full_app(돌아보기 = 읽을 거리 고르기 넷째 칸, P11)을 더하지 않는 진짜 새 계정
 import { openHome } from './helpers/home-entry.mjs';
 import { start } from './helpers/news-server.mjs';
-import { clickSheetSub } from './helpers/shell-navigation.mjs';
+import { clickSheetSub, openReadPlace } from './helpers/shell-navigation.mjs';
 import { pickNowGroup } from './helpers/now-tabs.mjs';
 import { readRows, readPicked } from './helpers/read-switch.mjs';
 import { noteViewOpen, NOTE_CELLS, NOTE_CELLS_NO_FEED } from './helpers/note-view.mjs';
@@ -44,12 +45,12 @@ const title = (page, width) => page.locator(phone(width) ? '[data-mobile-view-na
 const current = page => page.evaluate(() => window.KPTURouter?.current);
 const box = async l => { const b = await l.boundingBox(); expect(b).not.toBeNull(); return b; };
 
-// RLB1(2026-12-10 사용자 결정, 요청 4014): 머리 제목 글자는 네 화면 모두 '읽기', 읽을 거리 칸(전체·추천·아스날)만 옆 작은 고르기 단추에 고른 이름.
-// viewName: 읽을 거리 칸이면 고른 이름('전체'·'추천'·'아스날'), 저장한 글·밑줄·메모면 고르기 없음('').
+// RLB1(2026-12-10 사용자 결정, 요청 4014): 머리 제목 글자는 네 화면 모두 '읽기', 읽을 거리 칸(전체·추천·아스날·돌아보기)만 옆 작은 고르기 단추에 고른 이름.
+// viewName: 읽을 거리 칸이면 고른 이름('전체'·'추천'·'아스날'·'돌아보기'), 저장한 글·밑줄·메모면 고르기 없음('').
 async function titleState(page, width, viewName) {
   if (viewName === '노트') { await expect(title(page, width)).toContainText('노트'); await expect(pick(page)).toHaveCount(0); return; } // MENU125b: 노트 화면 안 칸
   await expect(title(page, width).locator('.read-title-name')).toHaveText('읽기');
-  if (['전체', '추천', '아스날'].includes(viewName)) await expect(title(page, width).locator('[data-read-pick]')).toHaveText(viewName);
+  if (['전체', '추천', '아스날', '돌아보기'].includes(viewName)) await expect(title(page, width).locator('[data-read-pick]')).toHaveText(viewName);
   else await expect(title(page, width).locator('[data-read-pick]')).toHaveCount(0);
 }
 
@@ -70,11 +71,11 @@ async function barState(page, width, { pressed, viewName }) {
 }
 
 for (const width of WIDTHS) {
-  test(`${width}: 읽을 거리 — 아래 막대 여섯 칸, 맨 위 탭 줄 없음, 제목 '읽을 거리 ▾' 고르기 [전체·추천·아스날], 머리 줄 한 줄, 뒤로가기`, async ({ page }) => {
+  test(`${width}: 읽을 거리 — 아래 막대 여섯 칸, 맨 위 탭 줄 없음, 제목 '읽을 거리 ▾' 고르기 [전체·추천·아스날·돌아보기], 머리 줄 한 줄, 뒤로가기`, async ({ page }) => {
     test.setTimeout(120000);
     const { errors } = await start(page, width);
     if (phone(width)) { await page.locator('#mobileMenuTab').click(); await clickSheetSub(page, 'outside'); }
-    else await page.locator('#appView>.app-nav [data-nav-sub="note"] [data-read-bar-item="feed"]').click();
+    else { await page.locator('#appView>.app-nav [data-nav-sub="note"] [data-read-bar-item="feed"]').click(); await openReadPlace(page, 'outside'); }
     await expect(page.locator('#outsideView')).toBeVisible();
     await expect(page.locator('#outsideView .os-tabs')).toHaveCount(0); // 화면 안 [글|밑줄|메모] 탭 줄도 없음
     await barState(page, width, { pressed: '읽을 거리', viewName: '전체' });
@@ -98,11 +99,11 @@ for (const width of WIDTHS) {
     expect(await page.locator('[data-sf-note="outside"]:visible').evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
-    // 제목을 누르면 바로 아래에 [전체 · 추천 · 아스날](지금 칸 표시). 고른 것이 제목에 보인다.
+    // 제목을 누르면 바로 아래에 [전체 · 추천 · 아스날 · 돌아보기](지금 칸 표시). 고른 것이 제목에 보인다.
     await pick(page).click();
     const menu = page.locator('#readPickMenu');
     await expect(menu).toBeVisible();
-    await expect(menu.locator('button')).toHaveText(['전체', '추천', '아스날']);
+    await expect(menu.locator('button')).toHaveText(['전체', '추천', '아스날', '돌아보기']);
     await expect(menu.locator('[aria-pressed="true"]')).toHaveText('전체');
     const m = await box(menu), tb = await box(pick(page));
     expect(m.y).toBeGreaterThanOrEqual(tb.y + tb.height - 1);
@@ -122,12 +123,12 @@ for (const width of WIDTHS) {
     await page.goBack();
     await expect.poll(() => current(page)).toBe('outside');
     await titleState(page, width, '전체');
-    // 아래 막대 [읽을 거리]는 마지막으로 고른 칸으로(저장한 글에 갔다 와도).
+    // 아래 막대 [읽을 거리]는 늘 추천으로(P10 — 전체를 보다 저장한 글에 갔다 와도).
     await barItem(page, 'saved').click();
     await expect.poll(() => current(page)).toBe('reading');
     await pick(page).count().then(n => expect(n).toBe(0)); // 저장한 글은 고르기 없음
     await barItem(page, 'feed').click();
-    await expect.poll(() => current(page)).toBe('outside');
+    await expect.poll(() => current(page)).toBe('recs');
     expect(errors).toEqual([]);
   });
 
@@ -139,7 +140,7 @@ for (const width of WIDTHS) {
     await openHome(page);
     await readingServer(page);
     if (phone(width)) { await page.locator('#mobileMenuTab').click(); await clickSheetSub(page, 'outside'); }
-    else await page.locator('#appView>.app-nav [data-nav-sub="note"] [data-read-bar-item="feed"]').click();
+    else { await page.locator('#appView>.app-nav [data-nav-sub="note"] [data-read-bar-item="feed"]').click(); await openReadPlace(page, 'outside'); }
     await expect.poll(() => current(page)).toBe('outside');
 
     await barItem(page, 'saved').click();
@@ -187,9 +188,53 @@ for (const width of WIDTHS) {
   });
 }
 
+// 이슈 3383(12/23): 다시 들어온 [밑줄·메모]에서 목록 읽기가 다른 읽기(형광 줄)보다 늦고 목록이 전과 같으면 다시 그리는 일이 없어, 왼쪽 메뉴가 '노트' 줄에 남고 주소에도 보기(nv)가 없었다.
+// 목록 답을 붙들어 그 순간을 고정한다: 누른 자리에서 바로 그 칸이고 '노트'를 거치지 않으며, 목록이 온 뒤에도 그대로다.
+for (const width of [412, 1280]) test(`${width}: 다른 화면에서 [밑줄·메모]로 다시 들어오면 목록을 읽기 전부터 그 칸이 켜지고 주소도 그 보기다`, async ({ page }) => {
+  test.setTimeout(90000);
+  const { errors } = await start(page, width);
+  await openHome(page);
+  await readingServer(page);
+  let asked = 0, held = null, open = () => {};
+  await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_notes', async route => {
+    if (held && route.request().method() === 'GET') { asked++; await held; }
+    return route.fallback();
+  });
+  if (phone(width)) { await page.locator('#mobileMenuTab').click(); await clickSheetSub(page, 'outside'); }
+  else { await page.locator('#appView>.app-nav [data-nav-sub="note"] [data-read-bar-item="feed"]').click(); await openReadPlace(page, 'outside'); }
+  await expect.poll(() => current(page)).toBe('outside');
+  await noteViewOpen(page, 'comment');
+  await expect(page.locator('.nv-switch [data-note-view="comment"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#basketView [data-note-list-status]')).toBeEmpty(); // 처음 읽기가 끝났다
+  await expect.poll(() => new URL(page.url()).searchParams.get('nv')).toBe('comment');
+  await barItem(page, 'saved').click();
+  await expect.poll(() => current(page)).toBe('reading');
+  await expect(readPicked(page)).toHaveText(['저장한 글']);
+
+  held = new Promise(done => { open = done; });
+  const row = phone(width) ? '[data-read-bar] [aria-pressed="true"]' : '#appView > .app-nav [data-nav-sub="note"] .nav-sub-btn[aria-current]';
+  await page.evaluate(sel => { // 그려진 화면마다 켜진 칸
+    const seen = window.__picked = [];
+    const look = () => { const t = document.querySelector(sel)?.textContent || ''; if (t && seen.at(-1) !== t) seen.push(t); requestAnimationFrame(look); };
+    look();
+  }, row);
+  await barItem(page, 'marks').click();
+  await expect.poll(() => current(page)).toBe('basket');
+  await expect.poll(() => asked).toBeGreaterThan(0);
+  await barState(page, width, { pressed: '밑줄·메모', viewName: '노트' });
+  expect(new URL(page.url()).searchParams.get('nv')).toBe('comment');
+  open(); held = null;
+  await expect(page.locator('#basketView #noteRows')).toBeVisible();
+  await barState(page, width, { pressed: '밑줄·메모', viewName: '노트' });
+  expect(await page.evaluate(() => window.__picked)).toEqual(['저장한 글', '밑줄·메모']);
+  expect(errors).toEqual([]);
+});
+
 for (const [query, view, pressed, name] of [
   ['?view=recs', 'recs', '읽을 거리', '추천'],
   ['?view=arsenal', 'arsenal', '읽을 거리', '아스날'],
+  ['?view=news', 'outside', '읽을 거리', '전체'],
+  ['?view=review', 'review', '읽을 거리', '돌아보기'],
   ['?view=reading', 'reading', '저장한 글', ''],
   ['?view=reading&tab=marks', 'basket', '밑줄·메모', '노트'],
   ['?view=reading&tab=memos', 'basket', '밑줄·메모', '노트'],
@@ -207,7 +252,7 @@ for (const [query, view, pressed, name] of [
 
 test('운영자 기능이 없는 사람: 아래 막대에 읽을 거리 칸만 없음, 제목 고르기 없음', async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 860 });
-  await openHome(page, { features: [], menuLayout: null, query: '?view=reading' });
+  asUser(page); await openHome(page, { features: [], menuLayout: null, query: '?view=reading' });
   await readingServer(page);
   await expect.poll(() => current(page)).toBe('reading');
   await expect(bar(page).locator('.ds-seg-btn')).toHaveText(NOTE_CELLS_NO_FEED);

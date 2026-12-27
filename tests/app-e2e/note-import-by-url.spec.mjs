@@ -31,7 +31,7 @@ async function fixture(page,width,{reply=article}={}){
   const req=r.request(),q=new URL(req.url()).searchParams,method=req.method();
   const pick=row=>(!q.get('kind')||'eq.'+row.kind===q.get('kind'))&&(!q.get('id')||'eq.'+row.id===q.get('id'))&&(!q.get('updated_at')||'eq.'+row.updated_at===q.get('updated_at'));
   if(method==='GET'){if(q.get('metadata'))return r.fulfill({json:[]});return r.fulfill({json:notes.filter(pick).slice(Number(q.get('offset')||0)).map(x=>structuredClone(x))});}
-  if(method==='POST'){const body=req.postDataJSON();writes.push({method,body});const row={id:'imp-'+writes.filter(w=>w.method==='POST').length,occurred_at:at,created_at:at,updated_at:`2026-10-06T01:00:${String(stamp++).padStart(2,'0')}Z`,archived_at:null,ai_export_allowed:true,attachments:[],metadata:{},doc:null,...body};notes.unshift(row);return r.fulfill({status:201,json:[structuredClone(row)]});}
+  if(method==='POST'){const body=req.postDataJSON();writes.push({method,body});const row={occurred_at:at,created_at:at,updated_at:`2026-10-06T01:00:${String(stamp++).padStart(2,'0')}Z`,archived_at:null,ai_export_allowed:true,attachments:[],metadata:{},doc:null,...body, id: 'imp-'+writes.filter(w=>w.method==='POST').length};notes.unshift(row);return r.fulfill({status:201,json:[structuredClone(row)]});} // 화면이 정해 보낸 id 대신 이 가짜 서버의 차례 id로 답한다(아래 시험들이 그 id로 노트를 가리킨다 — 화면은 답의 id를 쓴다)
   if(method==='PATCH'){const body=req.postDataJSON();writes.push({method,query:Object.fromEntries(q),body});const hit=notes.filter(pick);for(const row of hit){Object.assign(row,body);if(body.updated_at)row.updated_at=`2026-10-06T01:01:${String(stamp++).padStart(2,'0')}Z`;}return r.fulfill({json:hit.map(x=>structuredClone(x))});}
   return r.fulfill({status:500,json:{}});
  });

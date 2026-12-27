@@ -68,7 +68,7 @@ export function mirrorNote(r) {
 // 서버가 자료실 폴더를 고쳤으면(app_renamed·app_moved) onAppChanged()로 화면이 폴더를 다시 읽는다.
 // path: 폴더 안 위치 줄(있으면 저장 위치 줄 대신 그 끝에 [드라이브 ↗]). 위치 줄은 화면이 그리고, 그 끝 링크·저장 위치 줄의 주인은 여기 하나.
 // changed(): 옛 부름 자리(폴더를 다시 읽을 때) — 옮기기 부탁은 drive-follow.mjs가 저장 직후에 하므로 여기서는 하지 않는다.
-export function mountLibraryDriveLine({api, esc, at = () => ({}), el = () => document.querySelector('#libraryDriveLine'), path = () => globalThis.document?.querySelector('#libraryPath:not([hidden])') || null, wait = AUTO_WAIT_MS, onAppChanged = () => {}, follow: ask = followDrive, listen = onDriveFollow}) {
+export function mountLibraryDriveLine({api, esc, at = () => ({}), el = () => document.querySelector('#libraryDriveLine'), path = () => globalThis.document?.querySelector('#libraryPath:not([hidden])') || null, wait = AUTO_WAIT_MS, onAppChanged = () => {}, enabled = () => true, follow: ask = followDrive, listen = onDriveFollow}) {
   let place = null, owner = 0, note = '', autoTimer = null, follow = false;
   function render() {
     const box = el(), nav = path(), here = at();
@@ -83,8 +83,10 @@ export function mountLibraryDriveLine({api, esc, at = () => ({}), el = () => doc
     box.hidden = !html;
   }
   // 자료실에 들어올 때마다 다시 묻는다(드라이브에서 이름을 바꿨으면 그 이름). 겹친 요청은 마지막 것만 그린다.
+  // 이용자 기능 줄이기(이슈 5071): 전체 기능 계정이 아니면 묻지 않는다(서버가 닫는 동작 — 줄·링크 없이 그대로).
   function refresh() {
     const mine = ++owner;
+    if (!enabled()) { place = null; render(); return Promise.resolve(); }
     return api('/functions/v1/workspace-drive?action=drive-place', {method: 'GET'})
       .then(d => { if (mine === owner) place = cleanPlace(d?.place); })
       .catch(() => { if (mine === owner) place = null; })

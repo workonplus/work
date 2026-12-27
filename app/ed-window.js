@@ -8,7 +8,7 @@
 //   doc          — the row's saved form {v:'ed1', doc} (null for a row written before this editor)
 //   text         — the old letters, used when doc is null: converted with convert(text) → saved form (default plainToDocKeep: the letters
 //                  and their line breaks come back unchanged when nothing is edited; 노트 passes its markdown conversion)
-//   save         — {run({value, text, textOnly}) → Promise<{ok, message?}>, aria?}. ok closes the window (or says 저장했어요 with keepOpen).
+//   save         — {run({value, text, textOnly}) → Promise<{ok, message?, outcome?}>, aria?}. outcome 'unknown' = 됐는지 모름(닫힌 창의 알림이 가른다). ok closes the window (or says 저장했어요 with keepOpen).
 //                  No save → no [취소][저장] row (a read-only look is not the job of this window).
 //   limit        — most letters of the taken-out text the opener's field holds (note 100000 · update 20000 · project record 500); 0 = none.
 //                  A function is asked at each save (the opener's chosen place may change the limit).
@@ -21,9 +21,19 @@
 //   head, foot   — ED③ 노트: the opener's own nodes above the text (a title row with [폴더 ▾]) and under it (the [📎 첨부] row). The opener owns them.
 //   dirty()      — ED③ 노트: the opener's own fields changed (title, chosen files). Counts as a change for saving and for the leave check.
 //   photos, files, shortcuts, forms — passed to the editor (ed-editor.js createDocEditor): [사진]·[파일] for this text, and the markdown line shortcuts.
+//   keep(value) — INPUT-쓰던글임시저장(요청 5020번): what to leave on the server while writing ({kind, target, base, body}, null = nothing); resume = the draft
+//                  taken over from an earlier window (input-draft.js). No keep → nothing is left there.
+//   auto — 습관 근력 운동 내용(habit-note.js): 쓰는 대로 저장한다. 멈추면 save.run을 부르고(한 번에 하나씩 차례로), 닫을 때는 묻지 않고 남은 글까지 저장한다.
+//          아래 줄에 [취소]가 없다. onClose의 done = 마지막 저장이 끝나는 약속({ok, value, text}) — 창이 닫힌 뒤라 저장 못 한 것은 여는 곳이 알린다.
+//          올라가는 사진이 있으면 글부터 저장하고, 창 뒤에서 다 올린 다음 한 번 더 저장한 뒤 끝난다.
+//   finish({removed}) — auto: 창이 닫히는 순간 한 번 부른다. 여는 곳이 창 안에서 하던 저장(넣는 중인 운동)의 약속을 돌려주면, 창은 바로 닫히고 뒤에서 그것을 기다려
+//          그동안 글에 들어온 것까지 한 번 더 저장한 뒤 done이 끝난다. 그때까지 글은 handle.late(닫힌 창의 편집기)로 고친다.
+//   remove — {aria}: 아래 줄 왼쪽 [삭제]. 누르면 남은 글까지 저장하고(되돌리면 지우기 바로 전 글) onClose({removed: true})로 알린다(지우기는 여는 곳의 일).
 //   spot — where to start (read-spot.js: the cursor and the scroll go to these letters); onClose gives back the place the cursor was at.
 //   onClose({saved, changed, value, text, spot}) — when it closes (not when silent): saved = the last save is still the latest, changed = there
 //                  are edits not saved, value/text = what was written, so the opener can keep an unsaved draft in this tab's memory.
+//                  left = 묻지 않고 닫혀 서버에 '쓰던 글'로 남긴 것(없으면 null, input-draft.js leave): 저장 중에 닫혔으면 이 창이 그 저장의 끝에 지우거나 알린다.
+//                  여는 곳이 닫힌 뒤에도 이어 저장하면 onClose에서 바로 left.own()을 부르고, 끝에 drop()(저장됨) 또는 keep()(못 함)을 부른다.
 // Opening and closing without a change never calls save (설계 결정 D). One check for "a big window is open": big-window-open.js.
 import './enter-save.js';
 import {createChoiceSheet} from './choice-sheet.js';
@@ -35,6 +45,7 @@ import {copyText} from './copy-text.js';
 import {flashDone} from './press-feedback.js';
 import {bigWindowOpen} from './big-window-open.js';
 import {startDoc, isChanged, prepareSave} from './ed-window-model.mjs';
+import {watchDraft, PRIOR_SAVING} from './input-draft.js';
 
 export {bigWindowOpen};
 const ID = 'edWindow';
@@ -105,7 +116,7 @@ function closeChoices() {
 }
 
 export function openEdWindow({title = '크게 쓰기', doc = null, text = '', convert = null, save = null, limit = 0, textOnly = false, draft = false, keepOpen = false, saveUnchanged = false,
-  placeholder = '', label = '본문', head: headNode = null, foot = null, dirty = null, photos = null, files = null, onFiles = null, shortcuts = false, blocks = null, noteLinks = null, tasks = null, forms = null, spot = null, onClose = () => {}} = {}) {
+  placeholder = '', label = '본문', head: headNode = null, foot = null, dirty = null, photos = null, files = null, onFiles = null, shortcuts = false, blocks = null, noteLinks = null, calendar = false, tasks = null, forms = null, spot = null, keep = null, resume = null, auto = false, finish = null, remove = null, onClose = () => {}} = {}) {
   // One big window at a time: this one is replaced when another opens.
   current?.close({silent: true});
   if (bigWindowOpen()) return null;
@@ -116,6 +127,7 @@ export function openEdWindow({title = '크게 쓰기', doc = null, text = '', co
   shell.setAttribute('role', 'dialog'); shell.setAttribute('aria-modal', 'true'); shell.setAttribute('aria-labelledby', ID + 'Title');
   // Phone and desktop alike: the back button closes the window first (mobile-modal-history.js).
   shell.dataset.kptuHistoryAll = '1';
+  if (auto) shell.dataset.edwAuto = '';
 
   const head = document.createElement('div'), name = document.createElement('h2');
   head.className = 'ed-window-head'; name.id = ID + 'Title'; name.textContent = title;
@@ -128,10 +140,14 @@ export function openEdWindow({title = '크게 쓰기', doc = null, text = '', co
   const saveButton = save ? button('저장', {edwSave: ''}, save.aria || '저장') : null;
   // UI-엔터저장: Enter stays a new line; on PC Ctrl+Enter (Cmd+Enter) runs the save (enter-save.js) and the button shows the hint while the cursor is in the text.
   if (saveButton) { saveButton.className = 'primary'; saveButton.dataset.enterSaveSubmit = ''; shell.dataset.enterSave = ''; }
-  head.append(name, done, share);
+  // auto: '저장 중…'·'저장했어요'는 머리줄 제목 오른쪽 작은 글자다(아래 상태 줄이 저장 때마다 생겼다 사라지며 글이 움직이지 않게). 저장 못 한 말만 아래 상태 줄에.
+  const autoSaid = auto ? document.createElement('span') : null;
+  if (autoSaid) { autoSaid.className = 'ed-window-auto'; autoSaid.setAttribute('role', 'status'); }
+  head.append(name, ...(autoSaid ? [autoSaid] : []), done, share);
   const actions = document.createElement('div');
   actions.className = 'ed-window-actions save-row';
-  if (saveButton) { const cancel = button('취소', {edwCancel: ''}); actions.append(cancel, saveButton); }
+  if (remove) { const gone = button('삭제', {edwRemove: ''}, remove.aria || '삭제'); gone.className = 'danger'; actions.append(gone); }
+  if (saveButton) actions.append(...(auto ? [] : [button('취소', {edwCancel: ''})]), saveButton);
 
   const body = document.createElement('div');
   body.className = 'ed-window-body';
@@ -142,7 +158,7 @@ export function openEdWindow({title = '크게 쓰기', doc = null, text = '', co
   if (foot) foot.classList.add('ed-window-foot');
   shell.append(head, body, ...(foot ? [foot] : []), note, status, ...(saveButton ? [actions] : []));
 
-  let closed = false, saving = false, savedOnce = false, editor = null, baseline = JSON.stringify(start), asking = false, leavingTab = null, boxLayer = null;
+  let closed = false, saving = false, savedOnce = false, left = null, editor = null, baseline = JSON.stringify(start), asking = false, leavingTab = null, boxLayer = null;
   // A new text is compared with an empty page, an old row with what it was when it opened (the editor's own first value).
   const baseValue = () => draft ? emptyDoc() : baseline ? JSON.parse(baseline) : emptyDoc();
   const now = () => editor ? editor.getValue() : start;
@@ -151,6 +167,12 @@ export function openEdWindow({title = '크게 쓰기', doc = null, text = '', co
   // (전에는 편집기 실리기 전 ✕가 묻지 않고 닫아 미리 채운 글이 말없이 사라졌다). 고쳐 여는 창은 처음 값끼리 비교라 그대로 '안 바뀜'.
   const changed = () => isChanged(baseValue(), now()) || own();
   const say = message => { if (!closed) status.textContent = message || ''; };
+  // INPUT-쓰던글임시저장: 폰이 앱을 꺼도 이어 쓰게 쓰던 글을 서버에 맡긴다. 편집기가 실리기 전에는 아직 모르는 것(undefined)이라 건너뛴다.
+  // 앞 창의 저장 소식(prior)은 여는 곳이 '저장하는 중'이라고 말해 둔 창(같은 종류를 다시 연 창)에만 이어서 말한다 — 상관없는 새 창에는 적지 않는다(알림과 맨 위 한 줄이 말한다).
+  // 이 창이 저장하는 중에는 '저장 중…'을 덮지 않고, 지울 때는 그 소식이 아직 적혀 있을 때만 지운다.
+  let priorText = '';
+  const prior = text => { if (closed || saving || (text !== PRIOR_SAVING && !priorText) || (!text && status.textContent !== priorText)) return; priorText = text; say(text); };
+  const draftKeep = keep ? watchDraft({el: shell, resume, say, prior, look: () => closed || !editor ? undefined : changed() ? keep(editor.getValue()) : null}) : null;
 
   // 761px~: the app's own menu stays beside the window (side); the window takes only the rest.
   // NOTE-크게쓰기틀(S70-38, 2026-11-25 명진 "가"): the window sits in the body column's own frame — the same top and bottom as the menu card,
@@ -195,14 +217,51 @@ export function openEdWindow({title = '크게 쓰기', doc = null, text = '', co
   const navEl = document.querySelector(NAV);
   if (navEl) navSize?.observe(navEl);
 
+  // ── 쓰는 대로 저장(auto) ──
+  const AUTO_MS = 900;
+  let autoTimer = 0, autoLine = Promise.resolve(true), autoEditor = null, owed = false; // owed: 글은 그대로인데 다시 적어야 하는 것(saveNow)을 아직 저장하지 못했다
+  const autoSay = (word, bad = '') => { if (closed) return; autoSaid.textContent = word; status.textContent = bad; };
+  function autoTouched() { if (closed) return; clearTimeout(autoTimer); autoTimer = setTimeout(() => void autoSave(), AUTO_MS); }
+  // 앞 저장이 끝난 뒤 그때의 글로 저장한다(차례가 바뀌지 않게). 바뀐 것이 없으면 아무것도 쓰지 않는다. 돌려줌: 저장된 글이 화면의 글과 같은가.
+  function autoSave({last = false, force = false} = {}) {
+    clearTimeout(autoTimer);
+    return autoLine = autoLine.then(async () => {
+      if (!autoEditor) return true;
+      const value = autoEditor.getValue();
+      if (force) owed = true;
+      if (!owed && !isChanged(baseValue(), value)) return true;
+      const prep = prepareSave({value, limit: typeof limit === 'function' ? limit() : limit});
+      if (!prep.ok) { autoSay('', prep.message); return false; }
+      autoSay('저장 중…', status.textContent);
+      let result;
+      try { result = await save.run({value: prep.value, text: prep.text, last}); } catch (error) { result = {ok: false, message: error?.message}; }
+      if (!result?.ok) { autoSay('', result?.message || '저장하지 못했어요. 다시 눌러 주세요.'); return false; }
+      baseline = JSON.stringify(value); savedOnce = true; owed = false; autoSay(result.message ?? '저장했어요');
+      return true;
+    });
+  }
+  // 창을 닫은 뒤: 남은 글 저장 → 여는 곳이 하던 저장(work)과 올라가던 사진을 기다려 한 번 더 → 편집기를 치운다. 지우는 창은 사진을 기다리지 않는다.
+  async function autoFinish(removed, work) {
+    const ed = autoEditor;
+    let ok = true, value;
+    try {
+      ok = await autoSave({last: true});
+      if (work || (!removed && ed.pendingCount?.())) { await work; if (!removed && ed.pendingCount?.()) await ed.photosSettled(); ok = await autoSave({last: true}); }
+    } finally { value = ed.getValue(); autoEditor = null; ed.destroy(); }
+    return {ok, value, text: toPlain(value)};
+  }
+  const onHidden = () => { if (auto && document.visibilityState === 'hidden') void autoSave(); };
+  if (auto) document.addEventListener('visibilitychange', onHidden);
+
   // ── saving ──
   async function runSave() {
     if (!save || saving || closed || !editor) return;
+    if (auto) { if (editor.settling()) await editor.settle(); if (await autoSave({last: true}) && !closed) close({saved: true}); return; }
     // 하위 노트를 만드는 중이면 그 자리가 글에 들어온 뒤의 글을 저장한다(그 사이 창이 닫히면 onClose의 saving으로 여는 곳이 이어받는다).
     if (editor.settling()) {
       saving = true; saveButton.disabled = true; say('저장 중…');
       await editor.settle();
-      if (closed) return;
+      if (closed) { left?.fail(); return; }
       saving = false; saveButton.disabled = false; say('');
     }
     const value = editor.getValue();
@@ -218,7 +277,7 @@ export function openEdWindow({title = '크게 쓰기', doc = null, text = '', co
     let result;
     try { result = await save.run({value: prep.value, text: prep.text, textOnly}); } catch (error) { result = {ok: false, message: error?.message}; }
     saving = false;
-    if (closed) return;
+    if (closed) { if (result?.ok) left?.drop(); else left?.fail(result?.outcome); return; } // 저장 중에 닫혀 남겨 둔 글: 저장됐으면 지우고, 못 했으면 줄을 띄우고 알린다
     saveButton.disabled = false;
     if (result?.ok && keepOpen) { baseline = JSON.stringify(value); savedOnce = true; say(result.message || '저장했어요'); if (draft) draft = false; }
     else if (result?.ok) { savedOnce = true; baseline = JSON.stringify(value); draft = false; close({saved: true}); }
@@ -251,7 +310,7 @@ export function openEdWindow({title = '크게 쓰기', doc = null, text = '', co
   function leaveTo(tab) {
     if (closed) return;
     const waitBack = history.state?.kptuOverlay === ID;
-    close();
+    close({leaving: true});
     const go = () => { if (tab.isConnected) tab.click(); };
     if (waitBack) window.addEventListener('popstate', () => queueMicrotask(go), {once: true}); else go();
   }
@@ -269,14 +328,15 @@ export function openEdWindow({title = '크게 쓰기', doc = null, text = '', co
   }
   function requestClose({fromBack = false} = {}) {
     if (closed) return;
-    if (fromBack || saving || !changed()) { close({back: fromBack}); return; }
+    if (fromBack || saving || auto || (resume && !editor) || !changed()) { // 이어 쓸 글을 아직 못 받은 창: 버릴 글이 없으니 묻지 않는다(서버에 그대로)
+      close({back: fromBack}); return; }
     ask();
   }
   function onTab(e) {
     const tab = e.target.closest?.(TABS);
     if (!tab || closed) return;
     e.preventDefault(); e.stopImmediatePropagation();
-    if (!saving && changed()) ask(tab); else leaveTo(tab);
+    if (!saving && !auto && changed()) ask(tab); else leaveTo(tab);
   }
   // Capture on window runs before every document listener (the deferred-view loader stops a click for a view not loaded yet).
   window.addEventListener('click', onTab, true);
@@ -286,6 +346,7 @@ export function openEdWindow({title = '크게 쓰기', doc = null, text = '', co
     if (!b || !shell.contains(b)) return;
     if (b.hasAttribute('data-edw-export')) void exportChoices().open('export', share);
     else if (b.hasAttribute('data-edw-save')) void runSave();
+    else if (b.hasAttribute('data-edw-remove')) close({removed: true});
     else if (b.dataset.close === ID || b.hasAttribute('data-edw-cancel')) {
       // The app's shared [data-close] handler (team.js) would hide the window at once; this window decides (it may ask first).
       e.stopPropagation();
@@ -312,31 +373,38 @@ export function openEdWindow({title = '크게 쓰기', doc = null, text = '', co
 
   // ── close ──
   // onClose의 saving = [저장]을 누른 뒤 끝나기 전에 닫힘. back: 뒤로가기로 닫힘(묻지 않고 닫는 길) — 여는 곳이 저장 안 된 글을 어떻게 할지 정할 때 쓴다.
-  function close({silent = false, saved = false, back = false} = {}) {
+  function close({silent = false, saved = false, back = false, leaving = false, removed = false} = {}) {
     if (closed) return;
+    // 저장했거나 사람이 물음에서 닫기를 골랐다: 맡긴 글을 지운다. 묻지 않고 닫히는 길(뒤로가기, 저장 중 닫기, 다른 창에 밀려 말없이 닫힘)은
+    // 지금 글까지 서버에 남긴다. 창을 치우기 전에 해야 마지막 글이 담긴다.
+    if ((silent || back || saving) && !saved && changed()) left = draftKeep?.leave(toPlain(now()), {saving}) || null; else void draftKeep?.end();
     closed = true;
     WIDE.removeEventListener('change', onWide); PHONE.removeEventListener('change', placeBesideNav); window.removeEventListener('resize', placeBesideNav);
     window.removeEventListener('click', onTab, true); navSize?.disconnect();
     if (share.getAttribute('aria-expanded') === 'true') exportSheet?.dismiss();
     if (leavingTab) { leavingTab = null; closeSheet?.dismiss(); }
     if (!asking && closeSheet && current === handle) closeSheet.dismiss();
-    const value = now(), mine = own(), result = {saved: (saved || savedOnce) && !isChanged(baseValue(), value) && !mine, changed: (isChanged(baseValue(), value) && !!editor) || mine, back, saving: saving && !saved, value, text: toPlain(value), spot: editor?.caretSpot() || null};
+    const value = now(), mine = own(), result = {saved: (saved || savedOnce) && !isChanged(baseValue(), value) && !mine, changed: (isChanged(baseValue(), value) && !!editor) || mine, back, saving: saving && !saved, left, value, text: toPlain(value), spot: editor?.caretSpot() || null};
     if (boxLayer) { const layer = boxLayer; boxLayer = null; layer.close(); }
+    const work = auto ? finish?.({removed}) || null : null;
     shell.classList.add('hidden'); shell.setAttribute('aria-hidden', 'true');
     window.KPTUA11y?.dialog.deactivate?.(shell, {restoreFocus: false});
     document.documentElement.classList.remove('ed-window-open');
     if (current === handle) current = null;
-    editor?.destroy(); editor = null;
+    if (auto) { document.removeEventListener('visibilitychange', onHidden); Object.assign(result, {leaving, removed, silent, done: autoEditor ? autoFinish(removed, work) : Promise.resolve({ok: true})}); }
+    else editor?.destroy();
+    editor = null;
     // Let mobile-modal-history see the hidden state (and step back) before the node goes.
     edge.remove();
     queueMicrotask(() => shell.remove());
-    if (!silent) onClose(result);
+    if (!silent || auto) onClose(result);
     else if (trigger?.isConnected) trigger.focus?.({preventScroll: true});
   }
 
   const handle = {
-    close, say, exportAs, closeChoice,
-    get changed() { return changed(); }, get closed() { return closed; }, get editor() { return editor; }, get element() { return shell; },
+    close, say, prior, exportAs, closeChoice,
+    saveNow: () => autoSave({force: true}), // auto: 글은 그대로인데 글자가 달라졌을 때(넣은 운동을 고침)
+    get changed() { return changed(); }, get closed() { return closed; }, get editor() { return editor; }, get late() { return editor || autoEditor; }, get element() { return shell; },
     ready: null,
   };
 
@@ -350,13 +418,18 @@ export function openEdWindow({title = '크게 쓰기', doc = null, text = '', co
     await ensureStyles();
     if (closed) return handle;
     // NOTE-노션편집 ①(나): blocks — the opener's 블록 편집 state and switch (notes), the same as its edit field.
-    const made = await createDocEditor({host: body, value: start, label, placeholder, onBox, head: headNode, photos, files, onFiles, shortcuts, lineWidth: true, blocks, noteLinks, tasks, forms}); // S71-65 forms: [넣기 ▾] › [서식](새 노트 창만) · S69-98 ⑧ noteLinks: '[[' 노트 연결(노트만) // NOTE-글폭: 큰 창 글 줄도 같은 폭·같은 손잡이
+    const made = await createDocEditor({host: body, value: start, label, placeholder, onBox, head: headNode, photos, files, onFiles, shortcuts, lineWidth: true, blocks, noteLinks, calendar, tasks, forms, onChange: auto ? autoTouched : null}); // S71-65 forms: [넣기 ▾] › [서식](새 노트 창만) · S69-98 ⑧ noteLinks: '[[' 노트 연결(노트만) // NOTE-글폭: 큰 창 글 줄도 같은 폭·같은 손잡이
     if (closed) { made.destroy(); return handle; }
-    editor = made;
+    editor = made; if (auto) autoEditor = made;
     // The editor's own first value is the baseline (its cleaning may differ in small ways from the converted one), so opening alone is "not changed".
     baseline = JSON.stringify(editor.getValue());
+    draftKeep?.touch(); // 이어받은 글이 이제 창에 보인다: 여기서부터 이 창이 그 글의 주인이다
     if (spot) editor.goTo(spot); else editor.focus(); // NRS1: 수정 화면에서 고치던 자리에서 이어서
     return handle;
-  })();
+  })().catch(error => {
+    // 글 칸을 받지 못했다. 이어 쓰던 글은 창이 보인 적이 없어 닫아도 서버에 그대로 남는다(input-draft-model.mjs).
+    say(resume ? '글 칸을 불러오지 못했어요. 쓰던 글은 그대로 남아 있으니 창을 닫고 최신화한 뒤 이어 써 주세요.' : '글 칸을 불러오지 못했어요. 창을 닫고 최신화한 뒤 다시 열어 주세요.');
+    throw error;
+  });
   return handle;
 }

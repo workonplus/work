@@ -359,6 +359,11 @@
 
 ### ⑤ PR
 
+- **만든 것(2026-12-26, 폰 앱 0.5.67)**: 모든 출처를 폰 앱 안에서 읽는다. 폰 사진(폰 사본이 있는 합친 사진 포함)은 번호만 넘겨 앱이 원본을 읽고, 폰에 없는 원드라이브·구글 드라이브 사진은 화면이 받은 큰 그림을 앱에 넘긴다. 그래서 **P3b(Edge)는 만들지 않는다** — 사진이 폰 밖으로 새로 나가지 않는다.
+  - 다리: `photos:text:<n>:id:<번호>` · `photos:text:<n>:data:<base64>` → `photos:textdone:{n,ok,text,error}`. `n`으로 늦게 온 옛 답을 가린다. 앱 규칙 `PhotoTextRules`(JVM 시험), 읽기 `PhotoText`(github 판, 플레이 판은 빈 판), 화면 `app/photo-text.js`.
+  - 앱이 상태에 `text`를 알릴 때만 메뉴 줄이 있다. 옛 앱·플레이 판·PC는 줄 자체가 없다(위 표의 'PC에서는 흐리게 + 폰 앱에서 돼요'를 대신한다).
+  - 메뉴 자리는 크게 보기 [메뉴] 맨 위('정보' 앞) 하나. 고르기 [메뉴]·우클릭 메뉴에는 넣지 않았다(메뉴를 늘리지 않음).
+  - 글자 읽기 모델은 찾는 말 만들기에 이미 묶여 있는 것이라 앱 크기는 거의 그대로다.
 - P3a: 폰 앱 새 판(`photos:ocr` 다리, 규칙 JVM 시험) + 화면(폰 사진·원드라이브는 폰 앱 안). P3b: Edge `gdrive-photos` 글자 읽기 문(배포는 CC, 되돌리기 ref) + 화면 연결.
 
 ### ⑥ 재발 방지 점검
@@ -488,6 +493,19 @@
 
 - P7a: 사업 보고 쪽(메뉴 한 줄 + 고르기 창 + 새 보고 창 사진 미리 붙이기 + 기존 보고 붙이기). 화면만, DB·Edge 없음. `photo-menu-items.mjs`·`photos.js`·`photo-strip.js`(공용 부품 → `--repeat-each=5`)·`team.js`.
 - P7b: 조직 기록 쪽(새 조직 기록 + 기존 조직 기록에 더하기). 기존 기록에 더하는 길이 지금 서버 함수·RLS로 되는지 먼저 확인하고, 새 서버 길이 필요하면 멈추고 제안만(AGENTS.md 4절·6절). `workplace-detail.js`·`update-places.js`.
+
+### ⑤-1 만든 것 (2026-12-24, P7a·P7b 한 PR)
+
+- 파일: `app/photo-to-record.js`(판·넣기), `app/photo-to-record-model.mjs`(계산·글), 메뉴 한 줄 `photo-menu-items.mjs` `record`, 입구 셋 `photos.js`(`toRecord`), 새 보고 창에 사진 미리 붙이기 `team.js` `openMeetingModal({files})`. DB·Edge 없음. 운영자 작업공간만(서버 허용 `photo_people`) — 아니면 항목이 없다.
+- 넣는 길 넷 모두 이미 있는 주인 길: 기존 보고 = `KPTULibrary.sendForMeeting`, 새 보고 = `KPTUReportEntry.open`, 기존 조직 기록 = `update-places.js` `addFilesToRecord`(①의 [추정] 확인 — 새 서버 길 필요 없음), 새 조직 기록 = `saveUpdateFilesBehind`(`fileRecord`).
+- 설계와 다른 것
+  - 판은 `choice-sheet.js`가 아니라 [식물에 넣기]와 같은 공용 `bottom-sheet.js`(뒤로가기·Esc·바깥 = 판만 닫힘). 묻기 한 줄은 판 안에서 [취소]·[넣기].
+  - 기존 조직 기록 목록에는 **파일을 붙일 수 있는 기록(업데이트 원본이 있는 줄)만** 나온다. 글만 있는 옛 조직 기록 줄(`app_suborganization_updates`)은 파일을 붙일 곳이 없어 빠진다.
+  - 조직은 '기록할 곳' 창과 같은 규칙으로 내 담당조직만. 새 조직 기록은 판 안에서 조직 선택 → 글 한 칸(없어도 됨) → [넣기](오늘 날짜 기록 — 파일을 넣은 기록의 지금 규칙 그대로).
+  - 올리는 진행·끝·못 올린 것 [다시 올리기]는 하단바 위 올리기 한 줄 하나가 맡는다(알림 하나로). 판을 닫은 뒤 알림은 '…에 사진 n장을 넣는 중이에요 · [보기]' 한 줄, 못 받은 사진만 [다시].
+  - '조직 기록 | 사업 보고' 마지막 고른 쪽(Q10)은 이 접속 동안만 기억한다(기기 저장 없음). 서버에 기억하려면 보기 설정 허용 값(DB)이 더 필요해 뒤로 미뤘다.
+  - 찾기: 사업 보고는 이름으로(최근 20건), 조직 기록은 조직 이름으로(최근 180일, 20건).
+- 시험: `tests/photo-to-record-model.test.mjs`, `tests/app-e2e/photo-to-record.spec.mjs`(PC 1280 일곱 · 폰 412 하나).
 
 ### ⑥ 재발 방지 점검
 

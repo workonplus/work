@@ -1,5 +1,6 @@
 import {test,expect} from '@playwright/test';
 import {openHome} from './helpers/home-entry.mjs';
+import {openDayView} from './helpers/shell-navigation.mjs';
 import {typeInto} from './helpers/note-editor.mjs';
 // UI-저장자리(2026-10-27 사용자 요청): 저장 버튼은 창(칸)의 오른쪽 아래, 순서는 [취소] 왼쪽 [저장] 맨 오른쪽.
 // 긴 글 쓰기 칸(여기서는 일기 쓰기)은 아래 버튼 줄이 화면 아래에 붙어 있고(스크롤해도), 폰에서 자판이 올라오면 숨었다가 내리면 다시 보인다.
@@ -28,9 +29,7 @@ async function fixture(page,{width,height}){
 }
 async function openWriter(page,width){
  if(width<=760){
-  await page.locator('.mobile-tabs [data-mobile-schedule-tab]').click();
-  await expect(page.locator('#calendarView')).toBeVisible();
-  await page.locator('#calendarView .schedule-switch [data-view="diary"]').click();
+  await openDayView(page);
  }else await page.locator('.app-nav [data-view="diary"]').click();
  await expect(page.locator('#diaryView')).toBeVisible();
  await page.locator('#diaryRoot [data-diary-new]').click();
@@ -47,7 +46,7 @@ test('390 폰: 하루 기록 쓰기 아래 줄은 글이 길어도 화면 아래
   await page.evaluate(t=>window.scrollTo(0,t?0:document.documentElement.scrollHeight),top);
   await expect(page.locator(ACTIONS)).toBeInViewport({ratio:1});
   const row=await box(page,ACTIONS),save=await box(page,'[data-diary-editor] [data-diary-save]'),cancel=await box(page,ACTIONS+' [data-diary-editor-close]');
-  const sw=await box(page,'#diaryView .schedule-switch'),tabs=await box(page,'.mobile-tabs');
+  const sw=await box(page,'#diaryView [data-menu-sub-tabs]'),tabs=await box(page,'.mobile-tabs');
   // [저장]은 줄 맨 오른쪽, [취소]는 그 왼쪽(같은 높이). 줄은 전환 줄·아래 탭 위.
   expect(row.x+row.width-(save.x+save.width)).toBeLessThanOrEqual(2);
   expect(cancel.x+cancel.width).toBeLessThanOrEqual(save.x);expect(Math.abs(cancel.y+cancel.height/2-(save.y+save.height/2))).toBeLessThanOrEqual(1);

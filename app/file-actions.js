@@ -70,6 +70,12 @@ async function documentTokenUrl(documentId, api) {
   if (!d?.url) throw new Error('다운로드 주소를 받지 못했어요.');
   return d.url;
 }
+// 자료 파일의 바이트([공유]용). [다운로드]와 같은 한 번 쓰는 주소로 받아 이 화면 메모리에만 둔다.
+export async function documentBlob(documentId, {api = (...a) => window.KPTURuntime.api(...a), fetcher = globalThis.fetch.bind(globalThis)} = {}) {
+  const response = await fetcher(await documentTokenUrl(documentId, api), {cache: 'no-store'});
+  if (!response.ok) throw new Error('파일을 받지 못했어요.');
+  return response.blob();
+}
 export async function downloadFile(file, {api = (...a) => window.KPTURuntime.api(...a), onError = () => {}} = {}) {
   if (file?.documentId) {
     try {
@@ -78,7 +84,7 @@ export async function downloadFile(file, {api = (...a) => window.KPTURuntime.api
     } catch (e) { onError(e?.message || String(e)); return false; }
   }
   const url = driveDownloadUrl(file?.driveId);
-  if (!url) { onError('내려받을 수 있는 파일 링크가 없어요.'); return false; }
+  if (!url) { onError('다운로드할 수 있는 파일 링크가 없어요.'); return false; }
   clickLink(url);
   return true;
 }

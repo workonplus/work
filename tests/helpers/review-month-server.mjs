@@ -16,12 +16,12 @@ export async function reviewMonthAnswer({body, rich = true, ai = 'ok', soon = fa
   const kinds = [...new Set(STAGES.map(s => s.name))];
   const db = {
     app_workspace_members:[{workspace_id:WS, user_id:OWNER, role:'owner'}],
-    app_notes:records.filter(r => r.kind === 'diary').map((r, i) => ({id:id(1, i), workspace_id:WS, kind:'diary', journal_day:r.day, raw_text:r.text})),
+    app_notes:records.filter(r => r.kind === 'diary').map(r => ({id:`d4000000-0000-4000-8000-0000000000${r.day.slice(8)}`, workspace_id:WS, kind:'diary', journal_day:r.day, raw_text:r.text})),
     app_suborganizations:rich ? ORGS.map((o, i) => ({id:id(2, i), workspace_id:WS, ...o})) : [],
     app_suborganization_updates:records.filter(r => r.kind === 'org').map((r, i) => ({id:id(3, i), organization_id:id(2, orgOf(r.lane)), occurred_at:`${r.day}T06:00:00Z`, raw_text:r.text, detail_text:null})),
     app_dispute_stages:kinds.map((name, i) => ({id:id(4, i), workspace_id:WS, name, is_ending:STAGES.some(s => s.name === name && s.ending)})),
     app_suborganization_dispute_stages:rich ? STAGES.map((s, i) => ({id:id(5, i), organization_id:id(2, orgOf(s.lane)), stage_id:id(4, kinds.indexOf(s.name)), stage_name:s.name, stage_date:s.day, end_date:null})) : [],
-    app_spaces:[], app_project_progress_updates:[], app_meetings:[], app_profiles:[], app_ai_usage_events:[],
+    app_spaces:[], app_project_progress_updates:[], app_meetings:[], app_profiles:[], app_ai_usage_events:[], app_diary_stars:[],
     app_ai_daily_usage:ai === 'limit' ? [{workspace_id:WS, user_id:OWNER, day:F.TODAY, requests:0, input_tokens:0, output_tokens:99_000_000}] : [],
   };
   const cmp = (v, op, want) => (op === 'eq' ? String(v) === want : op === 'in' ? want.slice(1, -1).split(',').includes(String(v)) : op === 'is' ? v == null : op === 'gte' ? String(v) >= want : op === 'lte' ? String(v) <= want : op === 'lt' ? String(v) < want : false);
@@ -31,6 +31,8 @@ export async function reviewMonthAnswer({body, rich = true, ai = 'ok', soon = fa
       const ask = JSON.parse(init.body), text = ask.input[1].content; sent.push(ask);
       if (ai === 'bad') return reply({title:'x'});
       if (ask.text.format.name === 'review_facts') return reply(F.AI_FACTS[/이 묶음: (\S+)/.exec(text)[1]] ?? {facts:[], days:[], quotes:[]});
+      if (ask.text.format.name === 'review_themes') return reply(F.aiThemes(text));
+      if (ask.text.format.name === 'review_rewrite') return reply(F.aiRewrite(text));
       return reply(F.aiWrite(text));
     }
     if (url.pathname === '/auth/v1/user') return respond({id:OWNER});

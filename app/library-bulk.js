@@ -3,7 +3,7 @@
 // 한 번에 하나씩 차례로 부르고, 바꾼 칸은 칸별 기록(field_origin)에 'user'로 남겨 AI 자동 정리가 되돌리지 않게 한다(originAfterEdit 그대로).
 // 폴더로 옮기기는 library-folders.js(bulkMove). 이 파일은 화면·네트워크 부품만 받아 쓰는 순수한 부분과 차례 실행만 맡는다.
 import {originAfterEdit} from './library-ai-fill.js';
-import {deleteSequentially} from './library-select.js';
+import {deleteSequentially,rangeIds} from './library-select.js';
 import {word} from './brand/brand.mjs';
 
 export const BULK_FIELDS=Object.freeze({
@@ -86,10 +86,5 @@ export function createBulkEditor({api,scope,docs,replaceRow,isCurrent=()=>true,o
   return {apply,undo};
 }
 
-// Ctrl/Shift+클릭용: 보이는 줄 차례(order)에서 anchor부터 target까지 id들.
-export function rangeIds(order,anchor,target){
-  const a=order.indexOf(anchor),b=order.indexOf(target);
-  if(b<0)return [];
-  if(a<0)return [target];
-  return order.slice(Math.min(a,b),Math.max(a,b)+1);
-}
+// Ctrl/Shift+클릭용 범위 고르기(rangeIds)는 library-select.js로 옮겼다(공용 고르기 select-mode.js가 이 파일 묶음을 끌고 오지 않게). 이름은 여기서도 그대로 내보낸다.
+export {rangeIds};

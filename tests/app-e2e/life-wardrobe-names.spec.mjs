@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import { wardrobeServer, closet, folder, note, U, P, DEF, NAVY, GRAY, artPng } from './helpers/wardrobe-server.mjs';
-import { spotOf } from './helpers/wardrobe-lay.mjs';
+import { seeAll, spotOf, tapAt } from './helpers/wardrobe-lay.mjs';
 
 // 옷장 코디: 고른 옷의 이름·정보(요청 #4756, 설계 docs/design/wardrobe-outfit.md 1-1절). 줄마다 이름, 그림의 옷을 누르면 이름표, 올리거나 꾹 누르면 고르지 않고 이름, 고른 옷이 보이는 자리로. 가짜 서버·가짜 옷·가짜 그림만. 시계 2026-10-06 10:00 KST(가을).
 const SIZES = [['폰 412', 412, 860, true], ['폴드 720', 720, 860, true], ['PC 1280', 1280, 900, false]];
@@ -19,7 +19,7 @@ const line = (n, layer) => ({ note_id: U(n), layer, order: 0, dx: 0, dy: 0, hidd
 const look = outfit => note(LOOK, '가을 출근', U(4), { metadata: { folder_id: U(4), wardrobe: { outfit } } });
 const view = page => page.locator('#wardrobeView'), home = page => view(page).locator('[data-lo-home]'), detail = page => view(page).locator('[data-lw-detail]');
 const now = (box, slot) => box.locator(`[data-lo-slot="${slot}"] [data-lo-now]`), tile = (box, slot, n) => box.locator(`[data-lo-slot="${slot}"] [data-lo-pick="${n ? U(n) : ''}"]`), tip = page => view(page).locator('[data-lo-tip]');
-const ready = async box => { await expect(box.locator('.lo-flat').first()).toBeVisible(); for (const f of await box.locator('.lo-flat').all()) await expect(f).toHaveAttribute('data-state', 'ready'); };
+const ready = async box => { await expect(box.locator('.lo-flat').first()).toBeVisible(); await seeAll(box); };
 const ys = box => box.locator('[data-lo-slot]').evaluateAll(els => els.map(e => { const top = els[0].parentElement.getBoundingClientRect().top, r = e.getBoundingClientRect(); return [Math.round(r.top - top), Math.round(r.height)]; }));
 // 줄마다 고른 칸이 그 줄 안에 온전히 보이나.
 const inSight = box => box.locator('[data-lo-slot]').evaluateAll(els => els.map(line => { const s = line.querySelector('.lo-strip').getBoundingClientRect(), b = line.querySelector('[aria-pressed="true"]').getBoundingClientRect(); return b.left >= s.left - 1 && b.right <= s.right + 1; }));
@@ -33,30 +33,31 @@ async function open(page, width, height, { notes = CROWD(), dark = false, query 
 const openLook = async page => { await view(page).locator(`[data-lw-open="${LOOK}"]`).click(); await ready(detail(page)); };
 // 그림에서 그 옷이 보이는 자리(화면 기준).
 const spot = (box, n) => spotOf(box.locator('.lo-flat'), U(n));
-const press = async (page, hand, box, n) => { const p = await spot(box, n); await (hand ? page.touchscreen.tap(p.x, p.y) : page.mouse.click(p.x, p.y)); };
+// 이어서 누르는 두 번은 두 번 톡(그림 크게 보기)이 아니라 한 번씩 누르기다.
+const press = async (page, hand, box, n) => { const p = await spot(box, n); await page.waitForTimeout(350); await (hand ? tapAt(page, p) : page.mouse.click(p.x, p.y)); };
 const touch = async page => { const cdp = await page.context().newCDPSession(page); return (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] }); };
 const idsOf = box => box.locator('.lo-g').evaluateAll(els => els.map(e => e.dataset.loG));
 
 for (const [label, width, height, hand] of SIZES) test.describe(label, () => {
   test.use({ hasTouch: hand });
 
-  test('남색 상의 다섯 벌에서 고르기: 줄에 이름·재질·핏·색, 누르면 바로 바뀌고 줄은 안 움직임, 긴 이름은 두 줄, 빈 정보는 이름만', async ({ page }) => {
+  test('남색 상의 다섯 벌에서 고르기: 줄에 이름·재질·핏·색, 누르면 바로 바뀌고 줄은 안 움직임, 긴 이름도 한 줄(읽기 이름에는 다), 빈 정보는 이름만', async ({ page }) => {
     const { s, errors } = await open(page, width, height, { notes: [...TOPS(), ...REST()] }), H = home(page), before = await ys(H);
-    // 니트 줄엔 니트(와 셔츠·티셔츠가 아닌 윗옷), 셔츠 줄엔 셔츠만(요청 4873번)
+    // 미드레이어 줄엔 니트(와 아무 말도 없는 윗옷), 셔츠 줄엔 셔츠만(요청 4873번)
     for (const [slot, n, says] of [['knit', 101, '가상 남색 니트 · 울 · 핏 큼 · 남색'], ['shirt', 102, '가상 남색 셔츠 · 면 · 핏 딱 · 남색'], ['shirt', 103, '가상 남색 셔츠 · 린넨 · 핏 큼 · 남색'], ['knit', 105, '가상 무지 상의']]) {
       await tile(H, slot, n).click(); await expect(now(H, slot)).toHaveText(says); await expect(tile(H, slot, n)).toHaveAttribute('aria-label', says); expect(await ys(H)).toEqual(before);
     }
     for (const n of [102, 103]) await expect(tile(H, 'knit', n)).toHaveCount(0); for (const n of [101, 104, 105]) await expect(tile(H, 'shirt', n)).toHaveCount(0);
     await tile(H, 'knit', 104).click(); await expect(now(H, 'knit')).toContainText(LONG); expect(await ys(H)).toEqual(before);
-    // 긴 이름이 잘리지 않고 다 보인다(정보만 잘릴 수 있음)
-    expect(await now(H, 'knit').evaluate(el => { const r = document.createRange(); r.selectNodeContents(el.firstChild); return r.getBoundingClientRect().bottom <= el.getBoundingClientRect().bottom + 1; })).toBe(true);
+    // 긴 이름도 머리는 한 줄(사용자 결정 12/26: 빈 줄을 비워 두지 않고 모든 줄의 간격이 같게). 다 못 보인 이름은 옷 칸의 읽기 이름·이름표에 있다
+    const lines = await H.locator('.lo-slot-head').evaluateAll(els => [...new Set(els.map(e => Math.round(e.getBoundingClientRect().height)))]); expect(lines.length, String(lines)).toBe(1); expect(lines[0]).toBeLessThanOrEqual(20); await expect(tile(H, 'knit', 104)).toHaveAttribute('aria-label', new RegExp(LONG));
     await tile(H, 'outer', 0).click(); await expect(now(H, 'outer')).toHaveText('없이'); await tile(H, 'shirt', 0).click(); await expect(now(H, 'shirt')).toHaveText('없이'); await expect(now(H, 'knit')).toContainText(LONG); await tile(H, 'shirt', 102).click(); await expect(now(H, 'shirt')).toHaveText('가상 남색 셔츠 · 면 · 핏 딱 · 남색'); expect(await ys(H)).toEqual(before);
     expect(s.writes).toEqual([]); expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0); expect(errors).toEqual([]);
   });
 
   test('옷 40벌: 열 때·넘길 때·다시 들어올 때 고른 옷이 보이는 자리, 밀어 본 줄과 누른 직후는 그대로', async ({ page }) => {
     const { errors } = await open(page, width, height), H = home(page), strip = H.locator('[data-lo-slot="shirt"] .lo-strip'), at = () => strip.evaluate(el => Math.round(el.scrollLeft)); await all(H);
-    for (const i of [1, 2, 0]) { await H.locator(`[data-lo-at="${i}"]`).evaluate(el => el.focus()); await page.keyboard.press(i === 0 ? 'ArrowLeft' : 'ArrowRight'); if (i === 0) await page.keyboard.press('ArrowLeft'); await expect(H.locator(`[data-lo-look="${i}"]`)).toHaveClass(/is-on/); await all(H); }
+    for (const i of [1, 2, 0]) { await H.locator('.lo-look.is-on [data-lo-at]').evaluate(el => el.focus()); await page.keyboard.press(i === 0 ? 'ArrowLeft' : 'ArrowRight'); if (i === 0) await page.keyboard.press('ArrowLeft'); await expect(H.locator(`[data-lo-look="${i}"]`)).toHaveClass(/is-on/); await all(H); }
     // 사람이 민 자리에서 누르면 그 자리 그대로, 저장·다시 그리기에도 그대로
     await strip.evaluate(el => { el.scrollLeft = el.scrollWidth / 2; }); await page.waitForTimeout(100); const mine = await at(), id = await strip.evaluate(el => [...el.children].find(b => b.getBoundingClientRect().left > el.getBoundingClientRect().left + 10 && b.getAttribute('aria-pressed') === 'false').dataset.loPick);
     await strip.locator(`[data-lo-pick="${id}"]`).click(); await expect(strip.locator(`[data-lo-pick="${id}"]`)).toHaveAttribute('aria-pressed', 'true'); expect(await at()).toBe(mine);
@@ -91,7 +92,7 @@ for (const [label, width, height, hand] of SIZES) test.describe(label, () => {
     } else {
       await page.mouse.move(x, y); await expect(T).toHaveText(says); await page.mouse.move(x, 5); await expect(T).toHaveCount(0);
       await H.locator('[data-lo-slot="shirt"] [data-lo-pick]').first().focus(); await page.keyboard.press('ArrowRight'); await expect(T).toHaveCount(1); await page.keyboard.press('Tab');
-      const card = view(page).locator(`[data-lw-card="${LOOK}"]`), p = await (async () => { await card.scrollIntoViewIfNeeded(); return spot(card, 111); })(); await page.mouse.move(p.x, p.y); await expect(T).toContainText('가상 코트 · 울 · 남색');
+      const card = view(page).locator(`[data-lw-card="${LOOK}"]`), p = await (async () => { await card.scrollIntoViewIfNeeded(); await expect(card.locator('.lo-flat')).toHaveAttribute('data-state', 'ready'); return spot(card, 111); })(); await page.mouse.move(p.x, p.y); await expect(T).toContainText('가상 코트 · 울 · 남색');
       await view(page).locator('[data-lw-tab="cloth"]').click(); await view(page).locator(`[data-lw-card="${U(102)}"] .lw-pic`).hover(); await expect(T).toHaveText('가상 남색 셔츠 · 면 · 핏 딱 · 남색'); await view(page).locator('[data-lw-tab="outfit"]').click();
     }
     await expect(now(H, 'shirt')).toHaveText(was); expect(s.writes).toEqual([]); expect(errors).toEqual([]);

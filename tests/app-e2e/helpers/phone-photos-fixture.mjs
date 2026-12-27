@@ -23,7 +23,8 @@ const PHONE = [
 ].map(m => ({ ...m, approx: false, kind: 'photo', width: 10, height: 10, duration_ms: null, screenshot: false, uploaded_at: m.taken_at }));
 
 // extra = {od, phone}: 이 시험만 쓰는 칸을 기본 목록 뒤에 더한다(요청 4246 폰·원드라이브 같은 동영상 등). 없으면 예전 목록 그대로.
-export async function phonePhotosFixture(page, { app = false, extra = null } = {}) {
+// before: 앱이 뜨기 전에 더할 가짜 서버 길(기능 허용처럼 시작할 때 묻는 것).
+export async function phonePhotosFixture(page, { app = false, extra = null, before = null } = {}) {
   const OD_ALL = [...OD, ...(extra?.od || [])], PHONE_ALL = [...PHONE, ...(extra?.phone || [])];
   const state = { errors: [], phoneReads: [], sent: [], edge: [] };
   page.on('pageerror', e => state.errors.push(e.message));
@@ -82,6 +83,7 @@ export async function phonePhotosFixture(page, { app = false, extra = null } = {
       if (u.pathname.includes('/thumb/')) return r.fulfill({ status: 200, contentType: 'image/jpeg', body: PNG });
       return r.fulfill({ status: 404, body: '' });
     });
+    await before?.();
   } });
   return { state, prefs };
 }

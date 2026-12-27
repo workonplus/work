@@ -6,7 +6,7 @@ export {weeklySummary, renderWeekly, weeklyReportText} from './journal-weekly.js
 export {mountWeeklyHwpx} from './journal-hwpx.js';
 export {paintFlowCells, FLOW_SECTIONS, shownSiteNames, siteLayoutSettled} from './weekly-flow-cells.js';
 export {inSites} from './weekly-cell-names.mjs';
-export {paintHqSchedule} from './weekly-hq-schedule.js';
+export {paintHqSchedule, hqSettled} from './weekly-hq-schedule.js';
 export {paintDiscuss} from './weekly-discuss-table.js';
 export {colGripHtml, mountWeeklyCols, fitOrgColumn} from './weekly-cols.js'; // WEEKLY-조직이름한줄: 주간 정리 표 칸 폭 끌기
 export {paintHandLines, handEditing} from './weekly-hand-lines.js';
@@ -16,10 +16,10 @@ export {readWeekDraft, changeWeekDocs, withDocEdit, withLinePick} from './weekly
 export {paintWeeklyLearn} from './weekly-learn-panel.js';
 export {droppedOf, keptOf} from './weekly-picks.mjs';
 export {learnFor, markPick, releaseSig} from './weekly-picks.js';
-export {cellTime, TIME_HINT} from './time-input.js';
 export {readOverlapRows, askPairs, reviveOverlaps} from './overlap-weekly-data.js';
 export {weekCandidates, reviveEdges, WEEK_BACK_WEEKS} from './overlap-weekly.mjs';
 export {readMemory, changeMemory, withoutKey, withRestored} from './weekly-schedule-memory.js';
-export {readExecRequests, changeExecRequests, cleanItem, mergeCarried, isExecRecord, requestLine, splitWhat} from './weekly-exec-requests.js';
-export {serial, offerCellUndo, carriedCellKey, cellIdOf, holdCell} from './weekly-cell-edit.js'; // WEEKLY-표칸직접고치기: 표 칸 저장 순서·되돌리기 기록
+export {readExecRequests, changeExecRequests, cleanItem, mergeCarried, isExecRecord, requestLine, newId} from './weekly-exec-requests.js';
+export {createExecCells} from './weekly-exec-cell.js';
+export {carriedCellKey, cellIdOf, holdCell} from './weekly-cell-edit.js'; // WEEKLY-표칸직접고치기: 표 칸 저장 순서·되돌리기 기록
 export {oneLine} from './auto-grow.js';

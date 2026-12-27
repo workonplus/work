@@ -7,10 +7,10 @@
 // 가로: 고른 글 왼쪽 끝에 맞추되 글 칸(col) 안에 머문다(막대가 글 칸보다 넓으면 화면 안에만). 두 칸 보기에서 옆 칸(목록)으로 넘어가지 않는다.
 // 어디에도 자리가 없으면 null(부르는 쪽이 화면 아래 고정 줄로).
 // sel = 고른 글 상자(첫 줄 위~마지막 줄 아래), col = 글 칸 상자, bar = {w, h}, view = {w, h, top}(h는 아래 바 몫을 뺀 높이, top은 위 머리 몫), line = 글 한 줄 높이,
-// handle = 고른 글 아래 손잡이 자리(폰 손가락 고르기, px).
+// handle = 고른 글 아래 손잡이 자리(폰 손가락 고르기, px). menu = 위로 갈 때 폰 자체 선택 메뉴(고른 글 바로 위)에 비워 줄 높이(px, 노트 편집기 서식 줄).
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(v, Math.max(lo, hi)));
 
-export function pickBarSpot({sel, col, bar, view, line = 20, edge = 8, order = 'above', handle = 0} = {}) {
+export function pickBarSpot({sel, col, bar, view, line = 20, edge = 8, order = 'above', handle = 0, menu = 0} = {}) {
   if (!sel || !bar || !view || !(bar.w > 0) || !(bar.h > 0)) return null;
   const w = bar.w, h = bar.h, top0 = Math.max(edge, (view.top || 0) + edge);
   // 고른 글이 화면 밖이면 자리를 잡지 않는다.
@@ -18,9 +18,17 @@ export function pickBarSpot({sel, col, bar, view, line = 20, edge = 8, order = '
   const c = col && col.right - col.left >= w ? col : null;
   const lo = c ? Math.max(edge, c.left) : edge, hi = (c ? Math.min(view.w - edge, c.right) : view.w - edge) - w;
   const left = clamp(sel.left, lo, hi);
-  const above = () => { const top = sel.top - line - h; return top >= top0 ? {side: 'top', left, top} : null; };
+  const above = () => { const top = sel.top - line - menu - h; return top >= top0 ? {side: 'top', left, top} : null; };
   const below = () => { const top = sel.bottom + line + handle; return top + h <= view.h - edge ? {side: 'bottom', left, top} : null; };
   return order === 'below' ? below() || above() : above() || below();
+}
+
+// 위·아래 어디에도 자리가 없을 때(고른 글이 길거나 화면 밖): 보이는 화면 맨 아래(하단바·자판 위)에 붙인다. 고른 글 끝의 손잡이(end 줄 + handle)를 덮게 되면
+// 그 줄 위로 올린다. end = {top, bottom} 고른 글 끝 줄, view·bar·edge·handle은 위와 같다. 반환 = 위 끝(px).
+export function pinBarTop({end, bar, view, edge = 8, handle = 0, gap = 4}) {
+  const top0 = Math.max(edge, (view.top || 0) + edge), low = Math.max(top0, view.h - edge - bar.h);
+  if (!end || end.bottom + handle <= low || end.top >= low + bar.h) return low;
+  return Math.max(top0, end.top - gap - bar.h);
 }
 
 // 두 상자가 겹치는가(시험·확인용).

@@ -99,6 +99,7 @@
     if(moved){keyboardField?.removeAttribute('data-keyboard-field');field?.setAttribute('data-keyboard-field','')}
     keyboardField=field;
     document.body?.classList.toggle('kptu-mobile-keyboard',keyboardOpen);
+    document.documentElement.classList.toggle('kptu-mobile-keyboard',keyboardOpen); // 앱 점검 05: html에도 같은 표시(html 쪽 규칙이 html:has(body…) 대신 본다)
     // Where the layout viewport already shrinks with the keyboard this stays 0.
     const inset=keyboardOpen&&viewport?Math.max(0,Math.round(innerHeight-viewport.height*scale-viewport.offsetTop)):0;
     document.documentElement.style.setProperty('--kptu-keyboard-inset',inset+'px');

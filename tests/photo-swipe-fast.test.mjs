@@ -96,6 +96,7 @@ function runtime({connected = true} = {}) {
       if (b.action === 'status') return {configured:true, connected, folder:{name:'카메라'}, can_delete:true};
       if (b.action === 'photos') return {days:b.month === '2026-10' ? monthDays : {}};
       if (b.action === 'photo-urls') return {urls:Object.fromEntries(b.ids.map(id => [id, `https://thumbs.example.test/${b.size}/${id}`]))};
+      if (b.action === 'photo-months') throw new Error('action_invalid'); // 달별 장수를 모르는 서버의 답(요청 #4954) — 예전처럼 달마다 묻는다
       throw new Error('unexpected ' + b.action);
     }};
   return rt;

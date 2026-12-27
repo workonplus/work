@@ -15,7 +15,7 @@ test("화면 글자 '일기' → '하루 기록': 앱·폰 앱 화면 글자에 
 test("일정 탭·메뉴·더하기·잊지 말기 보내기·사진 메뉴가 '하루 기록', '업무일지'는 그대로", () => {
   const html = readFileSync('app/index.html', 'utf8');
   assert.match(html, /data-view="diary" href="\.\/\?view=diary">하루 기록<\/a>/);
-  assert.equal((html.match(/data-view="diary" aria-pressed="(?:true|false)">하루 기록<\/button>/g) || []).length, 3, '일정 탭 [달력|할 일|하루 기록] 세 화면');
+  assert.match(readFileSync('app/menu-model.mjs', 'utf8'), /sub\('diary', '하루 기록'\)/, '메뉴 하위 줄 이름은 메뉴 표 한 곳');
   const top = readFileSync('app/topbar-actions.js', 'utf8');
   assert.match(top, /\['diary','하루 기록'\]/);
   assert.match(readFileSync('app/basket.js', 'utf8'), /data-basket-to-diary>하루 기록으로</);

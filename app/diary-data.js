@@ -177,6 +177,16 @@ export async function readDiaryDay(day, rt = window.KPTURuntime) {
   const rows = await rt.api(`${base(rt)}&journal_day=eq.${checkDay(day)}&select=${FIELDS}&limit=1`);
   return Array.isArray(rows) ? rows[0] || null : null;
 }
+// DIARY-날짜바꾸기(요청 5190): 하루 기록은 날짜가 바뀔 수 있어, 이미 있는 기록을 다시 읽을 때는 날짜가 아니라 번호로 읽는다.
+export async function readDiaryById(id, rt = window.KPTURuntime) {
+  const rows = await rt.api(`${base(rt)}&id=eq.${encode(id)}&select=${FIELDS}&limit=1`, {singleFlight:false});
+  return Array.isArray(rows) ? rows[0] || null : null;
+}
+// 돌아보기 크게 보기 별표: 사진이 붙은 하루 기록 행(가져온 원본·날 확인용).
+export async function readDiaryRowsById(ids, rt = window.KPTURuntime) {
+  const rows = await rt.api(`${base(rt)}&id=in.(${ids.map(encodeURIComponent).join(',')})&select=id,journal_day,attachments,metadata`);
+  return Array.isArray(rows) ? rows : [];
+}
 // S67-69 홈 '오늘 사진': 그날 하루 기록에 넣은 사진 정보만 읽는다 — 글(raw_text·doc)·제목·사진 코멘트는 읽지 않는다. 하루 기록이 잠겨 있어도
 // 사진 잠금만 따르는 홈 사진 칸이 쓴다(2026-11-21 08:32 명진). 같은 소유자 RLS 표(app_notes)·같은 열쇠. metadata는 body_photos(글 안 사진 표)만
 // 골라 읽어 diaryPhotos()가 글 안 사진을 빼게 한다. 돌려주는 행은 사진 그리기(photoElement: row.id)에만 쓴다.
@@ -208,7 +218,8 @@ function patch(row, body, rt, {strict = false} = {}) {
 // doc: the new editor's saved form written with the letters in one PATCH (null = no form). Without the doc option this is a letters-only
 // write, so a row that carries a form drops it with the same write (the form must never differ from its letters).
 // strict: the write applies only while the row is still the version given (updated_at); a diary changed on another device is refused (note_changed).
-export async function saveDiaryText(row, text, rt = window.KPTURuntime, {doc, strict = false} = {}) {
+// day: 날짜도 함께 바꾼다(글과 같은 한 번의 저장 — 글만 또는 날짜만 바뀌는 순간이 없다). 그 날에 이미 있으면 아무것도 바뀌지 않는다(diary_exists).
+export async function saveDiaryText(row, text, rt = window.KPTURuntime, {doc, strict = false, day = row.journal_day} = {}) {
   validateDiaryText(text);
   if (!text.trim() && !row.attachments?.length) throw new Error('사진이나 글을 넣어 주세요.');
   const body = {raw_text:text.trim() ? text : ''};
@@ -217,7 +228,8 @@ export async function saveDiaryText(row, text, rt = window.KPTURuntime, {doc, st
   else if (row.doc) body.doc = null;
   // S67-20: the text photos are written with the text (same PATCH), so the day's photos never count them.
   if (doc !== undefined || row.doc) { const metadata = withBody(row.metadata, form, row.attachments); if (!sameList(metadata.body_photos, row.metadata?.body_photos)) body.metadata = metadata; }
-  const rows = await patch(row, body, rt, {strict});
+  if (day !== row.journal_day) body.journal_day = checkDay(day);
+  const rows = await patch(row, body, rt, {strict}).catch(dayTaken);
   if (strict && Array.isArray(rows) && !rows.length) throw Object.assign(new Error('하루 기록이 그사이 바뀌었어요. 다시 불러온 뒤 저장해 주세요.'), {code:'note_changed'});
   return one(rows);
 }
@@ -243,16 +255,25 @@ export async function removeDiaryPhotos(row, fileIds, rt = window.KPTURuntime) {
   if (Array.isArray(rows) && !rows.length) throw Object.assign(new Error('하루 기록이 그사이 바뀌었어요. 다시 불러온 뒤 확인해 주세요.'), {code:'note_changed'});
   return one(rows);
 }
+// The day's unique key refuses a day that already has a diary (409): nothing was written.
+function dayTaken(error) {
+  if (error?.status === 409) throw Object.assign(new Error('그 날은 이미 하루 기록이 있어 날짜를 바꾸지 않았어요.'), {code:'diary_exists'});
+  throw error;
+}
 // DIARY-사진바로올리기: a diary made in this editor only to hold the photos sent right away (no text saved yet) follows the date chosen
-// afterwards. The day's unique key refuses a day that already has a diary (409 → diary_exists).
+// afterwards; a saved diary moves the same way (요청 5190). Only journal_day is written: text, form, photos, comments, 📌·★ and links stay on the row.
 export async function moveDiaryDay(row, day, rt = window.KPTURuntime) {
-  try {
-    const rows = await patch(row, {journal_day:checkDay(day)}, rt, {strict:true});
-    if (Array.isArray(rows) && !rows.length) throw Object.assign(new Error('하루 기록이 그사이 바뀌었어요. 다시 불러온 뒤 확인해 주세요.'), {code:'note_changed'});
-    return one(rows);
-  } catch (error) {
-    if (error?.status === 409) throw Object.assign(new Error('그 날은 이미 하루 기록이 있어 날짜를 바꾸지 않았어요.'), {code:'diary_exists'});
-    throw error;
+  const rows = await patch(row, {journal_day:checkDay(day)}, rt, {strict:true}).catch(dayTaken);
+  if (Array.isArray(rows) && !rows.length) throw Object.assign(new Error('하루 기록이 그사이 바뀌었어요. 다시 불러온 뒤 확인해 주세요.'), {code:'note_changed'});
+  return one(rows);
+}
+// [되돌리기]: to로 옮긴 기록을 from으로. 그사이 글·사진이 바뀐 것은 그대로 두고 날짜만 되돌린다(뒤에서 올라간 사진으로 판만 바뀌면 다시 읽어 한다).
+// 그사이 다른 곳에서 날짜를 또 바꿨거나 없앴으면 null(되돌리지 않음).
+export async function returnDiaryDay(id, {from, to}, rt = window.KPTURuntime) {
+  for (let turn = 0; ; turn++) {
+    const fresh = await readDiaryById(id, rt);
+    if (!fresh || fresh.journal_day !== to) return null;
+    try { return await moveDiaryDay(fresh, from, rt); } catch (error) { if (error?.code !== 'note_changed' || turn >= 2) throw error; }
   }
 }
 // JOURNAL-일기사진정리: after a photo was taken out of the day, ask basket-files to send its Drive original to the Drive trash
@@ -401,14 +422,14 @@ export function forgetDiaryPhoto(noteId, fileId, size, failedUrl, ver = '') {
   if (!flight) return Promise.resolve();
   return flight.then(url => { if (url === failedUrl && photoCache.get(key) === flight) { rereads.add(key); photoCache.delete(key); photoReady.delete(key); URL.revokeObjectURL(url); } }, () => {});
 }
-// via(옷장 시트, 요청 4756): 'pic'·'photo'·'wear'(입은 그림)·'body'(기준 몸)면 노트 첨부가 아니라 옷 노트에 적힌 시트 그림·사진이다 — 그 권한을 따로 보는 서버 함수 wardrobe-sheet에서 받는다.
+// via(옷장 시트, 요청 4756): 'pic'·'photo'·'wear'(입은 그림)·'body'(기준 몸)·'plain-pic'·'plain-wear'(기본 무지티)면 노트 첨부가 아니라 옷 노트에 적힌 시트 그림·사진이다 — 그 권한을 따로 보는 서버 함수 wardrobe-sheet에서 받는다.
 export function diaryPhotoUrl(noteId, fileId, size = 'small', {rt = window.KPTURuntime, fetcher = globalThis.fetch, via = '', keep = false, ver = ''} = {}) {
   const scope = ownerScope(rt);
   if (scope !== cacheScope) { clearPhotoCache(); cacheScope = scope; }
   const key = photoKey(noteId, fileId, size, ver);
   if (photoCache.has(key)) return photoCache.get(key);
   // 동시에 몇 장까지만(photo-queue.mjs): 사진이 많은 화면이 서버를 한꺼번에 붙잡아 다른 읽기를 밀지 않게. 답 없는 요청은 PHOTO_WAIT_MS에 자리를 놓는다.
-  const art = ['pic', 'wear', 'body'].includes(via), fresh = !!via && !ver; // 지문을 모르는 시트 그림은 브라우저가 들고 있던 옛 그림을 쓰지 않는다(지문이 있으면 주소가 달라 섞이지 않음)
+  const art = !!via && via !== 'photo', fresh = !!via && !ver; // 지문을 모르는 시트 그림은 브라우저가 들고 있던 옛 그림을 쓰지 않는다(지문이 있으면 주소가 달라 섞이지 않음)
   const kept = size === 'small' && (!!via || keep); // keep: 늘 같은 목록 대표 사진(식물 카드)도 작은 사본을 남겨 한 번에 읽는다. 첨부 사진은 내용이 바뀌지 않는다
   const again = rereads.delete(key), mark = thumbVer(via, ver); // mark: 사본의 판(지문을 모르는 시트 그림은 이 기기에 두지 않음)
   let loose = false;
@@ -491,6 +512,10 @@ export function takeRequestedDay(rt = window.KPTURuntime) { const value = reques
 // HOME-하루채우기 ③ '이런 기록은 어때요?' [일기 쓰기]: 그날 일기 쓰기 창을 첫 줄(제안 한 줄)이 채워진 채로 연다. 저장하면 onSaved(제안 지우기)를 한 번 부른다.
 let requestedWrite = null;
 export function requestDiaryWrite(day, line, onSaved = null) { requestDiaryDay(day); requestedWrite = {day, line:String(line ?? '').slice(0, 200), onSaved, scope:ownerScope()}; }
+// INPUT-쓰던글임시저장: 맡겨 둔 하루 기록을 그날 쓰기 창에 이어 쓰기(input-draft.js가 부름, 한 번만).
+// 고치던 기록(target)이면 그사이 날짜가 바뀌었어도 그 기록의 지금 날짜로 연다(diaryDayOf) — 옛 날짜에 새 기록으로 되살아나지 않게.
+export const diaryDayOf = async (id, day, rt = window.KPTURuntime) => (id && (await readDiaryById(id, rt))?.journal_day) || day;
+export function requestDiaryResume(day, resume) { requestDiaryDay(day); requestedWrite = {day, line:'', onSaved:null, resume, scope:ownerScope()}; }
 export function takeRequestedWrite(day, rt = window.KPTURuntime) { const value = requestedWrite; requestedWrite = null; return value && value.day === day && value.scope === ownerScope(rt) ? value : null; }
 export async function diaryDayPreview(day, {rt = window.KPTURuntime} = {}) {
   const row = await readDiaryDay(day, rt);

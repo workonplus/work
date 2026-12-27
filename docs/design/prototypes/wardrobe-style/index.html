@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>옷장 스타일 — 눌러 보는 가상 사이트</title>
+<meta name="claude:search" content="옷장 앱에서 이번 주 입는 법 조언, 살 것 제안, 옷차림 글을 보는 화면을 눌러 보는 시안. 코디 화면 안에 두는 안과 새 보기로 두는 안을 바꿔 본다. 가짜 옷과 가짜 글만 든 폰·PC 화면 모양의 시제품.">
+<style>
+/* 앱 공용 토큰 값 복사(app/theme-tokens.css 기본 '먹' 테마·--ds-*). 가짜 자료만 쓰고 앱 파일을 부르지 않는다. */
+:root{color-scheme:light;
+ --kptu-bg:#f3f1ea;--kptu-surface:#fffefa;--kptu-surface-subtle:#f7f5ee;--kptu-ink:#2a2a23;--kptu-muted:#6e6c60;--kptu-faint:#8f8c7f;
+ --kptu-border:#e2ddd0;--kptu-border-strong:#cfc8b6;--kptu-primary:#22262b;--kptu-primary-soft:#e7e5df;--kptu-on-primary:#f3f1ea;--kptu-danger:#b42318;
+ --ds-text-head:15px;--ds-text-title:18px;--ds-text-row:13px;--ds-text-meta:12px;--ds-text-button:13px;--ds-tab-text:11px;
+ --ds-compact-height:32px;--ds-compact-height-sm:28px;--ds-bar-touch:36px;--ds-menu-row-height:28px;--ds-radius-box:12px;--ds-radius-control:8px;
+ --ds-chip-row-pad-x:8px;--ds-chip-row-gap:4px;--ds-chip-mark-h:2px;--ds-chip-mark-gap:2px;--ds-line-width:.5px;--ds-line:var(--kptu-border-strong);
+ --ds-weight-medium:500;--ds-weight-strong:600;--ds-gap-pane:10px;--ds-gap-bar:6px;--ds-button-gap:8px;--ds-color-dot:12px}
+@media (max-width:760px){:root{--ds-menu-row-height:44px}}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;display:flex;flex-direction:column;height:100dvh;background:#dcd9cf;color:var(--kptu-ink);font:var(--ds-text-row)/1.45 system-ui,"Noto Sans KR",sans-serif;overflow:hidden;word-break:keep-all;overflow-wrap:anywhere}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+button:focus-visible{outline:2px solid var(--kptu-primary);outline-offset:-2px;border-radius:4px}
+p,h1,h2,ul,ol,dl,dd{margin:0;padding:0}ul,ol{list-style:none}
+[hidden]{display:none!important}
+/* 고를 점(앱 화면이 아님) */
+.pick{flex:none;width:412px;max-width:100%;margin:0 auto;padding:var(--ds-gap-bar) var(--ds-button-gap);display:grid;gap:var(--ds-chip-row-gap)}
+body.pc .pick{width:1240px;grid-template-columns:repeat(3,auto);justify-content:start;column-gap:24px}
+.pick>div{display:flex;align-items:center;gap:var(--ds-gap-bar)}
+.pick b{flex:none;width:4.2em;font-size:var(--ds-text-meta);font-weight:500;color:var(--kptu-muted)}
+.seg{display:flex;border:var(--ds-line-width) solid var(--kptu-border-strong);border-radius:var(--ds-gap-bar);overflow:hidden;background:var(--kptu-surface)}
+.pick .seg{flex:1}
+.seg button{flex:1 1 auto;min-height:var(--ds-compact-height-sm);padding:0 12px;font-size:var(--ds-text-meta);color:var(--kptu-muted);white-space:nowrap;text-align:center}
+.seg button[aria-pressed=true]{background:var(--kptu-primary);color:var(--kptu-on-primary)}
+@media (max-width:800px){.only-wide{display:none!important}}
+.app{position:relative;flex:1;min-height:0;width:412px;max-width:100%;max-height:860px;margin:0 auto var(--ds-button-gap);background:var(--kptu-surface);display:flex;overflow:hidden;border-radius:14px;box-shadow:0 1px 5px #0003}
+body.pc .app{width:1240px}
+@media (max-width:430px){.app{border-radius:0;max-height:none;margin-bottom:0}}
+.rail{display:none}
+body.pc .rail{display:flex;flex:none;flex-direction:column;width:150px;padding:10px 6px;border-right:var(--ds-line-width) solid var(--ds-line)}
+.rail :is(b,span){padding:0 10px;height:var(--ds-compact-height);display:flex;align-items:center;font-weight:500}
+.rail span{color:var(--kptu-muted);font-weight:400}.rail .on{background:var(--kptu-primary-soft);color:var(--kptu-ink);border-radius:8px}
+.main{flex:1;display:flex;flex-direction:column}
+.head{flex:none;display:flex;align-items:center;min-height:44px;padding:0 var(--ds-gap-pane)}
+.head h1{flex:1;font-size:var(--ds-text-head);font-weight:500}
+.scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;padding:0 var(--ds-gap-pane) 64px}
+.bar{flex:none;height:50px;display:flex;justify-content:space-around;align-items:center;border-top:var(--ds-line-width) solid var(--ds-line);font-size:var(--ds-tab-text);color:var(--kptu-muted)}
+.bar .on{color:var(--kptu-ink);font-weight:600}body.pc .bar{display:none}
+.wx{min-height:var(--ds-bar-touch);display:flex;align-items:center;color:var(--kptu-muted);font-size:var(--ds-text-meta)}
+.pic{display:block;background:var(--kptu-surface-subtle);border-radius:8px;overflow:hidden}.pic svg{display:block;width:100%;height:100%}
+.today{display:grid;grid-auto-flow:column;grid-auto-columns:62%;gap:8px;overflow-x:auto;scrollbar-width:none}.today::-webkit-scrollbar{display:none}
+.today .pic{aspect-ratio:1/1.08}body.pc .today{grid-auto-columns:minmax(0,220px)}
+.cap{display:block;margin-top:3px;font-size:var(--ds-text-meta)}.cap small{display:block;font-size:inherit;color:var(--kptu-muted)}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 6px}.grid .pic{aspect-ratio:1/1.08}
+body.pc .grid{grid-template-columns:repeat(7,minmax(0,1fr))}
+.sec{display:flex;align-items:center;min-height:var(--ds-bar-touch);margin-top:10px;font-weight:500}.sec span{flex:1}
+.sec i{font-style:normal;font-weight:400;color:var(--kptu-muted)}
+.ib{flex:none;width:44px;height:44px;display:inline-grid;place-items:center;color:var(--kptu-muted)}
+.ib svg{width:19px;height:19px}.ib[disabled]{opacity:.3;cursor:default}
+.week{display:flex;align-items:center;margin:0 -10px 0 0;min-height:44px;font-weight:500}.week span{flex:1}
+.line{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
+/* 한 줄 = 그림 · 한 문장 · 펼침 */
+.row{border-bottom:var(--ds-line-width) solid var(--ds-line)}
+.row>button{display:flex;align-items:center;gap:10px;width:100%;min-height:60px;padding:6px 0}
+.row .pic{flex:none;width:46px;height:50px}
+.row .t{flex:1}.row .t small{display:block;color:var(--kptu-muted);font-size:var(--ds-text-meta)}
+.row .go{flex:none;width:16px;height:16px;color:var(--kptu-faint);transition:transform .15s}.row [aria-expanded=true] .go{transform:rotate(90deg)}
+.in{padding:0 0 6px}
+.steps div{display:flex;gap:10px;padding:4px 0}.steps dt{flex:none;width:46px;color:var(--kptu-muted);font-size:var(--ds-text-meta);line-height:19px}.steps dd{flex:1}
+.wear{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:6px 0 2px}.wear::-webkit-scrollbar{display:none}
+.wear button{flex:0 0 66px;font-size:var(--ds-text-meta)}.wear .pic{width:66px;height:62px;padding:4px}.wear span:last-child{display:block;line-height:1.3;margin-top:2px}
+.acts{display:flex;align-items:center;gap:16px;margin-top:2px}
+.act{min-height:44px;font-weight:500;white-space:nowrap}.act.sub{font-weight:400;color:var(--kptu-muted)}
+.rate{display:flex;margin-left:auto;margin-right:-10px}.rate [aria-pressed=true]{color:var(--kptu-primary)}.rate [aria-pressed=true] svg{fill:currentColor}
+.art{display:block;width:100%;padding:8px 0;border-bottom:var(--ds-line-width) solid var(--ds-line)}
+.art b{display:block;font-weight:500}.art b svg{width:12px;height:12px;margin-left:4px;vertical-align:-1px;color:var(--kptu-faint)}
+.art span{display:block;font-size:var(--ds-text-meta);color:var(--kptu-muted)}.art .s{color:var(--kptu-ink)}
+body.pc .cols{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);column-gap:36px;align-items:start}
+body.pc .cols .week{grid-column:1/-1}
+.shade{position:absolute;inset:0;z-index:15;background:#0004}
+.sheet{position:absolute;z-index:20;left:0;right:0;bottom:0;max-height:88%;overflow-y:auto;padding:4px 10px 14px;background:var(--kptu-surface);border-radius:12px 12px 0 0}
+body.pc .sheet{left:50%;right:auto;bottom:auto;top:14%;width:420px;transform:translateX(-50%);border-radius:12px}
+.s-head{display:flex;align-items:center;min-height:44px}.s-head b{flex:1;font-size:var(--ds-text-head);font-weight:500}.s-head .ib{margin-right:-10px}
+.sheet .pic{height:200px}.sheet p{padding-top:8px;color:var(--kptu-muted)}
+.toast{position:absolute;z-index:30;left:50%;bottom:60px;transform:translateX(-50%);display:flex;gap:14px;align-items:center;width:max-content;max-width:92%;padding:0 12px;min-height:var(--ds-bar-touch);border-radius:8px;background:var(--kptu-primary);color:var(--kptu-on-primary)}
+.toast button{flex:none;min-height:44px;text-decoration:underline;text-underline-offset:2px}
+body.pc .toast{bottom:18px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<div class="pick" aria-label="고를 점">
+ <div><b>자리</b><span class="seg" data-pick="place"><button data-v="tab">안 1 새 보기</button><button data-v="in">안 2 코디 안</button></span></div>
+ <div><b>때</b><span class="seg" data-pick="now"><button data-v="0">이번 주</button><button data-v="1">다음 주가 되면</button></span></div>
+ <div class="only-wide"><b>화면</b><span class="seg" data-pick="size"><button data-v="phone">폰</button><button data-v="pc">PC</button></span></div>
+</div>
+<div class="app" id="app">
+ <nav class="rail" aria-hidden="true"><b>WORK ON+</b><span>홈</span><span>노트</span><span>일정</span><span class="on">생활</span><span>사진</span></nav>
+ <div class="main"><div class="head"><h1>옷장</h1><span class="seg" id="views"></span></div><div class="scroll" id="body"></div>
+ <div class="bar" aria-hidden="true"><span>홈</span><span>노트</span><span>일정</span><span class="on">생활</span><span>사진</span></div></div>
+</div>
+<script>{
+'use strict';
+const $ = (s, r = document) => r.querySelector(s), app = $('#app'), body = $('#body'), D = '#23282a';
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const G={
+ outer:([c,l],open)=>`<g stroke="${D}" stroke-width="1.6" stroke-linejoin="round">${open?`<path fill="${l}" d="M84 26L98 46L98 180L84 182ZM116 26L102 46L102 180L116 182Z" opacity="0"/>`:`<path fill="${l}" d="M78 22L122 22L128 176L72 176Z"/>`}<path fill="${c}" d="M78 20C64 24 52 30 44 42C32 78 24 112 20 150L42 156L58 98L56 182L88 184L90 60L84 30Z"/><path fill="${c}" d="M122 20C136 24 148 30 156 42C168 78 176 112 180 150L158 156L142 98L144 182L112 184L110 60L116 30Z"/><path fill="${c}" d="M78 20L88 12L112 12L122 20L114 46L104 24L96 24L86 46Z"/><path fill="none" d="M62 128L84 128M138 128L116 128"/></g>`,
+ top:([c,r])=>`<g stroke="${D}" stroke-width="1.6" stroke-linejoin="round"><path fill="${c}" d="M80 22C66 26 54 32 46 44C36 76 30 106 26 140L48 146L62 96L60 170L140 170L138 96L152 146L174 140C170 106 164 76 154 44C146 32 134 26 120 22C112 34 88 34 80 22Z"/><path fill="${r}" d="M80 22C88 34 112 34 120 22L115 19C108 28 92 28 85 19Z"/><path fill="${r}" d="M60 161L140 161L140 170L60 170ZM27 132L49 138L48 146L26 140ZM173 132L151 138L152 146L174 140Z"/></g>`,
+ inner:([c])=>`<g stroke="${D}" stroke-width="1.6" stroke-linejoin="round"><path fill="${c}" d="M80 22C66 26 54 32 46 44C36 76 32 106 28 142L48 146L62 96L58 176L142 176L138 96L152 146L172 142C168 106 164 76 154 44C146 32 134 26 120 22L100 40Z"/><path fill="${c}" d="M80 22L86 12L100 24L114 12L120 22L108 42L100 30L92 42Z"/><path fill="none" d="M100 32L100 176"/></g>`,
+ bottom:([c])=>`<g stroke="${D}" stroke-width="1.6" stroke-linejoin="round"><path fill="${c}" d="M64 12L136 12C142 70 146 140 144 208L108 208L101 84L92 208L56 208C54 140 58 70 64 12Z"/><path fill="none" d="M63 24L137 24M100 24L101 84M68 26Q74 44 62 52M132 26Q126 44 138 52"/></g>`,
+ shoes:([c,s])=>`<g stroke="${D}" stroke-width="1.6" stroke-linejoin="round"><path fill="${c}" d="M30 92C44 92 50 86 56 78L84 96C94 102 96 110 95 120L28 120C26 108 27 100 30 92Z"/><path fill="${s}" d="M27 120L96 120L95 128L28 128Z"/><path fill="${c}" d="M112 92C126 92 132 86 138 78L166 96C176 102 178 110 177 120L110 120C108 108 109 100 112 92Z"/><path fill="${s}" d="M109 120L178 120L177 128L110 128Z"/></g>`};
+// ---------- 가짜 옷 ----------
+const C = {
+ coat: ['회색 울 코트', 'outer', ['#7d8086', '#9a9da2'], '겉옷 · 울 · 12일째 안 입음'], work: ['카키 작업 재킷', 'outer', ['#5d624a', '#8b8f73'], '겉옷 · 면 · 6일 전 입음'],
+ navy: ['남색 니트', 'top', ['#2d3b56', '#24304a'], '니트 · 울 · 4일 전 입음'], oat: ['오트밀 니트', 'top', ['#d8cbb1', '#c4b697'], '니트 · 울 · 21일째 안 입음'],
+ white: ['흰 셔츠', 'inner', ['#f3f2ec'], '셔츠 · 면 · 3일 전 입음'], blue: ['하늘 셔츠', 'inner', ['#b9cfe0'], '셔츠 · 면 · 9일 전 입음'],
+ jean: ['진청 바지', 'bottom', ['#34496b'], '하의 · 데님 · 어제 입음'], chino: ['베이지 바지', 'bottom', ['#c6ac7c'], '하의 · 면 · 16일째 안 입음'], slacks: ['회색 슬랙스', 'bottom', ['#8b8d90'], '하의 · 울 · 5일 전 입음'],
+ sneak: ['흰 운동화', 'shoes', ['#eeece4', '#cfcabb'], '신발 · 어제 입음'], boots: ['갈색 부츠', 'shoes', ['#6e4a31', '#3b2a20'], '신발 · 8일 전 입음']};
+const g = (id, x, y, s, r = 0) => id ? `<g transform="translate(${x} ${y}) scale(${s}) rotate(${r} 100 110)">${G[C[id][1]](C[id][2])}</g>` : '';
+const one = id => `<svg viewBox="0 0 200 220" aria-hidden="true">${G[C[id][1]](C[id][2])}</svg>`;
+function flat(ids) {
+  const o = {}; ids.forEach(i => { o[C[i][1]] = i; });
+  const s = o.outer ? g(o.inner, 128, 4, .8, 4) + g(o.top, 116, 26, .86, 2) + g(o.outer, -12, 8, .98, -3) + g(o.bottom, 122, 166, .78) + g(o.shoes, 10, 214, .62)
+    : g(o.inner, -4, 12, .86, -4) + g(o.top, 112, 14, .92, 3) + g(o.bottom, 104, 160, .8) + g(o.shoes, 10, 208, .62);
+  return `<svg viewBox="0 0 300 336" aria-hidden="true">${s}</svg>`;
+}
+// ---------- 가짜 제안. about = 다음 주에 반영할 갈래 ----------
+const TIPS = [
+ {id: 'a', about: 'layer', say: '오트밀 니트 안에 하늘 셔츠, 소매는 셔츠째 두 번 접기', wear: ['oat', 'blue', 'jean', 'boots'], from: 0, how: [['겹치기', '셔츠를 안에 입고 깃만 니트 위로 꺼낸다. 맨 위 단추 하나는 푼다.'], ['소매', '니트와 셔츠를 함께 손목 위로 두 번 접어 하늘색이 1cm 보이게 한다.'], ['허리', '셔츠는 바지에 다 넣고 니트는 그대로 내린다.'], ['밑단', '바지는 한 번 넓게 접어 부츠 목에 닿게 한다.']]},
+ {id: 'b', about: 'tuck', say: '남색 니트는 앞만 넣고 회색 슬랙스로 위아래를 가르기', wear: ['navy', 'white', 'slacks', 'sneak'], from: 2, how: [['허리', '니트 앞 가운데만 벨트 뒤로 넣고 옆과 뒤는 뺀다.'], ['겹치기', '흰 셔츠 밑단은 보이지 않게 모두 넣는다.'], ['신발', '흰 운동화로 바지 색을 가볍게 받는다. 양말은 회색.']]},
+ {id: 'c', about: 'button', say: '회색 코트는 단추를 잠그지 말고 안을 한 색으로', wear: ['coat', 'navy', 'jean', 'boots'], from: 1, how: [['단추', '코트는 다 열고, 바람이 불면 가운데 하나만 잠근다.'], ['겹치기', '안은 남색 니트와 진청 바지로 이어 세로로 길어 보이게 한다.'], ['소매', '코트 소매 밖으로 니트가 나오면 니트를 한 번 접어 넣는다.']]},
+ {id: 'd', about: 'color', say: '16일째 쉰 베이지 바지는 카키 재킷과', wear: ['work', 'white', 'chino', 'boots'], from: 3, how: [['단추', '재킷은 위 단추 둘만 잠그고 아래는 연다.'], ['밑단', '바지 밑단은 접지 않고 부츠 위에 한 번 얹히게 둔다.'], ['신발', '부츠와 벨트를 같은 갈색으로 맞춘다.']]},
+ {id: 'e', about: 'layer', say: '흰 셔츠 위에 오트밀 니트, 밑단은 셔츠를 2cm만', wear: ['oat', 'white', 'slacks', 'boots'], from: 0, how: [['겹치기', '셔츠 깃은 니트 안에 넣어 목선을 단정하게 둔다.'], ['허리', '셔츠 밑단이 니트 아래로 2cm만 보이게 뒤를 당겨 맞춘다.'], ['소매', '단추를 푼 셔츠 소매를 니트 위로 한 번 넘겨 접는다.']]},
+ {id: 'f', about: 'tuck', say: '하늘 셔츠는 다 넣고 바지 주름을 앞으로', wear: ['work', 'blue', 'slacks', 'sneak'], from: 2, how: [['허리', '셔츠를 다 넣은 뒤 팔을 한 번 들어 여유를 만든다.'], ['단추', '셔츠는 위 단추 둘을 풀고 재킷은 연다.'], ['밑단', '슬랙스는 접지 않는다.']]},
+ {id: 'h', about: 'color', say: '위아래를 회색으로 맞추고 신발만 갈색', wear: ['coat', 'oat', 'slacks', 'boots'], from: 1, how: [['겹치기', '코트와 슬랙스 사이에 밝은 오트밀 니트를 끼운다.'], ['단추', '코트는 가운데 하나만 잠근다.'], ['신발', '갈색 부츠로 한 곳만 따뜻한 색을 준다.']]}];
+const BUYS = [
+ {id: 'loafer', name: '진한 갈색 가죽 로퍼', price: '10만~18만 원', why: '부츠와 운동화 사이에 신을 신발이 없어요', more: '앞코가 둥글고 장식 없는 것. 밑창을 갈 수 있으면 오래 신는다.', wear: ['slacks', 'chino', 'navy', 'coat']},
+ {id: 'turtle', name: '검정 얇은 터틀넥', price: '4만~9만 원', why: '겉옷 두 벌 안에 모두 들어가요', more: '울 섞인 얇은 것, 몸에 붙지 않는 보통 핏.', wear: ['coat', 'work', 'jean', 'slacks']},
+ {id: 'belt', name: '갈색 가죽 벨트', price: '3만~7만 원', why: '넣어 입는 코디 네 벌에 쓰여요', more: '폭 3cm 안팎, 버클이 작은 것.', wear: ['chino', 'jean', 'slacks']}];
+const ARTS = [
+ ['니트와 셔츠, 겹칠 때 깃을 어디에 둘까', '가상잡지 ㄱ', '오늘', '깃을 꺼내면 편하고 넣으면 단정하다. 니트 목 넓이로 고른다.'],
+ ['코트 단추, 몇 개까지 잠그나', '가상잡지 ㄴ', '어제', '맨 아래는 늘 열고, 걸을 때는 하나면 충분하다.'],
+ ['앞만 넣어 입기가 어색할 때', '가상블로그 ㄷ', '2일 전', '두꺼운 옷은 벨트 뒤로 5cm만 넣으면 뭉치지 않는다.'],
+ ['부츠에 맞는 바지 밑단 길이', '가상잡지 ㄱ', '4일 전', '한 번 접어 부츠 목에 닿는 길이가 가장 쉽다.'],
+ ['겨울 니트 보풀 덜 생기게 입는 법', '가상잡지 ㄹ (영어)', '6일 전', '이틀 이어 입지 말고 하루 쉬게 한다.'],
+ ['올겨울 회색을 입는 세 가지 방법', '가상블로그 ㄷ', '8일 전', '진하기가 다른 회색 둘에 갈색 하나를 더한다.']];
+const WEEKS = ['12월 4주', '12월 5주'];
+const S = {place: 'tab', now: 0, size: innerWidth >= 1000 ? 'pc' : 'phone', view: 'style', week: 0, open: new Set(['a']), rate: {}, gone: {}, saved: [], more: false};
+const mine = [['출근', ['coat', 'navy', 'white', 'slacks', 'boots']], ['주말', ['work', 'oat', 'jean', 'sneak']]];
+const byId = (list, id) => list.find(x => x.id === id);
+// 다음 주: 별로를 받은 갈래는 빼고 좋아요 받은 갈래를 앞에. 지난주에 나온 것은 다시 내지 않는다.
+function tipsOf(week) {
+  if (!week) return TIPS.slice(0, 4);
+  const no = new Set(), yes = new Set(); for (const [id, v] of Object.entries(S.rate)) { const t = byId(TIPS.slice(0, 4), id); if (t) (v > 0 ? yes : no).add(t.about); }
+  return TIPS.slice(4).filter(t => !no.has(t.about) || yes.has(t.about)).sort((a, b) => yes.has(b.about) - yes.has(a.about));
+}
+const buysOf = week => (week ? [BUYS[1], BUYS[2], BUYS[0]] : BUYS.slice(0, 2)).filter(b => !S.gone[b.id]).slice(0, week ? 1 : 2);
+const I = {go: '<svg class="line go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>', out: '<svg class="line" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h10v10M18 6L6 18"/></svg>',
+ up: '<svg class="line" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11l4-8c2 0 3 1 3 3l-1 4h6c1.500 0 2 1 1.700 2.300l-1.700 7c-.3 1.200-1 1.700-2 1.700H7zM3 11h4v10H3z"/></svg>', x: '<svg class="line" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+ l: '<svg class="line" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>', r: '<svg class="line" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>'};
+I.down = I.up.replace('<path', '<path transform="rotate(180 12 12)"');
+const wear = ids => `<div class="wear">${ids.map(i => `<button data-cloth="${i}"><span class="pic">${one(i)}</span><span>${C[i][0]}</span></button>`).join('')}</div>`;
+const rate = id => `<span class="rate"><button class="ib" data-rate="${id}:1" aria-pressed="${S.rate[id] === 1}" aria-label="좋아요">${I.up}</button><button class="ib" data-rate="${id}:-1" aria-pressed="${S.rate[id] === -1}" aria-label="별로예요">${I.down}</button></span>`;
+const row = (id, pic, text, small, inner) => { const on = S.open.has(id); return `<li class="row"><button data-open="${id}" aria-expanded="${on}"><span class="pic">${pic}</span><span class="t">${text}${small ? `<small>${small}</small>` : ''}</span>${I.go}</button>${on ? `<div class="in">${inner()}</div>` : ''}</li>`; };
+const tipRow = t => row(t.id, flat(t.wear), esc(t.say), '', () => `<dl class="steps">${t.how.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>${wear(t.wear)}<div class="acts"><button class="act" data-save="${t.id}" aria-pressed="${S.saved.includes(t.id)}">${S.saved.includes(t.id) ? '저장됨' : '코디로 저장'}</button><button class="act sub" data-art="${t.from}">참고한 글</button>${rate(t.id)}</div>`);
+const buyRow = b => row(b.id, BUY_ART[b.id], esc(b.name), `${b.price} · ${esc(b.why)}`, () => `<p>${esc(b.more)}</p>${wear(b.wear)}<div class="acts"><button class="act" data-gone="${b.id}:have">이미 있음</button><button class="act sub" data-gone="${b.id}:no">필요 없음</button>${rate(b.id)}</div>`);
+const BUY_ART = {loafer: `<svg viewBox="0 0 200 220" aria-hidden="true">${G.shoes(['#4b3123', '#2a1c15'])}</svg>`, turtle: `<svg viewBox="0 0 200 220" aria-hidden="true">${G.top(['#2c2c2e', '#3d3d40'])}</svg>`, belt: `<svg viewBox="0 0 200 220" aria-hidden="true"><path d="M20 96h160v26H20z" fill="#7a5237" stroke="${D}" stroke-width="1.6"/><path d="M24 88h36v42H24z" fill="none" stroke="#a79a6c" stroke-width="7"/></svg>`};
+const arts = n => ARTS.slice(0, n).map((a, i) => `<button class="art" data-art="${i}"><b>${esc(a[0])}${I.out}</b><span class="s">${esc(a[3])}</span><span>${a[1]} · ${a[2]}</span></button>`).join('');
+function styleHtml(short) {
+  const tips = tipsOf(S.week), buys = buysOf(S.week), n = short && !S.more ? 2 : short ? 4 : ARTS.length;
+  return `<div class="cols"><div class="week"><span>${WEEKS[S.week]}</span><button class="ib" data-week="-1" aria-label="지난주" ${S.week ? '' : 'disabled'}>${I.l}</button><button class="ib" data-week="1" aria-label="다음 주" ${S.week < S.now ? '' : 'disabled'}>${I.r}</button></div>`
+    + `<div><ul aria-label="이렇게 입기">${(short && !S.more ? tips.slice(0, 2) : tips).map(tipRow).join('')}</ul>${buys.length ? `<h2 class="sec" style="font-size:inherit"><span>살 것</span></h2><ul>${(short && !S.more ? buys.slice(0, 1) : buys).map(buyRow).join('')}</ul>` : ''}</div>`
+    + `<div><h2 class="sec" style="font-size:inherit"><span>글</span></h2>${arts(n)}</div></div>` + (short ? `<button class="act" data-more aria-expanded="${S.more}">${S.more ? '접기' : '더 보기'}</button>` : '');
+}
+const looks = [['회색 울 코트 + 남색 니트', '12일째 안 입음', ['coat', 'navy', 'white', 'jean', 'boots']], ['카키 작업 재킷 + 오트밀 니트', '니트 21일째 안 입음', ['work', 'oat', 'blue', 'jean', 'boots']], ['회색 울 코트 + 오트밀 니트', '베이지 바지 16일째 안 입음', ['coat', 'oat', 'white', 'chino', 'sneak']]];
+function drawBody() {
+  const tab = S.place === 'tab'; if (!tab && S.view === 'style') S.view = 'look';
+  $('#views').innerHTML = [['look', '코디'], ['cloth', '옷'], ...(tab ? [['style', '스타일']] : [])].map(([k, n]) => `<button data-view="${k}" aria-pressed="${S.view === k}">${n}</button>`).join('');
+  if (S.view === 'style') { body.innerHTML = styleHtml(false); return; }
+  if (S.view === 'cloth') { body.innerHTML = `<div class="grid">${Object.keys(C).map(i => `<button data-cloth="${i}"><span class="pic" style="padding:10px">${one(i)}</span><span class="cap">${C[i][0]}</span></button>`).join('')}</div>`; return; }
+  const all = [...S.saved.map(id => { const t = byId(TIPS, id); return [t.say, t.wear]; }), ...mine];
+  body.innerHTML = `<div class="wx">금 · 흐림 · 아침 −3° 낮 4°</div><div class="today" tabindex="0" aria-label="오늘 코디 세 벌">${looks.map(([n, w, ids]) => `<div><span class="pic">${flat(ids)}</span><span class="cap">${n}<small>${w}</small></span></div>`).join('')}</div>`
+    + (tab ? '' : styleHtml(true)) + `<h2 class="sec" style="font-size:inherit"><span>내 코디 <i>${all.length}</i></span></h2><div class="grid">${all.map(([n, ids]) => `<div><span class="pic">${flat(ids)}</span><span class="cap">${esc(n)}</span></div>`).join('')}</div>`;
+}
+const draw = top => { const y = body.scrollTop, x = $('.today')?.scrollLeft || 0; drawBody(); body.scrollTop = top ? 0 : y; if (x && $('.today')) $('.today').scrollLeft = x; };
+function keep(sel, fn) { fn(); draw(); $(sel, app)?.focus({preventScroll: true}); }
+// ---------- 알림 · 옷 창 · 뒤로가기 ----------
+let timer = 0;
+function toast(text, undo) {
+  $('.toast', app)?.remove(); clearTimeout(timer); const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.innerHTML = `<span>${esc(text)}</span>${undo ? '<button>되돌리기</button>' : ''}`;
+  if (undo) $('button', t).onclick = () => { undo(); t.remove(); draw(); }; app.append(t); timer = setTimeout(() => t.remove(), 5000);
+}
+let close = null;
+const back = () => { if (close) history.back(); };
+addEventListener('popstate', () => { const c = close; close = null; c?.(); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && !e.isComposing) back(); });
+function cloth(id) {
+  const from = document.activeElement, sh = document.createElement('div'), el = document.createElement('div'); sh.className = 'shade'; el.className = 'sheet'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', C[id][0]);
+  el.innerHTML = `<div class="s-head"><b>${C[id][0]}</b><button class="ib" aria-label="닫기">${I.x}</button></div><span class="pic">${one(id)}</span><p>${C[id][3]}</p>`;
+  sh.onclick = back; $('.ib', el).onclick = back; app.append(sh, el); $('.ib', el).focus({preventScroll: true}); close = () => { sh.remove(); el.remove(); from?.focus?.({preventScroll: true}); }; history.pushState({sheet: 1}, '');
+}
+// ---------- 누르기 ----------
+app.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || b.closest('.sheet,.toast')) return; const d = b.dataset;
+  if (d.view) { S.view = d.view; draw(true); }
+  else if (d.open) keep(`[data-open="${d.open}"]`, () => { S.open.has(d.open) ? S.open.delete(d.open) : S.open.add(d.open); });
+  else if (d.rate) { const [id, v] = d.rate.split(':'); keep(`[data-rate="${d.rate}"]`, () => { S.rate[id] === +v ? delete S.rate[id] : S.rate[id] = +v; }); }
+  else if (d.gone) { const id = d.gone.split(':')[0]; S.gone[id] = 1; draw(); toast(`${byId(BUYS, id).name} 뺌`, () => { delete S.gone[id]; }); }
+  else if (d.save) { const on = S.saved.includes(d.save); if (on) return; keep(`[data-save="${d.save}"]`, () => { S.saved.unshift(d.save); }); toast('코디로 저장', () => { S.saved = S.saved.filter(x => x !== d.save); }); }
+  else if (d.week) { S.week = Math.max(0, Math.min(S.now, S.week + +d.week)); draw(true); }
+  else if ('more' in d) keep('[data-more]', () => { S.more = !S.more; });
+  else if (d.art) toast(`원문 열기 · ${ARTS[d.art][1]}`);
+  else if (d.cloth) cloth(d.cloth);
+});
+function paint() { document.body.classList.toggle('pc', S.size === 'pc' && innerWidth > 800); for (const s of document.querySelectorAll('[data-pick]')) for (const b of s.children) b.setAttribute('aria-pressed', String(String(S[s.dataset.pick]) === b.dataset.v)); draw(); }
+$('.pick').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const k = b.parentElement.dataset.pick; back(); S[k] = k === 'now' ? +b.dataset.v : b.dataset.v; if (k === 'now') { S.week = S.now; S.open = new Set([tipsOf(S.week)[0]?.id]); } if (k === 'place') S.view = S.place === 'tab' ? 'style' : 'look'; paint(); body.scrollTop = 0; });
+addEventListener('resize', paint);
+paint();
+}</script></body></html>

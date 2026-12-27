@@ -2,7 +2,7 @@
 // S70-80 READ-형광펜안됨: 옛 '글 칸 옆 여백' 자리(두 칸 보기에서 목록 칸 위에 뜸)를 없애고 고른 글 바로 위·아래만 쓴다. 가로는 글 칸 안.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {pickBarSpot, overlaps} from '../app/select-bar-place-model.mjs';
+import {pickBarSpot, pinBarTop, overlaps} from '../app/select-bar-place-model.mjs';
 
 const view = {w: 1280, h: 800}, bar = {w: 360, h: 34}, line = 22;
 const rect = ({left, top, w, h}) => ({left, top, right: left + w, bottom: top + h});
@@ -69,4 +69,20 @@ test('left edge is kept inside the column (and the window) above/below', () => {
   assert.equal(s.left, view.w - 8 - bar.w);
   const col2 = rect({left: 440, top: 0, w: 600, h: 800}), sel2 = rect({left: 1000, top: 300, w: 30, h: 22});
   assert.equal(pickBarSpot({sel: sel2, col: col2, bar, view, line}).left, col2.right - bar.w);
+});
+
+// 요청 #5213(노트 편집기 서식 줄, 폰): 위로 갈 때 폰 자체 선택 메뉴 자리를 비우고, 두 곳 다 안 되면 맨 아래에 붙이되 끝 손잡이를 덮지 않는다.
+test('phone format row: above leaves room for the phone own menu; the reading bar (no menu) is unchanged', () => {
+  const v = {w: 412, h: 400, top: 40}, b = {w: 380, h: 44}, sel = rect({left: 20, top: 330, w: 80, h: 22});
+  const s = pickBarSpot({sel, bar: b, view: v, line: 4, order: 'below', handle: 26, menu: 56});
+  assert.equal(s.side, 'top'); assert.equal(s.top, 330 - 4 - 56 - 44);
+  assert.equal(pickBarSpot({sel, bar: b, view: v, line: 4, order: 'below', handle: 26}).top, 330 - 4 - 44);
+  assert.equal(pickBarSpot({sel: rect({left: 20, top: 120, w: 80, h: 250}), bar: b, view: v, line: 4, order: 'below', handle: 26, menu: 56}), null);
+});
+test('pinned row: at the bottom of the visible screen, lifted above the last line when it would cover the end handle', () => {
+  const v = {w: 412, h: 400, top: 40}, b = {w: 380, h: 44}, low = 400 - 8 - 44;
+  assert.equal(pinBarTop({end: {top: 900, bottom: 922}, bar: b, view: v, handle: 26}), low); // 끝이 화면 아래로 벗어남
+  assert.equal(pinBarTop({end: {top: 200, bottom: 222}, bar: b, view: v, handle: 26}), low);
+  assert.equal(pinBarTop({end: {top: 340, bottom: 362}, bar: b, view: v, handle: 26}), 340 - 4 - 44);
+  assert.equal(pinBarTop({end: {top: 60, bottom: 82}, bar: b, view: {w: 412, h: 120, top: 40}, handle: 26}), 48); // 위 줄 아래로만
 });

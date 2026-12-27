@@ -56,7 +56,10 @@ export function wardrobeServer(page, { folders = closet(), notes = clothes(), ta
       if (m === 'POST' && body?.kind !== 'note') return r.fallback();
       // 식물 정보를 AI에 묻기 직전 '시도한 때'만 적는 저장은 화면이 뒤에서 하는 일이라 사람의 저장(writes)·한 번 거절(fail)과 따로 센다(tries).
       const rest = p => JSON.stringify(Object.entries(p || {}).filter(([k, v]) => !['tried', 'tq', 'rev'].includes(k) && v != null && v !== '' && String(v) !== '').sort());
-      const mark = m === 'PATCH' && !!body?.metadata?.plant?.tried && rest(body.metadata.plant) === rest(s.notes.find(n => n.id === id)?.metadata?.plant);
+      // '시도한 때'만 적는 저장 = 식물 정보의 나머지도, 식물 정보 밖의 다른 칸도 서버 것과 같다(식물 합치기의 표시처럼 다른 칸을 함께 바꾸는 저장은 사람의 저장이다).
+      const others = meta => JSON.stringify(Object.entries(meta || {}).filter(([k]) => k !== 'plant').sort(([a], [b]) => a.localeCompare(b)));
+      const stored = s.notes.find(n => n.id === id)?.metadata;
+      const mark = m === 'PATCH' && !!body?.metadata?.plant?.tried && rest(body.metadata.plant) === rest(stored?.plant) && others(body.metadata) === others(stored);
       (mark ? s.tries : s.writes).push({ m, id, body });
       if (s.hold) await s.hold;
       if (m === 'POST') { if (failed('create')) return json(r, { message: 'x' }, 500); if (body.id && [...s.notes, ...s.trash].some(n => n.id === body.id)) return json(r, { code: '23505', message: 'duplicate key' }, 409); const row = note(U(++seq), body.title, null, { ...body, updated_at: stamp(), created_at: stamp() }); s.notes.unshift(row); return json(r, [row], 201); }
@@ -84,17 +87,44 @@ export function wardrobeServer(page, { folders = closet(), notes = clothes(), ta
       if (b.p_view?.life && s.folders.some(f => f !== x && f.table_view?.life === b.p_view.life)) return json(r, { code: '23505', message: 'NOTE_FOLDER_LIFE_TAKEN' }, 409);
       x.table_view = b.p_view; return json(r, { ok: true, id: b.p_id, table_view: b.p_view });
     });
-    await page.route(u => u.origin === SB && u.pathname === '/functions/v1/basket-files', r => {
+    await page.route(u => u.origin === SB && u.pathname === '/functions/v1/basket-files', async r => {
       const req = r.request();
       const asked = new URL(req.url()).searchParams;
       if (req.method() === 'GET' && asked.get('action') === 'media') { (s.media ||= []).push(asked.get('file_id')); return failed('media') ? json(r, { code: 'media_unavailable' }, 502) : r.fulfill({ status: 200, contentType: 'video/webm', body: s.video }); }
-      if (req.method() === 'GET') return r.fulfill({ status: 200, contentType: 'image/png', body: PNG });
+      if (req.method() === 'GET') return r.fulfill({ status: 200, contentType: 'image/png', body: s.photo || PNG }); // s.photo = 올린 사진 대신 줄 그림
       const sent = req.postDataBuffer()?.toString('latin1') || '', id = sent.match(/name="note_id"\r\n\r\n([0-9a-f-]+)/)?.[1], row = s.notes.find(n => n.id === id);
       if (!row) return r.fulfill({ status: 200, contentType: 'image/png', body: PNG });
-      s.uploads++; if (failed('upload')) return json(r, { error: 'x', code: 'x' }, 500);
+      s.uploads++; if (s.uploadHold) await s.uploadHold; if (failed('upload')) return json(r, { error: 'x', code: 'x' }, 500);
       const taken = sent.match(/name="taken_at"\r\n\r\n([^\r]+)/)?.[1], name = sent.match(/name="file"; filename="([^"]+)"/)?.[1] || 'n.jpg', mime = sent.match(/name="file"; filename="[^"]+"\r\nContent-Type: (video\/[^\r;]+)/)?.[1] || 'image/jpeg';
       const file = `up${s.uploads}`; row.attachments = [...row.attachments, { drive_file_id: file, file_name: name, mime_type: mime, size: 10, ...(taken ? { taken_at: taken } : {}) }]; row.updated_at = stamp();
       return json(r, { ok: true, note_id: id, attachments: row.attachments, added: [file] });
+    });
+    // 입은 옷 사진 읽기(요청 #5186): s.wear = 몸통 → 답 items(배열) 또는 {status, body}(Promise도 됨). 없으면 아직 배포하지 않은 서버.
+    await page.route(u => u.origin === SB && u.pathname === '/functions/v1/ai-assist', async r => {
+      const b = r.request().postDataJSON(); if (b?.kind !== 'wear_photo') return r.fallback();
+      (s.wearCalls ||= []).push(b); const got = s.wear ? await s.wear(b, s.wearCalls.length) : { status: 400, body: { error: 'unsupported_kind' } };
+      return Array.isArray(got) ? json(r, { ok: true, kind: 'wear_photo', items: got }) : json(r, got.body, got.status);
+    });
+    // [스타일](요청 #4185, 설계 docs/design/wardrobe-style.md): s.style = {weeks: Map(월요일 → 묶음), marks: Map(열쇠 → ±1), make(몸통) → 이번 주 묶음, 못 만들었으면 {skipped: 까닭, day: 대신 주는 앞 주}, 또는 {status, body}}. 답 모양은 서버 함수 ai-assist wardrobe_style 그대로(made = 준 묶음의 월요일). 없으면 아직 적용하지 않은 서버(400).
+    await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_home_day_picks' && u.search.includes('style'), async r => {
+      const q = new URL(r.request().url()).searchParams; (s.styleReads ||= []).push(q.get('select')); if (s.styleHold) await s.styleHold;
+      if (!s.style) return json(r, { code: '42703', message: 'column app_home_day_picks.style does not exist' }, 400);
+      if (failed('style-read')) return json(r, { message: 'x' }, 500);
+      return json(r, [...s.style.weeks].sort(([a], [b]) => b.localeCompare(a)).map(([day, style]) => ({ day, style })));
+    });
+    await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_ai_feedback' && (u.search.includes('eq.wardrobe') || !u.search), async r => {
+      const req = r.request(), q = new URL(req.url()).searchParams, m = req.method(), key = eq(q, 'target_key');
+      if (m === 'GET') return json(r, [...(s.style?.marks || [])].map(([target_key, rating]) => ({ target_key, rating })));
+      if (!s.style || failed('style-mark')) return json(r, { message: 'x' }, 500);
+      if (m === 'DELETE') { s.style.marks.delete(key); return r.fulfill({ status: 204, body: '' }); }
+      const b = req.postDataJSON(); if (b.place !== 'wardrobe') return r.fallback(); (s.styleMarks ||= []).push(b);
+      if (s.style.marks.has(b.target_key)) return json(r, { code: '23505', message: 'duplicate key' }, 409);
+      s.style.marks.set(b.target_key, b.rating); return r.fulfill({ status: 201, body: '' });
+    });
+    await page.route(u => u.origin === SB && u.pathname === '/functions/v1/ai-assist', async r => {
+      const b = r.request().postDataJSON(); if (b?.kind !== 'wardrobe_style') return r.fallback();
+      (s.styleCalls ||= []).push(b); const got = s.style?.make ? await s.style.make(b, s.styleCalls.length) : { status: 400, body: { ok: false, error: 'unsupported_kind' } };
+      return got.status ? json(r, got.body, got.status) : json(r, { ok: true, kind: 'wardrobe_style', week: '2026-10-05', ...(got.skipped ? { made: got.day || null, style: s.style.weeks.get(got.day) || null, skipped: got.skipped } : { made: '2026-10-05', style: got }) });
     });
     // 옷장 시트(요청 4756번): s.sheet = {rows, pics, links, stamp, error}. 서버 함수 wardrobe-sheet의 답 모양 그대로.
     // 작은 사본 표: s.thumbs = Map(파일 id → {image, created_at}).

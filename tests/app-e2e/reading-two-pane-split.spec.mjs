@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import { newsServer } from './helpers/news-server.mjs';
 import { checkSplit } from './helpers/split-check.mjs';
-import { clickSheetItem } from './helpers/shell-navigation.mjs';
+import { openReadPlace, clickSheetItem } from './helpers/shell-navigation.mjs';
 // S70-58 READ-두칸보기(사용자 11/26 06:12 "읽을 거리랑 저장한 글 왼쪽 목록 오른쪽 본문 형태로 개편 드래그 폭 조절 가능하게 / 폴드 펼침 이야기임"):
 // 칸 나누기 폭(600px~ — 펼친 폴드 기본 화면 약 690px, PC)에서 두 화면 모두 왼쪽 목록 | 오른쪽 글.
 // ① 처음 들어오면 맨 위 글이 오른쪽에(저절로 연 글은 읽음으로 치지 않음) ② 다른 글을 누르면 오른쪽만 바뀌고 목록은 그대로
@@ -43,6 +43,7 @@ async function goMenu(page, width, name) {
     await page.locator('#mobileMenuTab').click();
     await clickSheetItem(page, name); // NAV-파일·읽기합침: 옛 칸 이름 → 새 길
   } else await page.locator('#appView>.app-nav').getByRole('link', { name, exact: true }).click();
+  if (width > 760 && name === '읽을 거리') await openReadPlace(page, 'outside'); // P10: 왼쪽 줄은 추천을 연다 — 제목 고르기 [전체]
 }
 // 두 칸이 옆으로 나란히(겹치지 않고 위 끝이 같은 줄 근처) 보이는가.
 const sideBySide = (page, list, detail) => page.evaluate(([l, d]) => {

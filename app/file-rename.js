@@ -10,6 +10,7 @@
 // [AI 이름]: ai-assist kind=file_name — 이미 읽어 둔 글자(사진 OCR·자료 본문)로 이름 하나를 추천받아 칸에 채운다. 저장은 하지 않는다.
 // 기기 저장 없음. 실패 안내는 그 칸 아래 작은 글자(role=alert).
 import { checkFileBase, splitFileName } from './file-rename-name.mjs';
+import {aiOn} from './ai-on.mjs';
 import { holdToast } from './small-notice.js';
 
 const HOLD_MS = 500, MOVE_PX = 10, DOUBLE_MS = 280;
@@ -93,6 +94,7 @@ export function openRenameEditor(trigger, {rt = globalThis.window?.KPTURuntime} 
     + `<span class="fr-acts"><button type="button" class="secondary fr-ai" data-fr-ai>이름 추천 받기</button><button type="button" class="secondary fr-save" data-fr-save>저장</button><button type="button" class="secondary fr-cancel" data-fr-cancel>취소</button></span>`
     + '<small class="fr-err" role="alert" hidden></small>';
   const input = box.querySelector('.fr-input'), err = box.querySelector('.fr-err'), saveBtn = box.querySelector('[data-fr-save]'), aiBtn = box.querySelector('[data-fr-ai]');
+  if (!aiOn(rt)) aiBtn.remove(); // AI가 꺼진 계정(이슈 5071)
   if (spec.target === 'event') aiBtn.hidden = true; // CAL-일정첨부: 일정 첨부에는 AI 이름 추천 길이 없다(서버 ai-assist는 그대로)
   input.value = base;
   const say = (text, error = true) => { err.textContent = text || ''; err.hidden = !text; err.classList.toggle('fr-note', !error); };

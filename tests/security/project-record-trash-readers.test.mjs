@@ -43,6 +43,9 @@ function latestFunctions() {
 // 함수도 사업 기록에 deleted_at is null을 직접 건다(아래 검사). 앞 migration의 사전·사후 확인 목록과는 따로 둔다.
 // 요청 #4954(20261223090000_ledger_auto_unseen): 안 본 글의 id만 주는 읽기 함수도 같은 규칙.
 const LATER_READERS = ['public.app_day_lines', 'public.app_auto_ledger_unseen'];
+// TGBOT(20261226000000_tg_bot_db·20261226010000_tgb_alerts): 텔레그램 봇 도구 셋도 INVOKER라 숨김 정책이 거르고, 함수도 휴지통 밖 조건을 직접 건다.
+// 최근 쓴 조직·사업(이름만), 회의 준비(앞 300자), 되돌리기(이 연결이 방금 만든 것만 휴지통으로).
+const BOT_READERS = ['private.app_mcp_w_tgb_meeting_brief', 'private.app_mcp_w_tgb_recent_targets', 'private.app_mcp_w_tgb_undo'];
 const KNOWN_READERS = {
   'private.app_business_records_guard': 'private.app_business_records_guard()',
   'private.app_record_overlap_guard': 'private.app_record_overlap_guard()',
@@ -71,12 +74,13 @@ const TRASH_DEFINERS = [
   'public.app_trash_restore',
 ];
 
-test('세 표를 읽는 DB 함수: INVOKER 10개(숨김 정책이 거른다) + 내용을 내보내지 않는 DEFINER 2개 + 휴지통 DEFINER 6개(주인·휴지통 행만)', () => {
+test('세 표를 읽는 DB 함수: INVOKER 13개(숨김 정책이 거른다) + 내용을 내보내지 않는 DEFINER 2개 + 휴지통 DEFINER 6개(주인·휴지통 행만)', () => {
   const readers = [...latestFunctions()].filter(([, f]) => TABLE_RX.test(f.body));
   const definers = readers.filter(([, f]) => /security\s+definer/i.test(f.header)).map(([n]) => n).sort();
   const invokers = readers.filter(([, f]) => !/security\s+definer/i.test(f.header));
   for (const [name, f] of invokers.filter(([n]) => LATER_READERS.includes(n))) assert.match(f.body, /b\.deleted_at is null/, `${name}: 사업 기록에 휴지통 밖 조건`);
-  assert.deepEqual(invokers.map(([n]) => n).sort(), [...Object.keys(KNOWN_READERS), ...LATER_READERS].sort(),
+  for (const [name, f] of invokers.filter(([n]) => BOT_READERS.includes(n))) assert.match(f.body, /r\.deleted_at is null/, `${name}: 사업 기록에 휴지통 밖 조건`);
+  assert.deepEqual(invokers.map(([n]) => n).sort(), [...Object.keys(KNOWN_READERS), ...LATER_READERS, ...BOT_READERS].sort(),
     '세 표를 읽는 함수가 바뀌었다: INVOKER면 이 목록과 migration 사전 확인 목록에 더하고, DEFINER면 deleted_at is null 거르기를 넣는다');
   assert.deepEqual(definers, [...Object.keys(ALLOWED_DEFINERS), ...TRASH_DEFINERS].sort(), '세 표를 읽는 새 DEFINER 함수: deleted_at is null 거르기와 주인 확인을 넣고 목록을 고친다');
   const all = latestFunctions();

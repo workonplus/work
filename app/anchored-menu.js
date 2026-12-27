@@ -78,7 +78,7 @@ function open(trigger,{at=null}={}){
   panel.hidden=false;if(popover){try{panel.showPopover()}catch{popover=false;panel.removeAttribute('popover')}}
   position();trigger.setAttribute('aria-expanded','true');history.pushState({...history.state,[historyKey]:id},'',location.href);onOpen(trigger,panel);panel.querySelector('button')?.focus({preventScroll:true});
 }
-  document.addEventListener('keydown',e=>{if(!active)return;if(e.key==='Tab'){const buttons=[...panel.querySelectorAll('button')],index=buttons.indexOf(document.activeElement);e.preventDefault();e.stopImmediatePropagation();buttons[(index+(e.shiftKey?-1:1)+buttons.length)%buttons.length].focus()}},true);
+  document.addEventListener('keydown',e=>{if(!active)return;if(e.key==='Tab'){const buttons=[...panel.querySelectorAll('button:not(:disabled)')],index=buttons.indexOf(document.activeElement);e.preventDefault();e.stopImmediatePropagation();buttons[(index+(e.shiftKey?-1:1)+buttons.length)%buttons.length]?.focus()}},true);
   // 뒤로가기로 이 메뉴의 기록 칸을 떠났을 때만 닫는다. 같은 뒤로가기 알림을 받는 도중에 막 열린 메뉴(앞 겹의 늦은 뒤로가기를 기다렸다 연 메뉴)는
   // 지금 기록 칸이 제 칸이므로 닫지 않는다(STAB-흔들림 3654).
   window.addEventListener('popstate',e=>{if(active&&e.state?.[historyKey]!==active.id&&history.state?.[historyKey]!==active.id)close(null,true)},true);
@@ -101,8 +101,17 @@ function open(trigger,{at=null}={}){
     if(had||on===active.trigger||on===document.body)(same||panel.querySelector('button:not(:disabled)'))?.focus({preventScroll:true});
     return true;
   }
+  // 메뉴를 품은 칸(창)을 주인이 통째로 떼었다 다시 붙였을 때 부른다(사업 보고 상세를 칸에 다시 앉힘): 브라우저가 떼는 순간 접어 둔
+  // 메뉴를 같은 단추 옆에 다시 보인다. 단추가 없어졌거나 화면에 안 보이면 닫는다. 열려 있지 않으면 아무 일도 없다.
+  function reshow(){
+    if(!active)return;
+    if(!active.trigger.isConnected||!onScreen(active.trigger)){close();return}
+    const to=host(active.trigger);if(panel.parentElement!==to)to.append(panel);
+    panel.hidden=false;if(popover){try{if(!panel.matches(':popover-open'))panel.showPopover()}catch{}}
+    position();
+  }
   // closing: 닫으며 부른 history.back()이 아직 오지 않았으면 그 약속(없으면 null). 메뉴 다음에 뒤로가기 겹을 닫는 쪽이 기다린다.
-  return {open,close,follow,refresh,get active(){return active},get closing(){return closing}};
+  return {open,close,follow,refresh,reshow,get active(){return active},get closing(){return closing}};
 }
 // 열린 메뉴의 주인을 다시 그려진 새 칸으로 옮긴다: 펼침 표시를 옮기고, PC 우클릭으로 연 메뉴(context-menu.js가 누른 자리에 고정)면 새 칸도 같은 자리에 고정한다.
 export function moveMenuTrigger(old,next){

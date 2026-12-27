@@ -102,7 +102,7 @@ function runtime({folders = [], notes = []} = {}) {
     calls.push({path, options});
     if (path.includes('app_note_folders') && !options.method) return folders;
     if (path.includes('app_note_folders') && options.method === 'POST') return [{id: FOLDER, ...options.body}];
-    if (path.includes('app_notes') && options.method === 'POST') return [{id: 'new-note', updated_at: '2026-12-03T00:00:00Z', ...options.body}];
+    if (path.includes('app_notes') && options.method === 'POST') return [{updated_at: '2026-12-03T00:00:00Z', ...options.body, id: 'new-note'}];
     if (path.includes('app_notes')) return notes;
     throw new Error('unexpected ' + path);
   }};

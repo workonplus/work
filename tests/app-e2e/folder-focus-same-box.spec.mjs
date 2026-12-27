@@ -73,6 +73,49 @@ test('파일 폰 412: 들어가기(⋯)·돌아가기([‹])는 0.2초 움직임
   expect(errors).toEqual([]);
 });
 
+// 흔들림 고침: 나무로 돌아온 0.2초 동안 제자리로 내려오는 줄이 다른 줄 위를 지나가며 누름을 가로채, 돌아오자마자 누른 다른 줄 ⋯의 메뉴가
+// 안 떴다(누르기 시작한 줄과 뗀 줄이 다름, folder-press-leaf 간헐 실패). 움직임을 멈춰 두고 때마다 모든 다른 줄 ⋯ 자리가 그 줄 것인지 본다.
+test('파일 폰 412: 돌아온 줄이 내려오는 동안에도 다른 줄 ⋯ 자리는 그 줄이 누름을 받는다', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__sink = [];
+    const a = Element.prototype.animate;
+    Element.prototype.animate = function (...x) { const m = a.apply(this, x); if (window.__hold) { m.pause(); window.__sink.push({ el: this, m }); } return m; };
+  });
+  const { errors } = await start(page, 412);
+  await openFiles(page, 412);
+  await tree(page).locator('[data-fx-tog="od:OD!1"]').click();
+  await expect(tree(page).locator('[data-fx-fold="od:OD!10"]')).toBeVisible();
+  await phoneFolder(page, 'od', 'OD!10'); // 문서함 줄보다 아래 줄 — 돌아올 때 문서함 줄 위를 지난다
+  await page.evaluate(() => { window.__hold = true; });
+  await page.goBack();
+  await expect(tree(page)).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.__sink.some(s => s.el.matches('[data-fx-fold="od:OD!10"]')))).toBe(true);
+  const out = await page.evaluate(() => {
+    const own = document.querySelector('#filesRoot [data-fx-tree] [data-fx-fold="od:OD!10"]');
+    const at = ms => window.__sink.forEach(s => { s.m.currentTime = ms; });
+    const mid = el => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+    const hit = ([x, y]) => document.elementFromPoint(x, y)?.closest('.ft-row') || null;
+    at(1000);
+    const dots = [...document.querySelectorAll('#filesRoot [data-fx-tree] .ft-row .ft-dots')].map(d => ({ row: d.closest('.ft-row'), p: mid(d) })).filter(d => d.row !== own && hit(d.p) === d.row);
+    const home = mid(own.querySelector('.ft-dots')), ownAtEnd = hit(home) === own, stolen = [];
+    let over = 0;
+    for (let ms = 0; ms < 200; ms += 2) {
+      at(ms);
+      const r = own.getBoundingClientRect();
+      for (const d of dots) { if (d.p[1] > r.top && d.p[1] < r.bottom) over++; if (hit(d.p) !== d.row) stolen.push(`${ms}ms ${d.row.dataset.fxFold || d.row.dataset.fxRmenu}`); }
+    }
+    at(199); const ownNearEnd = hit(home) === own;
+    window.__sink.forEach(s => s.m.finish());
+    return { rows: dots.length, over, stolen, ownAtEnd, ownNearEnd };
+  });
+  expect(out.rows).toBeGreaterThan(1);
+  expect(out.over).toBeGreaterThan(0); // 정말 다른 줄 위를 지난다
+  expect(out.stolen).toEqual([]);
+  expect(out.ownAtEnd).toBe(true);
+  expect(out.ownNearEnd).toBe(true); // 제자리에 다 오면 그 줄도 바로 눌린다
+  expect(errors).toEqual([]);
+});
+
 test.describe('움직임 줄이기', () => {
   test.use({ reducedMotion: 'reduce' });
   test('파일 폰 412: 기기 움직임 줄이기면 움직임 없이 바로 바뀐다', async ({ page }) => {

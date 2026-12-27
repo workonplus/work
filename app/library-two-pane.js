@@ -15,6 +15,7 @@
 //   LIB-펼친폴더안놓기(S59-9): 칸 안에서 펼친 폴더 안 자료 줄(과 그 묶음 안 빈 틈)에 놓으면 그 폴더(가장 가까운 펼친 폴더) — 자료 옮기기·PC 파일 올리기 모두
 //   library-drop.js paneDropAt 하나가 아래 묶음 표시(data-lu-pane-sub = 그 묶음의 폴더 id)로 판정한다. 표시는 그 폴더 줄.
 // - 그리기 주인은 library-upload.js luRenderLibrary 하나 — 이 부품은 #documentList 안에 넣을 HTML을 만들고, 그린 뒤 틀·폭을 붙인다.
+import {fullApp} from './my-features.js';
 import {twoPaneFrame} from './two-pane.js';
 import {mountSplitResize} from './split-resize.js';
 import {followPane} from './follow-pane.js';
@@ -120,7 +121,7 @@ export function createLibraryTwo(h) {
     const cnt = folderCountOf(n);
     // S69-84: 줄 오른쪽 ⋯ = 그 폴더 메뉴(손가락 기기는 꾹 누르기가 고르기라 메뉴는 ⋯로만, 왼쪽 나무 줄과 같은 data-lu-nav-more).
     return ftFolderRowHtml({name: n.label, count: cnt.text, countLabel: cnt.label, depth, open, hasContent: hasContent || open, tree: true, color: n.fc, mainAttrs: attrs, className: 'lu-pane-folder', tag: n.rc ? '받는 폴더' : '',
-      more: {attrs: {'data-lu-nav-more': n.id}, label: `${n.label} 폴더 메뉴`, rightClick: true}});
+      ...(fullApp() ? {more: {attrs: {'data-lu-nav-more': n.id}, label: `${n.label} 폴더 메뉴`, rightClick: true}} : {})}); // 이슈 5071: 보기 전용 계정에는 폴더 메뉴가 없다
   }
   // 펼친 빈 폴더 안 한 줄. data-lu-pane-sub(그 폴더 id) — 여기에 놓으면 그 폴더(LIB-펼친폴더안놓기 paneDropAt 그대로).
   const emptyIn = ({node, depth}) => `<div class="lu-pane-sub lu-pane-empty" data-lu-pane-sub="${h.esc(node?.id || '')}" style="--ft-depth:${depth}">${emptyHtml(FOLDER_EMPTY_TEXT)}</div>`;

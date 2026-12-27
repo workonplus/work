@@ -260,7 +260,7 @@ test('cron run: slot required, body must be {}, prunes 30-day log, counts worksp
  assert.ok(m.state.calls.rest.every(c=>c.table!=='app_workspace_members'));
  for(const slot of H.SLOTS.filter(s=>s!=='morning')){
   const r=await h.cron(slot);assert.equal(r.status,200);
-  assert.deepEqual(await r.json(),slot==='evening'?{ok:true,slot,workspaces:2,sent:0,pruned:2,now_lines:0,evening:{sent:0,held:0,off:0}}:slot==='quarter'?{ok:true,slot,workspaces:2,sent:0,pruned:2,family:{sent:0,held:0,off:0},remind:{sent:0,held:0,off:0},signup:{sent:0,held:0,off:0,found:0},note:{sent:0,off:0,failed:0}}:{ok:true,slot,workspaces:2,sent:0,pruned:2}); // FAMILY-잊지말기·OPS-새가입알림·S69-97 노트 알림: FCM 비밀값이 없으면 잊지 말기·새 가입·노트 알림도 보내지 않음(읽지도 않음)
+  assert.deepEqual(await r.json(),slot==='evening'?{ok:true,slot,workspaces:2,sent:0,pruned:2,now_lines:0,evening:{sent:0,held:0,off:0}}:slot==='quarter'?{ok:true,slot,workspaces:2,sent:0,pruned:2,family:{sent:0,held:0,off:0},remind:{sent:0,held:0,off:0},signup:{sent:0,held:0,off:0,found:0},note:{sent:0,off:0,failed:0},morning:{sent:0,held:0,off:0,none:0,failed:0}}:{ok:true,slot,workspaces:2,sent:0,pruned:2}); // FAMILY-잊지말기·OPS-새가입알림·S69-97 노트 알림: FCM 비밀값이 없으면 잊지 말기·새 가입·노트 알림도 보내지 않음(읽지도 않음)
  }
  assert.equal(h.state.calls.auth,0,'cron entrance never reads user logins');
  assert.equal(h.state.calls.fcm.length+h.state.calls.oauth.length,0);

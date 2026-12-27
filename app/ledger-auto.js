@@ -12,6 +12,7 @@
 import { affectsLedger, callsRunDue, createAutoBatcher, START_DELAY_MS } from './ledger-auto-model.mjs';
 import { createTaskSender } from './ledger-task-send.mjs';
 import { callAiAssist, AI_SUMMARY_PATH } from './basket-ai-summary.js';
+import { aiOn, AI_OFF_CODE } from './ai-on.mjs';
 
 const AUTO_TIMEOUT_MS = 120000;
 
@@ -34,6 +35,7 @@ function install(win) {
       if (Number(r?.data?.tasks) > 0) void tasks.send();
       return r;
     }
+    if (!aiOn(rt)) return { ok: false, code: AI_OFF_CODE };
     const token = rt.session.read()?.access_token;
     if (!token) return { ok: false, code: 'session_required' };
     await fetch(rt.config.url + AI_SUMMARY_PATH, { method: 'POST', cache: 'no-store', keepalive: true,

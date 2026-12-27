@@ -59,3 +59,10 @@ test('[노트로] 새 노트: 제목 = 이름 + 월.일, 첫 줄 = 날짜·이�
   assert.equal(noteDraft(pill, DAY, null, []), null);
   assert.equal(noteDraft(walk, '12월 15일', checks[0]), null);
 });
+
+test('등산(HAB-등산): 하루 기록 한 줄과 [노트로]가 산 이름·왕복 시간, 거리 없음', () => {
+  const hike = {track_id: 'r', day: DAY, kind: 'distance', data: {sport: 'hike', mountain: '가상산', seconds: 12000}};
+  assert.equal(steadyLine(steadyItems([run], [], [hike], DAY, TODAY)), '습관 · 달리기 가상산 3시간 20분');
+  assert.equal(noteDraft(run, DAY, null, [hike]).text, `${DAY} 달리기 가상산 3시간 20분`);
+  assert.equal(noteDraft(run, DAY, null, [entries[0], hike]).text, `${DAY} 달리기 5.20km, 가상산 3시간 20분\n5.20km · 30:00 · 5'46"/km\n가상산 3시간 20분`);
+});

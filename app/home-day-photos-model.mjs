@@ -11,7 +11,7 @@ export const BURST_MS = 3000;
 export const CELL_PX = 56;   // ui-standard.css .act-photo-thumb 한 칸(공용 사진 칸)
 export const GAP_PX = 4;
 
-const SHOT_NAME = /(screen[\s_-]?shot|스크린샷|캡처|화면\s*캡쳐)/i;
+const SHOT_NAME = /(screen[\s_-]?shot|스크린샷|캡[처쳐])/i;
 export const isShot = item => item?.screenshot === true || SHOT_NAME.test(String(item?.name || item?.file?.file_name || ''));
 export const takenMs = item => { const ms = Date.parse(item?.taken_at || ''); return Number.isFinite(ms) ? ms : null; };
 const isVideo = item => item?.video === true || /^video\//.test(String(item?.file?.mime_type || ''));

@@ -117,6 +117,10 @@ test('PC 1440: 기본은 한 칸 → [두 칸] 켜기(서버 기억) · 나무�
   expect(edgeCalls(server, 'job_add')[0].body).toEqual({ action: 'job_add', confirm: true, kind: 'copy', to_source: 'od', to: 'OD!1', items: [{ source: 'gd', id: 'gdDoc1' }] });
   expect(new URL(page.url()).searchParams.get('view')).toBe('files'); // F5가 새로고침하지 않음
   server.jobsHold = false;
+  // 복사가 정말 끝난 것 = 받은 칸에 그 파일 줄이 생긴 것. 전송 줄이 안 보이는 것만 보면 줄이 뜨기도 전에 지나가, 뒤의 끌어 놓기 도중에 복사가 끝나며
+  // 목록이 바뀌었다(그러면 흉내 끌기는 마지막 자리를 잃어 놓기가 오지 않는다 — 진짜 손은 끄는 동안 자리를 계속 다시 알린다, 이슈 3383).
+  const arrived = pane(page, 0).locator('[data-fx-row^="od:OD!J"]');
+  await expect(arrived).toHaveCount(1, { timeout: 15000 });
   await expect(root(page).locator('[data-fx-xfer]')).toBeHidden({ timeout: 15000 });
   // 오른쪽 칸을 원드라이브 › 가짜 2026으로 바꾸고, 왼쪽에서 고른 2개를 F6(같은 저장소 옮기기 = move 한 번).
   await treeGo(page, 'od', 'OD!10');
@@ -130,6 +134,7 @@ test('PC 1440: 기본은 한 칸 → [두 칸] 켜기(서버 기억) · 나무�
   // 두 칸 모두 서버 결과로 고쳐진다: 왼쪽에서 빠지고 오른쪽에 들어옴.
   await expect(prow(page, 0, 'od:OD!12')).toHaveCount(0);
   await expect(prow(page, 1, 'od:OD!12')).toBeVisible();
+  await expect(root(page).locator('[data-fx-xfer]')).toBeHidden({ timeout: 15000 }); // 옮긴 뒤 다시 읽기까지 끝났다(줄은 그 전에 먼저 옮겨진다)
   // 칸 사이 끌어 놓기: 오른쪽 줄을 왼쪽 칸에 놓으면 '복사 · 옮기기' 작은 고르기.
   await dragByName(prow(page, 1, 'od:OD!14'), prow(page, 0, 'od:OD!11'));
   const ask = root(page).locator('[data-fx-dropask]');
@@ -141,6 +146,7 @@ test('PC 1440: 기본은 한 칸 → [두 칸] 켜기(서버 기억) · 나무�
   await expect(ask).toBeHidden();
   await expect.poll(() => edgeCalls(server, 'job_add').length).toBe(2);
   expect(edgeCalls(server, 'job_add')[1].body).toEqual({ action: 'job_add', confirm: true, kind: 'copy', to_source: 'od', to: 'OD!1', items: [{ source: 'od', id: 'OD!14' }] });
+  await expect(arrived).toHaveCount(2, { timeout: 15000 });
   await expect(root(page).locator('[data-fx-xfer]')).toBeHidden({ timeout: 15000 });
   await shot(page, 'files-two-1440');
   // 입력 칸 안에서는 Tab·F5가 두 칸 키로 쓰이지 않는다.

@@ -1,3 +1,4 @@
+import {MENU_WORDS} from './menu-words.mjs';
 import {waitInlineHtml} from './wait-state.js';
 import {createEditBack} from './edit-back.js';
 import {holdToast as kptuHoldToast,askConfirm} from './small-notice.js'; // UI-작은알림자리: #toast도 위쪽·2초·올려 두면 멈춤(시계 하나)
@@ -6,7 +7,9 @@ import {basketOcrFor} from './basket-ocr-runtime.js';
 import {seoulInputValue, seoulDateKey, formatSeoulTime} from './meeting-time.js';
 import {whenInText} from './when-in-text.mjs'; // 요청 4814: 글 속 날짜로 일정 창을 연다
 import {effectiveOcrText} from './basket-ocr-text.mjs';
-import { readBasket, readNoteList, updateNote, saveUpdateDoc, readBasketNote, noteState, visibleNotes, filedProjects, filedOrganizations, moveToNote, suggestNoteTitle, noteClassified, canKeepInJournal } from './basket-data.js';
+import { readBasket, readNoteList, updateNote, saveUpdateText, readBasketNote, noteState, visibleNotes, filedProjects, filedOrganizations, moveToNote, suggestNoteTitle, noteClassified, canKeepInJournal } from './basket-data.js';
+import { watchLate, keepLateEdit } from './late-edit.js'; // 앱 점검 03: 저장하는 중에 닫은 수정 창의 글을 잃지 않게
+import { paintConflict, askMine } from './save-guard.mjs'; // 앱 점검 03: 그사이 바뀐 글이면 저장하지 않고 고르게
 import { noteJournalAt, setNoteJournal } from './update-journal.js';
 import { noteRequests, requestTagsHtml } from './update-requests.js';
 // basket-notes.js(노트 쪽)는 정적 import하지 않는다 — 아래 loadNotes(STAB113c)
@@ -14,13 +17,15 @@ import { mountForgetList, openForgetSend } from './forget-list.js';
 import { mountFamilyRemind } from './family-remind.js'; // FORGET-업무메모입력: 업무 칸(머리 줄 + 입력칸)이 화면을 열 때부터 자리에 있게 정적으로 붙인다
 import { plainText, forgetMenu, menuHtml, NB_SEND_ACT } from './notice-box.mjs';
 import { noteTasks, requestTaskOpen, takeBasketNoteRequest, takeNoteDocRequest, takeBasketKindRequest, peekNoteSide, basketNoteOrigin, basketBackHtml } from './basket-note-tasks.js';
-import { deleteNoteOriginal, disconnectWithUndo, disconnectLabel, offerUndoNotice } from './basket-record-delete.js';
+import { deleteNoteOriginal, disconnectWithUndo, disconnectLabel, offerUndoNotice, closeUndoNotice } from './basket-record-delete.js';
+import { quickAct, freshRead } from './quick-act.js'; // UI-바로반영(이슈 3885): 누르면 화면부터, 서버는 뒤에서
 import { mountManualLink } from './basket-manual-link.js';
 import { sendAttachmentToLibrary, requestLibraryDocument, libraryHref } from './basket-library-send.js';
 import { fillLibraryDocument } from './library-ai-fill.js';
 import { readAttachmentDocuments, putFilesIntoTargets } from './basket-file-docs.js';
 import { loadDocumentCategories } from './document-categories.js';
 import { isHwpName, requestHwpEdit } from './hwp-drive.js';
+import { fullApp } from './my-features.js'; // 이용자 기능 줄이기(이슈 5071): [업무 자료로 보내기]·한글 [수정]은 전체 기능 계정만
 import { renderMarkdownInto, showPlainText, preloadMarkdown, renderShareCards } from './markdown-view.js';
 import { paintHtmlAttachments } from './html-frame.js';
 import { copyText } from './copy-text.js';
@@ -45,7 +50,9 @@ import { bindRowSwipe, PICK, EDIT, DELETE } from './row-swipe.js';
 import { SPLIT_QUERY } from './screen-width.mjs';
 import { followPane, dockBottom } from './follow-pane.js';
 import {word} from './brand/brand.mjs';
+import {listHeld} from './list-sync.mjs';
 import {registerScreenFind, refreshScreenFind} from './screen-find.js'; // S70-54: [노트]일 때만 맨 위 칸이 노트 찾기 · S70-57: [잊지 말기] 목록이면 잊지 말기 찾기
+import {noteAddressState, retryNoteAddress, NOTE_ADDRESS_TEXT} from './note-address.js';
 
 const root = document.querySelector('#basketView'), rt = window.KPTURuntime;
 // STAB-간헐3: the refresh run whose list read is still pending (0 = none). Until it answers, an empty list is "loading",
@@ -371,7 +378,7 @@ async function linksConfirmed(noteId,targets){
   }
   renderList();if(selected?.id===noteId)paintDetailState();
   const owner=scope();
-  try { const current=await readBasket(undefined, {doc:true});if(owner!==scope())return {ok:false,stale:true};notes=current.notes;links=current.links;docs=current.docs;renderList();
+  try { const current=await freshRead(() => readBasket(undefined, {doc:true}));if(owner!==scope())return {ok:false,stale:true};notes=current.notes;links=current.links;docs=current.docs;renderList();
     if(selected?.id===noteId){selected=notes.find(n=>n.id===noteId)||selected;paintDetailState();}
     return {ok:true}; }
   catch { return {ok:false}; }
@@ -394,7 +401,11 @@ const manualDraft=()=>!!selected&&manual.hasDraft();
 // this same panel on the note side (kind = 'note', written to #basketView[data-kind] for the menu marks).
 const noteHost=root.querySelector('[data-note-host]');
 let kind='memo';
+// 노트 쪽으로 들어오는 첫 열기인가(아래 맨 끝에서 노트 쪽을 붙인 뒤 이 모듈을 끝낸다). 그때는 붙이는 동안 잊지 말기 목록을 처음부터 내려 두고
+// 메뉴·제목 표시도 노트로 둔다 — 잊지 말기가 잠깐 그려졌다 노트로 바뀌지 않게(요청 5177). 보이는 쪽을 정하는 것은 그대로 showKind다.
+const notesFirst=(()=>{const view=initialUrl.searchParams.get('view');return (view==='basket'&&initialUrl.searchParams.get('pane')==='note')||view==='pages'||peekNoteSide(rt);})();
 root.dataset.kind=kind;
+if(notesFirst){root.dataset.opening='note';list.hidden=true;root.setAttribute('aria-busy','true');basketTitle.textContent='노트';}else delete root.dataset.opening;
 // RADAR-AI없앰(2026-12-12 사용자 결정 "업무 쪽 잊지 말기 찾기 AI는 쓸모가 없어 없앤다"): 맨 위 줄 ↻(다시 찾기, 서버 ai-assist todo_radar)와
 // 그 단추 상자(screen-find.js toolsBox 'forget')는 화면째 없앴다. 목록은 화면에 들어올 때·처리할 때 다시 읽는다.
 // 목록에서 줄이 사라진 뒤 초점은 목록 첫 단추로(없으면 그대로).
@@ -422,20 +433,24 @@ let notesPart=null,notesLoading=null;
 // 그 결과는 노트 쪽의 첫 읽기가 한 번만 받아 간다(같은 사람일 때만). 쉬는 틈에 미리 붙일 때(notesLater)는 읽지 않는다.
 let earlyNotes=null;
 const takeEarlyNotes=()=>{const early=earlyNotes;earlyNotes=null;return early&&early.scope===scope()?early.docs:null};
+const withTitles=docs=>{docs.catch(()=>{});docs.titles=import('./note-bodies.mjs').then(m=>m.readTitleBodies(rt));docs.titles.catch(()=>{});return docs;};
 function loadNotes({read=false}={}){
-  if(read&&!notesPart&&!earlyNotes){const docs=readNoteList(rt);docs.catch(()=>{});earlyNotes={scope:scope(),docs};}
+  if(read&&!notesPart&&!earlyNotes&&!listHeld('notes',rt)){ // 다른 창이 받아 둔 목록이 있으면 노트 쪽이 그것으로 바로 그린다(미리 물을 것이 없다)
+    earlyNotes={scope:scope(),docs:withTitles(readNoteList(rt))};}
   notesLoading||=import('./basket-notes.js').then(({mountNotes})=>notesPart||=mountNotes(noteHost,{esc,rt,takeFirstRead:takeEarlyNotes,onOpenChange:()=>paintListChrome(),onMovedToBasket:()=>void refresh()}))
     .catch(err=>{notesLoading=null;throw err;});
   return notesLoading;
 }
 const noteDocs={
-  isOpen:()=>!!notesPart?.isOpen(),isBusy:()=>!!notesPart?.isBusy(),hasDraft:()=>!!notesPart?.hasDraft(),isUploading:()=>!!notesPart?.isUploading(),
+  isOpen:()=>!!notesPart?.isOpen(),isBusy:()=>!!notesPart?.isBusy(),holdsLeave:()=>!!notesPart?.holdsLeave(),hasDraft:()=>!!notesPart?.hasDraft(),isUploading:()=>!!notesPart?.isUploading(),
   close:options=>notesPart?.close(options),reset:()=>notesPart?.reset(),reload:()=>notesPart?.reload(),show:options=>notesPart?.show(options),
+  // 앞서 보낸 첫 읽기(earlyNotes)에는 방금 넣은 노트가 없을 수 있어 버리고 새로 읽는다.
+  landed:folder=>loadNotes().then(part=>{earlyNotes=null;return part.landed(folder)}),
 };
 // The menu marks ([정리함] / [노트] in the sidebar, tabs and menu sheet) follow the side shown: the router reads #basketView[data-kind].
 function paintNavKind(){
   const on=window.KPTURouter?.current==='basket';
-  window.dispatchEvent(new CustomEvent('kptu:basket-kind',{detail:{kind:on?kind:null}}));
+  window.dispatchEvent(new CustomEvent('kptu:basket-kind',{detail:{kind:on?root.dataset.opening||kind:null}}));
   window.KPTURouter?.syncNavigation?.();
 }
 window.addEventListener('kptu:view-changed',paintNavKind);
@@ -490,7 +505,7 @@ function showKind(next,{openId=null,folder=null,address='replace'}={}){
     return;
   }
   root.removeAttribute('aria-busy');
-  closeRowMenu();kind=next;root.dataset.kind=kind;refreshScreenFind();
+  closeRowMenu();kind=next;root.dataset.kind=kind;delete root.dataset.opening;refreshScreenFind();
   basketTitle.textContent=kind==='note'?'노트':'잊지 말기';
   const memo=kind==='memo';
   paintListChrome();
@@ -819,24 +834,33 @@ function paintJournalButton() {
 }
 // One guarded metadata write (update-journal.js); the text is not copied. Kept → it leaves 미분류 and shows on the work journal
 // under 기타 메모; removed → back to 미분류. Then 5 seconds to undo (the shared notice of basket-record-delete.js).
+// 요청 3885번(바로 반영): 누르면 화면부터 바꾸고(줄이 빠지거나 돌아옴, 상세 상태 글·메뉴 글) 서버 저장은 뒤에서 한다(공용 quick-act).
+// 서버가 거절하면 원래 모양으로 되돌리고 되돌리기 알림을 거둔 뒤 까닭을 그 자리 한 줄로 알린다. 목록 다시 읽기는 freshRead로 이 저장을 기다린다.
 async function keepInJournal(noteId, on, {undo = false} = {}) {
   if (busy) return {status:'busy', message:'지금은 바꿀 수 없어요. 잠시 뒤 다시 눌러 주세요.'};
-  const owner = scope(), inDetail = selected?.id === noteId;
+  const owner = scope(), note = notes.find(n => n.id === noteId) || (selected?.id === noteId ? selected : null);
   const say = message => { const box = selected?.id === noteId ? detail.querySelector('[data-basket-status]') : listStatus; if (box) box.textContent = message || ''; };
-  busy = true; if (inDetail) setDetailBusy(true);
-  let saved = null, failure = '';
-  try { saved = await setNoteJournal(noteId, on, rt); }
-  catch (error) { failure = error?.code === 'note_changed' ? error.message : on ? '업무일지에 남기지 못했어요. 다시 시도해 주세요.' : '업무일지에서 빼지 못했어요. 다시 시도해 주세요.'; }
-  finally { busy = false; if (inDetail && selected?.id === noteId) setDetailBusy(false); }
-  if (owner !== scope()) return {status:'stale'};
-  if (!saved) { if (!undo) say(failure); return {status:'failed', message:failure}; }
-  noteMetadataSaved(saved);
+  const failText = on ? '업무일지에 남기지 못했어요. 다시 시도해 주세요.' : '업무일지에서 빼지 못했어요. 다시 시도해 주세요.';
+  if (!note) { if (!undo) say(failText); return {status:'failed', message:failText}; }
+  const was = note.metadata && typeof note.metadata === 'object' && !Array.isArray(note.metadata) ? note.metadata : {}, next = {...was};
+  if (on) next.journal_at = new Date().toISOString(); else delete next.journal_at;
+  const put = metadata => () => { if (owner === scope()) noteMetadataSaved({id:noteId, metadata}); };
+  let failure = '';
+  const job = quickAct({key:'basket:journal:' + noteId, apply:put(next), revert:put(was), fail:failText,
+    send:async opt => {
+      let saved;
+      try { saved = await setNoteJournal(noteId, on, rt); } catch (error) { failure = error?.code === 'note_changed' ? error.message : failText; throw error; }
+      if (owner === scope() && opt.latest()) noteMetadataSaved(saved);
+    }});
+  if (undo) { const r = await job; if (owner !== scope()) return {status:'stale'}; return r.ok ? {status:'restored', message:on ? '업무일지에 다시 남겼어요.' : '업무일지에서 다시 뺐어요.'} : {status:'failed', message:failure || failText}; }
   const message = on ? '업무일지에 남겼어요. 기타 메모에서 보여요.' : '업무일지에서 뺐어요. 다시 미분류로 보여요.';
-  if (undo) return {status:'restored', message:on ? '업무일지에 다시 남겼어요.' : '업무일지에서 다시 뺐어요.'};
   say('');
-  offerUndoNotice({text:message, onUndo:async () => owner !== scope() ? {status:'stale'} : keepInJournal(noteId, !on, {undo:true})});
-  if (inDetail && selected?.id === noteId) detail.querySelector('[data-basket-note-more]')?.focus({preventScroll:true});
+  const offered = offerUndoNotice({text:message, onUndo:async () => owner !== scope() ? {status:'stale'} : keepInJournal(noteId, !on, {undo:true})});
+  if (selected?.id === noteId) detail.querySelector('[data-basket-note-more]')?.focus({preventScroll:true});
   else if (!selected) (root.querySelector(`[data-basket-row-more="${CSS.escape(noteId)}"]`) || listFocus())?.focus({preventScroll:true});
+  const r = await job;
+  if (owner !== scope()) return {status:'stale'};
+  if (!r.ok && !r.superseded) { if (offered?.isConnected) closeUndoNotice(); say(failure || failText); return {status:'failed', message:failure || failText}; }
   return {status:'done', message};
 }
 function paintAttachments() {
@@ -868,11 +892,11 @@ function fileRow(file){
   const inLibrary=['created','exists'].includes(sent?.kind),meta=[fileSize(file.size_bytes),inLibrary?'업무 자료에 있음 ✓':sent?.kind==='unknown'?'업무 자료에서 확인해 주세요':''].filter(Boolean).join(' · ');
   const link=(icon,label)=>`${LINK_ICONS[icon]}<span>${label}</span>`;
   const open=url?`<a class="basket-file-link" href="${url}" target="_blank" rel="noopener noreferrer" aria-label="${esc(name)} Drive에서 열기">${link('drive','Drive에서 열기')}</a>`:'<span class="basket-file-link-off">링크를 확인할 수 없어요.</span>';
-  const save=driveDownloadUrl(id)?`<button type="button" class="basket-file-link" data-basket-file-download="${esc(id)}" aria-label="${esc(name)} 내려받기">${link('download','내려받기')}</button>`:'';
+  const save=driveDownloadUrl(id)?`<button type="button" class="basket-file-link" data-basket-file-download="${esc(id)}" aria-label="${esc(name)} ${MENU_WORDS.download}">${link('download',MENU_WORDS.download)}</button>`:'';
   const sending=sent?.kind==='sending';
   const library=!id?'':inLibrary?(doc?`<a class="basket-file-link" href="${esc(libraryHref)}" data-basket-library-open="${esc(doc)}" aria-label="${esc(name)} 업무 자료에서 보기">${link('library','업무 자료에서 보기')}</a>`:'')
-    :sent?.kind==='unknown'?'':`<button type="button" class="basket-file-link" data-basket-library-send="${esc(id)}" aria-label="${esc(name)} ${sending?'보내는 중…':'업무 자료로 보내기'}"${sending?' disabled':''}>${link('library',sending?'보내는 중…':'업무 자료로 보내기')}</button>`;
-  const hwp=id&&isHwpName(name)?`<button type="button" class="basket-file-link" data-basket-hwp-edit="${esc(id)}" aria-label="${esc(name)} 수정">${link('edit','수정')}</button>`:'';
+    :sent?.kind==='unknown'||!fullApp(rt)?'':`<button type="button" class="basket-file-link" data-basket-library-send="${esc(id)}" aria-label="${esc(name)} ${sending?'보내는 중…':'업무 자료로 보내기'}"${sending?' disabled':''}>${link('library',sending?'보내는 중…':'업무 자료로 보내기')}</button>`;
+  const hwp=id&&fullApp(rt)&&isHwpName(name)?`<button type="button" class="basket-file-link" data-basket-hwp-edit="${esc(id)}" aria-label="${esc(name)} 수정">${link('edit','수정')}</button>`:'';
   const kind=fileKind(name),renameSpec={target:'note',id:selected?.id,driveId:id,name:String(file?.file_name||'')};
   const thumb=isPhoto(file)&&id?`<button type="button" class="basket-file-thumb" data-basket-photo="${esc(id)}" aria-label="${esc(name)} 크게 보기"></button>`
     :`<span class="basket-file-thumb basket-file-kind file-kind" data-kind="${esc(kind.key)}" aria-hidden="true">${esc(kind.label)}</span>`;
@@ -995,8 +1019,8 @@ function openDetail(id, {edit = false} = {}) {
 }
 // ED③ 업데이트: [큰 창에서 수정] opens the update in the new editor (update-window.js). It starts from the saved form (doc), else from the
 // edit field's letters converted in memory (nothing is written by opening). The window's save icon is this view's own save (saveEdit):
-// the letters and the saved form go in one PATCH that applies only while the update is still the version read now (saveUpdateDoc), so an
-// update changed in another tab or device is refused. It saves and closes, and stays with a message on failure.
+// the letters and the saved form go in one PATCH that applies only while the update's text is still what was opened (saveUpdateText), so an
+// update changed in another tab or device is not overwritten: it asks, and the window stays with the letters. It saves and closes on success.
 async function openBigWriter() {
   const field = detail.querySelector('[data-basket-text]'), id = selected?.id;
   // 첨부를 올리는 중에는 열지 않는다: 큰 창은 연 때의 판(updated_at)으로만 저장하는데, 올리기가 끝나면 판이 바뀌어 그 저장이 거절된다.
@@ -1012,17 +1036,26 @@ async function openBigWriter() {
     if (letters(fresh.raw_text) !== letters(selected.raw_text) || JSON.stringify(fresh.doc || null) !== JSON.stringify(selected.doc || null)) {
       status.textContent = '다른 곳에서 바뀐 글이에요. [최신화] 뒤 수정해 주세요.'; detail.querySelector('[data-basket-reload]').hidden = false; return;
     }
-    const version = fresh.updated_at, withDoc = hasDoc(selected);
+    const withDoc = hasDoc(selected);
+    // 저장 답이 오기 전에 창을 닫았는데 저장되지 않았으면 쓴 글을 들고 맨 위 줄로 알린다.
+    const base = selected, late = watchLate((input, result) => keepLateEdit({name: '잊지 말기', ...input, base, changed: !!result.fresh, open: openUpdateEditWindow,
+      put: ({value, text, base: from}) => saveUpdateText(id, {raw_text: text, doc: value, base: from}),
+      done: note => { notes = notes.map(n => n.id === id ? note : n); if (selected?.id === id && !busy) { selected = note; if (editing) finishEdit({force:true}); paintDetailState(); paintMode(); } renderList(); }}));
     bigWriter = openUpdateEditWindow({
       doc: withDoc ? selected.doc : null, text: field.value,
-      save: ({value, text}) => same() ? saveEdit({doc: value, text, version}) : Promise.resolve({ok: false, message: '수정 화면이 바뀌어 저장하지 못했어요.'}),
+      save: input => late.run(input, () => same() ? saveBigEdit({doc: input.value, text: input.text}, () => same() && late.open) : Promise.resolve({ok: false, message: '수정 화면이 바뀌어 저장하지 못했어요.'})),
       // UI-크게첨부: [📎 첨부] under the text is the same picker part on this screen's own file batch (upload), so a file chosen
       // in the window is the same selection as on the edit screen and is saved by the existing attachment path.
       attach: {getBatch: () => upload, isBusy: () => busy},
-      onClose: ({text, saved}) => { bigWriter = null; if (!same()) return; if (!saved && !withDoc) field.value = text; pickerFiles?.render(); field.focus(); },
+      onClose: ({text, saved}) => { late.closed(); bigWriter = null; if (!same()) return; if (!saved && !withDoc) field.value = text; pickerFiles?.render(); field.focus(); },
     });
   } catch { if (same()) status.textContent = '큰 창을 열지 못했어요. 다시 눌러 주세요.'; }
   finally { bigOpening = false; }
+}
+async function saveBigEdit(extra, same) {
+  const result = await saveEdit(extra);
+  if (!result.fresh || !same() || !(await askMine(document.querySelector('#edWindow [data-edw-save]'))) || !same()) return result;
+  return saveEdit({...extra, base: result.fresh});
 }
 function startEdit() {
   if (!selected || editing) return;
@@ -1052,12 +1085,12 @@ async function finishEdit({force = false, anchor = null} = {}) {
 async function refresh() {
   if (busy) return;
   const run = ++epoch, owner = scope();
-  loadingRun = run;
+  loadingRun = run; addressRetry = '';
   listStatus.innerHTML = waitInlineHtml(); root.querySelector('[data-basket-retry]').hidden = true; forget?.paint(); // the read's wait stays on the list's line (rows already shown stay)
   // UI-바구니첨부메모 PR 3: 자료실 분류 칩은 내 분류 목록을 따른다(목록이 오면 'kptu:document-categories-changed'로 다시 그린다).
   void loadDocumentCategories();
   try {
-    const result = await readBasket(undefined, {doc:true});
+    const result = await freshRead(() => readBasket(undefined, {doc:true}));
     if (run !== epoch || owner !== scope()) return;
     loadingRun = 0;
     notes = result.notes; links = result.links; docs = result.docs; renderList();
@@ -1067,7 +1100,7 @@ async function refresh() {
     if (requestedNote) {
       const id = requestedNote; requestedNote = null;
       if (notes.some(note => note.id === id)) openDetail(id);
-      else listStatus.textContent = '글을 찾을 수 없어요. 접근 권한과 글을 확인해 주세요.';
+      else sayNoteAddress(id);
     }
   } catch (e) {
     if (run !== epoch || owner !== scope()) return;
@@ -1080,17 +1113,33 @@ async function refresh() {
     if (loadingRun === run) { loadingRun = 0; listStatus.querySelector('[data-wait]')?.remove(); }
   }
 }
+// 요청 5177: 주소의 글(?note=)이 잊지 말기 목록에 없을 때의 말. 노트인지·휴지통인지는 앱 시작이 이미 읽었다(note-address.js) — 못 읽었으면 '없음'이라 하지 않고 [다시 시도].
+let addressRetry = '';
+function sayNoteAddress(id) {
+  const state = noteAddressState(id) || 'missing', failed = state === 'failed' || state === 'update'; // update: 있는 글인데 목록이 그 줄을 아직 못 줬다
+  listStatus.textContent = NOTE_ADDRESS_TEXT[failed ? 'failed' : state] || NOTE_ADDRESS_TEXT.missing;
+  addressRetry = failed ? id : ''; root.querySelector('[data-basket-retry]').hidden = !failed;
+}
+async function retryAddress() {
+  const id = addressRetry, owner = scope(); addressRetry = '';
+  listStatus.innerHTML = waitInlineHtml(); root.querySelector('[data-basket-retry]').hidden = true;
+  const state = await retryNoteAddress(id, rt);
+  if (owner !== scope() || window.KPTURouter?.current !== 'basket' || kind !== 'memo' || selected || busy) return;
+  if (state === 'note' || state === 'trashNote') { listStatus.textContent = ''; clearNoteAddress(); showKind('note', state === 'note' ? {openId:id} : {folder:'note-trash'}); if (state === 'trashNote') showToast(NOTE_ADDRESS_TEXT.trashNote); return; }
+  if (state === 'update') { requestedNote = id; void refresh(); return; }
+  sayNoteAddress(id);
+}
 // Resolves true when the change was saved, false when it was not (busy, no note, or the save failed).
-let patchFail = '';
+let patchFail = '', patchFresh = null, patchSaved = false; // patchFresh: 그사이 바뀌어 저장하지 않았을 때 지금 서버 글
 async function patch(changes, message, {read = false, keep = false} = {}) {
   if (busy || !selected) return false;
   if (attachGoing(selected.id)) { patchFail = '첨부를 올리는 중이에요. 다 올라간 뒤에 저장해 주세요.'; return false; }
-  const id = selected.id, run = ++epoch, owner = scope(); busy = true; patchFail = '';
+  const id = selected.id, run = ++epoch, owner = scope(); busy = true; patchFail = ''; patchFresh = null; patchSaved = false;
   detail.querySelectorAll('button,input:not(.md-task),textarea').forEach(el => el.disabled = true);
   detail.querySelector('[data-basket-status]').textContent = '저장 중…';
   try {
-    // ED③ 업데이트: with a saved form the letters and the form go together, only while the update is still the version the editor opened.
-    const note = changes.doc ? await saveUpdateDoc(id, {raw_text:changes.raw_text, doc:changes.doc, version:changes.version}) : await updateNote(id, changes);
+    // 앱 점검 03: 글(과 서식)은 고치기 시작 때(selected — 다시 불러오기 전에는 바뀌지 않는다)의 글이 서버에 그대로일 때만 저장한다.
+    const note = Object.hasOwn(changes, 'raw_text') ? await saveUpdateText(id, {base:selected, ...changes}) : await updateNote(id, changes); patchSaved = true;
     if (run !== epoch || owner !== scope()) return false;
     notes = notes.map(n => n.id === id ? note : n); selected = note;upload.attachments=note.attachments||[];
     // UI-바구니상세개편: a plain result is a short notice that goes away; guidance (what to press next) stays on the screen.
@@ -1100,8 +1149,10 @@ async function patch(changes, message, {read = false, keep = false} = {}) {
     return true;
   } catch (e) {
     if (run !== epoch || owner !== scope()) return false;
-    patchFail = e?.code === 'note_changed' ? e.message : '저장하지 못했어요. 다시 시도해 주세요.';
-    paintDetailState(); detail.querySelector('[data-basket-status]').textContent = patchFail;
+    patchFresh = e?.fresh || null; patchFail = ['note_changed', 'note_missing'].includes(e?.code) ? e.message : '저장하지 못했어요. 다시 시도해 주세요.';
+    paintDetailState(); const box = document.createElement('span'); box.className = 'status error'; box.textContent = patchFail; detail.querySelector('[data-basket-status]').replaceChildren(box); // 조직 기록과 같은 작은 줄
+    if (patchFresh && changes.doc) detail.querySelector('[data-basket-reload]').hidden = false;
+    else if (patchFresh) { const base = patchFresh; paintConflict(box, {onView:button => void reloadDetail(button), onMine:() => void saveEdit({base})}); }
     return false;
   } finally {
     busy = false; detail.querySelectorAll('button,input:not(.md-task),textarea').forEach(el => el.disabled = false);paintOcrControls();
@@ -1222,7 +1273,7 @@ async function reloadDetail(anchor=detail.querySelector('[data-basket-reload]:no
   if(dirty()){const id=selected.id;if(!(await askConfirm(anchor,{text:'저장된 글을 다시 불러올까요?',note:'수정 중인 글과 미완료 파일 선택은 비워집니다.',ok:'최신화',danger:true}))||busy||selected?.id!==id)return;}
   const id=selected.id,owner=scope(),run=++epoch;busy=true;
   detail.querySelectorAll('button,input:not(.md-task),textarea').forEach(el=>el.disabled=true);
-  try{const result=await readBasket(undefined, {doc:true});if(run!==epoch||owner!==scope())return;notes=result.notes;links=result.links;docs=result.docs;renderList();if(notes.some(n=>n.id===id))openDetail(id,{edit:editing});else closeDetail({force:true});}
+  try{const result=await freshRead(() => readBasket(undefined, {doc:true}));if(run!==epoch||owner!==scope())return;notes=result.notes;links=result.links;docs=result.docs;renderList();if(notes.some(n=>n.id===id))openDetail(id,{edit:editing});else closeDetail({force:true});}
   catch(e){if(run===epoch&&owner===scope())detail.querySelector('[data-basket-status]').textContent='글을 다시 불러오지 못했어요. 다시 시도해 주세요.';}
   finally{busy=false;detail.querySelectorAll('button,input:not(.md-task),textarea').forEach(el=>el.disabled=false);pickerFiles?.render();paintOcrControls();}
 }
@@ -1282,7 +1333,7 @@ root.addEventListener('click', e => {
   else if (b.hasAttribute('data-basket-big-write')) openBigWriter();
   else if (b.hasAttribute('data-basket-link-open')||b.hasAttribute('data-basket-task-open')) { const id = selected?.id; void manual.open(b.hasAttribute('data-basket-link-open') ? 'link' : 'task', b).then(message => { if (selected?.id === id) detail.querySelector('[data-basket-status]').textContent = message || ''; }); }
   else if (b.hasAttribute('data-basket-cancel')) void finishEdit({anchor:b});
-  else if (b.hasAttribute('data-basket-retry')) void refresh();
+  else if (b.hasAttribute('data-basket-retry')) void (addressRetry ? retryAddress() : refresh());
   else if (b.hasAttribute('data-basket-note-task')) { requestTaskOpen(b.dataset.basketNoteTask, rt); window.KPTURouter.go('tasks', {source:'delegated'}); }
   else if (b.hasAttribute('data-basket-save')) void saveEdit();
   else if (b.hasAttribute('data-basket-upload')) void saveAttachments();
@@ -1291,18 +1342,18 @@ root.addEventListener('click', e => {
   else if (b.hasAttribute('data-basket-archive')) void patch({archived_at:selected.archived_at ? null : new Date().toISOString()}, selected.archived_at ? '보류를 해제했어요.' : '보류로 보냈어요.');
 });
 // [수정 저장] (and the big window's save icon): one path. Resolves {ok:true} or {ok:false, message}.
-// extra: {doc, text, version} from the big window (the saved form and its letters); without it, the letters box is saved as before.
+// extra: {doc, text} from the big window (the saved form and its letters); without them, the letters box is saved. base: [내 글로 저장]을 누른 때의 서버 글.
 async function saveEdit(extra = null) {
   if (!selected || !editing || busy) return {ok:false, message:'지금은 저장할 수 없어요.'};
   // textarea normalizes CR/CRLF on display; do not rewrite an unchanged original.
   // Selected files stay in the editor until they are saved or cancelled.
   const pendingFiles = upload.entries.some(e => e.kind !== 'success');
   if (extra?.doc) {
-    const done = await patch({raw_text:extra.text, doc:extra.doc, version:extra.version}, pendingFiles ? '수정한 글을 저장했습니다. 선택한 첨부는 ‘첨부 저장’을 눌러 주세요.' : '수정한 글을 저장했습니다.', {read:!pendingFiles, keep:pendingFiles});
-    return done ? {ok:true} : {ok:false, message:patchFail || '저장하지 못했어요. 다시 눌러 주세요.'};
+    const done = await patch({raw_text:extra.text, doc:extra.doc, ...(extra.base ? {base:extra.base} : {})}, pendingFiles ? '수정한 글을 저장했습니다. 선택한 첨부는 ‘첨부 저장’을 눌러 주세요.' : '수정한 글을 저장했습니다.', {read:!pendingFiles, keep:pendingFiles});
+    return done || patchSaved ? {ok:true} : {ok:false, message:patchFail || '저장하지 못했어요. 다시 눌러 주세요.', fresh:patchFresh};
   }
   if (!textDirty()) { if (pendingFiles) detail.querySelector('[data-basket-status]').textContent = '저장된 글입니다. 선택한 첨부는 ‘첨부 저장’을 눌러 주세요.'; else { showToast('저장된 글입니다.'); finishEdit({force:true}); } return {ok:true}; }
-  const saved = await patch({raw_text:detail.querySelector('[data-basket-text]').value}, pendingFiles ? '수정한 글을 저장했습니다. 선택한 첨부는 ‘첨부 저장’을 눌러 주세요.' : '수정한 글을 저장했습니다.', {read:!pendingFiles, keep:pendingFiles});
+  const saved = await patch({raw_text:detail.querySelector('[data-basket-text]').value, ...(extra?.base ? {base:extra.base} : {})}, pendingFiles ? '수정한 글을 저장했습니다. 선택한 첨부는 ‘첨부 저장’을 눌러 주세요.' : '수정한 글을 저장했습니다.', {read:!pendingFiles, keep:pendingFiles});
   return saved ? {ok:true} : {ok:false, message:'저장하지 못했어요. 다시 눌러 주세요.'};
 }
 // BUG-바구니연결해제: × on a chip — one confirmation, one owner-RLS row delete (basket-record-delete.js),
@@ -1348,7 +1399,7 @@ async function rereadLinks() {
   if (window.KPTURouter.current !== 'basket') return;
   const run = ++linkReadRun, owner = scope();
   try {
-    const result = await readBasket(undefined, {doc:true});
+    const result = await freshRead(() => readBasket(undefined, {doc:true}));
     if (run !== linkReadRun || owner !== scope()) return;
     // A repaint keeps focus on the same row or chip (or that note's row when its chip is gone).
     const active = root.contains(document.activeElement) ? document.activeElement : null;
@@ -1406,7 +1457,7 @@ window.addEventListener('kptu:before-view-change',e=>{
   if(e.detail?.source==='popstate'&&!e.detail.canRestoreHistory&&(busy||dirty()||manualDraft())){
     e.detail.retainBasketDraft=true;return;
   }
-  const blockedBusy=noteDocs.isBusy()||busy;
+  const blockedBusy=noteDocs.holdsLeave()||busy;
   // UI-알림창정리(S61-31): 쓰던 것이 있으면 라우터의 공용 작은 확인창으로 묻는다(e.detail.ask, app-router.js). 저장 중이면 묻지 않고 막는다.
   if(blockedBusy){e.preventDefault();return}
   const ask=text=>e.detail.ask(text);
@@ -1445,6 +1496,8 @@ window.KPTURouter.on('basket', detail => {
 window.addEventListener('kptu:basket-notes-restored',()=>{if(window.KPTURouter.current==='basket'&&!selected&&!busy)void refresh();noteDocs.reload();});
 window.addEventListener('kptu:basket-note-created',()=>{if(window.KPTURouter.current==='basket'&&!selected&&!busy)void refresh();});
 // BIZ-저장먼저닫기 2차(S59-10): 새 업데이트의 사진·파일이 뒤에서 다 올라가면(업데이트 큰 창·빠른 입력칸·조직 기록 입력칸) 그 업데이트의
+// SHARE-저장하나(share-land.js): 폰 공유로 방금 넣은 노트가 있는 폴더로 들어간다. 다 그려지면 done이 끝난다.
+window.addEventListener('kptu:note-landed',e=>{if(e.detail&&window.KPTURouter.current==='basket'&&window.KPTURouter.sub==='note')e.detail.done=noteDocs.landed(e.detail.folder);});
 // 목록 줄과 열린 상세의 첨부를 맞춘다([첨부 저장]이 올라간 만큼 그리는 것과 같다). 목록이 아직 도는 중이면 한 번 더 읽는다(staleRead).
 window.addEventListener('kptu:update-files-sent',e=>{
   const id=e.detail?.id,list=e.detail?.attachments;if(!id||!Array.isArray(list))return;
@@ -1457,7 +1510,7 @@ renderList(); const firstRead=refresh();
 // STAB113c: 노트 쪽으로 들어오는 첫 열기(주소 ?view=basket&pane=note·옛 ?view=pages, 다른 화면이 넣어 둔 노트 열기·[노트] 쪽 요청)는 노트 쪽을 붙인 뒤
 // 이 모듈을 끝낸다 — 화면 불러오기(view-loader.js)가 이 모듈을 기다리므로 처음부터 노트 쪽으로 한 번에 그린다. 그 밖에는 첫 목록·업데이트를 다 그린 뒤
 // 쉬는 틈에 붙여 둔다(노트 쪽을 눌렀을 때 기다림 없게). 첫 읽기를 기다리는 사이에 붙이면 그 실행(모듈 약 140개)이 첫 그림을 막는다.
-const notesFirst=(()=>{const view=initialUrl.searchParams.get('view');return (view==='basket'&&initialUrl.searchParams.get('pane')==='note')||view==='pages'||peekNoteSide(rt);})();
 const notesLater=()=>void loadNotes().catch(err=>console.error('basket notes load',err));
 if(notesFirst)await loadNotes({read:true}).catch(err=>console.error('basket notes load',err));
 else void Promise.resolve(firstRead).catch(()=>{}).then(()=>requestAnimationFrame(()=>window.requestIdleCallback?window.requestIdleCallback(notesLater,{timeout:3000}):setTimeout(notesLater,300)));
+if(noteAddressState()==='trashNote')showToast(NOTE_ADDRESS_TEXT.trashNote); // 요청 5177: 휴지통에 있는 노트의 주소 — 노트 휴지통을 열고 까닭을 말한다

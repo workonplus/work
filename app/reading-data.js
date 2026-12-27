@@ -154,8 +154,7 @@ export async function syncNewsTitle(articleId, title) {
 // ---- 원문 받아 오기(차례로 하나씩) ----
 // S68-32: News에서 온 줄(원래 글 연결 칸)은 먼저 News 쪽 본문(공용 본문 표 — News 화면과 같은 읽기 길 feed-shared.js readBody·readSentences)을 본다.
 // 전문이 채워져 있으면 그 본문을 사본으로 넣고 끝(note-import 하루 횟수를 쓰지 않음). 없거나 못 읽거나 앞부분뿐이면 원래 글 주소로 note-import(기존 길).
-async function newsCopy(row) {
-  const link = linkOf(row);
+async function newsCopy(row, link = linkOf(row)) {
   if (!link) return null;
   try {
     const {readBody, readSentences} = await import('./feed-shared.js');
@@ -163,6 +162,15 @@ async function newsCopy(row) {
     let patch = copyPatch(got, null);
     if (!patch && link.type === 'outside') patch = copyPatch(null, await readSentences(link.id).catch(() => null));
     return patch;
+  } catch { return null; }
+}
+// SHARE-저장하나: 직접 넣은 줄의 원문을 전문으로 못 받았을 때(유료·막힘) 같은 주소의 읽을 거리 기사가 이미 있으면 그 본문을 쓴다(옛 '저장' 칸이 하던 일 —
+// 수집해 둔 본문이나 사람이 [직접 넣기]로 채운 본문). 내 로그인으로 읽을 수 있는 기사만(기사 표 RLS 그대로). 없거나 못 읽으면 null.
+async function sameNewsCopy(row) {
+  if (linkOf(row)) return null;
+  try {
+    const got = await api(`/rest/v1/app_news_articles?url=eq.${enc(row.url)}&select=id&limit=1`), id = Array.isArray(got) ? got[0]?.id : null;
+    return isId(id) ? await newsCopy(row, {type: 'news', id}) : null;
   } catch { return null; }
 }
 const running = new Map(); // id → promise
@@ -191,6 +199,11 @@ export function fetchBody(row) {
     if (me() !== owner) return {state: 'skipped'};
     const patch = keepOwn(row, bodyPatch(result));
     if (copy && patch.body_state !== 'ok') return saveCopy();
+    if (patch.body_state !== 'ok') {
+      const same = await sameNewsCopy(row);
+      if (me() !== owner) return {state: 'skipped'};
+      if (same && (same.body_state === 'ok' || !patch.body)) Object.assign(patch, same);
+    }
     try {
       const saved = await patchItem(row.id, patch);
       return {state: saved.body_state === 'ok' || saved.body_state === 'paywall' || saved.body_state === 'lead' ? 'ok' : 'failed', row: saved};
@@ -200,14 +213,54 @@ export function fetchBody(row) {
   running.set(row.id, job);
   return job;
 }
-window.addEventListener('kptu:session-changed', () => { running.clear(); chain = Promise.resolve(); });
+// SHARE-기사로잇기(요청 4992): 폰 공유로 넣은 줄을 읽을 거리의 같은 기사에 잇는다 — 옛 '저장' 칸처럼 요약·시사점·번역을 쓰게.
+// 서버 news-feed ?action=save_url(하루 30번, 옛 칸과 같은 한도)에 그 줄 id를 함께 보내면 서버가 원문을 한 번 읽어 기사로 두고 그 줄에 잇는다. AI는 부르지 않는다
+// (요약·시사점·번역은 지금처럼 글에서 누를 때만). 읽을 거리를 쓰는 사람(서버 기능 목록 'outside')만. 못 이으면(한도·거절·실패) null — 저장한 줄과 원문 받기는 그대로 간다.
+const SHARE_LINK_MS = 60000;
+async function linkShared(row, title) {
+  if (linkOf(row)) return linkOf(row).id;
+  const {myFeaturesOrNull} = await import('./my-features.js');
+  const features = await myFeaturesOrNull().catch(() => null);
+  if (!Array.isArray(features) || !features.includes('outside')) return null;
+  try {
+    const out = await rt().api('/functions/v1/news-feed?action=save_url', {method: 'POST', body: {url: row.url, reading: row.id, ...(title ? {title} : {})}, singleFlight: false, timeoutMs: SHARE_LINK_MS});
+    if (!out?.ok || !isId(out.id)) return null;
+    linkedTo.set(row.id, out.id);
+    return out.id;
+  } catch { return null; }
+}
+/** 공유로 넣은 줄: 먼저 잇고(원문도 서버가 그때 읽음) 그 본문을 사본으로. 못 이으면 지금처럼 note-import. fetching(id)는 이 동안 내내 true라 화면이 따로 받지 않는다. */
+function fetchShared(row, title) {
+  if (running.has(row.id)) return running.get(row.id);
+  const owner = me(), link = linkShared(row, title);
+  const job = link.then(async id => {
+    if (me() !== owner) return {state: 'skipped'};
+    const now = id ? await getItem(row.id).catch(() => null) : null;
+    running.delete(row.id);
+    return fetchBody(now?.id ? {...row, ...now} : row);
+  }).finally(() => { if (running.get(row.id) === job) running.delete(row.id); });
+  running.set(row.id, job);
+  return job;
+}
+window.addEventListener('kptu:session-changed', () => { running.clear(); linkedTo.clear(); chain = Promise.resolve(); });
 
-// ---- 폰 공유 창 '읽을 거리'(basket-share.js가 부름) ----
-// 주소 하나를 읽을 거리에 넣고(같은 주소면 그 줄), 원문은 뒤에서 받는다. 창 없이 위쪽 작은 알림: '읽을 거리에 넣었어요 [열기]'.
+// ---- 폰 공유 창 '저장한 글'(basket-share.js가 부름) ----
+// 주소 하나를 저장한 글에 넣고(같은 주소면 그 줄), 원문은 뒤에서 받는다. 창 없이 위쪽 작은 알림: '저장한 글에 넣었어요 [열기]'.
+// 원문을 끝내 못 받으면 같은 자리 알림에 한 줄을 더한다(옛 '저장' 칸이 하던 말). saved(id): 줄이 생긴 뒤(이미 있던 줄도) 한 번.
 // 발송·공유·삭제로 이어지는 흐름은 없다. 기기 저장 없음.
 export const SHARE_NOTE = Object.freeze({busy: '저장한 글에 넣는 중…', done: '저장한 글에 넣었어요', dup: '이미 저장한 글에 있어요', open: '열기',
-  noUrl: '읽을 글 주소가 없어요', toNote: '노트로 넣기', fail: '저장한 글에 넣지 못했어요', retry: '다시'});
-export async function saveSharedReading(url, {title = '', isCurrent = () => true, notify} = {}) {
+  noUrl: '읽을 글 주소가 없어요', toNote: '노트로 넣기', fail: '저장한 글에 넣지 못했어요', retry: '다시', noBody: '본문을 못 가져왔어요(원문 링크로 보기)'});
+// 알림 [열기]: 기사에 이은 줄은 목록에서 누를 때와 같은 읽을 거리 글 보기(요약·시사점·번역)로, 아직이거나 못 이었으면 저장한 글의 그 글.
+const linkedTo = new Map(); // 줄 id → 기사 id(이 탭에서 이은 것, 메모리뿐)
+async function openShared(id) {
+  const link = linkedTo.get(id);
+  if (link) {
+    const {requestNewsOpen} = await import('./news-request.mjs');
+    if (requestNewsOpen({type: 'news', id: link})) { void openOnScreen('outside'); return; }
+  }
+  if (window.KPTUReading?.open) window.KPTUReading.open(id); else { window.KPTUReadingOpen = {id}; void openOnScreen('reading'); }
+}
+export async function saveSharedReading(url, {title = '', isCurrent = () => true, notify, saved = null} = {}) {
   const working = notify(SHARE_NOTE.busy, {ms: 60000, record: false});
   let out = null;
   try { out = await addItem(url, title); }
@@ -215,15 +268,40 @@ export async function saveSharedReading(url, {title = '', isCurrent = () => true
   working.close();
   if (!isCurrent()) return null;
   if (!out?.row?.id) {
-    notify(SHARE_NOTE.fail, {error: true, ms: 20000, actions: [{label: SHARE_NOTE.retry, run: ({close}) => { close(); void saveSharedReading(url, {title, isCurrent, notify}); }}]});
+    // 글을 잃지 않게: 알림은 오래 두고, [다시]를 누르거나 인터넷이 돌아오면 같은 글을 한 번 더 넣는다(같은 주소라 두 줄이 되지 않음).
+    let used = false, shown = null;
+    const again = () => { if (used) return; used = true; window.removeEventListener('online', again); shown?.close?.(); if (isCurrent()) void saveSharedReading(url, {title, isCurrent, notify, saved}); };
+    window.addEventListener('online', again);
+    shown = notify(SHARE_NOTE.fail, {error: true, ms: 600000, actions: [{label: SHARE_NOTE.retry, run: again}]});
     return null;
   }
   const id = out.row.id;
-  notify(out.dup ? SHARE_NOTE.dup : SHARE_NOTE.done, {ms: 6000,
-    actions: [{label: SHARE_NOTE.open, run: ({close}) => { close(); window.KPTUReadingOpen = {id}; void openOnScreen('reading'); }}]});
-  window.KPTUReading?.refresh?.();
-  if (!out.dup && out.row.body_state === 'pending') void fetchBody(out.row).then(() => window.KPTUReading?.refresh?.());
+  const actions = [{label: SHARE_NOTE.open, run: ({close}) => { close(); void openShared(id); }}];
+  notify(out.dup ? SHARE_NOTE.dup : SHARE_NOTE.done, {ms: 6000, actions});
+  if (saved) void saved(id); else window.KPTUReading?.refresh?.();
+  // 전부터 있던 줄은 이미 받은 원문을 다시 받지 않는다. 다만 아직 기사에 잇지 않은 것이면 옛 '저장'처럼 잇는다.
+  if (!out.dup && out.row.body_state === 'pending') void fetchShared(out.row, title).then(got => {
+    window.KPTUReading?.refresh?.();
+    if (isCurrent() && (got?.state === 'failed' || got?.state === 'request')) notify(SHARE_NOTE.done, {ms: 6000, note: SHARE_NOTE.noBody, actions});
+  });
+  else if (!linkOf(out.row)) void linkShared(out.row, title).then(link => { if (link) window.KPTUReading?.refresh?.(); });
   return id;
+}
+
+// 요청 4992: 폰 앱이 뒤에서 넣다 끝내 못 넣은 글들(앱이 지우지 않고 들고 있던 것)을 다시 넣는다. 넣은 것마다 done(key)로 앱에 알려 지운다. 못 넣은 수를 돌려준다.
+export async function saveFailedShares(list, {isCurrent = () => true, done}) {
+  let left = 0;
+  for (const {key, url, title} of list) {
+    if (!isCurrent()) return list.length;
+    const out = await addItem(url, title).catch(() => null);
+    if (!isCurrent()) return list.length;
+    if (!out?.row?.id) { left++; continue; }
+    done(key);
+    if (!out.dup && out.row.body_state === 'pending') void fetchShared(out.row, title).then(() => window.KPTUReading?.refresh?.());
+    else if (!linkOf(out.row)) void linkShared(out.row, title);
+  }
+  window.KPTUReading?.refresh?.();
+  return left;
 }
 
 // ---------- S70-83 저장한 글 폴더(app_reading_folders, owner RLS REST 길만) ----------

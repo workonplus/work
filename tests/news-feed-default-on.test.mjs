@@ -97,7 +97,9 @@ const MORE_ON = ['news-simonwillison', 'news-lucumr', 'news-mitchellh', 'news-ad
   // READ-큐레이션(2026-12-04): 취미·생활·책·문화·역사 묶음과 AI 코딩·축구 추가분(tests/news-reading-curation.test.mjs)
   'news-gqkorea', 'news-putthison', 'news-permanentstyle', 'news-heddels', 'news-ivystyle', 'news-dieworkwear', 'news-dezeen-interiors', 'news-designmilk', 'news-guardian-gardens', 'news-guardian-food', 'news-bonappetit', 'news-saveur', 'news-parisreview', 'news-lithub', 'news-electricliterature', 'news-wwb', 'news-guardian-books', 'news-guardian-film', 'news-guardian-music', 'news-pitchfork', 'news-quietus', 'news-bandcampdaily', 'news-mubi', 'news-letterboxd', 'news-filmcomment', 'news-khan-culture', 'news-idology', 'news-smithsonian-history', 'news-publicdomainreview', 'news-jstordaily', 'news-medievalists', 'news-ageofrevolutions', 'news-historyextra', 'news-chinaheritage', 'news-historyworkshop', 'news-sslh', 'news-madeinchina', 'news-monthlyreview', 'news-historicalmaterialism', 'news-oneusefulthing', 'news-registerspill', 'news-guardian-football',
   // READ-한국어매체(2026-12-05): 한국어 취미·생활·책·문화 매체 10곳(tests/news-reading-curation.test.mjs)
-  'news-vogue-kr', 'news-wkorea', 'news-allurekorea', 'news-maisonkorea', 'news-noblesse', 'news-readersnews', 'news-mhns', 'news-chosun-culture', 'news-yna-culture', 'news-segye-culture'];
+  'news-vogue-kr', 'news-wkorea', 'news-allurekorea', 'news-maisonkorea', 'news-noblesse', 'news-readersnews', 'news-mhns', 'news-chosun-culture', 'news-yna-culture', 'news-segye-culture',
+  // 옷차림 글(옷장 스타일, 2026-12-25): tests/style-read.test.mjs
+  'news-esquire-kr', 'news-the-edit', 'news-arena-kr', 'news-bazaar-kr', 'news-elle-kr'];
 
 test('카탈로그: 종합지는 기본 켬·다 받기(NEWS-다받기 11/09)·수집 때 본문 안 읽음, 주소는 https, 화면 목록에 on이 실림', () => {
   // 기본 켬 매체는 이 목록과 정확히 같아야 한다(카탈로그에 줄을 더하면 여기도 고친다).
@@ -567,4 +569,17 @@ test('분야 거르기(섞인 피드): 국제·생활·연예·스포츠 주소 
   const out = await w.cron({step: 'media', source: 'news-mt'});
   assert.deepEqual([out.listed, out.dropped, out.inserted], [6, 4, 2]);
   assert.deepEqual(posted(w).map(r => r.title).sort(), ['가짜 동네 화재', '공공기관 통폐합 논의'].sort());
+});
+
+// 나가는 데이터 10(요청 #4954): 매체 일 한 번에 news- 줄 읽기는 한 번(고치기 전: 켠 줄 한 번 + 전체 한 번 = 두 번). 켬·끔 판단은 그대로.
+test('매체 단계 한 번의 부름: 매체 켬 줄(app_outside_sources) 읽기는 한 번뿐이고, 끈 줄·기본 켬 판단은 전과 같다', async () => {
+  const w = world({sources: [{workspace_id: WS1, source_key: 'news-khan', enabled: true}, {workspace_id: WS1, source_key: 'news-hani', enabled: false}], keywords: [], sites: {}});
+  await w.cron({step: 'media', source: 'news-khan'});
+  const reads = w.calls.filter(c => c.method === 'GET' && c.url.includes('/rest/v1/app_outside_sources')).map(c => new URL(c.url).searchParams);
+  assert.equal(reads.length, 1, '고치기 전 2번');
+  assert.equal(reads[0].get('select'), 'workspace_id,source_key,enabled');
+  assert.equal(reads[0].get('enabled'), null, '켬·끔을 가리지 않고 한 번에 읽어 서버 함수가 가른다');
+  // 끈 매체는 기본 켬이어도 읽지 않는다(no_workspace), 줄이 없는 기본 켬 매체는 켬으로 본다.
+  assert.equal((await w.cron({step: 'media', source: 'news-hani'})).status, 'no_workspace');
+  assert.notEqual((await w.cron({step: 'media', source: 'news-ohmynews'})).status, 'no_workspace');
 });

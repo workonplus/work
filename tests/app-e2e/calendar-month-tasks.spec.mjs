@@ -13,7 +13,7 @@ test('PC month cells show task titles like the phone and open the day from the t
   await expect(cellTask('pending')).toHaveText('미완료 시험 항목');
   await expect(cellTask('done')).toHaveCount(0);
   await expect(cellTask('overdue')).toHaveCSS('color','rgb(180, 35, 24)');
-  await page.screenshot({path:`.qa-month-${width}.png`,fullPage:true});
+  await page.screenshot({path:test.info().outputPath(`month-${width}.png`),fullPage:true}); // 저장소가 아니라 시험 결과 폴더에
   // 칸 위쪽(날짜 숫자)을 누르면 그 날 창, 일정 추가 창은 열리지 않는다.
   await page.locator('.cmv-date-list[data-date="2026-10-20"]').click();
   await expect(page.locator('#calendarDayModal')).toBeVisible();

@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { asUser } from './helpers/session-login.mjs'; // 시험 도구가 full_app(돌아보기 = 읽을 거리 고르기 넷째 칸, P11)을 더하지 않는 진짜 새 계정
 import { openHome } from './helpers/home-entry.mjs';
 import { clickView, openReadPlace } from './helpers/shell-navigation.mjs';
 import { NOTE_CELLS, NOTE_CELLS_NO_FEED } from './helpers/note-view.mjs';
@@ -12,7 +13,7 @@ import { NOTE_CELLS, NOTE_CELLS_NO_FEED } from './helpers/note-view.mjs';
 // - 화면 내용·주소는 그대로이고 들어가는 길과 이름만 바뀌었다. 옛 주소·저장된 메뉴 구성(옛 칸)은 새 자리로 이어진다. 가짜 서버·합성 자료만 쓴다(openHome).
 
 const SHEET = '#mobileMenu .mobile-menu-panel nav[aria-label="더 보기"]';
-const PANEL = { photos: '#photosView', files: '#filesView', library: '#libraryView', outside: '#outsideView', reading: '#readingView', arsenal: '#arsenalView', calls: '#callsView', telegram: '#telegramView' };
+const PANEL = { photos: '#photosView', files: '#filesView', library: '#libraryView', outside: '#outsideView', recs: '#recsView', reading: '#readingView', arsenal: '#arsenalView', calls: '#callsView', telegram: '#telegramView' };
 const GONE = ['읽기', '사진', '자료실', '저장한 글', '읽을 거리', '아스날', '통화', '텔레그램 소식'];
 const view = page => page.evaluate(() => window.KPTURouter?.current);
 const texts = async loc => (await loc.allTextContents()).map(t => t.trim());
@@ -102,7 +103,7 @@ for (const width of [412, 690, 1280]) test(`${width}: 메뉴 [파일](하위 업
   for (const next of ['reading', 'arsenal']) {
     if (width > 760) { // RLN1: 저장한 글은 왼쪽 줄, 아스날은 '읽을 거리' 줄 → 제목 고르기
       if (next === 'reading') await page.locator('#appView > .app-nav [data-nav-sub="note"] [data-read-bar-item="saved"]').click();
-      else { await page.locator('#appView > .app-nav [data-nav-sub="note"] [data-read-bar-item="feed"]').click(); await expectView(page, 'outside'); await openReadPlace(page, next); }
+      else { await page.locator('#appView > .app-nav [data-nav-sub="note"] [data-read-bar-item="feed"]').click(); await expectView(page, 'recs'); await openReadPlace(page, next); }
     }
     else {
       // RTB2(2026-12-10 사용자 결정, 요청 3992): 폰 [읽기]는 맨 위 하위 탭 줄 대신 아래 막대 + 제목 '읽을 거리 ▾' 고르기(read-bottom-bar.spec.mjs가 자세히 지킨다).
@@ -114,7 +115,7 @@ for (const width of [412, 690, 1280]) test(`${width}: 메뉴 [파일](하위 업
     if (width > 760) await expect(pcHead(page, 'note')).toHaveClass(/active/);
   }
   // 뒤로가기 = 이전 화면. RTB2: 폰은 저장한 글 → 아래 막대 [읽을 거리](읽을 거리 한 걸음) → 제목 고르기 [아스날]이라 한 걸음이 더 있다.
-  await page.goBack(); await expectView(page, 'outside'); // RLN1: PC도 왼쪽 '읽을 거리' 줄 → 제목 고르기 [아스날]이라 한 걸음이 더 있다
+  await page.goBack(); await expectView(page, 'recs'); // P10: 읽을 거리 줄 = 추천. RLN1: PC도 왼쪽 '읽을 거리' 줄 → 제목 고르기 [아스날]이라 한 걸음이 더 있다
   await page.goBack();
   await expectView(page, 'reading');
   await page.goBack();
@@ -127,13 +128,13 @@ for (const width of [412, 690, 1280]) test(`${width}: 메뉴 [파일](하위 업
 
 for (const width of [412, 1280]) test(`${width}: 운영자 기능이 없는 계정 — [노트] 아래 읽기 줄은 저장한 글·밑줄·메모만, 내 프로필에 통화·텔레그램 없음`, async ({ page }) => {
   await page.setViewportSize({ width, height: width > 760 ? 900 : 860 });
-  await openHome(page, { menuLayout: null, features: [] });
+  asUser(page); await openHome(page, { menuLayout: null, features: [] });
   const names = await menuNames(page, width);
   expect(names.filter(t => t === '노트')).toHaveLength(1);
   for (const gone of GONE) expect(names).not.toContain(gone);
   if (width > 760) {
     await expect(pcSubs(page, 'note')).toHaveText(NOTE_CELLS_NO_FEED); // RLN1: 아래 막대와 같은 줄, 읽을 거리 줄만 빠짐
-    await expect(pcSubs(page, 'files')).toHaveText(['업무 자료', '드라이브', '사진']);
+    await expect(pcSubs(page, 'files')).toHaveText(['업무 자료']); // 이슈 5071번: 드라이브·사진은 전체 기능만
   }
   await clickView(page, 'reading');
   await expectView(page, 'reading');
@@ -208,6 +209,7 @@ for (const features of [[], ['arsenal', 'calls', 'files', 'outside', 'telegram']
     };
     new MutationObserver(note).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'data-view'] });
   });
+  if (!features.length) asUser(page);
   await openHome(page, { menuLayout: null, features });
   await expect(page.locator('#appView')).toHaveClass(/kptu-ui-ready/);
   await page.waitForTimeout(800);

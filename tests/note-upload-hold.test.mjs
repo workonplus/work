@@ -54,3 +54,29 @@ test('같은 노트 올리기 3개가 함께 출발하고 넷째는 기다리며
   await new Promise(r => setTimeout(r, 30));
   assert.deepEqual(read.sort(), ['p1', 'p2', 'p3', 'p4'], '늦게 저장된 첫째까지 네 장 모두 한 번씩 읽는다');
 });
+
+// 요청 3669(남은 것): 넷째 사진은 차례를 기다리는 동안에도 올리기 표시에 '대기'로 있다 — 4장을 넣으면 합계가 4(전에는 3).
+test('함께 가는 자리가 찬 뒤에 넣은 사진은 처음부터 대기 표시가 있고, 차례가 오면 그 표시로 올라가 끝난다', async () => {
+  const m = await mod, up = await import('../app/upload-progress.js');
+  const rt = {copyUploadFile: async f => f, session, context, config: {url: 'https://example.test', key: 'k'}};
+  let attachments = [], n = 0; const open = [], realFetch = globalThis.fetch, realXhr = globalThis.XMLHttpRequest;
+  globalThis.XMLHttpRequest = undefined;
+  globalThis.fetch = async () => { const id = 'w' + (++n); await new Promise(r => open.push(r)); attachments = [...attachments, png(id)]; return new Response(JSON.stringify({ok: true, note_id: 'n-wait', attachments, added: [id]}), {status: 200, headers: {'content-type': 'application/json'}}); };
+  try {
+    const live = () => up.uploadJobs().filter(j => ['waiting', 'sending', 'finishing'].includes(j.phase)), runs = [];
+    for (const i of [0, 1, 2, 3]) { const b = await batchOf('n-wait', ['s' + i + '.png']); runs.push(m.uploadNoteFiles('n-wait', b, {rt, photoText: 'off'})); }
+    await new Promise(r => setTimeout(r, 20));
+    assert.equal(open.length, 3, '세 장이 함께 출발');
+    assert.equal(live().length, 4, '기다리는 넷째도 표시에 있다');
+    assert.deepEqual(live().map(j => j.phase).sort(), ['sending', 'sending', 'sending', 'waiting']);
+    assert.equal(live().find(j => j.phase === 'waiting').name, 's3.png');
+    open[0](); await runs[0]; await new Promise(r => setTimeout(r, 20));
+    assert.equal(open.length, 4, '자리가 나면 넷째가 출발'); assert.equal(live().filter(j => j.phase === 'waiting').length, 0);
+    assert.equal(live().length, 3, '넷째는 같은 표시 하나로 올라간다(표시가 둘로 늘지 않음)');
+    for (const go of open.slice(1)) go(); await Promise.all(runs);
+    assert.equal(live().length, 0);
+    // 기다리던 사진의 차례가 오기 전에 앞에서 실패해 보내지 못하면 대기 표시가 남지 않는다
+    const b = await batchOf('n-wait2', ['t0.png']); b.blocked = Object.assign(new Error('막힘'), {code: 'x'});
+    await assert.rejects(m.uploadNoteFiles('n-wait2', b, {rt})); assert.equal(live().length, 0);
+  } finally { globalThis.fetch = realFetch; globalThis.XMLHttpRequest = realXhr; }
+});

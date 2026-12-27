@@ -1,9 +1,12 @@
 // S71-05: 드라이브 맞추기(_shared/library-mirror.mjs mirrorLibrary)와 자료실 열 때 따라가기(library-files drive-auto planFollow)가
 // 같은 판정(followTarget)을 써서, 어느 쪽이 먼저 돌아도 끝 자리가 같은지 본다. 가짜 드라이브·가짜 DB, 값은 모두 가짜.
 // 고치기 전: 맞추기가 먼저 돌면 드라이브에서 사람이 옮긴 파일을 옛 자리로 되돌렸다(아래 '드라이브에서 옮김' 시험이 실패).
-import test from 'node:test';
+import nodeTest from 'node:test';
 import assert from 'node:assert/strict';
-import { FOLDER_MIME, MIRROR_MARK, followTarget, mirrorLibrary } from '../supabase/functions/_shared/library-mirror.mjs';
+import { FOLDER_MIME, MIRROR_MARK, followTarget, mirrorLibrary as realMirror } from '../supabase/functions/_shared/library-mirror.mjs';
+import { twoPaths } from './helpers/mirror-two-paths.mjs';
+// 요청 #4954 07: 모든 판을 옛 길·새 길 둘 다로.
+const { test, mirrorLibrary } = twoPaths(nodeTest, realMirror);
 import { FOLLOW_QUIET_MS, planFollow } from '../supabase/functions/library-files/drive-auto.mjs';
 
 const LIB = 'libraryFolder0001', PA = 'pairA00000000001', PB = 'pairB00000000002', FILE = 'fileX00000000001';

@@ -74,3 +74,17 @@ test('화면 CSS는 바탕색을 정하지 않는다: --ds-pick-bg·--ds-pick-in
     assert.doesNotMatch(readFileSync(f, 'utf8'), /--ds-pick-(bg|ink):/, f);
   }
 });
+
+test('고른 칸 바탕(--ds-pick-bg)을 쓰는 규칙은 글자도 짝 색(--ds-pick-ink)을 쓴다 — 짙은 색을 골라도 글자가 보이게', async () => {
+  const {readdirSync, readFileSync} = await import('node:fs');
+  const dir = new URL('../app/', import.meta.url), bad = []; let seen = 0;
+  for (const name of readdirSync(dir).filter(n => n.endsWith('.css') && n !== 'theme-tokens.css')) {
+    const css = readFileSync(new URL(name, dir), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      if (!/background(?:-color)?:[^;]*var\(--ds-pick-bg\)/.test(body)) continue;
+      seen++; if (!/(?:^|;)\s*color:\s*var\(--ds-pick-ink\)/.test(body)) bad.push(`${name} ${selector.trim()}`);
+    }
+  }
+  assert.ok(seen >= 5, `규칙을 찾지 못함(${seen})`);
+  assert.deepEqual(bad, []);
+});

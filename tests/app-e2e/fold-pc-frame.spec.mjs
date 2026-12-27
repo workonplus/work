@@ -47,7 +47,7 @@ const MENU=[
   ['조직·사업','.nav-btn[data-view="team"]','team'], // NAV-조직사업합침: 조직 관리·사업 관리 한 메뉴(맨 앞 [조직 관리] 탭)
   // MENU125(2026-12-17 사용자 결정): [사진]은 [파일] 아래 줄, 읽기 줄들은 [노트] 아래 — 칸 머리 [노트]는 노트 화면이라 [읽을 거리] 줄이 좁은 메뉴에도 보인다.
   ['사진','.nav-sub-btn[data-view="photos"]','photos',false,true],
-  ['읽을 거리','.nav-sub-btn[data-read-bar-item="feed"]','outside',false,true],
+  ['읽을 거리','.nav-sub-btn[data-read-bar-item="feed"]','recs',false,true],
   // RLN1(2026-12-10 사용자 결정, 요청 4014): [노트] 아래 줄 = 아래 막대 6칸. 아스날은 제목 고르기.
   ['저장한 글','.nav-sub-btn[data-read-bar-item="saved"]','reading',false,true],
   // MENU125b: 노트 화면의 보기 셋(보드·달력·밑줄·메모)도 [노트] 아래 줄.

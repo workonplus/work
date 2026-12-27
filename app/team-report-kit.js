@@ -19,6 +19,6 @@ export {followPane,stickTop} from './follow-pane.js';
 export {targetList,targetsLabel,firstProjectId,withFirstProject} from './report-links-model.mjs';
 export {saveReportTargets,readAllReportTargets,locationAvailable,noteLocationFromMeetings,attendeesAvailable,noteAttendeesFromMeetings,noteAreaFromMeetings,noteAreaNoneFromMeetings,LEGACY_NOTE} from './report-links.js';
 export {mountAreaFields} from './business-area-fields.js';
-export {mountRecordDoc,setRecordDoc,recordDocOf,mountRecordDocsLater} from './record-text-write.js';
+export {mountRecordDoc,setRecordDoc,recordDocReady,recordDocOf,mountRecordDocsLater} from './record-text-write.js';
 export {docPatch} from './meeting-doc.mjs';
 export {untaggedInWeek,AREA_NONE,areaRoots,areaChipOptions,matchesAreaChip,areaIdOf,shownReportWeek,inReportWeek,undatedCount,reportWeekLabel,reportDay,weekOf,shiftDays} from './business-area-model.mjs';

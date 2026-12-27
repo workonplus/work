@@ -1,8 +1,9 @@
+import { createSlimGate, slimFullReader } from "../_shared/slim-gate.mjs";
 import { isDelegatedToken } from "../_shared/delegated-token-guard.mjs";
 import {
   AUTO_SYNC_BUDGET_MS, AUTO_SYNC_MAX_PAGES, cleanFolderName, DELTA_SELECT, folderPathOf, GRAPH, GRAPH_BATCH_MAX, GRAPH_BATCH_PHOTOS, graphNextLink, insideFolder,
   isMediaMime, LIBRARY_DEFAULT, LIBRARY_MAX, LIBRARY_SCAN_PAGES, MAX_FOLDER_DEPTH, MAX_IMAGE_BYTES, MAX_ITEMS, MEDIA_URL_TTL_S, mediaFields,
-  MOVE_MAX, PHOTO_URLS_MAX, normalizeScopes, retryAfterSeconds, safeDownloadUrl, SCOPE, scopeAllowed, seoulDay, SIZES, STAR_IDS_MAX,
+  MOVE_MAX, PHOTO_URLS_MAX, directAddress, normalizeScopes, retryAfterSeconds, safeDownloadUrl, SCOPE, scopeAllowed, seoulDay, SIZES, STAR_IDS_MAX,
   SYNC_BUDGET_MS, SYNC_LOCK_MS, SYNC_MAX_PAGES, SYNC_STALE_MS, TAKEN_FIX_AT, takenOf, TRASH_DAYS, TRASH_LIST_MAX, TRASH_NAME, TRASH_OLD_NAMES, isTrashName, TRASH_PURGE_STEP, validItemId,
   SORTS, VIDEO_MIME,
 } from "./graph.ts";
@@ -118,6 +119,8 @@ export type OneDriveAdmin = {
 };
 export type OneDriveOptions = {
   env?: (name: string) => string | undefined;
+  // 전체 기능 판정 읽기(시험이 바꿔 끼운다). 없으면 admin.rpc("app_workspace_is_full")로 읽고, 못 읽으면 닫힌 쪽.
+  fullApp?: (workspaceId: string) => Promise<unknown>;
   fetch?: typeof fetch;
   now?: () => number;
   log?: (code: string) => void;
@@ -142,6 +145,9 @@ export function createOneDriveHandler(admin: OneDriveAdmin, options: OneDriveOpt
   const now = options.now ?? Date.now;
   const log = options.log ?? ((code: string) => console.error(code));
   const takenFixAt = Date.parse(options.takenFixAt ?? TAKEN_FIX_AT);
+  // 이용자 기능 줄이기(이슈 #5071): 그 작업공간이 전체 기능(full_app)인가. 기본은 서버 허용 표를 서버 키로 읽는다(app_workspace_is_full, 읽기만).
+  // deno-lint-ignore no-explicit-any
+  const fullApp = options.fullApp ?? ((workspaceId: string) => slimFullReader(admin as any, workspaceId)());
   // 찍은 시각 규칙(graph.ts cameraClockToUtc)을 고치기 전에 다 받은 색인인가. 그렇다면 한 번 처음부터 다시 받는다.
   const needsTakenRefix = (done: string | null | undefined) => !!done && Date.parse(done) < takenFixAt;
 
@@ -297,6 +303,16 @@ export function createOneDriveHandler(admin: OneDriveAdmin, options: OneDriveOpt
     graphCheck("onedrive_item", r, "onedrive_item_missing");
     return (await bodyJson(r)) as OneDriveItem;
   }
+
+  // 파일 하나의 받기 주소(graph.ts directAddress). 정보 답에 주소가 빠져 오면 /content의 302 주소를 쓴다. 토큰은 Graph에만 보낸다.
+  const directOf = (stage: string, token: string, id: string, item: OneDriveItem) => directAddress({
+    stage, id, raw: item["@microsoft.graph.downloadUrl"], check: safeDownloadUrl, log,
+    ask: async (at, url, init) => {
+      const r = await call(at, url, { ...init, headers: { Authorization: `Bearer ${token}` } });
+      if (r.status < 300 || r.status >= 400) graphCheck(at, r, "onedrive_item_missing");
+      return r;
+    },
+  });
 
   const folderOf = (conn: Awaited<ReturnType<typeof readConnection>>) => {
     if (!conn) throw new Fail(424, "onedrive_not_connected");
@@ -1806,7 +1822,7 @@ export function createOneDriveHandler(admin: OneDriveAdmin, options: OneDriveOpt
     if (bad) throw new Fail(404, "onedrive_item_missing");
     const mime = String(item.file?.mimeType || "").toLowerCase();
     if (purpose === "play" && !VIDEO_MIME.test(mime)) throw new Fail(400, "onedrive_request_invalid");
-    const url = safeDownloadUrl(typeof item["@microsoft.graph.downloadUrl"] === "string" ? item["@microsoft.graph.downloadUrl"] : null);
+    const url = await directOf("onedrive_media_url", token, body.id, item);
     if (!url) throw new Fail(502, "onedrive_media_unavailable");
     return json({
       url: url.toString(), expires_in: MEDIA_URL_TTL_S, kind: VIDEO_MIME.test(mime) ? "video" : "photo", mime,
@@ -1944,8 +1960,18 @@ export function createOneDriveHandler(admin: OneDriveAdmin, options: OneDriveOpt
     if (trashId && item.parentReference?.id === trashId) return { why: "trashed" } as const;
     if (!isJpeg(item)) return { why: "not_jpeg" } as const;
     if (typeof item.size !== "number" || item.size <= 0 || item.size > META_BYTES) return { why: "too_big" } as const;
-    const url = safeDownloadUrl(typeof item["@microsoft.graph.downloadUrl"] === "string" ? item["@microsoft.graph.downloadUrl"] : null);
-    if (!url || typeof item.eTag !== "string" || !item.eTag || item.eTag.length > 300) return { why: "unavailable" } as const;
+    if (typeof item.eTag !== "string" || !item.eTag || item.eTag.length > 300) return { why: "unavailable" } as const;
+    let url: URL | null;
+    try {
+      url = await directOf("onedrive_meta_url", token, id, item);
+    } catch (e) {
+      // 이 사진만의 실패는 사진별 이름으로(위 정보 답과 같은 가르기). 연결 끊김·연결 풀림은 요청 전체 실패 그대로.
+      if (e instanceof Fail && e.status === 404) return { why: "missing" } as const;
+      if (e instanceof Fail && e.status === 429) return { why: "throttled", wait: Number(e.extra?.retry_after) || 30 } as const;
+      if (e instanceof Fail && e.status === 502) return { why: "unavailable" } as const;
+      throw e;
+    }
+    if (!url) return { why: "unavailable" } as const;
     return { item, url, etag: item.eTag } as const;
   }
   // 사전 인증 주소에서 받는다(토큰 없이). 앞부분만(head) 또는 전부. 크기 한도를 넘으면 중간에 멈춘다.
@@ -2112,6 +2138,8 @@ export function createOneDriveHandler(admin: OneDriveAdmin, options: OneDriveOpt
     return json({ done, failed, ...(retryAfter ? { retry_after: retryAfter } : {}) });
   }
 
+  // actions 표 밖에서 바로 가르는 동작(아래 if 줄). 문(slim-gate)이 이 이름들도 표에서 찾는다 — 시험이 if 줄과 이 묶음을 맞춰 본다.
+  const DIRECT_ACTIONS = new Set(["photo", "photo-urls", "photo-delete", "media-url", "photos-meta-read", "photos-meta-write"]);
   return async (req: Request): Promise<Response> => {
     if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
     try {
@@ -2140,6 +2168,13 @@ export function createOneDriveHandler(admin: OneDriveAdmin, options: OneDriveOpt
       }
       if (!body || typeof body !== "object" || Array.isArray(body)) throw new Fail(400, "json_invalid");
       const action = body.action;
+      // 이용자 기능 줄이기(이슈 #5071): 원드라이브·사진 기록에 쓰는 동작(지우기·옮기기·폴더·휴지통 되살리기/비우기·찍은 정보 쓰기)은 전체 기능 작업공간만.
+      // 연결·읽기(하루 기록의 그날 사진, 보드에 사진 넣기)는 그대로 — 판정을 읽지도 않는다. 동작 표는 _shared/slim-gate.mjs 한 곳.
+      // 모르는 동작은 아래에서 전처럼 400. 아는 동작은 원드라이브·색인에 닿기 전에 거절하고, 판정을 못 읽으면 닫힌 쪽(403).
+      if (typeof action === "string" && (DIRECT_ACTIONS.has(action) || Object.hasOwn(actions, action))) {
+        const gate = createSlimGate("onedrive-photos", () => fullApp(member.workspace_id));
+        if (!(await gate.ok(action))) throw new Fail(403, "feature_off");
+      }
       if (action === "photo") return await photo(member.workspace_id, body);
       if (action === "photo-urls") return await photoUrls(member.workspace_id, body);
       if (action === "photo-delete") return await photoDelete(member.workspace_id, body);

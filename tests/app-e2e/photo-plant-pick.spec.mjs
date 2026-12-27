@@ -151,7 +151,8 @@ test('알림 [식물 보기] → 그 식물 기록, 뒤로가기면 사진 화�
   await openShot(page, 'O1'); await openPickFromViewer(page); await pick(page, 206).click();
   await notice(page).getByRole('button', { name: '식물 보기' }).click();
   await expect(page.locator('#plantsView [data-lw-title]')).toHaveValue('가상 들꽃');
-  await page.goBack(); await page.goBack(); await expect(page.locator('#photosView')).toBeVisible(); expect(srv.errors).toEqual([]);
+  await page.goBack(); await expect(page.locator('#photosView')).toBeVisible(); // 표준 동작 B1: 한 번에 사진으로
+  expect(srv.errors).toEqual([]);
 });
 
 test('올리기가 실패하면 기록을 남기지 않고 [다시], 기록이 실패하면 붙인 사진도 뺀다', async ({ page }) => {

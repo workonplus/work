@@ -13,7 +13,11 @@ const checkList = name => {
 };
 
 test('화면 값 목록 = DB 검사 값', () => {
-  assert.deepEqual(KINDS.map(([k]) => k), checkList('app_bargaining_cases_kind_check'));
+  // 구분은 AGREEMENT ①(20261226170000)이 같은 이름 검사로 다시 만들어 '별도 합의'(separate)를 더했다 — 그 파일의 값이 지금 값이다.
+  const kinds = readFileSync(new URL('../supabase/migrations/20261226170000_agreement_clauses.sql', import.meta.url), 'utf8')
+    .match(/constraint app_bargaining_cases_kind_check\s+check \(kind in \(([^)]*)\)/)[1].split(',').map(v => v.trim().replace(/'/g, ''));
+  assert.deepEqual(KINDS.map(([k]) => k), kinds);
+  assert.deepEqual(kinds.slice(0, 4), checkList('app_bargaining_cases_kind_check'));
   assert.deepEqual(STATUSES.map(([k]) => k), checkList('app_bargaining_cases_status_check'));
   assert.deepEqual(METHODS.map(([k]) => k), checkList('app_bargaining_ratifications_method_check'));
   assert.deepEqual(RESULTS.map(([k]) => k), checkList('app_bargaining_ratifications_result_check'));

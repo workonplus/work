@@ -60,6 +60,30 @@ test('PC 1280: 보고를 열면 주간보고가 접히고 결과 칸은 화면 �
   expect(errors).toEqual([]);
 });
 
+// 뒤에서 목록을 다시 그려도(자료 바뀜·맞추기) 같은 보고의 상세는 칸 안에서 내려 둔 자리와 열어 둔 ⋯ 메뉴가 그대로다(전에는 맨 위로 가고 메뉴가 닫혔다).
+test('PC 1280: 목록을 다시 그려도 보고 상세의 내린 자리와 열어 둔 ⋯ 메뉴가 그대로',async({page})=>{
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await open(page);
+  await page.locator('#meetingList .mcol-kinds [data-meeting-kind]').filter({hasText:'합성 상집'}).click();
+  await page.locator('#meetingList [data-meeting-round="m-a"]').click();
+  const pane=page.locator('#meetingList .mcol-result');
+  await expect(pane.locator('#meetingRoundDetailModal.mrd-docked')).toBeVisible();
+  await expect.poll(()=>pane.evaluate(e=>e.scrollHeight-e.clientHeight)).toBeGreaterThan(300);
+  const redraw=()=>page.evaluate(()=>window.dispatchEvent(new Event('kptu:meeting-name-sorts')));
+  // ⋯ 메뉴를 연 채 다시 그리기: 메뉴가 열린 채 남는다.
+  await page.locator('#mrdMore').click();
+  const menu=page.locator('#mrdMoreMenu');
+  await expect(menu).toBeVisible();
+  await redraw();await page.waitForTimeout(300);
+  await expect(menu).toBeVisible();await expect(page.locator('#mrdMore')).toHaveAttribute('aria-expanded','true');
+  await page.keyboard.press('Escape');await expect(menu).toBeHidden();
+  // 칸 안에서 내려 둔 자리.
+  await pane.evaluate(e=>{e.scrollTop=240});
+  await redraw();await page.waitForTimeout(300);
+  expect(Math.abs(await page.locator('#meetingList .mcol-result').evaluate(e=>e.scrollTop)-240)).toBeLessThanOrEqual(2);
+  expect(errors).toEqual([]);
+});
+
 // UI-두칸높이(2026-11-26 사용자 결정, S71-60): 앞 규칙('결과가 짧으면 칸도 짧다')을 바꿨다 — 칸 높이를 내용·고정 숫자로 묶지 않고 창 끝까지 쓴다(칸 안 스크롤은 없음).
 test('PC 1280: 결과가 짧아도 칸은 창 아래 끝까지(칸 안 스크롤 없음)',async({page})=>{
   await open(page);

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {cleanNotes, suggestions, metaLine, draftOf, decisionBody, openedFromPush, shortDay, noteLine, FIRM_LABEL, NOTE_SELECT} from '../app/family-notes-model.mjs';
-import {addTopLines, addTopDoc, dropLine, defaultFolder, listNoteIn, newNoteTitle, nextTopOrder, isListNote, FAMILY_FOLDER} from '../app/family-note-send.mjs';
+import {listLine, addTopLines, addTopDoc, dropLine, defaultFolder, listNoteIn, newNoteTitle, nextTopOrder, isListNote, FAMILY_FOLDER} from '../app/family-note-send.mjs';
 import {toPlain} from '../app/ed-text.mjs';
 const id = n => `f0000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const rows = [
@@ -43,6 +43,15 @@ test('노트 한 줄 = 체크 목록 한 줄 ☐ 내용 (출처 날짜 · 말한
   assert.equal(noteLine(n[0]), '☐ 토요일에 산책 가자고 함 (텔레그램 11/5 · 말한 때: 토요일)');
   assert.equal(noteLine(n[2], true), '☑ 우유 사 오기 (텔레그램 11/1)');
   assert.equal([...noteLine({...n[1], body: '가'.repeat(400)})].length, 300);
+});
+test('300자를 넘는 긴 줄도 끝 꼬리(출처)는 남는다 — 줄이는 것은 내용이다', () => {
+  const n = cleanNotes(rows);
+  const long = noteLine({...n[0], body: '가'.repeat(400)}), list = listLine('나'.repeat(400), '소식 · 통화 · 12/2');
+  assert.equal([...long].length, 300); assert.equal([...list].length, 300);
+  assert.ok(long.endsWith('(텔레그램 11/5 · 말한 때: 토요일)'), long.slice(-40));
+  assert.ok(list.endsWith('나 (소식 · 통화 · 12/2)'), list.slice(-40));
+  assert.equal(listLine('지어낸\n일', '잊지 말기 12/1'), '☐ 지어낸 일 (잊지 말기 12/1)');
+  assert.equal(listLine('  ', '꼬리'), '');
 });
 test('줄 더하기(LISTTOP): 새 줄은 맨 위, 기존 줄 차례는 그대로, 끝 빈 문단은 걷어 냄', () => {
   const one = addTopLines(null, ['☐ 가']);

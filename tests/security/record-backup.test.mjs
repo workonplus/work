@@ -14,7 +14,7 @@ const SB = 'https://synthetic.supabase.test', ANON = 'anon-synthetic', SERVICE =
 const USER = '20000000-0000-4000-8000-000000000001', WS = '10000000-0000-4000-8000-00000000000a', OTHER_WS = '10000000-0000-4000-8000-00000000000b';
 const SECRET = '가짜 비밀 노트 본문';
 
-function world({ connected = true, owner = WS, oldDays = [], features = [], rootName = null, appRoot = undefined, rootParent = 'root', saved = {} } = {}) {
+function world({ connected = true, owner = WS, oldDays = [], features = [], more = {}, rootName = null, appRoot = undefined, rootParent = 'root', saved = {} } = {}) {
   const calls = [], logs = [];
   // DRVFIX: 가짜 드라이브(tests/helpers/fake-drive.mjs) — 검색(q)을 실제처럼 풀고, appProperties는 붙인 창구에서만 보인다.
   const drive = fakeDrive({ clientOf: t => t === 'drive-token-full' ? 'full' : 'review' });
@@ -22,7 +22,7 @@ function world({ connected = true, owner = WS, oldDays = [], features = [], root
   let root = null;
   if (rootName || oldDays.length) root = drive.add({ name: rootName || 'WORK ON+ 백업', parents: [rootParent], appProperties: { kptu_backup: 'root' } });
   for (const d of oldDays) drive.add({ name: d, parents: [root.id], appProperties: { kptu_backup: 'day', kptu_backup_date: d } });
-  const rows = { app_notes: [{ id: 'n1', workspace_id: WS, title: '가짜 노트', body: SECRET }], app_profiles: [{ user_id: USER, display_name: '가짜 이름' }], app_suborganization_updates: [{ id: 'u1', raw_text: '가짜 보고', o: { workspace_id: WS } }] };
+  const rows = { app_notes: [{ id: 'n1', workspace_id: WS, title: '가짜 노트', body: SECRET }], app_profiles: [{ user_id: USER, display_name: '가짜 이름' }], app_suborganization_updates: [{ id: 'u1', raw_text: '가짜 보고', o: { workspace_id: WS } }], ...more };
   async function fetch(url, init = {}) {
     url = String(url); const method = init.method || 'GET', h = init.headers || {};
     calls.push({ url, method, headers: h, body: init.body });
@@ -31,7 +31,9 @@ function world({ connected = true, owner = WS, oldDays = [], features = [], root
     if (url.startsWith(`${SB}/rest/v1/`)) {
       const u = new URL(url), table = u.pathname.split('/').pop();
       if (method === 'HEAD') return new Response(null, { status: 200, headers: { 'Content-Range': `0-0/${(rows[table] || []).length}` } });
-      return Response.json(Number(u.searchParams.get('offset')) > 0 ? [] : (rows[table] || []));
+      const only = u.searchParams.get('workspace_id')?.replace(/^eq\./, '');
+      const list = (rows[table] || []).filter(r => !only || r.workspace_id === undefined || r.workspace_id === only);
+      return Response.json(Number(u.searchParams.get('offset')) > 0 ? [] : list);
     }
     return drive.fetch(url, init);
   }
@@ -62,7 +64,7 @@ test('거절: 로그인 없음·틀린 로그인·owner 아님·모르는 입구
 });
 
 test('기록 읽기는 사용자 토큰 + anon 키, 내 작업공간 조건만(서비스 역할 키 안 씀)', async () => {
-  const w = world({ features: ['telegram', 'calls'] });
+  const w = world({ features: ['telegram', 'calls', 'full_app'] });
   const r = await w.ask('run', { kinds: M.KINDS });
   assert.equal(r.status, 200);
   const reads = w.calls.filter(c => c.url.startsWith(`${SB}/rest/v1/`) && !c.url.startsWith(`${SB}/rest/v1/rpc/`));
@@ -115,7 +117,7 @@ test('드라이브 연결 없음: 상태는 개수만, 실행은 409 DRIVE_NOT_C
   const w = world({ connected: false });
   const s = await (await w.ask('status')).json();
   assert.equal(s.connected, false); assert.equal(s.last_at, null);
-  assert.deepEqual(s.kinds.map(k => k.key), M.KINDS.filter(k => k !== 'telegram' && k !== 'calls'));
+  assert.deepEqual(s.kinds.map(k => k.key), M.KINDS.filter(k => !['mind', 'telegram', 'calls'].includes(k)));
   assert.equal(s.kinds.find(k => k.key === 'notes').count, 1);
   assert.ok(!JSON.stringify(s).includes(SECRET));
   const r = await w.ask('run', { kinds: ['notes'] });
@@ -261,6 +263,36 @@ test('B2 run: 가족 기록·텔레그램·통화를 고르면 사용자 토큰�
   assert.deepEqual(inDay, ['가족 기록 (읽기용)', '가족 기록 - 가족 기록.csv', '텔레그램 정리 (읽기용)', '텔레그램 정리 - 텔레그램 소식.csv', '통화 정리 (읽기용)', '통화 정리 - 개인 통화.csv', '통화 정리 - 업무 통화.csv']);
   // 기능 확인은 실행마다 한 번(종류 판정과 폴더 이름이 같은 답을 씀).
   assert.equal(w.calls.filter(c => c.url.endsWith('/rpc/app_my_features')).length, 1);
+});
+
+// MINDBAK(2026-12-25 사용자 결정): 생활 › 마음챙김 칸에 적은 것도 고르면 담는다. 가족 기록과 같은 모양(기본 꺼짐), 그 칸이 있는 전체 기능 작업공간에서만.
+test('MINDBAK: 마음챙김은 전체 기능 작업공간에만 기본 꺼짐으로 보이고, 고르면 내 줄만 드라이브에 담는다', async () => {
+  const MIND = ['app_mind_controls', 'app_mind_moods', 'app_mind_pauses', 'app_mind_texts'];
+  const full = await (await world({ features: ['full_app'] }).ask('status')).json();
+  assert.deepEqual(full.kinds.filter(k => k.key === 'mind').map(k => [k.label, k.default]), [['마음챙김', false]]);
+  for (const features of [[], ['calls'], 'fail']) {
+    const w = world({ features });
+    assert.ok(!(await (await w.ask('status')).json()).kinds.some(k => k.key === 'mind'), JSON.stringify(features));
+    const r = await w.ask('run', { kinds: ['mind'] });
+    assert.equal(r.status, 400); assert.equal((await r.json()).error, 'BAD_KINDS');
+    assert.ok(!w.calls.some(c => c.url.includes('/rest/v1/app_mind_')), '거절되면 표를 읽지 않는다');
+    assert.equal(w.drive.files.length, 0);
+  }
+  const mine = '가짜 받은 말', theirs = '남의 가짜 말';
+  const w = world({ features: ['full_app'], more: {
+    app_mind_pauses: [{ id: 'p1', workspace_id: WS, said: mine }, { id: 'p2', workspace_id: OTHER_WS, said: theirs }],
+    app_mind_moods: [{ workspace_id: WS, day: '2026-12-24', words: ['calm'] }, { workspace_id: OTHER_WS, day: '2026-12-24', line: theirs }],
+  } });
+  const r = await w.ask('run', { kinds: ['mind'] }), out = await r.json();
+  assert.equal(r.status, 200); assert.equal(out.count, 2, '내 줄 둘만 센다');
+  const reads = w.calls.filter(c => c.url.startsWith(`${SB}/rest/v1/app_`));
+  assert.deepEqual([...new Set(reads.map(c => new URL(c.url).pathname.split('/').pop()))].sort(), MIND);
+  for (const c of reads) { assert.equal(c.headers.Authorization, 'Bearer good'); assert.equal(c.headers.apikey, ANON); assert.equal(new URL(c.url).searchParams.get('workspace_id'), `eq.${WS}`); }
+  const day = w.drive.files.find(f => f.appProperties?.kptu_backup === 'day');
+  assert.deepEqual(w.drive.files.filter(f => f.parents?.[0] === day.id).map(f => f.name).sort(), ['마음챙김 (읽기용)', '마음챙김 - 내 말 · 담은 말.csv', '마음챙김 - 두 칸 적기.csv', '마음챙김 - 잠깐 멈춤.csv', '마음챙김 - 하루 낱말.csv'].sort());
+  const sent = w.calls.filter(c => c.url.includes('/upload/drive/')).map(c => String(c.body)).join('');
+  assert.ok(sent.includes(mine) && !sent.includes(theirs), '남의 줄은 파일에 없다');
+  assert.ok(!(JSON.stringify(out) + JSON.stringify(w.logs)).includes(mine), '응답·로그에 내용 없음');
 });
 
 // 요청 #3648 B3(2026-12-11 사용자 결정): 오늘 기준 4주가 지난 날짜 폴더만, 앱이 만든 것만 휴지통으로.

@@ -1,6 +1,7 @@
 // 돌아보기 '그날 돌아보기' 모으기(요청 4878, app/review-day-data.js). 화면은 아직 없어 로그인한 앱에서 모듈을 직접 부른다. 가짜 기록만.
 import {test, expect} from '@playwright/test';
 import {openHome} from './helpers/home-entry.mjs';
+import {OPERATOR_REPORT_CALENDAR} from '../org-order-fixture.mjs';
 
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
 const DAY = '2026-10-05';
@@ -33,8 +34,12 @@ test('날짜 하나 펼치기 자료: 그날 것만 모이고, 자리 크기가 
   await get('/rest/v1/app_business_records', () => [{id:'b1', space_id:'s1', day:DAY, end_day:null, body:'가상 사업 줄', source_kind:'user'}, {id:'b2', space_id:'s1', day:'2026-10-07', end_day:null, body:'다른 날 줄', source_kind:'user'}]);
   await get('/rest/v1/app_diary_stars', () => [{source:'onedrive', item_key:'od1', taken_day:DAY}, {source:'onedrive', item_key:'od2', taken_day:'2026-10-01'}]);
   await get('/rest/v1/app_photo_words', () => []);
-  await page.route(u => u.origin === SB && u.pathname === '/functions/v1/google-calendar', r => (new URL(r.request().url()).searchParams.get('action') === 'events'
-    ? r.fulfill({json:{events:[{id:'e1', title:'가상 일정', start:at('10:00'), end:at('11:00'), calendarId:'c'}, {id:'e2', title:'다른 날 일정', start:'2026-10-06T10:00:00+09:00', end:'2026-10-06T11:00:00+09:00', calendarId:'c'}]}}) : r.fallback()));
+  await page.route(u => u.origin === SB && u.pathname === '/functions/v1/google-calendar', r => {
+    const action = new URL(r.request().url()).searchParams.get('action');
+    if (action === 'status') return r.fulfill({json:{connected:true, authorized:true, calendars:[{id:'c', summary:OPERATOR_REPORT_CALENDAR}]}}); // 업무 캘린더의 일정(다르면 '그날 일정'으로 따로)
+    return action === 'events'
+      ? r.fulfill({json:{events:[{id:'e1', title:'가상 일정', start:at('10:00'), end:at('11:00'), calendarId:'c'}, {id:'e2', title:'다른 날 일정', start:'2026-10-06T10:00:00+09:00', end:'2026-10-06T11:00:00+09:00', calendarId:'c'}]}}) : r.fallback();
+  });
   await page.route(u => u.origin === SB && u.pathname === '/functions/v1/basket-files', r => r.fulfill({status:200, contentType:'image/png', body:PNG}));
 
   const got = await page.evaluate(async day => {
@@ -51,7 +56,7 @@ test('날짜 하나 펼치기 자료: 그날 것만 모이고, 자리 크기가 
     ['', '사업', '가상 사업 줄'], ['', '조직', '가상지부 · 가상 현장 방문'],
     ['09:00', '잊지 말기', '가상 업데이트'], ['10:00', '일정', '가상 일정'], ['14:00', '회의', '가상 회의'], ['16:00', '노트', '가상 노트'],
   ]);
-  expect(got.day.photos.map(p => p.ref)).toEqual(['att:d1:a1', 'od:od1']);
+  expect(got.day.photos.map(p => p.ref)).toEqual(['od:od1', 'att:d1:a1']); // 별표 먼저(요청 4878)
   expect(got.size).toEqual({diaryLines:2, records:6, photos:2});
   // 좁힌 읽기: 업데이트·노트는 그날(서울) 범위만 묻는다
   expect(reads.filter(u => /app_notes\?.*kind=eq\.(basket|note)&.*occurred_at=gte\.2026-10-04T15/.test(decodeURIComponent(u))).length).toBeGreaterThanOrEqual(2);

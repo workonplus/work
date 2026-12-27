@@ -1,5 +1,5 @@
 import test from 'node:test';
-import {withAiMonth, AI_MONTH_UNDER} from './helpers/ai-month-fake.mjs';
+import {withAiMonth, AI_MONTH_UNDER,withWeeklyFeature} from './helpers/ai-month-fake.mjs';
 import assert from 'node:assert/strict';
 
 // MEALPASTE3(요청 #4483): the real ai-assist handler, kind=meal_parse, with a synthetic Supabase (Auth + PostgREST) and a mocked OpenAI.
@@ -17,7 +17,7 @@ const answer=obj=>({status:'completed',output:[{type:'message',content:[{type:'o
 const TEXT='홍소육덮밥 한 그릇 먹었어요. 대략 960 kcal, 탄수화물 86 g, 단백질 43 g, 지방 48 g 래요.';
 const AI_OK={food:true,items:[{name:'홍소육덮밥',amount:'1그릇',kcal:960,carb_g:86,protein_g:43,fat_g:48}]};
 
-function harness({openai=null,usage=[],aiMonth=AI_MONTH_UNDER}={}){
+function harness({openai=null,usage=[],aiMonth=AI_MONTH_UNDER,features=['life']}={}){
   const calls={openai:[],rest:[],logs:[]};
   const db={app_workspace_members:[{workspace_id:WS,user_id:OWNER,role:'owner'}],app_ai_daily_usage:structuredClone(usage),app_ai_usage_events:[]};
   const doFetch=async(input,init={})=>{
@@ -35,8 +35,8 @@ function harness({openai=null,usage=[],aiMonth=AI_MONTH_UNDER}={}){
     if(method==='POST'&&table==='app_ai_usage_events'){rows.push(JSON.parse(init.body));return respond('',201);}
     throw new Error('unexpected write '+method+' '+table);
   };
-  const handler=createAiAssistHandler(withAiMonth({env:n=>({SUPABASE_URL:SB,SUPABASE_ANON_KEY:'synthetic-anon-key',WEB2_OPENAI_API_KEY:'synthetic-web2-openai-key'})[n],
-    fetch:doFetch,now:()=>NOW,sleep:async()=>{},log:(code,detail)=>calls.logs.push({code,detail})},aiMonth));
+  const handler=createAiAssistHandler(withWeeklyFeature(withAiMonth({env:n=>({SUPABASE_URL:SB,SUPABASE_ANON_KEY:'synthetic-anon-key',WEB2_OPENAI_API_KEY:'synthetic-web2-openai-key'})[n],
+    fetch:doFetch,now:()=>NOW,sleep:async()=>{},log:(code,detail)=>calls.logs.push({code,detail})},aiMonth),features));
   return {handler,calls,db};
 }
 const post=(handler,body,token='owner-token')=>handler(new Request(FN,{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:typeof body==='string'?body:JSON.stringify(body)}));
@@ -96,4 +96,21 @@ test('request shape: only {kind,text} 1~4000 chars; no login → 401; limits →
   await err(await post(monthly.handler,{kind:'meal_parse',text:TEXT}),429,'monthly_limit');assert.equal(monthly.calls.openai.length,0);
   const down=harness({openai:()=>respond({error:{message:'x'}},500)});
   assert.ok([502,503].includes((await post(down.handler,{kind:'meal_parse',text:TEXT})).status));
+});
+
+// 이용자 기능 줄이기(이슈 #5071): 식사 기록은 [생활](기능 키 life) 화면이다. 서버도 같은 키로 닫는다 — 키 없음·함수 없음·읽기 실패 모두 403, AI·표 읽기 0번.
+test('life feature gate: without the life key (or when the feature list cannot be read) → 403 feature_off before any AI call or table read; AI off → 403 ai_off first',async()=>{
+  const body=JSON.parse(JSON.stringify({kind:'meal_parse',text:TEXT}));
+  for(const features of [[],['calls','full_app'],()=>new Response('{}',{status:404}),()=>new Response('{}',{status:500}),'life',[1]]){
+    const {handler,calls,db}=harness({features});
+    const res=await post(handler,body);
+    assert.equal(res.status,403);assert.deepEqual(await res.json(),{ok:false,error:'feature_off',message:'이 계정에서는 쓰지 않는 기능이에요.'});
+    assert.equal(calls.openai.length,0);assert.deepEqual(db.app_ai_daily_usage,[]);
+    assert.deepEqual(calls.rest.map(c=>c.table),['app_workspace_members'],'only the owner check ran');
+  }
+  const off=harness({aiMonth:{...AI_MONTH_UNDER,cap_krw:0,ai_off:true}});
+  const r=await post(off.handler,body);
+  assert.equal(r.status,403);assert.equal((await r.json()).error,'ai_off');assert.equal(off.calls.openai.length,0);
+  const ok=harness();
+  assert.equal((await post(ok.handler,body)).status,200,'the operator workspace (life key) is unchanged');assert.equal(ok.calls.openai.length,1);
 });

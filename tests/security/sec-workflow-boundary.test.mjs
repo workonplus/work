@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
+import { withoutCheckoutRetry } from './helpers/checkout-retry.mjs';
 
 const workflowsDir = fileURLToPath(new URL('../../.github/workflows/', import.meta.url));
 const workflow = name => readFileSync(new URL(`../../.github/workflows/${name}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
@@ -31,7 +32,7 @@ test('workflow files contain no direct repository push path', () => {
 });
 
 test('Basket PC release workflow only runs for basket-pc-v tags or a manual run on main and keeps its write access to one job', () => {
-  const source = workflow('basket-pc-release.yml');
+  const source = withoutCheckoutRetry(workflow('basket-pc-release.yml'));
   // trigger: a tag push of the app's own tag pattern, or a manual run with one version input; nothing a pull request or a branch push could start
   assert.match(source, /^on:\n  push:\n    tags:\n      - 'basket-pc-v\*'\n  workflow_dispatch:\n    inputs:\n      version:\n(?:        .+\n)+\npermissions:/m);
   assert.doesNotMatch(source, /pull_request|schedule:|branches:|workflow_run/);
@@ -161,8 +162,8 @@ test('browser-e2e reports on every main PR and decides from the change scope', (
   assert.match(prPath, /--plan/);
   assert.doesNotMatch(prPath, /full=true|specs=tests\/app-e2e/);
   for (const use of decide.matchAll(/uses: (\S+)/g)) assert.match(use[1], /@[0-9a-f]{40}$/);
-  // 판정 job은 checkout·setup-node와, PR에서 main이 남긴 사용 지도를 읽는 캐시 받기(restore만, 저장 없음)뿐(CI-사용지도).
-  assert.deepEqual([...decide.matchAll(/uses: (\S+)@/g)].map(m => m[1]), ['actions/checkout', 'actions/setup-node', 'actions/cache/restore']);
+  // 판정 job은 checkout(멈추면 한 번 다시 받는 단계까지 둘, checkout-retry.test.mjs)·setup-node와, PR에서 main이 남긴 사용 지도를 읽는 캐시 받기(restore만, 저장 없음)뿐(CI-사용지도).
+  assert.deepEqual([...decide.matchAll(/uses: (\S+)@/g)].map(m => m[1]), ['actions/checkout', 'actions/checkout', 'actions/setup-node', 'actions/cache/restore']);
   assert.match(decide, /uses: actions\/cache\/restore@[0-9a-f]{40} # v[\d.]+\n\s+with:\n\s+path: \/tmp\/e2e-usage-map\n\s+key: e2e-usage-map-\$\{\{ github\.event\.pull_request\.base\.sha \}\}\n\s+restore-keys: e2e-usage-map-\n/);
   // 사용 지도 job: 판정과 따로(browser-e2e needs에 없음), 권한을 넓히지 않고, 모든 uses는 고정 SHA.
   const usageJob = jobs['usage-map'];
@@ -315,7 +316,7 @@ test('S54-14 CI diet: nightly E2E skips unchanged commits without wider permissi
   assert.match(runStep, /\.\/node_modules\/\.bin\/playwright test \$E2E_SPECS/);
   assert.doesNotMatch(runStep.replace(/^\s*#.*$/gm, ''), /npx playwright/);
   assert.match(shard, /PLAYWRIGHT_JSON_OUTPUT_FILE: \/tmp\/e2e-result\.json/);
-  assert.doesNotMatch(shard, /--shard=|--grep-invert|continue-on-error/);
+  assert.doesNotMatch(withoutCheckoutRetry(shard), /--shard=|--grep-invert|continue-on-error/);
   assert.doesNotMatch(e2e, /--last-failed|--repeat-each|test\.skip|--grep-invert|--pass-with-no-tests/);
   assert.doesNotMatch(e2e, /--retries|actions: read/);
   assert.match(e2e, /^permissions:\n  contents: read\n/m);
@@ -337,16 +338,18 @@ test('S54-14 CI diet: nightly E2E skips unchanged commits without wider permissi
   assert.ok(steps.length >= 10);
   for (const step of steps) assert.match(step, /^        if: steps\.scope\.outputs\.needed == 'true'/m, step.split('\n')[0]);
   // personal-data scan in loader-cache-check must stay unconditional even for docs-only PRs
-  assert.doesNotMatch(workflow('loader-cache-check.yml'), /steps\.scope|^        if:/m);
+  assert.doesNotMatch(withoutCheckoutRetry(workflow('loader-cache-check.yml')), /steps\.scope|^        if:/m);
 });
 
 // STAB-authhandoff-시간: 실제 PostgreSQL 시험 묶음이 한 작업 5분 제한을 넘어 여러 PR에서 취소됐다.
 // 제한 시간을 늘리거나 재시도로 넘기지 않고, 같은 파일 목록(package.json test)을 3묶음으로 나눠 돈다.
+// CI-내려받기멈춤: job 제한 10분은 내려받기를 끊고 다시 받는 시간 때문이고, 시험 단계의 5분은 그대로다.
 test('auth-handoff PostgreSQL suite runs in three shards under the unchanged 5-minute limit', () => {
   const job = jobBlocks(workflow('authz-security-check.yml'))['auth-handoff-postgres'];
-  assert.match(job, /^    timeout-minutes: 5$/m, 'time limit stays 5 minutes');
+  assert.match(job, /^    timeout-minutes: 10$/m, '내려받기 다시 받기까지 10분');
+  assert.match(job, /^        timeout-minutes: 5\n        run: npm test$/m, 'time limit of the tests stays 5 minutes');
   assert.match(job, /^      fail-fast: false$/m);
   assert.match(job, /^        shard: \[1, 2, 3\]$/m);
-  assert.match(job, /working-directory: tests\/auth-handoff\n        env:\n          NODE_OPTIONS: --test-shard=\$\{\{ matrix\.shard \}\}\/3\n        run: npm test$/m);
-  assert.doesNotMatch(job, /--retries|continue-on-error|--test-skip-pattern/);
+  assert.match(job, /working-directory: tests\/auth-handoff\n        env:\n          NODE_OPTIONS: --test-shard=\$\{\{ matrix\.shard \}\}\/3\n        timeout-minutes: 5\n        run: npm test$/m);
+  assert.doesNotMatch(withoutCheckoutRetry(job), /--retries|continue-on-error|--test-skip-pattern/);
 });

@@ -4,6 +4,8 @@
 // - 글은 게시 순간의 사본(app_share_pages.blocks, 결정 C '[다시 게시]')만 보인다. 노트 표는 '휴지통·완전히 지움' 확인에만 읽는다(글은 읽지 않음).
 // - 모든 '없음'(블로그 꺼짐·blog 허용 없음·틀린 key·내린 글·노트 휴지통·모양 틀림)은 같은 404 한 모양. 응답에 내부 id·작업공간·노트·사람 정보를 넣지 않는다.
 // - 사진은 그 글 페이지 소속으로 기록된 사진(app_share_page_media)만 짧게 서명한다(링크 길과 같은 코드).
+// - 넣은 기록 블록과 그 id는 사본에 남아 있어도 답에 싣지 않는다(옛 판 화면이 만든 사본까지, _shared/ed-schema.mjs publicValue).
+import { publicValue } from "../_shared/ed-schema.mjs";
 
 export type BlogRow = { id: string; workspace_id: string; title: string; intro: string | null; enabled: boolean; indexable: boolean };
 export type BlogBoardRow = { id: string; blog_id: string; name: string; sort: number; public_key: string };
@@ -212,7 +214,7 @@ export async function readBlog(
   const board = boardById.get(one.post.board_id)!;
   return { status: 200, body: { ok: true, blog: headFull, boards: all.boards, board: { key: board.public_key, name: clip(board.name, 40) },
     post: { key: one.post.public_key, title: clip(one.page.title, 200), date: seoulDate(one.post.published_at),
-      updated: seoulDate(one.post.republished_at), blocks },
+      updated: seoulDate(one.post.republished_at), blocks: publicValue(blocks) },
     list: postsOf(all.shown, board, 0),
     ...(ids.length ? { media } : {}) } };
 }

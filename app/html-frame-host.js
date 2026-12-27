@@ -6,6 +6,8 @@
 // 써 넣는 HTML은 믿을 수 없고 이 스크립트와 같은 창에서 돈다. 그래서 port는 이 클로저에만 두고(전역·window 속성·DOM에 두지 않음),
 // 보내는 함수는 HTML이 돌기 전에 묶어 두고, 브라우저가 낸 load(isTrusted)만 받는다. 쓰기는 message 처리 밖(setTimeout)에서 한다:
 // 처리 안에서 쓰면 HTML 속 스크립트가 window.event.ports로 port를 가져간다.
+// '떠남' 신호(이슈 4945번 ②): 문서가 다른 주소로 떠나려는 순간(beforeunload) 같은 port로 알린다. 답이 끝나지 않는 주소는 load가 오지 않아 부모가 이동을 알 길이 없었다.
+// 이 신호는 닫는 쪽으로만 쓰인다(더 오래 두게 하는 신호가 아니다). 신호가 없어도 부모는 load·준비 신호로 전처럼 닫는다.
 (function () {
   'use strict';
   function draw(html, port) {
@@ -17,6 +19,15 @@
       removeEventListener('load', drawn);
       send({type: 'drawn'});
     });
+    // 메일·전화 링크는 문서를 떠나지 않는데도(칸막이가 막는다) beforeunload가 난다 → 그 누름 바로 뒤의 것은 알리지 않는다.
+    var outside = false;
+    addEventListener('click', function (event) {
+      var link = event.isTrusted && event.target.closest && event.target.closest('a[href]');
+      if (!link || !/^(mailto|tel|sms):$/.test(link.protocol)) return;
+      outside = true;
+      setTimeout(function () { outside = false; }, 500);
+    }, true);
+    addEventListener('beforeunload', function () { if (!outside) send({type: 'leaving'}); });
     document.write(html);
     document.close();
   }

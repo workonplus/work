@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { openHome } from './home-entry.mjs';
 import { fingerIfPhone } from './finger.mjs';
 import { servePagesCors } from './hwp-editor.mjs';
+import { fakePage, fakeNames } from './cloud-page-fake.mjs';
 // S52-44 ③: 한글 파일 미리보기는 저장소 한글 엔진(칸막이 iframe)이 읽는다 — 흉내 서버는 진짜 시험용 한글 파일을 돌려준다.
 const HWP = readFileSync(new URL('../../fixtures/hwp-lab/sample.hwp', import.meta.url)), HWPX = readFileSync(new URL('../../fixtures/hwp-lab/sample.hwpx', import.meta.url));
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
@@ -47,7 +48,7 @@ export function fakePdf() {
 export async function filesServer(page, { connected = { od: true, gd: true }, prefs = [], prefsFail = false, prefsMissing = false, slowMs = 0, starFail = false } = {}) {
   // findFail: {status, message} — 찾기·묶음 읽기를 그 오류로 실패시킨다(서버 시간 초과 흉내 등).
   const server = { items: ITEMS(), calls: [], pendingSync: null, directItems: [], findFail: null, jobs: [], jobSeq: 0, jobsHold: false, jobFail: '',
-    slots: {}, upChunk: 4, slotHold: false, puts: [], direct: [], directFail: '', prefs: prefs.map(x => ({ ...x })), prefCalls: [], prefReads: 0 };
+    slots: {}, maxRows: 1000, noPage: false, pageLog: [], lastPut: '', upChunk: 4, slotHold: false, puts: [], direct: [], directFail: '', prefs: prefs.map(x => ({ ...x })), prefCalls: [], prefReads: 0 };
   // 흉내 클라우드 이어 올리기 자리(브라우저가 조각을 직접 보냄, CORS 머리 포함). slotHold면 조각 응답을 붙잡아 둔다(멈춤·숨김 시험).
   await page.route(UPLOAD_HOST + '/**', async route => {
     const req = route.request(), cors = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'PUT', 'access-control-allow-headers': 'content-range' };
@@ -62,6 +63,10 @@ export async function filesServer(page, { connected = { od: true, gd: true }, pr
     // 화면이 조각을 멈춰(abort) 응답을 받을 곳이 없으면 그대로 둔다(클라우드는 받은 만큼 기억).
     const reply = o => route.fulfill(o).catch(() => {});
     if (slot.bytes < slot.size) return reply({ status: 308, headers: cors });
+    // server.lastPut(한 번): 'lost' = 마지막 조각은 들어갔는데 답이 끊김 / 'conflict' = 클라우드가 마지막 조각을 거절(파일은 생기지 않음).
+    const how = server.lastPut; server.lastPut = '';
+    if (how === 'lost') return route.abort().catch(() => {});
+    if (how === 'conflict') { slot.rejected = true; return reply({ status: 409, headers: cors, contentType: 'application/json', body: '{"error":{"code":"nameAlreadyExists"}}' }); }
     return reply({ status: 201, headers: cors, contentType: 'application/json', body: JSON.stringify({ id: 'cloudNew' + (Object.keys(server.slots).indexOf(req.url()) + 1) }) });
   });
   const original = it => (it?.mime === 'text/plain' ? { contentType: 'text/plain; charset=utf-8', body: '가짜 메모 첫 줄\n둘째 줄' }
@@ -204,22 +209,33 @@ export async function filesServer(page, { connected = { od: true, gd: true }, pr
           return ok({ ok: true, source: body.source, ids: body.ids, starred: body.on });
         }
         if (a === 'upload_open') {
+          if (server.openFail?.(body)) { server.openFailed = (server.openFailed || 0) + 1; return ok({ ok: false, error: 'cloud_unavailable' }, 503); }
           if (body.size > 200 * 1024 * 1024 && !body.big) return ok({ ok: false, error: 'big_not_confirmed' }, 400);
           const seq = ++server.jobSeq, nm = numbered(body.name, taken(body.to_source, body.to));
           const url = `${UPLOAD_HOST}/slot/${seq}`;
           server.slots[url] = { bytes: 0, size: body.size, puts: 0 };
           const j = { id: `b0000000-0000-4000-8000-${String(seq).padStart(12, '0')}`, kind: 'copy', origin: 'device', src_source: 'dev', src_id: null, dest_source: body.to_source, dest_parent: body.to ?? null,
             name: body.name, result_name: nm, same_name: nm !== body.name ? 'numbered' : null, is_folder: false, size_bytes: body.size, big: body.size > 200 * 1024 * 1024,
-            status: 'queued', sent_bytes: 0, result_item_id: null, kept_original: false, error_code: null, created_at: `2026-10-06T01:00:${String(seq).padStart(2, '0')}Z`, finished_at: null, _slot: url };
+            status: 'queued', sent_bytes: 0, result_item_id: null, kept_original: false, error_code: null, created_at: new Date(Date.parse('2026-10-06T01:00:00Z') + seq * (seq < 60 ? 1000 : 0) + (seq < 60 ? 0 : 59000 + seq)).toISOString().replace('.000Z', 'Z'), finished_at: null, _slot: url };
           server.jobs.push(j);
+          // 0바이트는 서버가 바로 만든다(운영과 같음 — 이어 올리기 자리 없음).
+          if (body.size === 0) {
+            const it = item({ source: j.dest_source, item_id: 'zero' + seq, parent_id: j.dest_parent, name: nm, size_bytes: 0, modified_at: '2026-10-06T01:00:00Z' });
+            server.items.push(it);
+            Object.assign(j, { status: 'done', result_item_id: it.item_id, finished_at: '2026-10-06T01:01:00Z' });
+            if (server.openLose === body.name) { server.openLose = ''; return route.abort('connectionreset'); }
+            return ok({ ok: true, job: view(j), upload: null, changed: [it] });
+          }
+          if (server.openLose === body.name) { server.openLose = ''; return route.abort('connectionreset'); }
           return ok({ ok: true, job: view(j), upload: { url, offset: 0, chunk: server.upChunk } });
         }
         const j = server.jobs.find(x => x.id === body.id && x.origin === 'device');
         if (!j) return ok({ ok: false, error: 'job_not_found' }, 404);
         if (a === 'upload_resume') {
           if (body.name !== j.name || body.size !== j.size_bytes) return ok({ ok: false, error: 'file_mismatch' }, 409);
-          j.status = 'running'; j.error_code = null;
           const slot = server.slots[j._slot];
+          if (!slot) return ok({ ok: false, error: 'job_not_resumable' }, 409);
+          j.status = 'running'; j.error_code = null;
           j.sent_bytes = slot.bytes;
           return ok({ ok: true, job: view(j), upload: { url: j._slot, offset: slot.bytes, chunk: server.upChunk } });
         }
@@ -229,7 +245,12 @@ export async function filesServer(page, { connected = { od: true, gd: true }, pr
           return ok({ ok: true, job: view(j) });
         }
         if (a === 'upload_done') {
-          const it = item({ source: j.dest_source, item_id: j.dest_source === 'od' ? 'OD!U' + j.id.slice(-2) : 'gdUp' + j.id.slice(-2), parent_id: j.dest_parent, name: j.result_name, size_bytes: j.size_bytes, modified_at: '2026-10-06T01:00:00Z' });
+          // 서버는 클라우드에 직접 물어 맞을 때만 '끝'(운영 finishUpload): 다 받지 않았거나 거절된 자리는 409.
+          const slot = server.slots[j._slot];
+          if (j.status === 'done') return ok({ ok: true, job: view(j), changed: [] });
+          if (!slot) return ok({ ok: false, error: 'job_not_resumable' }, 409); // 그사이 멈추고 끝낸 줄(운영과 같음)
+          if (slot.rejected || slot.bytes < slot.size) return ok({ ok: false, error: 'upload_mismatch' }, 409);
+          const it = item({ source: j.dest_source, item_id: (j.dest_source === 'od' ? 'OD!U' : 'gdUp') + String(Number(j.id.slice(-12))).padStart(2, '0'), parent_id: j.dest_parent, name: j.result_name, size_bytes: j.size_bytes, modified_at: '2026-10-06T01:00:00Z' });
           server.items.push(it);
           Object.assign(j, { status: 'done', sent_bytes: j.size_bytes, result_item_id: it.item_id, finished_at: '2026-10-06T01:01:00Z' });
           server.doneBody = body;
@@ -241,7 +262,14 @@ export async function filesServer(page, { connected = { od: true, gd: true }, pr
         if (body.confirm !== true) return ok({ ok: false, error: 'confirm_required' }, 400);
         const find = (src, id) => server.items.find(i => i.source === src && i.item_id === id && !i.trashed);
         if (a === 'rename') { const it = find(body.source, body.id); if (server.items.some(i => i !== it && i.source === it.source && i.parent_id === it.parent_id && i.name === body.name)) return ok({ ok: false, error: 'name_taken' }, 409); it.name = body.name; return ok({ ok: true, changed: [view(it)], removed: [] }); }
-        if (a === 'mkdir') { const it = item({ source: body.source, item_id: body.source === 'od' ? 'OD!90' : 'gdNew90', parent_id: body.parent ?? null, name: body.name, is_folder: true, size_bytes: null }); server.items.push(it); return ok({ ok: true, changed: [view(it)], removed: [] }); }
+        // FOLDER147: 만든 폴더마다 다른 id(첫 폴더는 예전과 같은 OD!90·gdNew90). mkdirStrict면 운영 서버처럼 같은 이름을 거절한다. mkdirLose면 만들고도 답을 끊는다.
+        if (a === 'mkdir') {
+          if (server.mkdirStrict && server.items.some(i => i.source === body.source && (i.parent_id ?? null) === (body.parent ?? null) && !i.trashed && i.name.toLowerCase() === String(body.name).toLowerCase())) return ok({ ok: false, error: 'name_taken' }, 409);
+          const no = 90 + (server.mkdirSeq = (server.mkdirSeq ?? -1) + 1);
+          const it = item({ source: body.source, item_id: body.source === 'od' ? 'OD!' + no : 'gdNew' + no, parent_id: body.parent ?? null, name: body.name, is_folder: true, size_bytes: null }); server.items.push(it);
+          if (server.mkdirLose) { server.mkdirLose--; return route.abort('connectionreset'); }
+          return ok({ ok: true, changed: [view(it)], removed: [] });
+        }
         // 같은 이름: copy·across는 늘, move는 numbered:true일 때 번호를 붙인다(Edge와 같은 규칙, 공용 numberedName).
         const taken = (src, parent) => server.items.filter(i => i.source === src && (i.parent_id ?? null) === (parent ?? null) && !i.trashed).map(i => i.name);
         const numbered = (name, list) => { if (!list.some(n => n.toLowerCase() === name.toLowerCase())) return name; const m = /^(.*?)(\.[A-Za-z0-9]{1,10})?$/.exec(name); for (let i = 2; ; i++) { const n = `${m[1]} (${i})${m[2] || ''}`; if (!list.some(x => x.toLowerCase() === n.toLowerCase())) return n; } };
@@ -286,9 +314,28 @@ export async function filesServer(page, { connected = { od: true, gd: true }, pr
     const name = p.slice('/rest/v1/rpc/'.length);
     server.calls.push({ what: name, body, auth: req.headers().authorization || '' });
     const live = server.items.filter(i => !i.trashed);
+    // 이어 받기 함수(DB 20261223200000). server.noPage = 아직 적용 전(없는 함수 답 404).
+    if (name === 'app_cloud_list_page' || name === 'app_cloud_names_in') {
+      if (server.noPage) return ok({ code: 'PGRST202', message: `Could not find the function public.${name} in the schema cache` }, 404);
+      const out = name === 'app_cloud_names_in' ? fakeNames(server.items, body) : fakePage(server.items, body), size = JSON.stringify(out).length;
+      server.pageLog.push({ parent: body.p_parent_id, sort: body.p_sort, offset: body.p_offset, limit: body.p_limit, names: name === 'app_cloud_names_in', rows: out.rows?.length ?? 0, same: out.same === true, bytes: size });
+      return ok(out);
+    }
     if (name === 'app_cloud_list') {
-      return ok(live.filter(i => i.source === body.p_source && (i.parent_id ?? null) === (body.p_parent_id ?? null))
-        .map(i => ({ ...view(i), child_count: i.is_folder ? live.filter(c => c.source === i.source && c.parent_id === i.item_id && !c.is_folder).length : null })));
+      // 운영 서버처럼: DB 함수는 '폴더 먼저 → 이름(소문자) → id' 차례로 5,000줄까지, 그 위에 주소의 조건·차례·limit를 입히고, 답 하나는 server.maxRows(1,000)줄에서 말없이 자른다.
+      const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+      let out = live.filter(i => i.source === body.p_source && (i.parent_id ?? null) === (body.p_parent_id ?? null))
+        .sort((a, b) => Number(b.is_folder) - Number(a.is_folder) || cmp(a.name.toLowerCase(), b.name.toLowerCase()) || cmp(a.item_id, b.item_id)).slice(0, 5000);
+      const q = u.searchParams, fold = q.get('is_folder'), from = q.get('name');
+      if (fold) out = out.filter(i => i.is_folder === (fold === 'is.true'));
+      if (from?.startsWith('gte.')) out = out.filter(i => i.name >= from.slice(4));
+      const order = (q.get('order') || '').split(',').filter(Boolean).map(x => x.split('.'));
+      if (order.length) out = [...out].sort((a, b) => { for (const [col, dir] of order) { const c = col === 'is_folder' ? Number(a[col]) - Number(b[col]) : cmp(a[col], b[col]); if (c) return dir === 'desc' ? -c : c; } return 0; });
+      out = out.slice(0, Math.min(Number(q.get('limit')) || Infinity, server.maxRows));
+      server.listRows = (server.listRows || 0) + out.length;
+      const counts = new Map();
+      if (out.some(i => i.is_folder)) for (const c of live) if (!c.is_folder && c.source === body.p_source && c.parent_id) counts.set(c.parent_id, (counts.get(c.parent_id) || 0) + 1);
+      return ok(out.map(i => ({ ...view(i), child_count: i.is_folder ? counts.get(i.item_id) || 0 : null })));
     }
     if (name === 'app_cloud_trail') return ok(trail(body.p_source, body.p_item_id));
     if (name === 'app_cloud_find' || name === 'app_cloud_find_in') {

@@ -126,7 +126,7 @@ test('폰 390: 일정 전환은 보기 바꾸기 한 모양(사람별 바탕색)
  const errors=await open(page,390,'navy');
  const primary=await rgb(page,'var(--ds-select-bg)'),on=await rgb(page,'var(--ds-select-ink)'),line=await rgb(page,'var(--ds-select-line)');
  await page.evaluate(()=>window.KPTURouter.go('calendar'));await expect(page.locator('#calendarView')).toBeVisible();
- const sw=page.locator('#appView .schedule-switch button[aria-pressed="true"]').first();await expect(sw).toBeVisible();
+ const sw=page.locator('#appView [data-menu-sub-tabs] button[aria-pressed="true"]').first();await expect(sw).toBeVisible();
  expect(await segPill(sw)).toEqual({bg:await rgb(page,'var(--ds-pick-bg)'),fg:await rgb(page,'var(--ds-pick-ink)'),line:true});
  await page.evaluate(()=>window.KPTURouter.go('library'));await expect(page.locator('#libraryView')).toBeVisible();
  const chip=page.locator('#libraryView .filter-chips button[aria-checked="true"], #libraryView #libraryCategoryFilter button[data-cc-fill]').first();// LIB-맨위다듬기: 분류 칩은 고른 칩(data-cc-fill)만 색

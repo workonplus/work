@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
+import {openDayView} from './helpers/shell-navigation.mjs';
 import { basketKindButton, openKindMenu } from './helpers/basket-kind.mjs';
 import { noteMenuAction } from './helpers/note-menu.mjs';
 // UPLOAD-올리기안됨(S52-13, 요청함 11/07 11:41 ★급★): 폰 크기(412)에서 노트 수정 화면 [넣기] → [사진]·[파일], 일기 사진을
@@ -127,9 +128,7 @@ test(`폰 412 하루 기록: ${label}이 느린 서버(15초 넘게)에서도 �
   row.updated_at='2026-10-06T02:00:0'+uploads.length+'Z';
   return r.fulfill({json:{ok:true,note_id:row.id,attachments:row.attachments}});
  });
- await page.locator('.mobile-tabs [data-mobile-schedule-tab]').click();
- await expect(page.locator('#calendarView')).toBeVisible();
- await page.locator('#calendarView .schedule-switch [data-view="diary"]').click();
+ await openDayView(page);
  await expect(page.locator('#diaryView')).toBeVisible();
  await page.locator('#diaryRoot #newDiaryBtn').click();
  const ed=page.locator('#diaryRoot [data-diary-editor]');

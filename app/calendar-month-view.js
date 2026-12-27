@@ -1,7 +1,9 @@
-import {seoulDateKey,seoulParts,seoulDate,seoulDayStart,addSeoulDays,seoulClock,formatSeoulTime} from './meeting-time.js';
+import {seoulDateKey,seoulParts,addSeoulDays,formatSeoulTime} from './meeting-time.js';
 import {canDrag,dayDiff as dragDayDiff} from './calendar-drag-model.js';
-import {eventColor} from './home-read-model.js';
-import {eventInk,toneColor,DEFAULT_GOOGLE} from './event-color.mjs';
+// CALBLK ①(요청 4349): 날짜 셈·일정 값 고르기·막대 자리 계산은 DOM 없는 한 곳(노트 달력 블록과 함께 쓴다).
+import {dateOnly,dayStart,googleColor,normalizeGoogle,eventSort,segmentWeeks,monthRange} from './calendar-layout-model.mjs';
+// CALBLK ③: 한 주(요일 머리·날짜 칸·막대·'+n') 그리기도 노트 달력 블록과 같은 한 곳. 여기서는 칸 누름·끌기·할 일 줄만 더한다.
+import {weekHead,weekRow,eventBar} from './calendar-week-row.js';
 import {pinchZoom,releaseZoom,focalScroll,ZOOM_BACK_MS} from './calendar-pinch-model.mjs';
 // BIZ-보고할일정 PR B: 일정 막대 앞 ✓(보고 씀)·□(보고할 일정) 표시 부품.
 import {planMarkOf,planMarkEl,planMarkSuffix} from './report-plan-mark.js';
@@ -10,7 +12,6 @@ import {keepMenus} from './anchored-menu.js';
 import {addTip} from './calendar-tip.js';
 (()=>{
   if(window.KPTUCalendarMonthView)return;
-  const DAY_MS=86400000;
   const mq760=window.matchMedia('(max-width:760px)');
   const mqPc=window.matchMedia('(min-width:761px)');
   // Up to 12px per axis is still a tap; a larger move suppresses the release click.
@@ -33,33 +34,7 @@ import {addTip} from './calendar-tip.js';
   const pad=n=>String(n).padStart(2,'0');
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const key=seoulDateKey;
-  const dateOnly=v=>/^\d{4}-\d{2}-\d{2}$/.test(String(v||''))?new Date(v+'T00:00:00+09:00'):new Date(v);
-  const dayStart=seoulDayStart;
-  const dayDiff=(a,b)=>Math.round((dayStart(a)-dayStart(b))/DAY_MS);
-  function visibleRange(year,month){
-    const first=seoulDate(year,month),weekday=seoulParts(first).weekday,start=addSeoulDays(first,-weekday),days=seoulParts(seoulDate(year,month+1,0)).day;
-    const weeks=Math.max(5,Math.min(6,Math.ceil((weekday+days)/7)));
-    const end=addSeoulDays(start,weeks*7);
-    return {start,end,weeks,days:weeks*7};
-  }
-  // S67-65 E1: 꽉 찬 색 위 글자는 event-color.mjs가 대비 4.5:1로 고른다(흰색 또는 아주 진한 글자).
-  const textColor=eventInk;
-  function inclusiveEnd(start,end,allDay){
-    if(!end)return new Date(start);
-    const d=dateOnly(end);
-    if(d<=start)return new Date(start);
-    if(!Number.isFinite(d.getTime()))return d;
-    const p=seoulParts(d);
-    if(allDay||(!p.hour&&!p.minute&&!p.second&&!d.getUTCMilliseconds()))return new Date(d.getTime()-1);
-    return d;
-  }
-  function googleColor(ev,state){
-    return eventColor(ev,state)||toneColor(DEFAULT_GOOGLE);
-  }
-  function normalizeGoogle(ev,state){
-    const start=dateOnly(ev.start),allDay=!!ev.allDay||/^\d{4}-\d{2}-\d{2}$/.test(String(ev.start||'')),endRaw=ev.end?dateOnly(ev.end):new Date(start),color=googleColor(ev,state);
-    return {key:'google:'+ev.calendarId+':'+ev.id,id:ev.id,source:'google',calendarId:ev.calendarId||'primary',title:ev.title||'(제목 없음)',start,end:inclusiveEnd(start,endRaw,allDay),allDay,color,text:textColor(color),raw:ev};
-  }
+  const visibleRange=monthRange;
   function cssPx(el,name,fallback){
     const value=parseFloat(getComputedStyle(el).getPropertyValue(name));
     return Number.isFinite(value)?value:fallback;
@@ -128,47 +103,6 @@ import {addTip} from './calendar-tip.js';
   function laneCap(laneCount,layout){
     if(mq760.matches)return laneCount>layout.slots?layout.slots-1:layout.slots;
     return laneCount>layout.slots?Math.max(1,Math.floor((layout.rowHeight-layout.dateHeaderHeight-44-2)/layout.laneStep)):layout.slots;
-  }
-  function eventSort(a,b){
-    const at=a.source==='task'?1:0,bt=b.source==='task'?1:0;
-    if(at!==bt)return at-bt;
-    const am=dayDiff(a.end,a.start)>0?0:1,bm=dayDiff(b.end,b.start)>0?0:1;
-    if(am!==bm)return am-bm;
-    if(a.allDay!==b.allDay)return a.allDay?-1:1;
-    const d=a.start-b.start;if(d)return d;
-    return String(a.title).localeCompare(String(b.title),'ko');
-  }
-  function segmentWeeks(events,range){
-    const result=[];
-    for(let w=0;w<range.weeks;w++){
-      const ws=addSeoulDays(range.start,w*7);
-      const we=new Date(addSeoulDays(ws,7).getTime()-1);
-      const segments=[];
-      for(const ev of events){
-        if(ev.end<ws||ev.start>we)continue;
-        const segStart=ev.start<ws?ws:dayStart(ev.start),segEnd=ev.end>we?we:ev.end;
-        const startCol=Math.max(0,dayDiff(segStart,ws)),endCol=Math.min(6,dayDiff(segEnd,ws));
-        segments.push({ev,startCol,endCol,span:endCol-startCol+1,continuesLeft:ev.start<ws,continuesRight:ev.end>we});
-      }
-      // Reserve each multi-day event's entire clipped week before filling gaps with singles.
-      segments.sort((a,b)=>{
-        const ad=dayDiff(a.ev.end,a.ev.start),bd=dayDiff(b.ev.end,b.ev.start);
-        const am=ad>0,bm=bd>0;
-        if(am!==bm)return am?-1:1;
-        if(am){const start=dayDiff(a.ev.start,b.ev.start);if(start)return start;if(ad!==bd)return bd-ad}
-        return eventSort(a.ev,b.ev)||a.startCol-b.startCol||b.span-a.span;
-      });
-      const lanes=[];
-      for(const seg of segments){
-        let lane=0;
-        for(;lane<lanes.length;lane++)if(lanes[lane].every(x=>seg.endCol<x.startCol||seg.startCol>x.endCol))break;
-        if(!lanes[lane])lanes[lane]=[];
-        lanes[lane].push({startCol:seg.startCol,endCol:seg.endCol});
-        seg.lane=lane;
-      }
-      result.push({week:w,start:ws,segments,laneCount:lanes.length});
-    }
-    return result;
   }
   // t.date is the date part of the Google due value (YYYY-MM-DD), used as it is, so no time zone can move it to another day.
   function normalizeTask(t){
@@ -246,32 +180,16 @@ import {addTip} from './calendar-tip.js';
       layer.appendChild(stack);
     });
   }
-  function timeLabel(ev){
-    if(ev.allDay)return '';
-    return seoulClock(ev.start);
-  }
   function eventButton(seg,{zoomed=false}={}){
     const ev=seg.ev;
-    const b=document.createElement('button');
-    b.type='button';
-    b.className='cal-event cmv-event '+'google cp-event'+(seg.continuesLeft?' cmv-continues-left':'')+(seg.continuesRight?' cmv-continues-right':'');
-    b.dataset.cmvEvent=ev.key;
-    b.dataset.googleEvent=ev.id;b.dataset.googleCalendar=ev.calendarId;
-    b.style.gridColumn=`${seg.startCol+1} / span ${seg.span}`;
-    b.style.gridRow=String(seg.lane+1);
-    b.style.background=ev.color;b.style.color=ev.text;
-    if(ev.source==='google'){b.style.setProperty('--cmv-google-source',ev.color);b.style.setProperty('--cmv-google-ink',ev.text)}
     // BIZ-보고할일정 PR B: 보고할 일정이면 막대 맨 앞에 ✓·□(report-plan-mark.js). 읽어 둔 값이 없으면 표시 없이 지금 그대로.
     const plan=ev.source==='google'?planMarkOf(ev.raw):null;
-    const tm=timeLabel(ev),label=(tm?tm+' ':'')+ev.title+planMarkSuffix(plan);
     // S52-11 CAL-제목먼저(명진 11/07): 폰 월 보기 칸 안 줄은 제목만 — 시각은 읽기 이름(aria-label·title)과 그날 목록·일정 창에 남는다.
     // PC·펼친 폴드(761px 이상)는 칸이 넓어 시각 + 제목 그대로.
     // S52-40 CAL-확대시각(명진 11/07·11/08): 폰에서 두 손가락으로 키운 동안 날마다 쌓는 하루짜리 일정(appendZoomStacks → zoomed)은
     // 제목 앞에 작은 시각. 띠·종일·할 일은 시각 없음. 오므리면 render가 다시 그려 제목만.
-    const showTime=tm&&(!mq760.matches||(zoomed&&zoomMode&&seg.span<=1));
-    b.innerHTML=(showTime?`<span class="cmv-event-time">${esc(tm)}</span>`:'')+`<span class="cmv-event-title">${esc(ev.title)}</span>`;
+    const b=eventBar(seg,{showTime:!mq760.matches||(zoomed&&zoomMode&&seg.span<=1),suffix:planMarkSuffix(plan)});
     if(plan)b.prepend(planMarkEl(plan));
-    b.setAttribute('aria-label',label);addTip(b,(tm?tm+' ':'')+ev.title);
     return b;
   }
   function dayEvents(events,date){
@@ -310,11 +228,10 @@ import {addTip} from './calendar-tip.js';
     paintZoom(grid);
     grid.style.setProperty('--cmv-week-count',String(range.weeks));
 
-    const heads=document.createElement('div');heads.className='cmv-head-row';
-    ['일','월','화','수','목','금','토'].forEach((name,i)=>{const h=document.createElement('div');h.className='cal-head'+(i===0?' sunday':i===6?' saturday':'');h.textContent=name;
+    const heads=weekHead((h,i,name)=>{
       // S49-6 CAL-날칸누르기: 요일 줄을 눌러도 이번 주(오늘이 든 주) 그 요일의 날 창이 열린다(명진 답 전 기본).
       h.dataset.weekday=String(i);h.setAttribute('role','button');h.tabIndex=0;h.setAttribute('aria-label',`이번 주 ${name}요일 보기`);
-      heads.appendChild(h)});
+    });
     grid.appendChild(heads);
     const layout=viewportLayout(grid,range.weeks,heads,Math.max(...weeks.map(w=>w.laneCount)));
 
@@ -323,14 +240,10 @@ import {addTip} from './calendar-tip.js';
     weeks.forEach(week=>{
       const showAll=phone&&(expanded||zoomMode);
       const lanes=mqPc.matches||showAll?week.laneCount:laneCap(week.laneCount,layout);
-      const wrap=document.createElement('div');wrap.className='cmv-week';wrap.dataset.weekStart=key(week.start);wrap.dataset.laneCap=String(lanes);wrap.dataset.laneCount=String(week.laneCount);
-      const dayGrid=document.createElement('div');dayGrid.className='cmv-week-days';
-      for(let i=0;i<7;i++){
-        const date=addSeoulDays(week.start,i);
-        const dkey=key(date),pending=pendingByDate.get(dkey)||[],cell=document.createElement('div');
-        cell.className='cal-cell'+(seoulParts(date).month===month?'':' other')+(dkey===key(new Date())?' today ds-today':'');
-        cell.dataset.date=dkey;
-        const day=document.createElement('span');day.className='cal-day'+(cell.classList.contains('ds-today')?' ds-today-num':'');day.textContent=String(seoulParts(date).day);
+      const dayCaps=showAll?Array(7).fill(Infinity):mq760.matches?Array.from({length:7},(_,col)=>laneCap(Math.max(0,...week.segments.filter(seg=>seg.startCol<=col&&seg.endCol>=col).map(seg=>seg.lane+1)),layout)):Array(7).fill(lanes);
+      const {wrap,dayGrid,layer,hidden}=weekRow(week,{month,caps:dayCaps,
+        cell:(cell,{date,key:dkey,day})=>{
+        const pending=pendingByDate.get(dkey)||[];
         // S49-6 CAL-날칸누르기: 폰·PC 모두 칸을 둘로 나눈다. 위쪽(날짜 숫자·맨 위 여백·일정/할 일 줄 사이 빈 곳, --cmv-used 줄까지)은 그 날 창 열기,
         // 그 아래 빈 곳은 일정 추가. 일정·할 일 줄을 누르면 그 줄(줄이 먼저 받는다).
         const create=document.createElement('button');create.type='button';create.className='cmv-date-create';create.setAttribute('aria-label',formatSeoulTime(date,{month:'long',day:'numeric',weekday:'long'})+' 일정 추가');
@@ -345,29 +258,16 @@ import {addTip} from './calendar-tip.js';
         // (calendar-interactions-v2.js 칸 누름 길). 키보드·화면 읽기는 위 .cmv-date-create 단추가 대표라 여기서는 뺀다.
         const plus=document.createElement('button');plus.type='button';plus.className='cmv-date-plus';plus.tabIndex=-1;plus.setAttribute('aria-hidden','true');plus.title='이날 일정 등록';plus.textContent='+';
         cell.append(create,fill,list,plus);
-        dayGrid.appendChild(cell);
-      }
-      const layer=document.createElement('div');layer.className='cmv-week-events';
-      const hidden=Array(7).fill(0);
-      const dayCaps=showAll?Array(7).fill(Infinity):mq760.matches?Array.from({length:7},(_,col)=>laneCap(Math.max(0,...week.segments.filter(seg=>seg.startCol<=col&&seg.endCol>=col).map(seg=>seg.lane+1)),layout)):Array(7).fill(lanes);
-      week.segments.forEach(seg=>{
-        if(!mq760.matches){
-          if(seg.lane<lanes){const button=seg.ev.source==='task'?cellTaskButton(seg):eventButton(seg);if(seg.ev.source!=='task'&&mqPc.matches&&canDrag(seg.ev.calendarId,options.googleState))button.dataset.drag='day';layer.appendChild(button)}
-          else for(let col=seg.startCol;col<=seg.endCol;col++)hidden[col]++;
-          return;
-        }
-        if(zoomMode)return;
-        // Keep weekly lanes; only clip pieces hidden by this date's unchanged slot limit.
-        let run=null;
-        const appendRun=()=>{if(run)layer.appendChild(run.ev.source==='task'?cellTaskButton(run):eventButton(run));run=null};
-        for(let col=seg.startCol;col<=seg.endCol;col++){
-          if(seg.lane>=dayCaps[col]){appendRun();hidden[col]++;continue}
-          if(run){run.endCol=col;run.span++}
-          else run={...seg,startCol:col,endCol:col,span:1,continuesLeft:seg.continuesLeft||col>seg.startCol};
-          run.continuesRight=seg.continuesRight||col<seg.endCol;
-        }
-        appendRun();
-      });
+        },
+        // 키우는 동안(zoomMode)의 막대는 아래 appendZoomStacks가 날마다 따로 쌓는다.
+        bar:phone&&zoomMode?null:run=>{
+          if(run.ev.source==='task')return cellTaskButton(run);
+          const button=eventButton(run);
+          if(mqPc.matches&&canDrag(run.ev.calendarId,options.googleState))button.dataset.drag='day';
+          return button;
+        },
+        more:date=>window.KPTUCalendarDayOverflow?.open?.(date,dayEvents(events,date))});
+      wrap.dataset.laneCap=String(lanes);
       if(phone&&zoomMode)appendZoomStacks(week,layer);
       // 칸 위쪽 '그 날 창 열기' 범위: 그 날짜에 보이는 줄 수(+n 줄 포함)까지.
       for(let col=0;col<7;col++){
@@ -383,15 +283,8 @@ import {addTip} from './calendar-tip.js';
         // 두 손가락으로 키운 동안(zoomMode)은 한 화면 주 높이가 바탕이고, CSS가 배율(--cmv-zoom)만큼 키운다(제목이 줄을 바꾸면 그만큼 더).
         wrap.style.setProperty('--cmv-week-h',(expanded&&!zoomMode?Math.max(layout.rowHeight,full):layout.rowHeight)+'px');
       }
-      hidden.forEach((count,col)=>{
-        if(!count)return;
-        anyHidden=true;
-        const date=addSeoulDays(week.start,col);
-        const more=document.createElement('button');more.type='button';more.className='kptu-day-more';more.dataset.date=key(date);more.textContent=`+${count}`;more.style.gridColumn=String(col+1);more.style.gridRow=String(dayCaps[col]+1);more.setAttribute('aria-label',`${seoulParts(date).month+1}월 ${seoulParts(date).day}일 일정 ${count}개 더 보기`);
-        more.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();window.KPTUCalendarDayOverflow?.open?.(date,dayEvents(events,date))});
-        layer.appendChild(more);
-      });
-      wrap.append(dayGrid,layer);weeksBox.appendChild(wrap);
+      if(hidden.some(Boolean))anyHidden=true;
+      weeksBox.appendChild(wrap);
     });
     grid.appendChild(weeksBox);
     if(keepScroll){grid.scrollLeft=keepScroll.left;grid.scrollTop=keepScroll.top}

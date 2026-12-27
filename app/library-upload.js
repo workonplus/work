@@ -1,5 +1,6 @@
+import {MENU_WORDS} from './menu-words.mjs';
 import {mountLibraryDriveLine} from './library-drive-line.js'; // S69-20 ①: 자료실 저장 위치 한 줄(구글 드라이브 폴더 열기)
-import {readDocuments} from './report-list-read.js'; // APP-낭비줄이기 ①: 자료 목록은 쓰는 열만(글자 본문 열 제외)
+import {readDocuments,DOCUMENT_LIST_FIELDS} from './report-list-read.js'; // APP-낭비줄이기 ①: 자료 목록은 쓰는 열만(글자 본문 열 제외). 나가는 데이터 09: 한 건 읽기·저장 답도 같은 칸(파일 속 글자 제외)
 import './enter-save.js'; // UI-엔터저장: shared Enter-to-save rule for the data-enter-save roots below
 import {placeMenuBox,bottomInset} from './anchored-popup.js'; // STD-C12: 메뉴 위아래 자리 공용
 import {renderFilterChips} from './filter-chips.js';
@@ -63,7 +64,7 @@ import {notify,NOTICE_UNDO_MS,askConfirm,askActions,recordUndo,dropUndo} from '.
 const luErrorNotice=message=>notify(message,{error:true});
 import {takeLibraryDocumentRequest,takeLibrarySelectionRequest,takeLibraryFolderRequest} from './basket-library-send.js';
 import {isHwpName,requestHwpEdit} from './hwp-drive.js';
-import {pressFile,downloadFile,openInDrive,canOpenInDrive,fileAttrs,driveOpenUrl} from './file-actions.js';
+import {pressFile,downloadFile,documentBlob,openInDrive,canOpenInDrive,fileAttrs,driveOpenUrl} from './file-actions.js';
 import {registerScreenFind,refreshScreenFind,toolsBox,findFor} from './screen-find.js'; // S70-54 UI-검색창하나로
 import {takeLibraryUploadRequest} from './library-upload-request.js';
 import {normalizeUploadMeeting,uploadMeetingLabel} from './library-upload-meeting.mjs';
@@ -85,6 +86,8 @@ import {memosNow,loadMemos} from './memo-store.js';
 import {readDroppedEntries,readPickedFiles,planFolderUpload,isBigFolder,skippedCount,skippedText,takenRoots,buildFolders,folderIdOf} from './library-folder-upload.mjs'; // S69-23 폴더째 올리기
 import {bindLibraryDrop,groupDropTarget,paneDropAt,placeDropTarget,runDropUpload,resultText as luDropResultText,DROP_HINT} from './library-drop.js';
 import {word} from './brand/brand.mjs';
+import {fullApp} from './my-features.js';
+import {aiOn} from './ai-on.mjs';
 import {bindSelectKeys,bindEscClear,renameTarget,confirmDelete} from './select-keys.js'; // UI-목록공용키(S70-18)·K1 지우기 한 규칙(I-6)
 import {fitSelectBar, paintSelectAll, bindSelectBarMenu, isBarMenuEvent} from './select-bar.js'; // UI-고르기막대(S69-85): 선택 막대 한 줄 맞추기 · PCM3 막대 [메뉴]
 import {createDriveAuto,changedLine as luAutoChangedLine} from './library-drive-auto.mjs'; // S70-73 LIB-드라이브자동등록
@@ -97,6 +100,9 @@ let luEditSequence=0,luEditView=0,luEditor=null,luEditObservedScope=null;const l
 // 뒤에서 올리는 중(luBackSending)에도 묻는다: 예전에는 올리는 동안 등록 창이 열려 있어 같은 물음이 떴다. 새로 고치면 줄에 선 파일은 알림 없이 사라진다(줄은 메모리뿐).
 window.addEventListener('kptu:before-reload',event=>{if((luUploadEntries.length&&!document.querySelector('#documentModal')?.classList.contains('hidden'))||luBackSending.size)event.detail.otherDraft=true});
 // 로그인 세션은 runtime-client.js(KPTURuntime.session) 한 곳에서 읽고 갱신한다.
+// 이용자 기능 줄이기(이슈 5071): 전체 기능이 아닌 계정의 업무 자료는 보기 전용(목록·찾기·열어 보기·내려받기·드라이브에서 열기). 쓰는 단추·메뉴·끌기·고르기·자동 정리는
+// 그리지 않고 부르지도 않는다 — 판정은 이 한 줄. 회의·조직 화면이 부르는 첨부 올리기(KPTULibrary)는 남기는 기능이라 막지 않는다.
+const luWrite=()=>fullApp(window.KPTURuntime);
 function luRead(){return window.KPTURuntime?.session?.read?.()||null}
 async function luEnsure(){if(window.KPTURuntime?.session){const ok=await window.KPTURuntime.session.ensure();luSession=window.KPTURuntime.session.read();return ok}luSession=luRead();return !!luSession}
 async function luApi(path,{method='GET',body=null,prefer='',expectedSessionEpoch=null,singleFlight=true,refreshSession=true,timeoutMs}={}){if(window.KPTURuntime?.api)return window.KPTURuntime.api(path,{method,body,prefer,expectedSessionEpoch,singleFlight,refreshSession,...(timeoutMs?{timeoutMs}:{})});if(!(await luEnsure()))throw new Error('로그인이 필요합니다.');const form=body instanceof FormData,h={apikey:LU_KEY,Authorization:'Bearer '+luSession.access_token};if(!form)h['Content-Type']='application/json';if(prefer)h.Prefer=prefer;const r=await fetch(LU_SB+path,{method,headers:h,body:body===null?null:(form?body:JSON.stringify(body)),cache:'no-store'});const t=await r.text();let d;try{d=t?JSON.parse(t):null}catch{d=t}if(!r.ok)throw new Error(d?.message||d?.error_description||d?.hint||('요청 실패 '+r.status));return d}
@@ -112,9 +118,9 @@ function luIsSelectableProject(id){return !id||luProjectRows().some(r=>r.value==
 function luProjectName(id){if(!id)return'';if(!luCatalog())return word('사업영역 연결');const d=window.KPTUProjectCatalog.describe(id);if(d.kind==='active')return d.name||word('이름 없는 사업영역');if(d.kind==='archived')return '[보관됨] '+(d.name||word('이름 없는 사업영역'));if(d.kind==='legacy')return '[이전 공간] '+(d.name||'이름 없음');return word('[확인할 수 없는 사업영역]')}
 function luOption(value,label,selected,attrs=''){return `<option value="${luEsc(value)}"${value===selected?' selected':''}${attrs}>${luEsc(label)}</option>`}
 function luIsDriveAuthError(e){return e?.status===424||/token has been expired or revoked|invalid_grant|Google Drive 토큰 갱신/i.test(String(e?.message||''))}
-async function luReconnectDrive(scope){const isCurrent=scope?.isCurrent||(()=>true);if(!isCurrent())return false;if(!['owner','admin'].includes(luRole)){notify('Google Drive 연결이 만료됐어요. 관리자에게 Drive 재연결을 요청해 주세요.',{error:true});return false}try{const d=await luApi('/functions/v1/public-policy-drive',{method:'POST',body:{action:'drive-start'},...(scope?{expectedSessionEpoch:scope.expectedSessionEpoch}:{})});if(!isCurrent())return false;const url=d?.url||d?.auth_url;if(!url)throw new Error('Google Drive 연결 주소를 받지 못했어요.');location.href=url;return true}catch(e){if(isCurrent())notify(e.message||String(e),{error:true});return false}}
+async function luReconnectDrive(scope){const isCurrent=scope?.isCurrent||(()=>true);if(!isCurrent())return false;if(!['owner','admin'].includes(luRole)){notify('Google Drive 연결이 만료됐어요. 관리자에게 Drive 재연결을 요청해 주세요.',{error:true});return false}try{const {googlePlatform}=await import('./google-link.js');if(!isCurrent())return false;const d=await luApi('/functions/v1/public-policy-drive',{method:'POST',body:{action:'drive-start',platform:googlePlatform()},...(scope?{expectedSessionEpoch:scope.expectedSessionEpoch}:{})});if(!isCurrent())return false;const url=d?.url||d?.auth_url;if(!url)throw new Error('Google Drive 연결 주소를 받지 못했어요.');location.href=url;return true}catch(e){if(isCurrent())notify(e.message||String(e),{error:true});return false}}
 async function luMaybeReconnectDrive(e,scope){const isCurrent=scope?.isCurrent||(()=>true);if(!isCurrent()||!luIsDriveAuthError(e))return false;if(!['owner','admin'].includes(luRole))return false;const next=scope?'재연결 후 자료 목록과 원본 상태를 먼저 확인해 주세요.':'재연결 후 같은 작업을 다시 실행하면 됩니다.';if(!(await askConfirm(document.activeElement,{text:'Google Drive 연결이 만료됐습니다. 지금 관리자 계정을 다시 연결할까요?',note:next,ok:'다시 연결'}))||!isCurrent())return false;return await luReconnectDrive(scope)}
-function luHandleDriveReturn(){const u=new URL(location.href),result=u.searchParams.get('drive');if(!result)return;const photos=u.searchParams.get('photos');if(result==='connected'&&photos==='scope_missing')setTimeout(()=>notify('Google Drive를 다시 연결했어요. 사진 권한 칸이 빠져 사진 메뉴 구글 드라이브만 권한 없음이에요(다시 연결 때 모두 체크).',{error:true}),0);else if(result==='connected')setTimeout(()=>notify('Google Drive를 다시 연결했어요. 업로드·삭제를 다시 해 주세요.'),0);else setTimeout(()=>notify('Google Drive를 다시 연결하지 못했어요. 다시 시도해 주세요.',{error:true}),0);u.searchParams.delete('drive');u.searchParams.delete('reason');u.searchParams.delete('photos');history.replaceState({},'',u.pathname+(u.searchParams.toString()?'?'+u.searchParams.toString():'')+u.hash)}
+function luHandleDriveReturn(){const u=new URL(location.href),result=u.searchParams.get('drive');if(!result)return;const photos=u.searchParams.get('photos');if(result==='connected'&&photos==='scope_missing')setTimeout(()=>notify('Google Drive를 다시 연결했어요. 사진 권한 칸이 빠져 사진 메뉴 구글 드라이브만 권한 없음이에요(다시 연결 때 모두 체크).',{error:true}),0);else if(result==='connected')setTimeout(()=>notify('Google Drive를 다시 연결했어요. 업로드·삭제를 다시 해 주세요.'),0);else{const reason=u.searchParams.get('reason')||'';void import('./google-connect-return.js').then(m=>m.googleReturnText(reason)).catch(()=>'').then(text=>notify(text||'Google Drive를 다시 연결하지 못했어요. 다시 시도해 주세요.',{error:true}))}u.searchParams.delete('drive');u.searchParams.delete('reason');u.searchParams.delete('photos');history.replaceState({},'',u.pathname+(u.searchParams.toString()?'?'+u.searchParams.toString():'')+u.hash)}
 
 async function luContext(){if(!(await luEnsure()))return false;const shared=window.KPTURuntime?.context?.read?.()||window.__KPTU_BOOT_CONTEXT__;if(shared?.user?.id&&shared?.workspace?.id){luUser=shared.user;luWorkspace=shared.workspace.id;luRole=shared.membership?.role||null}else{luUser=await luApi('/auth/v1/user');if(!luUser?.id)return false;const ms=await luApi('/rest/v1/app_workspace_members?user_id=eq.'+luUser.id+'&select=workspace_id,role&limit=1');if(!ms?.length)return false;luWorkspace=ms[0].workspace_id;luRole=ms[0].role||null}return true}
 function luProjectOptions(selected='',{keepStale=false}={}){const rows=luProjectRows(),stale=keepStale&&selected&&!rows.some(r=>r.value===selected);return luOption('',word('사업영역 없음'),selected)+(stale?luOption(selected,luProjectName(selected),selected,' data-lu-stale-project="1"'):'')+rows.map(r=>luOption(r.value,r.label,selected,` data-depth="${r.depth}"`)).join('')}
@@ -475,7 +481,7 @@ async function luSameCheck(entries){try{const files=entries.filter(e=>e.kind==='
 // S53-19: 받는 폭은 칸 나누기 공용 판정(600px~, screen-width.mjs)과 같게. 옛 '760px 이하 = 폰'은 펼친 폴드(약 673~707px)의 두 칸 보기에서 놓기를 꺼 두었다.
 let luDropRun=null,luDropNote=null;
 const LU_NARROW=typeof matchMedia==='function'?matchMedia(NARROW_QUERY):null;
-const luDropActive=()=>window.KPTURouter?.current==='library'&&!LU_NARROW?.matches&&!floatingWindowOpen(document);
+const luDropActive=()=>luWrite()&&window.KPTURouter?.current==='library'&&!LU_NARROW?.matches&&!floatingWindowOpen(document);
 // UX-알림하나로(S59-21): 끌어 놓기의 진행은 목록 위 올리는 줄(파일마다 막대·%), 끝·실패는 하단바 위 한 줄 하나 — 목록 위 상태 글줄(옛 #libraryDropStatus)은 없앴다.
 // S46-25: value({field,value})가 있으면 그 값을 달아 올린다. 사업영역·분류는 [+ 자료 등록]과 같은 요청 칸(project_id·category, 서버가 사업영역 권한을 다시 봄),
 // 담당조직은 담당조직 상세 [+]와 같은 연결(linkUploadedDocument, DB가 같은 작업공간 조직만 받음). AI 채우기는 그 뒤에 시작해 사람이 놓은 값을 덮지 않는다
@@ -920,7 +926,8 @@ function luEnsureManageUi(){if(document.querySelector('#libraryManageModal'))ret
 const LU_CLOSE={libraryManageModal:'#libraryManageClose',libraryEditModal:'#libraryEditClose'};
 function luOpen(id){const m=document.querySelector('#'+id);if(!m)return;const was=m.classList.contains('hidden');m.classList.remove('hidden');m.setAttribute('aria-hidden','false');if(!was)return;const a11y=window.KPTUA11y?.dialog;if(a11y?.activate)a11y.activate(m,{trigger:document.activeElement,initialFocus:m.querySelector(LU_CLOSE[id]),onRequestClose:()=>m.querySelector(LU_CLOSE[id])?.click()});else window.dispatchEvent(new CustomEvent('kptu:dialog-opened',{detail:{modal:m}}))}
 function luClose(id){if(id==='libraryEditModal'){luEditSequence++;luEditor=null}const m=document.querySelector('#'+id);if(!m)return;m.classList.add('hidden');m.setAttribute('aria-hidden','true');const a11y=window.KPTUA11y?.dialog;if(a11y?.deactivate)a11y.deactivate(m);else window.dispatchEvent(new CustomEvent('kptu:dialog-closed',{detail:{modal:m}}))}
-async function luLoadDocuments(){if(!luWorkspace)return;luDocuments=await readDocuments(luApi,luWorkspace);if(luGone.size&&Array.isArray(luDocuments))luDocuments=luDocuments.filter(d=>!luGone.has(d.id));await luLoadPhotoMeetings()}
+async function luLoadDocuments(options){if(!luWorkspace)return;await luTakeDocuments(await readDocuments(luApi,luWorkspace,options))}
+async function luTakeDocuments(rows){luDocuments=rows;if(luGone.size&&Array.isArray(luDocuments))luDocuments=luDocuments.filter(d=>!luGone.has(d.id));await luLoadPhotoMeetings()}
 // ACT-사진 4단계: 사업 보고에 붙은 사진을 사업 보고마다 한 줄로 묶으려면 그 사업 보고의 제목·일시·칸이 필요하다. 사업 보고 표는 읽기만 한다(소유자 RLS, 휴지통 사업 보고는 서버가 숨김).
 // 번호 → 사업 보고 행. 물어봤는데 안 돌아온 번호(휴지통)는 null 로 둔다. 읽지 못하면 null: 묶지 않고 사진을 한 장 한 줄로 그대로 보인다.
 let luPhotoMeetings=null;
@@ -1014,7 +1021,7 @@ async function luAiSummary(id,anchor){const d=luDocuments.find(x=>x.id===id);if(
 async function luOpenSummary(id){const d=luDocuments.find(x=>x.id===id);if(!d)return;try{const m=await import('./summary-note-create.js');const r=await m.startSummaryNote({id:d.id,name:d.title||d.file_name||''},window.KPTURuntime);if(r.created)luSummaryDocs.add(String(d.id).toLowerCase());m.openSummaryNote(r.id,window.KPTURuntime)}catch(err){notify(err?.message||'요약 노트를 열지 못했어요.',{error:true})}}
 // SUMMARY-요약메뉴합치기(2026-12-04 사용자 결정 B): 요약 입구는 메뉴 한 줄. 요약 노트가 있으면 [요약 보기], 없으면 [요약 ›] → 옆 목록 [받기]·[직접 쓰기].
 // 자료 줄 메뉴(⋯·우클릭·폰 꾹 누르기)는 모두 luOpenMenu 한 곳에서 이 줄을 그린다. 옆 목록은 공용 고르기 창(library-move-picker.js, 찾기 칸 없이)이다.
-const LU_SUMMARY_CHOICES=[{id:'ai',label:'받기',name:'받기',enabled:true},{id:'write',label:'직접 쓰기',name:'직접 쓰기',enabled:true}];
+const luSummaryChoices=()=>[...(aiOn(window.KPTURuntime)?[{id:'ai',label:'받기',name:'받기',enabled:true}]:[]),{id:'write',label:'직접 쓰기',name:'직접 쓰기',enabled:true}];
 const luSummaryEntryHtml=id=>luSummaryDocs.has(id)?`<button type="button" data-lu-summary="${luEsc(id)}">요약 보기</button>`:`<button type="button" data-lu-sum-open="${luEsc(id)}" aria-haspopup="dialog" aria-expanded="false">요약…</button>`;
 let luSumPicker=null,luSumLoading=null;
 function luSumPickerGet(){return luSumPicker?Promise.resolve(luSumPicker):(luSumLoading??=import('./library-move-picker.js').then(m=>(luSumPicker=m.createMovePicker({esc:luEsc,id:'luSummaryPicker',label:'요약',foot:false,folderIcons:false,find:false}))))}
@@ -1024,11 +1031,11 @@ async function luToggleSummary(button,forceOpen=false){
   if(!luActiveMenu||!button.isConnected)return;
   void luFolderUi?.closeMove();
   const id=button.dataset.luSumOpen,anchor=luActiveMenu.trigger;
-  picker.open({anchor:button,place:'side',rows:()=>({recent:[],all:LU_SUMMARY_CHOICES}),onClosed:()=>button.setAttribute('aria-expanded','false'),
+  picker.open({anchor:button,place:'side',rows:()=>({recent:[],all:luSummaryChoices()}),onClosed:()=>button.setAttribute('aria-expanded','false'),
     onPick:choice=>{luCloseMenu(()=>{if(choice==='ai')void luAiSummary(id,anchor);else void luOpenSummary(id)})}});
   button.setAttribute('aria-expanded','true');
 }
-async function luLoadAll(){void loadMemos();await Promise.all([luLoadDocuments(),luLoadFolders(),luLoadSummaryDocs(),luLoadTrashCount()]);void import('./summary-ai-start.js').then(m=>m.resumeSummaryJobs()).catch(()=>{})} // S69-95: 자료 ⋯ [메모 n]
+async function luLoadAll(options){void loadMemos();await Promise.all([luLoadDocuments(options),luLoadFolders(),luLoadSummaryDocs(),luLoadTrashCount()]);if(aiOn(window.KPTURuntime))void import('./summary-ai-start.js').then(m=>m.resumeSummaryJobs()).catch(()=>{})} // S69-95: 자료 ⋯ [메모 n]
 // TRASH-다른삭제 3단계: 보관 창 휴지통에서 폴더를 되돌리거나 영구 삭제하면 이미 열려 있는 자료실도 폴더 표를 다시 읽는다(안 열렸으면 처음 열 때 읽는다).
 window.addEventListener('kptu:library-folders-changed',()=>{if(!luWorkspace)return;void luLoadFolders().then(()=>luRenderLibrary()).catch(()=>{})});
 // WORKNOTE PR-3: 노트를 휴지통에서 되돌리거나(노트 화면·되돌리기 알림) 노트 폴더 잠금이 바뀌면 노트 줄을 다시 맞춘다(같은 읽기·같은 그리기 주인).
@@ -1162,7 +1169,7 @@ function luSort(){if(!luSortUi)luSortUi=createReceiveSort({api:luApi,esc:luEsc,s
 // 단추 자리: 자료실 맨 위 ⋯(폴더 보기, 들어간 폴더가 있으면 그 안)·PC 빈 자리 우클릭(그 칸의 지금 폴더)·폴더 메뉴(그 폴더 안).
 let luTidyUi=null;
 function luTidy(){if(!luTidyUi)luTidyUi=createTidySuggest({api:luApi,esc:luEsc,state:()=>({workspace:luWorkspace,folders:luFolders_,items:luFolderItems,docs:luDocuments,listDocs:luListDocs(),receiveId:luReceiveFolder()?.id||null}),reload:async()=>{await luLoadFolders();luRenderLibrary()},say:luRenameNotice});return luTidyUi}
-const luSortReady=id=>!!id&&luFoldersReady&&luReceiveFolder()?.id===id&&luSort().count()>0;
+const luSortReady=id=>luWrite()&&!!id&&luFoldersReady&&luReceiveFolder()?.id===id&&luSort().count()>0;
 document.addEventListener('click',e=>{const b=e.target.closest?.('[data-lu-sort]');if(!b)return;e.preventDefault();void luSort().open(b)});
 // FILES-폴드나무목록 ⑦(S51-20 ④, 시안 docs/design/mockups/files-fold-tree-list.html '같은 종류'): 펼친 폴드·PC(600px~, 공용 판정 screen-width.mjs)에서
 // 폴더 묶기면 왼쪽 폴더 나무 | 오른쪽 목록. 나무 줄을 누르면 그 폴더로 들어간다(상태 주인은 그대로 luInFolder — 위치 줄·뒤로가기·주소 같은 길).
@@ -1227,7 +1234,7 @@ function luRenderFolderNav(tree){
   card.dataset.luSplit='1';
   const path=luNavPath(),rows=[];
   const walk=(list,depth)=>{for(const n of list||[]){if(n.kind!=='folder')continue;const kids=(n.children||[]).filter(c=>c.kind==='folder'),open=kids.length>0&&!luNavShut.has(n.id)&&(path.has(n.id)||luNavOpen.has(n.id));
-    const cnt=folderCountOf(n);rows.push(ftFolderRowHtml({name:n.label,count:cnt.text,countLabel:cnt.label,depth,open,hasContent:kids.length>0,color:n.fc,current:n.id===luInFolder,tree:true,tag:n.rc?RECEIVE_MARK:'',mainAttrs:luCanDrag()?{'data-lu-nav':n.id,draggable:'true'}:{'data-lu-nav':n.id},toggle:{attrs:{'data-lu-nav-tog':n.id},label:`${n.label} ${open?'접기':'펼치기'}`},more:{rightClick:true,touchPath:true,attrs:{'data-lu-nav-more':n.id},label:`${n.label} 폴더 메뉴`}}));
+    const cnt=folderCountOf(n);rows.push(ftFolderRowHtml({name:n.label,count:cnt.text,countLabel:cnt.label,depth,open,hasContent:kids.length>0,color:n.fc,current:n.id===luInFolder,tree:true,tag:n.rc?RECEIVE_MARK:'',mainAttrs:luCanDrag()?{'data-lu-nav':n.id,draggable:'true'}:{'data-lu-nav':n.id},toggle:{attrs:{'data-lu-nav-tog':n.id},label:`${n.label} ${open?'접기':'펼치기'}`},...(luWrite()?{more:{rightClick:true,touchPath:true,attrs:{'data-lu-nav-more':n.id},label:`${n.label} 폴더 메뉴`}}:{})}));
     if(open)walk(kids,depth+1)}};
   walk(tree,0);
   const all=!luInFolder&&!luOutOnly;
@@ -1318,8 +1325,8 @@ if(luTwoActive())luOutOnly=false;const shown=luFolderScope(tree),inKey=luInFolde
 luLastTree=shown;const matched=filtering?matchedKeys(luTwoActive()?tree:shown):new Set();luTwins=twinPlan(luTwoActive()?luTwo.shownNodes(tree,k=>filtering&&luIsOpen(k,filtering,matched)):shown);
 // LIB-정리보충 ③: 폴더 묶기의 '폴더 밖' 자료마다 작게 '📁 ○○?' 추천(AI 없음, 고르는 중에는 숨김). 누르면 그 폴더로 옮기고 '옮겼어요 · 되돌리기'.
 luSuggest=luGroupBy==='folder'&&!luPick.items?folderSuggestions((tree.find(n=>n.key==='x:out')?.files||[]).filter(d=>!d.note),{docs:luDocuments,items:luFolderItems,folders:luFolders_,categoryOf}):new Map();
-luExplorerNow=luExplorerOn(filtering,inKey);const treeOpts={isOpen:k=>k===inKey||luIsOpen(k,filtering,matched),showAll:k=>luShowAll.has(k),fileHtml:luDragRowHtml,esc:luEsc,menu:luNodeMenuLabel,canDrag:n=>luCanDrag()&&n.kind==='folder',pick:luNodePick,emoji:luGroupBy==='folder',isPhoto:luIsPhotoRow,photoTail:luPhotoTail};
-const html=luTwoActive()?luTwo.html(tree):luExplorerNow?luExplorerHtml(tree,shown,{...treeOpts,isOpen:k=>luXOpen.has(k)}):((inKey?shown.length>0:(matches.length||tree.some(n=>n.children.length)||(luGroupBy==='folder'&&!filtering)))?treeHtml(shown,treeOpts):'');
+luExplorerNow=luExplorerOn(filtering,inKey);const luLazy=luVisibleIds().length>LU_LAZY;const treeOpts={isOpen:k=>k===inKey||luIsOpen(k,filtering,matched),showAll:k=>luShowAll.has(k),fileHtml:luDragRowHtml,esc:luEsc,menu:luNodeMenuLabel,canDrag:n=>luCanDrag()&&n.kind==='folder',pick:luNodePick,emoji:luGroupBy==='folder',isPhoto:luIsPhotoRow,photoTail:luPhotoTail};
+const html=luTwoActive()?luTwo.html(tree):luExplorerNow?luExplorerHtml(tree,shown,{...treeOpts,isOpen:k=>luXOpen.has(k)}):((inKey?shown.length>0:(matches.length||tree.some(n=>n.children.length)||(luGroupBy==='folder'&&!filtering)))?treeHtml(shown,{...treeOpts,lazy:luLazy}):'');luFillFrom=!luLazy||luTwoActive()||luExplorerNow?null:{list:shown,opts:{...treeOpts,lazy:true}};
 luRenderPath(box);luRenderFolderNav(tree);box.innerHTML=(html||(globalThis.KPTUWait?.emptyHtml?.(!inKey&&topDocumentCategories().every(n=>luCategoryOff.has(n))?'선택한 분류 없음':'없음',/* 요청 4513번: 거르지 않은 맨 위가 비었으면 다음 할 일 한 줄 */!inKey&&!filtering&&!luDocuments.length?{hint:'[+]로 자료를 올려요'}:{})||''))+(q?luOffHint(found.filter(d=>!luCategoryShown(categoryOf(d.category),hiddenNow))):'')+(!inKey&&!filtering&&!luTwoActive()&&!document.querySelector('#libraryFolderNav')?luTrashRowHtml(false):'');/* TRASH-자료실자료 ③: 왼쪽 나무가 없는 모양(폰·다른 묶기)은 맨 위 목록 맨 아래에 '휴지통 N'(두 칸은 칸마다 — library-two-pane.js) */// 다시 그려도 초점이 있던 자료 줄에 초점을 돌려준다(다른 화면이 짚어 연 줄이 늦게 끝난 읽기의 다시 그리기로 초점을 잃지 않게).
 {const reading=luNotes().placeRead(box,{two:luTwoActive(),folder:luInFolder||null,loose:!luTwoActive()&&!luInFolder&&!(luExplorerNow&&LU_SPLIT?.matches)});document.querySelector('#libraryPath')?.toggleAttribute('hidden',!!reading)} // 요청 4420 LIBNOTE: 읽는 노트가 있으면 내용 칸(두 칸이면 그 폴더 칸)을 그 노트 읽기로 바꾼다(그리기 끝 한 곳). 읽는 동안 칸 맨 위 폴더 길 줄은 읽기 머리의 길 한 줄로 합쳐 숨긴다(FIX111: 두 겹 없음)
 if(focusId)box.querySelector(`[data-lu-document="${CSS.escape(focusId)}"],[data-lu-note="${CSS.escape(focusId)}"]`)?.focus({preventScroll:true});luRenderExpandAll(filtering,matched);luMarkLongNames(box);if(luTwoActive())luTwo.after(SPLIT_QUERY);hydrateLibraryThumbs(box);mountReportPhotos(box,{isCurrent:()=>box.isConnected});luRenderRecent(matches);luFollowMenus(...menuSpots);luAfterRender()}
@@ -1428,22 +1435,30 @@ function luToggleMove(button,forceOpen=false){
   if(opened)button.setAttribute('aria-expanded','true');
 }
 // 사용자가 토글을 여닫으면 그 상태만 기억한다(다시 그려도 유지). 그리기 중 생기는 toggle 이벤트도 같은 값이라 무해하다.
-function luOnToggle(e){const d=e.target;if(!(d instanceof HTMLDetailsElement)||!d.dataset.luNode)return;if(d.open)luMarkRows(luShownRows(d));const key=d.dataset.luNode;if(luFilterSignature!=='-')luFilterOpen.set(key,d.open);else if(d.open)luOpened.add(key);else luOpened.delete(key);const all=luTreeKeys(luLastTree);if(all.length)luExpandNow={count:all.length,open:[...document.querySelectorAll('#documentList details[data-lu-node]')].every(x=>x.open)}}
+// 앱 점검 07(이슈 4488): 그 자리 펼치는 나무는 접힌 묶음의 속을 만들어 두지 않는다(library-tree.js lazy). 펼치기 직전에 그 묶음 속만 채운다 —
+// 머리 누르기(luOnHeadClick, 기본 동작으로 펼쳐지기 전 같은 일 안)·⋯ [펼치기](luToggleNode)가 부르고, 다른 길로 열린 것은 toggle 알림(luOnToggle)이 받는다.
+// 속은 마지막 그리기와 같은 나무·같은 옵션으로 만든다(줄 모양·[더 보기]·[사진 n]이 통째 그리기와 같다). 채운 뒤 일은 통째 그리기의 줄 뒤처리와 같다.
+// 켜는 때: 지금 나무의 자료가 LU_LAZY건을 넘을 때만(아주 많은 줄 기준 LU_MANY와 같은 300). 그보다 적으면 전처럼 접힌 속도 만들어 둔다 —
+// 요소가 적어 얻을 것이 없고, 브라우저 찾기(Ctrl+F)가 접힌 묶음 속 이름을 찾아 펼쳐 주는 동작이 그대로 남는다.
+const LU_LAZY=300;
+let luFillFrom=null;
+function luFillNode(d){const body=d?.querySelector(':scope > .lu-node-body[data-lu-unfilled]');if(!body||!luFillFrom)return false;body.removeAttribute('data-lu-unfilled');body.innerHTML=treeHtml(luFillFrom.list,{...luFillFrom.opts,only:d.dataset.luNode});hydrateLibraryThumbs(body);mountReportPhotos(body,{isCurrent:()=>body.isConnected});luSyncPicks();return true}
+function luOnToggle(e){const d=e.target;if(!(d instanceof HTMLDetailsElement)||!d.dataset.luNode)return;if(d.open){luFillNode(d);luMarkRows(luShownRows(d))}const key=d.dataset.luNode;if(luFilterSignature!=='-')luFilterOpen.set(key,d.open);else if(d.open)luOpened.add(key);else luOpened.delete(key);const all=luTreeKeys(luLastTree);if(all.length)luExpandNow={count:all.length,open:[...document.querySelectorAll('#documentList details[data-lu-node]')].every(x=>x.open)}}
 // LIB-토글트리 ③: 폴더 편집은 프로젝트 묶기에서만, 폴더 표를 읽었을 때만(표가 없으면 편집 없음). 활성 프로젝트(1~3단 모두)·'프로젝트 없음'·폴더 머리에 ⋯.
 // 보관·옛 공간·확인 불가 연결 토글에는 두지 않는다(그 프로젝트는 프로젝트 화면에서 정리). 프로젝트 자체의 추가·이름·순서는 자료실에서 못 바꾼다(요구 ②).
 let luFoldersReady=false,luFolderUi=null;
-function luNodeMenuLabel(n){if((luGroupBy!=='project'&&luGroupBy!=='folder')||!luFoldersReady)return null;if(n.kind==='folder')return '폴더 관리: '+n.label;if(luGroupBy==='folder')return n.key==='x:out'?'폴더 만들기: 폴더 밖':null;if(n.kind==='group'&&!n.stale&&(n.projectId===null||luCatalog()?.tree?.some(x=>x.project.id===n.projectId)))return '폴더 만들기: '+n.label;return null}
+function luNodeMenuLabel(n){if(!luWrite()||(luGroupBy!=='project'&&luGroupBy!=='folder')||!luFoldersReady)return null;if(n.kind==='folder')return '폴더 관리: '+n.label;if(luGroupBy==='folder')return n.key==='x:out'?'폴더 만들기: 폴더 밖':null;if(n.kind==='group'&&!n.stale&&(n.projectId===null||luCatalog()?.tree?.some(x=>x.project.id===n.projectId)))return '폴더 만들기: '+n.label;return null}
 // ④ PC 끌어 놓기: 마우스가 있는 넓은 화면(761px 이상)·폴더 표를 읽었을 때만. 폰·터치는 ⋯ 메뉴로 같은 일을 한다.
 const LU_FINE=typeof matchMedia==='function'?matchMedia('(hover:hover) and (pointer:fine) and (min-width:761px)'):null;
 const luFolderViews=()=>(luGroupBy==='project'||luGroupBy==='folder')&&luFoldersReady;
 // LIB-폴더로옮기기 ③: 끌기는 어느 묶기에서나(종류·담당조직·월별은 왼쪽에 뜨는 놓을 곳 목록으로). 폰 길게 누르기는 폴더 토글이 보이는 묶기에서만(luFolderViews).
-const luCanDrag=()=>!!LU_FINE?.matches&&luFoldersReady;
+const luCanDrag=()=>luWrite()&&!!LU_FINE?.matches&&luFoldersReady;
 // 파일 줄은 그 프로젝트 틀에 폴더가 있을 때만 끌 수 있다(놓을 곳이 없으면 끌지 않음). 줄 HTML은 luRowHtml 그대로에 draggable만 붙인다.
 let luSuggest=new Map();
 // LIB-정리보충 ③: '🗂 폴더 밖' ⋯(꾹 누르기·우클릭) [전체 고르기] → 선택 모드로 그 안의 자료 모두 골라짐(접힌 것 포함). 몇 개 풀고 한꺼번에 [폴더로 옮기기].
 // 반환: 고를 자료 수(0이면 메뉴에 항목을 내지 않음). go=true면 실제로 고른다.
 function luSelectNode(key,go=false){const ids=nodeDocumentIds(luTreeNode(key));if(!go||!ids.length||luSelBusy)return ids.length;luPick.stop();luPick.start(ids);luRenderLibrary();return ids.length}
-function luSuggestHtml(d,node){const fid=node?.key==='x:out'?luSuggest.get(d.id):null,f=fid&&luFolders_.find(x=>x.id===fid);if(!f)return '';return `<button type="button" class="lu-suggest" data-lu-suggest="${luEsc(d.id)}" data-lu-suggest-folder="${luEsc(f.id)}" aria-label="${luEsc(f.name)} 폴더로 옮기기">${iconHtml('folder')} ${luEsc(f.name)}?</button>`}
+function luSuggestHtml(d,node){const fid=node?.key==='x:out'?luSuggest.get(d.id):null,f=fid&&luFolders_.find(x=>x.id===fid);if(!f||!luWrite())return '';return `<button type="button" class="lu-suggest" data-lu-suggest="${luEsc(d.id)}" data-lu-suggest-folder="${luEsc(f.id)}" aria-label="${luEsc(f.name)} 폴더로 옮기기">${iconHtml('folder')} ${luEsc(f.name)}?</button>`}
 document.addEventListener('click',e=>{const b=e.target.closest?.('#documentList [data-lu-suggest]');if(!b)return;e.preventDefault();e.stopPropagation();void luFolders().moveDocsTo([b.dataset.luSuggest],b.dataset.luSuggestFolder,{open:false})},true);
 // 빠짐10(LIB-정리보충 ⑤): 같은 글의 원본 두 개(웹 + PDF/HWP)는 한 줄(대표 = 웹이 아닌 원본)로 묶고 줄 오른쪽 작은 [원본 n]으로 펼친다.
 // 화면에서만 묶는다(자료 행은 그대로). 상태 주인: luTwins(이번 그리기의 묶음 계획)·luTwinOpen(펼친 대표 id, 화면 메모리만).
@@ -1466,7 +1481,7 @@ let luRename=null,luRenameBusy=false,luRenameNoticeToken=0,luKeepFocus=null;
 // F2 = 고른 자료 하나, 없으면 커서 줄 이름 바꾸기(폴더 머리 줄 F2는 폴더 부품 bindKeys). Esc = 고르기 풀기는 luBindSelEscape(문서 전체, 공용 bindEscClear)가 맡는다.
 const luNoteIdOf=e=>{const id=e.target.closest?.('[data-lu-note]')?.dataset.luNote||null;return id&&luNotes().has(id)?id:null};
 const luDocIdOf=e=>{const id=e.target.closest?.('[data-lu-document]')?.dataset.luDocument||null;return id&&luDocuments.some(d=>d.id===id)?id:null};
-function luBindRename(list){bindSelectKeys(list,{
+function luBindRename(list){if(!luWrite())return;bindSelectKeys(list,{
   all:()=>{if(luSelBusy||luRenameBusy)return false;const ids=luTwinIds(luVisibleIds());if(!ids.length)return false;const was=!!luPick.items;luPick.start(ids);if(was)luSyncPicks();else luRenderLibrary();return true},
   delete:e=>{if(luSelBusy||luRenameBusy)return false;if(luPick.items?.size){void luSelDelete();return true}const nid=luNoteIdOf(e);if(nid){luNotes().remove(nid);return true}const id=luDocIdOf(e);if(!id)return false;luDeleteDocument(id);return true},
   rename:e=>{if(luSelBusy||luRenameBusy||e.target.closest?.('summary.lu-node-head'))return false;const nid=!luPick.items&&luNoteIdOf(e);if(nid){luNotes().rename(nid);return true}const picked=luPick.items?splitPicks(luPick.items).docs.filter(id=>luDocuments.some(d=>d.id===id)):[];const id=renameTarget(picked,luDocIdOf(e));if(!id)return false;if(luPick.items){luPick.stop();luRenderLibrary()}luStartRename(id);return true},
@@ -1480,6 +1495,7 @@ function luRenameNotice(text,{error=false,undo=null}={}){
   if(!error)setTimeout(()=>{if(token===luRenameNoticeToken)luFolderStatus('')},10000);
 }
 function luStartRename(id){
+  if(!luWrite())return;
   if(luPick.items||luRenameBusy)return;
   if(luRename){if(luRename.id===id){luRename.input.focus();return}luRename.finish(true)}
   const d=luDocuments.find(x=>x.id===id),row=[...document.querySelectorAll('#documentList [data-lu-document]')].find(x=>x.dataset.luDocument===id),title=row?.querySelector('.lu-row-title');
@@ -1526,7 +1542,7 @@ async function luRenameSave(d,value,refocus=false){
   }finally{luRenameBusy=false}
 }
 async function luRenamePatch(id,scope,body){
-  const rows=await luApi(`/rest/v1/app_documents?id=eq.${encodeURIComponent(id)}&workspace_id=eq.${encodeURIComponent(scope.workspace)}&select=*`,{method:'PATCH',body,prefer:'return=representation',expectedSessionEpoch:scope.epoch});
+  const rows=await luApi(`/rest/v1/app_documents?id=eq.${encodeURIComponent(id)}&workspace_id=eq.${encodeURIComponent(scope.workspace)}&select=${DOCUMENT_LIST_FIELDS}`,{method:'PATCH',body,prefer:'return=representation',expectedSessionEpoch:scope.epoch});
   if(!Array.isArray(rows)||rows.length!==1||rows[0]?.id!==id||rows[0]?.workspace_id!==scope.workspace||!rowMatches(rows[0],body))throw new Error('자료의 저장 결과를 확인하지 못했어요.');
   return rows[0];
 }
@@ -1551,7 +1567,7 @@ const luNodeEl=key=>[...document.querySelectorAll('#documentList details[data-lu
 // LIB-두칸폴더펼치기(S56-40): 두 칸은 details가 없고 칸 안 나무 줄이다. S69-68 UI-두칸따로: 펼침은 칸마다 따로(library-two-pane.js own[i]) —
 // ⋯ 메뉴 [접기·펼치기]는 메뉴를 연 칸(지금 칸)에서만 바뀐다.
 const luNodeOpen=key=>luTwoActive()?!!luTwo.openNow(key):!!luNodeEl(key)?.open;
-function luToggleNode(key){if(luTwoActive()){luTwo.toggle(key);return}const d=luNodeEl(key);if(!d)return;if(d.closest('[data-lu-enter]')){if(d.open)luXOpen.delete(key);else luXOpen.add(key);luRenderLibrary();return}const next=!d.open;if(luFilterSignature!=='-')luFilterOpen.set(key,next);else if(next)luOpened.add(key);else luOpened.delete(key);d.open=next}
+function luToggleNode(key){if(luTwoActive()){luTwo.toggle(key);return}const d=luNodeEl(key);if(!d)return;if(d.closest('[data-lu-enter]')){if(d.open)luXOpen.delete(key);else luXOpen.add(key);luRenderLibrary();return}const next=!d.open;if(luFilterSignature!=='-')luFilterOpen.set(key,next);else if(next)luOpened.add(key);else luOpened.delete(key);if(next)luFillNode(d);d.open=next}
 // 토글 몇 개를 위 단부터 연다(폴더를 만들거나 옮긴 뒤 그 자리가 보이게). 프로젝트 토글의 위 단(1·2단)도 함께.
 // S69-68(명진 11/24 20:15 '왼쪽에서 오른쪽으로 드래그를 하거나 조작을 하면 그 조작하기 직전 화면에 멈춰져있어야'): 두 칸·PC 탐색기 칸에서는 옮긴 뒤에도 펼침을 바꾸지 않는다(다시 그리기만).
 function luRevealKeys(keys){if(luTwoActive()||(luExplorerNow&&LU_SPLIT?.matches)){luRenderLibrary();return}const all=new Set(luTreeKeys(luLastTree)),out=[];for(const k of keys){const path=k.startsWith('p:')&&k!=='p:none'?luProjectPath(k.slice(2)):[k];for(const x of path)if(all.has(x))out.push(x)}for(const k of out){if(luFilterSignature!=='-')luFilterOpen.set(k,true);else luOpened.add(k)}luRenderLibrary()}
@@ -1566,7 +1582,7 @@ function luOnHeadClick(e){const head=e.target.closest('summary.lu-node-head');if
   // 탐색기 칸은 접힌 폴더 안을 그려 두지 않으므로(library-tree.js lazy) 펼침·접힘을 칸 펼침(luXOpen — 나무 luOpened·luNavOpen과 따로)에 적고 다시 그린다
   // (자리는 공용 ftKeepPlace가 지킨다). 이름 바꾸는 중(입력칸)에는 손대지 않는다.
   if(d.closest('[data-lu-enter]')){if(head.querySelector('input'))return;e.preventDefault();if(next)luXOpen.add(key);else luXOpen.delete(key);luRenderLibrary();document.querySelector(`#documentList details[data-lu-node="${CSS.escape(key)}"] > summary`)?.focus({preventScroll:true});return}
-  if(luFilterSignature!=='-')luFilterOpen.set(key,next);else if(next)luOpened.add(key);else luOpened.delete(key);}
+  if(next)luFillNode(d);if(luFilterSignature!=='-')luFilterOpen.set(key,next);else if(next)luOpened.add(key);else luOpened.delete(key);}
 // 한 자료가 든 토글을 위 단까지 펼치고 그 토글의 자료를 모두 보인다(다른 화면에서 그 자료로 올 때).
 function luRevealInTree(id){if(luInFolder&&!luVisibleIds().includes(id)){luInFolder=null;luRenderLibrary()}const path=pathTo(luLastTree,id);if(!path.length)return;if(luTwoActive()){luTwo.reveal(path);return}for(const k of path){if(luFilterSignature!=='-')luFilterOpen.set(k,true);else luOpened.add(k)}luShowAll.add(path.at(-1));luRenderLibrary()}
 // Account-menu pattern: consume the menu history entry before opening a successor.
@@ -1622,6 +1638,7 @@ function luOpenMenu(trigger){
   const id=trigger.dataset.luMenu??trigger.dataset.luDocument??trigger.dataset.luNote;luActiveMenu={trigger,id};
   // WORKNOTE PR-3: 노트 줄 메뉴 — 노트에 맞는 항목만(파일 전용 항목은 목록에 처음부터 없음, library-notes.js menuHtml 한 곳).
   if(luNotes().has(id)){luMenuPanel.innerHTML=luNotes().menuHtml(id,{goFolder:luCanGoFolder(trigger,{id})});luShowMenu(trigger,id);return}
+  if(!luWrite()){const html=luReadMenuHtml(id,trigger);if(!html){luActiveMenu=null;return}luMenuPanel.innerHTML=html;luShowMenu(trigger,id);return}
   const set=luPhotoSetKey(id);
   if(set!==null){const docs=luPhotoSetMembers(set);luMenuPanel.innerHTML=luFoldersReady&&docs.length?luFolders().moveMenuHtml({id},1):'<button type="button" disabled>옮길 사진이 없어요</button>';luShowMenu(trigger,id);return}
   const hwp=luDocuments.find(x=>x.id===id);
@@ -1629,8 +1646,13 @@ function luOpenMenu(trigger){
   if(luPick.items&&!luSelBusy&&hwp&&!luPick.items.has(id)){luPick.items=new Set([...luPick.items,id]);luSyncPicks()}
   // PCM3(1개 = 그 줄 메뉴): 고른 것이 이 자료 하나뿐이면 고르기 중에도 그 자료의 메뉴(고르기 막대 [메뉴]와 같은 규칙 — select-bar-model.mjs sbMenuPlan).
   if(luPick.items&&luPick.items.size&&hwp&&!(luPick.items.size===1&&luPick.items.has(id))){luMenuPanel.innerHTML=luManyMenuHtml(hwp);luShowMenu(trigger,id);return}
-  luMenuPanel.innerHTML=`${luCanGoFolder(trigger,hwp)?`<button type="button" data-lu-goto-folder="${luEsc(id)}">${GOTO_FOLDER_LABEL}</button>`:''}${hwp?`<button type="button" data-lu-pick-start="${luEsc(id)}">선택</button>`:''}<button type="button" data-lu-rename="${luEsc(id)}" aria-keyshortcuts="F2">이름 바꾸기<span class="lu-menu-key" aria-hidden="true">F2</span></button>${luFoldersReady&&hwp?luFolders().moveMenuHtml(hwp,1):''}${hwp?`<button type="button" data-lu-cat-open="${luEsc(id)}" aria-haspopup="true">분류 바꾸기…</button>`:''}${hwp?.file_id&&isHwpName(hwp.file_name)?`<button type="button" data-lu-hwp-edit="${luEsc(id)}">수정</button>`:''}${hwp&&canOpenInDrive(luFileOf(hwp))?`<button type="button" data-lu-drive-open="${luEsc(id)}">Drive에서 열기</button>`:''}${hwp?.file_id?luSummaryEntryHtml(id):''}${[['data-lu-download','내려받기'],...(hwp?[['data-lu-memo',luMemoLabel(id)]]:[])].map(([a,t])=>`<button type="button" ${a}="${luEsc(id)}">${luEsc(t)}</button>`).join('')}<button type="button" data-lu-edit="${luEsc(id)}">정보 수정…</button><hr class="lu-menu-sep" role="separator"><button type="button" class="lu-menu-danger" data-lu-delete="${luEsc(id)}">삭제</button>`;
+  luMenuPanel.innerHTML=`${luCanGoFolder(trigger,hwp)?`<button type="button" data-lu-goto-folder="${luEsc(id)}">${GOTO_FOLDER_LABEL}</button>`:''}${hwp?`<button type="button" data-lu-pick-start="${luEsc(id)}">선택</button>`:''}<button type="button" data-lu-rename="${luEsc(id)}" aria-keyshortcuts="F2">이름 바꾸기<span class="lu-menu-key" aria-hidden="true">F2</span></button>${luFoldersReady&&hwp?luFolders().moveMenuHtml(hwp,1):''}${hwp&&!luCanShare(hwp)?`<button type="button" data-lu-cat-open="${luEsc(id)}" aria-haspopup="true">분류 바꾸기…</button>`:''}${hwp?.file_id&&isHwpName(hwp.file_name)?`<button type="button" data-lu-hwp-edit="${luEsc(id)}">수정</button>`:''}${hwp&&canOpenInDrive(luFileOf(hwp))?`<button type="button" data-lu-drive-open="${luEsc(id)}">Drive에서 열기</button>`:''}${hwp?.file_id?luSummaryEntryHtml(id):''}${[['data-lu-download',MENU_WORDS.download],...(luCanShare(hwp)?[['data-lu-share','공유']]:[]),...(hwp?[['data-lu-memo',luMemoLabel(id)]]:[])].map(([a,t])=>`<button type="button" ${a}="${luEsc(id)}">${luEsc(t)}</button>`).join('')}<button type="button" data-lu-edit="${luEsc(id)}">정보 수정…</button><hr class="lu-menu-sep" role="separator"><button type="button" class="lu-menu-danger" data-lu-delete="${luEsc(id)}">삭제</button>`;
   luShowMenu(trigger,id);
+}
+// 보기 전용 계정의 자료 메뉴(이슈 5071): [폴더로 가기]·[Drive에서 열기]·[다운로드](폰이면 [공유]도)만.
+function luReadMenuHtml(id,trigger){
+  const d=luDocuments.find(x=>x.id===id);if(!d)return '';
+  return (luCanGoFolder(trigger,d)?`<button type="button" class="row-act" data-lu-goto-folder="${luEsc(id)}">${GOTO_FOLDER_LABEL}</button>`:'')+(canOpenInDrive(luFileOf(d))?`<button type="button" class="row-act" data-lu-drive-open="${luEsc(id)}">Drive에서 열기</button>`:'')+`<button type="button" class="row-act" data-lu-download="${luEsc(id)}">${MENU_WORDS.download}</button>`+(luCanShare(d)?`<button type="button" class="row-act" data-lu-share="${luEsc(id)}">공유</button>`:'');
 }
 function luShowMenu(trigger,id){
   luMenuPanel.hidden=false;if(luMenuPopover){try{luMenuPanel.showPopover()}catch{luMenuPopover=false;luMenuPanel.removeAttribute('popover')}}
@@ -1644,7 +1666,7 @@ function luManyMenuHtml(doc){
 function luBindMenu(){
   luMenuPanel=document.createElement('div');luMenuPanel.id='luMorePanel';luMenuPanel.className='lu-more-panel';luMenuPanel.hidden=true;luMenuPanel.setAttribute('role','group');luMenuPanel.setAttribute('aria-label','자료 관리');
   luMenuPopover=typeof luMenuPanel.showPopover==='function'&&typeof luMenuPanel.hidePopover==='function'&&'popover' in luMenuPanel;if(luMenuPopover)luMenuPanel.setAttribute('popover','manual');document.body.append(luMenuPanel);
-  luMenuPanel.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.luSumOpen){e.stopPropagation();void luToggleSummary(b);return}if(b.dataset.luMoveOpen){e.stopPropagation();luToggleMove(b);return}const anchor=luActiveMenu?.trigger;luCloseMenu(()=>{if(b.dataset.luNoteAct)luNotes().act(b.dataset.luNoteAct,b.dataset.luNoteId,anchor);else if(b.dataset.luGotoFolder)luGoFolder(b.dataset.luGotoFolder);else if(b.dataset.luPickStart)luSelStartWith(b.dataset.luPickStart);else if(b.dataset.luPickStop)luSelStop();else if(b.dataset.luDeleteMany)void luSelDelete(anchor);else if(b.dataset.luCatOpen)luOpenCategoryFor(b.dataset.luCatOpen,anchor);else if(b.dataset.luRename)luStartRename(b.dataset.luRename);else if(b.dataset.luHwpEdit)luHwpEdit(b.dataset.luHwpEdit);else if(b.dataset.luDriveOpen)luDriveOpen(b.dataset.luDriveOpen);else if(b.dataset.luAiSummary)void luAiSummary(b.dataset.luAiSummary,anchor);else if(b.dataset.luSummary)void luOpenSummary(b.dataset.luSummary);else if(b.dataset.luDownload)luDownload(b.dataset.luDownload);else if(b.dataset.luMemo)void luOpenMemo(b.dataset.luMemo,anchor);else if(b.dataset.luEdit)luOpenEditById(b.dataset.luEdit);else if(b.dataset.luDelete)luDeleteDocument(b.dataset.luDelete)})});
+  luMenuPanel.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.luSumOpen){e.stopPropagation();void luToggleSummary(b);return}if(b.dataset.luMoveOpen){e.stopPropagation();luToggleMove(b);return}const anchor=luActiveMenu?.trigger;luCloseMenu(()=>{if(b.dataset.luNoteAct)luNotes().act(b.dataset.luNoteAct,b.dataset.luNoteId,anchor);else if(b.dataset.luGotoFolder)luGoFolder(b.dataset.luGotoFolder);else if(b.dataset.luPickStart)luSelStartWith(b.dataset.luPickStart);else if(b.dataset.luPickStop)luSelStop();else if(b.dataset.luDeleteMany)void luSelDelete(anchor);else if(b.dataset.luCatOpen)luOpenCategoryFor(b.dataset.luCatOpen,anchor);else if(b.dataset.luRename)luStartRename(b.dataset.luRename);else if(b.dataset.luHwpEdit)luHwpEdit(b.dataset.luHwpEdit);else if(b.dataset.luDriveOpen)luDriveOpen(b.dataset.luDriveOpen);else if(b.dataset.luAiSummary)void luAiSummary(b.dataset.luAiSummary,anchor);else if(b.dataset.luSummary)void luOpenSummary(b.dataset.luSummary);else if(b.dataset.luDownload)luDownload(b.dataset.luDownload);else if(b.dataset.luShare)void luShare(b.dataset.luShare);else if(b.dataset.luMemo)void luOpenMemo(b.dataset.luMemo,anchor);else if(b.dataset.luEdit)luOpenEditById(b.dataset.luEdit);else if(b.dataset.luDelete)luDeleteDocument(b.dataset.luDelete)})});
   luMenuPanel.addEventListener('keydown',e=>{if(e.key==='ArrowRight'&&e.target.matches?.('[data-lu-move-open]')){e.preventDefault();luToggleMove(e.target,true)}else if(e.key==='ArrowRight'&&e.target.matches?.('[data-lu-sum-open]')){e.preventDefault();void luToggleSummary(e.target,true)}});
   document.addEventListener('click',e=>{if((!luActiveMenu&&!luMenuClosing)||luMenuPanel.contains(e.target)||luActiveMenu?.trigger.contains(e.target)||luFolderUi?.moveContains(e.target)||luSumPicker?.contains(e.target))return;const target=e.target,forward=new MouseEvent('click',e);e.preventDefault();e.stopImmediatePropagation();luCloseMenu(()=>{if(target.isConnected)target.dispatchEvent(forward)})},true);
   // 폴더 목록(자료 ⋯의 [폴더로 옮기기 ›])에서 Esc는 목록만 닫고 메뉴로 돌아간다(library-move-picker.js). 한 번 더 누르면 메뉴가 닫힌다.
@@ -1660,18 +1682,28 @@ async function luOpenDocument(id){const d=luDocuments.find(x=>x.id===id)||await 
 // HWP-편집기 2단계: HWP·HWPX 자료를 편집기 화면(hwp-lab.js)으로 넘긴다. 열기·저장은 그 화면이 한다.
 // LIB-편집열기느림(S55-15): 자료실에 HWP·HWPX 자료가 있으면 한가할 때 HWP 편집기 부품을 미리 받는다(hwp-warm.js, 이 창에서 한 번).
 // 실측(tests/app-e2e/hwp-editor-warm.spec.mjs): 첫 [HWP 편집]의 편집기 준비가 폰 1MB/s 약 13.5초 → 0.6초. 데이터 절약·휴대폰 데이터면 하지 않는다.
-function luWarmHwp(){if(!luDocuments.some(d=>isHwpName(d.file_name||d.title||'')))return;import('./hwp-warm.js').then(m=>m.warmHwpEditorWhenIdle()).catch(err=>console.warn('hwp warm',err?.name||'Error'))}
+function luWarmHwp(){if(!luWrite()||!luDocuments.some(d=>isHwpName(d.file_name||d.title||'')))return;import('./hwp-warm.js').then(m=>m.warmHwpEditorWhenIdle()).catch(err=>console.warn('hwp warm',err?.name||'Error'))}
 function luHwpEdit(id){const d=luDocuments.find(x=>x.id===id);if(!d)return;if(!requestHwpEdit({kind:'library',document:{id:d.id,title:d.title,file_name:d.file_name,category:d.category,source:d.source,document_date:d.document_date,project_id:d.project_id,meeting_id:d.meeting_id,tags:d.tags}})){notify('로그인 정보를 확인하지 못했어요. 다시 시도해 주세요.',{error:true});return}window.KPTURouter.go('hwp-lab',{source:'delegated'})}
+// [공유](요청 5274): 파일 자체를 기기 공유 창(다른 앱)으로 — file-share.js(드라이브 [공유]와 같은 길, 누를 때 부른다). 바이트는 [다운로드]와 같은 서버 길로 받는다.
+// 폰·폰 앱만(마우스 PC는 없음). 메뉴 줄은 늘리지 않는다(MN1): [공유]가 있으면 [분류 바꾸기…]는 빠지고 [정보 수정…] 창의 '분류' 칸에서 바꾼다.
+const luCanShare=d=>!!d?.file_id&&!mouseOnly()&&(typeof navigator.share==='function'||(/KPTUAndroid/i.test(navigator.userAgent)&&!!window.KPTUAppShell));
+async function luShare(id){
+  const d=luDocuments.find(x=>x.id===id)||await luFetchOne(id);if(!d)return;
+  const f=luFileOf(d);let line=null;const say=(text,wait)=>{line?.close();line=text?notify(text,{record:false,ms:wait?60000:5000}):null};
+  try{const {shareFile}=await import('./file-share.js');await shareFile({key:id,name:f.name,mime:f.mime,size:f.size},()=>documentBlob(id,{api:luApi}),say)}
+  catch{say('');luErrorNotice('공유하지 못했어요. 잠시 뒤 다시 해 주세요.')}
+}
 async function luDownload(id){const d=luDocuments.find(x=>x.id===id)||await luFetchOne(id);if(!d)return;await downloadFile(luFileOf(d),{api:luApi,onError:luErrorNotice})}
 function luDriveOpen(id){const d=luDocuments.find(x=>x.id===id);if(d)openInDrive(luFileOf(d),{onError:luErrorNotice})}
 // S69-95 NOTE-메모넓히기: 자료 ⋯ [메모] = 자료 창(library-memo.js — 이름·종류·날짜·설명 + 노트와 같은 메모 칸). 메모가 있으면 [메모 n].
 function luMemoLabel(id){const n=memosNow().filter(m=>m.target_type==='document'&&m.target_id===id).length;return n?`메모 ${n}`:'메모'}
 async function luOpenMemo(id,trigger){const d=luDocuments.find(x=>x.id===id)||null;if(!(await openDocumentMemo(id,{doc:d,trigger})))notify('자료를 찾지 못했어요.',{error:true})}
-async function luFetchOne(id){const rows=await luApi('/rest/v1/app_documents?id=eq.'+encodeURIComponent(id)+'&select=*&limit=1');return rows?.[0]||null}
+async function luFetchOne(id){const rows=await luApi('/rest/v1/app_documents?id=eq.'+encodeURIComponent(id)+'&select='+DOCUMENT_LIST_FIELDS+'&limit=1');return rows?.[0]||null}
 async function luOpenEditById(id){
+  if(!luWrite())return;
   const sequence=++luEditSequence,view=luEditView,scope=luEditScope();
   let d=luDocuments.find(x=>x.id===id);
-  if(!d){const rows=await luApi('/rest/v1/app_documents?id=eq.'+encodeURIComponent(id)+'&workspace_id=eq.'+encodeURIComponent(luWorkspace)+'&select=*&limit=1',{expectedSessionEpoch:scope?.epoch??null,singleFlight:false});d=rows?.[0]}
+  if(!d){const rows=await luApi('/rest/v1/app_documents?id=eq.'+encodeURIComponent(id)+'&workspace_id=eq.'+encodeURIComponent(luWorkspace)+'&select='+DOCUMENT_LIST_FIELDS+'&limit=1',{expectedSessionEpoch:scope?.epoch??null,singleFlight:false});d=rows?.[0]}
   if(sequence!==luEditSequence||view!==luEditView||(scope&&!luEditSameScope(scope))||d?.id!==id||d.workspace_id!==luWorkspace)return;
   await luEdit(d);
 }
@@ -1787,7 +1819,7 @@ function luEditNotice(editor,text,check=false){if(!luEditCurrent(editor))return;
 async function luCheckEdit(editor){
   const key=luEditKey(editor),attempt=luEditAttempts.get(key);if(!attempt||attempt.pending||attempt.reading||!luEditCurrent(editor))return;
   attempt.reading=true;const current=()=>luEditCurrent(editor)&&luEditAttempts.get(key)===attempt;
-  try{const rows=await luApi(`/rest/v1/app_documents?id=eq.${encodeURIComponent(editor.id)}&workspace_id=eq.${encodeURIComponent(editor.scope.workspace)}&select=*`,{expectedSessionEpoch:editor.scope.epoch,singleFlight:false});if(!current())return;const row=luEditRow(editor,rows,attempt.body);editor.original=structuredClone(row);editor.baseline=structuredClone(attempt.values);luDocuments=luDocuments.map(old=>old.id===row.id?structuredClone(row):old);luEditAttempts.delete(key);luEditNotice(editor,'제출한 자료 정보는 확인했습니다. 현재 입력은 남겨두었습니다.')}catch{if(current())luEditNotice(editor,'저장 결과를 아직 확인하지 못했어요. 입력을 유지했으며 다시 저장하지 않았어요.',true)}finally{attempt.reading=false}
+  try{const rows=await luApi(`/rest/v1/app_documents?id=eq.${encodeURIComponent(editor.id)}&workspace_id=eq.${encodeURIComponent(editor.scope.workspace)}&select=${DOCUMENT_LIST_FIELDS}`,{expectedSessionEpoch:editor.scope.epoch,singleFlight:false});if(!current())return;const row=luEditRow(editor,rows,attempt.body);editor.original=structuredClone(row);editor.baseline=structuredClone(attempt.values);luDocuments=luDocuments.map(old=>old.id===row.id?structuredClone(row):old);luEditAttempts.delete(key);luEditNotice(editor,'제출한 자료 정보는 확인했습니다. 현재 입력은 남겨두었습니다.')}catch{if(current())luEditNotice(editor,'저장 결과를 아직 확인하지 못했어요. 입력을 유지했으며 다시 저장하지 않았어요.',true)}finally{attempt.reading=false}
 }
 async function luEdit(d){const editor={id:d.id,original:structuredClone(d),scope:luEditScope(),sequence:++luEditSequence,view:luEditView};luEditor=editor;if(editor.scope)luEditObservedScope={...editor.scope};try{await window.__KPTU_START_TEAM_VIEW__?.('meetings');if(luEditor!==editor||editor.sequence!==luEditSequence||editor.view!==luEditView||(editor.scope&&!luEditSameScope(editor.scope)))return;const meetings=[...(window.KPTUTeamData?.meetings?.()||[])].sort((a,b)=>new Date(b.meeting_at)-new Date(a.meeting_at));if(d.meeting_id&&!meetings.some(m=>m.id===d.meeting_id))throw new Error(word('연결된 사업 보고를 확인하지 못했어요. 사업 보고 목록을 다시 연 뒤 수정해 주세요.'));document.querySelector('#libraryEditMeeting').innerHTML=luOption('','연결 안 함',d.meeting_id||'')+meetings.map(m=>luOption(m.id,window.KPTUMeetingNames.label(m),d.meeting_id||'')).join('');document.querySelector('#libraryEditId').value=d.id;document.querySelector('#libraryEditTitle').value=d.title||'';document.querySelector('#libraryEditCategory').innerHTML=categoryOptions(d.category);document.querySelector('#libraryEditProject').innerHTML=luProjectOptions(d.project_id||'',{keepStale:true});luAreaButton(document.querySelector('#libraryEditProject'));document.querySelector('#libraryEditSource').value=d.source||'';document.querySelector('#libraryEditDate').value=d.document_date||'';document.querySelector('#libraryEditTags').value=(d.tags||[]).join(', ');document.querySelector('#libraryEditDescription').value=d.description||'';document.querySelector('#libraryEditStatus').textContent='';luEditOriginal={...d};luEditBaseline=luEditFields();editor.baseline??=structuredClone(luEditBaseline);editor.replaceFile=null;editor.replacing=false;luRenderEditFile();luOpen('libraryEditModal');const button=document.querySelector('#libraryEditSave'),attempt=editor.scope&&luEditAttempts.get(luEditKey(editor));button.disabled=!!attempt?.pending;if(attempt?.pending){if(luEditCurrent(editor))document.querySelector('#libraryEditStatus').innerHTML=globalThis.KPTUWait?.waitInlineHtml?.()||'';attempt.done.then(()=>{if(luEditCurrent(editor)){button.disabled=false;luEditNotice(editor,'앞선 요청이 끝났습니다. 현재 입력은 유지했습니다.',attempt.state==='unknown')}})}else if(attempt)luEditNotice(editor,'앞선 저장 결과를 먼저 확인해 주세요.',true)}catch(e){if(luEditor===editor)notify(e.message||word('사업 보고 목록을 불러오지 못했어요. 다시 시도해 주세요.'),{error:true})}}
 const LU_EDIT_SOURCE='library-edit'; // 자료실 [정보 수정] 저장이 보낸 'kptu:documents-changed'(자료실 목록은 이미 그 줄로 그렸다)
@@ -1813,7 +1845,7 @@ async function luSaveEdit(){
   const button=document.querySelector('#libraryEditSave');button.disabled=true;
   st.textContent='저장 중…';st.className='status';
   try{
-    const rows=await luApi(`/rest/v1/app_documents?id=eq.${encodeURIComponent(editor.id)}&workspace_id=eq.${encodeURIComponent(editor.scope.workspace)}&select=*`,{method:'PATCH',body:request.body,prefer:'return=representation',expectedSessionEpoch:editor.scope.epoch});
+    const rows=await luApi(`/rest/v1/app_documents?id=eq.${encodeURIComponent(editor.id)}&workspace_id=eq.${encodeURIComponent(editor.scope.workspace)}&select=${DOCUMENT_LIST_FIELDS}`,{method:'PATCH',body:request.body,prefer:'return=representation',expectedSessionEpoch:editor.scope.epoch});
     const row=luEditRow(editor,rows,request.body);request.state='confirmed';
     if(!luEditSameScope(editor.scope))return;
     if(luEditAttempts.get(key)===request)luEditAttempts.delete(key);
@@ -1844,6 +1876,7 @@ const luGone=new Set();
 function luRestoreRows(rows){const have=new Set(luDocuments.map(d=>d.id));const back=rows.filter(d=>!have.has(d.id));if(back.length){luDocuments=[...luDocuments,...back].sort((a,b)=>String(b.document_date||'').localeCompare(String(a.document_date||''))||String(b.created_at||'').localeCompare(String(a.created_at||'')));}luRenderLibrary()}
 function luSameScope(a){const b=luDeleteScope();return !!b&&['owner','workspace','epoch'].every(k=>a[k]===b[k])}
 function luQueueDelete(ids){
+  if(!luWrite())return;
   const scope=luDeleteScope();
   if(!scope){notify('로그인 세션을 확인하지 못했어요. 다시 로그인한 뒤 자료 목록을 먼저 확인해 주세요.',{error:true});return false}
   // 화면이 들고 있는 자료(같은 업무공간)만 지운다. 붙잡을 때의 사본을 고정해 뒤에 목록 값이 바뀌어도 보낼 ID는 그대로.
@@ -1868,11 +1901,11 @@ function luQueueDelete(ids){
 }
 // '휴지통 N' 건수(서버 답, 화면 메모리만). null = 서버가 이 종류를 모름(DB 적용 전 — 줄 없음), '' = 못 읽음(건수 없이 줄만). 목록과 함께 읽어 한 번에 그린다(luLoadAll).
 let luTrashN=null,luTrashReady=false;
-async function luLoadTrashCount(){if(!luWorkspace)return;const r=await readTrashKind(DOCUMENT_TRASH_KIND).catch(()=>({state:TRASH_STATE.FAILED,rows:[]}));luTrashN=r.state===TRASH_STATE.READY?r.rows.length:r.state===TRASH_STATE.MISSING?null:''}
+async function luLoadTrashCount(){if(!luWorkspace||!luWrite())return;const r=await readTrashKind(DOCUMENT_TRASH_KIND).catch(()=>({state:TRASH_STATE.FAILED,rows:[]}));luTrashN=r.state===TRASH_STATE.READY?r.rows.length:r.state===TRASH_STATE.MISSING?null:''}
 // 휴지통 창·지우기 길은 누를 때 부른다(첫 그림이 창 모양 파일을 기다리지 않게).
 const luTrashClosed=()=>{void luLoadTrashCount().then(()=>luRenderLibrary())};
 const luTrashMod=()=>import('./library-trash.js').then(m=>{if(!luTrashReady){luTrashReady=true;m.setLibraryTrashClosed(luTrashClosed)}return m});
-const luTrashRowHtml=tree=>luTrashN===null?'':ftTrashRowHtml({label:'휴지통',count:luTrashN===''?'':luTrashN,countLabel:luTrashN===''?'':`휴지통 자료 ${luTrashN}개`,tree,emptyKey:DOCUMENT_TRASH_KEY,attrs:{'data-lu-trash':'','aria-haspopup':'dialog'}});
+const luTrashRowHtml=tree=>luTrashN===null||!luWrite()?'':ftTrashRowHtml({label:'휴지통',count:luTrashN===''?'':luTrashN,countLabel:luTrashN===''?'':`휴지통 자료 ${luTrashN}개`,tree,emptyKey:DOCUMENT_TRASH_KEY,attrs:{'data-lu-trash':'','aria-haspopup':'dialog'}});
 const luTrashFail=()=>notify('휴지통을 불러오지 못했어요.',{error:true,record:false});
 document.addEventListener('click',e=>{const b=e.target.closest?.('#libraryListCard [data-lu-trash]');if(!b)return;e.preventDefault();void luTrashMod().then(m=>m.openLibraryTrash({trigger:b})).catch(luTrashFail)});
 // C15 우클릭 [휴지통 비우기]: 휴지통 창 모듈이 받는다 — 아직 부르지 않았으면 불러서 같은 요청을 다시 보낸다(저장한 글과 같음).
@@ -1882,7 +1915,7 @@ function luDeleteDocument(id){if(typeof id!=='string'||!id.trim())return;luQueue
 // 삭제는 하나든 여럿이든 휴지통으로(luQueueDelete, 묻지 않고 [되돌리기]).
 // NOTE-탐색기 후속 ⑦: 선택 상태 코드는 노트와 같은 공용 부품(select-mode.js). luPick.items(null = 선택 모드 아님)·luPick.anchor(Shift 시작 줄).
 // 폰 뒤로가기(갤럭시 뒤로) = 선택 풀기(노트와 같은 규칙, 요청 2026-10-28). 옮기거나 지우는 중에는 풀지 않고 그대로 둔다.
-const luPick=createSelectMode({layer:'library-select',onBack:()=>luRenderLibrary(),canLeave:()=>!luSelBusy});let luSelBusy=false;
+const luPick=createSelectMode({layer:'library-select',canStart:luWrite,onBack:()=>luRenderLibrary(),canLeave:()=>!luSelBusy});let luSelBusy=false;
 const luTreeNode=key=>{let found=null;const walk=list=>{for(const n of list||[]){if(found)return;if(n.key===key){found=n;return}walk(n.children)}};walk(luLastTree);return found};
 const luVisibleIds=()=>[...new Set((luLastTree||[]).flatMap(nodeDocumentIds))];
 // S69-69 LIB-사각형폴더: 고른 것 중 남길 것 = 보이는 자료 + 아직 있는 폴더(폴더 열쇠 'F:폴더 id', library-pick-folders.mjs).
@@ -2000,6 +2033,7 @@ function luScreenAct(act,trigger,folder){
   else if(act==='add'){if(luOpenUploadWindow())luSetUploadFolder(folder||null);else notify('자료 업로드를 열지 못했어요.',{error:true})}
 }
 function luTopMenuOpen(trigger){
+  if(!luWrite())return;
   luTopMenu||=createAnchoredMenu({id:'luTopMenu',className:'lu-folder-menu lu-top-menu',label:'업무 자료 메뉴',historyKey:'kptuLibraryTopMenu',key:()=>'top',render:luScreenMenuHtml,
     onAction:(b,active)=>luScreenAct(b.dataset.luTop,active.trigger,luInFolder||null)});
   luTopMenu.open(trigger);
@@ -2009,7 +2043,7 @@ function luTopMenuOpen(trigger){
 // 왼쪽 나무 폴더 줄 우클릭은 그 폴더의 ⋯ 메뉴(오른쪽 폴더 줄과 같은 메뉴·같은 실행). 자료 줄·폴더 줄·글자 칸·링크·글 고른 상태·Shift는 지금처럼(공용 우클릭·브라우저 메뉴). 폰은 그대로.
 let luAreaMenu=null;
 let luAreaFolder=null;
-function luAreaMenuOpen(owner,x,y,folder=luInFolder){luAreaFolder=folder||null;
+function luAreaMenuOpen(owner,x,y,folder=luInFolder){if(!luWrite())return;luAreaFolder=folder||null;
   luAreaMenu||=createAnchoredMenu({id:'luAreaMenu',className:'lu-folder-menu lu-area-menu',label:'업무 자료 빈 자리 메뉴',historyKey:'kptuLibraryAreaMenu',key:()=>'area',
     render:luScreenMenuHtml,
     onClose:()=>document.querySelectorAll('#libraryListCard[aria-expanded],#libraryFolderNav[aria-expanded],#documentList[aria-expanded]').forEach(el=>el.removeAttribute('aria-expanded')),
@@ -2033,7 +2067,7 @@ function luOnRowContext(e){
 }
 function luOnCardContext(e){
   if(e.defaultPrevented||e.shiftKey||e.ctrlKey||e.altKey||e.metaKey||e.pointerType==='touch'||!LU_SPLIT?.matches||!(LU_FINE?.matches||mouseOnly()||isBarMenuEvent(e)))return; // PCM3: 막대 [메뉴]가 보낸 우클릭은 손가락 기기에서도 그 폴더 메뉴
-  if(luGroupBy!=='folder'||!luFoldersReady)return;
+  if(!luWrite()||luGroupBy!=='folder'||!luFoldersReady)return;
   const t=e.target;if(!(t instanceof Element))return;
   const sel=window.getSelection?.();if(sel&&!sel.isCollapsed&&sel.toString().trim())return;
   const navRow=t.closest('#libraryFolderNav .ft-row, #documentList [data-lu-pane-i] .ft-row'),navBtn=navRow?.querySelector('[data-lu-nav]');
@@ -2050,7 +2084,7 @@ function luOnCardContext(e){
 const LU_PAGE_BLANK='.shell,main,#appView,body';
 function luOnPageContext(e){
   if(e.defaultPrevented||e.shiftKey||e.ctrlKey||e.altKey||e.metaKey||e.pointerType==='touch'||!LU_SPLIT?.matches||!LU_FINE?.matches)return;
-  if(window.KPTURouter?.current!=='library'||luGroupBy!=='folder'||!luFoldersReady)return;
+  if(!luWrite()||window.KPTURouter?.current!=='library'||luGroupBy!=='folder'||!luFoldersReady)return;
   const t=e.target,view=document.querySelector('#libraryView'),card=document.querySelector('#libraryListCard');
   if(!(t instanceof Element)||!view||!card||!view.checkVisibility?.())return;
   if(!(t===view||(!view.contains(t)&&t.matches(LU_PAGE_BLANK))))return;
@@ -2144,7 +2178,7 @@ function luOnPickClick(e){
 // 선택 모드를 켜고 그 줄을 고른다(이미 선택 모드면 더하기, 풀지 않음 — 공용 규칙 select-mode.js holdPick). 폴더 줄은 그 폴더 안 자료 모두(폴더 칸 네모와 같은 묶음),
 // 사진 묶음 줄은 묶음 안 사진 모두. 메뉴는 줄 오른쪽 ⋯로만. 상태 주인은 그대로 luPick.
 function luHoldIds(ids){
-  if(luSelBusy||luRenameBusy)return false;
+  if(!luWrite()||luSelBusy||luRenameBusy)return false;
   const was=!!luPick.items;
   if(luActiveMenu)luCloseMenu();
   luPick.hold(ids);
@@ -2177,6 +2211,7 @@ const luSelectedDocs=()=>luPick.items?[...luPick.items].map(id=>luDocuments.find
 const luBulkDocs=()=>{if(luBulkTarget)return luBulkTarget.map(id=>luDocuments.find(d=>d.id===id)).filter(Boolean);const own=luSelectedDocs(),seen=new Set(own.map(d=>d.id));return [...own,...luPickedFolderDocIds().filter(id=>!seen.has(id)&&seen.add(id)).map(id=>luDocuments.find(d=>d.id===id)).filter(Boolean)]};
 // 자료 메뉴의 [분류 바꾸기 ›]: 메뉴를 열었던 자리(⋯·우클릭·꾹 누른 줄)에 분류 목록을 연다. 선택 모드면 고른 것 모두.
 function luOpenCategoryFor(id,anchor){
+  if(!luWrite())return;
   if(luSelBusy||!luDocuments.some(d=>d.id===id))return;
   luBulkTarget=luPick.items&&luPick.items.has(id)?null:[id];
   const at=anchor?.isConnected?anchor:[...document.querySelectorAll('#documentList [data-lu-menu]')].find(x=>x.dataset.luMenu===id)||[...document.querySelectorAll('#documentList .lu-row[data-lu-document]')].find(x=>x.dataset.luDocument===id);
@@ -2277,7 +2312,7 @@ async function luSelDelete(anchor=document.querySelector('#librarySelectDelete')
 // 사진 묶음 줄은 묶음 메뉴가 따로라 밀지 않는다. 공유 길은 자료 줄에 없어 칸을 두지 않는다. PC·중간 폭은 ⋯·우클릭 그대로(공용 부품이 폰 폭만 본다).
 // S70-65 UI-밀기메뉴통일(명진 11/26 08:16 가안): [옮기기][이름 바꾸기][삭제] — [이름 바꾸기] = ⋯ [이름 바꾸기](F2)와 같은 그 자리 이름 칸.
 function luBindRowSwipe(list){
-  bindRowSwipe(list,{row:'.lu-row[data-lu-document]',enabled:()=>!luPick.items&&!luSelBusy&&!luRenameBusy&&!luActiveMenu,
+  bindRowSwipe(list,{row:'.lu-row[data-lu-document]',enabled:()=>luWrite()&&!luPick.items&&!luSelBusy&&!luRenameBusy&&!luActiveMenu,
     actions:el=>{const d=luDocuments.find(x=>x.id===el.dataset.luDocument);if(!d||isPhotoSet(d))return null;return {start:PICK,end:[...(luFoldersReady?[{key:'move',label:'옮기기',tone:'move'}]:[]),RENAME,DELETE]}},
     run:(key,el)=>{const id=el.dataset.luDocument;if(!luDocuments.some(d=>d.id===id))return;
       if(key==='delete')luDeleteDocument(id);
@@ -2336,7 +2371,7 @@ function luMqApply(set){
 function luBindMarquee(){
   const area=luMqArea();if(!area||area.dataset.luMqBound)return;area.dataset.luMqBound='1';
   bindMarquee(area,{
-    enabled:()=>!!LU_FINE?.matches&&window.KPTURouter?.current==='library'&&!luSelBusy&&!luRenameBusy&&!luRename&&!luActiveMenu&&!luBulkUi?.active&&!luFolderUi?.busy&&!luFolderUi?.moveOpen,
+    enabled:()=>luWrite()&&!!LU_FINE?.matches&&window.KPTURouter?.current==='library'&&!luSelBusy&&!luRenameBusy&&!luRename&&!luActiveMenu&&!luBulkUi?.active&&!luFolderUi?.busy&&!luFolderUi?.moveOpen,
     blank:luMqBlank,items:luMqItems,live:luMqLive,anchor:()=>document.querySelector('#documentList'),keyOf:luMqKey,
     begin:additive=>additive&&luPick.items?[...luPick.items]:[],
     onChange:set=>{if(!luSelBusy)luMqApply(set)},
@@ -2371,7 +2406,7 @@ const LU_TIDY_HALT=new Set(['daily_limit','monthly_limit','ai_monthly_cap','libr
 let luTidyRun=null,luTidyHalted='';
 function luTidyScope(){const rt=window.KPTURuntime;const epoch=rt?.session?.epoch?.();return Number.isInteger(epoch)&&luWorkspace&&luUser?.id?{epoch,workspace:luWorkspace,user:luUser.id}:null}
 function luStartAutoTidy(){
-  if(luTidyRun)return;
+  if(luTidyRun||!luWrite()||!aiOn(window.KPTURuntime))return;
   const scope=luTidyScope();if(!scope)return;
   const key=[scope.epoch,scope.workspace,scope.user].join(':');if(luTidyHalted===key)return;
   const rt=window.KPTURuntime;
@@ -2385,6 +2420,7 @@ function luStartAutoTidy(){
 // S70-73c: 드라이브에서 다른 폴더로 옮긴 등록 자료는 서버가 자료실 폴더도 따라 옮기고(followed), 그때도 목록을 다시 읽고 한 줄.
 let luAuto=null;
 function luStartDriveAuto(){
+  if(!luWrite())return;
   const scope=luTidyScope();if(!scope||window.KPTURouter?.current!=='library')return;
   const key=[scope.epoch,scope.workspace,scope.user].join(':');
   const isCurrent=()=>{const now=luTidyScope();return !!now&&now.epoch===scope.epoch&&now.workspace===scope.workspace&&now.user===scope.user&&window.KPTURouter?.current==='library'};
@@ -2413,11 +2449,11 @@ function luStartTextRead(){
   const isCurrent=()=>{const now=luTidyScope();return !!now&&now.epoch===scope.epoch&&now.workspace===scope.workspace&&now.user===scope.user&&window.KPTURouter?.current==='library'};
   startAutoTextRead({rt:window.KPTURuntime,scopeKey:[scope.epoch,scope.workspace,scope.user].join(':'),isCurrent});
 }
-function luManage(options){const addSubTo=typeof options?.addSubTo==='string'?options.addSubTo:'';luEnsureManageUi();luOpen('libraryManageModal');if(!luCategoryEditor)luCategoryEditor=mountCategoryEditor(document.querySelector('#libraryCategoryEditor'),{onCount:n=>{const c=document.querySelector('#libraryManageModal [data-le-count]');if(c)c.textContent=Number.isInteger(n)?`${n}개`:''},documents:()=>luDocuments,refresh:async()=>{await luLoadDocuments();return luDocuments},onChanged:()=>{luRenderLibrary()}});void luCategoryEditor.open({addSubTo})}
+function luManage(options){if(!luWrite())return;const addSubTo=typeof options?.addSubTo==='string'?options.addSubTo:'';luEnsureManageUi();luOpen('libraryManageModal');if(!luCategoryEditor)luCategoryEditor=mountCategoryEditor(document.querySelector('#libraryCategoryEditor'),{onCount:n=>{const c=document.querySelector('#libraryManageModal [data-le-count]');if(c)c.textContent=Number.isInteger(n)?`${n}개`:''},documents:()=>luDocuments,refresh:async()=>{await luLoadDocuments();return luDocuments},onChanged:()=>{luRenderLibrary()}});void luCategoryEditor.open({addSubTo})}
 // A basket attachment's [자료실에서 보기] (BASKET-4b-1): once the list has loaded,
 // show that document's row. Filters are cleared only when they hide it.
 // HWP-편집기 메뉴 입구: [자료실에 올리기]로 넘어온 파일을 기존 [+ 자료 등록] 창에 채워 연다. 프로젝트·분류와 [등록]은 사용자가 한다.
-function luOpenRequestedUpload(){if(window.KPTURouter?.current!=='library')return;const file=takeLibraryUploadRequest();if(!file)return;if(!luOpenUploadWindow()){luSetStatus(document.querySelector('#documentStatus'),'자료 등록 창을 열지 못했어요. 잠시 후 다시 시도해 주세요.',true);return}luSetSelectedFiles([file]);luSetStatus(document.querySelector('#documentStatus'),word('HWP 편집에서 수정한 파일을 넣었어요. 사업영역·분류를 선택한 뒤 [등록]을 누르세요.'))}
+function luOpenRequestedUpload(){if(!luWrite()||window.KPTURouter?.current!=='library')return;const file=takeLibraryUploadRequest();if(!file)return;if(!luOpenUploadWindow()){luSetStatus(document.querySelector('#documentStatus'),'자료 등록 창을 열지 못했어요. 잠시 후 다시 시도해 주세요.',true);return}luSetSelectedFiles([file]);luSetStatus(document.querySelector('#documentStatus'),word('HWP 편집에서 수정한 파일을 넣었어요. 사업영역·분류를 선택한 뒤 [등록]을 누르세요.'))}
 // SEARCH-선택옮기기(1차): 전체 검색에서 넘겨받은 자료들을 고른 채로 선택 모드를 켠다. 가리는 거르기(검색·프로젝트·분류 칩·담당조직)는 풀고, 첫 자료로 간다.
 function luSelectRequested(){
   const ids=takeLibrarySelectionRequest();if(!ids||window.KPTURouter?.current!=='library'||luSelBusy)return false;
@@ -2431,7 +2467,7 @@ function luSelectRequested(){
 }
 // WORKNOTE PR-2: 노트 화면 [업무 자료에서 열기]가 넘긴 폴더로 들어간다(주소 ?folder=와 같은 길 luApplyPlaceFolder 하나).
 function luFolderRequested(){const id=takeLibraryFolderRequest();if(!id||window.KPTURouter?.current!=='library')return false;luPlaceFolder=id;luApplyPlaceFolder();luRenderLibrary();return true}
-function luRevealRequested(){if(luFolderRequested())return;if(luSelectRequested())return;const id=takeLibraryDocumentRequest();if(!id||window.KPTURouter?.current!=='library')return;const doc=luDocuments.find(d=>d.id===id);if(!doc)return;const find=()=>document.querySelector(`#documentList [data-lu-document="${CSS.escape(id)}"]`);let row=find();if(!row){const project=document.querySelector('#documentProject');luQuery='';refreshScreenFind();if(project)project.value='all';luCategoryOff=new Set();luViewHold=true;luOrganization=null;luRenderLibrary();row=find()}if(!row||!row.checkVisibility?.()){luRevealInTree(id);row=find()}if(row){row.scrollIntoView({block:'center'});row.focus({preventScroll:true})}}
+function luRevealRequested(){if(luFolderRequested())return;if(luSelectRequested())return;const id=takeLibraryDocumentRequest();if(!id||window.KPTURouter?.current!=='library')return;const doc=luDocuments.find(d=>d.id===id);if(!doc)return;const find=()=>document.querySelector(`#documentList [data-lu-document="${CSS.escape(id)}"]`);let row=find();/* 거르기에 가려졌는지는 자료(지금 나무)로 본다 — 접힌 묶음 속 줄은 문서에 없을 뿐 가려진 것이 아니다(앱 점검 07) */if(!row&&!luVisibleIds().includes(id)){const project=document.querySelector('#documentProject');luQuery='';refreshScreenFind();if(project)project.value='all';luCategoryOff=new Set();luViewHold=true;luOrganization=null;luRenderLibrary();row=find()}if(!row||!row.checkVisibility?.()){luRevealInTree(id);row=find()}if(row){row.scrollIntoView({block:'center'});row.focus({preventScroll:true})}}
 // UI-PC자료실 B안: 이름이 잘린 줄에만 ⋯ 왼쪽 작은 펼치기 버튼. 누르면 그 줄만 전체 이름을 펼치고(다시 누르면 접기), 자료는 열지 않는다.
 // 잘림 여부는 그린 뒤와 목록 폭이 바뀔 때 다시 잰다. 펼친 줄의 버튼은 접을 수 있게 남긴다.
 const luTruncated=el=>!!el&&(el.scrollWidth>el.clientWidth+1||el.scrollHeight>el.clientHeight+1);
@@ -2448,14 +2484,14 @@ function luToggleName(button){const row=button.closest('.lu-row'),open=!row.clas
 function luBindList(){luBindRecent();const list=document.querySelector('#documentList');if(!list||list.dataset.luBound)return;list.dataset.luBound='1';luMakeTwo();window.addEventListener('kptu:view-changed',e=>{if(e.detail?.view!=='library'){luFolderLayer=null;luOutLayer=null;luPhotoOpen.clear();luRecentPhotos=false}});
 // LIB-사진숨김: [사진 n] 누르기 = 그 묶음 사진 펼치기·접기(화면 메모리). 다시 그린 뒤 같은 단추에 초점을 돌려준다.
 list.addEventListener('click',e=>{const b=e.target.closest('[data-lu-photos]');if(!b||!list.contains(b))return;e.stopPropagation();const key=b.dataset.luPhotos;if(luPhotoOpen.has(key))luPhotoOpen.delete(key);else luPhotoOpen.add(key);luRenderLibrary();list.querySelector(`[data-lu-photos="${CSS.escape(key)}"]`)?.focus({preventScroll:true})},true);
-bindPhotoTileMenus(list,{longPress:luTileLongPress});document.querySelector('#libraryListCard')?.addEventListener('animationend',e=>{if(e.animationName==='lu-sel-nudge')e.currentTarget.classList.remove('lu-sel-enter')});luBindSelect();luBindMenu();luBindRename(list);luFolders().bindKeys(list);document.querySelector('#libraryListCard')?.addEventListener('contextmenu',luOnRowContext,true);document.querySelector('#libraryListCard')?.addEventListener('contextmenu',luOnCardContext);list.addEventListener('toggle',luOnToggle,true);/* S51-24 UI-빈칸손짓: 손짓 칸 = 자료실 화면 전체(테두리 있는 목록 상자는 늘이지 않고 그 바깥 빈 곳까지, 아래 바 바로 위까지) */const luGestureArea=list.closest('.view-panel')||list;fillGestureArea(luGestureArea);/* UI-폴더줄크기(S69-99): 두 손가락 벌리기·오므리기(PC Ctrl+휠) = 줄 크기 한 단계(row-size.js), 들어가기는 ⋯ [이 폴더로 들어가기]로만 */bindFolderPinch(luGestureArea,{enabled:()=>!luPick.items});/* FILES-폰폴더위로 ④⑤: 폰 '그 폴더만'에서 화면 왼쪽 끝에서 오른쪽으로 밀기 = [‹]와 같은 곳 */bindEdgeBack(luGestureArea,{enabled:()=>!!LU_PHONE?.matches&&!!luInFolder&&!luTwoActive()&&!luPick.items,onBack:()=>luFocusUp()});list.addEventListener('click',luOnHeadClick);luFolders().bindDrag(list);LU_FINE?.addEventListener?.('change',luRenderLibrary);list.addEventListener('click',e=>{const b=e.target.closest('[data-lu-node-menu]');if(!b)return;e.preventDefault();e.stopPropagation();luCloseMenu(()=>luFolders().open(b))});list.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches?.('[data-lu-node-menu]')){e.preventDefault();e.stopPropagation();luCloseMenu(()=>luFolders().open(e.target))}},true);list.addEventListener('click',e=>{const more=e.target.closest('[data-lu-more]');if(!more)return;e.stopPropagation();const key=more.dataset.luMore;luShowAll.add(key);luRenderLibrary();const node=[...list.querySelectorAll('[data-lu-node]')].find(n=>n.dataset.luNode===key);const rows=node?.querySelectorAll(':scope > .lu-node-body > .lu-row');rows?.[Math.min(rows.length-1,20)]?.focus({preventScroll:true})});list.addEventListener('click',e=>{const show=e.target.closest('[data-lu-show-off]');if(!show)return;let names=[];try{names=JSON.parse(show.dataset.luShowOff)}catch{}names.forEach(n=>luCategoryOff.delete(n));luCategorySub='';luRenderLibrary()});if(typeof ResizeObserver==='function')new ResizeObserver(()=>luMarkLongNames(list)).observe(list);LU_PHONE?.addEventListener?.('change',luRenderLibrary);list.addEventListener('click',e=>{const tw=e.target.closest('[data-lu-twin]');if(!tw)return;e.stopPropagation();e.preventDefault();const id=tw.dataset.luTwin;if(luTwinOpen.has(id))luTwinOpen.delete(id);else luTwinOpen.add(id);luRenderLibrary();list.querySelector(`[data-lu-twin="${CSS.escape(id)}"]`)?.focus({preventScroll:true})},true);list.addEventListener('click',async e=>{const expand=e.target.closest('[data-lu-expand]');if(expand){e.stopPropagation();luToggleName(expand);return}const menu=e.target.closest('[data-lu-menu]');if(menu){e.stopPropagation();luOpenMenu(menu);return}const set=e.target.closest('[data-lu-photoset]');if(set){if(!luPick.items)await luOpenPhotoSet(set.dataset.luPhotoset);return}const nr=e.target.closest('[data-lu-note]');if(nr){if(!e.target.closest('input'))luNotes().open(nr.dataset.luNote);return}const card=e.target.closest('[data-lu-document]');if(card)await luOpenDocument(card.dataset.luDocument)});list.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches?.('[data-lu-photoset]')){e.preventDefault();if(!luPick.items)void luOpenPhotoSet(e.target.dataset.luPhotoset);return}if((e.key==='Enter'||e.key===' ')&&e.target.matches?.('[data-lu-note]')){e.preventDefault();luNotes().open(e.target.dataset.luNote);return}if((e.key==='Enter'||e.key===' ')&&e.target.matches?.('[data-lu-document]')){e.preventDefault();luOpenDocument(e.target.dataset.luDocument)}})}
+bindPhotoTileMenus(list,{longPress:luTileLongPress});document.querySelector('#libraryListCard')?.addEventListener('animationend',e=>{if(e.animationName==='lu-sel-nudge')e.currentTarget.classList.remove('lu-sel-enter')});luBindSelect();luBindMenu();luBindRename(list);if(luWrite())luFolders().bindKeys(list);document.querySelector('#libraryListCard')?.addEventListener('contextmenu',luOnRowContext,true);document.querySelector('#libraryListCard')?.addEventListener('contextmenu',luOnCardContext);list.addEventListener('toggle',luOnToggle,true);/* S51-24 UI-빈칸손짓: 손짓 칸 = 자료실 화면 전체(테두리 있는 목록 상자는 늘이지 않고 그 바깥 빈 곳까지, 아래 바 바로 위까지) */const luGestureArea=list.closest('.view-panel')||list;fillGestureArea(luGestureArea);/* UI-폴더줄크기(S69-99): 두 손가락 벌리기·오므리기(PC Ctrl+휠) = 줄 크기 한 단계(row-size.js), 들어가기는 ⋯ [이 폴더로 들어가기]로만 */bindFolderPinch(luGestureArea,{enabled:()=>!luPick.items});/* FILES-폰폴더위로 ④⑤: 폰 '그 폴더만'에서 화면 왼쪽 끝에서 오른쪽으로 밀기 = [‹]와 같은 곳 */bindEdgeBack(luGestureArea,{enabled:()=>!!LU_PHONE?.matches&&!!luInFolder&&!luTwoActive()&&!luPick.items,onBack:()=>luFocusUp()});list.addEventListener('click',luOnHeadClick);if(luWrite())luFolders().bindDrag(list);LU_FINE?.addEventListener?.('change',luRenderLibrary);list.addEventListener('click',e=>{const b=e.target.closest('[data-lu-node-menu]');if(!b)return;e.preventDefault();e.stopPropagation();luCloseMenu(()=>luFolders().open(b))});list.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches?.('[data-lu-node-menu]')){e.preventDefault();e.stopPropagation();luCloseMenu(()=>luFolders().open(e.target))}},true);list.addEventListener('click',e=>{const more=e.target.closest('[data-lu-more]');if(!more)return;e.stopPropagation();const key=more.dataset.luMore;luShowAll.add(key);luRenderLibrary();const node=[...list.querySelectorAll('[data-lu-node]')].find(n=>n.dataset.luNode===key);const rows=node?.querySelectorAll(':scope > .lu-node-body > .lu-row');rows?.[Math.min(rows.length-1,20)]?.focus({preventScroll:true})});list.addEventListener('click',e=>{const show=e.target.closest('[data-lu-show-off]');if(!show)return;let names=[];try{names=JSON.parse(show.dataset.luShowOff)}catch{}names.forEach(n=>luCategoryOff.delete(n));luCategorySub='';luRenderLibrary()});if(typeof ResizeObserver==='function')new ResizeObserver(()=>luMarkLongNames(list)).observe(list);LU_PHONE?.addEventListener?.('change',luRenderLibrary);list.addEventListener('click',e=>{const tw=e.target.closest('[data-lu-twin]');if(!tw)return;e.stopPropagation();e.preventDefault();const id=tw.dataset.luTwin;if(luTwinOpen.has(id))luTwinOpen.delete(id);else luTwinOpen.add(id);luRenderLibrary();list.querySelector(`[data-lu-twin="${CSS.escape(id)}"]`)?.focus({preventScroll:true})},true);list.addEventListener('click',async e=>{const expand=e.target.closest('[data-lu-expand]');if(expand){e.stopPropagation();luToggleName(expand);return}const menu=e.target.closest('[data-lu-menu]');if(menu){e.stopPropagation();luOpenMenu(menu);return}const set=e.target.closest('[data-lu-photoset]');if(set){if(!luPick.items)await luOpenPhotoSet(set.dataset.luPhotoset);return}const nr=e.target.closest('[data-lu-note]');if(nr){if(!e.target.closest('input'))luNotes().open(nr.dataset.luNote);return}const card=e.target.closest('[data-lu-document]');if(card)await luOpenDocument(card.dataset.luDocument)});list.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches?.('[data-lu-photoset]')){e.preventDefault();if(!luPick.items)void luOpenPhotoSet(e.target.dataset.luPhotoset);return}if((e.key==='Enter'||e.key===' ')&&e.target.matches?.('[data-lu-note]')){e.preventDefault();luNotes().open(e.target.dataset.luNote);return}if((e.key==='Enter'||e.key===' ')&&e.target.matches?.('[data-lu-document]')){e.preventDefault();luOpenDocument(e.target.dataset.luDocument)}})}
 // LIB-위쪽한줄 가안(폰 ~760px): 첫 줄은 제목 '자료실' + ⌕·+·⋯ 작은 아이콘. ⌕를 누르면 첫 줄이 찾기 칸 + ✕로 바뀌고, 쓰는 글자는 지금처럼 목록을 거른다.
 // ✕는 찾는 글자를 비우고 닫는다(보이지 않는 거르기가 남지 않게). 글자가 들어 있으면(다른 화면이 채운 경우 포함) 찾기 칸은 열린 채다. PC 폭은 찾기 칸이 늘 보인다(CSS).
 let luDriveLine=null;
 // S69-20 ③: 폴더 안이면 그 폴더의 짝 드라이브 폴더로 연다(at). 앱 폴더·자료 연결이 바뀌면 서버에 '앞으로 같게'를 부탁한다(luLoadFolders 뒤 changed).
-function luDrive(){if(!luDriveLine)luDriveLine=mountLibraryDriveLine({api:luApi,esc:luEsc,at:()=>luInFolder&&!luTwoActive()?{folderId:luInFolder,trail:folderTrail(luFolders_,luInFolder).map(f=>f.name)}:{},onAppChanged:async()=>{await luLoadFolders();luRenderLibrary()}});return luDriveLine}
+function luDrive(){if(!luDriveLine)luDriveLine=mountLibraryDriveLine({api:luApi,esc:luEsc,enabled:luWrite,at:()=>luInFolder&&!luTwoActive()?{folderId:luInFolder,trail:folderTrail(luFolders_,luInFolder).map(f=>f.name)}:{},onAppChanged:async()=>{await luLoadFolders();luRenderLibrary()}});return luDriveLine}
 function luDriveSign(){return JSON.stringify([luFolders_.map(f=>[f.id,f.parent_id||'',f.name]),luFolderItems.map(i=>[i.document_id,i.folder_id]),(luDocuments||[]).length])}
 // SPEED117(요청 4488): 프로젝트 목록 읽기는 자료·폴더 읽기와 나란히(전에는 목록을 받은 뒤에야 자료 읽기 시작). 그리기는 모두 받은 뒤 한 번 그대로.
 // 첫 열기에 방금 다 읽었으면 곧이은 들어오기(라우터 on 'library')는 같은 읽기를 다시 보내지 않는다(KPTUViewLoader.justLoaded — 불러오기 바로 뒤 차례만).
-async function luInit(){if(!(await luContext()))return;const luProjectsRead=luLoadProjects();luTakePlace();luHandleDriveReturn();luEnhanceUpload();luEnhanceDrop();luEnsureManageUi();luBindList();luViewOwner=luUser?.id||'';await Promise.all([luProjectsRead,luLoadAll(),loadDocumentCategories(),luRefreshView(),luRefreshReceive(),luRefreshWeekly()]);luBooted=true;luApplyRememberedFolder();luRenderUploadCategory();if(window.KPTURouter?.current==='library'){luRenderLibrary();/* 아직 안 보이는 화면이면 들어올 때(아래 on 'library') 한 번만 그린다 */void luDrive().refresh();luDrive().entered()}window.KPTULibrary={render:luRenderLibrary,reveal:luGoToRecent,showOrganization:luShowOrganization,startUploadForOrganization:luStartUploadForOrganization,startUploadForProject:luStartUploadForProject,startUploadForMeeting:luStartUploadForMeeting,uploadFileForMeeting:luUploadFileForMeeting,uploadFileForOrganization:(org,file)=>luUploadDropped(file,{field:'organization_id',value:org.id}),sendForMeeting:(meeting,files)=>luMeetingSend.send(meeting,files),sendFileForMeeting:luSendOneForMeeting,meetingSending:(id,file)=>luMeetingSend.has(id,file),startUploadFromFiles:luStartUploadFromFiles};const save=document.querySelector('#saveDocumentBtn');if(save){const original=save.onclick;save.onclick=()=>luUploadOrOriginal(original)}const newDocument=document.querySelector('#newDocumentBtn');if(newDocument)newDocument.addEventListener('click',()=>{luResetUploadSelection();luRenderUploadProject('');luSetUploadOrg(null);luSetUploadMeeting(null);luSetUploadFolder(window.KPTURouter?.current==='library'?luOpenedFolder():null)},true);luRenderUploadProject('');const catPick=document.querySelector('#libraryCategoryPick');if(catPick)catPick.onclick=e=>luOpenCategorySheet(e.currentTarget);window.addEventListener('kptu:before-view-change',e=>{if(e.detail?.view==='library')luEntering=window.KPTURouter?.current!=='library'});window.KPTURouter?.on('library',()=>{luOpenRequestedUpload();if(luEntering){luViewHold=false;luResetCategories();luResetTree()}luEntering=false;luApplyEntry();const fresh=!!window.KPTUViewLoader?.justLoaded?.('library');if(!fresh)luRenderLibrary();/* 방금 다 읽었으면 바로 아래 after가 한 번 그린다 */void luDrive().refresh();luDrive().entered();const after=()=>{luRenderLibrary();luRevealRequested();luStartAutoTidy();luStartTextRead();luWarmHwp();luStartDriveAuto()};if(fresh){after();return}void luRefreshView();void luRefreshReceive();void luRefreshWeekly();void loadDocumentCategories();luLoadAll().then(after).catch(err=>console.error('library entry refresh failed',err))});window.addEventListener('kptu:edit-document',e=>{const id=e.detail?.id;if(id)luOpenEditById(id)});window.addEventListener('kptu:documents-changed',async e=>{if(e.detail?.source===LU_EDIT_SOURCE)return;await luLoadAll();luRenderLibrary()});window.addEventListener('kptu:project-catalog-updated',luOnProjectsChanged);window.addEventListener('kptu:document-categories-changed',luOnCategoriesChanged);window.addEventListener('kptu:view-changed',event=>{if(event.detail?.view!=='library'){luFlushView();if(luOrganization){luOrganization=null;luRenderLibrary()}}});document.addEventListener('visibilitychange',()=>{if(document.hidden)luFlushView()});if(window.KPTURouter?.current==='library')luApplyEntry();luStartAutoTidy();luStartTextRead();luWarmHwp();luStartDriveAuto()}
+async function luInit(){if(!(await luContext()))return;const luProjectsRead=luLoadProjects();luTakePlace();luHandleDriveReturn();luEnhanceUpload();luEnhanceDrop();luEnsureManageUi();luBindList();luViewOwner=luUser?.id||'';/* 나가는 데이터 04: 사업 관리가 받아 둔 자료 목록이 있으면 기다리지 않고 쓰고, 뒤에서 맞춰 달라졌을 때만 바꾼다(첫 그림 전이면 첫 그림에, 뒤면 한 번 다시) */let luLate=null,luFirst=true;const onFresh=rows=>{if(luFirst){luLate=rows;return}void luHandsFree().then(()=>luLoadDocuments()).then(()=>{if(window.KPTURouter?.current==='library')luRenderLibrary()}).catch(()=>{})};await Promise.all([luProjectsRead,luLoadAll({onFresh}),loadDocumentCategories(),luRefreshView(),luRefreshReceive(),luRefreshWeekly()]);if(luLate)await luTakeDocuments(luLate);luFirst=false;luBooted=true;luApplyRememberedFolder();luRenderUploadCategory();if(window.KPTURouter?.current==='library'){luRenderLibrary();/* 아직 안 보이는 화면이면 들어올 때(아래 on 'library') 한 번만 그린다 */void luDrive().refresh();luDrive().entered()}window.KPTULibrary={render:luRenderLibrary,reveal:luGoToRecent,showOrganization:luShowOrganization,startUploadForOrganization:luStartUploadForOrganization,startUploadForProject:luStartUploadForProject,startUploadForMeeting:luStartUploadForMeeting,uploadFileForMeeting:luUploadFileForMeeting,uploadFileForOrganization:(org,file)=>luUploadDropped(file,{field:'organization_id',value:org.id}),sendForMeeting:(meeting,files)=>luMeetingSend.send(meeting,files),sendFileForMeeting:luSendOneForMeeting,meetingSending:(id,file)=>luMeetingSend.has(id,file),startUploadFromFiles:luStartUploadFromFiles};const save=document.querySelector('#saveDocumentBtn');if(save){const original=save.onclick;save.onclick=()=>luUploadOrOriginal(original)}const newDocument=document.querySelector('#newDocumentBtn');if(newDocument)newDocument.addEventListener('click',()=>{luResetUploadSelection();luRenderUploadProject('');luSetUploadOrg(null);luSetUploadMeeting(null);luSetUploadFolder(window.KPTURouter?.current==='library'?luOpenedFolder():null)},true);luRenderUploadProject('');const catPick=document.querySelector('#libraryCategoryPick');if(catPick)catPick.onclick=e=>luOpenCategorySheet(e.currentTarget);window.addEventListener('kptu:before-view-change',e=>{if(e.detail?.view==='library')luEntering=window.KPTURouter?.current!=='library'});window.KPTURouter?.on('library',()=>{luOpenRequestedUpload();if(luEntering){luViewHold=false;luResetCategories();luResetTree()}luEntering=false;luApplyEntry();const fresh=!!window.KPTUViewLoader?.justLoaded?.('library');if(!fresh)luRenderLibrary();/* 방금 다 읽었으면 바로 아래 after가 한 번 그린다 */void luDrive().refresh();luDrive().entered();const after=()=>{luRenderLibrary();luRevealRequested();luStartAutoTidy();luStartTextRead();luWarmHwp();luStartDriveAuto()};if(fresh){after();return}void luRefreshView();void luRefreshReceive();void luRefreshWeekly();void loadDocumentCategories();luLoadAll().then(after).catch(err=>console.error('library entry refresh failed',err))});window.addEventListener('kptu:edit-document',e=>{const id=e.detail?.id;if(id)luOpenEditById(id)});window.addEventListener('kptu:documents-changed',async e=>{if(e.detail?.source===LU_EDIT_SOURCE)return;await luLoadAll();luRenderLibrary()});window.addEventListener('kptu:project-catalog-updated',luOnProjectsChanged);window.addEventListener('kptu:document-categories-changed',luOnCategoriesChanged);window.addEventListener('kptu:view-changed',event=>{if(event.detail?.view!=='library'){luFlushView();if(luOrganization){luOrganization=null;luRenderLibrary()}}});document.addEventListener('visibilitychange',()=>{if(document.hidden)luFlushView()});if(window.KPTURouter?.current==='library')luApplyEntry();luStartAutoTidy();luStartTextRead();luWarmHwp();luStartDriveAuto()}
 window.__KPTU_LIBRARY_UPLOAD_READY__=Promise.resolve().then(luInit).then(()=>true).catch(err=>{console.error('library upload init',err);return false});

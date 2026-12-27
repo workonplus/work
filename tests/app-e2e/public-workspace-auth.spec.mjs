@@ -2,6 +2,7 @@ import { appOrigin } from './helpers/test-origin.mjs';
 import {clickView,accountButton} from './helpers/shell-navigation.mjs';
 import {test,expect} from '@playwright/test';
 import { signInWithSession } from './helpers/session-login.mjs';
+import { fakeGoogle, pressGoogle } from './helpers/fake-google.mjs';
 
 const BASE=appOrigin;
 const APP=`${BASE}/app/`;
@@ -276,14 +277,65 @@ test('authenticated workspace initialization failure is explicit and retryable',
   await expect(page.locator('#appView')).toBeVisible({timeout:20000});
 });
 
-test('web OAuth hash is consumed before the anonymous gate',async({page})=>{
+const signedInUser=async page=>{await page.waitForFunction(()=>!!window.KPTURuntime);return page.evaluate(()=>window.KPTURuntime.session.read()?.user?.id||null)};
+const U1={id:'u1',email:'member@example.org'};
+
+test('로그인 버튼을 누르고 돌아오면 로그인되고 원래 보던 곳으로 간다',async({page})=>{
   await mockSignedIn(page);
-  const header=Buffer.from(JSON.stringify({alg:'none',typ:'JWT'})).toString('base64url');
-  const payload=Buffer.from(JSON.stringify({sub:'u1',email:'member@example.org',role:'authenticated',aud:'authenticated'})).toString('base64url');
-  const token=`${header}.${payload}.signature`;
-  await page.goto(`${APP}#access_token=${encodeURIComponent(token)}&refresh_token=oauth-refresh&expires_in=3600&token_type=bearer`);
+  const google=await fakeGoogle(page,U1);
+  await page.goto(`${APP}login/?return=${encodeURIComponent(`${APP}?view=calendar`)}`);
+  await pressGoogle(page);
   await expect(page.locator('#appView')).toBeVisible({timeout:20000});
-  await expect(page).toHaveURL(APP);
+  await expect(page).toHaveURL(`${APP}?view=calendar`);
+  await expect.poll(()=>signedInUser(page)).toBe('u1');
+  expect(google.posts).toHaveLength(1);
+});
+
+test('시작하지 않은 로그인 값은 무시한다: 로그인 전이면 로그인 화면, 로그인돼 있으면 그대로',async({page})=>{
+  await mockSignedIn(page);
+  const google=await fakeGoogle(page,{id:'u2',email:'other@example.org'});
+  const strays=['#access_token=synthetic-access&refresh_token=synthetic-refresh&expires_in=3600&token_type=bearer','?code=11111111-2222-4333-8444-555555555555&lr=synthetic-number-01'];
+  for(const stray of strays){
+    await page.goto('about:blank');
+    await page.goto(APP+stray);
+    await expect(page).toHaveURL(/\/app\/login\//);
+    expect(page.url()).not.toMatch(/access_token|code/);
+    expect(await signedInUser(page)).toBeNull();
+  }
+  await signIn(page);
+  for(const stray of strays){
+    await page.goto('about:blank');
+    await page.goto(APP+stray);
+    await expect(page.locator('#appView')).toBeVisible({timeout:20000});
+    await expect(page).toHaveURL(APP);
+    expect(await signedInUser(page)).toBe('u1');
+  }
+  expect(google.posts).toEqual([]);
+});
+
+test('뒤로 와서 다시 누르기와 두 탭에서 함께 로그인하기',async({page,context})=>{
+  await mockSignedIn(page);
+  const google=await fakeGoogle(page,U1,{auto:false});
+  await page.goto(`${APP}login/`);
+  await pressGoogle(page);
+  await expect(page).toHaveTitle('fake google');
+  await page.goBack();
+  await pressGoogle(page);
+  await expect(page).toHaveTitle('fake google');
+  expect(google.backs).toHaveLength(2);
+  const other=await context.newPage();
+  await mockSignedIn(other);
+  const second=await fakeGoogle(other,U1,{auto:false});
+  await other.goto(`${APP}login/`);
+  await pressGoogle(other);
+  await expect(other).toHaveTitle('fake google');
+  for(const [tab,seen] of [[other,second],[page,google]]){
+    await tab.goto(seen.backs.at(-1));
+    await expect(tab.locator('#appView')).toBeVisible({timeout:20000});
+    await expect.poll(()=>signedInUser(tab)).toBe('u1');
+    expect(seen.posts).toHaveLength(1);
+  }
+  await other.close();
 });
 
 test('Android app Google login still targets the native auth callback',async({browser})=>{
@@ -296,7 +348,7 @@ test('Android app Google login still targets the native auth callback',async({br
   await expect.poll(()=>authorizeUrl).not.toBe('');
   const target=new URL(authorizeUrl);
   expect(target.searchParams.get('provider')).toBe('google');
-  expect(target.searchParams.get('redirect_to')).toBe(`${APP}native-callback.html?native=android`);
+  expect(target.searchParams.get('redirect_to').replace(/&lr=[A-Za-z0-9_-]{22}$/,'&lr=')).toBe(`${APP}native-callback.html?native=android&lr=`);
   await context.close();
 });
 

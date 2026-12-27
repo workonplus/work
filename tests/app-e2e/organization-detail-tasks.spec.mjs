@@ -10,7 +10,10 @@ import { SHEET, chosenKeys, openPicker, offeredKeys, toggleKeys, removeKey } fro
 const TEST_ORIGIN=process.env.APP_E2E_ORIGIN||'http://127.0.0.1:8123';
 const SB='https://xmlkxfjeagycwttklxjw.supabase.co';
 const user={id:'qa-user',email:'qa@example.org',user_metadata:{display_name:'QA'}};
-const kstDateKey=(offset=0)=>new Date(Date.now()+9*60*60*1000+offset*24*60*60*1000).toISOString().slice(0,10);
+// 화면 시계를 이때(2026-10-06 화 10:00 KST)로 굳히고 '오늘'도 여기서 센다 — 실제 날짜를 쓰면 시험 도중 자정(KST·UTC)을 넘길 때 자료의 오늘과 화면의 오늘이 갈린다.
+const PAGE_NOW='2026-10-06T01:00:00Z';
+test.beforeEach(async({page})=>{await page.clock.setFixedTime(new Date(PAGE_NOW))});
+const kstDateKey=(offset=0)=>new Date(Date.parse(PAGE_NOW)+9*60*60*1000+offset*24*60*60*1000).toISOString().slice(0,10);
 const gt=(id,due,extra={})=>({id,title:id,taskListId:'@default',taskListTitle:'내 할 일',due:due===null?null:`${kstDateKey(due)}T00:00:00.000Z`,status:'needsAction',source:'google-task',...extra});
 const NAMES=['공항철도지부','용인경전철지부','서울교통공사9호선지부','인천교통공사노동조합','신분당선지부','전국철도노동조합','메트로9호선노동조합','부산지하철노동조합','김포도시철도지부','서해선지부','대구교통공사노동조합','지티엑스에이운영지부','서울교통공사노동조합','국민연금지부'];
 const orgs=NAMES.map((name,i)=>({id:'o'+i,workspace_id:'qa-ws',name,organization_type:'미분류',default_assignee_name:null,created_by:'qa-user',active:true,aliases:[]}));

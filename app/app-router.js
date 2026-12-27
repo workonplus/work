@@ -42,13 +42,13 @@
   // (detail.sub) and, for a back/forward step inside the same screen, kptu:sub-changed.
   // NAV-새로고침제자리: [노트] is a side of the same screen too (?view=basket&pane=note), so a reload on the note side stays there.
   // S71-36 PROFILE-설정화면: 내 프로필의 장(이름·홈 칸·알림 설정 …)도 한 겹 아래 쪽이다(?view=profile&pane=push). 뒤로가기 = 내 프로필.
-  const SUB_PARAMS={basket:{param:'pane',values:['todo','note']},profile:{param:'pane',values:['name','home','edit','push','backup','drive','mcp','tgsend','weekly','account','status']}};
+  const SUB_PARAMS={basket:{param:'pane',values:['todo','note']},profile:{param:'pane',values:['name','home','edit','push','backup','drive','mcp','tgsend','tgbot','weekly','account','status']}};
   // NAV-새로고침제자리: the place inside a screen (an open note, the folder entered, the day picked) is written to the address as
   // the screen's own parameters, so a reload (pull-to-refresh) opens the same place. Each screen lists its keys here and writes them
   // with setPlace (replaceState: no history entry of its own, so Back still goes to the previous screen); the screen reads them back
   // with place(view) when it is entered. A step to another screen or side drops them (each screen starts fresh), a reload keeps them.
   // Nothing is stored anywhere else (no device storage, no new server state).
-  const PLACE_PARAMS={lock:['for','renew'],meetings:['areas','chip','report'],basket:['note','doc','folder','nv'],wardrobe:['cloth','outfit'],library:['folder'],diary:['day'],review:['rp'],home:['day'],weekly:['day'],calendar:['date'],tasks:['task'],team:['org'],calls:['box','call'],photos:['tab','pf'],telegram:['by','room','rday'],files:['at','shelf'],arsenal:['match'],outside:['item'],help:['topic'],reading:['tab','folder']};
+  const PLACE_PARAMS={lock:['for','renew'],meetings:['areas','chip','report'],basket:['note','doc','folder','nv'],wardrobe:['cloth','outfit'],goals:['goal'],plants:['map'],library:['folder'],diary:['day'],review:['rp','rv'],home:['day'],weekly:['day'],calendar:['date'],tasks:['task'],team:['org'],calls:['box','call'],photos:['tab','pf'],telegram:['by','room','rday'],files:['at','shelf'],arsenal:['match'],outside:['item'],help:['topic'],reading:['tab','folder','read']};
   // 옛 자리 칸: 이제 어느 화면도 쓰지 않지만 옛 주소에 남아 있을 수 있는 이름(화면을 바꿀 때 지운다). mode = 옛 홈 [주간 정리](NAV-조직사업합침).
   const RETIRED_PLACE_KEYS=['mode'];
   const PLACE_KEYS=[...new Set([...Object.values(PLACE_PARAMS).flat(),...RETIRED_PLACE_KEYS])];
@@ -116,21 +116,13 @@
     for(const key of keys){const value=params.get(key);if(value&&PLACE_VALUE.test(value))out[key]=value;}
     return out;
   }
-  let overlayPlace=null;
   function setPlace(view,values={}){
     const keys=PLACE_PARAMS[view];
     if(!keys||api.current!==view)return false;
-    // A layer is closing (its history.back() has not arrived yet): the place is written on the entry the screen ends on, after it.
+    holdForWindow();
+    // A layer or a window is closing (its history.back() has not arrived yet): the place is written on the entry the screen ends on, after it.
+    // (주간 점검 12/13 1번, 요청 4386 A: a write now would only change the closed window's entry, and a reload would open it again.)
     if(releasing){pendingPlace={view,values:{...(pendingPlace?.view===view?pendingPlace.values:{}),...values}};return true}
-    // 주간 점검 12/13 1번(요청 4386 A): a phone window (mobile-modal-history.js) is closing — its own entry is still the current one and its
-    // history.back() comes right after. The place is written on the entry the screen ends on once that back arrives (a write now would only
-    // change the window's entry, and the screen's entry would keep the old place, so a reload reopened the closed window).
-    const overlay=history.state?.kptuOverlay,overlayEl=typeof overlay==='string'?document.getElementById(overlay):null;
-    if(overlayEl?.dataset.kptuHistoryOpen==='1'&&overlayEl.classList.contains('hidden')){
-      if(!overlayPlace)window.addEventListener('popstate',()=>queueMicrotask(()=>{const p=overlayPlace;overlayPlace=null;if(p)setPlace(p.view,p.values)}),{once:true});
-      overlayPlace={view,values:{...(overlayPlace?.view===view?overlayPlace.values:{}),...values}};
-      return true;
-    }
     if(viewFromUrl()!==view||!authenticatedShellReady())return false;
     const u=new URL(location.href);
     for(const [key,value] of Object.entries(values)){
@@ -157,6 +149,8 @@
     if(next===current)return;
     const state={...(history.state||{}),kptuView:view};
     delete state[LAYERS];delete state[PICK];
+    // 새로 쌓는 칸은 창의 것이 아니다: 이름을 베끼면 앞 화면의 창이 닫힐 때 이 칸을 제 칸으로 알고 지워 화면이 되돌아간다.
+    if(!replace)delete state.kptuOverlay;
     if(replace)history.replaceState(state,'',next);
     else history.pushState(state,'',next);
   }
@@ -206,6 +200,7 @@
   // NAV-PC뒤로직전2: picks:true = a base layer a PC '목록 | 상세' list sits on (a tab of a screen kept as one layer, e.g. 사진 [폴더]).
   // Picks made on it are steps above its entry (recordPick), so ‹ goes item by item and then closes the layer as before.
   function openLayer(name,{close,reopen=null,adoptOnly=false,picks=false}){
+    holdForWindow();
     const fromSource=adoptSourceEntry(name,{close,reopen});
     if(fromSource)return fromSource;
     const known=layers.find(layer=>layer.name===name);
@@ -240,7 +235,7 @@
     if(alive===null){
       // Without entry positions (no Navigation API): the old rule, back only when the layer is the top of this entry.
       if(topOf(history.state)!==layer.name)return Promise.resolve();
-      releasing++;
+      releasing++;watchBacks();
       const done=new Promise(resolve=>released.push(resolve));
       history.back();
       return done;
@@ -251,28 +246,76 @@
     const done=new Promise(resolve=>released.push(resolve));
     if(!closing){
       closing={low:layer.index};
-      releasing++;
+      releasing++;watchBacks();
       queueMicrotask(leaveClosed);
     }else closing.low=Math.min(closing.low,layer.index);
     return done;
   }
   function leaveClosed(){
     const batch=closing;closing=null;
+    if(!batch)return; // 그사이 화면이 바뀌어 겹을 모두 잊었다(forgetLayers)
     const entry=here();
     // Still-open layers below stay: go back only to just above the highest of them.
     const keep=layers.filter(layer=>!deferred.includes(layer)&&layerAlive(layer)).reduce((max,layer)=>Math.max(max,layer.index),-1);
     const target=Math.max(batch.low-1,keep);
     const delta=entry?target-standIndex(entry):0;
     if(delta<0){landing=target;history.go(delta);return}
-    releasing--;
-    if(!releasing){landing=null;flushPending();settleReleased()}
+    if(!--releasing)backsDone();
+  }
+  // 부른 뒤로가기가 모두 왔다(또는 오지 않기로 했다): 미뤄 둔 이동 → 옆 칸·겹·자리 차례로 적고, 기다리던 곳에 알린다.
+  function backsDone({settle=true}={}){
+    releasing=0;landing=null;windowHeld=false;windowUnder=false;clearTimeout(backsTimer);
+    writeLateSteps();flushPending();
+    if(settle)settleReleased();
+  }
+  // 안전판(한 곳): 부른 뒤로가기가 끝내 오지 않는 브라우저·경우에도 주소·자리·겹이 미뤄진 채 멈추지 않게 푼다(small-notice.js의 0.4초와 같은 뜻).
+  // 보통은 수십 ms 안에 온다. 느린 기기에서 먼저 풀어 버리지 않게 넉넉히 둔다.
+  const BACK_GIVE_UP_MS=2000;let backsTimer=0;
+  function watchBacks(){
+    clearTimeout(backsTimer);
+    backsTimer=setTimeout(()=>{if(!releasing)return;window.KPTUMobileModalHistory?.giveUp?.();closing=null;backsDone()},BACK_GIVE_UP_MS);
   }
   function settleReleased(){const list=released;released=[];list.forEach(resolve=>queueMicrotask(resolve))}
   // STAB-흔들림 3654: 닫은 겹의 뒤로가기가 아직 오지 않았으면 그 약속(없으면 null). 제 기록 칸을 넣는 메뉴·작은 창(menu-dismiss.js menusSettling)이
   // 그 뒤에 열어야, 늦게 온 뒤로가기가 막 연 메뉴의 칸을 지워 메뉴를 닫지 않는다.
-  function layerSettling(){return releasing?new Promise(resolve=>released.push(resolve)):null}
+  function layerSettling(){holdForWindow();return releasing?new Promise(resolve=>released.push(resolve)):null}
   // A view change ends the layers of the view left; their owners close them on kptu:view-changed.
-  function forgetLayers(){layers.length=0;deferred=[];releasing=0;closing=null;landing=null;pendingSub=null;pendingPlace=null;settleReleased()}
+  function forgetLayers(){layers.length=0;deferred=[];releasing=0;closing=null;landing=null;lateSteps=[];windowHeld=false;windowUnder=false;clearTimeout(backsTimer);pendingSub=null;pendingPlace=null;settleReleased()}
+  // 닫힌 창(.modal)·겹의 뒤로가기가 아직 오지 않은 사이의 화면 이동: 화면은 바로 바꾸고, 주소(기록 칸)는 그 뒤로가기가 온 뒤에 적는다.
+  // 먼저 적으면 늦게 온 뒤로가기가 새 칸을 지워 떠난 화면으로 되돌아간다(새 노트 [저장] 직후 다른 화면으로 가면 노트로 돌아가던 것).
+  // 기다리는 동안 새 화면의 자리·겹은 겹 닫기와 같은 길(releasing)로 함께 미뤄진다.
+  // 기다리는 동안 여러 번 옮기면 걸음을 차례로 모은다(주소만 바꿔 쓰는 걸음은 앞 걸음에 합친다 — 앞 걸음이 쌓을 칸은 그대로 쌓는다).
+  let lateSteps=[],windowHeld=false;
+  // 닫힌 창 위에 겹(사진 크게 보기 등)이 아직 열려 있었다: 창이 부른 뒤로가기는 그 겹의 칸을 떠날 뿐이라, 도착한 뒤 겹을 닫고 아래에 남은 창의 칸도 떠난다.
+  let windowUnder=false;
+  // 창의 뒤로가기는 mobile-modal-history.js가 부른다. 그것도 '닫는 중인 겹' 하나로 센다: 그 사이의 이동·자리·새 겹이 모두 도착한 뒤에 적힌다.
+  function holdForWindow(){
+    const windows=window.KPTUMobileModalHistory,entry=here();
+    if(windowHeld||!windows?.leaving?.())return;
+    // 지금 칸이 창 위에 아직 열린 겹의 것이어도 기다린다(전에는 기다리지 않아, 곧바로 옮기면 늦은 뒤로가기가 새 화면을 되돌렸다).
+    windowUnder=!!entry&&layers.some(layer=>layer.key===entry.key);
+    windowHeld=true;releasing++;watchBacks();
+    if(entry&&!closing)landing=standIndex(entry)-1;
+    // 숨긴 직후라 아직 부르지 않았을 수 있다. 끝내 부르지 않으면(창의 주인이 제 기록 칸을 직접 치움) 기다리지 않는다.
+    queueMicrotask(()=>{
+      if(!windowHeld||windows.leaving())return;
+      windowHeld=false;windowUnder=false;
+      if(Number.isInteger(landing))landing++;
+      if(!--releasing)backsDone();
+    });
+  }
+  function writeLateSteps(){
+    const steps=lateSteps;lateSteps=[];
+    for(const step of steps){
+      if(!step.replace)rememberScroll(here()?.key,step.y); // 떠난 화면의 자리는 그 화면의 칸에
+      syncUrl(step.view,{replace:step.replace,sub:step.sub});
+    }
+    if(steps.length)rememberRoute();
+  }
+  function addLateStep(steps,step){
+    const last=steps.at(-1);
+    return last&&step.replace?[...steps.slice(0,-1),{...step,replace:last.replace,y:last.y}]:[...steps,step];
+  }
   function flushPending(){
     const step=pendingSub,where=pendingPlace;pendingSub=null;pendingPlace=null;
     if(step&&api.current===step.view)writeSub(step.view,step.sub,{replace:step.replace});
@@ -355,12 +398,22 @@
     const el=document.getElementById(id);
     return !!el&&!el.classList.contains('hidden');
   }
-  function onTraversal(){
+  // leftWindow = 이 뒤로가기가 닫힌 창(.modal)이 제 칸을 떠나려 부른 것의 도착이면 그 창 이름(mobile-modal-history.js arrived).
+  function onTraversal(leftWindow=null){
     if(layerReturn){layerReturn=false;return}
     if(releasing){
+      if(windowUnder){
+        // 창이 부른 뒤로가기가 그 위 겹의 칸을 떠났다. 화면이 그대로면 그 겹을 닫고(제 칸이 없어졌다), 아래에 남은 닫힌 창의 칸도 떠난다.
+        windowUnder=false;
+        if(!lateSteps.length&&appReady()&&viewFromUrl()===api.current&&closeLeftLayers()==='declined'){if(!--releasing)backsDone();return}
+        const under=history.state?.kptuOverlay,entry=here();
+        if(under&&!overlayOpen(under)&&entry&&canBack()){landing=entry.index-1;watchBacks();history.back();return}
+      }
       releasing--;
-      if(!releasing){landing=null;flushPending();}
-      restoreFromUrl('popstate');
+      // 미뤄 둔 이동이 있으면 뒤로가기는 닫힌 창·겹의 칸을 치운 것뿐이다: 새 화면의 주소를 적고 화면은 그대로 둔다.
+      const stepped=lateSteps.length>0;
+      if(!releasing)backsDone({settle:false});else watchBacks();
+      if(!stepped)restoreFromUrl('popstate');
       if(!releasing)settleReleased();
       return;
     }
@@ -368,6 +421,12 @@
     const closed=sameView?closeLeftLayers():0;
     if(closed==='declined')return;
     restoreFromUrl('popstate');
+    // 창 위에 겹이 열린 채 창만 닫혔다(그사이 옮기지도 기다리지도 않음): 창이 부른 뒤로가기는 그 겹의 칸만 떠났고 겹은 방금 닫혔다.
+    // 아래에 남은 닫힌 창의 칸도 떠난다(위 windowUnder와 같은 뜻). 그 뒤로가기가 올 때까지의 이동·자리·겹은 겹 닫기와 같이 미룬다.
+    if(leftWindow&&closed&&!returningTo&&history.state?.kptuOverlay===leftWindow&&!overlayOpen(leftWindow)&&canBack()){
+      const entry=here();
+      if(entry){releasing++;landing=entry.index-1;watchBacks();history.back();return}
+    }
     // One press, one change: when this Back already closed something, an entry left over below is not passed over now.
     if(!returningTo&&!closed)skipStaleLayer();
     // NAV-PC뒤로직전: a step between two picked items of the same screen shows the item of the entry landed on.
@@ -525,6 +584,13 @@
     returns.delete(key);returns.set(key,{view,back:typeof back==='function'?back:null});
     while(returns.size>50)returns.delete(returns.keys().next().value);
   }
+  // 화면을 옮기지 않고 같은 화면 안에서 여는 길(openFrom이 칸을 남기지 않는다): 지금 칸으로 뒤로 오면 back을 부른다. 돌려줌 = 못 열었을 때 거두는 함수.
+  function keepBack(back){
+    const key=here()?.key;
+    if(!key||typeof back!=='function')return ()=>{};
+    keepReturn(key,api.current,back);const mine=returns.get(key);
+    return ()=>{if(returns.get(key)===mine)returns.delete(key)};
+  }
   function returnHere(){
     const key=here()?.key,kept=key&&returns.get(key);
     if(!kept||api.current!==kept.view)return;
@@ -538,7 +604,7 @@
   // false (or a failure) stops: no step is taken and openFrom answers false.
   // 쓰던 글 물음(요청 4973): 화면 이동이 [나가기]를 묻느라 멈추면 openFrom은 답을 기다린다. [나가기]면 같은 걸음을 이어서
   // (누른 자리·상세 칸·open()·back 그대로) 뒤로가기 한 번 = 누른 자리, [머물기]면 null(실패가 아니라 남기로 함 — 부르는 곳은 실패 안내를 하지 않는다).
-  async function openFrom(view,open=null,{sub=null,back=null,ready=null}={}){
+  async function openFrom(view,open=null,{sub=null,back=null,ready=null,offer=true}={}){
     if(!sub&&ALIAS_SUB[view])sub=ALIAS_SUB[view];
     view=viewName(view);
     if(!view||!authenticatedShellReady())return false;
@@ -550,6 +616,9 @@
       try{fine=(await ready())!==false}catch(err){console.error('open ready',view,err)}
       if(!fine||!stillLatest(token))return false;
     }
+    // 방금 닫은 창·겹의 뒤로가기가 아직 오는 중이면 그것부터 받는다: 새 화면의 칸(sourceEntry·돌아올 자리)은 도착한 칸을 기준으로 정한다.
+    const settling=layerSettling();
+    if(settling){await settling;if(!stillLatest(token))return false}
     const hadWindow=!!windowHere(),from=api.current;
     if(hadWindow){
       // Closing the window is a traversal of its own (the screens may step on it): the line stays asked while the screen is the same.
@@ -570,7 +639,8 @@
       if(!go(view,{source:'delegated',sub})&&api.current!==view){reopenWindow();return false}
     }
     const entry=here();
-    if(entry&&entry.key!==before&&!sourceEntry)sourceEntry={key:entry.key,view};
+    // offer:false (폰 공유로 옮기기, share-land.js): the screen itself is the destination, so no layer takes its entry.
+    if(offer&&entry&&entry.key!==before&&!sourceEntry)sourceEntry={key:entry.key,view};
     if(entry&&entry.key!==before)keepReturn(before,from,back);
     return typeof open==='function'?await open():true;
   }
@@ -680,16 +750,16 @@
   }
 
   function syncNavigationState(view){
-    // UI-일정탭달력기본(11/20 명진): 폰 [일정] 탭은 달력·할 일·하루 기록을 묶지만, 누르면 늘 달력(data-view="calendar" 고정)을 연다.
-    // 마지막으로 본 쪽을 기억해 열지 않는다 — 잠근 하루 기록을 보던 뒤 [일정]을 눌러도 잠금 화면이 아니라 달력. 하위 화면은 위 [달력|할 일|하루 기록|돌아보기]으로.
-    // 탭의 선택 표시는 mobile-tab-selection.mjs가 묶음(group)으로 칠한다(할 일·하루 기록에서도 [일정]이 켜짐).
-    // UI-PC일정묶음: the PC sidebar [일정] heads a sub menu (달력·할 일·일기). The head (data-nav-group) keeps the
+    // UI-일정탭달력기본(11/20 사용자 결정): 폰 [일정] 탭은 달력·할 일([생활]이 없는 사람은 하루 기록까지)을 묶지만, 누르면 늘 달력(data-view="calendar" 고정)을 연다.
+    // 마지막으로 본 쪽을 기억해 열지 않는다 — 잠근 하루 기록을 보던 뒤 [일정]을 눌러도 잠금 화면이 아니라 달력. 하위 화면은 하위 줄(menu-sub-tabs.js)로.
+    // 탭의 선택 표시는 mobile-tab-selection.mjs가 묶음(group)으로 칠한다(할 일에서도 [일정]이 켜짐, 하루 기록은 서 있는 칸 — menu-model.mjs dayHome).
+    // UI-PC일정묶음: the PC sidebar [일정] heads a sub menu (달력·할 일). The head (data-nav-group) keeps the
     // selected look for every screen of its group but is the current page only on its own screen (달력), like [바구니]
     // over its sub rows. [달력] repeats the head's screen (data-goto), so it is marked as the current item, not a second page.
     const target=NAV_ALIAS[view]||view;
     // BASKET-정리함이름: [노트] is its own menu item but lives on the basket panel (basket.js writes the side it shows to
     // #basketView[data-kind]). On that side [정리함] is not the current page and [노트] is; on every other screen [노트] is not marked.
-    const noteMode=target==='basket'&&document.getElementById('basketView')?.dataset.kind==='note';
+    const side=document.getElementById('basketView')?.dataset,noteMode=target==='basket'&&(side?.opening||side?.kind)==='note';
     // S71-61 HWP-노트안으로: HWP 편집(hwp)은 노트 안 화면이라 메뉴 칸이 없다. 그 화면에서는 [노트] 칸이 묶음 머리처럼 켜진다(현재 쪽 표시는 아님).
     const inNote=noteMode||target==='hwp';
     document.querySelectorAll('.app-nav .nav-btn,.app-nav .nav-sub-btn:is([data-view],[data-goto]),.mobile-menu-panel :is([data-view],[data-basket-kind-nav])').forEach(btn=>{
@@ -700,7 +770,7 @@
     });
     // RLN1(2026-12-10 사용자 결정, 요청 4014): 보이는 줄이 화면 여럿·한 화면 안 보기를 맡는 하위 줄([읽기] — menu-model.mjs rows, topbar-actions.js가 그린다)은
     // 맡는 화면(data-nav-views)과 보기(data-nav-tab)로 고른다: 한 묶음에서 줄 하나만 — 보기가 맞는 줄, 없으면 보기 없는 줄(menu-model.mjs navRowAt과 같은 규칙).
-    // 추천·아스날 화면(옛 주소 포함)에서는 '읽을 거리' 줄이 고른 줄이다.
+    // 추천·아스날·돌아보기 화면(옛 주소 포함)에서는 '읽을 거리' 줄이 고른 줄이다.
     // MENU125b: 노트 화면(basket)의 보기(주소 nv)도 같은 보기 값이다 — 보드·달력·밑줄·메모 줄은 그 보기로 고른다(nvTab: highlight·comment → marks). 노트 쪽이 아닌 정리함은 [노트] 줄을 켜지 않는다.
     const nvTab={board:'board',calendar:'calendar',highlight:'marks',comment:'marks'};
     const here=place(target);
@@ -714,6 +784,12 @@
       // 칸 머리와 같은 화면 줄(data-nav-entry = 그 화면)은 [일정]의 [달력]처럼 그 화면에서 '같은 화면 줄'(true) — 머리가 이 화면(page)이다.
       rows.forEach(btn=>{btn.classList.toggle('active',btn===pick);if(btn===pick)btn.setAttribute('aria-current',btn.dataset.navEntry===target?'true':'page');else btn.removeAttribute('aria-current');});
     });
+    // NAV-지금칸보이기(생활 하위 줄이 여섯으로 늘며 드러남): PC·폴드 왼쪽 메뉴가 화면보다 길어 굴러갈 때(낮은 창·하위 줄이 많은 칸) 지금 칸 줄이 창 밖이면
+    // 메뉴 칸 안에서만 굴려 보이게 한다(페이지는 굴리지 않는다). 보이는 줄은 건드리지 않아, 사람이 굴려 둔 자리가 화면을 바꿀 때마다 튀지 않는다.
+    // 폰 틀(760px까지, topbar-actions.css)에는 이 메뉴가 없으므로 재지 않는다 — 높이를 물으면 화면을 옮길 때마다 문서 전체의 모양 계산·배치를 앞당겨 한 번 더 했다.
+    if(!window.matchMedia?.('(max-width:760px)').matches){const nav=document.querySelector('.app-nav'),row=nav?.querySelector(':is(.nav-sub-btn,.nav-btn)[aria-current]');
+      if(nav&&row&&nav.scrollHeight>nav.clientHeight+1){const n=nav.getBoundingClientRect(),c=row.getBoundingClientRect();
+        if(c.height&&c.top<n.top)nav.scrollTop+=c.top-n.top-8;else if(c.height&&c.bottom>n.bottom)nav.scrollTop+=c.bottom-n.bottom+8;}}
     // UI-모바일메뉴순서: the phone bottom tabs are marked in one place (mobile-tab-selection.mjs): exactly one is current —
     // [메뉴] while its sheet is open, else the tab of this screen ([메뉴] for screens reached through the sheet).
     window.KPTUMobileTabs?.paint(document,{view:target,noteMode:inNote});
@@ -726,14 +802,29 @@
   }
 
   // 떠나기 물음(위 go 안 detail.ask). 누른 단추(초점) 아래, 없으면 가운데. 한 번에 하나만.
-  let leaveConfirmed=null,leaveAsking=false;
+  let leaveConfirmed=null,leaveAsking=false,leaveStay=false,leaveClose=null,stayPop=null;
+  // 물음창이 떠 있을 때의 뒤로가기(요청 4979번) = [머물기]: 물음창만 닫고, 떠난 칸으로 되돌아가 아래 화면(노트·창)은 그대로 둔다.
+  // 물음창은 기록 칸을 쓰지 않아(history:false) 뒤로가기가 아래 겹·창의 칸을 떠난다 — 그 걸음을 되돌린다. 창(.modal)의 뒤로가기 듣기
+  // (mobile-modal-history.js)도 같은 판정을 물어, 어느 쪽이 먼저 불려도 창을 닫지 않는다(같은 사건은 한 번만 되돌린다).
+  function stayOnAsk(event){
+    if(event&&event===stayPop)return true;
+    const from=fromEntry?.key,delta=traverseDelta;
+    if(!leaveAsking||returningTo||releasing||layerReturn||!from||!delta)return false;
+    stayPop=event;leaveStay=true;
+    returningTo=from;history.go(-delta);
+    leaveClose?.();
+    return true;
+  }
   function askLeave(text,onLeave,{ok='나가기',onStay=null}={}){
-    if(leaveAsking){onStay?.();return}leaveAsking=true;
+    if(leaveAsking){onStay?.();return}leaveAsking=true;leaveStay=false;leaveClose=null;
     const at=document.activeElement,anchor=at&&at!==document.body&&at.getClientRects?.().length?at:null;
     // 뒤로가기를 되돌리는 중(restoreRoutePosition)이면 끝난 뒤에 묻는다: 물음창도 기록 칸을 하나 쓰므로 겹치지 않게.
     const settled=()=>new Promise(done=>{let n=0;const tick=()=>{if(!returningTo||++n>60)done();else requestAnimationFrame(tick)};tick()});
-    settled().then(()=>import('./small-notice.js')).then(({askConfirm})=>askConfirm(anchor,{text,ok,cancel:'머물기',danger:true,history:false}))
-      .then(ok=>{leaveAsking=false;if(ok)onLeave();else onStay?.()},err=>{leaveAsking=false;console.error('leave ask',err);onStay?.()});
+    settled().then(()=>import('./small-notice.js')).then(({askConfirm,closeAsk})=>{
+      if(leaveStay)return false; // 물음창이 뜨기 전에 뒤로가기가 왔다
+      const answer=askConfirm(anchor,{text,ok,cancel:'머물기',danger:true,history:false});leaveClose=closeAsk;
+      return answer;
+    }).then(ok=>{leaveAsking=false;leaveClose=null;if(ok&&!leaveStay)onLeave();else onStay?.()},err=>{leaveAsking=false;leaveClose=null;console.error('leave ask',err);onStay?.()});
   }
 
   function go(view,{scroll=true,source='api',updateUrl=true,replaceUrl=false,allowUnloaded=false,sub=null,areas=false,hold=false,onAsk=null}={}){
@@ -791,18 +882,29 @@
       return false;
     }
     const changing=!!api.current&&api.current!==view;
+    const writes=updateUrl&&(appReady()||authenticatedShellReady());
+    holdForWindow();
+    const held=windowHeld,under=windowUnder,late=writes&&source!=='popstate'&&(changing||lateSteps.length)?releasing-(closing?1:0):0;
     if(changing){
       // The screen left keeps its scroll position on its own entry: the entry shown now (a step), or the one just left (Back/Forward).
       if(source==='popstate'){if(fromEntry)rememberScroll(fromEntry.key,fromEntry.y)}
       else rememberScroll(entry?.key,window.scrollY);
     }
+    const steps=lateSteps,leftY=window.scrollY;
     if(api.current!==view){forgetLayers();pickNow=null}
+    if(late>0){releasing=late;windowHeld=held;windowUnder=under;lateSteps=addLateStep(steps,{view,sub,replace:replaceUrl||source==='api',y:leftY});watchBacks()}
     document.querySelectorAll('#appView .view-panel').forEach(panel=>panel.classList.toggle('hidden',panel!==target));
+    // 앱 점검 05(이슈 4488번): 지금 보이는 화면 이름을 html에 한 번 표시한다(data-kptu-view = 화면 칸 id에서 View를 뗀 이름). 화면 칸을 바꾸는 이 한 곳에서 같은 순간에 붙이므로
+    // 늦게 붙어 깜박이지 않는다. CSS는 '지금 어느 화면인가'를 :has(보이는 화면 칸)으로 문서 전체를 뒤져 묻지 않고 이 표시를 본다(topbar-actions.css 검색 화면 머리 줄).
+    document.documentElement.dataset.kptuView=target.id.replace(/View$/,'');
+    // 요청 5177: 이 칸의 프로그램(basket.js)이 붙기 전 첫 열기에는 여는 쪽을 data-opening에 적어 둔다 — 메뉴·화면 이름이 '잊지 말기'로 보였다가 '노트'로 바뀌지 않게.
+    // 실제로 보이는 쪽은 지금처럼 basket.js가 적는 data-kind이고, 그때 이 표시는 지워진다. 앱 시작의 go는 쪽을 넘기지 않으므로 주소에서 읽는다.
+    if(view==='basket'&&!target.dataset.kind&&(sub||(source==='startup'&&(subFromUrl(view)||ALIAS_SUB[new URLSearchParams(location.search).get(VIEW_PARAM)])))==='note')target.dataset.opening='note';
     syncNavigationState(view);
     api.current=view;api.sub=sub;
     const navBehavior=['restore','ready','session','popstate'].includes(source)?'auto':'smooth';
     requestAnimationFrame(()=>keepActiveNavigationVisible(view,{behavior:navBehavior}));
-    if(updateUrl&&(appReady()||authenticatedShellReady()))syncUrl(view,{replace:replaceUrl||source==='api',sub});
+    if(writes&&!(late>0))syncUrl(view,{replace:replaceUrl||source==='api',sub});
     rememberRoute();
     if(scroll)window.scrollTo({top:0,behavior:'instant'});
     const detail={view,source,sub,...(before.detail.retainBasketDraft?{retainBasketDraft:true}:{}),...(areas?{areas:true}:{}),...(hold?{hold:true}:{})};
@@ -908,6 +1010,7 @@
   function setSub(view,sub,{replace=false}={}){
     if(api.current!==view||!SUB_PARAMS[view]||!authenticatedShellReady())return false;
     sub=subName(view,sub);
+    holdForWindow();
     if(releasing){pendingSub={view,sub,replace:replace&&pendingSub?.replace!==false};return true}
     return writeSub(view,sub,{replace});
   }
@@ -924,7 +1027,7 @@
   // S48-30: 로그아웃·다른 사람으로 바뀔 때(loader-v2 handleIdentityChange) 앞 사람의 '열린 항목' 칸(그 사람의 자료 id)을 주소에서 지운다.
   // 화면·쪽·창·보기 방식·날짜 칸(?view=·?pane=·areas·chip·day·mode·date·box·tab·by·shelf)은 남긴다 — 다음 로그인·다시 읽기에서 같은 화면은 열되
   // 앞 사람의 열린 노트·할 일·보고·조직·폴더는 되살리지 않는다(자리는 같은 로그인 안의 새로고침용).
-  const ITEM_KEYS=['note','doc','folder','org','call','task','report','room','rday','at','pf'];
+  const ITEM_KEYS=['note','doc','folder','org','call','task','report','room','rday','at','pf','read'];
   function dropPlaces(){
     const u=new URL(location.href);let changed=false;
     for(const key of ITEM_KEYS)if(u.searchParams.has(key)){u.searchParams.delete(key);changed=true}
@@ -935,7 +1038,7 @@
   // go() was asked meanwhile (then the late press must not take the screen back from it).
   const askGo=()=>++goSeq;
   const stillLatest=token=>token===goSeq;
-  const api={current:null,sub:null,panelOf,go,leaveToBrowser,askGo,stillLatest,setSub,place,setPlace,dropPlaces,on,noteAlias,takeEntry,detect,bind,restoreFromUrl,keepActiveNavigationVisible,back,forward,canBack,canForward,openFrom,adoptSourceWindow,layer:{open:openLayer,settling:layerSettling},pick:{record:recordPick,on:onPick},syncNavigation:()=>{if(api.current)syncNavigationState(api.current)}};
+  const api={current:null,sub:null,panelOf,go,leaveToBrowser,askGo,stillLatest,setSub,place,setPlace,dropPlaces,on,noteAlias,takeEntry,detect,bind,restoreFromUrl,keepActiveNavigationVisible,back,forward,canBack,canForward,openFrom,keepBack,adoptSourceWindow,staying:stayOnAsk,layer:{open:openLayer,settling:layerSettling,backs:()=>releasing-(closing?1:0)-(windowHeld?1:0)},pick:{record:recordPick,on:onPick},syncNavigation:()=>{if(api.current)syncNavigationState(api.current)}};
   legacyAddress(); // 첫 화면 이름을 정하는 loader-v2.js·화면 모듈이 주소를 읽기 전에
   window.KPTURouter=api;
   // NAV-PC앞뒤통일: one notice after the history position or the screen changed, so the top line repaints ‹ › from canBack/canForward.
@@ -958,9 +1061,11 @@
     rememberRoute();
     movedSoon();
   });
-  window.addEventListener('popstate',()=>{
+  window.addEventListener('popstate',event=>{
+    const leftWindow=window.KPTUMobileModalHistory?.arrived?.(event)||null;
     if(returningTo&&window.navigation?.currentEntry?.key===returningTo){returningTo=null;traverseDelta=0;rememberRoute();return;}
-    onTraversal();
+    if(stayOnAsk(event)){traverseDelta=0;return}
+    onTraversal(leftWindow);
     traverseDelta=0;
     returnHere();
     movedSoon();

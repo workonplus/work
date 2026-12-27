@@ -79,12 +79,13 @@ class FlavorTest {
             removed,
         )
         // 앱 구성 요소(화면·서비스·받는 곳)는 판마다 지우지 않는다. 뒤에서 올리기 서비스의 앞쪽 서비스 종류 속성만 지운다.
-        // HLTH-걷기만 예외: 권한 설명 화면 두 입구(화면·별칭)와 앱 보기 목록 두 패키지를 판에서 지운다(그 밖 구성 요소는 그대로).
+        // HLTH-걷기만 예외: 권한 설명 화면 두 입구(화면·별칭)와 앱 보기 목록 세 패키지를 판에서 지운다(그 밖 구성 요소는 그대로).
         val removedParts = Regex("""<(activity|activity-alias|package) android:name="([^"]+)" tools:node="remove" />""").findAll(text).map { it.groupValues[1] + ":" + it.groupValues[2] }.toSet()
         assertEquals(
             setOf(
                 "activity:.HealthRationaleActivity", "activity-alias:ViewPermissionUsageActivity",
                 "package:com.google.android.apps.healthdata", "package:com.sec.android.app.shealth",
+                "package:com.garmin.android.apps.connectmobile",
             ),
             removedParts,
         )
@@ -101,5 +102,22 @@ class FlavorTest {
         assertFalse(main.contains("android.permission.RECORD_AUDIO"))
         assertFalse(main.contains("FOREGROUND_SERVICE_MICROPHONE"))
         assertFalse(main.contains("RecorderService"))
+    }
+
+    @Test
+    fun onlyTheGithubFlavorTakesOurWebAddresses() {
+        // 요청 5180: https 주소를 받는 문은 src/github 매니페스트 한 곳, 호스트·경로는 정확히 이것만.
+        val text = File("src/github/AndroidManifest.xml").readText().replace(Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL), "")
+        fun all(name: String) = Regex("""<data android:$name="([^"]+)" />""").findAll(text).map { it.groupValues[1] }.toList()
+        assertEquals(listOf("https"), all("scheme"))
+        assertEquals(ShellRules.LINK_HOSTS, all("host").toSet())
+        assertEquals(listOf("/work/app/"), all("path"))
+        assertEquals(4, Regex("<data ").findAll(text).count())
+        assertEquals(1, Regex("<intent-filter").findAll(text).count())
+        assertTrue(text.contains("""<intent-filter android:autoVerify="true">"""))
+        assertFalse(text.contains("uses-permission"))
+        for (other in listOf("src/main/AndroidManifest.xml", "src/play/AndroidManifest.xml")) {
+            assertFalse(other, File(other).readText().contains("android:scheme=\"https\""))
+        }
     }
 }

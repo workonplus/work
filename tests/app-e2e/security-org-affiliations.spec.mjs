@@ -117,6 +117,15 @@ test('organization detail shows representative contact, system update time, and 
   await page.locator('#wdMore [data-wd-tab="aff"]').click();
   await page.locator('#wdAffManage').click();
   await expect(page.locator('#wdAffModal')).toBeVisible();
+  // INPUT-묻지않고버림(앱 점검 02 남은 줄): 새 이름을 쓰다가 ✕·Esc로 닫으려 하면 묻고, 아니오면 창과 쓴 이름이 그대로. 쓴 것이 없으면 묻지 않는다.
+  const ask=page.locator('.kptu-ask'),answer=async yes=>{await expect(ask).toContainText('저장하지 않고 닫을까요?');await ask.locator('.kptu-ask-actions button').nth(yes?1:0).click();await expect(ask).toHaveCount(0)};
+  await page.locator('#wdAffNewName').fill('쓰던 소속 이름');
+  await page.locator('[data-wd-close="wdAffModal"]').first().click();await answer(false);await expect(page.locator('#wdAffModal')).toBeVisible();await expect(page.locator('#wdAffNewName')).toHaveValue('쓰던 소속 이름');
+  await page.locator('#wdAffNewName').press('Escape');await answer(false);await expect(page.locator('#wdAffModal')).toBeVisible();await expect(page.locator('#wdAffNewName')).toHaveValue('쓰던 소속 이름');
+  await page.locator('[data-wd-close="wdAffModal"]').first().click();await answer(true);await expect(page.locator('#wdAffModal')).toBeHidden();
+  await page.locator('#wdAffManage').click();await expect(page.locator('#wdAffModal')).toBeVisible();await expect(page.locator('#wdAffNewName')).toHaveValue('');
+  await page.locator('[data-wd-close="wdAffModal"]').first().click();await expect(page.locator('#wdAffModal')).toBeHidden();await expect(ask).toHaveCount(0);
+  await page.locator('#wdAffManage').click();await expect(page.locator('#wdAffModal')).toBeVisible();
   await page.locator('#wdAffNewKind').selectOption('taskforce');
   await page.locator('#wdAffNewName').fill('민자철도사업단');
   await page.locator('#wdAffCreate').click();

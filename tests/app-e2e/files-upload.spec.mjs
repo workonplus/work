@@ -147,6 +147,11 @@ for (const width of [412, 884]) {
     await shot(page, `files-upload-button-${width}`);
     const chooser = page.waitForEvent('filechooser');
     await upBtn.click();
+    // FOLDER147: 폴더를 고를 수 있는 넓은 PC 화면은 그 자리 메뉴에서 [파일 업로드]·[폴더째 업로드]. 폰은 바로 고르기 창.
+    if (width > 760) {
+      await expect(page.locator('#rowMenu button')).toHaveText(['파일 업로드', '폴더째 업로드']);
+      await page.locator('#rowMenu').getByRole('button', { name: '파일 업로드' }).click();
+    } else await expect(page.locator('#rowMenu')).toBeHidden();
     await (await chooser).setFiles([file('가짜 폰 사진 설명.txt', 'abcdef'), file('가짜 회의 메모.txt', '123')]);
     await expect.poll(() => server.jobs.filter(j => j.status === 'done').length, { timeout: 15000 }).toBe(2);
     await expect(row(page, 'od:OD!U01')).toBeVisible();

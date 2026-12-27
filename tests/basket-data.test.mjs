@@ -23,15 +23,16 @@ test('create uses current workspace, preserves text, AI field omitted by default
  const calls=[];const rt=runtime(async(path,options)=>{calls.push({path,options});return [{id:'n',...options.body}];});
  await createNote({raw_text:' 할일 메모\n ',ai_export_allowed:false},rt);
  assert.equal(calls.length,1);assert.equal(calls[0].path,'/rest/v1/app_notes');
- assert.deepEqual(calls[0].options.body,{workspace_id:'w',raw_text:' 할일 메모\n ',ai_export_allowed:false});
+ assert.match(calls[0].options.body.id,/^[0-9a-f-]{36}$/);assert.deepEqual((({id,...rest})=>rest)(calls[0].options.body),{workspace_id:'w',raw_text:' 할일 메모\n ',ai_export_allowed:false}); // 앱 점검 04: 새 줄 id는 화면이 정한다
  assert.equal(calls[0].options.prefer,'return=representation');
  await createNote({raw_text:'메모'},rt);assert.equal(Object.hasOwn(calls[1].options.body,'ai_export_allowed'),false);
 });
 test('patch updates timestamp, sends only allowed fields and requires an RLS-visible result',async()=>{
  let sent;const rt=runtime(async(path,options)=>{sent={path,options};return [{id:'n',...options.body}];});
- await updateNote('n',{raw_text:' 수정\n ',workspace_id:'forged',ai_export_allowed:false},rt);
- assert.match(sent.path,/id=eq.n&workspace_id=eq.w/);assert.equal(sent.options.method,'PATCH');
+ await updateNote('n',{raw_text:' 수정\n ',version:'2026-10-24T00:00:00Z',workspace_id:'forged',ai_export_allowed:false},rt);
+ assert.match(sent.path,/id=eq.n&workspace_id=eq.w&updated_at=eq.2026-10-24T00%3A00%3A00Z/);assert.equal(sent.options.method,'PATCH');
  assert.equal(sent.options.body.workspace_id,undefined);assert.equal(sent.options.body.raw_text,' 수정\n ');assert.equal(sent.options.body.doc,null,'a letters-only edit drops a saved form (ED③)');assert.ok(Date.parse(sent.options.body.updated_at));
+ await assert.rejects(updateNote('n',{raw_text:'판 없는 글'},rt),{code:'note_changed'}); // 앱 점검 03: 판 없이 글을 덮는 길은 없다
  await assert.rejects(updateNote('n',{archived_at:null},runtime(async()=>[])),/권한|확인/);
  await assert.rejects(createNote({raw_text:'메모'},runtime(async()=>{throw Error('RLS 거부');})),/RLS 거부/);
 });

@@ -16,9 +16,9 @@ const PAYWALL = `<html lang="ko"><head><meta property="og:title" content="합성
 const BOT = '<html><head><title>Just a moment...</title></head><body>Checking your browser before accessing. Enable JavaScript and cookies to continue</body></html>';
 const uuid = n => `c0000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
-function world({sites = {}, members = [{user_id: USER, workspace_id: WS}], articles = [], days = [], failRpc = false, newsWs = members[0]?.workspace_id ?? null} = {}) {
+function world({sites = {}, members = [{user_id: USER, workspace_id: WS}], articles = [], days = [], failRpc = false, readings = [], newsWs = members[0]?.workspace_id ?? null} = {}) {
   const db = {app_news_articles: structuredClone(articles), app_news_marks: [], app_news_days: structuredClone(days), app_news_article_bodies: []};
-  const calls = {site: [], rest: [], rpc: []};
+  const calls = {site: [], rest: [], rpc: [], link: []};
   let n = 100;
   const res = (v, s = 200) => new Response(v === null ? null : JSON.stringify(v), {status: s, headers: {'content-type': 'application/json'}});
   const doFetch = async (url, init = {}) => {
@@ -36,6 +36,21 @@ function world({sites = {}, members = [{user_id: USER, workspace_id: WS}], artic
     if (p === 'app_workspace_members') return res(members.filter(m => `eq.${m.user_id}` === u.searchParams.get('user_id')).map(m => ({workspace_id: m.workspace_id})));
     // NEWS-운영자만(S63-03): 'outside' 키 작업공간(기본은 누르는 사람).
     if (p === 'rpc/app_operator_feature_workspace') return res(body?.p_feature === 'outside' ? newsWs : null);
+    // 요청 4992: 줄 id가 함께 오면 이 함수 하나만 부른다(안에서 app_news_user_save를 부르는 것까지 흉내).
+    if (p === 'rpc/app_news_share_link') {
+      calls.link.push(body);
+      const row = readings.find(r => r.id === body.p_reading && r.workspace_id === body.p_workspace);
+      if (!row) return res({code: '22023', message: 'NEWSLINK_ROW'}, 400);
+      let art = db.app_news_articles.find(a => a.url_key === body.p_url_key);
+      const created = !art;
+      if (!art) {
+        if (body.p_page === null) return res({ok: true, found: false});
+        art = {id: uuid(n++), origin: 'user', lane: 'channel', url: body.p_url, url_key: body.p_url_key, ...body.p_page};
+        db.app_news_articles.push(art);
+      }
+      row.news_article_id = art.id;
+      return res({ok: true, found: true, created, article_id: art.id, linked: true});
+    }
     if (p === 'rpc/app_news_user_save') {
       calls.rpc.push(body);
       if (failRpc) return res({message: 'x'}, 400);
@@ -150,4 +165,27 @@ test("NEWS-운영자만(S63-03): 'outside' 키가 없는 사람의 공유 보관
   assert.equal(r.status, 403);
   assert.equal(w.calls.site.length, 0); assert.equal(w.calls.rpc.length, 0);
   assert.equal(w.db.app_news_articles.length, 0); assert.equal(w.db.app_news_days.length, 0);
+});
+
+// 요청 4992: 저장한 글에 먼저 넣은 줄을 기사에 잇기 — 같은 입구·같은 하루 한도, 원문은 한 번만, AI 없음.
+test('save_url with reading: links that row (one fetch, no extra row), only for the feature workspace, bad ids and other rows refused', async () => {
+  const ROW = 'd0000000-0000-4000-8000-000000000001', url = 'https://news.example.org/a/1';
+  const w = world({sites: {[url]: PAGE}, readings: [{id: ROW, workspace_id: WS}]});
+  const a = await out(await w.call({url: url + '?utm_source=share', title: '공유 제목', reading: ROW}));
+  assert.equal(a.status, 200);assert.equal(a.body.linked, true);
+  assert.deepEqual(Object.keys(a.body).sort(), ['id', 'linked', 'ok', 'status'], '응답에 제목·주소·본문 없음');
+  assert.deepEqual(w.calls.link.map(c => [c.p_workspace, c.p_reading, c.p_page === null]), [[WS, ROW, true], [WS, ROW, false]]);
+  assert.equal(w.calls.rpc.length, 0, '새 줄을 만드는 옛 길은 부르지 않음');
+  assert.deepEqual(w.calls.site.filter(u => !u.endsWith('/robots.txt')), [url]);
+  assert.equal(w.db.app_news_article_bodies.length, 1);assert.equal(w.db.app_news_days[0].save_n, 1);
+  // 다시 보내도 원문을 또 읽지 않는다.
+  const n = w.calls.site.length;
+  assert.equal((await out(await w.call({url, reading: ROW}))).body.id, a.body.id);assert.equal(w.calls.site.length, n);
+  for (const reading of ['x', null, 1, {}]) assert.equal((await w.call({url, reading})).status, 400);
+  assert.equal((await w.call({url, reading: ROW, workspace_id: OP})).status, 400);
+  assert.equal((await w.call({url, reading: uuid(9)})).status >= 400, true, '남의 줄·없는 줄');
+  const off = world({readings: [{id: ROW, workspace_id: WS}], newsWs: OP});
+  assert.equal((await off.call({url, reading: ROW})).status, 403);assert.equal(off.calls.link.length, 0);
+  const full = world({readings: [{id: ROW, workspace_id: WS}], days: [{workspace_id: WS, day: '2026-11-15', save_n: 30}]});
+  assert.equal((await full.call({url, reading: ROW})).status, 429);assert.equal(full.calls.site.length, 0);
 });

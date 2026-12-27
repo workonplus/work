@@ -63,7 +63,8 @@ async function server(page, { refuseRead = false, extra = [], importFail = {}, n
       if (method === 'POST') { const row = { ...body, id: 'b6800000-0000-4000-8000-00000000000' + (s.hl.length + 1), created_at: '2026-11-22T04:00:00Z', updated_at: '2026-11-22T04:00:00Z' }; s.hlPosts.push(body); s.hl.unshift(row); return ok([row], 201); }
       return ok(s.hl);
     }
-    if (table === 'app_notes' && method === 'POST') { s.notes.push(body); if (s.noteDelay) await new Promise(r => setTimeout(r, s.noteDelay)); return ok([{ id: 'c6800000-0000-4000-8000-000000000001', kind: 'note', title: body.title, raw_text: body.raw_text, metadata: body.metadata || {}, created_at: '2026-11-22T04:00:00Z', updated_at: '2026-11-22T04:00:00Z', archived_at: null }], 201); }
+    if (table === 'app_notes' && method === 'POST') { s.notes.push(body); if (s.noteDelay) await new Promise(r => setTimeout(r, s.noteDelay)); const made = { id: 'c6800000-0000-4000-8000-000000000001', workspace_id: 'w', kind: 'note', title: body.title, raw_text: body.raw_text, metadata: body.metadata || {}, attachments: [], created_at: '2026-11-22T04:00:00Z', updated_at: '2026-11-22T04:00:00Z', archived_at: null, deleted_at: null }; s.made = [made]; return ok([made], 201); }
+    if (table === 'app_notes' && method === 'GET' && s.made) return ok((u.searchParams.get('offset') || '0') === '0' ? s.made : []);
     return route.fallback();
   });
   return s;
@@ -121,13 +122,6 @@ for (const [label, width] of [['phone-412', 412], ['pc-1280', 1280]]) {
     await expect(detail(page).locator('[data-rd-prose] mark.hl-mark')).toHaveText(QUOTE);
     expect(s.hlPosts).toEqual([]);
 
-    // [밑줄을 노트로]: 밑줄 문장 + 출처(제목·사이트·주소)로 노트 하나.
-    await headAct(page, 'note');
-    await expect.poll(() => s.notes.length).toBe(1);
-    expect(s.notes[0].raw_text).toContain(QUOTE);
-    expect(s.notes[0].raw_text).toContain('https://example.com/a');
-    expect(s.notes[0].raw_text).toContain('example.com');
-
     // 연 글은 이미 읽음 → [안 읽음으로]로 되돌릴 수 있고, [읽음]으로 다시. 읽은 시각만 고친다.
     await expect.poll(() => readLabel(page)).toBe('안 읽음으로');
     if (width > 760) await expect(list(page).locator(`.rd-row[data-rd-open="${A}"]`)).not.toHaveClass(/is-unread/); // 열어 둔 줄은 [안 읽음]에서도 닫을 때까지 그 자리
@@ -154,6 +148,18 @@ for (const [label, width] of [['phone-412', 412], ['pc-1280', 1280]]) {
     await goReading(page, width).catch(() => {});
     await expect(page.locator('#readingView')).toBeVisible();
     await expect(list(page).locator('.rd-switch [data-filter-value="unread"]')).toHaveText('안 읽음');
+
+    // [밑줄 노트로 이어 쓰기]: 밑줄 문장 + 출처(제목·사이트·주소)로 노트 하나. 만든 노트가 열리고 뒤로 한 번 = 누르던 글(요청 4325).
+    await list(page).locator(`.rd-row[data-rd-open="${A}"]`).click();
+    await expect(detail(page).locator('[data-rd-prose] mark.hl-mark')).toHaveText(QUOTE);
+    await headAct(page, 'note');
+    await expect.poll(() => s.notes.length).toBe(1);
+    expect(s.notes[0].raw_text).toContain(QUOTE);
+    expect(s.notes[0].raw_text).toContain('https://example.com/a');
+    expect(s.notes[0].raw_text).toContain('example.com');
+    await expect(page.locator('#basketView [data-basket-read-text]')).toContainText(QUOTE);
+    await page.goBack();
+    await expect(detail(page)).toBeVisible();
     expect(errors).toEqual([]);
   });
 }

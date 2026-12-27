@@ -40,10 +40,13 @@ const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8'
 // READ-추천 ③: rec_size(20261201170100)는 화면 허용 목록에도 더했다(읽기 › 추천 하루 개수, 적용 전에는 개수 기억만 이번 접속).
 const DB_ONLY = ['brief_lens'];
 test('허용 칸이 DB 검사(마지막 migration, THEME-흙빛·탭색 판 = NOTE-펼침기억 note_open 판, VIEW-탭거르기통일 pick_tone, UI-폴더줄크기 row_size·NOTE-목록표머리 note_list_sort 판 위에 NOTE-목록표머리 note_cols·READ-두칸보기 reading·FILES-상세칸정리 files_prev_shut·BRIEF-두칸폴더 brief_sort·NOTE-보드배경색 note_board_bg·SHARE-노트로 share_folder)와 같다', () => {
-  const sql = read('supabase/migrations/20261221170000_profile_view_prefs_forget_seen.sql'); // 잊지 말기 본 기록: 마지막 판(split_life 판 위, forget_seen 더함). 앞 판의 칸 규칙은 그대로 담고 있다
+  const sql = read('supabase/migrations/20261226140000_profile_view_prefs_day_plan.sql'); // DAY-열고닫기: 마지막 판(forget_seen 판 위, day_plan 더함). 앞 판의 칸 규칙은 그대로 담고 있다
   const listed = [...sql.match(/strict \$\.keyvalue\(\) \? \(!\(([^)]*)\)\)/)[1].matchAll(/@\.key == "([a-z_]+)"/g)].map(m => m[1]);
   assert.deepEqual([...KEYS, ...DB_ONLY].sort(), listed.sort());
-  assert.equal(KEYS.length, 79);
+  assert.equal(KEYS.length, 80);
+  // DAY-열고닫기: day_plan 모양은 tests/day-plan-model.test.mjs가 DB 시험과 같은 표로 본다.
+  assert.equal(validValue('day_plan', {open: {day: '2026-12-24', picks: ['ab12cd34']}}), true);
+  assert.equal(validValue('day_plan', {open: {day: '2026-12-24', picks: ['가상 제목']}}), false);
   // 잊지 말기 숫자 '새 것만': forget_seen = {at: ISO 시각, keys?: '<해시 8자>:<날짜>' 1~20개} — DB 검사와 같은 규칙.
   assert.match(sql, /jsonb_array_length\(view_prefs -> 'forget_seen' -> 'keys'\) > 20/);
   const SK = i => `ab12cd${String(i).padStart(2, '0')}:2026-12-21`;

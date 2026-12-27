@@ -9,7 +9,7 @@ const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
 const T0 = Date.parse('2026-10-06T01:00:00Z');
 
 function lockServer({ pin = null, features = [], relock = '5m' } = {}) {
-  const s = { pin, features, relock, fail: 0, blocked: null, calls: [], diaryReads: 0 };
+  const s = { pin, features, relock, fail: 0, blocked: null, calls: [], diaryReads: 0, screenReads: 0 };
   const read = () => ({ has_pin: !!s.pin, features: s.features, relock: s.relock, left: s.blocked ? 0 : 5 - s.fail, blocked_until: s.blocked });
   const tryPin = p => {
     if (s.blocked) return { ok: false, left: 0, blocked_until: s.blocked };
@@ -40,7 +40,13 @@ function lockServer({ pin = null, features = [], relock = '5m' } = {}) {
       return route.fulfill({ status: 404, body: '' });
     });
     // 하루 기록 자료 읽기(app_notes kind=diary)를 센다 — 잠긴 동안 0이어야 한다.
-    page.on('request', req => { const u = req.url(); if (u.startsWith(SB + '/rest/v1/app_notes') && /kind=eq\.diary/.test(u)) s.diaryReads++; });
+    // 홈도 같은 표를 읽는다: '오늘 한 일' 주간 7줄(journal-data.js readWorkWeek)·'오늘 사진' 칸(diary-data.js DIARY_PHOTO_FIELDS). screenReads는 이 둘을 뺀 하루 기록 화면의 읽기만 센다.
+    page.on('request', req => {
+      const u = new URL(req.url()), q = u.searchParams;
+      if (u.origin !== SB || u.pathname !== '/rest/v1/app_notes' || q.get('kind') !== 'eq.diary') return;
+      const homeWeek = q.getAll('journal_day').length === 2 && q.get('limit') === '7', homePhotos = (q.get('select') || '').includes('body_photos:');
+      s.diaryReads++; if (!homeWeek && !homePhotos) s.screenReads++;
+    });
   };
   return s;
 }
@@ -84,7 +90,7 @@ test('켜기 → PIN 정하기 → 하루 기록 잠김(자료 안 읽음) → �
   // 아래 '잠긴 동안 읽지 않음' 수에 섞이지 않게(TODAYPHOTO: 사진 모듈이 하나 늘어 첫 홈 읽기가 조금 늦어짐).
   await expect(page.locator('#journalRoot [data-journal-photos-count]')).not.toHaveText('');
   await page.clock.setFixedTime(new Date(T0 + 6 * 60 * 1000));
-  const readsBefore = server.diaryReads;
+  const readsBefore = server.screenReads;
   await go(page, 'diary');
   await expect(pad(page)).toBeVisible();
   await expect(pad(page).locator('.lk-title')).toHaveText('하루 기록 잠김');
@@ -94,7 +100,9 @@ test('켜기 → PIN 정하기 → 하루 기록 잠김(자료 안 읽음) → �
   await keys(page, '0000');
   await expect(page.locator('#lockView [data-lk-msg]')).toHaveText('PIN이 맞지 않아요 · 4번 남았어요');
   await expect(page.locator('#lockView [data-lk-dots]')).toHaveClass(/lk-shake/);
-  expect(server.diaryReads).toBe(readsBefore);
+  // 늦게 나간 홈의 주간 읽기는 하루 기록 화면이 읽은 것이 아니다(전에는 이것이 섞여 3 ≠ 2가 됐다).
+  await page.evaluate(async () => { const m = await import('/app/journal-data.js'); await m.readWorkWeek(m.viewWeekStart('2026-10-06')); });
+  expect(server.screenReads).toBe(readsBefore);
   await keys(page, '1234');
   await expect(page.locator('#diaryView')).toBeVisible();
   expect(await current(page)).toBe('diary');
@@ -155,8 +163,13 @@ test('끄기는 PIN 확인 뒤 · 계정 메뉴 [잠금] · 홈 오늘 사진은
   await expect(page.locator('dialog.lk-here')).toHaveCount(0);
   await expect(page.locator('#homeView [data-journal-photos-locked]')).toBeVisible();
   expect(server.diaryReads).toBe(0);
+  // 요청 4315: 계정 메뉴에는 [잠금]이 없다. 내 프로필 화면 '앱' 묶음의 [잠금] 줄로 들어간다.
   await page.locator('[data-account-open]:visible').first().click();
-  await page.locator('.account-panel:visible [data-lock-open]').click();
+  await expect(page.locator('.account-panel:visible .account-action', { hasText: /^잠금$/ })).toHaveCount(0);
+  await expect(page.locator('[data-lock-open]')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await go(page, 'profile');
+  await page.locator('#profileView [data-ps-goto="lock"]').click();
   await expect(page.locator('#lockView .lk-list')).toBeVisible();
   await expect(page.locator('#lockView [data-lk-feature="photos"]')).toBeChecked();
   await page.locator('#lockView [data-lk-feature="diary"]').click();
@@ -177,3 +190,22 @@ test('끄기는 PIN 확인 뒤 · 계정 메뉴 [잠금] · 홈 오늘 사진은
   await go(page, 'diary');
   await expect(page.locator('#diaryView')).toBeVisible();
 });
+
+// 요청 4315: 내 프로필 '앱' 묶음 맨 끝 [잠금 ›] 줄 → 잠금 화면, 뒤로가기 = 내 프로필(그 앞 화면이 아니라).
+for (const width of [1280, 412, 360, 344]) {
+  test(`내 프로필 [잠금] 줄로 들어간 잠금 화면에서 뒤로가기 하면 내 프로필 (${width}px)`, async ({ page }) => {
+    const server = lockServer();
+    await page.setViewportSize({ width, height: 860 });
+    await openHome(page, { beforeLoad: () => server.install(page) });
+    await go(page, 'profile');
+    const app = page.locator('#psRoot .sl-group').filter({ has: page.locator('[data-ps-open="home"]') });
+    await expect(app.locator('.sl-row').last()).toHaveText(/^잠금\s*›?$/);
+    await app.locator('[data-ps-goto="lock"]').click();
+    await expect(page.locator('#lockView .lk-list')).toBeVisible();
+    await page.goBack();
+    await expect(page.locator('#psRoot [data-ps-goto="lock"]')).toBeVisible();
+    await expect(page.locator('#lockView')).toBeHidden();
+    expect(await current(page)).toBe('profile');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+}

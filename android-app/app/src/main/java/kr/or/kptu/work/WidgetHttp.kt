@@ -27,6 +27,8 @@ data class WidgetRequest(
      * 다시 보낼지는 부른 곳이 정한다(BackUploadRules). 위젯 [사진] 등 기존 요청은 지금처럼 false.
      */
     val once: Boolean = false,
+    /** 요청 4992: 서버가 바깥 글을 읽는 동안 기다리는 요청(읽기 시간 한도를 올리기와 같게). */
+    val slow: Boolean = false,
 )
 
 /** multipart 칸 하나: 글 칸(value) 또는 파일 칸(file·fileName·type). */
@@ -103,10 +105,12 @@ class OkHttpWidgetHttp(
             "POST" -> builder.post(tracked ?: (request.body ?: "").toRequestBody(JSON))
             // PHO5 ⑤: 닮은 사진 줄 다시 적기·옛 판 숫자 묶음 지우기만(본문 없음, 주소는 WidgetRules.allowed가 고정).
             "DELETE" -> if (request.body == null && parts == null) builder.delete() else throw IOException("method")
+            // PHOTO-사람 ③ 묶기 뒷정리: 얼굴 줄의 상태·연결 칸 고치기만(JSON 본문, 주소·본문 모양은 WidgetRules.allowedParts가 고정).
+            "PATCH" -> if (parts == null) builder.patch((request.body ?: throw IOException("method")).toRequestBody(JSON)) else throw IOException("method")
             else -> throw IOException("method")
         }
         // 사진 올리기는 몇 MB라 시간 한도를 넉넉히(읽기·로그인 요청은 그대로 짧게).
-        val c = if (parts != null) upload else client
+        val c = if (parts != null || request.slow) upload else client
         try {
             c.newCall(builder.build()).execute().use { res ->
                 val text = res.body?.string() ?: ""
@@ -135,6 +139,8 @@ class OkHttpWidgetHttp(
     /** 한 조각 받기: 200·206의 바이트만, max를 넘으면 IOException. */
     private fun take(request: Request, max: Long): WidgetBytes {
         downClient.newCall(request).execute().use { res ->
+            // 403은 까닭 글(작은 JSON)을 앞 2000바이트까지만 함께 준다 — 부른 쪽이 '계정 전체의 거절'인지 읽어 남은 파일을 묻지 않게(받은 글은 기록하지 않는다).
+            if (res.code == 403) return WidgetBytes(403, try { res.peekBody(2000L).bytes() } catch (_: IOException) { ByteArray(0) }, null)
             if (res.code != 200 && res.code != 206) return WidgetBytes(res.code, ByteArray(0), null)
             val body = res.body ?: return WidgetBytes(res.code, ByteArray(0), null)
             val len = body.contentLength()

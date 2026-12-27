@@ -427,7 +427,7 @@ for(const width of [412,1280])test(`보고 자료 ⋯ [빼기]: 한 번 묻고 �
   await expect(page.locator('#mrdMaterials .file-line-x')).toHaveCount(0);
   await mrdMore(page);
   const panel=page.locator('#mrdMaterials [data-mrd-doc-row="doc-0"] .file-line-more-panel');
-  await expect(panel.getByRole('button')).toHaveText(['빼기','삭제']); // 이 가짜 자료는 Drive 파일 번호가 없어 열기·내려받기 없음(있으면 그 앞에, meeting-columns.spec)
+  await expect(panel.getByRole('button')).toHaveText(['빼기','삭제']); // 이 가짜 자료는 Drive 파일 번호가 없어 열기·다운로드 없음(있으면 그 앞에, meeting-columns.spec)
   expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
   if(process.env.CAPTURE_DIR)await page.screenshot({path:`${process.env.CAPTURE_DIR}/report-file-menu-${width}.png`});
   // 아니오: 아무 요청 없음

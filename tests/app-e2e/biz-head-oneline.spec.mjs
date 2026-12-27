@@ -17,8 +17,11 @@ const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
 const ID = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const LONG_AREA = '합성 사업영역 이름이 아주 길어서 한 줄에 다 들어가지 않는 경우';
 
+// 화면 시계를 이때(2026-10-06 화 10:00 KST)로 굳히고 '오늘'도 여기서 센다 — 실제 날짜를 쓰면 시험 도중 자정(KST·UTC)을 넘길 때 자료의 오늘과 화면의 오늘이 갈린다.
+const PAGE_NOW = '2026-10-06T01:00:00Z';
+test.beforeEach(async ({page}) => { await page.clock.setFixedTime(new Date(PAGE_NOW)); });
 function seoulDay(offsetDays = 0) {
-  const d = new Date(Date.now() + offsetDays * 864e5);
+  const d = new Date(Date.parse(PAGE_NOW) + offsetDays * 864e5);
   return d.toISOString();
 }
 function makeState() {

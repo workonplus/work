@@ -370,6 +370,9 @@ test('식물 합치기: ⋯ [다른 식물 합치기] → 고르면 기록·사�
   await expect(cards(page)).toHaveCount(2);
   await page.getByRole('button', { name: '되돌리기' }).last().click();
   await expect(cards(page)).toHaveCount(3); await expect.poll(() => live(U(201)).length).toBe(2); await expect.poll(() => live(U(202)).length).toBe(0);
+  // 되돌려도 이 식물에 모아 둔 사진 연결·채운 칸은 남는다 → 그 사실을 한 줄로 알린다(요청 4989번 ②). 끝난 합치기의 이어 하기 표시는 남지 않는다.
+  await expect(page.locator('body')).toContainText('가상 고무나무에 모아 둔 것(사진 연결'); await expect(page.locator('body')).toContainText('그대로 있어요');
+  expect(noteRow(U(202)).metadata?.plant_join).toBeUndefined();
   expect(errors).toEqual([]);
 });
 

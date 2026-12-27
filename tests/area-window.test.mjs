@@ -64,7 +64,6 @@ test('① 다른 곳의 사업영역 연결은 모두 KPTUAreaWindow.open 하나
   const opens={
     'team.js':/\[data-report-areas\]'\)\)return void window\.KPTUAreaWindow\?\.open\?\.\(/,
     'basket.js':/if \(project\) await window\.KPTUAreaWindow\.open\(\{ id: link\.project_id \}\)/,
-    'todo-radar.js':/KPTUAreaWindow\.open\(\{id: c\.project_id\}\)/,
     'global-search.js':/target\.view === 'projects'\) await window\.KPTUAreaWindow\?\.open\?\.\(\{id: target\.id\}\)/,
     'journal.js':/window\.KPTUAreaWindow\.open\(\{ id: target\.project, trigger \}\)/
   };

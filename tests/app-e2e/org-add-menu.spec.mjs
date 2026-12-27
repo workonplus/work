@@ -45,7 +45,7 @@ for(const width of [412,760,1280])test(`새 담당자: ⋯ '새 담당조직'으
   await expect(page.locator('#soEditHeading')).toHaveText('이름 바꾸기');await expect(page.locator('#soEditName')).toHaveValue('가상병원지부');
   await page.locator('#soEditName').fill('가상의료지부');await page.locator('#soSaveOrg').click();await expect(modal).toBeHidden();
   const patch=(await page.evaluate(()=>window.__patches)).at(-1);
-  expect(Object.keys(patch.body).sort()).toEqual(['name','organization_type','updated_at']);expect(patch.body.name).toBe('가상의료지부');
+  expect(Object.keys(patch.body).sort()).toEqual(['name','updated_at']);expect(patch.body.name).toBe('가상의료지부');
   await expect(rowOf(page,'가상의료지부')).toHaveCount(1);
   // [보관](옛 '담당 조직에서 제외') → 맨 아래 접힌 '보관한 조직' 묶음에 흐리게, 값은 org_order.hidden(그대로)
   menu=await openRowMenu(page,'가상의료지부');await menu.getByRole('button',{name:'보관'}).click();

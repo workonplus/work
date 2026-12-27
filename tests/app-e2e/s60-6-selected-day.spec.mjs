@@ -10,6 +10,9 @@ import { installViewPrefsServer } from './helpers/view-prefs-server.mjs';
 // 사진: SHOT_DIR=<폴더>를 주면 PC 1280·폰 412 사진을 거기에도 남긴다(PR 첨부용).
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
 const SHOT_DIR = process.env.SHOT_DIR || '';
+// 화면 시계를 이때(2026-10-06 화 10:00 KST)로 굳히고 '오늘'도 여기서 센다 — 실제 날짜를 쓰면 시험 도중 자정(KST·UTC)을 넘길 때 자료의 오늘과 화면의 오늘이 갈린다.
+const PAGE_NOW = '2026-10-06T01:00:00Z';
+test.beforeEach(async ({page}) => { await page.clock.setFixedTime(new Date(PAGE_NOW)); });
 const WIDTHS = [1280, 412];
 const shot = async (page, name, clip) => {
   const opts = clip ? {clip} : {};
@@ -56,11 +59,11 @@ for (const width of WIDTHS) {
 // 사업 보고 달력: 이번 달 5일·12일에 보고 하나씩(점·제목 표시 유지 확인).
 function reportState() {
   const seoulKey = d => new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Seoul'}).format(d);
-  const [y, mo] = seoulKey(new Date()).split('-').map(Number);
+  const [y, mo] = seoulKey(new Date(PAGE_NOW)).split('-').map(Number);
   const key = day => `${y}-${String(mo).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
   const ID = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
   const meeting = (n, title, day) => ({id: ID(n), workspace_id: 'workspace-1', title, series_name: title, round_no: null, meeting_at: new Date(`${key(day)}T10:00:00+09:00`).toISOString(), activity_kind: 'meeting', created_by: 'user-1', notes: '', decisions: '', transcript_text: '원문'});
-  return {key, todayKey: seoulKey(new Date()), meetings: [meeting(901, '예시 보고', 5), meeting(902, '예시 회의', 12)],
+  return {key, todayKey: seoulKey(new Date(PAGE_NOW)), meetings: [meeting(901, '예시 보고', 5), meeting(902, '예시 회의', 12)],
     user: {id: 'user-1', email: 'owner@example.org', user_metadata: {display_name: '관리자'}}, workspace: {id: 'workspace-1', slug: 'team', name: '웹2'}};
 }
 async function mockReports(page, state) {

@@ -3,6 +3,9 @@ package kr.or.kptu.work
 import java.io.File
 import java.io.IOException
 import java.net.URLEncoder
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.Base64
 
 /** 위젯 세션의 새로고침 토큰을 두는 곳. 기기에서는 KeystoreVault(Android Keystore 암호화), 시험에서는 메모리. */
 interface WidgetVault {
@@ -28,6 +31,8 @@ object WidgetRules {
 
     const val HANDOFF = "$SUPABASE/functions/v1/auth-handoff"
     const val TOKEN = "$SUPABASE/auth/v1/token?grant_type=refresh_token"
+    /** 구글 창에서 돌아온 코드를 앱이 만든 확인 값과 함께 내는 곳(웹 로그인 runtime-client.js와 같은 주소). */
+    const val TOKEN_CODE = "$SUPABASE/auth/v1/token?grant_type=pkce"
     const val LOGOUT = "$SUPABASE/auth/v1/logout?scope=local"
     const val CALENDAR_PREFIX = "$SUPABASE/functions/v1/google-calendar?action=events&timeMin="
     const val TASKS = "$SUPABASE/functions/v1/google-tasks?action=overview"
@@ -74,8 +79,14 @@ object WidgetRules {
     fun allowedParts(method: String, url: String, body: String?, parts: List<WidgetPart>?): Boolean {
         // S73-132: 사진 찾는 말 넣기는 정해진 줄 모양(폰 사진 자동 말)만(PhotoWordsRules.allowedBody).
         if (url == PhotoWordsRules.URL) return parts == null && method == "POST" && PhotoWordsRules.allowedBody(body)
+        // 요청 4992: 저장한 글 한 줄 넣기는 정해진 네 칸만(ShareSaveRules.allowedBody).
+        if (url == ShareSaveRules.URL) return parts == null && method == "POST" && ShareSaveRules.allowedBody(body)
+        // 그 줄을 읽을 거리 기사에 잇기(주소·줄 id·제목만).
+        if (url == ShareSaveRules.LINK) return parts == null && method == "POST" && ShareSaveRules.allowedLink(body)
         // PHO5 ⑤: 사진 생김새 숫자 묶음·닮은 사진은 정해진 줄 모양·주소만(PhotoLooksRules.allowedBody).
         PhotoLooksRules.allowedBody(method, url, body)?.let { return parts == null && it }
+        // PHOTO-사람 ③: 얼굴 줄·묶음 줄 넣기와 비교할 얼굴 읽기는 정해진 주소·줄 모양만(PhotoPeopleRules.allowedBody).
+        PhotoPeopleRules.allowedBody(method, url, body)?.let { return parts == null && it }
         // APP-뒤에서올리기 ②(요청 #4226 ②): 이 폰 → 클라우드 올리기 네 모양(BackPutRules.allowedBody)도 같은 주소에.
         if (url == CLOUD_FILES) return parts == null && method == "POST" && (BackDownRules.allowedBody(body) || BackPutRules.allowedBody(body))
         if (parts == null) return url != BASKET_FILES && url != LIBRARY_FILES
@@ -99,11 +110,27 @@ object WidgetRules {
         url.startsWith(WORKSPACE_PREFIX) && url.endsWith(WORKSPACE_SUFFIX) &&
             isUserId(url.substring(WORKSPACE_PREFIX.length, url.length - WORKSPACE_SUFFIX.length))
 
-    /** 단계 ①과 같은 로그인 주소(돌아올 주소가 같아 Supabase 허용 주소를 늘리지 않는다). */
-    val LOGIN_URL: String =
+    /**
+     * 구글 로그인 창 주소. 앱 안 웹 로그인(auth-service.js googleStart)과 같은 모양이다: 돌아올 화면이 같고(Supabase 허용 주소를 늘리지 않음),
+     * 주소에는 번호(lr)와 확인 값의 지문만 싣는다. 확인 값 자체는 싣지 않는다.
+     */
+    fun loginUrl(proof: LoginProof): String =
         "$SUPABASE/auth/v1/authorize?provider=google&redirect_to=" +
-            URLEncoder.encode(ShellRules.HOME + "native-callback.html?native=" + BuildConfig.LOGIN_RETURN, "UTF-8")
+            URLEncoder.encode(ShellRules.HOME + "native-callback.html?native=" + BuildConfig.LOGIN_RETURN + "&lr=" + proof.id, "UTF-8") +
+            "&code_challenge=" + proof.challenge + "&code_challenge_method=s256"
 
+    /** 위젯 로그인이 연 구글 창에서 돌아온 번호인가. 웹 로그인의 번호와 섞이지 않게 앞말을 붙인다. */
+    fun isLoginId(value: String?): Boolean = value != null && LOGIN_ID.matches(value)
+
+    /** 구글 창에서 돌아온 로그인 코드 모양(native-auth-bridge.js·runtime-client.js와 같음). */
+    fun isLoginCode(value: String?): Boolean = value != null && LOGIN_CODE.matches(value)
+
+    fun isVerifier(value: String?): Boolean = value != null && VERIFIER.matches(value)
+
+    const val LOGIN_ID_PREFIX = "widget-"
+    private val LOGIN_ID = Regex("^widget-[A-Za-z0-9_-]{22}$")
+    private val LOGIN_CODE = Regex("^[A-Za-z0-9-]{16,128}$")
+    private val VERIFIER = Regex("^[A-Za-z0-9_-]{43}$")
     private val HANDOFF_VALUE = Regex("^[A-Za-z0-9_-]{16,32768}$")
     private val UUID = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", RegexOption.IGNORE_CASE)
     private val ISO = Regex("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$")
@@ -118,10 +145,10 @@ object WidgetRules {
     }
 
     /** 위젯이 보내도 되는 요청인지. 이 밖의 주소·방식은 보내지 않는다. */
-    fun allowed(method: String, url: String): Boolean = PhotoLooksRules.allowed(method, url) || when (method) {
-        "POST" -> url == HANDOFF || url == TOKEN || url == LOGOUT || url == NOTES || url == TASK_CREATE || url == BASKET_FILES || url == LIBRARY_FILES ||
-            url == PhotoWordsRules.URL || url == CLOUD_FILES
-        "GET" -> url == TASKS || url == FEATURES || isCalendarUrl(url) || isWorkspaceUrl(url) || PhotoWordsRules.isMineUrl(url)
+    fun allowed(method: String, url: String): Boolean = PhotoLooksRules.allowed(method, url) || PhotoPeopleRules.allowed(method, url) || when (method) {
+        "POST" -> url == HANDOFF || url == TOKEN || url == TOKEN_CODE || url == LOGOUT || url == NOTES || url == TASK_CREATE || url == BASKET_FILES || url == LIBRARY_FILES ||
+            url == PhotoWordsRules.URL || url == CLOUD_FILES || url == ShareSaveRules.URL || url == ShareSaveRules.LINK
+        "GET" -> url == TASKS || url == FEATURES || isCalendarUrl(url) || isWorkspaceUrl(url) || PhotoWordsRules.isMineUrl(url) || ShareSaveRules.isFindUrl(url)
         else -> false
     }
 
@@ -160,14 +187,22 @@ object WidgetLoginFlow {
 }
 
 /**
+ * 앱이 만든 확인 값에서 밖으로 나가도 되는 것: 번호(구글 창에서 돌아온 것을 알아봄)와 지문(SHA-256 base64url 43자).
+ * 확인 값 자체는 WidgetSession 메모리에만 있고 봉인·코드를 열 때 한 번 낸다.
+ */
+class LoginProof(val id: String, val challenge: String)
+
+/**
  * 위젯 전용 로그인 세션(같은 사용자의 두 번째 세션, 설계 2·3·5절).
- * - 새로고침 토큰: vault(암호화)에만. 접근 토큰: 메모리에만. 로그인 표시: 메모리에만, 10분·한 번.
+ * - 새로고침 토큰: vault(암호화)에만. 접근 토큰: 메모리에만. 로그인 표시·확인 값: 메모리에만, 10분·한 번.
  * - 토큰 갱신은 잠금 하나로 묶고, 새 토큰을 먼저 저장한 뒤 쓴다.
  * - 토큰·응답 본문은 어디에도 출력하지 않는다.
  */
 class WidgetSession(
     private val http: WidgetHttp,
     private val vault: WidgetVault,
+    /** 웹 화면의 로그인과 같은 사람인지 지키는 문(요청 4992). 다른 사람이면 이 세션은 없는 것과 같다. */
+    val gate: AccountGate = AccountGate(),
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     sealed class Outcome<out T> {
@@ -185,11 +220,30 @@ class WidgetSession(
     private var access: String? = null
     private var accessUntil = 0L
     private var loginSince = 0L
+    private var loginId = ""
+    private var loginVerifier: String? = null
+    /** 앱이 꺼졌다 다시 떠서 시각만 이은 로그인(확인 값은 사라짐). */
+    private var loginResumed = false
 
     // ── 로그인 표시(설계 3절 1·3) ──
 
     fun beginLogin() {
-        synchronized(lock) { loginSince = now() }
+        synchronized(lock) {
+            dropProof()
+            loginSince = now()
+        }
+    }
+
+    /**
+     * 봉인을 부탁하거나 구글 창을 열기 직전에 새 확인 값을 만든다. 표시가 살아 있을 때만(아니면 null). 앞의 확인 값은 버려져 그것으로 시작한 로그인은 열리지 않는다.
+     */
+    fun newProof(): LoginProof? = synchronized(lock) {
+        if (!fresh(loginSince)) return null
+        val verifier = randomText(32)
+        loginResumed = false
+        loginVerifier = verifier
+        loginId = WidgetRules.LOGIN_ID_PREFIX + randomText(16)
+        LoginProof(loginId, fingerprint(verifier))
     }
 
     fun loginPending(): Boolean = synchronized(lock) { fresh(loginSince) }
@@ -197,16 +251,33 @@ class WidgetSession(
     /** 표시를 세운 시각(없으면 0). 화면 상태 저장(savedInstanceState)에 시각만 넣는다(비밀 아님, 폰 저장소에 쓰지 않음). */
     fun loginStartedAt(): Long = synchronized(lock) { if (fresh(loginSince)) loginSince else 0L }
 
-    /** 화면이 다시 만들어질 때 저장해 둔 시각을 잇는다. 10분이 지났거나 미래 시각이면 무시한다. */
+    /** 화면이 다시 만들어질 때 저장해 둔 시각을 잇는다. 10분이 지났거나 미래 시각이면 무시한다. 확인 값은 저장하지 않으므로 잇지 않는다. */
     fun resumeLogin(since: Long) {
-        synchronized(lock) { if (loginSince <= 0L && fresh(since)) loginSince = since }
+        synchronized(lock) {
+            if (loginSince <= 0L && fresh(since)) {
+                loginSince = since
+                loginResumed = true
+            }
+        }
     }
 
-    /** 표시가 살아 있으면 true를 돌려주고 지운다(한 번만). */
-    fun takeLogin(): Boolean = synchronized(lock) {
-        val ok = fresh(loginSince)
+    /** 표시와 확인 값을 지우고, 표시가 살아 있었으면 확인 값을 돌려준다(한 번만). 확인 값이 없으면 null — 그 로그인은 받지 않는다. */
+    fun takeLogin(): String? = synchronized(lock) {
+        val verifier = if (fresh(loginSince)) loginVerifier else null
         loginSince = 0L
-        ok
+        dropProof()
+        verifier
+    }
+
+    /** 구글 창에서 돌아온 번호가 지금 기다리는 로그인의 것인가. 앱이 다시 떠서 확인 값이 없는 때도 참이다(그 로그인을 끝내고 알리려고). */
+    fun expectsLogin(id: String?): Boolean = synchronized(lock) {
+        WidgetRules.isLoginId(id) && fresh(loginSince) && (loginResumed || id == loginId)
+    }
+
+    private fun dropProof() {
+        loginId = ""
+        loginVerifier = null
+        loginResumed = false
     }
 
     private fun fresh(since: Long): Boolean {
@@ -215,18 +286,55 @@ class WidgetSession(
         return age in 0..LOGIN_WINDOW_MS
     }
 
-    fun signedIn(): Boolean = vault.exists()
+    /** 앱 쪽 로그인이 있고 써도 되는가(웹이 다른 사람이거나 로그아웃했으면 없는 것과 같다). */
+    fun signedIn(): Boolean {
+        if (!vault.exists()) return false
+        return when (gate.state.web) {
+            AccountGate.Web.CUT -> false
+            AccountGate.Web.USER -> userId()?.let { !gate.blocks(it) } == true
+            else -> true
+        }
+    }
+
+    @Volatile
+    private var who: String? = null
+
+    /** 이 세션의 사람(없으면 null). 열쇠는 처음 한 번만 푼다. */
+    fun userId(): String? = if (!vault.exists()) null else who ?: stored()?.first?.also { who = it }
+
+    /** 웹 화면에 로그인한 사람과 같은 것이 분명한 앱 쪽 로그인인가(모르면 아니다 — 공유 저장은 앱 화면으로). */
+    fun sameAccount(): Boolean = signedIn() && userId()?.let { gate.same(it) } == true
+
+    private val owner = ThreadLocal<String?>()
+
+    /** 이 사람의 일만 한다: 그사이 앱 쪽 로그인이 다른 사람이면 안에서 보내는 것은 모두 '로그인 없음'으로 끝난다(열쇠는 지우지 않음). null이면 가리지 않는다. */
+    fun <T> only(user: String?, block: () -> T): T {
+        val before = owner.get()
+        owner.set(user)
+        try {
+            return block()
+        } finally {
+            owner.set(before)
+        }
+    }
+
+    private fun barred(): Boolean {
+        val mine = userId() ?: return false
+        return gate.blocks(mine) || owner.get()?.equals(mine, ignoreCase = true) == false
+    }
 
     // ── handoff 받기(설계 3절 3·4) ──
 
-    fun consume(handoff: String): Outcome<Unit> = synchronized(lock) {
-        if (!WidgetRules.isHandoff(handoff)) return Outcome.Failed("invalid_handoff")
+    /** quiet: 앱이 저절로 만든 로그인(요청 4992) — 웹에 로그인한 사람과 같을 때만 받는다. */
+    fun consume(handoff: String, verifier: String, quiet: Boolean = false): Outcome<Unit> = synchronized(lock) {
+        if (!WidgetRules.isHandoff(handoff) || !WidgetRules.isVerifier(verifier)) return Outcome.Failed("invalid_handoff")
+        val web = gate.state
         val res = try {
             send(
                 WidgetRequest(
                     "POST", WidgetRules.HANDOFF,
                     mapOf("Content-Type" to "application/json", "Origin" to WidgetRules.ORIGIN),
-                    "{\"action\":\"consume\",\"token\":" + ShellRules.jsonString(handoff) + "}",
+                    "{\"action\":\"consume\",\"token\":" + ShellRules.jsonString(handoff) + ",\"verifier\":" + ShellRules.jsonString(verifier) + "}",
                 ),
             )
         } catch (_: IOException) {
@@ -234,10 +342,46 @@ class WidgetSession(
             return Outcome.Failed("network")
         }
         if (res.status != 200) return Outcome.Failed("handoff_" + res.status)
-        val session = MiniJson.obj(MiniJson.obj(MiniJson.parse(res.body))?.get("session")) ?: return Outcome.Failed("handoff_body")
-        return when (val s = readSession(session, null)) {
+        val session = MiniJson.obj(MiniJson.obj(MiniJson.parse(res.body))?.get("session"))
+        return accept(session, web, quiet)
+    }
+
+    /** 구글 창에서 돌아온 코드를 확인 값과 함께 한 번 낸다. 짝이 맞지 않으면 서버(Auth)가 거절한다. 봉인은 쓰지 않는다. */
+    fun exchange(code: String, verifier: String): Outcome<Unit> = synchronized(lock) {
+        if (!WidgetRules.isLoginCode(code) || !WidgetRules.isVerifier(verifier)) return Outcome.Failed("invalid_code")
+        val web = gate.state
+        val res = try {
+            send(
+                WidgetRequest(
+                    "POST", WidgetRules.TOKEN_CODE,
+                    mapOf("apikey" to WidgetRules.PUBLIC_KEY, "Content-Type" to "application/json"),
+                    "{\"auth_code\":" + ShellRules.jsonString(code) + ",\"code_verifier\":" + ShellRules.jsonString(verifier) + "}",
+                ),
+            )
+        } catch (_: IOException) {
+            // 코드는 이미 쓰였을 수 있다. 다시 시도하지 않는다.
+            return Outcome.Failed("network")
+        }
+        if (res.status != 200) return Outcome.Failed("code_" + res.status)
+        return accept(MiniJson.obj(MiniJson.parse(res.body)), web, quiet = false)
+    }
+
+    /** 서버가 준 새 세션을 받는다(두 길 공통). web: 요청을 보내기 전의 웹 로그인. */
+    private fun accept(session: Map<String, Any?>?, web: AccountGate.State, quiet: Boolean): Outcome<Unit> {
+        return when (val s = session?.let { readSession(it, null) }) {
             null -> Outcome.Failed("handoff_body")
-            else -> if (keep(s)) Outcome.Ok(Unit) else Outcome.Failed("save")
+            else -> {
+                // 받는 사이 웹 로그인이 바뀌었거나 웹과 다른 사람이면 쓰지 않고 그 세션을 끝낸다.
+                val after = gate.state
+                val other = after.web != web.web || after.user != web.user || (after.web == AccountGate.Web.USER && !gate.same(s.userId)) || (quiet && !gate.same(s.userId))
+                if (other) {
+                    endRemote(s.access)
+                    Outcome.Failed("account")
+                } else if (keep(s)) {
+                    gate.signedIn(quiet)
+                    Outcome.Ok(Unit)
+                } else Outcome.Failed("save")
+            }
         }
     }
 
@@ -261,6 +405,7 @@ class WidgetSession(
             forget()
             return false
         }
+        who = s.userId
         access = s.access
         accessUntil = now() + (s.expiresIn - 60) * 1000
         return true
@@ -279,6 +424,7 @@ class WidgetSession(
     }
 
     private fun forget() {
+        who = null
         workspace = null
         access = null
         accessUntil = 0L
@@ -291,6 +437,7 @@ class WidgetSession(
     fun accessToken(): Outcome<String> = synchronized(lock) { tokenLocked() }
 
     private fun tokenLocked(): Outcome<String> {
+        if (barred()) return Outcome.SignedOut
         val a = access
         if (a != null && now() < accessUntil) return Outcome.Ok(a)
         access = null
@@ -428,6 +575,79 @@ class WidgetSession(
         return Ws.Id(id)
     }
 
+    // ── 저장한 글에 넣기(요청 4992, ShareSave.kt) ──
+
+    /**
+     * 공유한 글 주소 하나를 내 저장한 글에 넣는다(웹 addItem과 같은 표, 소유자 RLS 그대로). 작업공간은 이 세션 사용자의 것만.
+     * 401이면 접근 토큰을 버리고 한 번만 다시. 같은 주소가 이미 있으면 서버의 고유 제약이 막아 두 줄이 되지 않는다.
+     */
+    fun saveReading(item: ShareSaveRules.Item): ShareSaveRules.Saved = synchronized(lock) {
+        saveReadingOnce(item) ?: run {
+            access = null
+            accessUntil = 0L
+            saveReadingOnce(item) ?: ShareSaveRules.Saved(ShareSaveRules.Got.SIGNED_OUT)
+        }
+    }
+
+    private fun saveReadingOnce(item: ShareSaveRules.Item): ShareSaveRules.Saved? {
+        val token = when (val t = tokenLocked()) {
+            is Outcome.Ok -> t.value
+            is Outcome.SignedOut -> return ShareSaveRules.Saved(ShareSaveRules.Got.SIGNED_OUT)
+            is Outcome.Failed -> return ShareSaveRules.Saved(if (t.reason == "network") ShareSaveRules.Got.OFFLINE else ShareSaveRules.Got.BUSY)
+        }
+        val user = stored()?.first ?: return ShareSaveRules.Saved(ShareSaveRules.Got.SIGNED_OUT)
+        val headers = mapOf("Authorization" to "Bearer $token", "apikey" to WidgetRules.PUBLIC_KEY)
+        return try {
+            val ws = when (val w = workspaceLocked(user, headers)) {
+                is Ws.Id -> w.id
+                Ws.Unauthorized -> return null
+                Ws.Missing -> return ShareSaveRules.Saved(ShareSaveRules.Got.BUSY)
+            }
+            val r = send(WidgetRequest("POST", ShareSaveRules.URL, json(headers, ShareSaveRules.PREFER), ShareSaveRules.body(ws, item)))
+            if (r.status == 401) return null
+            when (val got = ShareSaveRules.got(r.status, r.body)) {
+                ShareSaveRules.Got.SAVED -> ShareSaveRules.Saved(got, ShareSaveRules.rowId(r.body))
+                // 이미 있는 글: 저장은 끝난 것이라, 줄 id를 못 찾아도 결과는 그대로다(잇기만 건너뜀).
+                ShareSaveRules.Got.EXISTS -> ShareSaveRules.Saved(got, findReading(ws, item.url, headers))
+                else -> ShareSaveRules.Saved(got)
+            }
+        } catch (_: IOException) {
+            ShareSaveRules.Saved(ShareSaveRules.Got.OFFLINE)
+        }
+    }
+
+    private fun findReading(ws: String, url: String, headers: Map<String, String>): String = try {
+        val r = send(WidgetRequest("GET", ShareSaveRules.findUrl(ws, url), headers))
+        if (r.status == 200) ShareSaveRules.rowId(r.body) else ""
+    } catch (_: IOException) {
+        ""
+    }
+
+    /** 넣은 줄을 읽을 거리 기사에 잇는다(서버가 원문을 읽는 동안 기다리므로 잠금 밖에서). 401이면 토큰을 버리고 한 번만 다시. */
+    fun linkReading(item: ShareSaveRules.Item): ShareSaveRules.Got {
+        for (attempt in 0..1) {
+            val token = when (val t = accessToken()) {
+                is Outcome.Ok -> t.value
+                is Outcome.SignedOut -> return ShareSaveRules.Got.SIGNED_OUT
+                is Outcome.Failed -> return if (t.reason == "network") ShareSaveRules.Got.OFFLINE else ShareSaveRules.Got.BUSY
+            }
+            val headers = mapOf("Authorization" to "Bearer $token", "apikey" to WidgetRules.PUBLIC_KEY, "Content-Type" to "application/json")
+            val res = try {
+                send(WidgetRequest("POST", ShareSaveRules.LINK, headers, ShareSaveRules.linkBody(item), slow = true))
+            } catch (_: IOException) {
+                return ShareSaveRules.Got.OFFLINE
+            }
+            if (res.status != 401) return ShareSaveRules.linkGot(res.status)
+            synchronized(lock) {
+                if (access == token) {
+                    access = null
+                    accessUntil = 0L
+                }
+            }
+        }
+        return ShareSaveRules.Got.SIGNED_OUT
+    }
+
     // ── 사진 찾는 말(S73-132 PHOTO-찾는말 ④) ──
 
     /**
@@ -491,6 +711,8 @@ class WidgetSession(
                 if (r.status == 401) return null
                 // 400 = 서버가 이 줄들을 받지 않음(낱말 검사 등). 다시 보내도 같으니 다시 시도 대신 거절로 알린다(요청 #3653).
                 if (r.status == 400) return PhotoWordsRules.Sent.Rejected
+                // 403 = 서버가 이 계정의 사진 찾는 말 쓰기를 받지 않음(기능 줄임): 다시 보내도 같다 → 되풀이하지 않고 멈춘다.
+                if (r.status == 403) return PhotoWordsRules.Sent.Denied
                 if (r.status !in 200..299) return PhotoWordsRules.Sent.Failed("http_" + r.status)
             }
             return PhotoWordsRules.Sent.Ok
@@ -538,6 +760,7 @@ class WidgetSession(
             when (r.status) {
                 401 -> null
                 200 -> { out = r.body; PhotoWordsRules.Sent.Ok }
+                403 -> PhotoWordsRules.Sent.Denied
                 else -> PhotoWordsRules.Sent.Failed("http_" + r.status)
             }
         }
@@ -554,6 +777,7 @@ class WidgetSession(
     private fun photoStatus(status: Int): PhotoWordsRules.Sent? = when {
         status == 401 -> throw PhotoUnauthorized()
         status == 400 -> PhotoWordsRules.Sent.Rejected
+        status == 403 -> PhotoWordsRules.Sent.Denied
         status !in 200..299 -> PhotoWordsRules.Sent.Failed("http_" + status)
         else -> null
     }
@@ -591,6 +815,46 @@ class WidgetSession(
             null
         } catch (_: IOException) {
             PhotoWordsRules.Sent.Failed("network")
+        }
+    }
+
+    // ── PHOTO-사람 ③: 얼굴 줄 올리기·비교할 얼굴 읽기(PhotoPeopleRules, DB 20261212040000_photo_people) ──
+
+    /**
+     * 위젯 세션으로 사람 묶기 요청 하나. 주소·본문은 ask가 내 작업공간 번호로 만들고(PhotoPeopleRules), send가 허용 모양인지 다시 본다.
+     * 작업공간은 위젯 세션 사용자의 것만(소유자 RLS와 서버 허용 photo_people이 다시 확인). 401이면 접근 토큰을 버리고 한 번만 다시
+     * (넣기는 겹침 무시라 다시 해도 해가 없다). 답 글은 부른 쪽 메모리에만 있고 기록하지 않는다.
+     */
+    fun people(ask: PhotoPeopleRules.Ask): PhotoPeopleRules.Reply = synchronized(lock) {
+        peopleOnce(ask) ?: run {
+            access = null
+            accessUntil = 0L
+            peopleOnce(ask) ?: PhotoPeopleRules.Reply(PhotoPeopleRules.SIGNED_OUT, null)
+        }
+    }
+
+    private fun peopleOnce(ask: PhotoPeopleRules.Ask): PhotoPeopleRules.Reply? {
+        val token = when (val t = tokenLocked()) {
+            is Outcome.Ok -> t.value
+            is Outcome.SignedOut -> return PhotoPeopleRules.Reply(PhotoPeopleRules.SIGNED_OUT, null)
+            is Outcome.Failed -> return PhotoPeopleRules.Reply(PhotoPeopleRules.NETWORK, null)
+        }
+        val user = stored()?.first ?: return PhotoPeopleRules.Reply(PhotoPeopleRules.SIGNED_OUT, null)
+        val headers = HashMap(mapOf("Authorization" to "Bearer $token", "apikey" to WidgetRules.PUBLIC_KEY))
+        return try {
+            val ws = when (val w = workspaceLocked(user, headers)) {
+                is Ws.Id -> w.id
+                Ws.Unauthorized -> return null
+                Ws.Missing -> return PhotoPeopleRules.Reply(PhotoPeopleRules.NO_WORKSPACE, null)
+            }
+            val (url, body) = ask.build(ws)
+            if (body != null) headers["Content-Type"] = "application/json"
+            ask.prefer?.let { headers["Prefer"] = it }
+            val r = send(WidgetRequest(ask.method, url, headers, body))
+            if (r.status == 401) return null
+            PhotoPeopleRules.Reply(r.status, r.body).also { it.sent = url.length + (body?.length ?: 0) + r.body.length }
+        } catch (_: IOException) {
+            PhotoPeopleRules.Reply(PhotoPeopleRules.NETWORK, null)
         }
     }
 
@@ -717,7 +981,11 @@ class WidgetSession(
                 if (attempt == 0) continue
                 return BackDownRules.Piece.SignedOut
             }
-            if (res.status != 200 && res.status != 206) return BackDownRules.pieceFailed(res.status)
+            if (res.status != 200 && res.status != 206) {
+                // 403은 까닭을 읽어 '계정 전체의 거절'(feature_off 등)이면 남은 파일도 묻지 않게 알린다. 까닭 글은 기록하지 않는다.
+                val text = if (res.status == 403 && res.bytes.size <= 2000) res.bytes.toString(Charsets.UTF_8) else null
+                return BackDownRules.pieceFailed(res.status, BackUploadRules.accountRefused(res.status, text))
+            }
             return BackDownRules.Piece.Got(res.bytes, if (res.status == 206) BackDownRules.rangeTotal(res.contentRange) else null)
         }
         return BackDownRules.Piece.SignedOut
@@ -781,7 +1049,7 @@ class WidgetSession(
                 if (attempt == 0) continue
                 return Ask.No(BackDownRules.Piece.SignedOut)
             }
-            if (res.status != 200) return Ask.No(BackDownRules.pieceFailed(res.status))
+            if (res.status != 200) return Ask.No(BackDownRules.pieceFailed(res.status, BackUploadRules.accountRefused(res.status, res.body)))
             val body = try { MiniJson.parse(res.body) } catch (_: Exception) { null }
             val got = BackDownRules.direct(id, body, now()) ?: return Ask.No(BackDownRules.Piece.Failed(BackDownRules.REFUSED, false))
             return Ask.Ok(got)
@@ -870,30 +1138,67 @@ class WidgetSession(
 
     // ── 위젯 로그아웃(설계 5절 폐기 1) ──
 
-    /** 이 세션만 서버에서 끝내고(scope=local), 성공·실패와 관계없이 폰의 열쇠를 지운다. */
+    /** 사용자가 누른 위젯 로그아웃: 폰의 열쇠를 먼저 지우고 이 세션만 서버에서 끝낸다(scope=local). 저절로 다시 만들지 않는다. */
     fun logout() {
-        synchronized(lock) { logoutLocked() }
+        val last = synchronized(lock) {
+            userId()?.let(gate::turnOff)
+            loginSince = 0L
+            dropProof()
+            takeKeys()
+        }
+        endRemote(last)
     }
 
-    private fun logoutLocked() {
-        val token = when (val t = tokenLocked()) {
-            is Outcome.Ok -> t.value
-            else -> null
+    /**
+     * 웹이 로그아웃했거나 다른 사람으로 바뀌었으면 앱 쪽 로그인을 끊는다. 열쇠는 인터넷이 없어도 바로 지우고, 서버 쪽 끝내기는 그다음에 해 본다.
+     * 끊었으면 true. 같은 사람이면 아무것도 하지 않는다.
+     */
+    fun settle(): Boolean {
+        val last = synchronized(lock) {
+            val mine = userId()
+            if (vault.exists() && mine != null && !gate.blocks(mine)) return false
+            val had = vault.exists()
+            val keys = takeKeys()
+            gate.settled()
+            if (!had) return false
+            keys
         }
-        if (token != null) {
+        endRemote(last)
+        return true
+    }
+
+    /** 폰의 열쇠를 지우고, 서버 쪽을 끝낼 때 한 번 쓸 것(아직 살아 있는 접근 토큰, 없으면 새로고침 토큰)만 돌려준다. */
+    private fun takeKeys(): Pair<String?, String?> {
+        val a = access?.takeIf { now() < accessUntil }
+        val r = if (a == null) stored()?.second else null
+        forget()
+        return a to r
+    }
+
+    private fun endRemote(keys: Pair<String?, String?>) {
+        val token = keys.first ?: keys.second?.let { rt ->
             try {
-                send(
-                    WidgetRequest(
-                        "POST", WidgetRules.LOGOUT,
-                        mapOf("apikey" to WidgetRules.PUBLIC_KEY, "Authorization" to "Bearer $token", "Content-Type" to "application/json"),
-                        "{}",
-                    ),
-                )
+                val r = send(WidgetRequest("POST", WidgetRules.TOKEN, mapOf("apikey" to WidgetRules.PUBLIC_KEY, "Content-Type" to "application/json"),
+                    "{\"refresh_token\":" + ShellRules.jsonString(rt) + "}"))
+                if (r.status == 200) MiniJson.str(MiniJson.obj(MiniJson.parse(r.body))?.get("access_token")) else null
             } catch (_: IOException) {
+                null
             }
         }
-        loginSince = 0L
-        forget()
+        if (!token.isNullOrEmpty()) endRemote(token)
+    }
+
+    private fun endRemote(token: String) {
+        try {
+            send(
+                WidgetRequest(
+                    "POST", WidgetRules.LOGOUT,
+                    mapOf("apikey" to WidgetRules.PUBLIC_KEY, "Authorization" to "Bearer $token", "Content-Type" to "application/json"),
+                    "{}",
+                ),
+            )
+        } catch (_: IOException) {
+        }
     }
 
     private fun send(request: WidgetRequest): WidgetResponse {
@@ -905,5 +1210,14 @@ class WidgetSession(
     companion object {
         const val LOGIN_WINDOW_MS = 10 * 60 * 1000L
         private const val VAULT_PREFIX = "v1\n"
+        private val random = SecureRandom()
+
+        private fun base64url(bytes: ByteArray): String = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+
+        private fun randomText(size: Int): String = base64url(ByteArray(size).also(random::nextBytes))
+
+        /** 확인 값의 지문: 서버(auth-handoff)와 Supabase Auth(s256)가 같은 셈을 한다. */
+        fun fingerprint(verifier: String): String =
+            base64url(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII)))
     }
 }

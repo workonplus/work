@@ -27,6 +27,8 @@
 - 지역을 안 정했으면 날짜·계절 + [지역 정하기]. 날씨를 못 받았으면 날짜·계절 + 지역 이름.
 - 앱이 먼저 나가고 DB·Edge가 아직이면 지역 단추 없이 계절로 고른다(앞 PR의 모습 그대로).
 
+- 기온마다 무엇을 겹치는지는 [`wardrobe-layers.md`](wardrobe-layers.md) 4절.
+
 ## 5. 적용 순서(CC)
 
 DB `20261220003000_weather_days` 적용 → Edge `weather-feed` 첫 배포(`first_deploy=true`·`verify_jwt=true`) → 앱 merge. 되돌리기: 앱 PR 되돌리기(계절로 고름) → 필요하면 짝 rollback.

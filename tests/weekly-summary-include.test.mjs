@@ -112,7 +112,9 @@ test('화면 연결(정적): 사업영역 관리 ⋯ 메뉴 짝 글자·소유�
   const ps = read('project-system-v3.js');
   assert.match(ps, /요약표에서 빼기/);
   assert.match(ps, /요약표에 넣기/);
-  assert.match(ps, /app_spaces\?id=eq\.\$\{encodeURIComponent\(id\)\}&owner_id=eq\.\$\{encodeURIComponent\(owner\)\}`,\{method:'PATCH',body:\{metadata:weeklySummaryMetadata/);
+  // 앱 점검 03: 화면이 가진 metadata를 통째 쓰지 않고 방금 읽은 값에 이 표시만 바꿔 쓴다(소유자 조건 그대로).
+  assert.match(ps, /putMetadata\(id,owner,meta=>weeklySummaryMetadata\(meta,on\)\)/);
+  assert.match(ps, /putMetadata=\(id,owner,change\)=>\{const at=`\/rest\/v1\/app_spaces\?id=eq\.\$\{encodeURIComponent\(id\)\}&owner_id=eq\.\$\{encodeURIComponent\(owner\)\}`/);
   assert.match(ps, /요약표 뺌/);
   assert.match(read('project-catalog.js'), /p\.metadata\?\.weekly_summary===false/);
 });

@@ -176,3 +176,15 @@ test('화면 쪽은 기기에 저장하지 않고, 실패 알림은 공용 작�
     assert.match(readFileSync(new URL(`../app/${f}`, import.meta.url), 'utf8'), /quickAct\(/, f);
   }
 });
+
+test('stay(글·숫자 칸): 실패해도 쓴 값을 되돌리지 않고 표시를 남기며, 다시 시도·새 값·함께 저장되면 거둔다', async () => {
+  const srv = fakeServer(), seen = []; setFailReport(r => seen.push(r));
+  let shown = '처음', changes = 0; const off = core.onStays(() => changes++);
+  const put = v => quickAct({ key: 's', stay: true, apply: () => { shown = v; }, revert: () => { shown = '처음'; }, send: srv.send(v) });
+  const first = put('쓴 글'); await tick(); srv.calls[0].reject(new Error('500')); assert.equal((await first).ok, false);
+  assert.equal(shown, '쓴 글'); assert.ok(core.stayed('s')); assert.equal(isPending('s'), false); assert.equal(changes, 1); assert.equal(seen.length, 1);
+  shown = '새로 읽은 값'; core.reapplyStays(k => k === 's'); assert.equal(shown, '쓴 글');
+  const again = core.retryStay('s'); assert.ok(!core.stayed('s')); await tick(); srv.calls[1].reject(new Error('500')); await again; assert.ok(core.stayed('s')); assert.equal(shown, '쓴 글');
+  const next = put('더 쓴 글'); await tick(); assert.equal(srv.calls[2].want, '더 쓴 글'); srv.calls[2].resolve('ok'); await next; assert.ok(!core.stayed('s')); assert.equal(shown, '더 쓴 글');
+  const last = put('또'); await tick(); srv.calls[3].reject(new Error('500')); await last; core.dropStays('s'); assert.ok(!core.stayed('s')); off(); setFailReport(null);
+});

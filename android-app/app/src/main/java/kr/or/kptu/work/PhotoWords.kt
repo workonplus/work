@@ -38,6 +38,8 @@ object PhotoWords {
     private const val KEY_PROGRESS = "progress_clip"
     /** 멈춤 기록(요청 #3653): 마지막으로 한 번 돈 끝 모양·시각. 이 폰의 작업 상태일 뿐 사용자 데이터가 아니다. */
     private const val KEY_LAST = "last_run"
+    /** 서버가 이 계정의 쓰기를 거절(403)한 시각. 이 폰의 작업 상태일 뿐 사용자 데이터가 아니다(PhotoWordsRules.resting). */
+    private const val KEY_DENIED = "denied_at"
     const val TAG = "PhotoWords"
 
     /** 이 판에 기능이 있는지(플레이 판은 폰 사진 보기가 없어 사진 권한도 없다). */
@@ -48,8 +50,16 @@ object PhotoWords {
     /** 스위치(기본 켬). */
     fun isOn(context: Context): Boolean = available && prefs(context).getBoolean(KEY_ON, true)
 
+    /**
+     * 요청 4992: 앱이 저절로 갖춘 로그인(AccountGate quiet)뿐이고 스위치를 직접 만진 적이 없으면 아직 '로그인 전'으로 친다 —
+     * 공유 저장을 위해 로그인을 미리 갖춘다고 사진 낱말이 새로 나가기 시작하지 않게. 직접 켜거나 위젯 로그인·뒤에서 올리기를 쓰면 지금까지처럼 돈다.
+     */
+    private fun onlyQuiet(context: Context): Boolean =
+        !prefs(context).contains(KEY_ON) && WidgetHub.session(context.applicationContext).gate.state.quiet
+
     fun setOn(context: Context, on: Boolean) {
-        prefs(context).edit().putBoolean(KEY_ON, on).apply()
+        // 스위치를 직접 만지면 거절 뒤 쉬는 것을 푼다(다시 한 번 해 본다).
+        prefs(context).edit().putBoolean(KEY_ON, on).remove(KEY_DENIED).apply()
         sync(context)
     }
 
@@ -64,6 +74,13 @@ object PhotoWords {
     fun saveLast(context: Context, end: PhotoWordsRules.End) {
         if (end == PhotoWordsRules.End.Busy) return
         prefs(context).edit().putString(KEY_LAST, PhotoWordsRules.encodeLast(PhotoWordsRules.Last(end, System.currentTimeMillis()))).apply()
+    }
+
+    /** 서버 거절(403) 뒤 쉬는 중인지. 쉬는 동안은 사진을 훑지도 보내지도 않는다. */
+    fun resting(context: Context): Boolean = PhotoWordsRules.resting(prefs(context).getLong(KEY_DENIED, 0L), System.currentTimeMillis())
+
+    fun markDenied(context: Context) {
+        prefs(context).edit().putLong(KEY_DENIED, System.currentTimeMillis()).apply()
     }
 
     private fun constraints(): Constraints {
@@ -113,7 +130,7 @@ object PhotoWords {
 
     fun ready(context: Context): String = when {
         PhoneMedia.access(context) == PhoneMediaRules.Access.NONE -> "access"
-        !BackUpload.signedIn(context) -> "signin"
+        !BackUpload.signedIn(context) || onlyQuiet(context) -> "signin"
         else -> "ok"
     }
 
@@ -136,7 +153,9 @@ class PhotoWordsWorker(context: Context, params: WorkerParameters) : Worker(cont
         val ctx = applicationContext
         // 6시간 주기 작업과 이어 하기 작업이 겹치면 하나만 돈다(요청 #3653: 모델을 두 번 올려 메모리가 모자라거나 진행 위치를 서로 덮어쓰던 길).
         val end = if (!RUNNING.compareAndSet(false, true)) PhotoWordsRules.End.Busy else try {
-            run(ctx)
+            // 한 번 도는 동안 사람이 바뀌면 거기서 멈춘다(앞 사람의 찾는 말이 뒤 사람에게 가지 않게).
+            val session = WidgetHub.session(ctx)
+            session.only(session.userId()) { run(ctx) }
         } catch (e: Throwable) {
             // 메모리 부족(OutOfMemoryError) 같은 오류도 '실패'로 끝내지 않는다 — 실패로 끝나면 이어 하기·다시 시도가 둘 다 끊긴다(요청 #3653).
             Log.w(PhotoWords.TAG, "run " + e.javaClass.simpleName)
@@ -145,6 +164,8 @@ class PhotoWordsWorker(context: Context, params: WorkerParameters) : Worker(cont
             RUNNING.set(false)
         }
         WidgetGuard.run { PhotoWords.saveLast(ctx, end) }
+        // 서버가 거절(403)했으면 그 시각을 적어 두고 쉰다 — 다시 시도·이어 하기 없이 끝난다(decide).
+        if (end == PhotoWordsRules.End.Denied) WidgetGuard.run { PhotoWords.markDenied(ctx) }
         val d = PhotoWordsRules.decide(end)
         if (d.chain) WidgetGuard.run { PhotoWords.continueSoon(ctx) }
         return if (d.verdict == PhotoWordsRules.Verdict.Retry) Result.retry() else Result.success()
@@ -157,6 +178,7 @@ class PhotoWordsWorker(context: Context, params: WorkerParameters) : Worker(cont
     private fun run(ctx: Context): PhotoWordsRules.End {
         if (!PhotoWords.isOn(ctx)) return PhotoWordsRules.End.Blocked
         if (PhotoWords.ready(ctx) != "ok") return PhotoWordsRules.End.Blocked
+        if (PhotoWords.resting(ctx)) return PhotoWordsRules.End.Blocked
         val list = PhotoWords.photoIds(ctx) ?: return PhotoWordsRules.End.ListFailed
         val byId = list.associateBy { it.id }
         val ids = list.map { it.id }

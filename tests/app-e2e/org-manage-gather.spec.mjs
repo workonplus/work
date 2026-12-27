@@ -86,7 +86,7 @@ for(const width of [412,1280])test(`보관한 조직은 맨 아래 접힌 '보�
  const more=page.locator('#wdOrgMore');await expect(more).toBeVisible();await more.click();await expect(page.locator('#soTeamMenu')).toBeVisible();
  expect(await menuLabels(page)).toEqual(['이름 바꾸기','보관','삭제']);
  await page.locator('#soTeamMenu').getByRole('button',{name:'보관',exact:true}).click();
- expect(await hidden(page)).toEqual([arch]);
+ await expect.poll(()=>hidden(page)).toEqual([arch]);
  await expect(page.locator('#soOrganizationList details.so-archived summary')).toHaveText('보관한 조직1곳');
  await expect(page.locator('#toast')).toContainText('보관했어요');
  expect(errors).toEqual([]);

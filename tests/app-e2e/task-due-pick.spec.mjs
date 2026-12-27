@@ -182,8 +182,11 @@ test('쓰는 곳 전부 같은 부품: 홈·업무일지·달력·연결 할 일
   await page.setViewportSize({width:412,height:844});
   await openEmphasisFixture(page,{view:'list',now:NOW,events:[],tasks:[task('a','2026-10-08')]});
   const same=await page.evaluate(async()=>{
+    // 창은 누를 때 받는다: 처음 여는 것도 같은 부품이 열고, 닫기도 그 부품을 거친다.
     const [inline,pick]=await Promise.all([import('./task-inline.js'),import('./task-due-pick.js')]);
-    return inline.openTaskDue===pick.openTaskDue&&inline.closeTaskDue===pick.closeTaskDue;
+    const at=document.querySelector('#appView button'),until=async want=>{for(let i=0;i<60&&pick.taskDueOpen()!==want;i++)await new Promise(r=>setTimeout(r,50));return pick.taskDueOpen()===want};
+    inline.openTaskDue(at,{name:'가상 할 일',value:''});if(!await until(true))return false;
+    inline.closeTaskDue({focus:false});return until(false);
   });
   expect(same).toBe(true);
 });

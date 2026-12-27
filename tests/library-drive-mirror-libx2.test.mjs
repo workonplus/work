@@ -2,9 +2,12 @@
 //  1. 앱에서 휴지통에 넣은 폴더의 짝 드라이브 폴더도 드라이브 휴지통으로(되살리면 꺼냄, 새로 만들지 않음).
 //  2. 맞추기가 두 번 겹쳐 돌아도 새 드라이브 폴더는 한 번만(서버 잠금 db.lock).
 // 가짜 드라이브·가짜 DB, 값은 모두 가짜.
-import test from 'node:test';
+import nodeTest from 'node:test';
 import assert from 'node:assert/strict';
-import { DriveFail, FOLDER_MIME, MIRROR_MARK, mirrorLibrary } from '../supabase/functions/_shared/library-mirror.mjs';
+import { DriveFail, FOLDER_MIME, MIRROR_MARK, mirrorLibrary as realMirror } from '../supabase/functions/_shared/library-mirror.mjs';
+import { twoPaths } from './helpers/mirror-two-paths.mjs';
+// 요청 #4954 07: 모든 판을 옛 길·새 길 둘 다로.
+const { test, mirrorLibrary } = twoPaths(nodeTest, realMirror);
 
 const LIB = 'libraryFolder0001';
 let seq = 0;

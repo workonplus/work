@@ -52,11 +52,8 @@ test('공유 받기는 새 노트 길(createNoteDoc + 노트 첨부 sendNoteBehi
   assert.match(src, /'넣지 못했어요'/);
   assert.match(src, /label:'다시'/);
   // 주소 없는 뉴스·읽을 거리 공유의 대체 단추도 '노트로 넣기'.
-  assert.match(src, /label:NEWS_NOTE\.toNote/);
   assert.match(src, /label:SHARE_NOTE\.toNote/);
-  assert.match(read('../app/share-news-words.mjs'), /toNote: '노트로 넣기'/);
   assert.match(read('../app/reading-data.js'), /toNote: '노트로 넣기'/);
-  assert.equal(read('../app/share-news-words.mjs').includes('잊지 말기'), false);
   // 밖으로 보내는 길·직접 서버 주소·기기 저장 없음.
   assert.doesNotMatch(src, /\/functions\/v1\/|\/rest\/v1\/|navigator\.share|share:send/);
   for (const word of ['local' + 'Storage', 'session' + 'Storage', 'indexed' + 'DB', 'cach' + 'es.']) assert.equal(src.includes(word), false, word);

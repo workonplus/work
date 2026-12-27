@@ -79,7 +79,7 @@ for (const width of [412, 1280]) {
       expect(errors).toEqual([]);
     });
 
-    test(`수정·삭제 길: ${phone ? '⋯·꾹 누르기' : '우클릭·Shift+F10'} → [메모 수정][복사][메모 삭제] (${width})`, async ({ page }) => {
+    test(`수정·삭제 길: ${phone ? '⋯·꾹 누르기' : '우클릭·Shift+F10'} → [메모 수정][복사][연결하기][메모 삭제] (${width})`, async ({ page }) => {
       const { errors, th, memos } = await fixture(page, width);
       const open = async n => {
         if (phone) await row(th, n).locator('[data-cm-more]').tap();
@@ -87,7 +87,7 @@ for (const width of [412, 1280]) {
         await expect(menu(page)).toBeVisible();
       };
       await open(2);
-      await expect(menu(page).locator('button')).toHaveText(['메모 수정', '복사', '메모 삭제']);
+      await expect(menu(page).locator('button')).toHaveText(['메모 수정', '복사', '연결하기', '메모 삭제']);
       // [메모 수정] → 그 줄이 쓰기 칸(원문 그대로) → 저장하면 글만 고친다.
       if (phone) await menu(page).getByRole('button', { name: '메모 수정' }).tap(); else await menu(page).getByRole('button', { name: '메모 수정' }).click();
       await expect(th.locator('[data-cm-edit-text]')).toHaveValue(LONG);
@@ -100,7 +100,7 @@ for (const width of [412, 1280]) {
       if (phone) await holdTouch(row(th, 1).locator('p'));
       else { await row(th, 1).focus(); await page.keyboard.press('Shift+F10'); }
       await expect(menu(page)).toBeVisible();
-      await expect(menu(page).locator('button')).toHaveText(['메모 수정', '복사', '메모 삭제']);
+      await expect(menu(page).locator('button')).toHaveText(['메모 수정', '복사', '연결하기', '메모 삭제']);
       // [메모 삭제] = 바로 지우고 알림 [되돌리기].
       if (phone) await menu(page).getByRole('button', { name: '메모 삭제' }).tap(); else await menu(page).getByRole('button', { name: '메모 삭제' }).click();
       await expect(th.locator('[data-cm-count]')).toHaveText('메모 1');

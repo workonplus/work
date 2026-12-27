@@ -1,7 +1,7 @@
 // S69-97 노트 알림(NOTE-에버노트 ②): 노트 ⋯ [알림 걸기…]·읽기 화면 알림 줄에서 여는 작은 고르기창.
 // 빠른 고르기(오늘 저녁 6시·내일 아침 9시·금요일 9시·다음 주 월요일 9시) · [날짜·시각 고르기…](달력 + 시각) · 걸려 있으면 [알림 끄기].
 // 저장은 basket-data.js setNoteAlarm(노트 metadata.alarm, 서버 저장, 기기 저장 없음). 폰 알림은 서버가 그 시각에 보낸다(phone-push).
-import {askChoice, askDateTime} from './small-notice.js';
+import {askChoice, askDateTime} from './ask-pick.js';
 import {setNoteAlarm} from './basket-data.js';
 import {alarmLabel, alarmPast, checkAlarm, kstDay, kstIso, kstTime, noteAlarmAt, quickAlarms} from './note-alarm-model.mjs';
 

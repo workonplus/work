@@ -1,7 +1,7 @@
 // LIFE-L2(요청 #4634): 생활이 관리하는 폴더 판정(app/life-folders.mjs) — 화면 없는 시험. 자료는 가짜.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {lifeFolderMap, withoutLife, splitLife, lifeOf} from '../app/life-folders.mjs';
+import {lifeFolderMap, withoutLife, splitLife, lifeOf, lifeViewOf} from '../app/life-folders.mjs';
 
 const U = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const F = (n, parent, name, view = null) => ({id: U(n), parent_id: parent && U(parent), name, sort_order: n, table_view: view});
@@ -20,4 +20,12 @@ test('노트 가르기: 폴더 id, 이름만 적힌 옛 노트(맨 위 폴더 �
   const s = splitLife([N('a', {folder_id: U(3)}), N('b', {folder_id: U(5)}), N('c', {folder: '옷장'}), N('d', {}), N('e', null)], folders);
   assert.deepEqual(s.notes.map(n => n.id), ['b', 'd', 'e']);
   assert.deepEqual(s.life.map(x => [x.note.id, x.kind]), [['a', 'wardrobe'], ['c', 'wardrobe']]);
+});
+
+test('습관의 그날 내용(metadata.habit)은 폴더와 상관없이 생활 것 — 노트 목록에서 빠지고 습관 화면이 연다', () => {
+  const rows = [{id: 'a', metadata: {habit: {track: 't', day: '2026-10-05'}}}, {id: 'b', metadata: {habit: 'x'}}, {id: 'c', metadata: null}];
+  const got = splitLife(rows, []);
+  assert.deepEqual(got.notes.map(n => n.id), ['b', 'c']);
+  assert.deepEqual(got.life.map(x => [x.note.id, lifeViewOf(x.kind)]), [['a', 'habits']]);
+  assert.equal(lifeViewOf('plants'), 'plants'); assert.equal(lifeViewOf('none'), null);
 });

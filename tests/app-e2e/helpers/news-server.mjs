@@ -73,7 +73,7 @@ export async function newsServer(page) {
       if (method === 'GET' && server.serveNotes && u.searchParams.get('kind') === 'eq.note') return ok(id ? server.notes.filter(n => n.id === id) : server.notes);
       if (method === 'POST' && body?.metadata?.news_item_id) {
         server.calls.push({ what: 'memo-create', body });
-        const row = { id: 'e000000' + server.notes.length + '-0000-4000-8000-0000000000aa', occurred_at: null, created_at: '2026-10-06T01:00:00Z', archived_at: null, ai_export_allowed: true, attachments: [], doc: null, ...body, updated_at: '2026-10-06T01:00:00Z', doc_type: null };
+        const row = { occurred_at: null, created_at: '2026-10-06T01:00:00Z', archived_at: null, ai_export_allowed: true, attachments: [], doc: null, ...body, id: 'e000000' + server.notes.length + '-0000-4000-8000-0000000000aa', updated_at: '2026-10-06T01:00:00Z', doc_type: null };
         server.notes.push(row); return ok([row], 201);
       }
       if (method === 'PATCH' && server.notes.some(n => n.id === id)) {
