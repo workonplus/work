@@ -2006,7 +2006,7 @@ const LU_DRIVE_OPEN='Drive에서 열기'; // LIB-경로줄없앰(2026-11-29): �
 function luMenuRow(attrs,label){return `<button type="button" ${attrs}>${label}</button>`}
 // 요청 3791 MU2-6(사용자 확정 12/08 '모두 ㅇ', 조사 나-4 '자료실 머리 ⋯ = 빈 자리 우클릭 하나로'): 맨 위 ⋯와 PC 빈 자리 우클릭은 **같은 메뉴 한 벌**이다.
 // 항목 표·실행은 여기 한 곳(luScreenMenuHtml·luScreenAct)이고, 두 입구는 여는 자리(⋯ 아래 / 누른 자리)와 대상 폴더(지금 들어간 폴더 / 누른 칸의 폴더)만 다르다.
-// 항목(있는 것만, 구분선 빼고 8줄 안쪽 — MN1): 새 노트(업무 메모 거울이 켜진 작업공간) · 새 폴더 · 파일 업로드 · 폴더째 업로드 · 정돈 제안 · 모두 선택(한 칸 탐색기에 자료가 있을 때) ·
+// 항목(있는 것만, 구분선 빼고 8줄 안쪽 — MN1): 새 노트 · 새 폴더 · 파일 업로드 · 폴더째 업로드 · 정돈 제안 · 모두 선택(한 칸 탐색기에 자료가 있을 때) ·
 // 여러 개 선택/선택 끝내기 · 모두 펴기/접기(탐색기 아님) · Drive에서 열기(맨 위 경로 줄 대신, 열 주소가 있을 때). 옛 두 벌(⋯ 6줄·빈 자리 5줄)의 합집합.
 function luScreenMenuHtml(){
   const folder=luFoldersReady&&luGroupBy==='folder';

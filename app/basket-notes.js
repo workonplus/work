@@ -3641,7 +3641,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     workTrashing = true;
     try {
       const api = (path, opts) => rt.api(path, opts);
-      const [{deleteToTrash}, library] = await Promise.all([import('./trash-actions.js'), import('./library-notes.js')]);
+      const [{deleteToTrash}, library] = await Promise.all([import('./trash-actions.js'), import('./library-folder-notes.js')]);
       const pickAsk = await library.askFolderNotes(api, f.record_ref, trigger);
       if (pickAsk.cancel) return;
       const r = await deleteToTrash({kind:'library_folder', id:f.record_ref, name:f.name, anchor:trigger?.isConnected ? trigger : undefined, rt,
