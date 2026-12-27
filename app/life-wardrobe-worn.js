@@ -57,33 +57,33 @@ function bendHem(c, ctx, plan, x0, y0, kx, ky) {
     ctx.clearRect(a, top, b - a, tall); for (let x = a; x < b; x++) ctx.drawImage(from, x, top, 1, tall, x, top, 1, tall * (1 + hemShift(plan.up, across(leg, (x + x0 + .5) / kx)) / HEM.zone));
   });
 }
-// 신발: 안쪽 뒤축 조각을 빼고 잘린 자리의 밑창 모서리를 둥글게·옆면을 어둡게, 그리고 밑단 바로 아래의 그늘.
+// 신발: 안쪽 뒤축 조각을 빼고 잘린 자리의 밑창 모서리를 둥글게·옆면을 어둡게, 그리고 밑단 바로 아래의 그늘. 어둡게 하는 것은 모두 캔버스 기본색(검정)의 진하기로 한다.
 function groundShoes(ctx, plan, w, h, kx, ky) {
   for (const side of ['l', 'r']) {
     const cut = plan.heel[side]; if (!cut) continue; const dir = side === 'l' ? 1 : -1, at = q => (cut.at - dir * q) * kx, far = WORN.mid * kx, R = HEM.round;
-    ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.moveTo(far, 0); ctx.lineTo(at(0), 0);
+    ctx.globalCompositeOperation = 'destination-out'; ctx.beginPath(); ctx.moveTo(far, 0); ctx.lineTo(at(0), 0);
     for (let q = 0; q <= R; q++) ctx.lineTo(at(q), (cut.sole - (1 - Math.sqrt(1 - (1 - q / R) ** 2.6)) * HEM.lift) * ky); ctx.lineTo(at(R), h); ctx.lineTo(far, h); ctx.fill();
-    const g = ctx.createLinearGradient(at(R), 0, at(0), 0); for (let i = 0; i <= 8; i++) g.addColorStop(i / 8, `rgba(0,0,0,${HEM.side * (i / 8) ** 3})`);
-    ctx.globalCompositeOperation = 'source-atop'; ctx.fillStyle = g; ctx.fillRect(Math.min(at(0), at(R)), 0, R * kx, h);
+    ctx.globalCompositeOperation = 'source-atop'; for (let x = Math.floor(Math.min(at(0), at(R))), end = Math.ceil(Math.max(at(0), at(R))); x < end; x++) { ctx.globalAlpha = HEM.side * Math.min(1, Math.max(0, 1 - Math.abs((x + .5) / kx - cut.at) / R)) ** 3; ctx.fillRect(x, 0, 1, h); } ctx.globalAlpha = 1;
   }
   // 바짓단 안쪽 옆으로 밑단보다 높이 나온 뒤축: 바짓단 끝에서 앞 밑창까지 둥근 선 위를 지운다.
   for (const {side: s} of plan.legs) if (s) {
-    const from = s.x0 - s.dir * 29; ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.moveTo(from * kx, 0);
+    const from = s.x0 - s.dir * 29; ctx.globalCompositeOperation = 'destination-out'; ctx.beginPath(); ctx.moveTo(from * kx, 0);
     for (let x = from, end = s.x1 - s.dir * .01; ; x += s.dir) { const last = (end - x) * s.dir <= 0; ctx.lineTo((last ? end : x) * kx, besideTop(s, last ? end : x) * ky); if (last) break; }
     ctx.lineTo(s.x1 * kx, h); ctx.lineTo(WORN.mid * kx, h); ctx.lineTo(WORN.mid * kx, 0); ctx.fill();
   }
   // 그늘: 밑단 선을 조금씩 내린 겹을 포개, 밑단 바로 아래가 가장 어둡고 SHADE칸에서 사라진다.
   const N = 10, left = i => (i > N ? 1 : 1 - HEM.strength * (1 - HEM.shade * (i - .5) / N / (HEM.shade + 1)) ** 1.3); ctx.globalCompositeOperation = 'source-atop';
   for (const leg of plan.legs) for (let i = 1; i <= N; i++) {
-    const soft = 14 * i / N - 2, a = leg.l + soft, b = leg.r - soft; ctx.fillStyle = `rgba(0,0,0,${1 - left(i) / left(i + 1)})`; ctx.beginPath(); ctx.moveTo(a * kx, (leg.hem - HEM.zone) * ky);
+    const soft = 14 * i / N - 2, a = leg.l + soft, b = leg.r - soft; ctx.globalAlpha = 1 - left(i) / left(i + 1); ctx.beginPath(); ctx.moveTo(a * kx, (leg.hem - HEM.zone) * ky);
     for (let j = 0; j <= 40; j++) { const x = a + (b - a) * j / 40; ctx.lineTo(x * kx, (hemAt(leg, x) + hemShift(plan.up, across(leg, x)) + HEM.shade * i / N) * ky); } ctx.lineTo(b * kx, (leg.hem - HEM.zone) * ky); ctx.fill();
   }
+  ctx.globalAlpha = 1;
 }
 // 바짓단 안쪽(뒤판): 같은 천을 어둡게, 앞 밑단보다 DROP칸 아래까지(양 끝은 둥글게). 신발 뒤에 놓는다.
 function innerHem(pic, plan) {
   const {w, h} = sizeOf(pic.img), kx = w / WORN.w, ky = h / WORN.h, x0 = Math.floor(plan.legs[0].l * kx), cw = Math.ceil(plan.legs[1].r * kx) - x0, y0 = Math.max(0, Math.floor((Math.min(...plan.legs.map(l => l.hem)) - 80) * ky)), ch = Math.min(h, Math.ceil((Math.max(...plan.legs.map(l => l.hem)) + HEM.drop + 2) * ky)) - y0, c = sheet(cw, ch), ctx = c.getContext('2d');
   for (const leg of plan.legs) for (let x = Math.floor(leg.l * kx); x < leg.r * kx; x++) { const at = (x + .5) / kx, hem = hemAt(leg, at), end = hem + HEM.drop - 150 * Math.max(0, Math.min(1, Math.abs(across(leg, at))) - .8) ** 2; ctx.drawImage(pic.img, x, (hem - 36) * ky, 1, 30 * ky, x - x0, (hem - 30) * ky - y0, 1, (end - hem + 30) * ky); }
-  ctx.globalCompositeOperation = 'source-atop'; ctx.fillStyle = `rgba(0,0,0,${1 - HEM.dark})`; ctx.fillRect(0, 0, cw, ch);
+  ctx.globalCompositeOperation = 'source-atop'; ctx.globalAlpha = 1 - HEM.dark; ctx.fillRect(0, 0, cw, ch);
   c.style.cssText = `position:absolute;left:${x0 / w * 100}%;top:${y0 / h * 100}%;width:${cw / w * 100}%;height:${ch / h * 100}%`; return c;
 }
 // pic = life-wardrobe-flat.js가 잰 입은 그림 {img, alpha, cols, rows, box}.
