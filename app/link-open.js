@@ -3,7 +3,8 @@
 //  - 노트 화면에서 노트 → 노트는 화면이 겹 하나를 쌓는다(basket-notes.js KPTUNoteLinks).
 import {openReport} from './report-open.js';
 import {openRecordSheet} from './record-sheet.js';
-import {requestNoteDocOpen, requestNoteMarkOpen, takeNoteDocRequest} from './basket-note-tasks.js';
+import {requestLifeOpen, requestNoteDocOpen, requestNoteMarkOpen, takeNoteDocRequest} from './basket-note-tasks.js';
+import {lifeViewOfNote} from './source-open.js';
 import {requestLibraryDocument} from './basket-library-send.js';
 import {openMemoSource, requestMemoReveal} from './memo-open.js';
 import {existingTargets} from './memo-data.js';
@@ -265,6 +266,8 @@ export async function openLinkTarget(row, from = {}) {
       if (!await leave()) return;
       const opened = window.KPTUNoteLinks?.open(id, {after: back, mark, asked: true});
       if (opened) return void await opened; // 노트 화면: 뒤로 한 번 = 누르던 노트(+ 떠날 때의 겹)
+      const life = await lifeViewOfNote(id); // 옷·식물·운동 노트는 처음부터 그 화면으로(노트 화면을 거치면 뒤로가기가 한 칸 는다)
+      if (life) { requestLifeOpen(id); return void await go(life, null); }
       if (mark) requestNoteMarkOpen(id, mark); else requestNoteDocOpen(id);
       if (!await go('basket', null)) takeNoteDocRequest(); // 못 갔으면 열기 부탁을 남기지 않는다(나중에 저절로 열리지 않게)
       return;

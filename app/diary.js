@@ -55,6 +55,7 @@ import {watchDraft} from './input-draft.js'; // INPUT-쓰던글임시저장(요�
 import {textMark, oneLine} from './input-draft-model.mjs';
 // DAY-타임라인(요청 4520번): 그날 상세의 [글｜그날 줄] 탭 중 '그날 줄' 칸(diary-day-lines.js — 읽기·그리기·원래 화면 열기).
 import {createDayLines} from './diary-day-lines.js';
+import {createDiaryCover} from './diary-cover.js'; // DIARY-대표사진: 그날 사진 꾹 누르기 → 이 날 대표 사진으로
 import {createDiaryTags} from './diary-tags.js'; // 해시태그(규칙 diary-tags.mjs)
 import {featuresNow, myFeaturesOrNull} from './my-features.js';
 
@@ -81,7 +82,7 @@ let cursor = seoulParts(new Date()), rows = new Map(), loadedMonth = '', epoch =
 let selected = null, source = 'all', dayLayer = null, layerDay = null, headMenuDay = null; // headMenuDay: 열린 그날 ⋯ 메뉴의 날(keepHeadMenu)
 // JOURNAL-일기원드라이브 2단계: 연결 상태·이 달의 원드라이브 사진·이 달의 별표. 모두 메모리에만 둔다(저장은 서버).
 const OD_NONE = {configured:false, connected:false, folder:null, canDelete:false};
-let od = {...OD_NONE}, odStatusFlight = null, odMonth = null, odMessage = '';
+let od = {...OD_NONE}, odStatusFlight = null, odMonth = null, odRead = false, odMessage = '';
 // 원드라이브 설정 창: 사진 메뉴와 같은 공용 부품(od-settings.js, 명진 결정 4). 연결 상태·안내 한 줄·다시 읽기는 일기 것을 쓴다.
 const odSettings = createOdSettings({rt, layerName:'diary-od', hint:'하위 폴더도 함께 읽어요.',
   od:() => od, refresh:force => ensureOdStatus(force), paint:() => renderOdPanel(), message:text => { odMessage = text; }, fault:() => { odFault = true; },
@@ -201,7 +202,7 @@ function renderMonth() {
   const total = seoulParts(seoulDate(cursor.year, cursor.month + 1, 0)).day, today = todayKey();
   const info = [];
   for (let n = 1; n <= total; n++) {
-    const day = seoulDateKey(addSeoulDays(first, n - 1)), on = tagHas(day), row = on ? rows.get(day) : null, photos = diaryPhotos(row), odDay = odShown()?.days[day] || [], cover = on ? diaryCover(row, odDay) : null;
+    const day = seoulDateKey(addSeoulDays(first, n - 1)), on = tagHas(day), row = on ? rows.get(day) : null, photos = diaryPhotos(row), odDay = odShown()?.days[day] || [], cover = on ? diaryCover(dayCover.withPick(day, row), odDay, {wait:!odRead && odShowOn()}) : null;
     info.push({n, day, on:!!tags.on?.days && on, row, photos, text: !!diaryText(row), od: on ? odDay.length : 0, cover, photo: cover?.key || ''});
   }
   // 달력은 일기·원드라이브·'오늘 한 일'이 따로따로 도착할 때마다 다시 그리라는 부름을 받는다. 그릴 내용이 지금 칸과 같으면 칸을 갈지 않는다 —
@@ -294,7 +295,7 @@ async function loadMonth({force = false, quiet = false} = {}) {
   if (!force && loadedMonth === monthKey()) { renderMonth(); if (quiet) void refreshMonth(); return; }
   const run = ++epoch, key = monthKey();
   status.innerHTML = waitInlineHtml(); $('[data-diary-retry]').hidden = true;
-  rows = new Map(); odMonth = null; starSet = new Set(); starsState = 'loading'; renderMonth();
+  rows = new Map(); odMonth = null; odRead = false; starSet = new Set(); starsState = 'loading'; renderMonth();
   loadOd(run, key, force);
   try {
     const list = await readDiaryMonth(cursor.year, cursor.month, rt);
@@ -309,7 +310,7 @@ async function loadMonth({force = false, quiet = false} = {}) {
   }
 }
 let refreshSeq = 0;
-const rowsSign = list => JSON.stringify([...list].map(row => [row.journal_day, row.id, row.updated_at]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))));
+const rowsSign = list => JSON.stringify([...list].map(row => [row.journal_day, row.id, row.updated_at, row.metadata?.cover_photo]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))));
 async function refreshMonth() {
   const run = epoch, key = monthKey(), mine = ++refreshSeq;
   // 쓰는 중·지우기 알림이 떠 있는 동안은 다시 읽지 않는다(고치던 글·되돌릴 날을 덮지 않게).
@@ -404,7 +405,7 @@ function renderDetail() {
   const keep = keepHeadMenu(!!(row || hasPhotos)); detail.hidden = false; list.hidden = true; if (!allHost.hidden) listView.hide(); // keep: 열린 그날 ⋯ 메뉴는 다시 그려도 그대로
   const allowed = linesAllowed(), lines = allowed && dayTab === 'lines';
   if (!allowed) askLinesAllowed();
-  const tabs = !allowed ? '' : `<div class="diary-source diary-day-tabs ds-seg" role="group" aria-label="그날 보기"><button type="button" class="ds-seg-btn" data-diary-tab="text" aria-pressed="${!lines}">글</button><button type="button" class="ds-seg-btn" data-diary-tab="lines" aria-pressed="${lines}">그날 줄</button></div>`;
+  const tabs = !allowed ? '' : `<div class="diary-source diary-day-tabs ds-seg" role="group" aria-label="그날 보기"><button type="button" class="ds-seg-btn" data-diary-tab="text" aria-pressed="${!lines}">글</button><button type="button" class="ds-seg-btn" data-diary-tab="lines" aria-pressed="${lines}">이 날 기록</button></div>`;
   detail.innerHTML = `<div class="diary-panel-head"><span class="diary-head-ends">${row || hasPhotos ? detailMenuHtml() : ''}<button type="button" class="icon-btn" data-diary-detail-close aria-label="날짜 닫기">×</button></span></div>${tabs}${lines ? '<div class="diary-lines-slot" data-diary-lines-slot></div>' : row || hasPhotos ? `<div class="diary-photo-bar"><div class="diary-source ds-seg" role="group" aria-label="사진 보기"><button type="button" class="ds-seg-btn" data-diary-source="all" aria-pressed="${source === 'all'}">전체</button><button type="button" class="ds-seg-btn" data-diary-source="star" aria-pressed="${source === 'star'}">별표</button></div>${SIZE_BUTTONS}</div><div data-diary-photos></div>${hasPhotos ? '<div class="diary-ctx-slot" data-diary-context-slot></div>' : ''}` : ''}${habitSlotHtml(selected)}${row ? `${text ? `<div class="diary-text${diaryHasDoc(row) ? ' is-doc' : ''}" data-diary-text-view>${diaryHasDoc(row) ? '' : esc(text)}</div>` : ''}${mindSlotHtml()}<div class="diary-actions"><button type="button" class="secondary" data-diary-edit>수정</button><button type="button" class="secondary diary-danger" data-diary-delete>하루 기록 삭제</button></div>` : loadedMonth === monthOf(selected) ? emptyHtml('하루 기록 없음') + mindSlotHtml() : ''}`; // 그 달을 아직 못 받았으면 '없음'이라 하지 않는다(받으면 loadMonth가 다시 그림)
   if (habitWaiting(selected)) for (let el = detail.querySelector('[data-diary-habit]')?.nextElementSibling; el; el = el.nextElementSibling) { el.hidden = true; el.setAttribute('data-diary-habit-wait', ''); }
   keep.put();
@@ -601,6 +602,15 @@ function renderPhotos() {
     host.append(list);
   }
 }
+// DIARY-대표사진: 저장 답을 받아 둔 행에 합친다. 기록이 새로 생기거나 없어졌으면 그날 상세(수정·삭제 단추)도 맞춘다.
+const dayCover = createDiaryCover({rt, owner:() => owner, row:day => rows.get(day), day:() => (edit ? null : selected), item:button => shown[Number(button.dataset.diaryOpen)], paint:() => renderMonth(),
+  saved:(day, row) => {
+    const had = rows.has(day);
+    if (loadedMonth === monthOf(day) && loadedMonth === monthKey()) { if (row) rows.set(day, row); else rows.delete(day); }
+    markDirty(); renderMonth();
+    if (had !== !!row && selected === day && !edit && !photoStripOpen()) renderDetail();
+  }});
+dayCover.bind(detail);
 // 칸 수가 바뀌면 격자의 CSS 변수만 바꾼다(다시 그리지 않아 받은 그림·스크롤이 그대로).
 function sizeChanged() { paintGrid(detail.querySelector('[data-diary-grid]')); paintButtons(detail); fitGrid?.(); }
 // 폴드를 펼치거나 접으면(넓은 화면 ↔ 좁은 화면) CSS가 칸 수를 바꾸고, [－][＋]의 끝 단계 표시만 다시 맞춘다.
@@ -700,7 +710,7 @@ async function loadOd(run, key, force = false) {
   const monthFlight = !wantPhotos ? Promise.resolve(null) : (!force && odTakeWarmMonth(rt, year, month)) || odPhotos(rt, year, month);
   const [photos, stars] = await Promise.allSettled([monthFlight, readStars(year, month, rt)]);
   if (!current(run) || key !== monthKey()) return;
-  odMonth = photos.status === 'fulfilled' ? photos.value : null;
+  odMonth = photos.status === 'fulfilled' ? photos.value : null; odRead = true;
   starsState = stars.status === 'fulfilled' ? 'ready' : 'failed';
   starSet = new Set(stars.status === 'fulfilled' ? stars.value.map(r => starKey(r.source, r.item_key)) : []);
   if (photos.status === 'rejected') { odMessage = odErrorText(photos.reason); odFault = true; } else if (wantPhotos) odFault = false;
@@ -1779,7 +1789,7 @@ window.addEventListener('kptu:session-changed', () => {
   owner = ownerScope(rt); epoch++;
   odStopPrefetch(); odKeepForOwner(rt);
   closeViewer({fromBack:true, restore:false});
-  stopOdSync(); odSyncState.done = false; od = {...OD_NONE}; odStatusFlight = null; odMonth = null; odSettings.setOpen(false); odSettings.drop(); odMessage = ''; odFault = false; odShowChosen = null; starSet = new Set(); starsState = 'loading'; clearOdPhotoCache(); renderOdPanel();
+  stopOdSync(); odSyncState.done = false; od = {...OD_NONE}; odStatusFlight = null; odMonth = null; odRead = false; dayCover.reset(); odSettings.setOpen(false); odSettings.drop(); odMessage = ''; odFault = false; odShowChosen = null; starSet = new Set(); starsState = 'loading'; clearOdPhotoCache(); renderOdPanel();
   if (edit) { edit.keep?.stop(); releasePending(); dropField(); edit = null; editor.hidden = true; editor.replaceChildren(); cal.hidden = false; $('.diary-head').hidden = false; $('[data-diary-new]').hidden = false; status.hidden = false; }
   dayLines.reset(); dayTab = 'text'; tags.reset();
   editLayer = null; dayLayer = null; selected = null; sendWhere(null); detail.hidden = true; rows = new Map(); loadedMonth = ''; chosenView = null; lastListDay = null; listView.hide(); listView.reset(); renderMonth();

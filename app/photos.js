@@ -46,7 +46,7 @@ import {connectNoteFor, connectText, cloudNoneHtml} from './connect-note.mjs'; /
 //   사진 이름 바꾸기·옮기기·지우기(드라이브 휴지통)는 사진 ⋯(PC 우클릭)·고른 사진 아래 줄에서, 지우기는 확인 창 한 번. 권한이 없으면 칩·목록 위에 '권한 없음 · [구글 드라이브 다시 연결]'.
 import {gdStatus, gdFolders, gdFolderToggle, gdSync, gdList, gdRename, gdMove, gdTrash, gdFolderCreate, gdFolderRename, gdFolderTrash, gdReconnect,
   gdThumbBlob, gdMediaBlob, gdPhotoElement, gdForget, gdClear, gdContentFind, gdDescGet} from './gdrive-photos.js';
-import {ownerScope, requestDiaryDay} from './diary-data.js';
+import {ownerScope} from './diary-data.js';
 import {takePhotoDay} from './photo-day-request.mjs'; // HOME-오늘사진은사진으로: 홈 '오늘 사진'이 보낸 "그날·그 사진" 요청
 import {seoulParts, seoulDateKey} from './meeting-time.js';
 import {appMenuPoint} from './row-menu.js'; // PCM5: ⋯ 없는 폴더 줄의 우클릭·Shift+F10 자리
@@ -75,7 +75,8 @@ import {createScreenHeadReveal} from './screen-head-reveal.js'; // 요청 4203�
 import {bindTouchDrag} from './touch-drag.js';
 import {createAnchoredMenu, keepMenus} from './anchored-menu.js';
 import {ACT_ICON, actInner} from './action-bar.mjs';
-import {sbCloseHtml} from './select-bar-model.mjs'; // UI-고르기막대(S69-85): 위 막대 '✕ N개 선택됨'은 공용 고르기 막대 모양(동작 단추는 아래 줄 그대로) // UI-고르기줄(S48-54): 아래 고르기 줄 공용 부품
+import {sbCloseHtml, sbAllHtml} from './select-bar-model.mjs';
+import {paintSelectAll} from './select-bar.js'; // UI-고르기막대(S69-85): 위 막대 '✕ N개 선택됨'은 공용 고르기 막대 모양(동작 단추는 아래 줄 그대로) // UI-고르기줄(S48-54): 아래 고르기 줄 공용 부품
 import {folderPathHtml} from './folder-path.mjs';
 import {phoneLocationParts, odLocationParts, gdLocationParts} from './photo-location-model.mjs';
 import {odFolderTree, odFolderCreate, odFolderRename, odFolderMove, odFolderDelete, odPhotosMove, odFolderToggle} from './diary-onedrive.js';
@@ -177,7 +178,7 @@ const headReveal = createScreenHeadReveal('photos', {picking:() => select.active
 const TIGHT = window.matchMedia('(max-width:380px)');
 const tucked = () => TIGHT.matches && tab === 'all';
 let srcMenu = null, headMenu = null; // 가져올 곳·⋯ 메뉴는 아래(다른 작은 메뉴들 뒤)에서 만든다. 그 전 처음 그리기에서는 건너뛴다.
-root.innerHTML = `<div class="photos-sel kptu-selbar" data-photos-sel role="toolbar" aria-label="선택한 사진" hidden>${sbCloseHtml('data-photos-sel-off', '선택 끝내기')}<span class="kptu-sb-count" data-photos-sel-count>0개 선택됨</span></div><div class="photos-sel kptu-selbar" data-photos-fsel role="toolbar" aria-label="선택한 폴더" hidden>${sbCloseHtml('data-photos-fsel-off', '선택 끝내기')}<span class="kptu-sb-count" data-photos-fsel-count>0개 선택됨</span></div><form class="photos-name" data-photos-name hidden><input type="text" data-photos-name-input autocomplete="off" enterkeyhint="done" maxlength="200"><button type="submit" class="mini" data-photos-name-ok>만들기</button><button type="button" class="mini photos-name-x" data-photos-name-cancel aria-label="닫기">×</button></form><p class="photos-note" data-photos-note role="status"></p><div class="photos-od" data-photos-od></div><div class="photos-body" data-photos-body></div><div class="photos-rail" data-photos-rail role="slider" tabindex="0" aria-label="달 빠른 이동" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-valuetext="" hidden><span class="photos-rail-thumb" data-photos-rail-thumb></span><span class="photos-rail-mark" data-photos-rail-mark aria-hidden="true" hidden></span><span class="photos-rail-bubble" data-photos-rail-bubble aria-hidden="true" hidden></span></div><div class="photos-act kptu-actbar kptu-actbar-icon" data-photos-act role="group" aria-label="선택한 사진" hidden>${photoActButtons(['personMove', 'personNot'], id => `data-photos-act-${id.toLowerCase()}`)}${photoActButtons(PHOTO_MENUS.selectBar, id => `data-photos-act-${id}`)}</div><div class="photos-act kptu-actbar" data-photos-fact role="group" aria-label="선택한 폴더" hidden><button type="button" class="kptu-act" data-photos-fact-enter>들어가기</button><button type="button" class="kptu-act" data-photos-fact-move>${actInner(ACT_ICON.move,'옮기기')}</button><button type="button" class="kptu-act" data-photos-fact-sw>끄기</button><button type="button" class="kptu-act" data-photos-fact-more aria-label="폴더 메뉴">${actInner(ACT_ICON.more,'메뉴')}</button></div><div class="photos-act kptu-actbar kptu-actbar-icon" data-photos-trash-act role="group" aria-label="선택한 휴지통 사진" hidden><button type="button" class="kptu-act" data-photos-restore>${actInner(ACT_ICON.restore,'되살리기')}</button><button type="button" class="kptu-act kptu-act-danger" data-photos-purge>${actInner(ACT_ICON.delete,'영구 삭제')}</button></div>`;
+root.innerHTML = `<div class="photos-sel kptu-selbar" data-photos-sel role="toolbar" aria-label="선택한 사진" hidden>${sbCloseHtml('data-photos-sel-off', '선택 끝내기')}<span class="kptu-sb-count" data-photos-sel-count>0개 선택됨</span>${sbAllHtml({attrs: 'data-photos-sel-all'})}</div><div class="photos-sel kptu-selbar" data-photos-fsel role="toolbar" aria-label="선택한 폴더" hidden>${sbCloseHtml('data-photos-fsel-off', '선택 끝내기')}<span class="kptu-sb-count" data-photos-fsel-count>0개 선택됨</span></div><form class="photos-name" data-photos-name hidden><input type="text" data-photos-name-input autocomplete="off" enterkeyhint="done" maxlength="200"><button type="submit" class="mini" data-photos-name-ok>만들기</button><button type="button" class="mini photos-name-x" data-photos-name-cancel aria-label="닫기">×</button></form><p class="photos-note" data-photos-note role="status"></p><div class="photos-od" data-photos-od></div><div class="photos-body" data-photos-body></div><div class="photos-rail" data-photos-rail role="slider" tabindex="0" aria-label="달 빠른 이동" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-valuetext="" hidden><span class="photos-rail-thumb" data-photos-rail-thumb></span><span class="photos-rail-mark" data-photos-rail-mark aria-hidden="true" hidden></span><span class="photos-rail-bubble" data-photos-rail-bubble aria-hidden="true" hidden></span></div><div class="photos-act kptu-actbar kptu-actbar-icon" data-photos-act role="group" aria-label="선택한 사진" hidden>${photoActButtons(['personMove', 'personNot'], id => `data-photos-act-${id.toLowerCase()}`)}${photoActButtons(PHOTO_MENUS.selectBar, id => `data-photos-act-${id}`)}</div><div class="photos-act kptu-actbar" data-photos-fact role="group" aria-label="선택한 폴더" hidden><button type="button" class="kptu-act" data-photos-fact-enter>들어가기</button><button type="button" class="kptu-act" data-photos-fact-move>${actInner(ACT_ICON.move,'옮기기')}</button><button type="button" class="kptu-act" data-photos-fact-sw>끄기</button><button type="button" class="kptu-act" data-photos-fact-more aria-label="폴더 메뉴">${actInner(ACT_ICON.more,'메뉴')}</button></div><div class="photos-act kptu-actbar kptu-actbar-icon" data-photos-trash-act role="group" aria-label="선택한 휴지통 사진" hidden><button type="button" class="kptu-act" data-photos-restore>${actInner(ACT_ICON.restore,'되살리기')}</button><button type="button" class="kptu-act kptu-act-danger" data-photos-purge>${actInner(ACT_ICON.delete,'영구 삭제')}</button></div>`;
 const $ = sel => root.querySelector(sel);
 const body = $('[data-photos-body]'), noteEl = $('[data-photos-note]'), odHost = $('[data-photos-od]');
 const rail = $('[data-photos-rail]'), bubble = $('[data-photos-rail-bubble]'), thumb = $('[data-photos-rail-thumb]'), railMark = $('[data-photos-rail-mark]');
@@ -2138,7 +2139,7 @@ function runStripAct(id, item, btn) {
     case 'plant': return toPlant([item], btn);
     case 'record': return toRecord([item], btn);
     case 'text': return toText(item, btn);
-    case 'move': return openPick(btn, {kind:'photos', ids:[item.id]});
+    case 'move': return openPick(btn, {kind:'photos', ids:[item.id], items:[item]});
     case 'tag': return openPick(btn, {kind:'tag', items:[item]});
     case 'untag': return untagPicked([item]);
     case 'restore': return restorePicked([item]);
@@ -2404,6 +2405,7 @@ function paintSelect() {
   $('[data-photos-sel-count]').textContent = `${select.size}개 선택됨`;
   root.classList.toggle('is-selecting', on);
   const list = shownList();
+  paintSelectAll($('[data-photos-sel-all]'), on && list.length > 0 && list.every(x => select.has(x.id)));
   root.querySelectorAll('[data-photos-open]').forEach(b => {
     const item = list[cellIndex(b)];
     const picked = on && !!item && cellIds(item.id).every(id => select.has(id));
@@ -2437,6 +2439,24 @@ function paintSelect() {
   prepDelete(on && !inTrash ? group : null); // 요청 4249: 고르는 동안 [삭제] 판단 자료를 미리
 }
 const pickedItems = () => shownList().filter(x => select.has(x.id));
+// [전체 선택]: 지금 보는 목록 모두, 이미 모두 골랐으면 모두 풀기. 폴더 안은 아직 덜 받은 쪽까지 받아 정말 전부를 고른다([사진] 전체 흐름은 지금까지 받은 것까지).
+let allBusy = false;
+async function selectAllShown() {
+  if (allBusy || busy || !select.active) return;
+  const spot = () => `${tab}|${at}|${pAt}|${gdAt}|${album}`, here = spot(), ids = () => shownList().map(x => x.id);
+  if (!moreInFolder() && ids().length && ids().every(id => select.has(id))) { select.items = new Set(); return paintSelect(); }
+  allBusy = true;
+  try {
+    for (let guard = 0; moreInFolder() && guard < 100; guard++) {
+      const n = ids().length;
+      await (pAt !== null ? loadPhoneFolder(pAt) : loadFolder(at));
+      if (!select.active || spot() !== here) return;
+      if (ids().length === n) break; // 못 받았다: 받은 것까지만
+    }
+  } finally { allBusy = false; }
+  select.items = new Set(ids()); paintSelect();
+}
+const moreInFolder = () => tab === 'folders' && gdAt === null && (pAt !== null ? pFor === pAt && !pEnded : at !== null && fFor === at && !fEnded);
 function startSelect(item) { if (fsel.stop()) paintFolderPick(); select.start(cellIds(item.id), item.id); paintSelect(); }
 async function starPicked() {
   const all = pickedItems(), can = all.filter(x => x.kind !== 'gdrive');
@@ -2491,9 +2511,8 @@ const sendablePicked = () => pickedItems().filter(x => !x.video).slice(0, SHARE_
 function sendPickedTo(where, trigger) { return sendItemsTo(where, sendablePicked(), trigger, {fromPick:true}); }
 function openDiaryDay(day) {
   if (!day) return;
-  requestDiaryDay(day);
   if (photoStripOpen()) closePhotoStrip({restore:false});
-  window.KPTURouter?.go?.('diary', {source:'delegated'});
+  void import('./source-open.js').then(m => m.openDiaryDay(day));
 }
 async function sendItemsTo(where, list, trigger, {fromPick = false, ask = true} = {}) {
   list = (list || []).filter(x => x && !x.video).slice(0, SHARE_MAX);
@@ -4749,6 +4768,9 @@ function openFolderPick(trigger, p) {
 }
 async function openPick(trigger, what) {
   if (busy) return;
+  // 크게 보기에서 연 한 장(what.items)은 지금 목록에 없을 수 있다(그날 사진·홈에서 연 '1 / 1'). 목록에서 못 찾으면 받은 것을 쓴다.
+  // 폴더를 읽는 사이 메뉴가 닫혀 누른 단추가 사라져도 [옮길 곳] 창은 연다(전에는 말없이 끝났다 — 2026-12-27 사용자 지적).
+  const given = new Map((what.kind === 'photos' && what.items || []).map(x => [x.id, x])), kept = !!given.size;
   // PHOTO-폴더스위치 ③: 폰 사진만 고르면 폰 폴더로(앱 0.4.1+), 원드라이브 사진만이면 원드라이브 폴더로. 섞이면 원드라이브 사진만(다른 출처 사이 옮기기는 없음).
   if (what.kind === 'photos') {
     // S46-24 ④: 구글 드라이브 사진만 고르면 구글 드라이브 폴더로(맨 위 층을 먼저 읽음). 섞이면 구글 드라이브 사진은 뺀다.
@@ -4757,8 +4779,9 @@ async function openPick(trigger, what) {
       if (!gdUsable()) return notify('구글 드라이브 · 권한 없음');
       await gdLoadLevel('root');
       const byId = new Map([...shownList(), ...gdItems, ...gdFItems].map(x => [x.id, x]));
-      const list = gdIds.map(id => byId.get(id)).filter(Boolean);
-      if (!list.length || !trigger.isConnected) return;
+      const list = gdIds.map(id => byId.get(id) || given.get(id)).filter(Boolean);
+      if (!list.length) return notify('사진을 찾지 못했어요. 다시 열어 주세요.', {error:true});
+      if (!trigger.isConnected && !kept) return;
       openFolderPick(trigger, {kind:'gdphotos', items:list, anchor:trigger}); return;
     }
     if (gdIds.length) { notify('구글 드라이브 사진은 따로 선택해 옮겨 주세요.'); what = {...what, ids:what.ids.filter(id => !String(id).startsWith('gd:'))}; }
@@ -4767,8 +4790,9 @@ async function openPick(trigger, what) {
       if (!phoneOps()) return notify('폰 사진을 옮기려면 앱 새 판이 필요해요.');
       await loadPhoneFolders();
       const byId = new Map([...shownList(), ...pItems, ...aItems].map(x => [x.id, x]));
-      what = {kind:'phphotos', items:ph.map(id => byId.get(id)).filter(Boolean)};
-      if (!what.items.length || !trigger.isConnected) return;
+      what = {kind:'phphotos', items:ph.map(id => byId.get(id) || given.get(id)).filter(Boolean)};
+      if (!what.items.length) return notify('사진을 찾지 못했어요. 다시 열어 주세요.', {error:true});
+      if (!trigger.isConnected && !kept) return;
       openFolderPick(trigger, {...what, anchor:trigger}); return;
     }
     if (ph.length) notify('폰 사진은 따로 선택해 옮겨 주세요(원드라이브 사진만 옮겨요).');
@@ -4784,7 +4808,7 @@ async function openPick(trigger, what) {
   if (what.kind === 'tag') await loadTags(); else await loadTree();
   if (what.kind === 'tag' && !tags) return notify('앨범을 읽지 못했어요.', {error:true});
   if (what.kind !== 'tag' && !tree) return notify(`폴더를 읽지 못했어요: ${treeFailed}`, {error:true});
-  if (!trigger.isConnected) return;
+  if (!trigger.isConnected && !kept) return;
   if (what.kind !== 'tag') { openFolderPick(trigger, what); return; }
   pickFor = what; pickMenu.open(trigger);
 }
@@ -5022,6 +5046,7 @@ root.addEventListener('click', event => {
   if (b.matches('[data-photos-alike-retry]')) { alikeFailed = false; return render(); }
   if (b.matches('[data-od-link]')) return linkMenu.open(b);
   if (b.matches('[data-photos-sel-off]')) { select.stop(); return paintSelect(); }
+  if (b.matches('[data-photos-sel-all]')) return void selectAllShown();
   if (b.matches('[data-photos-day-pick]')) { select.toggle(items.filter(x => x.day === b.dataset.photosDayPick && photoHit(x)).map(x => x.id), {anchor:false}); return paintSelect(); }
   if (b.matches('[data-photos-act-star]')) return starPicked();
   if (b.matches('[data-photos-act-share]')) return shareButton(b);

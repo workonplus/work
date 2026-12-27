@@ -47,7 +47,7 @@ async function openSource(line, rt, trigger) {
   if (row.kind === 'diary') { await window.KPTURouter.openFrom('journal', () => { if (row.journal_day) window.KPTUJournal?.show?.(row.journal_day); }); return; }
   const [open, ask] = await Promise.all([import('./source-open.js'), import('./basket-note-tasks.js')]);
   if (row.kind === 'note') { await open.openNote(id, {gone, rt}); return; }
-  ask.requestBasketNote(id, rt); await open.openOnScreen('basket');
+  await open.openNote(id, {rt});
 }
 
 // 약속 하나의 이력을 연다. parent(): 뒤로가기·Esc로 돌아갈 앞 이력, back: 그 앞 이력이 남긴 모습 {view, top, other, edits}. id: 약속 기록(이미 대체된 것이면 서버가 지금 것으로 잇는다), title: 누른 줄의 제목(받는 동안 머리), refocus(): 닫힌 뒤 그 줄(다시 그려졌을 수 있음).

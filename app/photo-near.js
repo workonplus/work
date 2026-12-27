@@ -2,7 +2,7 @@
 // 그날 기록은 날마다 한 번만 읽어 이 화면 메모리에 둔다(같은 날 사진을 넘길 때 다시 읽지 않음, 기기 저장 없음). 줄에 나오는 기록이 저장되면 버리고 다시 읽는다. 자기 작업공간 기록만(RLS 그대로).
 // 못 읽은 종류는 빈 목록으로 본다(줄이 비어도 사진 보기는 그대로) — 그날은 기억하지 않아 다음에 볼 때 다시 읽는다. 하루 기록은 있는지만 보고 글은 줄에 쓰지 않는다(잠금은 그 화면이 지킨다).
 import {readWeekEvents, readWeekMeetings, readOrgUpdates, eventsOn, ownerScope} from './journal-data.js';
-import {readDiaryDay, requestDiaryDay} from './diary-data.js';
+import {readDiaryDay} from './diary-data.js';
 import {seoulClock} from './meeting-time.js';
 import {openGoogleEvent} from './event-open.js';
 import {openReport} from './report-open.js';
@@ -44,7 +44,7 @@ export function createPhotoNear(rt = window.KPTURuntime) {
       if (row.kind === 'event') return openGoogleEvent(row.open.id, row.open.calendarId);
       if (row.kind === 'meeting') return openReport(row.open.id);
       if (row.kind === 'org') return openPlace('organization', row.open.id);
-      if (row.kind === 'day') { requestDiaryDay(String(item?.day || '')); return window.KPTURouter?.openFrom ? window.KPTURouter.openFrom('diary') : window.KPTURouter?.go?.('diary', {source: 'delegated'}); }
+      if (row.kind === 'day') return (await import('./source-open.js')).openDiaryDay(String(item?.day || ''));
       return null;
     },
   };

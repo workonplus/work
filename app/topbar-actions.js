@@ -329,7 +329,7 @@ async function openWriter(kind='update',resume=null){
     // ED③ 노트: [+ 추가] → [노트] opens the note's new big window (note-window.js: title, [📎 첨부], the new editor). The saved note opens on
     // the basket's [노트] side.
     if(kind==='note'){
-      const [{openNoteWindow},{requestNoteDocOpen},{createNoteFolderPick,lastViewedFolder}]=await Promise.all([import('./note-window.js'),import('./basket-note-tasks.js'),import('./note-folder-pick.js'),window.KPTUViewLoader?.prepare?.('basket')]);
+      const [{openNoteWindow},{createNoteFolderPick,lastViewedFolder}]=await Promise.all([import('./note-window.js'),import('./note-folder-pick.js'),window.KPTUViewLoader?.prepare?.('basket')]);
       if(owner!==window.KPTURuntime?.session?.read?.()?.user?.id)return;
       // NOTE-탐색기 후속 ⑤: the note window's [폴더 ▾] is the same folder tree picker as the note screen (note-folder-pick.js → library-move-picker.js).
       // It starts at the top folder named by the last viewed folder setting (server view settings; none = 폴더 밖). The chosen folder (id) is
@@ -337,8 +337,7 @@ async function openWriter(kind='update',resume=null){
       const pick=createNoteFolderPick({initial:lastViewedFolder(),...(resume?{initial:null,initialId:resume.body?.folder||null}:{}),title:'새 노트를 넣을 폴더'});void pick.load();
       return !!openNoteWindow({text:'',title:'새 노트',blocks:true,resume,noteFolder:{label:pick.label,open:pick.open,get:pick.get,set:pick.set,put:pick.put,watch:pick.watch,close:pick.close,write:true},onClose:({saved,late})=>{
         if(saved?.kind!=='note'||late)return; // late: 떠난 뒤에 저장이 끝남 — 화면을 옮기지 않는다
-        requestNoteDocOpen(saved.id);
-        const go=()=>window.KPTURouter?.go('basket',{source:'delegated'});
+        const go=()=>void import('./source-open.js').then(m=>m.openNote(saved.id));
         if(history.state?.kptuOverlay==='edWindow')window.addEventListener('popstate',()=>queueMicrotask(go),{once:true});else go();
       }});
     }

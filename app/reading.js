@@ -25,8 +25,7 @@ import {READING_TRASH_KIND, READING_TRASH_KEY, TRASH_STATE} from './project-tras
 import {setDragGhostImage} from './drag-ghost.js';
 import {loadHighlights, highlightsNow, sourceHighlights, sourceMarks, onHighlights, paintMarks, bindMarks, noteFromSelection, noteWithNotice, revealMark, markActions} from './text-highlights.js';
 import {onCounts} from './link-counts.js';
-import {openOnScreen} from './source-open.js';
-import {requestNoteDocOpen} from './basket-note-tasks.js';
+import {openNote, openOnScreen} from './source-open.js';
 import {createNoteDoc} from './basket-data.js';
 import {bindSelectZone} from './text-select-bar.js';
 import {renderFilterChips} from './filter-chips.js';
@@ -849,7 +848,7 @@ async function addWritten(noteId) {
   try { out = await addNoteItem(noteId); }
   catch {
     notify('저장한 글에 넣지 못했어요 · 노트에는 저장했어요', {error: true, record: false,
-      actions: [{label: '노트 열기', run: ({close}) => { close(); requestNoteDocOpen(noteId); void openOnScreen('basket'); }}]});
+      actions: [{label: '노트 열기', run: ({close}) => { close(); void openNote(noteId); }}]});
     return;
   }
   const row = out.row;
@@ -907,7 +906,7 @@ async function startEdit(id) {
   const kind = editKind(id);
   if (kind === 'news') { const link = newsLinkOf(id); void markOpened(id); await openNews(link, {edit: true}); return; }
   // 직접 쓴 글(B①): 노트 편집기 그대로 — 그 노트를 노트 화면에서 연다(돌아오면 이 목록이 노트 제목·글자를 다시 읽는다).
-  if (kind === 'note') { const row = rowOf(id); if (row) { requestNoteDocOpen(row.note_id); void openOnScreen('basket'); } return; }
+  if (kind === 'note') { const row = rowOf(id); if (row) void openNote(row.note_id); return; }
   if (kind !== 'own') return;
   state.editNote = ''; state.editBusy = false;
   if (state.open !== id) await openItem(id);
@@ -942,7 +941,7 @@ async function makeNote(id) {
   if (!note?.id) return;
   const router = window.KPTURouter;
   notify(made.cut ? '노트로 만들었어요 · 긴 글이라 앞부분만 넣었어요' : '노트로 만들었어요', {record: false,
-    actions: [{label: '열기', run: ({close}) => { close(); requestNoteDocOpen(note.id); void openOnScreen('basket'); }}]});
+    actions: [{label: '열기', run: ({close}) => { close(); void openNote(note.id); }}]});
 }
 async function marksToNote(id) {
   const marks = sourceHighlights('reading', id);

@@ -10,7 +10,7 @@ const n='10000000-0000-4000-8000-000000000001',o='30000000-0000-4000-8000-000000
 const RAW='10/20 기자회견 준비 회의\n장소: 본사 앞\n참석 30명';
 async function fixture(page,{metadata={keep:'그대로'}}={}){
  const home=await openHome(page),errors=[],patches=[],sourceReads=[],confirms=[];
- const note={id:n,workspace_id:'w',occurred_at:stamp,updated_at:stamp,raw_text:RAW,ai_export_allowed:true,archived_at:null,attachments:[],metadata};
+ const note={id:n,kind:'basket',workspace_id:'w',occurred_at:stamp,updated_at:stamp,raw_text:RAW,ai_export_allowed:true,archived_at:null,attachments:[],metadata};
  page.on('pageerror',e=>errors.push(e.message));page.on('console',e=>{if(e.type()==='error')errors.push(e.text());});
  const tables={app_suborganizations:[{id:o,workspace_id:'w',name:'합성 한빛지부',active:true}],app_suborganization_assignees:[{organization_id:o,user_id:'home-test'}],app_spaces:[{id:p,workspace_id:'w',owner_id:'home-test',name:'합성 기자회견 준비',status:'active',metadata:{project_system:'v2'}}]};
  for(const [table,items] of Object.entries(tables))await page.route(SB+'/rest/v1/'+table+'?**',route=>{const q=new URL(route.request().url()).searchParams;return route.fulfill({json:items.slice(Number(q.get('offset')||0),Number(q.get('offset')||0)+Number(q.get('limit')||items.length))});});
@@ -68,7 +68,10 @@ for(const width of [390,1280])test(`a task made from a note is listed on the not
  const editorLink=page.locator('#gtSourceNote [data-gt-source-note]');await expect(editorLink).toHaveText('출처 글');await expect(editorLink).toHaveAttribute('href',`./?view=basket&note=${n}`);
  // One contains query per list load, never one per task.
  expect(f.sourceReads).toHaveLength(1);expect(f.sourceReads[0]).toMatchObject({workspace_id:'eq.w',select:'id,tasks:metadata->tasks'});
+ // 폰은 닫으면 누르기 직전 화면(읽던 그 글)이다(2026-12-27 사용자 결정, B1-2). PC는 옆 칸만 닫힌다. 출처 글 줄은 할 일 화면에 따로 들어가서 본다.
  await page.locator('#gtTaskModal [data-gt-close]').click();await expect(page.locator('#gtTaskModal')).toBeHidden();
+ if(width<761){await expect(page.locator('#basketView')).toBeVisible();await expect(page.locator('[data-basket-read-text]')).toBeVisible();await page.evaluate(()=>window.KPTURouter.go('tasks'));}
+ await expect(page.locator('#tasksView')).toBeVisible();
  const rowLink=page.locator('[data-google-task="home-created-5"] [data-gt-source-note]');await expect(rowLink).toHaveText('출처 글');
  await expect(page.locator('[data-google-task="today"] [data-gt-source-note]')).toHaveCount(0);
  expect(await noWideScroll(page)).toBe(true);
