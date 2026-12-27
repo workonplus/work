@@ -123,7 +123,7 @@ test('screen code: the weekly original upload goes through saveUnionForm',()=>{
   assert.match(journal,/saveUnionForm\(file/);
 });
 
-// S68-21(명진 11/22 17:04): 서식 분류 이름 — WORK ON+ 기본(girok) '서식', 명진 화면(nojo_words)·노동조합+ 얼굴 '노조 서식' 그대로.
+// S68-21(사용자 11/22 17:04): 서식 분류 이름 — WORK ON+ 기본(girok) '서식', 사용자 화면(nojo_words)·노동조합+ 얼굴 '노조 서식' 그대로.
 // 저장된 분류 값은 바꾸지 않는다: 찾기는 세 이름 모두, 올릴 때 내 목록에 '노조 서식'이 이미 있으면 그 분류를 계속 쓴다.
 test('S68-21: 서식 분류 이름은 얼굴 단어, 저장된 값은 그대로 찾고 이어 쓴다',()=>{
   const girok=wordIn(FACES.girok,'노조 서식'),mine=wordIn(withWordBase(FACES.girok,'nojo'),'노조 서식');

@@ -246,7 +246,7 @@ details.okp-brief>summary{display:flex;gap:6px;align-items:baseline;cursor:point
 #wdInbox.basket-drop-target{position:relative}
 #wdInbox .basket-clip .basket-clip-label{display:none}
 
-/* UI-기록줄균일(S70-85, 명진 11/26 09:29 "어떤건 위아래로 길고 어떤건 짧아"): 조직 관리 기록 줄은 글·연결·사진 줄 모두 같은 높이.
+/* UI-기록줄균일(S70-85, 사용자 11/26 09:29 "어떤건 위아래로 길고 어떤건 짧아"): 조직 관리 기록 줄은 글·연결·사진 줄 모두 같은 높이.
    틀 하나 [날짜 칸 | 본문(두 줄 높이) | ⋯ 위 · 꺾쇠 아래]. 본문 글자 크기·줄 높이도 하나(13px / --kptu-rec-lh). 따로 줄을 차지하던 [펼치기] 줄과
    '잊지 말기 연결' 글자 줄은 없다(표시 그림만 글 앞에, 이름은 그림이 읽어 준다). 사진은 본문 오른쪽 작은 그림(두 줄 높이), 파일 이름 띠와 '상세:'는 펼친 뒤에만.
    펼친 줄(data-rec-open)만 길어진다. 고쳐 쓰는 칸·원래 글 보기는 줄 밖이라 그대로. */

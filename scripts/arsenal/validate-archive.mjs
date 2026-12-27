@@ -160,7 +160,7 @@ export function auditArchive(matches, { complete = true, baselineMatches, today 
       }
     }
 
-    // 경기 분위기 사진(명진 12/04 결정: 저작권 무관·나만 봄). 시즌과 관계없이 모양만 본다.
+    // 경기 분위기 사진(사용자 12/04 결정: 저작권 무관·나만 봄). 시즌과 관계없이 모양만 본다.
     if (match.photos !== undefined) auditPhotos(match.photos, name, errors);
     auditMediaRule(match, name, today, errors, warnings);
 

@@ -223,7 +223,7 @@
 .fx-job-skipped .fx-job-nm { color:var(--kptu-muted); }
 .fx-jobs-none { margin:0; padding:16px 12px; color:var(--kptu-muted); font-size:12px; }
 
-/* FILES-통합 2-③ 두 칸(S49-30, 명진 결정 H-2, 시안 ⑥ 폴드 884 · ⑧ PC 1440). 칸 둘은 같은 칸 모양(.fx-listcol)을 나란히.
+/* FILES-통합 2-③ 두 칸(S49-30, 사용자 결정 H-2, 시안 ⑥ 폴드 884 · ⑧ PC 1440). 칸 둘은 같은 칸 모양(.fx-listcol)을 나란히.
    칸 위 줄(위치 줄 + 정렬, 폴드는 ▾ 나무)은 밑선 2px, 지금 칸은 강조색 밑선(시안 pane-top.cur). 폴드 두 칸은 왼쪽 나무 대신 칸 위 ▾ 나무.
    미리보기는 두 칸이면 덮는 칸. 칸 사이로 끌면 받는 칸에 '여기에 놓으면 → 복사 · 옮기기' 점선 안내, 놓으면 작은 고르기(fx-drop-ask). */
 .fx-crumb[hidden], .fx-sort[hidden], .fx-ptop[hidden], .fx-ptree[hidden], .fx-drop-ask[hidden] { display:none; }
@@ -348,9 +348,9 @@
   .fx[data-fx-two="phone"] .fx-list .fx-rows:not(.fx-grid) .fx-row:has(> .fx-th) { grid-template-columns:32px minmax(0,1fr); }
 }
 
-/* FILES-칸따로스크롤(S52-41 ②, 명진 11/08 — 이 화면에서는 C8 'UI-칸안스크롤하나로'보다 우선): 폴드 펼침·PC(600px~)에서 맨 위 줄·고르기 막대는 화면 위에 고정,
+/* FILES-칸따로스크롤(S52-41 ②, 사용자 11/08 — 이 화면에서는 C8 'UI-칸안스크롤하나로'보다 우선): 폴드 펼침·PC(600px~)에서 맨 위 줄·고르기 막대는 화면 위에 고정,
    나무(·두 칸이면 칸마다)는 follow-pane.js가 그 아래(--follow-top)에 붙여 따로 스크롤한다(.kptu-follow-pane, desktop-ui.css 한 곳). 폰은 지금대로. */
-/* UI-위쪽줄흰띠·여백(S55-19, 명진 11/10): 고정한 두 줄의 바탕은 화면 바탕(--kptu-bg) — 아스날(.ars-bar)·사진(.photos-bar)·전체 검색(.gs-view-bar)과 같이.
+/* UI-위쪽줄흰띠·여백(S55-19, 사용자 11/10): 고정한 두 줄의 바탕은 화면 바탕(--kptu-bg) — 아스날(.ars-bar)·사진(.photos-bar)·전체 검색(.gs-view-bar)과 같이.
    흰색(--kptu-surface)으로 칠하면 화면 바탕 위에 흰 띠로 떠 보인다. 맨 위 줄 아래 선은 빼고(같은 바탕이라 칸 테두리와 겹선), 아래 칸과는 아스날 위쪽 줄과 같은 6px을 띄운다. */
 .fx.fx-split-scroll > .fx-top { position:sticky; top:var(--kptu-stick-top,0px); z-index:6; background:var(--kptu-bg); border-bottom:0; }
 .fx.fx-split-scroll > .fx-bar:not([hidden]) { position:sticky; top:calc(var(--kptu-stick-top,0px) + var(--fx-top-h,40px)); z-index:6; }
@@ -359,7 +359,7 @@
 .fx.fx-split-scroll .fx-listcol.kptu-follow-pane > .fx-ptop { position:sticky; top:0; z-index:2; }
 .fx.fx-split-scroll .fx-prev { top:calc(var(--fx-head-h,40px) + 4px); max-height:calc(100dvh - var(--fx-head-h,40px) - 16px); }
 
-/* FILES-두칸나무접기(S52-41 ③, 명진 결정 (가)): 두 칸 보기면 왼쪽 나무를 접어 두고(두 칸이 화면을 반씩), 맨 위 줄 왼쪽 ◫(공용 icon-btn)로 연다.
+/* FILES-두칸나무접기(S52-41 ③, 사용자 결정 (가)): 두 칸 보기면 왼쪽 나무를 접어 두고(두 칸이 화면을 반씩), 맨 위 줄 왼쪽 ◫(공용 icon-btn)로 연다.
    폴드 두 칸도 같게 — 열면 나무 | 두 칸. 한 칸 보기·폰은 그대로. */
 .fx-tree-tog[hidden] { display:none; }
 .fx[data-fx-two][data-fx-tree-shut] .fx-tree { display:none; }

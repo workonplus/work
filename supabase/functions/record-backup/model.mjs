@@ -1,4 +1,4 @@
-// PRIVACY-백업안내(S66-01, 시안 docs/design/mockups/backup-export.html, #2677 명진 확정): '내 기록 백업'의 순수 부분.
+// PRIVACY-백업안내(S66-01, 시안 docs/design/mockups/backup-export.html, #2677 사용자 확정): '내 기록 백업'의 순수 부분.
 // 무엇을 담는지(종류·표·읽는 조건), 표를 CSV·읽기용 글로 바꾸는 일, 오래된 백업 고르기. 네트워크·Drive·인증은 handler.ts가 한다.
 // 이 파일은 Deno(Edge)와 Node 시험이 같이 읽는다.
 //
@@ -49,7 +49,7 @@ export const NOT_BACKED = Object.freeze({
   app_tg_bot_alert_sent: '텔레그램 봇이 보낸 알림 열쇠(두 번 보내기 막기). 내용이 없다',
   app_tg_bot_downloads: '텔레그램 봇 파일 받기 하루 합계(상한 세기). 파일은 드라이브에 있다',
 });
-export const KEEP_WEEKS = 4;            // 11/16 명진 확정: 최근 4주만 보관(오래된 날짜 폴더는 드라이브 휴지통으로)
+export const KEEP_WEEKS = 4;            // 11/16 사용자 확정: 최근 4주만 보관(오래된 날짜 폴더는 드라이브 휴지통으로)
 export const AUTO_EVERY_DAYS = 7;       // 매주 자동 백업
 export const ROWS_PER_TABLE = 20000;    // 넘으면 잘린 백업을 만들지 않고 실패
 export const DOC_BYTES = 3 * 1024 * 1024; // 읽기용 문서 상한(넘으면 문서는 건너뛰고 CSV만)

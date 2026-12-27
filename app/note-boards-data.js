@@ -1,4 +1,4 @@
-// NOTE-보드폴더(명진 요청 2026-12-05 14:54): 노트 보드·보드 폴더 표(app_note_boards·app_note_board_folders, migration 20261205140000) 읽기·쓰기.
+// NOTE-보드폴더(사용자 요청 2026-12-05 14:54): 노트 보드·보드 폴더 표(app_note_boards·app_note_board_folders, migration 20261205140000) 읽기·쓰기.
 // 기존 owner-RLS REST 길(rt.api)만 쓴다. 기기 저장 없음. 표가 아직 없으면(DB 적용 전·되돌린 뒤, PostgREST 404/PGRST205) readBoardData가 {ready:false}를
 // 돌려주고 화면은 옛 화면 기억 목록(view_prefs.note_boards)을 읽기만 한다. 보드 안 내용(노트 자리·선·글 상자)은 보드 id에 걸려 있어 이 모듈이 손대지 않는다.
 const ws = rt => { const id = rt.context.read()?.workspace?.id; if (!id) throw new Error('작업공간을 확인하지 못했어요.'); return encodeURIComponent(id); };

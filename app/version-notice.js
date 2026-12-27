@@ -16,7 +16,7 @@ export function startVersionNotice(scriptUrl){
   const current=version(script.searchParams.get('v'));
   if(current===null)return;
   appVersionNow.current=current;
-  // UI-업데이트안내 → UPDATE-운영자전용기록업데이트소식(명진 11/15 13:37): 새 판 안내 줄은 운영자에게만 띄운다(이용자에게는 창·줄 없음,
+  // UI-업데이트안내 → UPDATE-운영자전용기록업데이트소식(사용자 11/15 13:37): 새 판 안내 줄은 운영자에게만 띄운다(이용자에게는 창·줄 없음,
   // 새 판은 다음에 열 때 조용히 반영). 운영자 판정은 서버 허용 표(app_my_features)이고, 바뀐 것 세기는 서버 기록(app_release_notes_read, 운영자만)에서 한다.
   // 이 화면이 열릴 때 마지막 기록 버전명(known)을 한 번 기억하고(메모리만), 새 판이 뜨면 서버 기록에서 known 뒤로 생긴 것만 센다. 못 읽으면 지금 문구 그대로.
   // S70-52 APP-새판알림안뜸: 운영자인지 한 번만 묻고 그 답을 탭이 살아 있는 내내 썼다. 열 때 그 한 번이 실패하면(잠깐 끊김·서버 오류·시간 초과 —

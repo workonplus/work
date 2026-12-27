@@ -92,7 +92,7 @@ test('일시: 파일 이름 > AI 날짜 > 글 첫 줄, 시각은 파일 시각 �
 // V93-RM1(2026-12-09 사용자 결정 '올린 녹음 파일을 글로 바꾸는 기능도 같이 지워'): 녹음 파일 → 전사 규칙(audioCheck·durationText·sizeText·
 // transcribeFailText·MAX_AUDIO_FILE·TRANSCRIBE_EXT·isAudioFile)은 화면 쪽에서 지웠다. 없음 확인은 tests/recording-removed.test.mjs.
 
-// S61-5 REC-전사삭제 + S61-24 REC-요약단추삭제(명진 11/13 '빼자'): [회의] 입력 창의 [녹음·전사 넣기] → [녹음 요약하기] 길은 화면·경로째 없다.
+// S61-5 REC-전사삭제 + S61-24 REC-요약단추삭제(사용자 11/13 '빼자'): [회의] 입력 창의 [녹음·전사 넣기] → [녹음 요약하기] 길은 화면·경로째 없다.
 test('지금은 없음: [녹음·전사 넣기]·[녹음 요약하기] 화면과 그 길만 쓰던 잇기 물음(join_text)이 없다',()=>{
   assert.ok(!existsSync(new URL('../app/meeting-transcript-draft.js',import.meta.url)),'화면 모듈 파일을 지웠다');
   const loader=read('app/view-loader.js');

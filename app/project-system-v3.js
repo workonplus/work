@@ -970,7 +970,7 @@ function paintTrashList(box){
  box.innerHTML=(trash.rows.length?`<div class="ps3-plist">${trash.rows.map(trashRowHtml).join('')}</div>`:empty())+note
 }
 // S70-65 UI-밀기메뉴통일: 휴지통은 [되살리기][영구 삭제] 두 칸 그대로, 이름은 용어 기준표대로 '되살리기'(줄 끝 단추·선택 막대도 같은 이름).
-// UI-줄밀기 Raindrop식(S68-26 2/2, 명진 11/22 21:31): 폰 휴지통 줄 — 왼쪽으로 밀면 [되살리기](줄 끝 단추와 같은 restoreFromTrash, 끝까지 밀어도 칸만 — S70-60)·[영구 삭제]
+// UI-줄밀기 Raindrop식(S68-26 2/2, 사용자 11/22 21:31): 폰 휴지통 줄 — 왼쪽으로 밀면 [되살리기](줄 끝 단추와 같은 restoreFromTrash, 끝까지 밀어도 칸만 — S70-60)·[영구 삭제]
 // (⋯ [영구 삭제]와 같은 purgeFromTrash, 되돌릴 수 없어 끝까지 밀어도 칸만 열리고 누르면 한 번 묻는다). 상위가 휴지통에 있는 줄은 [영구 삭제]만.
 // 오른쪽으로 밀면 그 줄이 골라져 'n개 선택됨 · [되살리기]'(하나씩 차례로 같은 길). 영구 삭제는 줄마다 묻는 길이라 여러 개 선택에 두지 않는다.
 let trashSwipe=null;

@@ -1,4 +1,4 @@
-// 옷장 시트 계산(app/wardrobe-sheet-model.mjs)과 저장 길(basket-data.js saveWardrobeNote·life-wardrobe-data.js applySheet) — 화면 없는 시험. 자료는 모두 가짜.
+// 옷장 시트 계산(app/wardrobe-sheet-model.mjs)과 저장 길(life-wardrobe-save.js saveWardrobeNote·life-wardrobe-data.js applySheet) — 화면 없는 시험. 자료는 모두 가짜.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as m from '../app/wardrobe-sheet-model.mjs';
@@ -220,7 +220,7 @@ test('칸 갖추기: 꽉 찬 옷장 폴더(20칸)는 두고 종류 폴더마다 
 // ---------- 저장 길 ----------
 test('saveWardrobeNote: 입은 날·그림·다른 칸은 그대로 두고 이음만 더하며, 그사이 바뀌었으면 다시 읽고 쓴다', async () => {
   globalThis.window ??= new EventTarget();
-  const {saveWardrobeNote} = await import('../app/basket-data.js');
+  const {saveWardrobeNote} = await import('../app/life-wardrobe-save.js');
   const note = {id: 'n1', title: '가', props: {p_abcd1234: 1}, updated_at: '2026-12-01T00:00:00Z', attachments: [{drive_file_id: 'mine'}], metadata: {folder_id: 't', folder: '상의', pinned_at: null, wardrobe: {worn: ['2026-12-02', '2026-12-01'], svg: '<svg/>'}}};
   const calls = []; let miss = 1;
   const rt = {context: {read: () => ({workspace: {id: 'w'}})}, api: async (path, o = {}) => { if (o.method !== 'PATCH') return [note]; calls.push([decodeURIComponent(path), o.body]); return miss-- > 0 ? [] : [{...note, ...o.body}]; }};

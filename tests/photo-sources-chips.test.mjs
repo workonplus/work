@@ -82,7 +82,7 @@ test('사진 메뉴: [폴더]·[휴지통]·[앨범]이 출처 켜기를 따른�
   // UI-폴더누르기한규칙(S57-5): PC 나무(wide)의 폰 폴더 줄은 앱이 옛 판이어도 ⋯가 있다(메뉴는 [이 폴더로 들어가기] 하나). 폰 나무는 그대로 phoneOps만.
   // PCM5(C11): 그 ⋯는 판정 한 곳(rowDotsShown)이 그릴 때만 — 넓은 화면은 ⋯ 없이 줄 우클릭·꾹 눌러 고른 뒤 막대 [메뉴](rightClick·touchPath).
   assert.match(row, /more:phoneOps\(\) \|\| wide \? \{attrs:\{'data-photos-pf-more':f\.id\}, label:`\$\{f\.name\} 폴더 메뉴`, className:'nx-more photos-fx-more', rightClick:true, touchPath:true\}/);
-  // UI-폴더이름펼치기(명진 11/24 18:09): 폰 나무 이름 누르기도 펼치기·접기만이라 폰 저장소 폴더 ⋯도 늘 있고 첫 줄이 [이 폴더로 들어가기](옛 판이면 + 켜기·끄기).
+  // UI-폴더이름펼치기(사용자 11/24 18:09): 폰 나무 이름 누르기도 펼치기·접기만이라 폰 저장소 폴더 ⋯도 늘 있고 첫 줄이 [이 폴더로 들어가기](옛 판이면 + 켜기·끄기).
   assert.match(s, /const enter = f && !f\.group \? menuBtn\('data-pfm-enter', FOLDER_ENTER_LABEL\) : '';\n\s*if \(!phoneOps\(\)\) return enter \+ sw;/);
   // PHOTO-폰폴더나무: 폰 나무 줄(묶음 줄 포함)은 늘 ⋯가 있다.
   const ptree = s.slice(s.indexOf('function fxPhoneRowsHtml()'), s.indexOf('const fxBox ='));

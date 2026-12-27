@@ -193,7 +193,7 @@ function keepRowMenu(kept){
 }
 // UI-목록밀기 → UI-줄밀기 Raindrop식(S68-26): 폰 업데이트 줄 — 왼쪽으로 밀기 [보류로]/[보류 해제]·[삭제](휴지통 + 위쪽 '지웠어요 [되돌리기]', 묻지 않음: 되돌릴 수 있으므로),
 // 끝까지 밀어도 삭제는 바로 하지 않고 칸만 열린다. 오른쪽으로 밀기 → 여러 개 선택(막대 '[전체 선택][삭제]' 두 칸, S70-64b — 보류는 줄 밀기·⋯로). 기존 목록 ⋯의 길 그대로.
-// S70-65 UI-밀기메뉴통일(명진 11/26 08:16 가안): [보류로][수정][삭제] — [수정]은 ⋯ [수정]과 같은 길(상세를 쓰기 상태로 연다).
+// S70-65 UI-밀기메뉴통일(사용자 11/26 08:16 가안): [보류로][수정][삭제] — [수정]은 ⋯ [수정]과 같은 길(상세를 쓰기 상태로 연다).
 // 분류 완료는 갈 곳을 골라야 해서 한 번에 끝나는 처리가 아니므로 줄 밀기에 두지 않는다(옮기기 칸 없음, 공유 길 없음).
 bindRowSwipe(root.querySelector('[data-basket-rows]'),{row:'[data-basket-row-item]',enabled:()=>!busy&&(!selected||isSplit())&&!rowMenu,
   actions:el=>{const note=notes.find(n=>n.id===el.dataset.basketRowItem);if(!note)return null;return {start:PICK,end:[note.archived_at?{key:'unhold',label:'보류 해제',tone:'muted'}:{key:'hold',label:'보류로',tone:'muted'},EDIT,DELETE]};},
@@ -461,7 +461,7 @@ forget=mountForgetList(root.querySelector('[data-basket-rows]'),{rt,statusEl:roo
   updateStamps:()=>loadingRun&&!notes.length?null:visibleNotes(notes,links,'unclassified',docs).map(n=>String(n.created_at||'')),
   shown:()=>window.KPTURouter?.current==='basket'&&kind==='memo'&&!list.hidden&&document.visibilityState==='visible'});
 void forget.refresh();
-// S70-57 UI-메뉴별검색(명진 11/26 "메뉴별 검색창은 '<메뉴>에서 찾기'로 통일"): [잊지 말기] 목록이 보일 때 맨 위 칸 = '잊지 말기에서 찾기'.
+// S70-57 UI-메뉴별검색(사용자 11/26 "메뉴별 검색창은 '<메뉴>에서 찾기'로 통일"): [잊지 말기] 목록이 보일 때 맨 위 칸 = '잊지 말기에서 찾기'.
 // 거르기는 목록의 유일한 renderer(forget-list.js items())가 한다. [노트] 쪽은 basket-notes.js의 '노트에서 찾기'(kind로 갈림).
 registerScreenFind('forget',{label:'잊지 말기에서 찾기',
   active:()=>window.KPTURouter?.current==='basket'&&kind==='memo'&&!list.hidden,

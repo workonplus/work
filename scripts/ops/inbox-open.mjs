@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 요청함 대기 목록 계산 (OPS-요청함대기계산, 2026-11-02 명진 결정: 기억이 아니라 계산으로 남은 일을 센다).
+// 요청함 대기 목록 계산 (OPS-요청함대기계산, 2026-11-02 사용자 결정: 기억이 아니라 계산으로 남은 일을 센다).
 //
 // 쓰는 법: Drive 문서 'Web2 요청함'을 텍스트로 받아 파일로 저장한 뒤
 //   node scripts/ops/inbox-open.mjs <요청함.txt> [--roadmap docs/roadmap.md] [--open-prs 열린PR.json] [--now 2026-11-02T11:30+09:00] [--json]

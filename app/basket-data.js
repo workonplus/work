@@ -99,7 +99,7 @@ export async function saveUpdateText(id, {raw_text, doc = null, base}, rt = wind
   });
 }
 // 요청 4488: 여러 쪽 읽기는 공용 page-reads.mjs 한 곳(첫 쪽이 꽉 찼을 때만 다음 쪽들을 함께, 하나라도 실패하면 전체 실패).
-const pages = (path, rt, {key = '', onPage = null} = {}) => readPages(offset => rt.api(`${path}&limit=${PAGE_SIZE}&offset=${offset}`), {size: PAGE_SIZE, key, onPage});
+const pages = (path, rt, {key = '', onPage = null, options} = {}) => readPages(offset => rt.api(`${path}&limit=${PAGE_SIZE}&offset=${offset}`, options), {size: PAGE_SIZE, key, onPage});
 // 이 글들의 연결(링크 줄)만 읽는다(할 일 연결은 아님).
 const linksOf = (ids, rt) => pages(`/rest/v1/app_record_links?workspace_id=eq.${workspace(rt)}&note_id=in.(${ids.map(encodeURIComponent).join(',')})&select=id,note_id,status,summary,origin,project_id,organization_id,meeting_id,document_id,bundle_id,project:app_spaces(name,status),organization:app_suborganizations(name),meeting:app_meetings!app_record_links_meeting_id_fkey(title,series_name),document:app_documents(title,category),bundle:app_reference_bundles(name)&order=id.asc`, rt);
 // app_notes also holds notes, work lines and diary rows (MEMO-노트·JOURNAL-일지); each list reads one kind only.
@@ -347,14 +347,14 @@ export async function readNoteLinks(ids, rt = window.KPTURuntime) {
   return (await eachLane(groups, group => linksOf(group, rt))).flat();
 }
 // LIFE-L2(요청 4634): 폴더 나무 하나의 노트만(생활 › 옷장). 같은 owner-RLS 읽기. names = 폴더 id 없이 이름만 적힌 옛 노트를 위한 맨 위 폴더 이름
-// (어느 폴더 것인지는 부르는 쪽이 note-tree.mjs noteFolderId로 다시 가른다).
+// (어느 폴더 것인지는 부르는 쪽이 note-tree.mjs noteFolderId로 다시 가른다). 늘 새로 묻는다(먼저 떠난 읽기의 옛 답에 붙지 않게).
 export async function readFolderNotes(folderIds, {names = []} = {}, rt = window.KPTURuntime) {
   const fields = NOTE_FIELDS + ',parent_note_id';
   const ids = (folderIds || []).filter(id => /^[0-9a-f-]{36}$/i.test(String(id)));
   if (!ids.length) return [];
   const quoted = names.filter(Boolean).map(n => `and(metadata->>folder_id.is.null,metadata->>folder.eq."${String(n).replace(/[\\"]/g, '\\$&')}")`);
   const where = `or=${encodeURIComponent(`(${[`metadata->>folder_id.in.(${ids.join(',')})`, ...quoted].join(',')})`)}`;
-  return pages(`/rest/v1/app_notes?workspace_id=eq.${workspace(rt)}&kind=eq.note&${where}&select=${fields}&order=created_at.desc,id.desc`, rt);
+  return pages(`/rest/v1/app_notes?workspace_id=eq.${workspace(rt)}&kind=eq.note&${where}&select=${fields}&order=created_at.desc,id.desc`, rt, {options: {singleFlight: false}});
 }
 // One note again (after its files were saved): the same owner-RLS read as the list. null when it is gone.
 export async function readNoteDoc(id, rt = window.KPTURuntime) {
@@ -690,28 +690,6 @@ export function setNoteWorn(note, change, rt = window.KPTURuntime) {
     return metadata;
   }, rt);
 }
-// 옷장 시트(요청 4756, 설계 docs/design/wardrobe-sheet.md): 옷·코디 노트를 막 읽고 build(읽은 노트) → {title?, props?, raw_text?, folder?(옮길 폴더 {id,name}), wardrobe?(바꿀 칸만: sheet·outfit·place, null이면 그 칸을 지움)} 또는 null(쓸 것 없음).
-// 준 것만 PATCH 하나로 쓴다. metadata는 읽은 것 위에 준 wardrobe 칸과 폴더만 바꾸고(입은 날·그림 등은 그대로), 읽은 판(updated_at)과
-// metadata 작성자들이 지키는 칸이 그대로일 때만 적용된다. 입은 날은 updated_at을 옮기지 않으므로 따로 지킨다. 그사이 바뀌었으면 한 번 더 읽고 다시 한다.
-const wornGuard = old => {
-  const worn = plainObject(old.wardrobe) && Array.isArray(old.wardrobe.worn) ? old.wardrobe.worn : null, at = 'metadata->wardrobe->worn->>';
-  if (!worn?.length) return `&${at}0=is.null`;
-  return [0, Math.floor(worn.length / 2), worn.length - 1].map(i => `&${at}${i}=eq.${encodeURIComponent(worn[i])}`).join('') + `&${at}${worn.length}=is.null`;
-};
-export async function saveWardrobeNote(id, build, rt = window.KPTURuntime) {
-  const base = `/rest/v1/app_notes?id=eq.${encodeURIComponent(id)}&workspace_id=eq.${workspace(rt)}&kind=eq.note`;
-  for (let tries = 0; tries < 2; tries++) {
-    const fresh = await readNoteDoc(id, rt); if (!fresh) return null;
-    const next = build(fresh); if (!next) return fresh;
-    const old = plainObject(fresh.metadata) ? fresh.metadata : {};
-    const wardrobe = Object.fromEntries(Object.entries({...(plainObject(old.wardrobe) ? old.wardrobe : {}), ...(next.wardrobe || {})}).filter(([, v]) => v != null));
-    const metadata = {...old, wardrobe, ...(next.folder ? {folder_id:next.folder.id, folder:String(next.folder.name || '').trim()} : {})};
-    const guard = `updated_at=eq.${encodeURIComponent(fresh.updated_at)}${metaGuardValue('pinned_at', old.pinned_at)}${metaGuardValue('folder', old.folder)}${metaGuardValue('folder_id', old.folder_id)}${requestsGuard(old)}${journalGuard(old)}${taskGuard(firstTaskId(old))}${wornGuard(old)}`;
-    const saved = await rt.api(`${base}&${guard}&select=${noteFields()}`, {method:'PATCH', prefer:'return=representation', body:{...('title' in next ? {title:validateNoteTitle(next.title)} : {}), ...('props' in next ? {props:validateProps(next.props)} : {}), ...('raw_text' in next ? {raw_text:validateNoteBody(next.raw_text)} : {}), metadata, updated_at:new Date().toISOString()}});
-    if (Array.isArray(saved) && saved.length === 1) return saved[0];
-  }
-  throw Object.assign(new Error('옷이 그사이 바뀌었어요. 다시 읽어 주세요.'), {code:'note_changed'});
-}
 // 식물 정보 카드(요청 4910번, 설계 docs/design/plant-info.md): 식물 노트의 정보는 기존 metadata jsonb 한 열쇠(metadata.plant, 새 칸·DB 변경 없음).
 // change(지금 plant 또는 null) → 새 plant 객체(null이면 쓰지 않음). 고치기가 아니라 updated_at은 그대로, 다른 metadata 칸도 그대로(읽고-지키며-쓰기).
 // updated_at이 그대로라 plant.rev(쓸 때마다 1 올림)로 겹쳐 쓰기를 막는다: 읽은 뒤 다른 쓰기(사람의 수정·AI 채우기·다른 기기)가 끼면 다시 읽어 change부터 다시 한다(세 번까지).
@@ -987,3 +965,4 @@ export function placeSubOptions(notes, links, docs, place) {
   rows.sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'ko'));
   return [head, ...rows.map(({value, label}) => ({value, label}))];
 }
+export {plainObject, workspace, metaGuardValue, taskGuard, firstTaskId, noteFields}; // life-wardrobe-save.js

@@ -4,9 +4,9 @@ import {mkdirSync} from 'node:fs';
 import {bootLibrary,libFolder,libDoc} from './helpers/library-folder-server.mjs';
 import {start,openFiles,treeGo,setFilesView} from './helpers/files-server.mjs';
 import {screenFind} from './helpers/screen-find.mjs';
-// S60-13 UI-펼친폴더안놓기전체(명진 11/12 09:23, ★급★): "a폴더(파일·파일·파일 a) b폴더(파일 *·파일·파일)에서 * 파일을 끌어서 '파일 a' 쪽에만 가져가도
+// S60-13 UI-펼친폴더안놓기전체(사용자 11/12 09:23, ★급★): "a폴더(파일·파일·파일 a) b폴더(파일 *·파일·파일)에서 * 파일을 끌어서 '파일 a' 쪽에만 가져가도
 // 드롭이 가능하게. 비슷한 인터페이스는 모두". 공용 규칙(app/drop-open-folder.mjs): 펼친 폴더 묶음 안 아무 자리(자료 줄·[사진 n]·줄 사이) = 그 폴더.
-// 표시: 놓일 묶음 전체 옅은 바탕 + 그 폴더 줄 '여기에 놓기'. 명진 예 그대로(실제 마우스 끌기). 이름은 모두 지어낸 것.
+// 표시: 놓일 묶음 전체 옅은 바탕 + 그 폴더 줄 '여기에 놓기'. 사용자 예 그대로(실제 마우스 끌기). 이름은 모두 지어낸 것.
 // 화면 사진: S60_13_SHOTS=docs/design/screens/s60-13 일 때만 저장.
 const SHOTS=process.env.S60_13_SHOTS||'';
 const shot=async(page,name)=>{if(SHOTS){mkdirSync(SHOTS,{recursive:true});await page.screenshot({path:`${SHOTS}/${name}.png`})}};

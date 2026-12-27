@@ -39,7 +39,7 @@ const GRANTS={
 };
 const COUNTERS=['total_count','kept_count','room_count','personal_count','unsure_count','failed_count','batch_count','ai_requests','ai_input_tokens','ai_output_tokens'];
 
-// 명진의 통화 분석 v3.2(분석 앱 스크립트 analysisRenderMarkdown_)가 만드는 모양을 따른 지어낸 분석 파일.
+// 사용자의 통화 분석 v3.2(분석 앱 스크립트 analysisRenderMarkdown_)가 만드는 모양을 따른 지어낸 분석 파일.
 // work: is_work_related 값('true'|'false'|null=칸 없음). counterpart: 옛 모양 `## 상대 이름·직책` 절(null이면 절 없음).
 function analysis({version='3.2',work='true',status='검토대기',title='가상노조 위원장 · 3차 교섭 일정 변경',when='2026-10-24 09:30:00',ref='SRCFAKE0001aa',
   counterpart=null,txt='통화 010-0000-0000_261024_093000.txt',head='- 상대 이름: 홍길동\n- 상대 직책: 위원장\n- 주체 확인필요: 아니오',related='["가상노동조합"]',extraFront='',

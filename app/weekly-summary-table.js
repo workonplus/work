@@ -355,7 +355,7 @@ function cellAttrs(kind,row,label){
 }
 // ---- BIZ-기록하나로 B-3: 진행 칸 = 사업 '지금 상황'(설계 docs/design/record-one.md 2-4·2-7·3-1) ----
 // 그 주에 보이는 글 = 같은 사업의 week_start ≤ 그 주인 가장 나중 행(지난주 글이 이번 주에 이어 보임). 이번 주에 고치면 이번 주 행(지난주 행은 그대로).
-// 처음 한 번 채우기: 지금 상황 행이 하나도 없는 사업만 전환 주 행으로 — 전환 주(없으면 그 앞 주) 임시저장의 같은 칸 글(명진이 그 주에 직접 쓴 줄,
+// 처음 한 번 채우기: 지금 상황 행이 하나도 없는 사업만 전환 주 행으로 — 전환 주(없으면 그 앞 주) 임시저장의 같은 칸 글(사용자가 그 주에 직접 쓴 줄,
 // 없으면 weekly-base.js가 그 주에 깔아 둔 한글 파일 바탕 칸 글)·담당. 둘 다 없으면 '—'. 사람이 쓴 행은 덮지 않는다(DB 고유 색인 + 건너뛰기).
 // 칸 아래 흐린 '이번 주 기록 n' = 그 주 사업 보고 줄 + 그 주에 걸친 사업 기록(읽기만, 누르면 펼침, 보고 줄은 누르면 그 보고가 열림).
 const nowKit=()=>Promise.all([import('./business-now-model.mjs'),import('./business-now-data.js'),import('./fold-chevron.mjs')]).then(([NM,ND,F])=>({NM,ND,chev:F.chevHtml}));

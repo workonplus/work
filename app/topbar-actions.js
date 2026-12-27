@@ -42,7 +42,7 @@ const accounts=accountSlots.map(slot=>{
   // 내 프로필 화면 안 묶음 '소식'의 줄로만 있다(profile-settings.js, menu-model.mjs PROFILE_VIEWS).
   // UI-업데이트기록입구: [내 프로필] 바로 아래 [업데이트 기록] 줄, 오른쪽에 지금 판 이름을 작게(메뉴를 처음 열 때 기록 파일에서 채움).
   const updates=document.createElement('button');updates.type='button';updates.className='account-action account-updates';updates.dataset.updatesOpen='';
-  updates.innerHTML='<span class="account-action-name">업데이트 기록</span>'; // 명진 11/23: 이름 옆 '현재 판' 글자는 빼고 이름만
+  updates.innerHTML='<span class="account-action-name">업데이트 기록</span>'; // 사용자 11/23: 이름 옆 '현재 판' 글자는 빼고 이름만
   // UPDATE-운영자전용기록업데이트소식 PR1: 개발 기록은 운영자만 — 서버 허용 표(app_my_features)에 운영자 개발 키가 있을 때만 줄을 그린다.
   // 읽기 자체는 서버 함수가 운영자만 허용한다(화면에서 줄을 그리는 것은 편의일 뿐 막는 장치가 아님).
   updates.hidden=true;
@@ -93,7 +93,7 @@ const mobileAccount=accounts[0];
 const mobileTab=document.querySelector('#mobileMenuTab');
 const menuButton=()=>mobileTab;
 let mobileOpen=false,mobileClosing=false,mobileOpener=null;
-// S68-36 메뉴 창 정리(명진 11/23 확정, S48-6b 순서를 바꿈): 위에서부터 손잡이 → 설정 링크 묶음 → 운영 줄(+ 로그아웃) → 선 → 전체 검색 → 메뉴 칸.
+// S68-36 메뉴 창 정리(사용자 11/23 확정, S48-6b 순서를 바꿈): 위에서부터 손잡이 → 설정 링크 묶음 → 운영 줄(+ 로그아웃) → 선 → 전체 검색 → 메뉴 칸.
 // 메뉴 칸이 맨 아래(하단바 바로 위, 엄지 닿는 곳). 판 높이는 내용만큼이고, 화면보다 길면 아래 끝에 맞춰 열려 메뉴 칸이 먼저 보인다(판 안 스크롤).
 const sheetToBottom=()=>{if(mobilePanel)mobilePanel.scrollTop=mobilePanel.scrollHeight};
 

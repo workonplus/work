@@ -535,7 +535,7 @@ test('call: a call moved from the personal box (old created_at, recent moved_at)
   assert.ok(batchOf(h).sources.some(s=>s.kind==='call'&&s.updated_at==='2026-10-25T03:00:00.000Z'),'stamp is the later of created_at and moved_at');
 });
 
-// CALL-손고치기: 명진이 손으로 고친 제목·핵심내용·조직이 있으면 AI 값 대신 그 값이 재료가 된다. 표가 없거나 읽기가 실패하면 AI 값 그대로.
+// CALL-손고치기: 사용자가 손으로 고친 제목·핵심내용·조직이 있으면 AI 값 대신 그 값이 재료가 된다. 표가 없거나 읽기가 실패하면 AI 값 그대로.
 test('call: user-edited title, points and organization (app_call_edits) replace the AI values in the material; only the owner workspace edits are read; AI row is untouched',async()=>{
   const c=callRow(1,{title:'AI_TITLE 협의',points:['AI_POINT 하나']});
   const edits=[{call_id:id(901),workspace_id:WS,vals:{title:'USER_TITLE 협의',points:['USER_POINT 하나 010-1234-5678'],organization_id:null,counterpart:'USER_NAME_NEVER_SENT'}},

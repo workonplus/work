@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // PR마다 도는 화면 시험(App browser E2E)을 고친 파일과 관련된 시험으로 줄인다 (OPS-시험줄, S70-39).
 //
-// 규칙(AGENTS.md 9절 '시험 양 줄이기', 2026-11-25 명진 결정):
+// 규칙(AGENTS.md 9절 '시험 양 줄이기', 2026-11-25 사용자 결정):
 // - 고친 파일 → 관련 시험 대응은 이 파일 한 곳에서 계산한다. 손으로 쓴 표는 아래 FULL·IGNORE·SCREEN_SPECS 목록뿐이고,
 //   나머지는 앱 파일끼리 부르는 관계(import·import()·'./x.js' 문자열·HTML src/href·CSS @import)와
 //   시험 파일이 부르는 앱 파일 이름, 파일 이름 규칙(시험 이름이 앱 파일 이름으로 시작)으로 자동으로 찾는다.
@@ -78,7 +78,7 @@ export const IGNORE_PATTERNS = [
   /^app\/release-notes\//,
   /^app\/.*\.md$/i,
 ];
-// 화면 파일 → 이름으로는 찾지 못하는 그 화면의 공용 동작 시험(STAB-파일끌기회귀 S70-80, 명진 11/26 "잘 되던게 자꾸 안됨").
+// 화면 파일 → 이름으로는 찾지 못하는 그 화면의 공용 동작 시험(STAB-파일끌기회귀 S70-80, 사용자 11/26 "잘 되던게 자꾸 안됨").
 // standard-interactions.spec.mjs(목록·나무·고르기·끌기 기준표)와 자료실 사각형 고르기 시험은 화면 파일 이름을 부르지 않아(가짜 서버 helper로 화면을 연다)
 // 자동 계산으로는 [파일]·자료실·노트·사진 화면 파일을 고친 PR에서 빠졌다. 그 화면을 고치면 이 시험들을 꼭 함께 돌린다. 새 화면을 기준표에 더하면 여기에도 한 줄.
 // TEST-시험고르기보강(S71-79): 기준표 화면 표(SCREENS·…·DRAG_SCROLL_SCREENS)의 화면을 모두 적는다. 노트 화면 본체(basket-notes.js)가 빠져 있었다(#3232).
@@ -93,6 +93,7 @@ export const SCREEN_SPECS = [
   [/^app\/reading[^/]*\.(m?js|css)$/, ['standard-interactions.spec.mjs']], // 저장한 글
   [/^app\/(life|note-wardrobe|wardrobe|weather)[^/]*\.(m?js|css)$/, ['life-tab.spec.mjs', 'life-wardrobe.spec.mjs', 'life-wardrobe-sheet.spec.mjs', 'life-wardrobe-outfit.spec.mjs', 'life-wardrobe-weather.spec.mjs', 'life-wardrobe-worn.spec.mjs', 'life-plants.spec.mjs', 'life-plants-photo-day.spec.mjs']], // LIFE-L1·L2·L3: [생활] 화면 틀·습관·옷장·식물 칸
   [/^app\/(life-plants|life-past)[^/]*\.(m?js|css)$|^app\/life\.css$/, ['life-plants-past.spec.mjs']], // PLANTPAST: 식물 › 지난 식물
+  [/^app\/(life-(plants|wardrobe|list)|quick-act)[^/]*\.(m?js|css)$/, ['life-list-race.spec.mjs']], // 식물·옷장: 다시 읽는 사이의 삭제·넣기
   [/^app\/(life-plants|note-boards?-)[^/]*\.(m?js|css)$|^app\/life\.css$/, ['life-plants-map.spec.mjs']], // 식물 › 장소 그림(노트 보드 표·계산을 같이 씀, 요청 4187)
   [/^app\/(life-wardrobe|life-past|note-wardrobe|wardrobe)[^/]*\.(m?js|css)$|^app\/life\.css$/, ['life-wardrobe-past.spec.mjs']], // 옷장 › 지난 옷(요청 4851번)
   [/^app\/(life-wardrobe|wardrobe-sheet|photo-thumbs|diary-data)[^/]*\.(m?js|css)$/, ['life-wardrobe-photo-sync.spec.mjs']], // 옷장 › 드라이브에서 바뀐 사진(요청 4857번)

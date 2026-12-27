@@ -32,7 +32,7 @@ test('주요 일정 기준: 연대를 조직할 투쟁(파업·선전전·결의
   assert.ok(MAJOR_RULES.length >= 5);
 });
 
-// WEEKLY-내부회의사람별(11/17 명진 "이건 나에게만 해당되는"): 빼는 단어는 코드에 없고 사람마다 넘긴다.
+// WEEKLY-내부회의사람별(11/17 사용자 "이건 나에게만 해당되는"): 빼는 단어는 코드에 없고 사람마다 넘긴다.
 test('빼는 단어는 코드에 고정돼 있지 않다: 단어가 없으면 아무 일정도 빼지 않고, 넘긴 사람에게만 걸린다', () => {
   assert.equal(majorModule.INTERNAL_MEETINGS, undefined);
   assert.deepEqual([...OPERATOR_WORDS], OLD_FIXED, '운영자 행에 넣는 단어 = 옛 고정 단어 그대로');

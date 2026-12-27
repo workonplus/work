@@ -299,7 +299,7 @@
 
 | 순서 | PR·일 | 내용 | 정지 지점 |
 | --- | --- | --- | --- |
-| P6-0 | **CC 콘솔 일**(코드 없음) | 구글 클라우드 프로젝트에서 Maps JavaScript API·Geocoding API 켜기 → 키 두 개 만들기(브라우저 키: 웹사이트 제한 = 앱 주소, API 제한 = Maps JavaScript / 서버 키: API 제한 = Geocoding) → 할당량 화면에서 하루 한도(지도 300·이름 300) → 결제 예산 알림 → 키를 `production-edge` 환경이 아닌 **Supabase Edge 비밀값**(`MAPS_BROWSER_KEY`·`MAPS_GEOCODE_KEY`)에 넣기. 명진 할 일은 구글 로그인·2단계 인증·결제 수단 확인뿐 | 비밀값 넣기는 AGENTS.md 1절대로 대시보드에서 사용자 승인 뒤(CC가 브라우저로) |
+| P6-0 | **CC 콘솔 일**(코드 없음) | 구글 클라우드 프로젝트에서 Maps JavaScript API·Geocoding API 켜기 → 키 두 개 만들기(브라우저 키: 웹사이트 제한 = 앱 주소, API 제한 = Maps JavaScript / 서버 키: API 제한 = Geocoding) → 할당량 화면에서 하루 한도(지도 300·이름 300) → 결제 예산 알림 → 키를 `production-edge` 환경이 아닌 **Supabase Edge 비밀값**(`MAPS_BROWSER_KEY`·`MAPS_GEOCODE_KEY`)에 넣기. 사용자 할 일은 구글 로그인·2단계 인증·결제 수단 확인뿐 | 비밀값 넣기는 AGENTS.md 1절대로 대시보드에서 사용자 승인 뒤(CC가 브라우저로) |
 | P6a | DB | 새 표 `app_photo_place_names`(작업공간·칸 열쇠·자동 이름 조각·바꾼 이름·`fetched_at`, 주인만 RLS, API 역할 직접 권한 없이 읽기 함수 또는 주인 정책) + 보기 설정 값 '장소' 허용 | 승인형 DB workflow(시험 적용 먼저) |
 | P6b | Edge 새 함수 `photo-places` | `config`(로그인한 주인에게 브라우저 키) · `name`(칸 목록 → 표에 없는 칸만 Geocoding → 표에 저장 → 이름 돌려줌, 칸 20개·하루 200칸 상한, 오류는 이름·코드만). verify_jwt 정책 명시, `web2-env6b-edge-source.md` 5절 표 등록 | 첫 배포(`first_deploy=true`), 되돌리기 = 화면이 아직 안 씀 |
 | P6c | 화면 — 원드라이브 사진 지도 | `photos.js` '날짜 \| 장소', 지도·묶음 점·장소 판·목록, 묶음 부품 들이기 | — |

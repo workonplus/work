@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import { closeNote } from './helpers/note-close.mjs';
 import { basketKindButton, openKindMenu } from './helpers/basket-kind.mjs';
-// S86-03 NOTE-첨부접기(명진 12/06): 노트 첨부 목록은 머리 한 줄 '첨부 N개'(꺾쇠) 아래에 두고, 노트를 열 때마다 접혀 있다.
+// S86-03 NOTE-첨부접기(사용자 12/06): 노트 첨부 목록은 머리 한 줄 '첨부 N개'(꺾쇠) 아래에 두고, 노트를 열 때마다 접혀 있다.
 // 누르면 펼침·다시 누르면 접힘(button + aria-expanded), 접혀도 개수는 보임, 첨부 0개 노트엔 머리도 목록도 없다.
 // 다른 노트를 열었다 돌아오면 다시 접힘(저장하지 않음). 자료는 모두 가짜(네트워크 없음).
 test.use({hasTouch: true});

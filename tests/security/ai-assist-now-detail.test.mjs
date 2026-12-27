@@ -415,7 +415,7 @@ test('E3 now_detail 거절: 차단 명단·남의 작업공간 옛 id·없는 id
   assert.ok(h.calls.service.every(s=>s.method!=='POST'||[].concat(s.body).every(x=>x.workspace_id===WS)),'쓰기는 누른 사람 작업공간만');
 });
 
-// S68-43(명진 11/23 캡처 — 본문 없이 제목만으로 만든 요약에 'material이 비어 있어'): 재료 없는 사회운동 글은 AI를 부르지 않고, 제목만으로 만든 옛 저장본도 보이지 않는다.
+// S68-43(사용자 11/23 캡처 — 본문 없이 제목만으로 만든 요약에 'material이 비어 있어'): 재료 없는 사회운동 글은 AI를 부르지 않고, 제목만으로 만든 옛 저장본도 보이지 않는다.
 test('S68-43: 본문·요약·주요 문장이 없는 사회운동 글은 no_material(AI 없음), 제목만으로 만든 옛 저장본도 버린다',async()=>{
   const fresh=harness();
   const r=await post(fresh.handler,{kind:'now_detail',outside_post_id:id(6)});
@@ -441,7 +441,7 @@ test('S68-43: 저장 본문이 저장된 요약보다 새로우면(본문을 나
   assert.equal(k.calls.openai.length,0);assert.equal(c.detail.summary,'예전 요약.');
 });
 
-// S69-01(명진 11/24 "요약 시사점을 매번 다시 만드는 거 같은데 이러지마"): 다시 만드는 기준은 본문 '내용'(지문)뿐 — 본문을 뽑은 시각이 아니다.
+// S69-01(사용자 11/24 "요약 시사점을 매번 다시 만드는 거 같은데 이러지마"): 다시 만드는 기준은 본문 '내용'(지문)뿐 — 본문을 뽑은 시각이 아니다.
 test('S69-01: 같은 본문을 다시 뽑아 시각만 새로워지면 저장본 그대로(AI 0), 본문 글자가 바뀌면 그때만 다시 만든다',async()=>{
   const feed=[{id:id(300),workspace_id:WS,outside_post_id:POST_KO,news_item_id:null,state:'ok',blocks:FEED_KO,extracted_at:'2026-11-02T09:00:00Z'}];
   const h=harness({feed,interests:confirmed});

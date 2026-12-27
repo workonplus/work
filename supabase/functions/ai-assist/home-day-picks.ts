@@ -1,4 +1,4 @@
-// ai-assist 쓰임 home_day_picks(S55-07 HOME-하루채우기 PR-B, 명진 11/09 09:43 시안 ④ 승인, 설계 docs/design/home-day-picks.md):
+// ai-assist 쓰임 home_day_picks(S55-07 HOME-하루채우기 PR-B, 사용자 11/09 09:43 시안 ④ 승인, 설계 docs/design/home-day-picks.md):
 // 홈 [하루]의 ② '읽을 만한 글'(최대 3개)과 ③ '이런 기록은 어때요?'(1~2개, 저녁 6시부터). 순수 함수만 둔다(입출력·저장은 handler.ts).
 // - '기억할 소식'(journal_memorable)과 같은 길: 화면은 날짜와 구글 캘린더 일정 제목·끝낸 할 일 제목(서버가 읽을 수 없는 것)만 보낸다.
 //   뉴스·담당조직·사업·회의·통화·오늘 일기는 서버가 사용자 로그인 토큰으로 읽는다(owner RLS).

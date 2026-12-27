@@ -26,9 +26,11 @@ import {SLOT_NAMES, outfitFolders, outfitOf, putWorn, restoreDay, wornBy} from '
 import {readNoteFolders} from './note-folders-data.js';
 import {effectiveProps, optionOf, setValue, PROP_TEMPLATES, TEXT_MAX} from './note-props-model.mjs';
 import {mergeSaved} from './life-folders.mjs';
+import {putBack, writing} from './life-list.mjs';
 import {monthCells, monthLabel, monthOf, shiftMonth} from './repeat-model.mjs';
 import {noteFolderId, noteLineTitle} from './note-tree.mjs';
-import {saveNoteProps, renameNoteTitle, saveNoteLetters, saveWardrobeNote, setNoteWorn, readNoteDoc, detachNoteFile} from './basket-data.js';
+import {saveNoteProps, renameNoteTitle, saveNoteLetters, setNoteWorn, readNoteDoc, detachNoteFile} from './basket-data.js';
+import {saveWardrobeNote} from './life-wardrobe-save.js';
 import {saveAsking} from './save-guard.mjs'; // 앱 점검 03: 메모가 그사이 다른 곳에서 바뀌었으면 묻는다
 import {trashSubnotes} from './basket-record-delete.js';
 import {photoElement, dropLoosePhotos, isLoosePhoto, uploadDiaryPhoto, shrinkPhoto, todayKey, ownerScope} from './diary-data.js';
@@ -96,7 +98,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     void outfits.readSky().then(read => { if (read && here() && S.phase === 'ready' && S.tab === 'outfit' && scope === ownerScope(rt)) draw(); }); // 오늘 날씨는 옷과 함께 읽는다([코디]는 둘 다 온 뒤 한 번에 그림)
     if (S.phase !== 'ready') { S.phase = 'loading'; drawList(); }
     try {
-      const [got] = await Promise.all([freshRead(() => readWardrobe(rt)), lock.ready().then(() => shots.readMarks())]); // 달력의 '사진 있는 날'도 함께 읽어 한 번에 그린다(늦으면 1.5초까지만)
+      const marks = lock.ready().then(() => shots.readMarks()), got = await freshRead(async () => (await Promise.all([readWardrobe(rt), marks]))[0]); // 달력의 '사진 있는 날'도 함께 읽어 한 번에 그린다(늦으면 1.5초까지만)
       if (seq !== S.seq || scope !== ownerScope(rt)) return;
       // 저장 안 된 메모가 남아 있는 옷은 기준(글·판)을 다시 읽기 전 것으로 둔다 — 새로 받은 판에 옛 기준 글을 붙이면 다른 기기가 고친 메모를 묻지 않고 덮는다.
       const was = new Map(S.notes.map(n => [n.id, n.updated_at]));
@@ -702,7 +704,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
   // 사진에서 찾은 새 옷 하나: [＋ 새 옷]과 같은 길(종류 폴더 안 노트 + 옷 사진)로 넣고 옷 id를 돌려준다. 그사이 다른 사람으로 바뀌었으면 null.
   async function addCloth({name, kind, color, file}) {
     const scope = ownerScope(rt); if (color) await knowColor(color); if (scope !== ownerScope(rt)) return null;
-    const got = await createCloth(S.folders, {name, kind, values: defs => { const p = propNamed(defs, '색', 'select'), o = color && colorNamed(p, color); return o ? setValue(null, p.id, o.id) : null; }}, rt);
+    const got = await writing(() => createCloth(S.folders, {name, kind, values: defs => { const p = propNamed(defs, '색', 'select'), o = color && colorNamed(p, color); return o ? setValue(null, p.id, o.id) : null; }}, rt));
     if (scope !== ownerScope(rt)) return null;
     takeFolders(got.folders); S.notes = [got.note, ...S.notes]; S.fresh = [got.note.id, ...S.fresh]; if (file) setPhoto(got.note.id, file); else if (here()) draw(); return got.note.id;
   }
@@ -741,12 +743,11 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
   async function remove(ids) {
     const gone = ids.filter(noteOf); if (!gone.length) return;
     const before = S.notes, shot = isShot(noteOf(gone[0])), what = shot ? '입은 옷' : isOutfit(noteOf(gone[0])) ? '코디' : '옷'; pick.stop(); if (gone.includes(S.open)) { S.notes = S.notes.filter(n => !gone.includes(n.id)); shut(); } else { S.notes = S.notes.filter(n => !gone.includes(n.id)); draw(); }
-    await Promise.all(gone.map(id => lines.get(id)));
-    const result = await trashSubnotes(gone, {rt, text: n => (shot ? `입은 옷 기록${n > 1 ? ` ${n}개` : ''}을 휴지통으로 옮겼어요.`.replace('개을', '개를') : `${what} ${n}벌을 휴지통으로 옮겼어요.`)}).catch(() => ({status: 'failed', ids: []}));
+    const result = await writing(() => Promise.all(gone.map(id => lines.get(id))).then(() => trashSubnotes(gone, {rt, text: n => (shot ? `입은 옷 기록${n > 1 ? ` ${n}개` : ''}을 휴지통으로 옮겼어요.`.replace('개을', '개를') : `${what} ${n}벌을 휴지통으로 옮겼어요.`)}))).catch(() => ({status: 'failed', ids: []}));
     const left = gone.filter(id => !result.ids.some(x => x.toLowerCase() === id.toLowerCase()));
     if (result.status !== 'stale') void sheet.dropped(before.filter(n => gone.includes(n.id) && !left.includes(n.id)));
     if (!left.length || result.status === 'stale') return;
-    S.notes = before.filter(n => left.includes(n.id) || S.notes.some(m => m.id === n.id)); if (here()) draw();
+    S.notes = putBack(S.notes, before, left); if (here()) draw();
     notify(result.message || `${what === '코디' ? '코디를' : `${what}을`} 삭제하지 못했어요. 다시 시도해 주세요.`, {error: true, record: false});
   }
 
@@ -817,12 +818,12 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
       const scope = ownerScope(rt), colored = color.value();
       try {
         if (colored) await knowColor(colored); if (scope !== ownerScope(rt)) return;
-        const got = await createCloth(S.folders, {name: title, kind: F.kind, values: defs => {
+        const got = await writing(() => createCloth(S.folders, {name: title, kind: F.kind, values: defs => {
           const hue = propNamed(defs, COLOR, 'select'), option = colored && colorNamed(hue, colored);
           const fit = propNamed(defs, FIT, 'select'), fitOption = names.length && F.fit && (fit?.options || []).find(o => o.name === F.fit);
           const first = [...names.map(n => [propNamed(defs, n, 'number')?.id, parseMeasure(F.sizes[n])]), [fit?.id, fitOption ? fitOption.id : null]].reduce((v, [k, x]) => (k && x != null ? setValue(v, k, x) : v), option ? setValue(null, hue.id, option.id) : null);
           return SEASONS.reduce((v, s) => { const d = propNamed(defs, s, 'check'); return d && F.seasons.has(s) ? setValue(v, d.id, true) : v; }, first);
-        }}, rt);
+        }}, rt));
         if (scope !== ownerScope(rt)) return;
         const file = F.file, id = got.note.id;
         takeFolders(got.folders); S.notes = [got.note, ...S.notes]; S.fresh = [id, ...S.fresh]; S.phase = 'ready'; if (S.kind && S.kind !== got.kind.id) S.kind = null;

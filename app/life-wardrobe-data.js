@@ -1,7 +1,8 @@
 // LIFE-L2 생활 › 옷장의 서버 길(요청 4634번, 설계 docs/design/life-tab.md 4절 — 확정 5번 '지금처럼 노트에 저장, 화면만 생활 전용').
 // 새 저장소 없음: 옷 = 노트(basket-data.js 소유자 RLS 길), 종류 = 하위 폴더, 칸 = 폴더 속성(옷장 틀), 옷장 표시 = 폴더 보기 설정 life(note-folders-data.js).
 // 화면은 이 파일의 함수만 부른다. 기기 저장 없음.
-import {readFolderNotes, readNoteDoc, readNoteVersions, createNoteDoc, setNoteFolderRef, saveWardrobeNote} from './basket-data.js';
+import {readFolderNotes, readNoteDoc, readNoteVersions, createNoteDoc, setNoteFolderRef} from './basket-data.js';
+import {saveWardrobeNote} from './life-wardrobe-save.js';
 import {readNoteFolders, createNoteFolder, deleteNoteFolder, setNoteFolderTableView, setNoteFolderProps} from './note-folders-data.js';
 import {OPTION_LIMIT, templateDef, effectiveProps, propsDef} from './note-props-model.mjs';
 import {noteFolderId, noteLineTitle} from './note-tree.mjs';

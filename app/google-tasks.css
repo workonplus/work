@@ -157,7 +157,7 @@ div.gt-main{cursor:default}
   #appView #tasksView:not(.hidden):has(#gtTaskSection.gt-pc){display:flex;flex-direction:column;height:auto;min-height:calc(100vh - 24px - var(--kptu-topline-space,0px));min-height:calc(100dvh - 24px - var(--kptu-topline-space,0px))}
   #appView #tasksView:has(#gtTaskSection.gt-pc)>.home-quick{flex:none;margin:0 0 var(--kptu-space-2);padding:6px}
 }
-/* S51-13 TODO-폴드목록상세(2026-11-06 명진 'ㅇ', docs/design/mockups/todo-fold-list-detail.html): 폴드 펼침(600px~)도 PC와 같은
+/* S51-13 TODO-폴드목록상세(2026-11-06 사용자 'ㅇ', docs/design/mockups/todo-fold-list-detail.html): 폴드 펼침(600px~)도 PC와 같은
    '왼쪽 목록 | 오른쪽 상세'. 아래 규칙은 모두 .gt-pc(google-tasks.js renderTasks가 600px~에서 붙임)·.gt-docked 안쪽만 그린다. */
 @media(min-width:600px){
   #appView #tasksView #gtTaskSection.gt-pc{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(var(--ds-split-list-min),var(--ds-split-list)) minmax(0,var(--ds-split-detail));grid-template-rows:auto auto auto;align-content:start;column-gap:var(--kptu-space-3);margin:0;padding:0;border:0;background:transparent}
@@ -168,11 +168,11 @@ div.gt-main{cursor:default}
   #appView #tasksView #gtTaskSection.gt-pc>#gtUndoDeletes{grid-column:1;grid-row:3}
   /* UI-칸안스크롤하나로(시안 A): 상세 칸에 따로 스크롤을 두지 않는다. 화면에 붙어 따라오는 일은 follow-pane.js(.kptu-follow-pane, desktop-ui.css)가 한다(google-tasks.js syncSplit). */
   #appView #tasksView #gtTaskSection.gt-pc>#gtDetailPane:not([hidden]){grid-column:2;grid-row:2 / -1;display:block;align-self:start;box-sizing:border-box;padding:var(--kptu-space-3);border:var(--ds-line-width) solid var(--ds-line);border-radius:var(--kptu-radius-lg);background:var(--kptu-surface)}
-  /* TASK-넓게쓰기(2026-11-10 명진 B안, 시안 docs/design/mockups/task-wide-list.html): 할 일을 고르기 전에는 오른쪽 칸이 없다(상세 칸 hidden).
+  /* TASK-넓게쓰기(2026-11-10 사용자 B안, 시안 docs/design/mockups/task-wide-list.html): 할 일을 고르기 전에는 오른쪽 칸이 없다(상세 칸 hidden).
      '지남·오늘'·'일주일 안'(나중·완료 접기 포함) 모든 묶음이 위아래로 화면 폭 전부를 써서 제목이 잘리지 않는다. 고르면 지금처럼 왼쪽 목록 | 오른쪽 상세,
      닫으면 다시 넓은 목록. 상태 주인은 google-tasks.js paintPane 하나(.gt-wide·hidden). 경계선(split-resize)은 상세 칸이 있을 때만. */
   #appView #tasksView #gtTaskSection.gt-pc.gt-wide{grid-template-columns:minmax(0,1fr)}
-  /* TASK-처음부터두칸(2026-11-27 명진 "걍 애초부터 나눠놔요"): 넓은 화면(.gt-pc)에서는 고르기 전에도 오른쪽 칸이 있어, 항목을 눌러도 목록 폭이 바뀌지 않는다.
+  /* TASK-처음부터두칸(2026-11-27 사용자 "걍 애초부터 나눠놔요"): 넓은 화면(.gt-pc)에서는 고르기 전에도 오른쪽 칸이 있어, 항목을 눌러도 목록 폭이 바뀌지 않는다.
      고르기 전 오른쪽 칸은 짧은 안내 한 줄뿐(칸 모양은 위 상세 칸 규칙 그대로). gt-wide는 .gt-pc가 아닐 때(연결·오류·연결 안 된 목록)만 남는다. */
   #gtDetailPane>.gt-pane-empty{margin:0;color:var(--kptu-muted,var(--ds-muted));font-size:var(--ds-text-meta)}
   #gtDetailPane.has-task>.gt-pane-empty{display:none}

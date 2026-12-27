@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { start, openNews } from './helpers/news-server.mjs';
 import { openParts } from './helpers/now-detail-parts.mjs';
-// S67-02 NEWS-직접넣기(명진 11/19): 공유로 넣었는데 원문을 못 읽은 기사(사이트가 늦게 답함) → 원문 칸 [직접 넣기] → 같은 자리 입력 칸
+// S67-02 NEWS-직접넣기(사용자 11/19): 공유로 넣었는데 원문을 못 읽은 기사(사이트가 늦게 답함) → 원문 칸 [직접 넣기] → 같은 자리 입력 칸
 // (제목·매체·기자·기사 시각·본문) → 저장(서버 news-feed hand_fill) → 머리·제목·원문·목록 줄이 넣은 값, 요약은 넣은 본문으로 다시 만든다.
 // 읽은 기사는 원문 ⋯ [수정]으로 같은 칸(값 미리 채움). 서버가 거절하면(운영자 기능 키 밖) 칸은 그대로 + 까닭 한 줄.
 // 서버는 흉내, 기사·주소·사람 이름은 모두 가짜(example.org).

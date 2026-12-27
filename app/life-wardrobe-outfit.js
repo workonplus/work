@@ -16,13 +16,14 @@ import {createFlats} from './life-wardrobe-flat.js';
 import {wornSay} from './wardrobe-worn-model.mjs';
 import {bindHands, createTurn} from './life-wardrobe-hand.js';
 import {createNameTip} from './life-wardrobe-tip.js';
-import {saveWardrobeNote} from './basket-data.js';
+import {saveWardrobeNote} from './life-wardrobe-save.js';
 import {readNoteFolders} from './note-folders-data.js';
 import {optionOf} from './note-props-model.mjs';
 import {noteLineTitle} from './note-tree.mjs';
 import {ownerScope, todayKey} from './diary-data.js';
 import {seoulDateKey} from './meeting-time.js';
 import {quickAct, isPending} from './quick-act.js';
+import {writing} from './life-list.mjs';
 import {closeBottomSheet, openBottomSheet} from './bottom-sheet.js';
 import {openRowMenu, bindRowMenuInput, HOLD_MENU_MS, HOLD_MENU_PX} from './row-menu.js';
 import {waitHtml, failHtml} from './wait-state.js';
@@ -106,7 +107,7 @@ export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf
       if (scope !== ownerScope(rt)) return null;
       const n = Math.max(0, ...items(true).map(x => +(/^코디 (\d{1,5})$/.exec(nameOf(x))?.[1] || 0))) + 1;
       try {
-        const got = await createOutfit(S.folders, {name: `코디 ${n}`, outfit: rows, lay}, rt); if (scope !== ownerScope(rt)) return null;
+        const got = await writing(() => createOutfit(S.folders, {name: `코디 ${n}`, outfit: rows, lay}, rt)); if (scope !== ownerScope(rt)) return null;
         takeFolders(got.folders); S.notes = [got.note, ...S.notes]; S.fresh = [got.note.id, ...S.fresh]; return got.note;
       } catch (error) {
         // 폴더까지만 만들어지고 멈췄을 수 있다 — 다시 누를 때 '코디' 폴더를 또 만들지 않게 폴더 목록을 다시 읽는다.

@@ -1,6 +1,6 @@
 // S51-24 FILES-핀치돌아오기(요청함 11/06 20:27): 폰 [파일] '그 폴더만'에서 [‹]·뒤로 키 = 어떤 길로 들어왔든 나무, 그 폴더를 펼친 그 자리.
 // 몇 번을 되풀이해도 같고, 두 칸 → 한 칸처럼 다른 길로 들어온 목록도 같다.
-// UI-폴더줄크기(S69-99, 명진 11/25 08:23 "폴더 안으로 들어가기가 아니라"): 두 손가락은 더는 들어가기·나무로 돌아가기가 아니다 — 목록 칸 위 오므리기는 그 자리 그대로.
+// UI-폴더줄크기(S69-99, 사용자 11/25 08:23 "폴더 안으로 들어가기가 아니라"): 두 손가락은 더는 들어가기·나무로 돌아가기가 아니다 — 목록 칸 위 오므리기는 그 자리 그대로.
 import { test, expect } from '@playwright/test';
 import { start, openFiles, phoneFolder, filesViewButton } from './helpers/files-server.mjs';
 import { pinchAt } from './helpers/pinch.mjs';

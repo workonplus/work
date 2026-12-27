@@ -1,4 +1,4 @@
-// 노트 사진 주소 붙여넣기(명진 결정 2026-12-03 B안) 서버: Edge note-import의 사진 받기 모드({url, as:"image"}) 안전 범위.
+// 노트 사진 주소 붙여넣기(사용자 결정 2026-12-03 B안) 서버: Edge note-import의 사진 받기 모드({url, as:"image"}) 안전 범위.
 // 로그인 owner만 · https만 · 사설/내부/메타데이터 주소와 리다이렉트 차단 · 사진 형식은 바이트로 판정(JPEG·PNG·GIF·WEBP, SVG 거절) ·
 // 용량 상한 · 로그·응답에 주소·내부 정보 없음 · 몸통에 다른 키 거절. 네트워크 없음(지어낸 응답만).
 import test from 'node:test';
