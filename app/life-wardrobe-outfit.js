@@ -16,7 +16,7 @@ import {createFlats} from './life-wardrobe-flat.js';
 import {wornSay} from './wardrobe-worn-model.mjs';
 import {bindHands, createTurn} from './life-wardrobe-hand.js';
 import {createNameTip} from './life-wardrobe-tip.js';
-import {saveWardrobeNote} from './basket-data.js';
+import {saveWardrobeNote} from './life-wardrobe-save.js';
 import {readNoteFolders} from './note-folders-data.js';
 import {optionOf} from './note-props-model.mjs';
 import {noteLineTitle} from './note-tree.mjs';

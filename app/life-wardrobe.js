@@ -29,7 +29,8 @@ import {mergeSaved} from './life-folders.mjs';
 import {putBack, writing} from './life-list.mjs';
 import {monthCells, monthLabel, monthOf, shiftMonth} from './repeat-model.mjs';
 import {noteFolderId, noteLineTitle} from './note-tree.mjs';
-import {saveNoteProps, renameNoteTitle, saveNoteLetters, saveWardrobeNote, setNoteWorn, readNoteDoc, detachNoteFile} from './basket-data.js';
+import {saveNoteProps, renameNoteTitle, saveNoteLetters, setNoteWorn, readNoteDoc, detachNoteFile} from './basket-data.js';
+import {saveWardrobeNote} from './life-wardrobe-save.js';
 import {saveAsking} from './save-guard.mjs'; // 앱 점검 03: 메모가 그사이 다른 곳에서 바뀌었으면 묻는다
 import {trashSubnotes} from './basket-record-delete.js';
 import {photoElement, dropLoosePhotos, isLoosePhoto, uploadDiaryPhoto, shrinkPhoto, todayKey, ownerScope} from './diary-data.js';

@@ -7,7 +7,8 @@ import {SLOT_NAMES, outfitOf as storedOutfit, setSlot} from './wardrobe-outfit-m
 import {wornDays, wardrobeItems, kindChoices, clothKindOf, colorOfItem} from './note-wardrobe-model.mjs';
 import {isShot, isShotTitle, clothesList, cropRect, firstIn, groupShots, guessFrom, guessOf, kindForSlot, newName, teeKind, openGuess, shotDay, shotTitle, withSure, wornByDay, wornGaps, PHOTOS_MAX} from './wardrobe-shot-model.mjs';
 import {canReadWear, createShot, outfitPlace, readWear} from './life-wardrobe-data.js';
-import {readNoteDoc, saveWardrobeNote} from './basket-data.js';
+import {readNoteDoc} from './basket-data.js';
+import {saveWardrobeNote} from './life-wardrobe-save.js';
 import {colorField} from './wardrobe-colors.js';
 import {dayPhotoElement, dayPhotoFile, linkLooks, markLook, readDayRow, readLooks} from './wardrobe-looks.js';
 import {lookSpan, monthSpan} from './wardrobe-looks-model.mjs';
