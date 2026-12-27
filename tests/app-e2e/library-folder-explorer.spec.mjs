@@ -200,7 +200,7 @@ for(const width of [390,1280])test.describe(`폴더 보기 ${width}`,()=>{
     await expandLibraryTree(page);
     await openMove(page,'a-2',width);
     await pickMove(page,'fn',width);
-    await expect(page.locator('#libraryFolderStatusLine')).toContainText('아직 준비 중이에요');await expect(page.locator('#libraryFolderStatusLine')).toHaveClass(/error/);
+    await expect(page.locator('#kptuNotice.error')).toContainText('아직 준비 중이에요');await expect(page.locator('#libraryFolderStatusLine')).not.toContainText('옮겼어요'); // 요청 3885: 화면이 먼저 옮겨지고, 거절되면 제자리로 + 공용 실패 알림
     await expect(movePicker(page)).toHaveCount(0);
     expect(s.items.map(x=>x.document_id).sort()).toEqual(['a-1','n-1']);
     await expect(page.locator(wideOf(width)?'#documentList > [data-lu-document="a-2"]':'#documentList details[data-lu-node="x:out"] [data-lu-document="a-2"]')).toBeAttached();
@@ -210,7 +210,7 @@ for(const width of [390,1280])test.describe(`폴더 보기 ${width}`,()=>{
     await expect.poll(()=>s.items.find(x=>x.document_id==='a-2')?.folder_id).toBe('fa');
     // 폴더를 다른 틀 폴더 아래로 옮기려는 시도(fn → fa)도 같은 안내.
     await press(page,menuButton(page,'f:fn'),width);await press(page,folderMenuItem(page,'폴더로 옮기기…'),width);await pickMove(page,'fa',width);
-    await expect(page.locator('#libraryFolderStatusLine')).toContainText('아직 준비 중이에요');expect(s.folders.find(f=>f.id==='fn').parent_id).toBeNull();
+    await expect(page.locator('#kptuNotice.error')).toContainText('아직 준비 중이에요');expect(s.folders.find(f=>f.id==='fn').parent_id).toBeNull();
     expect(errors).toEqual([]);
   });
 
@@ -228,7 +228,7 @@ for(const width of [390,1280])test.describe(`폴더 보기 ${width}`,()=>{
     await openMove(page,'a-2',width);
     slow=true;
     await pickMove(page,'fn',width);
-    await expect(page.locator('#libraryFolderStatusLine')).toContainText('아직 준비 중이에요');
+    await expect(page.locator('#kptuNotice.error')).toContainText('아직 준비 중이에요');
     await openMove(page,'a-2',width);
     await pickMove(page,'fa',width);await expect(movePicker(page)).toHaveCount(0);
     await expect.poll(()=>s.items.find(x=>x.document_id==='a-2')?.folder_id).toBe('fa');
