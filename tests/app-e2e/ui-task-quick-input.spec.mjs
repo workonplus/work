@@ -33,7 +33,7 @@ for(const width of [390,1280]){
   const f=await fixture(page,{width});
   await go(page,'tasks');
   const q=quick(page),input=q.locator('[data-quick-input]');
-  await expect(input).toBeVisible();await expect(q.locator('[data-quick-save]')).toHaveCount(0);
+  await expect(input).toBeVisible();await expect(q.locator('[data-quick-save]')).toHaveCount(1);
   await expect(input).toHaveAttribute('placeholder','할 일을 입력하세요');await expect(input).toHaveAttribute('aria-label','오늘 할 일 입력');
   // The same shared box as the basket memo input, without the mode buttons, project·date row or basket link.
   // TASK-추가창파일(2026-10-22): the clip shows too once the task-file table answers (this fixture answers [] for it).
@@ -43,7 +43,7 @@ for(const width of [390,1280]){
   // No [+] on [할 일].
   await expect(page.locator('#newTaskBtn')).toHaveCount(0);
   // UI-PC버튼36: PC(≥1024) input and [추가] are the input height 36px (touch area 44px), phone keeps 46px.
-  const h=40;expect((await input.boundingBox()).height).toBe(h);/* QUICK-한줄: 입력칸 40px, [추가] 단추 없음 */
+  const h=40;expect((await input.boundingBox()).height).toBe(h);/* QUICK-한줄: 입력칸 40px, [추가]는 칸 안 */
   // Empty or blank text sends nothing.
   await input.press('Enter');await input.fill('   ');await input.press('Enter');
   await expect(todayGroup(page)).toContainText('오늘 항목');

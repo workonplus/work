@@ -1,7 +1,7 @@
 import {holdToast as kptuHoldToast, notify} from './small-notice.js'; // UI-작은알림자리: #toast도 위쪽·2초·올려 두면 멈춤(시계 하나)
 import { createGoogleTask } from './quick-save.js';
 import {sendNewTask, retryNewTask, dropNewTask, unsavedNewTasks, onNewTask} from './task-new.mjs';
-import { inputLineHtml, bindInputLine, syncInputLine } from './input-line.mjs'; // CAMPOS: 공용 입력 줄
+import { inputLineHtml, inputLineSaveHtml, bindInputLine, syncInputLine } from './input-line.mjs'; // CAMPOS: 공용 입력 줄
 import { createUploadBatch, mountBasketPicker } from './basket-upload.js';
 import { dayKey } from './home-read-model.js';
 import { newTaskDue } from './task-due.mjs';
@@ -35,9 +35,10 @@ export function mountQuick({root, readTasks, knownIds=()=>[], rowShown=()=>true,
   let taskFilesOn=false,taskFilesWait=false;
   const takesFiles=()=>taskFilesOn;
   let upload = createUploadBatch();
-  // CAMPOS(요청 4407): 입력칸·칸 안 ⤢·칸 아래 [추가] 글자 단추는 공용 입력 줄(input-line.mjs) 한 곳이 그린다. 첨부 클립은 칸 안 왼쪽 그대로.
+  // CAMPOS(요청 4407): 입력칸·칸 안 도구는 공용 입력 줄(input-line.mjs) 한 곳이 그린다. 첨부 클립은 칸 안 왼쪽 그대로.
+  // QUICK-추가칸안(2026-12-27 사용자 지적 '추가 버튼은 없고 크게 버튼만 있네'): [추가]는 칸 안 오른쪽 끝(⤢ 다음)에 늘 있다. 칸 아래 줄은 없어 카드는 늘 한 줄(QUICK-한줄 그대로).
   const quickDetailTool=`<button type="button" class="icon-btn ds-iline-tool" data-quick-detail aria-label="상세 설정으로 추가" aria-haspopup="dialog"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M9.5 2.5h4v4M13.5 2.5 9 7M6.5 13.5h-4v-4M2.5 13.5 7 9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
-  box.innerHTML=inputLineHtml({className:'home-quick-entry',input:`<div class="home-quick-input-wrap"><div data-quick-file-picker hidden></div><textarea data-quick-input aria-label="빠른 입력" rows="1" placeholder="할 일을 입력하세요"></textarea></div>`,tools:quickDetailTool})+`<div data-quick-basket-options hidden><div data-quick-files></div></div>`;
+  box.innerHTML=inputLineHtml({className:'home-quick-entry',input:`<div class="home-quick-input-wrap"><div data-quick-file-picker hidden></div><textarea data-quick-input aria-label="빠른 입력" rows="1" placeholder="할 일을 입력하세요"></textarea></div>`,tools:quickDetailTool+inputLineSaveHtml({label:'추가',attrs:'data-quick-save'})})+`<div data-quick-basket-options hidden><div data-quick-files></div></div>`;
   const input=box.querySelector('[data-quick-input]');
   const pickerFiles=mountBasketPicker(box.querySelector('[data-quick-file-picker]'),{id:idPrefix+'QuickBasketFiles',filesHost:box.querySelector('[data-quick-files]'),dropTarget:box,pasteTarget:input,isActive:()=>takesFiles(),getBatch:()=>upload,isBusy:()=>false,onError:message=>{say(message);},onChange:()=>paint()});
   // NOTE-입력줄높이(S71-67, 사용자 결정 2026-11-26 'B인데 위로 화살표는 추가로'): the clip is the input's own left icon at every width.
@@ -99,6 +100,10 @@ export function mountQuick({root, readTasks, knownIds=()=>[], rowShown=()=>true,
     }
   });
   const save=()=>saveTask();
+  // 누르는 동안 입력칸이 초점을 잃지 않아 폰 자판이 그대로 있다(이어 쓰기). 빈 칸에서 누르면 입력칸으로 간다.
+  const addBtn=box.querySelector('[data-quick-save]');
+  addBtn.addEventListener('pointerdown',e=>e.preventDefault());addBtn.addEventListener('mousedown',e=>e.preventDefault());
+  addBtn.onclick=()=>{if(input.value.trim())save();else input.focus();};
   // UI-할일빠른추가상세: [할 일] 화면의 입력 칸 안 오른쪽 끝 [+]는 새 창 없이 일정 화면의 기존 [할 일 등록] 창(프로젝트·날짜 등)을 연다.
   // 입력한 글은 그 창의 제목으로 미리 채운다. 입력 칸 글은 그 창에서 저장될 때 비운다(같은 글이 두 번 남지 않게). 저장 경로는 기존 그대로.
   const detailBtn=box.querySelector('[data-quick-detail]');
