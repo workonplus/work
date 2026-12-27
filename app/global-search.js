@@ -8,7 +8,8 @@
 // 옛 AI 묻기 줄·답 상자(FEAT-1029묶음 ①)는 2026-12-12 사용자 결정(요청 4189)으로 지웠다. 물어보기는 Claude 대화의 읽기 도구로 한다.
 import {compileFind, markParts, wantsMeaning, looksSentence} from './find-match-model.mjs';
 import {parseQuery, QUERY_MESSAGES, errorMessage, highlightParts, buildGroups, chipOptions, countLabel, GROUPS, groupOf, serverKindOf,
-  groupKeyOfServer, openTarget, dateLabel, placeLabel, STATE_LABEL, PREVIEW, PAGE, byRecent, mergeServerGroups, dayOfQuery, dayTitle, matchPeople} from './global-search-model.mjs';
+  groupKeyOfServer, openTarget, dateLabel, placeLabel, STATE_LABEL, PREVIEW, PAGE, byRecent, mergeServerGroups} from './global-search-model.mjs';
+import {dayOfQuery, dayTitle, matchPeople} from './global-search-top-model.mjs';
 import * as data from './global-search-data.js';
 import {iconNode} from './tree-icons.js';
 import {waitEl, waitInlineEl, emptyEl} from './wait-state.js';

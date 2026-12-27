@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {compileFind, markParts, rankFound, wantsMeaning, looksSentence, inPeriod, initialsOf, jamoOf, initialOf} from '../app/find-match-model.mjs';
+import {compileFind, plainSnippet, markParts, rankFound, wantsMeaning, looksSentence, inPeriod, initialsOf, jamoOf, initialOf} from '../app/find-match-model.mjs';
 
 // SEARCH-비슷한것찾기 ①(S70-67): 모든 찾기가 함께 쓰는 글자 비슷 찾기. 이름·글은 지어낸 것.
 const hit = (q, s) => compileFind(q).test(s);
@@ -116,4 +116,14 @@ test('조합형(NFD) 글자도 찾되, 굵게는 칠하지 않음(위치를 되�
   assert.ok(r);
   assert.deepEqual(r.ranges, []);
   assert.deepEqual(markParts(nfd, compileFind('국토부')), [{text: nfd, mark: false}]);
+});
+
+test('찾은 글 미리보기: 잘린 토막에서도 마크다운 기호를 걷고, 글자로 쓴 기호는 그대로', () => {
+  const same = s => assert.equal(plainSnippet(s), s);
+  assert.equal(plainSnippet('…### 결과 | 항목 | 내용 | |---|---| | 가 | **굵게'), '… 결과 · 항목 · 내용 · 가 · 굵게');
+  assert.equal(plainSnippet('||| 표'), '표');
+  assert.equal(plainSnippet('- [ ] 보낼 것 `코드` [링크](https://a.example/c) 끝'), '보낼 것 코드 링크 끝');
+  assert.equal(plainSnippet('| --- | --- |'), '');
+  for (const s of ['C# 언어', '#태그 낱말', '가 > 나', '3 * 4', 'A-B 2026-10-01', 'snake__case', '<img src=x>', '보통 글…']) same(s);
+  assert.equal(plainSnippet(null), '');
 });

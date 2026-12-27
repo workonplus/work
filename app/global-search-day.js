@@ -6,7 +6,7 @@ import {readDayText} from './review-day-data.js';
 import {dayRecords, lineOpens} from './review-day-model.mjs';
 import {openDayRecord} from './review-day-open.js';
 import {openDiaryDay, openTask} from './source-open.js';
-import {dayRows} from './global-search-model.mjs';
+import {dayRows} from './global-search-top-model.mjs';
 
 export async function readDay(day, tasks, rt = window.KPTURuntime) {
   const failed = [], got = await readDayText(day, rt, {failed});

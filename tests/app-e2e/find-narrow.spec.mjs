@@ -65,7 +65,7 @@ for(const width of [1280,412]){
       // 폴더 이름 = 오른쪽을 그 폴더의 맞는 노트만, 다시 누르면 전부. 꺾쇠 = 접기.
       await tree.locator(`[data-nx-open="${A1}"]`).click();
       await expect(rows).toHaveText([/바다마을 방문 정리/]);
-      await page.waitForFunction(()=>true);await tree.locator(`[data-nx-open="${A1}"]`).press('Enter');
+      await tree.locator(`[data-nx-open="${A1}"]`).press('Enter');
       await expect(rows).toHaveCount(2);
       await tree.locator(`[data-nx-tog="${A}"]`).click();
       await expect.poll(names).toEqual(['가상 업무']);
@@ -129,7 +129,7 @@ for(const width of [1280,412]){
 
   const all=async(page,text)=>{
     if(width>760){const top=page.locator('#gsTopInput');await top.click();await top.fill(text);return page.locator('#gsPanel');}
-    if(!await page.locator('#searchView').isVisible())await page.locator('#homeView [data-journal-find]').click();
+    await page.evaluate(()=>window.KPTURouter.go('home'));await page.locator('#homeView [data-journal-find]').click(); // 늘 홈 돋보기에서 시작
     await page.locator('#gsHeadInput').fill(text);return page.locator('#searchView .gs-view-body');
   };
   test(`전체 검색 ${width}: 날짜면 그날 일정·할 일·일기·기록이 맨 위, 누르면 그 원본`,async({page})=>{

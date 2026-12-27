@@ -1,6 +1,6 @@
 // 전체 검색의 사람 찾기(사용 점검 6번): 검색어가 담당조직 '주요 인물'이나 텔레그램 주소록 사람의 이름이면 그 사람을 결과 맨 위에 둔다. 처음 글자를 칠 때 한 번 불러온다(import()).
 // 읽기만, 로그인한 본인 권한(소유자 RLS) 그대로. 이 탭 메모리에만 두고 로그인이 바뀌면 버린다. 주소록은 그 기능(tg_send)을 쓰는 작업공간만 묻는다(막는 것은 서버).
-import {mergePeople} from './global-search-model.mjs';
+import {mergePeople} from './global-search-top-model.mjs';
 import {hasFeature} from './my-features.js';
 import {openOnScreen} from './source-open.js';
 
