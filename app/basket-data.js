@@ -99,7 +99,7 @@ export async function saveUpdateText(id, {raw_text, doc = null, base}, rt = wind
   });
 }
 // 요청 4488: 여러 쪽 읽기는 공용 page-reads.mjs 한 곳(첫 쪽이 꽉 찼을 때만 다음 쪽들을 함께, 하나라도 실패하면 전체 실패).
-const pages = (path, rt, {key = '', onPage = null} = {}) => readPages(offset => rt.api(`${path}&limit=${PAGE_SIZE}&offset=${offset}`), {size: PAGE_SIZE, key, onPage});
+const pages = (path, rt, {key = '', onPage = null, options} = {}) => readPages(offset => rt.api(`${path}&limit=${PAGE_SIZE}&offset=${offset}`, options), {size: PAGE_SIZE, key, onPage});
 // 이 글들의 연결(링크 줄)만 읽는다(할 일 연결은 아님).
 const linksOf = (ids, rt) => pages(`/rest/v1/app_record_links?workspace_id=eq.${workspace(rt)}&note_id=in.(${ids.map(encodeURIComponent).join(',')})&select=id,note_id,status,summary,origin,project_id,organization_id,meeting_id,document_id,bundle_id,project:app_spaces(name,status),organization:app_suborganizations(name),meeting:app_meetings!app_record_links_meeting_id_fkey(title,series_name),document:app_documents(title,category),bundle:app_reference_bundles(name)&order=id.asc`, rt);
 // app_notes also holds notes, work lines and diary rows (MEMO-노트·JOURNAL-일지); each list reads one kind only.
@@ -347,14 +347,14 @@ export async function readNoteLinks(ids, rt = window.KPTURuntime) {
   return (await eachLane(groups, group => linksOf(group, rt))).flat();
 }
 // LIFE-L2(요청 4634): 폴더 나무 하나의 노트만(생활 › 옷장). 같은 owner-RLS 읽기. names = 폴더 id 없이 이름만 적힌 옛 노트를 위한 맨 위 폴더 이름
-// (어느 폴더 것인지는 부르는 쪽이 note-tree.mjs noteFolderId로 다시 가른다).
+// (어느 폴더 것인지는 부르는 쪽이 note-tree.mjs noteFolderId로 다시 가른다). 늘 새로 묻는다(먼저 떠난 읽기의 옛 답에 붙지 않게).
 export async function readFolderNotes(folderIds, {names = []} = {}, rt = window.KPTURuntime) {
   const fields = NOTE_FIELDS + ',parent_note_id';
   const ids = (folderIds || []).filter(id => /^[0-9a-f-]{36}$/i.test(String(id)));
   if (!ids.length) return [];
   const quoted = names.filter(Boolean).map(n => `and(metadata->>folder_id.is.null,metadata->>folder.eq."${String(n).replace(/[\\"]/g, '\\$&')}")`);
   const where = `or=${encodeURIComponent(`(${[`metadata->>folder_id.in.(${ids.join(',')})`, ...quoted].join(',')})`)}`;
-  return pages(`/rest/v1/app_notes?workspace_id=eq.${workspace(rt)}&kind=eq.note&${where}&select=${fields}&order=created_at.desc,id.desc`, rt);
+  return pages(`/rest/v1/app_notes?workspace_id=eq.${workspace(rt)}&kind=eq.note&${where}&select=${fields}&order=created_at.desc,id.desc`, rt, {options: {singleFlight: false}});
 }
 // One note again (after its files were saved): the same owner-RLS read as the list. null when it is gone.
 export async function readNoteDoc(id, rt = window.KPTURuntime) {

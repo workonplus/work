@@ -35,7 +35,7 @@ export const clothes = () => [
 ];
 
 export function wardrobeServer(page, { folders = closet(), notes = clothes(), taken = null, sheet = null, pictures = {}, picBody = null, picDelay = 0 } = {}) {
-  const s = { folders, notes, trash: [], writes: [], tries: [], views: [], uploads: 0, sheet, sheetCalls: [], fail: new Set(), hold: null, picDelay, thumbs: new Map(), thumbCalls: [] };
+  const s = { folders, notes, trash: [], writes: [], tries: [], views: [], uploads: 0, sheet, sheetCalls: [], fail: new Set(), hold: null, late: null, reading: 0, dropHold: null, picDelay, thumbs: new Map(), thumbCalls: [] };
   let clock = 0, seq = 500;
   const stamp = () => `2026-10-06T01:00:${String(++clock % 60).padStart(2, '0')}.${String(clock).padStart(3, '0')}Z`;
   const eq = (q, k) => (q.get(k) || '').replace(/^eq\./, '');
@@ -47,6 +47,8 @@ export function wardrobeServer(page, { folders = closet(), notes = clothes(), ta
       if (m === 'GET') {
         if (q.get('kind') !== 'eq.note') return r.fallback();
         const or = q.get('or') || '', only = or.match(/folder_id\.in\.\(([^)]*)\)/)?.[1].split(','), many = (q.get('id') || '').match(/^in\.\((.*)\)$/)?.[1].split(',');
+        // late: 폴더 노트 읽기의 답을 그때 줄로 만들어 둔 채 늦게 돌려준다(그사이 저장은 답에 없다). reading: 답을 기다리는 읽기 수
+        if (only && s.late) { const data = structuredClone(s.notes.filter(n => only.includes(n.metadata?.folder_id))); s.reading++; try { await s.late; return await json(r, data); } finally { s.reading--; } }
         const rows = s.notes.filter(n => (!only || only.includes(n.metadata?.folder_id)) && (many ? many.includes(n.id) : !id || n.id === id));
         if ((q.get('select') || '').includes('folder_id:metadata')) return json(r, rows.map(n => ({ id: n.id, folder_id: n.metadata.folder_id || null, folder: n.metadata.folder || null, ...((q.get('select') || '').includes('props') ? { props: n.props } : {}) })));
         if ((q.get('select') || '').includes('tried:metadata')) return json(r, rows.filter(n => n.metadata?.plant).map(n => ({ id: n.id, tried: n.metadata.plant.tried ?? null, at: n.metadata.plant.at ?? null }))); // 식물 정보: 오늘 물어본 수
@@ -64,7 +66,7 @@ export function wardrobeServer(page, { folders = closet(), notes = clothes(), ta
       if (s.hold) await s.hold;
       if (m === 'POST') { if (failed('create')) return json(r, { message: 'x' }, 500); if (body.id && [...s.notes, ...s.trash].some(n => n.id === body.id)) return json(r, { code: '23505', message: 'duplicate key' }, 409); const row = note(U(++seq), body.title, null, { ...body, updated_at: stamp(), created_at: stamp() }); s.notes.unshift(row); return json(r, [row], 201); }
       const row = s.notes.find(n => n.id === id);
-      if (m === 'DELETE') { if (failed('delete') || !row) return json(r, [], 200); s.notes = s.notes.filter(n => n !== row); s.trash.push(row); return json(r, [{ id }]); }
+      if (m === 'DELETE') { if (s.dropHold) await s.dropHold; if (failed('delete') || !row) return json(r, [], 200); s.notes = s.notes.filter(n => n !== row); s.trash.push(row); return json(r, [{ id }]); }
       if (!mark && failed('patch')) return json(r, { message: 'x' }, 500);
       if (!row || (q.get('updated_at') && eq(q, 'updated_at') !== row.updated_at)) return json(r, []);
       const rev = q.get('metadata->plant->>rev'); if (rev && rev !== (row.metadata?.plant?.rev == null ? 'is.null' : `eq.${row.metadata.plant.rev}`)) return json(r, []); // 식물 정보는 읽은 판일 때만

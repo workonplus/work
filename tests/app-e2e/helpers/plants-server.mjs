@@ -26,7 +26,7 @@ export const logs = () => [row(1, U(201), '2026-10-03'), row(2, U(201), '2026-09
 // 식물 정보 채우기(Edge plant-info, 요청 4910번): plantInfo = {이름: 칸} 이 있을 때만 답하고, 없으면 503(배포 전과 같음 — 화면은 조용히 넘어간다).
 export function plantsServer(page, { folders = garden(), notes = plants(), rows = logs(), noPieces = false, plantInfo = null, ...rest } = {}) {
   const base = wardrobeServer(page, { folders, notes, ...rest }); base.s.video = VIDEO;
-  const t = { rows, writes: [], fail: new Set(), missing: false, noPieces, asks: [], askHold: null };
+  const t = { rows, writes: [], fail: new Set(), missing: false, noPieces, asks: [], askHold: null, late: null, reading: 0 };
   let seq = 0, clock = 0;
   const json = (r, data, status = 200) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data) });
   const install = async () => {
@@ -44,6 +44,7 @@ export function plantsServer(page, { folders = garden(), notes = plants(), rows 
       if (m === 'GET') {
         const raw = q.get('note_id') || '', ids = raw.startsWith('in.(') ? raw.slice(4, -1).split(',') : [raw.replace(/^eq\./, '')];
         if (!raw) return json(r, t.rows.filter(x => !x.deleted_at && x.photo_files.length).sort((a, b) => b.created_at.localeCompare(a.created_at))); // 사진을 넣은 기록만(최근 먼저)
+        if (raw.startsWith('in.(') && t.late) { t.reading++; try { await t.late; } finally { t.reading--; } } // 목록 요약(기록 표) 답만 늦게
         return json(r, t.rows.filter(x => ids.includes(x.note_id) && !x.deleted_at).sort((a, b) => b.day.localeCompare(a.day)));
       }
       const body = req.postDataJSON?.() || {};
