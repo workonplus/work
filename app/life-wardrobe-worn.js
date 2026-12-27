@@ -49,12 +49,18 @@ function trimmed(pic, trim) {
 // 길이는 모두 1000 × 1500 칸이고 그림 크기(kx·ky)로 바꿔 그려, 작은 사본과 원본의 모양이 같다. hemAt = 그 세로줄의 밑단 줄, across = 다리 가운데에서의 자리(-1~1).
 const hemAt = (leg, x) => { const e = leg.edge, i = Math.min(e.length - 1, Math.max(0, (x - e[0][0]) / ((e.at(-1)[0] - e[0][0]) || 1) * (e.length - 1))), a = Math.floor(i), b = Math.min(e.length - 1, a + 1); return e[a][1] + (e[b][1] - e[a][1]) * (i - a); };
 const across = (leg, x) => (x - (leg.l + leg.r) / 2) / ((leg.r - leg.l) / 2);
+const RIM = 5;
 // 앞 밑단: 밑단 위 ZONE칸을 세로줄마다 늘이거나 줄여 가운데는 들리고 양 끝은 내려온다.
 function bendHem(c, ctx, plan, x0, y0, kx, ky) {
   const from = sheet(c.width, c.height); from.getContext('2d').drawImage(c, 0, 0); const gap = (plan.legs[0].r + plan.legs[1].l) / 2;
   plan.legs.forEach((leg, n) => {
     const a = Math.max(0, Math.floor(Math.max(leg.l - 20, n ? gap : 0) * kx) - x0), b = Math.min(c.width, Math.floor(Math.min(leg.r + 20, n ? WORN.w : gap) * kx) - x0), top = Math.max(0, Math.round((leg.hem - HEM.zone) * ky) - y0), tall = c.height - top;
-    ctx.clearRect(a, top, b - a, tall); for (let x = a; x < b; x++) ctx.drawImage(from, x, top, 1, tall, x, top, 1, tall * (1 + hemShift(plan.up, across(leg, (x + x0 + .5) / kx)) / HEM.zone));
+    ctx.clearRect(a, top, b - a, tall);
+    for (let x = a; x < b; x++) {
+      const at = (x + x0 + .5) / kx, k = 1 + hemShift(plan.up, across(leg, at)) / HEM.zone, hem = hemAt(leg, at) * ky - y0; ctx.drawImage(from, x, top, 1, tall, x, top, 1, tall * k);
+      // 맨 끝 RIM칸은 그림에 남은 밝은 테두리라, 바로 위 천의 색으로 덮는다(모양 = 알파는 그대로)
+      if (at > leg.l && at < leg.r) { ctx.globalCompositeOperation = 'source-atop'; ctx.drawImage(from, x, hem - (RIM + 4) * ky, 1, 4 * ky, x, top + (hem - top) * k - RIM * ky, 1, (RIM + 6) * ky); ctx.globalCompositeOperation = 'source-over'; }
+    }
   });
 }
 // 신발: 안쪽 뒤축 조각을 빼고 잘린 자리의 밑창 모서리를 둥글게·옆면을 어둡게, 그리고 밑단 바로 아래의 그늘. 어둡게 하는 것은 모두 캔버스 기본색(검정)의 진하기로 한다.
