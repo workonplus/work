@@ -253,3 +253,34 @@ test('어깨 내리기: 깃·모자는 모양 그대로 함께 내려가고, 가
     for (let y = 200; y < 700; y++) { const step = m.dropFrom(d, y + 1) - m.dropFrom(d, y); assert.ok(step > .99 && step < 1 / .64, `${y}줄 ${step}`); }
   }
 });
+
+// 밑단과 신발이 만나는 자리(3-3, 2026-12-27 사용자 요청). 200 × 300칸(한 칸 = 5): 바지통 370~480 / 520~630, 밑단 1400줄, 발바닥 1460줄.
+const hemArt = (...boxes) => { const a = new Uint8Array(FC * FR); for (const [x, y, w, h] of boxes) for (const at of [x, 1000 - x - w]) for (let j = y / 5; j < (y + h) / 5; j++) a.fill(255, j * FC + at / 5, j * FC + (at + w) / 5); return a; };
+const TROUSERS = (hem = 1400) => hemArt([370, 900, 110, hem - 900]), FRONT_ON = hemArt([385, 1360, 80, 40], [375, 1400, 100, 60]), ANGLED = hemArt([385, 1360, 75, 40], [375, 1400, 85, 60], [460, 1380, 40, 50]);
+test('뒤축 조각: 정면 신발은 그대로, 비스듬한 신발은 바닥선이 뜬 안쪽만 양쪽 똑같이 지운다', () => {
+  assert.deepEqual(m.heelCut(FRONT_ON, FC, FR), {l: null, r: null}); const {l, r} = m.heelCut(ANGLED, FC, FR); assert.deepEqual([l.at, r.at], [458, 542]); assert.ok(Math.abs(l.sole - 1460) < 1);
+  const plan = m.hemPlan(TROUSERS(), ANGLED, FC, FR), on = (x, y) => plan.shoes[y / 5 * FC + x / 5]; for (const x of [465, 490, 505, 530]) assert.equal(on(x, 1410), 0, `조각 ${x}`); for (const x of [380, 450, 545, 620]) assert.equal(on(x, 1410), 255, `신발 ${x}`);
+  assert.deepEqual(m.hemPlan(TROUSERS(), FRONT_ON, FC, FR).shoes, FRONT_ON, '정면 신발은 한 칸도 안 바뀜');
+});
+test('밑단 곡선: 가운데는 13칸 들리고 양 끝은 3칸 내려오며 좌우가 같다', () => {
+  const plan = m.hemPlan(TROUSERS(), FRONT_ON, FC, FR); assert.equal(plan.up, 13); assert.deepEqual(plan.legs.map(g => [g.l, g.r]), [[370, 480], [520, 630]]); for (const g of plan.legs) assert.ok(Math.abs(g.hem - 1400) < 1);
+  assert.deepEqual([-1, 0, 1].map(t => m.hemShift(plan.up, t)), [3, -13, 3]); assert.equal(m.hemShift(13, .5), m.hemShift(13, -.5));
+});
+test('신발의 잘린 윗선은 앞 밑단 위로 안 나온다: 윗선이 밑단에 가까울수록 덜 들리고, 못 덮으면 그림 그대로', () => {
+  let was = 14; for (const top of [1360, 1385, 1390, 1395]) {
+    const plan = m.hemPlan(TROUSERS(), hemArt([385, top, 80, 1460 - top]), FC, FR); assert.ok(plan, `윗선 ${top}`); assert.ok(plan.up <= was); was = plan.up; const g = plan.legs[0];
+    for (let x = 387; x < 465; x += 5) { const t = (x - (g.l + g.r) / 2) / ((g.r - g.l) / 2); assert.ok(g.hem + m.hemShift(plan.up, t) >= top + 2, `윗선 ${top}, 세로줄 ${x}`); }
+  }
+  assert.ok(was < 2); assert.equal(m.hemPlan(TROUSERS(), hemArt([385, 1400, 80, 60]), FC, FR), null);
+});
+test('그대로 두는 코디: 맨발·짧은 바지·바지보다 넓은 부츠·치마·빈 그림', () => {
+  assert.equal(m.hemPlan(TROUSERS(), null, FC, FR), null, '맨발'); assert.equal(m.hemPlan(TROUSERS(1200), FRONT_ON, FC, FR), null, '짧은 바지'); assert.equal(m.hemPlan(TROUSERS(), hemArt([340, 1200, 150, 260]), FC, FR), null, '바지보다 넓은 부츠');
+  assert.equal(m.hemPlan(hemArt([370, 900, 130, 500]), FRONT_ON, FC, FR), null, '치마'); assert.equal(m.hemPlan(new Uint8Array(FC * FR), FRONT_ON, FC, FR), null); assert.equal(m.hemPlan(TROUSERS(), new Uint8Array(FC * FR), FC, FR), null);
+});
+test('바닥선이 평평한 신발의 뒤축이 바짓단 안쪽 옆으로 밑단보다 높이 나오면 바짓단 끝에서 밑창까지 둥글게 정리한다', () => {
+  const plan = m.hemPlan(TROUSERS(), hemArt([385, 1360, 110, 40], [365, 1400, 130, 60]), FC, FR), on = (x, y) => plan.shoes[y / 5 * FC + x / 5]; assert.ok(plan.legs.every(g => g.side));
+  for (const y of [1365, 1385, 1395]) for (const x of [485, 490, 505, 510]) assert.equal(on(x, y), 0, `밑단 위 옆 ${x},${y}`); for (const x of [485, 490, 505, 510]) assert.equal(on(x, 1450), 255, `밑창 ${x}`); assert.equal(on(425, 1365), 255);
+});
+test('신발 속 발: 뒤축 조각을 뺀 신발이 발목보다 좁아도 밑단 아래로 맨발이 안 나온다', () => {
+  const body = hemArt([380, 700, 95, 755]), {shoes, legs} = m.hemPlan(TROUSERS(), ANGLED, FC, FR), mask = m.footMask(body, shoes, FC, FR, TROUSERS(), legs.map(g => g.hem)); for (const y of [1405, 1430, 1450]) for (const x of [465, 530]) assert.equal(mask[y / 5 * FC + x / 5], 0, `${x},${y}`);
+});
