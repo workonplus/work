@@ -356,3 +356,27 @@ test.describe('검토 고침', () => {
     await twice(add); await expect(box(page).locator('[data-sfm-status]')).toContainText('같은 이름이 있어요.'); expect(s.people).toHaveLength(2); await page.waitForTimeout(450); await add.tap(); await expect(box(page)).toHaveCount(0); await expect.poll(() => s.people.filter(p => p.name === '나래').length).toBe(2);
   });
 });
+
+// 2026-12-27 사용자 신고: 이름 붙이기 창에서 얼굴 셋 중 둘이 ↻만 보이고, 눌러도 다시 받지 않았다.
+test.describe('못 받는 얼굴', () => {
+  test.use({userAgent: ANDROID, viewport: {width: 412, height: 860}, hasTouch: true, isMobile: true, timezoneId: 'Asia/Seoul'});
+  const more = (s, n, who) => { for (let i = 0; i < n; i++) { const f = s.faces.find(x => x.cluster_id === who || x.person_id === who), k = s.faces.length + 1; s.faces.push({...f, id: uid(1000 + k), item_key: `ms:${100 + k}`}); } }, idsOf = (s, who) => s.faces.filter(f => f.cluster_id === who || f.person_id === who).map(f => f.item_key.slice(3));
+  const group = page => root(page).locator('[data-pp-group]'), strip = page => page.locator('#photosPeopleName .photos-name-faces .photos-face');
+  test('폰에서 지운 사진의 얼굴은 빼고 세며, 대표 얼굴이 지워졌으면 다른 얼굴로, 남은 사진이 세 장 안 되면 묶음을 보이지 않는다', async ({page}) => {
+    const s = peopleServer(); more(s, 2, G); const g = idsOf(s, G), a = idsOf(s, A); s.gone.add(g[0]); s.gone.add(g[4]); s.gone.add(a[0]);
+    const state = await start(page, 412, s); await people(page); await expect(group(page)).toHaveText(['3장']); await expect(root(page).locator('[data-pp-person]')).toHaveCount(2);
+    for (const el of await root(page).locator('.photos-pps .photos-face').all()) await expect(el).toHaveAttribute('data-img-state', 'shown');
+    await group(page).tap(); await expect(page.locator('#photosPeopleName')).toContainText('이름 붙이기 · 3장'); await expect(strip(page)).toHaveCount(3); for (const el of await strip(page).all()) await expect(el).toHaveAttribute('data-img-state', 'shown'); await page.goBack();
+    expect(state.phoneReads.filter(x => [g[0], g[4], a[0]].some(id => x.includes(`thumb/${id}?`)))).toEqual([]); expect(s.calls.filter(c => /PATCH|DELETE|POST/.test(c)), '서버 줄은 그대로').toEqual([]); expect(state.errors).toEqual([]);
+  });
+  test('세 장 묶음에서 한 장을 지웠으면 이름 없는 사람에 나오지 않는다', async ({page}) => {
+    const s = peopleServer(); s.gone.add(idsOf(s, G)[1]); await start(page, 412, s); await people(page); await expect(root(page).locator('[data-pp-person]')).toHaveCount(2); await expect(group(page)).toHaveCount(0);
+  });
+  test('잠깐 못 받은 얼굴은 저절로 다시 받고, 계속 못 받으면 ↻를 눌러 받는다', async ({page}) => {
+    const s = peopleServer(), g = idsOf(s, G), hits = {}, bad = {[g[0]]: 1, [g[1]]: 99}; await start(page, 412, s);
+    await page.route(/__phone\/[^/]+\/thumb\//, r => { const id = r.request().url().match(/thumb\/(\d+)/)[1]; hits[id] = (hits[id] || 0) + 1; return hits[id] <= (bad[id] || 0) ? r.fulfill({status: 500, json: {error: 'query'}}) : r.fallback(); });
+    await people(page); await expect(group(page).locator('.photos-face')).toHaveAttribute('data-img-state', 'shown'); await group(page).tap(); const lost = strip(page).nth(1); await expect(strip(page)).toHaveCount(3);
+    await expect(strip(page).nth(0)).toHaveAttribute('data-img-state', 'shown'); await expect(strip(page).nth(2)).toHaveAttribute('data-img-state', 'shown'); await expect(lost).toHaveAttribute('data-img-state', 'failed'); await expect.poll(() => hits[g[1]]).toBe(2);
+    bad[g[1]] = 0; await lost.locator('[data-img-retry]').tap(); await expect(lost).toHaveAttribute('data-img-state', 'shown'); await expect(page.locator('#photosPeopleName')).toBeVisible();
+  });
+});
