@@ -335,9 +335,13 @@ async function openWriter(kind='update',resume=null){
       // It starts at the top folder named by the last viewed folder setting (server view settings; none = 폴더 밖). The chosen folder (id) is
       // written by the window right after the note is saved (pick.put → setNoteFolderRef).
       const pick=createNoteFolderPick({initial:lastViewedFolder(),...(resume?{initial:null,initialId:resume.body?.folder||null}:{}),title:'새 노트를 넣을 폴더'});void pick.load();
-      return !!openNoteWindow({text:'',title:'새 노트',blocks:true,resume,noteFolder:{label:pick.label,open:pick.open,get:pick.get,set:pick.set,put:pick.put,watch:pick.watch,close:pick.close,write:true},onClose:({saved,late})=>{
-        if(saved?.kind!=='note'||late)return; // late: 떠난 뒤에 저장이 끝남 — 화면을 옮기지 않는다
+      // 요청 4824번(사용자 결정 2026-12-20): 저장하면 보던 화면에 그대로 있고 '저장됨 · [열기]' 알림만 띄운다. 노트 화면에서 쓴 것만 전처럼 그 노트를 연다(새 줄이 목록에 바로 보임).
+      return !!openNoteWindow({text:'',title:'새 노트',blocks:true,resume,quiet:true,noteFolder:{label:pick.label,open:pick.open,get:pick.get,set:pick.set,put:pick.put,watch:pick.watch,close:pick.close,write:true},onClose:({saved,late,ok,warning})=>{
+        if(saved?.kind!=='note')return;
         const go=()=>void import('./source-open.js').then(m=>m.openNote(saved.id));
+        const inNotes=!late&&window.KPTURouter?.current==='basket'&&basketSide()==='note'; // late: 떠난 뒤에 저장이 끝남 — 화면을 옮기지 않는다
+        if(inNotes){if(ok)writeToast(warning||'노트로 저장했어요.')}
+        else{if(ok||saved.imported)kptuNotify(warning||'저장됨',{record:false,error:!!warning,actions:[{label:'열기',run:({close})=>{close();go()}}]});return}
         if(history.state?.kptuOverlay==='edWindow')window.addEventListener('popstate',()=>queueMicrotask(go),{once:true});else go();
       }});
     }
