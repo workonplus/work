@@ -29,7 +29,7 @@
 /* RTB2: 좁은 폰(두 칸이 아닌 폭)에서 글을 열면(목록 대신 상세 한 칸) [읽기] 아래 막대를 두지 않는다(옛 화면 안 탭 줄과 같은 조건 — 막대는 이 칸 안, read-bar.js) — 전환 줄 몫(--kptu-switch-dock)도 0. */
 @media(max-width:599px){
   #appView #outsideView .os.now[data-detail="open"] > .rd-bar{ display:none; }
-  html:has(#appView #outsideView:not(.hidden) .os.now[data-detail="open"]){ --kptu-switch-dock:0px; }
+  html:where([data-kptu-view="outside"]):has(#appView #outsideView:not(.hidden) .os.now[data-detail="open"]){ --kptu-switch-dock:0px; }
 }
 #appView #outsideView :is([data-now-panel-all],[data-now-panel-news],.now-interests)[hidden]{ display:none; }
 

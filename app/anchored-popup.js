@@ -14,8 +14,7 @@ export const isWide=()=>window.matchMedia(WIDE_QUERY).matches;
 // ③ 자판 몫 = max(--kptu-keyboard-inset, 화면 확대 없이 visualViewport가 창 아래를 가린 높이). 모든 버튼 아래 창(고르기 창·옮기기 창·⋯ 메뉴)이 이 한 값을 쓴다.
 export function safeBottom(){
   const root=document.documentElement;
-  // env()는 사용자 지정 속성에 넣으면 계산값에서 px로 풀린다(자판 높이 --kptu-keyboard-inset처럼 html 인라인 속성, 화면 상태만·저장 없음).
-  if(!root.style.getPropertyValue('--kptu-safe-bottom'))root.style.setProperty('--kptu-safe-bottom','env(safe-area-inset-bottom, 0px)');
+  // env()는 사용자 지정 속성에 넣으면 계산값에서 px로 풀린다. 값은 base-ui.css :root에 있다(CC149: 창을 여는 순간 html 인라인에 써 넣으면 온 문서의 모양을 다시 센다).
   return Math.max(0,parseFloat(getComputedStyle(root).getPropertyValue('--kptu-safe-bottom'))||0);
 }
 // S67-54 UI-자판이름칸가림: 자판이 창 아래를 덮는 높이만(px). 화면 높이가 자판만큼 줄어드는 곳(폰 앱 adjustResize·interactive-widget=resizes-content)에서는 0,
