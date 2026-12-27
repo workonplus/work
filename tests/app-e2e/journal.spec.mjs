@@ -6650,6 +6650,37 @@ for(const width of [412,1280])test(`[주간 정리] 4. 조직보고: 기록을 �
  await expect(orgTable(page).locator('[data-wait-fail]')).toHaveCount(0);
 });
 
+// 주간 보고의 표 제목(머리 칸·줄 이름)은 한 낱말이 두 줄로 끊기거나 …로 잘리지 않는다. 폰 폭 '1) 요약' 표 1·2·4열 세로 글씨는 사용자 결정(weekly-table-phone-cols.spec.mjs)이라 세지 않는다.
+for(const width of [344,412,880,1280])test(`[주간 정리] 표 제목이 한 낱말 안에서 끊기거나 잘리지 않는다 ${width}`,async({page})=>{
+ await weekLinesFixture(page,{width,hwpx:true});
+ await page.route(u=>u.origin===SB&&['/rest/v1/app_report_line_marks','/rest/v1/app_report_snapshots'].includes(u.pathname),r=>r.fulfill({json:[]}));
+ await installBusinessNowServer(page,{});
+ await openJournal(page,width);await openWeekly(page);
+ for(let i=0;i<6;i++)await page.locator('#journalRoot [data-journal-next]').click();
+ const root=page.locator('#journalRoot .journal-weekly-body');
+ await expect(orgRow(page,OA)).toBeVisible();await expect(root.locator('table.biz-sum-table [data-bp-cell="progress"]').first()).toBeVisible();
+ const measure=()=>root.evaluate(el=>{
+  const seen=[],bad=[];
+  for(const th of el.querySelectorAll('table th')){
+   const walk=document.createTreeWalker(th,NodeFilter.SHOW_TEXT);
+   for(let n=walk.nextNode();n;n=walk.nextNode()){
+    const box=n.parentElement;
+    if(!box.getClientRects().length||box.closest('.a11y-only,.row-more')||getComputedStyle(box).writingMode!=='horizontal-tb')continue;
+    for(const m of n.data.matchAll(/\S+/g)){
+     const r=document.createRange();r.setStart(n,m.index);r.setEnd(n,m.index+m[0].length);
+     if(!seen.includes(m[0]))seen.push(m[0]);
+     if(new Set([...r.getClientRects()].filter(x=>x.width>0).map(x=>Math.round(x.top))).size>1)bad.push(`끊김: ${m[0]}`);
+    }
+    if(n.data.trim()&&getComputedStyle(box).overflowX==='hidden'&&box.scrollWidth>box.clientWidth)bad.push(`잘림: ${n.data.trim()}`);
+   }
+  }
+  return {seen,bad};
+ });
+ await expect.poll(async()=>(await measure()).bad).toEqual([]);
+ const {seen}=await measure();
+ for(const t of [...(width>760?['안건','설명','참석','조직현황','담당']:[]),'진행','노동조합'])expect(seen).toContain(t);
+});
+
 // WEEKLY-줄눌러고치기(이슈 #3818, 사용자 12/8 "주간 보고 담당조직별 줄·5. 주요 일정 줄도 눌러서 바로 고치기"): 줄 ⋯ 메뉴를 거치지 않고
 // 줄 글을 누르면 그 자리에서 바로 고치고, 바깥을 누르면 서버에 저장한다. 고친 게 없으면 저장 요청 없이 닫고, 실패하면 쓰던 글 그대로 + 알림 + 다시 나가면 다시 시도.
 // 조직 줄(record-window-view.js)·5. 주요 일정 달력 줄(journal-hwpx.js)·손으로 더한 줄(weekly-hand-lines.js). 이름·글은 합성 값.
