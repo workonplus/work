@@ -86,14 +86,14 @@ test('an already recorded task is not written again; a missing note or a thrown 
 });
 
 test('source notes are read in one contains query (paged), not one request per task',async()=>{
-  const rows=Array.from({length:100},(_,i)=>({id:'n'+i,tasks:[entry(i)]}));
+  const rows=Array.from({length:1000},(_,i)=>({id:'n'+i,tasks:[entry(i)]}));
   const rt=rtFor((path)=>new URL('https://x'+path).searchParams.get('offset')==='0'?rows:[{id:'last',tasks:[entry(1),{bad:true}]},{id:'none',tasks:null}]);
   const map=await mod.readTaskSourceNotes({rt});
   assert.equal(rt.calls.length,2);
   const query=new URL('https://x'+rt.calls[0].path).searchParams;
   assert.equal(query.get('metadata'),'cs.{"tasks":[]}');assert.equal(query.get('select'),'id,tasks:metadata->tasks');assert.equal(query.get('workspace_id'),'eq.w1');
   assert.equal(map.get('task-5'),'n5');assert.equal(map.get('task-1'),'n1');// first note wins
-  assert.equal(map.size,100);
+  assert.equal(map.size,1000);
 });
 
 test('in-app hand-offs are one-shot and bound to the signed-in user and workspace',()=>{

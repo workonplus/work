@@ -5,7 +5,6 @@ import {createAnchoredMenu} from './anchored-menu.js';
 import {swatchHtml,swatchColor} from './color-swatch.mjs';
 import {DEFAULT_GOOGLE} from './event-color.mjs';
 import {COPY_NAME,readCalendarCopy} from './calendar-copy.mjs';
-import {arrivedCalendarWeek} from './calendar-week-share.mjs';
 import {syncEventMilestones} from './event-milestone-sync.js';
 let cpState=null,cpEvents=[],cpSavePromise=null,cpSaveQueued=false,cpOwner=null;
 // 메모리 캐시: status는 연결 상태일 때만 5분, 범위별 events는 5분 동안 먼저 보여주고 항상 뒤에서 다시 읽는다.
@@ -50,7 +49,7 @@ function cpShowCopy(owner,key,s,e,append){
 // 이 기간과 가장 많이 겹치는 것 하나에서 겹치는 날만 먼저 보인다. 덮은 날(cpCover) 밖은 전처럼 '불러오는 중'이고, 구글 답이 오면 통째로 바뀐다.
 function cpPartCopy(owner,s,e,append){
   if(append||!cpState?.connected)return null;
-  const mine=`${owner}|${(cpState.selected||[]).join(',')}|`,list=[],home=arrivedCalendarWeek(window.KPTURuntime);
+  const mine=`${owner}|${(cpState.selected||[]).join(',')}|`,list=[],home=window.KPTUCalendarWeek?.arrived(window.KPTURuntime);
   for(const [k,r] of Object.entries(cpCopyRead(owner)?.ranges||{}))if(k.startsWith(mine)&&Array.isArray(r?.events))list.push(r);
   if(home?.events&&String(home.status.selected||[])===String(cpState.selected||[]))list.push({at:home.at,s:home.from,e:home.to,events:home.events});
   let best=null;
@@ -177,7 +176,7 @@ async function cpConfirm(id,calendarId){
   return cpEvents.some(same)?'present':'gone';
 }
 // 이 기기 저장본이 없으면 홈이 이미 받은 캘린더 목록 답으로 시작한다: 상태 답을 기다리지 않고 일정을 함께 묻고(직렬 한 단 줄임), 홈이 읽은 날은 바로 보인다.
-function cpFromHome(){const owner=cpSessionOwner(),home=arrivedCalendarWeek(window.KPTURuntime);if(!owner||!home||cpState?.connected)return false;cpOwner=owner;cpState={...home.status};cpSyncState();return true}
+function cpFromHome(){const owner=cpSessionOwner(),home=window.KPTUCalendarWeek?.arrived(window.KPTURuntime);if(!owner||!home||cpState?.connected)return false;cpOwner=owner;cpState={...home.status};cpSyncState();return true}
 async function cpInit(){cpMessage('');if(!cpRestore())cpFromHome();await cpStatus();return true}
 window.KPTUCalendarPersistence={paint:cpPaint,knows:cpKnows,state:()=>cpFresh,fromCopy:()=>cpFromCopy,forget:cpForget,put:cpPut,confirm:cpConfirm,decorate:cpDecorate,refresh:options=>cpLoadEvents(options),status:()=>cpStatus({force:true}),setEnabled:cpSetEnabled,disconnected:cpDisconnected,peek:()=>cpOwner===cpSessionOwner()?{owner:cpOwner,status:cpState}:null};
 // 일정 생성·수정·삭제 직후 호출된다: 캐시와 진행 중 요청을 무시하고 새로 읽는다.

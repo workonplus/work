@@ -29,3 +29,5 @@ export function sharedCalendar({rt, from, to}) {
   return Promise.all([w.events, w.status]).then(([events, status]) => ({events: events.filter(e => ms(e?.start) < to && ms(e?.end) > from), status}));
 }
 globalThis.window?.addEventListener?.('kptu:calendar-changed', dropCalendarWeek);
+// 일정 화면은 이 파일을 새로 받지 않고(첫 화면 무게) 홈이 이미 불러 둔 때만 쓴다.
+if (globalThis.window) globalThis.window.KPTUCalendarWeek = {arrived: arrivedCalendarWeek};
