@@ -148,7 +148,7 @@ async function load() {
   const news = myFeaturesOrNull().catch(() => null).then(features => { if (scope !== state.scope) return; state.newsOn = Array.isArray(features) && features.includes('outside'); });
   // S70-83: 폴더 표(app_reading_folders)는 목록과 함께 읽는다. 표나 글의 폴더 칸이 없는 서버(DB 적용 전)면 폴더 없이 지금처럼.
   const folders = readFolders().catch(() => ({ready: false, folders: []}));
-  // TRASH-저장한글: 폴더 나무 맨 아래 '휴지통 N'은 목록과 함께 읽는다(처음 그릴 때부터 그 줄이 있게 — 나중에 끼어들지 않음).
+  // TRASH-저장한글: 폴더 나무 맨 아래 '휴지통' 줄은 처음 그릴 때부터 있고(건수를 모르는 동안은 이름만), 건수는 목록을 붙들지 않고 오는 대로 그 줄에 붙인다.
   const trashN = loadTrashCount();
   // V91-TT2(저장한 글 첫 열기 깜박임): 줄은 사본 제목 맞춤(matchTitles)까지 마친 뒤 한 번에 state에 넣는다 — 영어 제목이 먼저 그려졌다가 한국어로 바뀌지 않게.
   // UI-바로반영(이슈 3885): 읽기부터 제목 맞춤까지를 freshRead 한 번으로 — 그 사이 [읽음]을 누르거나 글을 열면(열면 읽음) 다시 읽어, 옛 줄이 방금 바꾼 표시를 덮지 않게.
@@ -157,10 +157,11 @@ async function load() {
   const got = await folders;
   if (scope === state.scope) { state.folders = sortFolders(got.folders); state.foldersReady = !!got.ready && folderColumn() === true; }
   await news;
-  await trashN;
   const was = state.open ? rowOf(state.open) : null;
   if (listed) { state.rows = listed; state.failed = false; state.loaded = true; followOpen(was); }
   else state.failed = true;
+  const shownCount = trashCount;
+  void trashN.then(() => { if (scope === state.scope && trashCount !== shownCount && here() && state.loaded) redraw(); });
   void loadHighlights().then(() => draw()).catch(() => {});
   void loadMemos({force: true}); // S69-94: [메모 n]·[메모] 탭·글 아래 메모 칸(다 읽으면 onMemos가 다시 그린다)
 }
@@ -950,8 +951,8 @@ async function marksToNote(id) {
 }
 // TRASH-저장한글(이슈 3636) + UI-바로반영(이슈 3885): 직접 넣은 글 [삭제]는 묻지 않고 휴지통으로 — 줄은 누르는 순간 빠지고 서버는 뒤에서,
 // '글을 휴지통으로 옮겼어요 · 되돌리기'. 서버가 거절하면 줄이 다시 보이고 '저장하지 못했어요 [다시 시도]'. 밑줄·메모는 그대로 남는다.
-// '휴지통 N' 건수(서버 답, 화면 메모리만). null = 서버가 이 종류를 모름(DB 적용 전 — 줄 없음), '' = 못 읽음(건수 없이 줄만).
-let trashCount = null;
+// '휴지통 N' 건수(서버 답, 화면 메모리만). null = 서버가 이 종류를 모름(DB 적용 전 — 줄 없음), '' = 아직 모름·못 읽음(건수 없이 줄만).
+let trashCount = '';
 async function loadTrashCount() {
   const r = await readTrashKind(READING_TRASH_KIND).catch(() => ({state: TRASH_STATE.FAILED, rows: []}));
   trashCount = r.state === TRASH_STATE.READY ? r.rows.length : r.state === TRASH_STATE.MISSING ? null : '';

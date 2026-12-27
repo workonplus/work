@@ -5,6 +5,7 @@ import {createAnchoredMenu} from './anchored-menu.js';
 import {swatchHtml,swatchColor} from './color-swatch.mjs';
 import {DEFAULT_GOOGLE} from './event-color.mjs';
 import {COPY_NAME,readCalendarCopy} from './calendar-copy.mjs';
+import {arrivedCalendarWeek} from './calendar-week-share.mjs';
 import {syncEventMilestones} from './event-milestone-sync.js';
 let cpState=null,cpEvents=[],cpSavePromise=null,cpSaveQueued=false,cpOwner=null;
 // 메모리 캐시: status는 연결 상태일 때만 5분, 범위별 events는 5분 동안 먼저 보여주고 항상 뒤에서 다시 읽는다.
@@ -41,7 +42,21 @@ function cpFreshness(state){
 // The list asks this before writing "일정 없음" for a day: only a confirmed answer (fresh or saved) for that span may say so.
 function cpKnows(s,e){if(!cpState)return false;if(!cpState.connected)return cpAnswered;return !!cpCover&&+s>=cpCover.s&&+e<=cpCover.e}
 // Show this device's copy of a range when nothing newer is shown for it.
-function cpShowCopy(owner,key,s,e,append){const saved=cpCopyRead(owner)?.ranges?.[key];if(!saved)return false;cpApplyEvents({events:saved.events,eventColors:saved.eventColors},append,s,e,{at:saved.at,copy:true});cpShownKey=key;cpShownAt=0;return true}
+function cpShowCopy(owner,key,s,e,append){
+  const saved=cpCopyRead(owner)?.ranges?.[key]||cpPartCopy(owner,s,e,append);if(!saved)return false;
+  cpApplyEvents({events:saved.events,eventColors:saved.eventColors},append,saved.from??s,saved.to??e,{at:saved.at,copy:true});cpShownKey=key;cpShownAt=0;return true;
+}
+// 이 기간 그대로의 저장본이 없을 때(목록 보기는 날마다 첫날이 바뀌고, 주·달을 옮긴 때도 있다): 같은 캘린더로 읽은 다른 기간과 홈이 막 읽은 그 주 가운데
+// 이 기간과 가장 많이 겹치는 것 하나에서 겹치는 날만 먼저 보인다. 덮은 날(cpCover) 밖은 전처럼 '불러오는 중'이고, 구글 답이 오면 통째로 바뀐다.
+function cpPartCopy(owner,s,e,append){
+  if(append||!cpState?.connected)return null;
+  const mine=`${owner}|${(cpState.selected||[]).join(',')}|`,list=[],home=arrivedCalendarWeek(window.KPTURuntime);
+  for(const [k,r] of Object.entries(cpCopyRead(owner)?.ranges||{}))if(k.startsWith(mine)&&Array.isArray(r?.events))list.push(r);
+  if(home?.events&&String(home.status.selected||[])===String(cpState.selected||[]))list.push({at:home.at,s:home.from,e:home.to,events:home.events});
+  let best=null;
+  for(const r of list){const from=Math.max(+s,r.s),to=Math.min(+e,r.e),size=to-from;if(size>0&&(!best||size>best.size||size===best.size&&r.at>best.at))best={...r,from,to,size}}
+  return best&&{...best,events:best.events.filter(ev=>cpTime(ev.start)<best.to&&cpTime(ev.end)>best.from)};
+}
 function cpAuthError(e){const status=Number(e?.status||0),m=String(e?.message||e||'');return status===401||/로그인|재인증|연결되지 않|토큰 갱신|권한이 필요|invalid_grant|invalid.?credentials|unauthori[sz]ed/i.test(m)}
 function cpInvalidate(){cpStatusAt=0;cpShownAt=0;cpCacheGen++;cpRangeCache.clear()}
 async function cpCall(action,{method='GET',body=null,params=null,fresh=false}={}){try{const rt=window.KPTURuntime;if(!rt?.session||!(await rt.session.ensure()))throw new Error('로그인이 필요합니다.');const u=new URL(rt.config.url+'/functions/v1/google-calendar');if(action)u.searchParams.set('action',action);if(params)Object.entries(params).forEach(([k,v])=>u.searchParams.set(k,String(v)));const d=await rt.api(u.toString(),fresh?{method,body,singleFlight:false}:{method,body});if(d?.error)throw new Error(d.error||'Google Calendar 요청 실패');return d}catch(e){if(cpAuthError(e))cpInvalidate();throw e}}
@@ -161,7 +176,9 @@ async function cpConfirm(id,calendarId){
   if(!owner||owner!==cpSessionOwner()||cpFromCopy)return 'unknown';
   return cpEvents.some(same)?'present':'gone';
 }
-async function cpInit(){cpMessage('');cpRestore();await cpStatus();return true}
+// 이 기기 저장본이 없으면 홈이 이미 받은 캘린더 목록 답으로 시작한다: 상태 답을 기다리지 않고 일정을 함께 묻고(직렬 한 단 줄임), 홈이 읽은 날은 바로 보인다.
+function cpFromHome(){const owner=cpSessionOwner(),home=arrivedCalendarWeek(window.KPTURuntime);if(!owner||!home||cpState?.connected)return false;cpOwner=owner;cpState={...home.status};cpSyncState();return true}
+async function cpInit(){cpMessage('');if(!cpRestore())cpFromHome();await cpStatus();return true}
 window.KPTUCalendarPersistence={paint:cpPaint,knows:cpKnows,state:()=>cpFresh,fromCopy:()=>cpFromCopy,forget:cpForget,put:cpPut,confirm:cpConfirm,decorate:cpDecorate,refresh:options=>cpLoadEvents(options),status:()=>cpStatus({force:true}),setEnabled:cpSetEnabled,disconnected:cpDisconnected,peek:()=>cpOwner===cpSessionOwner()?{owner:cpOwner,status:cpState}:null};
 // 일정 생성·수정·삭제 직후 호출된다: 캐시와 진행 중 요청을 무시하고 새로 읽는다.
 window.__KPTU_RELOAD_GOOGLE_EVENTS__=()=>cpLoadEvents({force:true});

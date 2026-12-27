@@ -42,15 +42,23 @@ export function egressGroup(address) {
   const kind = /^eq\.(\w+)$/.exec(url.searchParams.get('kind') || '')?.[1];
   return 'app_notes:' + (kind || 'id');
 }
+// lanes: 서버가 한꺼번에 처리하는 수(0이면 끝없이 — 예전 그대로). 운영처럼 많이 보내면 뒤에 선 요청이 늦어지는 것을 잰다(REST·RPC만. 함수는 밖의 답을 기다릴 뿐이라 세지 않는다).
 // marks: 목록 판(app_list_stamp·<표>_mark)을 아는 서버로 답한다(끄면 그 전 서버).
 // realFor: 자료를 바꿔 끼울 때 (작업공간 id, 사람 id) → 표들(기본 realTables, 바이트 예산은 budgetTables).
-export async function installSpeedServer(page, {delays = SPEED_DELAYS, features = ['outside'], real = false, realFor = realTables, marks = false} = {}) {
+export async function installSpeedServer(page, {delays = SPEED_DELAYS, features = ['outside'], real = false, realFor = realTables, marks = false, lanes = 0} = {}) {
   // real: '운영과 비슷한' 자료 양과 사진·드라이브 연결까지(speed-real-data.mjs). 끄면 예전처럼 거의 빈 계정이다.
   // counts: 주소별 요청 수(처음부터 끝까지). take(): 지난번 뒤로 나간 묶음별 {counts, bytes}를 돌려주고 비운다. pending: 답을 기다리는 요청 수. last: 마지막 답 시각.
   const today = await holdSpeedDay(page);
   let span = {counts: {}, bytes: {}};
   const state = {counts: {}, pending: 0, last: Date.now(), take() { const got = span; span = {counts: {}, bytes: {}}; return got; }};
   // tables: 다른 기기에서 바뀐 것을 흉내 낼 때 시험이 직접 고친다. gate(요청 주소, 몸): 답하기 직전에 기다리게 하거나(약속) 'cut'을 주면 망이 끊긴 것처럼 끝낸다.
+  let busy = 0; const line = [];
+  const restTurn = async () => {
+    if (!lanes) return wait(delays.rest);
+    if (busy >= lanes) await new Promise(go => line.push(go)); else busy++;
+    await wait(delays.rest);
+    const next = line.shift(); if (next) next(); else busy--;
+  };
   const tables = state.tables = real ? realFor(SPEED_WS.id, SPEED_USER.id) : null;
   const bodyOf = request => { try { return JSON.parse(request.postData || 'null'); } catch { return null; } };
   const cdp = await page.context().newCDPSession(page);
@@ -99,7 +107,7 @@ export async function installSpeedServer(page, {delays = SPEED_DELAYS, features 
     if (path.startsWith('/functions/v1/')) { await wait(delays.edge); return ok({}); }
     if (real && path === '/rest/v1/rpc/app_cloud_list') { await wait(delays.cloudList); return ok(cloudRows(bodyOf(request))); }
     if (real && path === '/rest/v1/rpc/app_cloud_list_page') { await wait(delays.cloudList); return ok(fakePage(cloudRows(bodyOf(request)), bodyOf(request))); }
-    await wait(delays.rest);
+    await restTurn();
     if (path === '/rest/v1/app_workspace_members') return ok([{workspace_id: SPEED_WS.id, user_id: SPEED_USER.id, role: 'owner', workspace: SPEED_WS}]);
     if (path === '/rest/v1/app_workspaces') return ok([SPEED_WS]);
     // 실제 서버처럼 고른 칸을 준다(시작 때 custom_words·view_prefs를 함께 읽는 한 번 읽기를 잴 수 있게). 고른 칸이 없으면 예전 줄 그대로.

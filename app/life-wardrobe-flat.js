@@ -92,8 +92,10 @@ export function createFlats({rt, about, bodied = () => null, plainPic = () => nu
   const frame = (el, look, pieces, style = '') => { const box = document.createElement('div'); box.className = look === 'worn' ? 'lo-on' : 'lo-laid'; box.style.cssText = style; box.append(...pieces); el.replaceChildren(box); el.dataset.look = look; el.dataset.state = 'ready'; };
   // 셔츠를 넣어 입을 수 있는 코디면 그 셔츠 id(wardrobe-worn-clip.mjs). 셔츠인지는 자리(셔츠 줄)가 말한다.
   const shirtOf = list => tuckable(list.map(({slot, note}) => ({id: note.id, slot})));
+  const wornRows = (list, body, picOf) => wornOrder(onBody(list, body).map(({slot, note}) => { const a = about(note); return {id: note.id, slot: plyOf(slot, a.part), neck: a.neck, pic: picOf(wearKey(note, list))}; }));
+  const cutAhead = (list, lay, go) => { const picOf = key => ready.get(key), body = picOf(bodyKey(bodyOf(list))); return art.prepare(wornRows(list, body, picOf), body, lay.tuck ? shirtOf(list) : null, breathe, go); }; // 그리기 전에 자를 자리를 조각내어 재어 둔다
   function fillWorn(el, list, lay, picOf = key => ready.get(key)) {
-    const body = picOf(bodyKey(bodyOf(list))), rows = wornOrder(onBody(list, body).map(({slot, note}) => { const a = about(note); return {id: note.id, slot: plyOf(slot, a.part), neck: a.neck, pic: picOf(wearKey(note, list))}; })), on = art.dress(rows, body, lay.tuck ? shirtOf(list) : null), v = wornView(body.box, on.rows.map(x => x.pic.box)); // 보일 자리는 줄인 뒤의 자리로
+    const body = picOf(bodyKey(bodyOf(list))), rows = wornRows(list, body, picOf), on = art.dress(rows, body, lay.tuck ? shirtOf(list) : null), v = wornView(body.box, on.rows.map(x => x.pic.box)); // 보일 자리는 줄인 뒤의 자리로
     const at = {left: -v.x / v.w, top: -v.y / v.h, width: WORN.w / v.w, height: WORN.h / v.h}, part = b => ({x: b.x0 / WORN.w, y: b.y0 / WORN.h, w: (b.x1 - b.x0) / WORN.w, h: (b.y1 - b.y0) / WORN.h});
     // 몸을 고친 조각(목 빈틈 메움 — 몸 바로 위·옷 아래, 바짓단 안쪽 — 신발 바로 아래, 얼굴·손 — 옷 위·모자와 소품 아래)은 누르지 않는 따로 칸(lo-g-lift).
     const lift = art => { const g = piece(at, body, part(body.box), '', art); g.className = 'lo-g-lift'; g.style.position = 'absolute'; g.style.pointerEvents = 'none'; return g; };
@@ -147,7 +149,7 @@ export function createFlats({rt, about, bodied = () => null, plainPic = () => nu
     if (drawn && !both) return el;
     const receive = () => {
       if (!mine()) return;
-      if (!drawn) void (async () => { if (on && first !== false) await wornAll(list); if (!on || verdict(list).ok !== true) await Promise.all(list.map(x => picture(x.note))); await breathe(); if (mine()) { put(); shown(place); } })();
+      if (!drawn) void (async () => { if (on && first !== false) await wornAll(list); if (!on || verdict(list).ok !== true) await Promise.all(list.map(x => picture(x.note))); await breathe(); if (mine() && on && verdict(list).ok) await cutAhead(list, lay, mine); if (mine()) { put(); shown(place); } })();
       if (both) void wornAll(list).then(() => { if (!mine()) return; judge(now, verdict(list), true); shown(place); });
     };
     // 화면 아래의 내 코디는 가까이 올 때 받는다(사진 칸과 같은 규칙 photo-queue.mjs). 연 코디 한 벌과 오늘 코디 세 벌은 바로 — 폰에서 옆 벌은 넘기기 전까지 안 보이지만, 넘길 때는 그려져 있어야 한다.
