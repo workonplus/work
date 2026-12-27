@@ -51,7 +51,7 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
 
   test('다른 화면에서 연 옷·지난 옷: 뒤로가기 한 겹씩 [옷] 안에 남고 주소도 [옷], 코디에서 연 옷은 그 코디로', async ({ page }) => {
     const { errors } = await open(page, width, height, { query: '?view=wardrobe' }); await expect(card(page, LOOK)).toBeVisible();
-    const from = async id => { await go(page, 'habits'); await page.evaluate(async id => { const m = await import('./basket-note-tasks.js'); m.requestLifeOpen(id); window.KPTURouter.go('wardrobe', { source: 'delegated' }); }, id); };
+    const from = async id => { await go(page, 'habits'); await page.evaluate(id => { void import('./basket-note-tasks.js').then(m => { m.requestLifeOpen(id); window.KPTURouter.go('wardrobe', { source: 'delegated' }); }); }, id); }; // 걸기만 한다: 주소 기록을 쓰는 약속을 붙잡고 있으면 CI 브라우저가 이 호출을 끊는다(#3383)
     await page.mouse.click(5, 5); await watch(page); await from(KNIT); await expect(detail(page).locator('[data-lw-title]')).toHaveValue('가상 회색 니트'); expect((await seen(page)).at(-1)).toBe('코디|옷*|스타일'); await on(page, 'cloth', [KNIT, null]); await page.goBack(); await expect(detail(page)).toBeHidden(); await on(page, 'cloth', ['all', null]);
     // 옷을 연 채 메뉴에서 옷장을 다시 눌러도 그대로 열려 있고 주소가 맞다
     await card(page, KNIT).click(); await go(page, 'wardrobe'); await expect.poll(() => place(page)).toEqual([KNIT, null]); await expect(detail(page)).toBeVisible(); await detail(page).locator('[data-lw-back]').click(); await on(page, 'cloth', ['all', null]);
