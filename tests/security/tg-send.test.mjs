@@ -127,7 +127,10 @@ test('세션 암호문: 열쇠 모양(32바이트)만, 용도가 다르거나 �
   assert.equal(await unseal(KEY, 'session', ct), SESSION);
   assert.equal(await unseal(KEY, 'pending', ct), null);
   assert.equal(await unseal(await sessionKeyOf('cd'.repeat(32)), 'session', ct), null);
-  assert.equal(await unseal(KEY, 'session', ct.slice(0, -2) + (ct.endsWith('AA') ? 'BB' : 'AA')), null);
+  // 끝 글자를 바꾸면 base64 끝 비트만 달라 같은 암호문일 수 있다 — 가운데 한 바이트를 뒤집는다.
+  const head = ct.slice(0, ct.lastIndexOf('.') + 1), broken = Buffer.from(ct.slice(head.length), 'base64url');
+  broken[broken.length >> 1] ^= 1;
+  assert.equal(await unseal(KEY, 'session', head + broken.toString('base64url')), null);
 });
 
 // TGSEND-CONN: GramJS connect()는 오류를 삼키고 connected=false로 돌아온다 — onError 고리로 진짜 오류를 diag에 남기는지.
