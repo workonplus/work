@@ -14,7 +14,7 @@ export const pause = (k, o = {}) => ({ id: U(k), workspace_id: WS, said: `가짜
 const sameKey = (name, a, b) => name === 'prefs' ? false : name === 'moods' ? a.day === b.day : (!!b.id && a.id === b.id)
   || (name === 'texts' && a.kind === b.kind && (b.kind === 'line' ? a.line_id === b.line_id : b.slot != null && a.slot === b.slot && (a.tag || null) === (b.tag || null)));
 export function mindServer(page, { pauses = [], controls = [], moods = [], texts = [], prefs = [], noTable = false, denied = false } = {}) {
-  const state = { pauses: [...pauses], controls: [...controls], moods: [...moods], texts: [...texts], prefs: [...prefs], calls: [], fail: new Set(), hold: null };
+  const state = { pauses: [...pauses], controls: [...controls], moods: [...moods], texts: [...texts], prefs: [...prefs], calls: [], fail: new Set(), hold: null, late: null, reading: 0 }; // late: 읽기 답을 그때 줄로 만들어 둔 채 늦게 돌려준다(그사이 저장은 답에 없다). reading: 답을 기다리는 읽기 수
   const json = (r, data, status = 200) => r.fulfill({ status, json: data });
   const install = async () => {
     await page.route(u => u.origin === SB && /^\/rest\/v1\/app_mind_(pauses|controls|moods|texts|prefs)$/.test(u.pathname), async r => {
@@ -29,7 +29,11 @@ export function mindServer(page, { pauses = [], controls = [], moods = [], texts
         const cols = p.get('select').split(','), [from, to] = ['gte.', 'lt.'].map(k => Date.parse((p.getAll('created_at').find(v => v.startsWith(k)) || '').slice(k.length)));
         return json(r, rows.filter(x => (p.has('day') ? x.day === eq('day') : Date.parse(x.created_at) >= from && Date.parse(x.created_at) < to)).map(x => Object.fromEntries(cols.map(c => [c, x[c] ?? null]))));
       }
-      if (method === 'GET') return json(r, denied ? [] : name === 'pauses' && p.get('outcome') === 'is.null' ? rows.filter(x => !x.outcome).map(({ id, review_at }) => ({ id, review_at })) : rows);
+      if (method === 'GET') {
+        const data = structuredClone(denied ? [] : name === 'pauses' && p.get('outcome') === 'is.null' ? rows.filter(x => !x.outcome).map(({ id, review_at }) => ({ id, review_at })) : rows);
+        state.reading++;
+        try { if (state.late) await state.late; return await json(r, data); } finally { state.reading--; }
+      }
       if (denied) return json(r, { code: '42501', message: 'new row violates row-level security policy' }, 403);
       if (method === 'POST') { const body = req.postDataJSON(); if (rows.some(x => sameKey(name, x, body))) return json(r, { code: '23505', message: 'duplicate key value violates unique constraint' }, 409); const row = { id: body.id || U(9000 + ++n), created_at: ago(0), ...body }; state[name] = [row, ...rows]; return json(r, [row], 201); }
       const hit = x => (p.get('body') !== 'is.null' || x.body == null) && (p.has('id') ? x.id === eq('id') : p.has('day') ? x.day === eq('day') : true);
