@@ -1,8 +1,8 @@
 // REC-말로남기기(요청 4213): '말로 남기기' 창의 [넣기] — 넣을 곳 셋에 글을 넣고, 되돌리기 함수를 돌려준다. 새 저장 길·새 표 없음.
-// - 하루 기록: 오늘(서울) 하루 기록 끝에 '· 14:20 글' 한 줄. DAY-합치기(DAYFIX3): 홈 '오늘 한 일' 줄 더하기와 같은 한 길
-//   (journal-data.js changeWorkDay → day-lines-model.mjs applyDayLines — 다른 줄·빈 줄·편집기 문단은 그대로, 판 비교 저장, 새 하루 기록은
+// - 일기: 오늘(서울) 일기 끝에 '· 14:20 글' 한 줄. DAY-합치기(DAYFIX3): 홈 '오늘 한 일' 줄 더하기와 같은 한 길
+//   (journal-data.js changeWorkDay → day-lines-model.mjs applyDayLines — 다른 줄·빈 줄·편집기 문단은 그대로, 판 비교 저장, 새 일기는
 //   다른 기록처럼 AI 재료). 넣은 뒤 kptu:day-lines-changed로 홈 '오늘 한 일' 목록을 맞춘다.
-//   되돌리기: 그 줄 하나만 뺀다(같은 길 removeLine — 글이 다 비고 사진도 없으면 그날 하루 기록 행이 지워진다). 그사이 그 줄이 바뀌었거나 없어졌으면 덮어쓰지 않음.
+//   되돌리기: 그 줄 하나만 뺀다(같은 길 removeLine — 글이 다 비고 사진도 없으면 그날 일기 행이 지워진다). 그사이 그 줄이 바뀌었거나 없어졌으면 덮어쓰지 않음.
 // - 노트: 새 노트 한 장(basket-data.js createNoteDoc, 제목 = 첫 줄). 되돌리기는 그 노트를 휴지통으로(30일 안 되살리기, basket-record-delete.js).
 // - 업무 · 기억할 것: 기존 '기억할 것으로 보내기'와 같은 길(family-note-send.js addLine kind 'work', '☐ 글' 한 줄). 업무 노트가 아직 없으면
 //   폴더를 묻지 않고 폴더 밖에 만든다(창 위에 또 창을 띄우지 않음). 되돌리기는 그 줄 하나만 뺀다(undoDone).

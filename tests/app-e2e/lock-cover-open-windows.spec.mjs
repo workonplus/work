@@ -159,7 +159,7 @@ test('S71-38 PC 1280 사업 보고: 잠긴 동안 친 숫자는 가린 칸에 �
   await expect(page.locator('#meetingTranscriptDoc .ProseMirror')).toBeFocused();
 });
 
-test('S71-38 폰 390 기능 잠금(하루 기록, 앱 닫을 때): 하루 기록 위에 메뉴를 연 채 갔다 오면 잠금 화면이 맨 위, [✕]도 눌림', async ({ page }) => {
+test('S71-38 폰 390 기능 잠금(일기, 앱 닫을 때): 일기 위에 메뉴를 연 채 갔다 오면 잠금 화면이 맨 위, [✕]도 눌림', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const server = lockServer({ features: ['diary'], relock: 'close' });
   await openUnlocked(page, server);
@@ -170,7 +170,7 @@ test('S71-38 폰 390 기능 잠금(하루 기록, 앱 닫을 때): 하루 기록
   await expect(page.locator('#toplineAddMenu')).toBeVisible();
   await setVisible(page, false);
   await setVisible(page, true);
-  await expect(page.locator('#lockView .lk-pad .lk-title')).toHaveText('하루 기록 잠김');
+  await expect(page.locator('#lockView .lk-pad .lk-title')).toHaveText('일기 잠김');
   await expectCovered(page, []);
   await page.locator('#lockView [data-lk-close]').click({ timeout: 3000 });
   await expect.poll(() => current(page)).not.toBe('lock');

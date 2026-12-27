@@ -11,7 +11,7 @@ const read = p => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 test('이름은 하나: 일기에 넣기, 좁은 칸 앞부분은 같은 이름의 앞 — SHARE-노트로: 업데이트로 보내기는 없음', () => {
   assert.equal(PHOTO_ACT_TEXT.basket, undefined);
   assert.equal(Object.values(PHOTO_ACT_TEXT).includes('업데이트로 보내기'), false);
-  assert.equal(PHOTO_ACT_TEXT.diary, '하루 기록으로');
+  assert.equal(PHOTO_ACT_TEXT.diary, '일기로');
   for (const id of Object.keys(PHOTO_ACT_SHORT)) assert.ok(PHOTO_ACT_TEXT[id].startsWith(PHOTO_ACT_SHORT[id]), id);
   assert.deepEqual(SEND_ROWS, ['diary', 'plant']);
   assert.equal(PHOTO_ACT_TEXT.plant, '식물에 넣기');
@@ -47,8 +47,8 @@ test('PLANTPICK: 식물에 넣기는 크게 보기·고르기·사진 메뉴가 
 
 test('알림 한 줄: 11.3 일기에 넣었어요', () => {
   assert.equal(shortDay('2026-11-03'), '11.3');
-  assert.equal(diaryDoneText(['2026-11-03']), '11.3 하루 기록에 넣었어요');
-  assert.equal(diaryDoneText(['2026-11-02', '2026-11-03']), '11.2 · 11.3 하루 기록에 넣었어요');
+  assert.equal(diaryDoneText(['2026-11-03']), '11.3 일기에 넣었어요');
+  assert.equal(diaryDoneText(['2026-11-02', '2026-11-03']), '11.2 · 11.3 일기에 넣었어요');
 });
 
 test('보낸 뒤 고르기 풀기 규칙: 보내기·옮기기는 성공하면 풀고, 실패·별표·받기는 고른 채', () => {

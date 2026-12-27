@@ -59,7 +59,7 @@ test('하단바를 그릴 때 aria-current는 항상 한 칸이고 기기에 남
 test('일정 칸은 달력·할 일·일기 어디서든(HOME-업무일지홈: 업무일지는 홈) 그 칸으로 읽힌다', () => {
   globalThis.window = {KPTUMobileMenu: {isOpen: () => false}};
   const list = tabs();
-  // LIFE-하루기록: 하루 기록은 [생활]이 없는 하단바에서만 [일정] 칸이다.
+  // LIFE-일기: 일기는 [생활]이 없는 하단바에서만 [일정] 칸이다.
   globalThis.window.KPTUMenuLayout = {current: () => null, phone: () => ({bar: ['home', 'note', 'calendar', 'files', 'team']})};
   for (const view of ['calendar', 'tasks', 'diary']) { list[2].dataset.view = view; paintMobileTabs(root(list), {view}); assert.deepEqual(current(list), ['schedule']); }
   delete globalThis.window;

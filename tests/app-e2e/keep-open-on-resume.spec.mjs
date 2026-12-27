@@ -28,7 +28,7 @@ const WINDOWS=[
   {kind:'note',name:'노트',box:'#edWindow',field:'#edwNoteTitle'},
   {kind:'task',name:'할 일',box:'#eventModal',field:'#eventTitle'},
   {kind:'event',name:'일정',box:'#eventModal',field:'#eventTitle'},
-  {kind:'diary',name:'하루 기록',box:'#diaryView',field:'#diaryView .ProseMirror'},
+  {kind:'diary',name:'일기',box:'#diaryView',field:'#diaryView .ProseMirror'},
 ];
 const valueOf=locator=>locator.evaluate(el=>'value' in el&&el.tagName!=='DIV'?el.value:el.textContent);
 

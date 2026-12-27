@@ -1,6 +1,6 @@
 // S87-04 ① 구분선(가로·세로 — 세로는 NOTE-칸세로선부터 좌우 칸)을 '/' 목록과 [넣기 ▾] 목록에서 넣고·지우고·저장 뒤 다시 열고·읽기 화면에서 같은 모양으로 그린다.
 // ② 사진 묶음의 좌우·상하 스크롤 막대는 보이지 않되, 손가락 스크롤(CDP Input.dispatchTouchEvent)은 그대로 된다.
-// 노트·하루기록·공유 페이지가 같은 공용 편집기·ed-render.mjs를 쓰므로 공용 편집기 시험 문서로 본다. 합성 데이터만.
+// 노트·일기·공유 페이지가 같은 공용 편집기·ed-render.mjs를 쓰므로 공용 편집기 시험 문서로 본다. 합성 데이터만.
 import {test, expect} from '@playwright/test';
 import {appOrigin} from './helpers/test-origin.mjs';
 import {edPress} from './helpers/ed-tools.mjs';

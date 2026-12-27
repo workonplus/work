@@ -3,7 +3,7 @@
 //   없으면 파일의 lastModified — 단 지금부터 10분 안쪽이면 쓰지 않는다(앱이 방금 만든 파일·방금 찍은 사진은 '모름'으로 둔다:
 //   사진 화면이 폰·원드라이브 사진을 받아 새로 만든 파일은 lastModified가 지금이라 찍은 날로 쓸 수 없다). 모르면 null.
 //   읽는 것은 파일 앞 256KB뿐이고, 사진 바이트·EXIF는 서버로 보내지 않는다(서버에는 시각 글자 하나만, basket-files 첨부 칸 taken_at).
-// - takenOtherDay(file, day): 하루 기록 첨부 칸의 taken_at이 그날(서울 날짜)이 아니면 참. taken_at이 없으면(옛 첨부·모름) 거짓 = 지금처럼 그날 사진.
+// - takenOtherDay(file, day): 일기 첨부 칸의 taken_at이 그날(서울 날짜)이 아니면 참. taken_at이 없으면(옛 첨부·모름) 거짓 = 지금처럼 그날 사진.
 // - photoTaken(photo): 사진을 어느 '날'에 넣을지 정하는 한 곳(요청 4187, 식물 사진 기록). 파일·사진 목록 칸(원드라이브·구글 드라이브·폰)·노트 첨부 칸을 모두 받는다.
 import {seoulDateKey} from './meeting-time.js';
 
@@ -122,13 +122,13 @@ export function samePhoto(files, {name, iso = null, size = 0} = {}) {
   return (files || []).find(f => stem(f?.file_name) === key && ((at !== null && sec(f.taken_at) === at) || (size > 0 && Number(f.size_bytes) === size))) || null;
 }
 
-// 첨부 칸(하루 기록 사진) 하나가 그날 찍은 사진이 아님이 확실하면 참.
+// 첨부 칸(일기 사진) 하나가 그날 찍은 사진이 아님이 확실하면 참.
 export function takenOtherDay(file, day) {
   const ms = Date.parse(file?.taken_at || '');
   if (!Number.isFinite(ms)) return false;
   return seoulDateKey(new Date(ms)) !== day;
 }
-// 하루 기록 행(사진 칸만 읽은 것)에서 그날 찍지 않은 사진 칸을 뺀 행. 행이 없으면 그대로.
+// 일기 행(사진 칸만 읽은 것)에서 그날 찍지 않은 사진 칸을 뺀 행. 행이 없으면 그대로.
 export function rowTakenOn(row, day) {
   if (!row || !Array.isArray(row.attachments)) return row;
   const keep = row.attachments.filter(file => !takenOtherDay(file, day));

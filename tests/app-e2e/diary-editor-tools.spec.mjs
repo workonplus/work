@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
-// 요청 3665 ①: 하루 기록 글 칸도 노트와 같은 편집 도구 — 블록 모드 단추(⋮⋮), PC 사진 우클릭 = 그 사진 메뉴(자르기·보이는 부분·따로 놓기…),
+// 요청 3665 ①: 일기 글 칸도 노트와 같은 편집 도구 — 블록 모드 단추(⋮⋮), PC 사진 우클릭 = 그 사진 메뉴(자르기·보이는 부분·따로 놓기…),
 // 묶음 안 사진을 따로 놓으면 저장한 글에서도 따로. 블록 켜기·끄기는 노트와 같은 내 기본값(서버 view_prefs.note_blocks). 합성 데이터, 폰 412·PC 1280.
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
 const at = '2026-10-05T01:00:00Z';
@@ -53,7 +53,7 @@ async function fixture(page, { width }) {
 const cmd = (page, key) => page.locator(`.ed-block-menu [data-ed-block-cmd="${key}"]`);
 
 for (const width of [412, 1280]) {
-  test(`하루 기록 글 칸에도 노트와 같은 블록 모드 단추가 있다 (${width})`, async ({ page }) => {
+  test(`일기 글 칸에도 노트와 같은 블록 모드 단추가 있다 (${width})`, async ({ page }) => {
     const f = await fixture(page, { width });
     await expect(f.box.locator('.ed-blocks-btn')).toHaveCount(1);
     expect(f.errors).toEqual([]);
@@ -63,7 +63,7 @@ for (const width of [412, 1280]) {
 test.describe('PC 1280', () => {
   test.use({ viewport: { width: 1280, height: 900 } });
 
-  test('하루 기록 글 칸 혼자 놓인 사진 우클릭 메뉴에도 노트처럼 [자르기]가 있다', async ({ page }) => {
+  test('일기 글 칸 혼자 놓인 사진 우클릭 메뉴에도 노트처럼 [자르기]가 있다', async ({ page }) => {
     const f = await fixture(page, { width: 1280 });
     const solo = f.box.locator('.ProseMirror > .ed-photo');
     await expect(solo).toHaveCount(1);
@@ -74,7 +74,7 @@ test.describe('PC 1280', () => {
     expect(f.errors).toEqual([]);
   });
 
-  test('하루 기록 글 칸 묶음 사진 우클릭 = 그 사진 메뉴(자르기·보이는 부분·따로 놓기), 따로 놓기 → 저장하면 글에서도 따로', async ({ page }) => {
+  test('일기 글 칸 묶음 사진 우클릭 = 그 사진 메뉴(자르기·보이는 부분·따로 놓기), 따로 놓기 → 저장하면 글에서도 따로', async ({ page }) => {
     const f = await fixture(page, { width: 1280 });
     const second = f.box.locator('.ed-photo-row .ed-photo').nth(1);
     await second.click({ button: 'right' });

@@ -14,7 +14,7 @@ const got = {
 test('찍은 시각에 가까운 순서, 시각 없는 것은 뒤, 조직 없는 줄은 뺀다', () => {
   const rows = nearRows(got, {takenAt: '2026-10-05T05:10:00Z', clock});
   assert.deepEqual(rows.map(r => r.key), ['meeting:M1', 'org:U1', 'event:c1:E1', 'event:primary:E2', 'day']);
-  assert.deepEqual(rows.map(nearText), ['05:00 · 사업 보고 · 가상 회의', '04:30 · 조직 기록 · A노조', '09:00 · 일정 · 가상지부 간담회', '종일 · 일정 · 종일 행사', '하루 기록']);
+  assert.deepEqual(rows.map(nearText), ['05:00 · 사업 보고 · 가상 회의', '04:30 · 조직 기록 · A노조', '09:00 · 일정 · 가상지부 간담회', '종일 · 일정 · 종일 행사', '일기']);
   assert.deepEqual(rows[2].open, {id: 'E1', calendarId: 'c1'});
   assert.deepEqual(rows[1].open, {id: 'O1'});
 });

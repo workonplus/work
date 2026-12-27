@@ -34,7 +34,7 @@ test('날짜 읽기: 아닌 것·안 된 것·아직인 것은 일어난 일로 
     assert.deepEqual(marks([org('2026-12-10','가상 거래처',text)]),{},text);
   // 기간 밖 일·앞날에 적힌 기록
   assert.deepEqual(marks([org('2026-12-10','가상 거래처','9월 3일 합의함')]),{});
-  // 하루 기록은 그림 재료가 아니다
+  // 일기는 그림 재료가 아니다
   assert.deepEqual(lanesOf([{kind:'diary',day:'2026-12-10',name:'',text:'잠정합의함'}]).lanes,[]);
 });
 
@@ -290,7 +290,7 @@ test('review_report: 내 로그인으로 읽어 글을 돌려주고(그림 자�
   assert.ok(!/가상|겨우|다행/.test(JSON.stringify(h.calls.logs)),'기록에는 숫자만');
   assert.equal(DAILY_LIMITS.review_report,10);
 });
-test('review_report: 하루 기록을 잠근 사람은 읽지도 않고 인용도 없다',async()=>{
+test('review_report: 일기를 잠근 사람은 읽지도 않고 인용도 없다',async()=>{
   const h=harness(),{body}=await post(h,{...REQ,diary:false});
   assert.ok(!h.calls.rest.some(c=>c.query.includes('kind=eq.diary')));assert.deepEqual(body.report?.quotes??[],[]);assert.ok(!JSON.stringify(h.calls.openai).includes('겨우'));
 });
@@ -409,7 +409,7 @@ test('review_report: 그림이 있던 때 뺀 줄·표시는 달력에 되살아
 
 // ---- 웹진(v:2, 요청 4878, review-themes.ts): 제목 후보·주제 기사·기사 속 사진·부분 다시 쓰기 ----
 const rt=await import('../../supabase/functions/ai-assist/review-themes.ts');
-const PHOTO=(n,day,about='')=>({ref:`att:${id(n)}:f${n}`,day,about}); // 노트 id(n) = harness의 n번째 하루 기록(1=12/3, 2=12/11)
+const PHOTO=(n,day,about='')=>({ref:`att:${id(n)}:f${n}`,day,about}); // 노트 id(n) = harness의 n번째 일기(1=12/3, 2=12/11)
 const PHOTOS=[PHOTO(1,'2026-12-03','누운 방 창밖'),PHOTO(2,'2026-12-11','저녁 밥상')];
 const V2={...REQ,v:2,photos:PHOTOS};
 const factIds=prompt=>{const list=[...prompt.matchAll(/^#(\d+) \| .*\| (.+)$/gm)];return h=>Number(list.find(m=>m[2].includes(h))?.[1]??999);};
@@ -440,7 +440,7 @@ test('웹진: 제목 후보와 주제 기사·기사 속 사진·날짜별 짧�
 test('웹진: 기간 밖·모르는 모양의 ref는 요청째 거절하고, 내 것이 아닌 ref는 AI에도 답에도 싣지 않는다',async()=>{
   for(const bad of [PHOTO(1,'2026-11-30'),{...PHOTOS[0],ref:'ph:12'},{...PHOTOS[0],ref:'https://x.test/a.jpg'},{...PHOTOS[0],ref:'att:abc:f1'},{...PHOTOS[0],x:1},{...PHOTOS[0],about:'가'.repeat(81)}])
     assert.equal((await post(harness(),{...V2,photos:[bad]})).status,400,JSON.stringify(bad).slice(0,60));
-  assert.equal((await post(harness(),{...V2,diary:false})).status,400,'하루 기록을 잠갔으면 첨부 사진은 받지 않는다');
+  assert.equal((await post(harness(),{...V2,diary:false})).status,400,'일기를 잠갔으면 첨부 사진은 받지 않는다');
   assert.equal((await post(harness(),{...REQ,photos:PHOTOS})).status,400,'옛 모양 요청에는 새 칸이 없다');
   assert.equal((await post(harness(),{...REQ,v:2})).status,400,'v:2는 사진 목록이 있어야 한다');
   const OD={ref:'od:star-1',day:'2026-12-11',about:'별표한 사진'},STRAY={ref:'od:star-2',day:'2026-12-11',about:'별표 없는 사진'};

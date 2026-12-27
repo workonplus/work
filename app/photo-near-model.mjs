@@ -1,16 +1,16 @@
 // PHOTO-더하기 P5(요청 4180번 ①-6, 고른 모양 docs/design/approved/photo-more.md B①): 사진 크게 보기 '그 무렵' 한 줄의 계산 한 곳.
-// 찍은 날의 일정·사업 보고·조직 기록·하루 기록을 찍은 시각에 가까운 순서로 줄 세운다(시각이 없는 것 — 종일 일정·하루 기록 — 은 뒤).
+// 찍은 날의 일정·사업 보고·조직 기록·일기를 찍은 시각에 가까운 순서로 줄 세운다(시각이 없는 것 — 종일 일정·일기 — 은 뒤).
 // 화면에 보이는 것은 시각·종류·제목 한 줄뿐이고, 사진·위치·본문은 쓰지 않는다. 저장 없음(읽기만).
 import {word} from './brand/brand.mjs';
 export const NEAR_MAX = 8;
 export const NEAR_WORD = '그 무렵';
 // 종류 이름: 사업 보고·조직 기록은 사람마다 고친 이름(word)을 따른다.
-export const nearKind = kind => (kind === 'event' ? '일정' : kind === 'meeting' ? word('사업 보고') : kind === 'org' ? word('조직 기록') : kind === 'day' ? '하루 기록' : '');
+export const nearKind = kind => (kind === 'event' ? '일정' : kind === 'meeting' ? word('사업 보고') : kind === 'org' ? word('조직 기록') : kind === 'day' ? '일기' : '');
 const one = v => String(v ?? '').replace(/\s+/g, ' ').trim();
 const ms = v => { const t = Date.parse(v); return Number.isFinite(t) ? t : null; };
 
 /**
- * got: {events(그날 일정, 종일은 allDay), meetings(그날 사업 보고), updates(그날 조직 기록, organization.name), diary(그날 하루 기록이 있는지)}
+ * got: {events(그날 일정, 종일은 allDay), meetings(그날 사업 보고), updates(그날 조직 기록, organization.name), diary(그날 일기가 있는지)}
  * at: {takenAt(찍은 시각 ISO), clock(시각 ISO → 'HH:MM')}
  * 답: [{key, kind, time, title, open}] — open은 여는 데 필요한 id만.
  */

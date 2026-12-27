@@ -1,4 +1,4 @@
-// MIND-TAB · MIND-한장(결정 docs/design/approved/mind-onepage.md, 고른 안 docs/design/prototypes/mind/ '안 1 한 장'): 생활 › 마음챙김 칸.
+// MIND-TAB · MIND-한장(결정 docs/design/approved/mind-onepage.md, 고른 안 docs/design/prototypes/mind/ '안 1 한 장'): 생활 › 멘탈 칸.
 // #mindView 안 한 장의 유일한 주인. 따로 뜨는 겹·아래 창은 없고 모두 그 자리에서 펼친다.
 // - 묶음 다섯이 한 줄씩(이름 · 요약 · 펼침 표시): 잠깐 멈춤 / 통제할 수 있는 것과 그렇지 않은 것 / 오늘 마음 / 이렇게 말해보기 / 곁에 둘 말.
 //   누른 줄만 펼친다(폰·폴드는 한 번에 하나). 오늘 마음은 늘 열려 있어 바로 적고, 머리 줄을 누르면 지난 날이 나온다. PC는 왼쪽 적는 것 · 오른쪽 읽는 말(처음부터 펼침).
@@ -6,7 +6,7 @@
 // - 줄에는 받은 말·답 글이 없다(시각 · 어디서 · 결과만). 펼쳐야 보인다.
 // - 적은 것은 모두 추가·수정·삭제한다. 앱이 넣어 둔 예시(오늘 마음·말해보기)도 같고, 지운 것은 되살아나지 않는다(글이 빈 줄이 서버에 남음).
 // - 뒤로가기·Esc: 한 겹씩(수정 칸 → 펼친 기록 → 펼친 묶음). 겹 수는 depth() 하나로 세고 라우터 겹(createBackLayer)은 그 수에 맞춘다.
-//   하루 기록·알림에서 기록 하나를 열고 오면(openRecord) 묶음과 기록을 한 겹으로 센다 — 뒤로가기 한 번이면 온 화면.
+//   일기·알림에서 기록 하나를 열고 오면(openRecord) 묶음과 기록을 한 겹으로 센다 — 뒤로가기 한 번이면 온 화면.
 // - 저장: 누르면 화면에 바로, 서버는 뒤에서(mind-data.js), 실패하면 되돌리고 알림 + 쓰던 칸을 다시 연다. 삭제는 알림 [되돌리기](다시 넣기만 하고, 그사이 새로 적었거나 바뀐 줄은 덮지 않고 알린다). 기기 저장 없음.
 // - 없는 것: 남에게 보내기, 진단·성격 판정·점수·연속 날짜·목표·이번 달 횟수, 사용법 안내 글, AI. 고른 뒤 평가하는 말도 하지 않는다.
 // - 전체 기능 작업공간 전용: 서버가 거절하면(또는 표가 아직 없으면) 아무것도 그리지 않고 홈으로 돌려보낸다. 메뉴·주소는 menu-model.mjs·view-loader.js가 같은 키로 뺀다.
@@ -532,7 +532,7 @@ async function onClick(event) {
 }
 
 // ── 바깥에서 부르는 것 ──
-/** 생활 › 마음챙김 칸에 붙인다(life.js). 돌려줌 {enter}. */
+/** 생활 › 멘탈 칸에 붙인다(life.js). 돌려줌 {enter}. */
 export function mountMind(box, rt = window.KPTURuntime) {
   if (S.box !== box) S.html.clear();
   S.rt = rt; S.box = box;
@@ -555,7 +555,7 @@ export async function enterMind() {
   return state;
 }
 const RECORD = {pause: 'review', control: 'control', mood: 'mood'};
-/** 기록 하나를 펼쳐 보인다(하루 기록 '이날 마음', 다시 볼 때 알림의 [보기] — 이 화면으로 온 뒤에 부른다). kind: 'pause' | 'control' | 'mood'(id = 날짜).
+/** 기록 하나를 펼쳐 보인다(일기 '이날 마음', 다시 볼 때 알림의 [보기] — 이 화면으로 온 뒤에 부른다). kind: 'pause' | 'control' | 'mood'(id = 날짜).
     받아 둔 것에 없으면 새로 읽고 본다. 없으면 false. 뒤로가기 한 번이면 온 화면(묶음과 기록을 한 겹으로 센다). 오늘 마음은 늘 열려 있어 그 자리로 간다. */
 export async function openRecord(kind, id) {
   const k = RECORD[kind], has = () => S.state === 'ready' && !!id && !!rowOf(k, id);

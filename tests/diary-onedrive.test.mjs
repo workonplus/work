@@ -304,7 +304,7 @@ test('prefetch: ten years of kept photos — requests and bytes on app start', a
   t.diagnostic(`lists ${old.lists} -> ${now.lists}, photo-months 0 -> ${now.counts}, bytes ${old.bytes} -> ${now.bytes}`);
 });
 
-// DIARY-날짜바꾸기(요청 5190): 하루 기록이 다른 달로 가면 올린 사진 별표의 날짜도 옮긴다.
+// DIARY-날짜바꾸기(요청 5190): 일기가 다른 달로 가면 올린 사진 별표의 날짜도 옮긴다.
 test('moveUploadStars: 지우고 새 날짜로 넣고, 끝내 못 넣으면 옛 날짜로라도 남긴 뒤 false', async () => {
   const m = await mod, day = '2026-09-20', old = '2026-10-03', log = [];
   const server = fails => runtime((path, o = {}) => {

@@ -773,7 +773,7 @@ test('weekly: DB not applied or a failed read → only the weekly copies are ski
   assert.ok(!JSON.stringify(h3.calls.logs).includes('INJECT_TEXT')&&!JSON.stringify(h3.calls.logs).includes('가 지부'),'no copy text in logs');
 });
 
-// DAY-합치기(요청 #4273): 하루 기록(kind=diary)이 '오늘 한 일' 재료(work)다. 옮기기 migration이 붙인 뒤 아무도 고치지 않은 하루 기록은
+// DAY-합치기(요청 #4273): 일기(kind=diary)이 '오늘 한 일' 재료(work)다. 옮기기 migration이 붙인 뒤 아무도 고치지 않은 일기는
 // 옛 업무일지 행에서 이미 읽은 글이라 AI에 다시 보내지 않는다(처리 표에만). 고친 뒤에는 보통 재료다.
 test('DAY-합치기: a diary merged and never edited since is stamp-only; edited or never merged goes as work material',async()=>{
   const {mergedUntouched}=await import('../../supabase/functions/ai-assist/handler.ts');
@@ -789,10 +789,10 @@ test('DAY-합치기: a diary merged and never edited since is stamp-only; edited
   const h=harness({openai:[o=>respond(answer([item({source:refOf(o,'임금교섭 시작')})]))]});
   const diary=h.db.app_notes.find(n=>n.id===id(6));diary.metadata={day_merge:{at:diary.updated_at}};
   assert.equal((await post(h.handler,run)).status,200);
-  assert.ok(!h.calls.openai[0].input[1].content.includes('WORK_TEXT'),'옮긴 뒤 고치지 않은 하루 기록은 AI에 가지 않는다');
+  assert.ok(!h.calls.openai[0].input[1].content.includes('WORK_TEXT'),'옮긴 뒤 고치지 않은 일기는 AI에 가지 않는다');
   assert.ok(batchOf(h).sources.some(s=>s.kind==='work'&&s.id===id(6)),'처리 표에는 적는다');
   assert.equal(batchOf(h).sources.length,7);
-  // 그런 하루 기록만 남았으면 실행도 AI도 없다.
+  // 그런 일기만 남았으면 실행도 AI도 없다.
   const others=['basket:'+id(1),'note:'+id(5),'meeting:'+id(10),'meeting:'+id(14),'org_update:'+id(11),'project_update:'+id(13)].map(k=>{const [kind,sid]=k.split(':');return {workspace_id:WS,source_kind:kind,source_id:sid,seen_updated_at:RECENT,last_run_id:id(500)};});
   const h2=harness({seen:others});const d2=h2.db.app_notes.find(n=>n.id===id(6));d2.metadata={day_merge:{at:d2.updated_at}};
   assert.deepEqual(await (await post(h2.handler,run)).json(),{ok:true,kind:'ledger_auto',skipped:true,partial:false});assert.equal(h2.calls.openai.length,0);

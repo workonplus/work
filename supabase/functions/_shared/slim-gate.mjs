@@ -10,7 +10,7 @@
 // - Node 시험·Deno 배포 양쪽에서 읽으므로 .mjs로 둔다(ai-user-cap.mjs와 같은 방식).
 //
 // 가르는 기준(표를 고칠 때 이 차례로 본다)
-//   1) 남기는 화면(노트·일정·조직·사업, 하루 기록의 그날 사진, 보드에 사진 넣기, 내보내기, 계정 지우기)이 부르는 동작 → keep
+//   1) 남기는 화면(노트·일정·조직·사업, 일기의 그날 사진, 보드에 사진 넣기, 내보내기, 계정 지우기)이 부르는 동작 → keep
 //   2) 읽기만 하는 동작, 내 클라우드 연결·끊기·폴더 고르기(연결 설정) → keep (읽기는 좁히지 않는다)
 //   3) 내 클라우드·색인·자료에 쓰는 동작(이름 바꾸기·옮기기·지우기·만들기·올리기·설명 쓰기) → full
 //   4) 화면째로 끄는 기능(드라이브 화면, 폰 앱 사진 뜻 묶음)만 쓰는 함수 → 읽기까지 full
@@ -37,7 +37,7 @@ export const SLIM_ACTIONS = Object.freeze({
     'content-find': K, 'drive-find': K, 'desc-get': K, 'desc-words': K,
     'desc-set': F, rename: F, move: F, trash: F, 'photos-meta-write': F, 'folder-create': F, 'folder-rename': F, 'folder-trash': F,
   }),
-  // 하루 기록의 그날 사진·보드에 사진 넣기가 쓴다. 연결·읽기는 keep, 원드라이브·사진 기록에 쓰는 것은 full.
+  // 일기의 그날 사진·보드에 사진 넣기가 쓴다. 연결·읽기는 keep, 원드라이브·사진 기록에 쓰는 것은 full.
   'onedrive-photos': table({
     status: K, 'auth-start': K, 'auth-finish': K, disconnect: K, folders: K, 'folder-set': K, 'whole-drive': K, 'folders-tree': K, 'folder-toggle': K, sync: K,
     photos: K, photo: K, 'photo-urls': K, 'media-url': K, 'photos-meta-read': K, library: K, months: K, 'photo-months': K, days: K,

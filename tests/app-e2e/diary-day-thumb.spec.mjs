@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import {openDayView} from './helpers/shell-navigation.mjs';
-// DAYTHUMB(요청 4376): 하루 기록에 사진이 있는 날은 달력 칸·목록 줄에 모두 대표 사진이 보인다.
+// DAYTHUMB(요청 4376): 일기에 사진이 있는 날은 달력 칸·목록 줄에 모두 대표 사진이 보인다.
 // 대표 사진 순서(diaryCover 한 곳): 사진 칸 첫 장 → 글 속 사진 첫 장 → 그날 원드라이브 첫 장. 합성 데이터, 시계는 2026-10-06.
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', 'base64');

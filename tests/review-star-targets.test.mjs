@@ -9,7 +9,7 @@ test('원드라이브·폰 사진', () => {
   assert.deepEqual(starTargets('ph:42', '2026-12-13'), [{source:'phone', key:'ms:42', day:'2026-12-13'}]);
   assert.deepEqual(starTargets('od:ABC', ''), []);
 });
-test('하루 기록 첨부: 올린 사진 + 가져온 원본', () => {
+test('일기 첨부: 올린 사진 + 가져온 원본', () => {
   const row = {id:note, journal_day:'2026-12-13', attachments:[{drive_file_id:'f1', mime_type:'image/jpeg'}, {drive_file_id:'f2', mime_type:'image/jpeg', taken_at:'2026-12-11T20:00:00Z'}], metadata:{photo_origins:{f2:'onedrive:X'}}};
   assert.deepEqual(starTargets(`att:${note}:f1`, '2026-12-20', row), [{source:'upload', key:'f1', day:'2026-12-13'}]);
   assert.deepEqual(starTargets(`att:${note}:f2`, '2026-12-13', row), [{source:'upload', key:'f2', day:'2026-12-13'}, {source:'onedrive', key:'X', day:'2026-12-12'}]);

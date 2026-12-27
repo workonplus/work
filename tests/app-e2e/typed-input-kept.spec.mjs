@@ -199,7 +199,7 @@ test('새로고침: 앱의 최신화에는 쓰던 것이 있다고만 알리고(
 const refresh=page=>page.evaluate(()=>{for(const type of ['kptu:api-saved','kptu:documents-changed','kptu:meetings-changed','kptu:org-records-changed'])window.dispatchEvent(new CustomEvent(type,{detail:{}}));window.dispatchEvent(new Event('focus'))});
 const SCREEN_ROWS=[
   {name:'할 일 빠른 입력',view:'tasks',field:page=>page.locator('#tasksView [data-quick-input]')},
-  {name:'홈 하루 기록 한 줄',view:'home',field:page=>page.locator('#journalRoot [data-journal-input]')},
+  {name:'홈 일기 한 줄',view:'home',field:page=>page.locator('#journalRoot [data-journal-input]')},
 ];
 for(const width of [1280,412])for(const r of SCREEN_ROWS)test(`${width} ${r.name}: 갱신 신호·다른 메뉴·뒤로가기 뒤에도 글이 그대로`,async({page})=>{
   await page.setViewportSize({width,height:860});const asked=[];page.on('dialog',d=>{asked.push(d.message());return d.dismiss()});

@@ -182,7 +182,7 @@ test.describe('폰 412',()=>{
 
 test.describe('PC 1440',()=>{
  test.use({viewport:{width:1440,height:900}});
- test('하루 기록 사진: 고른 사진 칸 위 막대·%와 합계 줄이 실제 보낸 양으로 오르고, 끝나면 저장된다',async({page})=>{
+ test('일기 사진: 고른 사진 칸 위 막대·%와 합계 줄이 실제 보낸 양으로 오르고, 끝나면 저장된다',async({page})=>{
   const rows=[],uploads=[];let n=0;
   const srv=await slowServer(raw=>{
    const sent=multipart(raw);uploads.push(sent);
@@ -204,14 +204,14 @@ test.describe('PC 1440',()=>{
    return r.fulfill({status:500,json:{}});
   });
   await page.route(u=>u.origin===SB&&u.pathname==='/functions/v1/basket-files',r=>r.fulfill({status:200,contentType:'image/png',body:PNG}));
-  // 줄이지 않고 그대로 보내는 큰 JPEG(긴 변 1280px 이하라 다시 그리지 않음 — PHOTOSPEED #4379 ③ 하루 기록 기준 1280px): 보낸 양이 충분히 크다.
+  // 줄이지 않고 그대로 보내는 큰 JPEG(긴 변 1280px 이하라 다시 그리지 않음 — PHOTOSPEED #4379 ③ 일기 기준 1280px): 보낸 양이 충분히 크다.
   await page.evaluate(()=>window.KPTURouter.go('diary'));
   await expect(page.locator('#diaryView')).toBeVisible();
   await page.locator('#diaryRoot #newDiaryBtn').click();
   const ed=page.locator('#diaryRoot [data-diary-editor]');
   const jpeg=Buffer.from((await page.evaluate(async()=>{const k=document.createElement('canvas');k.width=1280;k.height=1280;const x=k.getContext('2d');const img=x.createImageData(1280,1280);let s=7;for(let i=0;i<img.data.length;i++){s=(s*1103515245+12345)>>>0;img.data[i]=i%4===3?255:s>>>24;}x.putImageData(img,0,0);return k.toDataURL('image/jpeg',1);})).split(',')[1],'base64');
   expect(jpeg.length).toBeGreaterThan(2*MB);
-  await ed.locator('[data-diary-input]').setInputFiles([{name:'하루 기록.jpg',mimeType:'image/jpeg',buffer:jpeg}]);
+  await ed.locator('[data-diary-input]').setInputFiles([{name:'일기.jpg',mimeType:'image/jpeg',buffer:jpeg}]);
   await expect(ed.locator('.diary-thumb.pending')).toHaveCount(1);
   // 고르자마자 올라간다: [저장] 전에 칸 위 막대·%와 합계 줄이 실제 보낸 양으로 오른다.
   const over=ed.locator('.diary-thumb.pending .up-tile-over');
@@ -223,7 +223,7 @@ test.describe('PC 1440',()=>{
   // 요청 3665 ②: [저장]은 보내는 한 장도 기다리지 않고 바로 닫힌다 — 사진은 뒤에서 끝까지 올라가 저장된다.
   await ed.locator('[data-diary-save]').click();
   await expect(ed).toBeHidden({timeout:5000});
-  await expect(page.locator('#diaryRoot [data-diary-status]')).toHaveText('하루 기록을 저장했어요.');
+  await expect(page.locator('#diaryRoot [data-diary-status]')).toHaveText('일기를 저장했어요.');
   await expect.poll(()=>uploads.length,{timeout:30000}).toBe(1);
   await expect.poll(()=>rows[0]?.attachments?.length,{timeout:10000}).toBe(1);
   expect(errors).toEqual([]);

@@ -1,5 +1,5 @@
 // Fresh local PostgreSQL only. No Supabase, Google or production credentials. All data synthetic (made-up words).
-// 하루 기록 해시태그 DB(20261229140000_diary_tags):
+// 일기 해시태그 DB(20261229140000_diary_tags):
 // - 파일: 확장 규칙 통과(DEFINER 없음), dry-run은 아무것도 안 바꿈, apply·사후 확인 예, 두 번째 apply 거절, rollback 뒤 앞 모양 그대로·다시 적용 가능.
 // - 태그 낱말: '#'이 든 낱말만(글 통째로 오지 않음), 옛 글도 그대로 잡힘. 목록 줄은 앞 두 줄만.
 // - 새지 않음: 남·비로그인·운영자 기능 없는 주인·휴지통·다른 종류(노트). 남의 날짜를 물어도 빈 목록.
@@ -22,7 +22,7 @@ const root=new URL('../../',import.meta.url).pathname;
 for(const key of Object.keys(process.env))if(key.startsWith('PG'))delete process.env[key];
 const cut=(src,name)=>{const m=src.match(new RegExp('create (?:or replace )?function '+name.replace('.','\\.')+'\\([\\s\\S]*?\\n\\$\\$;\\n'));assert.ok(m,name);return m[0];};
 
-test('하루 기록 해시태그 DB: 파일, 낱말만·두 줄만, 새지 않음, rollback',{timeout:240000},async t=>{
+test('일기 해시태그 DB: 파일, 낱말만·두 줄만, 새지 않음, rollback',{timeout:240000},async t=>{
  const directory=await mkdtemp(join(tmpdir(),'diary-tags-pg-')),sock=createServer();await new Promise(r=>sock.listen(0,'127.0.0.1',r));const port=sock.address().port;await new Promise(r=>sock.close(r));
  const password=randomBytes(24).toString('hex'),cluster=new EmbeddedPostgres({databaseDir:directory,user:'postgres',password,port,persistent:false,createPostgresUser:false,initdbFlags:['--encoding=UTF8','--locale=C'],postgresFlags:['-h','127.0.0.1','-c','log_statement=none','-c','log_min_error_statement=panic'],onLog:()=>{},onError:()=>{}});
  let pool;

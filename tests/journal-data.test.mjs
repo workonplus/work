@@ -57,7 +57,7 @@ test('the line is one line of 1~300 characters, counted like PostgreSQL length()
   assert.equal([...m.validateWorkLine('😀'.repeat(300))].length, 300);
 });
 
-// DAY-합치기(요청 #4273): '오늘 한 일'은 그날 하루 기록(kind=diary)을 읽고 쓴다.
+// DAY-합치기(요청 #4273): '오늘 한 일'은 그날 일기(kind=diary)을 읽고 쓴다.
 test('week and day reads are the day\'s diary (kind=diary) in the signed-in workspace only', async () => {
   const m = await mod, rt = runtime();
   await m.readWorkWeek('2026-10-05', rt); await m.readWorkDay('2026-10-06', rt);

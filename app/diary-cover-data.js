@@ -13,7 +13,7 @@ export async function setDiaryCover(row, day, value, rt = window.KPTURuntime) {
     const found = await rt.api(`${base(rt)}&${where}&select=${FIELDS}&limit=1`, {singleFlight:false});
     const fresh = Array.isArray(found) ? found[0] : null;
     if (!fresh) {
-      if (row?.id) throw new Error('하루 기록을 찾지 못했어요.');
+      if (row?.id) throw new Error('일기를 찾지 못했어요.');
       if (!value) return null;
       try { return await createDiary({day, metadata:{cover_photo:value}}, rt); }
       catch (error) { if (error?.code !== 'diary_exists' || turn) throw error; continue; }
@@ -25,6 +25,6 @@ export async function setDiaryCover(row, day, value, rt = window.KPTURuntime) {
     const saved = only ? await rt.api(`${guard}&attachments=eq.%5B%5D`, {method:'DELETE', prefer:'return=representation'})
       : await rt.api(`${guard}&select=${FIELDS}`, {method:'PATCH', prefer:'return=representation', body:{metadata}});
     if (Array.isArray(saved) && saved.length === 1) return only ? null : saved[0];
-    if (turn) throw Object.assign(new Error('하루 기록이 그사이 바뀌었어요. 다시 눌러 주세요.'), {code:'note_changed'});
+    if (turn) throw Object.assign(new Error('일기가 그사이 바뀌었어요. 다시 눌러 주세요.'), {code:'note_changed'});
   }
 }

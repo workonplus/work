@@ -1,4 +1,4 @@
-// 하루 기록 해시태그 읽기(migration 20261229140000, 운영자 작업공간만 — 서버가 거절). 글을 통째로 받지 않는다. 홈·노트가 함께 싣는 diary-data.js와 따로 둔다(첫 화면 무게).
+// 일기 해시태그 읽기(migration 20261229140000, 운영자 작업공간만 — 서버가 거절). 글을 통째로 받지 않는다. 홈·노트가 함께 싣는 diary-data.js와 따로 둔다(첫 화면 무게).
 const call = async (rt, name, body) => {
   const id = rt.context.read()?.workspace?.id;
   if (!id) throw new Error('업무 공간을 확인할 수 없어요.');

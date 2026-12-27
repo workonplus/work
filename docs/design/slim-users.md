@@ -5,7 +5,7 @@
 ## 0. 정해진 것
 
 - 운영자 작업공간(통화 기능이 켜진 한 곳)은 아무것도 달라지지 않는다. 그 밖의 모든 작업공간이 '줄인 작업공간'이다.
-- 줄인 작업공간: AI 전부 끔 / 노트(보드·밑줄·메모·저장한 글)·일정(달력·할 일·하루 기록)·조직·사업(회의 포함)은 그대로 / 업무 자료는 보기·내보내기만 / 드라이브 화면·사진 화면·돌아보기 끔.
+- 줄인 작업공간: AI 전부 끔 / 노트(보드·밑줄·메모·저장한 글)·일정(달력·할 일·일기)·조직·사업(회의 포함)은 그대로 / 업무 자료는 보기·내보내기만 / 드라이브 화면·사진 화면·돌아보기 끔.
 - 기록은 지우지 않는다. 내보내기와 계정 지우기는 남긴다. 새 가입은 이미 막혀 있다.
 - 원칙: 화면에서 빼는 것은 편의이고, 막는 것은 서버다. 기존 정책을 느슨하게 하지 않고 쓰기를 더 좁히는 정책만 더한다.
 
@@ -65,7 +65,7 @@ AI를 부르는 입구는 모두 '이번 달 한도' 함수(`app_workspace_ai_mo
 ### 3-1. 왜 표 정책만으로 안 되는가
 
 - 자료 표 `app_documents` 하나에 업무 자료·노트 첨부·회의 첨부·일정 사진이 함께 들어간다. 줄을 가르는 표시 칸이 없다.
-- 남기는 화면이 자료·드라이브·사진 서버를 함께 쓴다: 노트 첨부(basket-files → document-actions `register-basket-attachment`), 회의 첨부(meeting-files·library-files `meeting_id`), 일정 첨부(google-calendar `attach-file`·`file-photo`, `link-event-photo`), 보드·노트에 사진 넣기와 하루 기록의 그날 사진(gdrive-photos·onedrive-photos 읽기), 드라이브 폴더 잡기·내려받기(workspace-drive).
+- 남기는 화면이 자료·드라이브·사진 서버를 함께 쓴다: 노트 첨부(basket-files → document-actions `register-basket-attachment`), 회의 첨부(meeting-files·library-files `meeting_id`), 일정 첨부(google-calendar `attach-file`·`file-photo`, `link-event-photo`), 보드·노트에 사진 넣기와 일기의 그날 사진(gdrive-photos·onedrive-photos 읽기), 드라이브 폴더 잡기·내려받기(workspace-drive).
 - 서버 함수의 쓰기는 서버 함수가 스스로 판정한다. 그래서 **Edge 동작 표가 1차 문, 표 정책은 화면이 직접 쓰는 길을 막는 2차 문**이다.
 
 ### 3-2. Edge: 공용 문 `_shared/slim-gate.mjs`(새) + 함수마다 동작 표
@@ -76,7 +76,7 @@ AI를 부르는 입구는 모두 '이번 달 한도' 함수(`app_workspace_ai_mo
 |---|---|---|
 | cloud-files | — | 모든 사용자 동작(드라이브 화면·폰 앱 뒤에서 받기/올리기). 예약 훑기는 줄인 작업공간의 기다리는 일을 `feature_required`로 끝낸다 |
 | gdrive-photos | 목록·작은 그림·원본 보기(보드 사진 고르기) | 이름 바꾸기·옮기기·휴지통·폴더 만들기·설명 쓰기 |
-| onedrive-photos | 연결·`photo`·`photo-urls`·`media-url`·`photos-meta-read`(하루 기록) | `photo-delete`·`photos-meta-write` |
+| onedrive-photos | 연결·`photo`·`photo-urls`·`media-url`·`photos-meta-read`(일기) | `photo-delete`·`photos-meta-write` |
 | photo-looks-drive | — | `get`·`list`·`put`(폰 앱 사진 뜻 묶음) |
 | library-files | `meeting_id` 있는 올리기(회의 첨부), `photo-brief` 읽기 | 업무 자료 올리기·바꿔 올리기(`replace_document_id`)·`drive-auto`·`previous-keep` |
 | document-actions | `document-text`·`html-view`(보기), `register-basket-attachment`, `link-event-photo`, 노트·회의 첨부의 휴지통 | `hwp-open`·`hwp-overwrite`, `rename-file`, `register-drive-file`, 업무 자료의 `trash-file`·`restore-file`·`delete`·`delete-many`·`purge` |
@@ -92,7 +92,7 @@ AI를 부르는 입구는 모두 '이번 달 한도' 함수(`app_workspace_ai_mo
 
 방식은 이미 있는 `app_documents_trash_hidden`과 같은 **restrictive 정책**이다. 기존 owner 정책과 '그리고'로 묶여 좁히기만 한다.
 
-- 끄는 화면만 쓰는 표(사진 태그·낱말·설명·닮은 사진 표, 자료 폴더 표 `app_library_folders`·`app_library_folder_items`): `insert`·`update`·`delete`에 `private.app_workspace_has_feature(workspace_id, 'full_app')`. 대상 표는 "남기는 화면이 쓰지 않음"을 확인한 것만(확인 필요: 사진 표를 하루 기록·보드가 쓰는지).
+- 끄는 화면만 쓰는 표(사진 태그·낱말·설명·닮은 사진 표, 자료 폴더 표 `app_library_folders`·`app_library_folder_items`): `insert`·`update`·`delete`에 `private.app_workspace_has_feature(workspace_id, 'full_app')`. 대상 표는 "남기는 화면이 쓰지 않음"을 확인한 것만(확인 필요: 사진 표를 일기·보드가 쓰는지).
 - `app_documents`: 화면이 직접 하는 것은 고치기(PATCH) 7곳뿐이고 넣기·지우기는 Edge가 한다(읽어서 확인). 그래서 ① 로그인 역할의 `insert`·`delete`는 `full_app`만, ② `update`는 트리거로 "줄인 작업공간은 잇는 칸(사업·조직 잇기, 회의 자료의 분류)만 바꿀 수 있고 제목·파일·태그·날짜는 못 바꾼다". 허용 칸 목록은 남기는 화면 4곳(노트 파일 잇기·회의 분류·조직 상세·자료 조직 잇기)에서 뽑는다. 서버 키 쓰기는 3-2의 Edge 문이 맡는다.
 - 드라이브 색인 `app_cloud_items`·작업 표: 서버 키만 쓰므로 Edge 문으로 충분. 정책은 그대로.
 - 돌아보기: 확정한 글이 노트 표에 있어 표를 막지 않는다. 화면 길과 AI(`review_report`)만 닫힌다. 글은 노트 내보내기에 들어간다.
@@ -194,4 +194,4 @@ PR 1의 소식 글은 `app/release-notes/20261224-2000-slim-service.json`에 있
 
 1. 이용자의 Claude 연결(자기 기록을 자기 Claude로 읽기)도 끌까요? — 추천: 끔(문지기 한 곳에 `full_app`을 더함). 남기면 운영 비용은 거의 없지만 자료·사진 읽기 도구도 같이 남는다.
 2. 남기는 화면의 파일 붙이기(노트·회의·일정 첨부)는 계속 되게 둘까요? — 추천: 그대로. 붙인 파일은 본인 드라이브에 올라가고 업무 자료 목록에 줄이 생긴다. 막으면 노트·회의가 글만 남는다.
-3. 하루 기록에 보이는 그날 사진(본인 원드라이브)과 보드에 사진 넣기는 보기만 남길까요? — 추천: 보기만 남김(지우기·설명 고치기는 닫음).
+3. 일기에 보이는 그날 사진(본인 원드라이브)과 보드에 사진 넣기는 보기만 남길까요? — 추천: 보기만 남김(지우기·설명 고치기는 닫음).

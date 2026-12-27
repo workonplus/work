@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import {openDayView} from './helpers/shell-navigation.mjs';
 import { repeatServer, repeatTrack as T, repeatEntry as E } from './helpers/repeat-server.mjs';
-// HAB-보기 A①(요청 4184, 고른 안 docs/design/approved/repeat-carry.md): 하루 기록에서 날짜를 고르면 글 위에 그날 습관 한 줄.
+// HAB-보기 A①(요청 4184, 고른 안 docs/design/approved/repeat-carry.md): 일기에서 날짜를 고르면 글 위에 그날 습관 한 줄.
 // 읽어서 그리기만(일기 글은 그대로), 보일 것이 없으면 줄이 없고, 습관(운영자 기능 life)이 없는 계정은 읽지도 않는다. 지어낸 값만. 시계 2026-10-06(화).
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
 const TRACKS = [T('a', '약'), T('r', '달리기', { shape: 'distance', cadence: 'weekly_n', per_week: 3, sort: 1 })];
@@ -18,7 +18,7 @@ async function boot(page, width, { beforeDiary, data = { tracks: TRACKS, checks:
   srv.state.diaries.push({ ...DIARY });
   await openHome(page, { beforeLoad: srv.install, ...opts });
   await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_diary_stars', r => r.fulfill({ json: [] }));
-  // 달 읽기(journal_day=gte.…&lte.…): 공용 가짜 서버는 하루 기록을 '그날 하나'로만 주므로, 달 범위 읽기는 여기서 준다(쓰기·그날 읽기는 그대로 공용 쪽).
+  // 달 읽기(journal_day=gte.…&lte.…): 공용 가짜 서버는 일기를 '그날 하나'로만 주므로, 달 범위 읽기는 여기서 준다(쓰기·그날 읽기는 그대로 공용 쪽).
   await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_notes' && u.searchParams.get('kind') === 'eq.diary' && (u.searchParams.get('journal_day') || '').startsWith('gte.'), (r, req) => {
     if (req.method() !== 'GET') return r.fallback();
     const [from, to] = new URL(req.url()).searchParams.getAll('journal_day').map(v => v.slice(4));
@@ -36,7 +36,7 @@ const cell = (page, day) => page.locator(`#diaryRoot [data-diary-day="${day}"]`)
 const repeatReads = f => f.state.calls.filter(c => c.method === 'GET' && /app_repeat_(tracks|checks|entries)$/.test(c.path));
 
 for (const width of [412, 1280]) {
-  test(`하루 기록: 고른 날 글 위에 그날 습관 한 줄, 안 한 매일 습관은 ✕, 보일 것이 없으면 줄 없음 ${width}`, async ({ page }) => {
+  test(`일기: 고른 날 글 위에 그날 습관 한 줄, 안 한 매일 습관은 ✕, 보일 것이 없으면 줄 없음 ${width}`, async ({ page }) => {
     const f = await boot(page, width);
     const detail = page.locator('#diaryRoot [data-diary-detail]'), habit = detail.locator('[data-diary-habit]');
     await cell(page, '2026-10-05').click();
@@ -87,7 +87,7 @@ test('습관 답이 늦으면 글과 줄이 함께 보인다(글이 먼저 보�
     page.on('requestfinished', r => { if (/app_notes\?.*journal_day=gte/.test(r.url())) months++; });
   } });
   await expect.poll(() => held).toBeGreaterThan(0);
-  await expect.poll(() => months).toBeGreaterThan(0); // 하루 기록 답은 이미 왔다
+  await expect.poll(() => months).toBeGreaterThan(0); // 일기 답은 이미 왔다
   await cell(page, '2026-10-05').click();
   const detail = page.locator('#diaryRoot [data-diary-detail]'), text = detail.locator('[data-diary-text-view]');
   await expect(detail).toBeVisible();
@@ -99,7 +99,7 @@ test('습관 답이 늦으면 글과 줄이 함께 보인다(글이 먼저 보�
   expect(f.errors).toEqual([]);
 });
 
-test('하루 기록 습관 줄은 습관 화면에서 정한 순서(sort) 그대로', async ({ page }) => {
+test('일기 습관 줄은 습관 화면에서 정한 순서(sort) 그대로', async ({ page }) => {
   const f = await boot(page, 412, { beforeDiary: srv => { srv.state.tracks.find(t => t.id === 'r').sort = -5; } });
   await cell(page, '2026-10-05').click();
   await expect(page.locator('#diaryRoot [data-diary-habit]')).toHaveText('습관 · 달리기 5.20km · 약 함');

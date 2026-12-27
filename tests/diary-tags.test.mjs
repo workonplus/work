@@ -1,4 +1,4 @@
-// 하루 기록 해시태그 규칙(app/diary-tags.mjs). 시험 태그는 모두 가짜 낱말.
+// 일기 해시태그 규칙(app/diary-tags.mjs). 시험 태그는 모두 가짜 낱말.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -49,7 +49,7 @@ test('쓰는 중: # 뒤 글자, 태그 자리에서만', () => {
   assert.deepEqual(suggestTags(groups, '별빛').map(g => g.tag), ['별빛길'], '다 친 태그는 제안하지 않는다');
   assert.deepEqual(suggestTags(groups, '길').map(g => g.tag), ['별빛길']); assert.equal(suggestTags(groups, '').length, 4); assert.equal(suggestTags(groups, 'st')[0].tag, 'Star');
 });
-test('노트 규칙은 그대로: 노트 화면은 하루 기록 태그 규칙을 부르지 않는다', () => {
+test('노트 규칙은 그대로: 노트 화면은 일기 태그 규칙을 부르지 않는다', () => {
   assert.doesNotMatch(readFileSync(new URL('../app/basket-notes.js', import.meta.url), 'utf8'), /diary-tags/);
   assert.match(readFileSync(new URL('../app/diary-tags.mjs', import.meta.url), 'utf8'), /from '\.\/note-tags\.mjs'/);
 });

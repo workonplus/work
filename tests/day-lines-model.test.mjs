@@ -1,6 +1,6 @@
-// DAY-합치기 ②(요청 #4273): 홈 '오늘 한 일' 줄 = 그날 하루 기록 글의 줄. 한 줄 더하기·고치기·지우기·되살리기가 하루 기록 글에
+// DAY-합치기 ②(요청 #4273): 홈 '오늘 한 일' 줄 = 그날 일기 글의 줄. 한 줄 더하기·고치기·지우기·되살리기가 일기 글에
 // 정확히 그 줄만 바꾸는지(옛 글의 빈 줄·다른 줄, 새 편집기 글의 다른 문단·서식은 그대로), 서식 있는 줄은 고치지 않는지,
-// 저장 길(journal-data.js changeWorkDay)이 하루 기록 행(kind=diary)에 doc까지 함께 쓰는지 본다. 모든 글은 가짜다.
+// 저장 길(journal-data.js changeWorkDay)이 일기 행(kind=diary)에 doc까지 함께 쓰는지 본다. 모든 글은 가짜다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {dayLines, applyDayLines, lineDiff} from '../app/day-lines-model.mjs';

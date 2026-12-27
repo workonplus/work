@@ -253,12 +253,12 @@ function calendar() {
     return `<button type="button" class="cd${p ? ' p' : ''}" data-day="${d}" aria-expanded="${open === d}" aria-label="${d}일 ${W[wd(d)]} ${esc(cellWord(d))}">${p ? `<img alt="" src="${IMG[p.img]}">` : ''}<b>${d}</b>${n > 1 ? `<span class="n">${n}장</span>` : ''}<span>${esc(cellWord(d))}</span></button>`;
   }).join('')}</div></section>`;
 }
-// 그날 돌아보기: 시스템이 날짜로 모은 것(하루 기록·업무 기록·사진). 고치는 것은 달력 칸의 짧은 글과 대표 사진뿐.
+// 그날 돌아보기: 시스템이 날짜로 모은 것(일기·업무 기록·사진). 고치는 것은 달력 칸의 짧은 글과 대표 사진뿐.
 function dayPanel(d) {
   const x = D[d] || {diary:'', work:[], pics:[]}, rep = cellPic(d)?.id;
   return `<div class="day" data-open="${d}" role="region" aria-label="${d}일 돌아보기"><div class="dh"><b>${d}일 ${W[wd(d)]} · ${ed(`w:${d}`, cellWord(d), 'span', `${d}일 짧은 글`, '짧은 글 쓰기')}</b><button type="button" class="ib" data-close-day aria-label="접기">접기</button></div>`
     + `<h4>사진 ${x.pics.length}장</h4>${x.pics.length ? `<div class="strip" aria-label="${d}일 사진, 옆으로 넘기기">${x.pics.map(id => `<figure>${ph(id)}${id === rep ? '<span class="star">대표</span>' : ''}<figcaption>${esc(PICS[id].cap)}</figcaption></figure>`).join('')}</div><div class="add"><button type="button" class="rowact" data-rep="${d}">대표 사진 바꾸기</button></div>` : '<p class="empty-line">사진 없음</p>'}`
-    + `<h4>하루 기록</h4>${x.diary ? `<p class="diary">${esc(x.diary)}</p>` : '<p class="empty-line">하루 기록 없음</p>'}`
+    + `<h4>일기</h4>${x.diary ? `<p class="diary">${esc(x.diary)}</p>` : '<p class="empty-line">일기 없음</p>'}`
     + `<h4>그날 업무 기록 ${x.work.length}</h4>${x.work.length ? `<ul class="work">${x.work.map(([k, t]) => `<li><span class="kind">${esc(k)}</span><span>${esc(t)}</span></li>`).join('')}</ul>` : '<p class="empty-line">업무 기록 없음</p>'}</div>`;
 }
 function paint() {

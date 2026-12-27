@@ -1,10 +1,10 @@
 // 돌아보기 보고서 글쓰기(kind=review_report, 요청 #4182 12/19 확정, 기준 docs/design/approved/review-report.md).
 // 순수 함수만 둔다(요청 검사, 재료 만들기, 지시문, 답 형식, 답 검사). 날짜·기간은 review-dates.ts, 합의·투표 날짜 읽기는 review-lanes.ts, 달력·물음 규칙은 review-rules.ts, 입출력은 handler.ts runReviewReport.
-// - 화면은 기간과 서버가 못 읽는 일정(구글 캘린더)만 보낸다. 하루 기록·조직 기록·조직 단계·사업 보고·프로젝트는 서버가 호출한 사람의 로그인으로 읽는다(owner RLS).
+// - 화면은 기간과 서버가 못 읽는 일정(구글 캘린더)만 보낸다. 일기·조직 기록·조직 단계·사업 보고·프로젝트는 서버가 호출한 사람의 로그인으로 읽는다(owner RLS).
 // - 글은 두 단계다. ① 주마다 따로: 그 주 재료만 보고 날마다의 사실(번호·날짜·누가 한 일인지·얼마나 큰 일인지)과 짧은 말·마디를 뽑는다.
 //   ② 한 번: 서버 검사를 지난 사실 목록만 보고 제목·여는 글·주별 이야기·물음을 쓴다. 문장마다 근거 사실 번호를 단다.
 // - AI 답은 믿지 않는 입력이다: 근거 번호가 없거나 그 주 밖인 문장, 근거 날짜에 없는 날짜·요일, 앞날을 일어난 일로 쓴 문장, 기록에 없는 퍼센트와 상태,
-//   누가 했는지 모르는 일을 사용자가 간 것으로 쓴 문장은 문장째 버린다. 마디는 그날 하루 기록 원문에 있는 글자만.
+//   누가 했는지 모르는 일을 사용자가 간 것으로 쓴 문장은 문장째 버린다. 마디는 그날 일기 원문에 있는 글자만.
 // - 서버는 사용량 숫자 말고 아무것도 저장하지 않는다. 저장은 화면이 돌아보기 노트 행(metadata)에 한다.
 import { OWNER_ROLE } from "./owner-role.ts";
 import { CONTROL, EMAIL, PHONE, chars, scrub } from "./evidence.ts";
@@ -32,7 +32,7 @@ export const REVIEW_REPORT_LIMITS = Object.freeze({
 export const REVIEW_REPORT_BODY_BYTES = REVIEW_REPORT_LIMITS.bodyBytes;
 
 // ---- 요청 ----
-// {kind, unit, from, diary, events:[{day, to, time, title, skip}]}. diary:false = 하루 기록을 잠근 사람(잠근 글이 보고서 화면에 드러나지 않게 서버가 읽지도 않는다).
+// {kind, unit, from, diary, events:[{day, to, time, title, skip}]}. diary:false = 일기를 잠근 사람(잠근 글이 보고서 화면에 드러나지 않게 서버가 읽지도 않는다).
 // hide = 진행 그림이 있던 때(2026-12-24 보류) 사용자가 뺀 줄(조직 이름)·표시(이름|종류|시작|끝). 달력·물음에서 뺀다(원본 기록은 그대로, 요청 4878).
 // v 없음 = 지금 화면(lead·weeks 답). v:2 = 웹진 화면(themes 답, review-themes.ts)이고 사진 목록·남길 덩어리·부분 다시 쓰기를 더 받는다.
 export type ReviewReportRequest = { period: ReviewPeriod; diary: boolean; events: ReviewEvent[]; hide: string[]; webzine?: WebzineRequest };
@@ -72,12 +72,12 @@ export function materialText(raw: string, max: number): string {
   const kept = sentences(maskSecret(raw)).filter((l) => !privateLine(l)).map((l) => oneLine(scrub(l))).filter(Boolean).join(" / ");
   return cut(kept, max);
 }
-const KIND_LABEL: Record<ReviewRecordKind, string> = { diary: "하루 기록", org: "조직 기록", meeting: "사업 보고", project: "프로젝트" };
+const KIND_LABEL: Record<ReviewRecordKind, string> = { diary: "일기", org: "조직 기록", meeting: "사업 보고", project: "프로젝트" };
 export type WeekMaterial = { from: string; to: string; text: string };
 // days = 그날의 모든 재료(답 검사용), solid = 일정 말고 실제 기록이 있는 날.
 export type ReviewMaterial = { weeks: WeekMaterial[]; days: Map<string, string>; solid: Set<string>; diary: Map<string, string>; partial: boolean; lines: number };
 const dayHead = (d: string) => `## ${d} (${WEEK[weekday(d)]}요일${weekday(d) % 6 ? "" : ", 주말"})`;
-// 주마다 묶어 준다(오늘까지의 날만). 하루 기록을 먼저 싣고, 전체 글자 상한 안에서 나머지를 싣는다. 기록이 하나도 없는 주는 AI에 묻지 않는다.
+// 주마다 묶어 준다(오늘까지의 날만). 일기를 먼저 싣고, 전체 글자 상한 안에서 나머지를 싣는다. 기록이 하나도 없는 주는 AI에 묻지 않는다.
 export function reviewMaterial(period: ReviewPeriod, records: ReviewRecord[], events: ReviewEvent[], today: string): ReviewMaterial {
   const L = REVIEW_REPORT_LIMITS, lists = new Map<string, string[]>(), days = new Map<string, string>(), solid = new Set<string>(), diary = new Map<string, string>();
   let left = L.totalChars, partial = false, lines = 0;
@@ -114,13 +114,13 @@ export const BANNED = "쓰지 않는 것: 가족의 몸·건강에 관한 일정
 export const REVIEW_FACTS_INSTRUCTIONS = [
   "너는 " + OWNER_ROLE + "가 쓴 한 주의 기록에서 나중에 돌아볼 사실을 뽑는다. 재료에 있는 것만 쓰고, 없는 사실·감정·숫자·이름을 만들지 않는다. " + SAFE,
   "facts: 그 주를 떠올리게 하는 일 4~12개. 한 줄에 한 가지 일만, 일기처럼 담담하고 자연스러운 한 문장('~했다'). 이름·장소·먹은 것·날씨 같은 구체적인 것을 살린다. day는 그 일이 있던 날(재료에 적힌 날짜 그대로).",
-  "facts.who: 누가 한 일인지. 하루 기록에 사용자가 스스로 했다고 쓴 일만 me. 조직 기록·사업 보고의 일은 other. '21시경 본교섭 출발'처럼 누가 했는지 적히지 않은 메모는 unclear이고, 사용자가 갔다고 쓰지 않는다.",
+  "facts.who: 누가 한 일인지. 일기에 사용자가 스스로 했다고 쓴 일만 me. 조직 기록·사업 보고의 일은 other. '21시경 본교섭 출발'처럼 누가 했는지 적히지 않은 메모는 unclear이고, 사용자가 갔다고 쓰지 않는다.",
   "facts.kind: 일이면 work, 사람·쉼·몸·집·먹은 것·좋아하는 것은 life. 일만 고르지 말고 life를 꼭 함께 고른다.",
   "facts.big: 한 해가 지나도 기억할 일(크게 앓은 날, 며칠 고향에 간 것, 오래 끌던 일이 풀린 것, 파업을 막은 합의)은 3, 그 주의 중요한 일은 2, 나머지는 1.",
   "'지난 일정'은 잡혀 있었다는 뜻일 뿐이다. 같은 날 다른 기록에 실제로 했다는 말이 있을 때만 사실로 쓴다. 앞으로 할 일은 사실로 쓰지 않는다.",
   "요일 말은 '##' 줄에 적힌 요일로만 쓴다. 주말이라고 적힌 날만 주말이다.",
   "days: 기록이 있는 날마다 하나. word는 달력 칸의 짧은 말(6자 안쪽, 명사: '세 곳 합의', '푹 쉼'), text는 그날 이야기 한두 문장(사적인 일을 먼저 본다, 일기처럼 '~했다'로 맺는다), mood는 크게 기쁘거나 일이 풀린 날 good, 본인이 앓거나 많이 힘들다고 쓴 날 hard, 나머지 none.",
-  "quotes: 하루 기록에서 그대로 옮긴 짧은 마디(5~25자) 1~4개. 글자를 하나도 바꾸지 않는다. 그날의 마음이 드러나는 혼잣말만 고른다('아쉽다.', '이제 좀 괜찮아졌다.'). 남의 부탁이나 말을 옮긴 글, 할 일, 회의 내용은 고르지 않는다. note는 그날 실제로 있었던 일(10자 안쪽, 예: '세 곳이 합의한 날').",
+  "quotes: 일기에서 그대로 옮긴 짧은 마디(5~25자) 1~4개. 글자를 하나도 바꾸지 않는다. 그날의 마음이 드러나는 혼잣말만 고른다('아쉽다.', '이제 좀 괜찮아졌다.'). 남의 부탁이나 말을 옮긴 글, 할 일, 회의 내용은 고르지 않는다. note는 그날 실제로 있었던 일(10자 안쪽, 예: '세 곳이 합의한 날').",
   BANNED,
 ].join("\n");
 export const S = { type: "string" } as const;
@@ -176,7 +176,7 @@ export function weekdayOk(s: string, on: readonly string[], c: CheckContext): bo
   for (const m of s.matchAll(/([월화수목금토일])요일/g)) if (!on.some((d) => WEEK[weekday(d)] === m[1] || dayText(c, d).includes(m[0]))) return false;
   return true;
 }
-// 사용자가 교섭·회의 같은 일에 갔다고 쓴 문장은, 그날 하루 기록에 스스로 갔다는 말이 있을 때만 남긴다.
+// 사용자가 교섭·회의 같은 일에 갔다고 쓴 문장은, 그날 일기에 스스로 갔다는 말이 있을 때만 남긴다.
 const WENT = /(교섭|협의|회의|총회|집회|면담|간담회|투표|조정|기자회견|행사|현장)\S{0,4}\s*(?:에|에는|에도|장에|으로|로|을|를)?\s*(?:직접\s*|함께\s*)?(갔|다녀|참석|참여|출발|향했|들어갔|나섰|들렀|도착)/;
 export function wentOk(s: string, on: readonly string[], c: CheckContext): boolean {
   const m = WENT.exec(s);
@@ -227,7 +227,7 @@ export const label = (v: unknown, max: number, c: CheckContext, on: readonly str
 };
 export const rows = (v: unknown) => (Array.isArray(v) ? v : []).filter((x): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x));
 export const object = (raw: string): Record<string, unknown> | null => { try { const d = JSON.parse(raw); return d && typeof d === "object" && !Array.isArray(d) ? d : null; } catch { return null; } };
-// 마디 대조: 빈칸·따옴표 모양 차이만 봐준다. 그날 하루 기록 원문에 없으면 버린다.
+// 마디 대조: 빈칸·따옴표 모양 차이만 봐준다. 그날 일기 원문에 없으면 버린다.
 export const flat = (s: string) => s.replace(/[\s"'“”‘’]+/g, "");
 const unquote = (s: string) => s.replace(/^["'“”‘’\s]+|["'“”‘’\s]+$/g, "");
 // 남의 부탁·말을 옮긴 줄, 할 일 줄은 마디가 아니다.
@@ -245,7 +245,7 @@ export function parseReviewFacts(raw: string, slot: { from: string; to: string }
     if (!inside(f.day)) continue;
     const text = prose(f.text, L.factText, c, [f.day]);
     if (!text || out.facts.some((x) => flat(x.text) === flat(text))) continue;
-    const mine = f.who === "me" && c.material.diary.has(f.day); // 하루 기록이 없는 날의 일은 사용자의 일로 보지 않는다
+    const mine = f.who === "me" && c.material.diary.has(f.day); // 일기가 없는 날의 일은 사용자의 일로 보지 않는다
     out.facts.push({ day: f.day, text, who: mine ? "me" : f.who === "other" ? "other" : "unclear", kind: f.kind === "life" ? "life" : "work", big: f.big === 3 || f.big === 2 ? f.big : 1 });
   }
   for (const v of rows(d.days)) {
@@ -282,7 +282,7 @@ function spread(all: ReviewQuote[], max: number): ReviewQuote[] {
   for (const limit of [1, 2]) for (const q of all) if (out.length < max && !out.includes(q) && out.filter((x) => x.day === q.day).length < limit) out.push(q);
   return out.sort((a, b) => a.day.localeCompare(b.day));
 }
-// 마디: 주마다 돌아가며 하나씩(한 주에 몰리지 않게). 모자라면 하루 기록에서 마음 낱말이 든 짧은 문장을 규칙으로 더한다.
+// 마디: 주마다 돌아가며 하나씩(한 주에 몰리지 않게). 모자라면 일기에서 마음 낱말이 든 짧은 문장을 규칙으로 더한다.
 export function pickQuotes(weeks: WeekFacts[], source: ReadonlyMap<string, string>, c: CheckContext): ReviewQuote[] {
   const max = c.period.unit === "month" ? REVIEW_REPORT_LIMITS.quotesMonth : REVIEW_REPORT_LIMITS.quotesWeek, turn: ReviewQuote[] = [];
   for (let i = 0; i < REVIEW_REPORT_LIMITS.quotesWeekly; i++) for (const w of weeks) if (w.quotes[i]) turn.push(w.quotes[i]);

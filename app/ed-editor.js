@@ -2909,7 +2909,7 @@ export async function createDocEditor({host, value = null, onChange = null, labe
     if (!pictures.length) { if (chosen.length) showNote('선택한 파일을 사진으로 알아보지 못했어요. JPEG·PNG 같은 사진을 선택해 주세요.'); return; }
     return filesFrom(pictures);
   });
-  // 하루 기록 사진 넣기(시안 C): the opener may offer photos it already holds (photos.existing() → [{src}], photos.choose(list, button) → 'new' | null).
+  // 일기 사진 넣기(시안 C): the opener may offer photos it already holds (photos.existing() → [{src}], photos.choose(list, button) → 'new' | null).
   // 'new' = upload a new one; a held photo is put in by the opener itself through insertPhoto (the one door), so it can keep its own books.
   const photoAction = () => {
     const list = photos?.choose ? photos.existing?.() || [] : [];

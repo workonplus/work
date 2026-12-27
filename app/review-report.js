@@ -9,7 +9,7 @@
 // - 덩어리(문단)를 AI가 다시 쓰는 동안에는 그 덩어리만 잠근다(수정·끌기·빼기·다시 쓰기, 그리고 [다시 만들기]). 결과는 받은 순간의 덩어리에 얹는다.
 // - 고침의 주인은 review-edits.mjs 하나: 고침마다 어느 노트의 것이고 가는 중·됨·안 됨인지를 들고, 저장 차례와 되돌리기가 그것을 함께 쓴다. 이 파일은 그 결과(edits.shown)를 그린다.
 // - 보는 책(st.book)은 새 기간을 다 읽은 뒤에 바뀐다. 가려는 기간(st.kind·from)만 먼저 바뀌므로, 그사이 고친 것도 보던 노트의 것이다.
-// - 빠진 것 물음에 답을 쓰면 그날 하루 기록 끝에 한 줄로 더해진다.
+// - 빠진 것 물음에 답을 쓰면 그날 일기 끝에 한 줄로 더해진다.
 // - 재료가 없는 칸은 그리지 않는다. AI를 못 썼으면 사진 달력은 그대로 두고 글 자리에 까닭 한 줄.
 // - 확정한 것(metadata.review_kept)은 보는 모드(웹진)로 열리고, [수정]으로 들어간 수정 모드(st.edit, 뒤로가기 한 겹)에서 전처럼 고친다. [모음](st.via 'list')은 확정한 것의 표지 목록이고,
 //   거기서 연 것(st.via 'read')의 ‹ ›·밀기·화살표는 앞뒤 확정본이다(기준 docs/design/approved/review-keep.md, 글자는 review-keep-view.js).
@@ -93,7 +93,7 @@ function dayHtml() {
   const d = st.day?.day === st.open ? st.day : null;
   return dayPanelHtml(st.open, st.report.days[st.open], d?.full ? dayFullHtml(d.full, st.report.cover[st.open], (ref, label) => photo(ref, '', label), reading()) : dayBoneHtml(d?.size), reading());
 }
-// 하루 기록 달력과 같은 그날 사진(readDayPhotosFor). 기간마다 한 번 읽고, 늦으면 온 뒤 한 번 다시 그린다.
+// 일기 달력과 같은 그날 사진(readDayPhotosFor). 기간마다 한 번 읽고, 늦으면 온 뒤 한 번 다시 그린다.
 let dayPics = {key:'', got:null};
 const shownOf = book => withDayPhotos(edits.shown(book), dayPics.key === picsKey() ? dayPics.got || {} : {});
 const picsKey = () => `${st.kind}.${st.from}`;
@@ -181,7 +181,7 @@ const moduleOf = ref => ({att:load.diary, od:load.od, ph:load.phone})[refParts(r
 // 모듈을 받은 뒤(moduleOf)에는 바로 칸을 만든다.
 function elementOf(mod, ref, size, {label = '', retry = true, link = false, keep = false} = {}) { // keep = 작은 사진을 기기 사본으로도 남긴다(모음 표지: 늘 같은 사진)
   const p = refParts(ref);
-  if (p.src === 'att') return mod.photoElement({id:p.note}, {drive_file_id:p.file, file_name:label || '하루 기록 사진', mime_type:'image/jpeg'}, size, {label, rt, retry, link, keep, lazy:true});
+  if (p.src === 'att') return mod.photoElement({id:p.note}, {drive_file_id:p.file, file_name:label || '일기 사진', mime_type:'image/jpeg'}, size, {label, rt, retry, link, keep, lazy:true});
   if (p.src === 'od') return mod.odPhotoElement({id:p.id, name:label}, size, {label, rt, retry});
   return mod.element({kind:'phone', phoneId:p.id}, size, {label});
 }
@@ -207,7 +207,7 @@ function keptPhotos(scope) {
   for (const slot of scope.querySelectorAll('[data-rr-photo][data-on]')) { const el = slot.querySelector(':scope > .diary-photo'); if (el) { const k = keyOf(slot); if (!had.has(k)) had.set(k, []); had.get(k).push(el); } }
   return had;
 }
-// 크게 보기는 사진 화면·하루 기록과 같은 부품(photo-strip.js): 위로 밀기·[별표] = 별표, 아래로 밀기 = 닫기. 여기서는 지우기가 없다.
+// 크게 보기는 사진 화면·일기와 같은 부품(photo-strip.js): 위로 밀기·[별표] = 별표, 아래로 밀기 = 닫기. 여기서는 지우기가 없다.
 // 별표 읽기: 사진마다 별표를 둘 자리(starTargets)를 만들고 그 달들의 별표를 읽는다.
 async function readPhotoStars(items, od, diary, starTargets) {
   const notes = [...new Set(items.map(x => refParts(x.ref)).filter(p => p?.src === 'att').map(p => p.note))];
@@ -245,7 +245,7 @@ async function viewPhoto(slot) {
   viewer.openPhotoStrip({host:document.getElementById('reviewView'), list:() => items, index:Math.max(0, at), title:'돌아보기 사진', layerName:'review-photo', ahead:false,
     element:(item, size, opts) => { const mod = mods[order.get(item)]; return mod ? elementOf(mod, item.ref, size, {label:opts.label}) : Object.assign(document.createElement('span'), {className:'diary-photo'}); },
     label:item => item.name, when, caption:item => item.name,
-    info:item => [['찍은 때', when(item)], ['출처', {att:'하루 기록', od:'원드라이브', ph:'폰'}[refParts(item.ref)?.src]]],
+    info:item => [['찍은 때', when(item)], ['출처', {att:'일기', od:'원드라이브', ph:'폰'}[refParts(item.ref)?.src]]],
     isStarred, toggleStar});
   void readPhotoStars(items, od, diary, model.starTargets).then(got => { stars = got; viewer.photoStripRefresh(); }, () => { failed = true; });
 }
@@ -658,7 +658,7 @@ function toggleDay(day) {
   });
   if (st.open) loadDay(day);
 }
-// 하루 기록의 날짜를 바꿨다(diary.js): 펼쳐 둔 날이 그날이면 받아 둔 것을 버린다. 이 화면에 돌아오면(turn) 다시 받는다.
+// 일기의 날짜를 바꿨다(diary.js): 펼쳐 둔 날이 그날이면 받아 둔 것을 버린다. 이 화면에 돌아오면(turn) 다시 받는다.
 window.addEventListener('kptu:day-lines-changed', event => {
   if (!event.detail?.moved || event.detail.day !== st.open) return;
   st.day = null;
@@ -957,7 +957,7 @@ root.addEventListener('click', event => {
 });
 // 그날 줄(원래 기록 열기): 누르거나 Enter.
 root.addEventListener('click', event => { const el = event.target.closest?.('[data-rr-open]'); if (el && !String(getSelection?.() || '')) void openLine(el.dataset.rrOpen); });
-// 잠금이 걸리면 펼친 그날(하루 기록 글·마음 줄)을 접고 읽어 둔 것도 버린다.
+// 잠금이 걸리면 펼친 그날(일기 글·마음 줄)을 접고 읽어 둔 것도 버린다.
 window.addEventListener('kptu:feature-lock-changed', () => { if (window.KPTUFeatureLock?.anyHidden?.('diary') && st.open) { toggleDay(st.open); st.day = null; } });
 root.addEventListener('keydown', event => { if (event.key === 'Enter' && event.target.matches?.('[data-rr-open]')) { event.preventDefault(); void openLine(event.target.dataset.rrOpen); } });
 root.addEventListener('click', event => { const el = event.target.closest?.('[data-rr-edit]'); if (el && !String(getSelection?.() || '')) editText(el); }); // 글자를 긁어 고르는 중이면 수정하지 않는다

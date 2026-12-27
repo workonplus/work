@@ -3,7 +3,7 @@ import {asUser} from './helpers/session-login.mjs';
 import { openMind, pause, U, ago, FULL } from './helpers/mind-server.mjs';
 import { OPERATOR_MENU_FEATURES } from './helpers/home-entry.mjs';
 
-// MIND-한장(결정 docs/design/approved/mind-onepage.md): 생활 › 마음챙김 칸 한 장. 묶음 다섯이 한 줄씩, 누른 줄만 그 자리에서 펼친다.
+// MIND-한장(결정 docs/design/approved/mind-onepage.md): 생활 › 멘탈 칸 한 장. 묶음 다섯이 한 줄씩, 누른 줄만 그 자리에서 펼친다.
 // 가짜 서버·가짜 글만. 시계 2026-10-06(화) 10:00 KST. 전체 기능 작업공간(생활 + full_app)에서만 칸이 있다.
 test.use({ hasTouch: true });
 const WIDTHS = [[1280, 860], [880, 900], [412, 860], [360, 800], [344, 800]];
@@ -25,7 +25,7 @@ for (const [width, height] of WIDTHS) test(`한 장 ${width}: 묶음 다섯이 �
   const { srv, errors } = await openMind(page, { width, height, ...SEED() });
   const wide = width >= 1100;
   await expect.poll(() => view(page)).toBe('mind');
-  if (width === 412) await expect(page.locator('#mindView > [data-menu-sub-tabs] button')).toHaveText(['습관', '옷장', '식물', '하루 기록', '마음챙김', '경조사', '준비']);
+  if (width === 412) await expect(page.locator('#mindView > [data-menu-sub-tabs] button')).toHaveText(['습관', '옷장', '식물', '일기', '멘탈', '경조사', '준비']);
   expect((await home(page).locator('.mind-t').allTextContents()).map(t => t.replace(/\s+/g, ' '))).toEqual(NAMES);
   await expect(home(page).locator('.mind-head .kptu-chev')).toHaveCount(5);
   await expect(sec(page, 'pause').locator('.mind-s')).toHaveText('다시 볼 글 1개 · 10분 뒤');
@@ -37,7 +37,7 @@ for (const [width, height] of WIDTHS) test(`한 장 ${width}: 묶음 다섯이 �
   const opened = () => home(page).locator('[data-mind-sec]:has(.mind-body)').evaluateAll(l => l.map(e => e.dataset.mindSec));
   expect(await opened()).toEqual(wide ? ['mood', 'practice', 'lines'] : ['mood']);
   await expect(act(page, 'mood-w', 'calm')).toBeVisible();
-  // 줄에는 받은 말·답 글이 없고, 채운 단추는 [멈춤] 하나. 없앤 것: 마음챙김 돌아보기·횟수
+  // 줄에는 받은 말·답 글이 없고, 채운 단추는 [멈춤] 하나. 없앤 것: 멘탈 돌아보기·횟수
   await expect(home(page)).not.toContainText(/가짜 받은 말|가짜 답|돌아보기|이번 달|점수|연속|목표|보내기|모두 삭제/);
   await expect(home(page).locator('button.primary')).toHaveText(['멈춤']);
   // 이름은 잘리지 않는다
@@ -250,14 +250,14 @@ test('폰 412: 이렇게 말해보기(내 말로 고쳐 저장) · 곁에 둘 �
   expect(await over(page)).toBeLessThanOrEqual(0); // 갈래 줄은 줄 안에서만 밀린다
 });
 
-test('전체 기능 키가 없는 작업공간: [마음챙김] 줄이 없고 주소로 들어와도 홈, 표를 부르지 않는다', async ({ page }) => {
+test('전체 기능 키가 없는 작업공간: [멘탈] 줄이 없고 주소로 들어와도 홈, 표를 부르지 않는다', async ({ page }) => {
   asUser(page); // 시험 계정은 기본이 전체 기능이라, 없는 계정은 따로 밝힌다
   const { srv, errors } = await openMind(page, { features: OPERATOR_MENU_FEATURES.filter(f => f !== 'calls'), ...SEED() });
   await expect.poll(() => view(page)).toBe('home');
   expect(srv.state.calls).toEqual([]);
   await page.locator('#appView .mobile-tabs button[data-menu-id="life"]').click();
   await expect.poll(() => view(page)).toBe('habits');
-  await expect(page.locator('#habitsView > [data-menu-sub-tabs] button')).toHaveText(['습관', '옷장', '식물', '하루 기록']);
+  await expect(page.locator('#habitsView > [data-menu-sub-tabs] button')).toHaveText(['습관', '옷장', '식물', '일기']);
   await expect(page.locator('#mindView .mind-page')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
@@ -272,11 +272,11 @@ test('DB가 아직 없거나 서버가 거절: 칸에 아무것도 그리지 않
   expect(errors).toEqual([]);
 });
 
-test('PC 1280: 왼쪽 메뉴 [생활] 아래 [마음챙김], 폰은 하단바 위 탭 줄', async ({ page }) => {
+test('PC 1280: 왼쪽 메뉴 [생활] 아래 [멘탈], 폰은 하단바 위 탭 줄', async ({ page }) => {
   await openMind(page, { width: 1280, height: 860, ...SEED() });
-  await expect(page.locator('#appNav [data-nav-sub="life"] .nav-sub-btn')).toHaveText(['습관', '옷장', '식물', '하루 기록', '마음챙김', '경조사', '준비']);
+  await expect(page.locator('#appNav [data-nav-sub="life"] .nav-sub-btn')).toHaveText(['습관', '옷장', '식물', '일기', '멘탈', '경조사', '준비']);
   await page.setViewportSize({ width: 412, height: 860 });
-  await expect(page.locator('#mindView > [data-menu-sub-tabs] button')).toHaveText(['습관', '옷장', '식물', '하루 기록', '마음챙김', '경조사', '준비']);
+  await expect(page.locator('#mindView > [data-menu-sub-tabs] button')).toHaveText(['습관', '옷장', '식물', '일기', '멘탈', '경조사', '준비']);
 });
 
 for (const [width, height] of [WIDTHS[0], WIDTHS[2]]) test(`열 때 한 번에 최종 모양 ${width}: 서버가 늦어도 묶음·요약·높이가 바뀌며 그려지지 않는다`, async ({ page }) => {

@@ -43,7 +43,7 @@ export async function openNote(id, {mark = '', gone = null, back = null, rt = wi
   // 쪽을 적지 않으면 잊지 말기에서 처음 누를 때 주소가 같아 칸이 늘지 않고, 누른 자리의 칸이 노트로 바뀌어 뒤로가기가 노트 목록에 멈춘다.
   return openOnScreen('basket', null, {sub: 'note', back});
 }
-// 할 일 하나·업무 자료 하나·하루 기록의 그날: 그 화면에 부탁을 남기고 한 칸으로 옮긴다(NAV-정확히열고한번에뒤로, 2026-12-27).
+// 할 일 하나·업무 자료 하나·일기의 그날: 그 화면에 부탁을 남기고 한 칸으로 옮긴다(NAV-정확히열고한번에뒤로, 2026-12-27).
 export async function openTask(id, {rt = window.KPTURuntime} = {}) { (await import('./basket-note-tasks.js')).requestTaskOpen(id, rt); return openOnScreen('tasks'); }
 export async function openLibraryDocument(id, {rt = window.KPTURuntime} = {}) { (await import('./basket-library-send.js')).requestLibraryDocument(id, rt); return openOnScreen('library'); }
 export async function openHabitDay(id, day) { const [{requestHabitDay}, {ownerScope}] = await Promise.all([import('./habit-day-request.mjs'), import('./diary-data.js')]); requestHabitDay(id, day, ownerScope()); return openOnScreen('habits'); }

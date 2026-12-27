@@ -1,5 +1,5 @@
 // Fresh local PostgreSQL only. No Supabase or production credentials. All data synthetic.
-// MIND-TAB DB(20261226130000_mind_tab): 생활 › 마음챙김 칸의 표 넷 — through the approved DB workflow runner.
+// MIND-TAB DB(20261226130000_mind_tab): 생활 › 멘탈 칸의 표 넷 — through the approved DB workflow runner.
 // 지킬 것: 전체 기능('full_app') 작업공간의 주인만 읽고 씀(허용 없는 이용자는 서버가 거절, 남의 작업공간 0줄·anon·service_role 권한 없음·위임 열쇠 0줄), 글자 수·개수·낱말 상한, 작업공간 못 옮김,
 //   통째 지우기는 내 줄만, 작업공간과 함께 사라짐, DEFINER 없음, 되돌리기 = snapshot 그대로(줄이 있으면 멈춤).
 import test from 'node:test';

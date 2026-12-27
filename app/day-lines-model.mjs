@@ -1,6 +1,6 @@
-// DAY-합치기 ②(요청 4273, 사용자 지시 2026-12-12 22:12, 설계 docs/design/day-merge.md 가안): 홈 '오늘 한 일'의 원본은 그날 하루 기록 하나다
-// (app_notes kind='diary', 하루 1행). '오늘 한 일' 줄 = 하루 기록 글(raw_text)의 빈 줄이 아닌 줄. 홈은 줄 하나를 더하고·수정하고·삭제하고,
-// 하루 기록 화면은 같은 글을 편집기로 통째 고친다. DOM 없음(Node 시험이 돌림).
+// DAY-합치기 ②(요청 4273, 사용자 지시 2026-12-12 22:12, 설계 docs/design/day-merge.md 가안): 홈 '오늘 한 일'의 원본은 그날 일기 하나다
+// (app_notes kind='diary', 하루 1행). '오늘 한 일' 줄 = 일기 글(raw_text)의 빈 줄이 아닌 줄. 홈은 줄 하나를 더하고·수정하고·삭제하고,
+// 일기 화면은 같은 글을 편집기로 통째 고친다. DOM 없음(Node 시험이 돌림).
 //   dayLines(row)                 — 그날 줄(앞뒤 빈칸 뺀, 빈 줄 없음). 사진만 있는 날(글 자리 ' ')은 빈 목록.
 //   applyDayLines(row, before, next) — 줄 목록 before → next(한 줄 더하기·수정·삭제·되살리기 중 하나)를 그 행의 글에 옮긴 {raw_text, doc}.
 //     옛 글(doc 없음): 글의 원래 줄바꿈·빈 줄은 그대로 두고 그 줄만 바꾼다.
@@ -12,7 +12,7 @@ import {toPlain} from './ed-text.mjs';
 
 const letters = row => String(row?.raw_text ?? '').trim() ? String(row.raw_text) : '';
 export const dayLines = row => letters(row).split('\n').map(line => line.trim()).filter(Boolean);
-const formatted = () => Object.assign(new Error('서식이 있는 줄이라 여기서 수정할 수 없어요. 하루 기록에서 수정해 주세요.'), {code:'line_formatted'});
+const formatted = () => Object.assign(new Error('서식이 있는 줄이라 여기서 수정할 수 없어요. 일기에서 수정해 주세요.'), {code:'line_formatted'});
 const changed = () => Object.assign(new Error('이 줄이 그사이 바뀌거나 삭제됐어요. 다시 불러온 목록에서 확인해 주세요.'), {code:'line_missing'});
 
 // before → next 차이 하나: {kind:'insert'|'remove'|'replace'|'none', at, text}. 그 밖(두 줄 이상 바뀜)은 받지 않는다.

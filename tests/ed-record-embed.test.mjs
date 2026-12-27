@@ -149,7 +149,7 @@ test('저장 표시: saveNoteDoc·saveImportedNote·createNoteDoc이 보내는 �
   assert.deepEqual(sent.slice(4), [undefined, undefined], '본문을 보내지 않는 저장에는 표시도 없다');
 });
 test('소스 검사: 노트 본문(app_notes.doc)을 PATCH하는 곳은 아는 파일뿐이고, 모두 표시를 찍는다', () => {
-  // 예외: 하루 기록(kind=diary) 줄의 본문. 넣은 기록은 보통 노트(kind=note)에만 있어 표시가 필요 없다.
+  // 예외: 일기(kind=diary) 줄의 본문. 넣은 기록은 보통 노트(kind=note)에만 있어 표시가 필요 없다.
   const DIARY = ['diary-data.js', 'journal-data.js'];
   // 받은 body를 그대로 펼쳐 보내는 길(#4980 댓글 1번): 돌아보기 노트(write), 식물 합치기(saveKeep). 본문이 들었으면 표시를 찍어 보낸다.
   const SPREAD = ['review-report-data.js', 'life-plants-join.js'];

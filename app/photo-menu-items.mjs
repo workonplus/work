@@ -11,7 +11,7 @@ export const PHOTO_ACT_TEXT = Object.freeze({
   share: '공유',
   more: '메뉴',
   copy: '사진 복사',
-  diary: '하루 기록으로',
+  diary: '일기로',
   plant: '식물에 넣기', // PLANTPICK(요청 4187): 고른 사진을 생활 › 식물 한 그루에(photo-plant.js)
   // original = 정보 칸의 원본 받는 단추·링크.
   download: MENU_WORDS.download,
@@ -48,16 +48,16 @@ export const PHOTO_ACT_SHORT = Object.freeze({});
 export const SEND_ROWS = Object.freeze(['diary', 'plant']);
 
 export const SEND_NOTE = Object.freeze({
-  diaryBusy: '하루 기록에 넣는 중…',
-  diaryDone: '하루 기록에 넣었어요',
-  diaryOpen: '하루 기록 보기',
+  diaryBusy: '일기에 넣는 중…',
+  diaryDone: '일기에 넣었어요',
+  diaryOpen: '일기 보기',
   retry: '다시',
 });
 
 // '11.3' 꼴 짧은 날짜(알림 한 줄용). YYYY-MM-DD가 아니면 그대로.
 export const shortDay = day => { const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(String(day || '')); return m ? `${Number(m[1])}.${Number(m[2])}` : String(day || ''); };
 // 일기에 넣은 뒤 알림 한 줄: 한 날이면 '11.3 일기에 넣었어요', 여러 날이면 '11.3 · 11.4 일기에 넣었어요'.
-export const diaryDoneText = days => `${(days || []).map(shortDay).join(' · ')} 하루 기록에 넣었어요`.trim();
+export const diaryDoneText = days => `${(days || []).map(shortDay).join(' · ')} 일기에 넣었어요`.trim();
 
 // 고른 뒤 동작이 끝나면 고르기를 풀지(true) 그대로 둘지(false). 규칙(docs/design-decisions.md PHOTO-보낸뒤선택풀기):
 // 보내기·옮기기·넣기는 성공하면 풀고, 실패하면 고른 것을 그대로 둔다. 별표·받기처럼 그 자리에서 표시만 바뀌거나 기기로 받는 일은 고른 채 둔다.

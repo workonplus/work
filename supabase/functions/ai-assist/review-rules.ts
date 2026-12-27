@@ -78,7 +78,7 @@ function dueDay(word: string, day: string): string | null {
   const date = datesIn(w, day)[0]?.from;
   return date && date > day && gapDays(date, day) <= 31 ? date : null;
 }
-// 하루 기록의 '내일 다시 병원', '월요일 ○○ 등록'처럼 하기로 적었는데 그날부터 뒤에 그 말이 한 번도 없는 일.
+// 일기의 '내일 다시 병원', '월요일 ○○ 등록'처럼 하기로 적었는데 그날부터 뒤에 그 말이 한 번도 없는 일.
 function goneAsks(period: ReviewPeriod, records: ReviewRecord[], events: ReviewEvent[], today: string): ReviewAsk[] {
   const out: (ReviewAsk & { due: string })[] = [], diary = records.filter((r) => r.kind === "diary" && r.day >= period.from && r.day <= period.to);
   for (const r of diary) for (const raw of sentences(maskSecret(r.text))) {

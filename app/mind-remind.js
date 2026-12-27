@@ -1,7 +1,7 @@
-// MIND-TAB: 다시 볼 때 앱 안 알림. 기본 꺼짐(서버 설정 한 줄, 마음챙김 첫 화면의 [알림 켜기]). 켠 사람만 다시 볼 때가 된 글이 있으면 어느 화면에서나 알림 한 줄.
-// - 글자는 고정 문장 하나뿐이고 받은 말·답은 읽지도 싣지도 않는다(읽는 것은 줄 id와 다시 볼 때뿐). [보기]는 마음챙김 화면으로 가서 그 글을 연다.
-// - 머리 줄에는 아무것도 만들지 않는다(잠깐 멈춤은 마음챙김 화면 안에만 — 2026-12-25 사용자 결정). 폰 알림(푸시)은 보내지 않는다.
-// - 전체 기능 키(full_app)가 있는 작업공간만. 표가 아직 없으면(DB 적용 전) 첫 읽기에서 알고 멈춘다. 기기 저장 없음. 마음챙김 화면 프로그램(mind.js)은 [보기]를 누를 때만 받는다.
+// MIND-TAB: 다시 볼 때 앱 안 알림. 기본 꺼짐(서버 설정 한 줄, 멘탈 첫 화면의 [알림 켜기]). 켠 사람만 다시 볼 때가 된 글이 있으면 어느 화면에서나 알림 한 줄.
+// - 글자는 고정 문장 하나뿐이고 받은 말·답은 읽지도 싣지도 않는다(읽는 것은 줄 id와 다시 볼 때뿐). [보기]는 멘탈 화면으로 가서 그 글을 연다.
+// - 머리 줄에는 아무것도 만들지 않는다(잠깐 멈춤은 멘탈 화면 안에만 — 2026-12-25 사용자 결정). 폰 알림(푸시)은 보내지 않는다.
+// - 전체 기능 키(full_app)가 있는 작업공간만. 표가 아직 없으면(DB 적용 전) 첫 읽기에서 알고 멈춘다. 기기 저장 없음. 멘탈 화면 프로그램(mind.js)은 [보기]를 누를 때만 받는다.
 import {currentFeatures} from './menu-layout.js';
 
 export const REMIND_FEATURE = 'full_app', REMIND_TEXT = '다시 볼 글이 있어요';
@@ -40,7 +40,7 @@ async function watch() {
   const next = rows.map(at).filter(t => t > now).sort((a, b) => a - b)[0];
   if (next) st.timer = setTimeout(() => void watch(), Math.min(next - now + 500, 2147000000));
 }
-// 마음챙김 화면으로 간 뒤 그 글을 연다(이미 그 화면이면 바로).
+// 멘탈 화면으로 간 뒤 그 글을 연다(이미 그 화면이면 바로).
 function openDue(id) {
   if (shutByLock()) return;
   const open = () => import('./mind.js').then(mind => mind.openReview(id)).catch(error => console.error('mind open', error?.name || 'Error'));

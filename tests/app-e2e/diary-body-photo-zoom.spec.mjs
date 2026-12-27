@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 // PHOTO-글속사진확대(S73-13, 사용자 2026-11-28 "일기에 넣은 사진. 클릭해서 크게 보거나 펼치기로 확대 가능했으면 또는 둘다 되거나"):
-// 하루 기록 본문(글 속) 사진 — 누르면 글 읽기 공용 크게 보기(photo-view.js)가 열리고, 그 안에서 [사진] 메뉴 크게 보기와 같은 공용 확대 손동작
+// 일기 본문(글 속) 사진 — 누르면 글 읽기 공용 크게 보기(photo-view.js)가 열리고, 그 안에서 [사진] 메뉴 크게 보기와 같은 공용 확대 손동작
 // (photo-zoom-gesture.js: 두 손가락·두 번 톡·확대 중 끌기, PC 휠·더블클릭). 같은 글 안 사진끼리 좌우로 넘기고, 뒤로가기는 크게 보기만 닫는다.
 // 글 속 사진 위에서 두 손가락을 벌리면 크게 보기가 열리며 그 손가락으로 이어 확대된다. 한 손가락은 글 스크롤 그대로.
 // 표준 동작 V2(docs/design/standard-interactions.md). 자료는 모두 가짜(합성 그림·가짜 글, 네트워크 없음).
@@ -107,7 +107,7 @@ for (const [width, dsf] of [[412, 1], [412, 2.625]]) {
       await expect(count(page)).toHaveText('2/2');
       await expect(view(page).locator('.basket-photo-name')).toHaveText('가짜사진B.jpg');
       await t.done();
-      // 뒤로가기 = 크게 보기만 닫기(하루 기록 그대로).
+      // 뒤로가기 = 크게 보기만 닫기(일기 그대로).
       await page.goBack();
       await expect(view(page)).toHaveCount(0);
       await expect(f.text).toBeVisible();

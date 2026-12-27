@@ -1,5 +1,5 @@
 // ED-빈줄읽기 (요청함 11/16 19:11 "편집기 칸 바꿈이, 글 읽을 때도 그대로 적용되게"): 편집기에서 넣은 빈 줄(빈 문단)과 문단 끝 줄바꿈이
-// 읽기 화면(ed-render.mjs, 하루 기록·노트·기록 보기·공유 페이지가 같이 씀)에서 편집기와 같은 자리·같은 높이로 보인다.
+// 읽기 화면(ed-render.mjs, 일기·노트·기록 보기·공유 페이지가 같이 씀)에서 편집기와 같은 자리·같은 높이로 보인다.
 // Fixture page only: the same saved form drawn by the editor and by the reader, side by side at the same width.
 import {test, expect} from '@playwright/test';
 import {mkdirSync} from 'node:fs';

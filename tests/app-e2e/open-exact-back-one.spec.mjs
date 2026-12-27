@@ -6,7 +6,7 @@ import {folder, note, U, DEF} from './helpers/wardrobe-server.mjs';
 import {PDEF, PL, HOME} from './helpers/plants-server.mjs';
 
 // NAV-정확히열고한번에뒤로(2026-12-27 사용자 요청): 줄을 누르면 바로 그 기록이 열리고, 뒤로가기 한 번 = 누르던 화면 그 자리.
-// 하루 기록 [이 날 기록]의 노트 줄: 옷·코디·식물처럼 생활이 관리하는 노트도 노트 화면을 거치지 않는다. 가짜 자료만. 시계는 2026-10-06.
+// 일기 [이 날 기록]의 노트 줄: 옷·코디·식물처럼 생활이 관리하는 노트도 노트 화면을 거치지 않는다. 가짜 자료만. 시계는 2026-10-06.
 const expect = base.configure({timeout:15000});
 test.describe.configure({timeout:90000});
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co', DAY = '2026-10-05';
@@ -63,7 +63,7 @@ async function tapAndBack(page, [name, ref, , to, shown]) {
   await shown(page);
   expect.soft(await index(page), `${name}: 이동 기록 한 칸`).toBe(from + 1);
   await page.goBack();
-  await expect.poll(() => view(page), {message:`${name}: 뒤로가기 한 번 = 하루 기록`, timeout:8000}).toBe('diary');
+  await expect.poll(() => view(page), {message:`${name}: 뒤로가기 한 번 = 일기`, timeout:8000}).toBe('diary');
   await expect(detail(page).locator('[data-diary-tab="lines"]')).toHaveAttribute('aria-pressed', 'true');
   await expect(line).toBeInViewport();
   expect(await index(page)).toBe(from);

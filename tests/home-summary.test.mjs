@@ -43,7 +43,7 @@ test('메뉴: [일정] 묶음에 업무일지가 없고, 옛 journal 주소·이
   const menu = await import('../app/menu-model.mjs');
   const cal = menu.itemOf('calendar');
   assert.deepEqual(menu.groupViews('calendar', 'calendar'), ['calendar', 'tasks', 'diary']); // [생활]이 없는 사람
-  assert.deepEqual(menu.groupViews('calendar'), ['calendar', 'tasks']); // [생활]이 있으면 하루 기록은 그쪽(요청 5219)
+  assert.deepEqual(menu.groupViews('calendar'), ['calendar', 'tasks']); // [생활]이 있으면 일기는 그쪽(요청 5219)
   assert.match(read('app-router.js'), /VIEW_ALIAS=\{[^}]*journal:'home'[,}]/);
   // NAV-조직사업합침: 주간 쪽은 [조직·사업] › [주간 보고](weekly, 같은 칸). 옛 ?mode=week는 weekly로 연다.
   assert.match(read('app-router.js'), /home:\['day'\],weekly:\['day'\]/);

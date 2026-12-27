@@ -13,7 +13,7 @@ const SB='https://xmlkxfjeagycwttklxjw.supabase.co';
 const FULL=[...OPERATOR_MENU_FEATURES,'full_app'];
 const TASKS=[{id:'t-late',title:'가상지부 회비 정리',due:'2026-10-03',status:'needsAction',taskListId:'default'},{id:'t-a',title:'홍보물 시안 검토',due:'2026-10-06',status:'needsAction',taskListId:'default'},
  {id:'t-b',title:'가상회사 답장',due:'2026-10-06',status:'needsAction',taskListId:'default'},{id:'t-c',title:'회의실 예약',due:'2026-10-06',status:'needsAction',taskListId:'default'}];
-// 서버 흉내: 허용 물음(on = true/false/404)·할 일 넷·(있으면) 어제 하루 기록.
+// 서버 흉내: 허용 물음(on = true/false/404)·할 일 넷·(있으면) 어제 일기.
 const server=(page,{on=true,gate=null,asked=[],diary=null}={})=>async()=>{
  const tasks=TASKS.map(t=>({...t})); // 시험마다 새 사본(끝냄이 다른 시험에 남지 않게)
  await page.route(SB+'/rest/v1/rpc/app_day_plan_on**',async route=>{asked.push(1);if(gate)await gate;return on===404?route.fulfill({status:404,json:{code:'PGRST202',message:'Could not find the function'}}):route.fulfill({json:on});});

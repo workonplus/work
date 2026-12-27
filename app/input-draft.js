@@ -1,6 +1,6 @@
 // INPUT-쓰던글임시저장(요청 5020번, 2026-12-23 사용자 결정): 쓰던 글을 서버에 잠깐 맡겨 두고, 앱이 꺼졌다 켜지면 이어 쓰게 하는 공용 부품 하나.
 // 설계 docs/design/input-resume.md 3절. 규칙(번호·닫힌 열쇠·겹침)은 input-draft-model.mjs, 이 파일은 서버 부르기·창에 붙이기·알림 한 줄이다.
-// - 창에 붙이기: watchDraft({look, el, resume}) → {end, stop, touch}. 큰 쓰기 창(ed-window.js)·하루 기록(diary.js)은 스스로 부르고,
+// - 창에 붙이기: watchDraft({look, el, resume}) → {end, stop, touch}. 큰 쓰기 창(ed-window.js)·일기(diary.js)은 스스로 부르고,
 //   .modal 창(사업 보고·일정·할 일)은 창이 열리고 닫히는 공용 알림(kptu:dialog-opened·closed)을 듣고 여기서 붙인다.
 //   저장은 [저장] 성공이든 닫기든 창이 닫힐 때 지운다(저장이 실패하면 창이 열린 채라 그대로 남는다).
 //   묻지 않고 닫히는 길(폰 뒤로가기, 다른 창에 밀림)은 지우지 않고 마지막 글까지 남긴다(leave) → 그 자리에서 한 줄이 뜬다.
@@ -18,7 +18,7 @@ import {createDraftKeeper, createDropper, takeDraft, oneLine, writtenElsewhere, 
 
 const KEY = 'input-draft', PRIORITY = 20, FULL_DROP = 10, CHECK_MS = 12000;
 const ICON = '<svg class="kptu-notice-line-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16l.8-3.4L13.6 3.8l2.6 2.6-8.8 8.8zM12 5.4 14.6 8"/></svg>';
-const KINDS = {report: word('사업 보고'), update: '잊지 말기', note: '노트', task: '할 일', event: '일정', diary: '하루 기록'}; // [+ 추가]의 이름과 같다
+const KINDS = {report: word('사업 보고'), update: '잊지 말기', note: '노트', task: '할 일', event: '일정', diary: '일기'}; // [+ 추가]의 이름과 같다
 // 앞 창의 저장이 아직 도는데 큰 쓰기 창을 열었을 때 그 창의 상태 줄에 하는 말. 작은 알림은 큰 창 밑에 깔려 보이지 않는다.
 export const PRIOR_SAVING = '앞서 쓴 글은 저장하는 중이에요.';
 const PRIOR_FAILED = {refused: '앞서 쓴 글을 저장하지 못했어요. 이 창을 닫으면 이어 쓸 수 있어요.', unknown: '앞서 쓴 글이 저장됐는지 확인하지 못했어요. 이 창을 닫고 목록을 먼저 봐 주세요.'};

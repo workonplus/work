@@ -167,7 +167,7 @@ test('[주간 정리] 줄을 받는 중에 [하루]로 갔다 다시 와도 방�
   await openHome(page);
   await expect(page.locator('#journalRoot [data-journal-day]')).toBeVisible();
   await page.waitForFunction(() => window.KPTUJournal);
-  // 이제부터 그 주 오늘 한 일 줄(DAY-합치기: 하루 기록) 읽기는 시험이 놓아 줄 때까지 답하지 않는다.
+  // 이제부터 그 주 오늘 한 일 줄(DAY-합치기: 일기) 읽기는 시험이 놓아 줄 때까지 답하지 않는다.
   let release; const held = new Promise(r => { release = r; });
   let heldReads = 0;
   await page.route(u => u.pathname === '/rest/v1/app_notes' && u.searchParams.get('kind') === 'eq.diary' && String(u.searchParams.get('journal_day') || '').startsWith('gte.'), async route => {

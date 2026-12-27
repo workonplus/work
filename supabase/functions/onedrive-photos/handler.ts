@@ -2169,7 +2169,7 @@ export function createOneDriveHandler(admin: OneDriveAdmin, options: OneDriveOpt
       if (!body || typeof body !== "object" || Array.isArray(body)) throw new Fail(400, "json_invalid");
       const action = body.action;
       // 이용자 기능 줄이기(이슈 #5071): 원드라이브·사진 기록에 쓰는 동작(지우기·옮기기·폴더·휴지통 되살리기/비우기·찍은 정보 쓰기)은 전체 기능 작업공간만.
-      // 연결·읽기(하루 기록의 그날 사진, 보드에 사진 넣기)는 그대로 — 판정을 읽지도 않는다. 동작 표는 _shared/slim-gate.mjs 한 곳.
+      // 연결·읽기(일기의 그날 사진, 보드에 사진 넣기)는 그대로 — 판정을 읽지도 않는다. 동작 표는 _shared/slim-gate.mjs 한 곳.
       // 모르는 동작은 아래에서 전처럼 400. 아는 동작은 원드라이브·색인에 닿기 전에 거절하고, 판정을 못 읽으면 닫힌 쪽(403).
       if (typeof action === "string" && (DIRECT_ACTIONS.has(action) || Object.hasOwn(actions, action))) {
         const gate = createSlimGate("onedrive-photos", () => fullApp(member.workspace_id));

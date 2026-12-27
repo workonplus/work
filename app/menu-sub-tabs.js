@@ -1,5 +1,5 @@
 // NAV-파일·읽기합침(2026-11-28·11-29 사용자 결정): 폰(760px 이하, 펼친 폴드 포함)에서 [파일]·[읽기] 메뉴 칸 안 하위 화면을 오가는 줄의 유일한 renderer.
-// PC(761px~)는 왼쪽 메뉴 칸 아래 하위 줄(.nav-sub, topbar-actions.js)이 맡으므로 이 줄을 화면에 두지 않는다([일정]의 [달력|할 일] 줄도 이 줄이다 — LIFE-하루기록 5219번, 옛 index.html 전환 줄 셋을 없앰).
+// PC(761px~)는 왼쪽 메뉴 칸 아래 하위 줄(.nav-sub, topbar-actions.js)이 맡으므로 이 줄을 화면에 두지 않는다([일정]의 [달력|할 일] 줄도 이 줄이다 — LIFE-일기 5219번, 옛 index.html 전환 줄 셋을 없앰).
 // 뜻(하위 줄 목록·운영자 기능 줄 빼기)은 menu-model.mjs subsOf 한 곳. 단추는 공용 ⑤ 보기 바꾸기(.ds-seg)이고 data-view라서, 누르기·처음 받기 기다림·주소·뒤로가기는
 // 라우터(app-router.js)와 loader-v2.js의 [data-view] 길 그대로다(뒤로가기 = 이전 하위 화면).
 // 자리: 그 화면 칸 맨 위 첫 줄([조직·사업] 큰 탭 줄과 같은 자리). 아래 전환 줄 자리는 저장한 글 [안 읽음|전체|밑줄]·읽을 거리 보기 줄 등 화면 자기 줄이 이미 쓴다.
@@ -29,7 +29,7 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '
 // 화면 이름 → 그 화면이 속한 메뉴 칸(하위 줄이 둘 이상인 칸만 — 하위 줄 하나뿐인 [파일]은 칸 화면 + 그 하위 화면을 함께 오간다).
 // NAV-조직사업하위줄: [조직·사업](ownTabs)의 폰 큰 탭 줄은 org-biz-tabs.js가 그린다(같은 하위 줄 목록 — 짧은 이름·보기 메뉴·주간 보고 한 줄 머리까지 그 줄이 맡음).
 // RTB2: bottomBar 칸([읽기])은 맨 위 탭 줄이 없다 — 아래 막대(read-bar.js)가 그 자리다.
-// LIFE-하루기록: 하루 기록이 서는 칸은 기능·숨긴 메뉴에 따라 달라져, 묶음은 지금 메뉴 구성(menu-layout.js)이 바뀔 때마다 다시 읽는다.
+// LIFE-일기: 일기가 서는 칸은 기능·숨긴 메뉴에 따라 달라져, 묶음은 지금 메뉴 구성(menu-layout.js)이 바뀔 때마다 다시 읽는다.
 const readGroups = () => ITEMS.filter(item => item.sub && !item.ownTabs && !item.bottomBar).map(item => {
   const tabs = subsOf(item.id, window.KPTUMenuLayout?.currentFeatures?.() ?? features, window.KPTUMenuLayout?.current?.().hidden);
   return {id: item.id, label: item.label, tabs, dock: item.subDock === 'bottom', swipe: item.tabSwipe !== false};
@@ -144,7 +144,7 @@ function headFits() {
   });
 }
 
-// LIFE-하루기록: 칸이 많아 옆으로 밀리는 줄([생활] 일곱 칸)은 화면을 열 때 고른 칸을 가운데로 — 같은 일 안이라 처음 그림부터 그 자리다. 다시 재기(크기 알림)만으로는 사람이 밀어 둔 자리를 바꾸지 않는다.
+// LIFE-일기: 칸이 많아 옆으로 밀리는 줄([생활] 일곱 칸)은 화면을 열 때 고른 칸을 가운데로 — 같은 일 안이라 처음 그림부터 그 자리다. 다시 재기(크기 알림)만으로는 사람이 밀어 둔 자리를 바꾸지 않는다.
 function showPicked(strip) {
   const on = strip.querySelector('[aria-pressed="true"]');
   if (!on || strip.scrollWidth <= strip.clientWidth) return;
@@ -232,7 +232,7 @@ window.addEventListener('kptu:sub-tabs-line-changed', event => { if (PHONE.match
 PHONE.addEventListener?.('change', () => place(undefined, true));
 window.addEventListener('kptu:menu-layout-applied', () => {
   GROUPS = readGroups();
-  // 자리가 바뀐 화면(하루 기록)의 줄은 다음에 열 때 새 묶음으로 그린다. 지금 화면은 바로.
+  // 자리가 바뀐 화면(일기)의 줄은 다음에 열 때 새 묶음으로 그린다. 지금 화면은 바로.
   place(undefined, true);
 });
 // 같은 줄 단추의 크기가 바뀌면(화면이 처음 그려 출처 단추가 생김·분류 단추 글자가 바뀜) 다시 잰다. 크기 알림은 그림을 그리기 바로 전에 오므로

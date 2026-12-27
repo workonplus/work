@@ -1,4 +1,4 @@
-// MIND-TAB(설계 docs/design/mind-tab.md, 결정 docs/design/approved/mind-tab.md): 생활 › 마음챙김 칸의 순수 계산.
+// MIND-TAB(설계 docs/design/mind-tab.md, 결정 docs/design/approved/mind-tab.md): 생활 › 멘탈 칸의 순수 계산.
 // 화면(mind.js)과 서버 길(mind-data.js)이 같이 쓴다. 네트워크·DOM·기기 저장 없음.
 // 오늘 마음 낱말·말해보기 예시는 사용자가 더하고 고치고 지운다: 기본 것을 고치면 그 자리(slot)에 내 글, 지우면 글이 빈 줄이 남아 되살아나지 않는다(migration 20261229110000).
 // 지키는 선: 진단·성격 판정·점수·연속 날짜·이번 달 횟수를 만들지 않는다. 낱말·고르는 값의 열쇠는 서버 검사(migration 20261226130000)와 같은 글자.
@@ -191,7 +191,7 @@ export const phraseCount = texts => CATS.reduce((n, [tag]) => n + phrasesOf(tag,
 export const keptIds = texts => texts.filter(t => t.kind === 'line').map(t => t.line_id);
 export const ownLines = texts => texts.filter(t => t.kind === 'own');
 export const toggle = (list, key) => list.includes(key) ? list.filter(k => k !== key) : [...list, key];
-// 하루 기록의 그날 마음 줄(mind-day.js): 오늘 마음 → 내가 한 것 → 잠깐 멈춤(시각순). 받은 말·하고 싶던 답은 받지도 싣지도 않는다.
+// 일기의 그날 마음 줄(mind-day.js): 오늘 마음 → 내가 한 것 → 잠깐 멈춤(시각순). 받은 말·하고 싶던 답은 받지도 싣지도 않는다.
 // 줄 = {kind, ref, at, label, title}: at = 잠깐 멈춤을 적은 때(그 밖은 null), ref = 줄 번호 또는 날짜.
 export function dayMindLines(got) {
   if (!got) return [];

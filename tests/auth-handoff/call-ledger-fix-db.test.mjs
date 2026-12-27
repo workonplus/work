@@ -221,7 +221,7 @@ test('통화 제목·원장 약속 한 번 바로잡기 DB: 글자 함수 = 서�
    const dry=await run(TFIX,'dry-run','9974');assert.equal(dry.ok,true,dry.summary);assert.deepEqual(await titles(),before);
    const ap=await run(TFIX,'apply','9975');assert.equal(ap.ok,true,ap.summary);await allYes(D2[TFIX].postcheck);assert.equal((await run(TFIX,'apply','9976')).ok,false);
    assert.deepEqual(await titles(),{...before,1:'가상노조 · 박가상 국장 · 일정 협의',3:'예시지부 · 이가상 · 회의 건',9:'박가상 · 안부',17:'가나부 · 박가상 국장 · 회의 준비',18:'가상노조 · 박가상 국장 · 붙은 직책'});
-   // 사본: 바뀐 줄의 제목만(원문·텔레그램 없음), 통화 표 전체 사본은 생기지 않는다. updated_at은 그대로(하루 기록 고르기가 다시 돌지 않게).
+   // 사본: 바뀐 줄의 제목만(원문·텔레그램 없음), 통화 표 전체 사본은 생기지 않는다. updated_at은 그대로(일기 고르기가 다시 돌지 않게).
    const copies=(await pool.query('select * from public.app_call_title_copies order by call_id')).rows;assert.deepEqual(copies.map(r=>Number(r.call_id.slice(-3))-100),[1,3,9,17,18]);
    for(const r of copies)assert.equal(r.old_title,before[Number(r.call_id.slice(-3))-100]);assert.doesNotMatch(JSON.stringify(copies),/원문|요점|소식/);
    assert.equal((await one("select count(*)::int n from pg_tables where schemaname='ops_backup' and tablename like '20261228210000%'")).n,0);

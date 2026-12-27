@@ -4,7 +4,7 @@ import { screenFind } from './helpers/screen-find.mjs';
 import { touchDrag } from './helpers/touch-drag.mjs';
 import { repeatServer, repeatTrack as T } from './helpers/repeat-server.mjs';
 
-// 습관 순서 바꾸기(표준 D1·D4·D6): 생활 › 습관 카드를 PC는 마우스로, 폰은 꾹 눌러 끌고, 키보드는 Alt+↑↓. 순서는 서버 sort 하나 — 홈 습관 줄·습관 창·하루 기록이 같다.
+// 습관 순서 바꾸기(표준 D1·D4·D6): 생활 › 습관 카드를 PC는 마우스로, 폰은 꾹 눌러 끌고, 키보드는 Alt+↑↓. 순서는 서버 sort 하나 — 홈 습관 줄·습관 창·일기가 같다.
 // 가짜 서버·가짜 습관만. 손짓은 실제 터치(CDP).
 const N = { a: '가상 걷기', b: '가상 독서', c: '가상 물', d: '가상 약' };
 const tracks = (sorts = [1, 2, 3, 4], more = []) => [...Object.entries(N).map(([id, name], i) => T(id, name, { sort: sorts[i], created_at: `2026-10-01T00:00:0${i}Z` })), ...more];

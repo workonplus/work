@@ -103,7 +103,7 @@ for (const [who, opt] of [
     expect(life).toBe(home === 'life' ? 1 : 0);
     await cell(page, home).click(); await on(page, home === 'life' ? 'habits' : 'calendar');
     const rows = page.locator(width <= 760 ? '#appView .view-panel:not(.hidden) > [data-menu-sub-tabs] button' : `#appView > .app-nav [data-nav-sub="${home}"] a`);
-    await expect(rows.filter({hasText:/^하루 기록$/})).toHaveCount(1); await expect(rows.filter({hasText:'돌아보기'})).toHaveCount(0);
+    await expect(rows.filter({hasText:/^일기$/})).toHaveCount(1); await expect(rows.filter({hasText:'돌아보기'})).toHaveCount(0);
     await toFeed(page); await pickRead(page, 'review'); await on(page, 'review'); await expect(readPicked(page)).toHaveText(['읽을 거리']);
     expect(errors).toEqual([]);
   });
@@ -130,7 +130,7 @@ for (const width of [412, 1280]) test(`P11 ${width}: 읽을 거리 기능이 없
 test('PC 1280×800: 왼쪽 메뉴 맨 아래 줄까지 굴리지 않고 다 보인다([생활] 없는 작업공간)', async ({page}) => {
   await page.setViewportSize({width:1280, height:800});
   await openReviewHome(page, {features:NO_LIFE_FEATURES});
-  await expect(page.locator('#appView > .app-nav [data-nav-sub="calendar"] a')).toHaveText(['달력', '할 일', '하루 기록']);
+  await expect(page.locator('#appView > .app-nav [data-nav-sub="calendar"] a')).toHaveText(['달력', '할 일', '일기']);
   expect(await page.locator('#appView > .app-nav').evaluate(n => n.scrollHeight - n.clientHeight)).toBeLessThanOrEqual(0);
 });
 
@@ -153,7 +153,7 @@ for (const [name, size] of [['폰 412', {width:412, height:860}], ['PC 1280', {w
       await page.goBack(); await on(page, 'recs');
     });
 
-    test('하루 기록에는 [돌아보기] 단추가 없다(날을 연 칸 머리 포함)', async ({page}) => {
+    test('일기에는 [돌아보기] 단추가 없다(날을 연 칸 머리 포함)', async ({page}) => {
       const {seen} = await openReviewHome(page);
       await page.evaluate(() => window.KPTURouter.go('diary'));
       await page.locator('[data-diary-day="2026-12-09"]').click();

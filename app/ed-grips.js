@@ -28,7 +28,7 @@ export function mountEdGripsSettings(host, {onSummary} = {}) {
   const render = () => {
     const on = gripSidesNow();
     host.innerHTML = groupHtml(GRIP_SIDES.map(s => switchRow({label: GRIP_SIDE_LABEL[s], checked: on[s], attrs: {'data-ed-grip-side': s}, ariaLabel: `글 ${GRIP_SIDE_LABEL[s]} 손잡이`})))
-      + noteHtml('폰에서 노트·하루 기록을 쓸 때 줄 옆에 나오는 ⠿ 손잡이예요. 둘 다 끄면 손잡이가 없어지고, 도구 줄의 ⠿ 블록 메뉴는 그대로예요.');
+      + noteHtml('폰에서 노트·일기를 쓸 때 줄 옆에 나오는 ⠿ 손잡이예요. 둘 다 끄면 손잡이가 없어지고, 도구 줄의 ⠿ 블록 메뉴는 그대로예요.');
     onSummary?.({text: summaryOf(on)});
   };
   host.addEventListener('change', e => {

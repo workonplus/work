@@ -2,13 +2,13 @@
 // '말로 남기기' 창의 규칙. 화면·서버 호출 없이 node --test로 확인한다(tests/voice-model.test.mjs).
 // - 앱은 녹음하지 않는다(2026-12-09 '녹음은 앱 밖에서만'). 말을 글로 바꾸는 것은 폰의 받아쓰기 창(폰 앱 다리) 또는 브라우저 받아쓰기(Web Speech)이고,
 //   이 화면은 글만 받는다. 소리를 쥐는 코드(마이크 열기·녹음기)는 없다.
-// - 넣을 곳 셋: 하루 기록 / 노트 / 업무 · 기억할 것. 처음은 하루 기록, 그다음은 지난번 고른 곳(서버 화면 기억 view_prefs.voice_dest).
+// - 넣을 곳 셋: 일기 / 노트 / 업무 · 기억할 것. 처음은 일기, 그다음은 지난번 고른 곳(서버 화면 기억 view_prefs.voice_dest).
 // - 말 첫머리 낱말로 넣을 곳을 고른다(AI 없음): '기억'·'기억할 것'·'잊지 마…' → 업무 · 기억할 것, '노트' → 노트. 명령 낱말('기억'·'노트')은 빼고 넣는다.
 // - 맞춤법 다듬기 없음(설계 9절 질문 9).
 
 export const DESTS = Object.freeze(['diary', 'note', 'work']);
 export const DEFAULT_DEST = 'diary';
-export const DEST_LABEL = Object.freeze({diary: '하루 기록', note: '노트', work: '업무 · 기억할 것'});
+export const DEST_LABEL = Object.freeze({diary: '일기', note: '노트', work: '업무 · 기억할 것'});
 /** 한 번에 받는 글 길이 상한(폰 앱 VoiceRules.MAX와 같은 값). */
 export const VOICE_MAX = 4000;
 /** '말하고 바로 넣기'(운전용, 설정에서 켬): 글을 받은 뒤 이만큼 기다렸다 넣는다. 그 사이 무엇이든 누르면 멈춘다. */
@@ -22,9 +22,9 @@ export const LISTEN_TEXT = '듣는 중…';
 export const DISCARD_TEXT = '넣지 않은 글을 닫았어요';
 export const REOPEN_LABEL = '다시 열기';
 
-/** 서버에 둔 값(voice_dest) → 넣을 곳. 모르는 값·없음은 하루 기록. */
+/** 서버에 둔 값(voice_dest) → 넣을 곳. 모르는 값·없음은 일기. */
 export const destOf = saved => (DESTS.includes(saved) ? saved : DEFAULT_DEST);
-/** 넣을 곳 → 서버에 둘 값(하루 기록은 칸을 지움 = null). */
+/** 넣을 곳 → 서버에 둘 값(일기는 칸을 지움 = null). */
 export const savedDest = dest => (dest === 'note' || dest === 'work' ? dest : null);
 
 /** 글 다듬기: 줄바꿈만 남기고 다른 제어 문자는 빈칸, 앞뒤 빈칸을 걷고, VOICE_MAX 글자까지. */
@@ -64,7 +64,7 @@ export function pickDest(text, chosen = DEFAULT_DEST) {
   return {dest: base, text: clean};
 }
 
-/** 하루 기록에 붙는 줄: '· 14:20 글'(여러 줄이면 한 줄로). clock은 서울 시각 'HH:MM'. */
+/** 일기에 붙는 줄: '· 14:20 글'(여러 줄이면 한 줄로). clock은 서울 시각 'HH:MM'. */
 export function diaryLine(text, clock) {
   const one = cleanVoice(text).replace(/\s*\n\s*/g, ' ').replace(/\s+/g, ' ').trim();
   return one ? `· ${/^\d{2}:\d{2}$/.test(clock) ? clock + ' ' : ''}${one}` : '';

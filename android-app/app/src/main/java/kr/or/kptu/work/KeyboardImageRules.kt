@@ -36,7 +36,7 @@ object KeyboardImageRules {
     }
 
     /**
-     * 웹 화면에서 돌릴 글: 지금 초점이 있는 글 칸(contenteditable — 노트·하루 기록 편집기)에 그 그림 파일 하나를 붙여넣기로 보낸다.
+     * 웹 화면에서 돌릴 글: 지금 초점이 있는 글 칸(contenteditable — 노트·일기 편집기)에 그 그림 파일 하나를 붙여넣기로 보낸다.
      * 글 칸이 아니면(제목 칸·초점 없음) 아무 일도 하지 않고 "none". 돌려주는 값: "ok" | "none" | "error". 값은 모두 따옴표 안 글자로만 넣는다.
      */
     fun script(bytes: ByteArray, mime: String, name: String): String {

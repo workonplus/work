@@ -1,11 +1,11 @@
-// 돌아보기 '그날 돌아보기'(요청 4878·4182, 웹진 ②, AI 없음): 날짜 하나의 하루 기록·업데이트·조직 기록·사업 보고·노트·회의·일정·사진을
+// 돌아보기 '그날 돌아보기'(요청 4878·4182, 웹진 ②, AI 없음): 날짜 하나의 일기·업데이트·조직 기록·사업 보고·노트·회의·일정·사진을
 // 읽어 한 묶음으로 돌려준다. 새 표·새 RPC·새 저장 없음. 모두 로그인한 사람의 권한(소유자 RLS)과 지금 있는 읽기 길:
 //   일정·회의 = '그날 맥락'·업무일지와 같은 readWeekEvents·readWeekMeetings를 그날 하루만(기억해 두지 않아 펼칠 때마다 새 값),
-//   조직 기록 readOrgUpdates, 사업 기록 readWeekRecords, 사진 readReportPhotos, 하루 기록 readDiaryDay.
+//   조직 기록 readOrgUpdates, 사업 기록 readWeekRecords, 사진 readReportPhotos, 일기 readDiaryDay.
 //   그날 찍은 원드라이브·폰 사진은 홈 '오늘 사진'과 같은 길(home-day-fill.js readDayPhotos: 달 목록 기억·폰 사진첩). 홈과 달리 '모두 나오게'(요청 4878)라
 //   이 기기 사진 출처 켜고 끄기(폰 앱 기본은 원드라이브 끔)는 따르지 않는다. 겹친 사진은 하나로.
 //   업데이트·노트만 그날 것으로 좁힌 app_notes 읽기(있던 읽기는 전체를 받는다).
-// 잠금(하루 기록·사진·노트 폴더)은 지금 화면과 같은 판단(KPTUFeatureLock)을 따른다. 못 읽은 갈래는 failed에 이름을 남기고 나머지는 보인다.
+// 잠금(일기·사진·노트 폴더)은 지금 화면과 같은 판단(KPTUFeatureLock)을 따른다. 못 읽은 갈래는 failed에 이름을 남기고 나머지는 보인다.
 import {checkDay, todayKey, weekStart, readWeekEvents, readCalendarNames, readWeekMeetings, readOrgUpdates, eventsOn, meetingsOn, meetingName, activityTag, firstLine, memoLine} from './journal-data.js';
 import {readDiaryDay} from './diary-data.js';
 import {readStars} from './diary-onedrive.js';
@@ -63,7 +63,7 @@ async function readUpdates(day, rt) {
   const rows = await dayRows(rt, day, 'basket', 'id,raw_text,occurred_at,attachments,metadata');
   return rows.filter(n => !lock()?.noteHidden?.(n)).map(n => ({...n, line:memoLine(n)}));
 }
-// 통화·메시지 요약 줄: 하루 기록 [이 날 기록]과 같은 읽기 함수(잠금·허용은 서버가 거름). 원장 줄은 묻지 않는다(원장이 보이는 자리는 정해져 있다, docs/rules/ledger.md).
+// 통화·메시지 요약 줄: 일기 [이 날 기록]과 같은 읽기 함수(잠금·허용은 서버가 거름). 원장 줄은 묻지 않는다(원장이 보이는 자리는 정해져 있다, docs/rules/ledger.md).
 async function fullApp(rt) {
   const {featuresNow, myFeaturesOrNull} = await import('./my-features.js'), got = featuresNow(rt) || await myFeaturesOrNull(rt);
   return Array.isArray(got) && got.includes('full_app');

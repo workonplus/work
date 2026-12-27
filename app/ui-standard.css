@@ -350,7 +350,7 @@
 #appView #teamView .so-add-link{ display:none; }
 
 @media(max-width:760px){
-  /* [달력 | 할 일 | 하루 기록 | 돌아보기]의 폰 위치·모양은 아래 "UI-버튼작게 ③"(하단 전환 줄)이 정한다. */
+  /* [달력 | 할 일 | 일기 | 돌아보기]의 폰 위치·모양은 아래 "UI-버튼작게 ③"(하단 전환 줄)이 정한다. */
 
   /* UI-동그란더하기삭제(2026-11-09 명진 ㅇ, 시안 #2205): 폰에는 아래에 떠 있는 동그란 [+]를 새로 만들지 않는다.
      화면의 새 항목 추가는 PC 오른쪽 위 작은 [+ ○○], 폰은 위쪽 줄 안 네모 작은 + 하나다(보이는 32px, 누르는 범위 44px).
@@ -960,8 +960,8 @@
   #appView :is(.orgbiz-tabs,.rd-bar,.menu-sub-tabs-dock):not([hidden])::before{
     content:""; position:absolute; z-index:-1; left:-100vmax; right:-100vmax; top:0; bottom:0;
   }
-  /* LIFE-하루기록(요청 5219번): [생활] 하위 줄은 일곱 칸이라 좁은 폰에서 옆으로 밀린다(이름은 자르지도 두 줄로도 만들지 않음). 줄이 화면 폭을 다 써 옆 판(::before)이 필요 없고,
-     양끝 빈자리는 테두리로 둔다 — 밀리는 칸이 그 아래로 지나가지 않아 하루 기록 [+](줄 오른쪽 끝)와 겹치지 않는다. 다 들어가면 가운데. */
+  /* LIFE-일기(요청 5219번): [생활] 하위 줄은 일곱 칸이라 좁은 폰에서 옆으로 밀린다(이름은 자르지도 두 줄로도 만들지 않음). 줄이 화면 폭을 다 써 옆 판(::before)이 필요 없고,
+     양끝 빈자리는 테두리로 둔다 — 밀리는 칸이 그 아래로 지나가지 않아 일기 [+](줄 오른쪽 끝)와 겹치지 않는다. 다 들어가면 가운데. */
   #appView .menu-sub-tabs-dock[data-menu-sub-tabs="life"]:not([hidden]){ width:100%; max-width:none; overflow-x:auto; overflow-y:hidden; border:0 solid var(--kptu-surface); border-inline-width:var(--kptu-space-3); }
   #appView .menu-sub-tabs-dock[data-menu-sub-tabs="life"]:not([hidden])::before{ content:none; }
   #appView .menu-sub-tabs-dock[data-menu-sub-tabs="life"] > :first-child{ margin-left:auto; }

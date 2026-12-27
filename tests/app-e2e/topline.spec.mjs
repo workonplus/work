@@ -180,7 +180,7 @@ test('PC: [+ 추가] opens the existing windows for 할 일·노트·일정',asy
  const add=page.locator('[data-quick-add]'),menu=page.locator('#toplineAddMenu');
  await add.click();await expect(menu).toBeVisible();
  // QUICK-입력정리(2026-11-28): '잊지 말기' 줄은 없다.
- await expect(menu.locator('button')).toHaveText(['할 일','노트','일정','하루 기록','사업 보고']);
+ await expect(menu.locator('button')).toHaveText(['할 일','노트','일정','일기','사업 보고']);
  await expect(menu.locator('button').first()).toBeFocused();
  await page.keyboard.press('Escape');await expect(menu).toBeHidden();await expect(add).toBeFocused();
  // 노트 (ED③ 노트): the note's new big window (title row, new editor, no [업데이트|노트] switch).

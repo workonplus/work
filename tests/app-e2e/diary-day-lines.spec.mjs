@@ -4,12 +4,12 @@ import { openHome, OPERATOR_MENU_FEATURES } from './helpers/home-entry.mjs';
 import {openDayView} from './helpers/shell-navigation.mjs';
 import { fingerIfPhone } from './helpers/finger.mjs';
 import { fingerScroll } from './helpers/finger-scroll.mjs';
-// DAY-타임라인(요청 #4520): 하루 기록 그날 상세의 [글｜그날 줄] 탭(app/diary-day-lines.js). 지어낸 서버만 쓴다(가상지부·가상 공동방).
+// DAY-타임라인(요청 #4520): 일기 그날 상세의 [글｜그날 줄] 탭(app/diary-day-lines.js). 지어낸 서버만 쓴다(가상지부·가상 공동방).
 // 시계는 2026-10-06 10:00 KST. 읽기 함수 app_day_lines의 답은 서버가 이미 거른 모양(꺼진 종류는 off에 이름만, S2 원장은 more 없음)이다.
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
 const LINES = {
   '2026-10-05': { day: '2026-10-05', off: ['call'], lines: [
-    { at: null, kind: 'diary', sub: null, ref: '2026-10-05', title: '가상 하루 기록 첫 줄', more: null, s2: false },
+    { at: null, kind: 'diary', sub: null, ref: '2026-10-05', title: '가상 일기 첫 줄', more: null, s2: false },
     { at: null, kind: 'ledger', sub: 'decision', ref: 'L1', title: '가상 결정 하나', more: '결정 요지 글', s2: false },
     { at: null, kind: 'ledger', sub: 'commitment', ref: 'L2', title: '가려진 약속 제목', more: null, s2: true },
     { at: '2026-10-05T00:30:00Z', kind: 'note', sub: null, ref: 'n1', title: '가상 노트 제목', more: null, s2: false },
@@ -76,7 +76,7 @@ for (const width of [412, 884, 1280]) {
     await expect(rows).toHaveCount(31);
     await expect(ddl.locator('[data-wait]')).toHaveCount(0);
     // 시각 없는 줄 먼저(하루 → 일정 → 원장), 그다음 시각순. 줄 = 시각 · 종류 글자 · 한 줄.
-    await expect(rows.nth(0)).toHaveText('하루가상 하루 기록 첫 줄');
+    await expect(rows.nth(0)).toHaveText('하루가상 일기 첫 줄');
     await expect(rows.nth(1)).toHaveText('일정종일 가상 일정');
     const decision = ddl.locator('[data-ddl-row="ledger:decision:L1"]'), promise = ddl.locator('[data-ddl-row="ledger:commitment:L2"]');
     await expect(rows.nth(2).locator('.ddl-kind')).toHaveText('약속');
@@ -224,7 +224,7 @@ test('그날 줄: 전체 기능 키(full_app)가 없는 작업공간에는 탭�
   await openDiary(page, 412);
   const detail = page.locator('#diaryRoot [data-diary-detail]');
   await cell(page, '2026-10-05').click();
-  await expect(detail).toContainText('하루 기록 없음');
+  await expect(detail).toContainText('일기 없음');
   await expect(detail.locator('[data-diary-tab]')).toHaveCount(0);
   await expect(detail.locator('[data-diary-lines]')).toHaveCount(0);
   expect(f.reads).toEqual([]);

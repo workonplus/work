@@ -54,9 +54,9 @@ export function dayRecords(day, {events = [], meetings = [], orgs = [], business
 const OPENS = new Set(['event', 'report', 'org', 'note', 'update', 'business', 'call', 'telegram', 'mind', 'habit']);
 export const lineOpens = r => OPENS.has(r?.open?.kind) && !!r.open.ref && (r.open.kind !== 'business' || !!r.open.sub);
 
-// 펼침 칸의 사진(요청 4878 "그날 찍은 사진이 모두 나오게"): 하루 기록 사진(+별표한 원드라이브) base에 그날 원드라이브·폰 사진 items를 더한다.
-// 하루 기록에 넣을 때 가져온 원본(row의 사진 출처, 또는 이름·찍은 때가 같은 것)은 한 번만. 빼는 것은 겹친 것뿐이다.
-// 차례: 별표 → 하루 기록에 넣은 것 → 그 밖(찍은 시각 순) → 화면 캡처. 폰 사진의 ref는 'ph:<번호>'(다른 기기에서 못 보여 대표로 고르지 않는다).
+// 펼침 칸의 사진(요청 4878 "그날 찍은 사진이 모두 나오게"): 일기 사진(+별표한 원드라이브) base에 그날 원드라이브·폰 사진 items를 더한다.
+// 일기에 넣을 때 가져온 원본(row의 사진 출처, 또는 이름·찍은 때가 같은 것)은 한 번만. 빼는 것은 겹친 것뿐이다.
+// 차례: 별표 → 일기에 넣은 것 → 그 밖(찍은 시각 순) → 화면 캡처. 폰 사진의 ref는 'ph:<번호>'(다른 기기에서 못 보여 대표로 고르지 않는다).
 export function dayPhotoList(day, {base = [], row = null, items = [], starred = new Set()} = {}) {
   const mine = row ? diaryPhotoItems(row) : [];
   const keys = list => list.map(t => `${t.source}:${t.key}`);
@@ -76,10 +76,10 @@ export function dayPhotoList(day, {base = [], row = null, items = [], starred = 
     list.set(ref, {day, ref, cap:'', starred:starred.has(`${it.source}:${it.key}`), ...facts});
   }
   const tier = p => (p.starred ? 0 : p.shot ? 3 : p.ref.startsWith('att:') ? 1 : 2), at = p => takenMs(p) ?? -Infinity;
-  return [...list.values()].sort((a, b) => tier(a) - tier(b) || (tier(a) === 1 ? 0 : at(a) - at(b))); // 하루 기록에 넣은 것은 넣은 차례 그대로
+  return [...list.values()].sort((a, b) => tier(a) - tier(b) || (tier(a) === 1 ? 0 : at(a) - at(b))); // 일기에 넣은 것은 넣은 차례 그대로
 }
 
-// 그날 묶음. diary = 그날 하루 기록 행(없으면 null), photos = readReportPhotos 모양(그날 것만 남긴다).
+// 그날 묶음. diary = 그날 일기 행(없으면 null), photos = readReportPhotos 모양(그날 것만 남긴다).
 export function composeReviewDay(day, {diary = null, photos = [], failed = [], ...rest} = {}) {
   const lines = diaryShown(diary);
   return {day, diary:diary && lines.length ? {id:diary.id, lines} : null, photos:list(photos).filter(p => p.day === day), records:dayRecords(day, rest), failed:[...failed]};
@@ -89,7 +89,7 @@ export function composeReviewDay(day, {diary = null, photos = [], failed = [], .
 export const SECTIONS = Object.freeze([['work', '그날 업무 기록'], ['events', '그날 일정'], ['life', '그날 생활'], ['talk', '그날 통화·메시지']]);
 export const sectionOf = r => (r.other ? 'events' : r.group === 'life' || r.group === 'mind' ? 'life' : r.group === 'call' || r.group === 'telegram' ? 'talk' : 'work');
 
-// 펼칠 자리 크기: 하루 기록 줄 수·업무 기록 줄 수·사진 수.
+// 펼칠 자리 크기: 일기 줄 수·업무 기록 줄 수·사진 수.
 export const reviewDaySize = ({diary = null, records = [], photos = 0} = {}) => {
   const n = key => records.filter(r => sectionOf(r) === key).length, more = Object.fromEntries(['events', 'life', 'talk'].map(k => [k, n(k)]).filter(([, v]) => v)); // 따로 갈 줄 수
   return {diaryLines:diaryShown(diary).length, records:n('work'), photos, ...more};

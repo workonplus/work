@@ -62,7 +62,7 @@
 | 무엇 | 이유 |
 | --- | --- |
 | 할 일·일정 | Google이 원본(정보 원본 규칙). Google Calendar·Tasks 커넥터로 한다 |
-| 일기(kind `diary`) | 하루 기록 중 가장 민감, 요청 목록에 없음. 다음 판에서 따로 결정 |
+| 일기(kind `diary`) | 일기 중 가장 민감, 요청 목록에 없음. 다음 판에서 따로 결정 |
 | 가족 기록(가족 표, 가족 노트 `metadata.family_list`·`family_past`), AI 재료에서 뺀 노트(`ai_export_allowed=false`) | 요청 지시. 사용자가 AI에서 뺀 것은 쓰기도 뺀다 |
 | 잠근 노트 폴더(하위 포함)의 노트, 앱 잠금 '일기'일 때 업무일지 | 읽기 3판과 같은 잠금 존중 |
 | 통화·녹음·텔레그램 원문·바깥 수집 | 원문 보존, 운영자 수집물 |
@@ -295,7 +295,7 @@ claude.ai ─도구 호출(위임 열쇠)─▶ mcp-read ─같은 열쇠 그대
 | 1 | 노트 | `app_notes` kind `note` REST | 휴지통(`note`) | `updated_at` | **있음**(만들기·고치기·휴지통·첨부) | 기록 노트(`record_kind` 있는 노트)는 지금처럼 `app_record_note_save` 길만 — 쓰기 도구에서 뺌 확인(⑦ 시험) |
 | 2 | 업데이트 | `app_notes` kind `basket` REST | 휴지통(`note`) | `updated_at` | **있음** | — |
 | 3 | 업무일지 줄 | `app_notes` kind `work` 하루 1행 | 줄 빼기(행이 비면 지움 — 휴지통 없음) | `updated_at` | **더하기만** | ⑦ 줄 고치기(판 확인). 줄 지우기는 휴지통이 없어 **도구 없음** |
-| 4 | 하루 기록(일기) | `app_notes` kind `diary` REST, 사진은 Edge | 영구(사진 Drive 휴지통) | `updated_at` | 없음(D-W3) | ⑦ 일기 글 더하기·고치기(지우기 없음). 앱 잠금 '일기'면 `LOCKED` 그대로 |
+| 4 | 일기 | `app_notes` kind `diary` REST, 사진은 Edge | 영구(사진 Drive 휴지통) | `updated_at` | 없음(D-W3) | ⑦ 일기 글 더하기·고치기(지우기 없음). 앱 잠금 '일기'면 `LOCKED` 그대로 |
 | 5 | 노트 속성·태그 | `app_notes.props`·본문 `#태그` | 칸 값 | `updated_at` | 태그는 본문 고치기로 | ⑦ 속성 값 고치기(폴더 속성 정의 안의 값만) |
 | 6 | 노트 폴더 | `app_note_folders` REST + RPC(색·정렬·속성 정의) | 영구(안의 노트는 위로) | 없음 | 없음 | ⑦ 만들기·이름 바꾸기. 지우기는 휴지통이 없어 **도구 없음**. 잠금은 화면만 |
 | 7 | 보드·보드 폴더 | `app_note_boards`·`app_note_board_folders` | 영구 | 없음 | 없음 | ⑦ 만들기·이름 바꾸기만 |

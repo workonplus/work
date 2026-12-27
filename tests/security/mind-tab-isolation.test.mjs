@@ -1,4 +1,4 @@
-// MIND-TAB: 마음챙김 칸의 표(app_mind_*)는 허용된 파일 밖에서 이름이 나오면 안 된다(설계 docs/design/mind-tab.md 3-2절).
+// MIND-TAB: 멘탈 칸의 표(app_mind_*)는 허용된 파일 밖에서 이름이 나오면 안 된다(설계 docs/design/mind-tab.md 3-2절).
 // 공유(app_collab_*)·함께 쓰기·주간보고·업무일지·사업 보고·결산·원장 자동 기록·서버 AI·전체 찾기·공개 노트·휴지통·AI 연결이
 // 읽는 길에 이 표가 들어가지 않게 하는 고정 장치다. 화면 스위치가 아니라 '읽는 곳이 없음'으로 지킨다.
 // 뒤 PR(화면)은 app/mind-*.js·mjs와 그 시험만 부른다(아래 규칙). 다른 파일이 부르게 되면 여기에 까닭과 함께 한 줄을 더한다.
@@ -19,7 +19,7 @@ const ALLOWED=new Set([
  // 내 기록 백업(2026-12-25 사용자 결정): 본인 로그인으로 이 표를 읽어 본인 드라이브에만 담는다(종류 목록 한 줄, 기본 꺼짐). 시험: tests/security/record-backup.test.mjs MINDBAK.
  BACKUP,'tests/security/record-backup.test.mjs','docs/design/record-backup-coverage.md',
 ]);
-// 화면 쪽: 마음챙김 자료 모듈과 그 시험만(가짜 서버 흉내 포함).
+// 화면 쪽: 멘탈 자료 모듈과 그 시험만(가짜 서버 흉내 포함).
 const ALLOWED_RE=[/^app\/mind-[a-z0-9-]+\.(js|mjs)$/,/^tests\/mind-[a-z0-9-]+\.test\.mjs$/,/^tests\/app-e2e\/mind-[a-z0-9-]+\.spec\.mjs$/,/^tests\/app-e2e\/helpers\/mind-[a-z0-9-]+\.mjs$/];
 const SKIP=new Set(['.git','node_modules','.claude']);
 function walk(dir,out=[]){
@@ -35,7 +35,7 @@ const files=walk(root).map(p=>relative(root,p));
 const text=f=>readFileSync(join(root,f),'utf8');
 test('app_mind_ tables are named only in the allowed files',()=>{
  const hits=files.filter(f=>!ALLOWED.has(f)&&!ALLOWED_RE.some(re=>re.test(f))&&/app_mind_/.test(text(f)));
- assert.deepEqual(hits,[],`마음챙김 표를 부르는 허용되지 않은 파일: ${hits.join(', ')}`);
+ assert.deepEqual(hits,[],`멘탈 표를 부르는 허용되지 않은 파일: ${hits.join(', ')}`);
 });
 test('no Edge function and no other migration (sharing, trash, search, ledger, AI) names the tables',()=>{
  const server=files.filter(f=>f.startsWith('supabase/')&&f!==MIGRATION&&f!==EDIT&&f!==BACKUP);

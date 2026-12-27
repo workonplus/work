@@ -25,7 +25,7 @@ test('업무 기록: 그날 것만, 종류 꼬리표, 시각 없는 줄 먼저 �
   assert.deepEqual(rows.find(r => r.label === '일정').open, {kind:'event', sub:'c', ref:'e1'});
 });
 
-test('그날 묶음: 하루 기록 줄·그날 사진만·못 읽은 갈래, 아무것도 없으면 빈 묶음', () => {
+test('그날 묶음: 일기 줄·그날 사진만·못 읽은 갈래, 아무것도 없으면 빈 묶음', () => {
   const got = composeReviewDay(DAY, {diary:{id:'d1', raw_text:'첫 줄\n\n둘째 줄'}, photos:[{day:DAY, ref:'att:d1:a'}, {day:'2026-12-10', ref:'att:d0:b'}], failed:['events']});
   assert.deepEqual(got.diary, {id:'d1', lines:['첫 줄', '둘째 줄']});
   assert.deepEqual(got.photos.map(p => p.ref), ['att:d1:a']);
@@ -33,12 +33,12 @@ test('그날 묶음: 하루 기록 줄·그날 사진만·못 읽은 갈래, 아
   assert.deepEqual(composeReviewDay(DAY, {diary:{id:'d2', raw_text:' '}}), {day:DAY, diary:null, photos:[], records:[], failed:[]});
 });
 
-test('자리 크기: 하루 기록 줄 수·기록 줄 수·사진 수', () => {
+test('자리 크기: 일기 줄 수·기록 줄 수·사진 수', () => {
   assert.deepEqual(reviewDaySize({diary:{raw_text:'가\n나'}, records:dayRecords(DAY, read), photos:3}), {diaryLines:2, records:7, photos:3});
   assert.deepEqual(reviewDaySize(), {diaryLines:0, records:0, photos:0});
 });
 
-test('펼침 사진: 별표 → 하루 기록에 넣은 것 → 찍은 시각 순, 캡처 맨 뒤. 겹친 것만 한 번, 나머지는 빼지 않는다(요청 4878)', () => {
+test('펼침 사진: 별표 → 일기에 넣은 것 → 찍은 시각 순, 캡처 맨 뒤. 겹친 것만 한 번, 나머지는 빼지 않는다(요청 4878)', () => {
   const row = {id:'d0000000-0000-4000-8000-000000000001', journal_day:DAY, attachments:[{drive_file_id:'f1', file_name:'가.jpg', mime_type:'image/jpeg'}, {drive_file_id:'f2', file_name:'나.jpg', mime_type:'image/jpeg', taken_at:at('08:00')}], metadata:{photo_origins:{f1:'onedrive:FROM'}}};
   const att = id => `att:${row.id}:${id}`, base = [{day:DAY, ref:att('f1'), cap:''}, {day:DAY, ref:att('f2'), cap:''}, {day:DAY, ref:'od:FROM', cap:'', starred:true}, {day:'2026-12-10', ref:'od:OTHER', cap:''}];
   const od = (id, clock, name = `${id}.jpg`) => ({kind:'od', source:'onedrive', key:id, id, name, taken_at:at(clock)});
@@ -50,7 +50,7 @@ test('펼침 사진: 별표 → 하루 기록에 넣은 것 → 찍은 시각 �
   assert.deepEqual(dayPhotoList(DAY, {base, row}).map(p => p.ref), [att('f1'), att('f2')]);
 });
 
-test('하루 기록의 사진 자리글은 빼고, 그것뿐이면 하루 기록 묶음이 없다(자리 줄 수도 같이)', () => {
+test('일기의 사진 자리글은 빼고, 그것뿐이면 일기 묶음이 없다(자리 줄 수도 같이)', () => {
   const only = {id:'x', raw_text:'[사진]\n[사진: 정상]', doc:null}, mixed = {id:'x', raw_text:'산에 올랐다 [사진: 정상]\n[사진]', doc:null};
   assert.equal(composeReviewDay(DAY, {diary:only}).diary, null);
   assert.equal(reviewDaySize({diary:only}).diaryLines, 0);

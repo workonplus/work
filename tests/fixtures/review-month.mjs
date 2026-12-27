@@ -3,7 +3,7 @@
 // 서버 규칙 시험(tests/security/ai-assist-review-report.test.mjs)과 화면 시험(tests/app-e2e/review-report.spec.mjs)이 같은 자료를 쓴다.
 export const TODAY = '2026-12-19', NOW = '2026-12-19T03:00:00Z';
 const org = (day, lane, text) => ({kind:'org', day, name:lane, lane, text});
-// 하루 기록: 서너 줄씩. 앓은 날·합의한 날·고향에서 쉰 날이 있다.
+// 일기: 서너 줄씩. 앓은 날·합의한 날·고향에서 쉰 날이 있다.
 export const DIARY = {
   '2026-12-01':'아침 회의로 한 달을 열었다.\n점심은 따뜻한 국수.\n저녁에 짐 정리를 조금 했다.',
   '2026-12-02':'다 거래처 투표가 가결됐다는 전화를 받았다.\n기분 좋게 걸어서 집에 왔다.',

@@ -1,7 +1,7 @@
-// MIND-TAB: 생활 › 마음챙김 칸의 서버 길(표 app_mind_pauses·controls·moods·texts, migration 20261226130000).
+// MIND-TAB: 생활 › 멘탈 칸의 서버 길(표 app_mind_pauses·controls·moods·texts, migration 20261226130000).
 // 전체 기능('full_app') 작업공간의 주인만 읽고 쓴다 — 서버(RLS)가 거절한다. 화면은 여기 한 곳으로만 표를 부른다(tests/security/mind-tab-isolation.test.mjs).
-// 모든 저장은 서버. 기기 저장 없음. 하루 기록의 '이날 마음'(mind-day.js)이 그날 것만 읽고, 그 밖의 화면·보고·찾기·공유는 이 표를 읽지 않는다.
-// 저장이 끝날 때마다 'kptu:mind-rows'를 알린다 — 하루 기록이 받아 둔 그날 것을 버리고 다시 읽는다.
+// 모든 저장은 서버. 기기 저장 없음. 일기의 '이날 마음'(mind-day.js)이 그날 것만 읽고, 그 밖의 화면·보고·찾기·공유는 이 표를 읽지 않는다.
+// 저장이 끝날 때마다 'kptu:mind-rows'를 알린다 — 일기가 받아 둔 그날 것을 버리고 다시 읽는다.
 const T = name => `/rest/v1/app_mind_${name}`, enc = encodeURIComponent;
 // 표가 아직 없음(DB 적용 전) 또는 허용이 없어 거절됨 → 칸을 그리지 않는다.
 export const mindMissing = error => /\b(404|PGRST205|42P01)\b/.test(`${error?.status || ''} ${error?.code || ''} ${error?.message || ''}`);
@@ -31,7 +31,7 @@ export async function readMind(rt = window.KPTURuntime) {
     return {pauses, controls, moods, texts};
   } catch (error) { if (mindMissing(error)) return null; throw error; }
 }
-// 그날 하루 것만(하루 기록 '이날 마음'·'그날 줄'). 줄에 보일 칸만 읽는다 — 받은 말·답·고친 답·받아들인 뜻은 여기서 읽지 않는다.
+// 그날 하루 것만(일기 '이날 마음'·'그날 줄'). 줄에 보일 칸만 읽는다 — 받은 말·답·고친 답·받아들인 뜻은 여기서 읽지 않는다.
 // 표가 아직 없거나 거절되면 null. day = 'YYYY-MM-DD'(서울 날짜).
 export async function readMindDay(day, rt = window.KPTURuntime) {
   const ws = wsId(rt);

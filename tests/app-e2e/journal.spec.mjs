@@ -46,7 +46,7 @@ function store(){
   {id:'d1',workspace_id:'w',kind:'diary',title:null,journal_day:'2026-09-21',raw_text:'일기 JOURNAL_SECRET',occurred_at:at,created_at:at,updated_at:at,archived_at:null,ai_export_allowed:true,attachments:[],metadata:{}},
  ];
 }
-// DAY-합치기(요청 #4273): '오늘 한 일'은 그날 하루 기록(kind=diary) 글의 줄이다. DB 규칙: 글 20,000자, 글 또는 사진이 있어야 함.
+// DAY-합치기(요청 #4273): '오늘 한 일'은 그날 일기(kind=diary) 글의 줄이다. DB 규칙: 글 20,000자, 글 또는 사진이 있어야 함.
 function validDay(row){
  if(typeof row.raw_text!=='string'||!row.journal_day)return false;
  return [...row.raw_text].length<=20000&&(row.raw_text.length>=1||(row.attachments||[]).length>=1);
@@ -247,9 +247,9 @@ async function openJournal(page,width){
  await expect(page.locator('#journalRoot [data-journal-title]')).toHaveText('10월 6일 화요일');
 }
 const date=(page,day)=>page.locator(`#journalRoot [data-journal-date="${day}"]`);
-// HOMEFOLD2(명진 "홈화면에서 보여주지 말고 그냥 오늘 일기로 가는 링크만"): 홈에는 줄 목록이 없다 — 그날 줄 수는 [하루 기록 ›] 링크 글자로만 본다.
+// HOMEFOLD2(명진 "홈화면에서 보여주지 말고 그냥 오늘 일기로 가는 링크만"): 홈에는 줄 목록이 없다 — 그날 줄 수는 [일기 ›] 링크 글자로만 본다.
 const diaryLink=page=>page.locator('#journalRoot [data-journal-diary-open]');
-const dayLink=(page,n,today=true)=>expect(diaryLink(page)).toHaveText(`${today?'오늘':'그날'} 하루 기록${n?` ${n}줄`:''} ›`);
+const dayLink=(page,n,today=true)=>expect(diaryLink(page)).toHaveText(`${today?'오늘':'그날'} 일기${n?` ${n}줄`:''} ›`);
 const noList=page=>expect(page.locator('#journalRoot [data-journal-lines]')).toHaveCount(0);
 const work=(f,day)=>f.rows.find(r=>r.kind==='diary'&&r.journal_day===day);
 const group=(page,key)=>page.locator(`#journalRoot [data-journal-group="${key}"]`);
@@ -327,7 +327,7 @@ for(const width of [390,1280]){
   await expect(eventTexts(page)).toHaveText(['종일 여러 날 일정','10:00 오전 일정']);
   await expect(group(page,'events')).toHaveCount(0);
   await expect(page.locator('#journalRoot')).not.toContainText('현장 간담회 메모');
-  // DAY-합치기: 다른 주의 하루 기록 글은 이 주 화면에 나오지 않는다.
+  // DAY-합치기: 다른 주의 일기 글은 이 주 화면에 나오지 않는다.
   await expect(page.locator('#journalRoot')).not.toContainText('JOURNAL_SECRET');
   // 다른 날을 누르면 그날 한 줄 목록·재료. 예전 하루 한 줄 기록은 그날 첫 줄로 입력칸 아래에 보이고, 입력칸은 비어 있다.
   await dayLink(page,0);await noList(page);
@@ -352,7 +352,7 @@ for(const width of [390,1280]){
   const remindRead=q=>q.limit==='1'&&(q['metadata->>work_list']==='eq.true'||q['metadata->>family_list']==='eq.true');
   expect(f.reads.filter(q=>!q.table&&q.kind==='eq.note'&&!remindRead(q))).toHaveLength(0);
   for(const key of ['metadata->>work_list','metadata->>family_list'])expect(f.reads.filter(q=>q.kind==='eq.note'&&q[key]==='eq.true').length).toBeGreaterThan(0);
-  // HOME-하루채우기 ①: '오늘 사진' 한 줄은 그날 일기 사진을 읽는다(kind=diary, 그날 하루만). DAY-합치기: 오늘 한 일 줄은 그 주 하루 기록(kind=diary, 한 주).
+  // HOME-하루채우기 ①: '오늘 사진' 한 줄은 그날 일기 사진을 읽는다(kind=diary, 그날 하루만). DAY-합치기: 오늘 한 일 줄은 그 주 일기(kind=diary, 한 주).
   expect(f.reads.filter(q=>!q.table&&q.kind==='eq.diary').every(q=>/^eq\.\d{4}-\d{2}-\d{2}$/.test(q.journal_day||'')||/^gte\.\d{4}-\d{2}-\d{2}&lte\.\d{4}-\d{2}-\d{2}$/.test(q.journal_day||''))).toBe(true);
   expect(f.reads.filter(q=>!q.table&&!['eq.note','eq.diary'].includes(q.kind)).every(q=>/^eq\.basket$/.test(q.kind||''))).toBe(true);
   expect(f.reads.some(q=>q.kind==='eq.work')).toBe(false);
@@ -6717,11 +6717,11 @@ for(const [width,height] of [[412,900],[1280,900]])test(`WEEKLY-줄눌러고치�
  expect(f.errors.filter(e=>!/400|429|500|503/.test(e))).toEqual([]);
 });
 
-// DAY-합치기(요청 #4273): 홈 '오늘 한 일' = 그날 하루 기록. 하루 기록 글의 줄이 홈에 보이고, 홈에서 더한 줄은 그 글 뒤에 붙고(다른 줄·빈 줄 그대로),
-// 하루 기록에서 고친 글은 홈에 그대로 보이고, 홈 [사진]은 그날 하루 기록에 사진을 넣는다(하루 기록 화면과 같은 basket-files 길, note_id = 그 하루 기록).
+// DAY-합치기(요청 #4273): 홈 '오늘 한 일' = 그날 일기. 일기 글의 줄이 홈에 보이고, 홈에서 더한 줄은 그 글 뒤에 붙고(다른 줄·빈 줄 그대로),
+// 일기에서 고친 글은 홈에 그대로 보이고, 홈 [사진]은 그날 일기에 사진을 넣는다(일기 화면과 같은 basket-files 길, note_id = 그 일기).
 // 모두 합성 자료. 폰 412·폴드 884·PC 1280.
 for(const width of [412,884,1280]){
- test(`DAY-합치기: 하루 기록 글이 오늘 한 일 줄, 홈에서 더한 줄은 하루 기록 끝에, 하루 기록 수정이 홈에, [사진]은 하루 기록에 ${width}`,async({page})=>{
+ test(`DAY-합치기: 일기 글이 오늘 한 일 줄, 홈에서 더한 줄은 일기 끝에, 일기 수정이 홈에, [사진]은 일기에 ${width}`,async({page})=>{
   const f=await fixture(page,{width});
   f.rows.push({id:'dd6',workspace_id:'w',kind:'diary',title:null,journal_day:'2026-10-06',raw_text:'가짜 일기 첫 문단\n\n가짜 둘째 문단',occurred_at:at,created_at:at,updated_at:'2026-10-06T00:50:00Z',archived_at:null,ai_export_allowed:true,attachments:[],metadata:{}});
   const uploads=[];
@@ -6736,25 +6736,25 @@ for(const width of [412,884,1280]){
    return r.fulfill({json:{ok:true,note_id:row.id,attachments:row.attachments}});
   });
   await openJournal(page,width);
-  // 하루 기록 글의 줄(빈 줄 빼고)은 링크의 줄 수로만 보인다(홈에는 줄 목록·글이 없다).
+  // 일기 글의 줄(빈 줄 빼고)은 링크의 줄 수로만 보인다(홈에는 줄 목록·글이 없다).
   await dayLink(page,2);await expect(page.locator('#journalRoot')).not.toContainText('가짜 일기 첫 문단');
   const input=page.locator('#journalRoot [data-journal-input]');
   await input.fill('홈에서 쓴 가짜 줄');await input.press('Enter');
   await expect(page.locator('#journalRoot [data-journal-line-status]')).toHaveText('한 줄을 저장했어요.');
-  // 원본은 하루 기록 하나: 업무일지 행을 새로 만들지 않고 그 하루 기록 글 끝에 붙는다(빈 줄 그대로).
+  // 원본은 일기 하나: 업무일지 행을 새로 만들지 않고 그 일기 글 끝에 붙는다(빈 줄 그대로).
   expect(f.writes.at(-1)).toMatchObject({method:'PATCH',query:{id:'eq.dd6',kind:'eq.diary'}});
   expect(work(f,'2026-10-06').raw_text).toBe('가짜 일기 첫 문단\n\n가짜 둘째 문단\n홈에서 쓴 가짜 줄');
   expect(f.rows.some(r=>r.kind==='work')).toBe(false);
-  // 하루 기록 화면에서 글을 고친 것(같은 행)은 홈을 다시 열면 그대로 보인다.
+  // 일기 화면에서 글을 고친 것(같은 행)은 홈을 다시 열면 그대로 보인다.
   const row=work(f,'2026-10-06');row.raw_text='가짜 일기 첫 문단 고침\n\n가짜 둘째 문단\n홈에서 쓴 가짜 줄';row.updated_at='2026-10-06T02:30:00Z';
   await date(page,'2026-10-07').click();await page.reload();await openJournal(page,width);
   await dayLink(page,3);
-  // 홈 [사진]: 그날 하루 기록에 사진을 넣는다.
+  // 홈 [사진]: 그날 일기에 사진을 넣는다.
   const photo=page.locator('#journalRoot [data-journal-add-photo]');
   await expect(photo).toBeVisible();await expect(photo).toHaveAttribute('aria-label','사진');await expect(photo.locator('svg')).toHaveCount(1);
   const chooser=page.waitForEvent('filechooser');await photo.click();
   await (await chooser).setFiles({name:'a.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64')});
-  await expect(page.locator('#journalRoot [data-journal-line-status]')).toHaveText('하루 기록에 사진 1장 넣었어요.');
+  await expect(page.locator('#journalRoot [data-journal-line-status]')).toHaveText('일기에 사진 1장 넣었어요.');
   expect(uploads).toEqual(['dd6']);
   expect(work(f,'2026-10-06').attachments).toHaveLength(1);
   // 줄 수는 그대로(사진은 줄이 아니다).
@@ -6764,7 +6764,7 @@ for(const width of [412,884,1280]){
  });
 }
 
-test('DAY-합치기: 하루 기록이 없는 날 홈 [사진]은 사진 자리 글로 하루 기록을 만들고 사진을 넣은 뒤 자리 글을 비운다',async({page})=>{
+test('DAY-합치기: 일기가 없는 날 홈 [사진]은 사진 자리 글로 일기를 만들고 사진을 넣은 뒤 자리 글을 비운다',async({page})=>{
  const f=await fixture(page,{width:412});
  const uploads=[];
  await page.route(u=>u.origin===SB&&u.pathname==='/functions/v1/basket-files',async r=>{
@@ -6777,7 +6777,7 @@ test('DAY-합치기: 하루 기록이 없는 날 홈 [사진]은 사진 자리 �
  await dayLink(page,0);
  const chooser=page.waitForEvent('filechooser');await page.locator('#journalRoot [data-journal-add-photo]').click();
  await (await chooser).setFiles({name:'a.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64')});
- await expect(page.locator('#journalRoot [data-journal-line-status]')).toHaveText('하루 기록에 사진 1장 넣었어요.');
+ await expect(page.locator('#journalRoot [data-journal-line-status]')).toHaveText('일기에 사진 1장 넣었어요.');
  const made=work(f,'2026-10-06');
  expect(f.writes[0]).toMatchObject({method:'POST',body:{kind:'diary',journal_day:'2026-10-06',raw_text:' ',ai_export_allowed:true}});
  expect(uploads).toEqual([made.id]);
@@ -6786,11 +6786,11 @@ test('DAY-합치기: 하루 기록이 없는 날 홈 [사진]은 사진 자리 �
 });
 
 // HOMEFOLD2(명진 "이거 홈화면에서 보여주지 말고 그냥 오늘 일기로 가는 링크만 가능하게" · "사진은 이모티콘으로 / 저장 맨 우측" · "입력칸은 안잠궈"): 홈 오늘 한 일.
-// ① 홈에는 하루 기록 줄 목록(글·'[사진]' 줄 포함)을 그리지 않는다 — 머리 오른쪽 링크 하나('오늘 하루 기록 ›', 줄이 있으면 'N줄'), 누르면 그날 하루 기록 화면, 뒤로가기는 홈.
-// ② 입력칸 오른쪽 단추 차례 = [📷(아이콘, 테두리 없음)] → [저장](맨 오른쪽). ③ 하루 기록이 잠겨 있어도 입력·사진·저장은 켜져 있고, 링크만 있다(글은 읽지 않음).
+// ① 홈에는 일기 줄 목록(글·'[사진]' 줄 포함)을 그리지 않는다 — 머리 오른쪽 링크 하나('오늘 일기 ›', 줄이 있으면 'N줄'), 누르면 그날 일기 화면, 뒤로가기는 홈.
+// ② 입력칸 오른쪽 단추 차례 = [📷(아이콘, 테두리 없음)] → [저장](맨 오른쪽). ③ 일기가 잠겨 있어도 입력·사진·저장은 켜져 있고, 링크만 있다(글은 읽지 않음).
 const LONG='가짜 긴 문단입니다 '.repeat(40).trim();
 for(const width of [412,884,1280]){
- test(`HOMEFOLD2: 홈에 줄 목록 없음·링크 하나(줄 수), 누르면 그날 하루 기록 화면·뒤로가기는 홈, 단추 차례 📷→저장 ${width}`,async({page})=>{
+ test(`HOMEFOLD2: 홈에 줄 목록 없음·링크 하나(줄 수), 누르면 그날 일기 화면·뒤로가기는 홈, 단추 차례 📷→저장 ${width}`,async({page})=>{
   const f=await fixture(page,{width});
   f.rows.push({id:'dd6',workspace_id:'w',kind:'diary',title:null,journal_day:'2026-10-06',raw_text:`${LONG}\n[사진]\n짧은 줄`,occurred_at:at,created_at:at,updated_at:'2026-10-06T00:50:00Z',archived_at:null,ai_export_allowed:true,attachments:[],metadata:{}});
   await openJournal(page,width);
@@ -6821,11 +6821,11 @@ for(const width of [412,884,1280]){
   expect(lb.x).toBeGreaterThan(hb.x+hb.width);expect(Math.abs((lb.y+lb.height/2)-(hb.y+hb.height/2))).toBeLessThan(8);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   expect(f.errors.filter(e=>!/400|404|429|500|503/.test(e))).toEqual([]);
-  // 누르면 그 날 하루 기록 화면, 뒤로가기는 홈.
+  // 누르면 그 날 일기 화면, 뒤로가기는 홈.
   await diaryLink(page).click();
   await expect.poll(()=>page.evaluate(()=>window.KPTURouter?.current)).toBe('diary');
   await expect(page.locator('#homeView')).toBeHidden();
-  // 공용 원문 열기 이동(openFrom)이라 하루 기록 화면이 여는 그날 상세(diary-day 겹)가 같은 기록 칸을 이어받아, 뒤로가기 한 번이면 홈이다.
+  // 공용 원문 열기 이동(openFrom)이라 일기 화면이 여는 그날 상세(diary-day 겹)가 같은 기록 칸을 이어받아, 뒤로가기 한 번이면 홈이다.
   await page.goBack();
   await expect.poll(()=>page.evaluate(()=>window.KPTURouter?.current)).toBe('home');
   await expect(page.locator('#homeView')).toBeVisible();
@@ -6833,7 +6833,7 @@ for(const width of [412,884,1280]){
 }
 
 for(const width of [412,1280]){
- test(`HOMEFOLD2: 하루 기록이 잠겨 있어도 입력·사진·저장은 되고 홈에는 링크만(글은 읽지 않음) ${width}`,async({page})=>{
+ test(`HOMEFOLD2: 일기가 잠겨 있어도 입력·사진·저장은 되고 홈에는 링크만(글은 읽지 않음) ${width}`,async({page})=>{
   const routes=async()=>{
    await page.route(u=>u.origin===SB&&u.pathname.startsWith('/rest/v1/rpc/app_lock_'),r=>{
     const name=new URL(r.request().url()).pathname.split('/').pop();
@@ -6856,9 +6856,9 @@ for(const width of [412,1280]){
   // 입력칸을 누르면 커서가 들어간다.
   await input.click();
   expect(await input.evaluate(el=>document.activeElement===el)).toBe(true);
-  // 더하기: 같은 저장 길(하루 기록 글 끝에 한 줄) — 잠금은 풀지 않고, 알림만 '더했어요', 링크는 잠긴 글자 그대로.
+  // 더하기: 같은 저장 길(일기 글 끝에 한 줄) — 잠금은 풀지 않고, 알림만 '더했어요', 링크는 잠긴 글자 그대로.
   await input.fill('잠겨 있어도 더한 가짜 줄');await input.press('Enter');
-  await expect(page.locator('#journalRoot [data-journal-line-status]')).toHaveText('하루 기록에 더했어요.');
+  await expect(page.locator('#journalRoot [data-journal-line-status]')).toHaveText('일기에 더했어요.');
   expect(work(f,'2026-10-06').raw_text).toBe('가짜 잠긴 첫 문단\n잠겨 있어도 더한 가짜 줄');
   expect(f.rows.filter(r=>r.kind==='diary'&&r.journal_day==='2026-10-06')).toHaveLength(1);
   await dayLink(page,0);

@@ -106,12 +106,12 @@ export const TOOLS = Object.freeze([
   },
   {
     name: 'day_list', dbName: 'web2_day_list', rpc: 'app_mcp_day_list',
-    description: '하루 기록 목록: 날짜별 일기 앞 200자·글자 수, 업무일지 줄 수, 사진 수. 기본 최근 14일.' + AREA_NOTE,
+    description: '일기 목록: 날짜별 일기 앞 200자·글자 수, 업무일지 줄 수, 사진 수. 기본 최근 14일.' + AREA_NOTE,
     inputSchema: { type: 'object', additionalProperties: false, properties: { ...period, query: str(100, '검색어'), limit } },
   },
   {
     name: 'day_get', dbName: 'web2_day_get', rpc: 'app_mcp_day_get',
-    description: '하루 기록 한 날: 일기 본문(쪽 나눔), 업무일지 줄, 사진 수·파일 이름. 그날 끝낸 할 일은 Google Tasks에서 본다.' + AREA_NOTE,
+    description: '일기 한 날: 일기 본문(쪽 나눔), 업무일지 줄, 사진 수·파일 이름. 그날 끝낸 할 일은 Google Tasks에서 본다.' + AREA_NOTE,
     inputSchema: { type: 'object', additionalProperties: false, required: ['day'], properties: { day: day('날짜'), page } },
   },
   {
@@ -302,7 +302,7 @@ export const WRITE_TOOLS = Object.freeze([
   },
   {
     name: 'update_create', dbName: 'web2_update_create', annotations: WRITE, multiline: ['body'],
-    description: W('새 업데이트(하루 기록 메모)를 더한다.'),
+    description: W('새 업데이트(일기 메모)를 더한다.'),
     inputSchema: { type: 'object', additionalProperties: false, required: ['body'], properties: { body: str(20000, '글'), day: day('날짜(없으면 지금)') } },
   },
   {

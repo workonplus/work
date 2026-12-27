@@ -1,5 +1,5 @@
 // S67-59: 홈 '오늘 사진' 칸 잠김은 '사진' 잠금만 따른다(2026-11-21 명진 "사진은 잠그지 않았는데 홈 화면에 사진이 잠겨있었음").
-// ① 하루 기록만 잠금 → 오늘 사진은 모두 보인다(하루 기록에 넣은 사진 포함, 2026-11-21 08:32 명진). 그때 하루 기록 글은 읽지 않는다(S67-69).
+// ① 일기만 잠금 → 오늘 사진은 모두 보인다(일기에 넣은 사진 포함, 2026-11-21 08:32 명진). 그때 일기 글은 읽지 않는다(S67-69).
 // ② 사진 잠금 → '잠김' 한 줄(사진을 읽지 않음, 그 자리 창 제목 '사진 잠김'). ③ 잠금 설정을 아직 모름 → 자리만(사진도 '잠김'도 없음).
 // 가짜 서버만 쓴다(값은 모두 합성). 시계는 2026-10-06 10:00 KST(home-entry.mjs).
 import { test, expect } from '@playwright/test';
@@ -29,7 +29,7 @@ async function boot(page, { features = null } = {}) {
       if (body.action === 'photos') { seen.odPhotos++; return r.fulfill({ json: { month: body.month, days: body.month === '2026-10' ? { '2026-10-06': DAY } : {}, truncated: false } }); }
       return r.fulfill({ json: {} });
     });
-    // 그날 하루 기록(합성): 글과 사진 1장. 고른 칸(select)만 돌려준다 — 사진 칸만 읽어도 사진이 그려지는지 본다.
+    // 그날 일기(합성): 글과 사진 1장. 고른 칸(select)만 돌려준다 — 사진 칸만 읽어도 사진이 그려지는지 본다.
     const diaryRow = { id: 'dd6', journal_day: '2026-10-06', raw_text: '합성 글', doc: null, title: null, metadata: { photo_comments: { U1: '합성 코멘트' } }, updated_at: '2026-10-06T00:00:00Z',
       attachments: [{ drive_file_id: 'U1', file_name: 'U1.jpg', mime_type: 'image/jpeg', size_bytes: 10 }] };
     await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_notes', r => {
@@ -50,20 +50,20 @@ async function boot(page, { features = null } = {}) {
 }
 const box = page => page.locator('#journalRoot [data-journal-photos]');
 
-test('하루 기록만 잠금 → 오늘 사진은 보이고(잠김 아님) 하루 기록에 넣은 사진도 읽는다', async ({ page }) => {
+test('일기만 잠금 → 오늘 사진은 보이고(잠김 아님) 일기에 넣은 사진도 읽는다', async ({ page }) => {
   const seen = await boot(page, { features: ['diary'] });
   await expect(box(page).locator('[data-journal-photo]').first()).toBeVisible();
-  await expect(box(page).locator('[data-journal-photos-count]')).toHaveText('4'); // 원드라이브 3 + 하루 기록에 넣은 사진 1
+  await expect(box(page).locator('[data-journal-photos-count]')).toHaveText('4'); // 원드라이브 3 + 일기에 넣은 사진 1
   await expect(box(page).locator('[data-journal-photos-locked]')).toHaveCount(0);
   await expect.poll(() => seen.diaryReads).toBeGreaterThan(0);
-  // DAY-합치기(요청 4273)·HOMEFOLD2: 홈에는 하루 기록 줄 목록이 없다 — 잠겨 있어도 '오늘 하루 기록 ›' 링크 하나만(누르면 하루 기록 화면의 잠금 풀기), 글은 읽지 않음(아래).
+  // DAY-합치기(요청 4273)·HOMEFOLD2: 홈에는 일기 줄 목록이 없다 — 잠겨 있어도 '오늘 일기 ›' 링크 하나만(누르면 일기 화면의 잠금 풀기), 글은 읽지 않음(아래).
   // HOMEFOLD(명진 "입력칸은 안잠궈"): 잠금은 보기만 막는다 — 입력·[📷]·[저장]은 켜져 있다.
-  await expect(page.locator('#journalRoot [data-journal-diary-open]')).toHaveText('오늘 하루 기록 ›');
+  await expect(page.locator('#journalRoot [data-journal-diary-open]')).toHaveText('오늘 일기 ›');
   await expect(page.locator('#journalRoot [data-journal-lines]')).toHaveCount(0);
   await expect(page.locator('#journalRoot [data-journal-input]')).toBeEnabled();
   await expect(page.locator('#journalRoot [data-journal-add-photo]')).toBeEnabled();
   await expect(page.locator('#journalRoot [data-journal-save]')).toBeEnabled();
-  // S67-69: 그때도 하루 기록 글은 읽지 않는다 — 사진 정보 칸만 고른다(글·제목·doc·metadata 통째 없음, select 없는 읽기 없음).
+  // S67-69: 그때도 일기 글은 읽지 않는다 — 사진 정보 칸만 고른다(글·제목·doc·metadata 통째 없음, select 없는 읽기 없음).
   for (const select of seen.diarySelects) {
     expect(select).toBe('id,journal_day,attachments,body_photos:metadata->body_photos');
     for (const c of select.split(',')) expect(['raw_text', 'doc', 'title', 'metadata', '*']).not.toContain(c.split(':').pop());

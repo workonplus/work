@@ -1,7 +1,7 @@
 // CAMPOS(요청 4407, 2026-12-14 사용자 결정 "가" + "ㅇ" + "ㅇ"): 공용 입력 줄 부품 하나.
 // 모양(시안 docs/design/mockups/camera-position/index.html (가)): 입력칸 + 칸 안 오른쪽 아래 도구 아이콘(카메라 등, 테두리 없음) +
 // 칸 아래 줄 [왼쪽: 글자 수·안내 / 오른쪽: 글자 단추([저장]·[추가], 글이 비면 흐림)]. 화면마다 따로 그리지 않는다 —
-// 홈 '오늘 한 일'(journal.js)·할 일 빠른 입력(home-quick.js)이 이 한 곳을 쓰고, 하루 기록 쓰기 위 사진 단추(diary.js)는
+// 홈 '오늘 한 일'(journal.js)·할 일 빠른 입력(home-quick.js)이 이 한 곳을 쓰고, 일기 쓰기 위 사진 단추(diary.js)는
 // 같은 카메라 단추(cameraButtonHtml)를 쓴다. 모양은 ui-standard.css 'CAMPOS' 한 곳. 동작(저장·사진 고르기·Ctrl+Enter)은 부르는 화면이 그대로 둔다.
 import {iconSvg} from './tree-icons.js';
 

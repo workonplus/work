@@ -1,5 +1,5 @@
 <!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>하루 기록 사진 본문 삽입 시안 (가짜 이미지)</title>
+<title>일기 사진 본문 삽입 시안 (가짜 이미지)</title>
 <style>
 :root{--ink:#2a2a23;--muted:#6e6c60;--line:#dcd9cc;--bg:#f6f4ec;--card:#fffefa;--accent:#5b7a6a;--soft:#e9efe9;--r:6px}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,"Malgun Gothic",sans-serif}
@@ -41,21 +41,21 @@ const text='<p>오전에는 회의를 마치고, 점심 뒤에 현장을 둘러�
 const text2='<p>돌아오는 길에 본 풍경이 좋아서 남겨 둔다.</p>';
 let h='';
 if(v==='a'){ // 썸네일 메뉴
- h=head('하루 기록 수정')+`<div class="thumbs">${th(0,{pop:`<div class="pop" style="top:70px;left:8px"><div class="hot">본문에 넣기</div><div>빼기</div></div>`})}${th(1)}${th(2)}</div>
+ h=head('일기 수정')+`<div class="thumbs">${th(0,{pop:`<div class="pop" style="top:70px;left:8px"><div class="hot">본문에 넣기</div><div>빼기</div></div>`})}${th(1)}${th(2)}</div>
  ${tb}<div class="body">${text}<p>점심은 간단히 먹었다.<span class="caret"></span></p>${text2}<p class="note">← 커서 자리에 사진이 들어가요</p></div>`;
 }else if(v==='b'){ // 끌어 놓기
- h=head('하루 기록 수정')+`<div class="thumbs">${th(0,{nocm:1})}${th(1)}${th(2)}</div><div style="position:relative">
+ h=head('일기 수정')+`<div class="thumbs">${th(0,{nocm:1})}${th(1)}${th(2)}</div><div style="position:relative">
  <div class="ghost" style="background:${C[0]};left:150px;top:-30px"></div><div class="tag" style="left:230px;top:-20px">놓으면 본문에 들어가요</div>${tb}<div class="body">${text}<div class="drop"></div><p>점심은 간단히 먹었다.</p>${text2}<p class="note">폰은 썸네일을 꾹 누른 채 끌어요(손잡이 ⠿ 없이 사진 자체)</p></div></div>`;
 }else if(v==='c'){ // 넣기 메뉴
- h=head('하루 기록 수정')+`<div class="thumbs">${th(0)}${th(1)}${th(2)}</div><div style="position:relative">${tb}
+ h=head('일기 수정')+`<div class="thumbs">${th(0)}${th(1)}${th(2)}</div><div style="position:relative">${tb}
  <div class="pop" style="top:34px;left:min(200px,max(8px,calc(100% - 420px)))"><div>표</div><div>링크</div><div class="hot">사진 ▸</div><div>파일</div></div>
  <div class="pop" style="top:60px;left:min(330px,calc(100% - 200px));min-width:190px"><div>새 사진 올리기</div><div class="note" style="padding:2px 10px">위에 올린 사진에서 고르기</div><div class="pick">${C.map(c=>`<div style="background:${c}"></div>`).join('')}</div></div>
  <div class="body">${text}<p>점심은 간단히 먹었다.<span class="caret"></span></p>${text2}</div></div>`;
 }else if(v==='after'){ // 넣은 뒤
- h=head('하루 기록 수정')+`<div class="thumbs">${th(1)}${th(2)}</div><p class="note" style="margin:-4px 0 8px">위 줄은 이 날의 사진(달력 칸·사진 격자에 나오는 것)만 — 본문에 넣은 사진은 글 안에만 나와요.</p>
+ h=head('일기 수정')+`<div class="thumbs">${th(1)}${th(2)}</div><p class="note" style="margin:-4px 0 8px">위 줄은 이 날의 사진(달력 칸·사진 격자에 나오는 것)만 — 본문에 넣은 사진은 글 안에만 나와요.</p>
  ${tb}<div class="body">${text}<p>점심은 간단히 먹었다.</p><span class="ph sel" style="background:${C[0]}"><i>⠿</i><em></em></span>${text2}</div>`;
 }else if(v==='read'){
- h=`<div class="head"><h3>12월 5일 하루 기록</h3><span>수정</span></div><div class="thumbs" style="grid-template-columns:repeat(auto-fill,minmax(80px,1fr))">${th(1,{nocm:1})}${th(2,{nocm:1})}</div><div class="cm" style="margin-bottom:6px">사진 1 코멘트: 현장 입구</div><div class="read">${text}<p>점심은 간단히 먹었다.</p><span class="ph" style="background:${C[0]}"></span>${text2}</div><p class="note">읽기 화면: 본문 사진은 글 안 그 자리에서 보이고, 위 격자엔 그날 사진만.</p>`;
+ h=`<div class="head"><h3>12월 5일 일기</h3><span>수정</span></div><div class="thumbs" style="grid-template-columns:repeat(auto-fill,minmax(80px,1fr))">${th(1,{nocm:1})}${th(2,{nocm:1})}</div><div class="cm" style="margin-bottom:6px">사진 1 코멘트: 현장 입구</div><div class="read">${text}<p>점심은 간단히 먹었다.</p><span class="ph" style="background:${C[0]}"></span>${text2}</div><p class="note">읽기 화면: 본문 사진은 글 안 그 자리에서 보이고, 위 격자엔 그날 사진만.</p>`;
 }
 document.getElementById('app').innerHTML=`<div class="panel">${h}<div class="acts"><span class="btn">취소</span><span class="btn primary">저장</span></div></div>`;
 </script></body></html>

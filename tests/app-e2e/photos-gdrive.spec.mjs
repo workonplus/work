@@ -177,7 +177,7 @@ test.describe('PC 1440', () => {
     await page.locator('#photosRoot [data-photos-id="gd:G1"]').click({ button: 'right' });
     const menu = page.locator('#photosPhotoMenu');
     await expect(menu).toBeVisible();
-    await expect(menu.locator('button')).toHaveText(['선택', '공유', '다운로드', '하루 기록으로', '이름 바꾸기…', '폴더로 옮기기…', '정보 수정', '삭제']); // OPS-생활주간운영자만(요청 4882번): 생활 키 없는 계정은 [식물에 넣기] 없음
+    await expect(menu.locator('button')).toHaveText(['선택', '공유', '다운로드', '일기로', '이름 바꾸기…', '폴더로 옮기기…', '정보 수정', '삭제']); // OPS-생활주간운영자만(요청 4882번): 생활 키 없는 계정은 [식물에 넣기] 없음
     await menu.getByRole('button', { name: '삭제' }).click();
     const ask = page.locator('.kptu-ask');
     await expect(ask).toBeVisible();
@@ -541,7 +541,7 @@ test.describe('우클릭 [다운로드] 구글 드라이브', () => {
   test.use({ viewport: { width: 1280, height: 900 } });
   test('PC: [공유] 바로 아래 [다운로드] → 원본 파일 하나', async ({ page }) => {
     const got = await gdDownloadFixture(page);
-    await expect(page.locator('#photosPhotoMenu button')).toHaveText(['선택', '공유', '다운로드', '하루 기록으로', '이름 바꾸기…', '폴더로 옮기기…', '정보 수정', '삭제']);
+    await expect(page.locator('#photosPhotoMenu button')).toHaveText(['선택', '공유', '다운로드', '일기로', '이름 바꾸기…', '폴더로 옮기기…', '정보 수정', '삭제']);
     const [file] = await Promise.all([page.waitForEvent('download'), page.locator('#photosPhotoMenu').getByRole('button', { name: '다운로드' }).click()]);
     expect(file.suggestedFilename()).toBe('IMG_1.jpg');
     expect(got.media).toEqual(['G1']);

@@ -125,7 +125,7 @@
 | 화면 | 편집기 자리 | 막는 곳 |
 | --- | --- | --- |
 | 노트(본문·메모·수동 연결·첨부 줄) | 화면 | ② `basket.js`·`basket-notes.js`·`basket-upload.js` |
-| 하루 기록(글·고른 사진·저장 중·뒤에서 올리기) | 화면 | ② `diary.js` — **UPD2에서 쓰던 글·사진(`dirty`)·저장 중을 더함**(전에는 뒤에서 올리기만) |
+| 일기(글·고른 사진·저장 중·뒤에서 올리기) | 화면 | ② `diary.js` — **UPD2에서 쓰던 글·사진(`dirty`)·저장 중을 더함**(전에는 뒤에서 올리기만) |
 | 담당조직 기록 | 화면 | ② `workplace-detail.js`(quiet면 묻지 않고 막기만) |
 | 사업영역 | 창 | ② `project-system-v3.js`(quiet면 묻지 않고 막기만) + ③ |
 | 회의·보고 창 | 창 | ② `team.js`·`meeting-from-files.js`·`report-event-photos.js` + ③ |

@@ -1,7 +1,7 @@
 // 돌아보기 보고서(요청 4182)의 읽기·만들기·저장 한 곳. 화면은 review-report.js, 계산은 review-report-model.mjs.
 // - 저장은 돌아보기 노트 행(app_notes kind note, 소유자 RLS)의 metadata.review.report와 본문. 새 표·새 칸·기기 저장 없음.
 // - 글은 서버 ai-assist(review_report)가 기록을 직접 읽어 만든다. 화면은 서버가 못 읽는 구글 일정만 보낸다(반복·남의 구독 일정은 보내지 않음).
-// - 사진은 하루 기록에 넣은 사진(글 안에 넣은 것과 첨부 모두)을 먼저, 그날 사진이 없으면 별표한 사진. 식사 사진·경기는 지금 있는 자료(꾸준히·아스날)에서 읽는다.
+// - 사진은 일기에 넣은 사진(글 안에 넣은 것과 첨부 모두)을 먼저, 그날 사진이 없으면 별표한 사진. 식사 사진·경기는 지금 있는 자료(꾸준히·아스날)에서 읽는다.
 // - 한 번 만든 것은 저장된 것을 그대로 연다. 새로 쓰는 것은 remake뿐이고, 새 글이 실패하면 전에 쓴 글을 지킨다.
 import {readWeekEvents} from './journal-data.js';
 import {readDiaryMonth, diaryPhotoUrl} from './diary-data.js';
@@ -66,11 +66,11 @@ export async function readReportPhotos(period, rt, today) {
     const read = list.length > 0 || ['done', 'empty'].includes(p.file.ocr?.state); // 이미 알아본 말이나 읽은 글자가 있는 사진(요청 4844번: 큰 자리에는 읽은 사진을 앞세운다)
     out.push({day:p.day, ref:`att:${p.row}:${p.id}`, starred:starred.has(`upload:${p.id}`), cap, shot:isShot({file:p.file}), words:[...String(p.file.ocr?.text || '')].length, kind, ...(read ? {} : {unsure:true}), ...(kind === 'food' ? {food:foodLabel(list, p.note, cap, ...near)} : {})});
   }
-  // 그날 별표한 사진은 모자랄 때만 쓴다(extra — 하루 기록에 넣은 쓸 만한 사진이 없는 날). 폰 사진첩 사진은 폰 앱에서만 보여 쓰지 않는다.
+  // 그날 별표한 사진은 모자랄 때만 쓴다(extra — 일기에 넣은 쓸 만한 사진이 없는 날). 폰 사진첩 사진은 폰 앱에서만 보여 쓰지 않는다.
   for (const s of stars) if (s.source === 'onedrive' && inside(s.taken_day)) out.push({day:s.taken_day, ref:`od:${s.item_key}`, starred:true, cap:'', shot:false, words:0, extra:true, kind:subjectOf(wordsOf([{source:'onedrive', key:s.item_key}]))});
   return out;
 }
-// 달력 칸에 쓸 그날 사진: 하루 기록 달력과 같은 고르기(diaryCover) — 원드라이브 그 달 목록은 받아 둔 것을 쓴다. 화면 갈무리는 뺀다. 잠긴 것은 읽지 않는다.
+// 달력 칸에 쓸 그날 사진: 일기 달력과 같은 고르기(diaryCover) — 원드라이브 그 달 목록은 받아 둔 것을 쓴다. 화면 갈무리는 뺀다. 잠긴 것은 읽지 않는다.
 export async function readDayPhotosFor(period, rt = window.KPTURuntime, today = seoulDateKey(new Date())) {
   const picks = {}, autos = {}, inside = d => d >= period.from && d <= period.to && d <= today;
   if (hidden('photos')) return {picks, autos};
@@ -236,4 +236,4 @@ export async function writeKept(note, on, rt = window.KPTURuntime, {at = new Dat
     catch (error) { if (error?.code !== 'note_changed' || attempt) throw error; }
   }
 }
-// 빠진 것 물음의 답: 그날 하루 기록 끝에 한 줄로 더한다(다른 기록 줄 더하기와 같은 길). 보고서에 답한 것으로 남기는 것은 고치기(a:<물음>)로.
+// 빠진 것 물음의 답: 그날 일기 끝에 한 줄로 더한다(다른 기록 줄 더하기와 같은 길). 보고서에 답한 것으로 남기는 것은 고치기(a:<물음>)로.

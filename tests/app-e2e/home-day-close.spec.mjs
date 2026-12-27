@@ -13,7 +13,7 @@ const FULL=[...OPERATOR_MENU_FEATURES,'full_app'];
 const TASKS=[{id:'t-late',title:'가상지부 회비 정리',due:'2026-10-03',status:'needsAction',taskListId:'default'},{id:'t-a',title:'홍보물 시안 검토',due:'2026-10-06',status:'needsAction',taskListId:'default'},
  {id:'t-b',title:'가상회사 답장',due:'2026-10-06',status:'needsAction',taskListId:'default'},{id:'t-c',title:'회의실 예약',due:'2026-10-06',status:'needsAction',taskListId:'default'},
  {id:'t-done',title:'견적서 보내기',due:'2026-10-06',status:'completed',completed:'2026-10-06T02:00:00.000Z',taskListId:'default'}];
-// 서버 흉내: 허용 물음, 할 일(읽기·끝냄·기한 바꾸기 — failIds는 서버가 거절), 오늘 하루 기록(읽기·새로 쓰기·고치기).
+// 서버 흉내: 허용 물음, 할 일(읽기·끝냄·기한 바꾸기 — failIds는 서버가 거절), 오늘 일기(읽기·새로 쓰기·고치기).
 function server(page,{on=true,failIds=[],diaryText=''}={}){
  const state={tasks:TASKS.map(t=>({...t})),updates:[],diary:diaryText?[{id:'d1',journal_day:'2026-10-06',raw_text:diaryText,doc:null,attachments:[],updated_at:'2026-10-06T08:00:00Z',created_at:'2026-10-06T08:00:00Z'}]:[],diaryWrites:[]};
  state.install=async()=>{
@@ -117,7 +117,7 @@ for(const width of [412,884,1280])test(`정리: 내일로 · 되돌리기 · 안
  await expect(page.locator('#homeView [data-journal-schedule] .journal-event').first()).toBeVisible(); // 일정도 그대로
  expect(await noOverflow(page)).toBe(true);
  await page.screenshot({path:info.outputPath(`day-plan-shut-${width}.png`)});
- // 저장: 한 줄은 오늘 하루 기록 줄로, 닫음·넘긴 일·첫 일은 화면 기억에 열쇠만.
+ // 저장: 한 줄은 오늘 일기 줄로, 닫음·넘긴 일·첫 일은 화면 기억에 열쇠만.
  expect(s.diaryWrites).toEqual(['내일의 나에게: 시안은 2안으로 정리하기']);
  await expect.poll(()=>home.prefs.value?.day_plan?.close?.at).toBeTruthy();
  const saved=home.prefs.value.day_plan.close;

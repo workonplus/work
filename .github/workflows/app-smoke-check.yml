@@ -1566,7 +1566,7 @@ jobs:
       - name: In-app recording removed (V93-RM1, 2026-12-09 user decision; recording happens outside the app)
         run: node --test tests/recording-removed.test.mjs
 
-      - name: Voice day record (REC-말로남기기 요청 4213 — 넣을 곳 셋·첫머리 낱말·하루 기록 줄·폰 앱 받아쓰기 다리 글, 앱은 녹음하지 않음)
+      - name: Voice day record (REC-말로남기기 요청 4213 — 넣을 곳 셋·첫머리 낱말·일기 줄·폰 앱 받아쓰기 다리 글, 앱은 녹음하지 않음)
         run: node --test tests/voice-model.test.mjs
 
       - name: Voice into day record (DAYFIX3 — 홈 '오늘 한 일'과 같은 한 길로 한 줄 더하기·그 줄만 되돌리기)
@@ -1904,7 +1904,7 @@ jobs:
 
       - name: UPDATE-운영자전용기록업데이트소식 업데이트 소식 계산(묶기·확인할 것 빼기·시작 날짜)
         run: node --test tests/update-news-model.test.mjs
-      - name: Check day record screen words (DIARY-이름하루기록)
+      - name: Check day record screen words (DIARY-이름일기)
         run: node --test tests/ui-words-day-record.test.mjs
       - name: Check report line menu word (WORD-수정)
         run: node --test tests/ui-words-report-edit.test.mjs

@@ -10,7 +10,7 @@
 //   요청 issue 4344: 줄은 ✕ 하나(마지막 줄 ✕ = 묶음 휴지통+되돌리기 — 사진이 남은 묶음은 사진과 함께 남음). 요청 4323: 줄마다 [저장].
 //   참고 표에 없는 이름+양은 서버 AI(ai-assist meal_photo 글 입력)가 추정 — 요청 4323 결정 '붙여넣기 없을 때만 추측해서 채워': 붙여 넣은 값·사람이
 //   넣은 값(참고 표 코드 없이 숫자가 있는 칸, repeat-meal-paste.mjs userValues)은 이름을 바꿔도 추정으로 덮지 않는다.
-//   MEALPHOTO(요청 4344): 사진은 기록 줄 photo 칸에(repeat-meal-photos.js — 폰 사진은 번호만 가리키고, 그 밖은 하루 기록 사진 길).
+//   MEALPHOTO(요청 4344): 사진은 기록 줄 photo 칸에(repeat-meal-photos.js — 폰 사진은 번호만 가리키고, 그 밖은 일기 사진 길).
 //   기록 줄 아래 작은 사진 칸 → 누르면 공용 크게 보기. 하루 목표(식사 습관 설정 fields.goal)가 있으면 '오늘' 줄이 목표 대비(글 + 작은 막대, 넘김 경고색).
 // - 음주: HABITCHIP으로 잔 수 칸을 걷어 냄 — 홈 칩·시트 달력 칸 모두 조금 → 적당히 → 많이 → 안 마심(home-repeat.js cycleDrink). 옛 잔·병·캔 기록 줄은 그대로 남는다.
 // - 저장은 챙길 것마다 한 줄로 차례대로(연타해도 누른 수만큼, 순서 그대로). 지우기는 휴지통만.
@@ -31,8 +31,8 @@ const FIND_MS = 250;
 const Q_MAX = 20; // 음식 찾기 글 길이(표 글은 자르기 전에 통째로 읽는다 — MEALPASTE2)
 const MEAL_BLANK_NAME = '새 음식';
 
-// PHOTOSPEED(요청 4379 ③): 고른 사진마다 작은 사본 하나(하루 기록 길과 같은 1280px JPEG, diary-data.js shrinkPhoto)를 한 번만 만들어
-// 하루 기록 길로 올린다. MEALPASTE(요청 4483): 사진은 기록용으로 남기기만 한다 — AI로 음식을 찾거나 계산하지 않는다.
+// PHOTOSPEED(요청 4379 ③): 고른 사진마다 작은 사본 하나(일기 길과 같은 1280px JPEG, diary-data.js shrinkPhoto)를 한 번만 만들어
+// 일기 길로 올린다. MEALPASTE(요청 4483): 사진은 기록용으로 남기기만 한다 — AI로 음식을 찾거나 계산하지 않는다.
 const copyOf = file => import('./diary-data.js').then(m => m.shrinkPhoto(file)).catch(() => null);
 const isPhoneApp = () => /KPTUAndroid/i.test(globalThis.navigator?.userAgent || '');
 
@@ -405,7 +405,7 @@ export function createMealDrink(ctx) {
     setTimeout(() => document.activeElement?.matches?.('[data-meal-k="name"]') && document.activeElement.select(), 0);
   });
   // MEALPASTE(요청 4483): 사진 1~4장 → 그 끼니에 기록용으로 남기기만(AI로 음식 찾기·계산 없음). 고르자마자 음식 줄 없는 기록 줄 하나와
-  // 고른 사진 미리보기 칸을 그리고(PHOTOSPEED ①), 사진 남기기는 뒤에서 장마다(폰 사진 번호 맞추기·하루 기록 길 2~3장 함께, 4379 ③⑤).
+  // 고른 사진 미리보기 칸을 그리고(PHOTOSPEED ①), 사진 남기기는 뒤에서 장마다(폰 사진 번호 맞추기·일기 길 2~3장 함께, 4379 ③⑤).
   // 남기는 중인 칸은 흐리게, 못 남긴 칸은 [다시]. 음식은 [+ 항목]·음식 찾기·표 붙여 넣기로 같은 줄에 채운다.
   // srcs: [{url(미리보기), file?(고른 파일), ref?(폰 앱 선택기로 고른 폰 사진 = 바로 가리키기), copy: Promise<작은 사본 File|null>}]
   function runPhotos(t, day, srcs, match) {
@@ -464,7 +464,7 @@ export function createMealDrink(ctx) {
     void savePhoto(t, entryId);
     if (failed) notify(`사진 ${failed}장을 남기지 못했어요. 사진 칸의 [다시]를 눌러 주세요.`, {error: true});
   }
-  // 못 남긴 칸 [다시]: 같은 작은 사본으로 그 한 장만 다시 하루 기록 길로.
+  // 못 남긴 칸 [다시]: 같은 작은 사본으로 그 한 장만 다시 일기 길로.
   async function retryPic(t, day, entryId, j) {
     const p = byId(entryId)?.pics?.[j]; if (!p || p.state !== 'fail' || !p.file) return;
     setPic(entryId, j, {state: 'wait'}); paintPics(entryId);

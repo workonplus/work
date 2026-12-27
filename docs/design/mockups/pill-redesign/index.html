@@ -306,7 +306,7 @@ const R={
   <div class="cg" style="margin-bottom:6px">${F('종류','전체',false)}${F('날짜','이번 달',true)}${F('크기','전체',false)}</div>
   <div class="list">${['가상 계획서.hwp','가상 표.xlsx','가상 발표.pdf','가상 사진 묶음.zip'].map(t=>`<div class="row"><span class="grow">${t}</span><span class="meta faint">12/1</span></div>`).join('')}</div>
   <div class="sec">옮길 곳 고르기 창</div>${CG(['가상 폴더 1','가상 폴더 2','가상 폴더 3','최근'],1,{name:'옮길 곳'})}`,
- cal:()=>`<div class="toprow"><div class="seg"><button aria-pressed="true">달력</button><button aria-pressed="false">할 일</button><button aria-pressed="false">하루 기록</button></div></div>
+ cal:()=>`<div class="toprow"><div class="seg"><button aria-pressed="true">달력</button><button aria-pressed="false">할 일</button><button aria-pressed="false">일기</button></div></div>
   <div class="sec">할 일 빠른 기한</div>${CG(['오늘','내일','이번 주','날짜…'],0,{name:'기한'})}<div style="height:6px"></div><div class="cg">${F('','가상 프로젝트',false)}${F('기한','12/16',true)}</div>
   <div class="sec">보일 캘린더</div>${CG(['● 업무','● 개인','● 가족','● 가상 공유'],[0,1],{multi:true,name:'캘린더'})}
   <div class="sec">사업 보고 기간 빠른 고르기</div>${CG(['이번 주','지난주','이번 달','지난달','직접'],0,{name:'기간'})}
@@ -330,7 +330,7 @@ const R={
   <div class="list" style="margin-top:8px">${['가상 기사 제목 하나','가상 기사 제목 둘','가상 기사 제목 셋'].map((t,i)=>`<div class="row"><span class="grow">${t}</span>${T(['저장','읽음',''][i]||'새 글',i?'':'k-journal')}</div>`).join('')}</div>
   <div class="sec">읽을 거리 소식 표시 종류</div>${CG(['전체','밑줄','메모','책갈피'],0,{name:'표시 종류'})}
   <div class="sec">찾기 결과 상태</div><div class="toprow">${T('휴지통')}${T('보관')}</div>`,
- settings:()=>`<div class="list">${SW('업데이트 소식 받기',true)}${SW('하루 기록 자동 저장',true,'가상 설명 한 줄')}${SW('노트 공유',false)}${SW('뉴스 자동 모으기',true)}${SW('잠금',false)}</div>
+ settings:()=>`<div class="list">${SW('업데이트 소식 받기',true)}${SW('일기 자동 저장',true,'가상 설명 한 줄')}${SW('노트 공유',false)}${SW('뉴스 자동 모으기',true)}${SW('잠금',false)}</div>
   <div class="note"><b>스위치</b>는 '그 밖의 역할 ▾ → 스위치'에서 바꿔 봅니다.</div>`
 };
 function paint(){

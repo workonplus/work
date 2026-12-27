@@ -52,5 +52,5 @@ test('보기만 하는 화면은 모두 look:true로 읽는다', () => {
     for (const [call] of src.matchAll(/\breadEntries\(\{[^}]*\}/g)) { if (/look:\s*true/.test(call)) looks++; else bad.push(`${f}: ${call}`); }
   }
   assert.deepEqual(bad, []);
-  assert.ok(looks >= 2, '하루 기록·그날 생활');
+  assert.ok(looks >= 2, '일기·그날 생활');
 });
