@@ -1,7 +1,7 @@
 begin;
 -- 20261028090000_profile_view_prefs_photo_cols의 짝 되돌리기. 화면 기억 검사를 photo_cols·photo_cols_wide 없이 열 칸만 받는 #1338(menu_home) 모양으로 되돌리고 이번 기록 1행만 지운다.
 -- 어떤 프로필이라도 photo_cols 또는 photo_cols_wide가 저장돼 있으면 멈춘다. 값을 지우거나 바꿔서 통과시키지 않는다.
--- 그런 경우 먼저 값을 어떻게 할지 명진이 정한 뒤 다시 계획한다(화면은 칸을 못 쓰면 사진 칸 수 기억만 건너뛰므로 급하지 않다).
+-- 그런 경우 먼저 값을 어떻게 할지 사용자가 정한 뒤 다시 계획한다(화면은 칸을 못 쓰면 사진 칸 수 기억만 건너뛰므로 급하지 않다).
 -- 표 권한·정책·함수·다른 칸에는 손대지 않는다.
 set local lock_timeout = '5s';
 set local statement_timeout = '60s';

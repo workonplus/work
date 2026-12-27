@@ -157,7 +157,7 @@ export const OUTSIDE_CATALOG: readonly OutsideSource[] = Object.freeze([
     key: "kptu", name: "공공운수노조", group: "labor", lang: "ko", mode: "html",
     // 판 2(S61-44): 한글 문서 붙여넣기 글의 '&middot'·'13 일' 깨짐을 고친 글자 규칙(S61-37 #2538) — 옛 글을 다시 뽑기(refill)로 한 번 고친다.
     extract: { version: 2 },
-    robotsException: "명진 결정 11/01 16:49",
+    robotsException: "사용자 결정 11/01 16:49",
     lists: ["https://www.kptu.net/board/list.aspx?mid=F686C1F3"], hosts: ["www.kptu.net", "kptu.net"],
     bodyClass: /^publishList_write$/,
     item: /^https:\/\/(www\.)?kptu\.net\/board\/detail\.aspx\?(?=[^#]*\bmid=F686C1F3\b)(?=[^#]*\bidx=\d+\b)/i,
@@ -233,7 +233,7 @@ export const OUTSIDE_CATALOG: readonly OutsideSource[] = Object.freeze([
     // 다른 단체의 robots 규칙은 그대로 지킨다.
     key: "laborparty", name: "노동당", group: "party", lang: "ko", mode: "html",
     extract: { version: 1, drop: /^(kboard-document-action|kboard-control|kboard-comments-area)$/ },
-    robotsException: "명진 결정 11/01 21:08",
+    robotsException: "사용자 결정 11/01 21:08",
     lists: ["https://laborparty.kr/?page_id=13642"], hosts: ["laborparty.kr", "www.laborparty.kr"],
     item: /^https:\/\/(www\.)?laborparty\.kr\/\?(?=[^#]*\bmod=document\b)(?=[^#]*\bpage_id=13642\b)(?=[^#]*\buid=\d+\b)/,
     canon: keepQuery(["mod", "page_id", "uid"]),

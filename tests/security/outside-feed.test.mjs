@@ -71,7 +71,7 @@ test('catalog = decided sources only (Q1·Q2·Q3·Q4·Q5): 정의당은 홈페�
     for(const l of s.lists){assert.ok(allowedUrl(s,l),`${s.key} list inside its own hosts`);}
     assert.deepEqual(s.httpHosts??[],s.key==='socialist'?['socialist.kr','www.socialist.kr']:[],'http only for socialist.kr (Q4)');
     assert.equal('allowHttp' in s,false,'옛 칸(단체 전체 http 허용)은 없앰');
-    assert.equal(s.hosts.includes('t.me'),['socialist','justice'].includes(s.key),'t.me는 사회주의자(명진 결정 11/01 21:13)·정의당(S48-23) 채널만');
+    assert.equal(s.hosts.includes('t.me'),['socialist','justice'].includes(s.key),'t.me는 사회주의자(사용자 결정 11/01 21:13)·정의당(S48-23) 채널만');
     assert.equal(s.mode==='telegram',['socialist','justice'].includes(s.key));
     if(s.mode==='html')assert.ok(s.item instanceof RegExp);
   }
@@ -102,7 +102,7 @@ test('title prefixes decide the kind; notices/press-call posts are dropped', () 
   assert.equal(prefixOf('제목만'),'');
   assert.equal(sourceByKey('kctu').kindOf('[취재요청] x',''),null);
   assert.equal(sourceByKey('leftall').kindOf('[공지] 토론회',''),null);
-  // 노동자연대(명진 결정 11/01 22:30): 기사도 받는다 — 성명 머리말은 statement, 나머지는 article(종류 칸 비움), 공지류 머리말은 뺀다.
+  // 노동자연대(사용자 결정 11/01 22:30): 기사도 받는다 — 성명 머리말은 statement, 나머지는 article(종류 칸 비움), 공지류 머리말은 뺀다.
   assert.equal(sourceByKey('ws').kindOf('그냥 기사',''),'article');
   assert.equal(sourceByKey('ws').kindOf('[긴 글] 가상 긴 글',''),'article');
   assert.equal(sourceByKey('ws').kindOf('[노동자연대 성명] x',''),'statement');
@@ -717,7 +717,7 @@ test('로봇 확인 쪽이 오면 풀지 않고 bot_check로 남긴다(사회주
   assert.deepEqual(h.calls.site,['https://t.me/robots.txt','https://t.me/s/ksocialist'],'the gate is not solved or retried with other requests');
 });
 
-// 사회주의자(명진 결정 11/01 21:13): 사이트는 로봇 확인 화면이라 읽지 않고, 공개 텔레그램 채널 웹 미리보기를 읽는다.
+// 사회주의자(사용자 결정 11/01 21:13): 사이트는 로봇 확인 화면이라 읽지 않고, 공개 텔레그램 채널 웹 미리보기를 읽는다.
 test('사회주의자: 텔레그램 공개 채널 글 — 새 글부터, 본문 안 사이트 글 주소를 원문으로(없으면 채널 글 주소), 사진뿐·다른 채널·공지 글은 뺀다', () => {
   const s=sourceByKey('socialist');
   assert.equal(s.mode,'telegram');assert.deepEqual(s.lists,['https://t.me/s/ksocialist']);assert.equal(H.robotsExempt(s),false,'robots 예외 아님');
@@ -792,7 +792,7 @@ test('정의당: 채널 목록 한 번만 읽고 justice21.org는 한 번도 요
   assert.equal((await (await r.cron('run',{source:'justice'})).json()).status,'robots');assert.deepEqual(r.calls.site,['https://t.me/robots.txt']);
 });
 
-test('노동자연대: 성명 머리말([노동자연대 성명]·[성명]·[노동자연대 학생그룹 성명]·괄호 없는 \'노동자연대 성명:\')은 성명, 나머지 기사는 article(명진 결정 11/01 22:30)', () => {
+test('노동자연대: 성명 머리말([노동자연대 성명]·[성명]·[노동자연대 학생그룹 성명]·괄호 없는 \'노동자연대 성명:\')은 성명, 나머지 기사는 article(사용자 결정 11/01 22:30)', () => {
   const k=sourceByKey('ws').kindOf;
   for(const t of['[노동자연대 성명] 가상','[성명] 가상','[노동자연대 학생그룹 성명] 가상','노동자연대 성명: 가상','노동자연대 학생그룹 성명 — 가상'])assert.equal(k(t,''),'statement',t);
   for(const t of['〈노동자 연대〉가 뽑은: 가상 10대 뉴스','가상 기사에서 성명을 다룸','노동자연대 성명서 낭독 현장 기사','[긴 글] 가상 긴 글'])assert.equal(k(t,''),'article',t);
@@ -812,14 +812,14 @@ test('노동자연대: 기사가 하루 수십 건이어도 한 번에 MAX_NEW_P
   assert.equal(postView({kind:'statement'}).kind,'성명');assert.equal(postView({kind:'article'}).kind,'');
 });
 
-// 공공운수노조 robots 예외(명진 결정 11/01 16:49): 소속 노조의 공개 성명 게시판 한 곳만. 일반 robots 검사는 약하게 하지 않는다.
+// 공공운수노조 robots 예외(사용자 결정 11/01 16:49): 소속 노조의 공개 성명 게시판 한 곳만. 일반 robots 검사는 약하게 하지 않는다.
 const KPTU_ROBOTS='User-agent: *\nDisallow: /\n\nUser-agent: Yeti\nDisallow: /adm\nDisallow: /member\n';
-test('robots 예외: 예외 목록은 kptu·laborparty 두 곳뿐, 카탈로그 robotsException도 두 곳뿐(명진 결정 주석)', () => {
+test('robots 예외: 예외 목록은 kptu·laborparty 두 곳뿐, 카탈로그 robotsException도 두 곳뿐(사용자 결정 주석)', () => {
   assert.deepEqual([...H.ROBOTS_EXEMPT_KEYS],['kptu','laborparty']);
   assert.ok(Object.isFrozen(H.ROBOTS_EXEMPT_KEYS));
   assert.deepEqual(OUTSIDE_CATALOG.filter(s=>s.robotsException).map(s=>s.key),['kptu','laborparty']);
-  assert.match(sourceByKey('kptu').robotsException,/명진 결정 11\/01 16:49/);
-  assert.match(sourceByKey('laborparty').robotsException,/명진 결정 11\/01 21:08/);
+  assert.match(sourceByKey('kptu').robotsException,/사용자 결정 11\/01 16:49/);
+  assert.match(sourceByKey('laborparty').robotsException,/사용자 결정 11\/01 21:08/);
   assert.ok(H.robotsExempt(sourceByKey('kptu')));assert.ok(H.robotsExempt(sourceByKey('laborparty')));
   for(const s of OUTSIDE_CATALOG.filter(s=>!['kptu','laborparty'].includes(s.key))){
     assert.equal(H.robotsExempt(s),false,s.key);
@@ -857,7 +857,7 @@ test('공공운수노조: 바로 읽기는 하지 않는다(하루 3번 예약 �
   assert.deepEqual(r,{ok:true,source:'kptu',status:'scheduled_only',inserted:0});assert.equal(h.calls.site.length,0);
 });
 
-// 노동당 robots 예외(명진 결정 11/01 21:08): 공공운수노조 예외와 같은 조건.
+// 노동당 robots 예외(사용자 결정 11/01 21:08): 공공운수노조 예외와 같은 조건.
 test('노동당: robots.txt를 거절(403)해도 목록 한 쪽 + 새 글만 읽는다 — robots.txt는 묻지 않고, 요청 머리 그대로, 바로 읽기 없음', async () => {
   const sites={'https://laborparty.kr/?page_id=13642':FX('laborparty.html'),
     'https://laborparty.kr/?mod=document&page_id=13642&uid=5001':FX('article-ko.html'),
@@ -1400,7 +1400,7 @@ test('E1b translate: 노트·밑줄에 남은 옛 id도 지도 함수로 공용 
 
 test('E1b 소스: outside-feed는 작업공간별 옛 표·옛 id 지도·텔레그램 소식·방·가족·통화 표를 읽거나 쓰지 않고, 사람별 표시·읽음·자세히·반응 새 표에도 쓰지 않는다', () => {
   const src=readFileSync(new URL('../../supabase/functions/outside-feed/handler.ts',import.meta.url),'utf8').replace(/\/\/.*$/gm,'');
-  assert.doesNotMatch(src,/app_feed_items|app_feed_rooms|app_feed_days|app_family|app_tg_|app_call/,'명진 텔레그램·통화 표 없음');
+  assert.doesNotMatch(src,/app_feed_items|app_feed_rooms|app_feed_days|app_family|app_tg_|app_call/,'사용자 텔레그램·통화 표 없음');
   assert.doesNotMatch(src,/app_outside_(article_marks|reads|now_details|now_signals)/,'사람별 새 표 직접 쓰기 없음');
   assert.doesNotMatch(src,/app_outside_posts|app_outside_sentences|app_feed_bodies|app_outside_id_map|app_news_items|app_news_id_map/,'작업공간별 옛 표·옛 id 지도 없음(요청 #3646)');
   assert.match(src,/app_outside_articles/);assert.match(src,/app_outside_article_bodies/);assert.match(src,/app_outside_article_sentences/);

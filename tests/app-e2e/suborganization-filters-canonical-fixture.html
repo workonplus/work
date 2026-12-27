@@ -11,8 +11,8 @@ const fixtureParams=new URLSearchParams(location.search);
 const fixtureRole=fixtureParams.get('role')||'owner';
 const fixtureUser=fixtureRole==='viewer'?'user-viewer':'user-me';
 const orgs=[
- {id:'org-rail',workspace_id:'ws-1',name:'전국철도노동조합',aliases:['철도노조'],description:'철도 담당조직',organization_type:'철도·도시철도',default_assignee_name:'김명진',representative_name:'김철도',contact:'010-0000-0000',member_count:12000,recent_month_summary:'9월 정책교섭과 인력대응 진행 중',year_summary:'산별전환과 안전인력 사업 추진',created_by:'user-me',updated_at:'2026-09-23T00:00:00Z',active:true},
- {id:'org-consumer',workspace_id:'ws-1',name:'한국소비자원지부',aliases:['소비자원'],description:'소비자 정책',organization_type:'중앙공공기관',default_assignee_name:'한소영',created_by:'user-me',active:true}
+ {id:'org-rail',workspace_id:'ws-1',name:'전국철도노동조합',aliases:['철도노조'],description:'철도 담당조직',organization_type:'철도·도시철도',default_assignee_name:'김가온',representative_name:'김철도',contact:'010-0000-0000',member_count:12000,recent_month_summary:'9월 정책교섭과 인력대응 진행 중',year_summary:'산별전환과 안전인력 사업 추진',created_by:'user-me',updated_at:'2026-09-23T00:00:00Z',active:true},
+ {id:'org-consumer',workspace_id:'ws-1',name:'한국소비자원지부',aliases:['소비자원'],description:'소비자 정책',organization_type:'중앙공공기관',default_assignee_name:'한가람',created_by:'user-me',active:true}
 ];
 // TASK-조직순서: ?orgs=order gives the 13 decided organizations in a scrambled (name) order, two others and the old space
 // name 궤도협의회, all assigned to me, plus one organization that is not mine.
@@ -53,14 +53,14 @@ window.__releaseOrgSave=()=>releaseOrgSave();window.__releaseAssigneeSave=()=>re
 // 묶음 함수(app_collab_*)는 가짜 서버(합성 값, 부른 것만 __collabCalls에 남김). ?collab=one = 내가 관리자인 부서 묶음 하나.
 if(fixtureParams.has('collab'))window.KPTURouter={current:'team',on(){return()=>{}},go(){}};
 window.__collabCalls=[];
-window.__collabGroups=fixtureParams.get('collab')==='one'?[{id:'g-1',kind:'dept',union_name:'가상노조',dept_name:'가상사업',my_role:'admin',members:[{id:'m-1',name:'가상 사용자',me:true,role:'admin'},{id:'m-2',name:'한소영',role:'member'}],requests:[],invites_live:0}]:[];
+window.__collabGroups=fixtureParams.get('collab')==='one'?[{id:'g-1',kind:'dept',union_name:'가상노조',dept_name:'가상사업',my_role:'admin',members:[{id:'m-1',name:'가상 사용자',me:true,role:'admin'},{id:'m-2',name:'한가람',role:'member'}],requests:[],invites_live:0}]:[];
 async function fixtureCollab(name,body){
  window.__collabCalls.push({name,body:structuredClone(body||{})});
  if(name==='app_collab_my_groups')return structuredClone(window.__collabGroups);
  if(name==='app_collab_group_create'){const g={id:'g-'+(window.__collabGroups.length+1),kind:body.p_kind,union_name:body.p_union_name,dept_name:body.p_dept_name,my_role:'admin',members:[{id:'m-me',name:'가상 사용자',me:true,role:'admin'}],requests:[]};window.__collabGroups.push(g);return g.id}
  if(name==='app_collab_invite_create')return {token:'b'.repeat(64)};
- if(name==='app_collab_invite_peek')return {kind:'dept',union_name:'가상노조',dept_name:'초대부서',admin_name:'한소영',member_count:2,already_member:false};
- if(name==='app_collab_invite_accept'){const g={id:'g-in',kind:'dept',union_name:'가상노조',dept_name:'초대부서',my_role:'member',members:[{id:'m-x',name:'한소영',role:'admin'},{id:'m-me2',name:'가상 사용자',me:true,role:'member'}],requests:[]};window.__collabGroups.push(g);return g.id}
+ if(name==='app_collab_invite_peek')return {kind:'dept',union_name:'가상노조',dept_name:'초대부서',admin_name:'한가람',member_count:2,already_member:false};
+ if(name==='app_collab_invite_accept'){const g={id:'g-in',kind:'dept',union_name:'가상노조',dept_name:'초대부서',my_role:'member',members:[{id:'m-x',name:'한가람',role:'admin'},{id:'m-me2',name:'가상 사용자',me:true,role:'member'}],requests:[]};window.__collabGroups.push(g);return g.id}
  if(name==='app_collab_leave'){window.__collabGroups=window.__collabGroups.filter(g=>g.id!==body.p_group);return null}
  return null;
 }
@@ -82,7 +82,7 @@ window.KPTURuntime={context:{read:()=>({user:{id:fixtureUser},workspace:{id:'ws-
  if(fixtureParams.has('numbers')&&path.startsWith('/functions/v1/workspace-drive?action=drive-mirror')){(window.__driveCalls||=[]).push(structuredClone(opt.body));return {ok:true,pending:0}}
  if(path.startsWith(`/rest/v1/app_profiles?user_id=eq.${fixtureUser}&select=display_name`))return [{display_name:fixtureRole==='viewer'?'열람자':'가상 사용자'}];
  if(path==='/functions/v1/team-ai'){window.__teamAiCalls++;throw new Error('retired team-ai call')}
- if(path==='/auth/v1/user')return {id:fixtureUser,user_metadata:{display_name:fixtureRole==='viewer'?'열람자':'김명진'}};
+ if(path==='/auth/v1/user')return {id:fixtureUser,user_metadata:{display_name:fixtureRole==='viewer'?'열람자':'김가온'}};
  // S67-53 ORG-여러개삭제(가짜 서버): 담당조직 DELETE는 휴지통으로(목록에서 빠짐), app_trash_list·app_trash_restore(organization), 조직 보고 개수 읽기(select=id).
  // window.__trashMissing: 휴지통 함수 없음(404). window.__failOrgDelete: 이 id들은 삭제 요청이 실패한다.
  if(path.startsWith('/rest/v1/app_suborganizations?id=eq.')&&opt.method==='DELETE'){
@@ -111,7 +111,7 @@ window.KPTURuntime={context:{read:()=>({user:{id:fixtureUser},workspace:{id:'ws-
  }
  if(path.startsWith('/rest/v1/app_workspace_members?user_id='))return [{workspace_id:'ws-1',role:fixtureRole}];
  if(path.startsWith('/rest/v1/app_workspace_members?workspace_id='))return [{user_id:'user-me',role:'owner'},{user_id:'user-other',role:'editor'},{user_id:'user-viewer',role:'viewer'}];
- if(path==='/rest/v1/app_profiles?select=user_id,display_name')return [{user_id:'user-me',display_name:'김명진'},{user_id:'user-other',display_name:'한소영'},{user_id:'user-viewer',display_name:'열람자'}];
+ if(path==='/rest/v1/app_profiles?select=user_id,display_name')return [{user_id:'user-me',display_name:'김가온'},{user_id:'user-other',display_name:'한가람'},{user_id:'user-viewer',display_name:'열람자'}];
  // 요청 #4513: ?orgshold = 조직 목록 읽기를 window.__releaseOrgs() 전까지 붙든다(불러오는 중 모양 보기). ?orgsfail = 첫 읽기 한 번 실패.
  if(path.startsWith('/rest/v1/app_suborganizations?workspace_id=eq.ws-1&active=eq.true')){
    if(fixtureParams.has('orgshold'))await (window.__orgsGate||=new Promise(r=>{window.__releaseOrgs=r}));

@@ -1,6 +1,6 @@
 begin;
 -- custom-words-operator.apply.sql의 짝 되돌리기. 운영자 owner 한 명의 고친 이름을 비운다(화면은 다시 얼굴 기본 이름).
--- 넣은 값과 글자 그대로 같을 때만 비운다. 명진이 그 뒤 화면에서 이름을 바꿔 저장했으면 멈춘다(본인 설정을 지우지 않음).
+-- 넣은 값과 글자 그대로 같을 때만 비운다. 사용자가 그 뒤 화면에서 이름을 바꿔 저장했으면 멈춘다(본인 설정을 지우지 않음).
 set local lock_timeout = '5s';
 set local statement_timeout = '30s';
 

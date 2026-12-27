@@ -2192,7 +2192,7 @@ async function loadAutoSources(ctx: Ctx, sinceIso: string, unseen: Unseen, log: 
   } catch {
     log("ledger_auto_call_skipped");
   }
-  // 개인 공유 캘린더 일정(calendar_ref, CAL-승지명진참고 C-3)은 더 읽지 않는다(CAL-조직참고캘린더, 요청함 10/30 16:03 명진 결정: 그 캘린더는 한 조직 상집 캘린더라
+  // 개인 공유 캘린더 일정(calendar_ref, CAL-가족참고 C-3)은 더 읽지 않는다(CAL-조직참고캘린더, 요청함 10/30 16:03 사용자 결정: 그 캘린더는 한 조직 상집 캘린더라
   // 내 일정을 원장에 붙일 것이 없음). 쌓인 참고 일정 표 행과 이미 붙은 원장 근거는 그대로 둔다. 종류 이름(ledger-auto.ts)은 옛 처리 기록을 읽으려고 남긴다.
 
   // 주간보고 개인본(WEEKLY-개인본대조 W-3, 설계 4절). 통화처럼 실패해도 자동 기록 전체는 돈다(개인본만 건너뜀).

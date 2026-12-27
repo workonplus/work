@@ -94,9 +94,9 @@ export function classify(block) {
 export function classifyMark(last) {
   if (/대조\s*:\s*남음/.test(last)) return {state: 'partial', last};
   if (/남음|일부 완료/.test(last)) return {state: 'partial', last};
-  if (/실기기 확인 대기|폰 확인 대기|명진 실기기/.test(last) && /완료/.test(last)) return {state: 'device-check', last};
+  if (/실기기 확인 대기|폰 확인 대기|사용자 실기기/.test(last) && /완료/.test(last)) return {state: 'device-check', last};
   if (/완료\s*#\d+/.test(last) && !/대기|진행/.test(last.replace(/확인 대기/g, ''))) return {state: 'done', last};
-  if (/결정 대기|답 대기|명진 결정/.test(last)) return {state: 'decision', last};
+  if (/결정 대기|답 대기|사용자 결정/.test(last)) return {state: 'decision', last};
   if (/진행\s*중|진행중|세션\s*S\d|PR\s*#?\d+\s*열림|열림/.test(last)) return {state: 'in-progress', last};
   return {state: 'waiting', last};
 }

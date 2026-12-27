@@ -34,7 +34,7 @@ for (const width of [412, 884, 1440]) {
     await expect(root(page).locator('.nw-day-lead')).toHaveCount(1);
     await expect(page.locator('[data-sf-note="outside"]')).toHaveText('새 글 2');
     await expect(root(page).locator('[data-nc-tab], [data-nc-more], .nc-chips')).toHaveCount(0);
-    await expect(root(page)).not.toContainText('명진');
+    await expect(root(page)).not.toContainText('사용자');
     const c1 = item(page, 'c1');
     await expect(c1.locator('.nw-title')).toHaveText('가짜 채널 기사');
     await expect(c1.locator('.nw-src')).toHaveText('가짜노동신문');

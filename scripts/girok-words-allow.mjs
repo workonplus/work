@@ -49,8 +49,8 @@ export const GIROK_ALLOW = Object.freeze([
   { file: 'app/activity-photo-model.mjs', text: '교섭', reason: '자료실 종류 이름 맞추기(데이터 값, 화면에는 자료실 종류로 보임)' },
   { file: 'app/activity-photo-model.mjs', text: '투쟁', reason: '자료실 종류 이름 맞추기(데이터 값)' },
   { file: 'app/journal-draft-model.mjs', text: '조직 소식', reason: 'AI 초안 재료 줄 꼬리표(서버로 보내는 글, 화면에 안 보임)' },
-  { file: 'app/weekly-major-schedule.mjs', reason: '노조식 주간 보고 주요 일정 기준: AI 지시문·사용자 일정 이름 맞추기 단어(기록+에서 끌지 명진 결정 필요)' },
-  { file: 'app/weekly-group-names.mjs', text: '현황', reason: "서버 사본(supabase/functions/_shared/weekly-group-names.mjs)과 바이트까지 같아야 해 brand를 부를 수 없음. 양식 제목이 없을 때만 쓰는 기본 묶음 이름 '사업장 현황'·'조직 현황' — 주간 보고 학습 묶음(노조식 주간 보고와 함께 명진 결정)" },
+  { file: 'app/weekly-major-schedule.mjs', reason: '노조식 주간 보고 주요 일정 기준: AI 지시문·사용자 일정 이름 맞추기 단어(기록+에서 끌지 사용자 결정 필요)' },
+  { file: 'app/weekly-group-names.mjs', text: '현황', reason: "서버 사본(supabase/functions/_shared/weekly-group-names.mjs)과 바이트까지 같아야 해 brand를 부를 수 없음. 양식 제목이 없을 때만 쓰는 기본 묶음 이름 '사업장 현황'·'조직 현황' — 주간 보고 학습 묶음(노조식 주간 보고와 함께 사용자 결정)" },
 
   // ── 묶음 B 끝 ──
 
@@ -65,7 +65,7 @@ export const GIROK_ALLOW = Object.freeze([
   { file: 'app/agreement-library.js', reason: "조직 관리 ⋯ [합의서 모음] 창 — 서버 허용 표 기능 'bargaining'을 켠 작업공간에만 메뉴 줄이 생김(꺼지면 메뉴·창 없음, 교섭 현황 표와 같은 자리)" },
   { file: 'app/agreement-model.mjs', reason: "합의서 모음 창의 주제 이름표·종류 값 목록(조항 표에 저장되는 값) — [합의서 모음] 창(기능 'bargaining' 켠 작업공간만)만 이 모듈을 부름" },
   { file: 'app/mcp-read-model.mjs', text: '교섭', reason: "내 프로필 AI 연결 '최근 읽은 기록'의 도구 이름표(교섭 건 찾기·교섭 건 한 건) — 그 기록 줄은 서버 문지기가 기능 'bargaining'을 켠 작업공간에서만 남긴다(꺼진 곳은 거절하고 기록도 없어 이름표가 그려질 줄이 없음)" },
-  { file: 'app/org-dispute-stage-model.mjs', reason: '겸용: 처음 열 때 DB에 넣는 기본 단계 이름(이후 사용자 글). 노조 전용 구조라 기록+에서 끌지 명진 결정 필요' },
+  { file: 'app/org-dispute-stage-model.mjs', reason: '겸용: 처음 열 때 DB에 넣는 기본 단계 이름(이후 사용자 글). 노조 전용 구조라 기록+에서 끌지 사용자 결정 필요' },
 
   // ── 묶음 C 끝 ──
 

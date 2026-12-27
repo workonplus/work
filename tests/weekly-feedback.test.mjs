@@ -85,13 +85,13 @@ test('학습 재료: 보고 주 앞의 고침 기록·규칙만(이번 주 행�
 
 test('학습 시험: 줄마다 같음·비슷·다름·빠짐·AI만, 그대로 쓸 수 있는 줄 n/m', () => {
   const ai = new Map([[id('가›가-1'), ['- 가상 교섭 3차 진행', '- 가상 행사 준비 중', '- AI가 지어낸 줄 하나']], [id('나›나-1'), ['- 가상 회의 열림']]]);
-  const mine = new Map([[id('가›가-1'), ['- 가상 교섭 3차 진행', '- 가상 행사 준비 중(10/28)', '- 명진만 쓴 줄']], [id('나›나-1'), ['- 가상 회의 열렸고 다음 일정 정함']]]);
+  const mine = new Map([[id('가›가-1'), ['- 가상 교섭 3차 진행', '- 가상 행사 준비 중(10/28)', '- 사용자만 쓴 줄']], [id('나›나-1'), ['- 가상 회의 열렸고 다음 일정 정함']]]);
   const r = compareTest(ai, mine);
   const by = s => r.rows.filter(x => x.status === s).map(x => x.mine || x.ai);
   assert.deepEqual(by('same'), ['- 가상 교섭 3차 진행']);
   assert.deepEqual(by('similar'), ['- 가상 행사 준비 중(10/28)']);
   assert.deepEqual(by('differ'), ['- 가상 회의 열렸고 다음 일정 정함']);
-  assert.deepEqual(by('missing'), ['- 명진만 쓴 줄']);
+  assert.deepEqual(by('missing'), ['- 사용자만 쓴 줄']);
   assert.deepEqual(by('ai_only'), ['- AI가 지어낸 줄 하나']);
   assert.equal(r.usable, 2);
   assert.equal(r.total, 4);

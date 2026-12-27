@@ -921,7 +921,7 @@ async function readNow(key) {
   let note = '';
   try {
     const r = await readNowApi(key);
-    // 공공운수노조는 하루 3번 예약 때만 읽는다(서버가 바로 읽기를 하지 않음, 명진 결정 11/01 16:49).
+    // 공공운수노조는 하루 3번 예약 때만 읽는다(서버가 바로 읽기를 하지 않음, 사용자 결정 11/01 16:49).
     if (r?.status === 'scheduled_only') note = '예약 때 읽음';
   } catch (e) {
     note = e?.status === 429 ? '오늘 바로 읽기를 다 씀 · 예약 때 읽음' : '바로 읽기 실패 · 예약 때 읽음';

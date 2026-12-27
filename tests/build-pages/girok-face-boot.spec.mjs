@@ -244,7 +244,7 @@ async function screenTexts(page) {
   return seen;
 }
 
-test('girok 빌드 + 바탕 nojo + 명진 15칸 = nojo 빌드 화면 글자(앱 바탕·화면 12개·word() 고정 글자 전부)', async ({ browser }) => {
+test('girok 빌드 + 바탕 nojo + 사용자 15칸 = nojo 빌드 화면 글자(앱 바탕·화면 12개·word() 고정 글자 전부)', async ({ browser }) => {
   test.setTimeout(240000);
   const literals = [...RISK_SAMPLES, ...wordLiterals()];
   expect(literals.length).toBeGreaterThan(200);
@@ -267,7 +267,7 @@ test('girok 빌드 + 바탕 nojo + 명진 15칸 = nojo 빌드 화면 글자(앱 
   expect(girok.shell.faced, 'girok 빌드는 얼굴 단어가 구워진 바탕').toBe(true);
   expect(nojo.shell.faced).toBe(false);
   expect(girok.words.customized, '바탕 nojo → 앱 바탕을 원래 글자로 다시 입힘').toBe(true);
-  expect(nojo.words.customized, 'nojo 빌드에서 명진 값은 아무것도 바꾸지 않음').toBe(false);
+  expect(nojo.words.customized, 'nojo 빌드에서 사용자 값은 아무것도 바꾸지 않음').toBe(false);
   for (let i = 0; i < literals.length; i += 1) expect(girok.words.out[i], literals[i].join('#')).toBe(nojo.words.out[i]);
   for (const [text] of RISK_SAMPLES.filter(([, slot]) => !slot)) expect(girok.words.out[literals.findIndex(l => l[0] === text)], text).toBe(text);
   for (const key of Object.keys(nojo.texts)) expect(girok.texts[key], `${key} 화면 글자`).toBe(nojo.texts[key]);

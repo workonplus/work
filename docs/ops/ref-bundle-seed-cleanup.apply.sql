@@ -1,8 +1,8 @@
 -- S67-53 참고 묶음 처음 3개 정리 — 적용. ★ SQL Editor(폰 경로 C) 전용, 실행은 CC ★
--- 명진 요청(11/20 22:48·22:54 "둘 다 해"): 2026-10-23 migration(supabase/migrations/20261023231500_ref_bundle_db.sql)이 그때 있던
+-- 사용자 요청(11/20 22:48·22:54 "둘 다 해"): 2026-10-23 migration(supabase/migrations/20261023231500_ref_bundle_db.sql)이 그때 있던
 --   모든 작업공간에 넣은 노조식 참고 묶음 3개('공공운수노조'·'공공기관사업(본부)'·'기타 조직')를 다른 사람(테스터) 작업공간에서 지운다.
 -- 무엇이 바뀌나: 운영자 허용 표(public.app_operator_features)에 없는 작업공간의 그 이름 묶음 중 연결된 기록(app_record_links.bundle_id)이
---   하나도 없는 것만 지운다. 연결이 있는 묶음은 남기고 개수만 보인다. 운영자(명진) 작업공간은 허용 표로 가려내 건드리지 않는다(계정·주소를 쓰지 않음).
+--   하나도 없는 것만 지운다. 연결이 있는 묶음은 남기고 개수만 보인다. 운영자 작업공간은 허용 표로 가려내 건드리지 않는다(계정·주소를 쓰지 않음).
 -- 잘못되면: 지운 묶음이 목록에서 사라진다(붙은 소식은 없으므로 기록은 그대로).
 -- 되돌리는 방법: docs/ops/ref-bundle-seed-cleanup.rollback.sql — 백업 표(ops_backup.s67_53_ref_bundle_seed)의 줄(id·workspace_id·name·sort_order·시각)을 되살린다.
 -- 순서: ① precheck(ok_ 칸 모두 true, delete_targets 캡처) → ② 이 파일(새 쿼리 창, 첫 줄 begin; 마지막 줄 commit;·대상 프로젝트 확인)

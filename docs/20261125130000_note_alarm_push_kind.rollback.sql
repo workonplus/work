@@ -2,7 +2,7 @@ begin;
 -- 20261125130000_note_alarm_push_kind의 짝 되돌리기(SQL Editor 새 쿼리 창 전용). 검사 둘을 앞 판(20261115234500_signup_notify: signup까지, note 없음)
 -- 모양으로 다시 만들고 기록 1행을 지운다.
 -- 'note' 알림 기록 줄이나 설정의 note 키가 있으면 멈춘다(지우면 그 기록·설정이 사라지므로). 그때는 먼저 화면·Edge phone-push를 되돌리고,
--- 아래 확인 SQL로 개수를 본 뒤 명진이 정한다.
+-- 아래 확인 SQL로 개수를 본 뒤 사용자가 정한다.
 --   select count(*) from public.app_push_log where kind = 'note';  select count(*) from public.app_profiles where notify_prefs -> 'kinds' ? 'note';
 set local lock_timeout = '5s';
 set local statement_timeout = '60s';

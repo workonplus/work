@@ -2,7 +2,7 @@ begin;
 -- 20261115234500_signup_notify의 짝 되돌리기(SQL Editor 새 쿼리 창 전용).
 -- 함수 셋을 지우고, 검사 둘을 앞 모양(family까지, signup 없음)으로 다시 만들고, 기록 1행을 지운다.
 -- 'signup' 알림 기록 줄이나 설정의 signup 키가 있으면 멈춘다(지우면 그 기록·설정이 사라지므로). 그때는 먼저 화면 PR·Edge phone-push를 되돌리고,
--- 아래 확인 SQL로 개수를 본 뒤 명진이 정한다.
+-- 아래 확인 SQL로 개수를 본 뒤 사용자가 정한다.
 --   select count(*) from public.app_push_log where kind = 'signup';  select count(*) from public.app_profiles where notify_prefs -> 'kinds' ? 'signup';
 set local lock_timeout = '5s';
 set local statement_timeout = '60s';

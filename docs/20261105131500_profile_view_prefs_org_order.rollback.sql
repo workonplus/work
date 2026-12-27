@@ -1,6 +1,6 @@
 begin;
 -- 20261105131500_profile_view_prefs_org_order의 짝 되돌리기(SQL Editor 새 창 전용 — 프로필 값을 지우는 update가 있어 승인형 workflow rollback 모드는 받지 않는다).
--- 1) 먼저 화면 PR을 이전 판으로 되돌린다(이전 판 화면 코드에는 명진 묶음·보고 캘린더 이름이 다시 들어 있다).
+-- 1) 먼저 화면 PR을 이전 판으로 되돌린다(이전 판 화면 코드에는 사용자 묶음·보고 캘린더 이름이 다시 들어 있다).
 -- 2) 이 파일: 모든 프로필에서 org_order·report_calendar 두 칸만 지우고(다른 칸 그대로), 화면 기억 검사를 org_order·report_calendar 없는
 --    20261104221000 profile_view_prefs_photo_zoom 모양(서른아홉 칸)으로 되돌린 뒤 이번 기록 1행만 지운다. 표 권한·정책·함수에는 손대지 않는다.
 --    지운 값은 적용 때 workflow가 만든 백업 표(ops_backup)와 다시 적용(같은 migration)으로 되살릴 수 있다.

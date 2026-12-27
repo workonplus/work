@@ -58,7 +58,7 @@ test('고정 양식(⑤-3 전 기본 양식과 같은 모양)은 서버 표에 �
   for (const [role, [key, n]] of Object.entries(TABLE_ROLES)) assert.equal(LEGACY_PROFILE.heads[key].length, n, role);
 });
 
-test('대조(명진 조건): 같은 모양의 지어낸 확정본에서 읽은 양식 → 결과물이 고정 양식(⑤-3 전 기본값)으로 만든 것과 sha256까지 같다', async () => {
+test('대조(사용자 조건): 같은 모양의 지어낸 확정본에서 읽은 양식 → 결과물이 고정 양식(⑤-3 전 기본값)으로 만든 것과 sha256까지 같다', async () => {
   const src = legacyShapeReport(sample());
   const read = readBaseForm(src);
   assert.ok(read.form, read.reason);

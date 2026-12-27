@@ -103,7 +103,7 @@ for(const width of [412,1280])test(`새 담당자: [목록 구분 만들기](옛
   expect(errors).toEqual([]);
 });
 
-for(const width of [412,1280])test(`명진: 지금 묶음 그대로 + 손잡이, 묶음 순서 끌기·조직을 그 외로 빼기 ${width}px`,async({page})=>{
+for(const width of [412,1280])test(`사용자: 지금 묶음 그대로 + 손잡이, 묶음 순서 끌기·조직을 그 외로 빼기 ${width}px`,async({page})=>{
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.setViewportSize({width,height:900});await page.goto(base+'?orgs=order');await phoneShell(page);
   const heads=['철도1곳','지하철4곳','민자철도4곳','민간도시철도4곳','그 외2곳','보관한 조직1곳'];

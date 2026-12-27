@@ -57,7 +57,7 @@ test('주간 보고 띄어 쓴 대표 자리: 사업 보고 위 칸 제목·담�
   assert.match(readFileSync('app/biz-week-skeleton.mjs', 'utf8'), />주간 보고에서 보기 ›<\/span>/);
 });
 
-test("S67-63: WORK ON 기본 얼굴은 '주간 정리', 노동조합+ 얼굴(명진)은 '주간 보고' 그대로", async () => {
+test("S67-63: WORK ON 기본 얼굴은 '주간 정리', 노동조합+ 얼굴(사용자)은 '주간 보고' 그대로", async () => {
   const {FACES, wordIn} = await import('../app/brand/faces.mjs');
   for (const text of ['주간 보고', '이번 주 주간 보고', '[하루 | 주간 보고]로 오늘 하루와 이번 주를 바꿔 봐요.']) {
     assert.equal(wordIn(FACES.nojo, text), text);

@@ -811,7 +811,7 @@ test('CALL-업무기본: 조직도 아는 이름도 없는 애매 통화는 그�
   assert.equal(n.db.app_call_personal[0].kind,'unsure','번호만 있는 상대는 규칙 대상이 아님');
 });
 
-test('CALL-업무기본: 명진이 고른 상대는 기억한 대로 갈린다(업무/개인), 다른 상대·다른 작업공간은 영향 없음',async()=>{
+test('CALL-업무기본: 사용자가 고른 상대는 기억한 대로 갈린다(업무/개인), 다른 상대·다른 작업공간은 영향 없음',async()=>{
   const key=await contactDigest(WS,contactNorm('김가상'));
   const work=harness({choices:[{workspace_id:WS,contact_key:key,choice:'work'}]});
   assert.equal((await sendUnsure(work,'통화 김가상_261024_093000.txt')).kept,1);assert.equal(work.db.app_call_personal.length,0);

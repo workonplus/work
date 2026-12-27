@@ -1,6 +1,6 @@
 begin;
 -- 20261104200000_call_contact_choice의 짝 되돌리기(SQL Editor 경로 전용: 표·칸 삭제는 workflow rollback 허용 목록 밖).
--- 기억한 선택(app_call_contact_choice)에 줄이 하나라도 있으면 멈춘다(자료를 잃지 않으려고). 그때는 Edge collector-feed를 먼저 이전 SHA로 되돌리고, 선택을 지울지 명진 확인 뒤 별도 승인으로 정한다.
+-- 기억한 선택(app_call_contact_choice)에 줄이 하나라도 있으면 멈춘다(자료를 잃지 않으려고). 그때는 Edge collector-feed를 먼저 이전 SHA로 되돌리고, 선택을 지울지 사용자 확인 뒤 별도 승인으로 정한다.
 -- 통화 줄 표는 이 migration이 바꾸지 않았으므로 건드리지 않는다. 통화 한 건↔상대 열쇠 표(app_call_contact_ref)는 선택이 없으면 통화 내용이 아니라 열쇠뿐이라 함께 지운다.
 -- 순서: 옮기기 함수를 앞 단계(20261025200000) 본문으로 되돌림 → 새 표 둘 삭제 → 기록 1행 삭제.
 set local lock_timeout = '5s';
