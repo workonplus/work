@@ -120,3 +120,15 @@ test("'항목: 값' 줄 글 — 숫자 일부가 없으면 그 줄만 bad, 숫�
   assert.equal(parseMealPaste('닭가슴살 200g'), null);
   assert.equal(parseMealPaste(''), null);
 });
+
+test("총합만 있는 글(2026-12-27): 줄 앞 보이지 않는 글자와 숫자 뒤 괄호 설명이 있어도 숫자를 모두 읽는다", () => {
+  const z = '\u200b', sum = `총합 (다 드셨을 때 예상치)\n${z}칼로리: 약 980 kcal (국물 반 정도 남길 시 약 900 kcal)\n${z}탄수화물: 약 144 g\n${z}단백질: 약 29 g\n${z}지방: 약 32 g`;
+  const got = parseMealPaste(sum);
+  assert.equal(got.rows.length, 1); assert.equal(got.rows[0].bad, false);
+  const {kcal, carb_g, protein_g, fat_g} = got.rows[0].item;
+  assert.deepEqual([kcal, carb_g, protein_g, fat_g], [980, 144, 29, 32]);
+  // 음식 줄이 따로 있으면 총합은 합계로만(두 번 더하지 않는다)
+  const both = parseMealPaste(`가상 라면\n칼로리: 500 kcal\n탄수화물: 80 g\n단백질: 10 g\n지방: 16 g\n\n${sum}`);
+  assert.deepEqual(both.rows.map(r => r.item.kcal), [500]); assert.equal(both.total.kcal, 980);
+  assert.equal(pasteNumber('1,234 (대략)'), 1234); assert.equal(pasteNumber('480~520 kcal (한 그릇)'), 500); assert.ok(Number.isNaN(pasteNumber('모름 (480)')));
+});
