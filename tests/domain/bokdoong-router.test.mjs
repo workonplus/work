@@ -145,6 +145,8 @@ async function versioned(url, { body = 'current bytes', manifest, manifestStatus
 test('desk versioned assets are immutable in browser and edge only when bytes match the manifest', async () => {
   for (const [url, path, version] of [
     ['https://workonplus.com/work/app/app.js?v=58', 'app/app.js', '58'],
+    // 12/28: .mjs가 빠져 있어 앱을 켤 때마다 모듈 80여 개를 다시 물었다.
+    ['https://workonplus.com/work/app/menu-model.mjs?v=58', 'app/menu-model.mjs', '58'],
     ['https://workonplus.com/work/app/project-system-v3.css?v=29', 'app/project-system-v3.css', '29'],
     ['https://workonplus.com/work/app/app-icon.svg?v=20260924-unicorn2', 'app/app-icon.svg', '20260924-unicorn2']
   ]) {
