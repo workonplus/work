@@ -38,7 +38,7 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
   test.use({ hasTouch: touch });
   test('한 줄에서 한 겹 더: 갈래가 다르면 겹치고, 같으면 바뀌고, 다시 누르면 빠지고, 없이는 모두 비운다. 저장·새로고침에도 그대로', async ({ page }) => {
     const srv = await open(page, width, height, { notes: [...CLOTHES(), look([line(PANTS, 'bottom')])], query: `&outfit=${LOOK}` }), D = detail(page), { errors, saved } = srv; await expect(row(D, 'outer')).toBeVisible();
-    await expect(D.locator('.lo-slot-head .lw-label')).toHaveText(['겉옷', '미드레이어', '셔츠', '티셔츠·맨투맨', '하의']); expect(await D.locator('.lo-slot-head .lw-label').evaluateAll(els => els.filter(e => e.scrollWidth > e.clientWidth).length), '줄 이름이 안 잘림').toBe(0);
+    await expect(D.locator('.lo-slot-head .lw-label')).toHaveText(['겉옷', '미드레이어', '셔츠', '티셔츠·맨투맨', '하의', '모자', '소품']); expect(await D.locator('.lo-slot-head .lw-label').evaluateAll(els => els.filter(e => e.scrollWidth > e.clientWidth).length), '줄 이름이 안 잘림').toBe(0);
     const spots = () => D.locator('[data-lo-slot]').evaluateAll(els => els.map(e => Math.round(e.getBoundingClientRect().top - els[0].getBoundingClientRect().top))), before = await spots();
     await pick(D, 'tee', SWEAT).click(); await expect(now(D, 'tee')).toHaveText('가상 회색 맨투맨 · 면 80 폴리에스터 20 · 회색'); await pick(D, 'tee', WHITE).click(); await expect(now(D, 'tee')).toHaveText('가상 회색 맨투맨 + 흰색 무지티'); await pressed(pick(D, 'tee', SWEAT)); await pressed(pick(D, 'tee', WHITE)); await pressed(pick(D, 'tee'), false);
     await pick(D, 'knit', FLEECE).click(); await pick(D, 'knit', KNIT).click(); await expect(now(D, 'knit')).toHaveText('가상 플리스 재킷 + 가상 와인 니트'); await pick(D, 'outer', SHELL).click();

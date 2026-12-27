@@ -242,7 +242,7 @@ function harness(options = {}) {
     const h = harness(); await h.request({ Authorization: 'Bearer valid-owner' });
     for (const c of h.calls.filter(c => c.url.pathname.startsWith('/rest/v1/'))) {
       const select = c.url.searchParams.get('select');
-      if (c.url.pathname.endsWith('/app_notes')) assert.equal(select,'id,workspace_id,occurred_at,archived_at,ai_export_allowed,journal_at:metadata->journal_at');
+      if (c.url.pathname.endsWith('/app_notes')) assert.equal(select,'id,workspace_id,occurred_at,archived_at,journal_at:metadata->journal_at');
       assert.doesNotMatch(select, /\*|transcript_text|notes|decisions|body|detail_text|year_summary/);
       assert.doesNotMatch(c.url.pathname, /app_tasks|timeline|comments/);
       if (!/app_workspaces|app_workspace_members|public_policy_drive_config/.test(c.url.pathname)) {
@@ -394,16 +394,16 @@ test('Drive copy never carries OCR text, attachment links or memo IDs',async()=>
 test('basket count line includes only eligible unclassified owner notes with KST boundaries', async () => {
   const window=core.kstWindow(now);
   const h=harness({data:{
-    app_notes:[note('inside',{occurred_at:window.start}), note('old',{occurred_at:'2026-09-05T14:59:59.999Z'}), note('future',{occurred_at:'2026-10-04T00:00:00Z'}), note('archived',{archived_at:now.toISOString()}), note('excluded',{ai_export_allowed:false}), note('confirmed'), note('suggested'), note('foreign',{workspace_id:'other'}), note('memo-note',{kind:'note',title:'노트'}), note('diary',{kind:'diary'})],
+    app_notes:[note('inside',{occurred_at:window.start}), note('old',{occurred_at:'2026-09-05T14:59:59.999Z'}), note('future',{occurred_at:'2026-10-04T00:00:00Z'}), note('archived',{archived_at:now.toISOString()}), note('ai-off',{ai_export_allowed:false}) /* 2026-12-12 사용자 결정: 가르지 않고 센다 */, note('confirmed'), note('suggested'), note('foreign',{workspace_id:'other'}), note('memo-note',{kind:'note',title:'노트'}), note('diary',{kind:'diary'})],
     app_record_links:[...fixture.app_record_links,{id:'c',note_id:'confirmed',status:'confirmed'},{id:'s',note_id:'suggested',status:'suggested'}],
   }});
   assert.equal((await h.request({Authorization:'Bearer valid-owner'})).status,200);
   const project=h.uploads[1].body, org=h.uploads[0].body;
-  assert.match(project,/<h2>바구니<\/h2>\n<p>바구니 미분류 메모 1건 \(내용은 WORK ON\+에서 확인\)<\/p>\n<\/body><\/html>/);
+  assert.match(project,/<h2>바구니<\/h2>\n<p>바구니 미분류 메모 2건 \(내용은 WORK ON\+에서 확인\)<\/p>\n<\/body><\/html>/);
   assert.doesNotMatch(project,/TEXT_|inside|대상 건수|4주 이전|view=basket/);
   assert.doesNotMatch(org,/바구니|TEXT_/); assert.match(org,/현재 요약/); assert.match(project,/진행 기록|최근 4주 회의/);
   const notesQuery=h.calls.find(c=>c.url.pathname.endsWith('/app_notes')).url.searchParams;
-  assert.equal(notesQuery.get('archived_at'),'is.null');assert.equal(notesQuery.get('ai_export_allowed'),'eq.true');assert.equal(notesQuery.get('kind'),'eq.basket');
+  assert.equal(notesQuery.get('archived_at'),'is.null');assert.equal(notesQuery.get('ai_export_allowed'),null);assert.equal(notesQuery.get('kind'),'eq.basket');
 });
 test('Drive copy has no memo body, memo ID, Web2 memo link, attachments or classification instructions',async()=>{
  const raw='  첫 줄\n\n\t둘째 <script> & 줄\r\n끝  ';
@@ -419,7 +419,7 @@ test('the notes query reads only the columns the count needs (no raw_text, attac
  assert.equal((await h.request({Authorization:'Bearer valid-owner'})).status,200);
  const selects=h.calls.filter(c=>c.url.pathname.endsWith('/app_notes')).map(c=>c.url.searchParams.get('select'));
  assert.equal(selects.length,2);
- for(const select of selects)assert.equal(select,'id,workspace_id,occurred_at,archived_at,ai_export_allowed,journal_at:metadata->journal_at');
+ for(const select of selects)assert.equal(select,'id,workspace_id,occurred_at,archived_at,journal_at:metadata->journal_at');
  assert.equal(contentCalls(h).length,0);
  assert.ok(h.calls.every(c=>!c.url.searchParams.get('id')?.startsWith('in.(')||!c.url.pathname.endsWith('/app_notes')),'no per-ID note body reads');
 });
@@ -573,20 +573,20 @@ test('summary count101 reads headers only and still publishes both copies',async
  assert.match(h.uploads[1].body,/바구니 미분류 메모 101건/);
 });
 test('summary complete capped headers and links are read in full pages; no per-ID body reads',async()=>{
- const notes=[...Array.from({length:12},(_,i)=>note('n'+i)),note('old',{occurred_at:'2026-01-01T00:00:00Z'}),note('excluded',{ai_export_allowed:false}),note('archived',{archived_at:now.toISOString()})];
+ const notes=[...Array.from({length:12},(_,i)=>note('n'+i)),note('old',{occurred_at:'2026-01-01T00:00:00Z'}),note('ai-off',{ai_export_allowed:false}),note('archived',{archived_at:now.toISOString()})];
  const h=harness({notePageCap:2,data:{app_notes:notes,app_record_links:[...fixture.app_record_links,{id:'a',note_id:'n0',status:'confirmed'},{id:'b',note_id:'n11',status:'suggested'}]}});
  assert.equal((await h.request({Authorization:'Bearer valid-owner'})).status,200);
  assert.equal(contentCalls(h).length,0);
  assert.ok(!h.calls.some(c=>c.url.pathname.endsWith('/app_notes')&&c.url.searchParams.has('id')),'no per-ID note reads');
- const body=h.uploads[1].body;assert.doesNotMatch(body,/TEXT_/);assert.match(body,/바구니 미분류 메모 10건 \(내용은 WORK ON\+에서 확인\)/);
+ const body=h.uploads[1].body;assert.doesNotMatch(body,/TEXT_/);assert.match(body,/바구니 미분류 메모 11건 \(내용은 WORK ON\+에서 확인\)/);
 });
 for(const opts of [{noNoteRange:true},{noteRange:'0-0/*'},{noteRange:'1-1/1'}])test('summary incomplete notes Range fails before document bodies '+JSON.stringify(opts),async()=>{
  const h=harness({existing:true,...opts,data:{app_notes:[note('one')]}});const r=await(await h.request({Authorization:'Bearer valid-owner'})).json();
  assert.equal(r.error,'DB_READ_FAILED');assert.equal(h.uploads.length,0);assert.equal(r.failure_recorded,true);assert.equal(h.files.get('folder').appProperties.last_success_at,'old-success');
 });
-for(const variant of ['archive','ai','workspace','delete','link'])test('summary snapshot mismatch prevents both bodies '+variant,async()=>{
+for(const variant of ['archive','workspace','delete','link'])test('summary snapshot mismatch prevents both bodies '+variant,async()=>{
  const h=harness({existing:true,data:{app_notes:[note('one')]},mutateRows:({rows,table,content,headerScans,linkScans})=>{
-  if(table==='app_notes'&&!content&&headerScans>1){if(variant==='delete')return [];if(variant==='archive')return rows.map(r=>({...r,archived_at:now.toISOString()}));if(variant==='ai')return rows.map(r=>({...r,ai_export_allowed:false}));if(variant==='workspace')return rows.map(r=>({...r,workspace_id:'foreign'}));}
+  if(table==='app_notes'&&!content&&headerScans>1){if(variant==='delete')return [];if(variant==='archive')return rows.map(r=>({...r,archived_at:now.toISOString()}));if(variant==='workspace')return rows.map(r=>({...r,workspace_id:'foreign'}));}
   if(table==='app_record_links'&&linkScans>1&&variant==='link')return [...rows,{id:'late',note_id:'one',workspace_id:'ws',status:'confirmed'}];return rows;
  }});const r=await(await h.request({Authorization:'Bearer valid-owner'})).json();assert.equal(r.error,'DB_READ_FAILED');assert.equal(h.uploads.length,0);assert.equal(r.failure_recorded,true);
 });
@@ -875,7 +875,7 @@ test('basket count line leaves out trashed notes and sends deleted_at=is.null on
   assert.match(h.uploads[1].body,/바구니 미분류 메모 1건/);
   const reads=h.calls.filter(c=>c.url.pathname.endsWith('/app_notes'));
   assert.ok(reads.length>=2,'머리 읽기와 다시 확인 두 번 이상');
-  for(const c of reads){assert.equal(c.url.searchParams.get('deleted_at'),'is.null');assert.equal(c.url.searchParams.get('select'),'id,workspace_id,occurred_at,archived_at,ai_export_allowed,journal_at:metadata->journal_at');}
+  for(const c of reads){assert.equal(c.url.searchParams.get('deleted_at'),'is.null');assert.equal(c.url.searchParams.get('select'),'id,workspace_id,occurred_at,archived_at,journal_at:metadata->journal_at');}
 });
 test('before the database has deleted_at the read drops the filter once, starts over, and still counts', async () => {
   const window=core.kstWindow(now);

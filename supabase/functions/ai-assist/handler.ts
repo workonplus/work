@@ -42,12 +42,12 @@
 //   저장 표 app_journal_next_week_sheets·app_pre_meeting_sheets와 행은 보존한다(지우기는 따로 결정).
 // Web2에 물어보기(kind=ask_web2, FEAT-1029묶음 ①, web2-ask.ts·evidence.ts): 검색칸 질문 한 줄을 받아 서버가 낱말을 뽑고 기존 검색 함수 두 개
 //   (app_search_records — 업무 통화·텔레그램 종류 포함, app_ledger_search)를 내 로그인으로 불러 근거 줄을 모은 뒤 AI 한 번으로 줄마다 근거 꼬리표가 붙은 답을 만든다.
-//   근거가 없으면 AI를 부르지 않는다. 근거에 없는 ref·근거 없는 줄은 공용 근거 검사가 버린다. AI 제외 노트는 근거 목록에만 보이고 AI에는 안 보낸다.
+//   근거가 없으면 AI를 부르지 않는다. 근거에 없는 ref·근거 없는 줄은 공용 근거 검사가 버린다.
 //   명진 결정 변경(10/29): 원장 S2도 AI에 보내고, 찾은 텔레그램 소식은 그 id만 다시 읽어 원문·보낸 사람 표시 이름을 붙여 보낸다(tg-raw.ts, 길이 상한).
 //   통화·노트 본문은 직접 읽지 않는다(개인 통화함·개인 텔레그램 표는 어떤 경로로도 안 읽음). 답은 owner RLS 표 app_ask_answers에 30일 둔다(넣을 때 30일 지난 행을 지움).
 // 주요 일정 제목 다듬기(kind=schedule_titles, WEEKLY-일정다듬기 ④): 주간보고 한글 파일 '5. 주요 일정 — 제목 확인'의 [AI로 다듬기]를 누를 때만.
 //   화면은 주(월요일)와 일정 줄(참조·날짜·시각·달력 제목·장소, 30개까지)만 보낸다(이 쓰임만 몸통 20KB, 나머지는 2KB 그대로).
-//   업무 기록·이름 목록은 서버가 내 로그인으로 읽는다(일기·보관·AI 제외 업데이트 빼고). 답은 제안으로만 돌려주고 저장하지 않는다.
+//   업무 기록·이름 목록은 서버가 내 로그인으로 읽는다(보관한 것 빼고). 답은 제안으로만 돌려주고 저장하지 않는다.
 import { isDelegatedToken } from "../_shared/delegated-token-guard.mjs";
 import { OWNER_ROLE, withOwnerRole } from "./owner-role.ts";
 import { genericNames, groupNames, titlesOfForm, withFormNames, type GroupNames } from "./form-names.ts"; // WEEKLY-내양식자유변형 ⑤-3d
@@ -951,12 +951,12 @@ type LinkMaterial = { targetName: string; payload: Record<string, unknown> };
 async function readLinkNote(ctx: Ctx, noteId: string, withFiles: boolean) {
   const ws = encodeURIComponent(ctx.workspaceId);
   const note = await readOne(ctx,
-    `app_notes?id=eq.${noteId}&workspace_id=eq.${ws}&select=id,workspace_id,kind,title,raw_text,metadata,archived_at,ai_export_allowed${withFiles ? ",attachments" : ""}&limit=2`);
+    `app_notes?id=eq.${noteId}&workspace_id=eq.${ws}&select=id,workspace_id,kind,title,raw_text,metadata,archived_at${withFiles ? ",attachments" : ""}&limit=2`);
   if (!note || String(note.id).toLowerCase() !== noteId || String(note.workspace_id).toLowerCase() !== ctx.workspaceId) {
     throw new Fail(404, "not_found");
   }
-  // 보관됨·AI 제외는 보내지 않는다(todo-radar 결정 7). DAY-합치기(2026-12-12 사용자 결정): 일기도 AI 재료라 종류로는 빼지 않는다.
-  if (note.archived_at != null || note.ai_export_allowed !== true) throw new Fail(422, "note_excluded");
+  // 보관됨만 보내지 않는다. 자기 작업공간 노트는 AI 재료로 가르지 않는다(2026-12-12 사용자 결정, AGENTS 4절 — ai_export_allowed·종류를 보지 않음).
+  if (note.archived_at != null) throw new Fail(422, "note_excluded");
   // NOTE-AI제외정리: 통째로 빼지 않고 비밀번호·토큰·키 모양 부분만 가린다(note-secret.ts aiNoteRow).
   return aiNoteRow(note);
 }
@@ -3756,7 +3756,7 @@ async function runShareDraft(ctx: Ctx, input: ShareInput, deps: RadarDeps): Prom
     ? await readList(ctx, `app_meetings?workspace_id=eq.${ws}&id=in.(${meetingIds.join(",")})&deleted_at=is.null&select=id,workspace_id,title,series_name,round_no,meeting_at,transcript_text,decisions&limit=${SHARE_LIMITS.refs}`)
     : [];
   const notes = noteIds.length
-    ? await readList(ctx, `app_notes?workspace_id=eq.${ws}&id=in.(${noteIds.join(",")})&kind=in.(note,basket)&select=id,workspace_id,kind,title,raw_text,occurred_at,updated_at,archived_at,ai_export_allowed&limit=${SHARE_LIMITS.refs}`)
+    ? await readList(ctx, `app_notes?workspace_id=eq.${ws}&id=in.(${noteIds.join(",")})&kind=in.(note,basket)&select=id,workspace_id,kind,title,raw_text,occurred_at,updated_at,archived_at&limit=${SHARE_LIMITS.refs}`)
     : [];
   const byKey = new Map<string, Record<string, unknown>>();
   for (const m of meetings) if (mine(m)) byKey.set(`meeting:${String(m.id).toLowerCase()}`, m);
@@ -3776,7 +3776,7 @@ async function runShareDraft(ctx: Ctx, input: ShareInput, deps: RadarDeps): Prom
       rows.push({ type: "meeting", id: s.id, label: "사업 보고", title: name + (r.round_no != null && Number.isFinite(round) ? ` ${round}차` : ""), day: dayOf(r.meeting_at), text });
       continue;
     }
-    if (r.archived_at != null || r.ai_export_allowed !== true) { skipped++; continue; }
+    if (r.archived_at != null) { skipped++; continue; }
     const body = maskSecret(r.raw_text);
     const title = typeof r.title === "string" ? r.title.trim() : "";
     rows.push({ type: "note", id: s.id, label: r.kind === "basket" ? "업데이트" : "노트", title, day: dayOf(r.occurred_at ?? r.updated_at), text: body });
@@ -3871,11 +3871,11 @@ async function loadScheduleMaterial(ctx: Ctx, from: string, toExclusive: string)
       if (text) records.push({ day: kstDay(at), at, type: "org_update", label: orgName.get(org)!, text });
     }
   }
-  const notes = (await readList(ctx, `app_notes?workspace_id=eq.${ws}&kind=in.(basket,diary)&archived_at=is.null&ai_export_allowed=is.true&occurred_at=gte.${fromIso}&occurred_at=lt.${toIso}&select=id,workspace_id,kind,raw_text,occurred_at,journal_day,archived_at,ai_export_allowed&order=occurred_at.desc&limit=${RADAR_READ_LIMIT}`)).map(aiNoteRow);
+  const notes = (await readList(ctx, `app_notes?workspace_id=eq.${ws}&kind=in.(basket,diary)&archived_at=is.null&occurred_at=gte.${fromIso}&occurred_at=lt.${toIso}&select=id,workspace_id,kind,raw_text,occurred_at,journal_day,archived_at&order=occurred_at.desc&limit=${RADAR_READ_LIMIT}`)).map(aiNoteRow);
   full(notes, RADAR_READ_LIMIT);
   for (const n of notes) {
     if (!isUuid(n.id) || String(n.workspace_id).toLowerCase() !== ctx.workspaceId || !["basket", "diary"].includes(String(n.kind))) continue;
-    if (n.archived_at != null || n.ai_export_allowed !== true || typeof n.raw_text !== "string" || !n.raw_text.trim()) continue;
+    if (n.archived_at != null || typeof n.raw_text !== "string" || !n.raw_text.trim()) continue;
     const at = timeOf(n.occurred_at);
     if (!Number.isFinite(at)) continue;
     const day = n.kind === "diary" && typeof n.journal_day === "string" && DAY_RE.test(n.journal_day) ? n.journal_day : kstDay(at);
@@ -4003,7 +4003,7 @@ async function runHwpConvert(ctx: Ctx, input: HwpConvertInput, deps: RadarDeps):
 }
 
 // ---- 쓰임 overlap_check: 기록 겹침 확인(MTG-기록겹침거르기 2단계) ----------------------------------------------------
-// 소유자·작업공간은 서버가 정한다. 기록 읽기는 모두 내 로그인 토큰이라 소유자 RLS가 걸린다. 못 읽은 기록(남의 것·없는 것·AI 제외)은 "unreadable"로만 알린다.
+// 소유자·작업공간은 서버가 정한다. 기록 읽기는 모두 내 로그인 토큰이라 소유자 RLS가 걸린다. 못 읽은 기록(남의 것·없는 것·보관)은 "unreadable"로만 알린다.
 // 하루 30회: 사용 기록 표에는 쓰임별 칸이 없어(DB 변경 금지) 호출 수 대신 "오늘 저장된 AI 판정 수 <= 30회 x 8쌍"으로 센다. 전체 하루 50회 합계는 checkBudget이 센다.
 const OVERLAP_DAILY_PAIRS = DAILY_LIMITS.overlap_check * OVERLAP_MAX_PAIRS;
 type OverlapRaw = { day: string; label: string; text: string };
@@ -4050,8 +4050,8 @@ async function loadOverlapRaw(ctx: Ctx, refs: string[]): Promise<Map<string, Ove
   }
   const baskets = idsOf("basket");
   if (baskets.length) {
-    for (const n of (await readOverlapList(ctx, `app_notes?workspace_id=eq.${ws}&kind=eq.basket&archived_at=is.null&ai_export_allowed=is.true&id=in.(${inList(baskets)})&select=id,workspace_id,kind,title,raw_text,occurred_at,updated_at,archived_at,ai_export_allowed&limit=${baskets.length}`)).map(aiNoteRow)) {
-      if (!isUuid(n.id) || String(n.workspace_id).toLowerCase() !== ctx.workspaceId || n.kind !== "basket" || n.archived_at != null || n.ai_export_allowed !== true) continue;
+    for (const n of (await readOverlapList(ctx, `app_notes?workspace_id=eq.${ws}&kind=eq.basket&archived_at=is.null&id=in.(${inList(baskets)})&select=id,workspace_id,kind,title,raw_text,occurred_at,updated_at,archived_at&limit=${baskets.length}`)).map(aiNoteRow)) {
+      if (!isUuid(n.id) || String(n.workspace_id).toLowerCase() !== ctx.workspaceId || n.kind !== "basket" || n.archived_at != null) continue;
       const at = timeOf(n.occurred_at), upd = timeOf(n.updated_at);
       const text = [typeof n.title === "string" ? n.title : "", typeof n.raw_text === "string" ? n.raw_text : ""].filter(Boolean).join("\n");
       out.set(`basket:${n.id.toLowerCase()}`, { day: kstDay(Number.isFinite(at) ? at : Number.isFinite(upd) ? upd : 0), label: "", text });
@@ -4915,7 +4915,7 @@ async function runWorkScope(ctx: Ctx, input: WorkScopeInput, deps: RadarDeps): P
   const ws = encodeURIComponent(ctx.workspaceId), days = weekDayKeys(input.week_start);
   let rows: unknown;
   try {
-    rows = await rest(ctx, `app_notes?workspace_id=eq.${ws}&kind=eq.diary&journal_day=gte.${days[0]}&journal_day=lte.${days[6]}&select=id,workspace_id,kind,raw_text,journal_day,archived_at,ai_export_allowed&order=journal_day.asc&limit=8`);
+    rows = await rest(ctx, `app_notes?workspace_id=eq.${ws}&kind=eq.diary&journal_day=gte.${days[0]}&journal_day=lte.${days[6]}&select=id,workspace_id,kind,raw_text,journal_day,archived_at&order=journal_day.asc&limit=8`);
   } catch {
     throw new Fail(503, "read_unavailable");
   }
@@ -5050,12 +5050,12 @@ async function runRecordOneLine(ctx: Ctx, input: RecordOneLineInput, deps: Radar
 async function runNoteTitle(ctx: Ctx, input: NoteTitleInput, deps: RadarDeps): Promise<Response> {
   const started = deps.now();
   const ws = encodeURIComponent(ctx.workspaceId);
-  const note = await readOne(ctx, `app_notes?id=eq.${input.id}&workspace_id=eq.${ws}&kind=eq.note&select=id,workspace_id,title,raw_text,updated_at,metadata,archived_at,ai_export_allowed&limit=2`);
+  const note = await readOne(ctx, `app_notes?id=eq.${input.id}&workspace_id=eq.${ws}&kind=eq.note&select=id,workspace_id,title,raw_text,updated_at,metadata,archived_at&limit=2`);
   if (!note || String(note.id).toLowerCase() !== input.id || String(note.workspace_id).toLowerCase() !== ctx.workspaceId) throw new Fail(404, "not_found");
   const meta = note.metadata && typeof note.metadata === "object" && !Array.isArray(note.metadata) ? note.metadata as Record<string, unknown> : {};
   const text = typeof note.raw_text === "string" ? note.raw_text : "";
   const skip = (reason: string) => { deps.log("note_title_skipped", { reason }); return json({ ok: true, kind: "note_title", id: input.id, skipped: reason }); };
-  if (note.archived_at != null || note.ai_export_allowed !== true) return skip("not_allowed");
+  if (note.archived_at != null) return skip("not_allowed");
   if (typeof meta.ai_title === "string" && meta.ai_title.trim()) return skip("done");
   if (hasOwnTitle(note.title, text)) return skip("own_title");
   // NOTE-AI제외정리: 비밀 모양 글이 든 노트도 만든다. 그 부분만 가려서 보낸다(note-secret.ts maskSecret).
@@ -5387,18 +5387,18 @@ async function runFindExpand(ctx: Ctx, input: FindExpandInput, deps: RadarDeps):
 }
 
 // ---- 쓰임 file_name: 첨부 파일 [AI 이름] 추천(ATT-이름고치기, file-name.ts) -------------------------------------------------------
-// 저장하지 않는다(추천만 돌려줌). 읽어 둔 글자가 없거나 AI 제외 기록이면 AI를 부르지 않고 skipped(사용량에 잡지 않음).
+// 저장하지 않는다(추천만 돌려줌). 읽어 둔 글자가 없거나 보관한 기록이면 AI를 부르지 않고 skipped(사용량에 잡지 않음).
 async function runFileName(ctx: Ctx, input: FileNameInput, deps: RadarDeps): Promise<Response> {
   const started = deps.now();
   const ws = encodeURIComponent(ctx.workspaceId), file = encodeURIComponent(input.drive_file_id);
   const skip = (reason: string) => { deps.log("file_name_skipped", { reason }); return json({ ok: true, kind: "file_name", skipped: reason }); };
   let fileName = "", text = "";
   if (input.target === "note") {
-    const note = await readOne(ctx, `app_notes?id=eq.${input.id}&workspace_id=eq.${ws}&select=id,workspace_id,kind,attachments,archived_at,ai_export_allowed&limit=2`);
+    const note = await readOne(ctx, `app_notes?id=eq.${input.id}&workspace_id=eq.${ws}&select=id,workspace_id,kind,attachments,archived_at&limit=2`);
     if (!note || String(note.id).toLowerCase() !== input.id) throw new Fail(404, "not_found");
     const att = (Array.isArray(note.attachments) ? note.attachments : []).find((a: unknown) => !!a && typeof a === "object" && (a as Record<string, unknown>).drive_file_id === input.drive_file_id) as Record<string, unknown> | undefined;
     if (!att || typeof att.file_name !== "string") throw new Fail(404, "not_found");
-    if (note.archived_at != null || note.ai_export_allowed !== true) return skip("not_allowed");
+    if (note.archived_at != null) return skip("not_allowed");
     fileName = att.file_name; text = noteOcrText(att);
   } else if (input.target === "task") {
     const row = await readOne(ctx, `app_task_attachments?google_task_id=eq.${encodeURIComponent(input.id)}&drive_file_id=eq.${file}&workspace_id=eq.${ws}&select=drive_file_id,file_name&limit=2`);
@@ -5876,7 +5876,7 @@ async function askSearch(ctx: Ctx, words: string[]): Promise<AskHit[]> {
   return hits;
 }
 
-// AI 제외 노트(ai_export_allowed=false)·보관 업데이트는 근거 목록에만 두고 AI에는 보내지 않는다. 확인하지 못하면 노트 근거는 모두 안 보낸다.
+// 찾은 노트는 모두 AI 재료로 보낸다(2026-12-12 사용자 결정 — ai_export_allowed로 가르지 않음). 내 로그인으로 다시 읽히지 않은 노트는 근거 목록에만 두고, 읽지 못하면 노트 근거는 모두 안 보낸다(비밀 가림을 할 수 없으므로).
 // NOTE-AI제외정리: 비밀 모양 노트도 보낸다. 그 부분은 AI 재료를 만들 때 가린다(web2-ask.ts askNoteAiText·askMaterial).
 async function markNoteSendable(ctx: Ctx, sources: AskSource[]) {
   const notes = sources.filter((s) => s.source === "note");
@@ -5884,9 +5884,9 @@ async function markNoteSendable(ctx: Ctx, sources: AskSource[]) {
   let allowed = new Set<string>();
   const aiText = new Map<string, string>();
   try {
-    const rows = await rest(ctx, `app_notes?workspace_id=eq.${encodeURIComponent(ctx.workspaceId)}&id=in.(${notes.map((s) => s.id).join(",")})&select=id,kind,title,raw_text,ai_export_allowed&limit=${notes.length}`);
+    const rows = await rest(ctx, `app_notes?workspace_id=eq.${encodeURIComponent(ctx.workspaceId)}&id=in.(${notes.map((s) => s.id).join(",")})&select=id,kind,title,raw_text&limit=${notes.length}`);
     if (Array.isArray(rows)) {
-      const ok = (rows as Record<string, unknown>[]).filter((r) => r?.ai_export_allowed === true);
+      const ok = (rows as Record<string, unknown>[]).filter((r) => isUuid(r?.id));
       allowed = new Set(ok.map((r) => String(r.id).toLowerCase()));
       for (const r of ok) { const t = askNoteAiText(r); if (t !== undefined) aiText.set(String(r.id).toLowerCase(), t); }
     }

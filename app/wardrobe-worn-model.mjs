@@ -13,12 +13,12 @@ export const plyOf = (slot, part) => (['tee', 'knit'].includes(slot) && UPPER.in
 // ---------- 파일 이름 ----------
 // 옛 그림: 이름 끝이 _OLD('K-01_OLD', 'K-01-w_OLD_V2').
 export const OLD = /_OLD(?:_[A-Z0-9]+)*$/;
-// 'K-05-w.png' → {wear:'K-05'}, 'BODY-01.png' → {body:true}, 기본 무지티 'PLAIN-S01-w.png' → {plain:'S01', on:true}(입은 그림)·'PLAIN-S01.png' → {plain:'S01', on:false}(펼친 그림, S = 반팔·L = 긴팔 + 두 자리 색 번호), 이름 끝이 _OLD(뒤에 _V2 등이 붙은 것도)이거나 다른 몸 그림 → {}(쓰지 않음), 보통 옷 그림 → null.
+// 'K-05-w.png' → {wear:'K-05'}, 'BODY-01.png' → {body:true}, 기본 무지티 'PLAIN-S01-w.png' → {plain:'S01', on:true}(입은 그림)·'PLAIN-S01.png' → {plain:'S01', on:false}(펼친 그림, S = 반팔·L = 긴팔, 기본 소품은 C 볼캡·B 비니·R 둥근 안경·Q 네모 안경·N 목도리 + 두 자리 색 번호), 이름 끝이 _OLD(뒤에 _V2 등이 붙은 것도)이거나 다른 몸 그림 → {}(쓰지 않음), 보통 옷 그림 → null.
 export function wornName(name) {
   const base = String(name ?? '').replace(/\s+/g, ' ').trim().replace(/\.[a-z0-9]{2,5}$/i, '').trim().toUpperCase(), png = /\.png$/i.test(String(name ?? '').trim());
   if (OLD.test(base)) return {};
   if (/^BODY-\d+$/.test(base)) return base === BODY_NAME && png ? {body: true} : {};
-  const tee = base.match(/^PLAIN-([SL]\d{2})(-W)?$/); if (tee) return png ? {plain: tee[1], on: !!tee[2]} : {};
+  const tee = base.match(/^PLAIN-([SLCBRQN]\d{2})(-W)?$/); if (tee) return png ? {plain: tee[1], on: !!tee[2]} : {};
   const code = base.match(/^(.+)-W$/)?.[1].trim();
   return code ? (png ? {wear: code} : {}) : null;
 }

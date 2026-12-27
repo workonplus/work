@@ -1,7 +1,7 @@
 // 옷장 코디(요청 4756번, 설계 docs/design/wardrobe.md 4-1~4-3·docs/design/wardrobe-outfit.md) — 화면·네트워크 없는 계산 한 곳.
 // 코디 한 벌 = '옷장/코디' 노트 metadata.wardrobe.outfit = [{note_id, layer, order, dx, dy, hidden, tuck}]. 옷 그림은 기기에서 만들지 않고 겹쳐 놓기만 한다(AI 없음).
 // 시트 '코디' 탭 글은 자료일 뿐이다(뜻을 실행하지 않고, 화면은 글자로만 그린다).
-import {SEASONS, OUTFIT_FOLDER, TOPS, WEAR_ROWS, partOfPly, propNamed} from './note-wardrobe-model.mjs';
+import {SEASONS, OUTFIT_FOLDER, TOPS, WEAR_ROWS, accSpot, partOfPly, propNamed} from './note-wardrobe-model.mjs';
 import {setValue} from './note-props-model.mjs';
 import {alike, cleanText, codeKey, cutText, parseSeasons, stableNoteId} from './wardrobe-sheet-model.mjs';
 
@@ -90,9 +90,7 @@ const CM = 1.27, MID = STAGE.w / 2;
 const ICON_BOX = {top: [3, 3, 18, 18, .88], outer: [3, 3, 18, 18, .88], bottom: [5, 3, 14, 18, .6], shoes: [1.5, 9, 21, 11, 2], hat: [4, 6, 18, 12, 1], acc: [4, 3, 16, 17, 1], hanger: [3, 4, 18, 13, 1]};
 export const iconBox = shape => { const [x, y, w, h, ratio] = ICON_BOX[shape] || ICON_BOX.hanger; return {x: x / 24, y: y / 24, w: w / 24, h: h / 24, ratio}; };
 const FULL = {x: 0, y: 0, w: 1, h: 1, ratio: 1};
-// 소품은 이름에서 자리를 안다(모자 = 머리, 목도리 = 목, 허리띠 = 허리). 모르면 몸 옆에 차례로.
-const ACC = [['head', /모자|캡|비니|햇|버킷/], ['neck', /목도리|머플러|스카프|넥타이|워머/], ['waist', /벨트|허리띠/]];
-export const accSpot = name => (ACC.find(([, re]) => re.test(String(name || ''))) || ['side'])[0];
+// 소품은 이름에서 자리를 안다(note-wardrobe-model.mjs accSpot: 모자 = 머리, 안경 = 얼굴, 목도리 = 목, 허리띠 = 허리). 모르면 몸 옆에 차례로.
 /**
  * 그림 한 장을 무대에 놓을 자리(무대 단위 left·top·width·height — 그림 칸 전체의 자리).
  * box = 그림 안에서 옷이 실제로 있는 자리(0~1, ratio = 그림 가로/세로). 옷마다 그림 속 크기가 달라도 목선·허리선과 옷 길이로 맞춘다.
@@ -110,6 +108,7 @@ export function placeGarment({layer, box = FULL, length = null, name = '', place
   else {
     const spot = icon ? 'side' : accSpot(name); // 소품 아이콘은 가방 모양 하나뿐이라 늘 몸 옆에
     if (spot === 'head') { y = 24; low = true; h = Math.min(34 * long, 30); }
+    else if (spot === 'face') { y = 17; h = Math.min(22 * long, 12); }
     else if (spot === 'neck') { y = 37; h = Math.min(38 * long, 80); }
     else if (spot === 'waist') { y = 104; h = Math.min(46 * long, 30); }
     else { x = 154; y = 120 - nth * 42; h = Math.min(34 * long, 46); }

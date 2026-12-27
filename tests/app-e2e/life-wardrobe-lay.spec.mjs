@@ -79,8 +79,8 @@ for (const [label, width, height, hand] of SIZES) test.describe(label, () => {
   });
 });
 
-test('폰 오늘 코디: 전체 화면에서 고른 옷을 옆으로 끌면 그 옷만, 보던 화면의 그림은 옷 위든 빈 곳이든 옆으로 밀면 다음 벌, 모자 자리는 모자가 있을 때만', async ({ browser }) => {
-  const page = await browser.newPage({ hasTouch: true }), many = Array.from({ length: 8 }, (_, i) => cloth(U(120 + i), `가상 옷 ${i}`, [2, 3, 2, 3, 6, 7, 2, 3][i], [1, 3, 2, 3, 4, 5, 1, 3][i])), { s, errors } = await open(page, 412, 860, { notes: [...CLOTHES(), ...many] }), F = first(page); await ready(F); await expect(home(page).locator('[data-lo-slot="hat"]')).toHaveCount(0);
+test('폰 오늘 코디: 전체 화면에서 고른 옷을 옆으로 끌면 그 옷만, 보던 화면의 그림은 옷 위든 빈 곳이든 옆으로 밀면 다음 벌, 등록한 모자가 없으면 모자 자리는 기본 모자 색 줄뿐', async ({ browser }) => {
+  const page = await browser.newPage({ hasTouch: true }), many = Array.from({ length: 8 }, (_, i) => cloth(U(120 + i), `가상 옷 ${i}`, [2, 3, 2, 3, 6, 7, 2, 3][i], [1, 3, 2, 3, 4, 5, 1, 3][i])), { s, errors } = await open(page, 412, 860, { notes: [...CLOTHES(), ...many] }), F = first(page); await ready(F); await expect(home(page).locator('[data-lo-slot="hat"] .lo-strip')).toHaveCount(1); await expect(home(page).locator('[data-lo-strip="head"] [data-lo-pick=""]')).toHaveAttribute('aria-pressed', 'true');
   const box = await F.boundingBox(), taken = []; for (const { id } of await laidIn(F)) taken.push(await F.locator(`[data-lo-g="${id}"]`).boundingBox());
   const put = await fingers(page), id = (await laidIn(F)).find(p => p.x > 50)?.id || PANTS; await enlarge(page, look0(page)); await drag(page, true, board(page), id, -96, 0); await page.waitForTimeout(400); await expect(home(page).locator('[data-lo-look="0"]')).toHaveClass(/is-on/); expect(await home(page).locator('[data-lo-rail]').evaluate(el => el.scrollLeft)).toBe(0); await expect.poll(() => s.writes.length).toBe(1); expect(taken.length).toBeGreaterThan(3); await shrink(page);
   const y = box.y + 3; await put('touchStart', [[330, y]]); for (let x = 300; x >= 60; x -= 30) await put('touchMove', [[x, y]]); await put('touchEnd'); await expect(home(page).locator('[data-lo-look="1"]')).toHaveClass(/is-on/);
