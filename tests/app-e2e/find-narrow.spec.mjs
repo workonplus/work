@@ -16,7 +16,7 @@ const DOC=lines=>({v:'ed1',doc:{type:'doc',content:lines.map(t=>({type:'paragrap
 const note=(n,title,folder,over={})=>({id:N(n),workspace_id:'w',kind:'note',title,raw_text:'',attachments:[],tags:[],occurred_at:'2026-10-05T01:00:00Z',created_at:'2026-10-01T00:00:00Z',updated_at:`2026-10-0${n}T00:00:00Z`,archived_at:null,ai_export_allowed:true,
   metadata:folder?{folder_id:folder,folder:FOLDERS.find(f=>f.id===folder).name}:{},...over});
 const list=(n,title,key,lines)=>note(n,title,null,{raw_text:lines.join('\n'),doc:DOC(lines),metadata:{[key]:true}});
-const NOTES=()=>[note(1,'바다마을 방문 정리',A1,{raw_text:'#답사 바다마을'}),note(2,'회의 준비',A,{raw_text:'#회의 다음 회의'}),note(3,'바다마을 사진',null),note(4,'등산 기록',B,{raw_text:'#산 능선'})];
+const NOTES=()=>[note(1,'바다마을 방문 정리',A1,{raw_text:'바다마을 둘러보기',tags:['답사']}),note(2,'회의 준비',A,{raw_text:'다음 회의',tags:['회의']}),note(3,'바다마을 사진',null),note(4,'등산 기록',B,{raw_text:'능선',tags:['산']})];
 const REMIND=()=>[list(5,'업무 노트','work_list',['☐ 견적 받기','☐ 서류 도장','☐ 자료 보내기','☐ 바다마을 전화','☐ 보고서 돌리기']),list(6,'잊지 말기','family_list',['☐ 우유 사기'])];
 const UPDATES=()=>[{...note(7,null,null),kind:'basket',raw_text:'지어낸 업데이트 하나'}];
 const search=(kind,id,title,over={})=>({kind,source:kind,id,title,matched_in:'title',snippet:null,occurred_at:'2026-10-01T00:00:00+00:00',day:null,state:null,project_id:null,project_name:null,organization_id:null,organization_name:null,...over});
@@ -70,7 +70,7 @@ for(const width of [1280,412]){
       await tree.locator(`[data-nx-tog="${A}"]`).click();
       await expect.poll(names).toEqual(['가상 업무']);
       await find.fill('없는낱말입니다');
-      await expect(tree).toHaveText('맞는 폴더 없음');await expect(rows).toHaveCount(0);
+      await expect(tree).toHaveText('');await expect(rows).toHaveCount(0);await expect(page.locator('#basketView').getByText('맞는 노트 없음')).toHaveCount(1);
       await find.fill('바다마을');
       await expect.poll(names).toEqual(['가상 업무','가상 지역']); // 낱말이 바뀌면 접은 것도 처음으로
     }else await shot(page,'notes-folder-find');
@@ -110,7 +110,7 @@ for(const width of [1280,412]){
   test(`잊지 말기 ${width}: 기억할 것 칸도 맞는 줄만, '없음'은 아무 데도 없을 때만`,async({page})=>{
     const errors=await open(page,width,{rows:[...REMIND(),...UPDATES()]});
     await page.evaluate(()=>window.KPTURouter.go('basket'));
-    const work=page.locator('[data-work-remind]'),fam=page.locator('[data-fam-remind]'),empty=page.locator('[data-forget-empty]');
+    const work=page.locator('#basketView [data-work-remind]'),fam=page.locator('#basketView [data-fam-remind]'),empty=page.locator('[data-forget-empty]');
     await expect(work.locator('.fam-remind-text')).toHaveCount(3);await expect(fam.locator('.fam-remind-text')).toHaveCount(1);
     const before=await work.locator('.fam-remind-text').allTextContents();
     const find=await screenFind(page);await find.fill('바다마을');
@@ -154,6 +154,26 @@ for(const width of [1280,412]){
     const box=await all(page,'10월 6일');
     await box.locator('[data-gs-group="day"] .gs-row').filter({hasText:'오늘 항목'}).click();
     await expect(page.locator('#tasksView')).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test(`찾기 ${width}: 이어 치는 동안 글자마다 서버에 묻지 않고, 목록도 멈춘 뒤 한 번만 그린다`,async({page})=>{
+    const errors=await open(page,width,{rows:NOTES(),found:[search('note',N(1),'바다마을 노트')],more:async get=>{for(const t of ['app_org_key_people','app_suborganizations'])await get('/rest/v1/'+t,()=>[])}});
+    const asked=[];page.on('request',r=>{const u=new URL(r.url());if(u.origin===SB)asked.push(u.pathname)});
+    const count=t=>asked.filter(p=>p.endsWith(t)).length,box=await all(page,'');
+    // 글자 사이를 두지 않고 이어 친다(시험 기계가 느려도 '빨리 치기'가 되게 화면 안에서 한 번에).
+    const type=input=>input.evaluate((el,words)=>{for(const w of words){el.value=w;el.dispatchEvent(new Event('input',{bubbles:true}))}},['바다','바다마','바다마을']);
+    await type(page.locator(width>760?'#gsTopInput':'#gsHeadInput'));
+    await expect(box.locator('[data-gs-group="note"] .gs-row')).toHaveCount(1);
+    expect(count('app_search_records')).toBe(1);expect(count('app_org_key_people')).toBe(1);
+    await page.keyboard.press('Escape');
+    await chooseBasketKind(page,'note');await noteViewOpen(page,'folder');
+    const rows=page.locator('#noteRows [data-note-row]');await expect(page.locator('#noteRows > *').first()).toBeVisible();
+    const find=await screenFind(page);
+    await page.evaluate(()=>{window.__draws=0;new MutationObserver(()=>{window.__draws++}).observe(document.querySelector('#noteRows'),{childList:true})});
+    asked.length=0;await type(find);
+    await expect(rows).toHaveCount(2);
+    expect(await page.evaluate(()=>window.__draws)).toBe(1);expect(asked).toEqual([]);
     expect(errors).toEqual([]);
   });
 

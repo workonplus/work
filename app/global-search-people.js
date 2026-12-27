@@ -4,24 +4,28 @@ import {mergePeople} from './global-search-top-model.mjs';
 import {hasFeature} from './my-features.js';
 import {openOnScreen} from './source-open.js';
 
-const KEEP_MS = 5 * 60 * 1000;
+const KEEP_MS = 5 * 60 * 1000, RETRY_MS = 60 * 1000; // 못 읽은 것이 있으면 1분 뒤에 다시 읽는다(글자마다 다시 묻지 않게)
 const enc = encodeURIComponent;
-let kept = null; // {ws, at, flight}
+let kept = null; // {ws, until, flight}
 window.addEventListener('kptu:session-changed', () => { kept = null; });
 
 const rowsOf = async (rt, path) => { const rows = await rt.api(path); return Array.isArray(rows) ? rows : []; };
-async function read(rt, ws) {
+async function read(rt, ws, onMiss) {
+  const miss = () => { onMiss(); return []; };
   const [people, contacts, orgs] = await Promise.all([
-    rowsOf(rt, `/rest/v1/app_org_key_people?workspace_id=eq.${enc(ws)}&select=id,organization_id,name,match_names&order=sort_order.asc,id.asc&limit=1000`).catch(() => []),
-    hasFeature(rt, 'tg_send').then(on => (on ? rowsOf(rt, `/rest/v1/app_tg_contacts?workspace_id=eq.${enc(ws)}&deleted_at=is.null&select=id,kind,name,aliases,roles&order=name.asc&limit=1000`) : [])).catch(() => []),
-    rowsOf(rt, `/rest/v1/app_suborganizations?workspace_id=eq.${enc(ws)}&select=id,name&limit=1000`).catch(() => []),
+    rowsOf(rt, `/rest/v1/app_org_key_people?workspace_id=eq.${enc(ws)}&select=id,organization_id,name,match_names&order=sort_order.asc,id.asc&limit=1000`).catch(miss),
+    hasFeature(rt, 'tg_send').then(on => (on ? rowsOf(rt, `/rest/v1/app_tg_contacts?workspace_id=eq.${enc(ws)}&deleted_at=is.null&select=id,kind,name,aliases,roles&order=name.asc&limit=1000`) : [])).catch(miss),
+    rowsOf(rt, `/rest/v1/app_suborganizations?workspace_id=eq.${enc(ws)}&select=id,name&limit=1000`).catch(miss),
   ]);
   return mergePeople({people, contacts, orgs});
 }
 export function loadPeople(rt = window.KPTURuntime, now = Date.now()) {
   const ws = rt?.context?.read?.()?.workspace?.id || '';
   if (!ws) return Promise.resolve([]);
-  if (!kept || kept.ws !== ws || now - kept.at > KEEP_MS) kept = {ws, at: now, flight: read(rt, ws).catch(() => [])};
+  if (!kept || kept.ws !== ws || now > kept.until) {
+    const mine = kept = {ws, until: now + KEEP_MS, flight: null};
+    mine.flight = read(rt, ws, () => { mine.until = now + RETRY_MS; }).catch(() => []);
+  }
   return kept.flight;
 }
 

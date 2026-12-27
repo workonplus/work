@@ -42,7 +42,7 @@ let seq = 0, timer = 0;
 function fresh() {
   return {text: '', words: [], also: [], hint: '', phase: 'idle', error: '', groups: null, server: null, kind: 'all',
     kindRows: null, kindTotal: 0, kindCapped: false, kindOffset: 0, kindMore: false, kindBusy: false, local: null,
-    day: '', dayRead: null, people: []}; // day: 검색어가 날짜 하나면 그날, dayRead: 그날 줄(null = 읽는 중), people: 이름이 맞은 사람
+    day: '', dayRead: null, people: []}; // day: 검색어가 날짜 하나면 그날, dayRead: 그날 줄(null = 아직), people: 이름이 맞은 사람
 }
 
 // ---------- 아이콘 ----------
@@ -78,7 +78,7 @@ function setText(text) {
   syncInputs(); syncAddress();
   clearTimeout(timer);
   const parsed = parseQuery(state.text);
-  if (state.text.trim()) { void peopleModule().then(m => m?.loadPeople()); void data.loadEvents().then(repaintLocal); void data.loadTasks().then(repaintLocal); }
+  if (state.text.trim()) { void readPeople(); void data.loadEvents().then(repaintLocal); void data.loadTasks().then(repaintLocal); }
   if (parsed.error) {
     seq++;
     Object.assign(state, {words: [], also: [], day: '', dayRead: null, people: [], groups: null, server: null, phase: state.text.trim() ? 'hint' : 'idle',
@@ -89,7 +89,9 @@ function setText(text) {
   if (parsed.words.join(' ') === state.words.join(' ') && state.phase === 'ready') { paintAll(); return; }
   const day = dayOfQuery(state.text);
   if (day !== state.day) { state.day = day; state.dayRead = null; }
-  state.phase = 'loading'; state.words = parsed.words; state.also = []; state.people = []; paintAll();
+  // 맨 위 사람 묶음은 아래 결과 묶음처럼 새 답이 올 때까지 그대로 둔다(글자마다 사라졌다 생기며 줄을 밀지 않게).
+  if (day) state.people = [];
+  state.phase = 'loading'; state.words = parsed.words; state.also = []; paintAll();
   timer = setTimeout(() => run(parsed.query), DEBOUNCE);
 }
 // ---------- 그날·그 사람(결과 맨 위) ----------
@@ -97,11 +99,9 @@ function setText(text) {
 let peoplePart = null, dayPart = null;
 const peopleModule = () => peoplePart ||= import('./global-search-people.js').catch(() => { peoplePart = null; return null; });
 const dayModule = () => dayPart ||= import('./global-search-day.js').catch(e => { dayPart = null; throw e; });
-const PEOPLE_WAIT_MS = 1500; // 사람 목록이 이보다 늦으면 이번 결과는 사람 없이 그린다(그린 뒤 끼워 넣어 줄을 밀지 않는다)
-async function findPeople(query) {
-  const read = peopleModule().then(m => m?.loadPeople()).catch(() => []);
-  return matchPeople(await Promise.race([read, new Promise(r => setTimeout(r, PEOPLE_WAIT_MS, []))]) || [], query);
-}
+const PEOPLE_WAIT_MS = 300; // 검색 답이 온 뒤 사람 목록을 더 기다리는 한도. 넘으면 이번 결과는 사람 없이 그린다(그린 뒤 끼워 넣어 줄을 밀지 않는다)
+const readPeople = () => peopleModule().then(m => m?.loadPeople()).catch(() => []);
+const findPeople = async (read, query) => matchPeople(await Promise.race([read, new Promise(r => setTimeout(r, PEOPLE_WAIT_MS, []))]) || [], query);
 async function readDay(day, mine) {
   let got;
   try { const [m, tasks] = await Promise.all([dayModule(), data.loadTasks()]); got = await m.readDay(day, tasks.list); got.failed ||= !!tasks.failed; }
@@ -114,7 +114,8 @@ async function run(query) {
   resetFolders();
   if (state.day) void readDay(state.day, mine);
   try {
-    const [r, people] = await Promise.all([data.searchRecords(query, {per: PREVIEW}), state.day ? [] : findPeople(query)]);
+    const reading = state.day ? null : readPeople(), r = await data.searchRecords(query, {per: PREVIEW});
+    const people = reading && mine === seq ? await findPeople(reading, query) : [];
     if (mine !== seq) return;
     state.people = people;
     state.server = r.groups; state.words = r.words?.length ? r.words : state.words;
@@ -238,7 +239,7 @@ function paint(host, where) {
   if (state.phase === 'ready' && state.also.length) { const also = el('p', 'gs-also', `비슷한 말로도 찾았어요: ${state.also.join(' · ')}`); also.dataset.gsAlso = '1'; box.append(also); }
   const list = el('div', 'gs-list'); list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', '검색 결과');
   list.id = `gsList-${where}`;
-  const day = state.kind === 'all' && state.day, people = state.kind === 'all' && state.phase === 'ready' ? state.people : [];
+  const day = state.kind === 'all' && state.day, people = state.kind === 'all' && state.groups ? state.people : [];
   if (day) list.append(dayNode(day, where));
   if (people.length) list.append(peopleNode(people, where));
   if (state.groups) {

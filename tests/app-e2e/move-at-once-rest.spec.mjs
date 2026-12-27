@@ -62,7 +62,7 @@ for (const deny of [false, true]) test(`업무 자료 폴더 색: 서버 답 전
   const { s, errors } = await library(page), hold = await holdRest(page, '/rest/v1/rpc/app_library_folder_set_color', { status: 500, body: { code: 'XX000', message: 'boom' } });
   await menuOf(page, 'par'); await page.locator('#luFolderMenu [data-lu-folder-action="paint"]').click();
   await page.locator('#luFolderMenu .fl-choice').getByRole('radio', { name: '자주', exact: true }).click();
-  const mark = page.locator('#libraryFolderNav .ft-row', { has: nav(page, 'par') }).locator('[data-fc]');
+  const mark = page.locator('#libraryFolderNav .ft-row', { has: page.locator('[data-lu-nav="par"]') }).locator('[data-fc]');
   await expect(mark.first()).toBeVisible();
   await expect.poll(() => hold.held.length).toBe(1);
   hold.open({ deny });
@@ -73,6 +73,7 @@ for (const deny of [false, true]) test(`업무 자료 폴더 색: 서버 답 전
 
 for (const deny of [false, true]) test(`업무 자료 [이름 순으로 정리]: 서버 답 전에 늘어서고 ${deny ? '거절되면 처음 순서로' : '되돌리기도 바로 된다'}`, async ({ page }) => {
   const { s, errors } = await library(page), hold = await holdRest(page, '/rest/v1/app_library_folders');
+  await page.locator('#libraryFolderNav [data-lu-nav-tog="par"]').click(); // 왼쪽 나무의 하위 폴더 줄을 펼친다
   await expect.poll(() => kids(page)).toEqual(['k10', 'k2', 'k1']);
   await menuOf(page, 'par'); await folderMenuItem(page, '이름 순으로 정리').click();
   await expect.poll(() => kids(page)).toEqual(['k1', 'k2', 'k10']);

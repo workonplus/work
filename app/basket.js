@@ -455,7 +455,8 @@ function paintNavKind(){
 }
 window.addEventListener('kptu:view-changed',paintNavKind);
 // The list holds only 처리 전 updates (미분류: not held, gone nowhere yet).
-let remindCards=[]; // 맨 위 '기억할 것' 칸들(아래에서 붙인다) — 찾는 중에는 목록과 같은 판정으로 거른다
+// remindCards: 맨 위 '기억할 것' 칸들(아래에서 붙인다). 찾는 동안에는 목록과 같은 판정으로 거른다.
+let remindCards=[];
 forget=mountForgetList(root.querySelector('[data-basket-rows]'),{rt,cards:find=>remindCards.reduce((n,c)=>n+c.setFind(find),0),statusEl:root.querySelector('[data-forget-status]'),
   updates:()=>({loading:!!loadingRun&&!notes.length,items:updateItems()}),
   onUpdateAct:(id,act,button)=>void updateAct(id,act,button),

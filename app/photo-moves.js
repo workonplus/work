@@ -153,6 +153,7 @@ export function createPhotoMoves(cx) {
     // PHOTO-폴더스위치 ②: 사진·하위 폴더가 든 폴더도 확인 한 번 뒤 폴더째 원드라이브 휴지통으로.
     const full = f.total > 0 || photoSubfolders(cx.od.tree(), id).length > 0;
     if (!await askConfirm(anchor, {text: `'${f.name}' 폴더를 삭제할까요?`, note: full ? `안의 사진 ${f.total}장과 하위 폴더까지 폴더째 원드라이브 휴지통으로 가요(원드라이브에서 30일 안에 되살림).` : '원드라이브 휴지통으로 가요(30일 보관).', ok: '삭제', danger: true})) return;
+    if (isPending()) return deleteFolder(anchor, id); // 묻는 사이 다른 것이 또 움직였다([다시 시도] 등): 끝난 뒤의 장수로 다시 묻는다
     const o = cx.owner(), gone = photoFolderSubtree(cx.od.tree(), id), rows = cx.od.tree().folders.filter(x => gone.has(x.id)), was = cx.od.at(), left = gone.has(was);
     // 서버 답 뒤(성공·실패 모두, [다시 시도]도): 답을 못 받고 실패로 본 때도 서버에 실제로 있는 나무로 맞춘다.
     const after = async ok => {
@@ -178,6 +179,7 @@ export function createPhotoMoves(cx) {
     await settleFirst();
     const f = info(); if (!f || f.making) return;
     if (!await askConfirm(anchor, {text: `'${f.name}' 폴더를 삭제할까요?`, note: `안의 파일과 하위 폴더도 함께 드라이브 휴지통으로 가요. ${cx.gd.trashNote}.`, ok: '드라이브 휴지통으로', danger: true})) return;
+    if (isPending()) return gdTrashFolder(anchor, id);
     // 지운 폴더(또는 그 아래)를 보고 있었으면 그 위 폴더로(지우기 전 나무에서 찾는다).
     const {levels, opened} = cx.gd, o = cx.owner(), was = cx.gd.at(), tree = cx.gd.tree(), up = photoFolderById(tree, id)?.parent_id ?? null;
     const left = was !== null && photoFolderTrail(tree, was).some(x => x.id === id), to = cx.gd.wide() ? (up ?? GDRIVE_TOP) : (up && up !== GDRIVE_TOP ? up : null);
