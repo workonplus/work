@@ -308,13 +308,10 @@
 .lc-pics{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--ds-gap-bar); }
 #appView .lc-pics button.lc-pane{ display:block; width:100%; min-width:0; padding:0; }
 .lc-face{ position:relative; display:block; height:var(--ds-wear-pane); overflow:hidden; border-radius:var(--ds-radius-box); background:var(--lo-bg,var(--kptu-surface-subtle)); }
-.lc-pics:is([data-wide="photo"],[data-wide="draw"]){ grid-template-columns:minmax(0,1fr); }
-#appView .lc-pics[data-wide="photo"] > button.lc-draw,#appView .lc-pics[data-wide="draw"] > button.lc-pane:not(.lc-draw){ display:none; }
-.lc-outs{ display:flex; flex-wrap:wrap; gap:0 var(--ds-button-gap); }
-#appView .lc-outs button.row-act{ color:var(--kptu-muted); font-size:var(--ds-text-meta); }
+.lc-pics[data-wide="draw"]{ grid-template-columns:minmax(0,1fr); }
+#appView .lc-pics[data-wide="draw"] > button.lc-pane:not(.lc-draw){ display:none; }
 .lc-strip{ display:flex; align-items:center; justify-content:center; gap:2px; color:var(--kptu-faint); }
 .lc-strip > :is(img,.lw-photo){ position:relative; inset:auto; flex:1 1 0; min-width:0; width:100%; height:100%; object-fit:cover; }
-.lc-pics[data-wide="photo"] .lc-strip :is(img){ object-fit:contain; }
 .lc-draw .lo-flat,.has-worn .lc-draw .lo-flat{ height:100%; aspect-ratio:auto; }
 .lc-say{ min-height:1.5em; margin:var(--ds-chip-row-gap) 0 0; color:var(--kptu-muted); font-size:var(--ds-text-meta); }
 #appView .lc-say button.row-act{ color:var(--kptu-primary-text); font-size:var(--ds-text-meta); }
