@@ -1700,10 +1700,10 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
       const titles = loaded ? null : sent?.titles || readTitleBodies(rt); titles?.catch(() => {});
       if (asked) readLinksOf(asked).catch(() => {});
       if (!late) readSides(owner); const inFolder = !!(pendingFolder || at);
-      let [rows, fold] = await Promise.all([freshRead(() => { const got = sent; sent = null; return got || readNoteList(rt, ahead ? {onFresh:() => { ahead.changed = true; if (ahead.drawn) redrawLate(owner); }} : {}); }), readNoteFolders(rt), pinLock.ready(), newsMarks.known(), viewPrefs.load?.(), ...(inFolder ? [sideRun.groups, sideRun.making] : [])]);
+      let [rows, fold] = await Promise.all([freshRead(() => { const got = sent; sent = null; return got || readNoteList(rt, ahead ? {onFresh:() => { ahead.changed = true; if (ahead.drawn) redrawLate(owner); }} : {}); }), freshRead(() => readNoteFolders(rt)), pinLock.ready(), newsMarks.known(), viewPrefs.load?.(), ...(inFolder ? [sideRun.groups, sideRun.making] : [])]);
       if (owner !== scope()) { if (marksRun === run) marksRun = 0; return; }
       // NOTE-새폴더바로: 읽는 사이 이 화면이 폴더를 만들거나 고쳤으면(folders는 고칠 때마다 새 배열) 받은 폴더 목록은 그 전 것일 수 있다 — 폴더만 다시 읽는다.
-      while (fold.ready && lastRead === run && folders !== foldersAt) { foldersAt = folders; fold = await readNoteFolders(rt); if (owner !== scope()) { if (marksRun === run) marksRun = 0; return; } }
+      while (fold.ready && lastRead === run && folders !== foldersAt) { foldersAt = folders; fold = await freshRead(() => readNoteFolders(rt)); if (owner !== scope()) { if (marksRun === run) marksRun = 0; return; } }
       const moved = run !== epoch, latest = lastRead === run; // latest: 더 새 읽기가 없다
       if (moved && !(latest && loaded && epoch - run === shown - shownAt && notes === had && !editing && !busy)) { if (marksRun === run) marksRun = 0; if (latest) missedRead = true; return; }
       const seen = selected ? readSeen() : '', same = back && loaded && !waiting && !pendingFolder && !pendingOpen && foldersReady && fold.ready && JSON.stringify(fold.folders) === JSON.stringify(allFolders) && sameRows(rows);
@@ -3466,6 +3466,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     if (parentId && folderPath(folders, parentId).length >= FOLDER_DEPTH_LIMIT) throw new Error(`폴더는 ${FOLDER_DEPTH_LIMIT}단까지만 만들 수 있어요.`);
     const name = cleanFolderName(typed); if (!name) throw new Error('폴더 이름은 1~40자로 써 주세요.');
     try {
+      await folderIdle();
       const row = await createNoteFolder({name, parent_id:parentId || null, parent:parentId ? folderById(parentId) : null, sort_order:nextSortOrder(folderSiblings(folders, {free:true, parentId:parentId || null}))}, rt);
       putFolder(row); folderSay(''); renderList();
       return row;
@@ -3506,9 +3507,10 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   }
   // Notes written before the folder table (no metadata.folder_id) sit in the top folder of the same name. Before that folder is
   // renamed, moved or deleted they get its id, so they stay with it.
+  const nameOnlyIn = folderId => notes.filter(x => folderOf(x) === folderId && !(x.metadata && typeof x.metadata.folder_id === 'string'));
   async function adopt(folderId) {
     const f = folderById(folderId); if (!f) return;
-    for (const n of notes.filter(x => folderOf(x) === folderId && !(x.metadata && typeof x.metadata.folder_id === 'string'))) {
+    for (const n of nameOnlyIn(folderId)) {
       applySaved(n.id, await setNoteFolderRef(n, f, rt));
     }
   }
@@ -3582,6 +3584,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     if (items.folders.length) {
       busy = true; paintSelectBar();
       try {
+        await folderIdle();
         for (const id of items.folders) {
           const f = folderById(id); if (!f || f.parent_id === targetId || !canMoveFolder(folders, id, targetId, FOLDER_DEPTH_LIMIT) || !canMoveWork(folders, id, targetId)) { if (f && f.parent_id !== targetId) failed++; continue; }
           try { if (!f.parent_id) await adopt(id); const row = await updateNoteFolder(id, {parent_id:targetId, sort_order:nextSortOrder(folderSiblings(folders, {free:true, parentId:targetId}))}, rt, f);
@@ -3609,6 +3612,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     flash(done);
     notify(`옮겼어요 ${count}개 → ${where}`, {label:`폴더 옮기기 ${count}개`, undo:async () => {
       for (const d of done.notes) if (d.up) await nestNote(d.id, d.up, d.from ? folderById(d.from) : null, owner); else moveNote(d.id, d.from ? folderById(d.from) : null, owner); // 곧바로 제자리(서버는 앞 쓰기 뒤에 차례대로)
+      if (done.folders.length) await folderIdle();
       for (const d of done.folders) { const row = await updateNoteFolder(d.id, {parent_id:d.from, sort_order:d.order}, rt, folderById(d.id)); folders = folders.map(x => x.id === d.id ? {...x, ...row} : x); }
       renderList(); return true;
     }});
@@ -3625,6 +3629,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     const temp = {id:`making:${++makingRun}`, parent_id:parentId || null, name, sort_order:order, making:true};
     making = [...making, temp]; putFolder(temp); folderSay(''); renderList(); showFolder(temp.id);
     try {
+      await folderIdle();
       const row = await createNoteFolder({name, parent_id:parentId || null, parent:parentId ? folderById(parentId) : null, sort_order:order}, rt);
       if (owner !== scope()) { dropMaking(temp); return null; }
       putFolder(row, temp); renderList(); showFolder(row.id); flash({notes:[], folders:[row]});
@@ -3644,8 +3649,8 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     const f = folderById(id); if (!f || busy || !canEditFolders()) return;
     const name = await askName('폴더 이름 바꾸기', f.name); if (!name || name === f.name || busy || !folderById(id)) return;
     busy = true;
-    try { if (!f.parent_id) await adopt(id); const row = await updateNoteFolder(id, {name}, rt, f); folders = folders.map(x => x.id === id ? {...x, ...row} : x); folderSay('');
-      notify(`폴더 이름을 '${name}'(으)로 바꿨어요.`, {label:'폴더 이름 바꾸기', undo:async () => { const back = await updateNoteFolder(id, {name:f.name}, rt, folderById(id)); folders = folders.map(x => x.id === id ? {...x, ...back} : x); renderList(); return true; }}); }
+    try { await folderIdle(); if (!f.parent_id) await adopt(id); const row = await updateNoteFolder(id, {name}, rt, folderById(id) || f); folders = folders.map(x => x.id === id ? {...x, ...row} : x); folderSay('');
+      notify(`폴더 이름을 '${name}'(으)로 바꿨어요.`, {label:'폴더 이름 바꾸기', undo:async () => { await folderIdle(); const back = await updateNoteFolder(id, {name:f.name}, rt, folderById(id)); folders = folders.map(x => x.id === id ? {...x, ...back} : x); renderList(); return true; }}); }
     catch (error) { folderFail(error); }
     finally { busy = false; renderList(); reloadIfWorkChanged(); }
   }
@@ -3667,6 +3672,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     if (workTrashing) return;
     workTrashing = true;
     try {
+      await folderIdle(); f = folderById(f.id) || f;
       const api = (path, opts) => rt.api(path, opts);
       const [{deleteToTrash}, library] = await Promise.all([import('./trash-actions.js'), import('./library-folder-notes.js')]);
       const pickAsk = await library.askFolderNotes(api, f.record_ref, trigger);
@@ -3681,6 +3687,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   }
   // 폴더 지우기: 안의 노트는 한 단 위로(맨 위였으면 폴더 밖), 안의 폴더는 DB가 한 단 위로. [되돌리기]는 같은 id로 다시 만들어 되돌린다.
   async function deleteFolder(id, trigger) {
+    await folderIdle();
     const f = folderById(id); if (!f || busy || !canEditFolders()) return;
     if (isWorkChild(f)) { await deleteWorkFolder(f, trigger); return; } // 업무 자료 거울: 업무 자료 폴더 휴지통(서버 함수 하나)
     if (isWorkRoot(f)) return; // 맨 위 '업무 메모'는 지울 수 없다(서버도 거절)
@@ -3989,40 +3996,23 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   }, true);
   host.querySelector('[data-nl-prop-pop]')?.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); closeCellPop({focus:true, discard:true}); } }, true); // 잡는 차례: 칸의 Esc(되돌림)보다 먼저 — 창째 닫음
   // ---- 순서 쓰기: 폴더(sort_order)·노트(metadata.order). 바꾼 줄만 저장, 알림의 [되돌리기]가 이전 값으로. ----
-  const folderSibs = parent => folderSiblings(folders, {free:true, parentId:parent || null});
-  async function applyFolderOrder(id, parent, changes) {
-    if (busy || !canEditFolders() || !changes.length) return;
-    const f = folderById(id); if (!f) return;
-    const owner = scope(), before = changes.map(c => { const x = folderById(c.id); return {id:c.id, parent_id:x?.parent_id || null, sort_order:x?.sort_order}; });
-    busy = true; paintSelectBar();
-    try {
-      if (!f.parent_id) await adopt(id);
-      for (const c of changes) {
-        const row = await updateNoteFolder(c.id, c.id === id ? {parent_id:parent || null, sort_order:c.order} : {sort_order:c.order}, rt, folderById(c.id));
-        if (owner !== scope()) return; folders = folders.map(x => x.id === c.id ? {...x, ...row} : x);
-      }
-      if (parent) openSet.add(parent);
-    } catch (error) { folderFail(error); busy = false; renderList(); void refresh(); return; }
-    finally { busy = false; }
-    folderSay(''); renderList(); flash({notes:[], folders:[{id}]});
-    notify('폴더 순서를 바꿨어요.', {label:'폴더 순서 바꾸기', undo:async () => {
-      for (const d of before) { const row = await updateNoteFolder(d.id, {parent_id:d.parent_id, sort_order:d.sort_order}, rt, folderById(d.id)); folders = folders.map(x => x.id === d.id ? {...x, ...row} : x); }
-      renderList(); return true;
-    }});
+  // 폴더 순서의 자리 정하기·저장·되돌리기는 note-folder-order.js — 처음 바꿀 때 받는다. 다른 폴더 쓰기는 앞서 바꾼 순서가 서버에 들어간 뒤에(folderIdle).
+  let folderOrder = null;
+  const folderIdle = async () => { if (folderOrder) await (await folderOrder.catch(() => null))?.idle(); };
+  async function orderFolders(run) {
+    if (busy || !canEditFolders()) return;
+    const owner = scope();
+    folderOrder ??= import('./note-folder-order.js').then(m => m.createNoteFolderOrder({rt, scope, folders:() => folders, render:renderList, reread:() => void refresh({back:true}),
+      putFolder:(id, change) => { folders = folders.map(x => x.id === id ? change(x) : x); },
+      nameOnly:id => { const f = folderById(id), ids = nameOnlyIn(id).map(n => n.id); if (ids.length) notes = notes.map(n => ids.includes(n.id) ? noteInFolder(n, f) : n); return ids; },
+      adopt:async (ids, id) => { for (const n of notes.filter(x => ids.includes(x.id) && folderOf(x) === id)) applySaved(n.id, await setNoteFolderRef(n, folderById(id), rt)); },
+      open:id => openSet.add(id), moved:id => { folderSay(''); flash({notes:[], folders:[{id}]}); }}));
+    const order = await folderOrder.catch(() => null);
+    if (!order) { folderOrder = null; folderSay('순서를 바꾸지 못했어요. 다시 해 주세요.'); return; }
+    if (!busy && owner === scope()) run(order);
   }
-  async function reorderFolder({id, parent, over, after}) {
-    const sibs = folderSibs(parent), others = sibs.filter(x => x.id !== id), at = others.findIndex(x => x.id === over) + (after ? 1 : 0);
-    const f = folderById(id); if (!f) return;
-    if ((f.parent_id || null) === (parent || null) && isSamePlace(sibs, id, at)) return;
-    const changes = placeAt(sibs, id, at);
-    // 상위가 달라지고 순서 값이 이미 맞아도 옮기는 폴더 줄은 항상 쓴다(placeAt이 옮기는 줄을 포함).
-    await applyFolderOrder(id, parent, changes);
-  }
-  async function stepFolder(id, dir) {
-    const f = folderById(id); if (!f) return;
-    const changes = stepPlan(folderSibs(f.parent_id), id, dir);
-    await applyFolderOrder(id, f.parent_id || null, changes);
-  }
+  const reorderFolder = plan => orderFolders(order => order.drop(plan));
+  const stepFolder = (id, dir) => orderFolders(order => order.step(id, dir));
   // 노트: 한 폴더 안(고정 노트 제외)에서 보이는 순서
   const manualList = folderId => sortNotesManual(notes.filter(n => folderOf(n) === folderId && !notePinnedAt(n)), notePinnedAt);
   // NOR1: 보이는 순서(그 칸이 지금 그린 순서) — '수정한 날 순' 폴더에서 끌 때 이 순서를 기준으로 자리를 정한다.
