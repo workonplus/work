@@ -4,9 +4,9 @@
 // 머리줄 이름으로 칸을 찾는다(칼로리/열량, kcal 괄호 없음, 칸 순서 바뀜도). 표 앞뒤 설명 글은 버린다.
 // 숫자 칸: '~'·'약'·쉼표·단위 떼고 숫자만, 범위(480~520)는 가운데 값. 합계 줄은 줄로 넣지 않고 따로 돌려준다(화면이 다시 더해 비교).
 // 기록 줄 모양은 repeat-meal-model.mjs·서버 검사 private.app_repeat_data_ok와 같다(이름 1~40자, kcal 0~5000, g 0~1000).
-import {foodName, mergeAmount, MEAL_ITEMS_MAX, AMOUNT_MAX} from './repeat-meal-model.mjs';
+import {foodName, mergeAmount, MEAL_ITEMS_MAX, AMOUNT_MAX, PASTE_KEYS} from './repeat-meal-model.mjs';
+export {PASTE_KEYS, pasteTotalDiff, userValues} from './repeat-meal-model.mjs';
 
-export const PASTE_KEYS = Object.freeze(['kcal', 'carb_g', 'protein_g', 'fat_g']);
 const HI = {kcal: 5000, carb_g: 1000, protein_g: 1000, fat_g: 1000};
 // 머리줄 칸 이름 → 칸. 위에서부터 먼저 맞는 것(‘포화지방’·‘당류’ 같은 다른 칸은 고르지 않는다).
 const HEAD = [
@@ -61,7 +61,12 @@ function headerMap(cells) {
 const HIDDEN = /[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g;
 export function parseMealPaste(value) {
   const text = String(value ?? '').replace(HIDDEN, '');
-  return parseTable(text) || parseKeyValue(text);
+  const table = parseTable(text);
+  if (table) return table;
+  const kv = parseKeyValue(text);
+  if (kv && !kv.rows.some(r => r.bad)) return kv;
+  const free = parseFree(text);
+  return free && (!kv || (free.rows.length >= kv.rows.length && free.rows.filter(r => r.bad).length < kv.rows.filter(r => r.bad).length)) ? free : kv;
 }
 function parseTable(text) {
   const lines = String(text ?? '').replace(/\r\n?/g, '\n').split('\n');
@@ -146,14 +151,66 @@ function parseKeyValue(text) {
   return {rows: rows.slice(0, MEAL_ITEMS_MAX), total, over: Math.max(0, rows.length - MEAL_ITEMS_MAX)};
 }
 
-// 붙여 넣은 합계와 앱이 다시 더한 값이 10% 넘게 다른 칸들(붙여 넣은 합계가 0인 칸은 보지 않는다).
-export function pasteTotalDiff(items, total) {
-  if (!total) return [];
-  const sum = {kcal: 0, carb_g: 0, protein_g: 0, fat_g: 0};
-  for (const it of items || []) for (const k of PASTE_KEYS) sum[k] += Number(it?.[k]) || 0;
-  return PASTE_KEYS.filter(k => Number(total[k]) > 0 && Math.abs(sum[k] - total[k]) / total[k] > 0.1).map(k => ({key: k, pasted: total[k], sum: k === 'kcal' ? Math.round(sum[k]) : r1(sum[k])}));
+// MEALPASTE4(2026-12-28): 정해진 모양이 없는 채팅 글. 줄 모양을 맞추지 않고 '이름표 + 숫자'를 글 어디서든 찾는다.
+//   '총 약 825 kcal야.' / '탄 105g / 단 30g / 지 31g' · '가상 김밥 450kcal (탄 70, 단 12, 지 14)' · '탄단지 105/30/31' · '105g 탄수화물'
+// 음식 이름이 없으면 합계로 보고 한 줄('한 끼')로 넣는다(nameless — 화면이 이름만 적힌 앞 줄이 있으면 거기에 숫자를 채운다).
+//   이름을 못 찾았는데 다른 말이 더 있으면 prose — 화면은 AI가 이름까지 읽게 먼저 묻고, 안 되면 이 숫자를 쓴다.
+const N1 = '(?:약|대략|~|≈|∼)?\\s*(\\d[\\d,]*(?:\\.\\d+)?)(?:\\s*(?:kcal|g)?\\s*[~\\-–—∼〜]\\s*(?:약\\s*)?(\\d[\\d,]*(?:\\.\\d+)?))?';
+const GAP = '\\s*(?:[은는이가]\\s*)?[:：=]?\\s*\\(?\\s*';
+const NOT_KO = '(?<![가-힣a-z])', NOT_PART = '(?<!(?:포화|트랜스|콜레스테롤)\\s*)';
+const FREE = [
+  ['kcal', [`${N1}\\s*(?:kcal|㎉|킬로\\s*칼로리|칼로리)`, `${NOT_KO}(?:총\\s*)?(?:칼로리|열량|에너지|calories?)${GAP}${N1}`]],
+  ['carb_g', [`${NOT_KO}(?:순\\s*)?(?:탄수화물|탄수|탄|carbohydrates?|carbs?)${GAP}${N1}\\s*(?:g|그램)?`, `${N1}\\s*(?:g|그램)\\s*(?:의\\s*)?(?:탄수화물|carbs?)`]],
+  ['protein_g', [`${NOT_KO}(?:단백질|단백|단|proteins?)${GAP}${N1}\\s*(?:g|그램)?`, `${N1}\\s*(?:g|그램)\\s*(?:의\\s*)?(?:단백질|proteins?)`]],
+  ['fat_g', [`${NOT_KO}${NOT_PART}(?:총\\s*)?(?:지방|지|fats?)${GAP}${N1}\\s*(?:g|그램)?`, `${N1}\\s*(?:g|그램)\\s*(?:의\\s*)?(?:지방|fats?)`]],
+].map(([k, list]) => [k, list.map(r => new RegExp(r, 'i'))]);
+const TRIPLE = /탄\s*[·/,:]?\s*단\s*[·/,:]?\s*지\D{0,8}(\d+(?:\.\d+)?)\s*g?\s*[/·,:\s-]\s*(\d+(?:\.\d+)?)\s*g?\s*[/·,:\s-]\s*(\d+(?:\.\d+)?)\s*g?/;
+const FREE_SUM = /(?:^|[\s(])(?:총|합계|합산|총합|총계|전체|모두|다\s*합(?:치|하)\S*|total)(?=[\s:：()약\d]|$)/i;
+const OTHER = /(?:포화\s*지방|불포화\s*지방|트랜스\s*지방|당류|식이\s*섬유|나트륨|콜레스테롤|sodium|sugars?|fiber)\s*[:：]?\s*(?:약\s*)?\d[\d,.]*\s*(?:m?g|그램)?/gi; // 앱이 받지 않는 칸은 먼저 뺀다
+const FILLER = /(?:^|\s)(?:\d+\s*인분\s*기준|기준|한\s*끼|식사|예상|추정|총|합계|합산|총합|총계|전체|모두|대략|약|정도|및|그리고|영양\s*성분|영양소|탄단지|(?:칼로리|열량|탄수화물|단백질|지방)[은는이가]?|추정치|예상치|야|이야|예요|이에요|입니다|임|에요|kcal|total|g)(?=\s|$)/gi;
+const num1 = (a, b) => { const x = Number(String(a).replace(/,/g, '')); return b ? (x + Number(String(b).replace(/,/g, ''))) / 2 : x; };
+function freeLine(line) {
+  const nums = {}; let rest = ` ${line.replace(OTHER, ' ')} `, bad = false, cut = Infinity;
+  const drop = m => { const at = rest.indexOf(m); cut = Math.min(cut, at); rest = rest.slice(0, at) + ' '.repeat(m.length) + rest.slice(at + m.length); };
+  const put = (k, n) => { if (!Number.isFinite(n) || n < 0 || n > HI[k]) bad = true; else nums[k] = k === 'kcal' ? Math.round(n) : r1(n); };
+  const t = TRIPLE.exec(rest);
+  if (t) { put('carb_g', +t[1]); put('protein_g', +t[2]); put('fat_g', +t[3]); drop(t[0]); }
+  for (const [k, list] of FREE) for (const re of list) {
+    if (k in nums) break;
+    const m = re.exec(rest); if (!m) continue;
+    put(k, num1(m[1], m[2])); drop(m[0]);
+  }
+  const sum = FREE_SUM.test(line);
+  // 이름은 첫 숫자 앞에 적힌 것만(뒤에 남은 말은 설명이다).
+  let name = rest.slice(0, cut).replace(/[()（）[\]{}|/·•,:：=~≈+→\-–—*#.!?"']+/g, ' ').replace(/\s+/g, ' ');
+  for (let was = ''; was !== name;) { was = name; name = name.replace(FILLER, ' '); }
+  name = name.replace(/\s+/g, ' ').trim();
+  return {nums, bad, sum, name: /[가-힣a-z]{2}/i.test(name) ? name : ''};
 }
-
-// 사람이 준 값(붙여 넣음·손으로 넣음)인 칸인가: 참고 표 코드(ref) 없이 숫자가 하나라도 있는 칸. 이런 칸은 이름을 바꿔도
-// 참고 표·AI 추정으로 덮지 않는다(요청 4323 결정 '붙여넣기 없을 때만 추측해서 채워'). 서버에 따로 표시 칸을 두지 않아 다시 불러와도 같은 판정.
-export const userValues = it => !!it && !it.ref && PASTE_KEYS.some(k => Number(it[k]) > 0);
+// 이름으로 볼 만한 줄인가: 짧고, 말로 끝나는 문장이 아니다('…먹었어요', '…계산했습니다').
+const nameLike = v => !!v && [...v].length <= 30 && !/(?:요|다|죠|네|까|야|음|함|됨|세요)$/.test(v);
+function parseFree(text) {
+  const blocks = [], has = b => b && PASTE_KEYS.some(k => k in b.nums);
+  let cur = null, wait = '', prose = false;
+  const flush = () => { if (has(cur)) blocks.push(cur); cur = null; };
+  for (const raw of String(text ?? '').replace(/\r\n?/g, '\n').split('\n')) {
+    const line = stripLead(raw);
+    if (!line) continue;
+    const got = freeLine(line), found = PASTE_KEYS.some(k => k in got.nums);
+    if (got.name && !nameLike(got.name)) prose = true;
+    if (!found) { if (nameLike(got.name) && !/[:：]\s*$/.test(line) && !got.sum) { flush(); wait = got.name; } else if (got.sum) { flush(); wait = ''; cur = {name: '', sum: true, nums: {}, bad: false}; } continue; }
+    const name = nameLike(got.name) ? got.name : '';
+    if (!cur || (name && !got.sum && has(cur)) || (got.sum && !cur.sum) || PASTE_KEYS.some(k => k in got.nums && k in cur.nums)) { flush(); cur = {name: got.sum ? '' : name || wait, sum: got.sum, nums: {}, bad: false}; if (!got.sum) wait = ''; }
+    Object.assign(cur.nums, got.nums); cur.bad ||= got.bad;
+  }
+  flush();
+  // 단위 하나만 우연히 걸린 글('닭가슴살 200g')은 여기까지 오지 않지만, 열량도 없이 한 칸뿐이면 영양 글로 보지 않는다.
+  const ok = blocks.filter(b => 'kcal' in b.nums || Object.keys(b.nums).length >= 2);
+  const foods = ok.filter(b => b.name && !b.sum), sums = ok.filter(b => !b.name || b.sum);
+  const use = foods.length ? foods : sums.slice(-1);
+  if (!use.length) return null;
+  const nameless = !foods.length && !wait;
+  const rows = use.map(b => ({item: {...mergeAmount({name: foodName(b.name || wait || '한 끼'), amount: ''}), kcal: 0, carb_g: 0, protein_g: 0, fat_g: 0, ...b.nums}, bad: b.bad || PASTE_KEYS.some(k => !(k in b.nums))}));
+  const total = foods.length && sums.length ? {kcal: 0, carb_g: 0, protein_g: 0, fat_g: 0, ...sums.at(-1).nums} : null;
+  return {rows: rows.slice(0, MEAL_ITEMS_MAX), total, over: Math.max(0, rows.length - MEAL_ITEMS_MAX), ...(nameless ? {nameless: true, prose} : {})};
+}
