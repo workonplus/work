@@ -1,0 +1,80 @@
+// SPEED-SWITCH(12/28 속도 요청): 읽기 차례표. 읽기(GET·readOnly)는 여기서 한 줄로 서서 나간다 — 한 화면이 수십 개를 한꺼번에 보내면 서버 줄에서 서로 막아
+// 가벼운 읽기도 몇 초 뒤에 끝났고, 메뉴를 빨리 옮기면 떠난 화면의 읽기가 새 화면 앞을 막았다. 쓰기는 줄을 서지 않고 늘 바로 보낸다.
+// - 앞줄: 지금 보이는(또는 막 누른) 화면의 읽기. 한꺼번에 FRONT개까지, 보낸 차례대로.
+// - 뒷줄: 떠난 화면이 아직 못 보낸 읽기, 미리 열기(open-ahead.mjs)의 읽기, back:true 요청. 앞줄에 가 있는 것이 BEHIND개보다 적을 때만 하나씩 나간다.
+//   그 화면을 누르면(front) 그 화면의 뒷줄 읽기가 곧바로 앞줄이 된다. 뒷줄에 선 읽기를 지금 화면이 또 물으면(합치기에 붙으면) 그것도 앞줄로 올린다(lift).
+// - 표 읽기(db)와 서버 함수(fn)는 서버가 달라 줄을 따로 센다. 시간 한도(timeoutMs)는 전처럼 보낸 때부터 센다.
+// - 로그인한 사람이 바뀌면 아직 못 보낸 읽기는 보내지 않고 버린다. 메모리만 쓴다(기기 저장 없음).
+// 앱 요청 길(runtime-client.js api)의 읽기 합치기·미리 보낸 읽기의 뜻은 그대로다 — 이 줄은 그 안쪽, 실제로 보내는 자리 하나만 잡는다.
+// 첫 화면이 뜬 뒤에 붙는다(loader-v2.js → open-ahead.mjs startAhead). 그 전(앱 시작)의 읽기는 전처럼 바로 나간다.
+export const FRONT = 8, BEHIND = 2;
+// deps = runtime-client.js가 주는 것: send(실제 보내기), quiet(조용해질 때), keyOf(읽기 합치기 키), epoch(로그인 세대), RuntimeError.
+export function makeTurns({send, quiet, keyOf, epoch, RuntimeError}, {front = null} = {}) {
+  const lanes = {db: {queue: [], running: new Set()}, fn: {queue: [], running: new Set()}}, all = [lanes.db, lanes.fn];
+  let frontView = front, aheadView = null, touched = false;
+  const laneOf = path => lanes[String(path).includes('/functions/v1/') ? 'fn' : 'db'];
+  // 0 = 앞줄, 1 = 떠난 화면, 2 = 미리 열기·뒤에서 하는 일.
+  const rank = e => e.owner === frontView ? 0 : (e.behind ? 2 : 1);
+  function pump(lane) {
+    for (;;) {
+      let best = null, low = 3;
+      for (const e of lane.queue) { const r = rank(e); if (r < low) { best = e; low = r; if (!r) break; } }
+      if (!best) return;
+      if (low) { if (lane.running.size >= BEHIND) return; }
+      else { let n = 0; for (const e of lane.running) if (!rank(e)) n++; if (n >= FRONT) return; }
+      lane.queue.splice(lane.queue.indexOf(best), 1); lane.running.add(best); best.go();
+    }
+  }
+  const pumpAll = () => all.forEach(pump);
+  const gone = () => new RuntimeError('화면을 떠나 요청을 거뒀어요.', {code: 'aborted', retryable: true});
+  async function request(path, options = {}) {
+    if (String(options.method || 'GET').toUpperCase() !== 'GET' && !options.readOnly) return send(path, options);
+    if (options.back) { await quiet(); if (options.signal?.aborted) throw gone(); }
+    const lane = laneOf(path), ahead = !options.back && !!aheadView && !touched;
+    const entry = {owner: options.back ? Symbol('back') : (ahead ? aheadView : frontView), behind: !!options.back || ahead, key: options.back ? null : keyOf(path, options), epoch: epoch()};
+    await new Promise((go, fail) => {
+      const leave = () => { const at = lane.queue.indexOf(entry); if (at >= 0) { lane.queue.splice(at, 1); fail(gone()); } };
+      entry.go = () => { options.signal?.removeEventListener?.('abort', leave); go(); }; entry.fail = fail;
+      if (options.signal?.aborted) { fail(gone()); return; }
+      options.signal?.addEventListener?.('abort', leave, {once: true});
+      lane.queue.push(entry); pump(lane);
+    });
+    try { return await send(path, options.back ? {...options, back: false} : options); }
+    finally { lane.running.delete(entry); pump(lane); }
+  }
+  return {
+    request,
+    // 지금 누른(보이는) 화면.
+    front(view) { frontView = view || null; touched = true; pumpAll(); },
+    // 미리 열기가 화면 하나를 여는 동안(view) 나간 읽기는 그 화면의 뒷줄이다. 그 사이 사람이 누르거나 치면(touch) 그 뒤 읽기는 다시 지금 화면 것으로 본다.
+    ahead(view) { aheadView = view || null; touched = false; },
+    touch() { touched = true; },
+    lift(path, options = {}) {
+      if (options.back || options.singleFlight === false) return;
+      const key = keyOf(path, options);
+      if (!key) return;
+      let moved = false;
+      for (const lane of all) for (const e of lane.queue) if (e.key === key && rank(e)) { e.owner = frontView; e.behind = false; moved = true; }
+      if (moved) pumpAll();
+    },
+    // 로그인한 사람이 바뀜: 옛 세대의 못 보낸 읽기를 버린다.
+    drop() {
+      for (const lane of all) {
+        const stale = lane.queue.filter(e => e.epoch !== epoch());
+        lane.queue = lane.queue.filter(e => e.epoch === epoch());
+        for (const e of stale) e.fail(new RuntimeError('로그인 상태가 바뀌어 요청을 중단했습니다.', {code: 'session_changed', retryable: false}));
+      }
+    },
+    waiting: () => lanes.db.queue.length + lanes.fn.queue.length,
+  };
+}
+// 앱에 붙이기(한 번). 지금 보이는 화면을 앞줄로 삼고, 화면 이동·로그인 바뀜·누름을 듣는다.
+export function installTurns(win = window) {
+  const rt = win.KPTURuntime;
+  if (rt.turns) return rt.turns;
+  const turns = rt.setTurns(deps => makeTurns(deps, {front: win.KPTURouter?.current || null}));
+  win.addEventListener('kptu:view-changed', event => turns.front(event.detail?.view));
+  win.addEventListener('kptu:session-changed', () => turns.drop());
+  for (const type of ['pointerdown', 'keydown']) win.addEventListener(type, () => turns.touch(), {capture: true, passive: true});
+  return turns;
+}

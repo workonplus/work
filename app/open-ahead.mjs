@@ -1,0 +1,63 @@
+// SPEED-SWITCH(12/28 속도 요청): 미리 열기. 첫 화면이 다 뜬 뒤 쉬는 틈에, 메뉴 화면을 하나씩 '한 번 연 화면'으로 만들어 둔다 —
+// 화면 프로그램을 실행하고 첫 자료를 읽어 숨은 칸에 그려 둔다(view-loader.js load와 같은 길). 그러면 처음 눌러도 '두 번째 누름'처럼 받아 둔 내용이 바로 보이고,
+// 화면 들어오기가 전처럼 뒤에서 새로 읽는다(돌아올 때 새로 읽기 규칙 그대로).
+// - 켤 때 한 번, 화면마다 한 번뿐이다(다시 읽기·되풀이 없음). 메모리(화면 칸)에만 둔다. 로그인한 사람이 바뀌면 멈춘다(앱이 화면을 새로 연다 — loader-v2.js).
+// - 한 번에 한 화면, 조용할 때만: 보이는 화면의 요청이 모두 끝났고(KPTURuntime.quiet), 누른 화면을 부르는 중이 아니고, 방금 누르거나 친 것이 없고, 탭이 보일 때.
+//   그 읽기는 읽기 차례표(read-turns.mjs)의 뒷줄로 나간다 — 누른 화면의 읽기가 늘 먼저다. 미리 여는 중인 화면을 누르면 그 읽기가 앞줄이 된다.
+// - 잠긴 화면은 열지 않는다: 잠금 설정을 아직 모르면 아무것도 미리 열지 않고, 잠긴 기능·앱 전체 잠금이면 열지 않는다(view-loader.js load도 받지 않는다).
+//   운영자 화면은 기능 답을 받아 키가 있을 때만(답을 못 읽었으면 열지 않는다 — 누를 때의 판정보다 좁다).
+// - 데이터 아끼기 설정이면 하지 않는다(화면 프로그램 미리 받기 warm과 같음).
+import {installTurns} from './read-turns.mjs';
+import {myFeaturesOrNull} from './my-features.js';
+import {hasKey} from './full-app.mjs';
+// 메뉴에 있는 화면(차례 = 메뉴 차례). 열 때 다른 화면으로 보낼 수 있는 화면(휴식)·무거운 편집기(HWP)·설정류는 넣지 않는다.
+export const AHEAD_VIEWS = ['basket', 'calendar', 'tasks', 'team', 'meetings', 'library', 'files', 'reading', 'photos', 'diary', 'habits', 'wardrobe', 'plants', 'recs', 'outside', 'weekly', 'telegram', 'calls'];
+export const CALM_MS = 1200;
+let started = false;
+export function startAhead(win = window) {
+  const doc = win.document, loader = win.KPTUViewLoader, rt = win.KPTURuntime;
+  if (started || !loader?.ahead || !rt?.setTurns) return false;
+  started = true;
+  const turns = installTurns(win);
+  if (win.navigator.connection?.saveData) return false;
+  let off = false, lastInput = -CALM_MS;
+  const touched = () => { lastInput = win.performance.now(); };
+  for (const type of ['pointerdown', 'keydown', 'wheel', 'touchmove']) win.addEventListener(type, touched, {capture: true, passive: true});
+  win.addEventListener('kptu:view-changed', touched);
+  win.addEventListener('kptu:session-changed', () => { off = true; });
+  const idle = () => new Promise(resolve => win.requestIdleCallback ? win.requestIdleCallback(resolve, {timeout: 2000}) : win.setTimeout(resolve, 50));
+  const shown = () => doc.visibilityState === 'visible';
+  // 조용해질 때까지 기다린다. 그만두어야 하면 false.
+  async function calm() {
+    for (;;) {
+      if (off) return false;
+      if (!shown()) { await new Promise(resolve => doc.addEventListener('visibilitychange', resolve, {once: true})); continue; }
+      if (loader.ahead.busy().length) { await Promise.allSettled(loader.ahead.busy()); continue; }
+      await rt.quiet();
+      const left = lastInput + CALM_MS - win.performance.now();
+      if (left > 0) { await new Promise(resolve => win.setTimeout(resolve, left)); continue; }
+      await idle();
+      if (!loader.ahead.busy().length && shown() && lastInput + CALM_MS <= win.performance.now()) return !off;
+    }
+  }
+  async function allowed(view) {
+    const lock = win.KPTUFeatureLock;
+    if (!lock?.settings?.() || lock.locked(view)) return false;
+    const need = loader.ahead.need(view);
+    if (!need) return true;
+    const have = await myFeaturesOrNull(rt).catch(() => null);
+    return Array.isArray(have) && hasKey(have, need);
+  }
+  void (async () => {
+    for (const view of AHEAD_VIEWS) {
+      if (!await calm()) return;
+      if (loader.isLoaded(view) || !await allowed(view)) continue;
+      if (off) return;
+      if (loader.ahead.busy().length || loader.isLoaded(view)) continue; // 판정을 기다리는 사이 사람이 눌렀다 — 그 화면은 누른 길로 열린다
+      turns.ahead(view);
+      try { await loader.ahead.load(view); } catch (err) { console.warn('open ahead', view, err?.name || 'Error'); }
+      finally { turns.ahead(null); }
+    }
+  })();
+  return true;
+}

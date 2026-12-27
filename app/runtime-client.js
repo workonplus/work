@@ -296,7 +296,7 @@
   function checkRequestSession(expectedSessionEpoch){
     if(expectedSessionEpoch!=null&&expectedSessionEpoch!==sessionEpoch)throw new RuntimeError('로그인 상태가 바뀌어 요청을 중단했습니다.',{code:'session_changed',retryable:false});
   }
-  async function apiRequest(path,{method='GET',body=null,prefer='',auth=true,headers={},timeoutMs=config.timeoutMs,refreshSession=true,expectedSessionEpoch=null,keepalive=false,readOnly=false,signal=null,back=false}={}){
+  async function sendNow(path,{method='GET',body=null,prefer='',auth=true,headers={},timeoutMs=config.timeoutMs,refreshSession=true,expectedSessionEpoch=null,keepalive=false,readOnly=false,signal=null,back=false}={}){
     checkRequestSession(expectedSessionEpoch);
     if(back){await quiet();if(signal?.aborted)throw new RuntimeError('화면을 떠나 요청을 거뒀어요.',{code:'aborted',retryable:true});checkRequestSession(expectedSessionEpoch)}
     if(auth&&refreshSession){
@@ -399,6 +399,10 @@
   function quiet(){return new Promise(done=>{quietWaiters.push(done);quietTimer||=setTimeout(checkQuiet,QUIET_MS)})}
   function countScreen(flight){const mine={at:clock()};lastTurn=mine.at;screenFlights.add(mine);const end=()=>{screenFlights.delete(mine);lastTurn=clock();if(quietTimer){clearTimeout(quietTimer);quietTimer=setTimeout(checkQuiet,QUIET_MS)}};flight.then(end,end);return flight}
   window.addEventListener?.('kptu:view-changed',()=>{lastTurn=clock()});
+  // SPEED-SWITCH: 읽기 차례표(read-turns.mjs)가 첫 화면 뒤에 붙는다 — 붙기 전(앱 시작)과 쓰기는 전처럼 바로 보낸다. 합치기·미리 보낸 읽기의 뜻은 그대로.
+  let turns=null;
+  const apiRequest=(path,options={})=>turns?turns.request(path,options):sendNow(path,options);
+  function setTurns(make){turns=make({send:sendNow,quiet,keyOf:getKey,epoch:()=>sessionEpoch,RuntimeError});return turns}
   // 이용자 기능 줄이기(이슈 5071): AI가 꺼진 계정은 AI 주소로 요청을 보내지 않는다. 어떤 주소가 AI인지·켬 판정은 ai-on.mjs 한 곳이 정한다(AI 주소가 아니면 null — 기다림 없음).
   let aiGate=null;
   function setAiGate(gate){aiGate=typeof gate==='function'?gate:null}
@@ -407,6 +411,7 @@
     if(wait)await wait;
     // Validate before sharing a flight: a stale caller must not join a current one.
     checkRequestSession(options.expectedSessionEpoch);
+    turns?.lift(path,options);
     if(options.back)return apiRequest(path,options); // 뒤에서 하는 요청은 화면 요청과 합치지 않는다(차례를 기다리는 것에 화면이 붙지 않게)
     const dedupe=options.singleFlight!==false;
     const getFlightKey=dedupe?getKey(path,options):null;
@@ -439,6 +444,8 @@
     api,
     setAiGate,
     quiet,
-    prefetch
+    prefetch,
+    setTurns,
+    get turns(){return turns}
   };
 })();

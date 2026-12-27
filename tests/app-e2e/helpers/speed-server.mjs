@@ -44,12 +44,32 @@ export function egressGroup(address) {
 }
 // marks: 목록 판(app_list_stamp·<표>_mark)을 아는 서버로 답한다(끄면 그 전 서버).
 // realFor: 자료를 바꿔 끼울 때 (작업공간 id, 사람 id) → 표들(기본 realTables, 바이트 예산은 budgetTables).
-export async function installSpeedServer(page, {delays = SPEED_DELAYS, features = ['outside'], real = false, realFor = realTables, marks = false} = {}) {
+// crowd: 표 읽기·RPC(같은 DB 줄)를 한꺼번에 slots개까지만 처리하고 하나에 ms[0]~ms[1]이 걸리는 서버를 흉내 낸다(요청 속도 재기 12/28 — 실제 서버는
+//   한 요청은 가볍지만 한꺼번에 많이 오면 줄이 밀려 끝이 몇 초씩 늦는다). net은 오가는 시간(줄과 상관없음). 주면 delays.rest 대신 쓴다. 걸린 시간은 요청 차례로 정해져 실행마다 같다.
+// answers: {'/rest/v1/rpc/이름': 답} — 그 주소만 이 답으로 바꾼다(예: 잠금 설정 app_lock_read).
+//   state.crowd = {waiting, peak(줄에 가장 많이 섰던 수), slow(받아서 답하기까지 가장 오래 걸린 ms)}.
+export function crowdLine({slots = 6, ms = [60, 120], net = 40} = {}) {
+  const line = {waiting: 0, peak: 0, slow: 0, busy: 0, seq: 0, queue: []};
+  const next = () => { while (line.busy < slots && line.queue.length) { line.busy++; line.waiting--; line.queue.shift()(); } };
+  line.serve = async () => {
+    const came = Date.now(), cost = ms[0] + (line.seq++ * 37) % (ms[1] - ms[0] + 1);
+    await wait(net / 2);
+    line.waiting++; line.peak = Math.max(line.peak, line.waiting);
+    await new Promise(go => { line.queue.push(go); next(); });
+    await wait(cost);
+    line.busy--; next();
+    await wait(net / 2);
+    line.slow = Math.max(line.slow, Date.now() - came);
+  };
+  return line;
+}
+export async function installSpeedServer(page, {delays = SPEED_DELAYS, features = ['outside'], real = false, realFor = realTables, marks = false, crowd = null, answers = null} = {}) {
   // real: '운영과 비슷한' 자료 양과 사진·드라이브 연결까지(speed-real-data.mjs). 끄면 예전처럼 거의 빈 계정이다.
   // counts: 주소별 요청 수(처음부터 끝까지). take(): 지난번 뒤로 나간 묶음별 {counts, bytes}를 돌려주고 비운다. pending: 답을 기다리는 요청 수. last: 마지막 답 시각.
   const today = await holdSpeedDay(page);
   let span = {counts: {}, bytes: {}};
   const state = {counts: {}, pending: 0, last: Date.now(), take() { const got = span; span = {counts: {}, bytes: {}}; return got; }};
+  const line = state.crowd = crowd ? crowdLine(crowd) : null, dbWait = ms => line ? line.serve() : wait(ms);
   // tables: 다른 기기에서 바뀐 것을 흉내 낼 때 시험이 직접 고친다. gate(요청 주소, 몸): 답하기 직전에 기다리게 하거나(약속) 'cut'을 주면 망이 끊긴 것처럼 끝낸다.
   const tables = state.tables = real ? realFor(SPEED_WS.id, SPEED_USER.id) : null;
   const bodyOf = request => { try { return JSON.parse(request.postData || 'null'); } catch { return null; } };
@@ -97,9 +117,10 @@ export async function installSpeedServer(page, {delays = SPEED_DELAYS, features 
       if (got) { await wait(got[0]); return ok(got[1]); }
     }
     if (path.startsWith('/functions/v1/')) { await wait(delays.edge); return ok({}); }
-    if (real && path === '/rest/v1/rpc/app_cloud_list') { await wait(delays.cloudList); return ok(cloudRows(bodyOf(request))); }
-    if (real && path === '/rest/v1/rpc/app_cloud_list_page') { await wait(delays.cloudList); return ok(fakePage(cloudRows(bodyOf(request)), bodyOf(request))); }
-    await wait(delays.rest);
+    if (real && path === '/rest/v1/rpc/app_cloud_list') { await wait(line ? 0 : delays.cloudList); if (line) await line.serve(); return ok(cloudRows(bodyOf(request))); }
+    if (real && path === '/rest/v1/rpc/app_cloud_list_page') { await wait(line ? 0 : delays.cloudList); if (line) await line.serve(); return ok(fakePage(cloudRows(bodyOf(request)), bodyOf(request))); }
+    await dbWait(delays.rest);
+    if (answers && Object.hasOwn(answers, path)) return ok(answers[path]);
     if (path === '/rest/v1/app_workspace_members') return ok([{workspace_id: SPEED_WS.id, user_id: SPEED_USER.id, role: 'owner', workspace: SPEED_WS}]);
     if (path === '/rest/v1/app_workspaces') return ok([SPEED_WS]);
     // 실제 서버처럼 고른 칸을 준다(시작 때 custom_words·view_prefs를 함께 읽는 한 번 읽기를 잴 수 있게). 고른 칸이 없으면 예전 줄 그대로.
