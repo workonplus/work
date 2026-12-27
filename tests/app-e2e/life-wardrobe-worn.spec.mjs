@@ -67,6 +67,16 @@ test('신발을 신으면 신발 옆으로 맨발이 안 나오고 발목은 이
   await expect.poll(() => seen(at)).toEqual(['none', 'none', 'none', 'none', 'skin', 'skin', 'skin', 'skin', 'shoe', 'shoe']);
   await pick(detail(page), 'shoes').click(); await expect.poll(() => seen([[34, 139], [65, 139], [42, 139]])).toEqual(['skin', 'skin', 'skin']); expect(errors).toEqual([]);
 });
+// 2026-12-27 사용자 신고: 신발 윗선(평평한 목·둥근 앞코)대로 바지가 파여 신발이 바지 위로 올라온 것처럼 보였다.
+for (const [label, width, height] of SIZES) test(`${label}: 바지 밑단이 신발 등을 덮으면 밑단 안에 신발이 비치지 않고(보던 화면·전체 화면), 밑단 아래로만 신발이 보인다`, async ({ page }) => {
+  const SKIN = [222, 184, 150], BLACK = [40, 40, 40], TAN = [200, 180, 140], both = boxes => boxes.flatMap(([x, y, w, h, c]) => [[x, y, w, h, c], [100 - x - w, y, w, h, c]]);
+  // 신발: 평평하게 잘린 목(136줄)과 그보다 낮은 넓은 앞코(139줄). 바지는 141줄까지, 발바닥은 143줄.
+  const pictures = { ...PICTURES, [BODY]: tall([40, 6, 20, 20, SKIN], [30, 28, 40, 45, SKIN], ...both([[38, 73, 9, 70, SKIN]])), [wearOf(4)]: tall([35, 72, 30, 20, TAN], ...both([[35, 92, 13, 49, TAN]])), [wearOf(7)]: tall(...both([[38, 136, 8, 3, BLACK], [35, 139, 13, 7, BLACK]])) };
+  const { errors } = await open(page, width, height, { pictures, outfit: [line(PANTS, 'bottom'), line(SHIRT, 'top_in'), line(SHOES, 'shoes')] }); await openLook(page); await is(board(page), 'worn');
+  const seen = el => el.evaluate(el => { const c = document.createElement('canvas'); c.width = 400; c.height = 600; const x = c.getContext('2d', { willReadFrequently: true }), box = el.querySelector('.lo-on > div').getBoundingClientRect(), k = 400 / box.width; for (const art of el.querySelectorAll('.lo-on img,.lo-on canvas')) { const r = art.getBoundingClientRect(); x.drawImage(art, (r.x - box.x) * k, (r.y - box.y) * k, r.width * k, r.height * k); }
+    const kind = (px, py) => { const d = x.getImageData(px * 4 + 2, py * 4 + 2, 1, 1).data; return d[3] < 60 ? 'none' : d[0] > 120 ? 'pants' : 'shoe'; }, xs = [36, 38, 42, 45, 46, 53, 54, 57, 61, 63]; return [[136, 138, 139, 140], [142, 144]].map(ys => [...new Set(ys.flatMap(y => xs.map(px => kind(px, y))))].join()); });
+  await expect.poll(() => seen(board(page))).toEqual(['pants', 'shoe']); await enlarge(page, detail(page).locator('[data-lo-board]')); await expect.poll(() => seen(bigPic(page))).toEqual(['pants', 'shoe']); expect(errors).toEqual([]);
+});
 test('안 맞는 그림(몸보다 훨씬 넓음)이 든 코디와 기준 몸이 안 맞는 옷장은 펼친 코디이고 흐린 단추를 누르면 까닭을 알린다. 신발을 빼면 신발 없이 입은 모습', async ({ page }) => {
   const srv = await open(page, 412, 860), { s, errors } = srv, D = detail(page); await openLook(page); await expect(chip(D)).toHaveAttribute('aria-disabled', 'false'); await pick(D, 'knit', BIG).click(); await is(board(page), 'flat'); await blocked(page, D, '그림이 몸보다 큼: 가상 큰 니트'); await pick(D, 'knit', KNIT).click(); await is(board(page), 'worn'); // 두 번의 저장이 서버에 다 닿은 뒤 자료를 바꾼다
   await expect.poll(() => srv.patches(LOOK).length && srv.row(LOOK).metadata.wardrobe.outfit.map(r => r.note_id)).toEqual(FULL.map(r => r.note_id)); await page.waitForLoadState('networkidle');

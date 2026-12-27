@@ -273,18 +273,14 @@ export function sleeveUnder(mask, cover, body, cols, rows) {
 export function frontOver(front, worn) { if (!front) return null; for (const a of worn) for (let i = 0; i < a.length; i++) if (front[i] && a[i] >= SOLID) return front; return null; }
 
 // ---------- 바지 밑단 ----------
-// 바지는 신발 위에 그린다(밑단이 신발 등을 조금 덮음). 그림마다 길이가 달라 너무 긴 밑단은 자른다: 신발이 있는 세로줄은 신발 위 끝에서 OVER칸 아래까지, 그 밖은 몸의 발바닥(맨 아래 줄)까지.
-// pants·shoes(없으면 null)·body = 알파 → 바지를 남길 자리 0/255 또는 null(자를 것 없음).
-const OVER = 25, SOLE = 4;
-export function hemMask(pants, shoes, body, cols, rows) {
-  const k = cols / WORN.w, ky = rows / WORN.h; let sole = -1; for (let i = body.length - 1; i >= 0; i--) if (body[i] >= SOLID) { sole = Math.floor(i / cols); break; }
-  const out = new Uint8Array(cols * rows).fill(255); let any = false; if (sole < 0) return null;
-  for (let x = 0; x < cols; x++) {
-    let top = -1; if (shoes) for (let y = 0; y < rows; y++) if (shoes[y * cols + x] >= SOLID) { top = y; break; }
-    const end = top >= 0 ? Math.min(top + OVER * ky, sole + SOLE * ky) : sole + SOLE * ky;
-    for (let y = Math.max(0, Math.ceil(end)); y < rows; y++) if (pants[y * cols + x] > 0) { out[y * cols + x] = 0; any = true; }
-  }
-  return any ? out : null;
+// 바지는 신발 위에 그리고 밑단은 그림 그대로 둔다 — 신발이 얼마나 보이는지는 바지 그림의 밑단이 정한다(2026-12-27 사용자 결정).
+// 전에는 세로줄마다 신발 위 끝에서 조금 아래로 바지를 잘랐는데, 신발의 윗선(평평하게 잘린 목·둥근 앞코)이 그대로 바지에 파여 신발이 네모·반원으로 바지 위에 올라온 것처럼 보였다.
+// 자르는 것은 몸의 발바닥(맨 아래 줄)보다 내려간 밑단뿐. pants·body = 알파 → 바지를 남길 자리 0/255 또는 null(자를 것 없음).
+const SOLE = 4;
+export function hemMask(pants, body, cols, rows) {
+  let sole = -1; for (let i = body.length - 1; i >= 0; i--) if (body[i] >= SOLID) { sole = Math.floor(i / cols); break; } if (sole < 0) return null;
+  const from = Math.ceil(sole + SOLE * rows / WORN.h) * cols; let any = false; for (let i = from; i < pants.length && !any; i++) any = pants[i] > 0;
+  return any ? new Uint8Array(cols * rows).fill(255, 0, from) : null;
 }
 
 // ---------- 신발 속 발 ----------
