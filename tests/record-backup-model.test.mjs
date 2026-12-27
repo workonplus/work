@@ -32,9 +32,9 @@ test('알림 글·오류 글', () => {
 test('record-backup 함수를 부르는 곳은 record-backup.js 하나, 설정은 서버 화면 기억(기기 저장 금지는 audit가 본다)', () => {
   const src = read('app/record-backup.js');
   assert.match(src, /viewPrefs\.set\('record_backup'/);
-  for (const f of ['app/profile-settings.js', 'app/loader-v2.js']) assert.ok(!read(f).includes('/functions/v1/record-backup'), f);
+  for (const f of ['app/profile-settings.js', 'app/loader-v2.js', 'app/after-first-screen.mjs']) assert.ok(!read(f).includes('/functions/v1/record-backup'), f);
   assert.match(read('app/profile-settings.js'), /import\('\.\/record-backup\.js'\)/);
-  assert.match(read('app/loader-v2.js'), /import\('\.\/record-backup\.js'\)\.then\(m=>m\.startRecordBackup\(\)\)/);
+  assert.match(read('app/after-first-screen.mjs'), /import\('\.\/record-backup\.js'\)\.then\(m=>m\.startRecordBackup\(\)\)/);
 });
 
 // V67(11/19): id 칸이 없는 표를 id로 줄 세워 백업 전체가 RECORD_READ_FAILED로 실패했다.

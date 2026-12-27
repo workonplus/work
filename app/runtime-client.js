@@ -308,7 +308,7 @@
   const sendVia=(path,options={})=>turns?turns.request(path,options):sendNow(path,options);
   async function sendNow(path,{method='GET',body=null,prefer='',auth=true,headers={},timeoutMs=config.timeoutMs,refreshSession=true,expectedSessionEpoch=null,keepalive=false,readOnly=false,signal=null,back=false}={}){
     checkRequestSession(expectedSessionEpoch);
-    if(back){await quiet();if(signal?.aborted)throw new RuntimeError('화면을 떠나 요청을 거뒀어요.',{code:'aborted',retryable:true});checkRequestSession(expectedSessionEpoch);if(turns)return turns.request(path,{...arguments[1],back:false,behind:true})}
+    if(back){await quiet();if(signal?.aborted)throw new RuntimeError('화면을 떠나 요청을 거뒀어요.',{code:'aborted',retryable:true});checkRequestSession(expectedSessionEpoch)}
     if(auth&&refreshSession){
       let ensured;
       try{ensured=await ensure()}catch(e){checkRequestSession(expectedSessionEpoch);throw e}
@@ -410,7 +410,10 @@
   function countScreen(flight){const mine={at:clock()};lastTurn=mine.at;screenFlights.add(mine);const end=()=>{screenFlights.delete(mine);lastTurn=clock();if(quietTimer){clearTimeout(quietTimer);quietTimer=setTimeout(checkQuiet,QUIET_MS)}};flight.then(end,end);return flight}
   window.addEventListener?.('kptu:view-changed',()=>{lastTurn=clock()});
   // 읽기 차례표(read-turns.mjs, 첫 화면 뒤에 붙음)와 앱 시작의 나중 읽기(later) — ARCHITECTURE.md 읽기 차례.
-  let turns=null,later=null;
+  let turns=null,later=null,dbReads=0;
+  // 나중 읽기: 보이는 칸의 표 읽기가 모두 끝나면(없으면 다음 차례에) 뒷줄(behind)로 보낸다. later를 비우면 남은 것도 보낸다.
+  const lateQ=[];
+  const runLate=force=>{if(force||!dbReads)for(const go of lateQ.splice(0))go()};
   function setTurns(make){turns=make({send:sendNow,quiet,keyOf:getKey,epoch:()=>sessionEpoch,RuntimeError});return turns}
   // 이용자 기능 줄이기(이슈 5071): AI가 꺼진 계정은 AI 주소로 요청을 보내지 않는다. 어떤 주소가 AI인지·켬 판정은 ai-on.mjs 한 곳이 정한다(AI 주소가 아니면 null — 기다림 없음).
   let aiGate=null;
@@ -429,7 +432,9 @@
     const mutationFlightKey=dedupe?mutationKey(path,options):null;
     if(mutationFlightKey&&mutationFlights.has(mutationFlightKey))return mutationFlights.get(mutationFlightKey);
     const late=getFlightKey&&later?.test(path);
-    const flight=late?apiRequest(path,{...options,back:true}):countScreen(apiRequest(path,options));
+    let flight;
+    if(late){flight=new Promise(go=>{lateQ.push(go);setTimeout(runLate,0)}).then(()=>apiRequest(path,{...options,behind:true}))}
+    else{flight=countScreen(apiRequest(path,options));if(getFlightKey&&!path.includes('/functions/v1/')){dbReads++;const end=()=>{dbReads--;runLate()};flight.then(end,end)}}
     const map=getFlightKey?getFlights:(mutationFlightKey?mutationFlights:null);
     const key=getFlightKey||mutationFlightKey;
     if(!map||!key)return flight;
@@ -456,7 +461,7 @@
     writes,
     prefetch,
     setTurns,
-    set later(v){later=v},
+    set later(v){later=v;if(!v)runLate(1)},
     get turns(){return turns}
   };
 })();
