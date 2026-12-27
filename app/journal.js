@@ -793,7 +793,7 @@ const isRecordWeek = week => !!week && week >= RECORD_ONE_FROM;
 let treeMemo = {src:null, out:null};
 function activeTree() {
   const src = materials.catalog?.status === 'ok' ? materials.catalog.items : null;
-  if (!src) return materials.catalog?.status === 'error' ? false : null; // null = 아직 안 옴(표는 구조를 그리지 않고 자리만 둠), false = 못 읽음(표가 안내 한 줄)
+  if (!src) return materials.catalog?.status === 'failed' ? false : null; // null = 아직 안 옴(표는 구조를 그리지 않고 자리만 둠), false = 못 읽음(표가 안내 한 줄)
   if (treeMemo.src !== src) treeMemo = {src, out:src.filter(x => x?.project?.status === 'active')};
   return treeMemo.out;
 }
@@ -1070,18 +1070,19 @@ function weekOrgLines() {
 // 같은 조직 기록 3~7줄, 사업장 빼기·순서·추가는 draft.site_layout 그대로), 2. 1) 사업요약 = 사업 보고 '이번 주 주간보고'와 같은 사업요약 창
 // (weekly-summary-table.js createBizSummaryBox, app_business_now 이어 쓰기). 세 칸 모두 담당조직 전체 표·사업 보고와 같은 자료라 어디서 고쳐도 같은 글.
 // 한글 파일(journal-hwpx.js)은 O-6까지 지금 길(주별 조직보고 표·임시저장 칸) 그대로다.
-let RW = null, rwFlight = null, weekWin = null, siteWin = null, winMsg = {text:'', error:false}, siteMsg = {text:'', error:false}, winOrgs = [], bizWeekly = null;
+let RW = null, rwFlight = null, rwFailed = false, weekWin = null, siteWin = null, winMsg = {text:'', error:false}, siteMsg = {text:'', error:false}, winOrgs = [], bizWeekly = null;
 const winSlot = () => $('[data-journal-weekly] [data-weekly-flow-cells="orgs"]');
 const sitesSlot = () => $('[data-journal-weekly] [data-weekly-flow-cells="sites"]');
 function winKit() {
   if (RW) return true;
+  if (rwFailed) return false; // 부품을 못 받음: 기다림 대신 실패 한 줄 + [다시](묶음 받기 실패와 같은 길)
   rwFlight ||= Promise.all([import('./record-window-view.js'), import('./weekly-summary-table.js'), import('./org-name-match.mjs'), import('./org-dispute-stage.js'), import('./org-dispute-stage-model.mjs'), import('./weekly-cell-names.mjs')])
     .then(([view, biz, names, stage, stageModel, cells]) => {
       RW = {view, biz, names, stage, stageModel, cells};
       // 3. 2) 칸 맨 위 쟁의 단계 줄을 고르려고 단계 목록을 한 번 읽는다(못 읽으면 단계 줄 없이 기록 줄만).
       void stage.loadDisputeState({rt, workspaceId:rt.context.read()?.workspace?.id}).then(() => paintSites(), () => {});
       if (mode === 'week') redrawFlow();
-    }, error => { rwFlight = null; console.warn('record window load', error?.message || error); });
+    }, error => { rwFailed = true; console.warn('record window load', error?.message || error); if (mode === 'week') redrawFlow(); });
   return false;
 }
 const winSay = (box, slot) => (text, error = false) => { Object.assign(box, {text, error}); const el = slot()?.querySelector('[data-wl-status]'); if (el) { el.textContent = text; el.classList.toggle('is-error', error); } };
@@ -1094,7 +1095,7 @@ function syncWin(c) {
 function paintWindow(host, model) {
   const slot = host.querySelector('[data-weekly-flow-cells="orgs"]'); if (!slot) return false;
   winOrgs = model?.orgs?.mine ?? [];
-  if (!winKit()) { slot.innerHTML = waitHtml({rows:2}); return true; }
+  if (!winKit()) { slot.innerHTML = rwFailed ? failHtml({retry:'data-journal-kit-retry'}) : waitHtml({rows:2}); return true; }
   const workspaceId = rt.context.read()?.workspace?.id;
   if (!weekWin || weekWin.workspaceId !== workspaceId) {
     const openSource = ({org, record}, trigger) => void openOriginal({type:'org', org, record:record || null}, trigger);
@@ -1140,14 +1141,14 @@ function paintSites() {
 // 2. 1) 사업요약: 부품 상자 하나를 그 자리에 옮겨 붙인다(다시 읽지 않고 쓰던 칸 그대로). 이 화면이 읽은 그 주 사업 보고를 넘긴다.
 function paintBizWeekly(host) {
   const slot = host.querySelector('[data-weekly-flow-cells="summary"]'); if (!slot) return;
-  if (!winKit()) { slot.innerHTML = waitHtml({rows:4, h:51}); return; } // 표 모양 자리(BIZ-주간칸밀림: 사업요약표가 그려질 때 아래가 밀리지 않게 같은 높이)
+  if (!winKit()) { slot.innerHTML = rwFailed ? failHtml({retry:'data-journal-kit-retry'}) : waitHtml({rows:4, h:51}); return; } // 표 모양 자리(BIZ-주간칸밀림: 사업요약표가 그려질 때 아래가 밀리지 않게 같은 높이)
   bizWeekly ||= RW.biz.createBizSummaryBox();
   if (bizWeekly.el.parentNode !== slot) slot.replaceChildren(bizWeekly.el);
   const meetings = materials.meetings?.status === 'ok' && Array.isArray(materials.meetings.items) ? materials.meetings.items : NO_MEETINGS;
   // WEEKLY-사업영역묶음 ②: 첫 칸 = 양식(지난주 확정본)의 자리 — 한글 상자가 바탕을 연 뒤에만(그 전·양식 없는 사람은 지금 모양).
   // S67-30: 사업영역 줄 ⋯ [이 칸 빼기]·[다른 칸 안으로] — 모양은 상자의 그 주 draft.places, 바꾸면 상자가 저장하고 화면을 다시 그린다.
   const week = start;
-  bizWeekly.update({meetings:() => meetings, week:start, tree:activeTree, groups:() => hwpx?.areaGroups?.(start) ?? null, groupsPending:() => (hwpx ? !!hwpx.groupsPending?.(start) : !!kitFlight), groupsFailed:() => !!hwpx?.groupsFailed?.(start), layout:() => hwpx?.areaLayout?.(start, weekRow()) ?? null,
+  bizWeekly.update({meetings:() => meetings, week:start, tree:activeTree, reloadTree:() => void loadGroup('catalog'), groups:() => hwpx?.areaGroups?.(start) ?? null, groupsPending:() => (hwpx ? !!hwpx.groupsPending?.(start) : !!kitFlight), groupsFailed:() => !!hwpx?.groupsFailed?.(start), layout:() => hwpx?.areaLayout?.(start, weekRow()) ?? null,
     onLayout:async (name, change) => { const ok = await hwpx?.setAreaLayout?.(week, name, change); if (week === start) renderWeekly_({refreshBox:false}); return !!ok; }});
 }
 // ORG-기록하나로 O-6(설계 2-8): 한글 파일 4. 1)·3. 2)와 [확정] 사진 = 이 화면 두 창(4. 조직보고·3. 2) 사업장)의 보이는 줄 그대로.

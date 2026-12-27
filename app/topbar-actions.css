@@ -66,7 +66,7 @@
   .mobile-shell-header[hidden]{display:none}
   [data-mobile-view-name]{font-size:16px;font-weight:700}
   .mobile-tabs{position:fixed;z-index:30;bottom:0;left:0;right:0;display:grid;grid-template-columns:repeat(var(--kptu-tab-count,7),minmax(min-content,1fr));height:calc(var(--kptu-mobile-tab-height,48px) + env(safe-area-inset-bottom));padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);box-sizing:border-box;background:var(--kptu-surface);border-top:1px solid var(--kptu-border)}
-  .mobile-tabs button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-height:44px;min-width:44px;border:0;padding:4px 0 0;background:transparent;color:var(--kptu-muted);font:inherit;font-size:12px;font-weight:400;line-height:1.2;cursor:pointer}
+  .mobile-tabs button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-height:44px;min-width:44px;border:0;padding:4px 0 0;background:transparent;color:var(--kptu-muted);font:inherit;font-size:12px;font-weight:400;line-height:1.2;white-space:nowrap;cursor:pointer}
   .mobile-tabs button[aria-current="page"]{color:var(--kptu-primary-ink);font-weight:700}
   .mobile-tabs svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
   .mobile-tabs [aria-current="page"] svg{stroke-width:2.2}
