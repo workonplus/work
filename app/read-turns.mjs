@@ -7,7 +7,8 @@
 // - 로그인한 사람이 바뀌면 아직 못 보낸 읽기는 보내지 않고 버린다. 메모리만 쓴다(기기 저장 없음).
 // 앱 요청 길(runtime-client.js api)의 읽기 합치기·미리 보낸 읽기의 뜻은 그대로다 — 이 줄은 그 안쪽, 실제로 보내는 자리 하나만 잡는다.
 // 첫 화면이 뜬 뒤에 붙는다(loader-v2.js → open-ahead.mjs startAhead). 그 전(앱 시작)의 읽기는 전처럼 바로 나간다.
-export const FRONT = 8, BEHIND = 2;
+// 운영 DB 서버는 메모리가 모자라 겹친 읽기가 많을수록 크게 느려진다(12/28 확인) — 앞줄도 작게 잡는다.
+export const FRONT = 6, BEHIND = 2;
 // deps = runtime-client.js가 주는 것: send(실제 보내기), quiet(조용해질 때), keyOf(읽기 합치기 키), epoch(로그인 세대), RuntimeError.
 export function makeTurns({send, quiet, keyOf, epoch, RuntimeError}, {front = null} = {}) {
   const lanes = {db: {queue: [], running: new Set()}, fn: {queue: [], running: new Set()}}, all = [lanes.db, lanes.fn];

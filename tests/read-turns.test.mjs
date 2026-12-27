@@ -33,16 +33,16 @@ function boot({turns = true} = {}) {
 }
 const paths = (prefix, n) => Array.from({length: n}, (_, i) => `${prefix}${i}`);
 
-test('한 화면의 읽기는 한꺼번에 여덟 개까지만 나가고, 끝나는 대로 보낸 차례로 이어 나간다', async () => {
+test('한 화면의 읽기는 한꺼번에 여섯 개까지만 나가고, 끝나는 대로 보낸 차례로 이어 나간다', async () => {
   const {sent, answer, view, read, flush} = boot();
   view('team');
   for (const p of paths('a', 20)) read(p);
   await flush();
-  assert.deepEqual(sent, paths('/rest/v1/a', 8));
+  assert.deepEqual(sent, paths('/rest/v1/a', 6));
   await answer('/rest/v1/a3'); await flush();
-  assert.deepEqual(sent, paths('/rest/v1/a', 9));
+  assert.deepEqual(sent, paths('/rest/v1/a', 7));
   await answer('/rest/v1/a0'); await answer('/rest/v1/a1'); await flush();
-  assert.deepEqual(sent, paths('/rest/v1/a', 11));
+  assert.deepEqual(sent, paths('/rest/v1/a', 9));
 });
 
 test('메뉴를 옮기면 새 화면의 읽기가 떠난 화면이 못 보낸 읽기보다 먼저 나간다', async () => {
@@ -53,17 +53,17 @@ test('메뉴를 옮기면 새 화면의 읽기가 떠난 화면이 못 보낸 �
   rt.turns.front('library'); // 메뉴를 누른 순간(화면은 아직 받는 중)
   for (const p of paths('new', 5)) read(p);
   await flush();
-  assert.deepEqual(sent.slice(8), paths('/rest/v1/new', 5), '새 화면 읽기는 기다리지 않고 나간다');
+  assert.deepEqual(sent.slice(6), paths('/rest/v1/new', 5), '새 화면 읽기는 기다리지 않고 나간다');
   view('library');
   // 떠난 화면의 남은 읽기는 버리지 않는다 — 한꺼번에 두 개 안쪽으로만 뒤따라 나간다.
-  for (const p of paths('/rest/v1/old', 8)) await answer(p);
+  for (const p of paths('/rest/v1/old', 6)) await answer(p);
   await flush();
-  assert.equal(sent.length, 13, '새 화면 읽기가 가 있는 동안 떠난 화면 것은 기다린다');
+  assert.equal(sent.length, 11, '새 화면 읽기가 가 있는 동안 떠난 화면 것은 기다린다');
   for (const p of paths('/rest/v1/new', 5)) await answer(p);
   await flush();
-  assert.deepEqual(sent.slice(13), ['/rest/v1/old8', '/rest/v1/old9'], '앞줄이 비어도 뒷줄은 두 개씩');
-  await answer('/rest/v1/old8'); await flush();
-  assert.equal(sent[15], '/rest/v1/old10');
+  assert.deepEqual(sent.slice(11), ['/rest/v1/old6', '/rest/v1/old7'], '앞줄이 비어도 뒷줄은 두 개씩');
+  await answer('/rest/v1/old6'); await flush();
+  assert.equal(sent[13], '/rest/v1/old8');
 });
 
 test('떠난 화면으로 돌아오면 그 화면의 남은 읽기가 다시 앞줄이 된다', async () => {
@@ -72,9 +72,9 @@ test('떠난 화면으로 돌아오면 그 화면의 남은 읽기가 다시 앞
   for (const p of paths('t', 12)) read(p);
   await flush();
   view('home'); await flush();
-  assert.equal(sent.length, 8);
+  assert.equal(sent.length, 6);
   view('team'); await flush();
-  assert.equal(sent.length, 8, '이미 여덟 개가 가 있다');
+  assert.equal(sent.length, 6, '이미 여섯 개가 가 있다');
 });
 
 test('쓰기는 줄을 서지 않고 바로 나간다', async () => {
@@ -86,7 +86,7 @@ test('쓰기는 줄을 서지 않고 바로 나간다', async () => {
   rt.api('/rest/v1/app_notes?id=eq.1', {method: 'PATCH', body: {title: 'y'}}).catch(() => {});
   rt.api('/rest/v1/app_notes?id=eq.2', {method: 'DELETE'}).catch(() => {});
   await flush();
-  assert.deepEqual(sent.slice(8), ['/rest/v1/app_notes', '/rest/v1/app_notes?id=eq.1', '/rest/v1/app_notes?id=eq.2']);
+  assert.deepEqual(sent.slice(6), ['/rest/v1/app_notes', '/rest/v1/app_notes?id=eq.1', '/rest/v1/app_notes?id=eq.2']);
 });
 
 test('미리 열기의 읽기는 두 개씩만 나가고, 그 화면을 누르면 곧바로 앞줄이 된다', async () => {
@@ -100,7 +100,7 @@ test('미리 열기의 읽기는 두 개씩만 나가고, 그 화면을 누르�
   assert.deepEqual(sent, ['/rest/v1/cal0', '/rest/v1/cal1', '/rest/v1/home0', '/rest/v1/home1', '/rest/v1/home2']);
   rt.turns.front('calendar');
   await flush();
-  assert.deepEqual(sent.slice(5), paths('/rest/v1/cal', 10).slice(2, 10).slice(0, 6), '이미 간 둘과 합쳐 여덟 개');
+  assert.deepEqual(sent.slice(5), paths('/rest/v1/cal', 6).slice(2), '이미 간 둘과 합쳐 여섯 개');
 });
 
 test('미리 여는 사이 사람이 누르면 그 뒤 읽기는 지금 화면 것으로 본다', async () => {
@@ -141,7 +141,7 @@ test('표 읽기와 서버 함수는 줄을 따로 센다', async () => {
 test('줄에 선 동안 화면이 거둔 읽기는 보내지 않는다', async () => {
   const {sent, view, flush, rt} = boot();
   view('team');
-  for (const p of paths('a', 8)) rt.api('/rest/v1/' + p).catch(() => {});
+  for (const p of paths('a', 6)) rt.api('/rest/v1/' + p).catch(() => {});
   const stop = new AbortController();
   const waiting = rt.api('/rest/v1/later', {signal: stop.signal, singleFlight: false});
   await flush();
@@ -158,9 +158,9 @@ test('로그인한 사람이 바뀌면 아직 못 보낸 읽기는 보내지 않
   await flush();
   rt.session.write({access_token: 'synthetic-other', refresh_token: 'synthetic-other-refresh', expires_at: Math.floor(Date.now() / 1000) + 3600, user: {id: 'owner-b'}});
   await assert.rejects(reads[11], e => e.code === 'session_changed');
-  for (const p of paths('/rest/v1/a', 8)) await answer(p);
+  for (const p of paths('/rest/v1/a', 6)) await answer(p);
   await flush();
-  assert.equal(sent.length, 8);
+  assert.equal(sent.length, 6);
   assert.equal(rt.turns.waiting(), 0);
 });
 
@@ -182,5 +182,5 @@ test('차례표가 붙기 전(앱 시작)의 읽기는 전처럼 모두 바로 �
   await flush();
   assert.equal(sent.length, 30);
   assert.equal(rt.turns, null);
-  assert.deepEqual([FRONT, BEHIND], [8, 2]);
+  assert.deepEqual([FRONT, BEHIND], [6, 2]);
 });
