@@ -2,7 +2,7 @@
 // 검색어 나누기·검사(서버 app_search_records와 같은 규칙), 형광 구간, Google 일정·할 일 거르기, 묶음 합치기·정렬,
 // 오류 코드 → 안내 글. 화면(global-search.js)과 자료(global-search-data.js)가 함께 쓴다.
 import {word} from './brand/brand.mjs';
-import {compileFind} from './find-match-model.mjs'; // S70-67 SEARCH-비슷한것찾기: 브라우저가 찾는 묶음(일정·할 일)은 공용 글자 비슷 찾기
+import {compileFind, plainSnippet} from './find-match-model.mjs'; // S70-67 SEARCH-비슷한것찾기: 브라우저가 찾는 묶음(일정·할 일)은 공용 글자 비슷 찾기
 
 export const MIN_WORD = 2, MAX_WORDS = 6, MAX_WORD = 100, MAX_QUERY = 200, CAP = 200, PREVIEW = 3, PAGE = 20, SNIPPET_RADIUS = 40;
 // 서버 종류(설계 7절). 일기는 어디에도 없다(서버 허용 목록이 최종 경계).
@@ -126,10 +126,10 @@ const time = v => { const n = Date.parse(v || ''); return Number.isFinite(n) ? n
 // 이름(키)은 빼고 값만 '회의자료 · 공공기관사업본부 · 본부집행위'로 보인다. 그 밖의 글자는 그대로.
 export function tidySnippet(text) {
   if (typeof text !== 'string' || !text) return text;
-  return text.replace(/\{([^{}]*:[^{}]*)\}/g, (all, body) => {
+  return plainSnippet(text.replace(/\{([^{}]*:[^{}]*)\}/g, (all, body) => {
     const values = body.split(',').map(part => { const at = part.indexOf(':'); return (at >= 0 ? part.slice(at + 1) : part).replace(/^"|"$/g, '').trim(); }).filter(Boolean);
     return values.length ? values.join(' · ') : all;
-  }).replace(/\s+/g, ' ').trim();
+  })).replace(/\s+/g, ' ').trim();
 }
 export function byRecent(a, b) {
   const d = time(b.occurred_at) - time(a.occurred_at);
@@ -148,7 +148,7 @@ export function filterEvents(events, words) {
     const inTitle = includesAll(title, words);
     out.push({
       kind: 'schedule', source: 'google_event', id: String(e.id), calendar_id: e.calendarId || null,
-      title: title || '(제목 없음)', matched_in: inTitle ? 'title' : 'body', snippet: inTitle ? null : snippetAround(place, words),
+      title: title || '(제목 없음)', matched_in: inTitle ? 'title' : 'body', snippet: inTitle ? null : tidySnippet(snippetAround(place, words)),
       occurred_at: e.start || null, day: e.allDay ? String(e.start || '').slice(0, 10) : null, state: null,
       place_label: inTitle && place ? place : null
     });
@@ -167,7 +167,7 @@ export function filterTasks(tasks, words) {
     const inTitle = includesAll(title, words), done = t.status === 'completed';
     out.push({
       kind: 'task', source: 'google_task', id: String(t.id), title: title || '(제목 없음)',
-      matched_in: inTitle ? 'title' : 'body', snippet: inTitle ? null : snippetAround(notes, words),
+      matched_in: inTitle ? 'title' : 'body', snippet: inTitle ? null : tidySnippet(snippetAround(notes, words)),
       occurred_at: (done ? t.completed : null) || t.due || t.updated || null, day: null, state: done ? 'done' : null
     });
   }
@@ -179,7 +179,7 @@ function cleanItem(raw) {
   if (!raw || typeof raw !== 'object' || !raw.id) return null;
   const s = v => (v == null ? null : String(v));
   return {
-    kind: s(raw.kind), source: s(raw.source), id: String(raw.id), title: s(raw.title) || '(제목 없음)',
+    kind: s(raw.kind), source: s(raw.source), id: String(raw.id), title: plainSnippet(s(raw.title)) || '(제목 없음)',
     matched_in: ['title', 'body', 'attachment'].includes(raw.matched_in) ? raw.matched_in : 'title',
     snippet: tidySnippet(s(raw.snippet)), occurred_at: s(raw.occurred_at), day: s(raw.day),
     state: ['held', 'done', 'cancelled'].includes(raw.state) ? raw.state : null,

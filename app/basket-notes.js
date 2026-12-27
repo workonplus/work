@@ -342,13 +342,23 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   // S70-54 UI-검색창하나로(사용자 11/25 21:29 "검색창 두개인데 걍 맨 위 검색창 활용하면 안되나"): 옛 목록 머리 [노트 검색 칸 | ⋯] 줄의 칸은 맨 위 칸이 겸한다
   // (치면 같은 query → renderList). V91-NM1: 맨 위 줄 ⋯ 단추는 없앴다 — 그 메뉴는 목록 빈 곳 우클릭·꾹 누르기(openBlankMenu).
   let findText = '';
+  // 찾는 중의 왼쪽 나무(PC·폴드): 맞는 노트가 있는 폴더만 펼친 채. findShut = 찾는 동안 접은 폴더, findAt = 나무에서 누른 폴더(오른쪽을 그 폴더의 맞는 노트로 좁힘). 낱말이 바뀌면 처음으로.
+  const findShut = new Set(); let findAt = null;
+  const freshFind = () => { findShut.clear(); findAt = null; };
+  const inFindAt = n => !findAt || (findAt === OUTSIDE ? folderOf(n) === null : inListFolder(n, findAt));
+  const foundNotes = () => notes.filter(n => matches(n) && inFindAt(n));
+  // 메뉴에서 다른 화면인 보기(노트 묶음 ↔ 밑줄·메모 ↔ 보드 ↔ 달력)로 옮기면 찾는 글자를 비운다. 폴더·목록·태그 사이는 그대로 이어진다.
+  function dropFindFor(next) {
+    const from = NV_GROUP_OF(view); if (!query || next === view || (from && from === NV_GROUP_OF(next))) return;
+    query = ''; findText = ''; freshFind(); refreshScreenFind();
+  }
   registerScreenFind('notes', {
     label: '노트에서 찾기',
     active: () => window.KPTURouter?.current === 'basket' && host.closest('#basketView')?.dataset.kind === 'note' && !host.hidden && !list.hidden,
     // S70-67 SEARCH-비슷한것찾기: 맞추기는 공용 판정(띄어쓰기 무시·오타·초성·앞부분, 비슷한 말), 맞은 정도 순, 제목에서 맞은 부분 굵게.
     marks: '#noteRows .basket-title-text, [data-nx-tree] .basket-title-text',
     value: () => (query ? findText : ''),
-    apply: (raw, {again} = {}) => { findText = String(raw ?? ''); const next = findText.trim().toLowerCase(); if (next === query && !again) return; query = next; renderList(); },
+    apply: (raw, {again} = {}) => { findText = String(raw ?? ''); const next = findText.trim().toLowerCase(); if (next === query && !again) return; if (next !== query) freshFind(); query = next; renderList(); },
   });
   // NOTE-News밑줄보관보기: [폴더] 보기 맨 아래 'News에서' 밑줄·보관한 글(News와 같은 서버 자료 그대로, 그리기 주인은 note-news-marks.js).
   // STAB-노트폴더끌기시험: 목록을 읽는 동안(marksRun = 그 읽기 번호) 'News에서' 수가 먼저 와도 다시 그리지 않는다 — refresh가 노트·폴더·메모와
@@ -547,7 +557,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   // FOLDER-나무새기준(S51-12): 폴더 줄은 공용 줄(folder-tree-ui.mjs) — 폰 나무·PC 왼쪽 나무·그 폴더만 보기가 같은 모양
   // (맨 위 단계만 구분선·굵은 이름, 하위는 들여쓰기, 이름 + 회색 개수, 오른쪽 ⋯, 펼침은 폴더 그림 열린/닫힌 모양).
   function folderRowHtml(r, {tree = false} = {}) {
-    const key = 'f:' + r.id, current = tree && at === r.id;
+    const key = 'f:' + r.id, current = tree && (query ? findAt : at) === r.id;
     // S51-25 FOLDER-PC나무: PC 왼쪽 나무는 줄 = 그 폴더 열기 + 펼침, 아이콘만 = 접기·펼치기(오른쪽은 그대로).
     // S69-27: PC 나무에도 폴더 바로 아래 노트가 보이므로(폰 나무와 같은 treeRows) 하위 폴더나 노트가 있으면 펼칠 것이 있다.
     // UI-폴더이름펼치기(11/24): 폰 그 자리 펼침은 빈 폴더도 펼친 표시(안에 '빈 폴더' 한 줄 — note-tree.mjs treeRows emptyRows).
@@ -562,7 +572,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   // '폴더 없음'(17:45 ④, 옛 '폴더 밖'): 나무·폴더 목록 맨 아래, 바로 밑에 [+ 새 폴더](폴더 표가 있을 때).
   const outsideHere = () => at === OUTSIDE || (at === null && !showRecent());
   const outsideRowHtml = (r, {tree = false} = {}) => ftFolderRowHtml({name:OUTSIDE_NAME, count:r.count, countLabel:`노트 ${r.count}개`, depth:0, open:!!r.open, hasContent:r.count > 0,
-    current:tree && outsideHere(), tree, className:'nx-outside', icon:treeIconHtml('outside', {className:'ft-ico'}),
+    current:tree && (query ? findAt === OUTSIDE : outsideHere()), tree, className:'nx-outside', icon:treeIconHtml('outside', {className:'ft-ico'}),
     rowAttrs:{'data-nx-outside':true, 'data-reorder-id':'o'}, mainAttrs:{'data-nx-open':OUTSIDE},
     // UI-폴더줄크기(S69-99): 폰 첫 화면 '폴더 없음'도 ⋯ 첫 줄 [이 폴더로 들어가기](전의 두 손가락 벌리기 대신). PC 나무는 줄 누르기가 그 칸이라 ⋯ 없음.
     // 요청 3979: 마우스 기기는 ⋯ 없이 우클릭(아래 '폴더 없음' 우클릭 길). 고를 수 없는 줄이라 손가락 넓은 화면은 ⋯ 그대로(C11 touchPath 없음).
@@ -1032,6 +1042,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   // ① 보기 바꾸기: 서버에 기억(폰·PC 같음). DB 적용 전에는 거절되어 이번 접속만 기억한다(rejectable).
   function setView(next) {
     if (!ALL_VIEWS.includes(next) || next === view) return;
+    dropFindFor(next);
     viewChosen = true; view = next; if (['folder', 'list', 'tag'].includes(view)) plainView = view;
     if (view !== 'folder') at = null;
     if (VIEWS.includes(view)) viewPrefs.set('note_view', view, {rejectable:true});
@@ -1049,7 +1060,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     if (!want) return;
     const next = want === 'folder' && ask === 'folder' && !['folder', 'list', 'tag'].includes(fromUrl || '') ? lastPlain() : want;
     // 부탁·주소가 정한 보기면 지금 보기와 같아도 '정해진 것'이다 — 늦게 온 기억한 보기(note_view)가 뒤에서 바꾸지 않는다.
-    if (ALL_VIEWS.includes(next)) { viewChosen = true; if (next !== view) { view = next; if (loaded && !selected) renderList(); } }
+    if (ALL_VIEWS.includes(next)) { viewChosen = true; if (next !== view) { dropFindFor(next); view = next; if (loaded && !selected) renderList(); } }
     else window.KPTURouter?.setPlace?.('basket', {nv:''});
   }
   window.addEventListener('kptu:note-view', e => {
@@ -1187,15 +1198,17 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
       // 같은 treeRows — 하위 폴더 먼저, 그다음 그 폴더 노트(펼치면 보이고 접으면 숨음, 많으면 처음 FT_PREVIEW개 + 'n개 더 보기'). 노트를 누르면 오른쪽에 그 노트.
       const limit = id => moreSet.has(id ?? OUTSIDE) ? Infinity : FT_PREVIEW;
       // '폴더 없음'은 지금처럼 맨 아래 한 줄(누르면 오른쪽에 그 노트들) — 폴더가 아니라 나무 안에 펼치지 않는다(폰에서 펼쳐 둔 것도 여기서는 닫힌 채).
-      const left = slotted(treeRows({folders, notes:listed(), folderOf, root:null, isOpen:id => id !== OUTSIDE && openSet.has(id), sort:sortList, limit, subs:noteSubs(openSet)}).filter(r => r.type !== 'outside' && r.parent !== OUTSIDE));
-      const outCount = listed().filter(n => folderOf(n) === null).length;
+      const left = slotted(treeRows({folders, notes:listed(), folderOf, root:null, isOpen:id => id !== OUTSIDE && openSet.has(id), matches:m, isShut:id => findShut.has(id), sort:sortList, limit, subs:noteSubs(openSet)}).filter(r => r.type !== 'outside' && r.parent !== OUTSIDE));
+      const outCount = listed().filter(n => folderOf(n) === null).filter(n => !m || m(n)).length;
       // NOTE-폴더디자인통일(S70-82, 사용자 11/26 09:27 "파일쪽에 맞춰서"): 왼쪽 나무도 [파일] 왼쪽 나무처럼 둥근 상자(ftBoxHtml)로 묶는다 —
       // '최근' 상자 · 폴더 상자(폴더들 + '폴더 없음', 맨 위 단계 사이 구분선) · 저장한 글(운영자 기능일 때만)·휴지통 상자. 줄은 그대로 공용 줄이다.
       // NOTE-밑줄탭: 이 상자의 '밑줄'·'메모' 줄은 없앴다(노트 보기 [밑줄]·[메모]가 그 자리).
-      const saved = pick.active ? '' : newsMarks.navHtml({tree:true, at}), special = pick.active ? '' : saved + noteTrash.navHtml({tree:true, at});
-      tree.innerHTML = (showRecent() ? ftBoxHtml({body:recentTreeRowHtml(), label:RECENT_NAME, attrs:{'data-nx-box':'recent'}}) : '')
-        + ftBoxHtml({body:left.map(r => r.type === 'note' ? rowHtml({...r, tree:true, side:true}) : rowHtml(r, {tree:true})).join('') + outsideRowHtml({count:outCount}, {tree:true}), label:'노트 폴더', attrs:{'data-nx-box':'folders'}})
-        + (special ? ftBoxHtml({body:special, label:saved ? '저장한 글·휴지통' : '휴지통', attrs:{'data-nx-box':'more'}}) : '') + newFolderRowHtml();
+      const saved = m || pick.active ? '' : newsMarks.navHtml({tree:true, at}), special = m || pick.active ? '' : saved + noteTrash.navHtml({tree:true, at});
+      // 찾는 중에는 맞는 것만: '최근'·저장한 글·휴지통·[+ 새 폴더] 줄은 폰처럼 두지 않고, 맞는 노트가 하나도 없으면 한 줄로 알린다.
+      const folderRows = left.map(r => r.type === 'note' ? rowHtml({...r, tree:true, side:true}) : rowHtml(r, {tree:true})).join('') + (m && !outCount ? '' : outsideRowHtml({count:outCount}, {tree:true}));
+      tree.innerHTML = m && !folderRows ? emptyHtml('맞는 폴더 없음') : (showRecent() && !m ? ftBoxHtml({body:recentTreeRowHtml(), label:RECENT_NAME, attrs:{'data-nx-box':'recent'}}) : '')
+        + ftBoxHtml({body:folderRows, label:'노트 폴더', attrs:{'data-nx-box':'folders'}})
+        + (special ? ftBoxHtml({body:special, label:saved ? '저장한 글·휴지통' : '휴지통', attrs:{'data-nx-box':'more'}}) : '') + (m ? '' : newFolderRowHtml());
       followTree = true; // 나무 칸 높이는 맨 끝에서 잰다(아래 followPane)
       // NOTE-최근5개: PC 처음(at null)은 오른쪽에 최근 5개(폴더가 있을 때). 찾는 중이면 지금처럼 맞는 노트 전부.
       // S69-68 UI-오른쪽목록펼치기(사용자 11/24 20:09 '오른쪽에서든 왼쪽이든 폴더를 클릭하면 폴더가 펼쳐지는거야'): 폴더 안이면 하위 폴더 줄도 그 자리에서 펼친다
@@ -1209,7 +1222,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
       const paneAt = paneFolderId(), manual = !m && paneAt !== undefined && folderManual(paneAt);
       const pc = paneWait || !m && isPaneAt(at) ? [] : !m && at === null && showRecent() ? recentRows({folders, notes:listed(), folderOf, count:Infinity}) // V92-NT1(요청 3801번): PC 오른쪽 칸은 5개로 묶지 않고 다 보인다(칸 안 스크롤). 폰 상자는 5개·[더보기] 그대로.
         : inFolder ? reportGrouped(treeRows({folders, notes:listed(), folderOf, root:inFolder, isOpen:id => paneOpen.has(id), sort:paneSort, emptyRows:true, subs:noteSubs(paneOpen)}), inFolder).map(r => ({...r, tree:true, pane:true}))
-        : paneRows({folders, notes:listed(), folderOf, at, matches:m, sort:paneSort, subs:m ? null : noteSubs(paneOpen)}).map(r => ({...r, pane:true}));
+        : paneRows({folders, notes:listed(), folderOf, at, matches:m && (n => m(n) && inFindAt(n)), sort:paneSort, subs:m ? null : noteSubs(paneOpen)}).map(r => ({...r, pane:true}));
       paintPaneCols(rowsBox, slotted(pc), {manual}); if (paneWait) rowsBox.innerHTML = waitHtml({rows:3, h:36});
       recentBox.hidden = true; recentBox.replaceChildren();
     } else {
@@ -1236,9 +1249,9 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
       headRecent = at === null ? paintPhoneRecent(recentBox, m) : (recentBox.hidden = true, recentBox.replaceChildren(), false);
       headNew = boxed && at === null && canEditFolders() && !pick.active; // 옛 맨 아래 줄과 같은 조건(폴더 상자가 있을 때)
     }
-    newsMarks.paint({at, query, phone:!wideList.matches, notes:query ? notes.filter(matches).length : 0, folderView:view === 'folder', hlView:view === 'highlight', group:hlGroup});
+    newsMarks.paint({at, query, phone:!wideList.matches, notes:query ? foundNotes().length : 0, folderView:view === 'folder', hlView:view === 'highlight', group:hlGroup});
     noteTrash.paint({at, query, phone:!wideList.matches, folderView:view === 'folder'});
-    if (query && VIEWS.includes(view)) rowsBox.insertAdjacentHTML('beforeend', lifeFoundRows().map(n => noteTreeRowHtml({type:'note', note:n}, {folderAttr:'nx-life-f', noteAttr:'nx-life', tag:lifeTag(n)})).join(''));
+    if (query && VIEWS.includes(view) && !findAt) rowsBox.insertAdjacentHTML('beforeend', lifeFoundRows().map(n => noteTreeRowHtml({type:'note', note:n}, {folderAttr:'nx-life-f', noteAttr:'nx-life', tag:lifeTag(n)})).join(''));
     paintWhere(); paintSelectBar(); paintMaking();
     // UI-칸폭끌기전수(요청함 10/30 10:29): PC [폴더]는 폴더 나무 | 노트 사이 경계를 끌어 폭을 바꾼다(공용 split-resize.js, 기본 30:70·나무 최소 180px).
     // 폭은 서버(view_prefs.split_ratio.notes)에 기억한다. 목록·포스트잇 보기와 폰에서는 경계가 숨는다.
@@ -1250,11 +1263,11 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
       // NFS1(요청 4114번, 사용자 결정 A+C): 노트가 열린 두 칸에서 ⤢ [전체 화면] = 폴더 나무 접기, 칸막이를 왼쪽 끝까지 끌어도 접힘(얇은 막대만).
       // 뒤로가기 한 번 = 두 칸으로, 노트를 닫으면 두 칸으로. 기억은 이번 접속만(서버에 두지 않음).
       fold:{btn:() => detail.querySelector('[data-note-full]'), label:'노트 폴더', drag:true, remember:false, back:'basket-notefull', when:() => splitOpen()}});
-    host.querySelector('[data-nx-count]').textContent = loaded ? `노트 · ${notes.length}` : '';
+    host.querySelector('[data-nx-count]').textContent = loaded ? `노트 · ${query ? foundNotes().length : notes.length}` : '';
     paintPhoneHead({recent:headRecent, newFolder:headNew});
     if (loaded) {
       // UI-일기손질 ⑤: an empty note list stays empty (no guide sentence); only a search with no hit says so.
-      const hits = query ? notes.filter(matches).length + lifeFoundRows().length : notes.length;
+      const hits = query ? foundNotes().length + lifeFoundRows().length : notes.length;
       // [태그]·[메모] 보기는 자기 칸이 빈 줄을 말한다(태그 없음·메모 없음).
       status.innerHTML = query && !hits && view !== 'tag' && view !== 'comment' && view !== 'highlight' && view !== 'calendar' && !(view === 'folder' && newsMarks.hits(query)) ? emptyHtml('맞는 노트 없음') : '';
       status.toggleAttribute('data-basket-empty', !hits);
@@ -1320,8 +1333,8 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     const filters = listFilters(), fprops = fid ? effectiveProps(fid, folders) : [], today = seoulDateKey();
     const keep = n => (!m || m(n)) && (!pubOnly || (notePub.isOn(n.id) && !pinLock.noteHidden(n))) && (!fid || inListFolder(n, fid)) && (!filters.length || (!pinLock.noteHidden(n) && matchFilters(n, filters, fprops, today)));
     const rows = listViewRows(pubOnly || fid ? keep : m, {sort:listSort()});
-    // '노트 N'(PC 거르기 줄·폰 머리 줄)은 거르기(폴더·게시 중)가 걸리면 지금 보이는 줄 수, 아니면 전체 노트 수 — 한 값을 두 자리가 같이 쓴다.
-    listCount = loaded ? (pubOnly || fid ? rows.length : notes.length) : null;
+    // '노트 N'(PC 거르기 줄·폰 머리 줄)은 거르기(폴더·게시 중)나 찾기가 걸리면 지금 보이는 줄 수, 아니면 전체 노트 수 — 한 값을 두 자리가 같이 쓴다.
+    listCount = loaded ? (m || pubOnly || fid ? rows.length : notes.length) : null;
     const chipCount = chipsBox.querySelector('[data-nl-chip-count]'); if (chipCount) chipCount.textContent = listCount === null ? '' : `노트 ${listCount}`;
     mountListCols(rowsBox);
     const cols = [...listCols(), ...listProps().map(p => propColKey(p.id))]; const counts = paintMemos = cols.includes('memo') ? memoCounts() : null;
@@ -4477,13 +4490,16 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     if (b.hasAttribute('data-nb-remove')) { if (!pick.active) boards.detach(b.dataset.nbRemove); return; }
     if (b.hasAttribute('data-note-row')) { if (!b.closest('[data-nx-tree]') && modPick('n:' + b.dataset.noteRow, e)) return; if (pick.active) togglePick('n:' + b.dataset.noteRow); else void switchNote(b.dataset.noteRow, b); }
     else if (b.hasAttribute('data-nx-sub-tog')) { const id = b.dataset.nxSubTog, set = b.dataset.nxSubIn === 'pane' ? paneOpen : openSet; if (set.has(id)) set.delete(id); else set.add(id); renderList(); host.querySelector(`[data-nx-sub-tog="${CSS.escape(id)}"][data-nx-sub-in="${b.dataset.nxSubIn}"]`)?.focus({preventScroll:true}); }
-    else if (b.hasAttribute('data-nx-tog')) { const id = b.dataset.nxTog; if (openSet.has(id)) openSet.delete(id); else openSet.add(id); renderList(); host.querySelector(`[data-nx-tog="${CSS.escape(id)}"]`)?.focus({preventScroll:true}); }
+    else if (b.hasAttribute('data-nx-tog')) { const id = b.dataset.nxTog, set = query ? findShut : openSet; if (set.has(id)) set.delete(id); else set.add(id); renderList(); host.querySelector(`[data-nx-tog="${CSS.escape(id)}"]`)?.focus({preventScroll:true}); }
     // S69-38 UI-탐색기나무누르기(사용자 11/24 '상위폴더를 눌러도 오른쪽에 내용이 보이게 / 모든곳 공통 노트 자료 파일'): PC·폴드 왼쪽 나무 폴더 이름 누르기 =
     // 오른쪽을 그 폴더(하위 폴더 줄 → 그 폴더 노트)로, 접혀 있으면 펼침 — 공용 부품 ftExplorePress(자료실·[파일]·사진 나무와 같은 부품). 아이콘([data-nx-tog])은 펼치기·접기만.
     else if (b.hasAttribute('data-nx-open') && b.closest('#noteRows') && folderById(b.dataset.nxOpen) && modPick('f:' + b.dataset.nxOpen, e)) { /* S2·S3: 목록 칸 폴더 줄도 Ctrl·Shift+클릭 = 고르기 */ }
     else if (b.hasAttribute('data-nx-open')) {
       const id = b.dataset.nxOpen, treeRow = wideList.matches && !pick.active && !!b.closest('[data-nx-tree] .ft-row.ft-has-tog');
-      const go = () => { if (treeRow) ftExplorePress(b, () => pressEnter(id, {openSelf:false})); else pressFolder(id, e); };
+      const inTree = wideList.matches && !pick.active && !!b.closest('[data-nx-tree]');
+      // 찾는 중 왼쪽 나무의 폴더 이름 = 오른쪽을 그 폴더의 맞는 노트만으로(다시 누르면 전부). 지금 자리(at)·이동 기록은 그대로.
+      const narrow = () => { if (e.detail > 1) return; findAt = findAt === id ? null : id; renderList(); host.querySelector(`[data-nx-tree] [data-nx-open="${CSS.escape(id)}"]`)?.focus({preventScroll:true}); };
+      const go = () => { if (query && inTree) narrow(); else if (treeRow) ftExplorePress(b, () => pressEnter(id, {openSelf:false})); else pressFolder(id, e); };
       // 두 칸에서 노트를 읽는 중 다른 칸으로 가면 노트를 먼저 닫는다(고치던 글이 있으면 묻는다).
       if (splitOpen()) { void askClose(b).then(ok => { if (ok) go(); }); return; }
       go();

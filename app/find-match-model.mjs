@@ -168,6 +168,22 @@ const toRanges = (units, spans) => {
   return merged;
 };
 
+// 찾은 글 미리보기(한 줄 토막)에서 마크다운 기호를 걷어 낸다 — 전체 검색·내 성명 찾기가 같이 쓰는 한 곳. 저장된 글은 바꾸지 않는다.
+// 서버가 줄바꿈을 빈칸으로 합치고 앞뒤를 잘라 보내므로(짝이 잘린 '**'·줄 가운데 온 '###') 줄 단위 규칙(note-preview.mjs)으로는 걷히지 않는다.
+export function plainSnippet(text) {
+  const s = String(text ?? '');
+  if (!/[#|*`~_>\[\]-]/.test(s)) return s;
+  return s
+    .replace(/!?\[([^\]]*)\]\((?:https?:|mailto:|\/)[^)\s]*\)/g, '$1')
+    .replace(/(^|[\s…|])[-*+]\s+\[[ xX]\](?=\s|$)/g, '$1')
+    .replace(/(^|[\s…|])#{1,6}(?=\s|$)/g, '$1').replace(/^>+\s+/, '')
+    .replace(/\*\*|~~|`+/g, '')
+    .replace(/(^|[\s…|(])__(?=\S)|(\S)__(?=$|[\s….,)|])/g, '$1$2')
+    .replace(/(^|[\s…|]):?-{3,}:?(?=[\s…|]|$)/g, '$1')
+    .replace(/\s*\|[\s|]*/g, ' · ')
+    .replace(/\s+/g, ' ').replace(/^(…?)\s*(?:· )+/, '$1').replace(/(?: ·)+\s*(…?)$/, '$1').trim();
+}
+
 export const FIND_MAX = 200;
 // 검색어 → 맞춰 보기. also = 비슷한 말(뜻 비슷 찾기 ②가 돌려준 낱말): 검색어로 못 맞추면 그중 하나라도 맞으면 맞음(점수는 낮게).
 // 돌려주는 것: {empty, text, test(글) → {score, ranges}|null, best(...글) → {score, ranges, field}|null}
