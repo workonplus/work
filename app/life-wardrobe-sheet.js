@@ -7,6 +7,7 @@ import {REASON} from './life-past-model.mjs';
 import {KIND, NAME, clothNow, codeKey, planItems, sheetOf, sourceOf} from './wardrobe-sheet-model.mjs';
 import {outfitSheet, planOutfits} from './wardrobe-outfit-model.mjs';
 import {plainArt, plainCodes, plainJobs} from './wardrobe-plain-model.mjs';
+import {propCodes} from './wardrobe-prop-model.mjs';
 import {applyOutfits, applySheet, goneOutfits, pickFiles, readSheet, savePlain, saveSource} from './life-wardrobe-data.js';
 import {noteLineTitle} from './note-tree.mjs';
 import {ownerScope} from './diary-data.js';
@@ -46,7 +47,7 @@ export function createWardrobeSheet({rt, S, root, folderOf, kindFolderOf, propsO
     const before = S.folders, titles = new Map(S.notes.map(n => [n.id, n.title])), held = id => S.notes.find(n => n.id === id);
     const out = await applySheet(before, jobs, {line: inLine, isCurrent: () => scope === ownerScope(rt), news: seen.news, held, fresh}, rt);
     if (scope !== ownerScope(rt)) return null;
-    const ids = new Map(plainCodes(codeKey)), all = [...clothes(), ...out.rows.map(r => r.row)]; for (const n of all) { const s = sheetOf(n); if (s) ids.set(codeKey(s.code), n.id); }
+    const ids = new Map([...plainCodes(codeKey), ...propCodes(codeKey)]), all = [...clothes(), ...out.rows.map(r => r.row)]; for (const n of all) { const s = sheetOf(n); if (s) ids.set(codeKey(s.code), n.id); }
     const worn = await applyOutfits(out.folders, planOutfits(seen.outfits || [], listed(true), noteLineTitle), ids, {gone: source()?.gone, line: inLine, isCurrent: () => scope === ownerScope(rt), clothes: all, held, fresh}, rt)
       .catch(() => ({folders: out.folders, rows: [], failed: 1, gone: [], skipped: 0})); // 코디를 못 넣어도 옷은 들어간 대로 보인다
     if (scope !== ownerScope(rt)) return null;

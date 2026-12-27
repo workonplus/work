@@ -50,4 +50,8 @@ export function splitOlive(def, prop) {
 // ---------- 기본 무지티의 색(요청 12/26, 설계 docs/design/wardrobe-tee.md) ----------
 // 등록하지 않고 색만 골라 쓰는 티셔츠. no는 저장한 코디에 남는 번호라 바꾸거나 다시 쓰지 않는다(새 색은 새 번호). 놓인 차례가 화면 차례다.
 // 값은 옷 아이콘의 색(colorCss)과 같고, 그 낱말로 갈리지 않는 색(아이보리·차콜·검정의 결)만 여기 적는다.
-export const PLAIN_COLORS = Object.freeze([[1, '흰색', '#fafaf7'], [2, '아이보리', '#ece3cd'], [3, '회색', '#a9abae'], [4, '차콜', '#4c4e53'], [5, '검정', colorCss('검정')], [6, '네이비', colorCss('네이비')], [7, '베이지', colorCss('베이지')], [8, '브라운', colorCss('브라운')], [9, '올리브그린', colorCss('올리브')], [10, '하늘색', colorCss('하늘')]].map(([no, name, css]) => Object.freeze({no, name, css})));
+const colors = list => Object.freeze(list.map(([no, name, css]) => Object.freeze({no, name, css})));
+export const PLAIN_COLORS = colors([[1, '흰색', '#fafaf7'], [2, '아이보리', '#ece3cd'], [3, '회색', '#a9abae'], [4, '차콜', '#4c4e53'], [5, '검정', colorCss('검정')], [6, '네이비', colorCss('네이비')], [7, '베이지', colorCss('베이지')], [8, '브라운', colorCss('브라운')], [9, '올리브그린', colorCss('올리브')], [10, '하늘색', colorCss('하늘')]]);
+// 기본 소품(wardrobe-prop-model.mjs)의 색: 모자·목도리는 무지티 색에 버건디를 더하고, 안경은 테 색.
+export const PROP_COLORS = Object.freeze([...PLAIN_COLORS, ...colors([[11, '버건디', '#6e2a35']])]);
+export const FRAME_COLORS = colors([[1, '검정', '#26262a'], [2, '브라운', '#7a5238'], [3, '은색', '#a7adb4'], [4, '금색', '#b8924a']]);

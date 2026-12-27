@@ -136,8 +136,9 @@ test('text still being read is text_pending; no readable text is no_file_text; b
   }
 });
 
-test('AI-excluded or foreign updates are refused for file text too',async()=>{
-  {const {handler,calls}=harness();await err(await post(handler,{kind:'link_summary',note_id:EXCLUDED,use:'files',target_kind:'organization',target_id:ORG}),422,'note_excluded');assert.equal(calls.openai.length,0);}
+test('ai_export_allowed=false is sent like any own note; archived or foreign updates are refused for file text too',async()=>{
+  {const {handler,calls}=harness();assert.equal((await post(handler,{kind:'link_summary',note_id:EXCLUDED,use:'files',target_kind:'organization',target_id:ORG})).status,200);assert.equal(sent(calls).material.parts[0].text,'제외');}
+  {const {handler,calls,tables}=harness();tables.app_notes.find(n=>n.id===EXCLUDED).archived_at='2026-10-20T00:00:00Z';await err(await post(handler,{kind:'link_summary',note_id:EXCLUDED,use:'files',target_kind:'organization',target_id:ORG}),422,'note_excluded');assert.equal(calls.openai.length,0);}
   {const {handler,calls}=harness();await err(await post(handler,{kind:'link_summary',note_id:FOREIGN_NOTE,use:'files',target_kind:'organization',target_id:ORG}),404,'not_found');assert.equal(calls.openai.length,0);}
   {const {handler,calls}=harness();await err(await post(handler,{kind:'link_summary',note_id:PHOTOS,use:'files',target_kind:'organization',target_id:ORG},'stranger-token'),404,'not_found');assert.equal(calls.openai.length,0);}
 });

@@ -1,4 +1,4 @@
-// SEC-Web2CSP 1단계(보고만 하기) + 2단계 첫 판(스크립트 쪽만 막기, 아래 WEB2_ENFORCE_CSP): Web2 첫 화면(app/index.html)과 로그인 화면(app/login/)의 콘텐츠 보안 정책.
+// SEC-Web2CSP 1단계(보고만 하기) + 2단계(일부 지시어 실제로 막기, 아래 WEB2_ENFORCE_CSP): Web2 첫 화면(app/index.html)과 로그인 화면(app/login/)의 콘텐츠 보안 정책.
 // GitHub Pages는 응답 헤더를 못 바꾸고, Content-Security-Policy-Report-Only는 <meta>로 넣으면 브라우저가 무시한다(CSP3 명세).
 // 그래서 bokdoong.com 앞의 Worker(bokdoong-router.mjs)가 이 두 화면 응답에만 Report-Only 헤더로 붙인다. 막지 않고 위반만 알린다.
 // 같은 문자열을 E2E(tests/app-e2e/web2-csp-report-only.spec.mjs)가 그대로 붙여 16개 메뉴에서 위반 0개를 확인한다.
@@ -75,24 +75,30 @@ export function web2Csp(reportUrl = CSP_REPORT_URL) {
 }
 export const WEB2_CSP = web2Csp();
 
-// OPS1(#3646) CSP 2단계 첫 판(2-1, docs/design/web2-security-headers.md 4절 4번): 스크립트 쪽만 실제로 막는다.
-// 값은 위 1단계 정책(DIRECTIVES)에서 그대로 골라 쓰므로 두 정책이 어긋날 수 없다. 스타일·그림·연결 등 나머지는 계속 보고만 한다(2-2단계는 따로).
+// OPS1(#3646) CSP 2단계(docs/design/web2-security-headers.md 4절 4·5번, 4-2절): 첫 화면·로그인 화면에서 실제로 막는 지시어.
+// 첫 판(2-1)은 스크립트 쪽 6개, 둘째 판(2-2, 2026-12-27)은 스타일·글꼴·manifest·form 보내는 곳 4개를 더했다.
+// 값은 위 1단계 정책(DIRECTIVES)에서 그대로 골라 쓰므로 두 정책이 어긋날 수 없다. 여기 없는 것(그림·연결·영상·칸막이)은 계속 보고만 한다.
+// 되돌리기: 뒤의 4개를 WEB2_ENFORCE_DIRECTIVES에서 빼는 되돌리기 PR 하나(merge하면 Worker가 저절로 배포된다).
 // 보고 지시어(report-uri·report-to)는 붙이지 않는다: 같은 지시어·같은 값이 보고 전용 정책에도 있어 위반은 거기서 한 번만 보고된다(두 번 세지 않게).
 // frame-ancestors 'self'를 함께 넣어, 이 두 화면에서는 SEC-보안헤더의 막는 CSP(frame-ancestors 한 줄)를 이 값이 대신한다.
 // worker-src를 함께 넣는 까닭: 없으면 브라우저가 작업자(pdf.js blob: worker·서비스워커)를 script-src로 판정해 blob: 작업자가 막힌다.
-export const WEB2_ENFORCE_DIRECTIVES = Object.freeze(['script-src', 'script-src-attr', 'worker-src', 'object-src', 'base-uri', 'frame-ancestors']);
+export const WEB2_ENFORCE_DIRECTIVES = Object.freeze(['script-src', 'script-src-attr', 'worker-src', 'object-src', 'base-uri', 'frame-ancestors',
+  'style-src', 'font-src', 'manifest-src', 'form-action']);
 export const WEB2_ENFORCE_CSP = WEB2_ENFORCE_DIRECTIVES
   .map(name => DIRECTIVES.find(([directive]) => directive === name))
   .map(([name, values]) => `${name} ${values.join(' ')}`)
   .join('; ');
-// OPS(#3646) CSP 2-2단계 준비(2026-12-24, 아직 켜지 않음 — Worker는 위 WEB2_ENFORCE_CSP를 붙인다): 다음에 실제로 막을 지시어 묶음.
-// 켜는 방법(CC): bokdoong-router.mjs가 붙이는 막는 정책을 WEB2_ENFORCE_CSP → WEB2_ENFORCE_CSP_NEXT로 바꾸는 한 줄(되돌리기는 그 반대).
-// 더하는 것: 스타일·연결·영상/소리·글꼴·칸막이(frame)·manifest·form 보내는 곳. 값은 1단계 정책(DIRECTIVES)에서 그대로 골라 어긋날 수 없다.
+// OPS(#3646) CSP 다음 판 준비(아직 켜지 않음 — Worker는 위 WEB2_ENFORCE_CSP를 붙인다): 연결·영상/소리·칸막이(frame)까지 막기.
+// 켜는 방법: 운영 위반 개수 표에서 그 지시어의 줄이 0(또는 브라우저 확장 같은 바깥 것뿐)인지 보고 아래 걸림을 푼 뒤, 이름을 하나씩 위 목록으로 옮긴다.
+// 지금 켜지 않는 까닭(코드로 확실하다고 말할 수 없음 — 막으면 올리기·받기·재생이 끊긴다):
+//  - connect-src: [파일] 원드라이브 올리기 자리는 서버(cloud-files safeUploadUrl)가 graph.microsoft.com·*.onedrive.com도 내줄 수 있는데 정책에는 없다.
+//  - frame-src: HTML 보기 칸막이(html-frame.js) 속 메일·전화 링크를 누르면 브라우저가 그 주소도 칸막이 이동으로 보고 막아, 보던 HTML이 닫힌다
+//    (시험 html-frame-reload.spec.mjs '떠나지 않는 누름'이 이 정책을 붙이면 실패). 그 누름을 먼저 풀고 켠다.
+//  - connect-src·media-src: [사진]의 원드라이브 원본·재생 주소(diary-onedrive.js safeThumbUrl)는 호스트 묶음으로 거르지 않는다.
 // 넣지 않는 것과 까닭:
-//  - img-src: 읽을 거리 원문 보기(app/now-detail.js)가 기사 본문 사진을 기사 사이트 주소에서 바로 불러온다(주소가 정해져 있지 않음).
-//    막으면 그 사진이 모두 안 보인다 — 사진만 https 전체로 열지, 서버가 받아 주게 할지 정한 뒤에 넣는다(docs/design/web2-security-headers.md 4-1절).
+//  - img-src: 읽을 거리 원문 보기(app/now-detail.js)가 기사 본문 사진을 기사 사이트 주소에서 바로 불러온다(주소가 정해져 있지 않음). 보고만 한다.
 //  - default-src: 넣으면 여기 없는 지시어(img-src 등)가 'self'로 떨어져 위 사진이 함께 막힌다. img-src를 정한 뒤 마지막에 넣는다.
-export const WEB2_ENFORCE_NEXT_DIRECTIVES = Object.freeze([...WEB2_ENFORCE_DIRECTIVES, 'style-src', 'connect-src', 'media-src', 'font-src', 'frame-src', 'manifest-src', 'form-action']);
+export const WEB2_ENFORCE_NEXT_DIRECTIVES = Object.freeze([...WEB2_ENFORCE_DIRECTIVES, 'connect-src', 'media-src', 'frame-src']);
 export const WEB2_ENFORCE_CSP_NEXT = WEB2_ENFORCE_NEXT_DIRECTIVES
   .map(name => DIRECTIVES.find(([directive]) => directive === name))
   .map(([name, values]) => `${name} ${values.join(' ')}`)

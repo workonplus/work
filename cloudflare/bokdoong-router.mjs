@@ -782,7 +782,7 @@ export default {
       responseHeaders.set('X-Robots-Tag', 'noindex, nofollow');
     }
     // SEC-Web2CSP: Web2 첫 화면·로그인 화면에만 보고 전용 CSP(정책 전체)와 Referrer-Policy. 304에도 붙여 저장된 헤더를 갱신한다.
-    // OPS1(#3646) 2단계 첫 판: 같은 두 화면의 막는 CSP는 스크립트 쪽 정책(frame-ancestors 포함)으로 바꾼다(위 frame-ancestors 한 줄을 대신함).
+    // OPS1(#3646) 2단계: 같은 두 화면의 막는 CSP는 WEB2_ENFORCE_CSP(스크립트·스타일·글꼴·form, frame-ancestors 포함)로 바꾼다(위 frame-ancestors 한 줄을 대신함).
     if (web2Path(host, incoming.pathname) && web2CspPage(incoming.pathname) && (upstream.status === 200 || upstream.status === 304)) {
       responseHeaders.set('Content-Security-Policy', WEB2_ENFORCE_CSP);
       responseHeaders.set('Content-Security-Policy-Report-Only', WEB2_CSP);

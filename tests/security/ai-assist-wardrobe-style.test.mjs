@@ -165,6 +165,8 @@ test('남의 작업공간 줄이 섞여 와도 쓰지 않는다', async () => {
 test('앱과 같은 판별: 옷 종류·색 낱말·계절·월요일', () => {
   const kinds = ['겉옷', '상의', '니트', '셔츠', '티셔츠', '하의', '신발', '모자', '소품', '반팔 상의', '맨투맨', '잡동사니', ''], names = ['회색 니트', '흰 셔츠', '티셔츠', '스웨트셔츠', '가디건', '카라티', '집업', '남방', '스웨트 셔츠', '후디', '긴팔 티셔츠', '히트텍 긴팔', '축구 유니폼', '축구 셔츠', '플리스 재킷', '경량 패딩', '패딩 집업', '누빔 조끼', '니트 조끼', '하드쉘 재킷', '누빔 코트', '무늬'];
   for (const k of [...kinds, '미드레이어', '니트·맨투맨', '플리스', '후디', '패딩']) for (const n of names) for (const set of ['', 'outer', 'knit', 'shirt', 'tee', 'x', null]) { const mine = ws.layerOf(k, n, set), theirs = app.clothLayer(k, n, set); assert.deepEqual(mine ?? {slot: 'hanger', part: 'hanger'}, {slot: theirs.row, part: theirs.part}, `${k}/${n}/${set}`); }
+  // 모자·소품 낱말도 앱과 같다: 소품 폴더의 볼캡은 모자 줄, 모자 폴더의 안경·목도리는 소품 줄
+  for (const k of ['모자', '소품', '액세서리', '악세사리', '안경', '선글라스', '머플러', '스카프', '벨트', '시계', '비니', '볼캡', '캡', '반지퍼 니트']) for (const n of ['검정 볼캡', '야구캡', '비니', '버킷햇', '버킷백', '둥근 안경', '선글라스', '머플러', '스카프', '넥워머', '레그워머', '벨트', '손목시계', '가방', '검정']) { const theirs = app.clothLayer(k, n); assert.deepEqual(ws.layerOf(k, n), {slot: theirs.row, part: theirs.part}, `${k}/${n}`); assert.equal(ws.accSpot(n), app.accSpot(n), n); }
   assert.deepEqual([...ws.STYLE_SLOTS].sort(), Object.keys(SLOT_NAMES).sort());
   for (const [c] of PROP_TEMPLATES.find(p => p.key === 'wardrobe').props.find(p => p.name === '색').options) assert.ok(ws.STYLE_COLORS.includes(c), c + ': 옷장의 색은 모두 살 것 색에도 있다');
   assert.deepEqual([ws.STYLE_COLORS[0], ws.STYLE_COLORS[9], ws.STYLE_COLORS[12]], ['흰색', '갈색', '올리브'], '저장된 평가 열쇠의 번호가 바뀌지 않게');

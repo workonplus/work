@@ -171,8 +171,9 @@ test("another owner's note, organization or project is not readable and is never
   }
 });
 
-test('diary, archived and AI-excluded notes are refused',async()=>{
-  for(const id of [DIARY,ARCHIVED,EXCLUDED]){
+test('only archived notes are refused; ai_export_allowed=false does not split own notes (user decision 2026-12-12)',async()=>{
+  for(const id of [DIARY,EXCLUDED]){const {handler,calls}=harness();assert.equal((await post(handler,req({note_id:id}))).status,200);assert.equal(calls.openai.length,1);}
+  for(const id of [ARCHIVED]){
     const {handler,calls}=harness();
     await expectError(await post(handler,req({note_id:id})),422,'note_excluded');
     assert.equal(calls.openai.length,0);

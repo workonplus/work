@@ -107,7 +107,7 @@ test('answer: one AI call, lines without evidence / unknown refs / HTML / phone 
   // The organization named in the question comes first; S2 ledger is sent to AI (결정 변경) and keeps its tag.
   assert.equal(out.sources[0].kind,'meeting');
   const s2=out.sources.find(s=>s.id===id(11));assert.deepEqual([s2.sent,s2.tag],[true,'교섭·전략']);
-  assert.equal(out.sources.find(s=>s.id===id(5)).sent,false);
+  assert.equal(out.sources.find(s=>s.id===id(5)).sent,true); // 2026-12-12 사용자 결정: ai_export_allowed=false도 AI 재료
   assert.equal(out.sources.find(s=>s.kind==='telegram').room,'room-1');assert.equal(out.sources.find(s=>s.kind==='call').room,null);
   // Stored: old row (31+ days) deleted, new row with sources without snippet.
   assert.equal(db.app_ask_answers.length,1);
@@ -120,11 +120,12 @@ test('answer: one AI call, lines without evidence / unknown refs / HTML / phone 
   assert.equal(db.app_ai_daily_usage[0].requests,1);
 });
 
-test('AI material: S2 ledger and telegram raw with sender names sent; no AI-excluded note, no ids, phones masked; personal call / personal telegram never read',async()=>{
+test('AI material: S2 ledger and telegram raw with sender names sent; own notes are not split by ai_export_allowed; no ids, phones masked; personal call / personal telegram never read',async()=>{
   const {handler,calls}=harness();
   await post(handler,{kind:'ask_web2',question:Q});
   const sent=calls.openai[0].input[1].content;
-  assert.doesNotMatch(sent,/AI_EXCLUDED_NOTE|010-1234-5678|010-2222-3333|c0000000-|d0000000-|STRANGER/);
+  assert.match(sent,/AI_EXCLUDED_NOTE/);
+  assert.doesNotMatch(sent,/010-1234-5678|010-2222-3333|c0000000-|d0000000-|STRANGER/);
   assert.match(sent,/\[전화\]/);
   assert.match(sent,/업무 통화/);assert.match(sent,/텔레그램 소식/);
   // 결정 변경: S2 ledger text goes to AI with its tag.

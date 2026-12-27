@@ -248,7 +248,7 @@ for (const width of [1280, 390]) {
   });
 }
 for (const width of [344, 390, 717, 1280]) {
-  test(`⑤ 새 노트 창 제목 줄: 제목 칸 + 폴더 단추만, 빈칸·글자 깨짐 없음 ${width}`, async ({page}) => {
+  test(`⑤ 새 노트 창 제목 줄: 제목 칸 + 폴더 단추 + 노트 날짜만, 빈칸·글자 깨짐 없음 ${width}`, async ({page}) => {
     await page.setViewportSize({width, height: 800});
     await setup(page);
     await page.evaluate(() => window.KPTURouter.go('basket'));
@@ -261,10 +261,10 @@ for (const width of [344, 390, 717, 1280]) {
       const kids = [...r.children].filter(el => getComputedStyle(el).display !== 'none' && !el.classList.contains('a11y-only'));
       const box = r.getBoundingClientRect(), pad = parseFloat(getComputedStyle(r).paddingRight) || 0;
       const folder = r.querySelector('[data-edw-folder]'), fb = folder?.getBoundingClientRect(), lh = parseFloat(getComputedStyle(folder).lineHeight) || 20;
-      return {kinds: kids.map(el => el.dataset.edwTitle !== undefined ? 'title' : el.dataset.edwFolder !== undefined ? 'folder' : el.tagName), gap: box.right - pad - fb.right, oneLine: fb.height < lh * 1.8 + 12, input: r.querySelector('[data-edw-title]').getBoundingClientRect().width};
+      return {kinds: kids.map(el => el.dataset.edwTitle !== undefined ? 'title' : el.dataset.edwFolder !== undefined ? 'folder' : el.classList.contains('edw-day') ? 'day' : el.tagName), gap: box.right - pad - r.querySelector('.edw-day').getBoundingClientRect().right, oneLine: fb.height < lh * 1.8 + 12, input: r.querySelector('[data-edw-title]').getBoundingClientRect().width};
     });
-    expect(got.kinds).toEqual(['title', 'folder']);
-    expect(Math.abs(got.gap)).toBeLessThan(2);
+    expect(got.kinds).toEqual(['title', 'folder', 'day']); // NWD1(2026-12-27): 새 노트 창에서 노트 날짜를 고른다
+    if (width > 600) expect(Math.abs(got.gap)).toBeLessThan(2); else expect(got.gap).toBeGreaterThan(-1); // 폰은 제목 아래 폴더·날짜 한 줄
     expect(got.oneLine).toBe(true);
     expect(got.input).toBeGreaterThan(width < 400 ? 150 : 300);
   });
