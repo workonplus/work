@@ -36,7 +36,7 @@ const summaries=freshSummaries();
 // 답이 오기 전에 줄을 둘지: 그 줄을 여는 기능 키가 있으면 둔다(서버가 같은 키로 막는다). 키를 모르거나 전체 기능이 아닌 사람의 드라이브·Claude 연결·사용 현황은 답을 기다려 한 번에 그린다.
 const ROW_FEATURE={tgsend:'tg_send',tgbot:'tg_bot',weekly:'weekly_report'};
 let mine=null,hasKey=()=>false;
-const rowShown=key=>{const s=summaries[key];if(!s||s.known||!HIDEABLE.includes(key))return s?.show!==false;return Array.isArray(mine)&&hasKey(mine,ROW_FEATURE[key]||'full_app')};
+const rowShown=key=>{const s=summaries[key];if(s?.kept)return true;if(!s||s.known||!HIDEABLE.includes(key))return s?.show!==false;return Array.isArray(mine)&&hasKey(mine,ROW_FEATURE[key]||'full_app')};
 const rowsSettled=()=>HIDEABLE.every(k=>summaries[k].known||(Array.isArray(mine)&&(ROW_FEATURE[k]||hasKey(mine,'full_app'))));
 // 요청 3838 LB5: '업무' 묶음 [주간 보고 폴더 ›](weekly-folder-settings.js). 서버 칸이 아직 없으면 줄이 없다. 첫 화면은 이 답을 받은 뒤 한 번에 그린다(줄이 나중에 끼어들지 않게).
 // TGSEND PR4: [텔레그램 보내기 ›]는 서버 화면 확인(운영자 기능 tg_send)이 참일 때만(tg-send-settings.js가 정함).
@@ -81,7 +81,7 @@ function installView(){
 let rootHtml='';
 function renderRoot(){
   const root=$('#psRoot');if(!root||!sl||feeds===null||!rowsSettled())return;
-  const nav=(key,sum)=>sl.navRow({label:titleOf(key),sum,attrs:{'data-ps-open':key}});
+  const nav=(key,sum)=>sl.navRow({label:titleOf(key),sum,disabled:!!summaries[key]?.kept,attrs:{'data-ps-open':key}});
   const show=rowShown;
   const text=key=>summaries[key]?.text||'';
   const html=sl.groupHtml([nav('name',saved.name)])
@@ -103,10 +103,11 @@ function renderRoot(){
 function fillSums(root,html){
   if(!root.firstChild)return false;
   const next=root.cloneNode(false);next.innerHTML=html;
-  const bare=box=>{const copy=box.cloneNode(true);copy.querySelectorAll('.sl-sum').forEach(el=>el.remove());return copy.innerHTML};
+  const bare=box=>{const copy=box.cloneNode(true);copy.querySelectorAll('.sl-sum').forEach(el=>el.remove());copy.querySelectorAll('.sl-row').forEach(el=>el.removeAttribute('disabled'));return copy.innerHTML};
   if(bare(root)!==bare(next))return false;
   const now=[...root.querySelectorAll('.sl-row')];
   [...next.querySelectorAll('.sl-row')].forEach((row,i)=>{
+    if(now[i].disabled!==row.disabled)now[i].disabled=row.disabled;
     const from=row.querySelector('.sl-sum'),to=now[i].querySelector('.sl-sum');
     if(from&&to){if(to.textContent!==from.textContent)to.textContent=from.textContent}
     else if(from)now[i].insertBefore(from.cloneNode(true),now[i].querySelector('.sl-end'));
@@ -114,7 +115,8 @@ function fillSums(root,html){
   });
   return true;
 }
-function setSummary(key,next){summaries[key]={show:next?.show!==false,text:String(next?.text||''),known:true};renderRoot();if(page===key&&summaries[key].show===false&&HIDEABLE.includes(key))leavePage()}
+// 먼저 그려 둔 줄이 '없음'으로 밝혀지면(연결 없음·못 읽음) 지우지 않고 누를 수 없는 줄로 제자리에 둔다 — 보고 있는 동안 아래 줄이 밀려 다른 줄이 눌리지 않게.
+function setSummary(key,next){const gone=next?.show===false,kept=gone&&HIDEABLE.includes(key)&&!!$(`#psRoot [data-ps-open="${key}"]`);summaries[key]={show:!gone,kept,text:kept?'연결 안 됨':String(next?.text||''),known:true};renderRoot();if(page===key&&summaries[key].show===false&&HIDEABLE.includes(key))leavePage()}
 const pageAvailable=key=>key===''||(PAGES.includes(key)&&(!HIDEABLE.includes(key)||summaries[key].show||!summaries[key].known));
 // 장 바꾸기의 하나뿐인 주인. 떠나는 장이 이름이면 고치던 이름을 먼저 저장한다.
 function show(key){

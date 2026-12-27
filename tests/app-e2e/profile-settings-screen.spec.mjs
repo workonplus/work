@@ -170,6 +170,22 @@ for (const width of [412, 1280]) test(`내 프로필은 요약 답이 하나도 
   expect(await spots()).toEqual(before);
 });
 
+// 먼저 그려 둔 줄이 '없음'으로 밝혀지면 지우지 않고 누를 수 없는 줄로 둔다 — 아래 줄이 밀려 다른 줄이 눌리지 않게.
+test('드라이브가 연결 안 된 것으로 밝혀져도 줄 수·자리는 그대로, 그 줄만 못 누른다', async ({page}) => {
+  let release; const gate = new Promise(r => { release = r; });
+  await boot(page, {hold: ({path}) => path === '/functions/v1/workspace-drive' ? gate : undefined});
+  await page.route('**/functions/v1/workspace-drive**', async route => { await gate; await route.fulfill({status: 409, json: {ok: false, error: 'google_not_connected'}}); });
+  await page.evaluate(() => { void window.KPTUProfileSettings.reload(); });
+  const rows = root(page).locator('[data-ps-open]'), drive = root(page).locator('[data-ps-open="drive"]');
+  await expect(rows.locator('.sl-label')).toHaveText(LABELS);
+  await expect(drive).toBeEnabled();
+  const spots = () => rows.evaluateAll(list => list.map(el => Math.round(el.getBoundingClientRect().top + scrollY))), before = await spots();
+  release();
+  await expect(drive).toBeDisabled();
+  await expect(drive.locator('.sl-sum')).toHaveText('연결 안 됨');
+  expect(await spots()).toEqual(before);
+});
+
 // STAB124d: 내 프로필 읽기가 겹치면(처음 열기 + 화면 이동 알림 등) 같은 장의 읽기도 겹친다. 밀린 앞 읽기는 요약을 알리지 않고 끝나고 뒤 읽기가 이어서 알린다.
 // 순서를 정해 본다: '알림 설정' 장의 설정 읽기를 모두 붙잡고 → 내 프로필 읽기를 한 번 더 부르고 → 앞 읽기들을 먼저 풀고 → 마지막 읽기를 늦게 푼다.
 test('같은 장의 읽기가 겹쳐도 알림 설정 요약은 빈 글에서 마지막 값으로 한 번만 바뀐다', async ({page}) => {
@@ -341,8 +357,8 @@ test('운영자 아닌 사람: 사용 현황 줄 없음, 주소로 열어도 첫
   await boot(page, {features: [], mcp: false});
   await expect(root(page).locator('[data-ps-open="backup"]')).toBeVisible();
   await expect(root(page).locator('[data-ps-goto]:not([data-ps-goto="lock"])')).toHaveCount(0); // [잠금] 줄(요청 4315)은 모두에게 있다
-  await expect(root(page).locator('[data-ps-open="status"]')).toHaveCount(0);
-  await expect(root(page).locator('[data-ps-open="mcp"]')).toHaveCount(0);
+  await expect(root(page).locator('[data-ps-open="status"]:not([disabled])')).toHaveCount(0);
+  await expect(root(page).locator('[data-ps-open="mcp"]:not([disabled])')).toHaveCount(0);
   await page.goto(appOrigin + '/app/?view=profile&pane=status');
   await expect(root(page)).toBeVisible({timeout: 15000});
   await expect(pageOf(page, 'status')).toBeHidden();

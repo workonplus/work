@@ -160,7 +160,7 @@ for (const [name, opts] of [['표가 아직 없을 때(DB 적용 전)', {setting
   await expect(page.locator('#psPushPanel')).toBeAttached({timeout: 15000});
   await page.waitForTimeout(300);
   await expect(panel(page)).toBeHidden();
-  await expect(page.locator('#psRoot [data-ps-open="mcp"]')).toHaveCount(0); // 첫 화면 줄도 없다
+  await expect(page.locator('#psRoot [data-ps-open="mcp"]:not([disabled])')).toHaveCount(0); // 첫 화면 줄도 없다
   expect(state.patches).toEqual([]);
   expect(state.errors).toEqual([]);
 });
