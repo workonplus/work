@@ -3,7 +3,7 @@ import { readBoundedJson } from "../_shared/bounded-json.mjs";
 // OCR text, no created_at/updated_at. journal_at: the work-journal memo mark only (metadata.journal_at, browser source
 // app/update-journal.js; BASKET-일지로남기기), as its JSON value. No other metadata key is selected.
 const HEADER_FIELDS =
-  "id,workspace_id,occurred_at,archived_at,ai_export_allowed,journal_at:metadata->journal_at";
+  "id,workspace_id,occurred_at,archived_at,journal_at:metadata->journal_at";
 const LINK_FIELDS = "id,workspace_id,note_id,status";
 const validId = (v) =>
   typeof v === "string" && /^[A-Za-z0-9_-]{1,255}$/.test(v);
@@ -35,7 +35,6 @@ export function createBasketReader(
     // app_notes also holds notes/work lines/diary; the read-only copy takes basket rows only.
     kind: "eq.basket",
     archived_at: "is.null",
-    ai_export_allowed: "eq.true",
     occurred_at: `lte.${at.toISOString()}`,
   };
   async function scan(table, fields, filters, pageSize, visit, expectedCount) {
@@ -110,7 +109,6 @@ export function createBasketReader(
         if (table === "app_notes") {
           if (
             !date(row.occurred_at) || row.archived_at !== null ||
-            row.ai_export_allowed !== true ||
             Date.parse(row.occurred_at) > at.getTime()
           ) throw failed();
         } else if (!validId(row.note_id) || typeof row.status !== "string") {

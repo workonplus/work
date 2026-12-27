@@ -98,10 +98,10 @@ test('owner: one OpenAI call with event lines, names and the week\'s own records
   assert.deepEqual(sent.names,{organizations:['가상에이운영지부 (다른 이름: 가상에이)'],projects:['가상 임단투']});
   assert.ok(sent.records.some(r=>r.type==='조직 기록'&&r.about==='가상에이운영지부'));
   assert.ok(sent.records.some(r=>r.type==='사업 기록'&&r.about==='가상 임단투'));
-  for(const hidden of ['수고하셨습니다','010-1234-5678','EXCLUDED_TEXT','ARCHIVED_TEXT','SECRET_DIARY','OLD_WEEK_TEXT','FOREIGN_ORG_TEXT','남의 조직',OWNER,WS,ORG_A,PRJ])
+  for(const hidden of ['수고하셨습니다','010-1234-5678','ARCHIVED_TEXT','SECRET_DIARY','OLD_WEEK_TEXT','FOREIGN_ORG_TEXT','남의 조직',OWNER,WS,ORG_A,PRJ])
     assert.ok(!material.includes(hidden),hidden+' must not be sent');
   const notes=calls.rest.find(c=>c.table==='app_notes').query;
-  assert.match(notes,/kind=in\.\(basket,diary\)/);assert.match(notes,/archived_at=is\.null/);assert.match(notes,/ai_export_allowed=is\.true/);
+  assert.match(notes,/kind=in\.\(basket,diary\)/);assert.match(notes,/archived_at=is\.null/);assert.doesNotMatch(notes,/ai_export_allowed/);
   // records from the shown week's Monday to the last event day
   assert.match(calls.rest.find(c=>c.table==='app_suborganization_updates').query,/occurred_at=gte\.2026-10-18T15:00:00\.000Z&occurred_at=lt\.2026-10-28T15:00:00\.000Z/);
   assert.ok(calls.rest.every(c=>c.method==='GET'||c.table==='app_ai_daily_usage'||c.table==='app_ai_usage_events'),'no write but the usage count');
