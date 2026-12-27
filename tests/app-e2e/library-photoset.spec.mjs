@@ -190,8 +190,7 @@ for (const fail of [false, true]) test(`photo set row drags into a folder as one
     await expect(page.locator('#libraryFolderStatusLine')).toContainText('옮겼어요 5개');
   } else {
     // 셋째 사진에서 실패 → 앞의 두 장을 되돌려 하나도 들어가지 않은 상태로 끝난다. 묶음 줄은 폴더 밖에 그대로.
-    await expect(page.locator('#kptuNotice.error')).toContainText('사진 묶음을 옮기지 못해 그대로 두었어요');
-    await expect(page.locator('#libraryFolderStatusLine')).not.toContainText('옮겼어요'); // 먼저 띄운 '옮겼어요 · 되돌리기'는 거둔다
+    await expect(page.locator('#libraryFolderStatusLine')).toContainText('사진 묶음을 옮기지 못해 그대로 두었어요');
     expect(state.items).toEqual([]);
     expect(state.itemWrites.filter(m => m === 'DELETE')).toHaveLength(2);
     await openPhotoFolds(page);
