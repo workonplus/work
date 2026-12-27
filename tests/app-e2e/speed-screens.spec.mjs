@@ -5,7 +5,7 @@ import { signInWithSession } from './helpers/session-login.mjs';
 import { trackRequests, homeTodayShown, openScreen, screenShown } from './helpers/speed-measure.mjs';
 import { appOrigin } from './helpers/test-origin.mjs';
 // 느린 화면 자체를 가볍게: 가진 것부터 그리고, 첫 그림에 필요 없는 읽기는 뒤로 보낸다. 시간 대신 '무엇을 붙든 동안 무엇이 보이나'로 판정한다.
-const DELAYS = {...REAL_DELAYS, calendarEvents: 200, calendarStatus: 150, tasks: 200, edge: 100, rest: 60};
+const DELAYS = {...REAL_DELAYS, calendarEvents: 200, calendarStatus: 150, tasks: 200, edge: 100, rest: 60, photoUrls: 200, photoSync: 200, photoLibrary: 200, photoMonths: 200, cloudList: 200};
 async function start(page) {
   const errors = []; page.on('pageerror', e => errors.push(e.message));
   await page.setViewportSize({width: 1280, height: 900});
@@ -42,7 +42,7 @@ test('조직: 연락 없는 조직 셈은 보이는 화면의 읽기가 끝난 �
   await expect.poll(() => list.held).toBeGreaterThan(0);
   const people = () => log.since('team').filter(r => /app_org_key_people\?workspace_id/.test(r.url) && !/organization_id=eq/.test(r.url)).length;
   list.release();
-  await expect.poll(people, {timeout: 15000}).toBe(1);
+  await expect.poll(people).toBe(1);
   const reqs = log.since('team'), first = reqs.find(r => /app_org_key_people\?workspace_id/.test(r.url) && !/organization_id=eq/.test(r.url));
   expect(first.start).toBeGreaterThanOrEqual(Math.max(...reqs.filter(r => /app_suborganization_updates\?organization_id=in/.test(r.url)).map(r => r.end))); // 붙든 답이 끝난 뒤에야 나갔다
   expect(errors).toEqual([]);
@@ -62,7 +62,7 @@ test('조직: 한 번 연 조직을 다시 누르면 서버 답을 붙들어도 
   await expect.poll(() => server.pending).toBe(0);
   await page.evaluate(() => window.dispatchEvent(new CustomEvent('kptu:api-saved', {detail: {path: '/rest/v1/app_suborganization_updates', method: 'POST'}})));
   const again = hold(server, url => url.pathname.startsWith('/rest/v1/'));
-  await row(2).click(); await expect.poll(() => again.held).toBeGreaterThan(5);
+  await row(2).click(); await expect(state.locator('kptu-wait')).toHaveCount(1); // 새로 읽는 중
   await expect(page.locator('#wdUpdates .wd-log-row')).toHaveCount(0);
   again.release(); await expect(page.locator('#wdUpdates .wd-log-row').first()).toBeVisible();
   expect(errors).toEqual([]);
