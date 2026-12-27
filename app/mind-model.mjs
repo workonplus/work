@@ -1,4 +1,4 @@
-// MIND-TAB(설계 docs/design/mind-tab.md, 결정 docs/design/approved/mind-tab.md): 생활 › 멘탈 칸의 순수 계산.
+// MIND-TAB(설계 docs/design/mind-tab.md, 결정 docs/design/approved/mind-tab.md): 생활 › 휴식 칸의 순수 계산.
 // 화면(mind.js)과 서버 길(mind-data.js)이 같이 쓴다. 네트워크·DOM·기기 저장 없음.
 // 오늘 마음 낱말·말해보기 예시는 사용자가 더하고 고치고 지운다: 기본 것을 고치면 그 자리(slot)에 내 글, 지우면 글이 빈 줄이 남아 되살아나지 않는다(migration 20261229110000).
 // 지키는 선: 진단·성격 판정·점수·연속 날짜·이번 달 횟수를 만들지 않는다. 낱말·고르는 값의 열쇠는 서버 검사(migration 20261226130000)와 같은 글자.

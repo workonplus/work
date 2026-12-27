@@ -1,4 +1,4 @@
-// MIND-TAB: 생활 › 멘탈 칸 화면 시험의 가짜 서버(표 app_mind_pauses·controls·moods·texts). 가짜 글만.
+// MIND-TAB: 생활 › 휴식 칸 화면 시험의 가짜 서버(표 app_mind_pauses·controls·moods·texts). 가짜 글만.
 // 운영과 같은 규칙만 흉내 낸다: 읽기·넣기·고치기(id 또는 날짜로)·지우기는 돌려줌 있는 한 줄, 표가 없으면 404(PGRST205), 허용이 없으면 빈 목록·넣기 거절.
 import { openHome, OPERATOR_MENU_FEATURES } from './home-entry.mjs';
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
@@ -40,7 +40,7 @@ export function mindServer(page, { pauses = [], controls = [], moods = [], texts
   };
   return { state, install, writes: () => state.calls.filter(c => c.method !== 'GET') };
 }
-// 멘탈 칸을 연다. features 기본 = 전체 기능 작업공간(생활 + full_app).
+// 휴식 칸을 연다. features 기본 = 전체 기능 작업공간(생활 + full_app).
 export async function openMind(page, { width = 412, height = 860, query = '?view=mind', features = FULL, ...data } = {}) {
   const errors = []; page.on('pageerror', e => errors.push(e.message));
   await page.setViewportSize({ width, height });

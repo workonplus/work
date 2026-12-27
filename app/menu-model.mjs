@@ -10,7 +10,7 @@
 // feature: 운영자 기능 키(서버 허용 표 app_operator_features, app_my_features 답). 이 키가 없는 계정은 메뉴 목록에서 뺀다(withFeatures, 숨김이 아니라 빼기 —
 //   데이터는 서버가 같은 표로 거절한다). MULTI-처음쓰는사람 ④, 설계 docs/design/new-user-start.md 2-1.
 // view: 라우터 화면 이름(없으면 note처럼 정리함 노트 쪽). group: 이 메뉴가 대표하는 화면들(일정 = 달력·할 일). 일기는 [생활]과 [일정] 두 칸의 sub에 있고 어느 한 칸에만 선다(DAY_VIEWS·dayHome).
-// LIFE-일기(요청 5219번, 2026-12-25 사용자 결정): [생활] 칸이 보이는 작업공간은 [일기]가 [생활] 안 [멘탈] 바로 앞, [생활]이 없거나 숨긴 사람은 전처럼 [일정] 안.
+// LIFE-일기(요청 5219번, 2026-12-25 사용자 결정): [생활] 칸이 보이는 작업공간은 [일기]가 [생활] 안 [휴식] 바로 앞, [생활]이 없거나 숨긴 사람은 전처럼 [일정] 안.
 // HOME-업무일지홈: [홈]은 업무일지 화면이다(라우터 이름 home, 옛 이름 journal은 라우터 별칭). 그래서 [일정] 묶음에 업무일지가 없다.
 // icon: 24칸 선 그림 한 줄(폰 하단바·[메뉴] 창이 같이 쓴다).
 // APP-올인원다이어리 단계 2: 노조 색 메뉴 이름은 얼굴 단어표(app/brand/brand.mjs)를 거쳤다. NAV-조직사업합침(2026-11-28)으로 그런 메뉴가 없어져
@@ -34,7 +34,7 @@
 // OPS-생활주간운영자만(요청 4882번): 생활·주간 보고의 운영자 기능 키(서버 허용 표 app_operator_features 검사 제약과 같은 글자). 화면·서버가 이 이름 하나로 본다.
 import {FULL_APP, hasKey} from './full-app.mjs'; // 이용자 기능 줄이기(이슈 5071): 드라이브·사진·돌아보기 줄은 전체 기능(full_app)만
 export const LIFE_FEATURE = 'life';
-// 이슈 5071번: 새 기능은 전체 기능 작업공간 전용 — [생활] 아래 [멘탈]·[경조사]·[준비] 줄의 기능 키(서버 정책·view-loader.js VIEW_FEATURES·각 화면 model과 같은 글자).
+// 이슈 5071번: 새 기능은 전체 기능 작업공간 전용 — [생활] 아래 [휴식]·[경조사]·[준비] 줄의 기능 키(서버 정책·view-loader.js VIEW_FEATURES·각 화면 model과 같은 글자).
 export const MIND_FEATURE = 'full_app';
 export const OCCASION_FEATURE = 'full_app';
 export const WEEKLY_FEATURE = 'weekly_report';
@@ -49,7 +49,7 @@ const ICON = Object.freeze({
   habits: 'M5 12l4 4 10-10M5 20h14',
   wardrobe: 'M12 4a2 2 0 0 1 2 2c0 1-1 1.5-2 2v1.5L21 15v3H3v-3l9-5.5M12 8',
   plants: 'M12 21v-9M12 12c0-4-3-6-7-6 0 4 3 6 7 6zM12 14c0-3 2-5 6-5 0 3-2 5-6 5z',
-  // MIND-TAB: [멘탈] 하위 줄(뜻이 드러나지 않는 중립 그림 — 동그라미와 짧은 곡선)
+  // MIND-TAB: [휴식] 하위 줄(뜻이 드러나지 않는 중립 그림 — 동그라미와 짧은 곡선)
   mind: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM8.5 13.5c1.2 1.8 5.8 1.8 7 0',
   // OCCASIONS: [경조사] 하위 줄(봉투 그림)
   occasions: 'M4 7h16v11H4zM4 7l8 6 8-6',
@@ -133,9 +133,9 @@ export const ITEMS = Object.freeze([
   // OPS-생활주간운영자만(요청 4882번, 2026-12-21 사용자 결정 "생활 메뉴는 운영자 전용"): [생활] 칸과 하위 줄은 운영자 기능 키 life가 있는 작업공간에만 있다
   // (withFeatures가 목록에서 뺀다 — 숨김이 아니라 빼기). 주소 ?view=habits·wardrobe·plants는 view-loader.js VIEW_FEATURES가 홈으로, 옷장 표 서버(wardrobe-sheet)는 403으로 막는다.
   {id: 'life', label: '생활', view: 'habits', firstSub: true, feature: LIFE_FEATURE, group: ['habits', 'wardrobe', 'plants', 'diary', 'mind', 'occasions', 'goals'], subDock: 'bottom', icon: ICON.life,
-    // [멘탈]·[경조사]·[준비](사용자 결정, docs/design/approved/mind-tab.md·occasions.md·goals-tab.md): [생활] 안 칸이고 전체 기능 키(full_app)가 있는 작업공간에만 있다 —
+    // [휴식]·[경조사]·[준비](사용자 결정, docs/design/approved/mind-tab.md·occasions.md·goals-tab.md): [생활] 안 칸이고 전체 기능 키(full_app)가 있는 작업공간에만 있다 —
     // 없으면 withFeatures가 목록에서 빼고, 주소는 view-loader.js VIEW_FEATURES가 홈으로, 표 읽기·쓰기는 서버 정책이 거절한다.
-    sub: Object.freeze([sub('habits', '습관', LIFE_FEATURE), sub('wardrobe', '옷장', LIFE_FEATURE), sub('plants', '식물', LIFE_FEATURE), ...DAY_SUBS, sub('mind', '멘탈', MIND_FEATURE), sub('occasions', '경조사', OCCASION_FEATURE), sub('goals', '준비', FULL_FEATURE)])}
+    sub: Object.freeze([sub('habits', '습관', LIFE_FEATURE), sub('wardrobe', '옷장', LIFE_FEATURE), sub('plants', '식물', LIFE_FEATURE), ...DAY_SUBS, sub('mind', '휴식', MIND_FEATURE), sub('occasions', '경조사', OCCASION_FEATURE), sub('goals', '준비', FULL_FEATURE)])}
 ].map(item => Object.freeze(item)));
 // 내 프로필 화면 안 묶음 '소식'의 줄로 옮긴 화면(NAV-파일·읽기합침 D → NAV-프로필안수집). 서버 허용 표의 키가 있는 사람에게만 줄이 있다(데이터는 서버가 같은 표로 거절).
 export const PROFILE_VIEWS = Object.freeze([

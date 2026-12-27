@@ -1,4 +1,4 @@
-// MIND-TAB · MIND-한장(결정 docs/design/approved/mind-onepage.md, 고른 안 docs/design/prototypes/mind/ '안 1 한 장'): 생활 › 멘탈 칸.
+// MIND-TAB · MIND-한장(결정 docs/design/approved/mind-onepage.md, 고른 안 docs/design/prototypes/mind/ '안 1 한 장'): 생활 › 휴식 칸.
 // #mindView 안 한 장의 유일한 주인. 따로 뜨는 겹·아래 창은 없고 모두 그 자리에서 펼친다.
 // - 묶음 다섯이 한 줄씩(이름 · 요약 · 펼침 표시): 잠깐 멈춤 / 통제할 수 있는 것과 그렇지 않은 것 / 오늘 마음 / 이렇게 말해보기 / 곁에 둘 말.
 //   누른 줄만 펼친다(폰·폴드는 한 번에 하나). 오늘 마음은 늘 열려 있어 바로 적고, 머리 줄을 누르면 지난 날이 나온다. PC는 왼쪽 적는 것 · 오른쪽 읽는 말(처음부터 펼침).
@@ -532,7 +532,7 @@ async function onClick(event) {
 }
 
 // ── 바깥에서 부르는 것 ──
-/** 생활 › 멘탈 칸에 붙인다(life.js). 돌려줌 {enter}. */
+/** 생활 › 휴식 칸에 붙인다(life.js). 돌려줌 {enter}. */
 export function mountMind(box, rt = window.KPTURuntime) {
   if (S.box !== box) S.html.clear();
   S.rt = rt; S.box = box;

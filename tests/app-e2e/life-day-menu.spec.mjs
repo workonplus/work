@@ -1,4 +1,4 @@
-// LIFE-일기(요청 5219번, 2026-12-25 사용자 결정): [일기]는 [생활] 안 [멘탈] 바로 앞, [생활]이 없는 작업공간은 [일정] 안. 돌아보기는 여기 없다(P11 — read-default-recs.spec.mjs·review-menu.spec.mjs).
+// LIFE-일기(요청 5219번, 2026-12-25 사용자 결정): [일기]는 [생활] 안 [휴식] 바로 앞, [생활]이 없는 작업공간은 [일정] 안. 돌아보기는 여기 없다(P11 — read-default-recs.spec.mjs·review-menu.spec.mjs).
 // 가짜 서버·가짜 자료만(오늘 = 2026-12-19).
 import {test, expect} from '@playwright/test';
 import {OPERATOR_MENU_FEATURES, NO_LIFE_FEATURES} from './helpers/home-entry.mjs';
@@ -6,7 +6,7 @@ import {openReviewHome} from './helpers/review-report-server.mjs';
 import {pickRead} from './helpers/shell-navigation.mjs';
 
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
-const LIFE = ['습관', '옷장', '식물', '일기', '멘탈', '경조사', '준비'], OLD = ['달력', '할 일', '일기'];
+const LIFE = ['습관', '옷장', '식물', '일기', '휴식', '경조사', '준비'], OLD = ['달력', '할 일', '일기'];
 const current = page => page.evaluate(() => window.KPTURouter?.current);
 const on = async (page, view) => { await expect.poll(() => current(page), {timeout:20000}).toBe(view); await expect(page.locator(`#${view}View`)).toBeVisible(); };
 const bar = page => page.locator('#appView .view-panel:not(.hidden) > [data-menu-sub-tabs]');
@@ -39,7 +39,7 @@ for (const [width, height] of [[412, 915], [360, 780], [344, 800], [700, 840]]) 
       await cell(page, 'calendar').click(); await on(page, 'calendar');
       await expect(bar(page).locator('button')).toHaveText(['달력', '할 일']);
       await cell(page, 'life').click(); await on(page, 'habits');
-      for (const [view, label] of [['diary', '일기'], ['mind', '멘탈'], ['goals', '준비'], ['habits', '습관']]) {
+      for (const [view, label] of [['diary', '일기'], ['mind', '휴식'], ['goals', '준비'], ['habits', '습관']]) {
         await bar(page).locator(`[data-view="${view}"]`).click(); await on(page, view);
         await expect(bar(page)).toHaveCount(1); await expect(bar(page).locator('button')).toHaveText(LIFE);
         await expect(bar(page).locator('[aria-pressed="true"]')).toHaveText(label);
@@ -68,7 +68,7 @@ for (const [width, height] of [[412, 915], [360, 780], [344, 800], [700, 840]]) 
 test.describe('폰 412 움직임', () => {
   test.use({viewport:{width:412, height:915}, hasTouch:true});
 
-  test('좌우로 밀면 식물 ↔ 일기 ↔ 멘탈(돌아보기를 거치지 않음), 뒤로가기는 지나온 화면', async ({page}) => {
+  test('좌우로 밀면 식물 ↔ 일기 ↔ 휴식(돌아보기를 거치지 않음), 뒤로가기는 지나온 화면', async ({page}) => {
     const {seen} = await openReviewHome(page, {query:'?view=plants'}); await on(page, 'plants');
     // 다 그린 뒤에 민다(그리는 도중 손끝 아래 칸이 바뀌면 그 손짓은 끊긴다 — 전부터 같은 규칙).
     const ready = {diary:'#diaryRoot [data-diary-title]'};
@@ -125,7 +125,7 @@ for (const [width, height] of [[1280, 800], [884, 1000]]) test(`왼쪽 메뉴 ${
   });
   const {seen} = await openReviewHome(page);
   await expect(side(page, 'calendar').locator('a')).toHaveText(['달력', '할 일']); await expect(side(page, 'life').locator('a')).toHaveText(LIFE);
-  for (const [view, label] of [['mind', '멘탈'], ['diary', '일기']]) {
+  for (const [view, label] of [['mind', '휴식'], ['diary', '일기']]) {
     await expect(page.locator(`#appView > .app-nav [data-view="${view}"]`)).toHaveCount(1);
     await side(page, 'life').locator(`[data-view="${view}"]`).click(); await on(page, view);
     await expect(page.locator('#appView > .app-nav .nav-sub [aria-current]')).toHaveText(label);
