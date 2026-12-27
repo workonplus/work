@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
-<title>멘탈 칸 — 눌러 보는 가상 사이트</title>
+<title>휴식 칸 — 눌러 보는 가상 사이트</title>
 <style>
 /* 앱 공용 토큰 값 복사(app/theme-tokens.css 기본 테마·--ds-*). 가짜 자료만 쓴다. 앱 파일을 부르지 않는다. 기기 저장 없음(화면 안 변수). */
 :root{
@@ -206,7 +206,7 @@ const LINES=[
  ['p','마음 다루기','스스로에게 말할 때 ‘나’ 대신 내 이름을 부르면, 한 발 떨어져서 볼 수 있었다.','크로스 외','성격·사회심리학 연구(2014)'],
  ['p','마음 다루기','느낌에 이름을 붙이자 뇌의 경보 반응이 줄었다.','리버먼 외','심리과학 연구(2007)'],
  ['p','마음 다루기','좋은 말을 억지로 되뇌는 것은 자신을 낮게 보는 사람에게 오히려 기분을 떨어뜨렸다. 안 좋은 생각도 함께 적게 하자 나아졌다.','우드 외','심리과학 연구(2009)'],
- ['p','쉼','멘탈 명상은 불안·우울·통증에 중간 정도의 근거가 있었다. 다른 적극적인 방법보다 낫다는 근거는 없었다.','고얄 외','미국의사협회 내과학지 검토(2014)'],
+ ['p','쉼','마음챙김 명상은 불안·우울·통증에 중간 정도의 근거가 있었다. 다른 적극적인 방법보다 낫다는 근거는 없었다.','고얄 외','미국의사협회 내과학지 검토(2014)'],
  ['p','쉼','명상 연구는 알려진 것보다 정의와 방법이 허술한 데가 많다. 기대는 근거만큼만 하자는 제안이다.','반 담 외','심리과학 전망 논문(2018)'],
  ['p','쉼','명상하다 힘든 경험을 하는 사람도 있고, 같은 경험도 사람마다 다르게 받아들였다.','린달 외','PLoS ONE 면담 연구(2017)'],
  ['p','쉼','사람들은 지금 하는 일만큼이나 자주 딴생각을 했고, 그럴 때 덜 행복하다고 답했다.','킬링스워스·길버트','사이언스(2010)'],
@@ -259,14 +259,14 @@ function rVar(){
  document.getElementById('varBody').innerHTML=
  `<span class="g"><b>화면</b>${seg('pc',[[false,'폰'],[true,'PC']])}</span>
  <span class="g"><b>A 자리</b>${seg('A',[[1,'생활 안 ★'],[2,'따로 탭']])}</span>
- <span class="g"><b>B 잠깐 멈춤</b>${seg('B',[[1,'멘탈 안에서만'],[2,'어디서나 ★']])}</span>
+ <span class="g"><b>B 잠깐 멈춤</b>${seg('B',[[1,'휴식 안에서만'],[2,'어디서나 ★']])}</span>
  <span class="g"><b>C 첫 화면</b>${seg('C',[[1,'잠깐 멈춤 먼저 ★'],[2,'오늘 마음 먼저']])}</span>
  <span class="g"><b>D 돌아보기</b>${seg('D',[[1,'둠 ★'],[2,'뺌']])}</span>
  <span class="g"><b>시간</b>${seg('late',[[false,'지금'],[true,'다시 볼 때']])}</span>
  <span class="g"><b>자료</b>${seg('empty',[[false,'쓰던 사람'],[true,'처음']])}</span>`;
 }
-const TABS=()=>{const t=[['home','홈'],['note','노트'],['cal','일정'],['life','생활']];if(S.A===2)t.push(['mind','멘탈']);return t.concat([['file','파일'],['photo','사진'],['read','읽기'],['org','조직'],['menu','메뉴']]);};
-const SUBS=()=>{const s=[['habit','습관'],['closet','옷장'],['plant','식물']];if(S.A===1)s.push(['mind','멘탈']);return s;};
+const TABS=()=>{const t=[['home','홈'],['note','노트'],['cal','일정'],['life','생활']];if(S.A===2)t.push(['mind','휴식']);return t.concat([['file','파일'],['photo','사진'],['read','읽기'],['org','조직'],['menu','메뉴']]);};
+const SUBS=()=>{const s=[['habit','습관'],['closet','옷장'],['plant','식물']];if(S.A===1)s.push(['mind','휴식']);return s;};
 function rBar(){document.getElementById('bar').innerHTML=TABS().map(([id,l])=>`<button data-act="tab" data-v="${id}" class="${S.tab===id?'on':''}">${ic(id)}<span>${l}</span></button>`).join('');}
 function rRail(){
  let h='<div class="brand">WORK ON+</div>';
@@ -283,7 +283,7 @@ function rTop(){
  let h=phoneLayer?`<button class="ib" data-act="back" aria-label="뒤로">${ic('back')}</button><span class="t">${LT[L.t]}</span>`:`<span class="t">${tabTitle()}</span>`;
  h+='<span class="r">';
  if(S.B===2&&!(L&&L.t==='pause'))h+=`<button class="ib" data-act="open-pause" aria-label="잠깐 멈춤" title="잠깐 멈춤">${ic('pause')}</button>`;
- if(inMind()&&!phoneLayer)h+=`<button class="ib" data-act="sheet" data-v="menu" aria-label="멘탈 메뉴">${ic('more')}</button>`;
+ if(inMind()&&!phoneLayer)h+=`<button class="ib" data-act="sheet" data-v="menu" aria-label="휴식 메뉴">${ic('more')}</button>`;
  el.innerHTML=h+'</span>';
 }
 function rBody(){
@@ -426,7 +426,7 @@ function rOver(){
 }
 function vSheet(s){
  if(s.t==='menu')return `<button class="mrow" data-act="notify">${S.notify?'알림 끄기':'알림 켜기'}</button><button class="mrow d" data-act="sheet" data-v="wipe">모두 삭제</button>`;
- if(s.t==='wipe')return `<p style="margin:2px 0 0">멘탈 칸에 적은 것을 모두 지워요. 되돌릴 수 없어요.</p><div class="foot"><span class="sp"></span><button class="tb m" data-act="sheet-close">취소</button><button class="tb d" data-act="wipe">모두 삭제</button></div>`;
+ if(s.t==='wipe')return `<p style="margin:2px 0 0">휴식 칸에 적은 것을 모두 지워요. 되돌릴 수 없어요.</p><div class="foot"><span class="sp"></span><button class="tb m" data-act="sheet-close">취소</button><button class="tb d" data-act="wipe">모두 삭제</button></div>`;
  if(s.t==='mine')return `<label class="lb" for="mnT">구절</label><textarea class="ta" id="mnT" rows="3" maxlength="300"></textarea><label class="lb" for="mnS">누구 · 어디서</label><input class="in1" id="mnS" maxlength="60"><div class="foot"><span class="sp"></span><button class="pb" data-act="ln-mine-save">저장</button></div>`;
  if(s.t==='phrase')return `<textarea class="ta" id="phIn" rows="3" maxlength="120">${esc(s.text)}</textarea><div class="foot">${s.i>=0&&S.d.phrases[s.cat][s.i].mine?`<button class="tb d" data-act="ph-del">삭제</button>`:''}<span class="sp"></span><button class="pb" data-act="ph-save">저장</button></div>`;
  return '';
@@ -464,7 +464,7 @@ document.addEventListener('click',e=>{
  case 'open-pause':if(L&&L.t==='pause')return;if(S.sheet){return;}push({t:'pause',d:newDraft()});break;
  case 'open':if(v==='lines'){const L={t:v,cat:'전체',seen:[],cur:0,view:'one'};nextLine(L);push(L);break;}push(v==='practice'?{t:v,cat:CATS[0]}:v==='done'?{t:v,d:{what:'',did:[],next:'',out:''}}:{t:v});break;
  case 'review':push({t:'review',id:+v});break;
- case 'sheet':{const T={menu:'멘탈',wipe:'모두 삭제'};if(S.sheet){S.sheet={t:v,title:T[v]};}else openSheet({t:v,title:T[v]});break;}
+ case 'sheet':{const T={menu:'휴식',wipe:'모두 삭제'};if(S.sheet){S.sheet={t:v,title:T[v]};}else openSheet({t:v,title:T[v]});break;}
  case 'mood-w':tog(S.mood.words,v);S.mood.saved=false;break;
  case 'mood-save':S.mood.saved=true;note('적어 뒀어요');break;
  case 'paste':L.d.said='이거 오늘까지 된다고 하지 않았어요?';break;

@@ -4,7 +4,7 @@ import { openHome, OPERATOR_MENU_FEATURES } from './helpers/home-entry.mjs';
 import { mindServer, pause, U, FULL } from './helpers/mind-server.mjs';
 
 // MIND-한장(결정 docs/design/approved/mind-onepage.md): 일기 날짜 화면의 '이날 마음'과 [그날 줄]의 종류 '마음'.
-// 원본은 멘탈 하나 — 그날 것만 읽어 보이고, 받은 말·하고 싶던 답은 부르지도 싣지도 않는다. 지어낸 글만. 시계 2026-10-06(화) 10:00 KST.
+// 원본은 휴식 하나 — 그날 것만 읽어 보이고, 받은 말·하고 싶던 답은 부르지도 싣지도 않는다. 지어낸 글만. 시계 2026-10-06(화) 10:00 KST.
 test.use({ hasTouch: true });
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
 const WIDTHS = [[1280, 860], [880, 900], [412, 860], [360, 800], [344, 800]];
@@ -59,7 +59,7 @@ for (const [width, height] of WIDTHS) test(`이날 마음 ${width}: 글 아래 �
   const got = f.reads().map(c => decodeURIComponent(c.query)); expect(got).toHaveLength(3);
   for (const q of got) { expect(q).toMatch(/day=eq\.2026-10-05|created_at=gte\.2026-10-04T15:00:00\.000Z&created_at=lt\.2026-10-05T15:00:00\.000Z/); expect(q).not.toMatch(/said|reply|final|fact|took|other|outside|select=\*/); }
   expect(await over(page)).toBeLessThanOrEqual(0);
-  // 잠깐 멈춤 → 멘탈에서 그 기록이 펼쳐짐 → 뒤로가기 한 번 = 그날
+  // 잠깐 멈춤 → 휴식에서 그 기록이 펼쳐짐 → 뒤로가기 한 번 = 그날
   await rows(page).nth(3).click();
   await expect.poll(() => view(page)).toBe('mind');
   await expect(form(page)).toContainText('가짜 받은 말 1'); await expect(form(page)).toBeInViewport();
@@ -91,7 +91,7 @@ test('이날 마음: 글을 안 쓴 날도 마음을 적었으면 보이고, 적
   expect(f.errors).toEqual([]);
 });
 
-test('이날 마음: 멘탈에서 고치거나 지우면 돌아왔을 때 바로 맞춰진다', async ({ page }) => {
+test('이날 마음: 휴식에서 고치거나 지우면 돌아왔을 때 바로 맞춰진다', async ({ page }) => {
   const f = await boot(page);
   await rows(page).nth(2).click();
   await form(page).locator('[data-mind="r-out"][data-v="keep"]').click();

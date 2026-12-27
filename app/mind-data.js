@@ -1,4 +1,4 @@
-// MIND-TAB: 생활 › 멘탈 칸의 서버 길(표 app_mind_pauses·controls·moods·texts, migration 20261226130000).
+// MIND-TAB: 생활 › 휴식 칸의 서버 길(표 app_mind_pauses·controls·moods·texts, migration 20261226130000).
 // 전체 기능('full_app') 작업공간의 주인만 읽고 쓴다 — 서버(RLS)가 거절한다. 화면은 여기 한 곳으로만 표를 부른다(tests/security/mind-tab-isolation.test.mjs).
 // 모든 저장은 서버. 기기 저장 없음. 일기의 '이날 마음'(mind-day.js)이 그날 것만 읽고, 그 밖의 화면·보고·찾기·공유는 이 표를 읽지 않는다.
 // 저장이 끝날 때마다 'kptu:mind-rows'를 알린다 — 일기가 받아 둔 그날 것을 버리고 다시 읽는다.

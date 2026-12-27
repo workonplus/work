@@ -1,4 +1,4 @@
-// MIND-TAB: 생활 › 멘탈 칸의 순수 계산(app/mind-model.mjs)과 고정 글감(app/mind-lines.mjs).
+// MIND-TAB: 생활 › 휴식 칸의 순수 계산(app/mind-model.mjs)과 고정 글감(app/mind-lines.mjs).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, readdirSync} from 'node:fs';
@@ -113,7 +113,7 @@ test('일기의 그날 마음 줄: 오늘 마음 → 내가 한 것 → 잠깐 �
   for (const none of [null, {mood: null, controls: [], pauses: []}, {mood: {day: 'x', words: [], line: ''}, controls: [{id: 'c', did: ['']}], pauses: []}]) assert.deepEqual(M.dayMindLines(none), []);
   assert.deepEqual(M.dayMindLines({mood: {day: 'd', words: [], line: '글만'}}).map(l => l.title), ['글만']);
 });
-test('멘탈 돌아보기 묶음은 없다: 묶음 다섯, 이번 달 횟수·막대를 세는 것이 화면·계산 어디에도 없다', () => {
+test('휴식 돌아보기 묶음은 없다: 묶음 다섯, 이번 달 횟수·막대를 세는 것이 화면·계산 어디에도 없다', () => {
   assert.deepEqual(Object.values(M.TITLES), ['잠깐 멈춤', '통제할 수 있는 것과 그렇지 않은 것', '오늘 마음', '이렇게 말해보기', '곁에 둘 말']);
   assert.deepEqual([...M.READING], ['practice', 'lines']);
   assert.ok(!('lookOf' in M));

@@ -296,7 +296,7 @@ test('공식 날짜 자료의 회차가 지나면 틀 날짜는 모두 공고 �
   await expect(one(page).locator('.gl-hero')).toContainText('자격증 신청');
 });
 
-// 생활 하위 줄이 여섯(습관·옷장·식물·멘탈·경조사·준비)일 때: 폰 탭 줄은 글자가 잘리거나 겹치지 않고 화면 안에 다 들어오며, 좌우 밀기·뒤로가기가 한 칸씩,
+// 생활 하위 줄이 여섯(습관·옷장·식물·휴식·경조사·준비)일 때: 폰 탭 줄은 글자가 잘리거나 겹치지 않고 화면 안에 다 들어오며, 좌우 밀기·뒤로가기가 한 칸씩,
 // 폴드·PC 왼쪽 메뉴는 여섯 줄이고 창이 낮아 메뉴가 굴러갈 때도 지금 칸 줄이 보인다(공용 app-router.js 지금 칸 표시). 세 칸의 가짜 서버를 함께 쓴다.
 async function openSix(page, width, height, v) {
   await page.setViewportSize({ width, height });
@@ -306,9 +306,9 @@ async function openSix(page, width, height, v) {
   await expect.poll(() => view(page), { timeout: 20000 }).toBe(v);
   return errors;
 }
-const SIX = ['습관', '옷장', '식물', '일기', '멘탈', '경조사', '준비']; // LIFE-일기(요청 5219번): 일기 포함, 돌아보기는 읽을 거리(P11)
+const SIX = ['습관', '옷장', '식물', '일기', '휴식', '경조사', '준비']; // LIFE-일기(요청 5219번): 일기 포함, 돌아보기는 읽을 거리(P11)
 for (const [width, height] of [[344, 800], [412, 915]]) test(`생활 하위 탭 여섯 폰 ${width}: 글자가 잘리거나 겹치지 않고 옆으로 밀리며, 열면 지금 칸이 화면 안에 보이고 눌린 칸`, async ({ page }) => {
-  for (const [v, name] of [['habits', '습관'], ['mind', '멘탈'], ['goals', '준비']]) {
+  for (const [v, name] of [['habits', '습관'], ['mind', '휴식'], ['goals', '준비']]) {
     const errors = await openSix(page, width, height, v);
     const dock = page.locator('.menu-sub-tabs-dock');
     await expect(dock.locator('button')).toHaveText(SIX);
@@ -325,7 +325,7 @@ for (const [width, height] of [[344, 800], [412, 915]]) test(`생활 하위 탭 
 });
 test.describe('생활 여섯 칸 손가락', () => {
   test.use({ hasTouch: true });
-  test('폰 412: 좌우 밀기로 한 칸씩(준비 ↔ 경조사 ↔ 멘탈 ↔ 일기), 맨 끝에서는 그대로, 뒤로가기는 지나온 칸으로', async ({ page }) => {
+  test('폰 412: 좌우 밀기로 한 칸씩(준비 ↔ 경조사 ↔ 휴식 ↔ 일기), 맨 끝에서는 그대로, 뒤로가기는 지나온 칸으로', async ({ page }) => {
     const errors = await openSix(page, 412, 915, 'goals');
     const swipe = async dx => {
       const cdp = await page.context().newCDPSession(page), y = 620, x0 = 206 - dx / 2;

@@ -17,7 +17,7 @@ panel('habitsView', '습관', '<div class="life-body" data-life-habits></div>');
 panel('wardrobeView', '옷장', '<div class="life-body" data-life-wardrobe></div>');
 panel('plantsView', '식물', '<div class="life-body" data-life-plants></div>');
 // MIND-TAB: #mindView 안의 주인은 mind.js 하나 — 여기서는 자리만 만든다(전체 기능 작업공간만 연다: 메뉴·주소는 menu-model.mjs·view-loader.js, 자료는 서버가 막는다).
-panel('mindView', '멘탈', '<div class="life-body" data-life-mind></div>');
+panel('mindView', '휴식', '<div class="life-body" data-life-mind></div>');
 // OCCASIONS: #occasionsView 안의 주인은 occasion-view.js 하나 — 여기서는 자리만 만든다(전체 기능 작업공간만 연다: 메뉴·주소는 menu-model.mjs·view-loader.js, 자료는 서버가 막는다).
 panel('occasionsView', '경조사', '<div class="life-body" data-life-occasions></div>');
 panel('goalsView', '준비', '<div class="life-body" data-life-goals></div>');
@@ -49,7 +49,7 @@ async function enterPlants() {
   const box = document.querySelector('#plantsView [data-life-plants]');
   try { (await import('./life-plants.js')).enterPlants(); } catch (error) { console.error('life plants', error?.name || 'Error'); box?.replaceChildren(failEl({onRetry: enterPlants})); }
 }
-// 멘탈: 처음 여는 길은 view-loader(mind)가 mind.js를 불러 첫 그림까지 마친다. 다시 들어올 때는 그 모듈이 새로 읽는다.
+// 휴식: 처음 여는 길은 view-loader(mind)가 mind.js를 불러 첫 그림까지 마친다. 다시 들어올 때는 그 모듈이 새로 읽는다.
 async function enterMind() {
   const box = document.querySelector('#mindView [data-life-mind]');
   try { await (await import('./mind.js')).enterMind(); } catch (error) { console.error('life mind', error?.name || 'Error'); box?.replaceChildren(failEl({onRetry: enterMind})); }

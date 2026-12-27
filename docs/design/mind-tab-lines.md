@@ -9,7 +9,7 @@
 - **풀어 쓴 글**은 저작권이 살아 있는 책·논문의 생각을 우리 말로 새로 짧게 쓴 것이다. 문장을 옮기지 않았다. 한 책에서 3개까지.
 - **영화·드라마**는 이 판에서 **대사를 싣지 않았다.** '어떤 장면인지 + 거기서 가져갈 생각 한 줄'로만 썼다. 대사는 짧아도 남의 글이고 공개 저장소에 모아 싣는 것이라, 실을지와 권리 문제는 CC·사용자 결정으로 남긴다. 줄거리의 끝은 드러내지 않았다.
 - 치료 효과를 단정하는 말, 힘든 사람을 탓하는 말, 치료나 약을 그만두게 할 수 있는 말, 버티기를 강요하는 말, 앙갚음을 부추기는 말은 넣지 않았다.
-- **여러 의견을 함께.** 생각을 바꿔 보기(13번)와 그것이 늘 답은 아님(14번), 좋은 말 되뇌기의 한계(17번), 멘탈의 근거(18번)와 한계(19·20번), 혼자 다루기(15·16번)와 남에게 기대기(22·23번)를 짝으로 넣었다.
+- **여러 의견을 함께.** 생각을 바꿔 보기(13번)와 그것이 늘 답은 아님(14번), 좋은 말 되뇌기의 한계(17번), 휴식의 근거(18번)와 한계(19·20번), 혼자 다루기(15·16번)와 남에게 기대기(22·23번)를 짝으로 넣었다.
 - 사람의 전공·직함은 확인한 것만 적었다. 논문은 사람 직함 대신 학술지와 해를 적었다.
 
 ## 목록
@@ -33,7 +33,7 @@
 | 15 | 스스로에게 말할 때 ‘나’ 대신 내 이름을 부르면, 한 발 떨어져서 볼 수 있었다. | 크로스 외 | 성격·사회심리학 연구(2014) | 풀어 쓴 글 | 마음 다루기 | https://pubmed.ncbi.nlm.nih.gov/24467424/ | 초록 확인. Kross 외, "Self-talk as a regulatory mechanism: how you do it matters", J Pers Soc Psychol 2014 |
 | 16 | 느낌에 이름을 붙이자 뇌의 경보 반응이 줄었다. | 리버먼 외 | 심리과학 연구(2007) | 풀어 쓴 글 | 마음 다루기 | https://www.sciencedaily.com/releases/2007/06/070622090727.htm | 대학 보도 기사로 확인. Lieberman 외, "Putting feelings into words", Psychological Science 2007. 화난 얼굴 사진에 이름 붙이는 실험 |
 | 17 | 좋은 말을 억지로 되뇌는 것은 자신을 낮게 보는 사람에게 오히려 기분을 떨어뜨렸다. 안 좋은 생각도 함께 적게 하자 나아졌다. | 우드 외 | 심리과학 연구(2009) | 풀어 쓴 글 | 마음 다루기 | https://www.eurekalert.org/news-releases/616659 | 학회 보도 자료로 확인. Wood·Perunovic·Lee, "Positive self-statements: power for some, peril for others", Psychological Science 2009 |
-| 18 | 멘탈 명상은 불안·우울·통증에 중간 정도의 근거가 있었다. 다른 적극적인 방법보다 낫다는 근거는 없었다. | 고얄 외 | 미국의사협회 내과학지 검토(2014) | 풀어 쓴 글 | 쉼 | https://pubmed.ncbi.nlm.nih.gov/24395196/ | 초록 확인. Goyal 외, "Meditation programs for psychological stress and well-being", JAMA Intern Med 2014 |
+| 18 | 마음챙김 명상은 불안·우울·통증에 중간 정도의 근거가 있었다. 다른 적극적인 방법보다 낫다는 근거는 없었다. | 고얄 외 | 미국의사협회 내과학지 검토(2014) | 풀어 쓴 글 | 쉼 | https://pubmed.ncbi.nlm.nih.gov/24395196/ | 초록 확인. Goyal 외, "Meditation programs for psychological stress and well-being", JAMA Intern Med 2014 |
 | 19 | 명상 연구는 알려진 것보다 정의와 방법이 허술한 데가 많다. 기대는 근거만큼만 하자는 제안이다. | 반 담 외 | 심리과학 전망 논문(2018) | 풀어 쓴 글 | 쉼 | https://www.psychologicalscience.org/news/releases/mindfulness-and-meditation-need-more-rigorous-study.html | 학회 보도 자료로 확인. Van Dam 외, "Mind the Hype", Perspectives on Psychological Science (온라인 2017, 권호 2018) |
 | 20 | 명상하다 힘든 경험을 하는 사람도 있고, 같은 경험도 사람마다 다르게 받아들였다. | 린달 외 | PLoS ONE 면담 연구(2017) | 풀어 쓴 글 | 쉼 | https://pmc.ncbi.nlm.nih.gov/articles/PMC5443484 | 초록 확인. Lindahl 외, "The varieties of contemplative experience", PLoS ONE 2017. 힘든 경험을 한 사람을 골라 면담한 연구라 얼마나 흔한지는 말해 주지 않음 |
 | 21 | 사람들은 지금 하는 일만큼이나 자주 딴생각을 했고, 그럴 때 덜 행복하다고 답했다. | 킬링스워스·길버트 | 사이언스(2010) | 풀어 쓴 글 | 쉼 | https://pubmed.ncbi.nlm.nih.gov/21071660/ | 초록 확인. Killingsworth·Gilbert, "A wandering mind is an unhappy mind", Science 2010 |

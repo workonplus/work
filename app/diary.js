@@ -131,7 +131,7 @@ function habitLine(day) {
   if (!h || habitMonth.key !== `${owner}|${monthOf(day)}`) return '';
   return h.m.steadyLine(h.m.steadyItems(h.tracks, h.checks, h.entries, day, todayKey()));
 }
-// MIND-한장(docs/design/approved/mind-onepage.md): 그날 적은 마음을 글 아래에 짧은 줄로 보인다('이날 마음'). 원본은 멘탈 하나 — 그날 것만 읽어 그리고 일기 글에는 쓰지 않는다.
+// MIND-한장(docs/design/approved/mind-onepage.md): 그날 적은 마음을 글 아래에 짧은 줄로 보인다('이날 마음'). 원본은 휴식 하나 — 그날 것만 읽어 그리고 일기 글에는 쓰지 않는다.
 // 전체 기능 작업공간([그날 줄] 탭과 같은 조건)에서만 읽는 모듈(mind-day.js)을 받는다. 적은 것이 없으면 제목도 자리도 없다. 잠금 판정은 mind-day.js.
 // 아직 받지 못한 날은 아래 단추 줄을 잠깐 비워 두었다가 함께 보인다(단추가 밀려 내려가지 않게). MIND_WAIT_MS를 넘기면 줄 없이 보이고, 뒤늦은 답은 다음에 그릴 때 쓴다.
 const MIND_WAIT_MS = 4000;
@@ -154,7 +154,7 @@ function paintMind(slot, day) {
     drawMind(slot, lines); slot.removeAttribute('data-diary-mind-wait');
   });
 }
-// 멘탈에서 저장하고 바로 돌아오면 저장 답이 늦게 온다: 받아 둔 옛 줄을 이미 그렸으니, 저장이 끝났다는 알림에 보이는 날만 다시 읽어 맞춘다(그린 줄은 그대로 두고 바뀐 것만).
+// 휴식에서 저장하고 바로 돌아오면 저장 답이 늦게 온다: 받아 둔 옛 줄을 이미 그렸으니, 저장이 끝났다는 알림에 보이는 날만 다시 읽어 맞춘다(그린 줄은 그대로 두고 바뀐 것만).
 window.addEventListener('kptu:mind-rows', () => {
   const slot = detail.querySelector('[data-diary-mind]'), day = selected;
   if (!slot || !detail.getClientRects().length) return; // 다른 화면에 있으면 돌아올 때 새로 읽는다

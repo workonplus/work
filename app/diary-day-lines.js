@@ -2,7 +2,7 @@
 // 그날 기록을 `시각 · 종류 글자 · 한 줄`로 시간순으로 보여 주기만 한다(쓰기·고치기·지우기 없음). 줄 목록은 day-timeline-model.mjs 한 곳.
 // - 서버 줄: 읽기 함수 app_day_lines(내 작업공간 하나, 앱 잠금·운영자 기능·원장 S2는 서버가 거름 — 화면은 받은 줄만 그린다).
 // - Google 일정·끝낸 할 일: 원본이 Google이라 '그날 맥락'·업무일지와 같은 읽기(diary-context.js 주 단위 기억, journal-data.js)로 받는다.
-// - 마음(MIND-한장): 원본은 멘탈이고 그날 것만 읽어(ctx.mind — mind-day.js) 종류 '마음'으로 함께 보인다. 누르면 멘탈의 그 기록.
+// - 마음(MIND-한장): 원본은 휴식이고 그날 것만 읽어(ctx.mind — mind-day.js) 종류 '마음'으로 함께 보인다. 누르면 휴식의 그 기록.
 // - 읽기를 모두 받은 뒤 한 번에 그린다(늦게 온 일정이 끼어들며 줄이 밀리지 않게). 받는 동안은 회색 빈 줄(빈 날 '없음'과 다름).
 // - 한 번 받은 날은 이 접속 동안 메모리에 둔다(같은 날을 다시 열어도 다시 받지 않는다. 오늘은 5분, 일기가 바뀐 날은 다시 받는다). 기기 저장 없음.
 // - 종류 줄: 글자만(공용 ④ button.ds-chip — 고른 것 굵게 + 아래 짧은 줄). [전체] 또는 종류 하나. 고른 종류는 이 접속 동안만 기억한다.
@@ -26,7 +26,7 @@ const LEAVES = new Set(['habit', 'task', 'call', 'telegram', 'note', 'mind']);
 
 /**
  * ctx: {rt, owner(): 주인 열쇠, today(): 오늘 날짜, showText(): [글] 탭으로, moveDay(step): 전날(-1)·다음 날(1), note(text): 한 줄 알림,
- *       mind(day): 그날 마음 줄 약속 {lines, failed}, mindHeld(day): 받아 둔 마음 줄(아직이면 null), openMind(kind, ref): 멘탈의 그 기록}
+ *       mind(day): 그날 마음 줄 약속 {lines, failed}, mindHeld(day): 받아 둔 마음 줄(아직이면 null), openMind(kind, ref): 휴식의 그 기록}
  */
 export function createDayLines(ctx) {
   const {rt} = ctx;
@@ -180,7 +180,7 @@ export function createDayLines(ctx) {
     returning:day => !!back && back.day === day && back.owner === ctx.owner(),
     /** 일기가 잠겼다 → 그려 둔 마음 줄을 걷는다(가려진 화면에도 글을 남기지 않게). */
     shutMind() { mindTurn++; if (at.read?.data && host.isConnected) { at.read.mind = {lines:[], failed:false}; draw(at.day, at.read, 'ready'); } },
-    /** 멘탈 저장이 이 화면에 돌아온 뒤에 끝남 → 보이는 날의 마음 줄만 다시 읽어 맞춘다(그린 줄은 그대로 두고, 초점도 그 줄에). */
+    /** 휴식 저장이 이 화면에 돌아온 뒤에 끝남 → 보이는 날의 마음 줄만 다시 읽어 맞춘다(그린 줄은 그대로 두고, 초점도 그 줄에). */
     refreshMind() {
       const {day, read} = at, turn = ++mindTurn;
       if (!read || !host.isConnected || !ctx.mind) return;

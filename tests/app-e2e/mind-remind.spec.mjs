@@ -3,7 +3,7 @@ import {asUser} from './helpers/session-login.mjs';
 import { openMind, pause, ago } from './helpers/mind-server.mjs';
 import { OPERATOR_MENU_FEATURES } from './helpers/home-entry.mjs';
 
-// MIND-고치기(이슈 #5215, 2026-12-25 사용자 결정): 머리 줄에는 잠깐 멈춤 단추가 없다(멘탈 화면 안에만). 다시 볼 때 앱 안 알림은 켠 사람에게만.
+// MIND-고치기(이슈 #5215, 2026-12-25 사용자 결정): 머리 줄에는 잠깐 멈춤 단추가 없다(휴식 화면 안에만). 다시 볼 때 앱 안 알림은 켠 사람에게만.
 // 가짜 서버·가짜 글만.
 test.use({ hasTouch: true });
 const view = page => page.evaluate(() => window.KPTURouter?.current);
@@ -67,7 +67,7 @@ test('알림 기본 꺼짐: 다시 볼 때가 지나도 알림이 없고 글 줄
   expect(srv.state.calls.map(c => c.name)).toEqual(['prefs']);
 });
 
-test('알림 켬: 다시 볼 때가 되면 고정 문장 한 줄(받은 말 없음), [보기]는 멘탈 화면으로 가서 그 글을 연다', async ({ page }) => {
+test('알림 켬: 다시 볼 때가 되면 고정 문장 한 줄(받은 말 없음), [보기]는 휴식 화면으로 가서 그 글을 연다', async ({ page }) => {
   const { srv, errors } = await openMind(page, { query: '?view=calendar', prefs: [{ workspace_id: 'w', remind: true }], pauses: [pause(1, { review_at: ago(3) }), pause(2, { review_at: ago(-60) })] });
   const open = page.locator('.kptu-notice-action', { hasText: '보기' });
   await expect(open).toBeVisible();
@@ -79,7 +79,7 @@ test('알림 켬: 다시 볼 때가 되면 고정 문장 한 줄(받은 말 없�
   await open.click();
   await expect.poll(() => view(page)).toBe('mind');
   await expect(record(page)).toContainText('가짜 받은 말 1');
-  // 뒤로가기 한 번 = 펼친 기록 접기(멘탈 그대로)
+  // 뒤로가기 한 번 = 펼친 기록 접기(휴식 그대로)
   await page.goBack();
   await expect(record(page)).toHaveCount(0);
   expect(await view(page)).toBe('mind');

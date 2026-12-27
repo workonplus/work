@@ -390,10 +390,10 @@ test('MULTI-처음쓰는사람 ④ → MENU125: withFeatures — [노트] 안 �
   assert.deepEqual(none.subs, {note: ['basket', 'reading'], files: ['library'], calendar: ['calendar', 'tasks', 'diary'], life: [], team: ['team', 'meetings']}, 'V93-FT1 보강: [파일] 하위 줄은 드라이브·업무 자료 둘 · OPS-생활주간운영자만: [주간 보고] 줄은 weekly_report 키가 있을 때만');
   assert.deepEqual(none.views, {note: null, files: 'library', calendar: 'calendar', life: 'habits', team: 'team'}, '[노트]는 화면 이름이 없는 칸(노트 화면) — 누르면 노트가 열린다');
   assert.equal(none.trimmed, true);
-  // MIND-TAB: [멘탈] 줄은 전체 기능 키(full_app)가 있는 작업공간에만 — [생활]만 있는 작업공간에서는 목록에서 빠진다(숨김이 아니라 빼기).
+  // MIND-TAB: [휴식] 줄은 전체 기능 키(full_app)가 있는 작업공간에만 — [생활]만 있는 작업공간에서는 목록에서 빠진다(숨김이 아니라 빼기).
   assert.deepEqual(withFeatures(d, ['life']).subs.life, ['habits', 'wardrobe', 'plants', 'diary']);
   assert.deepEqual(withFeatures(d, ['life', 'full_app']).subs.life, ['habits', 'wardrobe', 'plants', 'diary', 'mind', 'occasions', 'goals']);
-  assert.deepEqual(withFeatures(d, ['full_app']).off, ['life'], '[생활] 칸이 없으면 그 안의 [멘탈]도 메뉴에 없다');
+  assert.deepEqual(withFeatures(d, ['full_app']).off, ['life'], '[생활] 칸이 없으면 그 안의 [휴식]도 메뉴에 없다');
   // OCCASIONS: [경조사] 줄은 전체 기능 키(full_app)가 있는 작업공간에만 — [생활]만 있는 작업공간에서는 목록에서 빠진다(숨김이 아니라 빼기).
   assert.deepEqual(withFeatures(d, ['life']).subs.life, ['habits', 'wardrobe', 'plants', 'diary']);
   assert.deepEqual(withFeatures(d, ['life', 'full_app']).subs.life, ['habits', 'wardrobe', 'plants', 'diary', 'mind', 'occasions', 'goals']);
@@ -603,7 +603,7 @@ test('NAV-잊지말기메뉴뺌: 잊지 말기는 메뉴 칸이 아니고, 저�
   assert.deepEqual(full.bar, ['home', 'life', 'note'], '숨긴 기본 칸(일정)은 건너뛰고 다음 기본 칸'); assert.deepEqual(full.hidden, ['calendar']);
 });
 
-// LIFE-일기(요청 5219번, 2026-12-25 사용자 결정): 일기는 [생활]이 보이면 [생활] 안 멘탈 바로 앞, 없거나 숨겼으면 전처럼 [일정] 안. 어떤 저장값에서도 한 번씩만 있다.
+// LIFE-일기(요청 5219번, 2026-12-25 사용자 결정): 일기는 [생활]이 보이면 [생활] 안 휴식 바로 앞, 없거나 숨겼으면 전처럼 [일정] 안. 어떤 저장값에서도 한 번씩만 있다.
 test('LIFE-일기 · READ-돌아보기자리: 일기는 [생활] 또는 [일정] 한 곳에만, 돌아보기는 [노트] 칸 읽을 거리에만 선다', () => {
   const OP = ['life', 'full_app'], d = defaultLayout();
   const row = layout => ({cal: layout.subs.calendar.join(), life: layout.subs.life.join()});
