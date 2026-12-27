@@ -194,8 +194,8 @@ export function mountLibraryFolders({api,esc,state,reload,render=()=>{},status,r
       // S69-28 LIB-한칸탐색기: 탐색기(한 칸 폴더 보기)의 폴더 줄은 펼치지 않고 들어가므로 [펼치기·접기] 줄이 없다(왼쪽 나무는 줄 앞 폴더 그림).
       const extra=(s().explorer?'':`<button type="button" data-lu-folder-action="toggle">${s().isOpen?.(key)?'접기':'펼치기'}</button>`)
         +setLine(f)+sortLine(f)+(tidy&&s().free?'<button type="button" class="row-act lu-menu-tidy" data-lu-folder-action="tidy">정돈 제안</button>':'');
-      const items=folderRowItems({open:!!(enter&&s().free),newFolder:canAddChild(s().folders,f.id),rename:true,move:folderMoveTargets(s().folders,f.id,!!s().free).length>0,color:true,nameSort:canNameSort(f),side:extra?[{key:'extra',label:'-'}]:[],delete:true});
-      const B={open:`<button type="button" data-lu-folder-action="enter">${FOLDER_ROW_LABEL.open}</button>`,newFolder:`<button type="button" data-lu-folder-action="create">${FOLDER_ROW_LABEL.newFolder}</button>`,
+      const items=folderRowItems({open:!!(enter&&s().free),top:s().free&&notes?.canCreate?.()?[{key:'newNote',label:notes.newLabel}]:[],newFolder:canAddChild(s().folders,f.id),rename:true,move:folderMoveTargets(s().folders,f.id,!!s().free).length>0,color:true,nameSort:canNameSort(f),side:extra?[{key:'extra',label:'-'}]:[],delete:true});
+      const B={newNote:`<button type="button" data-lu-folder-action="new-note">${esc(notes?.newLabel||'')}</button>`,open:`<button type="button" data-lu-folder-action="enter">${FOLDER_ROW_LABEL.open}</button>`,newFolder:`<button type="button" data-lu-folder-action="create">${FOLDER_ROW_LABEL.newFolder}</button>`,
         rename:`<button type="button" data-lu-folder-action="rename" aria-keyshortcuts="F2">${FOLDER_ROW_LABEL.rename}<span class="lu-menu-key" aria-hidden="true">F2</span></button>`,
         move:`<button type="button" data-lu-folder-action="move">${FOLDER_ROW_LABEL.move}</button>`,color:`<button type="button" data-lu-folder-action="paint">${FOLDER_ROW_LABEL.color}</button>`,nameSort:`<button type="button" class="row-act lu-menu-namesort" data-lu-folder-action="namesort">${FOLDER_ROW_LABEL.nameSort}</button>`,
         extra,delete:`<button type="button" class="lu-menu-danger" data-lu-folder-action="delete">${FOLDER_ROW_LABEL.delete}</button>`};
@@ -206,6 +206,7 @@ export function mountLibraryFolders({api,esc,state,reload,render=()=>{},status,r
   function folderAction(id,action,trigger){
     const f=folder(id);if(!f)return;
     if(action==='create')askName({title:'새 폴더',hint:pathName(id)+' 안에 만들어요.',trigger,then:name=>createFolder(f.project_id||null,id,name)});
+    else if(action==='new-note')void notes?.create?.(id,trigger); // 노트 폴더 메뉴와 같은 자리([이 폴더로 들어가기] 다음)
     else if(action==='enter')enter?.(id,trigger); // LIB-두칸폴더펼치기: 두 칸이면 메뉴를 연 칸에서 들어간다
     else if(action==='rename')startRename(id,trigger);
     else if(action==='toggle')toggleNode('f:'+id);
