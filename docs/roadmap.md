@@ -2411,6 +2411,17 @@ Codex 사용량 제한으로 Claude 커맨드센터가 이어받았다. 사용�
 | PHOTO-사람 얼굴 모으기 시작 조건 | #5287 | 완료(PR merge 12/27) | [#5287](https://github.com/workonplus/work/pull/5287) | 2026-12-27 원장 추가. 폰 앱 0.5.68(01:19 릴리스). 꺼짐을 본 뒤 쉬는 시간 하루 → 한 시간, 새 판이면 쉼을 풂, 로그인된 뒤 다시 걺 |
 | STAB-주간표안내·옷장알림 | #5285 | 완료(PR merge 12/27) | [#5285](https://github.com/workonplus/work/pull/5285) | 2026-12-27 원장 추가. 01:39 웹 배포. 앞 칸 저장이 실패한 안내가 지워지지 않음 · 옮긴 옷 줄을 알림이 가리지 않음. 걷기 30일 맞춤이 앱을 열 때마다 도는 것은 서버 칸이 필요해 미룸(`docs/design/health-steps.md` 14절) |
 | LIFE-옷장코디 한 벌씩·크게 보기 | #5288 | 완료(PR merge 12/27) | [#5288](https://github.com/workonplus/work/pull/5288) | 2026-12-27 원장 추가. 05:49 웹 배포(사용자 결정: 폰은 한 벌이 칸을 채움). 두 손가락·두 번 톡으로 크게 보기 · 입은 옷 이름 모두 · 튕겨도 한 벌씩 |
+| STAB-흔들리는시험 01 | #5009 | 완료(PR merge 12/27) | [#5009](https://github.com/workonplus/work/pull/5009) | 2026-12-27 원장 추가. 흔들리는 시험 꼴이 새로 들어오면 CI가 막는다(기준표 `tests/flaky-patterns-baseline.json`, 이슈 #3383) |
+| DIARY-누른기록바로열기 | #5290 | 완료(PR merge 12/27) | [#5290](https://github.com/workonplus/work/pull/5290) | 2026-12-27 원장 추가. 10:54 배포 확인. 누른 그 기록이 바로 열리고 뒤로가기 한 번에 돌아옴 · 하루 대표 사진 · 사진 전체 선택 |
+| LIFE-옷장코디 전체 화면 | #5291 | 완료(PR merge 12/27) | [#5291](https://github.com/workonplus/work/pull/5291) | 2026-12-27 원장 추가. 09:45 웹 배포(사용자 결정: 그림을 누르면 그림만 전체 화면, 아래에 옷 이름) |
+| LIFE-식사붙여넣기 | #5292 | 완료(PR merge 12/27) | [#5292](https://github.com/workonplus/work/pull/5292) | 2026-12-27 원장 추가. 10:54 배포 확인. 총합만 있는 글도 칼로리·탄단지를 모두 읽음 |
+| REVIEW-돌아보기정리 | #5293 | 완료(PR merge 12/27) | [#5293](https://github.com/workonplus/work/pull/5293) | 2026-12-27 원장 추가. 12:16 배포 확인. 달력과 테마만 · 이 날 기록에 생활까지 · 달력 사진 채우기 |
+| SEC-화면보안설정 2-2 준비 | #5294 | 완료(PR merge 12/27) | [#5294](https://github.com/workonplus/work/pull/5294) | 2026-12-27 원장 추가. 다음에 켤 막는 묶음과 어긋나는 것 목록·시험만. 아직 켜지 않음(요청 #3646) |
+| NAMES-일기·휴식 | #5295 | 완료(PR merge 12/27) | [#5295](https://github.com/workonplus/work/pull/5295) | 2026-12-27 원장 추가. 14:22 웹 배포 확인, 14:27 Edge `ai-assist`·`mcp-read`·`record-backup` 배포(되돌리기 ref aaa734872·e8d497f6e·acdac86ee). 사용자 결정: 하루 기록 → 일기, 마음챙김 → 휴식 |
+| LIFE-옷장바지밑단 | #5296 | 완료(PR merge 12/27) | [#5296](https://github.com/workonplus/work/pull/5296) | 2026-12-27 원장 추가. 12:41 배포 확인. 신발 윗선대로 자르던 계산을 없애고 발바닥 아래만 자름 |
+| PHOTO-사람 얼굴이 안 뜨던 것 | #5298 | 완료(PR merge 12/27) | [#5298](https://github.com/workonplus/work/pull/5298) | 2026-12-27 원장 추가. 13:35 배포 확인. 폰에서 삭제한 사진의 얼굴을 빼고, 못 받은 얼굴은 다시 받음 |
+| PHOTO-사람 묶기 쉬지 않고 | #5299 | 완료(PR merge 12/27) | [#5299](https://github.com/workonplus/work/pull/5299) | 2026-12-27 원장 추가. 폰 앱 0.5.69(12:50 릴리스). 사용자 결정: 배터리·데이터를 아끼지 않음. 하루 8번·20MB → 200번·200MB(고장 때의 안전선) |
+| REVIEW-되돌리기차례 | #5300 | 완료(PR merge 12/27) | [#5300](https://github.com/workonplus/work/pull/5300) | 2026-12-27 원장 추가. 14:22 배포 확인. 이어서 수정할 때 되돌리기가 앞일을 되돌리던 것 |
 
 비고: migration 버전 불일치 3건(enable_multiuser_personal_spaces, add_free_beta_controls, add_beta_access_status_rpc)은 RTW 작업(RTW-1~3) 소관이다. 읽생기 저장소 파일과 production 기록의 버전이 다르다. 대응은 [docs/migration-history.md](migration-history.md).
 
