@@ -1,6 +1,6 @@
 // 화면별 요청 재기: 앱을 켜고 쉰 뒤 메뉴를 하나씩 누른다. speed-all-menus.mjs와 같은 가짜 서버에 '동시 처리 한도'(--lanes=6)를 넣는다.
 // 화면마다 보임·마지막 내용 바뀜(ms), 요청 수(전체 / 보이기 전), 직렬 단계, 가장 긴 일(ms), 같은 요청을 두 번 이상 보낸 수를 적는다. --list면 요청을 모두 적는다.
-// 사용: python3 tests/app-e2e/helpers/speed-static-server.py 8125 &  뒤  node tests/app-e2e/speed-screens.mjs [--views=team,files] [--width=1280|412] [--lanes=6] [--list]
+// 사용: python3 tests/app-e2e/helpers/speed-static-server.py 8125 &  뒤  node tests/app-e2e/speed-screens.mjs [--views=team,files] [--width=1280|412] [--lanes=6] [--list] [--wide=90(요청 본문 글자 수)]
 import { chromium } from '@playwright/test';
 import { installSpeedServer } from './helpers/speed-server.mjs';
 import { REAL_DELAYS } from './helpers/speed-real-data.mjs';
@@ -23,7 +23,7 @@ const log = trackRequests(page);
 await page.goto(`${ORIGIN}/app/login/?return=${encodeURIComponent(`${ORIGIN}/app/`)}`);
 await signInWithSession(page); await homeTodayShown(page, 60000);
 await page.waitForTimeout(Number(args.idle || 8000));
-const label = r => { const u = new URL(r.url), p = u.pathname.replace(/^\/(rest|functions)\/v1\//, ''), q = new URLSearchParams(u.search); const sel = (q.get('select') || '').slice(0, 60); q.delete('select'); q.delete('workspace_id'); return `${p} ${decodeURIComponent(q.toString()).slice(0, 150)} [${sel}] ${(r.body || '').slice(0, 90)}`; };
+const label = r => { const u = new URL(r.url), p = u.pathname.replace(/^\/(rest|functions)\/v1\//, ''), q = new URLSearchParams(u.search); const sel = (q.get('select') || '').slice(0, 60); q.delete('select'); q.delete('workspace_id'); return `${p} ${decodeURIComponent(q.toString()).slice(0, 150)} [${sel}] ${(r.body || '').slice(0, Number(args.wide || 90))}`; };
 console.log(`| 화면(${width}) | 차례 | 보임 | 마지막 바뀜 | 요청(보이기 전) | 직렬 | 긴 일 합 | 가장 긴 일 | 같은 요청 |\n|---|---|---:|---:|---:|---:|---:|---:|---:|`);
 for (const round of ['처음', '두 번째']) for (const view of VIEWS) {
   log.mark(view); const wall = Date.now(); await openScreen(page, view);

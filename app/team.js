@@ -156,12 +156,12 @@ async function loadForView(view){
      const kitRead=reportKit();
      const linksRead=readReportLinks(meetingsRead).catch(e=>{console.warn('report links read failed',e);return null});
      nameSortsAsked=true;const sortsRead=import('./meeting-name-sorts.js').then(m=>m.readSorts()).catch(()=>null);
-     // 나가는 데이터 04: 업무 자료 화면이 받아 둔 자료 목록이 있으면 기다리지 않고 쓰고, 뒤에서 맞춰 달라졌을 때만 바꾼다(첫 그림 전이면 첫 그림에, 뒤면 한 번 다시).
+     // 나가는 데이터 04·SPEED: 자료 목록(줄 끝 '자료 있음'·[사진] 보기용)은 첫 그림을 붙들지 않는다 — 그 전에 오면 함께, 뒤면 한 번 다시 그린다.
      let late=null,drawn=false;const onFresh=rows=>{if(workspace?.id!==wid)return;if(!drawn){late=rows;return}documents=rows;renderMeetings()};
-     [spaces,meetings,documents]=await Promise.all([
+     void readDocuments(api,wid,{onFresh}).then(onFresh,()=>{});
+     [spaces,meetings]=await Promise.all([
        readSpaces(api,wid),
        meetingsRead,
-       readDocuments(api,wid,{onFresh}),
        kitRead,
        fetchAreaTree()
      ]);
