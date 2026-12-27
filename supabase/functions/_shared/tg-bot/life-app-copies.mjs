@@ -42,7 +42,8 @@ const tabCells = line => (line.includes('\t') ? line.split('\t').map(clean) : nu
 
 // 숫자 칸 하나 → 숫자(없으면 null, 못 읽으면 NaN). '~152'·'약 3.0'·'1,234'·'480~520'(가운데)·'33.3g'·'≈ 20'.
 export function pasteNumber(raw) {
-  let s = clean(raw).replace(/,/g, '').replace(/^(?:약|대략|approx\.?)\s*/i, '').replace(/^[~≈∼〜±]\s*/, '');
+  // 숫자 뒤 괄호는 설명이다: '약 980 kcal (국물 반 정도 남길 시 약 900 kcal)' = 980.
+  let s = clean(raw).replace(/(\S)\s*[(（].*$/, '$1').replace(/,/g, '').replace(/^(?:약|대략|approx\.?)\s*/i, '').replace(/^[~≈∼〜±]\s*/, '');
   s = s.replace(/\s*(?:kcal|cal|g|그램|칼로리)\s*$/i, '').replace(/\s*(?:kcal|g)\s*(?=[~\-–—∼〜])/i, '').trim();
   if (!s || /^[-–—]$/.test(s)) return null;
   const range = /^(\d+(?:\.\d+)?)\s*(?:[~\-–—∼〜]|to)\s*(?:약\s*)?(\d+(?:\.\d+)?)$/i.exec(s);
@@ -63,7 +64,10 @@ function headerMap(cells) {
 
 // 붙여 넣은 글 → 표가 없으면 null. 있으면 {rows: [{item, bad}], total: {kcal,…}|null, over: 15줄을 넘어 뺀 줄 수}.
 // bad = 숫자 칸을 못 읽은 줄(이름·읽은 숫자만 채우고 나머지 0 — 화면이 그 줄만 표시해 손으로 고치게).
-export function parseMealPaste(text) {
+// 채팅에서 복사하면 줄 앞에 보이지 않는 글자(폭 없는 빈칸 등)가 딸려 온다: '칼로리'가 '칼로리'로 읽히게 먼저 뺀다.
+const HIDDEN = /[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g;
+export function parseMealPaste(value) {
+  const text = String(value ?? '').replace(HIDDEN, '');
   return parseTable(text) || parseKeyValue(text);
 }
 function parseTable(text) {
@@ -141,7 +145,10 @@ function parseKeyValue(text) {
     cur.nums[key] = key === 'kcal' ? Math.round(n) : r1(n);
   }
   flush();
-  const rows = blocks.map(b => ({item: {...mergeAmount({name: b.name, amount: b.amount}), kcal: 0, carb_g: 0, protein_g: 0, fat_g: 0, ...b.nums}, bad: b.bad || PASTE_KEYS.some(k => !(k in b.nums))}));
+  // '총합 (다 드셨을 때)' 제목 밑의 숫자: 음식 줄이 따로 있으면 합계로만 쓰고(두 번 더하지 않게), 그것뿐이면 그 한 끼의 줄로 넣는다.
+  const isSum = b => TOTAL.test(b.name.replace(/[(（].*$/, '').replace(/\s+/g, '')), foods = blocks.filter(b => !isSum(b)), sums = blocks.filter(isSum);
+  if (foods.length && sums.length) total = total || {kcal: 0, carb_g: 0, protein_g: 0, fat_g: 0, ...sums.at(-1).nums};
+  const rows = (foods.length ? foods : sums).map(b => ({item: {...mergeAmount({name: b.name, amount: b.amount}), kcal: 0, carb_g: 0, protein_g: 0, fat_g: 0, ...b.nums}, bad: b.bad || PASTE_KEYS.some(k => !(k in b.nums))}));
   if (!rows.length) return null;
   return {rows: rows.slice(0, MEAL_ITEMS_MAX), total, over: Math.max(0, rows.length - MEAL_ITEMS_MAX)};
 }
