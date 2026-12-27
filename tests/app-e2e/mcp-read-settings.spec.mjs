@@ -181,7 +181,7 @@ for (const [name, opt, lead, send] of [
   await page.setViewportSize({width: 412, height: 900});
   const state = await boot(page, {details: DETAILS, ...opt});
   await openConsent(page);
-  await expect(page.locator('[data-mc="approve"]')).toHaveText('허락', {timeout: 15000});
+  await expect(page.locator('[data-mc="approve"]')).toHaveText('허락');
   await expect(page.locator('.mc-lead')).toContainText(lead);
   await expect(page.locator('.mc-lead')).not.toContainText('읽기만');
   await expect(page.locator('.mc-card')).not.toContainText('쓰기·삭제·보내기는 할 수 없어요');

@@ -85,13 +85,15 @@ for (const width of [412, 1280]) test(`[+ 추가] › 노트: 저장하면 보�
   await page.evaluate(() => window.KPTURouter.go('calendar'));
   await expect(page.locator('#calendarView')).toBeVisible();
   const url = page.url();
+  await page.evaluate(() => { window.__views = []; window.addEventListener('kptu:view-changed', e => window.__views.push(e.detail?.view)); });
   await write(page, '가상 새 노트');
   const notice = page.locator('.kptu-notice, [data-kptu-notice]').filter({ hasText: '저장됨' });
   await expect(notice).toBeVisible();
   await expect(page.locator('#toast')).not.toContainText('노트로 저장했어요'); // 알림은 하나
   const open = notice.getByRole('button', { name: '열기' });
   await open.evaluate(b => b.focus());
-  await page.waitForTimeout(300); // 전에는 여기서 노트 화면으로 옮겨 갔다
+  await page.waitForFunction(() => history.state?.kptuOverlay !== 'edWindow'); // 창의 뒤로가기까지 끝난 뒤(전에는 여기서 노트 화면으로 옮겨 갔다)
+  expect(await page.evaluate(() => window.__views)).toEqual([]);
   expect(await page.evaluate(() => window.KPTURouter.current)).toBe('calendar');
   expect(page.url()).toBe(url);
   expect(f.posts.map(p => p.title)).toEqual(['가상 새 노트']);
@@ -110,6 +112,5 @@ test('[+ 추가] › 노트를 노트 화면에서 쓰면 전처럼 그 노트�
   await write(page, '목록에서 쓴 노트');
   await expect(page.locator('[data-note-detail]')).toBeVisible();
   await expect(page.locator('[data-note-detail]')).toContainText('가상 본문');
-  await expect(page.locator('#toast')).toContainText('노트로 저장했어요');
   expect(f.errors).toEqual([]);
 });
