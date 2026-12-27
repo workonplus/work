@@ -6,7 +6,7 @@ import {mountReorder} from './reorder-drag.js';
 import {waitHtml, failHtml, emptyHtml} from './wait-state.js';
 import {notify, askConfirm, askText} from './small-notice.js';
 import {copyText} from './copy-text.js';
-import {requestBasketNote} from './basket-note-tasks.js';
+import {openNote} from './source-open.js';
 import {blogStore} from './blog-store.js';
 import {shortDate, postUrl, blogUrl, BLOG_TITLE_MAX, BOARD_NAME_MAX} from './blog-app-model.mjs';
 
@@ -178,7 +178,7 @@ async function onClick(event) {
   const post = s.get().posts.find(p => p.id === postId);
   if ('bgCopyPost' in d && post) { const ok = await copyText(postUrl(post.key) || ''); say(ok ? '공개 주소를 복사했어요' : '복사하지 못했어요. 다시 눌러 주세요.', !ok); return; }
   if ('bgOpenPost' in d && post) { window.open(postUrl(post.key), '_blank', 'noopener,noreferrer'); return; }
-  if ('bgOpenNote' in d && post) { requestBasketNote(post.noteId, window.KPTURuntime); window.KPTURouter?.go('basket', {source: 'delegated'}); return; }
+  if ('bgOpenNote' in d && post) { void openNote(post.noteId); return; }
   if ('bgMovePost' in d && post) { await movePost(post, t); return; }
   if ('bgOff' in d && post) {
     if (!await askConfirm(t, {text: '공개를 끌까요?', note: '블로그에서 이 글이 사라지고 주소도 열리지 않아요. 노트는 그대로예요.', ok: '공개 끄기', danger: true})) return;

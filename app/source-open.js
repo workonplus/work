@@ -21,24 +21,32 @@ async function noteHome(id, rt) {
   const ws = rt?.context?.read?.()?.workspace?.id; if (!ws) return {};
   const [{readNoteFolders}, {splitLife, lifeViewOf}] = await Promise.all([import('./note-folders-data.js'), import('./life-folders.mjs')]);
   const [rows, got] = await Promise.all([
-    rt.api(`/rest/v1/app_notes?id=eq.${encodeURIComponent(id)}&workspace_id=eq.${encodeURIComponent(ws)}&select=id,metadata&limit=1`, {singleFlight: false}),
+    rt.api(`/rest/v1/app_notes?id=eq.${encodeURIComponent(id)}&workspace_id=eq.${encodeURIComponent(ws)}&select=id,kind,metadata&limit=1`, {singleFlight: false}),
     readNoteFolders(rt).catch(() => null), // 폴더를 못 읽어도 습관의 그날 내용은 노트 표시만으로 가린다
   ]);
   if (!Array.isArray(rows)) return {};
   const note = rows.find(n => n.id === id);
   if (!note) return {gone: true};
-  return {view: lifeViewOf(splitLife([note], got?.ready ? got.folders : []).life[0]?.kind)};
+  return {kind: note.kind, view: lifeViewOf(splitLife([note], got?.ready ? got.folders : []).life[0]?.kind)};
 }
-export async function openNote(id, {mark = '', gone = null, rt = window.KPTURuntime} = {}) {
+// back: 창 안의 줄에서 열 때 뒤로가기 한 번으로 그 창을 다시 여는 함수(openFrom의 back). 노트가 아닌 글(업데이트)이면 정리함의 그 글을 연다.
+/** 생활이 관리하는 노트면 그 화면 이름, 아니면 null(못 읽어도 null). 자기 창을 닫는 순서가 따로 있어 openNote를 못 쓰는 곳이 쓴다. */
+export const lifeViewOfNote = (id, rt = window.KPTURuntime) => noteHome(id, rt).then(h => h.view || null, () => null);
+export async function openNote(id, {mark = '', gone = null, back = null, rt = window.KPTURuntime} = {}) {
   const r = router(), token = r?.askGo?.();
   const [tasks, home] = await Promise.all([import('./basket-note-tasks.js'), noteHome(id, rt).catch(() => ({}))]);
   if (token !== undefined && !r.stillLatest(token)) return false; // 읽는 사이 다른 곳으로 갔다
   if (home.gone && gone) return gone();
-  if (home.view) { tasks.requestLifeOpen(id, rt); return openOnScreen(home.view); }
+  if (home.view) { tasks.requestLifeOpen(id, rt); return openOnScreen(home.view, null, {back}); }
+  if (home.kind === 'basket') { tasks.requestBasketNote(id, rt); return openOnScreen('basket', null, {back}); }
   if (mark) tasks.requestNoteMarkOpen(id, mark, rt); else tasks.requestNoteDocOpen(id, rt);
   // 쪽을 적지 않으면 잊지 말기에서 처음 누를 때 주소가 같아 칸이 늘지 않고, 누른 자리의 칸이 노트로 바뀌어 뒤로가기가 노트 목록에 멈춘다.
-  return openOnScreen('basket', null, {sub: 'note'});
+  return openOnScreen('basket', null, {sub: 'note', back});
 }
+// 할 일 하나·업무 자료 하나·하루 기록의 그날: 그 화면에 부탁을 남기고 한 칸으로 옮긴다(NAV-정확히열고한번에뒤로, 2026-12-27).
+export async function openTask(id, {rt = window.KPTURuntime} = {}) { (await import('./basket-note-tasks.js')).requestTaskOpen(id, rt); return openOnScreen('tasks'); }
+export async function openLibraryDocument(id, {rt = window.KPTURuntime} = {}) { (await import('./basket-library-send.js')).requestLibraryDocument(id, rt); return openOnScreen('library'); }
+export async function openDiaryDay(day) { (await import('./diary-data.js')).requestDiaryDay(day); return openOnScreen('diary'); }
 // back: 창(조직 상세 같은 .modal) 안의 줄에서 열 때, 뒤로가기 한 번으로 그 창을 그 자리로 다시 여는 함수(라우터 openFrom의 back, S61-53).
 // 통화 한 건(업무·개인 통화함 어느 쪽이든). workOnly: 업무 통화만 여는 기존 길(KPTUCallFeed.open — 원장 근거·전체 검색). 열었으면 true.
 export async function openCallSource(id, {workOnly = false, back = null} = {}) {

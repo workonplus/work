@@ -3,7 +3,6 @@
 // 메모 자리 찾기는 그 원문의 메모 칸(memo-thread.js)이 붙을 때 takeMemoReveal로 꺼내 한다(화면 메모리만, 기기 저장 없음).
 import {memoLink, memoKey, GONE_LINE} from './memo-model.mjs';
 import {sourceLocked} from './source-lock.js';
-import {requestNoteDocOpen} from './basket-note-tasks.js';
 import {requestNewsOpen, takeNewsOpen} from './news-request.mjs';
 import {requestLibraryDocument} from './basket-library-send.js';
 import {noteExists} from './memo-store.js';
@@ -26,7 +25,7 @@ function gone(o) { noteExists(o.type, o.id, false); notify(o.bare ? GONE_LINE : 
 // 열기 일(request 이름 → 그 화면에 요청 남기기). 새 종류는 MEMO_OPEN 한 줄 + 여기 한 줄.
 const OPENERS = {
   // 메모 아닌 줄(돌아보기)은 노트를 그 자리 위에 연다.
-  note: o => { if (o.bare) return openNote(o.id, {gone: () => gone(o)}); requestNoteDocOpen(o.id); return go('basket', o.back); },
+  note: o => openNote(o.id, {back: o.back, ...(o.bare ? {gone: () => gone(o)} : {})}),
   news: o => requestNewsOpen({type: o.type, id: o.id, highlight: o.mark}) ? go('outside', o.back) : gone(o),
   reading: o => {
     const ask = {id: o.id, highlight: o.mark};

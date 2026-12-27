@@ -85,6 +85,18 @@ export const WEB2_ENFORCE_CSP = WEB2_ENFORCE_DIRECTIVES
   .map(name => DIRECTIVES.find(([directive]) => directive === name))
   .map(([name, values]) => `${name} ${values.join(' ')}`)
   .join('; ');
+// OPS(#3646) CSP 2-2단계 준비(2026-12-24, 아직 켜지 않음 — Worker는 위 WEB2_ENFORCE_CSP를 붙인다): 다음에 실제로 막을 지시어 묶음.
+// 켜는 방법(CC): bokdoong-router.mjs가 붙이는 막는 정책을 WEB2_ENFORCE_CSP → WEB2_ENFORCE_CSP_NEXT로 바꾸는 한 줄(되돌리기는 그 반대).
+// 더하는 것: 스타일·연결·영상/소리·글꼴·칸막이(frame)·manifest·form 보내는 곳. 값은 1단계 정책(DIRECTIVES)에서 그대로 골라 어긋날 수 없다.
+// 넣지 않는 것과 까닭:
+//  - img-src: 읽을 거리 원문 보기(app/now-detail.js)가 기사 본문 사진을 기사 사이트 주소에서 바로 불러온다(주소가 정해져 있지 않음).
+//    막으면 그 사진이 모두 안 보인다 — 사진만 https 전체로 열지, 서버가 받아 주게 할지 정한 뒤에 넣는다(docs/design/web2-security-headers.md 4-1절).
+//  - default-src: 넣으면 여기 없는 지시어(img-src 등)가 'self'로 떨어져 위 사진이 함께 막힌다. img-src를 정한 뒤 마지막에 넣는다.
+export const WEB2_ENFORCE_NEXT_DIRECTIVES = Object.freeze([...WEB2_ENFORCE_DIRECTIVES, 'style-src', 'connect-src', 'media-src', 'font-src', 'frame-src', 'manifest-src', 'form-action']);
+export const WEB2_ENFORCE_CSP_NEXT = WEB2_ENFORCE_NEXT_DIRECTIVES
+  .map(name => DIRECTIVES.find(([directive]) => directive === name))
+  .map(([name, values]) => `${name} ${values.join(' ')}`)
+  .join('; ');
 export const WEB2_REFERRER_POLICY = 'strict-origin-when-cross-origin';
 
 // 이 정책을 붙이는 Web2 화면: 첫 화면과 로그인 화면만. 공유 페이지(/work/share/)는 자기 meta CSP가 있고, 다른 app/*.html은 범위 밖.

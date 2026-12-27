@@ -26,7 +26,7 @@ export const DIARY_COMMENT_MAX = 200;
 // space is cleared again as soon as its first photo is attached (or the empty row is removed if none could be).
 export const HOLD_TEXT = ' ';
 // ED③ 일기: doc = the new editor's saved form (null = a diary written before it, opened converted in memory; diary-doc.mjs).
-const FIELDS = 'id,journal_day,raw_text,doc,attachments,metadata,updated_at';
+export const FIELDS = 'id,journal_day,raw_text,doc,attachments,metadata,updated_at';
 const encode = encodeURIComponent;
 const dayKey = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -52,8 +52,15 @@ export const diaryBodyPhotos = row => { const body = bodyPhotoIds(row); return i
 // DAYTHUMB(요청 4376): 하루를 사진 하나로 보이는 곳(달력 칸·목록 줄·그날 미리보기)의 대표 사진은 이 한 곳에서 고른다.
 // 사진 칸 첫 장 → 없으면 글 속 사진 첫 장 → 없으면 그날 원드라이브 첫 장(odItems: 달 단위로 이미 읽은 그날 목록, 새 호출 없음).
 // 돌려주는 key는 칸 다시 그리기 서명·사진 칸 옮겨 쓰기에 쓴다.
-export const diaryCover = (row, odItems = []) => {
-  const file = diaryPhotos(row)[0] || diaryBodyPhotos(row)[0];
+// 정한 대표 사진 먼저. wait: 목록을 받는 중.
+export const coverPick = row => { const v = row?.metadata?.cover_photo; return typeof v === 'string' && /^(od|file):./.test(v) ? v : ''; };
+export const diaryCover = (row, odItems = [], {wait = false} = {}) => {
+  const pick = coverPick(row), pickId = pick.slice(pick.indexOf(':') + 1);
+  if (pick.startsWith('od:')) {
+    const chosen = (Array.isArray(odItems) ? odItems : []).find(it => it.id === pickId) || (wait ? {id:pickId} : null);
+    if (chosen) return {kind:'od', item:chosen, key:pick};
+  }
+  const file = (pick && imageFiles(row).find(f => f.drive_file_id === pickId)) || diaryPhotos(row)[0] || diaryBodyPhotos(row)[0];
   if (file) return {kind:'row', row, file, key:`${row.id}:${file.drive_file_id}`};
   const od = Array.isArray(odItems) ? odItems[0] : null;
   return od ? {kind:'od', item:od, key:`od:${od.id}`} : null;
@@ -128,7 +135,7 @@ export async function saveDiaryOrigins(row, added, rt = window.KPTURuntime) {
   return current;
 }
 export const todayKey = () => seoulDateKey(new Date());
-function checkDay(day) {
+export function checkDay(day) {
   if (typeof day !== 'string' || !dayKey.test(day) || seoulDateKey(day) !== day) throw new Error('날짜를 확인해 주세요.');
   return day;
 }
@@ -142,7 +149,7 @@ const one = rows => {
   if (!Array.isArray(rows) || rows.length !== 1) throw new Error('저장 결과를 확인할 수 없어요. 접근 권한을 확인해 주세요.');
   return rows[0];
 };
-const base = rt => `/rest/v1/app_notes?workspace_id=eq.${encode(workspace(rt))}&kind=eq.diary`;
+export const base = rt => `/rest/v1/app_notes?workspace_id=eq.${encode(workspace(rt))}&kind=eq.diary`;
 
 // month is zero-based. Only that month's days: the calendar leaves other days empty.
 export async function readDiaryMonth(year, month, rt = window.KPTURuntime) {
@@ -161,7 +168,7 @@ export async function readDiaryList(rt = window.KPTURuntime, {max = DIARY_LIST_M
 // JOURNAL-일기목록: 📌 고정·★ 별표 = metadata.pinned_at·metadata.starred_at (diary-list-model.mjs withMark). Like the note pin, marking is
 // not an edit: updated_at is not touched. The row is read again and the PATCH applies only while updated_at and both marks are still
 // what was read, so a change made elsewhere (text, photos, comments, the other mark) is never overwritten; then note_changed.
-const markGuard = (key, value) => typeof value === 'string' ? `&metadata->>${key}=eq.${encode(value)}` : `&metadata->>${key}=is.null`;
+export const markGuard = (key, value) => typeof value === 'string' ? `&metadata->>${key}=eq.${encode(value)}` : `&metadata->>${key}=is.null`;
 export async function setDiaryMark(row, key, on, rt = window.KPTURuntime, now = new Date()) {
   const where = `${base(rt)}&id=eq.${encode(row.id)}`;
   const rows = await rt.api(`${where}&select=id,journal_day,metadata,updated_at`, {singleFlight:false});
@@ -199,13 +206,13 @@ export async function readDiaryDayPhotos(day, rt = window.KPTURuntime) {
     metadata:Array.isArray(row.body_photos) ? {body_photos:row.body_photos} : {}};
 }
 // The same day twice is refused by app_notes_journal_day_unique (409); the screen then opens that day to edit.
-export async function createDiary({day, text = '', doc = null}, rt = window.KPTURuntime) {
+export async function createDiary({day, text = '', doc = null, metadata = null}, rt = window.KPTURuntime) {
   validateDiaryText(text);
   const form = diaryDocToStore(doc, text);
   const bad = diaryDocError(form); if (bad) throw new Error(bad);
   const workspace_id = workspace(rt);
   try {
-    return one(await rt.api('/rest/v1/app_notes', {method:'POST', prefer:'return=representation', body:{workspace_id, kind:'diary', journal_day:checkDay(day), raw_text:text.trim() ? text : HOLD_TEXT, ...(form ? {doc:form} : {}), ai_export_allowed:true}}));
+    return one(await rt.api('/rest/v1/app_notes', {method:'POST', prefer:'return=representation', body:{workspace_id, kind:'diary', journal_day:checkDay(day), raw_text:text.trim() ? text : HOLD_TEXT, ...(form ? {doc:form} : {}), ...(metadata ? {metadata} : {}), ai_export_allowed:true}}));
   } catch (error) {
     if (error?.status === 409) throw Object.assign(new Error('이 날 하루 기록이 이미 있어요. 수정으로 열게요.'), {code:'diary_exists'});
     throw error;
@@ -517,17 +524,3 @@ export function requestDiaryWrite(day, line, onSaved = null) { requestDiaryDay(d
 export const diaryDayOf = async (id, day, rt = window.KPTURuntime) => (id && (await readDiaryById(id, rt))?.journal_day) || day;
 export function requestDiaryResume(day, resume) { requestDiaryDay(day); requestedWrite = {day, line:'', onSaved:null, resume, scope:ownerScope()}; }
 export function takeRequestedWrite(day, rt = window.KPTURuntime) { const value = requestedWrite; requestedWrite = null; return value && value.day === day && value.scope === ownerScope(rt) ? value : null; }
-export async function diaryDayPreview(day, {rt = window.KPTURuntime} = {}) {
-  const row = await readDiaryDay(day, rt);
-  if (!row) return null;
-  const photos = diaryPhotos(row), text = diaryText(row), cover = diaryCover(row);
-  const button = document.createElement('button');
-  button.type = 'button'; button.className = 'diary-day-preview'; button.dataset.diaryPreview = day;
-  button.setAttribute('aria-label', `이 날 하루 기록 보기${photos.length ? `, 사진 ${photos.length}장` : ''}`);
-  if (cover) button.append(photoElement(row, cover.file, 'small', {label:'하루 기록 첫 사진', rt, link:false, retry:false}));
-  const body = document.createElement('span'); body.className = 'diary-day-preview-text';
-  const title = document.createElement('b'); title.textContent = '하루 기록';
-  const line = document.createElement('span'); line.textContent = text ? [...text.replace(/\s+/g, ' ').trim()].slice(0, 60).join('') : `사진 ${photos.length}장`;
-  body.append(title, line); button.append(body);
-  return button;
-}

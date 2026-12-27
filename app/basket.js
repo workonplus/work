@@ -16,11 +16,11 @@ import { noteRequests, requestTagsHtml } from './update-requests.js';
 import { mountForgetList, openForgetSend } from './forget-list.js';
 import { mountFamilyRemind } from './family-remind.js'; // FORGET-업무메모입력: 업무 칸(머리 줄 + 입력칸)이 화면을 열 때부터 자리에 있게 정적으로 붙인다
 import { plainText, forgetMenu, menuHtml, NB_SEND_ACT } from './notice-box.mjs';
-import { noteTasks, requestTaskOpen, takeBasketNoteRequest, takeNoteDocRequest, takeBasketKindRequest, peekNoteSide, basketNoteOrigin, basketBackHtml } from './basket-note-tasks.js';
+import { noteTasks, takeBasketNoteRequest, takeNoteDocRequest, takeBasketKindRequest, peekNoteSide, basketNoteOrigin, basketBackHtml } from './basket-note-tasks.js';
 import { deleteNoteOriginal, disconnectWithUndo, disconnectLabel, offerUndoNotice, closeUndoNotice } from './basket-record-delete.js';
 import { quickAct, freshRead } from './quick-act.js'; // UI-바로반영(이슈 3885): 누르면 화면부터, 서버는 뒤에서
 import { mountManualLink } from './basket-manual-link.js';
-import { sendAttachmentToLibrary, requestLibraryDocument, libraryHref } from './basket-library-send.js';
+import { sendAttachmentToLibrary, libraryHref } from './basket-library-send.js';
 import { fillLibraryDocument } from './library-ai-fill.js';
 import { readAttachmentDocuments, putFilesIntoTargets } from './basket-file-docs.js';
 import { loadDocumentCategories } from './document-categories.js';
@@ -1334,7 +1334,7 @@ root.addEventListener('click', e => {
   else if (b.hasAttribute('data-basket-link-open')||b.hasAttribute('data-basket-task-open')) { const id = selected?.id; void manual.open(b.hasAttribute('data-basket-link-open') ? 'link' : 'task', b).then(message => { if (selected?.id === id) detail.querySelector('[data-basket-status]').textContent = message || ''; }); }
   else if (b.hasAttribute('data-basket-cancel')) void finishEdit({anchor:b});
   else if (b.hasAttribute('data-basket-retry')) void (addressRetry ? retryAddress() : refresh());
-  else if (b.hasAttribute('data-basket-note-task')) { requestTaskOpen(b.dataset.basketNoteTask, rt); window.KPTURouter.go('tasks', {source:'delegated'}); }
+  else if (b.hasAttribute('data-basket-note-task')) { const id = b.dataset.basketNoteTask; void import('./source-open.js').then(m => m.openTask(id, {rt})); }
   else if (b.hasAttribute('data-basket-save')) void saveEdit();
   else if (b.hasAttribute('data-basket-upload')) void saveAttachments();
   else if (b.hasAttribute('data-basket-reload')) void reloadDetail(b);
@@ -1432,7 +1432,7 @@ function openHwpEditor(fileId){
 root.addEventListener('click', e => {
   const a = e.target.closest('a[data-basket-library-open]'); if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
   e.preventDefault(); if (busy || editing) return;
-  requestLibraryDocument(a.dataset.basketLibraryOpen, rt); window.KPTURouter.go('library', {source:'delegated'});
+  void import('./source-open.js').then(m => m.openLibraryDocument(a.dataset.basketLibraryOpen, {rt}));
 });
 window.addEventListener('storage',()=>guardOcrPrivacy());
 root.addEventListener('keydown', e => { if (noteHost.contains(e.target)) return; guardOcrPrivacy(); if (e.key === 'Escape' && selected && !busy) { e.preventDefault(); if (noteMenu() && !noteMenu().hidden) setNoteMenu(false, {focus:true}); else if (manual.isOpen()) void manual.cancel({anchor:e.target instanceof Element ? e.target : null}); else if (editing) void finishEdit({anchor:e.target instanceof Element ? e.target : null}); else void askCloseDetail(e.target instanceof Element ? e.target : null); } });

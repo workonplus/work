@@ -96,7 +96,7 @@ export function createFlats({rt, about, bodied = () => null, plainPic = () => nu
     // 몸을 고친 조각(목 빈틈 메움 — 몸 바로 위·옷 아래, 얼굴·손 — 옷 위·모자와 소품 아래)은 누르지 않는 따로 칸(lo-g-lift).
     const lift = art => { const g = piece(at, body, part(body.box), '', art); g.className = 'lo-g-lift'; g.style.position = 'absolute'; g.style.pointerEvents = 'none'; return g; };
     const clothes = on.rows.map(x => piece(at, x.pic, part(x.pic.box), x.id, x.art)); if (on.front) clothes.splice(on.at, 0, lift(on.front));
-    frame(el, 'worn', [piece(at, body, part(body.box), '', on.body), ...(on.gap ? [lift(on.gap)] : []), ...clothes], `aspect-ratio:${v.w}/${v.h}`);
+    frame(el, 'worn', [piece(at, body, part(body.box), '', on.body), ...(on.gap ? [lift(on.gap)] : []), ...clothes], `aspect-ratio:${v.w}/${v.h};--lo-ratio:${v.w / v.h}`);
   }
   // 옷 한 벌을 놓인 자리({x, y, r, w, h} — 옷이 있는 자리 기준)에. 그림 여백이 달라도 옷 가운데가 x·y이고 그 점을 중심으로 돈다.
   const layAt = (g, p) => { const b = g.loBox, w = p.w / b.w, h = p.h / b.h; g.style.cssText = `left:${(p.x - p.w / 2 - b.x * w) / LAY.w * 100}%;top:${(p.y - p.h / 2 - b.y * h) / LAY.h * 100}%;width:${w / LAY.w * 100}%;height:${h / LAY.h * 100}%;transform-origin:${(b.x + b.w / 2) * 100}% ${(b.y + b.h / 2) * 100}%;transform:rotate(${p.r}deg)`; };
@@ -137,7 +137,7 @@ export function createFlats({rt, about, bodied = () => null, plainPic = () => nu
     if (now.sig === sig || el.loHeld) return el; // 손으로 옮기는 중에는 다시 그리지 않는다(떼면 저장하며 다시 그림)
     now.sig = sig; now.list = list; now.lay = lay; now.fine = null; now.shirt = !!shirtOf(list); const mine = () => made.get(place) === now && now.sig === sig, laid = () => list.every(x => !keyOf(x.note) || ready.has(keyOf(x.note)));
     // 입은 그림과 옷 그림 가운데 실제로 그릴 것만 다 온 뒤 한 번에 그린다.
-    const put = () => { if (el.loHeld) { now.sig = null; return; } const got = verdict(list), {ok} = got; judge(now, got, on); if (on && ok) fillWorn(el, list, lay); else { fillFlat(el, list, lay); if (!laid() || (on && ok === null)) now.sig = null; else if (now.sharp) void sharpen(now); } };
+    const put = () => { if (el.loHeld) { now.sig = null; return; } const got = verdict(list), {ok} = got; judge(now, got, on); if (on && ok) fillWorn(el, list, lay); else { fillFlat(el, list, lay); if (!laid() || (on && ok === null)) now.sig = null; } if (now.sig && now.sharp) void sharpen(now); };
     const first = verdict(list).ok, drawn = on && first ? true : (!on || first === false) && laid();
     // 펼친 코디로 보는 중이면 [입은 모습]을 누를 수 있는지 뒤에서 재어 둔다(작은 그림 카드·달력 칸·입은 옷 창은 단추가 없어 받지 않음).
     const both = !on && first === null && !/^(card|day|shot):/.test(place);

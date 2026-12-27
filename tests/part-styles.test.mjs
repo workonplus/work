@@ -123,10 +123,11 @@ const KNOWN = {
     'life-plants-join.js': {routes: ['plants'], why: '식물 통째로 합치기 판 — life-plants.js가 식물 화면에서만 엶(요청 4892 뒤 사용자 요청)'},
     'life-plants-map.js': {routes: ['plants'], why: '식물 장소 그림 — life-plants.js가 식물 화면에서만 그림(요청 4187)'},
     'life-plants.js': {routes: ['plants']}, 'life-plant-asks.js': {routes: ['plants']}, 'life-plant-info.js': {routes: ['plants']}, 'life-wardrobe.js': {routes: ['wardrobe']}, 'life-wardrobe-flat.js': {routes: ['wardrobe']},
-    'life-wardrobe-shots.js': {routes: ['wardrobe']}, 'life-wardrobe-outfit.js': {routes: ['wardrobe']}, 'life-wardrobe-sheet.js': {routes: ['wardrobe']}, 'life-wardrobe-hand.js': {routes: ['wardrobe']}, 'life-wardrobe-tip.js': {routes: ['wardrobe']}, 'life-wardrobe-style-big.js': {routes: ['wardrobe']}, 'life-wardrobe-drag.js': {routes: ['wardrobe']}, 'life-wardrobe-zoom.js': {routes: ['wardrobe']}, 'wardrobe-colors.js': {routes: ['wardrobe']},
+    'life-wardrobe-shots.js': {routes: ['wardrobe']}, 'life-wardrobe-outfit.js': {routes: ['wardrobe']}, 'life-wardrobe-sheet.js': {routes: ['wardrobe']}, 'life-wardrobe-hand.js': {routes: ['wardrobe']}, 'life-wardrobe-tip.js': {routes: ['wardrobe']}, 'life-wardrobe-style-big.js': {routes: ['wardrobe']}, 'life-wardrobe-drag.js': {routes: ['wardrobe']}, 'life-wardrobe-zoom.js': {routes: ['wardrobe']}, 'life-wardrobe-full.js': {routes: ['wardrobe']}, 'wardrobe-colors.js': {routes: ['wardrobe']},
   },
   'diary.css': {
     'diary-context.js': {routes: ['diary']}, 'diary-list.js': {routes: ['diary']}, 'diary-tags.js': {routes: ['diary']}, 'diary-day-lines.js': {routes: ['diary']}, 'od-settings.js': {routes: ['diary', 'photos']},
+    'diary-day-preview.js': {why: '달력 그날 목록의 하루 기록 미리보기 — calendar-day-overflow.js가 diary 화면 모양을 함께 받은 뒤(prepare) 그린다'},
     'diary-data.js': {why: "'diary' 등은 자료 종류 이름(모양 이름표가 아님)"},
   },
 };

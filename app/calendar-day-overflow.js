@@ -82,7 +82,7 @@ import {planMarkOf,planMarkEl,planMarkSuffix} from './report-plan-mark.js';
     // JOURNAL-일기: that day's diary first photo, small, on top of the list (opens [일기] on that day).
     // SEC-기능PIN잠금 ②: 하루 기록을 잠갔고 아직 안 풀었으면(잠금 설정을 모르면 그것도) 그날 사진을 읽지도 그리지도 않는다.
     const diaryLock=window.KPTUFeatureLock;
-    if(!diaryLock||diaryLock.settings()&&!diaryLock.hides('diary'))Promise.all([import('./diary-data.js'),window.KPTUViewLoader?.prepare?.('diary')]).then(([diary])=>diary.diaryDayPreview(seoulDateKey(date))).then(preview=>{
+    if(!diaryLock||diaryLock.settings()&&!diaryLock.hides('diary'))Promise.all([import('./diary-day-preview.js'),window.KPTUViewLoader?.prepare?.('diary')]).then(([diary])=>diary.diaryDayPreview(seoulDateKey(date))).then(preview=>{
       if(!preview||seq!==openSeq||owner!==window.KPTURuntime?.session?.read?.()?.user?.id)return;
       const section=document.createElement('section');section.id='calendarDayDiary';section.append(preview);list.prepend(section);
     }).catch(()=>{});
@@ -145,9 +145,8 @@ import {planMarkOf,planMarkEl,planMarkSuffix} from './report-plan-mark.js';
     const preview=event.target.closest?.('#calendarDayList [data-diary-preview]');
     if(preview){
       const modal=document.querySelector('#calendarDayModal'),day=preview.dataset.diaryPreview;
-      import('./diary-data.js').then(diary=>{
-        diary.requestDiaryDay(day);
-        const show=()=>window.KPTURouter?.go?.('diary');
+      import('./source-open.js').then(source=>{
+        const show=()=>source.openDiaryDay(day);
         if(window.KPTUMobileModalHistory)window.KPTUMobileModalHistory.closeThen(modal,show);
         else{modal?.classList.add('hidden');modal?.setAttribute('aria-hidden','true');window.KPTUA11y?.dialog.deactivate?.(modal,{restoreFocus:false});show()}
       }).catch(()=>{});

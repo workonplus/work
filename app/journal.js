@@ -50,7 +50,7 @@ import {loadDocumentCategories} from './document-categories.js';
 import {formatSeoulTime, seoulParts, seoulDateKey, seoulClock} from './meeting-time.js';
 import {offerUndoNotice} from './basket-record-delete.js';
 import {requestTagsHtml, normalizeRequests, noteRequests} from './update-requests.js';
-import {requestBasketNoteFrom, requestNoteDocFrom, requestTaskOpen, takeBasketReturn} from './basket-note-tasks.js';
+import {requestBasketNoteFrom, requestLifeOpen, requestNoteDocFrom, requestTaskOpen, takeBasketReturn} from './basket-note-tasks.js';
 import {flashRecord, orgRecordSelector} from './record-flash.js';
 import {scopeKey, hasLines, keepLines} from './work-scope-model.mjs';
 import {readKinds, changeKind, changeRule} from './journal-meeting-kinds.js';
@@ -161,7 +161,7 @@ window.addEventListener(HOME_OFF_EVENT, () => resurfaceLine.render(selected, {hi
 const days = $('[data-journal-days]'), input = $('[data-journal-input]'), lineStatus = $('[data-journal-line-status]'), status = $('[data-journal-status]');
 // HOME-하루채우기: [하루] 오늘 한 일 아래 세 칸(home-day-fill.js가 유일한 renderer). 사진·일기 쓰기는 그날 일기 화면으로 간다(일기 저장은 일기 화면 몫).
 // HOME-오늘사진은사진으로(S73-07): '오늘 사진' 칸의 썸네일·+n·[사진 보기 ›]는 일기가 아니라 [사진] 화면의 그날로 간다(썸네일은 그 사진 크게 보기).
-const openPhotoDay = (day, key = '') => import('./photo-day-request.mjs').then(req => { req.requestPhotoDay(day, {key, scope:ownerScope(rt)}); window.KPTURouter?.go?.('photos', {source:'delegated'}); }).catch(() => {});
+const openPhotoDay = (day, key = '') => import('./photo-day-request.mjs').then(req => { req.requestPhotoDay(day, {key, scope:ownerScope(rt)}); goView('photos'); }).catch(() => {});
 // HOMEFOLD2 [오늘 하루 기록 ›]: 그날 하루 기록 화면. 다른 '원문 열기'와 같은 공용 이동(openFrom)이라 하루 기록이 연 그날 상세가 그 기록 칸을 이어받아 뒤로가기 한 번에 홈으로 돌아온다.
 const openDiaryDay = day => import('./diary-data.js').then(diary => { diary.requestDiaryDay(day); goView('diary'); }).catch(() => {});
 // ③ [일기 쓰기]: 그날 일기 쓰기 창을 제안 한 줄이 채워진 채로 연다. 저장하면 그 제안을 서버 표에서 '썼음'으로(다른 기기에서도 사라짐).
@@ -1604,6 +1604,8 @@ async function openOriginal(target, trigger) {
     // "← 업무일지로 돌아가기" line, and one back returns here.
     const from = mode === 'week' ? {view:'weekly', id:selected, name:word('주간 보고', 'tab')} : {view:'home', id:selected, name:'홈'};
     if (target.type === 'note') { rememberReturn(trigger); requestBasketNoteFrom(target.note, from, rt); goView('basket'); return; }
+    const life = target.type === 'notedoc' ? await (await import('./source-open.js')).lifeViewOfNote(target.note, rt) : null;
+    if (life) { rememberReturn(trigger); requestLifeOpen(target.note, rt); goView(life); return; }
     if (target.type === 'notedoc') { rememberReturn(trigger); requestNoteDocFrom(target.note, from, rt); goView('basket'); return; }
     if (target.type === 'task') { rememberReturn(trigger); requestTaskOpen(target.id, rt); goView('tasks'); return; }
     if (['calendar', 'library', 'pages'].includes(target.type)) { rememberReturn(trigger); goView(target.type); return; }

@@ -7,7 +7,6 @@ import {downItems, downChunks, downStrip, downDoneText, downReasonText} from './
 import {putMerge, putStrip} from './back-put-model.mjs';
 import {createUploads, canPickFolder, pickedTrees, PICK_EMPTY} from './files-upload.js'; // 올리기 덩어리(FOLDER147): 화면 안 올리기 줄·폰 앱에 맡기기·폴더째 고르기
 import {announceDock} from './upload-progress.js';
-import {requestLibraryDocument} from './basket-library-send.js';
 import {slotBox, slotImg, slotFailed} from './img-slot.js';
 import {nearOptions} from './photo-queue.mjs'; // 사진 미리 받기 여유 폭 규칙 한 곳
 import {lookLayout, lookOf, lookValue, stepLook, lookCols, thumbWanted, FILES_LOOK_KEY} from './files-look-model.mjs';
@@ -4288,7 +4287,7 @@ function paintJobs() {
 // 새 버튼은 공용 6가지 중 작은 버튼(secondary, UI-버튼6가지)만 쓴다.
 const TOLIB_BTN = sbActHtml({attrs: 'data-fx-tolib', icon: 'tolib', label: '업무 자료로', rank: 30});
 const LIBRARY_MAX_BYTES = 100 * 1024 * 1024;
-function openLibraryDoc(id) { if (!id) return; requestLibraryDocument(id); window.KPTURouter?.go?.('library', {source: 'delegated'}); }
+function openLibraryDoc(id) { if (id) void import('./source-open.js').then(m => m.openLibraryDocument(id)); }
 async function libraryReady() {
   const loader = window.KPTUViewLoader;
   if (loader?.load && !loader.isLoaded?.('library')) await loader.load('library');

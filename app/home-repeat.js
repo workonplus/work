@@ -597,10 +597,9 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
     } finally { noting = false; }
   }
   async function openNote(id) {
-    const {requestNoteDocOpen} = await import('./basket-note-tasks.js');
-    requestNoteDocOpen(id, rt);
+    const open = await import('./source-open.js');
     sheet?.close?.();
-    await window.KPTURouter?.openFrom?.('basket');
+    await open.openNote(id, {rt});
   }
   const CELL_SEL = '[data-repeat-track][data-repeat-day],[data-repeat-track][data-hv-paint],[data-repeat-track][data-hv-drink],[data-repeat-track][data-hv-note]';
   const cellDay = cell => cell.dataset.repeatDay || cell.dataset.hvPaint || cell.dataset.hvDrink || cell.dataset.hvNote || '';
