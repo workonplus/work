@@ -13,7 +13,7 @@ const ANDROID = 'Mozilla/5.0 (Linux; Android 14; wv) AppleWebKit/537.36 Chrome/1
 const TOKEN = 'fake_fcm_token-0123456789abcdefghij:XYZ';
 const FOLDER = 'https://drive.google.com/drive/folders/abcdefghij12';
 
-async function boot(page, {app = false, features = ['calls', 'telegram'], mcp = true, hold = null} = {}) {
+async function boot(page, {app = false, features = ['calls', 'telegram'], mcp = true, hold = null, drive = true} = {}) {
   const user = {id: 'ps-user', email: 'ps@example.org'}, workspace = {id: 'ps-workspace', name: 'QA', slug: 'qa'};
   const state = {name: '처음 이름', prefs: null, viewPrefs: {}, devices: [], mcp: mcp ? {workspace_id: workspace.id, enabled: false, revoked_before: null} : null,
     patches: [], push: [], backups: [], mcpPatches: [], errors: []};
@@ -72,6 +72,7 @@ async function boot(page, {app = false, features = ['calls', 'telegram'], mcp = 
       else data = {ok: true, connected: true, last_at: '2026-11-20T03:00:00Z', folder_url: FOLDER, folder_name: 'WORK ON+ 백업', keep_weeks: 4,
         kinds: [{key: 'notes', label: '노트', count: 240}, {key: 'reports', label: '조직 보고 · 사업 보고', count: 258}, {key: 'family', label: '가족 기록', count: 3, default: false}]};
     }
+    else if (path === '/functions/v1/workspace-drive' && url.searchParams.get('action') === 'gather-folders' && !drive) { status = 409; data = {ok: false, error: 'google_not_connected'}; }
     else if (path === '/functions/v1/workspace-drive' && url.searchParams.get('action') === 'gather-folders') data = {ok: true, root_name: 'WORK ON+', root_url: FOLDER};
     else if (path === '/rest/v1/app_mcp_settings' && method === 'PATCH') { const b = body(); state.mcpPatches.push(b); Object.assign(state.mcp, b); data = [state.mcp]; }
     else if (path === '/rest/v1/app_mcp_settings') data = state.mcp ? [state.mcp] : [];
@@ -173,9 +174,7 @@ for (const width of [412, 1280]) test(`내 프로필은 요약 답이 하나도 
 // 먼저 그려 둔 줄이 '없음'으로 밝혀지면 지우지 않고 누를 수 없는 줄로 둔다 — 아래 줄이 밀려 다른 줄이 눌리지 않게.
 test('드라이브가 연결 안 된 것으로 밝혀져도 줄 수·자리는 그대로, 그 줄만 못 누른다', async ({page}) => {
   let release; const gate = new Promise(r => { release = r; });
-  await boot(page, {hold: ({path}) => path === '/functions/v1/workspace-drive' ? gate : undefined});
-  await page.route('**/functions/v1/workspace-drive**', async route => { await gate; await route.fulfill({status: 409, json: {ok: false, error: 'google_not_connected'}}); });
-  await page.evaluate(() => { void window.KPTUProfileSettings.reload(); });
+  await boot(page, {drive: false, hold: ({path}) => path === '/functions/v1/workspace-drive' ? gate : undefined});
   const rows = root(page).locator('[data-ps-open]'), drive = root(page).locator('[data-ps-open="drive"]');
   await expect(rows.locator('.sl-label')).toHaveText(LABELS);
   await expect(drive).toBeEnabled();
