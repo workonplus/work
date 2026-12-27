@@ -810,6 +810,7 @@ const linkedTask=(id,el)=>{const box=linkedBoxOf(el)||[...linkedBoxes.keys()].fi
 const linkedLine=createTaskInline({menuId:'gtLinkedMenu',historyKey:'kptuLinkedTaskMenu',menuAttr:'gtLinkedMore',find:linkedTask,
   edit:(id,task)=>openEditor(task),
   extras:(task,el)=>{const box=linkedBoxOf(el);return box?[{key:'unlink',label:'연결 해제',danger:true,run:()=>{const t=linkedTask(task.id,el);if(t)void unlinkFrom(box,t)}}]:[]}});
+function linkedMessage(box,text){const el=box.querySelector('[data-gt-linked-msg]');if(el)el.innerHTML=`<span class="gt-error">${esc(text)}</span>`}
 // 요청 3885: 누르면 줄이 바로 빠지고 서버는 뒤에서. 거절되면 제자리로 돌아오고 까닭·[다시 시도]를 알린다.
 function unlinkFrom(box,t){const s=linkedBoxes.get(box);if(!s||!t)return;const key=linkKey(s.target),at=Math.max(0,(linkedCache.get(key)?.tasks||[]).findIndex(x=>x.id===t.id));
   const put=on=>{const hit=linkedCache.get(key);if(hit){hit.tasks=hit.tasks.filter(x=>x.id!==t.id);if(on)hit.tasks.splice(at,0,t)}for(const [b,x] of linkedBoxes)if(b.isConnected&&linkKey(x.target)===key)renderLinked(b)};
