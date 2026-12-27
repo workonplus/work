@@ -61,13 +61,22 @@ export function drawingOf(note) {
 export const drawingSrc = svg => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
 export const firstPhoto = note => (Array.isArray(note?.attachments) ? note.attachments : []).find(f => f && typeof f.mime_type === 'string' && /^image\//.test(f.mime_type) && f.drive_file_id) || null;
 
+// 모자·소품 낱말과 몸의 자리(머리·얼굴·목·허리, 모르면 몸 옆 'side') — 판별은 여기 한 곳. 종류 폴더와 옷 이름에 같이 쓰고, 서버 사본(ai-assist/wardrobe-style.ts)은 시험이 견준다.
+// 비슷하게 생긴 다른 말은 뺀다: 버킷백, 캡 슬리브, 반지퍼, 레그워머. 벨트 달린 코트처럼 옷 종류가 함께 있으면 옷이 먼저다(SHAPES 차례).
+const HEADWEAR = /모자|캡(?![가-힣]| ?슬리브)|스냅백|비니|햇(?![가-힣])|벙거지|베레|페도라|바라클라바|(?<![a-z])(?:cap|beanie|hat)(?![a-z]| ?sleeve)/i;
+const PROPS = /소품|가방|백팩|크로스백|토트백|에코백|버킷백|목도리|머플러|스카프|워머|넥타이|장갑|양말|벨트|허리띠|시계|워치|안경|선글라스|고글|목걸이|팔찌|반지(?!퍼)|귀걸이|악[세쎄][서사]리|액[세쎄][서사]리|scarf|muffler|glasses|\bbelt|\bwatch/i;
+const SPOTS = [['face', /안경|선글라스|고글|glasses/i], ['neck', /목도리|머플러|스카프|넥타이|(?<!레그 ?|암 ?|핸드 ?)워머|scarf|muffler/i], ['waist', /벨트|허리띠|\bbelt/i], ['head', HEADWEAR]];
+export const accSpot = name => (SPOTS.find(([, re]) => re.test(String(name || ''))) || ['side'])[0];
+// 모자·소품 폴더에 섞어 둔 것은 이름을 따른다: 소품 폴더의 볼캡은 모자, 모자 폴더의 안경·목도리는 소품.
+const smallRow = (shape, name) => { const spot = accSpot(name); return spot === 'head' ? 'hat' : shape === 'hat' && (spot !== 'side' || PROPS.test(name)) ? 'acc' : shape; };
+
 // 아이콘 모양: 종류 폴더 이름으로 고른다(사람이 고친 이름이어도 낱말이 들어 있으면 맞춤). 모르면 옷걸이.
 const SHAPES = [
   ['outer', /겉옷|아우터|코트|패딩|재킷|자켓/],
   ['bottom', /하의|바지|팬츠|치마|스커트/],
   ['shoes', /신발|구두|운동화|부츠|스니커즈|로퍼|샌들|슬리퍼/],
-  ['hat', /모자|볼캡|비니|버킷햇/],
-  ['acc', /소품|가방|목도리|장갑|양말|액세서리/],
+  ['hat', HEADWEAR],
+  ['acc', PROPS],
   ['top', /상의|셔츠|니트|티|블라우스|폴로|스웨터|맨투맨|후[드디]|[가카]디건|플리스|집업|유니폼|미드 ?레이어/], // 반팔·긴팔 티셔츠, 카라티도 상의
 ];
 export const shapeOf = kindName => (SHAPES.find(([, re]) => re.test(String(kindName || ''))) || ['hanger'])[0];
@@ -92,6 +101,8 @@ export const KIND_ICONS = Object.freeze({
   shoes:'M3 15c0-3 1-6 3-6l2 3c2 1 5 1 8 2 3 1 5 2 5 4v1H3v-4zM3 17h18',
   hat:'M4 15c0-6 3-9 7-9s7 3 7 8c2 .3 4 1.3 4 2.5-3 1.5-7 1-10 .2-3 .8-6 .3-8-1.7z',
   acc:'M7 8a5 5 0 0110 0h2l1 12H4L5 8h2zm2 0h6a3 3 0 00-6 0z',
+  glasses:'M10 13a4 4 0 11-8 0 4 4 0 018 0zM22 13a4 4 0 11-8 0 4 4 0 018 0zM10 12.5c1.2-1 2.8-1 4 0M2.4 11L4 7.5M21.6 11L20 7.5',
+  scarf:'M5 7c0-2 14-2 14 0v3c0 2.5-14 2.5-14 0V7zM5 7.5c2 2 12 2 14 0M13 11.8V21h5V11M13 18.5h5',
 });
 // 윗옷·겉옷의 줄과 겹 — 판별은 여기 한 곳(설계 docs/design/wardrobe-layers.md 1절). 코디의 줄, 종류 아이콘, 추천, 시트 코디 탭이 같이 쓰고, 서버 사본(ai-assist/wardrobe-style.ts)은 시험이 견준다.
 // 줄(row) = 입는 자리: outer 겉옷(마지막에 입는 옷) · knit 미드레이어 · shirt 셔츠 · tee 티셔츠·맨투맨. 열쇠 이름은 저장된 코디에 남은 옛것 그대로다.
@@ -112,7 +123,7 @@ export function topKindOf(kindName, name = '') {
   return folder === 'knit' && own === 'tee' && KNIT.test(kind) && !MID.test(kind) && (SWEAT.test(name) || UNIFORM.test(name)) ? 'tee' : folder;
 }
 function wornRow(kindName, name) {
-  const shape = shapeOf(kindName); if (shape === 'top') return topKindOf(kindName, name); if (shape !== 'outer') return shape;
+  const shape = shapeOf(kindName); if (shape === 'top') return topKindOf(kindName, name); if (shape === 'hat' || shape === 'acc') return smallRow(shape, name); if (shape !== 'outer') return shape;
   const says = t => CARDIGAN.test(t) || MID.test(t) && !(THICK_ZIP.test(t) && !MID.test(t.replace(/집업|zip/gi, ''))); // 패딩 집업은 겉옷
   return !LAST.test(name) && (says(String(name || '')) || says(String(kindName || ''))) ? 'knit' : 'outer';
 }
@@ -146,7 +157,7 @@ export function kindNameIn(folderId, rootId, folders = []) {
 // 아이콘: 종류 폴더로 모르면 옷 이름으로. 미드레이어 줄의 재킷·조끼는 겉옷 모양이다.
 export function kindIconOf(kindName, name = '', set = '') {
   const {row, part} = clothLayer(shapeOf(kindName) === 'hanger' ? name : kindName, name, set);
-  return part === 'mid' ? 'outer' : KIND_ICONS[row] ? row : 'tee';
+  return part === 'mid' ? 'outer' : row === 'acc' ? {face: 'glasses', neck: 'scarf'}[accSpot(name)] || 'acc' : KIND_ICONS[row] ? row : 'tee';
 }
 
 // '색' 칸 값 → 아이콘 색. 칸 이름이 '색'인 고르기 칸의 항목 이름을 보고 정한다(사람이 더한 색 이름은 기본 색).

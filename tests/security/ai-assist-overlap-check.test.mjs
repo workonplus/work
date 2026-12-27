@@ -215,8 +215,8 @@ test('a user verdict written while the AI was thinking is not overwritten',async
   assert.equal(db.app_record_overlaps.length,1);assert.equal(db.app_record_overlaps[0].decided_by,'user');assert.equal(db.app_record_overlaps[0].verdict,'different');
 });
 
-test('records the AI must not see: excluded notes, diary, archived, other workspace, phone numbers; no AI call when nothing is left',async()=>{
-  const cases=[`basket:${id(11)}`,`basket:${id(12)}`,`basket:${id(13)}`,`basket:${id(14)}`,`meeting:${id(3)}`,`project_update:${id(21)}`,`org_update:${id(31)}`,`meeting:${id(99)}`];
+test('records the AI must not see: diary, archived, other workspace, phone numbers; no AI call when nothing is left',async()=>{
+  const cases=[`basket:${id(12)}`,`basket:${id(13)}`,`basket:${id(14)}`,`meeting:${id(3)}`,`project_update:${id(21)}`,`org_update:${id(31)}`,`meeting:${id(99)}`];
   for(const bad of cases){
     const {handler,calls,db}=harness();
     const body=await (await post(handler,run([pair(M1,bad)]))).json();
@@ -228,11 +228,15 @@ test('records the AI must not see: excluded notes, diary, archived, other worksp
    assert.equal(body.results[0].state,'excluded');assert.equal(calls.openai.length,0);}
   // good pair next to a bad one: only the good one is sent, nothing of the bad ones leaks
   {const {handler,calls}=harness();
-   const body=await (await post(handler,run([pair(M1,P1),pair(M1,`meeting:${id(2)}`),pair(M1,`basket:${id(11)}`)]))).json();
+   const body=await (await post(handler,run([pair(M1,P1),pair(M1,`meeting:${id(2)}`),pair(M1,`basket:${id(12)}`)]))).json();
    assert.deepEqual(body.results.map(r=>r.state).sort(),['excluded','judged','unreadable']);
    const material=calls.openai[0].input[1].content;
-   for(const hidden of ['010-1234-5678','EXCLUDED_TEXT','ARCHIVED_TEXT','SECRET_DIARY','FOREIGN'])assert.ok(!material.includes(hidden),hidden);
+   for(const hidden of ['010-1234-5678','ARCHIVED_TEXT','SECRET_DIARY','FOREIGN'])assert.ok(!material.includes(hidden),hidden);
    assert.equal(sentOf(calls.openai[0]).pairs.length,1);}
+  // 2026-12-12 사용자 결정: ai_export_allowed=false인 내 기록도 AI 재료다(가르지 않음).
+  {const {handler,calls}=harness();
+   await post(handler,run([pair(M1,`basket:${id(11)}`)]));
+   assert.equal(calls.openai.length,1);assert.match(calls.openai[0].input[1].content,/EXCLUDED_TEXT/);}
   // a stranger (owner of another workspace) cannot reach the owner's records
   {const {handler,calls}=harness();
    const body=await (await post(handler,run([pair(M1,P1)]),'stranger-token')).json();

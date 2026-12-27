@@ -104,7 +104,7 @@ test('bad requests are refused before any read; secret-looking lines are sent wi
   }
   assert.equal(h.calls.openai.length,0);
   const {lines,skipped}=scope.workScopeLines([note('a',MON,'와이파이 비밀번호: 가상값'),note('b','2026-10-27','회의\n토큰: 가상'),note('c','2026-10-28','보관',{archived_at:'2026-10-28T00:00:00Z'}),note('d','2026-10-28','제외',{ai_export_allowed:false})],MON,WS);
-  assert.deepEqual(lines.map(l=>l.text),['와이파이 비밀번호: 가상값','회의','토큰: 가상'],'lines keep the original text (drop matching)');assert.equal(skipped,2,'archived and AI-export-off rows only');
+  assert.deepEqual(lines.map(l=>l.text),['와이파이 비밀번호: 가상값','회의','토큰: 가상','제외'],'lines keep the original text (drop matching)');assert.equal(skipped,1,'archived rows only — ai_export_allowed does not split');
   const material=scope.workScopeMaterial(lines,['개인 비번: 가상2']);
   assert.ok(!/가상값|가상2|토큰: 가상/.test(material),'secret parts never reach the AI material');assert.match(material,/회의/);assert.match(material,/\[가림\]/);
   // only-secret week: the line is sent masked, and the original text comes back in drop when not work

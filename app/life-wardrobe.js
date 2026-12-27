@@ -17,11 +17,11 @@ import {createPastMover, openPastSheet} from './life-past.js';
 import {PAST_DAY, PAST_MEMO, PAST_PRICE, REASON, reasonCounts, reasonNames, sentPatch} from './life-past-model.mjs';
 import {createWardrobeSheet} from './life-wardrobe-sheet.js';
 import {createOutfits} from './life-wardrobe-outfit.js';
-import {flatTee} from './wardrobe-plain-art.mjs';
+import {flatBasic} from './wardrobe-prop-art.mjs';
 import {createShots} from './life-wardrobe-shots.js';
 import {PICS, sheetFile} from './wardrobe-sheet-model.mjs';
 import {picMark, picTag} from './life-wardrobe-flat.js';
-import {isPlain} from './wardrobe-plain-model.mjs';
+import {isBasic} from './wardrobe-prop-model.mjs';
 import {SLOT_NAMES, outfitFolders, outfitOf, putWorn, restoreDay, wornBy} from './wardrobe-outfit-model.mjs';
 import {readNoteFolders} from './note-folders-data.js';
 import {effectiveProps, optionOf, setValue, PROP_TEMPLATES, TEXT_MAX} from './note-props-model.mjs';
@@ -159,7 +159,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
   // 자리에 적는 그림 이름표: 파일이나 내용이 바뀌면 글자가 달라져, 글자로 견주는 줄([바꿔 보기])도 새로 채운다.
   const markOf = note => { const mark = picMark(note, sheetFile(note, 'pic') ? 'pic' : firstPhoto(note) ? '' : 'photo'); return mark ? ` data-lw-mark="${esc(mark)}"` : ''; };
   function picHtml(note, spot = '') {
-    if (note.plain) return `<img class="lw-svg" alt="" src="${esc(drawingSrc(flatTee(note.plain.sleeve, note.plain.css)))}">`; // 기본 무지티([스타일]의 입을 옷 줄)
+    if (note.plain) return `<img class="lw-svg" alt="" src="${esc(drawingSrc(flatBasic(note.plain)))}">`; // 기본 무지티·소품([스타일]의 입을 옷 줄)
     const svg = drawingOf(note), photo = shownPhoto(note), at = (spot ? ` data-lw-spot="${spot}"` : '') + markOf(note);
     if (sheetFile(note, 'pic')) return `<span class="lw-photo is-art" data-lw-photo="${esc(note.id)}" data-lw-via="pic"${at}></span>`;
     if (previews.has(note.id)) return `<span class="lw-photo"><img alt="" src="${esc(previews.get(note.id))}"></span>`;
@@ -652,7 +652,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     const on = !wornDays(note).includes(day), label = day === todayKey() ? '오늘' : dateLabel(day, {today: todayKey()}), worn = isOutfit(note);
     const ids = worn ? setOutfitWorn(id, day, on) : (setWorn(id, day, on), []);
     if (quiet && quiet()) return;
-    const count = worn ? ids.filter(noteOf).length + outfitOf(note).filter(r => !r.hidden && isPlain(r.note_id)).length : 0; // 기본 무지티는 입은 날을 적을 노트가 없지만 입은 옷 한 벌이다
+    const count = worn ? ids.filter(noteOf).length + outfitOf(note).filter(r => !r.hidden && isBasic(r.note_id)).length : 0; // 기본 무지티·소품은 입은 날을 적을 노트가 없지만 입은 옷 한 벌이다
     notify(`${label} 입음${on ? '' : ' 뺌'} · ${noteLineTitle(note)}${count ? ` · 옷 ${count}벌` : ''}`, {undo: async () => { if (worn) setOutfitWorn(id, day, !on, ids); else setWorn(id, day, !on); undone?.(); return true; }});
   }
   // 입은 날: 달력(날짜를 누르면 넣고 뺌, 앞날은 못 누름)과 목록(새 날 먼저)을 함께. 달력은 늘 여섯 줄(monthCells)이라 달을 넘겨도 ‹ › 가 제자리(요청 5186번).
