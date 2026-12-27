@@ -164,8 +164,8 @@ for (const width of [412, 884, 1440]) {
     await sheetGo(page).click();
     await expect(sheet).toHaveCount(0);
     await expect.poll(() => ids(page)).toEqual(['B3']);
+    await expect.poll(() => f.edge.filter(b => b.action === 'photos-move').length).toBe(1); // 화면이 먼저 바뀌고 요청이 간다
     const move = f.edge.filter(b => b.action === 'photos-move');
-    expect(move).toHaveLength(1);
     expect(move[0]).toMatchObject({ parent_id: 'S2' });
     expect(move[0].ids.slice().sort()).toEqual(['B1', 'B2']);
     await expect(page.locator('.kptu-notice-undo')).toBeVisible();
