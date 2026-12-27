@@ -30,7 +30,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * - 얼굴 계산은 폰 안에서만 한다. 사진은 작은 그림(loadThumbnail)만 읽고, 원본·작은 그림은 폰 밖으로 나가지 않는다.
  * - 켜고 끄는 스위치는 없다(2026-12-11 사용자 결정). 서버 허용(photo_people)이 켜진 계정에서만 돈다:
  *   실행마다 먼저 서버 기능 목록을 한 번 묻고, 꺼져 있으면 사진을 훑지도 올리지도 않고 한 시간 쉰다. 서버가 쓰기를 거절(403)하면 7일 쉰다. 앱 판이 바뀌면 쉼을 푼다.
- * - 배터리 부족 아님·인터넷 연결일 때만. 한 번에 사진 150장 또는 6분, 하루 8번·20MB까지. 잠깐 실패는 3번까지만 다시 한다.
+ * - 인터넷 연결일 때만. 배터리·데이터는 아끼지 않는다(2026-12-27 사용자 결정): 한 번에 8분씩, 남은 사진이 있으면 바로 이어 한다. 하루 200번·200MB는 고장 때의 안전선. 잠깐 실패는 3번까지만 다시 한다.
  * - 진행 위치·오늘 쓴 양·쉬는 때는 앱 전용 설정 파일에(이 폰의 작업 상태 — 사용자 데이터가 아님). 얼굴 숫자값·상자는 폰에 저장하지 않는다.
  * - 실행마다 사진 훑기 앞에 묶기 뒷정리를 한다(PhotoPeopleRules.tidy): 숨긴 지 10분 지난 묶음 비우기, 자리 없는 얼굴 다시 묶기. 사진은 읽지 않는다.
  * - 로그에는 오류 종류 이름과 끝 모양 이름만 남긴다(사진 번호·상자·숫자값·사람 번호 없음).
@@ -69,7 +69,6 @@ object PhotoPeople {
     }
 
     private fun constraints(): Constraints = Constraints.Builder()
-        .setRequiresBatteryNotLow(true)
         .setRequiredNetworkType(NetworkType.CONNECTED)
         .build()
 
@@ -80,7 +79,8 @@ object PhotoPeople {
             .setConstraints(constraints())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, PhotoPeopleRules.BACKOFF_MIN, TimeUnit.MINUTES)
             .build()
-        wm.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.KEEP, req)
+        // UPDATE: 옛 판이 걸어 둔 조건(배터리 부족 아님)이 남지 않게 새 조건으로 바꾼다. 주기는 처음부터 다시 세지 않는다.
+        wm.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.UPDATE, req)
         // 쉬는 중이면 바로 시작하는 작업은 걸지 않는다(앱을 열 때마다 헛돌지 않게).
         if (!resting(context)) enqueueMore(context, 0L, ExistingWorkPolicy.KEEP)
     }

@@ -28,24 +28,24 @@ object PhotoPeopleRules {
     /** 진행 위치의 훑기 판(PhotoWordsRules.Progress.table). MODEL_VER를 올릴 때 같이 올리면 처음부터 다시 훑는다. */
     const val SCAN = 1
 
-    // ── 배터리·데이터·되풀이 상한(설계 3-3절: 찾는 말보다 무거워 한 번 몫을 낮춘다) ──
+    // ── 한 번 몫·되풀이 상한(설계 3-3절). 2026-12-27 사용자 결정 "배터리, 데이터 아낄 필요 없어": 남은 사진이 있으면 쉬지 않고 이어 한다 ──
 
-    /** 한 번 돌 때 볼 사진 수·시간, 서버에 한 번 올리기 전에 볼 사진 수. */
-    const val PER_RUN = 150
-    const val RUN_MS = 6L * 60 * 1000
+    /** 한 번 돌 때 볼 사진 수·시간, 서버에 한 번 올리기 전에 볼 사진 수. 안드로이드가 뒤 작업 하나를 10분에 끊으므로 시간은 그 안쪽으로 두고, 사진 수는 시간이 먼저 닿게 넉넉히. */
+    const val PER_RUN = 3000
+    const val RUN_MS = 8L * 60 * 1000
     const val CHUNK = 25
 
     /** 주기(안전망)·이어 하기 간격·다시 시도 첫 간격(분). */
     const val PERIOD_HOURS = 12L
-    const val MORE_DELAY_MIN = 5L
+    const val MORE_DELAY_MIN = 0L
     const val BACKOFF_MIN = 10L
 
     /** 잠깐 실패(서버·인터넷·모델)를 저절로 다시 해 보는 횟수. 넘으면 다음 주기를 기다린다. */
     const val AUTO_RETRIES = 3
 
-    /** 하루(폰 날짜)에 도는 횟수와 오가는 데이터 상한. 넘으면 그날은 더 하지 않는다. */
-    const val RUNS_PER_DAY = 8
-    const val DAY_BYTES = 20L * 1024 * 1024
+    /** 하루(폰 날짜)에 도는 횟수와 오가는 데이터 상한. 아끼려는 것이 아니라 고장으로 끝없이 되풀이할 때 서버 사용량을 지키는 안전선이다(종일 이어 돌아도 닿지 않는 횟수). */
+    const val RUNS_PER_DAY = 200
+    const val DAY_BYTES = 200L * 1024 * 1024
 
     /** 서버 허용이 없을 때·서버가 거절했을 때 쉬는 시간. 쉬는 동안은 서버에 묻지도 않는다. 꺼짐은 짧게 — 서버에서 켠 뒤 앱을 열면 곧 시작하게(하루였을 때는 켜고도 하루를 기다렸다). */
     const val OFF_REST_MS = 60L * 60 * 1000
