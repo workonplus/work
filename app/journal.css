@@ -1351,6 +1351,8 @@
    줄마다 가는 위 선 하나(카드 겹침 없음), 흐린 작은 글자(--ds-text-meta), 누르는 높이 --kptu-touch-target. 접힌 줄은 한 줄 말줄임, 펼치면 그 자리 아래에 내용(한 번에 하나).
    */
 #appView #homeView .journal-sheet{ display:flex; flex-direction:column; min-width:0; margin-top:var(--ds-gap-bar); }
+/* CC149-K 불러오는 중 뼈대: 자리는 실제 줄 높이(--wait-h), 보이는 회색 막대는 그 안 가운데 글줄 굵기만. */
+#appView #homeView .journal-day .wait[style] > .wait-row{ box-sizing:border-box; padding-block:calc((var(--wait-h) - var(--ds-text-title)) / 2); background-clip:content-box; }
 #appView #homeView .journal-sheet > *{ min-width:0; border-top:var(--ds-line-width) solid var(--ds-line); }
 #appView #homeView .journal-sheet > .journal-review-slot[hidden]{ display:none; }
 #appView #homeView .journal-sheet > .journal-review-slot > .journal-review-line{ border-top:0; }

@@ -58,7 +58,7 @@ import {homeAsks, homeAsksKnown, HOME_ASKS_EVENT} from './home-asks.js'; // HOME
 import {forgetLine} from './home-forget-line.js';
 import {mountHomeRepeat} from './home-repeat.js'; // HAB-홈(요청 4184): [하루] 맨 위 '습관' 한 줄 + 시트(home-repeat.js가 유일한 renderer)
 import {mountHomeResurface} from './home-resurface.js'; // READ-밑줄다시보기(요청 4214): [하루] 맨 아래 '다시 볼 밑줄' 한 줄(home-resurface.js가 유일한 renderer)
-import {applyHomeCells} from './home-cells.mjs'; // HOME-줄마다두칸(요청 3949): 폴드 펼침 [하루] 칸을 줄마다 두 칸씩 짝짓는 자리 계산 한 곳
+import {applyHomeCells, parseHomeRows, homeRowsText} from './home-cells.mjs'; // HOME-줄마다두칸(요청 3949): 폴드 펼침 [하루] 칸을 줄마다 두 칸씩 짝짓는 자리 계산 한 곳
 import {createTodaySheet} from './home-today-sheet.js'; // HOME-오늘한장 TODAY-1: 일정 칸 아래 습관·기억할 것·못 한 것·요일 줄·잊지 말기 입구(줄 틀만, 그리는 때는 renderSchedule)
 import {mountDayFill} from './home-day-fill.js'; // HOME-하루채우기: 오늘 사진·읽을 만한 글·이런 기록은 어때요?(세 칸의 renderer)
 import {readDayPicks, askDayPicks, markSuggestDone, setSuggestDone} from './home-day-picks-data.js'; // HOME-하루채우기 ②·③ 서버 결과(ai-assist·owner 표)
@@ -494,8 +494,9 @@ function renderTasksNow(card) {
   const count = waiting || (part.failed && !part.todo?.length) ? '' : String((part.todo || []).length); // 못 읽었으면 '0'이라고 하지 않는다(요청 4823)
   head.innerHTML = `<span class="journal-head-name"><h4 class="journal-heading">${selected === todayKey() ? '오늘 할 일' : '할 일'}</h4><small class="journal-head-count" data-journal-todo-count>${count}</small></span><button type="button" class="journal-schedule-cal" data-journal-tasks-open aria-label="할 일 화면 열기">할 일 ›</button>`;
   box.append(head);
-  if (waiting) box.insertAdjacentHTML('beforeend', waitHtml({rows:2}));
+  if (waiting) box.insertAdjacentHTML('beforeend', waitHtml({rows:selected === todayKey() ? Math.max(1, homeRows().t) : 2, h:43}));
   else {
+    if (selected === todayKey() && !part.failed) keepHomeRows({t:(part.todo || []).length});
     // DAY-열고닫기: 오늘 [시작]에서 고른 꼭 할 것이 맨 위(고른 차례). 고른 것이 없거나 허용이 아니면 원래 차례 그대로.
     const items = selected === todayKey() ? dayPlan.pickedFirst(part.todo || []) : part.todo || [];
     if (items.length) { const ul = document.createElement('ul'); ul.className = 'journal-items'; ul.append(...items.map(item => { const li = taskRow(item, {pending:true}); if (selected === todayKey() && dayPlan.isPicked(item.id)) li.dataset.dayPlanPicked = ''; return li; })); box.append(ul); }
@@ -544,6 +545,23 @@ function bindScheduleMenu(host) {
   host.dataset.journalEventMenu = '';
   bindLineHold(host, {selector:'[data-google-event]', onHold:(line, x, y) => { void openGoogleEventMenu(line, x, y).catch(() => { status.textContent = '메뉴를 열지 못했어요. 다시 시도해 주세요.'; }); }});
 }
+// CC149-K 홈 열 때 안 밀림: 불러오는 중 뼈대는 다 열린 뒤와 같은 줄 자리를 잡는다. 줄 수는 지난번 값(home-cells.mjs — 개수만). 없던 줄이 생기거나 없어진 만큼만 다르다.
+const homeRowsKey = () => { const id = rt?.context?.read?.()?.user?.id, prefix = rt?.ownerCache?.prefix; return id && prefix ? `${prefix}home-rows-v1:${id}` : ''; };
+let homeRowsNow = {key:null, text:'', rows:parseHomeRows('')};
+function homeRows() {
+  const key = homeRowsKey();
+  if (homeRowsNow.key !== key) { let text = ''; try { text = key && localStorage.getItem(key) || ''; } catch { /* 저장소가 막히면 기본값 */ } homeRowsNow = {key, text, rows:parseHomeRows(text)}; }
+  return homeRowsNow.rows;
+}
+function keepHomeRows(part) {
+  const text = homeRowsText({...homeRows(), ...part});
+  if (text === homeRowsNow.text) return;
+  Object.assign(homeRowsNow, {text, rows:parseHomeRows(text)});
+  try { if (homeRowsNow.key) localStorage.setItem(homeRowsNow.key, text); } catch { /* 다음에 기본값 */ }
+}
+// 뼈대 줄 높이(막대 h + 사이 6 = 실제 줄): 일정 32 · 할 일 49 · 다가오는 일 51 · '오늘 한 장' 45.
+const ddayWait = () => { const line = document.createElement('div'); line.className = 'journal-dday'; line.dataset.journalDdayWait = ''; line.innerHTML = waitHtml({rows:1, h:42}); return line; };
+const sheetSkeleton = () => { const el = document.createElement('div'); el.className = 'journal-sheet'; el.dataset.journalSheetWait = ''; el.innerHTML = waitHtml({rows:homeRows().s + 1, h:39}); return el; };
 function renderSchedule(card) { renderScheduleBody(card); layoutCells(); }
 function renderScheduleBody(card) {
   const host = $('[data-journal-schedule]'), part = card.events;
@@ -565,21 +583,28 @@ function renderScheduleBody(card) {
   const today = selected === todayKey();
   const sheetWait = today && !remindLate && (card.tasks.loading || dayPlan.pending() || !sheet.remindReady() || unwritten?.status === 'loading');
   if (!part.loading && sheetWait && !remindTimer) remindTimer = setTimeout(() => { remindTimer = 0; remindLate = true; if ($('[data-journal-schedule] [data-journal-sheet-wait]')) renderSchedule(currentCard()); }, 1500);
-  const waitSheet = () => { sheet.el.remove(); body.insertAdjacentHTML('beforeend', waitHtml({rows:2})); body.lastElementChild?.setAttribute('data-journal-sheet-wait', ''); };
-  if (part.loading || (sheetWait && part.savedAt === undefined)) { waitSheet(); return; }
+  const waitSheet = () => { sheet.el.remove(); if (today) host.append(sheetSkeleton()); };
+  if (part.loading || (sheetWait && part.savedAt === undefined)) {
+    body.insertAdjacentHTML('beforeend', waitHtml({rows:today ? Math.max(1, homeRows().e) : 2, h:26}));
+    if (today && homeRows().d) host.append(ddayWait());
+    waitSheet(); return;
+  }
   // 저장본을 보이며 새로 읽는 동안은 글자 없이 맨 위 가는 줄만.
   if (part.refreshing) body.insertAdjacentHTML('beforeend', barHtml());
   if (part.items.length) { const ul = document.createElement('ul'); ul.className = 'journal-events'; ul.append(...part.items.map(eventRow)); body.append(ul); }
   else if (!part.failed) body.insertAdjacentHTML('beforeend', emptyHtml('없음', {attrs: 'data-journal-events-empty'}));
   partNotes(body, part);
   // S49-12: 앞으로 다가오는 큰 일(D-n)은 그날 일정이 아니므로 일정 목록·'없음' 아래에 '다가오는 일' 작은 이름표와 따로 둔다.
-  const dday = ddayLine();
+  // 아직 읽는 중이고 지난번에 있었으면 그 자리만 먼저 잡는다(나중에 끼어들며 아래를 밀지 않게).
+  const ddayLoading = today && !['ok', 'failed'].includes(materials.milestones?.status);
+  const dday = ddayLine() || (ddayLoading && homeRows().d ? ddayWait() : null);
   if (dday) host.insertBefore(dday, sheet.el.parentNode === host ? sheet.el : null);
   if (sheetWait) { waitSheet(); return; }
   // 못 한 것: 읽는 중이면 모름(null → '…'), 못 읽었고 앞서 본 값도 없으면 'failed'(없음이라고 쓰지 않는다), 구글 연결 전이면 false(줄 없음).
   const missed = !today || card.tasks.loading ? null : card.tasks.link ? false : card.tasks.failed && card.tasks.savedAt === undefined ? 'failed' : card.tasks.overdue || [];
   const sheetEl = sheet.paint({today, missed:today && dayPlan.pending() ? null : today && dayPlan.quiet() ? false : missed, taskRow, unwritten: unwritten?.status === 'ok' && unwritten.scope === ownerScope(rt) ? unwritten.items : [], reportRow: itemRow}); // 닫은 동안에는 '못 한 것' 줄도 없다(업무 숫자 조용히). 허용 답 전에는 값 자리만('…')
   if (host.lastElementChild !== sheetEl) host.append(sheetEl);
+  if (today && !ddayLoading && missed !== null) keepHomeRows({e:part.items.length, d:dday ? 1 : 0, s:sheetEl.querySelectorAll('[data-sheet-row]').length});
 }
 // HOME-업무일지홈: 옛 홈 '주요 일정' D-day 칩(사업영역 주요 일정, 오늘부터 3개)은 오늘을 볼 때 그날 일정 칸 맨 위 한 줄. 3일 안은 진한 테두리.
 // 달력에 이어진 것은 그 일정 수정 창(event-open.js), 아니면 그 사업영역 창. 못 읽거나 없으면 줄 없음.
