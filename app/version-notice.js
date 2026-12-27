@@ -1,6 +1,6 @@
 import {newSince,noticeText} from './release-notes-model.mjs';
 import {readReleaseNotes,RELEASE_NOTES_FEATURE} from './release-notes-read.js';
-import {myFeaturesOrNull} from './my-features.js';
+import {myFeaturesOrNull,featuresAsking} from './my-features.js';
 import {putNotice,removeNotice} from './notice-bar.js';
 import {askConfirm} from './small-notice.js';
 // S69-34: 계정 메뉴 '앱 정보'(app-info.js)가 같은 판 정보·같은 확인·같은 다시 읽기를 쓴다(따로 만들지 않음). 확인은 누를 때만(60초 간격 없음).
@@ -35,8 +35,10 @@ export function startVersionNotice(scriptUrl){
     // 전에는 이 부름을 버려서, 느린 실패 하나가 안내를 다음 확인(10분 뒤)까지 막았다. 새 판 확인은 60초에 한 번이라 되풀이해 묻지 않는다.
     if(asking){again=true;return}
     again=false;
+    // 다른 부품이 먼저 보낸 물음에 얹혔으면, 그 실패는 새 판을 보기 전 서버 사정일 수 있다 — 새 판을 알고 있으면 스스로 한 번 더 묻는다.
+    const joined=featuresAsking();
     asking=myFeaturesOrNull().catch(()=>null).then(list=>{
-      asking=null;if(stopped)return;if(!list){if(again)askOperator();return}
+      asking=null;if(stopped)return;if(!list){if(again||(joined&&waiting))askOperator();return}
       if(!list.includes(RELEASE_NOTES_FEATURE)){notOperator=true;waiting=null;return}
       operator=true;
       if(waiting)show(waiting);else if(started)readKnown();

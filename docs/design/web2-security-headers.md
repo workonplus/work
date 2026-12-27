@@ -15,7 +15,7 @@
 | `X-Frame-Options` | `SAMEORIGIN` | 같음 | `frame-ancestors`를 모르는 옛 브라우저용 |
 | `X-Content-Type-Options` | `nosniff` | 같음 | 파일 형식과 다르게 해석해 스크립트·스타일로 실행하는 것 방지 |
 
-- 막는 CSP는 `frame-ancestors` 한 줄뿐이다. 1단계 정책 전체(`WEB2_CSP`)는 계속 `Content-Security-Policy-Report-Only`(첫 화면·로그인 화면)다. 두 헤더는 따로 평가된다.
+- (처음 상태 기록 — 지금 막는 것은 4-2절) 막는 CSP는 `frame-ancestors` 한 줄뿐이다. 1단계 정책 전체(`WEB2_CSP`)는 계속 `Content-Security-Policy-Report-Only`(첫 화면·로그인 화면)다. 두 헤더는 따로 평가된다.
 - **OPS1(요청 3646) 2단계 첫 판**: 첫 화면·로그인 화면의 막는 CSP는 `WEB2_ENFORCE_CSP`(`script-src`·`script-src-attr`·`worker-src`·`object-src`·`base-uri`·`frame-ancestors`, 값은 1단계와 같음)로 바뀐다. 다른 `/work/app/**` 응답은 그대로 `frame-ancestors 'self'`. 아래 4절 4번.
 - 같은 주소 안 칸막이는 그대로 된다: 내 업무 현황(`app/my-work.html`의 `src="../"`), HWP 편집기(`app/hwp-frame.js`, Web2 화면이 같은 주소의 studio를 연다. studio 안에는 다시 iframe이 없다). srcdoc 칸막이는 주소를 불러오지 않으므로 헤더와 무관하다.
 - 폰 앱(`android-app`)은 WebView에서 `bokdoong.com/work/app/`을 최상위로 연다(iframe 아님). SAMEORIGIN의 영향이 없다. 바구니 PC·윈도 앱도 Web2를 iframe으로 띄우지 않는다.
@@ -51,6 +51,8 @@
 
 ### 4-1. 5번(나머지 지시어 막기) 준비 — 2026-12-24, 요청 #3646
 
+> 이 절은 그때의 준비 기록이다. 실제로 켠 것과 `connect-src`·`media-src`·`frame-src` 판단은 4-2절이 대신한다.
+
 지금 상태: 4번까지 켜져 있다(스크립트 쪽 6개 지시어는 실제로 막고, 나머지는 보고만). 5번을 켜기 전에 보고만 하는 지금 정책과 어긋나는 것을 저장소에서 찾았다(운영의 위반 개수 표는 보지 않았다 — 그것은 CC가 숫자만 본다).
 
 **찾은 방법**: 화면 코드에서 밖의 주소로 가는 그림·영상·소리·칸막이·연결·글꼴·form을 전수로 찾아 정책 값과 견줌(외부 라이브러리 폴더 제외) + 화면 시험이 도는 메뉴를 13개 → 20개로 늘림(파일·습관·식물·옷장·돌아보기·저장한 글·읽을 거리 더함).
@@ -78,3 +80,24 @@
 
 **이번에 보지 못한 것**: 운영 위반 개수 표(작업 세션은 운영에 접근하지 않음), 실기기(삼성 인터넷·폰 앱)에서만 나는 위반.
 
+### 4-2. 둘째 판 켬 — 2026-12-27, 요청 #3646
+
+첫 화면·로그인 화면(기능 갈래 미리보기의 같은 두 화면 포함)의 막는 정책 `WEB2_ENFORCE_CSP`에 4개를 더했다. 값은 1단계 그대로다.
+
+| 지시어 | 이제 | 막히는 것 | 코드에서 본 쓰는 곳 |
+| --- | --- | --- | --- |
+| `style-src` | **막음** | 바깥 주소의 스타일 파일 | 스타일 파일은 모두 저장소 안 파일. 화면 코드·수식·도표의 인라인 스타일은 그대로 허용 |
+| `font-src` | **막음** | 바깥 글꼴 | 저장소 안 글꼴(수식). PDF 글꼴은 파일 바이트로 만들어 주소를 부르지 않음 |
+| `manifest-src` | **막음** | 바깥 설치 정보 | 같은 주소 파일 하나 |
+| `form-action` | **막음** | 바깥으로 form 보내기 | 보낼 곳을 적은 form 없음(모두 스크립트가 처리). 로그인은 주소 이동이라 무관 |
+| `connect-src` | 보고만 | — | **확실하지 않음**: [파일] 원드라이브 올리기 자리는 서버(`cloud-files` `safeUploadUrl`)가 `graph.microsoft.com`·`*.onedrive.com`도 내줄 수 있는데 정책에 없다. [사진] 원본 받기 주소(`diary-onedrive.js` `safeThumbUrl`)는 호스트 묶음으로 거르지 않는다 |
+| `frame-src` | 보고만 | — | **걸림 찾음**: 켜고 돌린 시험에서 HTML 보기 칸막이 속 메일·전화 링크를 누르면 브라우저가 그 주소도 칸막이 이동으로 보고 막아, 보던 HTML이 '이동하려 해서 닫았어요'로 닫혔다(`html-frame-reload.spec.mjs`). 한글 편집기·유튜브 재생 칸은 어긋남 없음. 지도 끼워 넣기는 없음 |
+| `media-src` | 보고만 | — | **확실하지 않음**: [사진] 원드라이브 동영상 재생 주소도 같은 까닭([파일]은 받아서 `blob:`으로 틀어 어긋남 없음) |
+| `img-src` | 보고만 | — | 기사 사진(읽을 거리 원문)이 기사 사이트 주소에서 온다 |
+| `default-src` | 보고만 | — | 넣으면 위 지시어들이 `'self'`로 떨어져 막힌다. 마지막에 |
+
+- 폰 앱 WebView의 `__phone/…`·`__share/…`는 같은 주소 안 경로라 `'self'`이고, 쓰는 지시어(그림·연결·영상)도 이번에 막지 않는다. 작업자·wasm(`worker-src`·`script-src`)은 첫 판부터 막는 값 그대로다.
+- **배포**: `cloudflare/**`가 바뀐 PR이 main에 들어가면 `cloudflare-worker-deploy.yml`이 저절로 배포한다(merge = 배포). DB·Edge·앱 파일 변경 없음.
+- **되돌리기**: 이 PR을 되돌리는 PR 하나를 merge하면 같은 workflow가 이전 정책으로 다시 배포한다. 더 급하면 Cloudflare에서 `bokdoong-router`의 바로 앞 판으로 되돌린다(Rollback). 첫 화면은 매번 다시 확인하고 304에도 이 머리를 새로 붙이므로 새로고침이면 풀린다.
+- **배포 뒤 확인**: `curl -sI https://workonplus.com/work/app/`의 `content-security-policy`에 `form-action 'self'`가 있고 `connect-src`가 없는지. PC·폰 앱에서 PDF 열기·한글 파일 열기·수식이나 도표가 든 노트 보기 한 번씩.
+- **다음 판**(`WEB2_ENFORCE_CSP_NEXT` = 지금 + `connect-src`·`media-src`·`frame-src`): 운영 위반 개수(`docs/ops/ops1-csp-reports.check.sql` 2번)에서 앞 두 지시어의 줄이 0이거나 바깥 것뿐이고, 그 14일 안에 원드라이브 올리기·원본 받기·동영상 재생이 실제로 있었을 때 두 이름을 `WEB2_ENFORCE_DIRECTIVES`로 옮긴다. 0이 아니면 막힌 주소가 Microsoft 것인지 보고 정책·서버 묶음을 먼저 맞춘다. `frame-src`는 HTML 보기 속 메일·전화 누름을 먼저 풀고 켠다.
