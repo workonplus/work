@@ -1,5 +1,5 @@
 -- S67-24 DB-보관기간정리 ② 매일 정리 예약·한 번 정리·디스크 되돌려받기 — ★ SQL Editor(폰 경로 C) 전용 ★
--- 명진 결정 11/20 10:51·10:52: 언론 기사 3일, 사회운동 매체 2개월, 나머지 지워도 되는 것은 다 지움. 설계·근거: docs/design/db-retention.md.
+-- 사용자 결정 11/20 10:51·10:52: 언론 기사 3일, 사회운동 매체 2개월, 나머지 지워도 되는 것은 다 지움. 설계·근거: docs/design/db-retention.md.
 --
 -- 왜 승인형 DB workflow가 아닌가(docs/ops-db-workflow.md 차단 목록·확장 규칙):
 --   · cron.schedule/cron.unschedule(cron 스키마 쓰기)과 cron.job_run_details 지우기 — workflow는 public·private 밖 스키마 쓰기를 받지 않는다.
@@ -39,7 +39,7 @@ end
 $$;
 
 -- 백업 사본을 처음 본 날. workflow가 만드는 백업 표 이름(<version>_<표>_<실행 번호>)에는 만든 시각이 없어서, 매일 정리가 처음 본 날을 적어 '14일'을 센다.
--- 지금 있는 백업은 오늘을 처음 본 날로 적는다(그래서 14일 뒤에 지워짐) — 11/15·16·19 뉴스 백업만 조각 ②에서 바로 지운다(명진 결정).
+-- 지금 있는 백업은 오늘을 처음 본 날로 적는다(그래서 14일 뒤에 지워짐) — 11/15·16·19 뉴스 백업만 조각 ②에서 바로 지운다(사용자 결정).
 create table private.app_ops_backup_seen (
   name text primary key,
   first_seen_at timestamptz not null default now(),

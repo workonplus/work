@@ -6,9 +6,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {openItems, summary, parseOpenPrs, ledgerRows, isOpenRow, hasOpenLedgerRow, hasOpenPr} from '../scripts/ops/inbox-open.mjs';
 
-const INBOX = `■ RECORD-한줄 (조직 기록 한 줄 — 명진 A안)
+const INBOX = `■ RECORD-한줄 (조직 기록 한 줄 — 사용자 A안)
 할 일: ① 임시 한 줄 ② one_line 칸 ③ AI 한 줄
-접수 11/09 10:00 요청함 V22 — 명진 A안 → 대조: 완료 #10
+접수 11/09 10:00 요청함 V22 — 사용자 A안 → 대조: 완료 #10
 
 
 ---- CC 작업 상황 ----

@@ -28,7 +28,7 @@ test('글 한 편: 요청 1번으로 화면 전체, DB 라운드 6 이하', asyn
  const m=await measure({blog:'post',post:KEYS.postA});
  assert.equal(m.status,200);
  assert.ok(m.rounds<=6,`rounds ${m.rounds}`);
- assert.equal(m.json.blog.title,'명진 블로그');assert.equal(m.json.blog.intro,'한 줄 소개');
+ assert.equal(m.json.blog.title,'가상 블로그');assert.equal(m.json.blog.intro,'한 줄 소개');
  assert.deepEqual(m.json.boards.map(b=>[b.key,b.count]),[[KEYS.boardA,2],[KEYS.boardB,0]]);
  assert.deepEqual(m.json.list.posts.map(p=>p.key),[KEYS.postB,KEYS.postA]);assert.equal(m.json.list.more,false);
  assert.deepEqual(Object.keys(m.json.media),[IDS.mediaA]);

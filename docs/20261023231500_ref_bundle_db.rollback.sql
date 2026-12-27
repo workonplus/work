@@ -2,7 +2,7 @@ begin;
 -- 20261023231500_ref_bundle_db의 짝 되돌리기(SQL Editor 경로 전용: drop policy·표 삭제·함수 본문 복원은 workflow rollback 허용 목록 밖).
 -- 참고 연결 줄(bundle_id가 있는 줄)이 하나라도 있으면 멈춘다. 그때는 아래 순서로 한다:
 --   1) docs/20261023231500_ref_bundle_db.preserve.sql을 SQL Editor에서 실행해 결과(묶음 이름·순서 + 참고 연결 줄)를 보관한다.
---   2) 명진 확인 뒤, 참고 연결 줄 삭제(delete from public.app_record_links where bundle_id is not null)를 따로 승인받아 실행한다.
+--   2) 사용자 확인 뒤, 참고 연결 줄 삭제(delete from public.app_record_links where bundle_id is not null)를 따로 승인받아 실행한다.
 --   3) 그 다음에 이 파일을 실행한다.
 -- 순서: 함수 2개를 이전 본문으로 복원 → 좁히기 정책 삭제 → 도착지·중복 규칙을 옛 모양(같은 이름)으로 → 모양 검사·색인·bundle_id 칸 삭제
 --   → 묶음 표 삭제(사용자가 더하거나 이름을 바꾼 묶음도 함께 사라진다: preserve 결과 보관) → 기록 1행 삭제.

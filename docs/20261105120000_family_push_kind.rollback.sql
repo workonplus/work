@@ -1,7 +1,7 @@
 begin;
 -- 20261105120000_family_push_kind의 짝 되돌리기. 검사 둘을 원래 모양(family 없음)으로 다시 만들고 기록 1행을 지운다. SQL Editor 경로 전용.
 -- 'family' 알림 기록 줄이나 설정의 family 키가 있으면 멈춘다(지우면 그 기록·설정이 사라지므로). 그때는 먼저 잊지 말기 알림(Edge phone-push)을 되돌리고,
--- 아래 확인 SQL로 개수를 본 뒤 명진이 정한다.
+-- 아래 확인 SQL로 개수를 본 뒤 사용자가 정한다.
 --   select count(*) from public.app_push_log where kind = 'family';  select count(*) from public.app_profiles where notify_prefs -> 'kinds' ? 'family';
 set local lock_timeout = '5s';
 set local statement_timeout = '60s';

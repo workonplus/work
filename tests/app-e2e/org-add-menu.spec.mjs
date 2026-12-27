@@ -72,7 +72,7 @@ test('새 담당자: 이름 없이·같은 이름으로는 저장하지 않음',
   expect(await page.evaluate(()=>window.__orgPosts.length)).toBe(1);
 });
 
-for(const width of [412,1280])test(`명진 계정: 묶음·순서 그대로, 이름을 바꾸면 묶음 자리도 따라감, 제외한 조직은 맨 아래 ${width}px`,async({page})=>{
+for(const width of [412,1280])test(`사용자 계정: 묶음·순서 그대로, 이름을 바꾸면 묶음 자리도 따라감, 제외한 조직은 맨 아래 ${width}px`,async({page})=>{
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.setViewportSize({width,height:900});await page.goto(base+'?orgs=order');
   await expect(page.locator('.so-group-heading')).toHaveText(['철도1곳','지하철4곳','민자철도4곳','민간도시철도4곳','그 외2곳','보관한 조직1곳']);

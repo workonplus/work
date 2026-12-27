@@ -57,7 +57,7 @@ test("텔레그램 요청: 근거 메시지가 모두 '나'가 보낸 것이면 
   assert.equal(r.items[0].ask.request,'가상 자료 보내기');assert.equal(r.askDropped,0);
 });
 
-test("챙길 것: 내가 남에게 부탁한 일은 owner=other(명진 할 일 아님), 상대가 하기로 했으면 상대 약속 '(내가 요청)'", ()=>{
+test("챙길 것: 내가 남에게 부탁한 일은 owner=other(사용자 할 일 아님), 상대가 하기로 했으면 상대 약속 '(내가 요청)'", ()=>{
   const ins=buildTodoRadarInstructions();
   assert.match(ins,/기록 주인이 다른 사람·조직에게 부탁·요청·지시한 일은 그 사람이 할 일이다/);
   assert.match(ins,/summary 끝에 '\(내가 요청\)'을 붙인다/);

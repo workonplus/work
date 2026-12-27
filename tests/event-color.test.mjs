@@ -22,7 +22,7 @@ test('표의 모든 색(일정 11가지·캘린더 기본색)은 흰 글자 2.7:
   assert.equal(WHITE_MIN, 2.7);
 });
 
-test('G2 값: 명진이 고른 일정 색 11가지, 노랑(바나나)만 진한 글자', () => {
+test('G2 값: 사용자가 고른 일정 색 11가지, 노랑(바나나)만 진한 글자', () => {
   const g2 = {1: '#7683c4', 2: '#4a9e88', 3: '#9459ae', 4: '#d98077', 5: '#eebe4e', 6: '#eb7d43', 7: '#368cc0', 8: '#787776', 9: '#5166b0', 10: '#338860', 11: '#d8503c'};
   for (const [id, tone] of Object.entries(g2)) {
     assert.equal(EVENT_COLOR_IDS[id].tone, tone, EVENT_COLOR_IDS[id].name);

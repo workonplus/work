@@ -24,7 +24,7 @@ async function dragHold(page,from,to,{read=async()=>null,name=''}={}){
   await page.mouse.up();return seen;
 }
 
-for(const two of [false,true])test(`자료실 PC 1280 ${two?'두 칸':'한 칸'}: 명진 예 — b폴더 '파일 *'를 a폴더 '파일 a' 줄 위에 놓으면 a폴더 · 묶음 표시 · 되돌리기 · [사진 n] 위도 그 폴더`,async({page})=>{
+for(const two of [false,true])test(`자료실 PC 1280 ${two?'두 칸':'한 칸'}: 사용자 예 — b폴더 '파일 *'를 a폴더 '파일 a' 줄 위에 놓으면 a폴더 · 묶음 표시 · 되돌리기 · [사진 n] 위도 그 폴더`,async({page})=>{
   test.setTimeout(90000);
   const {s,errors}=await bootLibrary(page,1280,{folders:FOLDERS,items:ITEMS,docs:DOCS,group:'폴더',init:{viewPrefs:two?null:{library_two:false}}});
   const root=two?'#documentList [data-lu-pane-i="0"]':'#documentList';
@@ -76,7 +76,7 @@ test('자료실 PC 1280 두 칸: 아래 여백 — 두 칸 높이 같음, 마지
 
 // [파일] 목록: a폴더 = 가짜 문서함(안내문·예산표·메모), b폴더 = 가짜 사진함(명단 *, 사진 1장, 하위 폴더).
 // S69-38 UI-탐색기나무누르기: 한 칸은 탐색기(오른쪽 하위 폴더 누르기 = 들어가기)라 그 자리 펼치기는 두 칸 보기 칸 안 목록에만 남는다 — 이 시험은 두 칸 왼쪽 칸에서.
-for(const width of [1280,884])test(`파일 ${width} 두 칸 목록: 명진 예 — 사진함 '명단'을 문서함 '메모' 줄 위에 놓으면 문서함 · 묶음 표시 · [사진 n] 위도 그 폴더`,async({page})=>{
+for(const width of [1280,884])test(`파일 ${width} 두 칸 목록: 사용자 예 — 사진함 '명단'을 문서함 '메모' 줄 위에 놓으면 문서함 · 묶음 표시 · [사진 n] 위도 그 폴더`,async({page})=>{
   test.setTimeout(90000);
   const {errors,server}=await start(page,width);
   server.items.push({source:'od',item_id:'OD!21',parent_id:'OD!2',name:'가짜 행사',is_folder:true,size_bytes:null,mime:null,modified_at:'2026-10-01T01:00:00Z',hash:null,trashed:false,starred:false,library_doc_id:null},

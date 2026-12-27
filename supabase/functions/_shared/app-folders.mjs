@@ -60,9 +60,9 @@ export const GATHER_KINDS = Object.freeze([
 // 앱이 옮기지 않는 것(보고·안내용). 앱 코드 밖이 쓰거나 앱이 만들지 않은 것.
 export const NOT_GATHERED = Object.freeze([
   Object.freeze({ name: 'Telegram업무자료', why: 'PC 텔레그램 수집기가 씀(저장소 밖 코드라 이름·위치로 찾는지 확인 불가) — 옮기면 수집이 깨질 수 있음' }),
-  Object.freeze({ name: 'AI 업무수집', why: '명진 Apps Script(통화 전사·수집 점검)가 씀 — 저장소의 수집 코드는 폴더 주소(id)로 찾지만 실제 붙인 스크립트는 확인 불가' }),
+  Object.freeze({ name: 'AI 업무수집', why: '사용자 Apps Script(통화 전사·수집 점검)가 씀 — 저장소의 수집 코드는 폴더 주소(id)로 찾지만 실제 붙인 스크립트는 확인 불가' }),
   Object.freeze({ name: '음성 녹음 백업', why: '휴대폰 녹음 백업 앱·Apps Script가 씀(저장소 밖)' }),
-  Object.freeze({ name: '요청함 문서·Apps Script 파일·web2-phone-key-백업', why: '앱이 만들지 않음. id로 쓰이니 명진이 손으로 옮겨도 됨' }),
+  Object.freeze({ name: '요청함 문서·Apps Script 파일·web2-phone-key-백업', why: '앱이 만들지 않음. id로 쓰이니 사용자가 손으로 옮겨도 됨' }),
 ]);
 
 const quoted = name => String(name).replace(/\\/g, '\\\\').replace(/'/g, "\\'");

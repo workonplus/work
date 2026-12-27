@@ -565,7 +565,7 @@ test('call: malformed user values are ignored and an unreadable edits table fall
 });
 
 
-// CAL-승지명진참고 C-3: 개인 공유 캘린더 일정(참고 일정 표)을 여덟째 재료로. 쓰기로 한(included) 지난 일정의 제목·시각만, 근거 추가 전용(새 기록 금지, 서버 규칙).
+// CAL-가족참고 C-3: 개인 공유 캘린더 일정(참고 일정 표)을 여덟째 재료로. 쓰기로 한(included) 지난 일정의 제목·시각만, 근거 추가 전용(새 기록 금지, 서버 규칙).
 // 모든 이름·제목은 지어낸 값이다. NOW는 2026-10-24 12:00(한국)이므로 "지난 일정"은 10/23까지.
 const REF_UPDATED='2026-10-24T02:00:00.000Z';
 const refRow=(n,over={})=>({id:id(950+n),workspace_id:WS,event_key:String(n).padStart(32,'a'),day:'2026-10-23',start_at:'2026-10-23T05:00:00.000Z',all_day:false,title:'가 지부 간담회',

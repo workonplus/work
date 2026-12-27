@@ -2,7 +2,7 @@ begin;
 -- 20261122100000_reading_items의 짝 되돌리기(SQL Editor 전용: 함수를 이전 판으로 다시 정의하고 표를 지우므로 승인형 workflow rollback 모드 대상 아님).
 -- 검색 함수를 20261029061500_ask_web2 원문 판(읽을 거리 종류 없음)으로, 밑줄 종류 검사를 이전 넷(news·outside·telegram·note)으로 되돌리고,
 -- 새 표 app_reading_items와 이번 기록 1행을 지운다. 저장한 읽을 거리·받아 둔 원문 사본이 함께 사라진다(다른 기록은 그대로).
--- 읽을 거리 밑줄(source_type 'reading')이 남아 있으면 멈춘다(지우지 않음) — 먼저 화면에서 그 밑줄을 [노트로] 옮기거나 지울지 명진이 정한다.
+-- 읽을 거리 밑줄(source_type 'reading')이 남아 있으면 멈춘다(지우지 않음) — 먼저 화면에서 그 밑줄을 [노트로] 옮기거나 지울지 사용자가 정한다.
 -- 지우기 전에 화면·폰 앱을 읽을 거리를 쓰지 않는 이전 판으로 되돌리고, reading-fetch Edge를 부르는 화면이 없게 한다.
 set local lock_timeout = '5s';
 set local statement_timeout = '60s';

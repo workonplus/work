@@ -120,7 +120,7 @@ test('weekly meeting words: dry-run, apply, operator row only, new rows empty, g
    assert.ok(post.filter(r=>/^(예|아니오)$/.test(r.value)).every(r=>r.value==='예'),JSON.stringify(post));
    for(const r of post.filter(r=>!/^(예|아니오)$/.test(r.value)))assert.equal(r.value,pre[r.item],r.item);
    assert.deepEqual(await list(OWNER),[...OLD,'가상운영위',...WORDS]);
-   assert.deepEqual(await list(STRANGER),[],'옛 기본값 그대로인 다른 사람 행은 비운다(명진 결정 "비워")');
+   assert.deepEqual(await list(STRANGER),[],'옛 기본값 그대로인 다른 사람 행은 비운다(사용자 결정 "비워")');
    assert.deepEqual(await list(OUTSIDER),[]);
    assert.deepEqual(await list(CUSTOM),['본부집행위'],'직접 바꾼 목록은 그대로');
    assert.equal((await pool.query("select count(*)::int n from supabase_migrations.schema_migrations where version=$1 and name=$2",[version,name])).rows[0].n,1);

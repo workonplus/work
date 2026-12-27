@@ -141,7 +141,7 @@ test('S68-21: 서식 분류 이름은 얼굴 단어, 저장된 값은 그대로 
   assert.equal(templateSaveCategory(['양식','기타'],girok),'서식','옛 양식은 이어 쓰지 않는다(지금과 같음)');
   // nojo_words: 지금처럼 '노조 서식'.
   assert.equal(templateSaveCategory(['교섭','기타'],mine),'노조 서식');
-  assert.equal(templateSaveCategory(['서식','기타'],mine),'노조 서식','명진의 다른 서식 분류는 건드리지 않는다');
+  assert.equal(templateSaveCategory(['서식','기타'],mine),'노조 서식','사용자의 다른 서식 분류는 건드리지 않는다');
   // 꼬리표: 세 이름이 같은 분류로 보인다(자료 값은 그대로).
   setDocumentCategories(['서식','기타']);
   assert.equal(categoryOf('노조 서식'),'서식');assert.equal(categoryOf('양식'),'서식');

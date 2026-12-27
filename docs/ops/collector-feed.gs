@@ -2384,7 +2384,7 @@ function tgFeedRemainingText(r) {
 
 /** 429의 서버 오류 코드 → 멈춘 이유 글. 하루 상한(DAILY_LIMIT)과 이번 달 AI 상한(AI_MONTHLY_LIMIT)은 풀리는 때가 달라 구분해 적는다. */
 function tgFeedLimitReason(errorCode) {
-  if (errorCode === 'AI_MONTHLY_LIMIT') return '이번 달 AI 상한(AI_MONTHLY_LIMIT, 429) — 다음 달 1일까지 풀리지 않음. 상한을 올릴지는 명진 결정';
+  if (errorCode === 'AI_MONTHLY_LIMIT') return '이번 달 AI 상한(AI_MONTHLY_LIMIT, 429) — 다음 달 1일까지 풀리지 않음. 상한을 올릴지는 사용자 결정';
   if (errorCode === 'DAILY_LIMIT') return '서버 하루 상한(DAILY_LIMIT, 429, 묶음 300개) — 다음 날 7시에 이어 보냄';
   return '서버 상한(429' + (errorCode ? ' ' + errorCode : '') + ') — 다음 매시 실행에서 다시 시도';
 }

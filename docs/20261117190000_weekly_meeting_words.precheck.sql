@@ -1,7 +1,7 @@
 -- SELECT only. 20261117190000_weekly_meeting_words. Aggregates and hashes; no profile or meeting text. Run before dry-run/apply (also the dry-run before/after comparison).
 -- 적용 전 기대: prerequisite 예 / new migration absent 예 / old default 예 / word entries 0 / operator profiles 1 / operator list has room 예 /
 --   RLS 예 / anon 아니오 / authenticated can update profiles 예 / owner policies 예. 그 밖의 개수·해시는 사후 확인과 같은 값이어야 한다(기록만).
--- 'non-operator profiles with the old default list' = 이번에 빈 목록으로 비울 다른 사람 행 수(명진 결정 11/17 "비워"). 행 값은 읽지 않고 개수만 센다.
+-- 'non-operator profiles with the old default list' = 이번에 빈 목록으로 비울 다른 사람 행 수(사용자 결정 11/17 "비워"). 행 값은 읽지 않고 개수만 센다.
 -- 'operator list hash (without words)'는 운영자 행의 지금 목록(단어 항목 제외)의 md5 — 적용 뒤에도 같아야 한다(기존 항목 그대로).
 -- expect: word entries = 0
 -- expect: operator profiles = 1

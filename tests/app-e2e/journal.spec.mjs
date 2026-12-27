@@ -186,7 +186,7 @@ async function fixture(page,{width=390,height=900,fail={},oneLine=false,doneServ
   if(unlinked.events&&a==='status')return r.fulfill({json:{connected:false}});
   if(unlinked.events&&a==='start'){links.push('events');return r.fulfill({json:{url:'about:blank#calendar-consent'}});}
   if(unlinked.events&&a==='events')return r.fulfill({status:400,json:{error:'Google 캘린더가 연결되지 않았습니다.'}});
-  if(a==='status')return fail.calendarNames?r.fulfill({status:500,json:{error:'QA failure'}}):r.fulfill({json:{connected:true,enabled:true,selected:['c','p1','p2','p3'],calendars:[{id:'c',summary:'공공운수노조'},{id:'p1',summary:'명진승지'},{id:'p2',summary:'Arsenal  명진'},{id:'p3',summary:'가상 생일 달력'}]}});
+  if(a==='status')return fail.calendarNames?r.fulfill({status:500,json:{error:'QA failure'}}):r.fulfill({json:{connected:true,enabled:true,selected:['c','p1','p2','p3'],calendars:[{id:'c',summary:'공공운수노조'},{id:'p1',summary:'가족달력'},{id:'p2',summary:'Arsenal  경기'},{id:'p3',summary:'가상 생일 달력'}]}});
   if(a!=='events')return r.fallback();
   const q=new URL(r.request().url()).searchParams;calendarReads.push([q.get('timeMin'),q.get('timeMax')]);
   if(!sources.events||(fail.upcoming&&q.get('timeMin')!==new Date('2026-10-05T00:00:00+09:00').toISOString()))return r.fulfill({status:500,json:{error:'QA failure'}});
