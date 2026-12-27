@@ -3,15 +3,12 @@
 // - 글은 서버 ai-assist(review_report)가 기록을 직접 읽어 만든다. 화면은 서버가 못 읽는 구글 일정만 보낸다(반복·남의 구독 일정은 보내지 않음).
 // - 사진은 하루 기록에 넣은 사진(글 안에 넣은 것과 첨부 모두)을 먼저, 그날 사진이 없으면 별표한 사진. 식사 사진·경기는 지금 있는 자료(꾸준히·아스날)에서 읽는다.
 // - 한 번 만든 것은 저장된 것을 그대로 연다. 새로 쓰는 것은 remake뿐이고, 새 글이 실패하면 전에 쓴 글을 지킨다.
-import {readWeekEvents, changeWorkDay, addLine} from './journal-data.js';
+import {readWeekEvents} from './journal-data.js';
 import {readDiaryMonth, diaryPhotoUrl} from './diary-data.js';
 import {diaryPhotoItems, subjectOf, captionOf, foodLabel} from './review-photo-model.mjs';
 import {readWordsOf} from './photo-words.js';
 import {readStars} from './diary-onedrive.js';
-import {readEntries} from './repeat-data.js';
 import {isShot} from './home-day-photos-model.mjs';
-import {photoRefs} from './repeat-meal-model.mjs';
-import {myFeatures} from './my-features.js';
 import {callAiAssist, AI_SUMMARY_TEXT} from './basket-ai-summary.js';
 import {NOTE_TEXT_MAX, stampDoc} from './note-doc.mjs';
 import {toPlain} from './ed-text.mjs';
@@ -73,19 +70,24 @@ export async function readReportPhotos(period, rt, today) {
   for (const s of stars) if (s.source === 'onedrive' && inside(s.taken_day)) out.push({day:s.taken_day, ref:`od:${s.item_key}`, starred:true, cap:'', shot:false, words:0, extra:true, kind:subjectOf(wordsOf([{source:'onedrive', key:s.item_key}]))});
   return out;
 }
-// 식사는 보기만 한다(look): 습관 화면이 띄워 둔 옛 줄의 견줄 값을 새 줄로 바꾸면, 거기서 고칠 때 다른 기기의 고침을 묻지 않고 덮는다.
-export async function readMeals(period, rt) {
-  const rows = await readEntries({from:period.from, to:period.to, kinds:['meal'], look:true}, rt), out = [];
-  for (const e of rows) {
-    const name = (Array.isArray(e?.data?.items) ? e.data.items : []).map(i => String(i?.name || '').trim()).find(Boolean) || '';
-    for (const r of photoRefs(e?.photo).slice(0, 1)) if (r.src === 'att' || r.src === 'ph') out.push({day:e.day, ref:`${r.src}:${r.id}`, name});
-  }
-  return out;
-}
-async function readMatches(rt) {
-  if (!(await myFeatures(rt)).includes('arsenal')) return [];
-  const {loadArsenalMatches} = await import('./arsenal-data.js');
-  return loadArsenalMatches();
+// 달력 칸에 쓸 그날 사진: 하루 기록 달력과 같은 고르기(diaryCover) — 원드라이브 그 달 목록은 받아 둔 것을 쓴다. 화면 갈무리는 뺀다. 잠긴 것은 읽지 않는다.
+export async function readDayPhotosFor(period, rt = window.KPTURuntime, today = seoulDateKey(new Date())) {
+  const picks = {}, autos = {}, inside = d => d >= period.from && d <= period.to && d <= today;
+  if (hidden('photos')) return {picks, autos};
+  const [{diaryCover, coverPick}, od, {isShot}] = await Promise.all([import('./diary-data.js'), import('./diary-onedrive.js'), import('./home-day-photos-model.mjs')]);
+  const on = await quiet(async () => { const s = await od.odStatusCached(rt); return !!(s.connected && s.folder); }, false);
+  await Promise.all(monthsOf(period).map(async ([y, m]) => {
+    const [rows, month] = await Promise.all([hidden('diary') ? [] : quiet(() => readDiaryMonth(y, m, rt), []), on ? quiet(() => od.odTakeWarmMonth(rt, y, m) || od.odPhotos(rt, y, m), null) : null]);
+    const byDay = new Map((rows || []).map(r => [r.journal_day, r])), days = month?.days || {};
+    for (const day of new Set([...byDay.keys(), ...Object.keys(days)])) {
+      if (!inside(day)) continue;
+      const row = byDay.get(day) || null, list = (days[day] || []).filter(p => !isShot(p)), got = diaryCover(row, list);
+      const ref = !got ? '' : got.kind === 'od' ? `od:${got.item.id}` : `att:${row.id}:${got.file.drive_file_id}`;
+      if (!ref) continue;
+      if (coverPick(row) && got.key.endsWith(coverPick(row).replace(/^(od|file):/, ''))) picks[day] = ref; else if (got.kind === 'od') autos[day] = ref;
+    }
+  }));
+  return {picks, autos};
 }
 // 날마다 앞의 네 장을 작은 그림으로 받아(달력 칸이 어차피 쓸 그림, 같은 주소는 한 번만) 종이·화면 갈무리처럼 보이는지 본다. 못 보면 판단하지 않는다.
 const LOOK_PER_DAY = 4, LOOK_MAX = 80, LOOK_LANES = 4, LOOK_EDGE = 128, LINE_EDGE = 512, LOOK_MS = 8000;
@@ -164,16 +166,15 @@ export function makeReport(kind, from, rt = window.KPTURuntime, {today = seoulDa
     const period = reviewPeriod(kind, from);
     // 누르기 직전에 쓴 글의 저장이 끝난 뒤 시작한다(그 글도 마무리한 것으로 남고, 노트 판이 엇갈려 실패하지 않는다)
     const reserved = await inLine(async () => reserve(period, await findReviewNote(kind, period.from, rt), rt, today)), old = reportOf(reserved);
-    const [events, photos, meals, matches] = await Promise.all([quiet(() => readEvents(period, rt), []), quiet(async () => markPaper(await readReportPhotos(period, rt, today), rt), []),
-      quiet(() => (kind === 'week' || hidden('photos') ? [] : readMeals(period, rt)), []), quiet(() => (kind === 'week' ? [] : readMatches(rt)), [])]);
+    const [events, photos] = await Promise.all([quiet(() => readEvents(period, rt), []), quiet(async () => markPaper(await readReportPhotos(period, rt, today), rt), [])]);
     const hide = hiddenOf(old?.edits); // 옛 진행 그림에서 뺀 줄·표시
     const kept = keepThemes(old, period); // 마무리한 덩어리는 다시 쓰지 않는다(거기 넣은 사진도 후보에서 뺀다)
     const got = await callAiAssist({kind:'review_report', unit:kind, from:period.from, diary:!hidden('diary'), events, ...(hide.length ? {hide} : {}),
       v:2, photos:aiPhotos(photos, {skip:kept.refs}), ...(kept.keep.length ? {keep:kept.keep} : {})}, {rt, timeoutMs:REPORT_TIMEOUT_MS}, TEXT);
-    const answer = got.ok ? got.data : {today, report:null, reason:got.code, message:TEXT[got.code] || TEXT.internal_error, asks:[]};
+    const answer = got.ok ? got.data : {today, report:null, reason:got.code, message:TEXT[got.code] || TEXT.internal_error};
     // 새 글을 못 받았는데 전에 쓴 글이 있으면 전 보고서를 그대로 둔다(까닭만 알린다).
     if (!answer.report && old && hasWriting(old)) return {note:reserved, report:old, kept:answer.message || TEXT.internal_error};
-    let report = buildReport({period, answer, photos, meals, matches, edits:kept.edits});
+    let report = buildReport({period, answer, photos, edits:kept.edits});
     // 만드는 사이 노트에 글을 덧붙였으면(판이 다름) 다시 읽어 그 글을 지킨 채 한 번 더 저장한다.
     return inLine(async () => {
       try { return {note:await saveReport(reserved, report, rt, {today}), report}; }
@@ -236,4 +237,3 @@ export async function writeKept(note, on, rt = window.KPTURuntime, {at = new Dat
   }
 }
 // 빠진 것 물음의 답: 그날 하루 기록 끝에 한 줄로 더한다(다른 기록 줄 더하기와 같은 길). 보고서에 답한 것으로 남기는 것은 고치기(a:<물음>)로.
-export const addAnswer = (ask, text, rt = window.KPTURuntime) => changeWorkDay({day:ask.day, change:addLine(`${ask.title} ${text}`)}, rt);

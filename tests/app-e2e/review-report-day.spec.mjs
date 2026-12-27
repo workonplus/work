@@ -174,12 +174,9 @@ for (const [size, viewport] of [['PC 1280', {width:1280, height:900}], ['폰 412
     await expect(panel(page).locator('h3', {hasText:'그날 일정'})).toHaveCount(0);
   });
 
-  test('업무 기록 줄 누르기: 원래 기록이 열리고, 닫으면 펼친 날·스크롤·쓰던 답이 그대로', async ({page}) => {
+  test('업무 기록 줄 누르기: 원래 기록이 열리고, 닫으면 펼친 날·스크롤이 그대로', async ({page}) => {
     const {seen} = await openReviewHome(page, {query:'?view=review&rp=month.2026-12-01', beforeLoad:records(page, '가상 업무')});
     await ready(page);
-    await view(page).locator('[data-rr-answer]').first().click();
-    const answer = view(page).locator('.rr-answer-form textarea');
-    await answer.fill('가상 답 쓰는 중');
     await cell(page, D13).click();
     const line = text => panel(page).locator('.rr-line', {hasText:text});
     await expect(line('가상 업무 회의 준비')).toBeVisible();
@@ -200,7 +197,6 @@ for (const [size, viewport] of [['PC 1280', {width:1280, height:900}], ['폰 412
       await expect.poll(() => page.evaluate(() => window.KPTURouter.current)).toBe('review');
       await expect(panel(page)).toHaveAttribute('data-rr-day-panel', D13);
       await expect.poll(async () => Math.abs(await y() - before)).toBeLessThanOrEqual(2);
-      await expect(answer).toHaveValue('가상 답 쓰는 중');
     }
     expect(seen.errors).toEqual([]);
   });

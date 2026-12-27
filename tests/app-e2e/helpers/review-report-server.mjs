@@ -88,6 +88,7 @@ export async function openReviewHome(page, {now = F.NOW, query = '', ai = 'ok', 
       return r.fulfill({json:{}});
     });
     await page.route('**/arsenal/matches.js*', r => r.fulfill({contentType:'text/javascript', body:`window.ARSENAL_MATCHES=${JSON.stringify(MATCHES)};`}));
+    await page.route(`${SB}/rest/v1/rpc/app_day_lines`, r => r.fulfill({json:{lines:[]}})); // 그날 통화·메시지
     await page.route(`${SB}/rest/v1/app_note_folders**`, r => (r.request().method() === 'GET' ? r.fulfill({json:[]}) : r.fulfill({json:[{id:`f400000${Math.random().toString().slice(2, 3)}-0000-4000-8000-000000000000`, ...r.request().postDataJSON(), created_at:F.NOW}]})));
     await page.route(`${SB}/rest/v1/app_record_links?**`, r => (new URL(r.request().url()).searchParams.has('note_id') ? r.fulfill({json:[]}) : r.fallback()));
     await page.route(`${SB}/rest/v1/app_diary_stars?**`, r => r.fulfill({json:photos ? [{source:'upload', item_key:'train_1', taken_day:'2026-12-16'}] : []}));
@@ -107,6 +108,7 @@ export async function openReviewHome(page, {now = F.NOW, query = '', ai = 'ok', 
           return r.fulfill({json:rows()});
         }
         if (kind !== 'eq.note') return r.fulfill({json:[]});
+        if (q.has('metadata->wardrobe->worn') || q.has('metadata->habit->>day') || q.has('metadata->>folder_id')) return r.fulfill({json:[]}); // 그날 생활 노트 없음
         const from = q.get('metadata->review->>from'), unit = q.get('metadata->review->>kind'), id = q.get('id');
         let list = state.notes;
         if (from) list = list.filter(n => `eq.${n.metadata?.review?.from}` === from && `eq.${n.metadata.review.kind}` === unit);

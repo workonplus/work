@@ -46,6 +46,7 @@ export async function openNote(id, {mark = '', gone = null, back = null, rt = wi
 // 할 일 하나·업무 자료 하나·하루 기록의 그날: 그 화면에 부탁을 남기고 한 칸으로 옮긴다(NAV-정확히열고한번에뒤로, 2026-12-27).
 export async function openTask(id, {rt = window.KPTURuntime} = {}) { (await import('./basket-note-tasks.js')).requestTaskOpen(id, rt); return openOnScreen('tasks'); }
 export async function openLibraryDocument(id, {rt = window.KPTURuntime} = {}) { (await import('./basket-library-send.js')).requestLibraryDocument(id, rt); return openOnScreen('library'); }
+export async function openHabitDay(id, day) { const [{requestHabitDay}, {ownerScope}] = await Promise.all([import('./habit-day-request.mjs'), import('./diary-data.js')]); requestHabitDay(id, day, ownerScope()); return openOnScreen('habits'); }
 export async function openDiaryDay(day) { (await import('./diary-data.js')).requestDiaryDay(day); return openOnScreen('diary'); }
 // back: 창(조직 상세 같은 .modal) 안의 줄에서 열 때, 뒤로가기 한 번으로 그 창을 그 자리로 다시 여는 함수(라우터 openFrom의 back, S61-53).
 // 통화 한 건(업무·개인 통화함 어느 쪽이든). workOnly: 업무 통화만 여는 기존 길(KPTUCallFeed.open — 원장 근거·전체 검색). 열었으면 true.

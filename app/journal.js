@@ -704,7 +704,7 @@ function renderDay() {
   renderReviewLine();
 }
 // MY-주간월간정리 1단계(설계 docs/design/my-week-month.md 5절 B): 오늘이 일요일·월요일이고 오늘을 보고 있을 때만 [하루] 카드 맨 아래(잊지 말기 입구 바로 위) 가는 한 줄
-// '지난주 돌아보기 · 12월 1주 ›'. 날짜만으로 정하므로 서버를 기다리지 않고 처음부터 최종 모양(자리 밀림 없음). 끄기는 홈 칸 끄기(home_off 'review').
+// '돌아보기 · 12월 1주 ›'(✕ 없음, 2026-12-27 사용자 결정). 날짜만으로 정하므로 서버를 기다리지 않고 처음부터 최종 모양(자리 밀림 없음). 끄기는 홈 칸 끄기(home_off 'review').
 // 누르면 지난주 노트를 맞추고(없으면 만들고, 주가 끝난 뒤 첫 열기에 굳힘) 노트 화면에서 연다.
 let reviewBusy = false;
 function renderReviewLine() {
@@ -719,7 +719,7 @@ function renderReviewLine() {
   if (!wants.length) { slot.replaceChildren(); return; }
   slot.replaceChildren(...wants.map(({kind, label, period}) => {
     const row = document.createElement('div'); row.className = 'journal-review-line'; row.dataset.homeReview = period.from; if (kind === 'month') row.dataset.homeReviewKind = 'month';
-    row.innerHTML = `<button type="button" class="row-act journal-review-go" data-home-review-open aria-label="${label} 돌아보기 열기 — ${period.name}"><span class="journal-review-name">${label} 돌아보기</span><span class="journal-review-week">${period.name}</span><span class="journal-forget-go" aria-hidden="true">›</span></button><button type="button" class="icon-btn journal-review-off" data-home-off-hide="review" aria-label="'${label} 돌아보기' 줄 끄기">×</button>`;
+    row.innerHTML = `<button type="button" class="row-act journal-review-go" data-home-review-open aria-label="${label} 돌아보기 열기 — ${period.name}"><span class="journal-review-name">돌아보기</span><span class="journal-review-week">${period.name}</span><span class="journal-forget-go" aria-hidden="true">›</span></button>`;
     row.querySelector('[data-home-review-open]').addEventListener('click', async event => {
       const button = event.currentTarget; if (reviewBusy) return;
       reviewBusy = true; button.disabled = true; button.setAttribute('aria-busy', 'true');
@@ -729,7 +729,6 @@ function renderReviewLine() {
       } catch (error) { notify(error?.message || '돌아보기를 만들지 못했어요. 잠시 뒤 다시 눌러 주세요.'); }
       finally { reviewBusy = false; button.disabled = false; button.removeAttribute('aria-busy'); }
     });
-    row.querySelector('[data-home-off-hide]').addEventListener('click', () => hideHomeCard('review'));
     return row;
   }));
 }

@@ -19,7 +19,7 @@ import {fitAll} from './auto-grow.js';
 import {mountReorder, dropIndex} from './reorder-drag.js';
 import {notify, askConfirm, holdUndo, dropUndo, hideSmallNotices} from './small-notice.js';
 import {reviewPeriod, reviewMonth, shiftReviewPeriod, weekForMonth, periodOver, REVIEW_MINE} from './my-review-model.mjs';
-import {openReport, makeReport, making, inLine, readReport, writeEdit, addAnswer, readReportPhotos, rewriteTheme, writeKept} from './review-report-data.js';
+import {openReport, makeReport, making, inLine, readReport, writeEdit, readReportPhotos, rewriteTheme, writeKept} from './review-report-data.js';
 import {createEdits, put, themeEdit, textEdit, dropTheme, moveTheme as themeTo, movedTo, findPara, newThemeId} from './review-edits.mjs';
 import {openReviewDay} from './review-day-data.js';
 import {dayPanelHtml, dayBoneHtml, dayFullHtml, dayPhotosHtml, foldStrip, dayTitle, insertAfterRow, holdRow} from './review-day-panel.js';
@@ -30,7 +30,7 @@ import {coverOf, keptBeside, keptItems, keptLabel, keptOf} from './review-keep-m
 import {heldKeeps, readKeeps} from './review-keep-data.js';
 import {coverHtml, editNavHtml, keepPlace, listHtml, morph, mountTiles, openingHtml, readNavHtml, readStoryHtml, readThemeHtml, tilePhotos, unitSeg} from './review-keep-view.js';
 import {takeReviewRequest, showReviewNote, reviewPlace, placeOf} from './review-open.js';
-import {ANSWER_MAX, ASK_MAX, PARAS_MAX, THEME_PHOTOS_MAX, calendarCells, cleanText, dayNo, dayName, gamesTitle, heroLabel, humanNodes, native, sortPick, refParts, textMax, themeKey} from './review-report-model.mjs';
+import {ASK_MAX, PARAS_MAX, THEME_PHOTOS_MAX, calendarCells, cleanText, dayNo, dayName, heroLabel, humanNodes, sortPick, refParts, textMax, themeKey, withDayPhotos} from './review-report-model.mjs';
 
 const rt = window.KPTURuntime;
 const GLANCE = '한눈에 보기';
@@ -83,14 +83,31 @@ function themeHtml(th) {
     + `<div class="rr-add"><button type="button" class="row-act" data-rr-add-text="${esc(th.id)}"${off(busy)}>문단 추가</button><button type="button" class="row-act" data-rr-add-photo="${esc(th.id)}"${off(busy)}>사진 넣기</button>`
     + `<span class="rr-writing" role="status">${busy ? '다시 쓰는 중이에요' : ''}</span></div></article>`;
 }
-const themesHtml = r => `<div class="rr-themes" data-rr-themes>${!r.themes.length && r.message ? `<p class="rr-why-none" data-rr-why role="status">${esc(r.message)}</p>` : ''}${r.themes.map(themeHtml).join('')}<div class="rr-add"><button type="button" class="row-act" data-rr-add-theme>테마 추가</button><button type="button" class="row-act" data-rr-again${off(anyWriting() || moving() || remaking(st.book))}>다시 만들기</button><span class="rr-status" data-rr-status role="status" aria-live="polite">${remaking(st.book) ? '다시 쓰는 중이에요' : ''}</span></div></div>`;
+const themesHtml = r => `<div class="rr-themes" data-rr-themes>${!r.themes.length && r.message ? `<p class="rr-why-none" data-rr-why role="status">${esc(r.message)}</p>` : ''}${r.themes.map(themeHtml).join('')}</div>`;
+// 보고서 전체에 하는 일은 본문이 모두 끝난 맨 밑에 둔다(2026-12-27 사용자 결정). 만든 뒤 날이 더 지났으면 어디까지 담겼는지도 [다시 만들기] 옆에.
+const toolsHtml = (r, period) => `<div class="rr-add" data-rr-tools><button type="button" class="row-act" data-rr-add-theme>테마 추가</button><button type="button" class="row-act" data-rr-again${off(anyWriting() || moving() || remaking(st.book))}>다시 만들기</button>`
+  + (r.today < (period.to < today() ? period.to : today()) ? `<span data-rr-stale>${Number(r.today.slice(5, 7))}월 ${dayNo(r.today)}일까지 담겼어요</span>` : '')
+  + `<span class="rr-status" data-rr-status role="status" aria-live="polite">${remaking(st.book) ? '다시 쓰는 중이에요' : ''}</span></div>`;
 // ---- 사진 달력과 그날 펼침 ----
 function dayHtml() {
   const d = st.day?.day === st.open ? st.day : null;
   return dayPanelHtml(st.open, st.report.days[st.open], d?.full ? dayFullHtml(d.full, st.report.cover[st.open], (ref, label) => photo(ref, '', label), reading()) : dayBoneHtml(d?.size), reading());
 }
+// 하루 기록 달력과 같은 그날 사진(readDayPhotosFor). 기간마다 한 번 읽고, 늦으면 온 뒤 한 번 다시 그린다.
+let dayPics = {key:'', got:null};
+const shownOf = book => withDayPhotos(edits.shown(book), dayPics.key === `${book.kind}.${book.from}` ? dayPics.got || {} : {});
+const picsKey = () => `${st.kind}.${st.from}`;
+const PICS_MS = 1500;
+function loadDayPics(run) {
+  const key = picsKey(), had = dayPics.key === key ? dayPics.got : null, box = dayPics = {key, got:had};
+  const job = import('./review-report-data.js').then(m => m.readDayPhotosFor(reviewPeriod(st.kind, st.from), rt, today())).then(got => {
+    if (dayPics !== box || JSON.stringify(got) === JSON.stringify(box.got)) return;
+    box.got = got; if (live(run) && st.phase === 'shown' && `${st.book?.kind}.${st.book?.from}` === key && !adjusting) paint(); // 앞 기간이 아직 보이는 동안은 그리지 않는다
+  }, () => {});
+  return had ? Promise.resolve() : Promise.race([job, new Promise(done => setTimeout(done, PICS_MS))]);
+}
 function calendarHtml(r, period) {
-  const c = calendarCells(period, r, r.today), week = period.kind === 'week', now = today();
+  const c = calendarCells(period, r, today() > r.today ? today() : r.today), week = period.kind === 'week', now = today();
   // 누를 수 있는 날은 오늘까지(보고서를 만든 뒤에 지난 날도). 앞날은 흐리게 글자만.
   const cells = c.days.map(d => {
     const future = d.day > now, tag = future ? 'span' : 'button';
@@ -103,7 +120,7 @@ function calendarHtml(r, period) {
 // ---- 하루하루: 날짜순으로 하루 한 토막(날짜·제목 → 글 → 사진). 셋 다 없는 날과 앞날은 뺀다. 값은 달력 칸·그날 펼침과 같은 것. ----
 function storyList(r, period) {
   const now = today();
-  return calendarCells(period, r, r.today).days.filter(d => d.day <= now).map(d => {
+  return calendarCells(period, r, today() > r.today ? today() : r.today).days.filter(d => d.day <= now).map(d => {
     const key = `p:d:${d.day}`, ref = d.ref.startsWith('ph:') && !st.phone ? '' : d.ref; // 폰 사진첩 사진은 폰 앱에서만
     return {day:d.day, w:d.word, t:r.days[d.day]?.t || '', ref, pos:ref ? r.edits[key]?.pos || null : null, put:!ref && r.edits[key] === ''};
   }).filter(x => x.w || x.t || x.ref);
@@ -137,22 +154,15 @@ function syncStories() {
   }
   if (changed) restoreCells();
 }
-const quotesHtml = r => (r.quotes.length ? `<section data-rr-quotes><h2>하루 기록 속 ${native(r.quotes.length)} 마디</h2><ul class="rr-quotes">${r.quotes.map(q => `<li><time>${dayNo(q.day)}일</time><div><b>“${esc(q.text)}”</b>${q.note ? `<span>${esc(q.note)}</span>` : ''}</div></li>`).join('')}</ul></section>` : '');
-function foodsHtml(r) {
-  const list = r.foods.filter(f => !f.ref.startsWith('ph:') || st.phone); // 폰 사진첩 사진은 폰 앱에서만 그릴 수 있다
-  return list.length ? `<section data-rr-foods><h2>맛있었던 것</h2><div class="rr-foods">${list.map(f => `<figure>${photo(f.ref, '', f.name || dayName(f.day), `p:f:${f.day}`)}<figcaption>${esc([`${dayNo(f.day)}일`, f.name].filter(Boolean).join(', '))}</figcaption></figure>`).join('')}</div></section>` : '';
-}
-const gamesHtml = r => (r.games.length ? `<section data-rr-games><h2>${esc(gamesTitle(r.games))}</h2><div class="rr-games">${r.games.map(g => `<div class="is-${g.res}">${dayNo(g.day)}일<b>${esc(g.score)}</b>${esc(g.vs)}</div>`).join('')}</div></section>` : '');
-const asksHtml = r => (r.asks.length ? `<section data-rr-asks><h2>기록에 빠진 것 ${native(r.asks.length)} 가지</h2><ul class="rr-asks">${r.asks.map((a, i) => `<li><b>${esc(a.title)}</b>${a.why ? `<span>${esc(a.why)}</span>` : ''}${a.answer ? `<p class="rr-answer">${esc(a.answer)}</p>` : a.day ? `<button type="button" class="row-act rr-ask-btn" data-rr-answer="${i}">답 쓰기</button>` : ''}</li>`).join('')}</ul></section>` : '');
 const madeText = iso => (iso ? `${dayName(seoulDateKey(iso))} ${seoulClock(iso)} 만듦` : '');
 const mineHtml = human => (human.length ? `<section data-rr-mine><h2>${REVIEW_MINE}</h2><div data-rr-mine-doc></div></section>` : '');
 const HOLD = '<div data-rr-hold aria-hidden="true"></div>'; // 그날 펼침이 닫혀 문서가 짧아질 때의 빈 자리
 function reportHtml(period, r, human) {
   const at = keptAt(st.book);
   if (reading()) return readNavHtml(period, {...besides(), lost:lostCount(st.book)}) + `<div class="rk-mag">${coverHtml(coverOf(r), period, {big:true})}<div class="rr-body">${calendarHtml(r, period)}`
-    + `<section class="rr-days" data-rr-days aria-label="하루하루">${storyList(r, period).map(readStoryHtml).join('')}</section><div class="rr-themes">${r.themes.filter(th => th.title || th.body.length).map(readThemeHtml).join('')}</div>${quotesHtml(r)}${foodsHtml(r)}${gamesHtml(r)}${mineHtml(human)}`
+    + `<section class="rr-days" data-rr-days aria-label="하루하루">${storyList(r, period).map(readStoryHtml).join('')}</section><div class="rr-themes">${r.themes.filter(th => th.title || th.body.length).map(readThemeHtml).join('')}</div>${mineHtml(human)}`
     + `<footer class="rr-foot"><span data-rr-made>${esc(keptLabel(at, seoulDateKey))}</span><button type="button" class="row-act" data-rr-fix>수정</button></footer></div></div>${HOLD}`;
-  return navHtml(period) + heroHtml(period, r) + `<div class="rr-body">${calendarHtml(r, period)}${daysHtml(r, period)}${themesHtml(r)}${quotesHtml(r)}${foodsHtml(r)}${gamesHtml(r)}${asksHtml(r)}${mineHtml(human)}`
+  return navHtml(period) + heroHtml(period, r) + `<div class="rr-body">${calendarHtml(r, period)}${daysHtml(r, period)}${themesHtml(r)}${mineHtml(human)}${toolsHtml(r, period)}`
     + `<footer class="rr-foot"><span data-rr-made>${esc(at ? keptLabel(at, seoulDateKey) : madeText(r.made_at))}</span>`
     + (at ? '' : `<button type="button" class="row-act" data-rr-note>노트로 보기</button>${periodOver(period, today()) ? `<button type="button" class="row-act rk-keep" data-rr-keep${off(moving() || remaking(st.book))}>확정</button>` : ''}`) + `</footer></div>${HOLD}`;
 }
@@ -209,7 +219,7 @@ async function readPhotoStars(items, od, diary, starTargets) {
 }
 // 화면에 있는 사진의 날(별표를 저장할 때의 날짜).
 function photoDays() {
-  const r = st.report, list = [...Object.entries(r.cover).map(([day, ref]) => ({day, ref})), ...(st.day?.full?.photos || []), ...r.themes.flatMap(th => th.body.filter(x => x.t === 'photo').map(x => x.photo)), ...r.foods, ...(r.hero ? [r.hero] : [])];
+  const r = st.report, list = [...Object.entries(r.cover).map(([day, ref]) => ({day, ref})), ...(st.day?.full?.photos || []), ...r.themes.flatMap(th => th.body.filter(x => x.t === 'photo').map(x => x.photo)), ...(r.hero ? [r.hero] : [])];
   return new Map(list.filter(p => p.day).map(p => [p.ref, p.day]));
 }
 async function viewPhoto(slot) {
@@ -275,7 +285,7 @@ const change = (book, key, value, label) => edits.submit(book, put(key, value), 
 // 고침·저장 결과를 화면에: 달라진 곳만 다시 그린다(다른 곳에서 막 누르려던 단추의 첫 누름을 잃지 않게). job = 그 자리에서 글만 바꾼 고침(칸은 이미 그 글이다).
 function redraw(job = null) {
   if (reading()) { if (readSig() !== st.sig) paint(); return; }
-  const was = st.report, now = st.report = edits.shown(st.book), text = v => JSON.stringify(v);
+  const was = st.report, now = st.report = shownOf(st.book), text = v => JSON.stringify(v);
   const wordOnly = d => text({...was.days[d], w:''}) === text({...now.days[d], w:''}), days = [...new Set([...Object.keys(was.days), ...Object.keys(now.days)])].filter(d => text(was.days[d]) !== text(now.days[d]));
   const frame = r => text({...r, edits:0, made_at:0, title:0, head:0, sub:0, titles:0, days:0, themes:r.themes.map(t => [t.id, !!t.loose])});
   if (job && text(was.themes.map(t => t.id)) === text(now.themes.map(t => t.id))) { sync(job.key); return; }
@@ -350,10 +360,6 @@ function restoreCells() {
     if (c.box) { if (c.state === 'unsaved' && !c.row) addRow(c); continue; }
     if (c.state === 'open' && c.key.startsWith('d:') && !fieldEl(c.key)) { st.book.cells.delete(c); const spot = {...c}; edits.submit(st.book, textEdit(spot), {label:'글을 수정했어요.', cell:spot}); continue; } // 쓰던 채 날을 접었다 = 바깥 누르기
     const el = slotOf(c); if (el) mountCell(c, el);
-  }
-  for (const a of st.book.asks.values()) if (!a.box) {
-    const i = st.report.asks.findIndex(x => x.title === a.ask.title), button = i >= 0 && root.querySelector(`[data-rr-answer="${i}"]`);
-    if (button) mountAsk(a, button); else if (!a.busy) mountAsk(a, lostSlot(a.ask.title, '<span></span>'));
   }
   syncLocks();
 }
@@ -679,40 +685,9 @@ function loadDay(day, {ask = false} = {}) {
   void job.full.then(got).catch(() => got({day, diary:null, photos:[], records:[], failed:['day']}));
 }
 
-// 답 칸도 책이 들고 있다(book.asks): 다시 그려도, 다른 기간에 다녀와도 쓰던 답이 남는다.
-function askAnswer(button) {
-  if (locked()) return;
-  const ask = st.report.asks[Number(button.dataset.rrAnswer)], a = {ask, text:'', busy:false, told:'' /* 하루 기록에 이미 더한 글 */, caret:[0, 0], box:null};
-  st.book.asks.set(ask.title, a); mountAsk(a, button);
-}
-function mountAsk(a, slot) {
-  const {ask} = a, book = st.book, form = document.createElement('form');
-  form.className = 'rr-answer-form';
-  form.innerHTML = `<textarea class="rr-input" rows="2" data-autogrow maxlength="${ANSWER_MAX}" aria-label="${esc(ask.title)} 답"></textarea><span>${esc(`${dayName(ask.day)} 하루 기록에 더해져요`)}</span><button type="button" class="row-act" data-rr-answer-close>취소</button><button type="submit" class="row-act">저장</button>`;
-  const box = form.firstChild; box.value = a.text;
-  Object.assign(a, {box, form}); mounted.add(a);
-  const close = () => { if (a.busy) return; book.asks.delete(ask.title); mounted.delete(a); a.box = null; paint(); };
-  box.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); close(); } });
-  form.querySelector('[data-rr-answer-close]').addEventListener('click', close);
-  form.addEventListener('submit', e => { e.preventDefault(); void sendAnswer(book, a); });
-  slot.replaceWith(form); fitAll(form); syncLocks();
-  if (a.caret) { box.focus(); box.setSelectionRange(...a.caret); a.caret = null; }
-}
-async function sendAnswer(book, a) {
-  const {ask} = a, text = a.box.value.replace(/\s+/g, ' ').trim(); if (!text || a.busy || locked()) return;
-  a.busy = true; syncLocks();
-  try {
-    if (a.told !== text) { await addAnswer(ask, text, rt); a.told = text; } // 보고서 저장만 실패했으면 [저장]을 다시 눌러도 하루 기록에 두 번 더하지 않는다
-    const job = edits.submit(book, put(`a:${ask.title}`, text), {undo:false, tell:false, wait:true});
-    if (await job.done !== 'saved') throw job.why;
-    book.asks.delete(ask.title); mounted.delete(a); a.box = null;
-    notify(`${dayName(ask.day)} 하루 기록에 더했어요.`);
-  } catch (error) { a.busy = false; if (shows(book)) restoreCells(); notify(error?.message || '저장하지 못했어요.', {error:true}); } // 쓴 글은 그대로
-}
-
 async function openLine(key) {
   const line = st.day?.full?.records.find(r => r.key === key); if (!line) return;
-  try { await (await import('./review-day-open.js')).openDayRecord(line.open, rt); }
+  try { await (await import('./review-day-open.js')).openDayRecord(line.open, rt, st.open); }
   catch { notify('원래 기록을 열지 못했어요. 다시 눌러 주세요.', {error:true}); }
 }
 
@@ -720,8 +695,8 @@ async function openLine(key) {
 const keeping = new Map(); // 책 id → 저장하는 중인 확정한 때('' = 확정 취소): 누른 즉시 화면에 보이고, 실패하면 걷힌다
 const keptAt = book => (keeping.has(book?.id) ? keeping.get(book.id) : keptOf(book?.note)?.at || '');
 const reading = () => st.phase === 'shown' && !st.edit && !!keptAt(st.book);
-// 저장하지 못한 글과 쓰다 만 답. 보는 모드에는 칸이 없으니 위 줄에 수로 보이고, 누르면 수정 모드의 제 칸으로 간다.
-const lostCount = book => book.cells.size + [...book.asks.values()].filter(a => (a.box ? a.box.value : a.text).trim()).length;
+// 저장하지 못한 글. 보는 모드에는 칸이 없으니 위 줄에 수로 보이고, 누르면 수정 모드의 제 칸으로 간다.
+const lostCount = book => book.cells.size;
 const readSig = () => JSON.stringify([edits.shown(st.book), lostCount(st.book), keptAt(st.book)]);
 let editLayer = null, readLayer = null; // 뒤로가기 한 겹씩: 수정 모드 → 보는 모드 → 모음
 const inLayer = name => (history.state?.kptuLayers || []).includes(name);
@@ -855,7 +830,7 @@ function paint() {
   const human = humanNodes(st.book.note), had = keptPhotos(root), hold = root.querySelector('[data-rr-hold]')?.style.height || '';
   const side = root.querySelector('[data-rr-day-panel] .rr-strip')?.scrollLeft || 0; // 옆으로 밀어 둔 그날 사진 줄의 자리
   const on = root.contains(document.activeElement) && document.activeElement.closest('.rr-strip') ? document.activeElement.dataset.rrPhoto : ''; // 초점이 있던 그날 사진
-  st.report = edits.shown(st.book); st.sig = readSig(); st.look = lookOf();
+  st.report = shownOf(st.book); st.sig = readSig(); st.look = lookOf();
   root.innerHTML = reportHtml(p, st.report, human);
   root.querySelector('[data-rr-hold]').style.height = hold;
   if (st.open) insertAfterRow(root.querySelector('.rr-cal'), st.open, dayHtml()); // 펼친 날은 다시 그려도 그대로(읽은 것 재사용)
@@ -868,6 +843,7 @@ function paint() {
 const status = text => { st.look = ''; const el = root.querySelector('[data-rr-status]'); if (el) el.textContent = text; };
 // 보고서 글(st.report) 말고 그 그림이 기대는 것 모두(reportHtml·머리 줄). 돌아왔을 때 둘 다 그대로면 다시 그리지 않는다.
 const lookOf = () => JSON.stringify([st.book.id, reading(), keptAt(st.book), reading() && lostCount(st.book), besides(), today(), st.phone, moving() || remaking(st.book), humanNodes(st.book.note)]);
+const usesPhone = report => Object.values(({...report.cover, ...Object.fromEntries(Object.entries(report.edits).filter(([k, v]) => k.startsWith('p:d:') && v).map(([k, v]) => [k, v.ref]))})).some(ref => ref.startsWith('ph:'));
 async function phoneOn() { // 폰 앱에서만 폰 사진첩 사진을 그린다(그리기 전에 안다 — 나중에 칸이 빠지지 않게)
   try { const p = await load.phone(); if (!p?.usable) return false; return !!(await p.hello())?.key; } catch { return false; }
 }
@@ -878,10 +854,11 @@ async function show(kind, from) {
   Object.assign(st, {kind, from});
   writePlace();
   const againButton = root.querySelector('[data-rr-again]'); if (againButton && moving()) { againButton.disabled = true; st.look = ''; } // 그림에 손을 댔으니 돌아오면 다시 그린다(다 읽기 전에 원래 기간으로 돌아와도 잠긴 채 남지 않게)
-  const busy = making(kind, from, rt);
+  const busy = making(kind, from, rt), pics = loadDayPics(run);
   try {
     if (!busy) {
-      const got = await openReport(kind, from, rt, async report => { if (live(run) && report.foods.some(f => f.ref.startsWith('ph:'))) st.phone = await phoneOn(); });
+      const got = await openReport(kind, from, rt, async report => { if (live(run) && usesPhone(report)) st.phone = await phoneOn(); });
+      if (got.report) await pics; // 달력 사진과 함께 한 번에 그린다(늦으면 먼저 그리고 온 뒤 맞춘다)
       if (!live(run)) return;
       if (got.report) { turn(got); return; }
       if (st.via === 'read') { closeToList(); notify('돌아보기를 찾지 못했어요.', {error:true}); return; } // 그사이 없어진 것을 새로 만들지 않는다
@@ -903,7 +880,7 @@ function turn({note, report}) {
   if (!kept && editLayer && inLayer('review-edit')) { const l = editLayer; editLayer = null; void l.close(); } // 다른 기기에서 확정을 취소했다
   if (!kept && st.via === 'read') { st.via = ''; writePlace(); }
   // 다른 화면에 다녀온 사이 바뀐 것이 없으면 그대로 둔다: 똑같은 그림으로 갈아 끼우면 막 누르려던 줄·초점이 사라진다.
-  if (seen && seen === lookOf() + JSON.stringify(edits.shown(book))) { restoreCells(); foldDay(); } else paint();
+  if (seen && seen === lookOf() + JSON.stringify(shownOf(book))) { restoreCells(); foldDay(); } else paint();
   if (st.open && !st.day) loadDay(st.open);
 }
 const period0 = () => reviewPeriod(st.kind, st.from); // 가려는 기간
@@ -911,7 +888,7 @@ async function finish(flight, run) {
   try {
     const made = await flight;
     if (!live(run)) return;
-    if (made.report.foods.some(f => f.ref.startsWith('ph:'))) st.phone = await phoneOn();
+    if (usesPhone(made.report)) st.phone = await phoneOn();
     if (!live(run)) return;
     turn(made);
     if (made.kept) { if (reading()) notify(made.kept, {error:true}); else status(made.kept); }
@@ -976,11 +953,12 @@ root.addEventListener('click', event => {
   }
   if (b.dataset.rrPut) { const key = b.dataset.rrPut, book = st.book; if (!locked()) void pickPhoto(b, {key, apply:x => change(book, key, x, '사진을 넣었어요.')}); return; }
   if (b.dataset.rrAnswer) { askAnswer(b); return; }
-  if (b.dataset.rrSlot?.startsWith('p:f:') && !reading()) { photoMenu(b); return; }
   if (b.hasAttribute('data-rr-photo')) void viewPhoto(b); // 표지·테마·그날 사진 = 크게 보기(바꾸기·빼기는 ⋯)
 });
 // 그날 줄(원래 기록 열기): 누르거나 Enter.
 root.addEventListener('click', event => { const el = event.target.closest?.('[data-rr-open]'); if (el && !String(getSelection?.() || '')) void openLine(el.dataset.rrOpen); });
+// 잠금이 걸리면 펼친 그날(하루 기록 글·마음 줄)을 접고 읽어 둔 것도 버린다.
+window.addEventListener('kptu:feature-lock-changed', () => { if (window.KPTUFeatureLock?.anyHidden?.('diary') && st.open) { toggleDay(st.open); st.day = null; } });
 root.addEventListener('keydown', event => { if (event.key === 'Enter' && event.target.matches?.('[data-rr-open]')) { event.preventDefault(); void openLine(event.target.dataset.rrOpen); } });
 root.addEventListener('click', event => { const el = event.target.closest?.('[data-rr-edit]'); if (el && !String(getSelection?.() || '')) editText(el); }); // 글자를 긁어 고르는 중이면 수정하지 않는다
 root.addEventListener('keydown', event => { if (event.key === 'Enter' && event.target.matches?.('[data-rr-edit]')) { event.preventDefault(); editText(event.target); } });

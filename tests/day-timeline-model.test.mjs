@@ -48,7 +48,7 @@ test('칩 숫자·날짜 옆 한 줄·끈 묶음 빼기', () => {
   assert.ok(shown.every(l => l.group !== 'telegram' && l.group !== 'record'));
   assert.equal(shown.length, lines.length - 5);
   assert.equal(visibleLines(lines, ['photo']).length, lines.length - 1);
-  assert.equal(GROUPS.length, 10);
+  assert.equal(GROUPS.length, 11);
 });
 
 test("마음(MIND-한장): 준 것만 종류 '마음'으로, 시각 있는 잠깐 멈춤은 시각순에 끼고, 주지 않으면 없다", () => {
@@ -64,4 +64,13 @@ test("마음(MIND-한장): 준 것만 종류 '마음'으로, 시각 있는 잠�
 test('빈 날·잘못된 값은 빈 목록', () => {
   assert.deepEqual(timelineLines(), []);
   assert.deepEqual(timelineLines({server: null, events: 'x', tasks: [null]}), []);
+});
+
+test("생활(2026-12-27): 준 줄은 종류 '생활'로 한 번만 — 같은 노트는 노트 줄로 또 나오지 않고, 주지 않으면 없다", () => {
+  const note = timelineLines({server, events, tasks}).find(l => l.group === 'note').open;
+  const life = [{kind:'note', ref:note.ref, at:null, label:'옷장', title:'가짜 셔츠'}];
+  const lines = timelineLines({server, events, tasks, life});
+  assert.equal(lines.filter(l => l.group === 'life').length, 1);
+  assert.equal(lines.filter(l => l.open.ref === note.ref).length, 1);
+  assert.equal(timelineLines({server, events, tasks}).some(l => l.group === 'life'), false);
 });

@@ -24,4 +24,10 @@ const OPENERS = {
     await window.KPTUAreaWindow.open({id:o.sub});
   },
 };
-export const openDayRecord = (open, rt = window.KPTURuntime) => OPENERS[open.kind](open, rt);
+Object.assign(OPENERS, {
+  call: async o => (await import('./source-open.js')).openCallSource(o.ref),
+  telegram: async (o, rt, day) => { const m = await import('./source-open.js'); return o.sub === 'mark' ? m.openTelegramItem(o.ref) : m.openTelegramSource(o.ref, day); },
+  mind: async o => (await import('./mind-day.js')).openMindRecord(o.sub, o.ref),
+  habit: async o => (await import('./source-open.js')).openHabitDay(o.ref, o.sub),
+});
+export const openDayRecord = (open, rt = window.KPTURuntime, day = '') => OPENERS[open.kind](open, rt, day);

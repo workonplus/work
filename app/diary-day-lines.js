@@ -15,13 +15,14 @@ import {chevHtml} from './fold-chevron.mjs';
 import {bindSideSwipe} from './side-swipe.js';
 import {claimGesture} from './gesture-claim.js';
 import {fullApp} from './my-features.js';
+import {recordInner} from './day-record-line.js';
 
 const RPC = '/rest/v1/rpc/app_day_lines';
 const KEEP_DAYS = 14, TODAY_MS = 5 * 60 * 1000, TASKS_MS = 5 * 60 * 1000;
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // 이 화면 위에 창으로 여는 종류와 다른 화면으로 가는 종류. 그 밖(원장·사업 기록 줄·업데이트)은 여는 화면이 없어 그 자리에서 펼치기만 한다.
-const OPENS = new Set(['diary', 'photo', 'event', 'task', 'report', 'org', 'call', 'telegram', 'note', 'mind']);
-const LEAVES = new Set(['task', 'call', 'telegram', 'note', 'mind']);
+const OPENS = new Set(['habit', 'diary', 'photo', 'event', 'task', 'report', 'org', 'call', 'telegram', 'note', 'mind']);
+const LEAVES = new Set(['habit', 'task', 'call', 'telegram', 'note', 'mind']);
 
 /**
  * ctx: {rt, owner(): 주인 열쇠, today(): 오늘 날짜, showText(): [글] 탭으로, moveDay(step): 전날(-1)·다음 날(1), note(text): 한 줄 알림,
@@ -47,14 +48,15 @@ export function createDayLines(ctx) {
     return day >= doneCoverFrom(got.days, ctx.today()) && day <= ctx.today() ? tasksOn(got.tasks, day) : [];
   }
   async function readDay(day) {
-    const [server, events, tasks] = await Promise.allSettled([
+    const [server, events, tasks, life] = await Promise.allSettled([
       rt.api(RPC, {method:'POST', singleFlight:false, body:{p_day:day, p_kinds:null}}),
       import('./diary-context.js').then(m => m.readDayEvents(day, rt)),
       readTasks(day),
+      import('./day-life-lines.js').then(m => m.readLifeLines(day, rt, {today:ctx.today()})),
     ]);
     if (server.status === 'rejected' || !Array.isArray(server.value?.lines)) throw server.reason || new Error('day_lines');
     return {server:server.value.lines, events:events.status === 'fulfilled' ? events.value : [], tasks:tasks.status === 'fulfilled' ? tasks.value : [],
-      eventsFailed:events.status === 'rejected'};
+      eventsFailed:events.status === 'rejected', life:life.status === 'fulfilled' ? life.value.lines : [], lifeFailed:life.status === 'rejected' || life.value.failed.length > 0};
   }
   // 그날 읽기(메모리에 한 벌). sign = 그날 하루 기록의 판(바뀌면 다시 받는다). 실패한 읽기는 기억하지 않는다.
   function reading(day, sign) {
@@ -75,7 +77,7 @@ export function createDayLines(ctx) {
   };
   const lineHtml = (day, line) => {
     const id = `${day}|${line.key}`, more = !!line.more, opens = OPENS.has(line.open.kind) || isPromise(line), on = open.has(id);
-    const inner = `<span class="ddl-time">${esc(line.time)}</span><span class="ddl-kind">${esc(line.label)}</span><span class="ddl-title">${esc(line.title)}</span>`;
+    const inner = recordInner(line, {kind:'ddl-kind', time:'ddl-time', text:'ddl-title'});
     const name = `${line.time ? line.time + ' ' : ''}${line.label} ${line.title}`;
     // 여는 화면이 있는 줄 = 누르면 그 화면. 없는 줄 = 펼칠 글이 있으면 누르면 펼침, 없으면 글자 줄.
     const main = opens ? `<button type="button" class="row-act ddl-line" data-ddl-open="${esc(line.key)}" aria-label="${esc(name)} 열기">${inner}</button>`
@@ -94,8 +96,9 @@ export function createDayLines(ctx) {
     if (pick !== 'all' && !counts.some(c => c.group === pick)) pick = 'all'; // 그 종류가 없는 날은 전체
     const lines = pick === 'all' ? all : visibleLines(all, counts.filter(c => c.group !== pick).map(c => c.group));
     host.innerHTML = barHtml(day, all.length ? counts : null)
-      + (all.length ? `<ul class="ddl-list" data-ddl-list>${lines.map(line => lineHtml(day, line)).join('')}</ul>` : emptyHtml('이 날 기록 없음', {attrs:'data-ddl-empty'}))
+      + (all.length ? `<ul class="ddl-list drl-list" data-ddl-list>${lines.map(line => lineHtml(day, line)).join('')}</ul>` : emptyHtml('이 날 기록 없음', {attrs:'data-ddl-empty'}))
       + (read.data.eventsFailed ? '<p class="ddl-note" data-ddl-note>일정을 불러오지 못했어요</p>' : '')
+      + (read.data.lifeFailed ? '<p class="ddl-note" data-ddl-note="life">생활 기록 일부를 불러오지 못했어요</p>' : '')
       + (read.mind?.failed ? '<p class="ddl-note" data-ddl-note="mind">마음을 불러오지 못했어요</p>' : '');
   }
   let at = {day:'', read:null}, mindTurn = 0; // mindTurn: 마음 줄을 마지막으로 물은 차례(늦게 온 앞 답이 새 답을 덮지 않게)
@@ -144,6 +147,7 @@ export function createDayLines(ctx) {
     else if (o.kind === 'mind') ok = await ctx.openMind(o.sub, o.ref);
     else if (o.kind === 'telegram') { const m = await import('./source-open.js'); ok = o.sub === 'mark' ? await m.openTelegramItem(o.ref) : await m.openTelegramSource(o.ref, day); }
     else if (o.kind === 'note') ok = await (await import('./source-open.js')).openNote(o.ref, {rt});
+    else if (o.kind === 'habit') ok = await (await import('./source-open.js')).openHabitDay(o.ref, o.sub);
     else if (o.kind === 'task') { const [t, m] = await Promise.all([import('./basket-note-tasks.js'), import('./source-open.js')]); t.requestTaskOpen(o.ref, rt); ok = await m.openOnScreen('tasks'); }
     if (ok === false) { back = null; ctx.note('그 화면을 열지 못했어요. 다시 시도해 주세요.'); }
   }

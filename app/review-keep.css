@@ -60,10 +60,6 @@
 #reviewView .rr .rk-mag .rr-art-body > *{ margin-top:22px; }
 #reviewView .rr .rk-mag :is(.rr-art-ph,.rr-story-ph){ border-radius:2px; }
 #reviewView .rr .rk-mag .rr-art-ph{ aspect-ratio:1; max-height:none; border-radius:0; }
-#reviewView .rr .rk-mag .rr-quotes{ margin-top:8px; border:0; columns:auto; }
-#reviewView .rk-mag .rr-quotes li{ display:block; padding:18px 0; }
-#reviewView .rk-mag .rr-quotes time{ display:block; padding:0; font-size:var(--ds-report-small); }
-#reviewView .rk-mag .rr-quotes b{ font-size:var(--ds-mag-quote); letter-spacing:-.02em; }
 @keyframes rk-from-left{ from{ transform:translateX(-36px); opacity:.3; } }
 @keyframes rk-from-right{ from{ transform:translateX(36px); opacity:.3; } }
 @media (prefers-reduced-motion:no-preference){ #reviewView .rk-in-left{ animation:rk-from-left .18s ease-out; } #reviewView .rk-in-right{ animation:rk-from-right .18s ease-out; } }

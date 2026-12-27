@@ -7,19 +7,17 @@ for (const [name, size] of [['PC 1280', {width:1280, height:800}], ['폰 412', {
   test.describe(name, () => {
     test.use({viewport:size, hasTouch:size.width < 1000});
 
-    test('홈 지난주 한 줄: 일요일엔 있고, 누르면 그 주 보고서, 뒤로가기 한 번 = 홈, ×는 칸 끄기', async ({page}) => {
+    test('홈 지난주 한 줄: 일요일엔 있고, 누르면 그 주 보고서, 뒤로가기 한 번 = 홈. 이름은 돌아보기, ✕ 없음(2026-12-27 사용자 결정)', async ({page}) => {
       const {seen} = await openReviewHome(page, {now:'2026-12-20T01:00:00Z'});
       const line = page.locator('#homeView [data-home-review]');
       await expect(line).toHaveCount(1);
-      await expect(line).toContainText('지난주 돌아보기'); await expect(line).toContainText('12월 3주');
+      await expect(line.locator('.journal-review-name')).toHaveText('돌아보기'); await expect(line.getByRole('button')).toHaveCount(1); await expect(line).toContainText('12월 3주');
       expect((await line.boundingBox()).height).toBeLessThan(60);
       await line.locator('[data-home-review-open]').click();
       await expect.poll(() => current(page), {timeout:20000}).toBe('review');
       await expect(page.locator('#reviewView [data-rr-name]')).toHaveText('12월 3주');
       await page.goBack();
       await expect.poll(() => current(page)).toBe('home');
-      await line.locator('[data-home-off-hide="review"]').click();
-      await expect(line).toHaveCount(0);
       expect(seen.errors).toEqual([]);
     });
 
@@ -27,7 +25,7 @@ for (const [name, size] of [['PC 1280', {width:1280, height:800}], ['폰 412', {
       const {seen} = await openReviewHome(page, {now:'2027-01-02T01:00:00Z'}); // 토요일
       const line = page.locator('#homeView [data-home-review]');
       await expect(line).toHaveCount(1);
-      await expect(line).toContainText('지난달 돌아보기');
+      await expect(line).toContainText('돌아보기');
       await line.locator('[data-home-review-open]').click();
       await expect.poll(() => current(page), {timeout:20000}).toBe('review');
       await expect(page.locator('#reviewView [data-rr-name]')).toHaveText('2026년 12월');
