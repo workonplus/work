@@ -57,6 +57,9 @@ const REVIEWED = {
   // NOTE-기록넣기 DB ①(note_embed_read, 요청 #4980): 넣은 기록이 내 휴지통에 있는지와 그 제목(조직 이름 · 한 줄)만 답한다. authenticated만 실행.
   // 작업공간은 서버가 정한다(부른 사람이 주인인 작업공간). 남의 조직 기록은 없는 것과 같은 답(null)이다.
   'private.app_embed_hidden': /from public\.app_suborganization_updates u join public\.app_suborganizations o on o\.id = u\.organization_id\s+where u\.id = p_id and \(u\.deleted_at is not null or o\.deleted_at is not null\)\s+and o\.workspace_id = any \(array\(select private\.app_my_owner_workspaces\(\)\)\)/i,
+  // RLS-주인확인한번 ③(20270101050000): 읽기 정책이 질의마다 한 번 부른다. 조직 id만(이름 없음), 부른 사람이 주인인 작업공간(auth.uid()로 서버가 정함) 것만. authenticated만 실행.
+  // 휴지통 조직의 id도 준다 — app_is_owner_organization과 같은 답이어야 딸린 줄이 보이는 범위가 그대로다.
+  'private.app_my_owner_organizations': /^\s*select o\.id\s+from public\.app_suborganizations o\s+where o\.workspace_id in \(select private\.app_my_owner_workspaces\(\)\)\s*$/i,
   'private.app_report_area_by_name': /from public\.app_suborganizations so[\s\S]*l\.workspace_id = p_ws[\s\S]*m\.workspace_id = p_ws[\s\S]*where so\.workspace_id = p_ws/i,
 };
 
