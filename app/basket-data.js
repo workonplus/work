@@ -628,7 +628,7 @@ const metaGuardValue = (key, value) => typeof value === 'string' ? `&metadata->>
 // The same guard as noteTaskGuard (basket-note-tasks.js) for the first recorded task.
 const taskGuard = id => `&metadata->tasks->0->>task_id=${id == null ? 'is.null' : 'eq.' + encodeURIComponent(typeof id === 'string' ? id : JSON.stringify(id))}`;
 const firstTaskId = metadata => { const first = Array.isArray(metadata.tasks) ? metadata.tasks[0] : null; return plainObject(first) ? first.task_id : null; };
-// 같은 노트의 metadata는 한 번에 하나씩 쓴다(둘이 같은 옛 값을 읽으면 앞 것이 지워진다, 요청 3885).
+// 같은 노트의 metadata는 하나씩 쓴다(요청 3885).
 const metaTurn = new Map();
 function patchNoteMetadata(note, ...rest) {
   const mine = Promise.resolve(metaTurn.get(note.id)).then(() => patchNoteMetadataNow(note, ...rest)), done = mine.catch(() => {});

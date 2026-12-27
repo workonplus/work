@@ -31,7 +31,7 @@ export function myFeaturesOrNull(rt = window.KPTURuntime) {
   }
   return cache.get(key);
 }
-/** 다른 부품이 먼저 보낸 물음이 아직 가는 중인가(지금 myFeaturesOrNull을 부르면 그 물음의 답을 나눠 받는다). */
+/** 다른 부품이 보낸 물음이 가는 중인가. */
 export const featuresAsking = (rt = window.KPTURuntime) => { const key = keyOf(rt); return cache.has(key) && !settled.has(key); };
 /** 이미 받은 기능 목록(아직 없거나 못 읽었으면 null — 부르는 쪽은 메뉴와 같이 null이면 빼지 않는다). 없으면 묻기를 시작해 둔다. */
 export function featuresNow(rt = window.KPTURuntime) {
