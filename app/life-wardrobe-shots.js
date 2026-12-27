@@ -160,7 +160,7 @@ export function createShots({rt, S, list, root, noteOf, hidden, inLine, patchNot
   function forget(id) { for (const f of jobs.get(id)?.files || []) URL.revokeObjectURL(f.url); jobs.delete(id); drafts.delete(id); fresh.delete(id); swap.delete(id); }
 
   // ---------- 그날 창 ----------
-  // 사진 | 그림을 나란히 보고, 아래 [옷 바꾸기]에서 자리마다 고른다. 아직 저장 전이면 펼쳐져 있다. 사진·그림을 누르면 그것만 크게(다시 누르면 나란히).
+  // 사진 | 그림을 나란히 보고, 아래 [옷 바꾸기]에서 자리마다 고른다. 아직 저장 전이면 펼쳐져 있다. 사진을 누르면 사진만 크게(다시 누르면 나란히), 코디 그림을 누르거나 두 손가락으로 벌리면 늘 그림만 전체 화면(life-wardrobe-full.js — 다른 코디 그림과 같게).
   const pickHtml = `<div class="lw-pick"><span class="lw-pick-pic">${iconSvg('camera', {size: 28})}</span><span class="lw-pick-acts">${mouseOnly() ? '' : '<button type="button" class="row-act" data-lc-photo="camera">사진 찍기</button>'}<button type="button" class="row-act" data-lc-photo="file">사진 선택</button></span></div>`;
   const inputs = '<input type="file" accept="image/*" capture="environment" hidden data-lc-file="camera"><input type="file" accept="image/*" multiple hidden data-lc-file="file">';
   const headHtml = (left, save) => `<div class="bottom-sheet-head lw-form-head">${left}<button type="button" class="icon-btn" data-lc-close aria-label="닫기">✕</button>${save ? '<button type="button" class="primary" data-lc-save disabled>저장</button>' : ''}</div>`;
@@ -172,13 +172,13 @@ export function createShots({rt, S, list, root, noteOf, hidden, inLine, patchNot
     const at = day ? entriesOf(day) : [], first = pick ? null : at.find(n => n.id === id) || at[0] || null, label = day ? `${dateLabel(day, {today: todayKey()})} 입은 옷` : '입은 옷';
     const w = {day, id: first?.id || null, sheet: null, wide: '', form: null, open: null};
     const html = first ? `<div class="lw-form lc-form">${headHtml(`<span class="lc-date"><input type="date" data-lc-date max="${todayKey()}" aria-label="입은 날"></span>`, true)}<div class="lw-chips" data-lc-tabs role="group" aria-label="이 날 입은 옷" hidden></div>`
-      + '<div class="lc-pics" data-lc-pics><button type="button" class="row-act lc-pane" data-lc-wide="photo" aria-label="사진 크게"><span class="lc-face lc-strip" data-lc-photos></span></button><button type="button" class="row-act lc-pane lc-draw" data-lc-wide="draw" aria-label="코디 그림 크게"><span class="lc-face" data-lc-draw></span></button></div><div class="lc-outs" data-lc-outs hidden></div>'
+      + '<div class="lc-pics" data-lc-pics><button type="button" class="row-act lc-pane" data-lc-wide="photo" aria-label="사진 크게"><span class="lc-face lc-strip" data-lc-photos></span></button><button type="button" class="row-act lc-pane lc-draw" data-lc-wide="draw" aria-label="코디 그림 전체 화면"><span class="lc-face" data-lc-draw></span></button></div><div class="lc-outs" data-lc-outs hidden></div>'
       + '<p class="lc-say" data-lc-say role="status"></p><div class="lc-both" data-lc-both hidden><span>이 날 입은 옷이 또 있어요</span><span class="ds-seg" role="group" aria-label="같은 날 입은 옷"><button type="button" class="ds-seg-btn" data-lc-keep="both">둘 다</button><button type="button" class="ds-seg-btn" data-lc-keep="swap">바꾸기</button></span></div>'
       + `<div class="lo-look-name lc-names" data-lc-names></div><div class="lw lc-lw"><div class="lw-acts lc-acts"><button type="button" class="row-act" data-lc-photo="${mouseOnly() ? 'file' : 'camera'}">＋ 사진</button>${mouseOnly() ? '' : '<button type="button" class="row-act" data-lc-photo="file">＋ 앨범</button>'}<button type="button" class="row-act" data-lc-more-day hidden>그날 사진</button><button type="button" class="row-act" data-lc-outfit>코디 열기</button><button type="button" class="row-act" data-lc-unwear>입음 빼기</button><button type="button" class="row-act lc-del" data-lc-delete>삭제</button></div>`
       + `<details class="lw-more-box" data-lc-swap><summary>옷 바꾸기</summary><div class="lo-slots" data-lo-slots></div></details></div>${inputs}</div>`
       : `<div class="lw-form lc-form">${headHtml(`<b>${esc(label)}</b>`, false)}${day ? rowHtml : pickHtml}<p class="lc-say" data-lc-say role="status"></p>${inputs}</div>`;
     const sheet = openBottomSheet({id: 'lifeWornSheet', className: 'lw-sheet', label, html, trigger, host: document.querySelector('#appView') || document.body, onClick: b => tap(b), onClose: () => { if (W === w) W = null; for (const one of [...swap]) finishSwap(one); }});
-    w.sheet = sheet; W = w; const p = sheet.panel;
+    w.sheet = sheet; W = w; const p = sheet.panel; if (first) kit.spread(p, '[data-lc-wide="draw"]', showFull);
     for (const input of p.querySelectorAll('[data-lc-file]')) input.addEventListener('change', () => { if (input.files?.length) void add(input.files, {day, trigger}); });
     p.addEventListener('dragover', e => { if ([...e.dataTransfer?.types || []].includes('Files')) e.preventDefault(); });
     p.addEventListener('drop', e => { if (!e.dataTransfer?.files?.length) return; e.preventDefault(); e.stopPropagation(); void add(e.dataTransfer.files, {day, trigger}); });
@@ -222,6 +222,8 @@ export function createShots({rt, S, list, root, noteOf, hidden, inLine, patchNot
     if (d.open.length) return `선택할 옷 ${d.open.length} · ${[...new Set(d.open.map(g => SLOT_NAMES[g.slot]))].join('·')}`;
     return !d.rows.length && !d.guess.length ? `아직 옷을 선택하지 않았어요${canReadWear(rt) ? again('옷 찾기') : ''}` : '';
   }
+  // 그날 코디 그림만 전체 화면. 닫으면 이 창 그대로.
+  function showFull(b) { const id = W?.id; if (id) kit.openFull(`shot:${id}`, b, () => { const note = W?.id === id && noteOf(id); return note ? {rows: isShot(note) ? draftOf(note).rows : rowsOf(note), lay: kit.noteLay(note)} : null; }); }
   const setHtml = (el, html) => { if (el.lcHtml === html) return false; el.innerHTML = html; el.lcHtml = html; return true; };
   function photosHtml(note) { const job = jobs.get(note.id), kept = new Set(imagesOf(note).map(f => f.drive_file_id)), fresh = (job?.files || []).filter(f => !f.sent || kept.has(f.sent)), all = fresh.length && fresh.length >= kept.size; return all ? fresh.map((f, i) => `<img alt="입은 옷 사진 ${i + 1}" src="${esc(f.url)}">`).join('') : imagesOf(note).map(f => `<span class="lw-photo" data-lc-pic="${esc(f.drive_file_id)}"></span>`).join('') || iconSvg('camera', {size: 28}); }
   // go = 고른 옷이 보이게 줄을 굴린다(처음 열 때·읽은 것이 왔을 때).
@@ -274,6 +276,7 @@ export function createShots({rt, S, list, root, noteOf, hidden, inLine, patchNot
     if (!note) return;
     if ('lcMoreDay' in d) { const day = w.day; void w.sheet.close({focus: false}).then(() => openDay(day, null, null, {pick: true})); return; }
     if (d.lcTab) { if (d.lcTab !== w.id) { Object.assign(w, {id: d.lcTab, wide: '', form: null, open: null}); paint(true); } }
+    else if (d.lcWide === 'draw') showFull(b);
     else if (d.lcWide) { w.wide = w.wide === d.lcWide ? '' : d.lcWide; paint(); }
     else if ('lcSave' in d) void save();
     else if (d.lcKeep) { for (const n of entriesOf(w.day)) swap.delete(n.id); if (d.lcKeep === 'swap') swap.add(note.id); paint(); }
