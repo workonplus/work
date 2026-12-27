@@ -36,7 +36,7 @@ export function parseWorkScopeRequest(b: Record<string, unknown>): { week_start:
 }
 
 export type WorkScopeLine = { ref: string; day: string; text: string };
-// 읽은 노트 행 → AI에 보낼 줄. 그 주·그 작업공간의 일기(kind=diary, DAY-합치기: '오늘 한 일'의 원본) 행만, 보관·AI 내보내기 끔 행은 통째로 뺀다. 줄 글은 원래 글(가림은 workScopeMaterial).
+// 읽은 노트 행 → AI에 보낼 줄. 그 주·그 작업공간의 일기(kind=diary, DAY-합치기: '오늘 한 일'의 원본) 행만, 보관한 행은 통째로 뺀다(AI 재료로 가르지 않음 — 2026-12-12 사용자 결정). 줄 글은 원래 글(가림은 workScopeMaterial).
 // skipped = 보내지 않은 줄 수(기록용 숫자).
 export function workScopeLines(rows: unknown, monday: string, workspaceId: string): { lines: WorkScopeLine[]; all: { day: string; text: string }[]; skipped: number } {
   const days = new Set(weekDayKeys(monday)), lines: WorkScopeLine[] = [], every: { day: string; text: string }[] = [];
@@ -48,7 +48,7 @@ export function workScopeLines(rows: unknown, monday: string, workspaceId: strin
     if (String(r.workspace_id).toLowerCase() !== workspaceId || r.kind !== "diary" || typeof r.raw_text !== "string") continue;
     const all = r.raw_text.split("\n").map((s) => s.trim()).filter(Boolean);
     for (const text of all) every.push({ day: r.journal_day as string, text });
-    if (r.archived_at != null || r.ai_export_allowed !== true) { skipped += all.length; continue; }
+    if (r.archived_at != null) { skipped += all.length; continue; }
     for (const text of all) {
       if ([...text].length > WORK_SCOPE_LINE_CHARS || lines.length >= WORK_SCOPE_MAX_LINES) { skipped++; continue; }
       lines.push({ ref: `w${lines.length + 1}`, day: r.journal_day as string, text });

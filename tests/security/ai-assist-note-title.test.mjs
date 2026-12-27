@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 
 // NOTE-탐색기 ③: the real ai-assist handler, kind=note_title, with a synthetic Supabase (Auth + PostgREST with owner RLS) and a mocked
 // OpenAI. No network, no real key, synthetic text only. The screen sends one note id; the server reads the note with the caller's token,
-// makes a short title once (never over a title the owner wrote, never for AI-excluded or archived notes; password- or key-looking parts are masked before sending), stores it only in
+// makes a short title once (never over a title the owner wrote, never for archived notes; password- or key-looking parts are masked before sending), stores it only in
 // metadata.ai_title of that row (title column untouched) and counts the call in the monthly AI usage.
 const {createAiAssistHandler,DAILY_LIMITS}=await import('../../supabase/functions/ai-assist/handler.ts');
 const nt=await import('../../supabase/functions/ai-assist/note-title.ts');
@@ -73,7 +73,6 @@ test('owner: one AI call, the short title stored only in metadata.ai_title (othe
 for(const [name,extra,reason] of [
   ['an own title (different from the first line)',{title:'내가 쓴 제목'},'own_title'],
   ['an AI title already made',{metadata:{ai_title:'이미 만든 제목'}},'done'],
-  ['an AI-excluded note',{ai_export_allowed:false},'not_allowed'],
   ['an archived note',{archived_at:AT},'not_allowed'],
   ['a very short note',{title:'',raw_text:'짧음'},'short'],
 ])test(`skipped without AI and without usage: ${name}`,async()=>{
@@ -84,6 +83,12 @@ for(const [name,extra,reason] of [
   assert.equal(calls.openai.length,0);
   assert.ok(calls.rest.every(c=>c.method==='GET'),'nothing written');
   assert.equal(db.app_ai_daily_usage.length,0);
+});
+
+test('a note with ai_export_allowed=false gets a title like any own note (user decision 2026-12-12)',async()=>{
+  const {handler,calls}=harness({notes:[note(1,{ai_export_allowed:false})]});
+  const out=await (await post(handler,{kind:'note_title',id:id(1)})).json();
+  assert.equal(out.skipped,undefined);assert.equal(calls.openai.length,1);
 });
 
 test('a note changed after it was read is not overwritten; another owner\'s note is not found; bad requests are refused',async()=>{
