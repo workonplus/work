@@ -95,9 +95,9 @@ export function createFlats({rt, about, bodied = () => null, plainPic = () => nu
   function fillWorn(el, list, lay, picOf = key => ready.get(key)) {
     const body = picOf(bodyKey(bodyOf(list))), rows = wornOrder(onBody(list, body).map(({slot, note}) => { const a = about(note); return {id: note.id, slot: plyOf(slot, a.part), neck: a.neck, pic: picOf(wearKey(note, list))}; })), on = art.dress(rows, body, lay.tuck ? shirtOf(list) : null), v = wornView(body.box, on.rows.map(x => x.pic.box)); // 보일 자리는 줄인 뒤의 자리로
     const at = {left: -v.x / v.w, top: -v.y / v.h, width: WORN.w / v.w, height: WORN.h / v.h}, part = b => ({x: b.x0 / WORN.w, y: b.y0 / WORN.h, w: (b.x1 - b.x0) / WORN.w, h: (b.y1 - b.y0) / WORN.h});
-    // 몸을 고친 조각(목 빈틈 메움 — 몸 바로 위·옷 아래, 얼굴·손 — 옷 위·모자와 소품 아래)은 누르지 않는 따로 칸(lo-g-lift).
+    // 몸을 고친 조각(목 빈틈 메움 — 몸 바로 위·옷 아래, 바짓단 안쪽 — 신발 바로 아래, 얼굴·손 — 옷 위·모자와 소품 아래)은 누르지 않는 따로 칸(lo-g-lift).
     const lift = art => { const g = piece(at, body, part(body.box), '', art); g.className = 'lo-g-lift'; g.style.position = 'absolute'; g.style.pointerEvents = 'none'; return g; };
-    const clothes = on.rows.map(x => piece(at, x.pic, part(x.pic.box), x.id, x.art)); if (on.front) clothes.splice(on.at, 0, lift(on.front));
+    const clothes = on.rows.map(x => piece(at, x.pic, part(x.pic.box), x.id, x.art)); if (on.front) clothes.splice(on.at, 0, lift(on.front)); if (on.under) clothes.splice(on.under.at, 0, lift(on.under.art)); // 신발은 늘 얼굴·손보다 아래라 자리가 안 밀린다
     frame(el, 'worn', [piece(at, body, part(body.box), '', on.body), ...(on.gap ? [lift(on.gap)] : []), ...clothes], `aspect-ratio:${v.w}/${v.h};--lo-ratio:${v.w / v.h}`);
   }
   // 옷 한 벌을 놓인 자리({x, y, r, w, h} — 옷이 있는 자리 기준)에. 그림 여백이 달라도 옷 가운데가 x·y이고 그 점을 중심으로 돈다.
