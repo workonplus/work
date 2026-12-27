@@ -1,7 +1,7 @@
 // 돌아보기 고치기의 주인(app/review-edits.mjs): 고침이 어느 노트의 것이고 가는 중·됨·안 됨인지, 되돌리기 기록의 차례. 화면·서버 없이 본다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createEdits, put, themeEdit, textEdit, dropTheme, setPara} from '../app/review-edits.mjs';
+import {createEdits, put, themeEdit, textEdit, dropTheme, moveTheme, setPara} from '../app/review-edits.mjs';
 import {cleanReport, withEdit, applyEdits} from '../app/review-report-model.mjs';
 import {reviewPeriod} from '../app/my-review-model.mjs';
 
@@ -52,6 +52,17 @@ test('저장이 가는 중 되돌리기 = 직전 것(다른 자리·같은 자�
     assert.deepEqual(server.n1.edits, {title:'하나'});
     await ctrlZ(); assert.deepEqual(server.n1.edits, {});
   }
+});
+
+test('앞 고침의 저장이 늦게 끝나도 그 알림은 뒤 고침의 알림 자리에 뜨지 않는다', async () => {
+  const {server, stack, said, edits, a, gate} = setup(), open = gate();
+  const first = edits.submit(a, moveTheme('t1', 1), {label:'차례를 바꿨어요.'}), second = edits.submit(a, dropTheme('t2'), {label:'테마를 뺐어요.'});
+  open(); await first.done;
+  assert.deepEqual(said, [], '뒤 고침이 가는 중이면 앞일의 [되돌리기]를 띄우지 않는다');
+  await second.done;
+  assert.deepEqual(said, [['테마를 뺐어요.', true]]);
+  assert.deepEqual(stack.map(e => e.label), ['차례를 바꿨어요.', '테마를 뺐어요.'], '되돌리기 기록에는 둘 다 있다');
+  assert.deepEqual(server.n1.edits['t-order'].drop, ['t2']);
 });
 
 test('되돌리기 저장이 실패하면 화면은 서버 값이고, 기록은 제 차례로 돌아온다', async () => {

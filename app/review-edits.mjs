@@ -166,7 +166,8 @@ export function createEdits(host) {
     const say = () => {
       if (!got) host.say(job.why?.message || '저장하지 못했어요.', {error:true});
       else if (job.skipped) host.say(CHANGED, {error:true});
-      else if (!job.undone) host.say(job.label, {entry:job.entry});
+      // 저장을 기다리는 사이 다음 고침을 했으면 이 알림은 띄우지 않는다: 방금 한 일의 알림 자리에 앞일의 [되돌리기]가 나타나 엉뚱한 것을 되돌린다(Ctrl+Z 기록에는 그대로 있다).
+      else if (!job.undone && ![...books.values()].some(b => b.jobs.some(j => j.tell && !j.undone && j.seq > job.seq))) host.say(job.label, {entry:job.entry});
     };
     if (job.gate) void job.gate.then(say); else say();
   }
