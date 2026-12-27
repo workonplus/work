@@ -1,0 +1,9 @@
+-- SELECT only. Save before apply. pg_catalog와 migration 기록만 읽고 행 값은 읽지 않는다.
+select 'policy' as kind, p.tablename||'.'||p.policyname as name, p.permissive||' '||p.cmd||' '||array_to_string(p.roles, ',')||' using '||coalesce(p.qual, 'none')||' check '||coalesce(p.with_check, 'none') as definition
+  from pg_policies p where p.schemaname = 'public' and p.tablename in ('app_suborganization_updates','app_suborganization_status_items','app_suborganization_timeline','app_suborganization_affiliations','app_suborganization_assignees','app_suborganization_weekly_reports','app_suborganization_dispute_stages','app_document_ai_index','app_news_articles','app_outside_articles','app_outside_article_sentences')
+union all select 'table ACL', c.relname::text, c.relrowsecurity::text||':'||c.relforcerowsecurity::text||':'||coalesce(c.relacl::text, 'none')
+  from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and c.relname in ('app_suborganization_updates','app_suborganization_status_items','app_suborganization_timeline','app_suborganization_affiliations','app_suborganization_assignees','app_suborganization_weekly_reports','app_suborganization_dispute_stages','app_document_ai_index','app_news_articles','app_outside_articles','app_outside_article_sentences')
+union all select 'function', p.proname::text, md5(p.prosrc)||':'||p.prosecdef::text||':'||p.provolatile::text||':'||coalesce(array_to_string(p.proconfig, ','), 'none')||':'||coalesce(p.proacl::text, 'none')
+  from pg_proc p where p.pronamespace = 'private'::regnamespace and p.proname in ('app_is_owner_document', 'app_is_owner_organization', 'app_is_workspace_owner', 'app_my_owner_workspaces', 'app_news_marked_by_me', 'app_news_reader_ok', 'app_news_scrap_reader_ok', 'app_my_owner_documents', 'app_my_owner_organizations')
+union all select 'history', version, name from supabase_migrations.schema_migrations where version = '20270101050000'
+order by 1, 2;
