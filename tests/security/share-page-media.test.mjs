@@ -235,7 +235,7 @@ function reader(blocks,{status='published',dead=false}={}){
   async mediaForPage(pageId,ids){calls.push(['media',pageId,ids]);return rows.filter(r=>r.page_id===pageId&&ids.includes(r.id)).map(({id,storage_path})=>({id,storage_path}));},
   async signMedia(p,s){calls.push(['sign',p,s]);return `https://x.supabase.co/sign/${p}`;},
  },{now:()=>Date.parse('2026-10-20T00:00:00Z'),log:()=>{}});
- return {calls,post:()=>h(new Request('https://x/f',{method:'POST',headers:{'Content-Type':'application/json',Origin:'https://work.bokdoong.com'},body:JSON.stringify({token:'a1'.repeat(32)})}))};
+ return {calls,post:()=>h(new Request('https://x/f',{method:'POST',headers:{'Content-Type':'application/json',Origin:'https://share.workonplus.com'},body:JSON.stringify({token:'a1'.repeat(32)})}))};
 }
 test('read: live link gets short addresses only for this page\'s recorded photos; the others are not signed',async()=>{
  assert.equal(SIGN_SECONDS,300);

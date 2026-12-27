@@ -104,7 +104,7 @@ test('TRASH 공유 페이지: prechecks, apply, delete goes to trash and closes 
    pageById:pid=>as('service_role',null,async c=>(await c.query('select id,title,blocks,status from public.app_share_pages where id=$1',[pid])).rows[0]??null),
   };
   const handler=createShareReadHandler({linkByHash:async h=>{const r=await reader.linkByHash(h);return r&&{...r,expires_at:r.expires_at?.toISOString()??null,disabled_at:r.disabled_at?.toISOString()??null};},pageById:reader.pageById},{log:()=>{}});
-  const open=token=>handler(new Request('https://x.supabase.co/functions/v1/share-page-read',{method:'POST',headers:{'Content-Type':'application/json',Origin:'https://work.bokdoong.com'},body:JSON.stringify({token})})).then(r=>r.status);
+  const open=token=>handler(new Request('https://x.supabase.co/functions/v1/share-page-read',{method:'POST',headers:{'Content-Type':'application/json',Origin:'https://share.workonplus.com'},body:JSON.stringify({token})})).then(r=>r.status);
   await mk(1,{status:'published'});await mk(2,{status:'draft'});await mk(3,{status:'archived'});await mk(4,{status:'published'});await mk(5);await mk(50,{ws:WS_B,status:'published'});
   const tok1=await mkLink(1),tok4=await mkLink(4);await mkLink(2);await mkLink(3);await mkMedia(1,601);await mkMedia(1,602);
   const before=(await pool.query(snapshot)).rows,beforeCheck=v((await pool.query(precheck)).rows),linksBefore=(await pool.query('select count(*)::int n from public.app_share_page_links')).rows[0].n,mediaBefore=(await pool.query('select count(*)::int n from public.app_share_page_media')).rows[0].n;

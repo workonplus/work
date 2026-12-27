@@ -230,8 +230,9 @@ export function sharePhotoIds(blocks: unknown[]): string[] {
 }
 
 // BLOG ①: 명진 블로그 화면(bokdoong.com, docs/design/blog.md 5절) 정확히 하나를 더한다.
-// BLOG 주소 ①(요청 #3650): 새 공유 주소(앱과 다른 출처) 정확히 하나를 더한다. work.bokdoong.com은 301 단계 뒤 뺀다.
-export const ALLOWED_ORIGINS = new Set(["https://work.bokdoong.com", "https://bokdoong.com", "https://share.workonplus.com"]);
+// BLOG 주소 ①(요청 #3650): 새 공유 주소(앱과 다른 출처) 정확히 하나. 옛 공유 주소(work.bokdoong.com)는 사람을 301로 새 주소에
+// 보내므로(cloudflare/bokdoong-router.mjs oldShareMove) 그 주소에서 오는 브라우저 요청이 없어 뺐다. 미리보기 카드는 Worker가 묻고 Origin이 없다.
+export const ALLOWED_ORIGINS = new Set(["https://bokdoong.com", "https://share.workonplus.com"]);
 export const MAX_BODY_BYTES = 1024;
 const TOKEN = /^[0-9a-f]{64}$/;
 const HASH = /^[0-9a-f]{64}$/;

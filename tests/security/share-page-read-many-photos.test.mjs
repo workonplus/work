@@ -71,7 +71,7 @@ test('링크 길: 120장 글은 사진 주소 120개를 한 응답에, 서명은
   ...fakeSigner(rowsFor(PAGE),calls),
  },{log:()=>{}});
  const r=await handler(new Request('https://example.supabase.co/functions/v1/share-page-read',{method:'POST',
-  headers:{Origin:'https://work.bokdoong.com','Content-Type':'application/json'},body:JSON.stringify({token:T})}));
+  headers:{Origin:'https://share.workonplus.com','Content-Type':'application/json'},body:JSON.stringify({token:T})}));
  assert.equal(r.status,200);
  const json=await r.json();
  assert.equal(Object.keys(json.media).length,N);
