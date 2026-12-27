@@ -30,13 +30,13 @@ export const plainPick = n => ({id: n.id, name: `${n.title} ${n.plain.sleeve}`, 
 // ---------- 사용자가 넣은 무지티 그림(요청 5277번, 설계 docs/design/wardrobe-tee.md 3-1절) ----------
 // 그림 폴더의 PLAIN 파일(wardrobe-worn-model.mjs wornFiles의 plain)을 옷 노트 한 벌의 metadata.wardrobe.plain = {on: {S01: {id, v}}, flat: {…}}에 적어 둔다
 // (기준 몸 id가 옷 노트에 적히는 것과 같은 뜻 — 새 칸·새 표 없음, 그림을 주는 서버 함수가 '본인 노트에 적힌 파일인가'를 그대로 확인한다).
-const FILE_ID = /^[A-Za-z0-9_-]{10,128}$/, MARK = /^[SL]\d{2}$/;
+const FILE_ID = /^[A-Za-z0-9_-]{10,128}$/, MARK = /^[SLCBRQN]\d{2}$/; // 무지티 S·L과 기본 소품(wardrobe-prop-model.mjs의 mark)
 const files = map => Object.fromEntries(Object.entries(map && typeof map === 'object' ? map : {}).filter(([k, f]) => MARK.test(k) && FILE_ID.test(f?.id)).map(([k, f]) => [k, {id: f.id, v: typeof f.v === 'string' ? f.v : ''}]));
 export function plainArt(note) { const p = note?.metadata?.wardrobe?.plain; if (!p || typeof p !== 'object') return null; const out = {on: files(p.on), flat: files(p.flat)}; return Object.keys(out.on).length || Object.keys(out.flat).length ? out : null; }
 // 그 그림들이 적힌 옷(여럿이면 늘 같은 하나). 없으면 null.
 export const plainKeeper = notes => (notes || []).reduce((best, n) => (plainArt(n) && (!best || n.id < best.id) ? n : best), null);
 // 이 무지티의 그림 파일: which = 'on'(입은 그림)·'flat'(펼친 그림) → {note: 적힌 옷 id, id, v} 또는 null(앱이 그린 그림을 쓴다).
-export function plainFile(keeper, plain, which) { const f = keeper && plainArt(keeper)?.[which][`${plain.sleeve === LONG ? 'L' : 'S'}${String(plain.no).padStart(2, '0')}`]; return f ? {note: keeper.id, ...f} : null; }
+export function plainFile(keeper, plain, which) { const f = keeper && plainArt(keeper)?.[which][`${plain.mark || (plain.sleeve === LONG ? 'L' : 'S')}${String(plain.no).padStart(2, '0')}`]; return f ? {note: keeper.id, ...f} : null; }
 // 그림 폴더에서 읽은 것(want)을 적을 일: [{id(옷), plain(적을 값, null = 치움)}]. 옷 한 벌에만 두고, 이미 같으면 빈 목록. spare = 처음 적을 옷 id들.
 export function plainJobs(notes, want, spare = []) {
   const text = p => JSON.stringify([p?.on, p?.flat].map(m => Object.entries(files(m)).map(([k, f]) => [k, f.id, f.v]).sort())), some = want && text(want) !== text(null) ? {on: files(want.on), flat: files(want.flat)} : null;

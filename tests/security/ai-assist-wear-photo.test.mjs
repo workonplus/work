@@ -95,3 +95,9 @@ test('겹쳐 입은 사진: 티셔츠·맨투맨과 미드레이어는 갈래가
   assert.deepEqual(read(item('outer', {name: '남색 플리스', color: '남색', no: 2}), item('outer', {name: '검정 셸', color: '검정', no: 0}), item('knit', {name: '회색 니트', color: '회색', no: 3})), [['outer', '검정 셸', null], ['knit', '남색 플리스', 2], ['knit', '회색 니트', 3]]);
   assert.equal(read(item('shirt', {name: '흰 셔츠', no: 0}), item('shirt', {name: '파란 셔츠', no: 0})).length, 1);
 });
+
+test('안경·선글라스·목도리도 소품으로 읽게 하고, 안경은 얼굴이 담기지 않게 네모를 비운다', () => {
+  assert.match(wp.WEAR_PHOTO_INSTRUCTIONS, /acc=소품\(안경·선글라스·목도리/); assert.match(wp.WEAR_PHOTO_INSTRUCTIONS, /hat=모자\(볼캡·비니/); assert.match(wp.WEAR_PHOTO_INSTRUCTIONS, /안경·선글라스는 얼굴이 담기므로 모두 0/);
+  const item = (slot, name) => ({photo: 1, slot, name, color: '검정', pattern: '민무늬', neck: '해당 없음', box: {x: 0, y: 0, w: 0, h: 0}, no: 0, alike: []}), got = wp.parseWearPhoto(JSON.stringify({items: [item('hat', '검정 볼캡'), item('acc', '검정 안경'), item('acc', '회색 목도리')]}), [], 1);
+  assert.deepEqual(got.map(i => [i.slot, i.name, i.box]), [['hat', '검정 볼캡', null], ['acc', '검정 안경', null], ['acc', '회색 목도리', null]]);
+});
