@@ -247,7 +247,7 @@ async function openJournal(page,width){
  await expect(page.locator('#journalRoot [data-journal-title]')).toHaveText('10월 6일 화요일');
 }
 const date=(page,day)=>page.locator(`#journalRoot [data-journal-date="${day}"]`);
-// HOMEFOLD2(명진 "홈화면에서 보여주지 말고 그냥 오늘 일기로 가는 링크만"): 홈에는 줄 목록이 없다 — 그날 줄 수는 [일기 ›] 링크 글자로만 본다.
+// HOMEFOLD2(사용자 "홈화면에서 보여주지 말고 그냥 오늘 일기로 가는 링크만"): 홈에는 줄 목록이 없다 — 그날 줄 수는 [일기 ›] 링크 글자로만 본다.
 const diaryLink=page=>page.locator('#journalRoot [data-journal-diary-open]');
 const dayLink=(page,n,today=true)=>expect(diaryLink(page)).toHaveText(`${today?'오늘':'그날'} 일기${n?` ${n}줄`:''} ›`);
 const noList=page=>expect(page.locator('#journalRoot [data-journal-lines]')).toHaveCount(0);

@@ -49,7 +49,7 @@ import {readDeviceSources} from './photo-sources-device.js';
 import {phoneHideList} from './phone-folders-sync.js';
 import {dayEndMs, phoneDayItems} from './time-photos-model.mjs';
 import {phoneLocationParts} from './photo-location-model.mjs';
-// S70-57 UI-검색창하나로(명진 11/26 "메뉴별 검색창은 그 메뉴에서 찾기로 통일 / 검색창은 하나로만"): 목록 보기의 찾기는 맨 위 칸 '일기에서 찾기'.
+// S70-57 UI-검색창하나로(사용자 11/26 "메뉴별 검색창은 그 메뉴에서 찾기로 통일 / 검색창은 하나로만"): 목록 보기의 찾기는 맨 위 칸 '일기에서 찾기'.
 import {registerScreenFind, refreshScreenFind} from './screen-find.js';
 import {watchDraft} from './input-draft.js'; // INPUT-쓰던글임시저장(요청 5020번)
 import {textMark, oneLine} from './input-draft-model.mjs';

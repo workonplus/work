@@ -30,7 +30,7 @@ const PHOTO_FRESH_MS = 10 * 60 * 1000;
 const READS_MORE_HTML = '<button type="button" class="row-act journal-head-act" data-journal-reads-topics aria-haspopup="dialog">관심 주제</button>';
 // SEC-기능PIN잠금 ②: 사진을 잠갔고 아직 안 풀었으면 '오늘 사진' 칸은 사진을 읽지도 그리지도 않고 '잠김' 한 줄(누르면 그 자리 PIN 창, S67-25).
 // S67-59(2026-11-21 명진 "사진은 잠그지 않았는데 홈 화면에 사진이 잠겨있었음"): 칸 잠김은 '사진' 잠금만 따른다.
-// 2026-11-21 08:32 명진 "홈 일기에 넣은 사진도 홈에서 잠글 이유 없어 … 사진을 안잠그면 홈에서 사진 보여주는거": 일기만 잠갔어도
+// 2026-11-21 08:32 사용자 "홈 일기에 넣은 사진도 홈에서 잠글 이유 없어 … 사진을 안잠그면 홈에서 사진 보여주는거": 일기만 잠갔어도
 // 일기에 넣은 사진까지 모두 보인다. S67-69: 그때도 일기 글은 읽지 않는다 — 사진 칸만 읽는 readDiaryDayPhotos(diary-data.js).
 // 잠금 설정을 아직 모르면 읽지 않고 자리만(잠깐 사진이 보였다 사라지지 않게). 판정은 feature-lock.js 한 곳.
 const photoGate = () => {

@@ -353,7 +353,7 @@ function renderLine({keepStatus = false} = {}) {
   input.value = typed ?? ai;
   input.classList.toggle('is-ai-draft', !!ai);
   $('[data-journal-ai-note]').hidden = !ai;
-  // HOMEFOLD(명진 "입력칸은 안 잠궈"): 일기 잠금은 '보기'만 막는다. 입력칸·[📷]·[저장]은 잠겨 있어도 켜 둔다(줄 목록만 아래에서 숨김).
+  // HOMEFOLD(사용자 "입력칸은 안 잠궈"): 일기 잠금은 '보기'만 막는다. 입력칸·[📷]·[저장]은 잠겨 있어도 켜 둔다(줄 목록만 아래에서 숨김).
   const shut = saving || linesState === 'loading';
   input.disabled = shut;
   $('[data-journal-save]').disabled = shut; $('[data-journal-add-photo]').disabled = shut;
