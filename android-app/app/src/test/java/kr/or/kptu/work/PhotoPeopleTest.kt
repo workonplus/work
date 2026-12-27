@@ -377,8 +377,11 @@ class PhotoPeopleTest {
         assertFalse(heavy.spent("2026-12-25"))
         assertEquals(b, PhotoPeopleRules.decodeBudget(PhotoPeopleRules.encodeBudget(b)))
         for (bad in listOf(null, "", "x,1,2", "2026-12-24,-1,0", "2026-12-24,1", "2026-12-24,a,b")) assertEquals(PhotoPeopleRules.Budget(), PhotoPeopleRules.decodeBudget(bad))
-        // 한 번 몫은 찾는 말(300장·8분)보다 작다.
-        assertTrue(PhotoPeopleRules.PER_RUN < PhotoWordsRules.PER_RUN && PhotoPeopleRules.RUN_MS < PhotoWordsRules.RUN_MS)
+        // 2026-12-27 사용자 결정(배터리·데이터 아끼지 않기): 안드로이드의 10분 안쪽으로 돌고 바로 이어 하며, 종일 이어 돌아도 횟수 상한에 닿지 않는다.
+        assertTrue(PhotoPeopleRules.RUN_MS in 7L * 60 * 1000..9L * 60 * 1000)
+        assertEquals(0L, PhotoPeopleRules.MORE_DELAY_MIN)
+        assertTrue(PhotoPeopleRules.PER_RUN >= 3000)
+        assertTrue(PhotoPeopleRules.RUNS_PER_DAY * PhotoPeopleRules.RUN_MS >= 24L * 60 * 60 * 1000)
         assertTrue(PhotoPeopleRules.ROWS_MAX >= PhotoPeopleRules.CHUNK * PhotoFaceRules.MAX_FACES)
         // 잠깐 실패는 정해진 횟수까지만 다시 한다.
         for (e in listOf(PhotoPeopleRules.End.SendFailed, PhotoPeopleRules.End.ListFailed, PhotoPeopleRules.End.ModelFailed, PhotoPeopleRules.End.Crashed)) {
@@ -737,7 +740,8 @@ class PhotoPeopleTest {
             assertTrue(m.value, arg.contains("javaClass.simpleName") || arg.contains("end.name") || arg.contains("sent.reason"))
         }
         // 조건: 배터리 부족 아님 + 인터넷 연결. 거절·꺼짐이면 쉰다.
-        assertTrue(src.contains("setRequiresBatteryNotLow(true)"))
+        assertFalse(src.contains("setRequiresBatteryNotLow"))
+        assertTrue(src.contains("ExistingPeriodicWorkPolicy.UPDATE"))
         assertTrue(src.contains("PhotoPeople.rest(ctx, PhotoPeopleRules.restAfter(end))"))
         assertTrue(src.contains("PhotoPeopleRules.decide(end, runAttemptCount)"))
         // 쉼은 적은 앱 판과 함께 남기고, 앱을 열 때·로그인된 뒤 두 곳에서 다시 건다.
