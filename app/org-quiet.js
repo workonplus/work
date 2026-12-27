@@ -12,7 +12,7 @@
 import {viewPrefs} from './view-prefs.js';
 import {selectMyOrganizations} from './my-organizations.js';
 import {myFeaturesOrNull} from './my-features.js';
-import {readRecordPages} from './basket-link-records.js';
+import {readRecordPages, LIGHT_PAGE} from './basket-link-records.js';
 import {readCallEdits} from './feed-data.js';
 import {readSenders} from './tg-sender-data.js';
 import {applyCallEdit, missingTable, kstDay, telegramLines} from './feed-model.mjs';
@@ -30,15 +30,15 @@ async function readMine(rt, ws) {
   const userId = ctxOf(rt).user?.id || '';
   if (!userId) throw new Hide();
   const [orgs, assignees] = await Promise.all([
-    readRecordPages(`/rest/v1/app_suborganizations?workspace_id=eq.${enc(ws)}&select=id,name,active&order=id.asc`, rt),
-    readRecordPages(`/rest/v1/app_suborganization_assignees?user_id=eq.${enc(userId)}&select=organization_id&order=organization_id.asc`, rt)]);
+    readRecordPages(`/rest/v1/app_suborganizations?workspace_id=eq.${enc(ws)}&select=id,name,active&order=id.asc`, rt, {size:LIGHT_PAGE}),
+    readRecordPages(`/rest/v1/app_suborganization_assignees?user_id=eq.${enc(userId)}&select=organization_id&order=organization_id.asc`, rt, {size:LIGHT_PAGE})]);
   const mine = selectMyOrganizations(orgs.filter(o => o?.id), assignees.filter(a => a?.organization_id));
   if (mine.fallback) throw new Hide();
   return mine.organizations;
 }
 async function readPeople(rt, ws) {
   try {
-    const rows = await readRecordPages(`/rest/v1/app_org_key_people?workspace_id=eq.${enc(ws)}&select=id,organization_id,name,match_names&order=organization_id.asc,sort_order.asc,id.asc`, rt);
+    const rows = await readRecordPages(`/rest/v1/app_org_key_people?workspace_id=eq.${enc(ws)}&select=id,organization_id,name,match_names&order=organization_id.asc,sort_order.asc,id.asc`, rt, {size:LIGHT_PAGE});
     return rows.filter(p => p?.id && p.organization_id);
   } catch (error) { if (missingTable(error)) throw new Hide(); throw error; }
 }
@@ -50,22 +50,22 @@ async function readCalls(rt, ws, from) {
 }
 // 1:1 방 열쇠(방 종류는 서버 app_feed_rooms.chat_kind, 소유자 RLS 읽기). 표가 아직 없으면 빈 Set(모든 방을 단체방 규칙으로).
 async function readDirect(rt, ws) {
-  try { return directRooms(await readRecordPages(`/rest/v1/app_feed_rooms?workspace_id=eq.${enc(ws)}&chat_kind=eq.user&select=room_key,chat_kind&order=room_key.asc`, rt)); }
+  try { return directRooms(await readRecordPages(`/rest/v1/app_feed_rooms?workspace_id=eq.${enc(ws)}&chat_kind=eq.user&select=room_key,chat_kind&order=room_key.asc`, rt, {size:LIGHT_PAGE})); }
   catch (error) { if (missingTable(error)) return new Set(); throw error; }
 }
-// 그 방의 그 날들 원문(지운 소식 제외). Map('방\0날' → 줄 목록).
+// 고른 방·날(한 묶음 RAW_BATCH개)의 원문(지운 소식 제외). Map('방\0날' → 줄 목록).
+// 방마다 한 요청씩 보내던 것을 묶음 하나에 한 요청으로 읽는다(고른 방·날 짝만 — 방 목록과 날 목록을 따로 걸면 안 고른 날의 글까지 온다).
 async function readRaw(rt, ws, list) {
-  const byRoom = new Map();
+  const byRoom = new Map(), out = new Map();
   for (const c of list) byRoom.set(c.room_key, [...(byRoom.get(c.room_key) || []), c.day]);
-  const out = new Map();
-  await Promise.all([...byRoom].map(async ([room, days]) => {
-    const rows = await readRecordPages(`/rest/v1/app_feed_items?workspace_id=eq.${enc(ws)}&source=eq.telegram&hidden_at=is.null&room_key=eq.${enc(room)}&day=in.(${days.map(enc).join(',')})&select=id,room_key,day,occurred_at,raw_text&order=day.asc,occurred_at.asc,id.asc`, rt);
-    for (const r of rows) {
-      if (!r?.raw_text || r.room_key !== room) continue;
-      const k = `${room}\u0000${String(r.day).slice(0, 10)}`;
-      out.set(k, [...(out.get(k) || []), ...telegramLines(r.raw_text)]);
-    }
-  }));
+  const quoted = v => `"${String(v).replace(/["\\]/g, '\\$&')}"`;
+  const pairs = [...byRoom].map(([room, days]) => `and(room_key.eq.${quoted(room)},day.in.(${days.join(',')}))`).join(',');
+  const rows = await readRecordPages(`/rest/v1/app_feed_items?workspace_id=eq.${enc(ws)}&source=eq.telegram&hidden_at=is.null&or=${enc(`(${pairs})`)}&select=id,room_key,day,occurred_at,raw_text&order=day.asc,occurred_at.asc,id.asc`, rt);
+  for (const r of rows) {
+    if (!r?.raw_text || !byRoom.has(r.room_key)) continue;
+    const k = `${r.room_key}\u0000${String(r.day).slice(0, 10)}`;
+    out.set(k, [...(out.get(k) || []), ...telegramLines(r.raw_text)]);
+  }
   return out;
 }
 

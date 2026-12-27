@@ -8,12 +8,20 @@ const ms = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? Date.parse(`${v}T0
 // from·to: 읽은 기간(ms). events·status: 그 요청의 답을 기다리는 약속(status는 못 읽으면 null).
 export function shareCalendarWeek({rt, from, to, events, status}) {
   events.catch(() => {}); // 실패는 물은 곳들이 저마다 받는다
-  week = {scope: scopeOf(rt), from, to, events, status, at: Date.now()};
+  const mine = week = {scope: scopeOf(rt), from, to, events, status, at: Date.now(), now: {events: null, status: null}};
+  events.then(list => { if (Array.isArray(list) && !list.partial) mine.now.events = list; }, () => {});
+  Promise.resolve(status).then(got => { mine.now.status = got || null; }, () => {});
 }
 export function dropCalendarWeek() { week = null; }
 const live = rt => week && week.scope && week.scope === scopeOf(rt) && Date.now() - week.at < TTL_MS ? week : null;
 // 캘린더 목록 답만(기간과 상관없음). 없으면 null.
 export const sharedCalendarStatus = rt => live(rt)?.status || null;
+// 이미 와 있는 답만 곧바로(기다리지 않음): 일정 화면이 처음 열릴 때 새로 읽는 동안 먼저 그린다(calendar-persistence.js). 늘 곧바로 다시 읽으므로 1분 제한은 두지 않는다.
+// 일정이 바뀌었거나 사람·작업공간이 다르면 없다. 캘린더 목록 답이 아직이면 null, 일정만 아직이면 events가 null.
+export function arrivedCalendarWeek(rt) {
+  const w = week && week.scope && week.scope === scopeOf(rt) ? week : null;
+  return w?.now.status?.connected && !w.now.status.warning ? {from: w.from, to: w.to, at: w.at, ...w.now} : null;
+}
 // [from, to)를 통째로 담은 답이 있으면 {events, status}를 주는 약속, 없으면 null.
 export function sharedCalendar({rt, from, to}) {
   const w = live(rt);
@@ -21,3 +29,5 @@ export function sharedCalendar({rt, from, to}) {
   return Promise.all([w.events, w.status]).then(([events, status]) => ({events: events.filter(e => ms(e?.start) < to && ms(e?.end) > from), status}));
 }
 globalThis.window?.addEventListener?.('kptu:calendar-changed', dropCalendarWeek);
+// 일정 화면은 이 파일을 새로 받지 않고(첫 화면 무게) 홈이 이미 불러 둔 때만 쓴다.
+if (globalThis.window) globalThis.window.KPTUCalendarWeek = {arrived: arrivedCalendarWeek};

@@ -72,7 +72,7 @@ export async function recordNoteTask(noteId,entry,{rt=window.KPTURuntime,expecte
 // task_id -> note_id for every note that lists tasks, in one paged contains
 // query (never one request per task). Owner RLS decides which notes are visible.
 export async function readTaskSourceNotes({rt=window.KPTURuntime,expectedSessionEpoch=null}={}){
-  const options=expectedSessionEpoch==null?{}:{expectedSessionEpoch},out=new Map(),size=100;
+  const options=expectedSessionEpoch==null?{}:{expectedSessionEpoch},out=new Map(),size=1000; // 줄이 열쇠뿐이라 서버가 한 번에 주는 최대로(100줄씩 앞뒤로 묻던 것)
   const path=`/rest/v1/app_notes?workspace_id=eq.${workspaceId(rt)}&kind=eq.basket&metadata=cs.${encodeURIComponent('{"tasks":[]}')}&select=id,tasks:metadata->tasks&order=id.asc`;
   for(let offset=0;;offset+=size){
     const rows=await rt.api(`${path}&limit=${size}&offset=${offset}`,options);
