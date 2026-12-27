@@ -20,6 +20,7 @@ import {photoTaken} from './photo-taken-model.mjs';
 import {markIconHtml} from './note-timeline-icons.mjs';
 import {effectiveProps, setValue, TEXT_MAX} from './note-props-model.mjs';
 import {mergeSaved} from './life-folders.mjs';
+import {putBack, writing} from './life-list.mjs';
 import {noteFolderId, noteLineTitle} from './note-tree.mjs';
 import {saveNoteProps, renameNoteTitle, readNoteDoc} from './basket-data.js';
 import {trashSubnotes} from './basket-record-delete.js';
@@ -90,8 +91,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     S.size = new Map([...by].map(([id, list]) => [id, lastMeasure(list)]).filter(([, m]) => m));
   }
   async function readAll() {
-    const got = await freshRead(() => readPlants(rt)), rows = await readLogSummary(got.notes.map(n => n.id), rt).catch(() => undefined);
-    return {got, rows};
+    return freshRead(async () => { const got = await readPlants(rt), rows = await readLogSummary(got.notes.map(n => n.id), rt).catch(() => undefined); return {got, rows}; }); // 기록 요약까지 한 번에: 그것을 기다리는 사이의 저장·삭제도 옛 줄로 덮지 않게
   }
   // told = 부른 쪽이 결과를 이미 알렸다(식물 합치기). 다시 읽기가 실패해도 그 알림을 '다시 읽지 못했어요'로 덮지 않는다(요청 4989번 ③).
   async function load({quiet = false, told = false} = {}) {
@@ -549,11 +549,10 @@ export function mountPlants(el, rt = window.KPTURuntime) {
   async function remove(ids) {
     const gone = ids.filter(noteOf); if (!gone.length) return;
     const before = S.notes; pick.stop(); S.notes = S.notes.filter(n => !gone.includes(n.id)); if (gone.includes(S.open)) shut(); else draw();
-    await Promise.all(gone.map(id => lines.get(id)));
-    const result = await trashSubnotes(gone, {rt, text: n => `식물 ${n}그루를 휴지통으로 옮겼어요.`}).catch(() => ({status: 'failed', ids: []}));
+    const result = await writing(() => Promise.all(gone.map(id => lines.get(id))).then(() => trashSubnotes(gone, {rt, text: n => `식물 ${n}그루를 휴지통으로 옮겼어요.`}))).catch(() => ({status: 'failed', ids: []}));
     const left = gone.filter(id => !result.ids.some(x => x.toLowerCase() === id.toLowerCase()));
     if (!left.length || result.status === 'stale') return;
-    S.notes = before.filter(n => left.includes(n.id) || S.notes.some(m => m.id === n.id)); if (here()) draw();
+    S.notes = putBack(S.notes, before, left); if (here()) draw();
     notify(result.message || '식물을 삭제하지 못했어요. 다시 시도해 주세요.', {error: true, record: false});
   }
 
@@ -667,7 +666,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
       F.busy = true; ready(); q('[data-ls-say]').textContent = '';
       const scope = ownerScope(rt);
       try {
-        const got = await createPlant(S.folders, {...input, seen}, rt);
+        const got = await writing(() => createPlant(S.folders, {...input, seen}, rt));
         if (scope !== ownerScope(rt)) return;
         const file = F.file, id = got.note.id;
         S.folders = got.folders; S.notes = [got.note, ...S.notes]; S.fresh = [id, ...S.fresh]; S.phase = 'ready'; S.place = null;

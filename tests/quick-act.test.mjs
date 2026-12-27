@@ -188,3 +188,21 @@ test('stay(글·숫자 칸): 실패해도 쓴 값을 되돌리지 않고 표시�
   const next = put('더 쓴 글'); await tick(); assert.equal(srv.calls[2].want, '더 쓴 글'); srv.calls[2].resolve('ok'); await next; assert.ok(!core.stayed('s')); assert.equal(shown, '더 쓴 글');
   const last = put('또'); await tick(); srv.calls[3].reject(new Error('500')); await last; core.dropStays('s'); assert.ok(!core.stayed('s')); off(); setFailReport(null);
 });
+
+const { writing, putBack } = await import('../app/life-list.mjs');
+test('생활 writing: 먼저 시작한 읽기의 답은 버리고, 쓰는 동안 시작한 읽기는 끝난 뒤에 묻는다. 답·오류는 그대로', async () => {
+  const answers = [], read = () => new Promise(r => answers.push(r));
+  let end; const early = freshRead(read); await tick(); // 읽기가 먼저 떠났다
+  const wrote = writing(() => new Promise(r => { end = r; })), during = freshRead(read);
+  answers[0]('옛 줄'); await tick();
+  assert.equal(answers.length, 1); assert.equal(isPending(), true); // 둘 다 쓰기를 기다린다
+  end('넣음'); assert.equal(await wrote, '넣음'); await tick();
+  assert.equal(answers.length, 3); answers[1]('새 줄'); answers[2]('새 줄');
+  assert.deepEqual(await Promise.all([early, during]), ['새 줄', '새 줄']);
+  await assert.rejects(writing(async () => { throw new Error('x'); }), /x/);
+  assert.equal(isPending(), false); // 실패해도 줄이 남지 않는다
+});
+test('생활 putBack: 못 지운 줄은 제자리로, 그사이 넣은 줄과 고친 값은 그대로', () => {
+  const row = (id, v = 0) => ({ id, v });
+  assert.deepEqual(putBack([row('new'), row('a', 1), row('d')], ['a', 'b', 'c', 'd'].map(id => row(id)), ['b']), [row('new'), row('a', 1), row('b'), row('d')]);
+});
