@@ -8,7 +8,9 @@
 - 지킨 것
   - 저장된 노트 제목·본문은 바꾸지 않는다.
   - 옛 `metadata.ai_off` 값은 지우지 않고 읽지도 않는다(데이터 보존, DB 변경 없음). 고정·폴더 등 다른 메타데이터 쓰기는 지금처럼 이 값을 그대로 둔다.
-  - `ai_export_allowed=false`(AI 내보내기 끔)·보관·일기 제외 규칙은 그대로다.
+  - 보관 제외 규칙은 그대로다. `ai_export_allowed=false`(AI 내보내기 끔)·일기 제외는 2026-12-12 사용자 결정(AGENTS.md 4절 '가르지 않는다')으로 없앴다 —
+    `link_summary`·`share_draft`·`schedule_titles`·`overlap_check`·`work_scope`·`note_title`·`file_name`·`ask_web2`와 드라이브 사본의 미분류 개수.
+    아직 이 표시를 보는 곳: `ledger_auto`(DB 함수와 짝이라 함께 바꿔야 함)와 화면이 부르지 않는 옛 `todo_radar`·`ledger_candidates`.
 
 ## 가림 함수 (한 곳)
 

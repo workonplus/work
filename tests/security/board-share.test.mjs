@@ -56,7 +56,7 @@ function world(){
   async noteForPage(){return null;},async noteById(){return null;},
  },{now:()=>s.now,log:()=>{}});
  const call=(body,token='good')=>media(new Request(MEDIA,{method:'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(body)}));
- const open=body=>read(new Request(READ,{method:'POST',headers:{Origin:ORIGIN,'Content-Type':'application/json'},body:JSON.stringify(body)}));
+ const open=body=>read(new Request(READ,{method:'POST',headers:{Origin:'https://share.workonplus.com','Content-Type':'application/json'},body:JSON.stringify(body)}));
  const addPhoto=(page,i)=>{const row={id:u(i),page_id:page,storage_path:`${page}/${u(i)}.jpg`};s.rows.set(row.id,row);s.files.set(row.storage_path,1);return row.id;};
  return {s,call,open,addPhoto};
 }

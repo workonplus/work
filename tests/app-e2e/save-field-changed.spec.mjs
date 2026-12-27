@@ -89,6 +89,18 @@ for(const width of [1280,412])test(`${width} 조직 타임라인: 고친 칸이 
   await edit();await name.fill('내 셋째');row.id='gone';await save.click();await expect(page.locator('#toast')).toContainText('이미 없는 글');await expect(modal).toBeVisible();await expect(name).toHaveValue('내 셋째');
   expect(db.errors).toEqual([]);
 });
+// 저장하면 창이 먼저 닫히고 목록은 뒤에서 다시 읽는다. 그 답이 오기 전에 바로 다시 [수정]을 눌러도 방금 저장한 글에서 시작한다.
+test('조직 타임라인: 저장 뒤 다시 읽기가 늦어도 바로 이어 고치면 방금 저장한 글이 보이고 묻지 않는다',async({page})=>{
+  const db=await openOrg(page,1280),row=db.time.rows[0],modal=page.locator('#wdTimeModal'),name=page.locator('#wdTimeName'),save=page.locator('#wdTimeSave');
+  await page.evaluate(()=>{document.querySelector('#wdTime').open=true;const m=document.querySelector('#wdMore');if(m&&'open' in m)m.open=true});
+  const edit=async()=>{await page.locator('[data-wd-time-edit="t1"]').click();await expect(modal).toBeVisible()};
+  let go,held=0;const gate=new Promise(r=>{go=r});
+  await page.route(/\/rest\/v1\/app_suborganization_timeline\?/,async r=>{if(r.request().method()==='GET'){held++;await gate}return r.fallback()});
+  await edit();await name.fill('내 일');await save.click();await expect(modal).toBeHidden();await expect.poll(()=>held).toBeGreaterThan(0);
+  await edit();await expect(name).toHaveValue('내 일');await name.fill('내 둘째');go();
+  await save.click();await expect(modal).toBeHidden();await expect(page.locator('.kptu-ask')).toHaveCount(0);
+  expect(row.title).toBe('내 둘째');expect(db.time.patches).toHaveLength(2);expect(db.errors).toEqual([]);
+});
 test('조직 이름: 그사이 이름이 바뀌었으면 묻고, 다른 정보만 바뀌었으면 그대로 저장한다',async({page})=>{
   const db=await openOrg(page,1280),row=db.orgs.rows[0],modal=page.locator('#soEditModal'),name=page.locator('#soEditName');
   const edit=async()=>{await page.locator('#wdOrgMore').click();await page.getByRole('button',{name:'이름 바꾸기',exact:true}).click();await expect(modal).toBeVisible()};

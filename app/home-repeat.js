@@ -124,7 +124,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
   const steps = createSteps({rt, today, scope, ready: () => S.status === 'ok' && S.key === scope(), loading: () => S.status === 'loading', visible: () => !!(sheet?.page ? sheet.panel : host).offsetParent,
     tracks: () => S.tracks, entries: () => S.entries, setEntries: fn => { S.entries = fn(S.entries); }, checkOf: (id, day) => checkOf(id, day), putCheck: c => putCheck(c), dropCheck: (id, day) => dropCheck(id, day),
     hasHand: id => [...(S.checks.get(id)?.values() || [])].some(c => c.num != null), setTrack: row => { S.tracks = S.tracks.map(x => (x.id === row.id ? row : x)); },
-    roots: () => [host, sheet?.panel].filter(Boolean), dayOf: el => dayOf(el), changed: id => { redrawChip(id); paintSheet({keepPick: true}); steps.refresh(id); },
+    roots: () => [host, sheet?.panel].filter(Boolean), dayOf: el => dayOf(el), linesRead: day => S.linesFrom <= day, changed: id => { redrawChip(id); paintSheet({keepPick: true}); steps.refresh(id); },
     redraw: () => { draw(); paintSheet(); }, reload: () => { S.status = 'idle'; render(S.day); }, showSaved: (id, day) => showSaved(id, day), saveFail,
     flush: () => { flushInputs(host); flushInputs(sheet?.panel); return Promise.all(inflight.values()); }});
   const runs = createRuns({rt, today, scope, ready: () => S.status === 'ok' && S.key === scope(), visible: () => !!(sheet?.page ? sheet.panel : host).offsetParent,

@@ -185,6 +185,24 @@ function chinOf(wide, top, rows, ky) {
   let shoulder = skull; while (shoulder < end && wide(shoulder) <= head + (below[top] - head) * SLOPE) shoulder++;
   return Math.max(top, Math.round(shoulder - NAPE * ky));
 }
+// 머리의 자리(기본 소품을 그릴 때 쓴다, wardrobe-prop-art.mjs). 1000 × 1500 칸: {top 머리카락 맨 위, jaw 턱이 목으로 좁아진 줄, eye 눈 줄, mid 얼굴 가운데, half(y) 그 줄에서 가운데부터 더 먼 끝까지}.
+// 눈은 그림을 읽지 않고 머리 길이의 비율로 정한다. 머리를 못 가르거나 길이가 사람 머리로 보기 어려우면 보통 몸의 값.
+const HEADS = [120, 330], EYE = .6, USUAL = {top: 105, jaw: 297, mid: 500, wide: 82};
+// 턱: 머리에서 내려오며 처음 만나는 잘록한 곳(다시 넓어지기 직전)을 목으로 본다. 더 아래의 좁은 줄(목둘레가 투명하게 뚫린 몸 그림 등)에 끌려가지 않는다. 잘록한 곳이 없으면(머리카락이 목을 가림) null → chinOf.
+function jawOf(wide, top, rows, ky) {
+  let crown = top; for (let y = top; y < Math.min(rows, top + SKULL * ky); y++) if (wide(y) > wide(crown)) crown = y;
+  let neck = crown, y = crown; const end = Math.min(rows, top + HEAD * ky); for (; y < end && wide(y) <= wide(neck) * 1.1; y++) if (wide(y) < wide(neck)) neck = y;
+  if (y >= end || !wide(neck) || wide(neck) > wide(crown) * NARROW) return null;
+  let jaw = crown; while (jaw < neck && wide(jaw) > wide(neck) + (wide(crown) - wide(neck)) * CHIN) jaw++; return jaw;
+}
+export function headMarks(body, cols, rows) {
+  const k = cols / WORN.w, ky = rows / WORN.h, mid = WORN.mid * k, lines = linesOf(body, cols, rows), center = y => lines[y]?.find(([a, b]) => a <= mid + 30 * k && b >= mid - 30 * k), wide = y => { const r = center(y); return r ? r[1] - r[0] : 0; };
+  let top = 0; while (top < rows && !center(top)) top++; const jaw = top < rows ? jawOf(wide, top, rows, ky) ?? chinOf(wide, top, rows, ky) : top, tall = (jaw - top) / ky;
+  if (tall < HEADS[0] || tall > HEADS[1]) { const {top: t, jaw: j, mid: m, wide: w} = USUAL; return {top: t, jaw: j, mid: m, eye: t + (j - t) * EYE, half: y => w * Math.sqrt(Math.max(0, 1 - Math.max(0, 1 - (y - t) / 70) ** 2.4))}; }
+  const eye = top + (jaw - top) * EYE, near = []; for (let y = Math.round(eye - 10 * ky); y <= eye + 10 * ky; y++) { const r = center(y); if (r) near.push((r[0] + r[1]) / 2 / k); }
+  const at = near.sort((a, b) => a - b)[near.length >> 1] ?? WORN.mid;
+  return {top: top / ky, jaw: jaw / ky, eye: eye / ky, mid: at, half: y => { const r = center(Math.max(0, Math.min(rows - 1, Math.floor(y * ky)))); return r ? Math.max(at - r[0] / k, r[1] / k - at) : 0; }};
+}
 // 손: 팔 줄기(가운데에서 ARM칸 넘게 바깥이고 몸통 쪽으로 ARM_FREE칸 넘게 떨어진 맨 바깥 덩이)의 끝에서 위로 HAND칸. 바로 아래 줄에 그 자리가 비어야 손끝이다. → {l, r}: {tip(손끝 줄), lines: [[줄, 왼쪽, 오른쪽 다음], …] 아래부터 위로} 또는 null(못 찾음).
 const linesOf = (body, cols, rows) => Array.from({length: rows}, (_, y) => runsOf(body, cols, y, 24));
 function handsIn(lines, cols, rows, from) {

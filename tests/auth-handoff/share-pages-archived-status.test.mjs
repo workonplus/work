@@ -75,7 +75,7 @@ test('share pages archived status: guard, pair files, hidden page stops the link
    pageById:id=>as('service_role',null,async c=>(await c.query('select id,title,blocks,status from public.app_share_pages where id=$1',[id])).rows[0]??null),
   };
   const handler=createShareReadHandler({linkByHash:async h=>{const r=await reader.linkByHash(h);return r&&{...r,expires_at:r.expires_at?.toISOString()??null,disabled_at:r.disabled_at?.toISOString()??null};},pageById:reader.pageById},{log:()=>{}});
-  const call=token=>handler(new Request('https://x.supabase.co/functions/v1/share-page-read',{method:'POST',headers:{'Content-Type':'application/json',Origin:'https://work.bokdoong.com'},body:JSON.stringify({token})}));
+  const call=token=>handler(new Request('https://x.supabase.co/functions/v1/share-page-read',{method:'POST',headers:{'Content-Type':'application/json',Origin:'https://share.workonplus.com'},body:JSON.stringify({token})}));
   const setStatus=status=>owner(c=>c.query('update public.app_share_pages set status=$2,updated_at=now() where id=$1 and workspace_id=$3 returning status',[pageId,status,WS_A]));
 
   await t.test('archiving a published page stops its link; the rows stay; restoring brings the link back',async()=>{

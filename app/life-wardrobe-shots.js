@@ -287,7 +287,7 @@ export function createShots({rt, S, list, root, noteOf, hidden, inLine, patchNot
     else if ('lcUnwear' in d) void w.sheet.close().then(() => toggleWorn(note.id, w.day));
     else if ('lcFormClose' in d) { w.form = null; paint(); }
     else if (d.lcAdd) openForm(note, d.lcAdd, d.lcGuess === '' ? null : guessOf(note)[+d.lcGuess]);
-    else if (d.loTone === '' || d.loSleeve) { const rows = draftOf(note).rows, next = kit.tapSlot(rows, b); if (next === rows) paint(); else choose(note, 'tee', null, next); }
+    else if (d.loTone === '' || d.loSleeve || d.loForm) { const rows = draftOf(note).rows, next = kit.tapSlot(rows, b); if (next === rows) paint(); else choose(note, b.closest('[data-lo-slot]').dataset.loSlot, null, next); }
     else if ('loPick' in d) choose(note, b.closest('[data-lo-slot]').dataset.loSlot, d.loPick || null, kit.tapSlot(draftOf(note).rows, b));
   }
 

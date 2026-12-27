@@ -501,7 +501,9 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   const noteTexts = note => [note.title || '', note.raw_text || '', tagsOfNote(note).map(t => '#' + t).join(' '), memoText(memosNow(), 'note', note.id)];
   const matches = note => !query || !pinLock.noteHidden(note) && !!findNow().hitAt(String(note.updated_at || '').slice(0, 10), ...noteTexts(note));
   // LIFE-L2: 서버에서 읽은 폴더·노트를 화면 자료로 넣는 길은 이 둘뿐 — 생활이 관리하는 것은 여기서 갈라 목록·나무·개수·고르기 어디에도 들어가지 않는다.
-  function takeFolders(list) { allFolders = list; folders = withoutLife(list); }
+  // NOTE-새폴더바로: making = 이름을 정했고 서버 답을 기다리는 새 폴더 줄. 그사이 목록을 새로 읽어도 줄이 사라지지 않는다.
+  let making = [];
+  function takeFolders(list) { allFolders = list.filter(f => !f.making); making = making.filter(t => !allFolders.some(f => f.parent_id === t.parent_id && f.name === t.name && f.sort_order === t.sort_order)); folders = [...withoutLife(allFolders), ...making]; }
   function takeNotes(rows) { const s = foldersReady ? splitLife(rows, allFolders) : splitLife(rows); notes = s.notes; lifeNotes = s.life; }
   function openLife(id) { // 생활 노트면 그 화면으로(뒤로가기 한 번 = 이 노트 화면). 다른 화면에서 온 노트는 source-open.js openNote가 처음부터 생활로 보낸다.
     const hit = lifeNotes.find(x => x.note.id === id); if (!hit) return false;
@@ -553,7 +555,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     return ftFolderRowHtml({name:r.name, count:r.count, countLabel:`노트 ${r.count}개`, depth:r.depth || 0, open:pcTree ? !!r.open : r.open || current, hasContent:kids,
       toggle:pcTree ? {attrs:{'data-nx-tog':r.id}, label:`${r.name} ${r.open && kids ? '접기' : '펼치기'}`} : null,
       color:r.color, current, picked:isPicked(key), tree, className:'nx-folder', tag:pinLock.folderLocked(r.id) && pinLock.notesHidden() ? LOCKED : isWorkFolder(folderById(r.id)) ? WORK_TAG : '', // WORKNOTE PR-2: 업무 자료 거울 폴더는 흐린 '업무 자료' 표시
-      rowAttrs:{'data-nx-folder':r.id, 'data-reorder-id':key}, mainAttrs:{'data-nx-open':r.id, 'aria-pressed':pick.active ? String(isPicked(key)) : undefined},
+      rowAttrs:{'data-nx-folder':r.id, 'data-reorder-id':key, ...(folderById(r.id)?.making ? {inert:'', 'aria-busy':'true'} : {})}, mainAttrs:{'data-nx-open':r.id, 'aria-pressed':pick.active ? String(isPicked(key)) : undefined},
       // 요청 3979(PCM5 노트 줄, C11): 폴더 줄 ⋯도 판정 한 곳(rowDotsShown) — 넓은 화면은 ⋯ 없이 줄 우클릭·Shift+F10, 손가락은 꾹 눌러 고른 뒤 막대 [메뉴].
       more:{attrs:{'data-nx-folder-more':r.id, 'aria-controls':'noteDocMenu'}, label:`${r.name} 폴더 메뉴`, className:'nx-more', rightClick:true, touchPath:true}});
   }
@@ -1565,15 +1567,19 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   }
   // S69-94 NOTE-메모통일 [메모] 모아 보기(옛 [댓글]): 노트·읽을 거리·저장한 글에 남긴 모든 메모 한 목록(최근 쓴 순), 출처 칩(전체·노트·읽을 거리·저장한 글)으로 거른다.
   // 줄 = [밑줄] 보기와 같은 흰 카드 안 공용 줄(MML1, memo-lines.js): 색 막대 + 메모 글(여러 줄) + 인용 한 줄 + '종류 · 날짜 · 원문 제목' + ⋯. 누르면 그 원문을 열고 그 메모로 내려가 칠한다(memo-open.js).
-  // 원문이 없으면(지운 노트·삭제된 글) 메모는 남고 '원래 기록이 없어요'(링크만 꺼짐). 잠긴 폴더 노트의 메모는 글·제목 대신 '잠김'(누르면 잠금 풀기).
-  const noteMemoTitle = m => { const n = notes.find(x => x.id === m.target_id); return n ? lineTitle(n) : m.target_title; };
-  const noteMemoExists = m => (m.target_type === 'note' ? notes.some(x => x.id === m.target_id) : memoExists(m));
+  // 원문이 없으면(삭제된 글) 메모는 남고 '원래 기록이 없어요'(링크만 꺼짐). 잠긴 폴더 노트의 메모는 글·제목 대신 '잠김'(누르면 잠금 풀기).
+  // 노트에 단 메모만 다르다(요청 4824번, 사용자 결정 2026-12-20): 노트를 삭제하면 그 메모도 목록·칩 수에서 함께 빠지고, 되살리면 돌아온다.
+  // 메모 줄은 서버에 그대로 있고(지우지 않음), 지금 있는 노트의 메모만 보이는 규칙이다. 생활(옷장·식물) 노트도 있는 노트다.
+  const memoNote = m => notes.find(n => n.id === m.target_id) || lifeNotes.find(x => x.note.id === m.target_id)?.note || null;
+  const shownMemos = () => { const live = new Set([...notes, ...lifeNotes.map(x => x.note)].map(n => n.id)); return memosNow().filter(m => m.target_type !== 'note' || live.has(m.target_id)); };
+  const noteMemoTitle = m => { const n = memoNote(m); return n ? lineTitle(n) : m.target_title; };
+  const noteMemoExists = m => (m.target_type === 'note' ? !!memoNote(m) : memoExists(m));
   // S69-95: 텔레그램 메모는 텔레그램 잠금이 걸려 있으면 가린다(누르면 그 자리 잠금 풀기 창 — memo-thread.js data-lock-here).
-  const noteMemoHidden = m => (m.target_type === 'note' ? pinLock.noteHidden(notes.find(x => x.id === m.target_id)) : memoLocked(m));
+  const noteMemoHidden = m => (m.target_type === 'note' ? pinLock.noteHidden(memoNote(m)) : memoLocked(m));
   function paintCommentView(chipsBox, rowsBox) {
     chipsBox.setAttribute('aria-label', '메모 출처');
     chipsBox.hidden = false;
-    const st = memoState(), all = memosNow();
+    const st = memoState(), all = shownMemos();
     memoGroup = keepMemoGroup(memoGroup, all);
     chipsBox.innerHTML = memoChipsHtml(memoGroupsPresent(all), memoGroup);
     if (!st.loaded) { rowsBox.innerHTML = waitHtml({rows:3, h:40}); return; }
@@ -1597,7 +1603,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     const m = memosNow().find(x => x.id === id); if (!m) return;
     if (memoLocked(m)) return; // 잠금 풀기 창은 줄의 data-lock-here가 먼저 띄운다
     if (noteMemoHidden(m)) { pinLock.askNotes(); return; }
-    openMemoSource(m, {exists:noteMemoExists, inPlace:o => { if (o.type !== 'note') return false; open(o.id); return true; }});
+    openMemoSource(m, {exists:noteMemoExists, inPlace:o => { if (o.type !== 'note') return false; if (!openLife(o.id)) open(o.id); return true; }});
   }
   // MML1: [메모] 보기 줄 ⋯·우클릭·꾹 누르기 = 메모 줄 메뉴(원문에서 보기 = 위 줄 누르기와 같은 길 · 메모 수정 · 복사 · 삭제 — memo-lines.js 한 곳).
   bindMemoLines(host.querySelector('[data-note-rows]'), {openLine:openMemoLine, exists:noteMemoExists});
@@ -1677,6 +1683,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   }
   async function refresh({back = false, late = false} = {}) {
     if (busy) return;
+    let foldersAt = folders;
     const run = ++epoch, owner = scope(), shownAt = shown, had = notes; lastRead = run; missedRead = false;
     if (!loaded) openSeeded = false; // 처음 읽기(또는 계정·작업공간을 바꾼 뒤) — 받은 펼침 설정으로 다시 채운다
     // S71-74 UI-덮어쓰기땜질없애기(사용자 11/26 "노트 탭 누르면 화면 깜빡임 / 옛 화면 위를 현재 화면이 덮어씀"): 읽는 동안 목록 위에
@@ -1694,8 +1701,10 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
       const titles = loaded ? null : sent?.titles || readTitleBodies(rt); titles?.catch(() => {});
       if (asked) readLinksOf(asked).catch(() => {});
       if (!late) readSides(owner); const inFolder = !!(pendingFolder || at);
-      const [rows, fold] = await Promise.all([freshRead(() => { const got = sent; sent = null; return got || readNoteList(rt, ahead ? {onFresh:() => { ahead.changed = true; if (ahead.drawn) redrawLate(owner); }} : {}); }), readNoteFolders(rt), pinLock.ready(), newsMarks.known(), viewPrefs.load?.(), ...(inFolder ? [sideRun.groups, sideRun.making] : [])]);
+      let [rows, fold] = await Promise.all([freshRead(() => { const got = sent; sent = null; return got || readNoteList(rt, ahead ? {onFresh:() => { ahead.changed = true; if (ahead.drawn) redrawLate(owner); }} : {}); }), readNoteFolders(rt), pinLock.ready(), newsMarks.known(), viewPrefs.load?.(), ...(inFolder ? [sideRun.groups, sideRun.making] : [])]);
       if (owner !== scope()) { if (marksRun === run) marksRun = 0; return; }
+      // NOTE-새폴더바로: 읽는 사이 이 화면이 폴더를 만들거나 고쳤으면(folders는 고칠 때마다 새 배열) 받은 폴더 목록은 그 전 것일 수 있다 — 폴더만 다시 읽는다.
+      while (fold.ready && lastRead === run && folders !== foldersAt) { foldersAt = folders; fold = await readNoteFolders(rt); if (owner !== scope()) { if (marksRun === run) marksRun = 0; return; } }
       const moved = run !== epoch, latest = lastRead === run; // latest: 더 새 읽기가 없다
       if (moved && !(latest && loaded && epoch - run === shown - shownAt && notes === had && !editing && !busy)) { if (marksRun === run) marksRun = 0; if (latest) missedRead = true; return; }
       const seen = selected ? readSeen() : '', same = back && loaded && !waiting && !pendingFolder && !pendingOpen && foldersReady && fold.ready && JSON.stringify(fold.folders) === JSON.stringify(allFolders) && sameRows(rows);
@@ -2590,15 +2599,15 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     if (newDraft.owner !== owner) newDraft = {owner, text:'', props:null};
     const {openNoteWindow} = await import('./note-window.js');
     if (owner !== scope() || selected || bigWriter) return;
-    const mine = bigWriter = openNoteWindow({text:dropped ? '' : newDraft.text, title:'새 노트', rt, dropped, blocks:true, heading:dropped ? droppedTitle(dropped) : '', noteFolder:{label:() => folderName(addTarget()) || OUTSIDE_NAME, get:() => addTarget(), set:id => { addPick = {at, folder:id}; }, open:trigger => openAddPicker(trigger)}, noteLinks:linksFor('', {big:true}),
+    const mine = bigWriter = openNoteWindow({text:dropped ? '' : newDraft.text, title:'새 노트', rt, dropped, day:dropped ? '' : newDraft.day, blocks:true, heading:dropped ? droppedTitle(dropped) : '', noteFolder:{label:() => folderName(addTarget()) || OUTSIDE_NAME, get:() => addTarget(), set:id => { addPick = {at, folder:id}; }, open:trigger => openAddPicker(trigger)}, noteLinks:linksFor('', {big:true}),
       // 속성 줄(요청 4327번): 칸 세트가 있는 폴더면 만들기 창에서 값을 바로 넣는다. 그리기는 노트 열기와 같은 부품, 번호 계산은 fillAutoNumbers와 같은 nextNumber·numberValues.
       props:{initial:dropped ? null : newDraft.props, entries:(folderId, values) => folderById(folderId) ? noteProps({props:values}, folderId, folders) : [],
         next:prop => nextNumber(prop, numberValues(prop)), taken:(prop, value) => numberTaken(value, numberValues(prop))},
-      onClose:({saved, text:letters, late, folder, props:typed}) => {
+      onClose:({saved, text:letters, day:pickedDay, late, folder, props:typed}) => {
       if (!late || bigWriter === mine) bigWriter = null;
       if (owner !== scope()) return;
       if (saved?.subs) notes = [...saved.subs, ...notes]; // 새 노트 창에서 만든 하위 노트
-      if (!dropped) newDraft = {owner, text:saved ? '' : String(letters || ''), props:saved ? null : (typed && Object.keys(typed).length ? typed : null)};
+      if (!dropped) newDraft = {owner, text:saved ? '' : String(letters || ''), day:saved || !letters ? '' : pickedDay, props:saved ? null : (typed && Object.keys(typed).length ? typed : null)};
       // NOTE-주소로 가져오기: [가져오기]로 만든 노트는 폴더까지 넣은 채 만들어졌고 목록 줄은 아래 syncImported가 올린다(열지 않고 목록에 둔다).
       if (saved?.kind === 'note' && !saved.imported) { noteAdded(saved, {open:!late || (!selected && window.KPTURouter?.current === 'basket'), into:late ? folder : addTarget()}); return; }
       const again = host.querySelector('[data-note-new]'); if (again?.getClientRects().length) again.focus({preventScroll:true});
@@ -3445,6 +3454,12 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     const id = addPick ? addPick.folder : at;
     return id && folderById(id) ? id : null;
   };
+  // NOTE-새폴더바로: 새 폴더 줄을 넣는 한 곳. 만든 자리가 접혀 있으면(위 폴더까지) 왼쪽 나무·폰(openSet)과 PC 오른쪽 칸(paneOpen) 모두 펼쳐 바로 보이게 한다.
+  function putFolder(row, temp = null) {
+    making = making.filter(f => f !== temp);
+    folders = [...folders.filter(f => f !== temp && f.id !== row.id), row];
+    for (const f of folderPath(folders, row.parent_id)) { openSet.add(f.id); paneOpen.add(f.id); }
+  }
   // S69-62: 폴더 고르기는 [파일] '옮길 곳' 창과 같은 창(folder-dest-sheet.js) — 나무 누르면 펼침·선택, [새 폴더](고른 폴더 안), [여기에 옮기기]로만 옮김.
   // 맨 위 줄 '노트' = 폴더 밖(OUTSIDE_NAME). 새 폴더는 노트 화면 newFolder와 같은 서버 길(createNoteFolder).
   async function newFolderIn(parentId, typed) {
@@ -3453,11 +3468,11 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     const name = cleanFolderName(typed); if (!name) throw new Error('폴더 이름은 1~40자로 써 주세요.');
     try {
       const row = await createNoteFolder({name, parent_id:parentId || null, parent:parentId ? folderById(parentId) : null, sort_order:nextSortOrder(folderSiblings(folders, {free:true, parentId:parentId || null}))}, rt);
-      folders = [...folders, row]; if (parentId) openSet.add(parentId); folderSay(''); renderList();
+      putFolder(row); folderSay(''); renderList();
       return row;
     } catch (error) { if (workErrorKind(error)) void refresh(); throw new Error(noteFolderErrorText(error)); }
   }
-  const sheet = ({anchor, title, current, blocked = null, choose = false, onGo}) => openFolderSheet({anchor, title, rootName:'노트', folders:() => folders,
+  const sheet = ({anchor, title, current, blocked = null, choose = false, onGo}) => openFolderSheet({anchor, title, rootName:'노트', folders:() => folders.filter(f => !f.making),
     current:choose ? undefined : current, start:current, blocked, goLabel:choose ? '이 폴더로 정하기' : '여기에 옮기기',
     mkdir:canEditFolders() ? newFolderIn : null, onGo});
   function openMovePicker(anchor, items) {
@@ -3606,13 +3621,26 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     if (!canEditFolders()) { notReady(); return null; }
     if (parentId && folderPath(folders, parentId).length >= FOLDER_DEPTH_LIMIT) { folderSay(`폴더는 ${FOLDER_DEPTH_LIMIT}단까지만 만들 수 있어요.`); return null; }
     const name = await askName('새 폴더 이름', '', anchor); if (!name || !canEditFolders()) return null;
+    // 업무 자료 거울 폴더는 서버가 업무 자료·거울을 함께 맞춘 뒤 답해 오래 걸릴 수 있다: 줄을 먼저 보이고(답이 올 때까지 누를 수 없음, inert) 답이 오면 진짜 줄로 바꾼다.
+    const owner = scope(), order = nextSortOrder(folderSiblings(folders, {free:true, parentId:parentId || null}));
+    const temp = {id:`making:${++makingRun}`, parent_id:parentId || null, name, sort_order:order, making:true};
+    making = [...making, temp]; putFolder(temp); folderSay(''); renderList(); showFolder(temp.id);
     try {
-      const row = await createNoteFolder({name, parent_id:parentId || null, parent:parentId ? folderById(parentId) : null, sort_order:nextSortOrder(folderSiblings(folders, {free:true, parentId:parentId || null}))}, rt);
-      folders = [...folders, row]; if (parentId) openSet.add(parentId); folderSay(''); renderList();
+      const row = await createNoteFolder({name, parent_id:parentId || null, parent:parentId ? folderById(parentId) : null, sort_order:order}, rt);
+      if (owner !== scope()) { dropMaking(temp); return null; }
+      putFolder(row, temp); renderList(); showFolder(row.id); flash({notes:[], folders:[row]});
       if (!quiet) notify(`'${name}' 폴더를 만들었어요.`);
       return row;
-    } catch (error) { folderFail(error); return null; }
+    } catch (error) {
+      dropMaking(temp); if (owner !== scope()) return null;
+      renderList(); folderFail(error); if (!workErrorKind(error)) { notify(noteFolderErrorText(error), {error:true}); void refresh(); } // 답만 못 받았을 수 있다: 목록을 다시 읽어 맞춘다
+      return null;
+    }
   }
+  let makingRun = 0;
+  function dropMaking(temp) { making = making.filter(f => f !== temp); folders = folders.filter(f => f !== temp); }
+  // 폴더가 많아 새 줄이 칸 밖(맨 아래)이면 보이는 데까지만 굴린다.
+  const showFolder = id => { for (const el of host.querySelectorAll(`[data-nx-folder="${CSS.escape(id)}"]`)) if (el.getClientRects().length) el.scrollIntoView({block:'nearest', behavior:'instant'}); };
   async function renameFolder(id) {
     const f = folderById(id); if (!f || busy || !canEditFolders()) return;
     const name = await askName('폴더 이름 바꾸기', f.name); if (!name || name === f.name || busy || !folderById(id)) return;
@@ -3641,7 +3669,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     workTrashing = true;
     try {
       const api = (path, opts) => rt.api(path, opts);
-      const [{deleteToTrash}, library] = await Promise.all([import('./trash-actions.js'), import('./library-notes.js')]);
+      const [{deleteToTrash}, library] = await Promise.all([import('./trash-actions.js'), import('./library-folder-notes.js')]);
       const pickAsk = await library.askFolderNotes(api, f.record_ref, trigger);
       if (pickAsk.cancel) return;
       const r = await deleteToTrash({kind:'library_folder', id:f.record_ref, name:f.name, anchor:trigger?.isConnected ? trigger : undefined, rt,

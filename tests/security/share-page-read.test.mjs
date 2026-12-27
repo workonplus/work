@@ -7,7 +7,7 @@ import {prepareMigration} from '../../scripts/ops/db-migration-plan.mjs';
 // SHARE-현장공유 PR 1: contract of the anonymous share-page reader. Real handler, synthetic reader.
 const {createShareReadHandler,sameHash,tokenHash,MAX_BODY_BYTES}=await import('../../supabase/functions/share-page-read/handler.ts');
 const URL_='https://example.supabase.co/functions/v1/share-page-read';
-const ORIGIN='https://work.bokdoong.com';
+const ORIGIN='https://share.workonplus.com';
 const PAGE='30000000-0000-4000-8000-000000000001',OTHER='30000000-0000-4000-8000-000000000002';
 const T={valid:'a1'.repeat(32),off:'b2'.repeat(32),old:'c3'.repeat(32),future:'d4'.repeat(32),draft:'e5'.repeat(32),other:'f6'.repeat(32)};
 const h=t=>createHash('sha256').update(Buffer.from(t,'hex')).digest('hex');

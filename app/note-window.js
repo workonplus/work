@@ -9,7 +9,8 @@
 //   page in the background (note-import.js); it is not this window's save.
 import {holdToast as kptuHoldToast} from './small-notice.js'; // UI-작은알림자리: #toast도 위쪽·2초·올려 두면 멈춤(시계 하나)
 import {openEdWindow} from './ed-window.js';
-import {createNoteDoc, noteTitleFromText, readNoteDoc, saveNoteDoc, setNoteFolderRef} from './basket-data.js';
+import {createNoteDoc, noteDayValue, noteTitleFromText, readNoteDoc, saveNoteDay, saveNoteDoc, setNoteFolderRef} from './basket-data.js';
+import {seoulDateKey} from './meeting-time.js';
 import {createUploadBatch, mountBasketPicker, fileTitle, sendNoteBehind} from './basket-upload.js';
 import {NOTE_TEXT_MAX, NOTE_PHOTOS_MAX} from './note-doc.mjs';
 import {requestNoteAiTitle} from './note-ai-title.js';
@@ -47,7 +48,20 @@ export const shortFolder = name => { const chars = [...String(name || '')]; retu
 // FORGET-노트고르기: target(note-pick.js createNoteTarget)이 있으면 줄 맨 앞에 [새 노트 ▾], 그다음 [폴더 ▾]·제목 칸·'📁 폴더 · 끝에 더함',
 // 줄 아래 고른 노트의 흐린 마지막 두 줄(target.tail). 제목 칸은 새 노트일 때만, [폴더 ▾]는 새 노트와 가족 '잊지 말기' 노트일 때만 보인다.
 // S71-65: the title row is the title box and [폴더 ▾] only (노트 서식 is [넣기 ▾] › [서식] on the editor's row, openNoteWindow forms).
-function titleRow({value = '', folder = null, target = null, placeholder = '제목(비우면 첫 줄)'}) {
+// NOTE-새노트날짜: 새 노트의 '노트 날짜' 칸(정보 줄과 같은 공용 날짜 칸 '12.27 (일) ▾', 누르면 달력). 처음은 창을 연 날.
+// picked() = 직접 고른 날('' = 고르지 않음, 쓰던 글에 남는 값), day() = 지금 보이는 날. 비우면 보이던 날로 되돌린다.
+function dayField(first = '') {
+  const opened = seoulDateKey(new Date());
+  let picked = noteDayValue(first) ? first : '';
+  const node = document.createElement('span'), input = document.createElement('input');
+  const day = () => picked || opened, paint = () => { input.value = day(); };
+  node.className = 'edw-day'; // 보이는 글자·폭은 공용 날짜 칸(date-field.js의 관찰자)이 화면이 그려지기 전에 붙인다
+  input.type = 'date'; input.dataset.edwDay = ''; input.dataset.enterField = 'off'; input.setAttribute('aria-label', '노트 날짜'); input.title = '노트 날짜';
+  paint(); node.append(input);
+  input.addEventListener('change', () => { if (noteDayValue(input.value)) { if (input.value !== day()) picked = input.value; } else paint(); });
+  return {node, day, picked: () => picked};
+}
+function titleRow({value = '', folder = null, target = null, day = null, placeholder = '제목(비우면 첫 줄)'}) {
   const row = document.createElement('div'); row.className = 'edw-title-row';
   const label = document.createElement('label'); label.className = 'a11y-only'; label.htmlFor = 'edwNoteTitle'; label.textContent = '노트 제목';
   const input = document.createElement('input');
@@ -59,7 +73,8 @@ function titleRow({value = '', folder = null, target = null, placeholder = '제�
     button.addEventListener('click', () => folder.open(button));
   }
   if (target) row.append(label, target.button, ...(button ? [button] : []), input, target.info);
-  else row.append(label, input, ...(button ? [button] : []));
+  else row.append(label, input, ...(button ? [button] : []), ...(day ? [day.node] : []));
+  if (day) row.classList.add('has-day'); // 폰은 제목 한 줄 + 폴더·날짜 한 줄(ed-window.css)
   const paint = () => { if (button) { const name = folder.label?.() || '폴더 없음'; button.textContent = shortFolder(name) + ' ▾'; button.title = '노트 폴더: ' + name; } };
   folder?.watch?.(paint);
   paint();
@@ -206,21 +221,23 @@ export async function finishNewNote(note, {rt = window.KPTURuntime, noteFolder =
 // 닫을 때 하위 노트나 저장이 끝나지 않았으면 끝난 뒤에 onClose를 부른다(late:true — 사용자는 이미 떠났으니 여는 곳은 화면을 옮기지 않는다. folder = 닫을 때의 폴더 id).
 // 뒤로가기·저장 중 닫기는 그 뒤에 쓴 글까지 저장하고, ✕ › 저장하지 않고 닫기는 이미 저장된 노트가 남는다고 알린다.
 // 닫힌 뒤 저장이 실패하면 글·노트·폴더를 이 탭 메모리(unsaved)에 두었다가 같은 창(title)을 다시 열 때 이어 쓴다(같은 노트를 고치므로 둘이 되지 않고, 폴더도 그때 것: noteFolder.set).
-// onClose의 saved.subs = 이 창에서 만든 하위 노트 줄들.
+// day: 처음 노트 날짜('YYYY-MM-DD', 여는 곳이 받아 둔 쓰던 글의 날). onClose의 day = 직접 고른 날('' = 고르지 않음).
+// onClose의 saved.subs = 이 창에서 만든 하위 노트 줄들. ok = [저장]이 끝났음, warning = 저장은 됐지만 알릴 글(폴더에 못 넣음 등).
+// quiet: 저장 알림을 여는 곳이 띄운다(맨 위 [+ 추가] '저장됨 · [열기]').
 // 속성 줄(NPSHEET, 요청 4327번, 설계 docs/design/note-props-sheet.md 7절): props = {initial, entries(folderId, values) → [{prop, value}], next(prop) → 다음 번호 글,
 // taken(prop, value) → 이미 있는 번호면 참}을 주면 [폴더 ▾] 줄 아래에 그 폴더(물려받은 칸 포함)의 속성 줄을 노트 열기와 같은 부품(paintNoteProps)으로 그린다.
 // 노트가 아직 없으니 값은 이 창 안 초안에만 담고(서버·기기 저장 없음), '번호' 칸은 처음 보일 때 다음 번호를 미리 채운다(고칠 수 있고 같은 번호는 칸에서 막는다).
 // [폴더 ▾]를 바꾸면 그 폴더 칸 세트로 다시 그리고 같은 칸 id 값은 남는다. 값은 onClose의 props(저장했으면 saved.props도)로 여는 곳에 넘기고, 서버 저장은 여는 곳이 한다.
 const unsaved = [];
 const SAVE_FAIL = '저장하지 못했어요. 다시 눌러 주세요.';
-export function openNoteWindow({text = '', title = '새 노트', rt = window.KPTURuntime, upload = null, noteFolder = null, target = null, dropped = null, heading: firstHeading = '', blocks = false, noteLinks = null, resume = null, props: propsOf = null, onClose = () => {}} = {}) {
+export function openNoteWindow({text = '', title = '새 노트', rt = window.KPTURuntime, upload = null, noteFolder = null, target = null, dropped = null, heading: firstHeading = '', blocks = false, noteLinks = null, resume = null, day: firstDay = '', props: propsOf = null, quiet = false, onClose = () => {}} = {}) {
   const owner = rt.session.read()?.user?.id;
   const place = `${owner}/${rt.context?.read?.()?.workspace?.id || ''}/${title}`, plain = !upload && !target;
   const heldAt = plain && !dropped && !text && !resume ? unsaved.findIndex(u => u.place === place) : -1;
   let held = heldAt < 0 ? null : unsaved.splice(heldAt, 1)[0];
   // INPUT-쓰던글임시저장: 이 탭 메모리에 둔 글(여는 곳이 준 text, 또는 위 held)이 '쓰던 글'로도 남아 있으면 같은 글로 이어 쓴다. 그 줄에서 이미 이어 썼거나 버린 글은 다시 꺼내지 않는다.
   const kept = !plain || resume ? null : takeKept('note', held ? toPlain(held.value) : text);
-  if (kept?.gone) { text = ''; if (!held?.made) held = null; }
+  if (kept?.gone) { text = ''; firstDay = ''; if (!held?.made) held = null; }
   resume ||= kept?.resume || null;
   if (held && 'folder' in held) noteFolder?.set?.(held.folder?.id || null); // 이슈 4988번의 4번: 이어 쓰는 노트는 그때의 폴더 그대로(지금 보는 폴더로 옮기지 않는다)
   let own = upload ? null : held?.own || createUploadBatch(), saved = null, busy = false, handle = null, made = held?.made || null, line = null, last = null;
@@ -239,7 +256,9 @@ export function openNoteWindow({text = '', title = '새 노트', rt = window.KPT
     if (!head.input.value.trim()) head.input.value = got.name;
     ed.focus();
   }};
-  const head = titleRow({value: held ? held.heading : resume?.body?.title || firstHeading, folder: noteFolder, target});
+  // 노트 날짜는 새 노트로만 저장하는 창에만 둔다(기존 노트에 더하는 창·가족 노트 창에는 없음).
+  const day = target ? null : dayField(held ? held.day || (made?.occurred_at ? seoulDateKey(new Date(made.occurred_at)) : '') : resume ? resume.body?.day : firstDay);
+  const head = titleRow({value: held ? held.heading : resume?.body?.title || firstHeading, folder: noteFolder, target, day});
   const family = !!target?.family, custom = () => !!target && (family || !target.isNew());
   let blockOn = viewPrefs.get('note_blocks') === true;
   const blockSwitch = blocks && !target ? {on: blockOn, onToggle: on => { blockOn = !!on; viewPrefs.set('note_blocks', blockOn, {rejectable: true}); }} : null;
@@ -333,10 +352,21 @@ export function openNoteWindow({text = '', title = '새 노트', rt = window.KPT
       return {ok: false, message: error?.message && /[가-힣]/.test(error.message) ? error.message : '저장하지 못했어요. 다시 눌러 주세요.'};
     } finally { busy = false; }
   }
+  // 만들 때 보낼 날: 보이는 날이 오늘이면 보내지 않는다(만든 때가 그대로 노트 날짜). 창을 열어 둔 채 자정이 지났으면 보이던 날을 보낸다.
+  const newDay = () => day && day.day() !== seoulDateKey(new Date()) ? day.day() : '';
+  // 하위 노트를 만들며 먼저 저장한 뒤 날짜를 바꿨으면 정보 줄과 같은 길(saveNoteDay)로 맞춘다. 반환: '' 또는 알림 글.
+  // 견주는 것은 노트를 만들 때 이 칸에 보이던 날(madeDay)이다: 서버 시각과 기기 날짜가 달라도 사용자가 만지지 않은 날짜는 고쳐 쓰지 않는다.
+  let madeDay = made ? day?.day() : '';
+  const dayMoved = note => !!day && !!note && day.day() !== madeDay;
+  async function moveToDay(note) {
+    if (!dayMoved(note)) return '';
+    try { made = {...note, ...await saveNoteDay(note.id, {day: day.day(), version: note.updated_at}, rt)}; madeDay = day.day(); return ''; }
+    catch { return '노트는 저장했지만 노트 날짜를 바꾸지 못했어요. 노트를 열어 노트 날짜에서 바꿔 주세요.'; }
+  }
   // 노트 줄 한 번 쓰기: 처음이면 새 노트(made), 그 뒤로는 그 노트를 고친다. folder = 하위 노트의 상위로 먼저 저장할 때의 폴더({id, name}).
   async function writeNote({title: heading, raw_text, doc}, folder = null) {
     if (made) made = {...made, ...await saveNoteDoc(made.id, {title: heading, raw_text, doc: doc || null, version: made.updated_at}, rt)};
-    else made = await createNoteDoc({title: heading, raw_text, markdown: false, doc: doc || null, ...(folder ? {folder} : {}), ...(blockSwitch ? {block_edit: blockOn} : {})}, rt);
+    else { const shown = day?.day(); made = await createNoteDoc({title: heading, raw_text, markdown: false, doc: doc || null, ...(folder ? {folder} : {}), ...(newDay() ? {day: newDay()} : {}), ...(blockSwitch ? {block_edit: blockOn} : {})}, rt); madeDay = shown; }
     saved = {kind: 'note', id: made.id, ...(subs.length ? {subs} : {})};
     return made;
   }
@@ -377,8 +407,8 @@ export function openNoteWindow({text = '', title = '새 노트', rt = window.KPT
     const early = !!made;
     try {
       const first = media.file(waits[0])?.name || list.entries.find(entry => entry.kind !== 'success')?.file?.name;
-      const note = await writeNote({title: heading.trim() ? heading : noteTitleFromText(letters) || (made ? made.title : fileTitle(first)), raw_text: letters, doc: made || letters.trim() || waits.length ? bare : null});
-      if (early) warning = await moveToFolder(note);
+      let note = await writeNote({title: heading.trim() ? heading : noteTitleFromText(letters) || (made ? made.title : fileTitle(first)), raw_text: letters, doc: made || letters.trim() || waits.length ? bare : null});
+      if (early) { const late = await moveToDay(note); note = made; warning = await moveToFolder(note) || late; }
       // BIZ-저장먼저닫기 2차(S59-8): 글이 저장되면 폴더에 넣고 창을 닫는다. 글 속 사진·파일과 [📎 첨부]는 그 노트의 뒤 줄에서 끝까지 올라간다(화면을 옮겨도).
       // 글 저장이 실패하면(위 createNoteDoc) 창은 닫히지 않고 아무것도 보내지 않는다.
       warning = await finishNewNote(note, {rt, noteFolder: warning ? null : noteFolder, aiTitle: !waits.length}) || warning;
@@ -387,15 +417,15 @@ export function openNoteWindow({text = '', title = '새 노트', rt = window.KPT
     } catch (error) { return {ok: false, message: plainErrorText(error, SAVE_FAIL)}; }
     finally { busy = false; files.picker.render(); }
     // UX-알림하나로(S59-21): 사진·파일을 올리는 진행·끝은 하단바 위 한 줄 하나가 말한다(저장 알림에 '올리는 중'을 또 쓰지 않는다).
-    toast(warning || '노트로 저장했어요.');
-    return {ok: true};
+    if (!quiet) toast(warning || '노트로 저장했어요.');
+    return {ok: true, warning};
   }
   // INPUT-쓰던글임시저장(요청 5020번): 새 노트로만 저장하는 창의 제목·글·폴더를 맡긴다. 아직 안 올린 사진·파일은 맡기지 못해 장수만 적는다.
   // 하위 노트를 만들며 이미 저장된 노트(made)는 노트 목록에 있으므로 따로 맡기지 않는다(이어 쓰면 노트가 둘이 된다).
   const keep = plain ? value => {
     if (made) return null;
     const {waits, bare} = bareOf(value), heading = head.input.value;
-    return {kind: 'note', body: {label: oneLine(heading.trim() || toPlain(bare)), title: heading, doc: bare, folder: noteFolder?.get?.() || null, files: waits.length + files.pending()}};
+    return {kind: 'note', body: {label: oneLine(heading.trim() || toPlain(bare)), title: heading, doc: bare, folder: noteFolder?.get?.() || null, ...(day?.picked() ? {day: day.picked()} : {}), files: waits.length + files.pending()}};
   } : null;
   handle = openEdWindow({title, text, doc: held?.value || resume?.body?.doc || null, keep, resume, draft: true, limit: NOTE_TEXT_MAX, head: headNode, foot: family ? null : files.node, shortcuts: true,
     dirty: () => (!head.input.hidden && !!head.input.value.trim()) || (!custom() && files.pending() > 0),
@@ -411,9 +441,9 @@ export function openNoteWindow({text = '', title = '새 노트', rt = window.KPT
   function tellKept() { if (made) toast('앞서 저장된 노트는 남아 있어요.'); }
   function end({text: letters, late = false, hold = null}) {
     waitingRows.destroy(); noteFolder?.close?.(); target?.close?.();
-    if (hold) unsaved.push({place, own, media, subs, made, heading: head.input.value, ...hold}); else media.clear();
+    if (hold) unsaved.push({place, own, media, subs, made, heading: head.input.value, day: day?.picked() || '', ...hold}); else media.clear();
     flushProps();
-    onClose({saved: saved && propsBox ? {...saved, props: draftProps} : saved, text: hold ? '' : letters, ...(propsBox ? {props: draftProps} : {}), ...(late ? {late, folder: folderAt?.id || ''} : {})});
+    onClose({saved: saved && propsBox ? {...saved, props: draftProps} : saved, ok: !!last?.ok, warning: last?.warning || '', text: hold ? '' : letters, day: hold ? '' : day?.picked() || '', ...(propsBox ? {props: draftProps} : {}), ...(late ? {late, folder: folderAt?.id || ''} : {})});
   }
   async function closeLate({value, text: letters, changed, back, saving, left}) {
     left?.own(); // 닫힌 뒤의 저장까지 여기서 끝낸다: 그때까지 '쓰던 글' 줄을 띄우지 않는다
@@ -425,7 +455,7 @@ export function openNoteWindow({text = '', title = '새 노트', rt = window.KPT
     const added = subs.filter(n => !before.has(n.id)), inText = new Set(subnoteIdsIn(value));
     const full = added.length ? placeSubnotes(value, subs.filter(n => inText.has(String(n.id).toLowerCase()) || added.includes(n))).value : value;
     let result = last;
-    if (!result && (saving || (made && back && (changed || added.length)))) result = await run({value: full, text: added.length ? toPlain(full) : letters});
+    if (!result && (saving || (made && back && (changed || added.length || dayMoved(made))))) result = await run({value: full, text: added.length ? toPlain(full) : letters});
     if (made) left?.drop(); else left?.keep(); // 노트로 저장됐으면 쓰던 글로 남긴 것은 지운다
     if (!result) { if (!back) tellKept(); }
     else if (!result.ok) {

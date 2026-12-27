@@ -13,6 +13,13 @@ const act = (page, name, v) => home(page).locator(`[data-mind="${name}"]${v == n
 const sec = (page, k) => home(page).locator(`[data-mind-sec="${k}"]`);
 const body = (page, k) => sec(page, k).locator('.mind-body');
 const over = page => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+// 아직 담지 않은 글감 하나를 담는다. 보이는 글감은 무작위라, 이미 담은 것이 나왔을 때 [담기]를 누르면 거꾸로 빠진다 — 그때는 다음 글로 넘긴다.
+const keepNew = async page => {
+  const keep = act(page, 'ln-keep');
+  await expect(keep).toBeVisible();
+  while (await keep.getAttribute('aria-pressed') === 'true') { const say = home(page).locator('.mind-say'), was = await say.textContent(); await act(page, 'ln-next').click(); await expect(say).not.toHaveText(was); }
+  await keep.click(); await expect(keep).toHaveAttribute('aria-pressed', 'true');
+};
 const NAMES = ['잠깐 멈춤', '통제할 수 있는 것과 그렇지 않은 것', '오늘 마음', '이렇게 말해보기', '곁에 둘 말'];
 const SEED = () => ({
   pauses: [pause(1), pause(2, { outcome: 'edit', final: '가짜 고친 답', helped: ['time'], created_at: ago(60 * 26), review_at: ago(60 * 25) })],
@@ -288,11 +295,12 @@ for (const [width, height] of [WIDTHS[0], WIDTHS[2]]) test(`열 때 한 번에 �
   expect(await seen).toHaveLength(1); expect(errors).toEqual([]);
 });
 
-test('적는 중인 칸은 다른 묶음 저장이 끝나도 갈리지 않는다(같은 입력칸·같은 글)', async ({ page }) => {
+for (const first of [false, true]) test(`적는 중인 칸은 다른 묶음 저장이 끝나도 갈리지 않는다(같은 입력칸·같은 글)${first ? ' · 이미 담은 글감이 먼저 나올 때' : ''}`, async ({ page }) => {
+  if (first) await page.addInitScript(() => { Math.random = () => 0; }); // 첫 글감 = SEED가 담아 둔 1번
   const { srv, errors } = await openMind(page, { width: 1280, height: 860, ...SEED() });
-  await act(page, 'ln-keep').click();
+  await keepNew(page);
   let go; srv.state.hold = new Promise(r => { go = r; });
-  await act(page, 'ln-next').click(); await act(page, 'ln-keep').click();
+  await act(page, 'ln-next').click(); await keepNew(page);
   await act(page, 'c-new').or(act(page, 'sec', 'done')).first().click(); await act(page, 'c-new').click();
   await page.locator('#mindWhat').pressSequentially('가짜 쓰는 중');
   await page.locator('#mindWhat').evaluate(el => { window.__same = el; });
@@ -329,4 +337,63 @@ test('로그인 이어 가기 알림이 와도 쓰던 글과 펼친 칸이 그�
   await page.goBack(); await page.goBack(); await expect(body(page, 'pause').locator('.mind-form')).toHaveCount(0);
   await act(page, 'review', U(1)).click(); await act(page, 'r-out', 'edit').click();
   await expect(page.locator('#mindEdit')).toHaveValue('가짜 고치던 답'); expect(errors).toEqual([]);
+});
+
+// ── 다시 읽기와 저장의 겹침 ── 들어올 때 다시 읽은 답(저장 앞의 줄들)이 늦게 와도, 그사이 더하거나 고치거나 지운 것이 화면에서 바뀌지 않는다.
+const reads = srv => srv.state.calls.filter(c => c.method === 'GET' && c.name === 'texts').length;
+// 떠 있는 읽기가 모두 답을 받고 화면이 그린 뒤까지.
+const settled = async (page, srv) => { await expect.poll(() => srv.state.reading).toBe(0); await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); };
+// 다른 화면에 다녀와 다시 읽기가 떠 있는 채로 만든다. 돌려준 함수를 부르면 옛 줄로 된 답이 온다.
+async function lateRead(page, srv) {
+  let go; srv.state.late = new Promise(r => { go = r; });
+  const was = reads(srv);
+  await page.evaluate(() => window.KPTURouter.go('habits')); await expect.poll(() => view(page)).toBe('habits');
+  await page.evaluate(() => window.KPTURouter.go('mind')); await expect.poll(() => view(page)).toBe('mind');
+  await expect.poll(() => reads(srv)).toBe(was + 1);
+  return async () => { srv.state.late = null; go(); await expect.poll(() => reads(srv)).toBe(was + 2); await settled(page, srv); };
+}
+const undoBtn = page => page.getByRole('button', { name: '되돌리기' });
+const RACES = {
+  '더하기': { run: async (page, srv) => { await keepNew(page); await expect.poll(() => srv.state.texts.length).toBe(2); }, seen: page => expect(sec(page, 'lines').locator('.mind-s')).toContainText('담은 말 2개') },
+  '고치기': { run: async (page, srv) => { await act(page, 'sec', 'done').click(); await act(page, 'c-edit', U(31)).click(); await page.locator('#mindWhat').fill('가짜 바꾼 일'); await act(page, 'save').click(); await expect.poll(() => srv.state.controls[0].what).toBe('가짜 바꾼 일'); }, seen: page => expect(act(page, 'c-edit', U(31))).toContainText('가짜 바꾼 일') },
+  '지우기': { run: async (page, srv) => { await act(page, 'sec', 'done').click(); await act(page, 'c-edit', U(31)).click(); await act(page, 'c-del', U(31)).click(); await expect.poll(() => srv.state.controls.length).toBe(0); }, seen: page => expect(sec(page, 'done').locator('.mind-s')).toHaveText('아직 없음') },
+  '오늘 마음': { run: async (page, srv) => { await act(page, 'mood-w', 'calm').click(); await act(page, 'mood-save').click(); await expect.poll(() => srv.state.moods.length).toBe(2); }, seen: async page => { await expect(sec(page, 'mood').locator('.mind-s').first()).not.toHaveText('아직 안 적음'); await expect(act(page, 'mood-w', 'calm')).toHaveAttribute('aria-pressed', 'true'); } },
+  '예시 지우기': { run: async (page, srv) => { await act(page, 'words').click(); await act(page, 'w-del', 'proud').click(); await expect.poll(() => srv.state.texts.length).toBe(2); }, seen: page => expect(act(page, 'mood-w', 'proud')).toHaveCount(0) },
+  '알림 켜기': { run: async (page, srv) => { await act(page, 'sec', 'pause').click(); await act(page, 'remind').click(); await expect.poll(() => srv.state.prefs.length).toBe(1); }, seen: page => expect(act(page, 'remind')).toHaveText('다시 볼 때 알림 끄기') },
+  '줄 되돌리기': { before: async (page, srv) => { await act(page, 'sec', 'done').click(); await act(page, 'c-edit', U(31)).click(); await act(page, 'c-del', U(31)).click(); await expect.poll(() => srv.state.controls.length).toBe(0); }, run: async (page, srv) => { await undoBtn(page).click(); await expect.poll(() => srv.state.controls.length).toBe(1); }, seen: page => expect(sec(page, 'done').locator('.mind-s')).toHaveText('적은 일 1개') },
+  '마음 되돌리기': { before: async (page, srv) => { await act(page, 'mood-w', 'calm').click(); await act(page, 'mood-save').click(); await expect(page.getByText('적어 뒀어요')).toBeVisible(); await act(page, 'mood-del').click(); await expect.poll(() => srv.state.moods.length).toBe(1); }, run: async (page, srv) => { await undoBtn(page).last().click(); await expect.poll(() => srv.state.moods.length).toBe(2); }, seen: page => expect(act(page, 'mood-w', 'calm')).toHaveAttribute('aria-pressed', 'true') },
+  '예시 되돌리기': { before: async (page, srv) => { await act(page, 'pr-cat', 'ask').click(); await act(page, 'pr-edit', 'ask/10').click(); await act(page, 'pr-del', 'ask/10').click(); await expect.poll(() => srv.state.texts.length).toBe(2); }, run: async (page, srv) => { await undoBtn(page).click(); await expect.poll(() => srv.state.texts.length).toBe(1); }, seen: page => expect(act(page, 'pr-edit', 'ask/10')).toHaveCount(1) },
+};
+for (const [name, race] of Object.entries(RACES)) test(`다시 읽는 사이 ${name}: 늦게 온 옛 답이 화면을 되돌리지 않는다`, async ({ page }) => {
+  const { srv, errors } = await openMind(page, { width: 1280, height: 860, ...SEED() });
+  await settled(page, srv);
+  await race.before?.(page, srv);
+  const answer = await lateRead(page, srv);
+  await race.run(page, srv); await race.seen(page);
+  await answer();
+  await race.seen(page); expect(errors).toEqual([]);
+});
+
+test('가는 중인 저장이 있으면 끝난 뒤에 읽고, 읽을 때마다 저장이 겹쳐도 세 번까지만 읽는다', async ({ page }) => {
+  const { srv, errors } = await openMind(page, { width: 1280, height: 860, ...SEED() });
+  await settled(page, srv);
+  let go; srv.state.hold = new Promise(r => { go = r; });
+  await keepNew(page); await expect.poll(() => srv.writes().length).toBe(1);
+  const was = reads(srv);
+  await page.evaluate(() => window.KPTURouter.go('habits')); await expect.poll(() => view(page)).toBe('habits');
+  await page.evaluate(() => window.KPTURouter.go('mind')); await expect.poll(() => view(page)).toBe('mind');
+  await expect(sec(page, 'lines').locator('.mind-s')).toContainText('담은 말 2개');
+  expect(reads(srv)).toBe(was);
+  // 읽기마다 답이 오기 전에 말 하나씩 더 담는다
+  const gates = []; const gate = () => { srv.state.late = new Promise(r => gates.push(r)); };
+  gate(); srv.state.hold = null; go();
+  for (let i = 1; i <= 3; i++) {
+    await expect.poll(() => reads(srv)).toBe(was + i);
+    await act(page, 'ln-next').click(); await keepNew(page);
+    await expect.poll(() => srv.state.texts.length).toBe(2 + i);
+    const open = gates.at(-1); gate(); open();
+  }
+  await settled(page, srv);
+  expect(reads(srv)).toBe(was + 3);
+  await expect(sec(page, 'lines').locator('.mind-s')).toContainText('담은 말 5개'); expect(errors).toEqual([]);
 });
