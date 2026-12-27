@@ -69,6 +69,18 @@ test('하위 노트를 만들며 먼저 저장된 노트는 그 뒤 고른 날�
   expect(f.errors).toEqual([]);
 });
 
+test('먼저 저장된 노트라도 날짜를 만지지 않았으면 날짜를 고쳐 쓰지 않는다(서버 날과 화면 날이 달라도) (412)', async ({page}) => {
+  const f = await boot(page, 412);
+  await open(page); await type(page, '쓰던 글');
+  await page.locator('#edWindow .ed-tools [data-ed-cmd="gInsert"]').click();
+  await page.locator('#edWindow [data-ed-panel="gInsert"] [data-ed-cmd="subnote"]').click();
+  await expect(page.locator('#edWindow .ed-subnote')).toHaveCount(1);
+  f.rows[0].occurred_at = '2026-10-07T03:00:00Z';
+  await save(page);
+  expect(f.patches.filter(b => 'occurred_at' in b)).toEqual([]);
+  expect(f.errors).toEqual([]);
+});
+
 test('쓰던 글로 맡겨 두었다 이어 써도 고른 날짜가 남는다', async ({page}) => {
   const state = {}, listed = page.waitForResponse(r => r.url().includes('/rpc/app_input_draft_list'));
   const f = await boot(page, 412, state); await listed;

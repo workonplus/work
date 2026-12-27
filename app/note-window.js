@@ -355,16 +355,18 @@ export function openNoteWindow({text = '', title = '새 노트', rt = window.KPT
   // 만들 때 보낼 날: 보이는 날이 오늘이면 보내지 않는다(만든 때가 그대로 노트 날짜). 창을 열어 둔 채 자정이 지났으면 보이던 날을 보낸다.
   const newDay = () => day && day.day() !== seoulDateKey(new Date()) ? day.day() : '';
   // 하위 노트를 만들며 먼저 저장한 뒤 날짜를 바꿨으면 정보 줄과 같은 길(saveNoteDay)로 맞춘다. 반환: '' 또는 알림 글.
-  const dayMoved = note => !!day && !!note?.occurred_at && seoulDateKey(new Date(note.occurred_at)) !== day.day();
+  // 견주는 것은 노트를 만들 때 이 칸에 보이던 날(madeDay)이다: 서버 시각과 기기 날짜가 달라도 사용자가 만지지 않은 날짜는 고쳐 쓰지 않는다.
+  let madeDay = made ? day?.day() : '';
+  const dayMoved = note => !!day && !!note && day.day() !== madeDay;
   async function moveToDay(note) {
     if (!dayMoved(note)) return '';
-    try { made = {...note, ...await saveNoteDay(note.id, {day: day.day(), version: note.updated_at}, rt)}; return ''; }
+    try { made = {...note, ...await saveNoteDay(note.id, {day: day.day(), version: note.updated_at}, rt)}; madeDay = day.day(); return ''; }
     catch { return '노트는 저장했지만 노트 날짜를 바꾸지 못했어요. 노트를 열어 노트 날짜에서 바꿔 주세요.'; }
   }
   // 노트 줄 한 번 쓰기: 처음이면 새 노트(made), 그 뒤로는 그 노트를 고친다. folder = 하위 노트의 상위로 먼저 저장할 때의 폴더({id, name}).
   async function writeNote({title: heading, raw_text, doc}, folder = null) {
     if (made) made = {...made, ...await saveNoteDoc(made.id, {title: heading, raw_text, doc: doc || null, version: made.updated_at}, rt)};
-    else made = await createNoteDoc({title: heading, raw_text, markdown: false, doc: doc || null, ...(folder ? {folder} : {}), ...(newDay() ? {day: newDay()} : {}), ...(blockSwitch ? {block_edit: blockOn} : {})}, rt);
+    else { const shown = day?.day(); made = await createNoteDoc({title: heading, raw_text, markdown: false, doc: doc || null, ...(folder ? {folder} : {}), ...(newDay() ? {day: newDay()} : {}), ...(blockSwitch ? {block_edit: blockOn} : {})}, rt); madeDay = shown; }
     saved = {kind: 'note', id: made.id, ...(subs.length ? {subs} : {})};
     return made;
   }
