@@ -41,9 +41,11 @@ export function createLibraryNotes({api, esc, workspace, render, folders, rt = g
   async function load() {
     const ws = workspace(); if (!ws) return;
     const run = (async () => {
-      const [got] = await Promise.all([readWorkNotes(api, ws).catch(() => ({mirror: workMirror([]), folders: [], notes: []})), lock.ready().catch(() => null)]);
+      // 처음 읽기에는 아직 고칠 노트 줄이 없다. 다시 읽을 때만 받아 쓴다(첫 화면 무게 밖): 읽는 사이 노트를 저장·삭제했으면 다시 읽는다.
+      const {freshRead} = (ready && await import('./quick-act.js').catch(() => null)) || {freshRead: read => read()};
+      const [got] = await freshRead(() => Promise.all([readWorkNotes(api, ws).catch(() => ({mirror: workMirror([]), folders: [], notes: []})), lock.ready().catch(() => null)]), {on: /\/app_(notes|trash_restore)$/});
       if (workspace() !== ws) return;
-      state = got; ready = true; gone.clear();
+      state = got; ready = true; // 삭제하는 중인 노트(gone)는 그대로 가려 둔다 — remove가 끝나면 스스로 거둔다
     })();
     loading = run;
     try { await run; } finally { if (loading === run) loading = null; }
@@ -232,6 +234,7 @@ export function createLibraryNotes({api, esc, workspace, render, folders, rt = g
     n.metadata = {...(keep || {}), folder_id: target, folder: name}; render();
     try { await setNoteFolderRef({id}, {id: target, name}, rt); }
     catch (error) { n.metadata = keep; render(); notify(error?.message || '노트를 옮기지 못했어요.', {error: true, record: false}); return false; }
+    const now = byNote(id); if (now && now !== n) { now.metadata = {...(now.metadata || {}), folder_id: target, folder: name}; render(); } // 저장을 보내기 직전에 목록을 다시 읽었어도 옮긴 자리로
     notify('노트를 옮겼어요', {undo: async () => {
       const now = byNote(id); if (!now) return;
       const was = now.metadata; now.metadata = {...(was || {}), folder_id: fromId, folder: fromName}; render();

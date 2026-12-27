@@ -15,6 +15,7 @@ import {callAiAssist} from './basket-ai-summary.js';
 import {aiOn} from './ai-on.mjs';
 import {openReport} from './report-open.js';
 import {askConfirm, notify} from './small-notice.js';
+import {freshRead} from './quick-act.js';
 import {savedNamesDraft, collectRecords, collectOpen, onlyPerson, dday, shortDay, briefStale, recordTag, PEOPLE_MAX} from './org-key-people-model.mjs';
 import {openCallSource, openTelegramSource} from './source-open.js';
 import {word} from './brand/brand.mjs';
@@ -79,7 +80,7 @@ export function clearKeyPeople() { if (ui) ui.host.replaceChildren(); ui = null;
 async function load(run) {
   if (!ui) return;
   const {rt, orgId} = ui;
-  const [p, brief] = await Promise.all([readPeople(rt, orgId), readBrief(rt, orgId)]);
+  const [p, brief] = await freshRead(() => Promise.all([readPeople(rt, orgId), readBrief(rt, orgId)]), {on:/\/app_org_key_people$/});
   if (!ui || ui.run !== run) return;
   ui.status = p.status; ui.people = p.rows; ui.brief = brief;
   if (ui.pick && !ui.people.some(x => x.id === ui.pick)) ui.pick = null;
