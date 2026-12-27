@@ -8,6 +8,7 @@ export const WORK_TAG = '업무 자료';
 export const WORK_OPEN_LABEL = '업무 자료에서 열기';
 export const WORK_CHANGED_TEXT = '다른 곳에서 바뀌었어요. 다시 불러왔어요.';
 export const WORK_SERVER_PART_TEXT = '업무 자료 폴더는 업무 자료와 함께 바뀌어요. 다시 해 주세요.';
+export const WORK_LATE_TEXT = '업무 자료에 폴더를 만들었어요. 노트에는 조금 뒤 보여요.';
 export const WORK_MOVE_OUT_TEXT = '업무 자료 폴더는 업무 메모 안에서만 옮길 수 있어요';
 export const WORK_MOVE_IN_TEXT = '업무 자료 폴더 안에는 폴더를 옮겨 넣을 수 없어요';
 export const WORK_ROOT_STAY_TEXT = '업무 메모 맨 위 폴더는 옮길 수 없어요';
@@ -54,10 +55,11 @@ export function workErrorKind(error) {
   const m = `${error?.message || ''} ${error?.code || ''} ${error?.details || ''}`;
   if (/WORK_FOLDER_CHANGED/.test(m)) return 'changed';
   if (/WORK_FOLDER_SERVER_PART/.test(m)) return 'server_part';
+  if (/WORK_FOLDER_LATE/.test(m)) return 'late';
   if (/WORK_FOLDER_NOT_FOUND/.test(m)) return 'changed';
   return '';
 }
 export function workErrorText(error) {
   const kind = workErrorKind(error);
-  return kind === 'changed' ? WORK_CHANGED_TEXT : kind === 'server_part' ? WORK_SERVER_PART_TEXT : '';
+  return kind === 'changed' ? WORK_CHANGED_TEXT : kind === 'server_part' ? WORK_SERVER_PART_TEXT : kind === 'late' ? WORK_LATE_TEXT : '';
 }
