@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import { wardrobeServer, closet, folder, note, U, P, GRAY, NAVY, artPng } from './helpers/wardrobe-server.mjs';
-import { reload } from './helpers/wardrobe-lay.mjs';
+import { reload, enlarge, shrink, full, bigPic } from './helpers/wardrobe-lay.mjs';
 
 // 요청 #5186(설계 docs/design/wardrobe-shot.md): 옷장 [코디]에 그날 입은 옷 사진을 올리면 달력에 사진과 코디 그림이 함께 남는다. 가짜 서버·가짜 옷·지어낸 그림만. 시계 2026-10-06 10:00 KST.
 const SIZES = [['PC 1280', 1280, 900, false], ['폰 412', 412, 860, true], ['폰 360', 360, 780, true], ['폰 344', 344, 780, true]], TODAY = '2026-10-06', YESTERDAY = '2026-10-05';
@@ -53,6 +53,9 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
     await reload(page); await day(page).scrollIntoViewIfNeeded(); await expect(day(page).locator('.lo-flat')).toHaveAttribute('data-state', 'ready'); expect(await drawn(day(page))).toEqual(want); await day(page).click();
     await expect(sheet(page).locator('[data-lc-photos] img:not(.img-slot-preview)')).toBeVisible(); expect(await drawn(sheet(page).locator('[data-lc-wide="draw"]'))).toEqual(want); await expect(sheet(page).locator('[data-lc-names]')).toContainText('가상 새 신발'); await expect(sheet(page).locator('[data-lc-swap]')).not.toHaveAttribute('open'); await expect(sheet(page).locator('[data-lc-outfit]')).toBeHidden(); await fits(page);
     await sheet(page).locator('[data-lc-wide="photo"]').click(); await expect(sheet(page).locator('[data-lc-wide="draw"]')).toBeHidden(); await sheet(page).locator('[data-lc-wide="photo"]').click(); await expect(sheet(page).locator('[data-lc-wide="draw"]')).toBeVisible();
+    // 코디 그림은 어디서 누르든 전체 화면(2026-12-27 사용자 결정): 뒤로가기·✕ 한 번이면 이 창 그대로.
+    const art = sheet(page).locator('[data-lc-wide="draw"]'); await enlarge(page, art); expect(await drawn(bigPic(page))).toEqual(want); await expect(full(page).locator('[data-lo-full-names]')).toContainText('가상 새 신발'); await page.goBack(); await expect(full(page)).toHaveCount(0); await expect(sheet(page).locator('[data-lc-photos]')).toBeVisible(); await expect(art).toBeVisible();
+    await enlarge(page, art); await shrink(page); await expect(sheet(page)).toBeVisible();
     await page.goBack(); await expect(sheet(page)).toHaveCount(0); expect(await page.evaluate(() => window.KPTURouter.current)).toBe('wardrobe'); expect(s.wearCalls.length).toBe(1); expect(errors).toEqual([]);
   });
 
