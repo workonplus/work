@@ -2422,6 +2422,13 @@ Codex 사용량 제한으로 Claude 커맨드센터가 이어받았다. 사용�
 | PHOTO-사람 얼굴이 안 뜨던 것 | #5298 | 완료(PR merge 12/27) | [#5298](https://github.com/workonplus/work/pull/5298) | 2026-12-27 원장 추가. 13:35 배포 확인. 폰에서 삭제한 사진의 얼굴을 빼고, 못 받은 얼굴은 다시 받음 |
 | PHOTO-사람 묶기 쉬지 않고 | #5299 | 완료(PR merge 12/27) | [#5299](https://github.com/workonplus/work/pull/5299) | 2026-12-27 원장 추가. 폰 앱 0.5.69(12:50 릴리스). 사용자 결정: 배터리·데이터를 아끼지 않음. 하루 8번·20MB → 200번·200MB(고장 때의 안전선) |
 | REVIEW-되돌리기차례 | #5300 | 완료(PR merge 12/27) | [#5300](https://github.com/workonplus/work/pull/5300) | 2026-12-27 원장 추가. 14:22 배포 확인. 이어서 수정할 때 되돌리기가 앞일을 되돌리던 것 |
+| SEC-원장 칸 권한 줄이기 | #5304 | 완료(PR merge 12/27) | [#5304](https://github.com/workonplus/work/pull/5304) | 2026-12-27 원장 추가. DB 20270101040000 적용 16:32. 쓰지 않는 직접 수정 권한을 거둠(#4931) |
+| DB-옛 뉴스 표 비우기 | #4794 | 완료(PR merge 12/27) | [#4794](https://github.com/workonplus/work/pull/4794) | 2026-12-27 원장 추가. DB 20261220060000 적용 15:38. 377 → 353MB(#3646) |
+| LIFE-코디 그림 전체 화면 | #5303 | 완료(PR merge 12/27) | [#5303](https://github.com/workonplus/work/pull/5303) | 2026-12-27 원장 추가. 15:56 배포. 입은 옷 창의 코디 그림도 누르면 전체 화면(사용자 요청) |
+| SEC-보안헤더 둘째 판 | #5309 | 완료(PR merge 12/27) | [#5309](https://github.com/workonplus/work/pull/5309) | 2026-12-27 원장 추가. 17:27 배포. 스타일·글꼴·manifest·form 보내기를 실제로 막음. 연결·영상·칸막이·그림은 보고만 |
+| 묶음-12/27 저녁 | #5317 | 완료(PR merge 12/27) | [#5317](https://github.com/workonplus/work/pull/5317) | 2026-12-27 원장 추가. 담은 PR: #5302 #5305 #5306 #5307 #5308 #5310 #5311 #5312 #5313 #5314 #5315 #5316 #5319 + 할 일 빠른 입력 칸 안 [추가]. DB 20261229190000 · 20270101010000 · 20270101011000, Edge share-page-read · ai-assist · drive-summary |
+| STAB-식물·옷장 삭제·넣기 겹침 | #5320 | 완료(PR merge 12/27) | [#5320](https://github.com/workonplus/work/pull/5320) | 2026-12-27 원장 추가. 다시 읽는 사이 삭제한 줄이 되살아나고 새 줄이 사라져 보이던 것 |
+| SEC-공개저장소 이름 정리 | #5321 | 완료(PR merge 12/27) | [#5321](https://github.com/workonplus/work/pull/5321) | 2026-12-27 원장 추가. 주석·문서의 실제 이름을 사용자로(#3647). 시험 자료와 SQL은 남음 |
 
 비고: migration 버전 불일치 3건(enable_multiuser_personal_spaces, add_free_beta_controls, add_beta_access_status_rpc)은 RTW 작업(RTW-1~3) 소관이다. 읽생기 저장소 파일과 production 기록의 버전이 다르다. 대응은 [docs/migration-history.md](migration-history.md).
 
