@@ -100,13 +100,13 @@ test('보고용 글: 그 주부터 보이고 ✓ 표시, 원래 글은 그대로
   assert.deepEqual(m.checkReportBody(' 보고 '), {ok: true, value: '보고'});
 });
 
-test('뺀 줄 n은 그 주 창 안의 것만 센다(하루 기록 6주 뒤, 기간 기록 끝날 + 21일 뒤 빠짐)', () => {
-  const one = R('2026-11-17', '하루 기록'), span = R('2026-11-02', '기간 기록', {end_day: '2026-12-05'});
+test('뺀 줄 n은 그 주 창 안의 것만 센다(일기 6주 뒤, 기간 기록 끝날 + 21일 뒤 빠짐)', () => {
+  const one = R('2026-11-17', '일기'), span = R('2026-11-02', '기간 기록', {end_day: '2026-12-05'});
   const marks = [one, span].map(x => ({week_start: W, section: 'org', ref_kind: 'org_update', ref_key: x.key, choice: 'out'}));
   const count = week => m.orgCell({org: A, week, records: [one, span], marks}).out.length;
   assert.equal(count(W), 2);
   assert.equal(count('2026-12-07'), 2); // 11.17은 12.7 주 창(11.16~)에 아직 있음
-  assert.equal(count('2026-12-14'), 1); // 11.17 < 11.23 → 하루 기록 빠짐
+  assert.equal(count('2026-12-14'), 1); // 11.17 < 11.23 → 일기 빠짐
   assert.equal(count('2026-12-21'), 1); // 12.5 >= 11.30 → 기간 기록 아직
   assert.equal(count('2026-12-28'), 0); // 12.5 < 12.7 → 빠짐
 });

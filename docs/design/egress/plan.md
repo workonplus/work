@@ -88,7 +88,7 @@
 
 - **[사실]** 부를 때마다 노트 200줄·회의 50줄 등을 본문까지 받은 뒤 처리 표와 견줘 버렸다(PR 본문). 고침: 안 본 글의 id만 주는 DB 함수 `app_auto_ledger_unseen` + `ai-assist`가 그 id의 본문만 읽기.
 - 이 계획에서 할 일 없음. 다만 `supabase/functions/ai-assist/handler.ts`와 migration 번호 `20261223090000`을 쓰므로 **뒤에 오는 DB PR은 번호를 그 뒤로** 잡는다.
-- PR이 적은 범위 밖 세 가지(200줄 상한, 주간보고 개인본 20건, 옮긴 하루 기록)는 기록되는 내용이 달라지는 일이라 이 계획에 넣지 않는다.
+- PR이 적은 범위 밖 세 가지(200줄 상한, 주간보고 개인본 20건, 옮긴 일기)는 기록되는 내용이 달라지는 일이라 이 계획에 넣지 않는다.
 
 ### 2.2 원드라이브 색인 — 30MB
 
@@ -338,7 +338,7 @@
 | PR | 전 → 후(MB/일) | 위험 | 깨질 수 있는 기능 | 지키는 시험 | DB·Edge | 고칠 파일 | 겹치는 열린 PR |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 00 재는 틀 | — | 낮음. 예산을 너무 빡빡하게 잡으면 흔들림 | 없음(시험만) | 새 `egress-budget.spec.mjs`, `egress-static.test.mjs` | 없음 | `tests/app-e2e/helpers/speed-server.mjs`, `speed-real-data.mjs`, 새 시험 둘, `tests/fixtures/egress-budget.json`, `scripts/ci/e2e-select.mjs` | 없음 |
-| 01 원드라이브 서버 | 46 → 22 | 중. 날짜 경계, 꺼진 폴더, 같은 시각 묶음에서 사진이 빠지거나 겹침 | 사진 메뉴(최신순·달 막대·폴더 장수), 하루 기록 달 사진, 홈 오늘 사진 | 옛 길·새 길 나란히 돌려 답이 같은지(진짜 PostgreSQL), `tests/security/onedrive-photos.test.mjs` | DB ★(함수), Edge `onedrive-photos` ★ | `supabase/migrations/…`, 짝 5개, `onedrive-photos/handler.ts`·`graph.ts`, `tests/onedrive-fake-db.mjs`, DB 시험 | #4990(번호만) |
+| 01 원드라이브 서버 | 46 → 22 | 중. 날짜 경계, 꺼진 폴더, 같은 시각 묶음에서 사진이 빠지거나 겹침 | 사진 메뉴(최신순·달 막대·폴더 장수), 일기 달 사진, 홈 오늘 사진 | 옛 길·새 길 나란히 돌려 답이 같은지(진짜 PostgreSQL), `tests/security/onedrive-photos.test.mjs` | DB ★(함수), Edge `onedrive-photos` ★ | `supabase/migrations/…`, 짝 5개, `onedrive-photos/handler.ts`·`graph.ts`, `tests/onedrive-fake-db.mjs`, DB 시험 | #4990(번호만) |
 | 02 미리 받기 | 22 → 4 (+함수 답·요청 수) | 낮음~중. 건너뛴 달의 새 사진이 미리 안 받아짐 | 원드라이브 작은 그림 미리 받기, 사본 정리 | `tests/diary-onedrive.test.mjs`(달 요청 수), 사진 화면 시험 | 없음(01 배포 뒤) | `app/diary-onedrive.js` | 없음 |
 | 03 틀 + 폴더 | 18 → 2 | 중. 지문·판이 어긋나면 오래된 줄. 순서가 달라짐 | 노트 폴더가 보이는 14곳, 자료실 폴더 나무, 첫 화면 미리 보내기 | 새 `tests/list-sync.test.mjs`, DB 시험, 예산 시험(둘째 방문 0) | DB ★(함수) | 새 migration·짝 5개, 새 `app/list-sync.mjs`, `note-folders-data.js`, `library-folder-data.js`, `view-first-reads.mjs` | #4974·#4978(`loader-v2.js` — 이 PR은 안 건드림) |
 | 04 자료·사업 보고 | 36 → 5 | 중. 두 화면이 한 벌을 같이 써서 한쪽 고침이 다른 쪽에 바로 보임(좋은 쪽이지만 순서·선택 유지 확인) | 자료실 목록·올리기·고치기, 사업 보고 목록·주간 묶음, 사업 나무 | 자료실·사업 보고 화면 시험, 예산 시험 | 없음(03의 함수) | `app/report-list-read.js`, `app/project-catalog.js`, `app/team.js`(네 줄) | 없음 |

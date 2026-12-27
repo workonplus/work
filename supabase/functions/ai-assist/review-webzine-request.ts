@@ -1,6 +1,6 @@
 // 돌아보기 웹진 요청(v:2, 요청 4878, docs/design/review-week-days.md)의 더해진 칸 검사. 순수 함수.
 // - photos: 그 기간 사진 [{ref, day, about}]. about = 무엇을 찍었는지의 설명 재료(빈 글 가능). AI에는 ref 대신 번호(P1…)만 간다.
-//   ref는 하루 기록 첨부(att:노트:파일)·원드라이브(od:…)만, day는 기간 안만. 노트·별표가 실제로 내 것인지는 handler가 DB로 다시 본다.
+//   ref는 일기 첨부(att:노트:파일)·원드라이브(od:…)만, day는 기간 안만. 노트·별표가 실제로 내 것인지는 handler가 DB로 다시 본다.
 // - keep: 사람이 마무리한 덩어리 [{id, title}] — 다시 만들 때 그 일은 쓰지 않고 그 id는 새 덩어리에 쓰지 않는다.
 // - rewrite: 덩어리 하나 다시 쓰기 {id, ask, title, text:[문단], refs:[지금 넣은 기간 사진], part?}. part = 그 문단 하나만.
 import { chars } from "./evidence.ts";
@@ -25,7 +25,7 @@ export function parseWebzine(b: Record<string, unknown>, period: ReviewPeriod, d
   for (const v of b.photos) {
     if (!object(v) || !exact(v, "about,day,ref")) return null;
     if (typeof v.ref !== "string" || !REF.test(v.ref) || !isRealDay(v.day) || v.day < period.from || v.day > period.to || !short(v.about, L.about)) return null;
-    if (!diary && v.ref.startsWith("att:")) return null; // 하루 기록을 잠근 사람의 첨부 사진은 받지 않는다
+    if (!diary && v.ref.startsWith("att:")) return null; // 일기를 잠근 사람의 첨부 사진은 받지 않는다
     if (!seen.has(v.ref)) { seen.add(v.ref); photos.push({ ref: v.ref, day: v.day, about: oneLine(v.about) }); }
   }
   const rawKeep = b.keep ?? [];

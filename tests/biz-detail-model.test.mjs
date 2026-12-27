@@ -19,7 +19,7 @@ test('사업별 묶음: 나무 차례, 3단 사안은 세부 과제 줄로, 활�
   const meetings = [meet('m1', T, '2026-11-11T01:00:00Z'), meet('m2', B, '2026-11-17T01:00:00Z'), meet('m3', T, '2026-11-12T01:00:00Z', {activity_kind: 'oneline'}), meet('m4', '', '2026-11-13T01:00:00Z')];
   const g = D.detailGroups({week, records, meetings, tree, lineOfMeeting});
   assert.deepEqual(g.map(x => x.label), ['조직 확대', '조직 확대 › 신규 가입', '사업영역 없음']);
-  assert.deepEqual(g[0].shown.map(l => l.id), ['biz_record:r3']); // 지난주 하루 기록은 빠지고, 이번 주에 걸친 기간 기록만
+  assert.deepEqual(g[0].shown.map(l => l.id), ['biz_record:r3']); // 지난주 일기는 빠지고, 이번 주에 걸친 기간 기록만
   assert.deepEqual(g[1].shown.map(l => l.id), ['biz_record:r1', 'meeting:m1']); // 날짜 오름차순
   assert.equal(g[1].known, true);
   assert.equal(g[2].known, false); // 사업영역 없는 보고는 [+ 쓰기] 없음

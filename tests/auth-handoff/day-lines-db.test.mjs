@@ -1,5 +1,5 @@
 // Fresh local PostgreSQL only. No Supabase, Google or production credentials. All data synthetic (가상지부·가상회사 같은 가짜 글).
-// DAY-타임라인 ①(20261216210000_day_lines): 하루 기록 '그날 줄' 읽기 함수.
+// DAY-타임라인 ①(20261216210000_day_lines): 일기 '그날 줄' 읽기 함수.
 // 지키는 것: 내 작업공간 줄만(남의 작업공간 0), 휴지통·숨김·잠근 노트 폴더·기록 거울 제외, 통화·텔레그램은 운영자 기능 있는 작업공간만(없으면 줄 0·off),
 // 앱 잠금(diary·photos·calls·telegram) 영역 줄 0, 원장 S2는 제목만(more null), 대체·폐기 원장 제외, 잘못된 입력 거절, 로그인 없음 거절,
 // anon·service_role 실행 불가, 잠금 표는 여전히 API 역할에 닫힘, 되돌리기 뒤 카탈로그 원래대로.

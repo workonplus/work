@@ -35,7 +35,7 @@ if (typeof window !== 'undefined') window.addEventListener?.('kptu:session-chang
 // 정리가 쓰는 홈의 기존 길(journal.js가 넘겨준다 — 여기서 새로 만들지 않는다):
 //   moveDue(id, day)  홈 할 일 줄 [내일로]·[기한 바꾸기]와 같은 함수(task-inline.js moveDue — 줄이 먼저 바뀌고, 서버가 거절하면 그 줄만 돌아오며 알린다). '' = 기한 없음
 //   taskOf(id)        홈이 들고 있는 그 할 일(옮긴 뒤 기한 확인) · allTasks() 홈이 받은 할 일 전체(넘긴 일·첫 일 이름)
-//   dayLines()        오늘 하루 기록 줄 · changeLines(fn) 오늘 하루 기록 줄 바꾸기(홈 '오늘 한 일'과 같은 저장 길 changeWorkDay, 판 비교) → {ok}
+//   dayLines()        오늘 일기 줄 · changeLines(fn) 오늘 일기 줄 바꾸기(홈 '오늘 한 일'과 같은 저장 길 changeWorkDay, 판 비교) → {ok}
 export function createDayPlan({rt = window.KPTURuntime, win = window, now = () => new Date(), today = () => seoulDateKey(now()), redraw = () => {}, taskRow, openKey,
   moveDue = async () => {}, taskOf = () => null, allTasks = () => [], dayLines = () => [], changeLines = async () => ({ok: false})} = {}) {
   // sheet = 지금 펼친 한 장('' | 'open'). picks = 펼친 동안 고르는 중인 값(null = 저장 값·첫 일에서 정함). order = 펼친 동안의 줄 차례(고를 때마다 줄이 튀지 않게).
@@ -103,7 +103,7 @@ export function createDayPlan({rt = window.KPTURuntime, win = window, now = () =
   }
 
   const upcomingMarks = () => readMarks(viewPrefs.get('upcoming_done'), today());
-  // 준비 한 장. card = 홈 하루 카드, events = 홈이 그 주에 받은 일정 원본(회의 준비 줄 계산), lastLines = 어제 하루 기록 줄.
+  // 준비 한 장. card = 홈 하루 카드, events = 홈이 그 주에 받은 일정 원본(회의 준비 줄 계산), lastLines = 어제 일기 줄.
   function openPanel(card, {events = [], lastLines = []} = {}) {
     const s = openSheet({tasks: card.tasks, plan: plan(), today: today(), lastLines, picks});
     const box = document.createElement('section');
@@ -246,7 +246,7 @@ export function createDayPlan({rt = window.KPTURuntime, win = window, now = () =
     const text = String(draft ?? '').replace(/\s+/g, ' ').trim(), day0 = today();
     closing = true; noteError = ''; redraw();
     try {
-      // 한 줄은 오늘 하루 기록의 '내일의 나에게: …' 줄(F). 쓰지 않았으면(draft null) 그대로 두고, 고쳤으면 그 줄을 바꾸거나(빈 글이면 지우고) 끝에 더한다.
+      // 한 줄은 오늘 일기의 '내일의 나에게: …' 줄(F). 쓰지 않았으면(draft null) 그대로 두고, 고쳤으면 그 줄을 바꾸거나(빈 글이면 지우고) 끝에 더한다.
       if (draft !== null) {
         const out = await changeLines(lines => {
           const at = lines.findLastIndex(isNoteLine), next = [...lines];

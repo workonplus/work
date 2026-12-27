@@ -29,7 +29,7 @@ export const dayNo = day => Number(day.slice(8, 10));
 const ms = day => Date.parse(`${day}T00:00:00Z`);
 const DAY_MS = 86400000;
 
-// ---- 사진 가리키기: 'att:<노트 id>:<파일 id>'(하루 기록 첨부) · 'od:<id>'(원드라이브) · 'ph:<번호>'(폰 사진첩, 폰 앱에서만 그림) ----
+// ---- 사진 가리키기: 'att:<노트 id>:<파일 id>'(일기 첨부) · 'od:<id>'(원드라이브) · 'ph:<번호>'(폰 사진첩, 폰 앱에서만 그림) ----
 const REF_RE = /^(att:[0-9a-f-]{36}:[A-Za-z0-9_-]{1,255}|od:[^\s\u0000-\u001f]{1,300}|ph:\d{1,18})$/i;
 export const cleanRef = v => (typeof v === 'string' && REF_RE.test(v) ? v : '');
 export function refParts(ref) {
@@ -128,8 +128,8 @@ export function madeText(report, key) {
   if (kind === 'd') return report.days[at]?.[part] || '';
   const w = report.weeks.find(x => x.from === at); return (part === 'title' ? w?.title : w?.text[Number(part)]) || '';
 }
-// 그날 사진(2026-12-27 사용자 지적 "왜 달력 하루하루마다 섬네일이 없지"): 보고서가 고른 대표 사진이 없는 날은 하루 기록 달력과 같은 사진을 쓴다.
-//   picks = {날: ref} 하루 기록에서 사람이 정한 대표 사진(이 보고서에서 따로 고친 날은 빼고 늘 먼저), autos = {날: ref} 그날 찍은 사진. 이 보고서에서 뺀 날('')은 그대로 비운다.
+// 그날 사진(2026-12-27 사용자 지적 "왜 달력 하루하루마다 섬네일이 없지"): 보고서가 고른 대표 사진이 없는 날은 일기 달력과 같은 사진을 쓴다.
+//   picks = {날: ref} 일기에서 사람이 정한 대표 사진(이 보고서에서 따로 고친 날은 빼고 늘 먼저), autos = {날: ref} 그날 찍은 사진. 이 보고서에서 뺀 날('')은 그대로 비운다.
 export function withDayPhotos(report, {picks = {}, autos = {}} = {}) {
   if (!report) return report;
   const cover = {...report.cover}, mine = day => `p:d:${day}` in (report.edits || {});
@@ -174,7 +174,7 @@ export function cleanReport(raw, period) {
 
 // ---- 사진 고르기 ----
 // items: [{day, ref, starred, cap(사진 설명), shot(화면 갈무리 이름), words(사진에서 읽은 글자 수), paper(그림을 보고 종이·갈무리 같음), unsure(아직 글자도 낱말도 읽지 않았거나 그림을 못 봄), meal(식사 사진), kind(review-photo-model.mjs subjectOf), food(음식 이름)}]
-// — 하루 기록 사진(글 안 사진 + 첨부)이 먼저, 그날 사진이 없을 때만 별표한 사진.
+// — 일기 사진(글 안 사진 + 첨부)이 먼저, 그날 사진이 없을 때만 별표한 사진.
 // 큰 자리(표지)에는 글자 사진·화면 갈무리·영수증·포스터처럼 보이는 것을 쓰지 않는다. 달력 칸도 그런 것만 있는 날은 사진 대신 짧은 말로 둔다.
 // 차례: 사람·반려동물·풍경 → 무엇인지 모르는 사진 → 음식. 음식은 다른 것이 없을 때만 큰 자리에 쓴다. 같은 종류에서는 아직 읽지 않은 사진(unsure)이 읽은 사진 뒤다 — 모자라면 쓴다.
 export const WORDS_MAX = 40;
@@ -258,7 +258,7 @@ export function buildReport({period, answer, photos = [], edits = {}, now = new 
 // ---- 서버에 보낼 것과 받은 것 ----
 const KIND_ABOUT = {life:'사람·반려동물', view:'풍경', food:'음식'};
 const points = (v, max) => [...String(v || '').replace(/\s+/g, ' ').trim()].slice(0, max).join('');
-// AI가 덩어리에 넣을 사진 후보(하루 기록 첨부·원드라이브만, 영수증·갈무리 제외). 넘치면 날마다 돌아가며 고른다. first = 꼭 넣을 것(지금 덩어리의 사진), skip = 뺄 것.
+// AI가 덩어리에 넣을 사진 후보(일기 첨부·원드라이브만, 영수증·갈무리 제외). 넘치면 날마다 돌아가며 고른다. first = 꼭 넣을 것(지금 덩어리의 사진), skip = 뺄 것.
 export function aiPhotos(photos, {skip = new Set(), first = []} = {}) {
   const must = new Set(first), rows = arr(photos).filter(p => /^(att|od):/.test(p.ref) && !skip.has(p.ref) && (must.has(p.ref) || bigOk(p))), by = new Map(), out = [], seen = new Set();
   const take = p => { if (p && !seen.has(p.ref) && out.length < AI_PHOTOS_MAX) { seen.add(p.ref); out.push({ref:p.ref, day:p.day, about:points(p.cap || p.food || KIND_ABOUT[p.kind] || '', ABOUT_MAX)}); } };

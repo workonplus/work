@@ -7,7 +7,7 @@
 // - 기기 저장 없음.
 export const PHOTO_TYPES = Object.freeze(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/heic', 'image/heif', 'image/bmp']);
 export const isBoardImage = file => !!file && typeof file.type === 'string' && /^image\//.test(file.type) && file.type !== 'image/svg+xml';
-export const PHOTO_EDGE = 2048; // 긴 변(px) — 넘으면 줄인다(하루 기록 사진과 같은 크기)
+export const PHOTO_EDGE = 2048; // 긴 변(px) — 넘으면 줄인다(일기 사진과 같은 크기)
 export const PHOTO_MAX = 10; // 한 번에 넣는 장 수
 export const BOX_W = 240, BOX_MIN = 60, BOX_MAX = 600; // 새 이미지 칸 폭(판 px), 카드 크기 범위(S69-88 frame 모델과 같음)
 

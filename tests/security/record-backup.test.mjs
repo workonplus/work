@@ -265,11 +265,11 @@ test('B2 run: 가족 기록·텔레그램·통화를 고르면 사용자 토큰�
   assert.equal(w.calls.filter(c => c.url.endsWith('/rpc/app_my_features')).length, 1);
 });
 
-// MINDBAK(2026-12-25 사용자 결정): 생활 › 마음챙김 칸에 적은 것도 고르면 담는다. 가족 기록과 같은 모양(기본 꺼짐), 그 칸이 있는 전체 기능 작업공간에서만.
-test('MINDBAK: 마음챙김은 전체 기능 작업공간에만 기본 꺼짐으로 보이고, 고르면 내 줄만 드라이브에 담는다', async () => {
+// MINDBAK(2026-12-25 사용자 결정): 생활 › 휴식 칸에 적은 것도 고르면 담는다. 가족 기록과 같은 모양(기본 꺼짐), 그 칸이 있는 전체 기능 작업공간에서만.
+test('MINDBAK: 휴식은 전체 기능 작업공간에만 기본 꺼짐으로 보이고, 고르면 내 줄만 드라이브에 담는다', async () => {
   const MIND = ['app_mind_controls', 'app_mind_moods', 'app_mind_pauses', 'app_mind_texts'];
   const full = await (await world({ features: ['full_app'] }).ask('status')).json();
-  assert.deepEqual(full.kinds.filter(k => k.key === 'mind').map(k => [k.label, k.default]), [['마음챙김', false]]);
+  assert.deepEqual(full.kinds.filter(k => k.key === 'mind').map(k => [k.label, k.default]), [['휴식', false]]);
   for (const features of [[], ['calls'], 'fail']) {
     const w = world({ features });
     assert.ok(!(await (await w.ask('status')).json()).kinds.some(k => k.key === 'mind'), JSON.stringify(features));
@@ -289,7 +289,7 @@ test('MINDBAK: 마음챙김은 전체 기능 작업공간에만 기본 꺼짐으
   assert.deepEqual([...new Set(reads.map(c => new URL(c.url).pathname.split('/').pop()))].sort(), MIND);
   for (const c of reads) { assert.equal(c.headers.Authorization, 'Bearer good'); assert.equal(c.headers.apikey, ANON); assert.equal(new URL(c.url).searchParams.get('workspace_id'), `eq.${WS}`); }
   const day = w.drive.files.find(f => f.appProperties?.kptu_backup === 'day');
-  assert.deepEqual(w.drive.files.filter(f => f.parents?.[0] === day.id).map(f => f.name).sort(), ['마음챙김 (읽기용)', '마음챙김 - 내 말 · 담은 말.csv', '마음챙김 - 두 칸 적기.csv', '마음챙김 - 잠깐 멈춤.csv', '마음챙김 - 하루 낱말.csv'].sort());
+  assert.deepEqual(w.drive.files.filter(f => f.parents?.[0] === day.id).map(f => f.name).sort(), ['휴식 (읽기용)', '휴식 - 내 말 · 담은 말.csv', '휴식 - 두 칸 적기.csv', '휴식 - 잠깐 멈춤.csv', '휴식 - 하루 낱말.csv'].sort());
   const sent = w.calls.filter(c => c.url.includes('/upload/drive/')).map(c => String(c.body)).join('');
   assert.ok(sent.includes(mine) && !sent.includes(theirs), '남의 줄은 파일에 없다');
   assert.ok(!(JSON.stringify(out) + JSON.stringify(w.logs)).includes(mine), '응답·로그에 내용 없음');

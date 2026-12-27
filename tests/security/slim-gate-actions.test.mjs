@@ -53,7 +53,7 @@ test('남기는 기능이 쓰는 동작은 keep, 끄는 기능의 쓰기는 full
   const v = G.slimVerdict;
   const keep = {
     'gdrive-photos': ['status', 'list', 'thumb', 'media', 'folders', 'sync'],                                   // 보드에 사진 넣기
-    'onedrive-photos': ['status', 'auth-start', 'auth-finish', 'photo', 'photo-urls', 'media-url', 'photos-meta-read', 'photos', 'library', 'sync'], // 하루 기록의 그날 사진
+    'onedrive-photos': ['status', 'auth-start', 'auth-finish', 'photo', 'photo-urls', 'media-url', 'photos-meta-read', 'photos', 'library', 'sync'], // 일기의 그날 사진
     'library-files': ['upload:meeting', 'upload:record_line', 'upload:new', 'photo', 'photo-brief'],              // 사업 보고·조직 첨부
     'document-actions': ['document-text', 'html-view', 'register-basket-attachment', 'link-event-photo', 'trash-file', 'restore-file'], // 보기·노트/일정 첨부
     'workspace-drive': ['download', 'download-token'],                                                           // 내려받기

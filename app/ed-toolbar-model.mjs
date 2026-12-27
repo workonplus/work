@@ -1,6 +1,6 @@
 // NOTE-노트편집기PC ③(2026-12-06, 문서 docs/design/approved/note-editor-pc.md 3절 A안): 편집기 맨 위 단추 줄(넓은 화면)의 구성표 한 곳.
 // 어떤 단추가 어느 묶음에 서는지·줄이 모자랄 때 어떤 순서로 ⋯ 안으로 들어가는지·⋯ 안 목록·단축키 표가 모두 여기 있다.
-// 노트 편집기뿐 아니라 같은 편집기(createDocEditor)를 쓰는 곳(하루기록 등)이 그대로 쓰므로 노트 전용 낱말을 두지 않는다. 문서 모양은 여기서 안 바꾼다.
+// 노트 편집기뿐 아니라 같은 편집기(createDocEditor)를 쓰는 곳(일기 등)이 그대로 쓰므로 노트 전용 낱말을 두지 않는다. 문서 모양은 여기서 안 바꾼다.
 import {nextIndex} from './ed-format-model.mjs';
 
 export {nextIndex};

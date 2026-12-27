@@ -13,7 +13,7 @@ import { trackRequests, serialDepth, homeTodayShown, openScreen, screenShown, sc
 
 const args = Object.fromEntries(process.argv.slice(2).map(a => a.replace(/^--/, '').split('=')));
 const width = Number(args.width || 1280), phone = width < 761, ORIGIN = args.origin || 'http://127.0.0.1:8125', CUT = 9000;
-export const SCREENS = [['note', '노트'], ['basket', '잊지 말기'], ['calendar', '일정'], ['tasks', '할 일'], ['diary', '하루 기록'], ['habits', '습관'], ['wardrobe', '옷장'], ['plants', '식물'],
+export const SCREENS = [['note', '노트'], ['basket', '잊지 말기'], ['calendar', '일정'], ['tasks', '할 일'], ['diary', '일기'], ['habits', '습관'], ['wardrobe', '옷장'], ['plants', '식물'],
   ['library', '파일(업무 자료)'], ['files', '드라이브'], ['photos', '사진'], ['team', '조직 관리'], ['meetings', '사업 관리'], ['weekly', '주간 보고'], ['outside', '읽을 거리'], ['reading', '저장한 글'], ['home', '홈']];
 const browser = await chromium.launch();
 const context = await browser.newContext({viewport: {width, height: phone ? 915 : 800}, isMobile: phone, hasTouch: phone, serviceWorkers: 'block', locale: 'ko-KR', timezoneId: 'Asia/Seoul'});

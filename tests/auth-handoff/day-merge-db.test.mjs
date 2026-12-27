@@ -1,8 +1,8 @@
 // Fresh local PostgreSQL only. No Supabase, Google or production credentials. All data synthetic (made-up lines).
 // DAY-합치기 ①(요청 #4273): 20261213010000_diary_ai_open + 20261213020000_day_merge_work_to_diary through the approved DB workflow runner.
-// 지키는 것: 하루 기록 'AI에 보내지 않음' 검사가 빠지고 하루 기록 AI 재료가 켜짐, 주인만 RLS 그대로(남의 작업공간 거절),
-// 옛 '오늘 한 일'이 그날 하루 기록 뒤에 붙음(글만·doc 있는 날·사진만 있던 날) 또는 새 하루 기록이 됨, 옛 업무일지 행은 글 그대로(표시만),
-// 개수(붙인 날·새로 만든 날·옮긴 줄), 20,000자 넘는 날이 있으면 멈춤, 짝 되돌리기는 손대지 않은 하루 기록만 원래대로.
+// 지키는 것: 일기 'AI에 보내지 않음' 검사가 빠지고 일기 AI 재료가 켜짐, 주인만 RLS 그대로(남의 작업공간 거절),
+// 옛 '오늘 한 일'이 그날 일기 뒤에 붙음(글만·doc 있는 날·사진만 있던 날) 또는 새 일기가 됨, 옛 업무일지 행은 글 그대로(표시만),
+// 개수(붙인 날·새로 만든 날·옮긴 줄), 20,000자 넘는 날이 있으면 멈춤, 짝 되돌리기는 손대지 않은 일기만 원래대로.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp,readFile} from 'node:fs/promises';
@@ -37,7 +37,7 @@ test('day merge: diary AI open, work lines into that day\'s diary, counts, owner
   await pool.query(`insert into public.app_workspace_members(workspace_id,user_id,role) values('${WS_B}','${STRANGER}','owner')`);
   const ins=(ws,kind,day,raw,extra={})=>pool.query('insert into public.app_notes(workspace_id,kind,journal_day,raw_text,ai_export_allowed,doc,attachments) values($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb) returning id,updated_at',
    [ws,kind,day,raw,kind!=='diary',extra.doc||null,JSON.stringify(extra.attachments||[])]).then(r=>r.rows[0]);
-  // 합성 자료: 글만 있는 하루 기록 + 오늘 한 일 / doc 있는 하루 기록 + 오늘 한 일 / 오늘 한 일만 / 사진만 있는 하루 기록 + 오늘 한 일 / 하루 기록만 / 다른 작업공간.
+  // 합성 자료: 글만 있는 일기 + 오늘 한 일 / doc 있는 일기 + 오늘 한 일 / 오늘 한 일만 / 사진만 있는 일기 + 오늘 한 일 / 일기만 / 다른 작업공간.
   const W1=await ins(WS_A,'work','2026-12-01','가짜 줄 하나\n가짜 줄 둘');
   const D1=await ins(WS_A,'diary','2026-12-01','가짜 일기 글');
   const W2=await ins(WS_A,'work','2026-12-02','가짜 줄 셋');
@@ -67,7 +67,7 @@ test('day merge: diary AI open, work lines into that day\'s diary, counts, owner
    const apply=await runPlan(plan(OPEN,'apply','9402'),query);assert.equal(apply.ok,true,apply.summary);assert.doesNotMatch(apply.summary.split('사후 검사:')[1]||'',/아니오/);
    assert.deepEqual((await pool.query("select id,raw_text,updated_at from public.app_notes where kind='diary' order by id")).rows,before);
    assert.equal((await pool.query("select count(*)::int n from public.app_notes where kind='diary' and not ai_export_allowed")).rows[0].n,0);
-   // 주인은 AI 켜진 하루 기록을 만들 수 있고, 남의 작업공간·비로그인은 여전히 막힌다.
+   // 주인은 AI 켜진 일기를 만들 수 있고, 남의 작업공간·비로그인은 여전히 막힌다.
    await as('authenticated',OWNER,c=>c.query("insert into public.app_notes(workspace_id,kind,journal_day,raw_text,ai_export_allowed) values($1,'diary','2026-12-09','가짜 새 하루',true)",[WS_A]));
    await assert.rejects(as('authenticated',OWNER,c=>c.query("insert into public.app_notes(workspace_id,kind,journal_day,raw_text) values($1,'diary','2026-12-09','남의 공간')",[WS_B])),{code:'42501'});
    assert.equal((await as('authenticated',STRANGER,c=>c.query("select count(*)::int n from public.app_notes where workspace_id=$1",[WS_A]))).rows[0].n,0);
@@ -97,11 +97,11 @@ test('day merge: diary AI open, work lines into that day\'s diary, counts, owner
    assert.equal((await row(D5.id)).raw_text,'가짜 일기만');assert.equal((await row(D5.id)).metadata.day_merge,undefined);
    const made=(await pool.query("select workspace_id,journal_day::text d,raw_text,ai_export_allowed from public.app_notes where kind='diary' and metadata->'day_merge'->>'created'='true' order by workspace_id,journal_day")).rows;
    assert.deepEqual(made.map(r=>[r.workspace_id,r.d,r.raw_text,r.ai_export_allowed]),[[WS_A,'2026-12-03','가짜 줄 넷\n가짜 줄 다섯\n가짜 줄 여섯',true],[WS_B,'2026-12-01','남의 가짜 줄',true]]);
-   // 옛 업무일지 행은 글·고친 시각 그대로, 옮겨 간 하루 기록 id만 남는다.
+   // 옛 업무일지 행은 글·고친 시각 그대로, 옮겨 간 일기 id만 남는다.
    assert.equal(await workHash(),wh);
    for(const w of [W1,W2,W3,W4,WB])assert.ok((await row(w.id)).metadata.merged_to_diary);
    assert.equal((await row(W1.id)).metadata.merged_to_diary,D1.id);
-   // 주인만: 다른 작업공간 사람은 옮긴 하루 기록을 못 보고 못 고친다.
+   // 주인만: 다른 작업공간 사람은 옮긴 일기를 못 보고 못 고친다.
    assert.equal((await as('authenticated',STRANGER,c=>c.query("select count(*)::int n from public.app_notes where kind='diary' and workspace_id=$1",[WS_A]))).rows[0].n,0);
    assert.equal((await as('authenticated',STRANGER,c=>c.query("update public.app_notes set raw_text='덮어쓰기' where id=$1",[D1.id]))).rowCount,0);
    assert.equal((await as('authenticated',OWNER,c=>c.query("select count(*)::int n from public.app_notes where kind='diary' and workspace_id=$1",[WS_A]))).rows[0].n,5);

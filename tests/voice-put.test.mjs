@@ -1,5 +1,5 @@
-// DAYFIX3(DAY-합치기 ② 뒤): 말로 남기기의 [하루 기록에 넣기]는 홈 '오늘 한 일' 줄 더하기와 같은 한 길(journal-data.js changeWorkDay →
-// day-lines-model.mjs)로 하루 기록 글 끝에 '· 시각 글' 한 줄을 더하고, 되돌리기는 그 줄 하나만 뺀다. 새 하루 기록은 다른 기록처럼 AI 재료다.
+// DAYFIX3(DAY-합치기 ② 뒤): 말로 남기기의 [일기에 넣기]는 홈 '오늘 한 일' 줄 더하기와 같은 한 길(journal-data.js changeWorkDay →
+// day-lines-model.mjs)로 일기 글 끝에 '· 시각 글' 한 줄을 더하고, 되돌리기는 그 줄 하나만 뺀다. 새 일기는 다른 기록처럼 AI 재료다.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -21,7 +21,7 @@ function runtime(rows = []) {
   return rt;
 }
 
-test('하루 기록이 없는 날: 하루 기록 행 하나(kind=diary, AI 재료)를 만들고, 되돌리면 그 행이 지워진다', async () => {
+test('일기가 없는 날: 일기 행 하나(kind=diary, AI 재료)를 만들고, 되돌리면 그 행이 지워진다', async () => {
   const {putVoice} = await mod;
   const rt = runtime();
   const undo = await putVoice('diary', '저녁 운동 30분 걷기 함', {rt, now:NOW});
@@ -32,7 +32,7 @@ test('하루 기록이 없는 날: 하루 기록 행 하나(kind=diary, AI 재�
   assert.equal(rt.rows.length, 0);
 });
 
-test('있던 하루 기록: 다른 줄·빈 줄은 그대로 끝에 한 줄, 되돌리면 그 줄만 빠진다(그사이 더한 줄은 남음)', async () => {
+test('있던 일기: 다른 줄·빈 줄은 그대로 끝에 한 줄, 되돌리면 그 줄만 빠진다(그사이 더한 줄은 남음)', async () => {
   const {putVoice} = await mod;
   const rt = runtime([{id:'d0', kind:'diary', journal_day:'2026-10-06', raw_text:'아침에 쓴 글\n\n둘째 문단', doc:null, attachments:[], updated_at:'u0'}]);
   const undo = await putVoice('diary', '점심 약속 확인', {rt, now:NOW});

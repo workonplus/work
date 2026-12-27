@@ -1,4 +1,4 @@
-/* MIND-TAB · MIND-한장(결정 docs/design/approved/mind-onepage.md): 생활 › 마음챙김 한 장의 자리·간격.
+/* MIND-TAB · MIND-한장(결정 docs/design/approved/mind-onepage.md): 생활 › 휴식 한 장의 자리·간격.
    묶음 하나 = 얇은 테두리 한 덩어리 + 바탕보다 한 단계 진한 제목 띠(굵은 글자) + 밝은 속. 묶음마다 다른 색·그림자·큰 여백은 쓰지 않는다. 속 줄은 가는 선으로만 나눈다.
    단추 모양은 공용 6가지(ui-standard.css)를 그대로 쓴다. 채운 단추는 [멈춤](.head-btns)과 적는 칸의 저장(.save-row)뿐, 빨강은 삭제 글자뿐. 색·글자 크기·높이는 토큰만. */
 .mind{ --mind-band:color-mix(in srgb,var(--kptu-ink) 9%,var(--kptu-bg)); --mind-soft:color-mix(in srgb,var(--kptu-ink) 72%,var(--kptu-muted)); --mind-pad:10px; box-sizing:border-box; font-size:var(--ds-text-row); color:var(--kptu-ink); line-height:1.45; }

@@ -1,4 +1,4 @@
-// MIND-TAB: 생활 › 마음챙김 칸의 순수 계산(app/mind-model.mjs)과 고정 글감(app/mind-lines.mjs).
+// MIND-TAB: 생활 › 휴식 칸의 순수 계산(app/mind-model.mjs)과 고정 글감(app/mind-lines.mjs).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, readdirSync} from 'node:fs';
@@ -100,7 +100,7 @@ test('말해보기 예시 글: 상황마다 받는 사람 셋에 넷 이상, 자
   }
   assert.ok(all.filter(t => /ㅎㅎ|ㅜㅜ/.test(t)).length <= all.length / 8, 'ㅎㅎ·ㅜㅜ는 가끔만');
 });
-test('하루 기록의 그날 마음 줄: 오늘 마음 → 내가 한 것 → 잠깐 멈춤(시각순), 받은 말·답 글은 들어와도 싣지 않는다', () => {
+test('일기의 그날 마음 줄: 오늘 마음 → 내가 한 것 → 잠깐 멈춤(시각순), 받은 말·답 글은 들어와도 싣지 않는다', () => {
   const secret = {said: '비밀 받은 말', reply: '비밀 답', final: '비밀 고친 답', took: '비밀 뜻'};
   const lines = M.dayMindLines({mood: {day: '2026-12-24', words: ['calm', '든든함'], line: '한 줄'},
     controls: [{id: 'c1', did: ['하나', '둘'], what: '비밀 일', outside: '비밀 밖'}, {id: 'c2', did: []}],
@@ -113,7 +113,7 @@ test('하루 기록의 그날 마음 줄: 오늘 마음 → 내가 한 것 → �
   for (const none of [null, {mood: null, controls: [], pauses: []}, {mood: {day: 'x', words: [], line: ''}, controls: [{id: 'c', did: ['']}], pauses: []}]) assert.deepEqual(M.dayMindLines(none), []);
   assert.deepEqual(M.dayMindLines({mood: {day: 'd', words: [], line: '글만'}}).map(l => l.title), ['글만']);
 });
-test('마음챙김 돌아보기 묶음은 없다: 묶음 다섯, 이번 달 횟수·막대를 세는 것이 화면·계산 어디에도 없다', () => {
+test('휴식 돌아보기 묶음은 없다: 묶음 다섯, 이번 달 횟수·막대를 세는 것이 화면·계산 어디에도 없다', () => {
   assert.deepEqual(Object.values(M.TITLES), ['잠깐 멈춤', '통제할 수 있는 것과 그렇지 않은 것', '오늘 마음', '이렇게 말해보기', '곁에 둘 말']);
   assert.deepEqual([...M.READING], ['practice', 'lines']);
   assert.ok(!('lookOf' in M));

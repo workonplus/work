@@ -308,7 +308,7 @@ export async function odPhotoMonths(rt) {
 
 // ---- OD-미리받기(2026-10-28): 앱을 켠 뒤 한가할 때 받아 둔 연결 상태·이번 달 목록 ----
 // od-warm.js가 첫 화면이 다 뜬 뒤 odWarm()을 한 번 부른다. 받아 둔 것은 이 탭 메모리에만 있고(기기 저장 없음), 로그인한 사람이 바뀌면 버린다.
-// 일기·일기 목록은 처음 열 때 이것을 먼저 쓰고(기다리던 요청이면 그 요청을 함께 기다린다), 다시 읽기(force)는 늘 서버에 묻는다.
+// 일기 목록은 처음 열 때 이것을 먼저 쓰고(기다리던 요청이면 그 요청을 함께 기다린다), 다시 읽기(force)는 늘 서버에 묻는다.
 // 이번 달 목록을 미리 받으면 서버가 그 자리에서 원드라이브 바뀐 것(delta)도 받아 두므로(10분 기준), 일기를 열 때는 서버 표만 읽는다.
 export const WARM = Object.freeze({statusMs: 30 * 60 * 1000, monthMs: 10 * 60 * 1000, firstDay: 4, maxThumbs: 8});
 const warm = {owner: '', status: null, statusAt: 0, months: new Map(), stars: new Map()};
@@ -993,7 +993,7 @@ export async function removeStar({source, key}, rt = window.KPTURuntime) {
   if (!STAR_SOURCES.includes(source) || !key) throw new Error('별표를 풀 사진을 확인해 주세요.');
   await rt.api(`/rest/v1/app_diary_stars?workspace_id=eq.${encode(workspace(rt))}&source=eq.${source}&item_key=eq.${encode(key)}`, {method: 'DELETE', prefer: 'return=representation'});
 }
-// DIARY-날짜바꾸기(요청 5190): 하루 기록에 올린 사진의 별표는 그 하루 기록의 날짜로 달마다 읽는다(readStars) → 기록이 다른 달로 가면 별표 날짜도 옮긴다.
+// DIARY-날짜바꾸기(요청 5190): 일기에 올린 사진의 별표는 그 일기의 날짜로 달마다 읽는다(readStars) → 기록이 다른 달로 가면 별표 날짜도 옮긴다.
 // 표에 고치기 권한이 없어(넣기·지우기만) 지우고 새 날짜로 넣는다. 넣지 못하면 한 번 더, 그래도 안 되면 옛 날짜로라도 남긴다. 던지지 않는다. 답: 모두 옮겼는가.
 export async function moveUploadStars(keys, day, rt = window.KPTURuntime) {
   if (!keys.length) return true;
@@ -1010,7 +1010,7 @@ export async function moveUploadStars(keys, day, rt = window.KPTURuntime) {
   warm.stars.clear();
   return ok;
 }
-// 별표 켜기·끄기(하루 기록·돌아보기 크게 보기 공용). targets = [{source, key, day}]. set(starKey 모음)을 먼저 바꾸고 paint()한 뒤 서버에 저장한다.
+// 별표 켜기·끄기(일기·돌아보기 크게 보기 공용). targets = [{source, key, day}]. set(starKey 모음)을 먼저 바꾸고 paint()한 뒤 서버에 저장한다.
 // 하나라도 저장하지 못하면 화면과 서버를 누르기 전으로 되돌리고 false. 저장됐으면 'kptu:stars-changed'로 다른 화면이 이미 읽어 둔 별표를 맞춘다.
 export async function saveStars({set, targets, on, rt = window.KPTURuntime, paint = () => {}}) {
   const todo = targets.filter(t => set.has(starKey(t.source, t.key)) !== on);

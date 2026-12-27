@@ -13,7 +13,7 @@ test('사진 고르기: 글자 사진·화면 갈무리·영수증은 어느 자
   assert.deepEqual(got.cover, {'2026-12-05':att('ok')});
   assert.equal(got.hero.ref, att('ok'));
 });
-test('사진 고르기: 하루 기록 사진이 먼저, 그날 쓸 사진이 없을 때만 별표한 사진', () => {
+test('사진 고르기: 일기 사진이 먼저, 그날 쓸 사진이 없을 때만 별표한 사진', () => {
   const star = (d, id) => ({...ph(d, 'x'), ref:`od:${id}`, starred:true, extra:true});
   const got = R.pickPhotos({items:[ph('06', 'mine'), star('06', 'S1'), ph('07', 'paper', {paper:true}), star('07', 'S2')]});
   assert.deepEqual(got.cover, {'2026-12-06':att('mine'), '2026-12-07':'od:S2'});
@@ -56,7 +56,7 @@ test('사진 고르기(요청 4844번): 아직 읽지 않은 사진은 같은 �
   assert.equal(got.hero.ref, att('seen')); assert.equal(got.cover['2026-12-08'], att('guess'));
   assert.equal(R.pickPhotos({items:[ph('06', 'beer', {kind:'food'}), ph('08', 'guess', {unsure:true})]}).hero.ref, att('guess'), '음식보다는 앞');
 });
-test('그날 사진(2026-12-27): 보고서에 사진 없는 날은 하루 기록 달력과 같은 사진, 정한 대표가 먼저, 여기서 바꾸거나 뺀 날은 그대로', () => {
+test('그날 사진(2026-12-27): 보고서에 사진 없는 날은 일기 달력과 같은 사진, 정한 대표가 먼저, 여기서 바꾸거나 뺀 날은 그대로', () => {
   const base = {cover:{'2026-12-05':att('ai'), '2026-12-06':att('ai6')}, edits:{'p:d:2026-12-08':'', 'p:d:2026-12-06':{ref:att('ai6'), day:'2026-12-06', cap:''}}};
   const got = R.withDayPhotos(base, {picks:{'2026-12-05':'od:pick', '2026-12-06':'od:other'}, autos:{'2026-12-05':'od:auto', '2026-12-07':'od:seven', '2026-12-08':'od:eight', '2026-12-09':'http://x'}});
   assert.deepEqual(got.cover, {'2026-12-05':'od:pick', '2026-12-06':att('ai6'), '2026-12-07':'od:seven'});

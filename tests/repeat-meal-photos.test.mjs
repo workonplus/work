@@ -1,5 +1,5 @@
-// MEALPHOTO(요청 #4344): 식사 사진 남기기(app/repeat-meal-photos.js keepPhotos·phoneIds) 단위 시험. 가짜 폰 사진첩·가짜 하루 기록 길만.
-// 지킬 것: 폰 앱에서 고른 사진이 폰 사진첩에 있으면 번호만 가리키고 올리지 않는다 · 없으면(또는 폰 밖) 하루 기록 길로 올려 그 첨부를 가리킨다.
+// MEALPHOTO(요청 #4344): 식사 사진 남기기(app/repeat-meal-photos.js keepPhotos·phoneIds) 단위 시험. 가짜 폰 사진첩·가짜 일기 길만.
+// 지킬 것: 폰 앱에서 고른 사진이 폰 사진첩에 있으면 번호만 가리키고 올리지 않는다 · 없으면(또는 폰 밖) 일기 길로 올려 그 첨부를 가리킨다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {keepPhotos, phoneIds, picsHtml} from '../app/repeat-meal-photos.js';
@@ -16,7 +16,7 @@ function fakePut() {
   return {calls, put: async (files, opts) => { calls.push({names: files.map(f => f.name), day: opts.day}); return {ok: true, note: NOTE, added: Object.fromEntries(files.map((_, i) => [i, `drv_${calls.length}_${i}`]))}; }};
 }
 
-test('폰 앱: 사진첩에 있는 사진은 번호만(올리기 없음), 없는 사진만 하루 기록 길, 고른 순서 그대로', async () => {
+test('폰 앱: 사진첩에 있는 사진은 번호만(올리기 없음), 없는 사진만 일기 길, 고른 순서 그대로', async () => {
   const phone = fakePhone([{offset: 0, items: [ph('101', 'IMG_A.jpg', 1000), ph('102', 'IMG_B.jpg', 2000)], next: 200}, {offset: 200, items: [ph('7', 'IMG_C.jpg', 3000)], next: null}]);
   const {calls, put} = fakePut();
   const got = await keepPhotos([file('IMG_B.jpg', 2000), file('new.jpg', 50), file('IMG_C.jpg', 3000)], '2026-12-13', {phone, put, rt: {}});
@@ -30,7 +30,7 @@ test('폰 사진첩 맞추기는 이름·크기가 같아야(이름만·크기�
   assert.deepEqual(await phoneIds([file('IMG_A.jpg', 999), file('other.jpg', 1000), file('IMG_A.jpg', 1000), file('IMG_A.jpg', 1000)], {phone}), [null, null, '1', null]);
 });
 
-test('폰 밖(또는 사진 접근 없음): 사진첩을 읽지 않고 모두 하루 기록 길', async () => {
+test('폰 밖(또는 사진 접근 없음): 사진첩을 읽지 않고 모두 일기 길', async () => {
   for (const phone of [fakePhone([], {usable: false}), fakePhone([], {key: ''})]) {
     const {calls, put} = fakePut();
     const got = await keepPhotos([file('a.jpg', 1), file('b.jpg', 2)], '2026-12-13', {phone, put, rt: {}});
@@ -40,7 +40,7 @@ test('폰 밖(또는 사진 접근 없음): 사진첩을 읽지 않고 모두 �
   }
 });
 
-test('하루 기록 길 실패: 못 남긴 장 수만 알리고 폰 사진은 그대로, 4장 넘으면 앞 4장만', async () => {
+test('일기 길 실패: 못 남긴 장 수만 알리고 폰 사진은 그대로, 4장 넘으면 앞 4장만', async () => {
   const phone = fakePhone([{offset: 0, items: [ph('5', 'p.jpg', 10)], next: null}]);
   const got = await keepPhotos([file('p.jpg', 10), file('x.jpg', 1)], '2026-12-13', {phone, rt: {}, put: async () => { throw new Error('offline'); }});
   assert.deepEqual(got, {photo: [{src: 'ph', id: '5'}], failed: 1});
@@ -88,14 +88,14 @@ test('식사 사진 올리기는 끝 알림을 스스로 맡는다(하단 올림
   assert.equal(seen[1], null);
 });
 
-test('keepPhotos는 하루 기록 올리기에 ownEnd를 켠다', async () => {
+test('keepPhotos는 일기 올리기에 ownEnd를 켠다', async () => {
   const opts = [];
   await keepPhotos([file('x.jpg', 1)], '2026-12-13', {phone: fakePhone([], {usable: false}), rt: {}, put: async (files, o) => { opts.push(o); return {ok: true, note: NOTE, added: {0: 'd'}}; }});
   assert.equal(opts[0].ownEnd, true);
 });
 
 // ---- TODAYPHOTO(요청 #4377) ----
-test('하루 기록 사진 올리기는 원본의 찍은 때를 taken_at으로 함께 보낸다(모르면 안 보냄)', async () => {
+test('일기 사진 올리기는 원본의 찍은 때를 taken_at으로 함께 보낸다(모르면 안 보냄)', async () => {
   const row = {id: NOTE, attachments: []};
   const sent = [];
   const request = async fd => { sent.push(fd.get('taken_at')); return {ok: true, note_id: NOTE, attachments: [{drive_file_id: 'd1'}]}; };

@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { openMind, pause, U, ago } from './helpers/mind-server.mjs';
 
-// MIND-고치기(이슈 #5215, 2026-12-25 사용자 결정): 마음챙김의 모든 기록은 추가·수정·삭제할 수 있다. 앱이 넣어 둔 예시(오늘 마음·말해보기 문장)도 같다.
+// MIND-고치기(이슈 #5215, 2026-12-25 사용자 결정): 휴식의 모든 기록은 추가·수정·삭제할 수 있다. 앱이 넣어 둔 예시(오늘 마음·말해보기 문장)도 같다.
 // 지운 예시는 다시 열어도(다른 기기) 되살아나지 않고, 지우면 [되돌리기]. 모두 한 장 안 그 자리에서(MIND-한장). 가짜 서버·가짜 글만. 시계 2026-10-06(화) 10:00 KST.
 test.use({ hasTouch: true });
 const home = page => page.locator('#mindView .mind-page');

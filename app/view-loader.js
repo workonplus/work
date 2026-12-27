@@ -226,7 +226,7 @@ async function outside(){ await module('./outside-statements.js'); await module(
 async function life(){ await module('./life.js'); return {ok:true} }
 // LIFE-L3: 식물은 첫 그림 약속(__KPTU_PLANTS_READY__)을 기다린 뒤에야 화면을 보인다 — 목록은 받은 자료로 한 번에 그린다(RULE-한번에그리기).
 async function plants(){ await module('./life.js'); await screen('./life-plants.js','__KPTU_PLANTS_READY__'); return {ok:true} }
-// MIND-TAB: 마음챙김도 첫 그림 약속(__KPTU_MIND_READY__)을 기다린 뒤에 보인다 — 첫 화면은 받은 자료로 한 번에 그린다.
+// MIND-TAB: 휴식도 첫 그림 약속(__KPTU_MIND_READY__)을 기다린 뒤에 보인다 — 첫 화면은 받은 자료로 한 번에 그린다.
 // 표가 아직 없거나(DB 적용 전) 서버가 거절하면(__KPTU_MIND_MISSING__) 기능 키가 없을 때와 같이 홈으로 보내고 불러온 것으로 치지 않는다.
 async function mind(){
   await module('./life.js'); await screen('./mind.js','__KPTU_MIND_READY__');
@@ -269,7 +269,7 @@ const VIEW_ALIAS={updates:'home',help:'home','hwp-lab':'hwp',reports:'meetings',
 // (메뉴 myFeaturesOrNull 규칙과 같음). 화면 판정은 편의일 뿐 보안이 아니다: 자료 읽기·쓰기는 서버(RLS·함수·Edge)가 같은 키로 막는다(그대로).
 // 운영자 전용 화면을 새로 만들면 여기에 한 줄 더한다(tests/screen-open-once.test.mjs가 표를 지킨다).
 // OPS-생활주간운영자만(요청 4882번): [생활] 세 화면은 'life', [주간 보고]는 'weekly_report'(menu-model.mjs LIFE_FEATURE·WEEKLY_FEATURE와 같은 글자).
-// 이용자 기능 줄이기(이슈 5071): 드라이브·사진·돌아보기·한글 편집은 전체 기능(full_app — 통화 작업공간도 전체 기능으로 봄, full-app.mjs)만.MIND-TAB: [마음챙김]은 'full_app'(전체 기능 작업공간 전용 — menu-model.mjs MIND_FEATURE와 같은 글자).
+// 이용자 기능 줄이기(이슈 5071): 드라이브·사진·돌아보기·한글 편집은 전체 기능(full_app — 통화 작업공간도 전체 기능으로 봄, full-app.mjs)만.MIND-TAB: [휴식]은 'full_app'(전체 기능 작업공간 전용 — menu-model.mjs MIND_FEATURE와 같은 글자).
 // OCCASIONS: [경조사]는 'full_app'(전체 기능 작업공간 전용 — menu-model.mjs OCCASION_FEATURE와 같은 글자).
 const VIEW_FEATURES={outside:'outside',recs:'outside',calls:'calls',telegram:'telegram',feedback:'dev_inbox',signups:'dev_inbox',habits:'life',wardrobe:'life',plants:'life',mind:'full_app',occasions:'full_app',weekly:'weekly_report',files:'full_app',photos:'full_app',review:'full_app',hwp:'full_app',goals:'full_app'};
 async function featureAllowed(key){
@@ -290,7 +290,7 @@ function normalize(view){
 }
 function load(view){
   const key=normalize(view);
-  // SEC-기능PIN잠금 ②: 잠긴 기능(하루 기록·사진·통화·텔레그램)은 화면 프로그램을 받기 전에 멈춘다 — 잠긴 동안 그 화면의 자료를 불러오지도 그리지도 않는다.
+  // SEC-기능PIN잠금 ②: 잠긴 기능(일기·사진·통화·텔레그램)은 화면 프로그램을 받기 전에 멈춘다 — 잠긴 동안 그 화면의 자료를 불러오지도 그리지도 않는다.
   // 불러온 것으로 치지 않으므로 풀린 뒤 다시 부르면 그때 받는다. 판정은 feature-lock.js 한 곳(라우터 go()도 같은 판정으로 잠금 화면으로 보낸다).
   if(window.KPTUFeatureLock?.locked?.(key))return Promise.resolve({ok:false,locked:true,view:key});
   if(loaded.has(key))return Promise.resolve({ok:true,view:key,cached:true});

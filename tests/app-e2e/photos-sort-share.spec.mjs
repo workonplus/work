@@ -155,7 +155,7 @@ test('PC 공유: 넓은 화면 [공유] → Web2 메뉴(다른 앱으로 공유 
   const shareMenu = page.locator('#shareMenu');
   await viewer.locator('[data-diary-share]').click();
   await expect(shareMenu).toBeVisible();
-  await expect(shareMenu.locator('button')).toHaveText(['사진 복사', '하루 기록으로', '식물에 넣기', '다운로드']);
+  await expect(shareMenu.locator('button')).toHaveText(['사진 복사', '일기로', '식물에 넣기', '다운로드']);
   expect(await page.evaluate(() => window.__shared)).toBe(0);
   await shareMenu.getByRole('button', { name: '사진 복사' }).click();
   await expect.poll(() => page.evaluate(() => window.__clip)).toEqual([{ types: ['image/png'], type: 'image/png', size: PNG.length }]);
@@ -180,7 +180,7 @@ test('PC 좁은 창(412, 마우스)도 기기 공유 창을 열지 않고 작은
   await expect.poll(() => order(page)).toEqual(EXPECT.taken_desc);
   await root(page).locator('[data-photos-id="A3"]').click();
   await root(page).locator('[data-diary-viewer] [data-diary-share]').click();
-  await expect(page.locator('#shareMenu button')).toHaveText(['사진 복사', '하루 기록으로', '식물에 넣기', '다운로드']);
+  await expect(page.locator('#shareMenu button')).toHaveText(['사진 복사', '일기로', '식물에 넣기', '다운로드']);
   expect(await page.evaluate(() => window.__shared)).toBe(0);
 });
 
@@ -221,7 +221,7 @@ test('선택한 사진: 어느 메뉴에도 업데이트로 보내기 없음, [�
   await item('A3').click({ button: 'right' });
   const pm = page.locator('#photosPhotoMenu');
   await expect(pm).toBeVisible();
-  await expect(pm.getByRole('button', { name: '하루 기록으로' })).toBeVisible();
+  await expect(pm.getByRole('button', { name: '일기로' })).toBeVisible();
   await expect(pm.getByRole('button', { name: '업데이트로 보내기' })).toHaveCount(0);
   await pm.getByRole('button', { name: '선택' }).click();
   await item('A2').click();
@@ -231,7 +231,7 @@ test('선택한 사진: 어느 메뉴에도 업데이트로 보내기 없음, [�
   await expect(bar.locator('button:visible')).toHaveCount(5);
   // 여러 장 [공유] 메뉴: 복사 없이 일기에 넣기 · 다운로드(데스크톱은 다른 앱으로 공유 없음).
   await bar.locator('[data-photos-act-share]').click();
-  await expect(page.locator('#shareMenu button')).toHaveText(['하루 기록으로', '식물에 넣기', '다운로드']);
+  await expect(page.locator('#shareMenu button')).toHaveText(['일기로', '식물에 넣기', '다운로드']);
   await page.keyboard.press('Escape');
   // [별표]: 고른 채 둔다.
   await bar.locator('[data-photos-act-star]').click();

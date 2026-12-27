@@ -387,7 +387,7 @@
 ### ① 지금 쓸 수 있는 부품 [사실]
 
 - 시각 범위 규칙 `time-photos-model.mjs` `NEAR_MS`(앞뒤 3시간). 홈 '하루 채우기'가 그날 일정 시간 안 사진을 고르는 규칙(`home-day-photos-model.mjs`)이 반대 방향(기록 → 사진)으로 이미 있다.
-- 일정·사업 보고·조직 기록·하루 기록은 각 화면이 읽는 길이 있다(홈 하루 채우기 `app/home-day-fill.js`, 설계 `docs/design/home-day-picks.md`). 크게 보기 부품은 `app/photo-strip.js` 하나.
+- 일정·사업 보고·조직 기록·일기는 각 화면이 읽는 길이 있다(홈 하루 채우기 `app/home-day-fill.js`, 설계 `docs/design/home-day-picks.md`). 크게 보기 부품은 `app/photo-strip.js` 하나.
 - 크게 보기 손동작 [사실, `photo-strip.js` 머리 주석·`strip` touch 처리]: **사진 칸(`data-diary-viewer-strip`) 위에서** 좌우 = 앞뒤 사진, 위로 = 별표, 아래로 = 닫기. 판정은 `dragAxis`·`swipeKind`(처음 움직인 방향으로 잠금). 사진 칸 아래에는 글 줄(`diary-viewer-caption`)·정보·알림 줄·동작 막대가 있다.
 
 ### ②·③ 방법·화면 자리
@@ -414,7 +414,7 @@
 | 나 | 위 날짜 줄 오른쪽(제목 막대 안) | 공간이 좁아 제목이 잘리고 밀기 자리가 작다 |
 | 다 | 아래 동작 막대 바로 위 | 엄지가 닿기 쉽지만 동작 단추를 잘못 누르기 쉽다 |
 
-- 읽기: 찍은 시각 앞뒤 3시간·같은 날의 일정·사업 보고·조직 기록·하루 기록을 시각 가까운 순. 날마다 한 번 읽고 크게 보기 메모리에 둔다(같은 날 사진을 넘길 때 다시 읽지 않음). 자기 작업공간 기록만.
+- 읽기: 찍은 시각 앞뒤 3시간·같은 날의 일정·사업 보고·조직 기록·일기를 시각 가까운 순. 날마다 한 번 읽고 크게 보기 메모리에 둔다(같은 날 사진을 넘길 때 다시 읽지 않음). 자기 작업공간 기록만.
 - 사진을 넘기면 줄은 그 사진의 1번째 기록으로 돌아간다. 같은 날 같은 기록 목록이면 글이 바뀌지 않으면 그대로(깜박임 없음).
 
 ### ④ 위험
@@ -452,7 +452,7 @@
 | --- | --- | --- |
 | 크게 보기 [더보기] 항목 표 | `app/photo-menu-items.mjs` `PHOTO_BAR_MENUS.viewBar.more`(`detail·move·tag·untag·restore·rename`), 그리는 곳 `app/photo-strip.js`(`openBarMenu`, `photo-bar-menu.js`) | 크게 보기 아래 줄 [더보기] 글자 메뉴. 보이는 규칙은 부르는 화면의 `acts.avail` 한 곳(사진 화면은 `photos.js` `actAvail`) |
 | 고르기 막대 [메뉴] 항목 표 | 같은 파일 `PHOTO_BAR_MENUS.selectBar.more`(`tag·untag·restore·rename·info·descAdd`), 막대 `PHOTO_MENUS.selectBar`(다섯 칸, `PHOTO_BAR_MAX = 5`), `photos.js` `selectMoreRows` | 폰에서 꾹 눌러 고르면 뜨는 아래 막대의 [메뉴](`PHOTO_ACT_TEXT.more = '메뉴'`) |
-| 보내기 본보기 | `photos.js` `sendItemsTo`(동영상 빼기, 한 번에 `SHARE_MAX = 20`장, 묻기 `askConfirm` 뒤 보냄), `app/diary-send.js` `putPhotosInDiary`, 끝난 뒤 고르기 풀기 `RELEASE_AFTER`·`releaseAfter` | '하루 기록으로'가 이미 같은 일(고른 사진 → 다른 기록에 사본으로 붙임, 사진 원본은 그대로)을 한다 |
+| 보내기 본보기 | `photos.js` `sendItemsTo`(동영상 빼기, 한 번에 `SHARE_MAX = 20`장, 묻기 `askConfirm` 뒤 보냄), `app/diary-send.js` `putPhotosInDiary`, 끝난 뒤 고르기 풀기 `RELEASE_AFTER`·`releaseAfter` | '일기로'가 이미 같은 일(고른 사진 → 다른 기록에 사본으로 붙임, 사진 원본은 그대로)을 한다 |
 | 사진 → 파일 | `app/time-photos.js` `timePhotoFiles(list)` | 폰·원드라이브 사진 칸을 첨부용 파일로 만든다(그 시각 사진 [붙이기]가 쓰는 길) |
 | 사업 보고 붙이기 | `app/library-upload.js` `uploadFileForMeeting(meeting, file)`·`sendForMeeting`(Drive 첨부 `app_documents.meeting_id`), 새 보고 창 `app/team.js` + `time-photos.js` `preset()`·`chosen()`(BIZ-보고할일정 PR D) | 기존 보고에 바로 올리기, 새 보고 창은 사진을 미리 골라 둔 채 열고 [저장] 때 올리기 — 둘 다 이미 있다 |
 | 조직 기록 붙이기 | `app/update-places.js` `saveUpdateWithFiles`(새 기록 + 파일, 조직 자료로도 들어감), `app/basket-file-docs.js` `putFilesIntoTargets({noteId, organizationId})`, 조직 기록 표 파일 놓기 `app/workplace-detail.js` `wdLogSave`(파일마다 기록 한 줄), 자료 폴더 `org-files-folder.js` | 새 조직 기록에 파일 붙이기는 있다. **기존 조직 기록 한 줄에 사진을 더하는 화면 길은 따로 없다** [추정 — 구현 세션이 `putFilesIntoTargets`+업로드 묶음(`basket-upload.js` `createUploadBatch`, `note_id`)으로 되는지 확인] |
@@ -465,10 +465,10 @@
 | --- | --- | --- |
 | **A(추천)** | [더보기]·[메뉴]에 **한 줄 '업무 기록에 넣기…'** → 고르기 창 하나: 위 '조직 기록 \| 사업 보고' 바꾸기, 그 아래 **[+ 새로 쓰기]** 한 줄, 그다음 **그 무렵 기록**(사진 찍은 날 앞뒤 3시간·같은 날, 가까운 순, 6절 읽기 재사용), 맨 아래 찾기 칸(다른 날 기록). 새로 쓰기 = 기존 쓰기 창(사업 보고 새 창·조직 기록 입력칸)을 사진이 미리 붙은 채 열고 [저장] 때 올림. 기존 기록 = 묻기 한 줄 '사진 3장을 이 보고에 붙일까요?' → 기존 붙이기 길로 바로 올림 | AI 없음(글 없이 새 조직 기록을 저장할 때만 지금처럼 서버 AI 한 줄 — 기존 동작). 사진 원본 받기·Drive 올리기(그 사람 드라이브 용량) |
 | B | 요청 글자 그대로 메뉴 두 줄 [조직 기록에 넣기]·[사업 보고에 넣기] | 화면 일은 같고, 메뉴가 두 줄 늘어난다(0절 원칙과 어긋남) — 9절 Q9 |
-| C | 공유 메뉴의 '하루 기록으로' 옆(보내기 줄 `SEND_ROWS`)에 넣기 | 보내기끼리 모이지만 [공유]가 길어지고, 크게 보기 [공유]는 폰에서 바로 기기 공유 창이라 폰에서 안 보임 — 비추천 |
+| C | 공유 메뉴의 '일기로' 옆(보내기 줄 `SEND_ROWS`)에 넣기 | 보내기끼리 모이지만 [공유]가 길어지고, 크게 보기 [공유]는 폰에서 바로 기기 공유 창이라 폰에서 안 보임 — 비추천 |
 
 - 여러 장: 고른 사진을 한 번에(동영상 빼고 최대 `SHARE_MAX` 20장, 넘으면 '20장까지 넣을 수 있어요' 한 줄). 크게 보기에서는 보고 있는 1장(지금 [더보기] 규칙 그대로 '지금 보는 1장을 고른 것으로').
-- 사본: 사진 원본은 그대로 두고 기록에 사본을 붙인다('하루 기록으로'와 같은 규칙). 끝나면 고르기를 푼다(`RELEASE_AFTER`에 같은 값, 실패하면 고른 채 둔다).
+- 사본: 사진 원본은 그대로 두고 기록에 사본을 붙인다('일기로'와 같은 규칙). 끝나면 고르기를 푼다(`RELEASE_AFTER`에 같은 값, 실패하면 고른 채 둔다).
 - 끝난 뒤 알림 '사업 보고에 사진 3장을 넣었어요 · [보기]'(누르면 그 보고·조직 기록으로).
 
 ### ③ 화면 자리

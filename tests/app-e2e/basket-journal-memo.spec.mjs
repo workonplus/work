@@ -133,12 +133,12 @@ for (const width of [390, 1280]) {
     const detail = page.locator('[data-basket-detail]'), more = detail.locator('[data-basket-note-more]'), menu = detail.locator('#basketNoteMenu');
     await expect(detail.locator('[data-basket-state]')).toHaveText('미분류');
     await press(page, more, width);
-    await expect(menu.getByRole('button')).toHaveText(['수정', '보류로', '하루 기록으로', '업무일지에 남기기', '삭제']);
+    await expect(menu.getByRole('button')).toHaveText(['수정', '보류로', '일기로', '업무일지에 남기기', '삭제']);
     await press(page, menu.getByRole('button', { name: '업무일지에 남기기', exact: true }), width);
     await expect(detail.locator('[data-basket-state]')).toHaveText('업무일지 메모');
     await expect(more).toBeFocused();
     await press(page, more, width);
-    await expect(menu.getByRole('button')).toHaveText(['수정', '보류로', '하루 기록으로', '업무일지에서 빼기', '삭제']);
+    await expect(menu.getByRole('button')).toHaveText(['수정', '보류로', '일기로', '업무일지에서 빼기', '삭제']);
     await page.keyboard.press('Escape');
     // [되돌리기] removes the mark again (one more guarded write); the update is 미분류 again.
     await press(page, notice(page).getByRole('button', { name: '되돌리기' }), width);
@@ -149,7 +149,7 @@ for (const width of [390, 1280]) {
     await press(page, detail.locator('[data-basket-close]'), width);
     await openBasketUpdate(page, C);
     await press(page, more, width);
-    await expect(menu.getByRole('button')).toHaveText(['수정', '보류로', '하루 기록으로', '삭제']);
+    await expect(menu.getByRole('button')).toHaveText(['수정', '보류로', '일기로', '삭제']);
     expect(f.errors).toEqual([]);
   });
 

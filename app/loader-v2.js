@@ -368,7 +368,7 @@
     result=await viewLoader.load(requested);
     // NEWS-운영자만(S63-03): 기능 키가 없어 막힌 화면(?view=news 등)으로 시작하면 홈을 열고 주소도 홈으로 바꾼다.
     const denied=result?.denied===true;
-    // SEC-기능PIN잠금 ②: 잠긴 화면으로 시작하면 그 화면 프로그램은 받지 않고, 라우터가 잠금 화면으로 보낸다(하루 기록은 위에서 이미 보냄).
+    // SEC-기능PIN잠금 ②: 잠긴 화면으로 시작하면 그 화면 프로그램은 받지 않고, 라우터가 잠금 화면으로 보낸다(일기는 위에서 이미 보냄).
     const lockedAtStart=result?.locked===true;
     const instead=result?.to||'home'; // 막힌 화면 대신 열 화면(view-loader.js insteadOf)
     if(denied)result=await viewLoader.load(instead);

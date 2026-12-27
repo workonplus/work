@@ -115,7 +115,7 @@ test('NOTE-첨부한도없애기 DB: 20개 상한이 풀리고 높은 보호선�
    for(const [k,x] of yesNo((await pool.query(postcheck)).rows))assert.equal(x,'예',k);
    await put(list(20));await assert.rejects(put(list(21)),/app_notes_attachments_check/);
   });
-  // 요청 #4724: 서버가 저장하는 찍은 시각(taken_at)을 DB 검사가 거절해 하루 기록 사진이 올라가지 않던 고장.
+  // 요청 #4724: 서버가 저장하는 찍은 시각(taken_at)을 DB 검사가 거절해 일기 사진이 올라가지 않던 고장.
   await t.test('taken_at: refused before, accepted after (UTC ISO text only), other keys still refused, rollback guards stored values',async()=>{
    const stem2='20261218180000_note_attach_taken_at',version2='20261218180000';
    const [mig2,roll2,pre2,post2,snap2]=await Promise.all(['supabase/migrations/'+stem2+'.sql',...['rollback','precheck','postcheck','snapshot'].map(x=>'docs/'+stem2+'.'+x+'.sql')].map(read));

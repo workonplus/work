@@ -49,7 +49,7 @@ for(const width of [390,884,1440])test(`조직 상세 '날짜 | 기록' 한 표:
  const older=box.locator('[data-wd-log-older]');
  await expect(older.locator('summary')).toHaveText('지난 기록 3');
  await expect(row(page,1)).toBeHidden();
- // 날짜 칸: 하루 기록 'M.D.', 기간 기록 '시작~끝'.
+ // 날짜 칸: 일기 'M.D.', 기간 기록 '시작~끝'.
  await expect(row(page,11).locator('.wd-log-day')).toHaveText('9.11.');
  await expect(row(page,20).locator('.wd-log-day')).toHaveText('9.20.~9.24.');
  await expect(row(page,20).locator('.wd-log-main')).toContainText('합성 파업 찬반투표');

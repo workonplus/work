@@ -1,7 +1,7 @@
-// DAY-합치기 ②(요청 4273, 2026-12-12 사용자 지시 "앞으로는 홈 화면에서 오늘 한 일에 뭘 입력하면 하루 기록으로 가"): '오늘 한 일' 줄의
-// 원본은 이제 그날 하루 기록(app_notes kind='diary', 하루 1행)이다. 줄 = 하루 기록 글의 빈 줄이 아닌 줄(day-lines-model.mjs). 홈은 줄 하나를
-// 더하고·고치고·지우고, 하루 기록 화면은 같은 글을 편집기로 고친다. 옛 kind=work 행은 migration 20261213020000이 하루 기록으로 옮기고
-// 지우지 않고 남긴다(이 파일은 더 읽지도 쓰지도 않는다). 아래 옛 설명의 'kind=work 행'은 이제 '하루 기록 행'으로 읽는다.
+// DAY-합치기 ②(요청 4273, 2026-12-12 사용자 지시 "앞으로는 홈 화면에서 오늘 한 일에 뭘 입력하면 일기로 가"): '오늘 한 일' 줄의
+// 원본은 이제 그날 일기(app_notes kind='diary', 하루 1행)이다. 줄 = 일기 글의 빈 줄이 아닌 줄(day-lines-model.mjs). 홈은 줄 하나를
+// 더하고·고치고·지우고, 일기 화면은 같은 글을 편집기로 고친다. 옛 kind=work 행은 migration 20261213020000이 일기로 옮기고
+// 지우지 않고 남긴다(이 파일은 더 읽지도 쓰지도 않는다). 아래 옛 설명의 'kind=work 행'은 이제 '일기 행'으로 읽는다.
 // JOURNAL-일지 2단계(업무일지): the only stored part is the day's "오늘 한 줄" list — an app_notes row with kind=work, one per
 // day (journal_day, app_notes_journal_day_unique), no attachments. JOURNAL-오늘한줄목록: raw_text holds the day's lines in
 // saving order, joined by one "\n" (1~50 lines, each 1~300 characters, no empty line — app_notes_work_line_check after
@@ -43,7 +43,7 @@ import {readCalendarCopy, copiedEvents} from './calendar-copy.mjs';
 
 export const WORK_LINE_MAX = 300;
 export const WORK_LINES_PER_DAY = 50;
-// 하루 기록 글 상한(app_notes_raw_text_check, diary-data.js DIARY_TEXT_MAX와 같음).
+// 일기 글 상한(app_notes_raw_text_check, diary-data.js DIARY_TEXT_MAX와 같음).
 export const DAY_TEXT_MAX = 20000;
 const FIELDS = 'id,journal_day,raw_text,doc,attachments,metadata,updated_at';
 const encode = encodeURIComponent;
@@ -116,7 +116,7 @@ export const restoreLine = (index, text) => lines => { const next = [...lines]; 
 // for a text written in the new editor, its other paragraphs as they are). A new day that another device wrote meanwhile (409), or a known row
 // that changed (no row back from the guarded write), is read again and the same change is applied once more on its current lines.
 // A new day's row is AI material like any record (2026-12-12 사용자 결정, migration 20261213010000 — before it the database refuses it).
-const tooLong = () => Object.assign(new Error(`하루 기록 글은 ${DAY_TEXT_MAX.toLocaleString('ko-KR')}자까지 쓸 수 있어요.`), {code:'too_long'});
+const tooLong = () => Object.assign(new Error(`일기 글은 ${DAY_TEXT_MAX.toLocaleString('ko-KR')}자까지 쓸 수 있어요.`), {code:'too_long'});
 export async function changeWorkDay({day, row = null, change}, rt = window.KPTURuntime) {
   checkDay(day);
   let current = row;
@@ -124,7 +124,7 @@ export async function changeWorkDay({day, row = null, change}, rt = window.KPTUR
     const before = workLines(current), next = change(before);
     try {
       if (!current) {
-        // 줄 하나 300자는 홈 입력칸 규칙(addLine·editLine·restoreLine이 본다). 여기서는 하루 기록 글 전체 상한만 — 말로 남기기 긴 줄도 같은 길.
+        // 줄 하나 300자는 홈 입력칸 규칙(addLine·editLine·restoreLine이 본다). 여기서는 일기 글 전체 상한만 — 말로 남기기 긴 줄도 같은 길.
         const raw_text = next.map(line => String(line ?? '').trim()).filter(Boolean).join('\n');
         if (!raw_text) return {row:null};
         if ([...raw_text].length > DAY_TEXT_MAX) throw tooLong();

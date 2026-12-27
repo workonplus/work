@@ -139,7 +139,7 @@ test('칸: 읽을 영역 스위치 다섯 — 가족 방만 꺼짐, 하나씩 �
   for (const key of ['diary', 'calls', 'recordings', 'basket']) await expect(p.locator(`[data-mr-area="${key}"]`)).toBeChecked();
   await expect(p.locator('[data-mr-area="family"]')).not.toBeChecked();
   await expect(p.locator('.sl-group-title', {hasText: '읽을 영역'})).toBeVisible();
-  await expect(p).not.toContainText('읽지 않아요: 하루 기록');
+  await expect(p).not.toContainText('읽지 않아요: 일기');
   expect(selects.some(s => /area_diary.*area_family/.test(s || ''))).toBe(true);
   expect(selects.some(s => /allowed_client_id/.test(s || ''))).toBe(false);
   await p.locator('[data-mr-area="family"]').check();

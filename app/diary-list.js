@@ -6,10 +6,10 @@ import {waitHtml, failHtml, emptyHtml} from './wait-state.js';
 //   원드라이브 사진은 그 줄이 보일 때 그 달 목록을 한 번만 읽고(메모리), 그림은 diary-onedrive.js의 같은 대기열(보이는 칸 먼저)로 받는다.
 // - 📌 고정·★ 별표: ☆ 누르기, ⋯ 메뉴, 폰은 줄 밀기 — S70-65 UI-밀기메뉴통일(명진 11/26 08:16 가안)로 따로 만든 밀기를 공용 줄 밀기(row-swipe.js)로 옮겼다:
 //   왼쪽으로 밀면 [고정][별표][수정](끝까지 밀어도 칸만), 오른쪽으로 밀면 다른 목록처럼 그 줄이 골라진 채 '여러 개 고르기'([별표]·[고정] 한꺼번에).
-//   [수정] = 그날 하루 기록 창 열기(⋯ [열기]와 같은 길 — 하루 기록은 그 창에서 고친다).
+//   [수정] = 그날 일기 창 열기(⋯ [열기]와 같은 길 — 일기는 그 창에서 고친다).
 // - 찾기: 불러온 일기 글 안에서 찾는다. 전체 검색(app_search_records)은 일기를 일부러 빼 두었으므로(search_records 결정) 그 길을 넓히지 않는다.
-//   S70-57 UI-검색창하나로: 옛 목록 위 찾기 줄([data-diary-lv-q])은 없앴고, 맨 위 칸 '하루 기록에서 찾기'(diary.js 등록)가 setQuery로 같은 걸러 내기를 쓴다.
-// - DAY-합치기(요청 4273): '오늘 한 일'은 하루 기록 글 그 자체다(따로 읽어 붙이던 '한 일만 있는 날' 줄은 없앴다).
+//   S70-57 UI-검색창하나로: 옛 목록 위 찾기 줄([data-diary-lv-q])은 없앴고, 맨 위 칸 '일기에서 찾기'(diary.js 등록)가 setQuery로 같은 걸러 내기를 쓴다.
+// - DAY-합치기(요청 4273): '오늘 한 일'은 일기 글 그 자체다(따로 읽어 붙이던 '한 일만 있는 날' 줄은 없앴다).
 // - 기기 저장 없음: 펼친 달·찾기 글자·밀어 둔 줄은 메모리만, 고정·별표는 서버(일기 행 metadata).
 import {readDiaryList, setDiaryMark, diaryPhotos, diaryCover, coverPick, photoElement, ownerScope} from './diary-data.js';
 import {readDiaryShortRows} from './diary-tags-data.js';
@@ -56,7 +56,7 @@ export function createDiaryList({host, rt = window.KPTURuntime, odReady = async 
       Object.assign(state, {owner, loaded:true, rows, truncated, error:''});
     }, () => {
       if (run !== state.epoch || owner !== scopeNow()) return;
-      state.error = '하루 기록 목록을 불러오지 못했어요.';
+      state.error = '일기 목록을 불러오지 못했어요.';
     }).finally(() => { if (run === state.epoch) { state.loading = null; paint(); } });
     return state.loading;
   }
@@ -84,10 +84,10 @@ export function createDiaryList({host, rt = window.KPTURuntime, odReady = async 
     if (shortNow() ? state.tag.error : state.error) { note.textContent = ''; body.innerHTML = failHtml({retry: 'data-diary-lv-retry'}); return; }
     if (shortNow() ? !state.tag.rows : !state.loaded || (state.tag && !state.tag.days)) { note.textContent = ''; body.innerHTML = waitHtml({rows:6}); return; }
     const list = buildDiaryList(rowsNow(), {narrow:!!state.tag, filter:state.filter, query:state.query, opened:state.opened, find:state.query.trim() ? findFor('diary', state.query) : null});
-    const empty = !list.total ? (state.query || (state.tag && state.filter !== 'star') ? '맞는 하루 기록 없음' : state.filter === 'star' ? '별표 하루 기록 없음' : '없음') : '';
-    note.textContent = state.note || (state.truncated && !shortNow() ? '최근 하루 기록 1,000편만 보여요.' : '');
+    const empty = !list.total ? (state.query || (state.tag && state.filter !== 'star') ? '맞는 일기 없음' : state.filter === 'star' ? '별표 일기 없음' : '없음') : '';
+    note.textContent = state.note || (state.truncated && !shortNow() ? '최근 일기 1,000편만 보여요.' : '');
     const parts = [];
-    if (list.pinned.length) parts.push(`<section class="diary-lv-group" aria-label="고정한 하루 기록"><h4 class="diary-lv-head is-pin">${iconHtml('pin')} 고정 <span>· ${list.pinned.length}</span></h4><div class="diary-lv-rows">${list.pinned.map(rowHtml).join('')}</div></section>`);
+    if (list.pinned.length) parts.push(`<section class="diary-lv-group" aria-label="고정한 일기"><h4 class="diary-lv-head is-pin">${iconHtml('pin')} 고정 <span>· ${list.pinned.length}</span></h4><div class="diary-lv-rows">${list.pinned.map(rowHtml).join('')}</div></section>`);
     for (const month of list.months) {
       parts.push(`<section class="diary-lv-group"><button type="button" class="diary-lv-head" data-diary-lv-month="${esc(month.key)}" aria-expanded="${month.open}">${esc(month.label)} <span>· ${month.count}</span>${chevHtml(month.open)}</button>${month.open ? `<div class="diary-lv-rows">${month.rows.map(rowHtml).join('')}</div>` : ''}</section>`);
     }
@@ -140,7 +140,7 @@ export function createDiaryList({host, rt = window.KPTURuntime, odReady = async 
     host.querySelector(`[data-diary-lv-star="${CSS.escape(day)}"]`)?.focus({preventScroll:true});
   }
 
-  const menu = createAnchoredMenu({id:'diaryListMenu', className:'diary-lv-menu', label:'하루 기록 메뉴', historyKey:'kptuDiaryListMenu', key:t => t.dataset.diaryLvMore,
+  const menu = createAnchoredMenu({id:'diaryListMenu', className:'diary-lv-menu', label:'일기 메뉴', historyKey:'kptuDiaryListMenu', key:t => t.dataset.diaryLvMore,
     render:day => {
       const row = rowOf(day); if (!row) return '';
       return `<button type="button" data-diary-lv-menu="open">열기</button><button type="button" data-diary-lv-menu="pin">${iconHtml('pin')} ${diaryPinnedAt(row) ? '고정 풀기' : '고정'}</button><button type="button" data-diary-lv-menu="star">${diaryStarredAt(row) ? '★ 별표 풀기' : '☆ 별표'}</button>`;
@@ -153,7 +153,7 @@ export function createDiaryList({host, rt = window.KPTURuntime, odReady = async 
     actions:el => { const row = rowOf(el.dataset.diaryLvSwipe); if (!row || state.busy.has(row.journal_day)) return null;
       return {start:PICK, end:[{key:'pin', label:diaryPinnedAt(row) ? '고정 풀기' : '고정', tone:'muted'}, {key:'star', label:diaryStarredAt(row) ? '별표 풀기' : '별표', tone:'warning'}, {...EDIT, tone:'info'}]}; },
     run:(key, el) => { const day = el.dataset.diaryLvSwipe; if (!rowOf(day)) return; if (key === 'edit') onOpen(day); else if (key === 'pin' || key === 'star') toggleMark(day, key); },
-    select:{attr:'data-diary-lv-swipe', label:'선택한 하루 기록', acts:() => [{key:'star', label:'별표'}, {key:'pin', label:'고정'}],
+    select:{attr:'data-diary-lv-swipe', label:'선택한 일기', acts:() => [{key:'star', label:'별표'}, {key:'pin', label:'고정'}],
       run:async (key, ids) => { for (const day of ids) { const row = rowOf(day); if (!row) continue; const on = key === 'pin' ? diaryPinnedAt(row) : diaryStarredAt(row); if (!on) await toggleMark(day, key); } }}});
 
   host.addEventListener('click', e => {
@@ -171,7 +171,7 @@ export function createDiaryList({host, rt = window.KPTURuntime, odReady = async 
     reload() { if (state.owner !== scopeNow()) reset(); return load({force:true}); },
     setFilter(filter) { state.filter = filter === 'star' ? 'star' : 'all'; state.opened = {}; paint(); },
     get filter() { return state.filter; },
-    // 맨 위 칸 '하루 기록에서 찾기'(diary.js)가 친 글자. 같은 글자면 다시 그리지 않는다. 메모리만.
+    // 맨 위 칸 '일기에서 찾기'(diary.js)가 친 글자. 같은 글자면 다시 그리지 않는다. 메모리만.
     setQuery(q, {again} = {}) { const next = String(q ?? ''); if (next === state.query && !again) return; state.query = next; state.opened = {}; paint(); },
     get query() { return state.query; },
     // 태그로 모아 볼 날들(null = 풀기). 같은 태그를 다시 읽은 것이면 새 줄이 올 때까지 앞 줄을 그대로 둔다.
@@ -186,7 +186,7 @@ export function createDiaryList({host, rt = window.KPTURuntime, odReady = async 
     focusDay(day) { const b = host.querySelector(`[data-diary-lv-open="${CSS.escape(day)}"]`); if (b) { b.scrollIntoView({block:'nearest'}); b.focus({preventScroll:true}); } },
     // 일기 화면(달력 쪽)에서 바뀐 행을 목록에도 반영한다(없던 날이면 다음 reload 때).
     syncRow(row) { if (!row?.journal_day) return; const at = state.rows.findIndex(r => r.journal_day === row.journal_day); if (at >= 0) { state.rows[at] = {...state.rows[at], ...row}; } },
-    // 하루 기록의 날짜를 바꿨다: 다시 읽기 전에도 옛 날짜 줄이 남지 않게 그 줄을 새 날짜로.
+    // 일기의 날짜를 바꿨다: 다시 읽기 전에도 옛 날짜 줄이 남지 않게 그 줄을 새 날짜로.
     moveRow(row) { if (state.rows.some(r => r.id === row.id)) state.rows = [...state.rows.filter(r => r.id !== row.id), row]; },
     dropDay(day) { mapRows(list => list.filter(r => r.journal_day !== day)); },
     reset,

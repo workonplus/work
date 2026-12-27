@@ -78,7 +78,7 @@ test('대상 표 고르기: 사진 표 다섯은 사진 화면 파일만 쓰고,
   const PHOTO_SCREEN = ['photo-alike.js', 'photo-info-edit.js', 'photo-tags.js', 'photo-words.js'];
   for (const table of PHOTO) for (const f of users(table)) assert.ok(PHOTO_SCREEN.includes(f), `${table}를 ${f}가 쓴다 — 남기는 화면인지 확인`);
   // 뺀 표와 그 까닭(남기는 화면이 쓴다). 까닭이 사라지면 설계 3-3대로 대상에 넣을 수 있다.
-  assert.match(read('app/diary-data.js'), /from '\.\/photo-thumbs\.js'/, '하루 기록이 작은 그림 표를 쓴다');
+  assert.match(read('app/diary-data.js'), /from '\.\/photo-thumbs\.js'/, '일기가 작은 그림 표를 쓴다');
   assert.match(read('app/loader-v2.js'), /import\('\.\/photo-twin-words\.js'\)/, '폰 앱이 뒤에서 낱말 표에 넣는다');
   const kept = {app_photo_thumbs: 'photo-thumbs.js', app_photo_words: 'photo-twin-words.js', app_library_folder_items: 'org-files-folder.js'};
   for (const [table, file] of Object.entries(kept)) {

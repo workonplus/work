@@ -143,7 +143,7 @@ export const SCREENS = [
   { name: '달력', open: view('calendar') },
   { name: '일정 열기', open: calendarEvent },
   { name: '할 일', open: view('tasks') },
-  { name: '하루 기록', open: diary },
+  { name: '일기', open: diary },
   { name: '조직 관리', open: view('team') },
   { name: '조직 상세', open: org },
   { name: '사업 관리', open: view('meetings') },

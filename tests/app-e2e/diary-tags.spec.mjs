@@ -3,7 +3,7 @@ import { asUser } from './helpers/session-login.mjs';
 import { openHome, OPERATOR_MENU_FEATURES } from './helpers/home-entry.mjs';
 import { openDayView } from './helpers/shell-navigation.mjs';
 import { fingerIfPhone } from './helpers/finger.mjs';
-// 하루 기록 해시태그(2026-12-25 사용자 결정, app/diary-tags.mjs·diary-tags.js·ed-tag-suggest.js). 지어낸 서버·가짜 낱말만 쓴다.
+// 일기 해시태그(2026-12-25 사용자 결정, app/diary-tags.mjs·diary-tags.js·ed-tag-suggest.js). 지어낸 서버·가짜 낱말만 쓴다.
 // 서버 흉내는 migration 20261229140000과 같은 답을 준다: 태그 낱말은 '#'이 든 낱말만, 목록 줄은 글 앞 두 줄만. 시계는 2026-10-06 10:00 KST.
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
 const at = '2026-10-05T01:00:00Z';
@@ -146,7 +146,7 @@ for (const width of [1280, 412, 360, 344]) {
     await find(page, width, '#별');
     await expect.poll(() => listDays(page)).toEqual(['2026-10-05', '2026-10-04', '2026-10-02', '2026-09-20']);
     await find(page, width, '#없는낱말');
-    await expect(root(page).locator('[data-diary-lv-empty]')).toHaveText('맞는 하루 기록 없음');
+    await expect(root(page).locator('[data-diary-lv-empty]')).toHaveText('맞는 일기 없음');
     await bar(page).click();
     await expect(page.locator(width > 760 ? '#gsTopInput' : '#gsScreenInput')).toHaveValue('');
     await expect(bar(page)).toHaveCount(0);
@@ -211,7 +211,7 @@ test('태그 아님: 색 값·번호·주소 속 #은 그냥 글자, 서식으�
   expect(f.errors).toEqual([]);
 });
 
-test('태그 바뀜: 글을 고치면 거른 목록도 바뀌고, 지운 하루 기록은 빠진다', async ({ page }) => {
+test('태그 바뀜: 글을 고치면 거른 목록도 바뀌고, 지운 일기는 빠진다', async ({ page }) => {
   const f = await fixture(page);
   await openDiary(page, 1280);
   await cell(page, '2026-10-03').click();

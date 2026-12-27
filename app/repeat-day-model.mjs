@@ -2,7 +2,7 @@
 // 다른 화면에 잇는 글 한 곳. DOM 없음(Node 시험이 돌림). 저장하지 않는다 — 원본은 습관 기록(했음 줄 app_repeat_checks·기록 줄 app_repeat_entries) 하나.
 //   dayValue(track, check, dayEntries)        — 그날 값 짧은 글('3,200보'·'5.20km'·'2세트'·'1,850kcal'·'맥주 2잔'·'조금'·'함'). 기록이 없으면 ''.
 //   steadyItems(tracks, checks, entries, day, today) — 그날 보일 습관 [{id, name, text, missed}]. 한 것은 값과 함께, 매일 습관을 지난날에 안 했으면 missed.
-//   steadyLine(items)                           — 하루 기록 글 위 한 줄 '습관 · 걷기 3200보 · 달리기 5.20km · 약 ✕'(화면 말은 '습관', habit-words 시험). 보일 것이 없으면 ''(줄 없음).
+//   steadyLine(items)                           — 일기 글 위 한 줄 '습관 · 걷기 3200보 · 달리기 5.20km · 약 ✕'(화면 말은 '습관', habit-words 시험). 보일 것이 없으면 ''(줄 없음).
 //   noteDraft(track, day, check, dayEntries)    — [노트로]가 만들 새 노트 {title:'걷기 12.12', text:'그날 값·세부·메모 줄'}. 기록이 없으면 null.
 import {chipValue, trimNum} from './repeat-model.mjs';
 import {chipExtra, setsSummary, exerciseName, distanceLine, isHike} from './repeat-exercise-model.mjs';

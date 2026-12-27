@@ -66,7 +66,7 @@ test('허용 칸이 DB 검사(마지막 migration, THEME-흙빛·탭색 판 = NO
   const days15 = Object.fromEntries(Array.from({length: 15}, (_, i) => [`2026-12-${String(i + 1).padStart(2, '0')}`, ['ab12cd34']])), keys30 = Array.from({length: 30}, (_, i) => `k${String(i).padStart(7, '0')}`);
   for (const v of [{seen: {'2026-12-12': ['ab12cd34']}}, {skip: ['ab12cd34']}, {seen: days15, skip: keys30}]) assert.equal(validValue('resurface', v), true, JSON.stringify(v));
   for (const v of [null, {}, [], 'x', {seen: {}}, {skip: []}, {seen: {'2026-12-12': []}}, {seen: {'2026-12-12': ['ABCDEFGH']}}, {seen: {'12/12': ['ab12cd34']}}, {seen: {...days15, '2026-12-31': ['ab12cd34']}}, {skip: [...keys30, 'zz99zz99']}, {picks: ['ab12cd34']}]) assert.equal(validValue('resurface', v), false, JSON.stringify(v));
-  // REC-말로남기기: voice_dest = 'note'|'work'(기본 하루 기록은 저장 안 함), voice_auto = 참/거짓.
+  // REC-말로남기기: voice_dest = 'note'|'work'(기본 일기는 저장 안 함), voice_auto = 참/거짓.
   assert.match(sql, /view_prefs ->> 'voice_dest' in \('note', 'work'\)/);
   assert.match(sql, /jsonb_typeof\(view_prefs -> 'voice_auto'\) = 'boolean'/);
   for (const v of ['note', 'work']) assert.equal(validValue('voice_dest', v), true, v);

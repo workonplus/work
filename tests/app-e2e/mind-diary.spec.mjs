@@ -3,8 +3,8 @@ import { asUser } from './helpers/session-login.mjs';
 import { openHome, OPERATOR_MENU_FEATURES } from './helpers/home-entry.mjs';
 import { mindServer, pause, U, FULL } from './helpers/mind-server.mjs';
 
-// MIND-한장(결정 docs/design/approved/mind-onepage.md): 하루 기록 날짜 화면의 '이날 마음'과 [그날 줄]의 종류 '마음'.
-// 원본은 마음챙김 하나 — 그날 것만 읽어 보이고, 받은 말·하고 싶던 답은 부르지도 싣지도 않는다. 지어낸 글만. 시계 2026-10-06(화) 10:00 KST.
+// MIND-한장(결정 docs/design/approved/mind-onepage.md): 일기 날짜 화면의 '이날 마음'과 [그날 줄]의 종류 '마음'.
+// 원본은 휴식 하나 — 그날 것만 읽어 보이고, 받은 말·하고 싶던 답은 부르지도 싣지도 않는다. 지어낸 글만. 시계 2026-10-06(화) 10:00 KST.
 test.use({ hasTouch: true });
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
 const WIDTHS = [[1280, 860], [880, 900], [412, 860], [360, 800], [344, 800]];
@@ -59,7 +59,7 @@ for (const [width, height] of WIDTHS) test(`이날 마음 ${width}: 글 아래 �
   const got = f.reads().map(c => decodeURIComponent(c.query)); expect(got).toHaveLength(3);
   for (const q of got) { expect(q).toMatch(/day=eq\.2026-10-05|created_at=gte\.2026-10-04T15:00:00\.000Z&created_at=lt\.2026-10-05T15:00:00\.000Z/); expect(q).not.toMatch(/said|reply|final|fact|took|other|outside|select=\*/); }
   expect(await over(page)).toBeLessThanOrEqual(0);
-  // 잠깐 멈춤 → 마음챙김에서 그 기록이 펼쳐짐 → 뒤로가기 한 번 = 그날
+  // 잠깐 멈춤 → 휴식에서 그 기록이 펼쳐짐 → 뒤로가기 한 번 = 그날
   await rows(page).nth(3).click();
   await expect.poll(() => view(page)).toBe('mind');
   await expect(form(page)).toContainText('가짜 받은 말 1'); await expect(form(page)).toBeInViewport();
@@ -79,9 +79,9 @@ for (const [width, height] of WIDTHS) test(`이날 마음 ${width}: 글 아래 �
 test('이날 마음: 글을 안 쓴 날도 마음을 적었으면 보이고, 적은 것이 없는 날은 제목도 자리도 없다', async ({ page }) => {
   const f = await boot(page, { day: '2026-10-03' });
   await expect(rows(page)).toHaveText(['오늘 마음차분함']);
-  await expect(detail(page)).toContainText('하루 기록 없음');
+  await expect(detail(page)).toContainText('일기 없음');
   await cell(page, '2026-10-02').click();
-  await expect(detail(page)).toContainText('하루 기록 없음');
+  await expect(detail(page)).toContainText('일기 없음');
   await expect.poll(() => f.reads().length).toBe(6);
   await expect(slot(page)).toBeHidden(); await expect(detail(page)).not.toContainText('이날 마음');
   await expect(slot(page)).toBeEmpty();
@@ -91,7 +91,7 @@ test('이날 마음: 글을 안 쓴 날도 마음을 적었으면 보이고, 적
   expect(f.errors).toEqual([]);
 });
 
-test('이날 마음: 마음챙김에서 고치거나 지우면 돌아왔을 때 바로 맞춰진다', async ({ page }) => {
+test('이날 마음: 휴식에서 고치거나 지우면 돌아왔을 때 바로 맞춰진다', async ({ page }) => {
   const f = await boot(page);
   await rows(page).nth(2).click();
   await form(page).locator('[data-mind="r-out"][data-v="keep"]').click();
@@ -138,7 +138,7 @@ test('이날 마음: 답이 늦으면 아래 단추 줄이 함께 기다린다(�
   expect(f.errors).toEqual([]);
 });
 
-test('이날 마음: 읽지 못하면 줄 없이 하루 기록은 그대로, 다시 열면 다시 읽는다', async ({ page }) => {
+test('이날 마음: 읽지 못하면 줄 없이 일기는 그대로, 다시 열면 다시 읽는다', async ({ page }) => {
   const f = await boot(page, { day: null });
   f.srv.state.fail.add('GET moods');
   await goDiary(page); await cell(page, '2026-10-05').click();
@@ -170,7 +170,7 @@ for (const [width, height] of [WIDTHS[0], WIDTHS[2]]) test(`그날 줄 ${width}:
   expect(await over(page)).toBeLessThanOrEqual(0); expect(f.errors).toEqual([]);
 });
 
-test('하루 기록 잠금: 잠긴 동안은 읽지도 보이지도 않고, 다시 잠기면 그려 둔 줄도 걷는다', async ({ page }) => {
+test('일기 잠금: 잠긴 동안은 읽지도 보이지도 않고, 다시 잠기면 그려 둔 줄도 걷는다', async ({ page }) => {
   const f = await boot(page, { lock: ['diary'], day: null });
   await page.evaluate(() => window.KPTURouter.go('diary'));
   await expect.poll(() => view(page)).toBe('lock');

@@ -124,7 +124,7 @@ root.innerHTML = `<div class="journal-head">${HEAD_MARK_HTML}<b class="journal-d
 <section class="journal-day" data-journal-day>
 <div class="journal-top-cols" data-journal-top-cols><section class="journal-group journal-schedule" data-journal-schedule aria-label="그날 일정"></section><section class="journal-tasks" data-journal-tasks aria-label="할 일"></section></div>
 <div class="journal-day-right" data-journal-day-right>
-<section class="journal-done-day" data-journal-done-day aria-labelledby="journalDoneTitle"><div class="journal-schedule-head"><span class="journal-head-name"><h4 class="journal-heading" id="journalDoneTitle" data-journal-done-title>오늘 한 일</h4></span><button type="button" class="journal-schedule-cal" data-journal-diary-open>오늘 하루 기록 ›</button></div>
+<section class="journal-done-day" data-journal-done-day aria-labelledby="journalDoneTitle"><div class="journal-schedule-head"><span class="journal-head-name"><h4 class="journal-heading" id="journalDoneTitle" data-journal-done-title>오늘 한 일</h4></span><button type="button" class="journal-schedule-cal" data-journal-diary-open>오늘 일기 ›</button></div>
 <form class="journal-line" data-journal-line data-enter-save novalidate><label class="a11y-only" for="journalLineInput">오늘 한 줄</label>${inputLineHtml({
   input: '<textarea id="journalLineInput" rows="2" data-journal-input data-autogrow data-keep-breaks data-enter-field="single" placeholder="한 줄로 남겨 보세요" aria-describedby="journalLineCount journalLineStatus"></textarea>',
   tools: cameraButtonHtml({attrs: 'data-journal-add-photo'}) + '<input type="file" accept="image/*" multiple hidden data-journal-add-photo-file>',
@@ -162,7 +162,7 @@ const days = $('[data-journal-days]'), input = $('[data-journal-input]'), lineSt
 // HOME-하루채우기: [하루] 오늘 한 일 아래 세 칸(home-day-fill.js가 유일한 renderer). 사진·일기 쓰기는 그날 일기 화면으로 간다(일기 저장은 일기 화면 몫).
 // HOME-오늘사진은사진으로(S73-07): '오늘 사진' 칸의 썸네일·+n·[사진 보기 ›]는 일기가 아니라 [사진] 화면의 그날로 간다(썸네일은 그 사진 크게 보기).
 const openPhotoDay = (day, key = '') => import('./photo-day-request.mjs').then(req => { req.requestPhotoDay(day, {key, scope:ownerScope(rt)}); goView('photos'); }).catch(() => {});
-// HOMEFOLD2 [오늘 하루 기록 ›]: 그날 하루 기록 화면. 다른 '원문 열기'와 같은 공용 이동(openFrom)이라 하루 기록이 연 그날 상세가 그 기록 칸을 이어받아 뒤로가기 한 번에 홈으로 돌아온다.
+// HOMEFOLD2 [오늘 일기 ›]: 그날 일기 화면. 다른 '원문 열기'와 같은 공용 이동(openFrom)이라 일기가 연 그날 상세가 그 기록 칸을 이어받아 뒤로가기 한 번에 홈으로 돌아온다.
 const openDiaryDay = day => import('./diary-data.js').then(diary => { diary.requestDiaryDay(day); goView('diary'); }).catch(() => {});
 // ③ [일기 쓰기]: 그날 일기 쓰기 창을 제안 한 줄이 채워진 채로 연다. 저장하면 그 제안을 서버 표에서 '썼음'으로(다른 기기에서도 사라짐).
 const writeDiary = (day, text, id) => import('./diary-data.js').then(diary => {
@@ -353,7 +353,7 @@ function renderLine({keepStatus = false} = {}) {
   input.value = typed ?? ai;
   input.classList.toggle('is-ai-draft', !!ai);
   $('[data-journal-ai-note]').hidden = !ai;
-  // HOMEFOLD(명진 "입력칸은 안 잠궈"): 하루 기록 잠금은 '보기'만 막는다. 입력칸·[📷]·[저장]은 잠겨 있어도 켜 둔다(줄 목록만 아래에서 숨김).
+  // HOMEFOLD(사용자 "입력칸은 안 잠궈"): 일기 잠금은 '보기'만 막는다. 입력칸·[📷]·[저장]은 잠겨 있어도 켜 둔다(줄 목록만 아래에서 숨김).
   const shut = saving || linesState === 'loading';
   input.disabled = shut;
   $('[data-journal-save]').disabled = shut; $('[data-journal-add-photo]').disabled = shut;
@@ -362,13 +362,13 @@ function renderLine({keepStatus = false} = {}) {
   renderList();
 }
 // HOMEFOLD2(명진 "홈화면에서 보여주지 말고 그냥 오늘 일기로 가는 링크만"): 홈에는 줄 목록을 그리지 않는다. 입력칸 아래 줄 대신 머리 오른쪽 링크 하나 —
-// 그날 하루 기록 화면(그 날짜)으로 간다. 줄 수는 읽어 온 뒤에만 붙이고, 잠겨 있으면 글자만(누르면 하루 기록 화면의 기존 잠금 풀기).
+// 그날 일기 화면(그 날짜)으로 간다. 줄 수는 읽어 온 뒤에만 붙이고, 잠겨 있으면 글자만(누르면 일기 화면의 기존 잠금 풀기).
 function renderList() {
   const link = $('[data-journal-diary-open]');
   const n = linesState === 'ok' ? workLines(lines.get(selected)).length : 0;
   const today = selected === todayKey();
-  link.textContent = `${today ? '오늘' : '그날'} 하루 기록${n ? ` ${n}줄` : ''} ›`;
-  link.setAttribute('aria-label', `${today ? '오늘' : '그날'} 하루 기록 열기${n ? ` (${n}줄)` : ''}`);
+  link.textContent = `${today ? '오늘' : '그날'} 일기${n ? ` ${n}줄` : ''} ›`;
+  link.setAttribute('aria-label', `${today ? '오늘' : '그날'} 일기 열기${n ? ` (${n}줄)` : ''}`);
 }
 function count() {
   fitHeight(input); // UI-입력칸자동높이: 글만큼 아래로(처음 두 줄, 화면 절반에서 칸 안 스크롤) — 공용 auto-grow.js
@@ -613,8 +613,8 @@ const dayPlan = createDayPlan({rt, today:() => todayKey(), redraw:() => { if ($(
   moveDue:(id, day) => taskLine.moveDue(id, day), taskOf:id => taskById(id), allTasks:() => (shownTasks() || []).filter(t => !isNewId(t.id)), // 저장 중인 새 할 일은 번호가 바뀌므로 고를 거리에 넣지 않는다
  
   dayLines:() => (linesState === 'ok' ? dayLines(lines.get(todayKey())) : []),
-  changeLines:async change => { if (linesState !== 'ok') return {ok:false, message:'하루 기록을 불러오지 못해 한 줄을 저장하지 못했어요.'}; const out = await apply(todayKey(), change); return {ok:out?.ok === true, message:out?.message}; }});
-// 어제 남긴 한 줄을 찾을 하루 기록 줄: 그 주에 읽어 둔 것에서 고르고, 주가 바뀐 날(어제가 지난주)만 그 하루를 한 번 읽는다. undefined = 아직 모름.
+  changeLines:async change => { if (linesState !== 'ok') return {ok:false, message:'일기를 불러오지 못해 한 줄을 저장하지 못했어요.'}; const out = await apply(todayKey(), change); return {ok:out?.ok === true, message:out?.message}; }});
+// 어제 남긴 한 줄을 찾을 일기 줄: 그 주에 읽어 둔 것에서 고르고, 주가 바뀐 날(어제가 지난주)만 그 하루를 한 번 읽는다. undefined = 아직 모름.
 let dayPlanLast = {key:'', lines:undefined};
 function dayPlanLastLines() {
   const day = dayPlan.lastDay();
@@ -1248,7 +1248,7 @@ function writePlace() {
 function render() { writePlace(); renderMode(); renderWeek(); renderLine({keepStatus:true}); renderDay(); renderWeekly_(); }
 
 // JOURNAL-오늘한줄초안: the AI draft of a day (only when the day has no line; '' otherwise or before the table exists).
-// DAY-합치기: '줄 있음' = 그날 하루 기록 글에 줄이 있음(사진만 있는 하루 기록은 줄 없음 — 초안을 보인다).
+// DAY-합치기: '줄 있음' = 그날 일기 글에 줄이 있음(사진만 있는 일기는 줄 없음 — 초안을 보인다).
 const hasDayLine = day => workLines(lines.get(day)).length > 0;
 const aiDraft = day => draftFor(materials.journalDrafts?.status === 'ok' ? materials.journalDrafts.items : null, day, hasDayLine(day));
 // After 18:00 KST, on today with no line and no draft, ask the server once with the day's materials (일정·한 일·회의·소식·업무 통화).
@@ -1365,7 +1365,7 @@ async function maybePhotoBriefs() {
   if (done && current(run, scope)) loadGroup('documents', run, scope, true);
 }
 function loadLines(run, scope, quiet = false) { return trackRead(loadLinesNow(run, scope, quiet)); }
-// DAY-합치기(요청 4273): '오늘 한 일' 줄은 하루 기록 글이라 하루 기록 잠금(SEC-기능PIN잠금)을 따른다. 잠금 설정을 받기 전에는 읽지 않고,
+// DAY-합치기(요청 4273): '오늘 한 일' 줄은 일기 글이라 일기 잠금(SEC-기능PIN잠금)을 따른다. 잠금 설정을 받기 전에는 읽지 않고,
 // 잠겨 있으면 읽지도 쓰지도 않고 '잠김 [풀기]' 한 줄(풀리면 kptu:feature-lock-changed로 다시 읽음). 잠금 기능이 없는 화면(시험 등)은 그대로 읽는다.
 async function diaryLockGate() {
   const fl = window.KPTUFeatureLock;
@@ -1512,12 +1512,12 @@ async function save() {
   if (result.ok) {
     drafts.delete(day);
     if (selected === day) { input.value = ''; count(); }
-    lineStatus.textContent = linesState === 'locked' ? '하루 기록에 더했어요.' : '한 줄을 저장했어요.';
+    lineStatus.textContent = linesState === 'locked' ? '일기에 더했어요.' : '한 줄을 저장했어요.';
     if (selected === day) input.focus();
   } else lineStatus.textContent = result.message;
 }
-// DAY-합치기 ④(요청 4273 "홈화면에서도 사진도 넣을 수 있어 하루기록에"): 홈 '오늘 한 일' [사진] = 그날 하루 기록에 사진 넣기.
-// 하루 기록 화면과 같은 길(diary-data.js createDiary·uploadDiaryPhotos — basket-files 한 장씩, 주인만)을 그대로 쓴다. 하루 기록이 없는 날은
+// DAY-합치기 ④(요청 4273 "홈화면에서도 사진도 넣을 수 있어 일기에"): 홈 '오늘 한 일' [사진] = 그날 일기에 사진 넣기.
+// 일기 화면과 같은 길(diary-data.js createDiary·uploadDiaryPhotos — basket-files 한 장씩, 주인만)을 그대로 쓴다. 일기가 없는 날은
 // 사진 자리 글(' ')로 만들고, 사진이 하나도 못 올라가면 그 빈 행을 다시 지운다. 올린 뒤 '오늘 사진' 칸을 다시 읽는다.
 let photoBusy = false;
 async function addPhotos(files) {
@@ -1540,7 +1540,7 @@ async function addPhotos(files) {
     if (linesState !== 'locked' && (run === epoch || weekDays(start).includes(day))) { if (fresh) lines.set(day, fresh); else lines.delete(day); }
     dayFill.refreshPhotos?.(day);
     renderLine({keepStatus:true});
-    lineStatus.textContent = result.failed ? `${result.done ? `사진 ${result.done}장 넣었어요 · ` : ''}${result.message}` : `하루 기록에 사진 ${result.done}장 넣었어요.`;
+    lineStatus.textContent = result.failed ? `${result.done ? `사진 ${result.done}장 넣었어요 · ` : ''}${result.message}` : `일기에 사진 ${result.done}장 넣었어요.`;
   } catch (error) {
     if (scope === ownerScope(rt)) lineStatus.textContent = error?.message && !error.status ? error.message : '사진을 넣지 못했어요. 다시 시도해 주세요.';
   } finally { photoBusy = false; }
@@ -2079,14 +2079,14 @@ $('[data-journal-line]').addEventListener('submit', event => { event.preventDefa
 { const pick = $('[data-journal-add-photo-file]');
   $('[data-journal-add-photo]').addEventListener('click', () => { if (!photoBusy) pick.click(); });
   pick.addEventListener('change', () => { const files = [...(pick.files || [])]; pick.value = ''; void addPhotos(files); }); }
-// DAYFIX3: 홈 밖 길(말로 남기기 등)이 같은 저장 길(journal-data.js changeWorkDay)로 하루 기록 줄을 바꾸면 그 행을 받아 '오늘 한 일'을 맞춘다(다시 읽지 않음).
+// DAYFIX3: 홈 밖 길(말로 남기기 등)이 같은 저장 길(journal-data.js changeWorkDay)로 일기 줄을 바꾸면 그 행을 받아 '오늘 한 일'을 맞춘다(다시 읽지 않음).
 window.addEventListener('kptu:day-lines-changed', event => {
   const {day, row} = event.detail || {};
   if (typeof day !== 'string' || linesState !== 'ok' || !weekDays(start).includes(day)) return;
   if (row) lines.set(day, row); else lines.delete(day);
   renderWeekly_(); renderWeek(); renderLine({keepStatus:true});
 });
-// DAY-합치기: 하루 기록 잠금이 풀리거나 걸리면 '오늘 한 일' 줄을 다시 정한다(풀리면 읽고, 걸리면 지우고 '잠김').
+// DAY-합치기: 일기 잠금이 풀리거나 걸리면 '오늘 한 일' 줄을 다시 정한다(풀리면 읽고, 걸리면 지우고 '잠김').
 window.addEventListener('kptu:feature-lock-changed', () => {
   const hide = !!window.KPTUFeatureLock?.hides?.('diary');
   dayKept = null;

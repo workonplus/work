@@ -9,7 +9,7 @@ const id = (kind, n) => `c000000${kind}-0000-4000-8000-${String(n).padStart(12, 
 const respond = (body, status = 200) => new Response(typeof body === 'string' ? body : JSON.stringify(body), {status, headers:{'Content-Type':'application/json'}});
 const reply = obj => respond({status:'completed', output:[{type:'message', content:[{type:'output_text', text:JSON.stringify(obj)}]}], usage:{input_tokens:8000, output_tokens:1500}});
 
-// ai: 'ok' | 'limit'(한도) | 'down'(기록을 못 읽음) | 'bad'(쓸 수 없는 답). rich:false = 하루 기록 하루뿐인 달. soon = 세 곳이 다음 주 투표를 앞둔 주(F.SOON).
+// ai: 'ok' | 'limit'(한도) | 'down'(기록을 못 읽음) | 'bad'(쓸 수 없는 답). rich:false = 일기 하루뿐인 달. soon = 세 곳이 다음 주 투표를 앞둔 주(F.SOON).
 export async function reviewMonthAnswer({body, rich = true, ai = 'ok', soon = false}) {
   const {ORGS, STAGES, NOW} = soon ? F.SOON : F, orgOf = lane => ORGS.findIndex(o => o.aliases[0] === lane);
   const records = soon ? [...F.RECORDS.filter(r => r.kind === 'diary'), ...F.SOON.RECORDS] : rich ? F.RECORDS : F.RECORDS.filter(r => r.kind === 'diary' && r.day === '2026-12-03'), sent = [];

@@ -59,10 +59,10 @@ export async function oldReportNote(page, {id = N_PLAIN} = {}) {
 // opts: ai 'ok'|'limit'|'down'|'bad', soon = 다음 주 투표를 앞둔 주, photos·records false면 그 재료 없음, hold(서버 답을 붙드는 약속)
 export async function openReviewHome(page, {now = F.NOW, query = '', ai = 'ok', photos = true, rich = true, hold = null, features = OPERATOR_MENU_FEATURES, notes = [], soon = false, beforeLoad = null, calendar = false, od = {}, origins = {}, formatted = [], repeatLine = false} = {}) {
   const pics = calendar ? {...PHOTOS, ...CALENDAR} : PHOTOS;
-  // od = {days:{'2026-12-13':[{id, name, taken_at}]}, connected, fail, hold} — 원드라이브 그날 사진. origins = {하루 기록 파일 id: 'onedrive:<id>'}.
+  // od = {days:{'2026-12-13':[{id, name, taken_at}]}, connected, fail, hold} — 원드라이브 그날 사진. origins = {일기 파일 id: 'onedrive:<id>'}.
   const seen = {diary:[], ai:[], posts:[], patches:[], photos:[], errors:[], od:[]}, state = {notes:[...notes], ai, hold, od:{days:{}, connected:true, fail:false, hold:null, ...od}};
   page.on('pageerror', e => seen.errors.push(e.message));
-  // 하루 기록 행(글은 시험 중에 고쳐질 수 있다)
+  // 일기 행(글은 시험 중에 고쳐질 수 있다)
   const texts = {...(rich ? F.DIARY : {'2026-12-03':F.DIARY['2026-12-03']})};
   const docOf = (d, text) => {
     const body = photos ? (pics[d] || []).filter(f => f.body !== undefined) : [];
@@ -116,7 +116,7 @@ export async function openReviewHome(page, {now = F.NOW, query = '', ai = 'ok', 
         return r.fulfill({json:list});
       }
       const body = req.postDataJSON();
-      if (req.method() === 'POST' && body.kind === 'diary') return r.fulfill({status:409, json:{code:'23505', message:'app_notes_journal_day_unique'}}); // 그날 하루 기록이 이미 있다(하루에 하나)
+      if (req.method() === 'POST' && body.kind === 'diary') return r.fulfill({status:409, json:{code:'23505', message:'app_notes_journal_day_unique'}}); // 그날 일기가 이미 있다(하루에 하나)
       if (req.method() === 'POST') { seen.posts.push(body); const row = {id:N_NEW.slice(0, -1) + (4 + seen.posts.length), created_at:F.NOW, updated_at:'2026-12-19T03:00:00.000Z', ai_export_allowed:true, attachments:[], ...body}; state.notes.push(row); return r.fulfill({json:[row]}); }
       const diary = rows().find(x => `eq.${x.id}` === q.get('id'));
       if (diary) { seen.diary.push({day:diary.journal_day, text:body.raw_text, doc:body.doc}); texts[diary.journal_day] = body.raw_text; return r.fulfill({json:rows().filter(x => x.id === diary.id)}); }

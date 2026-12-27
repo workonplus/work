@@ -27,7 +27,7 @@ export function foldStrip(box, all) {
 export function dayBoneHtml(size) {
   if (!size) return waitHtml({rows:2});
   const pics = size.photos ? `<h3>사진 ${size.photos}장</h3><div class="rr-strip" aria-hidden="true">${'<figure><span class="rr-ph"></span></figure>'.repeat(Math.min(60, size.photos))}</div><div class="rr-add">${moreBtn}<span class="row-act rr-ghost">대표 사진 바꾸기</span></div>` : '';
-  const diary = size.diaryLines ? `<h3>하루 기록</h3><div>${Array.from({length:Math.min(30, size.diaryLines)}, () => `<p>${bone(80)}</p>`).join('')}</div>` : '';
+  const diary = size.diaryLines ? `<h3>일기</h3><div>${Array.from({length:Math.min(30, size.diaryLines)}, () => `<p>${bone(80)}</p>`).join('')}</div>` : '';
   const rows = (name, n) => (n ? `<h3>${name} ${n}</h3><ul class="rr-work drl-list">${Array.from({length:Math.min(60, n)}, () => `<li>${bone(70)}</li>`).join('')}</ul>` : '');
   return `<div aria-busy="true">${pics}${diary}${SECTIONS.map(([key, name]) => rows(name, key === 'work' ? size.records : size[key])).join('')}</div>`;
 }
@@ -53,7 +53,7 @@ function lineHtml(r) {
 }
 // 받은 내용. rep = 달력 대표 사진 ref, photo(ref, label) = 사진 칸 글자.
 export function dayFullHtml(full, rep, photo, read = false) {
-  const diary = full.diary ? `<h3>하루 기록</h3><div>${full.diary.lines.map(l => `<p>${esc(l)}</p>`).join('')}</div>` : '';
+  const diary = full.diary ? `<h3>일기</h3><div>${full.diary.lines.map(l => `<p>${esc(l)}</p>`).join('')}</div>` : '';
   const rows = (name, list) => (list.length ? `<h3>${name} ${list.length}</h3><ul class="rr-work drl-list">${list.map(lineHtml).join('')}</ul>` : '');
   const work = SECTIONS.map(([key, name]) => rows(name, full.records.filter(r => sectionOf(r) === key))).join('');
   return `<div data-rr-day-photos>${dayPhotosHtml(full, rep, photo, read)}</div>` + diary + work + (full.failed.length ? failHtml({retry:'data-rr-day-retry', text:'일부를 불러오지 못했어요'}) : '');

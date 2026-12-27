@@ -1,4 +1,4 @@
-// REC-말로남기기(요청 #4213): '말로 남기기' 창 규칙(넣을 곳·첫머리 낱말·하루 기록 줄·폰 앱 다리 글·받아쓰기 길).
+// REC-말로남기기(요청 #4213): '말로 남기기' 창 규칙(넣을 곳·첫머리 낱말·일기 줄·폰 앱 다리 글·받아쓰기 길).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -6,9 +6,9 @@ import {DESTS, DEST_LABEL, destOf, savedDest, cleanVoice, joinVoice, pickDest, d
   from '../app/voice-model.mjs';
 import {isVoiceMessage} from '../app/phone-widget-write.js';
 
-test('넣을 곳 셋, 처음은 하루 기록, 서버에는 하루 기록을 두지 않는다', () => {
+test('넣을 곳 셋, 처음은 일기, 서버에는 일기를 두지 않는다', () => {
   assert.deepEqual(DESTS, ['diary', 'note', 'work']);
-  assert.deepEqual(Object.values(DEST_LABEL), ['하루 기록', '노트', '업무 · 기억할 것']);
+  assert.deepEqual(Object.values(DEST_LABEL), ['일기', '노트', '업무 · 기억할 것']);
   assert.equal(destOf(undefined), 'diary');
   assert.equal(destOf('x'), 'diary');
   assert.equal(destOf('work'), 'work');
@@ -30,7 +30,7 @@ test('첫머리 낱말: 기억 → 업무 · 기억할 것(낱말 뺌), 잊지 �
   assert.deepEqual(pickDest('  오늘 산책 30분 ', 'note'), {dest: 'note', text: '오늘 산책 30분'});
 });
 
-test('하루 기록 줄: · 시각 글, 여러 줄은 한 줄', () => {
+test('일기 줄: · 시각 글, 여러 줄은 한 줄', () => {
   assert.equal(diaryLine('저녁 운동 걷기 함', '19:05'), '· 19:05 저녁 운동 걷기 함');
   assert.equal(diaryLine('첫 줄\n둘째 줄', '08:00'), '· 08:00 첫 줄 둘째 줄');
   assert.equal(diaryLine('  ', '08:00'), '');

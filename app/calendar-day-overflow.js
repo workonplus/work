@@ -80,13 +80,13 @@ import {planMarkOf,planMarkEl,planMarkSuffix} from './report-plan-mark.js';
     // 대답을 받은 뒤 연 창은 지금처럼 그대로 둔다(창 안 할 일 완료·되돌리기·고치기는 calendar-tasks.js가 줄을 직접 고친다).
     waiting=known?null:{seq,date,owner};current={seq,date,owner};
     // JOURNAL-일기: that day's diary first photo, small, on top of the list (opens [일기] on that day).
-    // SEC-기능PIN잠금 ②: 하루 기록을 잠갔고 아직 안 풀었으면(잠금 설정을 모르면 그것도) 그날 사진을 읽지도 그리지도 않는다.
+    // SEC-기능PIN잠금 ②: 일기를 잠갔고 아직 안 풀었으면(잠금 설정을 모르면 그것도) 그날 사진을 읽지도 그리지도 않는다.
     const diaryLock=window.KPTUFeatureLock;
     if(!diaryLock||diaryLock.settings()&&!diaryLock.hides('diary'))Promise.all([import('./diary-day-preview.js'),window.KPTUViewLoader?.prepare?.('diary')]).then(([diary])=>diary.diaryDayPreview(seoulDateKey(date))).then(preview=>{
       if(!preview||seq!==openSeq||owner!==window.KPTURuntime?.session?.read?.()?.user?.id)return;
       const section=document.createElement('section');section.id='calendarDayDiary';section.append(preview);list.prepend(section);
     }).catch(()=>{});
-    // DAY-합치기(요청 4273): 그날 '오늘 한 일'은 위 하루 기록 미리보기 글 그대로다(따로 읽어 붙이던 칸은 없앴다).
+    // DAY-합치기(요청 4273): 그날 '오늘 한 일'은 위 일기 미리보기 글 그대로다(따로 읽어 붙이던 칸은 없앴다).
     reveal();
   }
   function apply(){return true}

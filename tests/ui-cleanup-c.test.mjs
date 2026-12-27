@@ -71,7 +71,7 @@ test('⑥ 폰 추가 버튼은 위쪽 줄 안 네모 작은 + 한 규칙에 들�
   for (const [, f, mark] of SQUARE) assert.match(read(f), mark, f);
   // 아이콘·누르는 범위·초점 줄도 같은 목록이다.
   const inner = SQUARE.map(a => a[0]).join(',');
-  // LEDGER-화면에서빼기: 목록이 달력·하루 기록 둘만 남아 다른 규칙과 겹치므로, 아이콘(::before·::after)·초점 줄을 하나씩 센다.
+  // LEDGER-화면에서빼기: 목록이 달력·일기 둘만 남아 다른 규칙과 겹치므로, 아이콘(::before·::after)·초점 줄을 하나씩 센다.
   for (const tail of ['::before{', '::after{', ':focus-visible{']) assert.equal(css.split(`:is(${inner})${tail}`).length - 1, 1, tail);
   // 떠 있는 동그란 [+](position:fixed + 원): 어느 화면에도 없다.
   const round = [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*border-radius:50%[^{}]*)\}/g)].filter(m => /position:\s*fixed/.test(m[2])).map(m => m[1].trim().replace(/\s+/g, ' '));

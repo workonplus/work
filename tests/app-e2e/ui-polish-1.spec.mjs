@@ -222,7 +222,7 @@ for(const [width,dark] of [[390,false],[390,true],[1280,false]])test(`메모 읽
  // [⋯] = 수정·보관·삭제([삭제]만 경고색, RC1-06), keyboard and Esc. 원문 보기 is the small toggle icon near the text.
  const more=detail.locator('[data-basket-note-more]'),menu=detail.locator('#basketNoteMenu');
  await expect(menu).toBeHidden();await more.click();await expect(menu).toBeVisible();await expect(more).toHaveAttribute('aria-expanded','true');
- await expect(menu.locator('button')).toHaveText(['수정','보류로','하루 기록으로','삭제']);
+ await expect(menu.locator('button')).toHaveText(['수정','보류로','일기로','삭제']);
  await expect(menu.locator('[data-basket-edit]')).toBeFocused();
  const menuColor=sel=>menu.locator(sel).evaluate(el=>getComputedStyle(el).color);
  // RC1-06(요청 #4207, docs/design/regression-checklist.md): [삭제]는 모든 메뉴에서 경고색, [수정]은 일반 글자.

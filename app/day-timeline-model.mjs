@@ -1,8 +1,8 @@
-// DAY-타임라인(요청 #4520, 고른 안 docs/design/approved/day-timeline.md A①·B①·C①·D③·E①): 하루 기록 '그날 줄' 탭이 그리는 줄 목록을 만드는 한 곳.
+// DAY-타임라인(요청 #4520, 고른 안 docs/design/approved/day-timeline.md A①·B①·C①·D③·E①): 일기 '그날 줄' 탭이 그리는 줄 목록을 만드는 한 곳.
 // DOM 없음(Node 시험이 돌림). 저장하지 않는다.
 //   서버 줄 = public.app_day_lines(날짜, 종류) 응답의 lines(내 작업공간 것만, 잠금·허용·S2는 서버가 이미 거름 — 여기서 다시 판단하지 않는다).
 //   Google 줄 = 원본이 Google이라 화면이 지금 길(그날 맥락과 같은 주 단위 읽기)로 받은 그날 일정·끝낸 할 일.
-//   마음 줄 = 마음챙김 원본에서 그날 것만 읽은 줄(mind-model.mjs dayMindLines — 받은 말·답 글 없음). 부르는 쪽이 주지 않으면 없다(돌아보기 등).
+//   마음 줄 = 휴식 원본에서 그날 것만 읽은 줄(mind-model.mjs dayMindLines — 받은 말·답 글 없음). 부르는 쪽이 주지 않으면 없다(돌아보기 등).
 //   생활 줄 = 옷장·식물·습관(day-life-lines.js). 같은 노트가 서버 줄에도 있으면 생활 줄 하나만 남긴다.
 //   timelineLines({server, events, tasks, mind, life}) — 모두 합친 줄 [{key, at, time, group, label, title, more, s2, open}] : 시각 없는 줄 먼저(묶음 순서), 그다음 시각순.
 //   GROUPS                                 — 칩 줄의 묶음(차례 고정). 서버가 off로 준 묶음과 줄이 없는 묶음은 칩도 없다.

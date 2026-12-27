@@ -9,8 +9,8 @@
 
 // feature: 운영자 기능 키(서버 허용 표 app_operator_features, app_my_features 답). 이 키가 없는 계정은 메뉴 목록에서 뺀다(withFeatures, 숨김이 아니라 빼기 —
 //   데이터는 서버가 같은 표로 거절한다). MULTI-처음쓰는사람 ④, 설계 docs/design/new-user-start.md 2-1.
-// view: 라우터 화면 이름(없으면 note처럼 정리함 노트 쪽). group: 이 메뉴가 대표하는 화면들(일정 = 달력·할 일). 하루 기록은 [생활]과 [일정] 두 칸의 sub에 있고 어느 한 칸에만 선다(DAY_VIEWS·dayHome).
-// LIFE-하루기록(요청 5219번, 2026-12-25 사용자 결정): [생활] 칸이 보이는 작업공간은 [하루 기록]이 [생활] 안 [마음챙김] 바로 앞, [생활]이 없거나 숨긴 사람은 전처럼 [일정] 안.
+// view: 라우터 화면 이름(없으면 note처럼 정리함 노트 쪽). group: 이 메뉴가 대표하는 화면들(일정 = 달력·할 일). 일기는 [생활]과 [일정] 두 칸의 sub에 있고 어느 한 칸에만 선다(DAY_VIEWS·dayHome).
+// LIFE-일기(요청 5219번, 2026-12-25 사용자 결정): [생활] 칸이 보이는 작업공간은 [일기]가 [생활] 안 [휴식] 바로 앞, [생활]이 없거나 숨긴 사람은 전처럼 [일정] 안.
 // HOME-업무일지홈: [홈]은 업무일지 화면이다(라우터 이름 home, 옛 이름 journal은 라우터 별칭). 그래서 [일정] 묶음에 업무일지가 없다.
 // icon: 24칸 선 그림 한 줄(폰 하단바·[메뉴] 창이 같이 쓴다).
 // APP-올인원다이어리 단계 2: 노조 색 메뉴 이름은 얼굴 단어표(app/brand/brand.mjs)를 거쳤다. NAV-조직사업합침(2026-11-28)으로 그런 메뉴가 없어져
@@ -34,7 +34,7 @@
 // OPS-생활주간운영자만(요청 4882번): 생활·주간 보고의 운영자 기능 키(서버 허용 표 app_operator_features 검사 제약과 같은 글자). 화면·서버가 이 이름 하나로 본다.
 import {FULL_APP, hasKey} from './full-app.mjs'; // 이용자 기능 줄이기(이슈 5071): 드라이브·사진·돌아보기 줄은 전체 기능(full_app)만
 export const LIFE_FEATURE = 'life';
-// 이슈 5071번: 새 기능은 전체 기능 작업공간 전용 — [생활] 아래 [마음챙김]·[경조사]·[준비] 줄의 기능 키(서버 정책·view-loader.js VIEW_FEATURES·각 화면 model과 같은 글자).
+// 이슈 5071번: 새 기능은 전체 기능 작업공간 전용 — [생활] 아래 [휴식]·[경조사]·[준비] 줄의 기능 키(서버 정책·view-loader.js VIEW_FEATURES·각 화면 model과 같은 글자).
 export const MIND_FEATURE = 'full_app';
 export const OCCASION_FEATURE = 'full_app';
 export const WEEKLY_FEATURE = 'weekly_report';
@@ -49,7 +49,7 @@ const ICON = Object.freeze({
   habits: 'M5 12l4 4 10-10M5 20h14',
   wardrobe: 'M12 4a2 2 0 0 1 2 2c0 1-1 1.5-2 2v1.5L21 15v3H3v-3l9-5.5M12 8',
   plants: 'M12 21v-9M12 12c0-4-3-6-7-6 0 4 3 6 7 6zM12 14c0-3 2-5 6-5 0 3-2 5-6 5z',
-  // MIND-TAB: [마음챙김] 하위 줄(뜻이 드러나지 않는 중립 그림 — 동그라미와 짧은 곡선)
+  // MIND-TAB: [휴식] 하위 줄(뜻이 드러나지 않는 중립 그림 — 동그라미와 짧은 곡선)
   mind: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM8.5 13.5c1.2 1.8 5.8 1.8 7 0',
   // OCCASIONS: [경조사] 하위 줄(봉투 그림)
   occasions: 'M4 7h16v11H4zM4 7l8 6 8-6',
@@ -76,10 +76,10 @@ const ICON = Object.freeze({
 // wordSlot: 이름을 word(이름, 자리)로 그리는 줄(사람이 고친 이름 칸이 있는 줄 — [조직·사업]의 '조직 관리#tab'·'사업 관리#tab', custom-words-model.mjs).
 const sub = (view, label, feature, short, wordSlot) => Object.freeze({view, label, icon: ICON[view], ...(feature ? {feature} : {}), ...(short ? {short} : {}), ...(wordSlot ? {wordSlot} : {})});
 // READ-돌아보기자리(2026-12-26 사용자 결정): 돌아보기는 여기 없고 [노트] 칸 '읽을 거리' 고르기의 넷째 칸이다.
-// LIFE-하루기록(요청 5219번): 두 칸의 sub에 같이 드는 줄. 이 줄이 서는 칸은 dayHome 한 곳이 정하고 다른 칸의 목록에서는 빠진다(두 번 나오지 않는다).
-const DAY_SUBS = Object.freeze([sub('diary', '하루 기록')]);
+// LIFE-일기(요청 5219번): 두 칸의 sub에 같이 드는 줄. 이 줄이 서는 칸은 dayHome 한 곳이 정하고 다른 칸의 목록에서는 빠진다(두 번 나오지 않는다).
+const DAY_SUBS = Object.freeze([sub('diary', '일기')]);
 export const DAY_VIEWS = Object.freeze(DAY_SUBS.map(s => s.view));
-/** 하루 기록이 서는 칸: [생활]이 있고 숨기지 않았으면 'life', 아니면 'calendar'(숨긴 [생활]을 따라 이 화면까지 사라지지 않게). features null = 모름(있는 것으로 본다). */
+/** 일기가 서는 칸: [생활]이 있고 숨기지 않았으면 'life', 아니면 'calendar'(숨긴 [생활]을 따라 이 화면까지 사라지지 않게). features null = 모름(있는 것으로 본다). */
 export const dayHome = (features = null, hidden = []) => hasKey(features, LIFE_FEATURE) && !hidden?.includes('life') ? 'life' : 'calendar';
 const standsIn = (id, view, home) => !DAY_VIEWS.includes(view) || id === home;
 // 보이는 줄(rows): id, 이름, 맡는 하위 화면들(views — 기능 키는 그 화면의 sub에서), 한 화면 안 보기(tab, 없으면 ''), 누르면 먼저 여는 화면(first — 이 사람에게 없거나 안 적으면 views의 첫 화면).
@@ -133,9 +133,9 @@ export const ITEMS = Object.freeze([
   // OPS-생활주간운영자만(요청 4882번, 2026-12-21 사용자 결정 "생활 메뉴는 운영자 전용"): [생활] 칸과 하위 줄은 운영자 기능 키 life가 있는 작업공간에만 있다
   // (withFeatures가 목록에서 뺀다 — 숨김이 아니라 빼기). 주소 ?view=habits·wardrobe·plants는 view-loader.js VIEW_FEATURES가 홈으로, 옷장 표 서버(wardrobe-sheet)는 403으로 막는다.
   {id: 'life', label: '생활', view: 'habits', firstSub: true, feature: LIFE_FEATURE, group: ['habits', 'wardrobe', 'plants', 'diary', 'mind', 'occasions', 'goals'], subDock: 'bottom', icon: ICON.life,
-    // [마음챙김]·[경조사]·[준비](사용자 결정, docs/design/approved/mind-tab.md·occasions.md·goals-tab.md): [생활] 안 칸이고 전체 기능 키(full_app)가 있는 작업공간에만 있다 —
+    // [휴식]·[경조사]·[준비](사용자 결정, docs/design/approved/mind-tab.md·occasions.md·goals-tab.md): [생활] 안 칸이고 전체 기능 키(full_app)가 있는 작업공간에만 있다 —
     // 없으면 withFeatures가 목록에서 빼고, 주소는 view-loader.js VIEW_FEATURES가 홈으로, 표 읽기·쓰기는 서버 정책이 거절한다.
-    sub: Object.freeze([sub('habits', '습관', LIFE_FEATURE), sub('wardrobe', '옷장', LIFE_FEATURE), sub('plants', '식물', LIFE_FEATURE), ...DAY_SUBS, sub('mind', '마음챙김', MIND_FEATURE), sub('occasions', '경조사', OCCASION_FEATURE), sub('goals', '준비', FULL_FEATURE)])}
+    sub: Object.freeze([sub('habits', '습관', LIFE_FEATURE), sub('wardrobe', '옷장', LIFE_FEATURE), sub('plants', '식물', LIFE_FEATURE), ...DAY_SUBS, sub('mind', '휴식', MIND_FEATURE), sub('occasions', '경조사', OCCASION_FEATURE), sub('goals', '준비', FULL_FEATURE)])}
 ].map(item => Object.freeze(item)));
 // 내 프로필 화면 안 묶음 '소식'의 줄로 옮긴 화면(NAV-파일·읽기합침 D → NAV-프로필안수집). 서버 허용 표의 키가 있는 사람에게만 줄이 있다(데이터는 서버가 같은 표로 거절).
 export const PROFILE_VIEWS = Object.freeze([
@@ -188,9 +188,9 @@ export const iconOfView = view => SUB_VIEWS.get(view)?.icon || ITEMS.find(item =
 /** 화면 이름 → 그 화면을 맡는 기능 키(서버 허용 표, 없으면 null). */
 export const featureOfView = view => SUB_VIEWS.get(view)?.feature || null;
 const allowed = (entry, features) => !entry.feature || hasKey(features, entry.feature);
-/** 메뉴 칸의 하위 줄 목록. hidden = 숨긴 메뉴(하루 기록의 자리, dayHome). features가 목록이 아니면(서버 답 전) 빼지 않는다 — 운영자 화면이 답을 기다리는 동안 줄이 빠졌다 생기지 않게. */
+/** 메뉴 칸의 하위 줄 목록. hidden = 숨긴 메뉴(일기의 자리, dayHome). features가 목록이 아니면(서버 답 전) 빼지 않는다 — 운영자 화면이 답을 기다리는 동안 줄이 빠졌다 생기지 않게. */
 export const subsOf = (id, features = null, hidden = []) => (KNOWN.get(id)?.sub || []).filter(s => allowed(s, features) && standsIn(id, s.view, dayHome(features, hidden)));
-/** 메뉴 칸이 대표하는 화면들(메뉴 켜짐 표시). home = 하루 기록이 서는 칸. */
+/** 메뉴 칸이 대표하는 화면들(메뉴 켜짐 표시). home = 일기가 서는 칸. */
 export const groupViews = (id, home = dayHome()) => { const item = KNOWN.get(id); return (item?.group || [item?.view]).filter(v => v && standsIn(id, v, home)); };
 /** 화면 이름 → 그 화면이 하위 줄로 서 있는 메뉴 칸 id(없으면 null). layout = withFeatures의 답(없으면 기능을 모르는 처음 모양). */
 export const menuOfView = (view, layout = null) => ITEMS.find(item => (layout?.subs?.[item.id] || subsOf(item.id).map(s => s.view)).includes(view))?.id || null;

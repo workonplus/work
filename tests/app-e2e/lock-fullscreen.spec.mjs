@@ -42,7 +42,7 @@ for (const width of [390, 412]) {
     await page.setViewportSize({ width, height: 860 });
     await openHome(page, { beforeLoad: () => lockServer(page) });
     await go(page, 'diary');
-    await expect(page.locator('#lockView .lk-pad .lk-title')).toHaveText('하루 기록 잠김');
+    await expect(page.locator('#lockView .lk-pad .lk-title')).toHaveText('일기 잠김');
     await expect(lockView(page)).toHaveAttribute('data-lk-full', '');
     const box = await cover(page).boundingBox();
     expect([box.x, box.y, box.width, box.height]).toEqual([0, 0, width, 860]);
@@ -76,7 +76,7 @@ for (const width of [390, 412]) {
 test('폰 390: 처음부터 잠긴 화면으로 열어도 [✕]는 홈으로 · 맞는 PIN이면 그 기능이 열리고 하단바가 돌아옴', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openHome(page, { beforeLoad: () => lockServer(page), query: '?view=diary' });
-  await expect(page.locator('#lockView .lk-pad .lk-title')).toHaveText('하루 기록 잠김', { timeout: 20000 });
+  await expect(page.locator('#lockView .lk-pad .lk-title')).toHaveText('일기 잠김', { timeout: 20000 });
   await expect(lockView(page)).toHaveAttribute('data-lk-full', '');
   await page.locator('#lockView [data-lk-close]').click();
   await expect.poll(() => current(page)).toBe('home');

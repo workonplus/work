@@ -41,7 +41,7 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
       expect(seen.ai[0]).toMatchObject({unit:'month', from:'2026-12-01', diary:true});
       expect(seen.ai[0].events.map(e => e.title)).not.toContain('매주 도는 회의'); // 반복·남의 구독 일정은 보내지 않는다
       expect(seen.ai[0].events.map(e => e.title)).not.toContain('남의 구독 일정');
-      expect(JSON.stringify(seen.ai[0])).not.toContain('겨우 일어났다'); // 하루 기록 글은 서버가 읽는다
+      expect(JSON.stringify(seen.ai[0])).not.toContain('겨우 일어났다'); // 일기 글은 서버가 읽는다
       release(); state.hold = null;
       await ready(page);
       const hero = await view(page).locator('.rr-hero').boundingBox();
@@ -1162,7 +1162,7 @@ test.describe('그날을 펼쳐도 다른 칸의 사진은 그대로', () => {
   });
 });
 
-// 요청 4878 사용자 결정(2026-12-22 "그날 찍은 사진이 모두 나오게"): 펼침 칸 = 하루 기록 사진 + 원드라이브 그날 사진 전부 + 폰 앱은 폰 사진첩.
+// 요청 4878 사용자 결정(2026-12-22 "그날 찍은 사진이 모두 나오게"): 펼침 칸 = 일기 사진 + 원드라이브 그날 사진 전부 + 폰 앱은 폰 사진첩.
 test.describe('그날 찍은 사진 모두', () => {
   test.use({viewport:{width:412, height:900}, hasTouch:true});
   const shot = (id, day, clock, name = `${id}.jpg`) => ({id, name, taken_at:`${day}T${clock}:00+09:00`, approx:false});
@@ -1193,7 +1193,7 @@ test.describe('그날 찍은 사진 모두', () => {
     expect(seen.errors).toEqual([]);
   });
 
-  test('늦게 오는 원드라이브: 하루 기록 사진이 먼저, 붙을 때 누른 날짜는 제자리(2px)', async ({page}) => {
+  test('늦게 오는 원드라이브: 일기 사진이 먼저, 붙을 때 누른 날짜는 제자리(2px)', async ({page}) => {
     let open_; const hold = new Promise(r => { open_ = r; });
     const {seen} = await open(page, {od:{days:DAYS, hold}});
     await cell(page, D13).evaluate(e => e.scrollIntoView({block:'center'}));

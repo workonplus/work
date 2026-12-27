@@ -68,7 +68,7 @@ export function lineFacts(c: CheckContext): Fact[] {
         const t = [...oneLine(part)].slice(0, THEME_LIMITS.rewriteLine).join("");
         if (!t || chars(t) > left) continue;
         left -= chars(t);
-        out.push({ day, text: t, who: m[1] === "하루 기록" ? "me" : "other", kind: "work", big: 1 });
+        out.push({ day, text: t, who: m[1] === "일기" ? "me" : "other", kind: "work", big: 1 });
       }
     }
   }

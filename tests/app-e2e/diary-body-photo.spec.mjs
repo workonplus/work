@@ -2,10 +2,10 @@ import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import { answerAsk } from './helpers/small-notice.mjs';
 import { edCmd } from './helpers/ed-tools.mjs';
-// S67-20 하루 기록 본문 사진(요청함 11/20 07:58): 하루 기록 글 칸에도 노트와 같은 [넣기 ▾] › [사진]. 사진은 그 일기에 올린 사본
+// S67-20 일기 본문 사진(요청함 11/20 07:58): 일기 글 칸에도 노트와 같은 [넣기 ▾] › [사진]. 사진은 그 일기에 올린 사본
 // (basket-files 올리기, note_id = 그 일기, Drive "노트 첨부")이고 글에는 drive:<id>만 남는다. 보기는 본인 전용 사진 보기(?action=photo)뿐.
 // 글 안 사진은 글 안에만: 그날 사진 칸·달력 칸·[사진 n/20]에는 세지 않는다(metadata.body_photos). 글에서 지우고 저장하면 일기에서도 빠진다.
-// 하루 기록 PIN 잠금이 켜져 있으면 풀기 전에는 일기도 사진도 읽지 않는다. 합성 데이터, 폰 412·폴드 884·PC 1280.
+// 일기 PIN 잠금이 켜져 있으면 풀기 전에는 일기도 사진도 읽지 않는다. 합성 데이터, 폰 412·폴드 884·PC 1280.
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
 const at = '2026-10-05T01:00:00Z';
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
@@ -24,7 +24,7 @@ function lockRoutes(s) {
   };
 }
 
-// 하루 기록 요청이 글을 담을 수 있는 칸을 고르는지(select 없음 = 모든 칸). 별칭(a:b)은 원래 칸(b)으로, json 경로(metadata->x)는 그 길 그대로 본다.
+// 일기 요청이 글을 담을 수 있는 칸을 고르는지(select 없음 = 모든 칸). 별칭(a:b)은 원래 칸(b)으로, json 경로(metadata->x)는 그 길 그대로 본다.
 function readsText(url) {
   const select = new URL(url).searchParams.get('select');
   if (!select) return true;
@@ -40,7 +40,7 @@ async function fixture(page, { width = 412, lock = null, attachments = null, fai
   let stamp = 10, n = 0, diaryReads = 0, pic = PNG;
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|net::ERR/.test(m.text())) errors.push(m.text()); });
-  // S67-69: 세는 '읽기'는 하루 기록 글을 담은 읽기다. 홈 '오늘 사진'은 하루 기록이 잠겨 있어도 그날 넣은 사진 정보만 읽는다
+  // S67-69: 세는 '읽기'는 일기 글을 담은 읽기다. 홈 '오늘 사진'은 일기가 잠겨 있어도 그날 넣은 사진 정보만 읽는다
   // (select=id,journal_day,attachments,body_photos:metadata->body_photos, 2026-11-21 명진 "사진을 안잠그면 홈에서 사진 보여주는거").
   // 그 요청은 세지 않되, select가 없거나(*) 글·제목·doc·metadata 통째를 고르면 여전히 센다 — 잠긴 동안 글을 읽으면 실패한다.
   page.on('request', req => { const u = req.url(); if (u.startsWith(SB + '/rest/v1/app_notes') && /kind=eq\.diary/.test(u) && readsText(u)) diaryReads++; });
@@ -91,7 +91,7 @@ async function insertPhoto(page, ed, width, name = '현장.png', withMenu = true
   if (withMenu) { await expect(menu.locator('[data-diary-choose="new"]')).toBeVisible(); await menu.locator('[data-diary-choose="new"]').click(); }
   await (await chooser).setFiles([{ name, mimeType: 'image/png', buffer: PNG }]);
 }
-// 하루 기록 [저장]은 올라가는 사진을 기다리지 않고 글부터 저장하고 창을 닫는다(요청 3665 ②). 뒤 줄이 사진 자리를 채운 뒤의 서버 줄을 본다:
+// 일기 [저장]은 올라가는 사진을 기다리지 않고 글부터 저장하고 창을 닫는다(요청 3665 ②). 뒤 줄이 사진 자리를 채운 뒤의 서버 줄을 본다:
 // 붙은 사진 · 글 안 사진 표 · 글 속 사진 자리가 모두 그 사진이어야 한다.
 const bodyFilled = (f, attached, body) => expect.poll(() => {
   const row = f.rows[0], doc = JSON.stringify(row.doc);
@@ -147,7 +147,7 @@ for (const width of [412, 884, 1280]) {
   });
 }
 
-test('잠금 켬: 풀기 전에는 하루 기록·사진을 읽지 않고, PIN을 넣으면 글 안 사진이 보인다 (412)', async ({ page }) => {
+test('잠금 켬: 풀기 전에는 일기·사진을 읽지 않고, PIN을 넣으면 글 안 사진이 보인다 (412)', async ({ page }) => {
   const f = await fixture(page, { width: 412, lock: { pin: '2580' } });
   f.rows[0].doc = { v: 'ed1', doc: { type: 'doc', content: [{ type: 'paragraph', attrs: { style: 'body2' }, content: [{ type: 'text', text: '합성 하루 첫 줄' }] }, { type: 'image', attrs: { src: 'drive:body9', alt: '' } }] } };
   f.rows[0].raw_text = '합성 하루 첫 줄\n\n[사진]';
@@ -156,7 +156,7 @@ test('잠금 켬: 풀기 전에는 하루 기록·사진을 읽지 않고, PIN�
   const before = f.reads(), photosBefore = f.photoReads.length;
   await page.evaluate(() => window.KPTURouter.go('diary', { source: 'delegated' }));
   const pad = page.locator('#lockView .lk-pad');
-  await expect(pad.locator('.lk-title')).toHaveText('하루 기록 잠김');
+  await expect(pad.locator('.lk-title')).toHaveText('일기 잠김');
   await expect(page.locator('#diaryView')).toBeHidden();
   expect(f.reads()).toBe(before);
   expect(f.photoReads.length).toBe(photosBefore);
@@ -172,7 +172,7 @@ test('잠금 켬: 풀기 전에는 하루 기록·사진을 읽지 않고, PIN�
   expect(f.errors).toEqual([]);
 });
 
-test('글에서 사진을 지우고 저장하면 그 사진은 하루 기록에서도 빠지고 Drive 휴지통으로 간다(그날 사진으로 남지 않음)', async ({ page }) => {
+test('글에서 사진을 지우고 저장하면 그 사진은 일기에서도 빠지고 Drive 휴지통으로 간다(그날 사진으로 남지 않음)', async ({ page }) => {
   const f = await fixture(page, { width: 1280 });
   await page.evaluate(() => window.KPTURouter.go('diary'));
   await cell(page).click();
@@ -206,7 +206,7 @@ test('글에서 사진을 지우고 저장하면 그 사진은 하루 기록에�
   expect(f.errors).toEqual([]);
 });
 
-test('저장하지 않고 닫으면 글에 넣은 사진도 다시 뺀다(하루 기록은 그대로)', async ({ page }) => {
+test('저장하지 않고 닫으면 글에 넣은 사진도 다시 뺀다(일기는 그대로)', async ({ page }) => {
   const f = await fixture(page, { width: 412 });
   await page.evaluate(() => window.KPTURouter.go('diary'));
   await cell(page).click();
@@ -419,7 +419,7 @@ async function openEditor(page, width, n) {
 }
 for (const width of [280, 360, 390, 412]) {
   for (const n of [0, 1, 3]) {
-    test(`하루 기록 수정 창: 사진 ${n}장일 때 줄 요소가 서로 겹치지 않고 옆으로 삐져나가지 않는다 (${width})`, async ({ page }) => {
+    test(`일기 수정 창: 사진 ${n}장일 때 줄 요소가 서로 겹치지 않고 옆으로 삐져나가지 않는다 (${width})`, async ({ page }) => {
       const { f, ed } = await openEditor(page, width, n);
       const boxes = await ed.evaluate(root => {
         const r = el => { const b = el.getBoundingClientRect(); return { left: b.left, top: b.top, right: b.right, bottom: b.bottom }; };

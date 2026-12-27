@@ -2007,7 +2007,7 @@ async function toggleStar(item) {
   if (!(await p)) { paintStars(); photoStripNote('별표를 저장하지 못했어요. 다시 눌러 주세요.'); }
 }
 const starsChanged = () => { if (filter === 'star') monthsFor = ''; calData.clear(); phStarItems = null; };
-// 다른 화면(돌아보기·하루 기록)에서 바꾼 별표를 이미 읽어 둔 별표에도 맞춘다.
+// 다른 화면(돌아보기·일기)에서 바꾼 별표를 이미 읽어 둔 별표에도 맞춘다.
 window.addEventListener('kptu:stars-changed', event => {
   const {targets, on, set} = event.detail;
   if (set === starSet) return;
@@ -2181,7 +2181,7 @@ function openViewer(index, own = null) {
     original:item => (item.kind === 'phone' ? {} : {download:true}), download:downloadOne,
     // PHOTO-정보위치: [정보] '위치' 줄(폰 폴더·원드라이브 폴더·구글 드라이브 폴더), 누르면 [폴더]에서 그 폴더.
     location:photoLocation,
-    // PHOTO-더하기 P5(요청 4180번 ①-6): 사진 바로 아래 '그 무렵' 한 줄(그날 일정·사업 보고·조직 기록·하루 기록). 운영자 작업공간만(photo_people, 요청 5071번) — 아니면 줄 자리도 없다.
+    // PHOTO-더하기 P5(요청 4180번 ①-6): 사진 바로 아래 '그 무렵' 한 줄(그날 일정·사업 보고·조직 기록·일기). 운영자 작업공간만(photo_people, 요청 5071번) — 아니면 줄 자리도 없다.
     near:nearOn() ? {rows:item => nearReader().then(n => n.rows(item)), open:(row, item) => nearReader().then(n => n.open(row, item))} : null,
     // S73-140 PHOTO-정보찾는말: [정보] '찾는 말' 줄(읽기는 photo-words.js 한 곳). 칩을 누르면 그 낱말로 사진 찾기(맨 위 '사진에서 찾기'와 같은 길).
     words:item => (wordTarget(item) ? readWordsWithCopies(item) : null), findWord:findByWord,
@@ -2520,7 +2520,7 @@ async function sendItemsTo(where, list, trigger, {fromPick = false, ask = true} 
   if (sendBusy) { notify('앞에서 보내는 중이에요. 잠시 뒤 다시 눌러 주세요.'); return; }
   const {putPhotosInDiary, dayLabel, diaryDayGroups} = await import('./diary-send.js');
   const groups = where === 'diary' ? diaryDayGroups(list, seoulDateKey(new Date())) : [];
-  if (where === 'diary' && ask && !(await askConfirm(trigger, {text:`사진 ${list.length}장을 찍은 날 하루 기록에 넣을까요?`, note:groups.map(g => `${dayLabel(g.day)} ${g.items.length}장`).join(' · '), ok:'넣기'}))) return;
+  if (where === 'diary' && ask && !(await askConfirm(trigger, {text:`사진 ${list.length}장을 찍은 날 일기에 넣을까요?`, note:groups.map(g => `${dayLabel(g.day)} ${g.items.length}장`).join(' · '), ok:'넣기'}))) return;
   const retry = missedItems => ({label:SEND_NOTE.retry, run:({close}) => { close(); sendItemsTo(where, missedItems, trigger, {fromPick, ask:false}); }});
   const release = () => { if (fromPick && releaseAfter(where, true) && select.active) { select.stop(); paintSelect(); } };
   sendBusy = true;

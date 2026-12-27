@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>꾸준히 이어 쌓기 — 눌러 보는 가상 사이트 (요청 #4184)</title>
-<meta name="claude:search" content="걷기·달리기·근력·식사·음주·약·공부처럼 반복해서 챙길 것을 홈 칩으로 기록하고, 그 기록이 하루 기록 한 줄·달력 점·습관별 노트로 이어지는 가짜 앱 화면. 한 주 동안 기록을 쌓아 보며 폰과 PC 크기로 써 본다. 가짜 숫자만 들어 있다.">
+<meta name="claude:search" content="걷기·달리기·근력·식사·음주·약·공부처럼 반복해서 챙길 것을 홈 칩으로 기록하고, 그 기록이 일기 한 줄·달력 점·습관별 노트로 이어지는 가짜 앱 화면. 한 주 동안 기록을 쌓아 보며 폰과 PC 크기로 써 본다. 가짜 숫자만 들어 있다.">
 <style>
 /* 앱 공용 토큰 값 복사(app/theme-tokens.css 기본 '먹' 테마·--ds-*). 가짜 자료만 쓴다. 앱 파일을 부르지 않는다. */
 :root{
@@ -149,7 +149,7 @@ body.pc .lay{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;ali
 <body>
 <div class="var" id="var"></div>
 <div class="app" id="app"><nav class="rail" id="rail"></nav><div class="main"><div class="top" id="top"></div><div id="tabs"></div><div class="body" id="body"></div><div class="bar" id="bar"></div></div></div>
-<p class="note">가짜 숫자만 들어 있는 시안(요청 #4184). 이미 만든 '습관'(홈 칩·습관 시트·운동·식사)을 그대로 두고, 남은 '이어 쌓기'(하루 기록 한 줄·달력 점·노트로 잇기)를 눌러 봅니다. 해 볼 것: 홈 칩 누르기 → 아래 칸에 넣고 저장 → 하루 기록 '꾸준히' 줄이 바로 바뀜 → [달력]에서 날짜 누르기 → [습관]에서 하나 열기 → 기록 ⋯ [노트로]. ‹ ›로 지난 날을 골라 거꾸로 채워 보며 한 주를 쌓아 보세요.</p>
+<p class="note">가짜 숫자만 들어 있는 시안(요청 #4184). 이미 만든 '습관'(홈 칩·습관 시트·운동·식사)을 그대로 두고, 남은 '이어 쌓기'(일기 한 줄·달력 점·노트로 잇기)를 눌러 봅니다. 해 볼 것: 홈 칩 누르기 → 아래 칸에 넣고 저장 → 일기 '꾸준히' 줄이 바로 바뀜 → [달력]에서 날짜 누르기 → [습관]에서 하나 열기 → 기록 ⋯ [노트로]. ‹ ›로 지난 날을 골라 거꾸로 채워 보며 한 주를 쌓아 보세요.</p>
 <script>
 /* 공용 흉내 부품(가상 사이트 전용): 안 고르기 줄·뒤로가기 겹·메뉴(꾹 누르기·우클릭·Shift+F10 같은 메뉴)·아래 창·알림+되돌리기·좌우 밀기 */
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
@@ -306,14 +306,14 @@ app.addEventListener('click',e=>{const t=e.target;const a=t.closest('[data-act]'
  const cm=t.closest('[data-cm]');if(cm){const [y,m]=S.cday.split('-').map(Number);const x=new Date(Date.UTC(y,m-1+(+cm.dataset.cm),1));S.cday=x.toISOString().slice(0,10);render();return;}
  const cdh=t.closest('[data-cdh]');if(cdh){if(S.cday>TODAY)return;S.day=S.cday;S.tab='home';S.open=cdh.dataset.cdh;render();return;}
  const ho=t.closest('[data-habopen]');if(ho){go('hab',{id:ho.dataset.habopen});return;}
- if(a==='openK'){S.open=null;openSheet('꾸준히 · '+md(d),`<div class="box">${H.map(h=>`<div class="row" data-cdh2="${h.id}"><span>${h.ic}</span><span class="x">${h.n}</span><span class="m">${done(h,rec(d,h.id))?val(h,rec(d,h.id)):'—'}</span></div>`).join('')}</div><p class="meta">하루 기록 글에 쓰지 않고 습관 기록을 읽어서 보여 줘요(지우면 줄도 사라짐).</p>`,p=>p.addEventListener('click',ev=>{const r=ev.target.closest('[data-cdh2]');if(r){closeSheet();S.open=r.dataset.cdh2;render();}}));return;}
+ if(a==='openK'){S.open=null;openSheet('꾸준히 · '+md(d),`<div class="box">${H.map(h=>`<div class="row" data-cdh2="${h.id}"><span>${h.ic}</span><span class="x">${h.n}</span><span class="m">${done(h,rec(d,h.id))?val(h,rec(d,h.id)):'—'}</span></div>`).join('')}</div><p class="meta">일기 글에 쓰지 않고 습관 기록을 읽어서 보여 줘요(지우면 줄도 사라짐).</p>`,p=>p.addEventListener('click',ev=>{const r=ev.target.closest('[data-cdh2]');if(r){closeSheet();S.open=r.dataset.cdh2;render();}}));return;}
  if(a==='toggle'){const un=setRec(d,h.id,done(h,rec(d,h.id))?null:{c:1});render();toast(`${h.n} ${md(d)} ${rec(d,h.id)?'했음':'안 함'}`,()=>{un();render();});return;}
  if(a==='clear'){const un=setRec(d,h.id,null);render();toast(`${h.n} 기록 지움`,()=>{un();render();});return;}
  if(a==='cup'||a==='bottle'){const v=rec(d,h.id)||{cups:0,u:a==='cup'?'잔':'병'};const u=a==='cup'?'잔':'병';const nv={cups:(v.u===u?v.cups:0)+1,u};const un=setRec(d,h.id,nv);render();toast(`음주 ${nv.cups}${u}`,()=>{un();render();});return;}
  if(a==='addset'){const box=t.closest('.inp');const n=$$('.set',box).length;t.insertAdjacentHTML('beforebegin',`<div class="set" data-si="${n}"><input value="데드리프트" style="width:80px!important" aria-label="종목"> <input type="number" value="70" aria-label="무게">kg × <input type="number" value="5" aria-label="횟수">회 × <input type="number" value="3" aria-label="세트">세트</div>`);return;}
  if(a==='save'){let v=null;if(h.shape==='num'){const n=+$('#iv').value;v=n?{n}:null;}if(h.shape==='dist'){const km=+$('#ik').value;v=km?{km,min:+$('#im').value}:null;}if(h.shape==='meal'){const k=+$('#ik2').value;v=k?{kcal:k,n:+$('#in2').value||1}:null;}
   if(h.shape==='sets'){v={sets:$$('.inp .set').map(s=>{const i=$$('input',s);return {ex:i[0].value,w:+i[1].value,r:+i[2].value,s:+i[3].value};})};}
-  const un=setRec(d,h.id,v);S.open=null;render();toast(`${h.n} 저장 · 하루 기록 줄·달력에 바로`,()=>{un();render();});return;}
+  const un=setRec(d,h.id,v);S.open=null;render();toast(`${h.n} 저장 · 일기 줄·달력에 바로`,()=>{un();render();});return;}
  if(a==='newhab'){openSheet('새 습관',`<div class="fld"><span>이름</span><input id="nh" placeholder="예: 물 마시기"></div><div class="fld"><span>모양</span><select id="ns"><option value="check">했다·안 했다</option><option value="num">숫자</option></select></div><div class="fld"><span>주기</span><select><option>매일</option><option>주 3번</option><option>정하지 않음</option></select></div><div style="display:flex;justify-content:flex-end"><button class="btn p" data-ok>저장</button></div>`,p=>p.querySelector('[data-ok]').onclick=()=>{const n=$('#nh',p).value.trim()||'새 습관';H.push({id:'h'+H.length,n,ic:'•',col:'#6e6c60',shape:$('#ns',p).value,unit:'',goal:1,per:'매일'});closeSheet();render();toast('습관 더함 · '+n,()=>{H.pop();render();});});return;}
  if(a==='noteOpen'){toast("흉내: 노트 '"+H.find(x=>x.id===cur().p.id).n+" 기록' [기록] 탭으로");return;}
  const en=t.closest('[data-ent]');if(en){const r=en.getBoundingClientRect();openMenu(r.left+40,r.bottom,entMenu(en.dataset.ent));return;}
@@ -323,7 +323,7 @@ bindMenu(app,'[data-ent]',el=>entMenu(el.dataset.ent));
 bindMenu(app,'[data-hc]',el=>{const h=H.find(x=>x.id===el.dataset.hc);return [{t:'기록 모두',f:()=>go('hab',{id:h.id})},{t:'고치기',f:()=>toast('흉내: 기존 습관 고치기 창')}];});
 app.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('[tabindex="0"]'))e.target.click();});
 swipe($('#body'),()=>{if(cur().scr!=='home')return;const i=TABS.findIndex(t=>t[0]===S.tab);if(i<2){S.tab=TABS[i+1][0];render();}},()=>{if(cur().scr!=='home')return;const i=TABS.findIndex(t=>t[0]===S.tab);if(i>0){S.tab=TABS[i-1][0];render();}});
-const DEFS=[{k:'a',label:'A 하루 기록 안',opts:[['a1','①글 위 한 줄'],['a2','②글 아래 칩']]},{k:'b',label:'B 달력 표시',opts:[['b1','①색 점'],['b2','②숫자 n/7'],['b3','③색 막대']]},{k:'c',label:'C 노트와 잇기',opts:[['c1','①기록마다 [노트로]'],['c2','②습관마다 노트 하나']]}];
+const DEFS=[{k:'a',label:'A 일기 안',opts:[['a1','①글 위 한 줄'],['a2','②글 아래 칩']]},{k:'b',label:'B 달력 표시',opts:[['b1','①색 점'],['b2','②숫자 n/7'],['b3','③색 막대']]},{k:'c',label:'C 노트와 잇기',opts:[['c1','①기록마다 [노트로]'],['c2','②습관마다 노트 하나']]}];
 varBar(DEFS,V,()=>render());
 NAV.stack=[{scr:'home',p:{}}];render();
 }

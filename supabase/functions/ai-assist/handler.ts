@@ -616,7 +616,7 @@ type AreaSuggestInput = { kind: "area_suggest"; title: string; text: string };
 type ReportGroupInput = { kind: "report_group" };
 // 공유 페이지 AI 초안(share-draft.ts): 고른 기록(사업 보고·노트, 종류+ID 1~6)·한 줄 초점만. 기록 글은 서버가 다시 읽는다.
 type ShareDraftRequest = ShareInput;
-// 돌아보기 보고서(review-report.ts): 기간과 구글 일정만. 하루 기록·조직 기록·사업 보고·프로젝트는 서버가 내 로그인으로 읽는다.
+// 돌아보기 보고서(review-report.ts): 기간과 구글 일정만. 일기·조직 기록·사업 보고·프로젝트는 서버가 내 로그인으로 읽는다.
 type ReviewReportInput = { kind: "review_report" } & ReviewReportRequest;
 type AskWeb2Input = { kind: "ask_web2"; question: string };
 // AI-사람별한도: 내 이번 달 AI 사용액·한도 한 줄(프로필). AI를 부르지 않고 사용 기록도 더하지 않는다.
@@ -955,7 +955,7 @@ async function readLinkNote(ctx: Ctx, noteId: string, withFiles: boolean) {
   if (!note || String(note.id).toLowerCase() !== noteId || String(note.workspace_id).toLowerCase() !== ctx.workspaceId) {
     throw new Fail(404, "not_found");
   }
-  // 보관됨·AI 제외는 보내지 않는다(todo-radar 결정 7). DAY-합치기(2026-12-12 사용자 결정): 하루 기록도 AI 재료라 종류로는 빼지 않는다.
+  // 보관됨·AI 제외는 보내지 않는다(todo-radar 결정 7). DAY-합치기(2026-12-12 사용자 결정): 일기도 AI 재료라 종류로는 빼지 않는다.
   if (note.archived_at != null || note.ai_export_allowed !== true) throw new Fail(422, "note_excluded");
   // NOTE-AI제외정리: 통째로 빼지 않고 비밀번호·토큰·키 모양 부분만 가린다(note-secret.ts aiNoteRow).
   return aiNoteRow(note);
@@ -1440,7 +1440,7 @@ async function loadRadarSources(ctx: Ctx, sinceIso: string): Promise<{ sources: 
     const day = n.kind === "diary" && typeof n.journal_day === "string" && DAY_RE.test(n.journal_day) ? n.journal_day
       : kstDay(n.kind === "basket" && Number.isFinite(timeOf(n.occurred_at)) ? timeOf(n.occurred_at) : at);
     if (!text || !Number.isFinite(at)) continue;
-    // DAY-합치기: 하루 기록(kind=diary)은 '오늘 한 일' 재료(work)로 넘긴다.
+    // DAY-합치기: 일기(kind=diary)은 '오늘 한 일' 재료(work)로 넘긴다.
     sources.push({ kind: n.kind === "diary" ? "work" : n.kind as "basket" | "note", id: n.id.toLowerCase(), day, at, text });
   }
 
@@ -2043,7 +2043,7 @@ const chunksOf = (ids: string[]) => Array.from({ length: Math.ceil(ids.length / 
 export const ORG_MOVED_KINDS = Object.freeze(["status_row", "weekly_line"] as const);
 // 옛 사업 진행 기록에서 옮긴 사업 기록 줄의 출처 종류(migration 20261109130000_record_one_biz_move). 원장 자동 기록 재료에서 뺀다.
 export const BIZ_MOVED_KIND = "progress";
-// DAY-합치기: 옮기기 migration이 붙인 뒤 고친 적 없는 하루 기록(metadata.day_merge.at = updated_at).
+// DAY-합치기: 옮기기 migration이 붙인 뒤 고친 적 없는 일기(metadata.day_merge.at = updated_at).
 const writtenAt = (r: Record<string, unknown>) => (typeof r.created_at === "string" ? r.created_at : null);
 // 주소·파일로 가져온 글, 뉴스·바깥 글에 단 메모: 글쓴이가 사용자가 아니다. 이 글로는 우리 쪽 할 일을 만들지 않는다(원장 기록 기준은 그대로).
 function noteFromOutside(n: Record<string, unknown>): boolean {
@@ -2089,8 +2089,8 @@ async function loadAutoSources(ctx: Ctx, sinceIso: string, unseen: Unseen, log: 
     if (!text || !Number.isFinite(at)) continue;
     const day = n.kind === "diary" && typeof n.journal_day === "string" && DAY_RE.test(n.journal_day) ? n.journal_day
       : kstDay(n.kind === "basket" && Number.isFinite(timeOf(n.occurred_at)) ? timeOf(n.occurred_at) : at);
-    // DAY-합치기: 하루 기록(kind=diary)은 '오늘 한 일' 재료(work)로 넘긴다. 옮기기 migration(20261213020000)이 옛 '오늘 한 일'을 붙인 뒤
-    // 아무도 고치지 않은 하루 기록은 그 글을 옛 업무일지 행에서 이미 읽었으므로 AI에 다시 보내지 않고 처리 표에만 적는다.
+    // DAY-합치기: 일기(kind=diary)은 '오늘 한 일' 재료(work)로 넘긴다. 옮기기 migration(20261213020000)이 옛 '오늘 한 일'을 붙인 뒤
+    // 아무도 고치지 않은 일기는 그 글을 옛 업무일지 행에서 이미 읽었으므로 AI에 다시 보내지 않고 처리 표에만 적는다.
     const src: AutoSource = { kind: n.kind === "diary" ? "work" : n.kind as "basket" | "note", id: n.id.toLowerCase(), stamp: n.updated_at as string, day, at, text, written: writtenAt(n), outside: noteFromOutside(n) };
     if (n.kind === "diary" && mergedUntouched(n)) stampOnly.push(src); else sources.push(src);
   }
@@ -2585,7 +2585,7 @@ async function runLedgerAuto(ctx: Ctx, deps: RadarDeps): Promise<Response> {
   const unseen = await readUnseen(ctx, since);
   const loaded = await loadAutoSources(ctx, since, unseen, deps.log);
   // AI에 보내지 않고 실행이 일어날 때 처리 표에만 적는 것(요청 #4991 ③): 비교 기준이 없거나 바뀐 줄이 없는 주간보고 개인본(설계 4.5)과
-  // 옮긴 뒤 고치지 않은 하루 기록(DAY-합치기). 예전에는 하루 기록이 글이 있다는 이유로 재료에 섞여 처음 한 번 AI에 갔다.
+  // 옮긴 뒤 고치지 않은 일기(DAY-합치기). 예전에는 일기가 글이 있다는 이유로 재료에 섞여 처음 한 번 AI에 갔다.
   const stampOnly = loaded.stampOnly;
   const packedResult = packAuto(loaded.sources);
   const packed = packedResult.packed;
@@ -3567,7 +3567,7 @@ async function runOrgNow(ctx: Ctx, input: OrgNowInput, deps: RadarDeps): Promise
 }
 
 // ---- 쓰임: 돌아보기 보고서(review_report, 요청 #4182, review-report.ts, 웹진 v:2 = review-themes.ts 요청 4878) -------
-// 하루 기록 전문·조직 기록·사업 보고·프로젝트 기록을 호출한 사람의 로그인으로 읽어(owner RLS + 작업공간 확인) 달력 칸·물음(규칙)과 글(AI)을 돌려준다.
+// 일기 전문·조직 기록·사업 보고·프로젝트 기록을 호출한 사람의 로그인으로 읽어(owner RLS + 작업공간 확인) 달력 칸·물음(규칙)과 글(AI)을 돌려준다.
 // AI를 못 쓰거나 답이 나쁘면 report는 null이고 reason·message에 까닭을 적는다 — 달력 칸·물음(규칙)은 그대로 보낸다. 서버는 사용량 숫자만 저장한다.
 // 하루 횟수: 화면이 만들기 전에 돌아보기 노트(metadata.review.runs = {day, n})에 적어 둔 오늘 횟수 합계로 센다(새 표 없음). 그 위에 모든 쓰임 하루 합계·월 한도가 있다.
 async function reviewRunsToday(ctx: Ctx, today: string): Promise<number> {
@@ -3642,7 +3642,7 @@ async function loadReviewRecords(ctx: Ctx, input: ReviewReportInput): Promise<{ 
   const diaryNotes = new Map(diary.filter((r) => mine(r) && r.kind === "diary").map((r) => [String(r.id).toLowerCase(), String(r.journal_day)]));
   return { records, orgs: named, stages, partial: flags.partial, diaryNotes };
 }
-// 웹진 요청의 사진은 내 것만 쓴다: 첨부는 그 날짜의 내 하루 기록 노트, 원드라이브는 그 날짜의 내 별표. 아니면 AI에 알리지 않고 답에도 싣지 않는다.
+// 웹진 요청의 사진은 내 것만 쓴다: 첨부는 그 날짜의 내 일기 노트, 원드라이브는 그 날짜의 내 별표. 아니면 AI에 알리지 않고 답에도 싣지 않는다.
 async function ownReviewPhotos(ctx: Ctx, input: ReviewReportInput, diaryNotes: ReadonlyMap<string, string>): Promise<{ photos: ReviewPhoto[]; partial: boolean }> {
   const asked = input.webzine?.photos ?? [], flags = { partial: false }, { from, to } = input.period;
   const stars = asked.some((p) => p.ref.startsWith("od:"))
@@ -4328,7 +4328,7 @@ async function runJournalDraft(ctx: Ctx, input: JournalDraftInput, deps: RadarDe
   if (existing) return skip("done", existing);
   let lines: unknown;
   try {
-    // DAY-합치기: '그날 줄 있음' = 그날 하루 기록 글에 빈 줄 아닌 줄이 있음(사진만 있는 하루 기록은 줄 없음).
+    // DAY-합치기: '그날 줄 있음' = 그날 일기 글에 빈 줄 아닌 줄이 있음(사진만 있는 일기는 줄 없음).
     lines = await rest(ctx, `app_notes?workspace_id=eq.${ws}&kind=eq.diary&journal_day=eq.${day}&select=raw_text&limit=1`);
   } catch {
     throw new Fail(503, "read_unavailable");

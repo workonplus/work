@@ -1,4 +1,4 @@
-// 돌아보기 보고서(요청 4182)의 사진 알아보기 한 곳(화면·네트워크 없음): 하루 기록 한 행 → 쓸 사진 목록(글 안 사진 + 첨부), 무엇을 찍은 사진인지, 사진 설명.
+// 돌아보기 보고서(요청 4182)의 사진 알아보기 한 곳(화면·네트워크 없음): 일기 한 행 → 쓸 사진 목록(글 안 사진 + 첨부), 무엇을 찍은 사진인지, 사진 설명.
 // - 글 안 사진(metadata.body_photos·글의 drive:<id>)은 첨부와 똑같이 다룬다. 같은 사진이 두 곳에 있으면 글 안의 것 하나만.
 // - 무엇을 찍었는지는 새로 알아보지 않고 이미 있는 '찾는 말'(app_photo_words)로 먼저, 없으면 사진 바로 앞뒤 글로 짐작한다. 모르면 ''(빈 값).
 // - 설명은 사진에 쓴 코멘트 → 글 안 사진이면 바로 앞뒤 문단 → 없음(화면은 날짜만). 그날의 짧은 말은 설명으로 쓰지 않는다.
@@ -69,8 +69,8 @@ export function captionOf(near, list = [], kind = '') {
   return clip(best.replace(/[.。]$/, ''));
 }
 
-// ---- 하루 기록 한 행의 사진 ----
-// 첨부 사진은 그날 찍은 것만(다른 날 찍은 사진은 하루 기록 화면처럼 뺀다), 글 안 사진은 사용자가 그날 글에 넣은 것이라 찍은 날을 보지 않는다.
+// ---- 일기 한 행의 사진 ----
+// 첨부 사진은 그날 찍은 것만(다른 날 찍은 사진은 일기 화면처럼 뺀다), 글 안 사진은 사용자가 그날 글에 넣은 것이라 찍은 날을 보지 않는다.
 export function diaryPhotoItems(row) {
   const day = row?.journal_day, near = nearTexts(row?.doc), notes = photoComments(row), origins = photoOrigins(row), out = [], seen = new Map();
   const same = f => [origins[f.drive_file_id], f.taken_at && f.file_name ? `${f.file_name}|${f.taken_at}` : '', f.file_name && f.size_bytes ? `${f.file_name}|${f.size_bytes}` : '', f.drive_file_id].filter(Boolean);
@@ -86,10 +86,10 @@ export function diaryPhotoItems(row) {
 }
 
 // ---- 별표 ----
-// 돌아보기 사진 가리키기(ref)와 그 사진의 날 → 별표(app_diary_stars)를 두는 자리 [{source, key, day}]. 사진 화면·하루 기록과 같은 열쇠다.
+// 돌아보기 사진 가리키기(ref)와 그 사진의 날 → 별표(app_diary_stars)를 두는 자리 [{source, key, day}]. 사진 화면·일기와 같은 열쇠다.
 //   'od:<id>' = 원드라이브, 'ph:<번호>' = 폰('ms:<번호>'),
-//   'att:<노트>:<파일>' = 하루 기록에 넣은 사진('upload') + 원드라이브·폰에서 가져온 것이면 그 원본(사진 화면은 원본만 본다).
-// row = att의 하루 기록 행. 없거나 그 파일이 없으면 빈 목록(별표를 둘 곳이 없다).
+//   'att:<노트>:<파일>' = 일기에 넣은 사진('upload') + 원드라이브·폰에서 가져온 것이면 그 원본(사진 화면은 원본만 본다).
+// row = att의 일기 행. 없거나 그 파일이 없으면 빈 목록(별표를 둘 곳이 없다).
 export function starTargets(ref, day, row = null) {
   const m = /^(od|ph):(.+)$/.exec(String(ref || ''));
   if (m) return day ? [{source:m[1] === 'od' ? 'onedrive' : 'phone', key:m[1] === 'od' ? m[2] : `ms:${m[2]}`, day}] : [];

@@ -4,7 +4,7 @@ import {openDayView} from './helpers/shell-navigation.mjs';
 // 요청 #4954 원드라이브 미리 받기: 앱을 켤 때 사진 달을 끝까지 걷지 않는다. 달별 장수(photo-months)를 한 번 묻고, 기기에 든 장수와 다른 달만 달 목록을 묻는다.
 // 10년 치(120달 × 25장) 지어낸 사진을 이 브라우저의 작은 그림 칸(지금 있는 Cache Storage 칸)에 넣어 둔 채 앱을 다시 켠다.
 // - 요청 수: 새 서버 = photo-months 1번 + 최근 100장이 든 달 목록만. 기기에 새로 남는 칸은 없다.
-// - 하루 기록·사진 화면은 서버가 새 동작을 알 때와 모를 때(예전처럼 걷기) 그림까지 똑같다.
+// - 일기·사진 화면은 서버가 새 동작을 알 때와 모를 때(예전처럼 걷기) 그림까지 똑같다.
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co', CDN = 'https://od-thumb.example.test';
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', 'base64');
 const PER = 25, pad = n => String(n).padStart(2, '0');
@@ -96,7 +96,7 @@ for (const width of [412, 1280]) {
     expect(state.errors).toEqual([]);
   });
 
-  test(`원드라이브 미리 받기: 서버가 달별 장수를 알 때와 모를 때 하루 기록·사진 화면이 그림까지 같다 ${width}`, async ({ browser }) => {
+  test(`원드라이브 미리 받기: 서버가 달별 장수를 알 때와 모를 때 일기·사진 화면이 그림까지 같다 ${width}`, async ({ browser }) => {
     test.setTimeout(120000);
     const pages = [];
     for (const knows of [true, false]) {

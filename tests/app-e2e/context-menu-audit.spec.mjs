@@ -215,7 +215,7 @@ const SPOTS = {
     { name: '할 일 머리 줄', sel: '#tasksView .gt-head-left', want: 'app', gap: SCREEN_GAP },
   ],
   // A(S70-28): 머리 줄 '새로 만들기' 단추(data-ctx-screen-item)를 빈 곳 우클릭 메뉴로.
-  '하루 기록': [{ name: '하루 기록 머리 줄', sel: '#diaryView .diary-week-head', want: 'app', labels: ['하루 기록 쓰기'] }],
+  '일기': [{ name: '일기 머리 줄', sel: '#diaryView .diary-week-head', want: 'app', labels: ['일기 쓰기'] }],
   // S71-25 PHOTO-머리한줄: 화면 안 도구 줄(.photos-bar)은 없다. 맨 위 줄 ⋯(사진 메뉴, data-ctx="screen")가 생겨 사진 본문 빈 곳 우클릭 = 그 ⋯ 메뉴.
   '사진': [{ name: '사진 본문 빈 곳', sel: '#photosView [data-photos-body]', want: 'app', at: 600 }],
   // S71-29 FORGET-머리한줄: 화면 안 머리 줄(.forget-head)은 없다 — 최신화는 맨 위 줄 단추 상자라 지킬 빈 곳이 남지 않는다(목록은 전수 조사가 본다).
@@ -238,7 +238,7 @@ const HOME_VIEWS = [
   ['홈', 'home', '#homeView'],
   ['달력', 'calendar', '#calendarView'],
   ['할 일', 'tasks', '#tasksView'],
-  ['하루 기록', 'diary', '#diaryView'],
+  ['일기', 'diary', '#diaryView'],
   ['사진', 'photos', '#photosView'],
   ['잊지 말기', 'basket', '#basketView'],
   ['저장한 글', 'reading', '#readingView'],

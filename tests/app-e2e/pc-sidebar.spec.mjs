@@ -139,12 +139,12 @@ test('PC 1280: [일정] 아래 [달력]·[할 일], 상위는 달력, 현재 화
  expect(errors).toEqual([]);
 });
 
-for(const view of ['calendar','tasks','diary'])test(`옛 주소 ?view=${view}: 그 화면이 열리고 [일정](하루 기록은 [생활]) 하위 줄이 고른 표시(PC 1280)`,async({page})=>{
+for(const view of ['calendar','tasks','diary'])test(`옛 주소 ?view=${view}: 그 화면이 열리고 [일정](일기는 [생활]) 하위 줄이 고른 표시(PC 1280)`,async({page})=>{
  await page.setViewportSize({width:1280,height:900});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await openHome(page,{query:`?view=${view}`});
  await expect(page.locator(`#${view}View`)).toBeVisible();await expect(page).toHaveURL(new RegExp(`view=${view}`));
- const group=view==='diary'?'life':'calendar',sub=nav(page).locator(`[data-nav-sub="${group}"]`),label={calendar:'달력',tasks:'할 일',diary:'하루 기록'}[view];
+ const group=view==='diary'?'life':'calendar',sub=nav(page).locator(`[data-nav-sub="${group}"]`),label={calendar:'달력',tasks:'할 일',diary:'일기'}[view];
  await expect(sub.locator('[aria-current]')).toHaveText(label);
  await expect(nav(page).locator(`.nav-btn[data-menu-id="${group}"]`)).toHaveClass(/active/);
  // 뒤로 가기·앞으로 가기에도 표시가 따라온다.

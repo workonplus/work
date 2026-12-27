@@ -1,5 +1,5 @@
 // PLANTPICK(요청 4187): 사진 화면 [식물에 넣기]의 화면 없는 계산 한 곳. 서버 길은 photo-plant-data.js, 판은 photo-plant.js.
-// 식물에 넣은 사진은 식물 화면에서 사진을 넣을 때와 같은 길로 줄인 사본이 그 식물 노트 첨부가 되고(하루 기록으로 보내기와 같은 방식),
+// 식물에 넣은 사진은 식물 화면에서 사진을 넣을 때와 같은 길로 줄인 사본이 그 식물 노트 첨부가 되고(일기로 보내기와 같은 방식),
 // 원본이 어느 사진인지는 노트 행의 기존 metadata 칸에 식별값으로 적는다: metadata.plant_photos = {<첨부 drive_file_id>: '<출처>:<열쇠>'}(DB 변경 없음).
 import {notePhotoFiles, seoulDay} from './note-timeline-model.mjs';
 

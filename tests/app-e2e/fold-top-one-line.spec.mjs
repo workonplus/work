@@ -7,7 +7,7 @@ import { openHome } from './helpers/home-entry.mjs';
 // 가짜 서버·가짜 자료만 쓴다(openHome).
 const FOLD = [[690, 1000], [750, 1000]];
 // [화면, 찾기 칸 이름, 머리 이름 글자]. RLB1(2026-12-10 사용자 결정): 읽을 거리 머리는 '읽기' + 작은 고르기 '전체'(글자로는 붙어 '읽기전체').
-const VIEWS = [['tasks', '할 일', '할 일'], ['outside', '읽을 거리', '읽기전체'], ['basket', '잊지 말기', '잊지 말기'], ['diary', '하루 기록', '하루 기록']];
+const VIEWS = [['tasks', '할 일', '할 일'], ['outside', '읽을 거리', '읽기전체'], ['basket', '잊지 말기', '잊지 말기'], ['diary', '일기', '일기']];
 const go = async (page, view) => {
   await page.evaluate(v => window.KPTURouter.go(v), view);
   await page.waitForFunction(v => window.KPTURouter.current === v && !document.querySelector(`#${v}View`)?.classList.contains('hidden'), view);

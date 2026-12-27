@@ -8,8 +8,8 @@ export const repeatEntry = (id, trackId, day, kind, data, extra = {}) => ({ id, 
 // HAB-식사음주: foods = 영양 참고 표(app_food_ref) 가짜 줄, ai = 식사 사진 AI 가짜 답(body → {status, body} 또는 Promise) — 주면 ai-assist meal_photo만 받는다.
 // HAB-지우기: trash = 서버가 휴지통 종류 'repeat_track'을 아는가(false면 DB 적용 전 — app_trash_list가 TRASH_KIND_UNKNOWN).
 // trashed = 처음부터 휴지통에 든 항목(repeatTrack 모양 + deleted_at). trashFail = 휴지통 보내기가 서버 오류(500).
-// MEALPHOTO(요청 #4344): 식사 사진은 폰 앱 밖이면 하루 기록 사진 길(app_notes kind=diary + basket-files 업로드)로 남긴다.
-// 그 길을 흉내 낸다(diaries = 날짜별 하루 기록 가짜 행, uploads = 받은 업로드 수, photoReads = 사진 그림 읽기). photoFail = 서버가 사진 가리키기를 거절(DB 적용 전).
+// MEALPHOTO(요청 #4344): 식사 사진은 폰 앱 밖이면 일기 사진 길(app_notes kind=diary + basket-files 업로드)로 남긴다.
+// 그 길을 흉내 낸다(diaries = 날짜별 일기 가짜 행, uploads = 받은 업로드 수, photoReads = 사진 그림 읽기). photoFail = 서버가 사진 가리키기를 거절(DB 적용 전).
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', 'base64');
 export const DIARY_NOTE = '00000000-0000-4000-8000-00000000d1a7';
 // PHOTOSPEED(요청 #4379): upload(n) = n번째 사진 올리기 흉내 조절({ms: 늦추기, fail: 거절}). uploadBodies = 받은 몸통(작은 사본 크기 확인),

@@ -755,9 +755,9 @@
   }
 
   function syncNavigationState(view){
-    // UI-일정탭달력기본(11/20 사용자 결정): 폰 [일정] 탭은 달력·할 일([생활]이 없는 사람은 하루 기록까지)을 묶지만, 누르면 늘 달력(data-view="calendar" 고정)을 연다.
-    // 마지막으로 본 쪽을 기억해 열지 않는다 — 잠근 하루 기록을 보던 뒤 [일정]을 눌러도 잠금 화면이 아니라 달력. 하위 화면은 하위 줄(menu-sub-tabs.js)로.
-    // 탭의 선택 표시는 mobile-tab-selection.mjs가 묶음(group)으로 칠한다(할 일에서도 [일정]이 켜짐, 하루 기록은 서 있는 칸 — menu-model.mjs dayHome).
+    // UI-일정탭달력기본(11/20 사용자 결정): 폰 [일정] 탭은 달력·할 일([생활]이 없는 사람은 일기까지)을 묶지만, 누르면 늘 달력(data-view="calendar" 고정)을 연다.
+    // 마지막으로 본 쪽을 기억해 열지 않는다 — 잠근 일기를 보던 뒤 [일정]을 눌러도 잠금 화면이 아니라 달력. 하위 화면은 하위 줄(menu-sub-tabs.js)로.
+    // 탭의 선택 표시는 mobile-tab-selection.mjs가 묶음(group)으로 칠한다(할 일에서도 [일정]이 켜짐, 일기는 서 있는 칸 — menu-model.mjs dayHome).
     // UI-PC일정묶음: the PC sidebar [일정] heads a sub menu (달력·할 일). The head (data-nav-group) keeps the
     // selected look for every screen of its group but is the current page only on its own screen (달력), like [바구니]
     // over its sub rows. [달력] repeats the head's screen (data-goto), so it is marked as the current item, not a second page.

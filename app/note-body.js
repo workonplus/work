@@ -77,7 +77,7 @@ function bodyPhotos(box, note) {
   }
   return out;
 }
-// 글 읽기 화면(노트·잊지 말기·하루 기록)의 본문 사진은 모두 여기서 공용 크게 보기(photo-view.js — 확대·넘기기·뒤로가기 닫기)로 연다.
+// 글 읽기 화면(노트·잊지 말기·일기)의 본문 사진은 모두 여기서 공용 크게 보기(photo-view.js — 확대·넘기기·뒤로가기 닫기)로 연다.
 // 같은 본문 사진끼리 넘긴다(bodyPhotos). 크게 보기는 본문과 같은 큰 판(1600px)을 쓴다(이미 받아 둔 것이라 바로 뜬다).
 const openBody = (box, note, file, place, rt) => openPhotoView({row: note, file, files: bodyPhotos(box, note), trigger: place, rt});
 export function fillPhotos(box, note, {rt = window.KPTURuntime} = {}) {

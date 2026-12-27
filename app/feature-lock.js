@@ -8,7 +8,7 @@ const LOCKABLE = { diary: 'diary', review: 'diary', photos: 'photos', calls: 'ca
 // 풀림은 같은 PIN 한 번(기능 잠금과 함께 풀림), 다시 잠그기는 같은 설정이지만 시계는 따로다 — 앱 전체는 앱을 떠난 때(화면 숨김)부터 잰다.
 const APP = 'app';
 const KNOWN = new Set([APP, ...Object.values(LOCKABLE)]);
-export const FEATURE_NAMES = { app: '앱 전체', diary: '하루 기록', photos: '사진', calls: '통화', telegram: '텔레그램 소식' };
+export const FEATURE_NAMES = { app: '앱 전체', diary: '일기', photos: '사진', calls: '통화', telegram: '텔레그램 소식' };
 export const RELOCK = [['now', '바로'], ['5m', '5분'], ['30m', '30분'], ['close', '앱 닫을 때']];
 const RELOCK_MS = { '5m': 5 * 60 * 1000, '30m': 30 * 60 * 1000 };
 
@@ -252,7 +252,7 @@ window.addEventListener('kptu:view-changed', event => {
 });
 // 다른 앱으로 가거나 앱을 닫으면(화면이 숨겨지면) '앱 닫을 때'는 바로 잠그고, 나머지는 그때부터 시간을 잰다.
 // 잠근 화면을 보고 있었는데 잠기면, 그 화면에서 잠금 화면으로 바로 옮긴다(최근 앱 목록 미리보기에도 자료가 남지 않게).
-// 이때 그 화면이 쓰던 것(고치던 하루 기록·고른 사진)은 버리지 않는다(hold) — 화면째 숨겨 두었다가 PIN을 풀면 그대로 돌아온다.
+// 이때 그 화면이 쓰던 것(고치던 일기·고른 사진)은 버리지 않는다(hold) — 화면째 숨겨 두었다가 PIN을 풀면 그대로 돌아온다.
 function relockCurrent() {
   const view = window.KPTURouter?.current;
   if (locked(view)) guard(view, { source: 'api', hold: true });

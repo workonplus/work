@@ -1,4 +1,4 @@
-// DIARY-날짜바꾸기(요청 5190): 저장한 하루 기록의 날짜를 [수정] 창에서 바꾼다. 가짜 서버(합성 자료)는 하루 한 건·읽은 판 그대로일 때만 저장을 흉내 낸다.
+// DIARY-날짜바꾸기(요청 5190): 저장한 일기의 날짜를 [수정] 창에서 바꾼다. 가짜 서버(합성 자료)는 하루 한 건·읽은 판 그대로일 때만 저장을 흉내 낸다.
 import {test, expect} from '@playwright/test';
 import {openHome} from './helpers/home-entry.mjs';
 import {expectDiaryDay} from './helpers/screen-title.mjs';
@@ -10,7 +10,7 @@ import {openReviewHome} from './helpers/review-report-server.mjs';
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co', at = '2026-10-05T01:00:00Z';
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 const SIZES = [[1280, 900], [412, 915], [360, 780], [344, 882]];
-const TAKEN = '그 날은 이미 하루 기록이 있어요.';
+const TAKEN = '그 날은 이미 일기가 있어요.';
 const ID = n => `00000000-0000-4000-8000-0000000000${n}`;
 const photo = id => ({drive_file_id: id, file_name: id + '.jpg', mime_type: 'image/jpeg', size_bytes: 1200});
 const doc = {v: 'ed1', doc: {type: 'doc', content: [{type: 'paragraph', content: [{type: 'text', text: '가을 산책', marks: [{type: 'strong'}]}, {type: 'text', text: ' 가상 기록'}]}]}};
@@ -87,7 +87,7 @@ for (const [width, height] of SIZES) {
     await edit(page, '2026-10-03'); await shot(page, 'edit');
     await dateOf(page).fill('2026-10-01'); await expect(dateOf(page)).toHaveValue('2026-10-01'); expect(f.writes).toEqual([]);
     await save(page); await expect(ed(page)).toBeHidden();
-    expect(await noticeText(page)).toBe('하루 기록을 10월 1일로 옮겼어요.'); await shot(page, 'moved');
+    expect(await noticeText(page)).toBe('일기를 10월 1일로 옮겼어요.'); await shot(page, 'moved');
     await expectDiaryDay(page, '10월 1일 목요일'); await expect(text(page).locator('strong')).toHaveText('가을 산책');
     await expect(page.locator('#diaryRoot [data-diary-grid] .diary-grid-item')).toHaveCount(2);
     await expect(cell(page, '2026-10-01')).toHaveAttribute('aria-label', '10월 1일, 사진 2장'); await expect(cell(page, '2026-10-03').locator('img,[data-diary-dot]')).toHaveCount(0);
@@ -166,14 +166,14 @@ for (const [width, height] of SIZES.slice(0, 2)) {
 
   test(`목록·홈 ${width}: 목록은 새 날짜 줄만, 홈 '오늘 한 일'은 옮긴 글을 놓는다. 뒤로·앞으로도 새 날짜`, async ({page}) => {
     const rows = [...seed(), diary('d6', '2026-10-06', '· 오늘 한 가상 일', {attachments: [photo('pt')]})], f = await fixture(page, {width, height, rows});
-    const home = page.locator('#journalRoot'); await page.reload(); await expect(home).toContainText('오늘 하루 기록 1줄'); await expect(home.locator('[data-journal-photo]')).toHaveCount(1);
+    const home = page.locator('#journalRoot'); await page.reload(); await expect(home).toContainText('오늘 일기 1줄'); await expect(home.locator('[data-journal-photo]')).toHaveCount(1);
     await page.evaluate(() => { void window.KPTURouter.go('diary'); }); await page.locator('#diaryRoot [data-diary-view="list"]').click();
     const line = day => page.locator(`#diaryRoot [data-diary-lv-open="${day}"]`);
     await line('2026-10-06').click(); await page.locator('#diaryRoot [data-diary-edit]').click(); await expect(field(page)).toBeVisible(); await dateOf(page).fill('2026-10-05'); await save(page);
     await expectDiaryDay(page, '10월 5일 월요일'); await page.goBack(); await expect(line('2026-10-05')).toBeVisible(); await expect(line('2026-10-06')).toHaveCount(0);
     await page.goForward(); await expectDiaryDay(page, '10월 5일 월요일'); await page.goBack(); await expect(line('2026-10-05')).toBeVisible();
     await page.goBack(); await expect(page.locator('#homeView')).toBeVisible();
-    await expect(home).toContainText('오늘 하루 기록 ›'); await expect(home.locator('[data-journal-photo]')).toHaveCount(0); expect(f.errors).toEqual([]);
+    await expect(home).toContainText('오늘 일기 ›'); await expect(home.locator('[data-journal-photo]')).toHaveCount(0); expect(f.errors).toEqual([]);
   });
 
   test(`사진 올리는 중 ${width}: 올리는 동안 날짜 칸이 잠기고, 날짜를 고른 뒤 고른 사진은 [저장] 뒤에도 옮긴 기록에 붙는다`, async ({page}) => {
@@ -199,7 +199,7 @@ for (const [width, height] of SIZES.slice(0, 2)) {
     await hide(); await expect.poll(() => state.live().length).toBe(1);
     // 다른 기기에서 이 기록을 5일로 옮겼다: 3일에 새 기록이 되살아나지 않는다.
     Object.assign(f.row('d3'), {journal_day: '2026-10-05', updated_at: f.stamp()});
-    await resume(); await expect(ed(page).locator('h3')).toHaveText('하루 기록 수정'); await expect(field(page)).toHaveText('쓰던 글'); await dateOf(page).fill('2026-10-05');
+    await resume(); await expect(ed(page).locator('h3')).toHaveText('일기 수정'); await expect(field(page)).toHaveText('쓰던 글'); await dateOf(page).fill('2026-10-05');
     await save(page); await expectDiaryDay(page, '10월 5일 월요일'); await expect.poll(() => state.live().length).toBe(0);
     expect(f.on('2026-10-03')).toEqual([]); expect(f.on('2026-10-05')).toHaveLength(1); expect(f.row('d3').raw_text).toBe('쓰던 글'); expect(f.errors).toEqual([]);
   });
@@ -211,15 +211,15 @@ test('방금 삭제한 날로 옮기면 미뤄 둔 삭제를 먼저 끝내고 �
   await cell(page, '2026-10-03').click(); await page.locator('#diaryRoot [data-diary-edit]').click(); await expect(field(page)).toBeVisible(); await dateOf(page).fill('2026-10-04'); await save(page);
   await expectDiaryDay(page, '10월 4일 일요일'); expect(f.on('2026-10-04').map(r => r.id)).toEqual([ID('d3')]); expect(f.row('d4')).toBeUndefined();
   await page.locator('#diaryRoot [data-diary-detail-close]').click(); await page.locator('#newDiaryBtn').click(); await typeInto(page, field(page), '새 글'); await dateOf(page).fill('2026-10-04');
-  await expect(ed(page).locator('h3')).toHaveText('하루 기록 수정'); await expect(dateOf(page)).toBeDisabled(); expect(f.errors).toEqual([]);
+  await expect(ed(page).locator('h3')).toHaveText('일기 수정'); await expect(dateOf(page)).toBeDisabled(); expect(f.errors).toEqual([]);
 });
 
-test('돌아보기에 펼쳐 둔 날: 그날 하루 기록이 다른 날짜로 갔으면 돌아왔을 때 옛 글을 보이지 않는다', async ({page}) => {
+test('돌아보기에 펼쳐 둔 날: 그날 일기가 다른 날짜로 갔으면 돌아왔을 때 옛 글을 보이지 않는다', async ({page}) => {
   const day = '2026-12-13', state = {moved: false};
   await page.setViewportSize({width: 412, height: 915});
   await openReviewHome(page, {query: '?view=review&rp=week.2026-12-13'});
   await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_notes' && u.searchParams.get('journal_day') === `eq.${day}`, r => state.moved && r.request().method() === 'GET' ? r.fulfill({json: []}) : r.fallback());
-  const panel = page.locator(`#reviewView [data-rr-day-panel="${day}"]`), head = panel.getByRole('heading', {name: '하루 기록', exact: true});
+  const panel = page.locator(`#reviewView [data-rr-day-panel="${day}"]`), head = panel.getByRole('heading', {name: '일기', exact: true});
   await page.locator(`#reviewView [data-rr-day="${day}"]`).click(); await expect(head).toHaveCount(1); await expect(panel.locator('[aria-busy="true"]')).toHaveCount(0);
   await goDiary(page); await expect(page.locator('#diaryView')).toBeVisible();
   state.moved = true; await page.evaluate(d => { window.dispatchEvent(new CustomEvent('kptu:day-lines-changed', {detail: {day: d, row: null, moved: true}})); }, day);

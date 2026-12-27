@@ -36,7 +36,7 @@ async function boot(page, { customWords = null, features = [], at = origin, now 
 
 // 화면이 그려질 때까지: 그 화면 칸이 보이고, '불러오는 중' 같은 기다림 글이 사라질 때까지.
 // 화면 열기: go()는 아직 받지 않은 화면이면 바로 바뀌지 않고(app/app-router.js, 화면 프로그램을 받은 뒤 이어서 바뀜) 앞 화면이 그대로 남는다.
-// 화면 칸 이름이 없는 화면(자료실·하루 기록 등)은 settle이 볼 칸이 없어, 두 빌드가 서로 다른 화면을 읽을 수 있었다.
+// 화면 칸 이름이 없는 화면(자료실·일기 등)은 settle이 볼 칸이 없어, 두 빌드가 서로 다른 화면을 읽을 수 있었다.
 // 화면 프로그램 받기(KPTUViewLoader.load = 라우터가 바꾸기를 기다리는 같은 약속)가 끝난 뒤 그 화면이 현재 화면이 될 때까지 기다린다.
 async function openView(page, view) {
   await page.evaluate(v => { window.KPTURouter.go(v); }, view);
@@ -53,7 +53,7 @@ async function settle(page, view) {
   if (panel) await expect(page.locator(panel)).toBeVisible();
   await page.waitForLoadState('networkidle');
   // 공용 기다림 표시(wait-state.js waitInlineHtml: [data-wait], aria-label '불러오는 중')가 화면에 남아 있으면 아직 그리는 중이다.
-  // 네트워크가 조용해진 뒤에도 늦게 끝나는 읽기(예: 하루 기록 달 읽기)가 있어, 두 빌드가 서로 다른 순간을 읽지 않게 이것까지 기다린다.
+  // 네트워크가 조용해진 뒤에도 늦게 끝나는 읽기(예: 일기 달 읽기)가 있어, 두 빌드가 서로 다른 순간을 읽지 않게 이것까지 기다린다.
   await expect(page.locator('[data-wait]:visible')).toHaveCount(0);
   // 사업 관리 입력 창의 글 편집기(서식 줄)는 화면이 보인 뒤 쉬는 틈에 붙는다(app/record-text-write.js mountRecordDocsLater, 앱의 의도된 순서 —
   // 시험: org-biz-tabs-speed). 앱이 내는 준비 표시(data-record-doc-ready)가 2칸 모두 켜질 때까지 기다린다(실패 표시도 끝난 것으로 본다).

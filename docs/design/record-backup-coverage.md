@@ -18,7 +18,7 @@
 | 기록 | 백업 종류(`CATEGORIES` key) | 담는 표 |
 | --- | --- | --- |
 | 원장(대체됨 포함) | `ledger` | `app_ledger_*` 15개 전부 — 상태로 거르지 않고 줄 전부(대체됨·폐기 포함), 바뀐 기록(`app_ledger_record_changes`)·감사 기록 포함. 시험 '원장 표는 전부 백업 ledger 묶음에 있다'가 지킨다 |
-| 노트·업데이트(잊지 말기) | `notes` | `app_notes`(업데이트·하루 기록 줄도 이 표) · 폴더 · 날짜 기록 · 틀 · 보드 4개 · 댓글 · 메모 · 연결 |
+| 노트·업데이트(잊지 말기) | `notes` | `app_notes`(업데이트·일기 줄도 이 표) · 폴더 · 날짜 기록 · 틀 · 보드 4개 · 댓글 · 메모 · 연결 |
 | 조직 기록 | `reports` | `app_suborganizations` · `app_suborganization_updates` · 주요 인물 · 쟁의 단계 · 현황 · 교섭 4개 |
 | 사업 기록 | `reports`·`projects` | `app_business_records` · `app_business_now` · `app_spaces` · `app_project_progress_updates` |
 | 사업 보고·주간 보고 | `meetings` | `app_meetings` · 주간 보고 초안 3개 · 일지 초안 · 준비 한 장 2개 |
@@ -27,7 +27,7 @@
 
 ### 2-1. 그 뒤 더한 종류
 
-- **마음챙김**(`mind`, 2026-12-25 사용자 결정): `app_mind_pauses`(잠깐 멈춤) · `app_mind_controls`(두 칸 적기) · `app_mind_moods`(하루 낱말) · `app_mind_texts`(내 말·담은 말·내 구절·오늘 마음 낱말, 지운 기본 예시 표시까지 — 이슈 #5215). 가족 기록과 같은 모양 — 기본 꺼짐이라 고를 때만 담고 매주 자동 백업에는 들어가지 않는다. 전체 기능(`full_app`) 작업공간에만 보인다. 알림 켬 설정(`app_mind_prefs`)은 담지 않는다. 이 칸의 [모두 삭제]는 이미 만든 드라이브 백업 파일을 지우지 않는다(날짜 폴더는 4주 뒤 휴지통).
+- **휴식**(`mind`, 2026-12-25 사용자 결정): `app_mind_pauses`(잠깐 멈춤) · `app_mind_controls`(두 칸 적기) · `app_mind_moods`(하루 낱말) · `app_mind_texts`(내 말·담은 말·내 구절·오늘 마음 낱말, 지운 기본 예시 표시까지 — 이슈 #5215). 가족 기록과 같은 모양 — 기본 꺼짐이라 고를 때만 담고 매주 자동 백업에는 들어가지 않는다. 전체 기능(`full_app`) 작업공간에만 보인다. 알림 켬 설정(`app_mind_prefs`)은 담지 않는다. 이 칸의 [모두 삭제]는 이미 만든 드라이브 백업 파일을 지우지 않는다(날짜 폴더는 4주 뒤 휴지통).
 
 ## 3. 아직 정하지 않은 옛 표 (어림 분류)
 

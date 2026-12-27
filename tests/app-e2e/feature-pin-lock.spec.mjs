@@ -1,5 +1,5 @@
-// SEC-기능PIN잠금 ②: 메뉴 › 잠금 → 스위치 켜기 → PIN 정하기(두 번) → 하루 기록 열면 숫자 판 → 맞는 PIN이면 풀림 →
-// 다시 잠그기 5분(시계 흉내) → 틀린 PIN 5번이면 막힘(서버) → 끄기(PIN 확인 뒤). 잠긴 동안 하루 기록 자료를 읽지 않는지(요청 0)도 본다.
+// SEC-기능PIN잠금 ②: 메뉴 › 잠금 → 스위치 켜기 → PIN 정하기(두 번) → 일기 열면 숫자 판 → 맞는 PIN이면 풀림 →
+// 다시 잠그기 5분(시계 흉내) → 틀린 PIN 5번이면 막힘(서버) → 끄기(PIN 확인 뒤). 잠긴 동안 일기 자료를 읽지 않는지(요청 0)도 본다.
 // 서버(app_lock_*)는 page.route로 흉내 낸다 — 대조·횟수는 흉내 서버가 하고 화면은 결과만 받는다(PIN 원문 저장 안 함·횟수 제한의 실제 검사는
 // tests/auth-handoff/feature-pin-lock-db.test.mjs). 값은 모두 합성.
 import { test, expect } from '@playwright/test';
@@ -39,8 +39,8 @@ function lockServer({ pin = null, features = [], relock = '5m' } = {}) {
       if (name === 'app_lock_pin_change') { const r = tryPin(body.p_pin); if (r.ok) s.pin = body.p_new_pin; return json(r); }
       return route.fulfill({ status: 404, body: '' });
     });
-    // 하루 기록 자료 읽기(app_notes kind=diary)를 센다 — 잠긴 동안 0이어야 한다.
-    // 홈도 같은 표를 읽는다: '오늘 한 일' 주간 7줄(journal-data.js readWorkWeek)·'오늘 사진' 칸(diary-data.js DIARY_PHOTO_FIELDS). screenReads는 이 둘을 뺀 하루 기록 화면의 읽기만 센다.
+    // 일기 자료 읽기(app_notes kind=diary)를 센다 — 잠긴 동안 0이어야 한다.
+    // 홈도 같은 표를 읽는다: '오늘 한 일' 주간 7줄(journal-data.js readWorkWeek)·'오늘 사진' 칸(diary-data.js DIARY_PHOTO_FIELDS). screenReads는 이 둘을 뺀 일기 화면의 읽기만 센다.
     page.on('request', req => {
       const u = new URL(req.url()), q = u.searchParams;
       if (u.origin !== SB || u.pathname !== '/rest/v1/app_notes' || q.get('kind') !== 'eq.diary') return;
@@ -55,7 +55,7 @@ const keys = async (page, digits) => { for (const d of digits) await page.locato
 const pad = page => page.locator('#lockView .lk-pad');
 const current = page => page.evaluate(() => window.KPTURouter.current);
 
-test('켜기 → PIN 정하기 → 하루 기록 잠김(자료 안 읽음) → 맞는 PIN 풀림 → 5분 뒤 다시 잠김 → 새로고침도 잠김 (폰 412)', async ({ page }) => {
+test('켜기 → PIN 정하기 → 일기 잠김(자료 안 읽음) → 맞는 PIN 풀림 → 5분 뒤 다시 잠김 → 새로고침도 잠김 (폰 412)', async ({ page }) => {
   const server = lockServer();
   await openHome(page, { beforeLoad: () => server.install(page) });
   await page.setViewportSize({ width: 412, height: 860 });
@@ -86,21 +86,21 @@ test('켜기 → PIN 정하기 → 하루 기록 잠김(자료 안 읽음) → �
 
   // 방금 PIN을 넣었으니 풀린 채 — 잠금 화면을 떠난 뒤 5분이 지나면 잠긴다.
   await go(page, 'home');
-  // 홈 '오늘 사진'은 하루 기록이 잠겨도 그날 넣은 사진 칸만 읽는다(S67-69). 그 읽기가 끝난 뒤(건수 글자)에 센다 — 홈 읽기가 늦게 나가
+  // 홈 '오늘 사진'은 일기가 잠겨도 그날 넣은 사진 칸만 읽는다(S67-69). 그 읽기가 끝난 뒤(건수 글자)에 센다 — 홈 읽기가 늦게 나가
   // 아래 '잠긴 동안 읽지 않음' 수에 섞이지 않게(TODAYPHOTO: 사진 모듈이 하나 늘어 첫 홈 읽기가 조금 늦어짐).
   await expect(page.locator('#journalRoot [data-journal-photos-count]')).not.toHaveText('');
   await page.clock.setFixedTime(new Date(T0 + 6 * 60 * 1000));
   const readsBefore = server.screenReads;
   await go(page, 'diary');
   await expect(pad(page)).toBeVisible();
-  await expect(pad(page).locator('.lk-title')).toHaveText('하루 기록 잠김');
+  await expect(pad(page).locator('.lk-title')).toHaveText('일기 잠김');
   await expect(page.locator('#diaryView')).toBeHidden();
   expect(await current(page)).toBe('lock');
   // 틀리면 흔들림 + 남은 횟수.
   await keys(page, '0000');
   await expect(page.locator('#lockView [data-lk-msg]')).toHaveText('PIN이 맞지 않아요 · 4번 남았어요');
   await expect(page.locator('#lockView [data-lk-dots]')).toHaveClass(/lk-shake/);
-  // 늦게 나간 홈의 주간 읽기는 하루 기록 화면이 읽은 것이 아니다(전에는 이것이 섞여 3 ≠ 2가 됐다).
+  // 늦게 나간 홈의 주간 읽기는 일기 화면이 읽은 것이 아니다(전에는 이것이 섞여 3 ≠ 2가 됐다).
   await page.evaluate(async () => { const m = await import('/app/journal-data.js'); await m.readWorkWeek(m.viewWeekStart('2026-10-06')); });
   expect(server.screenReads).toBe(readsBefore);
   await keys(page, '1234');
@@ -116,13 +116,13 @@ test('켜기 → PIN 정하기 → 하루 기록 잠김(자료 안 읽음) → �
   await go(page, 'home');
   await page.clock.setFixedTime(new Date(T0 + 16 * 60 * 1000));
   await go(page, 'diary');
-  await expect(pad(page).locator('.lk-title')).toHaveText('하루 기록 잠김');
+  await expect(pad(page).locator('.lk-title')).toHaveText('일기 잠김');
 
   // 풀림은 화면 메모리에만: 풀고 새로고침하면 다시 잠긴다.
   await keys(page, '1234');
   await expect(page.locator('#diaryView')).toBeVisible();
   await page.reload();
-  await expect(pad(page).locator('.lk-title')).toHaveText('하루 기록 잠김', { timeout: 20000 });
+  await expect(pad(page).locator('.lk-title')).toHaveText('일기 잠김', { timeout: 20000 });
   await expect(page.locator('#diaryView')).toBeHidden();
 });
 
@@ -130,7 +130,7 @@ test('틀린 PIN 5번이면 서버가 막고, 막힌 동안 맞는 PIN도 안 �
   const server = lockServer({ pin: '1234', features: ['diary'] });
   await page.setViewportSize({ width: 1280, height: 860 });
   await openHome(page, { beforeLoad: () => server.install(page), query: '?view=diary' });
-  await expect(pad(page).locator('.lk-title')).toHaveText('하루 기록 잠김', { timeout: 20000 });
+  await expect(pad(page).locator('.lk-title')).toHaveText('일기 잠김', { timeout: 20000 });
   await expect(page.locator('#diaryView')).toBeHidden();
   expect(server.diaryReads).toBe(0);
   for (let i = 0; i < 4; i++) {
@@ -186,7 +186,7 @@ test('끄기는 PIN 확인 뒤 · 계정 메뉴 [잠금] · 홈 오늘 사진은
   await keys(page, '1234');
   await expect(page.locator('#lockView [data-lk-relock="30m"]')).toHaveAttribute('aria-pressed', 'true');
   expect(server.relock).toBe('30m');
-  // 꺼진 하루 기록은 바로 열린다.
+  // 꺼진 일기는 바로 열린다.
   await go(page, 'diary');
   await expect(page.locator('#diaryView')).toBeVisible();
 });

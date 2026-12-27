@@ -450,7 +450,7 @@ test('정적: 로그 없음, 가족·통화 도구를 부르지 않음, 열쇠·
   for (const p of ['supabase/functions/_shared/tg-bot/alert-engine.mjs', 'supabase/functions/_shared/tg-bot/features/alerts.mjs']) {
     const src = stripComments(await read(p));
     assert.ok(!/console\./.test(src), `${p}: 로그 호출 없음`);
-    assert.ok(!/web2_family|web2_call|web2_recording|web2_tg_|web2_day/.test(src), `${p}: 가족·통화·녹음·텔레그램·하루 기록 도구 없음`);
+    assert.ok(!/web2_family|web2_call|web2_recording|web2_tg_|web2_day/.test(src), `${p}: 가족·통화·녹음·텔레그램·일기 도구 없음`);
     assert.ok(!/serviceFetch|SERVICE_ROLE|refresh_token|Deno\.env|\bfetch\(/.test(src), `${p}: 열쇠·서버 키·직접 통신 없음`);
   }
   // 예약 실행 파일은 기록을 바꾸는 도구를 부르지 않는다(알림 장부 도구와 읽기 도구만), 구글에도 쓰지 않는다.

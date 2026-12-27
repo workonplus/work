@@ -56,7 +56,7 @@ const DELETES = [
   ['담당조직·사업 보고·자료실 폴더·저장한 글 하나', 'trash-actions.js', 'text.moved', 2],
   ['자료·폴더·저장한 글 여럿', 'trash-actions.js', 'movedText(', 2],
   ['담당조직 여럿', 'org-bulk-delete.js', 'orgBulkMovedText', 1],
-  ['하루 기록', 'diary.js', 'DIARY_DELETED', 1],
+  ['일기', 'diary.js', 'DIARY_DELETED', 1],
   ['의견', 'feedback-panel.js', 'TEXT.deleted', 1],
   ['첨부 파일', 'file-trash.js', 'text, onUndo', 1],
   ['파일(폰) 파일·폴더', 'files.js', 'label: text, undo', 2],

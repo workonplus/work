@@ -14,7 +14,7 @@ const WINDOWS = [
   {kind: 'note', name: '노트', box: '#edWindow', field: '#edWindow .ed-window-body .ProseMirror', close: '#edWindow .ed-window-close'},
   {kind: 'task', name: '할 일', box: '#eventModal', field: '#eventTitle', close: '#eventModal [data-close="eventModal"]'},
   {kind: 'event', name: '일정', box: '#eventModal', field: '#eventTitle', close: '#eventModal [data-close="eventModal"]'},
-  {kind: 'diary', name: '하루 기록', box: '#diaryView [data-diary-editor]', field: '#diaryView .ProseMirror', close: '#diaryView [data-diary-editor] .icon-btn[data-diary-editor-close]'},
+  {kind: 'diary', name: '일기', box: '#diaryView [data-diary-editor]', field: '#diaryView .ProseMirror', close: '#diaryView [data-diary-editor] .icon-btn[data-diary-editor-close]'},
 ];
 const SIZES = [['PC 1280', {width: 1280, height: 860}], ['폰 412', {width: 412, height: 860}]];
 const bar = page => page.locator('#noticeBar .kptu-notice-line[data-notice="input-draft"]:not([hidden])');
@@ -95,7 +95,7 @@ test('[저장]이 실패하면 맡긴 글이 그대로 남아 있다', async ({p
   expect(state.live()).toHaveLength(1);
 });
 
-// 가짜 기록 서버: 노트·하루 기록·잊지 말기(app_notes)와 사업 보고, Google 할 일·일정 만들기가 성공한다.
+// 가짜 기록 서버: 노트·일기·잊지 말기(app_notes)와 사업 보고, Google 할 일·일정 만들기가 성공한다.
 async function installRecords(page, notes = []) {
   const json = (route, body, status = 200) => route.fulfill({status, contentType: 'application/json', body: JSON.stringify(body)});
   let n = 0; const stamp = () => `2026-10-06T01:00:${String(++n).padStart(2, '0')}Z`;
@@ -125,7 +125,7 @@ for (const w of WINDOWS) test(`A2 ${w.name}: [저장]하면 맡긴 글이 지워
 const paragraph = text => ({v: 'ed1', doc: {type: 'doc', content: [{type: 'paragraph', content: [{type: 'text', text}]}]}});
 const DAY = '2026-10-06', diaryRow = text => ({id: '00000000-0000-4000-8000-0000000000d1', kind: 'diary', journal_day: DAY, raw_text: text, doc: null, attachments: [], metadata: {}, created_at: '2026-10-06T00:00:00Z', updated_at: '2026-10-06T00:00:00Z'});
 const diary = WINDOWS.find(x => x.kind === 'diary');
-for (const changed of [false, true]) test(`고치던 하루 기록: ${changed ? '그사이 글이 바뀌었으면 덮지 않고 아래에 붙인 뒤 알린다' : '글이 그대로면 쓰던 글 그대로'}`, async ({page}) => {
+for (const changed of [false, true]) test(`고치던 일기: ${changed ? '그사이 글이 바뀌었으면 덮지 않고 아래에 붙인 뒤 알린다' : '글이 그대로면 쓰던 글 그대로'}`, async ({page}) => {
   const notes = [diaryRow('처음 글')], {state} = await start(page, SIZES[0][1]); await installRecords(page, notes);
   await open(page, diary); await expect(page.locator(diary.field)).toHaveText('처음 글');
   await page.locator(diary.field).click(); await page.keyboard.press('Control+End'); await page.keyboard.type(' 고침'); await hide(page);
@@ -144,7 +144,7 @@ for (const pick of ['이어 쓰기', '버리기']) test(`고치는 기록에 다
   await open(page, diary); await expect(page.locator(diary.field)).toHaveText('처음 글');
   state.seed('00000000-0000-4000-8000-000000000009', 'diary', {label: '가상', day: DAY, doc: paragraph('먼저 쓰던 글'), files: 0}, {target: row.id, base: 'old'});
   await page.locator(diary.field).click(); await page.keyboard.press('Control+End'); await page.keyboard.type(' 새로'); await hide(page);
-  await expect(bar(page)).toContainText('이 하루 기록에 쓰던 글이 따로 있어요'); expect(state.live().map(r => r.body.doc.doc.content[0].content[0].text)).toEqual(['먼저 쓰던 글']);
+  await expect(bar(page)).toContainText('이 일기에 쓰던 글이 따로 있어요'); expect(state.live().map(r => r.body.doc.doc.content[0].content[0].text)).toEqual(['먼저 쓰던 글']);
   await bar(page).getByRole('button', {name: pick}).click(); await expect(bar(page)).toHaveCount(0);
   const all = pick === '버리기' ? ['처음 글 새로'] : ['먼저 쓰던 글', '처음 글 새로'];
   await expect(page.locator(`${diary.field}>p`)).toHaveText(all);
@@ -352,7 +352,7 @@ for (const kind of ['report', 'update', 'note', 'task', 'event']) for (const how
     }
     expect(errors).toEqual([]);
   });
-test('⑤ 하루 기록: 저장 중에는 닫히지 않고, 저장이 안 되면 창과 맡긴 글이 그대로다', async ({page}) => {
+test('⑤ 일기: 저장 중에는 닫히지 않고, 저장이 안 되면 창과 맡긴 글이 그대로다', async ({page}) => {
   const {state} = await start(page, SIZES[1][1]), w = diary; await installRecords(page);
   await open(page, w); await write(page, w); await hide(page); await expect.poll(() => state.live().length).toBe(1); await show(page);
   const held = await holdSave(page, 'diary'); await page.locator(SAVE.diary).click(); await expect.poll(held.seen).toBe(1);

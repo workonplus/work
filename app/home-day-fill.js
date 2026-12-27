@@ -30,8 +30,8 @@ const PHOTO_FRESH_MS = 10 * 60 * 1000;
 const READS_MORE_HTML = '<button type="button" class="row-act journal-head-act" data-journal-reads-topics aria-haspopup="dialog">관심 주제</button>';
 // SEC-기능PIN잠금 ②: 사진을 잠갔고 아직 안 풀었으면 '오늘 사진' 칸은 사진을 읽지도 그리지도 않고 '잠김' 한 줄(누르면 그 자리 PIN 창, S67-25).
 // S67-59(2026-11-21 명진 "사진은 잠그지 않았는데 홈 화면에 사진이 잠겨있었음"): 칸 잠김은 '사진' 잠금만 따른다.
-// 2026-11-21 08:32 명진 "홈 하루기록에 넣은 사진도 홈에서 잠글 이유 없어 … 사진을 안잠그면 홈에서 사진 보여주는거": 하루 기록만 잠갔어도
-// 하루 기록에 넣은 사진까지 모두 보인다. S67-69: 그때도 하루 기록 글은 읽지 않는다 — 사진 칸만 읽는 readDiaryDayPhotos(diary-data.js).
+// 2026-11-21 08:32 사용자 "홈 일기에 넣은 사진도 홈에서 잠글 이유 없어 … 사진을 안잠그면 홈에서 사진 보여주는거": 일기만 잠갔어도
+// 일기에 넣은 사진까지 모두 보인다. S67-69: 그때도 일기 글은 읽지 않는다 — 사진 칸만 읽는 readDiaryDayPhotos(diary-data.js).
 // 잠금 설정을 아직 모르면 읽지 않고 자리만(잠깐 사진이 보였다 사라지지 않게). 판정은 feature-lock.js 한 곳.
 const photoGate = () => {
   const fl = globalThis.window?.KPTUFeatureLock;
@@ -104,8 +104,8 @@ async function odMonth(k, rt, year, month, alive, {wait = false, ask = false, al
   return {data:await kept(`${k.diary.ownerScope(rt)}:${year}-${month}`, () => k.od.odPhotos(rt, year, month))};
 }
 // → {items, starred:Set<'source:key'>, odPending, odState:''|'off'|'failed'} 또는 null(alive()가 거짓이 되어 멈춤). 한 출처를 못 읽어도 나머지는 보인다.
-// TODAYPHOTO(요청 4377): '오늘 사진' = 그날 찍은 사진. 하루 기록에 넣은 사진 중 찍은 때(첨부 칸 taken_at)가 다른 날인 것은 뺀다
-// (식사 기록·하루 기록에 옛 사진을 넣어도 그날 사진으로 세지 않음). 찍은 때를 모르는 첨부(옛 첨부)는 지금처럼 보인다. 판정은 photo-taken-model.mjs 한 곳.
+// TODAYPHOTO(요청 4377): '오늘 사진' = 그날 찍은 사진. 일기에 넣은 사진 중 찍은 때(첨부 칸 taken_at)가 다른 날인 것은 뺀다
+// (식사 기록·일기에 옛 사진을 넣어도 그날 사진으로 세지 않음). 찍은 때를 모르는 첨부(옛 첨부)는 지금처럼 보인다. 판정은 photo-taken-model.mjs 한 곳.
 // HOME-오늘사진빨리 ③: 받는 대로 그린다 — 일기 사진·폰 사진·별표가 원드라이브보다 먼저 오면 onPart로 먼저 넘긴다.
 export async function readDayPhotos(day, rt, {alive = onHome, onPart = () => {}, diary = true, wait = false, ask = false, allSources = false} = {}) {
   if (!alive()) return null;
@@ -116,7 +116,7 @@ export async function readDayPhotos(day, rt, {alive = onHome, onPart = () => {},
     starred:new Set(stars.map(s => k.od.starKey(s.source, s.item_key)))});
   let odDone = false;
   const local = Promise.all([
-    diary ? k.diary.readDiaryDayPhotos(day, rt).catch(() => null) : Promise.resolve(null), // 하루 기록에 넣은 사진 정보만(글 칸은 읽지 않음, S67-69)
+    diary ? k.diary.readDiaryDayPhotos(day, rt).catch(() => null) : Promise.resolve(null), // 일기에 넣은 사진 정보만(글 칸은 읽지 않음, S67-69)
     phoneDay(k, day, alive, allSources).catch(() => []),
     k.od.odWarmStars(rt, year, month).catch(() => []),
   ]);
@@ -323,7 +323,7 @@ export function mountDayFill(host, {rt = window.KPTURuntime, owner = () => '', o
     suggestHost.hidden = false;
     paint(suggestHost, `<div class="journal-schedule-head"><span class="journal-head-name"><h4 class="journal-heading">이런 기록은 어때요?</h4></span>${homeOffMoreHtml('suggests')}</div>`
       + `<ul class="journal-suggest-list">${list.map(item => `<li class="journal-suggest" data-journal-suggest="${esc(item.id)}"><span class="journal-suggest-text"><span>${esc(item.text)}</span>${item.basis ? `<small class="journal-suggest-basis">${esc(item.basis)}</small>` : ''}</span>`
-        + `<span class="journal-suggest-acts"><button type="button" class="secondary" data-journal-suggest-write="${esc(item.id)}">하루 기록 쓰기</button><button type="button" class="row-act" data-journal-suggest-drop="${esc(item.id)}" aria-label="이 제안 빼기">빼기</button></span></li>`).join('')}</ul>`);
+        + `<span class="journal-suggest-acts"><button type="button" class="secondary" data-journal-suggest-write="${esc(item.id)}">일기 쓰기</button><button type="button" class="row-act" data-journal-suggest-drop="${esc(item.id)}" aria-label="이 제안 빼기">빼기</button></span></li>`).join('')}</ul>`);
     onLayout();
   }
   function draw() {
@@ -368,7 +368,7 @@ export function mountDayFill(host, {rt = window.KPTURuntime, owner = () => '', o
     if (read?.odPending) ensurePhotos(last.day, {force:true});
   });
   // SEC-기능PIN잠금 ②: 잠금 설정을 읽었거나 잠기고 풀리면 '오늘 사진' 칸만 다시 판정한다(풀렸으면 그때 읽는다).
-  // 하루 기록의 날짜를 바꿨다(diary.js): 그 두 날에 읽어 둔 하루 기록 사진은 버리고 다음에 보일 때 다시 읽는다.
+  // 일기의 날짜를 바꿨다(diary.js): 그 두 날에 읽어 둔 일기 사진은 버리고 다음에 보일 때 다시 읽는다.
   globalThis.window?.addEventListener?.('kptu:day-lines-changed', event => {
     const {day, moved} = event.detail || {};
     if (!moved) return;
@@ -400,7 +400,7 @@ export function mountDayFill(host, {rt = window.KPTURuntime, owner = () => '', o
       draw();
     },
     forget() { photoReads.clear(); },
-    // DAY-합치기 ④: 홈 '오늘 한 일' [사진]으로 그날 하루 기록에 사진을 넣은 뒤 그날 사진을 다시 읽는다.
+    // DAY-합치기 ④: 홈 '오늘 한 일' [사진]으로 그날 일기에 사진을 넣은 뒤 그날 사진을 다시 읽는다.
     refreshPhotos(day) { if (last && !last.hidden && last.day === day) ensurePhotos(day, {force:true}); },
   };
 }

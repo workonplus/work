@@ -91,7 +91,7 @@
 | 자리 | 부품 | 비고 |
 | --- | --- | --- |
 | 알림 개수 | `.nbx-badge` · `ui-standard.css:2103` | 알약 |
-| 하루 기록 달력 날짜 · 홈 일지 번호 | `.diary-num` · `diary.css:29`, `.journal-num` · `journal.css:26` | 두 자리면 알약 |
+| 일기 달력 날짜 · 홈 일지 번호 | `.diary-num` · `diary.css:29`, `.journal-num` · `journal.css:26` | 두 자리면 알약 |
 | 고른 날 동그라미 | `.ds-day-sel .ds-day-num` · `ui-standard.css:212` | 원 모양(알약 아님). 고른 날 표시를 바꿀지는 따로 정한다 |
 
 ### ⑥ 켜고 끄기 스위치
@@ -101,7 +101,7 @@
 | 설정 목록 | `input.sl-switch` · `ui-standard.css` | 공용(크기 토큰 `--ds-switch-*`) |
 | 노트 공유 창 | `.ns-switch` · `basket.css` | 따로 |
 | 뉴스 자동 모으기 | `.nc-switch-dot` · `news-clipping.css:28`, `.os-switch-dot` · `outside-statements.css:31` | 따로 2개 |
-| 하루 기록 보기 | `.diary-od-switch` · `diary.css` | 따로 |
+| 일기 보기 | `.diary-od-switch` · `diary.css` | 따로 |
 | 잠금 | `#lockView input[role=switch]` · `lock.css`(모서리 10px) | 따로 |
 
 ### ⑦ 폰 아래 탭 고른 칸

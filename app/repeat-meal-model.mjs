@@ -143,7 +143,7 @@ export function dayGoalText(totals, goal, head = '오늘') {
 export const goalBar = pct => Math.max(0, Math.min(100, Number(pct) || 0));
 
 // ---- MEALPHOTO 사진 가리키기: 기록 줄 photo 칸(서버 검사 private.app_repeat_photo_ok와 같은 모양) ----
-// 'ph' = 폰 사진첩 번호(폰 앱에서만 그림), 'att' = 하루 기록 첨부 '<노트 id>:<파일 id>', 'gd' = 내 사진 목록 사진(이번 화면은 그리지 않음).
+// 'ph' = 폰 사진첩 번호(폰 앱에서만 그림), 'att' = 일기 첨부 '<노트 id>:<파일 id>', 'gd' = 내 사진 목록 사진(이번 화면은 그리지 않음).
 export const MEAL_PHOTO_REFS_MAX = 4;
 const PHONE_ID = /^\d{1,18}$/, REF_ID = /^[^\s\u0000-\u001f\u007f]{1,300}$/;
 export function photoRefs(photo) {
@@ -151,7 +151,7 @@ export function photoRefs(photo) {
   return list.filter(r => r && typeof r === 'object' && typeof r.id === 'string'
     && ((r.src === 'ph' && PHONE_ID.test(r.id)) || ((r.src === 'att' || r.src === 'gd') && REF_ID.test(r.id)))).slice(0, MEAL_PHOTO_REFS_MAX).map(r => ({src: r.src, id: r.id}));
 }
-// 하루 기록 첨부 열쇠 나누기: '<노트 id>:<파일 id>' → {note, file} (틀리면 null).
+// 일기 첨부 열쇠 나누기: '<노트 id>:<파일 id>' → {note, file} (틀리면 null).
 export function attRef(id) {
   const m = /^([0-9a-f-]{36}):([A-Za-z0-9_-]{1,255})$/i.exec(String(id || ''));
   return m ? {note: m[1], file: m[2]} : null;
@@ -163,7 +163,7 @@ export function photoValue(refs) {
   return list.length ? list : null;
 }
 
-// MEALFIX4: 사진 한 장 빼기 — i번째 가리키기만 지운 새 값(다 빠지면 null). 폰 원본·하루 기록 첨부 파일은 건드리지 않는다(번호만 지움).
+// MEALFIX4: 사진 한 장 빼기 — i번째 가리키기만 지운 새 값(다 빠지면 null). 폰 원본·일기 첨부 파일은 건드리지 않는다(번호만 지움).
 export function photoWithout(photo, i) {
   return photoValue(photoRefs(photo).filter((_, k) => k !== i));
 }

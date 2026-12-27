@@ -1,4 +1,4 @@
-// MIND-TAB: 생활 › 마음챙김 칸 화면 시험의 가짜 서버(표 app_mind_pauses·controls·moods·texts). 가짜 글만.
+// MIND-TAB: 생활 › 휴식 칸 화면 시험의 가짜 서버(표 app_mind_pauses·controls·moods·texts). 가짜 글만.
 // 운영과 같은 규칙만 흉내 낸다: 읽기·넣기·고치기(id 또는 날짜로)·지우기는 돌려줌 있는 한 줄, 표가 없으면 404(PGRST205), 허용이 없으면 빈 목록·넣기 거절.
 import { openHome, OPERATOR_MENU_FEATURES } from './home-entry.mjs';
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
@@ -24,7 +24,7 @@ export function mindServer(page, { pauses = [], controls = [], moods = [], texts
       if (state.hold) await state.hold;
       if (state.fail.delete(`${method} ${name}`)) return json(r, { message: 'x' }, 500);
       const eq = k => (p.get(k) || '').replace(/^eq\./, ''), rows = state[name];
-      // 그날 것만 읽기(하루 기록 '이날 마음'): 날짜·때로 거르고, 고른 칸만 돌려준다 — 화면이 부르지 않은 받은 말·답이 새지 않는지 본다.
+      // 그날 것만 읽기(일기 '이날 마음'): 날짜·때로 거르고, 고른 칸만 돌려준다 — 화면이 부르지 않은 받은 말·답이 새지 않는지 본다.
       if (method === 'GET' && !denied && (p.has('day') || p.has('created_at'))) {
         const cols = p.get('select').split(','), [from, to] = ['gte.', 'lt.'].map(k => Date.parse((p.getAll('created_at').find(v => v.startsWith(k)) || '').slice(k.length)));
         return json(r, rows.filter(x => (p.has('day') ? x.day === eq('day') : Date.parse(x.created_at) >= from && Date.parse(x.created_at) < to)).map(x => Object.fromEntries(cols.map(c => [c, x[c] ?? null]))));
@@ -40,7 +40,7 @@ export function mindServer(page, { pauses = [], controls = [], moods = [], texts
   };
   return { state, install, writes: () => state.calls.filter(c => c.method !== 'GET') };
 }
-// 마음챙김 칸을 연다. features 기본 = 전체 기능 작업공간(생활 + full_app).
+// 휴식 칸을 연다. features 기본 = 전체 기능 작업공간(생활 + full_app).
 export async function openMind(page, { width = 412, height = 860, query = '?view=mind', features = FULL, ...data } = {}) {
   const errors = []; page.on('pageerror', e => errors.push(e.message));
   await page.setViewportSize({ width, height });

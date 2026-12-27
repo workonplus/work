@@ -842,13 +842,13 @@
   #appView #homeView .journal-read-meta a::after{ bottom:-2px; } /* 바로 아래 '더 보기' 줄의 누르는 범위와 겹치지 않게 위로 */
   #appView #homeView .journal-suggest-acts{ position:relative; z-index:1; }
   #appView #homeView :is(.journal-schedule-head,.journal-suggest-acts) .row-act::after{ left:50%; right:auto; width:max(100% + 8px,var(--kptu-touch-target)); transform:translateX(-50%); }
-  #appView #homeView .journal-suggest-acts .row-act::after{ left:0; transform:none; } /* 왼쪽 [하루 기록 쓰기]의 끝을 가리지 않게 오른쪽으로만 넓힌다(#5276 검증) */
+  #appView #homeView .journal-suggest-acts .row-act::after{ left:0; transform:none; } /* 왼쪽 [일기 쓰기]의 끝을 가리지 않게 오른쪽으로만 넓힌다(#5276 검증) */
   #appView #homeView .journal-schedule-head .row-act::after{ top:calc(50% - var(--kptu-touch-target) / 2 - 4px); }
   #appView #homeView .journal-dday-chip{ overflow-x:clip; overflow-y:visible; }
 }
 #appView #homeView .journal-suggest{ display:flex; align-items:center; gap:6px; }
 #appView #homeView .journal-suggest-text{ display:flex; flex-direction:column; flex:1; min-width:0; }
-#appView #homeView .journal-suggest-acts{ flex:none; display:flex; align-items:center; gap:2px; } /* S67-52: [하루 기록 쓰기](secondary) + [빼기](row-act) 자리만 */
+#appView #homeView .journal-suggest-acts{ flex:none; display:flex; align-items:center; gap:2px; } /* S67-52: [일기 쓰기](secondary) + [빼기](row-act) 자리만 */
 
 /* FOLD-넓은화면 ④(S57-16, 시안 docs/design/mockups/home-fold-two-columns.html '안 1', 명진 선택 11/11 09:51): 폴드 펼침(600~1199px, 공용 판정 screen-width.mjs와 같은 값,
    PC는 1200~)에서 [하루] 카드를 5:5 두 단으로 — 왼쪽 [그날 일정 · 할 일], 오른쪽 [오늘 한 일 · 읽을 글·사진 · 소식], '다가오는 일' 줄은 두 단 폭 전체 한 줄.

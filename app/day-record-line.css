@@ -1,4 +1,4 @@
-/* DAY-기록줄: 그날 기록 한 줄(day-record-line.mjs) — 돌아보기 '그날' 펼침과 하루 기록 [이 날 기록]이 같은 모양. 줄 사이 가는 선, 종류는 옅은 칸, 시각은 흐리게 제목 앞. */
+/* DAY-기록줄: 그날 기록 한 줄(day-record-line.mjs) — 돌아보기 '그날' 펼침과 일기 [이 날 기록]이 같은 모양. 줄 사이 가는 선, 종류는 옅은 칸, 시각은 흐리게 제목 앞. */
 #appView .drl-list{ margin:0; padding:0; list-style:none; }
 #appView .drl-list > li{ min-width:0; border-top:1px solid var(--kptu-border); }
 #appView .drl-list > li:first-child{ border-top:0; }

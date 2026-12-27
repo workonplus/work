@@ -1,6 +1,6 @@
 // DAY-열고닫기(고른 안 docs/design/approved/day-open-close.md, 사용자 결정 2026-12-24 '추천안 전부'): 시작 전 준비·퇴근 전 정리의 계산 한 곳.
 // 순수 함수(DOM·네트워크 없음). 홈 맨 위 줄·펼친 준비·펼친 정리가 모두 이 계산을 쓴다.
-// 읽기는 홈이 이미 받은 하루 카드(journal-data.js dayCard().tasks) 한 벌 + 화면 기억 view_prefs.day_plan + 그날 하루 기록 줄뿐이다(Google을 따로 읽지 않는다).
+// 읽기는 홈이 이미 받은 하루 카드(journal-data.js dayCard().tasks) 한 벌 + 화면 기억 view_prefs.day_plan + 그날 일기 줄뿐이다(Google을 따로 읽지 않는다).
 // 저장 값 day_plan = {open?: {day, picks?}, close?: {day, at?, first?, moved?}} — 가장 최근 하루치만 덮어쓴다(쌓이지 않음: 며칠 했는지 셀 재료가 없다).
 //   picks·first·moved는 할 일 id의 짧은 해시(taskKey)뿐이다. 제목·id 원문은 저장하지 않는다. 모양은 DB 검사(migration 20261226140000)와 같다.
 // 탓하지 않기: 연속 날짜·점수·달성률·'어제 안 했어요'가 없다. 건너뛴 날은 그 칸(어제 남긴 한 줄·어제 넘김)이 그냥 없다.
@@ -91,7 +91,7 @@ export function withReopen(plan, today) {
   return {...keepOpen(plan, today), close: rest};
 }
 
-// 하루 기록 줄에서 '내일의 나에게:' 머리말 줄(마지막 것)의 글. 없으면 ''.
+// 일기 줄에서 '내일의 나에게:' 머리말 줄(마지막 것)의 글. 없으면 ''.
 export const isNoteLine = line => String(line ?? '').trim().startsWith(NOTE_HEAD);
 export const noteLine = text => `${NOTE_HEAD} ${String(text ?? '').replace(/\s+/g, ' ').trim()}`;
 export function noteFrom(lines) {
@@ -120,7 +120,7 @@ export function picksPart({plan, tasks, today} = {}) {
   return {key: 'picks', label: '꼭 할 것', count, total: picks.length, text: `${count}/${picks.length}`, late: false};
 }
 
-// 준비 한 장. tasks = dayCard().tasks, lastLines = 어제(닫은 날) 하루 기록 줄(없으면 []), picks = 화면이 지금 들고 있는 고름(null이면 저장 값·첫 일에서 정함).
+// 준비 한 장. tasks = dayCard().tasks, lastLines = 어제(닫은 날) 일기 줄(없으면 []), picks = 화면이 지금 들고 있는 고름(null이면 저장 값·첫 일에서 정함).
 //   → {ready:false} | {ready:true, note, picks:[key], items:[{key, id, text, task, open, late, dayText, moved, picked}], full}
 export function openSheet({tasks, plan, today, lastLines = [], picks = null} = {}) {
   if (!tasks || tasks.loading) return {ready: false};
@@ -138,7 +138,7 @@ export function openSheet({tasks, plan, today, lastLines = [], picks = null} = {
     items: rows.map(r => ({...r, moved: movedKeys.has(r.key), picked: chosen.includes(r.key)})), full: chosen.length >= PICKS_MAX};
 }
 
-// 정리 한 장. lines = 오늘 하루 기록 줄, reports = 오늘 조직·사업 기록 글 목록(있는 사실만), all = 홈이 받은 할 일 전체(첫 일·넘긴 일 이름 찾기).
+// 정리 한 장. lines = 오늘 일기 줄, reports = 오늘 조직·사업 기록 글 목록(있는 사실만), all = 홈이 받은 할 일 전체(첫 일·넘긴 일 이름 찾기).
 //   → {ready:false} | {ready:true, done:[{kind:'task'|'line'|'report', text}], left:[{key,id,text,task,open,late,dayText}], moved:[{key,text}], first, firstText, note}
 export function closeSheet({tasks, plan, today, lines = [], reports = [], all = []} = {}) {
   if (!tasks || tasks.loading) return {ready: false};

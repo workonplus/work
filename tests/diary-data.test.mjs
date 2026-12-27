@@ -34,7 +34,7 @@ test('S67-69 day photos read: only photo columns (no raw_text/doc/title/comments
   await assert.rejects(m.readDiaryDayPhotos('2026-02-30', rt), /날짜/);
 });
 
-// DAY-합치기(2026-12-12 사용자 결정): 하루 기록도 AI 재료(ai_export_allowed=true).
+// DAY-합치기(2026-12-12 사용자 결정): 일기도 AI 재료(ai_export_allowed=true).
 test('create sends kind diary, the day and ai_export_allowed=true; a photo-only day holds one space; 409 means the day exists', async () => {
   const m = await mod;
   let rt = runtime((path, o) => [{id:'d1', ...o.body}]);
@@ -246,7 +246,7 @@ test('diaryCover picks the day photo, then a text photo, then the first OneDrive
 });
 
 // DIARY-날짜바꾸기(요청 5190)
-test('저장한 하루 기록의 날짜: 글과 같은 한 번의 저장에 날짜만 더하고, 그 날에 있으면(409) 아무것도 쓰지 않는다', async () => {
+test('저장한 일기의 날짜: 글과 같은 한 번의 저장에 날짜만 더하고, 그 날에 있으면(409) 아무것도 쓰지 않는다', async () => {
   const m = await mod, row = {id:'d1', journal_day:'2026-10-03', raw_text:'글', doc:null, attachments:[], metadata:{starred_at:'x'}, updated_at:'v1'};
   let rt = runtime((path, o) => [{...row, ...o.body}]);
   assert.equal((await m.saveDiaryText(row, '새 글', rt, {doc:null, strict:true, day:'2026-10-01'})).journal_day, '2026-10-01');

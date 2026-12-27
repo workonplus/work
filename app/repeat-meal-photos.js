@@ -1,12 +1,12 @@
 // MEALPHOTO(요청 4344, 설계 docs/design/repeat-tracks.md 18절, DB 20261213120000_repeat_meal_photo_goal): 식사 기록 사진 남기기·그리기·크게 보기 한 곳.
-// - PHOTOSPEED(요청 4379): 고르는 즉시 칸에 미리보기, 남기기는 뒤에서 장마다(keepEach, 하루 기록 길 2~3장 함께) — repeat-meal.js가 칸 상태를 쥔다.
+// - PHOTOSPEED(요청 4379): 고르는 즉시 칸에 미리보기, 남기기는 뒤에서 장마다(keepEach, 일기 길 2~3장 함께) — repeat-meal.js가 칸 상태를 쥔다.
 //   폰 앱 0.5.53+는 폰 앱 사진 선택기(phone-photos.js pickPhotos)로 고르고 그 번호를 바로 가리킨다(사진첩 훑기 없음).
 // - 남기기(keepPhotos): 폰 앱이면 고른 파일을 폰 사진첩(최근 사진부터 몇 쪽)과 이름·크기로 맞춰(photo-sources-model.mjs sameMedia) 그 폰 사진 번호만
 //   가리킨다({src:'ph'} — 다시 올리지 않음, 바이트가 서버로 가지 않음). 최근 쪽에 없으면 찍은 때 근처 쪽도 본다(TODAYPHOTO).
-//   못 찾은 사진·폰 밖 사진은 기존 하루 기록 사진 길
-//   (diary-send.js putPhotosInDiary = basket-files, 주인만)로 그날 하루 기록에 올리고 그 첨부를 가리킨다({src:'att', id:'<노트 id>:<파일 id>'}). 새 저장소 없음.
+//   못 찾은 사진·폰 밖 사진은 기존 일기 사진 길
+//   (diary-send.js putPhotosInDiary = basket-files, 주인만)로 그날 일기에 올리고 그 첨부를 가리킨다({src:'att', id:'<노트 id>:<파일 id>'}). 새 저장소 없음.
 // - 그리기(picsHtml + mountPics): 기록 줄 아래 작은 사진 칸(공용 .act-photo-thumb). 그림은 기존 부품(폰 = phone-photos.js element,
-//   하루 기록 = diary-data.js photoElement)이 그린다. 다시 그려도 같은 그림 칸을 옮겨 붙여 깜박이지 않는다.
+//   일기 = diary-data.js photoElement)이 그린다. 다시 그려도 같은 그림 칸을 옮겨 붙여 깜박이지 않는다.
 //   폰 사진을 폰 밖(PC·폰 브라우저)에서 보면 그림 대신 '폰' 칸(사진 화면의 폰 사진 규칙과 같다 — 폰 사진은 폰 앱에서만).
 // - 크게 보기(openPics): 공용 photo-view.js openDocumentPhotoView(여러 장이면 넘기기).
 // 기기 저장 없음. 모듈은 쓸 때만 불러온다(홈 첫 화면에 붙지 않게).
@@ -37,7 +37,7 @@ export async function phoneIds(files, {phone = null} = {}) {
       offset = page.next;
     }
     // TODAYPHOTO(요청 4377): 최근 몇 쪽에 없는 옛 사진은 원본에서 꺼낸 찍은 때(EXIF·파일 시각, photo-taken-model.mjs) 근처 한 쪽을 더 본다
-    // (그 시각 하루 뒤보다 앞에 찍은 것부터). 그래도 못 찾을 때만 하루 기록 길 — 옛 사진이 오늘 하루 기록 사진으로 들어가는 일을 줄인다.
+    // (그 시각 하루 뒤보다 앞에 찍은 것부터). 그래도 못 찾을 때만 일기 길 — 옛 사진이 오늘 일기 사진으로 들어가는 일을 줄인다.
     const {fileTakenAt} = await import('./photo-taken-model.mjs');
     const looked = new Set();
     for (const [i, f] of files.entries()) {
@@ -52,13 +52,13 @@ export async function phoneIds(files, {phone = null} = {}) {
         want.forEach((w, j) => { if (!out[j] && !out.includes(it.phoneId) && sameMedia(w, it)) out[j] = it.phoneId; });
       }
     }
-  } catch { /* 사진첩을 못 읽음 → 하루 기록 길 */ }
+  } catch { /* 사진첩을 못 읽음 → 일기 길 */ }
   return out;
 }
 
-// PHOTOSPEED(요청 4379 ①③): 하루 기록 길로 장마다 남기기. known[i]가 있는 장(폰 사진 번호)은 건너뛰고, 나머지는 하루 기록 길로
+// PHOTOSPEED(요청 4379 ①③): 일기 길로 장마다 남기기. known[i]가 있는 장(폰 사진 번호)은 건너뛰고, 나머지는 일기 길로
 // 함께(최대 3장, diary-data.js DIARY_PARALLEL_MAX) 올리며 한 장 끝날 때마다 onEach(고른 순서 번호, 가리키기 | null=못 남김).
-// shrink: 미리 줄여 둔 사본을 돌려주는 함수(AI에 보낸 것과 같은 1280px 사본 — 원본을 다시 줄이지 않는다). 없으면 하루 기록 기본 줄이기.
+// shrink: 미리 줄여 둔 사본을 돌려주는 함수(AI에 보낸 것과 같은 1280px 사본 — 원본을 다시 줄이지 않는다). 없으면 일기 기본 줄이기.
 export async function keepEach(files, day, {rt = window.KPTURuntime, known = [], shrink = null, put = null, onEach = () => {}} = {}) {
   const rest = files.map((f, i) => ({f, i})).filter(x => x.f && !known[x.i]);
   if (!rest.length) return;
@@ -88,11 +88,11 @@ export async function keepPhotos(files, day, {rt = window.KPTURuntime, phone = n
 export function picsHtml(entryId, photo) {
   const refs = photoRefs(photo);
   if (!refs.length) return '';
-  // 칸마다 ✕ 하나(하루 기록 사진 칸의 빼기 ×와 같은 모양, aria '사진 N 빼기'). 눌러도 폰 원본·올린 파일은 그대로, 가리키기만 뺀다.
+  // 칸마다 ✕ 하나(일기 사진 칸의 빼기 ×와 같은 모양, aria '사진 N 빼기'). 눌러도 폰 원본·올린 파일은 그대로, 가리키기만 뺀다.
   return `<span class="hrp-meal-pics" role="group" aria-label="사진 ${refs.length}장">${refs.map((r, i) => `<span class="hrp-meal-pic-cell"><button type="button" class="icon-btn act-photo-thumb hrp-meal-pic" data-meal-pic="${esc(entryId)}" data-pic-i="${i}" data-pic-key="${esc(`${r.src}:${r.id}`)}" aria-label="${LABEL} ${i + 1} 크게 보기"></button><button type="button" class="icon-btn hrp-meal-pic-x" data-meal-pic-x="${esc(entryId)}" data-pic-i="${i}" aria-label="${LABEL} ${i + 1} 빼기" title="사진 빼기">×</button></span>`).join('')}</span>`;
 }
 
-// 그림 칸 하나. 폰 사진을 폰 밖에서 보면 null(→ '폰' 칸). 하루 기록 첨부 열쇠가 틀리면 null.
+// 그림 칸 하나. 폰 사진을 폰 밖에서 보면 null(→ '폰' 칸). 일기 첨부 열쇠가 틀리면 null.
 async function picElement(ref, size) {
   if (ref.src === 'ph') {
     const phone = await phoneApi();

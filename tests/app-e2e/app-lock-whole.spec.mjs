@@ -129,7 +129,7 @@ test('앱 닫을 때: 떠나면 바로 잠김 · PIN 잊음(최근 로그인 아
   server.features = ['app', 'diary'];
   await page.reload();
   await expect(pad(page).locator('.lk-title')).toHaveText('앱 잠김', { timeout: 20000 });
-  // PC는 키보드 숫자. 한 번 풀면 하루 기록도 함께 풀린다(PIN 하나).
+  // PC는 키보드 숫자. 한 번 풀면 일기도 함께 풀린다(PIN 하나).
   await page.keyboard.type('1234');
   await expect(page.locator('#homeView')).toBeVisible();
   await go(page, 'diary');
@@ -146,7 +146,7 @@ test('앱 닫을 때: 떠나면 바로 잠김 · PIN 잊음(최근 로그인 아
   await expect(page.locator('#lockView [data-lk-logout]')).toBeVisible();
   await page.locator('#lockView [data-lk-cancel]').click();
   await expect(pad(page).locator('.lk-title')).toHaveText('앱 잠김');
-  // 맞는 PIN이면 하루 기록으로 돌아온다(쓰던 화면 그대로).
+  // 맞는 PIN이면 일기로 돌아온다(쓰던 화면 그대로).
   await page.keyboard.type('1234');
   await expect(page.locator('#diaryView')).toBeVisible();
   // PIN 잊음에서 구글 로그인을 다시 하고 돌아온 주소(?view=lock&renew=1&for=…)로 열어도 갇히지 않는다: 주소는 돌아갈 화면으로 바뀌고,

@@ -79,7 +79,7 @@ export const isDelegatedToken = token => {
 // TG-수집함찾기 ⑥(docs/design/telegram-archive-search.md 6절, 요청 #3657): 텔레그램 수집함은 운영자 기능 telegram이 있는 계정에만
 // 스위치를 그린다(feature). 칸(area_telegram, 기본 켬)은 모든 설정 행에 있고, 기능이 없으면 DB 문지기가 어차피 막는다.
 export const AREAS = Object.freeze([
-  {key: 'diary', label: '하루 기록', desc: '그날 쓴 글·업무일지 줄·사진 이름'},
+  {key: 'diary', label: '일기', desc: '그날 쓴 글·업무일지 줄·사진 이름'},
   {key: 'calls', label: '통화', desc: '요약·전사'},
   {key: 'recordings', label: '녹음', desc: '회의록 전문·회의 결과'},
   {key: 'basket', label: '잊지 말기 원문', desc: '글·첨부 이름'},
@@ -158,7 +158,7 @@ export function consentRefusal({details, owner, settings, bots}) {
 export const TOOL_LABELS = Object.freeze({
   web2_org_status: word('조직 현황'), web2_business_reports: word('사업 보고'), web2_project_status: '프로젝트 현황',
   ledger_search: '원장 검색', ledger_get: '원장 한 건', web2_notes_search: '노트 검색', google_where: '할 일·일정 찾는 길',
-  web2_day_list: '하루 기록 목록', web2_day_get: '하루 기록', web2_calls_list: '통화 목록', web2_call_get: '통화 한 건',
+  web2_day_list: '일기 목록', web2_day_get: '일기', web2_calls_list: '통화 목록', web2_call_get: '통화 한 건',
   web2_recordings_list: '녹음 목록', web2_recording_get: '녹음 한 건', web2_basket_search: '잊지 말기 검색', web2_basket_get: '잊지 말기 한 건',
   web2_family_list: '가족 방 목록', web2_family_get: '가족 노트',
   web2_tg_search: '텔레그램 수집함 찾기', web2_tg_get: '텔레그램 메시지 앞뒤',
