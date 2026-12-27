@@ -64,9 +64,12 @@ async function readUpdates(day, rt) {
   return rows.filter(n => !lock()?.noteHidden?.(n)).map(n => ({...n, line:memoLine(n)}));
 }
 // 통화·메시지 요약 줄: 하루 기록 [이 날 기록]과 같은 읽기 함수(잠금·허용은 서버가 거름). 원장 줄은 묻지 않는다(원장이 보이는 자리는 정해져 있다, docs/rules/ledger.md).
-async function readTalk(day, rt) {
+async function fullApp(rt) {
   const {featuresNow, myFeaturesOrNull} = await import('./my-features.js'), got = featuresNow(rt) || await myFeaturesOrNull(rt);
-  if (!Array.isArray(got) || !got.includes('full_app')) return [];
+  return Array.isArray(got) && got.includes('full_app');
+}
+async function readTalk(day, rt) {
+  if (!await fullApp(rt)) return [];
   const out = await rt.api('/rest/v1/rpc/app_day_lines', {method:'POST', singleFlight:false, body:{p_day:day, p_kinds:['call', 'telegram']}});
   if (!Array.isArray(out?.lines)) throw new Error('day_lines');
   return out.lines.filter(l => l.kind === 'call' || l.kind === 'telegram');
@@ -96,7 +99,7 @@ export function openReviewDay(day, rt = window.KPTURuntime, {today = todayKey(),
     after('business', async () => (await readWeekRecords(rt, weekStart(day), ws(rt))).items, []),
     after('notes', () => readNotes(day, rt), []),
     after('updates', () => readUpdates(day, rt), []),
-    after('mind', async () => { const got = await (await import('./mind-day.js')).readLines(day, rt); if (got.failed) throw new Error('mind'); return got.lines; }, []),
+    after('mind', async () => { if (!await fullApp(rt)) return []; const got = await (await import('./mind-day.js')).readLines(day, rt); if (got.failed) throw new Error('mind'); return got.lines; }, []),
     after('life', async () => { const got = await (await import('./day-life-lines.js')).readLifeLines(day, rt, {today}); if (got.failed.length) failed.push('life'); return got.lines; }, []),
     after('talk', () => readTalk(day, rt), []),
   ]).then(([diary, events, meetings, orgs, business, notes, updates, mind, life, talk]) => ({diary, events, meetings, orgs, business, notes, updates, workCalendar, mind, life, talk}));

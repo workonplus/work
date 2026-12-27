@@ -957,6 +957,8 @@ root.addEventListener('click', event => {
 });
 // 그날 줄(원래 기록 열기): 누르거나 Enter.
 root.addEventListener('click', event => { const el = event.target.closest?.('[data-rr-open]'); if (el && !String(getSelection?.() || '')) void openLine(el.dataset.rrOpen); });
+// 잠금이 걸리면 펼친 그날(하루 기록 글·마음 줄)을 접고 읽어 둔 것도 버린다.
+window.addEventListener('kptu:feature-lock-changed', () => { if (window.KPTUFeatureLock?.anyHidden?.('diary') && st.open) { toggleDay(st.open); st.day = null; } });
 root.addEventListener('keydown', event => { if (event.key === 'Enter' && event.target.matches?.('[data-rr-open]')) { event.preventDefault(); void openLine(event.target.dataset.rrOpen); } });
 root.addEventListener('click', event => { const el = event.target.closest?.('[data-rr-edit]'); if (el && !String(getSelection?.() || '')) editText(el); }); // 글자를 긁어 고르는 중이면 수정하지 않는다
 root.addEventListener('keydown', event => { if (event.key === 'Enter' && event.target.matches?.('[data-rr-edit]')) { event.preventDefault(); editText(event.target); } });
