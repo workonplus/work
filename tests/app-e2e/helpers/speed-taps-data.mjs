@@ -3,8 +3,8 @@
 import { realTables, selectRows, photoAnswer, cloudAnswer, cloudRows } from './speed-real-data.mjs';
 import { closet, folder, note, DEF, P, GRAY, NAVY, SVG } from './wardrobe-server.mjs';
 import { garden, PL, HOME, OFFICE, PDEF } from './plants-server.mjs';
-import { goalFixture } from './goal-server.mjs';
-import { SEED } from './occasion-server.mjs';
+import { goalTables } from './goal-server.mjs';
+import { occasionTables } from './occasion-server.mjs';
 import { fakePage } from './cloud-page-fake.mjs';
 export const TAP_COUNTS = {notes: 500, basket: 140, documents: 800, orgs: 80, meetings: 300, reading: 200, calls: 200, clothes: 60, plants: 20, tasks: 300, photos: 2000, updates: 600, news: 200};
 export const TAP_FEATURES = ['outside', 'files', 'life', 'weekly_report', 'full_app', 'calls', 'telegram', 'arsenal'];
@@ -22,7 +22,7 @@ export function tapTables(ws, user) {
   const pf = [{...folder(11, '가상 식물', null, {props_def: PDEF, table_view: {life: 'plants'}}), ...w}];
   const cloth = range(C.clothes, i => ({...note(uid('c10', i), `가상 옷 ${i + 1}`, i % 9 === 8 ? wf[3].id : wf[1 + i % 2].id, {props: {[P.color.id]: i % 2 ? GRAY : NAVY, [P.price.id]: 10000 + i, [P.fall.id]: true}}), ...w, metadata: {folder_id: i % 9 === 8 ? wf[3].id : wf[1 + i % 2].id, ...(i % 9 === 8 ? {} : {wardrobe: {svg: SVG}})}}));
   const plant = range(C.plants, i => ({...note(uid('d10', i), `가상 식물 ${i + 1}`, pf[0].id, {props: {[PL.no]: `P-${String(i + 1).padStart(3, '0')}`, [PL.place]: i % 2 ? HOME : OFFICE, [PL.start]: '2026-07-01'}}), ...w}));
-  const seed = SEED(), areas = range(12, i => id('8', i));
+  const areas = range(12, i => id('8', i));
   const meetings = range(C.meetings, i => ({...w, id: id('7', i), title: `가상 회의 ${i + 1}`, series_name: i % 3 ? null : '가상 정기회의', round_no: i % 3 ? null : i + 1, meeting_at: new Date(Date.now() - i * DAY / 2).toISOString(), activity_kind: i % 4 ? 'meeting' : 'field', project_id: areas[i % 12], business_area_id: areas[i % 12],
     business_area_none: false, location: '가상 회의실', attendees: '가나다, 라마바', next_plan: '지어낸 다음 계획', result_status: null, finalized_at: null, summary: long(i), notes: long(i), transcript_text: '', deleted_at: null, google_event_id: null, organization_id: i % 2 ? id('a', i % C.orgs) : null, created_by: user, created_at: when(i * 12), updated_at: when(i * 12)}));
   const feed = {...w, room_key: null, room_label: null, counterpart_basis: null, speaker_split: false, raw_count: 0, project_id: null, drive_url: null, pinned_at: null, hidden_at: null, organization_id: null};
@@ -33,7 +33,7 @@ export function tapTables(ws, user) {
   return {...base,
     app_note_folders: [...base.app_note_folders, ...wf, ...pf],
     app_notes: [...base.app_notes.filter(n => n.kind === 'note').slice(0, C.notes).map((n, i) => ({...n, raw_text: long(i), doc: doc(long(i))})), ...base.app_notes.filter(n => n.kind === 'basket').slice(0, C.basket), ...cloth, ...plant,
-      ...range(60, i => ({...w, id: uid('f10', i), kind: 'journal', journal_day: kst(i), title: null, raw_text: long(i), doc: doc(long(i)), attachments: [], metadata: {}, tags: [], created_at: when(i * 24), updated_at: when(i * 24), occurred_at: when(i * 24), archived_at: null}))],
+      ...range(60, i => ({...w, id: uid('f10', i), kind: 'diary', journal_day: kst(i), title: null, raw_text: long(i), doc: doc(long(i)), attachments: [], metadata: {}, tags: [], created_at: when(i * 24), updated_at: when(i * 24), occurred_at: when(i * 24), archived_at: null}))],
     app_documents: base.app_documents.slice(0, C.documents),
     app_library_folder_items: base.app_library_folder_items.slice(0, C.documents),
     app_suborganizations: orgs,
@@ -46,8 +46,8 @@ export function tapTables(ws, user) {
     app_call_personal: [], app_feed_days: [], app_feed_room_days: [], app_feed_rooms: range(12, i => ({...w, room_key: `r${i}`, room_label: `가상 방 ${i + 1}`, folder_id: null, archived_at: null, pinned_at: null, chat_kind: 'group'})), app_feed_folders: [],
     app_repeat_tracks: tracks, app_repeat_checks: range(120, i => ({...w, track_id: tracks[i % 8].id, day: kst(1 + (i >> 3)), num: null, minutes: null, memo: null})), app_repeat_entries: [],
     app_note_timeline: range(60, i => ({...w, id: uid('cc0', i), note_id: plant[i % C.plants].id, day: kst(i), marks: ['water'], nums: {}, memo: i % 5 ? null : '새 잎', photo_files: [], pieces: null, source: 'app', version: 1, created_at: when(i * 24), updated_at: when(i * 24), deleted_at: null})),
-    app_goals: goalFixture().map(g => ({...g, ...w})), app_occasion_people: seed.people.map(x => ({...x, ...w})), app_occasions: seed.occasions.map(x => ({...x, ...w})), app_occasion_money: seed.money.map(x => ({...x, ...w})),
-    app_mind_pauses: [], app_mind_controls: [], app_mind_moods: [], app_mind_texts: [],
+    ...goalTables(w), ...occasionTables(w),
+    app_outside_article_bodies: range(100, i => ({article_id: uid('0e0', i), blocks: long(i).split('\n').map(text => ({t: 'p', text})), state: 'ok', reason: null, rule: null})), app_news_article_bodies: news.map((n, i) => ({article_id: n.id, blocks: long(i).split('\n').map(text => ({t: 'p', text})), state: 'ok', reason: null, rule: null})),
     app_news_articles: news, app_news_marks: [], app_news_folders: [], app_news_keywords: [], app_news_highlights: [], app_outside_sources: [{...w, source_key: 'news-fake-a', enabled: true, last_ok_at: when(1), last_error: null}, {...w, source_key: 'kctu', enabled: true, last_ok_at: when(1), last_error: null}],
     app_outside_articles: range(100, i => ({id: uid('0e0', i), source_key: 'kctu', kind: 'statement', lang: 'ko', title: `가짜 성명 ${i + 1}`, title_ko: null, url: `https://example.org/o${i}`, published_at: when(i * 4), fetched_at: when(i * 4), summary_ko: '가짜 요약', key_sentences: [], has_body: true, author: null, body: long(i), app_outside_marks: [], app_reading_items: []})),
   };

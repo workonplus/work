@@ -80,6 +80,22 @@ export async function readRoomDay(room, day, rt = window.KPTURuntime) {
   if (!Array.isArray(items)) throw Error('목록을 확인하지 못했어요.');
   return {items:items.filter(r => r?.id && r.workspace_id === ws && r.source === 'telegram'), parts:Array.isArray(days) ? (days[0]?.parts ?? []) : null};
 }
+// 한 방의 여러 날을 두 요청으로(방 상세 — CC149: 전에는 날마다 두 번씩 물어 방 하나를 열 때 요청이 서른 개였다). 돌려줌 Map(날 → 위와 같은 모양).
+// 한 번에 받는 한도(1000줄)를 채웠으면 뒤쪽 날이 잘렸을 수 있으므로 날마다 읽는 길로 물러난다.
+const DAYS_MAX = 1000;
+export async function readRoomDays(room, days, rt = window.KPTURuntime) {
+  const one = async list => new Map(await Promise.all(list.map(async day => [day, await readRoomDay(room, day, rt)])));
+  if (days.length < 2) return one(days);
+  const ws = workspaceOf(rt), at = `workspace_id=eq.${encode(ws)}&room_key=eq.${encode(room)}&day=in.(${days.map(encode).join(',')})`;
+  const [items, parts] = await Promise.all([
+    rt.api(`/rest/v1/app_feed_items?${at}&source=eq.telegram&hidden_at=is.null&select=${ITEM_FIELDS}&order=occurred_at.asc,id.asc&limit=${DAYS_MAX}`),
+    rt.api(`/rest/v1/app_feed_room_days?${at}&select=day,parts`).catch(() => null),
+  ]);
+  if (!Array.isArray(items)) throw Error('목록을 확인하지 못했어요.');
+  if (items.length >= DAYS_MAX) return one(days);
+  const mine = items.filter(r => r?.id && r.workspace_id === ws && r.source === 'telegram');
+  return new Map(days.map(day => [day, {items:mine.filter(r => r.day === day).slice(0, 200), parts:Array.isArray(parts) ? (parts.find(p => p?.day === day)?.parts ?? []) : null}]));
+}
 // S67-45 방 상세 찾기: 그 방의 지우지 않은 소식 가운데 원문·요약·제목에 글자가 든 것(최근 먼저, limit개). filter는 tg-room-view-model.mjs roomFindFilter.
 // 읽기는 소유자 읽기 표(RLS) 그대로이고 새 서버 함수는 없다. from = 불러올 수 있는 가장 옛 날(그보다 옛 소식은 방 상세에 펼칠 수 없음).
 export async function readRoomFind(room, filter, from, limit = 20, rt = window.KPTURuntime) {

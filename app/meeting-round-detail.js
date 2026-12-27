@@ -1,3 +1,4 @@
+import {createSeen} from './seen-cache.mjs';
 import { markRenameHost, renameMenuAttrs } from './file-rename.js'; // ATT-이름고치기 · FILE-이름고치기연필먹통: ⋯가 있는 줄은 ✎ 대신 ⋯ 안 [이름 수정]
 import {waitHtml, waitInlineHtml, failHtml} from './wait-state.js';
 import {createMemoThread} from './memo-thread.js'; // S69-95 NOTE-메모넓히기: 보고 창 맨 아래 메모 칸
@@ -358,7 +359,11 @@ function mrdRenderMeetingInfo(m){
     void window.KPTUMeetingJoin?.paintDetail?.(document.querySelector('#mrdJoinTools'),m);
 }
 // 사업 보고 한 건을 읽어 창 안(보기 면)에 채운다. 팝업으로 열든 세 번째 칸에 붙이든 같은 길이다.
-async function mrdLoadMeeting(id,epoch,{still=null,reuse=false}={}){
+// CC149: 한 번 읽은 보고는 이 탭 메모리에 두었다가(20건까지) 다시 열 때 그 내용으로 바로 열고, 뒤에서 새로 읽어 다를 때만 고친다.
+// 무엇이든 저장되면 모두 버린다 — 저장 뒤 옛 내용이 되살아나지 않게. 기기에는 두지 않는다.
+const mrdHeld=createSeen({max:20});
+async function mrdLoadMeeting(id,epoch,{still=null,reuse=false,held=null}={}){
+  const turn=mrdHeld.turn();
   const [mr,docs,tasks]=await Promise.all([
     mrdApi('/rest/v1/app_meetings?id=eq.'+encodeURIComponent(id)+'&select=*,'+MEETING_LINKS+'&limit=1'),
     mrdApi('/rest/v1/app_documents?meeting_id=eq.'+encodeURIComponent(id)+'&select=*&order=created_at.asc'),
@@ -366,7 +371,17 @@ async function mrdLoadMeeting(id,epoch,{still=null,reuse=false}={}){
   ]);
   if(epoch!==mrdRequestEpoch||still&&!still())return false;
   const {note_links:links,...m}=mr?.[0]||{};if(!m.id)throw new Error(word('사업 보고를 찾을 수 없어요.'));
-  mrdCurrent=m;mrdTasks=tasks?.tasks||[];{const ps=document.querySelector('#mrdPhotoStatus');if(ps){ps.textContent='';ps.className='status'}}
+  const got={m,links,docs,tasks:tasks?.tasks||[]},sign=JSON.stringify(got);
+  if(held){ // 받아 둔 것을 이미 보이는 중: 같으면 그대로, 고치는 중이면 건드리지 않는다
+    if(mrdHeld.get(id)===held&&held.sign===sign)return true;
+    if(mrdEditing()||String(mrdCurrent?.id)!==String(id))return true;
+  }
+  mrdFill(id,got,reuse);
+  mrdHeld.keep(id,{...got,sign},turn); // 읽는 사이 저장이 끝났으면 두지 않는다
+  return true;
+}
+function mrdFill(id,{m,links,docs,tasks},reuse){
+  mrdCurrent=m;mrdTasks=tasks;{const ps=document.querySelector('#mrdPhotoStatus');if(ps){ps.textContent='';ps.className='status'}}
   const modal=document.querySelector('#meetingRoundDetailModal');modal.dataset.meetingId=id;
   mrdRenderMeetingInfo(m);
   mrdRenderTasks();
@@ -376,7 +391,6 @@ async function mrdLoadMeeting(id,epoch,{still=null,reuse=false}={}){
   mrdPaintLinks(m,links,reuse);
   document.querySelector('#mrdStatus').textContent='';
   mrdResetTaskForm();mrdSetEdit(false);
-  return true;
 }
 // still() = 받는 사이 떠났으면 거짓 → 늦은 답으로 창을 띄우지 않는다. reuse = 뒤로 와서 다시 여는 것(연결 줄은 읽어 둔 것으로).
 async function mrdOpenMeeting(id,{still=null,reuse=false}={}){
@@ -386,8 +400,21 @@ async function mrdOpenMeeting(id,{still=null,reuse=false}={}){
   mrdUndock();mrdEditSequence++;mrdEditor=null;
   try{
     mrdInstallModal();
-    if(!(await mrdLoadMeeting(id,epoch,{still,reuse})))return;
-    mrdOpen();mrdTodos?.open();
+    // CC149: 서버 답을 기다린 뒤에야 창을 열지 않는다. 읽은 적이 있으면 그 내용으로, 처음이면 목록이 가진 이름과 회색 빈 줄로 바로 열고 나머지를 채운다.
+    // 뒤로 와서 다시 여는 것(still)과 이미 떠 있는 같은 보고를 다시 읽는 것은 전처럼 다 받은 뒤 한 번에 바꾼다(창이 다시 비지 않게).
+    const m=mrdModalEl(),up=!m.classList.contains('hidden')&&String(mrdCurrent?.id??'')===String(id),held=up?null:mrdHeld.get(id);
+    if(held){mrdFill(id,held,true);mrdShowLoading('')}
+    else if(!still&&!up){
+      mrdCurrent=null;mrdTasks=[];mrdTodos?.close();mrdSetEdit(false);m.dataset.meetingId=id;
+      const row=(window.KPTUTeamData?.meetings?.()||[]).find(x=>String(x.id)===String(id));
+      document.querySelector('#mrdTitle').textContent=mrdMeetingName(row)||word('사업 보고');document.querySelector('#mrdStatus').textContent='';mrdShowLoading(true);
+    }
+    if(held||!still&&!up)mrdOpen();
+    if(!(await mrdLoadMeeting(id,epoch,{still:held?null:still,reuse,held}).catch(e=>{
+      if(epoch===mrdRequestEpoch&&held)return true; // 받아 둔 내용은 그대로 보인다
+      if(epoch===mrdRequestEpoch&&!still&&!up)mrdClose(),mrdRequestEpoch=epoch; // 못 읽었으면 빈 창을 두지 않는다(알림은 아래)
+      throw e})))return;
+    mrdShowLoading('');mrdOpen();mrdTodos?.open();
     // BIZ-주간보고접기: 창(팝업)으로 보고 하나를 열었음을 알린다 — 사업 보고 화면이면 위 '이번 주 주간보고' 칸이 접힌다(닫으면 kptu:report-pane-free로 다시 펼침).
     window.dispatchEvent(new CustomEvent('kptu:report-open',{detail:{meeting_id:id}}));
   }catch(e){if(epoch===mrdRequestEpoch&&(!still||still()))notify(e.message||String(e),{error:true})}
@@ -687,12 +714,13 @@ async function mrdDock(slot,id){
   mrdMemo=null;
   const epoch=++mrdRequestEpoch;
   mrdEditSequence++;mrdEditor=null;mrdCurrent=null;mrdTodos?.close();mrdMoreMenu?.close();mrdTasks=[];
-  mrdShowLoading(true);
+  const held=mrdHeld.get(key);
+  if(held){mrdFill(key,held,true);mrdShowLoading('');mrdTodos?.open()}else mrdShowLoading(true);
   try{
-    if(!(await mrdLoadMeeting(key,epoch)))return false;
-    mrdShowLoading('');mrdTodos?.open();return true;
+    if(!(await mrdLoadMeeting(key,epoch,{held})))return false;
+    if(!held){mrdShowLoading('');mrdTodos?.open()}return true;
   }catch(err){
-    if(epoch===mrdRequestEpoch)mrdShowLoading(err.message||MRD_LOAD_FAIL,true);
+    if(epoch===mrdRequestEpoch&&!held)mrdShowLoading(err.message||MRD_LOAD_FAIL,true);
     return false;
   }
 }

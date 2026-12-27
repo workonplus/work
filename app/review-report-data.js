@@ -152,8 +152,20 @@ export async function openReport(kind, from, rt = window.KPTURuntime, ready = as
     const before = new Map(written);
     const note = await findReviewNote(kind, from, rt), report = note ? reportOf(note) : null;
     if (report) await ready(report);
-    if (!note || before.get(note.id) === written.get(note.id)) return {note, report};
+    if (!note || before.get(note.id) === written.get(note.id)) { keepRead(kind, from, rt, note, report); return {note, report}; }
   }
+}
+// 이 화면에서 읽은 보고서(이 탭 메모리만, 기간 12개까지): 본 기간으로 돌아오면 그것부터 그리고 뒤에서 다시 읽는다. 읽은 뒤 이 화면이 그 노트를 저장했으면 옛 글이므로 주지 않는다.
+const read = new Map();
+function keepRead(kind, from, rt, note, report) {
+  const key = flightKey(kind, from, rt); read.delete(key);
+  if (!report) return;
+  read.set(key, {note, report, writes:written.get(note.id)});
+  while (read.size > 12) read.delete(read.keys().next().value);
+}
+export function heldReport(kind, from, rt = window.KPTURuntime) {
+  const got = read.get(flightKey(kind, from, rt));
+  return got && got.writes === written.get(got.note.id) ? {note:got.note, report:got.report} : null;
 }
 const hasWriting = r => !!(r.lead || r.weeks.some(w => w.text.length) || r.themes?.length || Object.keys(r.edits).some(k => k.startsWith('t:')));
 const flights = new Map(); // 같은 기간을 두 번 만들지 않는다(화면을 나갔다 와도 이어서 기다림)
