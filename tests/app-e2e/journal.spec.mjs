@@ -6544,7 +6544,8 @@ for(const width of [412,1280])test(`[사업 관리] 양식 묶음을 읽지 못�
 // 지금 바탕 파일과 맞으면 그 칸으로 바로 묶음을 안다. 양식 파일 받기를 아주 늦춰도 두 탭(주간 보고·사업 관리) 요약표가 처음부터 묶음 표로
 // 그 받기를 기다리지 않고 뜬다(E2E_PF2_STRICT=1: 10초 지연에서 PC 1.5초·폰 CPU 4배 3초 기준). 이름·글은 합성 값.
 // how='this': 그 주 주간 보고를 이미 한 번 연 주(그 주 첫 초안 칸). how='last': 그 주는 아직 안 열었고 지난주에 Web2가 만든 확정 파일이 이번 주 바탕(지난주 칸).
-for(const how of ['this','last'])for(const width of [412,1280])test(`PF2: 서버 칸(${how==='this'?'그 주 첫 초안':'지난주 확정'})으로 두 탭 요약표가 양식 파일 받기를 기다리지 않고 처음부터 묶음 표 ${width}`,async({page})=>{
+// how='old': 저장된 첫 초안은 있으나 지금 바탕 파일의 것인지 모르는 주(자료실에 새 확정본이 올라옴) — 그 칸의 묶음으로 먼저 그리고 파일은 뒤에서 연다.
+for(const how of ['this','last','old'])for(const width of [412,1280])test(`PF2: 서버 칸(${{this:'그 주 첫 초안',last:'지난주 확정',old:'다른 바탕의 옛 초안'}[how]})으로 두 탭 요약표가 양식 파일 받기를 기다리지 않고 처음부터 묶음 표 ${width}`,async({page})=>{
  test.setTimeout(180000);
  await page.addInitScript(()=>{
   window.__pf2=[];
@@ -6566,12 +6567,12 @@ for(const how of ['this','last'])for(const width of [412,1280])test(`PF2: 서버
  const wheads=page.locator('#journalRoot [data-weekly-flow-cells="summary"] [data-biz-summary-box] table[data-bp-grouped] tbody th');
  await expect(wheads).toHaveText(['가상 묶음','사업영역 나']);
  await expect.poll(()=>f.exec.rows.find(r=>r.week_start==='2026-11-16')?.draft?.proposed?.base?.document_id,{timeout:15000}).toBe('doc-team');
- if(how==='last'){
+ if(how!=='this'){
   // 이번 주 칸을 지우고, 같은 칸을 지난주(11.9) 칸 + 지난주 확정 파일 id(= 이번 주 바탕 doc-team)로 옮긴다.
   const row=f.exec.rows.find(r=>r.week_start==='2026-11-16'),p=row.draft.proposed;delete row.draft.proposed;
   let prev=f.exec.rows.find(r=>r.week_start==='2026-11-09');
   if(!prev){prev={id:'x-prev',workspace_id:'w',week_start:'2026-11-09',items:[],carried_at:null,draft:null,draft_saved_at:null,updated_at:'2026-11-10T00:00:00Z'};f.exec.rows.push(prev)}
-  prev.draft={...(prev.draft??{v:1,base:null,me:'',me_from:'',date:'',rows:[],titles:[]}),proposed:{...p,base:{from:'confirmed',document_id:'doc-prev'}},confirmed:{document_id:'doc-team',at:'2026-11-14T00:00:00.000Z'}};
+  prev.draft={...(prev.draft??{v:1,base:null,me:'',me_from:'',date:'',rows:[],titles:[]}),proposed:{...p,base:{from:'confirmed',document_id:'doc-prev'}},...(how==='last'?{confirmed:{document_id:'doc-team',at:'2026-11-14T00:00:00.000Z'}}:{})};
  }
  // ② 새로 들어온다. 양식 파일 받기는 10초(실사용 드라이브 받기·한글 풀기 흉내), 폰은 CPU 4배.
  // 기본(CI 병렬 실행)은 30초로 아주 늦춰 '파일을 기다렸나'를 크게 가른다(상한 = 그 절반). E2E_PF2_STRICT=1 은 10초 + 숫자 기준(PC 1.5초·폰 3초)으로 혼자 돌려 잰다.
@@ -6615,6 +6616,38 @@ for(const how of ['this','last'])for(const width of [412,1280])test(`PF2: 서버
  expect(shapes.length).toBeGreaterThan(0);
  expect(shapes.filter(([,grouped])=>!grouped)).toEqual([]);
  expect(f.errors.filter(e=>!/400/.test(e))).toEqual([]);
+});
+
+// 기다림의 끝: 사업 목록을 못 읽으면 2. 1) 요약표가 회색 줄로 남지 않고 실패 한 줄 + [다시], 누르면 다시 읽어 표가 뜬다.
+for(const width of [412,1280])test(`[주간 정리] 요약표: 사업 목록을 못 읽으면 회색 줄 대신 실패 안내와 [다시] → 누르면 표 ${width}`,async({page})=>{
+ const f=await weekLinesFixture(page,{width,hwpx:true});
+ await page.route(u=>u.origin===SB&&['/rest/v1/app_report_line_marks','/rest/v1/app_report_snapshots'].includes(u.pathname),r=>r.fulfill({json:[]}));
+ await installBusinessNowServer(page,{});
+ f.catalog.fail=true;
+ await openJournal(page,width);await openWeekly(page);
+ for(let i=0;i<6;i++)await page.locator('#journalRoot [data-journal-next]').click();
+ const box=page.locator('#journalRoot [data-weekly-flow-cells="summary"]');
+ await expect(box.locator('[data-wait-fail]')).toContainText('불러오지 못했어요');
+ await expect(box.locator('[data-wait]')).toHaveCount(0);
+ f.catalog.fail=false;
+ await box.locator('[data-bp-reload]').click();
+ await expect(box.locator('table.biz-sum-table tbody th').first()).toBeVisible();
+ await expect(box.locator('[data-wait-fail]')).toHaveCount(0);
+});
+// 4. 조직보고: 기록을 못 읽으면 실패 한 줄 + [다시].
+for(const width of [412,1280])test(`[주간 정리] 4. 조직보고: 기록을 못 읽으면 [다시]로 다시 읽는다 ${width}`,async({page})=>{
+ await weekLinesFixture(page,{width,hwpx:true});
+ let fail=true;
+ await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/app_report_line_marks',r=>fail?r.fulfill({status:500,json:{message:'QA failure'}}):r.fulfill({json:[]}));
+ await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/app_report_snapshots',r=>r.fulfill({json:[]}));
+ await installBusinessNowServer(page,{});
+ await openJournal(page,width);await openWeekly(page);
+ for(let i=0;i<6;i++)await page.locator('#journalRoot [data-journal-next]').click();
+ await expect(orgTable(page).locator('[data-wait-fail]')).toContainText('조직보고를 불러오지 못했어요');
+ fail=false;
+ await orgTable(page).locator('[data-rw-reload]').click();
+ await expect(orgRow(page,OA)).toBeVisible();
+ await expect(orgTable(page).locator('[data-wait-fail]')).toHaveCount(0);
 });
 
 // WEEKLY-줄눌러고치기(이슈 #3818, 사용자 12/8 "주간 보고 담당조직별 줄·5. 주요 일정 줄도 눌러서 바로 고치기"): 줄 ⋯ 메뉴를 거치지 않고
