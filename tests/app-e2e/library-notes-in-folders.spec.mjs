@@ -310,3 +310,42 @@ test.describe('노트 끌어 옮기기(LIBDRAG112)',()=>{
     });
   });
 });
+
+// 2026-12-27 사용자 요청: 업무 자료 폴더 우클릭·폴더에 들어가 빈칸 우클릭(폰은 ⋯)에 [새 노트] — 그 폴더가 골라진 새 노트 창, 저장하면 보던 화면 그대로 그 폴더에 노트 줄이 생긴다.
+async function bootNew(page,width,opt={}){
+  const r=await bootLibrary(page,width,{folders:FOLDERS,items:ITEMS,docs:DOCS,init:{viewPrefs:{library_two:false}},before:async(p,s)=>{
+    await noteServer(opt)(p,s);
+    await p.route(`${SB}/rest/v1/app_note_folders*`,route=>opt.mirror===false?route.fallback():route.fulfill({json:NOTE_FOLDERS.map(f=>({...f,workspace_id:'workspace-1',sort_order:0,color:null}))}));
+    await p.route(`${SB}/rest/v1/app_notes*`,route=>{const req=route.request();if(req.method()!=='POST')return route.fallback();
+      const body=req.postDataJSON(),row={...note(body.id||U(300+s.notes.length),body.metadata?.folder_id||null,body.title,'2026-12-27T01:00:00Z'),...body,metadata:body.metadata||{}};row.id||=U(300+s.notes.length);s.noteWrites.push({method:'POST',id:row.id,body});s.notes.push(row);return route.fulfill({status:201,json:[row]})});
+  }});
+  await page.locator('#libraryGroupBy').selectOption({label:'폴더'});return r;
+}
+const newWin=page=>page.locator('.ed-window');
+async function writeNew(page,title){const w=newWin(page);await expect(w).toBeVisible();await w.locator('[data-edw-title]').fill(title);await w.locator('[data-edw-save]').click();await expect(w).toHaveCount(0)}
+const madeRow=(page,title)=>page.locator('#documentList .lu-row[data-lu-note]',{hasText:title});
+const spot=async(page,title,s,folder)=>{await expect(madeRow(page,title)).toBeVisible();expect(s.notes.find(n=>n.title===title)?.metadata.folder_id).toBe(folder)};
+
+test('새 노트 PC 1280: 폴더 줄 우클릭 → 그 폴더, 들어간 폴더 빈칸 우클릭 → 그 폴더, 맨 위 빈칸 → 폴더 밖. 화면은 업무 자료 그대로, 저장 안 하면 없음',async({page})=>{
+  const {errors,s}=await bootNew(page,1280);
+  await page.locator(`#libraryFolderNav [data-lu-nav="${LA}"]`).click({button:'right'});const fm=page.locator('#luFolderMenu button');await expect(fm.nth(0)).toContainText('이 폴더로 들어가기');await expect(fm.nth(1)).toHaveText('새 노트');await expect(fm.nth(2)).toHaveText('새 폴더');
+  await fm.nth(1).click();await expect(newWin(page)).toContainText('가상 A');await writeNew(page,'가상 새 노트 갑');await expect(page.locator('#libraryView')).toBeVisible();await expect.poll(()=>s.notes.find(n=>n.title==='가상 새 노트 갑')?.metadata.folder_id).toBe(NA);
+  await enter(page,LA,1280);await spot(page,'가상 새 노트 갑',s,NA);
+  const card=await page.locator('#libraryListCard').boundingBox(),blank=()=>page.mouse.click(card.x+card.width-60,card.y+card.height-14,{button:'right'});
+  await blank();const am=page.locator('#luAreaMenu button');await expect(am.nth(0)).toHaveText('새 노트');await expect(am.nth(1)).toHaveText('새 폴더');await am.nth(0).click();await expect(newWin(page)).toContainText('가상 A');await writeNew(page,'가상 새 노트 을');await spot(page,'가상 새 노트 을',s,NA);
+  // 저장하지 않고 닫으면 아무것도 생기지 않는다.
+  const before=s.notes.length;await blank();await am.nth(0).click();await expect(newWin(page)).toBeVisible();await newWin(page).locator('.ed-window-close').click();await expect(newWin(page)).toHaveCount(0);expect(s.notes.length).toBe(before);
+  await page.locator('#libraryFolderNav').getByText('업무 자료 전체').click();await blank();await am.nth(0).click();await expect(newWin(page)).toContainText('01. 업무');await writeNew(page,'가상 밖 노트');await spot(page,'가상 밖 노트',s,NR);
+  expect(errors).toEqual([]);
+});
+test('새 노트: 업무 메모 거울이 없는 작업공간에는 줄이 없다',async({page})=>{
+  await bootNew(page,1280,{mirror:false});await page.locator(`#libraryFolderNav [data-lu-nav="${LA}"]`).click({button:'right'});await expect(page.locator('#luFolderMenu button').nth(1)).toHaveText('새 폴더');await expect(page.locator('#luFolderMenu')).not.toContainText('새 노트');
+});
+test.describe('새 노트 폰 412',()=>{
+  test.use({hasTouch:true,isMobile:true});
+  test('폴더 ⋯ → [새 노트] → 저장하면 그 폴더에 줄',async({page})=>{
+    const {errors,s}=await bootNew(page,412);await page.locator(`#documentList [data-lu-node-menu="f:${LA}"]`).click();const item=page.locator('#luFolderMenu button',{hasText:'새 노트'});await expect(item).toBeVisible();await item.click();
+    await expect(newWin(page)).toContainText('가상 A');await writeNew(page,'가상 폰 노트');await expect.poll(()=>s.notes.find(n=>n.title==='가상 폰 노트')?.metadata.folder_id).toBe(NA);await enter(page,LA,412);await expect(madeRow(page,'가상 폰 노트')).toBeVisible();
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);expect(errors).toEqual([]);
+  });
+});

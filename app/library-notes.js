@@ -5,19 +5,19 @@
 // 그리기 주인은 library-upload.js 하나 — 이 파일은 노트 줄 HTML·메뉴 HTML·노트 줄 동작(열기·이름 바꾸기·옮기기·노트에서 보기·삭제)만 맡는다.
 // 저장은 모두 기존 노트 길: 제목 PATCH(판 확인), 폴더 = basket-data.js setNoteFolderRef, 삭제 = 노트 휴지통(basket-record-delete.js deleteNoteOriginal trash).
 import * as lock from './feature-lock.js';
-import {workMirror, workNoteRows, noteRowDate, noteMenuItems, folderNoteAsk} from './library-notes-model.mjs';
+import {workMirror, workNoteRows, noteRowDate, noteMenuItems} from './library-notes-model.mjs';
 import {GOTO_FOLDER_LABEL} from './goto-folder.mjs';
 import {MENU_WORDS} from './menu-words.mjs';
 import {rowDotsShown} from './input-kind.mjs';
 import {iconSvg} from './tree-icons.js';
-import {notify, askActions} from './small-notice.js';
+import {notify} from './small-notice.js';
 import {readPages, eachLane} from './page-reads.mjs';
 
 const enc = encodeURIComponent;
 const PAGE = 1000, CHUNK = 80;
 export const NOTE_TAG = '노트';
+export const NEW_NOTE_LABEL = '새 노트';
 export const NOTE_VIEW_LABEL = '노트에서 보기';
-export const FOLDER_NOTES_WORDS = Object.freeze({ask: n => `이 폴더 안 노트 ${n}개도 함께 삭제할까요?`, note: '폴더를 되살리면 노트도 함께 돌아와요.', trash: '함께 삭제', keep: '노트는 남기기', cancel: '취소'});
 
 // 업무 메모 거울 폴더와 그 안 노트 읽기. 어느 단계든 실패하면(칸·표시가 아직 없음 등) 노트 없음 — 지금 화면 그대로.
 export async function readWorkNotes(api, workspace) {
@@ -32,21 +32,6 @@ export async function readWorkNotes(api, workspace) {
   const notes = (await eachLane(groups, part => readPages(off => api(`/rest/v1/app_notes?workspace_id=eq.${ws}&kind=eq.note&parent_note_id=is.null&record_kind=is.null&metadata->>folder_id=in.(${part})&select=id,title,created_at,updated_at,tags,metadata&order=updated_at.desc,id.desc&limit=${PAGE}&offset=${off}`), {size: PAGE}))).flat();
   return {mirror, folders: Array.isArray(rows) ? rows : [], notes};
 }
-
-// 업무 자료 폴더 [삭제] 앞 질문(사용자 결정 2026-12-14 질문 1). 서버 함수가 없거나(적용 전 404) 읽기에 실패하면 묻지 않고 지금 길(폴더 DELETE).
-// 돌려줌: {mode:null}(지금 길) | {cancel:true} | {mode:'trash'|'keep', notes:N}.
-export async function askFolderNotes(api, folderId, anchor) {
-  let reply;
-  try { reply = await api('/rest/v1/rpc/app_library_folder_note_count', {method: 'POST', body: {p_id: folderId}}); }
-  catch { return {mode: null}; }
-  const plan = folderNoteAsk(reply);
-  if (!plan.ask) return {mode: null};
-  const w = FOLDER_NOTES_WORDS;
-  const pick = await askActions(anchor?.isConnected ? anchor : globalThis.document?.activeElement, {text: w.ask(plan.notes), note: w.note,
-    actions: [{label: w.trash, value: 'trash', kind: 'primary'}, {label: w.keep, value: 'keep', kind: 'secondary'}, {label: w.cancel, value: '', kind: 'row-act'}]});
-  return pick === 'trash' || pick === 'keep' ? {mode: pick, notes: plan.notes} : {cancel: true};
-}
-export const folderTrashRpc = (api, folderId, mode) => api('/rest/v1/rpc/app_library_folder_trash', {method: 'POST', body: {p_id: folderId, p_notes: mode}});
 
 // api·esc·workspace(): 자료실 것. render(): 목록 다시 그리기. folders(): 지금 보이는 업무 자료 폴더. moveSheet: 폴더 고르기 창 열기(opts).
 export function createLibraryNotes({api, esc, workspace, render, folders, rt = globalThis.window?.KPTURuntime}) {
@@ -96,6 +81,10 @@ export function createLibraryNotes({api, esc, workspace, render, folders, rt = g
       onSavedLate: again,
       onClose: ({saved} = {}) => { if (saved) again(); const el = reading?.id === id ? readEl : rowEl(id) || back; if (el?.isConnected) el.focus({preventScroll: true}); }});
   }
+
+  // 새 노트: 누를 때 받는 library-note-new.js가 새 노트 창을 연다.
+  const canCreate = () => ready && state.mirror.on;
+  const create = (folder, anchor = null) => import('./library-note-new.js').then(m => m.newLibraryNote({rt, load, render, rowEl, folder, anchor, canCreate, mirror: () => state.mirror}), () => notify('새 노트를 열지 못했어요. 다시 시도해 주세요.', {error: true, record: false}));
 
   // 읽기(요청 4420 LIBNOTE, 승인 시안 docs/design/approved/libnote-open-in-pane.md): 노트를 누르면 오른쪽 내용 칸(두 칸이면 누른 칸, 폰은 그 자리 전체)이 그 노트 읽기 화면으로 바뀐다.
   // 칸을 바꾸는 일은 library-upload.js 그리기 끝에서 placeRead(box)를 부르는 한 곳 — 목록을 다시 그려도 이 읽기 칸(readEl)은 그대로 다시 얹는다(스크롤·읽던 자리 유지).
@@ -294,7 +283,7 @@ export function createLibraryNotes({api, esc, workspace, render, folders, rt = g
     else if (kind === 'view') void viewWorkNote(id, rt);
     else if (kind === 'delete') void remove(id);
   }
-  return {load, rows, rowHtml, menuHtml, act, open: openRead, edit: openEditor, placeRead, closeRead, reading: () => reading?.id || null, rename, remove, moveTo, canMoveTo, inFolder, setOrder, title: id => String(byNote(id)?.title || ''), has: id => !!byNote(id) && !gone.has(id), libFolderOf, ready: () => ready, waiting: () => loading,
+  return {canCreate, create, newLabel: NEW_NOTE_LABEL, load, rows, rowHtml, menuHtml, act, open: openRead, edit: openEditor, placeRead, closeRead, reading: () => reading?.id || null, rename, remove, moveTo, canMoveTo, inFolder, setOrder, title: id => String(byNote(id)?.title || ''), has: id => !!byNote(id) && !gone.has(id), libFolderOf, ready: () => ready, waiting: () => loading,
     renaming: () => !!renaming};
 }
 
