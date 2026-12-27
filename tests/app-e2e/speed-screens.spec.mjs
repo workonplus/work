@@ -153,7 +153,7 @@ test('업무 자료: 휴지통 건수 답을 붙들어도 목록이 보이고 �
   await expect(row).toHaveCount(1);
   expect(await top()).toBe(before); // 줄 자리는 그대로
   const profile = log.since('library').filter(r => /\/app_profiles\?/.test(r.url)).map(r => new URL(r.url).searchParams.get('select'));
-  expect(profile).toEqual(['document_categories,library_view,library_receive_folder,weekly_folder,weekly_team_folder']);
+  expect(profile).toEqual(['library_view,document_categories,library_receive_folder,weekly_folder,weekly_team_folder']);
   expect(errors).toEqual([]);
 });
 
