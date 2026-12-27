@@ -103,6 +103,23 @@ test('operator check that failed at open is asked again when a newer version app
   await advance(page,CHECK_GAP);await visible(page);
   await expect(notice(page)).toBeVisible();
 });
+// 운영자 판정 물음은 화면 부품들이 함께 쓴다(my-features.js는 가는 중인 물음 하나를 나눠 쓴다). 서버가 잠깐 안 될 때 다른 부품이 먼저 보낸 물음에
+// 새 판 안내가 얹혔다가 그것이 실패하면, 서버가 돌아왔어도 다음 확인까지 안내가 뜨지 않았다. 얹힌 물음이 실패하면 스스로 한 번 더 묻는다.
+test('a failed operator check started by another part of the screen does not swallow the notice',async({page})=>{
+  const featuresDown={on:true};await boot(page,{featuresDown});await page.clock.install();
+  let release,asks=0;const held=new Promise(done=>{release=done});
+  await page.route(url=>url.pathname.endsWith('/rpc/app_my_features'),async route=>{
+    asks++;
+    if(asks===1){await held;return route.fulfill({status:503,contentType:'application/json',body:'{}'})}
+    featuresDown.on=false;return route.fallback();
+  });
+  // 다른 부품의 물음이 먼저 떠 있다(화면이 실제로 받은 my-features.js 그 파일).
+  await page.evaluate(()=>{const src=performance.getEntriesByType?.('resource').map(e=>e.name).find(n=>/\/my-features\.js/.test(n))||new URL('./my-features.js',document.baseURI).href;return import(src).then(m=>{void m.myFeaturesOrNull()})});
+  await expect.poll(()=>asks).toBe(1);
+  await response(page,current+1);await visible(page);await settled(page);
+  expect(asks).toBe(1);release();
+  await expect(notice(page)).toBeVisible();expect(asks).toBe(2);
+});
 // #4205: 앞 물음이 느려 아직 안 끝났을 때 새 판을 또 보면, 그 물음이 실패로 끝난 뒤 다시 물어 안내가 떠야 한다(전에는 다음 확인까지 안 떴다).
 test('a newer version seen while the operator check is still pending is asked again once that check fails',async({page})=>{
   const featuresDown={on:true};await boot(page,{featuresDown});await page.clock.install();
