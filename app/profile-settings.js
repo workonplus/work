@@ -26,13 +26,18 @@ const PAGE_TITLE={name:'이름',home:'홈 칸',edit:'글쓰기 손잡이',push:'
 const titleOf=key=>PAGE_TITLE[key];
 // 모듈이 알려 주는 첫 화면 요약(오른쪽 회색 글). show=false면 그 줄을 그리지 않는다(드라이브 연결 없음·Claude 연결 행 없음·사용 현황 줄 없음 — 서버 답이 정함).
 // known=false: 아직 서버 답을 못 받음(그동안은 주소로 바로 연 그 장을 닫지 않는다).
-// 첫 화면은 아래 장 요약을 모두 받은 뒤(또는 그 장이 못 읽혀 빈 요약으로 정해진 뒤) 한 번에 그린다 — 오른쪽 회색 글·줄이 나중에 끼어들거나 바뀌지 않게(AGENTS.md 4절).
+// 첫 화면의 줄은 기능 목록(대개 앱을 켤 때 이미 받음)만 알면 곧바로 다 그린다. 오른쪽 회색 요약은 서버 답이 오는 대로 그 줄 안에서만 채운다(줄 수·자리는 그대로).
+// 전에는 요약 열 개를 모두 받을 때까지 화면을 비워 두어, 하나만 늦어도 몇 초씩 빈 화면이었다(12/28 사용자 "내 프로필도 느려").
 // TGBOT PR4: [텔레그램 봇 연결 ›]은 서버 허용 표에 tg_bot이 있고 tg-bot 함수가 상태를 답하는 작업공간에만(tg-bot-settings.js가 정함).
 const HIDEABLE=['drive','mcp','tgsend','tgbot','status','weekly'];
 const SUMMARY_KEYS=['home','edit','push','backup','drive','mcp','tgsend','tgbot','weekly','status'];
 const freshSummaries=()=>Object.fromEntries(SUMMARY_KEYS.map(k=>[k,{show:!HIDEABLE.includes(k),text:'',known:false}]));
 const summaries=freshSummaries();
-const summariesKnown=()=>SUMMARY_KEYS.every(k=>summaries[k].known);
+// 답이 오기 전에 줄을 둘지: 그 줄을 여는 기능 키가 있으면 둔다(서버가 같은 키로 막는다). 키를 모르거나 전체 기능이 아닌 사람의 드라이브·Claude 연결·사용 현황은 답을 기다려 한 번에 그린다.
+const ROW_FEATURE={tgsend:'tg_send',tgbot:'tg_bot',weekly:'weekly_report'};
+let mine=null,hasKey=()=>false;
+const rowShown=key=>{const s=summaries[key];if(!s||s.known||!HIDEABLE.includes(key))return s?.show!==false;return Array.isArray(mine)&&hasKey(mine,ROW_FEATURE[key]||'full_app')};
+const rowsSettled=()=>HIDEABLE.every(k=>summaries[k].known||(Array.isArray(mine)&&(ROW_FEATURE[k]||hasKey(mine,'full_app'))));
 // 요청 3838 LB5: '업무' 묶음 [주간 보고 폴더 ›](weekly-folder-settings.js). 서버 칸이 아직 없으면 줄이 없다. 첫 화면은 이 답을 받은 뒤 한 번에 그린다(줄이 나중에 끼어들지 않게).
 // TGSEND PR4: [텔레그램 보내기 ›]는 서버 화면 확인(운영자 기능 tg_send)이 참일 때만(tg-send-settings.js가 정함).
 let sl=null,page='',entered=false;
@@ -44,9 +49,11 @@ const slReady=import('./settings-list.mjs').then(m=>(sl=m));
 let feeds=null,ops=null;
 async function loadFeeds(){
   try{
-    const [model,mine,mark]=await Promise.all([import('./menu-model.mjs'),import('./my-features.js'),import('./ops-mark.mjs')]);
-    ops=mark;feeds=model.profileViews(await mine.myFeaturesOrNull(rt));
+    const [model,features,mark,full]=await Promise.all([import('./menu-model.mjs'),import('./my-features.js'),import('./ops-mark.mjs'),import('./full-app.mjs')]);
+    const got=await features.myFeaturesOrNull(rt);
+    ops=mark;hasKey=full.hasKey;mine=got;feeds=model.profileViews(got);
   }catch{feeds=[]}
+  renderRoot();
 }
 // 운영자 전용 항목 배경색(2026-12-09): 운영자 기능 키로만 켜지는 줄(통화·텔레그램 소식·블로그)에 공용 표시(ops-mark.mjs)를 붙인다.
 const feedAttrs=v=>({'data-ps-goto':v.view,...(ops?.isOpsEntry(v)?{class:ops.OPS_CLASS}:{})});
@@ -73,9 +80,9 @@ function installView(){
 // 첫 화면: 묶음별 한 줄 메뉴만. 요약은 각 모듈이 읽은 서버 값(onSummary).
 let rootHtml='';
 function renderRoot(){
-  const root=$('#psRoot');if(!root||!sl||feeds===null||!summariesKnown())return;
+  const root=$('#psRoot');if(!root||!sl||feeds===null||!rowsSettled())return;
   const nav=(key,sum)=>sl.navRow({label:titleOf(key),sum,attrs:{'data-ps-open':key}});
-  const show=key=>summaries[key]?.show!==false;
+  const show=rowShown;
   const text=key=>summaries[key]?.text||'';
   const html=sl.groupHtml([nav('name',saved.name)])
     +sl.groupHtml([nav('home',text('home')),nav('edit',text('edit')),nav('push',text('push')),sl.navRow({label:'잠금',attrs:{'data-ps-goto':'lock'}})],{title:'앱'}) // 요청 4315: 계정 메뉴의 [잠금]을 옮김(?view=lock 그대로)
@@ -89,7 +96,23 @@ function renderRoot(){
     +sl.groupHtml([sl.actionRow({label:'로그아웃',danger:true,attrs:{'data-ps-logout':''}})]);
   // 같은 모양이면 다시 그리지 않는다 — 첫 화면의 그리는 곳은 이 함수 하나이고, 달라진 때만 바꾼다(여러 장이 비슷한 때에 알려도 같은 줄을 두 번 갈아 끼우지 않게).
   if(html===rootHtml&&root.firstChild)return;
-  rootHtml=html;root.innerHTML=html;
+  rootHtml=html;
+  if(!fillSums(root,html))root.innerHTML=html;
+}
+// 줄이 그대로이고 요약 글만 다르면 그 글만 바꾼다 — 누르는 중인 줄을 갈아 끼워 누름을 놓치거나 초점을 잃지 않게.
+function fillSums(root,html){
+  if(!root.firstChild)return false;
+  const next=root.cloneNode(false);next.innerHTML=html;
+  const bare=box=>{const copy=box.cloneNode(true);copy.querySelectorAll('.sl-sum').forEach(el=>el.remove());return copy.innerHTML};
+  if(bare(root)!==bare(next))return false;
+  const now=[...root.querySelectorAll('.sl-row')];
+  [...next.querySelectorAll('.sl-row')].forEach((row,i)=>{
+    const from=row.querySelector('.sl-sum'),to=now[i].querySelector('.sl-sum');
+    if(from&&to){if(to.textContent!==from.textContent)to.textContent=from.textContent}
+    else if(from)now[i].insertBefore(from.cloneNode(true),now[i].querySelector('.sl-end'));
+    else to?.remove();
+  });
+  return true;
 }
 function setSummary(key,next){summaries[key]={show:next?.show!==false,text:String(next?.text||''),known:true};renderRoot();if(page===key&&summaries[key].show===false&&HIDEABLE.includes(key))leavePage()}
 const pageAvailable=key=>key===''||(PAGES.includes(key)&&(!HIDEABLE.includes(key)||summaries[key].show||!summaries[key].known));
@@ -118,7 +141,8 @@ function leavePage(){
   if(entered&&window.KPTURouter?.current==='profile'&&history.state?.kptuView==='profile'){entered=false;history.back();return}
   window.KPTURouter?.setSub?.('profile',null,{replace:true});show('');
 }
-async function context(){if(!rt?.session||!(await rt.session.ensure()))return false;user=await api('/auth/v1/user');const rows=await api(`/rest/v1/app_workspace_members?user_id=eq.${user.id}&select=workspace_id&limit=1`);workspaceId=rows?.[0]?.workspace_id||null;return !!workspaceId}
+// 로그인한 사람·작업공간은 앱을 켤 때 이미 확인한 값(runtime-client.js context)을 쓴다. 없거나 다른 사람이면 전처럼 서버에 묻는다.
+async function context(){if(!rt?.session||!(await rt.session.ensure()))return false;const known=rt.context?.read?.(),me=rt.session.read?.()?.user?.id;if(known?.user?.id&&known.workspace?.id&&known.user.id===me){user=known.user;workspaceId=known.workspace.id;return true}user=await api('/auth/v1/user');const rows=await api(`/rest/v1/app_workspace_members?user_id=eq.${user.id}&select=workspace_id&limit=1`);workspaceId=rows?.[0]?.workspace_id||null;return !!workspaceId}
 const nameValue=()=>($('#psName')?.value||'').trim();
 const affilValue=()=>($('#psAffil')?.value||'').replace(/\s+/g,' ').trim();
 const FIELDS=[['#psName','name'],['#psAffil','affil']];
@@ -126,13 +150,10 @@ async function load(){
   if(!user&&!(await context()))return false;
   // 휴대폰 알림으로 바로 연 '텔레그램 보내기' 장(10분 안에 확인)은 이름·소식 읽기를 기다리지 않고 먼저 읽는다.
   const tgFirst=page==='tgsend'?loadTgSend():null;
-  const [profile]=await Promise.all([api(`/rest/v1/app_profiles?user_id=eq.${user.id}&select=user_id,display_name,union_name,department_name,job_title&limit=1`),loadFeeds(),loadWeekly()]);
-  const p=profile?.[0]||{},next={name:p.display_name||user.user_metadata?.display_name||'',affil:affilOf(p)};
-  // 고치던 칸(서버 값과 달라진 칸)은 덮어쓰지 않는다. 고치지 않은 칸만 서버 값으로 맞춘다.
-  for(const [id,key] of FIELDS){const el=$(id);if(el&&el.value.trim()===saved[key])el.value=next[key]}
-  saved=next;
+  const reading=Promise.all([api(`/rest/v1/app_profiles?user_id=eq.${user.id}&select=user_id,display_name,union_name,department_name,job_title&limit=1`),loadFeeds()]);
   if(!summaries.status.known)statusMount?.refresh();
-  renderRoot();
+  // 장들은 이름 읽기를 기다리지 않고 나란히 읽는다.
+  void loadWeekly();
   void loadPush();
   void loadBackup();
   void loadDriveFolders();
@@ -141,6 +162,12 @@ async function load(){
   void loadTgBot();
   void loadHomeOff();
   void loadEdGrips();
+  const [profile]=await reading;
+  const p=profile?.[0]||{},next={name:p.display_name||user.user_metadata?.display_name||'',affil:affilOf(p)};
+  // 고치던 칸(서버 값과 달라진 칸)은 덮어쓰지 않는다. 고치지 않은 칸만 서버 값으로 맞춘다.
+  for(const [id,key] of FIELDS){const el=$(id);if(el&&el.value.trim()===saved[key])el.value=next[key]}
+  saved=next;
+  renderRoot();
   return true;
 }
 // S71-34 PROFILE-주간캘린더칸삭제(사용자 11/26): '주간 정리 일정 캘린더' 칸은 없앴다. 주간 정리는 모든 캘린더 일정을 읽고, 이미 저장된 값
@@ -278,8 +305,8 @@ async function boot(){
   dropInvite();window.KPTURouter?.on?.('profile',dropInvite);
   if(!(await context()))return false;
   // 사용 현황은 로그인·작업공간을 안 뒤에 붙인다(그 전 첫 읽기는 운영자 기능을 '없음'으로 잘못 알아 장을 닫을 수 있다).
-  installStatus();bind();await load();window.KPTUProfileSettings={reload:load};return true;
+  installStatus();bind();window.KPTUProfileSettings={reload:load};const rows=loadFeeds();void load().catch(err=>console.error('profile settings load',err?.name||'Error'));await rows;return true;
 }
-window.addEventListener('kptu:session-changed',async()=>{user=null;workspaceId=null;saved={...EMPTY_SAVED};feeds=null;Object.assign(summaries,freshSummaries());rootHtml='';$('#psRoot')?.replaceChildren();for(const [id] of FIELDS){const el=$(id);if(el)el.value=''}renderRoot();if(await context()){bind();await load()}});
+window.addEventListener('kptu:session-changed',async()=>{user=null;workspaceId=null;saved={...EMPTY_SAVED};feeds=null;mine=null;Object.assign(summaries,freshSummaries());rootHtml='';$('#psRoot')?.replaceChildren();for(const [id] of FIELDS){const el=$(id);if(el)el.value=''}renderRoot();if(await context()){bind();await load()}});
 window.__KPTU_PROFILE_SETTINGS_READY__=boot().catch(err=>{console.error('profile settings init',err);return false});
 })();
