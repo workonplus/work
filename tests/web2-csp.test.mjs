@@ -51,32 +51,32 @@ test('정책: 옛 Web1 게시판 원문 주소·wss: 없음, 앱 코드도 그 �
   for (const file of ['app/index.html', 'app/app.js', 'app/loader-v2.js']) assert.doesNotMatch(readFileSync(file, 'utf8'), /raw\.githubusercontent\.com/);
 });
 
-// #3646 CSP 2-2단계 준비: 다음에 켤 막는 정책은 준비만 해 두고 Worker는 아직 지금 정책을 붙인다. 값은 1단계와 한 글자도 다르지 않다.
-test('다음 막는 정책(준비): 지금 것 + 스타일·연결·영상·글꼴·칸막이·manifest·form, img-src·default-src는 아직 없음, Worker는 아직 안 씀', () => {
+// #3646 CSP 다음 판 준비: 지금 막는 것 + 연결·영상·칸막이. Worker는 아직 붙이지 않는다. 값은 1단계와 한 글자도 다르지 않다.
+test('다음 막는 정책(준비): 지금 것 + 연결·영상·칸막이, img-src·default-src는 아직 없음, Worker는 아직 안 씀', () => {
   const next = WEB2_ENFORCE_CSP_NEXT.split('; '), names = next.map(part => part.split(' ')[0]);
   assert.deepEqual(names, [...WEB2_ENFORCE_NEXT_DIRECTIVES]);
-  assert.deepEqual(names.slice(0, WEB2_ENFORCE_DIRECTIVES.length), [...WEB2_ENFORCE_DIRECTIVES], '지금 막는 것은 그대로 앞에');
-  assert.deepEqual(names.slice(WEB2_ENFORCE_DIRECTIVES.length), ['style-src', 'connect-src', 'media-src', 'font-src', 'frame-src', 'manifest-src', 'form-action']);
+  assert.deepEqual(names, [...WEB2_ENFORCE_DIRECTIVES, 'connect-src', 'media-src', 'frame-src']);
   for (const part of next) assert.ok(WEB2_CSP.split('; ').includes(part), part);
-  assert.ok(!names.includes('img-src') && !names.includes('default-src'), '기사 사진(읽을 거리 원문) 결정 전에는 넣지 않는다');
+  assert.ok(!names.includes('img-src') && !names.includes('default-src'), '기사 사진(읽을 거리 원문)은 보고만');
   assert.ok(!/report-(uri|to)/.test(WEB2_ENFORCE_CSP_NEXT));
-  // 켜기 전: Worker 원본은 다음 정책을 아직 가져가지 않는다(켤 때 이 줄과 아래 Worker 응답 시험을 함께 고친다).
   assert.doesNotMatch(readFileSync('cloudflare/bokdoong-router.mjs', 'utf8'), /WEB2_ENFORCE_CSP_NEXT/);
-  // 읽을 거리 원문의 기사 사진은 지금도 기사 사이트 주소에서 바로 온다 — img-src를 넣기 전에 정할 것.
+  // 읽을 거리 원문의 기사 사진은 기사 사이트 주소에서 바로 온다 — img-src를 넣기 전에 정할 것.
   assert.match(readFileSync('app/now-detail.js', 'utf8'), /<img class="nd-img" data-nd-img src="\$\{esc\(b\.src\)\}"/);
 });
 
-// OPS1(#3646) 2단계 첫 판: 막는 정책은 스크립트 쪽 지시어만, 값은 보고 전용 정책과 한 글자도 다르지 않고, 넓히는 값이 없다.
-test('막는 정책: 스크립트·작업자·플러그인·base·끼워 넣기만, 1단계 값 그대로, 보고 지시어 없음', () => {
+// OPS1(#3646) 2단계: 막는 정책의 지시어 목록을 고정한다. 값은 보고 전용 정책과 한 글자도 다르지 않고, 넓히는 값이 없다.
+test('막는 정책: 스크립트 쪽 + 스타일·글꼴·manifest·form, 1단계 값 그대로, 보고 지시어 없음', () => {
   const enforce = WEB2_ENFORCE_CSP.split('; ');
   assert.deepEqual(enforce.map(part => part.split(' ')[0]), [...WEB2_ENFORCE_DIRECTIVES]);
-  assert.deepEqual(WEB2_ENFORCE_DIRECTIVES, ['script-src', 'script-src-attr', 'worker-src', 'object-src', 'base-uri', 'frame-ancestors']);
+  assert.deepEqual(WEB2_ENFORCE_DIRECTIVES, ['script-src', 'script-src-attr', 'worker-src', 'object-src', 'base-uri', 'frame-ancestors',
+    'style-src', 'font-src', 'manifest-src', 'form-action']);
   for (const part of enforce) assert.ok(WEB2_CSP.split('; ').includes(part), part);
   assert.ok(!/report-(uri|to)/.test(WEB2_ENFORCE_CSP));
   for (const bad of ["'unsafe-inline'", "'unsafe-eval'", 'https:', '*', 'data:']) assert.ok(!enforce[0].split(' ').includes(bad), bad);
-  assert.ok(enforce.includes("frame-ancestors 'self'"));
-  assert.ok(enforce.includes("object-src 'none'"));
-  assert.ok(enforce.includes("script-src-attr 'none'"));
+  for (const part of ["frame-ancestors 'self'", "object-src 'none'", "script-src-attr 'none'", "form-action 'self'", "manifest-src 'self'", "font-src 'self' data:",
+    "style-src 'self' 'unsafe-inline'"]) assert.ok(enforce.includes(part), part);
+  // 그림·연결·영상·칸막이는 보고만: default-src(또는 frame-src를 대신하는 child-src)가 끼면 이들이 막히므로 함께 없어야 한다.
+  for (const name of ['default-src', 'child-src', 'img-src', 'connect-src', 'media-src', 'frame-src']) assert.ok(!enforce.some(part => part.startsWith(name + ' ')), name);
 });
 
 // SEC-Web2CSP I-5 보고 받는 곳: 보고 전용 정책에 report-to(새 방식)·report-uri(옛 방식)가 붙고, 둘 다 Edge csp-report 하나를 가리킨다.
@@ -107,7 +107,7 @@ test('Worker: workonplus.com의 Web2 첫 화면·로그인 화면에만 보고 �
       assert.equal(response.headers.get('Content-Security-Policy-Report-Only'), WEB2_CSP, `${url} ${status}`);
       assert.equal(response.headers.get('Referrer-Policy'), 'strict-origin-when-cross-origin');
       assert.equal(response.headers.get('Reporting-Endpoints'), WEB2_REPORTING_ENDPOINTS, `${url} ${status}`);
-      // OPS1 2단계 첫 판: 이 두 화면의 막는 CSP는 스크립트 쪽 정책(frame-ancestors 포함). 나머지 지시어는 계속 보고만.
+      // OPS1 2단계: 이 두 화면의 막는 CSP는 WEB2_ENFORCE_CSP(frame-ancestors 포함). 그림·연결·영상·칸막이는 계속 보고만.
       assert.equal(response.headers.get('Content-Security-Policy'), WEB2_ENFORCE_CSP, `${url} ${status}`);
     }
   }
@@ -148,7 +148,7 @@ test('Worker: workonplus.com의 Web2 응답 전부에 frame-ancestors·X-Frame-O
     assert.equal(response.headers.get('X-Frame-Options'), 'SAMEORIGIN', url);
     assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff', url);
   }
-  // 첫 화면은 막는 헤더(스크립트 쪽 + frame-ancestors)와 보고 전용 CSP가 함께 붙는다.
+  // 첫 화면은 막는 헤더(WEB2_ENFORCE_CSP)와 보고 전용 CSP가 함께 붙는다.
   const home = await request('https://workonplus.com/work/app/', page());
   assert.equal(home.headers.get('Content-Security-Policy-Report-Only'), WEB2_CSP);
 });
