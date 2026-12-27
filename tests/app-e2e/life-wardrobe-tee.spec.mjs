@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import { wardrobeServer, closet, folder, note, U, artPng } from './helpers/wardrobe-server.mjs';
-import { fingers, reload } from './helpers/wardrobe-lay.mjs';
+import { bigPic, enlarge, fingers, full, reload, shrink } from './helpers/wardrobe-lay.mjs';
 
 // 옷장 티셔츠(요청 12/26, 설계 docs/design/wardrobe-tee.md): 티셔츠 등록 종류, 등록하지 않고 색만 고르는 기본 무지티. 가짜 서버·코드로 그린 가짜 옷만. 시계 2026-10-06 10:00 KST.
 // 번호와 색은 app/wardrobe-plain-model.mjs·wardrobe-color-model.mjs의 값(tests/wardrobe-plain-model.test.mjs가 지킨다).
@@ -66,7 +66,7 @@ test('겹침은 등록한 티셔츠와 같다: 셔츠·겉옷 안에 들어가 �
   const { errors } = await open(page, 1280, 900, { notes: [...CLOTHES(), look([line(PANTS, 'bottom'), line(plainId(1, LONG), 'tee'), line(SHIRT, 'shirt'), line(COAT, 'outer')])], query: `&outfit=${LOOK}` }), D = detail(page); await expect(board(page)).toHaveAttribute('data-look', 'worn');
   expect(await idsOf(board(page))).toEqual([PANTS, plainId(1, LONG), SHIRT, COAT]); await sees(board(page), [[[50, 55], 'white', '앞이 열린 자리'], [[40, 60], 'coat', '겉옷 앞판'], [[32, 60], 'coat', '소매'], [[50, 15], 'skin', '얼굴'], [[36, 60], null, '소매와 몸통 사이']]);
   await pick(D, 'outer').click(); await sees(board(page), [[[50, 55], 'white', '셔츠 사이'], [[40, 60], 'shirt', '셔츠'], [[50, 76], 'white', '빼 입으면 허리 아래로']]); await D.locator('[data-lo-tuck="in"]').click(); await sees(board(page), [[[50, 76], 'tan', '넣어 입으면 바지 허리']]);
-  const p = await board(page).evaluate(el => { const r = el.querySelector('.lo-on > div').getBoundingClientRect(), f = el.getBoundingClientRect(); return { x: r.x - f.x + r.width * .5, y: r.y - f.y + r.height * .35 }; }); await board(page).click({ position: p }); const tip = D.locator('[data-lo-tip]'); await expect(tip).toHaveText('흰색 무지티 · 긴팔'); await expect(tip.locator('button')).toHaveCount(0); await tip.click(); await expect(tip).toHaveCount(0); await expect(D.locator('[data-lw-title]')).toHaveValue('가상 코디'); expect(errors).toEqual([]);
+  await enlarge(page, D.locator('[data-lo-board]')); const p = await bigPic(page).evaluate(el => { const r = el.querySelector('.lo-on > div').getBoundingClientRect(), f = el.getBoundingClientRect(); return { x: r.x - f.x + r.width * .5, y: r.y - f.y + r.height * .35 }; }); await bigPic(page).click({ position: p }); const tip = full(page).locator('[data-lo-tip]'); await expect(tip).toHaveText('흰색 무지티 · 긴팔'); await expect(tip.locator('button')).toHaveCount(0); await tip.click(); await expect(tip).toHaveCount(0); await shrink(page); await expect(D.locator('[data-lw-title]')).toHaveValue('가상 코디'); expect(errors).toEqual([]);
 });
 
 test('오늘 입음·달력·다시 선택: 등록한 옷에만 입은 날이 적히고 달력 그림에 무지티가 있으며, 옷 목록·벌 수에는 없다', async ({ page }) => {

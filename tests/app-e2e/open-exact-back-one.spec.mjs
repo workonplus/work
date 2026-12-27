@@ -40,6 +40,7 @@ async function fixture(page, width) {
   await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_notes', r => {
     const q = new URL(r.request().url()).searchParams, id = q.get('id') || '', kind = q.get('kind');
     if (r.request().method() !== 'GET' || (kind && kind !== 'eq.note')) return json(r, []);
+    if (['metadata->wardrobe->worn', 'metadata->habit->>day', 'metadata->>folder_id'].some(k => q.has(k))) return json(r, []); // 그날 생활 줄은 따로 시험한다
     const ids = id.startsWith('in.(') ? id.slice(4, -1).split(',') : id ? [id.slice(3)] : null, only = (q.get('or') || '').match(/folder_id\.in\.\(([^)]*)\)/)?.[1].split(',');
     const rows = s.notes.filter(n => (!ids || ids.includes(n.id)) && (!only || only.includes(n.metadata.folder_id))), from = Number(q.get('offset') || 0);
     return json(r, rows.slice(from, from + Number(q.get('limit') || 1000)));

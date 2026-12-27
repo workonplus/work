@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
-import { reload, spotOf } from './helpers/wardrobe-lay.mjs';
+import { bigPic, enlarge, full, reload, spotOf } from './helpers/wardrobe-lay.mjs';
 import { wardrobeServer, closet, folder, note, U, artPng } from './helpers/wardrobe-server.mjs';
 
 // 옷장은 [코디]부터(사용자 요청 2026-12-23, 설계 docs/design/wardrobe-outfit.md 1절): 어디로 들어와도 첫 칸은 [코디], [옷]은 주소에 cloth=all, 옛 주소는 그대로,
@@ -58,7 +58,7 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
     await from(SOLD); await expect(detail(page).locator('[data-lw-title]')).toHaveValue('가상 판 니트'); await detail(page).locator('[data-lw-title]').click(); await page.goBack(); await expect(detail(page)).toBeHidden(); await expect(view(page).locator('[data-lw-past-close]')).toBeVisible(); await expect.poll(() => place(page)).toEqual(['all', null]);
     await view(page).locator('[data-lw-past-close]').click(); await on(page, 'cloth', ['all', null]); await reload(page); await expect(card(page, KNIT)).toBeVisible(); await on(page, 'cloth', ['all', null]);
     await tab(page, 'outfit').click(); await card(page, LOOK).click(); await on(page, 'outfit', [null, LOOK]); const flat = detail(page).locator('.lo-board .lo-flat'); await expect(flat).toHaveAttribute('data-state', 'ready');
-    const at = await spotOf(flat, KNIT); await page.mouse.click(at.x, at.y); await detail(page).locator('[data-lo-tip]').click();
+    await enlarge(page, detail(page).locator('[data-lo-board]')); const at = await spotOf(bigPic(page), KNIT); await page.mouse.click(at.x, at.y); await full(page).locator('[data-lo-tip]').click(); await expect(full(page)).toHaveCount(0);
     await expect(detail(page).locator('[data-lw-title]')).toHaveValue('가상 회색 니트'); await expect.poll(() => place(page)).toEqual([KNIT, null]); await page.goBack(); await expect(detail(page).locator('[data-lw-title]')).toHaveValue('가상 출근'); await expect.poll(() => place(page)).toEqual([null, LOOK]); await page.goBack(); await expect(detail(page)).toBeHidden(); await on(page, 'outfit', [null, null]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0); expect(errors).toEqual([]);
   });
