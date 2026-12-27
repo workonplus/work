@@ -253,3 +253,17 @@ export function chipExtraMd(shape, dayEntries) {
   }
   return '';
 }
+
+// ---- 붙여 넣은 영양 글(repeat-meal-paste.mjs — 글을 읽을 때만 받는 큰 파일)과 화면이 함께 쓰는 작은 것 ----
+export const PASTE_KEYS = Object.freeze(['kcal', 'carb_g', 'protein_g', 'fat_g']);
+// 붙여 넣은 합계와 앱이 다시 더한 값이 10% 넘게 다른 칸들(붙여 넣은 합계가 0인 칸은 보지 않는다).
+export function pasteTotalDiff(items, total) {
+  if (!total) return [];
+  const sum = {kcal: 0, carb_g: 0, protein_g: 0, fat_g: 0};
+  for (const it of items || []) for (const k of PASTE_KEYS) sum[k] += Number(it?.[k]) || 0;
+  return PASTE_KEYS.filter(k => Number(total[k]) > 0 && Math.abs(sum[k] - total[k]) / total[k] > 0.1).map(k => ({key: k, pasted: total[k], sum: k === 'kcal' ? Math.round(sum[k]) : r1(sum[k])}));
+}
+
+// 사람이 준 값(붙여 넣음·손으로 넣음)인 칸인가: 참고 표 코드(ref) 없이 숫자가 하나라도 있는 칸. 이런 칸은 이름을 바꿔도
+// 참고 표·AI 추정으로 덮지 않는다(요청 4323 결정 '붙여넣기 없을 때만 추측해서 채워'). 서버에 따로 표시 칸을 두지 않아 다시 불러와도 같은 판정.
+export const userValues = it => !!it && !it.ref && PASTE_KEYS.some(k => Number(it[k]) > 0);
