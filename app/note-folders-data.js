@@ -35,8 +35,7 @@ const one = rows => { if (!Array.isArray(rows) || rows.length !== 1) throw new E
 export async function createNoteFolder({id, name, parent_id = null, sort_order = 0, parent = null}, rt = window.KPTURuntime) {
   if (parent && (parent.record_role === 'work' || parent.record_role === 'work_root')) {
     const result = await editWorkFolder({p_folder: parent.id, p_action: 'create', p_name: name, p_target: null, p_sort: Number.isInteger(sort_order) ? sort_order : null, p_color: null, p_notes: null, p_base: workBase(parent)}, rt);
-    // 업무 자료에는 만들었는데 노트 쪽 거울이 아직이다(다음 폴더 변경 때 서버가 맞춘다): '저장하지 못했어요'라고 하면 같은 폴더를 또 만들게 된다.
-    if (!result?.folder_id) throw Object.assign(new Error('WORK_FOLDER_LATE'), {code: 'WORK_FOLDER_LATE'});
+    if (!result?.folder_id) throw new Error('WORK_FOLDER_LATE'); // 만들었지만 거울이 아직
     return readOneFolder(result.folder_id, rt);
   }
   const body = {workspace_id: rt.context.read()?.workspace?.id, parent_id, name, sort_order, ...(id ? {id} : {})};
@@ -72,8 +71,7 @@ export async function editWorkFolder(body, rt = window.KPTURuntime, {follow = tr
   const result = await save(rt, '/rest/v1/rpc/app_note_work_folder_edit', {method: 'POST', body, singleFlight: false});
   if (!result || result.ok !== true) throw new Error('폴더를 저장하지 못했어요.');
   if (follow) askDriveFollow((path, opts) => rt.api(path, opts));
-  // 업무 자료 화면이 이미 열려 있던 앱이면 그 폴더 목록도 바로 새로 읽게 알린다(업무 자료 폴더를 고치는 다른 길과 같은 알림).
-  globalThis.window?.dispatchEvent?.(new CustomEvent('kptu:library-folders-changed', {detail: {}}));
+  globalThis.window?.dispatchEvent?.(new CustomEvent('kptu:library-folders-changed'));
   return result;
 }
 async function readOneFolder(id, rt) {
