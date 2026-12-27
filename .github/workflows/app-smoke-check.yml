@@ -336,6 +336,8 @@ on:
       - 'tests/overlap-weekly.test.mjs'
       - 'tests/overlap-paths.test.mjs'
       - 'tests/patch-patterns*'
+      - 'tests/flaky-patterns*'
+      - 'tests/app-e2e/**'
       - 'tests/unreached-app-files*'
       - 'blog/**'
       - 'share/**'
@@ -824,6 +826,8 @@ on:
       - 'tests/overlap-weekly.test.mjs'
       - 'tests/overlap-paths.test.mjs'
       - 'tests/patch-patterns*'
+      - 'tests/flaky-patterns*'
+      - 'tests/app-e2e/**'
       - 'tests/unreached-app-files*'
       - 'blog/**'
       - 'share/**'
@@ -1994,6 +1998,8 @@ jobs:
       # S71-74 UI-덮어쓰기땜질없애기: 넓은 MutationObserver·display:none!important·:has 숨김이 기준표보다 늘면 실패(AGENTS.md 5절).
       - name: Check patch-style overwrite patterns stay at or below baseline
         run: node --test tests/patch-patterns.test.mjs
+      - name: Check flaky test patterns stay at or below the baseline (이슈 3383)
+        run: node --test tests/flaky-patterns.test.mjs
 
       - name: Check no new unreached app files (앱 점검 08)
         run: node --test tests/unreached-app-files.test.mjs
