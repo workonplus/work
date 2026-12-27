@@ -99,7 +99,7 @@ for(const width of [390,1280])test.describe(`폴더 수정 ${width}`,()=>{
     await press(page,menuOf(page,'f:'+f2),width);await expect(page.locator('#luFolderMenu button')).toHaveText(['새 폴더','이름 바꾸기F2','폴더로 옮기기…','색 선택…','펼치기','삭제']);
     await page.keyboard.press('Escape');await expect(page.locator('#luFolderMenu')).toBeHidden();
     await libraryNodeHead(page,'f:'+f2).focus();await page.keyboard.press('Alt+ArrowUp');await expect.poll(()=>body(page,'p:top-a')).toEqual(['p:child-a1','f:'+f2,'f:'+f1,'a-1','a-2']);
-    expect(s.writes.slice(-1).map(w=>[w.method,w.id,w.body.sort_order])).toEqual([['PATCH',f2,0]]);
+    await expect.poll(()=>s.writes.slice(-1).map(w=>[w.method,w.id,w.body.sort_order])).toEqual([['PATCH',f2,0]]);
     await expect(libraryNodeHead(page,'f:'+f2)).toBeFocused();await expect(page.locator('#libraryFolderStatusLine')).toContainText('순서를 바꿨어요');
     // 이름 바꾸기.
     // 이름 바꾸기: 창 없이 줄 안에서 바로(Enter 저장). 저장하면 줄 위 한 줄에 '이름을 바꿨어요 · 되돌리기'.
@@ -146,7 +146,7 @@ for(const width of [390,1280])test.describe(`폴더 수정 ${width}`,()=>{
     await sheetRowId(page,'fa').focus();await page.keyboard.press('Enter');await expect(sheetRowId(page,'fa')).toHaveAttribute('aria-current','true');
     await expect(sheetGo(page)).toBeEnabled();expect(s.writes.filter(w=>w.method==='PATCH').length).toBe(0);
     await sheetGo(page).focus();await page.keyboard.press('Enter');await expect(folderSheet(page)).toHaveCount(0);
-    expect(s.writes.at(-1)).toMatchObject({table:'folders',method:'PATCH',id:'fb',body:{parent_id:'fa'}});
+    await expect.poll(()=>s.writes.at(-1)).toMatchObject({table:'folders',method:'PATCH',id:'fb',body:{parent_id:'fa'}}); // 요청 3885: 화면이 먼저, 서버는 뒤에서
     await expect(page.locator('#documentList details[data-lu-node="f:fa"] details[data-lu-node="f:fb"] details[data-lu-node="f:00000000-0000-4000-8000-0000000000b1"] [data-lu-document="a-2"]')).toBeAttached();
     // LIB-폴더100단: 00000000-0000-4000-8000-0000000000b1은 이제 3단이지만 100단 안이라 메뉴에 '안에 새 폴더'가 있다.
     await libraryTopMenu(page,'expand');await libraryTopMenu(page,'expand');

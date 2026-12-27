@@ -1413,7 +1413,7 @@ jobs:
         run: node --test tests/repeat-meal-model.test.mjs tests/repeat-meal-paste.test.mjs tests/repeat-goal-class-split.test.mjs tests/repeat-meal-photos.test.mjs tests/habit-view-model.test.mjs tests/repeat-meal-band.test.mjs tests/photo-taken-model.test.mjs
 
       - name: Check quick act (UI-바로반영 #3885 — press shows the final screen at once, server write in the background, last intent wins, revert and notice on failure)
-        run: node --test tests/quick-act.test.mjs
+        run: node --test tests/quick-act.test.mjs tests/quick-places.test.mjs
 
       - name: Check home day picks server (ai-assist home_day_picks reads and diary suggestions, owner-only rows, untrusted AI answer)
         run: node --test tests/security/ai-assist-home-day-picks.test.mjs

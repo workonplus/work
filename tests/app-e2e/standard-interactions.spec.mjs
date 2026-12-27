@@ -1375,6 +1375,8 @@ async function notesInFolderOrder(page, width) {
   await open();
   return {
     errors, writes, ids: notes.map(n => n.id), row, folders,
+    // 요청 3885: 화면이 먼저 바뀌고 서버는 뒤에서 쓴다 — 새로 열기 전에 서버에 들어간 순서를 본다.
+    saved: () => folders[0].note_sort === 'manual' ? notes.slice().sort((a, b) => (a.metadata.order ?? 0) - (b.metadata.order ?? 0)).map(n => n.id) : null,
     order: () => page.locator('#noteRows [data-nx-note]').evaluateAll(els => els.map(el => el.dataset.nxNote)),
     openMenu: async id => { const b = page.locator(`#noteRows [data-note-row-more="${id}"]`).first(); if (await b.count()) await b.click(); else await row(id).click({ button: 'right' }); await expect(page.locator('#noteDocMenu')).toBeVisible(); return page.locator('#noteDocMenu'); },
     // 다시 연 직후 목록이 한 번 더 그려질 수 있어(같은 모양, 줄 요소만 새로) 초점이 그 줄 단추에 실제로 있는지 확인한 뒤 키를 누른다.
@@ -1407,6 +1409,7 @@ for (const [name, open] of ORDER_SCREENS) for (const width of [390, 1280]) test.
       await page.mouse.move(target.x, target.y, { steps: 8 }); await page.mouse.up();
     }
     await expect.poll(s.order).toEqual([d, a, b, c]);
+    if (s.saved) await expect.poll(s.saved).toEqual([d, a, b, c]);
     await s.reopen();
     await expect.poll(s.order).toEqual([d, a, b, c]);
     // 키보드: 초점 둔 줄에서 Alt+↓ = 한 칸 아래, Alt+↑ = 한 칸 위(눈에 보이는 단추 없이).
@@ -1416,6 +1419,7 @@ for (const [name, open] of ORDER_SCREENS) for (const width of [390, 1280]) test.
     await s.focus(c);
     await page.keyboard.press('Alt+ArrowUp');
     await expect.poll(s.order).toEqual([d, b, c, a]);
+    if (s.saved) await expect.poll(s.saved).toEqual([d, b, c, a]);
     await s.reopen();
     await expect.poll(s.order).toEqual([d, b, c, a]);
     expect(s.errors).toEqual([]);

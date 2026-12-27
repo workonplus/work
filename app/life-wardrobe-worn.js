@@ -1,7 +1,7 @@
 // 생활 › 옷장의 입은 모습에서 안의 옷을 다듬어 그리는 곳(요청 4862번, 설계 docs/design/wardrobe-worn.md 3-1·3-2절). 어디를 남길지는 wardrobe-worn-clip.mjs가 정하고, 여기는 받은 그림을 작은 캔버스에 그린다.
 // 그림·저장값은 바꾸지 않는다. 같은 조합의 계산은 기억해 두고(화면 메모리), 다 그린 캔버스를 한 번에 돌려주므로 안 자른 모양이 먼저 보이지 않는다.
 import {WORN, wornBox, wornFit, wornOrder} from './wardrobe-worn-model.mjs';
-import {EDGE, UPPER, bodyMask, coverMask, dropFrom, footMask, frontMask, frontOver, frontRim, hemMask, neckGap, neckOf, outerCollar, shoulderDrop, sleeveTrim, SLACK, sleeveUnder, trimFrom, trimUnder, tuckAlpha, tuckEase, tuckOrder, tuckPlan} from './wardrobe-worn-clip.mjs';
+import {EDGE, HEM, UPPER, besideTop, bodyMask, coverMask, dropFrom, footMask, frontMask, frontOver, frontRim, hemMask, hemPlan, hemShift, neckGap, neckOf, outerCollar, shoulderDrop, sleeveTrim, SLACK, sleeveUnder, trimFrom, trimUnder, tuckAlpha, tuckEase, tuckOrder, tuckPlan} from './wardrobe-worn-clip.mjs';
 
 // 안의 옷은 그 바깥 옷들 밖으로 안 나온다(겹마다): 티셔츠 < 긴팔 < 셔츠 < 맨투맨 < 니트류 < 미드레이어 겉옷 < 겉옷. 여기서 slot은 겹이다(wardrobe-worn-model.mjs plyOf).
 const COVERS = Object.fromEntries(UPPER.map((ply, i) => [ply, [...UPPER.slice(i + 1), 'outer']])), KEPT = 160, JACKET = ['outer', 'mid']; // 미드레이어의 재킷·조끼는 겉옷처럼 그려진 그림이라 깃도 겉옷처럼 본다
@@ -44,6 +44,53 @@ function trimmed(pic, trim) {
     }
   }
   return {...pic, img: c, url: null, alpha, box: wornBox(alpha, cols, rows), fit: pic.fit || trim};
+}
+// ---------- 밑단과 신발이 만나는 자리(wardrobe-worn-clip.mjs hemPlan) ----------
+// 길이는 모두 1000 × 1500 칸이고 그림 크기(kx·ky)로 바꿔 그려, 작은 사본과 원본의 모양이 같다. hemAt = 그 세로줄의 밑단 줄, across = 다리 가운데에서의 자리(-1~1).
+const hemAt = (leg, x) => { const e = leg.edge, i = Math.min(e.length - 1, Math.max(0, (x - e[0][0]) / ((e.at(-1)[0] - e[0][0]) || 1) * (e.length - 1))), a = Math.floor(i), b = Math.min(e.length - 1, a + 1); return e[a][1] + (e[b][1] - e[a][1]) * (i - a); };
+const across = (leg, x) => (x - (leg.l + leg.r) / 2) / ((leg.r - leg.l) / 2);
+const RIM = 5;
+// 앞 밑단: 밑단 위 ZONE칸을 세로줄마다 늘이거나 줄여 가운데는 들리고 양 끝은 내려온다.
+function bendHem(c, ctx, plan, x0, y0, kx, ky) {
+  const from = sheet(c.width, c.height); from.getContext('2d').drawImage(c, 0, 0); const gap = (plan.legs[0].r + plan.legs[1].l) / 2;
+  plan.legs.forEach((leg, n) => {
+    const a = Math.max(0, Math.floor(Math.max(leg.l - 20, n ? gap : 0) * kx) - x0), b = Math.min(c.width, Math.floor(Math.min(leg.r + 20, n ? WORN.w : gap) * kx) - x0), top = Math.max(0, Math.round((leg.hem - HEM.zone) * ky) - y0), tall = c.height - top;
+    ctx.clearRect(a, top, b - a, tall);
+    for (let x = a; x < b; x++) {
+      const at = (x + x0 + .5) / kx, k = 1 + hemShift(plan.up, across(leg, at)) / HEM.zone, hem = hemAt(leg, at) * ky - y0; ctx.drawImage(from, x, top, 1, tall, x, top, 1, tall * k);
+      // 맨 끝 RIM칸은 그림에 남은 밝은 테두리라, 바로 위 천의 색으로 덮는다(모양 = 알파는 그대로)
+      if (at > leg.l && at < leg.r) { ctx.globalCompositeOperation = 'source-atop'; ctx.drawImage(from, x, hem - (RIM + 4) * ky, 1, 4 * ky, x, top + (hem - top) * k - RIM * ky, 1, (RIM + 6) * ky); ctx.globalCompositeOperation = 'source-over'; }
+    }
+  });
+}
+// 신발: 안쪽 뒤축 조각을 빼고 잘린 자리의 밑창 모서리를 둥글게·옆면을 어둡게, 그리고 밑단 바로 아래의 그늘. 어둡게 하는 것은 모두 캔버스 기본색(검정)의 진하기로 한다.
+function groundShoes(ctx, plan, w, h, kx, ky) {
+  for (const side of ['l', 'r']) {
+    const cut = plan.heel[side]; if (!cut) continue; const dir = side === 'l' ? 1 : -1, at = q => (cut.at - dir * q) * kx, far = WORN.mid * kx, R = HEM.round;
+    ctx.globalCompositeOperation = 'destination-out'; ctx.beginPath(); ctx.moveTo(far, 0); ctx.lineTo(at(0), 0);
+    for (let q = 0; q <= R; q++) ctx.lineTo(at(q), (cut.sole - (1 - Math.sqrt(1 - (1 - q / R) ** 2.6)) * HEM.lift) * ky); ctx.lineTo(at(R), h); ctx.lineTo(far, h); ctx.fill();
+    ctx.globalCompositeOperation = 'source-atop'; for (let x = Math.floor(Math.min(at(0), at(R))), end = Math.ceil(Math.max(at(0), at(R))); x < end; x++) { ctx.globalAlpha = HEM.side * Math.min(1, Math.max(0, 1 - Math.abs((x + .5) / kx - cut.at) / R)) ** 3; ctx.fillRect(x, 0, 1, h); } ctx.globalAlpha = 1;
+  }
+  // 바짓단 안쪽 옆으로 밑단보다 높이 나온 뒤축: 바짓단 끝에서 앞 밑창까지 둥근 선 위를 지운다.
+  for (const {side: s} of plan.legs) if (s) {
+    const from = s.x0 - s.dir * 29; ctx.globalCompositeOperation = 'destination-out'; ctx.beginPath(); ctx.moveTo(from * kx, 0);
+    for (let x = from, end = s.x1 - s.dir * .01; ; x += s.dir) { const last = (end - x) * s.dir <= 0; ctx.lineTo((last ? end : x) * kx, besideTop(s, last ? end : x) * ky); if (last) break; }
+    ctx.lineTo(s.x1 * kx, h); ctx.lineTo(WORN.mid * kx, h); ctx.lineTo(WORN.mid * kx, 0); ctx.fill();
+  }
+  // 그늘: 밑단 선을 조금씩 내린 겹을 포개, 밑단 바로 아래가 가장 어둡고 SHADE칸에서 사라진다.
+  const N = 10, left = i => (i > N ? 1 : 1 - HEM.strength * (1 - HEM.shade * (i - .5) / N / (HEM.shade + 1)) ** 1.3); ctx.globalCompositeOperation = 'source-atop';
+  for (const leg of plan.legs) for (let i = 1; i <= N; i++) {
+    const soft = 14 * i / N - 2, a = leg.l + soft, b = leg.r - soft; ctx.globalAlpha = 1 - left(i) / left(i + 1); ctx.beginPath(); ctx.moveTo(a * kx, (leg.hem - HEM.zone) * ky);
+    for (let j = 0; j <= 40; j++) { const x = a + (b - a) * j / 40; ctx.lineTo(x * kx, (hemAt(leg, x) + hemShift(plan.up, across(leg, x)) + HEM.shade * i / N) * ky); } ctx.lineTo(b * kx, (leg.hem - HEM.zone) * ky); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+// 바짓단 안쪽(뒤판): 같은 천을 어둡게, 앞 밑단보다 DROP칸 아래까지(양 끝은 둥글게). 신발 뒤에 놓는다.
+function innerHem(pic, plan) {
+  const {w, h} = sizeOf(pic.img), kx = w / WORN.w, ky = h / WORN.h, x0 = Math.floor(plan.legs[0].l * kx), cw = Math.ceil(plan.legs[1].r * kx) - x0, y0 = Math.max(0, Math.floor((Math.min(...plan.legs.map(l => l.hem)) - 80) * ky)), ch = Math.min(h, Math.ceil((Math.max(...plan.legs.map(l => l.hem)) + HEM.drop + 2) * ky)) - y0, c = sheet(cw, ch), ctx = c.getContext('2d');
+  for (const leg of plan.legs) for (let x = Math.floor(leg.l * kx); x < leg.r * kx; x++) { const at = (x + .5) / kx, hem = hemAt(leg, at), end = hem + HEM.drop - 150 * Math.max(0, Math.min(1, Math.abs(across(leg, at))) - .8) ** 2; ctx.drawImage(pic.img, x, (hem - 36) * ky, 1, 30 * ky, x - x0, (hem - 30) * ky - y0, 1, (end - hem + 30) * ky); }
+  ctx.globalCompositeOperation = 'source-atop'; ctx.globalAlpha = 1 - HEM.dark; ctx.fillRect(0, 0, cw, ch);
+  c.style.cssText = `position:absolute;left:${x0 / w * 100}%;top:${y0 / h * 100}%;width:${cw / w * 100}%;height:${ch / h * 100}%`; return c;
 }
 // pic = life-wardrobe-flat.js가 잰 입은 그림 {img, alpha, cols, rows, box}.
 export function createWornArt() {
@@ -91,7 +138,7 @@ export function createWornArt() {
     c.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%'; return c;
   }
   function draw({pic}, cut) {
-    const {img, box} = pic, {w, h} = sizeOf(img), kx = w / WORN.w, ky = h / WORN.h, x0 = Math.max(0, Math.floor(box.x0 * kx) - 4), y0 = Math.max(0, Math.floor(box.y0 * ky) - 4), cw = Math.min(w, Math.ceil(box.x1 * kx) + 4) - x0, ch = Math.min(h, Math.ceil(box.y1 * ky) + 4) - y0;
+    const {img, box} = pic, {w, h} = sizeOf(img), kx = w / WORN.w, ky = h / WORN.h, x0 = Math.max(0, Math.floor(box.x0 * kx) - 4), y0 = Math.max(0, Math.floor(box.y0 * ky) - 4), cw = Math.min(w, Math.ceil(box.x1 * kx) + 4) - x0, ch = Math.min(h, Math.ceil(box.y1 * ky) + 4 + (cut.bend ? Math.ceil(HEM.down * ky) : 0)) - y0;
     const c = sheet(cw, ch), ctx = c.getContext('2d'); ctx.imageSmoothingQuality = 'high'; ctx.translate(-x0, -y0); ctx.drawImage(img, 0, 0);
     const {plan, mask, rim} = cut;
     if (plan) for (let y = Math.round(plan.from * ky); y < h; y++) {
@@ -103,10 +150,11 @@ export function createWornArt() {
     if (rim) { // 앞 허리선 위(뒤 허리단 안쪽)를 비워 넣은 셔츠가 보이게
       const [a, b] = cut.ends.map(v => v * kx), end = rim.end * ky; ctx.globalCompositeOperation = 'destination-out'; ctx.beginPath(); ctx.moveTo(a - 4, 0); ctx.lineTo(a - 4, end - 1); ctx.lineTo(a, end - 1); for (const p of rim.points) ctx.lineTo(p.x * kx, p.y * ky - 1); ctx.lineTo(b, end - 1); ctx.lineTo(b + 4, end - 1); ctx.lineTo(b + 4, 0); ctx.fill();
     }
+    ctx.globalCompositeOperation = 'source-over'; if (cut.shoes) groundShoes(ctx, cut.shoes, w, h, kx, ky); if (cut.bend) { ctx.setTransform(1, 0, 0, 1, 0, 0); bendHem(c, ctx, cut.bend, x0, y0, kx, ky); }
     c.style.cssText = `position:absolute;left:${x0 / w * 100}%;top:${y0 / h * 100}%;width:${cw / w * 100}%;height:${ch / h * 100}%`; return c;
   }
   // list = [{id, slot, pic, neck(이름으로 아는 깃 'collar'·'hood'·'bare'·'')}], body = 잰 기준 몸 → {body: 그린 캔버스 또는 null, rows: 아래부터 위로 [{id, pic(누른 자리를 아는 알파), art: 그린 캔버스 또는 null(그림 그대로)}],
-  //   front: 옷 위에 다시 올릴 얼굴·손 캔버스 또는 null(덮인 곳이 없음), at: front를 놓을 rows 자리(모자·소품보다 아래)}. tuck = 넣어 입을 셔츠 id 또는 null.
+  //   front: 옷 위에 다시 올릴 얼굴·손 캔버스 또는 null(덮인 곳이 없음), at: front를 놓을 rows 자리(모자·소품보다 아래), under: 바짓단 안쪽 {art, at(신발 바로 아래 자리)} 또는 null}. tuck = 넣어 입을 셔츠 id 또는 null.
   const ON_TOP = ['hat', 'acc'];
   const fits = new WeakMap(); // 그림 → {body, pic}(같은 몸이면 같은 맞춘 사본, 맞출 것이 없으면 그림 그대로)
   const fitOf = (row, body) => {
@@ -118,11 +166,14 @@ export function createWornArt() {
   const isTop = row => UPPER.includes(row.slot) || row.slot === 'outer', onBody = row => !ON_TOP.includes(row.slot), alphaOf = ({row, cut}) => cut?.alpha || row.pic.alpha;
   function dress(list, body, tuck = null) {
     const rows = wornOrder(list.map(row => fitOf(row, body))), got = (tuck ? tuckOrder(rows, tuck) : rows).map(row => ({row, cut: cutOf(row, rows, tuck, body)})), key = ['body', body, ...rows.map(x => x.pic)].map(x => (typeof x === 'string' ? x : nameOf(x))).join() + rows.map(x => `:${x.neck || ''}`).join('') + (tuck ? ':in' : '');
-    const skin = once(key, () => { const {cols, rows: high} = body, low = got.find(x => x.row.slot === 'bottom'), covered = bodyMask(body.alpha, got.filter(x => onBody(x.row)).map(alphaOf), cols, high, got.filter(x => isTop(x.row)).map(alphaOf)), feet = footMask(body.alpha, rows.find(x => x.slot === 'shoes')?.pic.alpha || null, cols, high, low && alphaOf(low)), mask = covered && feet ? covered.map((v, i) => Math.min(v, feet[i])) : covered || feet; return mask && {mask: stencil(mask, cols, high)}; });
+    // 밑단과 신발(hemPlan): 두 그림만 보고 한 번 재어 기억한다. 누른 자리를 아는 알파(rows의 pic)는 그대로다.
+    const low = got.find(x => x.row.slot === 'bottom'), shoe = rows.find(x => x.slot === 'shoes'), hem = low && shoe ? once(`hem:${nameOf(low.row.pic)},${nameOf(shoe.pic)},${nameOf(body)}`, () => hemPlan(alphaOf(low), shoe.pic.alpha, body.cols, body.rows)) : null;
+    const skin = once(key, () => { const {cols, rows: high} = body, covered = bodyMask(body.alpha, got.filter(x => onBody(x.row)).map(alphaOf), cols, high, got.filter(x => isTop(x.row)).map(alphaOf)), feet = footMask(body.alpha, hem?.shoes || shoe?.pic.alpha || null, cols, high, low && alphaOf(low), hem && hem.legs.map(l => l.hem)), mask = covered && feet ? covered.map((v, i) => Math.min(v, feet[i])) : covered || feet; return mask && {mask: stencil(mask, cols, high)}; });
     const lift = once(key + ':front', () => { const on = got.filter(x => onBody(x.row)), pick = way => on.filter(x => isTop(x.row) === way).map(alphaOf), tops = pick(true), rest = pick(false), mask = frontOver(frontMask(body.alpha, body.cols, body.rows, tops, rest), [...tops, ...rest]); return mask && {mask: stencil(mask, body.cols, body.rows)}; });
     const at = got.findIndex(({row}) => ON_TOP.includes(row.slot)), layers = got.filter(x => isTop(x.row)).map(x => ({pic: x.row.pic, alpha: alphaOf(x)}));
     const fill = once(key + ':gap', () => { const gap = neckGap(body.alpha, layers.map(l => l.alpha), body.cols, body.rows); return gap && {gap}; });
-    return {body: skin && draw({pic: body}, skin), gap: fill && gapOf(fill.gap, layers, body.cols, body.rows), front: lift && draw({pic: body}, lift), at: at < 0 ? got.length : at, rows: got.map(({row, cut}) => ({id: row.id, pic: cut ? {...row.pic, alpha: cut.alpha} : row.pic, art: cut || row.pic.fit ? draw(row, cut || {}) : null}))};
+    return {body: skin && draw({pic: body}, skin), gap: fill && gapOf(fill.gap, layers, body.cols, body.rows), front: lift && draw({pic: body}, lift), at: at < 0 ? got.length : at, rows: got.map(({row, cut}) => ({id: row.id, pic: cut ? {...row.pic, alpha: cut.alpha} : row.pic, art: cut || row.pic.fit || (hem && (row === low.row || row === shoe)) ? draw(row, {...cut, bend: hem && row === low.row ? hem : null, shoes: hem && row === shoe ? hem : null}) : null})),
+      under: hem && {art: innerHem(low.row.pic, hem), at: got.findIndex(x => x.row === shoe)}};
   }
   return {dress, reset: () => cuts.clear()};
 }
