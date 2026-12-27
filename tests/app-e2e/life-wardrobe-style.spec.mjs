@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import { wardrobeServer, closet, folder, note, U, artPng } from './helpers/wardrobe-server.mjs';
-import { reload, spotOf } from './helpers/wardrobe-lay.mjs';
+import { bigPic, enlarge, full, reload, shrink } from './helpers/wardrobe-lay.mjs';
 import { swipeAt } from './helpers/pinch.mjs';
 
 // 옷장 [스타일](요청 #4185, 승인 docs/design/approved/wardrobe-style.md): 이렇게 입기(누르면 크게 보기: 이유·단계·바꿔 입어 보기) · 살 것 · 글 · 주 넘기기.
@@ -62,10 +62,10 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
     await page.goBack(); await expect(view(page).locator('[data-lw-title]')).toHaveCount(0); await expect(row(page, 't2')).toBeVisible(); await expect.poll(() => place(page)).toBe('style'); await expect(tab(page, 'style')).toHaveAttribute('aria-pressed', 'true');
     await again(page); await expect(week(page)).toHaveText('10월 2주'); expect(s.styleCalls || []).toEqual([]); expect(errors).toEqual([]);
   });
-  test('바꿔 입어 보기: 그림의 옷을 누르면 같은 자리의 내 옷, 누르는 대로 그림이 바뀌고 되돌리기·처음 제안, 원래 제안·서버는 그대로', async ({ page }) => {
+  test('바꿔 입어 보기: 옷 칸을 누르면 같은 자리의 내 옷, 누르는 대로 그림이 바뀌고 되돌리기·처음 제안, 원래 제안·서버는 그대로', async ({ page }) => {
     const { s, errors } = await open(page, width, height, { notes: MORE() }); await row(page, 't1').click(); await expect(pic(page)).toHaveAttribute('data-state', 'ready'); const list = () => swap(page).locator('[data-lwb-to]').evaluateAll(els => els.map(e => e.dataset.lwbTo)), drawn2 = () => pic(page).locator('.lo-g').evaluateAll(els => els.map(e => e.dataset.loG).sort());
     await risen(page);
-    const at = await spotOf(pic(page), JEAN); await page.mouse.click(at.x, at.y); await expect(worn(page).nth(2)).toHaveAttribute('aria-pressed', 'true'); await expect(swap(page).locator('.lw-label')).toHaveText('하의'); expect(await list()).toEqual([JEAN, SLACKS]); await expect(to(page, JEAN)).toHaveAttribute('aria-pressed', 'true');
+    await worn(page).nth(2).click(); await expect(worn(page).nth(2)).toHaveAttribute('aria-pressed', 'true'); await expect(swap(page).locator('.lw-label')).toHaveText('하의'); expect(await list()).toEqual([JEAN, SLACKS]); await expect(to(page, JEAN)).toHaveAttribute('aria-pressed', 'true');
     // 그림과 바꿔 입을 옷 줄이 함께 보인다.
     expect(await big(page).evaluate(d => { const r = d.getBoundingClientRect(), s = d.querySelector('[data-lwb-swap] .lo-strip').getBoundingClientRect(); return s.bottom <= r.bottom && d.scrollTop < 60; })).toBe(true); const before = await pic(page).boundingBox();
     await to(page, SLACKS).click(); await expect.poll(drawn2).toEqual([KNIT, SHIRT, SLACKS, BOOTS].sort()); await expect(worn(page).nth(2)).toHaveText('가상 검정 슬랙스'); await expect(to(page, SLACKS)).toHaveAttribute('aria-pressed', 'true'); expect((await pic(page).boundingBox()).height).toBe(before.height);
@@ -111,13 +111,13 @@ test('한 주에 네 벌이면 넷 다 보이고, 옛 주(한 벌·이유 없음
   await expect(box(page).locator('[data-lws-tip]')).toHaveCount(4); await row(page, 't4').click(); await expect(big(page).locator('[data-lwb-count]')).toHaveText('4 / 4'); await big(page).getByRole('button', { name: '닫기' }).click(); await expect(row(page, 't4')).toBeFocused();
   await box(page).getByRole('button', { name: '앞 주' }).click(); await expect(box(page).locator('[data-lws-tip]')).toHaveCount(1); await row(page, 't1').click(); await expect(pic(page)).toHaveAttribute('data-state', 'ready'); await expect(big(page).getByRole('button', { name: '다음 코디' })).toHaveCount(0); await expect(big(page).locator('.lws-why')).toHaveCount(0); await expect(big(page).locator('.lws-big-say')).toContainText('지난주 조언'); expect(errors).toEqual([]);
 });
-test('입은 모습으로 보는 옷장: 크게 보기도 입은 그림이고, 그림의 바지를 눌러 바꿔 입으면 몸 위의 바지가 바뀜', async ({ page }) => {
+test('입은 모습으로 보는 옷장: 크게 보기도 입은 그림이고, 바지를 바꿔 입으면 몸 위의 바지가 바뀌며, 그림을 누르면 바꾼 그대로 전체 화면', async ({ page }) => {
   const file = (kind, n) => `${kind}File${String(n).padStart(18, 'A')}`, BODY = file('body', 1), tall = (c, ...boxes) => artPng(boxes.map(b => [...b, c]), 100, 150), legs = c => tall(c, [38, 68, 24, 22], [38, 88, 11, 56], [51, 88, 11, 56]);
   const pictures = { [BODY]: tall([240, 190, 160], [41, 6, 18, 20], [45, 26, 10, 6], [30, 34, 40, 10], [30, 34, 6, 54], [64, 34, 6, 54], [38, 32, 24, 60], [38, 90, 10, 55], [52, 90, 10, 55]), [file('wear', 1)]: tall([200, 30, 40], [28, 31, 44, 12], [28, 31, 8, 50], [64, 31, 8, 50], [37, 31, 26, 48]), [file('wear', 2)]: legs([205, 175, 110]), [file('wear', 3)]: legs([60, 110, 220]), ...Object.fromEntries([1, 2, 3].map(n => [file('flat', n), artPng([[20, 15, 60, 70, [140, 140, 146]]])])) };
   const art = (id, title, f, n) => note(id, title, U(f), { created_at: '2026-01-01T00:00:00Z', metadata: { folder_id: U(f), wardrobe: { sheet: { code: `A-0${n}`, last: {}, pic: file('flat', n), wear: file('wear', n), body: BODY } } } });
   const { errors } = await open(page, 412, 860, { pictures, notes: [art(KNIT, '가상 니트', 2, 1), art(JEAN, '가상 바지', 3, 2), art(SLACKS, '가상 슬랙스', 3, 3), cloth(COAT, '가상 코트', 6, TOP, '#7d8086')], style: { weeks: [[WEEK, { v: 1, tips: [tip(1, '니트에 바지', [KNIT, JEAN], [['허리', '넣는다.']], '')], buys: [], reads: [] }]] } });
-  await row(page, 't1').click(); await expect(pic(page)).toHaveAttribute('data-look', 'worn'); await risen(page); const at = await pic(page).locator(`[data-lo-g="${JEAN}"]`).evaluate(g => { const r = g.getBoundingClientRect(), b = g.loBox; return { x: r.x + (b.x + b.w / 2) * r.width, y: r.y + (b.y + b.h * .24) * r.height }; }); await page.mouse.click(at.x, at.y); await expect(worn(page).nth(1)).toHaveAttribute('aria-pressed', 'true'); await to(page, SLACKS).click();
-  await expect.poll(() => pic(page).locator('.lo-g').evaluateAll(els => els.map(e => e.dataset.loG).sort())).toEqual([KNIT, SLACKS].sort()); await expect(pic(page)).toHaveAttribute('data-look', 'worn'); if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/worn.png` }); expect(errors).toEqual([]);
+  await row(page, 't1').click(); await expect(pic(page)).toHaveAttribute('data-look', 'worn'); await risen(page); await worn(page).nth(1).click(); await expect(worn(page).nth(1)).toHaveAttribute('aria-pressed', 'true'); await to(page, SLACKS).click();
+  await expect.poll(() => pic(page).locator('.lo-g').evaluateAll(els => els.map(e => e.dataset.loG).sort())).toEqual([KNIT, SLACKS].sort()); await expect(pic(page)).toHaveAttribute('data-look', 'worn'); await enlarge(page, big(page).locator('[data-lwb-pic]')); await expect(bigPic(page)).toHaveAttribute('data-look', 'worn'); await expect(full(page).locator('[data-lo-full-names] .lw-t')).toHaveText(['가상 니트', '가상 슬랙스']); await shrink(page); await expect(big(page)).toBeVisible(); if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/worn.png` }); expect(errors).toEqual([]);
 });
 test('없어진 옷: 지운 옷·지난 옷이 든 조언은 보이지 않고, 살 것의 함께 입을 옷에서도 빠짐', async ({ page }) => {
   const b = BUNDLE(); b.tips.push(tip(3, '판 니트가 든 조언', [SOLD, JEAN], [['허리', '넣는다.'], ['밑단', '접는다.']], '')); const { errors } = await open(page, 412, 860, { style: { weeks: [[WEEK, b]] }, notes: NOTES().filter(n => n.id !== COAT) });

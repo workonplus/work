@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import { wardrobeServer, closet, folder, note, U, SHEET_ID, FOLDER_ID, artPng } from './helpers/wardrobe-server.mjs';
-import { reload } from './helpers/wardrobe-lay.mjs';
+import { bigPic, enlarge, full, reload } from './helpers/wardrobe-lay.mjs';
 
 // 옷장 코디의 입은 모습(요청 #4756, 설계 docs/design/wardrobe-worn.md): 기준 몸 + 입은 그림 겹치기 → 그림이 없거나 안 맞으면 펼친 코디 → [입은 모습] 단추. 가짜 서버·가짜 옷·가짜 그림(100 × 150칸 = 1000 × 1500의 1/10)만. 시계 2026-10-06 10:00 KST(가을).
 const SIZES = [['폰 412', 412, 860, true], ['폴드 720', 720, 860, true], ['PC 1280', 1280, 900, false]];
@@ -43,7 +43,7 @@ for (const [label, width, height, hand] of SIZES) test.describe(label, () => {
     await pick(D, 'bottom', JEANS).click(); await is(board(page), 'flat'); await blocked(page, D, '입은 그림 없음: 가상 청바지'); expect((await idsOf(board(page))).sort()).toEqual([KNIT, JEANS, COAT, SHOES]); await top(); expect(await where()).toEqual(before);
     await expect.poll(() => srv.row(LOOK).metadata.wardrobe.outfit.map(r => r.note_id)).toEqual([JEANS, KNIT, COAT, SHOES]); await reload(page); await expect(board(page)).toHaveAttribute('data-state', 'ready'); await is(board(page), 'flat'); await pick(D, 'bottom', PANTS).click(); await is(board(page), 'worn'); await expect(chip(D)).toBeVisible();
     // 그림의 옷을 누르면 맨 위 옷이 열린다(겉옷 사이로 보이는 니트)
-    await board(page).click({ position: await board(page).evaluate(el => { const r = el.querySelector('.lo-g').getBoundingClientRect(), f = el.getBoundingClientRect(); return { x: r.x - f.x + r.width * .5, y: r.y - f.y + r.height * .35 }; }) }); await D.locator('[data-lo-tip]').click(); await expect(D.locator('[data-lw-title]')).toHaveValue('가상 회색 니트'); await page.goBack(); await page.goBack();
+    await enlarge(page, D.locator('[data-lo-board]')); await bigPic(page).click({ position: await bigPic(page).evaluate(el => { const r = el.querySelector('.lo-g').getBoundingClientRect(), f = el.getBoundingClientRect(); return { x: r.x - f.x + r.width * .5, y: r.y - f.y + r.height * .35 }; }) }); await full(page).locator('[data-lo-tip]').click(); await expect(D.locator('[data-lw-title]')).toHaveValue('가상 회색 니트'); await page.goBack(); await page.goBack();
     expect(await over(page)).toBeLessThanOrEqual(0); await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight)); const last = await card(page).boundingBox(), bar = await page.evaluate(() => Math.min(innerHeight, ...[...document.querySelectorAll('[data-menu-sub-tabs],.mobile-tabs,.kptu-mobile-tabs')].map(x => x.getBoundingClientRect()).filter(r => r.height && r.top > innerHeight / 2).map(r => r.top))); expect(last.y + last.height).toBeLessThanOrEqual(bar + 1); expect(errors).toEqual([]);
   });
 

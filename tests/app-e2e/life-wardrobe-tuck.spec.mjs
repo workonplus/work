@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import { wardrobeServer, closet, folder, note, U, artPng } from './helpers/wardrobe-server.mjs';
-import { laidIn, reload } from './helpers/wardrobe-lay.mjs';
+import { bigPic, enlarge, full, laidIn, reload, shrink } from './helpers/wardrobe-lay.mjs';
 
 // 옷장 입은 모습(요청 4862번, 설계 docs/design/wardrobe-worn.md 3-1·3-2절): 안의 옷이 겉옷 밖으로 안 나옴, 셔츠 넣어 입기. 가짜 서버·코드로 그린 가짜 도형 옷(100 × 150칸)만. 화면에 실제로 보이는 색으로 본다.
 const SIZES = [['폰 412', 412, 860, true], ['PC 1280', 1280, 900, false]], [KNIT, SHIRT, PANTS, COAT] = [101, 102, 103, 104].map(U), LOOK = U(201);
@@ -36,7 +36,7 @@ for (const [label, width, height, hand] of SIZES) test.describe(label, () => {
     const { errors } = await open(page, width, height); await card(page).scrollIntoViewIfNeeded(); await is(card(page), 'worn'); await sees(card(page), COVERED);
     const H = home(page); for (const [slot, id] of [['outer', COAT], ['knit', KNIT], ['shirt', SHIRT], ['bottom', PANTS]]) if (await pick(H, slot, id).getAttribute('aria-pressed') !== 'true') await pick(H, slot, id).click(); await is(today(page), 'worn'); await sees(today(page), COVERED);
     await openLook(page); await sees(board(page), COVERED); // 잘린 자리(소매 틈)를 눌러도 안의 옷 이름표가 뜨지 않는다
-    const at = await board(page).evaluate(el => { const r = el.querySelector('.lo-on > div').getBoundingClientRect(), f = el.getBoundingClientRect(); return { x: r.x - f.x + r.width * .355, y: r.y - f.y + r.height * .405 }; }); await board(page).click({ position: at }); await expect(detail(page).locator('[data-lo-tip]')).toHaveCount(0);
+    await enlarge(page, detail(page).locator('[data-lo-board]')); const at = await bigPic(page).evaluate(el => { const r = el.querySelector('.lo-on > div').getBoundingClientRect(), f = el.getBoundingClientRect(); return { x: r.x - f.x + r.width * .355, y: r.y - f.y + r.height * .405 }; }); await bigPic(page).click({ position: at }); await expect(full(page).locator('[data-lo-tip]')).toHaveCount(0); await shrink(page);
     expect(errors).toEqual([]);
   });
 
