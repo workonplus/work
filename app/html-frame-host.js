@@ -10,6 +10,10 @@
 // 이 신호는 닫는 쪽으로만 쓰인다(더 오래 두게 하는 신호가 아니다). 신호가 없어도 부모는 load·준비 신호로 전처럼 닫는다.
 (function () {
   'use strict';
+  // 칸막이(고유 출처) 안이고 부모 창이 따로 있을 때만 듣는다. 직접 열거나 칸막이 없이 끼우면 아무것도 하지 않는다(share/frame.js와 같은 확인).
+  var sandboxed = false;
+  try { sandboxed = self.origin === 'null' && !!parent && parent !== self; } catch (e) { sandboxed = false; }
+  if (!sandboxed) return;
   function draw(html, port) {
     var send = port.postMessage.bind(port);
     document.open();

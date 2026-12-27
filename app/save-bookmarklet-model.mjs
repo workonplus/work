@@ -41,6 +41,7 @@ export function readSaveParams(search) {
 
 // 저장 창 글자(화면에 보이는 것은 여기 한 곳).
 export const SAVE_WORDS = Object.freeze({
+  check: '로그인 확인 중…', ask: '이 글을 저장할까요?', save: '저장',
   busy: '저장하는 중…', done: '저장됨 ✓', dup: '이미 저장됨', cancel: '취소', canceled: '취소했어요', cancelFail: '취소하지 못했어요',
   fail: '저장하지 못했어요', retry: '다시', login: '로그인한 뒤 이어서 저장해요…', noWorkspace: '먼저 앱을 한 번 열어 시작해 주세요',
   empty: '저장할 글 주소를 받지 못했어요', scheme: 'http·https 주소만 저장할 수 있어요', bad: '이 주소는 저장할 수 없어요', framed: '이 창에서는 저장할 수 없어요',

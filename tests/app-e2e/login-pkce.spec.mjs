@@ -83,6 +83,9 @@ test('저장 창으로 돌아와 이어서 저장한다',async({page})=>{
   await page.goto(`${APP}save/?u=${encodeURIComponent('https://news.example.com/one?code=7')}&t=${encodeURIComponent('예시 기사 하나')}`);
   await page.waitForURL(/\/app\/login\//);
   await pressGoogle(page);
+  await expect(page.locator('[data-sv-msg]')).toHaveText('이 글을 저장할까요?',{timeout:15000});
+  expect(s.saved).toEqual([]); // 돌아온 것만으로는 저장하지 않는다
+  await page.locator('[data-sv-act="save"]').click();
   await expect(page.locator('[data-sv-msg]')).toHaveText('저장됨 ✓',{timeout:15000});
   expect(s.saved).toEqual(['https://news.example.com/one?code=7']);
   expect(google.posts).toHaveLength(1);

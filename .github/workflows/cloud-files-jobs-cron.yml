@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   sweep:
-    if: github.repository == 'workonplus/work' && vars.CLOUD_FILES_CRON_ENABLED == 'true'
+    if: github.repository == 'workonplus/work' && github.ref == 'refs/heads/main' && vars.CLOUD_FILES_CRON_ENABLED == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

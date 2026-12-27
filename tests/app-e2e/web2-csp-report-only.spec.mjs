@@ -6,7 +6,7 @@ import {test, expect} from '@playwright/test';
 import {appOrigin} from './helpers/test-origin.mjs';
 import {baseState, mockApp, signIn} from './helpers/filter-chip-fixture.mjs';
 import {start as startFiles, openFiles, treeGo, enterRow} from './helpers/files-server.mjs';
-import {WEB2_ENFORCE_CSP, WEB2_ENFORCE_CSP_NEXT, WEB2_REFERRER_POLICY, web2Csp} from '../../cloudflare/web2-csp.mjs';
+import {WEB2_ENFORCE_CSP, WEB2_ENFORCE_CSP_NEXT, WEB2_REFERRER_POLICY, web2Csp, web2CspPage} from '../../cloudflare/web2-csp.mjs';
 
 // 운영과 같은 정책이되, 보고 받는 주소만 시험 서버로 바꾼다(위반을 일부러 일으키는 시험이 운영 Edge로 보고를 보내지 않게).
 const WEB2_CSP = web2Csp(`${appOrigin}/__csp-report-test`);
@@ -14,7 +14,7 @@ const WEB2_CSP = web2Csp(`${appOrigin}/__csp-report-test`);
 // HOME-업무일지홈: 업무일지는 홈(home)이라 따로 열지 않는다.
 const VIEWS = ['home', 'calendar', 'tasks', 'diary', 'photos', 'basket', 'library', 'meetings', 'team', 'telegram', 'calls', 'hwp', 'arsenal', 'files', 'habits', 'plants', 'wardrobe', 'review', 'reading', 'outside'];
 // 운영 Worker가 정책을 붙이는 주소(web2CspPage)를 시험 서버 경로(/app/…)로 옮긴 것.
-const PAGES = new Set(['/app/', '/app/index.html', '/app/login/', '/app/login/index.html']);
+const cspPage = pathname => web2CspPage('/work' + pathname);
 
 async function withReportOnlyCsp(page, enforce = WEB2_ENFORCE_CSP) {
   const violations = [], served = [];
@@ -25,7 +25,7 @@ async function withReportOnlyCsp(page, enforce = WEB2_ENFORCE_CSP) {
         blocked: e.blockedURI, source: e.sourceFile ? `${e.sourceFile}:${e.lineNumber}` : '', sample: e.sample || '', disposition: e.disposition});
     }, true);
   });
-  await page.route(url => url.origin === appOrigin && PAGES.has(url.pathname), async route => {
+  await page.route(url => url.origin === appOrigin && cspPage(url.pathname), async route => {
     const response = await route.fetch();
     served.push(new URL(route.request().url()).pathname);
     await route.fulfill({response, headers: {...response.headers(), 'content-security-policy': enforce,
@@ -65,6 +65,29 @@ test('막는 장치 확인: 정책 밖 인라인 스크립트는 막히고(enfor
   await expect.poll(() => violations.filter(v => v.disposition === 'enforce').map(v => v.directive).sort()).toEqual(['script-src-attr', 'script-src-elem']);
   expect(await page.evaluate(() => [window.__cspInlineRan === true, window.__cspAttrRan === true])).toEqual([false, false]);
   await expect(page.locator('#appView')).toBeVisible();
+});
+
+// 로그인 상태로 열리는 작은 화면 넷도 같은 정책을 받는다: 하던 일을 그대로 하고 위반이 없다.
+test('작은 화면 넷(저장 창·연결 동의·폰 앱 복귀·원드라이브 복귀): 정책을 붙여도 그대로 동작하고 위반 0개', async ({page}) => {
+  const {violations, served} = await boot(page, 1280, 900);
+  const saved = [];
+  await page.route('**/rest/v1/app_reading_items**', route => {
+    if (route.request().method() !== 'POST') return route.fulfill({status: 200, contentType: 'application/json', body: '[]'});
+    const body = route.request().postDataJSON(); saved.push(body.url);
+    return route.fulfill({status: 201, contentType: 'application/json', body: JSON.stringify([{id: 'a6900000-0000-4000-8000-000000000009', ...body}])});
+  });
+  await page.goto(appOrigin + '/app/save/?u=' + encodeURIComponent('https://news.example.com/csp') + '&t=x');
+  await page.locator('[data-sv-act="save"]').click();
+  await expect(page.locator('[data-sv-msg]')).toHaveText('저장됨 ✓');
+  expect(saved).toEqual(['https://news.example.com/csp']);
+  await page.goto(appOrigin + '/app/oauth-consent/');
+  await expect(page.locator('#mcCard')).toContainText('요청');
+  await page.goto(appOrigin + '/app/native-callback.html?native=android&code=' + 'a'.repeat(36));
+  await expect(page.locator('#backToApp')).toBeVisible();
+  await page.goto(appOrigin + '/app/onedrive-return.html?error=access_denied');
+  await page.waitForURL(url => url.pathname === '/app/' && url.searchParams.get('view') === 'diary');
+  expect(served).toEqual(expect.arrayContaining(['/app/save/', '/app/oauth-consent/', '/app/native-callback.html', '/app/onedrive-return.html']));
+  expect(violations).toEqual([]);
 });
 
 async function walk(page, watch) {
