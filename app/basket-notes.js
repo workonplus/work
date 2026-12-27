@@ -1346,8 +1346,9 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     const filters = listFilters(), fprops = fid ? effectiveProps(fid, folders) : [], today = seoulDateKey();
     const keep = n => (!m || m(n)) && (!pubOnly || (notePub.isOn(n.id) && !pinLock.noteHidden(n))) && (!fid || inListFolder(n, fid)) && (!filters.length || (!pinLock.noteHidden(n) && matchFilters(n, filters, fprops, today)));
     const rows = listViewRows(pubOnly || fid ? keep : m, {sort:listSort()});
-    // '노트 N'(PC 거르기 줄·폰 머리 줄)은 거르기(폴더·게시 중)나 찾기가 걸리면 지금 보이는 줄 수, 아니면 전체 노트 수 — 한 값을 두 자리가 같이 쓴다.
-    listCount = loaded ? (m || pubOnly || fid ? rows.length : notes.length) : null;
+    // '노트 N'(PC 거르기 줄·폰 머리 줄)은 거르기(폴더·게시 중)나 맨 위 칸 찾기가 걸리면 지금 보이는 줄 수, 아니면 전체 노트 수 — 한 값을 두 자리가 같이 쓴다.
+    // NOTE-목록찾기수(2026-12-28 사용 점검 #1): 찾는 중에도 전체 수를 보여 '안 걸러진다'로 읽혔다 — 찾는 중이면 맞은 줄 수.
+    listCount = loaded ? (pubOnly || fid || m ? rows.length : notes.length) : null;
     const chipCount = chipsBox.querySelector('[data-nl-chip-count]'); if (chipCount) chipCount.textContent = listCount === null ? '' : `노트 ${listCount}`;
     mountListCols(rowsBox);
     const cols = [...listCols(), ...listProps().map(p => propColKey(p.id))]; const counts = paintMemos = cols.includes('memo') ? memoCounts() : null;
