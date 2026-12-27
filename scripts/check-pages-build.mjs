@@ -44,7 +44,7 @@ export async function checkBuild(files) {
   const assets = JSON.parse(manifest).assets;
   const urls = [];
   for (const [file, entry] of Object.entries(assets)) {
-    if (!/\.(?:js|css|svg|png|ico|webp)$/i.test(file) || file.endsWith('/sw.js')) continue;
+    if (!/\.(?:m?js|css|svg|png|ico|webp)$/i.test(file) || file.endsWith('/sw.js')) continue;
     for (const v of entry.v) urls.push([file, v]);
   }
   const originalFetch = globalThis.fetch, originalCaches = globalThis.caches;
