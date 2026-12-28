@@ -259,3 +259,5 @@ POST ?action=telegram  {
 | 조직 관리 '연락 없는 조직' | 주요 인물 + 그 방들의 '나', 마지막 통화 뒤 | `readSenderLinks` 두 번 |
 
 색인은 이미 있는 것(기본 키 `workspace_id, room_key, day, label`, `app_tg_day_senders_sender_idx`)을 쓴다. DB·권한·RLS는 바꾸지 않는다. 못 읽은 날은 A·B 그대로 보이고 [이름 붙이기]를 내지 않는다.
+
+잰 값(가짜 자료: 이름표 6,480줄·소식 4,320줄·통화 900건, `tests/app-e2e/org-reads.spec.mjs`): 조직 첫 열기 요청 97번 → 35번, 그 가운데 이름표 14번 → 2번. 텔레그램 소식은 화면을 열 때 이름표 방·날 줄을 읽지 않고, 원문을 펼치면 한두 번 읽는다.
