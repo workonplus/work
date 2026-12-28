@@ -18,12 +18,11 @@ for(const width of [390,884,1280])test(`${width}: 사업영역 관리 추가 버
   await expect(btn).toBeVisible();
   const m=await btn.evaluate(b=>({sw:b.scrollWidth,cw:b.clientWidth,h:b.getBoundingClientRect().height,w:b.getBoundingClientRect().width,aria:b.getAttribute('aria-label'),text:b.textContent.trim(),fs:getComputedStyle(b).fontSize,fw:+getComputedStyle(b).fontWeight}));
   expect(m.aria).toBe('사업영역 추가');
-  if(width>760)expect(m.sw).toBeLessThanOrEqual(m.cw);/* 폰은 누르는 범위(::after 44px)가 옆으로 6px씩 걸쳐 scrollWidth가 크지만 보이는 글자는 없다 */
-  expect(Math.round(m.h)).toBe(32);
+  expect(m.sw).toBeLessThanOrEqual(m.cw);
+  expect(Math.round(m.h)).toBe(width<=760?44:32);
   if(width<=760){
-    expect(Math.round(m.w)).toBe(32);
+    expect(Math.round(m.w)).toBe(44); // LOOK-다섯가지 ④: 폰은 아래 오른쪽 떠 있는 [+]
     expect(m.fs).toBe('0px');
-    await expect(page.locator('#areaWindow .area-window-add-word')).toBeHidden();
     const after=await btn.evaluate(b=>getComputedStyle(b,'::before').content);
     expect(after).not.toBe('none');
   }else{

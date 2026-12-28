@@ -275,7 +275,7 @@ function queueWeekly({refreshBox = true} = {}) {
 // 하루 카드는 [하루]를 볼 때만 그린다 — [주간 보고]에서 읽기가 도착할 때는 숨은 하루 카드를 그리지 않고, [하루]로 바뀔 때(render·쪽 바꾸기) 그린다.
 const renderDayShown = () => { if (mode !== 'week') renderDay(); };
 
-// S71-41 HOME-머리한줄: 폰 첫 줄(날짜 · [하루|주간 보고] · 찾기)에 날짜가 다 안 들어가면 짧은 꼴('11월 26일 (목)', 주는 '11.23 ~ 11.29')로 쓴다.
+// S71-41 HOME-머리한줄: 폰 첫 줄(날짜 · [하루|주간 보고] · 찾기)에 날짜가 다 안 들어가면 짧은 꼴('11월 26일 (목)', 주는 폭과 상관없이 '10.5~10.11')로 쓴다.
 // 실제 폭을 재어 고른다(그래도 넘치면 끝 말줄임 — journal.css). 화면 폭이 바뀌면 다시 잰다. 글자의 주인은 이 함수 하나.
 let titleText = {full: '', short: ''};
 function fitTitle() {
@@ -288,14 +288,14 @@ function fitTitle() {
 // 머리줄 자체도 본다: 한 줄 모양에서 날짜가 줄어든 꼴로 멈춘 뒤 폭이 넓어지면(날짜 칸 크기는 그대로) 넓은 꼴로 되돌린다.
 if (window.ResizeObserver) { const watch = new ResizeObserver(() => { if (titleText.full) fitTitle(); }); watch.observe($('[data-journal-title]')); watch.observe($('.journal-head')); }
 // WEEKLY-머리한줄(2026-11-29 사용자 결정 A안, docs/design/approved/org-tab-view-menu.md 'D'): 폰·폴드(앱 폭 884px까지)의 [주간 보고]는
-// 큰 탭 줄 한 줄 오른쪽 끝에 ‹ 11.23–29 › — 날짜는 늘 짧은 꼴(같은 달 '11.23–29', 달이 바뀌면 '11.30–12.6'), [이번 주]는 다른 주를 볼 때만 있다
+// 큰 탭 줄 한 줄 오른쪽 끝에 ‹ 10.5~10.11 ›, [이번 주]는 다른 주를 볼 때만 있다
 // (이번 주면 자리도 없음). 자리·글자 크기는 journal.css, 폭 기준은 org-biz-tabs.mjs 한 곳. PC(885px~)는 지금 모양(긴 날짜 · [이번 주] 늘 있음).
 const oneLineQuery = typeof matchMedia === 'function' ? matchMedia(WEEK_HEAD_ONE_LINE_QUERY) : null;
 const weekOneLine = () => mode === 'week' && !!oneLineQuery?.matches;
 // WEEKLY-머리한줄 ②(검증 '남은 문제' — 폴드 접힘 344 + 큰 글자 + 달이 바뀌는 주 + [이번 주]에서 날짜가 '9…'로 잘림): 한 줄에 다 안 들어가면
 // 이 한 곳에서 차례로 줄인다. 큰 탭 짧은 이름(org-biz-tabs.js, 폭 기준)은 이미 앞 단계이고, 그래도 날짜가 잘리면
 //   ① [이번 주]를 글자 대신 작은 그림 단추(읽는 이름 '이번 주')로 → ② 그래도 잘리면 날짜를 주차 꼴 '40주차'(읽는 글은 날짜 범위 그대로).
-// 주차 꼴은 사업 관리 기간 고르기 '46주차 (11.09~11.15)'와 같은 말이다(날짜를 '9.28–'처럼 자르거나 두 줄로 꺾지 않는다).
+// 주차 꼴은 사업 관리 기간 고르기 '46주차 (11.9~11.15)'와 같은 말이다(날짜를 '9.28–'처럼 자르거나 두 줄로 꺾지 않는다).
 // 매번 넓은 꼴부터 그려 재고 들어가는 첫 꼴에 멈춘다(같은 일 안 — 화면에는 최종 꼴만 보임). 말줄임(…)으로 끝나는 일이 없다.
 const TODAY_ICON = '<svg class="journal-today-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 6h14v13H5zM5 10h14M9 4v4M15 4v4"/><circle cx="12" cy="14.5" r="1.8"/></svg>';
 function setTodayIcon(button, icon) {

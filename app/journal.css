@@ -948,7 +948,7 @@
    머리줄 아이콘(홈 가기)·전체 검색 돋보기는 [하루](홈)에만 둔다 — 주간 쪽 머리줄은 그 주 범위 · ‹ › 이번 주. */
 #appView #homeView .journal[data-journal-mode="week"] .journal-head :is(.head-mark,.journal-find){ display:none; }
 /* WEEKLY-머리한줄(2026-11-29 20:25 사용자 결정 "폰에서 여기 파란색 부분 한줄화" → 시안 A "A안" · "폴드 펼침도요", docs/design/approved/org-tab-view-menu.md 'D'):
-   폰·폴드(앱 폭 884px까지 = org-biz-tabs.mjs WEEK_HEAD_ONE_LINE_QUERY)의 [주간 보고]는 큰 탭 줄 한 줄 = 왼쪽 큰 탭 · 오른쪽 끝 ‹ 11.23–29 › [이번 주].
+   폰·폴드(앱 폭 884px까지 = org-biz-tabs.mjs WEEK_HEAD_ONE_LINE_QUERY)의 [주간 보고]는 큰 탭 줄 한 줄 = 왼쪽 큰 탭 · 오른쪽 끝 ‹ 10.5~10.11 › [이번 주].
    큰 탭 줄(org-biz-tabs.js)과 머리줄(journal.js)은 그리는 주인이 그대로 둘이고, 여기서는 자리만 — 칸(#homeView) 한 줄에 두 주인의 줄을 나란히 놓는다
    (업무일지 칸 #journalRoot는 이때 상자 없이 그 안 줄들이 칸의 줄이 된다: 머리줄은 탭 옆, 나머지는 한 줄씩 아래). 날짜 글자(짧은 꼴)·[이번 주] 있음/없음은
    journal.js가 처음 그릴 때 정한다(늦게 덮어쓰기 없음). 탭은 왼쪽에 붙고 날짜 묶음은 오른쪽 맞춤이라 [이번 주]가 생겨도 탭 자리는 그대로다.
@@ -965,7 +965,7 @@
   /* NAV-조직사업하위줄: PC 틀(761~884px)은 큰 탭 바꾸기가 왼쪽 메뉴 하위 줄이라 칸 위 줄에 그린 탭이 없다(org-biz-tabs.js) — 날짜 묶음은 줄 왼쪽부터. */
   #appView #homeView:has(> [data-orgbiz-tabs]:empty) .journal[data-journal-mode="week"] > .journal-head{ justify-content:flex-start; }
   #appView #homeView .journal[data-journal-mode="week"] .journal-head > .journal-week-nav{ display:contents; }
-  /* ‹ ›는 글자 폭만(보이는 칸은 좁게, 누르는 범위 44px은 공용 ::after) — 폴드 접힘 344px에서 달이 바뀌는 주 '9.28–10.4' + [이번 주]까지 한 줄에 들어가게. */
+  /* ‹ ›는 글자 폭만(보이는 칸은 좁게, 누르는 범위 44px은 공용 ::after) — 폴드 접힘 344px에서 달이 바뀌는 주 '9.28~10.4' + [이번 주]까지 한 줄에 들어가게. */
   #appView #homeView .journal[data-journal-mode="week"] .journal-head :is([data-journal-prev],[data-journal-next]){ width:auto; min-width:0; padding:0 calc(var(--ds-seg-inset) * 2); }
   #appView #homeView .journal[data-journal-mode="week"] .journal-head [data-journal-prev]{ order:1; flex:none; }
   #appView #homeView .journal[data-journal-mode="week"] .journal-head > .journal-day-title{ order:2; flex:0 1 auto; min-width:0; font-size:var(--ds-text-meta); font-weight:var(--ds-weight-regular); color:var(--kptu-muted); font-variant-numeric:tabular-nums; }
