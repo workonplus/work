@@ -606,9 +606,11 @@ async function openFiles(task){
   }});
 }
 // 첨부 표가 답하는지: true·false, 묻는 중이면 'wait'(답이 오면 ready).
-let attachAsk='',scopeNote=null;
-function canAttach(id,ready){if(isNewId(id))return false;if(taskFilesKnown({rt}))return true;const owner=currentOwner();if(attachAsk===owner)return false;attachAsk=owner;
-  void taskFilesAvailable({rt}).then(()=>{ready?.();setTimeout(()=>{attachAsk=''},3e4)});return 'wait'}
+let attachAsk=null,scopeNote=null; // {owner, done, ready[]} — 묻는 사이 다른 메뉴가 또 물으면 함께 기다렸다가 답이 오면 모두 다시 그린다
+function canAttach(id,ready){if(isNewId(id))return false;if(taskFilesKnown({rt}))return true;const owner=currentOwner();
+  if(attachAsk?.owner===owner){if(attachAsk.done)return false;if(ready)attachAsk.ready.push(ready);return 'wait'}
+  const ask=attachAsk={owner,done:false,ready:ready?[ready]:[]};
+  void taskFilesAvailable({rt}).catch(()=>{}).then(()=>{ask.done=true;for(const f of ask.ready.splice(0))f();setTimeout(()=>{if(attachAsk===ask)attachAsk=null},3e4)});return 'wait'}
 async function loadSourceNotes(owner,epoch){
   const map=await readTaskSourceNotes({rt});
   if(!stillCurrent(epoch,owner))return false;

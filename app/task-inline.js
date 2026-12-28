@@ -167,10 +167,20 @@ export function createTaskInline({menuId, historyKey, parent = dialogOf, menuAtt
     openTaskDue(anchor, {name:shortName(task.title), value:dueDay(task), onPick:day => void moveDue(id, day, anchor)});
   }
   // S51-27: openMenu(줄, {id, at}) = ⋯가 없는 줄(달력 칸 안 할 일 막대)을 PC 우클릭한 자리에 같은 메뉴로 연다.
-  let menu = null, menuExtras = new Map();
+  let menu = null, menuExtras = new Map(), attachAsked = false;
+  // 앱을 막 연 때는 할 일 모듈이 아직 없을 수 있다: 흐린 [파일 붙이기] 자리를 먼저 두고, 모듈이 오면 다시 그린다(없는 것으로 굳지 않게).
+  const canAttach = id => {
+    const api = tasksApi(), again = () => menu?.refresh();
+    if (api?.canAttach) return api.canAttach(id, again);
+    if (attachAsked) return false;
+    attachAsked = true;
+    void ready().then(again, again);
+    return 'wait';
+  };
   const menuIds = new WeakMap();
   function openMenu(trigger, {id = '', at = null} = {}) {
     if (id) menuIds.set(trigger, id);
+    attachAsked = false;
     readyTaskDue();
     menu ||= createAnchoredMenu({id:menuId, className:'task-inline-menu', label:'할 일 관리', historyKey, parent, key:t => menuIds.get(t) || t.dataset[menuAttr],
       render:id => {
@@ -179,7 +189,7 @@ export function createTaskInline({menuId, historyKey, parent = dialogOf, menuAtt
         const own = task ? extras(task, active) || [] : [];
         menuExtras = new Map(own.map(x => [x.key, x]));
         // HOME-기한지남펼침: 기한이 오늘보다 앞인 할 일에만 맨 위 [오늘로](기한 오늘이거나 없으면 없음).
-        const files = task ? tasksApi()?.canAttach?.(task.id, () => menu?.refresh()) : false;
+        const files = task ? canAttach(task.id) : false;
         return taskMenuItems({done, late:taskIsLate(task), files, mine:own.map(x => ['x:' + x.key, x.label, x.danger])})
           .map(([action, text, danger, off]) => `<button type="button" data-task-inline-action="${esc(action)}"${danger ? ' class="task-inline-danger"' : ''}${off ? ' disabled' : ''}>${esc(text)}</button>`).join('');
       },
