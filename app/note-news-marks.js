@@ -52,7 +52,7 @@ const MORE = '<span class="more-dots" aria-hidden="true">⋯</span>';
 // noteHidden(noteId): 그 노트가 잠근 노트 폴더에 있어 가려졌나(SEC-기능PIN잠금 S67-14) — 그 노트 밑줄은 '밑줄' 목록에 두지 않는다.
 export function createNoteNewsMarks({head, box, onChange = () => {}, openNote = null, noteText = () => undefined, noteHidden = () => false,
   written = null, noteOf = () => undefined, openNoteMenu = () => false} = {}) {
-  let saved = null, savedFailed = false, hlFailed = false, kind = 'all', seq = 0, off = false, arts = new Map();
+  let saved = null, savedFailed = false, hlFailed = false, kind = 'all', seq = 0, off = false, changed = false, arts = new Map();
   // NEWS-운영자만(S63-03): News는 운영자 기능 키 'outside'가 있는 계정만. 키가 없다는 답이면 '보관한 글' 줄을 빼고(읽지도 않음) 밑줄은 노트 밑줄만 보인다
   // (News·텔레그램 밑줄은 누르면 News로 가므로). 모인 밑줄·보관은 지우지 않는다. 답을 모르면(null) 지금처럼 다 보인다(메뉴 myFeaturesOrNull 규칙과 같음).
   let newsOn = true;
@@ -69,7 +69,7 @@ export function createNoteNewsMarks({head, box, onChange = () => {}, openNote = 
   const tellWritten = () => { if (saved) written?.fromRows(saved.map(e => e.row)); else if (savedFailed) written?.lost(); };
   async function load() {
     const my = ++seq;
-    off = false;
+    off = false; changed = false;
     const features = await myFeaturesOrNull().catch(() => null);
     if (my !== seq) return;
     newsOn = marksNewsOn(features);
@@ -80,6 +80,7 @@ export function createNoteNewsMarks({head, box, onChange = () => {}, openNote = 
     hlFailed = hl.status === 'rejected' && !highlightsNow();
     if (sv.status === 'fulfilled' && sv.value) { saved = sv.value; savedFailed = false; }
     else if (sv.status === 'rejected' || sv.value === null) savedFailed = !saved;
+    if (changed) { changed = false; if (saved) { await reloadSaved(); return; } }
     tellWritten();
     onChange();
   }
@@ -92,7 +93,8 @@ export function createNoteNewsMarks({head, box, onChange = () => {}, openNote = 
     if (my === seq) onChange();
   }
   // 저장한 글 표가 바뀌면(공유하기로 넣기·저장한 글 화면에서 삭제 등 reading-data.js 쓰기) 이 칸도 다시 읽는다 — 두 목록이 늘 같다.
-  window.addEventListener(READING_CHANGED, () => { if (!off && saved) void reloadSaved(); });
+  // 처음 읽는 중이면 그 답이 바뀌기 전 것일 수 있어, 받은 뒤 한 번 다시 읽는다(changed).
+  window.addEventListener(READING_CHANGED, () => { if (off) return; if (saved) void reloadSaved(); else changed = true; });
   onHighlightRows(() => { if (!off) onChange(); }); // V91-HL4: 밑줄·형광 줄 메모가 바뀌면
   const svCount = () => saved?.length ?? null;
 

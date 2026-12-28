@@ -15,9 +15,9 @@ const U = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const F1 = U(1), PLAIN = U(11), WRITTEN = U(12), WRITTEN_IN = U(13), IN_F = U(14), PLAIN2 = U(15), PARENT = U(16), CHILD = U(17), LINK = U(31);
 const T = { [PLAIN]: '가상 회의 메모', [WRITTEN]: '가상 직접 쓴 글', [WRITTEN_IN]: '가상 폴더에 넣은 글', [IN_F]: '가상 폴더 노트', [PLAIN2]: '가상 장보기', [PARENT]: '가상 상위 노트', [CHILD]: '가상 하위 노트' };
 
-async function open(page, width, { features, light = 'ok', full = 'ok', lightDelay = 0, fullDelay = 0, failAdd = false, failFolder = false, folders = true, watch = false } = {}) {
+async function open(page, width, { features, light = 'ok', full = 'ok', lightDelay = 0, fullDelay = 0, fullWait = null, failAdd = false, failFolder = false, folders = true, watch = false } = {}) {
   await page.setViewportSize({ width, height: 860 });
-  const errors = [], s = { failAdd, failFolder, light, full, adds: [], drops: [], patches: [], lights: 0 };
+  const errors = [], s = { failAdd, failFolder, light, full, adds: [], drops: [], patches: [], lights: 0, fulls: 0 };
   page.on('pageerror', e => errors.push(e.message));
   await openHome(page, features ? { features } : {});
   const note = (id, day, metadata = {}, more = {}) => ({ id, workspace_id: 'w', kind: 'note', title: T[id], raw_text: T[id] + ' 본문', occurred_at: day, created_at: day, updated_at: day, archived_at: null, ai_export_allowed: true, attachments: [], parent_note_id: null, metadata, ...more });
@@ -49,6 +49,7 @@ async function open(page, width, { features, light = 'ok', full = 'ok', lightDel
     if (p === 'app_reading_items' && method === 'GET') {
       if (q.get('news_article_id') || q.get('outside_article_id')) return r.fulfill({ json: [] });
       if (q.get('note_id') === 'not.is.null') { s.lights++; expect(q.get('select')).toBe('note_id'); await wait(lightDelay); return s.light === 'ok' ? r.fulfill({ json: s.items.filter(x => x.note_id).map(x => ({ note_id: x.note_id })) }) : r.fulfill({ status: 500, json: {} }); }
+      if (++s.fulls === 1 && fullWait) { const old = structuredClone(s.items); await fullWait; return r.fulfill({ json: old.map(x => ({ ...x, note: null })) }); } // 옛 목록을 쥔 늦은 답
       await wait(fullDelay);
       if (s.full !== 'ok') return r.fulfill({ status: 500, json: {} });
       const withNote = x => { const n = s.notes.find(y => y.id === x.note_id); return { ...x, note: n ? { title: n.title, raw_text: n.raw_text } : null }; };
@@ -311,4 +312,14 @@ test('WP1 1280: 저장한 글 화면 쪽에서 줄이 바뀌면(넣기·빼기) 
   s.items = s.items.filter(x => x.note_id !== WRITTEN);
   await page.evaluate(() => window.dispatchEvent(new CustomEvent('kptu:reading-changed', { detail: { kind: 'trash' } })));
   await expect(outNum(page, 1280)).toHaveText('3'); await expect(savedNum(page, 1280)).toHaveText('2');
+});
+
+test('WP1 1280: 저장한 글 목록을 처음 읽는 사이에 줄이 바뀌어도(옛 답이 늦게 옴) 노트 나무가 맞춰진다', async ({ page }) => {
+  let release; const held = new Promise(done => { release = done; });
+  const { s } = await open(page, 1280, { fullWait: held });
+  await expect(outNum(page, 1280)).toHaveText('2'); await expect.poll(() => s.fulls).toBe(1); // 첫 읽기가 옛 목록을 쥐고 있다
+  s.items = s.items.filter(x => x.note_id !== WRITTEN);
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('kptu:reading-changed', { detail: { kind: 'trash' } })));
+  release();
+  await expect(savedNum(page, 1280)).toHaveText('2'); await expect(outNum(page, 1280)).toHaveText('3');
 });
