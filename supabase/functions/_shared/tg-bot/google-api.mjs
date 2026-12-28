@@ -97,7 +97,8 @@ async function openSession(ctx) {
   } catch (e) {
     const code = e instanceof CalendarTokenError ? e.code : '';
     // calendar_not_connected·calendar_auth = 앱에서 다시 연결해야 함. 그 밖(설정·통신)은 구글에 닿기 전에 멈춘 것.
-    return fail(code === 'calendar_not_connected' || code === 'calendar_auth' ? 'NOT_CONNECTED' : 'UNAVAILABLE');
+    // reconnect: 연결했던 것이 끊겨 다시 연결해야만 풀림(알림 엔진이 하루 한 번 알린다). 한 번도 연결하지 않은 것·잠깐의 오류에는 없다.
+    return { ...fail(code === 'calendar_not_connected' || code === 'calendar_auth' ? 'NOT_CONNECTED' : 'UNAVAILABLE'), ...(e?.reconnect === true ? { reconnect: true } : {}) };
   }
   return { ok: true, token, rd, prefs: null, calendars: null };
 }
