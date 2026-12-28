@@ -473,6 +473,7 @@ export function mountTaskAttach(host, {isBusy = () => false, onError = () => {},
   const dirty = () => edits.size > 0 || added.length > 0;
   const changed = () => { onError(''); render(); onChange(); };
   function render() {
+    host.removeAttribute('data-gt-att-wait');
     host.classList.toggle('hidden', !shown || (!editable && !base.length));
     list.innerHTML = taskAttachHtml({base, edits, added, editable, busy: isBusy(), taskId, auto: !!autoSave()});
   }
@@ -518,6 +519,8 @@ export function mountTaskAttach(host, {isBusy = () => false, onError = () => {},
   return {
     // files: the task's current files ({drive_file_id, file_name, inTable}); a new set forgets every held change.
     set(files = [], {editable: canEdit = false, shown: visible = true, taskId: id = ''} = {}) { base = files.map(f => ({...f})); editable = !!canEdit; shown = !!visible; taskId = String(id || ''); edits = new Map(); added = []; swapFor = ''; render(); },
+    // 첨부 답이 올 때까지 줄 자리만 잡아 둔다(아래 칸이 밀리지 않게).
+    wait() { if (!shown || base.length) return; editable = true; render(); editable = false; host.setAttribute('data-gt-att-wait', ''); },
     dirty,
     settled: () => checks.settled(), // 더한 파일의 같은 파일 찾기가 다 끝날 때까지(저장 전에 기다림)
     // What [저장] sends: rows to take off, rows to put a new file in place of, and new files.

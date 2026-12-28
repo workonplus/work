@@ -45,7 +45,7 @@ export function noticeText(text){return String(text??'').replace(/\s+/g,' ').tri
 // 알림 자리의 주인은 이 부품 하나다: 알림을 띄울 때(holdTimer·noticeHost) 그 화면 맨 위에 걸린 탭 줄·제목 줄을 재어, 그 줄 바로 아래로 내리는 값만
 // --kptu-notice-strip 한 칸에 넣는다(CSS가 --kptu-notice-top에 더함). 화면마다 알림 자리를 따로 고치거나 줄을 숨기지 않는다.
 // 새 탭 줄·제목 줄이 생기면 NOTICE_AVOID 한 줄에 더한다. 열린 창이 있으면 그 창 안의 줄만 본다(뒷화면 줄은 뒷막 밑이라 가리지 않는다).
-export const NOTICE_AVOID='.ds-seg,.add-list-head',NOTICE_STRIP_GAP=4,NOTICE_ZONE=96;
+export const NOTICE_AVOID='.ds-seg,.add-list-head,.journal-week-nav',NOTICE_STRIP_GAP=4,NOTICE_ZONE=96;
 // 이슈 4925번: PC는 위쪽 글 칸(한 줄 입력 카드면 카드째)도 비켜 그 아래에 뜬다. 화면 반을 넘는 편집 칸은 비킬 자리가 없어 그대로.
 const NOTICE_FIELDS='textarea,select,[contenteditable="true"],input:not([type=checkbox],[type=radio],[type=file],[type=hidden],[type=range],[type=color],[type=button],[type=submit])',NOTICE_HEIGHT=40;
 // keep = 알림을 띄운 쪽이 '이것은 가리지 말라'고 준 칸 하나(notify의 keep, 옷장에서 옮긴 줄). 폭과 상관없이 같은 계산으로 비킨다.

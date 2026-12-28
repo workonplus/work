@@ -44,6 +44,11 @@ test('일정 수정 창: Esc = ✕, ⋯ 메뉴가 열려 있으면 메뉴만, �
   await expect(page.locator('#ciGoogleModal')).toBeVisible();
   await expect(page.locator('#ciGoogleTitle')).toHaveValue('고치던 제목');
   await page.keyboard.press('Escape');
+  // 기능 점검 12/28: 고친 것이 있으면 닫기 전에 한 번 묻는다(✕와 같은 물음). [닫기]를 골라야 닫힌다.
+  const ask=page.getByRole('alertdialog').filter({hasText:'쓰던 내용을 저장하지 않고 닫을까요?'});
+  await expect(ask).toBeVisible();
+  await expect(page.locator('#ciGoogleModal')).toBeVisible();
+  await ask.getByRole('button',{name:'닫기',exact:true}).click();
   await expect(page.locator('#ciGoogleModal')).toBeHidden();
   // 다시 열면 원래 제목(저장하지 않음 — ✕와 같다)
   await openGoogleEdit(page);

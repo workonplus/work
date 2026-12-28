@@ -1042,7 +1042,7 @@ async function openBigWriter() {
       put: ({value, text, base: from}) => saveUpdateText(id, {raw_text: text, doc: value, base: from}),
       done: note => { notes = notes.map(n => n.id === id ? note : n); if (selected?.id === id && !busy) { selected = note; if (editing) finishEdit({force:true}); paintDetailState(); paintMode(); } renderList(); }}));
     bigWriter = openUpdateEditWindow({
-      doc: withDoc ? selected.doc : null, text: field.value,
+      doc: withDoc ? selected.doc : null, text: field.value, backKeeps: !withDoc, // 서식 있는 글은 칸으로 돌려받지 못한다: 뒤로가기에서도 묻는다
       save: input => late.run(input, () => same() ? saveBigEdit({doc: input.value, text: input.text}, () => same() && late.open) : Promise.resolve({ok: false, message: '수정 화면이 바뀌어 저장하지 못했어요.'})),
       // UI-크게첨부: [📎 첨부] under the text is the same picker part on this screen's own file batch (upload), so a file chosen
       // in the window is the same selection as on the edit screen and is saved by the existing attachment path.

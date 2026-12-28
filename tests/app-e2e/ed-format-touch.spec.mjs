@@ -277,6 +277,24 @@ for (const width of [412, 700]) {
     });
   });
 }
+// 편집기는 처음 초점이 온 20ms 뒤 브라우저의 커서를 자기가 아는 자리로 되돌린다. 화면이 바쁘면 그 예약이 '고른 글이 바뀌었다'는 알림보다 먼저 와서,
+// 막 고른 글(꾹 눌러 낱말 고르기)이 풀리고 서식 줄이 뜨지 않았다. 그 차례를 늘 같게 만들려고 20ms 예약을 붙잡았다가 고른 바로 뒤에 부른다.
+test.describe('초점 직후 고르기 412', () => {
+  test.use({viewport: {width: 412, height: 860}, hasTouch: true, isMobile: true});
+  test('ED2 초점이 오자마자 고른 글은 편집기가 읽기 전에도 풀리지 않고 서식 줄이 뜬다', async ({page}) => {
+    await page.goto(`${url}?doc=${encodeURIComponent(JSON.stringify(docOf(p('가나다 라마바 사아자'))))}`);
+    await expect(page.locator('body')).toHaveAttribute('data-ready', '1');
+    const held = await page.evaluate(() => {
+      const real = window.setTimeout, held = []; window.setTimeout = (fn, ms, ...rest) => ms === 20 ? held.push(fn) : real(fn, ms, ...rest);
+      const box = document.querySelector('.ed-box .ProseMirror'), n = box.querySelector('p').firstChild;
+      box.focus(); getSelection().setBaseAndExtent(n, 4, n, 7);
+      window.setTimeout = real; held.forEach(fn => fn()); return held.length;
+    });
+    expect(held).toBe(1);
+    await expect(pop(page)).toBeVisible();
+    expect(await chosen(page)).toBe('라마바');
+  });
+});
 test.describe('새 노트 창 412', () => {
   test.use({viewport: {width: 412, height: 860}, hasTouch: true, isMobile: true});
   test('ED2 새 노트 창에서도 같은 줄', async ({page}) => {
