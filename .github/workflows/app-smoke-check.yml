@@ -1164,6 +1164,8 @@ jobs:
         run: node --test tests/line-width-model.test.mjs
       - name: Check one shared loading/failed/empty part (UI-기다림표시통일)
         run: node --test tests/wait-state.test.mjs
+      - name: Check read turns and open-ahead (12/28 속도 요청 — 읽기 차례표·미리 열기)
+        run: node --test tests/read-turns.test.mjs tests/open-ahead.test.mjs
       - name: Check every menu screen keeps the top find box and the scope stays visible (요청 4512번)
         run: node --test tests/screen-page-find.test.mjs
       - name: Check one shared upload time budget (UPLOAD-올리기안됨)
