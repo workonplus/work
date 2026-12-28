@@ -59,10 +59,27 @@ test('약속이 없으면 묶음 자체가 없다',async({page})=>{
   await open(page,{rows:[]});
   await expect(group(page)).toHaveCount(0);
 });
-test('약속을 못 읽으면 그 묶음만 빠진다(오류 줄 없음)',async({page})=>{
-  await open(page,{rows:'fail'});
+// 기능 점검 12/28: 못 읽은 것을 '없음'으로 말하지 않는다 — 맨 위 한 줄 '불러오지 못했습니다 · 약속 [다시]'. [다시]로 읽히면 줄이 사라지고 묶음이 나온다.
+for(const width of [412,1280])test(`${width}px: 약속을 못 읽으면 '없음'이 아니라 못 읽었다고 알리고 [다시]로 다시 읽는다`,async({page})=>{
+  await page.setViewportSize({width,height:900});
+  let fail=true;
+  await openHome(page,{beforeLoad:()=>page.route(SB+'/rest/v1/app_ledger_records**',r=>fail?r.fulfill({status:500,json:{message:'x'}}):r.fulfill({json:[rec(1)]}))});
+  await page.evaluate(()=>window.KPTURouter.go('basket'));
+  const section=page.locator('#basketView [data-forget-section]'),line=section.locator('[data-forget-fail]');
+  await expect(line).toBeVisible();
+  await expect(line.locator('[data-wait-fail]')).toContainText('약속');
   await expect(group(page)).toHaveCount(0);
-  await expect(page.locator('#basketView [data-forget-section]')).not.toContainText('못 읽');
+  await expect(section.locator('[data-forget-empty]')).toHaveCount(0);
+  await expect(line.getByRole('button',{name:'다시',exact:true})).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  // 또 실패하면 줄이 그대로 남는다
+  await line.getByRole('button',{name:'다시',exact:true}).click();
+  await expect(line.getByRole('button',{name:'다시',exact:true})).toBeEnabled();
+  await expect(group(page)).toHaveCount(0);
+  fail=false;
+  await line.getByRole('button',{name:'다시',exact:true}).click();
+  await expect(group(page)).toHaveCount(1);
+  await expect(line).toHaveCount(0);
 });
 
 test('처음 그릴 때 구성이 바뀌지 않는다: 약속 읽기가 늦어도 묶음이 끼어들지 않고 다 받은 뒤 한 번에 그린다',async({page})=>{
