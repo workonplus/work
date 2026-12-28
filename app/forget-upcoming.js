@@ -43,7 +43,7 @@ export function readUpcomingMaterial(rt = window.KPTURuntime, {fresh = false, no
   if (!fresh && shared && shared.scope === scope && t - shared.at < TTL_MS) return shared.promise;
   const promise = (async () => {
     const [e, k] = await Promise.allSettled([readEvents(rt, now, fresh), tasks || readTasks(rt)]);
-    return {events: e.status === 'fulfilled' ? e.value : [], tasks: k.status === 'fulfilled' ? k.value : []};
+    return {events: e.status === 'fulfilled' ? e.value : [], tasks: k.status === 'fulfilled' ? k.value : [], failed: {events: e.status !== 'fulfilled', tasks: k.status !== 'fulfilled'}};
   })();
   shared = {scope, at: t, promise};
   return promise;
@@ -74,7 +74,7 @@ async function readTasks(rt) {
 // onRefused: [준비됨]·[알림 끄기] 표시를 서버가 받지 않았을 때 한 번씩 불린다(그리는 쪽이 상태 줄로 알림).
 export function createUpcoming({rt = window.KPTURuntime, win = window, now = () => new Date(), onChange = () => {}, onRefused = () => {}} = {}) {
   refusedListeners.add(onRefused);
-  let events = [], tasks = [], loaded = false, run = 0, busy = new Set();
+  let events = [], tasks = [], loaded = false, run = 0, busy = new Set(), failed = {};
   const marks = () => marksOf(now());
   const items = () => upcomingItems({events, tasks, now: now(), calName: reportCalendarName(), marks: marks()});
 
@@ -83,7 +83,7 @@ export function createUpcoming({rt = window.KPTURuntime, win = window, now = () 
     const mine = ++run;
     const got = await readUpcomingMaterial(rt, {fresh, now});
     if (mine !== run) return;
-    events = got.events; tasks = got.tasks; loaded = true;
+    events = got.events; tasks = got.tasks; failed = got.failed; loaded = true;
     onChange();
   }
   // 누르면 그 줄은 바로 빠진다(표가 먼저 바뀌고 다시 그림). 서버 저장은 뒤에서 하고, 받지 않으면 onRefused.
@@ -123,6 +123,7 @@ export function createUpcoming({rt = window.KPTURuntime, win = window, now = () 
   return {
     refresh, items, mark, taskDone, editTask,
     get loaded() { return loaded; },
+    get failed() { return failed; },
     isBusy: item => busy.has(`${item.kind[0]}:${item.id}`),
   };
 }
