@@ -80,15 +80,17 @@ export function createTaskInline({menuId, historyKey, parent = dialogOf, menuAtt
   const base = (id, task) => tasksApi()?.taskState?.(id)?.task || task;
   const start = id => { busy.set(id, (busy.get(id) || 0) + 1); begin?.(id); };
   const stop = id => { const n = (busy.get(id) || 1) - 1; if (n) busy.set(id, n); else busy.delete(id); end?.(id); };
-  const missing = () => { toast('할 일 기능을 아직 불러오는 중이에요. 잠시 뒤 다시 눌러 주세요.'); return null; };
+  // 앱을 켜자마자 눌러 할 일 프로그램이 아직 안 왔으면 받아서 이어 한다(전에는 '잠시 뒤 다시 눌러 주세요'로 첫 누름을 버렸다). 끝내 못 받으면 그때만 알린다.
+  const ready = async () => { if (!tasksApi()?.toggleTask) await window.KPTUViewLoader?.load?.('tasks'); if (!tasksApi()?.toggleTask) throw new Error('tasks'); return tasksApi(); };
+  const missing = '할 일 기능을 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.';
   async function setDone(id, done, {el = null, undo = true, viaMenu = false} = {}) {
-    const task = look(id, el), api = tasksApi() || missing();
-    if (!task || !api?.toggleTask) return;
+    const task = look(id, el);
+    if (!task) return;
     const owner = ownerNow(), name = shortName(task.title);
     if (done) noteChecked(id); else noteUnchecked(id); // UI-누름움직임: 바로 다시 그려지는 줄(apply)도 체크 움직임을 받게 먼저 적는다
     start(id); apply?.(id, done, task);
-    let result;
-    try { result = await api.toggleTask({...base(id, task), status:done ? 'needsAction' : 'completed'}); } catch { result = {ok:false}; }
+    let result, api = null;
+    try { api = await ready(); result = await api.toggleTask({...base(id, task), status:done ? 'needsAction' : 'completed'}); } catch { result = {ok:false, message:api ? '' : missing}; }
     finally { stop(id); }
     if (owner !== ownerNow()) return;
     if (result?.ok !== true) {
@@ -132,8 +134,8 @@ export function createTaskInline({menuId, historyKey, parent = dialogOf, menuAtt
     } finally { stop(id); }
   }
   async function remove(id, el = null) {
-    const task = look(id, el), api = tasksApi() || missing();
-    if (!task || !api?.deleteTask || busy.has(id)) return;
+    const task = look(id, el);
+    if (!task || busy.has(id)) return;
     const asker = ownerNow();
     if (!(await askConfirm(el?.isConnected ? el : document.activeElement, {text: '이 Google 할 일을 삭제할까요?', ok: '삭제', danger: true}))) return;
     if (busy.has(id) || asker !== ownerNow()) return;
@@ -144,15 +146,15 @@ export function createTaskInline({menuId, historyKey, parent = dialogOf, menuAtt
       // 확인을 누르면 줄이 곧바로 빠지고, 서버 삭제는 뒤에서 한다(거절하면 줄이 돌아오고 '저장하지 못했어요 [다시 시도]').
       const out = await quickAct({key:`task-del:${id}`, fail:'할 일을 삭제하지 못했어요',
         apply:() => removed?.(id, original), revert:() => restored?.(id, original),
-        send:async () => { const r = await api.deleteTask(base(id, task)); if (r?.ok !== true) throw new Error(r?.message || 'delete failed'); done = owner === ownerNow(); }});
+        send:async () => { const r = await (await ready()).deleteTask(base(id, task)); if (r?.ok !== true) throw new Error(r?.message || 'delete failed'); done = owner === ownerNow(); }});
       if (out.ok && done) toast('할 일을 삭제했어요.');
     } finally { stop(id); }
   }
   function openEditor(id, el = null) {
-    const task = look(id, el), api = tasksApi() || missing();
+    const task = look(id, el);
     if (!task) return;
     if (edit) return void edit(id, task, el);
-    if (api?.openEditor) void api.openEditor(base(id, task));
+    void ready().then(api => api.openEditor(base(id, task)), () => toast(missing));
   }
   function chooseDue(id, anchor) {
     const task = look(id, anchor);

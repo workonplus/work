@@ -161,3 +161,15 @@ for (const size of SIZES) test(`${size[0]}: 홈에서 연 할 일 창에도 첨�
   await page.keyboard.press('Escape'); await expect(modal).toBeHidden();
   rows = files; await taskLine(page).click(); await expect(modal.locator('[data-gt-att-id="drv1"]')).toContainText('가상 자료.txt'); await expect(add).toBeVisible();
 });
+
+// 앱을 켜자마자 누름: 할 일 프로그램이 아직 안 왔어도 첫 누름을 버리지 않는다(바로 체크하고, 오면 저장하고 알린다).
+for (const size of SIZES) test(`${size[0]}: 할 일 프로그램이 늦게 와도 동그라미 첫 누름 한 번으로 끝난다`, async ({ page }) => {
+  let send; const wait = new Promise(done => { send = done; }), toggles = [];
+  page.on('request', r => { if (r.url().includes('/functions/v1/google-tasks') && r.postDataJSON()?.action === 'toggle') toggles.push(r.postDataJSON().task_id); });
+  await open(page, size, { beforeLoad: () => page.route(u => u.pathname.endsWith('/app/google-tasks.js'), async r => { await wait; return r.fallback(); }) });
+  expect(await page.evaluate(() => !!window.KPTUGoogleTasks)).toBe(false);
+  await page.locator(`${root} [data-journal-tasks] [data-journal-task="today"] .journal-check`).click();
+  await expect(page.locator(`${root} [data-journal-done-tasks] [data-journal-task="today"]`)).toBeVisible(); expect(toggles).toEqual([]);
+  send(); await expect(page.locator('.kptu-undo-notice:visible, .kptu-notice:visible').first()).toContainText('끝냈어요');
+  expect(toggles).toEqual(['today']);
+});

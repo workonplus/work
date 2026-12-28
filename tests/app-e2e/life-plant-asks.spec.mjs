@@ -57,9 +57,9 @@ for (const [label, width, height] of SIZES) test.describe(label, () => {
     expect(await over(page)).toBeLessThanOrEqual(1); await many('yes').click();
     await expect(cells(page)).toHaveCount(1); await expect(notice(page)).toContainText('가상 몬스테라에 4장 넣었어요');
     expect(askedDays(srv)).toEqual([['2026-09-30', 2], ['2026-10-01', 2]]); expect(srv.states()).toEqual({ OD01: 'yes', OD02: 'yes', OD03: 'yes', OD04: 'yes', OD05: 'ask' });
-    await notice(page).getByRole('button', { name: '되돌리기' }).click(); await expect(cells(page)).toHaveCount(5); expect(askedDays(srv)).toEqual([]); expect(Object.values(srv.states())).toEqual(Array(5).fill('ask'));
+    await notice(page).getByRole('button', { name: '되돌리기' }).click(); await expect(cells(page)).toHaveCount(5); await expect.poll(() => [askedDays(srv), Object.values(srv.states())]).toEqual([[], Array(5).fill('ask')]);
     await sheet(page).locator('[data-pa-pick]').click(); await sheet(page).locator('[data-pa-all]').click(); await many('no').click();
-    await expect(sheet(page)).toHaveCount(0); await expect(line(page)).toHaveCount(0); expect(Object.values(srv.states())).toEqual(Array(5).fill('no')); // 다 답하면 판이 닫히고 줄도 사라짐
+    await expect(sheet(page)).toHaveCount(0); await expect(line(page)).toHaveCount(0); await expect.poll(() => Object.values(srv.states())).toEqual(Array(5).fill('no')); // 다 답하면 판이 닫히고 줄도 사라짐
     await page.goBack(); await expect(detail(page)).toBeHidden(); await expect(page.locator('#plantsView')).toBeVisible(); // 남은 빈 겹 없음
     expect(srv.errors).toEqual([]);
   });
