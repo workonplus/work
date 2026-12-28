@@ -15,6 +15,14 @@ export function startAfterFirstScreen(window, viewLoader, defer) {
   import('./record-backup.js').then(m=>m.startRecordBackup()).catch(err=>console.warn('record backup load failed',err?.name||'Error'));
   // APP-폰앱새로 ②: 폰 앱(KPTUAndroid)의 [공유]로 받은 것을 정리함 확인 줄로 넣는다. 앱이 아니면 아무것도 하지 않는다. 첫 화면이 뜬 뒤 붙인다(시작 화면 이동과 겹치지 않게). 기다리지 않는다.
   import('./basket-share.js').catch(err=>console.warn('share intake load failed',err?.name||'Error'));
+  // APP-폰앱새로 ③: 폰 앱이면 위젯 자동 로그인 다리(phone-widget-auth.js)를 붙인다. 로그인된 화면에서만 여기까지 온다. 앱이 아니면 아무것도 하지 않는다.
+  if(/KPTUAndroid/i.test(navigator.userAgent||''))import('./phone-widget-auth.js').catch(err=>console.warn('widget auth load failed',err?.name||'Error'));
+  // WIDGET-여러개 ①: 폰 앱 홈 위젯 [업데이트]·[할 일]·[노트] 칸이 여는 쓰기 창(?write= 또는 앱 다리 write:open). 앱이 아니면 아무것도 하지 않는다.
+  if(/KPTUAndroid/i.test(navigator.userAgent||''))import('./phone-widget-write.js').catch(err=>console.warn('widget write load failed',err?.name||'Error'));
+  // APP-당겨서새로고침: 폰 앱이면 맨 위에서 당겨 새로고침을 켜고 끄는 다리(pull:on/off)와 저장 안 한 글 확인을 붙인다. 앱이 아니면 아무것도 하지 않는다.
+  if(/KPTUAndroid/i.test(navigator.userAgent||''))import('./phone-pull-refresh.js').catch(err=>console.warn('pull refresh load failed',err?.name||'Error'));
+  // APP-폰알림 N4: 폰 앱이면 이 폰이 알림을 '받는 중'일 때 다시 등록해 바뀐 폰 주소·마지막 시각을 맞춘다(phone-push-settings.js). 앱이 아니면 아무것도 하지 않는다. 기다리지 않는다.
+  if(/KPTUAndroid/i.test(navigator.userAgent||''))import('./phone-push-settings.js').then(m=>m.startDeviceSync(window)).catch(err=>console.warn('phone push sync load failed',err?.name||'Error'));
   // MTG-기록겹침거르기 3단계: 프로젝트 기록·사업 보고 저장 직후 겹침 알림(저장 뒤 확인, 실패하면 아무것도 안 보임). 기다리지 않는다.
   import('./overlap-check.js').catch(err=>console.warn('overlap check load failed',err?.name||'Error'));
   import('./mobile-modal-history.js').catch(()=>{});
@@ -25,4 +33,6 @@ export function startAfterFirstScreen(window, viewLoader, defer) {
   void window.KPTURuntime.quiet().then(()=>{window.KPTURuntime.later=null});
   // SPEED-SWITCH(12/28 속도 요청): 그 뒤 쉬는 틈마다 자주 쓰는 메뉴 화면을 하나씩 미리 열어 둔다(읽기 차례표 read-turns.mjs를 붙인 뒤 open-ahead.mjs — 조용할 때만, 잠긴 화면·기능 없는 화면은 빼고, 켤 때 한 번).
   defer(()=>import('./open-ahead.mjs').then(m=>m.startAhead(window)).catch(err=>console.warn('open ahead load failed',err?.name||'Error')),{timeout:8000});
+  // PLANTFIND ①(요청 4187): 폰 앱이면 뒤에서 폰 사진의 '식물' 낱말을 같은 원드라이브 사진에도 잇는다(photo-twin-words.js, 20초 뒤 시작, 화면 없음). 앱이 아니면 불러오지 않는다.
+  if(/KPTUAndroid/i.test(navigator.userAgent||''))defer(()=>import('./photo-twin-words.js').catch(err=>console.warn('photo twin words load failed',err?.name||'Error')),{timeout:8000});
 }
