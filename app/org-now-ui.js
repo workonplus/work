@@ -92,7 +92,7 @@ export function paintNow(opts) {
   }
   window.clearTimeout(ui?.timer);
   const row = opts.now?.row ?? null;
-  ui = {open: false, phase: 'idle', failCode: '', showWhy: false, facts: null, timer: 0, row, saved: readSaved(row), editing: false, busyMine: false, mineErr: '', showNew: false,
+  ui = {none: false, open: false, phase: 'idle', failCode: '', showWhy: false, facts: null, timer: 0, row, saved: readSaved(row), editing: false, busyMine: false, mineErr: '', showNew: false,
     ...opts, noMine: !!opts.now?.noMine, run: (ui?.run || 0) + 1, today: kstDay(), sig: opts.sig ?? '', nowSrc: opts.now};
   if (opts.now?.error) ui.phase = 'failed';
   bind(host);
@@ -190,15 +190,16 @@ function paint() {
     return;
   }
   const mine = mineOf();
+  const nothing = ui.none || !!(facts && facts.complete && !facts.materials); // 정리할 재료 없음(화면이 셈 또는 서버 답)
   let body;
   if (ui.editing) body = editorHtml();
   else if (mine) body = mineBody(mine);
   else if (saved) body = savedBody() + (ui.phase === 'failed' && ui.showWhy ? `<p class="wd-now-why" data-now-why-text>${esc(whyOf(ui.failCode))}</p>` : '');
   else if (!aiOn(ui.rt)) body = emptyHtml('없음', {attrs: 'data-now-empty'});
   else if (phase === 'failed') body = '<p class="wd-now-empty wd-now-fixed" data-now-failed>지금은 정리하지 못했어요.</p>';
-  else if (facts && facts.complete && !facts.materials) body = '<p class="wd-now-empty wd-now-fixed" data-now-empty>기록이 쌓이면 지금 상태를 정리해 보여 줘요.</p>';
+  else if (nothing) body = '<p class="wd-now-empty wd-now-fixed" data-now-empty>기록이 쌓이면 지금 상태를 정리해 보여 줘요.</p>';
   else body = '<div class="wd-now-skel wd-now-fixed" data-now-skel aria-hidden="true"><i></i><i></i></div>';
-  host.dataset.nowState = ui.editing ? 'editing' : mine ? 'mine' : saved ? 'saved' : !aiOn(ui.rt) ? 'empty' : phase === 'failed' ? 'failed' : facts && facts.complete && !facts.materials ? 'empty' : 'making';
+  host.dataset.nowState = ui.editing ? 'editing' : mine ? 'mine' : saved ? 'saved' : !aiOn(ui.rt) ? 'empty' : phase === 'failed' ? 'failed' : nothing ? 'empty' : 'making';
   host.innerHTML = word(headHtml() + body);
   host.hidden = false;
   if (ui.editing) {
@@ -221,7 +222,7 @@ async function settle(run) {
 
 // 지문을 보고 부탁할지 정한다(처음 열 때·기록이 바뀐 뒤 조용해졌을 때 같은 길).
 async function decide(run, facts) {
-  ui.facts = facts;
+  ui.facts = facts; ui.none = false;
   if (!aiOn(ui.rt)) { ui.phase = 'idle'; paint(); return; } // AI가 꺼진 계정(이슈 5071): 저장된 글·내 글만 보인다
   const plan = askPlan({saved: ui.saved, key: facts.key, complete: facts.complete, materials: facts.materials, today: ui.today, row: ui.row});
   if (ui.canEdit && plan !== 'none') { await ask(run); return; }
@@ -241,9 +242,14 @@ async function ask(run) {
   if (!r?.ok) { ui.phase = 'failed'; ui.failCode = r?.code || ''; paint(); return; }
   const d = r.data || {};
   ui.phase = 'idle'; ui.failCode = '';
-  if (d.empty) { ui.saved = null; ui.row = ui.row && readMine(ui.row) ? {...ui.row, now_text: null, now_at: null} : null; }
-  else {
+  if (d.empty) {
+    ui.saved = null; ui.row = ui.row && readMine(ui.row) ? {...ui.row, now_text: null, now_at: null} : null;
+    // 서버가 '정리할 재료가 없다'고 답함(기록이 모두 60일보다 오래됨 등). 화면이 센 기록 수는 기간을 거르지 않아 0이 아닐 수 있으므로
+    // 답을 따라 끝난 모양으로 둔다 — 안 그러면 문단도 실패도 아닌 채 회색 줄(만드는 중)이 영원히 남는다. 서버가 덜 읽은 답이면 '정리하지 못함'.
+    if (d.partial) ui.phase = 'failed'; else ui.none = true;
+  } else {
     const next = fromServer(d);
+    if (!next && !ui.saved) ui.phase = 'failed'; // 읽을 수 없는 답도 기다림으로 남기지 않는다
     if (next) ui.saved = next;
     // 새 AI 정리 시각(now_at)도 행에 맞춰 둔다 — 내 글이 있으면 이 시각으로 '새 정리 있음'을 판정한다.
     if (next) ui.row = {...(ui.row || {}), organization_id: orgId, now_text: d.text, now_at: typeof d.at === 'string' ? d.at : ui.row?.now_at ?? null};

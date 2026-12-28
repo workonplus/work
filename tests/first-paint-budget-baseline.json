@@ -128,8 +128,8 @@
   ]
  },
  "home": {
-  "files": 267,
-  "kb": 3146,
+  "files": 266,
+  "kb": 3141,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -315,7 +315,6 @@
    "read-ratings.js",
    "read-title.js",
    "record-doc.mjs",
-   "record-flash.js",
    "record-oneline.mjs",
    "record-window-model.mjs",
    "reorder-drag.js",
