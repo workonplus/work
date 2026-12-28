@@ -57,7 +57,7 @@ import {FIRM_LABEL, draftOf, metaLine, noteLine} from './family-notes-model.mjs'
 import {decide as decideFamily, hasFamily, readNotes} from './family-notes-data.js';
 import {createUpcoming} from './forget-upcoming.js';
 import {upcomingLine} from './forget-upcoming-model.mjs';
-import {readWaitingState, setWaiting} from './forget-waiting.js';
+import {readWaiting, setWaiting} from './forget-waiting.js';
 import {waitingGroups, waitingLine, isLate, remindChoices} from './forget-waiting-model.mjs';
 import {hasFeature, fullApp} from './my-features.js';
 import {readPromises, promiseGroup, seoulDay, PROMISE_ACTS, promiseCloseTo, closePromise, undoClosePromise, withoutPromise, withPromise, PROMISE_DONE_TEXT, PROMISE_FAIL_TEXT, PROMISE_MENU, PROMISES_CHANGED} from './forget-promise-model.mjs';
@@ -207,7 +207,7 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
   async function loadWaiting() {
     const workspace = ws();
     if (wWs !== workspace) { wWs = workspace; wLoaded = false; }
-    const state = workspace ? await readWaitingState(rt) : {items: [], failed: false}, got = state.items;
+    const state = {failed: false}, got = workspace ? await readWaiting(rt, state) : [];
     if (workspace !== ws()) return;
     waiting = got; wFailed = state.failed; wLoaded = true; paint();
     if (got.length) void loadAskPick().catch(() => {}); // 못 받았으면 누를 때 다시 받는다

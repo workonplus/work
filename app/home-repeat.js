@@ -1067,9 +1067,5 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
 
   // 다른 화면(생활 › 습관)이 값을 고친 뒤 홈 줄이 옛 값을 그리지 않게: 그 화면이 떠날 때 이 알림을 보낸다.
   window.addEventListener('kptu:repeat-stale', () => { if (!sheet?.page) S.status = 'idle'; });
-  // 기능 점검 12/28: 홈 줄과 생활 › 습관은 같은 체크를 따로 들고 있다. 다른 쪽이 쓴 것(repeat-data.js의 알림)을 보이지 않는 동안 들었으면 다음에 열릴 때 다시 읽는다 —
-  // 위 알림은 습관 화면을 떠날 때 홈에만 갔다(습관 화면은 한 번 열면 홈에서 한 체크를 모른 채 옛 모습으로 남아, 다시 누르면 거꾸로 저장됐다).
-  const onScreen = () => page ? window.KPTURouter?.current === 'habits' : host.isConnected && !host.hidden && host.getClientRects().length > 0;
-  window.addEventListener('kptu:repeat-changed', () => { if (S.status === 'ok' && !onScreen()) S.status = 'idle'; });
   return {render, reload: () => { S.status = 'idle'; render(S.day); }, closeSheet: () => sheet?.close(), openPage, openText, openDay, closePage: () => { if (sheet?.page) sheet = null; }};
 }

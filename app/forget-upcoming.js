@@ -43,10 +43,7 @@ export function readUpcomingMaterial(rt = window.KPTURuntime, {fresh = false, no
   if (!fresh && shared && shared.scope === scope && t - shared.at < TTL_MS) return shared.promise;
   const promise = (async () => {
     const [e, k] = await Promise.allSettled([readEvents(rt, now, fresh), tasks || readTasks(rt)]);
-    // failed(기능 점검 12/28): 읽다가 실패한 쪽(연결하지 않은 것은 실패가 아니다). 그리는 쪽이 '없음' 대신 못 읽었다고 알린다. 실패한 답은 이어 쓰지 않는다([다시]·다음 읽기가 새로 묻게).
-    const got = {events: e.status === 'fulfilled' ? e.value : [], tasks: k.status === 'fulfilled' ? k.value : [], failed: {events: e.status !== 'fulfilled', tasks: k.status !== 'fulfilled'}};
-    if ((got.failed.events || got.failed.tasks) && shared?.promise === promise) shared = null;
-    return got;
+    return {events: e.status === 'fulfilled' ? e.value : [], tasks: k.status === 'fulfilled' ? k.value : [], failed: {events: e.status !== 'fulfilled', tasks: k.status !== 'fulfilled'}};
   })();
   shared = {scope, at: t, promise};
   return promise;
@@ -71,14 +68,13 @@ async function readEvents(rt, now, fresh = false) {
 }
 async function readTasks(rt) {
   const data = await rt.api('/functions/v1/google-tasks?action=tasks&pending_scope=all');
-  if (data?.error && !data?.needs_reconnect) throw new Error('tasks'); // 서버가 못 읽었다고 답함: 빈 목록이 아니라 실패
-  return Array.isArray(data?.tasks) && !data?.needs_reconnect ? data.tasks : [];
+  return Array.isArray(data?.tasks) && !data?.needs_reconnect && !data?.error ? data.tasks : [];
 }
 
 // onRefused: [준비됨]·[알림 끄기] 표시를 서버가 받지 않았을 때 한 번씩 불린다(그리는 쪽이 상태 줄로 알림).
 export function createUpcoming({rt = window.KPTURuntime, win = window, now = () => new Date(), onChange = () => {}, onRefused = () => {}} = {}) {
   refusedListeners.add(onRefused);
-  let events = [], tasks = [], loaded = false, run = 0, busy = new Set(), failed = {events: false, tasks: false};
+  let events = [], tasks = [], loaded = false, run = 0, busy = new Set(), failed = {};
   const marks = () => marksOf(now());
   const items = () => upcomingItems({events, tasks, now: now(), calName: reportCalendarName(), marks: marks()});
 
@@ -87,7 +83,7 @@ export function createUpcoming({rt = window.KPTURuntime, win = window, now = () 
     const mine = ++run;
     const got = await readUpcomingMaterial(rt, {fresh, now});
     if (mine !== run) return;
-    events = got.events; tasks = got.tasks; failed = got.failed || {events: false, tasks: false}; loaded = true;
+    events = got.events; tasks = got.tasks; failed = got.failed; loaded = true;
     onChange();
   }
   // 누르면 그 줄은 바로 빠진다(표가 먼저 바뀌고 다시 그림). 서버 저장은 뒤에서 하고, 받지 않으면 onRefused.

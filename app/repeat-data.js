@@ -13,17 +13,14 @@ export const isMissing = error => /(^|\D)404(\D|$)|PGRST205|42P01|app_repeat_/.t
 let holding = null;
 export const holdReads = work => { holding = Promise.race([work.catch(() => {}), new Promise(done => setTimeout(done, 5000))]); };
 // 습관 항목 전부(보관 포함, 순서대로) + from~to 했음 줄. 한 번에 두 요청.
-// 줄이 계속 쌓이는 표를 끝까지: 한 쪽 1,000줄(서버 상한), 첫 쪽이 꽉 찼을 때만 다음 쪽을 묻는다(page-reads.mjs). 차례는 유일해야 쪽 사이에 줄이 빠지거나 겹치지 않는다.
-const PAGE = 1000;
-const allRows = (rt, path) => readPages(offset => rt.api(`${path}&limit=${PAGE}&offset=${offset}`), {size: PAGE});
+const all = (rt, path) => readPages(o => rt.api(`${path}&limit=1000&offset=${o}`), {size: 1000});
 export async function readRepeat({from, to}, rt = window.KPTURuntime) {
   try {
     await holding;
     const ws = enc(wsId(rt));
     const [tracks, checks] = await Promise.all([
       rt.api(`/rest/v1/app_repeat_tracks?workspace_id=eq.${ws}&select=${TRACK_FIELDS}&order=sort.asc,created_at.asc,id.asc&limit=200`),
-      // 서버는 한 번에 1,000줄까지만 준다: 넘으면 날짜 오름차순의 끝(가장 최근 체크)부터 빠졌다 — 쪽으로 나눠 끝까지 읽는다(기능 점검 12/28).
-      allRows(rt, `/rest/v1/app_repeat_checks?workspace_id=eq.${ws}&day=gte.${enc(from)}&day=lte.${enc(to)}&select=${CHECK_FIELDS}&order=day.asc,track_id.asc`),
+      all(rt, `/rest/v1/app_repeat_checks?workspace_id=eq.${ws}&day=gte.${enc(from)}&day=lte.${enc(to)}&select=${CHECK_FIELDS}&order=day.asc,track_id.asc`),
     ]);
     return {ok: true, tracks: Array.isArray(tracks) ? tracks : [], checks: Array.isArray(checks) ? checks : []};
   } catch (error) {
@@ -64,13 +61,9 @@ export async function updateTrack(id, changes, rt = window.KPTURuntime) {
   return one(await rt.api(`/rest/v1/app_repeat_tracks?id=eq.${enc(id)}&workspace_id=eq.${enc(wsId(rt))}&select=${TRACK_FIELDS}`, {method: 'PATCH', prefer: 'return=representation', body}), '습관을');
 }
 
-// 기능 점검 12/28: 체크·기록을 쓴 뒤 알린다(kptu:repeat-changed). 같은 자료를 따로 들고 있는 화면(홈 줄 ↔ 생활 › 습관)이 보이지 않는 동안 받은 알림이면
-// 다음에 열릴 때 다시 읽는다(home-repeat.js) — 옛 모습에서 체크를 누르면 뜻과 거꾸로 저장됐다. 쓰기 함수는 모두 아래 told를 거친다.
-const told = value => { try { globalThis.window?.dispatchEvent?.(new CustomEvent('kptu:repeat-changed')); } catch { /* 화면 밖(시험) */ } return value; };
-const telling = run => (...args) => run(...args).then(told);
 export const isDuplicate = error => /23505|duplicate|409/.test(`${error?.status || ''} ${error?.code || ''} ${error?.message || ''}`);
 // 했음 넣기(같은 날 이미 있으면 그대로 — 두 번 눌러 생긴 겹침은 서버 유일 열쇠가 막고 여기서는 성공으로 본다).
-async function addCheckNow(trackId, day, values = {}, rt = window.KPTURuntime) {
+export async function addCheck(trackId, day, values = {}, rt = window.KPTURuntime) {
   const body = {track_id: trackId, workspace_id: wsId(rt), day, ...values};
   try {
     return one(await rt.api(`/rest/v1/app_repeat_checks?select=${CHECK_FIELDS}`, {method: 'POST', prefer: 'return=representation', body}), '했음을');
@@ -80,7 +73,7 @@ async function addCheckNow(trackId, day, values = {}, rt = window.KPTURuntime) {
   }
 }
 // 숫자 칸 체크(요청 4707)의 그날 기록: 줄이 있으면 고치고 없으면 값과 함께 넣는다. 다른 기기가 먼저 넣었거나 지웠어도 이 값이 남는다.
-async function recordCheckNow(trackId, day, values, {had = false} = {}, rt = window.KPTURuntime) {
+export async function recordCheck(trackId, day, values, {had = false} = {}, rt = window.KPTURuntime) {
   const patch = () => rt.api(`/rest/v1/app_repeat_checks?track_id=eq.${enc(trackId)}&day=eq.${enc(day)}&workspace_id=eq.${enc(wsId(rt))}&select=${CHECK_FIELDS}`, {method: 'PATCH', prefer: 'return=representation', body: values});
   if (had) { const rows = await patch(); if (rows?.length) return rows[0]; }
   try {
@@ -90,10 +83,10 @@ async function recordCheckNow(trackId, day, values, {had = false} = {}, rt = win
     throw error;
   }
 }
-async function removeCheckNow(trackId, day, rt = window.KPTURuntime) {
+export async function removeCheck(trackId, day, rt = window.KPTURuntime) {
   await rt.api(`/rest/v1/app_repeat_checks?track_id=eq.${enc(trackId)}&day=eq.${enc(day)}&workspace_id=eq.${enc(wsId(rt))}`, {method: 'DELETE'});
 }
-async function setCheckValuesNow(trackId, day, values, rt = window.KPTURuntime) {
+export async function setCheckValues(trackId, day, values, rt = window.KPTURuntime) {
   return one(await rt.api(`/rest/v1/app_repeat_checks?track_id=eq.${enc(trackId)}&day=eq.${enc(day)}&workspace_id=eq.${enc(wsId(rt))}&select=${CHECK_FIELDS}`, {method: 'PATCH', prefer: 'return=representation', body: values}), '기록을');
 }
 
@@ -110,7 +103,7 @@ export const ENTRY_FIELDS = 'id,track_id,day,kind,data,photo,estimated,source,me
 export async function readEntries({from, to, kinds, look = false}, rt = window.KPTURuntime) {
   const ws = enc(wsId(rt)), list = (kinds || []).filter(k => /^[a-z]+$/.test(k));
   if (!list.length) return [];
-  const rows = await allRows(rt, `/rest/v1/app_repeat_entries?workspace_id=eq.${ws}&day=gte.${enc(from)}&day=lte.${enc(to)}&deleted_at=is.null&kind=in.(${list.join(',')})&select=${ENTRY_FIELDS}&order=day.asc,sort.asc,created_at.asc,id.asc`);
+  const rows = await all(rt, `/rest/v1/app_repeat_entries?workspace_id=eq.${ws}&day=gte.${enc(from)}&day=lte.${enc(to)}&deleted_at=is.null&kind=in.(${list.join(',')})&select=${ENTRY_FIELDS}&order=day.asc,sort.asc,created_at.asc,id.asc`);
   const got = Array.isArray(rows) ? rows : [];
   return look ? got : got.map(row => keepRow(row));
 }
@@ -120,12 +113,12 @@ export async function readHikes(rt = window.KPTURuntime) {
   return Array.isArray(rows) ? rows : [];
 }
 // 넣으면 서버 트리거가 그날 '했음'도 만든다(설계 2-2).
-async function addEntryNow({trackId, day, kind, data, sort = 0, estimated}, rt = window.KPTURuntime) {
+export async function addEntry({trackId, day, kind, data, sort = 0, estimated}, rt = window.KPTURuntime) {
   const body = {workspace_id: wsId(rt), track_id: trackId, day, kind, data, sort};
   if (estimated === true) body.estimated = true; // HAB-식사음주: 사진 AI가 채운 식사 줄만 '추정'
   return keepRow(one(await rt.api(`/rest/v1/app_repeat_entries?select=${ENTRY_FIELDS}`, {method: 'POST', prefer: 'return=representation', body}), '기록을'));
 }
-async function updateEntryNow(id, changes, rt = window.KPTURuntime) {
+export async function updateEntry(id, changes, rt = window.KPTURuntime) {
   const body = {};
   for (const k of ['data', 'photo', 'memo', 'sort', 'deleted_at', 'estimated']) if (Object.hasOwn(changes, k)) body[k] = changes[k];
   const at = `/rest/v1/app_repeat_entries?id=eq.${enc(id)}&workspace_id=eq.${enc(wsId(rt))}`, was = entrySeen.get(id);
@@ -136,14 +129,14 @@ async function updateEntryNow(id, changes, rt = window.KPTURuntime) {
   catch (error) { if (error?.fresh) keepRow(error.fresh, true); const now = entrySeen.get(id); if (now) now.hold = true; throw error; } // [내 글로 저장]은 방금 본 이 줄 위에 다시 저장한다
 }
 // HLTH-걷기(요청 4321번): 폰에서 온 새 날들을 한 요청으로 넣는다(list = [{day, data}]). 한 줄이라도 겹치면(다른 기기가 먼저) 서버가 모두 거절한다(23505).
-async function addStepsDaysNow(trackId, list, rt = window.KPTURuntime) {
+export async function addStepsDays(trackId, list, rt = window.KPTURuntime) {
   const workspace_id = wsId(rt), body = list.map(({day, data}) => ({workspace_id, track_id: trackId, day, kind: 'steps', data, sort: 0}));
   const rows = await rt.api(`/rest/v1/app_repeat_entries?select=${ENTRY_FIELDS}`, {method: 'POST', prefer: 'return=representation', body});
   if (!Array.isArray(rows) || rows.length !== list.length) throw new Error('걸음을 저장하지 못했어요.');
   return rows.map(row => keepRow(row));
 }
 // 읽은 판(updated_at) 그대로일 때만 고친다. 그사이 다른 곳에서 고쳤으면 null(덮어쓰지 않음).
-async function patchStepsDayNow(id, data, updatedAt, rt = window.KPTURuntime) {
+export async function patchStepsDay(id, data, updatedAt, rt = window.KPTURuntime) {
   const rows = await rt.api(`/rest/v1/app_repeat_entries?id=eq.${enc(id)}&workspace_id=eq.${enc(wsId(rt))}&updated_at=eq.${enc(updatedAt)}&select=${ENTRY_FIELDS}`, {method: 'PATCH', prefer: 'return=representation', body: {data}});
   // 이 화면이 방금 저장한 줄이 '서버에서 마지막으로 본 줄'이다 — 적어 두지 않으면 바로 뒤의 손 저장이 제 저장을 다른 기기의 고침으로 본다.
   return Array.isArray(rows) && rows[0] ? keepRow(rows[0]) : null;
@@ -189,11 +182,3 @@ export async function mealParse(text, rt = window.KPTURuntime) {
   return await rt.api('/functions/v1/ai-assist', {method: 'POST', body: {kind: 'meal_parse', text}, singleFlight: false, timeoutMs: 40000});
 }
 // MEALPASTE(요청 4483): 식사 사진 AI 계산(사진 → 음식 줄)은 걷어 냈다 — 사진은 기록용으로 남기기만 한다(repeat-meal.js runPhotos).
-export const addCheck = telling(addCheckNow);
-export const recordCheck = telling(recordCheckNow);
-export const removeCheck = telling(removeCheckNow);
-export const setCheckValues = telling(setCheckValuesNow);
-export const addEntry = telling(addEntryNow);
-export const updateEntry = telling(updateEntryNow);
-export const addStepsDays = telling(addStepsDaysNow);
-export const patchStepsDay = telling(patchStepsDayNow);
