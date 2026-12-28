@@ -175,7 +175,7 @@ Claude ─tg_send_confirm(draft_id, content_hash)─▶ tg-send?action=mcp-confi
 | `member_count` | 단체방 인원수(마지막 확인 값, 보내기 직전 다시 셈) |
 | `key_person_ids uuid[]` | 이어 붙인 주요 인물 행(선택, 가져오기 제안으로만 채움) |
 | `send_count`·`last_sent_at` | 자주 보낸 순서(보낼 때 서버가 올림) |
-| `created_via`·`created_at`·`updated_at` | `chat`·`app`. 만든 지 24시간 안이면 2.3 '새 행' |
+| `created_via`·`created_at`·`updated_at` | `chat`·`app`·`auto`(저절로 넣기, 3.7절). 만든 지 24시간 안이면 2.3 '새 행' |
 | `deleted_at` | 지우기는 휴지통(30일, 기존 휴지통 기준 `docs/design/trash-standard.md`) |
 
 - 같은 텔레그램 상대는 작업공간에 한 행(유일: `workspace_id, peer_kind, peer_id`). 같은 조직 `org` 행 하나.
@@ -223,6 +223,20 @@ Claude ─tg_send_confirm(draft_id, content_hash)─▶ tg-send?action=mcp-confi
 - 주소록 최대 줄 수: 500 → **2,000줄**(휴지통 뺀 모든 줄). 값은 `private.app_tg_contacts_max()` 한 곳. 넘으면 미리 보기에서 알리고 한 명도 넣지 않는다.
 - 상한: 받는 사람 찾기·주소록 확인은 읽기 상한(1분 20번, 다른 읽기와 함께)으로 센다. 쓰기 스위치·기능 키·위임 열쇠 검사는 그대로 지난다. 주소록 저장·초안·확인과 보내기 상한은 그대로다.
 - DB: `20270106000000_tg_contacts_import`, `20270106001000_tg_find_read_limit`(서로 차례 없음). 시험: `tg-contacts-import-db`·`tg-find-read-limit-db`·`tests/security/tg-contacts-import`·`tests/app-e2e/tg-contacts`.
+
+### 3.7 텔레그램 연락처를 하루 한 번 저절로 (2026-12-28 사용자 결정)
+
+- 새 연락처는 단추를 누르지 않아도 서버가 하루 한 번(서울 05시 뒤 첫 예약) 주소록에 넣는다. 새로 연결하면 10분 뒤부터 한 번 돈다. [텔레그램 연락처 모두 가져오기]는 '지금 바로 가져오기'로 남는다. 끄는 스위치는 두지 않는다(끄는 것은 예약의 짝 rollback).
+- 넣는 사람·이름·건너뛰는 규칙·최대 2,000줄은 3.6절과 같고 몸통도 하나다(`importRows`, `private.app_tg_import_rows_ok`·`_sort`·`_add`). 넣기만 한다 — 연락처가 0명으로 와도 있는 줄을 고치거나 지우지 않는다. 최대를 넘으면 한 명도 넣지 않고 화면 한 줄로 알린다.
+- **지운 사람은 저절로 돌아오지 않는다**: 휴지통에 있는 사람은 건너뛰고, 휴지통에서 30일이 지나 완전히 지울 때 그 사람의 텔레그램 번호만 `app_tg_contact_gone`에 적어 둔다(이름 없음). 저절로 넣기만 이 표를 본다. 사람이 [+ 사람]·모두 가져오기로 직접 넣는 것은 막지 않는다.
+- **보내기 확인은 그대로**: 저절로 들어온 줄은 `created_via` `auto`, `trusted_at` 지금 + 24시간 — 24시간 동안은 WORK ON+에서 [보내기]를 눌러야 한다. 그 뒤에는 단추로 넣은 줄과 같은 보통 등급이다.
+- 길: `pg_cron`(10분마다 DB 안에서 차례인 곳이 있는지만 봄 — `private.app_tg_contacts_auto_next`) → 있을 때만 `tg-send?action=contacts-tick`(머리글 `X-Tg-Contacts-Tick`) → `app_tg_app_auto_open`(DB가 작업공간을 정하고 '오늘 해 봄'을 먼저 적음) → 연락처 읽기 → `app_tg_app_auto_put`(한 번짜리 번호, 10분). 몸통은 읽지 않는다.
+- 열쇠: 이 일 하나만 여는 새 값. 예약 migration이 DB 안에서 만들어 금고 `web2_tg_contacts_tick`에 넣고 지문만 `app_cron_keys`에 둔다(사람이 넣을 비밀값 없음). 다른 예약의 열쇠를 같이 쓰지 않는다 — 하나가 새도 다른 일이 열리지 않게.
+- 실패(속도 제한·끊김·'바뀐 것 없음'): 다시 부르지 않고 다음 날. 끊긴 연결은 지금처럼 '연결 안 됨'으로 표시. 보내는 중인 작업공간은 같은 연결을 둘 열지 않도록 끝난 뒤로 미룬다.
+- 화면: 단추 아래 한 줄(`app_tg_contacts_auto_state` — 일반 로그인 주인만). 서버가 앞 판이거나, 한 번도 안 돌았거나, 이틀 넘게 안 돌았으면 줄이 없다.
+- DB: `20270107000000_tg_contacts_auto`(승인형 workflow) → Edge `tg-send` → `20270107001000_tg_contacts_auto_cron`(SQL Editor). 시험: `tg-contacts-auto-db`·`tests/security/tg-contacts-auto`·`tests/app-e2e/tg-contacts`.
+
+재발 방지 점검: RC5-01 목록과 함께 받아 한 번에 그림(늦게 끼어들지 않음) · RC5-02 다시 받을 때 쓰던 칸·초점 그대로 · RC6-02 새 카드·큰 단추 없음 · RC7-02 상태는 서버에만 · RC12-01 용어 기준표에 더함. 그 밖의 묶음(메뉴·끌기·밀기)은 해당 없음.
 
 ## 4. 단체방 보내기 (요청 3)
 
