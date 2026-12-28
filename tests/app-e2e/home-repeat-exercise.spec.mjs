@@ -1,13 +1,12 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
-import { laidOutBox } from './helpers/laid-out.mjs';
 import { answerAsk } from './helpers/small-notice.mjs';
 import { repeatServer, repeatTrack as T, repeatEntry as E, REPEAT_TODAY as TODAY, gotoRepeatDetail } from './helpers/repeat-server.mjs';
+import { homeLineReady, openDayPanel, dayPanel } from './helpers/habit-panel.mjs';
 // HAB-운동(요청 4184, 설계 docs/design/repeat-tracks.md 5-3·5-4·15-2 C·D절, 시안 ⑤⑥): 꾸준히 줄 아래 웨이트·달리기 빠른 입력과 시트 추이.
 // 가짜 서버(tests/app-e2e/helpers/repeat-server.mjs)·가짜 종목 이름만. 시계 2026-10-06(화) 10:00 KST.
 const line = page => page.locator('#journalRoot [data-journal-repeat]');
-const chip = (page, name) => line(page).locator('[data-repeat-chip]', { hasText: name });
-const panel = page => line(page).locator('.hrp-ex');
+const panel = page => dayPanel(page).locator('.hrp-ex'); // 달리기는 홈 줄에 칩이 없다(HV10): 생활 › 습관 달력의 그날 칸
 const writes = (s, path) => s.calls.filter(c => c.method !== 'GET' && (!path || c.path.endsWith(path)));
 const TRACKS = [T('w', '웨이트', { shape: 'sets', cadence: 'weekly_n', per_week: 3 }), T('r', '달리기', { shape: 'distance', cadence: 'weekly_n', per_week: 3, sort: 1 })];
 const PAST = [
@@ -22,13 +21,13 @@ async function boot(page, width, height, opts = {}) {
   page.on('pageerror', e => errors.push(e.message));
   const srv = repeatServer(page, { tracks: TRACKS, entries: PAST, ...opts });
   const home = await openHome(page, { repeatLine: true, beforeLoad: srv.install });
-  await expect(line(page).locator('[data-repeat-chip]')).toHaveCount(2);
+  await homeLineReady(page, TRACKS);
   return { ...srv, home, errors };
 }
 
-test('412: 달리기 — 거리·시간 두 칸이 맞으면 저장, 페이스는 계산 글자, 칩에 그날 거리, 뒤로가기 = 칸만 닫힘', async ({ page }) => {
+test('412: 달리기 — 거리·시간 두 칸이 맞으면 저장, 페이스는 계산 글자, 달력 칸에 그날 거리, 같은 날짜를 다시 누르면 닫힘', async ({ page }) => {
   const f = await boot(page, 412, 915);
-  await chip(page, '달리기').click();
+  await openDayPanel(page, 'r');
   const row = panel(page).locator('[data-ex-run-draft]');
   await expect(row.locator('[data-ex-sport="run"]')).toHaveAttribute('aria-pressed', 'true');
   await row.locator('[data-ex-dist]').fill('5.02');
@@ -38,15 +37,9 @@ test('412: 달리기 — 거리·시간 두 칸이 맞으면 저장, 페이스�
   await row.locator('[data-ex-time]').press('Enter');
   await expect.poll(() => writes(f.state, 'app_repeat_entries').at(-1)?.body).toMatchObject({ kind: 'distance', data: { sport: 'run', meters: 5020, seconds: 1684 } });
   await expect(panel(page).locator('[data-ex-run] [data-ex-pace]')).toHaveText(`5'35"/km`);
-  await expect(chip(page, '달리기')).not.toContainText('5.02km'); // 칩에는 값 글자 없음(요청 4312) — 값은 연 칸에서
-  // 칸이 하단바에 가리지 않는다.
-  // 저장 답이 오면 칸을 다시 그린다 — 재는 순간 옛 칸이 떨어져 나가 null이 되지 않게, 붙어 있는 칸을 잰다(CIFIX).
-  const box = await laidOutBox(panel(page)), tabs = await laidOutBox(page.locator('.mobile-tabs'));
-  expect(box.y + box.height).toBeLessThanOrEqual(tabs.y + 1);
-  const url = page.url();
-  await page.evaluate(() => history.back());
-  await expect(panel(page)).toHaveCount(0);
-  expect(page.url()).toBe(url);
+  const today = page.locator(`#habitsView [data-repeat-item="r"] [data-repeat-day="${TODAY}"]`);
+  await expect(today).toContainText('5');
+  await today.click(); await expect(dayPanel(page)).toHaveCount(0);
   expect(f.errors).toEqual([]);
 });
 
@@ -55,7 +48,7 @@ test('412: 달리기 — 거리·시간 두 칸이 맞으면 저장, 페이스�
 // 앱 점검 03: 같은 기록을 다른 기기에서 고친 뒤 이 화면에서 고치면 덮지 않고 묻는다. 혼자 연달아 고친 것은 묻지 않는다.
 test('1280: 다른 기기에서 바뀐 운동 기록은 묻고, 아니오면 그 기록을 보이고 맨 위 줄에서 언제든 다시 고를 수 있다', async ({ page }) => {
   const f = await boot(page, 1280, 900, { entries: [E('r1', 'r', TODAY, 'distance', { sport: 'run', meters: 3000, seconds: 1200 })] }), row = f.state.entries[0];
-  await chip(page, '달리기').click(); const dist = panel(page).locator('[data-ex-run="r1"] [data-ex-dist]'), set = async v => { await dist.fill(v); await dist.press('Enter'); };
+  await openDayPanel(page, 'r'); const dist = panel(page).locator('[data-ex-run="r1"] [data-ex-dist]'), set = async v => { await dist.fill(v); await dist.press('Enter'); };
   await set('4'); await expect.poll(() => row.data.meters).toBe(4000); await set('5'); await expect.poll(() => row.data.meters).toBe(5000); await expect(page.locator('.kptu-ask')).toHaveCount(0);
   Object.assign(row, { data: { ...row.data, meters: 9000 }, updated_at: '2026-10-06T05:00:00Z' }); await set('6'); await answerAsk(page, false);
   await expect(dist).toHaveValue('9'); expect(row.data.meters).toBe(9000);

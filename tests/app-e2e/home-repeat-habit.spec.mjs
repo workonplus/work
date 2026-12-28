@@ -16,7 +16,7 @@ async function boot(page, width, height, opts = {}) {
   await expect(page.locator('#journalRoot [data-journal-date]')).toHaveCount(7);
   return { ...srv, home, errors };
 }
-const FOUR = [T('a', '걷기', { shape: 'distance', cadence: 'weekly_n', per_week: 3 }), T('b', '근력 운동', { shape: 'sets', cadence: 'weekly_n', per_week: 3, sort: 1 }), T('m', '식사', { shape: 'meal', cadence: 'log', sort: 2 }), T('d', '독서', { sort: 3 })];
+const FOUR = [T('a', '걷기', { cadence: 'weekly_n', per_week: 3 }), T('b', '근력 운동', { shape: 'sets', cadence: 'weekly_n', per_week: 3, sort: 1 }), T('m', '식사', { shape: 'meal', cadence: 'log', sort: 2 }), T('d', '독서', { sort: 3 })];
 
 test('412: 홈 줄 = 습관 이름표 + 이름·✓ 칩만 — 분수·값 글자 없이 4개가 한 줄에 들어감', async ({ page }) => {
   const f = await boot(page, 412, 915, { tracks: FOUR, checks: [{ track_id: 'd', day: '2026-10-06' }] });
@@ -114,7 +114,7 @@ test('412: + 습관 — 본보기를 고르면 이름·기록 방식·자주가 
 });
 
 test('412: [수정] = 확정 시안 설정 화면 — 이름·적는 것·주 n회(− +), 본보기·기록 방식 고르기 줄은 없음', async ({ page }) => {
-  const f = await boot(page, 412, 915, { tracks: FOUR });
+  const f = await boot(page, 412, 915, { tracks: [T('a', '걷기', { shape: 'distance', cadence: 'weekly_n', per_week: 3 }), ...FOUR.slice(1)] });
   await line(page).locator('[data-repeat-open]').click();
   await gotoRepeatDetail(sheetBox(page), 'a');
   await sheetBox(page).locator('[data-repeat-edit=\"a\"]').click();

@@ -1,10 +1,11 @@
 // HAB-홈(요청 4184, 설계 docs/design/repeat-tracks.md 5-3·6절 가안, 시안 docs/design/mockups/repeat-tracks.html ①②④):
 // 홈 [하루] 맨 위 '습관' 한 줄 + 시트(폰·폴드 = 아래 판 bottom-sheet.js, PC = [›] 옆 떠 있는 창). 이 파일이 둘의 하나뿐인 renderer다.
-// - 줄: `습관 [✓걷기] [물 마시기] [책 읽기] ›`. 칩 한 번 = 그날 했음/풀기(서버 저장, 화면 먼저 바꾸고 실패하면 되돌리고 알림).
+// - 줄: `습관 [✓물 마시기] [책 읽기] ›`. 저절로 들어오는 걷기·달리기는 칩이 없다(onHomeLine, 2026-12-28 사용자 결정). 칩 한 번 = 그날 했음/풀기(서버 저장, 화면 먼저 바꾸고 실패하면 되돌리고 알림).
 //   적을 칸이 있는 체크(숫자·시간·메모, 요청 4707·4732)는 '했음' 단추를 거치지 않는다: 칩·달력 날짜 = 입력 칸 열기(식사 칸과 같은 규칙), 저장하면 그날 기록됨,
 //   칸을 모두 비워 저장하면 기록이 풀린다(알림 [되돌리기]). 시간·메모만 있는 체크는 기록 없는 날 빈 채 [저장] = 했음만 남김(그때만 [했음 풀기]가 보임).
 //   칸은 그 날짜의 값만 보인다(빈 날은 빈칸 — WALKSAVE 요청 4506). 칸을 떠나면 저장 + [저장] 단추. 홈 줄·시트 날짜 칸이 같은 길(saveField).
-//   한 줄짜리 칸(체크·거리)은 누른 칩 바로 아래에 열린다(placeField, 요청 4732). 식사처럼 여러 줄인 칸은 전체 폭.
+//   근력 칩 = 그날 내용 칸(글 + 운동 넣기 + [했음]·[저장], habit-day-box.js·habit-note.js, 2026-12-28 사용자 결정). 누르기만으로는 했음이 되지 않는다.
+//   한 줄짜리 칸(체크)은 누른 칩 바로 아래에 열린다(placeField, 요청 4732). 식사처럼 여러 줄인 칸은 전체 폭.
 //   칸 닫기 ✕ 없음 — 칸은 그 칩을 다시 눌러 닫는다. 음주 칩도 같다(▾ 단추 없음): 누르면 종류·단위 칸, 칸 안 종류 칩 = 1잔 더하기.
 //   칩 꾹 누르기(폰)·우클릭(PC)·[›] = 시트. 하나도 없으면 `습관 [+ 습관]` 한 줄(만드는 단추 하나만, 안내문 없음).
 // - 자리: 칸 끄기(view_prefs.home_off 'repeat')가 아니면 [하루]를 그릴 때부터 한 줄 높이를 잡고, 서버 목록을 받은 뒤 칩을 채운다(줄 높이 그대로 — 깜박임 없음).
@@ -30,7 +31,7 @@ import {createExercise, EXERCISE_SHAPES} from './repeat-exercise.js'; // HAB-운
 import {createMealDrink, MD_SHAPES} from './repeat-meal.js'; // HAB-식사음주: 식사(사진 AI·음식 찾기)·음주(+1) 칸과 시트 주간 합
 import {createRuns} from './repeat-runs.js'; // HLTH-달리기(요청 4321번): 폰이 읽은 달리기를 거리 습관에
 import {createSteps} from './repeat-steps.js'; // HLTH-걷기(요청 4321번): 폰 걸음 가져오기·고치기
-import {isWalk, stepsValue, dayText} from './repeat-steps-model.mjs';
+import {isWalk, onHomeLine, stepsValue, dayText} from './repeat-steps-model.mjs';
 import {habitIconKey, habitIconSvg} from './habit-icons.mjs'; // HABITCHIP A안: 칩 앞 아이콘
 import {openBottomSheet, sheetWide} from './bottom-sheet.js';
 import {placeAnchored, clearAnchored} from './anchored-popup.js';
@@ -75,7 +76,13 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
     try { history.replaceState(st, '', location.href); } catch { /* 기록 칸 표시만 */ }
   }
   window.addEventListener('popstate', event => { if (backTok && event.state?.[BACK_KEY] !== backTok) { backTok = ''; if (S.field) { void ex.flushAll(); S.field = ''; draw(); } } });
-  const closeField = () => { S.field = ''; dropBack({user: true}); };
+  // 근력 칸 안에 펼친 것([운동 넣기] 폼)의 뒤로가기가 아직 오는 중이면 그 뒤에 칸의 것을 걷는다.
+  function closeField() {
+    S.field = ''; leaveDay();
+    const wait = window.KPTURouter?.layer?.settling?.(); if (!wait) { dropBack({user: true}); return; }
+    const t = backTok; backTok = ''; // 곧이어 그리는 draw가 이 칸을 먼저 치우지 않게 넘겨받는다
+    void wait.then(() => { if (t && history.state?.[BACK_KEY] === t) history.back(); });
+  }
   // HABITCARD(요청 4314): 카드 → 세부 화면도 뒤로가기의 한 겹이다(표준 P2). 열면 같은 주소로 기록 한 칸을 쌓고, 뒤로가기 = 세부만 닫고 카드 목록으로.
   // 판 자신의 뒤로가기 칸(bottom-sheet.js)은 그대로 아래에 남는다. 판을 세부에서 닫으면 판이 자기 칸만 걷고 이 칸이 남으므로, 닫힌 뒤 한 칸 더 걷는다(sheetOrphan).
   const DETAIL_KEY = 'kptuRepeatDetail', SHEET_KEY = 'kptuBottomSheet';
@@ -136,12 +143,27 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
   // 근력 운동 그날 내용(habit-note.js): 읽기·쓰는 창·휴지통·메뉴 글은 그 파일, 줄·점 그리기는 habit-view.mjs. 습관 화면(시트·생활 › 습관)을 열 때 불러온다.
   let notes = null, notesRun = null, notesFail = false, askedNote = '';
   const noteDays = new Map(); // 습관 → 카드 아래 줄이 보이는 날(마지막에 누른 날, 없으면 오늘)
-  const loadNotes = () => notesRun ||= import('./habit-note.js').then(m => {
-    notes ||= m.createHabitNotes({rt, scope, S, today, days: noteDays, checkOf, saveFail, changed: () => paintSheet({inPlace: true}), leave: leaveSheet,
-      paint: (id, day, on) => { if (on) putCheck(blankCheck(id, day)); else dropCheck(id, day); draw(); paintSheet({inPlace: true}); }, send: (id, day) => sendField(pendKey(id, day), {}, () => addCheck(id, day, {}, rt))});
-    return notes.load();
-  }).catch(() => { notesFail = true; paintSheet({inPlace: true}); }).finally(() => { notesRun = null; });
+  const notesOf = () => import('./habit-note.js').then(m => notes ||= m.createHabitNotes({rt, scope, S, today, days: noteDays, checkOf, saveFail, changed: () => paintSheet({inPlace: true}), leave: leaveSheet,
+      paint: (id, day, on) => { if (on) putCheck(blankCheck(id, day)); else dropCheck(id, day); draw(); paintSheet({inPlace: true}); }, send: (id, day) => sendField(pendKey(id, day), {}, () => addCheck(id, day, {}, rt))}));
+  const loadNotes = () => notesRun ||= notesOf().then(n => n.load()).catch(() => { notesFail = true; paintSheet({inPlace: true}); }).finally(() => { notesRun = null; });
   const withNotes = async run => { if (!notes) await loadNotes(); if (notes) return run(notes); notify('내용을 열지 못했어요. 다시 눌러 주세요.', {error: true, record: false}); };
+  // 홈 근력 칸(habit-day-box.js): 칩을 누르면 틀을 바로 그리고, 편집기와 그날 내용은 처음 누를 때 불러와 심는다. 칸이 열린 동안 draw는 이 칸을 갈아 끼우지 않는다(쓰는 중인 글·자판).
+  let dayBox = null, dayRun = Promise.resolve(); // {el, handle}
+  function mountDay(el, id, day) {
+    const at = dayBox = {el, handle: null}, alive = () => dayBox === at, leave = () => { if (alive()) { closeField(); draw(); } };
+    dayRun = dayRun.then(async () => {
+      if (!alive()) return;
+      try {
+        const [m, n] = await Promise.all([import('./habit-day-box.js'), notesOf()]);
+        if (alive() && !await n.open(id, day, '', null, {alive, open: opts => (at.handle = m.openDayBox(el, leave, opts))})) leave();
+      } catch { if (alive()) { notify('내용을 열지 못했어요. 다시 눌러 주세요.', {error: true, record: false}); leave(); } }
+    });
+  }
+  // 칸을 치운다: 적던 글과 하던 저장은 뒤에서 끝난다(habit-note.js closed).
+  function leaveDay() { const at = dayBox; if (!at) return; dayBox = null; at.handle?.close(); at.el.remove(); }
+  // 창·시트는 칸을 치운 뒤에 연다(같은 날 내용이 두 곳에 열리지 않게, 늦은 뒤로가기가 새 창을 닫지 않게).
+  function afterDay(open) { if (!dayBox) { open(); return; } S.field = ''; draw(); const wait = window.KPTURouter?.layer?.settling?.(); if (wait) void wait.then(open); else open(); }
+  window.addEventListener('kptu:view-changed', () => { if (dayBox && window.KPTURouter?.current !== 'home') { S.field = ''; draw(); } });
   const openDayNote = cell => void withNotes(n => n.openCell(cell));
   // 그날 기록의 습관 줄: 그 습관을 그 달로 열고 그날을 고른다. 아직 읽는 중이면 다 읽은 뒤에.
   let askedDay = null;
@@ -167,6 +189,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
   // 칸 안 초점 옮기기: 시트가 열려 있으면 시트 칸 먼저(어두운 바탕 뒤 홈 칸이 아니라).
   function focus(sel) { (sheet?.panel.querySelector(sel) || host.querySelector(sel))?.focus({preventScroll: true}); }
   const active = () => S.tracks.filter(t => !t.archived_at);
+  const homeList = () => active().filter(onHomeLine);
   // 생활 › 습관의 맨 위 찾기 칸('습관에서'): 습관 이름으로 카드 목록(그만 챙긴 것 포함)을 거른다. 홈의 습관 창은 그대로. 공용 판정(screen-find.js)·서버 검색 없음.
   let findText = '';
   const find = finderOf('habits', () => findText);
@@ -195,8 +218,8 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
   // 읽기 전·못 읽은 달은 '기록 없음'이라 하지 않으며 날짜를 누르지 못하게 둔다(모르는 채 그날 값을 덮지 않게).
   let older = null; // {busy} 아직 답을 기다림 · {fail} 못 읽음
   const monthRead = (t, month) => { const first = `${month}-01`; return S.key === scope() && first >= S.from && (first >= S.linesFrom || (t.shape === 'check' && !isWalk(t))); };
-  // 홈에서 12주보다 옛 날을 볼 때도 그 달부터만 더 읽는다(걷기·식사는 기록 줄에서 나와, 읽기 전에는 안 한 날로 그리지 않는다).
-  const dayUnread = () => S.status === 'ok' && S.key === scope() && !!S.day && S.linesFrom <= S.to && S.day < S.linesFrom && active().some(t => LINE_KINDS.includes(t.shape) || isWalk(t));
+  // 홈에서 12주보다 옛 날을 볼 때도 그 달부터만 더 읽는다(식사는 기록 줄에서 나와, 읽기 전에는 안 한 날로 그리지 않는다).
+  const dayUnread = () => S.status === 'ok' && S.key === scope() && !!S.day && S.linesFrom <= S.to && S.day < S.linesFrom && homeList().some(t => LINE_KINDS.includes(t.shape));
   async function loadOlder() {
     const t = sheet?.detail && S.tracks.find(x => x.id === sheet.detail);
     if (older || S.status === 'loading' || S.key !== scope()) return;
@@ -270,12 +293,14 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
   }
   function render(day, {hidden = false} = {}) {
     if (day !== S.day && older?.fail && S.linesFrom <= S.to) older = null;
+    if (dayBox && day > today()) S.field = ''; // 근력 칸: 날을 옮기면 적던 것은 그날에 저장하고 새 날의 칸으로 바뀐다(다른 칸과 같음). 앞날은 적지 않는다
     S.day = day; lastOpts = {hidden};
+    const clear = () => { S.field = ''; dropBack(); leaveDay(); host.hidden = true; host.replaceChildren(); };
     if (!hidden && !isOff()) {
       const allowed = gate();
-      if (allowed !== true) { S.field = ''; dropBack(); host.hidden = true; host.replaceChildren(); return; }
+      if (allowed !== true) { clear(); return; }
     }
-    if (hidden || isOff()) { S.field = ''; dropBack(); host.hidden = true; host.replaceChildren(); return; }
+    if (hidden || isOff()) { clear(); return; }
     const fresh = S.status === 'ok' && S.key === scope() && day >= S.from && day <= S.to;
     if (!fresh && S.status !== 'loading') void load(day); // 받는 동안에는 줄 자리만 — 받으면 load가 그린다
     draw();
@@ -283,21 +308,22 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
   }
 
   // ---- 줄 ----
-  // HABITCHIP: 음주·근력 칩은 시트 달력 칸과 같은 말·같은 단계(data-lv → 시트와 같은 색). 근력 칩 한 번 = 시트와 같은 저장 함수(paintDay), 음주 칩 한 번 = 음주 달력 열기(요청 4848번).
+  // HABITCHIP: 음주·근력 칩은 시트 달력 칸과 같은 말·같은 단계(data-lv → 시트와 같은 색). 근력 칩 한 번 = 그날 내용 칸(2026-12-28 사용자 결정, dayBoxHtml), 음주 칩 한 번 = 음주 달력 열기(요청 4848번).
   function chipHtml(t, day) {
     const c = checkOf(t.id, day), done = isWalk(t) ? doneSet(t.id).has(day) : !!c, drink = t.shape === 'drink', paint = t.shape === 'sets';
     const lv = !done ? 0 : drink ? drinkLevelOf(c) : paint ? 3 : 0;
     // HABITCHIPB: '지금 열림'(아래 기록 칸이 이 칩 것)은 '오늘 했음'(data-rec)과 따로 보인다. 칸이 있는 종류는 모두 aria-expanded + data-open(칩 그리는 곳 한 곳).
-    const open = S.field === t.id && hasPanel(t) && (opensFirst(t) || done);
-    const press = drink ? ' aria-haspopup="dialog"' : ` aria-pressed="${done}"`, exp = hasPanel(t) ? ` aria-expanded="${open}"${open ? ' data-open="true"' : ''}` : '';
+    const open = S.field === t.id && homePanel(t) && (opensFirst(t) || done);
+    const press = drink ? ' aria-haspopup="dialog"' : ` aria-pressed="${done}"`, exp = homePanel(t) ? ` aria-expanded="${open}"${open ? ' data-open="true"' : ''}` : '';
     const label = drink ? `${t.name} ${lv ? DRINK_LEVELS[lv] : '안 마심'}` : `${t.name}${done ? ' 했음' : ''}`;
     const ik = habitIconKey(t);
     return `<button type="button" class="ds-chip hrp-chip" data-repeat-chip="${esc(t.id)}" data-shape="${esc(t.shape)}" data-ic="${ik}" data-rec="${done}"${lv ? ` data-lv="${lv}"` : ''}${press}${exp} aria-label="${esc(label)}">${habitIconSvg(ik)}<span class="hrp-name">${esc(t.name)}</span></button>`;
   }
+  const homePanel = t => t.shape === 'sets' || hasPanel(t); // 홈 줄 아래에 칸이 열리는 종류(근력 칸은 홈에만 있다 — 습관 화면은 달력 아래 줄·큰 창)
   const hasPanel = t => isWalk(t) || EXERCISE_SHAPES.has(t.shape) || MD_SHAPES.has(t.shape) || Object.keys(t.fields || {}).length > 0;
-  // '했음' 없이도 칸이 먼저 열리는 종류: 식사·음주(기록 줄이 했음을 만듦)와 적을 칸이 있는 체크(요청 4707·4732).
-  const opensFirst = t => isWalk(t) || MD_SHAPES.has(t.shape) || isEntryCheck(t);
-  // 기록 칸 글(홈 줄 아래 칸·시트의 날짜 고르기 칸 같은 부품). pickDay가 있으면 시트 칸 — 누름·입력은 그 날짜로 간다.
+  // '했음' 없이도 칸이 먼저 열리는 종류: 식사·음주(기록 줄이 했음을 만듦)·근력(그날 내용)과 적을 칸이 있는 체크(요청 4707·4732).
+  const opensFirst = t => isWalk(t) || t.shape === 'sets' || MD_SHAPES.has(t.shape) || isEntryCheck(t);
+  // 기록 칸 글(홈 줄 아래 칸·시트의 날짜 고르기 칸 같은 부품. 거리·걸음 칸은 날짜 고르기에서만 열린다). pickDay가 있으면 시트 칸 — 누름·입력은 그 날짜로 간다.
   // 값은 그 날짜의 기록에서만(다른 날 값을 미리 채우지 않음 — WALKSAVE). 끝에 [저장] + '저장됨' 자리(글자 폭을 미리 잡아 둠 — 나타나도 줄이 움직이지 않게).
   function checkFieldHtml(t, day) {
     const f = t.fields || {}, c = checkOf(t.id, day) || {};
@@ -334,33 +360,47 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
     const at = `${pickDay ? ` data-pick-day="${esc(pickDay)}"` : ''} data-field-day="${esc(day)}"`;
     const under = pickDay ? '' : ' data-under'; // 홈의 한 줄 칸 = 누른 칩 바로 아래(placeField)
     // 칸은 칩 이름을 다시 쓰지 않는다(중복 제목 없음). 닫기 ✕ 없음 — 칩을 다시 누르면 닫힌다.
+    if (t.shape === 'sets' && !pickDay) return dayBoxHtml(t, day);
     if (MD_SHAPES.has(t.shape)) return `<div class="hrp-field hrp-field-ex" data-repeat-field="${esc(t.id)}"${at}>${md.panelHtml(t, day)}</div>`;
-    if (EXERCISE_SHAPES.has(t.shape)) return `<div class="hrp-field hrp-field-ex" data-repeat-field="${esc(t.id)}"${under}${at}>${ex.panelHtml(t, day)}</div>`;
-    if (isWalk(t)) return `<div class="hrp-field hrp-field-ex" data-repeat-field="${esc(t.id)}"${under}${at}>${pickDay || day === today() ? '' : `<span class="hrp-field-day">${esc(dayLabel(day))}</span>`}${steps.panelHtml(t, day)}</div>`;
+    if (EXERCISE_SHAPES.has(t.shape)) return `<div class="hrp-field hrp-field-ex" data-repeat-field="${esc(t.id)}"${at}>${ex.panelHtml(t, day)}</div>`;
+    if (isWalk(t)) return `<div class="hrp-field hrp-field-ex" data-repeat-field="${esc(t.id)}"${at}>${steps.panelHtml(t, day)}</div>`;
     // 홈 칸이 오늘이 아닌 날이면 맨 앞에 그 날짜(어느 날에 넣는지 늘 보이게).
     const past = pickDay || day === today() ? '' : dayLabel(day);
     return `<div class="hrp-field" data-repeat-field="${esc(t.id)}"${under}${at} role="group" aria-label="${esc(t.name)}${past ? ` ${esc(past)}` : ''}">${past ? `<span class="hrp-field-day">${esc(past)}</span>` : ''}${checkFieldHtml(t, day)}</div>`;
   }
+  // 근력 칸의 틀: 글 자리 높이까지 처음부터 잡아 둔다(편집기가 와도 아래 줄이 움직이지 않게). [했음] = 내용 없이 했음만 켜고 끈다(paintDay).
+  function dayBoxHtml(t, day) {
+    return `<div class="hrp-field hrp-field-ex hrp-day" data-repeat-field="${esc(t.id)}" data-field-day="${esc(day)}" data-day-box data-enter-save role="group" aria-label="${esc(`${t.name} ${dayLabel(day)} 내용`)}" aria-busy="true"><div class="hrp-day-head">${day === today() ? '' : `<span class="hrp-field-day">${esc(dayLabel(day))}</span>`}<div data-day-head></div></div><div class="hrp-day-text" data-day-text></div>`
+      + `<div class="hrp-day-foot"><button type="button" class="ds-chip" data-day-done aria-pressed="${!!checkOf(t.id, day)}">했음</button><span class="hrp-day-status" data-day-status role="status"></span><button type="button" class="row-act" data-edw-save data-enter-save-submit="nohint"${saveAttrs('off')}>저장</button></div></div>`;
+  }
+  const paintDone = () => { const b = dayBox?.el.querySelector('[data-day-done]'); if (b) b.setAttribute('aria-pressed', String(!!checkOf(dayBox.el.dataset.repeatField, dayBox.el.dataset.fieldDay))); };
   function draw() {
     if (isOff()) return;
     flushInputs(host); // 다시 그리기 전에 칸에 들어 있는(아직 안 보낸) 값을 그 칸의 날짜로 저장 — 다시 그리기가 친 값을 지우지 않게
 
-    if (S.status === 'missing') { host.hidden = true; host.replaceChildren(); return; }
+    if (S.status === 'missing') { leaveDay(); host.hidden = true; host.replaceChildren(); return; }
     host.hidden = false;
-    const day = S.day, list = active(), unread = dayUnread(), waiting = S.status === 'loading' || (unread && !older?.fail);
+    const day = S.day, list = homeList(), unread = dayUnread(), waiting = S.status === 'loading' || (unread && !older?.fail);
     let body;
     if (S.status === 'error' || (unread && older?.fail)) body = failHtml({retry: 'data-repeat-retry', text: '습관을 불러오지 못했어요.'});
     else if (S.status !== 'ok' || unread) body = '';
-    else if (!list.length) body = `<button type="button" class="row-act hrp-add" data-repeat-new>+ 습관</button>`;
+    else if (!active().length) body = `<button type="button" class="row-act hrp-add" data-repeat-new>+ 습관</button>`;
     else {
       body = `<div class="hrp-chips" data-repeat-chips>${list.map(t => chipHtml(t, day)).join('')}</div><button type="button" class="icon-btn hrp-more" data-repeat-open aria-label="습관 모두 보기" aria-haspopup="dialog">›</button>`;
     }
-    const ft = !unread && S.field && list.find(t => t.id === S.field && (opensFirst(t) || checkOf(t.id, day)) && hasPanel(t));
+    const ft = !unread && S.field && list.find(t => t.id === S.field && (opensFirst(t) || checkOf(t.id, day)) && homePanel(t));
     if (!ft) S.field = '';
     if (ft) armBack(); else { dropBack(); S.at = null; }
     const keep = host.querySelector('[data-repeat-chips]')?.scrollLeft || 0;
     const focusChip = document.activeElement?.closest?.('[data-repeat-chip]')?.dataset.repeatChip;
-    host.innerHTML = `<div class="hrp-line" data-repeat-line role="group" aria-label="습관" aria-busy="${waiting}"><span class="hrp-head">습관</span>${body}</div>${ft ? fieldHtml(ft, day) + steps.noteHtml(ft) : ''}`;
+    const line = `<div class="hrp-line" data-repeat-line role="group" aria-label="습관" aria-busy="${waiting}"><span class="hrp-head">습관</span>${body}</div>`;
+    const held = ft && dayBox?.el.parentNode === host && dayBox.el.dataset.repeatField === ft.id && dayBox.el.dataset.fieldDay === day ? dayBox.el : null;
+    if (held) { for (const el of [...host.children]) if (el !== held) el.remove(); held.insertAdjacentHTML('beforebegin', line); paintDone(); }
+    else {
+      leaveDay();
+      host.innerHTML = line + (ft ? fieldHtml(ft, day) + steps.noteHtml(ft) : '');
+      const box = host.querySelector('[data-day-box]'); if (box) mountDay(box, ft.id, day);
+    }
     const chips = host.querySelector('[data-repeat-chips]'); if (chips) chips.scrollLeft = keep;
     fitChips();
     placeField();
@@ -410,13 +450,9 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
     const t = S.tracks.find(x => x.id === id); if (!t) return;
     if (from === 'line') flushInputs(host); // 칸에 친 값이 칩 누름보다 늦게 저장되지 않게(아래 '값이 있나' 판단 전에)
     const was = checkOf(id, day);
-    // 식사·음주·적을 칸이 있는 체크: 칩 한 번 = 기록 칸 열기·닫기(식사·음주 했음은 기록 줄이 생길 때 서버가, 체크는 칸을 저장할 때). 음주 1잔 더하기는 열린 칸 안 종류 칩.
+    if (from === 'line' && t.shape === 'sets' && day > today()) return; // 앞날은 적지 않는다(달력 칸과 같음)
+    // 식사·음주·근력·적을 칸이 있는 체크: 칩 한 번 = 기록 칸 열기·닫기(식사·음주 했음은 기록 줄이 생길 때 서버가, 체크는 칸을 저장할 때). 음주 1잔 더하기는 열린 칸 안 종류 칩.
     if (from === 'line' && opensFirst(t)) { if (S.field === id) { void md.flushAll(); closeField(); } else S.field = id; draw(); return; }
-    // 운동(세트·거리): 했음 칩을 누르면 칸을 열고 닫는다. 칸이 열려 있고 그날 기록 줄이 없을 때만 풀기(기록 줄이 있으면 풀지 않음).
-    if (from === 'line' && was && EXERCISE_SHAPES.has(t.shape)) {
-      if (S.field !== id) { S.field = id; draw(); return; }
-      if (ex.hasEntries(id, day)) { void ex.flushAll(); closeField(); draw(); return; }
-    }
     if (was) { dropCheck(id, day); if (S.field === id) closeField(); }
     else { putCheck({track_id: id, day, num: null, minutes: null, memo: null}); if (from === 'line' && hasPanel(t)) S.field = id; }
     draw(); paintSheet();
@@ -552,6 +588,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
     const t = trackOf(b); if (!t) return false;
     const day = dayOf(b);
     if (b.matches('[data-repeat-save]')) { void saveField(b, {button: true}); return true; }
+    if (b.matches('[data-day-done]')) { void paintDay(t.id, day); return true; }
     if (b.matches('[data-repeat-undo]')) { void clearRecord(t, day); return true; }
     if (isWalk(t) && steps.onClick(b, t, day)) return true;
     if (b.closest('.hrp-md') && md.onClick(b, t, day)) return true;
@@ -590,17 +627,18 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
     if (q) { event.preventDefault(); const t = trackOf(q); if (t) md.onEnter(q, t, dayOf(q)); return; }
     if (event.target.matches?.('[data-repeat-input],[data-walk-in],.hrp-ex input,.hrp-md input:not([type="file"])')) { event.preventDefault(); event.target.blur(); }
   }
+  const chipNow = id => host.querySelector(`[data-repeat-chip="${CSS.escape(id)}"]`), moreNow = () => host.querySelector('[data-repeat-open]'); // 칸을 치우며 줄을 다시 그린 뒤의 단추
   host.addEventListener('click', event => {
     const b = event.target.closest?.('button'); if (!b || !host.contains(b)) return;
     if (steps.onAct(b) || runs.onAct(b)) return;
     if (b.closest('[data-repeat-field]') && fieldClick(b)) return;
     if (b.matches('[data-repeat-chip]')) {
       const id = b.dataset.repeatChip, shape = S.tracks.find(x => x.id === id)?.shape;
-      if (shape === 'drink') { if (sheet?.detail === id) sheet.close(); else openSheet({trigger: b, detail: id}); } // 음주 칩 = 음주 달력(요청 4848번). 적는 것은 달력 칸에서
-      else if (shape === 'sets') void paintDay(id, S.day); else void toggle(id, S.day); // HABITCHIP: 시트 달력 칸과 같은 저장 길
+      if (shape === 'drink') { if (sheet?.detail === id) sheet.close(); else afterDay(() => openSheet({trigger: chipNow(id), detail: id})); } // 음주 칩 = 음주 달력(요청 4848번). 적는 것은 달력 칸에서
+      else void toggle(id, S.day);
       return;
     }
-    if (b.matches('[data-repeat-open]')) { openSheet({trigger: b}); return; }
+    if (b.matches('[data-repeat-open]')) { afterDay(() => openSheet({trigger: moreNow()})); return; }
     if (b.matches('[data-repeat-new]')) { openSheet({trigger: b, form: {mode: 'new'}}); return; }
     if (b.matches('[data-repeat-retry]')) { S.status = 'idle'; render(S.day); }
   });
@@ -611,7 +649,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
   host.addEventListener('compositionend', fieldInput); // 조합이 끝나면 찾기 글 다듬기(onInput)
   host.addEventListener('beforeinput', fieldBeforeInput);
   host.addEventListener('keydown', fieldKey);
-  bindLineHold(host, {selector: '[data-repeat-chip]', onHold: chip => openSheet({trigger: host.querySelector('[data-repeat-open]') || chip, ...(chip.dataset.shape === 'drink' ? {detail: chip.dataset.repeatChip} : {focus: chip.dataset.repeatChip})})});
+  bindLineHold(host, {selector: '[data-repeat-chip]', onHold: chip => afterDay(() => openSheet({trigger: moreNow() || chip, ...(chip.dataset.shape === 'drink' ? {detail: chip.dataset.repeatChip} : {focus: chip.dataset.repeatChip})}))});
 
   // ---- HAB-보기 C① [노트로](요청 4184, 고른 안 docs/design/approved/repeat-carry.md): 그날 기록 하나 → 새 노트 한 장 ----
   // 글은 repeat-day-model.mjs noteDraft 한 곳(제목 '걷기 12.12', 노트 날짜 = 그날, 연결 없음). 습관 기록 원본은 그대로 둔다.
@@ -747,8 +785,9 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
     if (sheet.page) refreshScreenFind(); // 세부를 열고 닫으면 맨 위 찾기 칸도 맞춘다
     void loadOlder(); // 보는 달을 아직 안 읽었으면(읽었거나 답을 기다리면 아무것도 안 함)
     const box = sheet.panel.querySelector('[data-repeat-sheet-body]'); if (!box) return;
-    flushInputs(box); // 날짜 칸에 친 값이 다시 그리기로 사라지지 않게(그 칸의 날짜로 저장)
-    if ((keepPick && sheet.pick && box.querySelector('[data-repeat-pick-panel]')) || (inPlace && sheet.detail && !sheet.form && box.querySelector('[data-repeat-item]'))) {
+    const stays = (keepPick && sheet.pick && box.querySelector('[data-repeat-pick-panel]')) || (inPlace && sheet.detail && !sheet.form && box.querySelector('[data-repeat-item]'));
+    if (!stays) flushInputs(box); // 날짜 칸에 친 값이 다시 그리기로 사라지지 않게(그 칸의 날짜로 저장). 칸을 그대로 두는 길에서는 치는 중인 값을 먼저 보내지 않는다(다른 기기 값을 덮던 것)
+    if (stays) {
       const tmp = document.createElement('div'); tmp.innerHTML = sheetHtml();
       // 세부의 판단 줄·그림·달력만 바꾼다(그날 기록 칸 = 입력 중인 초점은 그대로).
       for (const li of box.querySelectorAll('[data-repeat-item]')) {

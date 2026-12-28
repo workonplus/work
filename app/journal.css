@@ -1049,7 +1049,16 @@
 #appView #homeView .hrp-field[data-under]{ padding-left:var(--hrp-at,0); }
 #appView #homeView .hrp-field[data-under] .hrp-memo{ flex:1 1 6em; width:12em; max-width:12em; }
 #appView #homeView .hrp-field[data-tail-first] :is(.hrp-tail,.hrp-saved){ order:-1; }
-#appView #homeView .hrp-field[data-under] .hrp-run:first-child{ border-top:0; }
+/* 홈 근력 칸(2026-12-28 사용자 결정, home-repeat.js dayBoxHtml·habit-day-box.js): [운동 넣기] 줄 · 글 자리 · [했음] … [저장]. 편집기가 오기 전에도 같은 높이를 잡아 둔다. */
+#appView #homeView .hrp-day-head{ display:flex; align-items:center; gap:var(--ds-button-gap); min-height:var(--ds-compact-height); min-width:0; }
+#appView #homeView .hrp-day-head > [data-day-head]{ flex:1 1 auto; min-width:0; }
+#appView #homeView .hrp-day-text{ box-sizing:border-box; display:flex; flex-direction:column; min-height:7em; max-height:50dvh; overflow-y:auto; border:var(--ds-line-width) solid var(--ds-line); border-radius:var(--ds-radius-control); background:var(--kptu-surface); color:var(--kptu-ink); }
+#appView #homeView .hrp-day-text:focus-within{ border-color:var(--kptu-primary-ink); }
+#appView #homeView .hrp-day-text .ed-editor{ flex:1 1 auto; box-shadow:none; }
+#appView #homeView .hrp-day-text .ed-box{ display:flex; flex-direction:column; }
+#appView #homeView .hrp-day-text .ed-input{ flex:1 1 auto; min-height:0; padding:6px var(--ds-row-pad-x,10px); }
+#appView #homeView .hrp-day-foot{ display:flex; align-items:center; gap:var(--ds-button-gap); min-height:var(--ds-compact-height); }
+#appView #homeView .hrp-day-status{ flex:1 1 auto; min-width:0; color:var(--kptu-danger); }
 #appView :is(#homeView,#habitsView,.hrp-bsheet,.hrp-panel) .hrp-tail{ display:inline-grid; align-items:center; justify-items:start; }
 #appView :is(#homeView,#habitsView,.hrp-bsheet,.hrp-panel) .hrp-tail > *{ grid-area:1 / 1; }
 #appView :is(#homeView,#habitsView,.hrp-bsheet,.hrp-panel) :is(.hrp-tail:not([data-blank]) > button,.hrp-tail[data-blank] > .hrp-saved){ visibility:hidden; }

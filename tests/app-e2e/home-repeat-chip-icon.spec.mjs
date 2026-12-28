@@ -6,7 +6,7 @@ import { repeatServer, repeatTrack as T, REPEAT_TODAY } from './helpers/repeat-s
 const line = page => page.locator('#journalRoot [data-journal-repeat]');
 const chip = (page, name) => line(page).locator('[data-repeat-chip]', { hasText: name });
 const FIVE = [
-  T('r', '달리기', { shape: 'distance', cadence: 'weekly_n', per_week: 3 }),
+  T('r', '달리기', { cadence: 'weekly_n', per_week: 3 }), // 손으로 켜는 달리기(거리 습관은 홈 줄에 없다, HV10)
   T('s', '근력 운동', { shape: 'sets', cadence: 'weekly_n', per_week: 3, sort: 1 }),
   T('d', '음주', { shape: 'drink', cadence: 'log', sort: 2 }),
   T('m', '식사', { shape: 'meal', cadence: 'log', sort: 3 }),

@@ -1,7 +1,7 @@
 // HLTH-걷기 ③(요청 4321번): 걷기 계산(app/repeat-steps-model.mjs)과 카드·노트 글. 숫자는 모두 지어낸 값.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {healthApp, samsungOnlyApp, parseHealth, handData, mergeDay, EMPTY_DAY, withSteps, fromPhone, dayText, readInput, pickWalk, noteLine} from '../app/repeat-steps-model.mjs';
+import {healthApp, samsungOnlyApp, parseHealth, handData, mergeDay, EMPTY_DAY, withSteps, fromPhone, dayText, readInput, pickWalk, noteLine, onHomeLine} from '../app/repeat-steps-model.mjs';
 import {habitData, habitView, cardHtml, detailHtml} from '../app/habit-view.mjs';
 import {editDraft, editValue} from '../app/habit-edit.mjs';
 import {checkGoalOf, trackDraft} from '../app/repeat-model.mjs';
@@ -161,4 +161,12 @@ test('설정을 저장해도 지난 30일을 맞춘 표시(walk_basis)는 남고
   assert.deepEqual(draft('steps', {goal: {num: 8000}, walk_basis: 2}), {goal: {num: 8000}});
   assert.deepEqual(draft('check', {number_unit: '보', walk_basis: 3}), {number_unit: '보'});
   assert.deepEqual(draft('distance', {walk_basis: 3}), {});
+});
+
+test('홈 습관 줄: 저절로 들어오는 걷기·달리기만 빼고, 이름이 아니라 기록 방식으로 가른다(HV10)', () => {
+  const on = (shape, name, extra = {}) => onHomeLine({id: 't', name, shape, fields: {}, ...extra});
+  assert.deepEqual(['steps', 'distance', 'sets', 'meal', 'drink', 'check'].map(s => on(s, '가상')), [false, false, true, true, true, true]);
+  assert.equal(on('check', '걷기', {fields: {number_unit: '보'}}), true); // 손으로 적는 걸음 수 칸은 그대로
+  assert.equal(on('steps', '가상 산책'), false);
+  assert.equal(onHomeLine(undefined), false);
 });

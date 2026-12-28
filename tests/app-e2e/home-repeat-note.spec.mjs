@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import { holdTouch } from './helpers/finger.mjs';
 import { repeatServer, repeatTrack as T, repeatEntry as E, gotoRepeatDetail } from './helpers/repeat-server.mjs';
+import { homeLineReady } from './helpers/habit-panel.mjs';
 // HAB-보기 C①(요청 #4184, 고른 안 docs/design/approved/repeat-carry.md): 습관 기록 → [노트로] 새 노트 한 장.
 // 날짜 고르기 칸 머리 [노트로](기록 있는 날만) + 달력 날짜 칸 우클릭·꾹 누르기 = 같은 [노트로]. 노트 날짜 = 그 기록 날짜, 습관 기록은 그대로.
 // 가짜 서버·가짜 이름만. 시계 2026-10-06(화) 10:00 KST.
@@ -56,7 +57,7 @@ async function boot(page, width, height) {
     });
   };
   await openHome(page, { repeatLine: true, beforeLoad: install });
-  await expect(line(page).locator('[data-repeat-chip]')).toHaveCount(TRACKS.length);
+  await homeLineReady(page, TRACKS);
   await line(page).locator('[data-repeat-open]').click();
   const sheet = sheetBox(page);
   await expect(sheet).toHaveCount(1);

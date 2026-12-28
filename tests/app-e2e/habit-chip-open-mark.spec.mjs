@@ -6,11 +6,11 @@ import { repeatServer, repeatTrack as T } from './helpers/repeat-server.mjs';
 const line = page => page.locator('#journalRoot [data-journal-repeat]');
 const chip = (page, name) => line(page).locator('[data-repeat-chip]', { hasText: name });
 const TRACKS = [
-  T('a', '걷기', { shape: 'distance', cadence: 'weekly_n', per_week: 3 }),
+  T('a', '걷기', { fields: { minutes: true } }),
   T('b', '근력 운동', { shape: 'sets', cadence: 'weekly_n', per_week: 3, sort: 1 }),
   T('m', '식사', { shape: 'meal', cadence: 'log', sort: 2 }),
   T('d', '음주', { shape: 'drink', cadence: 'log', sort: 3 }),
-  T('r', '달리기', { shape: 'distance', cadence: 'weekly_n', per_week: 2, sort: 4 }),
+  T('r', '달리기', { fields: { minutes: true, memo: true }, sort: 4 }),
 ];
 async function boot(page) {
   await page.setViewportSize({ width: 412, height: 915 });
@@ -20,8 +20,8 @@ async function boot(page) {
 }
 const fs = (loc) => loc.evaluate(el => parseFloat(getComputedStyle(el).fontSize));
 
-// 근력(칠하기)·음주(단계 돌리기)는 아래 칸이 없는 토글이라 '열림'이 없다(HABITCHIP) — 칸이 있는 종류만.
-for (const name of ['식사', '걷기', '달리기']) {
+// 음주는 달력 창을 여는 칩이라 '열림'이 없다 — 칸이 있는 종류만(근력 = 그날 내용 칸, 2026-12-28 HV11).
+for (const name of ['식사', '걷기', '달리기', '근력 운동']) {
   test(`412 홈: ${name} 칩 누르면 열림 표시·aria-expanded, 다시 누르면 꺼짐`, async ({ page }) => {
     await boot(page);
     const c = chip(page, name);
@@ -46,10 +46,10 @@ test('412 홈: 칩 글자 13px, 열린 칸 안(입력·+ 항목·끼니 단추) 
   const m = await page.evaluate(() => { const box = document.querySelector('[data-repeat-chips]'), cs = [...box.children], r = box.getBoundingClientRect(), last = cs[cs.length - 1].getBoundingClientRect(); return { n: cs.length, ys: new Set(cs.map(c => Math.round(c.getBoundingClientRect().top))).size, over: box.scrollWidth > box.clientWidth, lastLeftInside: last.left < r.right - 1, lastCut: last.right > r.right + 1, ox: getComputedStyle(box).overflowX }; });
   expect(m.n).toBe(5); expect(m.ys, '줄 하나(높이 그대로)').toBe(1);
   if (m.over) { expect(m.ox).toBe('auto'); expect(m.lastLeftInside, '마지막 칩이 일부는 보임').toBe(true); expect(m.lastCut, '마지막 칩이 잘려 밀 수 있음을 알림').toBe(true); }
-  for (const name of ['식사', '걷기', '달리기']) {
+  for (const name of ['식사', '걷기', '달리기', '근력 운동']) {
     await chip(page, name).click();
     const field = line(page).locator('[data-repeat-field]');
-    await expect(field).toBeVisible();
+    await expect(field).toBeVisible(); await expect(field).not.toHaveAttribute('aria-busy');
     const sizes = await field.evaluate(box => [...box.querySelectorAll('button:not(.icon-btn), input, select')].filter(e => e.offsetParent && (e.textContent.trim() || e.tagName === 'INPUT')).map(e => parseFloat(getComputedStyle(e).fontSize)));
     expect(sizes.length).toBeGreaterThan(0);
     for (const sz of sizes) expect(sz, `${name} 열린 칸 안 글자 12`).toBe(12);

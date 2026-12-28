@@ -293,7 +293,7 @@
 "home-repeat-meal-photo.spec.mjs": {"serverAfterAct":1},
 "home-repeat-meal.spec.mjs": {"boxDeref":4,"fixedWait":1,"pollDeref":2,"serverAfterAct":1,"serverPollThenAct":4},
 "home-repeat-runs.spec.mjs": {"fixedWait":1},
-"home-repeat-steps.spec.mjs": {"boxDeref":2,"fixedWait":2,"nowBranch":1},
+"home-repeat-steps.spec.mjs": {"boxDeref":2,"fixedWait":2},
 "home-repeat-trash.spec.mjs": {"serverAfterAct":1},
 "home-repeat.spec.mjs": {"boxDeref":4,"fixedWait":3},
 "home-request-count.spec.mjs": {"fixedWait":1},

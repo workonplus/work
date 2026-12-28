@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
+import { homeLineReady, openDayPanel } from './helpers/habit-panel.mjs';
 import { repeatServer, repeatTrack as T, repeatEntry as E, REPEAT_TODAY as TODAY } from './helpers/repeat-server.mjs';
 // SAVE1(2026-12-28 사용자 요청): 저장한 뒤에도 남아 있는 [저장]은 단추만 보고 저장됐는지 안다.
 // 고친 것 없음 = 꺼짐(✓), 고치면 바로 켜짐, 되돌리면 꺼짐, 누르면 저장 중, 서버가 받으면 꺼짐, 실패하면 켜짐, 저장 중에 또 고치면 켜진 채. 폭은 안 바뀐다.
@@ -28,7 +29,7 @@ async function boot(page, width, height, opts = {}) {
       return route.fallback();
     });
   } });
-  await expect(line(page).locator('[data-repeat-chip]')).toHaveCount(TRACKS.length);
+  await homeLineReady(page, TRACKS);
   const open = async id => { await line(page).locator(`[data-repeat-chip="${id}"]`).click(); return line(page).locator(`[data-repeat-field="${id}"]`); };
   return { ...srv, errors, gate, open };
 }
@@ -120,7 +121,7 @@ for (const [width, height] of [[412, 915], [1280, 900]]) {
     await state(save, 'off'); expect(await tick(save)).toBe(false);
     await field.locator('[data-repeat-input="num"]').fill('3'); await state(save, 'on'); await save.click(); await state(save, 'saved');
 
-    field = await f.open('w'); save = field.locator('[data-walk-save]');
+    field = (await openDayPanel(page, 'w')).locator('[data-repeat-field="w"]'); save = field.locator('[data-walk-save]');
     const steps = field.locator('[data-walk-in]');
     await state(save, 'off');
     await steps.fill('7000'); await state(save, 'on'); await save.click(); await state(save, 'saved');

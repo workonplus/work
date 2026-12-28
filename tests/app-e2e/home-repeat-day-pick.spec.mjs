@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import { fingerScroll } from './helpers/finger-scroll.mjs';
 import { repeatServer, repeatTrack as T, repeatEntry as E, REPEAT_TODAY as TODAY, gotoRepeatDetail } from './helpers/repeat-server.mjs';
+import { homeLineReady } from './helpers/habit-panel.mjs';
 // 요청 #4310(HABPAST): 꾸준히 시트 밀기(⑤) · 달력 지난 날짜 세부 기록(①) · 식사 이름·양 바꾸면 다시 계산(②) · 줄 빼기 ✕ 모양·자리(③) ·
 // 칸 닫기 ✕ 없음(⑥) · 음주 ▾ 없음(④, 음주 칩 열기·닫기·1잔은 home-repeat-meal.spec.mjs). 가짜 서버·가짜 이름만. 시계 2026-10-06(화) 10:00 KST.
 const line = page => page.locator('#journalRoot [data-journal-repeat]');
@@ -29,7 +30,7 @@ async function boot(page, width, height, opts = {}) {
   page.on('pageerror', e => errors.push(e.message));
   const srv = repeatServer(page, { tracks: TRACKS, foods: FOODS, entries: [], ...opts });
   const home = await openHome(page, { repeatLine: true, beforeLoad: srv.install });
-  await expect(line(page).locator('[data-repeat-chip]')).toHaveCount(opts.tracks?.length ?? TRACKS.length);
+  await homeLineReady(page, opts.tracks ?? TRACKS);
   return { ...srv, home, errors };
 }
 const openSheet = async page => { await line(page).locator('[data-repeat-open]').click(); const s = sheetBox(page); await expect(s).toHaveCount(1); await page.waitForTimeout(250); return s; };
@@ -221,11 +222,11 @@ for (const [width, height] of [[412, 915], [884, 1104], [1280, 900]]) {
     await chip(page, '식사').click();
     await expect(meal).toHaveCount(0);
     await expect(chip(page, '식사')).toHaveAttribute('aria-expanded', 'false');
-    await chip(page, '달리기').click();
-    await expect(line(page).locator('.hrp-ex')).toBeVisible();
+    await chip(page, '웨이트').click();
+    await expect(line(page).locator('[data-day-box] .ed-input')).toBeVisible();
     await expect(line(page).locator('[data-repeat-field-close],.hrp-field-x')).toHaveCount(0);
-    await chip(page, '달리기').click();
-    await expect(line(page).locator('.hrp-ex')).toHaveCount(0);
+    await chip(page, '웨이트').click();
+    await expect(line(page).locator('[data-day-box]')).toHaveCount(0);
     // 칸 있는 체크: 값이 있으면 칩을 다시 눌러도 했음·값은 그대로 두고 칸만 닫힌다.
     await chip(page, '물 마시기').click();
     const n = line(page).locator('[data-repeat-input="num"]');

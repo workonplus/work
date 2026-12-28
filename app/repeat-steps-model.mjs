@@ -95,6 +95,8 @@ export function readInput(raw) {
 // 손으로 적던 '걸음 수' 습관(했다·안 했다 + 숫자 칸 '보'·'걸음'): 폰에서 허용하면 같은 습관을 그대로 걷기로 이어 쓴다.
 export const isHandWalk = t => t?.shape === 'check' && !t.archived_at && ['보', '걸음'].includes(String(t.fields?.number_unit || '').trim());
 export const isWalk = t => t?.shape === 'steps';
+// 저절로 들어오는 습관(걷기 = 폰 걸음, 달리기 = 가민·폰)은 홈 습관 줄에 칩이 없다(2026-12-28 사용자 결정). 받아 오기·습관 화면·일기는 그대로. 이름이 아니라 모양으로만 가른다.
+export const onHomeLine = t => !!t && !isWalk(t) && t.shape !== 'distance';
 // 살아 있는 습관에서 {walk: 걷기 습관, hand: 이어 쓸 손 기록 습관(걷기가 아직 없을 때만)}.
 export function pickWalk(tracks) {
   const live = (tracks || []).filter(t => !t.archived_at), walk = live.find(isWalk) || null;
