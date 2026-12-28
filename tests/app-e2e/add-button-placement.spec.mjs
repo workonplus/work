@@ -90,7 +90,7 @@ for(const width of [390,1440]){
         const [b,btn,more]=await bar.evaluate(el=>[el,el.querySelector('#newDocumentBtn'),document.querySelector('#libraryTopMenuBtn')].map(e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height}}));
         expect(btn.x+btn.width).toBeLessThanOrEqual(more.x);expect(more.x+more.width).toBeCloseTo(b.x+b.width,0);expect(Math.abs((btn.y+btn.height/2)-(more.y+more.height/2))).toBeLessThan(2)}
       await expect(page.locator('#newDocumentBtn')).toHaveAttribute('aria-label','자료 등록');await expect(page.locator('#newDocumentBtn')).toHaveText('+ 자료 등록');
-      await expect(page.locator('#manageLibraryBtn')).toHaveCount(0);await expect(page.locator('#libraryView .lu-pick-row > #libraryCategoryPick')).toBeVisible();
+      await expect(page.locator('#manageLibraryBtn')).toHaveCount(0);await expect(page.locator('#libraryCategoryPick')).toBeVisible();
       await expect(page.locator('#libraryView>.section-head.actions-only')).toHaveCount(0);
       await page.locator('#newDocumentBtn').click();
       await expect(page.locator('#documentModal')).toBeVisible();

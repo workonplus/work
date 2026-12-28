@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import {navClick} from './helpers/shell-navigation.mjs';
 import { openHome } from './helpers/home-entry.mjs';
 import { installViewPrefsServer } from './helpers/view-prefs-server.mjs';
 // PHOTO-전체화면확대(요청함 10/31 19:23): 사진 크게 보기 안 확대·축소. 지어낸 서버(네트워크 없음, 사진은 1×1 그림)로 본다.
@@ -59,7 +60,7 @@ async function openPhotos(page, width) {
   if (width <= 760) {
     // S68-37: 저장된 메뉴 순서가 없는 계정은 [사진]이 기본 하단바 칸, 순서를 저장한 계정은 [메뉴] 창 칸이다.
     { await page.locator('.mobile-tabs [data-menu-id="files"]:visible').click(); await page.locator('#appView [data-menu-sub-tabs] [data-view="photos"]:visible').click(); } // MENU-폰막대(요청 4123번): 메뉴 칸은 모두 하단바([메뉴] 창에 메뉴 줄 없음)
-  } else await page.locator('#appView>.app-nav').getByRole('link', { name: '사진', exact: true }).click();
+  } else await navClick(page.locator('#appView>.app-nav').getByRole('link', { name: '사진', exact: true }));
   await expect(page.locator('#photosView')).toBeVisible();
   await expect(page.locator('#photosRoot [data-photos-open="5"] .diary-photo')).toHaveAttribute('data-img-state', 'shown', { timeout: 15000 });
 }

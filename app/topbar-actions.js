@@ -510,7 +510,7 @@ function setNavOpen(open){
   appView.classList.toggle('nav-open',open);paintNavToggle();paintNavGroups();
 }
 // LOOK-다섯가지 ⑤: 펼친 폴드의 좁은 메뉴는 묶음만. 누르면 그 아래가 펼쳐지고 화면은 그대로, 지금 묶음(.active)은 늘 펼침(보이기는 desktop-tight-nav.css). 이 탭 메모리만.
-let openGroup='';
+let openGroup='',navPick=false;
 const groupOf=node=>{const head=node?.closest?.('#appView>.app-nav .nav-btn[data-menu-id]');return head?.nextElementSibling?.classList.contains('nav-sub')?head:null};
 const groupsOnly=()=>railQuery.matches&&!appView?.classList.contains('nav-open');
 function paintNavGroups(){
@@ -525,13 +525,14 @@ function paintNavGroups(){
 // 화면을 여는 위임 누르기(loader-v2.js, 문서 capture)보다 먼저 받는다. 새 탭 누르기는 링크 그대로.
 window.addEventListener('click',event=>{
   const head=groupsOnly()&&groupOf(event.target),id=head&&head.dataset.menuId;
+  if(!head)navPick=!!event.target.closest?.('#appView>.app-nav a');
   if(!head||event.button||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
   event.preventDefault();event.stopImmediatePropagation();
   if(!head.classList.contains('active'))openGroup=openGroup===id?'':id;
   paintNavGroups();
   if(openGroup===id){const top=appNav.getBoundingClientRect(),over=head.nextElementSibling.getBoundingClientRect().bottom-top.bottom+8;if(over>0)appNav.scrollTop+=Math.min(over,head.getBoundingClientRect().top-top.top)}
 },true);
-window.addEventListener('kptu:view-changed',()=>{openGroup='';setNavOpen(false);paintNavGroups()}); // 처음 받는 화면은 누르기가 문서까지 오지 않아 여기서도 접는다
+window.addEventListener('kptu:view-changed',()=>{if(navPick){navPick=false;openGroup='';setNavOpen(false)}paintNavGroups()}); // 줄을 골라 화면이 바뀌면 접는다(그 밖의 화면 바뀜은 펼친 것을 닫지 않음)
 paintNavGroups();
 railQuery.addEventListener?.('change',()=>{setNavOpen(false);paintNavToggle();paintNavGroups()});
 // A menu choice goes through (the router's own click handler), then the names fold away; a press outside only folds them.

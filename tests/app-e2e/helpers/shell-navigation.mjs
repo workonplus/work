@@ -61,6 +61,8 @@ export async function spreadNav(page){
   await page.locator('#appView>.app-topline [data-nav-toggle]').click();
   await page.locator('#appView.nav-open').waitFor();
 }
+// 왼쪽 메뉴의 줄·칸 머리를 눌러 그 화면으로 간다(좁은 메뉴면 먼저 펼친다).
+export async function navClick(locator){await spreadNav(locator.page());await locator.click();}
 export async function clickView(page,view){
   // HOME-업무일지홈: 업무일지는 홈이다(메뉴 [홈]).
   if(view==='journal')view='home';

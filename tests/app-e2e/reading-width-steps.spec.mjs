@@ -5,7 +5,7 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import { pickNowGroup } from './helpers/now-tabs.mjs';
-import { clickSheetSub, clickView } from './helpers/shell-navigation.mjs';
+import { clickSheetSub, clickView, navClick } from './helpers/shell-navigation.mjs';
 // 사진은 https만·리퍼러 안 보냄·늦게 불러오기. 원문이 없는 글은 까닭 한 줄 + [원래 사이트 ↗]. 폰은 뒤로 키 = 목록, 주소에 글 id.
 // 서버는 흉내 낸다(사진 주소도 가짜 — 실제로 불러오지 않게 가로챔). 글은 모두 가상.
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
@@ -101,7 +101,7 @@ async function go(page, width, name) {
   if (width <= 760) {
     await page.locator('#mobileMenuTab').click();
     await clickSheetSub(page, {'저장한 글': 'reading', '읽을 거리': 'outside'}[name]); // NAV-파일·읽기합침: [읽기] 칸 → 하위 탭
-  } else await page.locator('#appView>.app-nav').getByRole('link', { name, exact: true }).click();
+  } else await navClick(page.locator('#appView>.app-nav').getByRole('link', { name, exact: true }));
 }
 const detail = page => page.locator('#readingView [data-rd-detail]');
 const prose = page => detail(page).locator('[data-rd-prose]');

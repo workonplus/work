@@ -60,9 +60,9 @@ for (const width of [1280, 884, 412, 344]) test(`노트 목록에 빠른 입력 
   expect(lastTab.x + lastTab.width).toBeLessThanOrEqual(t.x + t.width + 1);
   const firstTab = await page.locator('[data-note-view="folder"]').boundingBox();
   expect(firstTab.x).toBeGreaterThanOrEqual(Math.max(0, t.x - 1));
-  // 크고 굵은 단추가 아니다: 보기 탭 칸 높이 그대로(32px), 폰은 네모 하나.
-  expect(Math.round(b.height)).toBe(Math.round((await page.locator('[data-note-view="folder"]').boundingBox()).height));
-  if (width < 761) expect(Math.round(b.width)).toBe(Math.round(b.height));
+  // LOOK-다섯가지 ③④: PC는 보기 탭 칸과 같은 32px 글자 단추, 폰은 떠 있는 44×44 [+].
+  expect(Math.round(b.height)).toBe(width < 761 ? 44 : Math.round((await page.locator('[data-note-view="folder"]').boundingBox()).height));
+  if (width < 761) expect(Math.round(b.width)).toBe(44);
   else await expect(newBtn(page)).toHaveText('+ 새 노트');
   expect(f.errors).toEqual([]);
 });

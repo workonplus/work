@@ -10,7 +10,7 @@ import { openHome } from './helpers/home-entry.mjs';
 const strip = page => page.locator('#homeView [data-orgbiz-tabs]');
 const title = page => page.locator('#journalRoot [data-journal-title]');
 const thisWeek = page => page.locator('#journalRoot [data-journal-today]');
-const SHORT = /^\d{1,2}\.\d{1,2}–\d{1,2}(\.\d{1,2})?$/; // '11.23–29' · '11.30–12.6'
+const SHORT = /^(주간 보고 · )?\d{1,2}\.\d{1,2}~\d{1,2}\.\d{1,2}$/; // LOOK-다섯가지 ②: 모든 폭 '11.23~11.29'
 
 async function openWeekly(page, width) {
   await page.setViewportSize({ width, height: 860 });
@@ -114,11 +114,11 @@ test('884px PC 틀: 큰 탭 줄 없음 · ‹ 짧은 날짜 › 한 줄 · 줄 �
   await expectNoOverflow(page);
 });
 
-test('1280px PC: 큰 탭 줄 없음(왼쪽 메뉴 하위 줄) · 긴 날짜 제목 · [이번 주] 늘 있음', async ({ page }) => {
+test('1280px PC: 큰 탭 줄 없음(왼쪽 메뉴 하위 줄) · 날짜 제목 · [이번 주] 늘 있음', async ({ page }) => {
   await openWeekly(page, 1280);
   await expect(strip(page).locator('button')).toHaveCount(0);
   await expect(page.locator('#appView > .app-nav [data-nav-sub="team"] .nav-sub-btn')).toHaveText(['조직 관리', '사업 관리', '주간 보고']);
-  await expect(title(page)).toHaveText(/\d+월 \d+일 ~ /);
+  await expect(title(page)).toHaveText(SHORT);
   await expect(thisWeek(page)).toBeVisible();
 });
 
@@ -151,7 +151,7 @@ test('폭이 바뀌면 큰 탭 이름을 다시 그리고(412 짧은 이름 ↔ 
   await expect(title(page)).toHaveText(SHORT);
   await expectOneLine(page);
   await page.setViewportSize({ width: 1280, height: 860 });
-  await expect(title(page)).toHaveText(/\d+월 \d+일 ~ /); // PC 폭이면 긴 날짜 · [이번 주] 늘 있음
+  await expect(title(page)).toHaveText(SHORT); // PC 폭이면 [이번 주] 늘 있음
   await expect(thisWeek(page)).toBeVisible();
   await page.setViewportSize({ width: 412, height: 860 });
   await expect(strip(page).locator('button')).toHaveText(['조직', '사업', '주간 보고']);
@@ -192,7 +192,7 @@ for (const width of [344, 412]) test(`${width}px 큰 글자 · 지난주(가장 
   await expectOneLine(page);
   await expectNothingClipped(page);
   // 읽는 글은 날짜 범위 그대로(그림 단추·주차 꼴이어도).
-  await expect(title(page)).toContainText(/9\.28–10\.4/);
+  await expect(title(page)).toContainText(/9\.28~10\.4/);
   await thisWeek(page).click();
   await expect(thisWeek(page)).toBeHidden();
   await expectNothingClipped(page);

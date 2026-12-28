@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { openRowMenuOn } from './helpers/finger.mjs'; // PCM5: 넓은 화면·마우스는 줄 ⋯ 없이 우클릭·꾹 눌러 고른 뒤 [메뉴]
 import { openHome } from './helpers/home-entry.mjs';
 import { noticeText } from './helpers/small-notice.mjs';
-import { clickSheetSub } from './helpers/shell-navigation.mjs';
+import { clickSheetSub, navClick } from './helpers/shell-navigation.mjs';
 import { openParts } from './helpers/now-detail-parts.mjs';
 // S69 READ-제목하나·READ-첨부본문·저장한 글 [수정](사용자 11/24 "제목이 점점 힘들어지는.. 이건데 목록에서 이상한 제목이 보임" ·
 // "그리고 목록에서 ... 안에 수정 버튼도 있어야"):
@@ -84,7 +84,7 @@ async function start(page, width, prep, beforeNav) {
   if (width <= 760) {
     await page.locator('#mobileMenuTab').click();
     await clickSheetSub(page, 'reading'); // NAV-파일·읽기합침: [읽기] 칸 → 저장한 글
-  } else await page.locator('#appView>.app-nav').getByRole('link', { name: '저장한 글', exact: true }).click();
+  } else await navClick(page.locator('#appView>.app-nav').getByRole('link', { name: '저장한 글', exact: true }));
   await expect(page.locator('#readingView')).toBeVisible();
   await rlist(page).locator('.rd-switch [data-filter-value="all"]').click();
   return { errors, s };

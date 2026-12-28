@@ -280,7 +280,7 @@ test('a linked task can be reopened during its first save',async({browser})=>{
     return ok(route,{ok:true,task:google[b.task_id]});
   }});
   await page.route(`${SB}/functions/v1/google-tasks?action=linked**`,route=>ok(route,{tasks:[gt('a','2026-09-27T00:00:00.000Z')]}));
-  await page.evaluate(()=>{const box=document.createElement('div');box.id='linkedTest';document.body.append(box);window.KPTUGoogleTasks.mountLinked(box,{project_id:'project-1'})});
+  await page.evaluate(()=>{const box=document.createElement('div');box.id='linkedTest';box.style.marginLeft='300px';document.body.append(box);window.KPTUGoogleTasks.mountLinked(box,{project_id:'project-1'})});
   const linked=page.locator('#linkedTest [data-google-task="a"]');
   await expect(linked).toBeVisible();
   await linked.locator('[data-gt-linked-toggle]').click();
@@ -324,7 +324,7 @@ test('unlinking a linked task leaves at once and comes back when refused',async(
   await page.route(`${SB}/functions/v1/google-tasks?action=linked**`,route=>ok(route,{tasks:[gt('a','2026-09-27T00:00:00.000Z'),gt('b','2026-09-28T00:00:00.000Z')]}));
   let answer;const gate=new Promise(r=>{answer=r});
   await page.route(`${SB}/functions/v1/google-tasks?action=unlink**`,async route=>{await gate;return ok(route,{error:'거절'},500)});
-  await page.evaluate(()=>{const box=document.createElement('div');box.id='linkedTest';document.body.append(box);window.KPTUGoogleTasks.mountLinked(box,{project_id:'project-1'})});
+  await page.evaluate(()=>{const box=document.createElement('div');box.id='linkedTest';box.style.marginLeft='300px';document.body.append(box);window.KPTUGoogleTasks.mountLinked(box,{project_id:'project-1'})});
   const ids=()=>page.locator('#linkedTest [data-google-task]').evaluateAll(els=>els.map(el=>el.dataset.googleTask));
   await expect.poll(ids).toEqual(['a','b']);
   await page.locator('#linkedTest [data-gt-linked-more="a"]').click();
@@ -339,7 +339,7 @@ test('unlinking a linked task leaves at once and comes back when refused',async(
 test('a failed linked save restores the row and announces the error',async({browser})=>{
   const {context,page}=await openTasks(browser,{onToggle:route=>ok(route,{error:'Google 저장 실패'},500)});
   await page.route(`${SB}/functions/v1/google-tasks?action=linked**`,route=>ok(route,{tasks:[gt('a','2026-09-27T00:00:00.000Z')]}));
-  await page.evaluate(()=>{const box=document.createElement('div');box.id='linkedTest';document.body.append(box);window.KPTUGoogleTasks.mountLinked(box,{project_id:'project-1'})});
+  await page.evaluate(()=>{const box=document.createElement('div');box.id='linkedTest';box.style.marginLeft='300px';document.body.append(box);window.KPTUGoogleTasks.mountLinked(box,{project_id:'project-1'})});
   const linked=page.locator('#linkedTest [data-google-task="a"]');
   await expect(linked).toBeVisible();
   await linked.locator('[data-gt-linked-toggle]').click();

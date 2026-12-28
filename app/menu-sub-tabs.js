@@ -182,9 +182,8 @@ function place(view = window.KPTURouter?.current, show = false) {
     // 앱 머리 줄에 다 들어가지 않으면(좁은 폭 — 이름이 눌리거나 찾기·⋯가 밀림) 올리지 않고 화면 머리 줄에 그대로 둔다(글자를 자르지 않음, FILES-머리한줄과 같은 '다음 줄로').
     // 같은 일 안의 계산이라 깜박임이 없다. 단추 크기가 바뀌면(분류 글자 등) 아래 lineSize가 다시 잰다.
     // 단계: ① 그대로 ② 앱 머리 줄 자리에 data-sub-tabs-tight(단추 사이·안쪽 여백만 좁게, 글자·단추 높이 그대로 — CSS) ③ 그래도 안 되면 내려놓는다.
-    // STAB112: 진짜 단추는 자리가 바뀔 때만 옮긴다. 화면 머리 줄에 있는 단추가 앱 머리 줄에 들어가는지는 사본으로 잰다(liftFit) — 전에는 다시 잴 때마다
-    // 진짜 단추를 올렸다가(lift) 안 들어가면 도로 내려(lower), 누르는 사이(찾기 칸 포커스가 빠지는 등으로 다시 잼) 단추가 문서에서 빠졌다 붙어
-    // 브라우저가 click을 그 단추에 보내지 않았다(첫 누름 헛돎, library-tree-view.spec.mjs 간헐 실패).
+    // STAB112: 진짜 단추는 자리가 바뀔 때만 옮기고(들어가는지는 사본으로 잰다, liftFit), 누르고 있는 단추는 손을 뗀 뒤에 옮긴다 — 누르는 사이 문서에서 빠졌다 붙으면 브라우저가 click을 보내지 않는다(첫 누름 헛돎).
+    if (!show && document.querySelector('#appView [data-sub-tabs-line]:active')) { window.addEventListener('pointerup', () => setTimeout(place), {once: true}); return; }
     const host = headSlot();
     if ([...lifted.values()].some(home => home.slot.closest('.view-panel') === panel)) {
       lift(panel); // 이미 올라가 있으면 옮기지 않고 화면 머리 줄 표시(빈 줄 접기)만 다시 맞춘다. 새로 생긴 단추만 올린다.

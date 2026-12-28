@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import {navClick} from './helpers/shell-navigation.mjs';
 import { deflateSync } from 'node:zlib';
 import { openHome } from './helpers/home-entry.mjs';
 import { appOrigin } from './helpers/test-origin.mjs';
@@ -61,7 +62,7 @@ async function fixture(page, width, { holdLarge = false } = {}) {
   if (width <= 760) {
     await page.locator('.mobile-tabs [data-menu-id="files"]:visible').click();
     await page.locator('#appView [data-menu-sub-tabs] [data-view="photos"]:visible').click();
-  } else await page.locator('#appView>.app-nav').getByRole('link', { name: '사진', exact: true }).click();
+  } else await navClick(page.locator('#appView>.app-nav').getByRole('link', { name: '사진', exact: true }));
   await expect(page.locator('#photosRoot [data-photos-open="2"] .diary-photo')).toHaveAttribute('data-img-state', 'shown', { timeout: 15000 });
   await page.locator('#photosRoot [data-photos-open="2"]').click();
   await expect(page.locator('[data-diary-viewer]')).toBeVisible();

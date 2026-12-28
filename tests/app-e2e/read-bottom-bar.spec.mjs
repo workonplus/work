@@ -10,7 +10,7 @@ import { test, expect } from '@playwright/test';
 import { asUser } from './helpers/session-login.mjs'; // 시험 도구가 full_app(돌아보기 = 읽을 거리 고르기 넷째 칸, P11)을 더하지 않는 진짜 새 계정
 import { openHome } from './helpers/home-entry.mjs';
 import { start } from './helpers/news-server.mjs';
-import { clickSheetSub, openReadPlace } from './helpers/shell-navigation.mjs';
+import { clickSheetSub, openReadPlace, navClick } from './helpers/shell-navigation.mjs';
 import { pickNowGroup } from './helpers/now-tabs.mjs';
 import { readRows, readPicked } from './helpers/read-switch.mjs';
 import { noteViewOpen, NOTE_CELLS, NOTE_CELLS_NO_FEED } from './helpers/note-view.mjs';
@@ -75,7 +75,7 @@ for (const width of WIDTHS) {
     test.setTimeout(120000);
     const { errors } = await start(page, width);
     if (phone(width)) { await page.locator('#mobileMenuTab').click(); await clickSheetSub(page, 'outside'); }
-    else { await page.locator('#appView>.app-nav [data-nav-sub="note"] [data-read-bar-item="feed"]').click(); await openReadPlace(page, 'outside'); }
+    else { await navClick(page.locator('#appView>.app-nav [data-nav-sub="note"] [data-read-bar-item="feed"]')); await openReadPlace(page, 'outside'); }
     await expect(page.locator('#outsideView')).toBeVisible();
     await expect(page.locator('#outsideView .os-tabs')).toHaveCount(0); // 화면 안 [글|밑줄|메모] 탭 줄도 없음
     await barState(page, width, { pressed: '읽을 거리', viewName: '전체' });
@@ -140,7 +140,7 @@ for (const width of WIDTHS) {
     await openHome(page);
     await readingServer(page);
     if (phone(width)) { await page.locator('#mobileMenuTab').click(); await clickSheetSub(page, 'outside'); }
-    else { await page.locator('#appView>.app-nav [data-nav-sub="note"] [data-read-bar-item="feed"]').click(); await openReadPlace(page, 'outside'); }
+    else { await navClick(page.locator('#appView>.app-nav [data-nav-sub="note"] [data-read-bar-item="feed"]')); await openReadPlace(page, 'outside'); }
     await expect.poll(() => current(page)).toBe('outside');
 
     await barItem(page, 'saved').click();
@@ -201,7 +201,7 @@ for (const width of [412, 1280]) test(`${width}: 다른 화면에서 [밑줄·�
     return route.fallback();
   });
   if (phone(width)) { await page.locator('#mobileMenuTab').click(); await clickSheetSub(page, 'outside'); }
-  else { await page.locator('#appView>.app-nav [data-nav-sub="note"] [data-read-bar-item="feed"]').click(); await openReadPlace(page, 'outside'); }
+  else { await navClick(page.locator('#appView>.app-nav [data-nav-sub="note"] [data-read-bar-item="feed"]')); await openReadPlace(page, 'outside'); }
   await expect.poll(() => current(page)).toBe('outside');
   await noteViewOpen(page, 'comment');
   await expect(page.locator('.nv-switch [data-note-view="comment"]')).toHaveAttribute('aria-pressed', 'true');

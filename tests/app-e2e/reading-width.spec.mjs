@@ -3,7 +3,7 @@
 // 글·주소는 모두 예시. 서버는 흉내(표는 owner RLS REST, 화면 기억은 view-prefs-server).
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
-import { clickSheetSub } from './helpers/shell-navigation.mjs';
+import { clickSheetSub, navClick } from './helpers/shell-navigation.mjs';
 
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
 const A = 'a6833000-0000-4000-8000-000000000001';
@@ -39,7 +39,7 @@ async function go(page, width, name) {
   if (width <= 760) {
     await page.locator('#mobileMenuTab').click();
     await clickSheetSub(page, {'저장한 글': 'reading', '읽을 거리': 'outside'}[name]); // NAV-파일·읽기합침: [읽기] 칸 → 하위 탭
-  } else await page.locator('#appView>.app-nav').getByRole('link', { name, exact: true }).click();
+  } else await navClick(page.locator('#appView>.app-nav').getByRole('link', { name, exact: true }));
 }
 const detail = page => page.locator('#readingView [data-rd-detail]');
 const prose = page => detail(page).locator('[data-rd-prose]');

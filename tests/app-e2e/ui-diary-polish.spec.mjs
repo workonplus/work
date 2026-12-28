@@ -69,8 +69,8 @@ test('① the shared [+] stays at the bottom right whatever is pressed (calendar
  await openMonth(page);
  const fab='#calendarView .calendar-toolbar #newEventBtn';
  const home=await fabSpot(page,fab),top=await tabsTop(page);
- // S48-6 UI-폰달력월보기 결정 6: bottom right, inside the switch row on the bottom tabs (row 44px, small [+] 32px centred in it).
- expect(home.x+32).toBeGreaterThan(390-30);expect(Math.abs(home.y+32-(top-6))).toBeLessThanOrEqual(1);
+ // S48-6 UI-폰달력월보기 결정 6: bottom right, floating above the switch row (LOOK-다섯가지 ④: 44px, 10px above the 44px row, 12px from the right).
+ expect(home.x+44).toBe(390-12);expect(Math.abs(home.y+44-(top-44-10))).toBeLessThanOrEqual(1);
  for(const target of ['#calendarTodayBtn','#calendarGrid .cmv-date-list[data-date="2026-10-20"]']){
   const seen=await pressAndMeasure(page,target,fab);
   expect(seen.during,target).toEqual(home);

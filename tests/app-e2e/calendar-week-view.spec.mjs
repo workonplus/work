@@ -17,7 +17,7 @@ test('PC default week has Sunday through Saturday and one KST seven-day request 
   await expect(page.locator('#calendarWeek')).toBeVisible();
   await expect(page.locator('.cwv-day')).toHaveCount(7);
   expect(await page.locator('.cwv-date').allTextContents()).toEqual(['일 11','월 12','화 13','수 14','목 15','금 16','토 17']);
-  await expect(page.locator('#monthTitle .calendar-title-full')).toHaveText('10월 11일 – 17일');
+  await expect(page.locator('#monthTitle .calendar-title-full')).toHaveText('10.11~10.17');
   await expect.poll(()=>calls.filter(c=>c.action==='events').length).toBe(1);
   const request=calls.find(c=>c.action==='events');
   expect(request.min).toBe('2026-10-10T15:00:00.000Z');
@@ -88,7 +88,7 @@ test('week arrows move seven days, titles truncate across months and today reset
   await expect(page.locator('.cwv-day').first()).toHaveAttribute('data-date','2026-10-18');
   await expect.poll(()=>calls.filter(c=>c.action==='events').length).toBe(2);
   for(let i=0;i<3;i++)await page.locator('#prevMonthBtn').click();
-  await expect(page.locator('#monthTitle .calendar-title-full')).toHaveText('9월 27일 – 10월 3일');
+  await expect(page.locator('#monthTitle .calendar-title-full')).toHaveText('9.27~10.3');
   await expect(page.locator('#monthTitle')).toHaveAccessibleName('2026년 9월 27일 – 2026년 10월 3일');
   const title=await page.locator('#monthTitle').evaluate(el=>({height:el.getBoundingClientRect().height,line:parseFloat(getComputedStyle(el).lineHeight),space:getComputedStyle(el).whiteSpace,overflow:getComputedStyle(el).textOverflow}));
   expect(title.height).toBeLessThanOrEqual(title.line+0.5);expect(title.space).toBe('nowrap');expect(title.overflow).toBe('ellipsis');

@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test';
 import {openHome} from './helpers/home-entry.mjs';
-import {clickView,clickSheetItem} from './helpers/shell-navigation.mjs';
+import {clickView,clickSheetItem,navClick} from './helpers/shell-navigation.mjs';
 import {pickReportKind} from './helpers/report-filter.mjs';
 import {baseState,mockApp,signIn} from './helpers/filter-chip-fixture.mjs';
 import {testOrigin} from './helpers/test-origin.mjs';
@@ -77,7 +77,7 @@ async function openReading(page,width){
     if(t==='app_reading_items'){const rid=(u.searchParams.get('id')||'').replace(/^eq\./,'');return r.fulfill({json:rid?rows.filter(x=>x.id===rid):rows})}
     if(t==='app_news_highlights')return r.fulfill({json:[]});return r.fallback()});
   if(width<=760){await page.locator('#mobileMenuTab').click();await clickSheetItem(page,'저장한 글')}
-  else await page.locator('#appView>.app-nav').getByRole('link',{name:'저장한 글',exact:true}).click();
+  else await navClick(page.locator('#appView>.app-nav').getByRole('link',{name:'저장한 글',exact:true}));
   await expect(page.locator('#readingView [data-rd-detail]')).toBeVisible();
 }
 

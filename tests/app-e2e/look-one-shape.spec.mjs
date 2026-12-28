@@ -23,14 +23,15 @@ for (const width of [344, 412, 1280]) test(`할 일 빠른 입력은 긴 글도 
   expect(got.right).toBeGreaterThanOrEqual(-1); expect(got.left).toBeGreaterThanOrEqual(0);
 });
 
-test('접은 폴드 344: 일기의 생활 탭 일곱 칸이 [+] 앞에 다 보인다', async ({page}) => {
+test('접은 폴드 344: 일기의 생활 탭 일곱 칸이 다 보이고 [+]는 그 줄 위에 뜬다', async ({page}) => {
   await page.setViewportSize({width: 344, height: 900}); await finger(page);
   await openHome(page); await clickView(page, 'diary');
   const tabs = page.locator('#diaryView [data-menu-sub-tabs="life"] .ds-seg-btn');
   await expect(tabs).toHaveCount(7);
-  const plus = await laidOutBox(page.locator('#newDiaryBtn'));
+  const plus = await laidOutBox(page.locator('#newDiaryBtn')), row = await laidOutBox(tabs.first());
+  expect(plus.y + plus.height).toBeLessThanOrEqual(row.y);
   for (const box of await tabs.evaluateAll(els => els.map(el => { const r = el.getBoundingClientRect(); return [r.left, r.right, el.scrollWidth - el.clientWidth]; }))) {
-    expect(box[0]).toBeGreaterThanOrEqual(0); expect(box[1]).toBeLessThanOrEqual(plus.x); expect(box[2]).toBeLessThanOrEqual(1);
+    expect(box[0]).toBeGreaterThanOrEqual(0); expect(box[1]).toBeLessThanOrEqual(344); expect(box[2]).toBeLessThanOrEqual(1);
   }
 });
 
@@ -43,13 +44,13 @@ test('일기 달 넘기기와 달력 머리는 같은 모양', async ({page}) =>
   const mine = await look('[data-diary-prev]'); expect([mine[1], mine[3]]).toEqual([arrow[1], arrow[3]]);
 });
 
-test('펼친 폴드 880: 왼쪽 메뉴에 노트는 한 번, 고른 표시는 칸 머리에', async ({page}) => {
+// LOOK-다섯가지 ⑤(2026-12-28): 지금 묶음 [노트]가 펼쳐져 묶음 줄과 그 아래 [노트] 줄이 보이고, 다른 화면으로 가면 접혀 묶음 줄만 남는다.
+test('펼친 폴드 880: 지금 묶음 [노트]만 펼쳐지고, 고른 표시는 다른 화면으로 가면 사라진다', async ({page}) => {
   await page.setViewportSize({width: 880, height: 900}); await finger(page);
   await openHome(page); await chooseBasketKind(page, 'note');
   const nav = page.locator('#appView > .app-nav');
-  await expect(nav.locator(':is(.nav-btn,.nav-sub-btn)').filter({hasText: /^노트$/}).locator('visible=true')).toHaveCount(1);
-  const head = nav.locator('.nav-btn[data-menu-id="note"]');
-  await expect.poll(() => head.evaluate(el => getComputedStyle(el).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)');
+  const notes = nav.locator(':is(.nav-btn,.nav-sub-btn)').filter({hasText: /^노트$/}).locator('visible=true');
+  await expect(notes).toHaveCount(2); await expect(notes.last()).toHaveAttribute('aria-current', /.+/);
   await clickView(page, 'tasks');
-  await expect.poll(() => head.evaluate(el => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+  await expect(notes).toHaveCount(1); await expect(nav.locator('.nav-sub-btn[aria-current]:visible')).toHaveText('할 일');
 });

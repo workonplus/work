@@ -2,6 +2,7 @@
 // 지킬 것: ① 드라이브 답이 5초 늦어도 첫 사진이 1.5초 안에 ② 답이 온 뒤 먼저 그린 칸은 그대로(다시 만들지 않음·스크롤 자리 유지) ③ 머리 줄 가져올 곳 단추가 답 전후로 같음
 // ④ 원드라이브를 못 쓰면 지금처럼 드라이브를 기다림(성급한 '사진이 없어요' 없음) ⑤ 화면에 새 안내 글 없음.
 import { test, expect } from '@playwright/test';
+import {navClick} from './helpers/shell-navigation.mjs';
 import { srcPick } from './helpers/photo-head.mjs';
 import { openHome } from './helpers/home-entry.mjs';
 import { installViewPrefsServer } from './helpers/view-prefs-server.mjs';
@@ -87,7 +88,7 @@ async function openPhotos(page, width) {
   if (width <= 760) {
     // S68-37: 저장된 메뉴 순서가 없는 계정은 [사진]이 기본 하단바 칸, 순서를 저장한 계정은 [메뉴] 창 칸이다.
     { await page.locator('.mobile-tabs [data-menu-id="files"]:visible').click(); await page.locator('#appView [data-menu-sub-tabs] [data-view="photos"]:visible').click(); } // MENU-폰막대(요청 4123번): 메뉴 칸은 모두 하단바([메뉴] 창에 메뉴 줄 없음)
-  } else await page.locator('#appView>.app-nav').getByRole('link', { name: '사진', exact: true }).click();
+  } else await navClick(page.locator('#appView>.app-nav').getByRole('link', { name: '사진', exact: true }));
   await expect(page.locator('#photosView')).toBeVisible();
 }
 

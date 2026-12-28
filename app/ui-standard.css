@@ -1293,6 +1293,7 @@ html #appView > .app-nav :is(.nav-btn,.nav-sub-btn,.sidebar-brand):not(.active,[
 .ds-task .ds-task-due:not(#_,#_ #_){ flex:none; margin:0; font-size:var(--ds-text-meta); font-weight:var(--ds-weight-regular); line-height:1.4; color:var(--kptu-muted); white-space:nowrap; text-align:right; }
 .ds-task .ds-task-due.is-late:not(#_,#_ #_){ color:var(--kptu-danger); }
 .ds-task .ds-task-more:not(#_,#_ #_){ position:relative; display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; flex:none; width:var(--ds-task-more); min-width:var(--ds-task-more); height:var(--kptu-touch-target); min-height:0; margin:calc((var(--ds-task-row) - var(--kptu-touch-target)) / 2) 0; padding:0; border:0; border-radius:var(--kptu-radius-md); background:transparent; box-shadow:none; color:var(--kptu-muted); font-size:var(--ds-text-meta); line-height:1; cursor:pointer; }
+.ds-task .ds-task-more:not(#_,#_ #_)::after{ content:""; position:absolute; inset:0; left:calc(var(--ds-task-more) - var(--kptu-touch-target)); width:auto; height:auto; min-width:0; min-height:0; }
 @media(hover:hover){ .ds-task .ds-task-more:not(:disabled,#_,#_ #_):hover{ color:var(--kptu-ink); } }
 .ds-task :is(button.ds-task-check,.ds-task-press,.ds-task-main,.ds-task-more):not(#_,#_ #_):focus-visible{ outline:2px solid var(--kptu-primary-ink); outline-offset:-2px; }
 /* 줄 아래 붙는 것(출처·붙인 파일·저장 안 됨): 제목과 같은 자리에서 시작한다. */
@@ -1304,7 +1305,7 @@ html #appView > .app-nav :is(.nav-btn,.nav-sub-btn,.sidebar-brand):not(.active,[
 button.ds-new:not(#_ #_ #_){ position:relative; box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center; flex:none; width:auto; min-width:0; height:var(--ds-compact-height); min-height:var(--ds-compact-height); margin:0; padding:0 var(--ds-compact-pad-x);
   border:var(--ds-line-width) solid var(--ds-line); border-radius:var(--ds-radius-control); background:var(--kptu-surface); box-shadow:none; color:var(--kptu-ink); font-family:inherit; font-size:var(--ds-text-button); font-weight:var(--ds-weight-medium); line-height:1; white-space:nowrap; cursor:pointer; }
 button.ds-new:not(#_ #_ #_)::before{ content:none; }
-button.ds-new:not(#_ #_ #_)::after{ content:""; position:absolute; inset:auto 0; top:calc(50% - var(--kptu-touch-target) / 2); width:auto; min-width:0; height:var(--kptu-touch-target); min-height:0; border-radius:0; }
+button.ds-new:not(#_ #_ #_)::after{ content:""; position:absolute; inset:auto 0; top:calc(50% - var(--kptu-touch-target) / 2); width:auto; min-width:0; height:var(--kptu-touch-target); min-height:var(--kptu-touch-target); border-radius:0; }
 button.ds-new:not(#_ #_ #_):is(:hover,[aria-expanded="true"]){ background:var(--kptu-surface-subtle); }
 button.ds-new:not(#_ #_ #_):focus-visible{ outline:2px solid var(--kptu-primary-ink); outline-offset:2px; }
 button.ds-new:not(#_ #_ #_):disabled{ opacity:.5; cursor:default; }
@@ -1313,7 +1314,7 @@ button.ds-new:not(#_ #_ #_)[hidden]{ display:none; }
 #appView :is(.calendar-toolbar,.diary-head,.note-list-head,.lw-head,.occ-bar) > button.ds-new:not(#_ #_ #_){ margin-left:auto; }
 @media(max-width:760px){
   button.ds-new:not(#_ #_ #_){ position:fixed; z-index:29; right:calc(var(--ds-row-pad-x) + env(safe-area-inset-right)); bottom:calc(var(--kptu-mobile-tab-height,0px) + var(--kptu-switch-dock,0px) + env(safe-area-inset-bottom) + var(--ds-gap-pane));
-    width:var(--kptu-touch-target); height:var(--kptu-touch-target); padding:0; box-shadow:var(--ds-new-shadow); font-size:0; }
+    width:var(--kptu-touch-target); height:var(--kptu-touch-target); padding:0; gap:0; box-shadow:var(--ds-new-shadow); font-size:0; }
   button.ds-new:not(#_ #_ #_)::before{ content:""; display:block; width:18px; height:18px; background:currentColor; -webkit-mask:var(--ds-fab-plus) center / 18px 18px no-repeat; mask:var(--ds-fab-plus) center / 18px 18px no-repeat; }
   button.ds-new:not(#_ #_ #_)::after{ content:none; }
   #appView :is(#calendarView,#diaryView,#basketView,#libraryView,#readingView,#meetingsView,#wardrobeView,#plantsView,#occasionsView,#goalsView,#updatesView,#areaWindow){ --ds-new-room:calc(var(--kptu-touch-target) + var(--ds-gap-pane) * 2); }

@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import {navClick} from './helpers/shell-navigation.mjs';
 import { openHome } from './helpers/home-entry.mjs';
 import { installViewPrefsServer } from './helpers/view-prefs-server.mjs';
 // S71-64 PHOTO-위로넘기기(사용자 11/26 22:40·22:42): 특정 달로 건너뛰어도 위로 넘기면 더 최근 달, 아래로 넘기면 더 옛날 달이 이어진다.
@@ -50,7 +51,7 @@ async function fixture(page, width) {
 async function openPhotos(page, width) {
   if (width <= 760) {
     { await page.locator('.mobile-tabs [data-menu-id="files"]:visible').click(); await page.locator('#appView [data-menu-sub-tabs] [data-view="photos"]:visible').click(); } // MENU-폰막대(요청 4123번): 메뉴 칸은 모두 하단바([메뉴] 창에 메뉴 줄 없음)
-  } else await page.locator('#appView>.app-nav').getByRole('link', { name: '사진', exact: true }).click();
+  } else await navClick(page.locator('#appView>.app-nav').getByRole('link', { name: '사진', exact: true }));
   await expect(page.locator('#photosView')).toBeVisible();
 }
 const root = page => page.locator('#photosRoot');

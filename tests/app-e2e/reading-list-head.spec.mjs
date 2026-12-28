@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
-import { clickSheetSub } from './helpers/shell-navigation.mjs';
+import { clickSheetSub, navClick } from './helpers/shell-navigation.mjs';
 // S70-40b ④ READ-목록머리(docs/design/reading-screens.md 2절 A1·A2·5절 ② (가), 사용자 11/25 16:16 "추천대로"):
 // 저장한 글 왼쪽 목록 머리 줄 — PC 틀(761px~)은 위 줄(app-topline)에 화면 이름이 보이므로 머리 줄 제목을 빼고 보기 탭 + ＋ 아이콘만.
 // 글을 열어 왼쪽 칸이 좁아져도(22em) 머리 줄 안 어떤 칸도 잘리지 않는다(scrollWidth ≤ clientWidth). 안 읽은 글이 없으면 '안 읽음'(0 없음).
@@ -23,7 +23,7 @@ async function open(page, width, { unread = true } = {}) {
   if (width <= 760) {
     await page.locator('#mobileMenuTab').click();
     await clickSheetSub(page, 'reading'); // NAV-파일·읽기합침: [읽기] 칸 → 저장한 글
-  } else await page.locator('#appView>.app-nav').getByRole('link', { name: '저장한 글', exact: true }).click();
+  } else await navClick(page.locator('#appView>.app-nav').getByRole('link', { name: '저장한 글', exact: true }));
   // S71-26 SAVED-머리한줄: ＋는 화면 이름 줄(찾기 오른쪽)로 가 목록 머리 줄(.rd-head)은 없다 — '머리 줄'은 목록 칸 첫 줄(보기 탭)로 잰다.
   const head = page.locator('#readingView [data-rd-list]');
   await expect(page.locator(`#readingView .rd-row[data-rd-open="${ID}"]`)).toBeVisible();
@@ -54,23 +54,23 @@ test('목록 머리 제목 안 잘림 PC 1280: 글을 열어 왼쪽 칸이 좁�
   expect(await clipped(head)).toEqual([]);
   await expect(head.locator('.rd-head, .rd-add')).toHaveCount(0);
   const add = page.locator('#appView>.app-topline [data-rd-add]');
-  await expect(add).toHaveClass(/icon-btn/);
+  await expect(add).toHaveClass(/ds-new/);
   await expect(add).toHaveAttribute('aria-label', '글 추가');
-  await expect(add).toHaveText('＋');
+  await expect(add).toHaveText('+ 글 추가');
   // 탭이 목록 첫 줄 맨 앞.
   const [hb, sb] = await Promise.all([head.boundingBox(), head.locator('.rd-switch').boundingBox()]);
   expect(sb.x - hb.x).toBeLessThanOrEqual(1);
   expect(errors).toEqual([]);
 });
 
-test('목록 머리 폰 390: 화면 이름은 앱 머리 줄 한 번(머리 줄 제목 없음), ＋는 앱 머리 줄, 탭은 하단바 위 전환 줄', async ({ page }) => {
+test('목록 머리 폰 390: 화면 이름은 앱 머리 줄 한 번(머리 줄 제목 없음), [+]는 아래 오른쪽에 떠 있고, 탭은 하단바 위 전환 줄', async ({ page }) => {
   test.setTimeout(60000);
   const { errors, head } = await open(page, 390);
   await expect(page.locator('.mobile-shell-header [data-mobile-view-name]')).toHaveText('읽기'); // RLB1: [읽기] 네 화면 머리 이름은 '읽기'
   await expect(head.locator('.rd-title')).toHaveCount(0);
   expect(await clipped(head)).toEqual([]);
   await expect(head.locator('.rd-head, .rd-add')).toHaveCount(0);
-  await expect(page.locator('.mobile-shell-header [data-rd-add]')).toHaveAttribute('aria-label', '글 추가');
+  await expect(page.locator('[data-rd-add]')).toHaveAttribute('aria-label', '글 추가'); await expect(page.locator('[data-rd-add]')).toHaveCSS('position', 'fixed');
   expect(errors).toEqual([]);
 });
 

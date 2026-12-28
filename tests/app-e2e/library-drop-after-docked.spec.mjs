@@ -1,4 +1,4 @@
-import {clickView} from './helpers/shell-navigation.mjs';
+import {clickView,navClick} from './helpers/shell-navigation.mjs';
 import {test,expect} from '@playwright/test';
 import {bootLibrary,libFolder} from './helpers/library-folder-server.mjs';
 import {openFirstMeetingResult} from './helpers/meeting-open.mjs';
@@ -8,7 +8,7 @@ import {openFirstMeetingResult} from './helpers/meeting-open.mjs';
 const FOLDERS=[libFolder('fa',null,{name:'가상 A',sort_order:1024})];
 const ITEMS=[{document_id:'n-1',folder_id:'fa'}];
 // NAV-조직사업합침: 사업 관리는 메뉴 줄이 아니라 [조직·사업] 안 큰 탭이라 공용 이동 도우미(clickView)로 연다.
-const go=async(page,view)=>{if(view==='meetings')await clickView(page,view);else await page.locator(`.app-nav [data-view="${view}"]`).first().click();await expect.poll(()=>page.evaluate(()=>window.KPTURouter?.current)).toBe(view)};
+const go=async(page,view)=>{if(view==='meetings')await clickView(page,view);else await navClick(page.locator(`.app-nav [data-view="${view}"]`).first());await expect.poll(()=>page.evaluate(()=>window.KPTURouter?.current)).toBe(view)};
 // 파일을 실은 끌기를 그 자리에 보낸다(dragenter → dragover → drop). 놓기 직전의 허락·안내를 돌려준다.
 const dropAt=(page,sel,names)=>page.evaluate(({sel,names})=>{
   const el=document.querySelector(sel),r=el.getBoundingClientRect(),dt=new DataTransfer();

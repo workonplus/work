@@ -47,13 +47,13 @@ test('[주간 보고]의 주는 월요일 시작 그대로(일요일에 열면 �
   await page.setViewportSize({ width: 1280, height: 900 });
   await openHome(page, { now: SUNDAY });
   await openWeeklyTab(page);
-  await expect(page.locator('#journalRoot [data-journal-weekly-title]')).toContainText('11월 23일 월요일 ~ 11월 29일 일요일');
+  await expect(page.locator('#journalRoot [data-journal-weekly-title]')).toContainText('11.23~11.29');
 });
 test('홈: [주간 보고](월~일)에서 홈으로 돌아오면 오늘이 든 일~토 주', async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 915 });
   await openHome(page, { now: SUNDAY });
   await openWeeklyTab(page);
-  await expect(page.locator('#journalRoot [data-journal-weekly-title]')).toContainText('11월 23일 월요일 ~ 11월 29일 일요일');
+  await expect(page.locator('#journalRoot [data-journal-weekly-title]')).toContainText('11.23~11.29');
   await openDayHome(page);
   await expect(days(page).first()).toHaveAttribute('data-journal-date', '2026-11-29');
   await expect(days(page).last()).toHaveAttribute('data-journal-date', '2026-12-05');
@@ -65,12 +65,12 @@ for (const width of [1280]) test(`${width}: 달력 주간 보기는 일요일 �
   const { calls } = await openEmphasisFixture(page, { view: 'week', now: Date.parse(SUNDAY) });
   await expect(page.locator('.cwv-day')).toHaveCount(7);
   expect(await page.locator('.cwv-date').allTextContents()).toEqual(['일 29', '월 30', '화 1', '수 2', '목 3', '금 4', '토 5']);
-  await expect(page.locator('#monthTitle .calendar-title-full')).toHaveText('11월 29일 – 12월 5일');
+  await expect(page.locator('#monthTitle .calendar-title-full')).toHaveText('11.29~12.5');
   await expect.poll(() => calls.find(c => c.action === 'events')?.min).toBe('2026-11-28T15:00:00.000Z');
   await page.screenshot({ path: test.info().outputPath(`calendar-week-sunday-${width}.png`) });
   await page.locator('#nextMonthBtn').click();
   await expect(page.locator('.cwv-day').first()).toHaveAttribute('data-date', '2026-12-06');
-  await expect(page.locator('#monthTitle .calendar-title-full')).toHaveText('12월 6일 – 12일');
+  await expect(page.locator('#monthTitle .calendar-title-full')).toHaveText('12.6~12.12');
   await page.locator('#prevMonthBtn').click(); await page.locator('#prevMonthBtn').click();
   await expect(page.locator('.cwv-day').first()).toHaveAttribute('data-date', '2026-11-22');
   await page.locator('#calendarTodayBtn').click();

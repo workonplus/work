@@ -6,7 +6,7 @@ import { testOrigin } from './helpers/test-origin.mjs';
 import { signInWithSession } from './helpers/session-login.mjs';
 import { openHome } from './helpers/home-entry.mjs';
 import { bookmarkletLine } from '../../app/save-bookmarklet-model.mjs';
-import { clickSheetSub } from './helpers/shell-navigation.mjs';
+import { clickSheetSub, navClick } from './helpers/shell-navigation.mjs';
 
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
 const SAVE = testOrigin + '/app/save/';
@@ -136,7 +136,7 @@ async function openReadingAdd(page, width) {
   if (width <= 760) {
     await page.locator('#mobileMenuTab').click();
     await clickSheetSub(page, 'reading'); // NAV-파일·읽기합침: [읽기] 칸 → 저장한 글
-  } else await page.locator('#appView>.app-nav').getByRole('link', { name: '저장한 글', exact: true }).click();
+  } else await navClick(page.locator('#appView>.app-nav').getByRole('link', { name: '저장한 글', exact: true }));
   await expect(page.locator('#readingView')).toBeVisible();
   await page.locator('[data-screen-tools] [data-rd-add]:visible').click(); // S71-26: ＋는 화면 이름 줄 찾기 오른쪽(폰 앱 머리 줄·PC 맨 위 줄)
   await page.locator('#rdAddMenu').getByRole('button', { name: '주소로 넣기', exact: true }).click(); // SAVEDWRITE ①: ＋ 안 두 줄 [주소로 넣기]·[직접 쓰기]

@@ -90,14 +90,13 @@ for (const width of [320, 360, 412]) {
     await expect(page.locator('#meetingList')).toContainText('◇◇ 결의대회');
     const add = await page.locator('#newMeetingBtn').boundingBox(), more = await page.locator('#appView > .mobile-shell-header .mobile-shell-find').boundingBox(), head = await page.locator('#appView > .mobile-shell-header').boundingBox();
     let s = await chipState(page);
-    // 한 줄: 칩은 [+] 왼쪽에서 끝나고, [+]·찾기는 화면 안. 칩은 통째로 보인다(글자 잘림·말줄임 없음, ▾ 자리 있음).
-    // BIZ-머리한줄(S71-23): 칩·[+]는 앱 머리 줄 안(이름 '사업 관리' 뒤, 찾기 앞).
+    // 한 줄: 칩은 찾기 왼쪽에서 끝나고 찾기는 화면 안. [+]는 아래 오른쪽에 떠 있다(LOOK-다섯가지 ④). 칩은 통째로 보인다(글자 잘림·말줄임 없음, ▾ 자리 있음).
+    // BIZ-머리한줄(S71-23): 칩은 앱 머리 줄 안(이름 '사업 관리' 뒤, 찾기 앞).
     expect(s.bar).toBeNull();
     expect(s.chip.top).toBeGreaterThanOrEqual(head.y - 0.5);
     expect(s.chip.bottom).toBeLessThanOrEqual(head.y + head.height + 0.5);
-    expect(s.chip.right).toBeLessThanOrEqual(add.x + 0.5);
+    expect(s.chip.right).toBeLessThanOrEqual(more.x + more.width + 0.5); expect(add.y).toBeGreaterThan(600);
     expect(more.x + more.width).toBeLessThanOrEqual(width);
-    expect(Math.abs((s.chip.top + s.chip.bottom) / 2 - (add.y + add.height / 2))).toBeLessThanOrEqual(2);
     expect(s.textCut).toBe(false);
     expect(s.padRight).toBeGreaterThanOrEqual(20);
     expect(s.mask).toBe('none');
@@ -166,7 +165,7 @@ for (const width of [320, 360, 412]) {
     await expect(chip).toHaveText(/ · .* · 이번 주$/);
     const add = await page.locator('#newMeetingBtn').boundingBox(), more = await page.locator('#appView > .mobile-shell-header .mobile-shell-find').boundingBox();
     const s = await chipState(page);
-    expect(s.chip.right).toBeLessThanOrEqual(add.x + 0.5);
+    expect(s.chip.right).toBeLessThanOrEqual(more.x + more.width + 0.5); expect(add.y).toBeGreaterThan(600);
     expect(more.x + more.width).toBeLessThanOrEqual(width);
     expect(s.textEllipsis).toBe('ellipsis');
     expect(s.padRight).toBeGreaterThanOrEqual(20);
@@ -231,7 +230,7 @@ for (const width of [360, 412]) {
     const s = await chipState(page);
     // 아주 긴 이름은 앱 머리 줄에서 …(칩 최소 폭·[+]·찾기 돋보기 자리를 지킴). BIZ-머리한줄: 칩·버튼도 같은 머리 줄, 화면 안.
     expect(t.x + t.width).toBeLessThanOrEqual(s.chip.left + 0.5);
-    expect(s.chip.right).toBeLessThanOrEqual(add.x + 0.5);
+    expect(s.chip.right).toBeLessThanOrEqual(more.x + more.width + 0.5); expect(add.y).toBeGreaterThan(600);
     expect(s.chip.width).toBeGreaterThan(40);
     expect(more.x + more.width).toBeLessThanOrEqual(width);
     expect(Math.abs((more.y + more.height / 2) - (s.chip.top + s.chip.bottom) / 2)).toBeLessThanOrEqual(4);

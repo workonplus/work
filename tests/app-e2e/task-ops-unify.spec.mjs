@@ -112,7 +112,8 @@ for (const width of [412, 1280]) {
     const { calls } = await fixture(page, { width });
     await showDay(page);
     const trigger = menuButton(page, 'cell');
-    const box = await trigger.boundingBox();
+    // LOOK-다섯가지 ①: 보이는 폭 36px, 누르는 범위(::after) 44px.
+    const box = await trigger.evaluate(el => { const p = getComputedStyle(el, '::after'); return { width: parseFloat(p.width), height: parseFloat(p.height) }; });
     expect(box.width).toBeGreaterThanOrEqual(44);
     expect(box.height).toBeGreaterThanOrEqual(44);
     await line(page, 'cell').hover();

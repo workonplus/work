@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { asUser } from './helpers/session-login.mjs'; // 시험 도구가 full_app(돌아보기 = 읽을 거리 고르기 넷째 칸, P11)을 더하지 않는 진짜 새 계정
 import { openHome } from './helpers/home-entry.mjs';
-import { clickView, openReadPlace } from './helpers/shell-navigation.mjs';
+import { clickView, openReadPlace, navClick } from './helpers/shell-navigation.mjs';
 import { NOTE_CELLS, NOTE_CELLS_NO_FEED } from './helpers/note-view.mjs';
 
 // NAV-파일·읽기합침(2026-11-28 19:54·19:55, 2026-11-29 07:21·07:22 사용자 결정):
@@ -102,8 +102,8 @@ for (const width of [412, 690, 1280]) test(`${width}: 메뉴 [파일](하위 업
   if (width <= 760) await expect(page.locator('#appView .mobile-tabs > button[data-menu-id="note"]')).toHaveAttribute('aria-current', 'page');
   for (const next of ['reading', 'arsenal']) {
     if (width > 760) { // RLN1: 저장한 글은 왼쪽 줄, 아스날은 '읽을 거리' 줄 → 제목 고르기
-      if (next === 'reading') await page.locator('#appView > .app-nav [data-nav-sub="note"] [data-read-bar-item="saved"]').click();
-      else { await page.locator('#appView > .app-nav [data-nav-sub="note"] [data-read-bar-item="feed"]').click(); await expectView(page, 'recs'); await openReadPlace(page, next); }
+      if (next === 'reading') await navClick(page.locator('#appView > .app-nav [data-nav-sub="note"] [data-read-bar-item="saved"]'));
+      else { await navClick(page.locator('#appView > .app-nav [data-nav-sub="note"] [data-read-bar-item="feed"]')); await expectView(page, 'recs'); await openReadPlace(page, next); }
     }
     else {
       // RTB2(2026-12-10 사용자 결정, 요청 3992): 폰 [읽기]는 맨 위 하위 탭 줄 대신 아래 막대 + 제목 '읽을 거리 ▾' 고르기(read-bottom-bar.spec.mjs가 자세히 지킨다).

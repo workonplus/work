@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import {navClick} from './helpers/shell-navigation.mjs';
 import { openHome } from './helpers/home-entry.mjs';
 import { installViewPrefsServer } from './helpers/view-prefs-server.mjs';
 // S50-31 PHOTO-정보고치기 ②(사용자 결정 E3 (가)·E4): PC 1440(폰 앱 없음)에서 원드라이브 사진 우클릭 → [정보수정] →
@@ -55,7 +56,7 @@ async function fixture(page) {
 
 test("PC: 원드라이브 사진 우클릭 [정보수정] → '−8시간' → 서버에 한 번(확인 포함) → 기록 od: → [되돌리기]", async ({ page }) => {
   const state = await fixture(page);
-  await page.locator('#appView>.app-nav').getByRole('link', { name: '사진', exact: true }).click();
+  await navClick(page.locator('#appView>.app-nav').getByRole('link', { name: '사진', exact: true }));
   await expect(page.locator('#photosView')).toBeVisible();
   const cell = page.locator('#photosRoot [data-photos-list] [data-photos-id="O1"]');
   await expect(cell).toBeVisible();

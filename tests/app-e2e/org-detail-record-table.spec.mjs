@@ -51,7 +51,7 @@ for(const width of [390,884,1440])test(`조직 상세 '날짜 | 기록' 한 표:
  await expect(row(page,1)).toBeHidden();
  // 날짜 칸: 일기 'M.D.', 기간 기록 '시작~끝'.
  await expect(row(page,11).locator('.wd-log-day')).toHaveText('9.11.');
- await expect(row(page,20).locator('.wd-log-day')).toHaveText('9.20.~9.24.');
+ await expect(row(page,20).locator('.wd-log-day')).toHaveText('9.20~9.24');
  await expect(row(page,20).locator('.wd-log-main')).toContainText('합성 파업 찬반투표');
  // 날짜 칸은 기록 글 왼쪽 한 줄.
  const [d,m]=await Promise.all([row(page,11).locator('.wd-log-day').boundingBox(),row(page,11).locator('.wd-log-main').boundingBox()]);

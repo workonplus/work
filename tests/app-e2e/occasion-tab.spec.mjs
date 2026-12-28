@@ -348,7 +348,7 @@ test('폭 344: 긴 이름·장소는 줄임표, 단추 글자가 꺾이지 않�
   await expect(home(page).locator('[data-occ="open"]')).toHaveCount(1);
   expect(await over(page)).toBeLessThanOrEqual(0);
   const bar = await home(page).locator('.occ-bar').evaluate(el => ({ h: el.getBoundingClientRect().height, add: el.querySelector('[data-occ="add"]').getBoundingClientRect().height }));
-  expect(bar.add).toBeLessThanOrEqual(bar.h + 1); expect(bar.h).toBeLessThan(48);
+  expect(bar.add).toBe(44); expect(bar.h).toBeLessThan(48); // LOOK-다섯가지 ④: 폰 [+]는 머리 줄 밖에 떠 있다
   await home(page).locator('[data-occ="open"]').click();
   expect(await over(page)).toBeLessThanOrEqual(0);
   expect(await layer(page).locator('.occ-layer-body').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);

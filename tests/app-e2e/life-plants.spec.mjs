@@ -313,7 +313,7 @@ test('기록 합치기가 저장되지 않으면 아무것도 옮기지 않는�
 for (const [label, width, height, touch] of SIZES) test(`내 식물·길에서 본 식물(${label}): ⋯로 옮기면 '구분' 칸이 생기고 목록이 나뉨, 길에서 본 쪽은 물·번호 없이 사진 수와 마지막 날, 되돌리기`, async ({ page }) => {
   const { s, t, row: noteRow, errors } = await open(page, width, height), tab = k => view(page).locator(`[data-lp-group="${k}"]`);
   await expect(tab('mine')).toHaveText('내 식물 3'); await expect(tab('seen')).toHaveText('길에서 본 0'); await expect(tab('mine')).toHaveAttribute('aria-pressed', 'true');
-  const tops = await view(page).locator('.lw-head').first().evaluate(el => [...el.children].map(c => { const r = c.getBoundingClientRect(); return [Math.round(r.top + r.height / 2), r.right <= innerWidth]; }));
+  const tops = await view(page).locator('.lw-head').first().evaluate(el => [...el.children].filter(c => getComputedStyle(c).position !== 'fixed' /* LOOK-다섯가지 ④: 폰 [+]는 떠 있다 */).map(c => { const r = c.getBoundingClientRect(); return [Math.round(r.top + r.height / 2), r.right <= innerWidth]; }));
   expect(new Set(tops.map(x => x[0])).size).toBe(1); expect(tops.every(x => x[1])).toBe(true); expect(await over(page)).toBeLessThanOrEqual(0);
   await openPlant(page, 201); await detail(page).locator('[data-lw-more]').click(); await page.getByText('길에서 본 식물로 옮기기', { exact: true }).filter({ visible: true }).first().click();
   await expect(detail(page).locator('[data-lp-water-open]')).toHaveCount(0); await expect(detail(page).locator('[data-lp-state]')).toHaveCount(0); await expect(detail(page).locator('[data-lw-facts]')).toHaveText(/사진 2장.*2026\. 10\. 3\./);

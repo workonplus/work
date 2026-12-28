@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import {navClick} from './helpers/shell-navigation.mjs';
 import { openWeeklyTab, openDayHome, expectWeeklyTab } from './helpers/weekly-tab.mjs';
 import { openHome, defaultStageRows } from './helpers/home-entry.mjs';
 import { servePagesCors } from './helpers/hwp-editor.mjs';
@@ -15,12 +16,6 @@ import {laidOutBox,pseudoContent} from './helpers/laid-out.mjs';
 import {installViewPrefsServer} from './helpers/view-prefs-server.mjs';
 import {installBusinessNowServer} from './helpers/business-now-server.mjs';
 import {editCell,cellMenu,holdCell,cellAct} from './helpers/cell-menu.mjs';
-// WEEKLY-머리한줄(2026-11-29 사용자 결정 A안): 폰·폴드(앱 폭 884px까지)의 주간 보고 머리는 짧은 날짜 '10.5–11'(달이 바뀌면 '9.28–10.4'), PC는 긴 날짜 그대로.
-const weekTitle=(page,long)=>{
- if((page.viewportSize()?.width??0)>884)return long;
- const m=long.match(/^(\d+)월 (\d+)일 ~ (?:(\d+)월 )?(\d+)일$/);
- return `${m[1]}.${m[2]}–${m[3]?`${m[3]}.`:''}${m[4]}`;
-};
 import {dueBox,pickDueDate} from './helpers/task-due-pick.mjs';
 import {docInput,expectDocOpen,expectDocValue,setDocValue,saveDoc} from './helpers/cell-doc.mjs';
 import { openSheetRow, sheetRow } from './helpers/today-sheet.mjs';
@@ -259,7 +254,7 @@ async function expectNoOthers(page){await expect(page.locator('#journalRoot [dat
 const schedule=page=>page.locator('#journalRoot [data-journal-schedule]');
 const eventTexts=page=>schedule(page).locator('.journal-event-open');
 const itemTexts=(page,key)=>group(page,key).locator('.journal-item-open:not([data-journal-overdue] .journal-item-open)');
-// HOME-업무일지홈 B·C: 할 일 줄 끝에는 기한(.task-due-text)·연결된 사업 보고 이름(.task-meeting-text)이 붙는다. 제목만 비교할 때는 그 둘을 뺀다.
+// HOME-업무일지홈 B·C: 할 일 줄 끝에는 기한(.ds-task-due)이 붙는다. 제목만 비교할 때는 뺀다.
 const todoTitles=page=>page.evaluate(()=>[...document.querySelectorAll('#journalRoot [data-journal-group="todo"] .journal-item-open')].filter(e=>!e.closest('[data-journal-overdue]')).map(e=>{const c=e.cloneNode(true);c.querySelectorAll('[data-journal-task-due],[data-journal-task-meeting]').forEach(x=>x.remove());return c.textContent.replace(/\s+/g,' ').trim();}));
 const expectTodo=(page,list)=>expect.poll(()=>todoTitles(page)).toEqual(list);
 
@@ -293,9 +288,9 @@ for(const width of [390,1280]){
   for(let i=1;i<tops.length;i++)expect(tops[i]).toBeGreaterThanOrEqual(tops[i-1]);
   await expect(page.locator('#journalRoot [data-journal-radar]')).toHaveCount(0);
   await expect(page.locator('#journalRoot [data-journal-done-title]')).toHaveText('오늘 한 일');
-  // 할 일 줄 끝 기한: 오늘 마감은 '오늘'(작은 진회색 .task-due-text).
+  // 할 일 줄 끝 기한: 오늘 마감은 '오늘'(작은 진회색 .ds-task-due).
   await expect(group(page,'todo').locator('[data-journal-task-due]')).toHaveText(['오늘']);
-  await expect(group(page,'todo').locator('[data-journal-task-due]')).toHaveClass(/task-due-text/);
+  await expect(group(page,'todo').locator('[data-journal-task-due]')).toHaveClass(/ds-task-due/);
   // 할 일 = 오늘 기한인데 못 끝낸 것, 한 일 = 오늘 끝낸 것. '할 일 예정' 칸은 없다.
   await expectTodo(page,['오늘 마감 할 일']);
   await expect(itemTexts(page,'done')).toHaveText(['보도자료 배포']);
@@ -721,7 +716,7 @@ for(const width of [1024,1279,1280,1920]){
   expect(j.report).toHaveLength(3);
   for(let i=1;i<3;i++){expect(j.report[i][0]).toBe(j.report[0][0]);expect(j.report[i][1]).toBeGreaterThan(j.report[i-1][1]);}
   // 같은 창에서 [일기]로 옮겨도 바깥 폭(본문 칸 상한·좌우 여백)과 화면 칸 폭이 같다.
-  await page.locator('.app-nav [data-view="diary"]').click();await expect(page.locator('#diaryView')).toBeVisible();
+  await navClick(page.locator('.app-nav [data-view="diary"]'));await expect(page.locator('#diaryView')).toBeVisible();
   const d=await page.evaluate(()=>{const view=document.querySelector('#diaryView'),cs=getComputedStyle(view),main=getComputedStyle(document.querySelector('main'));
    return {root:document.querySelector('#diaryRoot').getBoundingClientRect().width,panel:view.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight),main:{max:main.maxWidth,pl:main.paddingLeft,pr:main.paddingRight}};});
   expect(d.main).toEqual(j.main);expect(Math.abs(d.panel-j.panel)).toBeLessThan(1);expect(Math.abs(d.root-j.root)).toBeLessThan(2);
@@ -933,10 +928,10 @@ for(const width of [390,1440])test(`[주간 정리] 탭: 상집보고 순서(1. 
  await expect(page.locator('#journalRoot')).not.toContainText('옮긴 합성 노트');
  await openWeekly(page);
  // HOME-업무일지홈: [주간 정리]면 머리줄 제목은 그 주 범위(하루면 고른 날).
- await expect(page.locator('#journalRoot [data-journal-title]')).toHaveText(weekTitle(page,'10월 5일 ~ 11일'));
+ await expect(page.locator('#journalRoot [data-journal-title]')).toHaveText('10.5~10.11');
  await expect(page.locator('#journalRoot [data-journal-days]')).toBeHidden();
  await expect(page.locator('#journalRoot [data-journal-day]')).toBeHidden();
- await expect(page.locator('#journalRoot [data-journal-weekly-title]')).toHaveText('주간 보고 · 10월 5일 월요일 ~ 10월 11일 일요일');
+ await expect(page.locator('#journalRoot [data-journal-weekly-title]')).toHaveText('주간 보고 · 10.5~10.11');
  await expect(page.locator('#journalRoot [data-journal-weekly-chapter] > h4')).toHaveText(['1. 요청사항','2. 기본․영역․의제 사업','3. 투쟁 사업장 현황','4. 산하조직 현황','5. 주요 일정']); // WEEKLY-한흐름확정 ②: 3절이 흐름 안으로
  // WEEKLY-주간정리다듬기 ④: '참고 — 보고서 칸 밖 재료' 묶음은 없다. 배운 것(기억·규칙)은 ⋯ [배운 것 보기]를 눌러야 보인다.
  await expect(page.locator('#journalRoot [data-journal-weekly-chapter="notes"]')).toHaveCount(0);
@@ -1088,8 +1083,8 @@ test('[주간 정리] 주 넘기기: 빈 주는 칸마다 빈 안내, [이번 �
  await openWeekly(page);
  await expect(weekly(page,'summary').locator('tbody tr')).toHaveCount(3);
  await page.locator('#journalRoot [data-journal-next]').click();
- await expect(page.locator('#journalRoot [data-journal-title]')).toHaveText(weekTitle(page,'10월 12일 ~ 18일'));
- await expect(page.locator('#journalRoot [data-journal-weekly-title]')).toHaveText('주간 보고 · 10월 12일 월요일 ~ 10월 18일 일요일');
+ await expect(page.locator('#journalRoot [data-journal-title]')).toHaveText('10.12~10.18');
+ await expect(page.locator('#journalRoot [data-journal-weekly-title]')).toHaveText('주간 보고 · 10.12~10.18');
  // 탭은 주간 정리 그대로.
  await expect(page.locator('#journalRoot [data-journal-days]')).toBeHidden();
  await expect(weekly(page,'summary').locator('[data-journal-weekly-empty]')).toHaveText('없음');
@@ -1105,10 +1100,10 @@ test('[주간 정리] 주 넘기기: 빈 주는 칸마다 빈 안내, [이번 �
  await expect(weekly(page,'calendar').locator('tbody th')).toHaveText(['10.27.(화)']);
  await expect(weekly(page,'calendar').locator('[data-journal-weekly-vacation]')).toHaveText('※ 휴가: 10/23(금) 연차');
  await page.locator('#journalRoot [data-journal-prev]').click();await page.locator('#journalRoot [data-journal-prev]').click();
- await expect(page.locator('#journalRoot [data-journal-title]')).toHaveText(weekTitle(page,'9월 28일 ~ 10월 4일'));
+ await expect(page.locator('#journalRoot [data-journal-title]')).toHaveText('9.28~10.4');
  await expect(weekly(page,'orgs').locator('[data-journal-org="미분류"] li')).toHaveText(['9월 29일(화)지난주 메모']);
  await page.locator('#journalRoot [data-journal-today]').click();
- await expect(page.locator('#journalRoot [data-journal-title]')).toHaveText(weekTitle(page,'10월 5일 ~ 11일'));
+ await expect(page.locator('#journalRoot [data-journal-title]')).toHaveText('10.5~10.11');
  await expect(weekly(page,'summary').locator('tbody tr')).toHaveCount(3);
  expect(f.writes).toEqual([]);expect(f.errors).toEqual([]);
 });
@@ -2014,7 +2009,7 @@ for(const width of [390,1280])test(`[주간 정리] 임시저장: 칸 줄·일�
  // 다른 주에 갔다 오기: 칸 줄은 draft 에서 바로(바탕을 다시 열지 않음), 일정 제목은 바탕을 열면 그대로.
  const opened=f.sent.open.length;
  await page.locator('#journalRoot [data-journal-next]').click();
- await expect(page.locator('#journalRoot [data-journal-title]')).toHaveText(weekTitle(page,'10월 12일 ~ 18일'));
+ await expect(page.locator('#journalRoot [data-journal-title]')).toHaveText('10.12~10.18');
  await page.locator('#journalRoot [data-journal-prev]').click();
  await expect(cellLines(flowCell(page,'가상 노동조합'))).toHaveText(['- 지난주 조직 소식','- 임시저장할 조직 소식']);
  await expect.poll(()=>f.sent.open.slice(opened).filter(o=>o.document_id==='doc-team').length).toBeLessThanOrEqual(1); // 다음 주(빈 주) 처음 열기 한 번뿐
@@ -2046,7 +2041,7 @@ test('[주간 정리] 다른 주에서 여는 중이던 바탕이 늦게 와도 
  await addLine(page,'가상 노동조합','- 임시저장할 조직 소식');
  await expect(draftLine(page)).toHaveText(/^저장 \d\d:\d\d$/,{timeout:15000});
  await page.locator('#journalRoot [data-journal-next]').click();
- await expect(page.locator('#journalRoot [data-journal-title]')).toHaveText(weekTitle(page,'10월 12일 ~ 18일'));
+ await expect(page.locator('#journalRoot [data-journal-title]')).toHaveText('10.12~10.18');
  await seen; // 다음 주 바탕 열기가 그 주 임시저장 읽기에서 기다리는 중
  await page.locator('#journalRoot [data-journal-prev]').click();
  await expect(cellLines(flowCell(page,'가상 노동조합'))).toHaveText(['- 지난주 조직 소식','- 임시저장할 조직 소식']);
@@ -2063,10 +2058,10 @@ test('[주간 정리] 다른 주에서 여는 중이던 바탕이 늦게 와도 
  await expect(status).toHaveText(said);
  await expect(cellLines(flowCell(page,'가상 노동조합'))).toHaveText(['- 지난주 조직 소식','- 임시저장할 조직 소식']);
  expect(f.sent.open.length).toBe(opened);
- await expect(page.locator('#journalRoot [data-journal-title]')).toHaveText(weekTitle(page,'10월 5일 ~ 11일'));
+ await expect(page.locator('#journalRoot [data-journal-title]')).toHaveText('10.5~10.11');
  // 다음 주에 다시 가면 그 주 바탕을 다시 연다(멈춘 열기를 '못 엶'으로 남기지 않음).
  await page.locator('#journalRoot [data-journal-next]').click();
- await expect(page.locator('#journalRoot [data-journal-title]')).toHaveText(weekTitle(page,'10월 12일 ~ 18일'));
+ await expect(page.locator('#journalRoot [data-journal-title]')).toHaveText('10.12~10.18');
  await expect.poll(()=>f.sent.open.length,{timeout:15000}).toBeGreaterThan(opened);
  await expect(page.locator('#journalRoot [data-weekly-flow-cells="orgs"]')).not.toContainText('바탕을 열지 못해');
  expect(f.writes).toEqual([]);expect(f.errors).toEqual([]);

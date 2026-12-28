@@ -4,7 +4,7 @@ import {enterLogin} from './helpers/login-entry.mjs';
 import {testOrigin} from './helpers/test-origin.mjs';
 import { signInWithSession } from './helpers/session-login.mjs';
 import { chooseBasketKind, openForget } from './helpers/basket-kind.mjs';
-import { clickView } from './helpers/shell-navigation.mjs';
+import { clickView, navClick } from './helpers/shell-navigation.mjs';
 import { segBox } from './helpers/seg-box.mjs';
 import {openReportBoxes} from './helpers/report-boxes.mjs';
 // UI-디자인기준 3/3 2부(8-9e-2): 폰(760px 이하) 배치만 바꾼다. 하단 탭 6칸(홈·바구니·일정·사업 보고·담당조직·메뉴; MTG-프로젝트합치기 3단계 전에는 프로젝트),
@@ -119,38 +119,29 @@ test('PC(1280)는 그대로: 일정·할 일 따로, 위쪽 추가 버튼, 홈 �
  const {errors}=await boot(page,1280);
  await expect(page.locator('.mobile-tabs')).toBeHidden();
  await expect(page.locator('#homeView .home-quick,#homeView .home-basket-link')).toHaveCount(0); // QUICK-입력정리(2026-11-28): 홈 입력 막대는 지웠다
- for(const [view,id,text] of [['calendar','#newEventBtn',null],['projects','#newProjectBtn','+ 사업영역'],['library','#newDocumentBtn','']]){/* LIB-위쪽한줄: 자료실 [+]는 글자 없는 작은 아이콘 */
+ for(const [view,id,text] of [['calendar','#newEventBtn',null],['projects','#newProjectBtn','+ 사업영역'],['library','#newDocumentBtn','+ 자료 등록']]){
   // MTG-프로젝트합치기 3단계: 사업영역 관리(projects)는 왼쪽 메뉴 줄이 없어 사업 보고 ⋯ 안에서 연다(clickView가 그 길로 간다).
   await clickView(page,view);await loaded(page,view);
   await expect(page.locator(`#${view}View [data-menu-sub-tabs]`)).toHaveCount(0); // PC는 왼쪽 메뉴 하위 줄이 맡는다
   const button=page.locator(id);await expect(button).toBeVisible();expect(await button.evaluate(el=>getComputedStyle(el).position)).not.toBe('fixed');
   if(text!==null)await expect(button).toHaveText(text);
  }
- await page.locator('.app-nav [data-view="team"]').click();await loaded(page,'team');await expect(page.locator('#soTeamMore')).toBeVisible();await expect(page.locator('#soAddOrg,#soAddOrgLink')).toHaveCount(0);
+ await navClick(page.locator('.app-nav [data-view="team"]'));await loaded(page,'team');await expect(page.locator('#soTeamMore')).toBeVisible();await expect(page.locator('#soAddOrg,#soAddOrgLink')).toHaveCount(0);
  expect(errors).toEqual([]);
 });
 
-test('동그란 [+]: 하단 탭 바로 위 오른쪽, 보이는 원 36px·누르는 범위 44px, 이름, 같은 창, 마지막 줄이 가리지 않음',async({page})=>{
+test('떠 있는 [+]: 전환 줄 바로 위 오른쪽 44px, 이름, 같은 창, 마지막 줄이 가리지 않음',async({page})=>{
  const {errors}=await boot(page,390);
  const tabsTop=(await box(page.locator('.mobile-tabs'))).top;
- for(const [view,id,label,modal] of [['calendar','#newEventBtn','일정 등록','#eventModal'],/* 자료실은 LIB-위쪽한줄(11/09)에서 사업 보고처럼 위 줄 작은 아이콘이 되어 뺐다(library-top-row.spec.mjs). 사업 보고는 BIZ-위쪽정돈(11/09 01:22)에서 동그란 [+]가 아니라 맨 윗줄 작은 아이콘이라 이 묶음에서 뺐다(biz-top-tidy.spec.mjs) */ ]){
+ for(const [view,id,label,modal] of [['calendar','#newEventBtn','일정 등록','#eventModal'],['library','#newDocumentBtn','자료 등록','#documentModal']]){
   await page.evaluate(v=>KPTURouter.go(v),view);await loaded(page,view);
   const button=page.locator(id);await expect(button).toBeVisible();await expect(button).toHaveAttribute('aria-label',label);
-  // 보이는 원은 버튼 자체 36px, 누르는 범위는 ::after 44px(앱의 다른 버튼과 같은 방식). 누르는 범위가 탭 위 12px·오른쪽 16px.
-  // S48-6 UI-폰달력월보기 결정 6: 달력 [+]만 전환 줄 안 오른쪽 끝 작은 단추(보이는 32px·모서리 8px, 누르는 범위 44px이 전환 줄에 꼭 맞음).
-  const inRow=view==='calendar',size=inRow?32:36;
-  const b=await box(button);expect(b.width).toBe(size);expect(b.height).toBe(size);expect(await button.evaluate(el=>getComputedStyle(el).borderRadius)).toBe(inRow?'8px':'50%');
-  const t=await button.evaluate(el=>{const r=el.getBoundingClientRect(),p=getComputedStyle(el,'::after');const left=r.left+parseFloat(p.left),top=r.top+parseFloat(p.top),w=parseFloat(p.width),h=parseFloat(p.height);
-   return {w,h,bottom:top+h,right:left+w,hits:[[left+1,top+h/2],[left+w-1,top+h/2],[left+w/2,top+1],[left+w/2,top+h-1]].map(([x,y])=>document.elementFromPoint(x,y)?.closest('button')===el)};});
-  // UI-버튼작게 ③: 일정·할 일은 아래 탭 위에 전환 줄(44px)이 있어 [+]는 그 줄 위 12px.
-  // S51-28: 자료실은 묶기 알약(아래 탭 위 44px 줄) 위에 [+]. S52-22: 사업 보고 [목록|달력|사진]도 같다.
-  const dock=view==='calendar'||view==='tasks'||view==='library'||view==='meetings'?44:0;
-  expect(t.w).toBe(44);expect(t.h).toBe(44);expect(t.hits).toEqual([true,true,true,true]);
-  if(inRow){expect(Math.round(tabsTop-t.bottom)).toBe(0);expect(Math.round(390-t.right)).toBe(6);}
-  else{expect(Math.round(tabsTop-dock-t.bottom)).toBe(12);expect(Math.round(390-t.right)).toBe(16);}
+  // LOOK-다섯가지 ④(2026-12-28): 모든 화면 같은 44×44 네모 [+], 전환 줄(44px) 위 10px · 오른쪽 12px.
+  const b=await box(button);expect([b.width,b.height]).toEqual([44,44]);await expect(button).toHaveCSS('border-radius','8px');
+  expect(Math.round(tabsTop-44-(b.top+b.height))).toBe(10);expect(Math.round(390-(b.left+b.width))).toBe(12);
   // 8-9e-3: + 는 글자가 아닌 선으로 그린 SVG 아이콘(장식), 원의 가로·세로 정가운데.
   const plus=await button.evaluate(el=>{const p=getComputedStyle(el,'::before');return {content:p.content,mask:p.maskImage||p.webkitMaskImage,w:p.width,h:p.height};});
-  expect(plus.content).toBe('""');expect(plus.mask).toContain('svg');expect([plus.w,plus.h]).toEqual(inRow?['18px','18px']:['20px','20px']);
+  expect(plus.content).toBe('""');expect(plus.mask).toContain('svg');expect([plus.w,plus.h]).toEqual(['18px','18px']);
   // 그려진 + 의 픽셀 상자(원 안에서 원 바탕색과 다른 픽셀) 가운데가 원 가운데와 1px 안(위로 치우치지 않음). 밝은·어두운 화면 모두.
   for(const scheme of ['light','dark']){
    await page.emulateMedia({colorScheme:scheme});await page.waitForTimeout(100);
@@ -174,7 +165,7 @@ test('동그란 [+]: 하단 탭 바로 위 오른쪽, 보이는 원 36px·누르
  }
  // UI-선택표시통일: 회의 화면의 위쪽 [+ 회의]는 동그란 [+]로만 보이고(카드 머리줄 안에 글자 버튼 없음), 고른 필터 칩은 회색, 안 고른 칩은 흰 바탕(UI-전수디자인점검 F01 뒤로는 칸 칩 줄로 본다).
  await page.evaluate(()=>KPTURouter.go('meetings'));await loaded(page,'meetings');
- expect(await page.locator('#newMeetingBtn').evaluate(el=>getComputedStyle(el).position)).not.toBe('fixed'); // BIZ-위쪽정돈(11/09 01:22): 사업 보고 [+]는 맨 윗줄 작은 아이콘이라 떠 있지 않다
+ expect(await page.locator('#newMeetingBtn').evaluate(el=>getComputedStyle(el).position)).toBe('fixed'); // LOOK-다섯가지 ④: 사업 보고 [+]도 다른 화면처럼 떠 있다
  // BIZ-위쪽정돈PC(11/09 10:52 A): 사업 보고 종류 칩 줄은 없앴다 — 종류는 모든 폭에서 [회의 ▾] 상자 하나이고, 고른 값이 있으면 상자 글자가 진하다(is-on).
  await expect(page.locator('#reportKindFilter')).toHaveCount(0);
  // MTG-기본종류전체(11/15 사용자): 처음은 [종류 전체]라 진하지 않고, 종류를 고르면 진하다.

@@ -73,7 +73,7 @@ async function openDay(page,date){
   await expect(page.locator('#calendarDayModal')).toBeVisible();
 }
 
-test('tasks sit on their due date: overdue stays, recent completed is struck and faded, undated is left out',async({page})=>{
+test('tasks sit on their due date: overdue stays, recent completed is struck and muted, undated is left out',async({page})=>{
   const calls=await setup(page,{handler:()=>({body:overview(FIXTURE)})});
   await login(page);
   await expect(badge(page,'2026-10-20')).toBeVisible();
@@ -86,8 +86,8 @@ test('tasks sit on their due date: overdue stays, recent completed is struck and
   await openDay(page,'2026-10-14');
   await expect(chip(page,'c1')).toHaveClass(/cmv-task-done/);
   await expect(chip(page,'c1')).toHaveAttribute('aria-label','할 일: 어제 끝낸 일, 완료');
-  const look=await chip(page,'c1').evaluate(el=>({opacity:Number(getComputedStyle(el).opacity),line:getComputedStyle(el.querySelector('.cmv-event-title')).textDecorationLine}));
-  expect(look.opacity).toBeLessThan(1);
+  const look=await chip(page,'c1').evaluate(el=>({ink:getComputedStyle(el.querySelector('.cmv-event-title')).color,line:getComputedStyle(el.querySelector('.cmv-event-title')).textDecorationLine}));
+  expect(look.ink).toBe('rgb(110, 108, 96)'); // LOOK-다섯가지 ①: 끝낸 줄은 흐린 회색 글자 + 가운데 줄
   expect(look.line).toContain('line-through');
   await expect(chip(page,'c5')).toHaveCount(0);
   await expect(chip(page,'u1')).toHaveCount(0);

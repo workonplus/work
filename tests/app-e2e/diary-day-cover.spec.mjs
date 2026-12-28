@@ -1,6 +1,6 @@
 import {test, expect} from '@playwright/test';
 import {openHome} from './helpers/home-entry.mjs';
-import {openDayView} from './helpers/shell-navigation.mjs';
+import {openDayView,navClick} from './helpers/shell-navigation.mjs';
 import {fingerIfPhone, holdTouch} from './helpers/finger.mjs';
 // DIARY-대표사진(2026-12-27 사용자 요청): 그날 사진을 꾹 누르면(PC 우클릭) [이 날 대표 사진으로] → 위 달력 칸 그림이 그 사진이 된다. 가짜 자료만, 시계는 2026-10-06.
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co', at = '2026-10-05T01:00:00Z';
@@ -33,7 +33,7 @@ async function fixture(page, width) {
 }
 const cell = (page, day) => page.locator(`#diaryRoot [data-diary-day="${day}"]`), pic = (page, day) => cell(page, day).locator('[data-diary-cell-photo]');
 const thumb = (page, i) => page.locator('#diaryRoot [data-diary-detail] .diary-grid-item').nth(i);
-async function open(page, width, day) { if (width <= 760) await openDayView(page); else await page.locator('.app-nav [data-view="diary"]').click(); await expect(pic(page, '2026-10-04')).toBeVisible(); await cell(page, day).click(); await expect(thumb(page, 0)).toBeVisible(); }
+async function open(page, width, day) { if (width <= 760) await openDayView(page); else await navClick(page.locator('.app-nav [data-view="diary"]')); await expect(pic(page, '2026-10-04')).toBeVisible(); await cell(page, day).click(); await expect(thumb(page, 0)).toBeVisible(); }
 const hold = async (el, width) => { await el.scrollIntoViewIfNeeded(); if (width < 1000) await holdTouch(el); else await el.click({button:'right'}); };
 // 기록이 생기거나 없어지면 저장 답이 온 뒤 그날 상세를 다시 그린다. 옛 사진 칸이 새 칸으로 바뀐 뒤에 누른다.
 const mark = page => thumb(page, 0).evaluate(el => { el.dataset.testOld = '1'; });

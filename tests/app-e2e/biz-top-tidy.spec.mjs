@@ -83,7 +83,7 @@ async function open(page, state, width, prefsInitial = null, prefsOptions = {}) 
 }
 
 const mids = async (page, sel) => (await page.locator(sel).evaluateAll(els => els.filter(e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden').map(e => { const r = e.getBoundingClientRect(); return {mid: Math.round(r.top + r.height / 2), top: r.top, bottom: r.bottom, right: r.right, h: r.height}; })));
-for (const width of [390, 884, 1280, 1440]) test(`${width}: 위쪽 세 줄(PC 한 줄) · 주 고르기 하나 · 이번 주 주간 보고 늘 펼침 · 떠 있는 버튼 없음`, async ({page}) => {
+for (const width of [390, 884, 1280, 1440]) test(`${width}: 위쪽 세 줄(PC 한 줄) · 주 고르기 하나 · 이번 주 주간 보고 늘 펼침`, async ({page}) => {
   const errors = []; page.on('pageerror', e => errors.push(e.message));
   const state = makeState();
   await open(page, state, width);
@@ -108,14 +108,15 @@ for (const width of [390, 884, 1280, 1440]) test(`${width}: 위쪽 세 줄(PC �
   if (pc) { expect(Math.abs(line2[0].mid - line1[0].mid)).toBeLessThanOrEqual(3); expect(Math.max(...line2.map(x => x.right))).toBeLessThan(Math.min(...line1.map(x => x.right)) - 32); }
   // BIZ-머리한줄(S71-23): 폰은 앱 머리 줄 하나 — [W] 사업 관리 [고르기(넘치면 칩 하나)] n건 … 찾기 [+](S71-43 SAVED-머리한줄 순서).
   else {
-    expect(Math.abs(line2[0].mid - line1[0].mid)).toBeLessThanOrEqual(3);
-    const [bar, add, name] = await Promise.all([page.locator(inChip ? '#reportFilterChip' : '#reportFilterBar').boundingBox(), page.locator('#newMeetingBtn').boundingBox(), page.locator('#appView > .mobile-shell-header [data-mobile-view-name]').boundingBox()]);
+    // LOOK-다섯가지 ④: [+]는 머리 줄이 아니라 아래 오른쪽에 떠 있다.
+    expect(line1[0].mid).toBeGreaterThan(600);
+    const [bar, find, name] = await Promise.all([page.locator(inChip ? '#reportFilterChip' : '#reportFilterBar').boundingBox(), page.locator('#appView > .mobile-shell-header .mobile-shell-find').boundingBox(), page.locator('#appView > .mobile-shell-header [data-mobile-view-name]').boundingBox()]);
     expect(Math.abs((bar.y + bar.height / 2) - (name.y + name.height / 2))).toBeLessThanOrEqual(3);
     expect(bar.x).toBeGreaterThanOrEqual(name.x + name.width);
-    expect(bar.x + bar.width).toBeLessThanOrEqual(add.x);
+    expect(bar.x + bar.width).toBeLessThanOrEqual(find.x + find.width);
   }
-  // [+]는 모든 폭에서 글자 없는 작은 아이콘(이름은 화면 읽기용).
-  for (const b of await page.locator('.report-head-actions > #newMeetingBtn').all()) { const r = await b.boundingBox(); expect(r.width).toBeLessThanOrEqual(34); expect(r.height).toBeLessThanOrEqual(34); }
+  // LOOK-다섯가지 ③④: PC는 32px 테두리 글자 단추, 폰은 44px 떠 있는 [+].
+  { const r = await page.locator('.report-head-actions > #newMeetingBtn').boundingBox(); expect(r.height).toBe(pc ? 32 : 44); if (!pc) expect(r.width).toBe(44); }
   // 작은 버튼 상자 높이가 같다(고르기 상자끼리).
   if (inChip) await openReportBoxes(page);
   const selH = (await mids(page, '#reportFilterBar select.report-top-select')).map(x => Math.round(x.h));
@@ -127,7 +128,7 @@ for (const width of [390, 884, 1280, 1440]) test(`${width}: 위쪽 세 줄(PC �
   await expect(nav.locator('.report-week-label')).toHaveText(/^\d{1,2}\.\d{1,2}~\d{1,2}\.\d{1,2}$/);
   const line3 = await mids(page, '#bizWeekBox .biz-week-title > *, #bizWeekBox .biz-week-nav > *');
   expect(Math.max(...line3.map(x => x.mid)) - Math.min(...line3.map(x => x.mid))).toBeLessThanOrEqual(3);
-  expect(Math.min(...line3.map(x => x.mid))).toBeGreaterThan(line1[0].mid + 10);
+  expect(Math.min(...line3.map(x => x.mid))).toBeGreaterThan((pc ? line1 : line2)[0].mid + 10);
   // 주 고르기는 이 화면에 하나(‹ › 짝 하나, 안쪽 [이번 주 ▾] 아닌 주 고르기 부품 없음).
   await expect(page.locator('#meetingsView [data-report-week="prev"]')).toHaveCount(1);
   await expect(page.locator('#meetingsView [data-report-week="next"]')).toHaveCount(1);
@@ -150,11 +151,11 @@ for (const width of [390, 884, 1280, 1440]) test(`${width}: 위쪽 세 줄(PC �
   await expect(week.locator('.biz-week-title > .biz-week-fold').first()).toHaveText('주간 보고');
   await page.locator('#bizWeekBox [data-report-week="next"]').click();
   await expect(week.locator('.biz-week-title > .biz-week-fold').first()).toHaveText('이번 주 주간 보고');
-  // 떠 있는 버튼은 없다(보기는 위 줄 고르기 상자, 동그란 [+]도 없음: [+]는 첫 줄 안).
+  // 화면 안에 떠 있는 버튼은 없다(보기는 위 줄 고르기 상자). 폰의 만드는 [+]만 아래 오른쪽(LOOK-다섯가지 ④).
   const floating = await page.locator('#meetingsView').evaluate(el => [...el.querySelectorAll('button')].filter(e => getComputedStyle(e).position === 'fixed').map(e => e.id || e.className));
   expect(floating).toEqual([]);
   const add = await page.locator('#newMeetingBtn').boundingBox();
-  expect(add.y).toBeLessThan(vp.height / 3);
+  if (pc) expect(add.y).toBeLessThan(vp.height / 3); else expect(add.y).toBeGreaterThan(vp.height / 2);
   // UI-보기탭드롭다운(11/10): 보기 [목록 ▾]는 위 줄 고르기 상자(아래 떠 있는 탭 줄 없음).
   // ORG-탭안보기메뉴(2026-11-29): PC는 보기 상자 대신 큰 탭 [사업 관리 목록 ⌄] 안(같은 첫 줄).
   { const sel = await page.locator(pc ? '#meetingsView [data-orgbiz-menu="meetings"]' : inChip ? '#reportFilterChip' : '#reportViewSelect').boundingBox(); expect(sel.y).toBeLessThan(vp.height / 3); } // 폰 칩이면 보기도 칩 창 안
@@ -179,12 +180,12 @@ test('390: 달력·사진 보기에서는 기간 줄만 빠지고, 보기를 바
   await expect(page.locator('#reportPeriodPick select')).toBeVisible();
 });
 
-test('390: 추가 + › 새 사업 보고를 누르면 종류를 고른 뒤 사업 보고 등록 창이 열리고, 작은 아이콘(글자 없음)이다', async ({page}) => {
+test('390: 추가 + › 새 사업 보고를 누르면 종류를 고른 뒤 사업 보고 등록 창이 열리고, 아래 오른쪽에 뜬 44px [+]다', async ({page}) => {
   const state = makeState();
   await open(page, state, 390);
   const add = page.locator('#newMeetingBtn');
   const box = await add.boundingBox();
-  expect(box.width).toBeLessThanOrEqual(34); expect(box.height).toBeLessThanOrEqual(34);
+  expect([box.width, box.height]).toEqual([44, 44]); await expect(add).toHaveCSS('position', 'fixed');
   await expect(add).toHaveAttribute('aria-label', '사업 관리 추가');
   // BIZ-머리한줄(S71-23): [+] › 새 사업 보고 → MTG-더하기늘고르기: 늘 종류 고르기 창부터.
   await add.click();
