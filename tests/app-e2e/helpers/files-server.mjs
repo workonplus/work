@@ -159,7 +159,7 @@ export async function filesServer(page, { connected = { od: true, gd: true }, pr
         }
         if (a === 'job_list') {
           const j = server.jobsHold ? null : server.jobs.find(x => x.origin !== 'device' && (x.status === 'queued' || x.status === 'running'));
-          if (j && server.jobFail && !j._failed) { j._failed = true; j.status = 'failed'; j.error_code = server.jobFail; }
+          if (j && server.jobFail && !j._failed) { j._failed = true; j.status = 'failed'; j.error_code = server.jobFail; server.jobFail = ''; } // 한 줄만 실패한다: 남겨 두면 목록을 부를 때마다 다음 줄도 실패해, 화면을 늦게 읽으면 1줄이 아니라 2~3줄이었다(#3383)
           else if (j) {
             j.status = 'running';
             if (j.big) j.sent_bytes = Math.min(j.size_bytes, j.sent_bytes + Math.ceil(j.size_bytes * 0.4));

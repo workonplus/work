@@ -9,7 +9,7 @@ import {engineForm} from './weekly-engine-form.js';
 import {readWeekDraft, readCarriedPlaces} from './weekly-draft-store.js';
 import {readExtras} from './weekly-feedback.mjs';
 import {reportDay} from './journal-data.js';
-import {groupsOfRows, savedRows, confirmedRows} from './weekly-area-group-rows.mjs';
+import {groupsOfRows, savedRows, confirmedRows, proposedRows} from './weekly-area-group-rows.mjs';
 
 const encode = encodeURIComponent;
 const lastWeek = week => new Date(Date.parse(`${week}T00:00:00Z`) - 7 * 86400000).toISOString().slice(0, 10);
@@ -28,7 +28,9 @@ export async function readMyName(rt = window.KPTURuntime) {
 // 파일을 열지 않고 같은 계산(weekly-area-group-rows.mjs)으로 묶음을 낸다. 서버 읽기 셋(바탕 찾기·그 주 임시저장·이어 쓰는 자리)은 한꺼번에 시작한다.
 // 이번 주 칸이 아직 없으면 지난주 칸: 지난주에 Web2가 만든 확정 파일(draft.confirmed.document_id)이 곧 이번 주 바탕이면 그 파일의 내 줄 = 지난주 칸 열쇠.
 // 둘 다 아니면(손으로 고친 수정본·다른 사람 확정본이 바탕 등) 예전처럼 바탕을 연다(주간 보고 상자가 그 주를 열면 다음부터는 칸으로).
-async function openWeek(rt, week, loadLib, {savedOnly = false} = {}) {
+// onGuess(read): 칸이 지금 바탕에서 만든 것인지는 모르지만 저장된 첫 초안(이번 주, 없으면 지난주)이 있으면, 파일을 열기 전에 그 칸의 묶음을 먼저 준다 —
+// 양식 첫 칸은 주마다 거의 그대로라 표를 바로 그리고, 파일을 연 뒤 다를 때만 맞춘다(파일 받기·한글 파일 변환을 기다리지 않게).
+async function openWeek(rt, week, loadLib, {savedOnly = false, onGuess = null} = {}) {
   const day = reportDay(week);
   const formP = savedOnly ? null : engineForm(rt);
   formP?.catch(() => {});
@@ -43,7 +45,10 @@ async function openWeek(rt, week, loadLib, {savedOnly = false} = {}) {
   const prevDraft = prev?.row?.draft ?? null;
   const rows = savedRows(extras.proposed, found.doc.id) ?? confirmedRows(prevDraft, readExtras(prevDraft).proposed, found.doc.id);
   if (rows) return {status:'ready', rows, places};
-  if (savedOnly) return {status:'unknown'};
+  const old = [extras.proposed, readExtras(prevDraft).proposed].map(proposedRows).find(r => r?.length) ?? null;
+  const guess = old ? {status:'ready', rows:old, places} : null;
+  if (savedOnly) return {status:'unknown', guess};
+  if (guess) onGuess?.(guess);
   const nameP = readMyName(rt);
   nameP.catch(() => {});
   const [form, mods] = await Promise.all([formP, loadLib()]);
@@ -68,7 +73,13 @@ export function createWeekGroupSource({rt = null, onChange = () => {}, load = nu
   const loadLib = () => lib ||= Promise.all([import('./weekly-hwpx/draft.mjs'), import('./hwp-drive.js'), import('./hwp-engine.js')]).then(([draft, drive, eng]) => ({draft, drive, createEngine:eng.createEngine}));
   const same = (a, b) => a?.status === b?.status && (a?.status !== 'ready' || (a.me === b.me && a.date === b.date && JSON.stringify([a.rows, a.team, a.places]) === JSON.stringify([b.rows, b.team, b.places])));
   function start(week, entry) {
-    entry.promise = (load ? load(week) : openWeek(rt ?? window.KPTURuntime, week, loadLib, {savedOnly}))
+    let early; const guessed = new Promise(r => { early = r; });
+    // 먼저 쓸 묶음이 왔다(파일은 뒤에서 계속 여는 중): 기다림을 끝내고 그것으로 그린다. 이미 보여 준 묶음이 있으면 쓰지 않는다.
+    const onGuess = read => {
+      if (weeks.get(week) !== entry || entry.shown) return;
+      entry.read = read; entry.shown = read; entry.status = 'ready'; entry.refreshing = true; early();
+    };
+    const done = (load ? load(week, {onGuess}) : openWeek(rt ?? window.KPTURuntime, week, loadLib, {savedOnly, onGuess}))
       .then(read => {
         if (weeks.get(week) !== entry) return;
         const changed = !entry.shown || !same(entry.shown, read);
@@ -79,14 +90,15 @@ export function createWeekGroupSource({rt = null, onChange = () => {}, load = nu
         if (entry.shown) { entry.stale = false; entry.quiet = true; return; } // 새로 읽지 못해도 이미 보여 준 묶음은 그대로 둔다
         entry.status = 'failed'; entry.quiet = false;
       })
-      .finally(() => { if (weeks.get(week) === entry && !entry.quiet) onChange(week); });
+      .finally(() => { entry.refreshing = false; if (weeks.get(week) === entry && !entry.quiet) onChange(week); });
+    entry.promise = Promise.race([done, guessed]);
     return entry.promise;
   }
   function ensure(week) {
     if (!week) return null;
     const known = weeks.get(week);
     if (known) {
-      if (known.stale && !known.refreshing) { known.refreshing = true; void start(week, known).finally(() => { known.refreshing = false; }); }
+      if (known.stale && !known.refreshing) { known.refreshing = true; void start(week, known); }
       return known.promise;
     }
     const entry = {status:'loading', read:null, shown:null, stale:false, quiet:false, refreshing:false, promise:null};
@@ -100,7 +112,9 @@ export function createWeekGroupSource({rt = null, onChange = () => {}, load = nu
     failed: week => weeks.get(week)?.status === 'failed',
     // savedOnly 로 만든 원천: 서버 칸으로 끝났나 — 'ready'(묶음 앎)·'none'(바탕 없음)·'unknown'(바탕을 열어야 앎)·'loading'·'failed'.
     status: week => weeks.get(week)?.status ?? null,
-    places: week => (weeks.get(week)?.status === 'ready' ? weeks.get(week).read?.places ?? null : null),
+    places: week => { const e = weeks.get(week), r = e?.status === 'ready' ? e.read : e?.status === 'unknown' ? e.read?.guess : null; return r?.places ?? null; },
+    // savedOnly 가 'unknown'일 때 먼저 쓸 묶음(옛 첫 초안 칸) — 없으면 null.
+    guess(week, names) { const g = weeks.get(week)?.status === 'unknown' ? weeks.get(week).read?.guess : null; return g ? {groups:Array.isArray(names) && names.length ? groupsOfRows(g.rows, names, {places:g.places}) : null} : null; },
     groups(week, names) {
       const e = weeks.get(week);
       if (e?.status !== 'ready' || !Array.isArray(names) || !names.length) return null;

@@ -31,6 +31,10 @@ test('날짜 모양: 점·빗금, 해가 없으면 다가오는 날, 오후·반
   assert.equal(readPaste('신랑 표나루 신부 강하늘\n1월 9일 11:00 가상호텔', TODAY).date, '2027-01-09', '지난 달·일은 다음 해');
   assert.equal(readPaste('신랑 표나루 신부 강하늘\n12월 27일 11:00 가상호텔', TODAY).date, '2026-12-27');
   assert.equal(readPaste('신랑 표나루 신부 강하늘\n12월 27일 11:00 가상호텔', TODAY).time, '11:00');
+  // 기능 점검 12/28: 해가 바뀐 직후 며칠 지난 날은 1년 뒤가 아니라 지난 그날
+  assert.equal(readPaste('표나루 님의 부친상\n발인 12월 30일 07:00 가상장례식장', '2027-01-02').date, '2026-12-30');
+  assert.equal(readPaste('신랑 표나루 신부 강하늘\n1월 1일 11:00 가상호텔', '2027-01-02').date, '2027-01-01');
+  assert.equal(readPaste('신랑 표나루 신부 강하늘\n3월 6일 11:00 가상호텔', '2027-01-02').date, '2027-03-06');
   assert.equal(readPaste('표나루 님의 돌잔치\n2027-02-20 18:00\n장소 가상호텔 연회장', TODAY).kind, 'first_birthday');
   assert.equal(readPaste('강하늘 개업\n2027/1/9', TODAY).kind, 'opening');
 });
