@@ -31,6 +31,7 @@ export type TgBotDeps = {
   commands: {
     parseMessage: (text: string, opts?: Record<string, unknown>) => unknown;
     splitText?: (text: string, limit?: number) => string[];
+    parseTaskWord?: (text: string, now?: Date | number) => unknown;
     botCommandList?: () => { command: string; description: string }[];
   };
   engine?: { runTick: (ctx: unknown) => Promise<unknown>; tickFailed?: (ctx: unknown, keys: string[]) => Promise<unknown> } | null;

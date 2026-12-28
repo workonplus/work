@@ -17,6 +17,8 @@ const { isDay, isTime, addDays, kstDay, dayStartMs, nowMs } = api;
 const fmtDay = (day) => `${+day.slice(5, 7)}/${+day.slice(8, 10)}(${DOW[new Date(day + 'T00:00:00Z').getUTCDay()]})`;
 // 만들기·옮기기·'지난 날짜' 답: 올해와 다른 해의 날짜는 해를 함께 보인다(해 넘김 때 1년 뒤·지난해로 잡힌 것을 답에서 바로 알게).
 const fmtDayY = (ctx, day) => (day.slice(0, 4) === kstDay(nowMs(ctx)).slice(0, 4) ? '' : `${day.slice(0, 4)}/`) + fmtDay(day);
+// 말로 옮긴 답: 날짜를 풀어 쓴다('2027년 1월 4일(월)'). 올해면 해를 뺀다.
+const fmtLong = (ctx, day) => `${day.slice(0, 4) === kstDay(nowMs(ctx)).slice(0, 4) ? '' : `${day.slice(0, 4)}년 `}${+day.slice(5, 7)}월 ${+day.slice(8, 10)}일(${DOW[new Date(day + 'T00:00:00Z').getUTCDay()]})`;
 const clock = (ms) => new Date(ms + KST_MS).toISOString().slice(11, 16);
 const short = (s, n = 60) => (String(s).length > n ? String(s).slice(0, n - 1) + '…' : String(s));
 const firstLine = (s) => String(s ?? '').split('\n')[0].trim();
@@ -25,6 +27,7 @@ const fits = (data) => new TextEncoder().encode(JSON.stringify(data)).length <= 
 const appUrl = (ctx, path) => { try { const u = ctx.appUrl?.(path); return typeof u === 'string' ? u : ''; } catch { return ''; } };
 
 const TASK_EXAMPLE = '예: 할일 내일 15:00 자료 보내기';
+const WORD_EXAMPLE = '예: 다음주 월요일로 · 2번 1/4로 · 1번 끝냄';
 const EVENT_EXAMPLE = '예: 일정 12/28 14:00 가상회의 @회의실';
 
 // 코드 → 사용자에게 보일 한 줄. nothing = 이 동작이 아무것도 바꾸지 않았음을 알리는 말.
@@ -107,7 +110,7 @@ async function taskList(ctx) {
     { label: `${i + 1} 끝냄`, action: 'google.taskDone', data: { id: t.id } },
     { label: `${i + 1} 내일로`, action: 'google.taskTomorrow', data: { id: t.id } },
   ]);
-  return { text: `남은 할 일 ${r.tasks.length}개\n${lines.join('\n')}`, buttons: [...buttons, add] };
+  return { text: `남은 할 일 ${r.tasks.length}개\n${lines.join('\n')}`, buttons: [...buttons, add], tasks: { list: rows.map((t) => ({ id: t.id })), numbered: true, more: r.tasks.length - rows.length } };
 }
 
 async function taskDone(ctx, data, done) {
@@ -120,7 +123,21 @@ async function taskDone(ctx, data, done) {
   if (r.code === 'UNKNOWN') return { text: `확인 못 했어요. ${done ? '끝냄이' : '끝냄 취소가'} 됐는지 모르겠어요.`, buttons: retry('다시 확인', done ? 'google.taskDone' : 'google.taskUndone', { id }) };
   return { text: problem(r.code) };
 }
-async function taskMove(ctx, id, due, { back = false } = {}) {
+// 할 일에 딸린 시각 알림을 같은 시각으로 그날에 다시 건다(alerts.task_tomorrow와 같은 규칙). 이미 지난 시각이면 닫는다.
+// alert = { item, hm }: 알림 번호와 시각. 딸린 알림이 없으면 {} — 하루치 복사본을 다시 읽으라는 표시만 남긴다.
+async function moveAlert(ctx, due, { item, hm }) {
+  let note = '';
+  if (item && isTime(hm) && due) {
+    const at = `${due}T${hm}:00+09:00`, ahead = Date.parse(at) > nowMs(ctx);
+    const r = await ctx.tool('tgb_alert_time_set', ahead ? { id: item, at } : { id: item, state: 'cancelled' });
+    if (ahead && !r?.ok) note = '\n시각 알림은 못 옮겼어요.';
+  }
+  await ctx.tool('tgb_alert_mark', { stale: true });
+  return note;
+}
+// alert를 주면(말로 옮기기) 시각 알림도 함께 옮기고 날짜를 풀어 답한다. 단추로 옮기는 길은 그대로다.
+async function taskMove(ctx, id, due, { back = false, alert = null } = {}) {
+  const day = (d) => (alert ? fmtLong(ctx, d) : fmtDayY(ctx, d));
   let prev;
   if (!back) { // 원래 날짜로 돌릴 수 있게 옮기기 전 날짜를 읽어 둔다
     const cur = await api.getTask(ctx, id);
@@ -128,15 +145,111 @@ async function taskMove(ctx, id, due, { back = false } = {}) {
     if (!cur.task) return { text: problem('NOT_FOUND') };
     if (cur.task.done) return { text: `이미 끝낸 할 일이에요 · ${short(cur.task.title)}` };
     prev = cur.task.due;
+    if (alert && prev === due) return { text: `이미 ${day(due)}이에요 · ${short(cur.task.title)}` };
   }
+  const more = alert ? { alert } : {};
   const r = await api.moveTask(ctx, id, due);
   if (r.ok) {
-    const text = `${due ? fmtDayY(ctx, due) + '로 옮겼어요' : '기한 없음으로 돌렸어요'} · ${short(r.task.title)}`;
-    return back || prev === due ? { text } : { text, buttons: [[{ label: '원래 날짜로', action: 'google.taskMove', data: { id, due: prev, back: true } }]] };
+    const note = alert ? await moveAlert(ctx, due, alert) : '';
+    const text = `${due ? day(due) + '로 옮겼어요' : '기한 없음으로 돌렸어요'} · ${short(r.task.title)}${note}`;
+    return back || prev === due ? { text } : { text, buttons: [[{ label: '원래 날짜로', action: 'google.taskMove', data: { id, due: prev, back: true, ...more } }]] };
   }
   // 날짜 옮기기도 여러 번 해도 결과가 같다.
-  if (r.code === 'UNKNOWN') return { text: '확인 못 했어요. 날짜가 옮겨졌는지 모르겠어요.', buttons: retry('다시 확인', 'google.taskMove', { id, due, back: true }) };
+  if (r.code === 'UNKNOWN') return { text: '확인 못 했어요. 날짜가 옮겨졌는지 모르겠어요.', buttons: retry('다시 확인', 'google.taskMove', { id, due, back: true, ...more }) };
   return { text: problem(r.code) };
+}
+
+// ---- 할 일을 말로 옮기기·끝내기(2026-12-28 사용자 결정) ---------------------------------------------------------------
+// word = commands.parseTaskWord 결과, list = core가 서버 표에서 찾은 '그 봇 메시지의 할 일'({ tasks: [{ id, item?, hm? }], numbered, more }).
+// 짐작으로 고르지 않는다: 하나면 바로, 번호가 있으면 그 번호, 그 밖에는 단추로 묻는다. '다'는 확인 단추를 먼저 보인다.
+const APPLY_DATA_MAX = 1400; // core의 단추 자료 상한(1,500바이트) 안쪽
+const applyFits = (data) => new TextEncoder().encode(JSON.stringify(data)).length <= APPLY_DATA_MAX;
+const pickedTask = (t, i) => ({ id: t.id, n: Number.isInteger(t.n) ? t.n : i + 1, ...(typeof t.item === 'string' && isTime(t.hm) ? { item: t.item, hm: t.hm } : {}) });
+const pickedTasks = (list) => (Array.isArray(list) ? list : []).filter((t) => t && typeof t.id === 'string' && t.id).slice(0, 15).map(pickedTask);
+
+async function taskWord(ctx, { word, list } = {}) {
+  const all = pickedTasks(list?.tasks);
+  const op = word?.op === 'done' ? 'done' : 'move';
+  if (!all.length || !word) return { text: problem('NOT_FOUND') };
+  if (word.bad === 'time') return { text: `날짜만 옮길 수 있어요. 옮기지 않았어요.\n${WORD_EXAMPLE}` };
+  if (word.bad) return { text: `날짜를 못 알아들었어요. 옮기지 않았어요.\n${WORD_EXAMPLE}` };
+  if (word.past) return { text: `지난 날짜예요(${fmtLong(ctx, word.date)}). 옮기지 않았어요.` };
+  let tasks = all, go = false;
+  // 번호는 번호가 보이는 글에서만 뜻이 있다(할 일이 하나뿐이면 1번은 그것이다).
+  if (word.numbers && (list.numbered === true || all.length === 1)) {
+    const missing = word.numbers.filter((n) => !all.some((t) => t.n === n));
+    if (missing.length) return { text: `${missing.join(', ')}번은 없어요. 바뀐 것은 없어요. ${all.length > 1 ? `1~${all.length}번에서` : '1번만'} 고를 수 있어요.` };
+    tasks = all.filter((t) => word.numbers.includes(t.n));
+    go = true;
+  }
+  const data = { op, due: word.date ?? null, tasks, go, ...(word.all ? { all: true } : {}), ...(list.more > 0 ? { more: list.more } : {}) };
+  if (word.week) return askDay(ctx, word.week, data);
+  return taskApply(ctx, data);
+}
+// 요일 없이 주만 쓴 것: 요일을 짐작하지 않고 단추로 묻는다(지난 날은 뺀다).
+function askDay(ctx, monday, data) {
+  if (!applyFits({ ...data, due: monday })) return { text: `요일까지 써 주세요. 옮기지 않았어요.\n${WORD_EXAMPLE}` };
+  const today = kstDay(nowMs(ctx));
+  const days = [0, 1, 2, 3, 4, 5, 6].map((i) => addDays(monday, i)).filter((d) => d >= today);
+  const cells = days.map((d) => ({ label: `${DOW[new Date(d + 'T00:00:00Z').getUTCDay()]} ${+d.slice(5, 7)}/${+d.slice(8, 10)}`, action: 'google.taskApply', data: { ...data, due: d } }));
+  const weeks = Math.round((Date.parse(monday) - Date.parse(today)) / DAY_MS);
+  return { text: `${weeks <= 0 ? '이번 주' : weeks <= 7 ? '다음 주' : '다다음 주'} 무슨 요일로 옮길까요? 아래에서 골라 주세요.`, buttons: [cells.slice(0, 4), cells.slice(4)].filter((r) => r.length) };
+}
+// data = { op, due, tasks, go(어느 것인지 정해짐), all('다'), more }. 단추에서 다시 들어오는 자료도 여기서 다시 확인한다.
+async function taskApply(ctx, d) {
+  const tasks = pickedTasks(d?.tasks), op = d?.op === 'done' ? 'done' : 'move', due = d?.due ?? null;
+  if (!tasks.length || (op === 'move' && !isDay(due))) return { text: problem('BAD_INPUT') };
+  if (d.go !== true && tasks.length > 1) return askWhich(ctx, { ...d, op, due, tasks });
+  const alerts = op === 'move' && tasks.some((t) => !t.item) ? await waitingAlerts(ctx) : new Map();
+  const replies = [];
+  for (const t of tasks) {
+    replies.push(op === 'done' ? await doneByWord(ctx, t.id) : await taskMove(ctx, t.id, due, { alert: t.item ? { item: t.item, hm: t.hm } : alerts.get(t.id) || {} }));
+  }
+  if (replies.length === 1) return { ...replies[0], tasks: { list: [{ id: tasks[0].id }], latest: false } };
+  return {
+    text: replies.map((r, i) => (!r.text.includes(' · ') ? /* 제목이 없는 실패 답 */ `${tasks[i].n}번: ${r.text}` : r.text)).join('\n'),
+    buttons: replies.flatMap((r, i) => (r.buttons || []).map((row) => row.map((b) => ({ ...b, label: `${tasks[i].n} ${b.label}` })))),
+  };
+}
+// 어느 것인지 묻기. 제목은 지금 구글에서 읽어 보이기만 하고(저장하지 않음), 끝냈거나 없어진 것은 뺀다. 번호는 처음 목록의 번호 그대로.
+async function askWhich(ctx, d) {
+  const r = await api.listTasks(ctx);
+  if (!r.ok) return { text: problem(r.code) };
+  const title = new Map(r.tasks.map((t) => [t.id, t.title]));
+  const open = d.tasks.filter((t) => title.has(t.id));
+  if (!open.length) return { text: '그 목록에 남은 할 일이 없어요. 바뀐 것은 없어요.' };
+  const lines = open.map((t) => `${t.n}. ${short(title.get(t.id))}`).join('\n');
+  const verb = d.op === 'done' ? '끝낼까요?' : '옮길까요?', to = d.op === 'move' ? ` ${fmtLong(ctx, d.due)}` : '';
+  const one = (t) => ({ op: d.op, due: d.due, tasks: [t], go: true });
+  if (d.all === true) {
+    const data = { op: d.op, due: d.due, tasks: open, go: true };
+    if (!applyFits(data)) return { text: '한 번에 하기에는 많아요. 바뀐 것은 없어요. 번호로 나눠 써 주세요.' };
+    return { text: `할 일 ${open.length}개를 모두${to ? to + '로' : ''} ${verb}\n${lines}`, buttons: [[{ label: d.op === 'done' ? '모두 끝냄' : '모두 옮기기', action: 'google.taskApply', data }, { label: '그만', action: 'google.taskStop', data: {} }]] };
+  }
+  const cells = open.map((t) => ({ label: `${t.n}번`, action: 'google.taskApply', data: one(t) }));
+  const rows = [];
+  for (let i = 0; i < cells.length; i += 5) rows.push(cells.slice(i, i + 5));
+  return { text: `어느 것을 ${verb}${to ? ` (${to.trim()})` : ''}\n${lines}${d.more > 0 ? `\n외 ${d.more}개는 \`할일\`로 보세요.` : ''}`, buttons: rows };
+}
+// 기다리는 시각 알림이 딸린 할 일: 할 일 번호 → { item, hm }. 못 읽으면 비운다(뒤로 옮긴 것은 알림 엔진이 보내기 직전에 다시 건다).
+async function waitingAlerts(ctx) {
+  const out = new Map();
+  const r = await ctx.tool('tgb_alerts_get', {});
+  for (const it of r?.ok && Array.isArray(r.data?.items) ? r.data.items : []) {
+    const at = Date.parse(it?.at);
+    if (it?.kind === 'task' && typeof it.task_id === 'string' && typeof it.id === 'string' && Number.isFinite(at)) out.set(it.task_id, { item: it.id, hm: clock(at) });
+  }
+  return out;
+}
+// 끝낸 할 일의 시각 알림은 알림 엔진이 보내기 직전에 확인해 닫는다([끝냄 취소]를 누르면 알림도 그대로 산다).
+async function doneByWord(ctx, id) {
+  const cur = await api.getTask(ctx, id);
+  if (!cur.ok) return { text: problem(cur.code) };
+  if (!cur.task) return { text: problem('NOT_FOUND') };
+  if (cur.task.done) return { text: `이미 끝낸 할 일이에요 · ${short(cur.task.title)}` };
+  const reply = await taskDone(ctx, { id }, true);
+  await ctx.tool('tgb_alert_mark', { stale: true });
+  return reply;
 }
 
 // ---- 일정 ----------------------------------------------------------------------------------------------------------
@@ -205,18 +318,22 @@ async function agenda(ctx, kind) {
     if (ev.partial) out.push('(달력 몇 개는 지금 확인 못 했어요.)');
   }
   out.push('');
-  let hasTasks = false;
+  let shownTasks = [];
   if (!tk.ok) out.push('할 일은 지금 확인 못 했어요.');
   else {
     // 오늘·이번 주에는 기한 지난 것도 함께, 내일은 내일 마감만. 기한 없는 할 일은 `할일` 목록에서 본다.
     const list = tk.tasks.filter((t) => t.due && (kind === 'tomorrow' ? t.due === first : t.due <= last));
-    hasTasks = list.length > 0;
+    shownTasks = list;
     out.push(list.length ? `할 일 ${list.length}개` : '마감인 할 일이 없어요.');
     for (const t of list.slice(0, AGENDA_TASKS)) out.push(`· ${short(t.title)}${t.due === first && kind !== 'week' ? '' : ` (${fmtDay(t.due)}${overdueMark(t, today)})`}`);
     if (list.length > AGENDA_TASKS) out.push(`외 ${list.length - AGENDA_TASKS}개`);
   }
   const reply = { text: out.join('\n').replace(/\n{3,}/g, '\n\n').trim() };
-  if (hasTasks) reply.buttons = [[{ label: '할 일 목록', action: 'google.taskList', data: {} }]];
+  if (shownTasks.length) {
+    reply.buttons = [[{ label: '할 일 목록', action: 'google.taskList', data: {} }]];
+    // 번호 없이 보인 할 일이라 말로 옮길 때 여럿이면 어느 것인지 되묻는다.
+    reply.tasks = { list: shownTasks.slice(0, LIST_ROWS).map((t) => ({ id: t.id })), more: Math.max(0, shownTasks.length - LIST_ROWS) };
+  }
   return reply;
 }
 
@@ -333,7 +450,11 @@ export function createFeature({ parser } = {}) {
       'google.taskDone': (ctx, d) => taskDone(ctx, d, true),
       'google.taskUndone': (ctx, d) => taskDone(ctx, d, false),
       'google.taskTomorrow': (ctx, d) => taskMove(ctx, String(d?.id || ''), addDays(kstDay(nowMs(ctx)), 1)),
-      'google.taskMove': (ctx, d) => (d?.due === null || isDay(d?.due) ? taskMove(ctx, String(d?.id || ''), d.due, { back: d?.back === true }) : { text: problem('BAD_INPUT') }),
+      'google.taskMove': (ctx, d) => (d?.due === null || isDay(d?.due) ? taskMove(ctx, String(d?.id || ''), d.due, { back: d?.back === true, alert: d?.alert && typeof d.alert === 'object' ? d.alert : null }) : { text: problem('BAD_INPUT') }),
+      // 할 일 알림·목록 뒤에 말로 옮기기·끝내기. word·list는 core가 넘긴다(직접 친 글만). taskApply는 물음에 단 단추의 길.
+      'google.taskWord': (ctx, d) => taskWord(ctx, d),
+      'google.taskApply': (ctx, d) => taskApply(ctx, d),
+      'google.taskStop': () => ({ text: '그만뒀어요. 바뀐 것은 없어요.' }),
       'google.eventInput': async (ctx, data) => {
         const raw = inputText(data);
         if (!raw) return { text: '받은 글이 없어요. 일정은 만들지 않았어요.' };
