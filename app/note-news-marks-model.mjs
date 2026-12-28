@@ -3,7 +3,7 @@
 // 여기서는 거르기·세기·줄 값만 만든다. 복사본·기기 저장 없음.
 import {hlHit, shortDay} from './text-highlights-model.mjs';
 import {titleHit} from './now-model.mjs';
-import {entriesOf, lineOf} from './reading-model.mjs';
+import {entriesOf, lineOf, isNoteRow} from './reading-model.mjs';
 
 // S69-04 MARK-밑줄한목록(사용자 11/24): 내가 그은 밑줄을 보이는 한 규칙.
 // 노트 › 밑줄(note-news-marks.js)과 저장한 글 [밑줄] 탭(reading.js)이 같은 원본(text-highlights.js가 들고 있는 app_news_highlights 목록)을
@@ -51,6 +51,19 @@ export function savedLine(e) {
   return {key: link ? `${link.type}:${link.id}` : `reading:${e?.key}`, id: e?.key, link, title: l.title, media: l.site || '', day: l.day, star: true};
 }
 
+// 직접 쓴 글 줄(노트 한 장을 가리키는 줄)이면 그 노트 번호, 아니면 ''.
+export const writtenNoteOf = e => (isNoteRow(e?.row) ? e.row.note_id : '');
+// 노트 화면이 이미 아는 노트 글자로 줄을 맞춘다(방금 고친 제목이 바로 보이게). noteOf(id): {title, raw_text?} | undefined(모름). hidden(id): 잠근 폴더에 든 노트 — 제목 대신 '잠김', 찾기에서 뺀다.
+export const HIDDEN_TITLE = '잠김';
+export function liveSaved(entries, {noteOf = () => undefined, hidden = () => false} = {}) {
+  return (entries || []).map(e => {
+    const id = writtenNoteOf(e); if (!id) return e;
+    if (hidden(id)) return {...e, hidden: true, row: {...e.row, note: {title: HIDDEN_TITLE, raw_text: ''}}};
+    const now = noteOf(id); if (!now) return e;
+    return {...e, row: {...e.row, note: {title: now.title, raw_text: now.raw_text ?? e.row.note?.raw_text ?? ''}}};
+  });
+}
+
 // 노트 검색 칸 글자로 찾기: 밑줄은 고른 글·메모·기사 제목·매체(News [밑줄] 탭과 같은 hlHit), 저장한 글은 제목·사이트(저장한 글 찾기와 같은 두 칸).
 // query는 노트 검색과 같은 글자(소문자로 바꾼 값이어도 그대로 맞는다).
 export function newsSearch({highlights, saved, query} = {}) {
@@ -58,7 +71,7 @@ export function newsSearch({highlights, saved, query} = {}) {
   if (!q) return {highlights: [], saved: []};
   return {
     highlights: (highlights || []).filter(h => hlHit(h, q)),
-    saved: (saved || []).filter(e => { const l = savedLine(e); return titleHit([l.title, l.media], q); }),
+    saved: (saved || []).filter(e => { if (e?.hidden) return false; const l = savedLine(e); return titleHit([l.title, l.media], q); }),
   };
 }
 

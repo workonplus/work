@@ -98,3 +98,19 @@ test('[밑줄] 보기 출처 칩: 있는 출처만·개수·꼬리표와 같은 
   assert.deepEqual(hlRowsOf(hl, {query: '가상 메모'}).map(h => h.id), ['3']);
   assert.deepEqual(hlRowsOf(hl).map(h => h.id), ['1', '2', '3', '4'], '차례는 원본 그대로');
 });
+
+// WP1(2026-12-28): 저장한 글에 직접 쓴 글 — 노트 화면이 아는 새 제목으로 보이고, 잠근 폴더에 든 노트는 제목 없이 '잠김'·찾기에서 빠진다.
+test('직접 쓴 글 줄: 노트 번호·지금 제목·잠긴 노트 가리기', async () => {
+  const {writtenNoteOf, liveSaved, HIDDEN_TITLE} = await import('../app/note-news-marks-model.mjs');
+  const N1 = 'c7800000-0000-4000-8000-000000000001', N2 = 'c7800000-0000-4000-8000-000000000002';
+  const rows = savedEntries([{id: 'a', origin: 'note', note_id: N1, saved_at: '2026-12-20T00:00:00Z', note: {title: '옛 제목', raw_text: '본문'}},
+    {id: 'b', origin: 'note', note_id: N2, saved_at: '2026-12-19T00:00:00Z', note: {title: '가려야 할 제목', raw_text: '본문'}},
+    {id: 'c', origin: 'direct', url: 'https://example.com/a', title: '주소 글', site: 'example.com', saved_at: '2026-12-18T00:00:00Z'}]);
+  assert.deepEqual(rows.map(writtenNoteOf), [N1, N2, '']);
+  const live = liveSaved(rows, {noteOf: id => (id === N1 ? {title: '새 제목'} : undefined), hidden: id => id === N2});
+  assert.deepEqual(live.map(e => savedLine(e).title), ['새 제목', HIDDEN_TITLE, '주소 글']);
+  assert.deepEqual(live.map(e => savedLine(e).media), ['직접 씀', '직접 씀', 'example.com']);
+  assert.deepEqual(filterSavedKind(live, 'direct').map(e => e.key), ['a', 'b', 'c']);
+  assert.deepEqual(newsSearch({highlights: [], saved: live, query: '제목'}).saved.map(e => e.key), ['a']);
+  assert.deepEqual(newsSearch({highlights: [], saved: live, query: HIDDEN_TITLE}).saved, []);
+});
