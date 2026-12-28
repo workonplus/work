@@ -109,14 +109,18 @@ for(const width of [390,1440])test(`한도·자동 충전 금액: 서버에 저�
   await expect(limits.locator('summary')).toHaveText('한도·자동 충전 · Gemini 80,000원 · OpenAI 20,000원');
   await expect(line.locator('[data-aiu-prov="gemini"] .aiu-sub')).toContainText('한도 80,000원 중 0%');
   // 바뀐 게 없으면 다시 보내지 않음
-  await limits.locator('[data-aiu-save]').click();
-  await expect(line.locator('[data-aiu-msg]')).toHaveText('바뀐 금액이 없어요');
+  const save=limits.locator('[data-aiu-save]');
+  await expect(save).toHaveAttribute('data-save-state','saved');await expect(save).toBeDisabled(); // SAVE1
+  await limits.locator('input[name="cap"]').fill('80,001');await expect(save).toBeEnabled();
+  await limits.locator('input[name="cap"]').fill('80,000');await expect(save).toBeDisabled();
   expect(posts.length).toBe(2);
   // 틀린 값은 보내지 않음
   await limits.locator('input[name="cap"]').fill('-5');
   await limits.locator('[data-aiu-save]').click();
   await expect(line.locator('[data-aiu-msg]')).toHaveText('금액은 0~1억 원 숫자로 넣어 주세요');
   expect(posts.length).toBe(2);
+  // 틀린 값을 알린 뒤에도 쓰던 글이 남고 [저장]은 켜진 채
+  await expect(limits.locator('input[name="cap"]')).toHaveValue('-5');await expect(save).toBeEnabled();
   // 기기 저장 없음은 모델 시험(tests/ai-usage-model.test.mjs)이 화면 코드에서 본다. 여기서는 서버 답으로만 다시 보이는지 본다.
   // 다시 열기(새로 불러오기): 서버 표에 남은 값이 보인다
   await page.reload();

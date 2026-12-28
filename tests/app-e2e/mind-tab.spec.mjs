@@ -158,6 +158,8 @@ test('폰 412: 오늘 마음 저장(하루 한 줄) · 오늘 것 삭제 · 저�
   await expect(save).toBeDisabled();
   await line.pressSequentially('가짜 오늘');
   await expect(line).toBeFocused(); await expect(save).toBeEnabled();
+  // SAVE1: 되돌리면 꺼지고, 다시 쓰면 켜진다
+  await line.fill(''); await expect(save).toHaveAttribute('data-save-state', 'off'); await line.fill('가짜 오늘'); await expect(save).toHaveAttribute('data-save-state', 'on');
   await act(page, 'mood-w', 'calm').click();
   await expect(act(page, 'mood-w', 'calm')).toHaveAttribute('aria-pressed', 'true');
   await expect(line).toHaveValue('가짜 오늘');
@@ -167,6 +169,7 @@ test('폰 412: 오늘 마음 저장(하루 한 줄) · 오늘 것 삭제 · 저�
   await expect.poll(() => srv.writes().length).toBe(2);
   expect(srv.writes().map(c => c.method)).toEqual(['PATCH', 'POST']);
   expect(srv.writes()[1].body).toMatchObject({ words: ['calm'], line: '가짜 오늘' });
+  await expect(save).toHaveAttribute('data-save-state', 'saved'); await line.fill('가짜 오늘 더'); await expect(save).toBeEnabled(); await line.fill('가짜 오늘'); await expect(save).toBeDisabled();
   await expect(sec(page, 'mood').locator('.mind-s').first()).toHaveText('차분함');
   // 지난 날: 적은 날만(오늘은 위 칸)
   await act(page, 'past').click();

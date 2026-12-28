@@ -96,3 +96,27 @@ export function paintConflict(box, {onView, onMine}) {
 export const askMine = anchor => askConfirm(anchor, {text: '그 사이 다른 곳에서 바뀌었어요. 내 글로 저장할까요?', note: '다른 곳에서 수정한 글은 내 글로 바뀌어요.', ok: '내 글로 저장', danger: true});
 // [바뀐 글 보기]: 쓰던 글을 비워도 되는지 먼저 묻는다.
 export const askShowNew = anchor => askConfirm(anchor, {text: '저장된 글을 다시 불러올까요?', note: '수정 중인 글은 비워집니다.', ok: '바뀐 글 보기', danger: true});
+
+// ── [저장] 단추 상태(SAVE1, 2026-12-28 사용자 요청: 저장됐는지 단추만 보고 알게) ──
+// 저장한 뒤에도 칸이 그대로 남는 [저장]은 모두 이 한 곳으로 그린다. 상태는 부르는 화면이 '지금 칸의 값'과 '서버에 있는 값'을 견주어 정한다.
+//   on = 저장할 것이 있음(누를 수 있음) · busy = 저장 중 · saved = 저장됨(✓) · off = 아직 저장할 것이 없음(✓ 없음 — 빈 칸을 저장된 것으로 보지 않게)
+// 글자·폭은 네 상태가 같다(모양은 ui-standard.css 'SAVE1'). 못 누를 때도 disabled가 아니라 aria-disabled라 키보드 초점을 잃지 않고 화면 읽기가 상태(title)를 읽는다.
+const SAVE_WORDS = {busy: '저장 중', saved: '저장됨', off: '바뀐 것 없음'};
+export const saveLook = ({changed = false, busy = false, saved = false}) => changed ? 'on' : busy ? 'busy' : saved ? 'saved' : 'off'; // 저장 중에 또 고친 것은 저장이 끝나도 켜진 채
+export const saveAttrs = state => ` data-save-state="${state}"${state === 'on' ? '' : ` aria-disabled="true" title="${SAVE_WORDS[state]}"`}${state === 'busy' ? ' aria-busy="true"' : ''}`;
+export function paintSave(button, state) {
+  if (!button || button.dataset.saveState === state) return;
+  button.dataset.saveState = state;
+  const set = (name, value) => value ? button.setAttribute(name, value) : button.removeAttribute(name);
+  set('aria-disabled', state !== 'on' && 'true'); set('aria-busy', state === 'busy' && 'true'); set('title', SAVE_WORDS[state]);
+}
+// 켜져 있지 않은 단추의 누름은 여기서 멈춘다. 다만 켜져 있을 때 누르기 시작한 것은 받는다 — 칸을 떠나며 먼저 저장이 시작돼 손을 떼기 전에 '저장 중'으로 바뀐 누름.
+if (typeof document !== 'undefined') {
+  let held = null;
+  const saveOf = event => event.target?.closest?.('[data-save-state]');
+  document.addEventListener('pointerdown', event => { const b = saveOf(event); held = b?.dataset.saveState === 'on' ? b : null; }, true);
+  document.addEventListener('click', event => {
+    const b = saveOf(event), mine = held; held = null;
+    if (b && b.dataset.saveState !== 'on' && b !== mine) { event.preventDefault(); event.stopImmediatePropagation(); }
+  }, true);
+}

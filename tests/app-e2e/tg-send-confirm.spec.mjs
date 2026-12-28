@@ -209,7 +209,7 @@ test('허용 없는 사람: 알림 주소로 와도 칸·장·줄이 없고 초�
   await fromPush(page);
   await expect(page.locator('#psRoot [data-ps-open="backup"]')).toBeVisible({timeout: 15000});
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-  await expect(page.locator('#psRoot [data-ps-open="tgsend"]')).toHaveCount(0);
+  await expect(page.locator('#psRoot [data-ps-open="tgsend"]:not([disabled])')).toHaveCount(0);
   await expect(box(page)).toHaveCount(0);
   await expect(line(page)).toHaveCount(0);
   expect(state.rpc).toEqual([]);

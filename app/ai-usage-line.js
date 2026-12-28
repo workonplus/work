@@ -8,6 +8,7 @@ import {readSummary, titleText, warnText, summaryLine, providerRows, featureRows
   savedAmounts, parseAmount, changedEntries, amountText, krw} from './ai-usage-model.mjs';
 import {isOperator, readDriveStatus} from './collection-status.js';
 import { chevHtml } from './fold-chevron.mjs';
+import {saveLook, saveAttrs, paintSave} from './save-guard.mjs';
 
 const scopeOf = rt => { const c = rt?.context?.read?.(); return `${c?.user?.id || ''}:${c?.workspace?.id || ''}`; };
 // 수집 칸과 같은 drive-summary GET ?action=status 한 번(ai_usage 칸)을 함께 쓴다(탭마다 10분 한 번, 요청을 늘리지 않음).
@@ -20,8 +21,16 @@ export function mountAiUsageLine(host, {rt = window.KPTURuntime, now = () => Dat
   if (!host) return null;
   host.hidden = true;
   let alive = true, run = 0;
-  const state = {summary:null, open:false, fold:{feat:false, limits:false}, saving:false, msg:''};
+  const state = {summary:null, open:false, fold:{feat:false, limits:false}, saving:false, msg:'', typed:{}};
   const panelId = 'homeAiUsagePanel';
+  // SAVE1: [저장] 상태. 쓰던 금액(typed)은 저장될 때까지 다시 그려도 남는다.
+  function look() {
+    const s = state.summary, saved = savedAmounts(s), want = name => name in state.typed ? parseAmount(state.typed[name]) : undefined;
+    const cap = want('cap'), reload = want('reload');
+    const changed = cap === null || reload === null || changedEntries(s, {cap, reload}).length > 0;
+    const blank = ['cap', 'reload'].some(k => saved[k] && want(k) === undefined && k in state.typed); // 지운 칸은 '안 바꿈'이라 저장할 것도 저장된 것도 아니다
+    return saveLook({changed: changed && !state.saving, busy: state.saving, saved: !!(saved.cap || saved.reload) && !blank});
+  }
   function paint() {
     const s = state.summary;
     if (!s) { host.hidden = true; host.innerHTML = ''; onPaint(); return; }
@@ -37,16 +46,18 @@ export function mountAiUsageLine(host, {rt = window.KPTURuntime, now = () => Dat
       + `<ul class="aiu-list aiu-feat">${featureRowsHtml(rows)}</ul><p class="aiu-sub">${esc(limitLine(s))}</p></details>`;
     // 빈 칸 안 흐린 숫자 = 서버 권장 금액(넣지 않으면 저장되지 않음).
     const hint = [amountText(fg?.suggest_cap_krw), amountText(fo?.suggest_reload_krw)];
-    const field = (name, label, value, tip) => `<label class="aiu-field"><span>${esc(label)}</span><input name="${name}" inputmode="numeric" autocomplete="off" value="${esc(amountText(value))}" placeholder="${esc(tip || '0')}"${state.saving ? ' disabled' : ''}><span aria-hidden="true">원</span></label>`;
+    const field = (name, label, value, tip) => `<label class="aiu-field"><span>${esc(label)}</span><input name="${name}" inputmode="numeric" autocomplete="off" value="${esc(state.typed[name] ?? amountText(value))}" placeholder="${esc(tip || '0')}"${state.saving ? ' disabled' : ''}><span aria-hidden="true">원</span></label>`;
     const limitsSum = `한도·자동 충전 · Gemini ${saved.cap ? krw(saved.cap) : '미입력'} · OpenAI ${saved.reload ? krw(saved.reload) : '미입력'}`;
     const limits = `<details class="aiu-fold" data-aiu-fold="limits"${state.fold.limits ? ' open' : ''}><summary>${esc(limitsSum)}</summary>`
       + `<div class="aiu-inputs">${field('cap', 'Gemini 월 한도', saved.cap, hint[0])}${field('reload', 'OpenAI 자동 충전', saved.reload, hint[1])}`
-      + `<button type="button" class="secondary aiu-save" data-aiu-save${state.saving ? ' disabled' : ''}>저장</button></div>`
+      + `<button type="button" class="secondary aiu-save" data-aiu-save${saveAttrs(look())}>저장</button></div>`
       + `<p class="aiu-sub" data-aiu-msg role="status">${esc(state.msg)}</p>`
       + `<p class="aiu-sub">월말은 최근 14일 하루 평균으로 셈 · 추정은 토큰 × 단가라 실제 청구와 다를 수 있어요</p></details>`;
     const panel = `<div class="aiu-panel" id="${panelId}" role="region" aria-label="AI 비용 자세히"${open ? '' : ' hidden'}>${top}<ul class="aiu-list">${providerRows(s, at)}</ul>${feat}${limits}</div>`;
+    const on = globalThis.document?.activeElement, at0 = on && host.contains(on) ? on : null, back = at0 && (at0.name ? `input[name="${at0.name}"]` : at0.matches('[data-aiu-save]') ? '[data-aiu-save]' : ''); // 다시 그려도 쓰던 칸·[저장]에 초점
     host.innerHTML = `<div class="aiu-top" data-aiu-top>${head}</div>` + panel;
     host.hidden = false;
+    if (back) host.querySelector(back)?.focus({preventScroll: true});
     onPaint();
   }
   async function refresh(opts) {
@@ -65,10 +76,11 @@ export function mountAiUsageLine(host, {rt = window.KPTURuntime, now = () => Dat
     if (cap === null || reload === null) { state.msg = '금액은 0~1억 원 숫자로 넣어 주세요'; paint(); return; }
     const list = changedEntries(s, {cap, reload});
     if (!list.length) { state.msg = '바뀐 금액이 없어요'; paint(); return; }
+    const sent = {...state.typed};
     state.saving = true; state.msg = '저장 중…'; paint();
     try {
       for (const e of list) await rt.api('/rest/v1/app_ai_cost_entries', {method:'POST', prefer:'return=minimal', body:{workspace_id:workspace, ...e}});
-      state.msg = '저장했어요';
+      state.msg = '저장했어요'; for (const k of Object.keys(sent)) if (state.typed[k] === sent[k]) delete state.typed[k];
     } catch { state.msg = '저장하지 못했어요'; }
     state.saving = false;
     await refresh({fresh:true});
@@ -90,9 +102,11 @@ export function mountAiUsageLine(host, {rt = window.KPTURuntime, now = () => Dat
   function onKey(event) {
     if (event.key === 'Enter' && event.target?.matches?.('.aiu-field input')) { event.preventDefault(); void save(); }
   }
+  const onInput = event => { const el = event.target; if (el?.matches?.('.aiu-field input')) { state.typed[el.name] = el.value; paintSave(host.querySelector('[data-aiu-save]'), look()); } };
   host.addEventListener('click', onClick);
+  host.addEventListener('input', onInput);
   host.addEventListener('toggle', onToggle, true);
   host.addEventListener('keydown', onKey);
-  return {refresh: () => refresh(), destroy() { alive = false; run++; host.removeEventListener('click', onClick); host.removeEventListener('toggle', onToggle, true); host.removeEventListener('keydown', onKey); }};
+  return {refresh: () => refresh(), destroy() { alive = false; run++; host.removeEventListener('click', onClick); host.removeEventListener('input', onInput); host.removeEventListener('toggle', onToggle, true); host.removeEventListener('keydown', onKey); }};
 }
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
