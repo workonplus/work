@@ -1,5 +1,4 @@
 import { test, expect } from '@playwright/test';
-import {navClick} from './helpers/shell-navigation.mjs';
 import { openHome } from './helpers/home-entry.mjs';
 import { installViewPrefsServer } from './helpers/view-prefs-server.mjs';
 import { folderSheet, sheetRow, sheetGo } from './helpers/folder-sheet.mjs';
@@ -71,7 +70,7 @@ async function fixture(page, initial = {}, { extraFolders = [] } = {}) {
 }
 async function openPhotos(page, width) {
   if (width <= 760) { await page.locator('.mobile-tabs [data-menu-id="files"]:visible').click(); await page.locator('#appView [data-menu-sub-tabs] [data-view="photos"]:visible').click(); }
-  else await navClick(page.locator('#appView>.app-nav').getByRole('link', { name: '사진', exact: true }));
+  else await page.locator('#appView>.app-nav').getByRole('link', { name: '사진', exact: true }).click();
   await expect(page.locator('#photosView')).toBeVisible();
 }
 const folderView = page => page.locator('[data-sf-tools="photos"] [data-photos-view]').selectOption('folders');

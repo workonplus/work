@@ -1,5 +1,4 @@
 import { test, expect } from '@playwright/test';
-import {navClick} from './helpers/shell-navigation.mjs';
 import { openHome } from './helpers/home-entry.mjs';
 
 // ORG-탭안보기메뉴(2026-11-29 사용자 결정 "PC만 이 시안대로"·"B안", docs/design/approved/org-tab-view-menu.md):
@@ -15,7 +14,7 @@ const sub = (page, view) => page.locator(`#appView > .app-nav [data-nav-sub="tea
 async function openTeam(page, width) {
   await page.setViewportSize({ width, height: width > 760 ? 900 : 860 });
   await openHome(page, { menuLayout: null });
-  if (width > 760) await navClick(page.locator('#appView > .app-nav .nav-btn[data-view="team"]'));
+  if (width > 760) await page.locator('#appView > .app-nav .nav-btn[data-view="team"]').click();
   else await page.locator('#appView .mobile-tabs button[data-view="team"]').click(); // MENU-폰막대(요청 4123번): 메뉴 칸은 모두 폰 하단바
   await expect(page.locator('#teamView')).toBeVisible();
   await expect(page.locator('#soOrganizationList [data-so-org]').first()).toBeVisible();
@@ -53,7 +52,7 @@ test('PC 1280 조직 관리: 둘째 줄 없음 · 보기 단추 [목록 ⌄](화
   await expect(strip(page, '#teamView').locator('button')).toHaveCount(1);
   const width0 = (await team.boundingBox()).width;
   // 한 줄 아래 빈 자리 없음: 화면 칸이 길어도(줄이 둘 — 탭 줄·화면) 남는 높이를 줄 사이에 나누지 않는다(align-content). 목록은 탭 줄 바로 아래.
-  await navClick(page.locator('#appView > .app-nav .nav-btn[data-view="calendar"]'));
+  await page.locator('#appView > .app-nav .nav-btn[data-view="calendar"]').click();
   await expect(page.locator('#calendarView')).toBeVisible();
   await page.evaluate(() => {
     window.__gaps = [];
@@ -64,7 +63,7 @@ test('PC 1280 조직 관리: 둘째 줄 없음 · 보기 단추 [목록 ⌄](화
     };
     requestAnimationFrame(tick);
   });
-  await navClick(page.locator('#appView > .app-nav .nav-btn[data-view="team"]'));
+  await page.locator('#appView > .app-nav .nav-btn[data-view="team"]').click();
   await page.waitForFunction(() => window.__gaps.length >= 40);
   expect(Math.max(...await page.evaluate(() => window.__gaps))).toBeLessThan(24);
 

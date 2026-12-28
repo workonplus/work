@@ -5,7 +5,7 @@
 // 글·주소는 모두 예시. 서버는 흉내(표는 owner RLS REST).
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
-import { clickSheetSub, navClick } from './helpers/shell-navigation.mjs';
+import { clickSheetSub } from './helpers/shell-navigation.mjs';
 import { readPicked } from './helpers/read-switch.mjs';
 
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
@@ -31,7 +31,7 @@ async function menuReading(page, width) {
   if (width <= 760) {
     await page.locator('#mobileMenuTab').click();
     await clickSheetSub(page, 'reading'); // NAV-파일·읽기합침: [읽기] 칸 → 저장한 글
-  } else await navClick(page.locator('#appView>.app-nav').getByRole('link', { name: '저장한 글', exact: true }));
+  } else await page.locator('#appView>.app-nav').getByRole('link', { name: '저장한 글', exact: true }).click();
   await expect(page.locator('#readingView')).toBeVisible();
 }
 // 다른 화면으로(홈). 메뉴 모양과 상관없이 라우터로 옮긴다 — 보는 것은 다시 [저장한 글] 메뉴를 눌렀을 때의 보기.

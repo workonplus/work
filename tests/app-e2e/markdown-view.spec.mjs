@@ -1,5 +1,4 @@
 import {testOrigin} from './helpers/test-origin.mjs';
-import {navClick} from './helpers/shell-navigation.mjs';
 import { test, expect } from '@playwright/test';
 import {noteAction,showBasketRow} from './helpers/basket-more.mjs';
 import { openHome, openQuickBox } from './helpers/home-entry.mjs';
@@ -137,7 +136,7 @@ for(const width of [390,1280]){
 test('a broken diagram keeps its source readable and other screens never load the markdown tools',async({page})=>{
  await page.setViewportSize({width:1280,height:900});const seen=await fixture(page);
  // Home, calendar and tasks do not fetch any markdown library.
- for(const view of ['calendar','tasks'])await navClick(page.locator(`.app-nav [data-view="${view}"]`).first());
+ for(const view of ['calendar','tasks'])await page.locator(`.app-nav [data-view="${view}"]`).first().click();
  await page.waitForTimeout(300);expect(seen.libs).toEqual([]);
  await page.goto(testOrigin+'/app/?view=basket');
  await page.route(SB+'/rest/v1/app_notes**',r=>r.fulfill({json:[{id:'bad',raw_text:FENCE+'mermaid\nflowchart TD\n  A -->\n'+FENCE,occurred_at:'2026-10-06T01:00:00Z',updated_at:'2026-10-06T01:00:00Z',ai_export_allowed:true,attachments:[]}]}));

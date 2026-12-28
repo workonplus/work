@@ -4,7 +4,7 @@ import {enterLogin} from './helpers/login-entry.mjs';
 import {testOrigin} from './helpers/test-origin.mjs';
 import { signInWithSession } from './helpers/session-login.mjs';
 import { chooseBasketKind, openForget } from './helpers/basket-kind.mjs';
-import { clickView, navClick } from './helpers/shell-navigation.mjs';
+import { clickView } from './helpers/shell-navigation.mjs';
 import { segBox } from './helpers/seg-box.mjs';
 import {openReportBoxes} from './helpers/report-boxes.mjs';
 // UI-디자인기준 3/3 2부(8-9e-2): 폰(760px 이하) 배치만 바꾼다. 하단 탭 6칸(홈·바구니·일정·사업 보고·담당조직·메뉴; MTG-프로젝트합치기 3단계 전에는 프로젝트),
@@ -126,7 +126,7 @@ test('PC(1280)는 그대로: 일정·할 일 따로, 위쪽 추가 버튼, 홈 �
   const button=page.locator(id);await expect(button).toBeVisible();expect(await button.evaluate(el=>getComputedStyle(el).position)).not.toBe('fixed');
   if(text!==null)await expect(button).toHaveText(text);
  }
- await navClick(page.locator('.app-nav [data-view="team"]'));await loaded(page,'team');await expect(page.locator('#soTeamMore')).toBeVisible();await expect(page.locator('#soAddOrg,#soAddOrgLink')).toHaveCount(0);
+ await page.locator('.app-nav [data-view="team"]').click();await loaded(page,'team');await expect(page.locator('#soTeamMore')).toBeVisible();await expect(page.locator('#soAddOrg,#soAddOrgLink')).toHaveCount(0);
  expect(errors).toEqual([]);
 });
 

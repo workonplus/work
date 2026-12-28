@@ -4,7 +4,7 @@
 // 읽을 거리에서 저장한 글(원래 글 연결)의 [삭제]는 휴지통이 아니라 저장 끄기 그대로(이 시험은 직접 넣은 글만). 서버는 시험 안의 가짜. 글·주소는 모두 합성.
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
-import { clickSheetSub, navClick } from './helpers/shell-navigation.mjs';
+import { clickSheetSub } from './helpers/shell-navigation.mjs';
 import { answerAsk } from './helpers/small-notice.mjs';
 import { finger, openRowMenuOn } from './helpers/finger.mjs';
 import { readingTrashRoutes, toTrash } from './helpers/reading-trash-server.mjs';
@@ -41,7 +41,7 @@ async function openReading(page, width) {
   let s = null;
   await openHome(page, { beforeLoad: async () => { s = await server(page); } }); // 이 시험의 가짜 서버가 기본 응답보다 먼저
   if (width <= 760) { await page.locator('#mobileMenuTab').click(); await clickSheetSub(page, 'reading'); }
-  else await navClick(page.locator('#appView>.app-nav').getByRole('link', { name: '저장한 글', exact: true }));
+  else await page.locator('#appView>.app-nav').getByRole('link', { name: '저장한 글', exact: true }).click();
   await expect(page.locator('#readingView')).toBeVisible();
   await list(page).locator('.rd-switch [data-filter-value="all"]').click();
   await expect(rows(page)).toHaveCount(3);

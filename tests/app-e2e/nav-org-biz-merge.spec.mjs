@@ -1,5 +1,4 @@
 import { test, expect } from '@playwright/test';
-import {navClick} from './helpers/shell-navigation.mjs';
 import { openHome } from './helpers/home-entry.mjs';
 
 // NAV-조직사업합침(2026-11-28 사용자 결정 10:22~10:55, CC 시안을 보고):
@@ -56,7 +55,7 @@ async function expectTab(page, id) {
 // 그래서 폰 폭의 '메뉴'는 하단바 칸 + [메뉴] 창 줄이다.
 const BAR = '#appView .mobile-tabs';
 async function openOrgBizMenu(page, width) {
-  if (width > 760) { await navClick(page.locator('#appView > .app-nav .nav-btn[data-view="team"]')); return; }
+  if (width > 760) { await page.locator('#appView > .app-nav .nav-btn[data-view="team"]').click(); return; }
   const inBar = page.locator(`${BAR} button[data-view="team"]`);
   if (await inBar.count()) { await inBar.click(); return; }
   await page.locator('#mobileMenuTab').click();

@@ -1,5 +1,4 @@
 import { test, expect } from '@playwright/test';
-import {navClick} from './helpers/shell-navigation.mjs';
 import { openHome } from './helpers/home-entry.mjs';
 import { installViewPrefsServer } from './helpers/view-prefs-server.mjs';
 import { screenFind, screenFindLocator } from './helpers/screen-find.mjs';
@@ -144,7 +143,7 @@ async function fixture(page, { many = false } = {}) {
 }
 async function openPhotos(page) {
   const wide = (page.viewportSize()?.width || 1280) > 760;
-  if (wide) await navClick(page.locator('#appView>.app-nav').getByRole('link', { name: '사진', exact: true }));
+  if (wide) await page.locator('#appView>.app-nav').getByRole('link', { name: '사진', exact: true }).click();
   else { await page.locator('.mobile-tabs [data-menu-id="files"]:visible').click(); await page.locator('#appView [data-menu-sub-tabs] [data-view="photos"]:visible').click(); } // MENU-폰막대(요청 4123번): 메뉴 칸은 모두 하단바([메뉴] 창에 메뉴 줄 없음)
   await expect(page.locator('#photosView')).toBeVisible();
 }
