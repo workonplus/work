@@ -268,7 +268,14 @@ test('구글이 끊겨 있으면 NOT_CONNECTED: 연결 줄 없음·갱신 열쇠
   w.faults.push({ match: (u) => u.includes('/tasks'), respond: () => json({ error: { code: 401 } }, 401) });
   assert.deepEqual(await api.listTasks(w.ctx), { ok: false, code: 'NOT_CONNECTED' });
   w.faults.push({ match: (u) => u.includes('/tasks'), respond: () => json({ error: { code: 403, errors: [{ reason: 'insufficientPermissions' }] } }, 403) });
-  assert.deepEqual(await api.listTasks(w.ctx), { ok: false, code: 'NOT_CONNECTED' });
+  assert.deepEqual(await api.listTasks(w.ctx), { ok: false, code: 'NOT_CONNECTED', scope: true });
+  // 사용량 제한 403은 권한 문제가 아니다
+  const busy = world();
+  busy.faults.push({ match: (u) => u.includes('/tasks'), respond: () => json({ error: { code: 403, errors: [{ reason: 'rateLimitExceeded' }] } }, 403) });
+  assert.deepEqual(await api.listTasks(busy.ctx), { ok: false, code: 'RATE_LIMITED' });
+  const cal = world();
+  cal.faults.push({ match: (u) => u.includes('/calendar/v3/'), respond: () => json({ error: { code: 403, errors: [{ reason: 'insufficientPermissions' }] } }, 403) });
+  assert.deepEqual(await api.listEvents(cal.ctx, NOW, NOW + 86400000), { ok: false, code: 'NOT_CONNECTED', scope: true });
 });
 
 test('할 일 읽기는 통신·열쇠·문지기·답 모양이 어떻게 깨져도 예외를 던지지 않고 실패 코드만 준다(한 장은 할 일 묶음만 빠진다)', async () => {
