@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
-import {openDayView} from './helpers/shell-navigation.mjs';
+import {openDayView,navClick} from './helpers/shell-navigation.mjs';
 import {expectDiaryDay} from './helpers/screen-title.mjs';
 import {typeInto} from './helpers/note-editor.mjs';
 import {answerAsk} from './helpers/small-notice.mjs';
@@ -128,7 +128,7 @@ async function fixture(page,{rows=store(),failUploadAt=0,photoView=true,width=39
 async function openDiary(page,width){
  if(width<=760){
   await openDayView(page);
- }else await page.locator('.app-nav [data-view="diary"]').click();
+ }else await navClick(page.locator('.app-nav [data-view="diary"]'));
  await expect(page.locator('#diaryView')).toBeVisible();
  await expect(page.locator('#diaryRoot [data-diary-title]')).toHaveText('2026년 10월');
 }
@@ -219,7 +219,7 @@ for(const width of [390,1280]){
   // 다음 달로 넘기면 그 달만 읽는다.
   await page.locator('#diaryRoot [data-diary-next]').click();
   await expect(page.locator('#diaryRoot [data-diary-title]')).toHaveText('2026년 11월');
-  await expect(page.locator('#diaryRoot [data-diary-status]')).toContainText('아직 일기가 없어요');
+  await expect(page.locator('#diaryRoot [data-diary-status]')).toContainText('일기가 없어요');
   await page.locator('#diaryRoot [data-diary-prev]').click();await expect(cell(page,'2026-10-03').locator('img')).toBeVisible();
   expect(f.writes).toEqual([]);expect(f.errors).toEqual([]);
  });

@@ -55,8 +55,7 @@ for (const [width, height] of [[412, 915], [360, 780], [344, 800], [700, 840]]) 
         if (width === 700) { expect(got.all[0].l).toBeGreaterThanOrEqual(got.left); expect(got.all.at(-1).r).toBeLessThanOrEqual(got.right); } // 펼친 폴드: 다 보인다
         if (view === 'diary') {
           const add = await page.locator('#diaryView #newDiaryBtn').boundingBox();
-          expect(add.y).toBeGreaterThanOrEqual(got.top); expect(add.y + add.height).toBeLessThanOrEqual(got.bottom);
-          expect(add.x).toBeGreaterThanOrEqual(Math.min(got.right, got.all.at(-1).r));
+          expect(add.y + add.height).toBeLessThanOrEqual(got.top); expect(add.x + add.width).toBeLessThanOrEqual(width); // LOOK-다섯가지 ④: [+]는 탭 줄 위 오른쪽에 떠 있다
         }
         expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
       }
@@ -127,6 +126,9 @@ for (const [width, height] of [[1280, 800], [884, 1000]]) test(`왼쪽 메뉴 ${
   await expect(side(page, 'calendar').locator('a')).toHaveText(['달력', '할 일']); await expect(side(page, 'life').locator('a')).toHaveText(LIFE);
   for (const [view, label] of [['mind', '휴식'], ['diary', '일기']]) {
     await expect(page.locator(`#appView > .app-nav [data-view="${view}"]`)).toHaveCount(1);
+    // LOOK-다섯가지 ⑤: 펼친 폴드는 지금 묶음만 펼쳐져 있으니 닫힌 [생활]은 먼저 눌러 펼친다.
+    const group = page.locator('#appView > .app-nav .nav-btn[data-menu-id="life"]');
+    if (await group.getAttribute('aria-expanded') === 'false') await group.click();
     await side(page, 'life').locator(`[data-view="${view}"]`).click(); await on(page, view);
     await expect(page.locator('#appView > .app-nav .nav-sub [aria-current]')).toHaveText(label);
     await expect(page.locator('#appView > .app-nav .nav-btn[data-menu-id="life"]')).toHaveClass(/active/); await expect(page.locator('#appView > .app-nav .nav-btn[data-menu-id="calendar"]')).not.toHaveClass(/active/);

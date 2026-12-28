@@ -64,28 +64,19 @@ export function tabViewOf(tabId, value) {
 }
 /** 지금 보기 이름(PC 칸 위 보기 메뉴 단추의 글자). */
 export const tabViewLabel = (tabId, value) => tabViews(tabId).find(o => o.value === tabViewOf(tabId, value))?.label ?? '';
-// ORGBIZ-보기단추짧게(2026-12-01 사용자 결정, 시안 '나' — "통일감이 중요해", docs/design/approved/org-tab-view-menu.md E절):
-// PC 칸 위 보기 메뉴 단추에 보이는 글자는 보기 이름만('목록 ⌄', 고르면 '전체 표 ⌄'). 화면 이름은 왼쪽 메뉴 하위 줄이 보여 준다
-// ([일정]·[파일]·[읽기] 칸 위에도 화면 이름을 되풀이하는 단추가 없다). 읽기 이름(aria-label)은 화면 이름 + 지금 보기:
-// 화면 읽기 프로그램은 왼쪽 메뉴를 거치지 않고 이 단추에 바로 올 수 있어 '목록'만으로는 무엇의 보기인지 모른다.
-// 보이는 글자('목록')가 읽기 이름 끝에 그대로 들어 있어 말로 누르기(보이는 글자로 부르기)도 된다(WCAG 2.5.3 Label in Name).
+// ORGBIZ-보기단추짧게(2026-12-01 사용자 결정, docs/design/approved/org-tab-view-menu.md E절): 보이는 글자는 보기 이름만('목록 ⌄').
+// 읽기 이름은 화면 이름 + 지금 보기(보이는 글자가 끝에 그대로 들어 있다, WCAG 2.5.3).
 /** PC 보기 메뉴 단추의 읽기 이름. long = 화면 이름(고친 이름 포함), label = 지금 보기 이름. */
 export const viewButtonName = (long, label) => `${long} 보기: ${label}`;
 
-// WEEKLY-머리한줄(2026-11-29 20:25 사용자 결정 "폰에서 여기 파란색 부분 한줄화" → 시안 A → "A안" · "폴드 펼침도요",
-// docs/design/approved/org-tab-view-menu.md 'D'): 폰·폴드(앱 폭 884px까지 — 폴드 펼침 '화면 크기 작게'까지)에서 [주간 보고] 탭일 때
-// 큰 탭 줄 한 줄 안에 왼쪽 큰 탭, 오른쪽 끝 ‹ 11.23–29 › [이번 주](다른 주일 때만). 그 아래 따로 있던 날짜 줄·‹ › 줄은 없다.
-// PC(885px~)는 ORG-탭안보기메뉴 모양 그대로(큰 탭 줄 아래 날짜 제목 줄). 폭 기준은 이 한 곳(그리는 곳: journal.js 날짜 글자·[이번 주], journal.css 자리).
+// WEEKLY-머리한줄(2026-11-29 사용자 결정, docs/design/approved/org-tab-view-menu.md 'D'): 폰·폴드(앱 폭 884px까지)의 [주간 보고]는 큰 탭 줄 한 줄 —
+// 왼쪽 큰 탭, 오른쪽 끝 ‹ 10.5~10.11 › [이번 주](다른 주일 때만). PC(885px~)는 큰 탭 줄 아래 날짜 제목 줄. 폭 기준은 이 한 곳.
 export const WEEK_HEAD_ONE_LINE_QUERY = '(max-width:884px)';
-// 큰 탭 짧은 이름: 한 줄에 다 안 들어가는 좁은 폭(폰 412·폴드 접힘 344)에서만 '조직 관리' → '조직', '사업 관리' → '사업'('주간 보고'는 그대로).
-// 폭 계산: 긴 이름 큰 탭 셋(약 236px) + 날짜 묶음(‹ › 각 32 + '11.30–12.6' 약 62 + [이번 주] 약 64 + 사이 4칸) + 사이 간격 + 앱 좌우 여백 32
-// = 약 470px. 여유를 두어 539px까지는 짧은 이름, 540px부터(폴드 펼침 673px~) 긴 이름. 읽기 이름(aria-label)은 늘 긴 이름이다.
-// 사람이 고친 이름(word()가 기본 이름과 다름)은 짧게 줄이지 않는다(그 사람이 정한 글자).
+// 큰 탭 짧은 이름: 한 줄에 다 안 들어가는 좁은 폭(539px까지)에서만 '조직 관리' → '조직', '사업 관리' → '사업'. 540px(폴드 펼침)부터 긴 이름.
+// 읽기 이름(aria-label)은 늘 긴 이름, 사람이 고친 이름(word()가 기본 이름과 다름)은 줄이지 않는다.
 export const SHORT_TAB_QUERY = '(max-width:539px)';
 /** 큰 탭에 보일 글자. long = 긴 이름(고친 이름 포함), narrow = 짧은 이름 폭인가. */
 export const tabText = (tab, long, narrow) => (narrow && tab.short && long === tab.text ? tab.short : long);
-/** 주 범위 짧은 꼴: 같은 달 '11.23–29', 달이 바뀌면 '11.30–12.6'. a·b = {month(0부터), day}. */
-export const weekRangeShort = (a, b) => `${a.month + 1}.${a.day}–${a.month === b.month ? b.day : `${b.month + 1}.${b.day}`}`;
 /** 주차 꼴(한 줄 머리에 짧은 날짜도 안 들어갈 때, journal.js fitWeekHead ②): 그 주 월요일 'YYYY-MM-DD' → '40주차'.
  * 번호는 사업 관리 기간 고르기 '46주차 (11.09~11.15)'와 같은 계산 한 곳(business-area-model.mjs isoWeekOf). */
 export const weekNumberShort = monday => `${isoWeekOf(monday).week}주차`;

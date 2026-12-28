@@ -169,7 +169,7 @@ test('올리기가 실패하면 기록을 남기지 않고 [다시], 기록이 �
 test('식물이 하나도 없으면 빈 판에서 새 식물로 시작(식물 폴더도 함께 생김)', async ({ page }) => {
   const srv = await photoPlant(page, { folders: [], notes: [], rows: [] });
   await openShot(page, 'O1'); await viewer(page).locator('[data-diary-share]').click(); await page.locator('#shareMenu').getByRole('button', { name: '식물에 넣기' }).click();
-  await expect(sheet(page)).toContainText('아직 식물이 없어요');
+  await expect(sheet(page)).toContainText('식물이 없어요');
   await sheet(page).locator('[data-pp-new]').click(); await sheet(page).locator('[data-pp-name]').fill('가상 허브'); await sheet(page).locator('[data-pp-group="0"]').click(); await sheet(page).locator('[data-pp-make]').click();
   await expect(notice(page)).toContainText('가상 허브에 넣었어요'); expect(srv.s.folders).toHaveLength(1); expect(srv.errors).toEqual([]);
 });

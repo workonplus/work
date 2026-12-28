@@ -41,7 +41,7 @@ export const shortName = name => { const chars = [...String(name || '(제목 없
 // The ⋯ of one line. attr is the screen's own data attribute (camelCase dataset name → data-… in HTML).
 const dataName = attr => attr.replace(/[A-Z]/g, c => '-' + c.toLowerCase());
 export function moreButtonHtml({id, name, attr, menuId, className = ''}) {
-  return `<button type="button" class="task-inline-more${className ? ' ' + className : ''}" data-${dataName(attr)}="${esc(id)}" aria-label="${esc(name || '(제목 없음)')} 더 보기" aria-haspopup="true" aria-expanded="false" aria-controls="${esc(menuId)}"><span class="more-dots" aria-hidden="true">⋯</span></button>`;
+  return `<button type="button" class="task-inline-more ds-task-more${className ? ' ' + className : ''}" data-${dataName(attr)}="${esc(id)}" aria-label="${esc(name || '(제목 없음)')} 더 보기" aria-haspopup="true" aria-expanded="false" aria-controls="${esc(menuId)}"><span class="more-dots" aria-hidden="true">⋯</span></button>`;
 }
 
 // ── 기한 바꾸기(TASK-기한창): 창 주인은 task-due-pick.js 하나이고 할 일 화면(google-tasks.js)도 이 길을 쓴다.
@@ -59,6 +59,11 @@ export function closeTaskDue(opts = {}) {
   if (duePick) duePick.closeTaskDue(opts); else void closeBottomSheet(opts);
 }
 
+// 할 일 메뉴의 항목·차례는 여기 하나([할 일] 화면도 씀, RC1-01). files 'wait' = 답 전 흐린 자리, mine = 그 화면만의 항목 [key, 이름, 위험].
+export const taskMenuItems = ({done = false, late = false, files = false, mine = []} = {}) => [
+  ...(done ? [['reopen', '다시 할 일로']] : [...(late ? [['today', '오늘로']] : []), ['tomorrow', '내일로'], ['due', '기한 바꾸기']]),
+  ['edit', '수정'], ...(files ? [['files', '파일 붙이기', false, files === 'wait']] : []), ...mine, ['delete', '삭제', true]];
+export const taskIsLate = task => { const due = task ? dueDay(task) : ''; return !!due && due < todayDueKey(); };
 // One screen's line handling. Options:
 //   menuId, historyKey, parent  the anchored menu (one per screen; by default it sits in the open dialog the line is in, else the page)
 //   menuAttr                    the screen's dataset name on its ⋯ (e.g. 'journalTaskMenu')
@@ -162,10 +167,20 @@ export function createTaskInline({menuId, historyKey, parent = dialogOf, menuAtt
     openTaskDue(anchor, {name:shortName(task.title), value:dueDay(task), onPick:day => void moveDue(id, day, anchor)});
   }
   // S51-27: openMenu(줄, {id, at}) = ⋯가 없는 줄(달력 칸 안 할 일 막대)을 PC 우클릭한 자리에 같은 메뉴로 연다.
-  let menu = null, menuExtras = new Map();
+  let menu = null, menuExtras = new Map(), attachAsked = false;
+  // 앱을 막 연 때는 할 일 모듈이 아직 없을 수 있다: 흐린 [파일 붙이기] 자리를 먼저 두고, 모듈이 오면 다시 그린다(없는 것으로 굳지 않게).
+  const canAttach = id => {
+    const api = tasksApi(), again = () => menu?.refresh();
+    if (api?.canAttach) return api.canAttach(id, again);
+    if (attachAsked) return false;
+    attachAsked = true;
+    void ready().then(again, again);
+    return 'wait';
+  };
   const menuIds = new WeakMap();
   function openMenu(trigger, {id = '', at = null} = {}) {
     if (id) menuIds.set(trigger, id);
+    attachAsked = false;
     readyTaskDue();
     menu ||= createAnchoredMenu({id:menuId, className:'task-inline-menu', label:'할 일 관리', historyKey, parent, key:t => menuIds.get(t) || t.dataset[menuAttr],
       render:id => {
@@ -173,12 +188,10 @@ export function createTaskInline({menuId, historyKey, parent = dialogOf, menuAtt
         const task = look(id, active), done = task?.status === 'completed';
         const own = task ? extras(task, active) || [] : [];
         menuExtras = new Map(own.map(x => [x.key, x]));
-        const item = (action, text, danger) => `<button type="button" data-task-inline-action="${esc(action)}"${danger ? ' class="task-inline-danger"' : ''}>${esc(text)}</button>`;
-        const mine = own.map(x => item('x:' + x.key, x.label, x.danger)).join('');
         // HOME-기한지남펼침: 기한이 오늘보다 앞인 할 일에만 맨 위 [오늘로](기한 오늘이거나 없으면 없음).
-        const due = task ? dueDay(task) : '', late = !!due && due < todayDueKey();
-        return done ? item('reopen', '다시 할 일로') + item('edit', '수정') + mine
-          : (late ? item('today', '오늘로') : '') + item('tomorrow', '내일로') + item('due', '기한 바꾸기') + item('edit', '수정') + mine + item('delete', '삭제', true);
+        const files = task ? canAttach(task.id) : false;
+        return taskMenuItems({done, late:taskIsLate(task), files, mine:own.map(x => ['x:' + x.key, x.label, x.danger])})
+          .map(([action, text, danger, off]) => `<button type="button" data-task-inline-action="${esc(action)}"${danger ? ' class="task-inline-danger"' : ''}${off ? ' disabled' : ''}>${esc(text)}</button>`).join('');
       },
       onAction:(button, active) => {
         const id = active.id, action = button.dataset.taskInlineAction, el = active.trigger;
@@ -186,6 +199,7 @@ export function createTaskInline({menuId, historyKey, parent = dialogOf, menuAtt
         if (action === 'tomorrow') return void moveDue(id, tomorrowKey(), el);
         if (action === 'due') return chooseDue(id, el);
         if (action === 'edit') return openEditor(id, el);
+        if (action === 'files') { const task = look(id, el); return void (task && tasksApi()?.attachFiles?.(base(id, task))); }
         if (action === 'delete') return void remove(id, el);
         if (action === 'reopen') return void setDone(id, false, {el, undo:false, viaMenu:true});
         if (action?.startsWith('x:')) return void menuExtras.get(action.slice(2))?.run?.();

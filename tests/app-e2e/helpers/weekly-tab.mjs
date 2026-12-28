@@ -23,7 +23,7 @@ export async function openWeeklyTab(page) {
     await page.evaluate(day => window.KPTUJournal.showWeek(day), day);
     // 그 주를 다 그린 뒤(주 제목이 그 주 월요일) 다음 조작을 한다.
     const at = new Date(`${day}T00:00:00Z`); at.setUTCDate(at.getUTCDate() - ((at.getUTCDay() + 6) % 7));
-    await expect(page.locator('#journalRoot [data-journal-weekly-title]')).toContainText(`${at.getUTCMonth() + 1}월 ${at.getUTCDate()}일`);
+    await expect(page.locator('#journalRoot [data-journal-weekly-title]')).toContainText(`${at.getUTCMonth() + 1}.${at.getUTCDate()}~`);
   }
   await weeklyMark(page);
   await expect(page.locator('#journalRoot')).toHaveAttribute('data-journal-mode', 'week');

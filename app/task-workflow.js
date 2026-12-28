@@ -1,7 +1,8 @@
 import {emptyHtml} from './wait-state.js';
 import './enter-save.js'; // UI-엔터저장: shared Enter-to-save rule for the data-enter-save roots below
 import {createAnchoredMenu} from './anchored-menu.js';
-import {dueText,bindDue,paintDue} from './meeting-compact.js';
+import {bindDue,paintDue} from './meeting-compact.js';
+import {taskLineHtml} from './task-due.mjs'; // LOOK-다섯가지 ①: 할 일 한 줄 부품
 import {dueInText} from './when-in-text.mjs';
 // 요청 4814: 기한을 고르지 않은 후속 할 일은 글 속 날짜(기준 날 = 그 회의 날)를 기한으로 보인다. 넣은 줄을 고치다 비운 기한은 다시 채우지 않는다.
 const twDue=(text,due,cleared)=>due||(cleared?'':dueInText([text],{base:(document.querySelector('#meetingAt')?.value||'').slice(0,10)}));
@@ -15,7 +16,8 @@ let twSeq=0,twMenu=null;
 const twEsc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const twLine=()=>({title:document.querySelector('#meetingActionTitle'),due:document.querySelector('#meetingActionDue')});
 function twEmpty(list){if(!list.querySelector('.meeting-action-row'))list.innerHTML=emptyHtml()}
-function twActionRow(title,due){const id='a'+(++twSeq),row=document.createElement('div');row.className='gt-row gt-side-row pending meeting-action-row';row.dataset.meetingAction=id;row.dataset.title=title;row.dataset.due=due||'';row.innerHTML=`<span class="gt-check" aria-hidden="true"></span><button class="gt-main" type="button" data-meeting-action-edit="${id}"><b>${twEsc(title)}</b>${due?`<div class="gt-meta"><span class="gt-due">${twEsc(dueText(due))}</span></div>`:''}</button><button class="icon-btn gt-menu-trigger" type="button" data-meeting-action-menu="${id}" aria-label="할 일 관리: ${twEsc(title)}" aria-expanded="false" aria-controls="meetingActionMenu"><span class="more-dots" aria-hidden="true">⋯</span></button>`;return row}
+function twActionRow(title,due){const id='a'+(++twSeq),box=document.createElement('div');box.innerHTML=taskLineHtml({cls:'gt-side-row meeting-action-row',attrs:`data-meeting-action="${id}" data-task-inline-row`,title,day:due||'',open:`data-meeting-action-edit="${id}"`,more:`data-meeting-action-menu="${id}" aria-controls="meetingActionMenu"`});
+  const row=box.firstElementChild;row.dataset.title=title;row.dataset.due=due||'';return row}
 function twAddAction(){const {title,due}=twLine(),list=document.querySelector('#meetingActionList');if(!title||!list)return;const text=title.value.trim();if(!text){title.focus();return}list.querySelector('[data-wait-empty]')?.remove();list.appendChild(twActionRow(text,twDue(text,due?.value||'',title.dataset.dueSeen==='1')));title.value='';delete title.dataset.dueSeen;if(due){due.value='';paintDue(due)}title.focus()}
 function twEditAction(row){const {title,due}=twLine();if(!row||!title)return;const list=row.parentElement;title.value=row.dataset.title||'';title.dataset.dueSeen='1';if(due){due.value=row.dataset.due||'';paintDue(due)}row.remove();if(list)twEmpty(list);document.querySelector('#meetingActionLine')?.classList.remove('hidden');title.focus()}
 function twRemoveAction(row){const list=row?.parentElement;row?.remove();if(list)twEmpty(list);twLine().title?.focus()}

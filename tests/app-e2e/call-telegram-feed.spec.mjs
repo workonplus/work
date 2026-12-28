@@ -284,8 +284,8 @@ test('빈 상태: 표는 있고 줄이 없으면 빈 한 줄',async({page})=>{
  await expect(page.locator('#callsView [data-cf-empty="none"][data-wait-empty]')).toHaveText('없음');
  await expect(page.locator('#callsView [data-cf-box="personal"]')).toHaveText('개인 통화함 0 ›');
  await openMenu(page,390,'텔레그램 소식');
- await expect(page.locator('#telegramView [data-tg-empty="none"][data-wait-empty]')).toHaveText('없음');
- await expect(page.locator('#telegramView [data-tg-today]')).toHaveText('오늘 받은 소식 없음');
+ await expect(page.locator('#telegramView [data-tg-empty="none"][data-wait-empty]')).toHaveText('받은 소식이 없어요');
+ await expect(page.locator('#telegramView [data-tg-today]')).toHaveText(''); // 같은 말을 두 번 하지 않는다(CC149-K)
  expect(f.errors).toEqual([]);
 });
 

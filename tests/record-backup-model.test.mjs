@@ -113,3 +113,15 @@ test('DRVFIX: 폴더 문제 코드의 일상어 안내와 자동 백업 멈춤',
   assert.match(src, /if \(FOLDER_PROBLEMS\.includes\(s\.folder_error\)\) \{ folderLine\(s\.folder_error\); return; \}/, '상태에 폴더 문제가 있으면 자동 백업 전에 멈춘다');
   assert.match(src, /putNotice\(FOLDER_KEY/);
 });
+
+// 자동 백업이 말없이 멈추지 않게: 마지막 성공이 14일을 넘었는데 이번에도 안 됐거나, 드라이브 연결이 끊겼을 때만 한 줄.
+test('자동 백업 멈춤 한 줄: 13일은 없음·15일은 있음, 연결 끊김은 바로', () => {
+  const now = Date.parse('2026-12-28T00:00:00Z'), ago = d => new Date(now - d * 86400000).toISOString();
+  assert.equal(C.stoppedNotice('무엇이든', ago(13), now), null);
+  assert.equal(C.stoppedNotice('무엇이든', ago(14), now), null, '14일을 넘어야');
+  assert.deepEqual(C.stoppedNotice('무엇이든', ago(15), now), {text: '자동 백업이 15일째 안 됐어요', action: '보기', to: 'backup'});
+  assert.equal(C.stoppedNotice('BACKUP_BUSY', ago(15), now), null, '다른 창이 백업하는 중');
+  for (const last of [null, undefined, 'x']) assert.equal(C.stoppedNotice('무엇이든', last, now), null, '날짜를 모르면 며칠째라고 하지 않는다');
+  assert.equal(C.stoppedNotice('DRIVE_AUTH_EXPIRED', null, now).action, '다시 연결');
+  assert.equal(C.stoppedNotice('DRIVE_NOT_CONNECTED', null, now).action, '연결');
+});

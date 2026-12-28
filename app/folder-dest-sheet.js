@@ -60,14 +60,14 @@ function paintNow() {
     const blocked = !r.root && !!s.blocked?.(r.id);
     return ftFolderRowHtml({name: r.name, depth: r.depth, open: r.open, hasContent: r.hasKids, current: r.key === cur, off: false,
       className: [r.root ? 'fx-root' : '', blocked ? 'fd-blocked' : ''].filter(Boolean).join(' '), color: r.root ? null : r.color,
-      icon: r.root ? (s.rootIcon || ftIconHtml({open: r.open && r.hasKids})) : null, tag: [here ? '지금 여기' : '', r.root ? '' : String(s.tag?.(r.id) || '')].filter(Boolean).join(' · '),
+      icon: r.root ? (s.rootIcon || ftIconHtml({open: r.open && r.hasKids})) : byId(r.id)?.icon || null, tag: [here ? '지금 여기' : '', r.root ? '' : String(s.tag?.(r.id) || '')].filter(Boolean).join(' · '),
       mainAttrs: {'data-fx-dest-pick': r.key, 'data-fx-dest-name': r.name},
       toggle: {attrs: {'data-fx-dest-twist': r.key}, label: `${r.name} ${r.open && r.hasKids ? '접기' : '펼치기'}`}});
   }).join('');
   const chips = (s.recent || []).map(id => byId(id)).filter(Boolean).slice(0, 3).map(f => ({key: f.id, name: f.name, on: f.id === cur, icon: ftIconHtml({color: f.color ?? null, className: 'ft-ico fd-chip-ico'})}));
   const why = cur === undefined ? '' : reasonOf(cur);
   const at = cur === undefined ? '' : folderSheetPath(folders, cur, s.rootName) + (why ? ` — ${why}` : '');
-  const canMk = typeof s.mkdir === 'function' && cur !== undefined && !(cur !== ROOT && s.blocked?.(cur)) && !s.busy && !(cur === ROOT && s.rootMk === false);
+  const canMk = typeof s.mkdir === 'function' && cur !== undefined && !(cur !== ROOT && (s.blocked?.(cur) || byId(cur)?.leaf)) && !s.busy && !(cur === ROOT && s.rootMk === false);
   box.innerHTML = destSheetHtml({title: s.title, titleId: 'fdSheetTitle', chips, chipsLabel: s.recentLabel || '최근 넣은 곳', tree, wait: waitHtml({rows: 3}),
     at, canMk, mk: typeof s.mkdir === 'function', canGo: cur !== undefined && !why && !s.busy, goLabel: s.goLabel || '여기에 옮기기', note: s.note || '', treeLabel: s.treeLabel || '옮길 폴더', extra: s.extra?.label || ''});
 }
@@ -136,7 +136,7 @@ function onClick(e) {
 
 // 창 열기. opts:
 //  title('1개 옮길 곳'), rootName('자료실'), rootIcon(HTML, 없으면 폴더 그림), folders(납작한 목록 또는 그 목록을 돌려주는 함수:
-//  id·name·parent_id·sort_order·color), recent(최근 폴더 id 배열), current(지금 든 곳: id, null = 맨 위, undefined = 모름),
+//  id·name·parent_id·sort_order·color, icon·leaf(새 폴더 못 만듦)), recent(최근 폴더 id 배열), current(지금 든 곳: id, null = 맨 위, undefined = 모름),
 //  tag(id) → 줄 끝 작은 글(같은 이름 폴더의 위치·'꺼짐' 등, 없으면 빈 글),
 //  start(처음 고른 곳: id·null(맨 위)·undefined(고르지 않음)), blocked(id → 까닭 글, 옮길 수 없는 폴더), allowRoot(기본 true), rootReason,
 //  goLabel(기본 '여기에 옮기기'), note(나무 위 한 줄), mkdir(parentId|null, name) → 만든 폴더 {id,name,...}(없으면 [새 폴더] 없음), rootMk(false = 맨 위에 못 만듦),

@@ -77,8 +77,8 @@ async function pcCompact(locator,label){const m=await measure(locator);expect(m.
 test('PC 1280: 큰 버튼은 회의 [+ 회의 결과]와 같은 36px, 옆 입력칸도 같은 높이·같은 줄, 누르는 범위 44px',async({page})=>{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await boot(page,1280);
- await open(page,'meetings');await pcCompact(page.locator('#newMeetingBtn'),'사업 보고');/* BIZ-버튼줄정리(10/29) → BIZ-위쪽정돈PC(11/09): 사업 보고 [+]는 작은 32px 아이콘(누르는 범위 44px) */
- await open(page,'library');{const b=await page.locator('#newDocumentBtn').boundingBox();expect([b.width,b.height],'#newDocumentBtn').toEqual([32,32]);}/* LIB-위쪽한줄(11/09): 자료실 [+]는 위 줄 작은 아이콘 32px */
+ await open(page,'meetings');await pcCompact(page.locator('#newMeetingBtn'),'사업 보고');/* BIZ-버튼줄정리(10/29) → BIZ-위쪽정돈PC(11/09): 사업 보고 만드는 단추는 32px(누르는 범위 44px) */
+ await open(page,'library');await pcCompact(page.locator('#newDocumentBtn'),'자료 등록');/* LOOK-다섯가지 ③: 모든 화면 같은 32px 글자 단추 */
  await open(page,'projects');await pcCompact(page.locator('#newProjectBtn'),'사업영역');
  await open(page,'home');await pcCompact(page.locator('#homeView [data-journal-save]'),'업무일지 저장'); // CAMPOS: 칸 아래 글자 단추 32px
  // QUICK-입력정리(2026-11-28): 홈·잊지 말기 손 입력칸은 지웠다 — 남은 [할 일] 입력 줄을 본다.
@@ -98,16 +98,11 @@ test('PC 1280: 큰 버튼은 회의 [+ 회의 결과]와 같은 36px, 옆 입력
  expect(errors).toEqual([]);
 });
 
-test('폰 390: 동그란 [+]는 그대로, 빠른 입력 [추가]는 입력칸과 같은 40px(NOTE-입력줄높이)',async({page})=>{
+// LOOK-다섯가지 ④(2026-12-28): 폰의 만드는 단추는 모든 화면에서 아래 오른쪽 떠 있는 44×44 [+] 하나.
+test('폰 390: 떠 있는 [+]는 모든 화면 44px, 빠른 입력 [추가]는 입력칸과 같은 40px(NOTE-입력줄높이)',async({page})=>{
  await boot(page,390);
- // MTG-프로젝트합치기 ①: [+ 사업영역]은 사업영역 관리 창 머리줄의 작은 [+](32px)라 둥근 [+] 묶음에서 뺀다.
- await open(page,'projects');expect((await page.locator('#newProjectBtn').boundingBox()).height).toBe(32);
- // LIB-위쪽한줄(11/09): 자료실 [+]도 사업 보고처럼 위 줄 오른쪽 32px 작은 아이콘(떠 있지 않음).
- await open(page,'library');{const b=await page.locator('#newDocumentBtn').boundingBox();expect([b.width,b.height],'#newDocumentBtn').toEqual([32,32]);
-  expect(await page.locator('#newDocumentBtn').evaluate(el=>getComputedStyle(el).position)).not.toBe('fixed');}
- // BIZ-위쪽정돈(11/09 01:22 확정안, 사업 보고만 예외): 사업 보고 [+]는 떠 있는 36px 동그라미가 아니라 맨 위 줄 오른쪽 32px 작은 아이콘(떠 있지 않음).
- await open(page,'meetings');{const b=await page.locator('#newMeetingBtn').boundingBox();expect([b.width,b.height],'#newMeetingBtn').toEqual([32,32]);
-  expect(await page.locator('#newMeetingBtn').evaluate(el=>getComputedStyle(el).position)).not.toBe('fixed');}
+ for(const [name,id] of [['projects','#newProjectBtn'],['library','#newDocumentBtn'],['meetings','#newMeetingBtn']]){
+  await open(page,name);const b=await page.locator(id).boundingBox();expect([b.width,b.height],id).toEqual([44,44]);await expect(page.locator(id)).toHaveCSS('position','fixed');}
  await open(page,'tasks');const tq=page.locator('#tasksView [data-home-quick]');
  await expect(tq.locator('[data-quick-save]')).toHaveCount(1); // QUICK-추가칸안
 });

@@ -19,6 +19,11 @@ export const UPCOMING_KIND = "morning";
 export const upcomingRef = (day: string) => `up:${day}`;
 export const DUE_KIND = "task_due";
 export const dueRef = (day: string) => `td:${day}`;
+// 구글 연결이 끊겨(다시 연결해야 풀림) ①·②를 못 보낸 날의 알림. 새 종류를 만들지 않고 못 보낸 종류(할 일 기한 먼저)로 보내 그 종류의 끄기·조용한 시간을 그대로 따른다.
+// 하루 한 번: 기록 열쇠 gl:<서울 날짜>. 누르면 할 일 화면([구글 할 일 다시 연결]이 뜨는 자리, done-items.ts openPath).
+export const LINK_REF = "gl:";
+export const linkRef = (day: string) => `${LINK_REF}${day}`;
+export const LINK_TITLE = "구글 연결이 끊겨 일정·할 일 알림이 멈췄어요. 다시 연결해 주세요"; // 40자 안(_shared/fcm-send.ts TITLE_MAX)
 export const DUE_TITLES = 3;       // 알림에 이름을 싣는 할 일 수(넘으면 '외 n개')
 export const DUE_TITLE_MAX = 18;   // 여럿일 때 할 일 이름 한 개의 길이
 export const DUE_LINE_MAX = 80;    // 한 줄 전체(_shared/fcm-send.ts titleMax('task_due')·폰 앱 PushRules MAX_TITLE과 같음)

@@ -79,6 +79,7 @@ test.describe('점선 추천으로 넣기 PC 1280',()=>{
     // 되돌리기(줄) — 마지막에 넣은 O3이 폴더 밖으로.
     await page.locator('#libraryFolderStatusLine .lu-undo').click();
     await expect.poll(()=>folderOf(s,O3)).toBe(null);
+    await expect(page.locator('#libraryFolderStatusLine .lu-undo')).toHaveCount(0); // 되돌린 알림까지 그려진 뒤에 다시 넣는다(늦게 온 그 알림이 새 [되돌리기]를 덮지 않게)
     // Ctrl+Z — 한 번 더 넣고 키로 되돌린다.
     await markOldUndo(page);
     await tip(O3).click();

@@ -150,7 +150,7 @@ test('앨범 탭: [－][＋]로 큰 칸 → 작은 그림 목록 → 한 줄 목
   await expect(list).toHaveAttribute('data-view', 'thumb');
   const jeju = list.locator('[data-photos-album="t1"]');
   await expect(jeju.locator('.photos-album-name')).toHaveText('#제주');
-  await expect(jeju.locator('.photos-album-meta')).toHaveText('2장 · 2026.10.2–10.30');
+  await expect(jeju.locator('.photos-album-meta')).toHaveText('2장 · 10.2~10.30');
   await expect(jeju.locator('[data-photos-al-cover]')).toBeVisible();
   // 한 줄 목록: 그림 없이 이름 … 장수.
   await minus.click();

@@ -87,13 +87,14 @@ for (const width of [412, 884, 1280, 1440]) test(`${width}: 맨 위 한 줄 + �
   const state = makeState();
   await open(page, state, width);
   const bar = page.locator('#reportFilterBar');
-  // S67-75 UI-걸러보기칩하나(사용자 A안): 폰(412)은 고르기 상자들이 줄에 다 안 들어가 칩 하나 — 칩이 윗줄 [+]와 같은 줄, 상자는 칩이 여는 창 안(한 줄에 하나씩).
+  // S67-75 UI-걸러보기칩하나(사용자 A안): 폰(412)은 고르기 상자들이 줄에 다 안 들어가 칩 하나 — 칩은 앱 머리 줄, 상자는 칩이 여는 창 안(한 줄에 하나씩).
   // ORG-탭안보기메뉴 ②(사용자 "B안"): PC(761px~)는 늘 거르기 단추 하나(큰 탭 줄 오른쪽), 상자는 단추가 여는 창 안.
   const inChip = width >= 761 || await reportBoxesInChip(page);
   if (inChip) {
     const [c, add] = await Promise.all([page.locator('#reportFilterChip').boundingBox(), page.locator('#newMeetingBtn').boundingBox()]);
-    expect(Math.abs((c.y + c.height / 2) - (add.y + add.height / 2))).toBeLessThanOrEqual(2);
-    expect(c.x + c.width).toBeLessThanOrEqual(add.x);
+    // LOOK-다섯가지 ④: 폰 [+]는 머리 줄이 아니라 아래 오른쪽에 떠 있다.
+    if (width < 761) expect(add.y).toBeGreaterThan(600);
+    else { expect(Math.abs((c.y + c.height / 2) - (add.y + add.height / 2))).toBeLessThanOrEqual(2); expect(c.x + c.width).toBeLessThanOrEqual(add.x); }
     await openReportBoxes(page);
   }
   await expect(bar).toBeVisible();

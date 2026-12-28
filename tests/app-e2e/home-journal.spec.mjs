@@ -62,18 +62,18 @@ for (const [width, height] of WIDTHS) {
     // ⑦ 옛 홈 '사업 보고 후속' 칸·파란 꼬리표 없음.
     await expect(page.locator('#homeView')).not.toContainText('사업 보고 후속');
     await expect(page.locator('#homeView [data-home-card]')).toHaveCount(0);
-    // ⑧ 할 일 줄: 기한 '오늘'은 작은 진회색(--kptu-muted, 노란색 아님), 연결된 사업 보고 이름은 흐린 글씨(--kptu-faint).
+    // ⑧ 할 일 줄: 기한 '오늘'은 작은 진회색(--kptu-muted, 노란색 아님).
     const todo = root(page).locator('[data-journal-group="todo"] li[data-journal-task="today"]');
     await expect(todo.locator('[data-journal-task-due]')).toHaveText('오늘');
-    await expect(todo.locator('[data-journal-task-due]')).toHaveClass(/task-due-text/);
-    await expect(todo.locator('[data-journal-task-meeting]')).toHaveText('테스트 회의');
+    await expect(todo.locator('[data-journal-task-due]')).toHaveClass(/ds-task-due/);
+    // LOOK-다섯가지 ①(2026-12-28): 할 일은 어느 화면이든 제목·기한만 한 줄 — 연결된 사업 보고 이름은 줄에 쓰지 않는다.
+    await expect(todo).not.toContainText('테스트 회의');
     const colors = await todo.evaluate(li => {
       const probe = v => { const e = document.createElement('span'); e.style.color = `var(${v})`; li.append(e); const c = getComputedStyle(e).color; e.remove(); return c; };
-      return {due: getComputedStyle(li.querySelector('[data-journal-task-due]')).color, meeting: getComputedStyle(li.querySelector('[data-journal-task-meeting]')).color,
-        muted: probe('--kptu-muted'), faint: probe('--kptu-faint'), warning: probe('--kptu-warning'), ink: probe('--kptu-ink')};
+      return {due: getComputedStyle(li.querySelector('[data-journal-task-due]')).color,
+        muted: probe('--kptu-muted'), warning: probe('--kptu-warning'), ink: probe('--kptu-ink')};
     });
     expect(colors.due).toBe(colors.muted);expect(colors.due).not.toBe(colors.warning);expect(colors.due).not.toBe(colors.ink);
-    expect(colors.meeting).toBe(colors.faint);
     // 기한 지난 것(10/3)은 '오늘 한 장' '못 한 것' 접힌 줄 안에 '지남 10.3'(HOME-오늘한장).
     const overdue = await openSheetRow(page, 'missed');
     await expect(overdue.locator('[data-sheet-count]')).toHaveText('1');

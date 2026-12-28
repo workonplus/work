@@ -109,7 +109,7 @@ test('다음 일정 기간 묶기(ORGNOWDAYS)', () => {
   const g = groupNext([r('2026-12-21'), r('2026-12-22'), r('2026-12-23')]);
   assert.equal(g.length, 1);
   assert.deepEqual([g[0].day, g[0].end], ['2026-12-21', '2026-12-23']);
-  assert.equal(mdRange(g[0].day, g[0].end), '12.21.~12.23.');
+  assert.equal(mdRange(g[0].day, g[0].end), '12.21~12.23');
   assert.equal(groupNext([r('2026-12-21'), r('2026-12-23')]).length, 2);              // 끊긴 날짜
   assert.equal(groupNext([r('2026-12-21'), r('2026-12-22', '다른 글')]).length, 2);   // 글 다름
   assert.equal(groupNext([r('2026-12-21'), r('2026-12-22', '가 투표 진행', [1])]).length, 2); // 근거 다름

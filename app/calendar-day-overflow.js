@@ -14,8 +14,8 @@ import {planMarkOf,planMarkEl,planMarkSuffix} from './report-plan-mark.js';
   const taskDate=ev=>ev.date||(ev.start?seoulDateKey(ev.start):'');
   function eventRow(ev){
     // Google tasks (CAL-할일) keep the month view's task chip; calendar-tasks.js opens the task editor for them.
-    // UI-디자인손질 2: an overdue one also shows a small "지남" on the right (its aria-label already says 기한 지남).
-    if(ev.source==='task'){const t=window.KPTUCalendarMonthView?.taskButton?.(ev,'cmv-day-event');if(t){const main=document.createElement('span');main.className='gt-day-main';main.append(t.querySelector('.cmv-event-title'));main.insertAdjacentHTML('beforeend',window.KPTUGoogleTasks?.taskMeta?.({due:taskDate(ev)})||'');t.append(main);if(ev.overdue&&!ev.done)t.insertAdjacentHTML('beforeend','<span class="kptu-day-overdue" aria-hidden="true">지남</span>');return t}}
+    // LOOK-다섯가지 ①: 다른 화면의 할 일과 같은 한 줄 부품(ds-task-*, 모양은 ui-standard.css .ds-task). 지난 기한은 기한 글자('지남 10.3')가 말한다.
+    if(ev.source==='task'){const t=window.KPTUCalendarMonthView?.taskButton?.(ev,'cmv-day-event');if(t){const main=document.createElement('span'),title=t.querySelector('.cmv-event-title');main.className='gt-day-main ds-task-main';title.classList.add('ds-task-title');main.append(title);t.classList.add('ds-task-press');t.querySelector('.cmv-task-mark').classList.add('ds-task-check');main.insertAdjacentHTML('beforeend',window.KPTUGoogleTasks?.taskMeta?.({due:taskDate(ev),status:ev.done?'completed':''})||'');t.append(main);return t}}
     const b=document.createElement('button');b.type='button';b.className='cal-event cmv-day-event '+(ev.source==='google'?'google cp-event':'cm-app');
     if(ev.source==='google'){b.dataset.googleEvent=ev.id;b.dataset.googleCalendar=ev.calendarId||'primary'}else b.dataset.appEvent=ev.id;
     b.style.background=ev.color||'#7656a8';b.style.color=ev.text||'#fff';
@@ -28,8 +28,8 @@ import {planMarkOf,planMarkEl,planMarkSuffix} from './report-plan-mark.js';
   // UI-할일조작통일 → TASK-바로처리통일: each task row sits beside a ⋯ button, the shared task line's menu (task-inline.js, opened by
   // calendar-tasks.js). On a PC it shows on the hovered / focused row only (ui-standard.css [data-task-inline-row]).
   function taskLine(ev,row){
-    const wrap=document.createElement('div');wrap.className='gt-day-row';wrap.dataset.calendarTaskLine=ev.id;wrap.dataset.taskInlineRow='';
-    const menu=document.createElement('button');menu.type='button';menu.className='gt-day-menu task-inline-more';menu.dataset.calendarTaskMenu=ev.id;
+    const wrap=document.createElement('div');wrap.className='gt-day-row ds-task';wrap.dataset.calendarTaskLine=ev.id;wrap.dataset.taskInlineRow='';
+    const menu=document.createElement('button');menu.type='button';menu.className='gt-day-menu task-inline-more ds-task-more';menu.dataset.calendarTaskMenu=ev.id;
     menu.innerHTML='<span class="more-dots" aria-hidden="true">⋯</span>';menu.setAttribute('aria-label',(ev.title||'제목 없음')+' 메뉴');menu.setAttribute('aria-haspopup','true');menu.setAttribute('aria-expanded','false');menu.setAttribute('aria-controls','calendarTaskMenu');
     wrap.append(row,menu);return wrap;
   }

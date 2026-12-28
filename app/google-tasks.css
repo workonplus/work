@@ -8,13 +8,8 @@
 #gtTaskSection .gt-head #newTaskBtn{flex:none;margin-left:auto;white-space:nowrap}
 .gt-note{font-size:10px;color:var(--kptu-muted);font-weight:600}
 .gt-list{display:grid;margin-top:var(--kptu-space-2)}
-.gt-row{display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--kptu-space-2);align-items:center;border-top:1px solid var(--kptu-border);padding:var(--kptu-space-2) 3px;min-height:48px}
-#gtTaskBody .gt-row{grid-template-columns:44px minmax(0,1fr) 44px;column-gap:var(--kptu-space-2)}
-.gt-row.pending .gt-main b{font-weight:750}.gt-row.completed{opacity:.5}.gt-row.completed .gt-main b{text-decoration:line-through;font-weight:600}
-/* The check is drawn in CSS, centred in the circle; pending and completed share one size and position. */
-:is(#gtTaskSection,.gt-linked) .gt-check{position:relative;box-sizing:border-box;flex:none;width:22px;height:22px;min-width:22px;min-height:22px;padding:0;margin:0;border:2px solid var(--kptu-success);border-radius:var(--kptu-radius-pill);background:var(--kptu-surface);font-size:0;line-height:0;cursor:pointer}
-:is(#gtTaskSection,.gt-linked) .gt-row.completed .gt-check{background:var(--kptu-success)}
-:is(#gtTaskSection,.gt-linked) .gt-row.completed .gt-check::after,#gtTaskSection .gt-row.gt-anim-off .gt-check::after{content:'';position:absolute;left:50%;top:50%;box-sizing:border-box;width:6px;height:10px;border:solid var(--kptu-on-primary);border-width:0 2px 2px 0;transform:translate(-50%,-62%) rotate(45deg)}
+/* 할 일 한 줄의 모양은 ui-standard.css .ds-task 한 곳(LOOK-다섯가지 ①). 여기에는 끝내고 되돌릴 때의 움직임과 줄 아래 붙는 것만 있다. */
+#gtTaskSection .gt-row.gt-anim-off .gt-check::after{content:'';position:absolute;left:50%;top:50%;box-sizing:border-box;width:6px;height:10px;border:solid var(--kptu-on-primary);border-width:0 2px 2px 0;transform:translate(-50%,-62%) rotate(45deg)}
 /* Tap effect (PR 1-보완): the circle fills and the check draws (short leg, then long leg), the title is struck, then the row fades
    before it moves; gt-anim-off plays the same in reverse. --gt-t is a negative delay set by google-tasks.js so a re-render continues
    an effect instead of restarting it. Timings match SETTLE_MS and ARRIVE_MS there. */
@@ -33,20 +28,13 @@
 @keyframes gt-draw{0%{clip-path:inset(calc(100% - 2px) 100% 0 0)}40%{clip-path:inset(calc(100% - 2px) 0 0 0)}100%{clip-path:inset(0)}}
 @keyframes gt-strike{from{text-decoration-color:transparent}to{text-decoration-color:currentColor}}
 @media(prefers-reduced-motion:reduce){#gtTaskSection .gt-row,#gtTaskSection .gt-row .gt-check,#gtTaskSection .gt-row .gt-check::after,#gtTaskSection .gt-row .gt-main b{animation:none!important}}
-#gtTaskBody .gt-check{width:44px;height:44px;min-width:44px;min-height:44px;border:0;background:transparent}
-#gtTaskBody .gt-row.completed .gt-check{background:transparent}
-#gtTaskBody .gt-check::before{content:'';position:absolute;box-sizing:border-box;width:22px;height:22px;left:11px;top:11px;border:2px solid var(--kptu-success);border-radius:var(--kptu-radius-pill);background:var(--kptu-surface)}
-#gtTaskBody .gt-row.completed .gt-check::before{background:var(--kptu-success)}
 #gtTaskBody .gt-row.gt-anim-on .gt-check,#gtTaskBody .gt-row.gt-anim-off .gt-check{animation:none}
 #gtTaskBody .gt-row.gt-anim-on .gt-check::before{animation:gt-fill 160ms ease-out var(--gt-t,0ms) both}
 #gtTaskBody .gt-row.gt-anim-off .gt-check::before{animation:gt-fill 160ms ease-in calc(var(--gt-t,0ms) + 160ms) reverse both}
-/* D-3e visible 32px control centred inside its own 44px tap target. */
-#gtTaskBody .gt-menu-trigger{box-sizing:border-box;position:relative;width:44px;height:44px;min-width:44px;min-height:44px;padding:6px;border:0;background:transparent;color:var(--kptu-muted);font-size:22px;line-height:32px}
-#gtTaskBody .gt-menu-trigger::before{content:'';position:absolute;inset:6px;border-radius:var(--kptu-radius-md)}
-#gtTaskBody .gt-menu-trigger:hover::before{background:var(--kptu-surface-subtle);z-index:-1}
 .gt-task-menu{position:fixed;inset:auto;margin:0;box-sizing:border-box;padding:4px;border:1px solid var(--kptu-border);border-radius:var(--kptu-radius-md);background:var(--kptu-surface);color:var(--kptu-ink);box-shadow:var(--kptu-shadow-float);z-index:1600;overflow:auto}
 .gt-task-menu[hidden]{display:none}
-.gt-task-menu button{display:block;width:100%;height:44px;min-height:44px;padding:0 12px;text-align:left;border:0;border-radius:var(--kptu-radius-md);background:transparent;color:var(--kptu-ink);font-size:var(--kptu-text-meta);font-weight:700;cursor:pointer}
+.gt-task-menu button{display:block;width:100%;height:44px;min-height:44px;padding:0 12px;text-align:left;border:0;border-radius:var(--kptu-radius-md);background:transparent;color:var(--kptu-ink);font-size:var(--ds-text-row);font-weight:var(--ds-weight-regular);cursor:pointer}
+.gt-task-menu button:disabled{opacity:.5;cursor:default}
 .gt-task-menu button:hover{background:var(--kptu-surface-subtle)}
 .gt-task-menu button:focus-visible,#gtTaskBody .gt-menu-trigger:focus-visible{outline:2px solid var(--kptu-primary);outline-offset:2px}
 #gtUndoDeletes:empty{display:none}
@@ -54,12 +42,10 @@
 .gt-undo-item span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gt-undo-item button{flex:none;min-width:44px;min-height:36px;padding:0 var(--kptu-space-3);border:0;border-radius:var(--kptu-radius-md);font-size:var(--kptu-text-meta);background:transparent;color:var(--kptu-success);font-weight:700;cursor:pointer}
 @media(prefers-reduced-motion:reduce){#gtTaskBody .gt-row .gt-check::before{animation:none!important}}
-.gt-main{min-width:0;border:0;background:transparent;text-align:left;padding:0;color:inherit;cursor:pointer}
-.gt-main b{display:block;font-size:13px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .gt-meta{display:flex;gap:var(--kptu-space-2);align-items:center;margin-top:3px;font-size:10px;color:var(--kptu-muted);min-width:0}.gt-meta span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .gt-group{min-width:0;border-bottom:1px solid var(--kptu-border)}
 .gt-group-head{margin:0;padding:var(--kptu-space-2) 3px 4px;font-size:12px;font-weight:750;color:var(--kptu-muted)}
-.gt-overdue .gt-group-head,.gt-row.overdue .gt-due{color:var(--kptu-danger);font-weight:700}
+.gt-overdue .gt-group-head{color:var(--kptu-danger);font-weight:700}
 #gtCompleted>summary,#gtLater>summary{display:flex;align-items:center;gap:5px;min-height:44px;cursor:pointer;list-style:none}
 #gtCompleted>summary::-webkit-details-marker,#gtLater>summary::-webkit-details-marker{display:none}
 .gt-connect{margin-top:var(--kptu-space-2)}.gt-status{padding:var(--kptu-space-3) 3px;color:var(--kptu-muted);font-size:11px}.gt-reconnect{border-color:var(--kptu-border-strong);color:var(--kptu-success)}.gt-retry{margin-left:8px;min-height:34px}.gt-sync{display:inline-flex;align-items:center;flex-wrap:wrap}
@@ -70,47 +56,15 @@
 /* S52-01 UI-사업영역조직고르기창: 연결은 '사업영역'·'조직' 두 줄(area-org-picker.css). 상자·목록 없이 다른 칸과 같은 흐름. */
 .gt-links{min-width:0;margin:var(--kptu-space-1) 0}
 .gt-link-body{min-width:0}
-.gt-row.gt-side-row{grid-template-columns:minmax(0,1fr) auto}
-.gt-linked .gt-row.gt-side-row{grid-template-columns:auto minmax(0,1fr) auto}
-div.gt-main{cursor:default}
 .gt-linked-msg{padding:4px 3px;font-size:11px}.gt-linked-msg:empty{display:none}
-/* TASK-바로처리통일: 담당조직·프로젝트 상세 할 일 줄 오른쪽 ⋯(공용 task-inline.js, [연결 해제]도 이 안). 할 일 화면 줄의 ⋯와 같은 44px 투명 칸(ORG-PC상세정리 ③의
-   모양을 모든 폭에 그대로). PC(761px~) hover/focus 때만 보이는 규칙은 ui-standard.css [data-task-inline-row]. */
-.gt-linked .gt-linked-more{display:grid;place-items:center;box-sizing:border-box;width:var(--kptu-touch-target,44px);height:var(--kptu-touch-target,44px);min-width:0;min-height:0;margin:-6px 0;padding:0;border:0;border-radius:var(--kptu-radius-md);background:transparent;box-shadow:none;color:var(--kptu-muted);font-size:20px;line-height:1;cursor:pointer}
-.gt-linked .gt-linked-more:hover{background:var(--kptu-surface-subtle)}
-.gt-linked .gt-linked-more:focus-visible{outline:2px solid var(--kptu-primary);outline-offset:-2px}
 :is(#gtTaskModal,#gtPickModal):not(.hidden){z-index:60}
-@media(max-width:760px){.gt-head{align-items:flex-start}.gt-row{padding:7px 2px}.gt-main b{font-size:12.5px}.gt-note:not(.gt-sync){display:none}.gt-meta{gap:6px}.gt-meta span:last-child{max-width:42%}}
-#mrdTasks .gt-row{grid-template-columns:44px minmax(0,1fr) auto;gap:var(--kptu-space-2)}
-#mrdTasks .gt-check{width:44px;height:44px;min-width:44px;min-height:44px;border:0;background:transparent}
-#mrdTasks .gt-row.completed .gt-check{background:transparent}
-#mrdTasks .gt-check::before{content:'';position:absolute;box-sizing:border-box;width:22px;height:22px;left:11px;top:11px;border:2px solid var(--kptu-success);border-radius:var(--kptu-radius-pill);background:var(--kptu-surface)}
-#mrdTasks .gt-row.completed .gt-check::before{background:var(--kptu-success)}
-#mrdTasks .gt-row.completed .gt-check::after{left:22px}
-#mrdTasks .gt-row.pending .mrd-task-main b{font-weight:750}
-#mrdTasks .gt-row.completed .mrd-task-main b{text-decoration:line-through;font-weight:600}
+@media(max-width:760px){.gt-head{align-items:flex-start}.gt-note:not(.gt-sync){display:none}}
 [data-gt-unlinked-heading] { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 [data-gt-show-all] { position:relative; border:0; background:transparent; color:var(--kptu-primary-ink); line-height:20px; font-family:inherit; font-size:12px; font-weight:700; padding:0; margin-left:auto; cursor:pointer; }
 [data-gt-show-all]::after { content:''; position:absolute; top:50%; left:0; width:100%; min-width:44px; height:44px; transform:translateY(-50%); }
 
 /* Only the task screen and calendar date dialog adopt D-할일화면정리 typography. */
-/* TASK-제목날짜만(2026-11-09): 할 일 줄은 '○ 제목… 날짜 ⋯' 한 줄. 날짜는 모든 줄에서 같은 폭의 오른쪽 칸(같은 세로줄), 줄 높이는 모두 같다. 연결 이름은 줄에 쓰지 않는다. */
-:root{--gt-date-w:78px}
-:is(#gtTaskBody,.gt-linked) .gt-main{display:grid;grid-template-columns:minmax(0,1fr) var(--gt-date-w);column-gap:var(--kptu-space-2);align-items:center}
-:is(#gtTaskBody,.gt-linked) .gt-main>.gt-meta{margin:0;justify-content:flex-end;text-align:right}
-:is(#gtTaskBody,.gt-linked) .gt-main>.gt-meta span{max-width:none;overflow:visible}
-#gtTaskBody .gt-main b{font-size:14px;line-height:1.4;white-space:nowrap;display:block;overflow:hidden;text-overflow:ellipsis}
-:is(#gtTaskBody,#calendarDayTasks) .gt-meta{display:flex;gap:4px;min-width:0;font-size:12px;color:var(--kptu-muted)}
-:is(#gtTaskBody,#calendarDayTasks) .gt-meta .gt-due{flex:none;max-width:none}
-#calendarDayTasks .gt-day-main{min-width:0;flex:1;display:grid;grid-template-columns:minmax(0,1fr) var(--gt-date-w);column-gap:var(--kptu-space-2);align-items:center}
-#calendarDayTasks .gt-day-main>.gt-meta{margin:0;justify-content:flex-end;text-align:right}
 #calendarDayTasks{min-width:0}
-#calendarDayTasks .cmv-task{min-width:0;max-width:100%}
-#calendarDayTasks .cmv-event-title{font-size:14px;white-space:nowrap;display:block;overflow:hidden;text-overflow:ellipsis}
-/* 날짜 목록의 동그라미: 모양은 그대로 두고 누르는 영역만 44px로 넓힌다(완료·완료 취소). */
-#calendarDayTasks .cmv-task-mark{position:relative}
-#calendarDayTasks .cmv-task-mark::after{content:"";position:absolute;inset:-13px}
-#calendarDayTasks .cmv-task-overdue .gt-due{color:var(--kptu-danger)}
 
 #gtScopeModal .gt-scope-note{font-size:14px}
 
@@ -118,14 +72,14 @@ div.gt-main{cursor:default}
 #gtPickModal .gt-linked-msg{font-size:var(--kptu-text-meta)}
 
 /* BASKET-할일출처: source-note link under the task title, inside the same row. */
-#gtTaskBody .gt-row .gt-source{grid-column:2;justify-self:start;display:inline-flex;align-items:center;min-height:32px;margin-top:-6px;font-size:var(--kptu-text-meta);color:var(--kptu-primary-ink)}
+#gtTaskBody .gt-row .gt-source{display:flex;align-items:center;min-height:32px;margin-top:-6px;font-size:var(--kptu-text-meta);color:var(--kptu-primary-ink)}
 
 /* TASK-파일붙이기: attached file names under the task title (small, each opens the file in Drive), and the ⋯ → 파일 붙이기 dialog. */
 /* TASK-넣자마자보임: 저장하지 못한 새 할 일 줄의 '저장 안 됨 [다시 시도]'(제목 아래 한 줄). 넣은 줄로 옮길 때 폰의 아래 고정 줄(탭·전환 줄·입력칸)에 가리지 않게. */
-#gtTaskBody .gt-row .gt-new-fail{grid-column:2;justify-self:start;margin-top:-6px}
+#gtTaskBody .gt-row .gt-new-fail{margin-top:-6px}
 #gtTaskBody .gt-row{scroll-margin:72px 0 8px}
 @media(max-width:760px){#gtTaskBody .gt-row{scroll-margin-bottom:calc(var(--kptu-mobile-tab-height,0px) + var(--kptu-switch-dock,0px) + var(--kptu-quick-dock,0px) + 8px)}}
-#gtTaskBody .gt-row .gt-files{grid-column:2;display:flex;max-width:100%;flex-wrap:wrap;gap:0 var(--kptu-space-3);min-width:0;margin-top:-6px}
+#gtTaskBody .gt-row .gt-files{display:flex;flex-wrap:wrap;gap:0 var(--kptu-space-3);min-width:0;margin-top:-6px}
 .gt-files .gt-file,.gt-files-list .gt-file{display:block;min-width:0;line-height:32px;min-height:32px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--kptu-text-meta);color:var(--kptu-primary-ink)}
 .gt-files-task{margin:0 0 var(--kptu-space-2);font-weight:700;overflow-wrap:anywhere}
 .gt-files-list{list-style:none;margin:0 0 var(--kptu-space-2);padding:0}
@@ -196,23 +150,10 @@ div.gt-main{cursor:default}
   #appView #tasksView #gtTaskSection.gt-pc .gt-cards{display:grid;gap:0;margin:0;padding:0;list-style:none}
   /* UI-전수디자인점검 F06: 줄마다 바탕 상자 대신 가는 구분선 한 줄(높이 36px) — [완료 동그라미] 제목 … 기한·태그(작은 글자, 오른쪽) [⋯].
      고른 줄은 할 일 색 옅은 바탕 + 테두리. */
-  #appView #tasksView #gtTaskSection.gt-pc .gt-card{position:relative;box-sizing:border-box;display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;column-gap:2px;min-height:36px;margin:0;padding:0;border:0;border-top:var(--ds-line-width) solid var(--ds-line);border-radius:var(--kptu-radius-none,0);background:transparent}
+  #appView #tasksView #gtTaskSection.gt-pc .gt-card{border-top:var(--ds-line-width) solid var(--ds-line)}
   #appView #tasksView #gtTaskSection.gt-pc .gt-cards>.gt-card:first-child{border-top:0}
   #appView #tasksView #gtTaskSection.gt-pc .gt-card:hover{background:var(--ds-kind-other-soft)}
   #appView #tasksView #gtTaskSection.gt-pc .gt-card.is-selected{background:var(--ds-select-bg);box-shadow:var(--kptu-shadow-select)}
-  /* 완료 동그라미: 보이는 원 18px, 누르는 범위 44×44(위아래 4px는 이웃 줄에 겹쳐 줄 높이는 36px 그대로). */
-  #appView #tasksView #gtTaskSection.gt-pc .gt-card .gt-check{width:44px;height:44px;min-width:44px;min-height:44px;margin:-4px 0}
-  #appView #tasksView #gtTaskSection.gt-pc .gt-card .gt-check::before{width:18px;height:18px;left:13px;top:13px}
-  #appView #tasksView #gtTaskSection.gt-pc .gt-card .gt-main{display:flex;align-items:center;gap:8px;min-width:0;min-height:36px;padding:0;border-radius:var(--kptu-radius-sm)}
-  #appView #tasksView #gtTaskSection.gt-pc .gt-card .gt-main:focus-visible{outline:2px solid var(--kptu-info);outline-offset:1px}
-  #appView #tasksView #gtTaskSection.gt-pc .gt-card .gt-main b{flex:1 1 auto;min-width:0;font-size:var(--ds-text-row);line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;-webkit-line-clamp:unset;display:block}
-  #appView #tasksView #gtTaskSection.gt-pc .gt-card .gt-meta{flex:0 0 var(--gt-date-w);display:flex;align-items:center;justify-content:flex-end;min-width:0;margin:0;font-size:var(--ds-text-meta);line-height:1.4;color:var(--kptu-muted)}
-  #appView #tasksView #gtTaskSection.gt-pc .gt-card .gt-due{flex:none}
-  /* ⋯: 누르는 범위 44×44(동그라미와 같이 위아래 4px 겹침), 보이는 바탕은 28px. */
-  #appView #tasksView #gtTaskSection.gt-pc .gt-card .gt-menu-trigger{width:44px;height:44px;min-width:44px;min-height:44px;margin:-4px 0;padding:0;font-size:18px;line-height:44px}
-  #appView #tasksView #gtTaskSection.gt-pc .gt-card .gt-menu-trigger::before{inset:8px}
-  #appView #tasksView #gtTaskSection.gt-pc .gt-card .gt-source{grid-column:2 / -1;margin:-4px 0 4px;min-height:24px}
-  #appView #tasksView #gtTaskSection.gt-pc .gt-card .gt-files{grid-column:2 / -1;margin:-4px 0 4px}
   #appView #tasksView #gtTaskSection.gt-pc .gt-card .gt-file{min-height:24px}
   /* "나중 N ▸"·"완료 N ▸": "일주일 안" 열 맨 아래 접기 줄. 누르면 펼친다. */
   #appView #tasksView #gtTaskSection.gt-pc .gt-col-fold{margin-top:var(--kptu-space-2);border-top:var(--ds-line-width) solid var(--ds-line)}
@@ -229,13 +170,7 @@ div.gt-main{cursor:default}
   /* UI-저장자리: 상세 칸 아래 줄은 칸 맨 아래에 붙어(칸이 스크롤해도 고정) [취소 없음] [저장]이 오른쪽 아래에 있다. */
   #gtDetailPane #gtTaskModal.gt-docked .modal-action-footer{position:sticky;bottom:calc(var(--kptu-space-3) * -1);z-index:3;margin:var(--kptu-space-3) calc(var(--kptu-space-3) * -1) calc(var(--kptu-space-3) * -1);padding:var(--kptu-space-2) var(--kptu-space-3)}
 }
-/* UI-할일조작통일: date list task row = the row button + a 44px ⋯ button on its right (menu: 완료·완료 취소·삭제). */
-#calendarDayTasks .gt-day-row{display:flex;align-items:center;min-width:0}
-#calendarDayTasks .gt-day-row>.cmv-task{flex:1 1 auto;min-width:0}
 #calendarDayTasks .gt-day-row[data-busy]{opacity:.55;pointer-events:none}
-#calendarDayTasks .gt-day-menu{flex:0 0 44px;width:44px;height:44px;min-height:44px;min-width:44px;padding:0;border:0;border-radius:var(--kptu-radius-md);background:transparent;color:var(--kptu-muted);font-size:20px;line-height:1;cursor:pointer}
-#calendarDayTasks .gt-day-menu:hover{background:var(--kptu-surface-subtle)}
-#calendarDayTasks .gt-day-menu:focus-visible{outline:2px solid var(--kptu-primary);outline-offset:-2px}
 }
 /* TASK-추가창파일: 할 일 추가 창의 [📎 파일 붙이기] 한 줄과 고른 파일 목록. 저장 뒤 ⋯ → 파일 붙이기와 같은 경로로 올라간다.
    보이는 버튼은 작게(32px), 누르는 범위는 44px. 이름이 길면 줄 안에서 줄인다(옆 스크롤 없음). */

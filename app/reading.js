@@ -224,7 +224,7 @@ const areaText = id => (id && areaNames ? areaNames(id) : '');
 let switchHost = null;
 // S71-26: 화면 이름 줄의 ＋(글 추가). 그리기는 여기 한 번, 누르기는 bind()의 누르기 처리(상자에도 같은 처리를 붙인다).
 const tools = toolsBox('reading', 'reading');
-const addBtn = btn('rd-add icon-btn', '＋', {rdAdd: '1', ctxScreenItem: '글 추가'}); // S70-28: 빈 곳 우클릭 메뉴에도(context-menu.js — data-screen-tools-for로 찾음)
+const addBtn = btn('secondary rd-add ds-new', '+ 글 추가', {rdAdd: '1', ctxScreenItem: '글 추가'}); // S70-28: 빈 곳 우클릭 메뉴에도(context-menu.js — data-screen-tools-for로 찾음)
 addBtn.setAttribute('aria-label', '글 추가'); addBtn.title = '글 추가';
 tools.append(addBtn);
 // SAVEDWRITE ①(요청 4607번, 사용자 결정 12/17 A①): ＋ 안 두 줄 — [주소로 넣기](지금의 주소 칸) · [직접 쓰기](노트 편집기 그대로, 저장하면 이 목록 맨 위).
@@ -331,7 +331,7 @@ function paintList() {
   const list = el('div', 'rd-rows');
   list.dataset.rdRows = '1';
   for (const e of shown) list.append(rowEl(e));
-  if (!shown.length) list.append(emptyEl(folderNow() && entries.length ? '이 폴더에 글이 없어요 · 글 ⋯ [폴더로 옮기기]나 끌어 놓기로 넣어요' : emptyText(keepFilter(state.filter), entries.length)));
+  if (!shown.length) list.append(emptyEl(folderNow() && entries.length ? '이 폴더에 글이 없어요' : emptyText(keepFilter(state.filter), entries.length)));
   parts.push(list);
   // 다시 그려도(다시 들어와 새로 읽은 목록) 자판 초점이 있던 줄은 같은 글 줄에 그대로 둔다 — 위 주소 칸과 같은 규칙.
   // 그러지 않으면 초점이 화면 밖(body)으로 빠져 바로 누른 Enter가 사라진다(같은 줄을 그대로 다시 그리는 것뿐이라 다른 동작은 없다).

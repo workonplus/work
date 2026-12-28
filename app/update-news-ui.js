@@ -34,7 +34,7 @@ function draw(){
   if(!root.childElementCount)root.innerHTML=waitHtml();
   drawing=Promise.resolve().then(()=>rt().api('/rest/v1/rpc/app_update_news_list',{method:'POST',body:{},singleFlight:false})).then(items=>{
     if(!Array.isArray(items)){root.innerHTML=failHtml({retry:'data-un-retry'});return}
-    if(!items.length){root.innerHTML=emptyHtml('아직 소식이 없어요');return}
+    if(!items.length){root.innerHTML=emptyHtml('소식이 없어요');return}
     const box=el('div','un-list');
     for(const item of items)box.append(newsRow(item));
     root.replaceChildren(box);

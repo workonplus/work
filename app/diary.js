@@ -69,7 +69,7 @@ const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;',
 const longDay = day => formatSeoulTime(day, {month:'long', day:'numeric', weekday:'long'});
 const shortDay = day => formatSeoulTime(day, {month:'long', day:'numeric'});
 
-root.innerHTML = `<div class="diary-head"><div class="diary-source diary-views ds-seg" role="group" aria-label="일기 보기"><button type="button" class="ds-seg-btn" data-diary-view="calendar" aria-pressed="true">달력</button><button type="button" class="ds-seg-btn" data-diary-view="list" aria-pressed="false">목록</button></div><div class="diary-month-od"><div class="diary-month"><button type="button" class="mini" data-diary-prev aria-label="이전 달">‹</button><b data-diary-title aria-live="polite"></b><button type="button" class="mini" data-diary-next aria-label="다음 달">›</button><button type="button" class="mini" data-diary-today>오늘</button></div>${odLinkButtonHtml()}</div><div class="diary-lv-tools" data-diary-lv-tools hidden><div class="diary-source ds-seg" role="group" aria-label="일기 선택"><button type="button" class="ds-seg-btn" data-diary-lv-filter="all" aria-pressed="true">전체</button><button type="button" class="ds-seg-btn" data-diary-lv-filter="star" aria-pressed="false" aria-label="별표한 일기만">★</button></div></div><button type="button" id="newDiaryBtn" class="primary" data-diary-new data-ctx-screen-item="일기 쓰기" aria-label="일기 쓰기">+ 일기</button></div>
+root.innerHTML = `<div class="diary-head"><div class="diary-source diary-views ds-seg" role="group" aria-label="일기 보기"><button type="button" class="ds-seg-btn" data-diary-view="calendar" aria-pressed="true">달력</button><button type="button" class="ds-seg-btn" data-diary-view="list" aria-pressed="false">목록</button></div><div class="diary-month-od"><div class="diary-month"><button type="button" class="mini" data-diary-prev aria-label="이전 달">‹</button><b data-diary-title aria-live="polite"></b><button type="button" class="mini" data-diary-next aria-label="다음 달">›</button><button type="button" class="mini" data-diary-today>오늘</button></div>${odLinkButtonHtml()}</div><div class="diary-lv-tools" data-diary-lv-tools hidden><div class="diary-source ds-seg" role="group" aria-label="일기 선택"><button type="button" class="ds-seg-btn" data-diary-lv-filter="all" aria-pressed="true">전체</button><button type="button" class="ds-seg-btn" data-diary-lv-filter="star" aria-pressed="false" aria-label="별표한 일기만">★</button></div></div><button type="button" id="newDiaryBtn" class="secondary ds-new" data-diary-new data-ctx-screen-item="일기 쓰기" aria-label="일기 쓰기">+ 일기</button></div>
 <div class="diary-tag-bar" data-diary-tag-bar hidden></div><p class="diary-status" data-diary-status role="status"></p><button type="button" class="secondary" data-diary-retry hidden>다시 시도</button>
 <section class="diary-od" data-diary-od hidden aria-label="원드라이브 사진"></section><div class="diary-cal" data-diary-cal><div class="diary-week-head" aria-hidden="true">${['일','월','화','수','목','금','토'].map((d, i) => `<span${i === 0 ? ' class="sunday"' : i === 6 ? ' class="saturday"' : ''}>${d}</span>`).join('')}</div><div class="diary-days" data-diary-days></div></div>
 <section class="diary-list" data-diary-list hidden aria-label="이 달 일기 목록"></section>
@@ -256,7 +256,7 @@ function applyView() {
   const showAll = listMode && !selected && !edit;
   if (showAll && allHost.hidden) { listView.show(); if (listDirty) { listDirty = false; listView.reload(); } if (lastListDay) { const day = lastListDay; lastListDay = null; requestAnimationFrame(() => listView.focusDay(day)); } }
   else if (!showAll && !allHost.hidden) listView.hide();
-  // 목록 보기의 상태 줄은 목록 칸이 맡는다(달력의 '이 달에는 아직 일기가 없어요'를 보이지 않게).
+  // 목록 보기의 상태 줄은 목록 칸이 맡는다(달력의 '이 달에는 일기가 없어요'를 보이지 않게).
   if (!edit) status.hidden = (listMode && !selected) || (!!tags.on && loadedMonth === monthKey());
   tags.bar(!!edit, !selected && !edit);
   refreshScreenFind();
@@ -312,7 +312,7 @@ async function loadMonth({force = false, quiet = false, seen = false} = {}) {
     const list = await readDiaryMonth(cursor.year, cursor.month, rt);
     if (!current(run)) return;
     rows = new Map((Array.isArray(list) ? list : []).map(row => [row.journal_day, row])); loadedMonth = key;
-    status.textContent = rows.size ? '' : '이 달에는 아직 일기가 없어요. [+]로 사진이나 글을 남겨 보세요.';
+    status.textContent = rows.size ? '' : '이 달에는 일기가 없어요';
     renderMonth();
     if (selected && monthOf(selected) === key) renderDetail();
   } catch {
@@ -333,7 +333,7 @@ async function refreshMonth() {
   const next = Array.isArray(list) ? list : [];
   if (rowsSign(next) === rowsSign([...rows.values()])) return;
   rows = new Map(next.map(row => [row.journal_day, row])); markDirty();
-  status.textContent = rows.size ? '' : '이 달에는 아직 일기가 없어요. [+]로 사진이나 글을 남겨 보세요.';
+  status.textContent = rows.size ? '' : '이 달에는 일기가 없어요';
   renderMonth();
   if (selected && monthOf(selected) === key) renderDetail();
 }

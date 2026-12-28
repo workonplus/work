@@ -5,6 +5,7 @@ import {askConfirm} from './small-notice.js';
 // ORG-쟁의단계 화면: ① 조직 상세의 '쟁의 단계' 한 줄(선택 + 달력 날짜 + 저장, 접힌 단계 이력) ② 쟁의 단계 관리 창.
 // 데이터는 org-dispute-stage.js, 판정은 org-dispute-stage-model.mjs 한 곳. 표가 없으면(DB 적용 전) '준비 중' 한 줄만 보인다.
 import {seoulDateKey} from './meeting-time.js';
+import {daySpan} from './business-area-model.mjs';
 import {loadDisputeState, ensureSeeded, peekDisputeState, saveOrgStage, editHistoryRow, deleteHistoryRow, PERIOD_PENDING, addStage, renameStage, setStageFlag, reorderStages, deleteStage} from './org-dispute-stage.js';
 import {stageOfOrg, sortStages, historyLines, reorderChanges, orgsAtStageText, stageNameProblem, periodProblem, STAGE_NAME_LIMIT, DEFAULT_STAGES} from './org-dispute-stage-model.mjs';
 import {word} from './brand/brand.mjs';
@@ -49,7 +50,7 @@ function paintLine() {
     : '<button type="button" class="row-act wd-stage-end-btn" data-stage-end-open aria-label="끝 날짜 넣기(선택)">~ 끝 날짜</button>';
   const controls = canEdit
     ? word`<select class="wd-stage-select" data-stage-select aria-label="쟁의 단계">${options(stageId)}</select><input class="wd-stage-date" type="date" data-stage-date value="${esc(date)}" aria-label="단계 날짜">${endControl}<button type="button" class="row-act wl-btn is-main wd-stage-save" data-stage-save disabled hidden>저장</button>`
-    : `<span class="wd-stage-now">${esc(cur.name)}${cur.date ? ` · ${esc(cur.date)}${cur.end && cur.end !== cur.date ? ` ~ ${esc(cur.end)}` : ''}` : ''}</span>`;
+    : `<span class="wd-stage-now">${esc(cur.name)}${cur.date ? ` · ${esc(daySpan(cur.date, cur.end, {today: seoulDateKey()}))}` : ''}</span>`;
   host.innerHTML = word`<span class="wd-stage-k">쟁의 단계</span>${controls}<span class="wd-stage-msg${line.msg.error ? ' error' : ''}" data-stage-msg role="${line.msg.error ? 'alert' : 'status'}">${esc(line.msg.text)}</span>`
     + (hist.length ? `<details class="wd-stage-hist" data-stage-hist${line.histOpen ? ' open' : ''}><summary>단계 이력 ${hist.length}</summary>${hist.map(h => histRowHtml(h, stages, canEdit)).join('')}</details>` : '');
   updateSave();

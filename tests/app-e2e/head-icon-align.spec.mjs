@@ -46,12 +46,12 @@ const WINDOW_ICONS = '#areaWindow .area-window-head #newProjectBtn';
 async function iconBoxes(page, ICONS = ICONS_HEAD) {
   return page.evaluate(sel => [...document.querySelectorAll(sel)].filter(e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden').map(e => {
     const r = e.getBoundingClientRect();
-    return {name: e.id || e.getAttribute('aria-label') || e.className, x: r.x, y: r.y, width: r.width, height: r.height};
-  }).filter(b => b.width > 0 && b.width <= 40 && b.height <= 40), ICONS);
+    return {fixed: getComputedStyle(e).position === 'fixed', name: e.id || e.getAttribute('aria-label') || e.className, x: r.x, y: r.y, width: r.width, height: r.height};
+  }).filter(b => b.width > 0 && b.width <= 44 && b.height <= 44), ICONS);
 }
 
-// 폰(412)·폴드 접힘(344)에서 머리 줄의 돋보기와 [+]: 그림 가운데 높이가 같다. PC(1280)에서 [+]: 그림이 자기 칸 가운데. 사업영역 관리 창 머리 [+]는 폰 폭만(PC는 글자 단추).
-for (const [view, width] of [['meetings', 412], ['meetings', 344], ['meetings', 1280], ['projects', 412]]) {
+// 폰(412)·폴드 접힘(344)의 머리 줄 돋보기와 떠 있는 [+](LOOK-다섯가지 ④): 그림이 자기 칸 가운데이고 같은 줄끼리 높이가 같다(PC 만드는 단추는 글자라 재지 않음).
+for (const [view, width] of [['meetings', 412], ['meetings', 344], ['projects', 412]]) {
   test(`${view} ${width}: 머리 줄 아이콘 단추 그림의 세로 가운데가 같다`, async ({page}) => {
     const errors = []; page.on('pageerror', e => errors.push(e.message));
     await open(page, view, width);
@@ -63,10 +63,10 @@ for (const [view, width] of [['meetings', 412], ['meetings', 344], ['meetings', 
       expect(ink, `${b.name}: 그림이 보여야 한다`).not.toBeNull();
       // 그림 가운데 = 자기 칸 가운데(1px 안쪽).
       expect(Math.abs(ink - (b.y + b.height / 2)), `${b.name}: 그림이 칸 가운데에서 벗어남`).toBeLessThanOrEqual(1);
-      centers.push(ink);
+      if (!b.fixed) centers.push(ink);
     }
     // 같은 줄의 아이콘끼리 그림 가운데 높이가 같다(1px 안쪽).
-    expect(Math.max(...centers) - Math.min(...centers)).toBeLessThanOrEqual(1);
+    if (centers.length) expect(Math.max(...centers) - Math.min(...centers)).toBeLessThanOrEqual(1);
     expect(errors).toEqual([]);
   });
 }

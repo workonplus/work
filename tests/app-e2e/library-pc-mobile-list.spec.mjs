@@ -220,20 +220,20 @@ for(const scheme of ['light','dark'])test(`PC 거르기 줄: 위 한 줄·담당
   await page.evaluate(()=>{document.querySelector('#documentProject').value='child-a1';window.KPTULibrary.render()});
   await expect(labels).toHaveText(['사업영역']);await expect(page.locator('#documentProject').getByRole('radio')).toHaveText(['전체','공공기관 기능개혁 대응 › 국토부 대응']);
   await page.locator('#documentProject [data-filter-value="all"]').click();await expect(labels).toHaveCount(0);await expect(page.locator('#documentProject')).toHaveJSProperty('value','all');
-  await expect(page.locator('#newDocumentBtn')).toHaveClass(/\bicon-btn\b/);
+  await expect(page.locator('#newDocumentBtn')).toHaveClass(/\bds-new\b/);await expect(page.locator('#newDocumentBtn')).toHaveText('+ 자료 등록');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);expect(errors).toEqual([]);
 });
 
-// LIB-위쪽한줄 가안 → S70-54: 폰 위쪽은 앱 머리 줄 '자료실' ……… [⌕][+][⋯] / 본문 첫 줄 [폴더 ▾][분류 ▾]. 아래 알약·떠 있는 [+] 없음(자세한 동작은 library-top-row.spec.mjs).
-test('폰 거르기 줄: 두 줄, 이름표 없음, 아래 알약·떠 있는 [+] 없음',async({page})=>{
+// LIB-위쪽한줄 가안 → S70-54 → LOOK-다섯가지 ④: 폰 위쪽은 앱 머리 줄 한 줄(이름 [폴더 ▾][분류 ▾] ……… [⌕][⋯]), [+]는 아래 오른쪽에 떠 있다(자세한 동작은 library-top-row.spec.mjs).
+test('폰 거르기 줄: 앱 머리 줄 한 줄, 이름표 없음, [+]만 아래에 떠 있다',async({page})=>{
   const {errors}=await boot(page,390);
   await expect(page.locator('#libraryView .lu-filter-label:visible')).toHaveCount(0);
   await expect(page.locator('#libraryCategoryFilter,#manageLibraryBtn')).toHaveCount(0);
   const title=await box(page.locator('.mobile-shell-header [data-mobile-view-name]')),find=await box(page.locator('.mobile-shell-header .sf-open')),more=await box(page.locator('#libraryTopMenuBtn')),g=await box(page.locator('#libraryGroupBy')),p=await box(pick(page));
   expect(Math.abs((title.y+title.height/2)-(find.y+find.height/2))).toBeLessThan(3);expect(Math.abs((more.y+more.height/2)-(find.y+find.height/2))).toBeLessThan(3);
-  expect(Math.abs((g.y+g.height/2)-(p.y+p.height/2))).toBeLessThan(3);expect(g.y).toBeGreaterThan(title.y+title.height-1);
+  expect(Math.abs((g.y+g.height/2)-(p.y+p.height/2))).toBeLessThan(3);expect(Math.abs((g.y+g.height/2)-(title.y+title.height/2))).toBeLessThan(3);expect(g.x).toBeGreaterThanOrEqual(title.x+title.width);expect(p.x+p.width).toBeLessThanOrEqual(find.x);
   await expect(page.locator('#gsScreenInput')).toBeHidden();
-  expect(await page.locator('#libraryGroupBy,#newDocumentBtn').evaluateAll(xs=>xs.map(x=>getComputedStyle(x).position))).not.toContain('fixed');
+  await expect(page.locator('#libraryGroupBy')).not.toHaveCSS('position','fixed');await expect(page.locator('#newDocumentBtn')).toHaveCSS('position','fixed');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);expect(errors).toEqual([]);
 });
 
@@ -242,7 +242,7 @@ for(const width of [1440,884,390])test(`'✎ 분류 수정'은 [분류 ▾] 창 
   const {errors}=await boot(page,width);
   await expect(page.getByRole('button',{name:'분류 수정',exact:true})).toHaveCount(0);
   expect(await page.locator('#libraryListCard .add-list-head button').evaluateAll(xs=>xs.map(x=>x.id))).toEqual([]);
-  expect(await page.locator('#libraryView .lu-search-row .lu-pick-row > button:visible').evaluateAll(xs=>xs.map(x=>x.id))).toEqual(['libraryCategoryPick']); // S71-59: 같은 줄 끝 단추 자리(+·⋯)는 아래 .sf-tools
+  expect(await page.locator('#libraryView .lu-search-row .lu-pick-row > button:visible,.mobile-shell-header [data-screen-seg="head"] button:visible').evaluateAll(xs=>xs.map(x=>x.id))).toEqual(['libraryCategoryPick']); // S71-59: 같은 줄 끝 단추 자리(+·⋯)는 아래 .sf-tools
   expect(await page.locator('.sf-tools:not([hidden]) button:visible').evaluateAll(xs=>xs.map(x=>x.id))).toEqual(['newDocumentBtn','libraryTopMenuBtn']);
   await libraryCategoriesReady(page);await pick(page).click();
   const edit=sheet(page).getByRole('button',{name:'분류 수정',exact:true});

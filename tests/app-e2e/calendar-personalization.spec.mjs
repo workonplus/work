@@ -27,7 +27,7 @@ test('active Web2 calendar path is personal and attendee-free',()=>{
   expect(team).not.toContain('function paintAppEvents()');
   expect(team).toContain('(window.KPTUCalendarView||window.KPTUCalendarMonthView)?.render?.(');
   expect(read('app/calendar-view.js')).toContain('window.KPTUCalendarMonthView?.render(next)');
-  expect(index).toContain('calendar-toolbar-add');
+  expect(index).toContain('id="newEventBtn" class="secondary ds-new"');
   expect(index).not.toContain('class="primary" type="button">+ 일정 등록</button>');
   expect(team).toContain('id="googleCalendarPanel"');
   expect(index).not.toContain('calendarUpcoming');

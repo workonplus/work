@@ -185,5 +185,5 @@ export function createExercise(ctx) {
     return false;
   }
 
-  return {panelHtml, onClick, onChange, flushAll, hasEntries: (id, day) => of(id, day).length > 0};
+  return {panelHtml, onClick, onChange, flushAll};
 }

@@ -2,19 +2,18 @@
 #appView :is(#habitsView,#wardrobeView,#plantsView,#mindView,#occasionsView){ box-sizing:border-box; min-width:0; min-height:70dvh; } /* 빈 칸도 어디서나 좌우로 밀 수 있게 화면을 채운다 */
 #appView #habitsView .life-body{ padding:0 0 var(--ds-bar-touch); }
 
-/* LIFE-L2 생활 › 옷장(life-wardrobe.js, 확정 docs/design/approved/{life-tab,wardrobe}.md): 종류 칩 한 줄 + [＋ 새 옷] + 그림 칸(폰 3열·PC 6열, 정사각형 자리 고정), 한 벌은 폰 = 목록 자리, PC = 오른쪽 칸.
+/* LIFE-L2 생활 › 옷장(life-wardrobe.js, 확정 docs/design/approved/{life-tab,wardrobe}.md): 종류 칩 한 줄 + [+ 새 옷] + 그림 칸(폰 3열·PC 6열, 정사각형 자리 고정), 한 벌은 폰 = 목록 자리, PC = 오른쪽 칸.
    단추 높이·바탕은 공용 6가지 그대로, 글자·간격은 --ds-* 토큰만. */
 #appView #wardrobeView .life-body{ padding:0 0 var(--ds-bar-touch); }
 .lw{ display:flex; align-items:flex-start; gap:var(--ds-gap-pane); min-width:0; }
 .lw-list{ flex:1 1 0; min-width:0; }
-.lw-head{ display:flex; align-items:center; gap:var(--ds-chip-row-gap); min-height:var(--ds-bar-touch); padding:0 var(--ds-gap-bar); }
-.lw-head > .lw-add{ margin-left:auto; }
+.lw-head{ display:flex; align-items:center; gap:var(--ds-chip-row-gap); min-height:var(--ds-bar-touch); padding:0; }
 .lw-field[hidden]{ display:none; }
 .lw-chips{ flex:1 1 0; display:flex; flex-wrap:nowrap; min-width:0; overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain; scrollbar-width:none; }
 .lw-chips::-webkit-scrollbar{ display:none; }
 /* 식물 기록 시트의 표시 줄(요청 4901): 아홉 개라 가로로 밀어야 보이면 뒤쪽(키·문제)이 숨으므로 줄을 바꿔 모두 보인다. */
 .lw-chips.lp-wrap{ flex-wrap:wrap; overflow:visible; gap:var(--ds-chip-row-gap); }
-#appView .lw button.lw-add,#appView .lw .lw-acts button.row-act,#appView .lw-pick button.row-act{ flex:none; color:var(--kptu-ink); font-size:var(--ds-text-button); font-weight:var(--ds-weight-medium); white-space:nowrap; }
+#appView .lw .lw-acts button.row-act,#appView .lw-pick button.row-act{ flex:none; color:var(--kptu-ink); font-size:var(--ds-text-button); font-weight:var(--ds-weight-medium); white-space:nowrap; }
 .lw-grid{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--ds-gap-bar); padding:var(--ds-gap-bar); }
 @media (min-width:600px){ .lw-grid{ grid-template-columns:repeat(4,minmax(0,1fr)); } }
 @media (min-width:761px){ .lw-grid{ grid-template-columns:repeat(6,minmax(0,1fr)); } .lw.has-detail .lw-grid{ grid-template-columns:repeat(3,minmax(0,1fr)); } }

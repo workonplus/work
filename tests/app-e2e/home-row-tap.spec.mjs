@@ -4,7 +4,7 @@ import { openSheetRow } from './helpers/today-sheet.mjs';
 import { holdTouch } from './helpers/finger.mjs';
 // HOME-줄누르기 → HOME-업무일지홈(2026-10-30): 홈(업무일지)의 그날 일정 줄·D-day 칩을 누르면 그 자리로.
 // 일정은 달력의 수정 창(새 창 없음)이 홈 위에 열리고, 닫으면 홈 그대로. 옛 '내일'·'놓친 약속' 칸은 홈에서 없앴다.
-// 할 일 줄(B·C): 기한은 작은 진회색(.task-due-text), 연결된 사업 보고 이름은 흐린 글씨, 파란 [사업 보고 후속] 꼬리표·칸 없음.
+// 할 일 줄(B·C → LOOK-다섯가지 ①): 제목·기한(작은 진회색 .ds-task-due)만 한 줄, 연결된 사업 보고 이름은 줄에 쓰지 않음, 파란 [사업 보고 후속] 꼬리표·칸 없음.
 // 고정 시각 2026-10-06 10:00(서울). 고정 자료는 helpers/home-entry.mjs, 여기서는 달력 일정·원장만 바꾼다.
 const EVENTS = [
   { id: "multi", title: "여러 날 일정", allDay: true, start: "2026-10-05", end: "2026-10-08", calendarId: "c" },
@@ -70,7 +70,7 @@ test("D-day 칩은 오늘을 볼 때만, 다른 날에는 없다", async ({ page
   await expect(page.locator("#areaWindow")).toBeVisible();
 });
 
-for (const width of [412, 1440]) test(`할 일 줄: 기한은 진회색 작은 글씨, 사업 보고 이름은 흐린 글씨, [사업 보고 후속] 꼬리표 없음 (${width})`, async ({ page }) => {
+for (const width of [412, 1440]) test(`할 일 줄: 기한은 진회색 작은 글씨, 사업 보고 이름·[사업 보고 후속] 꼬리표 없음 (${width})`, async ({ page }) => {
   await page.setViewportSize({ width, height: 900 });
   await openHome(page, { beforeLoad: async () => {
     await calendarRoutes(page);
@@ -83,26 +83,23 @@ for (const width of [412, 1440]) test(`할 일 줄: 기한은 진회색 작은 �
   // HOME-기한지남펼침: 머리 숫자는 그날 할 일만(기한 지난 것은 자기 머리 줄에).
   await expect(todo.locator("[data-journal-todo-count]")).toHaveText("1");
   await expect(today.locator("[data-journal-task-due]")).toHaveText("오늘");
-  await expect(today.locator("[data-journal-task-meeting]")).toHaveText("테스트 회의");
+  await expect(today).not.toContainText("테스트 회의");
   // HOME-오늘한장: 기한 지난 것은 '오늘 한 장'의 '못 한 것' 줄 — 펼치면 '지남 10.3'.
   await expect(todo.locator('[data-journal-task="overdue"]')).toHaveCount(0);
   const fold = await openSheetRow(page, "missed");
   await expect(fold.locator("[data-sheet-count]")).toHaveText("1");
   await expect(fold.locator('[data-journal-task="overdue"] [data-journal-task-due]')).toHaveText("지남 10.3");
-  await expect(fold.locator('[data-journal-task="overdue"] [data-journal-task-meeting]')).toHaveCount(0);
   const look = await today.evaluate((li) => {
     const c = (sel) => getComputedStyle(li.querySelector(sel));
-    return { due: c("[data-journal-task-due]").color, meeting: c("[data-journal-task-meeting]").color, size: c("[data-journal-task-due]").fontSize,
-      muted: getComputedStyle(document.documentElement).getPropertyValue("--kptu-muted").trim(), faint: getComputedStyle(document.documentElement).getPropertyValue("--kptu-faint").trim(),
+    return { due: c("[data-journal-task-due]").color, size: c("[data-journal-task-due]").fontSize,
+      muted: getComputedStyle(document.documentElement).getPropertyValue("--kptu-muted").trim(),
       title: getComputedStyle(li.querySelector(".journal-item-open")).color };
   });
   expect(look.size).toBe("12px");
   expect(look.due).not.toBe(look.title);
-  expect(look.due).not.toBe(look.meeting);
-  // 진회색 = --kptu-muted, 흐림 = --kptu-faint (노란색 아님).
+  // 진회색 = --kptu-muted (노란색 아님).
   const rgb = (hex) => { const n = parseInt(hex.replace("#", ""), 16); return `rgb(${n >> 16}, ${(n >> 8) & 255}, ${n & 255})`; };
   if (/^#[0-9a-f]{6}$/i.test(look.muted)) expect(look.due).toBe(rgb(look.muted));
-  if (/^#[0-9a-f]{6}$/i.test(look.faint)) expect(look.meeting).toBe(rgb(look.faint));
   await expect(page.locator("#homeView")).not.toContainText("사업 보고 후속");
   await expect(page.locator("#homeView .home-tag")).toHaveCount(0);
   // 기한 없는 할 일은 할 일 칸에 없고(그날 기한만), 기한 글자도 없다.

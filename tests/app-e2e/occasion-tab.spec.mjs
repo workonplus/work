@@ -58,7 +58,7 @@ test('표가 아직 없거나 서버가 거절하면 아무것도 그리지 않�
 
 test('폰 412: 처음 쓰는 사람 — 한 줄 빈 화면, 새 경조사 겹은 하단바 위, 뒤로가기는 한 겹', async ({ page }) => {
   const { errors } = await openOccasions(page, {});
-  await expect(home(page).locator('[data-wait-empty]')).toHaveText('아직 적은 경조사가 없어요.');
+  await expect(home(page).locator('[data-wait-empty]')).toHaveText('경조사가 없어요');
   await home(page).locator('[data-occ="add"]').click();
   await expect(layer(page)).toBeVisible();
   await expect(layer(page).locator('.occ-layer-title')).toHaveText('새 경조사');
@@ -348,7 +348,7 @@ test('폭 344: 긴 이름·장소는 줄임표, 단추 글자가 꺾이지 않�
   await expect(home(page).locator('[data-occ="open"]')).toHaveCount(1);
   expect(await over(page)).toBeLessThanOrEqual(0);
   const bar = await home(page).locator('.occ-bar').evaluate(el => ({ h: el.getBoundingClientRect().height, add: el.querySelector('[data-occ="add"]').getBoundingClientRect().height }));
-  expect(bar.add).toBeLessThanOrEqual(bar.h + 1); expect(bar.h).toBeLessThan(48);
+  expect(bar.add).toBe(44); expect(bar.h).toBeLessThan(48); // LOOK-다섯가지 ④: 폰 [+]는 머리 줄 밖에 떠 있다
   await home(page).locator('[data-occ="open"]').click();
   expect(await over(page)).toBeLessThanOrEqual(0);
   expect(await layer(page).locator('.occ-layer-body').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);

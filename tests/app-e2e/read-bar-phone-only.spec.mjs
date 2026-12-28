@@ -2,6 +2,7 @@
 // PC 틀(761px~, '화면 크기 작게' 폴드 884 포함)은 왼쪽 메뉴 [읽기] 아래 줄 넷(RLN1)이 같은 일을 하므로 막대가 문서에 한 번도 들어가지 않는다(숨김이 아니라 없음).
 // 폰 412·펼친 폴드 690은 그대로 막대. 창 폭이 바뀌면(폴드 펼침·창 크기) 같은 판정으로 넣고 뺀다. 서버는 흉내(자료는 예시).
 import { test, expect } from '@playwright/test';
+import {navClick} from './helpers/shell-navigation.mjs';
 import { openHome } from './helpers/home-entry.mjs';
 import { NOTE_CELLS } from './helpers/note-view.mjs';
 
@@ -45,7 +46,7 @@ for (const width of [1280, 884]) test(`PC 틀 ${width}: 네 화면(읽을 거리
   for (const [item, view, nv] of [['saved', 'reading', null], ['marks', 'basket', 'highlight'], ['board', 'basket', 'board'], ['calendar', 'basket', 'calendar'], ['note', 'basket', 'folder'], ['feed', 'recs', null]]) {
     // '읽을 거리' = 늘 추천(P10 — 마지막에 아스날을 봤어도). 그 줄이 안 보이는 폭(884)은 칸 머리 [읽기]가 맡는다(첫 하위 화면).
     if (await navRow(page, item).isVisible()) await navRow(page, item).click();
-    else { await page.locator('#appView > .app-nav [data-nav-sub="note"] [data-read-bar-item="feed"]').click(); await expect.poll(() => current(page)).toMatch(/^(outside|recs|arsenal)$/); await none(); continue; }
+    else { await navClick(page.locator('#appView > .app-nav [data-nav-sub="note"] [data-read-bar-item="feed"]')); await expect.poll(() => current(page)).toMatch(/^(outside|recs|arsenal)$/); await none(); continue; }
     await expect.poll(() => current(page)).toBe(view);
     await expect.poll(() => new URL(page.url()).searchParams.get('nv')).toBe(nv);
     await none();

@@ -11,7 +11,7 @@
 /* UI-폴드PC틀(2026-10-30 사용자 시안 A): 761~1023px(폴드 펼침·좁은 노트북 창)도 PC 틀이다. 왼쪽 메뉴는 그림 아래 작은 이름이 붙은 좁은 칸(72px,
    UI-폴드메뉴이름 2026-11-10 사용자 결정: 옛 52px 그림만 → 그림 아래 작은 이름. 긴 이름(텔레그램 소식·공유 페이지)은 띄어쓰기에서 두 줄로 내려가고 잘리지 않음)이고,
    위쪽 줄 맨 왼쪽 메뉴 버튼을 누르면 이름까지 펼친 메뉴가 본문 위에 잠깐 겹친다(#appView.nav-open, topbar-actions.js, 이 탭 메모리만).
-   메뉴를 고르거나 바깥을 누르거나 Esc면 다시 접힌다. [일정] 아래 할 일·일기는 접힌 칸에서도 작은 그림과 이름으로 보인다. 순서·묶음은 PC 사이드바 그대로(같은 버튼), 그림은 폰 하단바와 같은 선 그림(menu-model.mjs).
+   메뉴를 고르거나 바깥을 누르거나 Esc면 다시 접힌다. 접힌 칸에는 묶음과 지금 묶음의 하위 줄만 보인다(LOOK-다섯가지 ⑤). 순서·묶음은 PC 사이드바 그대로(같은 버튼), 그림은 폰 하단바와 같은 선 그림(menu-model.mjs).
    이 폭에서는 PC [사이드바 숨김](nav-collapsed)을 쓰지 않는다(좁은 칸이 본문 폭을 거의 쓰지 않음). 1024px~는 지금 PC 그대로(그림 없음). */
 #appView>.app-nav .nav-ico{display:none}
 @media (min-width:761px) and (max-width:1023px){
@@ -24,13 +24,14 @@
   /* 접힌 칸: 그림 위, 작은 이름 아래(한 버튼 안 세로). 이름은 띄어쓰기에서만 줄을 바꾸고(keep-all) 말줄임·잘림이 없다. */
   html body #appView:not(.nav-open)>.app-nav .sidebar-brand{flex-direction:column;justify-content:center;gap:2px;padding:4px 0 6px}
   html body #appView:not(.nav-open)>.app-nav :is(.nav-btn,.nav-sub-btn){flex-direction:column;gap:2px;min-height:42px;padding:4px 2px}
-  html body #appView:not(.nav-open)>.app-nav :is(.sidebar-brand span,.nav-label){display:block;max-width:100%;font-size:10px;line-height:1.2;text-align:center;white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
-  /* 좁은 칸의 [일정] 아래 작은 메뉴: 할 일·일기가 작은 그림과 이름으로 [일정] 바로 밑에 붙는다([달력]은 [일정]과 같은 곳이라 빠짐). */
-  html body #appView:not(.nav-open)>.app-nav .nav-sub{display:flex;flex-direction:column;gap:1px;margin:0 0 2px;padding:0;border-left:0}
+  html body #appView:not(.nav-open)>.app-nav :is(.sidebar-brand span,.nav-label){display:block;max-width:100%;font-size:var(--ds-tab-text);line-height:1.2;text-align:center;white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
+  /* LOOK-다섯가지 ⑤(2026-12-28 사용자 결정): 묶음만 보이고, 누르면 그 아래가 펼쳐진다(topbar-actions.js). 지금 화면이 든 묶음(.active)은 늘 펼쳐져 있다.
+     펼친 묶음은 옅은 바탕 한 덩어리, 고른 표시는 그 안 줄 하나(첫 줄도 보인다 — 옛 '머리와 같은 화면 줄은 숨김'은 없앴다). */
+  html body #appView:not(.nav-open)>.app-nav .nav-btn:not(.active,[data-nav-group-open])+.nav-sub{display:none}
+  html body #appView:not(.nav-open)>.app-nav .nav-btn:is(.active,[data-nav-group-open]):is([data-menu-id]){border-radius:var(--ds-radius-control) var(--ds-radius-control) 0 0;background:var(--kptu-surface-subtle)}
+  html body #appView:not(.nav-open)>.app-nav .nav-sub{display:flex;flex-direction:column;gap:1px;margin:0 0 2px;padding:0 2px 2px;border-left:0;border-radius:0 0 var(--ds-radius-control) var(--ds-radius-control);background:var(--kptu-surface-subtle)}
   html body #appView:not(.nav-open)>.app-nav .nav-sub-btn{min-height:36px;padding:3px 2px}
   html body #appView:not(.nav-open)>.app-nav .nav-sub-btn .nav-ico{width:17px;height:17px}
-  html body #appView:not(.nav-open)>.app-nav .nav-sub-btn .nav-label{font-size:9.5px}
-  html body #appView:not(.nav-open)>.app-nav .nav-sub-btn:is([data-goto],[data-nav-entry]){display:none}
   html body #appView.nav-open>.app-nav{width:208px;padding:6px;overflow-y:auto;box-shadow:var(--kptu-shadow-float)}
   html body #appView.nav-open>.app-nav .sidebar-brand{justify-content:flex-start;gap:7px;padding:4px 10px 8px}
   html body #appView.nav-open>.app-nav :is(.nav-btn,.nav-sub-btn){justify-content:flex-start;padding:0 10px}
@@ -49,5 +50,6 @@
 @media (min-width:761px) and (max-width:1023px){
   /* 줄이 모자라면 찾기 칸(자기 최소 폭까지)이 먼저 줄고 위치 줄(지금 보는 이름)은 나중에 준다. */
   #appView>.app-topline .topline-search{flex-shrink:8}
+  #appView>.app-topline .topline-where{margin-right:var(--ds-gap-pane)} /* 위치 글과 찾기 칸 사이(CC149-K) */
 }
 

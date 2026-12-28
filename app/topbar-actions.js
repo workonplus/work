@@ -108,10 +108,7 @@ const appNav=document.querySelector('#appView>.app-nav');
 const ALL_KEYS=ITEMS.map(item=>item.id); // S71-61: HWP 편집은 메뉴가 아니다(노트 안). NAV-파일·읽기합침: 하위 줄 칸([파일]·[읽기])은 data-menu-id로 찾는다
 const keyButton=key=>appNav?.querySelector(key==='note'?'.nav-btn[data-basket-kind-nav="note"]':`.nav-btn[data-menu-id="${key}"]`)||appNav?.querySelector(`.nav-btn[data-view="${key}"]`);
 const buttonByKey=new Map(ALL_KEYS.map(key=>[key,keyButton(key)]).filter(([,button])=>button));
-// UI-폴드PC틀: each left-menu row carries the same line picture as the phone tabs (menu-model.mjs icon). At 761~1023px the menu is a
-// narrow column (72px) of pictures with the small name under each (UI-폴드메뉴이름, desktop-tight-nav.css); the top line's menu button
-// spreads it out with names in one row over the page for one choice (#appView.nav-open, this tab's memory only). From 1024px the
-// pictures are not shown (PC as before). The [일정] sub rows (할 일·일기) stay one tap away there too, small under the [일정] row.
+// UI-폴드PC틀: each left-menu row carries the same line picture as the phone tabs (menu-model.mjs icon); shown at 761~1023px only (desktop-tight-nav.css).
 const NS='http://www.w3.org/2000/svg';
 const iconRows=[...buttonByKey].map(([key,button])=>[button,itemOf(key)?.icon]);
 const subIcon=button=>iconOfView(button.dataset.view||button.dataset.goto);
@@ -127,12 +124,9 @@ const decorate=([button,d])=>{
   button.append(svg,label);button.title=label.textContent.replace(/\s*›\s*$/,'').trim();
 };
 iconRows.forEach(decorate);
-// NAV-파일·읽기합침: [파일]·[읽기] 아래 하위 줄은 메뉴 뜻(menu-model.mjs navRowsOf·viewOf) 그대로 — 서버 기능 목록에 없는 운영자 줄(읽을 거리·아스날)은 목록에서 빼고,
-// 칸을 누르면 여는 화면(보이는 첫 하위 화면)을 칸 머리에 둔다. 머리와 같은 화면인 줄은 [일정]의 [달력]처럼 data-goto(같은 화면 두 번째 칸이 아님).
-// 처음 모양(index.html)과 같으면 다시 그리지 않는다. 기능 목록은 첫 그리기 전에 받아 둔 답이라(menu-layout.js) 화면이 처음 보일 때 이미 최종 모양이다.
-// NAV-조직사업하위줄: [조직·사업] 아래 하위 줄(조직 관리·사업 관리·주간 보고)도 같은 길. 이름은 고친 이름 칸을 거친 글자(word(이름, wordSlot) — 큰 탭과 같은 이름)라
-// index.html에는 빈 상자만 두고(빌드 얼굴 단어가 그 글자를 다른 자리 이름으로 바꾸지 않게) 여기서 처음 그린다. 같은지는 화면 이름 + 보이는 이름으로 본다.
-// 메뉴 순서 답(layout)이 아직 없으면 기능 목록을 모르는 것(null = 빼지 않음)으로 같은 목록을 그린다.
+// NAV-파일·읽기합침: 하위 줄은 메뉴 뜻(menu-model.mjs navRowsOf·viewOf) 그대로 — 서버 기능 목록에 없는 운영자 줄은 목록에서 빼고(답이 없으면 빼지 않음), 칸 머리에는 보이는 첫 하위 화면을 둔다.
+// 머리와 같은 화면인 줄은 data-goto(두 번째 현재 쪽이 아님). 처음 모양(index.html)과 같으면 다시 그리지 않는다 — 기능 목록은 첫 그리기 전에 와 있어(menu-layout.js) 처음부터 최종 모양이다.
+// NAV-조직사업하위줄: [조직·사업]은 고친 이름 칸(word(이름, wordSlot))을 거치므로 index.html에 빈 상자만 두고 여기서 처음 그린다.
 // MENU125b: [노트] 칸 줄의 보기 이름(tab) → 노트 화면 주소의 보기(nv). 밑줄·메모 줄은 밑줄 쪽으로 열린다.
 const NV_OF_TAB={marks:'highlight'};
 const subLabel=s=>s.wordSlot?word(s.label,s.wordSlot):s.label;
@@ -153,7 +147,7 @@ function paintNavSubs(layout){
     if(want!==have)box.replaceChildren(...rows.map(r=>{
       const a=document.createElement('a');a.className='nav-sub-btn';a.href=r.view==='basket'?`./?view=basket&pane=note${r.tab?`&nv=${NV_OF_TAB[r.tab]||r.tab}`:''}`:`./?view=${r.view}${r.tab?`&tab=${r.tab}`:''}`;a.textContent=subLabel(r);a.dataset.navKey=keyOf(r);
       // 보이는 줄 목록이 화면 목록과 다른 칸(rows — [읽기]): 누르기는 아래 막대와 같은 길(read-bar.js data-read-bar-item), 고른 표시는 라우터가 맡는 화면·보기로(data-nav-views·data-nav-tab).
-      if(item.rows){a.dataset.readBarItem=r.id;a.dataset.navViews=r.views.join(' ');if(r.tab)a.dataset.navTab=r.tab;if(r.view===entry&&!r.tab)a.dataset.navEntry=r.view;}
+      if(item.rows){a.dataset.readBarItem=r.id;a.dataset.navViews=r.views.join(' ');if(r.tab)a.dataset.navTab=r.tab;if(r.view===(entry||(head.dataset.basketKindNav?'basket':''))&&!r.tab)a.dataset.navEntry=r.view;}
       else if(r.view===entry)a.dataset.goto=r.view;else a.dataset.view=r.view;
       // 운영자 전용 바탕(.ds-ops-only)은 하위 줄에 붙이지 않는다 — 한 묶음 안 줄은 고른 줄만 다르다(RLN1, docs/design-decisions.md UI-운영자줄배경색).
       decorate([a,r.icon]);return a;
@@ -192,7 +186,7 @@ function placeSidebar(){
   });
 }
 // 메뉴 순서가 바뀌면(menu-layout.js) PC 왼쪽 메뉴 자리를 새로 맞춘다.
-window.addEventListener('kptu:menu-layout-applied',()=>{placeSidebar();paintNavSubs(window.KPTUMenuLayout?.current?.());paintWhere()});
+window.addEventListener('kptu:menu-layout-applied',()=>{placeSidebar();paintNavSubs(window.KPTUMenuLayout?.current?.());paintNavGroups();paintWhere()});
 
 function closeMobile(then,fromBack=false){
   if(!mobileOpen){then?.();return}
@@ -513,9 +507,34 @@ function paintNavToggle(){
 }
 function setNavOpen(open){
   if(!appView||appView.classList.contains('nav-open')===open)return;
-  appView.classList.toggle('nav-open',open);paintNavToggle();
+  appView.classList.toggle('nav-open',open);paintNavToggle();paintNavGroups();
 }
-railQuery.addEventListener?.('change',()=>{setNavOpen(false);paintNavToggle()});
+// LOOK-다섯가지 ⑤: 펼친 폴드의 좁은 메뉴는 묶음만. 누르면 그 아래가 펼쳐지고 화면은 그대로, 지금 묶음(.active)은 늘 펼침(보이기는 desktop-tight-nav.css). 이 탭 메모리만.
+let openGroup='',navPick=false;
+const groupOf=node=>{const head=node?.closest?.('#appView>.app-nav .nav-btn[data-menu-id]');return head?.nextElementSibling?.classList.contains('nav-sub')?head:null};
+const groupsOnly=()=>railQuery.matches&&!appView?.classList.contains('nav-open');
+function paintNavGroups(){
+  const on=groupsOnly();
+  appNav?.querySelectorAll('.nav-btn[data-menu-id]').forEach(head=>{
+    if(!groupOf(head))return;
+    const open=head.dataset.menuId===openGroup;
+    head.toggleAttribute('data-nav-group-open',open);
+    if(on)head.setAttribute('aria-expanded',String(open||head.classList.contains('active')));else head.removeAttribute('aria-expanded');
+  });
+}
+// 화면을 여는 위임 누르기(loader-v2.js, 문서 capture)보다 먼저 받는다. 새 탭 누르기는 링크 그대로.
+window.addEventListener('click',event=>{
+  const head=groupsOnly()&&groupOf(event.target),id=head&&head.dataset.menuId;
+  if(!head)navPick=!!event.target.closest?.('#appView>.app-nav a');
+  if(!head||event.button||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+  event.preventDefault();event.stopImmediatePropagation();
+  if(!head.classList.contains('active'))openGroup=openGroup===id?'':id;
+  paintNavGroups();
+  if(openGroup===id){const top=appNav.getBoundingClientRect(),over=head.nextElementSibling.getBoundingClientRect().bottom-top.bottom+8;if(over>0)appNav.scrollTop+=Math.min(over,head.getBoundingClientRect().top-top.top)}
+},true);
+window.addEventListener('kptu:view-changed',()=>{if(navPick){navPick=false;openGroup='';setNavOpen(false)}paintNavGroups()}); // 줄을 골라 화면이 바뀌면 접는다(그 밖의 화면 바뀜은 펼친 것을 닫지 않음)
+paintNavGroups();
+railQuery.addEventListener?.('change',()=>{setNavOpen(false);paintNavToggle();paintNavGroups()});
 // A menu choice goes through (the router's own click handler), then the names fold away; a press outside only folds them.
 document.addEventListener('click',event=>{
   if(!appView?.classList.contains('nav-open')||navToggle?.contains(event.target))return;

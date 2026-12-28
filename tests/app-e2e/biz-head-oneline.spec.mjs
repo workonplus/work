@@ -71,7 +71,7 @@ async function open(page, width) {
   if (width <= 760) await expect(page.locator('#appView > .mobile-shell-header .mobile-shell-find').locator('.sf-open:visible, .gs-field:visible').first()).toBeVisible();
 }
 
-// 첫 줄에 보이는 것들(왼쪽부터): 폰은 아이콘·이름·고르기·건수·찾기·[+], PC는 고르기·건수·[+](찾기는 맨 위 줄 검색 칸).
+// 첫 줄에 보이는 것들(왼쪽부터): 폰은 아이콘·이름·고르기·건수·찾기([+]는 LOOK-다섯가지 ④로 아래 오른쪽에 떠 있다), PC는 고르기·건수·[+ 사업 보고](찾기는 맨 위 줄 검색 칸).
 function measure(page) {
   return page.evaluate(() => {
     const vis = e => e && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && getComputedStyle(e).display !== 'none';
@@ -85,7 +85,7 @@ function measure(page) {
       ...(phone ? [head.querySelector('.head-mark'), head.querySelector('[data-mobile-view-name]')] : []),
       ...filters, document.querySelector('#reportCount'),
       ...(phone ? [[...head.querySelectorAll('.mobile-shell-find .sf-open, .mobile-shell-find .gs-field')].find(vis)] : []),
-      document.querySelector('#newMeetingBtn')
+      phone ? null : document.querySelector('#newMeetingBtn')
     ].filter(vis);
     const row = phone ? head : top;
     return {phone, items: items.map(e => ({id: e.id || e.className, ...box(e)})), row: {...box(row), scroll: row.scrollWidth, client: row.clientWidth},
@@ -111,17 +111,19 @@ function expectOneLine(m) {
 }
 
 // 390 폰, 344 폴드 접힘, 700 폴드 펼침(찾기 칸이 펼쳐진 폭), 1280 PC.
-for (const width of [390, 344, 700, 1280]) test(`${width}: 첫 줄 한 줄 — 고르기 · n건 ……… ${width <= 760 ? '찾기 · [+](앱 머리 줄)' : '[+](화면 안)'}, 둘째 줄·날짜·녹음·⋯ 없음`, async ({page}) => {
+for (const width of [390, 344, 700, 1280]) test(`${width}: 첫 줄 한 줄 — 고르기 · n건 ……… ${width <= 760 ? '찾기(앱 머리 줄)' : '[+ 사업 보고](화면 안)'}, 둘째 줄·날짜·녹음·⋯ 없음`, async ({page}) => {
   const errors = []; page.on('pageerror', e => errors.push(e.message));
   await open(page, width);
   await expect.poll(async () => { const m = await measure(page); const mids = m.items.map(x => x.mid); return Math.max(...mids) - Math.min(...mids); }).toBeLessThanOrEqual(3);
   const m = await measure(page);
   expect(m.phone).toBe(width <= 760);
   expectOneLine(m);
-  // 순서: 폰 [W] 사업 관리 [고르기] n건 ……… 찾기 [+] — [+]가 줄 맨 오른쪽(SAVED-머리한줄). PC도 [+]가 줄 맨 오른쪽.
-  expect(m.items.at(-1).id).toBe('newMeetingBtn');
-  if (m.phone) { expect(m.items.at(-2).id).toMatch(/sf-open|gs-field/); expect(m.items.at(-3).id).toBe('reportCount'); }
-  // [+] 오른쪽에는 그 줄에 보이는 것이 없다(폰은 머리 줄 끝, PC는 첫 줄 끝).
+  // 순서: 폰 [W] 사업 관리 [고르기] n건 ……… 찾기, PC는 [+ 사업 보고]가 줄 맨 오른쪽. 폰 [+]는 머리 줄이 아니라 아래 오른쪽(LOOK-다섯가지 ④).
+  if (m.phone) {
+    expect(m.items.at(-1).id).toMatch(/sf-open|gs-field/); expect(m.items.at(-2).id).toBe('reportCount');
+    const add = await page.locator('#newMeetingBtn').boundingBox(); expect(add.y).toBeGreaterThan(600); expect(add.x + add.width).toBeLessThanOrEqual(width);
+  } else expect(m.items.at(-1).id).toBe('newMeetingBtn');
+  // 맨 끝 것 오른쪽에는 그 줄에 보이는 것이 없다(폰은 머리 줄 끝, PC는 첫 줄 끝).
   expect(m.row.right - m.items.at(-1).right).toBeLessThanOrEqual(m.phone ? 16 : 4);
   // 화면 안에는 첫 줄 말고 다른 줄이 없다(폰은 첫 줄이 머리 줄로 가서 화면 안 줄이 비어 있음).
   expect(m.screenLine).toEqual(m.phone ? [] : ['reportTop']);
@@ -225,8 +227,8 @@ test('390: 기간 정하기 창은 첫 줄 아래 한 칸, 정한 기간은 첫 
   await pickReportBox(page, '#reportPeriodPick [data-report-period]', 'range');
   const panel = page.locator('#reportWeekFilter .report-period-panel');
   await expect(panel).toBeVisible();
-  const [p, add] = await Promise.all([panel.boundingBox(), page.locator('#newMeetingBtn').boundingBox()]);
-  expect(p.y).toBeGreaterThanOrEqual(add.y + add.height - 1);
+  const [p, head] = await Promise.all([panel.boundingBox(), page.locator('#appView > .mobile-shell-header').boundingBox()]);
+  expect(p.y).toBeGreaterThanOrEqual(head.y + head.height - 1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   // 주 단위가 아닐 때는 상자 제목 줄에 ‹ ›가 없다.
   await panel.locator('[data-report-quick]').first().click();

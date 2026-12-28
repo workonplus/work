@@ -78,8 +78,14 @@ for(const size of SIZES)test(`${size.width}×${size.height}: PC 틀 — 모든 �
   const bad=[];
   for(const [name,sel,view,note,sub] of MENU){
     const button=nav(page).locator(sel).first();
-    await expect(button,name).toBeVisible();
-    await button.click();
+    // LOOK-다섯가지 ⑤(2026-12-28): 좁은 메뉴는 묶음만 — 칸 머리를 누르면 화면은 그대로 두고 그 아래가 펼쳐지고, 펼친 줄을 눌러 간다.
+    const head=size.rail?await button.evaluate(el=>{const h=el.matches('.nav-btn')?el:el.closest('.nav-sub')?.previousElementSibling;return h?.nextElementSibling?.classList.contains('nav-sub')?h.dataset.menuId:''}):'';
+    if(head){
+      const h=nav(page).locator(`.nav-btn[data-menu-id="${head}"]`),rows=h.locator('xpath=following-sibling::*[1]'),was=await page.evaluate(()=>window.KPTURouter?.current);
+      if(await h.getAttribute('aria-expanded')==='false')await h.click();
+      await expect(rows,name).toBeVisible();expect(await page.evaluate(()=>window.KPTURouter?.current),name+' 펼치기만').toBe(was);
+      await (sub?button:rows.locator('.nav-sub-btn:visible').first()).click();
+    }else{await expect(button,name).toBeVisible();await button.click();}
     await expect.poll(()=>page.evaluate(()=>window.KPTURouter?.current),{message:name}).toBe(view);
     if(view==='basket')await expect(page.locator('#basketView'),name).toHaveAttribute('data-kind',note?'note':'memo');
     await expect(page.locator(`#${view}View`),name).toBeVisible();
@@ -115,11 +121,15 @@ for(const size of SIZES.filter(s=>s.rail))test(`${size.width}×${size.height}: �
   const ico=await calendar.locator('.nav-ico').boundingBox(),lab=await calendar.locator('.nav-label').boundingBox();
   expect(lab.y,'이름은 그림 아래').toBeGreaterThanOrEqual(ico.y+ico.height-1);
   await expect(calendar).toHaveAccessibleName('일정');
-  // [일정] 아래 할 일·일기는 접힌 칸에서도 작은 그림과 이름으로 보이고, [달력]은 [일정]과 같은 곳이라 접힌 칸에서는 빠진다.
+  // LOOK-다섯가지 ⑤: 접힌 칸은 묶음만. [일정]을 누르면 화면은 홈 그대로 그 아래 달력·할 일이 작은 그림과 이름으로 펼쳐지고, 다시 누르면 접힌다.
   // HOME-업무일지홈: 업무일지는 홈이라 [일정] 아래에 없다.
   await expect(nav(page).locator('.nav-sub-btn[data-view="journal"]')).toHaveCount(0);
-  for(const v of ['tasks','diary'])await expect(nav(page).locator(`.nav-sub-btn[data-view="${v}"] .nav-ico`)).toBeVisible();
-  await expect(nav(page).locator('.nav-sub-btn[data-goto="calendar"]')).toBeHidden();
+  const rows=nav(page).locator('.nav-sub[aria-label="일정"]');
+  await expect(nav(page).locator('.nav-sub:visible')).toHaveCount(0);
+  await calendar.click();
+  for(const sel of ['[data-goto="calendar"]','[data-view="tasks"]'])await expect(rows.locator(`${sel} .nav-ico`)).toBeVisible();
+  await expect(nav(page).locator('.nav-sub:visible')).toHaveCount(1);await expect(page.locator('#homeView')).toBeVisible();
+  await calendar.click();await expect(rows).toBeHidden();
   await expect(nav(page).locator('.nav-home-mid')).toBeHidden();
   await expect(toggle(page)).toHaveAttribute('aria-expanded','false');
   await expect(toggle(page)).toHaveAccessibleName('메뉴 이름 펼치기');
@@ -164,7 +174,11 @@ for(const size of SIZES.filter(s=>s.rail))test(`${size.width}×${size.height}: �
 for(const width of [761,884,900,1023])test(`${width}px: 좁은 칸 메뉴 이름이 그림 아래에 잘림 없이 보인다`,async({page})=>{
   await page.setViewportSize({width,height:1000});
   await open(page);
-  const rows=await nav(page).evaluate(nav=>{
+  const rows=[];
+  // LOOK-다섯가지 ⑤: 묶음을 하나씩 펼치며 보이는 이름을 모두 잰다.
+  for(const id of ['',...await nav(page).locator('.nav-btn[data-menu-id][aria-expanded="false"]').evaluateAll(xs=>xs.map(x=>x.dataset.menuId))]){
+  if(id)await nav(page).locator(`.nav-btn[data-menu-id="${id}"]`).click();
+  rows.push(...await nav(page).evaluate(nav=>{
     const navBox=nav.getBoundingClientRect();
     return [...nav.querySelectorAll('.sidebar-brand,.nav-btn,.nav-sub-btn')].filter(b=>b.getClientRects().length&&getComputedStyle(b).display!=='none').map(b=>{
       const label=b.querySelector('.nav-label')||b.querySelector('.sidebar-brand>span'),ico=b.querySelector('.nav-ico,img');
@@ -173,7 +187,8 @@ for(const width of [761,884,900,1023])test(`${width}px: 좁은 칸 메뉴 이름
         below:!!(l&&i&&l.top>=i.bottom-1),inside:!!(l&&l.left>=bb.left-0.5&&l.right<=bb.right+0.5&&bb.left>=navBox.left-0.5&&bb.right<=navBox.right+0.5),
         clipped:!!label&&(label.scrollWidth>label.clientWidth+1||label.scrollHeight>label.clientHeight+1)};
     });
-  });
+  }));
+  }
   const names=rows.map(r=>r.name);
   for(const want of ['일정','할 일','일기','드라이브','저장한 글'])expect(names,want).toContain(want); // NAV-파일·읽기합침: 통화·텔레그램은 계정 메뉴
   expect(names,'V93-FT1: 자료 요약 줄 없음').not.toContain('자료 요약');

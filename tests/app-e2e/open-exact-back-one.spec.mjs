@@ -1,6 +1,6 @@
 import {test, expect as base} from '@playwright/test';
 import {openHome, OPERATOR_MENU_FEATURES} from './helpers/home-entry.mjs';
-import {openDayView} from './helpers/shell-navigation.mjs';
+import {openDayView,navClick} from './helpers/shell-navigation.mjs';
 import {fingerIfPhone} from './helpers/finger.mjs';
 import {folder, note, U, DEF} from './helpers/wardrobe-server.mjs';
 import {PDEF, PL, HOME} from './helpers/plants-server.mjs';
@@ -51,7 +51,7 @@ const view = page => page.evaluate(() => window.KPTURouter.current);
 const index = page => page.evaluate(() => navigation.currentEntry.index);
 const detail = page => page.locator('#diaryRoot [data-diary-detail]');
 async function openLines(page, width) {
-  if (width <= 760) await openDayView(page); else await page.locator('.app-nav [data-view="diary"]').click();
+  if (width <= 760) await openDayView(page); else await navClick(page.locator('.app-nav [data-view="diary"]'));
   await page.locator(`#diaryRoot [data-diary-day="${DAY}"]`).click();
   await expect(detail(page).locator('[data-diary-tab="lines"]')).toHaveText('이 날 기록');
   await detail(page).locator('[data-diary-tab="lines"]').click();

@@ -56,7 +56,7 @@ for (const [label, width, height] of SIZES) test.describe(label, () => {
     const steps = sec(page, 'steps').locator('.gl-st');
     await expect(steps).toHaveCount(6);
     expect(await steps.evaluateAll(els => els.map(e => e.className.replace('gl-st is-', '')))).toEqual(['done', 'done', 'now', 'next', 'next', 'next']);
-    await expect(steps.nth(3)).toContainText('접수1/4(월)~1/8(금)'); await expect(steps.nth(3)).toContainText('시험2/27(토)');
+    await expect(steps.nth(3)).toContainText('접수1.4~1.8'); await expect(steps.nth(3)).toContainText('시험2/27(토)');
     await expect(steps.nth(2).locator('.gl-dt')).toHaveText('교육 기간공고 확인'); await expect(steps.nth(5).locator('.gl-dt')).toHaveText('신청공고 확인');
     await expect(steps.nth(1).locator('.gl-dt').nth(1)).toHaveText('결과공고 확인');
     // 세로 줄: 단계가 위에서 아래로 한 줄씩.

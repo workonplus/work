@@ -514,3 +514,45 @@ test('승인형 DB 검사(확장 규칙)를 통과한다', async () => {
   const plan = prepareMigration({ mode: 'dry-run', version: '20261226010000', runId: '1', root: new URL('../', import.meta.url).pathname });
   assert.equal(plan.name, 'tgb_alerts');
 });
+
+// ── 구글 연결이 끊긴 날 ──────────────────────────────────────────────────────────────────────
+const cutLink = (w, r = { ok: false, code: 'NOT_CONNECTED', reconnect: true }) => { for (const k of ['listEvents', 'listTasks', 'getEvent', 'getTask']) w.g[k] = async () => r; };
+const linkTexts = rs => rs.filter(r => /구글 연결이 끊겨/.test(r.text));
+
+test('연결 끊김: 하루 한 번 한 줄과 [앱에서 열기], 밤에는 미루고 다음 날 다시', async () => {
+  const w = makeWorld();
+  cutLink(w);
+  assert.equal((await w.tick('00:05')).length, 0, '밤에는 보내지 않는다');
+  const first = await w.tick('07:00');
+  assert.equal(linkTexts(first).length, 1);
+  assert.equal(first[0].text.split('\n').length, 1);
+  assert.deepEqual(first[0].buttons, [[{ label: '앱에서 열기', url: 'https://example.test/app/?view=tasks' }]]);
+  assert.equal(first[0].alert, `glink:${DAY}`);
+  assert.match(first[0].alert, /^[a-z_]{3,12}:[A-Za-z0-9_.:@-]{1,180}$/, 'DB가 받는 열쇠 모양');
+  let more = 0;
+  for (const hm of ['07:05', '09:00', '12:00', '17:30', '21:55']) more += linkTexts(await w.tick(hm)).length;
+  assert.equal(more, 0, '같은 날 다시 없음');
+  assert.equal(linkTexts(await w.tick('07:00', addDays(DAY, 1))).length, 1);
+  // 보내지 못했으면 다시 보낸다.
+  const f = makeWorld(); cutLink(f);
+  const [r] = await f.tick('10:00');
+  await tickFailed(f.ctx, [r.alert]);
+  assert.equal(linkTexts(await f.tick('10:05')).length, 1);
+});
+
+test('연결 끊김: 잠깐의 오류·한 번도 연결 안 함·구글 알림을 다 끈 사람에게는 보내지 않는다', async () => {
+  for (const r of [{ ok: false, code: 'UNAVAILABLE' }, { ok: false, code: 'UNKNOWN' }, { ok: false, code: 'NOT_CONNECTED' }]) {
+    const w = makeWorld(); cutLink(w, r);
+    assert.equal((await w.tick('10:00')).length, 0, r.code);
+  }
+  const off = makeWorld(); cutLink(off);
+  off.prefs = Object.fromEntries(['morning', 'prep_eve', 'prep_day', 'event', 'evening'].map(k => [k, { on: false }]));
+  assert.equal((await off.tick('10:00')).length, 0);
+});
+
+test('연결 끊김: 복사본이 아직 새것이어도 보내기 직전 확인에서 끊긴 것을 알면 알린다', async () => {
+  const w = makeWorld({ events: [gEvent('p1', '10:00', { work: false })] });
+  await w.tick('09:00');
+  cutLink(w);
+  assert.equal(linkTexts(await w.tick('09:30')).length, 1);
+});

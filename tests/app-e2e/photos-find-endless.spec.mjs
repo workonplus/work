@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import {navClick} from './helpers/shell-navigation.mjs';
 import { openHome } from './helpers/home-entry.mjs';
 import { installViewPrefsServer } from './helpers/view-prefs-server.mjs';
 import { screenFind } from './helpers/screen-find.mjs';
@@ -85,7 +86,7 @@ async function fixture(page, photos, { also = [], alsoWait = null, recent = [], 
 }
 async function openPhotos(page) {
   const wide = (page.viewportSize()?.width || 1280) > 760;
-  if (wide) await page.locator('#appView>.app-nav').getByRole('link', { name: '사진', exact: true }).click();
+  if (wide) await navClick(page.locator('#appView>.app-nav').getByRole('link', { name: '사진', exact: true }));
   else { await page.locator('.mobile-tabs [data-menu-id="files"]:visible').click(); await page.locator('#appView [data-menu-sub-tabs] [data-view="photos"]:visible').click(); }
   await expect(page.locator('#photosView')).toBeVisible();
 }

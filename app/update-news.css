@@ -9,16 +9,10 @@
 .un-lines{margin:2px 0 0;padding-left:18px;overflow-wrap:anywhere}
 .un-item.is-withdrawn{opacity:.55}
 /* 운영자 '업데이트 기록' 화면(#updatesView). S71-31: 위쪽 시작 날짜 줄·접히는 '보낸 소식' 줄 없앰 — 기록 줄에 없는 소식(직접 쓴 것)만 목록 위 줄로.
-   [+](직접 쓰기)는 맨 위 줄 단추 자리(.sf-tools)의 글자 없는 작은 아이콘 — 자료실 [+](#newDocumentBtn)와 같은 크기·그림. 기록 줄 오른쪽 '보냄'·[보내기]. */
+   [+ 직접 쓰기]는 맨 위 줄 단추 자리(.sf-tools)의 공용 만드는 단추(.ds-new). 기록 줄 오른쪽 '보냄'·[보내기]. */
 #updatesView .un-admin{margin:0}
 #updatesView .un-admin .un-item:last-child{border-bottom:0}
 #updatesView .un-admin[hidden]{display:none}
-.sf-tools .un-add{position:relative;box-sizing:border-box;display:inline-grid;place-items:center;flex:none;width:var(--ds-compact-height,32px);min-width:var(--ds-compact-height,32px);height:var(--ds-compact-height,32px);min-height:0;margin:0;padding:0;border:0;border-radius:var(--kptu-radius-md);background:transparent;box-shadow:none;color:var(--kptu-muted);line-height:1}
-.sf-tools .un-add[hidden]{display:none}
-.sf-tools .un-add:hover{background:var(--kptu-surface-subtle);color:var(--kptu-ink)}
-.sf-tools .un-add::after{content:"";position:absolute;left:0;right:0;top:calc(50% - var(--kptu-touch-target,44px) / 2);height:var(--kptu-touch-target,44px)}
-.sf-tools .un-add:focus-visible{outline:2px solid var(--kptu-primary-ink);outline-offset:1px}
-.sf-tools .un-add::before{content:"";display:block;width:18px;height:18px;background:currentColor;-webkit-mask:var(--ds-fab-plus) center / 18px 18px no-repeat;mask:var(--ds-fab-plus) center / 18px 18px no-repeat}
 /* UI-반복단추줄이기(2026-11-28 14:05 사용자 결정): 줄마다 붙는 [보냄]·[보내기]·[다시 보내기]·[수정]·[거두기]는 테두리 없는 ③ 글자 버튼(row-act).
    글자는 --ds-text-meta, 색은 톤다운 — 상태인 '보냄'은 회색(row-act 기본), 아직 할 일([보내기]·[다시 보내기])만 진한 글자. 자리는 날짜 줄 오른쪽 끝. */
 /* DESIGN-단추정리 ①: 모양·자리·글자 크기는 공용 '줄 끝 동작 자리'(.row-acts, ui-standard.css) 한 곳 — 여기는 따로 정하지 않는다. */

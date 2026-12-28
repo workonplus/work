@@ -54,23 +54,23 @@ test('목록 머리 제목 안 잘림 PC 1280: 글을 열어 왼쪽 칸이 좁�
   expect(await clipped(head)).toEqual([]);
   await expect(head.locator('.rd-head, .rd-add')).toHaveCount(0);
   const add = page.locator('#appView>.app-topline [data-rd-add]');
-  await expect(add).toHaveClass(/icon-btn/);
+  await expect(add).toHaveClass(/ds-new/);
   await expect(add).toHaveAttribute('aria-label', '글 추가');
-  await expect(add).toHaveText('＋');
+  await expect(add).toHaveText('+ 글 추가');
   // 탭이 목록 첫 줄 맨 앞.
   const [hb, sb] = await Promise.all([head.boundingBox(), head.locator('.rd-switch').boundingBox()]);
   expect(sb.x - hb.x).toBeLessThanOrEqual(1);
   expect(errors).toEqual([]);
 });
 
-test('목록 머리 폰 390: 화면 이름은 앱 머리 줄 한 번(머리 줄 제목 없음), ＋는 앱 머리 줄, 탭은 하단바 위 전환 줄', async ({ page }) => {
+test('목록 머리 폰 390: 화면 이름은 앱 머리 줄 한 번(머리 줄 제목 없음), [+]는 아래 오른쪽에 떠 있고, 탭은 하단바 위 전환 줄', async ({ page }) => {
   test.setTimeout(60000);
   const { errors, head } = await open(page, 390);
   await expect(page.locator('.mobile-shell-header [data-mobile-view-name]')).toHaveText('읽기'); // RLB1: [읽기] 네 화면 머리 이름은 '읽기'
   await expect(head.locator('.rd-title')).toHaveCount(0);
   expect(await clipped(head)).toEqual([]);
   await expect(head.locator('.rd-head, .rd-add')).toHaveCount(0);
-  await expect(page.locator('.mobile-shell-header [data-rd-add]')).toHaveAttribute('aria-label', '글 추가');
+  await expect(page.locator('[data-rd-add]')).toHaveAttribute('aria-label', '글 추가'); await expect(page.locator('[data-rd-add]')).toHaveCSS('position', 'fixed');
   expect(errors).toEqual([]);
 });
 

@@ -1,7 +1,7 @@
 // S54-34 ② BIZ-기간정하기 + BIZ-주차고르기(요청함 11/09 07:53~07:58, 시안 docs/design/mockups/period-picker.html·week-number-picker.html).
 // - 기간 메뉴 = 이번 주 · 주차 선택 · 전체 기간 · 기간 정하기.
 // - [기간 정하기]: 고르기 상자 바로 아래 작은 창 하나 — ① 칩 한 줄(이번 주·이번 달·지난 달·최근 3달·전체, 누르면 날짜를 채움) ② 시작~끝 날짜 칸 반씩(잘리지 않음, '시작'·'끝' 글자 칸 없음) ③ 오른쪽 [닫기][적용].
-// - [주차 선택]: [2026년 ▾] [46주차 (11.09~11.15) · 이번 주 ▾] + [닫기][적용]. 국제 표준 주차(월~일). 고른 뒤 '‹ n주차 · 11.9~11.15 ›', 상자 글자 'n주차'.
+// - [주차 선택]: [2026년 ▾] [46주차 (11.9~11.15) · 이번 주 ▾] + [닫기][적용]. 국제 표준 주차(월~일). 고른 뒤 '‹ n주차 · 11.9~11.15 ›', 상자 글자 'n주차'.
 // 서버는 가짜, 이름·글은 모두 합성 값. 시계 2026-11-09(월) 09:30(서울).
 import {test,expect} from '@playwright/test';
 import {baseState,mockApp,signIn} from './helpers/filter-chip-fixture.mjs';
@@ -95,10 +95,10 @@ for(const width of [390,884,1280])test(`${width}: 주차 선택 — 연도·주�
   await expect(panel).toBeVisible();
   const year=panel.locator('[data-report-iso-year]'),week=panel.locator('[data-report-iso-week]');
   await expect(year).toHaveValue('2026');await expect(week).toHaveValue('46');
-  await expect(week.locator('option:checked')).toHaveText('46주차 (11.09~11.15) · 이번 주');
+  await expect(week.locator('option:checked')).toHaveText('46주차 (11.9~11.15) · 이번 주');
   await expect(year.locator('option')).toHaveText(['2027년','2026년','2025년']);
   await expect(week.locator('option')).toHaveCount(53);
-  await expect(week.locator('option').first()).toHaveText('53주차 (12.28~01.03)');
+  await expect(week.locator('option').first()).toHaveText('53주차 (2026.12.28~2027.1.3)');
   const [yb,wb]=[await box(year),await box(week)];
   expect(Math.abs(yb.y-wb.y)).toBeLessThanOrEqual(1);expect(yb.x).toBeLessThan(wb.x);
   // 연도를 바꾸면 그 해 주차 목록(같은 번호), 1주차 = 그 해 첫 목요일이 든 주.
@@ -106,15 +106,15 @@ for(const width of [390,884,1280])test(`${width}: 주차 선택 — 연도·주�
   await expect(panel.locator('[data-report-iso-week] option')).toHaveCount(52);
   await expect(panel.locator('[data-report-iso-week]')).toHaveValue('46');
   await panel.locator('[data-report-iso-week]').selectOption('1');
-  await expect(panel.locator('[data-report-iso-week] option:checked')).toHaveText('1주차 (12.30~01.05)');
+  await expect(panel.locator('[data-report-iso-week] option:checked')).toHaveText('1주차 (2024.12.30~2025.1.5)');
   await panel.locator('[data-report-week="iso-apply"]').click();
   await expect(panel).toHaveCount(0);
-  await expect(label(page)).toHaveText('1주차 · 12.30~1.5');
+  await expect(label(page)).toHaveText('1주차 · 2024.12.30~2025.1.5');
   await expect(pick.locator('option:checked')).toHaveText('1주차');
   await expect(count(page)).toHaveText('0건');
   // ‹ ›로 한 주씩, 번호도 같이.
   await page.locator('#bizWeekBox [data-report-week="next"]').click();
-  await expect(label(page)).toHaveText('2주차 · 1.6~1.12');await expect(pick.locator('option:checked')).toHaveText('2주차');
+  await expect(label(page)).toHaveText('2주차 · 2025.1.6~1.12');await expect(pick.locator('option:checked')).toHaveText('2주차');
   await expect(count(page)).toHaveText('1건');
   // 이번 해로 돌아가 45주차: 이번 주 주간보고 칸도 그 주를 따른다.
   await openReportBoxes(page);await pick.selectOption('isoweek');

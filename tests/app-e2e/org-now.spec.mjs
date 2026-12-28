@@ -32,7 +32,7 @@ for(const width of [412,1280]){
     expect(errors).toEqual([]);
   });
 
-  test(`${width}: 같은 글이 이어진 사흘이면 '다음 일정'은 기간 한 줄('12.21.~12.23.')이고 숫자도 1이다`,async({page})=>{
+  test(`${width}: 같은 글이 이어진 사흘이면 '다음 일정'은 기간 한 줄('12.21~12.23')이고 숫자도 1이다`,async({page})=>{
     const parts={v:1,state:{text:'합성 가 지부는 투표를 기다림.',ev:[0]},next:[{day:'2026-12-21',text:'합성 투표 진행',ev:[0]},{day:'2026-12-22',text:'합성 투표 진행',ev:[0]},{day:'2026-12-23',text:'합성 투표 진행',ev:[0]}],promises:[]};
     const st=makeState({parts});const {errors}=await fixture(page,width,st);
     await openOrg(page);
@@ -40,7 +40,7 @@ for(const width of [412,1280]){
     await nowBox(page).locator('[data-now-more] summary').click();
     const rows=nowBox(page).locator('[data-now-next] li');
     await expect(rows).toHaveCount(1);
-    await expect(rows.locator('.wd-now-d')).toHaveText('12.21.~12.23.');
+    await expect(rows.locator('.wd-now-d')).toHaveText('12.21~12.23');
     const h=await rows.locator('.wd-now-d').evaluate(e=>{const r=e.getBoundingClientRect();return {h:r.height,lh:parseFloat(getComputedStyle(e).lineHeight)||0}});
     expect(h.h).toBeLessThan(h.lh*1.6||40);   // 날짜 칸이 두 줄로 꺾이지 않음
     await expect(rows.locator('[data-now-ref]')).toHaveCount(1);

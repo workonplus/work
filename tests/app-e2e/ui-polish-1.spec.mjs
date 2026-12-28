@@ -267,7 +267,7 @@ for(const width of [390,1280])test(`상자 안쪽 여백·제목 정리: 회의 
    const s=await row.evaluate(el=>{const c=getComputedStyle(el),t=getComputedStyle(el.querySelector('.cmv-event-title'));return {bg:c.backgroundColor,border:c.borderTopWidth,left:c.borderLeftWidth,size:t.fontSize,weight:t.fontWeight};});
    expect(s).toEqual({bg:'rgba(0, 0, 0, 0)',border:'0px',left:'0px',size:'13px',weight:'400'});
    await expect(row.locator('.gt-meta')).toBeVisible();
-   await expect(row.locator('.kptu-day-overdue')).toHaveCount(overdue?1:0);
+   await expect(row.locator('.ds-task-due')).toHaveText(overdue?/^지남 /:/^오늘/); // LOOK-다섯가지 ①: 지난 기한은 기한 글자가 말한다
    if(overdue)await expect(row).toHaveAttribute('aria-label',/기한 지남/);
    await page.keyboard.press('Escape');await expect(page.locator('#calendarDayModal')).toBeHidden();
   }

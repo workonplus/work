@@ -16,7 +16,7 @@ for(const width of [360,599]){
   await expect(page.locator('#gtTaskBody .gt-project')).toHaveCount(0);await expect(row).not.toContainText('아주 긴 연결 프로젝트 이름');
   await expect(page.locator('[data-google-task="undated"] .gt-meta')).toHaveCount(0);
   await expect(page.locator('#gtTaskBody')).not.toContainText('연결 안 됨');await expect(page.locator('#gtTaskBody')).not.toContainText('내 할 일');await expect(page.locator('#gtTaskBody')).not.toContainText('목록에서 숨길 메모');
-  const metrics=await row.evaluate(el=>{const title=el.querySelector('b'),meta=el.querySelector('.gt-meta'),menu=el.querySelector('[data-gt-menu]');return {font:getComputedStyle(title).fontSize,clamp:getComputedStyle(title).webkitLineClamp,meta:getComputedStyle(meta).fontSize,titleWhiteSpace:getComputedStyle(title).whiteSpace,menu:menu.getBoundingClientRect().toJSON(),scroll:document.documentElement.scrollWidth,client:document.documentElement.clientWidth};});
+  const metrics=await row.evaluate(el=>{const title=el.querySelector('b'),meta=el.querySelector('.gt-meta'),menu=el.querySelector('[data-gt-menu]');return {font:getComputedStyle(title).fontSize,clamp:getComputedStyle(title).webkitLineClamp,meta:getComputedStyle(meta).fontSize,titleWhiteSpace:getComputedStyle(title).whiteSpace,menu:(p=>({width:parseFloat(p.width),height:parseFloat(p.height)}))(getComputedStyle(menu,'::after'))/* LOOK-다섯가지 ①: ⋯ 누르는 범위 */,scroll:document.documentElement.scrollWidth,client:document.documentElement.clientWidth};});
   expect(metrics.font).toBe('13px');expect(metrics.clamp).toBe('none');expect(metrics.titleWhiteSpace).toBe('nowrap');expect(metrics.meta).toBe('12px');expect(metrics.menu.width).toBeGreaterThanOrEqual(44);expect(metrics.menu.height).toBeGreaterThanOrEqual(44);expect(metrics.scroll).toBeLessThanOrEqual(metrics.client+1);
   if(width===360&&process.env.TASK_SCREEN_SHOTS)await page.screenshot({path:'/workspace/artifacts/task-screen-360.png'});
   await row.locator('[data-gt-menu]').click();await expect(page.locator('#gtTaskMenu')).toBeVisible();
@@ -25,7 +25,7 @@ for(const width of [360,599]){
   await row.locator('[data-gt-menu]').click();await page.goBack();await expect(page.locator('#gtTaskMenu')).toBeHidden();await expect(row.locator('[data-gt-menu]')).toBeFocused();
   await row.locator('[data-gt-menu]').click();await page.locator('#gtTaskMenu').getByRole('button',{name:'수정',exact:true}).click();await expect(page.locator('#gtTaskModal')).toBeVisible();await expect(page.locator('#gtEditTitle')).toHaveValue(title);await page.locator('[data-gt-close]').click();
   await row.locator('[data-gt-edit]').click();await expect(page.locator('#gtTaskModal')).toBeVisible();await page.locator('[data-gt-close]').click();
-  await page.evaluate(()=>window.KPTURouter.go('calendar'));await page.locator('[data-date="2026-10-08"] .clv-tasks').first().click();await expect(page.locator('#calendarDayTasks .gt-project')).toHaveCount(0);await expect(page.locator('#calendarDayTasks .gt-meta .gt-due')).toHaveCount(1);await expect(page.locator('#calendarDayTasks')).not.toContainText('연결 안 됨');
+  await page.evaluate(()=>window.KPTURouter.go('calendar'));await page.locator('[data-date="2026-10-08"] .clv-tasks').first().click();await expect(page.locator('#calendarDayTasks .gt-project')).toHaveCount(0);await expect(page.locator('#calendarDayTasks .gt-due')).toHaveCount(1);await expect(page.locator('#calendarDayTasks')).not.toContainText('연결 안 됨');
  });
  test(`empty state and scope information ${width}`,async({page})=>{
   await page.setViewportSize({width,height:844});const tasks=[];await open(page,tasks);
@@ -84,7 +84,7 @@ for(const width of [360,390])test(`long calendar task stays inside dialog and me
  await expect(row.locator('.gt-project')).toHaveCount(0);
  const metrics=await row.evaluate(el=>{
   const title=el.querySelector('.cmv-event-title'),meta=el.querySelector('.gt-meta'),card=el.closest('.modal-card'),list=document.querySelector('#calendarDayList');
-  return {row:el.getBoundingClientRect().toJSON(),card:card.getBoundingClientRect().toJSON(),list:list.getBoundingClientRect().toJSON(),title:getComputedStyle(title).fontSize,clamp:getComputedStyle(title).webkitLineClamp,titleWhiteSpace:getComputedStyle(title).whiteSpace,meta:getComputedStyle(meta).fontSize,titleHeight:title.getBoundingClientRect().height,lineHeight:parseFloat(getComputedStyle(title).lineHeight)};
+  return {row:el.getBoundingClientRect().toJSON(),card:card.getBoundingClientRect().toJSON(),list:list.getBoundingClientRect().toJSON(),title:getComputedStyle(title).fontSize,clamp:getComputedStyle(title).webkitLineClamp,titleWhiteSpace:getComputedStyle(title).whiteSpace,meta:getComputedStyle(meta).fontSize,titleHeight:title.getBoundingClientRect().height-parseFloat(getComputedStyle(title).paddingTop)-parseFloat(getComputedStyle(title).paddingBottom),lineHeight:parseFloat(getComputedStyle(title).lineHeight)};
  });
  expect.soft(metrics.row.right,'task row inside dialog').toBeLessThanOrEqual(metrics.card.right);
  expect.soft(metrics.list.right,'task list inside dialog').toBeLessThanOrEqual(metrics.card.right);

@@ -116,7 +116,7 @@ function headHtml() {
   else if (ui.phase === 'failed' && ui.saved && !mine) busy = `<span role="button" tabindex="0" class="wd-now-busy wd-now-err" data-now-busy data-now-why aria-expanded="${ui.showWhy}">다시 정리 못 함</span>`;
   // ✎(테두리 없는 아이콘 단추): 내 작업공간 조직을 고칠 수 있을 때만. 고치는 중에는 자리만 남긴다(머리 높이·폭 그대로).
   // 머리 줄 안 작은 글자 단추라 번호·'다시 정리 못 함'과 같이 role=button 글자로 둔다(단추 6가지 모양을 쓰면 32px로 머리 높이가 커진다).
-  const pen = mayEdit() ? `<span role="button" tabindex="0" class="wd-now-pen" data-now-edit aria-label="지금 문단 수정" title="수정"${ui.editing ? ' aria-disabled="true"' : ''}><span aria-hidden="true">✎</span></span>` : '';
+  const pen = mayEdit() ? `<span role="button" tabindex="0" class="wd-now-pen" data-now-edit aria-label="지금 문단 수정" title="수정"${ui.editing ? ' aria-disabled="true"' : ''}><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M10.5 2.5l3 3-8 8h-3v-3z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg></span>` : '';
   return `<div class="wd-now-head" data-now-head><span class="wd-now-k">지금</span>${made ? `<span class="wd-now-at">${esc(made)}</span>` : ''}${busy}${pen}</div>`;
 }
 

@@ -23,26 +23,26 @@ test('주: 일요일 시작 · 이름은 토요일이 든 달의 몇째 주 · �
 test('달: 달력 그대로 1일~말일 · 주 묶음은 달 경계에서 자른 날짜 · 해·2월·1일이 일/토요일인 달 · 이동 · 홈 한 줄은 달 첫 사흘', () => {
   const m = M.reviewMonth('2026-12-19');
   assert.deepEqual([m.kind, m.from, m.to, m.name, m.title, m.yearFolder, m.monthFolder, m.days], ['month', '2026-12-01', '2026-12-31', '12월 한 달', '12월 한 달', '2026년', '12월', 31]);
-  assert.deepEqual(m.weeks.map(w => w.range), ['12/1–12/5', '12/6–12/12', '12/13–12/19', '12/20–12/26', '12/27–12/31'], '첫·끝 주는 달 경계에서 자름(12/27~31 포함, 11/29~30 제외)');
+  assert.deepEqual(m.weeks.map(w => w.range), ['12.1~12.5', '12.6~12.12', '12.13~12.19', '12.20~12.26', '12.27~12.31'], '첫·끝 주는 달 경계에서 자름(12/27~31 포함, 11/29~30 제외)');
   assert.deepEqual(m.weeks.map(w => w.week), ['2026-11-29', '2026-12-06', '2026-12-13', '2026-12-20', '2026-12-27'], '칩은 그 날짜가 든 실제 주 노트(일요일 시작)로 간다');
   assert.equal(M.reviewMonth('2026-12-01').from, '2026-12-01'); assert.equal(M.reviewMonth('2026-12-31').to, '2026-12-31');
   assert.equal(M.reviewMonth('2026-12-31').title, '12월 한 달'); assert.equal(M.reviewMonth('2027-01-01').title, '1월 한 달');
   assert.equal(M.reviewMonth('2027-01-01').from, '2027-01-01', '12/31과 1/1은 다른 달');
   assert.equal(M.reviewMonth('2027-01-01').yearFolder, '2027년');
   // 2월(28일·29일), 1일이 일요일(2026-02-01)·토요일(2026-08-01)인 달
-  const feb = M.reviewMonth('2026-02-10'); assert.deepEqual([feb.to, feb.days, feb.weeks.length, feb.weeks[0].range, feb.weeks.at(-1).range], ['2026-02-28', 28, 4, '2/1–2/7', '2/22–2/28'], '1일이 일요일이면 첫 주가 온전');
+  const feb = M.reviewMonth('2026-02-10'); assert.deepEqual([feb.to, feb.days, feb.weeks.length, feb.weeks[0].range, feb.weeks.at(-1).range], ['2026-02-28', 28, 4, '2.1~2.7', '2.22~2.28'], '1일이 일요일이면 첫 주가 온전');
   assert.equal(M.reviewMonth('2028-02-10').days, 29);
-  const aug = M.reviewMonth('2026-08-15'); assert.deepEqual([aug.weeks[0].range, aug.weeks[0].week, aug.weeks.at(-1).range], ['8/1', '2026-07-26', '8/30–8/31'], '1일이 토요일이면 첫 주는 하루(날짜 하나)');
-  const mar = M.reviewMonth('2027-05-31'); assert.equal(mar.weeks.at(-1).range, '5/30–5/31');
+  const aug = M.reviewMonth('2026-08-15'); assert.deepEqual([aug.weeks[0].range, aug.weeks[0].week, aug.weeks.at(-1).range], ['8.1', '2026-07-26', '8.30~8.31'], '1일이 토요일이면 첫 주는 하루(날짜 하나)');
+  const mar = M.reviewMonth('2027-05-31'); assert.equal(mar.weeks.at(-1).range, '5.30~5.31');
   // 모든 날은 정확히 한 달 · 주 묶음이 달을 빈틈·겹침 없이 덮는다
   for (let d = '2026-01-01', n = 0; n < 400; n++, d = new Date(Date.parse(`${d}T00:00:00+09:00`) + 86400000).toLocaleDateString('sv-SE', {timeZone:'Asia/Seoul'})) {
     const mm = M.reviewMonth(d); assert.ok(d >= mm.from && d <= mm.to && d.slice(0, 7) === mm.from.slice(0, 7), `${d}는 자기 달 안`);
     if (d.slice(8) === '01') { assert.equal(mm.weeks[0].from, d); assert.ok(mm.weeks.every((w, i) => i === 0 || mm.weeks[i - 1].to < w.from)); assert.equal(mm.weeks.at(-1).to, mm.to); }
   }
   assert.equal(M.shiftReviewMonth(m.from, 1).title, '1월 한 달'); assert.equal(M.shiftReviewMonth(m.from, 1).from, '2027-01-01');
-  assert.equal(M.shiftReviewMonth(m.from, -1).range, '11/1–11/30');
+  assert.equal(M.shiftReviewMonth(m.from, -1).range, '11.1~11.30');
   assert.equal(M.shiftReviewMonth(M.shiftReviewMonth(m.from, 1).from, -1).from, m.from, '갔다 오면 제자리');
-  assert.equal(M.lastMonthOf('2026-12-02').range, '11/1–11/30'); assert.equal(M.lastMonthOf('2027-01-02').range, '12/1–12/31');
+  assert.equal(M.lastMonthOf('2026-12-02').range, '11.1~11.30'); assert.equal(M.lastMonthOf('2027-01-02').range, '12.1~12.31');
   assert.deepEqual(['2026-12-01', '2026-12-03', '2026-12-04', '2027-01-31'].map(M.homeMonthLineDay), [true, true, false, false], '달 첫 사흘만');
   for (const d of ['2026-12-01', '2026-12-02', '2026-12-03', '2027-01-01', '2027-05-01']) assert.ok(M.periodOver(M.lastMonthOf(d), d), `${d}: 지난달은 이미 끝남`);
   assert.equal(M.periodOver(M.reviewMonth('2026-12-10'), '2026-12-31'), false, '말일까지는 지금까지'); assert.equal(M.periodOver(M.reviewMonth('2026-12-10'), '2027-01-01'), true, '다음 달 1일부터 굳힘');

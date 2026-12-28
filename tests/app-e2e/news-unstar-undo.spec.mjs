@@ -3,7 +3,7 @@ import { openRowMenuOn } from './helpers/finger.mjs'; // PCM5: 넓은 화면·�
 import { openHome } from './helpers/home-entry.mjs';
 import { noticeText } from './helpers/small-notice.mjs';
 import { pickNowGroup } from './helpers/now-tabs.mjs';
-import { clickSheetSub, clickView } from './helpers/shell-navigation.mjs';
+import { clickSheetSub, clickView, navClick } from './helpers/shell-navigation.mjs';
 import { readRows } from './helpers/read-switch.mjs';
 import { NOTE_CELLS } from './helpers/note-view.mjs';
 // S67-11 NEWS-보관빼기(사용자 11/19 17:22 "보관기사 어떻게 없애? 저 별 클릭해서 해제 5초 되돌리기 안되나 / 아니면 삭제 가능하게") +
@@ -138,7 +138,7 @@ async function goReading(page, width) {
   if (width <= 760) {
     await page.locator('#mobileMenuTab').click();
     await clickSheetSub(page, 'reading'); // NAV-파일·읽기합침: [읽기] 칸 → 저장한 글
-  } else await page.locator('#appView>.app-nav').getByRole('link', { name: '저장한 글', exact: true }).click();
+  } else await navClick(page.locator('#appView>.app-nav').getByRole('link', { name: '저장한 글', exact: true }));
   await expect(page.locator('#readingView')).toBeVisible();
 }
 const T_N1 = '가짜 매체 기사 하나', T_R1 = '읽을 거리에 넣은 같은 성명', T_N2 = '내가 공유로 넣은 가짜 기사';

@@ -203,8 +203,8 @@ for(const width of [390,1440])for(const [theme,color] of Object.entries(primary)
   };
   for(const [view,selector,property,expected] of [
    ['calendar','#calendarCard','backgroundColor',surface[theme]],
-   // AREA-추가버튼잘림(11/09): 폰·폴드 접힘의 사업영역 관리 [+]는 사업 보고 [+]처럼 채우지 않은 작은 아이콘(투명 바탕·muted)이라 계정 색 바탕이 아니다. PC의 채운 [+ 사업영역]은 그대로 계정 색을 본다.
-   ['projects','#newProjectBtn','backgroundColor',width<=760?'rgba(0, 0, 0, 0)':color],
+   // LOOK-다섯가지 ③④(2026-12-28): 만드는 단추는 모든 폭에서 채우지 않은 흰 바탕 + 테두리다.
+   ['projects','#newProjectBtn','backgroundColor',surface[theme]],
    ['library','#libraryListCard','backgroundColor',surface[theme]],
    // BIZ-위쪽정돈(11/09 01:22): 폰의 사업 보고 [+]는 계정 색으로 채운 동그라미가 아니라 맨 윗줄 투명 아이콘이라, 폰에서는 목록 상자 바탕을 본다(PC의 채운 [+ 사업 보고]는 그대로).
    // BIZ-위쪽정돈PC(11/09 10:52 A): PC도 같은 투명 아이콘이라 모든 폭에서 목록 상자 바탕을 본다.
@@ -288,7 +288,7 @@ for(const width of [390,1440])test('D-3c painted buttons and real 44px pointer t
   expect(bounds.paintedHeight).toBe(painted);expect(bounds.width).toBeGreaterThanOrEqual(44);expect(bounds.height).toBeGreaterThanOrEqual(44);expect(bounds.hits.every(hit=>hit.same),selector+' '+JSON.stringify(bounds)).toBe(true);
  };
  // UI-버튼전수조사(2026-10-24): 일정 머리줄 버튼은 보이는 높이 32px(--ds-compact-height, 누르는 범위 44px).
- await check('#prevMonthBtn',32);await check('#nextMonthBtn',32);await check('#newEventBtn',32); // S48-6: phone [+] in the switch row paints 32px (was the 36px round one); UI-PC다듬기묶음: PC(≥1024)는 같은 줄 [오늘]·보기 전환과 같은 32px
+ await check('#prevMonthBtn',32);await check('#nextMonthBtn',32);await check('#newEventBtn',page.viewportSize().width<=760?44:32); // LOOK-다섯가지 ④: 폰은 떠 있는 44px [+]; PC는 같은 줄 [오늘]·보기 전환과 같은 32px
  await page.locator('#newEventBtn').click();await expect(page.locator('#eventModal')).toBeVisible();
  await check('#eventModal .icon-btn',32);await check('#saveEventBtn',28);/* UI-버튼줄이기 *//* 8-9e-3: 창 버튼도 높이 하나 */
  const close=page.locator('#eventModal .icon-btn');await close.scrollIntoViewIfNeeded();const r=await close.boundingBox();

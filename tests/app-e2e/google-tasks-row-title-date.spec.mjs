@@ -34,10 +34,10 @@ for(const width of [390,884,1280]){
     expect(Math.max(...hs)-Math.min(...hs),`줄 높이 ${hs}`).toBeLessThanOrEqual(1);
     expect(await h('one')).toBe(await h('long'));expect(await h('one')).toBe(await h('two'));
     // 같은 날짜 묶음 4줄: 날짜 칸의 오른쪽 끝·폭이 같고, 제목과 같은 줄에 있으며, 긴 제목은 한 줄에서 '…'.
-    const m=id=>row(id).evaluate(el=>{const t=el.querySelector('.gt-main b'),d=el.querySelector('.gt-due'),k=el.querySelector('[data-gt-menu]'),tb=t.getBoundingClientRect(),db=d.getBoundingClientRect(),kb=k.getBoundingClientRect(),cs=getComputedStyle(t);return {dr:Math.round(db.right*10)/10,dw:Math.round(db.width*10)/10,sameLine:tb.top<db.bottom&&db.top<tb.bottom,beforeMenu:db.right<=kb.left+0.5,tw:cs.whiteSpace,th:tb.height,lh:parseFloat(cs.lineHeight),over:t.scrollWidth>t.clientWidth,ell:cs.textOverflow}});
+    const m=id=>row(id).evaluate(el=>{const t=el.querySelector('.gt-main b'),d=el.querySelector('.gt-due'),k=el.querySelector('[data-gt-menu]'),tb=t.getBoundingClientRect(),db=d.getBoundingClientRect(),kb=k.getBoundingClientRect(),cs=getComputedStyle(t);return {dr:Math.round(db.right*10)/10,dw:Math.round(db.width*10)/10,sameLine:tb.top<db.bottom&&db.top<tb.bottom,beforeMenu:db.right<=kb.left+0.5,tw:cs.whiteSpace,th:tb.height,lh:parseFloat(cs.lineHeight),pad:parseFloat(cs.paddingTop)+parseFloat(cs.paddingBottom),over:t.scrollWidth>t.clientWidth,ell:cs.textOverflow}});
     const ms={};for(const id of ['none','one','long','two'])ms[id]=await m(id);
     for(const id of ['one','long','two']){expect(ms[id].dr,`${id} 날짜 오른쪽`).toBe(ms.none.dr);}
-    for(const id of ['none','one','long','two']){expect(ms[id].sameLine).toBe(true);expect(ms[id].beforeMenu).toBe(true);expect(ms[id].tw).toBe('nowrap');expect(ms[id].th).toBeLessThan(ms[id].lh*1.6);}
+    for(const id of ['none','one','long','two']){expect(ms[id].sameLine).toBe(true);expect(ms[id].beforeMenu).toBe(true);expect(ms[id].tw).toBe('nowrap');expect(ms[id].th-ms[id].pad).toBeLessThan(ms[id].lh*1.6);}
     expect(ms.long.over).toBe(true);expect(ms.long.ell).toBe('ellipsis');
     // 날짜가 다른 줄도 같은 세로줄.
     const other=await m('other');expect(other.dr).toBe(ms.none.dr);

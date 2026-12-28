@@ -38,8 +38,8 @@ const inToday=(page,id)=>page.locator(`#gtTaskBody [data-gt-today] [data-google-
 
 async function pickTomorrowAndUndo(page,calls){
   const menu=page.locator('#gtTaskMenu');
-  // [수정] 바로 아래(파일 붙이기는 서버가 답한 뒤에만 그 다음에 붙는다).
-  await expect(menu.locator('button').nth(1)).toHaveText('기한 바꾸기');await expect(menu.locator('button').first()).toHaveText('수정');
+  // 항목·차례는 홈·달력·조직의 할 일 줄과 같다(task-inline.js taskMenuItems — CC149-K).
+  await expect(menu.locator('button').nth(1)).toHaveText('기한 바꾸기');await expect(menu.locator('button').first()).toHaveText('내일로');await expect(menu.locator('button').nth(2)).toHaveText('수정');
   await menu.getByRole('button',{name:'기한 바꾸기',exact:true}).click();
   await expect(menu).toBeHidden();
   // TASK-기한창: 폰은 아래 판(#taskDueSheet), PC는 ⋯ 메뉴 모양 목록(#taskDueMenu). 줄은 오늘·내일·모레·다음 주 월요일 + 날짜 선택·기한 없애기.
@@ -91,7 +91,7 @@ test('폰 412: ⋯ → [기한 바꾸기] → [내일], 줄 밀기 칸은 [완�
   await swipe(line,60); await expect(ends).toHaveCount(0);
   await page.evaluate(()=>document.querySelectorAll('#gtTaskBody details').forEach(d=>{d.open=true}));
   await page.locator('#gtTaskBody [data-google-task="done"] [data-gt-menu]').click();
-  await expect(page.locator('#gtTaskMenu button').first()).toHaveText('수정');
+  await expect(page.locator('#gtTaskMenu button').first()).toHaveText('다시 할 일로');
   await expect(page.locator('#gtTaskMenu').getByRole('button',{name:'기한 바꾸기',exact:true})).toHaveCount(0);
   expect(errors).toEqual([]);
 });

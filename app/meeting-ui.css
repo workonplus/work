@@ -80,18 +80,9 @@
 .due-chip:focus-within{outline:2px solid var(--kptu-info);outline-offset:2px}
 .modal .due-chip>input.due-chip-input{position:absolute;left:0;right:0;top:calc(50% - var(--kptu-touch-target,44px) / 2);box-sizing:border-box;width:100%;height:var(--kptu-touch-target,44px);min-height:0;margin:0;padding:0;border:0;opacity:0;cursor:pointer;font-size:16px}
 .modal .due-chip>input.due-chip-input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:auto;height:auto;margin:0;opacity:0;cursor:pointer}
-/* 넣은 할 일: 할 일 화면 줄(google-tasks.css)과 같은 동그라미·이름·기한·⋯. */
-.modal :is(#mrdTasks,#meetingActionList) .gt-row{grid-template-columns:44px minmax(0,1fr) 44px;column-gap:var(--kptu-space-2);min-height:var(--kptu-touch-target,44px);padding:0 2px 0 0}
+/* 넣은 할 일: 다른 화면과 같은 할 일 한 줄 부품(ui-standard.css .ds-task). */
+.modal :is(#mrdTasks,#meetingActionList) .gt-row{border-top:var(--ds-line-width) solid var(--ds-line)}
 .modal :is(#mrdTasks,#meetingActionList) .gt-row:first-child{border-top:0}
-.modal #meetingActionList .gt-check{position:relative;box-sizing:border-box;width:44px;height:44px;min-width:44px;min-height:44px;margin:0;border:0;background:transparent}
-.modal #meetingActionList .gt-check::before{content:'';position:absolute;box-sizing:border-box;width:22px;height:22px;left:11px;top:11px;border:2px solid var(--kptu-success);border-radius:var(--kptu-radius-pill);background:var(--kptu-surface);opacity:.55}
-.modal :is(#mrdTasks,#meetingActionList) .gt-main{width:100%;min-width:0;min-height:var(--kptu-touch-target,44px);height:auto;padding:6px 0;margin:0;border:0;background:transparent;box-shadow:none;color:inherit;font:inherit;text-align:left;display:flex;flex-direction:column;justify-content:center;align-items:stretch}
-.modal :is(#mrdTasks,#meetingActionList) .gt-main b{font-size:var(--ds-text-row,13px);line-height:1.4;font-weight:var(--ds-weight-regular,400);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.modal #mrdTasks .gt-row.gt-side-row .mrd-task-main b{font-weight:var(--ds-weight-regular,400)}
-.modal :is(#mrdTasks,#meetingActionList) .gt-meta{margin-top:1px;font-size:var(--ds-text-meta,12px);color:var(--kptu-muted)}
-.modal :is(#mrdTasks,#meetingActionList) .gt-menu-trigger{box-sizing:border-box;position:relative;width:44px;height:44px;min-width:44px;min-height:44px;padding:0;border:0;background:transparent;box-shadow:none;color:var(--kptu-muted);font-size:20px;line-height:1}
-.modal :is(#mrdTasks,#meetingActionList) .gt-menu-trigger:hover{background:var(--kptu-surface-subtle)}
-.modal :is(#mrdTasks,#meetingActionList) .gt-menu-trigger:focus-visible{outline:2px solid var(--kptu-info);outline-offset:-2px}
 
 /* ───────── MEET-파일로만들기(2026-10-17 사용자 결정): 회의 [+] 창 [직접 쓰기 | 파일·글로 만들기] ─────────
    전환은 공용 세그먼트(ui-standard.css), 파일 줄은 공용 파일 한 줄(meeting-compact.js). 창 안에서 어느 쪽을 보일지는
@@ -240,8 +231,8 @@
 #appView #reportTop .report-kind-bar>.report-period-host{display:inline-flex}
 #appView #reportTop .report-kind-bar>.report-period-host[hidden]{display:none}
 #appView #reportTop .report-period-host>select.report-period-select{width:auto;min-width:0;max-width:100%;margin:0} /* BIZ-위쪽정돈PC: PC 공용 .toolbar select 180px 폭을 받지 않고 글자만큼([주 ▾]) */
-#appView #reportTop select.report-top-select{box-sizing:border-box;field-sizing:content;height:var(--ds-compact-height,32px);min-height:var(--ds-compact-height,32px);padding:0 8px;font-size:var(--ds-compact-text,13px);text-overflow:ellipsis;white-space:nowrap}
-#appView #reportTop select.report-top-select.is-on{color:var(--kptu-ink);font-weight:var(--ds-weight-strong,600);border-color:var(--ds-select-line,var(--kptu-border-strong))}
+#appView #reportTop select.report-top-select{box-sizing:border-box;border:var(--ds-line-width) solid var(--ds-line);field-sizing:content;height:var(--ds-compact-height,32px);min-height:var(--ds-compact-height,32px);padding:0 8px;font-size:var(--ds-compact-text,13px);text-overflow:ellipsis;white-space:nowrap}
+#appView #reportTop select.report-top-select.is-on{color:var(--kptu-ink);font-weight:var(--ds-weight-strong,600)}
 #appView #reportTop select.report-top-select[hidden]{display:none}
 /* S67-75 UI-걸러보기칩하나: 폰 윗줄 칩 하나(report-filter-chip.js, 줄 자리는 ui-standard.css 'S67-64 UI-윗줄한줄' 묶음). 옆 고르기 상자와 같은 높이·글자·테두리·▾(공용 그림),
    글자가 길면 끝 말줄임. 누르면 상자 줄이 칩 아래 작은 창(.is-filter-panel)이 되어 상자가 한 줄에 하나씩 선다(공용 고르기 목록과 같은 테두리·그림자). */
@@ -343,6 +334,8 @@
 #appView #reportTop.is-filter-one>.report-kind-bar:not(.is-filter-panel){display:none}
 #appView #reportTop>.report-top-count{display:flex;align-items:center;flex:0 1 auto;min-width:2.2em;font-size:var(--ds-text-meta,13px);color:var(--kptu-muted);white-space:nowrap;font-variant-numeric:tabular-nums}
 #appView #reportTop>.report-top-count[hidden]{display:none}
+/* 접은 폴드: 제목·고르기·건수가 셋 다 잘리지 않게 머리줄에는 'n건'만('일시 없음'은 목록의 그 줄마다 적혀 있다, CC149-K). */
+@media(max-width:380px){#appView #reportTop>.report-top-count .rw-none{display:none}}
 #appView #reportTop>.report-top-count>.report-week-count{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} /* 좁으면 '일시 없음 n'이 끝 말줄임 — 'n건'이 먼저 보임 */
 #appView #reportTop>.report-top-count>:not(.report-week-count){flex:none}
 #appView #reportTop>.report-top-count .report-week-label{color:var(--kptu-ink)}
@@ -465,10 +458,6 @@
    누르면 공용 메뉴(.topline-add-menu) [새 사업 보고] / 구분선 / [사업영역 관리](옅은 글자). 글자는 화면 읽기 이름으로만 남는다. */
 /* S71-70 UI-머리아이콘높이: [+]는 버튼 글자(font-size:0)가 grid의 둘째 줄을 만들어 그림이 4px 위로 올라갔다 — 가운데 맞춤은 flex 한 가지(돋보기와 같은 가운데 기준). */
 #appView :is(#reportTop,.screen-tools-slot)>.report-head-actions{display:flex;align-items:center;gap:6px;margin-left:auto;flex:none}
-#appView :is(#reportTop,.screen-tools-slot)>.report-head-actions>#newMeetingBtn{position:relative;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;width:var(--ds-compact-height);min-width:var(--ds-compact-height);height:var(--ds-compact-height);min-height:var(--ds-compact-height);margin:0;padding:0;border:0;border-radius:var(--kptu-radius-md);background:transparent;box-shadow:none;color:var(--kptu-muted);font-size:0;line-height:0}
-#appView :is(#reportTop,.screen-tools-slot)>.report-head-actions>#newMeetingBtn:is(:hover,[aria-expanded="true"]){background:var(--kptu-surface-subtle)}
-#appView :is(#reportTop,.screen-tools-slot)>.report-head-actions>#newMeetingBtn::after{content:"";position:absolute;inset:auto;left:0;right:0;min-width:0;top:calc(50% - var(--kptu-touch-target,44px) / 2);height:var(--kptu-touch-target,44px);min-height:0}
-#appView :is(#reportTop,.screen-tools-slot)>.report-head-actions>#newMeetingBtn::before{content:"";display:block;width:18px;height:18px;background:currentColor;-webkit-mask:var(--ds-fab-plus) center / 18px 18px no-repeat;mask:var(--ds-fab-plus) center / 18px 18px no-repeat}
 .biz-add-menu .biz-add-sep{height:0;margin:4px 6px;border:0;border-top:var(--ds-line-width,1px) solid var(--ds-line,var(--kptu-border))}
 .biz-add-menu button.row-act.biz-add-quiet{color:var(--kptu-muted)}
 /* WEEKLY-메뉴짝짓기 P5 → BIZ-위쪽정돈: 사업 보고 위 늘 펼친 칸 '이번 주 주간보고'(전 [사업요약표 미리보기] 팝업). 주 고르기는 없고 위 주 고르기를 따르는 종이 모양 표. */

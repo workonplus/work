@@ -58,7 +58,8 @@ test('each pending and completed row has a separate reachable menu target',async
   for(const id of ['a','c']){
     const button=row(page,id).locator('[data-gt-menu]');
     await expect(button).toBeVisible();
-    const box=await button.boundingBox();
+    // LOOK-다섯가지 ①: ⋯는 보이는 폭 36px, 누르는 범위(::after) 44px.
+    const box=await button.evaluate(el=>{const p=getComputedStyle(el,'::after');const r=el.getBoundingClientRect();return {x:r.x+parseFloat(p.left),y:r.y,width:parseFloat(p.width),height:parseFloat(p.height)}});
     expect(box.width).toBeGreaterThanOrEqual(44);
     expect(box.height).toBeGreaterThanOrEqual(44);
     const check=await row(page,id).locator('[data-gt-toggle]').boundingBox();

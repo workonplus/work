@@ -24,7 +24,7 @@ test('주 거르기는 서울 날짜 월~일, 빈 주(전체)는 모두', () => 
   assert.deepEqual(inReportWeek(list, null).map(x => x.id), [1, 2, 3]);
 });
 test('주 이름', () => {
-  assert.equal(reportWeekLabel('2026-10-26'), '10.26(월)~11.1(일)');
+  assert.equal(reportWeekLabel('2026-10-26'), '10.26~11.1');
 });
 // MTG-프로젝트합치기 ⑤: 일시가 없는 보고는 어느 주에서도 빠지지 않는다(주 줄에는 '일시 없음 n'으로 따로 센다).
 test('일시가 없는 보고는 모든 주에 함께 보이고 따로 센다', () => {

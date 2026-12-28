@@ -52,7 +52,7 @@ function bottomRules(){
  }
  return out;
 }
-const norm=s=>s.replace(/\s+/g,'');
+const norm=s=>s.replace(/:not\((?:#_[ ,]*)+\)/g,'').replace(/^button(?=\.ds-new)/,'').replace(/\s+/g,'');
 // '#appView :is(a,b)' 모양의 규칙은 칸(a, b)마다 숨김 목록에 들어 있어야 한다(UI-동그란더하기삭제: 달력·일기·자료실이 한 규칙으로 묶이지 않게 되어 칸별로 본다).
 const parts=sel=>{const m=/^#appView\s*:is\((.*)\)$/.exec(sel.trim());return (m?m[1].split(','):[sel.replace(/^#appView\s+/,'')]).map(x=>x.trim().replace(/^#appView\s+/,''));};
 const listed=sel=>[hideRule,staticRule].some(rule=>parts(sel.replace(/:not\(\[hidden\]\)$/,'')).every(p=>norm(rule).includes(norm(p))));
@@ -76,7 +76,7 @@ test('감지 한 곳: 쓰는 칸 표시, 자판 위로 올리기, 손으로 스�
 
 test('숨김 목록 한 곳: 쓰는 칸이 든 줄만 남기고, 화면마다 따로 숨기는 옛 규칙은 없음',()=>{
  assert.ok(hideRule,'UI-자판가림 숨김 규칙이 있어야 함');
- for(const dock of ['.mobile-tabs','#newEventBtn','.home-quick[data-home-quick]','.menu-sub-tabs-dock','.save-row-sticky','.photos-act','.photos-rail','.feed-undo'])assert.ok(hideRule.includes(dock),dock);
+ for(const dock of ['.mobile-tabs','.ds-new','.home-quick[data-home-quick]','.menu-sub-tabs-dock','.save-row-sticky','.photos-act','.photos-rail','.feed-undo'])assert.ok(hideRule.includes(dock),dock);
  assert.doesNotMatch(css,/body\.kptu-mobile-keyboard #appView \.menu-sub-tabs-dock\{ display:none; \}/);
  assert.doesNotMatch(css,/body\.kptu-mobile-keyboard #appView :is\(#calendarView[^{]*\{ display:none; \}/);
  assert.match(section,/body\.kptu-mobile-keyboard \.modal:not\(\.ed-window\)\{ bottom:var\(--kptu-keyboard-inset,0px\); \}/);

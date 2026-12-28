@@ -18,7 +18,7 @@
    LIST-정렬꺾쇠: 목록 머리 칸 정렬 글자 단추(.hs-btn)도 공용 머리 칸 모양 그대로(ui-standard.css 'LIST-정렬꺾쇠').
    S71-52 ②: 보드 보기 기능 칸(.nb-vx — 이 가지만 보는 중 줄·찾은 주제 목록·미니맵)도 공용 icon-btn·자기 줄 모양 그대로.
    MAINFIX110(#4417): 칸 접기 단추(.split-fold-btn, split-resize.js 공용 32px·누르는 범위 44px ::after)도 공용 모양 그대로 — PILL-A가 옛 보드 줄 규칙을 지운 뒤 이 규칙에 덮여 44px·테두리로 커져 보드 칸 줄이 12px 높아졌다. */
-#basketView button:not(.ed-editor *, .ft-btn, .nbx *, .nb-node-bar *, .nb-text *, .nbb-bg *, .nb-vx *, .up-rows *, .ds-seg-btn, .ds-doc-icon, .screen-line-slot *, .ed-video *, .ed-cal *, .ed-embed *, .rv-cal-head *, .rv-table *, .nxt-q, .ed-qback, .hs-btn, .fr-edit, .fr-acts *, .row-swipe-acts *, .ds-chip, .ds-pick, .split-fold-btn, .mr-top *) { min-height:44px; padding:8px 12px; font:inherit; color:var(--kptu-ink); background:var(--kptu-surface); border:1px solid var(--kptu-border); border-radius:8px; cursor:pointer; }
+#basketView button:not(.ed-editor *, .ft-btn, .nbx *, .nb-node-bar *, .nb-text *, .nbb-bg *, .nb-vx *, .up-rows *, .ds-seg-btn, .ds-doc-icon, .screen-line-slot *, .ed-video *, .ed-cal *, .ed-embed *, .rv-cal-head *, .rv-table *, .nxt-q, .ed-qback, .hs-btn, .fr-edit, .fr-acts *, .row-swipe-acts *, .ds-chip, .ds-pick, .split-fold-btn, .mr-top *, .note-rel-row, .note-rel-x, .note-linkedby-link) { min-height:44px; padding:8px 12px; font:inherit; color:var(--kptu-ink); background:var(--kptu-surface); border:1px solid var(--kptu-border); border-radius:8px; cursor:pointer; }
 .basket-head { display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .basket-head h2 { font-size:20px; }
 .basket-filters,.basket-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
@@ -140,11 +140,6 @@ body.kptu-mobile-keyboard #basketView .basket-approval-footer { position:static;
 .note-list-head { display:flex; align-items:center; gap:6px; min-width:0; }
 /* S70-54: 찾기 칸·⋯가 맨 위 줄로 가고 보기 탭만 남는다. 폰은 보기 탭이 아래 전환 줄(자리 없음)이라 이 줄도 자리를 비운다. */
 .note-list-head:not(:has(> :not(.a11y-only):not([hidden]))) { display:none; }
-/* NQ1(2026-12-09 사용자 결정 요청 3950, 시안 A docs/design/mockups/note-new-button.html): 옛 빠른 입력 줄 대신 보기 탭 줄 오른쪽 끝 작은 [+ 새 노트].
-   PC 틀(761px~)은 공용 ② 작은 버튼(button.secondary, 탭 줄과 같은 --ds-compact-height — 화면 새 항목 추가 PC 작은 [+ ○○]), 폰은 ui-standard.css 네모 작은 + 한 규칙(전환 줄 오른쪽 끝). */
-@media (min-width:761px) {
-  #appView #basketView .note-list-head > .nv-new { flex:none; margin-left:auto; }
-}
 .nx-count { flex:none; font-size:12px; color:var(--kptu-muted); white-space:nowrap; }
 .note-folder-status { margin:0 0 6px; color:var(--kptu-muted); font-size:13px; }
 /* UI-고르기막대(S69-85): 모양은 공용 .kptu-selbar(base-ui.css). 여기서는 위에 붙는 자리만(붙기는 공용 base-ui.css). */
@@ -820,7 +815,7 @@ html.nb-drag-on, html.nb-drag-on body { overscroll-behavior:none; }
 #basketView .note-rel-sum::-webkit-details-marker { display: none; }
 #basketView .note-rel-count { font-size: 12px; }
 #basketView .note-rel-list { list-style: none; margin: 0; padding: 0; }
-#basketView .note-rel-row { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 34px; margin: 0; padding: 2px 4px; border: 0; background: transparent; color: var(--kptu-ink); font: inherit; font-size: 14px; text-align: left; cursor: pointer; border-radius: 6px; box-shadow: none; }
+#basketView .note-rel-row { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 34px; margin: 0; padding: 2px 4px; border: 0; background: transparent; color: var(--kptu-ink); font: inherit; font-size: var(--ds-text-row); text-align: left; cursor: pointer; border-radius: 6px; box-shadow: none; }
 #basketView .note-rel-row:hover, #basketView .note-rel-row:focus-visible { background: var(--kptu-surface-subtle); }
 #basketView .note-rel-ico { flex: none; width: 14px; height: 14px; color: var(--kptu-muted); }
 #basketView .note-rel-name { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -897,6 +892,9 @@ html.nb-drag-on, html.nb-drag-on body { overscroll-behavior:none; }
   /* 보기 전환([폴더|목록|태그]·[밑줄|메모])이 이 머리 줄에 있다 — 얇은 머리 줄(.nl-ph, 제 밑선이 있음)이 없을 때만 첫 상자와 8px 띄운다. */
   #basketView [data-note-list]:not([data-notes-view="board"],[data-notes-view="calendar"]) .note-list-head:not(:has(> .nl-ph:not([hidden]))) { margin-bottom:8px; }
   #basketView [data-note-list]:is([data-notes-view="list"],[data-notes-view="folder"]) .note-list-head:has(> .nl-ph:not([hidden])) { position:sticky; top:calc(var(--kptu-stick-top,0px) + var(--nx-bar-h,0px)); z-index:2; background:var(--kptu-bg); border-bottom:var(--ds-line-width,.5px) solid var(--ds-line,var(--kptu-border)); }
+  /* 12/29 사용자 "여백이 없넹": 아래가 둥근 칸(폴더·'최근')이라 머리 줄과 떼어 놓는다. 폴더는 줄 대신 띄움(붙은 채 내려도 같은 간격), 목록은 '최근' 칸이 펼쳐져 있을 때만 줄 아래를 띄운다(줄 목록은 표 머리처럼 그대로 붙임). */
+  #basketView [data-note-list][data-notes-view="folder"] .note-list-head:has(> .nl-ph:not([hidden])) { padding-bottom:8px; border-bottom:0; }
+  #basketView [data-note-list][data-notes-view="list"]:has([data-nx-recent]:not([hidden]) .ft-box) .note-list-head:has(> .nl-ph:not([hidden])) { margin-bottom:8px; }
   #basketView [data-note-list]:is([data-notes-view="list"],[data-notes-view="folder"]) .nl-ph { display:flex; flex:1 1 auto; min-width:0; max-width:100%; align-items:center; justify-content:space-between; gap:8px; box-sizing:border-box; height:var(--ds-compact-height-sm); padding:0 var(--ds-row-pad-x); font-size:var(--ds-text-meta); line-height:1; color:var(--kptu-muted); }
   /* NOTE-머리한줄(docs/design/approved/notes-head-one-line.md): 왼쪽 '최근 ⌄'+'· 노트 N'(목록만), 오른쪽 정렬·칸(목록만)·'+ 새 폴더'(폴더 첫 화면).
      넘치면 '노트 N'이 먼저 줄어든다(말줄임) — 단추는 줄이지 않는다. */

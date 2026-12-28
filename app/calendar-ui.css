@@ -5,7 +5,6 @@
 .calendar-card{min-width:0;padding:var(--kptu-space-3);background:var(--kptu-surface);border:1px solid var(--kptu-border);border-radius:var(--kptu-radius-lg)}
 .calendar-toolbar{display:flex;align-items:center;justify-content:flex-start;gap:var(--kptu-space-2);margin:2px 0 7px;min-height:44px}
 .calendar-toolbar #monthTitle{font-size:16px;min-width:94px;text-align:center}
-.calendar-toolbar-add{margin-left:auto;width:auto;min-width:0;height:36px;min-height:36px;padding:0 var(--kptu-space-3);border-radius:var(--kptu-radius-md);font-size:var(--kptu-text-meta);line-height:1;white-space:nowrap}
 
 /* CAL-머리한줄(S71-24, 2026-11-26 사용자 요청: 구글 캘린더 줄을 맨 윗줄로 합쳐 한 줄로): 여는 단추 [구글 캘린더 ▾]는 화면 이름 줄(calendar-google-panel.js·screen-tools.js),
    이 칸은 일정 상자 맨 위에서 열릴 때만 자리를 차지한다(닫힘 = hidden). 예전 상자 안 '› 구글 캘린더 …… 메일' 접기 줄은 지웠다. 연결 계정은 칸 안 첫 줄. */
@@ -80,7 +79,7 @@
 .cm-google-options{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--kptu-space-3);padding:var(--kptu-space-3) 0}
 .cm-google-options.hidden{display:none!important}
 .calendar-color-field{display:grid;gap:6px;margin:8px 0}
-.calendar-color-label{font-size:11px;font-weight:700;color:var(--kptu-ink)}
+.calendar-color-label{font-size:var(--ds-text-meta);font-weight:var(--ds-weight-medium);color:var(--kptu-ink)}
 .calendar-color-presets{display:flex;flex-wrap:wrap;gap:0;align-items:center}
 /* 색 칸 모양·고름 표시는 공용 부품(color-swatch.mjs, ui-standard.css UI-색고르기통일)만 맡는다. */
 
@@ -149,8 +148,6 @@
   /* 날짜 칸 위쪽(그 날 창)·아래쪽(일정 추가) 나누기는 폰·PC 공통 — 아래 '날짜 칸 나누기' 절. 폰은 날짜 줄 20px 안에 숫자를 두고 누르는 범위만 44px. */
   .cmv-date-list{padding:0}
   .cmv-date-list::after{content:'';position:absolute;left:0;right:0;top:0;height:var(--kptu-touch-target,44px)}
-  .calendar-toolbar-add{width:36px;padding:0}
-  .calendar-add-label{display:none}
   #calendarView .calendar-card .calendar-grid{margin-left:0;margin-right:0;border-left:1px solid var(--kptu-border);border-right:1px solid var(--kptu-border)}
   #calendarView>.calendar-section-head{margin-bottom:0}
   #calendarView>.calendar-section-head p{display:none}
@@ -349,7 +346,6 @@
   #calendarView #monthTitle{pointer-events:none}
   #calendarView #nextMonthBtn{margin-right:17px}
   #calendarView #calendarTodayBtn{box-sizing:border-box;width:36px;min-width:36px;padding:0;margin-left:0}
-  #calendarView .calendar-toolbar-add{box-sizing:border-box;width:36px;min-width:36px;padding:0}
 }
 
 /* BASKET-전환버튼고정: 제목 글자 길이(달 "2026년 10월" / 목록·주 "10월 25일 – 11월 7일")가 달라도 오른쪽 보기 전환 버튼이 안 움직이게 제목 칸 폭을 고정한다.

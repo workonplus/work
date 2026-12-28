@@ -33,7 +33,7 @@ async function ready(page,view){
 }
 async function checkLabels(page,width){
   for(const [id,short,long] of Object.values(labels))await expect(page.locator('#'+id)).toHaveText(width<=760?short:long);
-  if(await page.locator('#newDocumentBtn').count()){await expect(page.locator('#newDocumentBtn')).toHaveText('');await expect(page.locator('#newDocumentBtn')).toHaveAttribute('aria-label','자료 등록');}
+  if(await page.locator('#newDocumentBtn').count()){await expect(page.locator('#newDocumentBtn')).toHaveText('+ 자료 등록');await expect(page.locator('#newDocumentBtn')).toHaveAttribute('aria-label','자료 등록');}
   // Retired controls stay absent, including on the Web1-backed board.
   for(const id of ['newPageBtn','inviteBtn','newGroupBtn'])await expect(page.locator('#'+id)).toHaveCount(0);
 }

@@ -81,14 +81,13 @@ for (const width of [390, 700]) {
       // 아이콘은 이 화면에 하나뿐(다른 줄에 두 번 나오지 않음).
       await expect(page.locator('.head-mark:visible')).toHaveCount(1);
       if (s.key === 'meetings') {
-        // BIZ-머리한줄(S71-23): 고르기(칩 [전체 ▾] 또는 상자들) · n건 · [+]가 이 앱 머리 줄 안 — 이름 뒤, 찾기 앞. 둘째 줄 없음.
+        // BIZ-머리한줄(S71-23): 고르기(칩 [전체 ▾] 또는 상자들) · n건이 이 앱 머리 줄 안 — 이름 뒤, 찾기 앞. 둘째 줄 없음. [+]는 아래 오른쪽(LOOK-다섯가지 ④).
         const chip = page.locator('#reportFilterChip'), inChip = await chip.isVisible();
         const kind = await box(inChip ? chip : page.locator('#reportFilterBar')), add = await box(page.locator('#newMeetingBtn'));
-        for (const b of [kind, add]) expect(Math.abs(b.mid - n.mid)).toBeLessThanOrEqual(4);
+        expect(Math.abs(kind.mid - n.mid)).toBeLessThanOrEqual(4); expect(add.mid).toBeGreaterThan(n.mid + 300);
         expect(kind.left).toBeGreaterThanOrEqual(n.right);
-        expect(add.left).toBeGreaterThanOrEqual(kind.right);
-        // 건수는 보고가 있을 때만(이 계정은 보고가 없을 수 있음) — 있으면 고르기와 [+] 사이 같은 줄.
-        if (await page.locator('#reportCount').isVisible()) { const count = await box(page.locator('#reportCount')); expect(Math.abs(count.mid - n.mid)).toBeLessThanOrEqual(4); expect(count.left).toBeGreaterThanOrEqual(kind.right); expect(add.left).toBeGreaterThanOrEqual(count.right); }
+        // 건수는 보고가 있을 때만(이 계정은 보고가 없을 수 있음) — 있으면 고르기 뒤 같은 줄.
+        if (await page.locator('#reportCount').isVisible()) { const count = await box(page.locator('#reportCount')); expect(Math.abs(count.mid - n.mid)).toBeLessThanOrEqual(4); expect(count.left).toBeGreaterThanOrEqual(kind.right); }
         await expect(page.locator('#reportMore')).toHaveCount(0);
       }
       if (s.key === 'home') {
@@ -136,12 +135,12 @@ test('narrow phone: the 사업 관리 boxes stay on one line (or fold into one c
   expect(Math.round(c.height)).toBeLessThanOrEqual(34);
   if (inChip) expect(await chip.evaluate(el => { const t = el.querySelector('.report-filter-chip-text'); return t.scrollWidth <= t.clientWidth + 1; })).toBe(true);
   else expect(await page.locator('#reportFilterBar').evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
-  // 찾기·[+]는 줄 밖으로 나가지 않는다. 순서는 … 찾기 · [+](SAVED-머리한줄, S71-43 — [+]가 맨 오른쪽).
+  // 찾기는 줄 밖으로 나가지 않는다. [+]는 머리 줄이 아니라 아래 오른쪽에 떠 있다(LOOK-다섯가지 ④).
   const add = await box(page.locator('#newMeetingBtn')), find = await box(page.locator('#appView > .mobile-shell-header .mobile-shell-find'));
   expect(c.right).toBeLessThanOrEqual(find.left + 0.5);
-  expect(add.left).toBeGreaterThanOrEqual(find.right - 0.5);
+  expect(find.right).toBeLessThanOrEqual(320.5);
   expect(add.right).toBeLessThanOrEqual(320);
-  expect(Math.abs(add.mid - title.mid)).toBeLessThanOrEqual(4);
+  expect(add.mid).toBeGreaterThan(title.mid + 300);
   expect(await noPageScroll(page)).toBe(true);
 });
 

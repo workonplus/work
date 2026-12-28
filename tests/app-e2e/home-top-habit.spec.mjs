@@ -63,7 +63,7 @@ for(const width of [412,1280])test(`${width}px: 급한 것 줄에 '약속 지남
   await expect(toggle).toHaveText('지남 1 · 오늘 마감 1');
   await expect(page.locator('#homeView [data-journal-urgent-part="promise"]')).toHaveCount(0);
   await expect(page.locator('#homeView [data-journal-urgent]')).not.toContainText('약속');
-  expect(await page.locator('#homeView .is-late').count()).toBe(1); // 빨간 칩은 '지남 1'(할 일) 하나뿐
+  expect(await page.locator('#homeView .is-late:not(.ds-task-due)').count()).toBe(1); // 빨간 칩은 '지남 1'(할 일) 하나뿐
 });
 
 test('처음 그릴 때 구성 안 바뀜: 습관 줄이 늦게 와도 줄 순서·위치가 처음 그린 그대로(아래 줄이 밀리지 않음)',async({page})=>{

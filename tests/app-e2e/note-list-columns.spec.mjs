@@ -291,7 +291,7 @@ for (const width of [412, 411]) {
     expect(m.font).toBe(m.tokens.font);
     expect(m.h).toBeLessThanOrEqual(m.tokens.h + 2);
     expect(m.gapTop).toBeLessThanOrEqual(1);
-    expect(m.gapBottom).toBeLessThanOrEqual(2);
+    expect(m.gapBottom).toBeLessThanOrEqual(9); // 둥근 '최근' 칸과는 8px 띄운다(12/29 사용자 요청, note-phone-head-gap.spec)
     // 얇은 머리 줄은 보기 전환 오른쪽 같은 줄, 글자가 다 안 들어가면 바로 아래 줄(겹치지 않고 그 사이 빈 띠 없음).
     expect(m.lineH).toBeLessThanOrEqual(m.sameLine ? m.swH + 2 : m.swH + m.h + 2);
     // 정렬 메뉴: ⋯ 메뉴 '정렬: …'와 같은 칸·같은 값(서버 note_list_sort).

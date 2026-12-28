@@ -392,8 +392,8 @@ function renderReportWeek(){const host=$('#reportWeekFilter'),bar=host?.parentEl
   const thisWeek=weekOf(seoulDateKey()).from,numbered=mode==='week'&&weekNumbered,away=mode==='week'&&(currentWeek()!==thisWeek||numbered),held=mode==='range'&&!periodPanel,value=periodPanel||(away||held?'':mode);
   const pick=`<select class="report-top-select report-period-select" data-report-period aria-label="기간 선택"><option value="" hidden>${held?'정한 기간':numbered?weekNumberName(currentWeek()):'주 단위'}</option>${PERIOD_CHOICES.map(([v,t])=>`<option value="${v}">${t}</option>`).join('')}</select>`;
   // 상자 제목 줄의 주 넘기기: 날짜는 요일 없이 '11.23~11.29'(시안). 주차 고르기로 고른 주면 앞에 'n주차 · '.
-  weekNavHtml=mode==='week'?`<button type="button" class="icon-btn" data-report-week="prev" aria-label="이전 주">‹</button><span class="report-week-label" aria-live="polite">${numbered?`${esc(weekNumberName(currentWeek()))} · `:''}${esc(reportWeekLabel(currentWeek()).replace(/\(.\)/g,''))}</span><button type="button" class="icon-btn" data-report-week="next" aria-label="다음 주">›</button>`:'';
-  const lead=mode==='range'?`<span class="report-week-label">${esc(rangeLabel(reportRange.from,reportRange.to))}</span><button type="button" class="icon-btn report-period-x" data-report-week="clear" aria-label="기간 삭제">×</button>`:'';
+  weekNavHtml=mode==='week'?`<button type="button" class="icon-btn" data-report-week="prev" aria-label="이전 주">‹</button><span class="report-week-label" aria-live="polite">${numbered?`${esc(weekNumberName(currentWeek()))} · `:''}${esc(reportWeekLabel(currentWeek(),thisWeek))}</span><button type="button" class="icon-btn" data-report-week="next" aria-label="다음 주">›</button>`:'';
+  const lead=mode==='range'?`<span class="report-week-label">${esc(rangeLabel(reportRange.from,reportRange.to,seoulDateKey()))}</span><button type="button" class="icon-btn report-period-x" data-report-week="clear" aria-label="기간 삭제">×</button>`:'';
   if(countEl)countEl.innerHTML=lead+count;
   let panel='';
   if(periodPanel==='range')panel=rangePanelHtml(periodDraft||(periodDraft=reportRange?{...reportRange,key:''}:{from:'',to:'',key:''}),quickRanges(seoulDateKey(),meetings));

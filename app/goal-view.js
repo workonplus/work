@@ -147,8 +147,8 @@ export function mountGoals(el, rt = window.KPTURuntime) {
     if (S.phase === 'loading' || S.phase === 'idle') { list.innerHTML = waitHtml({rows: 3}); return; }
     if (S.phase === 'fail') { list.innerHTML = failHtml({retry: 'data-gl-retry'}); return; }
     const G = groups(S.rows);
-    let html = '<div class="gl-head"><button type="button" class="row-act gl-add" data-gl-new><span aria-hidden="true">＋</span> 새 목표</button></div>';
-    html += G.active.length ? `<div class="gl-list" role="list">${G.active.map(rowHtml).join('')}</div>` : emptyHtml('아직 목표가 없어요');
+    let html = '<div class="gl-head"><button type="button" class="secondary gl-add ds-new" data-gl-new>+ 새 목표</button></div>';
+    html += G.active.length ? `<div class="gl-list" role="list">${G.active.map(rowHtml).join('')}</div>` : emptyHtml('목표가 없어요');
     for (const [key, label] of FOLDS) if (G[key].length) html += `<details class="gl-fold" data-gl-fold="${key}"${S.folds.has(key) ? ' open' : ''}><summary>${label} ${G[key].length}</summary><div class="gl-list" role="list">${G[key].map(rowHtml).join('')}</div></details>`;
     list.innerHTML = html;
   }
@@ -199,7 +199,7 @@ export function mountGoals(el, rt = window.KPTURuntime) {
       const ms = g.body?.mocks || [];
       mock = `<div class="gl-sh gl-sub"><h3 class="gl-h">모의고사</h3><span class="gl-r">${small('＋ 점수', 'data-gl-mock')}</span></div><div class="gl-box">${ms.length
         ? `<table class="gl-sc"><thead><tr><th>날짜</th>${shape.short.map(s => `<th>${esc(s)}</th>`).join('')}<th>평균</th></tr></thead><tbody>${ms.map((m, i) => `<tr><td><button type="button" class="row-act gl-dt" data-gl-mock-edit="${i}">${esc(mdLabel(m.d))}</button></td>${shape.short.map((_, j) => `<td>${esc(m.s[j] ?? '')}</td>`).join('')}<td>${mockAvg(m)}</td></tr>`).join('')}</tbody></table>`
-        : emptyHtml('아직 점수가 없어요')}</div>`;
+        : emptyHtml('점수가 없어요')}</div>`;
     }
     return sec('진도', small('＋ 추가', 'data-gl-prog-add'), (rows.length ? `<div class="gl-box">${lines}${foot}</div>` : '') + mock, ' data-gl-sec="prog"');
   }
@@ -210,7 +210,7 @@ export function mountGoals(el, rt = window.KPTURuntime) {
     const rows = apps.map((a, i) => `<button type="button" class="row-act gl-ap" data-gl-app="${i}"><span class="gl-ap-w gl-nm">${esc(a.co)}</span><span class="gl-ap-w">${esc(a.pos)}</span><span class="gl-ap-w">${esc(due(a))}</span><span class="gl-ap-w">${esc(stageName(a.stage))}</span><span class="gl-ap-w">${esc(a.next)}</span>`
       + `<span class="gl-ap-n"><span class="gl-a1"><span class="gl-nm">${esc(a.co)}</span><span class="gl-mt">${esc(a.pos)}</span></span><span class="gl-a2">${esc([stageName(a.stage), `마감 ${due(a)}`, a.next].filter(Boolean).join(' · '))}</span></span></button>`).join('');
     const docRows = docs.map((d, i) => `<div class="gl-ln"><button type="button" class="row-act gl-tx gl-tx-btn" data-gl-doc-edit="${i}">${esc(d.n)}<small>${esc(d.v)}판${d.d ? ` · ${esc(mdLabel(d.d))}` : ''} · 낸 곳 ${esc(d.used)}</small></button>${small('＋ 새 판', `data-gl-doc="${i}"`)}</div>`).join('');
-    return sec(`지원한 곳 ${apps.length}`, small('＋ 추가', 'data-gl-app-add'), `<div class="gl-box gl-aps">${apps.length ? `<div class="gl-ap gl-ap-hd"><span>회사</span><span>자리</span><span>마감</span><span>지금 단계</span><span>다음 할 것</span></div>${rows}` : emptyHtml('아직 지원한 곳이 없어요')}</div>`, ' data-gl-sec="apps"')
+    return sec(`지원한 곳 ${apps.length}`, small('＋ 추가', 'data-gl-app-add'), `<div class="gl-box gl-aps">${apps.length ? `<div class="gl-ap gl-ap-hd"><span>회사</span><span>자리</span><span>마감</span><span>지금 단계</span><span>다음 할 것</span></div>${rows}` : emptyHtml('지원한 곳이 없어요')}</div>`, ' data-gl-sec="apps"')
       + sec('서류 판', small('＋ 추가', 'data-gl-doc-add'), docs.length ? `<div class="gl-box">${docRows}</div>` : '', ' data-gl-sec="docs"');
   }
   function linksHtml(g) {

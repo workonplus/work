@@ -263,6 +263,7 @@ test('앞 저장이 끝나 목록이 다시 그려져도 고치던 글과 초점
   await page.setViewportSize({width: 1280, height: 900});
   const state = await boot(page);
   await row(page, TWO).click({button: 'right'}); await page.locator('#rowMenu [data-row-item]').nth(1).click();
+  await expect.poll(() => state.rows.find(r => r.id === TWO).deleted_at !== null).toBe(true); // 삭제가 저장된 뒤부터 붙잡는다(삭제 저장까지 붙잡으면 되돌리기가 안 뜬다)
   let open; state.hold = new Promise(done => { open = done; });
   await page.locator('#kptuNotice button', {hasText: '되돌리기'}).click();
   await row(page, ONE).locator('.sl-label').click();

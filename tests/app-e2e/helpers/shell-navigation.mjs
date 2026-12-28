@@ -54,6 +54,15 @@ export async function openDayView(page,view='diary'){
   await page.locator(`#${first}View [data-menu-sub-tabs] [data-view="${view}"]`).click();
   await page.waitForFunction(v=>['lock',v].includes(window.KPTURouter?.current),view);
 }
+// LOOK-다섯가지 ⑤: 761~1023px 왼쪽 메뉴는 묶음만 보이는 좁은 칸이라 묶음을 누르면 화면이 바뀌지 않고 펼쳐진다. 맨 위 줄 단추로 이름까지 펼치면
+// 묶음·줄 모두 누르는 즉시 그 화면으로 간다(사람이 하는 길). 다른 폭과 옛 판(비교용) 화면에서는 아무것도 하지 않는다.
+export async function spreadNav(page){
+  if(!await page.evaluate(()=>matchMedia('(min-width:761px) and (max-width:1023px)').matches&&!!document.querySelector('#appView:not(.nav-open)>.app-nav [data-menu-id][aria-expanded]')))return;
+  await page.locator('#appView>.app-topline [data-nav-toggle]').click();
+  await page.locator('#appView.nav-open').waitFor();
+}
+// 왼쪽 메뉴의 줄·칸 머리를 눌러 그 화면으로 간다(좁은 메뉴면 먼저 펼친다).
+export async function navClick(locator){await spreadNav(locator.page());await locator.click();}
 export async function clickView(page,view){
   // HOME-업무일지홈: 업무일지는 홈이다(메뉴 [홈]).
   if(view==='journal')view='home';
@@ -68,13 +77,7 @@ export async function clickView(page,view){
     const tabs=document.querySelector('.mobile-tabs');
     return !tabs||getComputedStyle(tabs).display===(innerWidth<=760?'grid':'none');
   });
-  // UI-폴드PC틀: at 761~1023px the left menu is a narrow picture column; the [일정] sub rows (할 일·일기) show after the
-  // top line's menu button spreads the names out, as a person would do.
-  if(await page.locator(`#appView>.app-nav .nav-sub [data-view="${view}"]`).count()&&!await navigationButton(page,view).count()
-    &&await page.evaluate(()=>matchMedia('(min-width:761px) and (max-width:1023px)').matches)){
-    await page.locator('#appView>.app-topline [data-nav-toggle]').click();
-    await page.locator(`#appView.nav-open>.app-nav .nav-sub [data-view="${view}"]`).waitFor();
-  }
+  if(!['home','basket','calls','telegram','projects','hwp'].includes(view))await spreadNav(page); // 왼쪽 메뉴에 줄이 없는 화면은 펼치지 않는다
   // NAV-조직사업합침(2026-11-28): [사업 관리]·[주간 보고]는 메뉴가 아니라 [조직·사업] 안 큰 탭이다. 이미 [조직·사업] 안(조직 관리·사업 관리·주간 보고)이면
   // 그 화면 탭 줄을 누른다(기록 한 칸). 밖이면 다른 화면의 바로 가기 링크(홈 줄·검색 결과 등)와 같은 한 걸음 길(openView — 처음 받기 기다림 포함, 기록 한 칸)로
   // 연다 — 메뉴 → 탭 두 걸음 길 자체는 tests/app-e2e/nav-org-biz-merge.spec.mjs가 지킨다.
@@ -238,6 +241,7 @@ export async function openReadPlace(page,view){
   if(view==='reading'){await item('saved').click();await page.waitForFunction(()=>window.KPTURouter?.current==='reading');return}
   const cur=await page.evaluate(()=>window.KPTURouter?.current);
   if(!['outside','recs','arsenal','review'].includes(cur)){
+    if(!phone)await spreadNav(page);
     if(await item('feed').count())await item('feed').click();else await page.locator('#appView>.app-nav .nav-btn[data-menu-id="note"]:visible').click();
     await page.waitForFunction(()=>['outside','recs','arsenal','review'].includes(window.KPTURouter?.current));
   }

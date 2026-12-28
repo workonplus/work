@@ -141,7 +141,7 @@ function openSend({versions=[],item=null,trigger}={}){
 // 위쪽 시작 날짜 줄·[바꾸기] 창과 접히는 '보낸 소식 N · 이용자에게 보이는 그대로' 줄을 없앴다. 기록에서 나간 소식은 기록 줄 버튼([보냄]/[다시 보내기])이 맡고,
 // 기록 줄에 없는 소식(직접 쓴 것)만 목록 위에 줄로 남겨 [수정]·[거두기]·[다시 보내기]를 그대로 둔다. [+] 직접 쓰기는 맨 위 줄 단추 자리.
 const addBox=toolsBox('updates','updates');
-addBox.innerHTML='<button type="button" class="icon-btn un-add" data-un-write aria-label="직접 쓰기" title="직접 쓰기"></button>';
+addBox.innerHTML='<button type="button" class="secondary un-add ds-new" data-un-write aria-label="직접 쓰기">+ 직접 쓰기</button>';
 function paintNews(){
   const box=news.root?.querySelector('[data-un-admin]');
   const add=addBox.querySelector('[data-un-write]');

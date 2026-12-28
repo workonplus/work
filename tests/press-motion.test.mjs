@@ -49,7 +49,7 @@ test('체크 움직임 모양은 ui-standard.css 한 곳: 물결·튀어나옴 �
   const rule = ui.slice(at, ui.indexOf('[복사]처럼', at));
   for (const name of ['ds-check-pop', 'ds-check-fill', 'ds-check-draw', 'ds-check-strike']) assert.match(rule, new RegExp(`@keyframes ${name}`), name);
   assert.match(rule, /@keyframes ds-check-pop\{[^}]*scale:\.82[^}]*box-shadow/);
-  for (const el of ['journal-check', 'gt-check', 'cmv-task-mark']) assert.match(rule, new RegExp(`\\[data-check-pop\\][^{]*\\.${el}`), el);
+  for (const el of ['ds-task-check', 'ds-task-title']) assert.match(rule, new RegExp(`\\[data-check-pop\\][^{]*\\.${el}`), el); // LOOK-다섯가지 ①: 할 일 한 줄 부품 하나
   assert.match(rule, /@media \(prefers-reduced-motion:reduce\)\{[\s\S]*animation:none/);
   // 할 일 화면 목록의 자체 움직임도 0.25초 안(채움 120 · 체크·줄 90+150)이고 같은 물결을 쓴다.
   const gt = read('app/google-tasks.css');
@@ -62,7 +62,7 @@ test('할 일 체크가 있는 모든 목록이 같은 부품을 쓴다(따로 �
   assert.match(read('app/task-inline.js'), /if \(done\) noteChecked\(id\); else noteUnchecked\(id\);[^\n]*\n\s*start\(id\); apply\?\.\(id, done, task\);/, '바로 다시 그리기 전에 기억');
   assert.match(read('app/journal.js'), /applyCheckPop\(li, item\.id\)/, '홈 업무일지 한 일');
   assert.match(read('app/calendar-tasks.js'), /if\(done===true\)applyCheckPop\(rowOf\(id\),id\)/, '일정 날짜 목록');
-  assert.match(read('app/google-tasks.js'), /data-task-inline-row\$\{isDone\(t\)\?checkPopAttr\(t\.id\):''\}/, '담당조직·사업 보고 연결 목록');
+  assert.match(read('app/google-tasks.js'), /data-task-inline-row\$\{done\?checkPopAttr\(t\.id\):''\}/, '담당조직·사업 보고 연결 목록');
   assert.match(read('app/meeting-round-detail.js'), /checkPopAttr\(t\.id\)/, '회의 상세');
 });
 

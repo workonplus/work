@@ -76,12 +76,12 @@ for(const width of [1280,1440])test(`PC ${width}: 담당조직 상세 칸 정리
  const rows=modal.locator('#wdTaskBody [data-google-task]');
  await expect(rows.getByRole('button',{name:/연결 해제/})).toHaveCount(0);
  const more=rows.first().locator('[data-gt-linked-more]');await rows.first().hover();await expect(more).toBeVisible();await expect(more).toHaveText('⋯');
- const m=await box(more);expect(m.w).toBe(44);expect(m.h).toBe(44);
+ const m=await more.evaluate(el=>{const p=getComputedStyle(el,'::after');return {w:parseFloat(p.width),h:parseFloat(p.height)}});expect(m).toEqual({w:44,h:44}); // LOOK-다섯가지 ①: 누르는 범위
  // ④ 할 일 제목은 굵지 않다(할 일 화면 목록과 같은 13px·보통 굵기).
  for(const t of await rows.locator('.gt-main b').all())await expect(t).toHaveCSS('font-weight','400');
  await expect(rows.first().locator('.gt-main b')).toHaveCSS('font-size','13px');
  await more.click();
- const menu=page.locator('#gtLinkedMenu');await expect(menu).toBeVisible();await expect(menu.getByRole('button')).toHaveText(['내일로','기한 바꾸기','수정','연결 해제','삭제']);
+ const menu=page.locator('#gtLinkedMenu');await expect(menu).toBeVisible();await expect(menu.getByRole('button')).toHaveText(['내일로','기한 바꾸기','수정','파일 붙이기','연결 해제','삭제']);
  await expect(more).toHaveAttribute('aria-expanded','true');
  await menu.getByRole('button',{name:'연결 해제'}).click();
  await expect(rows).toHaveCount(1);await expect(menu).toBeHidden();

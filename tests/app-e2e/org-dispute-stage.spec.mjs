@@ -210,7 +210,7 @@ test('기본 단계가 없을 때 관리 창을 처음 열면 기본 5개를 채
 });
 
 // ORG-쟁의단계 다듬기(2026-10-24 11:05~11:08): ① 단계 기간(끝 날짜) ② 이력 한 줄 수정·삭제 ③ 화면 전체 ⋯는 제목 '담당조직' 줄 오른쪽.
-for(const width of [390,1280])test(`단계 기간 저장: [~ 끝 날짜] → 이력 '11.3 ~ 11.5', 끝 < 시작은 저장 전에 막음 ${width}px`,async({page})=>{
+for(const width of [390,1280])test(`단계 기간 저장: [~ 끝 날짜] → 이력 '11.3~11.5', 끝 < 시작은 저장 전에 막음 ${width}px`,async({page})=>{
  const {db,errors}=await fixture(page,{width});
  await openOrg(page,'oa',width);
  const line=page.locator('#wdStage');
@@ -230,7 +230,7 @@ for(const width of [390,1280])test(`단계 기간 저장: [~ 끝 날짜] → 이
  expect(db.history).toHaveLength(1);expect(db.history[0]).toMatchObject({stage_name:'파업 찬반투표',stage_date:'2026-10-05',end_date:'2026-10-07'});
  await expect(line.locator('[data-stage-end]')).toHaveValue('2026-10-07');
  await line.locator('summary').click();
- await expect(line.locator('[data-stage-hrow] .wd-stage-htext')).toHaveText(['10.5 ~ 10.7 파업 찬반투표']);
+ await expect(line.locator('[data-stage-hrow] .wd-stage-htext')).toHaveText(['10.5~10.7 파업 찬반투표']);
  // 끝 날짜 없이 저장하면 하루(end_date 보내지 않음)
  await stageSelect(page).selectOption({label:'쟁의중'});await line.locator('[data-stage-date]').fill('2026-10-08');await line.locator('[data-stage-end]').fill('');
  await line.locator('[data-stage-save]').click();await expect(line.locator('[data-stage-msg]')).toHaveText('저장했어요.');
@@ -261,7 +261,7 @@ for(const width of [390,1280])test(`이력 한 줄 ⋯ → 수정(단계·날짜
  await rowB.locator('[data-stage-hend]').fill('2026-10-05');await rowB.locator('button[type=submit]').click();
  await expect(line.locator('[data-stage-msg]')).toHaveText('이력을 수정했어요.');
  expect(db.hpatches).toEqual([{id:'h-b',stage_id:'stage-6',stage_name:'파업 찬반투표',stage_date:'2026-10-03',end_date:'2026-10-05'}]);
- await expect(line.locator('[data-stage-hrow="h-b"] .wd-stage-htext')).toHaveText('10.3 ~ 10.5 파업 찬반투표');
+ await expect(line.locator('[data-stage-hrow="h-b"] .wd-stage-htext')).toHaveText('10.3~10.5 파업 찬반투표');
  await expect(stageSelect(page)).toHaveValue('stage-6');await expect(row(page,'oa').locator('.so-stage-tag')).toHaveText('파업 찬반투표');
  await expect(line.locator('details')).toHaveAttribute('open','');
  // 지우기: 확인 단계 → 취소하면 그대로, 확인하면 DELETE 한 번, 현재 단계는 남은 최신 줄(교섭 중)

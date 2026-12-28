@@ -105,7 +105,10 @@ for (const width of [390, 344]) {
       const after = getComputedStyle(back, '::after');
       const b = r(back), n = r(name);
       const top = document.querySelector('#filesRoot .fx-top'), two = document.querySelector('[data-fx-view]'); // V93-FT1: 폰은 보기 단추가 앱 머리 줄(이 줄 위)
-      const tools = ['[data-fx-sort]', '[data-fx-mkdir]', '[data-fx-upload]'].map(s => r(top.querySelector(s)));
+      const tools = ['[data-fx-sort]', '[data-fx-mkdir]', '[data-fx-upload]'].map(s => { // 정렬 상자는 누르는 자리만 위아래로 넓어(44px, 바깥 여백이 그만큼 음수) 줄에서 차지하는 칸으로 잰다
+        const el = top.querySelector(s), b = r(el), c = getComputedStyle(el), mt = parseFloat(c.marginTop), mb = parseFloat(c.marginBottom);
+        return { top: b.top - mt, height: b.height + mt + mb, right: b.right };
+      });
       return {
         hitW: b.width - parseFloat(after.left) - parseFloat(after.right), hitH: b.height - parseFloat(after.top) - parseFloat(after.bottom),
         sameLine: b.top < n.bottom && n.top < b.bottom, before: b.right <= n.left,

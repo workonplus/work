@@ -228,10 +228,11 @@ test('PHOTO-위쪽두줄앨범보기: 앨범 보기 세 단계 [－][＋]·기�
   assert.equal(stepAlbumView('card', -1), 'thumb'); assert.equal(stepAlbumView('thumb', -1), 'line'); assert.equal(stepAlbumView('line', -1), 'line');
   assert.equal(stepAlbumView('line', 1), 'thumb'); assert.equal(stepAlbumView('thumb', 1), 'card'); assert.equal(stepAlbumView('card', 1), 'card');
   assert.equal(stepAlbumView(null, -1), 'thumb');
-  assert.equal(albumPeriod('2026-10-01', '2026-10-31'), '2026.10.1–10.31');
-  assert.equal(albumPeriod('2026-10-05', '2026-10-05'), '2026.10.5');
-  assert.equal(albumPeriod('2025-12-30', '2026-01-02'), '2025.12.30–2026.1.2');
-  assert.equal(albumPeriod('', ''), ''); assert.equal(albumPeriod('2026-10-05', ''), '2026.10.5');
+  assert.equal(albumPeriod('2026-10-01', '2026-10-31', '2026-10-06'), '10.1~10.31');
+  assert.equal(albumPeriod('2025-10-01', '2025-10-31', '2026-10-06'), '2025.10.1~10.31', '올해가 아니면 해를 붙인다');
+  assert.equal(albumPeriod('2026-10-05', '2026-10-05', '2026-10-06'), '10.5');
+  assert.equal(albumPeriod('2025-12-30', '2026-01-02'), '2025.12.30~2026.1.2');
+  assert.equal(albumPeriod('', ''), ''); assert.equal(albumPeriod('2026-10-05', '', '2026-10-06'), '10.5');
   const [c] = albumCards([{id: 't', name: '여행'}], [{tag_id: 't', item_key: 'O1', taken_day: '2026-10-20'}, {tag_id: 't', item_key: 'O2', taken_day: '2026-10-02'}, {tag_id: 't', source: 'phone', item_key: 'ms:1', taken_day: '2026-11-01'}, {tag_id: 't', item_key: 'O3'}]);
   assert.deepEqual(['from', 'to'].map(k => albumForSources(c, {onedrive: true, phone: true})[k]), ['2026-10-02', '2026-11-01']);
   assert.deepEqual(['from', 'to'].map(k => albumForSources(c, {onedrive: true})[k]), ['2026-10-02', '2026-10-20']);

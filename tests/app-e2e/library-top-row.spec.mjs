@@ -4,8 +4,8 @@ import {screenFind} from './helpers/screen-find.mjs';
 // LIB-위쪽한줄(요청함 11/09 11:01, 사용자 PC 'B' 11:24 · 폰 '가안' 11:28, 시안 docs/design/mockups/library-top-pc.html·library-top-phone.html):
 // 폰·PC 경계는 사업 보고 위쪽과 같은 760px.
 // - PC·펼친 폴드(761px~): 위 한 줄 = [폴더 ▾][분류: 전체 ▾] + 오른쪽 끝 [+][⋯] 작은 아이콘(S71-59, 찾기는 상단 줄 칸).
-// - 폰(~760px): 첫 줄 = 제목 '자료실' + ⌕·+·⋯, 둘째 줄 = [폴더 ▾][분류: 전체 ▾]. ⌕ → 첫 줄이 [찾기 칸][✕], ✕로 닫음.
-// 분류 칩 줄·'✎ 분류 수정' 줄 끝 버튼·묶기 칩 탭·아래 알약·떠 있는 동그란 [+]는 없다. 이름은 지어낸 것.
+// - 폰(~760px, LOOK-다섯가지 ④): 앱 머리 줄 하나 = 제목 [폴더 ▾][분류: 전체 ▾] ……… ⌕·⋯, [+]는 아래 오른쪽에 떠 있다. ⌕ → 찾기 칸이 펼쳐지고 고르기는 본문 첫 줄로.
+// 분류 칩 줄·'✎ 분류 수정' 줄 끝 버튼·묶기 칩 탭·아래 알약은 없다. 이름은 지어낸 것.
 const FOLDERS=[libFolder('fa','top-a',{name:'가상 A'}),libFolder('fn',null,{name:'가상 N',sort_order:2048})];
 const ITEMS=[{document_id:'a-1',folder_id:'fa'}];
 const DOCS=[libDoc('a-1','top-a',{category:'정책',title:'가상 요구안'}),libDoc('a-2','top-a',{category:'투쟁',title:'가상 결의문'}),libDoc('m-1',null,{category:'회의'}),libDoc('n-1',null,{category:'교육',title:'가상 교육 자료'})];
@@ -26,7 +26,7 @@ const measure=page=>page.evaluate(sels=>{
   return out;
 },TOP);
 
-for(const width of [390,884,1440])test(`자료실 ${width}: 찾기는 맨 위 칸 하나, [+]·⋯는 폰 머리 줄·PC 본문 첫 줄 끝, 본문 첫 줄은 [사업영역 ▾][분류 ▾] · 칩 줄·알약·떠 있는 [+] 없음`,async({page})=>{
+for(const width of [390,884,1440])test(`자료실 ${width}: 찾기는 맨 위 칸 하나, [사업영역 ▾][분류 ▾]·⋯는 폰 머리 줄·PC 본문 첫 줄, [+]는 폰에서만 떠 있다 · 칩 줄·알약 없음`,async({page})=>{
   test.setTimeout(90000);
   const {s,errors}=await bootLibrary(page,width,{folders:FOLDERS,items:ITEMS,docs:DOCS});
   await expect(pick(page)).toHaveAccessibleName('분류: 회의 빼고');
@@ -40,30 +40,29 @@ for(const width of [390,884,1440])test(`자료실 ${width}: 찾기는 맨 위 �
   expect(await page.locator('#libraryGroupBy').evaluate(el=>getComputedStyle(el).backgroundImage)).toContain('data:image/svg+xml');
   // S56-11: [분류 ▾] 단추도 같은 공용 ▾ 그림·자리·바탕·선이다(글자 ▾ 없음).
   const look=sel=>page.locator(sel).evaluate(el=>{const c=getComputedStyle(el);return [c.backgroundImage,c.backgroundPosition,c.backgroundSize,c.backgroundColor,c.borderTopColor,c.borderTopWidth,c.borderRadius,c.height,c.paddingRight].join('|')});
-  expect(await look('#libraryView .lu-cat-pick')).toBe(await look('#libraryGroupBy'));
-  expect(await page.locator('#libraryView .lu-cat-pick').textContent()).not.toContain('▾');
+  expect(await look('.lu-cat-pick')).toBe(await look('#libraryGroupBy'));
+  expect(await page.locator('.lu-cat-pick').textContent()).not.toContain('▾');
   // [+]·⋯는 맨 위 줄 단추 자리 안.
   await expect(page.locator('.sf-tools:not([hidden]) #newDocumentBtn')).toBeVisible();await expect(page.locator('.sf-tools:not([hidden]) #libraryTopMenuBtn')).toBeVisible();
   await expect(page.locator(width>760?'#gsTopInput':'.mobile-shell-header .sf-open')).toBeVisible();
   const m=await measure(page);
-  // 화면에 떠 있는 것(fixed) 없음: 아래 알약·동그란 [+] 모두 없다. 가로 넘침 없음.
-  expect(m.fixed).toEqual([]);expect(m.overflow).toBeLessThanOrEqual(1);
-  // 모든 칸은 같은 작은 높이(32px), [+]·⋯은 글자 없는 작은 아이콘.
-  for(const sel of ['#libraryGroupBy','#libraryCategoryPick','#newDocumentBtn','#libraryTopMenuBtn'])expect(m[sel].h,sel).toBe(32);
-  expect(m['#newDocumentBtn'].text).toBe('');await expect(page.locator('#newDocumentBtn')).toHaveAccessibleName('자료 등록');
+  // 화면에 떠 있는 것(fixed)은 폰의 [+] 하나뿐(LOOK-다섯가지 ④). 가로 넘침 없음.
+  expect(m.fixed).toEqual([]);expect(m['#newDocumentBtn'].pos).toBe(width<=760?'fixed':'relative');expect(m.overflow).toBeLessThanOrEqual(1);
+  // 줄 안 칸은 같은 작은 높이(32px). 떠 있는 [+]만 44px.
+  for(const sel of ['#libraryGroupBy','#libraryCategoryPick','#libraryTopMenuBtn'])expect(m[sel].h,sel).toBe(32);
+  expect(m['#newDocumentBtn'].h).toBe(width<=760?44:32);expect(m['#newDocumentBtn'].text).toBe('+ 자료 등록');await expect(page.locator('#newDocumentBtn')).toHaveAccessibleName('자료 등록');
   const same=(a,b)=>expect(Math.abs(m[a].mid-m[b].mid),`${a}·${b} 같은 줄`).toBeLessThan(3);
   // 본문 첫 줄 = [사업영역 ▾][분류 ▾](왼쪽 끝부터).
-  // FILES-머리한줄 → V93-FT1(2026-12-09 사용자 결정): 폰 탭은 하단바 위라 이 줄에 없다. 390은 앱 머리 줄에 다 안 들어가 [사업영역 ▾][분류 ▾]가 본문 첫 줄 왼쪽 끝부터(PC와 같음).
+  // V93-FT1: 폰 탭은 하단바 위라 이 줄에 없다. LOOK-다섯가지 ④로 [+]가 빠진 앱 머리 줄에 [사업영역 ▾][분류 ▾]가 390에서도 들어간다.
   same('#libraryGroupBy','#libraryCategoryPick');expect(m['#libraryGroupBy'].right).toBeLessThanOrEqual(m['#libraryCategoryPick'].x);
-  expect(Math.abs(m['#libraryGroupBy'].x-m.bar.x)).toBeLessThan(2);
+  if(width>760)expect(Math.abs(m['#libraryGroupBy'].x-m.bar.x)).toBeLessThan(2);
   if(width<=760){
-    // 폰: 앱 머리 줄 = 제목 '자료실' ……… ⌕ + ⋯. 고르기 줄은 그 아래.
+    // 폰: 앱 머리 줄 = 제목 [사업영역 ▾][분류 ▾] ……… ⌕ ⋯.
     await expect(page.locator('#appView > .mobile-shell-header')).toBeVisible();
     const head='.mobile-shell-header [data-mobile-view-name]',open='.mobile-shell-header .sf-open';
     expect(m[head].text).toBe('업무 자료');
-    for(const sel of [open,'#newDocumentBtn','#libraryTopMenuBtn'])same(head,sel);
-    expect(m[open].right).toBeLessThanOrEqual(m['#newDocumentBtn'].x);expect(m['#newDocumentBtn'].right).toBeLessThanOrEqual(m['#libraryTopMenuBtn'].x);
-    expect(m['#libraryGroupBy'].mid).toBeGreaterThan(m[head].mid+16);
+    for(const sel of ['#libraryGroupBy',open,'#libraryTopMenuBtn'])same(head,sel);
+    expect(m[head].right).toBeLessThanOrEqual(m['#libraryGroupBy'].x);expect(m['#libraryCategoryPick'].right).toBeLessThanOrEqual(m[open].x);expect(m[open].right).toBeLessThanOrEqual(m['#libraryTopMenuBtn'].x);
     // ⌕ → 머리 줄에 '자료실에서 찾기' 칸. 쓰는 글자로 목록을 거르고, Esc는 글자를 비운다.
     const find=await screenFind(page);
     await expect(find).toBeVisible();await expect(find).toBeFocused();await expect(find).toHaveAttribute('placeholder','업무 자료에서 찾기');

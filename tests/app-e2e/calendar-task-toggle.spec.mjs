@@ -268,7 +268,7 @@ for(const [path,width] of [['cell',412],['list',412],['cell',870]]){
     const id=path==='list'?'overflow':'cell';
     await showDay(page,id);
     const row=chip(page,id),mark=row.locator('.cmv-task-mark');
-    const hit=await mark.evaluate(m=>{const r=m.getBoundingClientRect(),a=getComputedStyle(m,'::after'),n=k=>parseFloat(a[k]);return {w:r.width-n('left')-n('right'),h:r.height-n('top')-n('bottom')}});
+    const hit=await mark.evaluate(m=>{const r=m.getBoundingClientRect();return {w:r.width,h:r.height}});
     expect(hit.h).toBeGreaterThanOrEqual(44);
     expect(hit.w).toBeGreaterThanOrEqual(44);
     await mark.click();

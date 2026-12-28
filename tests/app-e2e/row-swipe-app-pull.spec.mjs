@@ -73,7 +73,7 @@ const tick = async page => { await page.clock.setFixedTime(await page.evaluate((
 const rows = list => list.locator('.rd-row[data-rd-open]');
 const cells = list => list.locator('[data-row-swipe-act="end"]');
 async function box(loc) {
-  await loc.evaluate(el => el.scrollIntoView({ block: 'center' }));
+  await loc.evaluate(el => el.scrollIntoView({ block: 'nearest' })); // 맨 위에서만 당겨서 새로고침이 켜지므로 보이는 줄은 굴리지 않는다
   await loc.page().waitForTimeout(150);
   return loc.boundingBox();
 }

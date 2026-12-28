@@ -1,5 +1,6 @@
 import { appOrigin } from './helpers/test-origin.mjs';
 import {clickView} from './helpers/shell-navigation.mjs';
+import {laidOutBox} from './helpers/laid-out.mjs';
 import { test, expect } from '@playwright/test';
 import { enterLogin } from './helpers/login-entry.mjs';
 import { closeProjectDetail, expectProjectDetail } from './helpers/project-detail.mjs';
@@ -79,16 +80,9 @@ async function pcCompactAdd(page,selector){const el=page.locator(selector);await
 // UI-디자인기준 3/3(8-9e-1): 회의·담당조직(·자료실)의 버튼도 새 기준.
 // UI-디자인기준 3/3 3부(8-9e-3): 일정 [Google Calendar] 설정 칸 버튼(2/3 원장 ③, calendar-health.js의 !important 정리)·공용 창 버튼도 새 기준.
 const dsViews=new Set(['projects','meetings','team','calendar']);
-// UI-디자인기준 3/3 2부(8-9e-2): 폰의 일정·할 일·프로젝트·자료실 추가 버튼은 하단 탭 위 동그란 [+](누르는 범위 44px, 보이는 원 36px).
-// S48-6 UI-폰달력월보기 결정 6: 달력 [+]는 전환 줄 오른쪽 끝 작은 단추(보이는 32px), 다른 화면은 동그란 36px. 누르는 범위는 둘 다 44px.
-async function phoneFab(page,selector){const el=page.locator(selector);await expect(el).toBeVisible();
- // BIZ-위쪽정돈(11/09 01:22 확정안, 사업 보고만 예외): 사업 보고 [+]는 떠 있는 동그라미가 아니라 맨 윗줄 오른쪽 32px 작은 아이콘(누르는 범위 44px은 위아래만 ::after).
- // LIB-위쪽한줄(11/09): 자료실 [+]도 같은 위 줄 오른쪽 32px 작은 아이콘(폰·PC 모두).
- if(['#newMeetingBtn','#newDocumentBtn'].includes(selector)){const b=await el.boundingBox();expect([b.width,b.height],selector).toEqual([32,32]);expect(await el.evaluate(n=>getComputedStyle(n).position),selector).not.toBe('fixed');expect(await el.evaluate(n=>parseFloat(getComputedStyle(n,'::after').height)),selector).toBe(44);return}
-const b=await el.boundingBox(),want=selector==='#newEventBtn'?32:36;expect(b.width,selector).toBe(want);expect(b.height,selector).toBe(want);expect(await el.evaluate(n=>getComputedStyle(n).position),selector).toBe('fixed');const t=await el.evaluate(n=>{const r=n.getBoundingClientRect(),p=getComputedStyle(n,'::after');return {w:parseFloat(p.width),h:parseFloat(p.height),bottom:r.top+parseFloat(p.top)+parseFloat(p.height)};});expect(t.w,selector).toBe(44);expect(t.h,selector).toBe(44);}
-// MTG-프로젝트합치기 ①: [+ 사업영역]은 사업영역 관리 창 머리줄 버튼이다(폰 '‹ 사업 관리 · 사업영역 관리 · +', 떠 있는 둥근 [+] 아님).
-const fabs=new Set(['#newEventBtn','#newDocumentBtn','#newMeetingBtn']);
-async function phoneHeadAdd(page,selector){const el=page.locator(selector);await expect(el).toBeVisible();const b=await el.boundingBox(),head=await page.locator('#areaWindow .area-window-head').boundingBox();expect(b.height,selector).toBe(32);expect(await el.evaluate(n=>getComputedStyle(n).position),selector).not.toBe('fixed');expect(b.y).toBeGreaterThanOrEqual(head.y-1);expect(b.y+b.height).toBeLessThanOrEqual(head.y+head.height+1);expect(await el.evaluate(n=>parseFloat(getComputedStyle(n,'::after').height))).toBeGreaterThanOrEqual(44)}
+// LOOK-다섯가지 ③④(2026-12-28 사용자 결정): 화면의 만드는 단추는 부품 하나(.ds-new) — PC 32px 테두리 글자 단추(누르는 범위 44px), 폰은 아래 오른쪽에 떠 있는 44×44 [+].
+async function phoneFab(page,selector){const el=page.locator(selector);await expect(el).toBeVisible();const b=await el.boundingBox();expect([b.width,b.height],selector).toEqual([44,44]);expect(await el.evaluate(n=>getComputedStyle(n).position),selector).toBe('fixed');expect(b.x+b.width,selector).toBeLessThanOrEqual(page.viewportSize().width);expect(b.y+b.height,selector).toBeLessThanOrEqual((await laidOutBox(page.locator('.mobile-tabs'))).y);}
+const fabs=new Set(['#newEventBtn','#newDocumentBtn','#newMeetingBtn','#newProjectBtn']);
 for(const width of [390,1440])test('D-button list sizes and compact exclusions '+width,async({page,browser})=>{
  await page.setViewportSize({width,height:900});await boot(page);
  const original=await browser.newPage({viewport:{width,height:900}});await baseline(original);await boot(original);
@@ -99,12 +93,8 @@ for(const width of [390,1440])test('D-button list sizes and compact exclusions '
    if(selector==='#ps3ArchiveBtn'){
     const el=page.locator(selector);await expect(el).toHaveText('보관 1');const after=await size(el);
     expect(after.height).toBe(44);expect(after.font).toBe('12px');expect(after.weight).toBe('400');expect(after.color).toBe(await muted(page));expect(after.background).toBe('rgba(0, 0, 0, 0)');expect(after.paddingLeft).toBe('0px');expect(after.paddingRight).toBe('0px');await expect(el).toHaveCSS('border-width','0px');
-   }else if(width<=760&&selector==='#newProjectBtn')await phoneHeadAdd(page,selector);
-   else if(width<=760&&fabs.has(selector))await phoneFab(page,selector);
-   // BIZ-위쪽정돈PC(11/09 10:52 A): 사업 보고 [+]는 PC도 폰과 같은 맨 윗줄 32px 작은 아이콘(글자 없음, 누르는 범위 44px은 위아래 ::after).
-   else if(selector==='#newMeetingBtn')await phoneFab(page,selector);
-   // UI-PC회의(2026-10-20)·UI-PC버튼36: PC [+ 프로젝트]는 작고 낮은 채운 버튼(32px, 누르는 범위 44px).
-   else if(selector==='#newProjectBtn'&&width>=761)await pcCompactAdd(page,selector);
+   }else if(width<=760&&fabs.has(selector))await phoneFab(page,selector);
+   else if(fabs.has(selector))await pcCompactAdd(page,selector);
    else if(dsViews.has(name))await dsStandard(page,selector);
    else{await standard(page,selector);const before=await size(original.locator(selector)),after=await size(page.locator(selector));expect(after.weight).toBe(name==='calendar'?'500':before.weight);expect(after.color).toBe(before.color);expect(after.background).toBe(before.background);}
   }
@@ -112,7 +102,7 @@ for(const width of [390,1440])test('D-button list sizes and compact exclusions '
  }
  for(const [name,selectors]of Object.entries({calendar:['#prevMonthBtn','#nextMonthBtn'],library:['#newDocumentBtn'],menu:['.app-nav [data-view="team"]','#appView [data-account-open]']})){
   if(name!=='menu')for(const p of [page,original])await view(p,name);
-  if(name==='library'){await phoneFab(page,'#newDocumentBtn');continue}// LIB-위쪽한줄: 폰·PC 모두 위 줄 작은 아이콘(phoneFab의 사업 보고·자료실 갈래)
+  if(name==='library'){await (width<=760?phoneFab:pcCompactAdd)(page,'#newDocumentBtn');continue}
   if(name==='calendar'){for(const selector of selectors){const s=await size(page.locator(selector));expect(s,selector).toMatchObject({height:32,font:'24px',paddingLeft:'0px',paddingRight:'0px',color:await muted(page),background:'rgba(0, 0, 0, 0)'})}continue}
   if(name==='menu'&&width<=760){await expect(page.locator('.mobile-tabs [data-mobile-schedule-tab]')).toHaveCSS('font-size','12px');await expect(page.locator('#mobileMenuTab')).toHaveCSS('min-height','44px');}else for(const selector of selectors){const before=await size(original.locator(selector).first());
    // 8-9e-3: PC 메뉴·[계정 ▾]는 13px·보통 굵기(400), 크기·색은 그대로.
@@ -165,7 +155,7 @@ for(const width of [390,1440])test('D-button real painted and pointer bounds in 
  await page.setViewportSize({width,height:900});await boot(page);await view(page,'projects');
  for(const selector of ['#ps3ArchiveBtn','#newProjectBtn']){
   const el=page.locator(selector);await el.scrollIntoViewIfNeeded();
-  const target=await el.evaluate(el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el),p=getComputedStyle(el,'::after'),native=el.id==='ps3ArchiveBtn',x=native?r.x:r.x+parseFloat(s.borderLeftWidth)+parseFloat(p.left),y=native?r.y:r.y+parseFloat(s.borderTopWidth)+parseFloat(p.top),w=native?r.width:parseFloat(p.width),h=native?r.height:parseFloat(p.height);return {w,h,hits:[[x+1,y+h/2],[x+w-1,y+h/2],[x+w/2,y+1],[x+w/2,y+h-1]].map(([x,y])=>document.elementFromPoint(x,y)?.closest('button')===el)}});
+  const target=await el.evaluate(el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el),p=getComputedStyle(el,'::after'),native=el.id==='ps3ArchiveBtn'||p.content==='none',x=native?r.x:r.x+parseFloat(s.borderLeftWidth)+parseFloat(p.left),y=native?r.y:r.y+parseFloat(s.borderTopWidth)+parseFloat(p.top),w=native?r.width:parseFloat(p.width),h=native?r.height:parseFloat(p.height);return {w,h,hits:[[x+1,y+h/2],[x+w-1,y+h/2],[x+w/2,y+1],[x+w/2,y+h-1]].map(([x,y])=>document.elementFromPoint(x,y)?.closest('button')===el)}});
   expect(target.w).toBeGreaterThanOrEqual(44);expect(target.h).toBeGreaterThanOrEqual(44);expect(target.hits).toEqual([true,true,true,true]);
  }
 });

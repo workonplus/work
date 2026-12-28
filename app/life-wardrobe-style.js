@@ -21,7 +21,7 @@ import {esc} from './list-edit.mjs';
 export const ASK_AGAIN_MS = 12 * 36e5; // 못 만든 주는 이만큼 지난 뒤에 다시 부탁한다(서버와 같음)
 // 만들어 보지도 못한 까닭(인터넷·로그인·다른 기기가 만드는 중): 다음에 들어올 때 다시 부탁한다. 12시간에 한 번은 서버가 지킨다.
 const LATER = new Set(['offline', 'not_ready', 'ai_timeout', 'ai_busy', 'session_required', 'auth_unavailable', 'wait', 'not_today']);
-const NONE = '아직 스타일이 없어요', OUT = '<svg class="lws-out" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 6h10v10M18 6L6 18"/></svg>';
+const NONE = '스타일이 없어요', OUT = '<svg class="lws-out" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 6h10v10M18 6L6 18"/></svg>';
 
 // live(옷 id) → 지금 입을 수 있는 옷 노트(지운 옷·지난 옷·잠긴 옷은 null), looks = [코디]의 부품({picture, saved, save, hit, infoOf, tall, pool}), picHtml·fillPhotos = 옷 목록과 같은 옷 그림, openCloth(id), count() = 옷 수.
 export function createStyle({rt, live, looks, picHtml, fillPhotos, openCloth, count, here}) {

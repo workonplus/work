@@ -104,6 +104,8 @@ const newStandard=p=>p.evaluate(()=>{
  }
  return bad;
 });
+// LOOK-다섯가지 ①: 할 일 줄 ⋯는 보이는 폭 36px, 누르는 범위(::after)는 44px.
+const touchBox=locator=>locator.evaluate(el=>{const r=el.getBoundingClientRect(),p=getComputedStyle(el,'::after'),on=p.content!=='none'&&p.position==='absolute';return {width:Math.max(r.width,on?parseFloat(p.width)||0:0),height:Math.max(r.height,on?parseFloat(p.height)||0:0)}});
 for(const width of [390,1440])test('D-3e modal roles and excluded list computed styles '+width,async({page,browser})=>{
  await page.setViewportSize({width,height:900});await boot(page);
  const original=await browser.newPage({viewport:{width,height:900}});await baseline(original,'b9dbcaee0b8e92bd8d80334bf97999f561deef94');await boot(original);
@@ -121,7 +123,7 @@ for(const width of [390,1440])test('D-3e modal roles and excluded list computed 
     await expect(page.locator('#gtTaskBody .gt-meta')).toHaveCSS('font-size','12px');
     await expect(page.locator('#newTaskBtn')).toHaveCount(0);await expect(page.locator('#tasksView .home-quick [data-quick-save]')).toHaveCount(1); // QUICK-추가칸안: [추가]는 칸 안
     for(const selector of ['[data-gt-info]','[data-gt-menu]','[data-gt-toggle]']){
-      const box=await page.locator(selector).boundingBox();expect(box.width).toBe(44);expect(box.height).toBe(44);
+      const box=await touchBox(page.locator(selector));expect(box.width,selector).toBe(44);expect(box.height,selector).toBe(44);
     }
     await page.locator('[data-gt-info]').click();await audit(page,'gtScopeModal');await expect(page.locator('#gtScopeModal .gt-scope-note')).toHaveCSS('font-size','14px');await page.locator('[data-gt-scope-close]').click();
   }else if(name==='tasks'){
@@ -139,7 +141,7 @@ for(const width of [390,1440])test('D-3e modal roles and excluded list computed 
     // UI-할일입력: no [+ 할 일]; the always-visible input's [추가] is 13px. UI-버튼줄이기: 폰도 36px(누르는 범위 44px).
     await expect(page.locator('#newTaskBtn')).toHaveCount(0);await expect(page.locator('#tasksView .home-quick [data-quick-save]')).toHaveCount(1);/* QUICK-추가칸안 */
     for(const selector of ['[data-gt-info]','[data-gt-menu]']){
-      const box=await page.locator(selector).boundingBox();expect(box.width).toBe(44);expect(box.height).toBe(44);
+      const box=await touchBox(page.locator(selector));expect(box.width,selector).toBe(44);expect(box.height,selector).toBe(44);
     }
     await page.locator('[data-gt-info]').click();await audit(page,'gtScopeModal');await expect(page.locator('#gtScopeModal .gt-scope-note')).toHaveCSS('font-size','14px');await page.locator('[data-gt-scope-close]').click();
   }
@@ -276,7 +278,7 @@ for(const width of [390,1440])test('D-4b month task style contract moves to reta
    const taskStyles=async p=>p.locator('#calendarDayList [data-calendar-task="font-task"]').evaluate(el=>[el,el.querySelector('.cmv-task-mark'),el.querySelector('.cmv-event-title')].map(e=>{const s=getComputedStyle(e);return [e.tagName,e.className,s.fontSize,s.color,s.fontWeight,s.lineHeight,s.backgroundColor,s.borderColor,s.opacity,s.textDecorationLine]}));
    // UI-디자인손질 2 (2026-10-16 사용자 결정): the day rows keep the same elements and roles, but are drawn as plain rows
    // (no fill or border, check circle, name 13px·400). Compare the roles with the baseline, then check the new look.
-   const roles=rows=>rows.map(([tag,cls])=>[tag,cls]);
+   const roles=rows=>rows.map(([tag,cls])=>[tag,cls.split(' ').filter(c=>!c.startsWith('ds-task-')).join(' ')]); // LOOK-다섯가지 ①: 공용 할 일 줄 이름표(ds-task-*)는 더해진 것이라 뺀다
    expect(roles(await taskStyles(page)),'calendar day task retained roles').toEqual(roles(await taskStyles(dayOriginal)));
    const row=page.locator('#calendarDayList [data-calendar-task="font-task"]');
    await expect(row).toHaveCSS('background-color','rgba(0, 0, 0, 0)');await expect(row).toHaveCSS('border-left-width','0px');
@@ -332,7 +334,7 @@ async function d6bPrepare(page,source){
 
 // UI-PC프로젝트좌우: on a PC (≥1024) the project detail element sits in the projects screen's right pane, earlier in the
 // page than the other dialogs, so each rule's elements are compared in one fixed order (tag, id, class) on both sides.
-const d6bKey=el=>[el.tag,el.id,el.class,el.fontSize,el.color].join('\u0001');
+const d6bKey=el=>[el.tag,el.id,el.class,el.fontSize,el.color,el.ps3Head].join('\u0001');
 async function d6bSnapshot(page,selectors=d6bSelectors){
  const rows=await page.evaluate(selectors=>selectors.map((selector,index)=>({line:index+195,elements:[...document.querySelectorAll(selector)].filter(el=>!el.closest('#mrdLeave,#mrdLoading,#mrdTodoCand,#mrdTodoLine')).map(el=>{
   const style=getComputedStyle(el);return {tag:el.tagName,id:el.id,class:el.className,fontSize:style.fontSize,color:style.color,ps3Head:(!!el.closest('#ps3DetailModal')&&el.matches('.ps3-section-head>h3,.ps3-fold>summary>h3'))||undefined,recordDoc:!!el.closest('.record-doc')||undefined,summaryCard:!!el.closest('.wd-summary-card')||undefined};
@@ -461,6 +463,8 @@ for(const width of [390,1280])test('D-6b all 16 rules preserve main font-size an
    document.querySelectorAll('p,small').forEach(el=>{if(!el.children.length&&gone.some(t=>el.textContent.includes(t)))el.remove()})});
   // UI-줄입력늘어나기(S53-15): 할 일 수정 창 제목 칸이 글만큼 늘어나는 한 줄 칸(textarea)으로 바뀌었다. 현재 칸을 main 쪽에도 넣어 양쪽 스타일로 비교한다(기존 요소는 하나도 빼지 않는다).
   if(await original.locator('#gtEditTitle').count()){const html=await page.locator('#gtEditTitle').evaluate(el=>el.outerHTML);await original.locator('#gtEditTitle').evaluate((el,html)=>{el.outerHTML=html},html)}
+  // CC149-K(2026-12-28): 조직 상세 창의 구획 제목은 사업영역 상세와 같은 13px(--ds-text-section)로 정했다. main 쪽 같은 제목에 새 값을 넣어 비교한다(빼는 요소 없음).
+  await original.evaluate(()=>document.querySelectorAll('#wdModal .wd-head h3,#wdModal .wd-sec summary h3').forEach(el=>{el.style.setProperty('font-size','13px','important')}));
   const before=await d6bSnapshot(original,d6bCurrentSelectors),after=await d6bSnapshot(page,d6bCurrentSelectors);
   // Line 202: main styled #ps3Objective by this rule; the same header line (#ps3Summary) keeps that font size.
   const headerRow=before[d6bSelectors.indexOf(d6bProgressLine)];
@@ -477,7 +481,7 @@ for(const width of [390,1280])test('D-6b all 16 rules preserve main font-size an
   // V90-BR1(이슈 3757): 사업 보고 결과 원문·특이사항 칸은 노트 편집기(.record-doc 안 .ed-*)가 되었다 — 편집기 글은 자기 규칙(ed-doc.css: 본문 색·크기)을 가진
   // 새 요소라 양쪽 비교에서 뺀다(모양은 meeting-doc-field.spec·노트 편집기 시험이 확인). 칸 이름 줄 등 나머지는 그대로 비교한다.
   // ORGNOW ④ Q4: 이 시험의 조직은 '이전 요약' 두 칸이 모두 비어, 새 화면은 두 칸(.wd-summary-card 안의 이름·글)을 그리지 않는다(org-now 시험이 확인). 새 '지금' 문단(.wd-now*)도 새 요소라 뺀다.
-  const generic=el=>!(el.recordDoc||String(el.class||'').startsWith('okp-')||String(el.class||'').startsWith('aop-')||el.class==='gt-links-legend'||el.class==='gt-links-hint'||el.class==='ps3-rec-empty'||el.class==='mtg-note'||el.class==='mtg-empty'||String(el.class||'').startsWith('wd-now')||el.summaryCard||emptyText(el)||el.id==='ps3Summary'||el.id==='themeToneTitle');
+  const generic=el=>!(el.recordDoc||String(el.class||'').startsWith('okp-')||String(el.class||'').startsWith('aop-')||String(el.class||'').split(' ').includes('gt-meta')||/* LOOK-다섯가지 ①: 할 일 줄 기한은 공용 .ds-task-due */el.class==='gt-links-legend'||el.class==='gt-links-hint'||el.class==='ps3-rec-empty'||el.class==='mtg-note'||el.class==='mtg-empty'||String(el.class||'').startsWith('wd-now')||el.summaryCard||emptyText(el)||el.id==='ps3Summary'||el.id==='themeToneTitle');
   for(const rows of [before,after])rows.forEach((row,i)=>{if(i!==d6bSelectors.indexOf(d6bProgressLine))row.elements=row.elements.filter(generic)});
   // UI-디자인기준 3/3 3부(8-9e-3): 창 제목(h2)만 새 기준 18px. 나머지 15개 규칙과 색은 그대로 비교한다.
   for(const row of before)for(const el of row.elements)if(el.tag==='H2')el.fontSize='18px';

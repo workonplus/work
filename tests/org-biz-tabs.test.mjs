@@ -2,7 +2,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {TABS, TAB_VIEWS, tabOfView, visibleTabs, stepTab, PC_TAB_MENU_QUERY, TAB_VIEW_OPTIONS, tabViews, hasViewMenu, tabViewOf, tabViewLabel, viewButtonName,
-  WEEK_HEAD_ONE_LINE_QUERY, SHORT_TAB_QUERY, tabText, weekRangeShort, weekNumberShort} from '../app/org-biz-tabs.mjs';
+  WEEK_HEAD_ONE_LINE_QUERY, SHORT_TAB_QUERY, tabText, weekNumberShort} from '../app/org-biz-tabs.mjs';
+import {daySpan} from '../app/business-area-model.mjs';
 import {itemOf, subsOf, viewOf} from '../app/menu-model.mjs';
 
 // NAV-조직사업합침(2026-11-28 사용자 결정 10:22~10:55): [조직·사업] 메뉴 하나 안의 큰 탭 [조직 관리][사업 관리][주간 보고].
@@ -119,9 +120,6 @@ test('탭 안 보기 메뉴 주인: 상태는 각 화면, 탭은 읽고 그 화�
 test('주간 보고 머리 한 줄: 폭 기준 한 곳 · 짧은 날짜 꼴 · 좁은 폭 짧은 탭 이름(고친 이름은 그대로)', () => {
   assert.equal(WEEK_HEAD_ONE_LINE_QUERY, '(max-width:884px)', '폰·폴드(폴드 펼침 화면 크기 작게 884px까지), PC 885px~는 그대로');
   assert.equal(SHORT_TAB_QUERY, '(max-width:539px)', '폰 412·폴드 접힘 344는 짧은 이름, 폴드 펼침 673px~는 긴 이름');
-  assert.equal(weekRangeShort({month: 10, day: 23}, {month: 10, day: 29}), '11.23–29');
-  assert.equal(weekRangeShort({month: 10, day: 30}, {month: 11, day: 6}), '11.30–12.6', '달이 바뀌면 끝에도 달');
-  assert.equal(weekRangeShort({month: 11, day: 28}, {month: 0, day: 3}), '12.28–1.3');
   // ② 주차 꼴: 사업 관리 기간 고르기와 같은 ISO 주 번호(해 넘어가는 주 포함).
   assert.equal(weekNumberShort('2026-09-28'), '40주차');
   assert.equal(weekNumberShort('2026-12-28'), '53주차');

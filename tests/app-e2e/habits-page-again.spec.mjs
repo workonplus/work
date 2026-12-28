@@ -40,7 +40,7 @@ for (const [label, width, height] of SIZES) test.describe(label, () => {
     const today = box(page).locator('[data-hv-paint="2026-10-06"][data-repeat-track="g"]');
     await expect(today).toHaveAttribute('aria-label', /안 함/);
     await go(page, 'home');
-    await page.locator('#journalRoot [data-repeat-chip="g"]').click();
+    await page.locator('#journalRoot [data-repeat-chip="g"]').click(); await page.locator('#journalRoot [data-day-done]').click(); // 근력 칸의 [했음](HV11)
     await expect.poll(() => srv.state.checks.length).toBe(1);
     // 다시 들어오는 순간부터 카드가 있어야 한다(기다림 줄로 바꿨다 다시 그리지 않음).
     const first = await page.evaluate(() => { window.KPTURouter.go('habits', { source: 'delegated' }); return document.querySelectorAll('#habitsView [data-repeat-card-item]').length; });

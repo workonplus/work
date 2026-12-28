@@ -34,9 +34,9 @@ for(const width of [390,1280]){
   const lateBox=sheetRow(page,'missed');
   await expect(row).toBeVisible();await expect(more).toBeEnabled();
   await expect(more).toHaveAccessibleName('오늘 항목 더 보기');
-  // 작은 칸: 보이는 ⋯는 28px 안, 누르는 폭은 ::after 로 44px.
+  // LOOK-다섯가지 ①: 모든 화면 같은 ⋯ — 폭 36px, 누르는 범위 44×44.
   // 홈 할 일 칸은 자료가 올 때마다 다시 그려진다(journal.js renderTasks). 붙어 있는 ⋯를 잰다.
-  const b=await laidOutBox(more);expect(b.height).toBeLessThanOrEqual(32);expect(b.width).toBeLessThanOrEqual(32);
+  const b=await laidOutBox(more);expect([b.width,b.height]).toEqual([36,44]);
   if(width>=761){
    await page.mouse.move(5,5);await expect.poll(()=>opacity(more)).toBe('0');
    await row.hover();await expect.poll(()=>opacity(more)).toBe('1');
@@ -47,7 +47,7 @@ for(const width of [390,1280]){
   // ⋯ 항목
   await row.hover();await more.click();
   const menu=page.locator('#journalTaskMenu');
-  await expect(menu.getByRole('button')).toHaveText(['내일로','기한 바꾸기','수정','삭제']);
+  await expect(menu.getByRole('button')).toHaveText(['내일로','기한 바꾸기','수정','파일 붙이기','삭제']);
   for(const btn of await menu.getByRole('button').all())expect((await btn.boundingBox()).height).toBeLessThanOrEqual(40);
   await page.screenshot({path:info.outputPath(`home-menu-${width}.png`)});
   // 고치기 = 할 일 화면의 수정 창
@@ -133,13 +133,13 @@ for(const width of [390,1280])test(`담당조직 상세 연결 할 일: 동그�
  }else await expect.poll(()=>opacity(more)).toBe('1');
  await more.click();
  const menu=page.locator('#gtLinkedMenu');
- await expect(menu.getByRole('button')).toHaveText(['내일로','기한 바꾸기','수정','연결 해제','삭제']);
+ await expect(menu.getByRole('button')).toHaveText(['내일로','기한 바꾸기','수정','파일 붙이기','연결 해제','삭제']);
  if(width<761)expect(await menu.evaluate(m=>!!m.closest('#wdModal'))).toBe(true);
  await page.screenshot({path:info.outputPath(`org-menu-${width}.png`)});
  await page.keyboard.press('Escape');await expect(menu).toBeHidden();
  // 끝낸 줄
  const done=body.locator('[data-google-task="l-2"]');await done.hover();await done.locator('[data-gt-linked-more]').click();
- await expect(menu.getByRole('button')).toHaveText(['다시 할 일로','수정','연결 해제']);await page.keyboard.press('Escape');
+ await expect(menu.getByRole('button')).toHaveText(['다시 할 일로','수정','파일 붙이기','연결 해제','삭제']);await page.keyboard.press('Escape');
  // 동그라미 → 되돌리기
  await row.locator('[data-gt-linked-toggle]').click();
  await expect(row).toHaveClass(/completed/);
@@ -152,8 +152,8 @@ for(const width of [390,1280])test(`담당조직 상세 연결 할 일: 동그�
  await pickDueDate(page,'2026-10-12',{from:'2026-10-06'});
  await expect.poll(()=>state.calls.update.length).toBe(1);
  expect(state.calls.update[0]).toEqual({action:'update',task_id:'l-1',task_list_id:'@default',title:'합성 연결 할 일',notes:'',due:'2026-10-12'});
- // HOME-업무일지홈 C: 연결 할 일 줄 기한은 공용 기한 글자(task-due.mjs dueLabel, .task-due-text 진회색).
- await expect(row.locator('[data-gt-linked-due]')).toHaveText('10.12 (월)');await expect(row.locator('[data-gt-linked-due]')).toHaveClass(/task-due-text/);
+ // HOME-업무일지홈 C: 연결 할 일 줄 기한은 공용 기한 글자(task-due.mjs dueLabel, 공용 할 일 줄 .ds-task-due).
+ await expect(row.locator('[data-gt-linked-due]')).toHaveText('10.12 (월)');await expect(row.locator('[data-gt-linked-due]')).toHaveClass(/ds-task-due/);
  // 고치기 = 수정 창
  await row.hover();await row.locator('[data-gt-linked-more]').click();await menu.getByRole('button',{name:'수정'}).click();
  await expect(page.locator('#gtTaskModal')).toBeVisible();await expect(page.locator('#gtEditTitle')).toHaveValue('합성 연결 할 일');
@@ -179,7 +179,7 @@ for(const width of [390,1280])test(`프로젝트 상세 연결 할 일: 같은 �
  else await expect.poll(()=>opacity(more)).toBe('1');
  await row.hover();await more.click();
  const menu=page.locator('#gtLinkedMenu');
- await expect(menu.getByRole('button')).toHaveText(['내일로','기한 바꾸기','수정','연결 해제','삭제']);
+ await expect(menu.getByRole('button')).toHaveText(['내일로','기한 바꾸기','수정','파일 붙이기','연결 해제','삭제']);
  await menu.getByRole('button',{name:'내일로'}).click();
  await expect.poll(()=>state.calls.update.length).toBe(1);expect(state.calls.update[0].due).toBe('2026-10-07');
  await row.locator('[data-gt-linked-toggle]').click();

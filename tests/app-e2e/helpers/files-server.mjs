@@ -2,6 +2,7 @@
 // 색인 읽기 함수(app_cloud_list·app_cloud_trail·app_cloud_find_in(켜진 출처만, S49-26)·옛 app_cloud_find)와 Edge cloud-files(status·sync·folder·thumb·media·preview·open-url,
 // S48-45 쓰기 rename·mkdir·move·trash·across, S49-27 copy, S49-28 전송 작업표 job_add·job_list·job_pause·job_resume)를 흉내 낸다.
 // 작업표: job_list를 부를 때마다 가장 오래된 줄이 한 걸음 나아간다(작은 것은 끝, 큰 것(big)은 40%씩). jobsHold면 멈춰 있고, jobFail이면 첫 줄이 그 까닭으로 한 번 실패.
+import { spreadNav } from './shell-navigation.mjs';
 import { expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { openHome } from './home-entry.mjs';
@@ -382,7 +383,7 @@ export async function openFiles(page, width, { two = false } = {}) {
       await page.locator('#mobileMenuTab').click();
       await page.locator('#mobileMenu nav button:visible', { hasText: '파일' }).click();
     }
-  } else await page.locator('#appView>.app-nav').getByRole('link', { name: '파일', exact: true }).click();
+  } else { await spreadNav(page); await page.locator('#appView>.app-nav').getByRole('link', { name: '파일', exact: true }).click(); }
   // FILETAB(요청): [파일]을 누르면 첫 탭 [업무 자료]가 먼저 열린다 — 드라이브 화면은 둘째 탭이라 한 번 더 누른다.
   await expect.poll(() => page.evaluate(() => window.KPTURouter?.current)).toBe('library');
   if (width <= 760) await page.locator('#libraryView [data-menu-sub-tabs] [data-view="files"]').click();

@@ -40,7 +40,7 @@ test('할 일 줄 기한 글자(dueLabel): 오늘·지남·날짜(요일), 없�
 
 test('할 일 화면(폰 목록·PC 두 칸)은 공용 묶음 함수로 고르고 내일 묶음을 그린다', () => {
   const src = read('app/google-tasks.js');
-  assert.match(src, /import \{dueGroup, dueLabel\} from '\.\/task-due\.mjs'/);
+  assert.match(src, /import \{dueGroup, taskDueHtml, taskLineHtml\} from '\.\/task-due\.mjs'/);
   assert.match(src, /group\('tomorrow','내일',tomorrow\)/);
   assert.match(src, /gt-col-sub gt-col-sub-top">내일 \$\{tomorrow\.length\}/);
   assert.doesNotMatch(src, /inSevenDayWindow/);

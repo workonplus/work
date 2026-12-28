@@ -256,7 +256,7 @@ test('주: 이레 달력, 마디·먹은 것·경기·빠진 것 칸은 없다(2
   const r = R.cleanReport({...R.buildReport({period:week, answer, photos:[ph('09', 'a')]}), quotes:[{day:'2026-12-09', text:'옛 마디'}], asks:[{title:'옛 물음'}], foods:[{day:'2026-12-09', ref:att('m')}], games:[{day:'2026-12-09', score:'1:0', res:'win'}]}, week);
   for (const k of ['quotes', 'asks', 'foods', 'games']) assert.equal(k in r, false, k);
   assert.equal(R.calendarCells(week, r, r.today).days.length, 7);
-  assert.equal(R.heroLabel(week, '2026-12-10'), '12월 2주 · 12/6–12/12');
+  assert.equal(R.heroLabel(week, '2026-12-10'), '12월 2주 · 12.6~12.12');
 });
 
 test('그림을 살펴볼 차례: 날마다 첫 장을 먼저 — 한도가 모자라도 뒤쪽 날이 빠지지 않는다', () => {

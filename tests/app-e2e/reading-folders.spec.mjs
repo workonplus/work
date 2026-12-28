@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { openRowMenuOn } from './helpers/finger.mjs'; // PCM5: 넓은 화면·마우스는 줄 ⋯ 없이 우클릭·꾹 눌러 고른 뒤 [메뉴]
 import { openHome } from './helpers/home-entry.mjs';
-import { clickSheetSub } from './helpers/shell-navigation.mjs';
+import { clickSheetSub, navClick } from './helpers/shell-navigation.mjs';
 // S70-83 READ-저장한글폴더(사용자 결정 2026-11-26 — PC도 목록|글 두 칸, 저장한 글에 폴더):
 // ① PC 1280·1600·폴드 펼침 690 = 왼쪽 목록 | 오른쪽 글 두 칸(경계 손잡이 있음), 폰 390 = 한 칸.
 // ② 왼쪽 위 폴더 상자는 [파일]과 같은 공용 상자·줄·꺾쇠(folder-tree-ui.mjs .ft-box·.ft-row.ft-folder·.ft-tog). ＋ = 새 폴더(서버 app_reading_folders 저장).
@@ -73,7 +73,7 @@ async function goMenu(page, width) {
   if (width <= 760) {
     await page.locator('#mobileMenuTab').click();
     await clickSheetSub(page, 'reading'); // NAV-파일·읽기합침: [읽기] 칸 → 저장한 글
-  } else await page.locator('#appView>.app-nav').getByRole('link', { name: '저장한 글', exact: true }).click();
+  } else await navClick(page.locator('#appView>.app-nav').getByRole('link', { name: '저장한 글', exact: true }));
   await expect(page.locator('#readingView')).toBeVisible();
 }
 const list = page => page.locator('#readingView [data-rd-list]');

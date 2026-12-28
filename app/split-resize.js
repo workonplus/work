@@ -149,7 +149,7 @@ function ensureStyle(){
   style.textContent=`.split-resize-handle{position:absolute;z-index:3;box-sizing:border-box;margin:0;padding:0;border:0;background:transparent;cursor:col-resize;touch-action:none;outline:none;-webkit-tap-highlight-color:transparent}
 .split-resize-handle[hidden]{display:none}
 .split-resize-handle::before{content:"";position:absolute;top:0;bottom:0;left:50%;width:2px;margin-left:-1px;border-radius:2px;background:transparent;transition:background-color .12s}
-@media(hover:none){.split-resize-handle::before{background:var(--kptu-border)}}
+@media(hover:none){.split-resize-handle:not([data-edge])::before{background:var(--kptu-border)}}
 .split-resize-handle:hover::before,.split-resize-handle.is-dragging::before{background:var(--kptu-border-strong)}
 .split-resize-handle:focus-visible::before{background:var(--kptu-info);width:3px;margin-left:-1.5px}
 html.split-resizing,html.split-resizing *{cursor:col-resize!important;user-select:none!important}
@@ -191,6 +191,7 @@ html.split-resizing,html.split-resizing *{cursor:col-resize!important;user-selec
  * @param {{at:() => Element|null, label?:string}} [o.fold] S73-123 칸 접기(두 칸만): at = 접기 단추를 넣을 자리(화면 머리 줄 단추 상자, 맨 앞에 넣음),
  *   label = 왼쪽 칸 이름(예 '목록 칸'). 접힘은 서버 view_prefs.split_shut에 화면 이름으로 기억(위 ①~④).
  */
+const lined=(el,side)=>[el,el?.firstElementChild].some(x=>x&&parseFloat(getComputedStyle(x)[side])>0);
 export function mountSplitResize(o){
   const {container}=o;if(!container)return null;
   const known=mounted.get(container);
@@ -325,6 +326,8 @@ export function mountSplitResize(o){
     handles.forEach((h,i)=>{
       const left=cols[i].el?.(),right=cols[i+1].el?.(),edge=left&&right?boundaryOf(left.getBoundingClientRect(),right.getBoundingClientRect()):null;
       h.hidden=!edge;if(!edge)return; // ⑥ 두 칸이 나란할 때만
+      // 선은 하나만: 칸이 경계 쪽에 자기 테두리를 가지면 손가락 기기의 손잡이 선을 그리지 않는다.
+      h.toggleAttribute('data-edge',lined(left,'borderRightWidth')||lined(right,'borderLeftWidth'));
       const w=Math.max(least,edge.span),top=Math.max(0,edge.top-box.top);
       // Left as a share of the grid width, so a position left over from a wider layout (before the next frame hides it) can never
       // reach past the grid's right edge and make the page scroll sideways.

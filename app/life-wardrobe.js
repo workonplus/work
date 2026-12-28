@@ -56,7 +56,7 @@ import {syncLifePanes} from './life-split.js';
 import {registerScreenFind, refreshScreenFind, finderOf} from './screen-find.js';
 import {SPLIT_QUERY} from './screen-width.mjs';
 
-const VIEW = 'wardrobe', EMPTY = '아직 옷이 없어요', EMPTY_HINT = '위 [＋ 새 옷]으로 사진부터 넣어요', EMPTY_OUTFIT = '아직 코디가 없어요', EMPTY_OUTFIT_HINT = '마음에 드는 모양을 [코디로 저장]해요';
+const VIEW = 'wardrobe', EMPTY = '옷이 없어요', EMPTY_OUTFIT = '코디가 없어요';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const isImage = f => !!f && /^image\//.test(f.type || '');
 const dotHtml = css => `<span class="ui-color-dot" style="background:${esc(css)}" aria-hidden="true"></span>`;
@@ -220,7 +220,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     }
     const tab = (key, label) => `<button type="button" class="ds-seg-btn" data-lw-tab="${key}" aria-pressed="${S.tab === key}">${label}</button>`;
     return `<div class="lw-head"><div class="ds-seg lw-tabs" role="group" aria-label="옷장 보기">${tab('outfit', '코디')}${tab('cloth', '옷')}${tab('style', '스타일')}</div><span class="lw-top-name"></span>`
-      + (plain && all ? '' : worn && (all || shots.any()) ? '<button type="button" class="row-act lw-add" data-lc-new>＋ 입은 옷</button>' : `${S.tab === 'cloth' && r && all ? `<button type="button" class="ds-chip lw-look" data-lw-look aria-pressed="${detailed()}">자세히</button>` : ''}<button type="button" class="row-act lw-add" data-lw-new>＋ 새 옷</button>`)
+      + (plain && all ? '' : worn && (all || shots.any()) ? '<button type="button" class="secondary lw-add ds-new" data-lc-new>+ 입은 옷</button>' : `${S.tab === 'cloth' && r && all ? `<button type="button" class="ds-chip lw-look" data-lw-look aria-pressed="${detailed()}">자세히</button>` : ''}<button type="button" class="secondary lw-add ds-new" data-lw-new>+ 새 옷</button>`)
       + `<button type="button" class="icon-btn" data-lw-screen data-ctx="screen" aria-label="옷장 메뉴" aria-haspopup="true" aria-expanded="false"><span class="more-dots" aria-hidden="true">⋯</span></button></div>${kinds}`;
   }
   // [스타일]은 처음 누를 때만 받는다. 이 칸의 요소는 하나라, 옷이 바뀌어 다시 그려도 머리와 안쪽을 새로 만들지 않는다.
@@ -228,7 +228,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
   function drawStyle() {
     if (style?.el.isConnected) { style.paint(); return; }
     const back = document.activeElement?.closest?.('[data-lw-tab]'), empty = !clothCount();
-    list.innerHTML = headHtml([]) + (empty ? emptyHtml(EMPTY, {hint: EMPTY_HINT}) : style ? '' : styleBad ? failHtml({retry: 'data-lw-style-retry'}) : waitHtml({rows: 5, h: 62}));
+    list.innerHTML = headHtml([]) + (empty ? emptyHtml(EMPTY) : style ? '' : styleBad ? failHtml({retry: 'data-lw-style-retry'}) : waitHtml({rows: 5, h: 62}));
     if (back) list.querySelector('[data-lw-tab="style"]').focus({preventScroll: true});
     if (empty) return;
     if (style) { list.append(style.el); style.show(); return; }
@@ -255,7 +255,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     const held = list.contains(document.activeElement) ? document.activeElement.closest('[data-lw-open],[data-lw-kind],[data-lw-look],[data-lw-cond],[data-lw-tab],[data-lw-reason]') : null;
     const back = held?.matches('[data-lw-reason]') ? `[data-lw-reason="${CSS.escape(held.dataset.lwReason)}"]` : held?.matches('[data-lw-tab]') ? `[data-lw-tab="${held.dataset.lwTab}"]` : held?.matches('[data-lw-look]') ? '[data-lw-look]' : held?.matches('[data-lw-cond]') ? `[data-lw-card="${CSS.escape(held.closest('[data-lw-card]').dataset.lwCard)}"] [data-lw-cond="${CSS.escape(held.dataset.lwCond)}"]` : held?.matches('[data-lw-open]') ? `[data-lw-open="${CSS.escape(held.dataset.lwOpen)}"]` : held ? `[data-lw-kind="${CSS.escape(held.dataset.lwKind)}"]` : '';
     const body = rows.length ? `<div class="${detailed() || inPast() ? 'lw-rows' : 'lw-grid'}" role="group" aria-label="${S.tab === 'outfit' ? '코디' : inPast() ? PAST_CLOTH : '옷'} ${rows.length}벌">${rows.map(detailed() || inPast() ? rowHtml : cardHtml).join('')}</div>`
-      : finding() && clothCount() + (inPast() ? listOf(true).length : 0) ? emptyHtml(S.tab === 'outfit' ? '찾는 코디가 없어요' : '찾는 옷이 없어요') : inPast() ? emptyHtml(`${PAST_CLOTH} 없음`) : S.tab === 'outfit' && clothCount() ? emptyHtml(EMPTY_OUTFIT, {hint: EMPTY_OUTFIT_HINT}) : emptyHtml(clothCount() ? '이 종류의 옷 없음' : EMPTY, {hint: clothCount() ? '' : EMPTY_HINT});
+      : finding() && clothCount() + (inPast() ? listOf(true).length : 0) ? emptyHtml(S.tab === 'outfit' ? '찾는 코디가 없어요' : '찾는 옷이 없어요') : inPast() ? emptyHtml(`${PAST_CLOTH} 없음`) : S.tab === 'outfit' && clothCount() ? emptyHtml(EMPTY_OUTFIT) : emptyHtml(clothCount() ? '이 종류의 옷 없음' : EMPTY);
     drawing = true; list.innerHTML = headHtml(rows) + (S.tab === 'outfit' && (clothCount() || shots.any()) && !finding() ? `${clothCount() ? '<div data-lo-place></div>' : ''}<div class="lc-alone" data-lc-alone></div>` : '') + body; drawing = false;
     const home = list.querySelector('[data-lo-place]'); if (home) outfits.place(home, inHome);
     shots.place(list.querySelector('[data-lc-place]') || list.querySelector('[data-lc-alone]'));

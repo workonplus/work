@@ -47,6 +47,7 @@ function harness({now = MORNING, prefs = null, view = {report_calendar: '업무 
     const u = new URL(url), method = init.method ?? 'GET', headers = new Headers(init.headers);
     if (u.origin === 'https://oauth2.googleapis.com') {
       const p = new URLSearchParams(init.body || '');
+      if (p.get('grant_type') === 'refresh_token' && google.refresh) { state.google.push({refresh: p.get('refresh_token')}); return google.refresh(); }
       if (p.get('grant_type') === 'refresh_token') { state.google.push({refresh: p.get('refresh_token')}); return reply(200, {access_token: 'ya29.user-' + p.get('refresh_token')}); }
       return reply(200, {access_token: 'ya29.synthetic'});
     }
@@ -329,4 +330,66 @@ test('최근 알림 목록은 할 일 id 없이 할 일 화면으로 간다', as
   const D = await import('../../supabase/functions/phone-push/done-items.ts');
   assert.equal(D.openPath('task_due', 'td:2026-12-17'), '/work/app/?view=tasks&notice=task_due.td%3A2026-12-17');
   assert.equal(D.openPath('morning', 'up:x', 'abc'), '/work/app/?view=basket&pane=todo&notice=morning.up%3Ax', '할 일 기한만 id를 붙인다');
+});
+
+// 구글 연결이 끊긴 날(다시 연결해야 풀림): 말없이 멈추지 않고 하루 한 번만 알린다. 잠깐의 오류·끈 사람에게는 보내지 않는다.
+const BROKEN = {refresh: () => reply(400, {error: 'invalid_grant'})};
+const LINK_ROW = [WS, 'task_due', 'gl:2026-12-17', TODAY, 'sent'];
+const rows = h => h.state.log.map(l => [l.workspace_id, l.kind, l.ref_key, l.day, l.status]);
+
+test('연결 끊김: 한 통만, 누르면 다시 연결이 있는 할 일 화면. 같은 날 다시 돌아도 한 번, 다음 날은 다시', async () => {
+  const h = harness({google: BROKEN});
+  const out = await (await h.cron()).json();
+  assert.deepEqual(h.state.fcm.map(f => [f.message.data.kind, f.message.data.title]), [['task_due', '구글 연결이 끊겨 일정·할 일 알림이 멈췄어요. 다시 연결해 주세요']]);
+  assert.equal(h.state.fcm[0].message.data.open, `/work/app/?view=tasks&notice=task_due.${encodeURIComponent('gl:2026-12-17')}`);
+  assert.equal(out.sent, 1);
+  assert.deepEqual(rows(h), [LINK_ROW]);
+  const again = harness({google: BROKEN, log: h.state.log});
+  await again.cron();
+  assert.equal(again.state.fcm.length, 0, '하루 한 번');
+  const next = harness({google: BROKEN, log: h.state.log, now: MORNING + 86400000});
+  await next.cron();
+  assert.equal(next.state.fcm.length, 1);
+});
+
+test('연결 끊김: 잠깐의 오류(5xx·연결 실패)와 앱 값 문제(invalid_client)는 보내지도 적지도 않는다', async () => {
+  for (const refresh of [() => reply(503, {}), () => { throw new Error('net'); }, () => reply(401, {error: 'invalid_client'}), () => reply(429, {error: 'rate'})]) {
+    const h = harness({google: {refresh}});
+    const out = await (await h.cron()).json();
+    assert.equal(out.morning.failed, 1); assert.equal(h.state.fcm.length, 0); assert.equal(h.state.log.length, 0);
+  }
+});
+
+test('연결 끊김: 끈 종류로는 안 보낸다(하나만 켰으면 그 종류로, 둘 다 끄면 없음). 한 번도 연결 안 한 사람도 없음', async () => {
+  const one = harness({google: BROKEN, prefs: {kinds: {task_due: false}}});
+  await one.cron();
+  assert.deepEqual(one.state.fcm.map(f => f.message.data.kind), ['morning']);
+  assert.match(one.state.fcm[0].message.data.title, /다시 연결해 주세요$/, '40자 안이라 잘리지 않는다');
+  assert.match(one.state.fcm[0].message.data.open, /view=tasks/);
+  const off = harness({google: BROKEN, prefs: {kinds: {morning: false, task_due: false}}});
+  await off.cron();
+  assert.equal(off.state.fcm.length, 0); assert.equal(off.state.log.length, 0);
+  const none = harness({google: BROKEN, conn: false});
+  await none.cron();
+  assert.equal(none.state.fcm.length, 0);
+});
+
+test('연결 끊김: 조용한 시간이면 보류했다가 끝난 뒤 한 번. 알린 뒤에는 15분마다 다시 읽지 않고, 그사이 다시 연결했으면 원래 알림이 간다', async () => {
+  const prefs = {quiet: {from: '22:00', to: '09:00'}}, at0904 = Date.parse('2026-12-17T00:04:00Z');
+  const h = harness({prefs, google: BROKEN});
+  await h.cron();
+  assert.equal(h.state.fcm.length, 0);
+  assert.deepEqual(h.state.log.map(l => [l.kind, l.status]), [['morning', 'held_quiet'], ['task_due', 'held_quiet']]);
+  const held = structuredClone(h.state.log);
+  const after = harness({prefs, now: at0904, log: held, google: BROKEN});
+  await after.cron('quarter');
+  assert.equal(after.state.fcm.length, 1);
+  assert.ok(after.state.log.every(l => l.status !== 'held_quiet'));
+  const later = harness({prefs, now: at0904 + 900000, log: after.state.log, google: BROKEN});
+  await later.cron('quarter');
+  assert.equal(later.state.fcm.length, 0); assert.equal(later.state.google.length, 0);
+  const fixed = harness({prefs, now: at0904, log: held});
+  await fixed.cron('quarter');
+  assert.deepEqual(fixed.state.fcm.map(f => f.message.data.kind), ['morning', 'task_due']);
+  assert.ok(fixed.state.fcm.every(f => !/끊겨/.test(f.message.data.title)));
 });

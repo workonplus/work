@@ -102,7 +102,7 @@ for(const width of [412,880,1280])test(`이용자: 메뉴 › 업데이트에 �
 
 test('이용자: 소식이 없으면 한 줄',async({page})=>{
   await boot(page,{view:'whatsnew',items:[]});
-  await expect(page.locator('#whatsnewView [data-wait-empty]')).toHaveText('아직 소식이 없어요',{timeout:15000});
+  await expect(page.locator('#whatsnewView [data-wait-empty]')).toHaveText('소식이 없어요',{timeout:15000});
 });
 
 for(const width of [390,880,1280])screenTest(`운영자: 기록 줄 [보내기] → 글 채워진 창(확인할 것 기본 빼기·묶기) → 서버로 (${width}px)`,async({page})=>{
@@ -150,7 +150,7 @@ for(const width of [390,880,1280])screenTest(`운영자: 기록 줄 [보내기] 
 
 // S71-31 RELNOTE-머리줄정리(사용자 11/26 "이용자에게 보이는 시작날짜랑 바꾸기 삭제 불필요" / "보낸 소식 260 이용자에게 보이는 그대로도 삭제"
 // / "낱말로 찾기랑 직접 쓰기 한줄로 / 낱말로 찾기는 찾기로"): 시작 날짜 줄·[바꾸기]·접히는 '보낸 소식 N' 줄이 없고, 찾기·[+]는 맨 위 줄 하나.
-for(const width of [390,1280])screenTest(`운영자: 위쪽 시작 날짜 줄·'보낸 소식' 줄 없음 · 맨 위 한 줄 [찾기][+] · 찾기로 목록 걸러짐 · [+]로 직접 쓰기 (${width}px)`,async({page})=>{
+for(const width of [390,1280])screenTest(`운영자: 위쪽 시작 날짜 줄·'보낸 소식' 줄 없음 · PC 맨 위 한 줄 [찾기][+ 직접 쓰기]·폰 떠 있는 [+] · 찾기로 목록 걸러짐 · [+]로 직접 쓰기 (${width}px)`,async({page})=>{
   test.setTimeout(90000);
   await page.setViewportSize({width,height:900});
   const calls=await boot(page,{operator:true,view:'updates'});
@@ -166,21 +166,20 @@ for(const width of [390,1280])screenTest(`운영자: 위쪽 시작 날짜 줄·'
   // 화면 안 찾기 칸·[+ 직접 쓰기] 글자 단추 없음
   await expect(view.locator('input')).toHaveCount(0);
   await expect(view.locator('[data-un-write]')).toHaveCount(0);
-  // 맨 위 줄 하나: 찾기 + [+](맨 오른쪽, 이름 '직접 쓰기')
+  // PC는 맨 위 줄 하나: 찾기 + [+ 직접 쓰기](맨 오른쪽). 폰은 아래 오른쪽 떠 있는 [+](LOOK-다섯가지 ③④).
   const add=screenTools(page).getByRole('button',{name:'직접 쓰기',exact:true});
   await expect(add).toBeVisible();
-  await expect(add).toHaveText('');
+  await expect(add).toHaveText('+ 직접 쓰기');
   if(width<600)await expect(screenFindLocator(page)).toBeHidden();
   const find=await screenFind(page);
   await expect(find).toHaveAttribute('placeholder','업데이트 기록에서 찾기');
   const line=await page.evaluate(()=>{
     const f=document.querySelector(innerWidth>760?'#gsTopInput':'#gsScreenInput').getBoundingClientRect(),a=document.querySelector('[data-sf-tools="updates"] [data-un-write]').getBoundingClientRect();
     const mid=r=>r.top+r.height/2;
-    return {same:Math.abs(mid(f)-mid(a))<=4,right:a.left>=f.right-1,size:[Math.round(a.width),Math.round(a.height)]};
+    return {same:Math.abs(mid(f)-mid(a))<=4,right:a.left>=f.right-1,fixed:getComputedStyle(document.querySelector('[data-sf-tools="updates"] [data-un-write]')).position==='fixed',size:[Math.round(a.width),Math.round(a.height)]};
   });
-  expect(line.same,'찾기 칸과 [+]가 한 줄').toBe(true);
-  expect(line.right,'[+]가 찾기 오른쪽').toBe(true);
-  expect(line.size).toEqual([32,32]);
+  if(width<=760){expect(line.fixed).toBe(true);expect(line.size).toEqual([44,44]);}
+  else{expect(line.same,'찾기 칸과 만드는 단추가 한 줄').toBe(true);expect(line.right,'만드는 단추가 찾기 오른쪽').toBe(true);expect(line.size[1]).toBe(32);}
   expect(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)).toBe(false);
   await page.screenshot({path:`${SHOTS}s71-31-head-${width}.png`});
   // 찾기: 글자 넣으면 목록이 걸러진다

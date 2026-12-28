@@ -141,10 +141,15 @@ html .modal.ed-window .edw-title-row button[data-edw-target] { max-width:min(14e
 .hs-gap { flex:1; }
 .hs-err { margin:0; font-size:var(--ds-text-meta); color:var(--kptu-danger, var(--kptu-ink)); }
 .hs-err:empty { display:none; }
-html .modal.ed-window .hs label.hs-f { display:flex; flex-direction:row; align-items:center; gap:4px; width:auto; margin:0; padding:0; font-size:var(--ds-text-meta); color:var(--kptu-muted); }
-html .modal.ed-window .hs input { box-sizing:border-box; height:var(--ds-compact-height); min-height:0; margin:0; padding:0 6px; font-size:var(--ds-habit-input-text); }
-html .modal.ed-window .hs input.hs-name { flex:1 1 9em; width:9em; min-width:0; max-width:16em; }
-html .modal.ed-window .hs .hs-f input { width:3.6em; text-align:right; }
+html .modal.ed-window .hs label.hs-f, #appView #homeView .hrp-day .hs label.hs-f { display:flex; flex-direction:row; align-items:center; gap:4px; width:auto; margin:0; padding:0; font-size:var(--ds-text-meta); color:var(--kptu-muted); }
+html .modal.ed-window .hs input, #appView #homeView .hrp-day .hs input { box-sizing:border-box; height:var(--ds-compact-height); min-height:0; margin:0; padding:0 6px; font-size:var(--ds-habit-input-text); }
+html .modal.ed-window .hs input.hs-name, #appView #homeView .hrp-day .hs input.hs-name { flex:1 1 9em; width:9em; min-width:0; max-width:16em; }
+html .modal.ed-window .hs .hs-f input, #appView #homeView .hrp-day .hs .hs-f input { width:3.6em; text-align:right; }
 .ed-input .ed-embed.hs-line:not([data-embed-kind]) { display:flex; align-items:center; gap:6px; min-height:var(--ds-compact-height-sm); margin:0; padding:0; border:0; }
 .ed-input .hs-line button.hs-open { font-size:inherit; color:var(--kptu-ink); white-space:normal; text-align:left; padding:0; }
 .ed-input .hs-line .hs-open b { font-weight:var(--ds-weight-strong); }
+/* 같은 폼을 홈 습관 줄 아래 근력 칸에서(habit-day-box.js): 칸의 여백은 칸이 갖는다. */
+.hrp-day .hs { padding:0; border:0; }
+#appView #homeView .hrp-day .hs label.hs-f { font-weight:var(--ds-weight-regular); }
+.hrp-day .hs:has(.hs-form) { padding-bottom:6px; }
+.hrp-day .ed-window-old { padding:2px 0; border:0; }

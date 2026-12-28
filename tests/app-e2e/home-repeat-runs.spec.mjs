@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import { repeatServer, repeatTrack as T, repeatEntry as E, REPEAT_TODAY as TODAY } from './helpers/repeat-server.mjs';
+import { homeLineReady } from './helpers/habit-panel.mjs';
 // HLTH-달리기(요청 4321번, 설계 docs/design/health-runs.md 3·4·7절): 폰 앱의 달리기 다리('health:runs:' 글)를 흉내 내어 새 달리기만 넣기·
 // 지운 줄 안 살아남·손 기록 지킴·[가져오기]로 켜기·옛 앱·브라우저를 본다. 숫자는 모두 지어낸 값. 시계 2026-10-06(화).
 const line = page => page.locator('#journalRoot [data-journal-repeat]');
@@ -44,7 +45,7 @@ async function boot(page, { app = {}, width = 412, height = 915, ...opts } = {})
   await phone(page, app);
   const srv = repeatServer(page, { tracks: [RUN], ...opts });
   await openHome(page, { repeatLine: true, beforeLoad: srv.install });
-  await expect(line(page).locator('[data-repeat-chip]')).toHaveCount((opts.tracks || [RUN]).length);
+  await homeLineReady(page, opts.tracks || [RUN]); // 홈 줄에 달리기 칩은 없다(HV10) — 받아 오기는 그대로
   return { ...srv, errors };
 }
 const asked = async page => (await page.evaluate(() => window.__health?.sent || [])).filter(x => x.startsWith('health:runs:'));
@@ -64,8 +65,8 @@ for (const [width, height] of [[412, 915], [1280, 900]]) {
     expect(post.body.map(b => [b.track_id, b.day, b.kind, b.data])).toEqual([['r', '2026-09-20', 'distance', { sport: 'run', meters: 7000, seconds: 2400, start: '06:30' }], ['r', TODAY, 'distance', { sport: 'run', meters: 4000, seconds: 1500, start: '06:10' }]]);
     expect(patch).toMatchObject({ method: 'PATCH', body: { data: { sport: 'run', meters: 5000, seconds: 1750, start: '07:00' } } }); // 적은 숫자는 그대로, 시작 시각만
     expect(liveRuns(f)).toEqual(['2026-09-20 06:30 7000', '2026-10-03 07:00 5000', '2026-10-06 06:10 4000']);
-    await expect(line(page).locator('[data-repeat-chip]', { hasText: '달리기' })).toHaveAttribute('data-rec', 'true'); // 오늘 달리기가 들어와 했음
     const sheet = await openList(page);
+    await expect(sheet.locator('[data-repeat-card-item="r"]')).toContainText('4km'); // 오늘 달리기가 들어왔다
     await expect(sheet.locator('[data-run-note="r"]')).toBeHidden(); // 잘 들어오면 안내 없음
     // 10분이 지나 앱으로 돌아오면 최근 7일만 다시 묻고, 새 것이 없으면 아무것도 쓰지 않는다. 새 달리기가 생기면 그것만.
     await page.clock.setFixedTime(new Date('2026-10-06T01:11:00Z'));

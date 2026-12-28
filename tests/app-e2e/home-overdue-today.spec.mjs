@@ -31,11 +31,11 @@ for(const width of [412,1280])test(`홈 못 한 것 줄(오늘 한 장) · ⋯ [
  await page.screenshot({path:info.outputPath(`home-overdue-${width}.png`)});
  // 오늘 기한 할 일 ⋯에는 [오늘로] 없음.
  await today.hover();await today.locator('[data-journal-task-menu]').click();
- await expect(menu.getByRole('button')).toHaveText(['내일로','기한 바꾸기','수정','삭제']);
+ await expect(menu.getByRole('button')).toHaveText(['내일로','기한 바꾸기','수정','파일 붙이기','삭제']);
  await page.keyboard.press('Escape');await expect(menu).toBeHidden();
  // 기한 지난 할 일 ⋯: 맨 위 [오늘로] → 그 아래 [내일로].
  await late.hover();await late.locator('[data-journal-task-menu]').click();
- await expect(menu.getByRole('button')).toHaveText(['오늘로','내일로','기한 바꾸기','수정','삭제']);
+ await expect(menu.getByRole('button')).toHaveText(['오늘로','내일로','기한 바꾸기','수정','파일 붙이기','삭제']);
  await page.screenshot({path:info.outputPath(`home-overdue-menu-${width}.png`)});
  await menu.getByRole('button',{name:'오늘로'}).click();
  await expect.poll(()=>calls.update.length).toBe(1);
@@ -51,6 +51,6 @@ for(const width of [412,1280])test(`홈 못 한 것 줄(오늘 한 장) · ⋯ [
  await expect(card.locator('[data-journal-todo-count]')).toHaveText('2');
  // 이제 오늘 기한이므로 ⋯에 [오늘로] 없음.
  await moved.hover();await moved.locator('[data-journal-task-menu]').click();
- await expect(menu.getByRole('button')).toHaveText(['내일로','기한 바꾸기','수정','삭제']);
+ await expect(menu.getByRole('button')).toHaveText(['내일로','기한 바꾸기','수정','파일 붙이기','삭제']);
  expect(errors).toEqual([]);
 });

@@ -201,7 +201,7 @@ test('PC: names sit under the card, the menu lists 수정·기한 바꾸기·파
   expect(name.y).toBeGreaterThanOrEqual(title.y+title.height-8);
   expect(await noSideScroll(page)).toBe(true);
   await openMenu(page,'a');
-  await expect(page.locator('#gtTaskMenu button')).toHaveText(['수정','기한 바꾸기','파일 붙이기','삭제']);
+  await expect(page.locator('#gtTaskMenu button')).toHaveText(['내일로','기한 바꾸기','수정','파일 붙이기','삭제']);
   await page.keyboard.press('Escape');
   // The editor sends whatever the notes box holds; the server answer (with the link line kept) is what the list shows.
   await card.locator('.gt-main').click();

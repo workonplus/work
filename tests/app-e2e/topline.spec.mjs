@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test';
 import {openHome, openQuickBox } from './helpers/home-entry.mjs';
-import {clickView} from './helpers/shell-navigation.mjs';
+import {clickView,navClick} from './helpers/shell-navigation.mjs';
 import {installViewPrefsServer} from './helpers/view-prefs-server.mjs';
 import {openForget} from './helpers/basket-kind.mjs';
 // UI-상단줄(2026-10-22 요청함 07:53·07:54): PC(≥1024) 모든 화면 위 얇은 줄
@@ -168,7 +168,7 @@ test('PC: where shows group › screen and the group word opens the group',async
  await expect(page.locator('#areaWindow')).toBeVisible();await expect(where(page).locator('li').nth(0)).toHaveText('조직·사업'); // NAV-조직사업합침: 사업 관리는 [조직·사업] 안 큰 탭
  await page.locator('#areaWindow .area-window-close').click();await expect(page.locator('#areaWindow')).toBeHidden();
  await expect(page.locator('#meetingsView')).toBeVisible();
- await page.locator('#appView>.app-nav [data-basket-kind-nav="note"]').click();
+ await navClick(page.locator('#appView>.app-nav [data-basket-kind-nav="note"]'));
  await expect(where(page).locator('li')).toHaveText(['노트']);
  await openForget(page);
  await expect(where(page).locator('li')).toHaveText(['잊지 말기']);

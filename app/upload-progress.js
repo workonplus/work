@@ -328,10 +328,12 @@ function dockNode() {
   document.body.append(node);
   return (dock.node = node);
 }
-// 폰 홈·정리함·할 일의 아래 빠른 입력칸(하단 탭 바로 위에 붙은 칸)이 보이면 그 위로 올린다(입력칸을 가리지 않게).
+// 폰 할 일의 아래 빠른 입력칸(하단 탭 바로 위에 붙은 칸)이 보이면 그 위로 올린다(입력칸을 가리지 않게).
 function lift(node) {
   const quick = [...document.querySelectorAll('#appView .view-panel:not(.hidden) .home-quick[data-home-quick]')].find(box => getComputedStyle(box).position === 'fixed' && box.getClientRects().length);
-  node.style.setProperty('--up-dock-lift', quick ? Math.ceil(quick.getBoundingClientRect().height) + 'px' : '0px');
+  // LOOK-다섯가지 ④: 폰의 떠 있는 만드는 단추(.ds-new)가 보이면 그 위로.
+  const add = quick ? null : [...document.querySelectorAll('#appView .ds-new')].find(b => b.getClientRects().length && getComputedStyle(b).position === 'fixed');
+  node.style.setProperty('--up-dock-lift', quick || add ? Math.ceil((quick || add).getBoundingClientRect().height) + (add ? 10 : 0) + 'px' : '0px');
 }
 // 묶음 끝 알림(BIZ-저장먼저닫기): 뒤 줄의 한 묶음이 끝났을 때 이 한 줄에 그 묶음의 말로 알린다 — '사진 7장·자료 1개 올렸어요', 못 올렸으면 [다시 올리기].
 // 올리는 화면을 보고 있어도 뜬다(창은 이미 닫혔으므로 끝을 알 곳이 여기뿐). 다른 올리기가 아직 가는 중이면 그 진행 뒤에 보인다.

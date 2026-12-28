@@ -130,7 +130,7 @@ test('담당조직 목록·상세·수정창은 412px와 1280px에서 가로로 
     expect(await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth),`list at ${width}px`).toBeLessThanOrEqual(1);
     await page.locator(`[data-so-org="${RAIL}"]`).click();
     await expect(page.locator('#wdTaskBody [data-google-task]')).toHaveCount(3);
-    const fits=await page.locator('#wdTasks').evaluate(sec=>{const s=sec.getBoundingClientRect();return [...sec.querySelectorAll('button')].every(b=>{const r=b.getBoundingClientRect();return r.width===0||(r.left>=s.left-1&&r.right<=s.right+1)})});
+    const fits=await page.locator('#wdTasks').evaluate(sec=>{const s=sec.getBoundingClientRect();return [...sec.querySelectorAll('button')].every(b=>{const r=b.getBoundingClientRect();return r.width===0||(r.left>=s.left-(b.matches('.ds-task-check')?6:1)&&r.right<=s.right+1)/* LOOK-다섯가지 ①: 동그라미의 누르는 범위(44px)는 칸 여백으로 6px 나간다 */})});
     expect(fits,`task section buttons at ${width}px`).toBe(true);
     await page.locator('#wdTaskAdd').click();
     await expect(page.locator('#gtTaskModal')).toBeVisible();
@@ -208,7 +208,7 @@ for(const width of [412,1280])test(`담당조직 상세 할 일 머리 줄: 글�
     return {compact,link:{h:box(link).height,bg:css(link).backgroundColor,border:css(link).borderTopWidth,size:css(link).fontSize,weight:css(link).fontWeight,text:link.textContent.trim()},
       add:{w:box(add).width,h:box(add).height,text:add.textContent.trim(),name:add.getAttribute('aria-label'),bg:css(add).backgroundColor,border:css(add).borderTopWidth,radius:css(add).borderRadius},
       centers:[box(link),box(add),box(title)].map(b=>Math.round(b.top+b.height/2)),inSection:[link,add].every(b=>box(b).left>=box(sec).left-1&&box(b).right<=box(sec).right+1),
-      unlinks:unlinks.map(b=>({h:box(b).height,w:box(b).width,hit:hit(b),size:css(b).fontSize,weight:css(b).fontWeight})),doc:document.documentElement.scrollWidth-innerWidth};
+      unlinks:unlinks.map(b=>({h:hit(b),w:parseFloat(getComputedStyle(b,'::after').width),hit:hit(b),size:css(b).fontSize,weight:css(b).fontWeight})),doc:document.documentElement.scrollWidth-innerWidth};
   });
   expect(m.link.text).toBe('기존 할 일 연결');expect(m.link.h).toBe(m.compact);expect(m.link.bg).toBe('rgba(0, 0, 0, 0)');expect(m.link.border).toBe('0px');
   expect(m.add.text).toBe('+');expect(m.add.name).toBe('할 일 추가');expect(m.add.w).toBe(44);expect(m.add.h).toBe(44);expect(m.add.bg).toBe('rgba(0, 0, 0, 0)');expect(m.add.border).toBe('0px');

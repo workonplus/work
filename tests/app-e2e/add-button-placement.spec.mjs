@@ -71,59 +71,37 @@ async function assertInHeader(page,{card,head,button,title,centered=false}){
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
 }
 
-// 8-9e-2: on phones the add button of calendar·tasks·projects·library is the same button shown as a floating
-// round [+] right above the bottom tabs (details in ui-standard-3b.spec.mjs); PC keeps it in the card header.
+// LOOK-다섯가지 ④(2026-12-28 사용자 결정): 폰의 만드는 단추는 아래 오른쪽에 떠 있는 44px [+] 하나 — 하단 탭·전환 줄(44px) 바로 위 10px(모든 화면 같은 자리는 look-five.spec.mjs).
 async function assertFloating(page,button){
-  const control=page.locator(button),b=await control.boundingBox(),tabs=await page.locator('.mobile-tabs').boundingBox();
-  expect(await control.evaluate(el=>getComputedStyle(el).position)).toBe('fixed');
-  // Painted circle 36px; the ::after touch target is 44px and sits 12px above the tabs —
-  // or, where the phone switch row sits on the tabs (UI-버튼작게 ③: 일정·할 일, 44px row), 12px above that row.
-  // UI-보기탭드롭다운(11/10): 사업 보고 보기는 위 줄 고르기 상자라 아래 줄을 차지하지 않는다(자료실 묶기 알약은 LIB-위쪽한줄로 없앴다).
-  const dock=await control.evaluate(n=>{const sw=n.closest('.view-panel')?.querySelector(':scope > [data-menu-sub-tabs]');return sw&&sw.getClientRects().length?44:0;});
-  expect(b.width).toBe(36);expect(b.height).toBe(36);const el=control;const t=await el.evaluate(n=>{const r=n.getBoundingClientRect(),p=getComputedStyle(n,'::after');return {w:parseFloat(p.width),h:parseFloat(p.height),bottom:r.top+parseFloat(p.top)+parseFloat(p.height)};});expect(t.w).toBe(44);expect(t.h).toBe(44);expect(Math.round(tabs.y-dock-t.bottom)).toBe(12);
+  const control=page.locator(button);await expect(control).toBeVisible();
+  const got=await control.evaluate(el=>{const r=el.getBoundingClientRect(),dock=[...document.querySelectorAll('#appView :is(.orgbiz-tabs,.rd-bar,.menu-sub-tabs-dock)')].find(e=>e.checkVisibility())||document.querySelector('.mobile-tabs');return {position:getComputedStyle(el).position,w:r.width,h:r.height,right:innerWidth-r.right,gap:dock.getBoundingClientRect().top-r.bottom}});
+  expect(got.position).toBe('fixed');expect([got.w,got.h]).toEqual([44,44]);expect(Math.round(got.right)).toBe(12);expect(Math.round(got.gap)).toBe(10);
 }
-// S48-6 UI-폰달력월보기 결정 6: 달력 [+]는 전환 줄(44px, 탭 바로 위) 안 오른쪽 끝 작은 단추 — 보이는 32px, 누르는 범위 44px이 전환 줄에 꼭 맞음.
-async function assertInSwitchRow(page,button){
-  const control=page.locator(button),b=await control.boundingBox(),tabs=await page.locator('.mobile-tabs').boundingBox();
-  expect(await control.evaluate(el=>getComputedStyle(el).position)).toBe('fixed');
-  expect(b.width).toBe(32);expect(b.height).toBe(32);
-  const t=await control.evaluate(n=>{const r=n.getBoundingClientRect(),p=getComputedStyle(n,'::after');return {w:parseFloat(p.width),h:parseFloat(p.height),bottom:r.top+parseFloat(p.top)+parseFloat(p.height)};});
-  expect(t.w).toBe(44);expect(t.h).toBe(44);expect(Math.round(tabs.y-t.bottom)).toBe(0);
-  expect(Math.round(b.x+b.width)).toBe(390-12);
-}
-async function assertPlaced(page,width,spec){if(width===390)await (spec.button==='#newEventBtn'?assertInSwitchRow:assertFloating)(page,spec.button);else await assertInHeader(page,spec);}
+async function assertPlaced(page,width,spec){if(width===390)await assertFloating(page,spec.button);else await assertInHeader(page,spec);}
 
 for(const width of [390,1440]){
   test.describe(`${width}px`,()=>{
     test.use({viewport:{width,height:width===390?844:900},timezoneId:'Asia/Seoul'});
     test('library list card keeps add action and opens the same form',async({page})=>{
       await openApp(page,'library');
-      // LIB-위쪽한줄(11/09 사용자 B·가안) → S70-54: 자료실 [+]도 폰·PC 모두 맨 위 줄 검색 칸 오른쪽 작은 아이콘 [+][⋯](떠 있지 않음, ⋯가 상자 끝).
-      // 분류 수정은 [분류 ▾] 창 아래 '✎ 분류 수정' 하나(칩 줄 끝 버튼 없음).
-      {const bar=page.locator('.sf-tools[data-sf-tools="library"]');/* S70-54: [+]·⋯는 맨 위 줄 단추 자리(검색 칸 오른쪽) */await expect(bar.locator('.lu-head-actions > #newDocumentBtn')).toBeVisible();
-        expect(await page.locator('#newDocumentBtn').evaluate(el=>getComputedStyle(el).position)).not.toBe('fixed');
-        const [b,btn,more]=await bar.evaluate(el=>[el,el.querySelector('#newDocumentBtn'),document.querySelector('#libraryTopMenuBtn')].map(e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height}}));/* STAB-간헐묶음: 세 상자를 한 번에(같은 프레임) 재서 움직이는 중 따로 재는 어긋남을 없앤다 */
-        expect(btn.x+btn.width).toBeLessThanOrEqual(more.x);expect(more.x+more.width).toBeCloseTo(b.x+b.width,0);expect(Math.abs((btn.y+btn.height/2)-(more.y+more.height/2))).toBeLessThan(2);
-        await expect(page.locator('#newDocumentBtn')).toHaveAttribute('aria-label','자료 등록');expect((await page.locator('#newDocumentBtn').innerText()).trim()).toBe('')}
-      await expect(page.locator('#manageLibraryBtn')).toHaveCount(0);await expect(page.locator('#libraryView .lu-pick-row > #libraryCategoryPick')).toBeVisible();
+      // LOOK-다섯가지 ③④: PC는 고르기 줄 오른쪽 끝 [+ 자료 등록][⋯], 폰은 머리 줄에 ⋯만 있고 [+]는 아래 오른쪽에 떠 있다.
+      if(width===390)await assertFloating(page,'#newDocumentBtn');
+      else{const bar=page.locator('.sf-tools[data-sf-tools="library"]');await expect(bar.locator('.lu-head-actions > #newDocumentBtn')).toBeVisible();
+        const [b,btn,more]=await bar.evaluate(el=>[el,el.querySelector('#newDocumentBtn'),document.querySelector('#libraryTopMenuBtn')].map(e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height}}));
+        expect(btn.x+btn.width).toBeLessThanOrEqual(more.x);expect(more.x+more.width).toBeCloseTo(b.x+b.width,0);expect(Math.abs((btn.y+btn.height/2)-(more.y+more.height/2))).toBeLessThan(2)}
+      await expect(page.locator('#newDocumentBtn')).toHaveAttribute('aria-label','자료 등록');await expect(page.locator('#newDocumentBtn')).toHaveText('+ 자료 등록');
+      await expect(page.locator('#manageLibraryBtn')).toHaveCount(0);await expect(page.locator('#libraryCategoryPick')).toBeVisible();
       await expect(page.locator('#libraryView>.section-head.actions-only')).toHaveCount(0);
       await page.locator('#newDocumentBtn').click();
       await expect(page.locator('#documentModal')).toBeVisible();
     });
     test('meeting list card keeps filter and opens the same form',async({page})=>{
       await openApp(page,'meetings');
-      // BIZ-위쪽정돈(11/09 01:22 확정안, 사업 보고만 예외): 폰도 다른 탭의 동그란 [+](하단 탭 위)가 아니라 맨 위 줄 오른쪽 작은 아이콘 [+]다(떠 있지 않음).
-      // 모든 너비에서 맨 위 줄 .report-top-line 안 [녹음][+][⋯]이고 ⋯가 줄 끝이다(이전: 폰 동그란 [+], PC는 report-kind-bar 안).
-      // S67-64 UI-윗줄한줄: 폰은 첫 줄과 고르기 줄이 한 줄(.report-top)이고 .report-top-line은 자리만 내준다(display:contents).
-      // BIZ-머리한줄(S71-23): 모든 폭에서 첫 줄 끝이 [+] 하나(⋯·녹음 없음). PC는 화면 안 #reportTop 끝.
-      // 폰·폴드는 앱 머리 줄 안 — 찾기 오른쪽 줄 맨 끝(SAVED-머리한줄 '… · 찾기 · [+]', S71-43).
-      {const phone=width<=760,bar=page.locator(phone?'#appView > .mobile-shell-header':'#reportTop');await expect(bar.locator('#newMeetingBtn')).toBeVisible();
-        expect(await page.locator('#newMeetingBtn').evaluate(el=>getComputedStyle(el).position)).not.toBe('fixed');
-        await expect(page.locator('#reportMore')).toHaveCount(0);
-        const [b,btn]=await Promise.all([bar.boundingBox(),bar.locator('#newMeetingBtn').boundingBox()]);
-        if(phone){const find=await bar.locator('.mobile-shell-find').boundingBox();expect(find.x+find.width).toBeLessThanOrEqual(btn.x+0.5);expect(btn.x+btn.width).toBeLessThanOrEqual(b.x+b.width+0.5);expect(b.x+b.width-(btn.x+btn.width)).toBeLessThanOrEqual(16)}
-        else expect(btn.x+btn.width).toBeCloseTo(b.x+b.width,0);
-        expect(Math.abs((btn.y+btn.height/2)-(b.y+b.height/2))).toBeLessThanOrEqual(1)}
+      // LOOK-다섯가지 ③④: PC는 화면 안 첫 줄(#reportTop) 끝 [+ 사업 보고], 폰은 아래 오른쪽 떠 있는 [+](머리 줄에는 고르기·찾기만).
+      await expect(page.locator('#reportMore')).toHaveCount(0);
+      if(width===390)await assertFloating(page,'#newMeetingBtn');
+      else{const bar=page.locator('#reportTop'),[b,btn]=await Promise.all([bar.boundingBox(),bar.locator('#newMeetingBtn').boundingBox()]);
+        expect(btn.x+btn.width).toBeCloseTo(b.x+b.width,0);expect(Math.abs((btn.y+btn.height/2)-(b.y+b.height/2))).toBeLessThanOrEqual(1)}
       // MEET-결과정리 ⑤: PC(≥1024)는 위쪽 칩 줄 없이 왼쪽 회의 종류 목록, 폰은 지금 회의명 필터.
       // S52-22 TEAM-맨위한줄: 폰의 회의명은 [종류 ▾] 고르기 상자 안 '회의명' 묶음이다.
       await showReportsOf(page); // BIZ-주간표이번주: 지난 주 보고는 [전체 기간]으로
@@ -196,8 +174,8 @@ for(const width of [390,1440]){
       await expect(page.locator('#gtTaskModal')).toBeVisible();
     });
     test('project list card keeps archive and add action after redraw',async({page})=>{
-      // MTG-프로젝트합치기 ①(10/29 시안): 사업영역 관리는 사업 보고 위 창이다. [+ 사업영역]은 창 머리줄(제목 오른쪽, ✕ 왼쪽)에 작고 낮게(32px, 누르는 범위 44px),
-      // 폰은 머리 '‹ 사업 관리 · 사업영역 관리 · +'(둥근 [+] 떠 있는 버튼이 아님). [보관 n]은 지금처럼 목록 머리줄.
+      // MTG-프로젝트합치기 ①(10/29 시안): 사업영역 관리는 사업 보고 위 창이다. [+ 사업영역]은 PC에서 창 머리줄(제목 오른쪽, ✕ 왼쪽)에 작고 낮게(32px, 누르는 범위 44px),
+      // 폰은 다른 화면과 같은 아래 오른쪽 떠 있는 [+](LOOK-다섯가지 ④). [보관 n]은 지금처럼 목록 머리줄.
       await openApp(page,'projects');
       const card='#projectGrid .ps3-plist',head='.add-list-head',title='[data-ps3-total]';
       const checkActions=async()=>{
@@ -206,15 +184,15 @@ for(const width of [390,1440]){
         expect(await actions.locator('button').evaluateAll(buttons=>buttons.map(button=>button.id))).toEqual(['ps3ArchiveBtn']);
         const winHead=page.locator('#areaWindow .area-window-head');
         await expect(winHead.locator('#newProjectBtn')).toBeVisible();
-        expect(await page.locator('#newProjectBtn').evaluate(el=>getComputedStyle(el).position)).not.toBe('fixed');
         const archive=await page.locator('#ps3ArchiveBtn').boundingBox();
         const add=await page.locator('#newProjectBtn').boundingBox(),headBox=await winHead.boundingBox(),titleBox=await page.locator('#areaWindowTitle').boundingBox();
         expect(archive.width).toBeGreaterThanOrEqual(44);
         expect(archive.height).toBe(44);
-        expect(add.height).toBe(32);
+        if(width===390)await assertFloating(page,'#newProjectBtn');
+        else{expect(add.height).toBe(32);
         expect(await page.locator('#newProjectBtn').evaluate(n=>parseFloat(getComputedStyle(n,'::after').height))).toBeGreaterThanOrEqual(44);
         expect(add.y).toBeGreaterThanOrEqual(headBox.y-1);expect(add.y+add.height).toBeLessThanOrEqual(headBox.y+headBox.height+1);
-        expect(add.x).toBeGreaterThanOrEqual(titleBox.x+titleBox.width-1);
+        expect(add.x).toBeGreaterThanOrEqual(titleBox.x+titleBox.width-1)}
         const end=page.locator(width===390?'#areaWindow .area-window-back':'#areaWindow .area-window-close');await expect(end).toBeVisible();
         if(width!==390)expect((await end.boundingBox()).x).toBeGreaterThanOrEqual(add.x+add.width-1);
         expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);

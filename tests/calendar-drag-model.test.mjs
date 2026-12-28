@@ -34,7 +34,7 @@ test('종일·여러 날 띠: 옆으로 끌면 날짜 이동, 끝 끌면 기간 
   assert.deepEqual(moveBand(band,{dayDelta:3}),{allDay:true,start:'2026-11-02',end:'2026-11-05'});
   assert.deepEqual(resizeBand(band,{dayDelta:2}),{allDay:true,start:'2026-10-30',end:'2026-11-04'});
   assert.deepEqual(resizeBand(band,{dayDelta:-5}),{allDay:true,start:'2026-10-30',end:'2026-10-31'});
-  assert.equal(label(moveBand(band,{dayDelta:3})),'11월 2일–11월 4일');
+  assert.equal(label(moveBand(band,{dayDelta:3})),'11.2~11.4');
   const multi={id:'m',calendarId:'c',start:'2026-10-21T22:00:00+09:00',end:'2026-10-22T09:00:00+09:00'};
   assert.deepEqual(moveBand(multi,{dayDelta:1}),{allDay:false,start:T('2026-10-22','22:00'),end:T('2026-10-23','09:00')});
   assert.equal(resizeBand(multi,{dayDelta:-1}),null);

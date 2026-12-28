@@ -6,8 +6,9 @@ import { toneColor } from '../../app/event-color.mjs';
 
 test.use({timezoneId:'Asia/Seoul'});
 
-// UI-디자인손질 2: in the day list a task is a plain row — no fill, no border, name 13px·400 — with a check circle;
-// a completed one keeps the faded, struck style with ✓. The month chips keep their own look (tested elsewhere).
+// LOOK-다섯가지 ①(2026-12-28): the day list uses the same one-line task part as every other screen (.ds-task) — — no fill, no border, name 13px·400 with a check circle (::before);
+// a completed one is a muted, struck title with a filled circle and a drawn tick (::after). The month chips keep their own look (tested elsewhere).
+const circle=chip=>chip.locator('.cmv-task-mark').evaluate(el=>{const b=getComputedStyle(el,'::before'),a=getComputedStyle(el,'::after');return {border:b.borderTopStyle,radius:b.borderTopLeftRadius,bg:b.backgroundColor,tick:a.content,tickInk:a.borderRightColor}});
 async function expectPending(chip){
   await expect(chip).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
   await expect(chip).toHaveCSS('border-left-width','0px');
@@ -17,20 +18,17 @@ async function expectPending(chip){
   await expect(chip.locator('.cmv-event-title')).toHaveCSS('font-size','13px');
   await expect(chip.locator('.cmv-event-title')).toHaveCSS('font-weight','400');
   await expect(chip.locator('.cmv-task-mark')).toHaveText('');
-  await expect(chip.locator('.cmv-task-mark')).toHaveCSS('border-top-style','solid');
-  await expect(chip.locator('.cmv-task-mark')).toHaveCSS('border-top-left-radius','999px');
+  expect(await circle(chip)).toMatchObject({border:'solid',radius:'999px',tick:'none'});
   await expect(chip.locator('.kptu-day-overdue')).toHaveCount(0);
 }
 async function expectDone(chip){
   await expect(chip).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
   await expect(chip).toHaveCSS('border-left-width','0px');
-  await expect(chip).toHaveCSS('opacity','0.55');
+  await expect(chip.locator('.cmv-event-title')).toHaveCSS('color','rgb(110, 108, 96)');
   await expect(chip.locator('.cmv-event-title')).toHaveCSS('font-weight','400');
   await expect(chip.locator('.cmv-event-title')).toHaveCSS('text-decoration-line','line-through');
-  await expect(chip.locator('.cmv-task-mark')).toHaveText('✓');
-  // The ✓ stays readable: light glyph on the filled circle.
-  const mark=await chip.locator('.cmv-task-mark').evaluate(el=>{const s=getComputedStyle(el);return [s.color,s.backgroundColor];});
-  expect(mark[0]).not.toBe(mark[1]);
+  // The tick stays readable: light line on the filled circle.
+  const mark=await circle(chip);expect(mark.tick).toBe('""');expect(mark.tickInk).not.toBe(mark.bg);
 }
 
 for(const width of [390,1280]){
@@ -41,13 +39,13 @@ for(const width of [390,1280]){
     await expectPending(taskChip(page,'pending'));
     await expectDone(taskChip(page,'done'));
     await openTaskDay(page,'2026-10-10');
-    // Overdue: no red border; only a small red "지남" on the right.
+    // Overdue: no red border; the date text itself says '지남 10.10' in red, right next to the title (same as every other screen).
     const overdue=taskChip(page,'overdue');
     await expect(overdue).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
     await expect(overdue).toHaveCSS('border-left-width','0px');
-    await expect(overdue.locator('.kptu-day-overdue')).toHaveText('지남');
-    await expect(overdue.locator('.kptu-day-overdue')).toHaveCSS('color','rgb(180, 35, 24)');
-    const [row,badge]=await Promise.all([overdue.boundingBox(),overdue.locator('.kptu-day-overdue').boundingBox()]);
+    await expect(overdue.locator('.ds-task-due')).toHaveText(/^지남 10\.10/);
+    await expect(overdue.locator('.ds-task-due')).toHaveCSS('color','rgb(180, 35, 24)');
+    const [row,badge]=await Promise.all([overdue.boundingBox(),overdue.locator('.ds-task-due').boundingBox()]);
     expect(row.x+row.width-(badge.x+badge.width)).toBeLessThanOrEqual(2);
     await expect(overdue).toHaveAttribute('aria-label',/기한 지남$/);
     await page.locator('[data-close="calendarDayModal"]').click();

@@ -117,6 +117,9 @@ export function startDeviceSync(win = window) {
 
 // ---- 내 프로필 '폰 알림' 칸 ------------------------------------------------------------------------------------------------
 
+// 구글 연결 끊김 알림은 못 보낸 종류(할 일 기한·아침 묶음)로 가지만 기록 열쇠가 gl:<날짜>다(phone-push upcoming.ts linkRef). 최근 알림에는 '구글 연결'로 보인다.
+export const linkNamed = items => items.map(i => (i.ref_key.startsWith('gl:') ? {...i, line: i.line.replace(/ · .*$/, ' · 구글 연결')} : i));
+
 export function mountPhonePushSettings(host, {rt, win = window, onSummary} = {}) {
   phone.rt = phone.rt || rt;
   const inApp = !!bridgeOf(win);
@@ -203,7 +206,7 @@ export function mountPhonePushSettings(host, {rt, win = window, onSummary} = {})
     return (Array.isArray(rows) ? rows : []).filter(d => typeof d?.id === 'string');
   }
   async function readRecent() {
-    return recentItems(await callPush(rt, 'recent'));
+    return linkNamed(recentItems(await callPush(rt, 'recent')));
   }
   async function reloadDevices() {
     try { state = {...state, devices: await readDevices(), devicesOk: true}; } catch { state = {...state, devicesOk: false}; }

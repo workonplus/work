@@ -61,17 +61,17 @@ test('옛 홈 칸 화면 파일은 없고, 수집 시각·AI 사용량은 내 �
   assert.match(read('profile-settings.js'), /import\('\.\/profile-status\.js'\)/);
 });
 
-test('할 일 줄: 기한은 공용 dueLabel + .task-due-text(진회색, 노란색 아님), 사업 보고 이름은 흐린 글씨', () => {
+test('할 일 줄: 기한은 공용 dueLabel + .task-due-text(진회색, 노란색 아님), 사업 보고 이름은 줄에 쓰지 않는다(LOOK-다섯가지 ①)', () => {
   const j = read('journal.js');
-  assert.match(j, /class="task-due-text" data-journal-task-due/);
-  assert.match(j, /class="task-meeting-text" data-journal-task-meeting/);
+  assert.match(j, /taskDueHtml\(dueDay\(item\.task\), \{attr: 'data-journal-task-due'\}\)/);
+  assert.doesNotMatch(j, /data-journal-task-meeting/);
   assert.doesNotMatch(j, /사업 보고 후속/);
   assert.match(read('inbox-todos.js'), /class=\\"task-due-text\\" data-inbox-todo-due|class="task-due-text" data-inbox-todo-due/);
-  assert.match(read('google-tasks.js'), /class="task-due-text" data-gt-linked-due/);
+  assert.match(read('google-tasks.js'), /dueAttr:'data-gt-linked-due'/);
   const css = read('ui-standard.css');
   const rule = css.match(/#appView \.task-due-text,\.modal \.task-due-text\{([^}]*)\}/)?.[1] || '';
   assert.match(rule, /color:var\(--kptu-muted\)/);
   assert.doesNotMatch(rule, /warning|yellow|basket/);
-  assert.match(css, /\.task-meeting-text\{[^}]*color:var\(--kptu-faint\)/);
+  assert.match(css, /\.ds-task \.ds-task-due[^{]*\{[^}]*color:var\(--kptu-muted\)/);
 });
 

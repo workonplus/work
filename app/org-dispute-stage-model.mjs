@@ -1,6 +1,7 @@
 // ORG-쟁의단계: 쟁의 단계 판정의 유일한 정의(DOM·네트워크 없음). docs/design/org-dispute-stage.md.
 // 담당조직 화면(목록 꼬리표·상세 줄)·쟁의 단계 관리·주간보고 투쟁 사업장 표가 모두 이 모듈 하나로 판정한다.
 // 판정은 단계 이름이 아니라 단계 표시(투쟁 중으로 봄·끝남·기본 단계)로 한다. 이름은 사용자가 바꿀 수 있는 글자일 뿐이다.
+import {daySpan} from './business-area-model.mjs'; // LOOK-다섯가지 ②: 기간 적는 법 하나
 export const STAGE_NAME_LIMIT = 20;
 
 // 처음 쓰는 사람에게 넣는 기본 단계 5개(S67-51 WORK ON+: 업종 없는 진행 단계, docs/design/workon-union-assumptions-audit.md C2).
@@ -72,11 +73,11 @@ export function periodInWeek(start, end, week) {
   const last = isDate(end) ? end : start;
   return start <= week.end && last >= week.start;
 }
-// 'M.D' 또는 'M.D~M.D'(sep로 사이 글자). 끝이 없거나 시작과 같으면 하루.
-export function periodText(start, end, sep = '~') {
+// 'M.D' 또는 'M.D~M.D'(공용 daySpan, 해가 다르면 해를 붙임). 끝이 없거나 시작과 같으면 하루.
+export function periodText(start, end) {
   const a = monthDay(start);
   if (!a) return '';
-  return end && end !== start && monthDay(end) ? `${a}${sep}${monthDay(end)}` : a;
+  return end && end !== start && monthDay(end) ? daySpan(start, end) : a;
 }
 
 // 'YYYY-MM-DD' → 'M.D'
@@ -125,8 +126,8 @@ export function reorderChanges(stages, id, toIndex) {
   return list.map((s, i) => ({id: s.id, sort_order: i + 1})).filter(change => change.sort_order !== stages.find(s => s.id === change.id)?.sort_order);
 }
 
-// 이력 목록(접힘 안): 최근 것부터 {id, date:'11.3 ~ 11.5' 또는 '10.20', name, stageId, start, end}
-export const historyLines = (rows, limit = 20) => sortHistory(rows).slice(0, limit).map(r => ({id: r.id, date: periodText(r.stage_date, r.end_date, ' ~ '), name: r.stage_name, stageId: r.stage_id ?? null, start: r.stage_date, end: r.end_date || ''}));
+// 이력 목록(접힘 안): 최근 것부터 {id, date:'11.3~11.5' 또는 '10.20', name, stageId, start, end}
+export const historyLines = (rows, limit = 20) => sortHistory(rows).slice(0, limit).map(r => ({id: r.id, date: periodText(r.stage_date, r.end_date), name: r.stage_name, stageId: r.stage_id ?? null, start: r.stage_date, end: r.end_date || ''}));
 
 // 지우기 알림 글: ○○지부 외 N곳이 이 단계예요
 export function orgsAtStageText(names) {

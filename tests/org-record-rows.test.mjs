@@ -17,10 +17,10 @@ test('날짜 칸: 올해는 M.D., 다른 해는 YY.M.D., 기간 기록은 시작
   const today = '2026-11-09';
   assert.equal(dayCell({occurred_at: '2026-10-05T03:00:00Z'}, today), '10.5.');
   assert.equal(dayCell({occurred_at: '2025-12-31T03:00:00Z'}, today), '25.12.31.');
-  assert.equal(dayCell({occurred_at: '2026-11-02T03:00:00Z', end_day: '2026-12-05'}, today), '11.2.~12.5.');
+  assert.equal(dayCell({occurred_at: '2026-11-02T03:00:00Z', end_day: '2026-12-05'}, today), '11.2~12.5');
   assert.equal(dayCell({occurred_at: '2026-11-02T03:00:00Z', end_day: '2026-11-02'}, today), '11.2.', '끝 날이 같으면 하루');
   assert.equal(dayCell({occurred_at: '2026-11-02T03:00:00Z', end_day: '2026-11-01'}, today), '11.2.', '끝 날이 앞이면 무시');
-  assert.equal(dayCell({occurred_at: '2026-12-30T03:00:00Z', end_day: '2027-01-03'}, today), '12.30.~27.1.3.');
+  assert.equal(dayCell({occurred_at: '2026-12-30T03:00:00Z', end_day: '2027-01-03'}, today), '2026.12.30~2027.1.3');
   assert.equal(dayCell({}, today), '');
 });
 

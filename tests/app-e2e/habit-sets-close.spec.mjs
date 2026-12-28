@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import {navClick} from './helpers/shell-navigation.mjs';
 import { openHome } from './helpers/home-entry.mjs';
 import { repeatServer, repeatTrack as T, repeatEntry as E, gotoRepeatDetail, REPEAT_TODAY } from './helpers/repeat-server.mjs';
 import { habitNoteServer } from './helpers/habit-note-server.mjs';
@@ -77,7 +78,7 @@ test('HV9 412: 뒤로가기 두 번(폼 → 창)으로 닫아도 들어간다 ·
 
 test('HV9 1280: 다른 화면으로 가거나 앱을 뒤로 보내도 들어간다', async ({ page }) => {
   const f = await boot(page, 1280, 900), go = f.hold();
-  await put(page); await page.locator('#appView > .app-nav').getByRole('button', { name: '홈', exact: true }).or(page.locator('#appView > .app-nav').getByRole('link', { name: '홈', exact: true })).first().click();
+  await put(page); await navClick(page.locator('#appView > .app-nav').getByRole('button', { name: '홈', exact: true }).or(page.locator('#appView > .app-nav').getByRole('link', { name: '홈', exact: true })).first());
   await expect(win(page)).toHaveCount(0); await expect.poll(() => page.evaluate(() => window.KPTURouter.current)).toBe('home');
   go(); await settled(f, ['벤치프레스']);
   await page.waitForTimeout(300); expect(await page.evaluate(() => window.KPTURouter.current)).toBe('home');
