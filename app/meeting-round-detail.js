@@ -402,20 +402,20 @@ async function mrdOpenMeeting(id,{still=null,reuse=false,instant=false}={}){
   try{
     mrdInstallModal();
     // CC149: 서버 답을 기다린 뒤에야 창을 열지 않는다. 읽은 적이 있으면 그 내용으로, 처음이면 목록이 가진 이름과 회색 빈 줄로 바로 열고 나머지를 채운다.
-    const m=mrdModalEl(),now=instant&&!still&&m.classList.contains('hidden'),held=now?mrdHeld.get(id):null;
+    const m=mrdModalEl();delete m.dataset.mrdWait;const now=instant&&!still&&m.classList.contains('hidden'),held=now?mrdHeld.get(id):null;
     if(held){mrdFill(id,held,true);mrdShowLoading('')}
     else if(now){
       mrdCurrent=null;mrdTasks=[];mrdTodos?.close();mrdSetEdit(false);m.dataset.meetingId=id;
       const row=(window.KPTUTeamData?.meetings?.()||[]).find(x=>String(x.id)===String(id));
-      document.querySelector('#mrdTitle').textContent=mrdMeetingName(row)||word('사업 보고');document.querySelector('#mrdStatus').textContent='';mrdShowLoading(true);
+      document.querySelector('#mrdTitle').textContent=mrdMeetingName(row)||word('사업 보고');document.querySelector('#mrdStatus').textContent='';mrdShowLoading(true);m.dataset.mrdWait='';
     }
     if(now)mrdOpen();
     if(!(await mrdLoadMeeting(id,epoch,{still,reuse,held}).catch(e=>{
       if(!now||epoch!==mrdRequestEpoch)throw e;
       if(held&&e?.retryable)return true; // 인터넷이 끊긴 것이면 받아 둔 내용을 그대로 보인다
-      mrdShowLoading('');mrdClose();mrdRequestEpoch=epoch; // 못 읽었으면 빈 창을 두지 않는다(알림은 아래)
+      mrdShowLoading('');delete m.dataset.mrdWait;mrdClose();mrdRequestEpoch=epoch; // 못 읽었으면 빈 창을 두지 않는다(알림은 아래)
       throw e})))return;
-    if(now)mrdShowLoading('');
+    if(now){mrdShowLoading('');delete m.dataset.mrdWait}
     mrdOpen();mrdTodos?.open();
     // BIZ-주간보고접기: 창(팝업)으로 보고 하나를 열었음을 알린다 — 사업 보고 화면이면 위 '이번 주 주간보고' 칸이 접힌다(닫으면 kptu:report-pane-free로 다시 펼침).
     window.dispatchEvent(new CustomEvent('kptu:report-open',{detail:{meeting_id:id}}));

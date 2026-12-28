@@ -5,6 +5,7 @@ import { testOrigin } from './helpers/test-origin.mjs';
 import { installSpeedServer } from './helpers/speed-server.mjs';
 import { tapTables, tapAnswer, NO_DELAYS, TAP_FEATURES } from './helpers/speed-taps-data.mjs';
 import { signInWithSession } from './helpers/session-login.mjs';
+import { openReviewHome, SB } from './helpers/review-report-server.mjs';
 import { laidOutBox } from './helpers/laid-out.mjs';
 import { homeTodayShown, openScreen } from './helpers/speed-measure.mjs';
 
@@ -37,7 +38,8 @@ test('폰 사업 보고: 답을 붙든 동안에도 창이 이름과 함께 열�
   box.hold = one; await row.click();
   await expect(modal).toBeVisible(); await expect(page.locator('#mrdTitle')).toHaveText(/가상/); await expect(page.locator('#mrdLoading kptu-wait')).toBeVisible();
   await expect(page.locator('#mrdView')).toBeHidden(); await expect(page.locator('#mrdMore')).toBeHidden(); // 다 받기 전에는 고칠 수 없다
-  box.free(); await expect(page.locator('#mrdView')).toBeVisible(); await expect(modal).toContainText(NEXT); await expect(page.locator('#mrdLoading')).toBeHidden();
+  const shut = page.locator('#mrdClose'), top = (await laidOutBox(shut)).y; // 받는 동안과 받은 뒤 [×] 자리가 같다(창 높이가 바뀌지 않는다)
+  box.free(); await expect(page.locator('#mrdView')).toBeVisible(); await expect(modal).toContainText(NEXT); await expect(page.locator('#mrdLoading')).toBeHidden(); expect((await laidOutBox(shut)).y).toBe(top);
   await calm(page, box);
   await page.locator('#mrdClose').click(); await expect(modal).toBeHidden();
   box.hold = one; await row.click();
@@ -91,6 +93,17 @@ test('일기: 본 달로 돌아오면 답을 붙든 동안에도 그 달 내용�
   await page.locator('[data-diary-prev]').click(); await calm(page, box); expect(await text()).not.toBe(was);
   box.hold = /kind=eq\.diary|onedrive-photos/; await page.locator('[data-diary-next]').click();
   await expect.poll(text).toBe(was); await expect.poll(() => box.waiting.length).toBeGreaterThan(0); box.free();
+});
+
+test('돌아보기: 본 기간으로 돌아오면 답을 붙든 동안에도 그 보고서가 바로 보인다', async ({page}) => {
+  const {seen} = await openReviewHome(page, {query: '?view=review&rp=month.2026-12-01'}), v = page.locator('#reviewView'), made = v.locator('[data-rr-made]'), name = v.locator('[data-rr-name]');
+  await expect(made).toBeVisible(); const first = await name.textContent(), body = await v.innerText();
+  // 앞 달은 처음이라 새로 만들어 저장된다(저장이 있으면 받아 둔 것을 버린다). 한 번씩 더 오가 둘 다 읽어 둔 뒤에 본다.
+  for (const [step, text] of [['-1', '2026년 11월'], ['1', first], ['-1', '2026년 11월']]) { await v.locator(`[data-rr-go="${step}"]`).click(); await expect(name).toHaveText(text); await expect(made).toBeVisible(); }
+  let free, asked = 0; const held = new Promise(go => { free = go; });
+  await page.route(url => url.origin === SB && url.pathname === '/rest/v1/app_notes', async route => { if (route.request().method() === 'GET') { asked++; await held; } return route.fallback(); });
+  await v.locator('[data-rr-go="1"]').click(); await expect(name).toHaveText(first); await expect.poll(() => v.innerText()).toBe(body);
+  await expect.poll(() => asked).toBeGreaterThan(0); free(); expect(seen.errors).toEqual([]);
 });
 
 test('드라이브: 본 묶음(별표)으로 돌아오면 답을 붙든 동안에도 받아 둔 줄이 보인다', async ({page}) => {

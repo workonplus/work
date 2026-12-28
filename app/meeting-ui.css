@@ -440,6 +440,8 @@
 #meetingRoundDetailModal .mrd-leave{display:flex;align-items:center;gap:var(--kptu-space-2);min-width:0;margin:0 0 var(--kptu-space-3);padding:var(--kptu-space-2) var(--kptu-space-3);border:var(--ds-line-width,1px) solid var(--ds-line,var(--kptu-border));border-radius:var(--kptu-radius-md);background:var(--kptu-surface-subtle);font-size:var(--ds-text-row,13px);color:var(--kptu-ink)}
 #meetingRoundDetailModal .mrd-leave>span{flex:1 1 auto;min-width:0}
 #meetingRoundDetailModal .mrd-leave button.mini{box-sizing:border-box;width:auto;min-width:0;flex:none;height:var(--ds-compact-height,32px);min-height:var(--ds-compact-height,32px);margin:0;padding:0 var(--ds-compact-pad-x,12px)}
+/* CC149: 받는 동안도 다 받은 뒤와 같은 높이로(상자 max-height가 위 끝을 잡는다) — 낮은 창이 떴다가 커지며 [×]가 움직이지 않게. */
+@media(max-width:760px){#meetingRoundDetailModal[data-mrd-wait]>.modal-card{min-height:100dvh}}
 #meetingRoundDetailModal #mrdLoading{margin:0;padding:var(--kptu-space-3) 0;font-size:var(--ds-text-row,13px);color:var(--kptu-faint)}
 #meetingRoundDetailModal #mrdLoading.error{color:var(--kptu-danger)}
 
