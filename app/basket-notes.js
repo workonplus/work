@@ -349,8 +349,8 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   const drawFind = {wait() { clearTimeout(findTimer); findTimer = setTimeout(drawFind.now, 120); }, now() { if (!findTimer) return; clearTimeout(findTimer); findTimer = 0; renderList(); }};
   const freshFind = () => { findShut.clear(); findAt = null; };
   // 좁히기는 왼쪽 나무가 있는 [폴더] 보기에서만. 그 폴더가 없어졌으면(삭제·새로 읽기) 좁히지 않는다.
-  const findSpot = () => findAt && view === 'folder' && wideList.matches && (findAt === OUTSIDE || folderById(findAt)) ? findAt : null;
-  const inFindAt = n => { const id = findSpot(); return !id || (id === OUTSIDE ? folderOf(n) === null : inListFolder(n, id)); };
+  const findFolder = () => findAt && view === 'folder' && wideList.matches && (findAt === OUTSIDE || folderById(findAt)) ? findAt : null;
+  const inFindAt = n => { const id = findFolder(); return !id || (id === OUTSIDE ? folderOf(n) === null : inListFolder(n, id)); };
   const foundNotes = () => notes.filter(n => matches(n) && inFindAt(n));
   // 메뉴에서 다른 화면인 보기(노트 묶음 ↔ 밑줄·메모 ↔ 보드 ↔ 달력)로 옮기면 찾는 글자를 비운다. 폴더·목록·태그 사이는 그대로 이어진다.
   function dropFindFor(next) {
@@ -570,7 +570,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   // FOLDER-나무새기준(S51-12): 폴더 줄은 공용 줄(folder-tree-ui.mjs) — 폰 나무·PC 왼쪽 나무·그 폴더만 보기가 같은 모양
   // (맨 위 단계만 구분선·굵은 이름, 하위는 들여쓰기, 이름 + 회색 개수, 오른쪽 ⋯, 펼침은 폴더 그림 열린/닫힌 모양).
   function folderRowHtml(r, {tree = false} = {}) {
-    const key = 'f:' + r.id, current = tree && (query ? findSpot() : at) === r.id;
+    const key = 'f:' + r.id, current = tree && (query ? findFolder() : at) === r.id;
     // S51-25 FOLDER-PC나무: PC 왼쪽 나무는 줄 = 그 폴더 열기 + 펼침, 아이콘만 = 접기·펼치기(오른쪽은 그대로).
     // S69-27: PC 나무에도 폴더 바로 아래 노트가 보이므로(폰 나무와 같은 treeRows) 하위 폴더나 노트가 있으면 펼칠 것이 있다.
     // UI-폴더이름펼치기(11/24): 폰 그 자리 펼침은 빈 폴더도 펼친 표시(안에 '빈 폴더' 한 줄 — note-tree.mjs treeRows emptyRows).
@@ -585,7 +585,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   // '폴더 없음'(17:45 ④, 옛 '폴더 밖'): 나무·폴더 목록 맨 아래, 바로 밑에 [+ 새 폴더](폴더 표가 있을 때).
   const outsideHere = () => at === OUTSIDE || (at === null && !showRecent());
   const outsideRowHtml = (r, {tree = false} = {}) => ftFolderRowHtml({name:OUTSIDE_NAME, count:r.count, countLabel:`노트 ${r.count}개`, depth:0, open:!!r.open, hasContent:r.count > 0,
-    current:tree && (query ? findSpot() === OUTSIDE : outsideHere()), tree, className:'nx-outside', icon:treeIconHtml('outside', {className:'ft-ico'}),
+    current:tree && (query ? findFolder() === OUTSIDE : outsideHere()), tree, className:'nx-outside', icon:treeIconHtml('outside', {className:'ft-ico'}),
     rowAttrs:{'data-nx-outside':true, 'data-reorder-id':'o'}, mainAttrs:{'data-nx-open':OUTSIDE},
     // UI-폴더줄크기(S69-99): 폰 첫 화면 '폴더 없음'도 ⋯ 첫 줄 [이 폴더로 들어가기](전의 두 손가락 벌리기 대신). PC 나무는 줄 누르기가 그 칸이라 ⋯ 없음.
     // 요청 3979: 마우스 기기는 ⋯ 없이 우클릭(아래 '폴더 없음' 우클릭 길). 고를 수 없는 줄이라 손가락 넓은 화면은 ⋯ 그대로(C11 touchPath 없음).
@@ -1264,7 +1264,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     }
     newsMarks.paint({at, query, phone:!wideList.matches, notes:query ? foundNotes().length : 0, folderView:view === 'folder', hlView:view === 'highlight', group:hlGroup});
     noteTrash.paint({at, query, phone:!wideList.matches, folderView:view === 'folder'});
-    if (query && VIEWS.includes(view) && !findSpot()) rowsBox.insertAdjacentHTML('beforeend', lifeFoundRows().map(n => noteTreeRowHtml({type:'note', note:n}, {folderAttr:'nx-life-f', noteAttr:'nx-life', tag:lifeTag(n)})).join(''));
+    if (query && VIEWS.includes(view) && !findFolder()) rowsBox.insertAdjacentHTML('beforeend', lifeFoundRows().map(n => noteTreeRowHtml({type:'note', note:n}, {folderAttr:'nx-life-f', noteAttr:'nx-life', tag:lifeTag(n)})).join(''));
     paintWhere(); paintSelectBar(); paintMaking();
     // UI-칸폭끌기전수(요청함 10/30 10:29): PC [폴더]는 폴더 나무 | 노트 사이 경계를 끌어 폭을 바꾼다(공용 split-resize.js, 기본 30:70·나무 최소 180px).
     // 폭은 서버(view_prefs.split_ratio.notes)에 기억한다. 목록·포스트잇 보기와 폰에서는 경계가 숨는다.
