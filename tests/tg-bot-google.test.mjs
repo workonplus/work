@@ -254,10 +254,10 @@ test('구글이 끊겨 있으면 NOT_CONNECTED: 연결 줄 없음·갱신 열쇠
   assert.deepEqual(await api.listTasks(none.ctx), { ok: false, code: 'NOT_CONNECTED' });
   const noRefresh = world();
   noRefresh.conn.token_expires_at = new Date(NOW - 1).toISOString(); noRefresh.conn.refresh_token = '';
-  assert.deepEqual(await api.listTasks(noRefresh.ctx), { ok: false, code: 'NOT_CONNECTED' });
+  assert.deepEqual(await api.listTasks(noRefresh.ctx), { ok: false, code: 'NOT_CONNECTED', reconnect: true });
   const revoked = world({ refresh: () => json({ error: 'invalid_grant' }, 400) });
   revoked.conn.token_expires_at = new Date(NOW - 1).toISOString();
-  assert.deepEqual(await api.addTask(revoked.ctx, { title: '가상 할 일' }), { ok: false, code: 'NOT_CONNECTED' });
+  assert.deepEqual(await api.addTask(revoked.ctx, { title: '가상 할 일' }), { ok: false, code: 'NOT_CONNECTED', reconnect: true });
   assert.equal(posts(revoked, 'tasks.googleapis.com').length, 0);
   // 갱신 서버가 잠깐 안 되면 '닿지 못함'(아무것도 안 바뀜)
   const down = world({ refresh: () => json({}, 503) });

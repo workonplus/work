@@ -8,9 +8,13 @@ type Reader = { rest: (path: string) => Promise<any> };
 
 export class CalendarTokenError extends Error {
   code: string;
-  constructor(code: string) {
+  // 사람이 다시 연결해야만 풀리는 것(갱신 열쇠가 없거나 Google이 invalid_grant로 거절). 통신 오류·앱 값 문제(invalid_client 등)는 false —
+  // phone-push·텔레그램 봇의 '연결이 끊겼어요' 알림은 이 값만 본다.
+  reconnect: boolean;
+  constructor(code: string, reconnect = false) {
     super(code);
     this.code = code;
+    this.reconnect = reconnect;
   }
 }
 
@@ -40,7 +44,7 @@ export async function calendarAccessToken(
   if (!conn || conn.user_id !== userId) throw new CalendarTokenError("calendar_not_connected");
   const exp = conn.token_expires_at ? new Date(conn.token_expires_at).getTime() : 0;
   if (typeof conn.access_token === "string" && conn.access_token && Number.isFinite(exp) && exp > now() + 60000) return conn.access_token;
-  if (typeof conn.refresh_token !== "string" || !conn.refresh_token) throw new CalendarTokenError("calendar_auth");
+  if (typeof conn.refresh_token !== "string" || !conn.refresh_token) throw new CalendarTokenError("calendar_auth", true);
   const cfg = await one(reader, "public_policy_drive_config?id=eq.1&select=google_client_id,google_client_secret&limit=1");
   if (!cfg?.google_client_id || !cfg?.google_client_secret) throw new CalendarTokenError("calendar_token_failed");
   let r: Response;
@@ -59,7 +63,7 @@ export async function calendarAccessToken(
   try { d = await r.json(); } catch { d = {}; }
   if (!r.ok || typeof d.access_token !== "string" || !d.access_token) {
     log("calendar_token_failed");
-    throw new CalendarTokenError(d.error === "invalid_grant" || [400, 401].includes(r.status) ? "calendar_auth" : "calendar_token_failed");
+    throw new CalendarTokenError(d.error === "invalid_grant" || [400, 401].includes(r.status) ? "calendar_auth" : "calendar_token_failed", d.error === "invalid_grant");
   }
   return d.access_token;
 }

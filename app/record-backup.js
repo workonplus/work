@@ -9,15 +9,18 @@
 // S69-42: 서버가 백업할 때 옛 이름('노조+ 백업')을 새 이름으로 바꾸므로 기본 이름도 누구나 새 이름(사용자 화면 포함).
 // 종류 목록은 서버가 정한다(요청 3648 B2): 텔레그램·통화는 서버 허용 표에 그 기능이 있는 작업공간에만 오고, default:false인 종류(가족 기록·텔레그램·통화)는
 //   처음에 꺼진 채로 보이며 매주 자동 백업에는 넣지 않는다(defaultKinds 한 곳).
+// ④ 자동 백업이 멈춘 것 한 줄(stoppedLine): 자동 백업을 켠 사람만. 마지막 성공이 14일을 넘었는데 이번 자동 백업도 안 됐거나, 드라이브 연결이 끊겨(다시 연결해야 풀림) 못 했을 때
+//   맨 위 알림 줄(notice-bar.js)에. 새 읽기는 없다 — 아래 자동 백업이 이미 받은 답만 본다(연결이 끊기면 마지막 날짜를 드라이브에서 못 읽어 날짜 없이 바로 알린다). ✕는 이 탭에서만 닫는다.
 // 자동 백업: 서버 예약은 기록을 읽을 로그인이 없어(기록은 본인 토큰으로만 읽음) 앱을 연 뒤 2분에 마지막 백업이 7일 넘었으면 한 번 한다(원장 사본과 같은 방식).
 import {viewPrefs} from './view-prefs.js';
 import {putNotice, removeNotice} from './notice-bar.js';
+import {makeLine} from './notice-lines.js';
 import {formatSeoulTime} from './meeting-time.js';
 import {waitHtml, failHtml} from './wait-state.js';
 import {groupHtml, switchRow, actionRow, navRow, linkRow, noteHtml} from './settings-list.mjs';
 
 const ENDPOINT = '/functions/v1/record-backup';
-const AUTO_EVERY_DAYS = 7, START_DELAY_MS = 120000, INTRO_KEY = 'record-backup-intro', DONE_KEY = 'record-backup-done', FOLDER_KEY = 'record-backup-folder';
+const AUTO_EVERY_DAYS = 7, START_DELAY_MS = 120000, INTRO_KEY = 'record-backup-intro', DONE_KEY = 'record-backup-done', FOLDER_KEY = 'record-backup-folder', STOPPED_KEY = 'record-backup-stopped';
 // 폴더 문제(새로 만들지 않고 멈춘 것): 알림 줄로 알리고 자동 백업을 하지 않는다.
 export const FOLDER_PROBLEMS = Object.freeze(['BACKUP_FOLDER_GONE', 'BACKUP_FOLDER_AMBIGUOUS']);
 const SAFE_URL = /^https:\/\/drive\.google\.com\/drive\/folders\/[A-Za-z0-9_-]{10,200}$/;
@@ -43,6 +46,19 @@ export function autoDue(auto, lastAt, now) {
   if (auto !== true) return false;
   const at = Date.parse(lastAt || '');
   return !Number.isFinite(at) || now - at >= AUTO_EVERY_DAYS * 86400000;
+}
+// 멈춘 것 알림: 마지막 성공이 이 날수를 넘으면. 한 번도 성공한 적이 없으면(날짜 없음) 며칠째인지 알 수 없어 알리지 않는다.
+export const STOPPED_DAYS = 14;
+export function stoppedDays(lastAt, now) {
+  const at = Date.parse(lastAt || '');
+  return Number.isFinite(at) && now - at > STOPPED_DAYS * 86400000 ? Math.floor((now - at) / 86400000) : 0;
+}
+/** 자동 백업이 이번에 안 됐을 때 맨 위에 보일 한 줄 {text, action, to}. 알릴 것이 없으면 null. */
+export function stoppedNotice(code, lastAt, now) {
+  if (code === 'DRIVE_AUTH_EXPIRED') return {text: '구글 드라이브 연결이 끊겨 자동 백업이 멈췄어요', action: '다시 연결', to: 'drive'};
+  if (code === 'DRIVE_NOT_CONNECTED') return {text: '구글 드라이브를 연결해야 자동 백업이 돼요', action: '연결', to: 'drive'};
+  const days = code === 'BACKUP_BUSY' ? 0 : stoppedDays(lastAt, now);
+  return days ? {text: `자동 백업이 ${days}일째 안 됐어요`, action: '보기', to: 'backup'} : null;
 }
 // '가입 직후'만: 로그인 계정이 만들어진 지 JOINED_DAYS 안. 오래 쓴 사람에게는 맨 위 줄을 띄우지 않는다(칸은 내 프로필에 늘 있음).
 export const JOINED_DAYS = 14;
@@ -86,6 +102,24 @@ function folderLine(code) {
   putNotice(FOLDER_KEY, {priority: 75, element: el});
 }
 
+// [다시 연결]·[연결]은 사진·자료실과 같은 드라이브 연결 시작(gdReconnect)으로 바로 간다. 주소를 못 받으면 줄을 남기고 까닭을 그 자리에 적는다.
+function stoppedLine(rt, code, lastAt, now) {
+  const n = stoppedNotice(code, lastAt, now);
+  if (!n) return;
+  const el = makeLine(STOPPED_KEY, '자동 백업 멈춤 안내', n.action);
+  el.querySelector('[role="status"]').textContent = n.text;
+  el.querySelector('[data-notice-act]').onclick = async e => {
+    if (n.to !== 'drive') { removeNotice(STOPPED_KEY); window.KPTURouter?.go?.('profile', {sub: 'backup'}); return; }
+    const button = e.currentTarget;
+    button.disabled = true;
+    try { await (await import('./gdrive-photos.js')).gdReconnect(rt); }
+    catch { el.querySelector('[role="status"]').textContent = '드라이브 연결을 시작하지 못했어요. 잠시 뒤 다시 해 주세요'; }
+    button.disabled = false;
+  };
+  el.querySelector('[data-notice-close]').onclick = () => removeNotice(STOPPED_KEY);
+  putNotice(STOPPED_KEY, {priority: 25, element: el});
+}
+
 /** ① 내 프로필 '내 기록 백업' 장. host 안을 이 함수만 그린다(공용 설정 줄).
  *  매주 자동 백업 스위치(서버 화면 기억) / '백업할 것' 종류마다 개수 + 스위치(고른 것은 이 화면 메모리 — 저장 칸은 DB 검사가 auto·intro만 받아 없음) /
  *  지금 백업(마지막 시각) / 백업 폴더 열기 ↗ / 이미 있는 것 한 줄. 첫 화면 요약은 마지막 백업 날짜(onSummary). */
@@ -119,7 +153,7 @@ export function mountRecordBackup(host, {rt = window.KPTURuntime, onSummary} = {
   host.addEventListener('change', e => {
     const kind = e.target.closest?.('[data-rb-kind]');
     if (kind) { kind.checked ? picked.add(kind.dataset.rbKind) : picked.delete(kind.dataset.rbKind); render(); return; }
-    if (e.target.matches?.('[data-rb-auto]')) { savePrefs({...prefs(), auto: e.target.checked, intro: true}); removeNotice(INTRO_KEY); }
+    if (e.target.matches?.('[data-rb-auto]')) { savePrefs({...prefs(), auto: e.target.checked, intro: true}); removeNotice(INTRO_KEY); if (!e.target.checked) removeNotice(STOPPED_KEY); }
   });
   host.addEventListener('click', async e => {
     if (e.target.closest?.('[data-rb-retry]')) { void load(); return; }
@@ -129,7 +163,7 @@ export function mountRecordBackup(host, {rt = window.KPTURuntime, onSummary} = {
     try {
       result = await runBackup(rt, [...picked]);
       status = {...status, last_at: new Date().toISOString(), last_count: result.count, folder_name: result.root_name || status.folder_name, folder_error: null};
-      removeNotice(FOLDER_KEY);
+      removeNotice(FOLDER_KEY); removeNotice(STOPPED_KEY);
     } catch (err) { error = errorText(err?.message, status?.folder_name); if (FOLDER_PROBLEMS.includes(err?.message)) folderLine(err.message); } // 서버 오류 코드가 runtime 오류 message로 온다(runtime-client.js responseMessage)
     busy = false; render();
   });
@@ -157,16 +191,19 @@ export function startRecordBackup({rt = window.KPTURuntime, now = () => Date.now
   }
   async function auto() {
     if (!prefs().auto || running) return;
+    let last = null;
     try {
       const s = await call(rt, 'status');
-      if (!s?.connected) return;
+      if (!s?.connected) { if (s) stoppedLine(rt, 'DRIVE_NOT_CONNECTED', null, now()); return; }
+      last = s.last_at;
       if (FOLDER_PROBLEMS.includes(s.folder_error)) { folderLine(s.folder_error); return; } // 폴더 문제면 자동 백업을 하지 않고 알린다
       if (!autoDue(prefs().auto, s.last_at, now())) return;
       const kinds = defaultKinds(s.kinds);
       if (!kinds.length) return;
       doneLine(await runBackup(rt, kinds));
     } catch (err) {
-      if (FOLDER_PROBLEMS.includes(err?.message)) folderLine(err.message); // 폴더 문제는 알린다. 그 밖은 조용히: 다음에 앱을 열 때 다시
+      if (FOLDER_PROBLEMS.includes(err?.message)) folderLine(err.message); // 폴더 문제는 알린다
+      else stoppedLine(rt, err?.message, last, now()); // 연결 끊김·14일 넘게 안 된 것만 알린다. 그 밖은 조용히: 다음에 앱을 열 때 다시
     }
   }
   if (viewPrefs.status?.() === 'ok') intro(); else window.addEventListener('kptu:view-prefs-ready', intro, {once: true});

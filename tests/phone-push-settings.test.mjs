@@ -175,3 +175,9 @@ test('운영자 알림 종류는 수집 멈춤·아침 묶음·저녁 묶음이�
   assert.deepEqual([...COLLECT_KINDS].sort(), ['collect_stall', 'evening'], "FORGETWORK ④-b: '아침 묶음'은 모두에게");
   for (const k of COLLECT_KINDS) assert.ok(KIND_KEYS.includes(k));
 });
+
+test('최근 알림: 구글 연결 끊김 알림(gl:)은 보낸 종류가 아니라 구글 연결로 보인다', async () => {
+  const {recentItems} = await import('../app/phone-push-model.mjs'), {linkNamed} = await import('../app/phone-push-settings.js');
+  const row = ref_key => ({kind: 'task_due', ref_key, at: '2026-12-16T23:03:00Z', open: '/work/app/?view=tasks', opened: false});
+  assert.deepEqual(linkNamed(recentItems({items: [row('gl:2026-12-17'), row('td:2026-12-17')]})).map(i => i.line), ['12/17 08:03 · 구글 연결', '12/17 08:03 · 할 일 기한']);
+});

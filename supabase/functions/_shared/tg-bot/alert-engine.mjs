@@ -9,6 +9,7 @@
 // 가족·통화 내용은 재료로 읽지 않는다(구글 달력·할 일, 원장 약속, 조직 기록만).
 // 로그를 남기지 않는다(제목·이름·본문이 새지 않게 이 파일에는 로그 호출이 없다).
 
+import { openPath } from './open-path.mjs';
 import { isSheetEvent, sheetKey, readSheet, buildSheet, readOpenTasks } from './event-sheet.mjs';
 
 const KST = 9 * 3600 * 1000;
@@ -330,6 +331,15 @@ export function buildPromise(a, appUrl = '') {
   if (a.hidden > 0) lines.push(`알림에 내용을 넣지 않은 약속 ${a.hidden}건은 앱에서 보세요.`);
   return { text: lines.join('\n'), alert: a.key, buttons: promiseButtons(p, a.canClose, appUrl) };
 }
+
+// 구글 연결이 끊긴 날의 한 줄. 구글을 읽어야 하는 알림을 하나도 안 켰으면 알리지 않는다. 밤에는 미뤘다가 아침 첫 판에 보낸다. 하루 한 번(열쇠 glink:<날짜>).
+export const LINK_PATH = openPath('google_task'); // [구글 할 일 다시 연결]이 뜨는 자리
+export const linkKey = now => `glink:${kst(now).day}`;
+export const wantsLink = ({ now, prefs, items = [], sent = new Set() }) => !isNight(kst(now).minutes) && !sent.has(linkKey(now))
+  && (['morning', 'prep_eve', 'prep_day', 'event', 'evening'].some(k => prefs[k].on) || (prefs.task.on && items.some(it => it.kind === 'task')));
+export function buildLink(key, appUrl = '') {
+  return { text: '구글 연결이 끊겨 일정·할 일 알림이 멈췄어요. 앱에서 다시 연결해 주세요.', alert: key, buttons: appUrl ? [[{ label: '앱에서 열기', url: appUrl }]] : [] };
+}
 export const FORGET_PATH = '?view=basket'; // 잊지 말기(지난 약속 묶음이 있는 화면)
 
 // ── 실행 ────────────────────────────────────────────────────────────────────────────────────
@@ -347,13 +357,13 @@ export const toMs = v => { const n = typeof v === 'number' ? v : Date.parse(Stri
 const mark = (ctx, args) => ctx.tool('tgb_alert_mark', args);
 export const appUrlOf = (ctx, path) => { try { return typeof ctx.appUrl === 'function' ? String(ctx.appUrl(path) || '') : ''; } catch { return ''; } };
 
-// 하루치 복사본을 구글에서 새로 읽어 저장한다(오늘·내일 이틀). 답 { snapshot, events }: 달력이나 할 일을 못 읽으면(예외 포함) snapshot은 null(옛 복사본을 그대로 쓴다).
+// 하루치 복사본을 구글에서 새로 읽어 저장한다(오늘·내일 이틀). 답 { snapshot, events, broken? }(broken = 다시 연결해야 풀림): 달력이나 할 일을 못 읽으면(예외 포함) snapshot은 null(옛 복사본을 그대로 쓴다).
 //   할 일만 못 읽었으면 새로 읽은 일정(events)은 준다 — 일정 전 한 장은 할 일 없이도 보낸다.
 async function refreshDay(ctx, google, now) {
   const today = kst(now).day;
   const from = dayStartMs(today);
   const ev = await google.listEvents(ctx, new Date(from).toISOString(), new Date(from + 2 * DAY_MS).toISOString(), { ownOnly: true }).catch(() => null);
-  if (!ev?.ok) return { snapshot: null, events: null };
+  if (!ev?.ok) return { snapshot: null, events: null, broken: ev?.reconnect === true };
   const tasks = await readOpenTasks(ctx, google);
   const snapshot = toSnapshot({ events: ev.events, tasks: tasks || [], partial: ev.partial }, now);
   if (!tasks) return { snapshot: null, events: snapshot.events };
@@ -365,14 +375,14 @@ async function refreshDay(ctx, google, now) {
 async function recheck(ctx, google, a, now) {
   if (a.kind === 'event' || a.kind === 'prep_day' || a.kind === 'prep_eve' || a.kind === 'sheet') {
     const r = await google.getEvent(ctx, a.event.cal, a.event.id);
-    if (!r?.ok) return { go: false, why: 'unknown' };
+    if (!r?.ok) return { go: false, why: 'unknown', broken: r?.reconnect === true };
     if (!r.event || r.event.own === false) return { go: false, why: 'gone' };
     if (r.event.allDay || r.event.startMs !== a.event.startMs) return { go: false, why: 'moved' };
     return { go: true, event: { ...a.event, title: clip(r.event.title || a.event.title, 120), location: clip(r.event.location || '', 80), orgs: r.event.organizationIds || [] } };
   }
   if (a.kind === 'task') {
     const r = await google.getTask(ctx, a.item.taskId);
-    if (!r?.ok) return { go: false, why: 'unknown' };
+    if (!r?.ok) return { go: false, why: 'unknown', broken: r?.reconnect === true };
     if (!r.task || r.task.done) return { go: false, why: 'gone' };
     if (r.task.due && r.task.due > kst(now).day) return { go: false, why: 'moved', due: r.task.due };
     return { go: true, task: r.task };
@@ -416,6 +426,7 @@ export async function runTick(ctx, deps = {}) {
     const waiting = d.waiting ? { count: d.waiting.count || 0, hidden: d.waiting.hidden || 0, canClose: d.waiting.can_close === true, fresh: d.waiting.fresh || [] } : null;
     const base = { now, prefs, muted: Array.isArray(d.muted) ? d.muted : [], sent, items, waiting, lastDirectMs: toMs(d.last_direct_at) };
     let retry = false;
+    let broken = false; // 구글 연결이 끊김(다시 연결해야 풀림)
 
     const google = deps.google === undefined ? await loadGoogle() : deps.google;
     const cache = d.cache && d.cache.day ? { day: d.cache.day, fetchedAt: toMs(d.cache.fetched_at), stale: !!d.cache.stale } : null;
@@ -428,6 +439,7 @@ export async function runTick(ctx, deps = {}) {
       const digest = picked.send.some(a => DIGEST_KINDS.includes(a.kind)) || !snapshot || eveDue;
       if (needsRefresh({ now, cache, digest })) {
         const fresh = await refreshDay(ctx, google, now);
+        broken = fresh.broken === true;
         if (fresh.snapshot) snapshot = fresh.snapshot; else retry = true;
         if (fresh.events) picked = pickAlerts({ ...base, snapshot, sheetEvents: fresh.events });
       }
@@ -462,6 +474,7 @@ export async function runTick(ctx, deps = {}) {
         extra = google ? await recheck(ctx, google, a, now) : { go: false, why: 'unknown' };
       }
       if (!extra.go) {
+        if (extra.broken) broken = true;
         if (extra.why === 'unknown') { await mark(ctx, { release: a.key }); retry = true; continue; } // 확인을 못 했으면 다음 번에 다시 본다(30분 안).
         if (a.kind === 'task') {
           // 끝냈거나 지운 할 일은 알리지 않고 예약을 닫는다. 날짜를 뒤로 옮겼으면 같은 시각으로 그날에 다시 건다(알림 장부만 바뀜).
@@ -486,6 +499,11 @@ export async function runTick(ctx, deps = {}) {
       else if (a.kind === 'once') reply = buildOnce(a);
       else if (a.kind === 'waiting') reply = buildPromise(a, appUrlOf(ctx, FORGET_PATH));
       if (reply) replies.push(reply);
+    }
+    if (broken && wantsLink({ now, prefs, items, sent })) {
+      const key = linkKey(now);
+      const claim = await mark(ctx, { claim: key });
+      if (claim?.ok && claim.data?.claimed === true) replies.push(buildLink(key, appUrlOf(ctx, LINK_PATH)));
     }
     // 다음에 깰 시각을 적는다(서버는 이 시각이 된 사람만 깨운다).
     const left = items.filter(it => it.atMs > now);
