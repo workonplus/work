@@ -329,6 +329,7 @@ on:
       - 'tests/ledger-import-fixture.mjs'
       - 'tests/ledger-browse-model.test.mjs'
       - 'tests/global-search-model.test.mjs'
+      - 'tests/global-search-people.test.mjs'
       - 'tests/find-match-model.test.mjs'
       - 'tests/ledger-candidate-model.test.mjs'
       - 'tests/ledger-auto-model.test.mjs'
@@ -820,6 +821,7 @@ on:
       - 'tests/ledger-import-fixture.mjs'
       - 'tests/ledger-browse-model.test.mjs'
       - 'tests/global-search-model.test.mjs'
+      - 'tests/global-search-people.test.mjs'
       - 'tests/find-match-model.test.mjs'
       - 'tests/ledger-candidate-model.test.mjs'
       - 'tests/ledger-auto-model.test.mjs'
@@ -1623,7 +1625,7 @@ jobs:
         run: node --test tests/english-labels.test.mjs
 
       - name: Global search model (SEARCH-전체검색 words, highlights, Google filters, groups, error codes)
-        run: node --test tests/global-search-model.test.mjs
+        run: node --test tests/global-search-model.test.mjs tests/global-search-people.test.mjs
 
       - name: Find-alike model (SEARCH-비슷한것찾기 spaces, typos, initials, jamo boundary, prefix, ranking)
         run: node --test tests/find-match-model.test.mjs

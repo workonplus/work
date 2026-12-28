@@ -14,7 +14,7 @@ import {sheetTitle} from './folder-dest-sheet.mjs';
 import {colorChoiceHtml,colorFromButton} from './folder-look.js';
 import {folderRowItems,FOLDER_ROW_LABEL} from './folder-row-menu.mjs'; // V91-MU1 ③ 폴더 줄 ⋯ 한 표
 import {colorOf,dropZone,folderDropPlan,placeAt,isSamePlace} from './folder-look-model.mjs';
-import {setLibraryFolderColor,createLibraryFolder,putDocumentInFolder,setFolderItemOrder} from './library-folder-data.js';
+import {createLibraryFolder,putDocumentInFolder} from './library-folder-data.js';
 import {paneDropAt} from './library-drop.js';
 import {createEdgeScroll,installDragEdgeScroll,followTouch} from './drag-edge-scroll.js';
 import {createDragGhost,setDragGhostImage} from './drag-ghost.js'; // S69-29 끄는 동안 따라오는 반투명 조각(노트 폴더 보기와 같은 공용 부품)
@@ -68,7 +68,7 @@ export function mountLibraryFolders({api,esc,state,reload,reread=reload,render=(
   // 자료·폴더 옮기기와 폴더 순서(library-quick-move.js). 다른 저장(run)은 앞서 누른 옮기기가 서버에 들어간 뒤에 한다.
   // 첫 화면에는 쓰지 않으므로 처음 옮길 때(끌기를 시작하거나 옮길 곳 창을 열 때 미리) 받는다.
   let moves=null,movesAsked=null;
-  const loadMoves=()=>movesAsked??=import('./library-quick-move.js').then(m=>moves=m.createQuickMoves({api,state:s,render:()=>calmDraw(render),reload:reread}),e=>{movesAsked=null;throw e});
+  const loadMoves=()=>movesAsked??=import('./library-quick-move.js').then(m=>moves=m.createQuickMoves({api,state:s,render:()=>calmDraw(render),reload:reread,notes}),e=>{movesAsked=null;throw e});
   const canMove=async()=>{if(busy)return false;try{await loadMoves()}catch{status('옮기기를 시작하지 못했어요. 다시 해 주세요.',true);return false}return !busy};
   const where=id=>`?id=eq.${enc(id)}&workspace_id=eq.${enc(s().workspace)}`;
 
@@ -76,20 +76,19 @@ export function mountLibraryFolders({api,esc,state,reload,reread=reload,render=(
   // 만든 뒤·옮긴 뒤에는 그 자리가 보이도록 위 토글을 연다(프로젝트 토글 → 상위 폴더들).
   const chain=(projectId,folderId)=>{const keys=['p:'+(projectId||'none')];let f=folderId?folder(folderId):null,guard=0;const up=[];while(f&&guard++<FOLDER_DEPTH+2){up.unshift('f:'+f.id);f=f.parent_id?folder(f.parent_id):null}return [...keys,...up]};
   const createFolder=(projectId,parentId,name)=>run(()=>api(T_FOLDERS,{method:'POST',prefer:'return=minimal',body:{workspace_id:s().workspace,project_id:projectId||null,parent_id:parentId||null,name,sort_order:nextSortOrder(sibs(projectId,parentId))}}),'폴더를 만들었어요.').then(ok=>{if(ok)reveal(chain(projectId,parentId));return ok});
-  const patchName=(id,name,done)=>run(()=>api(T_FOLDERS+where(id),{method:'PATCH',prefer:'return=minimal',body:{name}}),done);
-  // 이름 바꾸기: 저장하면 줄 위 한 줄에 '이름을 바꿨어요 · 되돌리기'(자료 줄 이름 바꾸기와 같은 방식). 그 사이 또 바뀌었으면 되돌리지 않는다.
+  // 이름 바꾸기·색: 바로 바뀌고 서버 쓰기는 뒤에서(요청 3885, library-quick-move.js). 거절되면 제자리로 + 까닭·[다시 시도].
+  // '이름을 바꿨어요 · 되돌리기'(자료 줄 이름 바꾸기와 같은 방식). 그 사이 또 바뀌었으면 되돌리지 않는다.
   const renameFolder=async(id,name)=>{
-    const before=folder(id)?.name;
-    const ok=await patchName(id,name,'');
-    if(ok&&before!==undefined&&before!==name)say('이름을 바꿨어요 ·',{undo:async()=>{if(folder(id)?.name!==name){say('그 사이 이름이 또 바뀌어 되돌리지 않았어요.');return}await patchName(id,before,'이름을 되돌렸어요.')}});
-    return ok;
+    if(!await canMove())return false;
+    const before=folder(id)?.name;if(before===undefined||before===name)return false;
+    status('');const m=moves.renameFolder(id,name);
+    told(m.job,say('이름을 바꿨어요 ·',{undo:async()=>{if(folder(id)?.name!==name){say('그 사이 이름이 또 바뀌어 되돌리지 않았어요.');return false}const ok=await m.undo();if(ok)status('이름을 되돌렸어요.');return ok}}));
+    return true;
   };
-  // 폴더 색(1~8, 기본 = null): 서버 함수(owner만)로 바로 저장하고 다시 읽어 그린다. 같은 폴더를 보이는 모든 곳(토글 머리·폴더 고르기 창)이 이 값 하나를 읽는다. 실패하면 그대로 두고 알린다.
+  // 폴더 색(1~8, 기본 = null): 서버 함수(owner만)로 저장한다. 같은 폴더를 보이는 모든 곳(토글 머리·폴더 고르기 창)이 이 값 하나를 읽는다.
   async function colorFolder(id,color){
-    const f=folder(id);if(!f||busy||colorOf(f)===color)return false;
-    const ok=await run(()=>setLibraryFolderColor(api,id,color),'');
-    if(!ok)status('폴더 색을 저장하지 못했어요. 잠시 뒤 다시 해 주세요.',true);
-    return ok;
+    if(!folder(id)||colorOf(folder(id))===color||!await canMove())return false;
+    status('');moves.colorFolder(id,color);return true;
   }
   // 폴더 하나를 parentId(없으면 맨 위) 안 맨 끝으로. 돌려줌 {job, undo} 또는 busy면 null.
   async function shiftFolder(id,parentId){if(!await canMove())return null;const f=folder(id);if(!f)return null;const pid=f.project_id||null;status('');const m=moves.moveFolders([{id,parent_id:parentId||null,sort_order:nextSortOrder(sibs(pid,parentId))}]);reveal(chain(pid,parentId));return m}
@@ -217,7 +216,7 @@ export function mountLibraryFolders({api,esc,state,reload,reread=reload,render=(
     else if(action==='rename')startRename(id,trigger);
     else if(action==='toggle')toggleNode('f:'+id);
     else if(action==='move')moveFolderSheet(f,trigger);
-    else if(action==='paint'){colorFor='f:'+id;colorReopen=true;queueMicrotask(()=>{colorReopen=false;if(trigger?.isConnected)menu.open(trigger)})}
+    else if(action==='paint'){void loadMoves().catch(()=>{});colorFor='f:'+id;colorReopen=true;queueMicrotask(()=>{colorReopen=false;if(trigger?.isConnected)menu.open(trigger)})}
     else if(action==='namesort')void nameSortFolder(id);
     else if(action==='settings')void openSettings(f,trigger);
     else if(action==='sort')void receive?.sort?.(trigger);
@@ -299,6 +298,7 @@ export function mountLibraryFolders({api,esc,state,reload,reread=reload,render=(
   // trigger가 왼쪽 나무 줄이면(나무 줄 우클릭 → [이름 바꾸기]) 그 나무 줄이 입력칸이 된다. 오른쪽 목록에 그 폴더 줄이 없을 때도 나무 줄로.
   function startRename(id,trigger=null){
     const f=folder(id);if(!f||busy)return;
+    void loadMoves().catch(()=>{}); // 이름을 쓰는 동안 미리 받아 둔다
     if(renaming){if(renaming.id===id){renaming.input.focus();return}renaming.finish(true)}
     let head=trigger?.closest?.('#libraryFolderNav,[data-lu-pane-i]')?null:headOf('f:'+id),nameEl=head?.querySelector('.lu-node-name');
     if(!head||!nameEl){const b=navBtnOf(id,trigger);if(!b)return;head=b.closest('.ft-row')||b.parentElement;nameEl=b}
@@ -648,32 +648,21 @@ export function mountLibraryFolders({api,esc,state,reload,reread=reload,render=(
     return [...files,...noteRows];
   }
   const canNameSort=f=>sibs(f.project_id||null,f.id).length>1||(itemOrderReady(f)&&folderEntries(f.id).length>1);
-  async function writeItemOrder(id,manual,files,noteOrders){
-    await setFolderItemOrder(api,id,manual,files);
-    for(const n of noteOrders)await notes.setOrder(n.id,n.order);
-  }
   async function nameSortFolder(id){
+    if(!await canMove())return false;
     const f=folder(id);if(!f)return false;
     const plan=nameSortPlan(sibs(f.project_id||null,id));
     const wasManual=f.item_sort==='manual',entries=itemOrderReady(f)?folderEntries(id):[];
     const items=entries.length?itemNameSortPlan(entries,{manual:wasManual}):{save:false,files:[],notes:[]};
     if(!plan.length&&!items.save){say('이미 이름 순이에요.');return false}
-    const prev=plan.map(p=>({id:p.id,sort_order:folder(p.id).sort_order}));
-    const was=new Map(entries.map(e=>[e.kind+':'+e.id,e.order]));
-    const prevFiles=items.files.map(x=>({document_id:x.document_id,sort_order:was.get('file:'+x.document_id)??null}));
-    const prevNotes=items.notes.map(x=>({id:x.id,order:was.get('note:'+x.id)??null}));
-    const ok=await run(async()=>{
-      for(const p of plan)await api(T_FOLDERS+where(p.id),{method:'PATCH',prefer:'return=minimal',body:{sort_order:p.sort_order}});
-      if(items.save)await writeItemOrder(id,true,items.files,items.notes);
-    });if(!ok)return false;
-    say('이름 순으로 정리했어요 ·',{undo:()=>{
+    // 하위 폴더 순서와 파일·노트 순서는 따로 보낸다(둘 다 바로 보임). 하나만 거절되면 그쪽만 제자리로.
+    status('');const did=[plan.length&&moves.moveFolders(plan),items.save&&moves.orderInside(id,items.files,items.notes)].filter(Boolean);
+    const line=say('이름 순으로 정리했어요 ·',{undo:()=>{
       const now=new Map(folderEntries(id).map(e=>[e.kind+':'+e.id,e.order]));
       if(plan.some(p=>Number(folder(p.id)?.sort_order)!==p.sort_order)||items.files.some(x=>now.has('file:'+x.document_id)&&now.get('file:'+x.document_id)!==x.sort_order)
         ||items.notes.some(x=>now.has('note:'+x.id)&&now.get('note:'+x.id)!==x.order)){say('그 사이 순서가 또 바뀌어 되돌리지 않았어요.');return Promise.resolve(false)}
-      return run(async()=>{
-        for(const p of prev)await api(T_FOLDERS+where(p.id),{method:'PATCH',prefer:'return=minimal',body:{sort_order:p.sort_order}});
-        if(items.save)await writeItemOrder(id,wasManual,prevFiles,prevNotes);
-      },'되돌렸어요.')}});
+      return undone(Promise.all(did.map(m=>m.undo())).then(all=>all.every(Boolean)))}});
+    for(const m of did)told(m.job,line);
     return true;
   }
   async function dragMoveFolder(id,parentId){
@@ -806,14 +795,15 @@ export function mountLibraryFolders({api,esc,state,reload,reread=reload,render=(
       const el=t.closest(ROW);if(!el||(el.matches('summary')&&renaming)||(el.matches('.ft-row')&&!folder(el.querySelector('[data-lu-nav]')?.dataset.luNav||'')))return;
       cancel();
       const canDrag=touchOk();
-      touch={el,x:e.clientX,y:e.clientY,grabbed:false,moved:false,drop:null,at:Date.now(),canDrag,timer:setTimeout(()=>{
-        if(!touch||touch.el!==el)return;
-        touch.grabbed=true;
+      const grab=()=>{
+        if(!touch||touch.el!==el||touch.grabbed)return;
+        clearTimeout(touch.timer);touch.grabbed=true;
         if(canDrag){touch.drag=dragFrom(el,true);drag=touch.drag;pokeDrag();if(touch.drag){void loadMoves().catch(()=>{});el.classList.add('lu-grabbed');markDragging(touch.drag)}}
         // S70-10: 끄는 동안 목록이 다시 그려져('n개 더 보기' 열림) 처음 누른 칸이 빠져도 끌기가 이어지게(공용 followTouch).
         touch.unbind=followTouch(t,{move:onMove,end:onEnd,cancel:onCancel});
         try{navigator.vibrate?.(12)}catch{}
-      },LONG_MS)};
+      };
+      touch={el,x:e.clientX,y:e.clientY,grabbed:false,moved:false,drop:null,at:Date.now(),t:e.timeStamp,canDrag,grab,timer:setTimeout(grab,LONG_MS)};
     });
     area.addEventListener('pointermove',e=>{
       if(!touch||touch.grabbed||e.pointerType!=='touch')return;
@@ -833,6 +823,8 @@ export function mountLibraryFolders({api,esc,state,reload,reread=reload,render=(
     area.addEventListener('touchmove',onMove,{passive:false});
     const onEnd=e=>{
       if(!touch)return;
+      // 화면이 바쁘면 손 떼기가 밀린 타이머보다 먼저 온다: 누른 시간이 LONG_MS를 넘었으면 꾹 누르기다(event-open.js·feed-hold.js와 같은 규칙).
+      if(!touch.grabbed&&e.timeStamp-touch.t>=LONG_MS)touch.grab();
       if(!touch.grabbed){cancel();return}
       if(e.cancelable)e.preventDefault();
       const {el,moved,drop,drag:d}=touch;

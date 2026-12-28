@@ -1,7 +1,7 @@
 // TGSEND2 PR4(요청 #4636): '보낼 글 확인' 칸의 글자·판단(app/tg-confirm-model.mjs)과 보낸 글 까닭(app/tg-send-model.mjs). 지어낸 자료만.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {cleanName, fileSize, peopleOf, draftView, confirmError, outcome} from '../app/tg-confirm-model.mjs';
+import {cleanName, fileSize, peopleOf, draftView, confirmError, outcome, plainText, textProblem, editCode, editError, TEXT_MAX} from '../app/tg-confirm-model.mjs';
 import {resultLabel, sendLine} from '../app/tg-send-model.mjs';
 
 const preview = people => ['텔레그램에서는 이렇게 보입니다', `받는 곳(${people.length}):`, ...people, '────────', '가상 글', '────────', '확인: …'].join('\n');
@@ -81,4 +81,17 @@ test('단체방 초안: 단체방 표시·인원수, 인원수를 모르면 read
   assert.equal(resultLabel('failed', 'GONE', ''), '실패 · 없는 계정');
   const line = sendLine({id: 'j1', text: '가상', recipient_count: 1}, [{job_id: 'j1', position: 1, name: '가상지부 간부방', status: 'sent', peer_kind: 'channel'}]);
   assert.deepEqual([line.sum, line.people], ['단체방에 보냄', [{name: '[단체방] 가상지부 간부방', result: '보냄'}]]);
+});
+
+test('글 고치기: 서버가 된다고 한 초안만, 글자 수는 서버처럼 글자로 세고 빈 글은 파일이 있을 때만', () => {
+  assert.equal(draftView(draft(), []).canEdit, false); // 서버가 아직 옛 판
+  assert.equal(draftView(draft({editable: true}), []).canEdit, true);
+  assert.equal(plainText(' \n 가\r\n나\t\n'), '가\n나');
+  assert.equal(textProblem('\n ', false), '보낼 글이 비었어요.'); assert.equal(textProblem('', true), '');
+  assert.equal(textProblem('😀'.repeat(TEXT_MAX)), ''); assert.match(textProblem('가'.repeat(TEXT_MAX + 1)), /4,097자 \(4,096자까지\)/);
+});
+test('글 고치기 거절: 서버 글자 → 이름, 함수가 없으면 준비 중, 됐는지 모르면 빈 이름. 늘 쓴 글이 남았다고 말한다', () => {
+  assert.equal(editCode({status: 409, message: 'CHANGED'}), 'CHANGED'); assert.equal(editCode({serverCode: 'DRAFT_EXPIRED', message: 'edit'}), 'DRAFT_EXPIRED');
+  assert.equal(editCode({status: 404, message: 'Could not find the function'}), 'NOT_READY'); assert.equal(editCode({code: 'network_error', message: '네트워크'}), '');
+  assert.match(editError('NOT_READY'), /아직 준비 중/); assert.match(editError(''), /저장하지 못했어요\. 쓴 글은 그대로/); assert.match(editError('CHANGED'), /저장하지 못했어요/);
 });

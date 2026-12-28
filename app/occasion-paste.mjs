@@ -71,7 +71,10 @@ export function readPaste(raw, today) {
   else if ((m = dateLine.match(/(\d{1,2})\s*월\s*(\d{1,2})\s*일/)) && /^\d{4}-\d{2}-\d{2}$/.test(today || '')) {
     const y = +today.slice(0, 4);                       // 해가 없으면 다가오는 날
     let s = valid(y, m[1], m[2]);
-    if (s && s < today) s = valid(y + 1, m[1], m[2]);
+    // 방금 지난 날(60일 안)은 지난 그날로 둔다: 1월 초에 붙인 '12월 30일'을 1년 뒤로 잡지 않게(텔레그램 봇·글 속 날짜와 같은 수).
+    const ago = d => d ? Math.round((Date.parse(today) - Date.parse(d)) / 864e5) : -1, last = valid(y - 1, m[1], m[2]);
+    if (s && s > today && ago(last) >= 0 && ago(last) <= 60) s = last;
+    else if (s && s < today && ago(s) > 60) s = valid(y + 1, m[1], m[2]);
     r.date = s;
   }
   const after = m ? dateLine.slice(dateLine.indexOf(m[0]) + m[0].length) : dateLine;

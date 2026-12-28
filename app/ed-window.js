@@ -23,6 +23,8 @@
 //   photos, files, shortcuts, forms — passed to the editor (ed-editor.js createDocEditor): [사진]·[파일] for this text, and the markdown line shortcuts.
 //   keep(value) — INPUT-쓰던글임시저장(요청 5020번): what to leave on the server while writing ({kind, target, base, body}, null = nothing); resume = the draft
 //                  taken over from an earlier window (input-draft.js). No keep → nothing is left there.
+//   backKeeps — 뒤로가기로 닫혀도 여는 곳이 onClose에서 쓴 글을 받아 제 칸에 둔다(줄 수정 칸에서 연 큰 창). keep도 backKeeps도 없는 창은 글을 맡길 곳이 없으므로
+//          고친 글이 있으면 뒤로가기(폰 옆으로 밀기)에서도 [✕]와 같은 물음을 연다(기능 점검 12/28: 묻지 않고 사라지던 글).
 //   auto — 습관 근력 운동 내용(habit-note.js): 쓰는 대로 저장한다. 멈추면 save.run을 부르고(한 번에 하나씩 차례로), 닫을 때는 묻지 않고 남은 글까지 저장한다.
 //          아래 줄에 [취소]가 없다. onClose의 done = 마지막 저장이 끝나는 약속({ok, value, text}) — 창이 닫힌 뒤라 저장 못 한 것은 여는 곳이 알린다.
 //          올라가는 사진이 있으면 글부터 저장하고, 창 뒤에서 다 올린 다음 한 번 더 저장한 뒤 끝난다.
@@ -116,7 +118,7 @@ function closeChoices() {
 }
 
 export function openEdWindow({title = '크게 쓰기', doc = null, text = '', convert = null, save = null, limit = 0, textOnly = false, draft = false, keepOpen = false, saveUnchanged = false,
-  placeholder = '', label = '본문', head: headNode = null, foot = null, dirty = null, photos = null, files = null, onFiles = null, shortcuts = false, blocks = null, noteLinks = null, calendar = false, tasks = null, forms = null, spot = null, keep = null, resume = null, auto = false, finish = null, remove = null, onClose = () => {}} = {}) {
+  placeholder = '', label = '본문', head: headNode = null, foot = null, dirty = null, photos = null, files = null, onFiles = null, shortcuts = false, blocks = null, noteLinks = null, calendar = false, tasks = null, forms = null, spot = null, keep = null, resume = null, backKeeps = false, auto = false, finish = null, remove = null, onClose = () => {}} = {}) {
   // One big window at a time: this one is replaced when another opens.
   current?.close({silent: true});
   if (bigWindowOpen()) return null;
@@ -332,6 +334,15 @@ export function openEdWindow({title = '크게 쓰기', doc = null, text = '', co
       close({back: fromBack}); return; }
     ask();
   }
+  // 뒤로가기(폰 옆으로 밀기, mobile-modal-history.js kptuBack): 쓰던 글이 서버(keep)나 여는 곳의 칸(backKeeps)에 남는 창은 지금처럼 묻지 않고 닫힌다.
+  // 남길 곳이 없는 창은 고친 글이 있으면 닫지 않고(창의 기록 칸은 다시 쌓인다) [✕]와 같은 물음을 그 뒤에 연다. 고친 것이 없으면 묻지 않는다.
+  shell.kptuBack = () => {
+    if (closed) return true;
+    if (asking || leavingTab) return false;
+    if (keep || backKeeps || saving || auto || !editor || !changed()) { requestClose({fromBack: true}); return true; }
+    queueMicrotask(() => { if (!closed) ask(); });
+    return false;
+  };
   function onTab(e) {
     const tab = e.target.closest?.(TABS);
     if (!tab || closed) return;

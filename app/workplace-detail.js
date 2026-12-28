@@ -394,7 +394,7 @@ async function wdOpenRecordWindow(x,{text=x.raw_text??'',form=null,base=x,fieldO
   const shape={title:'큰 창에서 수정',aria:'기록 저장',limit:WD_RECORD_MAX},put=({value,text:letters,base:from})=>wdSaveRecord(id,orgId,{text:letters,value,base:from});
   // 저장 답이 오기 전에 창을 닫았는데 저장되지 않았으면 쓴 글을 들고 맨 위 줄로 알린다.
   const late=watchLate((input,r)=>keepLateEdit({name:word('조직 기록'),...input,base,changed:!!r.fresh,put,open:o=>m.openRecordEditWindow({...shape,...o}),done:()=>{if(wdOrg?.id!==orgId)return;if(form?.isConnected)wdUpEditEnd(form,false);else if(!wdUpEditing(document.querySelector('#wdUpdates')||document))wdRenderUpdates()}}));
-  m.openRecordEditWindow({...shape,doc:hasDoc(base)?base.doc:null,text,
+  m.openRecordEditWindow({...shape,doc:hasDoc(base)?base.doc:null,text,backKeeps:!!fieldOnClose,
     save:input=>late.run(input,async()=>{const {value,text:letters}=input;
       if(!same())return {ok:false,message:'기록 화면이 바뀌어 저장하지 못했어요.'};
       if(!letters.trim())return {ok:false,message:'내용을 입력해 주세요.'};

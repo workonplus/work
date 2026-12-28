@@ -265,8 +265,18 @@ test('parseWhen: 해 넘김 — 12월에 1/5는 다음 해, 며칠 전 날짜는
   // 경계: 180일 전(6/27)까지는 올해, 그보다 앞(6/26)은 다음 해
   assert.equal(when('6/27').date, '2026-06-27');
   assert.equal(when('6/26').date, '2027-06-26');
-  // 1월에 쓴 12/28은 올해 12월(앞날)
-  assert.equal(parseWhen('12/28', new Date('2027-01-03T10:00:00+09:00')).date, '2027-12-28');
+  // 기능 점검 12/28: 1월 초에 쓴 12/28·12/30은 며칠 전(지난해)의 그날 — 1년 뒤로 잡지 않고 past로 알린다
+  const JAN = new Date('2027-01-03T10:00:00+09:00');
+  assert.deepEqual(parseWhen('12/28 가상', JAN), W('2026-12-28', null, null, '가상', true));
+  assert.deepEqual(parseWhen('12월 30일 가상', JAN), W('2026-12-30', null, null, '가상', true));
+  assert.equal(parseTask('12/30 가상', JAN).date, '2026-12-30');
+  assert.equal(parseEvent('12/30 14:00 가상', JAN).date, '2026-12-30');
+  // 경계: 지난해 그날이 60일 안(11/4)이면 지난해, 61일 전(11/3)은 올해의 앞날
+  assert.equal(parseWhen('11/4', JAN).date, '2026-11-04');
+  assert.equal(parseWhen('11/3', JAN).date, '2027-11-03');
+  // 앞날은 그대로: 1월의 1/5·3/1
+  assert.deepEqual(parseWhen('1/5 가상', JAN), W('2027-01-05', null, null, '가상'));
+  assert.equal(parseWhen('3/1', JAN).date, '2027-03-01');
   // 1월에 쓴 1/2(어제)는 올해, past
   assert.deepEqual(parseWhen('1/2 가상', new Date('2027-01-03T10:00:00+09:00')), W('2027-01-02', null, null, '가상', true));
 });

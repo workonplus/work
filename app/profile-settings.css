@@ -37,17 +37,22 @@
 .account-delete-dialog .acd-foot .status{margin:0;font-size:12px;flex:1;min-width:0}
 .account-delete-dialog .acd-foot .status.error{color:var(--kptu-danger)}
 /* TGSEND2 PR4(요청 4636): '텔레그램 보내기' 장 맨 위 '보낼 글 확인' 칸(tg-confirm.js). 줄·단추 모양은 공용, 여기서는 글·그림 자리와 단추 줄 자리만.
-   단추 줄은 받는 사람·그림이 많아도 늘 하단바 위에 보인다(자판이 올라오면 하단바 높이가 0이 되어 자판 바로 위). */
+   단추 줄은 받는 사람·그림이 많아도 늘 하단바 위에 보인다(자판이 올라오면 하단바 높이가 0이 되어 자판 바로 위).
+   고치는 칸(.tgc-input)은 글과 같은 크기·줄 높이라 글이 제자리에서 칸으로 바뀐다(높이는 auto-grow.js). */
 #profileView .tgc-title{display:flex;justify-content:space-between;gap:var(--ds-button-gap)}
 #profileView .tgc-body{display:flex;flex-direction:column;align-items:flex-start;gap:var(--ds-gap-bar);padding:var(--ds-row-pad-y) var(--ds-row-pad-x)}
 #profileView .tgc-text{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;max-width:100%;margin:0;font-size:var(--ds-text-row);line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
 #profileView .tgc-text.tgc-open{display:block;overflow:visible}
+#profileView .tgc-write{display:flex;flex-direction:column;align-items:flex-start;gap:var(--ds-gap-bar);width:100%}
+#profileView :is(.tgc-write:empty,.tgc-acts[hidden]){display:none}
+#profileView .tgc-acts{display:flex;gap:var(--ds-button-gap)}
+#profileView .tgc-input{display:block;box-sizing:border-box;width:100%;min-height:var(--ds-compact-height);resize:none;font:inherit;font-size:var(--ds-text-row);line-height:1.5;overflow-wrap:anywhere}
 #profileView .tgc-file{max-width:100%;margin:0;color:var(--kptu-muted);font-size:var(--ds-text-meta);line-height:1.4;overflow-wrap:anywhere}
 #profileView .tgc-photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(8em,1fr));gap:var(--ds-button-gap);width:100%;margin:0;padding:0;list-style:none}
 #profileView .tgc-photo{display:flex;align-items:center;justify-content:center;aspect-ratio:4/3;border-radius:var(--kptu-radius-sm);background:var(--kptu-surface-subtle);color:var(--kptu-muted);font-size:var(--ds-text-meta);overflow:hidden}
 #profileView .tgc-photo img{width:100%;height:100%;object-fit:contain}
 #profileView .tgc-outcome .sl-label{white-space:normal}
-#profileView .tgc-actions{position:sticky;bottom:calc(var(--kptu-mobile-tab-height,0px) + var(--kptu-switch-dock,0px) + env(safe-area-inset-bottom,0px));z-index:1;justify-content:flex-end;padding:var(--ds-gap-bar) 0;background:var(--kptu-bg)}
+#profileView .tgc-actions{position:sticky;bottom:calc(var(--kptu-mobile-tab-height,0px) + var(--kptu-switch-dock,0px) + env(safe-area-inset-bottom,0px) + var(--kptu-keyboard-inset,0px));z-index:1;justify-content:flex-end;padding:var(--ds-gap-bar) 0;background:var(--kptu-bg)}
 #profileView [data-tgc],#profileView [data-tgc-result]{margin-bottom:var(--ds-gap-pane)}
 /* TGSEND2 PR4 ②: 같은 장의 [주소록](tg-contacts.js). 줄은 공용 .sl-row, 여기서는 고치는 칸의 자리만. */
 #profileView .tgk{margin-top:var(--ds-gap-pane)}
