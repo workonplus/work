@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 
-const G=await import('../../supabase/functions/note-import/guard.ts');
+const G=await import('../../supabase/functions/_shared/address-guard.ts');
 const A=await import('../../supabase/functions/note-import/article.ts');
 const H=await import('../../supabase/functions/note-import/handler.ts');
 const F=await import('../../supabase/functions/_shared/feed-fetch.ts');
@@ -177,7 +177,7 @@ test('address shape table: http, other schemes, IP literals, local/internal name
  // 받는 모양: https + 공개 이름 + 기본 포트.
  for(const url of ['https://example.org/news/1','https://www.example.org/a?b=1#c','https://example.org:443/x','https://xn--9d0bm3m.example.org/'])assert.ok(G.noteImportUrl(url),url);
  // 뉴스 채널 기사와 같은 규칙을 그대로 쓴다(두 벌 아님).
- assert.match(readFileSync('supabase/functions/note-import/guard.ts','utf8'),/import \{ openArticleUrl \} from "\.\.\/_shared\/news-url\.ts";/);
+ assert.match(readFileSync('supabase/functions/_shared/address-guard.ts','utf8'),/import \{ openArticleUrl \} from "\.\/news-url\.ts";/);
  for(const url of [...SHAPE_BLOCKED,'https://example.org/a'])assert.equal(G.noteImportUrl(url)?.href??null,F.openArticleUrl(url)?.href??null,url);
 });
 
@@ -542,7 +542,7 @@ test('registration: verify_jwt true in the deploy table, CORS wrapper, shared re
  assert.match(rows[0],/\| \*\*true\*\* \|/);assert.match(rows[0],/배포 대기|운영 중\(버전은 functions list\)/);
  const index=read('supabase/functions/note-import/index.ts');
  assert.match(index,/verify_jwt=true/);assert.match(index,/Deno\.serve\(withWebCors\(createNoteImportHandler\(/);
- const handler=read('supabase/functions/note-import/handler.ts'),guard=read('supabase/functions/note-import/guard.ts'),article=read('supabase/functions/note-import/article.ts');
+ const handler=read('supabase/functions/note-import/handler.ts'),guard=read('supabase/functions/_shared/address-guard.ts'),article=read('supabase/functions/note-import/article.ts');
  assert.match(handler,/import \{ ACCEPT_HTML, makeFeedReader, type FeedLog \} from "\.\.\/_shared\/feed-fetch\.ts";/);
  assert.match(handler,/import \{ guessLang, readArticlePage \} from "\.\.\/news-feed\/page\.ts";/);
  assert.match(handler,/const allow = \(next: string\) => \{ const u = noteImportUrl\(next\); if \(!u\) guard\.shape = true; return u; \};/);assert.match(handler,/doFetch: makeGuardedFetch\(doFetch, deps\.resolve, guard, \{ stop: stop\.signal \}\)/);

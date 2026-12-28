@@ -58,7 +58,6 @@ test('서버 키로 자료를 읽는 Edge는 휴지통 자료를 직접 거른�
   assert.match(read('supabase/functions/document-actions/index.ts'), /app_documents\?id=eq\.\$\{encodeURIComponent\(id\)\}&deleted_at=is\.null&select=id,workspace_id,file_id,file_name,mime_type,file_size,extraction_status/);
   const lib = read('supabase/functions/library-files/index.ts');
   assert.equal((lib.match(/\.eq\('id',documentId\)\.is\('deleted_at',null\)\.maybeSingle\(\)/g) || []).length, 2);
-  assert.match(read('supabase/functions/document-ai-index/index.ts'), /\.in\('id',ids\)\.is\('deleted_at',null\)/);
   assert.match(read('supabase/functions/workspace-drive/index.ts'), /\.eq\('id',documentId\)\.is\('deleted_at',null\)\.maybeSingle\(\)/);
   assert.match(read('supabase/functions/drive-summary/core.mjs'), /dbRows\('app_documents', \{[^}]*deleted_at: 'is\.null' \}\)/);
   assert.match(read('supabase/functions/_shared/hwp-edit.ts'), /&deleted_at=is\.null&select=id,workspace_id,file_id,file_name&limit=1/);

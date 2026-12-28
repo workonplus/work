@@ -101,8 +101,8 @@ test('every edge function that can call AI passes the cap (or is operator-only)'
   const src=p=>readFileSync(new URL(p,dir),'utf8');
   const files=readdirSync(dir,{recursive:true}).map(f=>String(f).split('\\').join('/')).filter(f=>/\.(ts|mjs|js)$/.test(f)&&!f.includes('node_modules/'));
   const callers=files.filter(f=>/https:\/\/(api\.openai\.com|generativelanguage\.googleapis\.com|api\.anthropic\.com)/.test(src(f).replace(/^\s*\/\/.*$/gm,''))).sort();
-  assert.deepEqual(callers,['ai-assist/handler.ts','collector-feed/handler.ts','document-actions/brief.ts','document-ai-index/index.ts','library-files/index.ts',
-    'meeting-ai-draft/index.ts','meeting-ai-ingest/index.ts','meeting-transcribe/index.ts','news-feed/handler.ts','outside-feed/handler.ts','page-ai-draft/index.ts','plant-info/handler.ts']);
+  assert.deepEqual(callers,['ai-assist/handler.ts','collector-feed/handler.ts','document-actions/brief.ts','library-files/index.ts',
+    'meeting-ai-draft/index.ts','meeting-transcribe/index.ts','news-feed/handler.ts','outside-feed/handler.ts','plant-info/handler.ts']);
   for(const f of callers.filter(f=>f!=='collector-feed/handler.ts'))assert.match(src(f),/checkAiUserCap\(|assertAiUserCap\(|aiMonthStop\(/,f);
   // 수집 함수는 작업공간을 서버가 운영자 기능에서 정한다(이용자 작업공간으로는 돌지 않음).
   assert.match(src('collector-feed/handler.ts'),/FEATURE_WORKSPACE_FN = "app_operator_feature_workspace"/);

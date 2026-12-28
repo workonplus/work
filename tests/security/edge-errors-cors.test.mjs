@@ -61,9 +61,9 @@ test('web CORS echoes only the six owned origins (ORGMOVE2: Pages is workonplus.
 });
 
 const FN = new URL('../../supabase/functions/', import.meta.url);
-const WRAPPED = ['account-delete', 'ai-assist', 'arsenal-photo', 'record-backup', 'basket-files', 'cloud-files', 'collector-feed', 'csp-report', 'document-actions', 'document-ai-index', 'drive-summary', 'event-media', 'gdrive-photos',
-  'google-calendar', 'google-tasks', 'library-files', 'meeting-ai-draft', 'meeting-ai-ingest', 'meeting-files', 'meeting-transcribe', 'mcp-read', 'news-feed',
-  'note-import', 'onedrive-photos', 'outside-feed', 'page-ai-draft', 'phone-push', 'photo-looks-drive', 'plant-info', 'release-notes-sync', 'share-page-media', 'tg-bot', 'tg-send', 'wardrobe-sheet', 'weather-feed', 'workspace-drive'];
+const WRAPPED = ['account-delete', 'ai-assist', 'arsenal-photo', 'record-backup', 'basket-files', 'cloud-files', 'collector-feed', 'csp-report', 'document-actions', 'drive-summary', 'gdrive-photos',
+  'google-calendar', 'google-tasks', 'library-files', 'meeting-ai-draft', 'meeting-files', 'meeting-transcribe', 'mcp-read', 'news-feed',
+  'note-import', 'onedrive-photos', 'outside-feed', 'phone-push', 'photo-looks-drive', 'plant-info', 'release-notes-sync', 'share-page-media', 'tg-bot', 'tg-send', 'wardrobe-sheet', 'weather-feed', 'workspace-drive'];
 // 자기 출처 목록을 따로 가진 공개·로그인 전달 함수, 그리고 410만 돌려주는 퇴역 함수.
 const OWN_ORIGINS = ['auth-handoff', 'public-policy-drive', 'share-page-read', 'push-notifications'];
 
@@ -82,8 +82,8 @@ test('no Edge function source sends a wildcard CORS origin; Web2 functions go th
   }
 });
 
-const SAFE = ['document-actions', 'document-ai-index', 'event-media', 'google-calendar', 'google-tasks', 'library-files', 'meeting-ai-draft',
-  'meeting-ai-ingest', 'meeting-files', 'page-ai-draft', 'public-policy-drive', 'workspace-drive'];
+const SAFE = ['document-actions', 'google-calendar', 'google-tasks', 'library-files', 'meeting-ai-draft',
+  'meeting-files', 'public-policy-drive', 'workspace-drive'];
 
 test('old functions return no raw error text and log no raw detail', () => {
   for (const name of SAFE) {

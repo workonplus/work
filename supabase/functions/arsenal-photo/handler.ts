@@ -8,7 +8,7 @@
 // ② 그 사람이 owner인 작업공간 행이 정확히 하나(403).
 // ③ 운영자 기능 키 'arsenal'(서버 허용 표, service role 함수 app_operator_feature_workspace)이 가리키는 작업공간이 ②와 같을 때만(403 feature_off).
 //    화면이 보낸 사용자·작업공간 값은 쓰지 않는다(몸통은 {url} 하나뿐, 다른 키는 400). 일반 사용자에게 열린 프록시가 아니다.
-// 바깥 요청 안전(주소 모양·이름 풀이·리다이렉트 재검사는 note-import/guard.ts, 읽기는 _shared/feed-fetch.ts — 새로 만들지 않고 그대로 쓴다):
+// 바깥 요청 안전(주소 모양·이름 풀이·리다이렉트 재검사는 _shared/address-guard.ts, 읽기는 _shared/feed-fetch.ts — 새로 만들지 않고 그대로 쓴다):
 // - https만 · 포트 443만 · 아이디/비밀번호 없음 · IP 숫자(10진·16진·IPv6)·localhost·내부 이름·Supabase 호스트 거절.
 // - 요청 직전마다 이름을 풀어 하나라도 사설·루프백·링크로컬·메타데이터·예약 주소면 보내지 않는다. 리다이렉트는 3번, 매번 같은 검사.
 // - 쿠키·Authorization·Referer 없음(공용 읽기 머리글은 User-Agent·Accept·Accept-Language뿐). User-Agent는 저장소 규칙(reader-headers.ts)대로
@@ -21,7 +21,7 @@
 import { isDelegatedToken } from "../_shared/delegated-token-guard.mjs";
 import { makeFeedReader, type FeedLog } from "../_shared/feed-fetch.ts";
 import { readBoundedJson } from "../_shared/bounded-json.mjs";
-import { makeGuardedFetch, newGuardState, noteImportUrl, type GuardState, type Resolve } from "../note-import/guard.ts";
+import { makeGuardedFetch, newGuardState, noteImportUrl, type GuardState, type Resolve } from "../_shared/address-guard.ts";
 
 export type Env = (name: string) => string | undefined;
 export type ArsenalPhotoDeps = {

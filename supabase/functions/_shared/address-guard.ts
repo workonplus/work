@@ -1,5 +1,5 @@
-// note-import 주소 안전 규칙(설계 docs/design/note-import-by-url.md 3절).
-// 사용자가 넣은 주소를 서버가 대신 열기 때문에(SSRF), 읽기 전에 두 가지를 모두 본다.
+// 열린 주소 읽기의 공용 안전 규칙(설계 docs/design/note-import-by-url.md 3절). 쓰는 곳: note-import · arsenal-photo · news-feed(채널 기사·주소로 보관) · collector-feed(제목 미리 읽기).
+// 정해진 목록 밖의 주소를 서버가 대신 열 때, 읽기 전에 두 가지를 모두 본다.
 // 1) 주소 모양: 뉴스 채널 기사와 같은 열린 주소 규칙(_shared/news-url.ts openArticleUrl)을 그대로 쓴다 — 규칙을 두 벌 두지 않는다.
 //    https만, 기본 포트만, 아이디·비밀번호 없음, 숫자 IP·IPv6·localhost·점 없는 이름·내부 이름·Supabase 호스트 거절, 2000자 안쪽.
 // 2) 이름 풀이 뒤 주소: 이름을 풀어 나온 주소가 하나라도 공개 주소가 아니면 요청을 보내지 않는다(사설·루프백·링크로컬·메타데이터·예약 대역).
@@ -7,7 +7,7 @@
 //    응답에서는 '안쪽 주소로 풀림'과 '이름을 못 풂'을 가르지 않는다(둘 다 unreachable) — 서버에서 본 이름 풀이 결과를 밖에 알리지 않는다.
 // 남는 위험(PR 본문 9항): 확인한 뒤 실제 연결 사이에 이름이 다른 주소로 바뀌는 경우(DNS 재바인딩)는 이 확인으로 못 막는다.
 //    Edge 런타임의 fetch는 연결할 주소를 고정하는 방법이 없다. 사설망 차단은 런타임에도 기댄다(news-url.ts 머리 주석과 같음).
-import { openArticleUrl } from "../_shared/news-url.ts";
+import { openArticleUrl } from "./news-url.ts";
 
 export const RESOLVE_TIMEOUT_MS = 3000;
 export const RESOLVE_MAX_ADDRESSES = 32;
@@ -83,7 +83,7 @@ export function isPublicIp(ip: unknown): boolean {
 }
 
 // ---- 읽기 전 확인(이름 풀이) -----------------------------------------------------------------------------------------
-// resolve: 호스트 이름 → 그 이름의 주소 목록(A·AAAA). 못 풀면 던지거나 빈 목록. 운영에서는 index.ts가 런타임 DNS 조회로 만든다.
+// resolve: 호스트 이름 → 그 이름의 주소 목록(A·AAAA). 못 풀면 던지거나 빈 목록. 운영에서는 runtimeResolve()가 런타임 DNS 조회로 만든다.
 export type Resolve = (host: string) => Promise<string[]>;
 // 한 요청 동안 '보내지 않은 까닭'. 하나라도 서면 그 가져오기는 글을 돌려주지 않는다.
 export type GuardState = {
@@ -161,4 +161,9 @@ export function makeResolve(dns: DnsLookup | null | undefined): Resolve {
     if (!out.length) throw new Error("resolve_failed");
     return out;
   };
+}
+// 이 런타임의 DNS 조회로 만든 이름 풀이. 그 기능이 없으면 위 makeResolve가 닫힌 쪽으로 실패한다.
+export function runtimeResolve(): Resolve {
+  const resolveDns = (globalThis as { Deno?: { resolveDns?: DnsLookup } }).Deno?.resolveDns;
+  return makeResolve(typeof resolveDns === "function" ? (host, type) => resolveDns(host, type) : null);
 }

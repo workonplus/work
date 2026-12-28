@@ -54,12 +54,9 @@ export const AI_ASSIST_KIND_FEATURES = Object.freeze({
 // ai-assist 밖에서 AI를 부르는 곳 → 기능 키. 시험이 각 파일의 실제 호출과 대조한다.
 export const FUNCTION_FEATURES = Object.freeze({
   'library-files': 'library',        // 자료실 파일 읽기·제목·한 줄
-  'document-ai-index': 'library',    // 자료 색인(요약·핵심어)
   'document-actions': 'library',     // 자료 브리핑
-  'meeting-ai-ingest': 'meeting',    // 회의 자료 넣기
   'meeting-ai-draft': 'meeting',     // 회의 요약 초안
   'meeting-transcribe': 'meeting',   // 녹음 뒤 서버 요약(OpenAI). Gemini 전사는 app_ai_external_usage에 따로 남는다.
-  'page-ai-draft': 'other',          // (옛) 팀 AI 초안
   'collector-feed': 'telegram',      // 텔레그램 판정·가족 기록 뽑기
   'news-feed': 'news',               // 뉴스 요약·제목·[번역]
   'outside-feed': 'news',            // 사회운동 [번역]·찾는 말 넓히기

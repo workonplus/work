@@ -37,7 +37,7 @@ function harness({take=()=>({status:200,body:{ok:true,news:false,taken:0,dup:0,w
     if(method==='GET')return respond([]);
     return respond('',201);
   };
-  const handler=createCollectorFeedHandler({
+  const handler=createCollectorFeedHandler({resolve: async () => ['93.184.216.34'], 
     env:n=>({SUPABASE_URL:SB,SUPABASE_SERVICE_ROLE_KEY:'synthetic-service-role-key',COLLECTOR_FEED_SECRET:SECRET})[n],
     fetch:doFetch,now:()=>NOW,sleep:async()=>{},log:(code,detail)=>calls.logs.push(JSON.stringify({code,...(detail||{})})),
   });

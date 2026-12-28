@@ -128,8 +128,8 @@
   ]
  },
  "home": {
-  "files": 266,
-  "kb": 3141,
+  "files": 265,
+  "kb": 3136,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -342,7 +342,6 @@
    "resurface-model.mjs",
    "row-marks.mjs",
    "row-menu.js",
-   "row-more.js",
    "row-swipe-model.mjs",
    "row-swipe.js",
    "runtime-client.js",
