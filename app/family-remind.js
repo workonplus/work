@@ -7,12 +7,9 @@
 // - FORGET-업무노트(2026-11-28 사용자 결정): 같은 부품을 kind 'work'로 한 번 더 붙이면 '업무 · 기억할 것'(업무 노트, family-note-send.mjs LISTS.work).
 //   규칙·본 기록·[↻ 다른 줄]·줄 ⋯ [과거 기록으로]가 모두 같고, 칸 이름과 읽는 노트만 다르다.
 // - FORGET-업무메모입력(2026-12-12 사용자 결정 "잊지말기 창에 업무 기록으로 수기로 입력해서 보낼 입력창 하나 … 랜덤으로 3개씩 보여주는 건 유지"):
-//   업무 칸에만 한 줄 입력칸. Enter = 업무 노트 맨 위 '☐ 메모' 한 줄(family-note-send.js addLineHere — [업무 노트에]와 같은 길, 서버 저장,
-//   업무 노트가 아직 없으면 처음 한 번 폴더를 골라 만든다). 빈 글은 막고, 더한 뒤 입력칸을 비우고 초점은 그대로, 실패하면 글을 남기고 상태 줄에 알린다.
-//   업무 칸은 처음부터 늘 머리 줄 + 입력칸을 그리고(열 때 최종 모양, basket.js가 정적으로 붙임), 줄은 읽은 뒤 칸 안에 채운다.
-//   노트를 못 읽은 채로는 쓰지 않는다(있는 업무 노트를 모른 채 새로 만들지 않게).
-// - FORGET-가족메모입력(2026-12-13 사용자 결정 "가족에도 위에처럼 입력창 하나 추가"): 가족 칸에도 같은 한 줄 입력칸.
-//   Enter = 가족 '잊지 말기' 노트 맨 위 '☐ 메모' 한 줄([가족 노트에]와 같은 길). 가족 칸은 가족 노트가 있을 때만 그리므로(없으면 칸 없음) 입력칸도 그때만 보인다.
+//   한 줄 입력칸. Enter = 그 노트 맨 위 '☐ 메모' 한 줄(family-note-send.js addLineHere, 업무 노트가 없으면 처음 한 번 폴더를 골라 만든다).
+//   빈 글은 막고, 더한 뒤 비우고 초점은 그대로, 실패하면 글을 남기고 상태 줄에 알린다. 노트를 못 읽은 채로는 쓰지 않는다(새로 만들지 않게).
+//   업무 칸은 처음부터 늘 머리 줄 + 입력칸을 그리고, 줄은 읽은 뒤 칸 안에 채운다. 가족 칸(2026-12-13 사용자 결정)은 가족 노트가 있을 때만.
 //   입력칸은 처음 한 번 만들고 다시 그리기(paintNow)는 그 위 칸만 바꾼다(입력 글·초점·폰 자판을 빼앗지 않음).
 import {esc} from './notice-box.mjs';
 import {seoulDateKey} from './meeting-time.js';
@@ -44,7 +41,7 @@ export function mountFamilyRemind(host, {rt = window.KPTURuntime, win = window, 
   const spec = listSpec(kind), head = esc(spec.head), work = spec.kind === 'work';
   // known: 서버에서 한 번 읽어 본 뒤(없음·실패 포함) 참. onState(HOME-오늘한장 홈 '기억할 것' 줄)는 그릴 때마다 {known, count, first}를 받는다.
   // failed(요청 4823): 물어봤지만 못 읽음 — '없음'과 구분한다.
-  // find: 찾는 중의 판정(잊지 말기 '…에서 찾기', setFind). 그동안은 날마다 고른 3줄 대신 그 노트에서 맞는 줄을 모두 보이고, 맞는 줄이 없으면 칸째 없다.
+  // find: 찾는 동안은 고른 3줄 대신 맞는 줄 모두(없으면 칸째 없음, 장부 Q8).
   let find = null, found = [];
   const rows = () => (find ? found : picks);
   let note = null, picks = [], total = 0, run = 0, status = '', loaded = false, adding = false, known = false;
@@ -109,7 +106,6 @@ export function mountFamilyRemind(host, {rt = window.KPTURuntime, win = window, 
     if (got.next) await save({...got.next});
   }
   const look = () => { found = find && note ? remindLines(listDocOf(note)).filter(l => find.hit(l.text)) : []; };
-  // 판정을 받아 다시 그리고 맞은 줄 수를 돌려준다. null = 찾기 끝(원래 3줄 그대로).
   function setFind(next) {
     if (!next && !find) return 0;
     find = next || null; look(); paint();

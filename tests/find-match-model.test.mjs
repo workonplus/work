@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {compileFind, plainSnippet, markParts, rankFound, wantsMeaning, looksSentence, inPeriod, initialsOf, jamoOf, initialOf} from '../app/find-match-model.mjs';
+import {plainSnippet} from '../app/global-search-model.mjs';
+import {compileFind, markParts, rankFound, wantsMeaning, looksSentence, inPeriod, initialsOf, jamoOf, initialOf} from '../app/find-match-model.mjs';
 
 // SEARCH-비슷한것찾기 ①(S70-67): 모든 찾기가 함께 쓰는 글자 비슷 찾기. 이름·글은 지어낸 것.
 const hit = (q, s) => compileFind(q).test(s);

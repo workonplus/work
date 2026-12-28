@@ -2,7 +2,7 @@
 // 검색어 나누기·검사(서버 app_search_records와 같은 규칙), 형광 구간, Google 일정·할 일 거르기, 묶음 합치기·정렬,
 // 오류 코드 → 안내 글. 화면(global-search.js)과 자료(global-search-data.js)가 함께 쓴다.
 import {word} from './brand/brand.mjs';
-import {compileFind, plainSnippet} from './find-match-model.mjs'; // S70-67 SEARCH-비슷한것찾기: 브라우저가 찾는 묶음(일정·할 일)은 공용 글자 비슷 찾기
+import {compileFind} from './find-match-model.mjs'; // S70-67 SEARCH-비슷한것찾기: 브라우저가 찾는 묶음(일정·할 일)은 공용 글자 비슷 찾기
 
 export const MIN_WORD = 2, MAX_WORDS = 6, MAX_WORD = 100, MAX_QUERY = 200, CAP = 200, PREVIEW = 3, PAGE = 20, SNIPPET_RADIUS = 40;
 // 서버 종류(설계 7절). 일기는 어디에도 없다(서버 허용 목록이 최종 경계).
@@ -118,6 +118,22 @@ export function snippetAround(text, words, radius = SNIPPET_RADIUS) {
     return (from > 0 ? '…' : '') + s.slice(from, to) + (to < s.length ? '…' : '');
   }
   return null;
+}
+
+// 찾은 글 미리보기(한 줄 토막)에서 마크다운 기호를 걷어 낸다 — 전체 검색·내 성명 찾기가 같이 쓰는 한 곳. 저장된 글은 바꾸지 않는다.
+// 서버가 줄바꿈을 빈칸으로 합치고 앞뒤를 잘라 보내므로(짝이 잘린 '**'·줄 가운데 온 '###') 줄 단위 규칙(note-preview.mjs)으로는 걷히지 않는다.
+export function plainSnippet(text) {
+  const s = String(text ?? '');
+  if (!/[#|*`~_>\[\]-]/.test(s)) return s;
+  return s
+    .replace(/!?\[([^\]]*)\]\((?:https?:|mailto:|\/)[^)\s]*\)/g, '$1')
+    .replace(/(^|[\s…|])[-*+]\s+\[[ xX]\](?=\s|$)/g, '$1')
+    .replace(/(^|[\s…|])#{1,6}(?=\s|$)/g, '$1').replace(/^>+\s+/, '')
+    .replace(/\*\*|~~|`+/g, '')
+    .replace(/(^|[\s…|(])__(?=\S)|(\S)__(?=$|[\s….,)|])/g, '$1$2')
+    .replace(/(^|[\s…|]):?-{3,}:?(?=[\s…|]|$)/g, '$1')
+    .replace(/\s*\|[\s|]*/g, ' · ')
+    .replace(/\s+/g, ' ').replace(/^(…?)\s*(?:· )+/, '$1').replace(/(?: ·)+\s*(…?)$/, '$1').trim();
 }
 
 const time = v => { const n = Date.parse(v || ''); return Number.isFinite(n) ? n : -Infinity; };
