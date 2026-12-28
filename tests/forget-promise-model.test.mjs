@@ -47,8 +47,11 @@ test('읽기: 원장 안 지킨 약속과 같은 경로(제목·상대·확인�
   assert.equal(got.count, 2);
   assert.deepEqual(got.items[0], {id: 'a', title: '약속 가', counterparty: '상대 가', followUpOn: '2026-12-10'});
   assert.equal(asked[0][0], path);
-  assert.deepEqual(await readPromises({rt: {api: async () => { throw new Error('401'); }}, workspaceId: 'ws-1', today: TODAY}), {status: 'failed'});
-  assert.deepEqual(await readPromises({rt: {api: async () => ({})}, workspaceId: 'ws-1', today: TODAY}), {status: 'failed'});
+  // 기능 점검 12/28: 읽다가 실패(통신·서버 오류)는 lost — 목록이 '없음' 대신 못 읽었다고 알린다. 없는 기능이라 거절된 것(4xx)은 알리지 않는다.
+  assert.deepEqual(await readPromises({rt: {api: async () => { throw new Error('끊김'); }}, workspaceId: 'ws-1', today: TODAY}), {status: 'failed', lost: true});
+  assert.deepEqual(await readPromises({rt: {api: async () => { throw Object.assign(new Error('x'), {status: 503}); }}, workspaceId: 'ws-1', today: TODAY}), {status: 'failed', lost: true});
+  assert.deepEqual(await readPromises({rt: {api: async () => { throw Object.assign(new Error('x'), {status: 403}); }}, workspaceId: 'ws-1', today: TODAY}), {status: 'failed', lost: false});
+  assert.deepEqual(await readPromises({rt: {api: async () => ({})}, workspaceId: 'ws-1', today: TODAY}), {status: 'failed', lost: true});
   assert.deepEqual(await readPromises({rt, workspaceId: '', today: TODAY}), {status: 'failed'});
 });
 

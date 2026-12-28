@@ -57,6 +57,8 @@
 /* TGSEND2 PR4 ②: 같은 장의 [주소록](tg-contacts.js). 줄은 공용 .sl-row, 여기서는 고치는 칸의 자리만. */
 #profileView .tgk{margin-top:var(--ds-gap-pane)}
 #profileView .tgk-row{cursor:pointer}
+#profileView .tgk-row[hidden]{display:none}
+#profileView [data-tgk-many] .tgk-row{content-visibility:auto;contain-intrinsic-size:auto 44px} /* 줄이 많으면 화면 밖 줄은 그리지 않는다(files.css와 같은 방식) */
 @media (min-width:761px) and (hover:hover){ #profileView .tgk-row:not(:hover,:focus-within) .tgk-more{visibility:hidden} }
 #profileView .tgk-new{margin-left:var(--ds-row-pad-x)}
 #profileView button.tgk-found{width:100%;text-align:left;cursor:pointer}
