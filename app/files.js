@@ -10,7 +10,7 @@ import {announceDock} from './upload-progress.js';
 import {slotBox, slotImg, slotFailed} from './img-slot.js';
 import {nearOptions} from './photo-queue.mjs'; // 사진 미리 받기 여유 폭 규칙 한 곳
 import {lookLayout, lookOf, lookValue, stepLook, lookCols, thumbWanted, FILES_LOOK_KEY} from './files-look-model.mjs';
-import {SOURCES, SOURCE_NAME, SHELVES, SHELF_NAME, SYNC_EVERY_MS, SHELF_LIMIT, FIND_LIMIT, FIND_WAIT_MS,
+import {SOURCES, SOURCE_NAME, SHELVES, SHELF_NAME, SYNC_EVERY_MS, SHELF_LIMIT, FIND_LIMIT, FIND_CUT_TEXT, FIND_WAIT_MS,
   TEXT_PREVIEW_BYTES, PDF_FIRST_PAGES, SORTS, SORT_KEYS, SORT_NAME, SORT_DESC_FIRST, kindOf, kindLabel, kindIcon, kindSvg, previewKind, sizeText, folderCountText, isLockedItem, dayText, fullTime,
   directUrl, directType, syncDue, syncFailStep, syncOk, applySyncReply, sortRows, validSort, rowKey, applyChanges, touchesCounts, trailNames, trailIds, pathText, folderKey, treeRows,
   placeOf, whereOf, cleanQuery, findSummary, errorText, failReason, moveCheck, pickRange, groupBySource, touchedFolders, moveTargetOk,
@@ -2209,7 +2209,7 @@ function paintListNow(p) {
     // LIB-사진숨김나머지: 찾은 사진도 줄에서 빼고 맨 아래 [사진 n](개수 그대로). 종류 거르기 '사진'이면 줄로 보인다.
     const {rest, photos} = p.ff?.kind === 'image' ? {rest: found, photos: []} : fxSplit(found), pk = fxPhotoKey(p, '');
     const foundRows = rest.map(r => rowHtml(p, r, {withPath: true})).join('') + (photos.length ? fxPhotoToggle(pk, photos.length) + fxPhotoGridHtml(p, photos, pk, 0, '') : '');
-    patchHtml(list, findBarHtml(p) + (found.length ? `${fileHeadHtml(true, p)}<div class="fx-rows fx-with-path" role="list">${foundRows}</div>` : emptyHtml(p.found.length ? '거른 뒤 남은 것 없음' : '찾은 것 없음')));
+    patchHtml(list, findBarHtml(p) + (found.length ? `${fileHeadHtml(true, p)}<div class="fx-rows fx-with-path" role="list">${foundRows}</div>` : emptyHtml(p.found.length ? '거른 뒤 남은 것 없음' : '찾은 것 없음')) + (p.found.length >= FIND_LIMIT ? emptyHtml(FIND_CUT_TEXT, {attrs: 'data-fx-find-cut'}) : ''));
     list.dataset.fxMode = 'find'; delete list.dataset.fxLook;
     mountThumbs(list);
     return;

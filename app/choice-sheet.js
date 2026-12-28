@@ -1,4 +1,4 @@
-import {emptyHtml} from './wait-state.js';
+import {emptyHtml, waitInlineHtml} from './wait-state.js';
 // Shared native selection sheet, originally the home quick-input sheet (PR 428).
 import {WIDE_QUERY,placeAnchored,bottomInset,clearAnchored,followAnchor,dragByTitle} from './anchored-popup.js';
 import {word} from './brand/brand.mjs';
@@ -48,13 +48,16 @@ const searchText=value=>String(value||'').toLowerCase().replace(/\s+/g,'');
 // S52-01 UI-사업영역조직고르기창: saveLabel names the multi footer's keep button (default 저장, e.g. 넣기). A render() view with
 // searchAlways keeps the search box on a phone (bottom sheet) too and filters there. While the box holds text the sheet carries
 // .home-choice-searching, so a list that folds its rows (area-org-picker.js) can show every match.
-export function createChoiceSheet({id,titleId,historyKey,canOpen,choices,render,onSelect,onError,anchored,multi=()=>null,onCommit=()=>{},width=0,saveLabel='저장'}){
+// more(kind, 찾는 글): 목록이 앞부분만 담았을 때 찾는 글을 서버에서 이어 찾는 창(link-line.js)이 준다. 더 찾을 것이 없으면 null, 있으면 render()가 볼 목록에 찾은 줄을 더하는
+// 함수. 글을 멈춘 뒤 한 번 부르고, 그동안에는 '맞는 항목 없음' 대신 기다림을, 실패하면 그 사실을 한 줄로 보인다. 다시 그려도 치던 칸과 굴린 자리는 그대로다.
+const MORE_WAIT_MS=300;
+export function createChoiceSheet({id,titleId,historyKey,canOpen,choices,render,onSelect,onError,anchored,multi=()=>null,onCommit=()=>{},width=0,saveLabel='저장',more=null}){
   const sheet=document.createElement('dialog');sheet.className='home-choice-sheet';sheet.id=id;sheet.setAttribute('aria-labelledby',titleId);
   // render() may return search (the box's label): the box sits above the list, outside its scroll, and filters the choices by name
   // (PC list only; phones keep the sheet as it was).
-  sheet.innerHTML=`<header class="anchored-drag-title"><h2 id="${titleId}"></h2><button type="button" class="icon-btn" data-sheet-close aria-label="선택판 닫기">×</button></header><div class="home-choice-search-box" data-sheet-search-box hidden><input type="search" class="home-choice-search" data-sheet-search autocomplete="off" spellcheck="false">${emptyHtml('맞는 항목 없음', {attrs: 'data-sheet-empty hidden'})}</div><div data-sheet-content></div><footer class="home-choice-foot" data-sheet-foot hidden><span class="home-choice-count" data-sheet-count role="status"></span><button type="button" class="secondary home-choice-cancel" data-sheet-cancel>취소</button><button type="button" class="primary home-choice-save" data-sheet-save>${saveLabel}</button></footer>`;
+  sheet.innerHTML=`<header class="anchored-drag-title"><h2 id="${titleId}"></h2><button type="button" class="icon-btn" data-sheet-close aria-label="선택판 닫기">×</button></header><div class="home-choice-search-box" data-sheet-search-box hidden><input type="search" class="home-choice-search" data-sheet-search autocomplete="off" spellcheck="false">${emptyHtml('맞는 항목 없음', {attrs: 'data-sheet-empty hidden'})}${more ? '<div data-sheet-more role="status" hidden></div>' : ''}</div><div data-sheet-content></div><footer class="home-choice-foot" data-sheet-foot hidden><span class="home-choice-count" data-sheet-count role="status"></span><button type="button" class="secondary home-choice-cancel" data-sheet-cancel>취소</button><button type="button" class="primary home-choice-save" data-sheet-save>${saveLabel}</button></footer>`;
   document.body.append(sheet);dragByTitle(sheet,'header');
-  let active=null,closing=null,epoch=0,unfollow=null;
+  let active=null,closing=null,epoch=0,unfollow=null,moreState='',moreRun=0,moreTimer=0;
   const search=sheet.querySelector('[data-sheet-search]'),searchBox=sheet.querySelector('[data-sheet-search-box]'),empty=sheet.querySelector('[data-sheet-empty]');
   // Hides the choices whose name does not hold the typed text, then any group or section left without a choice. The box is shown
   // only on the PC list; on a phone (bottom sheet) nothing is filtered.
@@ -66,10 +69,16 @@ export function createChoiceSheet({id,titleId,historyKey,canOpen,choices,render,
     content.querySelectorAll('[data-sheet-hide-on-search]').forEach(el=>{el.hidden=!!q;});
     content.querySelectorAll('[data-sheet-section]').forEach(el=>{el.hidden=!!q&&!visible(el);});
     content.querySelectorAll('[data-sheet-label-of]').forEach(el=>{el.hidden=!!q&&!visible(content.querySelector(`[data-sheet-part="${el.dataset.sheetLabelOf}"]`));});
-    empty.hidden=!q||shown>0;
+    empty.hidden=!q||shown>0||!!moreState;
+    const note=sheet.querySelector('[data-sheet-more]');if(note){note.hidden=!q||!(moreState==='fail'||(moreState==='wait'&&!shown));if(note.dataset.state!==moreState){note.dataset.state=moreState;if(moreState==='fail')note.textContent='더 찾지 못했어요. 잠시 뒤 다시 찾아 주세요.';else note.innerHTML=moreState==='wait'?waitInlineHtml():''}}
   }
   // S61-8 UI-고르기창넣기안보임: 찾기로 줄이 늘고 줄면 자리·높이를 다시 맞춘다(place가 filter도 부른다). 아래 끝([넣기]·[취소] 줄)은 늘 화면 안.
-  search.addEventListener('input',()=>{if(active)place();else filter();});
+  search.addEventListener('input',()=>{askMore();if(active)place();else filter();});
+  function askMore(){
+    clearTimeout(moreTimer);const run=++moreRun,q=search.value.trim(),start=more&&active&&!searchBox.hidden&&q?more(active.kind,q):null;moreState=start?'wait':'';if(!start)return;
+    moreTimer=setTimeout(async()=>{let ok=true;try{await start();}catch{ok=false;}if(run!==moreRun||!active)return;moreState=ok?'':'fail';
+      const content=sheet.querySelector('[data-sheet-content]'),top=content.scrollTop;content.innerHTML=render(active.kind).html;sync();place();content.scrollTop=top;},MORE_WAIT_MS);
+  }
   // ↓ from the box goes to the first choice still shown.
   search.addEventListener('keydown',e=>{if(e.key!=='ArrowDown')return;const first=sheet.querySelector('[data-sheet-content] button[data-sheet-value]:not([hidden])');if(first){e.preventDefault();first.focus();}});
   // S54-05 UI-고르기창버튼아래 ②(11/08 사용자 결정): 버튼으로 연 고르기 창은 폰·폴드·PC 모두 누른 버튼 바로 아래 작은 창(아래 자리가 모자라면 위)이다.
@@ -97,7 +106,7 @@ export function createChoiceSheet({id,titleId,historyKey,canOpen,choices,render,
   function paint(){
     if(!active)return;const view=render(active.kind);active.split=!!view.split;sheet.querySelector('h2').textContent=view.title;sheet.dataset.kind=active.kind;
     searchBox.hidden=!view.search;sheet.classList.toggle('home-choice-search-all',!!(view.search&&view.searchAlways));if(view.search){search.placeholder=view.search;search.setAttribute('aria-label',view.search);}else search.value='';
-    const content=sheet.querySelector('[data-sheet-content]');content.innerHTML=view.html;sync();place();
+    const content=sheet.querySelector('[data-sheet-content]');content.innerHTML=view.html;sync();askMore();place();
     const focus=content.querySelector('[aria-pressed="true"]:not([hidden])')||content.querySelector('button:not([hidden])')||sheet.querySelector('[data-sheet-close]');focus.focus({preventScroll:true});focus.scrollIntoView({block:'nearest'});
   }
   // Marks every choice of a multi sheet (the 최근 chip and the list row of one place share its value) and its count.

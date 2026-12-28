@@ -10,6 +10,7 @@ import {splitLife} from './life-folders.mjs';
 import {readTieRows, tiesChanged} from './link-ties.js';
 import {seoulDateKey} from './meeting-time.js';
 import {goneEventError, goneEvent} from './calendar-gone.mjs';
+import {ilikeAny} from './news-find-model.mjs';
 import {recordLinkPair, rowsFromNoteLinks, rowsFromTies, mergeRows, linkKey, goneCopyHidden, secondRows, secondAsk} from './link-model.mjs';
 
 const rtOf = () => window.KPTURuntime;
@@ -226,22 +227,31 @@ function keep(kind, read) {
 }
 const newest = (rows, key) => [...rows].sort((a, b) => String(b[key] || '').localeCompare(String(a[key] || '')) || String(b.id).localeCompare(String(a.id))).slice(0, PICK_LIMIT);
 // 후보마다 {type, ref, title, homeType, note}. 잠긴 것은 그릴 때 rowLocked로 뺀다(창이 떠 있는 사이 잠겨도 글이 남지 않게).
-export async function readCandidates() {
-  const w = enc(ws()), tail = `&limit=${PICK_LIMIT}`;
+// find(찾는 글)이 있으면 types 종류만 서버에서 그 글이 든 것을 찾는다 — 최근 PICK_LIMIT개에 들지 않은 옛 기록도 이을 수 있게(고르기 창 link-line.js more).
+// capped = PICK_LIMIT개를 꽉 채워 받은 종류(그 앞에 더 있을 수 있음). 일정은 앞뒤 두 달만 보므로 넣지 않는다.
+export async function readCandidates({find = '', types = PICK_KINDS} = {}) {
+  const w = enc(ws()), tail = `&limit=${PICK_LIMIT}`, capped = new Set();
+  const words = String(find || '').replace(/[*%_\\"\u0000-\u001f\u007f]/g, ' ').split(/\s+/).filter(Boolean).slice(0, 8), finding = words.length > 0;
+  const hit = (...cols) => finding ? `&or=${enc(ilikeAny(cols, words))}` : '';
+  const want = type => types.includes(type), ask = (type, read) => (want(type) ? read() : Promise.resolve([])).then(rows => { if (rows.length >= PICK_LIMIT) capped.add(type); return rows; });
   await window.KPTUFeatureLock?.ready?.();
-  const held = window.KPTURouter?.current === 'basket' ? window.KPTUNoteLinks?.notes() : null, memos = memoState(); // 노트 화면이 떠 있을 때만 그 목록이 최신이다
+  const held = !finding && window.KPTURouter?.current === 'basket' ? window.KPTUNoteLinks?.notes() : null, memos = memoState(); // 노트 화면이 떠 있을 때만 그 목록이 최신이다
   // 생활(옷장·식물) 노트는 노트 목록과 같이 후보에 없다.
-  const notes = held ? Promise.resolve(newest(held, 'updated_at'))
-    : Promise.all([list(`/rest/v1/app_notes?workspace_id=eq.${w}&kind=eq.note&deleted_at=is.null&select=id,title,record_kind,${NOTE_FOLDER}&order=updated_at.desc,id.desc${tail}`), readNoteFolders(rtOf()).catch(() => null)])
+  const notes = held ? ask('note', async () => newest(held, 'updated_at'))
+    : Promise.all([ask('note', () => list(`/rest/v1/app_notes?workspace_id=eq.${w}&kind=eq.note&deleted_at=is.null${hit('title')}&select=id,title,record_kind,${NOTE_FOLDER}&order=updated_at.desc,id.desc${tail}`)), readNoteFolders(rtOf()).catch(() => null)])
       .then(([rows, fold]) => splitLife(rows.map(withMeta), fold?.folders || []).notes);
   // 조직 기록: 저장된 한 줄(one_line)이 있으면 그 줄만, 없는 기록만 글을 받는다(한 줄이 없는 것은 대개 짧은 기록).
   const records = extra => list(`/rest/v1/app_suborganization_updates?deleted_at=is.null${extra}&organization.workspace_id=eq.${w}&order=occurred_at.desc,id.desc${tail}`);
-  const orgs = () => Promise.all([records('&select=id,one_line,occurred_at,organization:app_suborganizations!inner(name,workspace_id)'), records('&one_line=is.null&select=id,raw_text,organization:app_suborganizations!inner(workspace_id)')])
+  const orgs = (some = '', bare = some) => Promise.all([records(`${some}&select=id,one_line,occurred_at,organization:app_suborganizations!inner(name,workspace_id)`), records(`${bare}&one_line=is.null&select=id,raw_text,organization:app_suborganizations!inner(name,workspace_id)`)])
     .then(([rows, texts]) => { const text = new Map(texts.map(r => [r.id, r.raw_text])); return rows.map(r => ({...r, line: r.one_line || text.get(r.id) || ''})); });
-  const marks = keep('highlight', () => list(`/rest/v1/app_news_highlights?workspace_id=eq.${w}&select=id,quote,source_type,source_id&order=created_at.desc,id.desc${tail}`));
+  // 찾을 때는 줄에 보이는 글(한 줄, 없으면 기록 글)과 조직 이름 두 길.
+  const text = finding ? ilikeAny(['raw_text'], words).slice(1, -1) : '', line = finding ? ilikeAny(['one_line'], words).slice(1, -1) : '', mostly = (kind, read) => finding ? read() : keep(kind, read);
+  const orgRows = ask('org_record', () => finding ? Promise.all([orgs(`&or=${enc(`(${line},and(one_line.is.null,${text}))`)}`, `&or=${enc(`(${text})`)}`), orgs(`&organization.name=ilike.${enc(`*${words.join('*')}*`)}`)])
+    .then(([a, b]) => [...a, ...b.filter(r => !a.some(x => x.id === r.id))]) : keep('org_record', () => orgs()));
+  const marks = ask('highlight', () => mostly('highlight', () => list(`/rest/v1/app_news_highlights?workspace_id=eq.${w}${hit('quote')}&select=id,quote,source_type,source_id&order=created_at.desc,id.desc${tail}`)));
   // 메모는 메모 칸(memo-store.js)이 이미 다 들고 있으면 그것으로.
-  const said = memos.loaded && memos.ready && !memos.legacy ? Promise.resolve(newest(memosNow(), 'created_at'))
-    : keep('memo', () => list(`/rest/v1/app_memos?workspace_id=eq.${w}&select=id,body,target_type,target_id&order=created_at.desc,id.desc${tail}`));
+  const said = ask('memo', () => !finding && memos.loaded && memos.ready && !memos.legacy ? Promise.resolve(newest(memosNow(), 'created_at'))
+    : mostly('memo', () => list(`/rest/v1/app_memos?workspace_id=eq.${w}${hit('body')}&select=id,body,target_type,target_id&order=created_at.desc,id.desc${tail}`)));
   // 밑줄·메모가 달린 노트의 폴더(잠금 판정용)는 한 번에 묻는다.
   const homes = Promise.all([marks.catch(() => []), said.catch(() => [])]).then(([m, s]) => noteFolders([...m.filter(r => r.source_type === 'note').map(r => r.source_id), ...s.filter(r => r.target_type === 'note').map(r => r.target_id)]));
   homes.catch(() => {});
@@ -250,16 +260,16 @@ export async function readCandidates() {
   const features = myFeaturesOrNull().catch(() => null); // 밑줄은 모아 보기와 같은 것만(News 기능이 없으면 News·텔레그램 밑줄 없음)
   const jobs = {
     note: notes.then(rows => rows.filter(n => n.record_kind !== 'report').map(n => ({ref: n.id, title: n.title || '제목 없음', note: n}))),
-    org_record: keep('org_record', orgs).then(rows => rows.map(r => ({ref: r.id, title: [r.organization?.name, r.line].filter(Boolean).join(' · ')}))),
-    meeting: list(`/rest/v1/app_meetings?workspace_id=eq.${w}&deleted_at=is.null&select=id,title&order=meeting_at.desc.nullslast,id.desc${tail}`).then(rows => rows.map(r => ({ref: r.id, title: r.title}))),
-    document: list(`/rest/v1/app_documents?workspace_id=eq.${w}&deleted_at=is.null&select=id,title,file_name&order=created_at.desc,id.desc${tail}`).then(rows => rows.map(r => ({ref: r.id, title: r.title || r.file_name}))),
+    org_record: orgRows.then(rows => rows.map(r => ({ref: r.id, title: [r.organization?.name, r.line].filter(Boolean).join(' · ')}))),
+    meeting: ask('meeting', () => list(`/rest/v1/app_meetings?workspace_id=eq.${w}&deleted_at=is.null${hit('title')}&select=id,title&order=meeting_at.desc.nullslast,id.desc${tail}`)).then(rows => rows.map(r => ({ref: r.id, title: r.title}))),
+    document: ask('document', () => list(`/rest/v1/app_documents?workspace_id=eq.${w}&deleted_at=is.null${hit('title', 'file_name')}&select=id,title,file_name&order=created_at.desc,id.desc${tail}`)).then(rows => rows.map(r => ({ref: r.id, title: r.title || r.file_name}))),
     // 저장한 글: 제목(없으면 출처·주소)만. 직접 쓴 글은 노트 칩에 이미 있어 여기서는 뺀다(같은 기록이 두 번 나오지 않게).
-    reading: !full ? Promise.resolve([]) : list(`/rest/v1/app_reading_items?workspace_id=eq.${w}&deleted_at=is.null&note_id=is.null&select=id,title,site,url&order=saved_at.desc,id.desc${tail}`).then(rows => rows.map(r => ({ref: r.id, title: r.title || r.site || r.url}))),
+    reading: !full ? Promise.resolve([]) : ask('reading', () => list(`/rest/v1/app_reading_items?workspace_id=eq.${w}&deleted_at=is.null&note_id=is.null${hit('title', 'site', 'url')}&select=id,title,site,url&order=saved_at.desc,id.desc${tail}`)).then(rows => rows.map(r => ({ref: r.id, title: r.title || r.site || r.url}))),
     highlight: Promise.all([marks, features]).then(([rows, mine]) => withHome(visibleMarks(rows, {newsOn: marksNewsOn(mine)}), 'source_type', 'source_id', 'quote')),
-    event: eventCandidates(),
+    event: want('event') && !finding ? eventCandidates() : Promise.resolve([]),
     memo: said.then(rows => withHome(rows, 'target_type', 'target_id', 'body')),
   };
-  const out = {failed: []};
+  const out = {failed: [], capped};
   await Promise.all(PICK_KINDS.map(async type => {
     if (LATE_KINDS.includes(type) && !full) { out[type] = []; return; }
     try { out[type] = (await jobs[type]).map(r => ({type, ref: r.ref, ...(r.calendar ? {calendar: r.calendar} : {}), homeType: r.homeType || '', note: r.note || null, title: String(r.title || '제목 없음').replace(/\s+/g, ' ').trim().slice(0, 120)})); }

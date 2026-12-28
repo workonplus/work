@@ -643,6 +643,14 @@ window.addEventListener('kptu:view-changed', e => {
   layer = null; boxLayer = null; state.link = null; state.who = null; state.sum = null; state.edit = null; state.confirm = null; state.box = 'work'; menu.close?.(null, true);
   window.dispatchEvent(new CustomEvent('kptu:where-item', {detail:{view:'calls', name:null}}));
 });
+// 조직을 새로 만들거나 이름을 바꿨다: 조직 선택의 재료만 다시 읽는다. 쓰던 칸이 열려 있으면 다시 그리지 않는다(선택 창은 열 때 이 값을 본다).
+window.addEventListener('kptu:suborganization-updated', async () => {
+  if (!state.loaded) return;
+  const owner = scopeOf(rt), got = await readOrganizations(rt).catch(() => null);
+  if (!got || !state.loaded || owner !== scopeOf(rt) || state.owner !== owner) return;
+  Object.assign(state, {orgs:got.orgs, mine:got.mine});
+  if (window.KPTURouter?.current === 'calls' && !state.link && !state.who && !state.sum && !state.edit) paint();
+});
 window.addEventListener('kptu:session-changed', () => { run++; inFlight = null; layer = null; boxLayer = null; undo = null; state = fresh(); if (view()) paint(); });
 pc.addEventListener?.('change', () => { if (view() && !view().classList.contains('hidden')) { if (pc.matches) for (const l of [layer, boxLayer]) l?.close(); if (pc.matches) { layer = null; boxLayer = null; } paint(); } });
 paint();

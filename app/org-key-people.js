@@ -7,7 +7,7 @@ import {waitHtml, emptyHtml} from './wait-state.js';
 // - 줄을 누르면 그 기록으로: 통화 KPTUCallFeed.show, 텔레그램 KPTUTelegramFeed.show, 회의 openReport, 챙길 것 정리함.
 //   LEDGER-화면에서빼기(2026-11-25 사용자 결정): 원장 약속 줄은 지웠다(원장은 사용자 화면에 없는 AI용 뒤쪽 자료).
 // - 칩 빼기·고치기: 칩 꾹 누르기(폰) 또는 우클릭(PC) → 칩 줄 아래 작은 메뉴.
-import {readFeed, readPersonal, readCallEdits, readFeedRooms, workspaceOf, scopeOf, LIST_DAYS} from './feed-data.js';
+import {readFeed, readPersonal, readCallEdits, readFeedRooms, workspaceOf, scopeOf, LIST_DAYS, TELEGRAM_MAX, TELEGRAM_FIELDS} from './feed-data.js';
 import {applyCallEdit, missingTable, kstDay, addDays} from './feed-model.mjs';
 import {readSenders} from './tg-sender-data.js';
 import {readOpenCandidates} from './todo-radar-data.js';
@@ -52,11 +52,11 @@ function readPool(rt) {
   const promise = (async () => {
     const ws = workspaceOf(rt);
     const [calls, personal, edits, telegram, senders, rooms, meetings, todos] = await Promise.all([
-      settle(readFeed('call', rt)), settle(readPersonal(rt)), settle(readCallEdits(rt)), settle(readFeed('telegram', rt)), settle(readSenders(rt)), settle(readFeedRooms(rt)),
+      settle(readFeed('call', rt)), settle(readPersonal(rt)), settle(readCallEdits(rt)), settle(readFeed('telegram', rt, kstDay(), {fields:TELEGRAM_FIELDS, max:TELEGRAM_MAX})), settle(readSenders(rt)), settle(readFeedRooms(rt)),
       settle(rt.api(`/rest/v1/app_meetings?workspace_id=eq.${enc(ws)}&deleted_at=is.null&select=id,title,series_name,round_no,meeting_at,notes,activity_kind&order=meeting_at.desc.nullslast&limit=300`, {singleFlight:false})),
       settle(readOpenCandidates(rt))]);
     const edited = rows => (rows || []).map(r => edits?.get?.(r.id) ? applyCallEdit(r, edits.get(r.id)) : r);
-    return {calls:edited(calls), personal:personal || [], telegram:telegram || [], senders, rooms:rooms?.rooms || null, meetings:Array.isArray(meetings) ? meetings : [],
+    return {calls:edited(calls), personal:personal || [], telegram:telegram || [], telegramFrom:telegram?.length >= TELEGRAM_MAX ? telegram.at(-1).day : '', senders, rooms:rooms?.rooms || null, meetings:Array.isArray(meetings) ? meetings : [],
       todos:todos?.ok ? todos.rows : [],
       partial:[calls, personal, telegram, meetings].some(x => x === null) || !todos?.ok};
   })();
@@ -152,7 +152,8 @@ function paint() {
     : emptyHtml('잊지 말기 없음');
   html += `<h4 class="okp-h">지난 기록<small>${recs.length || ''}</small></h4>`;
   html += recs.length ? `<ul class="okp-list">${recs.map(r => `<li><button type="button" class="okp-row" data-okp-open="${esc(r.key)}"><span class="okp-day">${esc(shortDay(r.day, today))}</span><span class="okp-tag ${r.kind}">${esc(recordTag(r))}</span><span class="okp-text">${esc(r.text)}</span>${many ? `<span class="okp-who">${esc(whoText(r.people))}</span>` : ''}</button></li>${failHtml(r.key)}`).join('')}</ul>`
-    : hiddenRecs ? '' : emptyHtml('최근 120일 기록 없음');
+    : hiddenRecs ? '' : emptyHtml(data.telegramFrom ? '찾은 기록 없음' : '최근 120일 기록 없음');
+  if (data.telegramFrom && !locked.telegram) html += `<p class="okp-faint" data-okp-cut>텔레그램은 ${esc(shortDay(data.telegramFrom, today))}부터만 봤어요</p>`;
   if (hiddenRecs) html += lockedLineHtml({features: ['calls', 'telegram'], label: '통화·텔레그램', count: hiddenRecs, cls: 'okp-faint', attrs: 'data-okp-locked'});
   if (data.partial) html += '<p class="okp-faint">일부 기록을 불러오지 못했어요.</p>';
   host.innerHTML = html;

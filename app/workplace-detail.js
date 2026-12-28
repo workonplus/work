@@ -660,8 +660,13 @@ function wdPlace(){
 // ORG-PC상세정리 ①: the pane has no title of its own; the top line's place shows "담당조직 › 조직명" (topbar-actions.js).
 function wdPaintSelection(){const m=document.querySelector('#wdModal'),open=!!m&&!m.classList.contains('hidden'),shown=wdDocked()&&open;if(!wdPlaced)window.KPTURouter?.setPlace?.('team',{org:open?wdTargetId:null});document.querySelector('#wdDetailPane')?.classList.toggle('has-org',shown);window.dispatchEvent(new CustomEvent('kptu:workplace-selection',{detail:{id:shown?wdTargetId:null}}));wdPaintWhere()}
 function wdPaintWhere(){const m=document.querySelector('#wdModal'),shown=wdDocked()&&!!m&&!m.classList.contains('hidden')&&wdOrg?.id===wdTargetId;window.dispatchEvent(new CustomEvent('kptu:where-item',{detail:{view:'team',name:shown?wdOrg.name:null}}))}
+// 주소에 적힌 조직이 목록에 없다(보관한 조직이거나 지운 조직): 있으면 열고, 없으면 다른 조직을 대신 열지 않고 노트와 같은 말로 알린다. 못 읽었으면 없다고 하지 않는다.
+let wdLost=false;
+async function wdOpenPlaced(id){let rows=null;try{rows=await wdApi(`/rest/v1/app_suborganizations?id=eq.${encodeURIComponent(id)}&select=id&limit=1`)}catch{/* 못 읽음 */}
+ if(window.KPTURouter?.current!=='team'||wdTargetId)return;if(rows?.some?.(r=>r.id===id)){void wdOpen(id);return}
+ window.KPTURouter?.setPlace?.('team',{org:null});notify(word(Array.isArray(rows)?'조직을 찾을 수 없어요. 이미 삭제했거나 주소가 다를 수 있어요.':'조직을 불러오지 못했어요. 목록에서 다시 눌러 주세요.'),{record:false,error:!Array.isArray(rows)})}
 // On a PC with nothing chosen: the last organization seen on this device, else the first one in the list.
-function wdOpenFirst(){if(wdPlaced){const id=wdPlaced,ids=wdListIds();if(!ids.length||window.KPTURouter?.current!=='team')return;wdPlaced=null;if(ids.includes(id)&&!wdTargetId){void wdOpen(id);return}}if(wdResuming||!wdSplitWanted()||wdTargetId)return;const ids=wdListIds(),held=wdInboxDirty()?wdInboxFor:null;if(held&&!ids.includes(held))return;/* 저절로 여는 길은 묻지 않는다: 쓰던 조직이 있으면 그 조직, 목록에 없으면 열지 않음 */const last=held||wdLastOrg.read(wdUser?.id||wdRt.session?.read?.()?.user?.id),id=ids.includes(last)?last:ids[0];if(id)void wdOpen(id)}
+function wdOpenFirst(){if(wdPlaced){const id=wdPlaced,ids=wdListIds();if(!ids.length||window.KPTURouter?.current!=='team')return;wdPlaced=null;if(ids.includes(id)&&!wdTargetId){void wdOpen(id);return}if(!wdTargetId){wdLost=true;void wdOpenPlaced(id);return}}if(wdLost||wdResuming||!wdSplitWanted()||wdTargetId)return;const ids=wdListIds(),held=wdInboxDirty()?wdInboxFor:null;if(held&&!ids.includes(held))return;/* 저절로 여는 길은 묻지 않는다: 쓰던 조직이 있으면 그 조직, 목록에 없으면 열지 않음 */const last=held||wdLastOrg.read(wdUser?.id||wdRt.session?.read?.()?.user?.id),id=ids.includes(last)?last:ids[0];if(id)void wdOpen(id)}
 window.addEventListener('kptu:suborganizations-rendered',()=>{wdPlace();wdPaintSelection();wdPaintOrgMore();wdOpenFirst()});
 WD_PC?.addEventListener?.('change',()=>{wdPlace();wdOpenFirst()});
 // 폰 틀 ↔ PC 틀(760/761px)을 넘으면 칸이 붙는 모양(아래 떠 있는 줄만큼 짧게)만 다시 맞춘다.
@@ -672,7 +677,7 @@ WD_FRAME_PC?.addEventListener?.('change',()=>{wdPlace()});
 // A back arrives as popstate: open after its listeners, or the shared phone history (mobile-modal-history.js) takes the
 // just-opened dialog for one that back should close.
 async function wdResume(){const o=takeBasketReturn('team',wdRecordRt);if(!o){wdPlace();return void wdOpenFirst()}wdResuming=true;try{await new Promise(resolve=>setTimeout(resolve));if(window.KPTURouter?.current!=='team')return;await wdOpen(o.id)}finally{wdResuming=false}if(wdOrg?.id!==o.id||window.KPTURouter?.current!=='team')return;const set=()=>{const m=document.querySelector('#wdModal'),card=m?.querySelector('.modal-card'),pane=document.querySelector('#wdDetailPane'),list=document.querySelector('#soOrganizationList');if(pane)pane.scrollTop=o.scroll?.pane||0;if(list)list.scrollTop=o.scroll?.list||0;if(card)card.scrollTop=o.scroll?.card||0;if(m)m.scrollTop=o.scroll?.modal||0;window.scrollTo({top:o.scroll?.page||0,behavior:'instant'})};set();requestAnimationFrame(set)}
-window.KPTURouter?.on?.('team',()=>{void wdResume()});
+window.KPTURouter?.on?.('team',()=>{wdLost=false;void wdResume()});
 // NAV-PC뒤로직전: ‹ › over the 담당조직 picked on the PC pane opens that organization again; one no longer in the list leaves the list only.
 function wdShowPicked({org}={}){if(!wdDocked())return true;if(!org)return wdTargetId?wdClose():true;if(wdTargetId===org&&!document.querySelector('#wdModal')?.classList.contains('hidden'))return true;const ids=wdListIds();if(!ids.length){wdPlaced=org;return true}if(!ids.includes(org))return wdTargetId?wdClose():true;if(!wdConfirmDiscard())return false;void wdOpen(org,{asked:true});return true}
 window.KPTURouter?.pick?.on?.('team',wdShowPicked);
