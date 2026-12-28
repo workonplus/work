@@ -15,28 +15,27 @@ test.use({ timezoneId: 'Asia/Seoul' });
 for (const width of [412, 1280]) {
   test(`home row opens the existing editor and saves the change (${width}px)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 1000 });
-    await openHome(page);
+    const home = await openHome(page);
     const updates = [];
     await page.route('**/functions/v1/google-tasks?action=update', async (route) => {
       const body = route.request().postDataJSON();
-      updates.push(body);
+      updates.push(body); Object.assign(home.tasks.find(x => x.id === body.task_id), { title: body.title }); // 가짜 서버도 고친 제목을 들고 있는다
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, task: { id: body.task_id, taskListId: 'default', title: body.title, notes: body.notes || '', due: body.due || null, status: 'needsAction' } }) });
     });
     const card = page.locator('#homeView [data-journal-group="todo"]');
     const row = card.locator('li[data-journal-task="today"]');
     await expect(row).toBeVisible();
-    // The whole title area is the button; nothing is toggled by it. It opens the task on the task screen in its editor.
+    // The whole title area is the button; nothing is toggled by it. HOME-할일창제자리: it opens the same editor as a window over home.
     await row.locator('.journal-item-open').click();
-    await expect(page.locator('#tasksView')).toBeVisible();
     await expect(page.locator('#gtTaskModal')).toBeVisible();
+    await expect(page.locator('#homeView')).toBeVisible(); await expect(page.locator('#tasksView')).toBeHidden();
     await expect(page.locator('#gtEditTitle')).toHaveValue('오늘 항목');
     await expect(page.locator('#gtSaveBtn')).toBeEnabled();
     await page.locator('#gtEditTitle').fill('바꾼 오늘 항목');
-    // 폰 창은 [저장](엔터 = 저장), PC 오른쪽 칸은 바꾸면 바로 저장(S51-13, 제목은 엔터나 칸 떠나기)이라 같은 엔터로 저장한다.
     await page.locator('#gtEditTitle').press('Enter');
-    // 폰은 창이 닫히고, PC 할 일 화면은 오른쪽 칸에 붙은 편집기(gt-docked)가 그 할 일을 계속 보인다.
-    if (width < 761) await expect(page.locator('#gtTaskModal')).toBeHidden();
-    else await expect(page.locator('#gtEditTitle')).toHaveValue('바꾼 오늘 항목');
+    // 홈 위 창은 엔터 = 저장하고 닫힘(PC·폰 같음). 홈 줄도 새 제목으로 바뀐다.
+    await expect(page.locator('#gtTaskModal')).toBeHidden();
+    await expect(row.locator('.journal-item-open')).toHaveText('바꾼 오늘 항목');
     await expect.poll(() => updates.length).toBe(1);
     expect(updates).toHaveLength(1);
     expect(updates[0].task_id).toBe('today');
