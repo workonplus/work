@@ -340,7 +340,7 @@ test('사본: life-app-copies.mjs의 모든 줄이 앱 원문에 글자 그대�
   assert.ok(mine.length > 150);
   for (const l of mine) assert.ok(have.has(l), `앱 원문과 다른 줄: ${l.slice(0, 60)}`);
   // 풀기 모듈은 import 줄 뒤 전체가 그대로여야 한다.
-  const paste = read('app/repeat-meal-paste.mjs').split('\n').slice(7).join('\n');
+  const paste = read('app/repeat-meal-paste.mjs').split('\n').slice(8).join('\n');
   assert.ok(read('supabase/functions/_shared/tg-bot/life-app-copies.mjs').includes(paste));
   for (const text of [TABLE, '가짜덮밥\n칼로리: 600 kcal\n탄수화물: 80 g\n단백질: 20 g\n지방: 15 g', '그냥 글']) assert.deepEqual(parseMealPaste(text), appPaste(text));
   assert.equal(parseDuration('28:30'), 1710);

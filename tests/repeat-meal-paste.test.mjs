@@ -132,3 +132,22 @@ test("총합만 있는 글(2026-12-27): 줄 앞 보이지 않는 글자와 숫�
   assert.deepEqual(both.rows.map(r => r.item.kcal), [500]); assert.equal(both.total.kcal, 980);
   assert.equal(pasteNumber('1,234 (대략)'), 1234); assert.equal(pasteNumber('480~520 kcal (한 그릇)'), 500); assert.ok(Number.isNaN(pasteNumber('모름 (480)')));
 });
+
+// MEALPASTE4(2026-12-28): 모양을 맞추지 않고 숫자를 찾는다. 사용자가 두 번 넘게 겪은 '못 읽음'은 늘 새 모양에서 났다.
+test('정해진 모양이 없는 채팅 글: 이름 없이 합계 숫자만 있어도 네 숫자를 모두 읽는다', () => {
+  const same = ['총 약 825 kcal야.\n탄 105g / 단 30g / 지 31g', '총 약 825 kcal야. 탄 105g / 단 30g / 지 31g', '탄단지 105/30/31, 825kcal', '825 kcal\n105g 탄수화물\n30g 단백질\n31g 지방',
+    '**칼로리**: 825kcal (탄 105g · 단 30g · 지 31g)', '칼로리 825\n탄수화물 105\n단백질 30\n지방 31', '예상 칼로리는 약 825kcal입니다!\n- 탄수화물 약 105g\n- 단백질 약 30g\n- 지방 약 31g',
+    '총 칼로리: 825 kcal\n탄: 105 g\n단: 30 g\n지: 31 g', '1인분 기준 약 800~850 kcal 정도예요.\n탄수화물 105g, 단백질 30g, 지방 31g (포화지방 9g)'];
+  for (const text of same) {
+    const r = parseMealPaste(text);
+    assert.deepEqual(r?.rows, [{item: {name: '한 끼', amount: '1인분', kcal: 825, carb_g: 105, protein_g: 30, fat_g: 31}, bad: false}], text);
+    assert.equal(r.nameless, true, text); assert.equal(r.prose, false, text);
+  }
+});
+test('정해진 모양이 없는 채팅 글: 이름이 있으면 음식마다, 합계는 합계로만', () => {
+  assert.deepEqual(parseMealPaste('가상 볶음에 주먹밥 1인분\n총 약 825 kcal야.\n탄 105g / 단 30g / 지 31g').rows.map(r => [r.item.name, r.item.kcal, r.item.fat_g]), [['가상 볶음에 주먹밥 1인분', 825, 31]]);
+  const two = parseMealPaste('가상 김밥 450kcal (탄 70, 단 12, 지 14)\n가상 라면 1그릇 500kcal (탄 80 / 단 10 / 지 16)\n총 950kcal');
+  assert.deepEqual(two.rows.map(r => [r.item.name, r.item.kcal, r.bad]), [['가상 김밥', 450, false], ['가상 라면 1그릇', 500, false]]);
+  assert.equal(two.total.kcal, 950); assert.equal(two.nameless, undefined);
+  assert.equal(parseMealPaste('이 사진은 가상 볶음으로 보여요.\n약 825 kcal, 탄 105 단 30 지 31').prose, true, '이름이 문장 속에 있으면 AI에 먼저 묻는다');
+});
