@@ -2,7 +2,7 @@ import {readFileSync} from 'node:fs';
 // 앱 점검 03: 글 저장 공용 '그사이 바뀌었나' 확인(app/save-guard.mjs)과 잊지 말기 글 저장(basket-data.js saveUpdateText).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {saveIfSame, versionGuard} from '../app/save-guard.mjs';
+import {saveIfSame, versionGuard, saveLook, saveAttrs, paintSave} from '../app/save-guard.mjs';
 import {saveUpdateText} from '../app/basket-data.js';
 
 // 가짜 서버: 한 줄. 판(updated_at)이 다르면 0줄. before(n) = n번째 PATCH 직전에 끼어드는 다른 쓰기.
@@ -148,4 +148,23 @@ test('기록 줄: 저장 실패 → 다른 기기가 고침 → 목록 다시 �
   // 저장된 뒤에는 다시 읽은 줄이 기준이다(혼자 고치면 묻지 않는다).
   Object.assign(row, {photo: [{src: 'ph', id: 'p'}], updated_at: '2026-12-24T02:00:00+00:00'}); await read();
   assert.equal((await updateEntry('e-hold', {data: {meters: 5000}}, rt)).data.meters, 5000);
+});
+
+// SAVE1: [저장] 단추 상태 공용 한 곳.
+test('SAVE1 saveLook: 고친 것이 먼저(저장 중에 또 고쳐도 켜짐) → 저장 중 → 저장됨 → 넣은 것 없음', () => {
+  assert.equal(saveLook({changed: true, busy: true, saved: true}), 'on');
+  assert.equal(saveLook({busy: true, saved: true}), 'busy');
+  assert.equal(saveLook({saved: true}), 'saved');
+  assert.equal(saveLook({}), 'off');
+});
+test('SAVE1 saveAttrs와 paintSave가 같은 상태에 같은 속성을 쓴다(켜지면 모두 걷음, 글자·disabled는 안 건드림)', () => {
+  for (const state of ['on', 'busy', 'saved', 'off']) {
+    const attrs = new Map([['aria-disabled', 'x'], ['aria-busy', 'x'], ['title', 'x']]), b = {dataset: {}, setAttribute: (k, v) => attrs.set(k, v), removeAttribute: k => attrs.delete(k)};
+    paintSave(b, state);
+    const html = Object.fromEntries([...saveAttrs(state).matchAll(/ ([\w-]+)="([^"]*)"/g)].map(m => [m[1], m[2]]));
+    assert.deepEqual({'data-save-state': b.dataset.saveState, ...Object.fromEntries(attrs)}, html, state);
+    assert.equal('aria-disabled' in html, state !== 'on');
+    assert.deepEqual(Object.keys(b).filter(k => ['textContent', 'disabled'].includes(k)), []);
+  }
+  paintSave(null, 'on'); // 단추가 없는 화면
 });
