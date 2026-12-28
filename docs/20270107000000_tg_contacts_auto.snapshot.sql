@@ -1,0 +1,18 @@
+-- SELECT only. Save before apply. pg_catalog와 migration 기록만 읽는다(행 값 없음).
+select 'function' as kind,'public.app_tg_app_import_put(uuid,uuid,jsonb)' as name,coalesce((select md5(prosrc)||':'||prosecdef::text||':'||coalesce(proacl::text,'none') from pg_proc where oid=to_regprocedure('public.app_tg_app_import_put(uuid,uuid,jsonb)')),'absent') as definition
+union all select 'function','public.app_tg_contact_app_import(uuid)',coalesce((select md5(prosrc)||':'||prosecdef::text||':'||coalesce(proacl::text,'none') from pg_proc where oid=to_regprocedure('public.app_tg_contact_app_import(uuid)')),'absent')
+union all select 'function','private.app_tg_contacts_trash_purge()',coalesce((select md5(prosrc)||':'||prosecdef::text||':'||coalesce(proacl::text,'none') from pg_proc where oid=to_regprocedure('private.app_tg_contacts_trash_purge()')),'absent')
+union all select 'function','private.app_tg_import_rows_ok(jsonb)',coalesce((select md5(prosrc)||':'||prosecdef::text||':'||coalesce(proacl::text,'none') from pg_proc where oid=to_regprocedure('private.app_tg_import_rows_ok(jsonb)')),'absent')
+union all select 'function','private.app_tg_import_sort(uuid,jsonb,boolean)',coalesce((select md5(prosrc)||':'||prosecdef::text||':'||coalesce(proacl::text,'none') from pg_proc where oid=to_regprocedure('private.app_tg_import_sort(uuid,jsonb,boolean)')),'absent')
+union all select 'function','private.app_tg_import_add(uuid,jsonb,text,timestamptz)',coalesce((select md5(prosrc)||':'||prosecdef::text||':'||coalesce(proacl::text,'none') from pg_proc where oid=to_regprocedure('private.app_tg_import_add(uuid,jsonb,text,timestamptz)')),'absent')
+union all select 'function','private.app_tg_contacts_auto_next()',coalesce((select md5(prosrc)||':'||prosecdef::text||':'||coalesce(proacl::text,'none') from pg_proc where oid=to_regprocedure('private.app_tg_contacts_auto_next()')),'absent')
+union all select 'function','public.app_tg_app_auto_open()',coalesce((select md5(prosrc)||':'||prosecdef::text||':'||coalesce(proacl::text,'none') from pg_proc where oid=to_regprocedure('public.app_tg_app_auto_open()')),'absent')
+union all select 'function','public.app_tg_app_auto_put(uuid,jsonb)',coalesce((select md5(prosrc)||':'||prosecdef::text||':'||coalesce(proacl::text,'none') from pg_proc where oid=to_regprocedure('public.app_tg_app_auto_put(uuid,jsonb)')),'absent')
+union all select 'function','public.app_tg_contacts_auto_state()',coalesce((select md5(prosrc)||':'||prosecdef::text||':'||coalesce(proacl::text,'none') from pg_proc where oid=to_regprocedure('public.app_tg_contacts_auto_state()')),'absent')
+union all select 'table','app_tg_contact_auto',coalesce((select c.relrowsecurity::text||':'||coalesce(c.relacl::text,'none') from pg_class c where c.oid=to_regclass('public.app_tg_contact_auto')),'absent')
+union all select 'table','app_tg_contact_gone',coalesce((select c.relrowsecurity::text||':'||coalesce(c.relacl::text,'none') from pg_class c where c.oid=to_regclass('public.app_tg_contact_gone')),'absent')
+union all select 'table','app_tg_contacts',coalesce((select c.relrowsecurity::text||':'||coalesce(c.relacl::text,'none') from pg_class c where c.oid=to_regclass('public.app_tg_contacts')),'absent')
+union all select 'table','app_tg_contact_imports',coalesce((select c.relrowsecurity::text||':'||coalesce(c.relacl::text,'none') from pg_class c where c.oid=to_regclass('public.app_tg_contact_imports')),'absent')
+union all select 'constraint',conname::text,pg_get_constraintdef(oid) from pg_constraint where conrelid=to_regclass('public.app_tg_contacts') and conname='app_tg_contacts_via_check'
+union all select 'history',version,name from supabase_migrations.schema_migrations where version='20270107000000'
+order by 1,2;

@@ -7,10 +7,12 @@
 //   이름이 같은 방은 줄마다 인원수로 가려 고른다. 단체방 줄은 이름·별칭만 고친다(직책 없음). 단체방으로 보내는 글은 늘 '보낼 글 확인' [보내기]를 눌러야 나간다(서버가 정함).
 // - [텔레그램 연락처 모두 가져오기](12/28 사용자 결정, 설계 3.6절): 누르면 서버가 연락처를 세어 숫자만 준다(tg-send app-import-preview — 이름은 화면에 오지 않음).
 //   [n명 넣기]를 누를 때만 한꺼번에 저장한다(DB 함수 app_tg_contact_app_import — 모두 아니면 0명, 같은 명단은 한 번만). 넣을 사람이 없으면 [넣기] 단추가 없다.
+// - 저절로 넣기(12/28 사용자 결정, 설계 3.7절): 새 연락처는 서버가 하루 한 번 넣는다. 화면은 단추 아래 한 줄로 마지막 때와 수만 알린다(DB 함수 app_tg_contacts_auto_state).
+//   목록과 함께 받아 한 번에 그리고, 서버가 앞 판이거나 아직 안 돌았으면 줄이 없다.
 // - 줄이 많으면(LOOK_FROM 넘음) 맨 위에 주소록 안 찾기 칸. 목록은 쪽으로 나눠 끝까지 읽고(page-reads), 300줄이 넘으면 화면 밖 줄은 브라우저가 그리지 않는다(data-tgk-many).
 // - 조직 별칭 줄은 여기 보이지 않는다.
 import {cleanName} from './tg-confirm-model.mjs';
-import {bookSum, contactDesc, contactPatch, countError, foundGroupDesc, importedSay, importError, importView, isGroup, lookText, nameOf, waitUntil} from './tg-contacts-model.mjs';
+import {autoLine, bookSum, contactDesc, contactPatch, countError, foundGroupDesc, importedSay, importError, importView, isGroup, lookText, nameOf, waitUntil} from './tg-contacts-model.mjs';
 import {bindRowMenuInput, openRowMenu} from './row-menu.js';
 import {MENU_WORDS} from './menu-words.mjs';
 import {pickMyOrganizations} from './my-organizations.js';
@@ -24,7 +26,7 @@ import {compileFind} from './find-match-model.mjs';
 
 const TABLE = '/rest/v1/app_tg_contacts', FIND = '/functions/v1/tg-send?action=app-find', ADD = '/rest/v1/rpc/app_tg_contact_app_add';
 const FIND_GROUPS = '/functions/v1/tg-send?action=app-find-groups', ADD_GROUP = '/rest/v1/rpc/app_tg_contact_app_add_group';
-const COUNT_ALL = '/functions/v1/tg-send?action=app-import-preview', ADD_ALL = '/rest/v1/rpc/app_tg_contact_app_import';
+const COUNT_ALL = '/functions/v1/tg-send?action=app-import-preview', ADD_ALL = '/rest/v1/rpc/app_tg_contact_app_import', AUTO = '/rest/v1/rpc/app_tg_contacts_auto_state';
 const PAGE = 1000, MANY_ROWS = 300, LOOK_FROM = 20; // 한 쪽, 화면 밖 줄을 미루는 줄 수(files.js와 같음), 주소록 안 찾기 칸이 나오는 줄 수
 const COLS = 'id,kind,name,aliases,roles,tg_name,member_count,trusted_at,updated_at,deleted_at';
 const when = at => formatSeoulTime(at, {month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit'});
@@ -37,6 +39,7 @@ const allFoot = ({going, wait, error, add}) => `<div class="btn-row tgk-foot"><b
 export function mountTgContacts(host, {rt = window.KPTURuntime} = {}) {
   let people = null, trash = [], orgs = new Map(), picks = [], failed = false, editing = null, roles = [], busy = false, turn = 0, layer = null, loading = 0, again = false; // loading: 아직 답이 안 온 목록의 차례, again: 받던 목록을 저장 때문에 버렸으니 다시 받기
   let finder = null; // 열린 찾기 칸: {group(단체방 찾기인가), query, rows(null = 아직 안 찾음), busy, text} 또는 모두 가져오기 칸: {all: true, busy, saving, counts, text, error}
+  let auto = null; // 저절로 넣기 한 줄: 마지막 때·수(서버)
   let look = ''; // 주소록 안 찾기 칸에 쓴 말
   const find = id => people?.find(c => c.id === id);
 
@@ -76,6 +79,7 @@ export function mountTgContacts(host, {rt = window.KPTURuntime} = {}) {
     <p class="sl-status${finder.error ? ' sl-error' : ''}" role="status" data-tgk-say>${esc(finder.text || '')}</p>
     ${findFoot(finder.busy)}</form>`
     : editing === null ? '<button type="button" class="row-act tgk-new" data-tgk-new>+ 사람</button><button type="button" class="row-act tgk-new" data-tgk-new-group>+ 단체방</button><button type="button" class="row-act tgk-new" data-tgk-new-all>텔레그램 연락처 모두 가져오기</button>' : '';
+  const autoHtml = () => { const v = autoLine(auto, when); return v ? `<p class="sl-status tgk-auto${v.error ? ' sl-error' : ''}" data-tgk-auto>${esc(v.text)}</p>` : ''; };
   // 찾기 칸만 다시 그린다(쓰던 글·목록 자리 그대로).
   function drawFinder({focus = ''} = {}) {
     const el = host.querySelector('[data-tgk-finder-slot]'); if (!el) return;
@@ -141,22 +145,24 @@ export function mountTgContacts(host, {rt = window.KPTURuntime} = {}) {
   function render() {
     const open = !!host.querySelector('[data-tgk-fold][open]');
     const body = failed ? failHtml({retry: 'data-tgk-retry'}) : !people ? waitHtml({rows: 2})
-      : `<div data-tgk-finder-slot>${finderHtml()}</div>` + lookHtml() + (people.length ? people.map(c => (c.id === editing ? form(c) : row(c))).join('') + lookNone() : emptyHtml('없음')) + trashHtml();
+      : `<div><div data-tgk-finder-slot>${finderHtml()}</div>${autoHtml()}</div>` + lookHtml() + (people.length ? people.map(c => (c.id === editing ? form(c) : row(c))).join('') + lookNone() : emptyHtml('없음')) + trashHtml();
     host.innerHTML = groupHtml([foldRow({label: '주소록', sum: people ? bookSum(people) : '', body, attrs: {'data-tgk-fold': true, 'data-tgk-many': !!people && people.length > MANY_ROWS}, open})]);
   }
   async function load() {
     const mine = ++turn, during = saving.size > 0; loading = mine;
     try {
-      const [rows, teams, assignees] = await Promise.all([
+      const [rows, teams, assignees, ran] = await Promise.all([
         readPages(at => rt.api(`${TABLE}?kind=in.(person,group)&select=${COLS}&order=send_count.desc,name.asc,id.asc&limit=${PAGE}&offset=${at}`, {singleFlight: false}), {size: PAGE, key: 'tg-contacts'}),
         rt.api('/rest/v1/app_suborganizations?select=id,name,active&order=name.asc&limit=1000', {singleFlight: false}),
         rt.api(`/rest/v1/app_suborganization_assignees?user_id=eq.${encodeURIComponent(rt.context?.read?.()?.user?.id || '')}&select=organization_id&limit=1000`, {singleFlight: false}).catch(() => []),
+        rt.api(AUTO, {method: 'POST', body: {}, singleFlight: false}).catch(() => auto),
       ]);
       if (mine !== turn || editing) return; // 고치는 중이면 칸을 빼앗지 않는다
       if (people && saving.size) { again = true; return; } // 저장보다 앞선 목록일 수 있다: 저장이 끝나면 다시 받는다
       if (people && during) { loading = 0; void load(); return; }
       const list = [...new Map(rows.map(c => [c.id, c])).values()].map((c, n) => ({...c, n})); // n: 받은 차례(되돌리면 그 자리로)
       people = list.filter(c => !c.deleted_at); trash = list.filter(c => c.deleted_at);
+      auto = ran;
       const allOrgs = Array.isArray(teams) ? teams : [], choices = pickMyOrganizations(allOrgs, Array.isArray(assignees) ? assignees : []);
       orgs = new Map(allOrgs.map(o => [o.id, o.name])); failed = false; // 이름은 모두, 고르기는 내 담당조직만(앱 공용 규칙)
       picks = (window.KPTUOrganizationOrder?.forPicker?.(choices) ?? choices).map(o => o.id);
@@ -285,5 +291,5 @@ export function mountTgContacts(host, {rt = window.KPTURuntime} = {}) {
     if (e.key === 'Escape' && e.target.closest?.('[data-tgk-finder], [data-tgk-all]')) { e.preventDefault(); e.stopPropagation(); closeFinder(); return; }
     if (e.key === 'Escape' && e.target.closest?.('[data-tgk-form]') && !busy) { e.preventDefault(); close(); }
   });
-  return {load, clear: () => { turn++; loading = 0; again = false; people = null; trash = []; editing = null; finder = null; setLook(''); failed = false; host.replaceChildren(); }};
+  return {load, clear: () => { turn++; loading = 0; again = false; people = null; trash = []; auto = null; editing = null; finder = null; setLook(''); failed = false; host.replaceChildren(); }};
 }

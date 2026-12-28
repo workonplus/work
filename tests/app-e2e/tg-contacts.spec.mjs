@@ -9,11 +9,11 @@ const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co/**';
 const user = {id: 'tgk-user', email: 'tgk@example.org'}, workspace = {id: 'tgk-workspace', name: 'QA', slug: 'qa'};
 const ORG = '10000000-0000-4000-8000-0000000000a1', ONE = '90000000-0000-4000-8000-000000000001', TWO = '90000000-0000-4000-8000-000000000002';
 
-async function boot(page, extra = 0) {
+async function boot(page, extra = 0, first = {}) {
   let seq = 0;
   const stamp = () => `2026-12-18T01:00:0${++seq}.000001+00:00`;
   const person = (id, name, over = {}) => ({id, kind: 'person', member_count: null, name, aliases: [], roles: [], tg_name: name, trusted_at: '2026-12-01T00:00:00Z', updated_at: stamp(), deleted_at: null, ...over});
-  const state = {patches: [], errors: [], rows: [person(ONE, '가상 위원장', {roles: [{org_id: ORG, title: '위원장'}]}), person(TWO, '가상 새 사람', {trusted_at: new Date(Date.now() + 86400000).toISOString()})]};
+  const state = {patches: [], errors: [], rows: [person(ONE, '가상 위원장', {roles: [{org_id: ORG, title: '위원장'}]}), person(TWO, '가상 새 사람', {trusted_at: new Date(Date.now() + 86400000).toISOString()})], ...first};
   for (let i = 0; i < extra; i++) state.rows.push(person(`92000000-0000-4000-8000-${String(i).padStart(12, '0')}`, i === 1499 ? '가상 끝사람 홍두깨' : `가상 많은 사람${i}`));
   page.on('pageerror', e => state.errors.push(e.message));
   await page.route(SB, async route => {
@@ -55,6 +55,11 @@ async function boot(page, extra = 0) {
       if (state.importError) { const message = state.importError; state.importError = ''; return route.fulfill({status: message === 'x' ? 500 : 409, contentType: 'application/json', body: JSON.stringify({message})}); }
       if (!state.saved) { state.saved = state.counts.fresh; for (let i = 0; i < state.saved; i++) state.rows.push(person(`91000000-0000-4000-8000-${String(i).padStart(12, '0')}`, `가상 연락처${i}`)); } // 같은 명단은 한 번만
       data = {ok: true, added: state.saved, skipped: 0};
+    }
+    else if (path === '/rest/v1/rpc/app_tg_contacts_auto_state') {
+      state.autoAsked = (state.autoAsked || 0) + 1; expect(JSON.parse(req.postData())).toEqual({}); if (state.holdAuto) await state.holdAuto;
+      if (state.auto === undefined) return route.fulfill({status: 404, contentType: 'application/json', body: JSON.stringify({code: 'PGRST202', message: 'Could not find the function'})}); // 서버가 앞 판
+      data = state.auto;
     }
     else if (path === '/functions/v1/tg-send') data = {ok: true, status: 'connected', display_name: '가상 계정', connected_at: '2026-12-15T03:00:00Z', ready: true};
     else if (path === '/rest/v1/app_suborganizations') data = [{id: ORG, name: '가상지부', active: true}];
@@ -366,4 +371,31 @@ for (const [width, height] of [[1280, 900], [412, 900], [344, 882]]) test(`${wid
   await lookFor.fill('쀍뚧'); await expect(page.locator('[data-tgk-look-none]')).toHaveText('없음'); await expect(page.locator('[data-tgk]:visible')).toHaveCount(0);
   await lookFor.fill(''); await expect(page.locator('[data-tgk-look-none]')).toBeHidden(); expect(await rows.evaluateAll(list => list.filter(el => !el.hidden).length)).toBe(1502);
   expect(state.errors).toEqual([]);
+});
+
+// 저절로 넣기(12/28 사용자 결정, 설계 3.7절): 단추 아래 한 줄. 가짜 때·수만.
+const auto = page => page.locator('[data-tgk-auto]'), LAST = '2026-12-27T20:10:00Z';
+for (const [width, height] of [[1280, 900], [412, 900], [344, 882]]) test(`${width}: 저절로 넣기 한 줄 — 목록과 함께 한 번에 나오고, 자리가 모자라면 그 줄에서 알리고, 넘치지 않는다`, async ({page}) => {
+  await page.setViewportSize({width, height});
+  const state = await boot(page, 0, {auto: {last_at: LAST, added: 3, no_room: 0, max: 2000}});
+  await expect(auto(page)).toHaveText('새 연락처는 하루 한 번 저절로 · 마지막 12. 28. 05:10 · 새로 3명'); await expect(auto(page)).not.toHaveClass(/sl-error/);
+  await expect(all(page)).toBeVisible(); expect(await fits(page)).toBe(true);
+  const [line, button, first] = [await auto(page).boundingBox(), await all(page).boundingBox(), await row(page, ONE).boundingBox()];
+  expect(line.y).toBeGreaterThanOrEqual(button.y + button.height - 1); expect(line.y + line.height).toBeLessThanOrEqual(first.y + 1); // 단추와 목록 사이, 겹치지 않음
+  if (process.env.SHOT) await page.screenshot({path: `${process.env.SHOT}-tgk-auto-1-${width}.png`});
+  // 다시 받을 때 새 숫자로. 받는 동안에도 앞 줄이 그대로 있다(깜박임 없음).
+  state.auto = {last_at: LAST, added: 0, no_room: 12, max: 2000}; let open; state.holdAuto = new Promise(done => { open = done; }); const asked = state.autoAsked;
+  await row(page, ONE).locator('.sl-label').click(); await form(page).locator('[data-tgk-close]').click(); await expect.poll(() => state.autoAsked).toBe(asked + 1);
+  await expect(auto(page)).toContainText('새로 3명'); open(); state.holdAuto = null;
+  await expect(auto(page)).toHaveText('텔레그램 연락처의 새 사람 12명을 넣지 못했어요. 주소록은 2,000줄까지예요 · 마지막 12. 28. 05:10'); await expect(auto(page)).toHaveClass(/sl-error/); expect(await fits(page)).toBe(true);
+  if (process.env.SHOT) await page.screenshot({path: `${process.env.SHOT}-tgk-auto-2-${width}.png`});
+  expect(state.errors).toEqual([]);
+});
+
+test('저절로 넣기 줄은 서버가 앞 판이거나 아직 한 번도 안 돌았으면 없고, 주소록과 단추는 그대로 된다 (412px)', async ({page}) => {
+  await page.setViewportSize({width: 412, height: 900});
+  const state = await boot(page); // 404
+  await expect(row(page, ONE)).toBeVisible(); await expect(all(page)).toBeVisible(); expect(state.autoAsked).toBeGreaterThan(0); await expect(auto(page)).toHaveCount(0); await expect(page.locator('#kptuNotice')).toBeHidden();
+  state.auto = null; const asked = state.autoAsked; await row(page, ONE).locator('.sl-label').click(); await form(page).locator('[data-tgk-close]').click(); await expect.poll(() => state.autoAsked).toBe(asked + 1);
+  await expect(row(page, ONE)).toBeVisible(); await expect(auto(page)).toHaveCount(0); expect(state.errors).toEqual([]);
 });

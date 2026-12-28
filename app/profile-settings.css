@@ -69,4 +69,4 @@
 #profileView .tgk-past{flex:1 1 auto;color:var(--kptu-muted);font-size:var(--ds-text-meta)}
 #profileView .tgk-foot{padding:0 var(--ds-row-pad-x)}
 #profileView .tgk-add{margin-right:auto}
-#profileView .tgk-form .sl-status{padding:0 var(--ds-row-pad-x)}
+#profileView .tgk-form .sl-status,#profileView .tgk-auto{padding:0 var(--ds-row-pad-x)}
