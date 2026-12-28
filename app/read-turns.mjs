@@ -63,7 +63,9 @@ export function makeTurns({send, quiet, keyOf, epoch, RuntimeError}, {front = nu
     if (calmWaiters.length && !calmTimer) calmTimer = setTimeout(() => { calmTimer = 0; if (frontBusy()) return; const list = calmWaiters; calmWaiters = []; for (const done of list) done(); }, CALM_GAP);
   };
   const gone = () => new RuntimeError('화면을 떠나 요청을 거뒀어요.', {code: 'aborted', retryable: true});
+  let lastAt = now(); // 마지막으로 서버에 보내거나 답을 받은 때(wake.mjs)
   async function request(path, options = {}) {
+    lastAt = now();
     // 쓰기와, 줄을 서지 않겠다고 한 읽기(turn:false — 몇 초씩 걸려 자리를 붙드는 것)는 바로 보낸다.
     if ((String(options.method || 'GET').toUpperCase() !== 'GET' && !options.readOnly) || options.turn === false) return send(path, options);
     // behind: 조용해지기를 기다리지 않고 곧바로 뒷줄에 서는 읽기(화면의 늦는 재료 — laterRuntime).
@@ -79,7 +81,7 @@ export function makeTurns({send, quiet, keyOf, epoch, RuntimeError}, {front = nu
       lane.queue.push(entry); settle(); pump(lane);
     });
     try { return await send(path, back ? {...options, back: false, behind: false} : options); }
-    finally { lane.running.delete(entry); pump(lane); settle(); }
+    finally { lastAt = now(); lane.running.delete(entry); pump(lane); settle(); }
   }
   return {
     request,
@@ -104,6 +106,7 @@ export function makeTurns({send, quiet, keyOf, epoch, RuntimeError}, {front = nu
         for (const e of stale) e.fail(new RuntimeError('로그인 상태가 바뀌어 요청을 중단했습니다.', {code: 'session_changed', retryable: false}));
       }
     },
+    lastAt: () => lastAt,
     waiting: () => lanes.db.queue.length + lanes.fn.queue.length,
     // 화면들의 읽기(보이는 화면·떠난 화면·미리 연 화면)가 모두 끝나고 CALM_GAP 동안 새 읽기가 없을 때 풀린다. 뒤에서 하는 일과 줄을 서지 않는 부름(사진 주소 받기)은 기다리지 않는다.
     calm: () => new Promise(done => { calmWaiters.push(done); settle(); }),

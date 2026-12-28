@@ -8,6 +8,7 @@
 //   운영자 화면은 기능 답을 받아 키가 있을 때만(답을 못 읽었으면 열지 않는다 — 누를 때의 판정보다 좁다).
 // - 데이터 아끼기 설정이면 하지 않는다(화면 프로그램 미리 받기 warm과 같음).
 import {installTurns} from './read-turns.mjs';
+import {startWake} from './wake.mjs';
 import {myFeaturesOrNull} from './my-features.js';
 import {hasKey} from './full-app.mjs';
 // 메뉴에 있는 화면(차례 = 메뉴 차례). 열 때 다른 화면으로 보낼 수 있는 화면(휴식)·무거운 편집기(HWP)·설정류는 넣지 않는다.
@@ -21,6 +22,7 @@ export function startAhead(win = window, {first = FIRST_MS} = {}) {
   if (started.has(win) || !loader?.ahead || !rt?.setTurns) return false;
   started.add(win);
   const turns = installTurns(win);
+  startWake(win, turns); // 쉬던 서버를 누르기 전에 깨운다
   if (win.navigator.connection?.saveData) return false;
   let off = false, lastInput = -CALM_MS;
   const begin = new Promise(resolve => win.setTimeout(resolve, first));
