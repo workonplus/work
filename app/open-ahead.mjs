@@ -2,7 +2,7 @@
 // 화면 프로그램을 실행하고 첫 자료를 읽어 숨은 칸에 그려 둔다(view-loader.js load와 같은 길). 그러면 처음 눌러도 '두 번째 누름'처럼 받아 둔 내용이 바로 보이고,
 // 화면 들어오기가 전처럼 뒤에서 새로 읽는다(돌아올 때 새로 읽기 규칙 그대로).
 // - 켤 때 한 번, 화면마다 한 번뿐이다(다시 읽기·되풀이 없음). 메모리(화면 칸)에만 둔다. 로그인한 사람이 바뀌면 멈춘다(앱이 화면을 새로 연다 — loader-v2.js).
-// - 한 번에 한 화면, 조용할 때만: 보이는 화면의 요청이 모두 끝났고(KPTURuntime.quiet), 누른 화면을 부르는 중이 아니고, 방금 누르거나 친 것이 없고, 탭이 보일 때.
+// - 한 번에 한 화면, 조용할 때만: 보이는 화면의 읽기가 모두 끝났고(읽기 차례표의 앞줄이 빔 — 몇 초씩 걸리는 사진 주소 받기는 기다리지 않는다), 누른 화면을 부르는 중이 아니고, 방금 누르거나 친 것이 없고, 탭이 보일 때.
 //   그 읽기는 읽기 차례표(read-turns.mjs)의 뒷줄로 나간다 — 누른 화면의 읽기가 늘 먼저다. 미리 여는 중인 화면을 누르면 그 읽기가 앞줄이 된다.
 // - 잠긴 화면은 열지 않는다: 잠금 설정을 아직 모르면 아무것도 미리 열지 않고, 잠긴 기능·앱 전체 잠금이면 열지 않는다(view-loader.js load도 받지 않는다).
 //   운영자 화면은 기능 답을 받아 키가 있을 때만(답을 못 읽었으면 열지 않는다 — 누를 때의 판정보다 좁다).
@@ -33,7 +33,7 @@ export function startAhead(win = window) {
       if (off) return false;
       if (!shown()) { await new Promise(resolve => doc.addEventListener('visibilitychange', resolve, {once: true})); continue; }
       if (loader.ahead.busy().length) { await Promise.allSettled(loader.ahead.busy()); continue; }
-      await rt.quiet();
+      await (turns.calm ? turns.calm() : rt.quiet()); // 보이는 화면의 읽기가 모두 끝남(read-turns.mjs calm)
       const left = lastInput + CALM_MS - win.performance.now();
       if (left > 0) { await new Promise(resolve => win.setTimeout(resolve, left)); continue; }
       await idle();

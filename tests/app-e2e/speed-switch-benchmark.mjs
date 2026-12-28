@@ -10,13 +10,13 @@ import { writeFileSync } from 'node:fs';
 import { installSpeedServer } from './helpers/speed-server.mjs';
 import { REAL_DELAYS } from './helpers/speed-real-data.mjs';
 import { signInWithSession } from './helpers/session-login.mjs';
-import { trackRequests, homeTodayShown, openScreen, screenShown, screenReacted } from './helpers/speed-measure.mjs';
+import { trackRequests, serialDepth, homeTodayShown, openScreen, screenShown, screenReacted } from './helpers/speed-measure.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).map(a => a.replace(/^--/, '').split('=')));
 const width = Number(args.width || 1280), phone = width < 761, ORIGIN = args.origin || 'http://127.0.0.1:8125', CUT = 9000;
 const rest = Number(args.rest ?? 40), crowd = {slots: Number(args.slots || 6), ms: (args.ms || '60-120').split('-').map(Number)};
 const SCREENS = [['note', '노트'], ['basket', '잊지 말기'], ['calendar', '일정'], ['tasks', '할 일'], ['team', '조직 관리'], ['meetings', '사업 관리'], ['library', '업무 자료'],
-  ['files', '드라이브'], ['photos', '사진'], ['reading', '저장한 글'], ['wardrobe', '옷장'], ['diary', '일기']];
+  ['files', '드라이브'], ['photos', '사진'], ['reading', '저장한 글'], ['outside', '읽을 거리'], ['weekly', '주간 보고'], ['wardrobe', '옷장'], ['plants', '식물'], ['habits', '습관'], ['diary', '일기']];
 const HOP = ['team', 'library', 'calendar', 'reading', 'meetings', 'note'];
 const browser = await chromium.launch();
 async function start() {
@@ -40,8 +40,9 @@ const out = {width, rest, crowd, rows: []};
     log.mark(name);
     await openScreen(page, view);
     const react = await screenReacted(page, view), shown = await screenShown(page, view, {timeout: CUT});
-    out.rows.push({round, view, name, react, shown, requests: log.since(name).filter(r => r.kind !== 'module').length});
     await page.waitForTimeout(1000);
+    const reqs = log.since(name).filter(r => r.kind !== 'module');
+    out.rows.push({round, view, name, react, shown, requests: reqs.length, serial: serialDepth(reqs)});
   }
   out.slow = server.crowd.slow; out.peak = server.crowd.peak;
   await context.close();
@@ -59,8 +60,8 @@ const out = {width, rest, crowd, rows: []};
 }
 await browser.close();
 if (args.out) writeFileSync(args.out, JSON.stringify(out, null, 1));
-const cell = (view, round, key) => { const v = out.rows.find(r => r.view === view && r.round === round)?.[key]; return v == null ? (key === 'requests' ? '' : '9000+') : Math.round(v); };
+const cell = (view, round, key) => { const v = out.rows.find(r => r.view === view && r.round === round)?.[key]; return v == null ? (key === 'requests' || key === 'serial' ? '' : '9000+') : Math.round(v); };
 console.log(`${width}px · 쉰 시간 ${rest}초 · 서버 ${crowd.slots}개씩 ${crowd.ms.join('~')}ms · 홈 보임 ${out.home.shown} · 오늘 줄 ${out.home.today} · 쉬는 동안까지 요청 ${out.restRequests}`);
-console.log('| 화면 | 처음 반응 | 처음 내용 | 요청 | 두 번째 내용 | 요청 |\n|---|---:|---:|---:|---:|---:|');
-for (const [view, name] of SCREENS) console.log(`| ${name} | ${cell(view, '처음', 'react')} | ${cell(view, '처음', 'shown')} | ${cell(view, '처음', 'requests')} | ${cell(view, '두 번째', 'shown')} | ${cell(view, '두 번째', 'requests')} |`);
+console.log('| 화면 | 처음 반응 | 처음 내용 | 요청 | 직렬 | 두 번째 내용 | 요청 |\n|---|---:|---:|---:|---:|---:|---:|');
+for (const [view, name] of SCREENS) console.log(`| ${name} | ${cell(view, '처음', 'react')} | ${cell(view, '처음', 'shown')} | ${cell(view, '처음', 'requests')} | ${cell(view, '처음', 'serial')} | ${cell(view, '두 번째', 'shown')} | ${cell(view, '두 번째', 'requests')} |`);
 console.log(`빨리 옮겨 다니기(여섯 화면 0.15초 간격): 마지막 화면 내용 ${out.hop.shown == null ? '30000+' : Math.round(out.hop.shown)}ms · 서버 줄 최대 ${out.hop.peak} · 가장 늦은 답 ${out.hop.slow}ms (한 번씩 누를 때: 줄 최대 ${out.peak} · 가장 늦은 답 ${out.slow}ms)`);

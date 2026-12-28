@@ -36,6 +36,10 @@ export function makeTurns({send, quiet, keyOf, epoch, RuntimeError}, {front = nu
     }
   }
   const pumpAll = () => all.forEach(pump);
+  // 앞줄이 비었는가(지금 보이는 화면의 읽기가 줄에도 없고 가는 중도 아님) — 미리 열기가 이것을 기다린다(calm).
+  const frontBusy = () => all.some(lane => lane.queue.some(e => !rank(e)) || [...lane.running].some(e => !rank(e)));
+  let calmWaiters = [];
+  const settle = () => { if (calmWaiters.length && !frontBusy()) { const list = calmWaiters; calmWaiters = []; for (const done of list) done(); } };
   const gone = () => new RuntimeError('화면을 떠나 요청을 거뒀어요.', {code: 'aborted', retryable: true});
   async function request(path, options = {}) {
     if (String(options.method || 'GET').toUpperCase() !== 'GET' && !options.readOnly) return send(path, options);
@@ -45,19 +49,19 @@ export function makeTurns({send, quiet, keyOf, epoch, RuntimeError}, {front = nu
     const lane = laneOf(path), ahead = !back && aheadNow();
     const entry = {owner: back ? Symbol('back') : (ahead ? aheadView : frontView), behind: back || ahead, key: back ? null : keyOf(path, options), epoch: epoch()};
     await new Promise((go, fail) => {
-      const leave = () => { const at = lane.queue.indexOf(entry); if (at >= 0) { lane.queue.splice(at, 1); fail(gone()); } };
+      const leave = () => { const at = lane.queue.indexOf(entry); if (at >= 0) { lane.queue.splice(at, 1); fail(gone()); settle(); } };
       entry.go = () => { options.signal?.removeEventListener?.('abort', leave); go(); }; entry.fail = fail;
       if (options.signal?.aborted) { fail(gone()); return; }
       options.signal?.addEventListener?.('abort', leave, {once: true});
       lane.queue.push(entry); pump(lane);
     });
     try { return await send(path, back ? {...options, back: false, behind: false} : options); }
-    finally { lane.running.delete(entry); pump(lane); }
+    finally { lane.running.delete(entry); pump(lane); settle(); }
   }
   return {
     request,
     // 지금 누른(보이는) 화면.
-    front(view) { frontView = view || null; touched = true; pumpAll(); },
+    front(view) { frontView = view || null; touched = true; pumpAll(); settle(); },
     // 미리 열기가 화면 하나를 여는 동안(view) 나간 읽기는 그 화면의 뒷줄이다. 그 사이 사람이 누르거나 치면(touch) 그 뒤 읽기는 다시 지금 화면 것으로 본다.
     ahead(view) { aheadView = view || null; touched = false; },
     touch() { touched = true; },
@@ -78,6 +82,8 @@ export function makeTurns({send, quiet, keyOf, epoch, RuntimeError}, {front = nu
       }
     },
     waiting: () => lanes.db.queue.length + lanes.fn.queue.length,
+    // 지금 보이는 화면의 읽기가 모두 끝났을 때(이미 없으면 곧바로) 풀린다. 몇 초씩 걸리는 사진 주소 받기 같은 쓰기 길의 부름은 기다리지 않는다.
+    calm: () => new Promise(done => { calmWaiters.push(done); settle(); }),
   };
 }
 // 앱에 붙이기(한 번). 지금 보이는 화면을 앞줄로 삼고, 화면 이동·로그인 바뀜·누름을 듣는다.

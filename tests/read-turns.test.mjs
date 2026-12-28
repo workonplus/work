@@ -286,3 +286,19 @@ test('첫 화면이 드러나면 나중 읽기 가르기는 끝난다 — 그 �
   await flush();
   assert.deepEqual(sent, ['/rest/v1/seen0', '/rest/v1/app_sub1']);
 });
+
+test('calm: 지금 보이는 화면의 읽기가 모두 끝나면 풀린다(뒷줄 읽기는 기다리지 않는다)', async () => {
+  const {view, read, flush, rt, answer} = boot();
+  view('home');
+  let calm = false;
+  read('home0'); rt.api('/rest/v1/sync', {behind: true}).catch(() => {});
+  await flush();
+  rt.turns.calm().then(() => { calm = true; });
+  await flush();
+  assert.equal(calm, false);
+  await answer('/rest/v1/home0'); await flush();
+  assert.equal(calm, true, '뒷줄(sync)이 남아 있어도 풀린다');
+  let again = false; rt.turns.calm().then(() => { again = true; });
+  await flush();
+  assert.equal(again, true, '이미 조용하면 곧바로');
+});
