@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import { repeatServer, repeatTrack as T, repeatEntry as E, gotoRepeatDetail } from './helpers/repeat-server.mjs';
+import { homeLineReady } from './helpers/habit-panel.mjs';
 // 요청 #4314(HABITCARD) → HABITAPPLY(확정 시안 가안, 12/15): 습관 시트 = 습관마다 모양에 맞는 카드(식사 표·음주/근력 달력·달리기 막대·체크 칸), 카드를 누르면 세부(달력·지난 날짜 기록).
 // 글 계산은 tests/habit-view-model.test.mjs, 시안과 똑같은지는 habit-view-match.spec.mjs. 가짜 서버·가짜 이름만.
 // 시계 2026-10-06(화) 10:00 KST: 이번 주 10-04(일)~, 지난주 09-27~10-03(요청 4599: 일요일 시작), 30일 09-07~10-06.
@@ -31,7 +32,7 @@ async function boot(page, width, height, opts = {}) {
   page.on('pageerror', e => errors.push(e.message));
   const srv = repeatServer(page, { tracks: TRACKS, entries: ENTRIES, checks: CHECKS, ...opts });
   const home = await openHome(page, { repeatLine: true, beforeLoad: srv.install });
-  await expect(line(page).locator('[data-repeat-chip]')).toHaveCount((opts.tracks || TRACKS).length);
+  await homeLineReady(page, opts.tracks || TRACKS);
   return { ...srv, home, errors };
 }
 const openSheet = async page => { await line(page).locator('[data-repeat-open]').click(); const s = sheetBox(page); await expect(s).toHaveCount(1); await page.waitForTimeout(250); return s; };

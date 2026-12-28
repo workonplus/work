@@ -8,7 +8,7 @@
 ## 지금 모양과 동작 (읽은 코드)
 - 줄: `app/home-repeat.js` `draw()` → `.hrp-line`(제목 '습관' + `.hrp-chips` + 오른쪽 `›`). 칩 한 개는 `chipHtml()`이 `button.ds-chip.hrp-chip`으로 그린다.
 - 모양: 공용 칩 `button.ds-chip`(`app/ui-standard.css` ④ 칩, 'PILL-A 칩모양 가') = 선·바탕 없는 글자, 높이 `--ds-compact-height-sm`(28px), 글자 `--ds-text-meta`. 안 한 칩은 흐린 글자(`--kptu-muted`)뿐이고, 한 칩(`aria-pressed=true`)만 앞에 `✓` + 진하고 굵은 글자 + 아래 짧은 줄(`::before`). 아이콘·값·＋ 없음. 화면 규칙 `app/journal.css` `.hrp-*`(가로 밀기 `overflow-x:auto`, 음주·근력만 `data-lv` 색 단계).
-- 동작: 칩 한 번 = 식사·음주는 줄 아래 기록 칸 열기·닫기, 운동은 입력 칸, 근력은 칠하기, 그 밖은 했음 켜기·끄기(`toggle`/`cycleDrink`/`paintDay`). 꾹 누르면 습관 시트(`bindLineHold`). `›`는 모두 보기.
+- 동작: 칩 한 번 = 식사·음주는 줄 아래 기록 칸 열기·닫기, 근력은 그날 내용 칸(2026-12-28 사용자 결정, 전에는 칠하기 — `habit-note.md` '홈 칸'), 걷기·달리기는 홈 줄에 칩이 없음(같은 날 결정), 그 밖은 했음 켜기·끄기(`toggle`/`cycleDrink`/`paintDay`). 꾹 누르면 습관 시트(`bindLineHold`). `›`는 모두 보기.
 - 문제: ✓와 밑줄은 '이미 했다'는 표시로 읽혀서 누르는 단추라는 단서가 아니고, 안 한 칩은 그냥 글자라 더 그렇다.
 
 ## 시안 안 (한 사이트 안에서 바꿔 봄)

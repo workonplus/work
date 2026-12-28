@@ -162,7 +162,7 @@ test('412: 범위 밖 시간은 저장도 지우기도 하지 않고, 저장이 
 
 // ② 자리: 누른 이름의 가로 가운데가 [입력 칸 … 저장] 범위 안, 칸 전체는 습관 줄 안.
 const ROW = [
-  T('s', '걷기', { fields: { number_unit: '보' } }), T('r', '달리기', { shape: 'distance', cadence: 'weekly_n', per_week: 3, sort: 1 }), T('t', '명상', { fields: { minutes: true }, sort: 2 }),
+  T('s', '걷기', { fields: { number_unit: '보' } }), T('r', '달리기', { fields: { minutes: true }, sort: 1 }), T('t', '명상', { fields: { minutes: true }, sort: 2 }),
   T('m', '식사', { shape: 'meal', cadence: 'log', sort: 3 }), T('b', '영어 공부', { fields: { minutes: true, memo: true }, sort: 4 }), T('o', '감사 한 줄', { fields: { memo: true }, sort: 5 }), T('w', '물 마시기', { fields: { number_unit: '잔' }, sort: 6 }),
 ];
 const place = (page, id) => page.evaluate(id => {
@@ -171,8 +171,7 @@ const place = (page, id) => page.evaluate(id => {
   const inputs = [...box.querySelectorAll('input')].map(R), save = box.querySelector('[data-repeat-save]'), parts = [...box.querySelectorAll('input,button,span')].map(R);
   // 요청 4890번: 그림만 보이는 칩(host data-icons)은 폭이 좁아 줄 왼쪽 끝 가까이에서는 입력 칸을 가운데에 맞출 수 없다(입력 앞 글자가 왼쪽 끝부터 시작) — 그때는 칩 가운데가 칸 상자 안(boxL~boxR)인지를 본다.
   const bx = R(box);
-  // 거리 칸(HV4-3)은 입력 앞에 종류 고르기 셋([달리기 | 수영 | 등산])이 있다: 왼쪽 끝 가까운 이름이면 고르기가 이름 바로 아래에 온다 — 같은 이유로 칸 상자 안인지를 본다.
-  return { icons: host.hasAttribute('data-icons') || !!box.querySelector('[data-ex-sport]'), boxL: bx.l, boxR: bx.r, mid: (Math.max(c.l, line.l) + Math.min(c.r, line.r)) / 2, chipB: c.b, l: inputs[0].l, r: save ? R(save).r : inputs.at(-1).r, t: inputs[0].t, minL: Math.min(...parts.map(p => p.l)), maxR: Math.max(...parts.map(p => p.r)), host: R(host), first: inputs[0],
+  return { icons: host.hasAttribute('data-icons'), boxL: bx.l, boxR: bx.r, mid: (Math.max(c.l, line.l) + Math.min(c.r, line.r)) / 2, chipB: c.b, l: inputs[0].l, r: save ? R(save).r : inputs.at(-1).r, t: inputs[0].t, minL: Math.min(...parts.map(p => p.l)), maxR: Math.max(...parts.map(p => p.r)), host: R(host), first: inputs[0],
     oneRow: new Set(inputs.concat(save ? [R(save)] : []).map(p => Math.round((p.t + p.b) / 2 / 6))).size === 1 };
 }, id);
 for (const [width, height] of [[344, 882], [412, 915], [884, 1104], [1280, 900]]) {
@@ -187,8 +186,7 @@ for (const [width, height] of [[344, 882], [412, 915], [884, 1104], [1280, 900]]
       expect(p.t - p.chipB, `${id} 이름 바로 아래`).toBeLessThan(16);
       expect(p.minL, `${id} 왼쪽 안`).toBeGreaterThanOrEqual(p.host.l - 1);
       expect(p.maxR, `${id} 오른쪽 안`).toBeLessThanOrEqual(p.host.r + 1);
-      if (width >= 412 && id !== 'r') expect(p.oneRow, `${id} 입력과 [저장]이 한 줄`).toBe(true);
-      if (id === 'r') continue;
+      if (width >= 412) expect(p.oneRow, `${id} 입력과 [저장]이 한 줄`).toBe(true);
       await line(page).locator(`[data-repeat-field="${id}"] input`).first().fill('7');
       await line(page).locator(`[data-repeat-field="${id}"] [data-repeat-save]`).click();
       await expect.poll(() => on(f, id, TODAY).length).toBe(1);

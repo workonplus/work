@@ -47,6 +47,7 @@ import {copyText} from './copy-text.js';
 import {flashDone} from './press-feedback.js';
 import {bigWindowOpen} from './big-window-open.js';
 import {startDoc, isChanged, prepareSave} from './ed-window-model.mjs';
+import {createAutoSave} from './ed-auto-save.js';
 import {watchDraft, PRIOR_SAVING} from './input-draft.js';
 
 export {bigWindowOpen};
@@ -220,45 +221,14 @@ export function openEdWindow({title = '크게 쓰기', doc = null, text = '', co
   if (navEl) navSize?.observe(navEl);
 
   // ── 쓰는 대로 저장(auto) ──
-  const AUTO_MS = 900;
-  let autoTimer = 0, autoLine = Promise.resolve(true), autoEditor = null, owed = false; // owed: 글은 그대로인데 다시 적어야 하는 것(saveNow)을 아직 저장하지 못했다
-  const autoSay = (word, bad = '') => { if (closed) return; autoSaid.textContent = word; status.textContent = bad; };
-  function autoTouched() { if (closed) return; clearTimeout(autoTimer); autoTimer = setTimeout(() => void autoSave(), AUTO_MS); }
-  // 앞 저장이 끝난 뒤 그때의 글로 저장한다(차례가 바뀌지 않게). 바뀐 것이 없으면 아무것도 쓰지 않는다. 돌려줌: 저장된 글이 화면의 글과 같은가.
-  function autoSave({last = false, force = false} = {}) {
-    clearTimeout(autoTimer);
-    return autoLine = autoLine.then(async () => {
-      if (!autoEditor) return true;
-      const value = autoEditor.getValue();
-      if (force) owed = true;
-      if (!owed && !isChanged(baseValue(), value)) return true;
-      const prep = prepareSave({value, limit: typeof limit === 'function' ? limit() : limit});
-      if (!prep.ok) { autoSay('', prep.message); return false; }
-      autoSay('저장 중…', status.textContent);
-      let result;
-      try { result = await save.run({value: prep.value, text: prep.text, last}); } catch (error) { result = {ok: false, message: error?.message}; }
-      if (!result?.ok) { autoSay('', result?.message || '저장하지 못했어요. 다시 눌러 주세요.'); return false; }
-      baseline = JSON.stringify(value); savedOnce = true; owed = false; autoSay(result.message ?? '저장했어요');
-      return true;
-    });
-  }
-  // 창을 닫은 뒤: 남은 글 저장 → 여는 곳이 하던 저장(work)과 올라가던 사진을 기다려 한 번 더 → 편집기를 치운다. 지우는 창은 사진을 기다리지 않는다.
-  async function autoFinish(removed, work) {
-    const ed = autoEditor;
-    let ok = true, value;
-    try {
-      ok = await autoSave({last: true});
-      if (work || (!removed && ed.pendingCount?.())) { await work; if (!removed && ed.pendingCount?.()) await ed.photosSettled(); ok = await autoSave({last: true}); }
-    } finally { value = ed.getValue(); autoEditor = null; ed.destroy(); }
-    return {ok, value, text: toPlain(value)};
-  }
-  const onHidden = () => { if (auto && document.visibilityState === 'hidden') void autoSave(); };
-  if (auto) document.addEventListener('visibilitychange', onHidden);
+  const autoLine = auto ? createAutoSave({run: args => save.run(args), limit, base: baseValue,
+    say: (word, bad) => { if (closed) return; autoSaid.textContent = word; if (bad !== null) status.textContent = bad; },
+    saved: value => { baseline = JSON.stringify(value); savedOnce = true; }}) : null;
 
   // ── saving ──
   async function runSave() {
     if (!save || saving || closed || !editor) return;
-    if (auto) { if (editor.settling()) await editor.settle(); if (await autoSave({last: true}) && !closed) close({saved: true}); return; }
+    if (auto) { if (editor.settling()) await editor.settle(); if (await autoLine.save({last: true}) && !closed) close({saved: true}); return; }
     // 하위 노트를 만드는 중이면 그 자리가 글에 들어온 뒤의 글을 저장한다(그 사이 창이 닫히면 onClose의 saving으로 여는 곳이 이어받는다).
     if (editor.settling()) {
       saving = true; saveButton.disabled = true; say('저장 중…');
@@ -402,7 +372,7 @@ export function openEdWindow({title = '크게 쓰기', doc = null, text = '', co
     window.KPTUA11y?.dialog.deactivate?.(shell, {restoreFocus: false});
     document.documentElement.classList.remove('ed-window-open');
     if (current === handle) current = null;
-    if (auto) { document.removeEventListener('visibilitychange', onHidden); Object.assign(result, {leaving, removed, silent, done: autoEditor ? autoFinish(removed, work) : Promise.resolve({ok: true})}); }
+    if (auto) Object.assign(result, {leaving, removed, silent, done: autoLine.finish({removed, work})});
     else editor?.destroy();
     editor = null;
     // Let mobile-modal-history see the hidden state (and step back) before the node goes.
@@ -414,8 +384,8 @@ export function openEdWindow({title = '크게 쓰기', doc = null, text = '', co
 
   const handle = {
     close, say, prior, exportAs, closeChoice,
-    saveNow: () => autoSave({force: true}), // auto: 글은 그대로인데 글자가 달라졌을 때(넣은 운동을 고침)
-    get changed() { return changed(); }, get closed() { return closed; }, get editor() { return editor; }, get late() { return editor || autoEditor; }, get element() { return shell; },
+    saveNow: () => autoLine?.save({force: true}), // auto: 글은 그대로인데 글자가 달라졌을 때(넣은 운동을 고침)
+    get changed() { return changed(); }, get closed() { return closed; }, get editor() { return editor; }, get late() { return editor || autoLine?.editor || null; }, get element() { return shell; },
     ready: null,
   };
 
@@ -429,9 +399,9 @@ export function openEdWindow({title = '크게 쓰기', doc = null, text = '', co
     await ensureStyles();
     if (closed) return handle;
     // NOTE-노션편집 ①(나): blocks — the opener's 블록 편집 state and switch (notes), the same as its edit field.
-    const made = await createDocEditor({host: body, value: start, label, placeholder, onBox, head: headNode, photos, files, onFiles, shortcuts, lineWidth: true, blocks, noteLinks, calendar, tasks, forms, onChange: auto ? autoTouched : null}); // S71-65 forms: [넣기 ▾] › [서식](새 노트 창만) · S69-98 ⑧ noteLinks: '[[' 노트 연결(노트만) // NOTE-글폭: 큰 창 글 줄도 같은 폭·같은 손잡이
+    const made = await createDocEditor({host: body, value: start, label, placeholder, onBox, head: headNode, photos, files, onFiles, shortcuts, lineWidth: true, blocks, noteLinks, calendar, tasks, forms, onChange: auto ? autoLine.touched : null}); // S71-65 forms: [넣기 ▾] › [서식](새 노트 창만) · S69-98 ⑧ noteLinks: '[[' 노트 연결(노트만) // NOTE-글폭: 큰 창 글 줄도 같은 폭·같은 손잡이
     if (closed) { made.destroy(); return handle; }
-    editor = made; if (auto) autoEditor = made;
+    editor = made; autoLine?.attach(made);
     // The editor's own first value is the baseline (its cleaning may differ in small ways from the converted one), so opening alone is "not changed".
     baseline = JSON.stringify(editor.getValue());
     draftKeep?.touch(); // 이어받은 글이 이제 창에 보인다: 여기서부터 이 창이 그 글의 주인이다
