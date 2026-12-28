@@ -149,6 +149,8 @@ for(const width of [390,1280])test(`쟁의 단계 관리: 추가·이름·투쟁
  await dlg.locator('button[aria-label="닫기"]').click();
  await page.locator('#soTeamMore').click();await openStageManager(page);
  const again=page.locator('#soStageModal .le-row',{hasText:'합성 바뀐 단계'});await expect(again).toBeVisible();
+ // 창은 가진 내용으로 먼저 열리고 뒤에서 새로 읽는다: 위에서 서버에 바로 넣은 이력이 도착한 뒤에 지운다
+ await expect.poll(()=>page.evaluate(async()=>(await import('/app/org-dispute-stage.js')).peekDisputeState()?.histories?.get('oa')?.some(h=>h.id==='hx'))).toBe(true);
  await act(page,again,'삭제');
  const ask=page.locator('.kptu-ask');await expect(ask).toContainText('합성 가 지부 1곳이 이 단계예요.');await expect(ask).toContainText('교섭 시작 전');await expect(ask.locator('.danger')).toHaveCount(0);
  expect(db.rpc).toEqual([]);
