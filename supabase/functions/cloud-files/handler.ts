@@ -1756,7 +1756,8 @@ export function createCloudFilesHandler(options: CloudFilesOptions) {
         }
       }
       const fresh = list.filter((r) => have.get(String(r.item_id)) !== same(r));
-      await upsertRows("folder_upsert", list);
+      // 바뀐 줄만 쓴다. 폴더를 열 때마다 안 바뀐 줄까지 다시 쓰면(원드라이브 2,000줄·구글 10,000줄까지) DB가 바빠져 다른 화면의 읽기까지 늦어진다.
+      if (fresh.length) await upsertRows("folder_upsert", fresh);
       return json({ ok: true, found: list.length, added: fresh.length, pieces: pieces.length, truncated, changed: fresh.slice(0, CHANGED_MAX).map(pickRow), reload: fresh.length > CHANGED_MAX });
     },
     // 원드라이브 원본을 직접 받는 주소(요청 #4954: 원본 바이트가 이 함수를 거쳐 나가 한 달 전송량을 넘김). media와 같은 문(로그인·주인·색인 안 파일)을
