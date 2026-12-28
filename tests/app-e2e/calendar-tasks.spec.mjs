@@ -163,8 +163,8 @@ test('the first calendar screen does not wait for tasks',async({page})=>{
 });
 
 test('this device\'s copy shows first and an equal fresh copy does not redraw',async({page})=>{
-  let release=()=>{},hold=false,tasks=FIXTURE;
-  await setup(page,{handler:async()=>{if(hold)await new Promise(r=>{release=r});return {body:overview(tasks)}}});
+  let release=()=>{},hold=false,held=0,tasks=FIXTURE;
+  await setup(page,{handler:async()=>{if(hold){held++;await new Promise(r=>{release=r})}return {body:overview(tasks)}}});
   await login(page);
   // The task view stores this device's copy.
   await page.evaluate(()=>window.KPTURouter.go('tasks',{source:'qa'}));
@@ -173,6 +173,8 @@ test('this device\'s copy shows first and an equal fresh copy does not redraw',a
   await page.goto(`${TEST_ORIGIN}/app/?view=calendar`);await ready(page);
   await expect(badge(page,'2026-10-20')).toBeVisible();
   await page.evaluate(()=>{document.querySelector('.cal-cell[data-date="2026-10-20"] .cmv-date-list').dataset.qaMark='kept'});
+  // The fresh read starts a moment after the calendar is shown: let it reach the server, then answer it with the same data.
+  await expect.poll(()=>held).toBe(1);
   release();
   // Same data: the drawn chip stays (no redraw, no flicker).
   await page.waitForTimeout(300);

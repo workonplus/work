@@ -98,13 +98,18 @@ async function openCold(page, log, view) {
 }
 const twice = reqs => { const seen = new Map(); for (const r of reqs) { const k = r.url + ' ' + r.body; seen.set(k, (seen.get(k) || 0) + 1); } return [...seen].filter(([, n]) => n > 1).map(([k]) => k); };
 const bodyOf = r => { try { return JSON.parse(r.body || 'null') || {}; } catch { return {}; } };
-// 한도 = 고친 뒤 값(가짜 서버: 자료 2,300개·폴더 연결 여러 쪽). 늘었으면 새로 생긴 읽기가 첫 열기에 꼭 필요한지부터 본다(필요 없으면 뒤로 — {back:true}).
-const LIMIT = {files: 8, library: 18, meetings: 10};
-for (const view of Object.keys(LIMIT)) test(`${view}: 처음 열어 조용해질 때까지 보낸 요청이 한도 안이고 같은 읽기를 두 번 보내지 않는다`, async ({ page }) => {
+// 요청 수 한도(12/28 속도 요청 — 다시 늘지 않게): 모든 메뉴 화면. [요청 수, 같은 읽기를 두 번 보낸 수]. 한도 = 이 PR 뒤 값(가짜 서버: 노트 1,250개·자료 2,300개·사진 600장).
+// 늘었으면 새로 생긴 읽기가 첫 열기에 꼭 필요한지부터 본다(필요 없으면 뒤로 — {back:true}, 같은 표를 또 읽으면 합친다). 줄였으면 한도도 줄인다.
+// SPEED_PRINT=1로 돌리면 판정하지 않고 값만 적는다(한도를 다시 잴 때).
+// 노트(note)·주간 보고(weekly)는 이 PR에서 줄이지 못했다(다른 작업이 고치는 파일) — 지금 값을 한도로 두어 더 늘지만 않게 한다.
+const LIMIT = {note: [55, 5], basket: [9, 0], calendar: [9, 0], tasks: [4, 0], diary: [5, 0], habits: [5, 0], wardrobe: [3, 0], plants: [1, 0], library: [18, 0], files: [8, 0], photos: [2, 0],
+  team: [30, 0], meetings: [10, 0], weekly: [60, 8], outside: [12, 1], reading: [4, 0]};
+for (const view of Object.keys(LIMIT)) test(`${view}: 처음 열어 조용해질 때까지 보낸 요청이 한도 안이고 같은 읽기가 늘지 않는다`, async ({ page }) => {
   const {log, errors} = await start(page, {ahead: false});
-  const reqs = await openCold(page, log, view);
-  expect(reqs.length, reqs.map(r => r.url.slice(0, 160) + ' ' + r.body.slice(0, 80)).join('\n')).toBeLessThanOrEqual(LIMIT[view]);
-  expect(twice(reqs)).toEqual([]);
+  const reqs = await openCold(page, log, view), again = twice(reqs);
+  if (process.env.SPEED_PRINT) { console.log(`SPEED_PRINT ${view}: [${reqs.length}, ${again.length}]`); return; }
+  expect(reqs.length, reqs.map(r => r.url.slice(0, 160) + ' ' + r.body.slice(0, 80)).join('\n')).toBeLessThanOrEqual(LIMIT[view][0]);
+  expect(again.length, again.join('\n')).toBeLessThanOrEqual(LIMIT[view][1]);
   expect(errors).toEqual([]);
 });
 
