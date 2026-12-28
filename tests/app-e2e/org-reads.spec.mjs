@@ -64,6 +64,7 @@ for (const width of [1280, 412]) {
     expect(s.of(/app_tg_day_senders\?/).filter(a => !/sender_id=in\./.test(a)), '이름표를 사람 고르지 않고 읽음').toEqual([]);
     expect(s.of(/app_tg_day_senders\?/).length).toBeLessThanOrEqual(3);
     expect(s.of(/app_org_key_people_briefs.*detail|app_call_personal|app_meetings\?.*notes|weekly_reports/), '아직 보이지 않는 칸').toEqual([]);
+    await expect(page.locator('kptu-wait, .top-wait'), '안 읽은 아래쪽 칸 때문에 기다림 표시가 남음').toHaveCount(0);
     // 아래로 내려가면 [주요 인물]이 채워지고, 줄은 전부 받아 거르던 때와 같다.
     const before = s.asks.length;
     await page.locator('#wdMore').scrollIntoViewIfNeeded();

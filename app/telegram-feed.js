@@ -1303,7 +1303,7 @@ function bind() {
     else if (b.hasAttribute('data-tg-sbox-cancel') || b.hasAttribute('data-tg-sman-cancel')) cancelPanel();
     else if (b.hasAttribute('data-tg-sbox-save')) void saveName();
     else if (b.hasAttribute('data-tg-sman-save')) void saveMan();
-    else if (d.tgSboxChip) { const e = state.sedit, c = chipsOf(peopleList(), e?.excludeId).find(x => x.id === d.tgSboxChip); if (e && c) { e.value = c.text; e.chipId = c.id; e.status = ''; paintEdit(); $(`${e.kind === 'person' ? '#tgList' : '#tgDetail'} [data-tg-sbox-input]`)?.focus({preventScroll:true}); } }
+    else if (d.tgSboxChip) { const e = state.sedit, c = names.chips(e?.excludeId).find(x => x.id === d.tgSboxChip); if (e && c) { e.value = c.text; e.chipId = c.id; e.status = ''; paintEdit(); $(`${e.kind === 'person' ? '#tgList' : '#tgDetail'} [data-tg-sbox-input]`)?.focus({preventScroll:true}); } }
     else if (b.hasAttribute('data-tg-daycopy')) void copyTg(dayText(d.tgDaycopy || ''), b);
     else if (b.hasAttribute('data-tg-sumedit-day')) startSumEdit('day', d.tgSumeditDay || '');
     else if (b.hasAttribute('data-tg-se-cancel')) cancelSumEdit();
@@ -1326,7 +1326,7 @@ function bind() {
     if (e.target.matches('[data-tg-link-text]') && state.link) state.link.summary = e.target.value;
     if (e.target.matches('[data-tg-se-text]') && state.se) state.se.value = e.target.value;
     if (e.target.matches('[data-tg-se-head]') && state.se) state.se.headline = e.target.value;
-    if (e.target.matches('[data-tg-sbox-input]') && state.sedit) { const v = e.target.value, chip = state.sedit.chipId && chipsOf(peopleList(), state.sedit.excludeId).find(x => x.id === state.sedit.chipId); state.sedit.value = v; if (!chip || chip.text !== v.trim()) state.sedit.chipId = ''; }
+    if (e.target.matches('[data-tg-sbox-input]') && state.sedit) { const v = e.target.value, chip = state.sedit.chipId && names.chips(state.sedit.excludeId).find(x => x.id === state.sedit.chipId); state.sedit.value = v; if (!chip || chip.text !== v.trim()) state.sedit.chipId = ''; }
   });
 }
 bind();

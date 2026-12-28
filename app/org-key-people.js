@@ -90,12 +90,15 @@ export function dropKeyPeoplePool() { pool = null; }
 export function paintKeyPeople(opts) {
   if (!opts?.host || !opts.orgId || !opts.rt?.api) return;
   const same = ui && ui.host === opts.host && ui.orgId === opts.orgId;
-  ui = {people:[], status:'loading', brief:null, pick:null, menu:null, data:null, ...(same ? {people:ui.people, status:ui.status, brief:ui.brief, pick:ui.pick, data:ui.data} : {}), ...opts, loaded:false, run:(ui?.run || 0) + 1};
+  ui = {people:[], status:'waiting', brief:null, pick:null, menu:null, data:null, ...(same ? {people:ui.people, status:ui.status, brief:ui.brief, pick:ui.pick, data:ui.data} : {}), ...opts, loaded:false, run:(ui?.run || 0) + 1};
   bind(ui.host);
-  paint();
   // 맨 아래 칸이라 화면 가까이 왔을 때 읽는다. 이미 읽은 조직을 다시 그리거나(고친 뒤) 기록을 보고 돌아온 때는 바로.
-  const run = ui.run, go = () => { if (ui?.run === run) void load(run); };
-  if ((same && ui.status === 'ready') || returnTo?.orgId === ui.orgId) go(); else whenNear(opts.host.closest('#wdMore') || opts.host, go, KEY_PEOPLE_NEAR);
+  // 읽기를 시작하기 전에는 빈 칸(waiting)이다 — 기다림(<kptu-wait>)을 미리 그려 두면 맨 위 진행 선이 끝없이 돈다.
+  const run = ui.run, now = (same && ui.status !== 'waiting') || returnTo?.orgId === ui.orgId;
+  const go = () => { if (ui?.run !== run) return; if (ui.status === 'waiting') { ui.status = 'loading'; paint(); } void load(run); };
+  if (!now) ui.status = 'waiting';
+  paint();
+  if (now) go(); else whenNear(opts.host.closest('#wdMore') || opts.host, go, KEY_PEOPLE_NEAR);
 }
 export function clearKeyPeople() { if (ui) ui.host.replaceChildren(); ui = null; }
 
@@ -144,6 +147,7 @@ function paint() {
   if (!ui) return;
   const {host, status, people, canEdit} = ui;
   setTabCount();
+  if (status === 'waiting') { host.replaceChildren(); return; }
   if (status === 'loading' && !people.length) { host.innerHTML = waitHtml({rows:3}); return; }
   if (status === 'missing') { host.innerHTML = '<p class="okp-faint" data-okp-preparing>준비 중이에요.</p>'; return; }
   if (status === 'error') { host.innerHTML = '<p class="okp-faint" role="alert">주요 인물을 불러오지 못했어요. <button type="button" class="okp-link" data-okp-retry>다시 시도</button></p>'; return; }
