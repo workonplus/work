@@ -99,6 +99,7 @@
       close();return true;
     }
     // 뒤로가기: 묻는 동안 창의 칸은 다시 쌓인다(아래 closeLeft). 물음은 그 뒤에 연다(물음창의 칸이 창의 칸 위에 오게).
+    modal.kptuDrop=close; // 떠나기 물음에 [나가기]로 이미 답했으면 또 묻지 않고 닫는다(아래 shut)
     modal.kptuBack=()=>{if(asking)return false;if(!need()){close();return true}queueMicrotask(()=>void request());return false};
     return request;
   }

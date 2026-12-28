@@ -35,6 +35,7 @@ test('PC 1280: 쓴 글이 있는 창은 묻는다 — [머물기]는 그대로, 
   await page.goBack(); await expect(ask).toBeVisible();
   await ask.getByRole('button', { name: '나가기' }).click();
   await expect.poll(() => view(page)).toBe('profile'); await expect(win).toBeHidden();
+  await expect(page.locator('.kptu-ask:visible')).toHaveCount(0); // 창 주인이 한 번 더 묻지 않는다
 });
 
 test('폰 412: 뒤로가기는 지금처럼 창만 닫고 화면은 그대로', async ({ page }) => {
