@@ -4,6 +4,7 @@ import {
   parseQuery, errorMessage, highlightParts, snippetAround, filterEvents, filterTasks, cleanServer, buildGroups, chipOptions,
   countLabel, openTarget, dateLabel, placeLabel, eventRanges, byRecent, GROUPS, CAP, mergeServerGroups
 } from '../app/global-search-model.mjs';
+import {dayOfQuery, dayTitle, dayRows, mergePeople, matchPeople} from '../app/global-search-top-model.mjs';
 
 test('parseQuery follows the server rules (2+ letters, 1~6 words, 200 chars, no control characters)', () => {
   assert.deepEqual(parseQuery('궤도 교섭'), {words: ['궤도', '교섭'], error: null, query: '궤도 교섭'});
@@ -271,4 +272,30 @@ test('mergeServerGroups (S71-15 비슷한 말): same row once, newest first, exa
   assert.equal(m.get('document').total, 51 + 10);
   assert.equal(m.get('document').complete, false);
   assert.equal(m.has('meeting'), false);
+});
+
+test('날짜로 찾기: 검색어 전체가 날짜일 때만, 해가 없으면 가장 가까운 그날', () => {
+  const at = q => dayOfQuery(q, '2026-12-28');
+  for (const q of ['12월 28일', '12월28일', '12/28', '12.28', '12.28.', '2026-12-28', '2026년 12월 28일 (월)', '12월 28일 월요일', '오늘']) assert.equal(at(q), '2026-12-28', q);
+  assert.equal(at('내일'), '2026-12-29'); assert.equal(at('어제'), '2026-12-27');
+  assert.equal(at('1/3'), '2027-01-03', '해를 넘는 가까운 날'); assert.equal(at('11월 2일'), '2026-11-02');
+  for (const q of ['', '12월', '2/30', '24/7', '교섭 12월 28일', '2026', '내일 회의']) assert.equal(at(q), '', q);
+  assert.equal(dayTitle('2026-12-28'), '2026년 12월 28일 (월)');
+});
+test('그날 줄: 일정 → 할 일 → 일기 → 기록, 할 일은 그날 기한·그날 끝낸 것만', () => {
+  const rec = (key, group, opens = true) => ({key, group, title: key, label: '', time: '', open: {kind: group, ref: key}, opens});
+  const rows = dayRows('2026-10-06', {diary: true, records: [rec('노트', 'note'), rec('일정', 'event'), rec('못 여는 줄', 'record', false)], tasks: [
+    {id: '1', title: '그날 기한', due: '2026-10-06T00:00:00Z', status: 'needsAction'}, {id: '2', title: '다른 날', due: '2026-10-07', status: 'needsAction'},
+    {id: '3', title: '그날 끝냄', due: '2026-10-01', status: 'completed', completed: '2026-10-05T16:00:00Z'}, {id: '4', title: '기한 없음', status: 'needsAction'}]});
+  assert.deepEqual(rows.map(r => r.title), ['일정', '그날 기한', '그날 끝냄', '일기', '노트', '못 여는 줄']);
+  assert.equal(rows.at(-1).open, null);
+});
+test('사람 찾기: 주요 인물·주소록을 합치고, 이름이 똑같은 사람 먼저', () => {
+  const list = mergePeople({orgs: [{id: 'o', name: '가상 지부'}], people: [{id: 'k', organization_id: 'o', name: '가온누리', match_names: ['누리']}],
+    contacts: [{id: 'c1', kind: 'person', name: '가온누리', aliases: ['온누리님'], roles: []}, {id: 'c2', kind: 'person', name: '누리', roles: [{org_id: 'o', title: '가상 직책'}]}, {id: 'c3', kind: 'group', name: '누리방'},
+      {id: 'c4', kind: 'person', name: '한별', roles: [{org_id: 'o', title: '옛 직책', until: '2026-01-01'}]}]});
+  assert.deepEqual(list.map(p => [p.id, p.desc]), [['key:k', '주요 인물 · 가상 지부'], ['contact:c2', '주소록 · 가상 지부 가상 직책'], ['contact:c4', '주소록']]);
+  assert.deepEqual(matchPeople(list, '가온 누리').map(p => p.id), ['key:k']);
+  assert.deepEqual(matchPeople(list, '온누리님').map(p => p.id), ['key:k'], '주소록 별칭으로도');
+  assert.deepEqual(matchPeople(list, '회의'), []); assert.deepEqual(matchPeople(list, '누'), []);
 });
