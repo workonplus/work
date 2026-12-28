@@ -615,7 +615,7 @@
     view=viewName(view);
     if(!view||!authenticatedShellReady())return false;
     const lazy=window.KPTUViewLoader;let token=askGo();
-    if(lazy?.isLoaded&&!lazy.isLoaded(view))await lazy.load(view);
+    if(lazy?.isLoaded&&!lazy.isLoaded(view)){window.KPTURuntime?.turns?.front(view);await lazy.load(view)}
     if(!stillLatest(token))return false;
     if(typeof ready==='function'){
       let fine=false;
@@ -847,6 +847,7 @@
     const request=++goSeq;
     if(!allowUnloaded&&lazy?.isLoaded&&!lazy.isLoaded(view)){
       const requestedEntry=window.navigation?.currentEntry?.key,requestedUrl=location.href,windows=window.KPTUMobileModalHistory?.openNow?.(); // 옮기면서 닫을 창: 누른 때 떠 있던 것만(받는 사이 연 창은 그대로)
+      window.KPTURuntime?.turns?.front(view); // 누른 화면의 읽기가 앞줄(읽기 차례표)
       const opened=window.KPTUOpeningView?.(); // SPEEDNAV: 받는 동안 본문 자리에 회색 빈 줄(opening-view.mjs, 메뉴 누름과 같은 부품)
       lazy.load(view).then(()=>{
         if(request!==goSeq)return false;
@@ -855,7 +856,7 @@
         if(window.KPTUMenuPanel?.isOpen?.())return false;
         if(source==='popstate'&&(requestedEntry?window.navigation?.currentEntry?.key!==requestedEntry:location.href!==requestedUrl))return false;
         return go(view,{scroll,source:source==='popstate'?'popstate':'lazy-ready',updateUrl,replaceUrl,allowUnloaded:true,sub,areas,hold,windows});
-      }).catch(err=>console.error('view lazy load',view,err)).finally(()=>opened?.());
+      }).catch(err=>{console.error('view lazy load',view,err);if(request===goSeq)window.KPTURuntime?.turns?.front(api.current)}).finally(()=>opened?.());
       return false;
     }
     const target=panelOf(view);

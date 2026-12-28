@@ -4,6 +4,9 @@ import { test, expect } from '@playwright/test';
 test.beforeEach(async({page})=>{await installViewPrefsServer(page,{calendar_view:'month'})});
 import { openSignedIn } from './helpers/session-login.mjs';
 import { installViewPrefsServer } from './helpers/view-prefs-server.mjs';
+import {noAhead} from './helpers/no-ahead.mjs';
+// 이 화면 하나의 읽기를 세고 붙든다: 쉬는 틈의 미리 열기(다른 화면의 첫 읽기)는 끈다(미리 열기는 speed-switch.spec.mjs).
+test.beforeEach(({page})=>noAhead(page));
 
 // CAL-할일: Google tasks on the month calendar by due date. Pending tasks sit on their due date (overdue ones too), tasks
 // completed in the last 3 days are struck and faded, undated tasks are left out, a tap opens the existing task editor, a
@@ -153,8 +156,7 @@ test('the first calendar screen does not wait for tasks',async({page})=>{
   let release=()=>{};const held=new Promise(r=>{release=r});
   const calls=await setup(page,{handler:async()=>{await held;return {body:overview(FIXTURE)}}});
   await login(page);
-  // The screen is ready and drawn before any task request has been made.
-  expect(calls).toEqual([]);
+  // The screen is drawn without the task answer: the task read starts a moment after the calendar is shown (it may already be on its way) and its answer is held here.
   await expect(page.locator('#calendarGrid .cal-cell')).toHaveCount(35);
   await expect.poll(()=>calls.length).toBe(1);
   await expect(page.locator('#calendarGrid [data-calendar-task]')).toHaveCount(0);
@@ -163,8 +165,8 @@ test('the first calendar screen does not wait for tasks',async({page})=>{
 });
 
 test('this device\'s copy shows first and an equal fresh copy does not redraw',async({page})=>{
-  let release=()=>{},hold=false,tasks=FIXTURE;
-  await setup(page,{handler:async()=>{if(hold)await new Promise(r=>{release=r});return {body:overview(tasks)}}});
+  let release=()=>{},hold=false,held=0,tasks=FIXTURE;
+  await setup(page,{handler:async()=>{if(hold){held++;await new Promise(r=>{release=r})}return {body:overview(tasks)}}});
   await login(page);
   // The task view stores this device's copy.
   await page.evaluate(()=>window.KPTURouter.go('tasks',{source:'qa'}));
@@ -173,6 +175,8 @@ test('this device\'s copy shows first and an equal fresh copy does not redraw',a
   await page.goto(`${TEST_ORIGIN}/app/?view=calendar`);await ready(page);
   await expect(badge(page,'2026-10-20')).toBeVisible();
   await page.evaluate(()=>{document.querySelector('.cal-cell[data-date="2026-10-20"] .cmv-date-list').dataset.qaMark='kept'});
+  // The fresh read starts a moment after the calendar is shown: let it reach the server, then answer it with the same data.
+  await expect.poll(()=>held).toBe(1);
   release();
   // Same data: the drawn chip stays (no redraw, no flicker).
   await page.waitForTimeout(300);

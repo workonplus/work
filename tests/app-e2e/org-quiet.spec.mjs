@@ -55,11 +55,11 @@ async function routes(page, weeks, {dm = false} = {}) {
   await page.route(SB + '/rest/v1/app_tg_day_senders?**', r => json(r, dm ? [...LINKS, ...DM_LINKS] : LINKS));
   await page.route(SB + '/rest/v1/app_feed_rooms?**', r => json(r, dm ? DM_ROOMS : []));
   await page.route(SB + '/rest/v1/app_feed_items?**', r => {
-    const u = new URL(r.request().url()), source = u.searchParams.get('source'), room = u.searchParams.get('room_key');
+    const u = new URL(r.request().url()), source = u.searchParams.get('source'), rooms = [...(u.searchParams.get('or') || '').matchAll(/room_key\.eq\."([^"]+)",day\.in\.\(([^)]*)\)/g)]; // 방·날 짝을 한 요청으로 묻는다
     if (source === 'eq.call') return json(r, CALLS.map(c => ({...c, workspace_id: 'w', source: 'call', occurred_at: c.day + 'T01:00:00Z'})));
-    if (source === 'eq.telegram' && room) {
-      const key = room.slice(3);
-      return json(r, Object.entries(raw).filter(([k]) => k.startsWith(key + '|')).map(([k, raw_text], i) => ({id: 't' + i + key, room_key: key, day: k.split('|')[1], occurred_at: k.split('|')[1] + 'T05:00:00Z', raw_text})));
+    if (source === 'eq.telegram' && rooms.length) {
+      return json(r, rooms.flatMap(([, key, days]) => Object.entries(raw).filter(([k]) => k.startsWith(key + '|') && days.split(',').includes(k.split('|')[1]))
+        .map(([k, raw_text], i) => ({id: 't' + i + key, room_key: key, day: k.split('|')[1], occurred_at: k.split('|')[1] + 'T05:00:00Z', raw_text}))));
     }
     return json(r, []);
   });

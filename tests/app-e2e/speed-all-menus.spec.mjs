@@ -3,6 +3,7 @@ import { installSpeedServer } from './helpers/speed-server.mjs';
 import { REAL_DELAYS, REAL_COUNTS } from './helpers/speed-real-data.mjs';
 import { signInWithSession } from './helpers/session-login.mjs';
 import { trackRequests, serialDepth, homeTodayShown, openScreen, screenShown } from './helpers/speed-measure.mjs';
+import { trackAsks, askClock, asksSince } from './helpers/ask-log.mjs';
 import { appOrigin } from './helpers/test-origin.mjs';
 // SPEEDNAV(요청 #4488): '운영과 비슷한' 자료 양(노트 13쪽·자료 3쪽·연결 4쪽, 원드라이브·드라이브 연결됨)에서 메뉴 이동이 지킬 것.
 // 시간 대신 기계 빠르기와 상관없는 것(앞뒤로 기다리는 단계 수·차례·기다림 표시)으로 판정한다. 재는 도구는 speed-all-menus.mjs, 표는 docs/design/speed-home-nav.md.
@@ -11,6 +12,7 @@ const DELAYS = {...REAL_DELAYS, calendarEvents: 300, calendarStatus: 200, tasks:
 async function start(page, width) {
   const errors = []; page.on('pageerror', e => errors.push(e.message));
   await page.setViewportSize({width, height: 900});
+  await trackAsks(page);
   await installSpeedServer(page, {real: true, delays: DELAYS, features: ['outside', 'files', 'life', 'weekly_report']}); // OPS-생활주간운영자만(요청 4882번): 주간 보고·생활은 그 키가 있는 계정만
   const log = trackRequests(page);
   await page.goto(`${appOrigin}/app/login/?return=${encodeURIComponent(`${appOrigin}/app/`)}`);
@@ -26,6 +28,7 @@ const noteReads = reqs => reqs.filter(r => { const u = decodeURIComponent(r.url)
 for (const width of [412, 1280]) {
   test(`노트: 글 13쪽과 연결을 앞뒤 네 단계 안에 받고, 다시 들어오면 기다림 표시 없이 목록이 바로 보인다 ${width}`, async ({ page }) => {
     const {log, errors} = await start(page, width);
+    const asked = await askClock(page);
     log.mark('note'); await openScreen(page, 'note');
     expect(await screenShown(page, 'note', {timeout: 20000})).not.toBeNull();
     // 글은 화면이 뜬 뒤에도 뒤에서 받는다 — 다 받을 때까지 기다려 글 13쪽 전부를 센다.
@@ -33,7 +36,8 @@ for (const width of [412, 1280]) {
     await page.waitForTimeout(300);
     const reads = noteReads(log.since('note'));
     expect(rest(reads.filter(bodyRead), 'app_notes').length).toBeGreaterThanOrEqual(Math.ceil(REAL_COUNTS.notes / 100));
-    expect(serialDepth(reads)).toBeLessThanOrEqual(4); // 고치기 전: 글 5단 + 연결 4단
+    // 직렬 단계는 앱이 물은 때로 잰다(helpers/ask-log.mjs — 읽기 차례표가 여섯 개씩 보내므로 망 요청 시각으로는 잴 수 없다).
+    expect(serialDepth(noteReads(await asksSince(page, asked)))).toBeLessThanOrEqual(4); // 고치기 전: 글 5단 + 연결 4단
     await openScreen(page, 'calendar'); await screenShown(page, 'calendar');
     await page.waitForTimeout(800);
     log.mark('again'); await openScreen(page, 'note');
@@ -50,13 +54,15 @@ for (const width of [412, 1280]) {
     const urls = () => log.all.filter(r => action(r) === 'photo-urls');
     await expect.poll(() => urls().filter(r => r.end === Infinity).length).toBeGreaterThan(0);
     const open = urls().filter(r => r.end === Infinity);
+    const asked = await askClock(page);
     log.mark('library'); await openScreen(page, 'library');
     await expect.poll(() => open.filter(r => r.end === Infinity).length, {timeout: 2500}).toBe(0); // 답은 4초 — 끝까지 기다리지 않고 거뒀다
     expect(await screenShown(page, 'library', {timeout: 20000})).not.toBeNull();
     const reqs = log.since('library'), docs = reqs.filter(r => /app_documents|app_library_folder_items/.test(r.url));
     const lastDoc = Math.max(...docs.map(r => r.end));
     for (const r of reqs.filter(r => ['sync', 'photo-urls'].includes(action(r)))) expect(r.start).toBeGreaterThanOrEqual(lastDoc);
-    expect(serialDepth(docs)).toBeLessThanOrEqual(2); // 고치기 전: 자료 3쪽·연결 4쪽을 한 쪽씩(4단)
+    // 직렬 단계는 앱이 물은 때로 잰다(helpers/ask-log.mjs).
+    expect(serialDepth((await asksSince(page, asked)).filter(r => /app_documents|app_library_folder_items/.test(r.url)))).toBeLessThanOrEqual(2); // 고치기 전: 자료 3쪽·연결 4쪽을 한 쪽씩(4단)
     expect(errors).toEqual([]);
   });
 

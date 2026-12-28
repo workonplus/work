@@ -95,6 +95,18 @@ async function mockApp(page,state){
       // S70-11 WEEKLY-저장폴더나누기: weekly_team_folder 칸(팀 보고 취합 저장 폴더). state에 weeklyTeamFolder 키가 있을 때만 그 칸이 있는 서버(적용 뒤),
       // weeklyTeamFolderMissing이면 그 칸을 고르거나 쓰면 400(42703 — 개인 칸만 있는 S69-67 서버), 키가 없으면 그 칸 없는 행. 쓴 값은 state.weeklyTeamPatches에.
       const sel=url.searchParams.get('select')||'';
+      // 여러 주인의 칸을 한 번에 고른 읽기(업무 자료 들어오기 — app/profile-cells.mjs): 진짜 서버처럼 고른 칸을 한 줄에 모두 준다.
+      // 없는 칸(…Missing)이 하나라도 있으면 400(42703) — 앱은 그때 칸마다 따로 읽고, 그 읽기는 아래 칸별 길이 전처럼 답한다.
+      // state에 키가 없는 칸(받는 폴더·주간 보고 폴더)은 아래 칸별 길과 같은 약속으로 그 칸 없는 줄(화면은 '모름').
+      const cols=sel.split(',').filter(Boolean);
+      if(method==='GET'&&cols.includes('library_view')&&cols.length>1){
+        const gone=[['library_view',state.libraryViewMissing],['library_receive_folder',state.receiveFolderMissing],['weekly_folder',state.weeklyFolderMissing],['weekly_team_folder',state.weeklyFolderMissing||state.weeklyTeamFolderMissing]].find(([c,off])=>off&&cols.includes(c));
+        if(gone)return route.fulfill({status:400,contentType:'application/json',body:JSON.stringify({code:'42703',message:`column app_profiles.${gone[0]} does not exist`})});
+        (state.profileReads||(state.profileReads=[])).push(url.search);
+        const all={library_view:state.libraryView??null,...(state.documentCategories?{document_categories:state.documentCategories}:{}),...('receiveFolder' in state?{library_receive_folder:state.receiveFolder}:{}),
+          ...('weeklyFolder' in state?{weekly_folder:state.weeklyFolder,...('weeklyTeamFolder' in state?{weekly_team_folder:state.weeklyTeamFolder}:{})}:{})};
+        return ok([{user_id:state.user.id,...Object.fromEntries(cols.filter(c=>c in all).map(c=>[c,all[c]]))}]);
+      }
       const weeklyCol=method==='PATCH'?!!body&&'weekly_folder' in body:/(^|,)weekly_folder(,|$)/.test(sel);
       const teamCol=method==='PATCH'?!!body&&'weekly_team_folder' in body:/(^|,)weekly_team_folder(,|$)/.test(sel);
       if(weeklyCol||teamCol){

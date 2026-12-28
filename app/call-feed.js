@@ -27,6 +27,7 @@ import {copyButtonHtml, copySummary} from './summary-copy.js';
 import {warmUsedKeys} from './area-org-picker.js';
 import {esc, newLinkBox, linkBoxHtml, openOrgPicker, saveLinkBox, orgName} from './feed-link.js';
 import {askConfirm} from './small-notice.js';
+import {freshRead} from './quick-act.js';
 import { chevHtml } from './fold-chevron.mjs';
 import {fitAll} from './auto-grow.js'; // UI-줄입력늘어나기
 import {registerScreenFind, refreshScreenFind, finderOf} from './screen-find.js';
@@ -85,12 +86,12 @@ function load() { const p = loadP = loadNow(); inFlight = p; p.finally(() => { i
 async function loadNow() {
   const owner = scopeOf(rt), me = ++run; state.loading = true; if (!state.loaded) paint();
   try {
-    const [rows, days, orgs, personal, edited] = await Promise.all([
+    const [rows, days, orgs, personal, edited] = await freshRead(() => Promise.all([
       readFeed('call', rt), readDays('call', rt).catch(() => []), readOrganizations(rt).catch(() => ({orgs:[], mine:new Set()})),
       readPersonal(rt).then(prows => ({prows, pmissing:false, pfail:false}), error => ({prows:[], pmissing:missingTable(error), pfail:!missingTable(error)})),
       // 고친 값 표가 아직 없으면(DB 적용 전) 고치기만 꺼 둔다. 그 밖의 읽기 실패도 고치기를 끄고, AI 값이 보일 수 있다고 목록 위에 한 줄 알린다.
       readCallEdits(rt).then(edits => ({edits, editMissing:false, editFail:false}), error => ({edits:new Map(), editMissing:true, editFail:!missingTable(error)})),
-    ]);
+    ]), {on:/\/app_(feed_items|call_\w+)$/});
     if (me !== run || owner !== scopeOf(rt)) return;
     const firstLoad = !state.loaded || state.owner !== owner;
     const withEdits = r => applyCallEdit(r, edited.edits.get(r.id));

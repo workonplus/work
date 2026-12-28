@@ -63,7 +63,7 @@ export const setHidden = (id, on, rt) => patchItem(id, {hidden_at:on ? new Date(
 // 이 날 범위의 방·날 줄. 한 번에 7일씩 나눠 부른다(chunks: [[from,to],...]).
 export async function readRoomDayLines(chunks, rt = window.KPTURuntime) {
   const pages = await Promise.all(chunks.map(async ([from, to]) => {
-    const data = await rt.api('/rest/v1/rpc/app_feed_room_day_lines', {method:'POST', body:{p_from:from, p_to:to}, singleFlight:false});
+    const data = await rt.api('/rest/v1/rpc/app_feed_room_day_lines', {method:'POST', body:{p_from:from, p_to:to}, singleFlight:false, readOnly:true});
     if (!Array.isArray(data)) throw Error('목록을 확인하지 못했어요.');
     return data;
   }));

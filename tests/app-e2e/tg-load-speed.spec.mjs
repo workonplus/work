@@ -6,6 +6,9 @@ import {test,expect} from '@playwright/test';
 import {openHome} from './helpers/home-entry.mjs';
 import {installTgServer,telegramRows} from './helpers/tg-room-day-server.mjs';
 import {clickView} from './helpers/shell-navigation.mjs';
+import {noAhead} from './helpers/no-ahead.mjs';
+// 이 화면 하나의 읽기를 세고 붙든다: 쉬는 틈의 미리 열기(다른 화면의 첫 읽기)는 끈다(미리 열기는 speed-switch.spec.mjs).
+test.beforeEach(({page})=>noAhead(page));
 test.use({hasTouch:true});
 const SB='https://xmlkxfjeagycwttklxjw.supabase.co';
 // 첫 목록이 기다려도 되는 읽기(이것 밖은 모두 붙잡아 둔다).
@@ -14,7 +17,8 @@ const FIRST=new Set(['/rest/v1/rpc/app_feed_room_day_lines','/rest/v1/app_feed_r
 const isPinRead=u=>u.pathname==='/rest/v1/app_feed_items'&&u.searchParams.get('pinned_at')==='not.is.null';
 const isFirst=u=>FIRST.has(u.pathname)||isPinRead(u);
 // 텔레그램 소식 화면이 부르는 표·함수(첫 화면 앞 홈 화면이 늦게 끝내는 요청은 세지 않는다).
-const TG=/^\/rest\/v1\/(rpc\/app_feed_|app_feed_|app_tg_|app_todo_candidates$|app_suborganization)/;
+// 조직은 텔레그램 화면이 읽는 두 표만 센다(조직 소식 app_suborganization_updates는 이 화면이 읽지 않는다 — 홈이 늦게 끝내는 읽기).
+const TG=/^\/rest\/v1\/(rpc\/app_feed_|app_feed_|app_tg_|app_todo_candidates$|app_suborganizations$|app_suborganization_assignees$)/;
 // 상한: 첫 목록까지 끝난 요청 수·받은 바이트(가짜 자료 기준), 화면을 열 때 부르는 전체 요청 수. 첫 목록 요청 수는 고정한 소식 띠 읽기 하나를 더해 6.
 const FIRST_MAX_REQUESTS=6,FIRST_MAX_BYTES=3000,OPEN_MAX_REQUESTS=17;
 

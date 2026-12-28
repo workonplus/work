@@ -135,9 +135,12 @@ test('scheduler: waits for the first screen (timer + idle), once; skips on the d
 
 test('the warm-up is loaded after the first screen is shown, not before', async () => {
   const {readFileSync} = await import('node:fs');
-  const loader = readFileSync('app/loader-v2.js', 'utf8');
-  const ready = loader.indexOf('__KPTU_MARK_APP_UI_READY__?.('), warmAt = loader.indexOf("import('./od-warm.js')");
-  assert.ok(ready > 0 && warmAt > ready, 'od-warm.js comes after the UI-ready mark');
+  // 첫 화면 뒤에 시작하는 일은 after-first-screen.mjs가 맡고(쉬는 틈에), loader-v2.js는 첫 화면을 보인 표시 뒤에 그것을 부른다.
+  const loader = readFileSync('app/loader-v2.js', 'utf8'), after = readFileSync('app/after-first-screen.mjs', 'utf8');
+  const ready = loader.indexOf('__KPTU_MARK_APP_UI_READY__?.('), afterAt = loader.indexOf("import('./after-first-screen.mjs')");
+  assert.ok(ready > 0 && afterAt > ready, 'after-first-screen.mjs comes after the UI-ready mark');
+  assert.ok(!loader.includes("import('./od-warm.js')"));
+  assert.match(after, /defer\(\(\)=>import\('\.\/od-warm\.js'\)/);
   // 기기 저장소를 쓰지 않는 것은 browser-storage-audit.yml이 저장소 전체에서 막는다.
 });
 

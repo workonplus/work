@@ -122,6 +122,11 @@ test('실제 저장소: 공용 메뉴 지킴이를 고치면 전체(사진 크�
   assert.equal(select(['app/calendar-drag.js'], appFiles, testFiles).mode, 'some');
 });
 
+test('실제 저장소: 첫 화면 뒤 시작 묶음(after-first-screen.mjs)이 부르는 파일도 모든 화면에 붙는 것으로 본다', () => {
+  const {appFiles, testFiles} = loadRepo('.');
+  for (const f of ['app/after-first-screen.mjs', 'app/read-turns.mjs', 'app/open-ahead.mjs', 'app/overlap-check.js']) assert.equal(select([f], appFiles, testFiles).mode, 'full', f);
+});
+
 // STAB-파일끌기회귀(S70-80): [파일]·자료실·노트·사진 화면 파일을 고친 PR은 공용 동작 기준표 시험(standard-interactions)과
 // 자료실 사각형 고르기 시험을 꼭 함께 돌린다(이름으로는 찾지 못해 빠지던 것).
 test('실제 저장소: 화면 파일 → 공용 동작 기준표·사각형 고르기 시험도 함께', () => {

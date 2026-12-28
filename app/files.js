@@ -601,7 +601,8 @@ async function loadList(p, {quiet = false} = {}) {
       };
       try {
         // 이어 받기 함수가 있으면 첫 쪽 + 전체 개수(다시 읽기면 바뀐 줄만). 없으면(DB 적용 전) 아래 옛 길로 끝까지.
-        const [v, t] = await Promise.all([cloudView(where.source, where.parent, {sid, fresh: quiet || p.loaded}), trailWait]);
+        const fk = folderKey(where.source, where.parent), just = primed.delete(scope + '|' + fk) ? cloudViewOf(fk, sid) : null;
+        const [v, t] = await Promise.all([just || cloudView(where.source, where.parent, {sid, fresh: quiet || p.loaded}), trailWait]);
         trail = t;
         if (v) { rows = rowsOf(v, folderKey(where.source, where.parent)); if (seq === p.seq && state.scope === scope) p.paged = v.paged ? sid : ''; }
         else rows = await oldIndexList(where.source, where.parent, {onPart});
@@ -980,11 +981,15 @@ function rememberedRows(where, p) {
 const directBusy = new Set();
 const directPending = p => !!p.where?.source && !p.where.shelf && directBusy.has(state.scope + '|' + folderKey(p.where.source, p.where.parent));
 // 들어오기 전(연결 상태를 받는 동안) 칸마다 기억한 마지막 폴더와 그 저장소 맨 위의 색인 목록을 미리 받아 둔다 — 첫 그림이 응답 하나를 덜 기다린다.
+// 여기서 방금 받은 폴더(scope|folderKey)는 이어지는 첫 들어오기(enter)의 목록 읽기가 서버에 '바뀐 것 있나'를 또 묻지 않고 그대로 쓴다 —
+// 전에는 연결 상태를 기다리는 사이 받은 목록을 곧바로 한 번 더 물었다(같은 폴더 읽기 두 번). 들어오기가 끝나면 비운다(그 뒤 열기는 전처럼 묻는다).
+const primed = new Set();
 function preloadLast() {
   const scope = state.scope;
   const keep = (source, parent) => indexList(source, parent).then(rows => {
     if (state.scope !== scope || !Array.isArray(rows)) return;
     const k = folderKey(source, parent);
+    primed.add(scope + '|' + k);
     if (!state.children.has(k)) state.children.set(k, rows.filter(r => r.is_folder));
     if (!state.files.has(k)) state.files.set(k, rows.filter(r => !r.is_folder && !isLockedItem(r)));
   }).catch(() => {});
@@ -5439,11 +5444,14 @@ function prime() {
   resetIfOwnerChanged();
   if (state.status) return Promise.resolve();
   if (!priming) preloadLast();
-  return priming ||= Promise.all([loadStatus(), phone.hello(), pc.usable ? pc.hello({auto: true}) : null]).finally(() => { priming = null; });
+  // 폴더 색·순서(app_folder_prefs)도 여기서 함께 받는다 — 전에는 들어온 뒤(enter)에 읽어 한 단 늦었고, 답이 오면 그린 나무·목록을 다시 그렸다.
+  return priming ||= Promise.all([loadStatus(), phone.hello(), pc.usable ? pc.hello({auto: true}) : null, folderLook.load(rt())]).finally(() => { priming = null; });
 }
 async function enter(force = false) {
   resetIfOwnerChanged();
-  lookLoad();
+  // 이 들어오기가 방금 끝난(또는 지금 기다릴) prime에 이어진 것이면 prime이 받은 폴더 색·미리 받은 목록을 그대로 쓴다. 미리 열어 둔 화면에 나중에 들어오는 것처럼
+  // prime이 오래전 일이면 전처럼 새로 읽는다(view-loader.js justLoaded = 불러오기 바로 뒤 차례만).
+  if (force || !(!state.status || window.KPTUViewLoader?.justLoaded?.('files'))) { primed.clear(); lookLoad(); }
   if (entering && !force) return entering;
   entering = (async () => {
     // [새로 고침](force)만 지금 모양을 둔 채 다시 받는다. 처음 들어올 때는 받은 뒤 한 번 그린다(기본 모양을 먼저 그리지 않음).
@@ -5471,7 +5479,7 @@ async function enter(force = false) {
     loadJobs();
     // 폰 앱이 뒤에서 받던 묶음(앱을 나간 사이 끝난 것 포함)을 묻는다 — 답이 오면 downChanged가 전송 줄·알림을 맞춘다.
     void uploads.shown();
-  })().finally(() => { entering = null; });
+  })().finally(() => { entering = null; primed.clear(); });
   return entering;
 }
 window.addEventListener('kptu:view-changed', event => {

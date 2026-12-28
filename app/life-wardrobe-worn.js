@@ -155,6 +155,16 @@ export function createWornArt() {
     ctx.globalCompositeOperation = 'source-over'; if (cut.shoes) groundShoes(ctx, cut.shoes, w, h, kx, ky); if (cut.bend) { ctx.setTransform(1, 0, 0, 1, 0, 0); bendHem(c, ctx, cut.bend, x0, y0, kx, ky); }
     c.style.cssText = `position:absolute;left:${x0 / w * 100}%;top:${y0 / h * 100}%;width:${cw / w * 100}%;height:${ch / h * 100}%`; return c;
   }
+  // dress가 기억해 두고 쓰는 무거운 계산(몸에 맞추기·덮는 옷마다 내주는 자리·옷마다 자를 자리)을 한 조각씩, 조각 사이에 쉬어(pause) 가며 미리 해 둔다.
+  // 한 벌을 한 번에 그리면 화면이 1초 가까이 멈췄다. 답은 dress가 같은 열쇠로 꺼내 쓰므로 그림은 같다. go()가 false면(그새 옷이 바뀜) 그만둔다.
+  async function prepare(list, body, tuck, pause, go) {
+    const fit = []; for (const row of list) { fit.push(fitOf(row, body)); await pause(); if (!go()) return; }
+    const rows = wornOrder(fit);
+    for (const row of rows) {
+      for (const x of rows) if (x !== row && (COVERS[row.slot]?.includes(x.slot) || (x.slot === row.slot && UPPER.includes(x.slot) && rows.indexOf(x) > rows.indexOf(row)))) { maskOf(x, row); await pause(); if (!go()) return; }
+      cutOf(row, rows, tuck, body); await pause(); if (!go()) return;
+    }
+  }
   // list = [{id, slot, pic, neck(이름으로 아는 깃 'collar'·'hood'·'bare'·'')}], body = 잰 기준 몸 → {body: 그린 캔버스 또는 null, rows: 아래부터 위로 [{id, pic(누른 자리를 아는 알파), art: 그린 캔버스 또는 null(그림 그대로)}],
   //   front: 옷 위에 다시 올릴 얼굴·손 캔버스 또는 null(덮인 곳이 없음), at: front를 놓을 rows 자리(모자·소품보다 아래), under: 바짓단 안쪽 {art, at(신발 바로 아래 자리)} 또는 null}. tuck = 넣어 입을 셔츠 id 또는 null.
   const ON_TOP = ['hat', 'acc'];
@@ -178,5 +188,5 @@ export function createWornArt() {
     return {body: skin && draw({pic: body}, skin), gap: fill && gapOf(fill.gap, layers, body.cols, body.rows), front: lift && draw({pic: body}, lift), at: at < 0 ? got.length : at, rows: got.map(({row, cut}) => ({id: row.id, pic: cut ? {...row.pic, alpha: cut.alpha, box: cut.box || row.pic.box} : row.pic, art: cut || row.pic.fit || (hem && (row === low.row || row === shoe)) ? draw(row, {...cut, bend: hem && row === low.row ? hem : null, shoes: hem && row === shoe ? hem : null}) : null})),
       under: hem && {art: innerHem(low.row.pic, hem), at: got.findIndex(x => x.row === shoe)}};
   }
-  return {dress, reset: () => cuts.clear()};
+  return {dress, prepare, reset: () => cuts.clear()};
 }

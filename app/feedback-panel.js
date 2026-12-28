@@ -2,6 +2,7 @@ import {failHtml} from './wait-state.js';
 import {notify} from './small-notice.js';
 import {openBottomSheet, sheetWide} from './bottom-sheet.js';
 import {loadNotes, addNote, setNoteActive, deleteNote} from './feedback-data.js';
+import {freshRead} from './quick-act.js';
 import {fitAll} from './auto-grow.js'; // UI-줄입력늘어나기: 여러 줄 입력칸은 모두 공용 늘어나는 칸
 import {TEXT, NOTE_MAX, UNDO_MS, noteBody, noteTree, activeCount, shortDate} from './feedback-panel-model.mjs';
 // 공용 의견 칸(설계 docs/design/reading-recommend.md 11절, 승인 시안 docs/design/mockups/reading-recommend.html 4·5·6번): 이 파일이 그리기 주인 하나.
@@ -68,7 +69,7 @@ export function createFeedbackPanel({place, button, aside}) {
   }
 
   async function load() {
-    try { rows = await loadNotes(place); loaded = true; failed = false; }
+    try { rows = await freshRead(() => loadNotes(place), {on: /\/app_ai_feedback$/}); loaded = true; failed = false; }
     catch { if (!loaded) failed = true; }
     paint();
   }

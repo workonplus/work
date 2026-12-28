@@ -35,6 +35,7 @@ let seq = 0;
 export function createMemoThread({onChange = () => {}} = {}) {
   const uid = `memoText${++seq}`;
   let box = null, target = null, busy = false, editing = null, editText = '', editBase = null, reveal = null, flashId = null, flashUntil = 0, waitTimer = 0, waitLeft = 180, wantWrite = false;
+  let writeFor = ''; // 지금 쓰기 칸이 어느 원문의 것인가(같은 원문이면 그 요소를 계속 쓴다)
   const drafts = new Map(); // 원문 열쇠 → 쓰던 글(화면 메모리만)
   const key = () => (target ? `${target.type}:${target.id}` : '');
   // [남기기]는 글자가 있을 때만 누를 수 있다(빈 칸·빈칸만이면 흐리게). 저장 중에는 save()가 끈다.
@@ -90,16 +91,23 @@ export function createMemoThread({onChange = () => {}} = {}) {
     if (!st.ready) { box.innerHTML = `<p class="memo-th-head">메모</p><p class="memo-th-wait" data-cm-wait>${st.missing ? '메모는 준비 중이에요.' : '메모를 읽지 못했어요.'}</p>`; return; }
     const rows = memosOf(memosNow(), target.type, target.id);
     const canWrite = !st.legacy || target.type === 'note', canEdit = !st.legacy;
-    const keepFocus = box.contains(document.activeElement) && document.activeElement.matches?.('[data-cm-text]');
+    const keepFocus = writeFor === key() && box.contains(document.activeElement) && document.activeElement.matches?.('[data-cm-text]');
     // 누른 쓰기 칸(.memo-th-open)은 메모 목록이 늦게 와 다시 그려도 큰 채로. 남긴 직후(save가 openOff를 켬)만 한 줄로 돌아간다.
     const keepOpen = !openOff && !!box.querySelector('[data-cm-text].memo-th-open');
     openOff = false;
     dots = rowDotsShown({holdMenu: true});
-    box.innerHTML = `<div class="memo-th-head"><span data-cm-count>메모 ${rows.length}</span></div>${rows.length ? `<ol class="memo-th-list" data-cm-list>${rows.map(m => rowHtml(m, canEdit)).join('')}</ol>` : ''}${canWrite
+    const top = `<div class="memo-th-head"><span data-cm-count>메모 ${rows.length}</span></div>${rows.length ? `<ol class="memo-th-list" data-cm-list>${rows.map(m => rowHtml(m, canEdit)).join('')}</ol>` : ''}`;
+    // 같은 원문을 다시 그릴 때 쓰기 칸은 그 요소를 그대로 둔다(머리·메모 줄만 갈아 끼움): 늦게 온 답으로 다시 그려도 초점·커서·한글 조합·누르던 것이 끊기지 않는다.
+    const write = canWrite && writeFor === key() ? box.querySelector('[data-cm-write]') : null;
+    if (write) {
+      while (write.previousSibling) write.previousSibling.remove();
+      write.insertAdjacentHTML('beforebegin', top);
+    } else box.innerHTML = `${top}${canWrite
       ? `<div class="memo-th-write" data-cm-write data-enter-save="[data-cm-save]"><label class="a11y-only" for="${uid}">메모 남기기</label><div class="memo-th-line"><textarea id="${uid}" data-cm-text rows="1" data-autogrow="5" maxlength="${MEMO_LIMITS.body}" placeholder="메모 남기기…"></textarea><button type="button" class="secondary memo-th-save" data-cm-save aria-label="메모 남기기" disabled>남기기</button></div><p class="memo-th-status" data-cm-status role="status" hidden></p></div>`
       : '<p class="memo-th-wait" data-cm-wait>메모는 준비 중이에요.</p>'}`;
-    const ta = box.querySelector('[data-cm-text]');
-    if (ta) { ta.value = drafts.get(key()) || ''; if (keepOpen) ta.classList.add('memo-th-open'); canSave(); if (keepFocus) ta.focus({preventScroll: true}); }
+    writeFor = canWrite ? key() : '';
+    const ta = box.querySelector('[data-cm-text]'), text = drafts.get(key()) || '';
+    if (ta) { if (ta.value !== text) ta.value = text; ta.classList.toggle('memo-th-open', keepOpen); canSave(); if (keepFocus && document.activeElement !== ta) ta.focus({preventScroll: true}); }
     fitAll(box); // 쓰던 글·고치는 글이 있으면 열자마자 그만큼(없으면 한 줄)
     if (editing) box.querySelector('[data-cm-edit-text]')?.focus({preventScroll: true});
     if (wantWrite) focusWrite();
@@ -187,7 +195,7 @@ export function createMemoThread({onChange = () => {}} = {}) {
     if (want) { reveal = want; waitLeft = 180; showReveal(); }
   });
   let unbindMenu = () => {};
-  function detach() { box?.removeEventListener('click', onClick); box?.removeEventListener('input', onInput); box?.removeEventListener('pointerdown', onPress); unbindMenu(); unbindMenu = () => {}; lineBox?.removeEventListener('click', onLine); lineBox = null; box = null; target = null; }
+  function detach() { box?.removeEventListener('click', onClick); box?.removeEventListener('input', onInput); box?.removeEventListener('pointerdown', onPress); unbindMenu(); unbindMenu = () => {}; lineBox?.removeEventListener('click', onLine); lineBox = null; box = null; target = null; writeFor = ''; }
   return {
     // 원문을 그릴 때마다 칸을 받는다. 같은 원문이면 쓰던 글은 그대로. target = {type, id, title}.
     // line = 그 메모 한 줄을 따로 보일 칸(파일 창).

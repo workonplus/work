@@ -23,7 +23,7 @@ import {copyButtonHtml, copySummary} from './summary-copy.js';
 import {copyText} from './copy-text.js';
 import {esc, newLinkBox, linkBoxHtml, openOrgPicker, saveLinkBox, orgName} from './feed-link.js';
 import {askConfirm} from './small-notice.js';
-import {quickAct} from './quick-act.js';
+import {quickAct, freshRead} from './quick-act.js';
 import {bindSelectZone} from './text-select-bar.js';
 import {bindRowSwipe, EDIT, DELETE} from './row-swipe.js';
 import {paintMarks, bindMarks, sourceMarks, markActions, loadHighlights, onHighlights, noteFromSelection, revealMark} from './text-highlights.js';
@@ -50,6 +50,7 @@ import {LIST_MAX_DAYS} from './tg-day-model.mjs';
 import {addDays} from './feed-model.mjs';
 // FEED-최신화즉시수집(S52-46): 머리 줄 작은 [최신화] — 누르면 서버가 수집기를 한 번 깨우고, 이 화면의 load()로 1~3분 새 줄을 다시 읽는다(feed-pull.js).
 import {createFeedPull} from './feed-pull.js';
+import {laterRuntime} from './read-turns.mjs';
 import {fitAll} from './auto-grow.js'; // UI-줄입력늘어나기
 import {registerScreenFind, refreshScreenFind, finderOf} from './screen-find.js';
 
@@ -109,13 +110,15 @@ async function readLines(from, to) { return (await readRoomDayLines(chunksOf(fro
 let laterWait = null;
 function startReads(from, today) {
   const linesP = readLines(from, today), roomsP = readFeedRooms(rt).catch(() => ({rooms:new Map(), pinReady:false}));
+  // SPEED(12/28): 늦게 와도 되는 재료(LOAD_PLAN.later)는 읽기 차례표의 뒷줄로 보낸다 — 첫 목록의 읽기(뒤따르는 읽기 포함)가 그 뒤에 서지 않게.
+  const lt = laterRuntime(rt);
   const reads = {
     lines:() => linesP, rooms:() => roomsP, folders:() => readFeedFolders(rt).catch(() => []), edits:() => readSummaryEdits(rt).then(editMap).catch(() => null),
-    days:() => readDays('telegram', rt).catch(() => []), orgs:() => readOrganizations(rt).catch(() => ({orgs:[], mine:new Set()})),
-    pins:() => readPinnedItems(rt).catch(() => []), trashed:() => readTrashedItems(rt).catch(() => []), trashedDays:() => readTrashedDays(rt).catch(() => []),
-    asks:() => readTelegramAsks(rt).catch(() => null), marks:() => readLineMarks(from, today, rt).catch(() => []), seen:() => readSeenDays(from, today, rt).catch(() => null),
+    days:() => readDays('telegram', lt).catch(() => []), orgs:() => readOrganizations(lt).catch(() => ({orgs:[], mine:new Set()})),
+    pins:() => readPinnedItems(rt).catch(() => []), trashed:() => readTrashedItems(lt).catch(() => []), trashedDays:() => readTrashedDays(lt).catch(() => []),
+    asks:() => readTelegramAsks(lt).catch(() => null), marks:() => readLineMarks(from, today, lt).catch(() => []), seen:() => readSeenDays(from, today, lt).catch(() => null),
     titles:() => linesP.then(readTitlesOf).catch(() => null), pinLines:() => Promise.all([linesP, roomsP]).then(([ls, rs]) => readPinLines(rs.rooms, ls)).catch(() => []),
-    senders:() => readSenders(rt).catch(() => null),
+    senders:() => readSenders(lt).catch(() => null),
   };
   const got = {};
   for (const name of [...LOAD_PLAN.first, ...LOAD_PLAN.later]) got[name] = reads[name]();
@@ -125,13 +128,15 @@ function startReads(from, today) {
 // DEBT-RENDER ①: 읽는 중인 읽기는 다시 보내지 않는다(inFlight). 첫 읽기는 모듈을 불러올 때 시작하고 그 약속이 첫 그림 약속이다(맨 아래).
 let inFlight = null;
 function load() { const p = loadNow(); inFlight = p; p.finally(() => { if (inFlight === p) inFlight = null; }); return p; }
+// 목록 모양을 바꾸는 쓰기('봤음' 표시는 아님): 읽는 사이 이것이 끝났으면 load가 다시 읽는다.
+const LIST_WRITES = /\/app_feed_(items|set_state|folder_\w+|room_(set|pin|news|day_set)|summary_edit)$/;
 async function loadNow() {
   const owner = scopeOf(rt), me = ++run; if (!state.loaded) paint();
   const today = kstDay(), first = firstWindow(today), from = state.from && state.from < first.from ? state.from : first.from;
-  const reads = startReads(from, today), pinsWas = state.pins; // 읽는 사이 화면에서 바꾼 고정은 덮지 않는다(같은 목록일 때만 바꿈)
-  laterWait = fillLater(reads, me, owner).catch(() => {});
+  let reads; const pinsWas = state.pins, firstRead = freshRead(() => (reads = startReads(from, today)).first, {on:LIST_WRITES}); // 읽는 사이 화면에서 바꾼 고정은 덮지 않는다(같은 목록일 때만 바꿈)
+  laterWait = firstRead.then(() => fillLater(reads, me, owner)).catch(() => {});
   try {
-    const {lines, rooms:roomState, folders, edits, pins} = await reads.first;
+    const {lines, rooms:roomState, folders, edits, pins} = await firstRead;
     if (me !== run || owner !== scopeOf(rt)) return;
     const {rooms, pinReady, newsReady = false} = roomState;
     Object.assign(state, {owner, loaded:true, missing:false, error:'', pinReady, newsReady, pinLines:withRoomState(state.pinLines, rooms), lines:withRoomState(lines, rooms), from, end:reachedEnd(from, today), folders, rooms, edits, pins:state.pins === pinsWas ? pins : state.pins, se:null, dcache:new Map(), swipe:null});
@@ -152,13 +157,13 @@ async function loadNow() {
 }
 // 늦게 오는 재료를 채우고 한 번 더 그린다. 그 사이 화면에서 바꾼 고정·휴지통은 덮지 않고(같은 목록일 때만 바꿈), '봤음'은 늦은 쪽을 남긴다.
 async function fillLater(reads, me, owner) {
+  const sendersWas = state.senders;
   void reads.senders.then(data => {
-    if (me !== run || owner !== scopeOf(rt)) return; setSenders(data);
+    if (me !== run || owner !== scopeOf(rt) || state.senders !== sendersWas) return; setSenders(data);
     hold.afterHold(() => { if (me !== run) return; if (state.mode === 'senders') paintList(); if (state.sel || state.rsel) paintDetail(); });
   });
   const was = {trashed:state.trashed, trashedDays:state.trashedDays};
   let got; try { got = await reads.later; } catch { return; }
-  try { await reads.first; } catch { return; }
   if (me !== run || owner !== scopeOf(rt) || state.error || state.missing) return;
   const {days, orgs, trashed, trashedDays, asks, marks, seen, titles, pinLines} = got;
   if (titles) state.titles = titles;

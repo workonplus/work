@@ -120,7 +120,7 @@ export async function openHome(
       return ok({
         access_token: "home-access",
         refresh_token: "home-refresh",
-        expires_at: 1791334800,
+        expires_at: 4102444800, // 시험이 정한 날짜(now)보다 늘 뒤: 지난 값이면 요청마다 로그인을 새로 받고 화면을 되풀이해 다시 읽는다
         user,
       });
     if (p === "/auth/v1/user") return ok(user);

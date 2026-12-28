@@ -111,7 +111,7 @@ test('서버 함수 phone-push는 phone-push-settings.js 한 곳에서만, 토�
   assert.doesNotMatch(src, new RegExp(['local', 'session'].map(x => x + 'Storage').concat(['indexed' + 'DB']).join('|')));
   assert.doesNotMatch(read('app/phone-push-model.mjs'), /functions\/v1/);
   assert.match(read('app/profile-settings.js'), /import\('\.\/phone-push-settings\.js'\)\.then\(m=>m\.mountPhonePushSettings/);
-  assert.match(read('app/loader-v2.js'), /KPTUAndroid[^\n]*import\('\.\/phone-push-settings\.js'\)\.then\(m=>m\.startDeviceSync\(window\)\)/);
+  assert.match(read('app/after-first-screen.mjs'), /KPTUAndroid[^\n]*import\('\.\/phone-push-settings\.js'\)\.then\(m=>m\.startDeviceSync\(window\)\)/);
 });
 
 test('앱: 빌드 변수로만 Firebase를 켜고, 알림을 누르면 웹2 안쪽 주소만 연다', () => {

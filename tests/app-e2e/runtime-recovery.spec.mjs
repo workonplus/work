@@ -160,6 +160,19 @@ test('concurrent authenticated GET requests share one in-flight request but do n
   expect(calls).toBe(2);
 });
 
+for(const [how,write,after] of [['저장이 끝난 뒤의 읽기는 저장 전에 떠난 읽기에 붙지 않는다',{method:'PATCH',body:{v:1}},2],['저장이 실패로 끝나도 붙지 않는다(서버에 들어갔을 수 있다)',{method:'PATCH',body:{v:1,fail:true}},2],['읽기만 하는 POST(readOnly)는 쓰기로 세지 않아 그대로 붙는다',{method:'POST',body:{},readOnly:true},1]])test(`GET single-flight: ${how}`,async({page})=>{
+  let calls=0,value='old',release;const gate=new Promise(resolve=>{release=resolve});
+  await page.route(`${SB}/rest/v1/late`,async route=>{const now=value;if(++calls===1)await gate;await route.fulfill({json:{value:now}})});
+  await page.route(`${SB}/rest/v1/late?id=eq.1`,route=>{const body=route.request().postDataJSON();if(body.v)value='new';return route.fulfill({status:body.fail?500:200,json:{ok:true}})});
+  await loadRuntime(page,liveSession());
+  await page.evaluate(()=>{window.__first=window.KPTURuntime.api('/rest/v1/late')});await expect.poll(()=>calls).toBe(1);
+  await page.evaluate(options=>window.KPTURuntime.api('/rest/v1/late?id=eq.1',options).catch(()=>{}),write);
+  await page.evaluate(()=>{window.__next=window.KPTURuntime.api('/rest/v1/late');window.__same=window.KPTURuntime.api('/rest/v1/late')});
+  if(after>1)expect(await page.evaluate(()=>window.__next)).toEqual({value:'new'}); // 앞 읽기는 아직 붙잡혀 있다
+  release();expect(await page.evaluate(()=>Promise.all([window.__first,window.__next,window.__same]))).toEqual([{value:'old'},{value:after>1?'new':'old'},{value:after>1?'new':'old'}]);
+  expect(calls).toBe(after); // 함께 부른 뒤 읽기 둘은 여전히 하나로 합친다
+});
+
 test('GET single-flight and boot context are isolated when the signed-in user changes',async({page})=>{
   let calls=0;
   await page.route(`${SB}/rest/v1/session-scope`,async route=>{
