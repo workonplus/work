@@ -664,7 +664,7 @@ function wdPaintWhere(){const m=document.querySelector('#wdModal'),shown=wdDocke
 let wdLost=false;
 async function wdOpenPlaced(id){let rows=null;try{rows=await wdApi(`/rest/v1/app_suborganizations?id=eq.${encodeURIComponent(id)}&select=id&limit=1`)}catch{/* 못 읽음 */}
  if(window.KPTURouter?.current!=='team'||wdTargetId)return;if(rows?.some?.(r=>r.id===id)){void wdOpen(id);return}
- window.KPTURouter?.setPlace?.('team',{org:null});notify(word(Array.isArray(rows)?'조직을 찾을 수 없어요. 이미 삭제했거나 주소가 다를 수 있어요.':'조직을 불러오지 못했어요. 목록에서 다시 눌러 주세요.'),{record:false,error:!Array.isArray(rows)})}
+ window.KPTURouter?.setPlace?.('team',{org:null});notify(Array.isArray(rows)?word('조직을 찾을 수 없어요. 이미 삭제했거나 주소가 다를 수 있어요.'):word('조직을 불러오지 못했어요. 목록에서 다시 눌러 주세요.'),{record:false,error:!Array.isArray(rows)})}
 // On a PC with nothing chosen: the last organization seen on this device, else the first one in the list.
 function wdOpenFirst(){if(wdPlaced){const id=wdPlaced,ids=wdListIds();if(!ids.length||window.KPTURouter?.current!=='team')return;wdPlaced=null;if(ids.includes(id)&&!wdTargetId){void wdOpen(id);return}if(!wdTargetId){wdLost=true;void wdOpenPlaced(id);return}}if(wdLost||wdResuming||!wdSplitWanted()||wdTargetId)return;const ids=wdListIds(),held=wdInboxDirty()?wdInboxFor:null;if(held&&!ids.includes(held))return;/* 저절로 여는 길은 묻지 않는다: 쓰던 조직이 있으면 그 조직, 목록에 없으면 열지 않음 */const last=held||wdLastOrg.read(wdUser?.id||wdRt.session?.read?.()?.user?.id),id=ids.includes(last)?last:ids[0];if(id)void wdOpen(id)}
 window.addEventListener('kptu:suborganizations-rendered',()=>{wdPlace();wdPaintSelection();wdPaintOrgMore();wdOpenFirst()});
