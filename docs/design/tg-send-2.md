@@ -199,6 +199,15 @@ Claude ─tg_send_confirm(draft_id, content_hash)─▶ tg-send?action=mcp-confi
 
 - 화면은 가상 사이트 [주소록] 탭에서 눌러 본다(가짜 자료).
 
+### 3.6 [텔레그램 연락처 모두 가져오기]와 상한 조정 (2026-12-28 사용자 결정)
+
+- 두 걸음: ① 단추를 누르면 `tg-send?action=app-import-preview`(일반 로그인만)가 텔레그램 연락처를 읽어 **숫자만** 돌려준다(전체·이미 있음·휴지통·이름 없음·새로 넣을 사람). ② 사용자가 [n명 넣기]를 누르면 화면이 `app_tg_contact_app_import`를 불러 한 트랜잭션으로 저장한다(모두 아니면 0명, 같은 명단은 한 번만).
+- 넣는 사람: 텔레그램 연락처에 있는 사람만(봇·지워진 계정·나·단체방·채널 제외). 같은 사람인지는 텔레그램 user_id로만 본다. 이미 있는 줄은 어느 칸도 바꾸지 않고, 휴지통에 있는 사람은 되살리지 않고 건너뛴다. 이름은 적힌 그대로(64자까지), 없으면 @아이디, 그것도 없으면 건너뛴다. 별칭·직책은 비워 둔다. [+ 사람]과 같게 24시간 '새 줄'이 아니다 — 넣은 사람은 대화의 "예"로 보낼 수 있는 보통 등급이 된다.
+- 명단은 새 표 `app_tg_contact_imports`(API 역할에 닫힘)에 60분만 둔다. 후보 표 `app_tg_send_candidates`에는 넣지 않는다(넣으면 Claude가 60분 동안 그 사람에게 초안을 만들 수 있다). 저장하면 바로, 저장하지 않으면 15분마다 도는 예약이 비운다. 미리 보기는 1시간 6번·하루 20번, 한 번에 10,000명까지 견준다.
+- 주소록 최대 줄 수: 500 → **2,000줄**(휴지통 뺀 모든 줄). 값은 `private.app_tg_contacts_max()` 한 곳. 넘으면 미리 보기에서 알리고 한 명도 넣지 않는다.
+- 상한: 받는 사람 찾기·주소록 확인은 읽기 상한(1분 20번·하루 300번, 다른 읽기와 함께)으로 센다. 쓰기 스위치·기능 키·위임 열쇠 검사는 그대로 지난다. 주소록 저장·초안·확인과 보내기 상한은 그대로다.
+- DB: `20270106000000_tg_contacts_import`, `20270106001000_tg_find_read_limit`(서로 차례 없음). 시험: `tg-contacts-import-db`·`tg-find-read-limit-db`·`tests/security/tg-contacts-import`·`tests/app-e2e/tg-contacts`.
+
 ## 4. 단체방 보내기 (요청 3)
 
 | 무엇 | 정함 |
@@ -377,7 +386,7 @@ Claude: (resolve → none → tg_recipients_find "최가상" → 후보 1명, �
 | 도구 갈래(`private.app_mcp_write_ext`) | `web2_tg_contacts_resolve`(읽기·맞추기), `web2_tg_contact_save`·`web2_tg_contact_trash`(쓰기, 판 확인·되돌리기), `web2_tg_send_prepare`(초안 — 받는 사람 확인·등급·상한 미리 셈), `web2_tg_send_confirm`(대화 확인 — normal만), `web2_tg_send_cancel`. 기존 `web2_tg_send`는 PR7에서 `USE_PREPARE`로 닫음(`20261223120000_tg_send_close_old`) |
 | 화면 함수 | `app_tg_send_app_confirm(job_id, content_hash)`: INVOKER, authenticated만, **위임 열쇠 거절**(기존 화면 확인 함수와 같은 검사), strict·normal 모두 받음. `app_tg_send_drafts_open()`: 열린 초안(확인 칸용) |
 | 서버 키 전용 | `app_tg_send_preview_put(job_id, preview, files)`(prepare 뒤 Edge가 텔레그램에서 확인한 값), `app_tg_contacts_peer_put`(찾기 결과 → 주소록 아이디·access_hash), 기존 `app_tg_send_claim`이 `confirmed`만 잡게 |
-| 상한 | 단체방 하루 10통, 열린 초안 하나, 주소록 500행. 첨부 크기 사용 한도는 없음(D-S5 — 기술 최대 크기를 넘으면 드라이브 링크) |
+| 상한 | 단체방 하루 10통, 열린 초안 하나, 주소록 500행(12/28부터 2,000줄, 3.6절). 첨부 크기 사용 한도는 없음(D-S5 — 기술 최대 크기를 넘으면 드라이브 링크) |
 | 호출 기록 | 기존 `app_mcp_write_log`에 도구 이름·동작(`prepare`·`confirm`·`contact`) 더함. 내용 없음(받는 사람 수·글자 수·파일 수·바이트만) |
 
 - migration은 두 번으로 나눈다(PR2: 주소록 + 초안/확인 + 단체방·첨부 칸(칸만 — 단체방 보내기·첨부 보내기는 Edge가 아직 거절), PR5·PR6b: 필요하면 상한·칸 고침). 매번 migration·dry-run·precheck·postcheck·rollback 짝 5개, 승인형 workflow(시험 적용 먼저).
