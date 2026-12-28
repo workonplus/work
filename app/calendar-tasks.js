@@ -15,9 +15,8 @@ if(window.KPTUCalendarTasks)return;
 // (TASK-바로처리통일, task-inline.js); nothing else here changes a task. Without Google or its Tasks permission the calendar
 // simply shows no tasks, with no error message.
 // The first calendar screen never waits for tasks: the view loader brings this module in after the first render, this device's
-// copy is shown at once, and the fresh read starts a moment later and only while the calendar is still shown. The moment is only
-// long enough to skip a screen that is passed by quickly: the Google read runs beside the events read, not after it.
-const FETCH_DELAY_MS=250,REFRESH_MIN_MS=30*1000;
+// copy is shown at once, and the fresh read starts a moment later and only while the calendar is still shown.
+const FETCH_DELAY_MS=1200,REFRESH_MIN_MS=30*1000;
 let tasks=[],tasksAt=0,fetchedAt=0,epoch=0,timer=0,fetching=null,owner='',changes=0,again=false;
 const api=()=>window.KPTUGoogleTasks;
 const currentOwner=()=>window.KPTURuntime?.session?.read?.()?.user?.id||'';
