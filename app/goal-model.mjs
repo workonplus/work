@@ -2,6 +2,7 @@
 // 목표 한 줄(g) = {id, name, template, preset, status, body, rev, deleted_at}. body는 고칠 때마다 새 것으로 만든다(옛 것을 바꾸지 않음 — 거절되면 옛 것으로 되돌린다).
 // 할 일·일정의 원본은 Google이다: body에는 이어 둔 것의 id만 둔다(제목·시간·끝냄을 복사하지 않는다 — cleanBody가 지킨다).
 // 늦어도 탓하지 않는다(설계 2절): '뒤' 숫자는 한 줄 글자뿐이고, 빨강·연속·밀림 배지를 만들 값은 내보내지 않는다.
+import {daySpan} from './meeting-time.js'; // LOOK-다섯가지 ②: 기간 적는 법 하나
 import {shapeOf, startsOf, NO_DATE, JOB_STAGES} from './goal-templates.mjs';
 
 export const NOW_MAX = 3, NAME_MAX = 80, TEXT_MAX = 200, ROWS_MAX = 60, BODY_MAX = 90000;
@@ -43,7 +44,7 @@ export function atOf(g) {
 }
 export const stepState = (g, i) => { const at = atOf(g); return i < at ? 'done' : i === at ? 'now' : 'next'; };
 export const noDateText = g => NO_DATE[g.template] || NO_DATE.blank;
-export const dateText = (x, g) => (x.a ? (x.b ? `${mdLabel(x.a)}~${mdLabel(x.b)}` : mdLabel(x.a)) : noDateText(g));
+export const dateText = (x, g) => (x.a ? (x.b && x.b !== x.a ? daySpan(x.a, x.b) : mdLabel(x.a)) : noDateText(g));
 
 // 다음 날짜: 지금 단계부터 앞으로, 오늘 뒤(오늘 포함) 가장 가까운 날짜 하나. 취업 틀은 아직 내지 않은 지원한 곳의 마감도 후보.
 export function nextDate(g, today, official = {}) {

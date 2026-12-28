@@ -1,4 +1,4 @@
-import {seoulDayStart,seoulDate,seoulParts,addSeoulDays,seoulDateKey,weekStartKey} from './meeting-time.js';
+import {seoulDayStart,seoulDate,seoulParts,addSeoulDays,seoulDateKey,weekStartKey,daySpan} from './meeting-time.js';
 import {renderList,stopList} from './calendar-list-view.js';
 import {renderWeek,resetWeekScroll} from './calendar-week-view.js';
 import {dayItems,calendarDateKey} from './calendar-day-items.js';
@@ -87,7 +87,7 @@ function render(next){
   if(view!=='month')end.setTime(addSeoulDays(end,(view==='week'?7:days)-1).getTime());
   writePlace(first);
   const sameMonth=seoulParts(first).year===seoulParts(end).year&&seoulParts(first).month===seoulParts(end).month;
-  const full=view==='month'?`${seoulParts(first).year}년 ${seoulParts(first).month+1}월`:`${seoulParts(first).month+1}월 ${seoulParts(first).day}일 – ${sameMonth?'':`${seoulParts(end).month+1}월 `}${seoulParts(end).day}일`;
+  const full=view==='month'?`${seoulParts(first).year}년 ${seoulParts(first).month+1}월`:daySpan(seoulDateKey(first),seoulDateKey(end),{today:seoulDateKey(today())});
   const label=view==='month'?full:`${seoulParts(first).year}년 ${seoulParts(first).month+1}월 ${seoulParts(first).day}일 – ${sameMonth?'':`${seoulParts(end).year}년 ${seoulParts(end).month+1}월 `}${seoulParts(end).day}일`;
   const title=document.querySelector('#monthTitle'),year=seoulParts(first).year===seoulParts(today()).year?'':`<span class="calendar-title-year">${seoulParts(first).year}</span>`;
   title.setAttribute('aria-label',label);

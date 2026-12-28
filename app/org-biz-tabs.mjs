@@ -84,8 +84,6 @@ export const WEEK_HEAD_ONE_LINE_QUERY = '(max-width:884px)';
 export const SHORT_TAB_QUERY = '(max-width:539px)';
 /** 큰 탭에 보일 글자. long = 긴 이름(고친 이름 포함), narrow = 짧은 이름 폭인가. */
 export const tabText = (tab, long, narrow) => (narrow && tab.short && long === tab.text ? tab.short : long);
-/** 주 범위 짧은 꼴: 같은 달 '11.23–29', 달이 바뀌면 '11.30–12.6'. a·b = {month(0부터), day}. */
-export const weekRangeShort = (a, b) => `${a.month + 1}.${a.day}–${a.month === b.month ? b.day : `${b.month + 1}.${b.day}`}`;
 /** 주차 꼴(한 줄 머리에 짧은 날짜도 안 들어갈 때, journal.js fitWeekHead ②): 그 주 월요일 'YYYY-MM-DD' → '40주차'.
  * 번호는 사업 관리 기간 고르기 '46주차 (11.09~11.15)'와 같은 계산 한 곳(business-area-model.mjs isoWeekOf). */
 export const weekNumberShort = monday => `${isoWeekOf(monday).week}주차`;

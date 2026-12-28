@@ -37,8 +37,8 @@ import './enter-save.js'; // UI-엔터저장: shared Enter-to-save rule for the 
 import {weekStart, viewWeekStart, weekDays, shiftWeek, todayKey, ownerScope, readWorkWeek, changeWorkDay, validateWorkLine, WORK_LINE_MAX,
   workLines, addLine, readWeekScheduleEvents, readDoneTasksWindow, readBasketUpdates, readOrgUpdates, readProjectUpdates,
   readWeekMeetings, readWeekDocuments, readWeekSharePages, readScheduleEvents, DONE_TASK_DAYS, WEEK_READ_CAP,
-  dayCard, shownItems, freshOnly, savedWeekScheduleEvents, DAY_SOURCES, dueDay, dayRangeNote, readWeekDrafts, requestDayDraft, readWeekCalls, readTaskMeetingNames, readUpcomingMilestones, readUnwrittenReports, dayBefore} from './journal-data.js';
-import {dueLabel, shortDay} from './task-due.mjs';
+  dayCard, shownItems, freshOnly, savedWeekScheduleEvents, DAY_SOURCES, dueDay, dayRangeNote, readWeekDrafts, requestDayDraft, readWeekCalls, readUpcomingMilestones, readUnwrittenReports, dayBefore} from './journal-data.js';
+import {taskDueHtml, shortDay} from './task-due.mjs';
 import {openGoogleEvent, openGoogleEventMenu, eventAttrs, bindLineHold} from './event-open.js';
 import {planMarkOf, planMarkEl, planMarkSuffix, REPORT_MARKS_CHANGED} from './report-plan-mark.js'; // BIZ-보고할일정 PR B: 그날 일정 줄 제목 앞 ✓(보고 씀)·□(보고할 일정)
 import {shouldAskDraft, draftFor, draftMaterial} from './journal-draft-model.mjs';
@@ -78,7 +78,7 @@ import {googleLinkState, startGoogleLink, linkText} from './google-link.js'; // 
 import {photoBriefTargets} from './weekly-photo-material.mjs'; // WEEKLY-재료전체 ②: 설명이 없는 기록 사진
 import {word} from './brand/brand.mjs';
 import {voiceButtonHtml} from './voice-model.mjs'; // REC-말로남기기: 홈 머리 줄 [말](받아쓰기가 되는 곳만, 처음부터 그 모양)
-import {WEEK_HEAD_ONE_LINE_QUERY, weekRangeShort, weekNumberShort} from './org-biz-tabs.mjs'; // WEEKLY-머리한줄: 폰·폴드 주간 보고 머리 한 줄(폭 기준 한 곳)
+import {WEEK_HEAD_ONE_LINE_QUERY, weekNumberShort} from './org-biz-tabs.mjs'; // WEEKLY-머리한줄: 폰·폴드 주간 보고 머리 한 줄(폭 기준 한 곳)
 
 // ORG-묶음순서: the shared organization order (window.KPTUOrganizationOrder) orders the 조직 소식 sections.
 await import('./organization-order.js').catch(() => {});
@@ -243,8 +243,6 @@ let doneDays = DONE_TASK_DAYS; // days of finished tasks the Edge really covered
 let drafts = new Map(), saving = false;
 // JOURNAL-오늘한줄초안: days this visit already asked the server for an AI draft (owner:day; memory only, the server keeps one a day).
 const draftAsked = new Set();
-// HOME-업무일지홈 B: 할 일 id → 연결된 사업 보고 이름들(loadTaskMeetings).
-let taskMeetings = new Map();
 // 'day' (the day card) or 'week' ([주간 정리]); memory only.
 let mode = 'day';
 const weekOf = (day, m = mode) => (m === 'week' ? weekStart(day) : viewWeekStart(day));
@@ -320,10 +318,8 @@ oneLineQuery?.addEventListener?.('change', () => { if (mode === 'week') renderWe
 function renderWeek() {
   const list = weekDays(start), today = todayKey(), last = list[6];
   // HOME-업무일지홈: 머리줄 제목은 [하루]면 고른 날('10월 30일 금요일'), [주간 정리]면 그 주 범위.
-  const first = seoulParts(list[0]), end = seoulParts(last), oneLine = weekOneLine();
-  titleText = oneLine ? {full: weekRangeShort(first, end), short: weekRangeShort(first, end), week: weekNumberShort(list[0]), oneLine: true}
-    : mode === 'week'
-    ? {full: `${monthDay(list[0])} ~ ${first.month === end.month ? `${end.day}일` : monthDay(last)}`, short: `${first.month + 1}.${first.day} ~ ${end.month + 1}.${end.day}`}
+  const span = daySpan(list[0], last, {today}), oneLine = weekOneLine(); // LOOK-다섯가지 ②: 주는 폰·폴드·PC 모두 '10.5~10.11'
+  titleText = mode === 'week' ? {full: span, short: span, ...(oneLine ? {week: weekNumberShort(list[0]), oneLine: true} : {})}
     : {full: longDay(selected), short: `${monthDay(selected)} (${formatSeoulTime(selected, {weekday:'short'})})`};
   const thisWeekBtn = $('[data-journal-today]');
   if (thisWeekBtn) { thisWeekBtn.hidden = oneLine && start === weekStart(today); if (!oneLine) setTodayIcon(thisWeekBtn, false); }
@@ -413,30 +409,26 @@ const listOf = items => { const ul = document.createElement('ul'); ul.className 
 // hovered / focused line on a PC, always on the phone — ui-standard.css [data-task-inline-row]). [기한 바꾸기] is task-inline.js's date box.
 function taskRow(item, {pending}) {
   const li = itemRow(item);
-  li.dataset.journalTask = item.id; li.classList.add('journal-task-item');
+  li.dataset.journalTask = item.id; li.classList.add('journal-task-item', 'ds-task'); li.classList.toggle('completed', !pending);
   const name = item.text;
-  // HOME-업무일지홈 B·C: 할 일 줄 끝에 기한(작은 진회색, task-due.mjs dueLabel — 없으면 안 씀)과 연결된 사업 보고 이름(흐린 글씨).
-  // 할 일 화면처럼 제목 바로 아래 작은 줄(제목 버튼 글자에는 섞지 않는다).
+  // LOOK-다섯가지 ①(2026-12-28 사용자 결정): 한 줄 — 제목 옆에 기한(task-due.mjs 공용 부품). 연결된 사업 보고 이름은 줄에 쓰지 않는다(할 일을 열면 '연결'에 있다).
   const open = li.querySelector('.journal-item-open');
-  if (open && pending) {
-    const due = dueLabel(dueDay(item.task)), meetings = taskMeetings.get(item.id);
-    const parts = [due ? `<small class="task-due-text" data-journal-task-due>${esc(due)}</small>` : '', meetings?.length ? `<small class="task-meeting-text" data-journal-task-meeting>${esc(meetings.join(' · '))}</small>` : ''].filter(Boolean);
-    if (parts.length) open.insertAdjacentHTML('afterend', `<span class="journal-task-meta">${parts.join('<span aria-hidden="true"> · </span>')}</span>`);
-  }
+  li.querySelector('.journal-item-body')?.classList.add('ds-task-main');
+  if (open) { open.classList.add('ds-task-title'); open.title = name; if (pending) open.insertAdjacentHTML('afterend', taskDueHtml(dueDay(item.task), {attr: 'data-journal-task-due'})); }
   if (pending) {
     const check = document.createElement('button');
-    check.type = 'button'; check.className = 'journal-check'; check.dataset.journalComplete = item.id;
+    check.type = 'button'; check.className = 'journal-check ds-task-check'; check.dataset.journalComplete = item.id;
     check.setAttribute('aria-label', `${name} 완료`); check.disabled = taskLine.isBusy(item.id);
     li.prepend(check);
   } else {
     const mark = document.createElement('span');
-    mark.className = 'journal-check is-done'; mark.setAttribute('aria-hidden', 'true');
+    mark.className = 'journal-check ds-task-check is-done'; mark.setAttribute('aria-hidden', 'true');
     li.prepend(mark);
     applyCheckPop(li, item.id); // UI-누름움직임: 방금 끝내 '한 일'로 옮겨 온 줄만 체크 움직임을 이어서 보인다
   }
   li.dataset.taskInlineRow = '';
   const more = document.createElement('button');
-  more.type = 'button'; more.className = 'journal-more-btn task-inline-more'; more.dataset.journalTaskMenu = item.id;
+  more.type = 'button'; more.className = 'journal-more-btn task-inline-more ds-task-more'; more.dataset.journalTaskMenu = item.id;
   more.setAttribute('aria-label', `${name} 더 보기`); more.setAttribute('aria-haspopup', 'true'); more.setAttribute('aria-expanded', 'false');
   more.setAttribute('aria-controls', 'journalTaskMenu'); more.disabled = taskLine.isBusy(item.id);
   more.innerHTML = '<span class="more-dots" aria-hidden="true">⋯</span>';
@@ -828,7 +820,7 @@ function renderWeekly_({refreshBox = true, only = ''} = {}) {
   if (!only && (refreshBox || !weeklyBox) && weeklyFrame) { cancelAnimationFrame(weeklyFrame); weeklyFrame = 0; weeklyBox = false; markRefreshing(); } // 모아 둔 그림을 지금 그린다
   if (mode !== 'week') return;
   const list = weekDays(start);
-  $('[data-journal-weekly-title]').textContent = `${word('주간 보고')} · ${longDay(list[0])} ~ ${longDay(list[6])}`;
+  $('[data-journal-weekly-title]').textContent = `${word('주간 보고')} · ${daySpan(list[0], list[6], {today: todayKey()})}`;
   if (!W) {
     const host = $('[data-journal-weekly]');
     if (host && !host.querySelector('[data-journal-kit-wait]')) host.innerHTML = `<div data-journal-kit-wait>${waitHtml({rows:3})}</div>`;
@@ -1319,19 +1311,6 @@ const readers = {
 };
 // 방문당 한 번 읽는 재료(할 일·기록함 업데이트·옮긴 노트·프로젝트 트리)는 주를 넘겨도 다시 읽지 않으므로, 주 넘기기(epoch)가 아니라
 // 방문(sharedEpoch)에 묶는다. 주를 먼저 넘기면 오는 중이던 읽기가 버려져 "불러오는 중"으로 남던 문제를 막는다.
-// HOME-업무일지홈 B: 할 일을 읽을 때마다 연결된 사업 보고 이름을 한 번 다시 읽는다(taskMeetings, 탭 메모리만).
-async function loadTaskMeetings(run, scope) {
-  const pending = (materials.tasks?.items || []).filter(t => t?.id && t.status !== 'completed').map(t => t.id);
-  // 할 일을 읽은 뒤 따라오는 읽기라 하루 카드를 한 번 더 그린다. 그 동안도 '다 왔다' 신호(data-journal-refreshing)를 켜 둔다 —
-  // 신호가 꺼진 뒤 카드가 다시 그려지면 시험·수치가 사라진 줄을 잡는다(STAB-main화면시험흔들림).
-  const live = () => run === sharedEpoch && scope === ownerScope(rt);
-  refreshing.add('taskMeetings'); markRefreshing();
-  try {
-    const names = await readTaskMeetingNames(pending, rt);
-    if (!live()) return;
-    taskMeetings = names; renderDayShown();
-  } catch { /* 이름 없이 그대로 */ } finally { if (live()) { refreshing.delete('taskMeetings'); markRefreshing(); } }
-}
 const SHARED_KEYS = new Set(['tasks', 'basket', 'catalog', 'milestones']);
 const liveRun = (key, run, scope) => SHARED_KEYS.has(key) ? run === sharedEpoch && scope === ownerScope(rt) : current(run, scope);
 // PERF-첫로딩 P2: [주간 정리]에만 쓰는 읽기(묶음을 받은 뒤에 끝남)는 하루 카드를 다시 그리지 않는다 — 늦게 끝나도 열어 둔 ⋯·고치던 줄이 닫히지 않게.
@@ -1358,7 +1337,7 @@ async function loadGroupNow(key, run, scope, quiet) {
   if (read.status === 'failed' && !read.link) { const shown = materials[key], saved = shown?.status === 'ok' ? {items:shown.items, at:shown.at || 0} : shown?.saved; if (saved) read.saved = saved; }
   materials[key] = read; refreshing.delete(key);
   renderDayFor(key); queueWeekly(); markRefreshing();
-  if (key === 'tasks' && materials.tasks?.status === 'ok') { void loadTaskMeetings(run, scope); live.loaded(); }
+  if (key === 'tasks' && materials.tasks?.status === 'ok') live.loaded();
   void checkOverlaps();
   void maybeDraft();
   void maybePhotoBriefs();
@@ -2048,7 +2027,7 @@ window.addEventListener('kptu:session-changed', () => {
   if (owner === ownerScope(rt)) return;
   owner = ownerScope(rt); epoch++; sharedEpoch++;
   kinds = {status:'loading'}; memory = {status:'loading'}; memoryUi = {open:false, busy:false, status:'', error:false, undo:null}; pickUi = {busy:false, undo:null, status:'', error:false}; fileUi = freshFileUi(); overlapFor = -1; drafts = new Map(); lines = new Map(); lineScope = {key:'', status:'idle', drop:null}; materials = {}; orgUi = {busy:false, status:'', error:false, editing:null, open:new Set()}; execUi = freshExec(); doneDays = DONE_TASK_DAYS; saving = false; mode = 'day';
-  dayKept = null; pendingReturn = null; taskLine.close(); selfBusy = 0; taskMeetings = new Map(); dayPlan.reset(); dayPlanLast = {key:'', lines:undefined};
+  dayKept = null; pendingReturn = null; taskLine.close(); selfBusy = 0; dayPlan.reset(); dayPlanLast = {key:'', lines:undefined};
   start = weekOf(todayKey()); selected = todayKey();
   enterShown();
 });

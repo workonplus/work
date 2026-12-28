@@ -1,6 +1,6 @@
 // 돌아보기(요청 4182)의 기간 계산·노트 표시·본문 마디 지문 한 곳. 화면·서버 없음(Node 시험이 돈다).
 // 보고서 화면은 review-report.js·review-report-model.mjs. 옛 규칙 나열(타임라인·흐름·더 쓸 거리)은 2026-12-20에 지웠다(설계 docs/design/my-week-month.md 11절).
-import {seoulDateKey, seoulParts, addSeoulDays, weekStartKey, VIEW_WEEK_START} from './meeting-time.js';
+import {seoulDateKey, seoulParts, addSeoulDays, weekStartKey, VIEW_WEEK_START, daySpan} from './meeting-time.js';
 import {noteSig} from './summary-note-model.mjs';
 
 export const REVIEW_ROOT = '돌아보기';
@@ -19,8 +19,8 @@ export function reviewWeek(day) {
   const from = weekStartKey(day, VIEW_WEEK_START), to = addDays(from, 6);
   const sat = seoulParts(to), year = sat.year, month = sat.month + 1, nth = Math.ceil(sat.day / 7);
   const md = d => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
-  const name = `${month}월 ${nth}주`, range = `${md(from)}–${md(to)}`;
-  return {kind:'week', from, to, year, month, nth, name, range, title:`${name} (${range})`, yearFolder:`${year}년`, monthFolder:`${month}월`};
+  const name = `${month}월 ${nth}주`, range = daySpan(from, to); // 화면 글자(LOOK-다섯가지 ②). 노트 제목은 이미 쌓인 노트와 같은 꼴 그대로.
+  return {kind:'week', from, to, year, month, nth, name, range, title:`${name} (${md(from)}–${md(to)})`, yearFolder:`${year}년`, monthFolder:`${month}월`};
 }
 export const shiftReviewWeek = (from, step) => reviewWeek(addDays(from, step * 7));
 // ---- 달 ----
@@ -36,9 +36,9 @@ export function reviewMonth(day) {
     const w = reviewWeek(d);
     weeks.push({from:d, to:w.to < to ? w.to : to, week:w.from});
   }
-  const md = d => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`, range = `${md(from)}–${md(to)}`;
+  const range = daySpan(from, to);
   const name = `${month}월 한 달`;
-  return {kind:'month', from, to, year, month, name, range, title:name, yearFolder:`${year}년`, monthFolder:`${month}월`, weeks:weeks.map(w => ({...w, range:w.from === w.to ? md(w.from) : `${md(w.from)}–${md(w.to)}`})), days:Number(to.slice(8, 10))};
+  return {kind:'month', from, to, year, month, name, range, title:name, yearFolder:`${year}년`, monthFolder:`${month}월`, weeks:weeks.map(w => ({...w, range:daySpan(w.from, w.to)})), days:Number(to.slice(8, 10))};
 }
 export const shiftReviewMonth = (from, step) => reviewMonth(addDays(step < 0 ? from : reviewMonth(from).to, step < 0 ? -1 : 1));
 export const lastMonthOf = today => shiftReviewMonth(reviewMonth(today).from, -1);

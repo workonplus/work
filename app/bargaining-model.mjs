@@ -2,6 +2,7 @@
 // 화면(조직 상세 '교섭' 칸·한 건 창)·뒤 단계(만료 표시·보고 표·Claude 읽기 도구)가 모두 이 모듈 하나로 계산한다.
 // 값 목록은 DB 검사(supabase/migrations/20261214100000_bargaining_cases.sql)와 같아야 한다 — tests/bargaining-model.test.mjs가 대조한다.
 
+import {daySpan} from './meeting-time.js'; // LOOK-다섯가지 ②: 기간 적는 법 하나
 import {orgKind} from './org-name-match.mjs';
 
 // AGREEMENT ①(20261226170000): '별도 합의'(교섭 없이 맺은 합의서가 놓일 자리)를 더했다 — DB 구분 검사와 같은 값.
@@ -125,8 +126,8 @@ export function mandatesGist(mandates) {
 }
 export function validGist(c) {
   if (!day(c?.valid_from) && !day(c?.valid_to)) return '없음';
-  const end = day(c?.valid_to) ? `${c.valid_to.slice(0, 4)}.${shortDay(c.valid_to)}` : '?';
-  return `${shortDay(c?.valid_from) || '?'} ~ ${end}`;
+  if (!day(c?.valid_from)) return `?~${c.valid_to.slice(0, 4)}.${shortDay(c.valid_to)}`;
+  return day(c?.valid_to) ? daySpan(c.valid_from, c.valid_to) : `${shortDay(c.valid_from)}~?`;
 }
 
 // 칸 값 검사(서버 검사와 같은 한도). 문제 없으면 ''.

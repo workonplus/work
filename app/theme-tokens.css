@@ -177,6 +177,8 @@
   /* NTP 노트 속성 줄(PC): 이름 칸 폭 하나 — 칸마다 값이 같은 x에서 시작하게(요청 3640번). */
   --ds-prop-name-width:96px;
   --ds-color-dot:12px; /* UI-색점(S52-18): 이름 옆 색 표시 점 하나의 크기(.ui-color-dot) */
+  /* LOOK-다섯가지 ①(2026-12-28): 할 일 한 줄 — 줄 높이(PC 틀 36px, 폰 틀 40px은 아래 폭 규칙), 보이는 동그라미, 끝 ⋮ 칸. */
+  --ds-task-row:36px;--ds-task-dot:18px;--ds-task-more:36px;
   --ds-row-pad-y:9px;--ds-row-pad-x:12px;
   /* UI-간격기준(S70-25): 붙음만 막는 최소 간격. 두 칸(나무 | 목록, 목록 | 상세) 경계선과 옆 칸 내용 사이(노트·사진이 쓰던 10px), 머리·탭·도구 줄 밑선 둘레. */
   --ds-gap-pane:10px;--ds-gap-bar:6px;
@@ -481,7 +483,7 @@
 /* NOTE-밑줄탭 ④(2026-11-30): 보기 바꾸기(⑤ .ds-seg-btn) 칸 안 좌우 여백. 기본은 작은 버튼과 같은 값, 좁은 폭(접은 폴드 344px 등)에서는 여백만 줄여
    노트 보기 7칸(폴더·목록·보드·태그·메모·밑줄·달력)이 한 줄에 든다(글자 크기·높이·누르는 칸 44px는 그대로 — 기본 여백이면 약 350px라 376px 아래에서 넘쳤다). */
 :root{--ds-seg-pad-x:var(--ds-compact-pad-x)}
-@media (max-width:760px){:root{--ds-menu-row-height:44px}}
+@media (max-width:760px){:root{--ds-menu-row-height:44px;--ds-task-row:40px}}
 @media (max-width:380px){:root{--ds-seg-pad-x:calc(var(--ds-seg-inset) * 2)}}
 /* VIEW-탭거르기통일(2026-11-28 사용자 결정, docs/design/approved/view-filter-unify.md): 탭의 고른 칸·거르기 ▾ 상자 바탕(--ds-pick-bg)·글자(--ds-pick-ink)·꺾쇠(--ds-pick-chev).
    사람별 설정(화면 색 창 아래 '버튼·탭 색', view_prefs.pick_tone)이 html의 data-pick-tone만 바꾸고, 색 값은 여기 한 곳. 글자 색은 바탕 밝기로 정한 대비 4.5:1 이상(app/pick-tone-model.mjs, tests/pick-tone.test.mjs). */

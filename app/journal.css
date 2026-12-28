@@ -443,27 +443,8 @@
 #appView #homeView .journal-report-off{ font-size:var(--ds-text-meta); color:var(--kptu-muted); white-space:nowrap; }
 /* 줄 끝 ⋯ (원래 업데이트 보기·기억할 통화 줄): 공용 rowMore(.row-more, 아래 '주간 정리 버튼 하나의 규칙'). 줄 글을 밀지 않고 ⋯ 아래 작은 메뉴로 뜬다(S52-29). */
 #appView #homeView .journal-item > .row-more{ flex:none; margin:2px 0 0; }
-/* JOURNAL-할일바로처리: 할 일 줄 = 동그라미(완료) + 글 + ⋯(내일로·기한 바꾸기·고치기·지우기). 새 크기 값 없음: 28px 칸(⋯ 과 같은 칸, 줄이
-   촘촘해 위아래 확장 없이 좌우만 ::after 로 44px), 색은 할 일 화면의 동그라미와 같은 --kptu-success. PC(761px~, 마우스)는 줄에 마우스를
-   올렸거나 초점이 있을 때(메뉴가 열려 있을 때도)만 ⋯ 가 보이고, 폰·터치는 늘 보인다(ui-standard.css). */
+/* JOURNAL-할일바로처리: 할 일 줄은 공용 할 일 한 줄 부품(ui-standard.css .ds-task). */
 #appView #homeView .journal-task-item::before{ content:none; }
-#appView #homeView .journal-check{ position:relative; flex:0 0 auto; box-sizing:border-box; width:var(--ds-compact-height-sm); min-width:var(--ds-compact-height-sm); height:var(--ds-compact-height-sm); min-height:var(--ds-compact-height-sm);
-  margin:2px 0 0; padding:0; border:0; border-radius:var(--kptu-radius-pill); background:transparent; box-shadow:none; font-size:0; line-height:0; }
-#appView #homeView button.journal-check{ cursor:pointer; }
-#appView #homeView .journal-check::before{ content:""; position:absolute; left:50%; top:50%; box-sizing:border-box; width:18px; height:18px; transform:translate(-50%,-50%);
-  border:2px solid var(--kptu-success); border-radius:var(--kptu-radius-pill); background:var(--kptu-surface); }
-#appView #homeView .journal-check.is-done::before{ background:var(--kptu-success); }
-#appView #homeView .journal-check.is-done::after{ content:""; position:absolute; left:50%; top:50%; box-sizing:border-box; width:5px; height:9px; transform:translate(-50%,-62%) rotate(45deg);
-  border:solid var(--kptu-on-primary); border-width:0 2px 2px 0; }
-#appView #homeView button.journal-check::after,
-#appView #homeView .journal-more-btn::after{ content:""; position:absolute; inset:-2px -8px; }
-@media(hover:hover){ #appView #homeView button.journal-check:not(:disabled):hover::before{ background:var(--kptu-surface-subtle); } }
-#appView #homeView button.journal-check:focus-visible,
-#appView #homeView .journal-more-btn:focus-visible{ outline:2px solid var(--kptu-primary-ink); outline-offset:2px; }
-#appView #homeView button.journal-check:disabled{ opacity:.5; cursor:default; }
-#appView #homeView .journal-more-btn{ position:relative; flex:0 0 auto; display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; width:var(--ds-compact-height-sm); min-width:var(--ds-compact-height-sm);
-  height:var(--ds-compact-height-sm); min-height:var(--ds-compact-height-sm); margin:2px 0 0; padding:0; border:0; border-radius:var(--kptu-radius-md); background:transparent; box-shadow:none; color:var(--kptu-muted); font-size:var(--ds-text-meta); line-height:1; cursor:pointer; }
-@media(hover:hover){ #appView #homeView .journal-more-btn:not(:disabled):hover{ background:var(--kptu-surface-subtle); } }
 /* PC hover/focus 때만 ⋯, [기한 바꾸기] 날짜 칸, ⋯ 메뉴 창은 모든 할 일 줄이 같이 쓰는 ui-standard.css TASK-바로처리통일 칸에 있다. */
 /* 주간보고 재료: 제목 하나 아래 세 칸이 보고서 순서대로(PC도 위아래 한 줄씩 — 순서가 곧 보고서 순서). */
 #appView #homeView .journal-report > h4.journal-report-title{ margin:0; font-size:var(--ds-text-read); font-weight:700; line-height:1.4; color:var(--kptu-ink); }
@@ -595,7 +576,6 @@
 #appView #homeView .journal-dday-chip{ position:relative; box-sizing:border-box; max-width:100%; overflow:hidden; text-overflow:ellipsis; min-height:var(--ds-compact-height-sm,28px); margin:0; padding:0 8px; border:var(--ds-line-width) solid var(--ds-line); border-radius:var(--kptu-radius-tag); background:transparent; box-shadow:none; font:inherit; font-size:var(--ds-text-meta,12px); color:var(--kptu-ink); white-space:nowrap; cursor:pointer; }
 #appView #homeView .journal-dday-chip.is-soon{ border-color:var(--kptu-muted); }
 #appView #homeView .journal-dday-chip::after{ content:""; position:absolute; left:0; right:0; top:calc(50% - var(--kptu-touch-target,44px) / 2); height:var(--kptu-touch-target,44px); }
-#appView #homeView .journal-task-meta{ display:block; margin:-4px 0 4px; line-height:1.4; color:var(--kptu-faint); font-size:var(--ds-text-meta,12px); }
 /* WEEKLY-환류학습 3·4·6: AI 초안 한 줄·학습 시험 결과·환류 보고·규칙 고치기 칸. */
 #appView #homeView .journal-learn-head{ margin:2px 0; font-size:var(--ds-text-row); }
 #appView #homeView .journal-learn-input{ min-width:0; width:min(100%, 36em); }
@@ -1468,7 +1448,7 @@
 #appView #homeView .journal-day-plan-part + .journal-day-plan-part{ margin-top:8px; }
 #appView #homeView .journal-day-plan-note{ margin:0; font-size:var(--ds-text-row); line-height:1.5; overflow-wrap:anywhere; }
 #appView #homeView .journal-day-plan-row{ align-items:center; }
-#appView #homeView .journal-day-plan-tag{ color:var(--kptu-muted); font-size:var(--ds-text-meta); }
+#appView #homeView .journal-day-plan-tag{ flex:none; color:var(--kptu-muted); font-size:var(--ds-text-meta); }
 /* 줄 단추([꼭]·[준비됨])는 공용 ④ 칩(button.ds-chip — 모양·누르는 범위 44px·고른 표시는 ui-standard.css 한 곳). 여기서는 자리만 잡는다. */
 #appView #homeView .journal-day-plan-act{ flex:none; }
 @media(hover:hover){ #appView #homeView .journal-day-plan-entry:hover span:first-child{ text-decoration:underline; text-underline-offset:3px; } }
@@ -1476,9 +1456,8 @@
 #appView #homeView .journal-day-plan-full{ color:var(--kptu-muted); font-size:var(--ds-text-meta); }
 /* 퇴근 전 정리: 줄 단추 셋(내일로·기한 바꾸기·안 하기)은 좁으면 제목 아래로 내려간다(가로 넘침 없음). 한 줄 칸은 공용 입력 모양 그대로 폭만 채운다.
    닫은 뒤 줄 글은 보통 글자색 한 줄(색·표시 없음), 길면 말줄임. */
-#appView #homeView .journal-day-plan-left{ flex-wrap:wrap; }
 #appView #homeView .journal-day-plan-acts{ flex:none; display:inline-flex; align-items:center; gap:2px; margin-left:auto; }
-@media(max-width:599px){ #appView #homeView .journal-day-plan-left .journal-item-body{ flex:1 1 60%; } }
+@media(max-width:599px){ #appView #homeView .journal-day-plan-left{ --ds-task-basis:60%; } }
 #appView #homeView .journal-day-plan-input{ display:block; box-sizing:border-box; width:100%; margin:0; font:inherit; font-size:var(--ds-text-row); }
 #appView #homeView .journal-day-plan-full.is-error{ color:var(--kptu-danger); }
 #appView #homeView .journal-day-plan-shut{ flex:1 1 auto; min-width:0; padding:0 var(--ds-row-pad-x,10px); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--ds-text-row); }

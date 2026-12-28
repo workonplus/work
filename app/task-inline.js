@@ -41,7 +41,7 @@ export const shortName = name => { const chars = [...String(name || '(제목 없
 // The ⋯ of one line. attr is the screen's own data attribute (camelCase dataset name → data-… in HTML).
 const dataName = attr => attr.replace(/[A-Z]/g, c => '-' + c.toLowerCase());
 export function moreButtonHtml({id, name, attr, menuId, className = ''}) {
-  return `<button type="button" class="task-inline-more${className ? ' ' + className : ''}" data-${dataName(attr)}="${esc(id)}" aria-label="${esc(name || '(제목 없음)')} 더 보기" aria-haspopup="true" aria-expanded="false" aria-controls="${esc(menuId)}"><span class="more-dots" aria-hidden="true">⋯</span></button>`;
+  return `<button type="button" class="task-inline-more ds-task-more${className ? ' ' + className : ''}" data-${dataName(attr)}="${esc(id)}" aria-label="${esc(name || '(제목 없음)')} 더 보기" aria-haspopup="true" aria-expanded="false" aria-controls="${esc(menuId)}"><span class="more-dots" aria-hidden="true">⋯</span></button>`;
 }
 
 // ── 기한 바꾸기(TASK-기한창): 창 주인은 task-due-pick.js 하나이고 할 일 화면(google-tasks.js)도 이 길을 쓴다.

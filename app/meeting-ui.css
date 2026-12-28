@@ -80,18 +80,9 @@
 .due-chip:focus-within{outline:2px solid var(--kptu-info);outline-offset:2px}
 .modal .due-chip>input.due-chip-input{position:absolute;left:0;right:0;top:calc(50% - var(--kptu-touch-target,44px) / 2);box-sizing:border-box;width:100%;height:var(--kptu-touch-target,44px);min-height:0;margin:0;padding:0;border:0;opacity:0;cursor:pointer;font-size:16px}
 .modal .due-chip>input.due-chip-input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:auto;height:auto;margin:0;opacity:0;cursor:pointer}
-/* 넣은 할 일: 할 일 화면 줄(google-tasks.css)과 같은 동그라미·이름·기한·⋯. */
-.modal :is(#mrdTasks,#meetingActionList) .gt-row{grid-template-columns:44px minmax(0,1fr) 44px;column-gap:var(--kptu-space-2);min-height:var(--kptu-touch-target,44px);padding:0 2px 0 0}
+/* 넣은 할 일: 다른 화면과 같은 할 일 한 줄 부품(ui-standard.css .ds-task). */
+.modal :is(#mrdTasks,#meetingActionList) .gt-row{border-top:var(--ds-line-width) solid var(--ds-line)}
 .modal :is(#mrdTasks,#meetingActionList) .gt-row:first-child{border-top:0}
-.modal #meetingActionList .gt-check{position:relative;box-sizing:border-box;width:44px;height:44px;min-width:44px;min-height:44px;margin:0;border:0;background:transparent}
-.modal #meetingActionList .gt-check::before{content:'';position:absolute;box-sizing:border-box;width:22px;height:22px;left:11px;top:11px;border:2px solid var(--kptu-success);border-radius:var(--kptu-radius-pill);background:var(--kptu-surface);opacity:.55}
-.modal :is(#mrdTasks,#meetingActionList) .gt-main{width:100%;min-width:0;min-height:var(--kptu-touch-target,44px);height:auto;padding:6px 0;margin:0;border:0;background:transparent;box-shadow:none;color:inherit;font:inherit;text-align:left;display:flex;flex-direction:column;justify-content:center;align-items:stretch}
-.modal :is(#mrdTasks,#meetingActionList) .gt-main b{font-size:var(--ds-text-row,13px);line-height:1.4;font-weight:var(--ds-weight-regular,400);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.modal #mrdTasks .gt-row.gt-side-row .mrd-task-main b{font-weight:var(--ds-weight-regular,400)}
-.modal :is(#mrdTasks,#meetingActionList) .gt-meta{margin-top:1px;font-size:var(--ds-text-meta,12px);color:var(--kptu-muted)}
-.modal :is(#mrdTasks,#meetingActionList) .gt-menu-trigger{box-sizing:border-box;position:relative;width:44px;height:44px;min-width:44px;min-height:44px;padding:0;border:0;background:transparent;box-shadow:none;color:var(--kptu-muted);font-size:20px;line-height:1}
-.modal :is(#mrdTasks,#meetingActionList) .gt-menu-trigger:hover{background:var(--kptu-surface-subtle)}
-.modal :is(#mrdTasks,#meetingActionList) .gt-menu-trigger:focus-visible{outline:2px solid var(--kptu-info);outline-offset:-2px}
 
 /* ───────── MEET-파일로만들기(2026-10-17 사용자 결정): 회의 [+] 창 [직접 쓰기 | 파일·글로 만들기] ─────────
    전환은 공용 세그먼트(ui-standard.css), 파일 줄은 공용 파일 한 줄(meeting-compact.js). 창 안에서 어느 쪽을 보일지는

@@ -7,6 +7,7 @@ const mrdMemoThread=createMemoThread();
 import {mountLinkLine,detachLinkLine} from './link-line.js';
 import {MEETING_LINKS} from './link-store.js'; // 연결된 노트 줄은 보고 읽기에 함께(요청 하나)
 function mrdPaintLinks(m,links,reuse){const host=document.querySelector('#mrdLinks');if(!host)return;const back=(opts)=>mrdOpenMeeting(m.id,{reuse:true,...opts});document.querySelector('#meetingRoundDetailModal').kptuReopen=back;detachLinkLine(host);mountLinkLine(host,{me:{type:'meeting',ref:m.id},title:m.title||'',from:{kind:'meeting',back},links,reuse})}
+import {taskLineHtml} from './task-due.mjs'; // LOOK-다섯가지 ①: 할 일 한 줄 부품
 import {noteTaskMade} from './task-new.mjs'; // TASK-넣자마자보임: 여기서 만든 할 일도 할 일 화면·홈·달력에 바로
 import {notify,askConfirm} from './small-notice.js'; // UI-알림창정리: 브라우저 기본 알림창 대신 공용 작은 알림
 import './enter-save.js'; // UI-엔터저장: shared Enter-to-save rule for the data-enter-save roots below
@@ -17,7 +18,7 @@ import {createAnchoredMenu,keepMenus} from './anchored-menu.js';
 import {pressFile} from './file-actions.js';
 import {checkPopAttr,applyCheckPop} from './check-motion.js'; // UI-누름움직임: 방금 끝낸 할 일의 체크 움직임
 import {fileMoreHtml,meetingFileFile} from './meeting-columns.js';
-import {dueText,fileLine,bindDue,paintDue,bindDropTarget} from './meeting-compact.js';
+import {fileLine,bindDue,paintDue,bindDropTarget} from './meeting-compact.js';
 import {reportKindOf,reportKindLabel} from './report-kinds.mjs';
 import {reportWords,isMeetingKind,showRoundRows} from './report-words.mjs';
 import {createFieldRows} from './report-entry-rows.js'; // MTG-보고창정리: [차수]·[짧은 이름] 줄을 칸에 따라 창에 두거나 뺀다
@@ -129,7 +130,8 @@ function mrdToggleTaskForm(){const open=!document.querySelector('#mrdTaskForm')?
 // STAB(S57-19): '같음'은 방금 끝낸 줄의 체크 움직임 속성(data-check-pop — 지난 시간이 값에 들어가 그릴 때마다 다르다)을 뺀 내용으로 본다.
 // 그 속성 때문에 저장 뒤 다시 읽은 목록이 늘 '다름'이 되어 줄을 통째로 다시 그리며 그 사이 연 ⋯ 메뉴를 닫았다. 같은 내용이면 줄은 그대로 두고 움직임만 그 자리에 건다.
 let mrdTasksDrawn=null;
-function mrdRenderTasks(){const box=document.querySelector('#mrdTasks');if(!box)return;const editable=mrdCanEdit(mrdCurrent);const draw=pop=>mrdTasks.length?mrdTasks.map(t=>`<div class="gt-row gt-side-row ${t.status==='completed'?'completed':'pending'}" data-mrd-task="${mrdEsc(t.id)}"${pop&&t.status==='completed'?checkPopAttr(t.id):''}><button class="gt-check" type="button" data-mrd-task-toggle="${mrdEsc(t.id)}" aria-label="${t.status==='completed'?'완료 취소':'완료'}"></button>${editable?`<button class="gt-main mrd-task-main" type="button" data-mrd-task-edit="${mrdEsc(t.id)}">`:'<div class="gt-main mrd-task-main">'}<b>${mrdEsc(t.title||'제목 없음')}</b>${t.due?`<div class="gt-meta"><span class="gt-due">${mrdEsc(dueText(mrdDueDateValue(t.due)))}</span></div>`:''}${editable?'</button>':'</div>'}${editable?`<button class="icon-btn gt-menu-trigger" type="button" data-mrd-task-menu="${mrdEsc(t.id)}" aria-label="할 일 관리: ${mrdEsc(t.title||'제목 없음')}" aria-expanded="false" aria-controls="mrdTaskMenu"><span class="more-dots" aria-hidden="true">⋯</span></button>`:''}</div>`).join(''):'',html=draw(false); // S59-20: 후속 할 일이 하나도 없으면 칸 제목 [+]만 둔다('없음' 글자를 따로 붙이지 않음 — 사진 칸과 같은 빈 칸 규칙)
+function mrdRenderTasks(){const box=document.querySelector('#mrdTasks');if(!box)return;const editable=mrdCanEdit(mrdCurrent);const draw=pop=>mrdTasks.length?mrdTasks.map(t=>{const id=mrdEsc(t.id),done=t.status==='completed';return taskLineHtml({cls:'gt-side-row',attrs:`data-mrd-task="${id}" data-task-inline-row${pop&&done?checkPopAttr(t.id):''}`,title:t.title,day:mrdDueDateValue(t.due),done,openCls:'mrd-task-main',
+    check:`data-mrd-task-toggle="${id}"`,open:editable?`data-mrd-task-edit="${id}"`:'',more:editable?`data-mrd-task-menu="${id}" aria-controls="mrdTaskMenu"`:''})}).join(''):'',html=draw(false); // S59-20: 후속 할 일이 하나도 없으면 칸 제목 [+]만 둔다('없음' 글자를 따로 붙이지 않음 — 사진 칸과 같은 빈 칸 규칙)
   document.querySelector('#mrdAddTask')?.classList.toggle('hidden',!editable);if(mrdTasksDrawn?.box===box&&mrdTasksDrawn.html===html&&!box.querySelector('[disabled]')){for(const t of mrdTasks)if(t.status==='completed')applyCheckPop(box.querySelector(`[data-mrd-task="${CSS.escape(t.id)}"]`),t.id);return}keepMenus(mrdTaskMenu?[mrdTaskMenu]:[],{attrs:['data-mrd-task-menu'],root:box},()=>{box.innerHTML=draw(true)});mrdTasksDrawn={box,html}} // MENU-자리나머지: 연 ⋯ 메뉴는 닫지 않고 같은 할 일의 새 ⋯에 붙인다(없어지면 닫힘, 공용 keepMenus)
 // [할 일로]로 Google 할 일이 생기면 이 창의 후속 할 일 목록만 다시 읽는다(창을 다시 열지 않음).
 async function mrdRefreshTasks(){const meeting=mrdCurrent,epoch=mrdRequestEpoch;if(!meeting)return;try{const r=await mrdReadTasks(meeting.id);if(epoch!==mrdRequestEpoch||mrdCurrent?.id!==meeting.id)return;mrdTasks=r?.tasks||[];mrdRenderTasks()}catch(e){console.warn('meeting task refresh failed',e)}}

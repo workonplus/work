@@ -2,6 +2,7 @@
 // 지금 서버(Edge onedrive-photos)는 달 단위 사진 목록(action 'photos')만 준다. 그래서 최신순 격자는 이번 달부터 한 달씩 거슬러 받아 잇는다.
 // 사진이 없는 달이 EMPTY_STOP번 이어지면 끝으로 본다(일기 미리 받기의 PREFETCH.emptyStop과 같은 기준).
 
+import {daySpan, seoulDateKey} from './meeting-time.js'; // LOOK-다섯가지 ②: 기간 적는 법 하나
 import {orderByPrefs, colorOf, albumOrderOf} from './folder-look-model.mjs';
 import {folderIndent} from './folder-limits.mjs';
 export const EMPTY_STOP = 24;
@@ -449,15 +450,8 @@ export function stepAlbumView(view, dir) {
   return ALBUM_VIEWS[Math.max(0, Math.min(ALBUM_VIEWS.length - 1, at - Math.sign(Number(dir) || 0)))];
 }
 export const ALBUM_VIEW_TEXT = Object.freeze({card: '큰 칸', thumb: '작은 그림 목록', line: '한 줄 목록'});
-// 앨범 기간 글자: 'YYYY-MM-DD' 둘 → '2026.10.1' 하루, '2026.10.1–10.31' 같은 해, '2025.12.30–2026.1.2' 다른 해. 모르면 ''.
-export function albumPeriod(from, to) {
-  const parse = d => (/^\d{4}-\d{2}-\d{2}$/.test(String(d || '')) ? String(d).split('-').map(Number) : null);
-  const a = parse(from), b = parse(to) || a;
-  if (!a) return '';
-  const full = x => `${x[0]}.${x[1]}.${x[2]}`;
-  if (a.join() === b.join()) return full(a);
-  return `${full(a)}–${a[0] === b[0] ? `${b[1]}.${b[2]}` : full(b)}`;
-}
+// 앨범 기간 글자(LOOK-다섯가지 ②, 공용 daySpan): 올해면 '10.1~10.31', 다른 해면 '2025.10.1~10.31'. 하루면 그 날 하나, 모르면 ''.
+export const albumPeriod = (from, to, today = seoulDateKey()) => daySpan(from, to, {today});
 export function albumCards(tags, links) {
   const byTag = new Map();
   for (const l of links || []) if (l && typeof l.tag_id === 'string' && typeof l.item_key === 'string') (byTag.get(l.tag_id) || byTag.set(l.tag_id, []).get(l.tag_id)).push(l);

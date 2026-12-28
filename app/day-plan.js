@@ -28,6 +28,8 @@ async function askGate(rt) {
   if (!Array.isArray(list) || !list.includes(DAY_PLAN_FEATURE)) return false; // 줄인 작업공간·못 읽음 → 닫힘(서버에 더 묻지 않는다)
   try { return (await rt.api('/rest/v1/rpc/app_day_plan_on', {singleFlight: false})) === true; } catch { return false; } // 함수 없음(적용 전)·거절 → 닫힘
 }
+// 며칠 지났는지는 홈 '급한 것'과 같이 기한 글자 뒤에 붙인다('지남 10.3 · 3일' — 한 줄, 같은 말 두 번 없음).
+const lateDays = (li, item) => { if (item.late && item.dayText) li.querySelector('[data-journal-task-due]')?.insertAdjacentHTML('beforeend', `<span class="journal-urgent-late" data-journal-urgent-late> · ${esc(item.dayText.replace(' 지남', ''))}</span>`); };
 if (typeof window !== 'undefined') window.addEventListener?.('kptu:session-changed', () => { // 같은 사람의 로그인 이어 가기에는 받은 답을 그대로 쓴다(칸이 다시 기다리지 않게)
   const now = scopeOf(window.KPTURuntime); for (const key of [...gates.keys()]) if (key !== now) gates.delete(key);
 });
@@ -151,9 +153,8 @@ export function createDayPlan({rt = window.KPTURuntime, win = window, now = () =
       for (const item of rows) {
         const li = taskRow({id: item.id, text: item.text, task: item.task, open: item.open}, {pending: true});
         li.classList.add('journal-day-plan-row'); li.dataset.dayPlanTask = item.key;
-        const body = li.querySelector('.journal-item-body');
-        if (item.late && item.dayText) body?.insertAdjacentHTML('beforeend', `<small class="journal-urgent-late" data-journal-urgent-late>${esc(item.dayText)}</small>`);
-        if (item.moved) body?.insertAdjacentHTML('beforeend', '<small class="journal-day-plan-tag" data-day-plan-moved>어제 넘김</small>');
+        lateDays(li, item);
+        if (item.moved) li.querySelector('.journal-item-body')?.insertAdjacentHTML('beforeend', '<small class="journal-day-plan-tag" data-day-plan-moved>어제 넘김</small>');
         const on = s.picks.includes(item.key);
         const pick = document.createElement('button');
         pick.type = 'button'; pick.className = 'ds-chip journal-day-plan-act journal-day-plan-pick'; pick.dataset.dayPlanPick = item.key;
@@ -199,7 +200,7 @@ export function createDayPlan({rt = window.KPTURuntime, win = window, now = () =
       for (const item of s.left) {
         const li = taskRow({id: item.id, text: item.text, task: item.task, open: item.open}, {pending: true});
         li.classList.add('journal-day-plan-row', 'journal-day-plan-left'); li.dataset.dayPlanTask = item.key;
-        if (item.late && item.dayText) li.querySelector('.journal-item-body')?.insertAdjacentHTML('beforeend', `<small class="journal-urgent-late" data-journal-urgent-late>${esc(item.dayText)}</small>`);
+        lateDays(li, item);
         const acts = document.createElement('span'); acts.className = 'journal-day-plan-acts';
         const name = esc(item.text), id = esc(item.id);
         acts.innerHTML = `<button type="button" class="ds-chip journal-day-plan-act" data-day-plan-move="tomorrow" data-task="${id}" aria-label="${name} 내일로">내일로</button><button type="button" class="ds-chip journal-day-plan-act" data-day-plan-move="pick" data-task="${id}" aria-label="${name} 기한 바꾸기">기한 바꾸기</button><button type="button" class="ds-chip journal-day-plan-act" data-day-plan-move="none" data-task="${id}" aria-label="${name} 안 하기">안 하기</button>`;

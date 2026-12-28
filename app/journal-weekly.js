@@ -27,7 +27,7 @@ import {weeklyAreaRecords, isOneline, summaryOffIds} from './business-area-model
 import {weekDays, workLines, shortDay, reportDay, tasksOn, pendingOn, meetingsOn, meetingLine, orgNewsOn, projectRecordsOn, scheduleDays,
   compareOrgSections, journalMemosOn, documentLine, docDay, sharePageLine, UNSORTED, OTHERS, DONE_TASK_DAYS, doneCoverFrom, pendingCoverTo, PENDING_DAYS, todayKey, WEEK_READ_CAP} from './journal-data.js';
 import {requestTagsHtml, requestPrefix} from './update-requests.js';
-import {seoulDateKey, addSeoulDays, seoulClock} from './meeting-time.js';
+import {seoulDateKey, addSeoulDays, seoulClock, daySpan} from './meeting-time.js';
 import {meetingKindKey, meetingKindName, reportsMeeting, ruleOf, validKindKey} from './journal-meeting-kinds.js';
 import {itemWhat} from './weekly-hwpx/schedule.mjs';
 import {colGripHtml} from './weekly-cols.js'; // WEEKLY-조직이름한줄 덧붙임: 표 칸 폭 끌기 손잡이(공용 col-resize.js)
@@ -567,7 +567,7 @@ export const NOTE_PARTS = Object.freeze([['lines', '한 줄'], ['tasks', '끝낸
 // 1. 2) 주요 일정: 기준은 weekly-major-schedule.mjs 한 곳(WEEKLY-주요일정기준, 사용자 11/01 확정). 화면 안내 문구는 두지 않는다 — 적는 칸·기준 제안은
 // 수기 표(weekly-hq-schedule.js)가 그린다.
 // 머리 줄은 날짜 범위만(사용자 11/29 06:46 "· 다음 주 월요일부터 2주 문구는 불필요", weekly-tidy.md ⑤ A-3). 한글 파일 글은 따로(scheduleForm).
-const rangeTitle = calendar => `${shortDay(calendar.days[0])} ~ ${shortDay(calendar.days.at(-1))}`;
+const rangeTitle = calendar => daySpan(calendar.days[0], calendar.days.at(-1));
 // orgUi (journal.js keeps it): 4. 산하 조직 현황 화면 상태(P6부터 AI 요약 칸 없음).
 // execUi (WEEKLY-임원요청정리, journal.js keeps it): {editing:null | 'new' | row id, draft:{day, until, time, what, place, who},
 // status, error, invalid (field name), saving}.

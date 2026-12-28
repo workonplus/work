@@ -1,3 +1,4 @@
+import {daySpan} from './meeting-time.js'; // LOOK-다섯가지 ②: 기간 적는 법 하나
 import {word} from './brand/brand.mjs';
 // MTG-프로젝트합치기 2단계(docs/design/project-into-report.md): 사업 보고의 사업영역 꼬리표·다음 할 일 — 화면이 쓰는 순수 함수 한 곳.
 // 꼬리표 = app_meetings.business_area_id(보고 하나에 하나, 사용자 결정 ①). 사업영역 = 지금 프로젝트 표(app_spaces) 트리 그대로.
@@ -73,9 +74,8 @@ export function isoWeekOf(day) {
   return {year, week: Math.round((Date.parse(`${from}T00:00:00Z`) - Date.parse(`${isoWeekStart(year, 1)}T00:00:00Z`)) / (7 * 864e5)) + 1, from};
 }
 export const isoWeeksIn = year => isoWeekOf(`${year}-12-28`).week;
-const twoDay = day => `${day.slice(5, 7)}.${day.slice(8, 10)}`;
-// 고르기 줄 이름 'n주차 (MM.DD~MM.DD)'.
-export const isoWeekLabel = (year, week) => { const from = isoWeekStart(year, week); return `${week}주차 (${twoDay(from)}~${twoDay(shiftDays(from, 6))})`; };
+// 고르기 줄 이름 'n주차 (10.5~10.11)'.
+export const isoWeekLabel = (year, week) => { const from = isoWeekStart(year, week); return `${week}주차 (${daySpan(from, shiftDays(from, 6))})`; };
 
 // V93-BR5(요청 이슈 3870: 사업영역으로 관리하되 요약표에는 넣지 않는 것을 고르게): 사업영역(1단)마다 '주간 보고 사업요약표에 넣기' 켜기/끄기.
 // 저장 = 그 사업영역 줄의 기존 app_spaces.metadata.weekly_summary(false = 뺌, 없음 = 넣음 — 기존 자료는 모두 넣음 그대로). 소유자 PATCH(project-fold.mjs
@@ -190,7 +190,7 @@ export const inReportWeek = (list, from) => !from ? (list || []) : (list || []).
 // 일시가 없는 보고 수(주 줄의 '일시 없음 n').
 export const undatedCount = list => (list || []).filter(m => !reportDay(m)).length;
 const shortDay = day => `${Number(day.slice(5, 7))}.${Number(day.slice(8, 10))}`;
-export const reportWeekLabel = from => `${shortDay(from)}(월)~${shortDay(shiftDays(from, 6))}(일)`;
+export const reportWeekLabel = (from, today = '') => daySpan(from, shiftDays(from, 6), {today});
 
 // MTG-프로젝트합치기 ③(10/29 시안 승인): 사업 보고 목록의 '사업영역 안 단 보고 n건 [달기]' 줄 재료.
 // 보고 있는 주(from = 월요일 'YYYY-MM-DD') 안의 일시가 있는 보고 중 사업영역(business_area_id)을 직접 달지 않은 것. 한 줄 업데이트는 늘 사업영역이 있어 뺀다.

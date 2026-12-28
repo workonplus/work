@@ -42,7 +42,24 @@ export function dueLabel(day, today = seoulDateKey(new Date())) {
   if (!DAY.test(key)) return '';
   if (key === today) return '오늘';
   const [, m, d] = key.split('-').map(Number);
-  return key < today ? `지남 ${m}.${d}` : `${m}.${d} (${formatSeoulTime(key, {weekday:'short'})})`;
+  return today && key < today ? `지남 ${m}.${d}` : `${m}.${d} (${formatSeoulTime(key, {weekday:'short'})})`;
+}
+// LOOK-다섯가지 ①(2026-12-28 사용자 결정): 할 일 한 줄 부품 하나 — [동그라미] 제목… 기한 [⋮]. 할 일·홈·달력 그날 창·조직·사업·회의가 모두 이 이름표(ds-task-*)를 달고,
+// 모양은 ui-standard.css .ds-task 한 곳이다. 제목은 한 줄(넘치면 …), 기한은 제목 옆. 끝낸 할 일의 기한은 '지남' 없이 날짜만.
+const html = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
+export const taskDueText = (day, done = false) => (done ? dueLabel(day, '') : dueLabel(day));
+export function taskDueHtml(day, {done = false, attr = '', after = ''} = {}) {
+  const text = taskDueText(day, done);
+  return text ? `<span class="gt-meta gt-due ds-task-due${!done && String(day).slice(0, 10) < todayDueKey() ? ' is-late' : ''}"${attr ? ' ' + attr : ''}>${html(text)}${after}</span>` : '';
+}
+// check·open·more = 그 화면의 누르기 속성(글자). check·open이 비면 누르지 않는 칸. tail = 줄 아래 붙는 것(출처·파일·저장 안 됨).
+export function taskLineHtml({tag = 'div', cls = '', attrs = '', title, day = '', done = false, check = '', open = '', openCls = '', dueAttr = '', more = '', moreCls = 'icon-btn gt-menu-trigger', moreHtml = '', tail = ''}) {
+  const name = html(title || '제목 없음'), box = open ? ['button', ` type="button" ${open}`] : ['div', ''];
+  return `<${tag} class="gt-row ds-task ${done ? 'completed' : 'pending'}${cls ? ' ' + cls : ''}" ${attrs}>`
+    + (check ? `<button class="gt-check ds-task-check" type="button" ${check} aria-label="${done ? '완료 취소' : '완료'}"></button>` : '<span class="gt-check ds-task-check" aria-hidden="true"></span>')
+    + `<${box[0]} class="gt-main ds-task-main${openCls ? ' ' + openCls : ''}"${box[1]} title="${name}"><b class="ds-task-title">${name}</b>${taskDueHtml(day, {done, attr: dueAttr})}</${box[0]}>`
+    + (moreHtml || (more ? `<button class="${moreCls} ds-task-more" type="button" ${more} aria-label="할 일 관리: ${name}" aria-expanded="false"><span class="more-dots" aria-hidden="true">⋯</span></button>` : ''))
+    + `${tail}</${tag}>`;
 }
 // S46-30(2026-10-31 사용자 결정): 할 일 기한 빠른 버튼 한 줄 — [오늘][내일][모레][다음주][기한 없음]. [다음주]는 바로 저장하지 않고
 // 다음 주 월~일 일곱 날 작은 목록(task-week-pick.js)을 연다. 날짜는 한국 날짜 'YYYY-MM-DD' 그대로 셈한다(기기 시간대와 무관).

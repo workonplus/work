@@ -4,6 +4,7 @@
 // - 줄 순서: 날짜 오름차순(날짜 없는 줄은 맨 뒤) → sort_order → id. 날짜 표기 '11.2.' / 기간 '11.2.~11.5.'(요일 없음).
 // - 넣은 줄이 SHOWN(3)줄을 넘으면 '주간보고 3줄 넘음'(자르지 않음). 칸에는 가장 최근 3줄, 그 앞 줄은 '외 n줄 ▾'.
 // - '부실' = 넣은 줄 THIN_MAX(1)줄 이하 → 주간 정리에서 지난주 줄을 펼쳐 [가져오기](16:58·17:34 결정).
+import {daySpan} from './meeting-time.js'; // LOOK-다섯가지 ②: 기간 적는 법 하나
 import {cleanBody, similarBody} from './org-status-model.mjs';
 import {lineIn} from './weekly-cell-names.mjs';
 import {dropSameDay} from './same-day-lead.mjs';
@@ -32,9 +33,7 @@ const md = d => `${Number(d.slice(5, 7))}.${Number(d.slice(8, 10))}.`;
 // 주 표기 '11.2~11.8'(해가 다르면 '2026.12.28~2027.1.3').
 export function weekLabel(week) {
   if (!validDay(week)) return '';
-  const end = weekEnd(week), y = week.slice(0, 4) !== end.slice(0, 4);
-  const f = d => `${y ? `${d.slice(0, 4)}.` : ''}${Number(d.slice(5, 7))}.${Number(d.slice(8, 10))}`;
-  return `${f(week)}~${f(end)}`;
+  return daySpan(week, weekEnd(week));
 }
 // 날짜 표기: '11.2.' / '11.2.~11.5.' / 날짜 없으면 ''.
 export function dayText(day, end) {

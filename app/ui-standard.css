@@ -227,10 +227,7 @@
 #appView #tasksView .gt-overdue .gt-group-head{ color:var(--kptu-danger); }
 #appView #tasksView :is(.gt-row,.gt-group){ border-color:var(--ds-line); border-top-width:var(--ds-line-width); }
 #appView #tasksView .gt-group{ border-bottom-width:var(--ds-line-width); }
-#appView #tasksView #gtTaskBody .gt-main b{ font-size:var(--ds-text-row); }
 #appView #tasksView :is(.gt-meta,.gt-count,.gt-source){ font-size:var(--ds-text-meta); }
-/* 기한 지난 날짜는 빨강 그대로, 굵기는 두 가지(400·500) 안에서. */
-#appView #tasksView .gt-row.overdue .gt-due{ font-weight:var(--ds-weight-medium); }
 
 /* 프로젝트 목록: 메인(13px·500) 아래 하위(13px·400)를 들여쓰고 가지 선으로 잇는다. 오른쪽 끝 알약은 D-day. */
 #appView #projectsView .ps3-plist :is(.ps3-prow + .ps3-prow,.ps3-prow:has(.ps3-prow-kids) > .ps3-prow-main,.add-list-head){ border-color:var(--ds-line); border-top-width:var(--ds-line-width); border-bottom-width:var(--ds-line-width); }
@@ -566,19 +563,10 @@
 .modal fieldset.meeting-entry-section > legend ~ *{ clear:both; }
 .modal fieldset.meeting-entry-section > :last-child{ margin-bottom:0; }
 
-/* 2 일정 하루 보기 창의 할 일: 바탕·테두리 없는 줄(체크 동그라미 + 이름 13px·400, 날짜·연결은 보조 줄), 줄 사이 0.5px 선.
-   기한 지난 할 일만 오른쪽에 작은 빨간 "지남"(테두리는 그대로). */
+/* 2 일정 하루 보기 창의 할 일: 공용 할 일 한 줄(.ds-task), 줄 사이 0.5px 선. */
 #calendarDayModal #calendarDayTasks{ gap:0; }
 #calendarDayModal #calendarDayTasks > h3{ margin:12px 0 2px; font-size:var(--ds-text-section); color:var(--ds-kind-task-ink); }
-#calendarDayModal #calendarDayTasks .cal-event.cmv-task{ gap:10px; align-items:center; min-height:var(--kptu-touch-target,44px); padding:8px 0!important; border:0; border-radius:0!important; background:transparent; color:var(--kptu-ink); font-weight:var(--ds-weight-regular); box-shadow:none; }
-#calendarDayModal #calendarDayTasks .cal-event.cmv-task + .cal-event.cmv-task{ border-top:var(--ds-line-width) solid var(--ds-line); }
 #calendarDayModal #calendarDayTasks .gt-day-row + .gt-day-row{ border-top:var(--ds-line-width) solid var(--ds-line); }
-#calendarDayModal #calendarDayTasks .cal-event.cmv-task:hover{ background:var(--kptu-surface-subtle); }
-#calendarDayModal #calendarDayTasks .cmv-task-mark{ flex:0 0 18px; width:18px; height:18px; margin:0; font-size:11px; color:var(--kptu-muted); border:1.5px solid currentColor; }
-#calendarDayModal #calendarDayTasks .cmv-task-done .cmv-task-mark{ color:var(--kptu-surface); background:var(--kptu-muted); border-color:var(--kptu-muted); }
-#calendarDayModal #calendarDayTasks .cmv-event-title{ font-size:var(--ds-text-row); font-weight:var(--ds-weight-regular); line-height:1.4; color:var(--kptu-ink); }
-#calendarDayModal #calendarDayTasks :is(.gt-meta,.gt-meta .gt-due){ font-size:var(--ds-text-meta); font-weight:var(--ds-weight-regular); color:var(--kptu-muted); }
-#calendarDayModal #calendarDayTasks .kptu-day-overdue{ flex:0 0 34px; box-sizing:border-box; margin-left:auto; padding:1px 0; text-align:center; border-radius:var(--ds-radius-control); font-size:11px; font-weight:var(--ds-weight-medium); line-height:1.5; color:var(--kptu-danger); background:var(--kptu-danger-soft); }
 /* BIZ-보고할일정 PR B: 일정 줄 앞 ✓(보고 씀)·□(보고할 일정) — 일정 달력(월·주·목록·그날 창)·홈 그날 일정 줄 공용 표시(report-plan-mark.js).
    일정 색 막대(줄) 안에서 그 줄의 글자색으로만 그린다(글자 없는 마디 — 모양은 ::before, 테마·어두운 화면에서도 줄 글자와 같은 색).
    할 일의 □(배경 없는 굵은 글자 줄 앞 각진 네모, .cmv-cell-task-box)와 자리·모양이 다르다: 일정 □는 색 막대 안의 둥근 네모. */
@@ -587,7 +575,6 @@
 .rp-mark-done::before{ width:.4em; height:.72em; margin-top:-.16em; border:solid currentColor; border-width:0 max(1.5px,.15em) max(1.5px,.15em) 0; transform:rotate(45deg); }
 .rp-mark-todo::before{ width:.8em; height:.8em; border:max(1.2px,.11em) solid currentColor; border-radius:2px; }
 /* 지남 칸: 목록에 지남 줄이 하나라도 있으면 다른 줄도 같은 폭을 비워, 날짜가 모든 줄에서 같은 세로줄에 선다. */
-#calendarDayModal #calendarDayTasks:has(.kptu-day-overdue) .cal-event.cmv-task:not(:has(.kptu-day-overdue))::after{ content:""; flex:0 0 34px; }
 
 /* 3 담당조직: 맨 위 "N개 담당조직" 줄은 없앴다. PC는 [+ 담당조직]만 오른쪽에, 폰은 그 줄이 비므로 숨긴다. */
 #appView #teamView .so-team-actions{ justify-content:flex-end; }
@@ -1326,11 +1313,35 @@ html #appView > .app-nav :is(.nav-btn,.nav-sub-btn,.sidebar-brand):not(.active,[
    하나의 부품(task-inline.js)이다. 줄 오른쪽 ⋯는 PC(761px~, 마우스)에서 마우스를 올렸거나 초점이 있는 줄(메뉴가 열린 줄 포함)에만 보이고,
    폰·터치는 늘 보인다. 보이지 않을 때도 자리는 그대로라 줄이 흔들리지 않고 키보드로 갈 수 있다. 크기 값은 새로 정하지 않는다. */
 @media(min-width:761px) and (hover:hover){
-  [data-task-inline-row] .task-inline-more{ opacity:0; }
-  [data-task-inline-row]:hover .task-inline-more,
-  [data-task-inline-row]:focus-within .task-inline-more,
-  [data-task-inline-row] .task-inline-more[aria-expanded="true"]{ opacity:1; }
+  [data-task-inline-row] .ds-task-more{ opacity:0; }
+  [data-task-inline-row]:hover .ds-task-more,
+  [data-task-inline-row]:focus-within .ds-task-more,
+  [data-task-inline-row] .ds-task-more[aria-expanded="true"]{ opacity:1; }
 }
+/* LOOK-다섯가지 ①(2026-12-28 사용자 결정, docs/design/approved/look-five.md): 할 일 한 줄은 어느 화면이든 이 부품 하나 — [동그라미] 제목… 기한 [⋮].
+   제목은 한 줄(넘치면 … — 눌러서 본다), 기한은 제목 옆. 이름표(ds-task-*)를 다는 곳: task-due.mjs taskLineHtml(할 일·조직·사업·회의)·journal.js(홈)·calendar-day-overflow.js(달력 그날 창).
+   화면마다 이 모양을 덮지 않는다(tests/app-e2e/look-five.spec.mjs가 화면 표로 잰다). :not(#_)는 화면 id로 쓴 넓은 단추 규칙보다 앞서게 하는 것뿐이다. */
+.ds-task:not(#_,#_ #_){ box-sizing:border-box; display:flex; flex-wrap:wrap; align-items:center; gap:0; min-width:0; min-height:var(--ds-task-row); padding:0; opacity:1; }
+.ds-task .ds-task-press:not(#_,#_ #_){ box-sizing:border-box; display:flex; align-items:center; flex:1 1 0; align-self:stretch; gap:0; min-width:0; min-height:0; margin:0; padding:0 !important; border:0; border-radius:0 !important; background:transparent !important; box-shadow:none; color:var(--kptu-ink); text-align:left; opacity:1; cursor:pointer; }
+/* 동그라미: 보이는 원 18px, 줄에서 차지하는 폭 32px, 누르는 칸 44px(위아래는 이웃 줄에 조금 겹친다). */
+.ds-task .ds-task-check:not(#_,#_ #_){ position:relative; box-sizing:border-box; flex:none; width:var(--kptu-touch-target); min-width:var(--kptu-touch-target); height:var(--kptu-touch-target); min-height:0; margin:calc((var(--ds-task-row) - var(--kptu-touch-target)) / 2) calc((var(--ds-compact-height) - var(--kptu-touch-target)) / 2); padding:0; border:0; border-radius:var(--kptu-radius-pill); background:transparent; box-shadow:none; font-size:0; line-height:0; }
+.ds-task button.ds-task-check:not(:disabled){ cursor:pointer; }
+.ds-task .ds-task-check:not(#_,#_ #_)::before{ content:""; position:absolute; left:50%; top:50%; box-sizing:border-box; width:var(--ds-task-dot); height:var(--ds-task-dot); transform:translate(-50%,-50%); border:2px solid var(--kptu-success); border-radius:var(--kptu-radius-pill); background:var(--kptu-surface); }
+:is(.ds-task.completed,.ds-task .cmv-task-done) .ds-task-check:not(#_,#_ #_)::before{ background:var(--kptu-success); }
+:is(.ds-task.completed,.ds-task .cmv-task-done) .ds-task-check:not(#_,#_ #_)::after{ content:""; position:absolute; inset:auto; left:50%; top:50%; box-sizing:border-box; width:5px; height:9px; transform:translate(-50%,-62%) rotate(45deg); border:solid var(--kptu-on-primary); border-width:0 2px 2px 0; border-radius:0; }
+@media(hover:hover){ .ds-task button.ds-task-check:not(:disabled,#_,#_ #_):hover::before{ background:var(--kptu-surface-subtle); } }
+.ds-task button.ds-task-check:not(#_,#_ #_):disabled{ opacity:.5; cursor:default; }
+.ds-task .ds-task-main:not(#_,#_ #_){ box-sizing:border-box; display:flex; flex-direction:row; align-items:center; align-self:stretch; flex:1 1 var(--ds-task-basis,0); gap:var(--ds-button-gap); width:auto; min-width:0; min-height:0; height:auto; margin:0; padding:0; border:0; border-radius:0; background:transparent; box-shadow:none; color:var(--kptu-ink); font:inherit; text-align:left; }
+.ds-task button.ds-task-main{ cursor:pointer; }
+.ds-task .ds-task-title:not(#_,#_ #_){ display:block; box-sizing:border-box; flex:1 1 0; align-self:center; width:auto; min-width:0; min-height:0; height:auto; margin:0; padding:calc((var(--ds-task-row) - 1.4em) / 2) 0; border:0; background:transparent; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--ds-text-row); font-weight:var(--ds-weight-regular); line-height:1.4; color:var(--kptu-ink); text-align:left; }
+:is(.ds-task.completed,.ds-task .cmv-task-done) .ds-task-title:not(#_,#_ #_){ color:var(--kptu-muted); text-decoration:line-through; }
+.ds-task .ds-task-due:not(#_,#_ #_){ flex:none; margin:0; font-size:var(--ds-text-meta); font-weight:var(--ds-weight-regular); line-height:1.4; color:var(--kptu-muted); white-space:nowrap; text-align:right; }
+.ds-task .ds-task-due.is-late:not(#_,#_ #_){ color:var(--kptu-danger); }
+.ds-task .ds-task-more:not(#_,#_ #_){ position:relative; display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; flex:none; width:var(--ds-task-more); min-width:var(--ds-task-more); height:var(--kptu-touch-target); min-height:0; margin:calc((var(--ds-task-row) - var(--kptu-touch-target)) / 2) 0; padding:0; border:0; border-radius:var(--kptu-radius-md); background:transparent; box-shadow:none; color:var(--kptu-muted); font-size:var(--ds-text-meta); line-height:1; cursor:pointer; }
+@media(hover:hover){ .ds-task .ds-task-more:not(:disabled,#_,#_ #_):hover{ color:var(--kptu-ink); } }
+.ds-task :is(button.ds-task-check,.ds-task-press,.ds-task-main,.ds-task-more):not(#_,#_ #_):focus-visible{ outline:2px solid var(--kptu-primary-ink); outline-offset:-2px; }
+/* 줄 아래 붙는 것(출처·붙인 파일·저장 안 됨): 제목과 같은 자리에서 시작한다. */
+.ds-task > :is(.gt-source,.gt-files,.gt-new-fail){ flex:1 0 100%; box-sizing:border-box; min-width:0; padding-left:var(--ds-compact-height); }
 /* ⋯ 메뉴 창: 할 일 화면의 ⋯ 메뉴와 같은 모양, 줄 높이만 한 단계 낮게(UI-버튼기준, --kptu-control-height 36px). */
 .task-inline-menu{ position:fixed; inset:auto; margin:0; box-sizing:border-box; padding:4px; border:1px solid var(--kptu-border); border-radius:var(--kptu-radius-md); background:var(--kptu-surface); color:var(--kptu-ink); box-shadow:var(--kptu-shadow-float); z-index:1600; overflow:auto; }
 .task-inline-menu[hidden]{ display:none; }
@@ -1552,17 +1563,16 @@ html.marquee-on :active,html.marquee-on [data-pressing]{
    할 일 체크(홈·할 일·일정·연결 목록·회의 상세): 방금 끝낸 줄(check-motion.js가 다는 [data-check-pop])에서 동그라미가 작게 눌렸다 살짝 튀어나오며
    둘레로 옅은 물결 → 색이 채워지고 체크가 그려짐 → 글자 줄이 그어짐. 전체 --ds-check-ms(0.24초) 안. 끝 모양은 각 화면 규칙 그대로(움직임은 from 쪽만 정한다).
    움직임 줄이기 기기는 움직이지 않고 끝 모양(색)만 보인다. */
-[data-check-pop] .journal-check{ animation:ds-check-pop var(--ds-check-ms) ease-out var(--check-t,0ms) both; }
-[data-check-pop] :is(.gt-check,.cmv-task-mark){ animation:ds-check-pop var(--ds-check-ms) ease-out var(--check-t,0ms) both,ds-check-fill calc(var(--ds-check-ms) / 2) ease-out var(--check-t,0ms) both; }
-[data-check-pop] .journal-check::before{ animation:ds-check-fill calc(var(--ds-check-ms) / 2) ease-out var(--check-t,0ms) both; }
-[data-check-pop] :is(.journal-check,.gt-check)::after{ animation:ds-check-draw calc(var(--ds-check-ms) * .6) ease-out calc(var(--check-t,0ms) + var(--ds-check-ms) * .4) both; }
-[data-check-pop] :is(.gt-main b,.cmv-event-title){ animation:ds-check-strike calc(var(--ds-check-ms) * .6) ease-out calc(var(--check-t,0ms) + var(--ds-check-ms) * .4) both; }
+[data-check-pop] .ds-task-check{ animation:ds-check-pop var(--ds-check-ms) ease-out var(--check-t,0ms) both; }
+[data-check-pop] .ds-task-check::before{ animation:ds-check-fill calc(var(--ds-check-ms) / 2) ease-out var(--check-t,0ms) both; }
+[data-check-pop] .ds-task-check::after{ animation:ds-check-draw calc(var(--ds-check-ms) * .6) ease-out calc(var(--check-t,0ms) + var(--ds-check-ms) * .4) both; }
+[data-check-pop] .ds-task-title{ animation:ds-check-strike calc(var(--ds-check-ms) * .6) ease-out calc(var(--check-t,0ms) + var(--ds-check-ms) * .4) both; }
 @keyframes ds-check-pop{ 0%{ scale:.82; box-shadow:0 0 0 0 color-mix(in srgb,var(--kptu-success) 45%,transparent); } 55%{ scale:1.12; } 100%{ scale:1; box-shadow:0 0 0 8px transparent; } }
 @keyframes ds-check-fill{ from{ background-color:transparent; } }
 @keyframes ds-check-draw{ 0%{ clip-path:inset(calc(100% - 2px) 100% 0 0); } 40%{ clip-path:inset(calc(100% - 2px) 0 0 0); } 100%{ clip-path:inset(0); } }
 @keyframes ds-check-strike{ from{ text-decoration-color:transparent; } }
 @media (prefers-reduced-motion:reduce){
-  [data-check-pop] :is(.journal-check,.gt-check,.cmv-task-mark,.gt-main b,.cmv-event-title),[data-check-pop] .journal-check::before,[data-check-pop] :is(.journal-check,.gt-check)::after{ animation:none; }
+  [data-check-pop] :is(.ds-task-check,.ds-task-title),[data-check-pop] .ds-task-check::before,[data-check-pop] .ds-task-check::after{ animation:none; }
 }
 /* [복사]처럼 결과가 눈에 안 보이는 동작: 버튼 글자가 잠깐 '✓ 복사됨'(초록)으로 바뀐다(press-feedback.js flashDone). 아래 알림에 기대지 않는다. */
 [data-done]{ color:var(--ds-done-ink) !important; }
@@ -1764,7 +1774,6 @@ button.report-filter-chip.is-on{ border-color:var(--ds-line); } /* S56-11: ▾ �
    노란색은 쓰지 않는다. 홈 할 일 칸·정리함 챙길 것 줄·담당조직 할 일 줄 등 할 일이 줄로 나오는 곳이 같이 쓴다. */
 #appView .task-due-text,.modal .task-due-text{ font-size:var(--ds-text-meta,12px); font-weight:var(--ds-weight-regular,400); color:var(--kptu-muted); white-space:nowrap; }
 /* HOME-업무일지홈 B: 할 일 줄 끝 연결된 사업 보고 이름(옛 파란 [사업 보고 후속] 꼬리표 대신) — 흐린 글씨. */
-#appView .task-meeting-text,.modal .task-meeting-text{ font-size:var(--ds-text-meta,12px); font-weight:var(--ds-weight-regular,400); color:var(--kptu-faint); }
 
 /* ───────── UI-자판가림(2026-10-31 사용자 결정, 앱 전체 한 규칙) ─────────
    폰에서 자판이 열리면(accessibility-dialog.js 공용 감지 하나: body.kptu-mobile-keyboard, 쓰는 칸에 data-keyboard-field)

@@ -2,6 +2,7 @@
 // 모드: all(전체) · week(주간 보기, 늘 이번 주부터) · range(기간 설정: 시작·끝 날). 고른 모드와 기간은 서버(view_prefs.report_period)에 기억한다.
 // 날짜는 모두 서울 날짜 'YYYY-MM-DD'. 일시가 없는 보고는 어느 기간에서나 빠지지 않는다(주간 보기와 같은 규칙).
 import {reportDay, weekOf} from './business-area-model.mjs';
+import {daySpan} from './meeting-time.js';
 
 // 기간 고르기 상자 [이번 주 ▾]의 줄: 이번 주(주 단위, 이번 주로) · 주차 고르기(연도·주차, BIZ-주차고르기) · 전체 기간 · 기간 정하기(달력).
 // 주차 고르기는 주 단위 보기의 한 가지(고른 주로 가고 번호를 붙여 보인다)라 기억하는 모드는 week 그대로다.
@@ -30,8 +31,7 @@ export function prefFromPeriod({mode, from, to} = {}) {
 // 기간 안의 보고 + 일시 없는 보고.
 export const inRange = (list, from, to) => (list || []).filter(m => { const day = reportDay(m); return !day || (day >= from && day <= to); });
 export const undatedIn = list => (list || []).filter(m => !reportDay(m)).length;
-const short = day => `${Number(day.slice(5, 7))}.${Number(day.slice(8, 10))}`;
-export const rangeLabel = (from, to) => `${short(from)}~${short(to)}`;
+export const rangeLabel = (from, to, today = '') => daySpan(from, to, {today}); // LOOK-다섯가지 ②
 // 빠른 고르기 칩(BIZ-기간정하기 11/09: 누르면 아래 날짜 칸을 채우고 [적용]으로 정한다): 이번 주 · 이번 달 · 지난 달 · 최근 3달(두 달 전 1일부터 이번 달 끝까지) · 전체.
 // 전체 = 일시가 있는 보고의 첫날~마지막 날(오늘이 더 늦으면 오늘까지). 이 칩 그대로 [적용]하면 '전체 기간'이 된다(화면 쪽).
 export function quickRanges(today, list = []) {
