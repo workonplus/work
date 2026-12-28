@@ -30,7 +30,7 @@ concurrency:
 
 jobs:
   run:
-    if: github.repository == 'workonplus/work' && vars.PHONE_PUSH_ENABLED == 'true'
+    if: github.repository == 'workonplus/work' && github.ref == 'refs/heads/main' && vars.PHONE_PUSH_ENABLED == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

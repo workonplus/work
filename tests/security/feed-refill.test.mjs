@@ -52,7 +52,7 @@ function world({table,rows,sites={},clockStep=0}){
   return new Response(site.body,{status:site.status??200,headers:{'content-type':'text/html; charset=utf-8'}});
  };
  const env=n=>({SUPABASE_URL:SB,SUPABASE_SERVICE_ROLE_KEY:SERVICE,NEWS_FEED_CRON_SECRET:NSECRET,OUTSIDE_FEED_CRON_SECRET:OSECRET})[n];
- const nh=NH.createNewsFeedHandler({env,fetch:doFetch,now:()=>t,sleep:async()=>{},log:()=>{}});
+ const nh=NH.createNewsFeedHandler({resolve: async () => ['93.184.216.34'], env,fetch:doFetch,now:()=>t,sleep:async()=>{},log:()=>{}});
  const oh=OH.createOutsideFeedHandler({env,fetch:doFetch,now:()=>t,sleep:async()=>{},log:()=>{}});
  const call=async(h,fn,header,secret,body,action='refill')=>{const r=await h(new Request(`${SB}/functions/v1/${fn}?action=${action}`,{method:'POST',headers:{[header]:secret,'content-type':'application/json'},body:JSON.stringify(body)}));return {status:r.status,json:await r.json()};};
  return {calls,bodies,fetch:doFetch,news:(b,a)=>call(nh,'news-feed',NH.CRON_HEADER,NSECRET,b,a),outside:(b,a)=>call(oh,'outside-feed',OH.CRON_HEADER,OSECRET,b,a),unauth:(b)=>nh(new Request(`${SB}/functions/v1/news-feed?action=refill`,{method:'POST',headers:{[NH.CRON_HEADER]:'wrong-secret-value-0123456789abcdef','content-type':'application/json'},body:JSON.stringify(b)}))};

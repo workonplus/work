@@ -7,7 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 const H = await import('../supabase/functions/note-import/handler.ts');
-const G = await import('../supabase/functions/note-import/guard.ts');
+const G = await import('../supabase/functions/_shared/address-guard.ts');
 const {bodyPatch, stateLine} = await import('../app/reading-model.mjs');
 
 const NOW = Date.parse('2026-11-25T00:00:00Z');

@@ -46,6 +46,15 @@ export const SCREEN_FNS = Object.freeze(['app_tg_bot_status', 'app_tg_bot_code_s
 export const SERVICE_READS = Object.freeze(['app_google_calendar_connections', 'app_profiles', 'public_policy_drive_config']);
 // 드라이브 연결(파일 받기·올리기): 이 요청에서 tgb_library_* 도구가 문지기를 지나 ok였을 때만, workspace_id = 이 연결의 작업공간인 줄만.
 export const DRIVE_READS = Object.freeze(['app_drive_connections', 'app_drive_connection_clients', 'app_drive_settings']);
+// 표마다 읽을 수 있는 칸(select= 값 그대로). 지금 부르는 곳(google-api.mjs·files.mjs와 공용 열쇠 도우미)이 쓰는 것뿐이고, 그 밖의 칸·딸린 표는 거절한다.
+export const SERVICE_SELECTS = Object.freeze({
+  app_google_calendar_connections: Object.freeze(['user_id,access_token,refresh_token,token_expires_at', 'user_id,calendar_ids']),
+  app_profiles: Object.freeze(['report_calendar:view_prefs->report_calendar']),
+  public_policy_drive_config: Object.freeze(['google_client_id,google_client_secret']),
+  app_drive_connections: Object.freeze(['google_refresh_token']),
+  app_drive_connection_clients: Object.freeze(['oauth_client']),
+  app_drive_settings: Object.freeze(['library_folder_id']),
+});
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const KEY_RE = /^[A-Za-z0-9_-]{16,64}$/;
 const HOLD_KEY = '_hold'; // 기다리는 답 자료가 커서 맡긴 글 표에 둔 번호
@@ -489,6 +498,8 @@ export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), fe
       const has = (pair) => m[2].split('&').includes(pair);
       // or=·and= 같은 묶음 조건은 받지 않는다(한 줄 조건을 넓히지 못하게).
       if (/(^|&)(or|and|not\.[a-z]+)=/.test(m[2])) return refuse(403);
+      const picks = m[2].split('&').filter((p) => p.startsWith('select='));
+      if (picks.length !== 1 || !Object.hasOwn(SERVICE_SELECTS, m[1]) || !SERVICE_SELECTS[m[1]].includes(picks[0].slice(7))) return refuse(403);
       if (DRIVE_READS.includes(m[1])) {
         if (!has(`workspace_id=eq.${link.workspace_id}`) || !state.libraryOk) return refuse(403);
       } else if (SERVICE_READS.includes(m[1])) {

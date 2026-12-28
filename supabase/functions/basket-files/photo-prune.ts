@@ -6,7 +6,7 @@ import type { Trash } from "../_shared/drive-trash.ts";
 // JOURNAL-일기사진정리: Drive photos that no longer belong to any record.
 //  - action "photo-prune":  { file_ids: [1..20] }  Move those Drive files to the Drive TRASH (30 days, never a permanent DELETE),
 //    but only each file that (a) lies directly in the verified private "Web2 바구니" folder, (b) is an image this app owns, and
-//    (c) is listed in NO note (trashed notes included) and NO library document. A referenced file is kept (counted as kept).
+//    (c) is listed in NO note (trashed notes included) and NO library document of the caller's own workspace. A referenced file is kept (counted as kept).
 //    The diary calls it right after a photo was taken out of a day; the sweep below hands it the ids a person confirmed.
 //  - action "photo-orphans": { dry_run: true }  READ ONLY list of the basket folder's images that no record lists (cleanup
 //    candidates). Writes nothing. Files younger than 1 hour are left out (an upload may still be saving its note).
@@ -75,10 +75,10 @@ export function createPhotoPruneHandler(
       throw new PruneError(400, "photo_prune_invalid");
     }
   }
-  // Ids that some record still lists. Notes: every row of every workspace, trashed ones included. Throws when a read fails.
-  async function referenced(ids: string[]) {
+  // Ids that some record still lists. Notes: every row of this workspace, trashed ones included. Throws when a read fails.
+  async function referenced(workspace: string, ids: string[]) {
     const kept = new Set<string>();
-    const docs = await admin.from("app_documents").select("file_id").in("file_id", ids);
+    const docs = await admin.from("app_documents").select("file_id").eq("workspace_id", workspace).in("file_id", ids);
     if (docs.error || !Array.isArray(docs.data)) throw Error();
     for (const row of docs.data as Row[]) {
       if (typeof row?.file_id === "string" && ids.includes(row.file_id)) kept.add(row.file_id);
@@ -86,7 +86,7 @@ export function createPhotoPruneHandler(
     for (const id of ids) {
       // attachments is jsonb: hand PostgREST a JSON text (cs.[{...}]). A JS array would be sent as a Postgres array literal
       // (cs.{[object Object]}), which PostgREST rejects, so every check failed (503) before this fix.
-      const notes = await admin.from("app_notes").select("id").contains(
+      const notes = await admin.from("app_notes").select("id").eq("workspace_id", workspace).contains(
         "attachments",
         JSON.stringify([{ drive_file_id: id }]),
       ).limit(1);
@@ -95,12 +95,12 @@ export function createPhotoPruneHandler(
     }
     return kept;
   }
-  // Every Drive id any note lists, read page by page. Throws when a read fails or the table is too big to read whole.
-  async function allNoteFileIds() {
+  // Every Drive id a note of this workspace lists, read page by page. Throws when a read fails or the table is too big to read whole.
+  async function allNoteFileIds(workspace: string) {
     const out = new Set<string>();
     for (let from = 0, page = 0;; from += 1000, page++) {
       if (page >= 200) throw Error();
-      const r = await admin.from("app_notes").select("id,attachments")
+      const r = await admin.from("app_notes").select("id,attachments").eq("workspace_id", workspace)
         .order("id").range(from, from + 999);
       if (r.error || !Array.isArray(r.data)) throw Error();
       for (const row of r.data as Row[]) {
@@ -110,11 +110,11 @@ export function createPhotoPruneHandler(
       if (r.data.length < 1000) return out;
     }
   }
-  async function allDocumentFileIds() {
+  async function allDocumentFileIds(workspace: string) {
     const out = new Set<string>();
     for (let from = 0, page = 0;; from += 1000, page++) {
       if (page >= 200) throw Error();
-      const r = await admin.from("app_documents").select("file_id").order("file_id").range(from, from + 999);
+      const r = await admin.from("app_documents").select("file_id").eq("workspace_id", workspace).order("file_id").range(from, from + 999);
       if (r.error || !Array.isArray(r.data)) throw Error();
       for (const row of r.data as Row[]) if (validId(row.file_id)) out.add(row.file_id);
       if (r.data.length < 1000) return out;
@@ -189,8 +189,8 @@ export function createPhotoPruneHandler(
         let found, notes, docs;
         try {
           found = await listImages(folder, token);
-          notes = await allNoteFileIds();
-          docs = await allDocumentFileIds();
+          notes = await allNoteFileIds(workspace);
+          docs = await allDocumentFileIds(workspace);
         } catch {
           log("photo_orphans_read_failed");
           throw new PruneError(503, "photo_orphans_read_failed");
@@ -220,7 +220,7 @@ export function createPhotoPruneHandler(
       await open();
       let kept: Set<string>;
       try {
-        kept = await referenced(ids);
+        kept = await referenced(workspace, ids);
       } catch {
         log("photo_prune_reference_unavailable");
         throw new PruneError(503, "photo_prune_reference_unavailable");

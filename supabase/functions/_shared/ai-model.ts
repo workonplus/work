@@ -1,6 +1,5 @@
 // Web2 서버 AI 모델 설정의 유일한 출처(AI-모델6luna). 모델 이름·생각 수준·가격 기본값은 여기서만 정한다.
-// - 운영에서 우선하는 값: ai-assist·collector-feed는 비밀값 WEB2_AI_MODEL, document-ai-index·library-files·
-//   meeting-ai-ingest는 표 app_ai_workspace_settings.default_model. 둘 다 비어 있을 때만 아래 기본값을 쓴다.
+// - 운영에서 우선하는 값: ai-assist·collector-feed는 비밀값 WEB2_AI_MODEL, library-files는 표 app_ai_workspace_settings.default_model. 둘 다 비어 있을 때만 아래 기본값을 쓴다.
 // - 공식 문서(2026-10-24 확인): gpt-6-luna 입력 $0.10, 출력 $0.50 /100만 토큰, 생각 수준 기본값 medium,
 //   max_output_tokens에는 생각 토큰이 포함된다(모자라면 status=incomplete로 답이 비어 올 수 있음).
 //   Web2의 요약·분류·JSON 답에는 깊은 생각이 필요 없으므로 low로 명시한다.

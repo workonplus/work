@@ -77,7 +77,7 @@ function harness({db=baseDb(),env={},dbFail=false,people=PEOPLE_ROWS}={}){
     }
     return respond(rows);
   };
-  const handler=createCollectorFeedHandler({
+  const handler=createCollectorFeedHandler({resolve: async () => ['93.184.216.34'], 
     env:n=>({SUPABASE_URL:SB,SUPABASE_SERVICE_ROLE_KEY:SERVICE,COLLECTOR_FEED_SECRET:SECRET,...env})[n],
     fetch:doFetch,now:()=>NOW,sleep:async()=>{},log:(code,detail)=>calls.logs.push(JSON.stringify({code,...(detail||{})})),
   });

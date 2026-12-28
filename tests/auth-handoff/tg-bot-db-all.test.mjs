@@ -24,7 +24,9 @@ const root=new URL('../../',import.meta.url).pathname;
 for(const key of Object.keys(process.env))if(key.startsWith('PG'))delete process.env[key];
 // 승인형 workflow로 적용하는 여섯(번호 차례)과 SQL Editor 전용 하나(알림 예약 — Edge 배포 뒤에 적용하지만 여기서는 번호 자리에서).
 const STEPS=[['20261226000000','tg_bot_db'],['20261226010000','tgb_alerts'],['20261226010100','tgb_alert_cron','editor'],['20261226020000','tg_bot_browse'],
- ['20261226030000','tg_bot_reading_add'],['20261226040000','tg_bot_life'],['20261226050000','tgb_report_add'],['20261226060000','tgb_commitment_close_open']];
+ ['20261226030000','tg_bot_reading_add'],['20261226040000','tg_bot_life'],['20261226050000','tgb_report_add'],['20261226060000','tgb_commitment_close_open'],
+ // 봇 알림 표 셋의 '봇 기능 작업공간만' 제한(20270103001000)도 함께 걸고, 아래 봇 도구·예약 시험이 그대로 도는지 본다.
+ ['20270103001000','tg_bot_alert_feature']];
 const SLIM='20261225020000_slim_users_ai_off';
 const CLAUDE='31000000-0000-4000-8000-0000000000c1',BOT='31000000-0000-4000-8000-0000000000b1';
 const SESSION_NEW='40000000-0000-4000-8000-000000000002',SESSION_B='40000000-0000-4000-8000-000000000003';
@@ -84,6 +86,10 @@ const prereq=`
     select p_workspace is not null and p_feature is not null and private.app_is_workspace_owner(p_workspace)
        and exists (select 1 from public.app_operator_features f where f.workspace_id = p_workspace and f.feature = p_feature) $$;
   revoke all on function private.app_workspace_has_feature(uuid, text) from public, anon, service_role;
+  create function private.app_my_feature_workspaces(p_feature text) returns setof uuid language sql stable security definer set search_path = '' as
+    $$ select f.workspace_id from public.app_operator_features f where f.feature = p_feature and f.workspace_id in (select private.app_my_owner_workspaces()) $$;
+  revoke all on function private.app_my_feature_workspaces(text) from public, anon, service_role;
+  grant execute on function private.app_my_feature_workspaces(text) to authenticated;
   grant execute on function private.app_workspace_has_feature(uuid, text) to authenticated;
   create function private.app_mcp_locked_areas() returns text[] language sql stable security definer set search_path = '' as $$ select '{}'::text[] $$;
   revoke all on function private.app_mcp_locked_areas() from public, anon, authenticated, service_role;
@@ -368,8 +374,8 @@ test('tg bot db all: eight migrations applied in order on one database, postchec
     assert.equal(await count('select count(*)::int n from supabase_migrations.schema_migrations where version=$1 and name=$2',[version,name]),1,stem);
    }
    // 앞 migration의 사후 확인이 뒤 migration 때문에 깨지지 않는다(바탕은 자리 함수 수를 보므로 빼고 본다).
-   // 알림의 '스위치 처음 값 꺼짐' 한 항목만 예외: 지난 약속 단추 열기(060000)가 일부러 켜짐으로 바꾼다.
-   for(const [version,name] of STEPS.slice(1))assert.deepEqual(no(await readOnly(await pair(version+'_'+name,'postcheck.sql'))),version==='20261226010000'?['switch column default off']:[],version+' postcheck after all');
+   // 알림의 두 항목만 예외: '스위치 처음 값 꺼짐'은 지난 약속 단추 열기(060000)가 켜짐으로 바꾸고, '표마다 정책 하나'는 20270103001000이 제한 정책을 하나씩 더해 둘이 된다.
+   for(const [version,name] of STEPS.slice(1))assert.deepEqual(no(await readOnly(await pair(version+'_'+name,'postcheck.sql'))),version==='20261226010000'?['one owner policy per table for authenticated','switch column default off']:[],version+' postcheck after all');
   });
 
   await t.test('after all eight: no bot tool is left NOT_READY, Claude is refused everywhere, the bot key reaches every tool',async()=>{

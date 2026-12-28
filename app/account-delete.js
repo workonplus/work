@@ -16,6 +16,7 @@ export const REFUSAL_TEXT = {
   ACCOUNT_WORKSPACE_SHARED: '이 작업공간에 다른 관리자가 있어 여기서 삭제할 수 없어요. 운영자에게 문의해 주세요.',
   ACCOUNT_WORKSPACE_REQUIRED: '삭제할 작업공간이 없어요.',
   ACCOUNT_DELEGATED_REFUSED: '이 로그인으로는 삭제할 수 없어요. 앱에서 직접 로그인한 뒤 해 주세요.',
+  FRESH_LOGIN_NEEDED: '로그인을 새로 확인하지 못했어요. 다시 해 주세요.',
   NOT_READY: '아직 준비 중이에요. 잠시 뒤 다시 해 주세요.',
 };
 // 삭제가 끝난 뒤 한 줄: 서버가 구글 연결을 끊었는지(google_revoke). 못 끊었으면 직접 끊는 곳을 알려 준다.
@@ -103,6 +104,8 @@ async function run() {
   if (!state || state.busy || state.check !== 'ok' || $('[data-acd-word]').value.trim() !== CONFIRM_WORD) return;
   state.busy = true; paint(); say('삭제하는 중이에요. 창을 닫지 마세요.');
   try {
+    // 서버는 방금 갱신한 로그인으로만 지운다. 갱신이 다른 탭과 겹쳐 false여도 저장된 최신 열쇠로 묻고, 판정은 서버가 한다.
+    await state.rt.session.refresh();
     const r = await state.rt.api(ENDPOINT, {method: 'POST', body: {action: 'delete', confirm: CONFIRM_WORD}, singleFlight: false, refreshSession: false, timeoutMs: 120000});
     if (r?.ok !== true) throw new Error('ACCOUNT_DELETE_BAD_ANSWER');
     say(doneText(r.google_revoke));
