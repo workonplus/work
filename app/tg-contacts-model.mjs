@@ -38,3 +38,34 @@ export function contactPatch({name, aliases, roles}) {
   if (kept.length > 10) return {error: '직책은 10개까지 넣을 수 있어요.'};
   return {body: {name: n, aliases: list, roles: kept}};
 }
+
+// [텔레그램 연락처 모두 가져오기](12/28 사용자 결정, 설계 3.6절): 서버가 센 숫자 → 화면 줄·안내. 이름은 오지 않는다.
+const num = n => Number(n || 0).toLocaleString('ko-KR');
+/** {rows: [{label, sum}], text, add: 넣을 수 있는 사람 수(0이면 [넣기] 단추 없음)} */
+export function importView(c) {
+  if (!c?.total) return {rows: [], text: '텔레그램 연락처에 사람이 없어요.', add: 0};
+  const people = n => `${num(n)}명`;
+  const rows = [['텔레그램 연락처', c.total, true], ['이미 있음', c.already, true], ['휴지통에 있어 건너뜀', c.trashed], ['이름이 없어 건너뜀', c.unnamed], ['새로 넣을 사람', c.fresh, true]]
+    .filter(([, n, always]) => always || n > 0).map(([label, n]) => ({label, sum: people(n)}));
+  if (!c.fresh) return {rows, text: '새로 넣을 사람이 없어요.', add: 0};
+  if (c.fresh > c.room) return {rows, text: `주소록은 ${num(c.max)}줄까지예요. 남은 자리가 ${num(c.room)}줄이라 한 명도 넣지 않아요.`, add: 0};
+  return {rows, text: '', add: c.import_id ? c.fresh : 0};
+}
+/** 세지 못한 까닭(tg-send 코드). wait: 텔레그램이 기다리라고 한 초. */
+export function countError(code, wait = 0) {
+  if (code === 'TG_NOT_CONNECTED') return '텔레그램 연결이 끊겼어요. 위에서 다시 연결해 주세요.';
+  if (code === 'TG_BLOCKED') return `텔레그램이 잠시 막았어요. ${wait > 60 ? `${num(Math.ceil(wait / 60))}분` : '조금'} 뒤에 다시 세어 주세요.`;
+  if (code === 'RATE_LIMITED') return '너무 자주 세었어요. 한 시간쯤 뒤에 다시 세어 주세요.';
+  if (code === 'TG_NO_LIST') return '텔레그램이 연락처를 주지 않았어요. 조금 뒤에 다시 세어 주세요.';
+  if (code === 'LIST_TOO_BIG') return '연락처가 10,000명을 넘어 한 번에 가져올 수 없어요.';
+  return '연락처를 세지 못했어요. 다시 세어 주세요.';
+}
+/** 저장 답이 거절일 때(DB 문구). again: 다시 세어야 하나. 모르는 오류(끊김 등)는 같은 명단으로 다시 눌러도 두 번 들어가지 않는다. */
+export function importError(why) {
+  if (/TOO_MANY/.test(why)) return {text: '그사이 자리가 모자라졌어요. 한 명도 넣지 않았어요.', again: true};
+  if (/NOT_FOUND/.test(why)) return {text: '센 지 오래됐어요. 한 명도 넣지 않았어요. 다시 세어 주세요.', again: true};
+  return {text: '넣었는지 확인하지 못했어요. 다시 눌러도 두 번 들어가지 않아요.', again: false};
+}
+export const importedSay = r => `${num(r?.added)}명을 넣었어요.${r?.skipped ? ` 그사이 들어온 ${num(r.skipped)}명은 건너뛰었어요.` : ''}`;
+/** 주소록 안 찾기가 보는 글: 이름·별칭·직책·조직·텔레그램 이름. */
+export const lookText = (c, orgs) => `${nameOf(c)} ${contactDesc(c, orgs)}`;

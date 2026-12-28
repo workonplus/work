@@ -33,3 +33,17 @@ test('단체방 줄: 단체방·인원수·별칭, 24시간 표시는 사람에�
   assert.deepEqual([bookSum([{kind: 'person'}, {kind: 'person'}]), bookSum([{kind: 'person'}, room])], ['2명', '1명 · 방 1']);
   assert.deepEqual(contactPatch({name: ' 가상지부 간부방 ', aliases: '간부방', roles: []}).body, {name: '가상지부 간부방', aliases: ['간부방'], roles: []});
 });
+
+// 12/28: [텔레그램 연락처 모두 가져오기] 숫자·안내.
+test('모두 가져오기: 숫자 줄, 넣을 수 있을 때만 넣을 수, 0명·없음·자리 모자람 안내, 거절·끊김 가르기', async () => {
+  const {importView, countError, importError, importedSay} = await import('../app/tg-contacts-model.mjs');
+  const c = {import_id: 'x', total: 1320, already: 0, trashed: 0, unnamed: 0, fresh: 1320, room: 1998, max: 2000};
+  assert.deepEqual(importView(c), {rows: [{label: '텔레그램 연락처', sum: '1,320명'}, {label: '이미 있음', sum: '0명'}, {label: '새로 넣을 사람', sum: '1,320명'}], text: '', add: 1320});
+  assert.equal(importView({...c, trashed: 2, unnamed: 3}).rows.length, 5);
+  for (const [over, add] of [[{fresh: 1998}, 1998], [{fresh: 1999}, 0], [{fresh: 0}, 0], [{import_id: null}, 0], [{total: 0}, 0]]) assert.equal(importView({...c, ...over}).add, add, JSON.stringify(over));
+  assert.equal(importView(null).text, '텔레그램 연락처에 사람이 없어요.'); assert.match(importView({...c, fresh: 1999}).text, /한 명도 넣지 않아요/);
+  assert.match(countError('TG_BLOCKED', 90), /2분 뒤/); assert.match(countError('TG_BLOCKED', 5), /조금 뒤/);
+  assert.equal(new Set(['TG_NOT_CONNECTED', 'TG_BLOCKED', 'RATE_LIMITED', 'TG_NO_LIST', 'LIST_TOO_BIG', ''].map(x => countError(x))).size, 6);
+  assert.deepEqual([importError('TOO_MANY').again, importError('NOT_FOUND').again, importError('timeout').again], [true, true, false]);
+  assert.equal(importedSay({added: 1200, skipped: 0}), '1,200명을 넣었어요.'); assert.match(importedSay({added: 1, skipped: 2}), /2명은 건너뛰었어요/);
+});
