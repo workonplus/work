@@ -56,7 +56,7 @@ function world({articles = [baseArt()], bodies = [], details = [], newsWs = WS, 
     }
     return res(null, 204);
   };
-  const handler = H.createNewsFeedHandler({env: k => ({SUPABASE_URL: SB, SUPABASE_SERVICE_ROLE_KEY: 'synthetic-service-key', SUPABASE_ANON_KEY: 'synthetic-anon', NEWS_FEED_CRON_SECRET: SECRET})[k],
+  const handler = H.createNewsFeedHandler({resolve: async () => ['93.184.216.34'], env: k => ({SUPABASE_URL: SB, SUPABASE_SERVICE_ROLE_KEY: 'synthetic-service-key', SUPABASE_ANON_KEY: 'synthetic-anon', NEWS_FEED_CRON_SECRET: SECRET})[k],
     fetch: doFetch, now: () => NOW, sleep: async () => {}, log: () => {}});
   const call = async (body, {auth = `Bearer ${JWT}`, headers = {}, raw = null} = {}) => {
     const r = await handler(new Request(`${FN}?action=hand_fill`, {method: 'POST', headers: {'content-type': 'application/json', ...(auth ? {authorization: auth} : {}), ...headers}, body: raw ?? JSON.stringify(body)}));

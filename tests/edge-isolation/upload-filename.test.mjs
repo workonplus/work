@@ -126,14 +126,10 @@ test('workspace-drive upload keeps ; = Korean and filename* names',{timeout:9000
   assertNames(await runFunction('workspace-drive','?action=upload',{project_id:'p1'}));
 });
 
-// Not switched, with the reason pinned: both still read multipart with req.formData(), but neither stores the
+// Not switched, with the reason pinned: it still reads multipart with req.formData(), but does not store the
 // uploaded part's file name, so the cut name never reaches Drive, Storage or the DB.
-test('event-media and document-actions (HWP overwrite) never use the uploaded file name',async()=>{
+test('document-actions (HWP overwrite) never uses the uploaded file name',async()=>{
   const read=p=>readFile(join(FUNCTIONS,p),'utf8');
-  const media=await read('event-media/index.ts');
-  assert.match(media,/await req\.formData\(\)/);
-  assert.doesNotMatch(media,/\.name\b/,'event-media names Storage objects <event>/<uuid>.jpg');
-  assert.match(media,/const mainPath=base\+'\.jpg',thumbPath=base\+'-thumb\.jpg'/);
   const actions=await read('document-actions/index.ts'),hwp=await read('_shared/hwp-edit.ts');
   assert.match(actions,/form = await req\.formData\(\)/);
   const overwrite=hwp.slice(hwp.indexOf('async function overwrite('));

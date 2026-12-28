@@ -21,7 +21,6 @@
         "supabase/functions/drive-summary/core.mjs",
         "supabase/functions/ai-assist/hwp-convert.ts",
         "supabase/functions/ai-assist/call-refill.ts",
-        "supabase/functions/page-ai-draft/index.ts",
         "supabase/functions/_shared/now-detail-build.ts",
         "scripts/ops/inbox-open.mjs",
         "scripts/girok-words-allow.mjs"

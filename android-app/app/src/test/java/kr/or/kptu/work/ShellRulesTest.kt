@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class ShellRulesTest {
     @Test
@@ -16,7 +17,7 @@ class ShellRulesTest {
         assertTrue("https://workonplus.com" in ShellRules.ALLOWED_ORIGINS)
         assertTrue("https://bokdoong.com" in ShellRules.ALLOWED_ORIGINS)
         assertEquals(
-            setOf("https://workonplus.com", "https://bokdoong.com", "https://nojoplus.com", "https://desk.bokdoong.com", "https://work.bokdoong.com", "https://mj880616.github.io", "https://workonplus.github.io"),
+            setOf("https://workonplus.com", "https://bokdoong.com", "https://nojoplus.com", "https://desk.bokdoong.com", "https://work.bokdoong.com", "https://workonplus.github.io"),
             ShellRules.ALLOWED_ORIGINS,
         )
     }
@@ -57,7 +58,6 @@ class ShellRulesTest {
         assertNull(ShellRules.movedToHome("https://work.bokdoong.com/work/share/?s=abc"))
         assertNull(ShellRules.movedToHome("https://bokdoong.com/s/abc123"))
         assertNull(ShellRules.movedToHome("https://bokdoong.com.evil.example/work/app/"))
-        assertNull(ShellRules.movedToHome("https://mj880616.github.io/work/app/"))
         assertNull(ShellRules.movedToHome("https://nojoplus.com/s/abc123"))
         assertNull(ShellRules.movedToHome("https://nojoplus.com/work/about/"))
         assertNull(ShellRules.movedToHome("http://nojoplus.com/work/app/"))
@@ -96,8 +96,7 @@ class ShellRulesTest {
         assertTrue(ShellRules.isInternalApp("https://desk.bokdoong.com/work/app/?view=basket"))
         assertTrue(ShellRules.isInternalApp("https://desk.bokdoong.com/"))
         assertTrue(ShellRules.isInternalApp("https://work.bokdoong.com/work/app/"))
-        assertTrue(ShellRules.isInternalApp("https://mj880616.github.io/work/app/"))
-        // ORGMOVE1B: 저장소를 workonplus로 옮긴 뒤의 github.io도 같은 짝으로(비슷한 이름은 바깥).
+        // github.io는 이 저장소 단체의 주소 하나만(비슷한 이름은 바깥).
         assertTrue(ShellRules.isInternalApp("https://workonplus.github.io/work/app/"))
         assertFalse(ShellRules.isInternalApp("https://workonplus.github.io/"))
         assertFalse(ShellRules.isInternalApp("https://workonplus2.github.io/work/app/"))
@@ -131,7 +130,6 @@ class ShellRulesTest {
         assertFalse(ShellRules.isInternalApp("https://desk.bokdoong.com/work/apps/"))
         assertFalse(ShellRules.isInternalApp("https://desk.bokdoong.com/p/"))
         assertFalse(ShellRules.isInternalApp("https://work.bokdoong.com/"))
-        assertFalse(ShellRules.isInternalApp("https://mj880616.github.io/"))
         assertFalse(ShellRules.isInternalApp("https://desk.bokdoong.com.evil.example/work/app/"))
         assertFalse(ShellRules.isInternalApp("https://desk.bokdoong.com@evil.example/work/app/"))
         assertFalse(ShellRules.isInternalApp("https://desk.bokdoong.com:8443/work/app/"))
@@ -199,7 +197,7 @@ class ShellRulesTest {
 
     @Test
     fun onlyThisRepositoryApk() {
-        val base = "https://github.com/mj880616/work/releases/download/phone-app-v0.3.0/"
+        val base = "https://github.com/workonplus/work/releases/download/phone-app-v0.3.0/"
         assertTrue(ShellRules.isTrustedApk(base + "web2-phone-0.3.0.apk", "0.3.0"))
         assertFalse(ShellRules.isTrustedApk(base + "web2-phone-0.3.0.zip", "0.3.0"))
         assertFalse(ShellRules.isTrustedApk(base + "../x.apk", "0.3.0"))
@@ -209,11 +207,27 @@ class ShellRulesTest {
         assertFalse(ShellRules.isTrustedApk(null, "0.3.0"))
     }
 
-    // ORGMOVE1B(사용자 결정 2026-12-15): 저장소를 workonplus/work로 옮기기 전·뒤 모두 받도록 두 주인만 믿는다.
+    /** 옛 개인 계정의 주소는 안쪽이 아니고, 다리 출처도 새 판 받기 주소도 아니다. */
     @Test
-    fun trustedApkFromBothOwnersOnly() {
+    fun oldOwnerIsOutside() {
+        val old = "mj880616"
+        for (path in listOf("/", "/work/app/", "/work/app/?view=files", "/work/app/login/"))
+            assertFalse(path, ShellRules.isInternalApp("https://$old.github.io$path"))
+        assertNull(ShellRules.movedToHome("https://$old.github.io/work/app/"))
+        assertFalse("https://$old.github.io" in ShellRules.ALLOWED_ORIGINS)
+        assertFalse("$old.github.io" in ShellRules.INTERNAL_HOSTS)
+        assertNull(ShellRules.shareRequest("https://$old.github.io/work/app/__share/$shareId/0"))
         val file = "phone-app-v0.5.55/web2-phone-0.5.55.apk"
-        assertTrue(ShellRules.isTrustedApk("https://github.com/mj880616/work/releases/download/$file", "0.5.55"))
+        assertFalse(ShellRules.isTrustedApk("https://github.com/$old/work/releases/download/$file", "0.5.55"))
+        // 앱 원문 어디에도 옛 계정 이름이 없다.
+        val main = File("src/main/java/kr/or/kptu/work")
+        val hits = main.walkTopDown().filter { it.extension == "kt" && it.readText().contains(old) }.map { it.name }.toList()
+        assertEquals(emptyList<String>(), hits)
+    }
+
+    @Test
+    fun trustedApkFromThisRepositoryOnly() {
+        val file = "phone-app-v0.5.55/web2-phone-0.5.55.apk"
         assertTrue(ShellRules.isTrustedApk("https://github.com/workonplus/work/releases/download/$file", "0.5.55"))
         for (bad in listOf(
             "https://github.com/workonplus/other/releases/download/$file",
@@ -227,10 +241,14 @@ class ShellRulesTest {
             "http://github.com/workonplus/work/releases/download/$file",
             "https://github.com.evil.example/workonplus/work/releases/download/$file",
         )) assertFalse(bad, ShellRules.isTrustedApk(bad, "0.5.55"))
-        assertEquals(
-            listOf("https://github.com/workonplus/work/releases/download/phone-app-v", "https://github.com/mj880616/work/releases/download/phone-app-v"),
-            ShellRules.RELEASE_DOWNLOAD_PREFIXES,
-        )
+        assertEquals("https://github.com/workonplus/work/releases/download/phone-app-v", ShellRules.RELEASE_DOWNLOAD_PREFIX)
+    }
+
+    /** intent:// 주소를 열 때 부품·선택자·실행 깃발을 모두 지운 뒤에만 연다. */
+    @Test
+    fun intentAddressIsStripped() {
+        val body = File("src/main/java/kr/or/kptu/work/MainActivity.kt").readText().substringAfter("private fun openIntentUri(").substringBefore("startActivity(parsed)")
+        for (line in listOf("parsed.component = null", "parsed.selector = null", "parsed.flags = 0", "parsed.addCategory(Intent.CATEGORY_BROWSABLE)")) assertTrue(line, body.contains(line))
     }
 
     private val shareId = "AbCdEfGhIjKlMnOpQrStUv"

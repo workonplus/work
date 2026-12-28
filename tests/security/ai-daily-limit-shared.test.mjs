@@ -59,7 +59,7 @@ test('기록은 같은 행에 요청 1·토큰을 더하고 실패해도 던지�
 });
 
 test('녹음 요약·회의 초안·페이지 초안은 공용 판정만 쓴다(UTC 날짜·daily_request_limit 없음)', () => {
-  for (const f of ['meeting-transcribe/index.ts', 'meeting-ai-draft/index.ts', 'page-ai-draft/index.ts']) {
+  for (const f of ['meeting-transcribe/index.ts', 'meeting-ai-draft/index.ts']) {
     const src = read(f);
     assert.match(src, /import \{ addAiRequest, readTodayAiUsage \} from '\.\.\/_shared\/ai-daily-usage\.mjs';/, f);
     assert.match(src, /readTodayAiUsage\(admin,/, f);

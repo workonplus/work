@@ -1,4 +1,4 @@
-// SEC-Web2CSP 1단계(보고만 하기): Web2 첫 화면·로그인 화면의 보고 전용 CSP와 referrer 정책.
+// SEC-Web2CSP: Web2 첫 화면·로그인 화면과 작은 화면 넷(저장 창·동의·폰 앱 복귀·원드라이브 복귀)의 CSP와 referrer 정책.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -26,6 +26,15 @@ for (const path of PAGES) {
     assert.match(html, /<meta name="referrer" content="strict-origin-when-cross-origin">/);
     assert.ok(html.indexOf('name="referrer"') < html.indexOf('rel="stylesheet"'));
     assert.doesNotMatch(html, /http-equiv="Content-Security-Policy/i);
+  });
+}
+
+// 정책을 받는 작은 화면: 인라인 스크립트(테마 첫 줄 말고)와 on…= 속성이 없어야 정책을 붙여도 그대로 돈다.
+for (const path of ['app/save/index.html', 'app/native-callback.html', 'app/onedrive-return.html']) {
+  test(`${path}: 인라인 스크립트·on…=·<style> 없음(스크립트는 파일로만)`, () => {
+    const html = readFileSync(path, 'utf8');
+    for (const [, attrs] of html.matchAll(/<script\b([^>]*)>/g)) assert.match(attrs, /\bsrc="\.{1,2}\/[a-z-]+\.js"/);
+    assert.doesNotMatch(html, /<style[\s>]|\son[a-z]+\s*=/i);
   });
 }
 
@@ -100,8 +109,10 @@ async function request(url, upstream) {
 }
 const page = (status = 200) => new Response(status === 304 ? null : '<!doctype html>', {status, headers: status === 304 ? {} : {'Content-Type': 'text/html; charset=utf-8'}});
 
-test('Worker: workonplus.com의 Web2 첫 화면·로그인 화면에만 보고 전용 CSP와 Referrer-Policy를 붙인다', async () => {
-  for (const url of ['https://workonplus.com/work/app/', 'https://workonplus.com/work/app/index.html', 'https://workonplus.com/work/app/login/', 'https://workonplus.com/work/app/login/index.html', 'https://workonplus.com/work/app/?view=calendar']) {
+test('Worker: workonplus.com의 Web2 첫 화면·로그인 화면·작은 화면 넷에만 CSP와 Referrer-Policy를 붙인다', async () => {
+  for (const url of ['https://workonplus.com/work/app/', 'https://workonplus.com/work/app/index.html', 'https://workonplus.com/work/app/login/', 'https://workonplus.com/work/app/login/index.html', 'https://workonplus.com/work/app/?view=calendar',
+    'https://workonplus.com/work/app/save/?u=https%3A%2F%2Fnews.example.com%2F', 'https://workonplus.com/work/app/save/index.html', 'https://workonplus.com/work/app/oauth-consent/?authorization_id=x', 'https://workonplus.com/work/app/oauth-consent/index.html',
+    'https://workonplus.com/work/app/native-callback.html?native=android', 'https://workonplus.com/work/app/onedrive-return.html']) {
     for (const status of [200, 304]) {
       const response = await request(url, page(status));
       assert.equal(response.headers.get('Content-Security-Policy-Report-Only'), WEB2_CSP, `${url} ${status}`);
@@ -115,8 +126,8 @@ test('Worker: workonplus.com의 Web2 첫 화면·로그인 화면에만 보고 �
 
 test('Worker: 다른 화면·파일·공유 페이지·오류 응답에는 붙이지 않는다', async () => {
   for (const [url, upstream] of [
-    ['https://workonplus.com/work/app/my-work.html', page()],
-    ['https://workonplus.com/work/app/onedrive-return.html', page()],
+    ['https://workonplus.com/work/app/html-frame-host.html', page()],
+    ['https://workonplus.com/work/app/save/missing.html', page(404)],
     ['https://workonplus.com/work/app/hwp-lab/rhwp-0.8.7/studio/index.html', page()],
     ['https://workonplus.com/work/app/app.js', new Response('js', {headers: {'Content-Type': 'text/javascript'}})],
     ['https://workonplus.com/work/app/login/missing/', page(404)],
@@ -137,7 +148,7 @@ test('Worker: workonplus.com의 Web2 응답 전부에 frame-ancestors·X-Frame-O
     ['https://workonplus.com/work/app/', page()],
     ['https://workonplus.com/work/app/?view=calendar', page(304)],
     ['https://workonplus.com/work/app/login/', page()],
-    ['https://workonplus.com/work/app/my-work.html', page()],
+    ['https://workonplus.com/work/app/html-frame-host.html', page()],
     ['https://workonplus.com/work/app/hwp-lab/rhwp-0.8.7/studio/index.html', page()],
     ['https://workonplus.com/work/app/app.js', new Response('js', {headers: {'Content-Type': 'text/javascript'}})],
     ['https://workonplus.com/work/app/login/missing/', page(404)]

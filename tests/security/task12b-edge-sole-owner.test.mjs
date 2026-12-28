@@ -15,15 +15,13 @@ const functionBody = (source, start, end) => {
   return source.slice(from, to);
 };
 
-test('all seven service-role Edge functions authenticate the caller before privileged work', () => {
+test('all five service-role Edge functions authenticate the caller before privileged work', () => {
   for (const name of [
     'document-actions',
     'workspace-drive',
     'library-files',
     'meeting-files',
     'meeting-ai-draft',
-    'page-ai-draft',
-    'event-media',
   ]) {
     const source = read(name);
     assert.match(source, /Authorization/);
@@ -57,7 +55,7 @@ test('workspace Drive gates upload, token minting, and token redemption by exact
   assert.match(source, /checkDocumentAccess\(user\.id,id\)/);
 });
 
-test('library, meeting, page AI, and event media reject every non-owner role', () => {
+test('library and meeting reject every non-owner role', () => {
   const library = read('library-files');
   assert.match(library, /import \{ HwpxReader, hwpToText \} from ['"]npm:@ssabrojs\/hwpxjs['"]/);
   assert.match(library, /workspaceFor[\s\S]*?wm\?\.role!==['"]owner['"]/);
@@ -71,13 +69,4 @@ test('library, meeting, page AI, and event media reject every non-owner role', (
   assert.match(meetingAi, /member\?\.role!==['"]owner['"]/);
   assert.doesNotMatch(meetingAi.slice(meetingAi.indexOf('Deno.serve')), /await canEditMeeting/);
 
-  const pageAi = read('page-ai-draft');
-  assert.match(pageAi, /mem\?\.role!==['"]owner['"]/);
-  assert.match(pageAi, /return wm\?\.role===['"]owner['"]/);
-
-  const eventMedia = read('event-media');
-  const access = functionBody(eventMedia, 'async function eventAccess', 'Deno.serve');
-  assert.doesNotMatch(eventMedia, /^const URL=/m);
-  assert.match(access, /m\?\.role!==['"]owner['"]/);
-  assert.doesNotMatch(access, /visibility|app_space_members|owner_id/);
 });

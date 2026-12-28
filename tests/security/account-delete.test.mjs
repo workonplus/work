@@ -11,8 +11,9 @@ const USER = '20000000-0000-4000-8000-000000000001';
 const PAGE = '31000000-0000-4000-8000-00000000000a', MEDIA = '32000000-0000-4000-8000-00000000000a', EVENT = '33000000-0000-4000-8000-00000000000a';
 const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
 const jwt = payload => `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64(payload)}.sig`;
-const LOGIN = jwt({ sub: USER, role: 'authenticated', aud: 'authenticated' });
-const DELEGATED = jwt({ sub: USER, role: 'authenticated', aud: 'authenticated', client_id: 'outside-app' });
+const at = ago => Math.floor(Date.now() / 1000) - ago;
+const LOGIN = jwt({ sub: USER, role: 'authenticated', aud: 'authenticated', iat: at(5) });
+const DELEGATED = jwt({ sub: USER, role: 'authenticated', aud: 'authenticated', iat: at(5), client_id: 'outside-app' });
 const env = key => ({ SUPABASE_URL: SB, SUPABASE_ANON_KEY: 'synthetic-anon', SUPABASE_SERVICE_ROLE_KEY: 'synthetic-service-only' })[key];
 
 const WS = '40000000-0000-4000-8000-000000000001';
@@ -245,4 +246,21 @@ test('L2 static: the server-key token read lives only in the delete branch of ac
 test('L1: 삭제 확인 창은 백업을 권하지 않는다(백업 단계·백업 칸 연결 없음)', () => {
   const src = readFileSync('app/account-delete.js', 'utf8');
   assert.doesNotMatch(src, /record-backup|recordBackup|백업할까요|먼저 백업|지금 백업/);
+});
+
+test('delete는 방금 갱신한 로그인만: 오래된 열쇠·발급 시각 없는 열쇠는 401, DB·토큰·파일·구글 호출 0번. check는 그대로', async () => {
+  const base = { sub: USER, role: 'authenticated', aud: 'authenticated' };
+  for (const claims of [{ ...base, iat: at(200) }, { ...base, iat: at(-300) }, base, { ...base, iat: '1' }]) {
+    const f = fake(), res = await make(f)(post(jwt(claims), { action: 'delete', confirm: CONFIRM_WORD }));
+    assert.equal(res.status, 401); assert.equal((await res.json()).error, 'FRESH_LOGIN_NEEDED');
+    assert.deepEqual(f.calls.map(c => c.url), [`${SB}/auth/v1/user`]);
+  }
+  const old = fake(); assert.deepEqual(await (await make(old)(post(jwt({ ...base, iat: at(3000) }), { action: 'check' }))).json(), { ok: true });
+  assert.equal((await make(fake())(post(jwt({ ...base, iat: at(100) }), { action: 'delete', confirm: CONFIRM_WORD }))).status, 200);
+});
+
+test('새 로그인 기준은 위젯 발급(auth-handoff)과 같다', async () => {
+  const F = await import('../../supabase/functions/_shared/fresh-login.mjs');
+  const src = readFileSync(new URL('../../supabase/functions/auth-handoff/index.ts', import.meta.url), 'utf8');
+  for (const k of ['FRESH_SECONDS', 'AHEAD_SECONDS']) assert.match(src, new RegExp(`const ${k} = ${F[k]};`));
 });
