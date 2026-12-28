@@ -663,6 +663,25 @@ for (const width of [412, 690, 1280]) test(`VIEW-탭거르기통일 ${width}: �
   expect(errors).toEqual([]);
 });
 
+// 펼친 폴드(두 칸)는 목록이 오면 맨 위 글을 오른쪽에 저절로 연다. 그것이 '바깥 누름'으로 퍼져, 목록보다 먼저 연 [메뉴] 창을 닫던 고장.
+test('목록이 오기 전에 연 [메뉴] 창은 맨 위 글이 저절로 열려도 닫히지 않는다 (690)', async ({ page }) => {
+  const { errors } = await start(page, 690);
+  let release; const held = new Promise(r => { release = r; });
+  await page.route(u => u.origin === SB && /^\/rest\/v1\/app_(outside_articles|news_articles|news_items|now_\w+)$/.test(u.pathname), async r => { await held; await r.fallback(); });
+  await page.evaluate(() => window.KPTURouter.go('outside'));
+  await expect(readPicked(page)).toBeVisible();
+  await page.locator('#mobileMenuTab').click();
+  const row = page.locator('#mobileMenu [data-settings-open]');
+  await expect(row).toBeVisible();
+  await expect(root(page)).not.toHaveAttribute('data-detail', 'open');
+  release();
+  await expect(root(page)).toHaveAttribute('data-detail', 'open'); // 맨 위 글이 저절로 열렸다
+  await expect(row).toBeVisible();
+  await row.click();
+  await expect(page.locator('#settingsView')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('VIEW-탭거르기통일: 서버가 아직 바탕색 칸을 모르면(DB 적용 전) 원래 색으로 되돌리고 한 줄 알림', async ({ page }) => {
   await installViewPrefsServer(page, null, { denyKeys: ['pick_tone'] });
   const { errors } = await start(page, 412);
