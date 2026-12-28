@@ -105,7 +105,11 @@ for (const width of [390, 344]) {
       const after = getComputedStyle(back, '::after');
       const b = r(back), n = r(name);
       const top = document.querySelector('#filesRoot .fx-top'), two = document.querySelector('[data-fx-view]'); // V93-FT1: 폰은 보기 단추가 앱 머리 줄(이 줄 위)
-      const tools = ['[data-fx-sort]', '[data-fx-mkdir]', '[data-fx-upload]'].map(s => r(top.querySelector(s)));
+      const tools = ['[data-fx-sort]', '[data-fx-mkdir]', '[data-fx-upload]'].map(s => top.querySelector(s)).map(el => {
+        // 보이는 칸만 잰다: 정렬 상자는 위아래 투명 테두리로 누르는 자리만 44px까지 넓혔다(files.css .fx-sort).
+        const b = r(el), c = getComputedStyle(el), clear = c.borderTopColor === 'rgba(0, 0, 0, 0)' ? parseFloat(c.borderTopWidth) : 0;
+        return { top: b.top + clear, height: b.height - clear * 2, right: b.right };
+      });
       return {
         hitW: b.width - parseFloat(after.left) - parseFloat(after.right), hitH: b.height - parseFloat(after.top) - parseFloat(after.bottom),
         sameLine: b.top < n.bottom && n.top < b.bottom, before: b.right <= n.left,
