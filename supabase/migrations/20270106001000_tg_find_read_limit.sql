@@ -1,6 +1,6 @@
 begin;
 -- TGSEND2 상한 조정(12/28 사용자 결정, 설계 docs/design/tg-send-2.md 3.6절): 텔레그램 받는 사람 찾기(web2_tg_recipients_find)와 주소록 확인(web2_tg_contacts_resolve)을
---   AI 연결의 쓰기 상한(1분 10번·하루 100번)에서 빼고 읽기 상한(1분 20번·하루 300번, 다른 읽기와 함께)으로 옮긴다.
+--   AI 연결의 쓰기 상한(1분 10번)에서 빼고 읽기 상한(1분 20번, 다른 읽기와 함께)으로 옮긴다.
 --   쓰기 문지기 private.app_mcp_write_gate: 두 도구는 지금 있는 문(위임 열쇠·연결 줄·쓰기 스위치·기능 키)을 모두 지난 뒤 읽기 문지기로 넘기고, 쓰기 수를 셀 때 두 도구의 기록은 뺀다.
 --   읽기 문지기 private.app_mcp_gate: 받는 도구 이름 둘만 더한다(상한·검사 줄은 그대로). 읽기 기록 표의 도구 이름 검사에도 그 둘을 더한다(41 → 43개).
 --   찾기가 app_mcp_write_log에 남기는 한 줄은 그대로다 — 그 줄 번호가 곧 find_id다(private.app_tg_send_find_ws).
@@ -15,10 +15,11 @@ do $$
 begin
   if exists (select 1 from supabase_migrations.schema_migrations where version = '20270106001000')
      or not ((select count(*) from supabase_migrations.schema_migrations where (version = '20261217140000' and name = 'tg_send_2_db')
-           or (version = '20261226060000' and name = 'tgb_commitment_close_open') or (version = '20261228110000' and name = 'agreement_mcp_read')) = 3)
+           or (version = '20261226060000' and name = 'tgb_commitment_close_open') or (version = '20261228110000' and name = 'agreement_mcp_read')
+           or (version = '20270104010000' and name = 'mcp_no_day_limit')) = 4)
      or not ((select count(*) from pg_proc p where p.prosecdef and p.proconfig = array['search_path=""'] and has_function_privilege('authenticated', p.oid, 'execute')
-         and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('service_role', p.oid, 'execute') and ((p.oid = to_regprocedure('private.app_mcp_write_gate(text)') and md5(p.prosrc) = '446f054c4b71df6b63004cad81d3b79c')
-           or (p.oid = to_regprocedure('private.app_mcp_gate(text)') and md5(p.prosrc) = 'd9a9bd417ad2407cf7f7058a8c536089'))) = 2)
+         and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('service_role', p.oid, 'execute') and ((p.oid = to_regprocedure('private.app_mcp_write_gate(text)') and md5(p.prosrc) = '92057d79509efd35d43682dfd4da9f91')
+           or (p.oid = to_regprocedure('private.app_mcp_gate(text)') and md5(p.prosrc) = '0478e77ccc68a04f7cf3150f61c4d12e'))) = 2)
      or not ((select count(*) from pg_constraint c where c.conrelid = to_regclass('public.app_mcp_read_log') and c.conname = 'app_mcp_read_log_tool_check' and c.convalidated
            and length(regexp_replace(pg_get_constraintdef(c.oid), '[^'']', '', 'g')) = 82 and pg_get_constraintdef(c.oid) like '%''web2_agreement_clause_get''%'
            and pg_get_constraintdef(c.oid) not like '%''web2_tg_recipients_find''%') = 1
@@ -153,11 +154,12 @@ begin
     raise exception using errcode = 'PT403', message = 'NOT_ALLOWED';
   end if;
   -- 5. 상한(이 연결만 센다): 최근 1분 20번 미만, 오늘(KST) 300번 미만(통과한 호출만). 봇 연결은 1분 60번(목록 넘기기)이고 하루는 같은 300번이다 — 예약은 깰 시각이 된 사람만 돌려(app_tg_bot_alerts_wake) 하루 몫을 넘지 않는다.
+  --   2026-12-28 사용자 결정: 일반 연결은 하루 상한이 없다(1분 상한만). 봇 연결의 하루 300번은 그대로.
   v_per_min := case when v_c.kind = 'bot' then 60 else 20 end;
   v_per_day := 300;
   if (select pg_catalog.count(*) from public.app_mcp_read_log l
        where l.workspace_id = v_ws and l.client_key = v_c.client_key and l.status = 'ok' and l.called_at > pg_catalog.now() - interval '1 minute') >= v_per_min
-     or (select pg_catalog.count(*) from public.app_mcp_read_log l
+     or v_c.kind is distinct from 'general' and (select pg_catalog.count(*) from public.app_mcp_read_log l
        where l.workspace_id = v_ws and l.client_key = v_c.client_key and l.status = 'ok' and l.called_at >= v_day_start) >= v_per_day then
     raise exception using errcode = 'PT429', message = 'RATE_LIMITED';
   end if;
@@ -207,10 +209,11 @@ begin
   end if;
   v_ws := (v_c ->> 'workspace_id')::uuid;
   v_key := v_c ->> 'client_key';
+  -- 상한(이 연결만 센다): 1분 10번. 하루 100번은 일반 연결에는 없다(2026-12-28 사용자 결정) — 봇 연결만 그대로.
   if (select pg_catalog.count(*) from public.app_mcp_write_log l
        where l.workspace_id = v_ws and l.client_key = v_key and l.called_at > pg_catalog.now() - interval '1 minute'
          and l.tool not in ('web2_tg_recipients_find', 'web2_tg_contacts_resolve')) >= 10
-     or (select pg_catalog.count(*) from public.app_mcp_write_log l
+     or (v_c ->> 'kind' is distinct from 'general') and (select pg_catalog.count(*) from public.app_mcp_write_log l
        where l.workspace_id = v_ws and l.client_key = v_key and l.called_at >= v_day_start
          and l.tool not in ('web2_tg_recipients_find', 'web2_tg_contacts_resolve')) >= 100 then
     raise exception using errcode = 'PT429', message = 'RATE_LIMITED';
@@ -224,8 +227,8 @@ grant execute on function private.app_mcp_write_gate(text) to authenticated;
 do $$
 begin
   if not ((select count(*) from pg_proc p where p.prosecdef and p.proconfig = array['search_path=""'] and has_function_privilege('authenticated', p.oid, 'execute')
-         and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('service_role', p.oid, 'execute') and ((p.oid = to_regprocedure('private.app_mcp_write_gate(text)') and md5(p.prosrc) = '74d3eb48afbe5b00aa3bc1dc1837a0fd')
-           or (p.oid = to_regprocedure('private.app_mcp_gate(text)') and md5(p.prosrc) = 'aeb11145d61931b44eed39887e344fcb'))) = 2)
+         and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('service_role', p.oid, 'execute') and ((p.oid = to_regprocedure('private.app_mcp_write_gate(text)') and md5(p.prosrc) = '3a70cd726389af0c383ead4fcc219cce')
+           or (p.oid = to_regprocedure('private.app_mcp_gate(text)') and md5(p.prosrc) = '29177973bb7649a39c60ae3060e11ac3'))) = 2)
      or not ((select count(*) from pg_constraint c where c.conrelid = to_regclass('public.app_mcp_read_log') and c.conname = 'app_mcp_read_log_tool_check' and c.convalidated
            and length(regexp_replace(pg_get_constraintdef(c.oid), '[^'']', '', 'g')) = 86 and pg_get_constraintdef(c.oid) like '%''web2_agreement_clause_get''%'
            and pg_get_constraintdef(c.oid) like '%''web2_tg_recipients_find''%') = 1) then

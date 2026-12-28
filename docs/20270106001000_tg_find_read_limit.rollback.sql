@@ -2,7 +2,7 @@ begin;
 -- 20270106001000_tg_find_read_limit의 짝 되돌리기(SQL Editor 새 쿼리 창, 폰 경로 C). 두 문지기를 바로 앞 판 원문으로 되돌리고 기록 1행을 지운다.
 -- 읽기 기록에 두 도구의 줄이 이미 있을 수 있어 도구 이름 검사는 좁히지 않고 그대로 둔다(43개 이름 — 앞 판 문지기는 두 이름을 거절하므로 새 줄이 생기지 않는다). 기록 줄은 지우지 않는다.
 --   다시 적용할 때 사전 확인은 41개(처음)와 43개(되돌린 뒤) 둘 다 받는다.
--- 되돌리면 찾기·확인이 다시 쓰기 상한(1분 10번·하루 100번)에 든다.
+-- 되돌리면 찾기·확인이 다시 쓰기 상한(1분 10번)에 든다.
 set local lock_timeout = '5s';
 set local statement_timeout = '60s';
 
@@ -12,8 +12,8 @@ begin
     raise exception 'TG_FIND_READ_LIMIT_ROLLBACK_BLOCKED: migration record differs';
   end if;
   if not ((select count(*) from pg_proc p where p.prosecdef and p.proconfig = array['search_path=""'] and has_function_privilege('authenticated', p.oid, 'execute')
-         and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('service_role', p.oid, 'execute') and ((p.oid = to_regprocedure('private.app_mcp_write_gate(text)') and md5(p.prosrc) = '74d3eb48afbe5b00aa3bc1dc1837a0fd')
-           or (p.oid = to_regprocedure('private.app_mcp_gate(text)') and md5(p.prosrc) = 'aeb11145d61931b44eed39887e344fcb'))) = 2) then
+         and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('service_role', p.oid, 'execute') and ((p.oid = to_regprocedure('private.app_mcp_write_gate(text)') and md5(p.prosrc) = '3a70cd726389af0c383ead4fcc219cce')
+           or (p.oid = to_regprocedure('private.app_mcp_gate(text)') and md5(p.prosrc) = '29177973bb7649a39c60ae3060e11ac3'))) = 2) then
     raise exception 'TG_FIND_READ_LIMIT_ROLLBACK_BLOCKED: a gate was replaced again by a later migration';
   end if;
 end
@@ -52,9 +52,10 @@ begin
   -- 지난 약속 닫기의 봇 판(tgb_commitment_close)은 따로 기능 이름을 두지 않는다. 봇 연결 줄 + 기능 키 tg_bot(위 검사)이 이미 운영자 작업공간 하나로 묶는다.
   v_ws := (v_c ->> 'workspace_id')::uuid;
   v_key := v_c ->> 'client_key';
+  -- 상한(이 연결만 센다): 1분 10번. 하루 100번은 일반 연결에는 없다(2026-12-28 사용자 결정) — 봇 연결만 그대로.
   if (select pg_catalog.count(*) from public.app_mcp_write_log l
        where l.workspace_id = v_ws and l.client_key = v_key and l.called_at > pg_catalog.now() - interval '1 minute') >= 10
-     or (select pg_catalog.count(*) from public.app_mcp_write_log l
+     or (v_c ->> 'kind' is distinct from 'general') and (select pg_catalog.count(*) from public.app_mcp_write_log l
        where l.workspace_id = v_ws and l.client_key = v_key and l.called_at >= v_day_start) >= 100 then
     raise exception using errcode = 'PT429', message = 'RATE_LIMITED';
   end if;
@@ -174,11 +175,12 @@ begin
     raise exception using errcode = 'PT403', message = 'NOT_ALLOWED';
   end if;
   -- 5. 상한(이 연결만 센다): 최근 1분 20번 미만, 오늘(KST) 300번 미만(통과한 호출만). 봇 연결은 1분 60번(목록 넘기기)이고 하루는 같은 300번이다 — 예약은 깰 시각이 된 사람만 돌려(app_tg_bot_alerts_wake) 하루 몫을 넘지 않는다.
+  --   2026-12-28 사용자 결정: 일반 연결은 하루 상한이 없다(1분 상한만). 봇 연결의 하루 300번은 그대로.
   v_per_min := case when v_c.kind = 'bot' then 60 else 20 end;
   v_per_day := 300;
   if (select pg_catalog.count(*) from public.app_mcp_read_log l
        where l.workspace_id = v_ws and l.client_key = v_c.client_key and l.status = 'ok' and l.called_at > pg_catalog.now() - interval '1 minute') >= v_per_min
-     or (select pg_catalog.count(*) from public.app_mcp_read_log l
+     or v_c.kind is distinct from 'general' and (select pg_catalog.count(*) from public.app_mcp_read_log l
        where l.workspace_id = v_ws and l.client_key = v_c.client_key and l.status = 'ok' and l.called_at >= v_day_start) >= v_per_day then
     raise exception using errcode = 'PT429', message = 'RATE_LIMITED';
   end if;

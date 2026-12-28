@@ -1,6 +1,6 @@
 // Fresh local PostgreSQL only. No Supabase, Telegram or production credentials. All data synthetic (가상 이름·지어낸 번호·지어낸 암호문).
 // TGSEND2 상한 조정(20270106001000_tg_find_read_limit, 12/28 사용자 결정, 설계 docs/design/tg-send-2.md 3.6절) — through the approved DB workflow runner.
-// 지킬 것: 텔레그램 받는 사람 찾기·주소록 확인은 쓰기 수에 안 들고 읽기 상한(1분 20·하루 300, 다른 읽기와 함께)으로 셈, 쓰기 스위치·기능 키·위임 열쇠 같은 문은 모두 그대로,
+// 지킬 것: 텔레그램 받는 사람 찾기·주소록 확인은 쓰기 수에 안 들고 읽기 상한(1분 20, 다른 읽기와 함께)으로 셈, 쓰기 스위치·기능 키·위임 열쇠 같은 문은 모두 그대로,
 //   찾기의 기록 줄(find_id)은 그대로, 주소록 저장·초안은 쓰기 그대로, 보내기 하루 50통 그대로, 되돌리면 앞 판 문지기.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -123,6 +123,9 @@ test('tg find read limit db: plan, apply, two lookups leave the write cap, share
   for(const [src,fname,grant] of [[bot,'private.app_mcp_tgb_read_tools','()'],[bot,'private.app_mcp_bot_write_tools','()'],[bot,'private.app_mcp_write_check','(boolean)'],[close,'private.app_mcp_write_gate','(text)'],[agree,'private.app_mcp_gate','(text)']])await load(src,fname,grant);
   for(const c of agree.match(/alter table public\.app_mcp_read_log (?:drop|add) constraint [^;]*;/g))await pool.query(c);
   await pool.query("insert into supabase_migrations.schema_migrations(version,name) values ('20261226060000','tgb_commitment_close_open'),('20261228110000','agreement_mcp_read')");
+  const noday=await read('supabase/migrations/20270104010000_mcp_no_day_limit.sql'); // 하루 상한을 푼 판(운영과 같은 앞 상태)
+  for(const f of ['private.app_mcp_write_gate','private.app_mcp_gate'])await load(noday,f,'(text)');
+  await pool.query("insert into supabase_migrations.schema_migrations(version,name) values ('20270104010000','mcp_no_day_limit')");
   const migration=await read('supabase/migrations/'+stem+'.sql');
   const [precheck,postcheck,snapshot,rollbackSQL,summary]=await Promise.all(['precheck.sql','postcheck.sql','snapshot.sql','rollback.sql','summary.md'].map(k=>read('docs/'+stem+'.'+k)));
   const readOnly=async sql=>{const c=await pool.connect();try{await c.query('begin read only');await c.query('set local role supabase_read_only_user');const r=await c.query(sql);await c.query('commit');return r.rows;}catch(e){await c.query('rollback');throw e;}finally{c.release();}};
@@ -169,7 +172,7 @@ test('tg find read limit db: plan, apply, two lookups leave the write cap, share
    assert.equal(summary.trim().split('\n').length,3);for(const r of beforeCheck)assert.equal(r.value,'예',r.item);
    // 앞 판과 다른 줄: 더하기만 있고 빠진 줄은 셈 두 줄·이름 목록 끝 한 줄뿐.
    const lines=x=>x.split('\n').map(l=>l.trim()).filter(l=>l&&!l.startsWith('--'));
-   for(const [src,f,gone] of [[close,'private.app_mcp_write_gate',2],[agree,'private.app_mcp_gate',1]]){const a=lines(fnBlock(src,f)),b=lines(fnBlock(migration,f));assert.equal(a.filter(l=>!b.includes(l)).length,gone,f);}
+   for(const [src,f,gone] of [[noday,'private.app_mcp_write_gate',2],[noday,'private.app_mcp_gate',1]]){const a=lines(fnBlock(src,f)),b=lines(fnBlock(migration,f));assert.equal(a.filter(l=>!b.includes(l)).length,gone,f);}
   });
   await t.test('before: lookups use up the write cap (10 a minute)',async()=>{
    for(let i=0;i<5;i++){await find();await resolve();}
@@ -190,10 +193,11 @@ test('tg find read limit db: plan, apply, two lookups leave the write cap, share
    // 다른 읽기를 먼저 다 쓰면 찾기도 막힌다.
    await wipe();for(let i=0;i<20;i++)await gate('app_mcp_gate','ledger_search');await refuse(find(),'RATE_LIMITED');await refuse(resolve(),'RATE_LIMITED');await wipe();
   });
-  await t.test('a day: 300 reads stop lookups, 100 real writes stop writes but not lookups, old lookup rows do not count as writes',async()=>{
-   await seed('app_mcp_read_log',299,'ledger_search');await find();await refuse(resolve(),'RATE_LIMITED');await wipe();
-   await seed('app_mcp_write_log',150,'web2_tg_recipients_find');assert.equal(await gate('app_mcp_write_gate','web2_tg_contact_save'),WS_A);await wipe();
-   await seed('app_mcp_write_log',100,'web2_tg_sends_list');await refuse(gate('app_mcp_write_gate','web2_tg_contact_save'),'RATE_LIMITED');assert.equal((await resolve()).result,'one');await wipe();
+  await t.test('no day cap comes back; lookups leave the write minute cap alone',async()=>{
+   if((await pool.query("select now()-((now() at time zone 'Asia/Seoul')::date)::timestamp at time zone 'Asia/Seoul' > interval '3 minutes' ok")).rows[0].ok){ // 자정 바로 뒤에는 씨앗 줄이 1분 안에 든다
+    await seed('app_mcp_read_log',900,'ledger_search');await seed('app_mcp_write_log',500,'web2_tg_sends_list');
+    await find();assert.equal((await resolve()).result,'one');assert.equal(await gate('app_mcp_write_gate','web2_tg_contact_save'),WS_A);await wipe();
+   }
    for(let i=0;i<9;i++)await tool(delegated(),'web2_tg_sends_list');await find();await tool(delegated(),'web2_tg_sends_list');await refuse(tool(delegated(),'web2_tg_sends_list'),'RATE_LIMITED');await wipe(); // 다른 도구는 1분 10번 그대로
    await tool(delegated(),'web2_tg_contact_save',{candidate_user_id:'301'});assert.deepEqual([await logs('app_mcp_read_log'),(await logs('app_mcp_write_log')).map(r=>r.tool)],[[],['web2_tg_contact_save']]);await wipe();
   });
