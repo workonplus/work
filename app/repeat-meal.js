@@ -253,15 +253,14 @@ export function createMealDrink(ctx) {
     if (h.none) return '<div class="hrp-meal-hint" data-meal-hint><span class="hrp-est" data-meal-manual>직접 넣기</span><span class="hrp-mini">표에 없는 음식이에요. 숫자를 넣어 주세요.</span></div>';
     return `<div class="hrp-meal-hint" data-meal-hint><span class="hrp-mini">다른 음식으로 계산</span>${h.rows.map((r, n) => `<button type="button" class="ds-chip" data-meal-swap="${n}">${esc(r.name)}</button>`).join('')}</div>`;
   };
-  // 한 칸 = 첫 줄(이름(양까지 '맥주 2병')·kcal·빼기 ✕ — ✕는 늘 이름 줄 끝) + 둘째 줄(탄·단·지) + 안내 줄.
+  // 한 칸 = 첫 줄(이름(양까지 '맥주 2병')·빼기 ✕ — ✕는 늘 이름 줄 끝) + 둘째 줄(칼·탄·단·지, 2026-12-28 사용자 요청 순서) + 안내 줄.
   function mealItemHtml(it, i, entryId) {
     const name = esc(foodLabel(it));
     const n = (k, label, cls = '') => `<input type="number" inputmode="decimal" min="0" step="any" class="${cls}" data-meal-k="${k}" value="${esc(it[k] ?? 0)}" aria-label="${name} ${label}">`;
     return `<div class="hrp-meal-it" data-meal-item="${i}"><div class="hrp-meal-l1">`
       + `<input type="text" class="hrp-meal-name" maxlength="40" data-meal-k="name" value="${name}" aria-label="음식 이름과 양">`
-      + `<label class="hrp-f">${n('kcal', '열량(kcal)', 'hrp-meal-kcal')}<span>kcal</span></label>`
       + `<button type="button" class="icon-btn hrp-x hrp-meal-x" data-meal-del aria-label="${name} 빼기">✕</button></div>`
-      + `<div class="hrp-meal-l2"><span class="hrp-meal-mac"><label class="hrp-f"><span>탄</span>${n('carb_g', '탄수화물(g)')}</label><label class="hrp-f"><span>단</span>${n('protein_g', '단백질(g)')}</label><label class="hrp-f"><span>지</span>${n('fat_g', '지방(g)')}<span>g</span></label></span></div>`
+      + `<div class="hrp-meal-l2"><span class="hrp-meal-mac"><label class="hrp-f"><span>칼</span>${n('kcal', '열량(kcal)', 'hrp-meal-kcal')}</label><label class="hrp-f"><span>탄</span>${n('carb_g', '탄수화물(g)')}</label><label class="hrp-f"><span>단</span>${n('protein_g', '단백질(g)')}</label><label class="hrp-f"><span>지</span>${n('fat_g', '지방(g)')}<span>g</span></label></span></div>`
       + hintHtml(keyOf(entryId, i)) + '</div>';
   }
   // PHOTOSPEED(요청 4379 ①): 이번에 고른 사진의 기기 안 미리보기 칸(pics, 저장하지 않음). 칸 크기는 서버 그림 칸(picsHtml)과 같다.

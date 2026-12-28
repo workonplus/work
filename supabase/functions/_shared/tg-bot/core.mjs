@@ -18,6 +18,7 @@ export const LIMITS = Object.freeze({
   textChars: 4096,
   // DB는 단추·기다리는 답 자료를 jsonb 글자 길이 2,048바이트까지 받는다(jsonb 글자는 띄어쓰기가 붙어 JSON보다 길다) — 넉넉히 아래에서 자른다.
   buttonDataBytes: 1500,
+  taskListBytes: 900, // 메시지 자리표는 1,024바이트(jsonb 글자)까지 — 할 일 번호 목록은 이보다 작을 때만 적는다
   expectInlineBytes: 1200, // 이보다 큰 기다리는 답 자료는 맡긴 글 표(64 KB)에 두고 번호만 싣는다
   buttonTtlMs: 10 * 60 * 1000,
   expectTtlMs: 10 * 60 * 1000,
@@ -57,6 +58,9 @@ export const SERVICE_SELECTS = Object.freeze({
 });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const KEY_RE = /^[A-Za-z0-9_-]{16,64}$/;
+// '가장 최근 할 일 목록'의 메시지 번호를 두는 자리(메시지 자리표의 0번 — 텔레그램 메시지 번호는 1부터라 겹치지 않는다).
+const TASKS_LATEST = 0;
+const TASKS_FRESH_MS = 24 * 60 * 60 * 1000; // 답장이 아닌 글은 하루 안에 온 목록만 본다(목록 단추의 수명과 같다)
 const HOLD_KEY = '_hold'; // 기다리는 답 자료가 커서 맡긴 글 표에 둔 번호
 // DB(app_tg_bot_buttons_make)가 받는 동작 이름 모양과 같다: 기능.동작 — 점 하나.
 const ACTION_RE = /^[a-z][a-z0-9_]{0,30}\.[a-zA-Z][a-zA-Z0-9_]{0,30}$/;
@@ -659,6 +663,7 @@ export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), fe
       await dbQuiet('app_tg_bot_message_save', { p_workspace_id: ws, p_message_id: lastId, p_record: slot });
       for (const id of [target.userMessageId, target.repliedMessageId]) if (Number.isSafeInteger(id)) await dbQuiet('app_tg_bot_message_save', { p_workspace_id: ws, p_message_id: id, p_record: slot });
     }
+    if (lastId) await taskListSave(ws, lastId, reply, record);
     if (reply.expect === null) {
       // 기다리던 답 비우기(기능이 "이제 안 기다린다"고 할 때).
       await dbQuiet('app_tg_bot_expect_clear', { p_workspace_id: ws });
@@ -679,6 +684,62 @@ export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), fe
       }
     }
     return sent;
+  }
+  // ---- 할 일이 보인 봇 메시지(말로 옮기기·끝내기의 대상). 할 일 번호·딸린 알림 번호와 시각만 적고 제목은 적지 않는다.
+  // reply.tasks = { list: [{ id, item?, hm? }], numbered?, more?, latest? }. latest: false면 답장으로만 찾는다.
+  // 방금 만든 할 일(record.kind 'google_task')은 이미 적은 자리표를 그대로 쓴다(번호 없는 하나).
+  async function taskListSave(ws, messageId, reply, record) {
+    const one = record && record.kind === 'google_task';
+    const t = !one && reply.tasks && Array.isArray(reply.tasks.list) && reply.tasks.list.length ? reply.tasks : null;
+    if (!one && !t) return;
+    if (one || t.latest !== false) {
+      // 자리를 먼저 옮긴다: 목록을 못 적어도 옛 목록이 '가장 최근'으로 남지 않게(그때는 못 찾은 것으로 답한다).
+      // 번호 없는 글(방금 만든 할 일 등)이면 번호 붙은 목록의 자리는 앞 것을 그대로 둔다.
+      let numbered = messageId;
+      if (one || t.numbered !== true) {
+        const before = await dbQuiet('app_tg_bot_message_find', { p_workspace_id: ws, p_message_id: TASKS_LATEST });
+        numbered = Number.isSafeInteger(before.record?.numbered) ? before.record.numbered : null;
+      }
+      await dbQuiet('app_tg_bot_message_save', { p_workspace_id: ws, p_message_id: TASKS_LATEST, p_record: { kind: 'task_latest', any: messageId, numbered } });
+    }
+    if (!t) return;
+    const tasks = t.list.map((x) => ({ id: String(x.id), ...(x.item && x.hm ? { item: String(x.item), hm: String(x.hm) } : {}) }));
+    const slot = { kind: 'task_list', tasks, numbered: t.numbered === true, more: Number(t.more) > 0 ? Number(t.more) : 0 };
+    if (byteLength(slot) > LIMITS.taskListBytes) { log('task_list_too_large'); return; }
+    await dbQuiet('app_tg_bot_message_save', { p_workspace_id: ws, p_message_id: messageId, p_record: slot });
+  }
+  // 어느 목록인가: 답장이면 그 메시지(자리표가 남은 30일), 아니면 하루 안에 온 가장 최근 것.
+  // 번호나 '다'를 쓴 글은 번호가 붙은 가장 최근 목록을 본다(그 뒤에 번호 없는 할 일 하나가 와도 번호가 다른 할 일을 가리키지 않게).
+  // 답: { failed } 지금 못 읽음 | { list: null } 없음 | { list }
+  async function taskListFind(ws, message, word) {
+    const find = (id) => dbQuiet('app_tg_bot_message_find', { p_workspace_id: ws, p_message_id: id });
+    const replied = message.reply_to_message || message.external_reply || message.quote;
+    let id = message.external_reply || message.quote ? null : message.reply_to_message?.message_id;
+    if (!replied) {
+      const latest = await find(TASKS_LATEST);
+      if (latest.status === 'ERROR') return { failed: true };
+      id = latest.record?.kind === 'task_latest' ? latest.record[word.numbers || word.all ? 'numbered' : 'any'] : null;
+    }
+    if (!Number.isSafeInteger(id) || id <= 0) return { list: null };
+    const found = await find(id);
+    if (found.status === 'ERROR') return { failed: true };
+    const r = found.status === 'ok' && found.record && typeof found.record === 'object' ? found.record : null;
+    // 나이는 서버 시각 둘로 잰다. 모르면 쓰지 않는다.
+    if (!r || (!replied && !(Date.parse(found.now) - Date.parse(found.created_at) <= TASKS_FRESH_MS))) return { list: null };
+    if (r.kind === 'google_task' && typeof r.id === 'string') return { list: { tasks: [{ id: r.id }], numbered: false, more: 0 } };
+    return { list: r.kind === 'task_list' && Array.isArray(r.tasks) ? r : null };
+  }
+  const taskWordOf = (cmd) => {
+    if (cmd.forwarded || cmd.files.length || typeof commands.parseTaskWord !== 'function' || !actionTable.has('google.taskWord')) return null;
+    try { return commands.parseTaskWord(cmd.raw, now()); } catch { return null; }
+  };
+  async function runTaskWord(ctx, ws, message, cmd, word) {
+    const { failed, list } = await taskListFind(ws, message, word);
+    if (failed) return { text: '어느 할 일인지 지금은 확인하지 못했어요. 바뀐 것은 없어요. 잠시 뒤 다시 보내 주세요.' };
+    if (list) return runAction(ctx, 'google.taskWord', { word, list });
+    // 대상 목록이 없으면 보통 글로 다루고, 쓰는 법 한 줄만 덧붙인다.
+    const asked = await runAction(ctx, 'records.ask', { input: cmd });
+    return { ...asked, text: `${asked.text}\n할 일을 ${word.op === 'done' ? '끝내려면' : '옮기려면'} \`할일\`로 목록을 연 뒤 ${word.op === 'done' ? '1번 끝냄' : '2번 금요일로'}처럼 쓰거나, 그 글에 답장으로 쓰세요.` };
   }
   // 기다리는 답을 꺼낸다. 큰 자료를 맡긴 표에 두었으면 거기서 찾아 돌려준다(한 번 꺼내면 지운다).
   async function expectTake(ws) {
@@ -862,6 +923,7 @@ export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), fe
       waiting = await expectTake(ws);
     }
     let reply;
+    let word = null;
     let kind = 'other';
     const replyWord = /^\/?(추가|수정|삭제)(\s|$)/.exec(cmd.raw.trim());
     if (forwarded) {
@@ -881,6 +943,10 @@ export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), fe
     } else if (waiting) {
       reply = await runAction(ctx, waiting.action, { ...(waiting.data && typeof waiting.data === 'object' ? waiting.data : {}), input: cmd });
       kind = 'expected';
+    } else if ((word = taskWordOf(cmd))) {
+      // 할 일 알림·목록 뒤에 직접 친 `다음주 월요일로`·`2번 금요일로`·`1번 끝냄`(전달한 글·파일 설명·고친 글은 여기로 오지 않는다).
+      reply = await runTaskWord(ctx, ws, message, cmd, word);
+      kind = 'task_word';
     } else if (cmd.files.some((f) => f.kind === 'photo') && actionTable.has('capture.photos')) {
       reply = await runAction(ctx, 'capture.photos', { input: cmd });
     } else if (cmd.files.length && (actionTable.has('capture.files') || actionTable.has('browse.files'))) {
