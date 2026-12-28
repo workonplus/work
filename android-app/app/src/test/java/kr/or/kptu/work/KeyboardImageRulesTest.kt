@@ -50,4 +50,18 @@ class KeyboardImageRulesTest {
         assertFalse(odd.contains("alert(1);"))
         assertFalse(odd.contains("a'b"))
     }
+
+    // 키보드 그림은 입력 스레드에서 온다: 화면 스레드로 넘기기 전에 webView를 만지면 앱이 꺼진다(사진 붙이기 때 앱 종료).
+    @Test
+    fun neverTouchesTheWebViewBeforeTheMainThread() {
+        val src = java.io.File("src/main/java/kr/or/kptu/work/MainActivity.kt").readText()
+        val body = src.substringAfter("private fun takeKeyboardImage(").substringBefore("private fun setUpWebView()")
+        val before = body.substringBefore("runOnUiThread {")
+        assertTrue(before.length < body.length)
+        assertFalse(before.contains("webView"))
+        val take = body.substringBefore("private fun pasteKeyboardImage(")
+        val reading = take.substringAfter(" Thread {\n").substringBefore("runOnUiThread { pasteKeyboardImage(")
+        assertTrue(reading.contains("readCapped"))
+        assertFalse(reading.contains("webView"))
+    }
 }
