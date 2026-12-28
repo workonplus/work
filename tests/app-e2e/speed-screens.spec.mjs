@@ -93,7 +93,7 @@ const bodyOf = r => { try { return JSON.parse(r.body || 'null') || {}; } catch {
 // 늘었으면 새로 생긴 읽기가 첫 열기에 꼭 필요한지부터 본다(필요 없으면 뒤로 — {back:true}, 같은 표를 또 읽으면 합친다). 줄였으면 한도도 줄인다.
 // SPEED_PRINT=1로 돌리면 판정하지 않고 값만 적는다(한도를 다시 잴 때).
 // 노트(note)·주간 보고(weekly)는 이 PR에서 줄이지 못했다(다른 작업이 고치는 파일) — 지금 값을 한도로 두어 더 늘지만 않게 한다.
-// 주간 보고는 홈이 뒤로 미뤄 읽는 재료와 겹치는 때에 따라 60~63개로 흔들려 여유를 둔다(줄이면 한도도 줄인다).
+// 주간 보고는 세는 구간에 걸리는 읽기가 때에 따라 60~63개로 흔들려 여유를 둔다(줄이면 한도도 줄인다).
 const LIMIT = {note: [55, 5], basket: [9, 0], calendar: [9, 0], tasks: [4, 0], diary: [5, 0], habits: [5, 0], wardrobe: [3, 0], plants: [1, 0], library: [18, 0], files: [8, 0], photos: [2, 0],
   team: [30, 0], meetings: [10, 0], weekly: [66, 10], outside: [12, 1], reading: [4, 0]};
 for (const view of Object.keys(LIMIT)) test(`${view}: 처음 열어 조용해질 때까지 보낸 요청이 한도 안이고 같은 읽기가 늘지 않는다`, async ({ page }) => {
