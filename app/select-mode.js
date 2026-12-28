@@ -33,13 +33,16 @@ function whenActivated(run) {
 }
 export function createBackLayer(layer, {router = () => globalThis.window?.KPTURouter, onBack = null, canLeave = null} = {}) {
   let opened = null, waiting = null;
+  const put = adoptOnly => router()?.layer?.open(layer, {close: () => { if (canLeave?.() === false) return false; opened = null; onBack?.(); return true; }, adoptOnly}) || null;
   const open = ({adoptOnly = false} = {}) => {
     if (!layer || opened || waiting) return;
+    // 새로고침으로 돌아온 기록 칸에 이 겹이 이미 적혀 있으면 새 칸을 넣지 않으므로 누름을 기다리지 않고 바로 이어받는다(기다리는 사이 뒤로 가면 닫히지 않던 것).
+    opened = put(true); if (opened) return;
     let ran = false;
     const cancel = whenActivated(() => {
       ran = true; waiting = null;
       if (opened) return;
-      opened = router()?.layer?.open(layer, {close: () => { if (canLeave?.() === false) return false; opened = null; onBack?.(); return true; }, adoptOnly}) || null;
+      opened = put(adoptOnly);
     });
     if (!ran) waiting = cancel;
   };

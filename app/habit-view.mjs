@@ -259,8 +259,8 @@ export function cardHtml(track, H, today, note = '') {
   if (!v) return `<li class="hv-card" data-shape="${sh}" data-repeat-card-item="${esc(track.id)}" data-reorder-id="${esc(track.id)}">${head(track)}${emptyHtml('아직 기록 없음', {attrs: 'data-hv-empty'})}${note}</li>`;
   return `<li class="hv-card" data-shape="${sh}" data-repeat-card-item="${esc(track.id)}" data-reorder-id="${esc(track.id)}">${head(track, walkSource(H))}<div class="hv-c-body">${v.verdict ? `<div class="hv-verdict">${v.verdict}</div>` : ''}${v.full}${note}</div></li>`;
 }
-// 카드 목록 화면(머리 '습관' + [+ 습관] + 카드들).
-export const listHeadHtml = () => '<div class="hv-sheet-head"><b>습관</b><span class="hv-sp"></span></div>';
+// 카드 목록 화면(머리 '습관' + 카드들). page = 생활 › 습관 화면만 [＋ 새 습관](life-tab.md 3-3, 시트에는 없음 — 사용자 결정 12/15).
+export const listHeadHtml = page => `<div class="hv-sheet-head"><b>습관</b><span class="hv-sp"></span>${page ? '<button type="button" class="row-act" data-repeat-page-new>＋ 새 습관</button>' : ''}</div>`;
 export const cardsHtml = cards => `<ul class="hv-cards">${cards.join('')}</ul>`;
 
 const CAL_TAP = {drink: 'drink', sets: 'paint', read: 'paint'};

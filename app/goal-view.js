@@ -13,7 +13,7 @@ import {openRowMenu} from './row-menu.js';
 import {createBackLayer} from './select-mode.js';
 import {syncLifePanes} from './life-split.js';
 import {TEMPLATES, EXAM_PRESETS, CHECK_STATES, JOB_STAGES, shapeOf, startsOf, presetOf, firstBody} from './goal-templates.mjs';
-import {B, NOW_MAX, groups, stepsOf, atOf, stepState, dateText, nextDate, summaryLine, checkCount, pace, paceText, mockAvg, stageName, nowDone, ddLabel, mdLabel, daysLeft, officialDates, isDay, cleanName, cleanBody} from './goal-model.mjs';
+import {B, NOW_MAX, groups, stepsOf, atOf, stepState, dateText, nextDate, summaryLine, checkCount, pace, paceText, mockAvg, stageName, scoreOk, nowDone, ddLabel, mdLabel, daysLeft, officialDates, isDay, cleanName, cleanBody} from './goal-model.mjs';
 import {listGoals, createGoal, patchGoal, purgeGoal, readExamDates, readTaskStates, readNoteTitles, GoalStale} from './goal-data.js';
 
 const VIEW = 'goals';
@@ -65,7 +65,8 @@ export function mountGoals(el, rt = window.KPTURuntime) {
   // 주소가 말하는 목표(?goal=<id>)를 연다 — 이 화면이 보이는 동안에만(뒤로가기 겹은 보이는 화면의 것).
   function resolveOpen() {
     const at = router()?.place?.(VIEW) || {};
-    if (S.open || !at.goal || !goal(at.goal) || goal(at.goal).deleted_at) return false;
+    if (S.open || !at.goal) return false;
+    if (!goal(at.goal) || goal(at.goal).deleted_at) { if (S.phase === 'ready') { setPlace(); notify('목표를 찾을 수 없어요. 이미 삭제했거나 주소가 다를 수 있어요.', {record: false}); } return false; }
     show(at.goal, {focus: false}); return true;
   }
 
@@ -252,12 +253,12 @@ export function mountGoals(el, rt = window.KPTURuntime) {
   // 글 칸은 <label>로 감싸고, 고르는 칩 묶음은 이름 붙은 묶음(role=group)으로 둔다.
   const field = (label, inner) => (inner.startsWith('<span class="gl-chips"') ? `<div class="gl-f"><span class="gl-lb">${label}</span>${inner.replace('role="group"', `role="group" aria-label="${label}"`)}</div>` : `<label class="gl-f"><span class="gl-lb">${label}</span>${inner}</label>`);
   const acts = (ok = '저장', extra = '') => `<div class="gl-acts">${extra}<button type="button" class="secondary" data-gl-cancel>취소</button><button type="button" class="primary" data-gl-save>${ok}</button></div>`;
-  function openForm({id, label, html, trigger, onSave, onExtra = null, extra = '', ready = () => true}) {
+  function openForm({id, label, html, trigger, onSave, onExtra = null, extra = '', ready = () => true, check = () => ''}) { // check = 저장 전에 막을 까닭 한 줄(없으면 '')
     const sheet = openBottomSheet({id, className: 'gl-sheet', label, html: `<h2 class="gl-sheet-h">${esc(label)}</h2>${html}${acts('저장', extra ? `<button type="button" class="row-act gl-left" data-gl-extra>${extra}</button>` : '')}`, trigger, onClick: async (button) => {
       if (button.matches('[data-gl-cancel]')) return void sheet.close();
       if (button.matches('[data-gl-chip]')) { for (const b of button.parentElement.children) b.setAttribute('aria-pressed', String(b === button)); sync(); return; }
       if (button.matches('[data-gl-extra]')) { await sheet.close(); onExtra?.(); return; }
-      if (button.matches('[data-gl-save]') && ready(sheet.panel)) { const got = onSave(sheet.panel); await sheet.close(); await got; }
+      if (button.matches('[data-gl-save]') && ready(sheet.panel)) { const why = check(sheet.panel); if (why) { notify(why, {error: true, record: false}); return; } const got = onSave(sheet.panel); await sheet.close(); await got; }
     }});
     const sync = () => { const b = sheet.panel.querySelector('[data-gl-save]'); if (b) b.disabled = !ready(sheet.panel); sheet.panel.dispatchEvent(new CustomEvent('gl-sync')); };
     sheet.panel.addEventListener('input', sync);
@@ -307,8 +308,9 @@ export function mountGoals(el, rt = window.KPTURuntime) {
   }
   function mockForm(g, i, trigger) {
     const short = shapeOf(g.template, g.preset).short, m = i == null ? {d: today(), s: []} : g.body.mocks[i];
-    const html = field('날짜', `<input type="date" name="d" value="${esc(m.d)}">`) + `<div class="gl-sc5">${short.map((s, j) => `<label><span>${esc(s)}</span><input type="number" inputmode="numeric" min="0" max="100" name="s${j}" value="${esc(m.s[j] ?? '')}"></label>`).join('')}</div>`;
+    const html = field('날짜', `<input type="date" name="d" value="${esc(m.d)}">`) + `<div class="gl-sc5">${short.map((s, j) => `<label><span>${esc(s)}</span><input type="number" inputmode="decimal" min="0" max="100" step="any" name="s${j}" value="${esc(m.s[j] ?? '')}"></label>`).join('')}</div>`;
     openForm({id: 'goalMockSheet', label: '모의고사 점수', html, trigger, extra: i == null ? '' : '삭제', ready: p => isDay(val(p, 'd')) && short.every((_, j) => val(p, `s${j}`) !== ''),
+      check: p => short.every((_, j) => scoreOk(val(p, `s${j}`))) ? '' : '점수는 0~100으로, 소수는 둘째 자리까지 적어 주세요.',
       onSave: p => { const s = short.map((_, j) => val(p, `s${j}`)); edit(g.id, b => (i == null ? B.mockAdd(b, val(p, 'd'), s) : B.mockSet(b, i, val(p, 'd'), s)), i == null ? '점수를 넣었어요' : ''); },
       onExtra: () => edit(g.id, b => B.mockDrop(b, i), '삭제했어요')});
   }

@@ -127,11 +127,11 @@ export function livePhotoFiles(note, rows, also = []) {
 export const noteVideoFiles = note => (Array.isArray(note?.attachments) ? note.attachments : [])
   .filter(f => f && PHOTO_ID_RE.test(String(f.drive_file_id || '')) && /^video\//i.test(String(f.mime_type || '')));
 
-// 숫자 칸 글자 → 숫자('64.5', '1,200' 받음). 빈 칸 = null, 틀리면 NaN.
+// 숫자 칸 글자 → 숫자('64.5', '1,200' 받음). 빈 칸 = null, 틀리면 NaN. 쉼표는 세 자리 끊기만 — '1,5'를 15로 읽지 않는다.
 export function parseNum(text) {
-  const t = String(text ?? '').replace(/,/g, '').trim();
+  const t = String(text ?? '').trim();
   if (!t) return null;
-  return /^-?\d+(\.\d+)?$/.test(t) ? Number(t) : NaN;
+  return /^-?(\d+|\d{1,3}(,\d{3})+)(\.\d+)?$/.test(t) ? Number(t.replace(/,/g, '')) : NaN;
 }
 
 // [+ 기록]·고치기 시트 값 → 서버로 보낼 몸통. 틀리면 throw(화면 한 줄 안내 글).
@@ -150,7 +150,7 @@ export function entryBody(input, {today, def = null, photoIds = [], videoIds = [
     if (!marks.includes(k) || !numKeys.has(k)) continue; // 켜지 않은 아이콘 숫자는 버림
     const n = typeof v === 'number' ? v : parseNum(v);
     if (n === null) continue;
-    if (!Number.isFinite(n) || Math.abs(n) > 1e9) throw new Error(`${markOf(def, k).label} 숫자를 확인해 주세요.`);
+    if (!Number.isFinite(n) || Math.abs(n) > 1e9 || (n < 0 && markOf(def, k).unit === 'cm')) throw new Error(`${markOf(def, k).label} 숫자를 확인해 주세요.`);
     nums[k] = n;
   }
   if (Object.keys(nums).length > NUMS_MAX) throw new Error(`숫자는 ${NUMS_MAX}개까지예요.`);
