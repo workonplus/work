@@ -260,9 +260,9 @@ for (const width of [412, 884, 1440]) {
     await expect(list.locator('[data-fx-row^="od:"]').first()).toBeVisible();
     // 찾는 중에 출처를 바꾸면 켜진 출처로 다시 찾는다.
     await (await screenFind(page)).fill('가짜');
-    await expect.poll(lastFind).toEqual({ p_sources: ['od'], p_query: '가짜', p_shelf: null, p_limit: 200 });
+    await expect.poll(lastFind).toEqual({ p_sources: ['od'], p_query: '가짜', p_shelf: null, p_limit: 300 });
     await chip(page, 'gd').click();
-    await expect.poll(() => server.calls.filter(c => c.what === 'app_cloud_find_in' && c.body.p_query).at(-1)?.body).toEqual({ p_sources: ['od', 'gd'], p_query: '가짜', p_shelf: null, p_limit: 200 });
+    await expect.poll(() => server.calls.filter(c => c.what === 'app_cloud_find_in' && c.body.p_query).at(-1)?.body).toEqual({ p_sources: ['od', 'gd'], p_query: '가짜', p_shelf: null, p_limit: 300 });
     expect(errors).toEqual([]);
   });
 }

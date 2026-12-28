@@ -32,7 +32,7 @@ for (const [w, h] of SIZES) {
     await put(cell(page, 'place'), '가상 새 자리'); await put(cell(page, 'memo'), '가짜 새 메모'); await put(cell(page, 'out'), '30,000');
     await expect.poll(() => { const o = db(srv, 'occasions', 14); return [o.on_date, o.at_time, o.place, o.memo, srv.state.money.find(m => m.occasion_id === U(14))?.amount]; }).toEqual(['2026-12-05', '15:30', '가상 새 자리', '가짜 새 메모', 30000]);
     await fits(page);
-    await page.reload(); await expect(row(page, '강바다')).toContainText('3만 원'); await row(page, '강바다').click();
+    await page.reload(); await expect(row(page, '강바다')).toContainText('3만 원'); // 새로고침해도 보던 한 건이 그대로 열려 있다(기능 점검 12/28)
     for (const [k, v] of [['name', '강바다'], ['on_date', '2026-12-05'], ['at_time', '15:30'], ['place', '가상 새 자리'], ['memo', '가짜 새 메모'], ['out', '30,000']]) await expect(cell(page, k)).toHaveValue(v);
     await expect(layer(page).locator('[data-occ="kind"][aria-pressed="true"]')).toHaveText('기타');
     expect(errors).toEqual([]);
@@ -49,7 +49,7 @@ for (const [w, h] of SIZES) {
     await expect(box).not.toBeChecked(); await expect.poll(o).toBe(false);
     await expect.poll(() => srv.state.events.evb.start).toBe('2026-09-20');
     await expect(layer(page).locator('[data-occ-live="when"]')).not.toContainText('해마다');
-    await page.reload(); await home(page).locator('[data-occ="past"]').click(); await row(page, '민들레').click(); await expect(box).not.toBeChecked();
+    await page.reload(); await expect(box).not.toBeChecked(); // 새로고침해도 보던 한 건 그대로
     await box.focus(); await page.keyboard.press('Space');
     await expect(box).toBeChecked(); await expect.poll(o).toBe(true); await expect(box).toBeFocused();
     await expect.poll(() => srv.state.events.evb.start).toBe('2027-09-20');
@@ -114,16 +114,18 @@ for (const [w, h] of SIZES) {
     expect([12, 17].map(k => db(srv, 'occasions', k).deleted_at)).toEqual([null, null]); expect(srv.state.money).toHaveLength(4);
     await undo(page);
     await expect(home(page).locator('[data-occ="person"]', { hasText: '한가람' })).toContainText('받은 돈 10만 원');
-    await expect.poll(() => !!db(srv, 'occasions', 12).event_id).toBe(true); expect(Object.keys(srv.state.events)).toHaveLength(1);
+    await expect.poll(() => Object.keys(srv.state.events)).toHaveLength(1); await expect.poll(() => db(srv, 'occasions', 12).event_id).toBe(Object.keys(srv.state.events)[0]);
     // 알림이 사라진 뒤에는 휴지통에서
     await openPerson(page, '한가람'); await layer(page).locator('[data-occ="delete"]').click(); await expect(layer(page)).toBeHidden();
-    await expect.poll(() => db(srv, 'occasions', 12).event_id).toBeNull();
-    await page.reload(); await expect(row(page, '한가람')).toHaveCount(0);
+    await expect.poll(() => Object.keys(srv.state.events)).toHaveLength(0); // 일정은 지우고 번호는 남겨 둔다(되살릴 때 다시 만든다)
+    await page.reload(); await expect(home(page).locator('[data-occ="view"][aria-pressed="true"]')).toHaveText('사람'); // 보던 보기 그대로
+    await home(page).locator('[data-occ="view"][data-v="up"]').click(); await expect(row(page, '한가람')).toHaveCount(0);
     await home(page).locator('[data-occ="trash"]').click();
     const line = home(page).locator('.tr-row'); await expect(line).toContainText('한가람 · 경조사 2건·받은 돈 1건');
     await fits(page);
     await line.getByRole('button', { name: /되살리기/ }).click();
     await expect(row(page, '한가람')).toHaveCount(1); await expect(home(page).locator('[data-occ="trash"]')).toHaveCount(0);
+    await expect.poll(() => Object.keys(srv.state.events)).toHaveLength(1);
     await openMine(page); await expect(layer(page).locator('[data-occ-live="gifts"]')).toHaveText('받은 돈 15만 원 · 2명');
     expect(errors).toEqual([]);
   });

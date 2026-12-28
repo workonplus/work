@@ -1333,6 +1333,14 @@ window.addEventListener('kptu:view-changed', e => {
   layer = null; shelfLayer = null; editLayer = null; state.link = null; state.sedit = null; state.sman = null; state.fedit = null; state.se = null; closeSwipe(); state.mode = 'live'; menu.close?.(null, true); pmenu.close?.(null, true); rmenu.close?.(null, true); fmenu.close?.(null, true); femenu.close?.(null, true);
   window.dispatchEvent(new CustomEvent('kptu:where-item', {detail:{view:'telegram', name:null}}));
 });
+// 조직을 새로 만들거나 이름을 바꿨다: 조직 선택과 줄 꼬리표의 재료만 다시 읽는다. 쓰던 칸이 열려 있으면 다시 그리지 않는다(통화와 같음).
+window.addEventListener('kptu:suborganization-updated', async () => {
+  if (!state.loaded) return;
+  const owner = scopeOf(rt), got = await readOrganizations(rt).catch(() => null);
+  if (!got || !state.loaded || owner !== scopeOf(rt) || state.owner !== owner) return;
+  Object.assign(state, {orgs:got.orgs, mine:got.mine, marks:markIndex(state.markRows, got.mine)});
+  if (window.KPTURouter?.current === 'telegram' && ![state.link, state.sedit, state.sman, state.fedit, state.se].some(Boolean)) paint();
+});
 window.addEventListener('kptu:session-changed', () => { run++; inFlight = null; layer = null; shelfLayer = null; editLayer = null; undo = null; clearTimeout(undoTimer); state = fresh(); if (view()) paint(); });
 pc.addEventListener?.('change', () => { if (view() && !view().classList.contains('hidden')) { if (pc.matches && layer) { const l = layer; layer = null; l.close(); } paint(); } });
 paint();
