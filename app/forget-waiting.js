@@ -11,11 +11,11 @@ export async function hasWaiting(rt) {
   const [t, c] = await Promise.all([hasFeature(rt, 'telegram').catch(() => false), hasFeature(rt, 'calls').catch(() => false)]);
   return !!(t || c);
 }
-export async function readWaiting(rt = window.KPTURuntime) {
+export async function readWaiting(rt = window.KPTURuntime, state) {
   const ws = wsOf(rt);
   if (!ws || !(await hasWaiting(rt))) return [];
   try { return cleanWaiting(await rt.api(`/rest/v1/${TABLE}?workspace_id=eq.${enc(ws)}&status=eq.waiting&select=${WAIT_SELECT}&order=said_day.desc&limit=100`, {singleFlight: false})); }
-  catch { return []; }
+  catch { if (state) state.failed = true; return []; }
 }
 // 홈 숫자용: 기다림이 끝난(지난) 줄. 못 읽으면 빈 목록. 숫자는 이 줄 가운데 안 본 것만 센다(forget-seen-model.mjs).
 export async function readWaitingLate(rt = window.KPTURuntime, now = () => new Date()) {

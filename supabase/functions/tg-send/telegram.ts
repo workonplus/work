@@ -142,6 +142,10 @@ export const connectGramjs: TgConnect = async (session, creds) => {
       const r: Any = await client.invoke(new Api.contacts.GetContacts({ hash: bigInt(0) as Any }));
       return (Array.isArray(r?.users) ? r.users : []).map(userOf).filter(Boolean) as TgUser[];
     },
+    async contactList() {
+      const r: Any = await within(client.invoke(new Api.contacts.GetContacts({ hash: bigInt(0) as Any })), 30_000);
+      return Array.isArray(r?.users) ? r.users.map(userOf).filter(Boolean) as TgUser[] : null; // ContactsNotModified에는 users가 없다
+    },
     async search(q, limit) {
       // 개인 찾기 결과(my_results: 내 연락처·대화 상대)만 쓴다. 전체 공개 찾기 결과(results)는 버린다(설계 6절).
       const r: Any = await client.invoke(new Api.contacts.Search({ q, limit }));

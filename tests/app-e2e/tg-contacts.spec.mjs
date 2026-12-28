@@ -9,11 +9,12 @@ const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co/**';
 const user = {id: 'tgk-user', email: 'tgk@example.org'}, workspace = {id: 'tgk-workspace', name: 'QA', slug: 'qa'};
 const ORG = '10000000-0000-4000-8000-0000000000a1', ONE = '90000000-0000-4000-8000-000000000001', TWO = '90000000-0000-4000-8000-000000000002';
 
-async function boot(page) {
+async function boot(page, extra = 0) {
   let seq = 0;
   const stamp = () => `2026-12-18T01:00:0${++seq}.000001+00:00`;
   const person = (id, name, over = {}) => ({id, kind: 'person', member_count: null, name, aliases: [], roles: [], tg_name: name, trusted_at: '2026-12-01T00:00:00Z', updated_at: stamp(), deleted_at: null, ...over});
   const state = {patches: [], errors: [], rows: [person(ONE, '가상 위원장', {roles: [{org_id: ORG, title: '위원장'}]}), person(TWO, '가상 새 사람', {trusted_at: new Date(Date.now() + 86400000).toISOString()})]};
+  for (let i = 0; i < extra; i++) state.rows.push(person(`92000000-0000-4000-8000-${String(i).padStart(12, '0')}`, i === 1499 ? '가상 끝사람 홍두깨' : `가상 많은 사람${i}`));
   page.on('pageerror', e => state.errors.push(e.message));
   await page.route(SB, async route => {
     const req = route.request(), url = new URL(req.url()), path = url.pathname, method = req.method();
@@ -42,6 +43,19 @@ async function boot(page) {
       if (id === '11') return route.fulfill({status: 409, contentType: 'application/json', body: JSON.stringify({code: 'PT409', message: 'EXISTS'})});
       state.rows.push(person('90000000-0000-4000-8000-000000000003', '가상 동료')); data = {ok: true, id: '90000000-0000-4000-8000-000000000003'};
     }
+    else if (path === '/functions/v1/tg-send' && url.searchParams.get('action') === 'app-import-preview') {
+      state.counted = (state.counted || 0) + 1; expect(JSON.parse(req.postData())).toEqual({});
+      if (state.holdCount) await state.holdCount;
+      if (state.countError) return route.fulfill({status: 429, contentType: 'application/json', body: JSON.stringify({ok: false, code: state.countError, error: state.countError, wait_seconds: 600, retry_after: 600})});
+      data = {ok: true, ...state.counts};
+    }
+    else if (path === '/rest/v1/rpc/app_tg_contact_app_import') {
+      state.imports = [...(state.imports || []), JSON.parse(req.postData())];
+      if (state.holdImport) await state.holdImport;
+      if (state.importError) { const message = state.importError; state.importError = ''; return route.fulfill({status: message === 'x' ? 500 : 409, contentType: 'application/json', body: JSON.stringify({message})}); }
+      if (!state.saved) { state.saved = state.counts.fresh; for (let i = 0; i < state.saved; i++) state.rows.push(person(`91000000-0000-4000-8000-${String(i).padStart(12, '0')}`, `가상 연락처${i}`)); } // 같은 명단은 한 번만
+      data = {ok: true, added: state.saved, skipped: 0};
+    }
     else if (path === '/functions/v1/tg-send') data = {ok: true, status: 'connected', display_name: '가상 계정', connected_at: '2026-12-15T03:00:00Z', ready: true};
     else if (path === '/rest/v1/app_suborganizations') data = [{id: ORG, name: '가상지부', active: true}];
     else if (path === '/rest/v1/app_tg_contacts' && method === 'PATCH') {
@@ -52,7 +66,7 @@ async function boot(page) {
       const row = state.rows.find(r => r.id === id && r.updated_at === version);
       if (row) { Object.assign(row, body, {updated_at: stamp()}); data = [row]; }
     }
-    else if (path === '/rest/v1/app_tg_contacts') { data = structuredClone(state.rows); state.lists = (state.lists || 0) + 1; if (state.holdList) await state.holdList; }
+    else if (path === '/rest/v1/app_tg_contacts') { const at = Number(url.searchParams.get('offset') || 0), max = Number(url.searchParams.get('limit')); if (max > 1000) throw new Error('page too big'); data = structuredClone(state.rows.slice(at, at + max)); state.lists = (state.lists || 0) + 1; if (state.holdList) await state.holdList; }
     else if (path === '/rest/v1/app_workspace_members') data = [{workspace_id: workspace.id, user_id: user.id, role: 'owner'}];
     else if (path === '/rest/v1/app_workspaces') data = [workspace];
     else if (path === '/rest/v1/app_profiles') data = [{user_id: user.id, display_name: 'QA'}];
@@ -61,7 +75,7 @@ async function boot(page) {
   });
   await openSignedIn(page, appOrigin + '/app/?view=profile&pane=tgsend', user.email);
   const fold = page.locator('[data-tgk-fold]');
-  await expect(fold.locator('> summary .sl-sum')).toHaveText('2명', {timeout: 15000});
+  await expect(fold.locator('> summary .sl-sum')).toHaveText(`${2 + extra}명`, {timeout: 15000});
   await fold.locator('> summary').click();
   return state;
 }
@@ -281,4 +295,75 @@ test('저장하지 못해 목록을 다시 받아도 찾기 칸에 쓰던 글과
   open(); state.hold = null;
   await expect.poll(() => state.lists).toBe(before + 1); await expect(row(page, TWO)).toBeVisible();
   await expect(query).toHaveValue('쓰던 찾기'); await expect(query).toBeFocused(); expect(state.errors).toEqual([]);
+});
+
+// [텔레그램 연락처 모두 가져오기](12/28 사용자 결정, 설계 3.6절): 숫자 먼저 → [n명 넣기]를 눌러야 저장. 가짜 숫자·이름만.
+const COUNTS = {import_id: '60000000-0000-4000-8000-000000000001', total: 40, already: 2, trashed: 1, unnamed: 1, fresh: 36, room: 1998, max: 2000};
+const all = page => page.locator('[data-tgk-new-all]'), box = page => page.locator('[data-tgk-all]'), addAll = page => page.locator('[data-tgk-all-add]'), said = page => page.locator('[data-tgk-say]');
+const fits = page => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+
+for (const [width, height] of [[1280, 900], [412, 900], [344, 882]]) test(`${width}: 모두 가져오기 — 숫자를 먼저 보이고, 누르기 전에는 저장하지 않고, [n명 넣기] 한 번에 들어감`, async ({page}) => {
+  await page.setViewportSize({width, height});
+  const state = await boot(page); state.counts = COUNTS;
+  await expect(all(page)).toHaveText('텔레그램 연락처 모두 가져오기'); expect(await fits(page)).toBe(true);
+  if (process.env.SHOT) await page.screenshot({path: `${process.env.SHOT}-tgk-all-0-${width}.png`});
+  let open; state.holdCount = new Promise(done => { open = done; });
+  await all(page).click(); await expect(said(page)).toHaveText('텔레그램 연락처를 세는 중…'); await expect(addAll(page)).toHaveCount(0); await expect(all(page)).toHaveCount(0);
+  open(); state.holdCount = null;
+  await expect(box(page).locator('.sl-info')).toHaveText(['텔레그램 연락처40명', '이미 있음2명', '휴지통에 있어 건너뜀1명', '이름이 없어 건너뜀1명', '새로 넣을 사람36명']);
+  await expect(addAll(page)).toHaveText('36명 넣기'); await expect(box(page).locator('[data-tgk-find-close]')).toBeFocused(); expect(await fits(page)).toBe(true);
+  if (process.env.SHOT) await page.screenshot({path: `${process.env.SHOT}-tgk-all-1-${width}.png`});
+  expect(state.imports || []).toEqual([]); await expect(page.locator('[data-tgk]')).toHaveCount(2);
+  let done; state.holdImport = new Promise(go => { done = go; });
+  await addAll(page).evaluate(el => { el.click(); el.click(); }); // 두 번 누름
+  await expect(said(page)).toHaveText('넣는 중…'); await expect(addAll(page)).toBeDisabled(); await expect(box(page).locator('[data-tgk-find-close]')).toBeDisabled();
+  done(); state.holdImport = null;
+  await expect(page.locator('#kptuNotice')).toContainText('36명을 넣었어요.'); await expect(box(page)).toHaveCount(0);
+  await expect(page.locator('[data-tgk-fold] > summary .sl-sum')).toHaveText('38명'); await expect(page.locator('[data-tgk]')).toHaveCount(38); await expect(all(page)).toBeFocused();
+  await expect(row(page, '91000000-0000-4000-8000-000000000000')).not.toContainText('앱에서 확인'); // 24시간 '새 줄'이 아니다
+  expect(state.imports).toEqual([{p_import: COUNTS.import_id}]); expect(state.counted).toBe(1); expect(state.errors).toEqual([]);
+  if (process.env.SHOT) await page.screenshot({path: `${process.env.SHOT}-tgk-all-2-${width}.png`});
+});
+
+test('모두 가져오기: 0명·새로 넣을 사람 없음·자리 모자람이면 [넣기] 단추가 없고, 취소·Esc·뒤로가기는 그 칸만 닫는다 (412px)', async ({page}) => {
+  await page.setViewportSize({width: 412, height: 900});
+  const state = await boot(page), pane = page.locator('#profileView [data-ps-page="tgsend"]');
+  for (const [counts, text, close] of [
+    [{...COUNTS, import_id: null, total: 0, already: 0, trashed: 0, unnamed: 0, fresh: 0}, '텔레그램 연락처에 사람이 없어요.', () => box(page).locator('[data-tgk-find-close]').click()],
+    [{...COUNTS, import_id: null, total: 2, trashed: 0, unnamed: 0, fresh: 0}, '새로 넣을 사람이 없어요.', () => page.keyboard.press('Escape')],
+    [{...COUNTS, import_id: null, total: 2100, fresh: 2096}, '주소록은 2,000줄까지예요. 남은 자리가 1,998줄이라 한 명도 넣지 않아요.', () => page.goBack()]]) {
+    state.counts = counts; await all(page).click(); await expect(said(page)).toHaveText(text); await expect(addAll(page)).toHaveCount(0); expect(await fits(page)).toBe(true);
+    if (process.env.SHOT && counts.total > 2000) await page.screenshot({path: `${process.env.SHOT}-tgk-all-over-412.png`});
+    await close(); await expect(box(page)).toHaveCount(0); await expect(all(page)).toBeFocused(); await expect(pane).toBeVisible();
+  }
+  expect(state.imports || []).toEqual([]); expect(state.errors).toEqual([]);
+});
+
+test('모두 가져오기: 세지 못하면 까닭과 [다시 세기], 저장 답을 못 받으면 같은 명단으로 다시, 자리가 없어졌거나 오래됐으면 다시 세기 (412px)', async ({page}) => {
+  await page.setViewportSize({width: 412, height: 900});
+  const state = await boot(page), again = page.locator('[data-tgk-all-again]');
+  state.counts = COUNTS; state.countError = 'TG_BLOCKED'; await all(page).click();
+  await expect(said(page)).toHaveText('텔레그램이 잠시 막았어요. 10분 뒤에 다시 세어 주세요.');
+  state.countError = 'NOT_FOUND'; await again.click(); await expect(said(page)).toHaveText('연락처를 세지 못했어요. 다시 세어 주세요.'); // 서버가 아직 앞 판이어도 화면은 그대로
+  state.countError = ''; await again.click(); await expect(addAll(page)).toHaveText('36명 넣기');
+  state.importError = 'x'; await addAll(page).click(); await expect(said(page)).toHaveText('넣었는지 확인하지 못했어요. 다시 눌러도 두 번 들어가지 않아요.');
+  state.importError = 'TOO_MANY'; await addAll(page).click(); await expect(said(page)).toHaveText('그사이 자리가 모자라졌어요. 한 명도 넣지 않았어요.'); await expect(addAll(page)).toHaveCount(0);
+  await again.click(); state.importError = 'NOT_FOUND'; await addAll(page).click(); await expect(said(page)).toContainText('센 지 오래됐어요.');
+  await again.click(); await addAll(page).click(); await expect(page.locator('[data-tgk-fold] > summary .sl-sum')).toHaveText('38명');
+  expect(state.imports).toHaveLength(4); expect(state.errors).toEqual([]);
+  // 뒤로가기 한 번이면 장을 나간다(칸을 닫은 자국이 남지 않음).
+  await page.goBack(); await expect(page.locator('[data-tgk-fold]')).toBeHidden();
+});
+
+for (const [width, height] of [[1280, 900], [412, 900], [344, 882]]) test(`${width}: 1,500줄이 넘는 주소록도 끝까지 읽고, 주소록 안 찾기로 추리고, 고친 뒤에도 찾던 말이 남는다`, async ({page}) => {
+  await page.setViewportSize({width, height});
+  const state = await boot(page, 1500), rows = page.locator('[data-tgk]'), lookFor = page.locator('[data-tgk-look]'), last = '92000000-0000-4000-8000-000000001499';
+  await expect(rows).toHaveCount(1502); await expect(page.locator('[data-tgk-many]')).toHaveCount(1); expect(await fits(page)).toBe(true);
+  if (process.env.SHOT) await page.screenshot({path: `${process.env.SHOT}-tgk-many-${width}.png`});
+  await lookFor.pressSequentially('홍두깨'); await expect(row(page, last)).toBeVisible(); await expect(page.locator('[data-tgk]:visible')).toHaveCount(1); await expect(lookFor).toBeFocused();
+  await row(page, last).locator('.sl-label').click(); await form(page).locator('[data-tgk-name]').fill('가상 고친 홍두깨'); await form(page).locator('button[type=submit]').click();
+  await expect(form(page)).toHaveCount(0); await expect(row(page, last)).toContainText('가상 고친 홍두깨'); await expect(lookFor).toHaveValue('홍두깨'); await expect(page.locator('[data-tgk]:visible')).toHaveCount(1);
+  await lookFor.fill('쀍뚧'); await expect(page.locator('[data-tgk-look-none]')).toHaveText('없음'); await expect(page.locator('[data-tgk]:visible')).toHaveCount(0);
+  await lookFor.fill(''); await expect(page.locator('[data-tgk-look-none]')).toBeHidden(); expect(await rows.evaluateAll(list => list.filter(el => !el.hidden).length)).toBe(1502);
+  expect(state.errors).toEqual([]);
 });

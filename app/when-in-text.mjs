@@ -17,8 +17,7 @@ const dowOf = k => { const [y, m, d] = split(k); return (new Date(Date.UTC(y, m 
 const WEEK = '월화수목금토일';
 const monthAfter = (k, n) => { const [y, m] = split(k), i = y * 12 + m - 1 + n; return [Math.floor(i / 12), i % 12 + 1]; };
 
-// 'M월 D일' → 기준 날부터 가장 가까운 그날(2월 29일은 다음 윤년). 바로 앞 60일 안에 지난 날은 지난 일을 말하는 글로 보고 고르지 않는다
-// (해가 바뀐 직후 '12/30'을 1년 뒤로 잡지 않게 — 텔레그램 봇 commands.mjs JUST_PAST_DAYS와 같은 수).
+// 'M월 D일' → 기준 날부터 가장 가까운 그날(2월 29일은 다음 윤년). 바로 앞 60일 안에 지난 날은 지난 일을 말하는 글로 보고 고르지 않는다(봇 commands.mjs와 같은 수).
 const JUST_PAST = 60;
 function nearest(m, d, base) {
   const [y] = split(base);
@@ -74,8 +73,8 @@ function dateAt(s, i, base) {
     if ((x = /^(\d{1,2})\s*월\s*말(?:일)?(?![가-힣])/u.exec(t) || /^(\d{1,2})\s*월\s*말(?:일)?(?=까지|부터|에)/u.exec(t))) {
       const m = +x[1]; let [y] = split(base);
       if (m < 1 || m > 12) return {day: '', end: i + x[0].length};
-      if (key(y, m, daysIn(y, m)) < base) { if (key(y, m, daysIn(y, m)) >= addDays(base, -JUST_PAST)) return {day: '', end: i + x[0].length}; y++; }
-      else if (key(y - 1, m, daysIn(y - 1, m)) >= addDays(base, -JUST_PAST)) return {day: '', end: i + x[0].length}; // 1월 초의 '12월 말' = 방금 지난 달
+      for (const p of [y - 1, y]) { const k = key(p, m, daysIn(p, m)); if (k < base && k >= addDays(base, -JUST_PAST)) return {day: '', end: i + x[0].length}; }
+      if (key(y, m, daysIn(y, m)) < base) y++;
       return out(key(y, m, daysIn(y, m)), x[0].length);
     }
     if ((x = /^\d{1,2}\s*월/u.exec(t))) return {day: '', end: i + x[0].length};

@@ -18,11 +18,13 @@ export async function readPromises({rt, workspaceId, today}) {
   if (!rt?.api || !workspaceId || !DAY_RE.test(String(today || ''))) return {status: 'failed'};
   try {
     const rows = await rt.api(overdueRecordsPath(workspaceId, today, PROMISE_CAP), {singleFlight: false});
-    if (!Array.isArray(rows)) return {status: 'failed'};
+    if (!Array.isArray(rows)) return {status: 'failed', lost: true};
     const items = rows.map(r => ({id: r?.id, title: r?.title || '', counterparty: r?.counterparty || '', followUpOn: r?.follow_up_on || '', ...(r?.follow_up_basis === 'auto' ? {auto: true} : {})}));
     return {status: 'ok', count: items.length, items};
-  } catch {
-    return {status: 'failed'};
+  } catch (error) {
+    // lost(기능 점검 12/28): 읽다가 실패(통신·서버 오류) — 목록이 못 읽었다고 알린다. 이 작업공간에 없는 기능이라 거절된 것(4xx)은 알릴 일이 아니다.
+    const status = Number(error?.status);
+    return {status: 'failed', lost: !(status >= 400 && status < 500)};
   }
 }
 
