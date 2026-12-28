@@ -1,6 +1,6 @@
 // S69-BM 저장 창(app/save/?u=글 주소&t=제목): PC 크롬 즐겨찾기 막대의 버튼(app/save-bookmarklet-model.mjs)이 작은 창으로 연다. 이 창의 유일한 그리기 주인.
-// 순서: 다른 페이지 안(틀)이면 멈춤 → 주소 검사(http·https만) → 이 브라우저의 기존 로그인 확인(없으면 이 창에서 로그인 → 같은 주소로 돌아와 이어서 저장)
-//   → 내 작업공간 확인(기존 시작 순서와 같은 owner 한 줄) → 기존 저장한 글 넣기 길(reading-data.js addItem: 표 app_reading_items, owner RLS·같은 주소는 한 줄)
+// 순서: 다른 페이지 안(틀)이면 멈춤 → 주소 검사(http·https만) → 이 브라우저의 기존 로그인 확인(없으면 이 창에서 로그인 → 같은 주소로 돌아옴)
+//   → 이 창의 [저장]을 누름(주소만으로는 저장하지 않음) → 내 작업공간 확인(기존 시작 순서와 같은 owner 한 줄) → 기존 저장한 글 넣기 길(reading-data.js addItem: 표 app_reading_items, owner RLS·같은 주소는 한 줄)
 //   → '저장됨 ✓'(이미 있으면 '이미 저장됨') 잠깐 보이고 창 닫기. 방금 넣은 줄만 [취소](같은 줄 지우기 — reading-data.js removeItem, 휴지통에서도 바로 비움).
 // 원문은 받지 않는다: 저장한 글 화면이 열릴 때 기존 note-import 길로 받는다(reading.js autoRefetch, 하루 횟수를 창 닫힘으로 버리지 않음).
 // 이 창은 연 페이지(글 페이지)에 아무것도 돌려주지 않는다(opener 끊음, postMessage 없음). 새 저장 길·새 서버 권한 없음. 기기 저장 없음.
@@ -28,12 +28,25 @@ async function workspaceOf(rt) {
   return rt.context.set({user, membership: row, workspace: row.workspace?.id ? row.workspace : {id: row.workspace_id}});
 }
 
+// 로그인이 없으면 이 창에서 로그인 → 같은 주소로 돌아온다. 돌려줌: 로그인돼 있는가.
+async function signedIn(rt) {
+  let ok = false;
+  try { ok = !!(rt && await rt.session.ensure()); } catch { ok = false; }
+  if (!ok) { show(W.login); location.replace(window.KPTUAuth.loginUrl(location.href)); }
+  return ok;
+}
+
+// 주소만으로는 아무것도 넣지 않는다: 창 안의 [저장]을 눌러야 저장한다. 버튼에 초점을 미리 주지 않는다.
+async function ask(got) {
+  show(W.check);
+  if (!await signedIn(window.KPTURuntime)) return;
+  show(W.ask); buttons([[W.save, () => void save(got), 'save']]);
+}
+
 async function save(got) {
   show(W.busy); buttons([]);
   const rt = window.KPTURuntime;
-  let ok = false;
-  try { ok = !!(rt && await rt.session.ensure()); } catch { ok = false; }
-  if (!ok) { show(W.login); location.replace(window.KPTUAuth.loginUrl(location.href)); return; }
+  if (!await signedIn(rt)) return;
   let ctx = null;
   try { ctx = await workspaceOf(rt); } catch { ctx = undefined; }
   if (ctx === null) { show(W.noWorkspace, {bad: true}); return; }
@@ -60,7 +73,7 @@ function start() {
   const got = readSaveParams(location.search);
   if (!got.ok) { show(reasonWord(got.reason), {bad: true}); return; }
   titleEl.textContent = got.title || got.url;
-  void save(got);
+  void ask(got);
 }
 // defer 스크립트(runtime·로그인)가 끝난 뒤 시작한다.
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, {once: true}); else start();
