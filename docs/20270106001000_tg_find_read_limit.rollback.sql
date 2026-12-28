@@ -1,0 +1,194 @@
+begin;
+-- 20270106001000_tg_find_read_limit의 짝 되돌리기(SQL Editor 새 쿼리 창, 폰 경로 C). 두 문지기를 바로 앞 판 원문으로 되돌리고 기록 1행을 지운다.
+-- 읽기 기록에 두 도구의 줄이 이미 있을 수 있어 도구 이름 검사는 좁히지 않고 그대로 둔다(43개 이름 — 앞 판 문지기는 두 이름을 거절하므로 새 줄이 생기지 않는다). 기록 줄은 지우지 않는다.
+--   다시 적용할 때 사전 확인은 41개(처음)와 43개(되돌린 뒤) 둘 다 받는다.
+-- 되돌리면 찾기·확인이 다시 쓰기 상한(1분 10번·하루 100번)에 든다.
+set local lock_timeout = '5s';
+set local statement_timeout = '60s';
+
+do $$
+begin
+  if (select count(*) from supabase_migrations.schema_migrations where version = '20270106001000' and name = 'tg_find_read_limit') <> 1 then
+    raise exception 'TG_FIND_READ_LIMIT_ROLLBACK_BLOCKED: migration record differs';
+  end if;
+  if not ((select count(*) from pg_proc p where p.prosecdef and p.proconfig = array['search_path=""'] and has_function_privilege('authenticated', p.oid, 'execute')
+         and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('service_role', p.oid, 'execute') and ((p.oid = to_regprocedure('private.app_mcp_write_gate(text)') and md5(p.prosrc) = '74d3eb48afbe5b00aa3bc1dc1837a0fd')
+           or (p.oid = to_regprocedure('private.app_mcp_gate(text)') and md5(p.prosrc) = 'aeb11145d61931b44eed39887e344fcb'))) = 2) then
+    raise exception 'TG_FIND_READ_LIMIT_ROLLBACK_BLOCKED: a gate was replaced again by a later migration';
+  end if;
+end
+$$;
+
+create or replace function private.app_mcp_write_gate(p_tool text)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_c jsonb;
+  v_ws uuid;
+  v_key text;
+  v_day_start timestamptz := ((pg_catalog.now() at time zone 'Asia/Seoul')::date)::timestamp at time zone 'Asia/Seoul';
+begin
+  if p_tool is null or (p_tool not in ('web2_record_get', 'web2_note_create', 'web2_note_edit', 'web2_update_create', 'web2_update_edit',
+      'web2_trash', 'web2_work_line_add', 'web2_org_record_add', 'web2_org_record_edit', 'web2_business_record_add', 'web2_business_record_edit',
+      'web2_attach_file', 'web2_attach_drive_file') and not (p_tool = any (private.app_mcp_write_ext_tools()))) then
+    raise exception using errcode = 'PT403', message = 'NOT_ALLOWED';
+  end if;
+  -- 읽기만 하는 봇 도구는 읽기 문지기로 넘긴다(읽기 기록·읽기 상한, 쓰기 스위치·쓰기 상한과 무관).
+  if p_tool = any (private.app_mcp_tgb_read_tools()) then
+    return private.app_mcp_gate(p_tool);
+  end if;
+  v_c := private.app_mcp_write_check(true);
+  -- 봇 도구(tgb_*)는 봇 연결만(다른 연결에는 없는 도구와 같다). 봇 연결은 봇이 쓸 쓰기 도구 목록만(원장 쓰기·통화 고치기·텔레그램 보내기는 목록 밖).
+  if (pg_catalog.left(p_tool, 4) = 'tgb_' and coalesce(v_c ->> 'kind', '') <> 'bot')
+     or (v_c ->> 'kind' = 'bot' and not (p_tool = any (private.app_mcp_bot_write_tools()))) then
+    raise exception using errcode = 'PT403', message = 'NOT_ALLOWED';
+  end if;
+  if v_c ->> 'status' <> 'ok' then
+    raise exception using errcode = 'PT403', message = v_c ->> 'status';
+  end if;
+  -- 지난 약속 닫기의 봇 판(tgb_commitment_close)은 따로 기능 이름을 두지 않는다. 봇 연결 줄 + 기능 키 tg_bot(위 검사)이 이미 운영자 작업공간 하나로 묶는다.
+  v_ws := (v_c ->> 'workspace_id')::uuid;
+  v_key := v_c ->> 'client_key';
+  if (select pg_catalog.count(*) from public.app_mcp_write_log l
+       where l.workspace_id = v_ws and l.client_key = v_key and l.called_at > pg_catalog.now() - interval '1 minute') >= 10
+     or (select pg_catalog.count(*) from public.app_mcp_write_log l
+       where l.workspace_id = v_ws and l.client_key = v_key and l.called_at >= v_day_start) >= 100 then
+    raise exception using errcode = 'PT429', message = 'RATE_LIMITED';
+  end if;
+  return v_ws;
+end
+$$;
+revoke all on function private.app_mcp_write_gate(text) from public, anon, service_role;
+grant execute on function private.app_mcp_write_gate(text) to authenticated;
+
+create or replace function private.app_mcp_gate(p_tool text)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+  v_claims jsonb := coalesce((select auth.jwt()), '{}'::jsonb);
+  v_client text;
+  v_session text;
+  v_owned integer;
+  v_ws uuid;
+  v_enabled boolean;
+  v_revoked timestamptz;
+  v_started timestamptz;
+  v_area text;
+  v_area_on boolean;
+  v_c public.app_mcp_clients%rowtype;
+  v_tgb boolean;
+  v_per_min integer;
+  v_per_day integer;
+  v_day_start timestamptz := ((pg_catalog.now() at time zone 'Asia/Seoul')::date)::timestamp at time zone 'Asia/Seoul';
+begin
+  v_client := coalesce(v_claims ->> 'client_id', '');
+  v_session := coalesce(v_claims ->> 'session_id', '');
+  if p_tool is null or p_tool not in ('web2_org_status', 'web2_business_reports', 'web2_project_status',
+      'ledger_search', 'ledger_get', 'web2_notes_search', 'google_where',
+      'web2_day_list', 'web2_day_get', 'web2_calls_list', 'web2_call_get', 'web2_recordings_list', 'web2_recording_get',
+      'web2_basket_search', 'web2_basket_get', 'web2_family_list', 'web2_family_get',
+      'web2_tg_search', 'web2_tg_get', 'web2_bargaining_cases', 'web2_bargaining_case_get',
+      'reading_list', 'reading_get',
+      'web2_agreement_outline', 'web2_agreement_clauses_find', 'web2_agreement_clause_get')
+     and not (p_tool = any (private.app_mcp_tgb_read_tools())) then
+    raise exception using errcode = 'PT403', message = 'NOT_ALLOWED';
+  end if;
+  -- 1. 로그인 + OAuth 클라이언트 열쇠(일반 Web2 로그인 열쇠는 client_id가 없어 거절).
+  if v_uid is null or v_client = '' then
+    raise exception using errcode = 'PT403', message = 'NOT_ALLOWED';
+  end if;
+  -- 2. 부른 사람이 owner인 작업공간이 정확히 하나. 작업공간은 이 결과만 쓴다.
+  select pg_catalog.count(*)::integer, (pg_catalog.array_agg(m.workspace_id))[1] into v_owned, v_ws
+    from public.app_workspace_members m
+   where m.user_id = v_uid and m.role = 'owner';
+  if v_owned <> 1 or v_ws is null or not private.app_is_workspace_owner(v_ws) then
+    raise exception using errcode = 'PT403', message = 'NOT_ALLOWED';
+  end if;
+  -- 2-1. 이용자 기능 줄이기(이슈 #5071): AI 연결 읽기는 전체 기능(full_app) 작업공간만. 연결 줄·스위치를 보기 전에 닫는다(기록도 남기지 않음).
+  if not private.app_workspace_has_feature(v_ws, 'full_app') then
+    raise exception using errcode = 'PT403', message = 'NOT_ALLOWED';
+  end if;
+  -- 1(이어서). 그 작업공간에 이 열쇠의 연결 줄이 있는지(없으면 등록하지 않은 연결). 줄을 잠가 같은 연결의 동시 호출을 한 줄로 세운다(상한 셈이 겹치지 않게).
+  --   사진 전용 연결(kind photo)은 읽기 도구를 못 쓴다. 봇 연결(kind bot)은 읽기 도구를 쓰고, 봇 읽기 도구(tgb_*)는 봇 연결만 쓴다.
+  select c.* into v_c
+    from public.app_mcp_clients c
+   where c.workspace_id = v_ws and c.client_id = v_client
+     for update;
+  v_tgb := p_tool = any (private.app_mcp_tgb_read_tools());
+  if v_c.workspace_id is null or v_c.kind not in ('general', 'bot') or (v_tgb and v_c.kind <> 'bot')
+     or (v_c.kind = 'bot' and not private.app_workspace_has_feature(v_ws, 'tg_bot')) then
+    raise exception using errcode = 'PT403', message = 'NOT_ALLOWED';
+  end if;
+  v_enabled := v_c.enabled;
+  v_revoked := v_c.revoked_before;
+  -- 3. 스위치.
+  if v_enabled is not true then
+    raise exception using errcode = 'PT403', message = 'DISCONNECTED';
+  end if;
+  -- 4. [이 연결 끊기]·[모든 연결 끊기]: 열쇠의 로그인 세션이 그 시각 뒤에 만들어졌어야 한다.
+  if v_revoked is not null then
+    if v_session !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
+      raise exception using errcode = 'PT403', message = 'DISCONNECTED';
+    end if;
+    select se.created_at into v_started
+      from auth.sessions se
+     where se.id = v_session::uuid and se.user_id = v_uid;
+    if v_started is null or v_started <= v_revoked then
+      raise exception using errcode = 'PT403', message = 'DISCONNECTED';
+    end if;
+  end if;
+  -- 4-1. 영역 도구: 영역 스위치(연결 줄)·운영자 기능·앱 잠금.
+  v_area := case
+    when p_tool in ('web2_day_list', 'web2_day_get') then 'diary'
+    when p_tool in ('web2_calls_list', 'web2_call_get') then 'calls'
+    when p_tool in ('web2_recordings_list', 'web2_recording_get') then 'recordings'
+    when p_tool in ('web2_basket_search', 'web2_basket_get') then 'basket'
+    when p_tool in ('web2_family_list', 'web2_family_get') then 'family'
+    when p_tool in ('web2_tg_search', 'web2_tg_get') then 'telegram'
+    when p_tool in ('reading_list', 'reading_get') then 'reading'
+  end;
+  if v_area is not null then
+    if (v_area = 'calls' and not private.app_workspace_has_feature(v_ws, 'calls'))
+       or (v_area = 'family' and not private.app_workspace_has_feature(v_ws, 'family'))
+       or (v_area = 'telegram' and not private.app_workspace_has_feature(v_ws, 'telegram')) then
+      raise exception using errcode = 'PT403', message = 'NOT_ALLOWED';
+    end if;
+    v_area_on := case v_area
+      when 'diary' then v_c.area_diary when 'calls' then v_c.area_calls when 'recordings' then v_c.area_recordings
+      when 'basket' then v_c.area_basket when 'family' then v_c.area_family when 'telegram' then v_c.area_telegram
+      when 'reading' then v_c.area_reading end;
+    if v_area_on is not true or v_area = any (private.app_mcp_locked_areas()) then
+      raise exception using errcode = 'PT403', message = 'AREA_OFF';
+    end if;
+  end if;
+  -- 4-2. 교섭 건·합의서 모음 도구: 운영자 기능 bargaining을 켠 작업공간만.
+  if p_tool in ('web2_bargaining_cases', 'web2_bargaining_case_get',
+      'web2_agreement_outline', 'web2_agreement_clauses_find', 'web2_agreement_clause_get') and not private.app_workspace_has_feature(v_ws, 'bargaining') then
+    raise exception using errcode = 'PT403', message = 'NOT_ALLOWED';
+  end if;
+  -- 5. 상한(이 연결만 센다): 최근 1분 20번 미만, 오늘(KST) 300번 미만(통과한 호출만). 봇 연결은 1분 60번(목록 넘기기)이고 하루는 같은 300번이다 — 예약은 깰 시각이 된 사람만 돌려(app_tg_bot_alerts_wake) 하루 몫을 넘지 않는다.
+  v_per_min := case when v_c.kind = 'bot' then 60 else 20 end;
+  v_per_day := 300;
+  if (select pg_catalog.count(*) from public.app_mcp_read_log l
+       where l.workspace_id = v_ws and l.client_key = v_c.client_key and l.status = 'ok' and l.called_at > pg_catalog.now() - interval '1 minute') >= v_per_min
+     or (select pg_catalog.count(*) from public.app_mcp_read_log l
+       where l.workspace_id = v_ws and l.client_key = v_c.client_key and l.status = 'ok' and l.called_at >= v_day_start) >= v_per_day then
+    raise exception using errcode = 'PT429', message = 'RATE_LIMITED';
+  end if;
+  -- 6. 기록 1행(연결 이름은 기록 표 트리거가 채움. 실패하면 읽기도 실패).
+  insert into public.app_mcp_read_log(workspace_id, tool, status) values (v_ws, p_tool, 'ok');
+  return v_ws;
+end
+$$;
+revoke all on function private.app_mcp_gate(text) from public, anon, service_role;
+grant execute on function private.app_mcp_gate(text) to authenticated;
+
+delete from supabase_migrations.schema_migrations where version = '20270106001000' and name = 'tg_find_read_limit';
+commit;
