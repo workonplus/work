@@ -30,8 +30,13 @@ export function startAfterFirstScreen(window, viewLoader, defer) {
   if(/KPTUAndroid/i.test(navigator.userAgent||''))import('./app-upload.js').then(async m=>{const up=m.appUpload(window);await up.ready();if(up.known()&&up.jobs().length)await viewLoader.load('library')}).catch(err=>console.warn('app upload hello failed',err?.name||'Error'));
   // SPEED(12/28): 첫 화면 뒤 읽기 차례표(read-turns.mjs)를 붙인다.
   import('./read-turns.mjs').then(m=>m.installTurns(window)).catch(err=>console.warn('read turns',err?.name||'Error'));
+  // UI-기다림표시통일 ⑤: 첫 화면이 다 뜬 뒤 쉬는 틈에 메뉴 화면 프로그램을 미리 받아 둔다(받기만, 실행 안 함 — 처음 눌러도 '불러오는 중'이 거의 안 보이게).
+  // 기기 저장 없음: 브라우저 기본 캐시만 쓴다.
+  defer(()=>viewLoader.warm?.(),{timeout:8000});
   // SPEED-SWITCH(12/28 속도 요청): 그 뒤 쉬는 틈마다 자주 쓰는 메뉴 화면을 하나씩 미리 열어 둔다(읽기 차례표 read-turns.mjs를 붙인 뒤 open-ahead.mjs — 조용할 때만, 잠긴 화면·기능 없는 화면은 빼고, 켤 때 한 번).
   defer(()=>import('./open-ahead.mjs').then(m=>m.startAhead(window)).catch(err=>console.warn('open ahead load failed',err?.name||'Error')),{timeout:8000});
+  // OD-미리받기: 첫 화면이 다 뜬 뒤 한가할 때 원드라이브 연결 확인·이번 달 목록·작은 그림 몇 장을 뒤에서 받아 둔다(기다리지 않음, 화면 없음).
+  defer(()=>import('./od-warm.js').catch(err=>console.warn('onedrive warm load failed',err?.name||'Error')),{timeout:5000});
   // PLANTFIND ①(요청 4187): 폰 앱이면 뒤에서 폰 사진의 '식물' 낱말을 같은 원드라이브 사진에도 잇는다(photo-twin-words.js, 20초 뒤 시작, 화면 없음). 앱이 아니면 불러오지 않는다.
   if(/KPTUAndroid/i.test(navigator.userAgent||''))defer(()=>import('./photo-twin-words.js').catch(err=>console.warn('photo twin words load failed',err?.name||'Error')),{timeout:8000});
 }

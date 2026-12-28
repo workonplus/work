@@ -357,7 +357,7 @@
     const opened=window.KPTUOpeningView?.(); // SPEEDNAV: 받는 동안 본문 자리에 회색 빈 줄(opening-view.mjs)
     return viewLoader.load(view).then(()=>{status.remove();then()}).catch(err=>{status.remove();front(window.KPTURouter?.current);showFeatureError(err,retry)}).finally(()=>opened?.());
   }
-  // SPEED-SWITCH: 메뉴를 누른 순간부터 그 화면의 읽기가 앞줄이다(runtime-client.js 읽기 차례표). 받다 실패하면 보이는 화면으로 되돌린다.
+  // 누른 화면의 읽기가 앞줄(읽기 차례표). 받다 실패하면 보이는 화면으로 되돌린다.
   function front(view){window.KPTURuntime.turns?.front(view)}
   // BIZ-버튼줄정리: 공용 메뉴 판(anchored-menu, body에 붙음)의 항목이 화면을 열 때 쓰는 길 — 위 [data-view] 위임 클릭과 같은 기다림·실패 표시.
   const openView=name=>{const view=viewLoader.normalize(name);const turn=window.KPTURouter?.askGo?.();const go=()=>{if(turn===undefined||window.KPTURouter?.stillLatest?.(turn))window.KPTURouter?.go?.(view,{source:'delegated'})};if(viewLoader.isLoaded(view)){go();return Promise.resolve()}front(view);return loadThen(view,go,()=>openView(view))};
@@ -411,14 +411,9 @@
     catch(err){console.warn('area window open failed',err?.name||'Error')}
   }
   window.__KPTU_MARK_APP_UI_READY__?.({usable:result?.ok===true});
-  // 첫 화면 뒤에 시작하는 일 가운데 일부(저장 뒤 겹침 알림·폰 앱 다리·읽기 차례표·미리 열기)는 after-first-screen.mjs에 있다(첫 화면 전 무게를 줄임).
+  // 첫 화면 뒤에 시작하는 뒤 기능은 after-first-screen.mjs(첫 화면 전 무게 밖).
   const defer=window.requestIdleCallback?((fn,opts)=>window.requestIdleCallback(fn,opts)):((fn)=>setTimeout(fn,200));
   import('./after-first-screen.mjs').then(m=>m.startAfterFirstScreen(window,viewLoader,defer)).catch(err=>console.warn('after first screen',err?.name||'Error'));
-  // OD-미리받기: 첫 화면이 다 뜬 뒤 한가할 때 원드라이브 연결 확인·이번 달 목록·작은 그림 몇 장을 뒤에서 받아 둔다(기다리지 않음, 화면 없음).
-  // UI-기다림표시통일 ⑤: 첫 화면이 다 뜬 뒤 쉬는 틈에 메뉴 화면 프로그램을 미리 받아 둔다(받기만, 실행 안 함 — 처음 눌러도 '불러오는 중'이 거의 안 보이게).
-  // 기기 저장 없음: 브라우저 기본 캐시만 쓴다.
-  defer(()=>viewLoader.warm?.(),{timeout:8000});
-  defer(()=>import('./od-warm.js').catch(err=>console.warn('onedrive warm load failed',err?.name||'Error')),{timeout:5000});
 })().catch(err=>{
   console.error(err);
   document.body?.classList.remove('kptu-session-pending');
