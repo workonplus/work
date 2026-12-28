@@ -892,6 +892,9 @@ html.nb-drag-on, html.nb-drag-on body { overscroll-behavior:none; }
   /* 보기 전환([폴더|목록|태그]·[밑줄|메모])이 이 머리 줄에 있다 — 얇은 머리 줄(.nl-ph, 제 밑선이 있음)이 없을 때만 첫 상자와 8px 띄운다. */
   #basketView [data-note-list]:not([data-notes-view="board"],[data-notes-view="calendar"]) .note-list-head:not(:has(> .nl-ph:not([hidden]))) { margin-bottom:8px; }
   #basketView [data-note-list]:is([data-notes-view="list"],[data-notes-view="folder"]) .note-list-head:has(> .nl-ph:not([hidden])) { position:sticky; top:calc(var(--kptu-stick-top,0px) + var(--nx-bar-h,0px)); z-index:2; background:var(--kptu-bg); border-bottom:var(--ds-line-width,.5px) solid var(--ds-line,var(--kptu-border)); }
+  /* 12/29 사용자 "여백이 없넹": 아래가 둥근 칸(폴더·'최근')이라 머리 줄과 떼어 놓는다. 폴더는 줄 대신 띄움(붙은 채 내려도 같은 간격), 목록은 '최근' 칸이 펼쳐져 있을 때만 줄 아래를 띄운다(줄 목록은 표 머리처럼 그대로 붙임). */
+  #basketView [data-note-list][data-notes-view="folder"] .note-list-head:has(> .nl-ph:not([hidden])) { padding-bottom:8px; border-bottom:0; }
+  #basketView [data-note-list][data-notes-view="list"]:has([data-nx-recent]:not([hidden]) .ft-box) .note-list-head:has(> .nl-ph:not([hidden])) { margin-bottom:8px; }
   #basketView [data-note-list]:is([data-notes-view="list"],[data-notes-view="folder"]) .nl-ph { display:flex; flex:1 1 auto; min-width:0; max-width:100%; align-items:center; justify-content:space-between; gap:8px; box-sizing:border-box; height:var(--ds-compact-height-sm); padding:0 var(--ds-row-pad-x); font-size:var(--ds-text-meta); line-height:1; color:var(--kptu-muted); }
   /* NOTE-머리한줄(docs/design/approved/notes-head-one-line.md): 왼쪽 '최근 ⌄'+'· 노트 N'(목록만), 오른쪽 정렬·칸(목록만)·'+ 새 폴더'(폴더 첫 화면).
      넘치면 '노트 N'이 먼저 줄어든다(말줄임) — 단추는 줄이지 않는다. */
