@@ -17,7 +17,8 @@ import {sourceLocked} from './source-lock.js';
 import {notify} from './small-notice.js';
 import {openRowMenu, appMenuPoint} from './row-menu.js';
 import {sourceTag, quoteGone} from './text-highlights-model.mjs';
-import {visibleMarks, marksNewsOn, NEWS_HL, NEWS_SAVED, isNewsAt, NEWS_NAMES, SAVED_KINDS, keepSavedKind, filterSavedKind, savedEntries, savedLine, writtenNoteOf, liveSaved, newsSearch, searchHead, hlGroupsPresent, keepHlGroup, hlRowsOf} from './note-news-marks-model.mjs';
+import {visibleMarks, marksNewsOn, NEWS_HL, NEWS_SAVED, isNewsAt, NEWS_NAMES, SAVED_KINDS, keepSavedKind, filterSavedKind, savedEntries, savedLine, newsSearch, searchHead, hlGroupsPresent, keepHlGroup, hlRowsOf} from './note-news-marks-model.mjs';
+import {writtenNoteOf, liveSaved} from './note-written-model.mjs';
 // SVN1(요청 이슈 3985): '저장한 글' 칸의 줄은 읽기 › 저장한 글과 같은 읽기(reading-data.js listItems — 표 app_reading_items 전부)에서 온다.
 // 폰 공유하기·주소 직접 넣기·News 저장 어느 길로 넣었든 같은 표의 줄이라 저절로 함께 보인다(따로 채우기·복사본 없음).
 // UI-바로반영(이슈 3885): 누른 뜻이 서버에 들어간 뒤에 읽는다(옛 목록이 방금 누른 화면을 덮지 않게).
@@ -141,7 +142,7 @@ export function createNoteNewsMarks({head, box, onChange = () => {}, openNote = 
     if (hlView) { head.hidden = true; head.replaceChildren(); box.hidden = false; box.innerHTML = hlListHtml({group, query}); return; }
     if (!folderView) { clear(); return; }
     if (query) {
-      const hit = newsSearch({highlights: hlNow() || [], saved: savedNow(), query});
+      const hit = newsSearch({highlights: hlNow() || [], saved: savedNow().filter(e => !e.hidden), query});
       head.hidden = false;
       head.innerHTML = `<span class="nnm-q">'${esc(query)}' 찾은 것</span><span class="nnm-n">${esc(searchHead(notes, hit.highlights.length, hit.saved.length))}</span>`;
       const rows = hlRows(hit.highlights, '밑줄') + hit.saved.map(r => savedRowHtml(r, '저장한 글')).join('');
@@ -163,7 +164,7 @@ export function createNoteNewsMarks({head, box, onChange = () => {}, openNote = 
   }
   function clear() { if (head) { head.hidden = true; head.replaceChildren(); } if (box) { box.hidden = true; box.replaceChildren(); } }
   // 노트 검색에 걸린 밑줄·보관 수(껍데기의 '맞는 노트 없음'을 가린다).
-  const hits = query => { if (!query) return 0; const h = newsSearch({highlights: hlNow() || [], saved: savedNow(), query}); return h.highlights.length + h.saved.length; };
+  const hits = query => { if (!query) return 0; const h = newsSearch({highlights: hlNow() || [], saved: savedNow().filter(e => !e.hidden), query}); return h.highlights.length + h.saved.length; };
 
   // S71-76 NAV-뒤로가기직전화면: 다른 화면(읽을 거리·저장한 글·브리핑 룸)으로 가는 길은 openOnScreen 한 길 — 뒤로가기 한 번 = 노트 그 목록 그 자리.
   const goNews = () => openOnScreen('outside');

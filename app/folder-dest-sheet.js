@@ -136,7 +136,7 @@ function onClick(e) {
 
 // 창 열기. opts:
 //  title('1개 옮길 곳'), rootName('자료실'), rootIcon(HTML, 없으면 폴더 그림), folders(납작한 목록 또는 그 목록을 돌려주는 함수:
-//  id·name·parent_id·sort_order·color, 폴더가 아닌 받을 곳이면 icon(HTML)·leaf(true = 안에 새 폴더를 못 만듦)), recent(최근 폴더 id 배열), current(지금 든 곳: id, null = 맨 위, undefined = 모름),
+//  id·name·parent_id·sort_order·color, icon·leaf(새 폴더 못 만듦)), recent(최근 폴더 id 배열), current(지금 든 곳: id, null = 맨 위, undefined = 모름),
 //  tag(id) → 줄 끝 작은 글(같은 이름 폴더의 위치·'꺼짐' 등, 없으면 빈 글),
 //  start(처음 고른 곳: id·null(맨 위)·undefined(고르지 않음)), blocked(id → 까닭 글, 옮길 수 없는 폴더), allowRoot(기본 true), rootReason,
 //  goLabel(기본 '여기에 옮기기'), note(나무 위 한 줄), mkdir(parentId|null, name) → 만든 폴더 {id,name,...}(없으면 [새 폴더] 없음), rootMk(false = 맨 위에 못 만듦),
