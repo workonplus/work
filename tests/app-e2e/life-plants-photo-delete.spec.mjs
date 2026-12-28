@@ -105,8 +105,8 @@ for (const [label, width, height, touch] of [['폰 412', 412, 860, true], ['PC 1
     await shot(page, 'f1').focus(); await page.keyboard.press('Delete');
     await expect(hero).toHaveClass(/is-empty/); await expect(hero).toContainText('사진 넣기'); await expect(card).toHaveCount(0);
     expect([...noteRow(U(201)).metadata.plant_cover_off].sort()).toEqual(['f1', 'f2', 'f3', 'f4']); keptFiles();
-    await page.reload(); await expect(page.locator(`#plantsView [data-lw-card="${U(201)}"]`)).toBeAttached(); await expect(card).toHaveCount(0);
-    if (!(await detail(page).locator('[data-lw-title]').isVisible())) await page.locator(`#plantsView [data-lw-open="${U(201)}"]`).click();
+    await page.reload(); await page.waitForFunction(() => document.querySelector('#appView')?.classList.contains('kptu-ui-ready')); await expect(detail(page).locator('[data-lw-title]')).toBeVisible(); // 새로고침해도 보던 식물 그대로(주소에 적힘) — 한 순간만 보고 목록 줄을 누르지 않는다
+    await expect(page.locator(`#plantsView [data-lw-card="${U(201)}"]`)).toBeAttached(); await expect(card).toHaveCount(0);
     await expect(hero).toHaveClass(/is-empty/); expect(errors).toEqual([]); expect(names()).toHaveLength(4);
   });
 
