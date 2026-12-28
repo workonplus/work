@@ -355,12 +355,16 @@ test('parseWhen: 날짜·시각이 아닌 말은 그대로 둔다', () => {
 test('parseWhen: 못 알아듣는 날짜·시각은 unknown(만들지 말고 되묻기)', () => {
   for (const t of ['13/45 가상', '2/30 가상', '0/5 가상', '12/0 가상', '4/31 가상', '13월 1일 가상', '12월 32일 가상', '2026-13-01 가상', '2026.2.30 가상',
     '25:00 가상', '14:60 가상', '24:00 가상', '오전 13시 가상', '밤 12시 가상', '아침 12시 가상', '25시 가상',
-    '다음주 가상', '다음 주 월요일 가상', '담주 가상', '이번주 금요일 가상', '지난주 가상', '다음달 가상', '글피 가상', '그저께 가상', '그제 가상',
+    '다음주 가상', '담주 가상', '이번주 가상', '다음 주 월 가상', '지난주 가상', '지난주 월요일 가상', '내일 다음주 월요일 가상', '다음달 가상', '글피 가상', '그저께 가상', '그제 가상',
     '3일 뒤 가상', '2주 후 가상', '30분 뒤 가상', '1시간 후 가상', '3시간 뒤에 보자는 말', '주말 가상', '월말까지 가상', '내년 가상', '28일 가상', '12월 가상', '12월 말 가상',
     '내일 모레 가상', '내일 12/28 가상', '오늘 금요일 가상', '14:00 15:00 가상', '내일 14:00 오후 3시 가상', '내일 다음주 가상']) {
     const r = when(t);
     assert.deepEqual(r, { date: null, time: null, endTime: null, rest: t, past: false, unknown: true }, t);
   }
+  // 주와 요일을 함께 쓴 것은 읽는다(2026-12-28 사용자 결정, 한 주는 월요일부터. NOW는 목요일)
+  assert.deepEqual(when('다음 주 월요일 가상'), W('2026-12-28', null, null, '가상'));
+  assert.deepEqual(when('다음주 일요일까지 가상'), W('2027-01-03', null, null, '가상'));
+  assert.deepEqual(when('이번주 금요일 14:00 가상'), W('2026-12-25', '14:00', null, '가상'));
   // 한 글자 요일은 날짜 뒤에서는 보통 낱말로 본다
   assert.deepEqual(when('내일 일 많음'), W('2026-12-25', null, null, '일 많음'));
 });
@@ -440,7 +444,9 @@ test('parseEvent: 끝 시각·하루 종일·자정 넘김·날짜 없음', () =
   const none = parseEvent('가상회의', NOW);
   assert.deepEqual([none.date, none.time, none.allDay, none.title], [null, null, false, '가상회의']);
   const u = parseEvent('다음주 월요일 가상회의 @회의실', NOW);
-  assert.deepEqual([u.unknown, u.date, u.location], [true, null, '회의실']);
+  assert.deepEqual([u.unknown, u.date, u.title, u.location], [false, '2026-12-28', '가상회의', '회의실']);
+  const w = parseEvent('다음주 가상회의 @회의실', NOW);
+  assert.deepEqual([w.unknown, w.date, w.location], [true, null, '회의실']);
   assert.equal(parseEvent('12/28 14:00', NOW).empty, true);
 });
 

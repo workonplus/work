@@ -243,7 +243,8 @@ function taskRows(tasks, today) {
   const lines = shown.map((t, i) => `${i + 1}. ${t.title} (${dueWord(t.due, today)})`);
   if (tasks.length > shown.length) lines.push(`외 ${tasks.length - shown.length}개`);
   const buttons = shown.map((t, i) => [btn(`${i + 1} 끝냄`, 'alerts.task_done', { id: t.id }), btn(`${i + 1} 내일로`, 'alerts.task_tomorrow', { id: t.id })]);
-  return { lines, buttons };
+  // tasks = 이 글의 할 일 번호(제목 없음). core가 서버 표에 적어, 뒤이어 친 `2번 금요일로`가 어느 할 일인지 찾는다.
+  return { lines, buttons, tasks: { list: shown.map(t => ({ id: t.id })), numbered: true, more: tasks.length - shown.length } };
 }
 
 export function buildMorning(a) {
@@ -262,12 +263,12 @@ export function buildMorning(a) {
     lines.push('', `${DAY_WORDS[a.lockIn]} 잠겨요. ${LOCK_DAYS}일 동안 직접 보낸 명령이 없어서요. 잠기면 알림도 멈춰요.`);
     buttons.push([btn('계속 쓰기', 'alerts.keep_using', {})]);
   }
-  return { text: lines.join('\n'), buttons, alert: a.key };
+  return { text: lines.join('\n'), buttons, alert: a.key, tasks: rows.tasks };
 }
 
 export function buildEvening(a) {
   const rows = taskRows(a.tasks, a.day);
-  return { text: [`오늘 마감인데 남은 할 일 ${a.tasks.length}개`, ...rows.lines].join('\n'), buttons: rows.buttons, alert: a.key };
+  return { text: [`오늘 마감인데 남은 할 일 ${a.tasks.length}개`, ...rows.lines].join('\n'), buttons: rows.buttons, alert: a.key, tasks: rows.tasks };
 }
 
 export function buildEvent(a) {
@@ -307,6 +308,7 @@ export function buildPrepDay(a, brief) {
 export function buildTask(a, task) {
   return {
     text: `할 일 · ${clip(task?.title || '(제목 없음)', 200)}`, alert: a.key,
+    tasks: { list: [{ id: a.item.taskId, item: a.item.id, hm: hmOf(a.item.atMs) }] },
     buttons: [[btn('끝냄', 'alerts.task_done', { id: a.item.taskId, item: a.item.id }), btn('1시간 뒤', 'alerts.item_later', { item: a.item.id, minutes: 60 }),
       btn('내일로', 'alerts.task_tomorrow', { id: a.item.taskId, item: a.item.id })]],
   };
@@ -394,7 +396,7 @@ async function sheetReply(ctx, google, a, now, tasksOnce) {
     if (!got.ok) return { again: got.again };
     if (!got.sheet) return {}; // 맞는 조직·기록이 없으면 보내지 않는다. 열쇠는 잡아 둬 같은 저녁에 다시 읽지 않는다.
     const made = buildSheet({ event: extra.event, sheet: got.sheet, tasks: await tasksOnce(), now });
-    return { reply: { text: made.text, alert: a.key, buttons: [...made.buttons.map(row => row.map(b => ({ ...b, ttl: BUTTON_TTL }))), [btn('이 회의 그만', 'alerts.meeting_mute', { id: a.event.id })]] } };
+    return { reply: { text: made.text, alert: a.key, tasks: made.tasks, buttons: [...made.buttons.map(row => row.map(b => ({ ...b, ttl: BUTTON_TTL }))), [btn('이 회의 그만', 'alerts.meeting_mute', { id: a.event.id })]] } };
   } catch { return { again: true }; }
 }
 
