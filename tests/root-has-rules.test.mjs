@@ -1,7 +1,7 @@
 // 앱 점검 05(이슈 #4488): html·body에서 시작하는 :has 고르개 수 문지기. 셈은 tests/root-has-rules.mjs, 기준표는 root-has-rules-baseline.json.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {rootHasSelectors, splitSelectors, compare, checkBaseline, scanApp} from './root-has-rules.mjs';
+import {rootHasSelectors, splitSelectors, compare, checkBaseline, scanApp, broadHasSelectors, rootHasGuarded, appCss} from './root-has-rules.mjs';
 
 test('html·body :has 고르개가 기준표보다 늘지 않았다(줄면 기준표도 줄인다)', () => {
   const {errors, reduced} = checkBaseline();
@@ -41,4 +41,17 @@ test('작업공간 껍데기·폰 자판 표시는 body와 html에 함께 붙고
   assert.equal(router.split('dataset.kptuView=').length, 2, '화면 표시를 붙이는 곳은 하나');
   // CSS는 html:has(body.표시)로 묻지 않는다.
   for (const f of ['topbar-actions.css', 'ui-standard.css', 'choice-sheet.css', 'ed-window.css', 'list-edit.css', 'record-sheet.css']) assert.doesNotMatch(read(f).replace(/\/\*[\s\S]*?\*\//g, ''), /:has\(body\./, f);
+});
+
+// CC149(화면 안 누름 반응): 요소 하나가 바뀔 때 온 문서의 모양을 다시 세지 않게.
+test(':has 뒤 끝 덩어리는 *·흔한 태그·[type]로 끝나지 않는다(온 문서를 다시 셈)', () => {
+  const css = `.a:has(>.b)>*{} .a:has(.b)>span:not(.c){} .a:has(>input:disabled)>input[type="date"]{} .a:has(.b) :is(.c,div){}
+    .a:has(.b)>.c{} .a:has(.b)>:is(.c,[data-x]){} .a:has(>*){} .a>span:has(.b){} .a:has(.b) .c span.d{} .a:has(.b)::after{}`;
+  assert.deepEqual(broadHasSelectors(css), ['.a:has(>.b)>*', '.a:has(.b)>span:not(.c)', '.a:has(>input:disabled)>input[type="date"]', '.a:has(.b) :is(.c,div)']);
+  const bad = appCss().flatMap(([file, text]) => broadHasSelectors(text).map(sel => `${file}: ${sel}`));
+  assert.deepEqual(bad, [], '\n' + bad.join('\n'));
+});
+test('html·body의 :has는 화면 이름표·자식만 보기·보일 때만 가운데 하나로 좁힌다', () => {
+  const bad = appCss().flatMap(([file, text]) => rootHasSelectors(text).filter(sel => !rootHasGuarded(sel)).map(sel => `${file}: ${sel}`));
+  assert.deepEqual(bad, [], '\n' + bad.join('\n'));
 });
