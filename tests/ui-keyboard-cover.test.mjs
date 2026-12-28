@@ -16,7 +16,7 @@ const exempt=[
  ['.ptx-sheet .ptr-foot','사진 속 글자 판(photo-text.js)의 [복사]·[노트로] 줄 — 판 안에 쓰는 칸이 없어 자판이 열리지 않는다'],
  ['.modal','팝업 창 바탕(칸이 그 안에 있음). 자판 위에서 끝나게 bottom만 맞춘다'],
  ['.modal-action-footer','팝업 아래 버튼 줄: 자판이 열리면 data-keyboard-open으로 제자리 흐름(base-ui.css)'],
- ['#profileView .tgc-actions','보낼 글 확인 단추 줄: 자기 칸(.tgc) 안에서만 붙고 그 칸에는 쓰는 칸이 없다(입력칸은 그 아래라 덮지 않음)'],
+ ['#profileView .tgc-actions','보낼 글 확인 단추 줄: 자기 칸(.tgc) 안에서만 붙고, 글을 고칠 때는 [취소]·[저장]이 자판 바로 위에 보여야 한다. 쓰는 칸 끝은 tg-confirm.js keepClear가 단추 줄 위로 올린다(tg-send-confirm.spec.mjs '폰 자판이 떠도…')'],
  ['.kptu-select-inset','보이지 않는 높이 재기 막대'],
  ['.kptu-select-menu','고르기 메뉴(누를 때만 열림)'],
  ['.home-choice-sheet','고르기 시트(칸이 그 안에 있음)'],

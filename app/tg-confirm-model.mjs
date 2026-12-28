@@ -41,6 +41,7 @@ export function draftView(draft, files) {
     id: String(draft.draft_id), hash: String(draft.content_hash), until: String(draft.expires_at || ''), text: String(draft.text || ''), people,
     left: (Array.isArray(draft.recipients) ? draft.recipients : []).length - people.length, // 10분 안에 같은 글을 받아 빠진 사람
     isNew: draft.confirm_level === 'strict' && people.some(p => p.isNew),
+    canEdit: draft.editable === true, // 글 고치기: 서버가 된다고 할 때만(서버가 아직 옛 판이면 이 칸이 없어 [수정]도 없다)
     ready: !list.some(f => f?.pending) && (!group || members !== null), // 방·인원수를 확인하지 못한 단체방 초안은 [보내기]를 열지 않는다
     files: list.map((f, index) => ({index, name: cleanName(f?.name) || '파일', size: fileSize(f?.size), photo: f?.as === 'photo', image: /^image\/(jpeg|png|webp|gif)$/.test(String(f?.mime || ''))})),
   };
@@ -57,6 +58,20 @@ const ERRORS = Object.freeze({
   TG_NOT_READY: '서버 준비가 아직 안 됐어요(관리자 설정 필요).',
   NOT_ALLOWED: '이 계정에서는 쓸 수 없어요.',
 });
+// 고친 글 저장(app_tg_send_app_edit). 화면 글과 서버 글을 견줄 때는 서버가 다듬는 모양(줄바꿈 한 가지, 앞뒤 빈 줄 뺌) 그대로 본다.
+export const TEXT_MAX = 4096;
+export const plainText = v => String(v ?? '').replace(/\r\n?/g, '\n').replace(/^[ \n\t]+|[ \n\t]+$/g, '');
+/** 저장하기 전에 아는 까닭(없으면 ''). 글자 수는 서버와 같게 글자(코드 포인트)로 센다. */
+export function textProblem(text, hasFiles = false) {
+  const n = [...plainText(text)].length;
+  if (!n && !hasFiles) return '보낼 글이 비었어요.';
+  return n > TEXT_MAX ? `글이 너무 길어요 · ${n.toLocaleString('ko-KR')}자 (${TEXT_MAX.toLocaleString('ko-KR')}자까지)` : '';
+}
+const EDIT_CODES = /\b(DRAFT_EXPIRED|DRAFT_CANCELLED|DRAFT_USED|CHANGED|BAD_INPUT|NOT_ALLOWED|NOT_FOUND|TG_NOT_CONNECTED)\b/;
+/** 저장 거절 이름: 서버 함수의 거절 글자, 함수가 아직 없으면 NOT_READY, 그 밖(끊김 등 됐는지 모름)은 ''. */
+export const editCode = err => err?.serverCode || EDIT_CODES.exec(String(err?.message || ''))?.[1] || (err?.status === 404 ? 'NOT_READY' : '');
+const EDIT_ERRORS = Object.freeze({NOT_READY: '아직 준비 중이에요. 쓴 글은 그대로 있어요.', BAD_INPUT: '저장할 수 없는 글자가 들어 있어요.'});
+export const editError = code => EDIT_ERRORS[code] || (ERRORS[code] && code !== 'CHANGED' ? ERRORS[code] : '저장하지 못했어요. 쓴 글은 그대로 있어요.');
 export const confirmError = err => ERRORS[String(err?.serverCode || '')] || '보내지 못했어요. 다시 눌러 주세요.';
 
 /** 보낸 일의 지금 상태(서버 기록) → 한 줄 + 못 간 사람. 아직 확인 전이면 null. going=true면 아직 보내는 중. */

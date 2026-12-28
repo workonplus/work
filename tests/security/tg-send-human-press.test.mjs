@@ -99,3 +99,20 @@ test('서버: 단체방 일은 사람이 앱에서 확인한 일만 견줄 인�
   // 보내기 직전: 인원수를 못 읽으면(null) 보내지 않는다.
   assert.match(h, /if \(!g \|\| g\.members == null \|\| g\.members < 1\) reason = "GONE";/);
 });
+
+test('글 고치기: 부르는 곳은 확인 칸 자료 파일 한 곳(서버·AI 연결·폰 앱에는 없음), 고치는 동안 [보내기]가 없고 보내는 해시는 서버가 돌려준 것뿐', () => {
+  assert.deepEqual(having(/app_tg_send_app_edit|app_tg_send_edit_core/), ['app/tg-confirm-data.js']);
+  assert.deepEqual(files.filter(f => f.name.startsWith('app/') && /\beditDraft\b/.test(f.text)).map(f => f.name).sort(), ['app/tg-confirm-data.js', 'app/tg-confirm.js']);
+  const data = read('app/tg-confirm-data.js'), src = read('app/tg-confirm.js');
+  // 보내는 것은 초안·지금 해시·글뿐이고, 화면 값은 서버 답(글·해시 한 쌍)으로만 바뀐다.
+  assert.match(data, /body: \{p_job: d\.id, p_hash: d\.hash, p_text: text\}/);
+  assert.match(data, /const next = \{\.\.\.d, text: out\.text, hash: String\(out\.content_hash\)/);
+  const send = src.slice(src.indexOf('async function send(button)'), src.indexOf('async function cancel()'));
+  assert.match(send, /const d = shown;\s*if \(editing\) return;/);
+  assert.equal(src.match(/data-tgc-send\$\{/g).length, 1); // [보내기]를 그리는 자리는 보는 글일 때 한 곳
+  const sql = read('supabase/migrations/20270104000000_tg_send_app_edit.sql').replace(/--[^\n]*/g, '');
+  for (const name of ['private.app_tg_send_edit_core', 'public.app_tg_send_app_edit']) {
+    const fn = sql.slice(sql.indexOf(`create function ${name}(`), sql.indexOf(`revoke all on function ${name}(`));
+    assert.match(fn, /auth\.uid\(\)\) is null or coalesce\(\(select auth\.jwt\(\)\) ->> 'client_id', ''\) <> ''/, name);
+  }
+});
