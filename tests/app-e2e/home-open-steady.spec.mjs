@@ -24,25 +24,3 @@ for (const [name, width] of [['폰', 412], ['좁은 폰', 344], ['펼친 폴드'
     expect(Math.abs(after.input - before.input), `오늘 한 일 ${before.input} → ${after.input}`).toBeLessThan(ROW);
   });
 });
-
-test.describe('지난번 줄 수를 따른다', () => {
-  test.use({viewport: {width: 412, height: 900}});
-  test('다가오는 일이 없는 계정은 두 번째부터 그 자리를 비워 두지 않는다', async ({page}) => {
-    const holds = {};
-    await openHome(page, {holds, milestones: false});
-    const input = page.locator('#homeView ' + INPUT).first(), wait = page.locator('#homeView [data-journal-sheet-wait]');
-    await expect(page.locator('#homeView [data-today-sheet]')).toBeVisible();
-    await expect(wait).toHaveCount(0);
-    await expect(input).toBeVisible();
-    const done = await top(page, INPUT);
-    const gate = hold();
-    for (const key of ['google-tasks', 'google-calendar', 'app_project_milestones']) holds[key] = gate.wait;
-    await page.reload();
-    await expect(wait).toBeVisible();
-    await expect(page.locator('#homeView [data-journal-dday-wait]')).toHaveCount(0);
-    expect(Math.abs(await top(page, INPUT) - done)).toBeLessThan(ROW / 2);
-    // 남기는 것은 줄 개수뿐이다(제목·내용 없음).
-    expect(await page.evaluate(() => Object.entries(localStorage).filter(([k]) => k.includes('home-rows-v1')).map(([, v]) => v))).toEqual(['2,0,1,1']);
-    gate.free();
-  });
-});

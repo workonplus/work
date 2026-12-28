@@ -209,7 +209,7 @@ export function mountGoals(el, rt = window.KPTURuntime) {
     const rows = apps.map((a, i) => `<button type="button" class="row-act gl-ap" data-gl-app="${i}"><span class="gl-ap-w gl-nm">${esc(a.co)}</span><span class="gl-ap-w">${esc(a.pos)}</span><span class="gl-ap-w">${esc(due(a))}</span><span class="gl-ap-w">${esc(stageName(a.stage))}</span><span class="gl-ap-w">${esc(a.next)}</span>`
       + `<span class="gl-ap-n"><span class="gl-a1"><span class="gl-nm">${esc(a.co)}</span><span class="gl-mt">${esc(a.pos)}</span></span><span class="gl-a2">${esc([stageName(a.stage), `마감 ${due(a)}`, a.next].filter(Boolean).join(' · '))}</span></span></button>`).join('');
     const docRows = docs.map((d, i) => `<div class="gl-ln"><button type="button" class="row-act gl-tx gl-tx-btn" data-gl-doc-edit="${i}">${esc(d.n)}<small>${esc(d.v)}판${d.d ? ` · ${esc(mdLabel(d.d))}` : ''} · 낸 곳 ${esc(d.used)}</small></button>${small('＋ 새 판', `data-gl-doc="${i}"`)}</div>`).join('');
-    return sec(`지원한 곳 ${apps.length}`, small('＋ 추가', 'data-gl-app-add'), `<div class="gl-box gl-aps">${apps.length ? `<div class="gl-ap gl-ap-hd"><span>회사</span><span>자리</span><span>마감</span><span>지금 단계</span><span>다음 할 것</span></div>${rows}` : emptyHtml('아직 지원한 곳이 없어요')}</div>`, ' data-gl-sec="apps"')
+    return sec(`지원한 곳 ${apps.length}`, small('＋ 추가', 'data-gl-app-add'), `<div class="gl-box gl-aps">${apps.length ? `<div class="gl-ap gl-ap-hd"><span>회사</span><span>자리</span><span>마감</span><span>지금 단계</span><span>다음 할 것</span></div>${rows}` : emptyHtml('지원한 곳이 없어요')}</div>`, ' data-gl-sec="apps"')
       + sec('서류 판', small('＋ 추가', 'data-gl-doc-add'), docs.length ? `<div class="gl-box">${docRows}</div>` : '', ' data-gl-sec="docs"');
   }
   function linksHtml(g) {

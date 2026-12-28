@@ -22,7 +22,10 @@ export async function noteViewOpen(page, name) {
     if (cell === 'marks' && name === 'highlight') await page.locator('.nv-switch [data-note-view="highlight"]').click();
     return;
   }
-  if (!(await page.locator('.nv-switch[data-nv-group="note"]:visible').count())) await noteCell(page, 'note').click(); // 다른 칸(보드·달력·밑줄·메모)에 있으면 [노트] 칸부터
+  if (!(await page.locator('.nv-switch[data-nv-group="note"]:visible').count())) { // 다른 칸(보드·달력·밑줄·메모)에 있으면 [노트] 칸부터. 펼친 폴드 좁은 메뉴는 칸 머리가 그 줄이다(CC149-K).
+    const cell = noteCell(page, 'note');
+    await ((await cell.count()) ? cell : page.locator('#appView > .app-nav .nav-btn[data-menu-id="note"]')).click();
+  }
   await page.locator(`.nv-switch [data-note-view="${name}"]`).click();
 }
 

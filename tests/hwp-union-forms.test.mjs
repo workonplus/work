@@ -119,7 +119,7 @@ test('screen code: the weekly original upload goes through saveUnionForm',()=>{
   // 요청 #4189: HWP [노조 서식으로 만들기](서식 먼저 올리기 창 포함)는 지웠다. 서식이 없으면 [노조 양식으로 새 문서]가 업무 자료에 올리라고 안내한다.
   const lab=readFileSync(new URL('../app/hwp-lab.js',import.meta.url),'utf8');
   assert.doesNotMatch(lab,/openFormUploadDialog|startConvert/);
-  const journal=readFileSync(new URL('../app/journal.js',import.meta.url),'utf8');
+  const journal=['journal.js','weekly-blank.js'].map(f=>readFileSync(new URL('../app/'+f,import.meta.url),'utf8')).join('');
   assert.match(journal,/saveUnionForm\(file/);
 });
 
@@ -151,7 +151,7 @@ test('S68-21: 서식 분류 이름은 얼굴 단어, 저장된 값은 그대로 
 });
 
 test('S68-21: 내 양식 저장 안내는 실제로 들어간 분류 이름을 쓴다',()=>{
-  const journal=readFileSync(new URL('../app/journal.js',import.meta.url),'utf8');
+  const journal=['journal.js','weekly-blank.js'].map(f=>readFileSync(new URL('../app/'+f,import.meta.url),'utf8')).join('');
   assert.doesNotMatch(journal,/자료실 '노조 서식'에 두었어요/);
   assert.match(journal,/upCategory = up\.document\.category/);
 });

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {HOME_CELLS, pairCols, applyHomeCells} from '../app/home-cells.mjs';
+import {HOME_CELLS, HOME_ROWS, homeRowsMemory, pairCols, applyHomeCells} from '../app/home-cells.mjs';
 // HOME-줄마다두칸(요청 #3949 재발): 폴드 펼침 홈 칸은 칸 수가 몇이든 줄마다 두 칸씩 짝지어지고, 짝 없는 마지막 칸만 전체 폭(solo)이다.
 test('pairCols: 칸 수가 바뀌어도 1·2 번갈아, 홀수면 마지막만 solo', () => {
   assert.deepEqual(pairCols(0), []);
@@ -31,3 +31,14 @@ test('applyHomeCells: 보이는 칸만 읽는 순서대로 짝짓고 숨김·빈
   assert.deepEqual(cells.map(c => c.attrs.get('data-cell-col') ?? null), ['1', '2', '1', null, '2', null]);
 });
 test('applyHomeCells: day가 없으면 아무것도 안 한다', () => { assert.doesNotThrow(() => applyHomeCells(null)); });
+
+test('홈 뼈대 줄 수: 처음은 기본값, 읽은 뒤는 그 개수(한도 안), 사람이 바뀌면 처음부터', () => {
+  let id = 'a';
+  const rows = homeRowsMemory({context: {read: () => ({user: {id}})}});
+  assert.deepEqual(rows.read(), {...HOME_ROWS});
+  rows.keep({e: 0, d: 0, s: 9}); rows.keep({t: 3});
+  assert.deepEqual(rows.read(), {e: 0, d: 0, s: 2, t: 3});
+  id = 'b';
+  assert.deepEqual(rows.read(), {...HOME_ROWS});
+  assert.deepEqual(HOME_ROWS, {e: 2, d: 1, s: 1, t: 1});
+});
