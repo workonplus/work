@@ -293,6 +293,10 @@ export function specsFor(names, specs) {
 export const REPEAT_COUNT = 20;
 export const TESTS_PER_PART = 10;
 export const MAX_REPEAT_PARTS = 24;
+// GitHub matrix 한도. 넘으면 반복 job이 칸을 하나도 못 만들고 검사 전체가 실패한다(CC151-E, 290칸에서 실제로 일어남).
+export const MAX_MATRIX_CELLS = 256;
+// 256칸을 넘을 때 칸 목표 시간(PART_BUDGET_MINUTES)을 이만큼씩 늘려 다시 묶는다.
+const BUDGET_STEP_MINUTES = 5;
 // 시험 한 번(반복 1회) 평균 걸린 시간(workers 2, 초). 근거: 실행 46321940752의 journal.spec.mjs 3/7 갈래가
 // 700번을 28.9분에 끝냄 → 1734초 / 700 ≈ 2.48초. 넉넉히 2.5초로 본다.
 export const SECONDS_PER_RUN = 2.5;
@@ -498,27 +502,75 @@ export function listedLines(report) {
 }
 // counts: Map<spec, 실제 시험 수>. 대상마다 실제 수가 없거나 0이면 실패(덜 돌리지 않음).
 // narrow: Map<spec, narrowRepeat 결과>(없으면 파일 전체). filter = playwright에 넘길 인자(파일 또는 '파일:줄' 여럿, 공백 구분).
+// 칸 = matrix 한 줄. 보통은 파일마다 1칸(시험 TESTS_PER_PART개 넘으면 갈래마다 1칸)이고, 그렇게 세어 MAX_MATRIX_CELLS를 넘을 때만
+// packRepeat로 짧은 파일을 한 칸에 묶고 긴 파일의 갈래를 줄인다(반복 횟수·시험은 그대로).
+const minutesFor = runs => (runs * SECONDS_PER_RUN) / 60;
+const timeoutFor = minutes => Math.max(BASE_PART_TIMEOUT_MINUTES, Math.ceil(minutes * 1.5 + SETUP_MINUTES));
+const runsFor = (item, total) => Math.ceil((item.tests * REPEAT_COUNT) / total);
+const partsFor = tests => Math.min(MAX_REPEAT_PARTS, Math.max(1, Math.ceil(tests / TESTS_PER_PART)));
+// 칸 목표 budget(분)으로 묶기: budget 안에 드는 파일은 갈래 없이 두고 큰 것부터 budget까지 한 칸에 담는다(first-fit).
+// 더 긴 파일은 갈래 하나가 budget 안에 들게(최대 MAX_REPEAT_PARTS) 나누고 다른 파일과 섞지 않는다(--shard는 명령 전체에 걸림).
+function packRepeat(items, budget) {
+  const sharded = [];
+  const bins = [];
+  const singles = [];
+  for (const item of items) {
+    const minutes = minutesFor(runsFor(item, 1));
+    if (minutes <= budget) singles.push(item);
+    else sharded.push({item, total: Math.min(MAX_REPEAT_PARTS, Math.ceil(minutes / budget))});
+  }
+  // 묶음 시간은 파일마다 올림한 실행 수의 합.
+  singles.sort((a, b) => b.tests - a.tests || (a.spec < b.spec ? -1 : 1));
+  for (const item of singles) {
+    const runs = runsFor(item, 1);
+    const bin = bins.find(b => minutesFor(b.runs + runs) <= budget);
+    if (bin) { bin.items.push(item); bin.runs += runs; } else bins.push({items: [item], runs});
+  }
+  return {sharded, bins, count: sharded.reduce((n, p) => n + p.total, 0) + bins.length};
+}
 export function repeatPlan(targets, counts, narrow = new Map()) {
-  const out = [];
-  const notes = [];
-  for (const spec of targets) {
+  const items = targets.map(spec => {
     const all = counts.get(spec);
     if (!Number.isInteger(all) || all < 1) throw new Error(`${spec}: 실제 시험 수를 셀 수 없음(목록에 없음)`);
     const picked = narrow.get(spec);
     const tests = picked ? picked.tests : all;
     const filter = picked ? picked.lines.map(l => `${spec}:${l}`).join(' ') : spec;
-    const total = Math.min(MAX_REPEAT_PARTS, Math.max(1, Math.ceil(tests / TESTS_PER_PART)));
-    const runs = Math.ceil((tests * REPEAT_COUNT) / total);
-    const minutes = (runs * SECONDS_PER_RUN) / 60;
-    const timeout = Math.max(BASE_PART_TIMEOUT_MINUTES, Math.ceil(minutes * 1.5 + SETUP_MINUTES));
+    return {spec, all, tests, filter, narrowed: Boolean(picked)};
+  });
+  const note = (item, total) => {
+    const runs = runsFor(item, total);
+    const minutes = minutesFor(runs);
+    const timeout = timeoutFor(minutes);
     if (timeout > MAX_PART_TIMEOUT_MINUTES) {
-      throw new Error(`${spec}: 시험 ${tests}개 × ${REPEAT_COUNT}번을 ${total}갈래로 나눠도 갈래마다 약 ${minutes.toFixed(1)}분 — 시간 제한 ${MAX_PART_TIMEOUT_MINUTES}분을 넘음(시험 파일을 나눠야 함)`);
+      throw new Error(`${item.spec}: 시험 ${item.tests}개 × ${REPEAT_COUNT}번을 ${total}갈래로 나눠도 갈래마다 약 ${minutes.toFixed(1)}분 — 시간 제한 ${MAX_PART_TIMEOUT_MINUTES}분을 넘음(시험 파일을 나눠야 함)`);
     }
-    const over = minutes > PART_BUDGET_MINUTES;
-    notes.push({spec, tests, all, narrowed: Boolean(picked), total, runs, minutes: Math.round(minutes * 10) / 10, timeout, over});
-    for (let shard = 1; shard <= total; shard++) out.push({spec, filter, shard, total, timeout});
+    return {spec: item.spec, tests: item.tests, all: item.all, narrowed: item.narrowed, total, runs, minutes: Math.round(minutes * 10) / 10, timeout, over: minutes > PART_BUDGET_MINUTES};
+  };
+  const shardsOf = (item, total, timeout) => Array.from({length: total}, (_, i) => ({spec: item.spec, filter: item.filter, shard: i + 1, total, timeout}));
+  const notes = items.map(item => note(item, partsFor(item.tests)));
+  const cells = notes.reduce((n, x) => n + x.total, 0);
+  if (cells <= MAX_MATRIX_CELLS) return {repeat: notes.flatMap((n, i) => shardsOf(items[i], n.total, n.timeout)), notes};
+  for (let budget = PART_BUDGET_MINUTES; timeoutFor(budget) <= MAX_PART_TIMEOUT_MINUTES; budget += BUDGET_STEP_MINUTES) {
+    const {sharded, bins, count} = packRepeat(items, budget);
+    if (count > MAX_MATRIX_CELLS) continue;
+    const bySpec = new Map();
+    const repeat = [];
+    for (const {item, total} of sharded) {
+      const n = note(item, total);
+      bySpec.set(item.spec, n);
+      repeat.push(...shardsOf(item, total, n.timeout));
+    }
+    bins.forEach((bin, k) => {
+      for (const item of bin.items) bySpec.set(item.spec, note(item, 1));
+      repeat.push({
+        spec: bin.items.length === 1 ? bin.items[0].spec : `묶음 ${k + 1}: 파일 ${bin.items.length}개`,
+        filter: bin.items.map(i => i.filter).join(' '),
+        shard: 1, total: 1, timeout: timeoutFor(minutesFor(bin.runs)),
+      });
+    });
+    return {repeat, notes: items.map(i => bySpec.get(i.spec)), packed: {cells, budget}};
   }
-  return {repeat: out, notes};
+  throw new Error(`반복 칸 ${cells}개를 묶어도 ${MAX_MATRIX_CELLS}칸·시간 제한 ${MAX_PART_TIMEOUT_MINUTES}분 안에 넣을 수 없음(PR을 나눠야 함)`);
 }
 // 실제 목록 얻기(기본: 같은 설정·chromium으로 playwright --list). 시험에서는 lister를 바꿔 끼운다.
 export function listWithPlaywright(specs) {
@@ -544,8 +596,9 @@ export function planRepeat(changed, testFiles, lister = listWithPlaywright, diff
   }
   return repeatPlan(targets, counts, narrow);
 }
-export function repeatSummary({repeat, notes}, testFiles) {
+export function repeatSummary({repeat, notes, packed}, testFiles) {
   const lines = [`repeat(${REPEAT_COUNT}번)=${repeat.length}칸`];
+  if (packed) lines.push(`묶음: 파일마다 나누면 ${packed.cells}칸이라 ${MAX_MATRIX_CELLS}칸을 넘어, 칸 목표 ${packed.budget}분으로 짧은 파일을 한 칸에 묶음(반복 ${REPEAT_COUNT}번·시험은 그대로)`);
   if (!notes.length) return [...lines, '대상 없음'].join('\n');
   lines.push('', '| 시험 파일 | 반복할 시험 수 | 파일 전체 시험 수 | 옛 정규식 수 | 갈래 | 갈래당 실행 | 예상(분) | 시간 제한(분) | 목표 20분 |', '|---|---|---|---|---|---|---|---|---|');
   for (const n of notes) {
