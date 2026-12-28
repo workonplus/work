@@ -22,18 +22,21 @@ panel('mindView', '휴식', '<div class="life-body" data-life-mind></div>');
 panel('occasionsView', '경조사', '<div class="life-body" data-life-occasions></div>');
 panel('goalsView', '준비', '<div class="life-body" data-life-goals></div>');
 
-let repeat = null, habitsStale = false;
+let repeat = null;
 function enterHabits() {
   const box = document.querySelector('#habitsView [data-life-habits]');
   if (!box) return;
-  if (!repeat) repeat = mountHomeRepeat({host: document.createElement('div'), rt, today: () => todayKey(), scope: () => ownerScope(rt), isOff: () => false, onHide: () => {}, page: true});
-  // 기능 점검 12/28: 다른 화면(홈 줄)을 다녀왔으면 다시 읽는다 — 이 화면은 홈 줄과 체크를 따로 들고 있어, 홈에서 한 체크를 모른 채 옛 모습으로 남으면 다시 눌렀을 때 거꾸로 저장됐다.
-  if (habitsStale) { habitsStale = false; repeat.reload(); }
-  repeat.render(todayKey());
+  if (repeat) repeat.refresh(todayKey()); // 다시 들어옴: 보던 카드를 둔 채 다시 읽는다(홈에서 누른 칩이 옛 모습으로 남지 않게)
+  else { repeat = mountHomeRepeat({host: document.createElement('div'), rt, today: () => todayKey(), scope: () => ownerScope(rt), isOff: () => false, onHide: () => {}, page: true}); repeat.render(todayKey()); }
   repeat.openPage(box);
   const asked = takeLifeOpen(rt); if (asked) repeat.openText(asked); // 찾기에서 온 근력 운동 내용
   const day = takeHabitDay(ownerScope(rt)); if (day) repeat.openDay(day.id, day.day); // 그날 기록의 습관 줄에서 옴
 }
+// 화면을 연 채 자정을 넘겼으면: 다시 보일 때 새 날로 읽고 그린다(할 일 화면과 같은 때).
+const newDay = () => { if (repeat && document.visibilityState === 'visible' && window.KPTURouter?.current === 'habits' && repeat.day() !== todayKey()) repeat.refresh(todayKey()); };
+document.addEventListener('visibilitychange', newDay);
+window.addEventListener('focus', newDay);
+window.addEventListener('pageshow', newDay);
 let wardrobe = null;
 async function enterWardrobe() {
   const box = document.querySelector('#wardrobeView [data-life-wardrobe]');
@@ -44,7 +47,7 @@ async function enterWardrobe() {
 // 이 화면을 떠나면 홈 줄이 다음에 열릴 때 서버 값을 다시 읽는다(여기서 칠한 칸이 홈 줄 칩에 바로 보이게).
 window.addEventListener('kptu:view-changed', event => {
   if (['habits', 'wardrobe', 'plants', 'mind', 'occasions', 'goals'].includes(event.detail?.view)) return;
-  if (repeat) { habitsStale = true; window.dispatchEvent(new CustomEvent('kptu:repeat-stale')); }
+  if (repeat) window.dispatchEvent(new CustomEvent('kptu:repeat-stale'));
 });
 // 식물: 처음 여는 길은 view-loader(plants)가 life-plants.js를 불러 첫 그림까지 마친다. 다시 들어올 때는 그 모듈이 새로 읽는다.
 async function enterPlants() {

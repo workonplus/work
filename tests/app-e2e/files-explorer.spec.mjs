@@ -145,7 +145,7 @@ for (const width of [884, 1440]) {
     await expect(row(page, 'gd:gdDoc1').locator('.fx-tag')).toHaveText('업무 자료 · 글자 맞음');
     await expect(row(page, 'gd:gdDoc1').locator('.fx-path')).toHaveText('구글 드라이브 › 가짜 업무 공간');
     await expect(root(page).locator(':is(.fx-crumb-now, .ft-focus-name)')).toHaveText('찾은 것 1 · 이름 0 · 업무 자료 글자 1');
-    expect(server.calls.filter(c => c.what === 'app_cloud_find_in').at(-1).body).toEqual({ p_sources: ['od', 'gd'], p_query: '협약', p_shelf: null, p_limit: 200 });
+    expect(server.calls.filter(c => c.what === 'app_cloud_find_in').at(-1).body).toEqual({ p_sources: ['od', 'gd'], p_query: '협약', p_shelf: null, p_limit: 300 });
     expect(await noWideScroll(page)).toBe(true);
     expect(errors).toEqual([]);
   });

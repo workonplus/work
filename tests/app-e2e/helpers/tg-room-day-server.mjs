@@ -104,6 +104,9 @@ export async function installTgServer(page,{items,roomDays=roomDayRows(),writes=
    return r.fulfill({json:Number(q.get('offset')||0)?[]:seen.filter(x=>x.seen_at).map(x=>({room_key:x.room_key,day:x.day,seen_at:x.seen_at,updated_at:x.updated_at||x.seen_at}))});
   }
   if(q.get('hidden_at')==='not.is.null')return r.fulfill({json:roomDays.filter(x=>x.hidden_at).map(x=>({room_key:x.room_key,day:x.day,hidden_at:x.hidden_at}))});
+  // 방 상세는 여러 날을 한 번에 묻는다(day=in.(…), select=day,parts — feed-data.js readRoomDays).
+  const many=/^in\.\((.*)\)$/.exec(q.get('day')||'')?.[1].split(',');
+  if(many)return r.fulfill({json:roomDays.filter(x=>x.room_key===eq(q,'room_key')&&many.includes(x.day)).map(x=>({day:x.day,parts:x.parts}))});
   const rd=roomDays.find(x=>x.room_key===eq(q,'room_key')&&x.day===eq(q,'day'));
   return r.fulfill({json:rd?[{parts:rd.parts,hidden_at:rd.hidden_at}]:[]});
  });

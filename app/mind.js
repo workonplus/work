@@ -127,6 +127,14 @@ function syncBacks() {
     S.backs.push(layer); layer.open();
   }
 }
+// 새로고침 제자리(라우터 setPlace): 펼친 묶음과 '지난 날'을 주소(ms)에 적고, 들어올 때 읽어 그대로 펼친다. 적던 칸·펼친 기록은 남기지 않는다.
+const writePlace = () => window.KPTURouter?.setPlace?.('mind', {ms: [...S.open.filter(k => !base().includes(k)), ...(S.past ? ['past'] : [])].join('.') || null});
+function readPlace() {
+  if (depth()) return;
+  const at = String(window.KPTURouter?.place?.('mind')?.ms || '').split('.');
+  for (const k of at) if (Object.hasOwn(NAME, k)) openSec(k);
+  if (at.includes('past')) S.past = true;
+}
 function reset() { leaveForm(); S.open = base(); S.past = false; S.more.clear(); }
 // 다른 화면으로 떠남: 라우터는 떠난 화면의 겹을 이미 잊었다.
 function leaveView() { reset(); S.backs.splice(0).forEach(layer => layer.close({fromBack: true})); }
@@ -293,7 +301,7 @@ function render() {
   for (let f = S.form; f; f = f.under) if (f.id && !rowOf(f.k, f.id)) { S.form = f.under && rowOf(f.under.k, f.under.id) ? f.under : null; break; }
   if (!box.querySelector('.mind-page')) { S.html.clear(); box.innerHTML = frame(); }
   for (const el of box.querySelectorAll('[data-mind-sec]')) paintSec(el, el.dataset.mindSec);
-  if (window.KPTURouter?.current === 'mind') syncBacks();
+  if (window.KPTURouter?.current === 'mind') { syncBacks(); writePlace(); }
 }
 const synced = k => S.html.set(k, secHtml(k)); // 글 칸에 친 것은 화면이 이미 맞다 — 다음 그리기가 그 칸을 갈지 않게 적어 둔다
 // 누른 줄이 화면에서 제자리에 있게(위 묶음이 접혀도 밀려 올라가지 않는다).
@@ -578,7 +586,7 @@ export function mountMind(box, rt = window.KPTURuntime) {
 function leaveIfMissing() { if (S.state === 'missing' && window.KPTURouter?.current === 'mind') window.KPTURouter.go?.('home', {source: 'delegated'}); }
 /** 칸에 들어올 때마다: 새로 읽고 그린다. 서버가 거절하거나 표가 없으면 아무것도 그리지 않고 홈으로. */
 export async function enterMind() {
-  render();
+  readPlace(); render();
   const state = await load({fresh: S.state === 'ready'});
   render();
   leaveIfMissing();
@@ -624,4 +632,4 @@ window.addEventListener('kptu:session-changed', () => {
 });
 // 화면 불러오기(view-loader mind)가 기다리는 첫 그림 약속: life.js가 만든 자리에 붙고, 자료를 다 받은 뒤 한 번 그린다.
 const firstBox = typeof document !== 'undefined' ? document.querySelector('#mindView [data-life-mind]') : null;
-window.__KPTU_MIND_READY__ = firstBox ? (mountMind(firstBox), load().then(() => { render(); })) : null;
+window.__KPTU_MIND_READY__ = firstBox ? (mountMind(firstBox), readPlace(), load().then(() => { render(); })) : null;

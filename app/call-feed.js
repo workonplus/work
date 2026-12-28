@@ -24,6 +24,7 @@ import {readFeed, readDays, readRaw, readOrganizations, setPinned, setHidden, sc
 import {createFeedPull} from './feed-pull.js';
 import {callCopyText} from './summary-copy-model.mjs';
 import {copyButtonHtml, copySummary} from './summary-copy.js';
+import {warmUsedKeys} from './area-org-picker.js';
 import {esc, newLinkBox, linkBoxHtml, openOrgPicker, saveLinkBox, orgName} from './feed-link.js';
 import {askConfirm} from './small-notice.js';
 import { chevHtml } from './fold-chevron.mjs';
@@ -504,6 +505,7 @@ function startWho(r) {
   if (!dropBoxes(() => startWho(rowOf(r.id)))) return;
   if (state.selected !== r.id) select(r.id);
   if (state.selected !== r.id) return;
+  if (!isPersonal(r)) warmUsedKeys(); // 이 상자의 [조직 선택]이 바로 열리게
   state.who = newWhoBox(r); paintDetail(); $('#cfDetail [data-cf-who-name]')?.focus({preventScroll:true});
 }
 function saveWho() {
@@ -642,6 +644,14 @@ window.addEventListener('kptu:view-changed', e => {
   if (e.detail?.view === 'calls') { if (!state.loaded || state.owner !== scopeOf(rt)) { if (!inFlight) void load(); } else paint(); return; }
   layer = null; boxLayer = null; state.link = null; state.who = null; state.sum = null; state.edit = null; state.confirm = null; state.box = 'work'; menu.close?.(null, true);
   window.dispatchEvent(new CustomEvent('kptu:where-item', {detail:{view:'calls', name:null}}));
+});
+// 조직을 새로 만들거나 이름을 바꿨다: 조직 선택의 재료만 다시 읽는다. 쓰던 칸이 열려 있으면 다시 그리지 않는다(선택 창은 열 때 이 값을 본다).
+window.addEventListener('kptu:suborganization-updated', async () => {
+  if (!state.loaded) return;
+  const owner = scopeOf(rt), got = await readOrganizations(rt).catch(() => null);
+  if (!got || !state.loaded || owner !== scopeOf(rt) || state.owner !== owner) return;
+  Object.assign(state, {orgs:got.orgs, mine:got.mine});
+  if (window.KPTURouter?.current === 'calls' && !state.link && !state.who && !state.sum && !state.edit) paint();
 });
 window.addEventListener('kptu:session-changed', () => { run++; inFlight = null; layer = null; boxLayer = null; undo = null; state = fresh(); if (view()) paint(); });
 pc.addEventListener?.('change', () => { if (view() && !view().classList.contains('hidden')) { if (pc.matches) for (const l of [layer, boxLayer]) l?.close(); if (pc.matches) { layer = null; boxLayer = null; } paint(); } });

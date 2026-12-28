@@ -19,7 +19,7 @@ import {fitAll} from './auto-grow.js';
 import {mountReorder, dropIndex} from './reorder-drag.js';
 import {notify, askConfirm, holdUndo, dropUndo, hideSmallNotices} from './small-notice.js';
 import {reviewPeriod, reviewMonth, shiftReviewPeriod, weekForMonth, periodOver, REVIEW_MINE} from './my-review-model.mjs';
-import {openReport, makeReport, making, inLine, readReport, writeEdit, readReportPhotos, rewriteTheme, writeKept} from './review-report-data.js';
+import {openReport, heldReport, makeReport, making, inLine, readReport, writeEdit, readReportPhotos, rewriteTheme, writeKept} from './review-report-data.js';
 import {createEdits, put, themeEdit, textEdit, dropTheme, moveTheme as themeTo, movedTo, findPara, newThemeId} from './review-edits.mjs';
 import {openReviewDay} from './review-day-data.js';
 import {dayPanelHtml, dayBoneHtml, dayFullHtml, dayPhotosHtml, foldStrip, dayTitle, insertAfterRow, holdRow} from './review-day-panel.js';
@@ -95,12 +95,15 @@ function dayHtml() {
 }
 // 일기 달력과 같은 그날 사진(readDayPhotosFor). 기간마다 한 번 읽고, 늦으면 온 뒤 한 번 다시 그린다.
 let dayPics = {key:'', got:null};
+const picsHeld = new Map(); // 받아 둔 기간별 그날 사진(이 탭 메모리만) — 본 기간으로 돌아오면 사진까지 처음부터 제 모양
 const shownOf = book => withDayPhotos(edits.shown(book), dayPics.key === `${book.kind}.${book.from}` ? dayPics.got || {} : {});
 const picsKey = () => `${st.kind}.${st.from}`;
 const PICS_MS = 1500;
+const ownerKey = () => { const c = rt.context.read(); return `${c?.user?.id || ''}|${c?.workspace?.id || ''}`; };
 function loadDayPics(run) {
-  const key = picsKey(), had = dayPics.key === key ? dayPics.got : null, box = dayPics = {key, got:had};
+  const key = picsKey(), had = dayPics.key === key ? dayPics.got : picsHeld.get(`${ownerKey()}|${key}`) || null, box = dayPics = {key, got:had}, owner = `${ownerKey()}|${key}`;
   const job = import('./review-report-data.js').then(m => m.readDayPhotosFor(reviewPeriod(st.kind, st.from), rt, today())).then(got => {
+    picsHeld.set(owner, got);
     if (dayPics !== box || JSON.stringify(got) === JSON.stringify(box.got)) return;
     box.got = got; if (live(run) && st.phase === 'shown' && `${st.book?.kind}.${st.book?.from}` === key && !adjusting) paint(); // 앞 기간이 아직 보이는 동안은 그리지 않는다
   }, () => {});
@@ -855,6 +858,9 @@ async function show(kind, from) {
   writePlace();
   const againButton = root.querySelector('[data-rr-again]'); if (againButton && moving()) { againButton.disabled = true; st.look = ''; } // 그림에 손을 댔으니 돌아오면 다시 그린다(다 읽기 전에 원래 기간으로 돌아와도 잠긴 채 남지 않게)
   const busy = making(kind, from, rt), pics = loadDayPics(run);
+  // CC149: 누른 것은 바로 반응한다 — 본 기간이면 받아 둔 보고서를 바로 그리고, 아래에서 다시 읽어 바뀌었을 때만 고친다.
+  const held = !busy && moving() ? heldReport(kind, from) : null;
+  if (held && (!usesPhone(held.report) || st.phone)) turn(held);
   try {
     if (!busy) {
       const got = await openReport(kind, from, rt, async report => { if (live(run) && usesPhone(report)) st.phone = await phoneOn(); });
@@ -865,7 +871,7 @@ async function show(kind, from) {
     }
     commitOpen(); Object.assign(st, {book:null, report:null, phase:'wait'}); paint();
     void finish(busy || makeReport(kind, from, rt), run);
-  } catch { if (live(run)) { commitOpen(); Object.assign(st, {book:null, report:null, phase:'fail'}); paint(); } }
+  } catch { if (live(run) && !(held && st.book && !moving())) { commitOpen(); Object.assign(st, {book:null, report:null, phase:'fail'}); paint(); } } // 받아 둔 것을 보이고 있으면 못 읽음으로 바꾸지 않는다
 }
 // 읽은(만든) 노트의 책으로 화면을 바꾼다. 읽는 사이 보던 책에 연 글 칸은 그 책에 먼저 저장한다.
 let lastBook = null;

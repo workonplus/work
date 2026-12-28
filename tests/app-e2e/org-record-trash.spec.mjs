@@ -197,10 +197,13 @@ test('TRASH-조직기록 1280: 메모·타임라인 [삭제]도 휴지통으로,
   // 열 때 한 번에: 목록 답이 오기 전에는 창이 뜨지 않고, 뜰 때 이미 머리 건수·줄·[휴지통 비우기]가 다 있다.
   let release; st.hold = new Promise(r => { release = r; });
   await page.locator('#soTeamMore').click();
-  await expect(page.locator('#soTeamMenu')).toBeHidden(); // 메뉴도 건수를 받은 뒤 그린다
+  // 메뉴는 건수를 기다리지 않고 바로 열린다(CC149, tap-instant.spec.mjs). 건수가 와도 줄 수·메뉴 자리와 크기는 그대로다.
+  const item = page.locator('#soTeamMenu [data-so-trash]'), menuShape = () => page.locator('#soTeamMenu').evaluate(m => { const r = m.getBoundingClientRect(); return [m.querySelectorAll('button').length, Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)]; });
+  await expect(item).toHaveText(/^휴지통( \d+)?$/);
+  const shape = await menuShape();
   release(); st.hold = null;
-  const item = page.locator('#soTeamMenu [data-so-trash]');
   await expect(item).toHaveText('휴지통 2');
+  expect(await menuShape()).toEqual(shape);
   release = null; st.hold = new Promise(r => { release = r; });
   await item.click();
   await page.waitForTimeout(300);

@@ -44,7 +44,7 @@ export function egressGroup(address) {
 }
 // marks: 목록 판(app_list_stamp·<표>_mark)을 아는 서버로 답한다(끄면 그 전 서버).
 // realFor: 자료를 바꿔 끼울 때 (작업공간 id, 사람 id) → 표들(기본 realTables, 바이트 예산은 budgetTables).
-export async function installSpeedServer(page, {delays = SPEED_DELAYS, features = ['outside'], real = false, realFor = realTables, marks = false} = {}) {
+export async function installSpeedServer(page, {delays = SPEED_DELAYS, features = ['outside'], real = false, realFor = realTables, marks = false, answer = null} = {}) {
   // real: '운영과 비슷한' 자료 양과 사진·드라이브 연결까지(speed-real-data.mjs). 끄면 예전처럼 거의 빈 계정이다.
   // counts: 주소별 요청 수(처음부터 끝까지). take(): 지난번 뒤로 나간 묶음별 {counts, bytes}를 돌려주고 비운다. pending: 답을 기다리는 요청 수. last: 마지막 답 시각.
   const today = await holdSpeedDay(page);
@@ -78,6 +78,8 @@ export async function installSpeedServer(page, {delays = SPEED_DELAYS, features 
       if (path === '/auth/v1/user') return ok(SPEED_USER);
       return ok({});
     }
+    // answer(주소, 몸, 방법): 재는 도구가 자기 자료로 답할 때. undefined면 아래 기본 답.
+    if (answer) { const got = answer(url, bodyOf(request), method, tables); if (got !== undefined) return ok(got); }
     if (path === '/functions/v1/google-calendar') {
       if (action === 'events') {
         await wait(delays.calendarEvents);

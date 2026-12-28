@@ -599,3 +599,13 @@ test('editor save reentry sends one create request',async({page})=>{
   await expect(page.locator('#gtTaskModal')).toBeHidden();
   expect(saves).toBe(1);
 });
+
+// 기능 점검 12/28 11번의 뒤: PC에서 화면이 바뀌면 떠 있던 창을 닫되, 그 화면을 받는 사이에 새로 연 창은 닫지 않는다.
+test('PC: 화면을 받는 동안 연 할 일 창은 화면이 바뀐 뒤에도 그대로 떠 있다',async({page})=>{
+  await mock(page);await mockLinkTargets(page);await login(page);
+  await page.waitForFunction(()=>window.KPTUGoogleTasks?.openEditor);
+  const late=await page.evaluate(()=>{const now=window.KPTURouter.go('tasks',{source:'qa'});window.KPTUGoogleTasks.openEditor();return !now&&window.KPTURouter.current!=='tasks'});
+  expect(late).toBe(true); // 아직 받는 중에 창을 열었다
+  await expect.poll(()=>page.evaluate(()=>window.KPTURouter.current)).toBe('tasks');
+  await expect(page.locator('#gtTaskModal')).toBeVisible();await expect(page.locator('#gtEditTitle')).toBeEditable();
+});
