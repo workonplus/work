@@ -140,6 +140,8 @@ function openPage(key){
 }
 // ‹: 이 화면 안에서 들어온 장이면 한 걸음 뒤로(폰 뒤로가기와 같음), 주소로 바로 열린 장이면 내 프로필로 바꿔 쓴다(뒤로 가면 앞 화면).
 function leavePage(){
+  // 그 장 안에서 고치던 칸이 열려 있으면(뒤로가기 한 겹) ‹도 폰 뒤로가기처럼 그 칸부터 닫는다.
+  if(window.KPTURouter?.current==='profile'&&history.state?.kptuLayers?.length){history.back();return}
   if(entered&&window.KPTURouter?.current==='profile'&&history.state?.kptuView==='profile'){entered=false;history.back();return}
   window.KPTURouter?.setSub?.('profile',null,{replace:true});show('');
 }
