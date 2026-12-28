@@ -6,6 +6,9 @@ test.beforeEach(async({page})=>{await installViewPrefsServer(page,{calendar_view
 import { writeFileSync } from 'node:fs';
 import { openSignedIn } from './helpers/session-login.mjs';
 import { installViewPrefsServer } from './helpers/view-prefs-server.mjs';
+import {noAhead} from './helpers/no-ahead.mjs';
+// 일정 화면 하나의 구글 요청을 센다: 쉬는 틈의 미리 열기(다른 화면이 읽는 그 주 일정·캘린더 목록)는 끈다(미리 열기는 speed-switch.spec.mjs).
+test.beforeEach(({page})=>noAhead(page));
 
 // Google Calendar 로딩 성능 측정(mock). Google API는 Edge Function 내부에서 호출되므로
 // Edge 호출 1회를 아래 모델로 Google 요청으로 환산한다(현재 Edge 코드 기준).

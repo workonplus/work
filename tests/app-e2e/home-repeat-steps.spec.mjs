@@ -438,10 +438,13 @@ test('1280: 저장을 보내는 사이 목록을 다시 읽어도(저장 전 값
   await page.locator('.app-nav [data-view="calendar"]').click();
   await expect(page.locator('#calendarView')).toBeVisible();
   await page.goBack();
+  // 저장이 가는 중이면 다시 읽기는 그 저장이 끝난 뒤에 한다(quick-act-core.mjs freshRead의 on, 12/28) — 저장 전 값을 아예 받지 않으므로 넣은 숫자를 덮을 답이 없다.
+  // (그 전에는 보내는 사이에도 읽었고, 받은 옛 값 위에 넣은 숫자를 덧씌워 보였다. 지금은 저장이 끝날 때까지 줄이 다시 읽기를 기다린다.)
+  await expect(page.locator('#homeView')).toBeVisible();
+  expect(reads()).toBe(before);
+  go();
   await expect.poll(reads).toBeGreaterThan(before);
   await expect(line(page).locator('[data-repeat-line]')).toHaveAttribute('aria-busy', 'false');
-  await expect(chip(page, '걷기')).toHaveAttribute('data-rec', 'true'); // 아직 보내는 중이어도 넣은 숫자
-  go();
   await expect.poll(() => live(f, TODAY)[0].data.steps).toBe(8000);
   await expect(chip(page, '걷기')).toHaveAttribute('data-rec', 'true');
   if (!await steps.count()) await chip(page, '걷기').click();

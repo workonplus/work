@@ -94,7 +94,7 @@ test('준비되지 않으면(로그인 안 됨) 열지 않는다', async () => {
 test('창은 상단 [+ 추가]의 열기 길을 쓰고 로더는 앱에서만 붙인다', () => {
   const topbar = readFileSync(new URL('../app/topbar-actions.js', import.meta.url), 'utf8');
   assert.match(topbar, /window\.KPTUQuickWrite=\{open\(kind\)\{\n  if\(kind==='update'\|\|kind==='note'\)return openWriter\(kind\);\n  if\(kind==='task'\)return openEventWindow\(true\);/);
-  const loader = readFileSync(new URL('../app/loader-v2.js', import.meta.url), 'utf8');
+  const loader = readFileSync(new URL('../app/after-first-screen.mjs', import.meta.url), 'utf8'); // 첫 화면 뒤에 시작하는 일(loader-v2.js가 첫 화면 뒤에 부른다)
   assert.match(loader, /if\(\/KPTUAndroid\/i\.test\(navigator\.userAgent\|\|''\)\)import\('\.\/phone-widget-write\.js'\)/);
 });
 

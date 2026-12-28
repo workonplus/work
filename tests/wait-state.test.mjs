@@ -86,7 +86,8 @@ test('메뉴 화면 처음 열기: 민트 상자 없이 가는 줄, 실패는 �
   assert.ok(loader.indexOf("import('./view-loader.js')") < loader.indexOf('result=await viewLoader.load(requested)'), '부품을 다 받은 뒤 화면 파일');
   assert.match(loader, /wait\.barHtml\(\)/);
   assert.match(loader, /wait\.failEl\(/);
-  assert.match(loader, /defer\(\(\)=>viewLoader\.warm\?\.\(\),\{timeout:8000\}\);/);
+  assert.match(read('after-first-screen.mjs'), /defer\(\(\)=>viewLoader\.warm\?\.\(\),\{timeout:8000\}\);/); // 쉬는 틈에 미리 받기: 첫 화면 뒤에 시작하는 일(loader-v2.js가 첫 화면 뒤에 부른다)
+  assert.match(loader, /import\('\.\/after-first-screen\.mjs'\)\.then\(m=>m\.startAfterFirstScreen\(window,viewLoader,defer\)\)/);
   assert.match(views, /hint\('modulepreload',path\)/);
   assert.match(views, /hint\('prefetch',path,'style'\)/);
   const warmBlock = views.slice(views.indexOf('const warmModules={'), views.indexOf('const warmed=new Set();'));

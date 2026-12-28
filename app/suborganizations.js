@@ -159,7 +159,8 @@ function bindSwipe(box){if(!box||soSwipeBox===box)return;soSwipeBox=box;soSwipe=
  run:(key,el)=>{const id=el.dataset.soOrg;if(key==='archive'||key==='restore')void toggleExcluded(id);else if(key==='rename')openEdit(id,{trigger:el});else if(key==='delete')void removeOrg(id)},
  select:{attr:'data-so-org',open:el=>{const id=el.dataset.soOrg;void startPick().then(()=>togglePick([id],null)).catch(err=>console.error('org pick',err))}}});if(soSwipeBox===box)soSwipe=h}).catch(err=>{if(soSwipeBox===box)soSwipeBox=null;console.error('org swipe',err)})}
 function mountQuiet(){if(soQuietFlight)return;soQuietEl=document.createElement('section');soQuietEl.className='so-quiet';soQuietEl.dataset.teamQuiet='';soQuietEl.hidden=true;soQuietEl.setAttribute('aria-labelledby','orgQuietTitle');placeQuiet(document.querySelector('#soOrganizationList'),picking());
- soQuietFlight=import('./org-quiet.js').then(({mountOrgQuiet})=>mountOrgQuiet(soQuietEl,{rt})?.refresh()).catch(err=>{soQuietFlight=null;console.warn('org quiet load',err?.message||err)})}
+ // 목록 맨 아래 한 줄이라 통화·텔레그램·주요 인물을 여러 번 읽는 셈은 보이는 화면의 읽기가 모두 끝난 뒤에 한다(KPTURuntime.quiet).
+ soQuietFlight=Promise.resolve(rt.quiet?.()).then(()=>import('./org-quiet.js').then(({mountOrgQuiet})=>mountOrgQuiet(soQuietEl,{rt})?.refresh())).catch(err=>{soQuietFlight=null;console.warn('org quiet load',err?.message||err)})}
 // MNU2: [설정…] 창 안 줄들. 쟁의 단계 관리·첨부 파일 저장 폴더… 는 누르면 창이 닫힌 뒤 예전 메뉴 줄과 같은 길로 그 창을 연다. '연락 없는 조직' 기준 [2주|3주|4주|6주|끄기]는 창 안 한 줄(통화·텔레그램 수집이 있는 작업공간만).
 const setRow=(value,label,extra='')=>`<button type="button" class="home-choice-row" style="--home-choice-depth:0" data-depth="0" data-sheet-value="${value}" data-so-set="${value}"${extra}><span class="home-choice-name">${esc(label)}</span></button>`;
 function quietSeg(){if(!quietShown||!quietMod)return '';const now=quietMod.weeksOf(window.KPTUViewPrefs?.get?.('quiet_weeks'));return '<div class="so-menu-label" id="soQuietLabel">'+esc(word("'연락 없는 조직' 기준"))+'</div><span class="ds-seg so-quiet-seg" role="group" aria-labelledby="soQuietLabel">'+quietMod.WEEK_CHOICES.map(w=>`<button type="button" class="ds-seg-btn" data-sheet-value="quiet:${w}" data-so-quiet="${w}" aria-pressed="${now===w}">${w?w+'주':'끄기'}</button>`).join('')+'</span>'}
@@ -264,7 +265,7 @@ async function readSummaries(){
   const newer=row=>{const at=Date.parse(row.occurred_at);if(ids.includes(row.organization_id)&&Number.isFinite(at)&&(!latest.has(row.organization_id)||at>Date.parse(latest.get(row.organization_id))))latest.set(row.organization_id,row.occurred_at);};
   const legacy=async()=>{
    for(let i=0;i<ids.length;i+=100){
-    const batch=ids.slice(i,i+100),found=new Set(),pageSize=500;
+    const batch=ids.slice(i,i+100),found=new Set(),pageSize=1000;
     for(let offset=0;current();offset+=pageSize){
      const rows=await api(`/rest/v1/app_suborganization_updates?organization_id=in.(${batch.map(encodeURIComponent).join(',')})&select=organization_id,occurred_at&order=occurred_at.desc,id.asc&limit=${pageSize}&offset=${offset}`);
      if(!Array.isArray(rows))throw Error('최근 기록을 확인하지 못했어요.');

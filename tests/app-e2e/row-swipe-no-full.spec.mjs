@@ -14,6 +14,9 @@ import { testOrigin } from './helpers/test-origin.mjs';
 import { openMeetingResult } from './helpers/meeting-open.mjs';
 import { clickSheetSub } from './helpers/shell-navigation.mjs';
 import { readingTrashRoutes, toTrash } from './helpers/reading-trash-server.mjs';
+import { noAhead } from './helpers/no-ahead.mjs';
+// 밀기 한 번이 서버에 쓰는지를 센다(POST로 가는 읽기 포함): 쉬는 틈의 미리 열기(다른 화면의 첫 읽기 — 목록 판 app_list_stamp 등)는 끈다(미리 열기는 speed-switch.spec.mjs).
+test.beforeEach(({ page }) => noAhead(page));
 // UI-스와이프메뉴만(S70-60, 사용자 2026-11-26 07:29 "스와이프 작동할 때 왼쪽으로 스와이프를 끝까지 한다고 해서 숨겨지면 안 돼.
 // 스와이프 메뉴가 여러 개 있기 때문에 일단 메뉴가 펼쳐지고 스와이프 작동은 그 메뉴를 눌렀을 때 돼야 돼"):
 // 공용 줄 밀기(app/row-swipe.js)를 쓰는 모든 폰 목록에서, 줄을 왼쪽·오른쪽으로 끝까지 밀었다 놓으면 칸(메뉴)만 펼쳐지고

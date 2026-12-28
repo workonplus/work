@@ -58,7 +58,7 @@ test('공유 받기 화면은 노트 기존 저장 길만 쓰고 기기에 저�
   for (const word of ['local' + 'Storage', 'session' + 'Storage', 'indexed' + 'DB', 'cach' + 'es.']) assert.equal(src.includes(word), false, word);
   assert.doesNotMatch(src, /\/functions\/v1\/|\/rest\/v1\//);
   assert.match(src, /KPTUAndroid/);
-  const loader = readFileSync(new URL('../app/loader-v2.js', import.meta.url), 'utf8');
+  const loader = readFileSync(new URL('../app/after-first-screen.mjs', import.meta.url), 'utf8'); // 첫 화면 뒤에 시작하는 일
   assert.match(loader, /import\('\.\/basket-share\.js'\)/);
 });
 

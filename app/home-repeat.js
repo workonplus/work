@@ -36,6 +36,7 @@ import {openBottomSheet, sheetWide} from './bottom-sheet.js';
 import {placeAnchored, clearAnchored} from './anchored-popup.js';
 import {bindLineHold} from './event-open.js';
 import {notify} from './small-notice.js';
+import {freshRead} from './quick-act.js';
 import {saveLook, saveAttrs, paintSave} from './save-guard.mjs';
 import {emptyHtml, failHtml, waitHtml, waitInlineHtml} from './wait-state.js';
 import {createAnchoredMenu} from './anchored-menu.js';
@@ -234,7 +235,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
     S.status = 'loading';
     steps.wake(); runs.wake();
     const mark = order?.mark();
-    const [got, entries] = await Promise.all([readRepeat({from, to}, rt), readEntries({from: linesFrom, to, kinds: LINE_KINDS}, rt).catch(() => null), page || sheet ? loadNotes() : null]);
+    const [[got, entries]] = await Promise.all([freshRead(() => Promise.all([readRepeat({from, to}, rt), readEntries({from: linesFrom, to, kinds: LINE_KINDS}, rt).catch(() => null)]), {on: /\/app_(repeat_\w+|trash_restore)$/}), page || sheet ? loadNotes() : null]);
     if (seq !== S.seq || key !== scope()) return;
     const kept = again; again = false;
     if (!got.ok) {

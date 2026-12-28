@@ -11,5 +11,7 @@ export default {
     await page.route(SB+'/rest/v1/app_suborganizations?**',r=>{const id=new URL(r.request().url()).searchParams.get('id');return r.fulfill({json:id?orgs.filter(o=>'eq.'+o.id===id):orgs})});
     await page.route(SB+'/rest/v1/app_suborganization_assignees?**',r=>{const q=new URL(r.request().url()).searchParams;return r.fulfill({json:q.get('user_id')?[{user_id:owner}]:orgs.map(o=>({organization_id:o.id,user_id:owner}))})});
     await page.evaluate(()=>window.KPTURouter.go('team'));
+    // PC 두 칸은 첫 조직의 상세를 저절로 연다. 그 상세가 오면 맨 위 위치 줄에 조직 이름이 붙어 찾기 칸 자리가 정해진다 — 그때까지 기다린다(누르기와 상관없는 움직임).
+    if(page.viewportSize().width>760)await page.locator('#wdOrgMore').waitFor();
   },
 };

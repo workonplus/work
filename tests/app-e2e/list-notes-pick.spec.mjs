@@ -1,5 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { start, id, F, otherDevice } from './helpers/list-notes.mjs';
+import { noAhead } from './helpers/no-ahead.mjs';
+// 고르기 창 하나의 읽기를 센다: 쉬는 틈의 미리 열기(노트 화면이 읽는 글)는 끈다(미리 열기는 speed-switch.spec.mjs).
+test.beforeEach(({ page }) => noAhead(page));
 // 나가는 데이터 05(요청 #4954): 노트 고르기 창(app/note-pick.js)도 그 한 벌을 쓴다.
 
 for (const width of [412, 1280]) {

@@ -6,6 +6,7 @@ import { routeMemos } from './helpers/memo-server.mjs';
 // 자판이 올라오며 창 크기가 바뀐다. 그때 글 화면이 다시 그려지며 메모 칸이 문서에서 잠깐 빠져 초점을 잃으면 자판이 바로 내려간다.
 // - 폰 412 터치: 짧은 본문(+ 원문 사이트의 소리 칸 대체 글자가 남은 본문)·긴 본문 모두, 메모 칸을 누르고 창 높이를 자판만큼 줄여도 초점·입력 유지 → [남기기] 저장.
 // - PC 1280: 그대로(창 크기를 바꿔도 쓰던 칸 초점 유지).
+// - 본문·메모 목록이 늦게 와서 다시 그려도 메모 칸은 같은 요소로 남는다(전에는 그때마다 칸이 새로 만들어져 막 누른 칸이 초점을 잃었다).
 // 글은 모두 지어낸 것.
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
 const SHORT = 'e4000000-0000-4000-8000-000000000001';
@@ -73,5 +74,29 @@ for (const c of cases) {
         expect(errors).toEqual([]);
       });
     }
+
+    test(`메모를 쓰는 중에 본문이 늦게 와도 쓰던 칸·커서가 그대로다 (${c.width})`, async ({ page }) => {
+      const { errors, memos } = await fixture(page, c.width, c.height);
+      let release; const held = new Promise(r => { release = r; });
+      await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_reading_items' && u.searchParams.get('id') === `eq.${LONG}` && /,body$/.test(u.searchParams.get('select') || ''),
+        async r => { await held; await r.fallback(); });
+      const th = await openItem(page, LONG), ta = th.locator('[data-cm-text]'), prose = page.locator('#readingView [data-rd-prose]');
+      await expect(prose).not.toContainText('가상 기사 1번째 문단');
+      const same = await ta.evaluateHandle(x => { window.__blurs = 0; x.addEventListener('blur', () => { window.__blurs++; }); return x; });
+      if (c.phone) await ta.tap(); else await ta.click();
+      await page.keyboard.type('앞뒤');
+      await page.keyboard.press('ArrowLeft');
+      release();
+      await expect(prose).toContainText('가상 기사 1번째 문단');
+      expect(await same.evaluate(x => x.isConnected && document.activeElement === x && window.__blurs === 0)).toBe(true);
+      await page.keyboard.type('·');
+      await expect(ta).toHaveValue('앞·뒤');
+      await th.locator('[data-cm-save]').click();
+      await expect.poll(() => memos.posts.length).toBe(1);
+      expect(memos.posts[0]).toMatchObject({ target_id: LONG, body: '앞·뒤' });
+      await expect(ta).toHaveValue('');
+      await expect(th.locator('[data-cm-save]')).toBeDisabled();
+      expect(errors).toEqual([]);
+    });
   });
 }
