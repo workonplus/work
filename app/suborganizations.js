@@ -159,7 +159,8 @@ function bindSwipe(box){if(!box||soSwipeBox===box)return;soSwipeBox=box;soSwipe=
  run:(key,el)=>{const id=el.dataset.soOrg;if(key==='archive'||key==='restore')void toggleExcluded(id);else if(key==='rename')openEdit(id,{trigger:el});else if(key==='delete')void removeOrg(id)},
  select:{attr:'data-so-org',open:el=>{const id=el.dataset.soOrg;void startPick().then(()=>togglePick([id],null)).catch(err=>console.error('org pick',err))}}});if(soSwipeBox===box)soSwipe=h}).catch(err=>{if(soSwipeBox===box)soSwipeBox=null;console.error('org swipe',err)})}
 function mountQuiet(){if(soQuietFlight)return;soQuietEl=document.createElement('section');soQuietEl.className='so-quiet';soQuietEl.dataset.teamQuiet='';soQuietEl.hidden=true;soQuietEl.setAttribute('aria-labelledby','orgQuietTitle');placeQuiet(document.querySelector('#soOrganizationList'),picking());
- soQuietFlight=import('./org-quiet.js').then(({mountOrgQuiet})=>mountOrgQuiet(soQuietEl,{rt})?.refresh()).catch(err=>{soQuietFlight=null;console.warn('org quiet load',err?.message||err)})}
+ // 목록 맨 아래 한 줄이라 통화·텔레그램·주요 인물을 여러 번 읽는 셈은 보이는 화면의 읽기가 모두 끝난 뒤에 한다(KPTURuntime.quiet).
+ soQuietFlight=Promise.resolve(rt.quiet?.()).then(()=>import('./org-quiet.js').then(({mountOrgQuiet})=>mountOrgQuiet(soQuietEl,{rt})?.refresh())).catch(err=>{soQuietFlight=null;console.warn('org quiet load',err?.message||err)})}
 // MNU2: [설정…] 창 안 줄들. 쟁의 단계 관리·첨부 파일 저장 폴더… 는 누르면 창이 닫힌 뒤 예전 메뉴 줄과 같은 길로 그 창을 연다. '연락 없는 조직' 기준 [2주|3주|4주|6주|끄기]는 창 안 한 줄(통화·텔레그램 수집이 있는 작업공간만).
 const setRow=(value,label,extra='')=>`<button type="button" class="home-choice-row" style="--home-choice-depth:0" data-depth="0" data-sheet-value="${value}" data-so-set="${value}"${extra}><span class="home-choice-name">${esc(label)}</span></button>`;
 function quietSeg(){if(!quietShown||!quietMod)return '';const now=quietMod.weeksOf(window.KPTUViewPrefs?.get?.('quiet_weeks'));return '<div class="so-menu-label" id="soQuietLabel">'+esc(word("'연락 없는 조직' 기준"))+'</div><span class="ds-seg so-quiet-seg" role="group" aria-labelledby="soQuietLabel">'+quietMod.WEEK_CHOICES.map(w=>`<button type="button" class="ds-seg-btn" data-sheet-value="quiet:${w}" data-so-quiet="${w}" aria-pressed="${now===w}">${w?w+'주':'끄기'}</button>`).join('')+'</span>'}
@@ -182,12 +183,16 @@ async function quietReady(){try{const [{myFeatures},m,{BARGAIN_FEATURE}]=await P
 function setQuiet(w){const prefs=window.KPTUViewPrefs;if(!prefs?.set||!quietMod)return;prefs.set('quiet_weeks',w,{rejectable:true});void prefs.flush?.();window.dispatchEvent(new CustomEvent('kptu:quiet-weeks-changed'));toast(w?word`'연락 없는 조직' 기준을 ${w}주로 바꿨어요.`:word("'연락 없는 조직' 줄을 껐어요."))}
 window.addEventListener('kptu:view-prefs-rejected',e=>{if(!e.detail?.paths?.includes('quiet_weeks'))return;notify('서버가 아직 이 기준을 받지 못해 이전 값으로 되돌렸어요.',{error:true});window.dispatchEvent(new CustomEvent('kptu:quiet-weeks-changed'))});
 // TRASH-조직기록 ②(이슈 3636번): 화면 ⋯ 맨 아래 '휴지통 N'(지운 조직 기록·메모·타임라인, trash-standard 3-1). 건수는 메뉴를 열 때마다 서버에서 한 번 읽어
-// 메뉴를 그리기 전에 받는다(열 때 한 번에 최종 모양). 서버가 아직 이 휴지통을 모르면(DB 적용 전) 줄이 없고, 0이면 흐린 줄(빈 휴지통도 열어 '비어 있음'을 본다).
-let soTrashN=null;
-async function trashReady(){try{const m=await import('./org-record-trash.js');soTrashN=await m.orgTrashCount(rt)}catch{soTrashN=''}}
-function trashItem(){if(soTrashN===null)return '';return soMenuItem(`data-so-trash${soTrashN===0?' class="so-menu-dim"':''}`,soTrashN===''?OW.trash:`${OW.trash} ${soTrashN}`)} // ORGM1: 앞 구분선은 screenMenuHtml이 칸 사이에 둔다
+// 메뉴는 그 답을 기다리지 않고 바로 연다(CC149): 지난번에 읽은 수로(처음이면 수 없이 '휴지통') 열고, 답이 오면 그 줄의 수만 고친다 — 줄 수·자리는 그대로다.
+// 서버가 아직 이 휴지통을 모르면(DB 적용 전) 다음 열기부터 줄이 없고, 0이면 흐린 줄(빈 휴지통도 열어 '비어 있음'을 본다).
+let soTrashN='',trashRead=0;
+async function trashRefresh(){const turn=++trashRead;let n=soTrashN;try{const m=await import('./org-record-trash.js');n=await m.orgTrashCount(rt)}catch{}
+ if(turn!==trashRead)return;soTrashN=n;
+ const b=document.querySelector('#soTeamMenu [data-so-trash]');if(b&&n!==null){b.textContent=trashLabel();b.classList.toggle('so-menu-dim',n===0)}}
+const trashLabel=()=>soTrashN===''?OW.trash:`${OW.trash} ${soTrashN}`;
+function trashItem(){if(soTrashN===null)return '';return soMenuItem(`data-so-trash${soTrashN===0?' class="so-menu-dim"':''}`,trashLabel())} // ORGM1: 앞 구분선은 screenMenuHtml이 칸 사이에 둔다
 async function installStageMenu(trigger,org=null,from=org?'ctx':'screen'){
- await Promise.all([stageModules(),org?null:quietReady(),org?null:trashReady()]);const {createAnchoredMenu}=await import('./anchored-menu.js');
+ await Promise.all([stageModules(),org?null:quietReady()]);if(!org)void trashRefresh();const {createAnchoredMenu}=await import('./anchored-menu.js');
  if(!stageMenu)stageMenu=createAnchoredMenu({id:'soTeamMenu',className:'basket-link-menu so-team-menu',label:word('조직 관리 메뉴'),historyKey:'kptuSoTeamMenu',key:()=>'team',parent:t=>t.closest('#wdModal'),
   render:()=>{if(menuOrg&&menuFrom==='detail')return orgMenuItems(menuOrg);if(!menuOrg)return screenMenuHtml();return (menuOrg!==soSelected?soMenuItem('data-so-open-org','열기')+SEP:'')+orgMenuItems(menuOrg)+SEP+soMenuItem('data-so-stage-manage',word('쟁의 단계 관리'))},
   onAction:(button,active)=>{const id=menuOrg;if(button.matches('[data-so-open-org]')){const row=id&&[...document.querySelectorAll('#soOrganizationList [data-so-org]')].find(r=>r.dataset.soOrg===id);row?.click();return}
@@ -260,7 +265,7 @@ async function readSummaries(){
   const newer=row=>{const at=Date.parse(row.occurred_at);if(ids.includes(row.organization_id)&&Number.isFinite(at)&&(!latest.has(row.organization_id)||at>Date.parse(latest.get(row.organization_id))))latest.set(row.organization_id,row.occurred_at);};
   const legacy=async()=>{
    for(let i=0;i<ids.length;i+=100){
-    const batch=ids.slice(i,i+100),found=new Set(),pageSize=500;
+    const batch=ids.slice(i,i+100),found=new Set(),pageSize=1000;
     for(let offset=0;current();offset+=pageSize){
      const rows=await api(`/rest/v1/app_suborganization_updates?organization_id=in.(${batch.map(encodeURIComponent).join(',')})&select=organization_id,occurred_at&order=occurred_at.desc,id.asc&limit=${pageSize}&offset=${offset}`);
      if(!Array.isArray(rows))throw Error('최근 기록을 확인하지 못했어요.');

@@ -288,7 +288,7 @@ function normalize(view){
   view=VIEW_ALIAS[view]||view;
   return loaders[view]?view:'home'
 }
-function load(view){
+function load(view,{ahead=false}={}){
   const key=normalize(view);
   // SEC-기능PIN잠금 ②: 잠긴 기능(일기·사진·통화·텔레그램)은 화면 프로그램을 받기 전에 멈춘다 — 잠긴 동안 그 화면의 자료를 불러오지도 그리지도 않는다.
   // 불러온 것으로 치지 않으므로 풀린 뒤 다시 부르면 그때 받는다. 판정은 feature-lock.js 한 곳(라우터 go()도 같은 판정으로 잠금 화면으로 보낸다).
@@ -297,6 +297,7 @@ function load(view){
   if(flights.has(key))return flights.get(key);
   const flight=featureAllowed(key).then(allowed=>{
     if(allowed)return prepare(key).then(()=>loaders[key]());
+    if(ahead)return {ok:false,denied:true}; // 미리 열기는 다른 화면으로 보내지 않는다
     return insteadOf(key).then(to=>{window.KPTURouter?.go?.(to,{replaceUrl:true});return {ok:false,denied:true,to}});
   }).then(result=>{
     // 막힌 화면(ok:false, 예: 기능 키 없는 운영자 화면)은 불러온 것으로 치지 않는다 — 다음에 다시 판정.
@@ -389,7 +390,8 @@ function warm(){
 // 부르는 쪽은 /*static-chain*/ 목록(뿌리만, 빌드가 사슬을 채움)을 넘긴다. 받기만 하고 실행은 부르는 쪽 import() 그대로.
 function preload(paths){for(const path of paths||[])hint('modulepreload',path)}
 // loading(view): 그 화면 프로그램을 지금 불러오는 중인지(V93-PF1 — 화면 모듈이 '이번 들어오기에 방금 읽었음'을 알아 같은 읽기를 두 번 하지 않게).
-window.KPTUViewLoader={load,loadAll,prepare,normalize,warm,preload,style,allowed:view=>featureAllowed(normalize(view)),isLoaded:view=>loaded.has(normalize(view)),loading:view=>flights.has(normalize(view)),justLoaded:view=>justLoaded.has(normalize(view))};
+// ahead: 미리 열기(open-ahead.mjs)의 문. busy = 부르는 중인 화면들, need = 그 화면의 기능 키.
+window.KPTUViewLoader={load,loadAll,prepare,normalize,warm,preload,style,ahead:{load:view=>load(view,{ahead:true}),busy:()=>[...flights.values()],need:view=>VIEW_FEATURES[view]||''},allowed:view=>featureAllowed(normalize(view)),isLoaded:view=>loaded.has(normalize(view)),loading:view=>flights.has(normalize(view)),justLoaded:view=>justLoaded.has(normalize(view))};
 // S67-41: 공용 부품(part-styles.js)이 이 도구를 기다리고 있으면 알려 준다.
 window.dispatchEvent(new Event('kptu:view-loader-installed'));
 })();

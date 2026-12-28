@@ -16,7 +16,7 @@ for(const width of [412,1280])test(`홈 맨 위 급한 것 한 줄 · 스크롤 
  await expect(urgent.locator('[data-journal-urgent-part="promise"]')).toHaveCount(0);
  await expect(urgent).not.toContainText('약속');
  // 새 카드가 아니라 한 줄: 높이가 한 줄 기준(32px 안팎)이고, 첫 화면(스크롤 없이) 안에 있다.
- const box=await toggle.boundingBox();
+ const box=await toggle.evaluate(el=>{const r=el.getBoundingClientRect();return {y:r.y,height:r.height};}); // 찾기와 재기를 한 번에: 늦은 자료로 이 줄을 다시 그리는 사이에 재면 옛 요소라 값이 없다
  expect(box.height).toBeLessThan(44);expect(box.y+box.height).toBeLessThan(width===412?900:800);
  // 폰 412에서도 한 줄이 가로로 넘치지 않는다(제목만 말줄임).
  expect(await toggle.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);

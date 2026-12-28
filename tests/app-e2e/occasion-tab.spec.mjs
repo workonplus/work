@@ -115,7 +115,7 @@ test('청첩장 글 붙여 넣기: [채우기]는 칸만 채우고 저장하지 
   await page.getByRole('button', { name: '되돌리기' }).click();
   await expect.poll(() => srv.state.cal.some(c => c.action === 'delete-event')).toBe(true);
   const back = srv.writes().at(-1);
-  expect(back.method).toBe('PATCH'); expect(back.body.deleted_at).toBeTruthy(); expect(back.body).toMatchObject({ cal_id: null, event_id: null });
+  expect(back.method).toBe('PATCH'); expect(back.body.deleted_at).toBeTruthy(); expect(Object.keys(back.body).sort()).toEqual(['deleted_at', 'rev']); // 일정 번호는 남겨 두어 휴지통에서 되살릴 때 일정도 다시 만든다
   expect(srv.writes().some(c => c.method === 'DELETE')).toBe(false);
   await expect(home(page).locator('[data-occ="open"]', { hasText: '서다온' })).toHaveCount(0);
   expect(errors).toEqual([]);
@@ -205,9 +205,9 @@ test('삭제 = 휴지통 + [되돌리기]: 이어 둔 일정도 지우고 되돌
   await expect.poll(() => srv.state.cal.filter(c => c.action === 'delete-event').length).toBe(1);
   await page.getByRole('button', { name: '되돌리기' }).click();
   await expect(row(page, '한가람')).toHaveCount(1);
-  await expect.poll(() => srv.state.occasions.find(o => o.id === U(12)).event_id).toBeTruthy();
+  await expect.poll(() => srv.state.cal.filter(c => c.action === 'create-event').length).toBe(1);
+  await expect.poll(() => srv.state.occasions.find(o => o.id === U(12)).event_id).toBe(Object.keys(srv.state.events)[0]);
   expect(srv.state.occasions.find(o => o.id === U(12)).deleted_at).toBeNull();
-  expect(srv.state.cal.filter(c => c.action === 'create-event')).toHaveLength(1);
   expect(srv.writes().some(c => c.method === 'DELETE')).toBe(false);
   expect(errors).toEqual([]);
 });

@@ -43,7 +43,7 @@ const rt=()=>window.KPTURuntime;
 let aiIsOn=()=>true;import('./ai-on.mjs').then(m=>{aiIsOn=m.aiOn}).catch(()=>{});
 const ws=()=>rt()?.context?.read?.()?.workspace?.id||'';
 const enc=encodeURIComponent;
-const call=(action,body,extra={})=>rt().api(`${FN}?action=${action}`,{method:'POST',body,singleFlight:false,...extra});
+const call=(action,body,extra={})=>rt().api(`${FN}?action=${action}`,{method:'POST',body,singleFlight:false,readOnly:action==='join_list',...extra}); // join_list는 읽기만 — '저장됨'으로 알리지 않는다
 const rows=new Map();        // 보고 id → 로그인으로 읽은 행(이름·일시·사업영역)
 const asked=new Set();       // 이름을 읽어 본 보고 id(한 번만)
 const lines=new Map();       // 잇기 작업 id → {job, el, sig}

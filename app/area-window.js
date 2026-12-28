@@ -41,7 +41,7 @@ function show(trigger){
 
 // 여는 길 하나. id가 있으면 창을 연 뒤 그 사업영역 상세를 연다(PC는 오른쪽 칸, 폰은 창 위의 상세 창).
 async function open({id=null,trigger=document.activeElement}={}){
-  const run=++seq;
+  const run=++seq,cold=!window.KPTUViewLoader?.isLoaded?.('projects')&&!window.KPTUViewLoader?.loading?.('projects');
   const after=async()=>{
     if(run!==seq)return;
     const was=isOpen();if(!show(trigger))return;
@@ -52,7 +52,7 @@ async function open({id=null,trigger=document.activeElement}={}){
       win().dataset.kptuHistoryAll='1'}
     if(!was)window.dispatchEvent(new CustomEvent('kptu:area-window',{detail:{open:true}}));
     const p=window.KPTUProjects;
-    if(!was)await p?.shown?.();
+    if(!was)await p?.shown?.({justRead:cold});
     if(id&&run===seq&&isOpen())await p?.open?.(id);
   };
   // 묶음이 이미 받아져 있으면 같은 흐름 안에서 바로 띄운다(첫 화면이 뜰 때 loader-v2가 창을 같은 순간에 보이게 — 늦게 덮지 않음).

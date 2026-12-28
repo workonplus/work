@@ -140,9 +140,23 @@ for(const width of [412,1280])test.describe(`요약 입구 한 줄 ${width}`,()=
   test('이미 요약 노트가 있으면 이 자리에 [요약 보기] 한 줄(옆 목록 없음)',async({page})=>{
     const {errors}=await boot(page,width,[await aiNote('AI가 쓴 글')],{known:true});
     await openAt(page,docMenu(page,D1),width);
-    const all=(await lines(page)).map(t=>t.replace(/\s+/g,' ').trim());
-    expect(all.filter(t=>t.startsWith('요약'))).toEqual(['요약 보기']);
+    // 요약 표시는 목록 첫 그림 뒤에 온다(library-summary-marks.mjs) — 먼저 연 메뉴도 그 줄만 맞춰진다.
+    await expect.poll(async()=>(await lines(page)).map(t=>t.replace(/\s+/g,' ').trim()).filter(t=>t.startsWith('요약'))).toEqual(['요약 보기']);
     await expect(sumOpen(page)).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
+  test('요약 표시가 메뉴보다 늦게 오면 연 메뉴의 그 줄만 [요약 보기]로 바뀐다',async({page})=>{
+    const {errors}=await boot(page,width,[await aiNote('AI가 쓴 글')]);
+    let release;const held=new Promise(r=>{release=r});
+    await page.route(`${SB}/rest/v1/app_notes?**`,async r=>{const u=new URL(r.request().url());if(!(u.searchParams.get('select')||'').startsWith('doc:'))return r.fallback();await held;return r.fulfill({json:[{doc:D1}]})});
+    const asked=page.waitForRequest(r=>r.url().includes('/app_notes?')&&new URL(r.url()).searchParams.get('select')?.startsWith('doc:'));
+    await page.reload();await page.locator('#documentList').waitFor();await expandLibraryTree(page);await asked;
+    await openAt(page,docMenu(page,D1),width);
+    await expect(sumOpen(page)).toBeVisible();const before=(await lines(page)).length;
+    release();
+    await expect(page.locator('#luMorePanel [data-lu-summary]')).toHaveText('요약 보기');
+    await expect(sumOpen(page)).toHaveCount(0);expect((await lines(page)).length).toBe(before);
     expect(errors).toEqual([]);
   });
 

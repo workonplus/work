@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import { repeatServer, repeatTrack as T, gotoRepeatDetail, REPEAT_TODAY } from './helpers/repeat-server.mjs';
 // HABITCHIP(요청 #4469 댓글 결정 3): 홈 습관 줄 칩이 시트 달력 칸과 같다 — 음주 = 누를 때마다 조금 → 적당히 → 많이 → 안 마심(같은 저장),
-// 근력 = 한 번 눌러 칠하기 ↔ 지우기. 잔 수·무게·횟수 칸은 칩에서 열리지 않는다. 가짜 서버만(실제 기록 없음).
+// 근력 = 칸 안 [했음]이 칠하기 ↔ 지우기. 잔 수 칸은 칩에서 열리지 않는다. 가짜 서버만(실제 기록 없음).
 const line = page => page.locator('#journalRoot [data-journal-repeat]');
 const chip = (page, name) => line(page).locator('[data-repeat-chip]', { hasText: name });
 const TRACKS = [T('d', '음주', { shape: 'drink', cadence: 'daily', sort: 0 }), T('s', '근력 운동', { shape: 'sets', cadence: 'weekly_n', per_week: 3, sort: 1 })];
@@ -62,20 +62,22 @@ for (const [width, height] of [[412, 915], [1280, 900]]) {
     expect(f.errors).toEqual([]);
   });
 
-  test(`${width}: 근력 칩 = 한 번 눌러 칠하기 ↔ 지우기, 무게·횟수 칸은 안 열림, 시트 달력 같은 날 칠해짐`, async ({ page }) => {
+  // 2026-12-28 사용자 결정(HV11): 근력 칩은 켜고 끄지 않고 그날 내용 칸을 연다. 했음만 켜고 끄는 것은 칸 안 [했음](칸의 나머지는 home-habit-box.spec.mjs).
+  test(`${width}: 근력 칸 [했음] = 칠하기 ↔ 지우기, 시트 달력 같은 날 칠해짐`, async ({ page }) => {
     const f = await boot(page, width, height);
-    const c = chip(page, '근력');
-    await c.click();
+    const c = chip(page, '근력'), done = line(page).locator('[data-day-done]');
+    await c.click(); await done.click();
     await expect(c).toHaveAttribute('aria-pressed', 'true');
     await expect(c).toHaveAttribute('data-lv', '3');
     await expect.poll(() => !!saved(f, 's')).toBe(true);
-    await expect(line(page).locator('.hrp-field, .hrp-ex')).toHaveCount(0);
+    await expect(line(page).locator('.hrp-ex')).toHaveCount(0);
     await line(page).locator('[data-repeat-open]').click();
     const sheet = page.locator('#repeatSheet[open], #repeatPanel');
     await gotoRepeatDetail(sheet, 's');
     await expect(sheet.locator(`[data-repeat-item="s"] [data-hv-paint="${REPEAT_TODAY}"]`)).toHaveAttribute('aria-label', /함$/);
     await page.keyboard.press('Escape');
-    await c.click();
+    await expect(sheet).toHaveCount(0);
+    await c.click(); await done.click();
     await expect(c).toHaveAttribute('aria-pressed', 'false');
     await expect.poll(() => saved(f, 's')).toBeUndefined();
     expect(f.errors).toEqual([]);

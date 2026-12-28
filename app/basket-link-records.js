@@ -40,14 +40,16 @@ export function validateLinkSummary(value){
   if([...value].length>2000)throw Error('기록 요약은 2,000자까지 쓸 수 있어요.');
   return value;
 }
-export async function readRecordPages(path,rt=window.KPTURuntime){
+// size: 가벼운 줄(날짜·열쇠만)은 LIGHT_PAGE로 읽어 요청 수를 줄인다(글이 든 줄은 기본 100).
+export const LIGHT_PAGE=1000;
+export async function readRecordPages(path,rt=window.KPTURuntime,{size=PAGE_SIZE}={}){
   const owner=scope(rt);
   return readPages(async offset=>{
-    const page=await rt.api(`${path}&limit=${PAGE_SIZE}&offset=${offset}`);
+    const page=await rt.api(`${path}&limit=${size}&offset=${offset}`);
     if(owner!==scope(rt))throw changed();
     if(!Array.isArray(page))throw Error('기록을 확인하지 못했어요. 다시 시도해 주세요.');
     return page;
-  },{size:PAGE_SIZE});
+  },{size});
 }
 // UI-기록아이콘: noteKinds ['basket','note'] also returns links made from a note (app_notes kind=note, linked by the same
 // app_basket_confirm_links through the note's [연결하기]); each row then carries note_kind and the note's title. The default stays
@@ -71,7 +73,7 @@ export async function readLinkRecords({kind,targetIds,linkId,weekStart,weekEnd,d
   const rows=[];
   for(const ids of batches){
     const path=base+(ids?`&${target}=in.(${ids.map(encode).join(',')})`:'')+(linkId?`&id=eq.${encode(linkId)}`:'')+(weekStart?`&note.occurred_at=gte.${encode(weekStart)}`:'')+(weekEnd?`&note.occurred_at=lt.${encode(weekEnd)}`:'');
-    const page=await readRecordPages(path,rt);
+    const page=await readRecordPages(path,rt,dateOnly?{size:LIGHT_PAGE}:undefined);
     if(owner!==scope(rt))throw changed();
     for(const row of page){
       const note=row.note;

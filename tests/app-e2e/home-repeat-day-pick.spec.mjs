@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import { fingerScroll } from './helpers/finger-scroll.mjs';
 import { repeatServer, repeatTrack as T, repeatEntry as E, REPEAT_TODAY as TODAY, gotoRepeatDetail } from './helpers/repeat-server.mjs';
+import { homeLineReady } from './helpers/habit-panel.mjs';
 // 요청 #4310(HABPAST): 꾸준히 시트 밀기(⑤) · 달력 지난 날짜 세부 기록(①) · 식사 이름·양 바꾸면 다시 계산(②) · 줄 빼기 ✕ 모양·자리(③) ·
 // 칸 닫기 ✕ 없음(⑥) · 음주 ▾ 없음(④, 음주 칩 열기·닫기·1잔은 home-repeat-meal.spec.mjs). 가짜 서버·가짜 이름만. 시계 2026-10-06(화) 10:00 KST.
 const line = page => page.locator('#journalRoot [data-journal-repeat]');
@@ -29,7 +30,7 @@ async function boot(page, width, height, opts = {}) {
   page.on('pageerror', e => errors.push(e.message));
   const srv = repeatServer(page, { tracks: TRACKS, foods: FOODS, entries: [], ...opts });
   const home = await openHome(page, { repeatLine: true, beforeLoad: srv.install });
-  await expect(line(page).locator('[data-repeat-chip]')).toHaveCount(opts.tracks?.length ?? TRACKS.length);
+  await homeLineReady(page, opts.tracks ?? TRACKS);
   return { ...srv, home, errors };
 }
 const openSheet = async page => { await line(page).locator('[data-repeat-open]').click(); const s = sheetBox(page); await expect(s).toHaveCount(1); await page.waitForTimeout(250); return s; };
@@ -199,7 +200,7 @@ for (const [width, height] of [[412, 915], [1280, 900]]) {
 }
 
 // ③ 줄 빼기 ✕: 첫 줄(이름 줄) 오른쪽 끝, 공용 토큰 크기. ⑥ 칸 닫기 ✕ 없음.
-for (const [width, height] of [[412, 915], [884, 1104], [1280, 900]]) {
+for (const [width, height] of [[360, 800], [412, 915], [884, 1104], [1280, 900]]) {
   test(`${width}: ③ 줄 빼기 ✕ = 이름 줄 오른쪽 끝·공용 작은 아이콘(식사 줄), ⑥ 칸 닫기 ✕ 없음·칩 다시 누르면 닫힘(식사·달리기)`, async ({ page }) => {
     const f = await boot(page, width, height, { entries: [MEAL_NOW, E('s1', 'w', TODAY, 'sets', { exercise: '가상 스쿼트', sets: [{ kg: 60, reps: 8 }] })] });
     await chip(page, '식사').click();
@@ -207,8 +208,14 @@ for (const [width, height] of [[412, 915], [884, 1104], [1280, 900]]) {
     for (let i = 0; i < 2; i++) {
       const item = meal.locator(`[data-meal-item="${i}"]`), nm = await item.locator('[data-meal-k="name"]').boundingBox(), x = await item.locator('[data-meal-del]').boundingBox(), kc = await item.locator('.hrp-meal-kcal').boundingBox(), mac = await item.locator('.hrp-meal-mac').boundingBox();
       expect(Math.abs((x.y + x.height / 2) - (nm.y + nm.height / 2)), '✕는 이름과 같은 줄').toBeLessThanOrEqual(3);
-      expect(x.x, '✕는 kcal 오른쪽').toBeGreaterThanOrEqual(kc.x + kc.width - 1);
-      expect(mac.y, '탄·단·지는 이름 줄 아래').toBeGreaterThan(nm.y + nm.height - 2);
+      expect(x.x, '✕는 이름 오른쪽').toBeGreaterThanOrEqual(nm.x + nm.width - 1);
+      expect(mac.y, '칼·탄·단·지는 이름 줄 아래(한 단계 띄움)').toBeGreaterThan(nm.y + nm.height + 4);
+      // 2026-12-28 사용자 요청: 숫자 칸은 칼·탄·단·지 순서로 한 줄.
+      expect(await item.locator('.hrp-meal-mac .hrp-f > span:first-child').allTextContents()).toEqual(['칼', '탄', '단', '지']);
+      expect(await item.locator('.hrp-meal-mac [data-meal-k]').evaluateAll(els => els.map(el => el.dataset.mealK))).toEqual(['kcal', 'carb_g', 'protein_g', 'fat_g']);
+      const ys = await item.locator('.hrp-meal-mac input').evaluateAll(els => els.map(el => el.getBoundingClientRect().top));
+      expect(Math.max(...ys) - Math.min(...ys), '숫자 네 칸은 한 줄').toBeLessThanOrEqual(1);
+      expect(kc.x, '칼이 맨 앞').toBeLessThan(mac.x + 40);
       const box = await item.locator('.hrp-meal-l1').boundingBox();
       expect(x.x + x.width, '✕는 첫 줄 오른쪽 끝').toBeGreaterThanOrEqual(box.x + box.width - 8);
     }
@@ -221,11 +228,11 @@ for (const [width, height] of [[412, 915], [884, 1104], [1280, 900]]) {
     await chip(page, '식사').click();
     await expect(meal).toHaveCount(0);
     await expect(chip(page, '식사')).toHaveAttribute('aria-expanded', 'false');
-    await chip(page, '달리기').click();
-    await expect(line(page).locator('.hrp-ex')).toBeVisible();
+    await chip(page, '웨이트').click();
+    await expect(line(page).locator('[data-day-box] .ed-input')).toBeVisible();
     await expect(line(page).locator('[data-repeat-field-close],.hrp-field-x')).toHaveCount(0);
-    await chip(page, '달리기').click();
-    await expect(line(page).locator('.hrp-ex')).toHaveCount(0);
+    await chip(page, '웨이트').click();
+    await expect(line(page).locator('[data-day-box]')).toHaveCount(0);
     // 칸 있는 체크: 값이 있으면 칩을 다시 눌러도 했음·값은 그대로 두고 칸만 닫힌다.
     await chip(page, '물 마시기').click();
     const n = line(page).locator('[data-repeat-input="num"]');

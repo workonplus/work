@@ -1,3 +1,4 @@
+import {createSeen} from './seen-cache.mjs';
 import { markRenameHost, renameMenuAttrs } from './file-rename.js'; // ATT-이름고치기 · FILE-이름고치기연필먹통: ⋯가 있는 줄은 ✎ 대신 ⋯ 안 [이름 수정]
 import {waitHtml, waitInlineHtml, failHtml} from './wait-state.js';
 import {createMemoThread} from './memo-thread.js'; // S69-95 NOTE-메모넓히기: 보고 창 맨 아래 메모 칸
@@ -68,7 +69,7 @@ function mrdLegacyTitle(m){const name=mrdMeetingName(m),title=String(m?.title||'
 // 그 행에 attendees 키가 있으면 칸이 있다 — 따로 묻는 요청을 보내지 않는다(쓰기 창은 report-links.js attendeesAvailable로 묻는다).
 const mrdAttendeesOn=m=>!!m&&Object.hasOwn(m,'attendees')&&isMeetingKind(reportKindOf(m));
 function mrdResultText(m){if(m?.transcript_text!=null&&String(m.transcript_text).length)return String(m.transcript_text);if(String(m?.decisions||'').trim())return `[기존 회의결과 기록]\n${m.decisions}`;return ''}
-function mrdInstallModal(){if(document.querySelector('#meetingRoundDetailModal'))return;document.body.insertAdjacentHTML('beforeend',word(`<div id="meetingRoundDetailModal" class="modal hidden" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="mrdTitle"><div class="modal-card medium-card meeting-round-detail-card"><div class="modal-head"><div><h2 id="mrdTitle">사업 보고</h2><p id="mrdMeta" class="muted"></p></div><div class="mrd-head-ends head-btns"><button id="mrdMore" class="icon-btn" type="button" data-ctx="area" aria-haspopup="true" aria-expanded="false" aria-label="사업 보고 관리"><span class="more-dots" aria-hidden="true">⋯</span></button><button class="icon-btn" id="mrdClose" type="button" aria-label="닫기">×</button></div></div><div id="mrdLoading" class="mtg-note hidden" aria-live="polite"></div><div id="mrdLeave" class="mrd-leave hidden" role="alert"><span>수정한 내용을 저장할까요?</span><button id="mrdLeaveSave" class="mini" type="button">저장</button><button id="mrdLeaveDiscard" class="mini" type="button">저장 안 함</button></div><div id="mrdView"><section id="mrdResultSection" class="mrd-result-section hidden" data-drop-zone="result"><div class="mrd-text-head"><h3 id="mrdTextHead">회의 결과</h3><span id="mrdJoinTools" class="mrd-join-tools" hidden></span></div><div id="mrdResult" class="mrd-text mrd-result-text"></div></section><div id="mrdAreaView" class="mrd-area-view" hidden></div><section id="mrdSpecialSection" class="mrd-special-section hidden"><details id="mrdSpecialFold" class="mrd-special-fold" open><summary class="mrd-text-head"><h3 id="mrdSpecialHead">특이사항</h3></summary><div id="mrdSpecial" class="mrd-text mrd-special-text"></div></details></section><section class="mrd-followup-section mtg-group" aria-labelledby="mrdTasksHead"><div class="mtg-group-head"><h3 id="mrdTasksHead">후속 할 일</h3><button id="mrdAddTask" class="mtg-add-plus icon-btn" type="button" aria-label="후속 할 일 추가" aria-expanded="false" aria-controls="mrdTaskForm">+</button></div><div id="mrdTaskForm" class="mtg-task-line hidden" data-enter-save><input id="mrdTaskTitle" type="text" placeholder="후속 할 일" aria-label="후속 할 일"><span class="due-chip"><input id="mrdTaskDue" class="due-chip-input" type="date" aria-label="기한"><span class="due-chip-label" aria-hidden="true">기한 ▾</span></span><button id="mrdTaskSave" data-enter-save-submit class="mtg-line-add secondary" type="button">추가</button><button id="mrdTaskCancel" class="mtg-line-cancel secondary hidden" type="button">취소</button><div id="mrdTaskStatus" class="status"></div></div><div id="mrdTodoCand" class="inbox-todo-host mrd-todo-cand" hidden></div><div id="mrdTasks" class="gt-linked gt-list mtg-task-list"></div></section></div><div id="mrdEditor" class="hidden" data-enter-save="#mrdSaveEdit"><fieldset class="meeting-entry-section"><legend>기본정보</legend><label><span id="mrdEditTitleLabel">회의명</span><input id="mrdEditTitle" type="text"></label><div class="two-col"><label>차수<input id="mrdEditRound" type="number" min="1" placeholder="예: 8"></label><label><span>짧은 이름 <span class="optional">차수가 없을 때</span></span><input id="mrdEditShortName" type="text" maxlength="40" placeholder="예: 파생 간담회"></label></div><div class="two-col"><label>일시<input id="mrdEditAt" type="hidden" data-datetime-input="일시"></label><label id="mrdEditLocationRow" hidden>장소<input id="mrdEditLocation" type="text" maxlength="200"></label></div><label>연결할 곳<button id="mrdEditPlaces" class="secondary field-btn" type="button" aria-haspopup="dialog">연결 안 함</button></label><select id="mrdEditProject" hidden aria-hidden="true" tabindex="-1"></select><div id="mrdEditArea" hidden></div><div id="mrdEditSummaries" class="report-link-summaries" hidden></div></fieldset><fieldset class="meeting-entry-section"><legend data-rw="mrdEditLegend">회의 결과</legend><label id="mrdEditAttendeesRow" hidden>참석인원<input id="mrdEditAttendees" type="text" maxlength="200" placeholder="예: 12명 (위원장 외 11명)"></label><label data-drop-zone="result"><span><span id="mrdEditTextLabel">회의 결과</span></span><textarea data-autogrow id="mrdEditTranscript" rows="10"></textarea></label>
+function mrdInstallModal(){if(document.querySelector('#meetingRoundDetailModal'))return;document.body.insertAdjacentHTML('beforeend',word(`<div id="meetingRoundDetailModal" class="modal hidden" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="mrdTitle"><div class="modal-card medium-card meeting-round-detail-card"><div class="modal-head"><div><h2 id="mrdTitle">사업 보고</h2><p id="mrdMeta" class="muted"></p></div><div class="mrd-head-ends head-btns"><button id="mrdMore" class="icon-btn" type="button" data-ctx="area" aria-haspopup="true" aria-expanded="false" aria-label="사업 보고 관리"><span class="more-dots" aria-hidden="true">⋯</span></button><button class="icon-btn" id="mrdClose" type="button" aria-label="닫기">×</button></div></div><div id="mrdLoading" class="mtg-note hidden" aria-live="polite"></div><div id="mrdLeave" class="mrd-leave hidden" role="alert"><span>수정한 내용을 저장할까요?</span><button id="mrdLeaveSave" class="mini" type="button">저장</button><button id="mrdLeaveDiscard" class="mini" type="button">저장 안 함</button></div><div id="mrdView"><section id="mrdResultSection" class="mrd-result-section hidden" data-drop-zone="result"><div class="mrd-text-head"><h3 id="mrdTextHead">회의 결과</h3><span id="mrdJoinTools" class="mrd-join-tools" hidden></span></div><div id="mrdResult" class="mrd-text mrd-result-text"></div></section><div id="mrdAreaView" class="mrd-area-view" hidden></div><section id="mrdSpecialSection" class="mrd-special-section hidden"><details id="mrdSpecialFold" class="mrd-special-fold" open><summary class="mrd-text-head"><h3 id="mrdSpecialHead">특이사항</h3></summary><div id="mrdSpecial" class="mrd-text mrd-special-text"></div></details></section><section class="mrd-followup-section mtg-group" aria-labelledby="mrdTasksHead"><div class="mtg-group-head"><h3 id="mrdTasksHead">후속 할 일</h3><button id="mrdAddTask" class="mtg-add-plus icon-btn" type="button" aria-label="후속 할 일 추가" aria-expanded="false" aria-controls="mrdTaskForm">+</button></div><div id="mrdTaskForm" class="mtg-task-line hidden" data-enter-save><input id="mrdTaskTitle" type="text" placeholder="후속 할 일" aria-label="후속 할 일"><span class="due-chip"><input id="mrdTaskDue" class="due-chip-input" type="date" aria-label="기한"><span class="due-chip-label" aria-hidden="true">기한 ▾</span></span><button id="mrdTaskSave" data-enter-save-submit class="mtg-line-add secondary" type="button">추가</button><button id="mrdTaskCancel" class="mtg-line-cancel secondary hidden" type="button">취소</button><div id="mrdTaskStatus" class="status"></div></div><div id="mrdTodoCand" class="inbox-todo-host mrd-todo-cand" hidden></div><div id="mrdTasks" class="gt-linked gt-list mtg-task-list"></div></section></div><div id="mrdEditor" class="hidden" data-enter-save="#mrdSaveEdit"><fieldset class="meeting-entry-section has-cols"><legend>기본정보</legend><label><span id="mrdEditTitleLabel">회의명</span><input id="mrdEditTitle" type="text"></label><div class="two-col"><label>차수<input id="mrdEditRound" type="number" min="1" placeholder="예: 8"></label><label><span>짧은 이름 <span class="optional">차수가 없을 때</span></span><input id="mrdEditShortName" type="text" maxlength="40" placeholder="예: 파생 간담회"></label></div><div class="two-col"><label>일시<input id="mrdEditAt" type="hidden" data-datetime-input="일시"></label><label id="mrdEditLocationRow" hidden>장소<input id="mrdEditLocation" type="text" maxlength="200"></label></div><label>연결할 곳<button id="mrdEditPlaces" class="secondary field-btn" type="button" aria-haspopup="dialog">연결 안 함</button></label><select id="mrdEditProject" hidden aria-hidden="true" tabindex="-1"></select><div id="mrdEditArea" hidden></div><div id="mrdEditSummaries" class="report-link-summaries" hidden></div></fieldset><fieldset class="meeting-entry-section"><legend data-rw="mrdEditLegend">회의 결과</legend><label id="mrdEditAttendeesRow" hidden>참석인원<input id="mrdEditAttendees" type="text" maxlength="200" placeholder="예: 12명 (위원장 외 11명)"></label><label data-drop-zone="result"><span><span id="mrdEditTextLabel">회의 결과</span></span><textarea data-autogrow id="mrdEditTranscript" rows="10"></textarea></label>
 <label id="mrdEditNotesRow"><span><span id="mrdEditNotesLabel">특이사항</span></span><textarea data-autogrow id="mrdEditNotes" rows="4"></textarea></label></fieldset><div id="mrdEditFoot" class="modal-action-footer"><div id="mrdEditStatus" class="status"></div><div id="mrdEditActions" class="mrd-editor-actions"><button id="mrdCancelEdit" class="secondary" type="button">취소</button><button id="mrdSaveEdit" data-enter-save-submit class="primary" type="button">수정 저장</button></div></div></div><div id="mrdAttach" class="mrd-attach"><section class="mrd-photo-section mtg-group" id="mrdPhotoSection" data-drop-zone="photo" aria-labelledby="mrdPhotosHead"><div class="mtg-group-head"><h3 id="mrdPhotosHead">사진</h3><button id="mrdPickPhotos" class="mtg-add-plus icon-btn" type="button" aria-label="사진 선택">+</button><input id="mrdPhotoInput" type="file" accept="image/*" multiple hidden></div><div id="mrdTimePhotos" hidden></div><div id="mrdPhotos" class="act-photo-grid" hidden></div><div id="mrdPhotoRows" hidden></div><div id="mrdPhotoStatus" class="status" role="status" aria-live="polite"></div></section><section class="mrd-material-section mtg-group" data-drop-zone="material" aria-labelledby="mrdMaterialsHead"><div class="mtg-group-head"><h3 id="mrdMaterialsHead">회의자료</h3><button id="mrdPickFiles" class="mtg-add-plus icon-btn" type="button" aria-label="회의자료 파일 선택">+</button></div><div id="mrdMaterials" class="mtg-file-list"></div><div id="mrdDropRows" hidden></div><div id="mrdStatus" class="status" role="status" aria-live="polite"></div></section><section id="mrdLinks" class="link-box mrd-links" aria-label="연결" hidden></section><section id="mrdMemos" class="memo-th mrd-memos" data-mrd-memos aria-label="메모"></section></div></div></div>`));bindDateTimeFields(document.querySelector('#meetingRoundDetailModal'));mrdRoundRows=createFieldRows(['mrdEditRound','mrdEditShortName']);document.querySelector('#mrdClose').onclick=mrdClose;document.querySelector('#mrdMore').onclick=e=>mrdEnsureMoreMenu().open(e.currentTarget);document.querySelector('#mrdPickFiles').onclick=e=>void mrdOpenAddMenu(e.currentTarget);document.querySelector('#mrdPickPhotos').onclick=()=>document.querySelector('#mrdPhotoInput').click();document.querySelector('#mrdPhotoInput').onchange=e=>{const input=e.currentTarget,files=Array.from(input.files||[]);input.value='';void mrdAddPhotos(files)};document.querySelector('#mrdEditPlaces').onclick=e=>void mrdChoosePlaces(e.currentTarget);document.querySelector('#mrdCancelEdit').onclick=()=>mrdSetEdit(false);document.querySelector('#mrdSaveEdit').onclick=mrdSaveEdit;document.querySelector('#mrdLeaveSave').onclick=async()=>{const next=mrdLeaveNext;mrdLeaveClear();await mrdSaveEdit();if(!mrdEditor&&next)next()};document.querySelector('#mrdLeaveDiscard').onclick=()=>{const next=mrdLeaveNext;mrdLeaveClear();mrdSetEdit(false);if(next)next()};document.querySelector('#mrdAddTask').onclick=mrdToggleTaskForm;bindDue(document.querySelector('#mrdTaskDue'));{const card=document.querySelector('#meetingRoundDetailModal .meeting-round-detail-card');bindDropTarget(card,(files,e)=>void mrdDropFiles(files,e),()=>!!mrdCurrent&&mrdCanEdit(mrdCurrent));bindDropZones(card,{face:mrdDropFace})}document.querySelector('#mrdTaskCancel').onclick=mrdResetTaskForm;document.querySelector('#mrdTaskSave').onclick=mrdSaveTask;document.querySelector('#mrdTasks').addEventListener('click',mrdTaskClick);mrdTodos=mountMeetingTodos({host:document.querySelector('#mrdTodoCand'),meetingId:()=>mrdCurrent?.id||'',onTasksChanged:mrdRefreshTasks});mrdMountEditDocs=mountRecordDocsLater('meetings',[['#mrdEditTranscript',{title:'결과 원문 크게 쓰기'}],['#mrdEditNotes',{title:'특이사항 크게 쓰기'}]])}
 // V93-PF1(요청 3880): 고치기 칸의 두 편집기는 사업 관리 첫 그림 앞에서 만들지 않는다 — 화면이 보인 뒤 쉬는 틈에, 또는 [수정]을 누를 때(mrdStartEdit) 붙인다.
 let mrdMountEditDocs=()=>{};
@@ -360,7 +361,11 @@ function mrdRenderMeetingInfo(m){
     void window.KPTUMeetingJoin?.paintDetail?.(document.querySelector('#mrdJoinTools'),m);
 }
 // 사업 보고 한 건을 읽어 창 안(보기 면)에 채운다. 팝업으로 열든 세 번째 칸에 붙이든 같은 길이다.
-async function mrdLoadMeeting(id,epoch,{still=null,reuse=false}={}){
+// CC149: 한 번 읽은 보고는 이 탭 메모리에 두었다가(20건까지) 다시 열 때 그 내용으로 바로 열고, 뒤에서 새로 읽어 다를 때만 고친다.
+// 무엇이든 저장되면 모두 버린다 — 저장 뒤 옛 내용이 되살아나지 않게. 기기에는 두지 않는다.
+const mrdHeld=createSeen({max:20});
+async function mrdLoadMeeting(id,epoch,{still=null,reuse=false,held=null}={}){
+  const turn=mrdHeld.turn();
   const [mr,docs,tasks]=await Promise.all([
     mrdApi('/rest/v1/app_meetings?id=eq.'+encodeURIComponent(id)+'&select=*,'+MEETING_LINKS+'&limit=1'),
     mrdApi('/rest/v1/app_documents?meeting_id=eq.'+encodeURIComponent(id)+'&select=*&order=created_at.asc'),
@@ -368,7 +373,17 @@ async function mrdLoadMeeting(id,epoch,{still=null,reuse=false}={}){
   ]);
   if(epoch!==mrdRequestEpoch||still&&!still())return false;
   const {note_links:links,...m}=mr?.[0]||{};if(!m.id)throw new Error(word('사업 보고를 찾을 수 없어요.'));
-  mrdCurrent=m;mrdTasks=tasks?.tasks||[];{const ps=document.querySelector('#mrdPhotoStatus');if(ps){ps.textContent='';ps.className='status'}}
+  const got={m,links,docs,tasks:tasks?.tasks||[]},sign=JSON.stringify(got);
+  if(held){ // 받아 둔 것을 이미 보이는 중: 같으면 그대로, 고치는 중이면 건드리지 않는다
+    if(String(mrdCurrent?.id)===String(id)&&!mrdEditing()&&mrdHeld.get(id)===held&&held.sign===sign){mrdPaintLinks(mrdCurrent,links,false);return true} // 연결 줄은 늘 새로 읽는다
+    if(mrdEditing()||String(mrdCurrent?.id)!==String(id))return true;
+  }
+  mrdFill(id,got,reuse);
+  mrdHeld.keep(id,{...got,sign},turn); // 읽는 사이 저장이 끝났으면 두지 않는다
+  return true;
+}
+function mrdFill(id,{m,links,docs,tasks},reuse){
+  mrdCurrent=m;mrdTasks=tasks;{const ps=document.querySelector('#mrdPhotoStatus');if(ps){ps.textContent='';ps.className='status'}}
   const modal=document.querySelector('#meetingRoundDetailModal');modal.dataset.meetingId=id;
   mrdRenderMeetingInfo(m);
   mrdRenderTasks();
@@ -378,17 +393,31 @@ async function mrdLoadMeeting(id,epoch,{still=null,reuse=false}={}){
   mrdPaintLinks(m,links,reuse);
   document.querySelector('#mrdStatus').textContent='';
   mrdResetTaskForm();mrdSetEdit(false);
-  return true;
 }
 // still() = 받는 사이 떠났으면 거짓 → 늦은 답으로 창을 띄우지 않는다. reuse = 뒤로 와서 다시 여는 것(연결 줄은 읽어 둔 것으로).
-async function mrdOpenMeeting(id,{still=null,reuse=false}={}){
+// instant = 사업 관리 목록의 줄을 바로 누른 것(CC149): 아래에서 답을 기다리지 않고 연다. 연결 줄로 건너오거나 뒤로 와서 여는 길(still·reuse, link-open.js)은 앞 기록을 덮고 되짚는 차례가 있어 전처럼 다 받은 뒤 연다.
+async function mrdOpenMeeting(id,{still=null,reuse=false,instant=false}={}){
   // PC 사업 보고 화면(세 칸·두 칸)이 떠 있으면 팝업을 열지 않고 그 칸에서 고른다(team.js reveal). 다른 화면 위·폰은 지금처럼 팝업.
   if(window.KPTUMeetingColumns?.reveal?.(id))return;
   const epoch=++mrdRequestEpoch;
   mrdUndock();mrdEditSequence++;mrdEditor=null;
   try{
     mrdInstallModal();
-    if(!(await mrdLoadMeeting(id,epoch,{still,reuse})))return;
+    // CC149: 서버 답을 기다린 뒤에야 창을 열지 않는다. 읽은 적이 있으면 그 내용으로, 처음이면 목록이 가진 이름과 회색 빈 줄로 바로 열고 나머지를 채운다.
+    const m=mrdModalEl();delete m.dataset.mrdWait;const now=instant&&!still&&m.classList.contains('hidden'),held=now?mrdHeld.get(id):null;
+    if(held){mrdFill(id,held,true);mrdShowLoading('')}
+    else if(now){
+      mrdCurrent=null;mrdTasks=[];mrdTodos?.close();mrdSetEdit(false);m.dataset.meetingId=id;
+      const row=(window.KPTUTeamData?.meetings?.()||[]).find(x=>String(x.id)===String(id));
+      document.querySelector('#mrdTitle').textContent=mrdMeetingName(row)||word('사업 보고');document.querySelector('#mrdStatus').textContent='';mrdShowLoading(true);m.dataset.mrdWait='';
+    }
+    if(now)mrdOpen();
+    if(!(await mrdLoadMeeting(id,epoch,{still,reuse,held}).catch(e=>{
+      if(!now||epoch!==mrdRequestEpoch)throw e;
+      if(held&&e?.retryable)return true; // 인터넷이 끊긴 것이면 받아 둔 내용을 그대로 보인다
+      mrdShowLoading('');delete m.dataset.mrdWait;mrdClose();mrdRequestEpoch=epoch; // 못 읽었으면 빈 창을 두지 않는다(알림은 아래)
+      throw e})))return;
+    if(now){mrdShowLoading('');delete m.dataset.mrdWait}
     mrdOpen();mrdTodos?.open();
     // BIZ-주간보고접기: 창(팝업)으로 보고 하나를 열었음을 알린다 — 사업 보고 화면이면 위 '이번 주 주간보고' 칸이 접힌다(닫으면 kptu:report-pane-free로 다시 펼침).
     window.dispatchEvent(new CustomEvent('kptu:report-open',{detail:{meeting_id:id}}));
@@ -689,12 +718,13 @@ async function mrdDock(slot,id){
   mrdMemo=null;
   const epoch=++mrdRequestEpoch;
   mrdEditSequence++;mrdEditor=null;mrdCurrent=null;mrdTodos?.close();mrdMoreMenu?.close();mrdTasks=[];
-  mrdShowLoading(true);
+  const held=mrdHeld.get(key);
+  if(held){mrdFill(key,held,true);mrdShowLoading('');mrdTodos?.open()}else mrdShowLoading(true);
   try{
-    if(!(await mrdLoadMeeting(key,epoch)))return false;
-    mrdShowLoading('');mrdTodos?.open();return true;
+    if(!(await mrdLoadMeeting(key,epoch,{held})))return false;
+    if(!held){mrdShowLoading('');mrdTodos?.open()}return true;
   }catch(err){
-    if(epoch===mrdRequestEpoch)mrdShowLoading(err.message||MRD_LOAD_FAIL,true);
+    if(epoch===mrdRequestEpoch&&!(held&&err?.retryable))mrdShowLoading(err.message||MRD_LOAD_FAIL,true);
     return false;
   }
 }
@@ -764,7 +794,7 @@ window.addEventListener('kptu:tasks-changed',()=>{if(mrdDocked&&mrdCurrent&&!mrd
 // 사업 관리가 사업영역 목록을 이미 받았고 0개면 '아직 모름'이 아니라 '없음'이다. 전에는 빈 목록을 모름으로 보고 같은 목록을 한 번 더 기다려,
 // 사업영역이 없는 계정은 화면이 두 번째 답이 올 때까지 열리지 않았다(느린 망에서 두 배, 이슈 4454).
 function mrdNoProjects(){const c=window.KPTUProjectCatalog?.snapshot?.();return !!c?.loaded&&c.workspaceId===mrdWorkspace&&c.userId===mrdUser?.id&&!c.spaces.length}
-async function mrdInit(){const shared=window.KPTURuntime?.context?.read?.()||window.__KPTU_BOOT_CONTEXT__;if(shared?.user?.id&&shared?.workspace?.id){mrdUser=shared.user;mrdWorkspace=shared.workspace.id;mrdRole=shared.membership?.role||null}else{try{mrdUser=await mrdApi('/auth/v1/user')}catch{return false}const ms=await mrdApi('/rest/v1/app_workspace_members?user_id=eq.'+mrdUser.id+'&select=workspace_id,user_id,role&limit=1');if(!ms?.length)return false;mrdWorkspace=ms[0].workspace_id;mrdRole=ms[0].role}const loadedProjects=window.KPTUTeamData?.spaces?.();mrdProjects=Array.isArray(loadedProjects)&&(loadedProjects.length||mrdNoProjects())?loadedProjects:await mrdApi('/rest/v1/app_spaces?workspace_id=eq.'+mrdWorkspace+'&select=id,name,status,parent_id');mrdInstallModal();const list=document.querySelector('#meetingList');if(list){list.addEventListener('click',e=>{if(e.target.closest('button,a,input,select,textarea,label'))return;const card=e.target.closest('[data-mrd-meeting]');if(card)mrdOpenMeeting(card.dataset.mrdMeeting)});list.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('[data-mrd-meeting]')){e.preventDefault();mrdOpenMeeting(e.target.dataset.mrdMeeting)}})}return true}
+async function mrdInit(){const shared=window.KPTURuntime?.context?.read?.()||window.__KPTU_BOOT_CONTEXT__;if(shared?.user?.id&&shared?.workspace?.id){mrdUser=shared.user;mrdWorkspace=shared.workspace.id;mrdRole=shared.membership?.role||null}else{try{mrdUser=await mrdApi('/auth/v1/user')}catch{return false}const ms=await mrdApi('/rest/v1/app_workspace_members?user_id=eq.'+mrdUser.id+'&select=workspace_id,user_id,role&limit=1');if(!ms?.length)return false;mrdWorkspace=ms[0].workspace_id;mrdRole=ms[0].role}const loadedProjects=window.KPTUTeamData?.spaces?.();mrdProjects=Array.isArray(loadedProjects)&&(loadedProjects.length||mrdNoProjects())?loadedProjects:await mrdApi('/rest/v1/app_spaces?workspace_id=eq.'+mrdWorkspace+'&select=id,name,status,parent_id');mrdInstallModal();const list=document.querySelector('#meetingList');if(list){list.addEventListener('click',e=>{if(e.target.closest('button,a,input,select,textarea,label'))return;const card=e.target.closest('[data-mrd-meeting]');if(card)mrdOpenMeeting(card.dataset.mrdMeeting,{instant:true})});list.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('[data-mrd-meeting]')){e.preventDefault();mrdOpenMeeting(e.target.dataset.mrdMeeting,{instant:true})}})}return true}
 // PRJ-회의표시: the project detail's 회의 rows open this same meeting result dialog over the projects screen.
 // S61-5 REC-전사삭제(사용자 11/13): 회의자료 소리 파일 ⋯ [녹음 글로 옮기기·요약]와 결과를 [수정] 창에 넣는 길은 뺐다. 소리 파일은 다른 자료처럼 열기·내려받기만.
 window.KPTUMeetingRoundDetail={open:mrdOpenMeeting,menuAt:mrdMenuAt,outsideMenu:mrdOutsideFollower,dock:mrdDock,undock:mrdUndock,guardLeave:mrdGuardLeave,leaveEdit:mrdLeaveEdit};

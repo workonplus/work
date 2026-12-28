@@ -3,11 +3,12 @@ import { openHome } from './helpers/home-entry.mjs';
 import { laidOutBox } from './helpers/laid-out.mjs';
 import { answerAsk } from './helpers/small-notice.mjs';
 import { repeatServer, repeatTrack as T, repeatEntry as E, REPEAT_TODAY as TODAY, gotoRepeatDetail } from './helpers/repeat-server.mjs';
+import { homeLineReady, openDayPanel, dayPanel } from './helpers/habit-panel.mjs';
 // HAB-등산(HV4-3, 설계 docs/design/repeat-tracks.md 22절): 거리 습관 칸의 [달리기 | 수영 | 등산], 등산 = 산 이름·왕복 시간.
 // 가짜 서버(helpers/repeat-server.mjs)·가짜 산 이름만. 시계 2026-10-06(화) 10:00 KST, 이번 주 = 10/4~.
 const line = page => page.locator('#journalRoot [data-journal-repeat]');
-const chip = page => line(page).locator('[data-repeat-chip="r"]');
-const panel = page => line(page).locator('.hrp-ex');
+const today = page => page.locator(`#habitsView [data-repeat-item="r"] [data-repeat-day="${TODAY}"]`);
+const panel = page => dayPanel(page).locator('.hrp-ex'); // 거리 습관은 홈 줄에 칩이 없다(HV10): 생활 › 습관 달력의 그날 칸
 const sheetBox = page => page.locator('#repeatSheet[open], #repeatPanel');
 const writes = s => s.calls.filter(c => c.method !== 'GET' && c.path.endsWith('app_repeat_entries'));
 const posts = s => writes(s).filter(c => c.method === 'POST');
@@ -21,16 +22,16 @@ async function boot(page, width, height, entries = [], opts = {}) {
   const checks = [...new Set(entries.map(e => e.day))].map(day => ({ track_id: 'r', day }));
   const srv = repeatServer(page, { tracks: TRACKS, entries, checks, ...opts });
   await openHome(page, { repeatLine: true, beforeLoad: srv.install });
-  await expect(line(page).locator('[data-repeat-chip]')).toHaveCount(TRACKS.length);
+  await homeLineReady(page, opts.tracks || TRACKS);
   return { ...srv, errors };
 }
 const sport = (box, id) => box.locator(`[data-ex-sport="${id}"]`);
 const openSheet = async page => { await line(page).locator('[data-repeat-open]').click(); const s = sheetBox(page); await expect(s).toHaveCount(1); return s; };
 
 for (const [w, h] of [[1280, 900], [412, 915], [360, 780], [344, 882]]) {
-  test(`${w}: 등산 고르기 — 고르기 셋은 한 줄, 거리·페이스 없이 산 이름·왕복 시간, 둘 다 맞으면 저장, 칸이 하단바에 가리지 않음`, async ({ page }) => {
+  test(`${w}: 등산 고르기 — 고르기 셋은 한 줄, 거리·페이스 없이 산 이름·왕복 시간, 둘 다 맞으면 저장, 칸이 화면 폭 안`, async ({ page }) => {
     const f = await boot(page, w, h, [R('p1', '2026-10-05', 5000, 1500)]);
-    await chip(page).click();
+    await openDayPanel(page, 'r');
     const row = panel(page).locator('[data-ex-run-draft]');
     await expect(sport(row, 'run')).toHaveAttribute('aria-pressed', 'true'); // 마지막에 쓴 종류
     const seg = await row.locator('.ds-seg-btn').evaluateAll(bs => bs.map(b => ({ name: b.textContent, y: Math.round(b.getBoundingClientRect().top), one: b.scrollWidth <= b.clientWidth + 1 })));
@@ -46,10 +47,9 @@ for (const [w, h] of [[1280, 900], [412, 915], [360, 780], [344, 882]]) {
     expect(Object.keys(posts(f.state).at(-1).body.data).sort()).toEqual(['mountain', 'seconds', 'sport']);
     const saved = panel(page).locator('[data-ex-run="e1"]');
     await expect(saved.locator('[data-ex-mountain]')).toHaveValue('가상산'); await expect(saved.locator('[data-ex-time]')).toHaveValue('3:20');
-    await expect(chip(page)).toHaveAttribute('data-rec', 'true');
+    await expect(today(page)).toContainText('3:20');
     const box = await laidOutBox(panel(page));
     expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(w);
-    if (w < 761) { const tabs = await laidOutBox(page.locator('.mobile-tabs')); expect(box.y + box.height).toBeLessThanOrEqual(tabs.y + 1); }
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
     // [+ 한 번 더] = 마지막에 쓴 종류(등산)로 열린다.
     await panel(page).locator('[data-ex-more]').click();
@@ -62,7 +62,7 @@ for (const [w, h] of [[1280, 900], [412, 915], [360, 780], [344, 882]]) {
 // 이슈 #5215: 산 이름 칸이 344에서 65px이라 '설악산 대청봉'이 잘렸다. 좁은 폭은 이름이 한 줄, 시간·[삭제]는 그 아래 한 줄.
 const wide = el => el.evaluate(e => { const s = getComputedStyle(e), c = document.createElement('canvas').getContext('2d'); c.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`; return e.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) - 20 - c.measureText(e.value).width; }); // 20 = 목록 화살표 자리
 for (const [w, h] of [[1280, 900], [412, 915], [360, 780], [344, 882]]) {
-  test(`${w}: 산 이름 '설악산 대청봉'이 잘리지 않고, 왕복 시간·[삭제]가 한 줄에 놓인다 — 홈 칸과 세부 달력 칸`, async ({ page }) => {
+  test(`${w}: 산 이름 '설악산 대청봉'이 잘리지 않고, 왕복 시간·[삭제]가 한 줄에 놓인다 — 세부 달력 칸(습관 화면·홈의 창)`, async ({ page }) => {
     const f = await boot(page, w, h, [H('h1', TODAY, '설악산 대청봉', 12000)]);
     const check = async row => {
       const name = row.locator('[data-ex-mountain]'), time = row.locator('[data-ex-time]'), del = row.locator('[data-ex-trash]');
@@ -74,7 +74,8 @@ for (const [w, h] of [[1280, 900], [412, 915], [360, 780], [344, 882]]) {
       for (const b of [n, t, d]) expect(b.x + b.width).toBeLessThanOrEqual(w);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
     };
-    await chip(page).click(); await check(panel(page).locator('[data-ex-run="h1"]'));
+    await openDayPanel(page, 'r'); await check(panel(page).locator('[data-ex-run="h1"]'));
+    await page.evaluate(() => window.KPTURouter.go('home')); await expect(line(page)).toBeVisible();
     const item = await gotoRepeatDetail(await openSheet(page), 'r');
     await item.locator(`[data-repeat-day="${TODAY}"]`).click(); await check(item.locator('[data-ex-run="h1"]'));
     expect(f.errors).toEqual([]);
@@ -83,7 +84,7 @@ for (const [w, h] of [[1280, 900], [412, 915], [360, 780], [344, 882]]) {
 
 test('412: 전에 적은 산은 목록에서 고른다 — 12주보다 앞선 산도, 최근 순으로 한 번씩, 읽기는 한 번', async ({ page }) => {
   const f = await boot(page, 412, 915, [H('p0', '2025-05-01', '옛가상봉', 7200), H('p1', '2026-09-20', '모의산', 7200), H('p2', '2026-10-03', '가상산', 7200), H('p3', '2026-10-04', '모의산', 7200)]);
-  await chip(page).click();
+  await openDayPanel(page, 'r');
   const input = panel(page).locator('[data-ex-mountain]'), list = panel(page).locator('[data-ex-mountains]');
   expect(await input.getAttribute('list')).toBe(await list.getAttribute('id'));
   await expect.poll(() => list.locator('option').evaluateAll(os => os.map(o => o.value))).toEqual(['모의산', '가상산', '옛가상봉']);
@@ -95,7 +96,7 @@ test('412: 전에 적은 산은 목록에서 고른다 — 12주보다 앞선 �
 
 test('412: 수정·삭제·되돌리기 — 쌍점 없이 친 시간도 읽고, 틀린 시간은 저장하지 않는다', async ({ page }) => {
   const f = await boot(page, 412, 915, [H('h1', TODAY, '가상산', 12000)]);
-  await chip(page).click();
+  await openDayPanel(page, 'r');
   const row = panel(page).locator('[data-ex-run="h1"]'), at = () => f.state.entries.find(e => e.id === 'h1');
   await row.locator('[data-ex-time]').fill('415'); await row.locator('[data-ex-time]').press('Enter');
   await expect.poll(() => at().data).toEqual({ sport: 'hike', mountain: '가상산', seconds: 15300 });
@@ -114,12 +115,12 @@ test('412: 수정·삭제·되돌리기 — 쌍점 없이 친 시간도 읽고, 
 
 test('412: 저장한 달리기를 등산으로 — 산 이름을 넣어야 바뀌고(그 전에는 서버 줄 그대로), 폰에서 온 시작 시각은 남는다. 안 채우고 닫으면 달리기 그대로', async ({ page }) => {
   const f = await boot(page, 412, 915, [R('r1', TODAY, 5000, 7200, { start: '07:00' })]), at = () => f.state.entries.find(e => e.id === 'r1').data;
-  await chip(page).click();
+  await openDayPanel(page, 'r');
   const row = panel(page).locator('[data-ex-run="r1"]');
   await sport(row, 'hike').click();
   await expect(row.locator('[data-ex-time]')).toHaveValue('2:00'); // 같은 시간을 시:분으로
-  await chip(page).click(); await expect(panel(page)).toHaveCount(0);
-  await chip(page).click(); await expect(sport(row, 'run')).toHaveAttribute('aria-pressed', 'true'); await expect(row.locator('[data-ex-dist]')).toHaveValue('5');
+  await today(page).click(); await expect(panel(page)).toHaveCount(0);
+  await today(page).click(); await expect(sport(row, 'run')).toHaveAttribute('aria-pressed', 'true'); await expect(row.locator('[data-ex-dist]')).toHaveValue('5');
   expect(writes(f.state)).toHaveLength(0);
   await sport(row, 'hike').click();
   await row.locator('[data-ex-mountain]').fill('가상산'); await row.locator('[data-ex-mountain]').press('Enter');
@@ -131,7 +132,7 @@ test('412: 저장한 달리기를 등산으로 — 산 이름을 넣어야 바�
 
 test('412: 저장이 안 되면 줄이 사라지고 [다시 시도]로 그 등산이 저장된다', async ({ page }) => {
   const f = await boot(page, 412, 915, [H('p1', '2026-10-04', '모의산', 7200)]);
-  await chip(page).click(); f.state.entryFail = true;
+  await openDayPanel(page, 'r'); f.state.entryFail = true;
   const row = panel(page).locator('[data-ex-run-draft]');
   await row.locator('[data-ex-time]').fill('2'); await row.locator('[data-ex-time]').press('Enter'); await row.locator('[data-ex-mountain]').fill('가상산'); await row.locator('[data-ex-mountain]').press('Enter');
   const again = page.locator('#kptuNotice').getByRole('button', { name: '다시 시도' }); await expect(again).toBeVisible();
@@ -143,7 +144,7 @@ test('412: 저장이 안 되면 줄이 사라지고 [다시 시도]로 그 등�
 
 test('1280: 다른 기기에서 바뀐 등산은 덮지 않고 묻는다', async ({ page }) => {
   const f = await boot(page, 1280, 900, [H('h1', TODAY, '가상산', 7200)]), at = f.state.entries[0];
-  await chip(page).click(); const time = panel(page).locator('[data-ex-time]');
+  await openDayPanel(page, 'r'); const time = panel(page).locator('[data-ex-time]');
   Object.assign(at, { data: { ...at.data, mountain: '모의산' }, updated_at: '2026-10-06T05:00:00Z' });
   await time.fill('5:00'); await time.press('Enter'); await answerAsk(page, false);
   await expect(panel(page).locator('[data-ex-mountain]')).toHaveValue('모의산'); expect(at.data.seconds).toBe(7200);

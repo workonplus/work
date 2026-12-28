@@ -67,5 +67,12 @@ export function importError(why) {
   return {text: '넣었는지 확인하지 못했어요. 다시 눌러도 두 번 들어가지 않아요.', again: false};
 }
 export const importedSay = r => `${num(r?.added)}명을 넣었어요.${r?.skipped ? ` 그사이 들어온 ${num(r.skipped)}명은 건너뛰었어요.` : ''}`;
+/** 저절로 넣기(설계 3.7절) 한 줄. at: 마지막으로 확인한 때(다듬은 글). 서버가 아직 앞 판이거나 한 번도 안 돌았으면 null — 줄을 그리지 않는다. */
+export function autoLine(s, at) {
+  if (!s || !Number.isFinite(Date.parse(s.last_at)) || !Number.isInteger(s.added)) return null;
+  const last = `마지막 ${at(s.last_at)}`;
+  if (s.no_room > 0) return {error: true, text: `텔레그램 연락처의 새 사람 ${num(s.no_room)}명을 넣지 못했어요. 주소록은 ${num(s.max)}줄까지예요 · ${last}`};
+  return {error: false, text: `새 연락처는 하루 한 번 저절로 · ${last} · 새로 ${num(s.added)}명`};
+}
 /** 주소록 안 찾기가 보는 글: 이름·별칭·직책·조직·텔레그램 이름. */
 export const lookText = (c, orgs) => `${nameOf(c)} ${contactDesc(c, orgs)}`;

@@ -9,7 +9,10 @@ const SUBJECT = '00000000-0000-4000-8000-000000000001';
 const OTHER = '00000000-0000-4000-8000-000000000002';
 const SB = 'https://auth.example.invalid';
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status });
-function harness({ user = { id: SUBJECT, email: 'owner@example.invalid' }, userStatus = 200, link = null, linkStatus = 200, verify = null, verifyStatus = 200, claim = true, iat = () => Math.floor(Date.now() / 1000) } = {}) {
+function harness({ user = { id: SUBJECT, email: 'owner@example.invalid' }, userStatus = 200, link = null, linkStatus = 200, verify = null, verifyStatus = 200, claim = true, iat = now => Math.floor(now / 1000) } = {}) {
+  // 한 시험 안에서는 시각이 흐르지 않는다: 열쇠를 만든 때와 함수가 재는 때 사이에 초가 넘어가면 경계(61초 앞선 열쇠 = 거절)가 60초로 줄어 흔들렸다.
+  const at = Date.now();
+  class Clock extends Date { static now() { return at; } }
   let handler, claims = 0, refreshes = 0;
   const calls = [];
   const logs = [];
@@ -52,10 +55,10 @@ function harness({ user = { id: SUBJECT, email: 'owner@example.invalid' }, userS
     }
     throw new Error('unexpected ' + url);
   };
-  runHandoff(source, { Deno, fetch, logs });
+  runHandoff(source, { Deno, fetch, Date: Clock, logs });
   const send = (body, { origin = 'https://bokdoong.com', auth = true } = {}) => handler(new Request('https://edge.example.invalid/auth-handoff', {
     method: 'POST',
-    headers: { ...(origin === null ? {} : { Origin: origin }), 'Content-Type': 'application/json', ...(auth ? { Authorization: 'Bearer ' + accessToken({ iat: iat(), email: 'owner@example.invalid' }) } : {}) },
+    headers: { ...(origin === null ? {} : { Origin: origin }), 'Content-Type': 'application/json', ...(auth ? { Authorization: 'Bearer ' + accessToken({ iat: iat(at), email: 'owner@example.invalid' }) } : {}) },
     body: JSON.stringify(body)
   }));
   return { send, calls, logs, claims: () => claims, refreshes: () => refreshes };
@@ -156,9 +159,8 @@ test('확인 값의 지문과 함께 받은 봉인은 맞는 확인 값이 있�
 });
 
 test('방금 갱신한 로그인으로 부를 때만 만든다: 120초를 넘겼거나 60초 넘게 앞선 열쇠는 링크를 만들지 않는다', async () => {
-  const now = () => Math.floor(Date.now() / 1000);
   for (const [shift, status] of [[-121, 401], [-119, 200], [0, 200], [59, 200], [61, 401]]) {
-    const h = harness({ iat: () => now() + shift });
+    const h = harness({ iat: now => Math.floor(now / 1000) + shift });
     const r = await h.send({ action: 'widget_seal', challenge: pair().challenge });
     assert.equal(r.status, status, String(shift));
     if (status === 401) {

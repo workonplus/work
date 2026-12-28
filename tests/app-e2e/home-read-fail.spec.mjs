@@ -50,6 +50,8 @@ async function open(page, {copy = null, ...init} = {}) {
   if (copy) {
     await page.evaluate(() => window.KPTUDeferredFeatures.openView('calendar'));
     await expect(page.locator('#calendarView').getByText(copy[0].title).first()).toBeVisible();
+    // 일정 화면은 홈이 이미 받은 그 주 일정을 먼저 그린다 — 제목이 보여도 제 읽기가 아직일 수 있다. 저장본은 제 읽기가 끝나야 남으므로 화면 요청이 다 끝날 때까지 기다린다.
+    await page.evaluate(() => window.KPTURuntime.quiet());
     Object.assign(state, {list: [ev('now', '새로 읽은 일정', 14)], week: 0}, then);
     await page.goto(new URL('/app/', page.url()).href);
     await expect(page.locator('#appView')).toHaveClass(/kptu-ui-ready/, {timeout: 20000});

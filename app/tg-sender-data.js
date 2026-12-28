@@ -1,7 +1,7 @@
 // TG-발언자이름 4단계: 보낸 사람 이름표의 읽기(소유자 RLS REST)와 쓰기(DB 함수 4개). docs/design/telegram-sender-names.md 2절.
 // 읽기: app_tg_senders(사람)·app_tg_day_senders(방·날짜·라벨 → 사람). 쓰기는 표에 직접 하지 않고 app_tg_sender_set_name·merge·forget·set_self 로만 한다
 // (소유자 확인은 DB가 한다). 번호 원문은 어디에도 없고, 열쇠(해시)는 "열쇠 있음" 여부(keyed)만 남기고 버린다.
-import {readRecordPages} from './basket-link-records.js';
+import {readRecordPages,LIGHT_PAGE} from './basket-link-records.js';
 import {senderError} from './tg-sender-model.mjs';
 export {senderError};
 
@@ -31,7 +31,7 @@ export async function readLinkPages(path, rt = window.KPTURuntime) {
 export async function readSenders(rt = window.KPTURuntime) {
   const ws = workspaceOf(rt);
   const [people, links] = await Promise.all([
-    readRecordPages(`/rest/v1/app_tg_senders?workspace_id=eq.${enc(ws)}&select=id,workspace_id,name,auto_name,is_self,sender_key&order=id.asc`, rt),
+    readRecordPages(`/rest/v1/app_tg_senders?workspace_id=eq.${enc(ws)}&select=id,workspace_id,name,auto_name,is_self,sender_key&order=id.asc`, rt, {size:LIGHT_PAGE}),
     readLinkPages(`/rest/v1/app_tg_day_senders?workspace_id=eq.${enc(ws)}&select=workspace_id,room_key,day,label,sender_id&order=day.desc,room_key.asc,label.asc`, rt),
   ]);
   return {

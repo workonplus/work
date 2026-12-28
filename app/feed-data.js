@@ -8,6 +8,7 @@
 // and updated_at; there is no insert or delete. Rows come in through collector-feed only.
 // TG-방날짜묶기: a telegram item's 삭제/되살리기 goes through the DB function app_feed_set_state; 삭제 is hidden_at (the 휴지통), never emptied by itself.
 import {readRecordPages} from './basket-link-records.js';
+import {readPages} from './page-reads.mjs';
 import {myOrganizationIds} from './my-organizations.js';
 import {addDays, kstDay} from './feed-model.mjs';
 import {callAiAssist} from './basket-ai-summary.js';
@@ -20,20 +21,18 @@ export const scopeOf = rt => { const c = ctx(rt); return `${c?.user?.id || ''}:$
 
 // raw_text is read only for the one row shown (it may be up to 200 KB).
 export const ITEM_FIELDS = 'id,workspace_id,source,day,occurred_at,room_key,room_label,title,summary,points,counterpart,counterpart_basis,speaker_split,raw_count,organization_id,project_id,drive_url,pinned_at,hidden_at,created_at,updated_at';
-// The list keeps the last 120 days (and at most 600 rows); older ones stay in the table and in Drive.
+// The list keeps the last 120 days, read to the end in pages of PAGE rows; older ones stay in the table and in Drive.
 export const LIST_DAYS = 120;
+const PAGE = 500;
+// 주요 인물 '지난 기록'에 쓰는 텔레그램 줄: 글이 많은 표라 필요한 칸만, 최근 TELEGRAM_MAX줄까지 읽는다(넘으면 화면이 어느 날부터 봤는지 알린다).
+export const TELEGRAM_MAX = 4000;
+export const TELEGRAM_FIELDS = 'id,workspace_id,source,day,occurred_at,room_key,room_label,title,summary,hidden_at';
 export const LIST_MAX = 600;
 
-export async function readFeed(source, rt = window.KPTURuntime, today = kstDay()) {
+export async function readFeed(source, rt = window.KPTURuntime, today = kstDay(), {fields = ITEM_FIELDS, max = Infinity} = {}) {
   const ws = workspaceOf(rt), from = addDays(today, -LIST_DAYS);
-  const rows = [];
-  for (let offset = 0; offset < LIST_MAX; offset += 100) {
-    const page = await rt.api(`/rest/v1/app_feed_items?workspace_id=eq.${encode(ws)}&source=eq.${encode(source)}&hidden_at=is.null&day=gte.${from}&select=${ITEM_FIELDS}&order=day.desc,occurred_at.desc,id.desc&limit=100&offset=${offset}`);
-    if (!Array.isArray(page)) throw Error('목록을 확인하지 못했어요.');
-    rows.push(...page.filter(r => r?.id && r.workspace_id === ws && r.source === source));
-    if (page.length < 100) break;
-  }
-  return rows;
+  const rows = await readPages(offset => rt.api(`/rest/v1/app_feed_items?workspace_id=eq.${encode(ws)}&source=eq.${encode(source)}&hidden_at=is.null&day=gte.${from}&select=${fields}&order=day.desc,occurred_at.desc,id.desc&limit=${PAGE}&offset=${offset}`), {size:PAGE, max, key:`feed:${source}`});
+  return rows.filter(r => r?.id && r.workspace_id === ws && r.source === source);
 }
 export async function readDays(source, rt = window.KPTURuntime, today = kstDay()) {
   const ws = workspaceOf(rt);
@@ -64,7 +63,7 @@ export const setHidden = (id, on, rt) => patchItem(id, {hidden_at:on ? new Date(
 // 이 날 범위의 방·날 줄. 한 번에 7일씩 나눠 부른다(chunks: [[from,to],...]).
 export async function readRoomDayLines(chunks, rt = window.KPTURuntime) {
   const pages = await Promise.all(chunks.map(async ([from, to]) => {
-    const data = await rt.api('/rest/v1/rpc/app_feed_room_day_lines', {method:'POST', body:{p_from:from, p_to:to}, singleFlight:false});
+    const data = await rt.api('/rest/v1/rpc/app_feed_room_day_lines', {method:'POST', body:{p_from:from, p_to:to}, singleFlight:false, readOnly:true});
     if (!Array.isArray(data)) throw Error('목록을 확인하지 못했어요.');
     return data;
   }));
@@ -79,6 +78,22 @@ export async function readRoomDay(room, day, rt = window.KPTURuntime) {
   ]);
   if (!Array.isArray(items)) throw Error('목록을 확인하지 못했어요.');
   return {items:items.filter(r => r?.id && r.workspace_id === ws && r.source === 'telegram'), parts:Array.isArray(days) ? (days[0]?.parts ?? []) : null};
+}
+// 한 방의 여러 날을 두 요청으로(방 상세 — CC149: 전에는 날마다 두 번씩 물어 방 하나를 열 때 요청이 서른 개였다). 돌려줌 Map(날 → 위와 같은 모양).
+// 한 번에 받는 한도(1000줄)를 채웠으면 뒤쪽 날이 잘렸을 수 있으므로 날마다 읽는 길로 물러난다.
+const DAYS_MAX = 1000;
+export async function readRoomDays(room, days, rt = window.KPTURuntime) {
+  const one = async list => new Map(await Promise.all(list.map(async day => [day, await readRoomDay(room, day, rt)])));
+  if (days.length < 2) return one(days);
+  const ws = workspaceOf(rt), at = `workspace_id=eq.${encode(ws)}&room_key=eq.${encode(room)}&day=in.(${days.map(encode).join(',')})`;
+  const [items, parts] = await Promise.all([
+    rt.api(`/rest/v1/app_feed_items?${at}&source=eq.telegram&hidden_at=is.null&select=${ITEM_FIELDS}&order=occurred_at.asc,id.asc&limit=${DAYS_MAX}`),
+    rt.api(`/rest/v1/app_feed_room_days?${at}&select=day,parts`).catch(() => null),
+  ]);
+  if (!Array.isArray(items)) throw Error('목록을 확인하지 못했어요.');
+  if (items.length >= DAYS_MAX) return one(days);
+  const mine = items.filter(r => r?.id && r.workspace_id === ws && r.source === 'telegram');
+  return new Map(days.map(day => [day, {items:mine.filter(r => r.day === day).slice(0, 200), parts:Array.isArray(parts) ? (parts.find(p => p?.day === day)?.parts ?? []) : null}]));
 }
 // S67-45 방 상세 찾기: 그 방의 지우지 않은 소식 가운데 원문·요약·제목에 글자가 든 것(최근 먼저, limit개). filter는 tg-room-view-model.mjs roomFindFilter.
 // 읽기는 소유자 읽기 표(RLS) 그대로이고 새 서버 함수는 없다. from = 불러올 수 있는 가장 옛 날(그보다 옛 소식은 방 상세에 펼칠 수 없음).
@@ -272,14 +287,8 @@ export const PERSONAL_FIELDS = 'id,workspace_id,kind,day,occurred_at,title,summa
 // personal (개인 통화) and unsure (애매, 정하기 전) rows of the last LIST_DAYS days, newest first; raw_text is not in the list.
 export async function readPersonal(rt = window.KPTURuntime, today = kstDay()) {
   const ws = workspaceOf(rt), from = addDays(today, -LIST_DAYS);
-  const rows = [];
-  for (let offset = 0; offset < LIST_MAX; offset += 100) {
-    const page = await rt.api(`/rest/v1/app_call_personal?workspace_id=eq.${encode(ws)}&kind=in.(personal,unsure)&hidden_at=is.null&day=gte.${from}&select=${PERSONAL_FIELDS}&order=day.desc,occurred_at.desc,id.desc&limit=100&offset=${offset}`);
-    if (!Array.isArray(page)) throw Error('목록을 확인하지 못했어요.');
-    rows.push(...page.filter(r => r?.id && r.workspace_id === ws && (r.kind === 'personal' || r.kind === 'unsure')).map(r => ({...r, box:'personal'})));
-    if (page.length < 100) break;
-  }
-  return rows;
+  const rows = await readPages(offset => rt.api(`/rest/v1/app_call_personal?workspace_id=eq.${encode(ws)}&kind=in.(personal,unsure)&hidden_at=is.null&day=gte.${from}&select=${PERSONAL_FIELDS}&order=day.desc,occurred_at.desc,id.desc&limit=${PAGE}&offset=${offset}`), {size:PAGE, key:'feed:personal'});
+  return rows.filter(r => r?.id && r.workspace_id === ws && (r.kind === 'personal' || r.kind === 'unsure')).map(r => ({...r, box:'personal'}));
 }
 export async function readPersonalRaw(id, rt = window.KPTURuntime) {
   const ws = workspaceOf(rt);

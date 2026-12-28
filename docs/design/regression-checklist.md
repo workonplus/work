@@ -104,7 +104,7 @@
 | 번호 | 규칙 | 횟수 | 근거 | 장부 | 시험 |
 | --- | --- | --- | --- | --- | --- |
 | RC5-01 | 화면은 열 때 한 번에 최종 모양: 열린 뒤 여러 번 다시 그려 높이가 바뀌거나 열어 둔 메뉴가 닫히지 않는다. 늦는 칸은 자리를 미리 잡는다 | 9 | #3943 #3912 #3767 #3723 PR #3749 #3810 #3578 #3956 #3292 | U1, AGENTS 4절 '한 번에 최종 모양' | `screen-open-once.spec.mjs`, `journal.spec.mjs`, `biz-week-table-first-paint.spec.mjs`, `bargaining-cases.spec.mjs`(조직 관리 ⋯ 메뉴 구성 — 늦는 읽기와 상관없이 처음부터 같음), `note-six-bar.spec.mjs`(노트 안 여섯 칸 — 주소로 열기·새로고침·칸 옮기기 때 전환 줄·고른 칸, 옛 주소 포함) |
-| RC5-02 | 다시 그리기(폭 변화·자판 올라옴·저장 답 뒤)가 입력 초점·열린 메뉴·자판을 빼앗지 않는다 | 8 | #4101 #4102 #3654 #5218 PR #3459 #3597 #4107 #3968 | 15절 '다시 그려도 자판 초점', A1 | `read-memo-keyboard.spec.mjs`, `library-menu-keep.spec.mjs`, `keep-open-on-resume.spec.mjs`, `files-redraw-focus.spec.mjs`([파일] 칸 머리·고르기 막대·받을 곳 창·상세 칸·전송 목록), `review-return-same.spec.mjs`(돌아보기에 돌아왔을 때 바뀐 것이 없으면 다시 그리지 않음) |
+| RC5-02 | 다시 그리기(폭 변화·자판 올라옴·저장 답 뒤·늦게 온 본문)와 저절로 여는 글(단추 누르기를 흉내 내지 않는다 — '바깥 누름'으로 퍼진다)이 입력 초점·열린 메뉴·자판을 빼앗지 않는다 | 8 | #4101 #4102 #3654 #5218 PR #3459 #3597 #4107 #3968 | 15절 '다시 그려도 자판 초점', A1 | `read-memo-keyboard.spec.mjs`, `outside-statements.spec.mjs`(목록보다 먼저 연 [메뉴] 창), `library-menu-keep.spec.mjs`, `keep-open-on-resume.spec.mjs`, `files-redraw-focus.spec.mjs`([파일] 칸 머리·고르기 막대·받을 곳 창·상세 칸·전송 목록), `review-return-same.spec.mjs`(돌아보기에 돌아왔을 때 바뀐 것이 없으면 다시 그리지 않음) |
 | RC5-04 | 느린 첫 표시는 구조(요청 순서·부수 요청 기다리지 않기)로 고치고 전후 숫자로 확인한다 | 3 | #3786 #3880 #3912 | — | `blog-speed.spec.mjs`, `org-biz-tabs-speed.spec.mjs` |
 | RC5-05 | 처음부터 받은 결과로 그린다(번역본·한국어 제목을 원문으로 먼저 그렸다 바꾸지 않음) | 3 | #3806 #3804 PR #3810 | O3 | `translate-default.spec.mjs`, `news-title-ko.spec.mjs` |
 | RC5-03 | 다른 화면으로 옮겨도 앞 화면 목록·늦게 온 그리기가 남아 보이지 않는다 | 1 | #3816 | — | `forget-note-leak.spec.mjs` |
@@ -113,6 +113,7 @@
 | RC5-08 | 다시 여는 목록·나무는 서버에 기억한 줄로 먼저 그리고, 새로 읽은 뒤 같은 줄은 그대로·바뀐 줄만 제자리에서 고친다(통째 다시 그리기 없음, 공용 `dom-patch.mjs`). 읽는 동안 머리 가는 줄, 실패하면 기억한 줄 그대로 + 한 줄 안내 | 1 | #4266 | AGENTS 4절 '한 번에 최종 모양', 7절 서버 저장 | `files-remember-list.spec.mjs`, `files-redraw-focus.spec.mjs`(거꾸로 앞 파일의 사진·글·별표·정렬 값이 남지 않음, #5218) — **사진 [폴더] 같은 노드 유지는 시험 없음** |
 | RC5-09 | 불러오는 중과 빈 상태는 구분된다: 다 읽기 전에는 공용 기다림(움직이는 회색 빈 줄 — 빈 칸·'없음'으로 두지 않음), '없음'은 다 읽은 뒤에만, 빈 칸은 같은 한 줄에 다음 할 일(짧은 안내 또는 작은 단추 하나), 못 읽으면 기다림을 남기지 않고 실패 한 줄 + [다시] | 1 | #4513 | design-decisions '기다림·실패·없음 표시' | `wait-state.test.mjs`(부품·움직임·움직임 줄이기), `empty-create-button.spec.mjs`(조직 목록 불러오는 중 ≠ 빈 상태·실패 [다시]), `home-read-fail.spec.mjs`(홈 일정·할 일·기억할 것: 저장본 먼저·실패 줄·정말 없음, 요청 #4823) — **다른 화면의 '읽기 전 없음' 전수는 시험 없음** |
 | RC5-10 | 밖(봇·알림·새 탭)에서 여는 항목 주소는 그 항목의 화면이 처음부터 뜬다: 다른 화면을 먼저 그렸다 옮기지 않고, 뒤로가기 한 번은 그 목록, 못 읽었을 때 '없음'이라 하지 않는다. 밖에서 여는 주소를 새로 만들면 기록 종류마다 눌러 보고(웹 새로 열기·떠 있는 폰 앱), 앱 첫 화면(홈)으로 가는 것이 없게 한다 | 2 | #5177 2026-12-26 사용자 요청 | U1, AGENTS 4절 '한 번에 최종 모양' | `note-address-open.spec.mjs`, `note-address.test.mjs`, `bot-open-target.spec.mjs`, `tg-bot-integration.test.mjs` |
+| RC5-11 | 화면 안에서 누른 것은 서버 답을 기다리지 않고 바로 반응한다: 창·메뉴는 가진 내용(목록의 이름·지난번에 읽은 것)으로 먼저 열고 나머지만 채운다. 본 것은 메모리에 두었다가(`seen-cache.mjs`) 다시 누르면 바로 그리고, 저장되면 버린다. CSS `:has(…)` 뒤 끝은 `*`·흔한 태그로 두지 않는다(요소 하나가 바뀔 때마다 온 문서 모양을 다시 셈) | 1 | 2026-12-28 사용자 요청 | U1, `docs/design/speed-taps.md` | `tap-instant.spec.mjs`, `root-has-rules.test.mjs`, `seen-cache.test.mjs` |
 
 ## 6. 글자 크기·버튼 높이·콤팩트·중복 제목·안내문·색
 

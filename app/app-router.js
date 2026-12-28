@@ -48,7 +48,7 @@
   // with setPlace (replaceState: no history entry of its own, so Back still goes to the previous screen); the screen reads them back
   // with place(view) when it is entered. A step to another screen or side drops them (each screen starts fresh), a reload keeps them.
   // Nothing is stored anywhere else (no device storage, no new server state).
-  const PLACE_PARAMS={lock:['for','renew'],meetings:['areas','chip','report'],basket:['note','doc','folder','nv'],wardrobe:['cloth','outfit'],goals:['goal'],plants:['map'],library:['folder'],diary:['day'],review:['rp','rv'],home:['day'],weekly:['day'],calendar:['date'],tasks:['task'],team:['org'],calls:['box','call'],photos:['tab','pf'],telegram:['by','room','rday'],files:['at','shelf'],arsenal:['match'],outside:['item'],help:['topic'],reading:['tab','folder','read']};
+  const PLACE_PARAMS={lock:['for','renew'],meetings:['areas','chip','report'],basket:['note','doc','folder','nv'],wardrobe:['cloth','outfit'],goals:['goal'],plants:['plant','map'],occasions:['ov','of','occ'],mind:['ms'],library:['folder'],diary:['day'],review:['rp','rv'],home:['day'],weekly:['day'],calendar:['date'],tasks:['task'],team:['org'],calls:['box','call'],photos:['tab','pf'],telegram:['by','room','rday'],files:['at','shelf'],arsenal:['match'],outside:['item'],help:['topic'],reading:['tab','folder','read']};
   // 옛 자리 칸: 이제 어느 화면도 쓰지 않지만 옛 주소에 남아 있을 수 있는 이름(화면을 바꿀 때 지운다). mode = 옛 홈 [주간 정리](NAV-조직사업합침).
   const RETIRED_PLACE_KEYS=['mode'];
   const PLACE_KEYS=[...new Set([...Object.values(PLACE_PARAMS).flat(),...RETIRED_PLACE_KEYS])];
@@ -405,7 +405,7 @@
       if(windowUnder){
         // 창이 부른 뒤로가기가 그 위 겹의 칸을 떠났다. 화면이 그대로면 그 겹을 닫고(제 칸이 없어졌다), 아래에 남은 닫힌 창의 칸도 떠난다.
         windowUnder=false;
-        if(!lateSteps.length&&appReady()&&viewFromUrl()===api.current&&closeLeftLayers()==='declined'){if(!--releasing)backsDone();return}
+        if(!lateSteps.length&&api.current&&viewFromUrl()===api.current&&closeLeftLayers()==='declined'){if(!--releasing)backsDone();return}
         const under=history.state?.kptuOverlay,entry=here();
         if(under&&!overlayOpen(under)&&entry&&canBack()){landing=entry.index-1;watchBacks();history.back();return}
       }
@@ -422,7 +422,8 @@
       if(!releasing)settleReleased();
       return;
     }
-    const sameView=appReady()&&viewFromUrl()===api.current;
+    // 화면은 떴고 시작 마무리(kptu-ui-ready)만 남은 사이의 뒤로가기도 겹을 닫는다(기다리지 않고 버리면 새로고침으로 되살린 상세가 닫히지 않은 채 남는다).
+    const sameView=api.current&&viewFromUrl()===api.current;
     const closed=sameView?closeLeftLayers():0;
     if(closed==='declined')return;
     restoreFromUrl('popstate');
@@ -614,7 +615,7 @@
     view=viewName(view);
     if(!view||!authenticatedShellReady())return false;
     const lazy=window.KPTUViewLoader;let token=askGo();
-    if(lazy?.isLoaded&&!lazy.isLoaded(view))await lazy.load(view);
+    if(lazy?.isLoaded&&!lazy.isLoaded(view)){window.KPTURuntime?.turns?.front(view);await lazy.load(view)}
     if(!stillLatest(token))return false;
     if(typeof ready==='function'){
       let fine=false;
@@ -832,7 +833,7 @@
     }).then(ok=>{leaveAsking=false;leaveClose=null;if(ok&&!leaveStay)onLeave();else onStay?.()},err=>{leaveAsking=false;leaveClose=null;console.error('leave ask',err);onStay?.()});
   }
 
-  function go(view,{scroll=true,source='api',updateUrl=true,replaceUrl=false,allowUnloaded=false,sub=null,areas=false,hold=false,onAsk=null}={}){
+  function go(view,{scroll=true,source='api',updateUrl=true,replaceUrl=false,allowUnloaded=false,sub=null,areas=false,hold=false,onAsk=null,windows=null}={}){
     if(view==='projects')areas=true;
     if(!sub&&ALIAS_SUB[view])sub=ALIAS_SUB[view];
     view=viewName(view);sub=subName(view,sub);
@@ -845,7 +846,8 @@
     // module (calendar) took the screen and the address back from a view opened while it loaded.
     const request=++goSeq;
     if(!allowUnloaded&&lazy?.isLoaded&&!lazy.isLoaded(view)){
-      const requestedEntry=window.navigation?.currentEntry?.key,requestedUrl=location.href;
+      const requestedEntry=window.navigation?.currentEntry?.key,requestedUrl=location.href,windows=window.KPTUMobileModalHistory?.openNow?.(); // 옮기면서 닫을 창: 누른 때 떠 있던 것만(받는 사이 연 창은 그대로)
+      window.KPTURuntime?.turns?.front(view); // 누른 화면의 읽기가 앞줄(읽기 차례표)
       const opened=window.KPTUOpeningView?.(); // SPEEDNAV: 받는 동안 본문 자리에 회색 빈 줄(opening-view.mjs, 메뉴 누름과 같은 부품)
       lazy.load(view).then(()=>{
         if(request!==goSeq)return false;
@@ -853,8 +855,8 @@
         // 그대로 바꾸면 새 화면 기록 칸이 그 창의 칸 위에 쌓이고 창 표시까지 물려받아, 창을 닫는 뒤로가기가 앞 화면으로 돌아가 버린다.
         if(window.KPTUMenuPanel?.isOpen?.())return false;
         if(source==='popstate'&&(requestedEntry?window.navigation?.currentEntry?.key!==requestedEntry:location.href!==requestedUrl))return false;
-        return go(view,{scroll,source:source==='popstate'?'popstate':'lazy-ready',updateUrl,replaceUrl,allowUnloaded:true,sub,areas,hold});
-      }).catch(err=>console.error('view lazy load',view,err)).finally(()=>opened?.());
+        return go(view,{scroll,source:source==='popstate'?'popstate':'lazy-ready',updateUrl,replaceUrl,allowUnloaded:true,sub,areas,hold,windows});
+      }).catch(err=>{console.error('view lazy load',view,err);if(request===goSeq)window.KPTURuntime?.turns?.front(api.current)}).finally(()=>opened?.());
       return false;
     }
     const target=panelOf(view);
@@ -868,7 +870,7 @@
     const asks=[];
     // S67-23 잠김 멈춤(hold): 잠금 문지기(feature-lock.js)가 보던 화면을 잠금 화면으로 가릴 때와, PIN을 풀고 그 화면으로 돌아올 때 true.
     // 떠나는 화면은 쓰던 것을 버리지도 묻지도 않고 그대로 둔다(화면은 숨겨져 안 보임). 돌아오면 그대로 다시 보인다.
-    const before=new CustomEvent('kptu:before-view-change',{cancelable:true,detail:{view,source,canRestoreHistory,confirmed,hold,ask:text=>{if(confirmed)return true;asks.push(String(text||''));return false}}});
+    const before=new CustomEvent('kptu:before-view-change',{cancelable:true,detail:{view,source,canRestoreHistory,confirmed,hold,windows,ask:text=>{if(confirmed)return true;asks.push(String(text||''));return false}}});
     window.dispatchEvent(before);
     // 잠금으로 가리는 이동(hold)은 쓰던 화면이 막거나 물을 수 없다(잠금이 늘 먼저).
     if(!hold&&(before.defaultPrevented||asks.length)){
@@ -879,7 +881,7 @@
       if(!before.defaultPrevented)askLeave(asks[0],()=>{
         if(answered){answered(true);return}
         leaveConfirmed=view;
-        const again=()=>{leaveConfirmed=view;go(view,{scroll,source:source==='popstate'?'api':source,updateUrl,replaceUrl,allowUnloaded,sub,areas})};
+        const again=()=>{leaveConfirmed=view;go(view,{scroll,source:source==='popstate'?'api':source,updateUrl,replaceUrl,allowUnloaded,sub,areas,windows})};
         // 뒤로·앞으로 간 이동은 그 기록 칸으로 다시 간다. 칸이 없어졌으면(앞으로 가기 뒤 물음창 기록) 같은 화면을 새로 연다.
         if(backTo&&backTo!==window.navigation?.currentEntry?.key&&window.navigation?.entries?.().some(e=>e.key===backTo)){try{window.navigation.traverseTo(backTo).committed?.catch(again)}catch{again()}return}
         again();
@@ -1032,7 +1034,7 @@
   // S48-30: 로그아웃·다른 사람으로 바뀔 때(loader-v2 handleIdentityChange) 앞 사람의 '열린 항목' 칸(그 사람의 자료 id)을 주소에서 지운다.
   // 화면·쪽·창·보기 방식·날짜 칸(?view=·?pane=·areas·chip·day·mode·date·box·tab·by·shelf)은 남긴다 — 다음 로그인·다시 읽기에서 같은 화면은 열되
   // 앞 사람의 열린 노트·할 일·보고·조직·폴더는 되살리지 않는다(자리는 같은 로그인 안의 새로고침용).
-  const ITEM_KEYS=['note','doc','folder','org','call','task','report','room','rday','at','pf','read'];
+  const ITEM_KEYS=['note','doc','folder','org','call','task','report','room','rday','at','pf','read','plant','occ'];
   function dropPlaces(){
     const u=new URL(location.href);let changed=false;
     for(const key of ITEM_KEYS)if(u.searchParams.has(key)){u.searchParams.delete(key);changed=true}

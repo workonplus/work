@@ -59,7 +59,8 @@ test('기록 조회 실패해도 목록·상세 유지, 그 외 없는 경우 �
   await page.locator('[data-so-org="ord-5"]').click();await expect(page.locator('#wdModal')).toBeVisible();
 });
 
-test('과거 기록이 500행을 넘어도 마지막 페이지 조직 날짜를 찾는다',async({page})=>{
+// 첫 쪽이 꽉 차면(fixture는 물은 limit만큼 채워 준다 — 지금 한 쪽은 1000줄) 다음 쪽까지 읽어 마지막 쪽의 조직 날짜를 찾는다.
+test('과거 기록이 한 쪽을 넘어도 마지막 페이지 조직 날짜를 찾는다',async({page})=>{
   await page.goto(url+'&historypages=1');await page.evaluate(()=>window.__releaseTeamStats());
   await expectRecency(page,'ord-7','stale','653일 전 기록','2025-01-01T00:00:00Z');
   expect((await page.evaluate(()=>window.__teamStatsCalls)).updates).toBe(2);

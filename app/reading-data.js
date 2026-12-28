@@ -39,7 +39,8 @@ export async function listItems() {
       const rows = await api(url(listCols()));
       if (folderCol === null) folderCol = true;
       if (noteCol === null) noteCol = true;
-      return Array.isArray(rows) ? rows : [];
+      // 직접 쓴 글인데 그 노트가 휴지통에 있으면(끼워 읽은 노트가 null) 목록에 두지 않는다 — 전에는 열리지 않는 '제목 없음' 줄로 남았다. 노트를 되살리면 다시 보인다.
+      return (Array.isArray(rows) ? rows : []).filter(r => !(r?.origin === 'note' && r.note === null));
     } catch (e) {
       if (noteCol === null && colMissing(e, 'note')) { noteCol = false; continue; }
       if (folderCol === null && colMissing(e, 'folder_id')) { folderCol = false; continue; }
@@ -82,6 +83,27 @@ export async function addNoteItem(noteId) {
   if (!row?.id) throw Object.assign(new Error('gone'), {code: 'gone'});
   emit({id: row.id, kind: 'add'});
   return {row, created: out.created === true};
+}
+// 저장한 글 줄이 있는 노트 번호만(가벼운 읽기 — 노트 [폴더] 나무를 그리기 전, note-written-place.js). 못 읽으면 throw.
+export async function readNoteItemIds() {
+  if (!ws() || noteCol === false) return [];
+  const rows = await api(`${T}?workspace_id=eq.${enc(ws())}&note_id=not.is.null&select=note_id&order=saved_at.desc&limit=${LIST_LIMIT}`);
+  if (!Array.isArray(rows)) throw new Error('shape');
+  return rows.map(r => r?.note_id).filter(isId);
+}
+// 노트 화면에서 저장한 글로 옮기기: 줄만 넣고(같은 노트는 같은 줄) 바뀜을 알린다. → {id, created}
+export async function putNoteItem(noteId, {keepalive = false} = {}) {
+  if (!isId(noteId) || !ws()) throw Object.assign(new Error('login'), {code: 'session_required'});
+  const got = await api('/rest/v1/rpc/app_reading_add_note', {method: 'POST', body: {p_note_id: noteId}, keepalive}), out = Array.isArray(got) ? got[0] : got;
+  if (!isId(out?.id)) throw new Error('shape');
+  emit({id: out.id, kind: 'add'});
+  return {id: out.id, created: out.created === true};
+}
+// 그 되돌리기: 그 노트의 줄을 뺀다(노트는 그대로). 줄이 이미 없으면 아무 일도 없다.
+export async function dropNoteItem(noteId) {
+  if (!isId(noteId) || !ws()) return;
+  await api(`${T}?note_id=eq.${enc(noteId)}&workspace_id=eq.${enc(ws())}`, {method: 'DELETE'});
+  emit({id: noteId, kind: 'delete'});
 }
 // 되돌리기·함께 지우기: 노트를 휴지통으로(노트 화면 [삭제]와 같은 owner RLS DELETE — 서버 가로채기가 휴지통 표시로 바꾼다).
 export async function trashNote(noteId) {

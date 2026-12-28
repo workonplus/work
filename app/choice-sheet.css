@@ -8,7 +8,7 @@
   html.kptu-workspace-shell:is(html):not(html.kptu-mobile-keyboard) .home-choice-sheet { bottom:calc(var(--kptu-mobile-tab-height,0px) + var(--kptu-switch-dock,0px) + env(safe-area-inset-bottom)); max-height:calc(100dvh - 16px - var(--kptu-mobile-tab-height,0px) - var(--kptu-switch-dock,0px) - env(safe-area-inset-bottom)); padding-bottom:16px; }
 }
 .home-choice-sheet::backdrop { background:color-mix(in srgb,var(--kptu-ink) 46%,transparent); }
-body:has(.home-choice-sheet[open]) { overflow:hidden; }
+body:has(> .home-choice-sheet[open]) { overflow:hidden; }
 .home-choice-sheet header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:10px; flex-shrink:0; }
 .home-choice-sheet h2 { margin:0; font-size:16px; font-weight:700; }
 .home-choice-sheet button { font-family:inherit; cursor:pointer; }

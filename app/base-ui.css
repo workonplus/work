@@ -174,12 +174,13 @@ dialog:modal{overscroll-behavior:contain}
 /* UI-작은알림자리(2026-10-28 사용자 결정 10:52): 작은 알림(#toast·.kptu-undo-notice·.kptu-notice)은 모두 화면 위쪽 가운데,
    맨 위 줄(폰 머리줄·PC 상단 줄) 바로 아래·목록 위에 뜬다. 폰 하단바·손가락에 가리지 않게. 맨 위 알림 줄(notice-bar.js, 새 버전 안내 등)이 떠 있으면 그 아래로.
    자리는 --kptu-notice-top 하나로 정하고, 화면마다 bottom을 따로 올리던 덮어쓰기는 없앴다(docs/design-decisions.md '작은 알림 자리'). */
+:root{--kptu-safe-bottom:env(safe-area-inset-bottom,0px)} /* 시스템 바 자리(px) — anchored-popup.js safeBottom()이 읽는다. 여는 순간 html에 써 넣으면 온 문서 모양을 다시 세므로(CC149) 여기 처음부터 둔다 */
 :root{--kptu-notice-base:calc(env(safe-area-inset-top,0px) + 56px)}
 :root,body{--kptu-notice-top:calc(var(--kptu-notice-base) + var(--kptu-notice-strip,0px))}
 body.kptu-notice-bar-open{--kptu-notice-base:calc(env(safe-area-inset-top,0px) + 56px + var(--kptu-notice-bar-height,33px))}
 /* V89-NB1(이슈 3740번): --kptu-notice-strip은 small-notice.js가 알림을 띄울 때 맨 위 탭 줄·제목 줄 아래로 내릴 만큼만 넣는다(없으면 0). */
 /* 되돌리기 알림이 떠 있는 동안 뒤에 뜬 작은 알림·#toast는 한 줄 아래로(겹쳐 [되돌리기]를 가리지 않게). */
-body:has(.kptu-undo-notice) :is(.toast,.kptu-notice){top:calc(var(--kptu-notice-top) + 44px)}
+body:has(.kptu-undo-notice) :is(.toast,.kptu-notice):where(:not(.hidden,[hidden])){top:calc(var(--kptu-notice-top) + 44px)}
 /* 위쪽 알림 글 부분은 아래 목록(거르기 칩 등) 누르기를 막지 않는다. [되돌리기]·✕만 눌린다. */
 .kptu-undo-notice,.kptu-notice{pointer-events:none}
 .kptu-undo-notice button,.kptu-notice button{pointer-events:auto}

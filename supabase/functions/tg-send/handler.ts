@@ -10,6 +10,8 @@
 //     app-file(확인 칸의 첨부 그림 작은 보기 — 본인의 열린 초안에 서버가 적어 둔 파일만, 읽기만),
 //     app-find·app-find-groups(주소록 [+ 사람]·[+ 단체방] 찾기 — 보내지 않음),
 //     app-import-preview(주소록 [텔레그램 연락처 모두 가져오기] 미리 보기 — 숫자만 돌려주고, 저장은 화면이 DB 함수로 따로)
+//   예약 열쇠(머리글 X-Tg-Contacts-Tick, 금고 값의 지문 비교)만: contacts-tick(하루 한 번 연락처의 새 사람을 주소록에 — 설계 3.7절).
+//     이 열쇠로는 다른 길이 열리지 않고, 로그인·위임 열쇠로는 이 길이 열리지 않는다. 몸통은 읽지 않는다(작업공간은 DB가 정함). 아무 글도 보내지 않는다.
 // TGSEND2 PR4: WORK ON+에서만 확인되는 초안(strict)이 만들어지면 휴대폰 알림 하나(notify.ts — 받는 사람 수만, 이름·글 없음).
 // TGSEND2(요청 #4636, 설계 docs/design/tg-send-2.md 2·8.2절): 초안·확인·등급·해시·만료는 DB가 강제하고, 여기서는 초안 받는 사람을
 //   텔레그램에서 다시 확인해 미리 보기를 채우고(이름만, 해시는 그대로), 확인된 일만 1단계와 같은 길(잡기 → 사람마다 보내기)로 보낸다.
@@ -26,6 +28,7 @@
 // 작업공간·사용자 값은 요청에서 받지 않는다(사용자 = Auth가 확인한 id, 작업공간 = DB가 찾기 기록·일·사용자에서 고름).
 // 세션 문자열·로그인 중 값은 AES-256-GCM 암호문으로만 DB에 둔다(열쇠 TG_SEND_SESSION_KEY는 Edge 비밀값).
 // 인증 코드·2단계 비밀번호·전화번호·세션은 응답·기록(console)·DB 기록 칸 어디에도 쓰지 않는다. 텔레그램 오류는 이름만 코드로 바꾼다.
+import { cronKeyMatches } from "../_shared/cron-key.ts";
 import { isDelegatedToken } from "../_shared/delegated-token-guard.mjs";
 import { createDrivePhoto, PHOTO_IMAGE, PhotoError } from "../_shared/drive-photo.ts";
 import type { UploadAdmin } from "../_shared/drive-upload.ts";
@@ -101,6 +104,7 @@ export const TG_SEND_LIMITS = Object.freeze({
   candidates: 10,
   stepGapMs: 1000, // 한 사람에게 글·사진 묶음·파일 묶음이 나뉘어 갈 때 사이
   importPeople: 10_000, // [텔레그램 연락처 모두 가져오기]가 한 번에 견줄 사람(DB 함수도 같은 수)
+  autoRuns: 3, // 예약 한 번에 돌아볼 작업공간(남으면 10분 뒤 예약이 이어서)
   groupCandidates: 30, // 화면 [+ 단체방] 찾기 한 번에 보여 줄 방
   groupGrowth: 1.2, // 보내기 직전 인원이 초안 때의 이 배를 넘으면 보내지 않는다(설계 4절)
 });
@@ -112,6 +116,10 @@ const BEARER = /^Bearer ([A-Za-z0-9._~+/=-]{20,4096})$/;
 const HIDDEN = /[\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g;
 const MCP_ACTIONS = new Set(["mcp-find", "mcp-send", "mcp-prepare", "mcp-confirm"]);
 const SCREEN_ACTIONS = new Set(["status", "login-start", "login-code", "login-password", "disconnect", "app-confirm", "app-file", "app-find", "app-find-groups", "app-import-preview"]);
+// 예약 입구 하나. 열쇠는 이 일에만 쓰는 금고 값이고 여기서는 지문만 읽는다(_shared/cron-key.ts, 못 읽으면 닫힘).
+const TICK_ACTION = "contacts-tick";
+export const TICK_HEADER = "X-Tg-Contacts-Tick";
+export const TICK_KEY_NAME = "web2_tg_contacts_tick";
 // DB 거절 문구 → 코드(DB 오류 원문은 내지 않는다).
 const DB_CODES = [
   "USE_PREPARE", "NEEDS_APP_CONFIRM", "DRAFT_EXPIRED", "DRAFT_USED", "DRAFT_CANCELLED", "CHANGED",
@@ -788,7 +796,17 @@ export function createTgSendHandler(deps: TgSendDeps) {
     const opened = await svc("app_tg_app_import_open", { p_user: userId }); // 횟수 상한은 여기서(텔레그램을 부르기 전)
     const ws = String(opened?.workspace_id || ""), id = String(opened?.import_id || "");
     if (!UUID.test(ws) || !UUID.test(id)) throw new Refusal(503, "UPSTREAM_UNAVAILABLE");
-    const session = await unseal(await keyOrFail(), "session", opened?.session_ct);
+    const c = await readContacts(ws, opened?.session_ct, (rows) => svc("app_tg_app_import_put", { p_user: userId, p_import: id, p_rows: rows }));
+    const n = (v: unknown) => { if (!Number.isInteger(v) || (v as number) < 0) throw new Refusal(503, "UPSTREAM_UNAVAILABLE"); return v as number; };
+    return {
+      ok: true, import_id: UUID.test(String(c?.import_id || "")) ? String(c.import_id) : null,
+      total: n(c?.total), already: n(c?.already), trashed: n(c?.trashed), unnamed: n(c?.unnamed), fresh: n(c?.fresh), room: n(c?.room), max: n(c?.max),
+    };
+  }
+  // 연락처 읽기 한 벌(단추 미리 보기·저절로 넣기가 함께 씀): 연결 → 목록 → 거르기(importRows) → 서버 전용 함수(put). 끊긴 연결은 여기서 표시한다. 다시 부르지 않는다.
+  // deno-lint-ignore no-explicit-any
+  async function readContacts(ws: string, sessionCt: unknown, put: (rows: unknown[]) => Promise<any>) {
+    const session = await unseal(await keyOrFail(), "session", sessionCt);
     if (!session) {
       await svc("app_tg_send_session_lost", { p_workspace: ws }).catch(() => null);
       throw new Refusal(409, "TG_NOT_CONNECTED");
@@ -800,12 +818,7 @@ export function createTgSendHandler(deps: TgSendDeps) {
       if (!list) throw new Refusal(502, "TG_NO_LIST");
       const rows = importRows(list);
       if (rows.length > TG_SEND_LIMITS.importPeople) throw new Refusal(413, "LIST_TOO_BIG");
-      const c = await svc("app_tg_app_import_put", { p_user: userId, p_import: id, p_rows: rows });
-      const n = (v: unknown) => { if (!Number.isInteger(v) || (v as number) < 0) throw new Refusal(503, "UPSTREAM_UNAVAILABLE"); return v as number; };
-      return {
-        ok: true, import_id: UUID.test(String(c?.import_id || "")) ? String(c.import_id) : null,
-        total: n(c?.total), already: n(c?.already), trashed: n(c?.trashed), unnamed: n(c?.unnamed), fresh: n(c?.fresh), room: n(c?.room), max: n(c?.max),
-      };
+      return await put(rows);
     } catch (e) {
       const r = tgRefusal(e);
       if (r.code === "TG_NOT_CONNECTED") await svc("app_tg_send_session_lost", { p_workspace: ws }).catch(() => null);
@@ -813,6 +826,28 @@ export function createTgSendHandler(deps: TgSendDeps) {
     } finally {
       await close(client);
     }
+  }
+
+  // 예약(설계 3.7): 차례인 작업공간을 DB가 하나씩 정해 준다. 여는 순간 '오늘 해 봄'이 적히므로 실패해도 다음 날까지 다시 부르지 않는다.
+  // 답·기록에는 몇 곳을 봤는지와 코드만(이름·번호·작업공간 없음).
+  async function contactsTick(given: string | null) {
+    if (!(await cronKeyMatches(given, { sb: env.supabaseUrl, serviceKey: env.serviceKey, doFetch: request, log }, TICK_KEY_NAME))) throw new Refusal(401, "NOT_ALLOWED");
+    if (!ready()) throw new Refusal(503, "TG_NOT_READY");
+    await keyOrFail(); // 준비가 안 됐으면 오늘 몫을 쓰지 않는다
+    let checked = 0, failed = 0;
+    while (checked < TG_SEND_LIMITS.autoRuns) {
+      const opened = await svc("app_tg_app_auto_open", {});
+      const run = String(opened?.run_id || ""), ws = String(opened?.workspace_id || "");
+      if (!UUID.test(run) || !UUID.test(ws)) break;
+      checked++;
+      try {
+        await readContacts(ws, opened.session_ct, (rows) => svc("app_tg_app_auto_put", { p_run: run, p_rows: rows }));
+      } catch (e) {
+        failed++;
+        log(`tg_contacts_auto_${e instanceof Refusal ? e.code : "ERROR"}`);
+      }
+    }
+    return { ok: true, checked, failed };
   }
 
   // 확인 칸의 그림 작은 보기: 같은 로그인으로 읽히는(주인 읽기 정책) 열린 초안의 첨부 자리 번호만 받는다 — 파일 id는 요청에서 받지 않는다.
@@ -1136,6 +1171,7 @@ export function createTgSendHandler(deps: TgSendDeps) {
     if (req.method !== "POST") return json({ ok: false, code: "BAD_INPUT" }, 405);
     try {
       if (!env.supabaseUrl || !env.anonKey) throw new Refusal(503, "UPSTREAM_UNAVAILABLE");
+      if (action === TICK_ACTION) return json(await contactsTick(req.headers.get(TICK_HEADER)));
       const match = BEARER.exec(req.headers.get("Authorization") || "");
       if (!match) throw new Refusal(401, "NOT_ALLOWED");
       const token = match[1];

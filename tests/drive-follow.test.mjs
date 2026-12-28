@@ -88,7 +88,7 @@ test('앱 어디서든 저장 직후 그 자리에서 부탁하고, 밀리면 1�
 
 test('부탁 길은 하나: 화면 모듈은 drive-follow.mjs만 쓰고, 드라이브를 직접 부르지 않으며, 일회용 메뉴는 없다', () => {
   const read = f => readFileSync(new URL(`../app/${f}`, import.meta.url), 'utf8');
-  const loader = read('loader-v2.js');
+  const loader = read('after-first-screen.mjs'); // 첫 화면 뒤에 시작하는 일(loader-v2.js가 첫 화면 뒤에 부른다)
   assert.match(loader, /import\('\.\/drive-follow\.mjs'\)\.then\(m=>m\.mountDriveFollow\(\)\)/);
   const follow = read('drive-follow.mjs');
   assert.doesNotMatch(follow, /googleapis/, '드라이브 직접 호출 없음(기기 저장 없음은 Browser storage audit이 본다)');

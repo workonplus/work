@@ -14,7 +14,7 @@ const keyOf = rt => { const c = rt?.context?.read?.() || {}; return `${c.user?.i
 // 잠깐 못 읽었다고 운영자 메뉴가 사라지지 않게(MULTI-처음쓰는사람 ④).
 // S67-62: 시작할 때 loader-v2.js가 같은 사람으로 이미 물었으면(window.__KPTU_BOOT_FEATURES__, 바탕 낱말 묶음용) 첫 물음은 그 답을 쓴다(한 번만).
 // 그 답이 없었으면(실패·시간 초과) 지금처럼 다시 묻는다.
-const ask = rt => rt.api('/rest/v1/rpc/app_my_features', {singleFlight: false});
+const ask = rt => rt.api('/rest/v1/rpc/app_my_features', {singleFlight: false, turn: false}); // 화면을 열지 판정하는 답이라 읽기 차례를 기다리지 않는다(read-turns.mjs)
 function firstAsk(rt) {
   const boot = typeof window !== 'undefined' ? window.__KPTU_BOOT_FEATURES__ : null;
   const userId = rt?.context?.read?.()?.user?.id || '';

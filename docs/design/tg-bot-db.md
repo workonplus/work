@@ -161,6 +161,7 @@
 | `app_tg_bot_message_find(p_workspace_id uuid, p_message_id bigint)` | 답장(`reply_to_message.message_id`)의 대상 → `{"status":"ok","record":{…},"created_at":"…","now":"…"}`(둘 다 서버 시각 — 10분은 이 둘로 잰다) · `{"status":"NONE"}` · `{"status":"OFF"}` |
 
 - 답장 대상은 이 표로만 정한다(답장 글의 내용으로 찾지 않는다). 30일 뒤 지운다.
+- 할 일이 보인 봇 메시지는 `{"kind":"task_list","tasks":[{"id","item"?,"hm"?}],"numbered","more"}`로 적는다(2026-12-28, `tg-bot-commands.md` 2.7절). 번호 0은 봇 메시지가 아니라 '가장 최근 할 일 목록' 자리다: `{"kind":"task_latest","any":메시지 번호,"numbered":메시지 번호 또는 null}`. DB는 바뀌지 않았다(함수가 0 이상을 받는다).
 
 ## 4. 일반 로그인으로 부르는 함수 (위임 열쇠 거절, `authenticated`)
 

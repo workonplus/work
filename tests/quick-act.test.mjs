@@ -135,6 +135,21 @@ test('freshRead: 읽는 사이 누름이 있었으면 그 답(옛 값)은 버리
   assert.equal(reads, 2);
 });
 
+test('freshRead on: 이 줄을 지나지 않은 쓰기가 읽는 사이 끝났으면 다시 읽고, 가는 중이면 끝난 뒤에 읽는다. 다른 표의 쓰기에는 다시 읽지 않는다', async () => {
+  const log = { '/rest/v1/app_a': { turn: 0, going: [] }, '/rest/v1/app_b': { turn: 0, going: [] } }, a = log['/rest/v1/app_a'], answers = [];
+  globalThis.KPTURuntime = { writes: re => Object.entries(log).filter(([k]) => re.test(k)).reduce((o, [, w]) => ({ turn: o.turn + w.turn, going: [...o.going, ...w.going] }), { turn: 0, going: [] }) };
+  try {
+    const read = () => new Promise(r => answers.push(r)), on = /\/app_a$/;
+    const got = freshRead(read, { on }); await tick();
+    a.turn++; answers[0]('옛 줄'); await tick(); assert.equal(answers.length, 2);
+    let end; a.going = [new Promise((_, no) => { end = no; })]; // 답이 왔을 때 쓰기가 가는 중
+    answers[1]('쓰는 중의 줄'); await tick(); assert.equal(answers.length, 2);
+    a.going = []; a.turn++; end(new Error('x')); await tick(); assert.equal(answers.length, 3); // 실패로 끝나도 기다림은 풀린다
+    log['/rest/v1/app_b'].turn++; answers[2]('새 줄'); assert.equal(await got, '새 줄'); assert.equal(answers.length, 3);
+    const plain = freshRead(read); await tick(); a.turn++; answers[3]('그대로'); assert.equal(await plain, '그대로'); assert.equal(answers.length, 4); // on이 없으면 지금까지와 같다
+  } finally { delete globalThis.KPTURuntime; }
+});
+
 test('touched: 그 대상에 뜻이 올라온 횟수 — 읽는 사이 누름이 있었는지 알아본다', async () => {
   const srv = fakeServer();
   const before = touched('t');

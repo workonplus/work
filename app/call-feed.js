@@ -24,8 +24,10 @@ import {readFeed, readDays, readRaw, readOrganizations, setPinned, setHidden, sc
 import {createFeedPull} from './feed-pull.js';
 import {callCopyText} from './summary-copy-model.mjs';
 import {copyButtonHtml, copySummary} from './summary-copy.js';
+import {warmUsedKeys} from './area-org-picker.js';
 import {esc, newLinkBox, linkBoxHtml, openOrgPicker, saveLinkBox, orgName} from './feed-link.js';
 import {askConfirm} from './small-notice.js';
+import {freshRead} from './quick-act.js';
 import { chevHtml } from './fold-chevron.mjs';
 import {fitAll} from './auto-grow.js'; // UI-줄입력늘어나기
 import {registerScreenFind, refreshScreenFind, finderOf} from './screen-find.js';
@@ -84,12 +86,12 @@ function load() { const p = loadP = loadNow(); inFlight = p; p.finally(() => { i
 async function loadNow() {
   const owner = scopeOf(rt), me = ++run; state.loading = true; if (!state.loaded) paint();
   try {
-    const [rows, days, orgs, personal, edited] = await Promise.all([
+    const [rows, days, orgs, personal, edited] = await freshRead(() => Promise.all([
       readFeed('call', rt), readDays('call', rt).catch(() => []), readOrganizations(rt).catch(() => ({orgs:[], mine:new Set()})),
       readPersonal(rt).then(prows => ({prows, pmissing:false, pfail:false}), error => ({prows:[], pmissing:missingTable(error), pfail:!missingTable(error)})),
       // 고친 값 표가 아직 없으면(DB 적용 전) 고치기만 꺼 둔다. 그 밖의 읽기 실패도 고치기를 끄고, AI 값이 보일 수 있다고 목록 위에 한 줄 알린다.
       readCallEdits(rt).then(edits => ({edits, editMissing:false, editFail:false}), error => ({edits:new Map(), editMissing:true, editFail:!missingTable(error)})),
-    ]);
+    ]), {on:/\/app_(feed_items|call_\w+)$/});
     if (me !== run || owner !== scopeOf(rt)) return;
     const firstLoad = !state.loaded || state.owner !== owner;
     const withEdits = r => applyCallEdit(r, edited.edits.get(r.id));
@@ -504,6 +506,7 @@ function startWho(r) {
   if (!dropBoxes(() => startWho(rowOf(r.id)))) return;
   if (state.selected !== r.id) select(r.id);
   if (state.selected !== r.id) return;
+  if (!isPersonal(r)) warmUsedKeys(); // 이 상자의 [조직 선택]이 바로 열리게
   state.who = newWhoBox(r); paintDetail(); $('#cfDetail [data-cf-who-name]')?.focus({preventScroll:true});
 }
 function saveWho() {
@@ -642,6 +645,14 @@ window.addEventListener('kptu:view-changed', e => {
   if (e.detail?.view === 'calls') { if (!state.loaded || state.owner !== scopeOf(rt)) { if (!inFlight) void load(); } else paint(); return; }
   layer = null; boxLayer = null; state.link = null; state.who = null; state.sum = null; state.edit = null; state.confirm = null; state.box = 'work'; menu.close?.(null, true);
   window.dispatchEvent(new CustomEvent('kptu:where-item', {detail:{view:'calls', name:null}}));
+});
+// 조직을 새로 만들거나 이름을 바꿨다: 조직 선택의 재료만 다시 읽는다. 쓰던 칸이 열려 있으면 다시 그리지 않는다(선택 창은 열 때 이 값을 본다).
+window.addEventListener('kptu:suborganization-updated', async () => {
+  if (!state.loaded) return;
+  const owner = scopeOf(rt), got = await readOrganizations(rt).catch(() => null);
+  if (!got || !state.loaded || owner !== scopeOf(rt) || state.owner !== owner) return;
+  Object.assign(state, {orgs:got.orgs, mine:got.mine});
+  if (window.KPTURouter?.current === 'calls' && !state.link && !state.who && !state.sum && !state.edit) paint();
 });
 window.addEventListener('kptu:session-changed', () => { run++; inFlight = null; layer = null; boxLayer = null; undo = null; state = fresh(); if (view()) paint(); });
 pc.addEventListener?.('change', () => { if (view() && !view().classList.contains('hidden')) { if (pc.matches) for (const l of [layer, boxLayer]) l?.close(); if (pc.matches) { layer = null; boxLayer = null; } paint(); } });

@@ -263,7 +263,8 @@ export function followPane(el, { top = GAP, reset = true, narrow = false, bottom
   if (reset) {
     el.scrollTop = 0;
     // 칸 머리가 자기 자리(맨 위 줄 아래 top) 위로 지나가 있으면(칸을 품은 줄 끝 가까이에서 새 항목을 연 때) 그만큼만 화면을 올려 머리를 보인다.
-    const over = el.getBoundingClientRect().top - stuck;
+    // 보이지 않는 칸(숨은 화면 — 미리 열어 둔 화면·뒤에서 다시 그린 화면)은 자리가 없으므로 화면을 움직이지 않는다(보이는 다른 화면이 올라가던 문제).
+    const over = el.getClientRects().length ? el.getBoundingClientRect().top - stuck : 0;
     if (over < -1) window.scrollBy({ top: over, behavior: 'instant' });
   }
 }

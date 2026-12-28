@@ -698,10 +698,17 @@ function paintDetail() {
   // LINK-서로연결(요청 4325, 설계 14절): 글 아래 '연결' 줄(노트·사업 보고·조직 기록과 같은 부품) — 메모 칸 위. 칸은 한 번 만들어 다시 그려도 그대로 붙인다.
   if (!linkHost) { linkHost = el('section', 'rd-links'); linkHost.dataset.rdLinks = '1'; linkHost.setAttribute('aria-label', '연결'); }
   if (!memoHost) { memoHost = el('section', 'memo-th rd-memos'); memoHost.dataset.rdMemos = '1'; memoHost.setAttribute('aria-label', '메모'); }
-  parts.push(linkHost, memoHost);
   headReveal?.destroy(); headReveal = null;
-  const zone = el('div', 'rd-zone'); zone.append(...parts); // 머리가 그 칸의 첫 자식 — 머리 위치를 재는 기준(read-head-reveal.js)
-  box.replaceChildren(zone);
+  // 연결 줄·메모 칸이 이미 붙어 있으면 그 두 칸은 문서에서 빼지 않고 위쪽(머리·본문)만 갈아 끼운다: 글을 연 뒤 본문·밑줄·연결 수가 차례로 와서
+  // 다시 그릴 때마다 칸이 빠졌다 붙으면, 막 누른 메모 칸이 초점을 잃고 자판이 내려갔다.
+  let zone = box.firstElementChild;
+  if (zone && linkHost.parentElement === zone && memoHost.parentElement === zone) {
+    for (const old of [...zone.childNodes]) if (old !== linkHost && old !== memoHost) old.remove();
+    zone.prepend(...parts);
+  } else {
+    zone = el('div', 'rd-zone'); zone.append(...parts, linkHost, memoHost); // 머리가 그 칸의 첫 자식 — 머리 위치를 재는 기준(read-head-reveal.js)
+    box.replaceChildren(zone);
+  }
   headReveal = bindReadHeadReveal(zone);
   // 운영자 작업공간에만(이슈 5071). 기능 목록을 아직 모르면 받은 뒤 한 번 다시 그린다.
   if (fullNow()) mountLinkLine(linkHost, {me: endpointOfReading(row), title: l.title, from: {kind: 'reading'}});
@@ -822,13 +829,17 @@ function autoRefetch() {
   })().finally(() => { autoRun = null; });
   return autoRun;
 }
+let addRun = false; // [저장]을 거듭 누르거나 Enter를 이어 쳐도 요청은 하나(둘째가 '이미 저장한 글에 있어요'로 앞 알림을 덮었다)
 async function addUrl(text) {
+  if (addRun) return;
   const got = readingUrl(text);
   if (!got.ok) { state.addError = got.message; drawList(); return; }
   state.addError = '';
   let out;
+  addRun = true;
   try { out = await addItem(got.url); }
   catch { state.addError = '저장하지 못했어요 · 잠시 뒤 다시'; drawList(); return; }
+  finally { addRun = false; }
   state.adding = false;
   if (!out.dup) state.rows = [out.row, ...state.rows.filter(r => r.id !== out.row.id)];
   notify(out.dup ? '이미 저장한 글에 있어요' : '저장한 글에 넣었어요', {record: false});

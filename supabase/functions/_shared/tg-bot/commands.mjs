@@ -1,7 +1,7 @@
 // 텔레그램 봇 명령 풀기(순수 모듈, 바깥 부르기 없음). 설계 docs/design/tg-bot-commands.md 2·3절,
 // 모양 약속 docs/design/tg-bot-build.md 3절. AI 없이 고정 규칙으로만 읽고, 모르는 말은 짐작하지 않는다.
 //
-// 내보내는 것: COMMANDS, parseMessage, parseWhen, parseTask, parseEvent, parseHabit, matchName, splitText,
+// 내보내는 것: COMMANDS, parseMessage, parseTaskWord(할 일 말로 옮기기·끝내기), parseWhen, parseTask, parseEvent, parseHabit, matchName, splitText,
 //             botCommandList(텔레그램 '/' 목록용), helpText(`명령` 답).
 
 const frz = Object.freeze;
@@ -92,6 +92,7 @@ export function helpText() {
     if (c.group !== group) { group = c.group; out.push('', `[${title[group]}]`); }
     out.push(`${c.name} — ${c.help}`);
   }
+  out.push('', '[할 일 알림·목록이 온 뒤에]', '옮기기·끝내기 — 명령 없이 다음주 월요일로 · 2번 금요일로 · 1번 끝냄');
   return out.join('\n');
 }
 
@@ -238,6 +239,11 @@ const DOW = { 일: 0, 월: 1, 화: 2, 수: 3, 목: 4, 금: 5, 토: 6 };
 
 const RE_REL = new RegExp(`^(오늘|내일|모레|어제)${TAIL}`);
 const RE_DOW_LONG = new RegExp(`^([월화수목금토일])(?:요일|욜)${TAIL}`);
+// '다음주 월요일' = 월요일에 시작하는 다음 주 묶음의 그 요일. 요일을 다 쓴 것만(한 글자는 낱말일 수 있다). '지난주'는 받지 않는다.
+const WEEKS = { 이번: 0, 다음: 1, 담: 1, 다다음: 2 };
+const RE_WEEK_DOW = new RegExp(`^(이번|다다음|다음|담)\\s*주\\s*([월화수목금토일])(?:요일|욜)${TAIL}`);
+/** 오늘이 든 주(월~일)의 월요일에서 n주 뒤 월요일. */
+const mondayOf = (today, n = 0) => addDays(today.date, 7 * n - ((today.dow + 6) % 7));
 const RE_DOW_ONE = /^([월화수목금토일])(?=[\s\u00a0\u3000]|$)/;
 const RE_YMD = new RegExp(`^(\\d{4})([-/.])(\\d{1,2})\\2(\\d{1,2})\\.?${TAIL}`);
 const RE_MD = new RegExp(`^(\\d{1,2})[/.](\\d{1,2})\\.?${TAIL}`);
@@ -259,6 +265,7 @@ const RE_FUZZY = [
 function takeDate(s, today, opts, { oneChar = true } = {}) {
   let m;
   if ((m = RE_REL.exec(s))) return { date: addDays(today.date, REL[m[1]]), len: m[0].length };
+  if ((m = RE_WEEK_DOW.exec(s))) return { date: addDays(mondayOf(today, WEEKS[m[1]]), (DOW[m[2]] + 6) % 7), len: m[0].length };
   if ((m = RE_DOW_LONG.exec(s)) || (oneChar && (m = RE_DOW_ONE.exec(s)))) {
     // 다가오는 그 요일. 오늘과 같은 요일이면 다음 주(오늘은 '오늘'로 쓴다).
     const diff = (DOW[m[1]] - today.dow + 7) % 7 || 7;
@@ -429,6 +436,61 @@ export function parseEvent(text, now) {
   out.endTime = hhmm(end);
   out.endDate = endDate;
   return out;
+}
+
+// ───────── 할 일을 말로 옮기기·끝내기 ─────────
+// 봇이 보낸 할 일 알림·목록 뒤에 치는 짧은 글(`다음주 월요일로` · `2번 금요일로` · `1번 끝냄`). 어느 할 일인지는 core·google이 정한다.
+
+const WORD_MAX = 40; // 이보다 긴 글은 붙여 온 글로 보고 읽지 않는다
+const RE_NUMS = /^(\d{1,2}(?:\s*번)?(?:\s*(?:[,·、]|하고|이랑|랑|과|와)\s*\d{1,2}(?:\s*번)?|\s+\d{1,2}\s*번)*)(?:(?<=번)(?:을|를|은|는|만|도)?\s*|\s+)(?=\S)/;
+const RE_THAT = /^(?:이거|이것|그거|그것|저거)(?:을|를|은|는|만)?\s+/;
+const RE_TO = /^(.+?)(?:으로|로)(?:\s*(?:날짜\s*)?(?:(?:옮겨|미뤄|바꿔|변경해|연기해|늦춰|당겨|해)(?:\s*(?:줘|줘요|줘라|주세요|놔|둬))?(?:요)?|옮기기|옮김|미루기|미룸|바꾸기|변경|연기))?$/;
+const RE_DONE = /^(?:끝|끝냄|끝냈어|끝냈음|끝났어|끝났음|끝내기|완료|완료했어|완료함)(?:요)?$/;
+const RE_WEEK = /^(이번|다다음|다음|담)\s*주$/;
+const RE_LATER = /^(?:(\d{1,3})\s*(일|주|주일)|(하루|이틀|사흘|나흘|닷새|일주일|보름))\s*(?:뒤|후)$/;
+const LATER = { 하루: 1, 이틀: 2, 사흘: 3, 나흘: 4, 닷새: 5, 일주일: 7, 보름: 15 };
+// 글 전체가 날짜 말인데 뜻을 정하지 않는 것 → 되묻는다. 여기에 없는 글은 옮기기가 아니다.
+const RE_DATE_ONLY = /^(?:글피|그글피|주말|(?:이번|다음|담)\s*(?:주말|달|해)|내달|월말|월초|연말|연초|내년|\d{1,2}\s*일|\d{1,2}\s*월(?:\s*\d{1,2}\s*일)?|\d{1,4}[/.]\d{1,2}(?:[/.]\d{1,2})?\.?|\d{4}-\d{1,2}-\d{1,2}|\d+\s*(?:일|주|주일|달|개월|년|시간|분)\s*(?:뒤|후))$/;
+
+/** 날짜 말 하나(글 전체) → {date,past} | {week: 그 주 월요일} | {bad:'date'|'time'} | null(날짜 말이 아님) */
+function onlyDate(s, now) {
+  const today = kstNow(now);
+  let m = RE_WEEK.exec(s);
+  if (m) return { week: mondayOf(today, WEEKS[m[1]]) };
+  if ((m = RE_LATER.exec(s))) {
+    const n = m[3] ? LATER[m[3]] : +m[1] * (m[2] === '일' ? 1 : 7);
+    return n >= 1 && n <= 365 ? { date: addDays(today.date, n) } : { bad: 'date' };
+  }
+  if (/^[월화수목금토일]$/.test(s)) return null; // '일로'·'수로'는 보통 낱말이다
+  const w = parseWhen(s, now);
+  if (w.unknown) return RE_DATE_ONLY.test(s) ? { bad: 'date' } : null;
+  if (!w.date || w.rest) return null;
+  return w.time ? { bad: 'time' } : { date: w.date, past: w.past };
+}
+
+/**
+ * 할 일을 옮기거나 끝내라는 짧은 글인가. 날짜(또는 끝냄)와 번호 말고 다른 낱말이 있으면 null(제목이 있는 글은 지금처럼 다룬다).
+ * @returns {null|{op:'move'|'done',numbers:number[]|null,all:boolean,date:string|null,past:boolean,week:string|null,bad:string|null}}
+ *  numbers = 쓴 번호(없으면 null), all = '다·모두', week = 요일 없이 주만 쓴 것(그 주 월요일), bad = 날짜 말이지만 못 알아들음.
+ */
+export function parseTaskWord(text, now) {
+  const at = now ?? Date.now();
+  const src = clean(text).trim();
+  if (!src || src.length > WORD_MAX || src.includes('\n')) return null;
+  const line = tidy(src).replace(/[\s.!~]+$/, '').replace(RE_THAT, '');
+  const read = (s, numbers, all) => {
+    const base = { op: 'move', numbers, all, date: null, past: false, week: null, bad: null };
+    if (RE_DONE.test(s)) return { ...base, op: 'done' };
+    const m = RE_TO.exec(s);
+    const d = m && onlyDate(tidy(m[1]), at);
+    return d ? { ...base, ...d } : null;
+  };
+  const plain = read(line, null, false);
+  if (plain) return plain;
+  let m = RE_NUMS.exec(line);
+  if (m) return read(line.slice(m[0].length), [...new Set(m[1].match(/\d+/g).map(Number))], false);
+  m = /^(?:다|모두|전부)\s*/.exec(line);
+  return m ? read(line.slice(m[0].length), null, true) : null;
 }
 
 // ───────── 습관 ─────────

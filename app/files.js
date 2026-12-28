@@ -10,7 +10,7 @@ import {announceDock} from './upload-progress.js';
 import {slotBox, slotImg, slotFailed} from './img-slot.js';
 import {nearOptions} from './photo-queue.mjs'; // 사진 미리 받기 여유 폭 규칙 한 곳
 import {lookLayout, lookOf, lookValue, stepLook, lookCols, thumbWanted, FILES_LOOK_KEY} from './files-look-model.mjs';
-import {SOURCES, SOURCE_NAME, SHELVES, SHELF_NAME, SYNC_EVERY_MS, SHELF_LIMIT, FIND_LIMIT, FIND_WAIT_MS,
+import {SOURCES, SOURCE_NAME, SHELVES, SHELF_NAME, SYNC_EVERY_MS, SHELF_LIMIT, FIND_LIMIT, FIND_CUT_TEXT, FIND_WAIT_MS,
   TEXT_PREVIEW_BYTES, PDF_FIRST_PAGES, SORTS, SORT_KEYS, SORT_NAME, SORT_DESC_FIRST, kindOf, kindLabel, kindIcon, kindSvg, previewKind, sizeText, folderCountText, isLockedItem, dayText, fullTime,
   directUrl, directType, syncDue, syncFailStep, syncOk, applySyncReply, sortRows, validSort, rowKey, applyChanges, touchesCounts, trailNames, trailIds, pathText, folderKey, treeRows,
   placeOf, whereOf, cleanQuery, findSummary, errorText, failReason, moveCheck, pickRange, groupBySource, touchedFolders, moveTargetOk,
@@ -328,7 +328,14 @@ const JOB_POLL_MS = 2000;
 // ---------- 서버 ----------
 // query = 답 줄에 입히는 주소 조건(차례·limit — 쪽으로 나눠 읽는 app_cloud_list만 쓴다).
 const rpc = (name, body, query = '') => rt().api(`/rest/v1/rpc/${name}${query ? '?' + query : ''}`, {method: 'POST', body, singleFlight: false});
-const edge = (action, body = {}) => rt().api(FN, {method: 'POST', body: {action, ...body}, singleFlight: false, timeoutMs: 30000});
+const READS = new Set(['status', 'sync', 'folder', 'job_list', 'media-url', 'open-url', 'thumb', 'media', 'preview']);
+let wrote = 0; // 이 화면이 쓴 횟수(보낼 때·끝날 때 +1): 받아 둔 묶음 줄이 옛것인지 본다
+const noteWrite = () => { wrote++; shelfHeld.clear(); };
+const edge = (action, body = {}) => {
+  const out = rt().api(FN, {method: 'POST', body: {action, ...body}, singleFlight: false, timeoutMs: 30000});
+  if (!READS.has(action)) { noteWrite(); void out.then(noteWrite, noteWrite); }
+  return out;
+};
 const codeOf = e => String(e?.message || (e?.status ? 'http_' + e.status : '') || '');
 // 그림·PDF·글 바이트(썸네일·원본·미리보기 PDF). 응답이 JSON이면 서버 오류 코드.
 async function bytes(body, {range = ''} = {}) {
@@ -560,6 +567,7 @@ function setWhere(p, where, {keepPreview = false, down = false} = {}) {
 async function loadList(p, {quiet = false} = {}) {
   const where = p.where, scope = state.scope, seq = ++p.seq;
   if (!where) return;
+  const writes = wrote;
   p.part = false; // 첫 쪽만 그린 표시는 그 읽기(seq)의 것 — 새 읽기가 시작되면 지운다(다른 폴더로 옮긴 칸에 남지 않게)
   if (p.loaded && !p.fresh) { p.fresh = true; paintTop(); }
   try {
@@ -593,7 +601,8 @@ async function loadList(p, {quiet = false} = {}) {
       };
       try {
         // 이어 받기 함수가 있으면 첫 쪽 + 전체 개수(다시 읽기면 바뀐 줄만). 없으면(DB 적용 전) 아래 옛 길로 끝까지.
-        const [v, t] = await Promise.all([cloudView(where.source, where.parent, {sid, fresh: quiet || p.loaded}), trailWait]);
+        const fk = folderKey(where.source, where.parent), just = primed.delete(scope + '|' + fk) ? cloudViewOf(fk, sid) : null;
+        const [v, t] = await Promise.all([just || cloudView(where.source, where.parent, {sid, fresh: quiet || p.loaded}), trailWait]);
         trail = t;
         if (v) { rows = rowsOf(v, folderKey(where.source, where.parent)); if (seq === p.seq && state.scope === scope) p.paged = v.paged ? sid : ''; }
         else rows = await oldIndexList(where.source, where.parent, {onPart});
@@ -614,6 +623,7 @@ async function loadList(p, {quiet = false} = {}) {
       if (!p.trail.length && !p.rows.length) return setWhere(p, {source: where.source, parent: null}, {keepPreview: true});
     }
     if (where.shelf === 'starred') state.stars = starCount(p.rows);
+    if (where.shelf && writes === wrote) shelfHeld.set(shelfKey(where.shelf), p.rows);
     recordCounts(p, scope);
     if (where.source) {
       state.children.set(folderKey(where.source, where.parent), p.rows.filter(r => r.is_folder));
@@ -950,8 +960,12 @@ function twoNames(source, id) {
   const me = at(id), up = me?.up ? at(me.up) : null;
   return [{depth: 0, name: me?.name}, {depth: 1, name: up?.name}];
 }
+// CC149: 묶음(별표·큰 파일)도 한 번 받은 줄로 바로 그리고 새로 읽은 뒤 바뀐 줄만 고친다. 켜 둔 출처가 다르면 다른 줄. 무엇이든 쓰면(별표·옮기기·휴지통 …) 버린다(edge).
+const shelfHeld = new Map();
+const shelfKey = shelf => `${state.scope}|${shelf}|${cloudOn().join(',')}`;
 function rememberedRows(where, p) {
-  if (!where?.source || where.shelf) return null;
+  if (where?.shelf) { const rows = shelfHeld.get(shelfKey(where.shelf)); return rows ? {rows, trail: []} : null; }
+  if (!where?.source) return null;
   const k = folderKey(where.source, where.parent), e = SOURCES.includes(where.source) ? state.views.get(k) : null;
   // 이어 받는 폴더: 지금 정렬로 받아 둔 첫 쪽만(다른 정렬의 줄을 섞지 않는다).
   if (e && !e.small) {
@@ -967,11 +981,15 @@ function rememberedRows(where, p) {
 const directBusy = new Set();
 const directPending = p => !!p.where?.source && !p.where.shelf && directBusy.has(state.scope + '|' + folderKey(p.where.source, p.where.parent));
 // 들어오기 전(연결 상태를 받는 동안) 칸마다 기억한 마지막 폴더와 그 저장소 맨 위의 색인 목록을 미리 받아 둔다 — 첫 그림이 응답 하나를 덜 기다린다.
+// 여기서 방금 받은 폴더(scope|folderKey)는 이어지는 첫 들어오기(enter)의 목록 읽기가 서버에 '바뀐 것 있나'를 또 묻지 않고 그대로 쓴다 —
+// 전에는 연결 상태를 기다리는 사이 받은 목록을 곧바로 한 번 더 물었다(같은 폴더 읽기 두 번). 들어오기가 끝나면 비운다(그 뒤 열기는 전처럼 묻는다).
+const primed = new Set();
 function preloadLast() {
   const scope = state.scope;
   const keep = (source, parent) => indexList(source, parent).then(rows => {
     if (state.scope !== scope || !Array.isArray(rows)) return;
     const k = folderKey(source, parent);
+    primed.add(scope + '|' + k);
     if (!state.children.has(k)) state.children.set(k, rows.filter(r => r.is_folder));
     if (!state.files.has(k)) state.files.set(k, rows.filter(r => !r.is_folder && !isLockedItem(r)));
   }).catch(() => {});
@@ -2209,7 +2227,7 @@ function paintListNow(p) {
     // LIB-사진숨김나머지: 찾은 사진도 줄에서 빼고 맨 아래 [사진 n](개수 그대로). 종류 거르기 '사진'이면 줄로 보인다.
     const {rest, photos} = p.ff?.kind === 'image' ? {rest: found, photos: []} : fxSplit(found), pk = fxPhotoKey(p, '');
     const foundRows = rest.map(r => rowHtml(p, r, {withPath: true})).join('') + (photos.length ? fxPhotoToggle(pk, photos.length) + fxPhotoGridHtml(p, photos, pk, 0, '') : '');
-    patchHtml(list, findBarHtml(p) + (found.length ? `${fileHeadHtml(true, p)}<div class="fx-rows fx-with-path" role="list">${foundRows}</div>` : emptyHtml(p.found.length ? '거른 뒤 남은 것 없음' : '찾은 것 없음')));
+    patchHtml(list, findBarHtml(p) + (found.length ? `${fileHeadHtml(true, p)}<div class="fx-rows fx-with-path" role="list">${foundRows}</div>` : emptyHtml(p.found.length ? '거른 뒤 남은 것 없음' : '찾은 것 없음')) + (p.found.length >= FIND_LIMIT ? emptyHtml(FIND_CUT_TEXT, {attrs: 'data-fx-find-cut'}) : ''));
     list.dataset.fxMode = 'find'; delete list.dataset.fxLook;
     mountThumbs(list);
     return;
@@ -5426,11 +5444,14 @@ function prime() {
   resetIfOwnerChanged();
   if (state.status) return Promise.resolve();
   if (!priming) preloadLast();
-  return priming ||= Promise.all([loadStatus(), phone.hello(), pc.usable ? pc.hello({auto: true}) : null]).finally(() => { priming = null; });
+  // 폴더 색·순서(app_folder_prefs)도 여기서 함께 받는다 — 전에는 들어온 뒤(enter)에 읽어 한 단 늦었고, 답이 오면 그린 나무·목록을 다시 그렸다.
+  return priming ||= Promise.all([loadStatus(), phone.hello(), pc.usable ? pc.hello({auto: true}) : null, folderLook.load(rt())]).finally(() => { priming = null; });
 }
 async function enter(force = false) {
   resetIfOwnerChanged();
-  lookLoad();
+  // 이 들어오기가 방금 끝난(또는 지금 기다릴) prime에 이어진 것이면 prime이 받은 폴더 색·미리 받은 목록을 그대로 쓴다. 미리 열어 둔 화면에 나중에 들어오는 것처럼
+  // prime이 오래전 일이면 전처럼 새로 읽는다(view-loader.js justLoaded = 불러오기 바로 뒤 차례만).
+  if (force || !(!state.status || window.KPTUViewLoader?.justLoaded?.('files'))) { primed.clear(); lookLoad(); }
   if (entering && !force) return entering;
   entering = (async () => {
     // [새로 고침](force)만 지금 모양을 둔 채 다시 받는다. 처음 들어올 때는 받은 뒤 한 번 그린다(기본 모양을 먼저 그리지 않음).
@@ -5458,7 +5479,7 @@ async function enter(force = false) {
     loadJobs();
     // 폰 앱이 뒤에서 받던 묶음(앱을 나간 사이 끝난 것 포함)을 묻는다 — 답이 오면 downChanged가 전송 줄·알림을 맞춘다.
     void uploads.shown();
-  })().finally(() => { entering = null; });
+  })().finally(() => { entering = null; primed.clear(); });
   return entering;
 }
 window.addEventListener('kptu:view-changed', event => {

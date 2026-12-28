@@ -156,7 +156,9 @@ test('모듈: 본문은 kind 하나, 브라우저 저장소·서버 키 없음, 
   const appDir = new URL('../app/', import.meta.url);
   const walk = d => readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(new URL(e.name + '/', d)) : /\.(m?js|html)$/.test(e.name) ? [new URL(e.name, d)] : []);
   for (const u of walk(appDir)) assert.doesNotMatch(readFileSync(u, 'utf8'), /action=ledger_(export|status)|KPTULedgerExport|ledger-export/, u.pathname);
-  assert.match(strip('loader-v2.js'), /import\('\.\/ledger-auto\.js'\)/);
+  // 첫 화면 뒤에 시작하는 일은 after-first-screen.mjs가 맡고, loader-v2.js가 첫 화면 뒤에 그것을 부른다.
+  assert.match(strip('after-first-screen.mjs'), /import\('\.\/ledger-auto\.js'\)/);
+  assert.match(strip('loader-v2.js'), /import\('\.\/after-first-screen\.mjs'\)\.then\(m=>m\.startAfterFirstScreen\(window,viewLoader,defer\)\)/);
   // LEDGER-화면에서빼기(2026-11-25): 하루 카드의 '새로 기록된 약속' 줄 재료는 지웠다(자동 기록은 그대로).
   assert.equal(existsSync(new URL('../app/journal-ledger.js', import.meta.url)), false);
   assert.doesNotMatch(strip('journal.js'), /새로 기록된 약속|data-journal-ledger/);

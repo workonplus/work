@@ -704,15 +704,22 @@ function clearDetail(panel) {
 function autoOpenTop() {
   if (PC.matches && state.mode === 'list') fitDetail();
   if (!PC.matches || state.mode !== 'list' || detail.current() || autoOpened.has(state.tab) || restoring) return;
-  // STAB-갈래4흔들림: 목록이 오기 전에 ⋯ 같은 메뉴를 열어 두었으면, 아래 btn.click()이 '바깥 누름'으로 그 메뉴를 닫아 버린다(고르려던 항목이 사라짐).
-  // 열린 메뉴가 닫힌 뒤에 한 번 다시 본다.
+  // STAB-갈래4흔들림: 목록이 오기 전에 ⋯ 같은 메뉴를 열어 두었으면 그 메뉴가 닫힌 뒤에 한 번 다시 본다(고르는 동안 화면을 바꾸지 않게).
   if (anyMenuOpen()) { if (!autoOpenWaiting) { autoOpenWaiting = true; whenMenusClosed(() => { autoOpenWaiting = false; autoOpenTop(); }); } return; }
   const panel = $(`#${PANEL[state.tab] || ''}`);
   const btn = panel?.querySelector('.now-row .now-open');
   if (!btn) return;
   autoOpened.add(state.tab);
   autoOpening = true;
-  try { btn.click(); } finally { autoOpening = false; }
+  // 단추 누르기(btn.click())를 흉내 내지 않는다: 그 누름은 '바깥 누름'으로 퍼져, 목록이 오기 전에 연 폰·펼친 폴드 [메뉴] 창을 저절로 닫았다.
+  try { openRow(btn); } finally { autoOpening = false; }
+}
+// 목록 줄 하나의 글 열기: 사람이 누른 줄(onClick)과 저절로 여는 맨 위 줄(autoOpenTop)이 같이 쓴다.
+function openRow(b) {
+  const [type, id] = (b.closest('[data-nw-key]')?.dataset.nwKey || '').split(':');
+  // [언론] 칸의 글은 그 칸 주인(news-clipping.js)의 목록에 있다.
+  const row = (state.tab === 'media' && type === 'news' && window.KPTUNews?.item?.(id)) || rowById(type, id);
+  if (row) openDetail({type, id}, describe(type, row));
 }
 
 // ---------- 불러오기 ----------
@@ -1003,12 +1010,7 @@ const menu = createAnchoredMenu({id: 'osMenu', className: 'topline-add-menu os-m
 function onClick(event) {
   const b = event.target.closest('button');
   if (!b || !(root.contains(b) || tools.contains(b))) return;
-  if (b.matches('[data-now-open]')) {
-    const key = b.closest('[data-nw-key]')?.dataset.nwKey || '', [type, id] = key.split(':');
-    const row = type === 'news' ? state.news.find(x => x.id === id) || findNews().find(x => x.id === id) : state.posts.find(x => x.id === id) || findPosts().find(x => x.id === id);
-    if (row) openDetail({type, id}, describe(type, row));
-    return;
-  }
+  if (b.matches('[data-now-open]')) { openRow(b); return; }
   if (b.matches('[data-nw-media]')) { openMediaPicker(b); return; }
   if (b.matches('[data-now-hidden-back]')) { closeHiddenLayer(); backFromHidden(); return; }
   if (b.matches('[data-now-interests-back]')) { const l = interestsLayer; interestsLayer = null; l?.close(); backFromInterests(); return; }

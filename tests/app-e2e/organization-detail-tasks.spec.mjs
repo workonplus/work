@@ -180,14 +180,15 @@ for(const extra of [0,100])test(`담당조직 ${14+extra}개도 Google·기록 �
   };
   assertBatches(dateReads);
   for(const read of noteReads){
-    expect(read.query).toEqual(expect.objectContaining({workspace_id:'eq.qa-ws',status:'eq.confirmed',note_id:'not.is.null',limit:'100'}));
+    // 날짜·열쇠만 읽는 가벼운 줄은 한 번에 1000줄씩 읽는다(basket-link-records.js LIGHT_PAGE — 요청 수 줄이기). 글이 든 줄은 100줄 그대로.
+    expect(read.query).toEqual(expect.objectContaining({workspace_id:'eq.qa-ws',status:'eq.confirmed',note_id:'not.is.null',limit:read.query.select===dateProjection?'1000':'100'}));
     expect(read.query.organization_id).toMatch(/^in\./);
     expect(read.query['note.workspace_id']).toBe('eq.qa-ws');
   }
   for(const read of dateReads){expect(read.noteWindow).toEqual([]);expect(read.query.select).not.toMatch(/raw_text|summary/);}
   const reads=calls.filter(c=>c.action==='updates'&&c.query.select==='organization_id,occurred_at');
   expect(reads).toHaveLength(batchCount);assertBatches(reads);
-  for(const read of reads)expect(read.query.limit).toBe('500');
+  for(const read of reads)expect(read.query.limit).toBe('1000'); // 날짜만 읽는 가벼운 줄은 서버가 한 번에 주는 만큼(1000줄)씩 — 요청 수 줄이기(12/28)
 });
 
 // UI-화면점검 ② + ⑤: 담당조직 상세 "할 일" 머리 줄은 프로젝트 상세와 같은 짜임이다 — [기존 할 일 연결]은 글자 버튼(32px), [할 일 추가]는 작은 + 버튼(누르는 범위 44px),

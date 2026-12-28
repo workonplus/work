@@ -72,7 +72,10 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
     await expect.poll(() => t.asks.length).toBeGreaterThan(0);
     await expect.poll(() => t.asks.length).toBe(3); await expect(card(page).locator('[data-pi-refill]')).toBeEnabled();
     expect(s.writes).toEqual([]); expect(marks(s).map(w => w.id).sort()).toEqual([U(201), U(202), U(203)]); expect(await page.locator('.kptu-notice-text').count()).toBe(0);
-    await page.reload(); await openPlant(page, 202); await expect(row(page, 'size')).toContainText('비어 있음'); await page.waitForLoadState('networkidle');
+    await page.reload(); await page.waitForFunction(() => document.querySelector('#appView')?.classList.contains('kptu-ui-ready')); await expect(view(page).locator('[data-lw-detail] [data-lw-title]')).toBeVisible(); // 새로고침해도 보던 식물 그대로(주소에 적힘)
+    await expect(row(page, 'size')).toContainText('비어 있음'); // 카드까지 되살아난 뒤
+    if (touch) { await page.goBack(); await expect(view(page).locator('[data-lw-detail]')).toBeHidden(); } // 폰은 한 그루가 화면을 덮는다: 뒤로가기 한 번 = 목록(시작 마무리 전에 눌러도), 거기서 다시 연다
+    await openPlant(page, 202); await expect(row(page, 'size')).toContainText('비어 있음'); await page.waitForLoadState('networkidle');
     expect(t.asks.length).toBe(3); // 새로고침 뒤 다시 연 식물도, 빈 식물 차례도 다시 묻지 않는다
     expect(errors).toEqual([]);
   });
