@@ -144,3 +144,20 @@ for (const size of SIZES) test(`${size[0]}: 원본 여는 파일은 누르기 �
   await expect(page.locator('#gtTaskModal')).toBeVisible();
   expect(asked.filter(n => n === 'journal-open')).toHaveLength(1);
 });
+
+// 할 일 화면에 들어간 적이 없어도 홈 위 창에서 첨부를 보고 붙일 수 있다(전에는 할 일 화면이 첨부 목록을 읽은 뒤에만 나왔다). 답이 늦게 와도 아래 칸은 밀리지 않는다.
+for (const size of SIZES) test(`${size[0]}: 홈에서 연 할 일 창에도 첨부 파일과 [파일 붙이기]가 있고, 늦게 와도 기한 칸이 밀리지 않는다`, async ({ page }) => {
+  let send; const wait = new Promise(done => { send = done; }), reads = [];
+  const files = [{ google_task_id: 'today', drive_file_id: 'drv1', file_name: '가상 자료.txt', size_bytes: 3 }];
+  let rows = [];
+  await open(page, size, { beforeLoad: () => page.route(u => u.pathname === '/rest/v1/app_task_attachments', async r => {
+    const q = new URL(r.request().url()).searchParams.get('google_task_id') || ''; if (!q) return r.fulfill({ json: [] });
+    reads.push(q); await wait; return r.fulfill({ json: q.includes('today') ? rows : [] });
+  }) });
+  const modal = page.locator('#gtTaskModal'), add = modal.locator('[data-gt-att-add]'), due = modal.locator('#gtEditDue');
+  await taskLine(page).click(); await expect(modal).toBeVisible(); await expect.poll(() => reads).toEqual(['in.(today)']);
+  await expect(add).toBeHidden(); const top = () => due.evaluate(el => Math.round(el.getBoundingClientRect().top - el.closest('.modal-card').getBoundingClientRect().top)), was = await top();
+  send(); await expect(add).toBeVisible(); await expect(add).toBeEnabled(); expect(await top()).toBe(was);
+  await page.keyboard.press('Escape'); await expect(modal).toBeHidden();
+  rows = files; await taskLine(page).click(); await expect(modal.locator('[data-gt-att-id="drv1"]')).toContainText('가상 자료.txt'); await expect(add).toBeVisible();
+});
