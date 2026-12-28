@@ -27,6 +27,8 @@ export const SEED = () => {
   return { people: p, occasions: o, money: m };
 };
 
+// 표 모양(누름 재기 도구 helpers/speed-taps-data.mjs가 쓴다). w = {workspace_id}
+export const occasionTables = w => { const s = SEED(), own = list => list.map(x => ({...x, ...w})); return {app_occasion_people: own(s.people), app_occasions: own(s.occasions), app_occasion_money: own(s.money)}; };
 export function occasionServer(page, { people = [], occasions = [], money = [], noTable = false, denied = false, calendar = true, events = {} } = {}) {
   const state = { people: [...people], occasions: [...occasions], money: [...money], calls: [], cal: [], events: { ...events }, fail: new Set(), hold: null, n: 0 };
   const json = (r, data, status = 200) => r.fulfill({ status, json: data });

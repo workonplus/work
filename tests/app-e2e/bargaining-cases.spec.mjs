@@ -409,14 +409,16 @@ test('교섭 표 읽기가 늦어도 화면이 뜨자마자 연 ⋯ 메뉴 구�
  const menu=page.locator('#soTeamMenu');
  await expect(menu).toBeVisible();
  await expect(menu.locator('[data-so-bargain-report]')).toBeVisible();
- const first=await menu.locator('button').allTextContents();
+ // 휴지통 줄의 수는 답이 온 뒤 채운다(CC149, tap-instant.spec.mjs — 메뉴를 그 답까지 붙들지 않음). 여기서는 줄 구성만 본다.
+ const names=async()=>(await menu.locator('button').allTextContents()).map(x=>x.replace(/^휴지통 \d+$/,'휴지통'));
+ const first=await names();
  expect(db.expiryReads||0).toBeLessThanOrEqual(1); // 만료 읽기는 아직 끝나지 않음(붙잡힘)
  await page.keyboard.press('Escape');await expect(menu).toBeHidden();
  db.releaseExpiry();
  await expect(row(page,'ob').locator('.so-expiry-tag')).toHaveText('단협 만료 3.31');
  await page.locator('#soTeamMore').click();
  await expect(menu).toBeVisible();
- expect(await menu.locator('button').allTextContents()).toEqual(first);
+ expect(await names()).toEqual(first);
  expect(errors).toEqual([]);
 });
 test('기능이 꺼진 작업공간은 조직 관리 ⋯에 [교섭 현황 표]가 없다',async({page})=>{

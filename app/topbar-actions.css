@@ -238,7 +238,7 @@ a.account-action{text-decoration:none;box-sizing:border-box}
 .screen-seg-hold{visibility:hidden;pointer-events:none}
 .screen-seg-slot>.screen-seg-hold{display:none}
 @media (max-width:760px){
-  #appView:has(#teamView:not(.hidden)) .mobile-shell-header:not(.sf-open)>.screen-seg-slot:has(>.screen-seg-hold){display:flex}
-  #appView:has(#teamView:not(.hidden)) .mobile-shell-header:not(.sf-open)>.screen-seg-slot>.screen-seg-hold{display:flex}
+  #appView:where(html[data-kptu-view="team"] *):has(#teamView:not(.hidden)) .mobile-shell-header:not(.sf-open)>.screen-seg-slot:has(>.screen-seg-hold){display:flex}
+  #appView:where(html[data-kptu-view="team"] *):has(#teamView:not(.hidden)) .mobile-shell-header:not(.sf-open)>.screen-seg-slot>.screen-seg-hold{display:flex}
 }
 .screen-tools:not([data-screen-tools-placed]){display:none}

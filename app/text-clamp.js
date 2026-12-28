@@ -40,27 +40,33 @@ const hiddenFiles=row=>!!row.querySelector('[data-record-files] .record-file, [d
 const BTN='data-rec-fold';
 const textOf=(row,opts)=>row.querySelector(opts.text);
 const btnOf=row=>row.querySelector(`[${BTN}]`);
+// CC149: 줄마다 재고(높이 읽기) 고치기를 번갈아 하면 줄 수만큼 화면 자리를 다시 셈한다(기록 40줄 폰에서 0.5초). 먼저 표시를 다 붙이고, 한꺼번에 재고, 마지막에 고친다.
+const unmeasured=new WeakSet(); // 안 보이는 동안(폭 0) 그려 아직 재지 못한 목록
 export function syncRecordFold(host,opts){
   if(!host)return;
-  host.querySelectorAll(opts.row).forEach(row=>{
-    const el=textOf(row,opts);let btn=btnOf(row);
-    if(!el){btn?.remove();row.removeAttribute('data-rec-foldable');return;}
-    el.classList.add('kptu-clamp');row.classList.add('kptu-rec-fold');
-    const open=el.classList.contains('is-open');
-    // RECORD-한줄: data-oneline = 한 줄만 보이는 기록(원문은 data-md-raw·data-written-raw) — 잘리지 않아도 펼치면 원문을 연다.
-    const needs=open||clampCut(el)||el.dataset.oneline==='1'||hiddenFiles(row)||!!opts.extra?.(row);
+  if(host.clientWidth)unmeasured.delete(host);else unmeasured.add(host);
+  syncRows([...host.querySelectorAll(opts.row)],opts);
+}
+function syncRows(rows,opts){
+  const list=rows.map(row=>({row,el:textOf(row,opts)}));
+  for(const {row,el} of list)if(el){el.classList.add('kptu-clamp');row.classList.add('kptu-rec-fold');}else{btnOf(row)?.remove();row.removeAttribute('data-rec-foldable');}
+  const live=list.filter(x=>x.el);
+  // RECORD-한줄: data-oneline = 한 줄만 보이는 기록(원문은 data-md-raw·data-written-raw) — 잘리지 않아도 펼치면 원문을 연다.
+  for(const x of live){x.open=x.el.classList.contains('is-open');x.needs=x.open||clampCut(x.el)||x.el.dataset.oneline==='1'||hiddenFiles(x.row)||!!opts.extra?.(x.row);}
+  for(const {row,el,open,needs} of live){
+    let btn=btnOf(row);
     row.toggleAttribute('data-rec-foldable',needs);row.toggleAttribute('data-rec-open',open);
     // 요청 4944 · 이슈 4956 ②: 글 속 주소는 접힌 줄에서도 링크다(전에는 펼쳐야 눌렸다). 링크를 누르면 주소만 열리고(아래 foldClick이 링크 누름은 지나친다),
     // 링크 밖 글자를 누르면 전처럼 펴진다.
     autoLink(el);
     if(needs&&!btn){btn=document.createElement('button');btn.type='button';btn.className='kptu-rec-fold-btn';btn.setAttribute(BTN,'');btn.innerHTML=chevHtml();(opts.slot?.(row)||row).append(btn);}
-    else if(!needs&&btn){btn.remove();return;}
+    else if(!needs&&btn){btn.remove();continue;}
     if(btn){btn.setAttribute('aria-expanded',String(open));btn.setAttribute('aria-label',open?'접기':'펼치기');}
-  });
+  }
 }
 function toggle(host,row,opts){
   const el=textOf(row,opts);if(!el)return;
-  el.classList.toggle('is-open');syncRecordFold(host,opts);void showMarkdown(el);
+  el.classList.toggle('is-open');syncRows([row],opts);void showMarkdown(el);
 }
 // 누름 하나를 본다: 꺾쇠, 또는 펼칠 것이 있는 줄의 본문 글자면 그 줄을 펴고 접은 뒤 true(그 누름은 줄을 열지 않는다).
 // 줄이 먼저 누름을 받는 화면(사업 관리 — 문서 단계에서 줄 열기를 본다)은 그 처리 맨 앞에서 부른다. 나머지는 bindRecordFold가 부른다.
@@ -75,11 +81,11 @@ export function foldClick(e,host,opts){
   if(String(globalThis.getSelection?.()||'').trim()&&el.classList.contains('is-open'))return false;
   e.preventDefault();e.stopImmediatePropagation();toggle(host,row,opts);return true;
 }
-// click:false = 그 화면이 누름을 먼저 받아 foldClick을 직접 부른다(사업 관리). 폭이 바뀌거나 접힌 묶음을 펴면 다시 잰다.
+// click:false = 그 화면이 누름을 먼저 받아 foldClick을 직접 부른다(사업 관리). 폭이 바뀌거나 접힌 묶음을 펴면 다시 잰다(숨을 때와, 숨은 동안 바뀐 것 없이 같은 폭으로 다시 보일 때는 재지 않는다).
 export function bindRecordFold(host,opts,{click=true}={}){
   if(!host||host.dataset.recFoldBound==='1')return;host.dataset.recFoldBound='1';
   if(click)host.addEventListener('click',e=>{foldClick(e,host,opts);},true);
   // 접힌 '지난 기록 n'을 펴면 그 안 줄도 잘렸는지 다시 잰다(접혀 있는 동안은 높이가 없어 잴 수 없다).
   host.addEventListener('toggle',e=>{if(e.target instanceof HTMLDetailsElement&&e.target.open)syncRecordFold(host,opts)},true);
-  if(typeof ResizeObserver==='function'){let w=host.clientWidth;new ResizeObserver(()=>{if(host.clientWidth!==w){w=host.clientWidth;syncRecordFold(host,opts)}}).observe(host)}
+  if(typeof ResizeObserver==='function'){let w=host.clientWidth;new ResizeObserver(()=>{const now=host.clientWidth;if(!now||(now===w&&!unmeasured.has(host)))return;w=now;syncRecordFold(host,opts)}).observe(host)}
 }

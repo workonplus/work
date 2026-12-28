@@ -125,7 +125,7 @@
     if(window.KPTURouter?.staying?.(event))return;
     arrived(event);
     // 칸을 아직 쌓지 못한 창(waiting)은 이 뒤로가기가 떠난 칸의 주인이 아니다: 닫지 않는다. 판정이 끝난 뒤 그 창의 칸을 쌓는다.
-    const open=[...document.querySelectorAll('.modal')].filter(m=>tracks(m)&&isVisible(m)&&m.dataset.kptuHistoryOpen==='1'&&!waiting.has(m)).pop();
+    const open=[...document.querySelectorAll('.modal')].filter(m=>m.dataset.kptuHistoryOpen==='1'&&!waiting.has(m)&&tracks(m)&&isVisible(m)).pop();
     try{closeLeft(open,event)}finally{pushWaiting()}
   });
   function closeLeft(open,event){

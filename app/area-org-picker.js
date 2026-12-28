@@ -49,15 +49,19 @@ export function frequentKeys(keys,known,max=RECENT_MAX){
 }
 
 // The saved links of this workspace (notes and tasks alike), newest first, as 'p:<project>' / 'o:<organization>' keys.
-// One small read per workspace while the page is open; a link saved anywhere drops it so the next open reads again.
-const usedCache=new Map();
+// One small read per workspace while the page is open; a link saved anywhere marks it old, so the next open reads again.
+// CC149: 고르기 창은 이 답을 기다렸다 열지 않는다 — 한 번 받았으면 그 값으로 바로 열고, 낡았으면 뒤에서 새로 읽어 다음 열기에 쓴다(메모리만).
+// 처음 한 번은 그 단추가 있는 창을 열 때 warmUsedKeys로 미리 읽어 둔다.
+const usedCache=new Map(),usedHeld=new Map();
 export function loadUsedKeys(rt,workspaceId){
   if(!rt?.api||!workspaceId)return Promise.resolve([]);
   if(!usedCache.has(workspaceId))usedCache.set(workspaceId,rt.api(`/rest/v1/app_record_links?workspace_id=eq.${encodeURIComponent(workspaceId)}&status=eq.confirmed&select=project_id,organization_id&order=created_at.desc&limit=300`)
     .then(rows=>(Array.isArray(rows)?rows:[]).map(r=>r.project_id?'p:'+r.project_id:r.organization_id?'o:'+r.organization_id:'').filter(Boolean))
-    .catch(()=>{usedCache.delete(workspaceId);return []}));
-  return usedCache.get(workspaceId);
+    .then(keys=>{usedHeld.set(workspaceId,keys);return keys})
+    .catch(()=>{usedCache.delete(workspaceId);return usedHeld.get(workspaceId)||[]}));
+  return usedHeld.has(workspaceId)?Promise.resolve(usedHeld.get(workspaceId)):usedCache.get(workspaceId);
 }
+export function warmUsedKeys(rt=window.KPTURuntime){void usedKeysNow(rt)}
 export function forgetUsedKeys(){usedCache.clear()}
 if(typeof window!=='undefined')['kptu:google-tasks-changed','kptu:basket-links-changed'].forEach(n=>window.addEventListener(n,forgetUsedKeys));
 

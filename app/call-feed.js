@@ -24,6 +24,7 @@ import {readFeed, readDays, readRaw, readOrganizations, setPinned, setHidden, sc
 import {createFeedPull} from './feed-pull.js';
 import {callCopyText} from './summary-copy-model.mjs';
 import {copyButtonHtml, copySummary} from './summary-copy.js';
+import {warmUsedKeys} from './area-org-picker.js';
 import {esc, newLinkBox, linkBoxHtml, openOrgPicker, saveLinkBox, orgName} from './feed-link.js';
 import {askConfirm} from './small-notice.js';
 import { chevHtml } from './fold-chevron.mjs';
@@ -504,6 +505,7 @@ function startWho(r) {
   if (!dropBoxes(() => startWho(rowOf(r.id)))) return;
   if (state.selected !== r.id) select(r.id);
   if (state.selected !== r.id) return;
+  if (!isPersonal(r)) warmUsedKeys(); // 이 상자의 [조직 선택]이 바로 열리게
   state.who = newWhoBox(r); paintDetail(); $('#cfDetail [data-cf-who-name]')?.focus({preventScroll:true});
 }
 function saveWho() {

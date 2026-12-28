@@ -16,7 +16,7 @@ import {mountSplitResize} from './split-resize.js';
 import {followPane} from './follow-pane.js';
 import {fitChipRows} from './chip-rows.js';
 import {hhmm, dayLabel, telegramLines, telegramToday, telegramHeadText, roomTone, roomInitial, pinnedOf, missingTable, kstDay} from './feed-model.mjs';
-import {readDays, readRaw, readOrganizations, setPinned, setFeedState, scopeOf, readRoomDayLines, readRoomDay, readTitleRows, readPinnedItems, readTrashedItems,
+import {readDays, readRaw, readOrganizations, setPinned, setFeedState, scopeOf, readRoomDayLines, readRoomDay, readRoomDays, readTitleRows, readPinnedItems, readTrashedItems,
   readFeedFolders, readFeedRooms, readTrashedDays, setRoom, setRoomDay, createFolder, renameFolder, deleteFolder, readSummaryEdits, editSummary, readLineMarks, readSeenDays, markRoomDaySeen, setRoomPin, setRoomNews, readRoomLatestLine, readRoomFind} from './feed-data.js';
 import {summaryCopyText} from './summary-copy-model.mjs';
 import {copyButtonHtml, copySummary} from './summary-copy.js';
@@ -255,7 +255,23 @@ async function ensureRoomDays() {
   const page = roomPage(roomDays(allLines(), room), state.rshown, {end:state.end});
   const was = state.seen; for (const day of page.days) markSeen(room, day);
   if (state.seen !== was) paintList();
-  await Promise.all(page.days.map(day => loadDay(room, day)));
+  await loadDays(room, page.days);
+}
+// 아직 안 읽은 날들을 한꺼번에 읽고 한 번만 그린다(날마다 따로 읽고 그리지 않는다). 읽는 중인 날은 같은 약속을 함께 기다린다.
+async function loadDays(room, days) {
+  const me = run, need = days.filter(day => { const was = state.dcache.get(rdKey(room, day)); return !was?.items && !was?.loading; });
+  const waits = days.map(day => state.dcache.get(rdKey(room, day))?.wait).filter(Boolean);
+  if (need.length) {
+    const job = (async () => {
+      let got = null; try { got = await readRoomDays(room, need, rt); } catch { /* 아래에서 날마다 못 읽음으로 */ }
+      if (me !== run) return;
+      for (const day of need) state.dcache.set(rdKey(room, day), got?.get(day) || {error:true});
+      if (state.rsel === room || need.some(day => selKey() === rdKey(room, day))) paintDetail();
+    })();
+    for (const day of need) state.dcache.set(rdKey(room, day), {loading:true, wait:job});
+    waits.push(job);
+  }
+  await Promise.all(waits);
 }
 const allLines = () => [...state.lines, ...state.pinLines.filter(p => !state.lines.some(l => l.room_key === p.room_key && l.day === p.day))];
 // 아래로 내리면(또는 [이전 날 더 보기]) 그 방의 옛 날을 이어 그린다. 불러온 기간에 더 없으면 이전 기간을 읽어 가며 찾는다(한계 120일).

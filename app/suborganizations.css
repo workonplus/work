@@ -129,7 +129,7 @@
 #appView #teamView #soOrganizationList .so-group-card>.so-group-heading:has(.so-grip){justify-content:flex-start;align-items:center;gap:var(--kptu-space-2)}
 #appView #teamView #soOrganizationList .so-group-heading:has(.so-grip)>.so-group-count{margin-left:auto}
 #appView #teamView #soOrganizationList .so-group-heading:has(.so-grip){flex-wrap:nowrap;min-width:0}
-#appView #teamView #soOrganizationList .so-group-heading:has(.so-grip)>span:not(.so-group-count){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#appView #teamView #soOrganizationList .so-group-heading>.so-grip~span:not(.so-group-count){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #appView #teamView #soOrganizationList .so-group-heading:has(.so-grip)>.so-group-count{flex:none;white-space:nowrap}
 #soOrganizationList .so-grip,#soOrganizationList .so-group-more{width:28px;min-width:28px;height:28px;min-height:28px;padding:0;color:var(--kptu-muted);touch-action:none}
 #soOrganizationList .so-grip{cursor:grab;font-size:var(--ds-text-meta);line-height:1;letter-spacing:-.2em}

@@ -47,3 +47,12 @@ test('모두 가져오기: 숫자 줄, 넣을 수 있을 때만 넣을 수, 0명
   assert.deepEqual([importError('TOO_MANY').again, importError('NOT_FOUND').again, importError('timeout').again], [true, true, false]);
   assert.equal(importedSay({added: 1200, skipped: 0}), '1,200명을 넣었어요.'); assert.match(importedSay({added: 1, skipped: 2}), /2명은 건너뛰었어요/);
 });
+
+// 12/28: 저절로 넣기 한 줄(설계 3.7절).
+test('저절로 넣기 줄: 마지막 때와 새로 들어온 수, 자리 모자람은 알림, 모르는 답이면 줄 없음', async () => {
+  const {autoLine} = await import('../app/tg-contacts-model.mjs'), at = v => (v === '2026-12-27T20:10:00Z' ? '때' : '?');
+  const s = {last_at: '2026-12-27T20:10:00Z', added: 1200, no_room: 0, max: 2000};
+  assert.deepEqual(autoLine(s, at), {error: false, text: '새 연락처는 하루 한 번 저절로 · 마지막 때 · 새로 1,200명'});
+  assert.deepEqual(autoLine({...s, added: 0, no_room: 4}, at), {error: true, text: '텔레그램 연락처의 새 사람 4명을 넣지 못했어요. 주소록은 2,000줄까지예요 · 마지막 때'});
+  for (const bad of [null, undefined, [], {}, {...s, last_at: null}, {...s, last_at: 'x'}, {...s, added: '3'}]) assert.equal(autoLine(bad, at), null);
+});
