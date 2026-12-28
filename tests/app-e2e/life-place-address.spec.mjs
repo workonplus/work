@@ -81,4 +81,49 @@ for (const [label, width, height] of SIZES) test.describe(label, () => {
     await page.goBack(); await expect(open('pause')).toHaveCount(0); expect(await view(page)).toBe('mind'); expect(await param(page, 'ms')).toBeNull();
     expect(errors).toEqual([]);
   });
+
+  // 느린 연결: 되살린 상세가 이미 보이는데 시작 마무리(kptu-ui-ready)만 남은 사이에 뒤로가기를 누른다. 라우터가 이 뒤로가기를 버려 상세가 닫히지 않던 것(2026-12-28 식물 시험 간헐 실패의 원인).
+  // 마무리 바로 앞에서 받는 파일(version-notice.js)의 답을 붙잡아 그 사이를 확정으로 만든다.
+  async function backBeforeReady(page, open, name) {
+    const shell = page.locator('#appView'); let go; const held = new Promise(ok => { go = ok; });
+    await page.route(u => u.pathname.endsWith('/app/version-notice.js'), async r => { await held; await r.continue(); });
+    await page.reload({ waitUntil: 'commit' });
+    await page.waitForFunction(v => window.KPTURouter?.current === v, name); // 앱이 다시 떠서 화면이 열릴 때까지
+    await expect(open).toBeVisible(); await expect(shell).not.toHaveClass(/kptu-ui-ready/);
+    await page.goBack(); await expect(open).toBeHidden();
+    go(); await ready(page); await expect(open).toBeHidden(); expect(await view(page)).toBe(name);
+  }
+  const title = (page, box) => page.locator(`${box} [data-lw-detail] [data-lw-title]`);
+  test('시작 마무리 전 뒤로가기: 되살린 식물이 한 번에 닫히고, 목록에서 다시 열린다', async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const srv = plantsServer(page), plant = page.locator(`#plantsView [data-lw-open="${W(202)}"]`), one = title(page, '#plantsView');
+    await openHome(page, { menuLayout: null, query: '?view=plants', beforeLoad: srv.install });
+    await plant.click(); await expect(one).toBeVisible();
+    await backBeforeReady(page, one, 'plants'); await expect.poll(() => param(page, 'plant')).toBeNull();
+    await plant.click(); await expect(one).toBeVisible();
+  });
+  test('시작 마무리 전 뒤로가기: 되살린 옷이 한 번에 닫힌다', async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const srv = wardrobeServer(page), one = title(page, '#wardrobeView');
+    await openHome(page, { menuLayout: null, query: '?view=wardrobe&cloth=all', beforeLoad: srv.install });
+    await page.locator('#wardrobeView [data-lw-open]').first().click(); await expect(one).toBeVisible();
+    await backBeforeReady(page, one, 'wardrobe'); await expect.poll(() => param(page, 'cloth')).toBe('all');
+  });
+  test('시작 마무리 전 뒤로가기: 되살린 목표가 한 번에 닫힌다', async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const srv = goalServer(page), one = page.locator('#goalsView [data-lw-detail] .gl-name');
+    await openHome(page, { menuLayout: null, query: '?view=goals', now: GOAL_NOW, features: GOAL_FEATURES, beforeLoad: srv.install });
+    await page.locator('#goalsView [data-gl-open]').first().click(); await expect(one).toBeVisible();
+    await backBeforeReady(page, one, 'goals'); await expect.poll(() => param(page, 'goal')).toBeNull();
+  });
+  test('시작 마무리 전 뒤로가기: 되살린 경조사 한 건이 한 번에 닫힌다', async ({ page }) => {
+    await openOccasions(page, { width, height, ...SEED(), calendar: false }); const layer = page.locator('#occasionLayer');
+    await page.locator('#occasionsView .occ-home [data-occ="open"]').first().click(); await expect(layer).toBeVisible();
+    await backBeforeReady(page, layer, 'occasions'); await expect.poll(() => param(page, 'occ')).toBeNull();
+  });
+  test('시작 마무리 전 뒤로가기: 되살린 휴식 묶음이 한 번에 닫힌다', async ({ page }) => {
+    await openMind(page, { width, height, pauses: [pause(1)] }); const body = page.locator('#mindView [data-mind-sec="pause"] .mind-body');
+    await page.locator('#mindView [data-mind="sec"][data-v="pause"]').click(); await expect(body).toBeVisible();
+    await backBeforeReady(page, body, 'mind'); await expect.poll(() => param(page, 'ms')).toBeNull();
+  });
 });
