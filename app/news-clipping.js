@@ -663,7 +663,7 @@ window.addEventListener('kptu:view-changed', event => {
 // News 껍데기가 [언론] 탭을 보일 때 enter()를 부른다(라우터 화면 이름은 outside). 이 모듈이 늦게 불러와졌으면 지금 들어간다.
 // act(): 껍데기 ⋯의 언론 쪽 항목. meta(): 언론 매체 표. repaint(): 위 찾기 칸 글자가 바뀌면 제목 거르기만 다시.
 // repaint({submit}): 찾는 말이 바뀌면 서버 찾기(Enter는 바로). fresh(rows): 다른 칸(상세·[전체])에서 새로 읽은 줄 내용을 이 칸 줄에 반영.
-window.KPTUNews = {refresh: () => { if (find.active()) find.again(); return load(); }, enter: () => enter(), meta: () => meta(), setSources: (keys, enabled) => setSources(keys, enabled), fresh: rows => freshRows(rows),
+window.KPTUNews = {item: id => itemById(id), refresh: () => { if (find.active()) find.again(); return load(); }, enter: () => enter(), meta: () => meta(), setSources: (keys, enabled) => setSources(keys, enabled), fresh: rows => freshRows(rows),
   repaint: ({submit = false} = {}) => { find.set(now()?.query?.() || '', {now: submit}); if (state.mode === 'list') paint(); },
   act: mode => { resetIfOwnerChanged(); if (mode === 'fill') fillNow(); else if (mode === 'sources' || mode === 'keywords' || mode === 'folders') openPanel(mode); }};
 if (window.KPTURouter?.current === 'outside' && now()?.tab?.() === 'media') enter();
