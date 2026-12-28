@@ -153,7 +153,6 @@
   // 바로 보내 둔다(home-first-reads.mjs 한 곳의 주소). 전에는 홈 프로그램을 받고 실행한 뒤에야 물어, 구글 지연(약 1초)이 화면이 보인 뒤에 그대로 더해졌다.
   // 업무일지가 같은 주소를 처음 물을 때 이 결과를 받아 쓰고(KPTURuntime.prefetch — 메모리만), 그리는 것은 지금처럼 작업공간·잠금 확인 뒤 업무일지가 한다.
   // 앱 전체 잠금이 켜져 있거나 잠금 설정을 못 읽었으면 보내지 않는다(잠긴 동안 자료를 받지 않는다 — app-lock-whole 시험). 기다리지 않는다.
-  if(bootUserId)import('./home-first-reads.mjs').then(h=>{if(h.startsOnHomeToday(location.search))window.KPTURuntime.later=h.HOME_LATER}).catch(()=>{}); // SPEED: 홈의 보이지 않는 재료는 보이는 칸 뒤에
   const earlyLock=Promise.resolve(window.__KPTU_BOOT_MEMBERSHIP_PROMISE__).then(member=>member?.ok&&Array.isArray(member.rows)&&member.rows.length===1
     ?import('./feature-lock.js').then(m=>{void m.ready();return m}):null).catch(()=>null);
   // CC130: 식물·옷장으로 시작하면 노트 폴더 읽기도 같은 규칙(소속 확인 뒤, 앱 전체 잠금이 아닐 때만)으로 미리 보낸다(view-first-reads.mjs 한 곳의 주소).

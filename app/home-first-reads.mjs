@@ -25,8 +25,6 @@ export function startsOnHomeToday(search) {
   return (view === null || view === 'home' || view === 'journal') && !p.get('day') && p.get('mode') !== 'week' && !p.get('project');
 }
 // 홈 오늘 [하루]가 맨 처음 묻는 구글 읽기 셋(그 주 일정·캘린더 목록·할 일). now는 시험용.
-// 홈 시작의 나중 읽기(첫 화면에 안 보이는 재료 — ARCHITECTURE.md 읽기 차례).
-export const HOME_LATER = /\/rest\/v1\/app_(suborganization|project_progress_updates|feed_items|read_ratings|news_highlights|memos|documents|journal_share)/;
 export function homeFirstReadPaths(search, now = new Date()) {
   if (!startsOnHomeToday(search)) return [];
   const today = seoulDateKey(now);

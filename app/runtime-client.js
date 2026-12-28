@@ -395,7 +395,7 @@
   }
   const takeHeld=key=>key?held.get(key)?.flight||null:null;
   // 첫 화면 들어오기(라우터도 같은 신호를 듣고 화면에 들어온다)가 다 묻고 난 다음 차례에 버린다.
-  window.addEventListener?.('kptu:app-ui-ready',()=>setTimeout(()=>{for(const key of [...held.keys()])dropHeld(key);later=null},0)); // 나중 읽기 가르기도 여기까지(이미 줄 선 것은 보이는 읽기가 끝나면 나간다)
+  window.addEventListener?.('kptu:app-ui-ready',()=>setTimeout(()=>{for(const key of [...held.keys()])dropHeld(key)},0));
   // SPEEDNAV(요청 4488): 차례 — 지금 보이는 화면의 요청이 먼저다. 뒤에서 하는 일(사진 미리 받기·사진 목록 맞추기·드라이브 맞추기)은 api(…,{back:true})로
   // 보내거나 quiet()를 기다린다: 화면 요청이 모두 끝나고 QUIET_MS 동안 새 요청·화면 이동이 없을 때 풀린다. 오래 걸리는 요청(AI 답 등)은 SCREEN_MS까지만 센다.
   // 메뉴를 누르면(kptu:view-changed) 새 화면이 다 읽을 때까지 다시 기다린다. 메모리만 쓴다.
@@ -409,11 +409,8 @@
   function quiet(){return new Promise(done=>{quietWaiters.push(done);quietTimer||=setTimeout(checkQuiet,QUIET_MS)})}
   function countScreen(flight){const mine={at:clock()};lastTurn=mine.at;screenFlights.add(mine);const end=()=>{screenFlights.delete(mine);lastTurn=clock();if(quietTimer){clearTimeout(quietTimer);quietTimer=setTimeout(checkQuiet,QUIET_MS)}};flight.then(end,end);return flight}
   window.addEventListener?.('kptu:view-changed',()=>{lastTurn=clock()});
-  // 읽기 차례표(read-turns.mjs, 첫 화면 뒤에 붙음)와 앱 시작의 나중 읽기(later) — ARCHITECTURE.md 읽기 차례.
-  let turns=null,later=null,dbReads=0;
-  // 나중 읽기: 보이는 칸의 표 읽기가 모두 끝나면(없으면 다음 차례에) 뒷줄(behind)로 보낸다. later를 비우면 남은 것도 보낸다.
-  const lateQ=[];
-  const runLate=force=>{if(force||!dbReads)for(const go of lateQ.splice(0))go()};
+  // 읽기 차례표(read-turns.mjs, 첫 화면 뒤에 붙음) — ARCHITECTURE.md 읽기 차례.
+  let turns=null;
   function setTurns(make){turns=make({send:sendNow,quiet,keyOf:getKey,epoch:()=>sessionEpoch,RuntimeError});return turns}
   // 이용자 기능 줄이기(이슈 5071): AI가 꺼진 계정은 AI 주소로 요청을 보내지 않는다. 어떤 주소가 AI인지·켬 판정은 ai-on.mjs 한 곳이 정한다(AI 주소가 아니면 null — 기다림 없음).
   let aiGate=null;
@@ -428,13 +425,10 @@
     const readKey=dedupe?getKey(path,options):null,getFlightKey=readKey&&readKey+'\n'+writeTurn;
     const early=takeHeld(readKey);
     if(early)return early.catch(e=>{if(e?.code==='timeout')throw e;return api(path,options)});
-    if(getFlightKey&&getFlights.has(getFlightKey)){if(!later?.test(path))turns?.lift(path,options);return getFlights.get(getFlightKey)}
+    if(getFlightKey&&getFlights.has(getFlightKey)){turns?.lift(path,options);return getFlights.get(getFlightKey)}
     const mutationFlightKey=dedupe?mutationKey(path,options):null;
     if(mutationFlightKey&&mutationFlights.has(mutationFlightKey))return mutationFlights.get(mutationFlightKey);
-    const late=getFlightKey&&later?.test(path);
-    let flight;
-    if(late){flight=new Promise(go=>{lateQ.push(go);setTimeout(runLate,0)}).then(()=>apiRequest(path,{...options,behind:true}))}
-    else{flight=countScreen(apiRequest(path,options));if(getFlightKey&&!path.includes('/functions/v1/')){dbReads++;const end=()=>{dbReads--;runLate()};flight.then(end,end)}}
+    const flight=countScreen(apiRequest(path,options));
     const map=getFlightKey?getFlights:(mutationFlightKey?mutationFlights:null);
     const key=getFlightKey||mutationFlightKey;
     if(!map||!key)return flight;
@@ -461,7 +455,6 @@
     writes,
     prefetch,
     setTurns,
-    set later(v){later=v;if(!v)runLate(1)},
     get turns(){return turns}
   };
 })();

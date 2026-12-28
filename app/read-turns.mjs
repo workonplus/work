@@ -50,7 +50,7 @@ export function makeTurns({send, quiet, keyOf, epoch, RuntimeError}, {front = nu
   async function request(path, options = {}) {
     // 쓰기와, 줄을 서지 않겠다고 한 읽기(turn:false — 몇 초씩 걸려 자리를 붙드는 것)는 바로 보낸다.
     if ((String(options.method || 'GET').toUpperCase() !== 'GET' && !options.readOnly) || options.turn === false) return send(path, options);
-    // behind: 조용해지기를 기다리지 않고 곧바로 뒷줄에 서는 읽기(앱 시작의 나중 읽기 — runtime-client.js later).
+    // behind: 조용해지기를 기다리지 않고 곧바로 뒷줄에 서는 읽기(화면의 늦는 재료 — laterRuntime).
     const back = !!options.back || !!options.behind;
     if (options.back) { await quiet(); if (options.signal?.aborted) throw gone(); }
     const lane = laneOf(path), ahead = !back && aheadNow();

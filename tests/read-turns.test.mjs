@@ -24,7 +24,6 @@ function boot({turns = true} = {}) {
   class CustomEvent { constructor(type, init = {}) { this.type = type; this.detail = init.detail; } }
   vm.runInNewContext(readFileSync(new URL('../app/runtime-client.js', import.meta.url), 'utf8'), {window, ['local' + 'Storage']: deviceStore, fetch, performance, URL, URLSearchParams, AbortController, FormData, CustomEvent, setTimeout, clearTimeout, console});
   const rt = window.KPTURuntime;
-  globalThis.__lastWindow = window;
   if (turns) installTurns(window);
   rt.session.write({access_token: 'synthetic-access', refresh_token: 'synthetic-refresh', expires_at: Math.floor(Date.now() / 1000) + 3600, user: {id: 'owner-a'}});
   const answer = path => { const at = open.findIndex(r => r.path === path); assert.ok(at >= 0, '보낸 적 없는 요청: ' + path); open.splice(at, 1)[0].ok(new Response('[]', {status: 200})); return tick(); };
@@ -216,38 +215,7 @@ test('미리 열기가 또 물은 같은 읽기는 뒷줄에 선 것을 앞줄�
   assert.deepEqual(sent, ['/rest/v1/cal0', '/rest/v1/cal1']);
 });
 
-// 앱 시작: 첫 화면에 보이지 않는 재료(later 맞춤)는 보이는 칸의 읽기가 끝나 조용해진 뒤에 나간다. 같은 읽기는 전처럼 하나로 합친다.
-test('앱 시작의 나중 읽기는 보이는 칸의 읽기가 끝난 뒤에, 같은 읽기는 한 번만 나간다', async () => {
-  const {sent, read, flush, rt, answer} = boot({turns: false});
-  rt.later = /\/rest\/v1\/later/;
-  read('later0'); read('later0'); read('later1');
-  for (const p of paths('seen', 3)) read(p);
-  await flush();
-  assert.deepEqual(sent, paths('/rest/v1/seen', 3));
-  for (const p of paths('/rest/v1/seen', 3)) await answer(p);
-  await new Promise(r => setTimeout(r, 700));
-  assert.deepEqual(sent.slice(3), ['/rest/v1/later0', '/rest/v1/later1']);
-  // 시작이 끝나면(later = null) 같은 주소도 평소처럼 바로 나간다.
-  rt.later = null;
-  read('later2');
-  await flush();
-  assert.equal(sent.at(-1), '/rest/v1/later2');
-});
 
-test('앱 시작의 나중 읽기는 그 사이 차례표가 붙었으면 뒷줄로 둘씩 나간다', async () => {
-  const {sent, read, flush, rt, answer} = boot({turns: false});
-  rt.later = /\/rest\/v1\/later/;
-  for (const p of paths('later', 5)) read(p);
-  read('seen0');
-  await flush();
-  assert.deepEqual(sent, ['/rest/v1/seen0']);
-  installTurns(globalThis.__lastWindow);
-  await answer('/rest/v1/seen0');
-  await new Promise(r => setTimeout(r, 700));
-  assert.deepEqual(sent.slice(1), ['/rest/v1/later0', '/rest/v1/later1']);
-  await answer('/rest/v1/later0'); await flush();
-  assert.deepEqual(sent.slice(1), ['/rest/v1/later0', '/rest/v1/later1', '/rest/v1/later2']);
-});
 
 test('오래 걸리는 읽기는 앞줄 자리를 붙들지 않는다 — 멈춘 읽기 여섯 개 뒤의 읽기도 조금 뒤 나간다', async () => {
   const sent = [];
@@ -275,18 +243,6 @@ test('늦게 와도 되는 재료(laterRuntime)는 뒷줄로 가서, 첫 그림 
   assert.deepEqual(sent.slice(6), ['/rest/v1/late0', '/rest/v1/late1']);
 });
 
-test('첫 화면이 드러나면 나중 읽기 가르기는 끝난다 — 그 뒤 다른 화면의 같은 표 읽기는 미루지 않는다', async () => {
-  const {sent, read, flush, rt, emit} = boot({turns: false});
-  rt.later = /\/rest\/v1\/app_sub/;
-  read('seen0'); read('app_sub0');
-  await flush();
-  assert.deepEqual(sent, ['/rest/v1/seen0']);
-  emit('kptu:app-ui-ready');
-  await new Promise(r => setTimeout(r, 5));
-  read('app_sub1'); // 다른 화면이 읽는 같은 표 — 보이는 읽기(seen0)가 아직 안 끝났어도 바로 나간다
-  await flush();
-  assert.deepEqual(sent, ['/rest/v1/seen0', '/rest/v1/app_sub1']);
-});
 
 test('calm: 화면의 읽기가 모두 끝나고 잠깐 새 읽기가 없으면 풀린다(뒷줄 읽기는 기다리지 않는다)', async () => {
   const {view, read, flush, rt, answer} = boot();
