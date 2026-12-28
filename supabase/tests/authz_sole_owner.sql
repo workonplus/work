@@ -281,8 +281,10 @@ do $$ begin
   if not public.app_can_edit_page_rpc('12a80000-0000-4000-8000-000000000004') then raise exception 'owner page edit RPC failed'; end if;
 end $$;
 select pg_temp.authz_expect_no_write('owner open share RPC retired', $$select * from public.app_open_share('task12a-share')$$);
+-- 20270103000000_event_body_fn_close closes this function (no caller); probe the old behaviour only while it is still open.
 do $$ begin
-  if not public.app_update_event_body('12a30000-0000-4000-8000-000000000001','OWNER RPC UPDATED') then raise exception 'owner event RPC failed'; end if;
+  if has_function_privilege('authenticated','public.app_update_event_body(uuid,text)','execute')
+     and not public.app_update_event_body('12a30000-0000-4000-8000-000000000001','OWNER RPC UPDATED') then raise exception 'owner event RPC failed'; end if;
 end $$;
 select pg_temp.authz_expect_no_write('owner page save RPC retired', $$select public.app_save_page_v2(null,current_setting('app.authz_workspace')::uuid,null,'OWNER RPC PAGE','task12a-owner-rpc','','','draft','private')$$);
 select public.app_set_workspace_member_role(current_setting('app.authz_admin')::uuid,'viewer');

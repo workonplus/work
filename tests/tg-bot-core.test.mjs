@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import {
   createTgBot, sameSecret, sessionKeyOf, seal, unseal, refreshScope, splitPlain, pkceVerifier, safeDetail, sha256Hex,
-  SERVER_FNS, SCREEN_FNS, SERVICE_READS, DRIVE_READS, BOT_TOOLS, BOT_ATTACH_TOOLS, SECRET_HEADER, TICK_HEADER, LIMITS,
+  SERVER_FNS, SCREEN_FNS, SERVICE_READS, SERVICE_SELECTS, DRIVE_READS, BOT_TOOLS, BOT_ATTACH_TOOLS, SECRET_HEADER, TICK_HEADER, LIMITS,
 } from '../supabase/functions/_shared/tg-bot/core.mjs';
 import * as commands from '../supabase/functions/_shared/tg-bot/commands.mjs';
 import { feature as records } from '../supabase/functions/_shared/tg-bot/features/records.mjs';
@@ -380,11 +380,11 @@ test('ctx.serviceFetch: 정한 세 표의 그 사용자 한 줄만, GET만, tgb_
   const out = [];
   const feature = (gateOk) => ({ id: 'probe', commands: { 노트: { help: '', run: async (ctx) => {
     for (const [path, init] of [
-      [`/rest/v1/app_google_calendar_connections?select=*&user_id=eq.${USER}`],
-      ['/rest/v1/public_policy_drive_config?id=eq.1&select=client_id'],
-      [`/rest/v1/app_profiles?select=view_prefs&id=eq.${USER}`],
-      ['/rest/v1/app_google_calendar_connections?select=*&user_id=eq.99999999-9999-4999-8999-999999999999'],
-      ['/rest/v1/app_google_calendar_connections?select=*'],
+      [`/rest/v1/app_google_calendar_connections?select=user_id,calendar_ids&user_id=eq.${USER}`],
+      ['/rest/v1/public_policy_drive_config?id=eq.1&select=google_client_id,google_client_secret'],
+      [`/rest/v1/app_profiles?select=report_calendar:view_prefs->report_calendar&id=eq.${USER}`],
+      ['/rest/v1/app_google_calendar_connections?select=user_id,calendar_ids&user_id=eq.99999999-9999-4999-8999-999999999999'],
+      ['/rest/v1/app_google_calendar_connections?select=user_id,calendar_ids'],
       [`/rest/v1/app_notes?select=*&user_id=eq.${USER}`],
       [`/rest/v1/app_profiles?id=eq.${USER}`, { method: 'PATCH' }],
       ['/rest/v1/rpc/app_tg_bot_link_find'],
@@ -416,16 +416,35 @@ test('ctx.serviceFetch: 정한 세 표의 그 사용자 한 줄만, GET만, tgb_
   assert.deepEqual(out, Array(9).fill(403));
 });
 
+test('ctx.serviceFetch: 정한 칸만 읽는다 — 다른 칸·딸린 표·select 없음·select 둘은 403', async () => {
+  const out = [], own = `user_id=eq.${USER}`;
+  const feature = { id: 'probe', commands: { 노트: { help: '', run: async (ctx) => {
+    for (const q of [`select=user_id,calendar_ids&${own}&limit=1`, `select=*&${own}`, `select=user_id,calendar_ids,app_profiles(*)&${own}`, `select=google_email&${own}`, own,
+      `select=user_id,calendar_ids&select=*&${own}`]) out.push((await ctx.serviceFetch(`/rest/v1/app_google_calendar_connections?${q}`)).status);
+    return null;
+  } } }, actions: {} };
+  const w = await world({ features: [feature], user: { app_mcp_write: (a) => ({ result: { ok: true, mode: a.p_args.mode, user_id: USER, workspace_id: WS } }) } });
+  await w.bot.handle(hook({ message: msg('노트 가상회의') }));
+  assert.deepEqual(out, [200, 403, 403, 403, 403, 403]);
+});
+
+test('ctx.serviceFetch: 부르는 곳이 쓰는 칸은 모두 정한 칸 목록에 있다', () => {
+  const src = ['tg-bot/google-api.mjs', 'tg-bot/files.mjs', 'google-oauth-clients.mjs', 'google-calendar-token.ts'].map((f) => readFileSync(new URL(`../supabase/functions/_shared/${f}`, import.meta.url), 'utf8')).join('\n');
+  const seen = [...src.matchAll(/[`"'](app_[a-z_]+|public_policy_drive_config)\?[^`"']*?&select=([^&`"']+)/g)].map(([, table, cols]) => [table, cols]);
+  assert.ok(seen.length >= 8, String(seen.length));
+  for (const [table, cols] of seen) assert.ok(SERVICE_SELECTS[table]?.includes(cols), `${table}: ${cols}`);
+});
+
 test('ctx.serviceFetch 드라이브 연결: 자료실 도구가 문지기를 지난 요청에서만, 그 작업공간 줄만', async () => {
   const out = [];
   const paths = [
-    `/rest/v1/app_drive_connections?select=*&workspace_id=eq.${WS}`,
-    `/rest/v1/app_drive_connection_clients?workspace_id=eq.${WS}&select=client_id`,
-    `/rest/v1/app_drive_settings?select=*&workspace_id=eq.${WS}`,
-    '/rest/v1/public_policy_drive_config?id=eq.1&select=client_id',
-    `/rest/v1/app_drive_connections?select=*&workspace_id=eq.${USER}`,
-    `/rest/v1/app_drive_connections?select=*&or=(workspace_id.eq.${WS},workspace_id.eq.${USER})&workspace_id=eq.${WS}`,
-    '/rest/v1/app_drive_connections?select=*',
+    `/rest/v1/app_drive_connections?select=google_refresh_token&workspace_id=eq.${WS}`,
+    `/rest/v1/app_drive_connection_clients?workspace_id=eq.${WS}&select=oauth_client`,
+    `/rest/v1/app_drive_settings?select=library_folder_id&workspace_id=eq.${WS}`,
+    '/rest/v1/public_policy_drive_config?id=eq.1&select=google_client_id,google_client_secret',
+    `/rest/v1/app_drive_connections?select=google_refresh_token&workspace_id=eq.${USER}`,
+    `/rest/v1/app_drive_connections?select=google_refresh_token&or=(workspace_id.eq.${WS},workspace_id.eq.${USER})&workspace_id=eq.${WS}`,
+    '/rest/v1/app_drive_connections?select=google_refresh_token',
   ];
   const feature = (first) => ({ id: 'probe', commands: { 노트: { help: '', run: async (ctx) => {
     if (first) out.push((await ctx.tool('tgb_library_file', { id: NOTE })).ok);

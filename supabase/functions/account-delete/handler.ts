@@ -5,7 +5,7 @@
 // - 무엇을 지울지는 DB 함수가 정한다: 사용자 토큰으로 public.app_account_delete_check()·app_account_delete('삭제')만 부른다
 //   (auth.uid()의 owner 작업공간 하나, 화면이 보낸 id는 받지도 넘기지도 않음 — 몸통에서 읽는 칸은 action·confirm뿐).
 // 입구: POST {action:'check'}              → {ok:true} 또는 {ok:false, code}(거절 이유 이름)
-//       POST {action:'delete', confirm:'삭제'} → DB가 지운 뒤 돌려준 사진 파일 경로만 서버 키로 버킷에서 지우고,
+//       POST {action:'delete', confirm:'삭제'} → 방금 갱신한 로그인(_shared/fresh-login.mjs, 아니면 401 FRESH_LOGIN_NEEDED)일 때만 DB가 지운 뒤 돌려준 사진 파일 경로만 서버 키로 버킷에서 지우고,
 //                                             구글 연결을 끊고(revoke), 그 사람의 모든 로그인(폰 앱 포함)을 끊는다
 //                                             → {ok:true, files_left, google_revoke:'done'|'failed'|'none'}
 // 서버 키(SUPABASE_SERVICE_ROLE_KEY)는 두 곳에만 쓴다:
@@ -17,6 +17,7 @@
 //   이 읽기 함수(readGoogleTokensForDelete)는 삭제 갈래 한 곳에서만 부른다 — tests/security/account-delete.test.mjs 정적 시험.
 // 로그·응답: 코드와 숫자만(경로·기록 내용·메일·토큰 없음).
 import { isDelegatedToken } from "../_shared/delegated-token-guard.mjs";
+import { isFreshLogin } from "../_shared/fresh-login.mjs";
 
 export type Env = (name: string) => string | undefined;
 export type DeleteDeps = { env: Env; fetch?: typeof fetch; log?: (code: string) => void };
@@ -190,6 +191,8 @@ export function createAccountDeleteHandler(deps: DeleteDeps) {
       }
       if (action !== "delete") throw new Fail(400, "BAD_REQUEST");
       if (body?.confirm !== CONFIRM_WORD) throw new Fail(400, "ACCOUNT_CONFIRM_MISMATCH");
+      // 지우기는 방금 갱신한 로그인으로만(미리 보기 check는 그대로). 화면이 부르기 직전에 갱신한다.
+      if (!isFreshLogin(auth)) throw new Fail(401, "FRESH_LOGIN_NEEDED");
       // 지우기 직전: 저장된 구글 토큰을 읽어 둔다(DB 삭제가 토큰 행도 지우므로). revoke는 삭제가 끝난 뒤.
       const googleTokens = await readGoogleTokensForDelete(uid);
       const r = await rpc(auth, "app_account_delete", { p_confirm: CONFIRM_WORD });

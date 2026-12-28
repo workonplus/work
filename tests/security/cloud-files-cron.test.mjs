@@ -47,7 +47,7 @@ test('401 stops at once; 5xx and network retried once; odd replies refused', asy
 
 test('script never prints secrets; workflow is guarded, pinned, every 5 minutes, and passes secrets only by env', () => {
   assert.doesNotMatch(script, /console\.log\([^)]*(secret|gateway)\b/i);
-  assert.match(workflow, /if: github\.repository == 'workonplus\/work' && vars\.CLOUD_FILES_CRON_ENABLED == 'true'/);
+  assert.match(workflow, /if: github\.repository == 'workonplus\/work' && github\.ref == 'refs\/heads\/main' && vars\.CLOUD_FILES_CRON_ENABLED == 'true'/);
   assert.match(workflow, /- cron: '2,7,12,17,22,27,32,37,42,47,52,57 \* \* \* \*'/);
   assert.match(workflow, /permissions:\n  contents: read/);
   assert.match(workflow, /persist-credentials: false/);

@@ -7,7 +7,7 @@
     "app/hwp-lab/studio-styles.js": "편집기 문서(hwp-lab)가 글자 경로를 이어 만들어 부른다",
     "app/ledger-candidate-model.mjs": "옛 원장 화면 잔재. 원장 DB 함수 시험(tests/auth-handoff)이 아직 쓴다 — 앱 점검 09의 옛 원장 DB 함수 정리와 함께 지운다",
     "app/ledger-import-model.mjs": "옛 원장 화면 잔재. 원장 DB 함수 시험(tests/auth-handoff)이 아직 쓴다 — 앱 점검 09의 옛 원장 DB 함수 정리와 함께 지운다",
-    "app/myspace-return.js": "'내 공간' 옛 기능(my-work.html과 함께 지울지 사용자 결정 대기 — 앱 점검 08)"
+    "app/myspace-return.js": "'내 공간' 옛 기능(지울지 사용자 결정 대기 — 앱 점검 08. 짝이던 my-work.html은 삭제됨)"
   },
   "exportsNote": "어디서도 쓰지 않는 내보내기 수(파일별, 2026-12-24 전수). 늘면 실패, 줄면 여기서도 줄인다(0이 되면 줄을 지운다). 이름은 검사가 실패할 때 보여 준다.",
   "exports": {
