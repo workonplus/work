@@ -177,7 +177,7 @@ test('[주간 정리] 줄을 받는 중에 [하루]로 갔다 다시 와도 방�
   await openWeeklyTab(page);
   await expect(chapters(page)).toHaveCount(5);
   await expect.poll(() => memory.length).toBe(1);
-  expect(heldReads).toBeGreaterThan(0); // 줄을 아직 받는 중
+  await expect.poll(() => heldReads).toBeGreaterThan(0); // 줄을 아직 받는 중(기억보다 뒤에 나갈 수 있다 — 읽기 차례표)
   await openDayHome(page);
   await openWeeklyTab(page);
   await expect(chapters(page)).toHaveCount(5);
