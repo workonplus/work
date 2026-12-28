@@ -111,7 +111,6 @@ test('초안 지키기 ④ 폰: 뒤로가기로 닫을 때도 묻고, [계속 �
 });
 
 test('초안 지키기 PC: 쓰던 채 브라우저 뒤로가기는 옮기기 전에 한 번만 묻는다 — [머물기]는 그대로, [나가기]는 또 묻지 않고 닫힌다',async({page})=>{
-  test.setTimeout(60000);
   await page.setViewportSize({width:1280,height:900});
   const calls=await signIn(page);
   const modal=page.locator('#meetingModal'),result=page.locator('#meetingTranscript'),current=()=>page.evaluate(()=>window.KPTURouter.current);
