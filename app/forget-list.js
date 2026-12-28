@@ -48,7 +48,7 @@ import {forgetOpenCount} from './inbox-count.js';
 import {seenValue, markForgetSeen} from './forget-seen.js'; // 잊지 말기 숫자 '새 것만': 본 기록(서버 화면 기억)
 import {esc, rowHtml, groupHtml, forgetMenu, soloItem, menuHtml, sendHtml, openFromMeta, NB_NOTE_ACTS, NB_SEND_ACT} from './notice-box.mjs';
 import {createChoiceSheet} from './choice-sheet.js';
-import {waitHtml, emptyHtml} from './wait-state.js';
+import {waitHtml, emptyHtml, failHtml} from './wait-state.js';
 import {viewPrefs, FORGET_GROUPS} from './view-prefs.js';
 import {offerUndoNotice} from './basket-record-delete.js';
 import {compileFind} from './find-match-model.mjs'; // S70-67 SEARCH-비슷한것찾기: 공용 판정(화면에서는 screen-find.js findFor, 순수 시험에서는 같은 규칙 그대로)
@@ -57,7 +57,7 @@ import {FIRM_LABEL, draftOf, metaLine, noteLine} from './family-notes-model.mjs'
 import {decide as decideFamily, hasFamily, readNotes} from './family-notes-data.js';
 import {createUpcoming} from './forget-upcoming.js';
 import {upcomingLine} from './forget-upcoming-model.mjs';
-import {readWaiting, setWaiting} from './forget-waiting.js';
+import {readWaitingState, setWaiting} from './forget-waiting.js';
 import {waitingGroups, waitingLine, isLate, remindChoices} from './forget-waiting-model.mjs';
 import {hasFeature, fullApp} from './my-features.js';
 import {readPromises, promiseGroup, seoulDay, PROMISE_ACTS, promiseCloseTo, closePromise, undoClosePromise, withoutPromise, withPromise, PROMISE_DONE_TEXT, PROMISE_FAIL_TEXT, PROMISE_MENU, PROMISES_CHANGED} from './forget-promise-model.mjs';
@@ -100,7 +100,7 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
   // FGUPC: [준비됨]·[알림 끄기] 표시를 서버가 받지 않으면 상태 줄로 알린다(이 기기·이번 접속에서만 빠져 있고, 새로 고치면 다시 보인다).
   const upcoming = createUpcoming({rt, win, onChange: () => paint(), onRefused: () => say(UPC_REFUSED)});
   // FORGETWORK ①-c(요청 4411): '기다리는 것' — 상대가 나에게 한 약속(app_waiting_items). 읽기가 끝나기 전에는 목록을 그리지 않는다(묶음이 끼어드는 깜박임 방지).
-  let waiting = [], wLoaded = false, wWs = '';
+  let waiting = [], wLoaded = false, wWs = '', wFailed = false, fFailed = false;
   // FORGETWORK ③-b(요청 4411): '교섭 건에 넣을까요?' — 수집한 대화에서 찾은 교섭 날짜 후보(app_bargaining_hints). 읽기가 끝나기 전에는 목록을 그리지 않는다.
   // 교섭 쪽 파일(forget-bargain.js와 그 속)은 기능 bargaining을 켠 작업공간에서만 불러온다 — 잊지 말기 첫 사슬에 넣지 않는다(tests/basket-first-load.test.mjs).
   let hints = [], hLoaded = false, hWs = '', hTurn = 0, hintPart = null, hintLoading = null;
@@ -180,11 +180,12 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
     const list = items(), u = updates();
     const focus = host.contains(document.activeElement) ? {row: document.activeElement.closest('[data-nbx-row]')?.dataset.nbxRow, act: document.activeElement.dataset.nbxAct || ''} : null;
     // 화면을 열 때 한 번에 최종 모양: 업데이트 줄 읽기가 끝나기 전에는 묶음을 그리지 않는다(가족 묶음만 먼저 그렸다가 업무 묶음이 끼어드는 깜박임 방지).
-    if (list.length && fKnown && upcoming.loaded && wLoaded && pLoaded && hLoaded && !u.loading) host.innerHTML = list.map(x => x.html).join('');
+    const lost = failLine();
+    if (list.length && fKnown && upcoming.loaded && wLoaded && pLoaded && hLoaded && !u.loading) host.innerHTML = lost + list.map(x => x.html).join('');
     // 업데이트를 읽는 동안의 기다림은 정리함의 상태 줄(basket.js)이 보인다. 여기서는 가족 기능 판정만 기다릴 때 그린다(기다림 표시 하나).
     else if (u.loading && fKnown && upcoming.loaded && wLoaded && pLoaded && hLoaded) host.innerHTML = '';
     else if (!fKnown || !upcoming.loaded || !wLoaded || !pLoaded || !hLoaded) host.innerHTML = `<li>${waitHtml({rows: 2})}</li>`;
-    else host.innerHTML = `<li>${emptyHtml('없음', {attrs: 'data-forget-empty'})}</li>`;
+    else host.innerHTML = lost || `<li>${emptyHtml('없음', {attrs: 'data-forget-empty'})}</li>`; // 못 읽은 것이 있으면 '없음'이라고 하지 않는다
     if (statusEl) statusEl.textContent = status;
     if (focus?.row) host.querySelector(`[data-nbx-row="${CSS.escape(focus.row)}"] ${focus.act ? `[data-nbx-act="${CSS.escape(focus.act)}"]` : 'button'}`)?.focus({preventScroll: true});
     // UI-앱안알림 3단계(A4) → S52-20: 메뉴 '홈' 표시는 홈 '잊지 말기' 한 줄과 같은 숫자(새 읽기 없음).
@@ -200,15 +201,15 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
     if (!workspace) { fOn = false; notes = []; fKnown = true; paint(); return; }
     if (fWs !== workspace) { fWs = workspace; fKnown = false; fOn = await hasFamily(rt).catch(() => false); }
     if (!fOn) { notes = []; fKnown = true; paint(); return; }
-    try { const got = await readNotes(rt, workspace); if (workspace === ws()) { notes = got; fKnown = true; paint(); } }
-    catch { notes = []; fKnown = true; paint(); } // 못 읽으면 가족 줄만 빠진다(업무 화면에 오류 줄을 남기지 않음)
+    try { const got = await readNotes(rt, workspace); if (workspace === ws()) { notes = got; fFailed = false; fKnown = true; paint(); } }
+    catch { notes = []; fFailed = true; fKnown = true; paint(); } // 못 읽으면 가족 줄은 빠지고 맨 위 한 줄로 알린다(failLine)
   }
   async function loadWaiting() {
     const workspace = ws();
     if (wWs !== workspace) { wWs = workspace; wLoaded = false; }
-    const got = workspace ? await readWaiting(rt) : [];
+    const state = workspace ? await readWaitingState(rt) : {items: [], failed: false}, got = state.items;
     if (workspace !== ws()) return;
-    waiting = got; wLoaded = true; paint();
+    waiting = got; wFailed = state.failed; wLoaded = true; paint();
     if (got.length) void loadAskPick().catch(() => {}); // 못 받았으면 누를 때 다시 받는다
   }
   async function loadHints() {
@@ -237,7 +238,10 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
   }
   // 숫자 재료: 이 목록이 그리는 처리 전 줄(지난 약속은 세지 않음). 모르는 것은 null.
   const countRows = () => ({family: fOn ? notes : null, updates: updateStamps(), upcoming: upcoming.loaded ? upcoming.items() : null, waiting: wLoaded ? waiting.filter(w => isLate(w)) : null});
-  const refresh = () => Promise.all([loadFamily(), upcoming.refresh(), loadWaiting(), loadPromises(), loadHints()]);
+  const refresh = ({fresh = false} = {}) => Promise.all([loadFamily(), upcoming.refresh({fresh}), loadWaiting(), loadPromises(), loadHints()]);
+  // 기능 점검 12/28: 읽기에 실패한 것을 '없음'으로 말하지 않는다 — 맨 위 한 줄 '불러오지 못했습니다 · 약속, 일정 [다시]'. 읽은 묶음은 그대로 그린다.
+  const lostNames = () => [promises?.lost && '약속', upcoming.failed.events && '일정', upcoming.failed.tasks && '할 일', wFailed && '기다리는 것', fFailed && '가족 줄'].filter(Boolean);
+  const failLine = () => { const names = lostNames(); return names.length ? `<li data-forget-fail>${failHtml({retry: 'data-forget-retry', reason: names.join(', ')})}</li>` : ''; };
 
   // ── FORGET-업무노트 [가족 노트에]: 고르기 창 없이 그 노트 맨 위 한 줄 → 그 줄을 처리한 것으로(되돌리기는 노트의 그 줄까지 뺀다) ──
   // 넣은 줄은 {kind: 'line', noteId, line}. (업데이트 줄의 [업무 노트에]·[가족 노트에]는 basket.js updateAct가 한다.)
@@ -425,6 +429,8 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
   // ⋯와 같은 메뉴를 누른 자리에. 잊지 말기 줄은 꾹 누르기가 다른 일(고르기·끌기)에 쓰이지 않는다(PR 겹침 표).
   bindRowMenuInput(host, {item: 'li[data-nbx-row][data-forget-more]', open: (row, at) => openRow(row, at)});
   host.addEventListener('click', event => {
+    const again = event.target.closest?.('[data-forget-retry]');
+    if (again) { again.disabled = true; void refresh({fresh: true}); return; }
     const b = event.target.closest?.('button'), past = event.target.closest?.('[data-promise-row]');
     if (past && (!b || b.matches('[data-forget-promise],[data-nbx-open]'))) { void openPromise(past.dataset.nbxRow); return; }
     if (!b || !host.contains(b) || b.disabled) return;
