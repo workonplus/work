@@ -107,7 +107,7 @@ const LIMIT = {note: [55, 5], basket: [9, 0], calendar: [9, 0], tasks: [4, 0], d
 for (const view of Object.keys(LIMIT)) test(`${view}: 처음 열어 조용해질 때까지 보낸 요청이 한도 안이고 같은 읽기가 늘지 않는다`, async ({ page }) => {
   const {log, errors} = await start(page, {ahead: false});
   const reqs = await openCold(page, log, view), again = twice(reqs);
-  if (process.env.SPEED_PRINT) { console.log(`SPEED_PRINT ${view}: [${reqs.length}, ${again.length}]`); return; }
+  if (process.env.SPEED_PRINT) { console.log(`SPEED_PRINT ${view}: [${reqs.length}, ${again.length}]`); if (process.env.SPEED_PRINT === 'list') for (const r of reqs) console.log('   ' + decodeURIComponent(r.url).replace(/^https:\/\/[^/]+\/(rest|functions)\/v1\//, '').slice(0, 150) + ' ' + r.body.slice(0, 60)); return; }
   expect(reqs.length, reqs.map(r => r.url.slice(0, 160) + ' ' + r.body.slice(0, 80)).join('\n')).toBeLessThanOrEqual(LIMIT[view][0]);
   expect(again.length, again.join('\n')).toBeLessThanOrEqual(LIMIT[view][1]);
   expect(errors).toEqual([]);
