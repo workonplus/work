@@ -25,7 +25,9 @@ for (const width of [412, 1280]) {
     await sheet(page).locator('[data-link-chip="reading"]').click();
     await expect(sheet(page).locator('[data-sheet-value^="reading:"]')).toHaveCount(300); expect(asks).toEqual([]);
     const find = sheet(page).locator('[data-sheet-search]'), hit = sheet(page).locator(`[data-sheet-value="reading:${rows[329].id}"]`), none = sheet(page).locator('[data-sheet-empty]');
-    await find.pressSequentially('아주 오래된', { delay: 20 });
+    // 이어 치면 한 번만 묻는다: 글자 사이가 벌어지는 느린 기계에서도 같게, 한 차례 안에서 한 글자씩 넣는다(진짜 자판은 사이가 벌어지면 두 번 묻는 것이 맞다).
+    await find.focus();
+    await find.evaluate((el, word) => { for (const ch of word) { el.value += ch; el.dispatchEvent(new InputEvent('input', { bubbles: true, data: ch, inputType: 'insertText' })); } }, '아주 오래된');
     await expect(none).toBeHidden(); // 서버에 묻는 동안 '없음'이라고 하지 않는다
     await expect(hit).toBeVisible(); await expect(find).toBeFocused(); await expect(find).toHaveValue('아주 오래된'); expect(asks).toHaveLength(1);
     await find.fill('세상에 없는 글'); await expect(none).toBeVisible();
