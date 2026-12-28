@@ -107,9 +107,9 @@ test('SVG: 고정 색 2개, 글자 없이 원·W 선·+ 만, 32px 이하에서 �
 test('같은 그림: 공유 페이지 파비콘·공개 소개 로고·안드로이드 적응형 아이콘·알림 작은 그림', () => {
   const svg = icon('app-icon.svg').toString('utf8');
   assert.equal(repo('favicon.svg'), svg, '저장소 맨 위 favicon.svg(공유 페이지)는 앱 아이콘과 같다');
-  const logo = decode(readFileSync(new URL('../about/nojoplus-logo-120.png', import.meta.url)));
+  const logo = decode(readFileSync(new URL('../about/logo-120.png', import.meta.url)));
   assert.deepEqual([logo.w, logo.h], [120, 120]);
-  assert.ok(near(logo.px(60, 30).slice(0, 3), LIGHT) && near(logo.px(60, 4).slice(0, 3), DARK), '공개 페이지 로고도 표장 A');
+  assert.ok(near(logo.px(3, 3).slice(0, 3), [254, 242, 224]) && near(logo.px(116, 116).slice(0, 3), [254, 242, 224]), '공개 페이지·구글 로그인 로고는 크림 바탕 강아지 선 그림(2026-12-29 사용자 결정, 앱 아이콘과 다름)');
   const adaptive = repo('android-app/app/src/main/res/drawable-anydpi/app_icon.xml');
   assert.ok(adaptive.includes('<adaptive-icon') && adaptive.includes('@color/app_icon_bg') && adaptive.includes('<monochrome>'));
   assert.ok(adaptive.includes('android:pathData="M19 27l6 15 7-12 7 12 6-15"') && adaptive.includes('android:fillColor="#F3F1EA"'), '안드로이드 앞 그림: 밝은 원 + W 선');
