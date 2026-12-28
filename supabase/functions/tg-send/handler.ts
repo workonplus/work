@@ -8,7 +8,8 @@
 //   일반 로그인 열쇠(WORK ON+ 화면)만: status, login-start, login-code, login-password, disconnect,
 //     app-confirm('보낼 글 확인' [보내기] — 엄격·보통 모두, 사람 단추. 위임 열쇠 401 + DB 함수도 위임 열쇠 거절),
 //     app-file(확인 칸의 첨부 그림 작은 보기 — 본인의 열린 초안에 서버가 적어 둔 파일만, 읽기만),
-//     app-find·app-find-groups(주소록 [+ 사람]·[+ 단체방] 찾기 — 보내지 않음)
+//     app-find·app-find-groups(주소록 [+ 사람]·[+ 단체방] 찾기 — 보내지 않음),
+//     app-import-preview(주소록 [텔레그램 연락처 모두 가져오기] 미리 보기 — 숫자만 돌려주고, 저장은 화면이 DB 함수로 따로)
 // TGSEND2 PR4: WORK ON+에서만 확인되는 초안(strict)이 만들어지면 휴대폰 알림 하나(notify.ts — 받는 사람 수만, 이름·글 없음).
 // TGSEND2(요청 #4636, 설계 docs/design/tg-send-2.md 2·8.2절): 초안·확인·등급·해시·만료는 DB가 강제하고, 여기서는 초안 받는 사람을
 //   텔레그램에서 다시 확인해 미리 보기를 채우고(이름만, 해시는 그대로), 확인된 일만 1단계와 같은 길(잡기 → 사람마다 보내기)로 보낸다.
@@ -53,6 +54,8 @@ export interface TgClient {
   me(): Promise<TgUser>;
   logOut(): Promise<void>;
   contacts(): Promise<TgUser[]>;
+  // 연락처 전체(모두 가져오기용). 텔레그램이 목록 대신 '바뀐 것 없음'이라고만 답하면 null — 0명과 가린다.
+  contactList(): Promise<TgUser[] | null>;
   search(query: string, limit: number): Promise<TgUser[]>;
   lastChats(users: TgUser[]): Promise<Record<string, number>>;
   getUser(id: string, accessHash: string | null): Promise<TgUser | null>;
@@ -97,6 +100,7 @@ export const TG_SEND_LIMITS = Object.freeze({
   recipients: 20,
   candidates: 10,
   stepGapMs: 1000, // 한 사람에게 글·사진 묶음·파일 묶음이 나뉘어 갈 때 사이
+  importPeople: 10_000, // [텔레그램 연락처 모두 가져오기]가 한 번에 견줄 사람(DB 함수도 같은 수)
   groupCandidates: 30, // 화면 [+ 단체방] 찾기 한 번에 보여 줄 방
   groupGrowth: 1.2, // 보내기 직전 인원이 초안 때의 이 배를 넘으면 보내지 않는다(설계 4절)
 });
@@ -107,7 +111,7 @@ const USERNAME = /^[A-Za-z0-9_]{4,32}$/;
 const BEARER = /^Bearer ([A-Za-z0-9._~+/=-]{20,4096})$/;
 const HIDDEN = /[\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g;
 const MCP_ACTIONS = new Set(["mcp-find", "mcp-send", "mcp-prepare", "mcp-confirm"]);
-const SCREEN_ACTIONS = new Set(["status", "login-start", "login-code", "login-password", "disconnect", "app-confirm", "app-file", "app-find", "app-find-groups"]);
+const SCREEN_ACTIONS = new Set(["status", "login-start", "login-code", "login-password", "disconnect", "app-confirm", "app-file", "app-find", "app-find-groups", "app-import-preview"]);
 // DB 거절 문구 → 코드(DB 오류 원문은 내지 않는다).
 const DB_CODES = [
   "USE_PREPARE", "NEEDS_APP_CONFIRM", "DRAFT_EXPIRED", "DRAFT_USED", "DRAFT_CANCELLED", "CHANGED",
@@ -117,6 +121,7 @@ const DB_CODES = [
 const STATUS_OF: Record<string, number> = {
   RATE_LIMITED: 429, TG_NOT_CONNECTED: 409, DAILY_LIMIT: 429, LOGIN_LIMIT: 429, TG_BLOCKED: 429, BUSY: 409, DUPLICATE: 409, ALREADY_CONNECTED: 409,
   LOGIN_EXPIRED: 409, NOT_FOUND: 404, BAD_INPUT: 400, BAD_PHONE: 400, BAD_CODE: 400, CODE_EXPIRED: 409, BAD_PASSWORD: 400,
+  TG_NO_LIST: 502, LIST_TOO_BIG: 413,
   UPSTREAM_UNAVAILABLE: 503, TG_NOT_READY: 503, TG_ERROR: 502,
   FILE_TOO_LARGE: 413, NOT_OWNED: 403, BAD_FILE: 400, FILE_NOT_FOUND: 404, DRIVE_NOT_CONNECTED: 424, TEMP_FOLDER: 409,
   USE_PREPARE: 410, NEEDS_APP_CONFIRM: 403, DRAFT_EXPIRED: 409, DRAFT_USED: 409, DRAFT_CANCELLED: 409, CHANGED: 409, GONE: 409, NOT_YET: 400,
@@ -273,12 +278,13 @@ export async function unseal(key: CryptoKey, purpose: Purpose, text: unknown): P
 
 // ---- 사람 칸 다듬기(텔레그램 사용자가 정한 글: 보이지 않는 글자 지움, DB 검사 모양에 맞춤).
 const clean = (v: unknown, max: number) => (typeof v === "string" ? [...v.replace(HIDDEN, "").replace(/\s+/g, " ").trim()].slice(0, max).join("") : "");
-export function personName(u: TgUser): string {
-  const name = clean([u.firstName, u.lastName].filter(Boolean).join(" "), 128);
+const nameOrNull = (u: TgUser): string | null => {
+  const name = clean([u.firstName, u.lastName].filter(Boolean).join(" "), 128).trim();
   if (name) return name;
   const un = usernameOf(u);
-  return un ? `@${un}` : "(이름 없음)";
-}
+  return un ? `@${un}` : null;
+};
+export const personName = (u: TgUser): string => nameOrNull(u) ?? "(이름 없음)";
 const usernameOf = (u: TgUser) => (typeof u.username === "string" && USERNAME.test(u.username) ? u.username : null);
 const seoulDay = (unix: number) => new Date(unix * 1000 + 9 * 3600 * 1000).toISOString().slice(0, 10);
 
@@ -297,6 +303,15 @@ export function pickCandidates(query: string, contacts: TgUser[], found: TgUser[
   }
   return out;
 }
+
+// 모두 가져오기: 텔레그램 연락처에 있는 사람만(봇·지워진 계정·나·번호가 틀린 줄 제외, 같은 사람은 한 번). 단체방·채널은 연락처 답에 없다.
+// 이름은 다른 찾기와 같은 규칙이고, 이름도 @아이디도 없으면 null(DB가 '이름 없음'으로 세고 넣지 않는다).
+export function importRows(contacts: TgUser[]) {
+  const seen = new Set<string>();
+  return contacts.filter((u) => u && TG_ID.test(String(u.id)) && u.contact === true && !u.bot && !u.deleted && !u.self && !seen.has(String(u.id)) && seen.add(String(u.id)))
+    .map((u) => ({ user_id: String(u.id), access_hash: hashOf(u.accessHash), name: nameOrNull(u), username: usernameOf(u) }));
+}
+const hashOf = (v: string | null) => (v && /^-?[0-9]{1,19}$/.test(v) ? v : null);
 
 // 단체방 후보: 모양이 맞는 방만, 같은 방은 한 번, 이름에 찾는 말이 든 것(빈 말이면 모두), 30개까지.
 export function pickGroups(query: string, found: TgGroup[]): TgGroup[] {
@@ -765,6 +780,41 @@ export function createTgSendHandler(deps: TgSendDeps) {
     }
   }
 
+  // 주소록 [텔레그램 연락처 모두 가져오기] 미리 보기(설계 3.6): 일반 로그인을 확인한 사용자의 연결로 연락처를 읽어 서버 전용 함수에 넘기고 **숫자만** 돌려준다.
+  // 이름·번호는 답에도 기록에도 싣지 않는다. 저장은 사람이 숫자를 보고 누른 뒤 화면이 DB 함수(app_tg_contact_app_import)로 따로 한다. 아무 글도 보내지 않는다.
+  async function appImportPreview(userId: string, args: Record<string, unknown>) {
+    if (Object.keys(args).length) throw new Refusal(400, "BAD_INPUT");
+    if (!ready()) throw new Refusal(503, "TG_NOT_READY");
+    const opened = await svc("app_tg_app_import_open", { p_user: userId }); // 횟수 상한은 여기서(텔레그램을 부르기 전)
+    const ws = String(opened?.workspace_id || ""), id = String(opened?.import_id || "");
+    if (!UUID.test(ws) || !UUID.test(id)) throw new Refusal(503, "UPSTREAM_UNAVAILABLE");
+    const session = await unseal(await keyOrFail(), "session", opened?.session_ct);
+    if (!session) {
+      await svc("app_tg_send_session_lost", { p_workspace: ws }).catch(() => null);
+      throw new Refusal(409, "TG_NOT_CONNECTED");
+    }
+    let client: TgClient | null = null;
+    try {
+      client = await connectWith(session);
+      const list = await client.contactList();
+      if (!list) throw new Refusal(502, "TG_NO_LIST");
+      const rows = importRows(list);
+      if (rows.length > TG_SEND_LIMITS.importPeople) throw new Refusal(413, "LIST_TOO_BIG");
+      const c = await svc("app_tg_app_import_put", { p_user: userId, p_import: id, p_rows: rows });
+      const n = (v: unknown) => { if (!Number.isInteger(v) || (v as number) < 0) throw new Refusal(503, "UPSTREAM_UNAVAILABLE"); return v as number; };
+      return {
+        ok: true, import_id: UUID.test(String(c?.import_id || "")) ? String(c.import_id) : null,
+        total: n(c?.total), already: n(c?.already), trashed: n(c?.trashed), unnamed: n(c?.unnamed), fresh: n(c?.fresh), room: n(c?.room), max: n(c?.max),
+      };
+    } catch (e) {
+      const r = tgRefusal(e);
+      if (r.code === "TG_NOT_CONNECTED") await svc("app_tg_send_session_lost", { p_workspace: ws }).catch(() => null);
+      throw r;
+    } finally {
+      await close(client);
+    }
+  }
+
   // 확인 칸의 그림 작은 보기: 같은 로그인으로 읽히는(주인 읽기 정책) 열린 초안의 첨부 자리 번호만 받는다 — 파일 id는 요청에서 받지 않는다.
   async function appFile(token: string, args: Record<string, unknown>) {
     const at = args.index;
@@ -1108,6 +1158,7 @@ export function createTgSendHandler(deps: TgSendDeps) {
       if (action === "app-file") return await appFile(token, a);
       if (action === "app-find") return json(await appFind(userId, a));
       if (action === "app-find-groups") return json(await appFindGroups(userId, a));
+      if (action === "app-import-preview") return json(await appImportPreview(userId, a));
       if (action === "status") return json(await status(userId));
       if (action === "login-start") return json(await loginStart(userId, a));
       if (action === "login-code") return json(await loginCode(userId, a));

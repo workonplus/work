@@ -165,6 +165,7 @@ export const TOOL_LABELS = Object.freeze({
   web2_bargaining_cases: '교섭 건 찾기', web2_bargaining_case_get: '교섭 건 한 건',
   reading_list: '저장한 글 목록', reading_get: '저장한 글 한 건',
   web2_agreement_outline: '합의서 목록', web2_agreement_clauses_find: '합의서 조항 찾기', web2_agreement_clause_get: '합의서 조항 전문',
+  web2_tg_recipients_find: '텔레그램 받는 사람 찾기', web2_tg_contacts_resolve: '텔레그램 주소록 확인',
 });
 export const STATUS_LABELS = Object.freeze({ok: '읽음', limited: '잠깐 멈춤', denied: '막음', error: '오류'});
 // MCP-Claude쓰기(설계 docs/design/mcp-claude-write.md 5.2): 최근 Claude가 수정한 것 한 줄(종류·동작·글자 수만, 내용은 기록에 없다).
