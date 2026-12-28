@@ -1,6 +1,7 @@
 // HAB-홈(요청 4184): '습관' 표(migration 20261212110000_repeat_tracks) 읽기·쓰기 한 곳. 기존 owner-RLS REST 길(rt.api)만 쓴다.
 // 기기 저장 없음. 표가 아직 없으면(DB 적용 전, 404·PGRST205) {missing:true}를 돌려주고 화면은 칸을 그리지 않는다.
 // 그만 챙기기 = 보관(archived_at, 기록 남음). [삭제] = 휴지통(trashTrack, 아래). '했음'은 풀기 = 그 줄 지우기(설계 2절).
+import {readPages} from './page-reads.mjs';
 import {saveColumns} from './save-guard.mjs'; // 앱 점검 03: 고치는 사이 다른 기기에서 바뀐 기록을 덮지 않는다
 export const wsId = rt => { const id = rt.context.read()?.workspace?.id; if (!id) throw new Error('작업공간을 확인하지 못했어요.'); return id; };
 const enc = encodeURIComponent;
@@ -12,13 +13,14 @@ export const isMissing = error => /(^|\D)404(\D|$)|PGRST205|42P01|app_repeat_/.t
 let holding = null;
 export const holdReads = work => { holding = Promise.race([work.catch(() => {}), new Promise(done => setTimeout(done, 5000))]); };
 // 습관 항목 전부(보관 포함, 순서대로) + from~to 했음 줄. 한 번에 두 요청.
+const all = (rt, path) => readPages(o => rt.api(`${path}&limit=1000&offset=${o}`), {size: 1000});
 export async function readRepeat({from, to}, rt = window.KPTURuntime) {
   try {
     await holding;
     const ws = enc(wsId(rt));
     const [tracks, checks] = await Promise.all([
       rt.api(`/rest/v1/app_repeat_tracks?workspace_id=eq.${ws}&select=${TRACK_FIELDS}&order=sort.asc,created_at.asc,id.asc&limit=200`),
-      rt.api(`/rest/v1/app_repeat_checks?workspace_id=eq.${ws}&day=gte.${enc(from)}&day=lte.${enc(to)}&select=${CHECK_FIELDS}&order=day.asc&limit=20000`),
+      all(rt, `/rest/v1/app_repeat_checks?workspace_id=eq.${ws}&day=gte.${enc(from)}&day=lte.${enc(to)}&select=${CHECK_FIELDS}&order=day.asc,track_id.asc`),
     ]);
     return {ok: true, tracks: Array.isArray(tracks) ? tracks : [], checks: Array.isArray(checks) ? checks : []};
   } catch (error) {
@@ -101,7 +103,7 @@ export const ENTRY_FIELDS = 'id,track_id,day,kind,data,photo,estimated,source,me
 export async function readEntries({from, to, kinds, look = false}, rt = window.KPTURuntime) {
   const ws = enc(wsId(rt)), list = (kinds || []).filter(k => /^[a-z]+$/.test(k));
   if (!list.length) return [];
-  const rows = await rt.api(`/rest/v1/app_repeat_entries?workspace_id=eq.${ws}&day=gte.${enc(from)}&day=lte.${enc(to)}&deleted_at=is.null&kind=in.(${list.join(',')})&select=${ENTRY_FIELDS}&order=day.asc,sort.asc,created_at.asc&limit=5000`);
+  const rows = await all(rt, `/rest/v1/app_repeat_entries?workspace_id=eq.${ws}&day=gte.${enc(from)}&day=lte.${enc(to)}&deleted_at=is.null&kind=in.(${list.join(',')})&select=${ENTRY_FIELDS}&order=day.asc,sort.asc,created_at.asc,id.asc`);
   const got = Array.isArray(rows) ? rows : [];
   return look ? got : got.map(row => keepRow(row));
 }

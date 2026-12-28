@@ -170,11 +170,15 @@ export function createBoardLinks({rt = window.KPTURuntime, scope = () => null, o
     const run = (async () => {
       const r = await readBoardLinks(rt);
       if (owner !== scope()) return;
+      // 기능 점검 12/28: 저장 실패 뒤의 다시 읽기까지 실패하면(통신 끊김) 판을 비우지 않는다 — 읽어 둔 상자·선을 그대로 둔다(서버 자료는 그대로다).
+      if (force && !r.ready && !r.missing && ready) { onChange(); return; }
       links = r.links; ready = r.ready; v2 = !!r.v2; lines = !!r.lines; texts = r.texts || []; bodies.clear(); for (const t of texts) bodies.set(t.id, t.body); textsReady = !!r.textsReady; mindmap = !!r.mindmap; frame = !!r.frame; decor = !!r.decor; branch = !!r.branch; photo = !!r.photo; missing = !!r.missing; onChange();
     })();
     loading = run; try { await run; } finally { if (loading === run) loading = null; }
   }
   const failed = async text => { toast(text); await load(true); };
+  // 기능 점검 12/28: 상자에 쓴 글을 저장하지 못했으면 다시 읽어 지우지 않는다 — 쓴 글은 판에 그대로 두고 맨 위 줄에서 다시 저장한다(kept-mine.js, 충돌 때와 같은 줄).
+  const KEPT_WHY = {why:'저장이 안 돼'}, KEPT_SAY = '상자를 저장하지 못했어요. 쓴 글은 남겨 뒀어요.';
   const blocked = (body = null) => {
     if (ready && (!body || ((v2 || !needsV2(body)) && (lines || !needsLines(body))))) return false;
     if (ready) { toast(v2 ? '선 넣기·선 끝 옮기기·꺾은선·선 색은 아직 서버에 저장할 수 없어요(준비 중).' : '상자 잇기·곡선은 아직 서버에 저장할 수 없어요(준비 중).'); return true; }
@@ -315,7 +319,15 @@ export function createBoardLinks({rt = window.KPTURuntime, scope = () => null, o
       texts = [...texts, temp]; onChange();
       const owner = scope();
       try { const saved = await addBoardText(text, rt, {mindmap, frame, decor, branch, photo}); if (owner !== scope()) return null; aliases.set(temp.id, saved.id); bodies.set(saved.id, saved.body); texts = texts.map(t => (t.id === temp.id ? saved : t)); onChange(); return saved; }
-      catch { if (owner === scope()) await failed('상자를 저장하지 못했어요. 다시 불러올게요.'); return null; }
+      catch {
+        if (owner !== scope()) return null;
+        if (!String(text.body || '').trim()) { await failed('상자를 저장하지 못했어요. 다시 불러올게요.'); return null; }
+        // 쓴 글이 든 새 상자: 저장 중 모습 그대로 판에 남긴다. [내 글로 저장] = 그 상자를 다시 만든다, [버리기] = 판에서 뺀다.
+        const drop = () => { texts = texts.filter(t => t.id !== temp.id); onChange(); };
+        toast(KEPT_SAY);
+        keepMine(`board-new:${temp.id}`, '보드 상자', () => { if (owner !== scope()) { toast('그 보드가 지금 화면에 없어 저장하지 못했어요.'); return false; } drop(); void api.addText(asked); }, {...KEPT_WHY, gone:() => { if (owner === scope()) drop(); }});
+        return null;
+      }
     },
     async updateText(id, asked) {
       const patch = frameless(asked);
@@ -325,7 +337,17 @@ export function createBoardLinks({rt = window.KPTURuntime, scope = () => null, o
       texts = texts.map(t => (t.id === id ? {...t, ...patch} : t)); onChange();
       const owner = scope();
       try { const saved = await sendText(id, patch, old); if (owner === scope()) { texts = texts.map(t => (t.id === id ? saved : t)); onChange(); } }
-      catch (error) { if (owner === scope() && !keptOther(id, patch, error)) await failed(error?.code === 'note_missing' ? '이미 없는 상자예요. 다시 불러올게요.' : '상자를 바꾸지 못했어요. 다시 불러올게요.'); }
+      catch (error) {
+        if (owner !== scope() || keptOther(id, patch, error)) return;
+        if (typeof patch.body === 'string' && error?.code !== 'note_missing' && texts.some(t => t.id === id)) {
+          // 글을 고친 저장이 실패: 고친 글을 판에 그대로 두고(다시 읽어 옛 글로 덮지 않는다) 맨 위 줄에서 다시 저장한다. [버리기] = 서버에 있는 글로 되돌린다.
+          toast(KEPT_SAY);
+          keepMine(`board:${id}`, '보드 상자', () => { if (owner === scope() && texts.some(t => t.id === id)) void api.updateText(id, {body:patch.body}); else { toast('그 상자가 지금 화면에 없어 저장하지 못했어요.'); return false; } },
+            {...KEPT_WHY, gone:() => { if (owner !== scope()) return; const back = bodies.get(id) ?? old.body; texts = texts.map(t => (t.id === id ? {...t, body:back} : t)); onChange(); }});
+          return;
+        }
+        await failed(error?.code === 'note_missing' ? '이미 없는 상자예요. 다시 불러올게요.' : '상자를 바꾸지 못했어요. 다시 불러올게요.');
+      }
     },
     // 여러 상자를 한 번에(형제 순서 다시 매기기·가지 옮겨 붙이기): 화면은 한 번에 바꾸고 서버에는 줄마다 보낸다.
     async updateTexts(list) {

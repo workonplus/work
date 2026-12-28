@@ -19,6 +19,10 @@ export function reset() {
   epoch++; events = null; eventsFlight = null; tasks = null; tasksFlight = null;
 }
 window.addEventListener('kptu:session-changed', reset);
+// 기능 점검 12/28: 할 일을 지우거나 만들거나 고친 뒤에는 앞서 읽은 목록도, 이 기기 저장본도(아직 옛 것일 수 있다) 쓰지 않고 서버에서 다시 읽는다.
+// 읽는 중에 바뀌었으면 그 답도 버린다(tasksTurn). 전에는 새로 고칠 때까지 지운 할 일이 찾아지고 새 할 일은 찾아지지 않았다.
+let tasksTurn = 0, tasksStale = false;
+window.addEventListener('kptu:google-tasks-changed', () => { tasksTurn++; tasksStale = true; tasks = null; tasksFlight = null; });
 
 // DB 검색. kind가 있으면 "N건 모두 보기"(그 종류만 offset부터 per줄).
 // S68-09: 종류 이름을 모두 불러 읽을 거리도 찾는다. 서버가 아직 읽을 거리를 모르면(SEARCH_BAD_KIND) 지금까지처럼 기본 종류로 한 번 더 묻는다.
@@ -70,12 +74,12 @@ export function loadTasks() {
   if (!owner) return Promise.resolve({list: [], failed: true});
   if (tasks && tasks.owner === owner && (!tasks.failed || Date.now() - tasks.at < RETRY_MS)) return Promise.resolve(tasks);
   if (tasksFlight) return tasksFlight;
-  const mine = epoch;
-  tasksFlight = (async () => {
+  const mine = epoch, turn = tasksTurn;
+  const flight = tasksFlight = (async () => {
     let list = null, failed = false;
     try {
       const gt = await tasksModule();
-      const copy = gt?.peekTasks?.();
+      const copy = tasksStale ? null : gt?.peekTasks?.();
       if (copy && copy.owner === owner) list = copy.tasks;
       else {
         const r = await gt.listTasks();
@@ -85,9 +89,11 @@ export function loadTasks() {
       list = (list || []).filter(t => t?.status !== 'completed' || recent(t));
     } catch { failed = true; list = []; }
     if (mine !== epoch || owner !== ownerId()) return {list: [], failed: true};
+    if (turn !== tasksTurn) return loadTasks(); // 읽는 사이 또 바뀌었다: 이 답은 옛 것
+    if (!failed) tasksStale = false;
     tasks = {owner, at: Date.now(), list, failed};
     return tasks;
-  })().finally(() => { tasksFlight = null; });
+  })().finally(() => { if (tasksFlight === flight) tasksFlight = null; });
   return tasksFlight;
 }
 
