@@ -32,6 +32,7 @@ const ALLOWED = Object.freeze({
   'app/link-open.js': '연결 줄에서 조직 기록을 열 때 그 기록의 조직 이름만 함께 읽음(고르기 칸 아님)',
   'app/link-store.js': '연결 고르기는 조직이 아니라 조직 기록을 고르며(제목에 조직 이름 표시), 거울 노트 놓인 곳은 이미 아는 조직 id의 이름만 읽음',
   'app/forget-bargain.js': "잊지 말기 '교섭 건에 넣을까요?' 줄: 후보가 가리키는 교섭 건에 이미 연결된 조직 id의 이름만 읽어 줄 글에 보임(고르기 칸 없음)",
+  'app/global-search-people.js': '전체 검색에서 찾은 사람이 든 조직의 이름만 읽어 그 줄에 보임(고르기 칸 아님)',
   'app/home-summary.js': '홈 빠른 입력 고르기 시트의 공용 읽기(조직·담당 행)만 한다. 기록할 곳 고르기는 update-places.js가 규칙을 적용한다',
 });
 
