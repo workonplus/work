@@ -66,6 +66,7 @@ import {createDayPlan} from './day-plan.js'; // DAY-열고닫기: 맨 위 줄 �
 import {dayLines} from './day-lines-model.mjs';
 import {readWorkDay} from './journal-data.js';
 import {urgentLine} from './home-urgent-model.mjs'; // HOME-급한것(요청 4510): 홈 맨 위 '급한 것' 한 줄 계산은 이 모델 하나
+import {onNewDay} from './load-deadline.js';
 import {aiOn} from './ai-on.mjs'; // 이용자 기능 줄이기(이슈 5071)
 import {homeCardOff, hideHomeCard, HOME_OFF_EVENT} from './home-off.js'; // S67-52 HOME-칸끄기: 끈 칸은 그리지도 AI에 묻지도 않는다(서버 화면 기억 view_prefs.home_off)
 import {myFeaturesOrNull, featuresNow} from './my-features.js';
@@ -96,6 +97,9 @@ const appShown = () => new Promise(resolve => {
 
 (() => {
 if (window.KPTUJournal) return;
+// 이 화면이 '오늘'로 보는 날. 펼친 하루 정리에 한 줄을 쓰다 자정을 넘기면 그 정리가 끝날 때까지 홈 전체가 그날에 머문다(planHeld, 아래 dayTurn) — 정리의 저장·옮기기가 새 날로 새지 않게.
+let planHeld = '';
+const dayNow = () => planHeld || todayKey();
 const root = document.querySelector('#journalRoot');
 if (!root) return;
 const rt = window.KPTURuntime;
@@ -203,7 +207,7 @@ window.addEventListener(HOME_OFF_EVENT, () => { if (!fillReady) return; if (dayP
 let owner = ownerScope(rt), epoch = 0, sharedEpoch = 0;
 // start = 지금 보는 주의 첫날. [하루] 날짜 줄은 일요일~토요일(viewWeekStart), [주간 정리]는 보고 주 월요일~일요일(weekStart) — WEEK-일요일시작.
 // 주를 정하는 곳은 weekOf 하나(홈 ↔ 주간 보고로 들어올 때 enter가 고른 날의 그 쪽 주로 옮긴다).
-let start = viewWeekStart(todayKey()), selected = todayKey();
+let start = viewWeekStart(dayNow()), selected = dayNow();
 let lines = new Map(), linesState = 'loading';
 // JOURNAL-오늘한일업무개인: [주간 정리](화면·초안 복사·한글 파일 상자)에 넣는 '한 줄'은 업무 줄만. 서버 AI(ai-assist work_scope)가 그 주 줄을
 // 가르고 업무라고 답한 줄만 남긴다(애매하면 빼기). 판단은 저장하지 않고 이 메모리에만 둔다 — 줄이 바뀌면(열쇠가 바뀜) 다시 묻는다.
@@ -316,7 +320,7 @@ function fitWeekHead(title) {
 }
 oneLineQuery?.addEventListener?.('change', () => { if (mode === 'week') renderWeek(); });
 function renderWeek() {
-  const list = weekDays(start), today = todayKey(), last = list[6];
+  const list = weekDays(start), today = dayNow(), last = list[6];
   // HOME-업무일지홈: 머리줄 제목은 [하루]면 고른 날('10월 30일 금요일'), [주간 정리]면 그 주 범위.
   const span = daySpan(list[0], last, {today}), oneLine = weekOneLine(); // LOOK-다섯가지 ②: 주는 폰·폴드·PC 모두 '10.5~10.11'
   titleText = mode === 'week' ? {full: span, short: span, ...(oneLine ? {week: weekNumberShort(list[0]), oneLine: true} : {})}
@@ -362,7 +366,7 @@ function renderLine({keepStatus = false} = {}) {
 function renderList() {
   const link = $('[data-journal-diary-open]');
   const n = linesState === 'ok' ? workLines(lines.get(selected)).length : 0;
-  const today = selected === todayKey();
+  const today = selected === dayNow();
   link.textContent = `${today ? '오늘' : '그날'} 일기${n ? ` ${n}줄` : ''} ›`;
   link.setAttribute('aria-label', `${today ? '오늘' : '그날'} 일기 열기${n ? ` (${n}줄)` : ''}`);
 }
@@ -436,7 +440,7 @@ function taskRow(item, {pending}) {
   return li;
 }
 // 마지막 확인: 오늘이면 시각만, 다른 날이면 날짜까지.
-const checkedText = at => { const day = seoulDateKey(new Date(at)); return `${day === todayKey() ? '' : `${shortDay(day)} `}${seoulClock(new Date(at))}`; };
+const checkedText = at => { const day = seoulDateKey(new Date(at)); return `${day === dayNow() ? '' : `${shortDay(day)} `}${seoulClock(new Date(at))}`; };
 function partNotes(box, part) {
   if (part.capped) box.insertAdjacentHTML('beforeend', `<p class="journal-muted" data-journal-capped>이 주에 ${WEEK_READ_CAP}개가 넘어 앞의 ${WEEK_READ_CAP}개만 모였어요.</p>`);
   // MULTI-처음쓰는사람 ①: 구글 연결이 아직 없으면 고장 글 대신 "무엇을 하면 되는지 한 줄 + 버튼 하나"(일정 화면과 같은 연결 흐름).
@@ -476,22 +480,22 @@ function renderTasks(card) { const out = keepMenus([taskLine.menuFollower], {att
 function renderTasksNow(card) {
   const host = $('[data-journal-tasks]'), part = card.tasks, range = {doneDays};
   // DAY-열고닫기 E(닫은 뒤 조용히): 오늘 하루를 닫은 동안 오늘의 할 일 칸은 그리지 않는다(끝낸 할 일은 아래 '오늘 한 일'에 그대로). [다시 열기] 한 번이면 평소대로.
-  const quiet = selected === todayKey() && dayPlan.quiet();
+  const quiet = selected === dayNow() && dayPlan.quiet();
   const box = document.createElement('section');
   box.className = 'journal-group journal-task-col'; box.dataset.journalGroup = 'todo';
   const head = document.createElement('div'); head.className = 'journal-schedule-head';
   // DAY-열고닫기: 오늘 칸은 허용 답까지 받은 뒤 한 번에 그린다(고른 것이 맨 위로 오는 차례가 나중에 바뀌지 않게). 답은 앱을 열 때 받는 기능 목록에서 바로 정해지고, 허용된 작업공간만 한 번 더 묻는다.
-  const waiting = part.loading || (selected === todayKey() && dayPlan.pending());
+  const waiting = part.loading || (selected === dayNow() && dayPlan.pending());
   // HOME-기한지남펼침: 머리 숫자는 그날 할 일만 센다(기한 지난 것 수는 그 목록 자기 머리 줄에).
   const count = waiting || (part.failed && !part.todo?.length) ? '' : String((part.todo || []).length); // 못 읽었으면 '0'이라고 하지 않는다(요청 4823)
-  head.innerHTML = `<span class="journal-head-name"><h4 class="journal-heading">${selected === todayKey() ? '오늘 할 일' : '할 일'}</h4><small class="journal-head-count" data-journal-todo-count>${count}</small></span><button type="button" class="journal-schedule-cal" data-journal-tasks-open aria-label="할 일 화면 열기">할 일 ›</button>`;
+  head.innerHTML = `<span class="journal-head-name"><h4 class="journal-heading">${selected === dayNow() ? '오늘 할 일' : '할 일'}</h4><small class="journal-head-count" data-journal-todo-count>${count}</small></span><button type="button" class="journal-schedule-cal" data-journal-tasks-open aria-label="할 일 화면 열기">할 일 ›</button>`;
   box.append(head);
-  if (waiting) box.insertAdjacentHTML('beforeend', waitHtml({rows:selected === todayKey() ? Math.max(1, homeRows().t) : 2, h:43}));
+  if (waiting) box.insertAdjacentHTML('beforeend', waitHtml({rows:selected === dayNow() ? Math.max(1, homeRows().t) : 2, h:43}));
   else {
-    if (selected === todayKey() && !part.failed) keepHomeRows({t:(part.todo || []).length});
+    if (selected === dayNow() && !part.failed) keepHomeRows({t:(part.todo || []).length});
     // DAY-열고닫기: 오늘 [시작]에서 고른 꼭 할 것이 맨 위(고른 차례). 고른 것이 없거나 허용이 아니면 원래 차례 그대로.
-    const items = selected === todayKey() ? dayPlan.pickedFirst(part.todo || []) : part.todo || [];
-    if (items.length) { const ul = document.createElement('ul'); ul.className = 'journal-items'; ul.append(...items.map(item => { const li = taskRow(item, {pending:true}); if (selected === todayKey() && dayPlan.isPicked(item.id)) li.dataset.dayPlanPicked = ''; return li; })); box.append(ul); }
+    const items = selected === dayNow() ? dayPlan.pickedFirst(part.todo || []) : part.todo || [];
+    if (items.length) { const ul = document.createElement('ul'); ul.className = 'journal-items'; ul.append(...items.map(item => { const li = taskRow(item, {pending:true}); if (selected === dayNow() && dayPlan.isPicked(item.id)) li.dataset.dayPlanPicked = ''; return li; })); box.append(ul); }
     else if (!part.failed) { const note = dayRangeNote('todo', selected, range); box.insertAdjacentHTML('beforeend', emptyHtml(note || '없음')); }
     // HOME-오늘한장 TODAY-1(사용자 결정 2·4): 기한 지난 할 일은 이 칸이 아니라 '오늘 한 장'의 '못 한 것' 줄(오늘을 볼 때)로 옮겼다(같은 것을 두 군데 그리지 않음).
     // '잊지 말기 n' 줄도 '오늘 한 장' 끝 입구 하나뿐이다(폰 하단바 위 띠 없음 — 사용자 결정 7).
@@ -506,8 +510,8 @@ function renderTasksNow(card) {
   else if (part.done?.length) { const ul = document.createElement('ul'); ul.className = 'journal-items'; ul.append(...part.done.map(item => taskRow(item, {pending:false}))); done.append(ul); }
   else if (!part.failed) { const note = dayRangeNote('done', selected, range); if (note) done.insertAdjacentHTML('beforeend', emptyHtml(note)); }
   doneHost.replaceChildren(done);
-  $('[data-journal-done-title]').textContent = selected === todayKey() ? '오늘 한 일' : '그날 한 일';
-  $('[data-journal-line-name]').textContent = selected === todayKey() ? '오늘 한 줄' : '그날 한 줄';
+  $('[data-journal-done-title]').textContent = selected === dayNow() ? '오늘 한 일' : '그날 한 일';
+  $('[data-journal-line-name]').textContent = selected === dayNow() ? '오늘 한 줄' : '그날 한 줄';
 }
 // JOURNAL-하루일정다시: 그날 일정 above 오늘 한 줄 — one line per event (time + the calendar's color bar + title; same look as the calendar's
 // list rows), [달력 ›] at the right of the heading line. A line opens the calendar's own edit window (openOriginal 'event').
@@ -549,7 +553,7 @@ function renderScheduleBody(card) {
   // 폰·PC에서는 display:contents라 묶음이 없는 것과 같은 모양(journal.css).
   const body = document.createElement('div'); body.className = 'journal-schedule-body';
   const head = document.createElement('div'); head.className = 'journal-schedule-head';
-  head.innerHTML = `<span class="journal-head-name"><h4 class="journal-heading">${selected === todayKey() ? '오늘 일정' : '그날 일정'}</h4><small class="journal-head-count" data-journal-events-count>${part.loading || (part.failed && !part.items.length) ? '' : part.items.length}</small></span><button type="button" class="journal-schedule-cal" data-journal-calendar aria-label="이 날 달력 보기">달력 ›</button>`;
+  head.innerHTML = `<span class="journal-head-name"><h4 class="journal-heading">${selected === dayNow() ? '오늘 일정' : '그날 일정'}</h4><small class="journal-head-count" data-journal-events-count>${part.loading || (part.failed && !part.items.length) ? '' : part.items.length}</small></span><button type="button" class="journal-schedule-cal" data-journal-calendar aria-label="이 날 달력 보기">달력 ›</button>`;
   body.append(head);
   // HOME-오늘한장: '오늘 한 장'(sheet.el, 습관 줄이 들어 있다)은 떼었다 붙이지 않는다 — 떼면 넘친 습관 칩 줄의 옆 밀림이 0으로 돌아가
   // 열린 습관 입력 칸이 누른 이름에서 떨어진다(1280 끝 칩). 그 앞 내용만 새로 그린다.
@@ -560,7 +564,7 @@ function renderScheduleBody(card) {
   // 기억할 것만 1.5초 넘게 늦으면 그 줄을 '…'로 그리고 값만 나중에 채운다(home-today-sheet.js). 그 전까지는 칸 전체가 기다림 모양 하나.
   // 요청 4823: 할 일이 늦어도(멈춰도) 같은 규칙이다 — 전에는 할 일 답이 올 때까지 다 받은 일정까지 가려져 칸이 비어 보였다.
   // 저장본으로 먼저 그릴 때는 일정 줄은 바로 보이고, '오늘 한 장' 줄들 자리만 기다린다.
-  const today = selected === todayKey();
+  const today = selected === dayNow();
   const sheetWait = today && !remindLate && (card.tasks.loading || dayPlan.pending() || !sheet.remindReady() || unwritten?.status === 'loading');
   if (!part.loading && sheetWait && !remindTimer) remindTimer = setTimeout(() => { remindTimer = 0; remindLate = true; if ($('[data-journal-schedule] [data-journal-sheet-wait]')) renderSchedule(currentCard()); }, 1500);
   const waitSheet = () => { sheet.el.remove(); if (today) host.append(sheetSkeleton()); };
@@ -590,7 +594,7 @@ function renderScheduleBody(card) {
 // 달력에 이어진 것은 그 일정 수정 창(event-open.js), 아니면 그 사업영역 창. 못 읽거나 없으면 줄 없음.
 function ddayLine() {
   const read = materials.milestones;
-  if (selected !== todayKey() || read?.status !== 'ok' || !read.items?.length) return null;
+  if (selected !== dayNow() || read?.status !== 'ok' || !read.items?.length) return null;
   const line = document.createElement('div'); line.className = 'journal-dday'; line.dataset.journalDday = ''; line.setAttribute('aria-label', '다가오는 일');
   line.innerHTML = '<small class="journal-dday-label">다가오는 일</small>' + read.items.map(m => `<button type="button" class="journal-dday-chip${m.days <= 3 ? ' is-soon' : ''}" data-journal-dday-project="${esc(m.project_id)}" ${m.google_event_id ? eventAttrs(m.google_event_id, m.google_calendar_id) : ''}>${m.days === 0 ? 'D-day' : 'D-' + m.days} ${esc(m.title)}</button>`).join('');
   return line;
@@ -615,11 +619,11 @@ let urgentOpen = false;
 // 입구는 서버가 허용한 작업공간에서만 생긴다(day-plan.js). 허용이 아니면 아래 그리기는 전과 글자 하나 다르지 않다.
 // 처음 그리기: 허용 답까지 받은 뒤 줄을 한 번에 그린다(입구가 나중에 붙어 줄이 바뀌지 않게). 펼친 동안에는 아래 일정·할 일·오늘 한 일 칸을 두지 않는다(같은 것을 두 번 보이지 않기).
 // 퇴근 전 정리는 홈의 기존 길만 쓴다: 날짜 옮기기 = 할 일 줄 [내일로]·[기한 바꾸기]와 같은 함수(taskLine.moveDue), 한 줄 = '오늘 한 일'과 같은 저장 길(apply → changeWorkDay).
-const dayPlan = createDayPlan({rt, today:() => todayKey(), redraw:() => { if ($('[data-journal-urgent]')) { renderDay(); paintForgetEnd(); } }, taskRow:(item, opt) => taskRow(item, opt), openKey:target => keyFor(target),
+const dayPlan = createDayPlan({rt, today:() => dayNow(), now:() => (planHeld ? new Date(`${planHeld}T23:59:00+09:00`) : new Date()), redraw:() => { if ($('[data-journal-urgent]')) { renderDay(); paintForgetEnd(); } if (planHeld) queueMicrotask(() => dayTurn.check()); }, taskRow:(item, opt) => taskRow(item, opt), openKey:target => keyFor(target),
   moveDue:(id, day) => taskLine.moveDue(id, day), taskOf:id => taskById(id), allTasks:() => (shownTasks() || []).filter(t => !isNewId(t.id)), // 저장 중인 새 할 일은 번호가 바뀌므로 고를 거리에 넣지 않는다
  
-  dayLines:() => (linesState === 'ok' ? dayLines(lines.get(todayKey())) : []),
-  changeLines:async change => { if (linesState !== 'ok') return {ok:false, message:'일기를 불러오지 못해 한 줄을 저장하지 못했어요.'}; const out = await apply(todayKey(), change); return {ok:out?.ok === true, message:out?.message}; }});
+  dayLines:() => (linesState === 'ok' ? dayLines(lines.get(dayNow())) : []),
+  changeLines:async change => { if (linesState !== 'ok') return {ok:false, message:'일기를 불러오지 못해 한 줄을 저장하지 못했어요.'}; const out = await apply(dayNow(), change); return {ok:out?.ok === true, message:out?.message}; }});
 // 어제 남긴 한 줄을 찾을 일기 줄: 그 주에 읽어 둔 것에서 고르고, 주가 바뀐 날(어제가 지난주)만 그 하루를 한 번 읽는다. undefined = 아직 모름.
 let dayPlanLast = {key:'', lines:undefined};
 function dayPlanLastLines() {
@@ -634,13 +638,13 @@ function dayPlanLastLines() {
   }
   return dayPlanLast.lines;
 }
-const syncDayHidden = () => { const box = $('[data-journal-day]'); if (box) box.hidden = mode === 'week' || (!!dayPlan.sheet && selected === todayKey()); };
+const syncDayHidden = () => { const box = $('[data-journal-day]'); if (box) box.hidden = mode === 'week' || (!!dayPlan.sheet && selected === dayNow()); };
 function renderUrgent(card) {
   const host = $('[data-journal-urgent]'); if (!host) return;
-  const show = mode === 'day' && selected === todayKey();
+  const show = mode === 'day' && selected === dayNow();
   host.hidden = !show;
   if (!show) { syncDayHidden(); return; }
-  const line = urgentLine({tasks:card.tasks, today:todayKey()});
+  const line = urgentLine({tasks:card.tasks, today:dayNow()});
   const plan = dayPlan.line(card), lastLines = plan.ready && plan.entry ? dayPlanLastLines() : [];
   if (!line.ready || !plan.ready || lastLines === undefined) { host.setAttribute('aria-busy', 'true'); host.innerHTML = '<div class="journal-urgent-line is-wait" data-journal-urgent-wait aria-hidden="true"></div>'; syncDayHidden(); return; }
   host.removeAttribute('aria-busy');
@@ -716,7 +720,7 @@ function renderDay() {
 let reviewBusy = false;
 function renderReviewLine() {
   const slot = reviewSlot; // HOME-오늘한장: '오늘 한 장' 칸 안 요일 줄 자리(칸이 붙인다)
-  const today = todayKey(), show = selected === today && !homeCardOff('review');
+  const today = dayNow(), show = selected === today && !homeCardOff('review');
   // 일·월요일: 지난주 한 줄. 달 첫 사흘(1~3일): 지난달 한 줄(2단계). 둘이 겹치는 날은 두 줄.
   const wants = show ? [reviewLineDay(today) && {kind:'week', label:'지난주', period:lastWeekOf(today)}, reviewMonthLineDay(today) && {kind:'month', label:'지난달', period:lastMonthOf(today)}].filter(Boolean) : [];
   const key = wants.map(w => `${w.kind}:${w.period.from}`).join('|');
@@ -746,7 +750,7 @@ window.addEventListener(HOME_OFF_EVENT, () => renderReviewLine());
 let fillReady = false;
 void appShown().then(() => { fillReady = true; renderFill(); });
 function renderFill() {
-  const today = todayKey(), picks = selected === today && dayPicks.key === `${ownerScope(rt)}:${today}` ? dayPicks : null;
+  const today = dayNow(), picks = selected === today && dayPicks.key === `${ownerScope(rt)}:${today}` ? dayPicks : null;
   dayFill.render({day:selected, today, hour:seoulParts(new Date()).hour, events:materials.events?.status === 'ok' ? materials.events.items : [],
     reads:picks?.state?.reads || null, suggests:homeCardOff('suggests') ? null : picks?.state?.suggests || null, suggestsOff:homeCardOff('suggests'), limit:picks?.limit || '', hidden:mode === 'week'});
   layoutCells();
@@ -761,7 +765,7 @@ let picksSettled = null;
 const picksSettle = () => (picksSettled ||= new Promise(resolve => setTimeout(resolve, 2000)));
 const onHomeView = () => { const view = window.KPTURouter?.current; return !view || view === 'home'; };
 async function syncDayPicks() {
-  const today = todayKey(), key = `${ownerScope(rt)}:${today}`;
+  const today = dayNow(), key = `${ownerScope(rt)}:${today}`;
   if (!aiOn(rt) || selected !== today || mode === 'week' || !onHomeView()) return; // AI가 꺼진 계정(이슈 5071)은 읽지도 묻지도 않는다
   if (dayPicks.key !== key) dayPicks = {key, state:null, limit:'', read:'', asking:false};
   const slot = seoulParts(new Date()).hour < 18 ? 'am' : 'pm';
@@ -820,7 +824,7 @@ function renderWeekly_({refreshBox = true, only = ''} = {}) {
   if (!only && (refreshBox || !weeklyBox) && weeklyFrame) { cancelAnimationFrame(weeklyFrame); weeklyFrame = 0; weeklyBox = false; markRefreshing(); } // 모아 둔 그림을 지금 그린다
   if (mode !== 'week') return;
   const list = weekDays(start);
-  $('[data-journal-weekly-title]').textContent = `${word('주간 보고')} · ${daySpan(list[0], list[6], {today: todayKey()})}`;
+  $('[data-journal-weekly-title]').textContent = `${word('주간 보고')} · ${daySpan(list[0], list[6], {today: dayNow()})}`;
   if (!W) {
     const host = $('[data-journal-weekly]');
     if (kitDown) { kitFailed(); return; } // 다른 자료가 늦게 와 다시 그려도 [다시]가 사라지지 않게
@@ -1141,7 +1145,7 @@ function renderMode() {
 // its own) — 홈(?day=) or [주간 보고](?view=weekly&day=, left out for this week) — so a reload opens the same day or week; enter() reads it back.
 const viewOfMode = () => (mode === 'week' ? 'weekly' : 'home');
 function writePlace() {
-  const day = mode === 'week' ? (start === weekStart(todayKey()) ? null : selected) : (selected === todayKey() ? null : selected);
+  const day = mode === 'week' ? (start === weekStart(dayNow()) ? null : selected) : (selected === dayNow() ? null : selected);
   window.KPTURouter?.setPlace?.(viewOfMode(), {day});
 }
 function render() { writePlace(); renderMode(); renderWeek(); renderLine({keepStatus:true}); renderDay(); renderWeekly_(); }
@@ -1154,7 +1158,7 @@ const aiDraft = day => draftFor(materials.journalDrafts?.status === 'ok' ? mater
 // Waits until those reads have landed (a failed one is just left out). The server checks the same rules again and never overwrites.
 const DRAFT_SOURCES = ['events', 'tasks', 'meetings', 'basket', 'orgUpdates', 'projectUpdates', 'calls', 'journalDrafts'];
 async function maybeDraft() {
-  const day = todayKey(), key = `${ownerScope(rt)}:${day}`, read = materials.journalDrafts;
+  const day = dayNow(), key = `${ownerScope(rt)}:${day}`, read = materials.journalDrafts;
   if (!aiOn(rt) || mode !== 'day' || selected !== day || linesState !== 'ok' || read?.status !== 'ok') return;
   if (refreshing.has('lines') || DRAFT_SOURCES.some(waiting)) return;
   if (!shouldAskDraft({day, today:day, hour:seoulParts(new Date()).hour, hasLine:hasDayLine(day), drafts:read.items, asked:draftAsked.has(key)})) return;
@@ -1349,12 +1353,13 @@ function moveWeek(step) {
   loadWeek();
 }
 function goThisWeek() {
-  const today = todayKey(), week = weekOf(today);
+  const today = dayNow(), week = weekOf(today);
   if (week === start) { selectDay(today); return; }
   start = week; selected = today; loadWeek();
 }
 function selectDay(day) {
   if (day === selected) return;
+  if (!planHeld) dayTurn.done(); // 날을 직접 골랐다: 뒤늦게 새 오늘로 옮기지 않는다
   selected = day; writePlace(); renderWeek(); renderLine(); renderDay();
 }
 
@@ -1400,36 +1405,27 @@ async function save() {
     if (selected === day) { input.value = ''; count(); }
     lineStatus.textContent = linesState === 'locked' ? '일기에 더했어요.' : '한 줄을 저장했어요.';
     if (selected === day) input.focus();
+    if (dayNow() !== day) { dayTurn.check(); if (selected !== day) lineStatus.textContent = `${shortDay(day)} 한 줄을 저장했어요.`; } // 자정을 넘겨 쓴 줄: 저장한 뒤 새 오늘로
   } else lineStatus.textContent = result.message;
 }
 // DAY-합치기 ④(요청 4273 "홈화면에서도 사진도 넣을 수 있어 일기에"): 홈 '오늘 한 일' [사진] = 그날 일기에 사진 넣기.
-// 일기 화면과 같은 길(diary-data.js createDiary·uploadDiaryPhotos — basket-files 한 장씩, 주인만)을 그대로 쓴다. 일기가 없는 날은
-// 사진 자리 글(' ')로 만들고, 사진이 하나도 못 올라가면 그 빈 행을 다시 지운다. 올린 뒤 '오늘 사진' 칸을 다시 읽는다.
+// 올리는 일은 journal-photo-add.js(고른 뒤에만 받음), 여기서는 줄·상태 글과 '오늘 사진' 칸만 맞춘다.
 let photoBusy = false;
 async function addPhotos(files) {
   if (photoBusy || !files.length) return;
   const day = selected, run = epoch, scope = owner;
   photoBusy = true; lineStatus.textContent = '사진을 올리는 중…';
+  const mine = () => scope === ownerScope(rt);
   try {
-    const diary = await import('./diary-data.js');
-    let row = await diary.readDiaryDay(day, rt), created = false;
-    if (!row) {
-      try { row = await diary.createDiary({day}, rt); created = true; }
-      catch (error) { if (error?.code !== 'diary_exists') throw error; row = await diary.readDiaryDay(day, rt); }
-    }
-    if (scope !== ownerScope(rt)) return;
-    const result = await diary.uploadDiaryPhotos(row, [...files], {rt, isCurrent:() => scope === ownerScope(rt)});
-    let fresh = await diary.readDiaryDay(day, rt);
-    if (fresh && created && !fresh.attachments?.length) { await diary.dropEmptyDiary(fresh, rt).catch(() => {}); fresh = null; }
-    else if (fresh && fresh.raw_text === diary.HOLD_TEXT && fresh.attachments?.length && !fresh.doc) fresh = await diary.saveDiaryText(fresh, '', rt, {strict:true}).catch(() => fresh);
-    if (scope !== ownerScope(rt)) return;
-    if (linesState !== 'locked' && (run === epoch || weekDays(start).includes(day))) { if (fresh) lines.set(day, fresh); else lines.delete(day); }
+    const {stale, row, text} = await (await import('./journal-photo-add.js')).addDayPhotos({day, files:[...files], rt, mine});
+    if (stale) return;
+    if (linesState !== 'locked' && (run === epoch || weekDays(start).includes(day))) { if (row) lines.set(day, row); else lines.delete(day); }
     dayFill.refreshPhotos?.(day);
     renderLine({keepStatus:true});
-    lineStatus.textContent = result.failed ? `${result.done ? `사진 ${result.done}장 넣었어요 · ` : ''}${result.message}` : `일기에 사진 ${result.done}장 넣었어요.`;
+    lineStatus.textContent = text;
   } catch (error) {
-    if (scope === ownerScope(rt)) lineStatus.textContent = error?.message && !error.status ? error.message : '사진을 넣지 못했어요. 다시 시도해 주세요.';
-  } finally { photoBusy = false; }
+    if (mine()) lineStatus.textContent = error?.message && !error.status ? error.message : '사진을 넣지 못했어요. 다시 시도해 주세요.';
+  } finally { photoBusy = false; dayTurn.check(); }
 }
 // ── JOURNAL-하루개편 ⑥: open a line's original ──
 // The org/project/meeting screens open through their own modules' open functions (the same ones the top line's ← → and
@@ -1535,7 +1531,7 @@ const paintUnwritten = before => {
   if ($('[data-journal-schedule] [data-journal-sheet-wait]') || ($('[data-journal-schedule] .journal-schedule-head') && before !== unwrittenIds())) renderSchedule(currentCard());
 };
 function refreshUnwritten() {
-  const run = ++unwrittenRun, scope = ownerScope(rt), day = dayBefore(todayKey());
+  const run = ++unwrittenRun, scope = ownerScope(rt), day = dayBefore(dayNow());
   const had = unwritten, known = featuresNow(rt), before = unwrittenIds();
   if (homeCardOff('today_missed') || (Array.isArray(known) && !known.includes('full_app'))) { unwritten = null; if (had) paintUnwritten(before); return; }
   // 같은 사람·같은 날을 다시 읽는 동안은 보던 줄을 그대로 둔다(줄이 사라졌다 돌아오지 않게) — 다른 화면에 갔다 홈에 다시 들어올 때도 같다(연 화면 유지).
@@ -1574,7 +1570,7 @@ async function checkOverlaps() {
   try {
     let read = await W.readOverlapRows(source.refs, rt);
     if (!current(run, scope)) return;
-    if (!read.missing && start >= shiftWeek(weekStart(todayKey()), 1 - W.WEEK_BACK_WEEKS)) {
+    if (!read.missing && start >= shiftWeek(weekStart(dayNow()), 1 - W.WEEK_BACK_WEEKS)) {
       const pairs = W.weekCandidates(source.records, source.meetings, read.rows);
       if (pairs.length && await W.askPairs(pairs, {rt}).catch(() => 0) > 0 && current(run, scope)) read = await W.readOverlapRows(source.refs, rt).catch(() => read);
     }
@@ -1919,7 +1915,8 @@ window.addEventListener('kptu:session-changed', () => {
   owner = ownerScope(rt); epoch++; sharedEpoch++;
   kinds = {status:'loading'}; memory = {status:'loading'}; memoryUi = {open:false, busy:false, status:'', error:false, undo:null}; pickUi = {busy:false, undo:null, status:'', error:false}; fileUi = freshFileUi(); overlapFor = -1; drafts = new Map(); lines = new Map(); lineScope = {key:'', status:'idle', drop:null}; materials = {}; orgUi = {busy:false, status:'', error:false, editing:null, open:new Set()}; execUi = freshExec(); doneDays = DONE_TASK_DAYS; saving = false; mode = 'day';
   dayKept = null; pendingReturn = null; taskLine.close(); selfBusy = 0; dayPlan.reset(); dayPlanLast = {key:'', lines:undefined};
-  start = weekOf(todayKey()); selected = todayKey();
+  planHeld = ''; heldFor = ''; turnedFrom = ''; dayTurn.done();
+  start = weekOf(dayNow()); selected = dayNow();
   enterShown();
 });
 // Each visit reads again from the week and day last seen in this sign-in (this week on the first visit) — except a return by
@@ -1949,6 +1946,8 @@ function bringDay() {
 window.addEventListener('kptu:view-changed', event => { const v = event.detail?.view; if (v !== 'home' && v !== 'weekly') away = true; });
 function enter(detail, want = 'day') {
   const back = pendingReturn; pendingReturn = null;
+  // 다른 화면에 있는 동안 날이 바뀌었다: '오늘'을 보던 홈으로 뒤로 와도 새 오늘이다(쓰던 한 줄이 남았으면 그날 그대로).
+  const turned = want === 'day' && turnedFrom === selected && !lineTyped(selected); if (want === 'day') turnedFrom = '';
   const view = want === 'week' ? 'weekly' : 'home';
   const switched = mode !== want, fromSide = switched && !away; away = false;
   if (switched) keepDay();
@@ -1957,7 +1956,7 @@ function enter(detail, want = 'day') {
   // HOME-오늘한장(사용자 결정 6): 홈에 새로 들어올 때마다 줄은 모두 접힌 채, 기억할 것은 다시 읽는다. 뒤로가기로 돌아올 때는 보던 그대로.
   if (want === 'day' && !(back && ['popstate', 'back'].includes(detail?.source))) { sheet.reset(); remindLate = false; sheetOn = true; sheet.refreshRemind(); refreshUnwritten(); }
   takeBasketReturn(view, rt); // an update/note opened from here has done its job once this screen shows again
-  if (back && back.owner === ownerScope(rt) && back.mode === want && back.start === start && back.day === selected && ['popstate', 'back'].includes(detail?.source)) {
+  if (back && !turned && back.owner === ownerScope(rt) && back.mode === want && back.start === start && back.day === selected && ['popstate', 'back'].includes(detail?.source)) {
     if (renderedMode === mode) renderMode(); else render();
     renderFill(); // HOME-하루채우기: 홈을 떠나 있던 동안 건너뛴 사진 줄 읽기
     // NAV-원문열기나머지(S56-14): a return by back gets its scroll from the router (one scroll memory per history entry, app-router.js);
@@ -1972,7 +1971,7 @@ function enter(detail, want = 'day') {
   // HOME-업무일지홈: 홈 메뉴·로고·하단 탭으로 들어오면(주소에 날짜 없음) 오늘(주간 보고는 이번 주). 뒤로 가기로 돌아올 때는 보던 날 그대로.
   // NAV-조직사업합침: 홈 ↔ 주간 보고 사이 전환 단추가 없어졌으므로 주간 보고에서 [홈]으로 와도 오늘이다. 고른 주로 여는 길(사업 보고 [주간 보고에서 보기]·검색)은
   // showWeek·showDay가 들어온 뒤 그 주를 연다.
-  else if (!['popstate', 'back'].includes(detail?.source)) selected = todayKey();
+  else if (turned || !['popstate', 'back'].includes(detail?.source)) selected = dayNow();
   // WEEK-일요일시작: 쪽마다 주 첫날이 달라([하루] 일요일·[주간 보고] 월요일) 고른 날로 그 쪽의 주를 다시 잡는다(뒤로 가기로 쪽만 바뀐 때도).
   start = weekOf(selected);
   // STAB-흔들림공통 1130: 그 주 한 줄 읽기가 아직 오는 중('loading')이어도 쪽만 바꾼다. 전에는 'ok'만 받아, 읽기가 끝나기 전에 쪽을 바꾸면
@@ -1987,6 +1986,29 @@ function enter(detail, want = 'day') {
   // 연 화면 유지: 같은 주로 돌아오면 기다림 표시 없이 보던 화면을 바로 그리고 뒤에서 새로 읽는다(다른 주·다른 주인이면 처음처럼).
   loadWeek({shared:true, quiet:start === shownStart || bringDay()});
 }
+// ── 화면을 연 채 자정을 넘겼을 때(공용 onNewDay, load-deadline.js) ──
+// '오늘'을 보던 홈만 새 오늘로 옮긴다(새로 들어온 것과 같은 길 = enter). 일부러 고른 다른 날은 그대로 두고 '오늘' 글자·표시만 맞춘다.
+// 쓰던 한 줄·저장 중·올리는 사진·적던 습관 칸이 있으면 그날에 머문다(머리 글은 '그날 …'로) — 저장하거나 비우면 옮긴다. 저장은 늘 쓰던 그날로 간다.
+// 주간 보고는 보던 주 그대로 둔다(지난주 보고를 자정 넘겨 쓰는 일이 흔하다). 주소에만 그 주를 적어 새로고침해도 같은 주가 열리게 한다.
+let turnedFrom = '', heldFor = '';
+const lineTyped = day => !!String(drafts.get(day) ?? '').trim();
+const dayTurn = onNewDay((today, was, {back}) => {
+  if (dayPlan.writing) { planHeld ||= was; return false; }
+  planHeld = '';
+  const now = window.KPTURouter?.current;
+  if (now === 'weekly') { if (selected === was) turnedFrom = was; writePlace(); renderWeek(); return true; }
+  if (now !== 'home' || mode !== 'day') { if (selected === was) turnedFrom = was; return true; }
+  if (selected !== was) { writePlace(); renderWeek(); renderLine({keepStatus:true}); renderDay(); return true; }
+  if (repeatLine.writing() || (!back && repeatLine.typing())) return false;
+  if (lineTyped(was) || saving || photoBusy) {
+    if (heldFor !== was) { heldFor = was; writePlace(); renderWeek(); renderLine({keepStatus:true}); renderDay(); }
+    return false;
+  }
+  window.KPTURouter?.setPlace?.('home', {day:null});
+  lineStatus.textContent = ''; dayPlan.fold(); pendingReturn = null; turnedFrom = '';
+  enter({source:'new-day'}, 'day');
+  return true;
+});
 window.KPTURouter?.on?.('home', detail => enter(detail, 'day'));
 window.KPTURouter?.on?.('weekly', detail => enter(detail, 'week'));
 // 이 모듈이 늦게 온 뒤(첫 화면)나 로그인이 바뀐 뒤: 지금 보이는 쪽으로 한 번 들어온다.

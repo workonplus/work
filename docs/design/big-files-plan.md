@@ -12,7 +12,7 @@
 | `app/library-upload.js` | 329 |
 | `app/ed-editor.js` | 293 |
 | `app/note-board.js` | 270 |
-| `app/journal.js` | 188 |
+| `app/journal.js` | 188 (2026-12-29 '사진 넣기'를 `journal-photo-add.js`로 뗌 — 날 바뀜을 더해 크기는 그대로) |
 | `app/project-system-v3.js` | 184 |
 | `app/journal-hwpx.js` | 158 |
 | `app/team.js` | 156 |
