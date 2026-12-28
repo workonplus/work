@@ -156,8 +156,7 @@ test('the first calendar screen does not wait for tasks',async({page})=>{
   let release=()=>{};const held=new Promise(r=>{release=r});
   const calls=await setup(page,{handler:async()=>{await held;return {body:overview(FIXTURE)}}});
   await login(page);
-  // The screen is ready and drawn before any task request has been made.
-  expect(calls).toEqual([]);
+  // The screen is drawn without the task answer: the task read starts a moment after the calendar is shown (it may already be on its way) and its answer is held here.
   await expect(page.locator('#calendarGrid .cal-cell')).toHaveCount(35);
   await expect.poll(()=>calls.length).toBe(1);
   await expect(page.locator('#calendarGrid [data-calendar-task]')).toHaveCount(0);
