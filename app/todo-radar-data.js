@@ -78,10 +78,11 @@ export function sourceText(c) {
   return c?.source_kind === 'telegram' && c.tg?.room_label ? `${label} · ${c.tg.room_label}` : label;
 }
 
-export async function readOpenCandidates(rt = window.KPTURuntime) {
+// places:false = 텔레그램 방 이름을 쓰지 않는 화면([주요 인물])은 그 읽기를 하지 않는다.
+export async function readOpenCandidates(rt = window.KPTURuntime, {places = true} = {}) {
   try {
     const rows = await rt.api(`/rest/v1/app_todo_candidates?workspace_id=eq.${encode(workspace(rt))}&status=eq.open&select=${FIELDS}&order=created_at.desc,id.asc&limit=100`, {singleFlight:false});
-    return {ok:true, rows:await withTelegramPlaces(clean(rows), rt)};
+    return {ok:true, rows:places ? await withTelegramPlaces(clean(rows), rt) : clean(rows)};
   } catch (error) { return isMissing(error) ? {missing:true} : {ok:false}; }
 }
 // TODO-쌓인후보건수: 내 프로필 '챙길 것 기준'의 '쌓인 후보 n건' 줄. 대기 중(open) 후보의 id만 읽어 센다(1000건까지, 넘으면 more).
