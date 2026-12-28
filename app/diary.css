@@ -11,9 +11,6 @@
 #appView #diaryView .diary [hidden]{ display:none!important; }
 #appView #diaryView .diary-month{ display:flex; align-items:center; gap:6px; }
 /* OD-연결아이콘: 원드라이브 아이콘은 [오늘] 바로 오른쪽에 붙어 함께 줄바꿈된다(목록 보기에서는 달 이동이 숨고 아이콘만 남음). */
-/* 달 넘기기는 달력 머리와 같은 값(ui-standard.css .calendar-toolbar): ‹ ›는 테두리 없는 아이콘, [오늘]은 공용 작은 단추(CC149-K). */
-#appView #diaryView .diary-month button.mini{ box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center; height:var(--ds-compact-height); min-height:var(--ds-compact-height); padding:0 var(--ds-chip-row-pad-x); font-size:var(--ds-compact-text); font-weight:var(--ds-weight-medium); color:var(--kptu-ink); background:var(--kptu-surface); border:var(--ds-line-width) solid var(--ds-line); border-radius:var(--ds-radius-control); }
-#appView #diaryView .diary-month button.mini:is([data-diary-prev],[data-diary-next]){ width:var(--ds-compact-height); padding:0; border:0; background:transparent; color:var(--kptu-muted); font-size:var(--kptu-text-title); line-height:1; }
 #appView #diaryView .diary-month-od{ display:flex; align-items:center; gap:6px; }
 #appView #diaryView .diary-month b{ min-width:7.5em; text-align:center; font-size:var(--ds-text-title); font-weight:var(--ds-weight-medium); }
 #appView #diaryView .diary-status{ margin:0; color:var(--kptu-muted); font-size:var(--ds-text-meta); }

@@ -2,6 +2,7 @@
 import {test, expect} from '@playwright/test';
 import {openHome} from './helpers/home-entry.mjs';
 import {finger} from './helpers/finger.mjs';
+import {laidOutBox} from './helpers/laid-out.mjs';
 import {clickView} from './helpers/shell-navigation.mjs';
 import {chooseBasketKind} from './helpers/basket-kind.mjs';
 
@@ -10,14 +11,14 @@ for (const width of [344, 412, 1280]) test(`할 일 빠른 입력은 긴 글도 
   await page.setViewportSize({width, height: 900}); if (width < 760) await finger(page);
   await openHome(page); await clickView(page, 'tasks');
   const input = page.locator('#tasksView [data-quick-input]');
-  const height = (await input.boundingBox()).height;
+  const height = (await laidOutBox(input)).height;
   await input.fill(LONG);
   const got = await input.evaluate(el => {
     const clip = /inset\(0px ([\d.]+)px 0px ([\d.]+)px\)/.exec(getComputedStyle(el).clipPath), box = el.getBoundingClientRect();
     const tools = el.closest('.ds-iline-box').querySelector('.ds-iline-tools').getBoundingClientRect(), file = el.closest('.ds-iline-box').querySelector('[data-quick-file-picker]:not([hidden])')?.getBoundingClientRect();
     return {lines: el.scrollHeight - el.clientHeight, top: el.scrollTop, right: tools.left - (box.right - Number(clip[1])), left: file ? box.left + Number(clip[2]) - file.right : 0};
   });
-  expect((await input.boundingBox()).height).toBe(height);
+  expect((await laidOutBox(input)).height).toBe(height);
   expect(got.lines).toBe(0); expect(got.top).toBe(0);
   expect(got.right).toBeGreaterThanOrEqual(-1); expect(got.left).toBeGreaterThanOrEqual(0);
 });
@@ -27,7 +28,7 @@ test('접은 폴드 344: 일기의 생활 탭 일곱 칸이 [+] 앞에 다 보�
   await openHome(page); await clickView(page, 'diary');
   const tabs = page.locator('#diaryView [data-menu-sub-tabs="life"] .ds-seg-btn');
   await expect(tabs).toHaveCount(7);
-  const plus = await page.locator('#newDiaryBtn').boundingBox();
+  const plus = await laidOutBox(page.locator('#newDiaryBtn'));
   for (const box of await tabs.evaluateAll(els => els.map(el => { const r = el.getBoundingClientRect(); return [r.left, r.right, el.scrollWidth - el.clientWidth]; }))) {
     expect(box[0]).toBeGreaterThanOrEqual(0); expect(box[1]).toBeLessThanOrEqual(plus.x); expect(box[2]).toBeLessThanOrEqual(1);
   }

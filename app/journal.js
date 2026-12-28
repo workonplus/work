@@ -58,7 +58,7 @@ import {homeAsks, homeAsksKnown, HOME_ASKS_EVENT} from './home-asks.js'; // HOME
 import {forgetLine} from './home-forget-line.js';
 import {mountHomeRepeat} from './home-repeat.js'; // HAB-홈(요청 4184): [하루] 맨 위 '습관' 한 줄 + 시트(home-repeat.js가 유일한 renderer)
 import {mountHomeResurface} from './home-resurface.js'; // READ-밑줄다시보기(요청 4214): [하루] 맨 아래 '다시 볼 밑줄' 한 줄(home-resurface.js가 유일한 renderer)
-import {applyHomeCells, parseHomeRows, homeRowsText} from './home-cells.mjs'; // HOME-줄마다두칸(요청 3949): 폴드 펼침 [하루] 칸을 줄마다 두 칸씩 짝짓는 자리 계산 한 곳
+import {applyHomeCells, homeRowsMemory} from './home-cells.mjs'; // HOME-줄마다두칸(요청 3949): 폴드 펼침 [하루] 칸을 줄마다 두 칸씩 짝짓는 자리 계산 한 곳
 import {createTodaySheet} from './home-today-sheet.js'; // HOME-오늘한장 TODAY-1: 일정 칸 아래 습관·기억할 것·못 한 것·요일 줄·잊지 말기 입구(줄 틀만, 그리는 때는 renderSchedule)
 import {mountDayFill} from './home-day-fill.js'; // HOME-하루채우기: 오늘 사진·읽을 만한 글·이런 기록은 어때요?(세 칸의 renderer)
 import {readDayPicks, askDayPicks, markSuggestDone, setSuggestDone} from './home-day-picks-data.js'; // HOME-하루채우기 ②·③ 서버 결과(ai-assist·owner 표)
@@ -546,19 +546,7 @@ function bindScheduleMenu(host) {
   bindLineHold(host, {selector:'[data-google-event]', onHold:(line, x, y) => { void openGoogleEventMenu(line, x, y).catch(() => { status.textContent = '메뉴를 열지 못했어요. 다시 시도해 주세요.'; }); }});
 }
 // CC149-K 홈 열 때 안 밀림: 불러오는 중 뼈대는 다 열린 뒤와 같은 줄 자리를 잡는다. 줄 수는 지난번 값(home-cells.mjs — 개수만). 없던 줄이 생기거나 없어진 만큼만 다르다.
-const homeRowsKey = () => { const id = rt?.context?.read?.()?.user?.id, prefix = rt?.ownerCache?.prefix; return id && prefix ? `${prefix}home-rows-v1:${id}` : ''; };
-let homeRowsNow = {key:null, text:'', rows:parseHomeRows('')};
-function homeRows() {
-  const key = homeRowsKey();
-  if (homeRowsNow.key !== key) { let text = ''; try { text = key && localStorage.getItem(key) || ''; } catch { /* 저장소가 막히면 기본값 */ } homeRowsNow = {key, text, rows:parseHomeRows(text)}; }
-  return homeRowsNow.rows;
-}
-function keepHomeRows(part) {
-  const text = homeRowsText({...homeRows(), ...part});
-  if (text === homeRowsNow.text) return;
-  Object.assign(homeRowsNow, {text, rows:parseHomeRows(text)});
-  try { if (homeRowsNow.key) localStorage.setItem(homeRowsNow.key, text); } catch { /* 다음에 기본값 */ }
-}
+const {read:homeRows, keep:keepHomeRows} = homeRowsMemory(rt);
 // 뼈대 줄 높이(막대 h + 사이 6 = 실제 줄): 일정 32 · 할 일 49 · 다가오는 일 51 · '오늘 한 장' 45.
 const ddayWait = () => { const line = document.createElement('div'); line.className = 'journal-dday'; line.dataset.journalDdayWait = ''; line.innerHTML = waitHtml({rows:1, h:42}); return line; };
 const sheetSkeleton = () => { const el = document.createElement('div'); el.className = 'journal-sheet'; el.dataset.journalSheetWait = ''; el.innerHTML = waitHtml({rows:homeRows().s + 1, h:39}); return el; };

@@ -326,7 +326,7 @@ export function mountSplitResize(o){
     handles.forEach((h,i)=>{
       const left=cols[i].el?.(),right=cols[i+1].el?.(),edge=left&&right?boundaryOf(left.getBoundingClientRect(),right.getBoundingClientRect()):null;
       h.hidden=!edge;if(!edge)return; // ⑥ 두 칸이 나란할 때만
-      // CC149-K 선은 하나만: 칸(또는 그 안 상자)이 경계 쪽에 자기 테두리를 가지면 손가락 기기의 늘 보이는 손잡이 선을 그리지 않는다(끄는 자리·끌 때 표시는 그대로).
+      // 선은 하나만: 칸이 경계 쪽에 자기 테두리를 가지면 손가락 기기의 손잡이 선을 그리지 않는다.
       h.toggleAttribute('data-edge',lined(left,'borderRightWidth')||lined(right,'borderLeftWidth'));
       const w=Math.max(least,edge.span),top=Math.max(0,edge.top-box.top);
       // Left as a share of the grid width, so a position left over from a wider layout (before the next frame hides it) can never

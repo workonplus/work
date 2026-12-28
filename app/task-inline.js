@@ -59,8 +59,7 @@ export function closeTaskDue(opts = {}) {
   if (duePick) duePick.closeTaskDue(opts); else void closeBottomSheet(opts);
 }
 
-// 할 일 하나의 메뉴 항목은 어느 화면에서 열어도 같다(CC149-K, 점검표 RC1-01) — [할 일] 화면(google-tasks.js)도 이 표를 쓴다. 차례도 여기 하나.
-// files: true = [파일 붙이기], 'wait' = 답이 오기 전 흐린 자리, false = 없음. mine: 그 화면만의 항목 [key, 이름, 위험]([연결 해제]·[완료]).
+// 할 일 메뉴의 항목·차례는 여기 하나([할 일] 화면도 씀, RC1-01). files 'wait' = 답 전 흐린 자리, mine = 그 화면만의 항목 [key, 이름, 위험].
 export const taskMenuItems = ({done = false, late = false, files = false, mine = []} = {}) => [
   ...(done ? [['reopen', '다시 할 일로']] : [...(late ? [['today', '오늘로']] : []), ['tomorrow', '내일로'], ['due', '기한 바꾸기']]),
   ['edit', '수정'], ...(files ? [['files', '파일 붙이기', false, files === 'wait']] : []), ...mine, ['delete', '삭제', true]];

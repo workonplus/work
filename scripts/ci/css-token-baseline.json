@@ -18,7 +18,7 @@
       "buttonHeight": 0
     },
     "app/basket.css": {
-      "fontSize": 69,
+      "fontSize": 68,
       "buttonHeight": 3
     },
     "app/biz-summary.css": {
@@ -26,7 +26,7 @@
       "buttonHeight": 0
     },
     "app/calendar-ui.css": {
-      "fontSize": 51,
+      "fontSize": 50,
       "buttonHeight": 10
     },
     "app/choice-sheet.css": {
@@ -210,7 +210,7 @@
       "buttonHeight": 0
     },
     "app/workplace-detail.css": {
-      "fontSize": 28,
+      "fontSize": 27,
       "buttonHeight": 1
     },
     "app/workspace-ui.css": {
