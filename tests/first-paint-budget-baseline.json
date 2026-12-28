@@ -400,8 +400,8 @@
   ]
  },
  "basket": {
-  "files": 250,
-  "kb": 2976,
+  "files": 248,
+  "kb": 2967,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -519,8 +519,6 @@
    "keyboard-keys.js",
    "late-edit.js",
    "ledger-browse-model.mjs",
-   "library-ai-fill.js",
-   "library-file-name.mjs",
    "library-select.js",
    "library-tree.js",
    "link-kinds.mjs",
