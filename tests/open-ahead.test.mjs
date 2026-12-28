@@ -26,7 +26,7 @@ function fakeWin({features = ['full_app'], lock = {features: []}, lockKnown = tr
     KPTURuntime: {
       turns: null, quiet: () => Promise.resolve(), context: {read: () => ({user: {id: 'u' + seq}, workspace: {id: 'w' + seq}})}, // 기능 답은 사람·작업공간마다 기억된다(my-features.js) — 시험마다 다른 사람
       api: async () => features,
-      setTurns(make) { this.turns = {front() {}, touch() {}, drop() {}, ahead: view => turnLog.push(view)}; void make; return this.turns; },
+      setTurns(make) { this.turns = {lastAt: () => Date.now(), front() {}, touch() {}, drop() {}, ahead: view => turnLog.push(view)}; void make; return this.turns; },
     },
   };
   return win;
