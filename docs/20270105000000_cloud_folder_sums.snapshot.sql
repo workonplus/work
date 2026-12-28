@@ -1,0 +1,10 @@
+-- SELECT only. Save before apply. System catalogs and the migration history only (no app table rows).
+select 'function' as kind,p.oid::regprocedure::text as name,p.prosecdef::text||':'||p.provolatile::text||':'||coalesce(array_to_string(p.proconfig,','),'')||':'||coalesce(p.proacl::text,'default')||':'||md5(p.prosrc) as definition
+  from pg_proc p where p.pronamespace in ('public'::regnamespace,'private'::regnamespace) and p.proname in ('app_cloud_list','app_cloud_list_page','app_cloud_list_page_plain','app_cloud_name_key','app_cloud_folder_sums_keep','app_cloud_folder_sums_check')
+union all select 'table acl',relname::text,relrowsecurity::text||':'||coalesce(relacl::text,'default') from pg_class where oid in (to_regclass('public.app_cloud_items'),to_regclass('public.app_cloud_stars'),to_regclass('public.app_documents'),to_regclass('public.app_cloud_folder_sums'))
+union all select 'policy',polname::text,polcmd::text||':'||coalesce(pg_get_expr(polqual,polrelid),'') from pg_policy where polrelid in (to_regclass('public.app_cloud_items'),to_regclass('public.app_cloud_stars'),to_regclass('public.app_documents'),to_regclass('public.app_cloud_folder_sums'))
+union all select 'index',c.relname::text,pg_get_indexdef(i.indexrelid) from pg_index i join pg_class c on c.oid=i.indexrelid where i.indrelid in (to_regclass('public.app_cloud_items'),to_regclass('public.app_cloud_stars'),to_regclass('public.app_documents'),to_regclass('public.app_cloud_folder_sums'))
+union all select 'trigger',tgname::text,pg_get_triggerdef(oid) from pg_trigger where tgrelid in (to_regclass('public.app_cloud_items'),to_regclass('public.app_cloud_stars'),to_regclass('public.app_documents'),to_regclass('public.app_cloud_folder_sums')) and not tgisinternal
+union all select 'column',a.attname::text,format_type(a.atttypid,a.atttypmod)||':'||a.attnotnull::text||':'||a.attgenerated::text from pg_attribute a where a.attrelid=to_regclass('public.app_cloud_items') and a.attnum>0 and not a.attisdropped
+union all select 'history',version,name from supabase_migrations.schema_migrations where version in ('20270102000000','20270105000000')
+order by 1,2,3;

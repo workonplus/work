@@ -120,16 +120,32 @@ export function snippetAround(text, words, radius = SNIPPET_RADIUS) {
   return null;
 }
 
+// 찾은 글 미리보기(한 줄 토막)에서 마크다운 기호를 걷어 낸다 — 전체 검색·내 성명 찾기가 같이 쓰는 한 곳. 저장된 글은 바꾸지 않는다.
+// 서버가 줄바꿈을 빈칸으로 합치고 앞뒤를 잘라 보내므로(짝이 잘린 '**'·줄 가운데 온 '###') 줄 단위 규칙(note-preview.mjs)으로는 걷히지 않는다.
+export function plainSnippet(text) {
+  const s = String(text ?? '');
+  if (!/[#|*`~_>\[\]-]/.test(s)) return s;
+  return s
+    .replace(/!?\[([^\]]*)\]\((?:https?:|mailto:|\/)[^)\s]*\)/g, '$1')
+    .replace(/(^|[\s…|])[-*+]\s+\[[ xX]\](?=\s|$)/g, '$1')
+    .replace(/(^|[\s…|])#{1,6}(?=\s|$)/g, '$1').replace(/^>+\s+/, '')
+    .replace(/\*\*|~~|`+/g, '')
+    .replace(/(^|[\s…|(])__(?=\S)|(\S)__(?=$|[\s….,)|])/g, '$1$2')
+    .replace(/(^|[\s…|]):?-{3,}:?(?=[\s…|]|$)/g, '$1')
+    .replace(/\s*\|[\s|]*/g, ' · ')
+    .replace(/\s+/g, ' ').replace(/^(…?)\s*(?:· )+/, '$1').replace(/(?: ·)+\s*(…?)$/, '$1').trim();
+}
+
 const time = v => { const n = Date.parse(v || ''); return Number.isFinite(n) ? n : -Infinity; };
 // 최근 것 먼저(occurred_at 내림차순, 같으면 id). 서버와 같은 순서.
 // SEARCH-선택옮기기 ④: 서버 snippet에 정리 전 꼬리표 글자('{종류:회의자료,조직:공공기관사업본부,주제:본부집행위}')가 그대로 오면
 // 이름(키)은 빼고 값만 '회의자료 · 공공기관사업본부 · 본부집행위'로 보인다. 그 밖의 글자는 그대로.
 export function tidySnippet(text) {
   if (typeof text !== 'string' || !text) return text;
-  return text.replace(/\{([^{}]*:[^{}]*)\}/g, (all, body) => {
+  return plainSnippet(text.replace(/\{([^{}]*:[^{}]*)\}/g, (all, body) => {
     const values = body.split(',').map(part => { const at = part.indexOf(':'); return (at >= 0 ? part.slice(at + 1) : part).replace(/^"|"$/g, '').trim(); }).filter(Boolean);
     return values.length ? values.join(' · ') : all;
-  }).replace(/\s+/g, ' ').trim();
+  })).replace(/\s+/g, ' ').trim();
 }
 export function byRecent(a, b) {
   const d = time(b.occurred_at) - time(a.occurred_at);
@@ -148,7 +164,7 @@ export function filterEvents(events, words) {
     const inTitle = includesAll(title, words);
     out.push({
       kind: 'schedule', source: 'google_event', id: String(e.id), calendar_id: e.calendarId || null,
-      title: title || '(제목 없음)', matched_in: inTitle ? 'title' : 'body', snippet: inTitle ? null : snippetAround(place, words),
+      title: title || '(제목 없음)', matched_in: inTitle ? 'title' : 'body', snippet: inTitle ? null : tidySnippet(snippetAround(place, words)),
       occurred_at: e.start || null, day: e.allDay ? String(e.start || '').slice(0, 10) : null, state: null,
       place_label: inTitle && place ? place : null
     });
@@ -167,7 +183,7 @@ export function filterTasks(tasks, words) {
     const inTitle = includesAll(title, words), done = t.status === 'completed';
     out.push({
       kind: 'task', source: 'google_task', id: String(t.id), title: title || '(제목 없음)',
-      matched_in: inTitle ? 'title' : 'body', snippet: inTitle ? null : snippetAround(notes, words),
+      matched_in: inTitle ? 'title' : 'body', snippet: inTitle ? null : tidySnippet(snippetAround(notes, words)),
       occurred_at: (done ? t.completed : null) || t.due || t.updated || null, day: null, state: done ? 'done' : null
     });
   }
@@ -179,7 +195,7 @@ function cleanItem(raw) {
   if (!raw || typeof raw !== 'object' || !raw.id) return null;
   const s = v => (v == null ? null : String(v));
   return {
-    kind: s(raw.kind), source: s(raw.source), id: String(raw.id), title: s(raw.title) || '(제목 없음)',
+    kind: s(raw.kind), source: s(raw.source), id: String(raw.id), title: plainSnippet(s(raw.title)) || '(제목 없음)',
     matched_in: ['title', 'body', 'attachment'].includes(raw.matched_in) ? raw.matched_in : 'title',
     snippet: tidySnippet(s(raw.snippet)), occurred_at: s(raw.occurred_at), day: s(raw.day),
     state: ['held', 'done', 'cancelled'].includes(raw.state) ? raw.state : null,

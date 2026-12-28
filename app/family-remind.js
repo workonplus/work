@@ -7,12 +7,9 @@
 // - FORGET-업무노트(2026-11-28 사용자 결정): 같은 부품을 kind 'work'로 한 번 더 붙이면 '업무 · 기억할 것'(업무 노트, family-note-send.mjs LISTS.work).
 //   규칙·본 기록·[↻ 다른 줄]·줄 ⋯ [과거 기록으로]가 모두 같고, 칸 이름과 읽는 노트만 다르다.
 // - FORGET-업무메모입력(2026-12-12 사용자 결정 "잊지말기 창에 업무 기록으로 수기로 입력해서 보낼 입력창 하나 … 랜덤으로 3개씩 보여주는 건 유지"):
-//   업무 칸에만 한 줄 입력칸. Enter = 업무 노트 맨 위 '☐ 메모' 한 줄(family-note-send.js addLineHere — [업무 노트에]와 같은 길, 서버 저장,
-//   업무 노트가 아직 없으면 처음 한 번 폴더를 골라 만든다). 빈 글은 막고, 더한 뒤 입력칸을 비우고 초점은 그대로, 실패하면 글을 남기고 상태 줄에 알린다.
-//   업무 칸은 처음부터 늘 머리 줄 + 입력칸을 그리고(열 때 최종 모양, basket.js가 정적으로 붙임), 줄은 읽은 뒤 칸 안에 채운다.
-//   노트를 못 읽은 채로는 쓰지 않는다(있는 업무 노트를 모른 채 새로 만들지 않게).
-// - FORGET-가족메모입력(2026-12-13 사용자 결정 "가족에도 위에처럼 입력창 하나 추가"): 가족 칸에도 같은 한 줄 입력칸.
-//   Enter = 가족 '잊지 말기' 노트 맨 위 '☐ 메모' 한 줄([가족 노트에]와 같은 길). 가족 칸은 가족 노트가 있을 때만 그리므로(없으면 칸 없음) 입력칸도 그때만 보인다.
+//   한 줄 입력칸. Enter = 그 노트 맨 위 '☐ 메모' 한 줄(family-note-send.js addLineHere, 업무 노트가 없으면 처음 한 번 폴더를 골라 만든다).
+//   빈 글은 막고, 더한 뒤 비우고 초점은 그대로, 실패하면 글을 남기고 상태 줄에 알린다. 노트를 못 읽은 채로는 쓰지 않는다(새로 만들지 않게).
+//   업무 칸은 처음부터 늘 머리 줄 + 입력칸을 그리고, 줄은 읽은 뒤 칸 안에 채운다. 가족 칸(2026-12-13 사용자 결정)은 가족 노트가 있을 때만.
 //   입력칸은 처음 한 번 만들고 다시 그리기(paintNow)는 그 위 칸만 바꾼다(입력 글·초점·폰 자판을 빼앗지 않음).
 import {esc} from './notice-box.mjs';
 import {seoulDateKey} from './meeting-time.js';
@@ -39,11 +36,14 @@ export async function readRemindNote(rt, kind = 'family') {
   return Array.isArray(rows) && rows[0]?.id ? rows[0] : null;
 }
 
-export function mountFamilyRemind(host, {rt = window.KPTURuntime, win = window, kind = 'family', onState = null} = {}) {
+export function mountFamilyRemind(host, {rt = window.KPTURuntime, win = window, kind = 'family', onState = null, onRead = null} = {}) {
   if (!host) return null;
   const spec = listSpec(kind), head = esc(spec.head), work = spec.kind === 'work';
   // known: 서버에서 한 번 읽어 본 뒤(없음·실패 포함) 참. onState(HOME-오늘한장 홈 '기억할 것' 줄)는 그릴 때마다 {known, count, first}를 받는다.
   // failed(요청 4823): 물어봤지만 못 읽음 — '없음'과 구분한다.
+  // find: 찾는 동안은 고른 3줄 대신 맞는 줄 모두(없으면 칸째 없음, 장부 Q8).
+  let find = null, found = [];
+  const rows = () => (find ? found : picks);
   let note = null, picks = [], total = 0, run = 0, status = '', loaded = false, adding = false, known = false;
   const ws = () => rt.context?.read?.()?.workspace?.id || '';
   // 다시 그리는 칸(main)과 처음 한 번만 만드는 입력 줄(업무 칸만).
@@ -71,16 +71,17 @@ export function mountFamilyRemind(host, {rt = window.KPTURuntime, win = window, 
   // 잠금 대상 아님(사용자 12/3 15:55): 이 카드는 노트 폴더·통화·텔레그램 잠금과 상관없이 늘 줄을 그린다(화면 가림이지 보안 경계가 아님). 노트 화면에서 그 노트를 열 때의 잠금은 그대로.
   function paintNow() {
     onState?.({known, failed: known && !loaded && !!ws(), count: note ? picks.length : 0, first: note ? (picks[0]?.text || '') : ''});
-    const lines = !!note && picks.length > 0;
+    const shown = rows(), lines = !!note && shown.length > 0;
+    if (find && !lines) { host.hidden = true; main.innerHTML = ''; return; }
     // 업무 칸은 처음부터 늘 머리 줄 + 입력칸(열 때 최종 모양 — 노트를 읽은 뒤 칸이 새로 끼어들어 아래 목록·열린 메뉴를 밀지 않게).
     // 줄은 읽은 뒤에 칸 안에 채운다. 가족 칸은 가족 노트가 있을 때만(줄이 없어도 노트가 있으면 머리 줄 + 입력칸).
     if (!note && !work) { host.hidden = true; main.innerHTML = ''; return; }
     host.hidden = false;
     // 공용 상자(notice-box: .nbx 머리 줄·줄·⋯·상태 줄) 그대로. 이 칸 CSS는 자리만 정한다(basket.css).
-    const other = total > picks.length ? '<button type="button" class="row-act" data-fam-other>↻ 다른 줄</button>' : '';
+    const other = !find && total > picks.length ? '<button type="button" class="row-act" data-fam-other>↻ 다른 줄</button>' : '';
     const open = note?.id ? '<button type="button" class="row-act" data-fam-open>노트 열기 ›</button>' : '';
-    main.innerHTML = `<div class="nbx-head"><span class="nbx-title">${head}</span>${picks.length ? `<span class="nbx-faint">${picks.length}/${total}</span>` : ''}<span class="nbx-acts">${other}${open}</span></div>`
-      + (lines ? `<ul class="nbx-list">${picks.map(p => `<li class="nbx-item" data-fam-line="${esc(p.key)}"><p class="nbx-body fam-remind-text">${esc(p.text)}</p><button type="button" class="icon-btn nbx-more" data-fam-more="${esc(p.key)}" aria-label="${esc(`메뉴: ${p.text}`)}" aria-haspopup="true" aria-expanded="false"><span class="more-dots" aria-hidden="true">⋯</span></button></li>`).join('')}</ul>` : '')
+    main.innerHTML = `<div class="nbx-head"><span class="nbx-title">${head}</span>${shown.length ? `<span class="nbx-faint">${shown.length}/${total}</span>` : ''}<span class="nbx-acts">${other}${open}</span></div>`
+      + (lines ? `<ul class="nbx-list">${shown.map(p => `<li class="nbx-item" data-fam-line="${esc(p.key)}"><p class="nbx-body fam-remind-text">${esc(p.text)}</p><button type="button" class="icon-btn nbx-more" data-fam-more="${esc(p.key)}" aria-label="${esc(`메뉴: ${p.text}`)}" aria-haspopup="true" aria-expanded="false"><span class="more-dots" aria-hidden="true">⋯</span></button></li>`).join('')}</ul>` : '')
       + `<p class="nbx-status" role="status" aria-live="polite" data-fam-status>${esc(status)}</p>`;
   }
   async function save(next) {
@@ -101,12 +102,18 @@ export function mountFamilyRemind(host, {rt = window.KPTURuntime, win = window, 
     if (!ok && loaded) return;
     note = row; loaded = ok; known = true;
     const got = compute();
-    paint();
+    paint(); onRead?.();
     if (got.next) await save({...got.next});
+  }
+  const look = () => { found = find && note ? remindLines(listDocOf(note)).filter(l => find.hit(l.text)) : []; };
+  function setFind(next) {
+    if (!next && !find) return 0;
+    find = next || null; look(); paint();
+    return found.length;
   }
   function compute() {
     const got = pickToday(note ? remindLines(listDocOf(note)) : [], readRemind(note?.metadata), seoulDateKey());
-    picks = got.picks; total = got.total;
+    picks = got.picks; total = got.total; look();
     return got;
   }
   async function other() {
@@ -146,16 +153,16 @@ export function mountFamilyRemind(host, {rt = window.KPTURuntime, win = window, 
     if (b.dataset.famOther !== undefined) { void other(); return; }
     if (b.dataset.famOpen !== undefined) { void openNote(); return; }
     const key = b.dataset.famMore;
-    const line = key && picks.find(p => p.key === key);
+    const line = key && rows().find(p => p.key === key);
     if (line) void openRemindMenu(b, {rt, noteId: note.id, text: line.text, kind: spec.kind, row: b.closest('li'),
       onOpen: () => void openNote(),
       onMoved: () => { status = ''; },
       onUndone: () => { status = ''; },
       onFail: message => { status = message; paint(); }});
   });
-  win.addEventListener('kptu:session-changed', () => { run++; note = null; picks = []; total = 0; status = ''; loaded = false; known = false; if (input) input.value = ''; paint(); });
+  win.addEventListener('kptu:session-changed', () => { run++; note = null; picks = []; found = []; total = 0; status = ''; loaded = false; known = false; if (input) input.value = ''; paint(); });
   // 노트 화면에서 줄을 옮기거나 노트를 고치면 다시 읽는다(family-remind-menu.js가 보냄).
   win.addEventListener(REMIND_CHANGED, () => { if (host.isConnected) void refresh(); });
   paint();
-  return {refresh};
+  return {refresh, setFind};
 }
