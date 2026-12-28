@@ -1,6 +1,7 @@
 // TGSEND2 PR4(요청 4636): 텔레그램 '보낼 글 확인'의 서버 읽기·쓰기 한 곳. 확인 칸(tg-confirm.js)과 맨 위 알림 줄(tg-confirm-notice.js)이 같은 값을 본다.
 // - 기다리는 초안: app_tg_send_drafts_open(일반 로그인·허용된 작업공간만 — 서버가 정함) + 첨부는 app_tg_sends 주인 읽기 정책으로.
-// - 보내기: tg-send ?action=app-confirm — 사람 단추(위임 열쇠 거절). 안 보냄: app_tg_send_app_cancel. 이 파일은 초안을 만들거나 고치지 않는다.
+// - 보내기: tg-send ?action=app-confirm — 사람 단추(위임 열쇠 거절). 안 보냄: app_tg_send_app_cancel. 초안은 만들지 않는다.
+// - 글 고치기: app_tg_send_app_edit(사람 화면만 — 위임 열쇠 거절). 받는 사람·파일은 보내지 않는다(서버도 받지 않음). 답(글·해시·기한)이 곧 화면 값이다.
 // - 값은 메모리에만 둔다(기기 저장 없음). 로그인한 사람이 바뀌면 비운다.
 import {draftView} from './tg-confirm-model.mjs';
 
@@ -35,6 +36,18 @@ export function refreshWaiting(rt = window.KPTURuntime) {
 }
 
 export const sendDraft = (rt, d) => rt.api(`${FN}?action=app-confirm`, {method: 'POST', body: {draft_id: d.id, content_hash: d.hash}, singleFlight: false, timeoutMs: 60000});
+/** 보낼 글 고치기(글이 같으면 기한만 새로). 서버가 저장한 글·해시·기한으로 값을 바꿔 돌려준다. 거절은 던진다(까닭은 editCode로). */
+export async function editDraft(rt, d, text) {
+  const who = owner;
+  const out = await rt.api(`${RPC}app_tg_send_app_edit`, {method: 'POST', body: {p_job: d.id, p_hash: d.hash, p_text: text}, singleFlight: false});
+  if (out?.ok !== true || out.draft_id !== d.id || typeof out.text !== 'string') throw Object.assign(new Error('edit'), {serverCode: String(out?.reason || '')});
+  const next = {...d, text: out.text, hash: String(out.content_hash), until: String(out.expires_at)};
+  if (who === owner) {
+    turn++; flight = null; // 저장보다 먼저 떠난 읽기가 늦게 와서 옛 글을 다시 보이지 않게 버린다
+    if (value) put({...value, drafts: value.drafts.map(x => (x.id === d.id && x.hash === d.hash ? next : x))});
+  }
+  return next;
+}
 export const cancelDraft = (rt, id) => rt.api(`${RPC}app_tg_send_app_cancel`, {method: 'POST', body: {p_job: id}, singleFlight: false});
 export async function setAlways(rt, on) {
   await rt.api(`${RPC}app_tg_send_always_set`, {method: 'POST', body: {p_on: on}, singleFlight: false});

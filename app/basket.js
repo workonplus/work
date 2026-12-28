@@ -455,7 +455,9 @@ function paintNavKind(){
 }
 window.addEventListener('kptu:view-changed',paintNavKind);
 // The list holds only 처리 전 updates (미분류: not held, gone nowhere yet).
-forget=mountForgetList(root.querySelector('[data-basket-rows]'),{rt,statusEl:root.querySelector('[data-forget-status]'),
+// remindCards: 맨 위 '기억할 것' 칸들(아래에서 붙인다). 찾는 동안에는 목록과 같은 판정으로 거른다.
+let remindCards=[];
+forget=mountForgetList(root.querySelector('[data-basket-rows]'),{rt,cards:find=>remindCards.reduce((n,c)=>n+c.setFind(find),0),statusEl:root.querySelector('[data-forget-status]'),
   updates:()=>({loading:!!loadingRun&&!notes.length,items:updateItems()}),
   onUpdateAct:(id,act,button)=>void updateAct(id,act,button),
   updateStamps:()=>loadingRun&&!notes.length?null:visibleNotes(notes,links,'unclassified',docs).map(n=>String(n.created_at||'')),
@@ -470,7 +472,10 @@ registerScreenFind('forget',{label:'잊지 말기에서 찾기',
 // FAMILY-기억알림: 맨 위 '가족 · 기억할 것' 칸(family-remind.js가 유일한 renderer — 가족 노트가 없거나 비면 칸 없음). 이 파일은 칸 자리만 둔다.
 // V90-HM5: 칸 자리는 업무 → 가족 → 목록 순(가족 기능이 있어 두 묶음이 그려지면 네 덩어리 순서·색은 ui-standard.css 한 곳).
 // FORGET-업무노트: 그 아래 '업무 · 기억할 것' 칸도 같은 부품(kind 'work' — 업무 노트). FORGET-업무메모입력: 업무 칸은 노트가 없거나 비어도 손 메모 입력칸을 그린다.
-const famRemind=mountFamilyRemind(root.querySelector('[data-fam-remind]'),{rt}),workRemind=mountFamilyRemind(root.querySelector('[data-work-remind]'),{rt,kind:'work'});
+// 찾는 중에 노트를 새로 읽으면(onRead) 목록도 다시 그려 '없음'이 맞은 줄과 같이 보이지 않게 한다.
+const onRead=()=>{if(forget.query().trim())forget.paint()};
+const famRemind=mountFamilyRemind(root.querySelector('[data-fam-remind]'),{rt,onRead}),workRemind=mountFamilyRemind(root.querySelector('[data-work-remind]'),{rt,kind:'work',onRead});
+remindCards=[famRemind,workRemind];
 const refreshFamRemind=()=>Promise.all([famRemind.refresh(),workRemind.refresh()]).catch(()=>{});
 void refreshFamRemind();
 // NAV-새로고침제자리: the note side is written to the address (?view=basket&pane=note); the 정리함 itself has no parameter.
@@ -1042,7 +1047,7 @@ async function openBigWriter() {
       put: ({value, text, base: from}) => saveUpdateText(id, {raw_text: text, doc: value, base: from}),
       done: note => { notes = notes.map(n => n.id === id ? note : n); if (selected?.id === id && !busy) { selected = note; if (editing) finishEdit({force:true}); paintDetailState(); paintMode(); } renderList(); }}));
     bigWriter = openUpdateEditWindow({
-      doc: withDoc ? selected.doc : null, text: field.value,
+      doc: withDoc ? selected.doc : null, text: field.value, backKeeps: !withDoc, // 서식 있는 글은 칸으로 돌려받지 못한다: 뒤로가기에서도 묻는다
       save: input => late.run(input, () => same() ? saveBigEdit({doc: input.value, text: input.text}, () => same() && late.open) : Promise.resolve({ok: false, message: '수정 화면이 바뀌어 저장하지 못했어요.'})),
       // UI-크게첨부: [📎 첨부] under the text is the same picker part on this screen's own file batch (upload), so a file chosen
       // in the window is the same selection as on the edit screen and is saved by the existing attachment path.

@@ -314,7 +314,8 @@ for(const viewport of [{width:412,height:915}]){
     await expect(att.locator('.gt-att-row.is-changed .gt-att-name')).toHaveText('임시.txt');
     await att.locator('[data-gt-att-add-input]').setInputFiles([txt('더할 자료.txt')]);
     await expect(att.locator('.gt-att-row.is-new .gt-att-name')).toHaveText('더할 자료.txt');
-    if(viewport.width<761){await page.locator('[data-gt-close]').click();await expect(page.locator('#gtTaskModal')).toBeHidden()}
+    // 기능 점검 12/28: 폰 창은 고친 것(여기서는 붙이려던 파일)이 있으면 닫기 전에 한 번 묻는다. [닫기]를 고르면 지금처럼 버린다.
+    if(viewport.width<761){await page.locator('[data-gt-close]').click();await answerAsk(page,true);await expect(page.locator('#gtTaskModal')).toBeHidden()}
     else{await row(page,'b').locator('[data-gt-edit]').click();await answerAsk(page,true);await expect(page.locator('#gtEditTitle')).toHaveValue('b')}
     await open();
     await expect(att.locator('.gt-att-row .gt-att-name')).toHaveText(['기존 자료.pdf']);
