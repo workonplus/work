@@ -13,7 +13,7 @@ const ANDROID = 'Mozilla/5.0 (Linux; Android 14; wv) AppleWebKit/537.36 Chrome/1
 const TOKEN = 'fake_fcm_token-0123456789abcdefghij:XYZ';
 const FOLDER = 'https://drive.google.com/drive/folders/abcdefghij12';
 
-async function boot(page, {app = false, features = ['calls', 'telegram'], mcp = true, hold = null} = {}) {
+async function boot(page, {app = false, features = ['calls', 'telegram'], mcp = true, hold = null, drive = true} = {}) {
   const user = {id: 'ps-user', email: 'ps@example.org'}, workspace = {id: 'ps-workspace', name: 'QA', slug: 'qa'};
   const state = {name: '처음 이름', prefs: null, viewPrefs: {}, devices: [], mcp: mcp ? {workspace_id: workspace.id, enabled: false, revoked_before: null} : null,
     patches: [], push: [], backups: [], mcpPatches: [], errors: []};
@@ -72,6 +72,7 @@ async function boot(page, {app = false, features = ['calls', 'telegram'], mcp = 
       else data = {ok: true, connected: true, last_at: '2026-11-20T03:00:00Z', folder_url: FOLDER, folder_name: 'WORK ON+ 백업', keep_weeks: 4,
         kinds: [{key: 'notes', label: '노트', count: 240}, {key: 'reports', label: '조직 보고 · 사업 보고', count: 258}, {key: 'family', label: '가족 기록', count: 3, default: false}]};
     }
+    else if (path === '/functions/v1/workspace-drive' && url.searchParams.get('action') === 'gather-folders' && !drive) { status = 409; data = {ok: false, error: 'google_not_connected'}; }
     else if (path === '/functions/v1/workspace-drive' && url.searchParams.get('action') === 'gather-folders') data = {ok: true, root_name: 'WORK ON+', root_url: FOLDER};
     else if (path === '/rest/v1/app_mcp_settings' && method === 'PATCH') { const b = body(); state.mcpPatches.push(b); Object.assign(state.mcp, b); data = [state.mcp]; }
     else if (path === '/rest/v1/app_mcp_settings') data = state.mcp ? [state.mcp] : [];
@@ -131,54 +132,63 @@ for (const width of [390, 1280]) test(`첫 화면은 묶음별 한 줄 메뉴만
   expect(state.errors).toEqual([]);
 });
 
-// STAB124: 첫 화면은 장 요약(알림·백업·드라이브 …)을 다 받은 뒤 한 번에 그린다 — 처음 그려진 모양이 이미 최종 줄·요약을 다 가지고 있어야 한다(AGENTS.md 4절).
-// (그 뒤 장 안에서 일어나는 정당한 새로 읽기는 보지 않는다 — 처음 그려진 모양만 본다.)
-test('내 프로필 첫 화면은 처음 그려질 때 이미 최종 줄·요약을 다 가지고 있다', async ({page}) => {
-  await page.addInitScript(() => {
-    window.__firstRoot = null;
-    window.__rootShots = [];
-    const watch = () => {
-      const el = document.querySelector('#psRoot');
-      if (!el) return false;
-      new MutationObserver(() => {
-        if (!el.querySelector('[data-ps-open]')) return;
-        const rows = [...el.querySelectorAll('[data-ps-open]')].map(r => r.innerText.replace(/\s+/g, ' ').trim());
-        window.__rootShots.push(rows);
-        if (!window.__firstRoot) window.__firstRoot = rows;
-      }).observe(el, {childList: true, subtree: true});
-      return true;
-    };
-    const t = setInterval(() => { if (watch()) clearInterval(t); }, 1);
-  });
-  await boot(page);
-  await expect(root(page).locator('[data-ps-open]')).toHaveCount(9);
-  const first = await page.evaluate(() => window.__firstRoot);
-  expect(first, '처음 그려진 첫 화면 줄').toHaveLength(9);
-  const want = [/이름\s*처음 이름/, /홈 칸.*켜짐/, /글쓰기 손잡이.*양쪽/, /알림 설정.*폰 없음 · 조용한 시간 22–07/, /내 기록 백업.*마지막 11\/20/, /구글 드라이브.*WORK ON\+ 폴더/, /Claude 연결.*꺼짐/, /계정/, /사용 현황/];
-  want.forEach((re, i) => expect(first[i], `처음 그려진 ${i + 1}번째 줄`).toMatch(re));
-  // 열고 가만히 둔 동안 줄·요약이 한 번도 바뀌지 않는다(그려진 횟수가 아니라 '모양이 바뀐 적 없음'을 본다 — 같은 모양을 두 번 그리는 것은 눈에 안 보이므로 세지 않는다).
-  await page.waitForTimeout(300);
+// 12/28 '내 프로필도 느려': 줄은 요약(알림·백업·드라이브 …)을 기다리지 않고 곧바로 다 그린다. 요약은 오는 대로 그 줄 오른쪽에만 채우고 줄 수·차례·자리는 바뀌지 않는다(AGENTS.md 4절).
+const LABELS = ['이름', '홈 칸', '글쓰기 손잡이', '알림 설정', '내 기록 백업', '구글 드라이브', 'Claude 연결', '계정', '사용 현황'];
+const watchRoot = page => page.addInitScript(() => {
+  window.__rootShots = [];
+  const t = setInterval(() => {
+    const el = document.querySelector('#psRoot');
+    if (!el) return;
+    clearInterval(t);
+    new MutationObserver(() => {
+      const rows = [...el.querySelectorAll('[data-ps-open]')];
+      if (rows.length) window.__rootShots.push(rows.map(r => [r.querySelector('.sl-label').textContent, r.querySelector('.sl-sum')?.textContent || '']));
+    }).observe(el, {childList: true, subtree: true, characterData: true});
+  }, 1);
+});
+for (const width of [412, 1280]) test(`내 프로필은 요약 답이 하나도 안 와도 줄을 모두 그리고, 요약은 제자리에만 채운다 (${width}px)`, async ({page}) => {
+  await page.setViewportSize({width, height: 900});
+  await watchRoot(page);
+  const held = [];
+  let free = false;
+  const hold = ({path, url}) => {
+    const late = /^\/functions\/v1\/(phone-push|record-backup|workspace-drive|drive-summary|ai-assist)/.test(path) || /app_mcp_settings|app_push_devices/.test(path)
+      || (path === '/rest/v1/app_profiles' && /display_name|notify_prefs/.test(url.searchParams.get('select') || ''));
+    return free || !late ? undefined : new Promise(release => held.push(release));
+  };
+  await boot(page, {hold}); // boot은 첫 화면(#psRoot)이 보일 때까지 기다린다 — 붙잡힌 채로 보여야 한다
+  const rows = root(page).locator('[data-ps-open]');
+  await expect(rows.locator('.sl-label')).toHaveText(LABELS);
+  await expect(rows.nth(3).locator('.sl-sum')).toHaveCount(0);
+  await rows.nth(3).evaluate(el => { window.__pushRow = el; });
+  const spots = () => rows.evaluateAll(list => list.map(el => [Math.round(el.getBoundingClientRect().top + scrollY), Math.round(el.getBoundingClientRect().height)]));
+  const before = await spots();
+  free = true; held.forEach(release => release());
+  await expect(rows).toHaveText([/이름\s*처음 이름/, /홈 칸.*켜짐/, /글쓰기 손잡이.*양쪽/, /알림 설정.*폰 없음 · 조용한 시간 22–07/, /내 기록 백업.*마지막 11\/20/, /구글 드라이브.*WORK ON\+ 폴더/, /Claude 연결.*꺼짐/, /계정/, /사용 현황/]);
+  expect(await rows.nth(3).evaluate(el => el === window.__pushRow)).toBe(true); // 줄을 갈아 끼우지 않았다(누르는 중인 누름을 놓치지 않게)
   const shots = await page.evaluate(() => window.__rootShots);
-  shots.forEach((rows, i) => expect(rows, `${i + 1}번째로 그려진 모양`).toEqual(first));
+  expect(shots.map(s => s.map(r => r[0]))).toEqual(shots.map(() => LABELS));
+  expect(await spots()).toEqual(before);
 });
 
-// STAB124d: 내 프로필 읽기가 겹치면(처음 열기 + 화면 이동 알림 등) 같은 장의 읽기도 겹친다. 밀린 앞 읽기는 요약을 알리지 않고 끝나고
-// 뒤 읽기가 이어서 알리는데, 앞 읽기가 끝날 때 '요약 없음'으로 정하면 첫 화면이 빈 '알림 설정' 줄로 먼저 그려진다(merge 줄 거듭 시험에서 110번 중 2번).
-// 운에 맡기지 않고 순서를 정한다: '알림 설정' 장의 설정 읽기를 모두 붙잡고 → 내 프로필 읽기를 한 번 더 부르고 → 앞 읽기들을 먼저 풀고 → 마지막 읽기를 늦게 푼다.
-test('같은 장의 읽기가 겹쳐도 앞 읽기가 먼저 끝날 때 첫 화면을 빈 요약으로 그리지 않는다', async ({page}) => {
-  await page.addInitScript(() => {
-    window.__firstRoot = null;
-    const watch = () => {
-      const el = document.querySelector('#psRoot');
-      if (!el) return false;
-      new MutationObserver(() => {
-        if (!el.querySelector('[data-ps-open]') || window.__firstRoot) return;
-        window.__firstRoot = [...el.querySelectorAll('[data-ps-open]')].map(r => r.innerText.replace(/\s+/g, ' ').trim());
-      }).observe(el, {childList: true, subtree: true});
-      return true;
-    };
-    const t = setInterval(() => { if (watch()) clearInterval(t); }, 1);
-  });
+// 먼저 그려 둔 줄이 '없음'으로 밝혀지면 지우지 않고 누를 수 없는 줄로 둔다 — 아래 줄이 밀려 다른 줄이 눌리지 않게.
+test('드라이브가 연결 안 된 것으로 밝혀져도 줄 수·자리는 그대로, 그 줄만 못 누른다', async ({page}) => {
+  let release; const gate = new Promise(r => { release = r; });
+  await boot(page, {drive: false, hold: ({path}) => path === '/functions/v1/workspace-drive' ? gate : undefined});
+  const rows = root(page).locator('[data-ps-open]'), drive = root(page).locator('[data-ps-open="drive"]');
+  await expect(rows.locator('.sl-label')).toHaveText(LABELS);
+  await expect(drive).toBeEnabled();
+  const spots = () => rows.evaluateAll(list => list.map(el => Math.round(el.getBoundingClientRect().top + scrollY))), before = await spots();
+  release();
+  await expect(drive).toBeDisabled();
+  await expect(drive.locator('.sl-sum')).toHaveText('연결 안 됨');
+  expect(await spots()).toEqual(before);
+});
+
+// STAB124d: 내 프로필 읽기가 겹치면(처음 열기 + 화면 이동 알림 등) 같은 장의 읽기도 겹친다. 밀린 앞 읽기는 요약을 알리지 않고 끝나고 뒤 읽기가 이어서 알린다.
+// 순서를 정해 본다: '알림 설정' 장의 설정 읽기를 모두 붙잡고 → 내 프로필 읽기를 한 번 더 부르고 → 앞 읽기들을 먼저 풀고 → 마지막 읽기를 늦게 푼다.
+test('같은 장의 읽기가 겹쳐도 알림 설정 요약은 빈 글에서 마지막 값으로 한 번만 바뀐다', async ({page}) => {
+  await watchRoot(page);
   const held = [];
   let free = false;
   const hold = ({path, url, method}) => {
@@ -191,17 +201,18 @@ test('같은 장의 읽기가 겹쳐도 앞 읽기가 먼저 끝날 때 첫 화�
   const before = held.length;
   await page.evaluate(() => { void window.KPTUProfileSettings.reload(); });
   await expect.poll(() => held.length).toBeGreaterThan(before);
-  // 앞 읽기들을 먼저 끝낸다(밀린 읽기 — 요약을 알리지 않는다). 그 사이 첫 화면이 그려지면 안 된다.
+  // 앞 읽기들을 먼저 끝낸다(밀린 읽기 — 요약을 알리지 않는다).
   const last = held.length - 1;
   held.slice(0, last).forEach(release => release());
-  await page.waitForTimeout(400);
-  expect(await page.evaluate(() => window.__firstRoot), '앞 읽기만 끝난 사이에 그려진 첫 화면').toBeNull();
+  await expect(root(page).locator('[data-ps-open]')).toHaveCount(9);
+  await expect(root(page).locator('[data-ps-open="push"] .sl-sum')).toHaveCount(0);
   free = true;
   held.slice(last).forEach(release => release());
   await booted;
   await expect(root(page).locator('[data-ps-open]')).toHaveCount(9);
-  const first = await page.evaluate(() => window.__firstRoot);
-  expect(first[3], '처음 그려진 알림 설정 줄').toMatch(/알림 설정.*폰 없음 · 조용한 시간 22–07/);
+  await expect(root(page).locator('[data-ps-open="push"] .sl-sum')).toHaveText('폰 없음 · 조용한 시간 22–07');
+  const seen = await page.evaluate(() => [...new Set(window.__rootShots.map(rows => rows[3][1]))]);
+  expect(seen).toEqual(['', '폰 없음 · 조용한 시간 22–07']);
 });
 
 test('주소로 바로 연 장(새로고침): ‹는 내 프로필 첫 화면으로', async ({page}) => {
@@ -345,8 +356,8 @@ test('운영자 아닌 사람: 사용 현황 줄 없음, 주소로 열어도 첫
   await boot(page, {features: [], mcp: false});
   await expect(root(page).locator('[data-ps-open="backup"]')).toBeVisible();
   await expect(root(page).locator('[data-ps-goto]:not([data-ps-goto="lock"])')).toHaveCount(0); // [잠금] 줄(요청 4315)은 모두에게 있다
-  await expect(root(page).locator('[data-ps-open="status"]')).toHaveCount(0);
-  await expect(root(page).locator('[data-ps-open="mcp"]')).toHaveCount(0);
+  await expect(root(page).locator('[data-ps-open="status"]:not([disabled])')).toHaveCount(0);
+  await expect(root(page).locator('[data-ps-open="mcp"]:not([disabled])')).toHaveCount(0);
   await page.goto(appOrigin + '/app/?view=profile&pane=status');
   await expect(root(page)).toBeVisible({timeout: 15000});
   await expect(pageOf(page, 'status')).toBeHidden();
