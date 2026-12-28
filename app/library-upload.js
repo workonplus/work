@@ -1015,7 +1015,9 @@ function luResetTree(){luXOpen.clear();luOpened.clear();luFilterOpen.clear();luS
 async function luLoadFolders(){if(!luWorkspace)return;const w=encodeURIComponent(luWorkspace);try{const [folders,items]=await(read=>luFolderUi?luFolderUi.fresh(read):read())(()=>Promise.all([readLibraryFolders(luApi,luWorkspace),readLibraryFolderItems(luApi,luWorkspace),luNotes().load()]));/* 요청 3885: 방금 옮긴 것이 서버에 들어간 뒤의 목록만 받는다 */luFolders_=Array.isArray(folders)?folders:[];luFolderItems=Array.isArray(items)?items:[];luFoldersReady=true;if(window.KPTURouter?.current==='library')luDrive().changed(luDriveSign())}catch{luFolders_=[];luFolderItems=[];luFoldersReady=false}}
 // SUMMARY-자료요약노트 ①: 이미 요약 노트가 있는 자료(노트 표시 metadata.summary.doc)를 뒤에서 읽어 메뉴 글자를 정한다(library-summary-marks.mjs). 못 읽으면 비워 두고 누를 때 다시 확인한다.
 let luSummaryDocs=new Set();
-async function luLoadSummaryDocs(){if(!luWorkspace)return;try{luSummaryDocs=await(await import('./library-summary-marks.mjs')).readSummaryMarks(luWorkspace)}catch{luSummaryDocs=new Set()}}
+async function luLoadSummaryDocs(){if(!luWorkspace)return;try{luSummaryDocs=await(await import('./library-summary-marks.mjs')).readSummaryMarks(luWorkspace)}catch{luSummaryDocs=new Set()}luSummaryLate()}
+// 답보다 먼저 연 메뉴의 [요약…]은 그 줄만 [요약 보기]로 맞춘다.
+function luSummaryLate(){const b=luActiveMenu&&luMenuPanel.querySelector('[data-lu-sum-open][aria-expanded="false"]'),id=b?.dataset.luSumOpen;if(!luSummaryDocs.has(id))return;const on=b===document.activeElement;b.outerHTML=luSummaryEntryHtml(id);if(on)luMenuPanel.querySelector('[data-lu-summary]').focus()}
 // [요약 ›] › [직접 쓰기]·[요약 보기]: 그 자료를 원문으로 연결한 요약 노트를 '자료 요약' 폴더에 만들거나(없을 때) 있는 노트를 연다. 자료 자체는 건드리지 않는다.
 // SUMMARY-자료요약노트 ④: [요약 ›] › [받기] — AI가 요약을 노트 '자료 요약' 폴더에 만든다(서버가 쓰고, 고친 요약이 있으면 먼저 묻는다). 만드는 중 n건 줄은 summary-ai-start.js가 맡는다.
 async function luAiSummary(id,anchor){const d=luDocuments.find(x=>x.id===id);if(!d)return;try{const m=await import('./summary-ai-start.js');await m.startAiSummary({id:d.id,name:d.title||d.file_name||''},anchor,window.KPTURuntime)}catch(err){notify(err?.message||'요약을 시작하지 못했어요.',{error:true})}}
