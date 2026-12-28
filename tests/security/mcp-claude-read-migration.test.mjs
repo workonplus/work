@@ -170,6 +170,9 @@ test('excluded forever: no function names diary, basket, work journal, call, tra
     && f !== '20261229090000_cloth_care_mcp.sql'
     // HAB-등산: 봇의 하루 적기(app_mcp_w_tgb_habit_set)를 같은 서명·같은 권한으로 다시 만들어 등산 줄을 세지 않게 함(시험은 tests/auth-handoff/repeat-hike-db.test.mjs). 새 app_mcp_ 함수는 만들지 않는다.
     && f !== '20261229150000_repeat_hike.sql'
+    // 앱에서 보낼 글 고치기(20270104000000_tg_send_app_edit, 설계 docs/design/tg-send-2.md 2.7절): 초안 만들기·보낸 글 목록(app_mcp_w_tg_send_prepare·app_mcp_w_tg_sends_list)을 같은 서명·같은 권한으로 다시 만들어
+    // 글 검사를 한 곳으로 모으고 '앱에서 고침' 표시를 더함(시험은 tests/auth-handoff/tg-send-app-edit-db.test.mjs). 새 app_mcp_ 함수는 만들지 않는다.
+    && f !== '20270104000000_tg_send_app_edit.sql'
     && /function (public|private)\.app_mcp_/.test(readFileSync(`supabase/migrations/${f}`, 'utf8')));
   assert.deepEqual(others, []);
 });
