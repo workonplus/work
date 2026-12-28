@@ -224,10 +224,10 @@ export async function odFolderCreate(rt, parentId, name) {
 export const odFolderRename = (rt, folderId, name) => odCall(rt, {action: 'folder-rename', folder_id: folderId, name});
 export const odFolderMove = (rt, folderId, parentId) => odCall(rt, {action: 'folder-move', folder_id: folderId, parent_id: parentId});
 // PHOTO-폴더스위치 ②: contents = 사진·하위 폴더가 든 폴더도(폴더째 원드라이브 휴지통). 서버 옛 판은 빈 폴더만 지우고 409 onedrive_folder_not_empty.
-export const odFolderDelete = (rt, folderId, {contents = false} = {}) => odCall(rt, {action: 'folder-delete', folder_id: folderId, confirm: true, ...(contents ? {contents: true} : {})});
+export const odFolderDelete = (rt, folderId, {contents = false, ...options} = {}) => odCall(rt, {action: 'folder-delete', folder_id: folderId, confirm: true, ...(contents ? {contents: true} : {})}, options);
 // {moved:[{id, from}], failed:{id:이유}}. from = 원래 폴더 id(되돌리기에 씀).
-export async function odPhotosMove(rt, ids, parentId) {
-  const d = await odCall(rt, {action: 'photos-move', ids, parent_id: parentId});
+export async function odPhotosMove(rt, ids, parentId, options = {}) {
+  const d = await odCall(rt, {action: 'photos-move', ids, parent_id: parentId}, options);
   const moved = (Array.isArray(d?.moved) ? d.moved : []).filter(m => m && typeof m.id === 'string').map(m => ({id: m.id, from: typeof m.from === 'string' ? m.from : null}));
   return {moved, failed: d?.failed && typeof d.failed === 'object' ? d.failed : {}};
 }

@@ -65,6 +65,23 @@ for(const width of [412,700]){
   });
 }
 
+// 폴드 접힘(344)·좁은 폰(360): '조직·사업'도 늘 한 줄. 화면 모양 파일(ui-standard.css)이 아직 안 온 첫 그림에서도, 글자를 1.3배로 키워도 두 줄로 접히거나 잘리지 않는다.
+for(const width of [344,360]){
+  test(`MENU-폰막대 ${width}px: 칸 이름은 첫 그림·큰 글자에서도 한 줄`,async({page})=>{
+    await page.setViewportSize({width,height:882});
+    await openHome(page,{features:OPERATOR_MENU_FEATURES,menuLayout:null});
+    expect(await labelsFit(page)).toEqual([]);
+    await page.locator('#appView .mobile-tabs > button > span').evaluateAll(list=>list.forEach(s=>{s.style.fontSize=parseFloat(getComputedStyle(s).fontSize)*1.3+'px';}));
+    expect(await labelsFit(page)).toEqual([]);
+    const lines=await page.evaluate(()=>{
+      for(const l of document.querySelectorAll('link[rel="stylesheet"][href*="ui-standard"]'))l.disabled=true;
+      return [...document.querySelectorAll('#appView .mobile-tabs > button > span')].map(s=>{s.style.fontSize='';const r=document.createRange();r.selectNodeContents(s);return new Set([...r.getClientRects()].map(x=>Math.round(x.top))).size;});
+    });
+    expect(lines).toEqual(lines.map(()=>1));
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  });
+}
+
 test('MENU-폰막대 412px: 숨긴 메뉴는 하단바에 없고, 아래 붙는 메뉴는 하단바 끝',async({page})=>{
   test.setTimeout(90000);
   await page.setViewportSize({width:412,height:844});

@@ -36,7 +36,7 @@ test('메뉴: 색 선택… 아래에 [이름 순으로 정리] 한 줄, 켠 화
 test('저장 길: 끌어서 순서 바꾸기와 같은 sort_order PATCH뿐(새 저장소 없음), 되돌리기 있음', () => {
   const lib = readFileSync('app/library-folders.js', 'utf8');
   const fn = lib.slice(lib.indexOf('async function nameSortFolder'), lib.indexOf('async function dragMoveFolder'));
-  assert.match(fn, /api\(T_FOLDERS\+where\(p\.id\),\{method:'PATCH',prefer:'return=minimal',body:\{sort_order:p\.sort_order\}\}\)/);
+  assert.match(fn, /moves\.moveFolders\(plan\)/); // 요청 3885: 순서 끌기와 같은 바로 반영 길(library-quick-move.js moveFolders)
   assert.match(fn, /이름 순으로 정리했어요 ·/);
   assert.match(fn, /undo:/);
   assert.doesNotMatch(fn, /\/rest\/v1\/(?!app_library_folders)/);
@@ -65,9 +65,11 @@ test('FOLDSORT2 파일·노트: 한 벌의 값(1024 간격)으로 섞어 자연 
 test('FOLDSORT2 저장 길: 파일은 서버 함수(setFolderItemOrder), 노트는 노트 순서 길(notes.setOrder → setNoteOrder) 하나 — 새 표 없음(기기 저장은 browser-storage-audit가 본다)', () => {
   const lib = readFileSync('app/library-folders.js', 'utf8');
   const fn = lib.slice(lib.indexOf('const itemOrderReady'), lib.indexOf('async function dragMoveFolder'));
-  assert.match(fn, /setFolderItemOrder\(api,id,manual,files\)/);
-  assert.match(fn, /notes\.setOrder\(n\.id,n\.order\)/);
-  assert.match(fn, /writeItemOrder\(id,wasManual,prevFiles,prevNotes\)/, '되돌리기는 이전 값과 이전 표시로');
+  const quick = readFileSync('app/library-quick-move.js', 'utf8'); // 요청 3885: 쓰기는 바로 반영 한 곳에서
+  assert.match(fn, /moves\.orderInside\(id,items\.files,items\.notes\)/);
+  assert.match(quick, /await setFolderItemOrder\(api, folderId, /);
+  assert.match(quick, /await notes\.setOrder\(n\.id, /);
+  assert.match(quick, /undo: async \(\) => \(await go\(was\)\)\.ok/, '되돌리기는 이전 값과 이전 표시로');
   assert.match(fn, /Object\.hasOwn\(f,'item_sort'\)/, '서버에 칸이 없으면(적용 전) 하위 폴더만');
   const notes = readFileSync('app/library-notes.js', 'utf8');
   assert.match(notes, /const \{setNoteOrder\} = await import\('\.\/basket-data\.js'\)/);

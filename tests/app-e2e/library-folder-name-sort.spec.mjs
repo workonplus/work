@@ -89,10 +89,11 @@ for(const width of [1280,412])test.describe(`자료실 폴더 이름 순 정리 
     await openLAMenu(page,width);
     await press(page,folderMenuItem(page,'이름 순으로 정리'),width);
     await expect(line(page)).toContainText('이름 순으로 정리했어요');
+    // 화면은 바로 바뀌고 서버 쓰기는 뒤에서 이어진다(요청 3885) — 다 들어간 뒤를 본다.
+    await expect.poll(()=>rowKeys(page,width)).toEqual(NAME_ORDER);await expect.poll(()=>savedOrder(s)).toEqual(NAME_ORDER);
     // 서버: 파일은 함수 한 번(폴더 '정한 순서' + 파일 값), 노트는 노트 순서 값 — 한 벌의 값(1024 간격)으로 섞여 이름 순.
     expect(s.orderCalls.length).toBe(1);expect(s.orderCalls[0].p_manual).toBe(true);
     expect(s.folders.find(f=>f.id===LA).item_sort).toBe('manual');
-    expect(savedOrder(s)).toEqual(NAME_ORDER);
     expect(s.items.find(x=>x.document_id==='d-1').sort_order).toBe(1024);expect(s.notes.find(n=>n.id===N1).metadata.order).toBe(5120);
     expect(s.notes.find(n=>n.id===N1).metadata.folder_id).toBe(NA,'노트 폴더는 그대로');
     expect(s.folders.find(f=>f.id===LB).item_sort,'다른 폴더는 그대로').toBe(null);
@@ -132,6 +133,7 @@ test.describe('자료실 폴더 이름 순 정리 — 정리 뒤 새로 들어�
     await enterLA(page,1280);
     await openLAMenu(page,1280);await press(page,folderMenuItem(page,'이름 순으로 정리'),1280);
     await expect(line(page)).toContainText('이름 순으로 정리했어요');
+    await expect.poll(()=>savedOrder(s)).toEqual(NAME_ORDER); // 뒤에서 하는 저장이 끝난 뒤
     // 다른 기기에서 옮긴 것처럼 서버 줄을 바꾸고 다시 불러온다(옮기면 서버가 값을 비움).
     Object.assign(s.items.find(x=>x.document_id==='d-new'),{folder_id:LA,sort_order:null});
     Object.assign(s.items.find(x=>x.document_id==='d-2'),{folder_id:LB,sort_order:null});

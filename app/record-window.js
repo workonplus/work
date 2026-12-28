@@ -4,6 +4,6 @@
 // (ok closes the window). textOnly: the field keeps letters only (the link summary), so save gets value = null.
 import {openEdWindow} from './ed-window.js';
 
-export function openRecordEditWindow({doc = null, text = '', title = '큰 창에서 수정', aria = '저장', placeholder = '', limit = 0, textOnly = false, draft = false, save, onClose = () => {}} = {}) {
-  return openEdWindow({title, doc, text, limit, textOnly, draft, placeholder, save: {aria, run: save}, onClose});
+export function openRecordEditWindow({doc = null, text = '', title = '큰 창에서 수정', aria = '저장', placeholder = '', limit = 0, textOnly = false, draft = false, backKeeps = false, save, onClose = () => {}} = {}) {
+  return openEdWindow({title, doc, text, limit, textOnly, draft, backKeeps, placeholder, save: {aria, run: save}, onClose});
 }

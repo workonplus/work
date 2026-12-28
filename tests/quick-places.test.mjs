@@ -113,3 +113,63 @@ test('노트 순서 저장 모듈: 순서와 폴더 정렬을 함께 바꾸고, 
   const ok = await run(false); assert.deepEqual([ok.notes[1].metadata.order, ok.sort, ok.again, ok.sent.length], [512, 'manual', 0, 2]);
   const no = await run(true); assert.deepEqual([no.notes[1].metadata, no.sort, no.again], [{folder: '가'}, 'changed', 1]);
 });
+
+// ---- 남은 곳(2026-12-28): 폴더 이름·색·이름 순 정리, 노트 폴더 순서 ----
+function folderDesk({deny = () => false} = {}) {
+  const folders = [{id: 'f1', name: '가', color: null, item_sort: null, parent_id: null, sort_order: 1024}, {id: 'f2', name: '나', color: null, parent_id: null, sort_order: 2048}];
+  const items = [{document_id: 'd1', folder_id: 'f1', sort_order: null}, {document_id: 'd2', folder_id: 'f1', sort_order: null}], note = {id: 'n1', order: null}, sent = [], seen = [];
+  setFailReport(r => seen.push(r.text));
+  const api = async (path, {body} = {}) => { sent.push(body); await tick(); if (deny(path, body)) throw new Error('거절'); return {ok: true}; };
+  const notes = {inFolder: id => (id === 'f1' ? [note] : []), putOrder: (_, v) => { note.order = v; }, setOrder: async (_, v) => { sent.push({note: v}); await tick(); if (deny('note', v)) throw new Error('거절'); }};
+  return {folders, items, note, sent, seen, moves: createQuickMoves({api, notes, state: () => ({workspace: 'w', items, folders})})};
+}
+
+test('업무 자료 폴더 이름·색: 바로 바뀌고, 이름이 거절돼도 그 사이 옮긴 자리는 그대로', async () => {
+  const d = folderDesk({deny: (_, body) => body?.name === '새 이름'});
+  const name = d.moves.renameFolder('f1', '새 이름'), move = d.moves.moveFolders([{id: 'f1', sort_order: 4096}]), color = d.moves.colorFolder('f1', 3);
+  assert.deepEqual([d.folders[0].name, d.folders[0].sort_order, d.folders[0].color], ['새 이름', 4096, 3]);
+  assert.equal((await name.job).ok, false); assert.ok((await move.job).ok && (await color.job).ok);
+  assert.deepEqual([d.folders[0].name, d.folders[0].sort_order, d.folders[0].color], ['가', 4096, 3]);
+  assert.equal(await color.undo(), true); assert.equal(d.folders[0].color, null); assert.deepEqual(d.sent.at(-1), {p_id: 'f1', p_color: null});
+});
+
+test('업무 자료 [이름 순으로 정리]: 파일·노트·정한 순서 표시가 바로 바뀌고, 노트만 거절되면 노트만 제자리, 그 사이 다른 폴더로 옮긴 자료는 그대로', async () => {
+  const files = [{document_id: 'd2', sort_order: 1024}, {document_id: 'd1', sort_order: 2048}], rows = [{id: 'n1', order: 3072}];
+  const d = folderDesk(), m = d.moves.orderInside('f1', files, rows);
+  assert.deepEqual([d.items.map(x => x.sort_order), d.note.order, d.folders[0].item_sort], [[2048, 1024], 3072, 'manual']);
+  assert.ok((await m.job).ok); assert.equal(await m.undo(), true);
+  assert.deepEqual([d.items.map(x => x.sort_order), d.note.order, d.folders[0].item_sort], [[null, null], null, null]);
+  const n = folderDesk({deny: path => path === 'note'}); assert.equal((await n.moves.orderInside('f1', files, rows).job).ok, false);
+  assert.deepEqual([n.items.map(x => x.sort_order), n.note.order, n.folders[0].item_sort], [[2048, 1024], null, 'manual']);
+  const all = folderDesk({deny: path => path.includes('app_library_folder_order')}), job = all.moves.orderInside('f1', files, rows).job;
+  all.items[0] = {...all.items[0], folder_id: 'f2', sort_order: null}; await job;
+  assert.deepEqual(all.items[0], {document_id: 'd1', folder_id: 'f2', sort_order: null}); assert.equal(all.items[1].sort_order, null);
+});
+
+test('노트 폴더 순서: 이어 바꿔도 누른 순서대로 들어가고, 거울 폴더에는 서버에 실제로 있는 위 폴더를 판으로 보낸다', async () => {
+  const {createNoteFolderOrder} = await import('../app/note-folder-order.js');
+  const run = async deny => {
+    let folders = [{id: 'r', name: '맨 위', parent_id: null, sort_order: 0, record_role: 'work_root'}, ...['a', 'b', 'c'].map((id, i) => ({id, name: id, parent_id: 'r', sort_order: (i + 1) * 1024, record_role: 'work', record_ref: 'L' + id}))];
+    const real = structuredClone(folders), sent = [], again = []; setFailReport(() => {});
+    const api = async (path, {method = 'GET', body} = {}) => {
+      await tick();
+      if (method === 'GET') return [structuredClone(real.find(f => path.includes(`id=eq.${f.id}&`)))];
+      if (!path.includes('app_note_work_folder_edit')) return {}; // 드라이브 맞추기 부탁
+      sent.push(body); if (deny) throw new Error('거절');
+      const f = real.find(x => x.id === body.p_folder); if (f.parent_id !== body.p_base.parent_id) throw new Error('WORK_FOLDER_CHANGED');
+      Object.assign(f, {parent_id: body.p_target, sort_order: body.p_sort}); return {ok: true};
+    };
+    const order = createNoteFolderOrder({rt: {context: {read: () => ({workspace: {id: 'w'}})}, api}, scope: () => 'w', folders: () => folders, putFolder: (id, f) => { folders = folders.map(x => (x.id === id ? f(x) : x)); },
+      nameOnly: () => [], adopt: async () => {}, render: () => {}, reread: () => again.push(1), open: () => {}, moved: () => {}});
+    const line = () => folders.filter(f => f.parent_id === 'r').sort((x, y) => x.sort_order - y.sort_order).map(f => f.id).join('');
+    order.step('c', -1); assert.equal(line(), 'acb'); order.step('c', -1); assert.equal(line(), 'cab');
+    order.drop({id: 'b', parent: 'a', over: '', after: false}); assert.equal(line(), 'ca'); // 위 폴더까지 바뀜
+    order.step('b', 1); order.drop({id: 'b', parent: 'r', over: 'c', after: false}); assert.equal(line(), 'bca'); // 앞 저장이 끝나기 전에 다시 밖으로
+    await order.idle(); await writesSettled(); await tick();
+    return {line: line(), sent, again: again.length, real};
+  };
+  const ok = await run(false); assert.equal(ok.line, 'bca'); assert.equal(ok.again, 0);
+  assert.deepEqual(ok.sent.map(b => [b.p_folder, b.p_base.parent_id, b.p_target]), [['c', 'r', 'r'], ['c', 'r', 'r'], ['b', 'r', 'a'], ['b', 'a', 'r']]);
+  assert.equal(ok.real.filter(f => f.parent_id === 'r').sort((x, y) => x.sort_order - y.sort_order).map(f => f.id).join(''), 'bca');
+  const no = await run(true); assert.equal(no.line, 'abc'); assert.ok(no.again > 0);
+});

@@ -50,8 +50,7 @@ import {loadDocumentCategories} from './document-categories.js';
 import {formatSeoulTime, seoulParts, seoulDateKey, seoulClock} from './meeting-time.js';
 import {offerUndoNotice} from './basket-record-delete.js';
 import {requestTagsHtml, normalizeRequests, noteRequests} from './update-requests.js';
-import {requestBasketNoteFrom, requestLifeOpen, requestNoteDocFrom, requestTaskOpen, takeBasketReturn} from './basket-note-tasks.js';
-import {flashRecord, orgRecordSelector} from './record-flash.js';
+import {takeBasketReturn} from './basket-note-tasks.js';
 import {scopeKey, hasLines, keepLines} from './work-scope-model.mjs';
 import {readKinds, changeKind, changeRule} from './journal-meeting-kinds.js';
 import {mountHomeSummary} from './home-summary.js';
@@ -125,7 +124,7 @@ root.innerHTML = `<div class="journal-head">${HEAD_MARK_HTML}<b class="journal-d
 <div class="journal-top-cols" data-journal-top-cols><section class="journal-group journal-schedule" data-journal-schedule aria-label="그날 일정"></section><section class="journal-tasks" data-journal-tasks aria-label="할 일"></section></div>
 <div class="journal-day-right" data-journal-day-right>
 <section class="journal-done-day" data-journal-done-day aria-labelledby="journalDoneTitle"><div class="journal-schedule-head"><span class="journal-head-name"><h4 class="journal-heading" id="journalDoneTitle" data-journal-done-title>오늘 한 일</h4></span><button type="button" class="journal-schedule-cal" data-journal-diary-open>오늘 일기 ›</button></div>
-<form class="journal-line" data-journal-line data-enter-save novalidate><label class="a11y-only" for="journalLineInput">오늘 한 줄</label>${inputLineHtml({
+<form class="journal-line" data-journal-line data-enter-save novalidate><label class="a11y-only" for="journalLineInput" data-journal-line-name>오늘 한 줄</label>${inputLineHtml({
   input: '<textarea id="journalLineInput" rows="2" data-journal-input data-autogrow data-keep-breaks data-enter-field="single" placeholder="한 줄로 남겨 보세요" aria-describedby="journalLineCount journalLineStatus"></textarea>',
   tools: cameraButtonHtml({attrs: 'data-journal-add-photo'}) + '<input type="file" accept="image/*" multiple hidden data-journal-add-photo-file>',
   left: '<small id="journalLineCount" data-journal-count></small><small class="journal-ai-note" data-journal-ai-note hidden>AI 초안 · 수정해서 [저장]하면 확정</small>',
@@ -267,11 +266,12 @@ const markRefreshing = () => root?.toggleAttribute('data-journal-refreshing', re
 // 따로따로 도착해 같은 계산·그리기를 20여 번 하느라 다음 읽기 시작까지 막혔다(폰은 4배). 읽기 도착은 다음 화면 그림 때 한 번으로 모아 그린다
 // (그리는 주인은 그대로 renderWeekly_ 하나). 사람이 누른 동작(고치기·저장)은 지금처럼 바로 그린다. 모아 둔 그림이 남은 동안도 '다 왔다' 신호는 켜 둔다.
 let weeklyFrame = 0, weeklyBox = false;
+let afterDraw = null; // 다시 그린 뒤마다 부르는 것 하나(창 닫은 뒤 초점 돌려주기, journal-open.js)
 function queueWeekly({refreshBox = true} = {}) {
   if (mode !== 'week') return;
   weeklyBox ||= refreshBox;
   if (weeklyFrame) return;
-  weeklyFrame = requestAnimationFrame(() => { const box = weeklyBox; weeklyFrame = 0; weeklyBox = false; renderWeekly_({refreshBox:box}); markRefreshing(); });
+  weeklyFrame = requestAnimationFrame(() => { const box = weeklyBox; weeklyFrame = 0; weeklyBox = false; renderWeekly_({refreshBox:box}); markRefreshing(); afterDraw?.(); });
   markRefreshing();
 }
 // 하루 카드는 [하루]를 볼 때만 그린다 — [주간 보고]에서 읽기가 도착할 때는 숨은 하루 카드를 그리지 않고, [하루]로 바뀔 때(render·쪽 바꾸기) 그린다.
@@ -514,6 +514,7 @@ function renderTasksNow(card) {
   else if (!part.failed) { const note = dayRangeNote('done', selected, range); if (note) done.insertAdjacentHTML('beforeend', emptyHtml(note)); }
   doneHost.replaceChildren(done);
   $('[data-journal-done-title]').textContent = selected === todayKey() ? '오늘 한 일' : '그날 한 일';
+  $('[data-journal-line-name]').textContent = selected === todayKey() ? '오늘 한 줄' : '그날 한 줄';
 }
 // JOURNAL-하루일정다시: 그날 일정 above 오늘 한 줄 — one line per event (time + the calendar's color bar + title; same look as the calendar's
 // list rows), [달력 ›] at the right of the heading line. A line opens the calendar's own edit window (openOriginal 'event').
@@ -702,6 +703,7 @@ function renderDay() {
   fitAll(host); // UI-줄입력늘어나기: 고쳐서 넣을 한 줄 칸은 글 전체가 보이게
   renderFill();
   renderReviewLine();
+  afterDraw?.();
 }
 // MY-주간월간정리 1단계(설계 docs/design/my-week-month.md 5절 B): 오늘이 일요일·월요일이고 오늘을 보고 있을 때만 [하루] 카드 맨 아래(잊지 말기 입구 바로 위) 가는 한 줄
 // '돌아보기 · 12월 1주 ›'(✕ 없음, 2026-12-27 사용자 결정). 날짜만으로 정하므로 서버를 기다리지 않고 처음부터 최종 모양(자리 밀림 없음). 끄기는 홈 칸 끄기(home_off 'review').
@@ -793,7 +795,7 @@ const isRecordWeek = week => !!week && week >= RECORD_ONE_FROM;
 let treeMemo = {src:null, out:null};
 function activeTree() {
   const src = materials.catalog?.status === 'ok' ? materials.catalog.items : null;
-  if (!src) return materials.catalog?.status === 'error' ? false : null; // null = 아직 안 옴(표는 구조를 그리지 않고 자리만 둠), false = 못 읽음(표가 안내 한 줄)
+  if (!src) return materials.catalog?.status === 'failed' ? false : null; // null = 아직 안 옴(표는 구조를 그리지 않고 자리만 둠), false = 못 읽음(표가 안내 한 줄)
   if (treeMemo.src !== src) treeMemo = {src, out:src.filter(x => x?.project?.status === 'active')};
   return treeMemo.out;
 }
@@ -1070,18 +1072,19 @@ function weekOrgLines() {
 // 같은 조직 기록 3~7줄, 사업장 빼기·순서·추가는 draft.site_layout 그대로), 2. 1) 사업요약 = 사업 보고 '이번 주 주간보고'와 같은 사업요약 창
 // (weekly-summary-table.js createBizSummaryBox, app_business_now 이어 쓰기). 세 칸 모두 담당조직 전체 표·사업 보고와 같은 자료라 어디서 고쳐도 같은 글.
 // 한글 파일(journal-hwpx.js)은 O-6까지 지금 길(주별 조직보고 표·임시저장 칸) 그대로다.
-let RW = null, rwFlight = null, weekWin = null, siteWin = null, winMsg = {text:'', error:false}, siteMsg = {text:'', error:false}, winOrgs = [], bizWeekly = null;
+let RW = null, rwFlight = null, rwFailed = false, weekWin = null, siteWin = null, winMsg = {text:'', error:false}, siteMsg = {text:'', error:false}, winOrgs = [], bizWeekly = null;
 const winSlot = () => $('[data-journal-weekly] [data-weekly-flow-cells="orgs"]');
 const sitesSlot = () => $('[data-journal-weekly] [data-weekly-flow-cells="sites"]');
 function winKit() {
   if (RW) return true;
+  if (rwFailed) return false; // 부품을 못 받음: 기다림 대신 실패 한 줄 + [다시](묶음 받기 실패와 같은 길)
   rwFlight ||= Promise.all([import('./record-window-view.js'), import('./weekly-summary-table.js'), import('./org-name-match.mjs'), import('./org-dispute-stage.js'), import('./org-dispute-stage-model.mjs'), import('./weekly-cell-names.mjs')])
     .then(([view, biz, names, stage, stageModel, cells]) => {
       RW = {view, biz, names, stage, stageModel, cells};
       // 3. 2) 칸 맨 위 쟁의 단계 줄을 고르려고 단계 목록을 한 번 읽는다(못 읽으면 단계 줄 없이 기록 줄만).
       void stage.loadDisputeState({rt, workspaceId:rt.context.read()?.workspace?.id}).then(() => paintSites(), () => {});
       if (mode === 'week') redrawFlow();
-    }, error => { rwFlight = null; console.warn('record window load', error?.message || error); });
+    }, error => { rwFailed = true; console.warn('record window load', error?.message || error); if (mode === 'week') redrawFlow(); });
   return false;
 }
 const winSay = (box, slot) => (text, error = false) => { Object.assign(box, {text, error}); const el = slot()?.querySelector('[data-wl-status]'); if (el) { el.textContent = text; el.classList.toggle('is-error', error); } };
@@ -1094,7 +1097,7 @@ function syncWin(c) {
 function paintWindow(host, model) {
   const slot = host.querySelector('[data-weekly-flow-cells="orgs"]'); if (!slot) return false;
   winOrgs = model?.orgs?.mine ?? [];
-  if (!winKit()) { slot.innerHTML = waitHtml({rows:2}); return true; }
+  if (!winKit()) { slot.innerHTML = rwFailed ? failHtml({retry:'data-journal-kit-retry'}) : waitHtml({rows:2}); return true; }
   const workspaceId = rt.context.read()?.workspace?.id;
   if (!weekWin || weekWin.workspaceId !== workspaceId) {
     const openSource = ({org, record}, trigger) => void openOriginal({type:'org', org, record:record || null}, trigger);
@@ -1140,14 +1143,14 @@ function paintSites() {
 // 2. 1) 사업요약: 부품 상자 하나를 그 자리에 옮겨 붙인다(다시 읽지 않고 쓰던 칸 그대로). 이 화면이 읽은 그 주 사업 보고를 넘긴다.
 function paintBizWeekly(host) {
   const slot = host.querySelector('[data-weekly-flow-cells="summary"]'); if (!slot) return;
-  if (!winKit()) { slot.innerHTML = waitHtml({rows:4, h:51}); return; } // 표 모양 자리(BIZ-주간칸밀림: 사업요약표가 그려질 때 아래가 밀리지 않게 같은 높이)
+  if (!winKit()) { slot.innerHTML = rwFailed ? failHtml({retry:'data-journal-kit-retry'}) : waitHtml({rows:4, h:51}); return; } // 표 모양 자리(BIZ-주간칸밀림: 사업요약표가 그려질 때 아래가 밀리지 않게 같은 높이)
   bizWeekly ||= RW.biz.createBizSummaryBox();
   if (bizWeekly.el.parentNode !== slot) slot.replaceChildren(bizWeekly.el);
   const meetings = materials.meetings?.status === 'ok' && Array.isArray(materials.meetings.items) ? materials.meetings.items : NO_MEETINGS;
   // WEEKLY-사업영역묶음 ②: 첫 칸 = 양식(지난주 확정본)의 자리 — 한글 상자가 바탕을 연 뒤에만(그 전·양식 없는 사람은 지금 모양).
   // S67-30: 사업영역 줄 ⋯ [이 칸 빼기]·[다른 칸 안으로] — 모양은 상자의 그 주 draft.places, 바꾸면 상자가 저장하고 화면을 다시 그린다.
   const week = start;
-  bizWeekly.update({meetings:() => meetings, week:start, tree:activeTree, groups:() => hwpx?.areaGroups?.(start) ?? null, groupsPending:() => (hwpx ? !!hwpx.groupsPending?.(start) : !!kitFlight), groupsFailed:() => !!hwpx?.groupsFailed?.(start), layout:() => hwpx?.areaLayout?.(start, weekRow()) ?? null,
+  bizWeekly.update({meetings:() => meetings, week:start, tree:activeTree, reloadTree:() => void loadGroup('catalog'), groups:() => hwpx?.areaGroups?.(start) ?? null, groupsPending:() => (hwpx ? !!hwpx.groupsPending?.(start) : !!kitFlight), groupsFailed:() => !!hwpx?.groupsFailed?.(start), layout:() => hwpx?.areaLayout?.(start, weekRow()) ?? null,
     onLayout:async (name, change) => { const ok = await hwpx?.setAreaLayout?.(week, name, change); if (week === start) renderWeekly_({refreshBox:false}); return !!ok; }});
 }
 // ORG-기록하나로 O-6(설계 2-8): 한글 파일 4. 1)·3. 2)와 [확정] 사진 = 이 화면 두 창(4. 조직보고·3. 2) 사업장)의 보이는 줄 그대로.
@@ -1564,102 +1567,24 @@ const goView = view => {
   void router.openFrom(view);
   return !loaded || router.current === view;
 };
-// The record on the opened screen: scrolled to the middle and lit for a moment — record-flash.js (shared with the 담당조직 table).
-// Phone: the organization/project/meeting opens as a window over this screen; when back (or its ×) closes it, the focus returns to
-// the pressed line.
-function refocusAfter(modalSelector, trigger, onClosed = null) {
-  const modal = document.querySelector(modalSelector);
-  if (!modal || !trigger) return;
-  const watch = new MutationObserver(() => {
-    if (!modal.classList.contains('hidden')) return;
-    watch.disconnect();
-    onClosed?.();
-    requestAnimationFrame(() => {
-      if (window.KPTURouter?.current !== viewOfMode()) return;
-      // The project window writes ?project= into this screen's entry while it is open; once it is closed the journal's entry
-      // must not keep it, or a later back to this entry would open the project again over the journal.
-      const url = new URL(location.href);
-      if (url.searchParams.has('project')) {
-        url.searchParams.delete('project');
-        const state = {...(history.state || {})}; delete state.project; delete state.kptuOverlay;
-        history.replaceState(state, '', url.pathname + url.search + url.hash);
-      }
-      if (trigger.isConnected) trigger.focus({preventScroll:true});
-    });
-  });
-  watch.observe(modal, {attributes:true, attributeFilter:['class']});
-  window.addEventListener('kptu:view-changed', () => watch.disconnect(), {once:true});
-}
-const RECORD = {
-  org:orgRecordSelector,
-  // MTG-프로젝트합치기 결정 ⑥: 사업영역 화면은 옛 진행 기록 줄을 그리지 않는다 → 그 기록은 사업영역 화면만 열고 강조할 줄은 없다.
-  project:record => { const [kind, id] = String(record || '').split(/:(.*)/s); return !id || kind === 'progress' ? '' : `#ps3Body [data-basket-link="${CSS.escape(id)}"]`; },
-};
+// 원본 열기(journal-open.js, 누를 때만 받음): 화면으로 가거나 이 화면 위에 창을 띄우고, 창이 닫히면 눌렀던 줄로 초점을 돌려준다.
+let opener = null;
+const loadOpener = () => (opener ||= import('./journal-open.js').then(m => m.createJournalOpen({rt, root, loadGroup, rememberReturn, goView, viewOfMode, taskOf:id => taskById(id),
+  wide:() => !!WIDE?.matches, now:() => ({mode, selected, materials}), forgetReturn:() => { pendingReturn = null; }, onDraw:fn => { afterDraw = fn; }}), error => { opener = null; throw error; }));
+// 첫 누름이 받기를 기다리지 않게: 앱이 보인 뒤 파일을 받아만 두고(실행 안 함), 원본을 여는 줄을 누르는 순간(손을 떼기 전) 실행까지 해 둔다.
+// 할 일·일정 줄이면 그 창의 프로그램도 그때부터 받기 시작한다(받기만 — 끌어 내리는 손짓이면 그것으로 끝).
+void appShown().then(() => window.KPTUViewLoader?.preload?.(/*static-chain*/['./journal-open.js']));
+root.addEventListener('pointerdown', event => {
+  const el = event.target.closest?.('[data-journal-open],[data-journal-task-menu],[data-journal-calendar],[data-journal-weekly-event],[data-journal-weekly-task]');
+  if (!el) return;
+  loadOpener().catch(() => {});
+  const type = opens.get(el.dataset.journalOpen)?.type, view = type === 'task' || el.matches('[data-journal-task-menu],[data-journal-weekly-task]') ? 'tasks' : type === 'event' || el.matches('[data-journal-weekly-event]') ? 'calendar' : '';
+  if (view) window.KPTUViewLoader?.prepare?.(view)?.catch?.(() => {});
+}, {passive:true});
 async function openOriginal(target, trigger) {
-  const wide = !!WIDE?.matches, loader = window.KPTUViewLoader;
   status.textContent = '';
-  try {
-    // An update or a note opens in the basket as "opened from 업무일지" (basket-note-tasks.js): no history entry of its own, a
-    // "← 업무일지로 돌아가기" line, and one back returns here.
-    const from = mode === 'week' ? {view:'weekly', id:selected, name:word('주간 보고', 'tab')} : {view:'home', id:selected, name:'홈'};
-    if (target.type === 'note') { rememberReturn(trigger); requestBasketNoteFrom(target.note, from, rt); goView('basket'); return; }
-    const life = target.type === 'notedoc' ? await (await import('./source-open.js')).lifeViewOfNote(target.note, rt) : null;
-    if (life) { rememberReturn(trigger); requestLifeOpen(target.note, rt); goView(life); return; }
-    if (target.type === 'notedoc') { rememberReturn(trigger); requestNoteDocFrom(target.note, from, rt); goView('basket'); return; }
-    if (target.type === 'task') { rememberReturn(trigger); requestTaskOpen(target.id, rt); goView('tasks'); return; }
-    if (['calendar', 'library', 'pages'].includes(target.type)) { rememberReturn(trigger); goView(target.type); return; }
-    // JOURNAL-하루일정다시: a 그날 일정 line opens the calendar's own edit window over this screen (the same window as a click on it in the
-    // calendar, KPTUCalendarEvents.open); when it closes the day's events are read again (it may have been changed or deleted).
-    if (target.type === 'event') {
-      await loader.load('calendar');
-      for (let i = 0; i < 300 && !window.__KPTU_CALENDAR_PERSISTENCE_READY__; i++) await new Promise(resolve => requestAnimationFrame(resolve));
-      await window.__KPTU_CALENDAR_PERSISTENCE_READY__;
-      if (!window.KPTUCalendarEvents?.open) throw new Error('calendar');
-      window.KPTUCalendarEvents.open(target.id, target.calendarId, {history: true}); // 넓은 화면에서도 뒤로가기 한 번 = 이 창 닫기(event-open.js와 같은 규칙)
-      refocusAfter('#ciGoogleModal', trigger, () => { if (materials.events?.status === 'ok') void loadGroup('events'); if (materials.upcoming?.status === 'ok') void loadGroup('upcoming'); });
-      return;
-    }
-    // [달력 ›]: that day in the calendar (the calendar view shows the week/month/list that holds it).
-    if (target.type === 'calendar-day') {
-      await loader.load('calendar'); rememberReturn(trigger);
-      if (!goView('calendar')) { pendingReturn = null; return; }
-      window.KPTUCalendarView?.showDay?.(target.day);
-      return;
-    }
-    if (target.type === 'meeting') {
-      if (wide) {
-        await loader.load('meetings'); rememberReturn(trigger);
-        if (!goView('meetings')) { pendingReturn = null; return; }
-        // The meeting screen reads its list after it shows; choose the round once its row is drawn (the screen's own select).
-        for (let i = 0; i < 300 && window.KPTURouter?.current === 'meetings'; i++) {
-          if (document.querySelector(`#meetingList [data-meeting-round="${CSS.escape(String(target.id))}"], #meetingList [data-meeting-kind="${CSS.escape(target.kind || '')}"]`)) {
-            window.KPTUMeetingColumns?.select?.({id:String(target.id), kind:target.kind});
-            await flashRecord('#meetingList #mcolResult');
-            break;
-          }
-          await new Promise(resolve => requestAnimationFrame(resolve));
-        }
-        return;
-      }
-      await loader?.prepare?.('meetings'); await import('./meeting-round-detail.js');
-      if (!(await window.__KPTU_MEETING_ROUND_DETAIL_READY__)) throw new Error('meeting');
-      await window.KPTUMeetingRoundDetail.open(target.id);
-      refocusAfter('#meetingRoundDetailModal', trigger);
-      return;
-    }
-    if (target.type === 'org' || target.type === 'project') {
-      const org = target.type === 'org';
-      await loader.load(org ? 'team' : 'projects');
-      // MTG-프로젝트합치기 ①: 사업영역은 화면이 아니라 창(area-window.js)이라 업무일지 위에 연다(닫으면 이 날 그대로).
-      if (org && wide) { rememberReturn(trigger); if (!goView('team')) { pendingReturn = null; return; } }
-      await (org ? window.KPTUWorkplace.open(target.org) : window.KPTUAreaWindow.open({ id: target.project, trigger }));
-      if (!wide) refocusAfter(org ? '#wdModal' : '#ps3DetailModal', trigger);
-      const selector = RECORD[target.type](target.record);
-      if (selector) await flashRecord(selector);
-    }
-  } catch {
-    status.textContent = '원본을 열지 못했어요. 다시 시도해 주세요.';
-  }
+  try { await (await loadOpener())(target, trigger); }
+  catch { status.textContent = '원본을 열지 못했어요. 다시 시도해 주세요.'; }
 }
 // ── JOURNAL-할일바로처리: change one task from its line (task-inline.js does the change; this screen draws it) ──
 const shownTasks = () => shownItems(materials, 'tasks');
@@ -1682,6 +1607,7 @@ function focusAfter(raw, group) {
 }
 const focusLost = () => !document.activeElement || document.activeElement === document.body;
 const taskLine = createTaskInline({menuId:'journalTaskMenu', historyKey:'kptuJournalTaskMenu', menuAttr:'journalTaskMenu', find:id => taskById(id),
+  edit:(id, task, el) => void openOriginal({type:'task', id}, el), // ⋯ [수정] = 줄 누르기와 같은 길
   begin:() => { selfBusy++; redraw(); },
   end:id => { selfBusy--; if (!current(epoch, owner)) return; redraw(); if (focusLost()) focusAfter(id, groupOf(id)); },
   // The circle: the line moves to 한 일 at once (and back when the save fails).

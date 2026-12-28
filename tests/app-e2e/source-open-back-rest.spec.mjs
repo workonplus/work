@@ -126,7 +126,7 @@ test('412: openFrom 뒤 사람이 먼저 누르면, 그다음 열린 겹은 제 
   await page.setViewportSize({width:412,height:800});
   await openHome(page);
   const at=await index(page);
-  await page.evaluate(()=>window.KPTURouter.openFrom('basket'));
+  await page.evaluate(()=>{void window.KPTURouter.openFrom('basket')}); // 걸기만 한다: 주소 기록을 쓰는 약속을 붙잡고 있으면 CI 브라우저가 이 호출을 끊는다(#3383)
   await expect(page.locator('#basketView')).toBeVisible();
   expect(await index(page)).toBe(at+1);
   await page.locator('#basketView').dispatchEvent('pointerdown');

@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { plantAsks, asksFor, line, sheet, cell, cells, notice } from './helpers/plant-asks-server.mjs';
 import { U } from './helpers/wardrobe-server.mjs';
+import { holdTouch } from './helpers/finger.mjs';
 import { row } from './helpers/plants-server.mjs';
 
 // PLANTFIND ②(요청 #4187, 사용자 2026-12-20 "이것도 조팝나무 아니에요?"): 식물 상세 맨 아래 '이 식물 같은 사진 n장' → 묻는 판 [맞아요]/[아니에요].
@@ -56,9 +57,9 @@ for (const [label, width, height] of SIZES) test.describe(label, () => {
     expect(await over(page)).toBeLessThanOrEqual(1); await many('yes').click();
     await expect(cells(page)).toHaveCount(1); await expect(notice(page)).toContainText('가상 몬스테라에 4장 넣었어요');
     expect(askedDays(srv)).toEqual([['2026-09-30', 2], ['2026-10-01', 2]]); expect(srv.states()).toEqual({ OD01: 'yes', OD02: 'yes', OD03: 'yes', OD04: 'yes', OD05: 'ask' });
-    await notice(page).getByRole('button', { name: '되돌리기' }).click(); await expect(cells(page)).toHaveCount(5); expect(askedDays(srv)).toEqual([]); expect(Object.values(srv.states())).toEqual(Array(5).fill('ask'));
+    await notice(page).getByRole('button', { name: '되돌리기' }).click(); await expect(cells(page)).toHaveCount(5); await expect.poll(() => [askedDays(srv), Object.values(srv.states())]).toEqual([[], Array(5).fill('ask')]);
     await sheet(page).locator('[data-pa-pick]').click(); await sheet(page).locator('[data-pa-all]').click(); await many('no').click();
-    await expect(sheet(page)).toHaveCount(0); await expect(line(page)).toHaveCount(0); expect(Object.values(srv.states())).toEqual(Array(5).fill('no')); // 다 답하면 판이 닫히고 줄도 사라짐
+    await expect(sheet(page)).toHaveCount(0); await expect(line(page)).toHaveCount(0); await expect.poll(() => Object.values(srv.states())).toEqual(Array(5).fill('no')); // 다 답하면 판이 닫히고 줄도 사라짐
     await page.goBack(); await expect(detail(page)).toBeHidden(); await expect(page.locator('#plantsView')).toBeVisible(); // 남은 빈 겹 없음
     expect(srv.errors).toEqual([]);
   });
@@ -120,6 +121,14 @@ test.describe('폰 손가락', () => {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point }); await page.waitForTimeout(650); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await expect(sheet(page).locator('.kptu-sb-count')).toHaveText('1개 선택'); await expect(cell(page, 2).locator('[data-pa-pic]')).toHaveAttribute('aria-pressed', 'true'); await expect(big(page)).toBeHidden();
     await cell(page, 3).locator('[data-pa-pic]').tap(); await expect(sheet(page).locator('.kptu-sb-count')).toHaveText('2개 선택'); expect(srv.errors).toEqual([]);
+  });
+  // 화면이 바쁘면 브라우저는 밀린 0.5초 예약보다 손 뗌을 먼저 처리한다. 그 차례를 늘 같게 만들려고 0.5초 예약만 늦춘다(pcm2-hold-menu.spec.mjs와 같은 방법).
+  test('화면이 바빠 손 뗌이 먼저 처리돼도 꾹 누르면 선택, 짧게 누르면 크게 보기', async ({ page }) => {
+    await page.setViewportSize({ width: 412, height: 860 }); const srv = await plantAsks(page); await srv.open(); await askSheet(page);
+    await page.evaluate(() => { const real = window.setTimeout; window.setTimeout = (fn, wait, ...rest) => real(fn, wait === 500 ? 2500 : wait, ...rest); });
+    const count = sheet(page).locator('.kptu-sb-count'); await holdTouch(cell(page, 2).locator('[data-pa-pic]'));
+    await expect(count).toHaveText('1개 선택'); await expect(cell(page, 2).locator('[data-pa-pic]')).toHaveAttribute('aria-pressed', 'true'); await expect(big(page)).toBeHidden();
+    await page.goBack(); await expect(count).toHaveCount(0); await cell(page, 2).locator('[data-pa-pic]').tap(); await expect(big(page)).toBeVisible(); await expect(count).toHaveCount(0); expect(srv.errors).toEqual([]);
   });
 });
 test('PC 키: Ctrl·Shift+누름, Ctrl+A, ←→, Esc는 한 겹씩', async ({ page }) => {

@@ -5,8 +5,9 @@ import { plantsServer } from './plants-server.mjs';
 import { garden2, plants2, logs2 } from './photo-plant-server.mjs';
 
 export const SHARE = 'SharePlantId_0123456789abcd';
+// folders: 약속 — 노트 폴더 목록 답을 이것이 풀릴 때까지 늦춘다.
 // files: [{name, body: Buffer, type?, size?}], hold: 앱이 든 공유(다시 공유할 때 app.give로 바꾼다).
-export async function sharePlant(page, files, { target = 'note', width = 412, height = 915 } = {}) {
+export async function sharePlant(page, files, { target = 'note', width = 412, height = 915, folders = null } = {}) {
   const errors = [], app = { files: [], opened: new Set(), reads: 0, sent: [], list: null, n: 0 }, shots = [];
   app.give = (next, to = target) => {
     app.files = next; app.opened = new Set(); const id = SHARE + (app.n++ || '');
@@ -32,6 +33,7 @@ export async function sharePlant(page, files, { target = 'note', width = 412, he
   const srv = plantsServer(page, { folders: garden2(), notes: plants2(), rows: logs2() });
   await openHome(page, { beforeLoad: async () => {
     await srv.install();
+    if (folders) await page.route(u => u.pathname === '/rest/v1/app_note_folders', async r => { await folders; await r.fallback(); });
     await page.route('**/app/__share/**', r => {
       const [id, index] = new URL(r.request().url()).pathname.split('/').slice(-2); app.reads++;
       if (id !== app.list?.id || app.opened.has(index) || !app.files[index] || app.files[index].gone) return r.fulfill({ status: 404, body: '' });

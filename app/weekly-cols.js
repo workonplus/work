@@ -26,11 +26,13 @@ export function colGripHtml(kind, col) {
 }
 // 글 하나의 실제 글 폭(줄바꿈·말줄임 없이 늘어놓은 길이).
 const textWidth = el => { const r = el.ownerDocument.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect().width; };
+// 이름 왼쪽 막대·여백(이름 칸 자기 테두리와 안쪽 여백) — 빼먹으면 그만큼 칸이 좁아 가장 긴 이름이 늘 …로 잘렸다.
+const edges = el => { const c = getComputedStyle(el); return ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth'].reduce((n, k) => n + (parseFloat(c[k]) || 0), 0); };
 // 조직 이름 줄('이름 · 빈 칸 ⋯')은 한 줄로 늘어놓은 길이 = 이름 글 폭 + 나머지 조각 폭 + 사이 간격.
 function lineWidth(line) {
   const kids = [...line.children].filter(k => k.getClientRects().length);
   const gap = parseFloat(getComputedStyle(line).columnGap) || 0;
-  return kids.reduce((n, k) => n + (k.classList.contains('wl-org') ? textWidth(k) : k.getBoundingClientRect().width), 0) + gap * Math.max(0, kids.length - 1);
+  return kids.reduce((n, k) => n + (k.classList.contains('wl-org') ? textWidth(k) + edges(k) : k.getBoundingClientRect().width), 0) + gap * Math.max(0, kids.length - 1);
 }
 const fitOf = (table, c) => Math.ceil(Math.max(0, ...[...table.querySelectorAll(c.cells)].map(el => (c.key === 'org' ? lineWidth(el) : textWidth(el)))));
 // 표 하나에 끌기를 붙인다(같은 자리를 다시 그려도 한 번만 붙고, 저장된 너비를 다시 맞춘다). host = 표를 담은 자리(변수는 여기에 둔다).

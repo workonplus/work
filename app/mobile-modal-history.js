@@ -88,7 +88,21 @@
     if(modal)sync(modal);
     if(!waitForBack)openNext();
   }
-  window.KPTUMobileModalHistory={closeThen,leaving,arrived,giveUp};
+  // INPUT-묻지않고버림 공용(기능 점검 12/28): 고친 것이 있는 창은 닫기 전에 한 번 묻는다. ✕·Esc(돌려주는 request)와 뒤로가기(kptuBack)가 같은 물음 하나를 쓴다.
+  //   dirty() = 저장하지 않은 수정이 있나 · close() = 그 창의 닫기 · ask() = 물음(예 = 닫기). 고친 것이 없으면 묻지 않고 닫는다. 아니오면 창과 쓴 글이 그대로다.
+  function guard(modal,{dirty,close,ask}){
+    let asking=false;
+    const need=()=>{try{return !!dirty()}catch{return false}};
+    async function request(){
+      if(asking||!isVisible(modal))return false;
+      if(need()){asking=true;let yes=false;try{yes=await ask()}finally{asking=false}if(!yes||!isVisible(modal))return false}
+      close();return true;
+    }
+    // 뒤로가기: 묻는 동안 창의 칸은 다시 쌓인다(아래 closeLeft). 물음은 그 뒤에 연다(물음창의 칸이 창의 칸 위에 오게).
+    modal.kptuBack=()=>{if(asking)return false;if(!need()){close();return true}queueMicrotask(()=>void request());return false};
+    return request;
+  }
+  window.KPTUMobileModalHistory={closeThen,leaving,arrived,giveUp,guard};
 
   function watch(modal){
     if(!modal||watched.has(modal))return;
