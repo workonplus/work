@@ -1,10 +1,9 @@
 // CC151-B: '연락 없는 조직'을 이름표·통화·원문을 모두 받아 세던 예전 셈 그대로(견줄 기준). 필요한 것만 읽는 새 길(app/org-quiet.js)과 답이 같아야 한다.
 import * as Q from '../../../app/org-quiet-model.mjs';
 import {applyCallEdit, telegramLines, addDays} from '../../../app/feed-model.mjs';
-import {selectMyOrganizations} from '../../../app/my-organizations.js';
 export function quietWhole(t, weeks, today) {
   const from = addDays(today, -Q.LOOKBACK_DAYS), cutoff = addDays(today, -(weeks * 7 - 1));
-  const orgs = selectMyOrganizations(t.app_suborganizations, t.app_suborganization_assignees).organizations, mine = new Set(orgs.map(o => o.id));
+  const assigned = new Set(t.app_suborganization_assignees.map(a => a.organization_id)), orgs = t.app_suborganizations.filter(o => o.active !== false && assigned.has(o.id)), mine = new Set(orgs.map(o => o.id));
   const people = t.app_org_key_people.filter(p => mine.has(p.organization_id)), edits = new Map(t.app_call_edits.map(e => [e.call_id, e.vals]));
   const calls = t.app_feed_items.filter(r => r.source === 'call' && r.day >= from).map(r => edits.has(r.id) ? applyCallEdit(r, edits.get(r.id)) : r);
   const direct = Q.directRooms(t.app_feed_rooms), callDays = Q.lastCallDays(calls, people), talks = Q.talkDays({senders: t.app_tg_senders, links: t.app_tg_day_senders}, people, from, direct), orgsOf = Q.orgsOfPeople(people);
