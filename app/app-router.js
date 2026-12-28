@@ -832,7 +832,7 @@
     }).then(ok=>{leaveAsking=false;leaveClose=null;if(ok&&!leaveStay)onLeave();else onStay?.()},err=>{leaveAsking=false;leaveClose=null;console.error('leave ask',err);onStay?.()});
   }
 
-  function go(view,{scroll=true,source='api',updateUrl=true,replaceUrl=false,allowUnloaded=false,sub=null,areas=false,hold=false,onAsk=null}={}){
+  function go(view,{scroll=true,source='api',updateUrl=true,replaceUrl=false,allowUnloaded=false,sub=null,areas=false,hold=false,onAsk=null,windows=null}={}){
     if(view==='projects')areas=true;
     if(!sub&&ALIAS_SUB[view])sub=ALIAS_SUB[view];
     view=viewName(view);sub=subName(view,sub);
@@ -845,7 +845,7 @@
     // module (calendar) took the screen and the address back from a view opened while it loaded.
     const request=++goSeq;
     if(!allowUnloaded&&lazy?.isLoaded&&!lazy.isLoaded(view)){
-      const requestedEntry=window.navigation?.currentEntry?.key,requestedUrl=location.href;
+      const requestedEntry=window.navigation?.currentEntry?.key,requestedUrl=location.href,windows=window.KPTUMobileModalHistory?.openNow?.(); // 옮기면서 닫을 창: 누른 때 떠 있던 것만(받는 사이 연 창은 그대로)
       const opened=window.KPTUOpeningView?.(); // SPEEDNAV: 받는 동안 본문 자리에 회색 빈 줄(opening-view.mjs, 메뉴 누름과 같은 부품)
       lazy.load(view).then(()=>{
         if(request!==goSeq)return false;
@@ -853,7 +853,7 @@
         // 그대로 바꾸면 새 화면 기록 칸이 그 창의 칸 위에 쌓이고 창 표시까지 물려받아, 창을 닫는 뒤로가기가 앞 화면으로 돌아가 버린다.
         if(window.KPTUMenuPanel?.isOpen?.())return false;
         if(source==='popstate'&&(requestedEntry?window.navigation?.currentEntry?.key!==requestedEntry:location.href!==requestedUrl))return false;
-        return go(view,{scroll,source:source==='popstate'?'popstate':'lazy-ready',updateUrl,replaceUrl,allowUnloaded:true,sub,areas,hold});
+        return go(view,{scroll,source:source==='popstate'?'popstate':'lazy-ready',updateUrl,replaceUrl,allowUnloaded:true,sub,areas,hold,windows});
       }).catch(err=>console.error('view lazy load',view,err)).finally(()=>opened?.());
       return false;
     }
@@ -868,7 +868,7 @@
     const asks=[];
     // S67-23 잠김 멈춤(hold): 잠금 문지기(feature-lock.js)가 보던 화면을 잠금 화면으로 가릴 때와, PIN을 풀고 그 화면으로 돌아올 때 true.
     // 떠나는 화면은 쓰던 것을 버리지도 묻지도 않고 그대로 둔다(화면은 숨겨져 안 보임). 돌아오면 그대로 다시 보인다.
-    const before=new CustomEvent('kptu:before-view-change',{cancelable:true,detail:{view,source,canRestoreHistory,confirmed,hold,ask:text=>{if(confirmed)return true;asks.push(String(text||''));return false}}});
+    const before=new CustomEvent('kptu:before-view-change',{cancelable:true,detail:{view,source,canRestoreHistory,confirmed,hold,windows,ask:text=>{if(confirmed)return true;asks.push(String(text||''));return false}}});
     window.dispatchEvent(before);
     // 잠금으로 가리는 이동(hold)은 쓰던 화면이 막거나 물을 수 없다(잠금이 늘 먼저).
     if(!hold&&(before.defaultPrevented||asks.length)){
@@ -879,7 +879,7 @@
       if(!before.defaultPrevented)askLeave(asks[0],()=>{
         if(answered){answered(true);return}
         leaveConfirmed=view;
-        const again=()=>{leaveConfirmed=view;go(view,{scroll,source:source==='popstate'?'api':source,updateUrl,replaceUrl,allowUnloaded,sub,areas})};
+        const again=()=>{leaveConfirmed=view;go(view,{scroll,source:source==='popstate'?'api':source,updateUrl,replaceUrl,allowUnloaded,sub,areas,windows})};
         // 뒤로·앞으로 간 이동은 그 기록 칸으로 다시 간다. 칸이 없어졌으면(앞으로 가기 뒤 물음창 기록) 같은 화면을 새로 연다.
         if(backTo&&backTo!==window.navigation?.currentEntry?.key&&window.navigation?.entries?.().some(e=>e.key===backTo)){try{window.navigation.traverseTo(backTo).committed?.catch(again)}catch{again()}return}
         again();
