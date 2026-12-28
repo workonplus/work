@@ -1165,6 +1165,8 @@ export async function createDocEditor({host, value = null, onChange = null, labe
   // 누른 자리에 커서를 둔다. 편집기가 그 커서를 읽기(selectionchange) 전에 20ms가 지나면 되돌리기가 커서를 편집기가 알던 자리(글 맨 앞 줄)로 옮겨,
   // 둘째 줄을 누르고 [구글 할 일로]를 눌렀는데 첫 줄이 할 일로 바뀌었다(폰 손가락 누름은 touchend 뒤 mousedown·초점·mouseup이 한꺼번에 와 이 틈에 잘 걸림).
   // 누름으로 온 초점은 누른 자리가 맞으므로 되돌리지 않는다(누르는 동안 = 편집기 안 mousedown부터 mouseup까지).
+  // 글자가 골라져 있으면(꾹 눌러 낱말 고르기: mousedown 없이 초점과 고르기가 함께 온다) 되돌리지 않고 편집기가 읽는다 — 화면이 바쁘면 이 예약이 selectionchange보다
+  // 먼저 와서 막 고른 글이 풀리고 서식 줄이 뜨지 않았다(사실: 차례를 고정하면 매번 재현). 크롬이 초점 때 엉뚱하게 두는 것은 커서뿐이라 바로잡기는 그대로다.
   let keysSinceFocus = 0, pressing = false;
   const pressEnd = () => { pressing = false; };
   const focusSettle = new pm.Plugin({
@@ -1179,7 +1181,10 @@ export async function createDocEditor({host, value = null, onChange = null, labe
         if (v.focused) return false;
         v.domObserver.stop(); v.dom.classList.add('ProseMirror-focused'); v.domObserver.start(); v.focused = true;
         const mark = keysSinceFocus, byPress = pressing;
-        setTimeout(() => { if (v.docView && v.hasFocus() && !byPress && keysSinceFocus === mark && !v.domObserver.currentSelection.eq(v.domSelectionRange())) v.focus(); }, 20);
+        setTimeout(() => {
+          if (!v.docView || !v.hasFocus() || byPress || keysSinceFocus !== mark || v.domObserver.currentSelection.eq(v.domSelectionRange())) return;
+          if (v.domSelectionRange().isCollapsed === false) syncSelection(); else v.focus();
+        }, 20);
         return false;
       },
     }},

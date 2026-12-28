@@ -178,6 +178,25 @@ for(const width of [412,1280]){
     expect(st.aiCalls).toHaveLength(0);
   });
 
+  test(`${width}: 서버가 정리할 재료가 없다고 답하면(오래된 기록뿐) 회색 줄로 남지 않고 한 줄로 끝난다`,async({page})=>{
+    const st=makeState({saved:null});st.aiReply={status:200,json:{ok:true,kind:'org_now',organization_id:ORG,empty:true,partial:false}};
+    await fixture(page,width,st);
+    await openOrg(page);
+    await expect.poll(()=>st.aiCalls.length).toBe(1);
+    await expect(nowBox(page).locator('[data-now-empty]')).toHaveText('기록이 쌓이면 지금 상태를 정리해 보여 줘요.');
+    await expect(nowBox(page).locator('[data-now-skel]')).toHaveCount(0);
+    await expect(nowBox(page)).toHaveAttribute('data-now-state','empty');
+    await expect(nowBox(page).locator('[data-now-busy]')).toHaveText('');
+  });
+
+  test(`${width}: 서버가 재료를 덜 읽은 빈 답이면 정리하지 못했다고 알린다`,async({page})=>{
+    const st=makeState({saved:null});st.aiReply={status:200,json:{ok:true,kind:'org_now',organization_id:ORG,empty:true,partial:true}};
+    await fixture(page,width,st);
+    await openOrg(page);
+    await expect(nowBox(page).locator('[data-now-failed]')).toHaveText('지금은 정리하지 못했어요.');
+    await expect(nowBox(page).locator('[data-now-skel]')).toHaveCount(0);
+  });
+
   test(`${width}: 정리하지 못하면 저장된 것이 없을 땐 한 줄, 있을 땐 '다시 정리 못 함'과 까닭 한 줄`,async({page})=>{
     const none=makeState({saved:null});none.aiReply={status:429,json:{ok:false,error:'daily_limit'}};
     await fixture(page,width,none);

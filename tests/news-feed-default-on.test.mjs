@@ -75,7 +75,7 @@ function world({sources, keywords, sites, have = [], unread = [], media = [], ne
     if (site === undefined) return new Response('', {status: 404});
     return new Response(site.body, {status: site.status ?? 200, headers: {'content-type': site.type ?? 'text/plain', ...(site.headers ?? {})}});
   };
-  const h = H.createNewsFeedHandler({env: n => ({SUPABASE_URL: SB, SUPABASE_SERVICE_ROLE_KEY: SERVICE, NEWS_FEED_CRON_SECRET: SECRET})[n], fetch: doFetch, now: () => NOW, sleep: async () => {}, log: () => {}});
+  const h = H.createNewsFeedHandler({resolve: async () => ['93.184.216.34'], env: n => ({SUPABASE_URL: SB, SUPABASE_SERVICE_ROLE_KEY: SERVICE, NEWS_FEED_CRON_SECRET: SECRET})[n], fetch: doFetch, now: () => NOW, sleep: async () => {}, log: () => {}});
   const cron = async (body) => { const j = await (await h(new Request(`${FN}?action=run`, {method: 'POST', headers: {[H.CRON_HEADER]: SECRET, 'content-type': 'application/json'}, body: JSON.stringify(body)}))).json(); assert.deepEqual(old, [], '옛 표·보충 함수로 요청이 가지 않는다'); return j; };
   return {calls, cron, fetch: doFetch, store, marks, old};
 }
@@ -177,7 +177,7 @@ test('기본 켬이 아닌 매체는 지금처럼 켠 줄만 읽고 줄을 만�
 test('run_plan: 기본 켬 매체는 뉴스 쓰는 작업공간이 있을 때만 계획에 들어감', async () => {
   const plan = async (sources, keywords) => {
     const w = world({sources, keywords, sites: {}});
-    const h = H.createNewsFeedHandler({env: n => ({SUPABASE_URL: SB, SUPABASE_SERVICE_ROLE_KEY: SERVICE, NEWS_FEED_CRON_SECRET: SECRET})[n], fetch: (u, i) => w.fetch(u, i), now: () => NOW, sleep: async () => {}, log: () => {}});
+    const h = H.createNewsFeedHandler({resolve: async () => ['93.184.216.34'], env: n => ({SUPABASE_URL: SB, SUPABASE_SERVICE_ROLE_KEY: SERVICE, NEWS_FEED_CRON_SECRET: SECRET})[n], fetch: (u, i) => w.fetch(u, i), now: () => NOW, sleep: async () => {}, log: () => {}});
     return (await h(new Request(`${FN}?action=run_plan`, {method: 'POST', headers: {[H.CRON_HEADER]: SECRET, 'content-type': 'application/json'}, body: '{}'}))).json();
   };
   const on = await plan([], [{workspace_id: WS1, word: '철도'}]);

@@ -141,7 +141,7 @@ function harness({context='ok'}={}){
     if(path==='app_feed_days'){if(method==='GET')return respond([]);if(method==='POST'){calls.days.push(JSON.parse(init.body));return new Response(null,{status:201});}return respond([{day:TODAY}]);}
     throw new Error('unexpected '+method+' '+path);
   };
-  const handler=H.createCollectorFeedHandler({env:n=>({SUPABASE_URL:SB,SUPABASE_SERVICE_ROLE_KEY:'synthetic-service',COLLECTOR_FEED_SECRET:SECRET,WEB2_OPENAI_API_KEY:'synthetic-openai'})[n],fetch:doFetch,now:()=>NOW,sleep:async()=>{},log:()=>{}});
+  const handler=H.createCollectorFeedHandler({resolve: async () => ['93.184.216.34'], env:n=>({SUPABASE_URL:SB,SUPABASE_SERVICE_ROLE_KEY:'synthetic-service',COLLECTOR_FEED_SECRET:SECRET,WEB2_OPENAI_API_KEY:'synthetic-openai'})[n],fetch:doFetch,now:()=>NOW,sleep:async()=>{},log:()=>{}});
   const send=b=>handler(new Request(`${SB}/functions/v1/collector-feed?action=telegram`,{method:'POST',headers:{'Content-Type':'application/json','x-collector-feed-secret':SECRET},body:JSON.stringify(b)}));
   return {send,calls};
 }

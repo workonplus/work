@@ -10,10 +10,11 @@ const user={id:'account-delete-user',email:'account-delete@example.org',user_met
 const workspace={id:'account-delete-workspace',slug:'account-delete',name:'웹2'};
 
 async function mockApp(page,{check={ok:true},checkStatus=200,del={ok:true,files_left:0,google_revoke:'done'},delStatus=200}={}){
-  const calls={check:[],del:[],logout:0};
+  const calls={check:[],del:[],logout:0,order:[]};
   await page.route(`${SB}/**`,async route=>{
     const req=route.request(),path=new URL(req.url()).pathname;
     const ok=(data,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(data??null)});
+    if(path==='/auth/v1/token'&&req.url().includes('grant_type=refresh_token'))calls.order.push('refresh');
     if(path==='/auth/v1/token')return ok({access_token:'delete-access',refresh_token:'delete-refresh',expires_in:3600,expires_at:Math.floor(Date.now()/1000)+3600,user});
     if(path==='/auth/v1/user')return ok(user);
     if(path==='/auth/v1/logout'){calls.logout++;return ok({})}
@@ -21,7 +22,7 @@ async function mockApp(page,{check={ok:true},checkStatus=200,del={ok:true,files_
       if(req.method()==='OPTIONS')return route.fulfill({status:204});
       const body=req.postDataJSON();
       if(body?.action==='check'){calls.check.push(body);return ok(check,checkStatus)}
-      calls.del.push(body);return ok(del,delStatus);
+      calls.order.push('delete');calls.del.push(body);return ok(del,delStatus);
     }
     if(path==='/functions/v1/google-calendar')return ok({connected:false,enabled:false,selected:[],calendars:[],events:[],eventColors:{}});
     if(path==='/functions/v1/google-tasks')return ok({connected:true,authorized:true,pending_scope:'all',tasks:[]});
@@ -79,6 +80,8 @@ for(const [name,width] of [['PC',1280],['phone',390]]){
     await expect(dialog.locator('[data-acd-status]')).toContainText('구글 연결도 끊었어요');
     await expect(dialog.locator('[data-record-backup], [data-rb-run]')).toHaveCount(0);
     expect(calls.del).toEqual([{action:'delete',confirm:'삭제'}]);
+    // 삭제는 방금 갱신한 로그인으로 부른다.
+    expect(calls.order.slice(-2)).toEqual(['refresh','delete']);
     // 로그아웃 → 로그인 화면.
     await expect(page.locator('#googleLoginBtn')).toBeVisible({timeout:15000});
     expect(calls.logout).toBeGreaterThanOrEqual(1);

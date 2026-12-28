@@ -549,7 +549,7 @@ test('낱말이 날짜로 읽혀도 답에서 바로 보인다: 읽은 날짜·�
     const real = createFeature({ parser: realParser }), w2 = world();
     const r = await real.commands['할일'].run(w2.ctx, cmd('할일', '3.5 버전 확인'));
     // 만들었든 되물었든, 만들었다면 제목 줄과 날짜 줄이 따로 있다
-    if (w2.tasks.length) assert.match(r.text, /^할 일 만들었어요\n제목: .+\n날짜: \d{1,2}\/\d{1,2}\([일월화수목금토]\)/);
+    if (w2.tasks.length) assert.match(r.text, /^할 일 만들었어요\n제목: .+\n날짜: (?:\d{4}\/)?\d{1,2}\/\d{1,2}\([일월화수목금토]\)/);
     else assert.match(r.text, /만들지 않았어요|그래도 만들까요/);
   }
 });
@@ -1054,4 +1054,24 @@ test('지우는 길은 되돌리기뿐: 다른 모든 명령·동작은 지우�
   }
   assert.equal(deletes(w).length, 0);
   assert.ok(w.tasks.some((t) => t.id === 'a'));
+});
+
+// 기능 점검 12/28: 해가 바뀐 직후 며칠 지난 날짜를 1년 뒤로 만들지 않고, 올해와 다른 해는 답에 해를 보인다.
+test('해 넘김: 1월 초의 12/30은 지난해로 되묻고, 답에 해가 보인다', { skip: !realParser?.parseTask }, async () => {
+  const real = createFeature({ parser: realParser });
+  const jan = Date.parse('2027-01-02T10:00:00+09:00');
+  const w = world(); w.ctx.now = () => jan;
+  const r = await real.commands['할일'].run(w.ctx, cmd('할일', '12/30 가상 정리'));
+  assert.equal(w.tasks.length, 0, '묻기 전에는 만들지 않는다');
+  assert.equal(r.text, '지난 날짜예요.\n제목: 가상 정리\n날짜: 2026/12/30(수)\n그래도 만들까요?');
+  const e = await real.commands['일정'].run(w.ctx, cmd('일정', '12/30 14:00 가상 모임'));
+  assert.match(e.text, /^지난 날짜예요\.\n제목: 가상 모임\n날짜: 2026\/12\/30\(수\) 14:00/);
+  // 12월에 쓴 1/5(다음 해)는 바로 만들되 답에 해를 보인다
+  const w2 = world();
+  const n = await real.commands['할일'].run(w2.ctx, cmd('할일', '1/5 가상 준비'));
+  assert.equal(w2.tasks.length, 1);
+  assert.match(n.text, /날짜: 2027\/1\/5\(화\)/);
+  // 올해 날짜는 지금처럼 해 없이
+  const t = await real.commands['할일'].run(w2.ctx, cmd('할일', '12/30 가상 마감'));
+  assert.match(t.text, /날짜: 12\/30\(수\)/);
 });

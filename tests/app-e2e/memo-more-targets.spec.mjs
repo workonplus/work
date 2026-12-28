@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { openRowMenuOn } from './helpers/finger.mjs';
+import { holdTouch, openRowMenuOn, SEL_BAR_MENU } from './helpers/finger.mjs';
 import { openHome } from './helpers/home-entry.mjs';
 import { chooseBasketKind } from './helpers/basket-kind.mjs';
 import { routeMemos } from './helpers/memo-server.mjs';
@@ -74,6 +74,18 @@ async function fromCollection(page, width, { src, title, body }) {
   await tap(page, line.locator('[data-memo-open]'), width);
 }
 const flashed = (box, body) => box.locator('[data-cm-row].memo-th-flash').filter({ hasText: body });
+
+// 화면이 바쁘면 브라우저는 밀린 꾹 누르기 예약(0.45초)보다 손 뗌을 먼저 처리한다. 그 차례를 늘 같게 만들려고 그 예약만 늦춘다(pcm2-hold-menu.spec.mjs와 같은 방법).
+test('자료실 1280 손가락: 화면이 바빠 손 뗌이 먼저 처리돼도 꾹 누른 자료 줄이 선택되고 막대 [메뉴]에 [메모]가 있다', async ({ page }) => {
+  const { errors } = await fixture(page, 1280);
+  await page.evaluate(() => window.KPTURouter.go('library'));
+  await revealLibraryRow(page, DOC);
+  await page.evaluate(() => { const real = window.setTimeout; window.setTimeout = (fn, wait, ...rest) => real(fn, wait === 450 ? 2500 : wait, ...rest); });
+  const row = page.locator(`#documentList [data-lu-document="${DOC}"]`).first(), menu = page.locator(SEL_BAR_MENU).filter({ visible: true }).first();
+  await holdTouch(row);
+  await expect(menu).toBeVisible(); await menu.tap(); await expect(page.locator('[data-lu-memo]')).toBeVisible();
+  expect(errors).toEqual([]);
+});
 
 for (const width of [390, 1280]) {
   test(`자료실 자료 ⋯ [메모] → 자료 창 아래 메모 → 노트 [메모]에 '자료실' → 누르면 자료실에서 그 자료 창이 열리고 그 메모로, 지운 자료는 링크만 꺼짐 (${width})`, async ({ page }) => {

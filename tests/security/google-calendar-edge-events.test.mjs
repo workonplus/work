@@ -193,3 +193,27 @@ test('owner: a user without their own connection gets an error and no Google cal
   assert.match(body.error, /연결되지 않았습니다/);
   assert.equal(h.calls.google.length, before);
 });
+
+// 달력 설정 저장: 받는 값의 모양·개수를 보고, 다르면 400이고 아무것도 적지 않는다.
+const setPrefs = async (h, body) => {
+  const response = await h.handler(new Request('https://sb.example/functions/v1/google-calendar', { method: 'POST', headers: { Authorization: 'Bearer token-a', 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'preferences', ...body }) }));
+  return { status: response.status, body: await response.json() };
+};
+test('preferences: 화면이 보내는 값은 그대로 적고, 안 온 칸은 건드리지 않는다', async () => {
+  const h = harness(), colors = { primary: '#9FE1E7', 'team@group.calendar.example': '#00aa00', old: '11' };
+  assert.deepEqual(await setPrefs(h, { calendar_ids: ['primary', 'team@group.calendar.example'], calendar_colors: colors, enabled: true }), { status: 200, body: { ok: true } });
+  assert.equal((await setPrefs(h, { calendar_ids: [] })).status, 200);
+  const [all, ids] = h.calls.updates.map(u => { const { updated_at, ...rest } = u.patch; assert.ok(updated_at); return rest; });
+  assert.deepEqual(all, { calendar_ids: ['primary', 'team@group.calendar.example'], calendar_colors: colors, enabled: true });
+  assert.deepEqual(ids, { calendar_ids: [] });
+});
+test('preferences: 틀린 모양·너무 많은 값은 400, 적지 않음', async () => {
+  const h = harness(), many = n => Array.from({ length: n }, (_, i) => 'c' + i);
+  for (const body of [{ calendar_ids: 'primary' }, { calendar_ids: [1] }, { calendar_ids: [''] }, { calendar_ids: ['a'.repeat(201)] }, { calendar_ids: ['a\nb'] }, { calendar_ids: many(101) },
+    { calendar_colors: ['#ffffff'] }, { calendar_colors: 'x' }, { calendar_colors: { a: 'red' } }, { calendar_colors: { a: { x: 1 } } }, { calendar_colors: { ['a'.repeat(201)]: '#ffffff' } },
+    { calendar_colors: Object.fromEntries(many(301).map(id => [id, '#ffffff'])) }]) {
+    const r = await setPrefs(h, body);
+    assert.equal(r.status, 400, JSON.stringify(body).slice(0, 60)); assert.equal(r.body.code, 'invalid_request');
+  }
+  assert.deepEqual(h.calls.updates, []);
+});

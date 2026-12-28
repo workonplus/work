@@ -921,19 +921,19 @@ export function mountWeeklyHwpx(host, {getWeek, onCarry, onMemory, onDraft, onFl
   function groupsPending(week) {
     if (!week || week !== getWeek().start || (state && state.start === week)) return false;
     if (savedGroups.pending(week)) return true;
-    if (savedKnown(week)) return false;
+    if (savedKnown(week) || savedGroups.guess(week)) return false; // 옛 첫 초안 칸이 있으면 그 묶음으로 먼저 그리고, 바탕은 뒤에서 연다
     const b = baseKnown.get(week);
     if (b === 'none') return false;
     if (b === 'some') return !openFailed.has(week);
     return !baseFailed.has(week);
   }
   // 양식 묶음을 읽지 못한 주(바탕 읽기·열기 실패) — 요약표가 '묶음 없이 사업영역별로 보여요' 한 줄을 안내한다.
-  const groupsFailed = week => !!week && week === getWeek().start && !(state && state.start === week) && !savedKnown(week) && (baseFailed.has(week) || openFailed.has(week));
+  const groupsFailed = week => !!week && week === getWeek().start && !(state && state.start === week) && !savedKnown(week) && !savedGroups.guess(week) && (baseFailed.has(week) || openFailed.has(week));
   function areaGroups(week) {
     if (state && state.start === week) return groupsOf(state);
     if (week && week === getWeek().start && savedGroups.status(week) === 'ready') return savedGroups.groups(week, savedNames(week));
     if (week && week === getWeek().start && ['unknown', 'failed'].includes(savedGroups.status(week)) && groupsAsked !== week && baseState(week) === 'some') { groupsAsked = week; void ensure().catch(() => {}); }
-    return null;
+    return week && week === getWeek().start ? savedGroups.guess(week, savedNames(week))?.groups ?? null : null;
   }
   function tellGroups() {
     const g = groupsOf(state), key = g ? JSON.stringify([state.start, ...g]) : '';

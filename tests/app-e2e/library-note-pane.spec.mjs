@@ -183,7 +183,11 @@ test('저장한 뒤 더 쓴 글을 버리고 닫아도 읽기는 저장한 글�
   await win.locator('[data-edw-save]').click();
   await expect(win.getByText('저장했어요')).toBeVisible();
   await win.locator('[data-edw-title]').fill('가상 노트 버릴 제목');
-  await page.goBack(); // 뒤로가기는 묻지 않고 닫는다
+  // 기능 점검 12/28: 이 창은 쓰던 글을 맡길 곳이 없다 — 뒤로가기에서도 [✕]와 같은 물음을 열고, [저장하지 않고 닫기]를 골라야 닫힌다.
+  await page.goBack();
+  await expect(page.locator('#edwCloseSheet')).toBeVisible();
+  await expect(win).toHaveCount(1);
+  await page.locator('#edwCloseSheet').getByRole('button',{name:'저장하지 않고 닫기',exact:true}).click();
   await expect(win).toHaveCount(0);
   await expect(read(page).locator('.lu-nr-title')).toHaveText('가상 노트 고침');
   expect(s.notes.find(n=>n.id===N1).title).toBe('가상 노트 고침');

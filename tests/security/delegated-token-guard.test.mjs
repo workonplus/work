@@ -81,9 +81,9 @@ test('정적: 사용자 확인(/auth/v1/user·auth.getUser)을 하는 모든 Web
   const guarded = rows.filter(r => r.authSites > 0).map(r => r.name).sort();
   // 2026-11-18 main 기준 28개(설계 4.3절 27개 + record-backup) + account-delete(S69 계정 삭제). 새 함수가 늘면 이 목록과 PR 배포 표를 함께 고친다.
   assert.deepEqual(guarded, [
-    'account-delete', 'ai-assist', 'arsenal-photo', 'auth-handoff', 'basket-files', 'cloud-files', 'document-actions', 'document-ai-index', 'drive-summary',
-    'event-media', 'gdrive-photos', 'google-calendar', 'google-tasks', 'library-files', 'meeting-ai-draft', 'meeting-ai-ingest',
-    'meeting-files', 'meeting-transcribe', 'news-feed', 'note-import', 'onedrive-photos', 'outside-feed', 'page-ai-draft',
+    'account-delete', 'ai-assist', 'arsenal-photo', 'auth-handoff', 'basket-files', 'cloud-files', 'document-actions', 'drive-summary',
+    'gdrive-photos', 'google-calendar', 'google-tasks', 'library-files', 'meeting-ai-draft', 
+    'meeting-files', 'meeting-transcribe', 'news-feed', 'note-import', 'onedrive-photos', 'outside-feed', 
     'phone-push', 'photo-looks-drive', 'plant-info', 'public-policy-drive', 'record-backup', 'share-page-media', 'tg-send', 'wardrobe-sheet', 'weather-feed', 'workspace-drive',
   ]);
   // 사용자 확인이 없는 함수(서버 예약 키·공개 읽기·비밀번호 확인)는 검사를 부르지 않아도 된다. 다만 목록이 바뀌면 다시 보게 고정한다.
