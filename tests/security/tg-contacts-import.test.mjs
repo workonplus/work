@@ -91,7 +91,7 @@ test('텔레그램 답 가르기: 0명은 숫자 0, 바뀐 것 없음·속도 �
 test('정적: 어댑터는 목록이 없는 답을 null로 가리고 30초 안에 끊음, 미리 보기 길에는 보내기·후보 표·AI 연결 길이 없음, AI 연결은 이 길을 모른다', () => {
   const read = (p) => readFileSync(new URL('../../supabase/functions/' + p, import.meta.url), 'utf8');
   assert.match(read('tg-send/telegram.ts'), /async contactList\(\) \{\s*const r: Any = await within\([^\n]*GetContacts[^\n]*30_000\);\s*return Array\.isArray\(r\?\.users\) \?[^\n]*: null;/);
-  const src = read('tg-send/handler.ts'), part = src.slice(src.indexOf('async function appImportPreview'), src.indexOf('// 확인 칸의 그림 작은 보기'));
+  const src = read('tg-send/handler.ts'), part = src.slice(src.indexOf('async function appImportPreview'), src.indexOf('// 예약(설계 3.7)'));
   assert.ok(part.length > 500); assert.doesNotMatch(part, /startJob|sendJob|\.send\(|candidates_put|app_mcp_write|log\(/);
   assert.doesNotMatch(read('mcp-read/core.mjs'), /app-import-preview|app_tg_contact_app_import|app_tg_app_import/);
 });
