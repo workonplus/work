@@ -10,9 +10,13 @@ test('폴더 나무·목록은 listed()로 읽는다(하위 노트 제외, 찾�
   assert.match(notes, /const listed = \(\) => \(query \|\| !noteParentReady\(\) \? notes : listedNotes\(notes\)\)/);
   for (const fn of ['treeRows', 'paneRows', 'recentRows', 'paneHead']) {
     assert.doesNotMatch(notes, new RegExp(`${fn}\\(\\{folders, notes,`), `${fn}는 notes 그대로 읽지 않는다`);
-    assert.match(notes, new RegExp(`${fn}\\(\\{folders, notes:listed\\(\\)`), `${fn}는 listed()로 읽는다`);
+    assert.match(notes, new RegExp(`${fn}\\(\\{folders, notes:(?:listed|placed)\\(\\)`), `${fn}는 listed()(폴더별로 놓는 곳은 거기서 저장한 글에만 있는 노트를 뺀 placed())로 읽는다`);
   }
-  assert.match(notes, /listed\(\)\.filter\(n => folderOf\(n\) === null\)/);
+  // WP1(2026-12-28): 저장한 글에 직접 쓴 글은 '폴더 없음'에 세지도 보이지도 않는다 — 계산 한 곳(savedOnly·isOutside·inPlace·placed).
+  assert.match(notes, /const placed = \(\) => \(query \? listed\(\) : listed\(\)\.filter\(n => !savedOnly\(n\)\)\);/);
+  assert.match(notes, /const isOutside = n => folderOf\(n\) === null && !written\.has\(n\.id\);/);
+  assert.match(notes, /const outCount = listed\(\)\.filter\(isOutside\)/);
+  assert.doesNotMatch(notes, /listed\(\)\.filter\(n => folderOf\(n\) === null\)/);
 });
 test('읽기 화면: 상위 노트 줄은 칸이 없을 때 숨김, NTB2 하위 노트는 본문 블록(글 아래 \'하위 노트 n\' 칸 없음)', () => {
   assert.match(notes, /data-note-crumb aria-label="상위 노트" hidden/);

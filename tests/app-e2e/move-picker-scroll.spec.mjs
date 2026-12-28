@@ -97,7 +97,9 @@ test('폴더로 옮기기 창: 색 없는 폴더도 폴더 그림 · 이름은 �
   const f = await fixture(page, 390, 800);
   await openPicker(page, true);
   // 모든 폴더 줄 앞에 폴더 그림(색 고른 폴더는 색 번호, 안 고른 폴더는 기본 노랑 = 색 번호 없음), 이름은 그림 바로 옆. 맨 위 줄 '노트' 아래 30개.
-  const rows = tree(page).locator('.ft-row:not(.fx-root)');
+  // WP2(2026-12-28): 맨 아래에 폴더가 아닌 '저장한 글' 한 줄(별 그림)이 더 있다.
+  await expect(tree(page).locator('.ft-row').last().locator('[data-fx-dest-pick="news-saved"]')).toHaveCount(1);
+  const rows = tree(page).locator('.ft-row:not(.fx-root)').filter({ hasNot: page.locator('[data-fx-dest-pick="news-saved"]') });
   await expect(rows).toHaveCount(N);
   await expect(rows.locator('.ft-ico svg')).toHaveCount(N);
   await expect(rows.nth(0).locator('.ft-ico')).toHaveAttribute('data-fc', '4');
