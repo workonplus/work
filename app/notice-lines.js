@@ -71,7 +71,7 @@ export function startNoticeLines({rt = window.KPTURuntime} = {}) {
   }
   let rechecking = false;
   async function recheckLinks() {
-    const broken = brokenLinks();
+    const broken = (linkLine?.dataset.sources || '').split(' '); // 줄이 보일 때만(✕로 닫았으면 읽지 않는다)
     if (rechecking || !broken.some(source => source.startsWith('google'))) return;
     rechecking = true;
     try {
