@@ -83,7 +83,7 @@ export function tapAnswer() {
     if (path === '/functions/v1/google-tasks') {
       if (action === 'links') return {links: [], meeting_links: []};
       if (method === 'GET') return {connected: true, authorized: true, needs_reconnect: false, pending_scope: 'all', completed_days: 8, tasks, lists: [{id: 'l1', title: '업무'}, {id: 'l2', title: '집'}]};
-      const t = tasks.find(x => x.id === (body?.task_id || body?.id)); if (t) Object.assign(t, body?.status ? {status: body.status} : {});
+      const t = tasks.find(x => x.id === (body?.task_id || body?.id)); if (t && typeof body?.completed === 'boolean') Object.assign(t, {status: body.completed ? 'completed' : 'needsAction', completed: body.completed ? when(0) : null});
       return {ok: true, task: t || {...tasks[0], id: `new${Date.now()}`, title: body?.title || ''}, links: []};
     }
     if (path === '/functions/v1/google-calendar') {
