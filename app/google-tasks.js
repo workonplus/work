@@ -78,7 +78,7 @@ function section(){
   sec=document.createElement('section');sec.id='gtTaskSection';sec.className='tl-task-section gt-wide';
   sec.innerHTML='<div class="gt-head"><div class="gt-head-left"><span class="gt-count" data-gt-count tabindex="-1">할 일 0개</span><button type="button" class="icon-btn gt-info" data-gt-info aria-label="할 일 목록 안내">ⓘ</button><span class="gt-note gt-sync" data-gt-sync role="status" aria-live="polite"></span><span class="gt-fresh" data-gt-fresh role="status" aria-live="polite" hidden></span></div></div><div id="gtTaskBody" class="gt-status">'+waitHtml({rows:5})+'</div><div id="gtUndoDeletes" role="status" aria-live="polite"></div><aside id="gtDetailPane" class="gt-pane" aria-label="할 일 상세" hidden><p class="gt-pane-empty">할 일을 선택하면 여기에 나와요</p></aside>';
   taskList.insertAdjacentElement('afterend',sec);
-  sec.querySelector('[data-gt-info]').onclick=()=>void import('./task-scope-note.js').then(m=>m.openScope()).catch(()=>{});
+  sec.querySelector('[data-gt-info]').onclick=()=>scopeNote?scopeNote.openScope():void import('./task-scope-note.js').then(m=>(scopeNote=m).openScope()).catch(()=>{});
   if(!taskMenu)taskMenu=createAnchoredMenu({id:'gtTaskMenu',className:'gt-task-menu',label:'할 일 관리',historyKey:'kptuTaskMenu',key:trigger=>trigger.dataset.gtMenu,onClose:()=>{if(taskRenderPending){taskRenderPending=false;renderTasks(lastTasks)}},
     // 항목·차례는 task-inline.js taskMenuItems 하나. 첨부 답이 오기 전에는 [파일 붙이기] 자리를 흐리게 잡고, 답이 오면 열린 채로 바꾼다(loadTaskFiles → refresh, 이슈 3383).
     render:raw=>{readyTaskDue();const id=currentTaskId(raw),task=lastTasks.find(t=>t.id===id),failed=newTaskState(id)==='failed';
@@ -603,7 +603,7 @@ async function openFiles(task){
   }});
 }
 // 첨부 표가 답하는지: true·false, 묻는 중이면 'wait'(답이 오면 ready).
-let attachAsk='';
+let attachAsk='',scopeNote=null;
 function canAttach(id,ready){if(isNewId(id))return false;if(taskFilesKnown({rt}))return true;const owner=currentOwner();if(attachAsk===owner)return false;attachAsk=owner;
   void taskFilesAvailable({rt}).then(()=>{ready?.();setTimeout(()=>{attachAsk=''},3e4)});return 'wait'}
 async function loadSourceNotes(owner,epoch){

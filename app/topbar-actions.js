@@ -358,6 +358,9 @@ async function openWriter(kind='update',resume=null){
 document.addEventListener('click',async event=>{
   const button=event.target.closest?.('#appView [data-basket-kind-nav]');if(!button||window.KPTURouter?.leaveToBrowser?.(event,button))return;
   if(button.matches('a[href]'))event.preventDefault();
+  // 펼친 폴드 좁은 메뉴는 칸 머리와 같은 [노트] 줄을 숨긴다(desktop-tight-nav.css data-nav-entry) — 머리가 그 줄의 일(보드·달력에서 노트 목록으로)까지 맡는다.
+  const row=button.matches('.nav-btn')&&appNav?.querySelector('[data-nav-sub="note"] [data-nav-entry]');
+  if(row&&!row.getClientRects().length){row.click();return}
   await openBasketKind(button.dataset.basketKindNav);
 });
 // NAV-새로고침제자리: the note side is written to the address (?view=basket&pane=note).

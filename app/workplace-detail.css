@@ -253,6 +253,8 @@ details.okp-brief>summary{display:flex;gap:6px;align-items:baseline;cursor:point
    '잊지 말기 연결' 글자 줄은 없다(표시 그림만 글 앞에, 이름은 그림이 읽어 준다). 사진은 본문 오른쪽 작은 그림(두 줄 높이), 파일 이름 띠와 '상세:'는 펼친 뒤에만.
    펼친 줄(data-rec-open)만 길어진다. 고쳐 쓰는 칸·원래 글 보기는 줄 밖이라 그대로. */
 #wdUpdates :is(.wd-row.wd-log-row,.basket-link-record){padding:9px}
+/* 접을 것이 없는 짧은 글은 줄 높이 44px만(두 줄 자리를 비워 두지 않음, CC149-K). */
+#wdUpdates .kptu-rec-fold:not([data-rec-foldable]){--kptu-rec-body:calc(var(--kptu-touch-target,44px) - var(--ds-row-pad-y) * 2)}
 #wdUpdates .kptu-rec-fold :is(.wd-rowtop,.basket-link-line){display:grid;grid-template-columns:4.6em minmax(0,1fr) 38px;grid-template-rows:var(--kptu-rec-lh) auto;column-gap:8px;row-gap:0;align-items:start}
 @media(max-width:650px){#wdUpdates .kptu-rec-fold :is(.wd-rowtop,.basket-link-line){grid-template-columns:3.9em minmax(0,1fr) 38px}}
 #wdUpdates .kptu-rec-fold :is(.wd-log-day,.basket-link-day){grid-column:1;grid-row:1;padding-top:0;line-height:var(--kptu-rec-lh)}

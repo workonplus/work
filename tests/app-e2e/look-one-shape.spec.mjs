@@ -50,6 +50,10 @@ test('펼친 폴드 880: 왼쪽 메뉴에 노트는 한 번, 고른 표시는 �
   await expect(nav.locator(':is(.nav-btn,.nav-sub-btn)').filter({hasText: /^노트$/}).locator('visible=true')).toHaveCount(1);
   const head = nav.locator('.nav-btn[data-menu-id="note"]');
   await expect.poll(() => head.evaluate(el => getComputedStyle(el).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)');
+  // 숨긴 [노트] 줄의 일은 머리가 맡는다: 보드에서 누르면 노트 목록으로 돌아온다.
+  const list = page.locator('.nv-switch[data-nv-group="note"]').locator('visible=true');
+  await nav.locator('[data-read-bar-item="board"]').click(); await expect(list).toHaveCount(0);
+  await head.click(); await expect(list).toHaveCount(1);
   await clickView(page, 'tasks');
   await expect.poll(() => head.evaluate(el => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
 });
