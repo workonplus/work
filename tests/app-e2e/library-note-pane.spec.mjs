@@ -247,7 +247,7 @@ test('빈 읽기 틀이 먼저 서지 않는다: 본문을 받기 전에는 목�
   await enter(page,LA,1280);
   let release;s.noteReadHold=new Promise(r=>{release=r});
   // 읽기 질문(노트 하나 id)만 붙잡는다 — 목록 질문(폴더 id)은 그대로 지나간다.
-  await page.route(`${SB}/rest/v1/app_notes*`,async route=>{const u=new URL(route.request().url());if(route.request().method()==='GET'&&u.searchParams.get('id')===`eq.${N1}`)await s.noteReadHold;return route.fallback()},{times:1});
+  await page.route(`${SB}/rest/v1/app_notes*`,async route=>{const u=new URL(route.request().url());if(route.request().method()==='GET'&&u.searchParams.get('id')===`eq.${N1}`)await s.noteReadHold;return route.fallback()}); // 한 번만(times:1)으로 걸면 그 사이 뒤에서 나가는 다른 노트 표 읽기(요약 표시)가 그 한 번을 써 버린다
   await noteRow(page,N1).click();
   await page.waitForTimeout(300);
   await expect(page.locator('[data-lu-note-read]')).toHaveCount(0); // 빈 틀 없음
