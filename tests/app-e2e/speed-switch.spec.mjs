@@ -61,3 +61,19 @@ test('미리 여는 도중에 다른 화면을 누르면 그 화면이 열리고
   expect(await page.evaluate(() => window.KPTURouter.current)).toBe('reading');
   expect(errors).toEqual([]);
 });
+
+// 미리 여는 화면은 숨은 칸에서 그려진다 — 그 화면의 프로그램이 보이는 화면을 굴리거나(스크롤) 초점을 가져가면 안 된다.
+// (고치기 전: 사업 보고가 있는 계정에서 사업 관리를 미리 열 때 상세 칸 자리 맞추기 follow-pane.js가 화면을 위로 올렸다 — 그 경우는 ed-window-edge.spec.mjs '뒤 화면 스크롤'이 잡는다.)
+for (const width of [412, 1280]) {
+  test(`미리 여는 동안 보이는 화면의 스크롤 자리와 초점이 그대로다 ${width}`, async ({ page }) => {
+    const {errors} = await start(page, width);
+    await page.setViewportSize({width, height: 420}); // 홈이 굴려지는 높이
+    const top = await page.evaluate(() => { window.scrollTo(0, 180); return document.scrollingElement.scrollTop; });
+    expect(top).toBeGreaterThan(100);
+    const state = () => page.evaluate(() => ({top: document.scrollingElement.scrollTop, focus: document.activeElement?.id || document.activeElement?.tagName || ''}));
+    const before = await state();
+    for (const view of ['calendar', 'tasks', 'team', 'meetings', 'library', 'files', 'reading']) { await opened(page, view); expect(await state(), view).toEqual(before); }
+    expect(await page.evaluate(() => window.KPTURouter.current)).toBe('home');
+    expect(errors).toEqual([]);
+  });
+}
