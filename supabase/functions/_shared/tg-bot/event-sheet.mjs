@@ -139,5 +139,6 @@ export function buildSheet({ event = null, sheet, tasks = null, now, max = SHEET
   }
   // 줄에 남은 할 일만 단추를 붙인다(번호 = 줄 번호).
   const kept = shown.slice(0, parts.find(p => p.tasks).lines.length);
-  return { text, buttons: kept.length ? [kept.map((t, i) => ({ label: `${i + 1} 끝냄`, action: 'alerts.task_done', data: { id: String(t.id) } }))] : [] };
+  // 한 장은 저녁 알림 바로 뒤에 오므로 '가장 최근 목록'으로 치지 않는다(latest: false). 이 글에 답장으로 쓰면 이 글의 번호를 쓴다.
+  return { text, tasks: { list: kept.map(t => ({ id: String(t.id) })), numbered: true, latest: false }, buttons: kept.length ? [kept.map((t, i) => ({ label: `${i + 1} 끝냄`, action: 'alerts.task_done', data: { id: String(t.id) } }))] : [] };
 }

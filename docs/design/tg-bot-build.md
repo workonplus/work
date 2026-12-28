@@ -55,7 +55,8 @@ export const feature = Object.freeze({
 ```
 
 - `cmd` = `{ name, title, body, raw, messageId, replyTo, forwarded, files, date }`. `name`은 별칭을 푼 표준 이름. `files` = `[{ fileId, name, mime, size, kind: 'photo'|'document' }]`, `forwarded` = `{ from, at } | null`. 전달된 글에만 `links` = 글·사진 설명·미리보기에서 뽑은 주소 목록(http·https만, 20개·2,000자까지 — 저장할 때 `news-url.ts`로 다시 검사).
-- `reply` = `{ text, buttons?, edit?, expect?, record?, document? }`
+- `reply` = `{ text, buttons?, edit?, expect?, record?, document?, tasks? }`
+  - `tasks` = `{ list: [{ id, item?, hm? }], numbered?, more?, latest? }`: 이 글에 보인 할 일(번호만). core가 메시지 자리표에 적어 뒤이어 친 `2번 금요일로`의 대상을 찾는다. `latest: false`면 답장으로만 찾는다(`tg-bot-commands.md` 2.7절)
   - `buttons`: 줄의 배열. 한 칸은 `{ label, action, data }` 또는 `{ label, url }`. core가 한 번 쓰는 열쇠로 바꾼다.
   - `edit: true`: 새 글 대신 누른 메시지를 바꾼다. 목록 넘기기가 쓴다. 이때 단추는 여러 번 쓸 수 있게 `reuse: true`를 칸에 적는다.
   - `expect`: `{ action, data }`. 10분 안의 다음 글을 `data.input`(`cmd` 모양)에 담아 그 동작으로 보낸다.

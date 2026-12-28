@@ -613,6 +613,12 @@ test('tg bot db: plan, dry-run, apply, bot gate list, limits, placeholders, name
    const found=await svc('app_tg_bot_message_find',WS_A,7001);
    assert.equal(found.status,'ok');assert.deepEqual(found.record,rec);assert.ok(Date.parse(found.now)-Date.parse(found.created_at)<60000&&Date.parse(found.now)>=Date.parse(found.created_at));
    assert.deepEqual(await svc('app_tg_bot_message_find',WS_A,7002),{status:'NONE'});assert.deepEqual(await svc('app_tg_bot_message_find',WS_B,7001),{status:'OFF'});
+   // 0번은 '가장 최근 할 일 목록' 자리(2026-12-28, tg-bot-commands.md 2.7절): 덮어쓰면 새 값·새 시각만 남는다. 할 일 번호 8개짜리 목록도 1 KB 안에 든다.
+   await svc('app_tg_bot_message_save',WS_A,0,'{"kind":"task_latest","any":7001,"numbered":null}');
+   assert.deepEqual(await svc('app_tg_bot_message_save',WS_A,0,'{"kind":"task_latest","any":7005,"numbered":7001}'),{status:'ok'});
+   assert.deepEqual((await svc('app_tg_bot_message_find',WS_A,0)).record,{kind:'task_latest',any:7005,numbered:7001});
+   const eight={kind:'task_list',tasks:Array.from({length:8},()=>({id:'M'.repeat(44)})),numbered:true,more:12};
+   assert.deepEqual(await svc('app_tg_bot_message_save',WS_A,7005,JSON.stringify(eight)),{status:'ok'});
    await refuse(svc('app_tg_bot_message_save',WS_A,7003,JSON.stringify({t:'가'.repeat(500)})),'BAD_INPUT');
   });
 
