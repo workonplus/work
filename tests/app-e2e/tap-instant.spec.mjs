@@ -5,6 +5,7 @@ import { testOrigin } from './helpers/test-origin.mjs';
 import { installSpeedServer } from './helpers/speed-server.mjs';
 import { tapTables, tapAnswer, NO_DELAYS, TAP_FEATURES } from './helpers/speed-taps-data.mjs';
 import { signInWithSession } from './helpers/session-login.mjs';
+import { laidOutBox } from './helpers/laid-out.mjs';
 import { homeTodayShown, openScreen } from './helpers/speed-measure.mjs';
 
 const APP = testOrigin + '/app/';
@@ -26,7 +27,7 @@ async function open(page, view, width = 1280) {
   await expect.poll(() => page.evaluate(() => window.KPTURouter?.current)).toBe(view);
   return box;
 }
-const calm = (page, box) => expect.poll(async () => { const n = box.seen.length; await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); return box.server.pending === box.waiting.length && box.seen.length === n; }, {timeout: 15000}).toBe(true);
+const calm = (page, box) => expect.poll(async () => { const n = box.seen.length; await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); return box.server.pending === box.waiting.length && box.seen.length === n; }).toBe(true);
 const NEXT = '지어낸 다음 계획';
 
 test('폰 사업 보고: 답을 붙든 동안에도 창이 이름과 함께 열리고, 다시 열면 지난 내용이 바로 보인다', async ({page}) => {
@@ -69,9 +70,9 @@ for (const width of [1280, 412]) test(`조직 관리 ⋯: 휴지통 수를 묻�
   await expect(more).toBeVisible(); await calm(page, box);
   box.hold = /app_trash_list/; await more.click();
   await expect(menu).toBeVisible(); await expect(menu.locator('[data-so-trash]')).toHaveText('휴지통'); await expect.poll(() => box.waiting.length).toBeGreaterThan(0);
-  const lines = await menu.locator('button').count(), high = (await menu.boundingBox()).height;
+  const lines = await menu.locator('button').count(), high = (await laidOutBox(menu)).height;
   box.free(); await calm(page, box);
-  expect(await menu.locator('button').count()).toBe(lines); expect((await menu.boundingBox()).height).toBe(high);
+  expect(await menu.locator('button').count()).toBe(lines); expect((await laidOutBox(menu)).height).toBe(high);
 });
 
 test('텔레그램 방 상세: 여러 날을 날마다 묻지 않고 두 요청으로 한 번에 읽는다', async ({page}) => {
