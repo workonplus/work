@@ -371,3 +371,10 @@ commit;
 - 자료실을 열 때 5개씩(8.4): **유지를 추천**. 이미 쓰는 동작이고, 사용자가 자료실을 쓰는 날은 더 빨리 끝난다. 두 경로는 같은 조건·같은 결과 칸을 쓰고, 밤 경로는 조건부 쓰기라 겹쳐도 덮지 않는다. 화면 경로가 도중에 끊긴 자료는 밤 경로가 정리한다. 없애려면 `library-upload.js`의 `luStartTextRead` 호출 두 곳만 지우면 된다(별도 작은 PR).
 - 되돌리기: 8.4의 되돌리기 SQL이 그대로 맞는다(`extracted_at` 기준, 밤 시도 표시도 `extracted_at`을 남김). 밤 예약을 멈추려면 GitHub Actions에서 "Library text nightly" workflow를 끄거나(Disable workflow), 이 workflow 파일을 지우는 PR. Edge는 이전 운영 소스로 재배포.
 - 시험: `tests/security/drive-summary-text-backfill.test.mjs`(인증·범위·네 칸만·끊긴 표시·겹침·실패 멈춤·시간 예산·끝 기록·닫기), `tests/security/library-text-nightly.test.mjs`(스크립트·예약 모양), `tests/text-backfill-notice.test.mjs`·`tests/app-e2e/text-backfill-notice.spec.mjs`(홈 한 줄·요청 공유·서버 닫기).
+
+## 9. 날짜와 사람 이름 (사용 점검 2026-12-28)
+
+- 날짜: 검색어 전체가 날짜 하나일 때만(`global-search-top-model.mjs` `dayOfQuery`). 그날 줄은 돌아보기 '그날'과 같은 읽기(`review-day-data.js` `readDayText`)와 같은 줄 규칙(`dayRecords`)이고, 할 일은 이미 받아 둔 목록에서 고른다. 새 표·새 함수·새 저장 없음.
+- 일기: 낱말 검색에서는 지금처럼 나오지 않는다(서버 함수 그대로). 날짜 찾기에서만 '일기' 한 줄을 내고 글은 싣지 않는다. 일기를 잠갔으면 그 줄도 없다.
+- 사람: `app_org_key_people`과 텔레그램 주소록(`app_tg_contacts`, 그 기능을 쓰는 작업공간만)을 본인 권한으로 한 번 읽어 이 탭 메모리에 5분 둔다.
+- 두 모듈(`global-search-day.js`·`global-search-people.js`)은 쓸 때만 받는다.

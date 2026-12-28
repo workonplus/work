@@ -79,8 +79,9 @@ test('basket-notes: 폴더 쓰기 호출은 모두 그 폴더 줄을 함께 넘�
   const n = src('basket-notes.js');
   // 이름·옮기기·순서 쓰기(updateNoteFolder)는 마지막 인자로 폴더 줄이 있다.
   const calls = [...n.matchAll(/await updateNoteFolder\([^\n]*?\);/g)].map(m => m[0]);
-  assert.ok(calls.length >= 6, `updateNoteFolder 호출 ${calls.length}개`);
-  for (const c of calls) assert.match(c, /, rt, (f|k|folderById\([^)]*\))\)/, `폴더 줄 없이 쓰는 호출: ${c}`);
+  assert.ok(calls.length >= 5, `updateNoteFolder 호출 ${calls.length}개`);
+  for (const c of calls) assert.match(c, /, rt, (f|k|folderById\([^)]*\)( \|\| f)?)\)/, `폴더 줄 없이 쓰는 호출: ${c}`);
+  assert.match(src('note-folder-order.js'), /await updateNoteFolder\(id, .*, sent, \{\.\.\.f, parent_id: now\.parent_id\}\);/); // 순서 끌기(뗀 모듈): 폴더 줄 + 서버에 실제로 있는 위 폴더
   const creates = [...n.matchAll(/await createNoteFolder\(\{[^\n]*\}, rt\)/g)].map(m => m[0]).filter(c => !c.includes('id, name:f.name'));
   assert.ok(creates.length >= 2);
   for (const c of creates) assert.match(c, /parent:parentId \? folderById\(parentId\) : null/, `위 폴더 없이 만드는 호출: ${c}`);

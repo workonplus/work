@@ -119,9 +119,10 @@ test('사진 화면: 폰 폴더 스위치·⋯ 메뉴·바꾸기·원드라이�
   assert.match(s, /phone\.folderOp\(op\)/);
   assert.match(s, /\{op:'trashfolder', from:id\}/);
   // 원드라이브: 사진 든 폴더도 확인 한 번 뒤 폴더째 휴지통(contents).
-  const del = s.slice(s.indexOf('async function deleteFolder'), s.indexOf('// 여러 장 폴더로 옮기기'));
+  const mv = read('app/photo-moves.js'), del = mv.slice(mv.indexOf('async function deleteFolder'), mv.indexOf('async function gdTrashFolder')); // 요청 3885: 뗀 모듈
   assert.doesNotMatch(del, /폴더가 비어 있을 때만 지울 수 있어요/);
-  assert.match(del, /odFolderDelete\(rt, id, \{contents:full\}\)/);
+  assert.match(del, /odFolderDelete\(rt, id, \{contents: full, \.\.\.KEEP\}\)/);
+  assert.ok(del.indexOf('askConfirm') >= 0 && del.indexOf('askConfirm') < del.indexOf('odFolderDelete(rt'), '폴더 삭제는 확인 뒤에만');
   assert.match(read('app/diary-onedrive.js'), /\.\.\.\(contents \? \{contents: true\} : \{\}\)/);
 });
 
