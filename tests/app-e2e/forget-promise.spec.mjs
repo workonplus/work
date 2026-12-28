@@ -73,7 +73,9 @@ for(const width of [412,1280])test(`${width}px: 약속을 못 읽으면 '없음'
   await expect(line.getByRole('button',{name:'다시',exact:true})).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   // 또 실패하면 줄이 그대로 남는다
+  const refused=page.waitForResponse(r=>r.url().includes('/app_ledger_records')&&r.status()===500);
   await line.getByRole('button',{name:'다시',exact:true}).click();
+  await refused;await page.evaluate(()=>KPTURuntime.quiet()); // 이 다시 읽기가 다 끝난 뒤에 풀어 준다 — 가는 중에 풀면 그 읽기가 되어 [다시] 줄이 스스로 사라진다
   await expect(line.getByRole('button',{name:'다시',exact:true})).toBeEnabled();
   await expect(group(page)).toHaveCount(0);
   fail=false;
