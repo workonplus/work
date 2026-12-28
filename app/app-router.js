@@ -405,7 +405,7 @@
       if(windowUnder){
         // 창이 부른 뒤로가기가 그 위 겹의 칸을 떠났다. 화면이 그대로면 그 겹을 닫고(제 칸이 없어졌다), 아래에 남은 닫힌 창의 칸도 떠난다.
         windowUnder=false;
-        if(!lateSteps.length&&appReady()&&viewFromUrl()===api.current&&closeLeftLayers()==='declined'){if(!--releasing)backsDone();return}
+        if(!lateSteps.length&&api.current&&viewFromUrl()===api.current&&closeLeftLayers()==='declined'){if(!--releasing)backsDone();return}
         const under=history.state?.kptuOverlay,entry=here();
         if(under&&!overlayOpen(under)&&entry&&canBack()){landing=entry.index-1;watchBacks();history.back();return}
       }
@@ -422,7 +422,8 @@
       if(!releasing)settleReleased();
       return;
     }
-    const sameView=appReady()&&viewFromUrl()===api.current;
+    // 화면은 떴고 시작 마무리(kptu-ui-ready)만 남은 사이의 뒤로가기도 겹을 닫는다(기다리지 않고 버리면 새로고침으로 되살린 상세가 닫히지 않은 채 남는다).
+    const sameView=api.current&&viewFromUrl()===api.current;
     const closed=sameView?closeLeftLayers():0;
     if(closed==='declined')return;
     restoreFromUrl('popstate');
