@@ -112,7 +112,7 @@ export function mountTgConfirm(host, {rt = window.KPTURuntime, onSettled} = {}) 
     const kept = dirty();
     clearTimeout(expiry);
     if (!kept) { endEdit(); return; }
-    say(`${out.text} 고친 글은 여기 남아 있어요.`);
+    say(`${out.text} 수정한 글은 여기 남아 있어요.`);
     const input = field(); input.readOnly = false;
     host.querySelector('.tgc-actions').innerHTML = '<button type="button" class="secondary" data-tgc-edit-cancel>닫기</button><button type="button" class="primary" data-tgc-copy>복사</button>';
   }

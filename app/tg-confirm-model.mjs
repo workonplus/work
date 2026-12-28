@@ -58,7 +58,7 @@ const ERRORS = Object.freeze({
   TG_NOT_READY: '서버 준비가 아직 안 됐어요(관리자 설정 필요).',
   NOT_ALLOWED: '이 계정에서는 쓸 수 없어요.',
 });
-// 고친 글 저장(app_tg_send_app_edit). 화면 글과 서버 글을 견줄 때는 서버가 다듬는 모양(줄바꿈 한 가지, 앞뒤 빈 줄 뺌) 그대로 본다.
+// 고친 글 저장(tg-confirm-data.js editDraft). 화면 글과 서버 글을 견줄 때는 서버가 다듬는 모양(줄바꿈 한 가지, 앞뒤 빈 줄 뺌) 그대로 본다.
 export const TEXT_MAX = 4096;
 export const plainText = v => String(v ?? '').replace(/\r\n?/g, '\n').replace(/^[ \n\t]+|[ \n\t]+$/g, '');
 /** 저장하기 전에 아는 까닭(없으면 ''). 글자 수는 서버와 같게 글자(코드 포인트)로 센다. */
