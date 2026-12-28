@@ -1800,11 +1800,11 @@ button.row-act:disabled{ opacity:.5; cursor:default; }
    글자 굵기·양옆 여백(✓ 자리)을 네 상태가 같이 써서 폭이 바뀌지 않는다. 화면별 글자색 규칙(.mind-act 등)보다 앞서도록 색·바탕만 !important. */
 button[data-save-state]:not(.primary){ position:relative; padding-inline:var(--kptu-space-4); font-weight:var(--ds-weight-medium); }
 button.row-act[data-save-state]{ min-height:var(--ds-compact-height-sm); padding-inline:var(--kptu-space-4); font-weight:var(--ds-weight-medium); }
-/* 큰 [저장](.primary, 창 아래 줄)은 켜졌을 때 모양 그대로이고, 꺼졌을 때만 작은 단추와 같은 모양이 된다(테두리 자리는 남겨 폭이 같다). */
+/* 큰 [저장](.primary, 창 아래 줄)은 켜졌을 때 모양 그대로이고, 꺼졌을 때만 작은 단추와 같은 모양이 된다(테두리 자리는 남겨 폭이 같다). .primary를 두 번 쓴 것은 아래 '창 아래 단추' 규칙보다 앞서기 위해서다. */
 button[data-save-state="on"]:not(.primary){ color:var(--kptu-primary-ink) !important; background:var(--kptu-primary-soft) !important; }
-button[data-save-state]:not([data-save-state="on"]){ color:var(--kptu-muted) !important; background:none !important; cursor:default; }
+button[data-save-state]:not([data-save-state="on"],.primary){ color:var(--kptu-muted) !important; background:none !important; cursor:default; }
 button.primary[data-save-state]{ position:relative; }
-button.primary[data-save-state]:not([data-save-state="on"]){ border-color:transparent !important; box-shadow:none !important; }
+button.primary.primary[data-save-state]:not([data-save-state="on"]){ color:var(--kptu-muted) !important; background:none !important; border-color:transparent !important; box-shadow:none !important; cursor:default; }
 button[data-save-state="busy"],button[data-save-state="off"]{ opacity:.5; }
 button[data-save-state="busy"]{ cursor:progress; }
 button[data-save-state="saved"]{ opacity:1 !important; } /* 못 누르는 단추 공용 흐림(aria-disabled)보다 앞서 읽히게 */
@@ -2371,7 +2371,7 @@ button.icon-btn{ border-color:transparent; background:transparent; box-shadow:no
   content:""; position:absolute; left:0; right:0; top:calc(50% - var(--kptu-touch-target) / 2); height:var(--kptu-touch-target);
 }
 /* PROFILE-바뀜것없음글자빼기(S62-24): 진한 채움은 누를 수 있을 때만. 누를 수 없는 저장(:disabled)은 위 'WEEKLY-주간정리다듬기 ③' 꺼짐 모양 하나(옅은 주 색 바탕)를 그대로 쓴다 — 전에는 이 줄이 이겨 꺼진 [저장]도 진하게 보였다. */
-:is(.modal-action-footer,.save-row,.home-choice-foot,.record-sheet-foot,.diary-od-foot,.sfm-foot,.head-btns) button.primary:not(:disabled,[data-save-state="saved"],[data-save-state="busy"],[data-save-state="off"],.icon-btn,.row-act,.ds-chip,.ds-seg-btn,.mini){ background:var(--ds-primary-fill,var(--kptu-primary)) !important; color:var(--ds-primary-fill-ink,var(--kptu-on-primary)) !important; }
+:is(.modal-action-footer,.save-row,.home-choice-foot,.record-sheet-foot,.diary-od-foot,.sfm-foot,.head-btns) button.primary:not(:disabled,.icon-btn,.row-act,.ds-chip,.ds-seg-btn,.mini){ background:var(--ds-primary-fill,var(--kptu-primary)) !important; color:var(--ds-primary-fill-ink,var(--kptu-on-primary)) !important; }
 :is(.modal-action-footer,.save-row,.home-choice-foot,.record-sheet-foot,.diary-od-foot,.sfm-foot,.head-btns) button:is(.secondary,.ghost):not(.primary,.danger,.tl-danger,.wd-danger,.ps3-danger,.ps3-danger-btn,.ps3-record-danger,.ps-danger,.ci-delete,.icon-btn,.row-act,.ds-chip,.ds-seg-btn,.mini){ background:transparent !important; box-shadow:none !important; color:var(--kptu-muted) !important; }
 @media (hover:hover){ :is(.modal-action-footer,.save-row,.home-choice-foot,.record-sheet-foot,.diary-od-foot,.sfm-foot,.head-btns) button:is(.secondary,.ghost):not(:disabled,.primary,.danger,.tl-danger,.wd-danger,.ps3-danger,.ps3-danger-btn,.ps3-record-danger,.ps-danger,.ci-delete,.icon-btn,.row-act,.ds-chip,.ds-seg-btn,.mini):hover{ color:var(--kptu-ink) !important; } }
 :is(.modal-action-footer,.save-row,.home-choice-foot,.record-sheet-foot,.diary-od-foot,.sfm-foot,.head-btns) button:is(.danger,.tl-danger,.wd-danger,.ps3-danger,.ps3-danger-btn,.ps3-record-danger,.ps-danger,.ci-delete):not(.primary,.icon-btn,.row-act,.ds-chip,.ds-seg-btn,.mini){ background:transparent !important; color:var(--kptu-danger) !important; margin-right:auto !important; margin-left:0 !important; }

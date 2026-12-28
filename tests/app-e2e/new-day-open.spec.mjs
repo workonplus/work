@@ -40,7 +40,7 @@ async function open(page, [width, height], night, { query = '', at = '23:58:00',
   return { errors, habits: habits.state, diaries };
 }
 const setNow = (page, day, time = '00:05:00') => page.clock.setFixedTime(kst(day, time));
-// 다른 앱에 갔다 옴(폰: 화면 숨김 → 보임).
+// 다른 앱에 갔다 옴(폰: 화면 숨김 → 보임). 옮기는 판단과 첫 그리기는 이 알림 안에서 끝나므로, 돌아온 뒤 바로 봐도 '그대로'가 맞는지 알 수 있다.
 const comeBack = page => page.evaluate(() => { for (const v of ['hidden', 'visible']) { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => v }); document.dispatchEvent(new Event('visibilitychange')); } });
 const home = page => page.locator('#journalRoot'), input = page => home(page).locator('[data-journal-input]'), save = page => home(page).locator('[data-journal-save]');
 const chosen = page => home(page).locator('[data-journal-days] button[aria-pressed="true"]');
@@ -79,7 +79,7 @@ for (const size of SIZES) test.describe(`${size[0]}`, () => {
     await home(page).locator('[data-journal-days] button').filter({ hasText: '30' }).click();
     await onDay(page, YEAR.other);
     await setNow(page, YEAR.to); await comeBack(page);
-    await page.waitForTimeout(300); await onDay(page, YEAR.other); expect(await urlDay(page)).toBe(YEAR.other);
+    await onDay(page, YEAR.other); expect(await urlDay(page)).toBe(YEAR.other);
     await expect(lineName(page)).toHaveText('그날 한 줄');
     await input(page).fill('고른 날 가상 한 줄'); await save(page).click();
     await expect.poll(() => f.diaries.text(YEAR.other)).toBe('고른 날 가상 한 줄');
@@ -96,7 +96,7 @@ for (const size of SIZES) test.describe(`${size[0]}`, () => {
     await onDay(page, YEAR.from);
     f.diaries.hold = null; free();
     await onDay(page, YEAR.to); await expect(input(page)).toHaveValue(''); await expect(lineName(page)).toHaveText('오늘 한 줄');
-    await expect(home(page).locator('[data-journal-line-status]')).toHaveText(/12.*31.*한 줄을 저장했어요/);
+    await expect(page.locator('.kptu-notice').filter({ hasText: /12.*31.*한 줄을 저장했어요/ })).toBeVisible();
     expect(f.diaries.text(YEAR.from)).toBe('섣달그믐 가상 한 줄'); expect(f.diaries.text(YEAR.to)).toBe('');
     expect(await urlDay(page)).toBe(null);
     expect(f.errors).toEqual([]);
@@ -108,7 +108,7 @@ for (const size of SIZES) test.describe(`${size[0]}`, () => {
     const num = home(page).locator('[data-repeat-field="n"] [data-repeat-input="num"]');
     await num.pressSequentially('3');
     await setNow(page, YEAR.to); await comeBack(page);
-    await page.waitForTimeout(300); await expect(num).toHaveValue('3');
+    await expect(num).toHaveValue('3');
     await home(page).locator('[data-repeat-field="n"] [data-repeat-save]').click();
     await expect.poll(() => f.habits.checks.map(c => [c.day, c.num])).toEqual([[YEAR.from, 3]]);
     await comeBack(page); await onDay(page, YEAR.to);
@@ -133,7 +133,7 @@ for (const size of SIZES) test.describe(`${size[0]}`, () => {
     await home(page).locator('[data-day-plan-entry="close"]').click();
     const note = home(page).locator('[data-day-plan-note-input]'); await note.fill('가상 내일 메모');
     await setNow(page, YEAR.to); await comeBack(page);
-    await page.waitForTimeout(300); await expect(note).toHaveValue('가상 내일 메모');
+    await expect(note).toHaveValue('가상 내일 메모');
     await home(page).locator('[data-day-plan-shut]').click();
     await expect.poll(() => f.diaries.text(YEAR.from)).toContain('가상 내일 메모'); expect(f.diaries.text(YEAR.to)).toBe('');
     await onDay(page, YEAR.to);
@@ -175,11 +175,11 @@ for (const size of SIZES) test.describe(`${size[0]}`, () => {
     await diary(page).getByRole('button', { name: '일기 쓰기' }).first().click();
     const field = diary(page).locator('[data-diary-text] .ProseMirror'); await typeInto(page, field, '그믐에 쓰던 가상 글');
     await setNow(page, YEAR.to); await comeBack(page);
-    await page.waitForTimeout(300); await expect(field).toContainText('그믐에 쓰던 가상 글'); await expect(diary(page).locator('[data-diary-date]')).toHaveValue(YEAR.from);
+    await expect(field).toContainText('그믐에 쓰던 가상 글'); await expect(diary(page).locator('[data-diary-date]')).toHaveValue(YEAR.from);
     await diary(page).locator('[data-diary-editor]').getByRole('button', { name: '저장', exact: true }).click();
     await expect.poll(() => f.diaries.text(YEAR.from)).toBe('그믐에 쓰던 가상 글'); expect(f.diaries.text(YEAR.to)).toBe('');
     await expect(diary(page).locator('[data-diary-text-view]')).toContainText('그믐에 쓰던 가상 글');
-    await comeBack(page); await page.waitForTimeout(300); await expect(pressed(page)).toHaveAttribute('data-diary-day', YEAR.from); // 방금 쓴 날을 계속 보인다
+    await comeBack(page); await expect(pressed(page)).toHaveAttribute('data-diary-day', YEAR.from); // 방금 쓴 날을 계속 보인다
     expect(f.errors).toEqual([]);
   });
 

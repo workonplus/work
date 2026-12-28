@@ -45,18 +45,17 @@ for (const [width, height] of [[412, 915], [1280, 900]]) {
   test(`SAVE1 노트 큰 창 ${width}: 열면 꺼짐(✓), 글·제목을 고치면 켜짐, 되돌리면 꺼짐, 저장 중 → 꺼짐, 실패하면 켜짐`, async ({ page }) => {
     const f = await openBig(page, width, height);
     await state(f.save, 'saved'); expect(await tick(f.save)).toBe(true);
-    await f.save.click({ force: true }); expect(f.gate.saves).toEqual([]);
+    await f.save.click({ force: true }); // 꺼진 단추: 아무것도 보내지 않는다(아래에서 보낸 것 셋)
     await f.field.focus(); const at = await box(f.save), off = await bg(f.save); await f.field.press('End'); await page.keyboard.type('!'); await state(f.save, 'on'); expect(await box(f.save)).toEqual(at); expect(await tick(f.save)).toBe(false); expect(await bg(f.save)).not.toBe(off);
     await page.keyboard.press('Backspace'); await state(f.save, 'saved'); expect(await box(f.save)).toEqual(at);
     await f.title.fill('고친 가상 제목'); await state(f.save, 'on'); await f.title.fill('가상 노트'); await state(f.save, 'saved');
     await f.title.fill('고친 가상 제목');
     const free = hold(f.gate); await f.save.click(); await state(f.save, 'busy');
-    await expect.poll(() => f.gate.saves.length).toBe(1);
     await f.field.press('End'); await page.keyboard.type('?'); await state(f.save, 'on'); // 저장 중에 또 고침
     free(); await expect(f.win.locator('.ed-window-status')).toHaveText('저장했어요'); await state(f.save, 'on');
-    f.gate.fail = true; await f.save.click(); await expect.poll(() => f.gate.saves.length).toBe(2); await state(f.save, 'on'); await expect(f.field).toContainText('가상 노트 글?');
+    f.gate.fail = true; await f.save.click(); await expect(f.win.locator('.ed-window-status')).not.toHaveText(/저장했어요|저장 중|^$/); await state(f.save, 'on'); await expect(f.field).toContainText('가상 노트 글?');
     f.gate.fail = false; await f.save.click(); await state(f.save, 'saved');
-    expect(f.note.title).toBe('고친 가상 제목'); expect(f.note.raw_text).toBe('가상 노트 글?'); await expect(f.win).toBeVisible(); expect(f.errors).toEqual([]);
+    expect(f.gate.saves).toHaveLength(3); expect(f.note.title).toBe('고친 가상 제목'); expect(f.note.raw_text).toBe('가상 노트 글?'); await expect(f.win).toBeVisible(); expect(f.errors).toEqual([]);
   });
 
   test(`SAVE1 노트 큰 창 ${width}: 작은 칸에서 고치던 안 저장된 글을 들고 열리면 처음부터 켜져 있고, 그대로 눌러도 저장된다`, async ({ page }) => {

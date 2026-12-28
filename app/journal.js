@@ -1405,7 +1405,7 @@ async function save() {
     if (selected === day) { input.value = ''; count(); }
     lineStatus.textContent = linesState === 'locked' ? '일기에 더했어요.' : '한 줄을 저장했어요.';
     if (selected === day) input.focus();
-    if (dayNow() !== day) { dayTurn.check(); if (selected !== day) lineStatus.textContent = `${shortDay(day)} 한 줄을 저장했어요.`; } // 자정을 넘겨 쓴 줄: 저장한 뒤 새 오늘로
+    if (dayNow() !== day) { dayTurn.check(); if (selected !== day) notify(`${shortDay(day)} 한 줄을 저장했어요.`); } // 자정을 넘겨 쓴 줄: 저장한 뒤 새 오늘로
   } else lineStatus.textContent = result.message;
 }
 // DAY-합치기 ④(요청 4273 "홈화면에서도 사진도 넣을 수 있어 일기에"): 홈 '오늘 한 일' [사진] = 그날 일기에 사진 넣기.
@@ -1425,7 +1425,7 @@ async function addPhotos(files) {
     lineStatus.textContent = text;
   } catch (error) {
     if (mine()) lineStatus.textContent = error?.message && !error.status ? error.message : '사진을 넣지 못했어요. 다시 시도해 주세요.';
-  } finally { photoBusy = false; dayTurn.check(); }
+  } finally { photoBusy = false; const said = lineStatus.textContent; dayTurn.check(); if (selected !== day && dayNow() !== day && said && mine()) notify(`${shortDay(day)} ${said}`); }
 }
 // ── JOURNAL-하루개편 ⑥: open a line's original ──
 // The org/project/meeting screens open through their own modules' open functions (the same ones the top line's ← → and
