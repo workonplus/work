@@ -93,6 +93,7 @@ export function tapAnswer() {
     if (path === '/functions/v1/onedrive-photos') return photos(body) ?? undefined;
     if (path === '/functions/v1/cloud-files') { const got = cloudAnswer(body, {}); return got ? got[1] : undefined; }
     if (path === '/rest/v1/rpc/app_cloud_list') return cloudRows(body);
+    if (path === '/rest/v1/rpc/app_cloud_find_in' && body?.p_shelf) return cloudRows({p_source: 'od'}).slice(10, 20).map(r => ({...r, name: `가상 ${body.p_shelf === 'starred' ? '별표' : '큰'} 파일 ${r.item_id}`, starred: body.p_shelf === 'starred'}));
     if (path === '/rest/v1/rpc/app_cloud_list_page') return fakePage(cloudRows(body), body);
     if (path === '/rest/v1/rpc/app_feed_room_day_lines') {
       const out = new Map(); for (const x of tables.app_feed_items) if (x.source === 'telegram' && x.day >= body.p_from && x.day <= body.p_to) { const k = `${x.room_key}|${x.day}`, had = out.get(k); if (had) { had.item_count++; had.raw_count += 3; if (x.occurred_at > had.last_at) had.last_at = x.occurred_at; } else out.set(k, {room_key: x.room_key, room_label: x.room_label, day: x.day, last_at: x.occurred_at, item_count: 1, raw_count: 3, headline: x.title, part_count: 1, chat_kind: 'group', chat_username: null, folder_id: null, archived_at: null, day_hidden_at: null}); }

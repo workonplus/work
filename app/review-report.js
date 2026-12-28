@@ -59,7 +59,7 @@ function navHtml(period) {
   if (st.edit && st.phase === 'shown') return editNavHtml(period);
   if (st.via === 'read') return readNavHtml(period, {...besides(), ready:false});
   const next = shiftReviewPeriod(period.kind, period.from, 1), unit = period.kind === 'month' ? '달' : '주';
-  const name = periodName(period);
+  const name = period.kind === 'month' ? `${period.year}년 ${period.month}월` : period.name;
   return `<div class="rr-nav"><button type="button" class="icon-btn" data-rr-go="-1" aria-label="지난${unit}">‹</button><b data-rr-name>${esc(name)}</b>`
     + `<button type="button" class="icon-btn" data-rr-go="1" aria-label="다음 ${unit}"${next.from > today() ? ' disabled' : ''}>›</button>`
     + `${unitSeg(period.kind)}</div>`;
@@ -97,7 +97,6 @@ function dayHtml() {
 let dayPics = {key:'', got:null};
 const picsHeld = new Map(); // 받아 둔 기간별 그날 사진(이 탭 메모리만) — 본 기간으로 돌아오면 사진까지 처음부터 제 모양
 const shownOf = book => withDayPhotos(edits.shown(book), dayPics.key === `${book.kind}.${book.from}` ? dayPics.got || {} : {});
-const periodName = period => (period.kind === 'month' ? `${period.year}년 ${period.month}월` : period.name);
 const picsKey = () => `${st.kind}.${st.from}`;
 const PICS_MS = 1500;
 const ownerKey = () => { const c = rt.context.read(); return `${c?.user?.id || ''}|${c?.workspace?.id || ''}`; };
@@ -859,10 +858,9 @@ async function show(kind, from) {
   writePlace();
   const againButton = root.querySelector('[data-rr-again]'); if (againButton && moving()) { againButton.disabled = true; st.look = ''; } // 그림에 손을 댔으니 돌아오면 다시 그린다(다 읽기 전에 원래 기간으로 돌아와도 잠긴 채 남지 않게)
   const busy = making(kind, from, rt), pics = loadDayPics(run);
-  // CC149: 누른 것은 바로 반응한다 — 본 기간이면 받아 둔 보고서를 바로 그리고(아래에서 다시 읽어 바뀌었을 때만 고친다), 처음 보는 기간이면 머리의 기간 이름부터 바꾼다.
-  const held = !busy && moving() ? heldReport(kind, from, rt) : null;
+  // CC149: 누른 것은 바로 반응한다 — 본 기간이면 받아 둔 보고서를 바로 그리고, 아래에서 다시 읽어 바뀌었을 때만 고친다.
+  const held = !busy && moving() ? heldReport(kind, from) : null;
   if (held && (!usesPhone(held.report) || st.phone)) turn(held);
-  else if (st.via !== 'read' && !st.edit) { const name = root.querySelector('[data-rr-name]'); if (name) name.textContent = periodName(period0()); }
   try {
     if (!busy) {
       const got = await openReport(kind, from, rt, async report => { if (live(run) && usesPhone(report)) st.phone = await phoneOn(); });

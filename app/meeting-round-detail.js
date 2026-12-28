@@ -411,8 +411,8 @@ async function mrdOpenMeeting(id,{still=null,reuse=false}={}){
     }
     if(held||!still&&!up)mrdOpen();
     if(!(await mrdLoadMeeting(id,epoch,{still:held?null:still,reuse,held}).catch(e=>{
-      if(epoch===mrdRequestEpoch&&held)return true; // 받아 둔 내용은 그대로 보인다
-      if(epoch===mrdRequestEpoch&&!still&&!up)mrdClose(),mrdRequestEpoch=epoch; // 못 읽었으면 빈 창을 두지 않는다(알림은 아래)
+      if(epoch===mrdRequestEpoch&&held&&e?.retryable)return true; // 인터넷이 끊긴 것이면 받아 둔 내용을 그대로 보인다
+      if(epoch===mrdRequestEpoch&&(held||!still&&!up)){mrdClose();mrdRequestEpoch=epoch} // 못 읽었으면 빈 창을 두지 않는다(알림은 아래)
       throw e})))return;
     mrdShowLoading('');mrdOpen();mrdTodos?.open();
     // BIZ-주간보고접기: 창(팝업)으로 보고 하나를 열었음을 알린다 — 사업 보고 화면이면 위 '이번 주 주간보고' 칸이 접힌다(닫으면 kptu:report-pane-free로 다시 펼침).
@@ -720,7 +720,7 @@ async function mrdDock(slot,id){
     if(!(await mrdLoadMeeting(key,epoch,{held})))return false;
     if(!held){mrdShowLoading('');mrdTodos?.open()}return true;
   }catch(err){
-    if(epoch===mrdRequestEpoch&&!held)mrdShowLoading(err.message||MRD_LOAD_FAIL,true);
+    if(epoch===mrdRequestEpoch&&!(held&&err?.retryable))mrdShowLoading(err.message||MRD_LOAD_FAIL,true);
     return false;
   }
 }

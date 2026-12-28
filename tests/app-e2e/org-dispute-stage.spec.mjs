@@ -403,7 +403,7 @@ test('C9 조직 줄 우클릭: 고르지 않은 줄은 [열기]·[쟁의 단계 
  // ⋯ 그냥 누르기는 [열기] 없이
  await page.keyboard.press('Escape');await expect(menu).toBeHidden();
  await page.locator('#soTeamMore').click();
- await expect(menu).toBeVisible();expect(await menuLabels(page)).toEqual(['새 담당조직','목록 구분 만들기','설정…','여러 개 선택','휴지통 0']); // 쓰는 법 줄 없음(HELP-쓰는법삭제). S71-35: 맨 위 '새 담당조직' ─ 부서·노조 묶음 만들기 ─ 그다음 원래 항목([묶음 만들기]부터)
+ await expect(menu).toBeVisible();await expect.poll(()=>menuLabels(page)).toEqual(['새 담당조직','목록 구분 만들기','설정…','여러 개 선택','휴지통 0']);/* 휴지통 수는 답이 온 뒤 채운다(CC149) */ // 쓰는 법 줄 없음(HELP-쓰는법삭제). S71-35: 맨 위 '새 담당조직' ─ 부서·노조 묶음 만들기 ─ 그다음 원래 항목([묶음 만들기]부터)
  await page.keyboard.press('Escape');
  // 우클릭 메뉴의 [쟁의 단계 관리]도 그대로 열린다
  await row(page,other).click({button:'right'});

@@ -932,7 +932,7 @@
   /* V93-FT1(2026-12-09 사용자 결정, 요청 3879 "파일 업무자료 탭 위치를 하단바 위 중앙으로"): 폰·폴드(~760px) [파일] 칸(파일·업무 자료)의 하위 탭 줄 [파일|업무 자료]
      (menu-sub-tabs.js, menu-model.mjs subDock 'bottom' → .menu-sub-tabs-dock)도 같은 전환 줄(아래 가운데)이다 — 칸 맨 위 탭 줄은 없다. 화면 머리 줄에 같이 서던 단추는 앱 머리 줄 제목 오른쪽.
      목록 끝 여백은 아래 #filesView·#libraryView 규칙이 --kptu-switch-dock 몫을 비운다. 화면 이름을 늘어놓지 않는다 — 이 줄이 선 화면이면 모두([생활] 포함) 같은 몫. */
-  html:has(> :where(body) > :where(#appView) > :where(.view-panel:not(.hidden)) > :where(.menu-sub-tabs-dock:not([hidden]))){ --kptu-switch-dock:var(--kptu-touch-target,44px); }
+  html:has(> :where(body) > :where(.shell) > :where(main) > :where(#appView) > :where(.view-panel:not(.hidden)) > :where(.menu-sub-tabs-dock:not([hidden]))){ --kptu-switch-dock:var(--kptu-touch-target,44px); }
   /* RTB2(2026-12-10 사용자 결정, 요청 3992 "D안 + 고르기는 C안처럼 제목에서"): [읽기] 칸 화면(읽을 거리·추천·아스날·돌아보기·저장한 글)의 아래 막대
      [읽을 거리 · 저장한 글 · 밑줄 · 메모](read-bar.js .rd-bar)도 같은 전환 줄(아래 가운데) — 맨 위 하위 탭 줄은 없다. 글을 연 폰 화면(저장한 글 목록 숨김·
      읽을 거리 좁은 폰 상세)에는 없다 — 그 숨김과 이 값 0은 같은 조건으로 그 화면 CSS가 함께 둔다(reading.css·now.css, :has 안에 :has를 넣을 수 없어서).

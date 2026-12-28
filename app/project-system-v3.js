@@ -1105,8 +1105,8 @@ async function handleProjectSessionChange(event){
 }
 // UI-PC프로젝트좌우: each time the projects screen shows: the list, then (1) the project a 🧺 note was opened from, at the
 // same scroll; otherwise the list alone (PC: the right pane stays empty until a row is chosen — UI-스와이프·주소, S47-54).
-// CC149: 이 묶음을 불러오며 막 읽은 바로 그 들어오기(KPTUViewLoader.justLoaded)는 같은 목록을 다시 읽지 않는다(첫 열기에 같은 읽기 세 번 → 한 번).
-async function onProjectsView(){await renderGrid({isCurrent:areaOpen,local:!!window.KPTUViewLoader?.justLoaded?.('projects')});if(areaOpen())await resumeProjects()}
+// CC149: justRead = 이 창을 여느라 방금 이 묶음을 불러오며 읽었다(area-window.js) — 같은 목록을 다시 읽지 않는다(첫 열기에 같은 읽기 세 번 → 한 번).
+async function onProjectsView({justRead=false}={}){await renderGrid({isCurrent:areaOpen,local:justRead&&!!spaces.length});if(areaOpen())await resumeProjects()}
 // 창을 닫을 때(area-window.js close): 열린 상세를 닫고(저장 안 한 글이 있으면 묻고, 그대로 두면 false) 칸 상태를 처음으로.
 function hideProjects(){orderMode=false;if(current){closingWindow=true;try{if(!closeDetail())return false}finally{closingWindow=false}}else{detailEpoch++;basketTargetId=null;disposeBasketEditor()}placeDetail();return true}
 async function resumeProjects(){

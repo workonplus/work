@@ -3,6 +3,7 @@
 // - 글은 서버 ai-assist(review_report)가 기록을 직접 읽어 만든다. 화면은 서버가 못 읽는 구글 일정만 보낸다(반복·남의 구독 일정은 보내지 않음).
 // - 사진은 일기에 넣은 사진(글 안에 넣은 것과 첨부 모두)을 먼저, 그날 사진이 없으면 별표한 사진. 식사 사진·경기는 지금 있는 자료(꾸준히·아스날)에서 읽는다.
 // - 한 번 만든 것은 저장된 것을 그대로 연다. 새로 쓰는 것은 remake뿐이고, 새 글이 실패하면 전에 쓴 글을 지킨다.
+import {createSeen} from './seen-cache.mjs';
 import {readWeekEvents} from './journal-data.js';
 import {readDiaryMonth, diaryPhotoUrl} from './diary-data.js';
 import {diaryPhotoItems, subjectOf, captionOf, foodLabel} from './review-photo-model.mjs';
@@ -149,24 +150,15 @@ export function inLine(work) { const run = line.then(work, work); line = run.cat
 // ready = 읽은 뒤 그리기 전에 더 기다릴 일(그사이 선 저장도 놓치지 않게 여기서 함께 기다린다).
 export async function openReport(kind, from, rt = window.KPTURuntime, ready = async () => {}) {
   for (;;) { // 가는 중인 저장은 기다리지 않는다(화면이 그 고침을 얹어 그린다). 읽는 사이 그 노트의 저장이 끝났으면 다시 읽는다(옛 글을 보지 않게).
-    const before = new Map(written);
+    const before = new Map(written), turn = seenReports.turn();
     const note = await findReviewNote(kind, from, rt), report = note ? reportOf(note) : null;
     if (report) await ready(report);
-    if (!note || before.get(note.id) === written.get(note.id)) { keepRead(kind, from, rt, note, report); return {note, report}; }
+    if (!note || before.get(note.id) === written.get(note.id)) { if (report) seenReports.keep(`${kind}:${from}`, {note, report}, turn); return {note, report}; }
   }
 }
-// 이 화면에서 읽은 보고서(이 탭 메모리만, 기간 12개까지): 본 기간으로 돌아오면 그것부터 그리고 뒤에서 다시 읽는다. 읽은 뒤 이 화면이 그 노트를 저장했으면 옛 글이므로 주지 않는다.
-const read = new Map();
-function keepRead(kind, from, rt, note, report) {
-  const key = flightKey(kind, from, rt); read.delete(key);
-  if (!report) return;
-  read.set(key, {note, report, writes:written.get(note.id)});
-  while (read.size > 12) read.delete(read.keys().next().value);
-}
-export function heldReport(kind, from, rt = window.KPTURuntime) {
-  const got = read.get(flightKey(kind, from, rt));
-  return got && got.writes === written.get(got.note.id) ? {note:got.note, report:got.report} : null;
-}
+// 읽은 보고서(이 탭 메모리만, 기간 12개까지): 본 기간으로 돌아오면 그것부터 그리고 뒤에서 다시 읽는다. 앱 어디서든 저장하면 버린다(seen-cache.mjs).
+const seenReports = createSeen({max:12});
+export const heldReport = (kind, from) => seenReports.get(`${kind}:${from}`);
 const hasWriting = r => !!(r.lead || r.weeks.some(w => w.text.length) || r.themes?.length || Object.keys(r.edits).some(k => k.startsWith('t:')));
 const flights = new Map(); // 같은 기간을 두 번 만들지 않는다(화면을 나갔다 와도 이어서 기다림)
 const flightKey = (kind, from, rt) => `${rt.context.read()?.user?.id || ''}:${ws(rt)}:${kind}:${from}`;
