@@ -461,6 +461,8 @@ for(const width of [390,1280])test('D-6b all 16 rules preserve main font-size an
    document.querySelectorAll('p,small').forEach(el=>{if(!el.children.length&&gone.some(t=>el.textContent.includes(t)))el.remove()})});
   // UI-줄입력늘어나기(S53-15): 할 일 수정 창 제목 칸이 글만큼 늘어나는 한 줄 칸(textarea)으로 바뀌었다. 현재 칸을 main 쪽에도 넣어 양쪽 스타일로 비교한다(기존 요소는 하나도 빼지 않는다).
   if(await original.locator('#gtEditTitle').count()){const html=await page.locator('#gtEditTitle').evaluate(el=>el.outerHTML);await original.locator('#gtEditTitle').evaluate((el,html)=>{el.outerHTML=html},html)}
+  // CC149-K(2026-12-28): 조직 상세 창의 구획 제목은 사업영역 상세와 같은 13px(--ds-text-section)로 정했다. main 쪽 같은 제목에 새 값을 넣어 비교한다(빼는 요소 없음).
+  await original.evaluate(()=>document.querySelectorAll('#wdModal .wd-head h3,#wdModal .wd-sec summary h3').forEach(el=>{el.style.fontSize='13px'}));
   const before=await d6bSnapshot(original,d6bCurrentSelectors),after=await d6bSnapshot(page,d6bCurrentSelectors);
   // Line 202: main styled #ps3Objective by this rule; the same header line (#ps3Summary) keeps that font size.
   const headerRow=before[d6bSelectors.indexOf(d6bProgressLine)];

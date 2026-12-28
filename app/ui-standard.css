@@ -188,7 +188,8 @@
   color:var(--kptu-ink); background:var(--kptu-surface); border:var(--ds-line-width) solid var(--ds-line); border-radius:var(--ds-radius-control);
   box-shadow:none; background-image:none;
 }
-#appView #calendarView .calendar-toolbar :is(#prevMonthBtn,#nextMonthBtn),#appView #diaryView .diary-month :is([data-diary-prev],[data-diary-next])[aria-label]{ min-width:var(--ds-compact-height); padding:0; border:0; background:transparent; color:var(--kptu-muted); font-size:24px; line-height:1; }
+#appView #calendarView .calendar-toolbar :is(#prevMonthBtn,#nextMonthBtn),#appView #diaryView .diary-month :is([data-diary-prev],[data-diary-next])[aria-label]{ padding:0; border:0; background:transparent; color:var(--kptu-muted); font-size:24px; line-height:1; }
+#appView #diaryView .diary-month :is([data-diary-prev],[data-diary-next])[aria-label]{ min-width:var(--ds-compact-height); }
 #appView #calendarView .calendar-toolbar #calendarTodayBtn,#appView #diaryView .diary-month [data-diary-today].mini{ padding:0 8px; }
 #appView #calendarView .calendar-toolbar #monthTitle{ font-size:var(--ds-text-title); }
 #appView #calendarView .calendar-toolbar-divider{ border-left-width:var(--ds-line-width); border-left-color:var(--ds-line); }
@@ -2114,7 +2115,7 @@ button.icon-btn.ds-cam:has(.ds-cam-count){ display:inline-flex; align-items:cent
 .nbx-acts{ flex:none; display:flex; align-items:center; gap:2px; margin-left:auto; }
 /* FORGET-원문열기·뒤로가기: 원문이 있는 줄의 출처 꼬리표 줄 = 글자 버튼(바탕·테두리 없음), 끝에 작은 ›. 눌러도 내용 버튼과 같은 원문이 열린다. */
 .nbx .row-act.nbx-meta-open{ display:block; flex:1 1 0; min-width:0; overflow-x:clip; overflow-y:visible; text-overflow:ellipsis; white-space:nowrap; width:auto; height:auto; min-height:0; padding:0; color:var(--kptu-muted); font-size:inherit; font-weight:inherit; line-height:inherit; text-align:left; justify-content:flex-start; }
-.nbx .row-act.nbx-meta-open::after{ top:calc((100% - var(--kptu-touch-target,44px)) * .6); height:var(--ds-bar-touch); } /* 누르는 범위: 위는 같은 원문을 여는 글까지, 아래는 다음 줄 앞까지만(다음 줄 글을 덮지 않음) */
+.nbx .row-act.nbx-meta-open::after{ top:calc(var(--ds-gap-bar) * -1); bottom:calc(var(--ds-gap-bar) * -1); height:auto; } /* 누르는 범위: 위 글 가운데와 다음 줄 글을 덮지 않는 만큼만 */
 .nbx .row-act.nbx-meta-open:hover{ color:var(--kptu-ink); }
 .nbx-open-mark{ margin-left:3px; color:var(--kptu-muted); }
 .nbx-status{ margin:0; padding:2px 0 0; color:var(--kptu-faint); }
