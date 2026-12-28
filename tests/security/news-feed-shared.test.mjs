@@ -85,7 +85,7 @@ function world({tables = {}, sites = {}, ai = {summary: '합성 한 문장 요�
     }
     return res(null, 204);
   };
-  const h = H.createNewsFeedHandler({env: n => ({SUPABASE_URL: SB, SUPABASE_SERVICE_ROLE_KEY: 'synthetic-service-role-key', SUPABASE_ANON_KEY: ANON, NEWS_FEED_CRON_SECRET: SECRET, WEB2_OPENAI_API_KEY: 'synthetic-openai-key-000000000000'})[n], fetch: doFetch, now: () => NOW, sleep: async ms => { sleeps.push(ms); }, log: () => {}});
+  const h = H.createNewsFeedHandler({resolve: async () => ['93.184.216.34'], env: n => ({SUPABASE_URL: SB, SUPABASE_SERVICE_ROLE_KEY: 'synthetic-service-role-key', SUPABASE_ANON_KEY: ANON, NEWS_FEED_CRON_SECRET: SECRET, WEB2_OPENAI_API_KEY: 'synthetic-openai-key-000000000000'})[n], fetch: doFetch, now: () => NOW, sleep: async ms => { sleeps.push(ms); }, log: () => {}});
   const noOld = () => assert.deepEqual(calls.old, [], '옛 표·보충 함수로 요청이 가지 않는다');
   const cronAt = async (action, b) => { const j = await (await h(new Request(`${FN}?action=${action}`, {method: 'POST', headers: {[H.CRON_HEADER]: SECRET, 'content-type': 'application/json'}, body: JSON.stringify(b)}))).json(); noOld(); return j; };
   const cron = async b => { const j = await (await h(new Request(`${FN}?action=run`, {method: 'POST', headers: {[H.CRON_HEADER]: SECRET, 'content-type': 'application/json'}, body: JSON.stringify(b)}))).json(); noOld(); return j; };

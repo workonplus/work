@@ -50,7 +50,7 @@ sed -E 's/^CREATE SCHEMA (public|private);$/CREATE SCHEMA IF NOT EXISTS \1;/' \
   "$baseline" > "$ci_root/baseline-local.sql"
 node "$repo_root/supabase/local-verify/compat-default-acl.mjs" split \
   "$ci_root/baseline-local.sql" "$ci_root/baseline-apply.sql" "$ci_root/admin-default-acl.sql"
-for name in meeting-ai-draft meeting-ai-ingest meeting-files; do
+for name in meeting-ai-draft meeting-files; do
   cp -R "$repo_root/supabase/functions/$name" "supabase/functions/$name"
 done
 cp -R "$repo_root/supabase/functions/_shared" "supabase/functions/_shared"

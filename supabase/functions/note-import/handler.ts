@@ -7,7 +7,7 @@
 // - Authorization: Bearer <사용자 로그인>을 Auth 서버(/auth/v1/user)로 확인한다.
 // - 그 사람이 owner인 작업공간 행이 정확히 하나일 때만 받는다. 작업공간은 서버가 정한다.
 //   몸통은 {url} 하나뿐이고, 화면이 보낸 작업공간·사용자 값은 받지 않는다(다른 키가 있으면 400).
-// 무엇을 읽나(안전 범위, guard.ts):
+// 무엇을 읽나(안전 범위, _shared/address-guard.ts):
 // - https만. 숫자 IP·localhost·내부 이름·Supabase 호스트·포트·아이디/비밀번호가 든 주소는 읽지 않는다(_shared/news-url.ts 열린 주소 규칙 그대로).
 // - 요청을 보내기 직전마다 이름을 풀어, 풀린 주소가 하나라도 사설·루프백·링크로컬·메타데이터·예약 대역이면 보내지 않는다.
 //   robots.txt·리다이렉트 단계도 같은 확인을 지난다(공용 읽기 _shared/feed-fetch.ts의 doFetch를 감쌈).
@@ -36,7 +36,7 @@ import { takeDaily, type DayDb } from "../_shared/news-days.ts";
 import { guessLang, readArticlePage } from "../news-feed/page.ts";
 import type { PageInfo } from "../news-feed/page.ts";
 import { needsAttachment, withAttachment } from "../news-feed/attach.ts";
-import { makeGuardedFetch, newGuardState, noteImportUrl, type GuardState, type Resolve } from "./guard.ts";
+import { makeGuardedFetch, newGuardState, noteImportUrl, type GuardState, type Resolve } from "../_shared/address-guard.ts";
 import { noteBody, readAuthor, textKind, type NoteBlock } from "./article.ts";
 import { looksLikeLoginPage } from "./login-page.ts";
 import { ACCEPT_IMAGE, IMAGE_MAX_BYTES, sniffImage, toBase64 } from "./image.ts";

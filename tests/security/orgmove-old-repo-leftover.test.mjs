@@ -15,9 +15,9 @@ const KEEP_FILES = [
   // 지난 기록: 그때의 PR·실행 주소와 상태를 그대로 남긴다(역사 기록은 바꾸지 않는다).
   ['docs/', '지난 기록 문서'],
   ['app/release-notes/', '지난 업데이트 기록'],
-  // 폰 앱·PC 도우미는 옛 주인 받기를 다음 판에서 뺀다(기기들이 새 판을 받은 뒤).
-  ['android-app/app/', '폰 앱 옛 주인 받기 — 다음 판'],
-  ['android-app/README.md', '폰 앱 옛 주인 받기 설명 — 다음 판'],
+  // 폰 앱은 옛 주인을 뺐다. 시험만 '옛 주소를 받지 않는다'를 보려고 이름을 쓴다.
+  ['android-app/app/src/test/', '폰 앱이 옛 주소를 거절하는지 보는 시험'],
+  // PC 도우미는 옛 주인 받기를 다음 판에서 뺀다(기기들이 새 판을 받은 뒤).
   ['basket-pc/src/BasketDrop.Core/UpdatePolicy.cs', 'PC 도우미 옛 주인 받기 — 다음 판'],
   ['basket-pc/tests/', 'PC 도우미 옛 주인 받기 시험 — 다음 판'],
   ['basket-pc/README.md', 'PC 도우미 옛 주인 받기 설명 — 다음 판'],
