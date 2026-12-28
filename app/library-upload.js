@@ -1036,7 +1036,7 @@ async function luToggleSummary(button,forceOpen=false){
     onPick:choice=>{luCloseMenu(()=>{if(choice==='ai')void luAiSummary(id,anchor);else void luOpenSummary(id)})}});
   button.setAttribute('aria-expanded','true');
 }
-async function luLoadAll(options){void loadMemos();void luLoadSummaryDocs();luTrashLater();await Promise.all([luLoadDocuments(options),luLoadFolders()]);if(aiOn(window.KPTURuntime))void import('./summary-ai-start.js').then(m=>m.resumeSummaryJobs()).catch(()=>{})} // S69-95: 자료 ⋯ [메모 n]
+async function luLoadAll(options){void loadMemos();void luLoadSummaryDocs();await Promise.all([luLoadDocuments(options),luLoadFolders(),luLoadTrashCount()]);if(aiOn(window.KPTURuntime))void import('./summary-ai-start.js').then(m=>m.resumeSummaryJobs()).catch(()=>{})} // S69-95: 자료 ⋯ [메모 n]
 // TRASH-다른삭제 3단계: 보관 창 휴지통에서 폴더를 되돌리거나 영구 삭제하면 이미 열려 있는 자료실도 폴더 표를 다시 읽는다(안 열렸으면 처음 열 때 읽는다).
 window.addEventListener('kptu:library-folders-changed',()=>{if(!luWorkspace)return;void luLoadFolders().then(()=>luRenderLibrary()).catch(()=>{})});
 // WORKNOTE PR-3: 노트를 휴지통에서 되돌리거나(노트 화면·되돌리기 알림) 노트 폴더 잠금이 바뀌면 노트 줄을 다시 맞춘다(같은 읽기·같은 그리기 주인).
@@ -1901,10 +1901,9 @@ function luQueueDelete(ids){
     .catch(()=>{release();notify('삭제하지 못했어요 · 잠시 뒤 다시',{error:true,record:false})});
   return true;
 }
-// '휴지통 N' 건수(서버 답, 화면 메모리만). null = 서버가 이 종류를 모름(DB 적용 전 — 줄 없음), '' = 아직 모름·못 읽음(줄만). 건수는 목록을 붙들지 않는다(늦으면 한 번 다시).
-let luTrashN='',luTrashReady=false;
+// '휴지통 N' 건수(서버 답, 화면 메모리만). null = 서버가 이 종류를 모름(DB 적용 전 — 줄 없음), '' = 못 읽음(건수 없이 줄만). 목록과 함께 읽어 한 번에 그린다(luLoadAll).
+let luTrashN=null,luTrashReady=false;
 async function luLoadTrashCount(){if(!luWorkspace||!luWrite())return;const r=await readTrashKind(DOCUMENT_TRASH_KIND).catch(()=>({state:TRASH_STATE.FAILED,rows:[]}));luTrashN=r.state===TRASH_STATE.READY?r.rows.length:r.state===TRASH_STATE.MISSING?null:''}
-const luTrashLater=()=>{const n=luTrashN;void luLoadTrashCount().then(()=>{if(luTrashN!==n&&luBooted&&window.KPTURouter?.current==='library')luRenderLibrary()})};
 // 휴지통 창·지우기 길은 누를 때 부른다(첫 그림이 창 모양 파일을 기다리지 않게).
 const luTrashClosed=()=>{void luLoadTrashCount().then(()=>luRenderLibrary())};
 const luTrashMod=()=>import('./library-trash.js').then(m=>{if(!luTrashReady){luTrashReady=true;m.setLibraryTrashClosed(luTrashClosed)}return m});

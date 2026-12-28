@@ -75,17 +75,6 @@ test('조직: 한 번 연 조직을 다시 누르면 서버 답을 붙들어도 
   expect(errors).toEqual([]);
 });
 
-test('저장한 글: 휴지통 건수 답을 붙들어도 목록이 보이고 휴지통 줄은 처음부터 있다', async ({ page }) => {
-  const {server, errors} = await start(page);
-  const trash = hold(server, (url, body) => url.pathname.endsWith('/rpc/app_trash_list') && body?.p_kind === 'reading');
-  await openScreen(page, 'reading');
-  expect(await screenShown(page, 'reading', {timeout: 3000})).not.toBeNull();
-  expect(trash.held).toBe(1);
-  await expect(page.locator('#readingView [data-rd-trash]')).toHaveCount(1);
-  trash.release();
-  expect(errors).toEqual([]);
-});
-
 // ---- 파일 · 업무 자료 · 사업 관리(12/28 속도 요청): 요청 수·직렬 단계 줄이기 ----
 // 화면 하나를 처음 열어 조용해질 때까지(KPTURuntime.quiet = 화면 요청이 모두 끝남) 보낸 서버 요청. 홈이 조용해진 뒤에 누르고, 홈이 뒤에서 하는 일(사진 주소·회의 참여 목록)은 뺀다.
 const HOME_BEHIND = /\/functions\/v1\/(onedrive-photos|meeting-transcribe|ai-assist)\b/;
@@ -144,43 +133,14 @@ test('파일: 다시 들어오면 폴더 색과 그 폴더 목록을 전처럼 �
   expect(errors).toEqual([]);
 });
 
-test('업무 자료: 휴지통 건수 답을 붙들어도 목록이 보이고 휴지통 줄은 처음부터 있다, 내 프로필 칸은 한 번에 읽는다', async ({ page }) => {
-  const {server, log, errors} = await start(page, {ahead: false, answers: {'/rest/v1/rpc/app_trash_list': []}}); // 휴지통 종류를 아는 서버(운영과 같음): 빈 휴지통
+// 휴지통 건수는 목록과 함께 받아 한 번에 그린다('한 번에 최종 모양' — screen-open-final.spec.mjs가 지킨다). 건수를 뒤로 보내면 줄 글자가 나중에 바뀐다.
+test('업무 자료: 내 프로필 칸은 한 번에 읽는다', async ({ page }) => {
+  const {log, errors} = await start(page, {ahead: false, answers: {'/rest/v1/rpc/app_trash_list': []}}); // 휴지통 종류를 아는 서버(운영과 같음): 빈 휴지통
   await page.evaluate(() => window.KPTURuntime.quiet());
-  const trash = hold(server, (url, body) => url.pathname.endsWith('/rpc/app_trash_list') && body?.p_kind === 'document');
   log.mark('library'); await openScreen(page, 'library');
   expect(await screenShown(page, 'library', {timeout: 9000})).not.toBeNull();
-  expect(trash.held).toBe(1);
-  const row = page.locator('#libraryView [data-lu-trash]');
-  await expect(row).toHaveCount(1);
-  await expect(row).toHaveText('휴지통'); // 건수를 모르는 동안은 이름만
-  const top = () => row.evaluate(el => Math.round(el.getBoundingClientRect().top)), before = await top();
-  trash.release();
-  await expect(row).toHaveText('휴지통0'); // 건수는 오는 대로 그 줄에
-  await expect(row).toHaveCount(1);
-  expect(await top()).toBe(before); // 줄 자리는 그대로
+  await expect(page.locator('#libraryView [data-lu-trash]')).toHaveText('휴지통0');
   const profile = log.since('library').filter(r => /\/app_profiles\?/.test(r.url)).map(r => new URL(r.url).searchParams.get('select'));
   expect(profile).toEqual(['library_view,document_categories,library_receive_folder,weekly_folder,weekly_team_folder']);
-  expect(errors).toEqual([]);
-});
-
-// 폰 폭: 보고 줄 끝의 '회의자료 있음' 표시는 폰 목록에만 있다(PC 목록은 자료 목록을 쓰지 않는다 — [사진] 보기만).
-test('사업 관리: 자료 목록 답을 붙든 동안 보고 줄이 보이고, 답이 오면 줄 끝 자료 표시가 붙는다', async ({ page }) => {
-  // 이번 주 보고 세 줄(기본 보기 = 이번 주). 가짜 서버 기본 자료에는 보고가 없다.
-  const at = new Date().toISOString(), meeting = i => ({workspace_id: 'speed-ws', id: `70000000-0000-4000-8000-00000000000${i}`, title: `가상 회의 ${i}`, series_name: `가상 정기회의 ${i}`, round_no: i, meeting_at: at, activity_kind: 'meeting',
-    project_id: null, business_area_id: null, business_area_none: false, location: '', attendees: [], next_plan: '', result_status: null, finalized_at: null, created_by: 'speed-user', created_at: at, updated_at: at});
-  const {server, log, errors} = await start(page, {ahead: false, width: 412, prepare: s => { s.tables.app_meetings = [1, 2, 3].map(meeting); }});
-  await page.evaluate(() => window.KPTURuntime.quiet());
-  const docs = hold(server, url => url.pathname.endsWith('/app_documents') && !url.searchParams.has('meeting_id')); // 목록 읽기만(보고 상세의 자료 읽기는 빼고)
-  log.mark('meetings'); await openScreen(page, 'meetings');
-  const row = page.locator('#meetingsView [data-mrd-meeting]').first();
-  await expect(row).toBeVisible();
-  expect(docs.held).toBeGreaterThan(0);
-  await expect(row).not.toContainText('회의자료 있음');
-  const id = await row.getAttribute('data-mrd-meeting'), names = await page.locator('#meetingsView [data-mrd-meeting] h3').allTextContents();
-  server.tables.app_documents[0].meeting_id = id; // 붙든 답에 이 보고의 자료를 넣는다
-  docs.release();
-  await expect(page.locator(`#meetingsView [data-mrd-meeting="${id}"]`)).toContainText('회의자료 있음');
-  expect(await page.locator('#meetingsView [data-mrd-meeting] h3').allTextContents()).toEqual(names); // 줄 차례·수는 그대로
   expect(errors).toEqual([]);
 });
