@@ -262,3 +262,29 @@ test('calm: 화면의 읽기가 모두 끝나고 잠깐 새 읽기가 없으면 
   await new Promise(r => setTimeout(r, CALM_GAP + 100));
   assert.equal(calm, true, '뒷줄(sync)이 남아 있어도 풀린다');
 });
+
+// 떠난 화면이 먼저 물은 것을 새 화면도 함께 기다리는 일이 있다(기능 목록 — my-features.js가 물음 하나를 나눠 쓴다). 앞줄이 끊이지 않아도 뒷줄이 영영 밀리면 안 된다.
+test('앞줄이 계속 바빠도 뒷줄에서 오래 기다린 읽기는 나간다', async () => {
+  const gone = [], ends = [];
+  const send = path => { gone.push(path); return new Promise(ok => ends.push(() => ok([]))); };
+  const turns = makeTurns({send, quiet: async () => {}, keyOf: p => p, epoch: () => 1, RuntimeError: Error}, {front: 'basket', age: 60});
+  for (let i = 0; i < 7; i++) void turns.request('/rest/v1/b' + i); // 여섯은 나가고 하나(b6)는 줄에 남는다
+  turns.front('recs');
+  let n = 0; const more = () => void turns.request('/rest/v1/r' + n++);
+  for (let i = 0; i < 3; i++) more();
+  assert.ok(!gone.includes('/rest/v1/b6'));
+  // 새 화면이 하나 끝날 때마다 또 묻는다(앞줄이 비지 않음).
+  const until = Date.now() + 400;
+  while (Date.now() < until && !gone.includes('/rest/v1/b6')) { more(); ends.shift()?.(); await new Promise(r => setTimeout(r, 5)); }
+  assert.ok(gone.includes('/rest/v1/b6'), '뒷줄 읽기가 나가지 않음');
+  for (let i = 0; i < 400 && ends.length; i++) { ends.shift()(); await tick(); }
+});
+
+test('뒷줄에서 오래 기다린 읽기는 끝나는 읽기가 없어도 때가 되면 나간다', async () => {
+  const gone = [], send = path => { gone.push(path); return new Promise(() => {}); };
+  const turns = makeTurns({send, quiet: async () => {}, keyOf: p => p, epoch: () => 1, RuntimeError: Error}, {front: 'home', age: 40});
+  for (const p of ['a', 'b', 'c']) void turns.request('/rest/v1/' + p); // 앞줄 셋이 가는 중(답 없음)
+  turns.ahead('team'); void turns.request('/rest/v1/later'); turns.ahead(null);
+  await tick(); assert.deepEqual(gone.length, 3);
+  await new Promise(r => setTimeout(r, 90)); assert.ok(gone.includes('/rest/v1/later'));
+});

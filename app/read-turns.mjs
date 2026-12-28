@@ -12,17 +12,21 @@ export const FRONT = 6, BEHIND = 2;
 // 오래 걸리는 읽기가 앞줄 자리를 붙들지 않게: 보낸 지 SLOW_MS가 넘은 읽기는 자리 수에 세지 않는다(멈춘 읽기 여섯 개가 그 뒤 읽기를 모두 막는 일을 막는다).
 export const SLOW_MS = 2500;
 export const CALM_GAP = 350;
+// 앞줄이 끊이지 않아도 뒷줄이 영영 밀리지 않게: AGE_MS를 기다린 뒷줄 읽기는 앞줄 자리와 상관없이 한 번에 하나씩 나간다.
+// 떠난 화면이 먼저 물은 것을 새 화면도 함께 기다리는 일이 있어(부품이 물음 하나를 나눠 씀), 밀리기만 하면 새 화면까지 멈췄다.
+export const AGE_MS = 1000;
 // 화면이 '늦게 와도 되는 재료'를 읽을 때 쓰는 껍데기: rt와 똑같이 쓰되 읽기가 뒷줄(behind)로 간다 — 첫 그림에 필요한 읽기가 그 뒤에 서지 않는다.
 export const laterRuntime = rt => { const shell = Object.create(rt); shell.api = (path, options) => rt.api(path, {...options, behind: true}); return shell; };
 // deps = runtime-client.js가 주는 것: send(실제 보내기), quiet(조용해질 때), keyOf(읽기 합치기 키), epoch(로그인 세대), RuntimeError.
-export function makeTurns({send, quiet, keyOf, epoch, RuntimeError}, {front = null, slow = SLOW_MS, now = () => Date.now()} = {}) {
+export function makeTurns({send, quiet, keyOf, epoch, RuntimeError}, {front = null, slow = SLOW_MS, age = AGE_MS, now = () => Date.now()} = {}) {
   const lanes = {db: {queue: [], running: new Set()}, fn: {queue: [], running: new Set()}}, all = [lanes.db, lanes.fn];
   let frontView = front, aheadView = null, touched = false;
   const aheadNow = () => !!aheadView && !touched; // 미리 열기가 화면 하나를 열고 있다(사람이 건드리기 전)
   const laneOf = path => lanes[String(path).includes('/functions/v1/') ? 'fn' : 'db'];
   // 0 = 앞줄, 1 = 떠난 화면, 2 = 미리 열기·뒤에서 하는 일.
   const rank = e => e.owner === frontView ? 0 : (e.behind ? 2 : 1);
-  function pump(lane) {
+  function pump(lane) { pumpNow(lane); pumpOld(lane); }
+  function pumpNow(lane) {
     for (;;) {
       let best = null, low = 3;
       for (const e of lane.queue) { const r = rank(e); if (r < low) { best = e; low = r; if (!r) break; } }
@@ -30,11 +34,23 @@ export function makeTurns({send, quiet, keyOf, epoch, RuntimeError}, {front = nu
       if (low) { if (lane.running.size >= BEHIND) return; }
       else {
         let n = 0, oldest = Infinity;
-        for (const e of lane.running) if (!rank(e) && now() - e.at < slow) { n++; oldest = Math.min(oldest, e.at); }
+        for (const e of lane.running) if (!rank(e) && !e.old && now() - e.at < slow) { n++; oldest = Math.min(oldest, e.at); }
         if (n >= FRONT) { clearTimeout(lane.timer); lane.timer = setTimeout(() => pump(lane), Math.max(0, oldest + slow - now()) + 1); return; }
       }
-      lane.queue.splice(lane.queue.indexOf(best), 1); best.at = now(); lane.running.add(best); best.go();
+      start(lane, best);
     }
+  }
+  const start = (lane, e) => { lane.queue.splice(lane.queue.indexOf(e), 1); e.at = now(); lane.running.add(e); e.go(); };
+  // 오래 기다린 뒷줄 읽기 하나(떠난 화면 것 먼저). 아직 때가 안 됐으면 그때 다시 본다 — 끝나는 읽기가 없어도 나가게.
+  function pumpOld(lane) {
+    clearTimeout(lane.oldTimer);
+    const held = Math.max(0, ...[...lane.running].filter(e => e.old).map(e => e.at + slow - now())); // 멈춘 읽기는 이 자리도 붙들지 못한다
+    if (held > 0) { lane.oldTimer = setTimeout(() => pumpOld(lane), held + 1); return; }
+    const back = lane.queue.filter(rank), left = Math.min(...back.map(e => e.since)) + age - now();
+    if (!back.length) return;
+    if (left > 0) { lane.oldTimer = setTimeout(() => pumpOld(lane), left + 1); return; }
+    const best = back.filter(e => e.since + age <= now()).reduce((a, b) => rank(b) < rank(a) ? b : a);
+    best.old = true; start(lane, best);
   }
   const pumpAll = () => all.forEach(pump);
   // 화면의 읽기가 남았는가 — 지금 보이는 화면·떠난 화면·미리 연 화면의 읽기가 줄에 있거나 가는 중(뒤에서 하는 일·늦는 재료는 세지 않는다). 미리 열기가 이것이 빌 때를 기다린다(calm).
@@ -54,7 +70,7 @@ export function makeTurns({send, quiet, keyOf, epoch, RuntimeError}, {front = nu
     const back = !!options.back || !!options.behind;
     if (options.back) { await quiet(); if (options.signal?.aborted) throw gone(); }
     const lane = laneOf(path), ahead = !back && aheadNow();
-    const entry = {owner: back ? Symbol('back') : (ahead ? aheadView : frontView), behind: back || ahead, key: back ? null : keyOf(path, options), epoch: epoch()};
+    const entry = {owner: back ? Symbol('back') : (ahead ? aheadView : frontView), behind: back || ahead, key: back ? null : keyOf(path, options), epoch: epoch(), since: now()};
     await new Promise((go, fail) => {
       const leave = () => { const at = lane.queue.indexOf(entry); if (at >= 0) { lane.queue.splice(at, 1); fail(gone()); settle(); } };
       entry.go = () => { options.signal?.removeEventListener?.('abort', leave); go(); }; entry.fail = fail;
