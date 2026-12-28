@@ -6,6 +6,7 @@ import {finalFillPlan} from './weekly-final-fill.mjs';
 import {recordItem, readRange, newRecordFields} from './record-window-model.mjs';
 import {selectMyOrganizations} from './my-organizations.js';
 import {word} from './brand/brand.mjs';
+import {readRows} from './page-reads.mjs';
 
 const enc = encodeURIComponent;
 const UPD = '/rest/v1/app_suborganization_updates';
@@ -31,8 +32,7 @@ async function weekRecords(rt, ids, week) {
   const range = readRange(week), out = [];
   if (!range) return out;
   for (let i = 0; i < ids.length; i += 50) {
-    const rows = await rt.api(`${UPD}?organization_id=in.(${ids.slice(i, i + 50).map(enc).join(',')})&occurred_at=gte.${enc(dayIso(range.from))}&occurred_at=lt.${enc(dayIso(range.to))}&select=${UPD_COLS}&order=occurred_at.asc,id.asc&limit=3000`, {singleFlight: false});
-    if (!Array.isArray(rows)) throw new Error('records');
+    const rows = await readRows(rt, `${UPD}?organization_id=in.(${ids.slice(i, i + 50).map(enc).join(',')})&occurred_at=gte.${enc(dayIso(range.from))}&occurred_at=lt.${enc(dayIso(range.to))}&select=${UPD_COLS}&order=occurred_at.asc,id.asc`, {options: {singleFlight: false}});
     for (const r of rows) { const item = recordItem(r); if (item) out.push(item); }
   }
   return out;

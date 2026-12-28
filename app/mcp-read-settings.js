@@ -14,6 +14,7 @@ import {formatSeoulTime} from './meeting-time.js';
 import {waitHtml, failHtml} from './wait-state.js';
 import {askConfirm} from './small-notice.js';
 import {groupHtml, switchRow, infoRow, foldRow, actionRow, noteHtml} from './settings-list.mjs';
+import {readRows} from './page-reads.mjs';
 
 const SETTINGS = '/rest/v1/app_mcp_settings';
 const LOG = '/rest/v1/app_mcp_read_log';
@@ -147,10 +148,10 @@ export function mountMcpReadSettings(host, {rt = window.KPTURuntime, now = () =>
     try {
       const [rows, ids] = await Promise.all([
         rt.api(`${LOG}?select=called_at,tool,status,result_count&order=called_at.desc&limit=${RECENT}`, {singleFlight: false}),
-        rt.api(`${LOG}?select=id&called_at=gte.${encodeURIComponent(monthStartIso(now()))}&limit=${COUNT_CAP}`, {singleFlight: false}),
+        readRows(rt, `${LOG}?select=id&called_at=gte.${encodeURIComponent(monthStartIso(now()))}&order=id.asc`, {options: {singleFlight: false}, max: COUNT_CAP, soft: true}),
       ]);
       recent = Array.isArray(rows) ? rows : [];
-      month = Array.isArray(ids) ? ids.length : 0;
+      month = ids.length;
     } catch { logFailed = true; }
     render();
   }

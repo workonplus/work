@@ -13,6 +13,7 @@ import {newTaskDue} from './task-due.mjs';
 import {dueInText} from './when-in-text.mjs';
 import {recordNoteTask, noteTaskEntry} from './basket-note-tasks.js';
 import {word} from './brand/brand.mjs';
+import {readRows} from './page-reads.mjs';
 
 export const RADAR_KIND_LABEL = Object.freeze({request:'요청', my_task:'내 할 일', deadline:'마감', prepare:'준비', attend:'참석'});
 export const RADAR_SOURCE_LABEL = Object.freeze({basket:'잊지 말기', note:'노트', work:'업무일지', meeting:word('사업 보고'), org_update:word('조직 기록'), project_update:word('사업영역 기록'), telegram:'텔레그램'});
@@ -267,8 +268,8 @@ export const FEEDBACK_READ_MAX = 2000;
 export async function readFeedbackSince(since, rt = window.KPTURuntime) {
   if (!Number.isFinite(Date.parse(since))) return {ok:false};
   try {
-    const rows = await rt.api(`/rest/v1/app_todo_feedback?workspace_id=eq.${encode(workspace(rt))}&created_at=gte.${encode(new Date(since).toISOString())}&select=outcome,summary,edited,created_at&order=created_at.desc&limit=${FEEDBACK_READ_MAX}`, {singleFlight:false});
-    return {ok:true, rows:(Array.isArray(rows) ? rows : []).filter(r => FEEDBACK_OUTCOMES.includes(r?.outcome) && Number.isFinite(Date.parse(r?.created_at)))};
+    const rows = await readRows(rt, `/rest/v1/app_todo_feedback?workspace_id=eq.${encode(workspace(rt))}&created_at=gte.${encode(new Date(since).toISOString())}&select=outcome,summary,edited,created_at&order=created_at.desc,id.desc`, {options:{singleFlight:false}, max:FEEDBACK_READ_MAX, soft:true});
+    return {ok:true, rows:rows.filter(r => FEEDBACK_OUTCOMES.includes(r?.outcome) && Number.isFinite(Date.parse(r?.created_at)))};
   } catch (error) { return isMissing(error) ? {missing:true} : {ok:false}; }
 }
 

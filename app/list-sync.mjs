@@ -3,7 +3,7 @@
 // 읽을 때마다 묻는다(시간으로 믿는 것은 방금 물은 2초뿐이고, 그 사이 이 탭이 무엇이든 저장했으면 그것도 안 믿는다). 탭 메모리만 쓰고 기기에 남기지 않는다.
 // 서버가 지문·판을 모르면(적용 전·되돌린 뒤·시험용 가짜 서버) readList가 null을 주고, 부른 읽기 함수가 예전처럼 통째로 읽는다.
 import {readPages, listOf} from './page-reads.mjs';
-import {noteFoldersPath, noteListPath, NOTE_LIST_PAGE, NOTE_LIST_LANES} from './view-first-reads.mjs';
+import {noteFoldersPath, NOTE_FOLDERS_PAGE, noteListPath, NOTE_LIST_PAGE, NOTE_LIST_LANES} from './view-first-reads.mjs';
 
 const enc = encodeURIComponent;
 // 지문은 짧은 이름(m)으로 받는다: 긴 칸 이름이 줄마다 되풀이되지 않게(자료 2,300줄이면 첫 읽기에서 약 40KB).
@@ -15,7 +15,7 @@ export const markField = table => `${MARK}:${table}_mark`;
 // 자료·사업 보고·사업 나무는 칸 묶음을 가진 report-list-read.js가 addLists로 올린다.
 const LIBRARY_FOLDER_FIELDS = 'id,project_id,parent_id,name,sort_order,created_at,color,item_sort';
 export const LISTS = {
-  note_folders: {table: 'app_note_folders', key: 'id', first: ws => noteFoldersPath(enc(ws)), order: [['sort_order', 'number'], ['created_at', 'time']]},
+  note_folders: {table: 'app_note_folders', key: 'id', page: NOTE_FOLDERS_PAGE, first: (ws, offset) => noteFoldersPath(enc(ws), offset), order: [['sort_order', 'number'], ['created_at', 'time'], ['id', 'text']]},
   // 노트: 서버 함수(rpc)·첨부 함수가 노트를 만들고 고치는 길이 많아, 그 뒤에도 기다린다(방금 만든 노트가 안 보이는 때가 없게).
   notes: {table: 'app_notes', key: 'id', where: '&kind=eq.note', page: NOTE_LIST_PAGE, lanes: NOTE_LIST_LANES, writes: /\/rpc\/|\/functions\/v1\/(basket-files|document-actions|note-import)/,
     first: (ws, offset) => noteListPath(enc(ws), offset), order: [['updated_at', 'time', 'desc'], ['id', 'text', 'desc']]},

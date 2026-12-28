@@ -26,6 +26,7 @@ import * as ND from './business-now-data.js';
 import {meetingLine} from './journal-data.js';
 import {deleteProjectRecordToTrash} from './project-record-delete.js';
 import {partStyles} from './part-styles.js';
+import {readRows} from './page-reads.mjs';
 // S67-41: 이 부품의 모양 파일(part-styles.js 표)을 부품이 열리기 전에 붙인다 — 화면 모양 목록에 없어도 꾸밈 없이 그려지지 않게.
 await partStyles('biz-detail-window');
 
@@ -54,8 +55,8 @@ export function createBizDetailBox({rt = window.KPTURuntime, kinds = false, onRe
   // ---- 읽기 ----
   async function readMarks(week) {
     try {
-      const rows = await rt.api(`${MARKS}?workspace_id=eq.${enc(wsOf())}&section=eq.${D.SECTION}&week_start=lte.${enc(week)}&select=${MARK_COLS}&order=week_start.asc&limit=5000`, {singleFlight: false});
-      return {rows: Array.isArray(rows) ? rows : [], on: true};
+      const rows = await readRows(rt, `${MARKS}?workspace_id=eq.${enc(wsOf())}&section=eq.${D.SECTION}&week_start=lte.${enc(week)}&select=${MARK_COLS}&order=week_start.asc,id.asc`, {options: {singleFlight: false}, soft: true});
+      return {rows, on: true};
     } catch (e) { if (missingTable(e)) return {rows: [], on: false}; throw e; }
   }
   async function load({quiet = false} = {}) {

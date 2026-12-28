@@ -25,6 +25,16 @@ export async function readPages(read, {size, key = '', max = Infinity, onPage = 
     page += lanes; lanes = page === 1 ? 4 : LANES;
   }
 }
+// 서버는 limit를 더 크게 적어도 한 번에 이만큼만 준다(넘는 줄은 말없이 빠진다). 그래서 1,000줄이 넘을 수 있는 읽기는 이 함수로 잇는다(tests/long-reads.test.mjs가 지킴).
+// path: order가 겹치지 않는 칸(id 등)으로 끝나는 주소(limit·offset은 여기서 붙인다). max: 일부러 둔 상한. soft: 줄 목록이 아닌 답을 빈 목록으로 본다(기본은 실패).
+export const SERVER_ROWS = 1000;
+export async function readRows(rt, path, {options, max = Infinity, soft = false} = {}) {
+  const rows = await readPages(async offset => {
+    const got = await rt.api(`${path}&limit=${SERVER_ROWS}&offset=${offset}`, options);
+    return soft ? listOf(got) : got;
+  }, {size: SERVER_ROWS, max});
+  return rows.length > max ? rows.slice(0, max) : rows;
+}
 // 묶음 여럿을 LANES개씩 함께(차례는 묶음 차례 그대로).
 export async function eachLane(list, run) {
   const out = [];

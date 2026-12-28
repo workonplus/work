@@ -5,6 +5,7 @@ import {addBoardText, updateBoardText, deleteBoardTexts} from './note-board-link
 import {readBoardData, createBoardRow} from './note-boards-data.js';
 import {setNoteBoardPlace} from './basket-data.js';
 import {placeBoardName} from './life-plants-map-model.mjs';
+import {readRows} from './page-reads.mjs';
 
 const ALL = {mindmap: true, frame: true, decor: true, branch: false, photo: false};
 const FIELDS = 'id,board_id,body,x,y,kind,color,shape,font,w,h,z,stroke,stroke_w,dash,alpha,bold,align,ink';
@@ -14,8 +15,8 @@ const enc = encodeURIComponent;
 export async function readPlaceMaps(boardIds, rt = window.KPTURuntime) {
   const out = new Map(boardIds.map(id => [id, []])); if (!boardIds.length) return out;
   const ws = rt.context.read()?.workspace?.id; if (!ws) throw new Error('작업공간을 확인하지 못했어요.');
-  const rows = await rt.api(`/rest/v1/app_note_board_texts?workspace_id=eq.${enc(ws)}&board_id=in.(${boardIds.map(enc).join(',')})&select=${FIELDS}&order=created_at.asc,id.asc&limit=2000`);
-  for (const row of Array.isArray(rows) ? rows : []) { const s = nodeShape(parseText(row), row); if (s) out.get(s.board_id)?.push(s); }
+  const rows = await readRows(rt, `/rest/v1/app_note_board_texts?workspace_id=eq.${enc(ws)}&board_id=in.(${boardIds.map(enc).join(',')})&select=${FIELDS}&order=created_at.asc,id.asc`, {soft: true});
+  for (const row of rows) { const s = nodeShape(parseText(row), row); if (s) out.get(s.board_id)?.push(s); }
   return out;
 }
 // 보드 줄이 없으면 만든다(첫 바탕 칸을 그릴 때 한 번). 그사이 다른 기기가 만들었으면(같은 id) 그것을 쓴다.

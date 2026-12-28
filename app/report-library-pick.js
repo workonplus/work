@@ -10,6 +10,7 @@ import {createAnchoredMenu} from './anchored-menu.js';
 import {createMovePicker} from './library-move-picker.js';
 import {notify} from './small-notice.js';
 import {reportPickRows, attachResult, PICK_SECTIONS, PICK_LABEL, DEVICE_LABEL, HERE_TAG, PICK_COLUMNS} from './report-library-pick-model.mjs';
+import {readRows} from './page-reads.mjs';
 
 const rt = () => window.KPTURuntime;
 const ws = () => rt()?.context?.read?.()?.workspace?.id || '';
@@ -61,8 +62,8 @@ export async function pickFromLibrary(anchor, {column = 'meeting_id', targetId =
   let docs = [];
   try {
     await ensureLibraryLook();
-    const rows = await rt().api(`/rest/v1/app_documents?workspace_id=eq.${enc(workspace)}&select=id,title,file_name,mime_type,meeting_id,organization_id,created_at&order=created_at.desc&limit=${PICK_CAP}`);
-    docs = Array.isArray(rows) ? rows : [];
+    const rows = await readRows(rt(), `/rest/v1/app_documents?workspace_id=eq.${enc(workspace)}&select=id,title,file_name,mime_type,meeting_id,organization_id,created_at&order=created_at.desc,id.desc`, {max: PICK_CAP, soft: true});
+    docs = rows;
   } catch { notify('업무 자료 자료를 읽지 못했어요. 잠시 뒤 다시 눌러 주세요.', {error: true}); return; }
   finally { anchor.disabled = false; }
   if (!anchor.isConnected || ws() !== workspace) return;

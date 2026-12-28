@@ -8,7 +8,7 @@ import './od-thumb-cache.js';
 import {reportLink} from './link-state.js';
 import {ownerScope, diaryPhotos, todayKey, photoElement} from './diary-data.js';
 import {seoulDateKey} from './meeting-time.js';
-import {readPages} from './page-reads.mjs';
+import {readPages, readRows} from './page-reads.mjs';
 import {placeOf} from './time-photos-model.mjs'; // S48-58: 찍은 곳(lat·lon)은 모양이 맞을 때만 받는다(메모리에서만 씀)
 import {createThumbLoader, retryDelay, ThumbError, VISIBLE, NEAR, IDLE, GATHER_MS} from './od-thumb-loader.js';
 import {holdPhotoBlob, holdPhotoMaker, forgetPhotoBlob, localImageBlob, readyPhotoBlob} from './photo-share.js';
@@ -979,8 +979,7 @@ export async function readPhoneStars(rt = window.KPTURuntime) {
 // 일기 그 달 별표: 직접 올린 사진·원드라이브, 그리고 S46-20 ⑥부터 그날 폰 사진('phone', 사진 메뉴와 같은 줄).
 export async function readStars(year, month, rt = window.KPTURuntime) {
   const {first, last} = monthRange(year, month);
-  const rows = await rt.api(`/rest/v1/app_diary_stars?workspace_id=eq.${encode(workspace(rt))}&taken_day=gte.${first}&taken_day=lte.${last}&select=source,item_key,taken_day&order=taken_day.asc&limit=5000`);
-  if (!Array.isArray(rows)) throw new Error('stars');
+  const rows = await readRows(rt, `/rest/v1/app_diary_stars?workspace_id=eq.${encode(workspace(rt))}&taken_day=gte.${first}&taken_day=lte.${last}&select=source,item_key,taken_day&order=taken_day.asc,id.asc`);
   return rows.filter(r => r && (r.source === 'onedrive' || r.source === 'upload' || r.source === 'phone') && typeof r.item_key === 'string');
 }
 export async function addStar({source, key, day}, rt = window.KPTURuntime) {
