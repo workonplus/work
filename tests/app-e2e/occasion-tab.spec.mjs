@@ -58,7 +58,7 @@ test('표가 아직 없거나 서버가 거절하면 아무것도 그리지 않�
 
 test('폰 412: 처음 쓰는 사람 — 한 줄 빈 화면, 새 경조사 겹은 하단바 위, 뒤로가기는 한 겹', async ({ page }) => {
   const { errors } = await openOccasions(page, {});
-  await expect(home(page).locator('[data-wait-empty]')).toHaveText('아직 적은 경조사가 없어요.');
+  await expect(home(page).locator('[data-wait-empty]')).toHaveText('경조사가 없어요');
   await home(page).locator('[data-occ="add"]').click();
   await expect(layer(page)).toBeVisible();
   await expect(layer(page).locator('.occ-layer-title')).toHaveText('새 경조사');

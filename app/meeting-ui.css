@@ -240,8 +240,8 @@
 #appView #reportTop .report-kind-bar>.report-period-host{display:inline-flex}
 #appView #reportTop .report-kind-bar>.report-period-host[hidden]{display:none}
 #appView #reportTop .report-period-host>select.report-period-select{width:auto;min-width:0;max-width:100%;margin:0} /* BIZ-위쪽정돈PC: PC 공용 .toolbar select 180px 폭을 받지 않고 글자만큼([주 ▾]) */
-#appView #reportTop select.report-top-select{box-sizing:border-box;field-sizing:content;height:var(--ds-compact-height,32px);min-height:var(--ds-compact-height,32px);padding:0 8px;font-size:var(--ds-compact-text,13px);text-overflow:ellipsis;white-space:nowrap}
-#appView #reportTop select.report-top-select.is-on{color:var(--kptu-ink);font-weight:var(--ds-weight-strong,600);border-color:var(--ds-select-line,var(--kptu-border-strong))}
+#appView #reportTop select.report-top-select{box-sizing:border-box;border:var(--ds-line-width) solid var(--ds-line);field-sizing:content;height:var(--ds-compact-height,32px);min-height:var(--ds-compact-height,32px);padding:0 8px;font-size:var(--ds-compact-text,13px);text-overflow:ellipsis;white-space:nowrap}
+#appView #reportTop select.report-top-select.is-on{color:var(--kptu-ink);font-weight:var(--ds-weight-strong,600)}
 #appView #reportTop select.report-top-select[hidden]{display:none}
 /* S67-75 UI-걸러보기칩하나: 폰 윗줄 칩 하나(report-filter-chip.js, 줄 자리는 ui-standard.css 'S67-64 UI-윗줄한줄' 묶음). 옆 고르기 상자와 같은 높이·글자·테두리·▾(공용 그림),
    글자가 길면 끝 말줄임. 누르면 상자 줄이 칩 아래 작은 창(.is-filter-panel)이 되어 상자가 한 줄에 하나씩 선다(공용 고르기 목록과 같은 테두리·그림자). */
@@ -343,6 +343,8 @@
 #appView #reportTop.is-filter-one>.report-kind-bar:not(.is-filter-panel){display:none}
 #appView #reportTop>.report-top-count{display:flex;align-items:center;flex:0 1 auto;min-width:2.2em;font-size:var(--ds-text-meta,13px);color:var(--kptu-muted);white-space:nowrap;font-variant-numeric:tabular-nums}
 #appView #reportTop>.report-top-count[hidden]{display:none}
+/* 접은 폴드: 제목·고르기·건수가 셋 다 잘리지 않게 머리줄에는 'n건'만('일시 없음'은 목록의 그 줄마다 적혀 있다, CC149-K). */
+@media(max-width:380px){#appView #reportTop>.report-top-count .rw-none{display:none}}
 #appView #reportTop>.report-top-count>.report-week-count{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} /* 좁으면 '일시 없음 n'이 끝 말줄임 — 'n건'이 먼저 보임 */
 #appView #reportTop>.report-top-count>:not(.report-week-count){flex:none}
 #appView #reportTop>.report-top-count .report-week-label{color:var(--kptu-ink)}

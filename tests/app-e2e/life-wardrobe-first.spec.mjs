@@ -64,7 +64,7 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
   });
 
   test('옷이 하나도 없으면 [코디]에서도 [＋ 새 옷], 넣으면 [옷] 칸에 보이고 새로고침해도 [옷]', async ({ page }) => {
-    const { errors } = await open(page, width, height, { notes: [] }); await on(page, 'outfit', [null, null]); await expect(view(page)).toContainText('아직 옷이 없어요'); await expect(view(page)).toContainText('[＋ 새 옷]'); await expect(view(page).locator('[data-lw-look]')).toHaveCount(0);
+    const { errors } = await open(page, width, height, { notes: [] }); await on(page, 'outfit', [null, null]); await expect(view(page)).toContainText('옷이 없어요'); await expect(view(page)).toContainText('[＋ 새 옷]'); await expect(view(page).locator('[data-lw-look]')).toHaveCount(0);
     await view(page).locator('[data-lw-new]').click(); const sheet = page.locator('#lifeClothSheet'); await sheet.locator('[data-ls-name]').fill('가상 새 니트'); await sheet.locator('[data-ls-save]').click(); await expect(view(page).locator('[data-lw-card]')).toHaveText(/가상 새 니트/); await on(page, 'cloth', ['all', null]);
     await reload(page); await expect(view(page).locator('[data-lw-card]')).toHaveCount(1); await on(page, 'cloth', ['all', null]); await tab(page, 'outfit').click(); await expect(view(page).locator('[data-lw-new]')).toHaveCount(0); expect(errors).toEqual([]);
   });

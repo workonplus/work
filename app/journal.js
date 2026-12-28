@@ -686,7 +686,7 @@ function renderUrgent(card) {
   const sheetOpen = !!plan.sheet;
   if (!sheetOpen) for (const item of dayPlan.pickedFirst(line.items)) {
     const li = taskRow({id:item.id, text:item.text, task:item.task, open:item.open}, {pending:true}); li.dataset.journalUrgentItem = item.key;
-    if (item.dayText && item.key === 'over') li.querySelector('.journal-item-body')?.insertAdjacentHTML('beforeend', `<small class="journal-urgent-late" data-journal-urgent-late>${esc(item.dayText)}</small>`);
+    if (item.days > 0) li.querySelector('[data-journal-task-due]')?.insertAdjacentHTML('beforeend', `<span class="journal-urgent-late" data-journal-urgent-late> · ${item.days}일</span>`); // '지남 10.3 · 3일' 한 줄(같은 말을 두 줄로 쓰지 않는다)
     ul.append(li);
   }
   list.append(ul);

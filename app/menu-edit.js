@@ -28,11 +28,10 @@ const slotFor = id => (words.state === 'ok' ? slotOfMenu(id) : null);
 const savedName = slot => words.saved[slot.id] || defaultName(FACE, slot);
 /** 칸에 보이는 글자: 이 창에서 고친 글자, 없으면 지금 이름(서버 값 또는 기본 이름). */
 const valueOf = slot => (Object.hasOwn(draft, slot.id) ? draft[slot.id] : savedName(slot));
-const DEFAULT_NOTE = '폰은 줄을 길게 눌러 끌어요. 키보드는 위·아래 화살표. 이름은 눌러서 바로 수정해요.';
 function setNote(text) {
   note = text;
   const el = bodyEl()?.querySelector('.me-note');
-  if (el) el.textContent = note || DEFAULT_NOTE;
+  if (el) el.textContent = note;
 }
 
 function inputHtml(slot, menuId = '') {
@@ -83,7 +82,7 @@ function paint(focusId = '') {
     + `<p class="me-sub" aria-hidden="true">아래 붙는 메뉴</p>` + list('tail', '아래 붙는 메뉴')
     + `<p class="me-sub" aria-hidden="true">숨긴 메뉴 ${layout.hidden.length ? `${layout.hidden.length}개` : ''}</p>` + list('hidden', '숨긴 메뉴')
     + `</div><div data-menu-edit-more>${moreHtml()}</div>`
-    + `<p class="me-note" role="status" aria-live="polite">${esc(note || DEFAULT_NOTE)}</p>`;
+    + `<p class="me-note" role="status" aria-live="polite">${esc(note)}</p>`;
   if (focusId) body.querySelector(`[data-reorder-id="${CSS.escape(focusId)}"] [data-reorder-handle]`)?.focus({preventScroll: true});
 }
 async function loadWords() {

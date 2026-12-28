@@ -10,7 +10,7 @@
 .gt-list{display:grid;margin-top:var(--kptu-space-2)}
 .gt-row{display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--kptu-space-2);align-items:center;border-top:1px solid var(--kptu-border);padding:var(--kptu-space-2) 3px;min-height:48px}
 #gtTaskBody .gt-row{grid-template-columns:44px minmax(0,1fr) 44px;column-gap:var(--kptu-space-2)}
-.gt-row.pending .gt-main b{font-weight:750}.gt-row.completed{opacity:.5}.gt-row.completed .gt-main b{text-decoration:line-through;font-weight:600}
+.gt-row.pending .gt-main b{font-weight:var(--ds-weight-regular)}.gt-row.completed{opacity:.5}.gt-row.completed .gt-main b{text-decoration:line-through;font-weight:var(--ds-weight-regular)}
 /* The check is drawn in CSS, centred in the circle; pending and completed share one size and position. */
 :is(#gtTaskSection,.gt-linked) .gt-check{position:relative;box-sizing:border-box;flex:none;width:22px;height:22px;min-width:22px;min-height:22px;padding:0;margin:0;border:2px solid var(--kptu-success);border-radius:var(--kptu-radius-pill);background:var(--kptu-surface);font-size:0;line-height:0;cursor:pointer}
 :is(#gtTaskSection,.gt-linked) .gt-row.completed .gt-check{background:var(--kptu-success)}
@@ -46,7 +46,8 @@
 #gtTaskBody .gt-menu-trigger:hover::before{background:var(--kptu-surface-subtle);z-index:-1}
 .gt-task-menu{position:fixed;inset:auto;margin:0;box-sizing:border-box;padding:4px;border:1px solid var(--kptu-border);border-radius:var(--kptu-radius-md);background:var(--kptu-surface);color:var(--kptu-ink);box-shadow:var(--kptu-shadow-float);z-index:1600;overflow:auto}
 .gt-task-menu[hidden]{display:none}
-.gt-task-menu button{display:block;width:100%;height:44px;min-height:44px;padding:0 12px;text-align:left;border:0;border-radius:var(--kptu-radius-md);background:transparent;color:var(--kptu-ink);font-size:var(--kptu-text-meta);font-weight:700;cursor:pointer}
+.gt-task-menu button{display:block;width:100%;height:44px;min-height:44px;padding:0 12px;text-align:left;border:0;border-radius:var(--kptu-radius-md);background:transparent;color:var(--kptu-ink);font-size:var(--ds-text-row);font-weight:var(--ds-weight-regular);cursor:pointer}
+.gt-task-menu button:disabled{opacity:.5;cursor:default}
 .gt-task-menu button:hover{background:var(--kptu-surface-subtle)}
 .gt-task-menu button:focus-visible,#gtTaskBody .gt-menu-trigger:focus-visible{outline:2px solid var(--kptu-primary);outline-offset:2px}
 #gtUndoDeletes:empty{display:none}
@@ -87,7 +88,7 @@ div.gt-main{cursor:default}
 #mrdTasks .gt-check::before{content:'';position:absolute;box-sizing:border-box;width:22px;height:22px;left:11px;top:11px;border:2px solid var(--kptu-success);border-radius:var(--kptu-radius-pill);background:var(--kptu-surface)}
 #mrdTasks .gt-row.completed .gt-check::before{background:var(--kptu-success)}
 #mrdTasks .gt-row.completed .gt-check::after{left:22px}
-#mrdTasks .gt-row.pending .mrd-task-main b{font-weight:750}
+#mrdTasks .gt-row.pending .mrd-task-main b{font-weight:var(--ds-weight-regular)}
 #mrdTasks .gt-row.completed .mrd-task-main b{text-decoration:line-through;font-weight:600}
 [data-gt-unlinked-heading] { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 [data-gt-show-all] { position:relative; border:0; background:transparent; color:var(--kptu-primary-ink); line-height:20px; font-family:inherit; font-size:12px; font-weight:700; padding:0; margin-left:auto; cursor:pointer; }

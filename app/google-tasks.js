@@ -5,7 +5,7 @@ import {holdToast as kptuHoldToast,askConfirm,notify} from './small-notice.js'; 
 import './enter-save.js'; // UI-엔터저장: shared Enter-to-save rule for the data-enter-save roots below
 import {formatSeoulTime} from './meeting-time.js';
 import {dueGroup, dueLabel} from './task-due.mjs'; // TASK-내일칸: 기한 묶음(지남·오늘·내일·일주일 안·나중·기한 없음) 하나
-import {QUICK_DUES, moveTaskToDay, tomorrowKey, dueDay, shortDay, newTaskDue, nextWeekDays} from './task-due.mjs'; // S46-30 빠른 기한 줄 하나 + S49-6 기한 빠른 버튼 알림
+import {QUICK_DUES, moveTaskToDay, tomorrowKey, todayDueKey, dueDay, shortDay, newTaskDue, nextWeekDays} from './task-due.mjs'; // S46-30 빠른 기한 줄 하나 + S49-6 기한 빠른 버튼 알림
 import {offerUndoNotice} from './basket-record-delete.js';
 import {openWeekPick} from './task-week-pick.js'; // S46-30 [다음주] 요일 목록
 import { createAnchoredMenu ,keepMenus} from './anchored-menu.js';
@@ -19,7 +19,7 @@ import { readTaskFiles, fileLinksHtml, mountTaskAttach, applyTaskAttachPlan, tas
 import { paintFreshness } from './data-freshness.js';
 import { mountSplitResize } from './split-resize.js';
 import { followPane } from './follow-pane.js';
-import { createTaskInline, moreButtonHtml, openTaskDue, closeTaskDue, readyTaskDue, shortName, objectParticle, toast as inlineToast } from './task-inline.js';
+import { createTaskInline, taskMenuItems, taskIsLate, moreButtonHtml, openTaskDue, closeTaskDue, readyTaskDue, shortName, objectParticle, toast as inlineToast } from './task-inline.js';
 import {quickAct} from './quick-act.js';
 import { connectNoteFor, connectText } from './connect-note.mjs'; // S62-16 TASK-구글할일연결문구: 처음 = '연결', 권한 빠짐 = '다시 연결'(글 한 줄 → 아래 버튼 공용 부품)
 import { noteChecked, noteUnchecked, checkPopAttr } from './check-motion.js'; // UI-누름움직임: 방금 끝낸 할 일의 체크 움직임(모든 목록 공용)
@@ -84,8 +84,10 @@ function section(){
     // TASK-파일붙이기: "파일 붙이기" only once the server and table answered action=files for this owner.
     // 첨부 목록 답이 오기 전에 연 메뉴는 자리를 흐리게 잡아 두고, 답이 오면 열린 채로 바꾼다(loadTaskFiles → refresh). 전에는 다시 열 때까지 항목이 없었다(이슈 3383).
     // S69-18(사용자 11/24): [수정] 바로 아래 [기한 바꾸기] — 메뉴 자리에 작은 기한 고르기(task-inline.js 날짜 칸), 고르면 바로 저장·5초 [되돌리기]. 끝낸 할 일에는 없다.
-    render:raw=>{readyTaskDue();const id=currentTaskId(raw);const failed=newTaskState(id)==='failed';return `<button type="button" data-gt-menu-action="${failed?'retry':'edit'}">${failed?'다시 시도':'수정'}</button>`+(failed||lastTasks.find(t=>t.id===id)?.status==='completed'?'':'<button type="button" data-gt-menu-action="due">기한 바꾸기</button>')+(!isNewId(id)&&(filesSupported()||filesUnknown())?`<button type="button" data-gt-menu-action="files"${filesUnknown()?' disabled':''}>파일 붙이기</button>`:'')+'<button type="button" class="gt-menu-danger" data-gt-menu-action="delete">삭제</button>'},
-    onAction:(button,active)=>{active.trigger.focus({preventScroll:true});const action=button.dataset.gtMenuAction,id=currentTaskId(active.id),task=lastTasks.find(t=>t.id===id);if(action==='retry')retryNewTask(id);else if(action==='edit'){if(task)openEditor(task,{docked:true,picked:true})}else if(action==='due'){chooseTaskDue(id,active.trigger)}else if(action==='files'){if(task)openFiles(task)}else queueDelete(active.id)}
+    render:raw=>{readyTaskDue();const id=currentTaskId(raw),task=lastTasks.find(t=>t.id===id),failed=newTaskState(id)==='failed';
+      const items=failed?[['retry','다시 시도'],['delete','삭제',true]]:taskMenuItems({done:task?.status==='completed',late:taskIsLate(task),files:isNewId(id)?false:filesUnknown()?'wait':filesSupported()});
+      return items.map(([key,text,danger,off])=>`<button type="button"${danger?' class="gt-menu-danger"':''} data-gt-menu-action="${key}"${off?' disabled':''}>${text}</button>`).join('')},
+    onAction:(button,active)=>{active.trigger.focus({preventScroll:true});const action=button.dataset.gtMenuAction,id=currentTaskId(active.id),task=lastTasks.find(t=>t.id===id);if(action==='retry')retryNewTask(id);else if(action==='edit'){if(task)openEditor(task,{docked:true,picked:true})}else if(action==='due'){chooseTaskDue(id,active.trigger)}else if(action==='today')void pickTaskDue(id,todayDueKey());else if(action==='tomorrow')void pickTaskDue(id,tomorrowKey());else if(action==='reopen'){if(task)void completeTask(task)}else if(action==='files'){if(task)openFiles(task)}else queueDelete(active.id)}
   });
   return sec;
 }
@@ -592,6 +594,20 @@ function openFiles(task){
     if(editing?.id===task.id){editing={...editing,notes:fresh?.notes??editing.notes};paintAttach(editing)}
   }});
 }
+// 다른 화면(홈·달력·조직)의 할 일 줄 ⋯ [파일 붙이기]: 이 사람의 첨부 표가 답하는지(true·false, 묻는 중 'wait' — 답이 오면 ready로 알린다)와 창 열기.
+function canAttach(id,ready){if(isNewId(id))return false;if(taskFilesKnown({rt}))return true;const owner=currentOwner();if(attachNo===owner)return false;
+  if(attachAsk!==owner){attachAsk=owner;void taskFilesAvailable({rt}).then(yes=>{attachAsk='';if(!yes)attachNo=owner;setTimeout(()=>{attachNo=''},30000);ready?.()})}return 'wait'}
+let attachAsk='',attachNo='';
+async function attachFiles(task){
+  const owner=currentOwner(),epoch=sessionEpoch;if(!owner||!task)return;
+  let files;try{files=(await readTaskFiles([task.id],{rt,fresh:true})).get(task.id)||[]}catch{toast('파일 창을 열지 못했어요. 다시 눌러 주세요.');return}
+  if(!stillCurrent(epoch,owner))return;
+  openTaskFilesDialog({task,files,rt,isCurrent:()=>stillCurrent(epoch,owner),onChange:(files,fresh)=>{
+    if(!stillCurrent(epoch,owner))return;
+    if(taskFiles.owner===owner){const map=new Map(taskFiles.map);if(files.length)map.set(task.id,files);else map.delete(task.id);taskFiles={...taskFiles,map}}
+    if(fresh?.id===task.id)taskSaved({...task,...fresh});
+  }});
+}
 async function loadSourceNotes(owner,epoch){
   const map=await readTaskSourceNotes({rt});
   if(!stillCurrent(epoch,owner))return false;
@@ -870,6 +886,6 @@ async function deleteTask(task){
   if(stillCurrent(epoch,owner)){deletedTombstones.add(id);lastTasks=lastTasks.filter(t=>t.id!==id);cacheWrite(owner,lastTasks);tasksChanged()}
   return {ok:true};
 }
-window.KPTUGoogleTasks={connect,taskSaved,deleteTask,invalidateAfterCreate:()=>{linkedCache.clear();fetchedOwner='';},openEditor:(task=null,opts={})=>openEditor(task,opts),mountLinked,openLinkPicker,toggleTask,waitForPendingToggles:()=>Promise.allSettled([...pendingToggles.values()].map(p=>p.saving).filter(Boolean)),peekTasks,listTasks,readLinks,taskMeta,subscribe:fn=>{stateListeners.add(fn);return()=>stateListeners.delete(fn)},taskState:id=>({task:lastTasks.find(t=>t.id===id),place:settling.get(id)?.before}),showUnlinked:()=>{unlinkedOnly=true;renderTasks(lastTasks);const heading=document.querySelector('[data-gt-unlinked-heading]');heading?.focus({preventScroll:true});heading?.scrollIntoView({block:'start'})},dueDateKey,completedRecently,isOverdue};
+window.KPTUGoogleTasks={connect,taskSaved,deleteTask,canAttach,attachFiles,invalidateAfterCreate:()=>{linkedCache.clear();fetchedOwner='';},openEditor:(task=null,opts={})=>openEditor(task,opts),mountLinked,openLinkPicker,toggleTask,waitForPendingToggles:()=>Promise.allSettled([...pendingToggles.values()].map(p=>p.saving).filter(Boolean)),peekTasks,listTasks,readLinks,taskMeta,subscribe:fn=>{stateListeners.add(fn);return()=>stateListeners.delete(fn)},taskState:id=>({task:lastTasks.find(t=>t.id===id),place:settling.get(id)?.before}),showUnlinked:()=>{unlinkedOnly=true;renderTasks(lastTasks);const heading=document.querySelector('[data-gt-unlinked-heading]');heading?.focus({preventScroll:true});heading?.scrollIntoView({block:'start'})},dueDateKey,completedRecently,isOverdue};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>boot().catch(console.error),{once:true});else boot().catch(console.error);
 })();

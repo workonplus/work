@@ -54,7 +54,7 @@ import {withBoardPlace} from './note-boards-model.mjs';
 import {isWide} from './anchored-popup.js';
 import {registerScreenFind, finderOf} from './screen-find.js';
 
-const VIEW = 'plants', EMPTY = '아직 식물이 없어요', EMPTY_HINT = '위 [＋ 새 식물]로 사진부터 넣어요';
+const VIEW = 'plants', EMPTY = '식물이 없어요';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const isImage = f => !!f && /^image\//.test(f.type || '');
 const ico = (name, cls = 'lw-act-ico') => markIconHtml(name, cls);
@@ -194,7 +194,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     const chipsAt = list.querySelector('.lw-chips')?.scrollLeft || 0;
     const held = list.contains(document.activeElement) ? document.activeElement.closest('[data-lw-open],[data-lw-kind],[data-lp-group],[data-lp-reason]') : null;
     const back = held?.matches('[data-lp-reason]') ? `[data-lp-reason="${CSS.escape(held.dataset.lpReason)}"]` : held?.matches('[data-lp-group]') ? `[data-lp-group="${held.dataset.lpGroup}"]` : held?.matches('[data-lw-open]') ? `[data-lw-open="${CSS.escape(held.dataset.lwOpen)}"]` : held ? `[data-lw-kind="${CSS.escape(held.dataset.lwKind)}"]` : '';
-    const body = rows.length ? `<div class="lw-grid" role="group" aria-label="식물 ${rows.length}그루">${rows.map(cardHtml).join('')}</div>` : emptyHtml(S.notes.length ? (finding() ? '찾는 식물이 없어요' : S.past ? `${PAST} 없음` : S.seen ? '길에서 본 식물 없음' : S.place ? '이 장소의 식물 없음' : '내 식물 없음') : EMPTY, {hint: S.notes.length ? '' : EMPTY_HINT});
+    const body = rows.length ? `<div class="lw-grid" role="group" aria-label="식물 ${rows.length}그루">${rows.map(cardHtml).join('')}</div>` : emptyHtml(S.notes.length ? (finding() ? '찾는 식물이 없어요' : S.past ? `${PAST} 없음` : S.seen ? '길에서 본 식물 없음' : S.place ? '이 장소의 식물 없음' : '내 식물 없음') : EMPTY);
     list.innerHTML = headHtml(rows) + body;
     const chipBox = list.querySelector('.lw-chips'); if (chipBox) chipBox.scrollLeft = chipsAt;
     for (const slot of list.querySelectorAll('[data-lw-photo]')) fillPhoto(slot, noteOf(slot.dataset.lwPhoto), 'small');

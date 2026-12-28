@@ -24,7 +24,7 @@ for(const width of [412,1280])test(`홈 맨 위 급한 것 한 줄 · 스크롤 
  await toggle.click();
  await expect(list).toBeVisible();await expect(toggle).toHaveAttribute('aria-expanded','true');
  const over=list.locator('[data-journal-urgent-item="over"]');
- await expect(over).toContainText('지연 항목');await expect(over.locator('[data-journal-urgent-late]')).toHaveText('3일 지남');
+ await expect(over).toContainText('지연 항목');await expect(over.locator('[data-journal-urgent-late]')).toHaveText('· 3일');
  await expect(list.locator('[data-journal-urgent-item="due"]')).toContainText('오늘 항목');
  await expect(list.locator('[data-journal-urgent-item]')).toHaveCount(2);
  await expect(list.locator('[data-journal-urgent-item="promise"], [data-journal-urgent-item="promise-more"]')).toHaveCount(0);

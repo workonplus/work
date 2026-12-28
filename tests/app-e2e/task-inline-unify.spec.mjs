@@ -47,7 +47,7 @@ for(const width of [390,1280]){
   // ⋯ 항목
   await row.hover();await more.click();
   const menu=page.locator('#journalTaskMenu');
-  await expect(menu.getByRole('button')).toHaveText(['내일로','기한 바꾸기','수정','삭제']);
+  await expect(menu.getByRole('button')).toHaveText(['내일로','기한 바꾸기','수정','파일 붙이기','삭제']);
   for(const btn of await menu.getByRole('button').all())expect((await btn.boundingBox()).height).toBeLessThanOrEqual(40);
   await page.screenshot({path:info.outputPath(`home-menu-${width}.png`)});
   // 고치기 = 할 일 화면의 수정 창
@@ -133,13 +133,13 @@ for(const width of [390,1280])test(`담당조직 상세 연결 할 일: 동그�
  }else await expect.poll(()=>opacity(more)).toBe('1');
  await more.click();
  const menu=page.locator('#gtLinkedMenu');
- await expect(menu.getByRole('button')).toHaveText(['내일로','기한 바꾸기','수정','연결 해제','삭제']);
+ await expect(menu.getByRole('button')).toHaveText(['내일로','기한 바꾸기','수정','파일 붙이기','연결 해제','삭제']);
  if(width<761)expect(await menu.evaluate(m=>!!m.closest('#wdModal'))).toBe(true);
  await page.screenshot({path:info.outputPath(`org-menu-${width}.png`)});
  await page.keyboard.press('Escape');await expect(menu).toBeHidden();
  // 끝낸 줄
  const done=body.locator('[data-google-task="l-2"]');await done.hover();await done.locator('[data-gt-linked-more]').click();
- await expect(menu.getByRole('button')).toHaveText(['다시 할 일로','수정','연결 해제']);await page.keyboard.press('Escape');
+ await expect(menu.getByRole('button')).toHaveText(['다시 할 일로','수정','파일 붙이기','연결 해제','삭제']);await page.keyboard.press('Escape');
  // 동그라미 → 되돌리기
  await row.locator('[data-gt-linked-toggle]').click();
  await expect(row).toHaveClass(/completed/);
@@ -179,7 +179,7 @@ for(const width of [390,1280])test(`프로젝트 상세 연결 할 일: 같은 �
  else await expect.poll(()=>opacity(more)).toBe('1');
  await row.hover();await more.click();
  const menu=page.locator('#gtLinkedMenu');
- await expect(menu.getByRole('button')).toHaveText(['내일로','기한 바꾸기','수정','연결 해제','삭제']);
+ await expect(menu.getByRole('button')).toHaveText(['내일로','기한 바꾸기','수정','파일 붙이기','연결 해제','삭제']);
  await menu.getByRole('button',{name:'내일로'}).click();
  await expect.poll(()=>state.calls.update.length).toBe(1);expect(state.calls.update[0].due).toBe('2026-10-07');
  await row.locator('[data-gt-linked-toggle]').click();

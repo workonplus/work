@@ -102,7 +102,7 @@ for(const width of [412,880,1280])test(`이용자: 메뉴 › 업데이트에 �
 
 test('이용자: 소식이 없으면 한 줄',async({page})=>{
   await boot(page,{view:'whatsnew',items:[]});
-  await expect(page.locator('#whatsnewView [data-wait-empty]')).toHaveText('아직 소식이 없어요',{timeout:15000});
+  await expect(page.locator('#whatsnewView [data-wait-empty]')).toHaveText('소식이 없어요',{timeout:15000});
 });
 
 for(const width of [390,880,1280])screenTest(`운영자: 기록 줄 [보내기] → 글 채워진 창(확인할 것 기본 빼기·묶기) → 서버로 (${width}px)`,async({page})=>{

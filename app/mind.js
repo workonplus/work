@@ -237,7 +237,7 @@ function linesBody() {
     if (l) h += `<p class="mind-say">${esc(l.text)}</p><div class="mind-line mind-from"><span class="mind-meta">${lineFrom(l) ? `<span class="mind-src">${esc(lineFrom(l))}</span> · ` : ''}<span class="mind-kind">${esc(lineKind(l))}</span></span><span class="mind-sp"></span><button type="button" class="row-act mind-act" data-mind="ln-keep" data-v="" aria-pressed="${on}">${on ? '담음 ✓' : '담기'}</button>${text('ln-next', '', '다른 말')}</div>`;
     return h;
   }
-  if (!n) return h + (isForm('own', '') ? '' : emptyHtml('아직 담은 말이 없어요.'));
+  if (!n) return h + (isForm('own', '') ? '' : emptyHtml('담은 말이 없어요'));
   const gone = id => `<button type="button" class="icon-btn" data-mind="ln-unkeep" data-v="${id}" aria-label="담은 말에서 빼기">✕</button>`;
   return h + `<div class="mind-list">${own.map(m => isForm('own', m.id) ? form() : `<div class="mind-row" ${rowHead('ln-own-edit', m.id)}><span class="mind-tx">${esc(m.body)}<span class="mind-b">내 구절${m.source ? ' · ' + esc(m.source) : ''}</span></span></div>`).join('')}
     ${kept.map(id => { const l = lineOf(id); return l ? `<div class="mind-row"><span class="mind-tx">${esc(l.text)}<span class="mind-b">${esc([lineFrom(l), lineKind(l)].filter(Boolean).join(' · '))}</span></span>${gone(id)}</div>` : ''; }).join('')}</div>`;

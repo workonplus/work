@@ -31,6 +31,8 @@
   html body #appView:not(.nav-open)>.app-nav .nav-sub-btn .nav-ico{width:17px;height:17px}
   html body #appView:not(.nav-open)>.app-nav .nav-sub-btn .nav-label{font-size:9.5px}
   html body #appView:not(.nav-open)>.app-nav .nav-sub-btn:is([data-goto],[data-nav-entry]){display:none}
+  /* 숨긴 그 줄이 지금 화면이면 칸 머리가 고른 줄 모양을 대신 받는다(일정 › 달력, 노트 › 노트 — 전에는 고른 표시가 없었다, CC149-K). */
+  html body #appView:not(.nav-open)>.app-nav .nav-btn:has(+ .nav-sub > .nav-sub-btn.active:is([data-goto],[data-nav-entry])){color:var(--ds-select-ink);background:var(--ds-select-bg);box-shadow:var(--kptu-shadow-select)}
   html body #appView.nav-open>.app-nav{width:208px;padding:6px;overflow-y:auto;box-shadow:var(--kptu-shadow-float)}
   html body #appView.nav-open>.app-nav .sidebar-brand{justify-content:flex-start;gap:7px;padding:4px 10px 8px}
   html body #appView.nav-open>.app-nav :is(.nav-btn,.nav-sub-btn){justify-content:flex-start;padding:0 10px}
@@ -49,5 +51,6 @@
 @media (min-width:761px) and (max-width:1023px){
   /* 줄이 모자라면 찾기 칸(자기 최소 폭까지)이 먼저 줄고 위치 줄(지금 보는 이름)은 나중에 준다. */
   #appView>.app-topline .topline-search{flex-shrink:8}
+  #appView>.app-topline .topline-where{margin-right:var(--ds-gap-pane)} /* 위치 글과 찾기 칸 사이(CC149-K) */
 }
 

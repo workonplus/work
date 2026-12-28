@@ -115,7 +115,7 @@ function listHtml() {
   if (S.view === 'up') {
     const all = upcoming(d.occasions, t), hit = ({o}) => find.empty || !!find.best(whoName(o, d.people), kindLabel(o.kind), o.place, o.memo), next = all.next.filter(hit), past = all.past.filter(hit), openPast = S.showPast || !find.empty;
     count = next.length ? `${next.length}건` : '';
-    if (!d.occasions.length) body = emptyHtml('아직 적은 경조사가 없어요.');
+    if (!d.occasions.length) body = emptyHtml('경조사가 없어요');
     else {
       body = groups(next, t).map(([name, list]) => `<h3 class="occ-gh">${name}</h3><div class="occ-lst">${list.map(x => rowHtml(x, t)).join('')}</div>`).join('');
       if (!next.length && (find.empty || !past.length)) body += emptyHtml(find.empty ? '다가오는 경조사가 없어요.' : '맞는 경조사가 없어요.');
@@ -127,7 +127,7 @@ function listHtml() {
     const next = upcoming(d.occasions, t).next, sums = new Map(d.people.map(p => [p.id, personSums(p.id, d.occasions, d.money)]));
     // 사람의 금액 = 받은 돈. 받은 돈이 없는 사람끼리는 낸 돈으로 견준다(줄에 보이는 금액이 없으면 맨 아래).
     const rows = sortRows(hits, S.sort.people, p => ({id: p.id, name: p.name, amounts: [sums.get(p.id).in || null, sums.get(p.id).out || null]}));
-    body = !hits.length ? emptyHtml(d.people.length ? '맞는 사람이 없어요.' : '아직 적은 사람이 없어요.') : `<div class="occ-lst">${sortHead('people', rows.length)}${rows.map(p => {
+    body = !hits.length ? emptyHtml(d.people.length ? '맞는 사람이 없어요' : '적은 사람이 없어요') : `<div class="occ-lst">${sortHead('people', rows.length)}${rows.map(p => {
       const s = sums.get(p.id), nx = next.find(x => x.o.person_id === p.id), sel = top()?.t === 'person' && top().id === p.id;
       return `<div class="occ-row${sel ? ' occ-sel' : ''}" role="button" tabindex="0" data-occ="person" data-v="${p.id}" data-occ-row="person">
         <span class="occ-tx"><span class="occ-nm">${esc(p.name)}</span><span class="occ-k2">${esc([p.relation, nx && `${md(nx.date)} ${kindLabel(nx.o.kind)}`].filter(Boolean).join(' · ')) || '&nbsp;'}</span></span>
@@ -138,7 +138,7 @@ function listHtml() {
       <div class="occ-sumt"><div><span class="occ-meta">${DIR.out}</span><b>${won(y.out)}</b></div><div><span class="occ-meta">${DIR.in}</span><b>${won(y.in)}</b></div><div><span class="occ-meta">건수</span><b>${y.count}</b></div></div>
       ${y.rows.length ? `<div class="occ-lst"><div class="occ-srow occ-shd"><span>종류</span><span></span><span>${DIR.out}</span><span>${DIR.in}</span></div>${y.rows.map(r => `<div class="occ-srow"><span>${r.label} ${r.count}</span><span class="occ-bars"><i style="width:${r.outPct}%"></i><i class="occ-in" style="width:${r.inPct}%"></i></span><span>${r.out ? won(r.out) : '–'}</span><span>${r.in ? won(r.in) : '–'}</span></div>`).join('')}</div>` : emptyHtml(`${S.year}년에 적은 경조사가 없어요.`)}`;
   }
-  const add = S.view === 'people' ? '<button type="button" class="row-act" data-occ="add-person">＋ 새 사람</button>' : '<button type="button" class="row-act" data-occ="add">＋ 새 경조사</button>';
+  const add = S.view === 'people' ? '<button type="button" class="row-act occ-add" data-occ="add-person">＋ 새 사람</button>' : '<button type="button" class="row-act occ-add" data-occ="add">＋ 새 경조사</button>';
   return `<div class="occ-bar"><span class="ds-seg" role="group" aria-label="보기">${VIEWS.map(([v, l]) => `<button type="button" class="ds-seg-btn" data-occ="view" data-v="${v}" aria-pressed="${S.view === v}">${l}</button>`).join('')}</span><span class="occ-n">${count}</span><span class="occ-sp"></span>${add}</div>${body}${S.view === 'sum' ? '' : trashHtml()}`;
 }
 // 휴지통: 있을 때만 맨 아래 한 줄, 펼치면 공용 휴지통 줄([되살리기]·[영구 삭제] 그림 단추).

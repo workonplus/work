@@ -89,7 +89,7 @@ export function filterOptions(entries) {
 }
 // 빈 목록 한 줄.
 export function emptyText(filter, total) {
-  if (!total) return '저장한 글이 없어요 — [+ 추가]에 주소를 넣거나 폰에서 공유 → WORK ON+ 저장한 글';
+  if (!total) return '저장한 글이 없어요';
   return '안 읽은 글이 없어요';
 }
 

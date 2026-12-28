@@ -153,7 +153,7 @@ function paintNavSubs(layout){
     if(want!==have)box.replaceChildren(...rows.map(r=>{
       const a=document.createElement('a');a.className='nav-sub-btn';a.href=r.view==='basket'?`./?view=basket&pane=note${r.tab?`&nv=${NV_OF_TAB[r.tab]||r.tab}`:''}`:`./?view=${r.view}${r.tab?`&tab=${r.tab}`:''}`;a.textContent=subLabel(r);a.dataset.navKey=keyOf(r);
       // 보이는 줄 목록이 화면 목록과 다른 칸(rows — [읽기]): 누르기는 아래 막대와 같은 길(read-bar.js data-read-bar-item), 고른 표시는 라우터가 맡는 화면·보기로(data-nav-views·data-nav-tab).
-      if(item.rows){a.dataset.readBarItem=r.id;a.dataset.navViews=r.views.join(' ');if(r.tab)a.dataset.navTab=r.tab;if(r.view===entry&&!r.tab)a.dataset.navEntry=r.view;}
+      if(item.rows){a.dataset.readBarItem=r.id;a.dataset.navViews=r.views.join(' ');if(r.tab)a.dataset.navTab=r.tab;if(r.view===(entry||(head.dataset.basketKindNav?'basket':''))&&!r.tab)a.dataset.navEntry=r.view;}
       else if(r.view===entry)a.dataset.goto=r.view;else a.dataset.view=r.view;
       // 운영자 전용 바탕(.ds-ops-only)은 하위 줄에 붙이지 않는다 — 한 묶음 안 줄은 고른 줄만 다르다(RLN1, docs/design-decisions.md UI-운영자줄배경색).
       decorate([a,r.icon]);return a;

@@ -125,7 +125,7 @@ export function openPlantPick(trigger, {items, rt = window.KPTURuntime, fileOf, 
     list.innerHTML = (shown.length ? shown.map(g => wrap(g, `<div class="lp-merge">${g.notes.map(n => {
       const has = items.every(x => inPlant(n, x, copiesOf(x)));
       return `<div class="pp-item"><button type="button" class="row-act lp-merge-row" data-pp-pick="${esc(n.id)}"><span class="lp-merge-pic pp-pic"></span><span class="lp-merge-text"><b>${esc(noteLineTitle(n))}</b>${has ? '<span>이미 있어요</span>' : subOf(g, n) ? `<span>${esc(subOf(g, n))}</span>` : ''}</span></button></div>`;
-    }).join('')}</div>`)).join('') : emptyHtml(any ? '찾는 식물 없음' : '아직 식물이 없어요')) + (P.locked ? `<p class="pp-locked">잠긴 식물 ${P.locked}그루는 빠졌어요</p>` : '');
+    }).join('')}</div>`)).join('') : emptyHtml(any ? '찾는 식물 없음' : '식물이 없어요')) + (P.locked ? `<p class="pp-locked">잠긴 식물 ${P.locked}그루는 빠졌어요</p>` : '');
     for (const g of shown) for (const n of g.notes) {
       const file = plantCover(n), slot = list.querySelector(`[data-pp-pick="${CSS.escape(n.id)}"] .pp-pic`);
       if (!file) { slot.innerHTML = markIconHtml('sprout', 'lw-ico'); continue; }

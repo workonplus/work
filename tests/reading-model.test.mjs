@@ -49,7 +49,7 @@ test('목록 줄: 안 읽음 점·제목(없으면 사이트)·사이트·날짜
   assert.deepEqual(filterOptions([]).map(o => o.label), ['전체', '안 읽음']);
   assert.equal(keepFilter('marks'), 'all'); assert.equal(keepFilter('memos'), 'all');
   assert.deepEqual(filterEntries(only, 'marks').map(e => e.key), ['a', 'b'], '옛 [밑줄] 값은 [전체]');
-  assert.equal(emptyText('all', 0), '저장한 글이 없어요 — [+ 추가]에 주소를 넣거나 폰에서 공유 → WORK ON+ 저장한 글');
+  assert.equal(emptyText('all', 0), '저장한 글이 없어요');
   assert.equal(keepFilter('news'), 'all', 'S68-29: [News] 칩 값은 없다');
   assert.equal(keepFilter('x'), 'all', 'S70-24: 처음·모르는 값은 [전체]');
   assert.deepEqual(FILTERS, ['all', 'unread'], 'S70-24: [전체]가 맨 앞');

@@ -117,7 +117,7 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
 
   test('처음 쓰는 사람: 빈 안내 한 줄, 첫 옷 저장 때 옷장·종류 폴더와 칸 틀이 생김', async ({ page }) => {
     const { errors, s } = await open(page, width, height, { folders: [folder(5, '가상 서랍')], notes: [note(U(105), '다른 노트', U(5))] });
-    await expect(view(page)).toContainText('아직 옷이 없어요'); expect(s.writes).toEqual([]);
+    await expect(view(page)).toContainText('옷이 없어요'); expect(s.writes).toEqual([]);
     await view(page).locator('[data-lw-new]').click();
     await page.locator('#lifeClothSheet [data-ls-name]').fill('가상 티셔츠'); await page.locator('#lifeClothSheet [data-ls-season="여름"]').click();
     await page.locator('#lifeClothSheet [data-ls-name]').press('Enter');

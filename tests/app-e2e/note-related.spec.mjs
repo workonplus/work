@@ -40,6 +40,9 @@ for(const width of [390,1280]){
   await expect(box).toBeVisible();
   const rows=box.locator('[data-note-rel]');
   await expect(rows).toHaveCount(3);
+  // CC149-K: 줄은 테두리 상자가 아니고 제목은 길이와 상관없이 왼쪽에서 시작한다(공용 단추 규칙이 덮지 않게).
+  expect(await rows.evaluateAll(els=>els.map(e=>getComputedStyle(e).borderTopWidth))).toEqual(['0px','0px','0px']);
+  expect(new Set(await box.locator('.note-rel-name').evaluateAll(els=>els.map(e=>Math.round(e.getBoundingClientRect().left)))).size).toBe(1);
   await expect(box.locator('[data-note-rel="note"]')).toHaveCount(2);
   await expect(box.locator('[data-note-rel-id="n-other"]')).toHaveCount(0);
   await expect(box.locator('[data-note-rel-id="n-tag"]')).toContainText('#교섭');

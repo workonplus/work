@@ -10,6 +10,8 @@
 .occ-bar{ display:flex; align-items:center; gap:6px; margin:0 0 6px; min-height:var(--ds-bar-touch); }
 .occ-bar > .ds-seg{ flex:none; }
 .occ-bar > .row-act{ flex:none; white-space:nowrap; }
+/* 만드는 글자 단추([＋ 새 경조사]·[＋ 새 사람])는 옷장·식물·준비의 [＋ 새 …]와 같은 값(life.css .lw-add). */
+#appView .occ-bar > button.row-act.occ-add{ color:var(--kptu-ink); font-size:var(--ds-text-button); font-weight:var(--ds-weight-medium); }
 .occ-n{ font-size:var(--ds-text-meta); color:var(--kptu-faint); white-space:nowrap; }
 .occ-sp{ flex:1; }
 .occ-grow{ flex:1; overflow-wrap:anywhere; }

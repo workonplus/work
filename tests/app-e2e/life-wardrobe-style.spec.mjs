@@ -132,16 +132,16 @@ test('새 주: 만드는 동안 지난 주가 그대로 보이고, 다 되면 �
 });
 test('첫 주: 아직 아무 주도 없으면 다 되는 대로 보임 · 못 만들면 한 줄로 알리고 다시 눌러도 또 부르지 않음', async ({ page }) => {
   let fail = true; const { s, errors } = await open(page, 412, 860, { style: { weeks: [], make: () => (fail ? { status: 502, body: { ok: false, error: 'ai_invalid_response' } } : BUNDLE()) } });
-  await expect(box(page)).toHaveText('아직 스타일이 없어요'); await tab(page, 'cloth').click(); await tab(page, 'style').click(); await expect(box(page)).toHaveText('아직 스타일이 없어요'); expect(s.styleCalls).toHaveLength(1);
+  await expect(box(page)).toHaveText('스타일이 없어요'); await tab(page, 'cloth').click(); await tab(page, 'style').click(); await expect(box(page)).toHaveText('스타일이 없어요'); expect(s.styleCalls).toHaveLength(1);
   fail = false; await again(page); await expect(week(page)).toHaveText('10월 2주'); await expect(row(page, 't1')).toHaveCount(1); expect(errors).toEqual([]);
 });
 test('서버가 이번 주를 못 만들고 앞 주를 대신 주면 앞 주 그대로(이번 주로 잘못 적지 않음)', async ({ page }) => {
   const { s, errors } = await open(page, 412, 860, { style: { weeks: [[LAST, OLD()]], make: () => ({ skipped: 'wait', day: LAST }) } }); await expect(week(page)).toHaveText('10월 1주'); await expect.poll(() => s.styleCalls?.length).toBe(1); await page.waitForTimeout(300); await expect(box(page).getByRole('button', { name: '다음 주' })).toBeDisabled(); await expect(row(page, 't1')).toContainText('지난주 조언'); expect(errors).toEqual([]);
 });
 test('적용 전 서버·옷이 셋뿐·옷이 없을 때: 한 줄만 보이고 만들기를 부탁하지 않음', async ({ page }) => {
-  const { s, errors } = await open(page, 412, 860, { style: null }); await expect(box(page)).toHaveText('아직 스타일이 없어요'); expect(s.styleCalls || []).toEqual([]);
-  s.style = { weeks: new Map(), marks: new Map() }; s.notes = NOTES().slice(0, 3); await again(page); await expect(box(page)).toHaveText('아직 스타일이 없어요 · 옷을 더 넣으면 가진 옷으로 만들어요');
-  s.notes = []; await again(page); await expect(view(page)).toContainText('아직 옷이 없어요'); await expect(view(page).locator('[data-lw-new]')).toHaveCount(1); expect(s.styleCalls || []).toEqual([]); expect(errors).toEqual([]);
+  const { s, errors } = await open(page, 412, 860, { style: null }); await expect(box(page)).toHaveText('스타일이 없어요'); expect(s.styleCalls || []).toEqual([]);
+  s.style = { weeks: new Map(), marks: new Map() }; s.notes = NOTES().slice(0, 3); await again(page); await expect(box(page)).toHaveText('스타일이 없어요 · 옷을 더 넣으면 가진 옷으로 만들어요');
+  s.notes = []; await again(page); await expect(view(page)).toContainText('옷이 없어요'); await expect(view(page).locator('[data-lw-new]')).toHaveCount(1); expect(s.styleCalls || []).toEqual([]); expect(errors).toEqual([]);
 });
 test('읽기 실패는 [다시], 저장 실패는 되돌아옴', async ({ page }) => {
   const { s, errors } = await open(page, 412, 860, { query: '?view=wardrobe', wait: false }); await expect(tab(page, 'outfit')).toHaveAttribute('aria-pressed', 'true'); s.fail.add('style-read'); await tab(page, 'style').click(); await expect(box(page)).toContainText('불러오지 못했어요'); await box(page).getByRole('button', { name: '다시' }).click(); await expect(row(page, 't1')).toHaveCount(1);

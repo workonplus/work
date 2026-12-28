@@ -262,6 +262,7 @@ body:has(.kptu-undo-notice) :is(.toast,.kptu-notice){top:calc(var(--kptu-notice-
 .kptu-clamp{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}
 .kptu-clamp.is-open{display:block;-webkit-line-clamp:unset;line-clamp:unset;overflow:visible}
 .kptu-rec-fold{--kptu-rec-lh:20px;--kptu-rec-body:max(calc(var(--kptu-rec-lh) * 2),var(--kptu-touch-target,44px))}
+.kptu-rec-fold:not([data-rec-foldable]){--kptu-rec-body:var(--kptu-rec-lh)} /* 짧은 글은 줄 높이만(접을 것이 있을 때만 두 줄 자리) */
 .kptu-rec-fold .kptu-clamp{margin:0;line-height:var(--kptu-rec-lh)}
 .kptu-rec-fold:not([data-rec-open]) .kptu-clamp{max-height:calc(var(--kptu-rec-lh) * 2)}
 .kptu-rec-fold[data-rec-foldable] .kptu-clamp{cursor:pointer}

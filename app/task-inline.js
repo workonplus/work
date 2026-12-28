@@ -59,6 +59,12 @@ export function closeTaskDue(opts = {}) {
   if (duePick) duePick.closeTaskDue(opts); else void closeBottomSheet(opts);
 }
 
+// 할 일 하나의 메뉴 항목은 어느 화면에서 열어도 같다(CC149-K, 점검표 RC1-01) — [할 일] 화면(google-tasks.js)도 이 표를 쓴다. 차례도 여기 하나.
+// files: true = [파일 붙이기], 'wait' = 답이 오기 전 흐린 자리, false = 없음. mine: 그 화면만의 항목 [key, 이름, 위험]([연결 해제]·[완료]).
+export const taskMenuItems = ({done = false, late = false, files = false, mine = []} = {}) => [
+  ...(done ? [['reopen', '다시 할 일로']] : [...(late ? [['today', '오늘로']] : []), ['tomorrow', '내일로'], ['due', '기한 바꾸기']]),
+  ['edit', '수정'], ...(files ? [['files', '파일 붙이기', false, files === 'wait']] : []), ...mine, ['delete', '삭제', true]];
+export const taskIsLate = task => { const due = task ? dueDay(task) : ''; return !!due && due < todayDueKey(); };
 // One screen's line handling. Options:
 //   menuId, historyKey, parent  the anchored menu (one per screen; by default it sits in the open dialog the line is in, else the page)
 //   menuAttr                    the screen's dataset name on its ⋯ (e.g. 'journalTaskMenu')
@@ -171,12 +177,10 @@ export function createTaskInline({menuId, historyKey, parent = dialogOf, menuAtt
         const task = look(id, active), done = task?.status === 'completed';
         const own = task ? extras(task, active) || [] : [];
         menuExtras = new Map(own.map(x => [x.key, x]));
-        const item = (action, text, danger) => `<button type="button" data-task-inline-action="${esc(action)}"${danger ? ' class="task-inline-danger"' : ''}>${esc(text)}</button>`;
-        const mine = own.map(x => item('x:' + x.key, x.label, x.danger)).join('');
         // HOME-기한지남펼침: 기한이 오늘보다 앞인 할 일에만 맨 위 [오늘로](기한 오늘이거나 없으면 없음).
-        const due = task ? dueDay(task) : '', late = !!due && due < todayDueKey();
-        return done ? item('reopen', '다시 할 일로') + item('edit', '수정') + mine
-          : (late ? item('today', '오늘로') : '') + item('tomorrow', '내일로') + item('due', '기한 바꾸기') + item('edit', '수정') + mine + item('delete', '삭제', true);
+        const files = task ? tasksApi()?.canAttach?.(task.id, () => menu?.refresh()) : false;
+        return taskMenuItems({done, late:taskIsLate(task), files, mine:own.map(x => ['x:' + x.key, x.label, x.danger])})
+          .map(([action, text, danger, off]) => `<button type="button" data-task-inline-action="${esc(action)}"${danger ? ' class="task-inline-danger"' : ''}${off ? ' disabled' : ''}>${esc(text)}</button>`).join('');
       },
       onAction:(button, active) => {
         const id = active.id, action = button.dataset.taskInlineAction, el = active.trigger;
@@ -184,6 +188,7 @@ export function createTaskInline({menuId, historyKey, parent = dialogOf, menuAtt
         if (action === 'tomorrow') return void moveDue(id, tomorrowKey(), el);
         if (action === 'due') return chooseDue(id, el);
         if (action === 'edit') return openEditor(id, el);
+        if (action === 'files') { const task = look(id, el); return void (task && tasksApi()?.attachFiles?.(base(id, task))); }
         if (action === 'delete') return void remove(id, el);
         if (action === 'reopen') return void setDone(id, false, {el, undo:false, viaMenu:true});
         if (action?.startsWith('x:')) return void menuExtras.get(action.slice(2))?.run?.();

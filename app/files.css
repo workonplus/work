@@ -70,7 +70,7 @@
 .fx-row { width:100%; min-height:28px; padding:0 8px; border:0; border-bottom:.5px solid var(--kptu-border); background:none; color:var(--kptu-ink); font:inherit; font-size:12.5px; text-align:left; cursor:pointer; }
 .fx-row:hover { background:var(--kptu-surface-subtle); }
 .fx-row[aria-selected="true"] { background:var(--kptu-primary-soft); }
-.fx-ico { color:var(--kptu-faint); font-size:11px; text-align:center; }
+.fx-ico { color:var(--kptu-muted); font-size:11px; text-align:center; }
 .fx-ico > svg, .fx-cell-ic > svg { display:inline-block; vertical-align:middle; }
 .fx-folder .fx-ico { font-size:13px; }
 .fx-nm { min-width:0; display:flex; align-items:center; gap:6px; }
@@ -158,8 +158,10 @@
   #appView :is(#filesView,.screen-seg-slot) .fx-srcs [data-src-chip] { min-width:28px; width:28px; height:28px; min-height:28px; padding:0; }
   .fx-crumb { order:3; flex:1 1 120px; }
   /* FILES-폰폴더위로 ②: 정렬·[새 폴더]·[올리기]는 둘째 줄 오른쪽에 작게. */
-  .fx-sort { order:4; height:26px; margin-left:auto; }
-  .fx-mkdir, .fx-upload { order:5; }
+  /* 누르는 범위(CC149-K): 보이는 칸은 그대로, 위아래 투명 테두리(select는 ::after가 없다)·::after로 44px까지. */
+  .fx-sort { --fx-hit:calc((var(--kptu-touch-target,44px) - var(--ds-chip-row-height)) / 2); order:4; height:var(--kptu-touch-target,44px); margin:calc(var(--fx-hit) * -1) 0 calc(var(--fx-hit) * -1) auto; border:solid transparent; border-width:var(--fx-hit) 0; border-radius:var(--ds-pick-radius) / calc(var(--ds-pick-radius) + var(--fx-hit)); background-clip:padding-box; }
+  .fx-mkdir, .fx-upload { position:relative; order:5; }
+  .fx-top > :is(.fx-mkdir, .fx-upload)::after { content:""; position:absolute; inset:calc((100% - var(--kptu-touch-target,44px)) / 2) 0; }
   .fx-tree { display:none; }
   .fx[data-fx-pane="tree"] .fx-tree { display:block; position:static; flex:1 1 auto; width:100%; padding:2px 0 8px; border-right:0; }
   /* FOLDER-나무새기준 ②: 나무에서 파일 줄을 누르면 미리보기가 나무 위에 뜬다(미리보기 칸만 남기고 목록 칸은 숨김). */

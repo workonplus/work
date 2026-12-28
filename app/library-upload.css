@@ -342,23 +342,19 @@
 #appView #libraryView .lu-recent[hidden]{display:none}
 .lu-recent-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:var(--ds-compact-height-sm,28px)}
 .lu-recent-title{font-size:var(--ds-text-meta,12px);color:var(--kptu-muted)}
-#appView #libraryView .lu-recent-fold{flex:1 1 auto;min-width:0;min-height:var(--ds-compact-height-sm,28px);margin:0;padding:0;border:0;background:none;font:inherit;font-size:var(--ds-text-meta,12px);font-weight:var(--ds-weight-regular,400);color:var(--kptu-muted);text-align:left;cursor:pointer}
+#appView #libraryView .lu-recent-fold{flex:1 1 auto;min-width:0;min-height:var(--ds-compact-height-sm,28px);margin:0;padding:0;border:0;background:none;font:inherit;font-size:var(--ds-text-meta,12px);font-weight:var(--ds-weight-regular,400);color:var(--kptu-muted);position:relative;text-align:left;cursor:pointer}
+#appView #libraryView .lu-recent-fold::after{content:"";position:absolute;inset:calc(var(--ds-compact-height-sm,28px) - var(--kptu-touch-target,44px)) 0 0} /* 누르는 범위 44px: 위쪽 빈자리로만(아래 파일 줄을 덮지 않게) */
 #appView #libraryView .lu-recent-fold>.ft-box-caret{margin-left:4px}
 .lu-recent-list{list-style:none;margin:0;padding:0}
-#appView #libraryView .lu-recent-row{box-sizing:border-box;display:flex;align-items:center;gap:8px;width:100%;min-width:0;min-height:30px;margin:0;padding:2px 0;border:0;border-top:1px solid var(--kptu-border);border-radius:var(--kptu-radius-sm);background:transparent;color:var(--kptu-ink);font:inherit;font-size:var(--ds-compact-text,13px);font-weight:var(--ds-weight-regular,400);text-align:left;cursor:pointer}
+#appView #libraryView .lu-recent-row{box-sizing:border-box;display:flex;align-items:center;gap:8px;width:100%;min-width:0;min-height:30px;margin:0;padding:2px 0;border:0;border-radius:var(--kptu-radius-sm);background:transparent;color:var(--kptu-ink);font:inherit;font-size:var(--ds-compact-text,13px);font-weight:var(--ds-weight-regular,400);text-align:left;cursor:pointer}
 #appView #libraryView .lu-recent-row:hover{background:var(--kptu-surface-subtle)}
 #appView #libraryView .lu-recent-row:focus-visible{outline:2px solid var(--kptu-primary-ink);outline-offset:-2px}
 #appView #libraryView .lu-recent-row .lu-file-kind{flex:none;box-sizing:border-box;display:block;min-width:34px;width:auto;height:18px;padding:0 6px;border-radius:var(--kptu-radius-sm,6px);font-size:11px;line-height:18px;text-align:center;white-space:nowrap}
 .lu-recent-name{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lu-recent-where{flex:0 1 30%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--ds-text-meta,12px);color:var(--kptu-muted)}
-.lu-recent-time{flex:none;font-size:var(--ds-text-meta,12px);color:var(--kptu-faint);font-variant-numeric:tabular-nums;white-space:nowrap}
-@media(max-width:760px){
-  #appView #libraryView .lu-recent-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"kind name time" "kind where where";column-gap:8px;row-gap:0;min-height:40px}
-  #appView #libraryView .lu-recent-row .lu-file-kind{grid-area:kind;align-self:center}
-  .lu-recent-name{grid-area:name}
-  .lu-recent-where{grid-area:where;flex:none}
-  .lu-recent-time{grid-area:time}
-}
+.lu-recent-time{flex:none;font-size:var(--ds-text-meta,12px);color:var(--kptu-muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+/* 드라이브 '최근'과 같은 한 줄(CC149-K): 줄 사이 선 없음, 종류 꼬리표는 회색 글자. */
+#appView #libraryView .lu-recent-row .lu-file-kind[data-lu-kind]{padding:0;background:transparent;color:var(--kptu-muted);text-align:left}
 /* 새 표시: 최근 3일 안에 올린 줄(data-lu-new)의 제목 글자 앞에 붙는 아주 작은 말. 글자가 아니라 꾸밈(::before)이라 제목 글자·칸 배치·다른 표시(종류·분류·날짜)가 바뀌지 않는다. */
 #appView #libraryView .lu-row[data-lu-new] .lu-row-title::before{content:"새";display:inline-block;margin-right:4px;padding:0 4px;border-radius:var(--kptu-radius-sm,6px);background:var(--kptu-primary-soft);color:var(--kptu-primary-ink);font-size:10px;font-weight:var(--ds-weight-medium,500);line-height:14px;vertical-align:1px}
 /* 최근 칸에서 눌러 찾아간 줄을 잠깐 강조 */

@@ -255,7 +255,7 @@ function applyView() {
   const showAll = listMode && !selected && !edit;
   if (showAll && allHost.hidden) { listView.show(); if (listDirty) { listDirty = false; listView.reload(); } if (lastListDay) { const day = lastListDay; lastListDay = null; requestAnimationFrame(() => listView.focusDay(day)); } }
   else if (!showAll && !allHost.hidden) listView.hide();
-  // 목록 보기의 상태 줄은 목록 칸이 맡는다(달력의 '이 달에는 아직 일기가 없어요'를 보이지 않게).
+  // 목록 보기의 상태 줄은 목록 칸이 맡는다(달력의 '이 달에는 일기가 없어요'를 보이지 않게).
   if (!edit) status.hidden = (listMode && !selected) || (!!tags.on && loadedMonth === monthKey());
   tags.bar(!!edit, !selected && !edit);
   refreshScreenFind();
@@ -301,7 +301,7 @@ async function loadMonth({force = false, quiet = false} = {}) {
     const list = await readDiaryMonth(cursor.year, cursor.month, rt);
     if (!current(run)) return;
     rows = new Map((Array.isArray(list) ? list : []).map(row => [row.journal_day, row])); loadedMonth = key;
-    status.textContent = rows.size ? '' : '이 달에는 아직 일기가 없어요. [+]로 사진이나 글을 남겨 보세요.';
+    status.textContent = rows.size ? '' : '이 달에는 일기가 없어요';
     renderMonth();
     if (selected && monthOf(selected) === key) renderDetail();
   } catch {
@@ -322,7 +322,7 @@ async function refreshMonth() {
   const next = Array.isArray(list) ? list : [];
   if (rowsSign(next) === rowsSign([...rows.values()])) return;
   rows = new Map(next.map(row => [row.journal_day, row])); markDirty();
-  status.textContent = rows.size ? '' : '이 달에는 아직 일기가 없어요. [+]로 사진이나 글을 남겨 보세요.';
+  status.textContent = rows.size ? '' : '이 달에는 일기가 없어요';
   renderMonth();
   if (selected && monthOf(selected) === key) renderDetail();
 }

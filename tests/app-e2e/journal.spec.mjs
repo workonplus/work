@@ -2695,12 +2695,12 @@ for(const width of [390,1280])test(`[업무일지] 줄 ⋯: 메뉴 항목, PC는
   await expect(more).toBeVisible();
   await more.click();
  }
- await expect(menuItems(page)).toHaveText(['내일로','기한 바꾸기','수정','삭제']);
+ await expect(menuItems(page)).toHaveText(['내일로','기한 바꾸기','수정','파일 붙이기','삭제']);
  await page.screenshot({path:info.outputPath(`journal-menu-${width}.png`)});
  for(const b of await menuItems(page).all()){const h=(await b.boundingBox()).height;expect(h).toBeLessThanOrEqual(40);}
  await page.keyboard.press('Escape');await expect(page.locator('#journalTaskMenu')).toBeHidden();
  await doneMore.click();
- await expect(menuItems(page)).toHaveText(['다시 할 일로','수정']);
+ await expect(menuItems(page)).toHaveText(['다시 할 일로','수정','파일 붙이기','삭제']);
  await page.keyboard.press('Escape');
  expect(f.writes).toEqual([]);expect(f.errors).toEqual([]);
 });
@@ -2709,7 +2709,7 @@ test('[업무일지] 줄 우클릭은 그 줄의 ⋯ 메뉴를 연다 1280',asyn
  const f=await fixture(page,{width:1280});await mockTasks(page);
  await openJournal(page,1280);
  await taskRowOf(page,'todo','t-today').locator('.journal-item-open').click({button:'right'});
- await expect(menuItems(page)).toHaveText(['내일로','기한 바꾸기','수정','삭제']);
+ await expect(menuItems(page)).toHaveText(['내일로','기한 바꾸기','수정','파일 붙이기','삭제']);
  await page.keyboard.press('Escape');
  expect(f.writes).toEqual([]);expect(f.errors).toEqual([]);
 });

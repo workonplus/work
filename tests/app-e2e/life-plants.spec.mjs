@@ -245,7 +245,7 @@ test('예전에 식물 틀을 깐 폴더는 열 때 저절로 생활 것이 됨(
 
 test('처음 쓰는 사람: 빈 화면 안내 한 줄 → 첫 [＋ 새 식물] 저장이 식물 폴더(식물 틀 칸)를 만들고 life 표시를 붙임', async ({ page }) => {
   const { s } = await open(page, 412, 860, { folders: [], notes: [], rows: [] });
-  await expect(view(page)).toContainText('아직 식물이 없어요'); await expect(view(page).locator('[data-lw-kind]')).toHaveCount(0);
+  await expect(view(page)).toContainText('식물이 없어요'); await expect(view(page).locator('[data-lw-kind]')).toHaveCount(0);
   await view(page).locator('[data-lw-new]').click();
   await page.locator('#lifePlantSheet [data-ls-name]').fill('가상 허브'); await page.locator('#lifePlantSheet [data-ls-place-in]').fill('집 창가'); await page.locator('#lifePlantSheet [data-ls-save]').click();
   await expect(names(page)).toHaveText(['가상 허브']);

@@ -125,7 +125,7 @@ for(const width of [1440,390]){
     await bizIn.fill('');                       // 비우면 기본 이름
     await more.locator('[data-menu-edit-word="kind_policy"]').fill('기획');
     await more.locator('[data-menu-edit-word="area"]').fill('');
-    await modal(page).locator('.me-note').click();
+    await modal(page).getByRole('heading').first().click();
     await page.waitForTimeout(200);
     expect(state.patches).toEqual([]);
     await expect(modal(page).locator('.me-note')).toContainText('[완료]');

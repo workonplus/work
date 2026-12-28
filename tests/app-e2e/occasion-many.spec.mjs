@@ -41,7 +41,7 @@ for (const [w, h] of SIZES) {
     await find(page).fill('ㄴㅅ'); expect(await giftNames(page)).toEqual(sorted(all.filter(n => /^나(새|솔)/.test(n))));
     await layer(page).locator('[data-head-sort="amount"]').click(); { const l = await giftAmounts(page); expect(l).toEqual([...l].sort((a, b) => b - a)); expect(l).toHaveLength(6); }
     await layer(page).locator('[data-head-sort="name"]').click();
-    await find(page).fill('없는가짜이름'); await expect(layer(page).locator('[data-occ-rows]')).toHaveText('맞는 사람이 없어요.'); await fits(page);
+    await find(page).fill('없는가짜이름'); await expect(layer(page).locator('[data-occ-rows]')).toHaveText('맞는 사람이 없어요'); await fits(page);
     // Esc 한 번은 글자만 비우고 창은 그대로
     await find(page).press('Escape'); await expect(find(page)).toHaveValue(''); await expect(layer(page)).toBeVisible(); expect(await giftNames(page)).toEqual(all);
     expect(srv.writes()).toEqual([]); expect(errors).toEqual([]);
@@ -152,7 +152,7 @@ for (const [w, h] of SIZES) {
     await expect(box).toBeFocused(); await expect(box).toHaveValue('가람');
     await expect.poll(() => people(page)).toEqual(['가람', '가람빛', '가람이(모임)', '한가람']); await expect(home(page).locator('.occ-n')).toHaveText('4명'); await fits(page);
     await box.fill('ㅅㄷㅇ'); await expect.poll(() => people(page)).toEqual(['서다온']);
-    await box.fill('없는가짜이름'); await expect(home(page)).toContainText('맞는 사람이 없어요.');
+    await box.fill('없는가짜이름'); await expect(home(page)).toContainText('맞는 사람이 없어요');
     // 다가오는 것: 지난 것도 접혀 있지 않고 맞는 줄만
     await box.fill('서다온'); await viewTab(page, 'up'); await expect(home(page).locator('[data-occ="open"]')).toHaveCount(1); await expect(home(page).locator('[data-occ="open"]')).toContainText('서다온');
     await box.fill('윤새벽'); await expect(home(page).locator('[data-occ="open"]')).toHaveCount(1);

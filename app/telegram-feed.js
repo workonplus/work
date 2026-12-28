@@ -347,7 +347,7 @@ function headHtml() {
   const failed = today?.failed ? ` · 판정 실패 ${today.failed}` : '';
   const ready = state.loaded && !state.missing && !state.error;
   const more = ready ? `<button type="button" class="feed-more" data-tg-head-more data-ctx="screen" aria-haspopup="true" aria-expanded="false" aria-label="소식 메뉴">${MORE}</button>` : '';
-  return `<div class="feed-head"><span class="feed-head-title screen-title" aria-hidden="true">텔레그램 소식</span><span class="feed-head-sub" data-tg-today>${ready ? esc(telegramHeadText(today) + failed) : ''}</span>${ready ? pull.button() : ''}${more}</div>${ready ? pull.line() + chipsHtml() + feditHtml() : ''}`;
+  return `<div class="feed-head"><span class="feed-head-title screen-title" aria-hidden="true">텔레그램 소식</span><span class="feed-head-sub" data-tg-today>${ready && (today || state.lines.length) ? esc(telegramHeadText(today) + failed) : ''}</span>${ready ? pull.button() : ''}${more}</div>${ready ? pull.line() + chipsHtml() + feditHtml() : ''}`;
 }
 // 줄 밀기(S70-65 UI-밀기메뉴통일, 사용자 11/26 08:16 가안): 칸은 공용 줄 밀기(row-swipe.js)가 그린다. 여기는 줄 틀(방·날·보는 자리)만.
 function swipeRow(key, mode, room, day, inner) {
@@ -410,7 +410,7 @@ function roomListHtml() {
   const top = pinShown.length ? `<div class="feed-pinrooms" data-tg-pinrooms role="group" aria-label="고정한 방">${pinShown.map(({p, g}) => (g ? roomRowHtml(g, {pin:true}) : pinRowHtml(p))).join('')}</div>` : '';
   // TG-보기바꿈높이같게: 날짜별의 날짜 머리 줄과 같은 자리·높이의 빈 머리 줄(글자 없음). [날짜별]↔[방별]을 바꿔도 첫 방 줄이 같은 높이에서 시작한다.
   const head = '<div class="feed-day feed-day-center" data-tg-roomhead aria-hidden="true">&nbsp;</div>';
-  return top + (groups.length ? `${head}<div class="feed-rooms" data-tg-rooms>${groups.map(g => roomRowHtml(g)).join('')}</div>` : pinShown.length ? '' : listQ ? emptyHtml('맞는 소식 없음') : pinned.length ? '' : emptyHtml('없음', {attrs:'data-tg-empty="none"'}));
+  return top + (groups.length ? `${head}<div class="feed-rooms" data-tg-rooms>${groups.map(g => roomRowHtml(g)).join('')}</div>` : pinShown.length ? '' : listQ ? emptyHtml('맞는 소식 없음') : pinned.length ? '' : emptyHtml('받은 소식이 없어요', {attrs:'data-tg-empty="none"'}));
 }
 // 보관함의 방 한 줄: 방 이름 · 최근 날 · 한 줄 · [꺼내기]. 줄을 누르면 가장 최근 날의 방 상세가 열린다.
 function archiveRowHtml(r) {
@@ -451,7 +451,7 @@ function paintListNow() {
   const lines = withoutPinned(filterLines(liveLines(state.lines, {folder:state.filter ? '' : state.folder}), state.filter, {byLine:state.asks?.byLine, seen:state.seen, keep:selKey()}), pinned).filter(lineHit);
   const groups = groupLines(lines), pinShown = pinned.filter(pinHit);
   const top = pinShown.length ? `<div class="feed-pinrooms" data-tg-pinrooms role="group" aria-label="고정한 방">${pinShown.map(pinRowHtml).join('')}</div>` : '';
-  const feed = top + (groups.length ? groups.map(g => `<div class="feed-day feed-day-center" data-tg-day="${esc(g.day)}">${esc(dayLabel(g.day))}</div>${g.rows.map(l => rowHtml(l)).join('')}`).join('') : pinShown.length ? '' : listQ ? emptyHtml('맞는 소식 없음') : pinned.length ? '' : emptyHtml('없음', {attrs: 'data-tg-empty="none"'}));
+  const feed = top + (groups.length ? groups.map(g => `<div class="feed-day feed-day-center" data-tg-day="${esc(g.day)}">${esc(dayLabel(g.day))}</div>${g.rows.map(l => rowHtml(l)).join('')}`).join('') : pinShown.length ? '' : listQ ? emptyHtml('맞는 소식 없음') : pinned.length ? '' : emptyHtml('받은 소식이 없어요', {attrs:'data-tg-empty="none"'}));
   box.innerHTML = headHtml() + pinbar + `<div class="feed-feed">${feed}</div>${older}` + tail;
   fitFolderChips(box);
 }

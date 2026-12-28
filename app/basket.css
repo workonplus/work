@@ -18,7 +18,7 @@
    LIST-정렬꺾쇠: 목록 머리 칸 정렬 글자 단추(.hs-btn)도 공용 머리 칸 모양 그대로(ui-standard.css 'LIST-정렬꺾쇠').
    S71-52 ②: 보드 보기 기능 칸(.nb-vx — 이 가지만 보는 중 줄·찾은 주제 목록·미니맵)도 공용 icon-btn·자기 줄 모양 그대로.
    MAINFIX110(#4417): 칸 접기 단추(.split-fold-btn, split-resize.js 공용 32px·누르는 범위 44px ::after)도 공용 모양 그대로 — PILL-A가 옛 보드 줄 규칙을 지운 뒤 이 규칙에 덮여 44px·테두리로 커져 보드 칸 줄이 12px 높아졌다. */
-#basketView button:not(.ed-editor *, .ft-btn, .nbx *, .nb-node-bar *, .nb-text *, .nbb-bg *, .nb-vx *, .up-rows *, .ds-seg-btn, .ds-doc-icon, .screen-line-slot *, .ed-video *, .ed-cal *, .ed-embed *, .rv-cal-head *, .rv-table *, .nxt-q, .ed-qback, .hs-btn, .fr-edit, .fr-acts *, .row-swipe-acts *, .ds-chip, .ds-pick, .split-fold-btn, .mr-top *) { min-height:44px; padding:8px 12px; font:inherit; color:var(--kptu-ink); background:var(--kptu-surface); border:1px solid var(--kptu-border); border-radius:8px; cursor:pointer; }
+#basketView button:not(.note-rel-row, .note-rel-x, .note-linkedby-link, .ed-editor *, .ft-btn, .nbx *, .nb-node-bar *, .nb-text *, .nbb-bg *, .nb-vx *, .up-rows *, .ds-seg-btn, .ds-doc-icon, .screen-line-slot *, .ed-video *, .ed-cal *, .ed-embed *, .rv-cal-head *, .rv-table *, .nxt-q, .ed-qback, .hs-btn, .fr-edit, .fr-acts *, .row-swipe-acts *, .ds-chip, .ds-pick, .split-fold-btn, .mr-top *) { min-height:44px; padding:8px 12px; font:inherit; color:var(--kptu-ink); background:var(--kptu-surface); border:1px solid var(--kptu-border); border-radius:8px; cursor:pointer; }
 .basket-head { display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .basket-head h2 { font-size:20px; }
 .basket-filters,.basket-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
@@ -820,7 +820,7 @@ html.nb-drag-on, html.nb-drag-on body { overscroll-behavior:none; }
 #basketView .note-rel-sum::-webkit-details-marker { display: none; }
 #basketView .note-rel-count { font-size: 12px; }
 #basketView .note-rel-list { list-style: none; margin: 0; padding: 0; }
-#basketView .note-rel-row { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 34px; margin: 0; padding: 2px 4px; border: 0; background: transparent; color: var(--kptu-ink); font: inherit; font-size: 14px; text-align: left; cursor: pointer; border-radius: 6px; box-shadow: none; }
+#basketView .note-rel-row { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 34px; margin: 0; padding: 2px 4px; border: 0; background: transparent; color: var(--kptu-ink); font: inherit; font-size: var(--ds-text-row); text-align: left; cursor: pointer; border-radius: 6px; box-shadow: none; }
 #basketView .note-rel-row:hover, #basketView .note-rel-row:focus-visible { background: var(--kptu-surface-subtle); }
 #basketView .note-rel-ico { flex: none; width: 14px; height: 14px; color: var(--kptu-muted); }
 #basketView .note-rel-name { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

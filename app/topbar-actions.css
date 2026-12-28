@@ -162,6 +162,7 @@
 .me-words .me-sub{padding-left:8px}
 .me-hint{flex:0 0 5.2em;padding-left:6px;font-size:11px;color:var(--kptu-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #menuEditModal .me-word-row .me-name-in{margin-left:0}
+.me-note:empty{display:none}
 .me-note{margin:8px 0 0;font-size:var(--ds-text-meta,12px);line-height:1.5;color:var(--kptu-muted)}
 .re-active,.re-active *{user-select:none;-webkit-user-select:none}
 .re-dragging{opacity:.45}

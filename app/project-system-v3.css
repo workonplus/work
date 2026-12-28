@@ -250,7 +250,8 @@ a.ps3-line-main:focus-visible{outline:2px solid var(--kptu-info);outline-offset:
   #ps3DetailPane>#ps3DetailModal.ps3-docked{position:static;inset:auto;display:block;justify-items:normal;align-items:normal;padding:0;background:transparent;z-index:auto}
   #ps3DetailPane>#ps3DetailModal.ps3-docked.hidden{display:none}
   #ps3DetailPane>#ps3DetailModal.ps3-docked>.ps3-detail-card{width:auto;max-width:none;max-height:none;overflow:visible;margin:0;padding:0;border:0;border-radius:var(--kptu-radius-none);box-shadow:none;background:transparent}
-  #ps3DetailPane>#ps3DetailModal.ps3-docked .ps3-modal-head{top:0;margin:calc(var(--kptu-space-3) * -1) calc(var(--kptu-space-3) * -1) 0;padding:var(--kptu-space-3) var(--kptu-space-3) var(--kptu-space-3)}
+  /* 붙여 연 칸: 창 머리 위를 덮는 넓은 그림자(base-ui.css .modal-card>.modal-head)가 왼쪽 목록 상자의 오른쪽 위 모서리와 이 칸의 둥근 모서리를 지웠다 — 쓰지 않고, 머리가 칸 여백까지 올라가 붙는다. */
+  #ps3DetailPane>#ps3DetailModal.ps3-docked .ps3-modal-head{top:calc(var(--kptu-space-2) * -1);border-radius:var(--ds-radius-box) var(--ds-radius-box) 0 0;box-shadow:none;margin:calc(var(--kptu-space-3) * -1) calc(var(--kptu-space-3) * -1) 0;padding:var(--kptu-space-3) var(--kptu-space-3) var(--kptu-space-3)}
   #ps3DetailPane>#ps3DetailModal.ps3-docked [data-ps3-close="ps3DetailModal"]{display:none}
 }
 
