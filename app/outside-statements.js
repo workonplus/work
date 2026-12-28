@@ -716,8 +716,9 @@ function autoOpenTop() {
 }
 // 목록 줄 하나의 글 열기: 사람이 누른 줄(onClick)과 저절로 여는 맨 위 줄(autoOpenTop)이 같이 쓴다.
 function openRow(b) {
-  const key = b.closest('[data-nw-key]')?.dataset.nwKey || '', [type, id] = key.split(':');
-  const row = type === 'news' ? state.news.find(x => x.id === id) || findNews().find(x => x.id === id) : state.posts.find(x => x.id === id) || findPosts().find(x => x.id === id);
+  const [type, id] = (b.closest('[data-nw-key]')?.dataset.nwKey || '').split(':');
+  // [언론] 칸의 글은 그 칸 주인(news-clipping.js)의 목록에 있다.
+  const row = (state.tab === 'media' && type === 'news' && window.KPTUNews?.item?.(id)) || rowById(type, id);
   if (row) openDetail({type, id}, describe(type, row));
 }
 
