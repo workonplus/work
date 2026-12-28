@@ -84,7 +84,8 @@ for (const width of [412, 1280]) {
     await expect(page.locator('[data-note-list-status]')).not.toContainText('없음');
     await expect(page.locator('[data-note-list-status] [data-wait]')).toHaveCount(1);
     release();
-    await expect(page.locator(`[data-nx-note="${NID(413)}"]:visible`)).toHaveCount(1);
+    await expect(page.locator(`#noteRows [data-nx-note="${NID(413)}"]:visible`)).toHaveCount(1);
+    if (width === 1280) await expect(page.locator(`[data-nx-tree] [data-nx-note="${NID(413)}"]:visible`)).toHaveCount(1); // 왼쪽 나무도 맞는 노트가 있는 폴더를 펼쳐 보인다(Q8)
   });
 
   test(`글이 안 온 노트를 옮기고 고정해도 값을 잃지 않는다 (${width})`, async ({ page }) => {
