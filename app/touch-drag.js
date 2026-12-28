@@ -36,7 +36,7 @@ export function bindTouchDrag(el, {pick = () => null, hold = () => {}, over = ()
     if (s) { const was = s; clear(); s = null; if (was.drag) cancel(was.item); }
     if (e.touches.length !== 1 || !enabled()) return;
     const t = e.touches[0];
-    s = {x0: t.clientX, y0: t.clientY, x: t.clientX, y: t.clientY, target: e.target, armed: false, drag: false};
+    s = {x0: t.clientX, y0: t.clientY, x: t.clientX, y: t.clientY, target: e.target, at: e.timeStamp, armed: false, drag: false};
     s.timer = setTimeout(arm, holdMs);
   };
   const move = e => {
@@ -58,6 +58,8 @@ export function bindTouchDrag(el, {pick = () => null, hold = () => {}, over = ()
     edge.update(s.x, s.y, el);
   };
   const end = e => {
+    // 화면이 바쁘면 손 떼기가 밀린 예약(arm)보다 먼저 처리된다: 누른 시간이 넘었으면 꾹 누르기다(event-open.js·feed-hold.js와 같은 규칙).
+    if (s && !s.armed && e.timeStamp - s.at >= holdMs) arm();
     if (!s) return;
     const was = s;
     if (was.drag) { const t = under(); clear(); s = null; if (e.cancelable) e.preventDefault(); drop(was.item, t, was.x, was.y); return; }

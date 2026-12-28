@@ -50,6 +50,19 @@ test('폰 412 한 칸: 꾹 누르고 움직이지 않고 떼면 지금처럼 선
   expect(errors).toEqual([]);
 });
 
+test('폰 412: 화면이 바빠 손 떼기가 밀린 예약보다 먼저 처리돼도, 충분히 눌렀으면 선택된다(짧게 누르면 그대로 열림)', async ({ page }) => {
+  const { errors } = await start(page, 412);
+  await openFiles(page, 412);
+  await phoneFolder(page, 'od');
+  const row = prow(page, 0, 'od:OD!2');
+  await expect(row).toBeVisible();
+  // 누르고 0.2초 뒤부터 0.8초 동안 화면이 멈춘다(다른 일로 바쁜 폰). 그 사이 손을 뗀다.
+  await page.evaluate(() => window.addEventListener('touchstart', () => setTimeout(() => { const until = performance.now() + 800; while (performance.now() < until); }, 200), { capture: true, once: true }));
+  await touchDrag(page, row);
+  await expect(root(page).locator('[data-fx-enter-picked]')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('폰 412 두 칸: 위 칸 파일을 꾹 눌러 아래 칸으로 끌어 놓기 → [복사] → 서버 작업표', async ({ page }) => {
   test.setTimeout(90000);
   const { errors, server } = await start(page, 412);
