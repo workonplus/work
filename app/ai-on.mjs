@@ -12,7 +12,7 @@ export const aiOn = rt => isAiOn(knownFeatures(rt));
 /** 보내기 직전 판정: 기능 답을 받는 중이면 그 답을 기다린다(새로 묻지는 않는다). */
 export const aiAllowed = async rt => isAiOn(await settledFeatures(rt));
 
-const AI_FUNCTIONS = new Set(['ai-assist', 'plant-info', 'meeting-ai-draft', 'meeting-ai-ingest', 'document-ai-index', 'page-ai-draft']);
+const AI_FUNCTIONS = new Set(['ai-assist', 'plant-info', 'meeting-ai-draft']);
 /** 이 요청이 AI를 부르는 주소인가. 자료 요약은 document-actions 안 두 동작, 녹음 이어 붙이기는 meeting-transcribe 안 시작 동작만이다(읽기·되돌리기는 그대로). */
 export function isAiRequest(path, body = null) {
   const m = /\/functions\/v1\/([a-z0-9-]+)(?:\?([^#]*))?/.exec(String(path || ''));
