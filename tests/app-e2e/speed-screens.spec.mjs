@@ -78,12 +78,14 @@ test('조직: 한 번 연 조직을 다시 누르면 서버 답을 붙들어도 
 // ---- 파일 · 업무 자료 · 사업 관리(12/28 속도 요청): 요청 수·직렬 단계 줄이기 ----
 // 화면 하나를 처음 열어 조용해질 때까지(KPTURuntime.quiet = 화면 요청이 모두 끝남) 보낸 서버 요청. 홈이 조용해진 뒤에 누르고, 홈이 뒤에서 하는 일(사진 주소·회의 참여 목록)은 뺀다.
 const HOME_BEHIND = /\/functions\/v1\/(onedrive-photos|meeting-transcribe|ai-assist)\b/;
+// 화면 기억 저장(내 프로필 view_prefs — 마지막으로 본 화면 등)과 그 저장 앞의 읽기는 때에 따라 이 구간에 들어오기도 한다. 화면이 여는 읽기가 아니라 세지 않는다.
+const VIEW_MEMORY = /\/rest\/v1\/app_profiles\?user_id=eq\.[^&]+(&select=view_prefs&limit=1)?$/;
 async function openCold(page, log, view) {
   await page.evaluate(() => window.KPTURuntime.quiet());
   log.mark(view); await openScreen(page, view);
   expect(await screenShown(page, view, {timeout: 9000})).not.toBeNull();
   await page.evaluate(() => window.KPTURuntime.quiet());
-  return log.since(view).filter(r => r.kind !== 'module' && !HOME_BEHIND.test(r.url));
+  return log.since(view).filter(r => r.kind !== 'module' && !HOME_BEHIND.test(r.url) && !VIEW_MEMORY.test(decodeURIComponent(r.url)));
 }
 const twice = reqs => { const seen = new Map(); for (const r of reqs) { const k = r.url + ' ' + r.body; seen.set(k, (seen.get(k) || 0) + 1); } return [...seen].filter(([, n]) => n > 1).map(([k]) => k); };
 const bodyOf = r => { try { return JSON.parse(r.body || 'null') || {}; } catch { return {}; } };
