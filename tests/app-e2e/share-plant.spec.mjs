@@ -48,6 +48,17 @@ for (const [label, width, height] of [['폰 412', 412, 915], ['폴드 펼침 690
   });
 });
 
+test('폴더 목록이 늦게 와도 [식물에 넣기]·[저장] 자리는 그대로, 누르는 사이에 와도 판이 열린다', async ({ page }) => {
+  let send; const srv = await sharePlant(page, [A], { folders: new Promise(done => { send = done; }) }), folder = box(page).locator('[data-st-folder]');
+  await expect(toPlant(page)).toBeVisible(); const save = box(page).locator('[data-st-save]'), was = [await toPlant(page).boundingBox(), await save.boundingBox()];
+  const at = { x: was[0].x + was[0].width / 2, y: was[0].y + was[0].height / 2 }, cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] }); send();
+  await expect(folder).toBeEnabled(); await expect(folder.locator('option')).not.toHaveCount(1);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  expect([await toPlant(page).boundingBox(), await save.boundingBox()]).toEqual(was);
+  await expect(picks(page).first()).toBeVisible(); expect(srv.errors).toEqual([]);
+});
+
 test('여러 장: 찍은 날마다 기록 한 줄, 동영상은 빼고 알림, 할 일 창에서도 된다', async ({ page }) => {
   const srv = await sharePlant(page, [A, B, C, { name: 'v.mp4', type: 'video/mp4', body: Buffer.from('v') }], { target: 'task' });
   await open(page); await expect(sheet(page).locator('.bottom-sheet-head b')).toHaveText('식물에 넣기 · 사진 3장'); await pick(page, 206).tap();

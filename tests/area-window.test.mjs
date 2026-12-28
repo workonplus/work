@@ -65,10 +65,10 @@ test('① 다른 곳의 사업영역 연결은 모두 KPTUAreaWindow.open 하나
     'team.js':/\[data-report-areas\]'\)\)return void window\.KPTUAreaWindow\?\.open\?\.\(/,
     'basket.js':/if \(project\) await window\.KPTUAreaWindow\.open\(\{ id: link\.project_id \}\)/,
     'global-search.js':/target\.view === 'projects'\) await window\.KPTUAreaWindow\?\.open\?\.\(\{id: target\.id\}\)/,
-    'journal.js':/window\.KPTUAreaWindow\.open\(\{ id: target\.project, trigger \}\)/
+    'journal-open.js':/window\.KPTUAreaWindow\.open\(\{ id: target\.project, trigger \}\)/
   };
   for(const [file,re] of Object.entries(opens))assert.match(read(file),re,file);
-  for(const file of Object.keys(opens))assert.doesNotMatch(read(file),/KPTUProjects\.open\(|go\('projects'|openView\?\.\('projects'\)/,file);
+  for(const file of [...Object.keys(opens),'journal.js'])assert.doesNotMatch(read(file),/KPTUProjects\.open\(|go\('projects'|openView\?\.\('projects'\)/,file);
   const bnt=read('basket-note-tasks.js');
   assert.match(bnt,/ORIGIN_SCREEN=\{projects:'meetings'\}/);
 });

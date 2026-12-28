@@ -806,14 +806,15 @@ export function mountLibraryFolders({api,esc,state,reload,reread=reload,render=(
       const el=t.closest(ROW);if(!el||(el.matches('summary')&&renaming)||(el.matches('.ft-row')&&!folder(el.querySelector('[data-lu-nav]')?.dataset.luNav||'')))return;
       cancel();
       const canDrag=touchOk();
-      touch={el,x:e.clientX,y:e.clientY,grabbed:false,moved:false,drop:null,at:Date.now(),canDrag,timer:setTimeout(()=>{
-        if(!touch||touch.el!==el)return;
-        touch.grabbed=true;
+      const grab=()=>{
+        if(!touch||touch.el!==el||touch.grabbed)return;
+        clearTimeout(touch.timer);touch.grabbed=true;
         if(canDrag){touch.drag=dragFrom(el,true);drag=touch.drag;pokeDrag();if(touch.drag){void loadMoves().catch(()=>{});el.classList.add('lu-grabbed');markDragging(touch.drag)}}
         // S70-10: 끄는 동안 목록이 다시 그려져('n개 더 보기' 열림) 처음 누른 칸이 빠져도 끌기가 이어지게(공용 followTouch).
         touch.unbind=followTouch(t,{move:onMove,end:onEnd,cancel:onCancel});
         try{navigator.vibrate?.(12)}catch{}
-      },LONG_MS)};
+      };
+      touch={el,x:e.clientX,y:e.clientY,grabbed:false,moved:false,drop:null,at:Date.now(),t:e.timeStamp,canDrag,grab,timer:setTimeout(grab,LONG_MS)};
     });
     area.addEventListener('pointermove',e=>{
       if(!touch||touch.grabbed||e.pointerType!=='touch')return;
@@ -833,6 +834,8 @@ export function mountLibraryFolders({api,esc,state,reload,reread=reload,render=(
     area.addEventListener('touchmove',onMove,{passive:false});
     const onEnd=e=>{
       if(!touch)return;
+      // 화면이 바쁘면 손 떼기가 밀린 타이머보다 먼저 온다: 누른 시간이 LONG_MS를 넘었으면 꾹 누르기다(event-open.js·feed-hold.js와 같은 규칙).
+      if(!touch.grabbed&&e.timeStamp-touch.t>=LONG_MS)touch.grab();
       if(!touch.grabbed){cancel();return}
       if(e.cancelable)e.preventDefault();
       const {el,moved,drop,drag:d}=touch;

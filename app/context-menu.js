@@ -48,8 +48,12 @@ const pickAmong = list => {
 // docked pane included) a list row's ⋯ answers only for a press inside that row, and a block that holds several row ⋯ is a
 // list, not a card, so the climb goes on to the area ⋯ instead of giving up (a press on a long result body above a list of
 // follow-up tasks or files opened the browser menu, or with one row the row's menu). A row is the ⋯'s nearest line-like
-// ancestor inside that area; a ⋯ with no such row keeps the old rule. Screens without an area ⋯ keep the old rule as is.
-const ROW = 'li,tr,[role="listitem"],[role="row"],article,.gt-row,.file-line,[data-ctx-row]';
+// ancestor inside that area; a ⋯ with no such row keeps the old rule.
+// HOME-빈곳우클릭: the same row rule now also holds on screens without an area ⋯ — a list that happens to hold one row is still a list, so a
+// press on its blank part (or its heading) never opens that row's menu ([삭제] included); it goes on to the screen's own menu. Rows drawn as
+// plain blocks (not li / tr / article) are named here; a new one is added here or carries data-ctx-row.
+const ROW = 'li,tr,[data-task-inline-row],[role="listitem"],[role="row"],article,.gt-row,.file-line,[data-ctx-row],.wd-row,.wd-doc-row,.wd-stage-hrow,.basket-link-record,.ps3-rec,.ps3-restore-line,'
+  + '.bg-row,.nh-row,.sl-row,.lp-item,.feed-callrow,.basket-file,.photo-fold-tile,.photos-album,.nnm-sv,[data-fr-row]:not(span)';
 function areaHostOf(node) {
   for (let n = node; n; n = n.parentElement) {
     if (moreTriggers(n).some(el => el.matches(AREA))) return n;
@@ -77,7 +81,8 @@ function findTrigger(target) {
     if (host) found = found.filter(el => el.matches(AREA) || rowHolds(el, target, host));
     if (!found.length) continue;
     const pick = pickAmong(found);
-    if (pick || !host) return pick;
+    if (!host) return pick && (pick.matches(AREA) || rowHolds(pick, target, node)) ? pick : null;
+    if (pick) return pick;
     listOnly = true; // several row ⋯ around the press inside an area: a list, keep climbing to the area ⋯
   }
   return null;
