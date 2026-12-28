@@ -86,7 +86,7 @@ await import('./project-catalog.js').catch(() => {});
 // PERF-첫로딩 P2(docs/design/first-load.md 6절): [주간 정리]·한글 파일 상자 모듈(journal-weekly-kit.js)은 하루 화면에 쓰지 않아
 // 맨 위 정적 import에서 뺐다. 하루 화면이면 앱 첫 화면이 보인 뒤에, [주간 정리]로 열거나 바꾸면 바로 부른다(한 번만, 실패하면 다음에 다시).
 // 다 오기 전 [주간 정리]는 기다림 표시만 그리고, 오면 그 자리를 다시 그린다(이 화면이 유일한 renderer — 그리는 곳은 그대로).
-let W = null, kitFlight = null;
+let W = null, kitFlight = null, kitDown = false; // kitDown: 묶음 받기 실패 — [다시](새로고침) 전까지 실패 한 줄을 그대로 둔다
 const appShown = () => new Promise(resolve => {
   const next = () => requestAnimationFrame(() => setTimeout(resolve, 0));
   if (document.querySelector('#appView')?.classList.contains('kptu-ui-ready')) return next();
@@ -830,6 +830,7 @@ function renderWeekly_({refreshBox = true, only = ''} = {}) {
   $('[data-journal-weekly-title]').textContent = `${word('주간 보고')} · ${longDay(list[0])} ~ ${longDay(list[6])}`;
   if (!W) {
     const host = $('[data-journal-weekly]');
+    if (kitDown) { kitFailed(); return; } // 다른 자료가 늦게 와 다시 그려도 [다시]가 사라지지 않게
     if (host && !host.querySelector('[data-journal-kit-wait]')) host.innerHTML = `<div data-journal-kit-wait>${waitHtml({rows:3})}</div>`;
     void weeklyKit().catch(kitFailed);
     return;
@@ -1132,7 +1133,7 @@ function weeklyKit() {
   }
   return kitFlight;
 }
-const kitFailed = () => { const host = $('[data-journal-weekly]'); if (mode === 'week' && !W && host) host.innerHTML = failHtml({retry:'data-journal-kit-retry'}); };
+const kitFailed = () => { kitDown = true; const host = $('[data-journal-weekly]'); if (mode === 'week' && !W && host && !host.querySelector('[data-journal-kit-retry]')) host.innerHTML = failHtml({retry:'data-journal-kit-retry'}); };
 let renderedMode = null; // 이 칸이 마지막으로 그린 쪽(돌아오기 길에서 쪽이 바뀌었으면 다시 그린다)
 function renderMode() {
   renderedMode = mode;
