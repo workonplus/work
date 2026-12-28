@@ -363,7 +363,7 @@ for (const [width, height] of [[1280, 900], [412, 900], [344, 882]]) test(`${wid
   await lookFor.pressSequentially('홍두깨'); await expect(row(page, last)).toBeVisible(); await expect(page.locator('[data-tgk]:visible')).toHaveCount(1); await expect(lookFor).toBeFocused();
   await row(page, last).locator('.sl-label').click(); await form(page).locator('[data-tgk-name]').fill('가상 고친 홍두깨'); await form(page).locator('button[type=submit]').click();
   await expect(form(page)).toHaveCount(0); await expect(row(page, last)).toContainText('가상 고친 홍두깨'); await expect(lookFor).toHaveValue('홍두깨'); await expect(page.locator('[data-tgk]:visible')).toHaveCount(1);
-  await lookFor.fill('쀍뚧'); await expect(page.locator('[data-tgk-look-none]')).toHaveText('맞는 사람이 없어요.'); await expect(page.locator('[data-tgk]:visible')).toHaveCount(0);
+  await lookFor.fill('쀍뚧'); await expect(page.locator('[data-tgk-look-none]')).toHaveText('없음'); await expect(page.locator('[data-tgk]:visible')).toHaveCount(0);
   await lookFor.fill(''); await expect(page.locator('[data-tgk-look-none]')).toBeHidden(); expect(await rows.evaluateAll(list => list.filter(el => !el.hidden).length)).toBe(1502);
   expect(state.errors).toEqual([]);
 });

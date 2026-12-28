@@ -13,8 +13,6 @@ const SERVICE_ROLE_EDGES = [
   'library-files',
   'meeting-files',
   'meeting-ai-draft',
-  'page-ai-draft',
-  'event-media',
 ];
 
 test('Task 12C keeps the four-actor DB matrix transactional and complete', () => {

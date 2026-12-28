@@ -44,7 +44,7 @@ function world({items=[],sources=[],clockStep=0,sites={}}={}){
   if(site===undefined)return new Response('',{status:404});
   return new Response(site.body,{status:site.status??200,headers:{'content-type':site.type??'text/html; charset=utf-8'}});
  };
- const h=H.createNewsFeedHandler({env:n=>({SUPABASE_URL:SB,SUPABASE_SERVICE_ROLE_KEY:SERVICE,NEWS_FEED_CRON_SECRET:SECRET})[n],fetch:doFetch,now:()=>t,sleep:async()=>{},log:()=>{}});
+ const h=H.createNewsFeedHandler({resolve: async () => ['93.184.216.34'], env:n=>({SUPABASE_URL:SB,SUPABASE_SERVICE_ROLE_KEY:SERVICE,NEWS_FEED_CRON_SECRET:SECRET})[n],fetch:doFetch,now:()=>t,sleep:async()=>{},log:()=>{}});
  const cron=async(body)=>{const r=await h(new Request(`${FN}?action=run`,{method:'POST',headers:{[H.CRON_HEADER]:SECRET,'content-type':'application/json'},body:JSON.stringify(body)}));const j=await r.json();assert.deepEqual(old,[],'옛 표·보충 함수로 요청이 가지 않는다');return j;};
  return {calls,bodies,cron};
 }

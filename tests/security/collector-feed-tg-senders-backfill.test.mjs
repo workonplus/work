@@ -30,7 +30,7 @@ function harness({rpc=()=>respond({ok:true,people:2,linked:1,conflicts:1}),ws=JS
     calls.other.push(`${init.method||'GET'} ${path}`);
     return respond([]);
   };
-  const handler=createCollectorFeedHandler({
+  const handler=createCollectorFeedHandler({resolve: async () => ['93.184.216.34'], 
     env:n=>({SUPABASE_URL:SB,SUPABASE_SERVICE_ROLE_KEY:'synthetic-service-role-key',COLLECTOR_FEED_SECRET:SECRET,WEB2_OPENAI_API_KEY:'synthetic-openai-key',...env})[n],
     fetch:doFetch,now:()=>NOW,sleep:async()=>{},log:(code,detail)=>calls.logs.push(JSON.stringify({code,...(detail||{})})),
   });

@@ -46,3 +46,10 @@ test('닿지 않는 옛 계산 파일 둘은 여전히 닿지 않는 파일 기�
   const baseline = JSON.parse(readFileSync(join(root, 'tests/unreached-app-files-baseline.json'), 'utf8')).files;
   for (const file of ALLOWED) assert.ok(file in baseline, file);
 });
+
+// 20270103000000_event_body_fn_close: 같은 까닭으로 실행권을 거두는 함수 하나. 적용 기록 파일(scripts/sql)에만 이름이 있다.
+test('app_update_event_body를 부르는 곳이 앱·서버 함수·scripts·workflow·폰 앱·PC 도우미·Worker 어디에도 없다', () => {
+  const found = DIRS.flatMap(dir => walk(join(root, dir))).map(file => relative(root, file).split('\\').join('/'))
+    .filter(rel => !rel.startsWith('scripts/sql/') && readFileSync(join(root, rel), 'utf8').includes('app_update_event_body'));
+  assert.deepEqual(found, []);
+});

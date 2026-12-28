@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import {asUser} from './helpers/session-login.mjs';
 import { openHome } from './helpers/home-entry.mjs';
 import { farSession } from './helpers/habit-view-fixture.mjs';
-import { goalServer, GOAL_NOW, GOAL_FEATURES, U } from './helpers/goal-server.mjs';
+import { goalFixture, goalServer, GOAL_NOW, GOAL_FEATURES, U } from './helpers/goal-server.mjs';
 import { mindServer } from './helpers/mind-server.mjs';
 import { occasionServer } from './helpers/occasion-server.mjs';
 import { repeatServer } from './helpers/repeat-server.mjs';
@@ -356,4 +356,19 @@ for (const [width, height] of [[884, 700], [1280, 900]]) test(`생활 하위 줄
   const at2 = await page.evaluate(() => { const n = document.querySelector('#appNav').getBoundingClientRect(), c = document.querySelector('#appNav [data-nav-sub="life"] .nav-sub-btn[aria-current]').getBoundingClientRect(); return { top: c.top - n.top, bottom: n.bottom - c.bottom }; });
   expect(at2.top).toBeGreaterThanOrEqual(0); expect(at2.bottom).toBeGreaterThanOrEqual(0);
   expect(errors).toEqual([]);
+});
+
+test('숫자 칸에 글이 들어 있어도 글자로만 보인다', async ({ page }) => {
+  const rows = goalFixture(), odd = '<img src=x data-odd>';
+  rows[0].body.mocks[0].s[0] = odd; Object.assign(rows[0].body.prog[0], { done: odd, total: odd });
+  Object.assign(rows[1].body.docs[0], { v: odd, used: odd });
+  await open(page, 1280, 900, { rows });
+  for (const n of [1, 2]) {
+    await row(page, n).locator('[data-gl-open]').click();
+    await expect(one(page)).toContainText('data-odd');
+    await expect(page.locator('#goalsView [data-odd]')).toHaveCount(0);
+  }
+  await sec(page, 'docs').locator('[data-gl-doc-edit="0"]').click();
+  await expect(page.locator('#goalDocSheet')).toBeVisible();
+  await expect(page.locator('[data-odd]')).toHaveCount(0);
 });

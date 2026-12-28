@@ -44,7 +44,7 @@ export function mountTgContacts(host, {rt = window.KPTURuntime} = {}) {
   const shown = c => !looking || looking.empty || !!looking.test(lookText(c, orgs));
   const setLook = v => { look = v; looking = v.trim() ? compileFind(v) : null; };
   const lookHtml = () => (people.length > LOOK_FROM || look ? `<div class="sl-row ps-field"><label class="ps-field-label" for="tgkLook">찾기</label><input id="tgkLook" type="search" data-tgk-look value="${esc(look)}" maxlength="64" placeholder="주소록에서 이름·별칭·직책" autocomplete="off" enterkeyhint="search"${editing === null ? '' : ' disabled'}></div>` : '');
-  const lookNone = () => `<p class="sl-status" role="status" data-tgk-look-none${people.some(shown) ? ' hidden' : ''}>${look && !people.some(shown) ? '맞는 사람이 없어요.' : ''}</p>`;
+  const lookNone = () => `<div role="status" data-tgk-look-none${people.some(shown) ? ' hidden' : ''}>${emptyHtml('없음')}</div>`;
   const row = c => {
     const wait = waitUntil(c);
     return `<div class="sl-row tgk-row" data-tgk="${esc(c.id)}" tabindex="0"${shown(c) ? '' : ' hidden'}><span class="sl-text"><span class="sl-label">${esc(nameOf(c))}</span><span class="sl-desc">${esc(contactDesc(c, orgs))}</span></span>${isGroup(c) ? '<span class="sl-sum">늘 앱에서 확인</span>' : wait ? `<span class="sl-sum">${esc(when(wait))}까지 앱에서 확인</span>` : ''}<button type="button" class="icon-btn tgk-more" data-tgk-more aria-label="${esc(nameOf(c))} 메뉴"><span class="more-dots" aria-hidden="true">⋯</span></button></div>`;
@@ -277,7 +277,7 @@ export function mountTgContacts(host, {rt = window.KPTURuntime} = {}) {
     setLook(e.target.value);
     let any = false;
     for (const c of people) { const el = host.querySelector(`[data-tgk="${c.id}"]`), show = shown(c); any ||= show; if (el) el.hidden = !show; }
-    const none = host.querySelector('[data-tgk-look-none]'); none.hidden = any; none.textContent = any ? '' : '맞는 사람이 없어요.';
+    host.querySelector('[data-tgk-look-none]').hidden = any;
   });
   host.addEventListener('submit', e => { if (e.target.matches('[data-tgk-finder]')) { e.preventDefault(); void findPeople(); return; } if (e.target.matches('[data-tgk-form]')) { e.preventDefault(); void save(); } });
   host.addEventListener('keydown', e => {

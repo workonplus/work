@@ -1,0 +1,20 @@
+-- SELECT only. Run before dry-run/apply. pg_catalog·migration 기록만 읽는다(행 값 없음).
+-- 적용 전 기대: 모두 예. list tables size MB·recent migrations는 기록만.
+-- list tables size MB: 승인형 workflow는 ALTER TABLE 대상 표 아홉을 ops_backup에 통째로 복사한다(큰 글 포함). 이 숫자만큼의 자리가 적용 뒤 정리할 때까지 더 든다 — 여유가 모자라면 적용하지 않는다.
+-- expect: list tables size MB = 기록
+-- expect: recent migrations = 기록
+select 'list marks recorded' as item,case when (select count(*) from supabase_migrations.schema_migrations where version='20261224200000' and name='list_marks')=1 then '예' else '아니오' end as value
+union all select 'nine mark functions are the recorded bodies',case when (select count(*) from pg_proc p join (values
+  ('app_note_folders_mark', 'd91720fdedb1cfcc61969d23d365aaf6'), ('app_library_folders_mark', 'd91720fdedb1cfcc61969d23d365aaf6'), ('app_library_folder_items_mark', 'd91720fdedb1cfcc61969d23d365aaf6'), ('app_documents_mark', '2e24b8107778c3df0aa7dc6a0d3f092b'), ('app_meetings_mark', '15a2ac637d657771d813fe1eaf89a9fb'), ('app_notes_mark', '5ab9e9850650ca412a4ce5aa99574b8a'), ('app_record_links_mark', 'd91720fdedb1cfcc61969d23d365aaf6'), ('app_spaces_mark', 'd91720fdedb1cfcc61969d23d365aaf6'), ('app_suborganizations_mark', 'd91720fdedb1cfcc61969d23d365aaf6')) v(n,m) on p.proname=v.n and md5(p.prosrc)=v.m
+  where p.pronamespace='public'::regnamespace and not p.prosecdef and p.provolatile='s' and p.proconfig=array['search_path=""'])=9 then '예' else '아니오' end
+union all select 'stamp function is the recorded body',case when (select count(*) from pg_proc where oid=to_regprocedure('public.app_list_stamp(text[])') and md5(prosrc)='0ac1a0756482175a37d4479bf89c003c')=1 then '예' else '아니오' end
+union all select 'trigger function and triggers absent',case when to_regprocedure('private.app_list_mark_touch()') is null and not exists(select 1 from pg_trigger where tgname='zz_app_list_mark') then '예' else '아니오' end
+union all select 'mark column absent on the nine tables',case when not exists(select 1 from pg_attribute a join pg_class c on c.oid=a.attrelid where c.relnamespace='public'::regnamespace and a.attname='list_mark' and not a.attisdropped
+  and c.relname in ('app_note_folders','app_library_folders','app_library_folder_items','app_documents','app_meetings','app_notes','app_record_links','app_spaces','app_suborganizations')) then '예' else '아니오' end
+union all select 'nine list tables RLS on and readable by authenticated',case when (select count(*) from pg_class c where c.relnamespace='public'::regnamespace and c.relkind='r' and c.relrowsecurity
+  and c.relname in ('app_note_folders','app_library_folders','app_library_folder_items','app_documents','app_meetings','app_notes','app_record_links','app_spaces','app_suborganizations') and has_table_privilege('authenticated',c.oid,'select'))=9 then '예' else '아니오' end
+union all select 'no other before trigger sorts after the new one',case when not exists(select 1 from pg_trigger g join pg_class c on c.oid=g.tgrelid where c.relnamespace='public'::regnamespace and not g.tgisinternal
+  and (g.tgtype & 2)=2 and g.tgname > 'zz_app_list_mark' and c.relname in ('app_note_folders','app_library_folders','app_library_folder_items','app_documents','app_meetings','app_notes','app_record_links','app_spaces','app_suborganizations')) then '예' else '아니오' end
+union all select 'list tables size MB',((select sum(pg_total_relation_size(c.oid)) from pg_class c where c.relnamespace='public'::regnamespace and c.relkind='r' and c.relname in ('app_note_folders','app_library_folders','app_library_folder_items','app_documents','app_meetings','app_notes','app_record_links','app_spaces','app_suborganizations'))/1048576)::bigint::text
+union all select 'new migration absent',case when not exists(select 1 from supabase_migrations.schema_migrations where version='20270102010000') then '예' else '아니오' end
+union all select 'recent migrations',(select string_agg(version||':'||name,' / ' order by version desc) from (select version,name from supabase_migrations.schema_migrations order by version desc limit 3) r);

@@ -105,8 +105,11 @@ export const WEB2_ENFORCE_CSP_NEXT = WEB2_ENFORCE_NEXT_DIRECTIVES
   .join('; ');
 export const WEB2_REFERRER_POLICY = 'strict-origin-when-cross-origin';
 
-// 이 정책을 붙이는 Web2 화면: 첫 화면과 로그인 화면만. 공유 페이지(/work/share/)는 자기 meta CSP가 있고, 다른 app/*.html은 범위 밖.
-const CSP_PAGES = new Set(['/work/app/', '/work/app/index.html', '/work/app/login/', '/work/app/login/index.html']);
+// 이 정책을 붙이는 Web2 화면: 첫 화면·로그인 화면과, 로그인 상태로 열리는 작은 화면 넷(저장 창·연결 동의·폰 앱 로그인 복귀·원드라이브 복귀).
+// 넷도 인라인 스크립트는 없거나 테마 첫 줄 하나뿐이다(tests/web2-csp.test.mjs가 본다). 공유 페이지(/work/share/)는 자기 meta CSP가 있고, HTML 칸막이 안쪽 문서·HWP 편집기는 범위 밖.
+const CSP_PAGES = new Set(['/work/app/', '/work/app/index.html', '/work/app/login/', '/work/app/login/index.html',
+  '/work/app/save/', '/work/app/save/index.html', '/work/app/oauth-consent/', '/work/app/oauth-consent/index.html',
+  '/work/app/native-callback.html', '/work/app/onedrive-return.html']);
 // OPS-기능갈래미리보기: 기능 갈래 미리보기(/work/app/preview/<이름>/, scripts/build-previews.mjs)의 첫 화면·로그인 화면도 운영과 같은 정책을 받는다
 // (같은 주소에서 미리보기만 보호가 얇아지지 않게).
 export const PREVIEW_CSP_PAGE = /^\/work\/app\/preview\/[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?\/(?:index\.html|login\/(?:index\.html)?)?$/;

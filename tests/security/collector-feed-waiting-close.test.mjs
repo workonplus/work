@@ -38,7 +38,7 @@ function harness({kept=['w1'],open=[{id:ID1,who_key:KEY_A,what:'요구안 초안
     }
     throw new Error('unexpected '+method+' '+path);
   };
-  const handler=createCollectorFeedHandler({
+  const handler=createCollectorFeedHandler({resolve: async () => ['93.184.216.34'], 
     env:n=>({SUPABASE_URL:SB,SUPABASE_SERVICE_ROLE_KEY:SERVICE,COLLECTOR_FEED_SECRET:SECRET,WEB2_OPENAI_API_KEY:'synthetic-openai-key'})[n],
     fetch:doFetch,now:()=>NOW,sleep:async()=>{},log:(code,detail)=>calls.logs.push(JSON.stringify({code,...(detail||{})})),
   });

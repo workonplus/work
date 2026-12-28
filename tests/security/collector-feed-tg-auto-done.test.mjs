@@ -74,7 +74,7 @@ function harness({items=[item(askOn())],open=[],fromRows=null,selfLabel='B',self
     if(path==='app_feed_days'){if(method==='GET')return respond([]);if(method==='POST')return new Response(null,{status:201});return respond([{}]);}
     throw new Error('unexpected '+method+' '+path);
   };
-  const handler=createCollectorFeedHandler({
+  const handler=createCollectorFeedHandler({resolve: async () => ['93.184.216.34'], 
     env:n=>({SUPABASE_URL:SB,SUPABASE_SERVICE_ROLE_KEY:'synthetic-service',COLLECTOR_FEED_SECRET:SECRET,WEB2_OPENAI_API_KEY:'synthetic-openai-key'})[n],
     fetch:doFetch,now:()=>NOW,sleep:async()=>{},log:(code,detail)=>calls.logs.push(JSON.stringify({code,...(detail||{})})),
   });
