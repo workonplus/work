@@ -3,7 +3,7 @@ import test, {afterEach} from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
-import {installTurns, makeTurns, laterRuntime, FRONT, BEHIND} from '../app/read-turns.mjs';
+import {installTurns, makeTurns, laterRuntime, FRONT, BEHIND, CALM_GAP} from '../app/read-turns.mjs';
 
 const tick = () => new Promise(r => setTimeout(r, 0));
 // 가짜 서버: 받은 요청을 붙들고 있다가 시험이 answer(path)로 하나씩 답한다.
@@ -287,18 +287,21 @@ test('첫 화면이 드러나면 나중 읽기 가르기는 끝난다 — 그 �
   assert.deepEqual(sent, ['/rest/v1/seen0', '/rest/v1/app_sub1']);
 });
 
-test('calm: 지금 보이는 화면의 읽기가 모두 끝나면 풀린다(뒷줄 읽기는 기다리지 않는다)', async () => {
+test('calm: 화면의 읽기가 모두 끝나고 잠깐 새 읽기가 없으면 풀린다(뒷줄 읽기는 기다리지 않는다)', async () => {
   const {view, read, flush, rt, answer} = boot();
   view('home');
   let calm = false;
   read('home0'); rt.api('/rest/v1/sync', {behind: true}).catch(() => {});
   await flush();
   rt.turns.calm().then(() => { calm = true; });
-  await flush();
-  assert.equal(calm, false);
+  await new Promise(r => setTimeout(r, CALM_GAP + 100));
+  assert.equal(calm, false, '화면 읽기가 가는 중');
   await answer('/rest/v1/home0'); await flush();
+  assert.equal(calm, false, '끝난 바로 뒤에는 아직(이어 묻는 읽기를 기다려 본다)');
+  read('home1'); await flush();
+  await new Promise(r => setTimeout(r, CALM_GAP + 100));
+  assert.equal(calm, false, '틈에 새 읽기가 나갔다');
+  await answer('/rest/v1/home1');
+  await new Promise(r => setTimeout(r, CALM_GAP + 100));
   assert.equal(calm, true, '뒷줄(sync)이 남아 있어도 풀린다');
-  let again = false; rt.turns.calm().then(() => { again = true; });
-  await flush();
-  assert.equal(again, true, '이미 조용하면 곧바로');
 });

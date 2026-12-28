@@ -11,6 +11,7 @@
 export const FRONT = 6, BEHIND = 2;
 // 오래 걸리는 읽기가 앞줄 자리를 붙들지 않게: 보낸 지 SLOW_MS가 넘은 읽기는 자리 수에 세지 않는다(멈춘 읽기 여섯 개가 그 뒤 읽기를 모두 막는 일을 막는다).
 export const SLOW_MS = 2500;
+export const CALM_GAP = 350;
 // 화면이 '늦게 와도 되는 재료'를 읽을 때 쓰는 껍데기: rt와 똑같이 쓰되 읽기가 뒷줄(behind)로 간다 — 첫 그림에 필요한 읽기가 그 뒤에 서지 않는다.
 export const laterRuntime = rt => { const shell = Object.create(rt); shell.api = (path, options) => rt.api(path, {...options, behind: true}); return shell; };
 // deps = runtime-client.js가 주는 것: send(실제 보내기), quiet(조용해질 때), keyOf(읽기 합치기 키), epoch(로그인 세대), RuntimeError.
@@ -39,8 +40,12 @@ export function makeTurns({send, quiet, keyOf, epoch, RuntimeError}, {front = nu
   // 화면의 읽기가 남았는가 — 지금 보이는 화면·떠난 화면·미리 연 화면의 읽기가 줄에 있거나 가는 중(뒤에서 하는 일·늦는 재료는 세지 않는다). 미리 열기가 이것이 빌 때를 기다린다(calm).
   const mine = e => typeof e.owner !== 'symbol';
   const frontBusy = () => all.some(lane => lane.queue.some(mine) || [...lane.running].some(mine));
-  let calmWaiters = [];
-  const settle = () => { if (calmWaiters.length && !frontBusy()) { const list = calmWaiters; calmWaiters = []; for (const done of list) done(); } };
+  // 읽기 사이의 짧은 틈(받은 뒤 이어 묻기·조금 뒤에 시작하는 읽기)에 풀리지 않게, CALM_GAP 동안 화면 읽기가 없어야 조용한 것으로 본다.
+  let calmWaiters = [], calmTimer = 0;
+  const settle = () => {
+    if (frontBusy()) { clearTimeout(calmTimer); calmTimer = 0; return; }
+    if (calmWaiters.length && !calmTimer) calmTimer = setTimeout(() => { calmTimer = 0; if (frontBusy()) return; const list = calmWaiters; calmWaiters = []; for (const done of list) done(); }, CALM_GAP);
+  };
   const gone = () => new RuntimeError('화면을 떠나 요청을 거뒀어요.', {code: 'aborted', retryable: true});
   async function request(path, options = {}) {
     // 쓰기와, 줄을 서지 않겠다고 한 읽기(turn:false — 몇 초씩 걸려 자리를 붙드는 것)는 바로 보낸다.
@@ -55,7 +60,7 @@ export function makeTurns({send, quiet, keyOf, epoch, RuntimeError}, {front = nu
       entry.go = () => { options.signal?.removeEventListener?.('abort', leave); go(); }; entry.fail = fail;
       if (options.signal?.aborted) { fail(gone()); return; }
       options.signal?.addEventListener?.('abort', leave, {once: true});
-      lane.queue.push(entry); pump(lane);
+      lane.queue.push(entry); settle(); pump(lane);
     });
     try { return await send(path, back ? {...options, back: false, behind: false} : options); }
     finally { lane.running.delete(entry); pump(lane); settle(); }
@@ -84,7 +89,7 @@ export function makeTurns({send, quiet, keyOf, epoch, RuntimeError}, {front = nu
       }
     },
     waiting: () => lanes.db.queue.length + lanes.fn.queue.length,
-    // 화면들의 읽기(보이는 화면·떠난 화면·미리 연 화면)가 모두 끝났을 때(이미 없으면 곧바로) 풀린다. 뒤에서 하는 일과 줄을 서지 않는 부름(사진 주소 받기)은 기다리지 않는다.
+    // 화면들의 읽기(보이는 화면·떠난 화면·미리 연 화면)가 모두 끝나고 CALM_GAP 동안 새 읽기가 없을 때 풀린다. 뒤에서 하는 일과 줄을 서지 않는 부름(사진 주소 받기)은 기다리지 않는다.
     calm: () => new Promise(done => { calmWaiters.push(done); settle(); }),
   };
 }
