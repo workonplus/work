@@ -56,10 +56,10 @@ for (const [label, width, height] of SIZES) test.describe(label, () => {
     await page.clock.setFixedTime(new Date('2026-12-31T15:05:00Z'));
     await seen(page);
     await expect(cell('2027-01-01')).toHaveCount(1);
-    await cell('2027-01-01').click();
-    await expect.poll(() => srv.state.checks.map(c => c.day)).toEqual(['2027-01-01']);
+    await cell('2027-01-01').click(); await expect(cell('2027-01-01')).toHaveAttribute('aria-label', /1\/1 함/);
     await box(page).locator('[data-repeat-card="g"]').click();
     await expect(box(page).locator('[data-repeat-month-label]')).toHaveText(/1월/);
+    await expect.poll(() => srv.state.checks.map(c => c.day)).toEqual(['2027-01-01']);
     expect(errors).toEqual([]);
   });
 

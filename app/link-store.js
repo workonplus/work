@@ -10,7 +10,6 @@ import {splitLife} from './life-folders.mjs';
 import {readTieRows, tiesChanged} from './link-ties.js';
 import {seoulDateKey} from './meeting-time.js';
 import {goneEventError, goneEvent} from './calendar-gone.mjs';
-import {ilikeAny} from './news-find-model.mjs';
 import {recordLinkPair, rowsFromNoteLinks, rowsFromTies, mergeRows, linkKey, goneCopyHidden, secondRows, secondAsk} from './link-model.mjs';
 
 const rtOf = () => window.KPTURuntime;
@@ -232,6 +231,7 @@ const newest = (rows, key) => [...rows].sort((a, b) => String(b[key] || '').loca
 export async function readCandidates({find = '', types = PICK_KINDS} = {}) {
   const w = enc(ws()), tail = `&limit=${PICK_LIMIT}`, capped = new Set();
   const words = String(find || '').replace(/[*%_\\"\u0000-\u001f\u007f]/g, ' ').split(/\s+/).filter(Boolean).slice(0, 8), finding = words.length > 0;
+  const ilikeAny = finding ? (await import('./news-find-model.mjs')).ilikeAny : null; // 찾을 때만 받는다(첫 화면 무게)
   const hit = (...cols) => finding ? `&or=${enc(ilikeAny(cols, words))}` : '';
   const want = type => types.includes(type), ask = (type, read) => (want(type) ? read() : Promise.resolve([])).then(rows => { if (rows.length >= PICK_LIMIT) capped.add(type); return rows; });
   await window.KPTUFeatureLock?.ready?.();

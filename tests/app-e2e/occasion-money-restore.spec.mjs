@@ -33,7 +33,7 @@ for (const [label, width, height] of SIZES) test.describe(label, () => {
     const { srv, errors } = await openOccasions(page, { width, height, ...SEED(), events: EV12 });
     await trash(page, '한가람');
     await expect.poll(() => did(srv, 'delete-event')).toBe(1); expect(Object.keys(srv.state.events)).toEqual([]);
-    await page.reload(); await expect(page.locator('#appView')).toHaveClass(/kptu-ui-ready/, { timeout: 20000 });
+    await page.reload(); await page.waitForFunction(() => document.querySelector('#appView')?.classList.contains('kptu-ui-ready'));
     await home(page).locator('[data-occ="trash"]').click();
     await page.locator('#occasionsView [data-tr-restore]').click();
     await expect(said(page, '되살렸어요').last()).toContainText('일정에 넣음');

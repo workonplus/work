@@ -11,7 +11,7 @@ import { openMind, pause } from './helpers/mind-server.mjs';
 const SIZES = [['폰 412', 412, 860], ['PC 1280', 1280, 900]];
 const view = page => page.evaluate(() => window.KPTURouter?.current);
 const param = (page, k) => page.evaluate(x => new URLSearchParams(location.search).get(x), k);
-const ready = page => expect(page.locator('#appView')).toHaveClass(/kptu-ui-ready/, { timeout: 20000 });
+const ready = page => page.waitForFunction(() => document.querySelector('#appView')?.classList.contains('kptu-ui-ready'));
 // 알림은 2초 뒤 사라지므로(여는 도우미가 화면 준비를 기다리는 사이) 뜬 글을 적어 두고 본다.
 const listen = page => page.addInitScript(() => { window.__said = []; addEventListener('DOMContentLoaded', () => new MutationObserver(list => { for (const m of list) for (const n of m.addedNodes) if (n.textContent) window.__said.push(n.textContent); }).observe(document.body, { childList: true, subtree: true })); });
 const lost = (page, text) => expect.poll(() => page.evaluate(t => window.__said.some(x => x.includes(t)), `${text} 찾을 수 없어요. 이미 삭제했거나 주소가 다를 수 있어요.`)).toBe(true);

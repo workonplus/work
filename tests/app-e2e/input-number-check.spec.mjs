@@ -66,7 +66,7 @@ for (const [label, width, height] of SIZES) test.describe(label, () => {
     await expect.poll(() => page.evaluate(() => window.__said.some(t => /을 찾을 수 없어요\. 이미 삭제했거나 주소가 다를 수 있어요\./.test(t)))).toBe(true);
     await expect(page.locator('#wdTitle')).not.toHaveText(/가짜/); expect(new URL(page.url()).searchParams.get('org')).toBeNull();
     await page.locator('#soOrganizationList [data-so-org="o2"]').click(); await expect(page.locator('#wdTitle')).toHaveText('가짜 나 지부');
-    await page.goto(page.url().replace(/org=[^&]*/, 'org=o9')); await expect(page.locator('#wdTitle')).toHaveText('가짜 옛 지부', { timeout: 20000 });
+    await page.goto(page.url().replace(/org=[^&]*/, 'org=o9')); await page.waitForFunction(() => document.querySelector('#appView')?.classList.contains('kptu-ui-ready')); await expect(page.locator('#wdTitle')).toHaveText('가짜 옛 지부');
   });
 });
 
@@ -76,14 +76,13 @@ test('통화 화면을 연 뒤 만든 조직이 조직 선택에 있고, 쓰던 
   await page.locator('#cfDetail [data-cf-who-open]').click(); await page.locator('#cfDetail [data-cf-who-name]').fill('쓰던 이름');
   const added = { id: '30000000-0000-4000-8000-0000000000c2', workspace_id: 'w', name: '새가짜지부', active: true };
   await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_suborganizations', r => r.fulfill({ json: Number(new URL(r.request().url()).searchParams.get('offset') || 0) ? [] : [{ ...added, id: ORG, name: '예시지부' }, added] }));
-  const read = page.waitForResponse(r => r.url().includes('/rest/v1/app_suborganizations'));
+  const read = Promise.all(['app_suborganizations', 'app_suborganization_assignees'].map(t => page.waitForResponse(r => new URL(r.url()).pathname === `/rest/v1/${t}`)));
   await page.evaluate(() => window.dispatchEvent(new Event('kptu:suborganization-updated'))); await read;
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => setTimeout(done)))); // 받은 답을 화면 값에 넣은 뒤
   await expect(page.locator('#cfDetail [data-cf-who-name]')).toHaveValue('쓰던 이름');
-  await expect(async () => {
-    await page.locator('#cfDetail [data-cf-who-pick]').click();
-    await expect(page.locator('#areaOrgPickSheet')).toBeVisible();
-    await page.locator('#areaOrgPickSheet [data-sheet-search]').fill('새가짜');
-    await expect(page.locator('#areaOrgPickSheet').getByText('새가짜지부').first()).toBeVisible({ timeout: 1500 });
-  }).toPass({ timeout: 10000 });
+  await page.locator('#cfDetail [data-cf-who-pick]').click();
+  await expect(page.locator('#areaOrgPickSheet')).toBeVisible();
+  await page.locator('#areaOrgPickSheet [data-sheet-search]').fill('새가짜');
+  await expect(page.locator('#areaOrgPickSheet').getByText('새가짜지부').first()).toBeVisible();
   expect(errors).toEqual([]);
 });
