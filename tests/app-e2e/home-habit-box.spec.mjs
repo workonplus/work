@@ -184,6 +184,18 @@ for (const [w, h] of [[412, 915], [1280, 900]]) {
   });
 }
 
+test('412: 여는 읽기와 다른 읽기가 겹쳐도 있는 내용이 빈칸으로 열리지 않는다', async ({ page }) => {
+  const f = await boot(page, 412, 915); await open(page); await gym(page).click(); await expect(box(page)).toHaveCount(0);
+  f.hn.rows.push(habitNote(id(704), 's', REPEAT_TODAY, '되살린 글')); // 휴지통에서 되살아남
+  const held = [];
+  await page.route(u => u.pathname === '/rest/v1/app_notes' && u.searchParams.get('metadata->habit') === 'not.is.null', async route => { await new Promise(go => held.push(go)); return route.fallback(); });
+  await gym(page).click(); await expect.poll(() => held.length).toBe(1);
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('kptu:basket-notes-restored'))); await expect.poll(() => held.length).toBe(2);
+  const first = page.waitForResponse(r => r.url().includes('metadata-%3Ehabit=not.is.null')); held[0](); await first;
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  held[1](); await expect(text(page)).toHaveText('되살린 글'); expect(f.errors).toEqual([]);
+});
+
 test('412: 자판이 떠도 글 칸과 운동 폼이 가리지 않는다', async ({ page }) => {
   const f = await boot(page, 412, 915); await open(page); await text(page).click();
   const seen = sel => box(page).locator(sel).evaluate(el => { const r = el.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.top >= 0 && r.bottom <= innerHeight && (el.contains(hit) || hit === el); });

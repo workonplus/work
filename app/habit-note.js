@@ -69,11 +69,16 @@ export function createHabitNotes(ctx) {
   const put = note => { if (!rows || !isHabitNote(note)) return; rows = [...rows.filter(r => r.id !== note.id), rowOf(note)].sort(order); };
   const drop = id => { rows = rows?.filter(r => r.id !== id) || null; };
 
-  async function load() {
-    const mine = ++run, who = ctx.scope();
+  // 겹쳐 읽으면 가장 나중 읽기만 쓴다. 앞 읽기를 기다리던 곳도 그 나중 읽기까지 기다린다(옛 목록으로 열어 있는 내용을 빈칸으로 보이지 않게).
+  let latest = null;
+  const load = () => latest = read(++run);
+  async function read(mine) {
+    const who = ctx.scope();
     if (owner !== who) { rows = null; owner = who; }
-    try { const got = await readHabitNotes(rt); if (mine !== run || who !== ctx.scope()) return; rows = got; failed = false; }
-    catch { if (mine !== run || who !== ctx.scope()) return; failed = true; }
+    let got = null; try { got = await readHabitNotes(rt); } catch { /* 아래에서 실패로 */ }
+    if (mine !== run) return latest;
+    if (who !== ctx.scope()) return;
+    failed = !got; if (got) rows = got;
     ctx.changed();
   }
   // 한 습관의 내용 줄. 아직 모르면 null.
