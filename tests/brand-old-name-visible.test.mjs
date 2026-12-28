@@ -37,7 +37,6 @@ const SERVER_ALLOW = [
   ['supabase/functions/ai-assist/', '너는 Web2', AI_PROMPT],
   ['supabase/functions/ai-assist/ledger-auto.ts', '`Web2 ${', '원장 기록 제목 머리(원장은 사용자 화면에 없음, AGENTS.md 2절)'],
   ['supabase/functions/ai-assist/ledger-candidates.ts', '`Web2 ${', '원장 기록 제목 머리(원장은 사용자 화면에 없음, AGENTS.md 2절)'],
-  ['supabase/functions/page-ai-draft/index.ts', '웹2', '옛 Web1 공유 페이지 초안 함수(페이지 2026-11-10 삭제, 부르는 화면 없음)'],
   ['supabase/functions/public-policy-drive/index.ts', 'Web2 자료실로 통합', '옛 Web1 자료실 올리기 거절 글(Web1 페이지 삭제, 부르는 화면 없음)'],
   ['supabase/functions/push-notifications/index.ts', 'Web2 notifications are retired', '은퇴한 함수의 개발자용 오류(부르는 화면 없음)'],
 ];

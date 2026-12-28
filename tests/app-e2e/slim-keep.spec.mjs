@@ -11,7 +11,7 @@ import {slimVerdict,slimLibraryUploadAction} from '../../supabase/functions/_sha
 const SB='https://xmlkxfjeagycwttklxjw.supabase.co',stamp='2026-10-06T01:00:00Z';
 const O='30000000-0000-4000-8000-000000000001',P='30000000-0000-4000-8000-000000000002',D='30000000-0000-4000-8000-0000000000d1';
 const GATED=/\/functions\/v1\/(cloud-files|gdrive-photos|onedrive-photos|photo-looks-drive|library-files|document-actions|workspace-drive)(?:\?([^#]*))?/;
-const AI=/\/functions\/v1\/(ai-assist|plant-info|meeting-ai-|document-ai-index|page-ai-draft)/;
+const AI=/\/functions\/v1\/(ai-assist|plant-info|meeting-ai-)/;
 
 // 요청 하나의 서버 동작 이름: JSON 몸통·쿼리의 action, library-files 올리기는 서버와 같은 규칙으로 폼 칸에서.
 function actionOf(request,fn,query){

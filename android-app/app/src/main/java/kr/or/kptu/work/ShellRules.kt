@@ -30,7 +30,7 @@ object ShellRules {
      * desk·work는 넘김(302) 기간 동안 안쪽으로 둔다(옛 링크가 bokdoong.com으로 넘어올 때 앱 안에 머물게).
      * www는 Worker가 넘기므로 넣지 않는다.
      */
-    val INTERNAL_HOSTS: Set<String> = setOf(WEB2_HOST, OLD_WEB2_HOST, NEW_WEB2_HOST, "desk.bokdoong.com", "work.bokdoong.com", "mj880616.github.io", "workonplus.github.io")
+    val INTERNAL_HOSTS: Set<String> = setOf(WEB2_HOST, OLD_WEB2_HOST, NEW_WEB2_HOST, "desk.bokdoong.com", "work.bokdoong.com", "workonplus.github.io")
 
     /** 맨 앞(/)이 웹2로 넘어가는 호스트(Worker movesToWeb2). work의 / 는 Web1이라 넣지 않는다. */
     private val ROOT_TO_WEB2_HOSTS: Set<String> = setOf(WEB2_HOST, OLD_WEB2_HOST, NEW_WEB2_HOST, "desk.bokdoong.com")
@@ -45,14 +45,8 @@ object ShellRules {
     val OUTSIDE_SCHEMES: Set<String> = setOf("tel", "mailto", "sms", "geo", "market")
 
     const val RELEASE_TAG_PREFIX = "phone-app-v"
-    /**
-     * ORGMOVE1B(사용자 결정 2026-12-15 '옮기자'): 저장소가 mj880616/work → workonplus/work로 옮겨진다.
-     * 옮기기 전·뒤 모두 새 판을 받도록 두 주인의 릴리스 받기 주소를 정확히 두 값만 믿는다(와일드카드·접미사 비교 없음).
-     * RELEASE_DOWNLOAD_PREFIX(옛 주인)는 앱을 다시 연 뒤 받아 둔 파일의 주소를 다시 만들 때 쓴다(브라우저 [받기]는 GitHub가 옛 주소를 넘겨 주므로 옮긴 뒤에도 열린다).
-     */
-    const val RELEASE_DOWNLOAD_PREFIX = "https://github.com/mj880616/work/releases/download/$RELEASE_TAG_PREFIX"
-    const val RELEASE_DOWNLOAD_PREFIX_NEW = "https://github.com/workonplus/work/releases/download/$RELEASE_TAG_PREFIX"
-    val RELEASE_DOWNLOAD_PREFIXES: List<String> = listOf(RELEASE_DOWNLOAD_PREFIX_NEW, RELEASE_DOWNLOAD_PREFIX)
+    /** 새 판 받기 주소는 이 저장소의 릴리스 하나뿐이다(와일드카드·접미사 비교 없음). */
+    const val RELEASE_DOWNLOAD_PREFIX = "https://github.com/workonplus/work/releases/download/$RELEASE_TAG_PREFIX"
 
     private fun parse(url: String?): URI? =
         try {
@@ -314,10 +308,11 @@ object ShellRules {
         return if (parseVersion(v) != null) v else null
     }
 
-    /** 이 저장소(옛 주인·새 주인 두 값만)의 phone-app-v<버전> 릴리스에 올린 APK 주소만 받는다. */
+    /** 이 저장소의 phone-app-v<버전> 릴리스에 올린 APK 주소만 받는다. */
     fun isTrustedApk(url: String?, version: String): Boolean {
         if (url == null || parseVersion(version) == null) return false
-        val prefix = RELEASE_DOWNLOAD_PREFIXES.map { "$it$version/" }.firstOrNull { url.startsWith(it) } ?: return false
+        val prefix = "$RELEASE_DOWNLOAD_PREFIX$version/"
+        if (!url.startsWith(prefix)) return false
         val name = url.substring(prefix.length)
         return name.endsWith(".apk") && Regex("^[A-Za-z0-9._-]+$").matches(name) && !name.contains("..")
     }

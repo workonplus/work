@@ -191,14 +191,14 @@ export function mountGoals(el, rt = window.KPTURuntime) {
   }
   function progHtml(g) {
     const rows = g.body?.prog || [], p = pace(g, today()), shape = shapeOf(g.template, g.preset), to = g.body?.plan?.to;
-    const lines = rows.map((x, i) => `<div class="gl-ln gl-pg"><button type="button" class="row-act gl-pn gl-tx-btn" data-gl-prog-edit="${i}">${esc(x.n)}</button><span class="gl-pbar" role="img" aria-label="${x.done}/${x.total}${esc(x.u)}"><i style="width:${Math.min(100, x.total ? x.done / x.total * 100 : 0)}%"></i></span><span class="gl-pv">${x.done} / ${x.total}${esc(x.u)}</span>`
+    const lines = rows.map((x, i) => `<div class="gl-ln gl-pg"><button type="button" class="row-act gl-pn gl-tx-btn" data-gl-prog-edit="${i}">${esc(x.n)}</button><span class="gl-pbar" role="img" aria-label="${esc(x.done)}/${esc(x.total)}${esc(x.u)}"><i style="width:${Math.min(100, x.total ? x.done / x.total * 100 : 0)}%"></i></span><span class="gl-pv">${esc(x.done)} / ${esc(x.total)}${esc(x.u)}</span>`
       + `<span class="gl-pm"><button type="button" class="icon-btn gl-step" data-gl-prog="${i}.-1" aria-label="${esc(x.n)} 줄이기">−</button><button type="button" class="icon-btn gl-step" data-gl-prog="${i}.1" aria-label="${esc(x.n)} 늘리기">＋</button></span></div>`).join('');
     const foot = rows.some(x => !x.fixed) ? `<div class="gl-late"><span data-gl-pace>${esc(p ? paceText(p) : to ? '다 했어요' : '끝 날을 정하면 한 주에 할 양을 알려 줘요')}</span>${small(to ? `끝 날 ${mdLabel(to)}` : '끝 날 정하기', 'data-gl-plan-to')}${p?.behind > 0 ? '<button type="button" class="row-act gl-sm gl-strong" data-gl-replan>남은 날에 다시 나누기</button>' : ''}</div>` : '';
     let mock = '';
     if (shape.mocks) {
       const ms = g.body?.mocks || [];
       mock = `<div class="gl-sh gl-sub"><h3 class="gl-h">모의고사</h3><span class="gl-r">${small('＋ 점수', 'data-gl-mock')}</span></div><div class="gl-box">${ms.length
-        ? `<table class="gl-sc"><thead><tr><th>날짜</th>${shape.short.map(s => `<th>${esc(s)}</th>`).join('')}<th>평균</th></tr></thead><tbody>${ms.map((m, i) => `<tr><td><button type="button" class="row-act gl-dt" data-gl-mock-edit="${i}">${esc(mdLabel(m.d))}</button></td>${shape.short.map((_, j) => `<td>${m.s[j] ?? ''}</td>`).join('')}<td>${mockAvg(m)}</td></tr>`).join('')}</tbody></table>`
+        ? `<table class="gl-sc"><thead><tr><th>날짜</th>${shape.short.map(s => `<th>${esc(s)}</th>`).join('')}<th>평균</th></tr></thead><tbody>${ms.map((m, i) => `<tr><td><button type="button" class="row-act gl-dt" data-gl-mock-edit="${i}">${esc(mdLabel(m.d))}</button></td>${shape.short.map((_, j) => `<td>${esc(m.s[j] ?? '')}</td>`).join('')}<td>${mockAvg(m)}</td></tr>`).join('')}</tbody></table>`
         : emptyHtml('아직 점수가 없어요')}</div>`;
     }
     return sec('진도', small('＋ 추가', 'data-gl-prog-add'), (rows.length ? `<div class="gl-box">${lines}${foot}</div>` : '') + mock, ' data-gl-sec="prog"');
@@ -209,7 +209,7 @@ export function mountGoals(el, rt = window.KPTURuntime) {
     const due = a => (a.due ? `${mdLabel(a.due)}${a.stage < 2 ? ` · ${ddLabel(a.due, today())}` : ''}` : '날짜 없음');
     const rows = apps.map((a, i) => `<button type="button" class="row-act gl-ap" data-gl-app="${i}"><span class="gl-ap-w gl-nm">${esc(a.co)}</span><span class="gl-ap-w">${esc(a.pos)}</span><span class="gl-ap-w">${esc(due(a))}</span><span class="gl-ap-w">${esc(stageName(a.stage))}</span><span class="gl-ap-w">${esc(a.next)}</span>`
       + `<span class="gl-ap-n"><span class="gl-a1"><span class="gl-nm">${esc(a.co)}</span><span class="gl-mt">${esc(a.pos)}</span></span><span class="gl-a2">${esc([stageName(a.stage), `마감 ${due(a)}`, a.next].filter(Boolean).join(' · '))}</span></span></button>`).join('');
-    const docRows = docs.map((d, i) => `<div class="gl-ln"><button type="button" class="row-act gl-tx gl-tx-btn" data-gl-doc-edit="${i}">${esc(d.n)}<small>${d.v}판${d.d ? ` · ${esc(mdLabel(d.d))}` : ''} · 낸 곳 ${d.used}</small></button>${small('＋ 새 판', `data-gl-doc="${i}"`)}</div>`).join('');
+    const docRows = docs.map((d, i) => `<div class="gl-ln"><button type="button" class="row-act gl-tx gl-tx-btn" data-gl-doc-edit="${i}">${esc(d.n)}<small>${esc(d.v)}판${d.d ? ` · ${esc(mdLabel(d.d))}` : ''} · 낸 곳 ${esc(d.used)}</small></button>${small('＋ 새 판', `data-gl-doc="${i}"`)}</div>`).join('');
     return sec(`지원한 곳 ${apps.length}`, small('＋ 추가', 'data-gl-app-add'), `<div class="gl-box gl-aps">${apps.length ? `<div class="gl-ap gl-ap-hd"><span>회사</span><span>자리</span><span>마감</span><span>지금 단계</span><span>다음 할 것</span></div>${rows}` : emptyHtml('아직 지원한 곳이 없어요')}</div>`, ' data-gl-sec="apps"')
       + sec('서류 판', small('＋ 추가', 'data-gl-doc-add'), docs.length ? `<div class="gl-box">${docRows}</div>` : '', ' data-gl-sec="docs"');
   }
@@ -300,15 +300,15 @@ export function mountGoals(el, rt = window.KPTURuntime) {
   }
   function docForm(g, i, trigger) {
     const d = i == null ? {n: '', v: 1, d: today(), used: 0} : g.body.docs[i];
-    const html = field('이름', `<input type="text" name="n" maxlength="40" value="${esc(d.n)}" autocomplete="off">`) + field('판', `<input type="number" inputmode="numeric" min="1" max="999" name="v" value="${d.v}">`)
-      + field('날짜', `<input type="date" name="d" value="${esc(d.d)}">`) + field('낸 곳', `<input type="number" inputmode="numeric" min="0" max="999" name="used" value="${d.used}">`);
+    const html = field('이름', `<input type="text" name="n" maxlength="40" value="${esc(d.n)}" autocomplete="off">`) + field('판', `<input type="number" inputmode="numeric" min="1" max="999" name="v" value="${esc(d.v)}">`)
+      + field('날짜', `<input type="date" name="d" value="${esc(d.d)}">`) + field('낸 곳', `<input type="number" inputmode="numeric" min="0" max="999" name="used" value="${esc(d.used)}">`);
     openForm({id: 'goalDocSheet', label: i == null ? '서류 추가' : '서류', html, trigger, extra: i == null ? '' : '삭제', ready: p => !!val(p, 'n').trim(),
       onSave: p => edit(g.id, b => B.docSave(b, i, {n: val(p, 'n'), v: val(p, 'v'), d: val(p, 'd'), used: val(p, 'used')})),
       onExtra: () => edit(g.id, b => B.docDrop(b, i), '삭제했어요')});
   }
   function mockForm(g, i, trigger) {
     const short = shapeOf(g.template, g.preset).short, m = i == null ? {d: today(), s: []} : g.body.mocks[i];
-    const html = field('날짜', `<input type="date" name="d" value="${esc(m.d)}">`) + `<div class="gl-sc5">${short.map((s, j) => `<label><span>${esc(s)}</span><input type="number" inputmode="decimal" min="0" max="100" step="any" name="s${j}" value="${m.s[j] ?? ''}"></label>`).join('')}</div>`;
+    const html = field('날짜', `<input type="date" name="d" value="${esc(m.d)}">`) + `<div class="gl-sc5">${short.map((s, j) => `<label><span>${esc(s)}</span><input type="number" inputmode="decimal" min="0" max="100" step="any" name="s${j}" value="${esc(m.s[j] ?? '')}"></label>`).join('')}</div>`;
     openForm({id: 'goalMockSheet', label: '모의고사 점수', html, trigger, extra: i == null ? '' : '삭제', ready: p => isDay(val(p, 'd')) && short.every((_, j) => val(p, `s${j}`) !== ''),
       check: p => short.every((_, j) => scoreOk(val(p, `s${j}`))) ? '' : '점수는 0~100으로, 소수는 둘째 자리까지 적어 주세요.',
       onSave: p => { const s = short.map((_, j) => val(p, `s${j}`)); edit(g.id, b => (i == null ? B.mockAdd(b, val(p, 'd'), s) : B.mockSet(b, i, val(p, 'd'), s)), i == null ? '점수를 넣었어요' : ''); },
@@ -316,7 +316,7 @@ export function mountGoals(el, rt = window.KPTURuntime) {
   }
   function progForm(g, i, trigger) {
     const x = i == null ? {n: '', u: '개', total: 10} : g.body.prog[i];
-    const html = field('이름', `<input type="text" name="n" maxlength="40" value="${esc(x.n)}" autocomplete="off">`) + field('전체 양', `<input type="number" inputmode="numeric" min="1" max="99999" name="total" value="${x.total}">`) + field('단위', `<input type="text" name="u" maxlength="8" value="${esc(x.u)}" autocomplete="off">`);
+    const html = field('이름', `<input type="text" name="n" maxlength="40" value="${esc(x.n)}" autocomplete="off">`) + field('전체 양', `<input type="number" inputmode="numeric" min="1" max="99999" name="total" value="${esc(x.total)}">`) + field('단위', `<input type="text" name="u" maxlength="8" value="${esc(x.u)}" autocomplete="off">`);
     openForm({id: 'goalProgSheet', label: i == null ? '진도 줄 추가' : '진도 줄', html, trigger, extra: i == null ? '' : '삭제', onExtra: () => edit(g.id, b => B.progDrop(b, i), '삭제했어요'), ready: p => !!val(p, 'n').trim() && Number(val(p, 'total')) >= 1,
       onSave: p => edit(g.id, b => (i == null ? B.progAdd(b, {n: val(p, 'n'), u: val(p, 'u'), total: val(p, 'total')}) : B.progSet(b, i, {n: val(p, 'n'), u: val(p, 'u'), total: val(p, 'total')})))});
   }

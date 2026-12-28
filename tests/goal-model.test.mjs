@@ -140,3 +140,8 @@ test('기능 점검 12/28: 모의고사 점수는 적은 그대로 — 소수를
   for (const ok of ['0', '100', '72.6', '66.66']) assert.equal(scoreOk(ok), true, ok);
   for (const no of ['', '150', '-1', '100.5', '1e2', '72.666', '오십']) assert.equal(scoreOk(no), false, no);
 });
+
+test('화면 글: 목표 줄에서 온 값은 숫자 칸도 모두 esc를 거친다', () => {
+  const view = read('goal-view.js');
+  for (const raw of ['x.done', 'x.total', 'd.v', 'd.used', "m.s[j] ?? ''"]) assert.ok(!view.includes('${' + raw + '}'), raw);
+});

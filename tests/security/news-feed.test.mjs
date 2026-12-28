@@ -84,7 +84,7 @@ function fakeWorld(opts={}){
  };
  const env=n=>({SUPABASE_URL:SB,SUPABASE_SERVICE_ROLE_KEY:SERVICE,SUPABASE_ANON_KEY:ANON,NEWS_FEED_CRON_SECRET:SECRET,WEB2_OPENAI_API_KEY:'synthetic-openai-key-000000000000',GOOGLE_TRANSLATE_API_KEY:opts.googleKey}[n]);
  const logs=[];
- const handler=H.createNewsFeedHandler({env,fetch:doFetch,now:()=>NOW,sleep:async()=>{},log:(code,detail)=>logs.push(JSON.stringify({code,...(detail??{})}))});
+ const handler=H.createNewsFeedHandler({resolve: async () => ['93.184.216.34'], env,fetch:doFetch,now:()=>NOW,sleep:async()=>{},log:(code,detail)=>logs.push(JSON.stringify({code,...(detail??{})}))});
  const writes=()=>calls.filter(c=>c.url.startsWith(SB+'/rest/')&&c.method!=='GET'&&!c.url.includes('/rest/v1/rpc/app_news_article_of')&&!c.url.includes('/rest/v1/rpc/app_operator_feature_workspace')); // 지도 함수·기능 키 판정은 읽기(POST rpc)
  const outbound=()=>calls.filter(c=>!c.url.startsWith(SB)&&!c.url.startsWith('https://api.openai.com'));
  return {handler,calls,writes,outbound,logs,oldHits:w_oldHits};

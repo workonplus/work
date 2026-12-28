@@ -57,7 +57,7 @@ test('수집: 거른 글은 하루 칸을 쓰지 않고, 피드에 전문이 있
     assert.equal(u.href, src.lists[0], '피드와 robots 말고는 읽지 않음(글 쪽 안 열음)');
     return new Response(xml, {headers: {'content-type': 'application/rss+xml'}});
   };
-  const h = H.createNewsFeedHandler({env: n => ({SUPABASE_URL: SB, SUPABASE_SERVICE_ROLE_KEY: 'synthetic-service-role-key', NEWS_FEED_CRON_SECRET: SECRET})[n], fetch: doFetch, now: () => NOW, sleep: async () => {}, log: () => {}});
+  const h = H.createNewsFeedHandler({resolve: async () => ['93.184.216.34'], env: n => ({SUPABASE_URL: SB, SUPABASE_SERVICE_ROLE_KEY: 'synthetic-service-role-key', NEWS_FEED_CRON_SECRET: SECRET})[n], fetch: doFetch, now: () => NOW, sleep: async () => {}, log: () => {}});
   const out = await (await h(new Request(`${SB}/functions/v1/news-feed?action=run`, {method: 'POST', headers: {[H.CRON_HEADER]: SECRET, 'content-type': 'application/json'}, body: JSON.stringify({step: 'media', source: src.key})}))).json();
   assert.deepEqual([out.listed, out.dropped], [4, 2]);
   assert.deepEqual(posted.map(r => r.title), ['회색 니트 입는 법', '바지 밑단 길이 고르기']);
@@ -80,7 +80,7 @@ test('열기: 본문을 두지 않는 매체는 사람이 열거나 [원문 다�
       if (method !== 'GET' && !p.startsWith('rpc/')) writes.push(p);
       return method === 'GET' ? res(p === 'app_news_articles' ? [art] : []) : res(p.startsWith('rpc/') ? [] : null, p.startsWith('rpc/') ? 200 : 204);
     };
-    const h = H.createNewsFeedHandler({env: k => ({SUPABASE_URL: SB, SUPABASE_SERVICE_ROLE_KEY: 'synthetic-service-key', SUPABASE_ANON_KEY: 'synthetic-anon', NEWS_FEED_CRON_SECRET: 'x'.repeat(40)})[k], fetch: doFetch, now: () => Date.parse('2026-12-25T03:00:00Z'), sleep: async () => {}, log: () => {}, resolve: async () => ['93.184.216.34']});
+    const h = H.createNewsFeedHandler({resolve: async () => ['93.184.216.34'], env: k => ({SUPABASE_URL: SB, SUPABASE_SERVICE_ROLE_KEY: 'synthetic-service-key', SUPABASE_ANON_KEY: 'synthetic-anon', NEWS_FEED_CRON_SECRET: 'x'.repeat(40)})[k], fetch: doFetch, now: () => Date.parse('2026-12-25T03:00:00Z'), sleep: async () => {}, log: () => {}, resolve: async () => ['93.184.216.34']});
     const r = await h(new Request(`${SB}/functions/v1/news-feed?action=open`, {method: 'POST', headers: {'content-type': 'application/json', authorization: `Bearer ${JWT}`}, body: JSON.stringify({id: ID, ...body})}));
     return {status: (await r.json()).status, sites, writes};
   };

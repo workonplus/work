@@ -85,6 +85,7 @@ import { ARCHIVE_DAILY_REQUESTS, ARCHIVE_MAX_BYTES, ArchiveFail, parseArchiveBod
 import { readBoundedJson } from "../_shared/bounded-json.mjs";
 import { cleanArticleUrl, openArticleUrl, urlKey } from "../_shared/news-url.ts";
 import { makeFeedReader } from "../_shared/feed-fetch.ts";
+import { makeGuardedFetch, newGuardState, runtimeResolve, type Resolve } from "../_shared/address-guard.ts";
 import { countWhy, peekTitleWhy, titleKey } from "../_shared/page-title.ts";
 import { sameArticleTitle } from "../_shared/same-article.ts";
 import { readerUserAgent } from "../_shared/reader-headers.ts";
@@ -112,6 +113,7 @@ export type CollectorFeedDeps = {
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
   log?: Log;
+  resolve?: Resolve;
 };
 
 // MULTI-노조사용자 단계 ①: 저장할 작업공간은 고정 이름이 아니라 서버 허용 표(public.app_operator_features)에서 정한다.
@@ -1401,11 +1403,11 @@ const PEEK_GAP_MS = 2000;
 const PEEK_UA = readerUserAgent("Web2NewsFeed", "1.0", "https://github.com/workonplus/work/blob/main/docs/design/news-clipping.md");
 type PeekRow = { article_id: string; url: string };
 type Peeker = (db: Db, rows: PeekRow[]) => Promise<void>;
-function makePeeker(doFetch: typeof fetch, sleep: (ms: number) => Promise<void>, log: Log, now: () => number): Peeker {
+function makePeeker(doFetch: typeof fetch, sleep: (ms: number) => Promise<void>, log: Log, now: () => number, resolve: Resolve): Peeker {
   return async (db, rows) => {
     const list = rows.filter((r) => openArticleUrl(r.url)).slice(0, TITLE_PEEK_MAX);
     if (!list.length) return;
-    const reader = makeFeedReader({ doFetch, sleep, log: () => {}, userAgent: PEEK_UA, robotsAgent: "Web2NewsFeed", gapMs: PEEK_GAP_MS,
+    const reader = makeFeedReader({ doFetch: makeGuardedFetch(doFetch, resolve, newGuardState()), sleep, log: () => {}, userAgent: PEEK_UA, robotsAgent: "Web2NewsFeed", gapMs: PEEK_GAP_MS,
       allow: openArticleUrl, now, skipRobots: true });
     const start = now();
     let read = 0, missed = 0, late = 0, same = 0;
@@ -1518,7 +1520,7 @@ export function createCollectorFeedHandler(deps: CollectorFeedDeps) {
   const now = deps.now ?? Date.now;
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const log: Log = deps.log ?? ((code, detail) => console.error(JSON.stringify({ fn: "collector-feed", code, ...(detail ?? {}) })));
-  const peek = makePeeker(doFetch, sleep, log, now);
+  const peek = makePeeker(doFetch, sleep, log, now, deps.resolve ?? runtimeResolve());
   const contextUse = { day: "", n: 0 };
   const sendersUse = { day: "", n: 0 };
   const scrapUse = { day: "", n: 0 };

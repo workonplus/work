@@ -40,7 +40,7 @@
 | 로그인 복귀(`app/auth-service.js`) | `location.origin` 기준 | 바꿀 것 없음 — Supabase Redirect URLs 줄만 추가(운영 ④) |
 | 짧은 공유 주소(`app/share-html-model.mjs`) | 연 주소(bokdoong·nojoplus)를 따름 | `workonplus.com`도 더함 |
 | 공유 링크(`app/share-pages-model.mjs` `SHARE_ORIGIN`) | `work.bokdoong.com` | 그대로 |
-| github.io 넘기기(`app/origin-redirect.js`) | `bokdoong.com`으로 | 그대로(나중 정리) |
+| github.io 넘기기(`app/origin-redirect.js`) | `bokdoong.com`으로 | `workonplus.com`으로(2026-12-28 바꿈) |
 | 원드라이브 돌아올 주소(Edge 비밀값·Azure 등록) | `bokdoong.com/...` | 그대로 — 원드라이브 연결은 당분간 `bokdoong.com`에서 |
 | 폰 앱(`android-app` `ShellRules`) | 처음 여는 주소 `bokdoong.com`, 안쪽 호스트 5개 | **처음 여는 주소·위젯 Origin·알림 주소를 `workonplus.com`으로**, 안쪽 호스트에 더함(옛 주소들도 안쪽 그대로). `nojoplus.com` 앱 주소로 가는 앱 안 이동은 같은 경로·쿼리의 `workonplus.com`으로 바꿔 연다(`movedToHome`, PR-B 안내 대비). 0.5.17(74) |
 | 폰 앱 OAuth 복귀 | `kptuwork://auth` | 바꿀 것 없음(앱 로그인 복귀 화면 `workonplus.com/work/app/native-callback.html`이 Redirect URLs에 있어야 함) |

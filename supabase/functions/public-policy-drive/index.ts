@@ -5,6 +5,8 @@ import { driveStartPlan, fullDriveAuthUrl, fullDriveClient, grantsFullDrive, rev
 import { openBox, sealBox } from "../_shared/sealed-box.mjs";
 const SB = Deno.env.get('SUPABASE_URL')!;
 const SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+// 사용자 확인(/auth/v1/user)에는 공개 키를 쓴다(auth-handoff와 같은 원칙).
+const ANON = Deno.env.get('SUPABASE_ANON_KEY') || '';
 // 구글 연결 뒤 돌아갈 화면은 이 주소 하나로 고정한다. 화면·state가 보낸 값으로 다른 주소를 고르지 않는다.
 const APP_URL = 'https://workonplus.com/work/app/';
 const CALLBACK_URL = `${SB}/functions/v1/public-policy-drive/callback`;
@@ -113,7 +115,7 @@ async function getUser(req: Request) {
   const token = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
   if (!token) throw new Error('로그인이 필요합니다.');
   const r = await fetch(`${SB}/auth/v1/user`, {
-    headers: { apikey: SERVICE, Authorization: `Bearer ${token}` }
+    headers: { apikey: ANON, Authorization: `Bearer ${token}` }
   });
   const data = await r.json().catch(() => null);
   if (!r.ok || !data?.id) throw new Error('로그인 세션을 확인할 수 없습니다.');
@@ -242,7 +244,7 @@ const FINISH_TEXT: Record<string, string> = {
 async function finishUser(req: Request) {
   const token = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
   if (!token) throw new FinishError('login_required', 401);
-  const r = await fetch(`${SB}/auth/v1/user`, { headers: { apikey: SERVICE, Authorization: `Bearer ${token}` } }).catch(() => null);
+  const r = await fetch(`${SB}/auth/v1/user`, { headers: { apikey: ANON, Authorization: `Bearer ${token}` } }).catch(() => null);
   if (!r || r.status === 429 || r.status >= 500) throw new FinishError('auth_unavailable', 503);
   const data = await r.json().catch(() => null);
   if (r.ok && !data) throw new FinishError('auth_unavailable', 503);
