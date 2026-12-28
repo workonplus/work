@@ -2,7 +2,7 @@
 // 누르는 동안은 쉼, 로그인이 바뀌면 멈춤, 데이터 아끼기면 하지 않음. 화면 없이 가짜 창으로 본다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {startAhead, AHEAD_VIEWS, CALM_MS} from '../app/open-ahead.mjs';
+import {startAhead, AHEAD_VIEWS, CALM_MS, FIRST_MS} from '../app/open-ahead.mjs';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const NEED = {recs: 'outside', outside: 'outside', calls: 'calls', telegram: 'telegram', habits: 'life', wardrobe: 'life', plants: 'life', weekly: 'weekly_report', files: 'full_app', photos: 'full_app'};
@@ -36,8 +36,8 @@ const settle = async (win, want) => { for (let i = 0; i < 400 && win.opened.leng
 test('전체 기능 계정: 잠금이 없으면 목록의 화면을 차례로 한 번씩, 한 번에 하나만 연다', async () => {
   const all = ['full_app', 'outside', 'life', 'weekly_report', 'calls', 'telegram'];
   const win = fakeWin({features: all, loadMs: 3});
-  assert.equal(startAhead(win), true);
-  assert.equal(startAhead(win), false, '두 번 시작하지 않는다');
+  assert.equal(startAhead(win, {first: 0}), true);
+  assert.equal(startAhead(win, {first: 0}), false, '두 번 시작하지 않는다');
   await settle(win, AHEAD_VIEWS.length);
   assert.deepEqual(win.opened, AHEAD_VIEWS);
   assert.equal(win.peak(), 1);
@@ -47,28 +47,28 @@ test('전체 기능 계정: 잠금이 없으면 목록의 화면을 차례로 �
 
 test('잠근 기능의 화면과 기능 키가 없는 화면은 열지 않는다', async () => {
   const win = fakeWin({features: ['full_app', 'outside', 'calls'], lock: {features: ['diary', 'photos', 'calls']}});
-  startAhead(win);
+  startAhead(win, {first: 0});
   await settle(win, 9);
   assert.deepEqual(win.opened, ['basket', 'calendar', 'tasks', 'team', 'meetings', 'library', 'files', 'reading', 'recs', 'outside']);
 });
 
 test('잠금 설정을 아직 모르면 아무것도 열지 않는다', async () => {
   const win = fakeWin({lockKnown: false});
-  startAhead(win);
+  startAhead(win, {first: 0});
   await sleep(200);
   assert.deepEqual(win.opened, []);
 });
 
 test('기능 답을 못 읽었으면 운영자 화면은 열지 않는다(누를 때의 판정보다 좁다)', async () => {
   const win = fakeWin({features: null});
-  startAhead(win);
+  startAhead(win, {first: 0});
   await settle(win, 7);
   assert.deepEqual(win.opened, ['basket', 'calendar', 'tasks', 'team', 'meetings', 'library', 'reading', 'diary']);
 });
 
 test('데이터 아끼기 설정이면 미리 열지 않는다(읽기 차례표는 붙인다)', async () => {
   const win = fakeWin({saveData: true});
-  assert.equal(startAhead(win), false);
+  assert.equal(startAhead(win, {first: 0}), false);
   await sleep(100);
   assert.deepEqual(win.opened, []);
   assert.ok(win.KPTURuntime.turns);
@@ -76,7 +76,7 @@ test('데이터 아끼기 설정이면 미리 열지 않는다(읽기 차례표�
 
 test('방금 누르거나 쳤으면 그동안은 열지 않고, 조용해진 뒤에 잇는다', async () => {
   const win = fakeWin();
-  startAhead(win);
+  startAhead(win, {first: 0});
   win.emit('pointerdown');
   await sleep(200);
   assert.deepEqual(win.opened, []);
@@ -87,7 +87,7 @@ test('방금 누르거나 쳤으면 그동안은 열지 않고, 조용해진 뒤
 
 test('로그인이 바뀌면 그만둔다', async () => {
   const win = fakeWin({loadMs: 1});
-  startAhead(win);
+  startAhead(win, {first: 0});
   await settle(win, 1);
   const before = win.opened.length;
   assert.ok(before >= 1);
@@ -103,8 +103,18 @@ test('로그인이 바뀌면 그만둔다', async () => {
 test('이미 연 화면은 다시 열지 않는다', async () => {
   const win = fakeWin();
   win.loadedSet.add('basket'); win.loadedSet.add('tasks');
-  startAhead(win);
+  startAhead(win, {first: 0});
   await settle(win, 6);
   assert.ok(!win.opened.includes('basket') && !win.opened.includes('tasks'));
   assert.equal(new Set(win.opened).size, win.opened.length);
+});
+
+test('첫 화면이 뜬 직후에는 시작하지 않는다(FIRST_MS 뒤부터)', async () => {
+  const win = fakeWin({features: ['full_app']});
+  startAhead(win, {first: 150});
+  await sleep(80);
+  assert.deepEqual(win.opened, []);
+  await settle(win, 1);
+  assert.ok(win.opened.length > 0);
+  assert.ok(FIRST_MS >= 3000);
 });

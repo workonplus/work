@@ -4,6 +4,9 @@ import { test, expect } from '@playwright/test';
 test.beforeEach(async({page})=>{await installViewPrefsServer(page,{calendar_view:'month'})});
 import { openSignedIn } from './helpers/session-login.mjs';
 import { installViewPrefsServer } from './helpers/view-prefs-server.mjs';
+import {noAhead} from './helpers/no-ahead.mjs';
+// 이 화면 하나의 읽기를 세고 붙든다: 쉬는 틈의 미리 열기(다른 화면의 첫 읽기)는 끈다(미리 열기는 speed-switch.spec.mjs).
+test.beforeEach(({page})=>noAhead(page));
 
 // CAL-할일: Google tasks on the month calendar by due date. Pending tasks sit on their due date (overdue ones too), tasks
 // completed in the last 3 days are struck and faded, undated tasks are left out, a tap opens the existing task editor, a

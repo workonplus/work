@@ -36,8 +36,9 @@ export function makeTurns({send, quiet, keyOf, epoch, RuntimeError}, {front = nu
     }
   }
   const pumpAll = () => all.forEach(pump);
-  // 앞줄이 비었는가(지금 보이는 화면의 읽기가 줄에도 없고 가는 중도 아님) — 미리 열기가 이것을 기다린다(calm).
-  const frontBusy = () => all.some(lane => lane.queue.some(e => !rank(e)) || [...lane.running].some(e => !rank(e)));
+  // 화면의 읽기가 남았는가 — 지금 보이는 화면·떠난 화면·미리 연 화면의 읽기가 줄에 있거나 가는 중(뒤에서 하는 일·늦는 재료는 세지 않는다). 미리 열기가 이것이 빌 때를 기다린다(calm).
+  const mine = e => typeof e.owner !== 'symbol';
+  const frontBusy = () => all.some(lane => lane.queue.some(mine) || [...lane.running].some(mine));
   let calmWaiters = [];
   const settle = () => { if (calmWaiters.length && !frontBusy()) { const list = calmWaiters; calmWaiters = []; for (const done of list) done(); } };
   const gone = () => new RuntimeError('화면을 떠나 요청을 거뒀어요.', {code: 'aborted', retryable: true});
@@ -83,7 +84,7 @@ export function makeTurns({send, quiet, keyOf, epoch, RuntimeError}, {front = nu
       }
     },
     waiting: () => lanes.db.queue.length + lanes.fn.queue.length,
-    // 지금 보이는 화면의 읽기가 모두 끝났을 때(이미 없으면 곧바로) 풀린다. 몇 초씩 걸리는 사진 주소 받기 같은 쓰기 길의 부름은 기다리지 않는다.
+    // 화면들의 읽기(보이는 화면·떠난 화면·미리 연 화면)가 모두 끝났을 때(이미 없으면 곧바로) 풀린다. 뒤에서 하는 일과 줄을 서지 않는 부름(사진 주소 받기)은 기다리지 않는다.
     calm: () => new Promise(done => { calmWaiters.push(done); settle(); }),
   };
 }

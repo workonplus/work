@@ -6,6 +6,9 @@ import {test,expect} from '@playwright/test';
 import {openHome} from './helpers/home-entry.mjs';
 import {installTgServer,telegramRows} from './helpers/tg-room-day-server.mjs';
 import {clickView} from './helpers/shell-navigation.mjs';
+import {noAhead} from './helpers/no-ahead.mjs';
+// 이 화면 하나의 읽기를 세고 붙든다: 쉬는 틈의 미리 열기(다른 화면의 첫 읽기)는 끈다(미리 열기는 speed-switch.spec.mjs).
+test.beforeEach(({page})=>noAhead(page));
 test.use({hasTouch:true});
 const SB='https://xmlkxfjeagycwttklxjw.supabase.co';
 // 첫 목록이 기다려도 되는 읽기(이것 밖은 모두 붙잡아 둔다).
