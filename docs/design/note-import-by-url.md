@@ -83,7 +83,7 @@
 
 | 순서 | PR(안) | 내용 | 겹치는 파일 | 정지 지점 |
 | --- | --- | --- | --- | --- |
-| 1 | 서버 읽기 입구 | `supabase/functions/note-import/`(입구 `handler.ts`·주소 안전 규칙 `guard.ts`·저자 읽기·글자 판 검사·노트 글자 상한 `article.ts`, 읽기 전용 — 9절. 처음 계획한 `_shared/import-url.ts`는 만들지 않고 함수 폴더 안에 둠: 이 함수만 쓰는 규칙이고 `_shared`를 다른 작업이 고치는 중), 시험(주소 판정 표·리다이렉트·크기·형식·저자 읽기·소유 확인 거절) | `_shared/feed-fetch.ts`·`news-feed/page.ts`는 **읽기만**(고치지 않고 import) | **Edge 신규 배포**(§8 `first_deploy`) — 승인형 workflow, 사전 확인·되돌리기 기록. `docs/web2-env6b-edge-source.md` 5절 표에 한 줄 추가(같은 PR) |
+| 1 | 서버 읽기 입구 | `supabase/functions/note-import/`(입구 `handler.ts`·주소 안전 규칙 `_shared/address-guard.ts`·저자 읽기·글자 판 검사·노트 글자 상한 `article.ts`, 읽기 전용 — 9절. 처음 계획한 `_shared/import-url.ts`는 만들지 않고 함수 폴더 안에 둠: 이 함수만 쓰는 규칙이고 `_shared`를 다른 작업이 고치는 중), 시험(주소 판정 표·리다이렉트·크기·형식·저자 읽기·소유 확인 거절) | `_shared/feed-fetch.ts`·`news-feed/page.ts`는 **읽기만**(고치지 않고 import) | **Edge 신규 배포**(§8 `first_deploy`) — 승인형 workflow, 사전 확인·되돌리기 기록. `docs/web2-env6b-edge-source.md` 5절 표에 한 줄 추가(같은 PR) |
 | 2 | 화면 | 새 노트 창 주소 칸(안 A·B 중 고른 것), 뒤처리 줄·알림, 블록 → 노트 본문 변환, 노트 읽기 화면 원문 링크 한 줄, 실패 안내 줄. `app/release-notes/…json` 1개. 폰 412·PC 1280 화면 사진, E2E | `app/note-window.js`·`app/ed-window.js`·노트 읽기 화면 — **다른 노트 화면 작업(댓글 유형·해시태그 등)과 같은 파일이라 앞뒤로 세움** | 없음(1번 배포 뒤 시작) |
 | 3 | 후속(선택) | 주소·사이트 검색, [다시 가져오기](고친 글이 있으면 덮어쓰지 않고 한 번 묻기), 사진 함께 띄우기, `http` → `https` 시도, DB `import_n` | | DB 변경이면 §6·§7 |
 

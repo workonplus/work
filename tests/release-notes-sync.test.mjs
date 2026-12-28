@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {webcrypto} from 'node:crypto';
-import {createReleaseNotesSyncHandler,claimProblem,notesProblem,ISSUER,AUDIENCE,WORKFLOW_REF,REPOSITORY} from '../supabase/functions/release-notes-sync/handler.mjs';
+import {createReleaseNotesSyncHandler,claimProblem,notesProblem,KEYS_REFRESH_SECONDS,ISSUER,AUDIENCE,WORKFLOW_REF,REPOSITORY} from '../supabase/functions/release-notes-sync/handler.mjs';
 
 const subtle = webcrypto.subtle;
 const enc = obj => Buffer.from(JSON.stringify(obj)).toString('base64url');
@@ -12,7 +12,7 @@ const good = {iss: ISSUER, aud: AUDIENCE, exp: NOW + 300, nbf: NOW - 10, reposit
   job_workflow_ref: WORKFLOW_REF, event_name: 'push', sha: SHA};
 const NOTES = {schema: 1, current: '11/15-1', notes: [{v: '11/15-1', date: '2026-11-15', changes: ['가상 바뀐 점'], checks: []}]};
 
-async function setup() {
+async function setup({clock = () => NOW} = {}) {
   const pair = await subtle.generateKey({name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256'}, true, ['sign', 'verify']);
   const other = await subtle.generateKey({name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256'}, true, ['sign', 'verify']);
   const pub = await subtle.exportKey('jwk', pair.publicKey);
@@ -29,7 +29,7 @@ async function setup() {
     return new Response('no', {status: 404});
   };
   const env = name => ({SUPABASE_URL: 'https://example.invalid', SUPABASE_SERVICE_ROLE_KEY: 'service-key'})[name];
-  const handle = createReleaseNotesSyncHandler({env, fetchImpl, subtle, now: () => NOW});
+  const handle = createReleaseNotesSyncHandler({env, fetchImpl, subtle, now: clock});
   const post = (token, body = NOTES) => handle(new Request('https://x/functions/v1/release-notes-sync', {method: 'POST', headers: token ? {authorization: `Bearer ${token}`} : {}, body: JSON.stringify(body)}));
   return {sign, other, calls, handle, post};
 }
@@ -92,4 +92,16 @@ test('ORGMOVE2: 새 저장소 하나만 받고 옛 저장소·비슷한 이름·
   assert.equal((await post(await sign(good))).status, 200);
   assert.equal((await post(await sign({...good, repository: OLD}))).status, 401);
   assert.equal(calls.filter(c => c.url.endsWith('/rpc/app_release_notes_put')).length, 1);
+});
+
+test('모르는 열쇠 번호가 이어서 와도 공개 키 목록은 정한 간격에 한 번만 다시 받는다', async () => {
+  let at = NOW;
+  const {sign, calls, post} = await setup({clock: () => at}), asked = () => calls.filter(c => c.url.endsWith('/.well-known/jwks')).length;
+  for (let i = 0; i < 5; i++) assert.equal((await post(await sign(good, undefined, 'none' + i))).status, 401);
+  assert.equal(asked(), 1);
+  assert.equal((await post(await sign(good))).status, 200);
+  assert.equal(asked(), 1);
+  at = NOW + KEYS_REFRESH_SECONDS;
+  for (let i = 0; i < 3; i++) assert.equal((await post(await sign(good, undefined, 'none'))).status, 401);
+  assert.equal(asked(), 2);
 });
