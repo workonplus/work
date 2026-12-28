@@ -227,6 +227,9 @@ function addDays(date, n) {
 }
 
 const daysBetween = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / DAY);
+/** 해 없는 날짜가 '방금 지난 날'인가: 지난해의 그날이 오늘에서 이 날수 안. 앱의 글 속 날짜(app/when-in-text.mjs JUST_PAST)와 같은 수. */
+export const JUST_PAST_DAYS = 60;
+const justPast = (prev, today) => !!prev && daysBetween(prev, today) <= JUST_PAST_DAYS;
 
 // 날짜·시각 낱말 뒤: 붙는 말(쯤·경·까지·에·부터) 다음에 띄어쓰기나 끝.
 const TAIL = '(?:쯤|경)?(?:까지|에는|에|부터)?(?=[\\s\\u00a0\\u3000]|$)';
@@ -276,6 +279,9 @@ function takeDate(s, today, opts, { oneChar = true } = {}) {
     if (opts.prefer === 'past') {
       // 지난 기록을 볼 때(`하루 12/30`): 오늘보다 뒤면 지난해의 그 날.
       if (!date || date > today.date) date = ymd(today.y - 1, md[0], md[1]) || date;
+    } else if (date && date > today.date && justPast(ymd(today.y - 1, md[0], md[1]), today.date)) {
+      // 해가 바뀐 직후: 1월 초에 쓴 12/30은 며칠 전(지난해)의 그날이다. 올해 12월로 잡으면 1년 뒤가 된다 — 지난해로 두고 past로 알린다.
+      date = ymd(today.y - 1, md[0], md[1]);
     } else if (!date || daysBetween(date, today.date) > 180) {
       // 해 넘김: 여섯 달 넘게 지난 날짜는 다음 해로 본다(12월에 1/5 → 다음 해 1월 5일).
       // 그보다 가까운 지난 날짜는 올해로 두고 past로 알린다.

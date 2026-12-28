@@ -97,3 +97,58 @@ for(const kind of ['task','google']){
     await expect(modal).toBeVisible();
   });
 }
+
+// 기능 점검 12/28: 일정 수정 창·할 일 수정 창에서 메모를 고친 채 ✕·Esc·뒤로가기 = 묻지 않고 버려졌다 → 같은 물음 하나(mobile-modal-history.js guard).
+for(const kind of ['task','google']){
+  for(const width of [412,1280]){
+    test(`${kind==='task'?'할 일':'일정'} 수정 창: 메모를 고친 채 닫으면 묻고, 계속 쓰기면 글이 그대로(${width}px)`,async({page})=>{
+      const errors=[];page.on('pageerror',e=>errors.push(e.message));
+      await openList(page,width);
+      const selector=kind==='task'?'#gtTaskModal':'#ciGoogleModal',memo=page.locator(kind==='task'?'#gtEditNotes':'#ciGoogleMemo');
+      const modal=page.locator(selector),closeButton=modal.locator(kind==='task'?'[data-gt-close]':'#ciGoogleClose');
+      const ask=page.getByRole('alertdialog').filter({hasText:'쓰던 내용을 저장하지 않고 닫을까요?'});
+      const openEditor=async()=>{
+        if(kind==='task')await taskChip(page,'overflow-pending','#calendarDayList').click();
+        else await page.locator('#calendarDayList [data-google-event="overflow-event"]').click();
+        await expect(modal).toBeVisible();
+        if(kind==='task')await expect(page.locator('#gtEditDue')).toHaveValue('2026-10-21');
+        else await expect(page.locator('#ciGoogleSave')).toBeEnabled();
+      };
+      await openEditor();
+      // 고친 것이 없으면 묻지 않고 닫힌다
+      await closeButton.click();
+      await expect(modal).toBeHidden();
+      await expect(ask).toHaveCount(0);
+      await page.locator('.cal-cell[data-date="2026-10-21"] .cal-day').first().click();
+      await expect(page.locator('#calendarDayModal')).toBeVisible();
+      await openEditor();
+      await memo.fill('고친 메모 시험');
+      // ✕
+      await closeButton.click();
+      await expect(ask).toBeVisible();
+      await ask.getByRole('button',{name:'계속 쓰기',exact:true}).click();
+      await expect(ask).toHaveCount(0);
+      await expect(modal).toBeVisible();
+      await expect(memo).toHaveValue('고친 메모 시험');
+      // Esc(PC) · 뒤로가기(폰)
+      if(width>760){await memo.press('Escape')}
+      else{
+        await expect.poll(()=>page.evaluate(()=>history.state?.kptuOverlay)).toBe(selector.slice(1));
+        await page.evaluate(()=>history.back());
+      }
+      await expect(ask).toBeVisible();
+      await expect(modal).toBeVisible();
+      await ask.getByRole('button',{name:'계속 쓰기',exact:true}).click();
+      await expect(modal).toBeVisible();
+      await expect(memo).toHaveValue('고친 메모 시험');
+      if(width<=760)await expect.poll(()=>page.evaluate(()=>history.state?.kptuOverlay)).toBe(selector.slice(1));
+      // 닫기를 고르면 닫힌다
+      await closeButton.click();
+      await ask.getByRole('button',{name:'닫기',exact:true}).click();
+      await expect(modal).toBeHidden();
+      await expect(page.locator('#calendarView')).toBeVisible();
+      if(width<=760)await expect.poll(()=>page.evaluate(()=>history.state?.kptuOverlay)).toBeUndefined();
+      expect(errors).toEqual([]);
+    });
+  }
+}
