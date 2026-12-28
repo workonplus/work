@@ -278,7 +278,8 @@ export function createPlantMap({list, rt, places, rows, look, putPin, open, menu
   }
   window.addEventListener('pagehide', flushNudge);
 
-  async function show() { if (S.phase !== 'ready') { redraw(); await load(); redraw(); } else { await load({quiet: true}); redraw(); } }
+  // CC149: 받아 둔 그림이 있으면 바로 그리고, 뒤에서 다시 읽어 달라졌을 때만 한 번 더 그린다(전에는 답이 와야 눌린 표시도 바뀌었다).
+  async function show() { if (S.phase !== 'ready') { redraw(); await load(); redraw(); return; } const sign = () => JSON.stringify([...S.maps]), was = sign(); redraw(); await load({quiet: true}); if (sign() !== was) redraw(); }
   return {
     paint, load, show, pinned, unpin,
     get at() { return here()?.id || null; }, set at(id) { S.at = id; },

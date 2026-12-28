@@ -36,7 +36,7 @@ test('phone width and PC fullscreen share one fill-the-screen layout',()=>{
   assert.match(css,/#appView #hwpView \.hwp-lab\[data-focus\]\{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;/);
   assert.match(css,/\.hwp-lab\[data-focus\] \.hwp-lab-head\{display:none\}/);
   assert.match(css,/\.hwp-lab\[data-focus\] \.hwp-lab-editor\{flex:1 1 auto;height:auto;min-height:0;/);
-  assert.match(css,/html:has\(#hwpView:not\(\.hidden\) \.hwp-lab\[data-focus\]\) :is\(\.mobile-tabs,\.mobile-shell-header\)\{display:none\}/);
+  assert.match(css,/html(?::where\([^)]*\))?:has\(#hwpView:not\(\.hidden\) \.hwp-lab\[data-focus\]\) :is\(\.mobile-tabs,\.mobile-shell-header\)\{display:none\}/);
 });
 
 test('fullscreen keeps the digit-key lock and falls back to filling the window',()=>{

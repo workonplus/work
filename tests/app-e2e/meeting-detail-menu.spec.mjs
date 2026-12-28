@@ -77,6 +77,8 @@ test('keyboard opens the ⋯ menu and [수정] opens the editor',async({page})=>
   await page.setViewportSize({width:412,height:900});// 팝업(폰) 쪽 초점 순서를 본다. PC는 세 번째 칸에 붙어 팝업이 없다.
   const f=await setup(page);
   await expect(page.locator('#mrdClose')).toBeFocused();// 창이 열린 뒤 처음 초점이 자리 잡은 다음에 ⋯로 옮긴다
+  await expect(page.locator('#mrdMore')).toBeVisible();// 창은 내용보다 먼저 뜬다(CC149). ⋯는 다 받은 뒤 나온다 — 그때도 초점은 [×] 그대로
+  await expect(page.locator('#mrdClose')).toBeFocused();
   await page.locator('#mrdMore').focus();await expect(page.locator('#mrdMore')).toBeFocused();await page.keyboard.press('Enter');
   await expect(page.locator('#mrdMoreMenu')).toBeVisible();
   await page.locator('#mrdMoreMenu [data-mrd-more="edit"]').click();

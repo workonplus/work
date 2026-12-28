@@ -34,8 +34,8 @@
 #appView #hwpView .hwp-lab[data-focus] .hwp-lab-status[data-state="error"]{white-space:normal}
 #appView #hwpView .hwp-lab[data-focus] .hwp-lab-editor{flex:1 1 auto;height:auto;min-height:0;border:0;border-radius:0}
 /* 화면 가득인 동안 폰 머리줄('HWP 편집' 겹친 제목)·아래 메뉴 줄은 그리지 않는다(가려진 채 Tab으로 닿지 않게). */
-html:has(#hwpView:not(.hidden) .hwp-lab[data-focus]){--kptu-mobile-tab-height:0px}
-html:has(#hwpView:not(.hidden) .hwp-lab[data-focus]) :is(.mobile-tabs,.mobile-shell-header){display:none}
+html:where([data-kptu-view="hwp"]):has(#hwpView:not(.hidden) .hwp-lab[data-focus]){--kptu-mobile-tab-height:0px}
+html:where([data-kptu-view="hwp"]):has(#hwpView:not(.hidden) .hwp-lab[data-focus]) :is(.mobile-tabs,.mobile-shell-header){display:none}
 /* 위 줄 [파일 ▾]·[저장 ▾] 메뉴 판(공용 anchored-menu). 콤팩트·톤다운. */
 .hwp-bar-panel{position:fixed;inset:auto;margin:0;box-sizing:border-box;padding:4px;border:var(--ds-line-width,1px) solid var(--ds-line,var(--kptu-border));border-radius:var(--ds-radius-control,8px);background:var(--kptu-surface);color:var(--kptu-ink);box-shadow:var(--kptu-shadow-float);z-index:1600;overflow:auto}
 .hwp-bar-panel[hidden]{display:none}

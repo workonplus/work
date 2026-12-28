@@ -180,8 +180,8 @@
 
 /* CALL-목록상세정리: 폰에서 '‹ 통화'·'‹ 업무 통화'·'‹ 소식'이 보일 때는 맨 위 화면 이름('통화')을 감춰 한 줄만 남긴다(바구니 상세와 같은 방식, ui-standard.css). */
 @media(max-width:760px){
-  html:has(#callsView:not(.hidden) :is([data-cf-back],[data-cf-box="work"])) #appView > .mobile-shell-header,
-  html:has(#telegramView:not(.hidden) :is([data-tg-back]:not([data-tg-roomback]),[data-tg-shelf-back])) #appView > .mobile-shell-header{ display:none; }
+  html:where([data-kptu-view="calls"]):has(#callsView:not(.hidden) :is([data-cf-back],[data-cf-box="work"])) #appView > .mobile-shell-header,
+  html:where([data-kptu-view="telegram"]):has(#telegramView:not(.hidden) :is([data-tg-back]:not([data-tg-roomback]),[data-tg-shelf-back])) #appView > .mobile-shell-header{ display:none; }
   /* S70-57: 방 상세(‹ 소식에 data-tg-roomback)는 머리 줄을 남긴다 — 그 줄의 맨 위 칸이 '텔레그램 소식에서 찾기'(그 방 찾기)다. */
   /* UI-화면정리 C(B① 위쪽 빈 띠): 이름을 감춘 머리줄이 빈 채로 남고 그 아래에 '‹ 통화'·'‹ 소식' 줄이 따로 있어 위쪽 70~80px이 비었다.
      UI-머리줄겹침(2026-10-30): 빈 위 머리줄을 위에서 접고(display:none), '‹' 줄은 음수 여백 없이 제자리에서 첫 줄이 된다(위에 다른 칸이 있으면 그 아래). */

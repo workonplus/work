@@ -181,7 +181,7 @@ body.kptu-mobile-keyboard #basketView .basket-approval-footer { position:static;
 @media(max-width:760px){
   /* 폰: 노트 읽기·수정도 메모처럼 위 머리줄의 "바구니" 자리에 '‹ 노트'·[복사]·[⋯]가 올라간다(UI-화면정리 C: 정리함 상세의 '‹ 정리함'처럼 뒤로 가기 표시). */
   /* UI-머리줄겹침: 음수 여백으로 끌어올리지 않는다. 비어 버린 위 머리줄을 접고, 이 줄은 제자리(위에 다른 칸이 있으면 그 아래)에 둔다(ui-standard.css 정리함 상세와 같음). */
-  html:has(#basketView:not(.hidden) > [data-note-host]:not([hidden]) > [data-note-detail]:not([hidden])) #appView > .mobile-shell-header{ display:none; }
+  html:where([data-kptu-view="basket"]):has(#basketView:not(.hidden) > [data-note-host]:not([hidden]) > [data-note-detail]:not([hidden])) #appView > .mobile-shell-header{ display:none; }
   #appView #basketView > [data-note-host] > [data-note-detail] > .basket-detail-head > .note-head-main{ justify-content:flex-end; }
 }
 /* BASKET-본문폭(폰·PC 공통): 업데이트 카드는 제목 줄만 오른쪽 버튼([원문 보기]·[복사]) 자리를 비우고, 그 아래 글·표는 카드 오른쪽 끝까지 쓴다.
@@ -733,7 +733,7 @@ html.nb-drag-on, html.nb-drag-on body { overscroll-behavior:none; }
 #appView #basketView [data-basket-selected]{ background:var(--kptu-primary-soft); box-shadow:var(--kptu-shadow-select); }
 /* 폰 틀(600~760px): 상세가 열려도 목록이 보이므로 앱 머리(화면 이름)를 그대로 둔다(접은 폰은 ui-standard.css 규칙대로 숨김). */
 @media(min-width:600px) and (max-width:760px){
-  html:has(#basketView.basket-split:not(.hidden)) body #appView > .mobile-shell-header:not([hidden]){ display:flex; }
+  html:where([data-kptu-view="basket"]):has(#basketView.basket-split:not(.hidden)) body #appView > .mobile-shell-header:not([hidden]){ display:flex; }
 }
 
 /* FAMILY-기억알림: '잊지 말기' 화면 맨 위 '가족 · 기억할 것' 칸(family-remind.js). 모양은 공용 상자(ui-standard.css 상자, tone forget) 그대로 — 여기서는 자리만. */

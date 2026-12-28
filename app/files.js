@@ -328,7 +328,14 @@ const JOB_POLL_MS = 2000;
 // ---------- 서버 ----------
 // query = 답 줄에 입히는 주소 조건(차례·limit — 쪽으로 나눠 읽는 app_cloud_list만 쓴다).
 const rpc = (name, body, query = '') => rt().api(`/rest/v1/rpc/${name}${query ? '?' + query : ''}`, {method: 'POST', body, singleFlight: false});
-const edge = (action, body = {}) => rt().api(FN, {method: 'POST', body: {action, ...body}, singleFlight: false, timeoutMs: 30000});
+const READS = new Set(['status', 'sync', 'folder', 'job_list', 'media-url', 'open-url', 'thumb', 'media', 'preview']);
+let wrote = 0; // 이 화면이 쓴 횟수(보낼 때·끝날 때 +1): 받아 둔 묶음 줄이 옛것인지 본다
+const noteWrite = () => { wrote++; shelfHeld.clear(); };
+const edge = (action, body = {}) => {
+  const out = rt().api(FN, {method: 'POST', body: {action, ...body}, singleFlight: false, timeoutMs: 30000});
+  if (!READS.has(action)) { noteWrite(); void out.then(noteWrite, noteWrite); }
+  return out;
+};
 const codeOf = e => String(e?.message || (e?.status ? 'http_' + e.status : '') || '');
 // 그림·PDF·글 바이트(썸네일·원본·미리보기 PDF). 응답이 JSON이면 서버 오류 코드.
 async function bytes(body, {range = ''} = {}) {
@@ -560,6 +567,7 @@ function setWhere(p, where, {keepPreview = false, down = false} = {}) {
 async function loadList(p, {quiet = false} = {}) {
   const where = p.where, scope = state.scope, seq = ++p.seq;
   if (!where) return;
+  const writes = wrote;
   p.part = false; // 첫 쪽만 그린 표시는 그 읽기(seq)의 것 — 새 읽기가 시작되면 지운다(다른 폴더로 옮긴 칸에 남지 않게)
   if (p.loaded && !p.fresh) { p.fresh = true; paintTop(); }
   try {
@@ -615,6 +623,7 @@ async function loadList(p, {quiet = false} = {}) {
       if (!p.trail.length && !p.rows.length) return setWhere(p, {source: where.source, parent: null}, {keepPreview: true});
     }
     if (where.shelf === 'starred') state.stars = starCount(p.rows);
+    if (where.shelf && writes === wrote) shelfHeld.set(shelfKey(where.shelf), p.rows);
     recordCounts(p, scope);
     if (where.source) {
       state.children.set(folderKey(where.source, where.parent), p.rows.filter(r => r.is_folder));
@@ -951,8 +960,12 @@ function twoNames(source, id) {
   const me = at(id), up = me?.up ? at(me.up) : null;
   return [{depth: 0, name: me?.name}, {depth: 1, name: up?.name}];
 }
+// CC149: 묶음(별표·큰 파일)도 한 번 받은 줄로 바로 그리고 새로 읽은 뒤 바뀐 줄만 고친다. 켜 둔 출처가 다르면 다른 줄. 무엇이든 쓰면(별표·옮기기·휴지통 …) 버린다(edge).
+const shelfHeld = new Map();
+const shelfKey = shelf => `${state.scope}|${shelf}|${cloudOn().join(',')}`;
 function rememberedRows(where, p) {
-  if (!where?.source || where.shelf) return null;
+  if (where?.shelf) { const rows = shelfHeld.get(shelfKey(where.shelf)); return rows ? {rows, trail: []} : null; }
+  if (!where?.source) return null;
   const k = folderKey(where.source, where.parent), e = SOURCES.includes(where.source) ? state.views.get(k) : null;
   // 이어 받는 폴더: 지금 정렬로 받아 둔 첫 쪽만(다른 정렬의 줄을 섞지 않는다).
   if (e && !e.small) {

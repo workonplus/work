@@ -24,7 +24,7 @@ import {RECENT_UPLOAD_LIMIT,RECENT_UPLOAD_MORE,recentUploads,isNewUpload,uploadT
 import {hiddenCategories,activeSubcategory,chipOrder,categoryCounts} from './category-chips.js';
 import {createChoiceSheet} from './choice-sheet.js';
 // S52-01 ③c UI-사업영역조직고르기창: 자료 올리기·정보 수정의 사업영역, 여러 개 바꾸기의 사업영역·담당조직은 모든 화면과 같은 고르기 창.
-import {openAreaOrgPicker,usedKeysNow,catalogAreas,orderedOrgGroups,areaTree,areaChipText} from './area-org-picker.js';
+import {openAreaOrgPicker,usedKeysNow,warmUsedKeys,catalogAreas,orderedOrgGroups,areaTree,areaChipText} from './area-org-picker.js';
 import {pickedFrom,offFrom,togglePick,isPicked,pickLabel,pickValue,pickCount} from './library-category-pick.mjs';
 import {nodeDocumentIds,toggleAll,allSelected,someSelected,pruneSelected} from './library-select.js';
 import {readTrashKind} from './trash-rpc.js'; // TRASH-자료실자료 ③: '휴지통 N' 건수만 여기서 읽는다(휴지통 창·지우기 길 library-trash.js는 누를 때 부른다)
@@ -378,7 +378,7 @@ function luSetUploadOrg(org){luUploadOrg=normalizeUploadOrganization(org);luRend
 // (기존 서버 기능, 서버 변경 없음). 창을 새로 열면 지워진다. 분류·제목·날짜는 AI 자동 채우기(luAiFill)가 프로젝트·담당조직 올리기와 똑같이 채운다.
 // ORG-자료더하기먹통: 자료 등록 창을 여는 한 길. 다른 화면 버튼(#newDocumentBtn)을 .click()으로 대신 누르지 않고, 그 버튼이 쓰는 같은 열기 함수(team.js)를 직접 부른다.
 // 창을 새로 열 때 지우는 값(고른 파일·사업영역·담당조직·사업 보고)은 버튼을 눌렀을 때와 똑같이 지운다. 창이 열렸으면 true.
-function luOpenUploadWindow(){const open=window.KPTUDocumentModal?.open;if(typeof open!=='function')return false;luResetUploadSelection();luRenderUploadProject('');luSetUploadOrg(null);luSetUploadMeeting(null);luSetUploadFolder(null);open();return true}
+function luOpenUploadWindow(){const open=window.KPTUDocumentModal?.open;if(typeof open!=='function')return false;warmUsedKeys();luResetUploadSelection();luRenderUploadProject('');luSetUploadOrg(null);luSetUploadMeeting(null);luSetUploadFolder(null);open();return true}
 let luUploadMeeting=null;
 function luRenderUploadMeeting(){const picker=document.querySelector('#documentModal .library-file-block');if(!picker)return;let p=picker.querySelector('#libraryUploadMeeting');if(!luUploadMeeting){p?.remove();return}if(!p){p=document.createElement('p');p.id='libraryUploadMeeting';p.className='status ok';picker.querySelector('#librarySelectedFiles')?.insertAdjacentElement('beforebegin',p)}p.textContent=uploadMeetingLabel(luUploadMeeting)}
 function luSetUploadMeeting(meeting){luUploadMeeting=normalizeUploadMeeting(meeting);luRenderUploadMeeting()}
