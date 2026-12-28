@@ -127,7 +127,8 @@ for (const [width, height] of [[1280, 800], [884, 1000]]) test(`왼쪽 메뉴 ${
   for (const [view, label] of [['mind', '휴식'], ['diary', '일기']]) {
     await expect(page.locator(`#appView > .app-nav [data-view="${view}"]`)).toHaveCount(1);
     // LOOK-다섯가지 ⑤: 펼친 폴드는 지금 묶음만 펼쳐져 있으니 닫힌 [생활]은 먼저 눌러 펼친다.
-    if (!await side(page, 'life').isVisible()) await page.locator('#appView > .app-nav .nav-btn[data-menu-id="life"]').click();
+    const group = page.locator('#appView > .app-nav .nav-btn[data-menu-id="life"]');
+    if (await group.getAttribute('aria-expanded') === 'false') await group.click();
     await side(page, 'life').locator(`[data-view="${view}"]`).click(); await on(page, view);
     await expect(page.locator('#appView > .app-nav .nav-sub [aria-current]')).toHaveText(label);
     await expect(page.locator('#appView > .app-nav .nav-btn[data-menu-id="life"]')).toHaveClass(/active/); await expect(page.locator('#appView > .app-nav .nav-btn[data-menu-id="calendar"]')).not.toHaveClass(/active/);

@@ -1,5 +1,6 @@
 import { appOrigin } from './helpers/test-origin.mjs';
 import {clickView} from './helpers/shell-navigation.mjs';
+import {laidOutBox} from './helpers/laid-out.mjs';
 import { test, expect } from '@playwright/test';
 import { enterLogin } from './helpers/login-entry.mjs';
 import { closeProjectDetail, expectProjectDetail } from './helpers/project-detail.mjs';
@@ -80,7 +81,7 @@ async function pcCompactAdd(page,selector){const el=page.locator(selector);await
 // UI-디자인기준 3/3 3부(8-9e-3): 일정 [Google Calendar] 설정 칸 버튼(2/3 원장 ③, calendar-health.js의 !important 정리)·공용 창 버튼도 새 기준.
 const dsViews=new Set(['projects','meetings','team','calendar']);
 // LOOK-다섯가지 ③④(2026-12-28 사용자 결정): 화면의 만드는 단추는 부품 하나(.ds-new) — PC 32px 테두리 글자 단추(누르는 범위 44px), 폰은 아래 오른쪽에 떠 있는 44×44 [+].
-async function phoneFab(page,selector){const el=page.locator(selector);await expect(el).toBeVisible();const b=await el.boundingBox();expect([b.width,b.height],selector).toEqual([44,44]);expect(await el.evaluate(n=>getComputedStyle(n).position),selector).toBe('fixed');expect(b.x+b.width,selector).toBeLessThanOrEqual(page.viewportSize().width);expect(b.y+b.height,selector).toBeLessThanOrEqual((await page.locator('.mobile-tabs').boundingBox()).y);}
+async function phoneFab(page,selector){const el=page.locator(selector);await expect(el).toBeVisible();const b=await el.boundingBox();expect([b.width,b.height],selector).toEqual([44,44]);expect(await el.evaluate(n=>getComputedStyle(n).position),selector).toBe('fixed');expect(b.x+b.width,selector).toBeLessThanOrEqual(page.viewportSize().width);expect(b.y+b.height,selector).toBeLessThanOrEqual((await laidOutBox(page.locator('.mobile-tabs'))).y);}
 const fabs=new Set(['#newEventBtn','#newDocumentBtn','#newMeetingBtn','#newProjectBtn']);
 for(const width of [390,1440])test('D-button list sizes and compact exclusions '+width,async({page,browser})=>{
  await page.setViewportSize({width,height:900});await boot(page);

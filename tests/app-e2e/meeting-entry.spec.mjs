@@ -252,7 +252,7 @@ for(const width of [412,1280])test(`meeting follow-ups take the date written in 
   await fillRecordText(page.locator('#meetingTranscript'),'결과');
   const title=page.locator('#meetingActionTitle');
   await title.fill('9월 25일까지 가상 자료');await page.locator('#meetingActionAdd').click();
-  await expect(page.locator('#meetingActionList .gt-due')).toContainText('9. 25.');
+  await expect(page.locator('#meetingActionList .gt-due')).toContainText('9.25 (금)');
   await title.fill('9월 28일 가상 점검');await page.locator('#meetingActionAdd').click();
   await page.locator('#meetingActionList [data-meeting-action-edit]').nth(1).click();
   await page.locator('#meetingActionDue').fill('');
@@ -605,17 +605,15 @@ for(const width of [320,360,390,760]){
     // FILTER-전체글자: 상자 줄 맨 앞은 흐린 이름 '종류:' — 그 이름이 줄 왼쪽 끝, 상자는 바로 뒤.
     const lead=inChip?s:await page.locator('#reportFilterBar [data-filter-name=kind]').boundingBox();
     expect(lead.x).toBeCloseTo(b.x,0);if(!inChip)expect(s.x-(lead.x+lead.width)).toBeLessThanOrEqual(12);
-    // 폰·폴드: 머리 줄 오른쪽 끝 순서 … n건 ……… 찾기 · [+](SAVED-머리한줄, S71-43) — [+]는 #reportTop 밖, 찾기 오른쪽 줄 맨 끝.
+    // 폰·폴드: 머리 줄 오른쪽 끝 순서 … n건 ……… 찾기 · [+](SAVED-머리한줄, S71-43) — LOOK-다섯가지 ④: [+]는 머리 줄이 아니라 아래 오른쪽에 떠 있다.
     if(width<=760){const [head,find]=await Promise.all([page.locator('#appView > .mobile-shell-header').boundingBox(),page.locator('#appView > .mobile-shell-header > .mobile-shell-find').boundingBox()]);
-      expect(t.x+t.width).toBeLessThanOrEqual(find.x+0.5);expect(find.x+find.width).toBeLessThanOrEqual(btn.x+0.5);
-      expect(btn.x+btn.width).toBeLessThanOrEqual(head.x+head.width+0.5);expect(head.x+head.width-(btn.x+btn.width)).toBeLessThanOrEqual(16)}
-    else expect(btn.x+btn.width).toBeCloseTo(t.x+t.width,0);
-    expect(s.y+s.height/2).toBeCloseTo(btn.y+btn.height/2,0);
-    expect(b.x+b.width).toBeLessThanOrEqual(btn.x);
+      expect(b.x+b.width).toBeLessThanOrEqual(find.x+0.5);expect(find.x+find.width).toBeLessThanOrEqual(head.x+head.width+0.5);
+      expect(btn.y).toBeGreaterThan(head.y+head.height+300);expect(btn.x+btn.width).toBeLessThanOrEqual(width);
+      expect(s.y+s.height/2).toBeCloseTo(find.y+find.height/2,0)}
+    else{expect(btn.x+btn.width).toBeCloseTo(t.x+t.width,0);expect(s.y+s.height/2).toBeCloseTo(btn.y+btn.height/2,0);expect(b.x+b.width).toBeLessThanOrEqual(btn.x)}
     expect(b.height).toBeLessThanOrEqual(48);
     if(width<=760){
-      // 폰: [+]는 떠 있는 동그라미가 아니라 맨 윗줄 오른쪽 32px 작은 아이콘.
-      expect(await button.evaluate(el=>getComputedStyle(el).position)).not.toBe('fixed');expect(btn.width).toBe(32);expect(btn.height).toBe(32);
+      expect(await button.evaluate(el=>getComputedStyle(el).position)).toBe('fixed');expect(btn.width).toBe(44);expect(btn.height).toBe(44);
       await expect(button).toHaveAttribute('aria-label','사업 관리 추가');
     }else{
       expect(btn.height).toBeCloseTo(32,0);/* BIZ-머리한줄: 작은 [+] 하나가 줄 끝 */
@@ -1052,7 +1050,8 @@ for(const width of [390])test(`meeting Google follow-up row stays usable at ${wi
   // 할 일 화면과 같은 줄: 동그라미 · 이름 · 기한 · ⋯
   await expect(row.locator('.gt-due')).not.toBeEmpty();
   const box=await row.boundingBox(),menu=await row.locator('[data-mrd-task-menu]').boundingBox();
-  expect(menu.width).toBeGreaterThanOrEqual(44);expect(menu.height).toBeGreaterThanOrEqual(44);
+  // LOOK-다섯가지 ①: ⋯는 보이는 폭 36px, 누르는 범위(::after) 44px.
+  expect(await row.locator('[data-mrd-task-menu]').evaluate(el=>parseFloat(getComputedStyle(el,'::after').width))).toBeGreaterThanOrEqual(44);expect(menu.height).toBeGreaterThanOrEqual(44);
   expect(menu.y).toBeLessThan(box.y+box.height/2);
   expect(await row.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
 });

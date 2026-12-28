@@ -82,7 +82,7 @@ for(const size of SIZES)test(`${size.width}×${size.height}: PC 틀 — 모든 �
     const head=size.rail?await button.evaluate(el=>{const h=el.matches('.nav-btn')?el:el.closest('.nav-sub')?.previousElementSibling;return h?.nextElementSibling?.classList.contains('nav-sub')?h.dataset.menuId:''}):'';
     if(head){
       const h=nav(page).locator(`.nav-btn[data-menu-id="${head}"]`),rows=h.locator('xpath=following-sibling::*[1]'),was=await page.evaluate(()=>window.KPTURouter?.current);
-      if(!await rows.isVisible())await h.click();
+      if(await h.getAttribute('aria-expanded')==='false')await h.click();
       await expect(rows,name).toBeVisible();expect(await page.evaluate(()=>window.KPTURouter?.current),name+' 펼치기만').toBe(was);
       await (sub?button:rows.locator('.nav-sub-btn:visible').first()).click();
     }else{await expect(button,name).toBeVisible();await button.click();}

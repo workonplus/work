@@ -731,7 +731,7 @@ const journalLook=page=>page.evaluate(()=>{
  const cs=sel=>getComputedStyle(document.querySelector(sel));
  const heads=[...document.querySelectorAll('#journalRoot .journal-schedule-head h4, #journalRoot [data-journal-done-day] h4, #journalRoot .journal-report-title')].map(e=>{const c=getComputedStyle(e);return {text:(e.firstChild?.textContent||'').trim(),size:c.fontSize,weight:Number(c.fontWeight)};});
  const subs=[...document.querySelectorAll('#journalRoot [data-journal-report] [data-journal-group] > h5')].map(e=>getComputedStyle(e).fontSize);
- const item=cs('#journalRoot [data-journal-group] .journal-item-open');
+ const item=cs('#journalRoot [data-journal-group] li:not(.ds-task) > .journal-item-open');
  return {heads,subs,item:item.fontSize};
 });
 test('PC 하루 카드 모양: 큰 제목(그날 일정·할 일·오늘 한 일·주간 보고 재료) 같은 크기 굵게(15px), 칸 이름·내용 14px, 오늘 한 일 칸에 줄 목록 없음 1280',async({page})=>{
@@ -904,7 +904,7 @@ for(const width of [412,1280])test(`[주간 정리] 5. 주요 일정 머리 줄�
  await openJournal(page,width);
  await openWeekly(page);
  const head=weekly(page,'calendar').locator('h5');
- await expect(head).toHaveText('10월 12일(월) ~ 10월 25일(일)');
+ await expect(head).toHaveText('10.12~10.25');
  // 화면이 한 번 더 그려질 수 있어(떨어진 마디의 계산 값은 빈 글자) 값이 맞을 때까지 다시 잰다.
  const measure=()=>head.evaluate(h=>{if(!h.isConnected)return null;const cs=getComputedStyle(h),root=getComputedStyle(document.documentElement);
   const ask=document.querySelector('#journalRoot [data-journal-weekly="ask"] > .journal-weekly-sub'),chapter=h.closest('[data-journal-weekly-chapter]')?.querySelector(':scope > h4');
@@ -977,7 +977,7 @@ for(const width of [390,1440])test(`[주간 정리] 탭: 상집보고 순서(1. 
  await expect(weekly(page,'orgs')).not.toContainText('진행상황 업데이트');
  // 5. 주요 일정: 다음 주 월요일부터 2주(10/12~10/25), 일 | 시간/내용/장소 | 참석자, 휴가는 표 아래 ※ 줄, 일기 표시 일정은 없다.
  const cal=weekly(page,'calendar');
- await expect(cal.locator('h5')).toHaveText('10월 12일(월) ~ 10월 25일(일)');
+ await expect(cal.locator('h5')).toHaveText('10.12~10.25');
  // WEEKLY-일정정돈 A: 머리줄 없이 날짜별 묶음(날짜 칸 한 번), 칸 안은 시간 · 내용 · 장소(둘째 줄).
  await expect(cal.locator('thead')).toHaveCount(0);
  await expect(cal.locator('tbody th')).toHaveText(['10.13.(화)','10.14.(수)~10.15.(목)']);
@@ -1095,7 +1095,7 @@ test('[주간 정리] 주 넘기기: 빈 주는 칸마다 빈 안내, [이번 �
  // 참고 재료 묶음은 없다(WEEKLY-주간정리다듬기 ④).
  await expect(page.locator('#journalRoot [data-journal-weekly-quiet-notes]')).toHaveCount(0);
  // 5. 주요 일정은 그 주 다음 월요일부터 2주(10/19~11/1)로 다시 읽는다.
- await expect(weekly(page,'calendar').locator('h5')).toHaveText('10월 19일(월) ~ 11월 1일(일)');
+ await expect(weekly(page,'calendar').locator('h5')).toHaveText('10.19~11.1');
  await expect(page.locator('#journalRoot [data-weekly-flow-top] .weekly-flow-top-text')).toContainText('10.19.(월)');
  await expect(weekly(page,'calendar').locator('tbody th')).toHaveText(['10.27.(화)']);
  await expect(weekly(page,'calendar').locator('[data-journal-weekly-vacation]')).toHaveText('※ 휴가: 10/23(금) 연차');
@@ -2640,10 +2640,10 @@ for(const width of [390,1280])test(`[업무일지] 할 일 동그라미: 누르�
  await expect(itemTexts(page,'done')).toHaveText(['보도자료 배포']);
  const circle=taskRowOf(page,'todo','t-today').locator('.journal-check');
  await expect(circle).toHaveAttribute('aria-label','오늘 마감 할 일 완료');
- // 점(•)이 아니라 동그라미: 줄 앞 글자 없음, 28px 칸 안에 18px 동그라미.
+ // 점(•)이 아니라 동그라미: 줄 앞 글자 없음, 다른 화면의 할 일 줄과 같은 18px 동그라미·누르는 범위 44px(LOOK-다섯가지 ①).
  // 업무일지는 자료가 올 때마다 할 일 칸을 다시 그린다. 붙어 있는 줄에서 읽고 잰다.
  await expect.poll(()=>pseudoContent(taskRowOf(page,'todo','t-today'))).toBe('none');
- const box=await laidOutBox(circle);expect(box.width).toBeLessThanOrEqual(32);expect(box.height).toBeLessThanOrEqual(32);
+ const box=await laidOutBox(circle);expect([box.width,box.height]).toEqual([44,44]);
  await circle.click();
  await expect(itemTexts(page,'todo')).toHaveCount(0);
  await expect(itemTexts(page,'done')).toHaveText(['보도자료 배포','오늘 마감 할 일']);
@@ -3827,7 +3827,7 @@ for(const width of [412,1280])test(`[주간 정리] 2. 1) 첫 칸 묶음: 주 �
  const shape0=await shape();
  // ① 지난주로 갔다가 다시 이 주로.
  await page.locator('#journalRoot [data-journal-prev]').click();
- await expect(page.locator('#journalRoot [data-journal-weekly-title]')).toContainText('11월 9일');
+ await expect(page.locator('#journalRoot [data-journal-weekly-title]')).toContainText('11.9~11.15');
  await page.locator('#journalRoot [data-journal-next]').click();
  await expect(heads).toHaveText(['가상 묶음','사업영역 나'],{timeout:15000});
  await expect(box.locator('tbody tr[data-bp-area="사업영역 가"] .biz-sub-head')).toHaveText(['◦ 세부 과제 가-1']);
@@ -4563,7 +4563,7 @@ for(const width of [412,1440])test(`[주간 정리] 5. 주요 일정·참고 [+ 
  // WEEKLY-일정정돈 A: 머리 글자가 길어 한 줄에 다 못 들어가면 단추 묶음이 머리 바로 아래 줄 오른쪽으로(머리 글자는 접거나 자르지 않음).
  expect(headLine(head,add)).toBe(true);expect(add.x+add.width).toBeGreaterThan(head.x+head.width/2);expect(add.height).toBeLessThanOrEqual(32);
  // WEEKLY-파일칸고정풀기 덧붙임(사용자 11/29 06:46 "· 다음 주 월요일부터 2주 문구는 불필요"): 머리 줄은 날짜 범위만, 폰 412에서도 글자 한 줄.
- await expect(calBox(page).locator(':scope > h5')).toHaveText('10월 12일(월) ~ 10월 25일(일)');
+ await expect(calBox(page).locator(':scope > h5')).toHaveText('10.12~10.25');
  expect(await calBox(page).locator(':scope > h5').evaluate(h=>{const r=document.createRange();r.selectNodeContents(h);return new Set([...r.getClientRects()].filter(x=>x.width>0).map(x=>Math.round(x.top))).size;})).toBe(1);
  // 더하기: 날짜(표의 2주 안만)·시간·내용·장소 — 2) 주요 일정 줄과 같은 칸. 날짜가 2주 밖이면 저장하지 않는다.
  await calBox(page).locator('[data-journal-hand-add="calendar"]').click();
@@ -5964,7 +5964,7 @@ for(const [width,height] of [[360,800],[412,900]])test(`WEEKLY-일정수정한�
  await openJournal(page,width);await openWeekly(page);await openDraft(page);
  const cal=weekly(page,'calendar'),day=cal.locator('tr[data-journal-schedule-day="2026-10-13"]');
  await expect(day).toHaveCount(1);
- // 머리 줄('10월 12일(월) ~ 10월 25일(일)')은 한 줄(굵기·크기는 보통·--ds-text-meta — WEEKLY-일정머리줄 시험이 지킴).
+ // 머리 줄('10.12~10.25')은 한 줄(굵기·크기는 보통·--ds-text-meta — WEEKLY-일정머리줄 시험이 지킴).
  const head=await cal.locator(':scope > .journal-weekly-sub').evaluate(h=>{const range=document.createRange();range.selectNodeContents(h);return new Set([...range.getClientRects()].map(x=>Math.round(x.top))).size;});
  expect.soft(head,'머리 줄 한 줄').toBe(1);
  await day.evaluate(e=>e.scrollIntoView({block:'center'}));

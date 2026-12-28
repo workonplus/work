@@ -102,10 +102,11 @@ for (const size of SIZES) test(`③④ 만드는 단추는 모든 화면에서 �
       const head = document.querySelector('#appView > .mobile-shell-header'), dock = [...document.querySelectorAll('#appView :is(.orgbiz-tabs,.rd-bar,.menu-sub-tabs-dock)')].find(e => e.checkVisibility()), tabs = document.querySelector('.mobile-tabs');
       const pad = el.closest('.view-panel') || document.querySelector('#appView > .view-panel:not(.hidden)'), after = parseFloat(getComputedStyle(pad, '::after').height) || 0;
       return {look: [c.height, c.position, c.backgroundColor, c.color, c.borderTopWidth, c.borderTopColor, c.borderTopLeftRadius, c.fontSize, c.fontWeight, c.boxShadow, ...(phone ? [r.right, r.bottom, r.width].map(Math.round) : [])].join('|'), fill: c.backgroundColor === c.color,
+        off: phone ? 0 : Math.max(0, ...[...el.parentElement.children].filter(e => e !== el && e.checkVisibility() && e.offsetHeight).map(e => { const b = e.getBoundingClientRect(); return Math.abs(b.top + b.height / 2 - r.top - r.height / 2); })),
         above: phone ? Math.round((dock || tabs).getBoundingClientRect().top - r.bottom) : 0, room: phone ? Math.max(parseFloat(getComputedStyle(el.closest('#areaWindow')?.querySelector('.area-window-body') || pad).paddingBottom), after) : 0,
         heads: phone ? [...head.querySelectorAll('button')].filter(b => b.checkVisibility() && getComputedStyle(b).position !== 'fixed' && /^\s*[+＋]/.test(b.textContent)).length : 0};
     }, phone); return !!got; }).toBe(true);
-    looks.push(got.look);
+    looks.push(got.look); expect(got.off, `${name}: 같은 줄 가운데`).toBeLessThanOrEqual(2);
     if (phone) { expect(got.above, `${name}: 하단바·전환 줄 위`).toBeGreaterThan(0); expect(got.heads, `${name}: 머리 줄 +`).toBe(0); expect(got.room, `${name}: 끝까지 내리면 마지막 줄이 [+] 위에 오게 비운 몫`).toBeGreaterThanOrEqual(64); }
   });
   expect([...new Set(looks)]).toHaveLength(1);
@@ -113,8 +114,8 @@ for (const size of SIZES) test(`③④ 만드는 단추는 모든 화면에서 �
 test('④ 폰: 끝까지 내리면 마지막 줄이 [+] 위에 있다 (412)', async ({page}) => {
   await start(page, [412, 915]); await clickView(page, 'calendar');
   await expect(page.locator('#calendarList .clv-more')).toBeVisible();
-  await page.evaluate(() => document.scrollingElement.scrollTo(0, 1e6));
-  await expect.poll(() => page.evaluate(() => document.querySelector('#newEventBtn').getBoundingClientRect().top - document.querySelector('#calendarList .clv-more').getBoundingClientRect().bottom)).toBeGreaterThanOrEqual(0);
+  // 끝에 닿으면 다음 14일이 저절로 붙으므로 잴 때마다 다시 끝까지 내린다.
+  await expect.poll(() => page.evaluate(() => { document.scrollingElement.scrollTo(0, 1e6); return document.querySelector('#newEventBtn').getBoundingClientRect().top - document.querySelector('#calendarList .clv-more').getBoundingClientRect().bottom; })).toBeGreaterThanOrEqual(0);
 });
 
 // ⑤ 펼친 폴드 왼쪽 메뉴

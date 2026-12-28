@@ -1302,7 +1302,7 @@ html #appView > .app-nav :is(.nav-btn,.nav-sub-btn,.sidebar-brand):not(.active,[
    PC 틀(761px~): 화면 첫 줄의 작은 테두리 단추 [+ ○○](검은 채움 없음). 폰 틀(~760px): 아래 오른쪽에 떠 있는 [+] 하나 — 머리 줄에는 +를 두지 않는다.
    단추(누르는 처리·이름)는 그대로이고 모양·자리만 이 한 곳이 정한다. 화면마다 덮지 않는다(tests/app-e2e/look-five.spec.mjs가 화면 표로 잰다).
    하단바·전환 줄 위에 뜨고, 목록 끝은 --ds-new-room만큼 비어 마지막 줄이 가리지 않는다. 올리기 알림은 단추 위로 올라간다(upload-progress.js). 자판이 열리면 숨는다(UI-자판가림). */
-button.ds-new:not(#_ #_ #_){ position:relative; box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center; flex:none; width:auto; min-width:0; height:var(--ds-compact-height); min-height:var(--ds-compact-height); margin:0; padding:0 var(--ds-compact-pad-x);
+button.ds-new:not(#_ #_ #_){ position:relative; box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center; flex:none; align-self:center; width:auto; min-width:0; height:var(--ds-compact-height); min-height:var(--ds-compact-height); margin:0; padding:0 var(--ds-compact-pad-x);
   border:var(--ds-line-width) solid var(--ds-line); border-radius:var(--ds-radius-control); background:var(--kptu-surface); box-shadow:none; color:var(--kptu-ink); font-family:inherit; font-size:var(--ds-text-button); font-weight:var(--ds-weight-medium); line-height:1; white-space:nowrap; cursor:pointer; }
 button.ds-new:not(#_ #_ #_)::before{ content:none; }
 button.ds-new:not(#_ #_ #_)::after{ content:""; position:absolute; inset:auto 0; top:calc(50% - var(--kptu-touch-target) / 2); width:auto; min-width:0; height:var(--kptu-touch-target); min-height:var(--kptu-touch-target); border-radius:0; }
