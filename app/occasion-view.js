@@ -118,7 +118,7 @@ function listHtml() {
     if (!d.occasions.length) body = emptyHtml('경조사가 없어요');
     else {
       body = groups(next, t).map(([name, list]) => `<h3 class="occ-gh">${name}</h3><div class="occ-lst">${list.map(x => rowHtml(x, t)).join('')}</div>`).join('');
-      if (!next.length && (find.empty || !past.length)) body += emptyHtml(find.empty ? '다가오는 경조사가 없어요.' : '맞는 경조사가 없어요.');
+      if (!next.length && (find.empty || !past.length)) body += emptyHtml(find.empty ? '다가오는 경조사가 없어요.' : '맞는 경조사가 없어요');
       if (past.length) body += `<h3 class="occ-gh"><button type="button" class="row-act" data-occ="past" aria-expanded="${openPast}">지난 것 ${past.length}건 ${chevHtml(false)}</button></h3>${openPast ? `<div class="occ-lst">${past.map(x => rowHtml(x, t)).join('')}</div>` : ''}`;
     }
   } else if (S.view === 'people') {
@@ -203,7 +203,7 @@ const FIND_FROM = 10; // 이보다 많으면 [이름 찾기]를 둔다(그 아�
 function giftRows(L) {
   const find = compileFind(L.find), all = giftsOf(occ(L.id), S.d.money);
   const rows = sortRows(all, S.sort.gifts, g => ({id: g.id, name: person(g.person_id)?.name || '', amounts: [g.amount]})).filter(g => find.empty || editingRow(g.id) || find.test(person(g.person_id)?.name || ''));
-  if (!rows.length) return find.empty ? '' : emptyHtml('맞는 사람이 없어요.');
+  if (!rows.length) return find.empty ? '' : emptyHtml('맞는 사람이 없어요');
   return rows.map(g => {
     const who = person(g.person_id)?.name || '', on = editingRow(g.id);
     return `<div class="occ-f occ-money" data-occ-money="${g.id}">${on ? ed(g.id, 'gname', who, `type="text" maxlength="${MAX.name}" list="occPeople" autocomplete="off" aria-label="이름: ${esc(who)}"`) : `<button type="button" class="row-act occ-read occ-read-name" data-occ="person" data-v="${g.person_id}">${esc(who)}</button>`}${amountCell(g.id, g.amount, `${DIR.in}: ${who}`)}${delCell(g.id, who)}</div>${keep(g.id, 'gname', who)}${keep(g.id, 'amount', won(g.amount))}`;

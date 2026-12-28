@@ -156,7 +156,7 @@ for (const [w, h] of SIZES) {
     // 다가오는 것: 지난 것도 접혀 있지 않고 맞는 줄만
     await box.fill('서다온'); await viewTab(page, 'up'); await expect(home(page).locator('[data-occ="open"]')).toHaveCount(1); await expect(home(page).locator('[data-occ="open"]')).toContainText('서다온');
     await box.fill('윤새벽'); await expect(home(page).locator('[data-occ="open"]')).toHaveCount(1);
-    await box.fill('없는가짜이름'); await expect(home(page)).toContainText('맞는 경조사가 없어요.');
+    await box.fill('없는가짜이름'); await expect(home(page)).toContainText('맞는 경조사가 없어요');
     // 합계로 가면 찾기를 비우고, 합계에서 찾으면 사람으로
     await viewTab(page, 'sum'); await expect(home(page).locator('.occ-yr')).toBeVisible();
     const again = await screenFind(page); await expect(again).toHaveValue(''); await again.fill('한가람'); await expect.poll(() => people(page)).toEqual(['한가람']);

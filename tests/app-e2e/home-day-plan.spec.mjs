@@ -63,7 +63,7 @@ for(const width of [412,884,1280])test(`준비: 입구 → 그 자리에서 펼�
  await expect(day).toBeHidden();
  const rows=sheet.locator('[data-day-plan-task]');
  await expect(rows).toHaveCount(4);
- await expect(rows.first()).toContainText('가상지부 회비 정리');await expect(rows.first().locator('[data-journal-urgent-late]')).toHaveText('· 3일');
+ await expect(rows.first()).toContainText('가상지부 회비 정리');await expect(rows.first().locator('[data-journal-urgent-late]')).toHaveText('3일 지남');
  await expect(sheet.locator('[data-day-plan-part="events"]')).toContainText('오전 일정');
  // 탓하는 말·세는 말·어제 칸이 없다(어제 정리를 하지 않은 계정).
  await expect(sheet.locator('[data-day-plan-part="note"], [data-day-plan-moved]')).toHaveCount(0);
