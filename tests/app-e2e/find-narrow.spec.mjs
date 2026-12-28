@@ -173,7 +173,8 @@ for(const width of [1280,412]){
     await page.evaluate(()=>{window.__draws=0;new MutationObserver(()=>{window.__draws++}).observe(document.querySelector('#noteRows'),{childList:true})});
     asked.length=0;await type(find);
     await expect(rows).toHaveCount(2);
-    expect(await page.evaluate(()=>window.__draws)).toBe(1);expect(asked).toEqual([]);
+    expect(await page.evaluate(()=>window.__draws)).toBe(1);
+    expect(asked.filter(p=>/app_notes|app_note_|app_search|app_org_|ai-assist/.test(p))).toEqual([]); // 찾기와 상관없는 화면 시작 뒤 읽기는 보지 않는다
     expect(errors).toEqual([]);
   });
 

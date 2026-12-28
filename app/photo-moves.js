@@ -22,14 +22,15 @@ const chunks = (list, n) => { const out = []; for (let i = 0; i < list.length; i
 //  gd = {levels(Map) · opened(Set) · tree() · at()/setAt(id) · wide() · usable() · open()·key()·items()·setItems()·forget() · targets() · load(층) · problem(오류) · patch(id, 칸) · drop(Set) · folderOff()(켠 폴더 하나 줄임)}
 export function createPhotoMoves(cx) {
   const {rt} = cx;
-  // 뒤에서 일이 끝나 다시 그릴 때, 마우스로 누르고 있거나 끄는 중이면 놓은 뒤로 미룬다(잡은 칸이 새로 만들어지면 브라우저가 끌기를 끊는다 — 업무 자료 calmDraw와 같은 규칙).
+  // 뒤에서 일이 끝나 다시 그릴 때, 누르고 있거나(손가락 꾹 누르기 포함) 끄는 중이면 놓은 뒤로 미룬다(잡은 칸이 새로 만들어지면 꾹 누르기·끌기가 끊긴다 — 업무 자료 calmDraw와 같은 규칙).
   let pressed = false, dragging = false, late = null;
   const calm = draw => { if (pressed || dragging) late = draw; else { late = null; draw(); } };
   const letGo = () => { pressed = dragging = false; setTimeout(() => { if (late && !pressed && !dragging) { const draw = late; late = null; draw(); } }, 0); };
-  cx.body.addEventListener('pointerdown', e => { dragging = false; pressed = e.pointerType === 'mouse' && e.button === 0; }, true);
+  cx.body.addEventListener('pointerdown', e => { dragging = false; pressed = e.button === 0; }, true);
   cx.body.addEventListener('dragstart', () => { dragging = true; }, true);
   for (const type of ['pointerup', 'drop', 'dragend']) window.addEventListener(type, letGo, true);
-  window.addEventListener('pointercancel', () => { pressed = false; }, true); // 끌기가 시작될 때도 온다 — 끄는 중 표시는 그대로
+  // 마우스는 끌기가 시작될 때 온다(끄는 중 표시는 그대로, 놓을 때 그린다). 손가락은 화면이 움직이기 시작할 때 온다 — 손을 뗀 것과 같다.
+  window.addEventListener('pointercancel', e => { if (e.pointerType === 'mouse') pressed = false; else letGo(); }, true);
   const draw = () => calm(cx.draw);
 
   // ---- 사진 여러 장 옮기기 ----

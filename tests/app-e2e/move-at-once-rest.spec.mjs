@@ -238,6 +238,7 @@ test('원드라이브 사진: 거절되면 제자리로 돌아오고 [다시 시
   s.g = null; await retry(page).click();
   await expect.poll(() => s.od.media.filter(m => m.parent === 'B').map(m => m.id)).toEqual(['p2']);
   await expect.poll(() => shown(page)).toEqual(['p1', 'p3', 'p4']);
+  await expect(od(page, 'B').locator('.ft-num')).toHaveText('1'); // 다 들어가고 다시 그린 뒤
   // 셋을 골라 [옮기기]: p3만 서버가 못 옮긴다.
   s.partial = ['p3']; const g2 = block(s);
   await pick(page, ['p1', 'p3', 'p4']); await root(page).locator('[data-photos-act-move]').click();
