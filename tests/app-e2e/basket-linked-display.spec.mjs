@@ -98,6 +98,8 @@ for(const retire of ['screen','session'])test(`list ${retire} transition retires
 });
 test('archived original and browser Back remain explicit choices',async({page})=>{
  const f=await fixture(page);f.note.archived_at=stamp;f.links.push({id:'l',workspace_id:'w',note_id:n,organization_id:o,status:'confirmed',summary:null});await page.evaluate(()=>KPTURouter.go('basket'));await expect(page.locator('[data-basket-list]')).toBeVisible();await openBasketUpdate(page,n);await expect(page.locator('[data-basket-text]')).toHaveValue(f.note.raw_text);await page.locator('[data-basket-close]').click();
+ // 조직 모듈이 첫 읽기를 하는 중에 문서를 떠나면 브라우저가 그 요청을 끊고 'Failed to fetch'를 적는다(#5361). 떠나기 전에 그 읽기가 끝나길 기다린다.
+ await page.evaluate(async()=>{await KPTURuntime.quiet();await window.__KPTU_SUBORGANIZATIONS_READY__;});
  await page.goto(testOrigin+'/app/?view=basket&note='+n);await expect(page.locator('[data-basket-text]')).toHaveValue(f.note.raw_text);await page.locator('[data-basket-close]').click();
  // STAB(#4131과 같은 까닭): 뒤로가기가 끝나는 때와 겹친 evaluate를 CI 브라우저가 'Execution context was destroyed'로 끊는다(문서는 그대로). 그래서 약속을 붙잡지 않고 걸기만 하고, 홈이 보이는지로 기다린다.
  await page.evaluate(()=>{void (async()=>{await KPTUViewLoader.load('home');KPTURouter.go('home',{source:'delegated'});})();});await expect(page.locator('#homeView')).toBeVisible();await page.goBack();await expect(page.locator('#basketView')).toBeVisible();await expect(page.locator('[data-basket-detail]')).toBeHidden();expect(new URL(page.url()).searchParams.has('note')).toBe(false);expect(f.errors).toEqual([]);
