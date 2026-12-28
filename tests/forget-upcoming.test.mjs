@@ -89,3 +89,24 @@ test('표시를 더하면 지난 날짜는 저절로 빠지고, 겹치지 않고
   assert.deepEqual(model.readMarks([...old, keep], today), [keep], '읽을 때도 지난 날짜는 보지 않는다');
   assert.equal(model.addMark(null, 'bad', today), null, '모양이 틀린 열쇠만 있으면 칸을 지운다(null)');
 });
+
+// 기능 점검 12/28: 일정·할 일 읽기가 실패하면 빈 목록과 함께 failed로 알린다(그리는 쪽이 '없음'이라고 하지 않게). [다시]는 fresh로 새로 읽는다.
+test('읽기 실패는 failed로 알리고, 새로 읽으면(fresh) 풀린다', async () => {
+  globalThis.window ||= {addEventListener() {}, KPTURuntime: null};
+  const up = await import('../app/forget-upcoming.js');
+  let eventsFail = true;
+  const rt = {context: {read: () => ({user: {id: 'u-fail'}, workspace: {id: 'w-fail'}})}, api: async path => {
+    if (path.includes('google-calendar?action=events')) { if (eventsFail) throw new Error('끊김'); return {events: []}; }
+    if (path.includes('google-calendar?action=status')) return {calendars: []};
+    if (path.includes('google-tasks')) return {tasks: []};
+    return [];
+  }};
+  const first = await up.readUpcomingMaterial(rt, {fresh: true});
+  assert.deepEqual(first.failed, {events: true, tasks: false});
+  assert.deepEqual(first.events, []);
+  eventsFail = false;
+  assert.deepEqual((await up.readUpcomingMaterial(rt, {fresh: true})).failed, {events: false, tasks: false});
+  // 연결하지 않은 것은 실패가 아니다
+  const off = {...rt, context: {read: () => ({user: {id: 'u2'}, workspace: {id: 'w2'}})}, api: async path => path.includes('google-tasks') ? {needs_reconnect: true} : path.includes('events') ? {connected: false} : {calendars: []}};
+  assert.deepEqual((await up.readUpcomingMaterial(off, {fresh: true})).failed, {events: false, tasks: false});
+});

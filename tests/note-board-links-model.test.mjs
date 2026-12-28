@@ -221,3 +221,35 @@ test('모음: 새 칸이 아직 없으면(글 상자 DB 적용 전) 옛 칸으�
   assert.deepEqual(calls.at(-1).body, {shape:'line'}, '옛 표에는 새 칸을 보내지 않는다'); assert.doesNotMatch(calls.at(-1).url, /from_text/);
   assert.equal(store.forBoard('all')[0].shape, 'line');
 });
+
+// 기능 점검 12/28: 상자에 쓴 글을 저장하지 못해도 쓴 글이 판에서 사라지지 않는다(전: 알림 한 줄 뒤 다시 읽어 지움 — 통신이 끊기면 판의 상자 전부가 사라졌다).
+test('모음: 새 상자 저장 실패 — 쓴 글은 판에 남고, 다시 읽기까지 실패해도 있던 상자는 그대로', async () => {
+  const rt = fakeRt(), toasts = []; let down = false;
+  const api = rt.api; rt.api = async (url, opts = {}) => { if (down) throw new Error('끊김'); return api(url, opts); };
+  const store = createBoardLinks({rt, scope:() => 'w1', toast:t => toasts.push(t)});
+  await store.load();
+  const first = await store.addText({board_id:'all', body:'먼저 있던 상자', x:0, y:0});
+  down = true;
+  assert.equal(await store.addText({board_id:'all', body:'방금 쓴 글', x:40, y:40}), null);
+  assert.match(toasts.at(-1), /쓴 글은 남겨 뒀어요/);
+  assert.deepEqual(store.textsFor('all').map(t => t.body), ['먼저 있던 상자', '방금 쓴 글'], '쓴 글이 판에 남는다');
+  assert.equal(store.textsFor('all')[1].pending, true);
+  // 글을 고친 저장이 실패해도 고친 글이 남는다(옛 글로 되돌리거나 판을 비우지 않는다)
+  await store.updateText(first.id, {body:'고친 글'});
+  assert.deepEqual(store.textsFor('all').map(t => t.body), ['고친 글', '방금 쓴 글']);
+  assert.match(toasts.at(-1), /쓴 글은 남겨 뒀어요/);
+  // 글이 아닌 것(자리 옮기기)의 실패는 지금처럼 다시 읽는데, 그 다시 읽기가 실패해도 판은 비지 않는다
+  await store.updateText(first.id, {x:99});
+  assert.equal(store.textsFor('all').length, 2);
+  // 통신이 돌아오면 같은 글을 다시 저장할 수 있다
+  down = false;
+  await store.updateText(first.id, {body:'고친 글'});
+  assert.equal(rt.rows.find(r => r.id === first.id).body, '고친 글');
+});
+test('모음: 빈 새 상자의 저장 실패는 지금처럼 알리고 다시 읽는다', async () => {
+  const rt = fakeRt({fail:true}), toasts = [];
+  const store = createBoardLinks({rt, scope:() => 'w1', toast:t => toasts.push(t)});
+  await store.load();
+  assert.equal(await store.addText({board_id:'all', body:'', x:0, y:0}), null);
+  assert.equal(store.textsFor('all').length, 0);
+});
