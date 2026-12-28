@@ -2199,7 +2199,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** intent:// 주소는 지정 부품·선택자를 지우고 브라우저에서 열 수 있는 앱으로만 연다. */
+    /** intent:// 주소는 지정 부품·선택자·실행 깃발을 지우고 브라우저에서 열 수 있는 앱으로만 연다. */
     private fun openIntentUri(value: String) {
         val parsed = try {
             Intent.parseUri(value, Intent.URI_INTENT_SCHEME)
@@ -2208,6 +2208,8 @@ class MainActivity : ComponentActivity() {
         }
         parsed.component = null
         parsed.selector = null
+        // 주소에 적힌 실행 깃발은 쓰지 않는다.
+        parsed.flags = 0
         parsed.addCategory(Intent.CATEGORY_BROWSABLE)
         try {
             startActivity(parsed)

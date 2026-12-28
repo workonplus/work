@@ -132,3 +132,8 @@ test('추가한 것은 모두 고치고 지울 수 있다: 점검 · 진도 · �
   assert.equal(B.stepDrop({...b, at: 2}, 2).at, 1); assert.deepEqual([B.stepDrop({steps: [b.steps[0]], at: 0}, 0).steps, B.stepDrop({steps: [b.steps[0]], at: 0}, 0).at], [[], 0]); assert.equal(B.stepDrop(b, 9), b);
   assert.deepEqual(cleanBody(d).dates, d.dates); assert.equal(JSON.stringify(b), was, '옛 내용을 바꾸지 않는다');
 });
+
+test('화면 글: 목표 줄에서 온 값은 숫자 칸도 모두 esc를 거친다', () => {
+  const view = read('goal-view.js');
+  for (const raw of ['x.done', 'x.total', 'd.v', 'd.used', "m.s[j] ?? ''"]) assert.ok(!view.includes('${' + raw + '}'), raw);
+});

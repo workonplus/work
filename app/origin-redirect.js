@@ -1,4 +1,4 @@
-// SEC-github.io넘기기: Web2를 workonplus.github.io(저장소 단체 이전 뒤 Pages 주소)에서 열면 https://bokdoong.com 같은 경로·같은 ?뒤·같은 #뒤로 넘긴다.
+// SEC-github.io넘기기: Web2를 workonplus.github.io(저장소 단체 이전 뒤 Pages 주소)에서 열면 https://workonplus.com 같은 경로·같은 ?뒤·같은 #뒤로 넘긴다.
 // github.io 출처는 익명 글을 받는 Web1 페이지들과 같은 출처라, 그곳에서는 로그인 토큰을 만들거나 읽지 않게 한다.
 // 각 HTML의 <head> 맨 앞에서 동기로 불린다(로그인·토큰 읽기·다른 스크립트보다 먼저). 넘길 때는 남은 문서를 글자로 묶어
 // 뒤따르는 스크립트(app.js, 로그인 스크립트 등)가 실행되지 않게 한다(넘어가는 사이 github.io에서 세션을 읽거나 갱신하지 않음).
@@ -7,7 +7,7 @@
 (function(){
   // 정확히 이 호스트 하나만(접미사 비교 없음).
   var FROM_HOSTS=['workonplus.github.io'];
-  var TO_ORIGIN='https://bokdoong.com';
+  var TO_ORIGIN='https://workonplus.com';
   var APP_PATH='/work/app/';
   var NATIVE_UA=/\bKPTU(?:Windows|Android)\//;
   // 넘길 주소(넘기지 않으면 null). 순수 함수: tests/origin-redirect.test.mjs가 본다.

@@ -38,13 +38,20 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - name: Test public-words checker
-        run: node --test scripts/check-public-words.test.mjs
-      - name: Check new lines, commits and PR text
+      # 검사기와 예외 목록은 main의 것을 꺼내 쓴다. PR 가지는 '볼 자료'(diff·커밋·PR 글)다.
+      # 그래서 예외(scripts/public-words-allow.json)를 더하는 일은 그 예외만 담은 PR을 먼저 넣은 뒤부터 통한다.
+      # 순서를 바꾸지 않는다: 이 단계가 먼저, 아래 시험이 나중(tests/security/workflow-main-only.test.mjs).
+      - name: Check new lines, commits and PR text (checker from main)
         env:
           PUBLIC_WORDS_LIST: ${{ secrets.PUBLIC_WORDS_LIST }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
+          set -euo pipefail
+          CHECKER="$RUNNER_TEMP/public-words-main"
+          git worktree add --quiet --no-checkout --detach "$CHECKER" "$PR_BASE"
+          git -C "$CHECKER" checkout --quiet "$PR_BASE" -- scripts/check-public-words.mjs scripts/public-words-allow.json
           BASE=$(git merge-base "$PR_BASE" "$PR_HEAD")
-          node scripts/check-public-words.mjs --base "$BASE" --head "$PR_HEAD" --event
+          node "$CHECKER/scripts/check-public-words.mjs" --base "$BASE" --head "$PR_HEAD" --event
+      - name: Test public-words checker (PR branch, no secret)
+        run: node --test scripts/check-public-words.test.mjs

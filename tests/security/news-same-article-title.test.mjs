@@ -99,7 +99,7 @@ function roomHarness({rss}) {
     if (method === 'GET') return respond([]);
     return respond('', 201);
   };
-  const handler = createCollectorFeedHandler({env: n => ({SUPABASE_URL: SB, SUPABASE_SERVICE_ROLE_KEY: 'synthetic-service-role-key', COLLECTOR_FEED_SECRET: SECRET})[n],
+  const handler = createCollectorFeedHandler({resolve: async () => ['93.184.216.34'], env: n => ({SUPABASE_URL: SB, SUPABASE_SERVICE_ROLE_KEY: 'synthetic-service-role-key', COLLECTOR_FEED_SECRET: SECRET})[n],
     fetch: doFetch, now: () => CNOW, sleep: async () => {}, log: (code, d) => calls.logs.push({code, ...(d || {})})});
   const send = () => handler(new Request(`${SB}/functions/v1/collector-feed?action=telegram`, {method: 'POST', headers: {'Content-Type': 'application/json', 'x-collector-feed-secret': SECRET},
     body: JSON.stringify({day: '2026-10-24', room_key: '-100777', room_label: '가상 방', total: 1, chat_kind: 'channel', messages: [{ref: '1', at: '2026-10-24T00:10:00Z', sender: 'A', text: `${MSG_TITLE}\n${SHARE_URL}`}]})}));

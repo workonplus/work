@@ -147,7 +147,7 @@ function harness({env={},openai=[()=>respond(openaiOk([{title:'교섭 일정 변
     }
     throw new Error('unexpected method '+method);
   };
-  const handler=createCollectorFeedHandler({
+  const handler=createCollectorFeedHandler({resolve: async () => ['93.184.216.34'], 
     env:name=>({SUPABASE_URL:SB,SUPABASE_SERVICE_ROLE_KEY:SERVICE,COLLECTOR_FEED_SECRET:SECRET,WEB2_OPENAI_API_KEY:FAKE_KEY,...env})[name],
     fetch:doFetch,now:()=>NOW,sleep:async()=>{},log:(code,detail)=>calls.logs.push(JSON.stringify({code,...(detail||{})})),
   });

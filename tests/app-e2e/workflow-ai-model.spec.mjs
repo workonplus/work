@@ -133,7 +133,7 @@ test('meeting AI frontend execution path is retired; the old window file is remo
   expect(detail).not.toContain('mrdAiDraft');
   expect(existsSync('app/workflow-ai-v3.js')).toBe(false); // 앱 점검 08: 파일째 지움
   expect(existsSync('supabase/functions/meeting-ai-draft/index.ts')).toBe(true);
-  expect(existsSync('supabase/functions/meeting-ai-ingest/index.ts')).toBe(true);
+  expect(existsSync('supabase/functions/meeting-ai-ingest/index.ts')).toBe(false);
 });
 
 test('meeting materials keep multiple upload and the existing 100MB per-file server limit',async()=>{

@@ -55,7 +55,7 @@ function world({now, arts, marks = [], keywords, sources = [{workspace_id: WS1, 
     }
     throw new Error(`뜻밖의 요청: ${method} ${p}`);
   };
-  const h = H.createNewsFeedHandler({env: n => ({SUPABASE_URL: SB, SUPABASE_SERVICE_ROLE_KEY: SERVICE, NEWS_FEED_CRON_SECRET: SECRET})[n], fetch: doFetch, now: clock ?? (() => now), sleep: async () => {}, log: () => {}});
+  const h = H.createNewsFeedHandler({resolve: async () => ['93.184.216.34'], env: n => ({SUPABASE_URL: SB, SUPABASE_SERVICE_ROLE_KEY: SERVICE, NEWS_FEED_CRON_SECRET: SECRET})[n], fetch: doFetch, now: clock ?? (() => now), sleep: async () => {}, log: () => {}});
   const run = async () => (await h(new Request(`${FN}?action=run`, {method: 'POST', headers: {[H.CRON_HEADER]: SECRET, 'content-type': 'application/json'}, body: JSON.stringify({step: 'keywords'})}))).json();
   const kept = () => Object.fromEntries(state.filter(m => m.keywords.length).map(m => [`${m.workspace_id.slice(-1)}:${Number(m.article_id.slice(-12))}`, m.keywords]));
   return {run, read, writes, state, kept};
