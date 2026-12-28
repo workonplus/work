@@ -9,6 +9,7 @@
 import {compileFind, markParts, wantsMeaning, looksSentence} from './find-match-model.mjs';
 import {parseQuery, QUERY_MESSAGES, errorMessage, highlightParts, buildGroups, chipOptions, countLabel, GROUPS, groupOf, serverKindOf,
   groupKeyOfServer, openTarget, dateLabel, placeLabel, STATE_LABEL, PREVIEW, PAGE, byRecent, mergeServerGroups} from './global-search-model.mjs';
+import {dayOfQuery, dayTitle, matchPeople} from './global-search-top-model.mjs';
 import * as data from './global-search-data.js';
 import {iconNode} from './tree-icons.js';
 import {waitEl, waitInlineEl, emptyEl} from './wait-state.js';
@@ -40,7 +41,8 @@ let state = fresh();
 let seq = 0, timer = 0;
 function fresh() {
   return {text: '', words: [], also: [], hint: '', phase: 'idle', error: '', groups: null, server: null, kind: 'all',
-    kindRows: null, kindTotal: 0, kindCapped: false, kindOffset: 0, kindMore: false, kindBusy: false, local: null};
+    kindRows: null, kindTotal: 0, kindCapped: false, kindOffset: 0, kindMore: false, kindBusy: false, local: null,
+    day: '', dayRead: null, people: []}; // day: 검색어가 날짜 하나면 그날, dayRead: 그날 줄(null = 아직), people: 이름이 맞은 사람
 }
 
 // ---------- 아이콘 ----------
@@ -49,6 +51,7 @@ const ICON = {
   document: 'M4 4h16v5H4zM5 9v11h14V9M10 13h4', meeting: 'M4 5h16v11H9l-5 4zM8 9h8M8 12h5', schedule: 'M5 5h14v16H5zM8 3v4m8-4v4M5 10h14',
   work: 'M5 4h14v16H5zM8 8h8M8 12h8M8 16h5', reading: 'M6 3h12v18l-6-4-6 4zM9 8h6M9 11h4', project: 'M3 7h7l2 2h9v12H3zM3 7V4h7l2 3',
   organization: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm-6 9v-2a6 6 0 0 1 12 0v2M17 5a3 3 0 0 1 0 6m1 3a5 5 0 0 1 3 4v2',
+  person: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 7 0 0 1 14 0',
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4'
 };
 function icon(name, cls = 'gs-icon') {
@@ -75,24 +78,46 @@ function setText(text) {
   syncInputs(); syncAddress();
   clearTimeout(timer);
   const parsed = parseQuery(state.text);
-  if (state.text.trim()) { void data.loadEvents().then(repaintLocal); void data.loadTasks().then(repaintLocal); }
+  if (state.text.trim()) { void readPeople(); void data.loadEvents().then(repaintLocal); void data.loadTasks().then(repaintLocal); }
   if (parsed.error) {
     seq++;
-    Object.assign(state, {words: [], also: [], groups: null, server: null, phase: state.text.trim() ? 'hint' : 'idle',
+    Object.assign(state, {words: [], also: [], day: '', dayRead: null, people: [], groups: null, server: null, phase: state.text.trim() ? 'hint' : 'idle',
       hint: state.text.trim() ? QUERY_MESSAGES[parsed.error] : '', error: '', kindRows: null});
     paintAll(); return;
   }
   state.hint = '';
   if (parsed.words.join(' ') === state.words.join(' ') && state.phase === 'ready') { paintAll(); return; }
+  const day = dayOfQuery(state.text);
+  if (day !== state.day) { state.day = day; state.dayRead = null; }
+  // 맨 위 사람 묶음은 아래 결과 묶음처럼 새 답이 올 때까지 그대로 둔다(글자마다 사라졌다 생기며 줄을 밀지 않게).
+  if (day) state.people = [];
   state.phase = 'loading'; state.words = parsed.words; state.also = []; paintAll();
   timer = setTimeout(() => run(parsed.query), DEBOUNCE);
+}
+// ---------- 그날·그 사람(결과 맨 위) ----------
+// 날짜를 넣으면 그날의 일정·할 일·일기·기록, 사람 이름이면 그 사람. 둘 다 쓸 때만 받는 모듈(첫 화면 무게에 넣지 않는다).
+let peoplePart = null, dayPart = null;
+const peopleModule = () => peoplePart ||= import('./global-search-people.js').catch(() => { peoplePart = null; return null; });
+const dayModule = () => dayPart ||= import('./global-search-day.js').catch(e => { dayPart = null; throw e; });
+const PEOPLE_WAIT_MS = 300; // 검색 답이 온 뒤 사람 목록을 더 기다리는 한도. 넘으면 이번 결과는 사람 없이 그린다(그린 뒤 끼워 넣어 줄을 밀지 않는다)
+const readPeople = () => peopleModule().then(m => m?.loadPeople()).catch(() => []);
+const findPeople = async (read, query) => matchPeople(await Promise.race([read, new Promise(r => setTimeout(r, PEOPLE_WAIT_MS, []))]) || [], query);
+async function readDay(day, mine) {
+  let got;
+  try { const [m, tasks] = await Promise.all([dayModule(), data.loadTasks()]); got = await m.readDay(day, tasks.list); got.failed ||= !!tasks.failed; }
+  catch { got = {rows: [], failed: true}; }
+  if (mine !== seq || state.day !== day) return;
+  state.dayRead = got; paintAll();
 }
 async function run(query) {
   const mine = ++seq;
   resetFolders();
+  if (state.day) void readDay(state.day, mine);
   try {
-    const r = await data.searchRecords(query, {per: PREVIEW});
+    const reading = state.day ? null : readPeople(), r = await data.searchRecords(query, {per: PREVIEW});
+    const people = reading && mine === seq ? await findPeople(reading, query) : [];
     if (mine !== seq) return;
+    state.people = people;
     state.server = r.groups; state.words = r.words?.length ? r.words : state.words;
     state.phase = 'ready'; state.error = '';
     rebuild();
@@ -109,6 +134,7 @@ async function run(query) {
 const ALSO_MAX = 4, ALSO_PER = 50;
 const squash = t => String(t ?? '').replace(/\s+/g, '').toLowerCase();
 async function widen(query, mine) {
+  if (state.day) return; // 날짜는 비슷한 말이 없다
   const found = (state.groups || []).reduce((n, g) => n + (g.total || 0), 0);
   if (!wantsMeaning(query, looksSentence(query) ? 0 : found)) return;
   const ask = askMeaning(query);
@@ -213,11 +239,14 @@ function paint(host, where) {
   if (state.phase === 'ready' && state.also.length) { const also = el('p', 'gs-also', `비슷한 말로도 찾았어요: ${state.also.join(' · ')}`); also.dataset.gsAlso = '1'; box.append(also); }
   const list = el('div', 'gs-list'); list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', '검색 결과');
   list.id = `gsList-${where}`;
+  const day = state.kind === 'all' && state.day, people = state.kind === 'all' && state.groups ? state.people : [];
+  if (day) list.append(dayNode(day, where));
+  if (people.length) list.append(peopleNode(people, where));
   if (state.groups) {
     const groups = state.kind === 'all' ? state.groups.filter(g => g.total > 0)
       : [{...state.groups.find(g => g.key === state.kind), items: state.kindRows || [], kindMode: true}];
     if (!groups.length || (state.kind !== 'all' && !groups[0]?.items?.length && !state.kindBusy && state.kindRows)) {
-      if (state.phase === 'ready') statusLine.replaceChildren(emptyEl());
+      if (state.phase === 'ready' && !day && !people.length) statusLine.replaceChildren(emptyEl());
     }
     for (const g of groups) if (g?.key) list.append(groupNode(g, where));
     if (state.kind !== 'all' && state.kindBusy && !state.kindRows?.length) searching();
@@ -233,6 +262,37 @@ function paint(host, where) {
   if (again) setActive(host, again, {scroll: false});
   if (folderAsk.size) void loadFolders();
   if (noteAsk.size) void loadNoteMeta();
+}
+// 맨 위 묶음 하나(그날·사람): 다른 묶음과 같은 띠·줄 모양.
+function topNode(key, iconName, label, count, where) {
+  const sec = el('section', 'gs-group'); sec.setAttribute('role', 'group'); sec.dataset.gsGroup = key;
+  const band = el('div', 'gs-band'); band.id = `gsBand-${where}-${key}`;
+  band.append(icon(iconName), el('b', 'gs-band-name', label), el('span', 'gs-band-count', count));
+  sec.setAttribute('aria-labelledby', band.id); sec.append(band); return sec;
+}
+function topRow(item, where, {iconName, title, meta = '', state: mark = ''}) {
+  const row = el(item.run ? 'div' : 'p', 'gs-row'); row.id = `gsOpt-${where}-${++optionSeq}`;
+  if (item.run) { row.setAttribute('role', 'option'); row.dataset.gsKey = item.key; rowsByKey.set(item.key, item); }
+  const main = el('span', 'gs-row-main'), head = el('span', 'gs-row-head');
+  head.append(title);
+  if (mark) head.append(el('span', `gs-state gs-state-${mark}`, STATE_LABEL[mark]));
+  main.append(head); if (meta) main.append(el('span', 'gs-row-meta', meta));
+  row.append(icon(iconName), main); return row;
+}
+function dayNode(day, where) {
+  const got = state.dayRead, sec = topNode('day', 'schedule', dayTitle(day), got ? String(got.rows.length) : '', where);
+  if (!got) { sec.setAttribute('aria-busy', 'true'); sec.append(waitEl({rows: 3})); return sec; }
+  for (const r of got.rows) sec.append(topRow({key: r.key, run: r.open && (() => dayModule().then(m => m.openDayRow(r, day)))}, where,
+    {iconName: r.icon, title: el('span', 'gs-row-title', r.title), meta: r.meta, state: r.off ? 'cancelled' : r.done ? 'done' : ''}));
+  if (got.failed) sec.append(el('p', 'gs-foot', '그날 기록 일부를 불러오지 못했어요.'));
+  else if (!got.rows.length) sec.append(emptyEl());
+  return sec;
+}
+function peopleNode(people, where) {
+  const sec = topNode('people', 'person', '사람', String(people.length), where);
+  for (const p of people) sec.append(topRow({key: `person:${p.id}`, run: () => peopleModule().then(m => m?.openPerson(p))}, where,
+    {iconName: 'person', title: marked(p.name, state.words, 'gs-row-title'), meta: p.desc}));
+  return sec;
 }
 function groupNode(g, where) {
   const sec = el('section', 'gs-group'); sec.setAttribute('role', 'group'); sec.dataset.gsGroup = g.key;
@@ -376,6 +436,7 @@ function activate(option) {
 // ---------- 원본 열기(source 기준, 각 화면의 기존 여는 함수) ----------
 let opening = 0;
 function openItem(item) {
+  if (item.run) { opening++; return closePanel().then(() => item.run()).catch(e => { console.error('search open', e?.name || 'Error'); }); }
   const life = noteLife(item);
   return openView(life ? {view: lifeViewOf(life), life: item.id} : openTarget(item));
 }

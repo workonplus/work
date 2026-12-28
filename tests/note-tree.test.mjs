@@ -45,6 +45,10 @@ test('폰 한 화면 나무: 닫힌 폴더 안은 만들지 않고, 열면 들�
   assert.deepEqual(entered.map(r => r.id), [U(2)], '들어간 폴더: 그 안만');
   const found = treeRows({folders:F, notes:N, folderOf:of, matches:n => n.id === 'a'});
   assert.deepEqual(found.map(r => r.id), [U(1), U(2), 'a'], '찾는 중이면 맞는 노트가 든 폴더만 열림');
+  assert.deepEqual(treeRows({folders:F, notes:N, folderOf:of, matches:n => n.id === 'c'}).map(r => r.count ?? r.id), [1, 'c'], '폴더 밖도 맞는 수');
+  const extra = [...N, {...N[0], id:'a2'}]; // 같은 폴더에 노트가 둘이어도 개수는 맞는 것만
+  assert.deepEqual(treeRows({folders:F, notes:extra, folderOf:of, matches:n => n.id === 'a'}).filter(r => r.type === 'folder').map(r => r.count), [1, 1]);
+  assert.deepEqual(treeRows({folders:F, notes:N, folderOf:of, matches:n => n.id === 'a', isShut:id => id === U(1)}).map(r => r.id), [U(1)], '찾는 중에도 접을 수 있다');
 });
 
 test('PC 오른쪽: 지금 폴더의 아래 폴더 + 그 폴더 노트, 찾는 중이면 경로와 함께', () => {

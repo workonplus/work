@@ -267,6 +267,8 @@ export function createLibraryNotes({api, esc, workspace, render, folders, rt = g
 
   // FOLDSORT2 [이름 순으로 정리]: 업무 자료 폴더 libFolderId 바로 안 노트 줄(보이는 것만 — 잠긴 폴더 노트는 손대지 않음) [{id, title, order}].
   const inFolder = libFolderId => rows(folders()).docs.filter(d => d.libFolderId === libFolderId).map(d => ({id: d.id, title: d.title, order: d.order ?? null}));
+  // 요청 3885: 순서 값을 화면 자료에 먼저 넣는다(서버 쓰기는 아래 setOrder가 뒤에서).
+  const putOrder = (id, order) => { const n = byNote(id); if (!n) return; const metadata = {...(n.metadata || {})}; if (order === null) delete metadata.order; else metadata.order = order; n.metadata = metadata; };
   // 노트 순서 값 쓰기: 노트 화면 '내가 정한 순서'와 같은 칸·같은 길(basket-data.js setNoteOrder — 읽고-지키며-쓰기, 고친 날은 그대로). null = 값 비움(되돌리기).
   async function setOrder(id, order) {
     const n = byNote(id); if (!n) throw new Error('노트를 찾지 못했어요.');
@@ -283,7 +285,7 @@ export function createLibraryNotes({api, esc, workspace, render, folders, rt = g
     else if (kind === 'view') void viewWorkNote(id, rt);
     else if (kind === 'delete') void remove(id);
   }
-  return {canCreate, create, newLabel: NEW_NOTE_LABEL, load, rows, rowHtml, menuHtml, act, open: openRead, edit: openEditor, placeRead, closeRead, reading: () => reading?.id || null, rename, remove, moveTo, canMoveTo, inFolder, setOrder, title: id => String(byNote(id)?.title || ''), has: id => !!byNote(id) && !gone.has(id), libFolderOf, ready: () => ready, waiting: () => loading,
+  return {canCreate, create, newLabel: NEW_NOTE_LABEL, load, rows, rowHtml, menuHtml, act, open: openRead, edit: openEditor, placeRead, closeRead, reading: () => reading?.id || null, rename, remove, moveTo, canMoveTo, inFolder, putOrder, setOrder, title: id => String(byNote(id)?.title || ''), has: id => !!byNote(id) && !gone.has(id), libFolderOf, ready: () => ready, waiting: () => loading,
     renaming: () => !!renaming};
 }
 
