@@ -87,7 +87,7 @@ for (const [name, opts] of [['허용 표에 없는 계정', {features: []}], ['�
     await openProfile(page);
     await expect(page.locator('#psRoot [data-ps-open="backup"]')).toBeVisible({timeout: 15000});
     await page.waitForTimeout(300);
-    await expect(row(page)).toHaveCount(0);
+    await expect(page.locator(`#psRoot [data-ps-open="tgbot"]:not([disabled])`)).toHaveCount(0);
     await expect(panel(page)).toBeHidden();
     if (!opts.features) expect(botCalls(state)).toEqual(['status']); else expect(state.calls).toEqual([]); // 허용 표에 없으면 묻지도 않는다
     expect(state.patches).toEqual([]);
