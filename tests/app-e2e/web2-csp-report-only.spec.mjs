@@ -82,10 +82,13 @@ test('작은 화면 넷(저장 창·연결 동의·폰 앱 복귀·원드라이�
   expect(saved).toEqual(['https://news.example.com/csp']);
   await page.goto(appOrigin + '/app/oauth-consent/');
   await expect(page.locator('#mcCard')).toContainText('요청');
+  // 열리자마자 스스로 넘어가는 화면이라 이동을 시작만 하고 도착한 곳을 본다.
+  await page.evaluate(url => { location.href = url; }, appOrigin + '/app/onedrive-return.html?error=access_denied');
+  await page.waitForURL(url => url.pathname === '/app/' && url.searchParams.get('view') === 'diary');
+  await expect(page.locator('#appView')).toBeVisible();
+  // 폰 앱으로 돌아가는 화면은 곧 앱 주소(intent:)를 부르므로 맨 끝에 연다.
   await page.goto(appOrigin + '/app/native-callback.html?native=android&code=' + 'a'.repeat(36));
   await expect(page.locator('#backToApp')).toBeVisible();
-  await page.goto(appOrigin + '/app/onedrive-return.html?error=access_denied');
-  await page.waitForURL(url => url.pathname === '/app/' && url.searchParams.get('view') === 'diary');
   expect(served).toEqual(expect.arrayContaining(['/app/save/', '/app/oauth-consent/', '/app/native-callback.html', '/app/onedrive-return.html']));
   expect(violations).toEqual([]);
 });
