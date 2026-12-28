@@ -38,6 +38,7 @@ import { isDelegatedToken } from "../_shared/delegated-token-guard.mjs";
 import { allowedUrl } from "../_shared/outside-catalog.ts";
 import { BRIEF_SUMMARY_CHARS, matchedKeywords, NEWS_CATALOG, newsSourceByKey, OPEN_ARTICLE_KEY, OPEN_ARTICLE_RULE, publicNewsCatalog, type NewsSource } from "../_shared/news-catalog.ts";
 import { ACCEPT_FEED, ACCEPT_HTML, cleanArticleUrl, makeFeedReader, openArticleUrl, PERSON_FETCH_TIMEOUT_MS, urlKey, type FeedLog, type FeedReader } from "../_shared/feed-fetch.ts";
+import { makeGuardedFetch, newGuardState, runtimeResolve, type Resolve } from "../_shared/address-guard.ts";
 import { aiConfigFrom, callOpenAi, outputText, tokenCount, type Env } from "../_shared/openai-responses.ts";
 import { FUNCTION_FEATURES, recordAiUsageEvent } from "../_shared/ai-features.mjs";
 import { AI_REASONING_TOKEN_HEADROOM, aiSaysNoMaterial, DEFAULT_AI_MODEL, DEFAULT_PRICE_IN_KRW_PER_MTOK, DEFAULT_PRICE_OUT_KRW_PER_MTOK } from "../_shared/ai-model.ts";
@@ -60,7 +61,7 @@ import { BODY_LIMITS, bodyNumbers, bodyRow, failedBody, readFailReason, ruleId, 
 import { googleKeyFrom, googleTitles, translateText, TRANSLATE_DAILY, TRANSLATE_INSTRUCTIONS, TRANSLATE_MAX_CHARS, TRANSLATE_SCHEMA } from "../_shared/feed-translate.ts";
 import { addDay, aiMonthStop, dayRow, type DayField, kstDay, MONTHLY_LIMIT_KRW } from "../_shared/news-days.ts";
 
-export type NewsFeedDeps = { env: Env; fetch?: typeof fetch; now?: () => number; sleep?: (ms: number) => Promise<void>; log?: FeedLog };
+export type NewsFeedDeps = { env: Env; fetch?: typeof fetch; now?: () => number; sleep?: (ms: number) => Promise<void>; log?: FeedLog; resolve?: Resolve };
 
 export const CRON_HEADER = "x-news-feed-cron-secret";
 export const SECRET_NAME = "NEWS_FEED_CRON_SECRET";
@@ -441,13 +442,14 @@ async function summarize(db: Db, ai: AiDeps, ws: string, title: string, body: st
 // gap(): 피드 reader와 원문 reader는 간격 기록이 따로라, 같은 실행에서 피드 뒤 원문으로 넘어갈 때 GAP_MS를 한 번 쉰다(같은 사이트 연달아 부르지 않게).
 type Readers = { catalog: (s: NewsSource, person?: boolean) => FeedReader; page: (s: NewsSource, person?: boolean) => FeedReader; open: (person?: boolean) => FeedReader; gap: () => Promise<void> };
 export const ARTICLE_SKIP_ROBOTS = true;
-function makeReaders(doFetch: typeof fetch, sleep: (ms: number) => Promise<void>, log: FeedLog, now: () => number): Readers {
+// open(정해진 매체 밖의 주소: 채널 기사·주소로 보관)은 공용 주소 확인(_shared/address-guard.ts)을 지난 요청만 보낸다(리다이렉트마다 다시). catalog·page는 카탈로그 호스트만 읽는다.
+function makeReaders(doFetch: typeof fetch, sleep: (ms: number) => Promise<void>, log: FeedLog, now: () => number, resolve: Resolve): Readers {
   const base = { doFetch, sleep, log, userAgent: USER_AGENT, robotsAgent: ROBOTS_AGENT, gapMs: GAP_MS, now };
   const t = (person: boolean) => (person ? { timeoutMs: PERSON_FETCH_TIMEOUT_MS } : {});
   return {
     catalog: (s, person = false) => makeFeedReader({ ...base, allow: (raw) => allowedUrl(s, raw), ...t(person) }),
     page: (s, person = false) => makeFeedReader({ ...base, allow: (raw) => allowedUrl(s, raw), skipRobots: ARTICLE_SKIP_ROBOTS, ...t(person) }),
-    open: (person = false) => makeFeedReader({ ...base, allow: openArticleUrl, skipRobots: ARTICLE_SKIP_ROBOTS, ...t(person) }),
+    open: (person = false) => makeFeedReader({ ...base, doFetch: makeGuardedFetch(doFetch, resolve, newGuardState()), allow: openArticleUrl, skipRobots: ARTICLE_SKIP_ROBOTS, ...t(person) }),
     gap: () => sleep(GAP_MS),
   };
 }
@@ -1647,6 +1649,7 @@ export function createNewsFeedHandler(deps: NewsFeedDeps) {
   const doFetch = deps.fetch ?? fetch;
   const now = deps.now ?? Date.now;
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const resolve = deps.resolve ?? runtimeResolve();
   const log: FeedLog = deps.log ?? ((code, detail) => console.error(JSON.stringify({ fn: "news-feed", code, ...(detail ?? {}) })));
   return async (req: Request): Promise<Response> => {
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
@@ -1679,7 +1682,7 @@ export function createNewsFeedHandler(deps: NewsFeedDeps) {
       const b = body as Row;
       const db = makeDb(sb, key, doFetch);
       const nowMs = now(), startMs = now();
-      const readers = makeReaders(doFetch, sleep, log, now);
+      const readers = makeReaders(doFetch, sleep, log, now, resolve);
       const ai: AiDeps = { doFetch, sleep, log, env: deps.env };
 
       if (action === "run_plan") {

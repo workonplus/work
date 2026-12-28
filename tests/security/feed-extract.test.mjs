@@ -382,7 +382,7 @@ test('news-feed probe: 매체 하나 → 숫자·코드만, 저장 없음',async
  const rss=`<rss><channel><item><title>합성 견본 기사</title><link>${art}</link><description>합성 소개</description></item></channel></rss>`;
  const page=SAMPLES['news-beminor']('ko').replace('<head>','<head><meta property="og:title" content="합성 견본 기사">');
  const w=world({[s.lists[0]]:{body:rss,type:'application/rss+xml'},[art]:{body:page}});
- const h=NH.createNewsFeedHandler({env:n=>({SUPABASE_URL:SB,SUPABASE_SERVICE_ROLE_KEY:SERVICE,NEWS_FEED_CRON_SECRET:NSECRET})[n],fetch:w.doFetch,now:()=>NOW,sleep:async()=>{},log:()=>{}});
+ const h=NH.createNewsFeedHandler({resolve: async () => ['93.184.216.34'], env:n=>({SUPABASE_URL:SB,SUPABASE_SERVICE_ROLE_KEY:SERVICE,NEWS_FEED_CRON_SECRET:NSECRET})[n],fetch:w.doFetch,now:()=>NOW,sleep:async()=>{},log:()=>{}});
  assert.deepEqual(await(await h(req('news-feed',NH.CRON_HEADER,NSECRET,{}))).json(),{ok:true,sources:NC.NEWS_SOURCE_KEYS});
  const out=await(await h(req('news-feed',NH.CRON_HEADER,NSECRET,{source:'news-beminor'}))).json();
  assert.deepEqual([out.list,out.page,out.page_state,out.body_kind,out.state,out.rule],['ok','ok','ok','full','ok','news-beminor@2']);
@@ -481,7 +481,7 @@ test('본문 칸 고르기: 빈 <article>은 건너뜀, 그림뿐인 <article>�
 test('news-feed probe: 글 링크가 모두 허용 호스트 밖인 피드(LabourStart)는 기사 줄은 세되(listed) 읽지 않고 off_host, 글 없는 피드는 no_body · paywall·scope 코드',async()=>{
  const s=NC.newsSourceByKey('news-labourstart');
  const off=`<rss><channel><item><title>Synthetic item</title><link>https://other.example.com/news/1</link></item><item><title>Synthetic item 2</title><link>https://other.example.com/news/2</link></item></channel></rss>`;
- const mk=(xml)=>{const w=world({[s.lists[0]]:{body:xml,type:'application/rss+xml'}});return {w,h:NH.createNewsFeedHandler({env:n=>({SUPABASE_URL:SB,SUPABASE_SERVICE_ROLE_KEY:SERVICE,NEWS_FEED_CRON_SECRET:NSECRET})[n],fetch:w.doFetch,now:()=>NOW,sleep:async()=>{},log:()=>{}})};};
+ const mk=(xml)=>{const w=world({[s.lists[0]]:{body:xml,type:'application/rss+xml'}});return {w,h:NH.createNewsFeedHandler({resolve: async () => ['93.184.216.34'], env:n=>({SUPABASE_URL:SB,SUPABASE_SERVICE_ROLE_KEY:SERVICE,NEWS_FEED_CRON_SECRET:NSECRET})[n],fetch:w.doFetch,now:()=>NOW,sleep:async()=>{},log:()=>{}})};};
  const a=mk(off);
  const o=await(await a.h(req('news-feed',NH.CRON_HEADER,NSECRET,{source:'news-labourstart'}))).json();
  // S57-13(제목만이라도): 남의 매체로 가는 링크도 기사 줄(제목·날짜·링크)은 남긴다 → listed 2. 글 쪽은 읽지 않는다(page url_outside · off_host).
@@ -496,7 +496,7 @@ test('news-feed probe: 글 링크가 모두 허용 호스트 밖인 피드(Labou
  const art='https://www.pressian.com/pages/articles/1';
  const rss=`<rss><channel><item><title>합성 견본 기사</title><link>${art}</link></item></channel></rss>`;
  const w=world({[pr.lists[0]]:{body:rss,type:'application/rss+xml'},[art]:{body:SAMPLES['news-pressian']('ko').replace('<head>','<head><meta property="og:title" content="합성 견본 기사">')}});
- const h=NH.createNewsFeedHandler({env:n=>({SUPABASE_URL:SB,SUPABASE_SERVICE_ROLE_KEY:SERVICE,NEWS_FEED_CRON_SECRET:NSECRET})[n],fetch:w.doFetch,now:()=>NOW,sleep:async()=>{},log:()=>{}});
+ const h=NH.createNewsFeedHandler({resolve: async () => ['93.184.216.34'], env:n=>({SUPABASE_URL:SB,SUPABASE_SERVICE_ROLE_KEY:SERVICE,NEWS_FEED_CRON_SECRET:NSECRET})[n],fetch:w.doFetch,now:()=>NOW,sleep:async()=>{},log:()=>{}});
  const o3=await(await h(req('news-feed',NH.CRON_HEADER,NSECRET,{source:'news-pressian'}))).json();
  assert.deepEqual([o3.page_state,o3.state,o3.paywall,o3.scope,o3.rule],['ok','ok',null,'own','news-pressian@3']);
 });

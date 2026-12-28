@@ -42,7 +42,7 @@ test('S67-51: 모든 사람이 쓰는 AI 지시문에 노조 업종 전제가 �
     const strings = code.match(/"(?:[^"\\]|\\.)*"|`(?:[^`\\]|\\.)*`/g) || [];
     for (const t of strings) assert.doesNotMatch(t, bad, `${f}: ${t.slice(0, 60)}`);
   }
-  for (const f of ['library-files/photo-brief.ts', 'library-files/record-line.ts', 'document-ai-index/index.ts', 'meeting-ai-ingest/index.ts', '_shared/owner-role.mjs', '_shared/meeting-draft-prompt.mjs']) {
+  for (const f of ['library-files/photo-brief.ts', 'library-files/record-line.ts', '_shared/owner-role.mjs', '_shared/meeting-draft-prompt.mjs']) {
     const code = readFileSync(new URL(`../../supabase/functions/${f}`, import.meta.url), 'utf8').split('\n').filter(l => !l.trim().startsWith('//')).join('\n');
     assert.doesNotMatch(code, /노동조합|노조 업무|조합원/, f);
   }

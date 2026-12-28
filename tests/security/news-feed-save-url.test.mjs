@@ -75,7 +75,7 @@ function world({sites = {}, members = [{user_id: USER, workspace_id: WS}], artic
     if (method === 'POST') { t.push(body); return res(null, 201); }
     return res(null, 204);
   };
-  const handler = H.createNewsFeedHandler({env: k => ({SUPABASE_URL: SB, SUPABASE_SERVICE_ROLE_KEY: 'synthetic-service-key', SUPABASE_ANON_KEY: 'synthetic-anon', NEWS_FEED_CRON_SECRET: SECRET})[k],
+  const handler = H.createNewsFeedHandler({resolve: async () => ['93.184.216.34'], env: k => ({SUPABASE_URL: SB, SUPABASE_SERVICE_ROLE_KEY: 'synthetic-service-key', SUPABASE_ANON_KEY: 'synthetic-anon', NEWS_FEED_CRON_SECRET: SECRET})[k],
     fetch: doFetch, now: () => NOW, sleep: async () => {}, log: () => {}});
   const call = (body, {auth = `Bearer ${JWT}`, action = 'save_url', headers = {}} = {}) =>
     handler(new Request(`${FN}?action=${action}`, {method: 'POST', headers: {'content-type': 'application/json', ...(auth ? {authorization: auth} : {}), ...headers}, body: JSON.stringify(body)}));

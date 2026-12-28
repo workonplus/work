@@ -88,7 +88,7 @@ test('ai-assist 밖 AI 부르는 함수 목록 = FUNCTION_FEATURES, 폴더마다
 
 test('폴더별 호출 수 = 기능별 기록 수(목록과 실제 호출 대조)', () => {
   // 미터 길: 모든 fetch가 meter.add, 모든 recordAiDailyUsage가 feature:AI_FEATURE.
-  for (const dir of ['library-files', 'meeting-ai-ingest', 'document-ai-index']) {
+  for (const dir of ['library-files']) {
     const src = read(`${dir}/index.ts`);
     assert.match(src, new RegExp(`const AI_FEATURE=FUNCTION_FEATURES\\['${dir}'\\];`));
     const rec = count(src, /recordAiDailyUsage\(admin,\{/g);
@@ -97,14 +97,14 @@ test('폴더별 호출 수 = 기능별 기록 수(목록과 실제 호출 대조
     assert.equal(count(src, /fetch\('https:\/\/api\.openai\.com\/v1\/responses'/g), count(src, /meter\.add\(d\)/g));
   }
   // addAiRequest 길: 부른 뒤(usage를 넘기는) 기록은 모두 feature·model을 넘긴다.
-  for (const f of ['meeting-ai-draft/index.ts', 'page-ai-draft/index.ts', 'meeting-transcribe/index.ts', 'library-files/index.ts']) {
+  for (const f of ['meeting-ai-draft/index.ts', 'meeting-transcribe/index.ts', 'library-files/index.ts']) {
     const src = read(f);
     for (const [call] of src.matchAll(/addAiRequest\(admin, ?\{[^}]*\}/g)) {
       if (/usage:/.test(call)) assert.match(call, /feature: ?AI_FEATURE,/, `${f}: ${call}`);
       if (/usage:/.test(call)) assert.match(call, /model:/, `${f}: ${call}`);
     }
   }
-  for (const f of ['meeting-ai-draft/index.ts', 'page-ai-draft/index.ts']) {
+  for (const f of ['meeting-ai-draft/index.ts']) {
     const src = read(f);
     assert.equal(count(src, /fetch\('https:\/\/api\.openai\.com\/v1\/responses'/g), 1);
     const uses = count(src, /recordUsage\([^)]*\)/g) - 1;

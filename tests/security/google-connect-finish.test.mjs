@@ -25,6 +25,7 @@ async function fakeFetch(url, init = {}) {
   const u = new URL(url), method = init.method || 'GET', p = u.pathname, q = u.searchParams;
   W.calls.push({ method, host: u.host, path: p });
   if (p === '/auth/v1/user') {
+    assert.equal(init.headers.apikey, 'synthetic-anon', '사용자 확인에는 공개 키');
     if (W.auth === 'down') throw new TypeError('synthetic network');
     if (W.auth !== 200) return reply({}, W.auth);
     const id = JWT[init.headers.Authorization.replace('Bearer ', '')];
@@ -65,7 +66,7 @@ async function fakeFetch(url, init = {}) {
   throw new Error('unexpected fetch ' + method + ' ' + u.host + p);
 }
 let handler;
-globalThis.Deno = { env: { get: k => ({ SUPABASE_URL: SB, SUPABASE_SERVICE_ROLE_KEY: SERVICE })[k] }, serve: h => { handler = h; } };
+globalThis.Deno = { env: { get: k => ({ SUPABASE_URL: SB, SUPABASE_SERVICE_ROLE_KEY: SERVICE, SUPABASE_ANON_KEY: 'synthetic-anon' })[k] }, serve: h => { handler = h; } };
 globalThis.fetch = fakeFetch;
 const realNow = Date.now;
 Date.now = () => realNow() + offset;
