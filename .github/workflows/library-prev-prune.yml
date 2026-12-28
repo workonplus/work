@@ -26,7 +26,7 @@ concurrency:
 
 jobs:
   prune:
-    if: github.repository == 'workonplus/work' && (github.event_name == 'workflow_dispatch' || vars.LIBRARY_PREV_PRUNE_ENABLED == 'true')
+    if: github.repository == 'workonplus/work' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.LIBRARY_PREV_PRUNE_ENABLED == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -57,7 +57,7 @@ jobs:
         run: node scripts/ops/library-prev-prune.mjs
 
   document-trash:
-    if: github.repository == 'workonplus/work'
+    if: github.repository == 'workonplus/work' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:

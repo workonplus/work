@@ -1794,6 +1794,18 @@ button.row-act:is(:hover,:focus-visible){ color:var(--kptu-ink); }
 button.row-act:focus-visible{ outline:2px solid var(--kptu-primary-ink); outline-offset:1px; }
 button.row-act:disabled{ opacity:.5; cursor:default; }
 
+/* SAVE1(2026-12-28 사용자 요청): 저장한 뒤에도 남아 있는 [저장]은 단추만 보고 저장됐는지 안다. 상태는 save-guard.mjs(data-save-state)가 정하고 모양은 여기 한 곳.
+   on = 옅은 주 색 바탕 + 주 색 글자 · saved = 바탕 없는 회색 글자 앞에 ✓ · busy·off = 바탕 없는 흐린 글자(✓ 없음).
+   글자 굵기·양옆 여백(✓ 자리)을 네 상태가 같이 써서 폭이 바뀌지 않는다. 화면별 글자색 규칙(.mind-act 등)보다 앞서도록 색·바탕만 !important. */
+button[data-save-state]:not(.primary){ position:relative; padding-inline:var(--kptu-space-4); font-weight:var(--ds-weight-medium); }
+button.row-act[data-save-state]{ min-height:var(--ds-compact-height-sm); padding-inline:var(--kptu-space-4); font-weight:var(--ds-weight-medium); }
+button[data-save-state="on"]:not(.primary){ color:var(--kptu-primary-ink) !important; background:var(--kptu-primary-soft) !important; }
+button[data-save-state]:not([data-save-state="on"],.primary){ color:var(--kptu-muted) !important; background:none !important; cursor:default; }
+button[data-save-state="busy"],button[data-save-state="off"]{ opacity:.5; }
+button[data-save-state="busy"]{ cursor:progress; }
+button[data-save-state="saved"]{ opacity:1 !important; } /* 못 누르는 단추 공용 흐림(aria-disabled)보다 앞서 읽히게 */
+button[data-save-state="saved"]::before{ content:"✓"; content:"✓" / ""; position:absolute; left:var(--kptu-space-1); top:50%; transform:translateY(-50%); line-height:1; }
+
 /* UI-줄꼬리표(S49-20, 요청함 11/04 00:17): '제목 + 오른쪽 작은 꼬리표(폴더 이름·날짜 등)' 줄의 꼬리표는 줄어들지 않고 온전히 보인다.
    제목만 남은 폭에서 …로 줄고, 꼬리표 자신이 아주 길 때만 8글자(8em)까지 보인 뒤 …로 줄인다. 새 꼬리표는 class="row-tail"만 붙인다. */
 .row-tail{ flex:none; min-width:0; max-width:var(--ds-row-tail-max,8em); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }

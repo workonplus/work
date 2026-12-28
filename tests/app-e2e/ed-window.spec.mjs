@@ -11,7 +11,7 @@ const saves = page => page.evaluate(() => window.__saves);
 const closed = page => page.evaluate(() => window.__closed);
 const sheetPick = (page, id, name) => page.locator(id).getByRole('button', {name, exact: true}).click();
 
-async function start(page, {width, doc = null, text = '', limit = 0, textOnly = false, draft = false}) {
+async function start(page, {width, doc = null, text = '', limit = 0, textOnly = false, draft = false, backKeeps = false}) {
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.setViewportSize({width, height: width < 700 ? 844 : 800});
@@ -19,10 +19,10 @@ async function start(page, {width, doc = null, text = '', limit = 0, textOnly = 
   await page.evaluate(async o => {
     const m = await import('/app/ed-window.js');
     window.__saves = []; window.__closed = [];
-    window.__edw = m.openEdWindow({title: '시험 쓰기', doc: o.doc, text: o.text, limit: o.limit, textOnly: o.textOnly, draft: o.draft,
+    window.__edw = m.openEdWindow({title: '시험 쓰기', doc: o.doc, text: o.text, limit: o.limit, textOnly: o.textOnly, draft: o.draft, backKeeps: o.backKeeps,
       save: {run: async r => { window.__saves.push(r); return {ok: true}; }}, onClose: r => { window.__closed.push(r); }});
     await window.__edw.ready;
-  }, {doc, text, limit, textOnly, draft});
+  }, {doc, text, limit, textOnly, draft, backKeeps});
   await expect(win(page)).toBeVisible();
   await expect(input(page)).toBeVisible();
   return errors;
@@ -153,8 +153,48 @@ for (const width of [390, 1280]) {
       await expect(win(page)).toHaveCount(0);
     });
 
-    test('뒤로 가기로 닫으면 수정한 글은 onClose로 넘어옴(잃지 않음)', async ({page}) => {
-      await start(page, {width, text: ''});
+    // 기능 점검 12/28: 쓴 글을 맡길 곳(서버 keep·여는 곳의 칸 backKeeps)이 없는 창은 뒤로가기에서도 [✕]와 같은 물음을 연다.
+    test('뒤로 가기: 글을 맡길 곳이 없는 창은 고친 글이 있으면 묻고, 계속 쓰기면 글이 그대로, 닫기를 골라야 닫힘', async ({page}) => {
+      const errors = await start(page, {width, text: LINES});
+      await input(page).click();
+      await page.keyboard.type('고친 글 ');
+      const sheet = page.locator('#edwCloseSheet');
+      await page.evaluate(() => history.back());
+      await expect(sheet).toBeVisible();
+      await expect(win(page)).toBeVisible();
+      expect(await closed(page)).toEqual([]);
+      await sheetPick(page, '#edwCloseSheet', '계속 쓰기');
+      await expect(sheet).toBeHidden();
+      await expect(win(page)).toBeVisible();
+      expect(await plainOf(page)).toContain('고친 글');
+      // 한 번 더 뒤로가기 = 다시 묻는다(창의 기록 칸이 다시 쌓여 있다). 물음이 뜬 채 뒤로가기 = 물음만 닫힌다.
+      await page.evaluate(() => history.back());
+      await expect(sheet).toBeVisible();
+      await page.evaluate(() => history.back());
+      await expect(sheet).toBeHidden();
+      await expect(win(page)).toBeVisible();
+      expect(await plainOf(page)).toContain('고친 글');
+      await page.evaluate(() => history.back());
+      await expect(sheet).toBeVisible();
+      await sheetPick(page, '#edwCloseSheet', '저장하지 않고 닫기');
+      await expect(win(page)).toHaveCount(0);
+      expect((await closed(page)).length).toBe(1);
+      expect(await saves(page)).toEqual([]);
+      await expect(page.locator('#homeView')).toBeVisible();
+      expect(errors).toEqual([]);
+    });
+
+    test('뒤로 가기: 고친 것이 없으면 묻지 않고 닫힘', async ({page}) => {
+      await start(page, {width, text: LINES});
+      await input(page).click();
+      await page.evaluate(() => history.back());
+      await expect(win(page)).toHaveCount(0);
+      await expect(page.locator('#edwCloseSheet')).toBeHidden();
+      expect((await closed(page))[0]).toMatchObject({changed: false});
+    });
+
+    test('뒤로 가기로 닫으면 수정한 글은 onClose로 넘어옴(잃지 않음) — 여는 곳이 글을 받는 창(backKeeps)', async ({page}) => {
+      await start(page, {width, text: '', backKeeps: true});
       await input(page).click();
       await page.keyboard.type('쓰던 글');
       await page.evaluate(() => history.back());

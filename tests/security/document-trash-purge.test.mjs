@@ -150,7 +150,7 @@ test('스크립트: 개수만 읽고, 옛 판 함수의 답이면 실패로 알�
 
 test('예약: 이전 파일 정리와 같은 매일 예약 안의 따로 도는 일이고, 켜는 변수 없이 돈다. 비밀값은 환경변수로만', () => {
   const y = read('../../.github/workflows/library-prev-prune.yml'), job = y.slice(y.indexOf('\n  document-trash:'));
-  assert.match(job, /^\n  document-trash:\n    if: github\.repository == 'workonplus\/work'\n/);
+  assert.match(job, /^\n  document-trash:\n    if: github\.repository == 'workonplus\/work' && github\.ref == 'refs\/heads\/main'\n/);
   assert.doesNotMatch(job, /needs:|vars\./);
   assert.match(job, /DRIVE_SUMMARY_CRON_SECRET: \$\{\{ secrets\.DRIVE_SUMMARY_CRON_SECRET \}\}/);
   assert.match(job, /run: node scripts\/ops\/document-trash-purge\.mjs/);

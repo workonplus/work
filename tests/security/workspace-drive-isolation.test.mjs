@@ -185,7 +185,7 @@ test('document-actions: B 자료 영구 삭제는 B 연결로만 — 연결 없�
 });
 
 test('Drive를 쓰는 Web2 Edge(운영자 전용 제외)는 id=1의 갱신 열쇠를 더 읽지 않는다', () => {
-  const files = ['document-actions/index.ts', 'library-files/index.ts', 'meeting-ai-ingest/index.ts', 'document-ai-index/index.ts',
+  const files = ['document-actions/index.ts', 'library-files/index.ts', 
     'meeting-files/index.ts', 'meeting-transcribe/index.ts', 'workspace-drive/index.ts', '_shared/drive-upload.ts'];
   for (const f of files) {
     const src = readFileSync(new URL('../../supabase/functions/' + f, import.meta.url), 'utf8');

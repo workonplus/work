@@ -17,14 +17,14 @@
 
 - (처음 상태 기록 — 지금 막는 것은 4-2절) 막는 CSP는 `frame-ancestors` 한 줄뿐이다. 1단계 정책 전체(`WEB2_CSP`)는 계속 `Content-Security-Policy-Report-Only`(첫 화면·로그인 화면)다. 두 헤더는 따로 평가된다.
 - **OPS1(요청 3646) 2단계 첫 판**: 첫 화면·로그인 화면의 막는 CSP는 `WEB2_ENFORCE_CSP`(`script-src`·`script-src-attr`·`worker-src`·`object-src`·`base-uri`·`frame-ancestors`, 값은 1단계와 같음)로 바뀐다. 다른 `/work/app/**` 응답은 그대로 `frame-ancestors 'self'`. 아래 4절 4번.
-- 같은 주소 안 칸막이는 그대로 된다: 내 업무 현황(`app/my-work.html`의 `src="../"`), HWP 편집기(`app/hwp-frame.js`, Web2 화면이 같은 주소의 studio를 연다. studio 안에는 다시 iframe이 없다). srcdoc 칸막이는 주소를 불러오지 않으므로 헤더와 무관하다.
+- 같은 주소 안 칸막이는 그대로 된다: HWP 편집기(`app/hwp-frame.js`, Web2 화면이 같은 주소의 studio를 연다. studio 안에는 다시 iframe이 없다). srcdoc 칸막이는 주소를 불러오지 않으므로 헤더와 무관하다.
 - 폰 앱(`android-app`)은 WebView에서 `bokdoong.com/work/app/`을 최상위로 연다(iframe 아님). SAMEORIGIN의 영향이 없다. 바구니 PC·윈도 앱도 Web2를 iframe으로 띄우지 않는다.
 - Web2 밖(공유 페이지 `/work/share/`, Web1)에는 이번 헤더를 붙이지 않는다. 공유 페이지는 자기 meta CSP가 있다.
 - HSTS는 이미 있다(이전 점검 정정).
 
 되돌리기: `cloudflare/bokdoong-router.mjs`의 `WEB2_SECURITY_HEADERS` 두 곳(응답·저장본)을 빼는 PR → merge → Worker 배포 workflow. 또는 이 PR 이전 main 커밋으로 Worker를 다시 배포한다.
 
-배포 뒤 확인: `curl -sI https://bokdoong.com/work/app/`에 세 헤더가 보이는지, 폰 앱·PC에서 첫 화면·HWP 편집기·내 업무 현황이 열리는지.
+배포 뒤 확인: `curl -sI https://bokdoong.com/work/app/`에 세 헤더가 보이는지, 폰 앱·PC에서 첫 화면·HWP 편집기가 열리는지.
 
 ## 3. HTML 공유 칸막이
 
@@ -45,7 +45,7 @@
 3. **스타일 정리**: `style-src 'unsafe-inline'` 대상(화면 코드 `style=` 약 50곳, JS가 만드는 `<style>` 7곳, 편집기·KaTeX·mermaid). 막는 단계 첫 판은 `'unsafe-inline'`을 유지하고 스크립트 쪽만 막는다.
 4. **스크립트 쪽 enforce**(OPS1에서 구현, `docs/design/ops-cleanup-3646.md` ①): 먼저 HTML 보기 칸막이를 srcdoc에서 같은 주소 안쪽 문서(`app/html-frame-host.html`)로 옮겼다(srcdoc은 부모 CSP를 물려받아 HTML 속 스크립트가 멈춤). `worker-src`도 함께 막는다(없으면 작업자가 `script-src`로 판정돼 blob: 작업자가 막힘). 보고 지시어는 막는 정책에 넣지 않는다(같은 값이 보고 전용 정책에 있어 한 번만 보고). 원래 계획: `Content-Security-Policy`로 `script-src 'self' <테마 해시> 'wasm-unsafe-eval'`, `script-src-attr 'none'`, `object-src 'none'`, `base-uri 'self'`, `frame-ancestors 'self'`부터. 같은 문자열을 E2E가 막는 헤더로 붙여 16개 메뉴를 다시 돈다.
 5. **나머지 지시어 enforce**: `connect-src`·`img-src`·`media-src`(원드라이브 주소 묶음 실기기 확인 뒤), `form-action`.
-6. **범위 넓히기**: 첫 화면·로그인 → `/work/app/` 나머지 HTML(my-work, onedrive-return, native-callback). HWP studio는 외부 라이브러리라 별도 판단.
+6. **범위 넓히기**(2026-12-28 함): 첫 화면·로그인 → 저장 창(`save/`)·연결 동의(`oauth-consent/`)·`native-callback.html`·`onedrive-return.html`도 같은 정책(`cloudflare/web2-csp.mjs` `CSP_PAGES`). 쓰지 않던 `my-work.html`은 삭제. HWP studio는 외부 라이브러리라 별도 판단.
 
 각 단계는 Worker 한 PR, 되돌리기는 이전 커밋 Worker 재배포. 단계마다 폰 앱·PC 실기기 확인.
 

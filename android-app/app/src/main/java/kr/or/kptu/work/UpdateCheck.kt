@@ -34,32 +34,25 @@ object UpdateCheck {
     /** 백그라운드 스레드에서 부른다. 실패하면 조용히 null. */
     fun fetch(current: String): UpdateRules.Release? = ask(current).release
 
-    /** 백그라운드 스레드에서 부른다. 던지지 않는다. 새 주인 주소 먼저, 404일 때만 옛 주인 주소 한 번(UpdateRules.releasesNext). */
+    /** 백그라운드 스레드에서 부른다. 던지지 않는다. 이 저장소 릴리스 목록 한 곳에 한 번만 묻는다. */
     fun ask(current: String): Result {
-        var index = 0
-        while (true) {
-            var conn: HttpsURLConnection? = null
-            try {
-                conn = URL(UpdateRules.RELEASES_URLS[index]).openConnection() as HttpsURLConnection
-                // 넘김은 따라가지 않는다(정해 둔 두 주소만 묻는다).
-                conn.instanceFollowRedirects = false
-                conn.connectTimeout = 8000
-                conn.readTimeout = 8000
-                conn.setRequestProperty("Accept", "application/vnd.github+json")
-                conn.setRequestProperty("User-Agent", "KPTUAndroid/$current")
-                val status = conn.responseCode
-                if (status != 200) {
-                    index = UpdateRules.releasesNext(index, status) ?: return Result(true, null)
-                    continue
-                }
-                val body = conn.inputStream.bufferedReader().use { it.readText() }
-                if (MiniJson.list(MiniJson.parse(body)) == null) return Result(true, null)
-                return Result(false, UpdateRules.pick(body, current))
-            } catch (_: Exception) {
-                return Result(true, null)
-            } finally {
-                conn?.disconnect()
-            }
+        var conn: HttpsURLConnection? = null
+        try {
+            conn = URL(UpdateRules.RELEASES_URL).openConnection() as HttpsURLConnection
+            // 넘김은 따라가지 않는다(정해 둔 주소만 묻는다).
+            conn.instanceFollowRedirects = false
+            conn.connectTimeout = 8000
+            conn.readTimeout = 8000
+            conn.setRequestProperty("Accept", "application/vnd.github+json")
+            conn.setRequestProperty("User-Agent", "KPTUAndroid/$current")
+            if (conn.responseCode != 200) return Result(true, null)
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            if (MiniJson.list(MiniJson.parse(body)) == null) return Result(true, null)
+            return Result(false, UpdateRules.pick(body, current))
+        } catch (_: Exception) {
+            return Result(true, null)
+        } finally {
+            conn?.disconnect()
         }
     }
 }

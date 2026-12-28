@@ -32,7 +32,7 @@ function harness(options={}){
         let rows=table==='app_notes'?state.notes:state.documents;
         for(const [op,k,v] of q.filters){
           if(op==='contains'){const m=jsonbContains(rows,k,v);if(m.error)return {data:null,error:m.error};rows=m.rows;continue;}
-          rows=rows.filter(r=>op==='eq'?r[k]===v:v.includes(r[k]));
+          rows=rows.filter(r=>op==='eq'?(k==='workspace_id'?r[k]??WS:r[k])===v:v.includes(r[k]));
         }
         if(q.range)rows=rows.slice(q.range[0],q.range[1]+1);
         if(q.limit)rows=rows.slice(0,q.limit);
@@ -182,4 +182,18 @@ test('photos in the new or the old "노트 첨부" folder are never pruned nor l
   assert.equal(r.status,200);assert.deepEqual([r.body.trashed,r.body.failed],[0,2]);assert.deepEqual(patches(r.calls),[]);
   const o=await orphans({files});
   assert.equal(o.status,200);assert.equal(JSON.stringify(o.body).includes('"top"')||JSON.stringify(o.body).includes('"old"'),false);
+});
+
+test('the reference check and the candidate list read only the caller workspace rows',async()=>{
+  const other='20000000-0000-4000-8000-000000000002';
+  const rows={notes:[{id:'n1',attachments:[att('p1')]},{id:'n2',workspace_id:other,attachments:[att('zz')]}],documents:[{file_id:'p2'},{file_id:'yy',workspace_id:other}]};
+  const a=await prune(['p1','p2','p3'],{...rows,files:[file('p1'),file('p2'),file('p3')]});
+  assert.deepEqual([a.body.trashed,a.body.kept],[1,2]);
+  const b=await orphans({...rows,files:[file('p1'),file('p2'),file('p3')]});
+  assert.deepEqual(b.body.candidates.map(c=>c.file_id),['p3']);
+  for(const r of [a,b]){
+    const reads=r.calls.admin.filter(q=>q.table==='app_notes'||q.table==='app_documents');
+    assert.ok(reads.length>=2);
+    for(const q of reads)assert.deepEqual(q.filters.filter(f=>f[1]==='workspace_id'),[['eq','workspace_id',WS]]);
+  }
 });

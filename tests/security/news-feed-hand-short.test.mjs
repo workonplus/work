@@ -56,7 +56,7 @@ function world({art = handArt(), body = handBody, sites = {}} = {}) {
     }
     return res(null, 204);
   };
-  const handler = H.createNewsFeedHandler({env: k => ({SUPABASE_URL: SB, SUPABASE_SERVICE_ROLE_KEY: 'synthetic-service-key', SUPABASE_ANON_KEY: 'synthetic-anon', NEWS_FEED_CRON_SECRET: 'x'.repeat(40)})[k],
+  const handler = H.createNewsFeedHandler({resolve: async () => ['93.184.216.34'], env: k => ({SUPABASE_URL: SB, SUPABASE_SERVICE_ROLE_KEY: 'synthetic-service-key', SUPABASE_ANON_KEY: 'synthetic-anon', NEWS_FEED_CRON_SECRET: 'x'.repeat(40)})[k],
     fetch: doFetch, now: () => NOW, sleep: async () => {}, log: () => {}, resolve: async () => ['93.184.216.34']});
   const open = async b => { const r = await handler(new Request(`${SB}/functions/v1/news-feed?action=open`, {method: 'POST', headers: {'content-type': 'application/json', authorization: `Bearer ${JWT}`}, body: JSON.stringify(b)})); return {status: r.status, body: await r.json()}; };
   return {db, calls, open};

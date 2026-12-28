@@ -69,7 +69,7 @@ function world({robots = null, pages = {[NEWS]: NEWS_HTML, [ENT]: ENT_HTML}, slo
     if (method === 'POST') { t.push(body); return res(null, 201); }
     return res(null, 204);
   };
-  const handler = H.createNewsFeedHandler({env: k => ({SUPABASE_URL: SB, SUPABASE_SERVICE_ROLE_KEY: 'synthetic-service-key', SUPABASE_ANON_KEY: 'synthetic-anon', NEWS_FEED_CRON_SECRET: 'synthetic-news-feed-cron-secret-0123456789abc'})[k],
+  const handler = H.createNewsFeedHandler({resolve: async () => ['93.184.216.34'], env: k => ({SUPABASE_URL: SB, SUPABASE_SERVICE_ROLE_KEY: 'synthetic-service-key', SUPABASE_ANON_KEY: 'synthetic-anon', NEWS_FEED_CRON_SECRET: 'synthetic-news-feed-cron-secret-0123456789abc'})[k],
     fetch: doFetch, now: () => NOW, sleep: async () => {}, log: () => {}});
   const call = body => handler(new Request(`${FN}?action=save_url`, {method: 'POST', headers: {'content-type': 'application/json', authorization: `Bearer ${JWT}`}, body: JSON.stringify(body)}));
   return {db, calls, call};

@@ -94,7 +94,7 @@ test('수집: 하루 상한 매체는 피드 글이 많아도 오늘 남은 칸�
     const body = sites[u.href];
     return body === undefined ? new Response('', {status: 404}) : new Response(body, {status: 200, headers: {'content-type': u.pathname.endsWith('.txt') ? 'text/plain' : 'application/rss+xml'}});
   };
-  const h = H.createNewsFeedHandler({env: n => ({SUPABASE_URL: SB, SUPABASE_SERVICE_ROLE_KEY: 'synthetic-service-role-key', NEWS_FEED_CRON_SECRET: SECRET})[n], fetch: doFetch, now: () => NOW, sleep: async () => {}, log: () => {}});
+  const h = H.createNewsFeedHandler({resolve: async () => ['93.184.216.34'], env: n => ({SUPABASE_URL: SB, SUPABASE_SERVICE_ROLE_KEY: 'synthetic-service-role-key', NEWS_FEED_CRON_SECRET: SECRET})[n], fetch: doFetch, now: () => NOW, sleep: async () => {}, log: () => {}});
   const out = await (await h(new Request(`${SB}/functions/v1/news-feed?action=run`, {method: 'POST', headers: {[H.CRON_HEADER]: SECRET, 'content-type': 'application/json'}, body: JSON.stringify({step: 'media', source: src.key})}))).json();
   assert.equal(out.listed, 9);
   assert.equal(out.dropped, 6);

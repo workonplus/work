@@ -3,7 +3,7 @@
 설계: [docs/design/phone-app-v2.md](../docs/design/phone-app-v2.md). 지금은 단계 ③(홈 화면 위젯), 위젯 여러 개 ①(0.3.4)·②(0.3.5)·③(0.3.6), 당겨서 새로고침(0.3.7), 앱 스스로 업데이트(0.3.8), 사진 메뉴 폰 사진(0.3.9)까지다. 앱 안 [녹음](0.3.3~0.5.40)은 2026-12-09 사용자 결정으로 없앴다(녹음은 앱 밖에서만, 아래 '녹음' 절).
 
 - 화면은 모두 `https://bokdoong.com/work/app/` 웹이다(0.3.1부터, 주소 이전 ①-D1). 웹을 배포하면 앱을 다시 열 때 바로 반영된다.
-- 앱 안 주소(`ShellRules.isInternalApp`, 시험으로 고정): `https` + 호스트 `bokdoong.com`·`desk.bokdoong.com`·`work.bokdoong.com`·`mj880616.github.io`의 `/work/app/` 아래, 그리고 `bokdoong.com`·`desk`의 맨 앞 `/`(Worker가 Web2로 보냄). desk·work는 넘김(302) 기간 동안 안쪽으로 둔다. 그 밖(`bokdoong.com/p/` 같은 Web1 공개 페이지, 공유 짧은 주소 `bokdoong.com/s/…`, 공유 페이지 `work.bokdoong.com/work/share/`, `work`의 Web1)은 바깥 브라우저 탭으로 연다(설계 `docs/design/domain-move.md` 4.3절).
+- 앱 안 주소(`ShellRules.isInternalApp`, 시험으로 고정): `https` + 호스트 `bokdoong.com`·`desk.bokdoong.com`·`work.bokdoong.com`·`workonplus.github.io`의 `/work/app/` 아래, 그리고 `bokdoong.com`·`desk`의 맨 앞 `/`(Worker가 Web2로 보냄). desk·work는 넘김(302) 기간 동안 안쪽으로 둔다. 그 밖(`bokdoong.com/p/` 같은 Web1 공개 페이지, 공유 짧은 주소 `bokdoong.com/s/…`, 공유 페이지 `work.bokdoong.com/work/share/`, `work`의 Web1)은 바깥 브라우저 탭으로 연다(설계 `docs/design/domain-move.md` 4.3절).
 - 앱이 맡는 것: 시스템 바 색(웹 theme-color를 따라감), 뒤로가기(`window.KPTUNativeBack`), 로그인 복귀(`kptuwork://auth?handoff=` → 웹 `auth-handoff-client.js`), 바깥 링크(앱 위 브라우저 탭), 파일 선택, 새 버전 줄과 앱 스스로 업데이트(아래), 공유 받기(아래).
 - 밖에서 누른 우리 웹 주소(요청 5180, github 판만): `https://workonplus.com/work/app/`·`https://work.bokdoong.com/work/app/`을 받아 `ShellRules.outsideLink`가 아는 칸만으로 다시 지은 주소를 연다. 로그인 값이 든 주소는 브라우저로 돌려보낸다. 떠 있으면 화면 안에서 옮긴다. 자세한 것은 [docs/design/phone-app-links.md](../docs/design/phone-app-links.md).
 - 앱은 웹 화면의 토큰·업무 데이터를 따로 저장하지 않는다(위젯 세션의 새로고침 토큰 하나만 아래처럼 암호화해 둔다). 요청 권한은 인터넷과 사진 메뉴 '폰 사진'용 사진·동영상 읽기(아래, 0.3.9), 폰 알림·뒤에서 올리기용 알림·앞쪽 서비스(dataSync), 앱 스스로 업데이트용 '이 앱에서 설치 허용'(`REQUEST_INSTALL_PACKAGES`)·`UPDATE_PACKAGES_WITHOUT_USER_ACTION`(아래, WorkManager가 일반 권한 몇 개를 자동으로 더함). 백업·새 폰 옮기기에서 앱 저장 공간을 뺀다.
@@ -81,7 +81,7 @@
 
 - 확인: 앱을 열 때 공개 릴리스 목록(로그인·토큰 없음)에서 지금보다 새 판을 찾는다(`UpdateRules.pick`). S68-15: 앱을 닫지 않고 다른 앱에 다녀와도(onResume) 마지막 확인에서 10분이 지났고 확인 중이 아니면 다시 찾는다(`UpdateRules.shouldCheck`, 같은 판이면 받기를 다시 시작하지 않음 `UpdateRules.sameRelease`). 초안·미리보기, 다른 저장소·다른 태그 자산, 크기 0·64MB 넘는 자산은 뺀다.
 - S69-34(0.5.28): 웹 계정 메뉴 '앱 정보' [업데이트 확인]이 다리 `update:check`로 같은 확인을 바로(간격 무시) 부른다. 답은 `update:new:<버전>`·`update:latest:<지금 버전>`·`update:busy`·`update:fail`(`UpdateRules.answer`). 새 판이면 위쪽 줄도 다시 보이고, 웹 [받기]는 `update:get`(위쪽 줄 단추와 같은 일). 플레이 판은 스스로 받지 않고 플레이 스토어의 이 앱 페이지를 열고 `update:store`로 답한다.
-- 받기(`AppUpdater`): 앱 전용 공간 `noBackupFilesDir/update/web2-phone-<버전>.apk`에 받는다. 첫 주소는 `https://github.com/mj880616/work/releases/download/phone-app-v<버전>/…apk`만, 넘김(302)은 자동으로 따라가지 않고 한 번씩 허용 목록(`objects.githubusercontent.com`·`release-assets.githubusercontent.com`, https·기본 포트)만 따라간다(5번까지). 받는 동안 릴리스 정보의 크기를 넘으면 멈추고, 다 받으면 크기·sha256(릴리스 `digest`가 있을 때)을 맞춘다.
+- 받기(`AppUpdater`): 앱 전용 공간 `noBackupFilesDir/update/web2-phone-<버전>.apk`에 받는다. 첫 주소는 `https://github.com/workonplus/work/releases/download/phone-app-v<버전>/…apk`만, 넘김(302)은 자동으로 따라가지 않고 한 번씩 허용 목록(`objects.githubusercontent.com`·`release-assets.githubusercontent.com`, https·기본 포트)만 따라간다(5번까지). 받는 동안 릴리스 정보의 크기를 넘으면 멈추고, 다 받으면 크기·sha256(릴리스 `digest`가 있을 때)을 맞춘다.
 - 확인(설치 전): 받은 APK를 `PackageManager`로 열어 앱 ID `kr.or.kptu.work`, 버전 이름 = 릴리스 버전, 버전 번호 > 지금, 서명 인증서 SHA-256 묶음 = 지금 앱 서명(`UpdateRules.sameSigner`)을 본다. 설치 직전에 한 번 더 본다.
 - 처음 한 번 '이 앱에서 설치 허용': 위쪽 줄 '처음 한 번 설치 허용 필요 [허용하기]' → 안내 창(1. [설정 열기] 2. '이 출처 허용' 켜기 3. 뒤로가기) → 설정 화면(`ACTION_MANAGE_UNKNOWN_APP_SOURCES`, 이 앱 자리)이 바로 열린다. 돌아오면 이어서 설치한다.
 - 설치: `PackageInstaller` 세션. 안드로이드 12+는 `setRequireUserAction(USER_ACTION_NOT_REQUIRED)`로 확인 없이 업데이트를 청한다. 시스템이 확인을 원하면(첫 번째 앱 안 업데이트는 설치한 곳이 브라우저라 보통 확인 한 번) 알림 [업데이트] 한 번(화면에서 [지금 업데이트]를 눌렀으면 바로 확인 창). 앱이 스스로 설치한 뒤부터는 확인 없이 될 수 있다(실기기 확인 필요).
@@ -141,13 +141,12 @@
 - 웹 브라우저(앱이 아닌 곳)는 시스템 제스처를 막을 수 없다. 웹 쪽은 `KPTUAndroid` 사용자 에이전트가 있을 때만 알린다(`app/app-gesture.js`).
 - 권한·네트워크·저장 변경 없음.
 
-## 저장소를 옮겨도 앱 새 판 계속 받기 (0.5.55, ORGMOVE1B — 사용자 결정 2026-12-15 '옮기자')
+## 새 판 받기는 이 저장소 한 곳 (다음 판부터)
 
-- 저장소가 `mj880616/work` → `workonplus/work`로 옮겨진다. 옮기기 **전에** 이 판을 내놓아, 옮긴 뒤에도 앱이 스스로 새 판을 받게 한다.
-- 새 판 확인(`UpdateCheck`): 새 주인 목록(`UpdateRules.RELEASES_URL_NEW`)을 먼저 묻고, 답이 **404일 때만** 옛 주인 목록을 한 번 더 묻는다(`UpdateRules.releasesNext`). 넘김은 따라가지 않는다(`instanceFollowRedirects = false`). 옮기기 전엔 새 주소 404 → 옛 주소, 옮긴 뒤엔 새 주소에서 바로 끝난다. 403·500 같은 다른 실패는 옛 주소로 가지 않는다.
-- 받기 신뢰 검사(`ShellRules.isTrustedApk`): 정확히 두 접두어(`github.com/workonplus/work/releases/download/phone-app-v`, `github.com/mj880616/work/releases/download/phone-app-v`)만. 비슷한 이름·다른 주인·다른 저장소는 거절(JVM 시험 `ShellRulesTest`·`UpdateRulesTest`).
-- 앱 안 주소(`INTERNAL_HOSTS`)에 `workonplus.github.io`를 `mj880616.github.io`와 같은 짝으로 더했다(웹 쪽 허용 출처와 같음).
-- 권한·저장 변경 없음.
+- 저장소를 옮길 때(0.5.55, ORGMOVE1B) 함께 두었던 옛 주인 받기 길과 옛 github.io 주소를 뺐다. 옮긴 뒤 판(0.5.55 이상)을 쓰는 폰은 이미 지금 저장소에서 새 판을 받는다.
+- 새 판 확인(`UpdateCheck`): `UpdateRules.RELEASES_URL` 한 곳에 한 번만 묻는다. 넘김은 따라가지 않는다(`instanceFollowRedirects = false`).
+- 받기 신뢰 검사(`ShellRules.isTrustedApk`): 정확히 한 접두어(`github.com/workonplus/work/releases/download/phone-app-v`)만(JVM 시험 `ShellRulesTest`·`UpdateRulesTest`).
+- 앱 안 주소(`INTERNAL_HOSTS`)의 github.io는 `workonplus.github.io` 하나다.
 
 ## 잠깐 다른 앱에 다녀와도 앱 새 판 설치로 닫히지 않기 (0.5.54, UPDKEEP — 사용자 결정 2026-12-15)
 

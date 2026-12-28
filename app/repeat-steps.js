@@ -10,6 +10,7 @@ import {addDays, checkGoalOf, STEPS_GOAL} from './repeat-model.mjs';
 import {readEntries, addEntry, updateEntry, trashEntry, restoreEntry, reshapeTrack, removeCheck, recordCheck, isDuplicate} from './repeat-data.js';
 import {phoneHealthApp, phoneSamsungOnly, phoneHealthState, onPhoneHealth, askHealthState, askHealthPermission, openHealthSettings, openHealthInstall, readHealthDays} from './phone-health.js';
 import {notify} from './small-notice.js';
+import {saveLook, saveAttrs} from './save-guard.mjs';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
 const idle = fn => (globalThis.requestIdleCallback ? requestIdleCallback(fn, {timeout: 3000}) : setTimeout(fn, 300));
@@ -116,10 +117,15 @@ export function createSteps(ctx) {
   // ---- 그날 칸(걸음 수) ----
   const canAgain = (v, day) => byHand(v) && phoneHealthState().state === 'ready' && day <= lastDay() && day >= addDays(lastDay(), -STEP_BACK_DAYS);
   const srcHtml = (v, day) => (v?.steps == null ? '' : `<span>${byHand(v) ? (v.app ? '수정함' : '') : esc(v.app || '')}</span>${canAgain(v, day) ? '<button type="button" class="row-act" data-walk-again>다시 가져오기</button>' : ''}`);
+  // SAVE1: [저장] 상태. inp = 지금 화면 칸(없으면 저장된 값 그대로 그릴 때).
+  function look(t, day, inp = null) {
+    const steps = valueOf(t.id, day)?.steps ?? null, got = inp && readInput(inp.validity?.badInput ? 'x' : inp.value);
+    return saveLook({changed: !!got && (!!got.error || got.value !== steps), busy: queue.has(keyOf(t.id, day)), saved: steps != null});
+  }
   function panelHtml(t, day) {
     const v = valueOf(t.id, day), memo = ctx.checkOf(t.id, day)?.memo;
     return `<div class="hrp-walk"><label class="hrp-f"><input type="number" inputmode="numeric" min="0" step="any" data-walk-in value="${v?.steps ?? ''}" aria-label="${esc(t.name)} 걸음 수"><span>걸음</span></label>`
-      + `<button type="button" class="row-act" data-walk-save>저장</button><span class="hrp-saved" data-repeat-saved role="status" aria-live="polite"></span></div>`
+      + `<button type="button" class="row-act" data-walk-save${saveAttrs(look(t, day))}>저장</button><span class="hrp-saved" data-repeat-saved role="status" aria-live="polite"></span></div>`
       + `<div class="hrp-walk-src" data-walk-src>${srcHtml(v, day)}</div>${memo ? `<div class="hrp-walk-src">${esc(memo)}</div>` : ''}`;
   }
   // 숫자가 바뀐 뒤 열려 있는 칸을 맞춘다. 고치는 중(친 값이 있거나 초점이 있는) 칸은 그대로 둔다.
@@ -132,6 +138,7 @@ export function createSteps(ctx) {
       }
       if (src) src.innerHTML = srcHtml(v, day);
     }
+    ctx.paintSaves();
   }
   // 바뀐 걸음 수만 저장한다. button = [저장](바뀐 것이 없어도 알림).
   async function saveBox(el, t, {button = false} = {}) {
@@ -160,6 +167,8 @@ export function createSteps(ctx) {
     if (ok) { ctx.showSaved(t.id, day); if (button) notify('저장했어요.'); return true; }
     const now = entryOf(t.id, day);
     if (now?.data === next) ctx.setEntries(list => (was ? list.map(x => (x === now ? was : x)) : list.filter(x => x !== now)));
+    // 저장하지 못한 숫자는 칸에 남긴다: 견줄 값을 서버 값으로 돌려 [저장]을 다시 누르면 또 보낸다.
+    for (const root of ctx.roots()) for (const el of root.querySelectorAll(`[data-repeat-field="${CSS.escape(t.id)}"] [data-walk-in]`)) if (ctx.dayOf(el) === day && el.value === String(value)) el.defaultValue = String(valueOf(t.id, day)?.steps ?? '');
     ctx.changed(t.id);
     ctx.saveFail(`'${t.name}' 기록을`, () => void commit(t, day, value, {button}));
     return false;
@@ -171,6 +180,7 @@ export function createSteps(ctx) {
       if (queue.get(key) !== run) return ok; // 뒤에 같은 날을 또 고쳤다 — 그 보내기가 이어서 맡는다
       queue.delete(key);
       if (ok && ctx.loading()) hold.set(key, entryOf(id, day)); else hold.delete(key);
+      ctx.paintSaves();
       return ok;
     });
     queue.set(key, run); hold.set(key, entryOf(id, day)); ctx.changed(id);
@@ -241,5 +251,5 @@ export function createSteps(ctx) {
     const {state} = phoneHealthState();
     if (state === 'ask') { flags.want = flags.asked = true; askHealthPermission(); } else if (state === 'ready') void sync({force: true});
   }
-  return {overlay, settle, noteHtml, paintNotes, onAct, wake, kick, panelHtml, refresh, saveBox, onClick, created, valueOf};
+  return {look, overlay, settle, noteHtml, paintNotes, onAct, wake, kick, panelHtml, refresh, saveBox, onClick, created, valueOf};
 }

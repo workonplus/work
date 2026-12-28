@@ -38,6 +38,25 @@ test('여러 칸막이가 동시에 떠도 모두 남고, 스스로 내는 load�
   expect(await page.evaluate(() => window.__loads)).toEqual([2, 2, 2, 2, 2, 2]);
 });
 
+// 안쪽 문서는 칸막이(고유 출처) 안에서만 그린다: 칸막이 없이 끼우거나 창으로 열어 보내면 아무것도 쓰지 않는다.
+test('칸막이 없이 끼운 안쪽 문서는 준비 신호도 내지 않고 HTML도 쓰지 않는다', async ({page}) => {
+  await mountPage(page);
+  const got = await page.evaluate(async () => {
+    const seen = []; addEventListener('message', e => seen.push(e.data?.type));
+    const run = async sandbox => {
+      const f = document.createElement('iframe'); if (sandbox) f.setAttribute('sandbox', sandbox);
+      f.src = '/app/html-frame-host.html';
+      await new Promise(ok => { f.onload = ok; document.body.append(f); });
+      f.contentWindow.postMessage({type: 'web2-html-frame', html: "<script>parent.postMessage({type:'probe-ran'},'*')</script>"}, '*', [new MessageChannel().port1]);
+      await new Promise(ok => setTimeout(ok, 600));
+      return seen.splice(0);
+    };
+    return {bare: await run(''), boxed: await run('allow-scripts')};
+  });
+  expect(got.bare).toEqual([]);
+  expect(got.boxed).toEqual(['web2-html-frame-ready', 'probe-ran']);
+});
+
 test('진짜 이동은 여전히 닫힌다: 그린 뒤 스스로 이동(세 번째 load)', async ({page}) => {
   await mountPage(page);
   const leave = '<!doctype html><button id="leave" onclick="location.href=\'about:blank\'">떠나기</button>';

@@ -1,4 +1,4 @@
-// S69-BM 저장 버튼(북마클릿)과 저장 창(app/save/): PC 크롬 즐겨찾기 막대 버튼 → 작은 WORK ON+ 창 → 기존 저장한 글 넣기 길(app_reading_items) → '저장됨 ✓' → 창 닫힘.
+// S69-BM 저장 버튼(북마클릿)과 저장 창(app/save/): PC 크롬 즐겨찾기 막대 버튼 → 작은 WORK ON+ 창 → [저장] → 기존 저장한 글 넣기 길(app_reading_items) → '저장됨 ✓' → 창 닫힘.
 // 로그인 상태 저장·이미 있음·로그인 안 됨 → 로그인 뒤 이어서 저장·http(s) 아닌 주소 거절·[취소]·폰 크기에서 버튼 줄 없음·화면 글자에 옛 이름 없음.
 // 버튼 코드는 javascript: 주소를 누르는 대신 같은 한 줄(bookmarkletLine)을 글 페이지에서 그대로 실행해 본다. 글·주소는 모두 예시, 서버는 흉내.
 import { test, expect } from '@playwright/test';
@@ -43,6 +43,11 @@ async function server(target, { existing = [] } = {}) {
   return s;
 }
 const msg = page => page.locator('[data-sv-msg]');
+// 창이 열린 것만으로는 저장하지 않는다: 묻는 글이 보이고 [저장]을 눌러야 저장한다.
+async function pressSave(page) {
+  await expect(msg(page)).toHaveText('이 글을 저장할까요?');
+  await page.locator('[data-sv-act="save"]').click();
+}
 // 먼저 로그인해 둔다(로그인 화면 → 저장 창으로 돌아옴, 주소가 없으니 아무것도 넣지 않음).
 async function signedIn(page) {
   await page.goto(testOrigin + '/app/login/?return=' + encodeURIComponent(SAVE));
@@ -52,12 +57,13 @@ async function signedIn(page) {
 }
 const fakeArticle = (context, html) => context.route('http://news.example.test/**', route => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html }));
 
-test('로그인 안 됨 → 이 창에서 로그인 → 이어서 저장, 다시 열면 바로 저장(로그인 상태)', async ({ page, context }) => {
+test('로그인 안 됨 → 이 창에서 로그인 → 이어서 저장, 다시 열면 로그인 화면 없이 [저장](로그인 상태)', async ({ page, context }) => {
   const s = await server(context);
   await page.goto(saveUrl('https://news.example.com/one', ' 예시 기사 하나 '));
   await page.waitForURL(u => u.pathname === '/app/login/');
   await signInWithSession(page, user.email);
   await page.waitForURL(u => u.pathname === '/app/save/');
+  await pressSave(page);
   await expect(msg(page)).toHaveText('저장됨 ✓');
   expect(s.posts).toEqual([{ workspace_id: 'w', url: 'https://news.example.com/one', title: '예시 기사 하나', site: 'news.example.com' }]);
   await expect(page.locator('[data-sv-title]')).toHaveText('예시 기사 하나');
@@ -65,6 +71,7 @@ test('로그인 안 됨 → 이 창에서 로그인 → 이어서 저장, 다시
   expect(s.imports).toBe(0);
   // 같은 브라우저에서 다른 글: 로그인 화면 없이 바로 저장.
   await page.goto(saveUrl('https://news.example.com/two', '둘'));
+  await pressSave(page);
   await expect(msg(page)).toHaveText('저장됨 ✓');
   expect(page.url()).toContain('/app/save/');
   expect(s.posts.map(p => p.url)).toEqual(['https://news.example.com/one', 'https://news.example.com/two']);
@@ -78,9 +85,11 @@ test('이미 있는 글은 이미 저장됨, [취소]는 방금 넣은 줄만 �
   const s = await server(context, { existing: [{ id: OLD, url: 'https://news.example.com/old', title: '옛 글', site: 'news.example.com', saved_at: '2026-11-20T00:00:00Z', read_at: null, body_state: 'ok' }] });
   await signedIn(page);
   await page.goto(saveUrl('https://news.example.com/old', '옛 글'));
+  await pressSave(page);
   await expect(msg(page)).toHaveText('이미 저장됨');
   await expect(page.locator('[data-sv-act="cancel"]')).toHaveCount(0);
   await page.goto(saveUrl('https://news.example.com/new', '새 글'));
+  await pressSave(page);
   await expect(msg(page)).toHaveText('저장됨 ✓');
   await page.locator('[data-sv-act="cancel"]').click();
   await expect(msg(page)).toHaveText('취소했어요');
@@ -88,6 +97,21 @@ test('이미 있는 글은 이미 저장됨, [취소]는 방금 넣은 줄만 �
   expect(s.deletes[0].id).toBe(NEW);
   expect(s.deletes[0].search).toContain('workspace_id=eq.w');
   expect(s.rows.map(r => r.id)).toEqual([OLD]);
+});
+
+test('주소만으로 창을 열면 아무것도 저장하지 않고, [저장]을 눌러야 한 번 저장한다', async ({ page, context }) => {
+  const s = await server(context);
+  await signedIn(page);
+  await page.goto(saveUrl('https://news.example.com/quiet', '조용한 글'));
+  await expect(msg(page)).toHaveText('이 글을 저장할까요?');
+  await expect(page.locator('[data-sv-title]')).toHaveText('조용한 글');
+  // 버튼에 초점을 미리 주지 않는다: 열리자마자 넘어온 Enter·빈칸으로 저장되지 않는다.
+  await page.keyboard.press('Enter'); await page.keyboard.press(' ');
+  await expect(page.locator('[data-sv-act="save"]')).toBeVisible();
+  expect(s.posts).toHaveLength(0);
+  await page.locator('[data-sv-act="save"]').click();
+  await expect(msg(page)).toHaveText('저장됨 ✓');
+  expect(s.posts.map(p => p.url)).toEqual(['https://news.example.com/quiet']);
 });
 
 test('http·https가 아닌 주소는 서버에 보내지 않고 거절', async ({ page, context }) => {
@@ -121,6 +145,7 @@ test('버튼 한 줄을 글 페이지에서 실행 → 작은 창이 떠 저장�
   await page.evaluate(code => { (0, eval)(code); }, line.replace(/^javascript:/, ''));
   const popup = await popupWait;
   const closed = popup.waitForEvent('close', { timeout: 15000 });
+  await pressSave(popup);
   await expect(msg(popup)).toHaveText('저장됨 ✓');
   expect(new URL(popup.url()).searchParams.get('u')).toBe(ARTICLE);
   expect(s.posts).toEqual([{ workspace_id: 'w', url: 'https://news.example.test/2026/a?x=1', title: '예시 & 기사', site: 'news.example.test' }]);

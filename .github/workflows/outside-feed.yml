@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   read:
-    if: github.repository == 'workonplus/work'
+    if: github.repository == 'workonplus/work' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:

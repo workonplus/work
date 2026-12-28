@@ -55,7 +55,7 @@ function world({newsWs = WS, members = [{user_id: USER, workspace_id: WS}], bask
     if (p === 'app_news_article_bodies') return res(u.searchParams.get('article_id') === `eq.${ART}` ? [{blocks}] : []);
     throw new Error('unexpected ' + method + ' ' + p);
   };
-  const handler = H.createNewsFeedHandler({env: k => ({SUPABASE_URL: SB, SUPABASE_SERVICE_ROLE_KEY: 'synthetic-service-key', SUPABASE_ANON_KEY: 'synthetic-anon', NEWS_FEED_CRON_SECRET: 'synthetic-news-feed-cron-secret-0123456789abc'})[k],
+  const handler = H.createNewsFeedHandler({resolve: async () => ['93.184.216.34'], env: k => ({SUPABASE_URL: SB, SUPABASE_SERVICE_ROLE_KEY: 'synthetic-service-key', SUPABASE_ANON_KEY: 'synthetic-anon', NEWS_FEED_CRON_SECRET: 'synthetic-news-feed-cron-secret-0123456789abc'})[k],
     fetch: doFetch, now: () => NOW, sleep: async () => {}, log: () => {}});
   async function put({id = ART, bytes = PNG, type = 'image/png', name = 'image.png', auth = `Bearer ${JWT}`, extra = null, length = null} = {}) {
     const fd = new FormData();

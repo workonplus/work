@@ -9,6 +9,8 @@ export const REPOSITORY = 'workonplus/work';
 export const WORKFLOW_REF = 'workonplus/work/.github/workflows/pages-deploy.yml@refs/heads/main';
 export const BODY_MAX = 8_000_000;
 const JWKS_URL = `${ISSUER}/.well-known/jwks`;
+/** 받아 둔 공개 키 목록에 없는 번호가 와도, 목록을 다시 받는 것은 이 간격(초)에 한 번. */
+export const KEYS_REFRESH_SECONDS = 60;
 
 const json = (status, body) => new Response(JSON.stringify(body), {status, headers: {'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store'}});
 const b64url = text => {
@@ -46,9 +48,11 @@ export function notesProblem(value) {
 }
 
 export function createReleaseNotesSyncHandler({env, fetchImpl = fetch, subtle = crypto.subtle, now = () => Date.now() / 1000}) {
-  let jwks = null, jwksAt = 0;
+  let jwks = null, jwksAt = 0, askedAt = 0;
   async function keyFor(kid) {
-    if (!jwks || now() - jwksAt > 3600 || !jwks.keys?.some(k => k.kid === kid)) {
+    const old = !jwks || now() - jwksAt > 3600, unknown = !old && !jwks.keys?.some(k => k.kid === kid);
+    if (old || (unknown && now() - askedAt >= KEYS_REFRESH_SECONDS)) {
+      askedAt = now();
       const res = await fetchImpl(JWKS_URL, {headers: {accept: 'application/json'}});
       if (!res.ok) throw new Error('JWKS');
       jwks = await res.json(); jwksAt = now();

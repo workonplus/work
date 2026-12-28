@@ -15,6 +15,8 @@ const LIST_ROWS = 8, AGENDA_EVENTS = 20, AGENDA_TASKS = 15, BUTTON_DATA_MAX = 18
 const { isDay, isTime, addDays, kstDay, dayStartMs, nowMs } = api;
 
 const fmtDay = (day) => `${+day.slice(5, 7)}/${+day.slice(8, 10)}(${DOW[new Date(day + 'T00:00:00Z').getUTCDay()]})`;
+// 만들기·옮기기·'지난 날짜' 답: 올해와 다른 해의 날짜는 해를 함께 보인다(해 넘김 때 1년 뒤·지난해로 잡힌 것을 답에서 바로 알게).
+const fmtDayY = (ctx, day) => (day.slice(0, 4) === kstDay(nowMs(ctx)).slice(0, 4) ? '' : `${day.slice(0, 4)}/`) + fmtDay(day);
 const clock = (ms) => new Date(ms + KST_MS).toISOString().slice(11, 16);
 const short = (s, n = 60) => (String(s).length > n ? String(s).slice(0, n - 1) + '…' : String(s));
 const firstLine = (s) => String(s ?? '').split('\n')[0].trim();
@@ -65,7 +67,7 @@ async function setAlert(ctx, task, due, time) {
 // 읽은 날짜·요일·시각과 날짜를 뺀 제목을 늘 따로 보인다('일 끝내기'의 '일'처럼 낱말이 날짜로 읽혔는지 바로 보이게).
 async function madeTask(ctx, task, { due, time }, head = '할 일 만들었어요', fresh = false) {
   const alert = await setAlert(ctx, task, due, time);
-  return { text: `${head}\n제목: ${short(task.title)}\n날짜: ${due ? fmtDay(due) : '기한 없음'}${time && due ? ' ' + time : ''}${alert}`, record: taskRecord(ctx, task, fresh) };
+  return { text: `${head}\n제목: ${short(task.title)}\n날짜: ${due ? fmtDayY(ctx, due) : '기한 없음'}${time && due ? ' ' + time : ''}${alert}`, record: taskRecord(ctx, task, fresh) };
 }
 function recheckReply(what, data) {
   // 단추에 다 담기지 않는 긴 본문은 빼고, 다시 확인만 한다(없으면 다시 보내라고 알림).
@@ -86,8 +88,8 @@ async function taskFromText(ctx, parser, line, notes) {
   if (p.empty || !String(p.title || '').trim()) return { text: `할 일 내용이 없어요. 만들지 않았어요.\n${TASK_EXAMPLE}` };
   const t = { title: String(p.title).trim(), due: p.date, time: p.time || null, notes: notes || '' };
   if (p.past) {
-    if (!fits(t)) return { text: `지난 날짜예요(${fmtDay(t.due)}). 만들지 않았어요. 날짜를 고쳐 다시 보내 주세요.` };
-    return { text: `지난 날짜예요.\n제목: ${short(t.title)}\n날짜: ${fmtDay(t.due)}${t.time ? ' ' + t.time : ''}\n그래도 만들까요?`, buttons: [[{ label: '그래도 만들기', action: 'google.taskMake', data: t }, { label: '그만', action: 'google.cancel', data: {} }]] };
+    if (!fits(t)) return { text: `지난 날짜예요(${fmtDayY(ctx, t.due)}). 만들지 않았어요. 날짜를 고쳐 다시 보내 주세요.` };
+    return { text: `지난 날짜예요.\n제목: ${short(t.title)}\n날짜: ${fmtDayY(ctx, t.due)}${t.time ? ' ' + t.time : ''}\n그래도 만들까요?`, buttons: [[{ label: '그래도 만들기', action: 'google.taskMake', data: t }, { label: '그만', action: 'google.cancel', data: {} }]] };
   }
   return createTask(ctx, t);
 }
@@ -129,7 +131,7 @@ async function taskMove(ctx, id, due, { back = false } = {}) {
   }
   const r = await api.moveTask(ctx, id, due);
   if (r.ok) {
-    const text = `${due ? fmtDay(due) + '로 옮겼어요' : '기한 없음으로 돌렸어요'} · ${short(r.task.title)}`;
+    const text = `${due ? fmtDayY(ctx, due) + '로 옮겼어요' : '기한 없음으로 돌렸어요'} · ${short(r.task.title)}`;
     return back || prev === due ? { text } : { text, buttons: [[{ label: '원래 날짜로', action: 'google.taskMove', data: { id, due: prev, back: true } }]] };
   }
   // 날짜 옮기기도 여러 번 해도 결과가 같다.
@@ -138,10 +140,10 @@ async function taskMove(ctx, id, due, { back = false } = {}) {
 }
 
 // ---- 일정 ----------------------------------------------------------------------------------------------------------
-const eventWhen = (e) => (e.allDay ? `${fmtDay(e.day)} 하루 종일` : `${fmtDay(e.day)} ${clock(e.startMs)}~${clock(e.endMs)}`);
+const eventWhen = (e, ctx) => { const day = ctx ? fmtDayY(ctx, e.day) : fmtDay(e.day); return e.allDay ? `${day} 하루 종일` : `${day} ${clock(e.startMs)}~${clock(e.endMs)}`; };
 function madeEvent(ctx, event, calendarName, head = '일정 만들었어요', fresh = false) {
   return {
-    text: `${head}\n제목: ${short(event.title)}\n날짜: ${eventWhen(event)}${event.location ? `\n장소: ${short(event.location, 40)}` : ''}${calendarName ? `\n달력: ${short(calendarName, 40)}` : ''}`,
+    text: `${head}\n제목: ${short(event.title)}\n날짜: ${eventWhen(event, ctx)}${event.location ? `\n장소: ${short(event.location, 40)}` : ''}${calendarName ? `\n달력: ${short(calendarName, 40)}` : ''}`,
     record: eventRecord(ctx, event, fresh),
   };
 }
@@ -164,8 +166,8 @@ async function eventFromText(ctx, parser, line, notes) {
   if (p.empty || !String(p.title || '').trim()) return { text: `일정 제목이 없어요. 만들지 않았어요.\n${EVENT_EXAMPLE}` };
   const e = eventOf({ title: p.title, day: p.date, time: p.time, endDay: p.endDate, endTime: p.endTime, location: p.location, notes });
   if (p.past) {
-    if (!fits(e)) return { text: `지난 날짜예요(${fmtDay(e.day)}). 만들지 않았어요. 날짜를 고쳐 다시 보내 주세요.` };
-    return { text: `지난 날짜예요.\n제목: ${short(e.title)}\n날짜: ${fmtDay(e.day)}${e.time ? ' ' + e.time : ''}\n그래도 만들까요?`, buttons: [[{ label: '그래도 만들기', action: 'google.eventMake', data: e }, { label: '그만', action: 'google.cancel', data: {} }]] };
+    if (!fits(e)) return { text: `지난 날짜예요(${fmtDayY(ctx, e.day)}). 만들지 않았어요. 날짜를 고쳐 다시 보내 주세요.` };
+    return { text: `지난 날짜예요.\n제목: ${short(e.title)}\n날짜: ${fmtDayY(ctx, e.day)}${e.time ? ' ' + e.time : ''}\n그래도 만들까요?`, buttons: [[{ label: '그래도 만들기', action: 'google.eventMake', data: e }, { label: '그만', action: 'google.cancel', data: {} }]] };
   }
   return createEvent(ctx, e);
 }
