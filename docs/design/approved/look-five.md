@@ -21,3 +21,7 @@
 
 - `tests/app-e2e/look-five.spec.mjs` — 화면 표(할 일 6곳·기간 3곳·만드는 단추 11곳) × PC 1280 · 펼친 폴드 880 · 폰 412 · 344. 새 화면은 그 표에 한 줄을 더한다.
 - `tests/ui-cleanup-c.test.mjs` ⑥ — 만드는 단추는 `.ds-new`를 달고, 화면 CSS가 덮지 않는다.
+
+## 전후 사진
+
+가짜 자료로 찍었다. 짝마다 왼쪽이 전, 오른쪽이 후다: `docs/design/screens/cc149-look2/`(`phone-412-a`·`phone-412-b`·`pc-1280-a`·`pc-1280-b`·`fold-880`).
