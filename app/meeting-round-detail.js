@@ -373,7 +373,7 @@ async function mrdLoadMeeting(id,epoch,{still=null,reuse=false,held=null}={}){
   const {note_links:links,...m}=mr?.[0]||{};if(!m.id)throw new Error(word('사업 보고를 찾을 수 없어요.'));
   const got={m,links,docs,tasks:tasks?.tasks||[]},sign=JSON.stringify(got);
   if(held){ // 받아 둔 것을 이미 보이는 중: 같으면 그대로, 고치는 중이면 건드리지 않는다
-    if(mrdHeld.get(id)===held&&held.sign===sign)return true;
+    if(String(mrdCurrent?.id)===String(id)&&!mrdEditing()&&mrdHeld.get(id)===held&&held.sign===sign){mrdPaintLinks(mrdCurrent,links,false);return true} // 연결 줄은 늘 새로 읽는다
     if(mrdEditing()||String(mrdCurrent?.id)!==String(id))return true;
   }
   mrdFill(id,got,reuse);
@@ -393,7 +393,8 @@ function mrdFill(id,{m,links,docs,tasks},reuse){
   mrdResetTaskForm();mrdSetEdit(false);
 }
 // still() = 받는 사이 떠났으면 거짓 → 늦은 답으로 창을 띄우지 않는다. reuse = 뒤로 와서 다시 여는 것(연결 줄은 읽어 둔 것으로).
-async function mrdOpenMeeting(id,{still=null,reuse=false}={}){
+// instant = 사업 관리 목록의 줄을 바로 누른 것(CC149): 아래에서 답을 기다리지 않고 연다. 연결 줄로 건너오거나 뒤로 와서 여는 길(still·reuse, link-open.js)은 앞 기록을 덮고 되짚는 차례가 있어 전처럼 다 받은 뒤 연다.
+async function mrdOpenMeeting(id,{still=null,reuse=false,instant=false}={}){
   // PC 사업 보고 화면(세 칸·두 칸)이 떠 있으면 팝업을 열지 않고 그 칸에서 고른다(team.js reveal). 다른 화면 위·폰은 지금처럼 팝업.
   if(window.KPTUMeetingColumns?.reveal?.(id))return;
   const epoch=++mrdRequestEpoch;
@@ -401,20 +402,21 @@ async function mrdOpenMeeting(id,{still=null,reuse=false}={}){
   try{
     mrdInstallModal();
     // CC149: 서버 답을 기다린 뒤에야 창을 열지 않는다. 읽은 적이 있으면 그 내용으로, 처음이면 목록이 가진 이름과 회색 빈 줄로 바로 열고 나머지를 채운다.
-    // 뒤로 와서 다시 여는 것(still)과 이미 떠 있는 같은 보고를 다시 읽는 것은 전처럼 다 받은 뒤 한 번에 바꾼다(창이 다시 비지 않게).
-    const m=mrdModalEl(),up=!m.classList.contains('hidden')&&String(mrdCurrent?.id??'')===String(id),held=up?null:mrdHeld.get(id);
+    const m=mrdModalEl(),now=instant&&!still&&m.classList.contains('hidden'),held=now?mrdHeld.get(id):null;
     if(held){mrdFill(id,held,true);mrdShowLoading('')}
-    else if(!still&&!up){
+    else if(now){
       mrdCurrent=null;mrdTasks=[];mrdTodos?.close();mrdSetEdit(false);m.dataset.meetingId=id;
       const row=(window.KPTUTeamData?.meetings?.()||[]).find(x=>String(x.id)===String(id));
       document.querySelector('#mrdTitle').textContent=mrdMeetingName(row)||word('사업 보고');document.querySelector('#mrdStatus').textContent='';mrdShowLoading(true);
     }
-    if(held||!still&&!up)mrdOpen();
-    if(!(await mrdLoadMeeting(id,epoch,{still:held?null:still,reuse,held}).catch(e=>{
-      if(epoch===mrdRequestEpoch&&held&&e?.retryable)return true; // 인터넷이 끊긴 것이면 받아 둔 내용을 그대로 보인다
-      if(epoch===mrdRequestEpoch&&(held||!still&&!up)){mrdClose();mrdRequestEpoch=epoch} // 못 읽었으면 빈 창을 두지 않는다(알림은 아래)
+    if(now)mrdOpen();
+    if(!(await mrdLoadMeeting(id,epoch,{still,reuse,held}).catch(e=>{
+      if(!now||epoch!==mrdRequestEpoch)throw e;
+      if(held&&e?.retryable)return true; // 인터넷이 끊긴 것이면 받아 둔 내용을 그대로 보인다
+      mrdShowLoading('');mrdClose();mrdRequestEpoch=epoch; // 못 읽었으면 빈 창을 두지 않는다(알림은 아래)
       throw e})))return;
-    mrdShowLoading('');mrdOpen();mrdTodos?.open();
+    if(now)mrdShowLoading('');
+    mrdOpen();mrdTodos?.open();
     // BIZ-주간보고접기: 창(팝업)으로 보고 하나를 열었음을 알린다 — 사업 보고 화면이면 위 '이번 주 주간보고' 칸이 접힌다(닫으면 kptu:report-pane-free로 다시 펼침).
     window.dispatchEvent(new CustomEvent('kptu:report-open',{detail:{meeting_id:id}}));
   }catch(e){if(epoch===mrdRequestEpoch&&(!still||still()))notify(e.message||String(e),{error:true})}
@@ -790,7 +792,7 @@ window.addEventListener('kptu:tasks-changed',()=>{if(mrdDocked&&mrdCurrent&&!mrd
 // 사업 관리가 사업영역 목록을 이미 받았고 0개면 '아직 모름'이 아니라 '없음'이다. 전에는 빈 목록을 모름으로 보고 같은 목록을 한 번 더 기다려,
 // 사업영역이 없는 계정은 화면이 두 번째 답이 올 때까지 열리지 않았다(느린 망에서 두 배, 이슈 4454).
 function mrdNoProjects(){const c=window.KPTUProjectCatalog?.snapshot?.();return !!c?.loaded&&c.workspaceId===mrdWorkspace&&c.userId===mrdUser?.id&&!c.spaces.length}
-async function mrdInit(){const shared=window.KPTURuntime?.context?.read?.()||window.__KPTU_BOOT_CONTEXT__;if(shared?.user?.id&&shared?.workspace?.id){mrdUser=shared.user;mrdWorkspace=shared.workspace.id;mrdRole=shared.membership?.role||null}else{try{mrdUser=await mrdApi('/auth/v1/user')}catch{return false}const ms=await mrdApi('/rest/v1/app_workspace_members?user_id=eq.'+mrdUser.id+'&select=workspace_id,user_id,role&limit=1');if(!ms?.length)return false;mrdWorkspace=ms[0].workspace_id;mrdRole=ms[0].role}const loadedProjects=window.KPTUTeamData?.spaces?.();mrdProjects=Array.isArray(loadedProjects)&&(loadedProjects.length||mrdNoProjects())?loadedProjects:await mrdApi('/rest/v1/app_spaces?workspace_id=eq.'+mrdWorkspace+'&select=id,name,status,parent_id');mrdInstallModal();const list=document.querySelector('#meetingList');if(list){list.addEventListener('click',e=>{if(e.target.closest('button,a,input,select,textarea,label'))return;const card=e.target.closest('[data-mrd-meeting]');if(card)mrdOpenMeeting(card.dataset.mrdMeeting)});list.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('[data-mrd-meeting]')){e.preventDefault();mrdOpenMeeting(e.target.dataset.mrdMeeting)}})}return true}
+async function mrdInit(){const shared=window.KPTURuntime?.context?.read?.()||window.__KPTU_BOOT_CONTEXT__;if(shared?.user?.id&&shared?.workspace?.id){mrdUser=shared.user;mrdWorkspace=shared.workspace.id;mrdRole=shared.membership?.role||null}else{try{mrdUser=await mrdApi('/auth/v1/user')}catch{return false}const ms=await mrdApi('/rest/v1/app_workspace_members?user_id=eq.'+mrdUser.id+'&select=workspace_id,user_id,role&limit=1');if(!ms?.length)return false;mrdWorkspace=ms[0].workspace_id;mrdRole=ms[0].role}const loadedProjects=window.KPTUTeamData?.spaces?.();mrdProjects=Array.isArray(loadedProjects)&&(loadedProjects.length||mrdNoProjects())?loadedProjects:await mrdApi('/rest/v1/app_spaces?workspace_id=eq.'+mrdWorkspace+'&select=id,name,status,parent_id');mrdInstallModal();const list=document.querySelector('#meetingList');if(list){list.addEventListener('click',e=>{if(e.target.closest('button,a,input,select,textarea,label'))return;const card=e.target.closest('[data-mrd-meeting]');if(card)mrdOpenMeeting(card.dataset.mrdMeeting,{instant:true})});list.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('[data-mrd-meeting]')){e.preventDefault();mrdOpenMeeting(e.target.dataset.mrdMeeting,{instant:true})}})}return true}
 // PRJ-회의표시: the project detail's 회의 rows open this same meeting result dialog over the projects screen.
 // S61-5 REC-전사삭제(사용자 11/13): 회의자료 소리 파일 ⋯ [녹음 글로 옮기기·요약]와 결과를 [수정] 창에 넣는 길은 뺐다. 소리 파일은 다른 자료처럼 열기·내려받기만.
 window.KPTUMeetingRoundDetail={open:mrdOpenMeeting,menuAt:mrdMenuAt,outsideMenu:mrdOutsideFollower,dock:mrdDock,undock:mrdUndock,guardLeave:mrdGuardLeave,leaveEdit:mrdLeaveEdit};
