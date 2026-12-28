@@ -109,3 +109,23 @@ test('초안 지키기 ④ 폰: 뒤로가기로 닫을 때도 묻고, [계속 �
   await expect(modal).toBeHidden();
   await expect(askBox(page)).toHaveCount(0);
 });
+
+test('초안 지키기 PC: 쓰던 채 브라우저 뒤로가기는 옮기기 전에 한 번만 묻는다 — [머물기]는 그대로, [나가기]는 또 묻지 않고 닫힌다',async({page})=>{
+  test.setTimeout(60000);
+  await page.setViewportSize({width:1280,height:900});
+  const calls=await signIn(page);
+  const modal=page.locator('#meetingModal'),result=page.locator('#meetingTranscript'),current=()=>page.evaluate(()=>window.KPTURouter.current);
+  await page.evaluate(()=>window.KPTURouter.go('profile',{source:'delegated'}));await expect.poll(current).toBe('profile');
+  await page.evaluate(()=>window.KPTURouter.go('meetings',{source:'delegated'}));await expect.poll(current).toBe('meetings');
+  await page.evaluate(()=>window.KPTUReportEntry.open({kind:'meeting'}));
+  await expect(modal).toBeVisible();
+  await fillRecordText(result,'가짜 PC에서 쓴 메모');
+  await page.evaluate(()=>{history.back()});
+  await expect(askBox(page).locator('.kptu-ask-text')).toHaveText('쓰던 내용을 저장하지 않고 나갈까요?');expect(await current()).toBe('meetings');
+  await askBox(page).getByRole('button',{name:'머물기'}).click();
+  await expect(askBox(page)).toHaveCount(0);await expect(modal).toBeVisible();await expect(result).toHaveValue('가짜 PC에서 쓴 메모');
+  await page.evaluate(()=>{history.back()});
+  await askBox(page).getByRole('button',{name:'나가기'}).click();
+  await expect.poll(current).toBe('profile');await expect(modal).toBeHidden();await expect(askBox(page)).toHaveCount(0);
+  expect(calls.meetingPosts).toEqual([]);
+});

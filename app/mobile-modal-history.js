@@ -133,12 +133,13 @@
   }
   // 화면이 바뀌면 PC에서 떠 있던 창도 닫는다(기록 칸이 없어 앞 화면의 창이 새 화면 위에 남았다). 옮기기 직전에 떠 있던 창만.
   // 쓴 것이 있는 창(touched)은 뒤로가기면 라우터의 떠나기 물음을 지난 뒤에만, 그 밖의 이동에서는 떠 있는 채 둔다.
-  let leavingOpen=[];
+  // [나가기]로 이미 답했으면 창 주인이 닫으면서 또 묻지 않게 modal.kptuDrop(버리고 닫기)이 있으면 그것으로 닫는다.
+  let leavingOpen=[],leavingAsked=false;
   window.addEventListener('kptu:before-view-change',e=>{
-    const d=e.detail||{};leavingOpen=[];
+    const d=e.detail||{};leavingOpen=[];leavingAsked=false;
     if(d.hold||!window.KPTURouter?.current||d.view===window.KPTURouter.current)return;
     const open=[...document.querySelectorAll('.modal')].filter(m=>m.id&&m.dataset.kptuHistoryOff!=='1'&&m.getAttribute('role')!=='region'&&!tracks(m)&&isVisible(m));
-    const asked=d.source==='popstate'&&open.some(m=>touched.has(m))&&d.ask?.('쓰던 내용을 저장하지 않고 나갈까요?')===true;
+    const asked=leavingAsked=d.source==='popstate'&&open.some(m=>touched.has(m))&&d.ask?.('쓰던 내용을 저장하지 않고 나갈까요?')===true;
     leavingOpen=open.filter(m=>asked||!touched.has(m));
   });
   window.addEventListener('kptu:view-changed',()=>{
@@ -147,7 +148,8 @@
   });
   function shut(modal){
     const button=modal.querySelector(`[data-close="${modal.id}"],[data-pm2-close="${modal.id}"]`);
-    if(button)button.click();
+    if(leavingAsked&&typeof modal.kptuDrop==='function')modal.kptuDrop();
+    else if(button)button.click();
     else if(typeof modal.kptuBack==='function')for(let n=0;n<4&&isVisible(modal)&&modal.kptuBack()===false&&!touched.has(modal);n++);
     else{modal.classList.add('hidden');modal.setAttribute('aria-hidden','true');window.KPTUA11y?.dialog.deactivate?.(modal,{restoreFocus:false})}
   }

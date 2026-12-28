@@ -173,6 +173,7 @@ function installWindow() {
     + '<button type="button" class="icon-btn" data-bg-close aria-label="닫기">×</button></div><div class="bg-body" id="bgBody"></div></div></div>');
   const modal = document.querySelector('#bgModal');
   modal.kptuBack = () => { if (!held.length) { closeCase(); return true; } void requestClose(); return false; }; // 뒤로가기(mobile-modal-history.js)
+  modal.kptuDrop = closeCase; // 떠나기 물음에 [나가기]로 답한 뒤
   modal.addEventListener('click', onWindowClick);
   modal.addEventListener('change', onWindowChange);
   modal.addEventListener('input', onWindowInput);

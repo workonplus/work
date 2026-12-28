@@ -334,6 +334,7 @@ function openEditor(person, back) {
   // UI-Esc로창닫기: 공용 창 규칙(accessibility-dialog.js) — Esc = ✕(한글 입력 중이면 닫지 않음). 따로 두던 Esc 처리는 뺐다.
   window.KPTUA11y?.dialog?.activate?.(m, {trigger:back || document.activeElement, initialFocus:'#okpName', onRequestClose:() => void requestClose()});
   m.kptuBack = () => { if (!nameDirty()) { closeEditor(); return true; } void requestClose(); return false; }; // 뒤로가기(mobile-modal-history.js)
+  m.kptuDrop = closeEditor; // 떠나기 물음에 [나가기]로 답한 뒤
   m.querySelector('#okpName').focus();
 }
 // INPUT-묻지않고버림(앱 점검 02 남은 줄): 이름을 쓰다가 닫으면(✕·취소·바깥·Esc·뒤로가기) 묻는다. 아니오면 창과 쓴 이름이 그대로.
