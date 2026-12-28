@@ -14,7 +14,6 @@
 
     python3 scripts/app-icon/build-app-icons.py      # 아래 파일을 모두 다시 만듦
       app/app-icon.svg, favicon.svg(저장소 맨 위, 공유 페이지), app/brand/mark-light.svg(밝은 판), app/icons/*.png,
-      about/nojoplus-logo-120.png(공개 소개·처리방침·약관 로고, 구글 로그인 동의 화면 로고에도 쓰는 120×120, 주소는 그대로 두고 그림만 바꿈)
       android-app/app/src/main/res/drawable-anydpi/app_icon.xml(안드로이드 적응형 아이콘)
       android-app/app/src/main/res/drawable/ic_push.xml(알림 작은 그림: 흰 원 + W 비움 + 원 밖 + 채움·원 안 + 비움)
 
@@ -262,7 +261,6 @@ def main():
     draw(180, square=True).save(app / 'icons' / 'app-icon-180.png', optimize=True)
     for size in (192, 512):
         draw(size, maskable=True).save(app / 'icons' / f'app-icon-maskable-{size}.png', optimize=True)
-    draw(120).save(REPO / 'about' / 'nojoplus-logo-120.png', optimize=True)
 
 
 if __name__ == '__main__':
