@@ -409,7 +409,7 @@ const listOf = items => { const ul = document.createElement('ul'); ul.className 
 // hovered / focused line on a PC, always on the phone — ui-standard.css [data-task-inline-row]). [기한 바꾸기] is task-inline.js's date box.
 function taskRow(item, {pending}) {
   const li = itemRow(item);
-  li.dataset.journalTask = item.id; li.classList.add('journal-task-item', 'ds-task'); li.classList.toggle('completed', !pending);
+  li.dataset.journalTask = item.id; li.classList.add('journal-task-item', 'ds-task', pending ? 'pending' : 'completed');
   const name = item.text;
   // LOOK-다섯가지 ①(2026-12-28 사용자 결정): 한 줄 — 제목 옆에 기한(task-due.mjs 공용 부품). 연결된 사업 보고 이름은 줄에 쓰지 않는다(할 일을 열면 '연결'에 있다).
   const open = li.querySelector('.journal-item-open');

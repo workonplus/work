@@ -239,7 +239,7 @@ export async function openReadPlace(page,view){
   if(view==='reading'){await item('saved').click();await page.waitForFunction(()=>window.KPTURouter?.current==='reading');return}
   const cur=await page.evaluate(()=>window.KPTURouter?.current);
   if(!['outside','recs','arsenal','review'].includes(cur)){
-    if(!await item('feed').count())await spreadNav(page);
+    if(!phone)await spreadNav(page);
     if(await item('feed').count())await item('feed').click();else await page.locator('#appView>.app-nav .nav-btn[data-menu-id="note"]:visible').click();
     await page.waitForFunction(()=>['outside','recs','arsenal','review'].includes(window.KPTURouter?.current));
   }

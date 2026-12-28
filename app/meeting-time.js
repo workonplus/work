@@ -21,8 +21,8 @@ export function seoulParts(value=new Date()){
 export function seoulDateKey(value=new Date()){
   const p=seoulParts(value);return `${p.year}-${pad(p.month+1)}-${pad(p.day)}`;
 }
-// LOOK-다섯가지 ②(2026-12-28 사용자 결정): 화면에 기간을 적는 글자는 이 함수 하나 — 어디서나 짧게 '10.5~10.11'. 두 날의 해가 다르면 둘 다 해를 붙인다('2026.12.28~2027.1.3').
-// today를 주면 올해가 아닌 기간도 앞에 해를 붙인다('2025.10.5~10.11'). 하루거나 한쪽만 있으면 그 날 하나. 양식이 정해진 글(주간 보고 본문·한글 파일·복사 글)은 쓰지 않는다.
+// LOOK-다섯가지 ②(사용자 결정 2026-12-28): 화면의 기간 글자는 이 함수 하나 '10.5~10.11'. 해가 다르면 둘 다, today를 주면 올해가 아닐 때도 해를 붙인다.
+// 양식이 정해진 글(주간 보고 본문·한글 파일·복사 글)은 쓰지 않는다.
 export function daySpan(from,to='',{today=''}={}){
   const cut=v=>/^\d{4}-\d{2}-\d{2}/.exec(String(v??''))?.[0]||'',a=cut(from)||cut(to),b=cut(to)||a;
   if(!a)return '';

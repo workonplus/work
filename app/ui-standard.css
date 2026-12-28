@@ -1284,7 +1284,7 @@ html #appView > .app-nav :is(.nav-btn,.nav-sub-btn,.sidebar-brand):not(.active,[
 .ds-task .ds-task-check:not(#_,#_ #_)::before{ content:""; position:absolute; left:50%; top:50%; box-sizing:border-box; width:var(--ds-task-dot); height:var(--ds-task-dot); transform:translate(-50%,-50%); border:2px solid var(--kptu-success); border-radius:var(--kptu-radius-pill); background:var(--kptu-surface); }
 :is(.ds-task.completed,.ds-task .cmv-task-done) .ds-task-check:not(#_,#_ #_)::before{ background:var(--kptu-success); }
 :is(.ds-task.completed,.ds-task .cmv-task-done) .ds-task-check:not(#_,#_ #_)::after{ content:""; position:absolute; inset:auto; left:50%; top:50%; box-sizing:border-box; width:5px; height:9px; transform:translate(-50%,-62%) rotate(45deg); border:solid var(--kptu-on-primary); border-width:0 2px 2px 0; border-radius:0; }
-@media(hover:hover){ .ds-task button.ds-task-check:not(:disabled,#_,#_ #_):hover::before{ background:var(--kptu-surface-subtle); } }
+@media(hover:hover){ .ds-task.pending button.ds-task-check:not(:disabled,#_,#_ #_):hover::before{ background:var(--kptu-surface-subtle); } }
 .ds-task button.ds-task-check:not(#_,#_ #_):disabled{ opacity:.5; cursor:default; }
 .ds-task .ds-task-main:not(#_,#_ #_){ box-sizing:border-box; display:flex; flex-direction:row; align-items:center; align-self:stretch; flex:1 1 var(--ds-task-basis,0); gap:var(--ds-button-gap); width:auto; min-width:0; min-height:0; height:auto; margin:0; padding:0; border:0; border-radius:0; background:transparent; box-shadow:none; color:var(--kptu-ink); font:inherit; text-align:left; }
 .ds-task button.ds-task-main{ cursor:pointer; }
@@ -1297,6 +1297,27 @@ html #appView > .app-nav :is(.nav-btn,.nav-sub-btn,.sidebar-brand):not(.active,[
 .ds-task :is(button.ds-task-check,.ds-task-press,.ds-task-main,.ds-task-more):not(#_,#_ #_):focus-visible{ outline:2px solid var(--kptu-primary-ink); outline-offset:-2px; }
 /* 줄 아래 붙는 것(출처·붙인 파일·저장 안 됨): 제목과 같은 자리에서 시작한다. */
 .ds-task > :is(.gt-source,.gt-files,.gt-new-fail){ flex:1 0 100%; box-sizing:border-box; min-width:0; padding-left:var(--ds-compact-height); }
+/* ───────── LOOK-다섯가지 ③④(2026-12-28 사용자 결정, docs/design/approved/look-five.md): 화면의 만드는 단추 부품 하나(.ds-new) ─────────
+   PC 틀(761px~): 화면 첫 줄의 작은 테두리 단추 [+ ○○](검은 채움 없음). 폰 틀(~760px): 아래 오른쪽에 떠 있는 [+] 하나 — 머리 줄에는 +를 두지 않는다.
+   단추(누르는 처리·이름)는 그대로이고 모양·자리만 이 한 곳이 정한다. 화면마다 덮지 않는다(tests/app-e2e/look-five.spec.mjs가 화면 표로 잰다).
+   하단바·전환 줄 위에 뜨고, 목록 끝은 --ds-new-room만큼 비어 마지막 줄이 가리지 않는다. 올리기 알림은 단추 위로 올라간다(upload-progress.js). 자판이 열리면 숨는다(UI-자판가림). */
+button.ds-new:not(#_ #_ #_){ position:relative; box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center; flex:none; width:auto; min-width:0; height:var(--ds-compact-height); min-height:var(--ds-compact-height); margin:0; padding:0 var(--ds-compact-pad-x);
+  border:var(--ds-line-width) solid var(--ds-line); border-radius:var(--ds-radius-control); background:var(--kptu-surface); box-shadow:none; color:var(--kptu-ink); font-family:inherit; font-size:var(--ds-text-button); font-weight:var(--ds-weight-medium); line-height:1; white-space:nowrap; cursor:pointer; }
+button.ds-new:not(#_ #_ #_)::before{ content:none; }
+button.ds-new:not(#_ #_ #_)::after{ content:""; position:absolute; inset:auto 0; top:calc(50% - var(--kptu-touch-target) / 2); width:auto; min-width:0; height:var(--kptu-touch-target); min-height:0; border-radius:0; }
+button.ds-new:not(#_ #_ #_):is(:hover,[aria-expanded="true"]){ background:var(--kptu-surface-subtle); }
+button.ds-new:not(#_ #_ #_):focus-visible{ outline:2px solid var(--kptu-primary-ink); outline-offset:2px; }
+button.ds-new:not(#_ #_ #_):disabled{ opacity:.5; cursor:default; }
+button.ds-new:not(#_ #_ #_)[hidden]{ display:none; }
+/* 화면 첫 줄에서 오른쪽 끝에 서는 자리. */
+#appView :is(.calendar-toolbar,.diary-head,.note-list-head,.lw-head,.occ-bar) > button.ds-new:not(#_ #_ #_){ margin-left:auto; }
+@media(max-width:760px){
+  button.ds-new:not(#_ #_ #_){ position:fixed; z-index:29; right:calc(var(--ds-row-pad-x) + env(safe-area-inset-right)); bottom:calc(var(--kptu-mobile-tab-height,0px) + var(--kptu-switch-dock,0px) + env(safe-area-inset-bottom) + var(--ds-gap-pane));
+    width:var(--kptu-touch-target); height:var(--kptu-touch-target); padding:0; box-shadow:var(--ds-new-shadow); font-size:0; }
+  button.ds-new:not(#_ #_ #_)::before{ content:""; display:block; width:18px; height:18px; background:currentColor; -webkit-mask:var(--ds-fab-plus) center / 18px 18px no-repeat; mask:var(--ds-fab-plus) center / 18px 18px no-repeat; }
+  button.ds-new:not(#_ #_ #_)::after{ content:none; }
+  #appView :is(#calendarView,#diaryView,#basketView,#libraryView,#readingView,#meetingsView,#wardrobeView,#plantsView,#occasionsView,#goalsView,#updatesView,#areaWindow){ --ds-new-room:calc(var(--kptu-touch-target) + var(--ds-gap-pane) * 2); }
+}
 /* ⋯ 메뉴 창: 할 일 화면의 ⋯ 메뉴와 같은 모양, 줄 높이만 한 단계 낮게(UI-버튼기준, --kptu-control-height 36px). */
 .task-inline-menu{ position:fixed; inset:auto; margin:0; box-sizing:border-box; padding:4px; border:1px solid var(--kptu-border); border-radius:var(--kptu-radius-md); background:var(--kptu-surface); color:var(--kptu-ink); box-shadow:var(--kptu-shadow-float); z-index:1600; overflow:auto; }
 .task-inline-menu[hidden]{ display:none; }
@@ -2422,25 +2443,3 @@ button.row-act.is-danger{ color:var(--kptu-danger); }
 .link-kind[data-link-kind="project"]{ background:var(--ds-kind-basket-soft); color:var(--ds-kind-basket-ink); }
 .link-kind[data-link-kind="event"]{ background:var(--ds-kind-diary-soft); color:var(--ds-kind-diary-ink); }
 .link-kind[data-link-kind="reading"]{ background:var(--ds-kind-task-soft); color:var(--ds-kind-task-ink); }
-
-/* ───────── LOOK-다섯가지 ③④(2026-12-28 사용자 결정, docs/design/approved/look-five.md): 화면의 만드는 단추 부품 하나(.ds-new) ─────────
-   PC 틀(761px~): 화면 첫 줄의 작은 테두리 단추 [+ ○○](검은 채움 없음). 폰 틀(~760px): 아래 오른쪽에 떠 있는 [+] 하나 — 머리 줄에는 +를 두지 않는다.
-   단추(누르는 처리·이름)는 그대로이고 모양·자리만 이 한 곳이 정한다. 화면마다 덮지 않는다(tests/app-e2e/look-five.spec.mjs가 화면 표로 잰다).
-   하단바·전환 줄 위에 뜨고, 목록 끝은 --ds-new-room만큼 비어 마지막 줄이 가리지 않는다. 올리기 알림은 단추 위로 올라간다(upload-progress.js). 자판이 열리면 숨는다(UI-자판가림). */
-button.ds-new:not(#_ #_ #_){ position:relative; box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center; flex:none; width:auto; min-width:0; height:var(--ds-compact-height); min-height:var(--ds-compact-height); margin:0; padding:0 var(--ds-compact-pad-x);
-  border:var(--ds-line-width) solid var(--ds-line); border-radius:var(--ds-radius-control); background:var(--kptu-surface); box-shadow:none; color:var(--kptu-ink); font-family:inherit; font-size:var(--ds-text-button); font-weight:var(--ds-weight-medium); line-height:1; white-space:nowrap; cursor:pointer; }
-button.ds-new:not(#_ #_ #_)::before{ content:none; }
-button.ds-new:not(#_ #_ #_)::after{ content:""; position:absolute; inset:auto 0; top:calc(50% - var(--kptu-touch-target) / 2); width:auto; min-width:0; height:var(--kptu-touch-target); min-height:0; border-radius:0; }
-button.ds-new:not(#_ #_ #_):is(:hover,[aria-expanded="true"]){ background:var(--kptu-surface-subtle); }
-button.ds-new:not(#_ #_ #_):focus-visible{ outline:2px solid var(--kptu-primary-ink); outline-offset:2px; }
-button.ds-new:not(#_ #_ #_):disabled{ opacity:.5; cursor:default; }
-button.ds-new:not(#_ #_ #_)[hidden]{ display:none; }
-/* 화면 첫 줄에서 오른쪽 끝에 서는 자리. */
-#appView :is(.calendar-toolbar,.diary-head,.note-list-head,.lw-head,.occ-bar) > button.ds-new:not(#_ #_ #_){ margin-left:auto; }
-@media(max-width:760px){
-  button.ds-new:not(#_ #_ #_){ position:fixed; z-index:29; right:calc(var(--ds-row-pad-x) + env(safe-area-inset-right)); bottom:calc(var(--kptu-mobile-tab-height,0px) + var(--kptu-switch-dock,0px) + env(safe-area-inset-bottom) + var(--ds-gap-pane));
-    width:var(--kptu-touch-target); height:var(--kptu-touch-target); padding:0; box-shadow:var(--ds-new-shadow); font-size:0; }
-  button.ds-new:not(#_ #_ #_)::before{ content:""; display:block; width:18px; height:18px; background:currentColor; -webkit-mask:var(--ds-fab-plus) center / 18px 18px no-repeat; mask:var(--ds-fab-plus) center / 18px 18px no-repeat; }
-  button.ds-new:not(#_ #_ #_)::after{ content:none; }
-  #appView :is(#calendarView,#diaryView,#basketView,#libraryView,#readingView,#meetingsView,#wardrobeView,#plantsView,#occasionsView,#goalsView,#updatesView,#areaWindow){ --ds-new-room:calc(var(--kptu-touch-target) + var(--ds-gap-pane) * 2); }
-}

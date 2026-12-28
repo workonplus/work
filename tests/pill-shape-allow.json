@@ -46,38 +46,8 @@
    "role": "deco"
   },
   {
-   "file": "google-tasks.css",
-   "selector": ":is(#gtTaskSection,.gt-linked) .gt-check",
-   "role": "deco"
-  },
-  {
-   "file": "google-tasks.css",
-   "selector": "#gtTaskBody .gt-check::before",
-   "role": "deco"
-  },
-  {
-   "file": "google-tasks.css",
-   "selector": "#mrdTasks .gt-check::before",
-   "role": "deco"
-  },
-  {
-   "file": "journal.css",
-   "selector": "#appView #homeView .journal-check",
-   "role": "deco"
-  },
-  {
-   "file": "journal.css",
-   "selector": "#appView #homeView .journal-check::before",
-   "role": "deco"
-  },
-  {
    "file": "meeting-ui.css",
    "selector": ".mtg-add-plus",
-   "role": "deco"
-  },
-  {
-   "file": "meeting-ui.css",
-   "selector": ".modal #meetingActionList .gt-check::before",
    "role": "deco"
   },
   {
@@ -153,6 +123,16 @@
   {
    "file": "workplace-detail.css",
    "selector": ".wd-add-plus",
+   "role": "deco"
+  },
+  {
+   "file": "ui-standard.css",
+   "selector": ".ds-task .ds-task-check:not(#_,#_ #_)",
+   "role": "deco"
+  },
+  {
+   "file": "ui-standard.css",
+   "selector": ".ds-task .ds-task-check:not(#_,#_ #_)::before",
    "role": "deco"
   }
  ]

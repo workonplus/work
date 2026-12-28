@@ -23,7 +23,7 @@ test('공식 날짜: 회차 안에서는 자료 파일 값, 회차가 지나거�
   const g = goal('exam', 'tree_doctor', 'edu');
   const steps = stepsOf(g, off());
   assert.deepEqual(steps.map(s => s.id), ['elig', 'pre', 'edu', 'e1', 'e2', 'lic']);
-  assert.equal(dateText(steps[3].d[0], g), '1/4(월)~1/8(금)'); assert.equal(dateText(steps[3].d[1], g), '2/27(토)');
+  assert.equal(dateText(steps[3].d[0], g), '1.4~1.8'); assert.equal(dateText(steps[3].d[1], g), '2/27(토)');
   assert.equal(dateText(steps[2].d[0], g), '공고 확인'); assert.equal(dateText(steps[1].d[1], g), '공고 확인'); assert.equal(dateText(steps[5].d[0], g), '공고 확인');
   for (const dates of [off('2027-09-11'), officialDates(null, 'tree_doctor', TODAY).dates, officialDates(FILE, 'other', TODAY).dates, officialDates({tree_doctor: {until: 'x', dates: {}}}, 'tree_doctor', TODAY).dates]) {
     assert.deepEqual(dates, {}); assert.ok(stepsOf(g, dates).flatMap(s => s.d).every(x => dateText(x, g) === '공고 확인'));

@@ -38,7 +38,7 @@
       "buttonHeight": 0
     },
     "app/desktop-tight-nav.css": {
-      "fontSize": 5,
+      "fontSize": 3,
       "buttonHeight": 4
     },
     "app/desktop-ui.css": {
@@ -86,7 +86,7 @@
       "buttonHeight": 1
     },
     "app/google-tasks.css": {
-      "fontSize": 23,
+      "fontSize": 14,
       "buttonHeight": 3
     },
     "app/home-quick.css": {
@@ -103,7 +103,7 @@
     },
     "app/library-upload.css": {
       "fontSize": 27,
-      "buttonHeight": 5
+      "buttonHeight": 4
     },
     "app/list-edit.css": {
       "fontSize": 6,
@@ -122,8 +122,8 @@
       "buttonHeight": 0
     },
     "app/meeting-ui.css": {
-      "fontSize": 23,
-      "buttonHeight": 4
+      "fontSize": 22,
+      "buttonHeight": 3
     },
     "app/memo-thread.css": {
       "fontSize": 5,
@@ -163,7 +163,7 @@
     },
     "app/project-system-v3.css": {
       "fontSize": 31,
-      "buttonHeight": 6
+      "buttonHeight": 5
     },
     "app/quick-controls.css": {
       "fontSize": 1,
@@ -202,7 +202,7 @@
       "buttonHeight": 3
     },
     "app/ui-standard.css": {
-      "fontSize": 35,
+      "fontSize": 33,
       "buttonHeight": 18
     },
     "app/weekly-org-lines.css": {

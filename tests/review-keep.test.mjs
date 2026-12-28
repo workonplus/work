@@ -28,7 +28,7 @@ test('표지 글: 제목이 없으면 첫 테마, 그것도 없으면 호 이름
   assert.deepEqual(coverText(cover, w), {title:'가', sub:'', lines:['나', '다']});
   assert.deepEqual(coverText(cover, m).lines, ['나', '다', '라']); assert.deepEqual(coverText({...cover, head:'제목'}, w, {big:true}).lines, ['가', '나', '다']);
   assert.equal(coverText({...cover, themes:[]}, w).title, '12월 둘째 주');
-  assert.deepEqual([issueName(m), issueSpan(m), periodName(m), issueSpan(w), periodName(w)], ['12월호', '2026', '2026년 12월', '12/6–12/12', '12월 2주']);
+  assert.deepEqual([issueName(m), issueSpan(m), periodName(m), issueSpan(w), periodName(w)], ['12월호', '2026', '2026년 12월', '12.6~12.12', '12월 2주']);
 });
 test('모음 차례: 새것부터, 달은 그 달 주들보다 먼저, 해·달로 묶고, 같은 기간은 나중 것 하나', () => {
   const items = keepItems([row('week', '2026-11-29', kept()), row('month', '2026-12-01', kept()), row('week', '2025-12-21', kept()), row('week', '2026-12-06', kept('나중'), {id:'new', updated_at:'2026-12-21T00:00:00Z'}), row('week', '2026-12-06'), row('month', '2026-11-01'),

@@ -331,7 +331,7 @@ function dockNode() {
 // 폰 할 일의 아래 빠른 입력칸(하단 탭 바로 위에 붙은 칸)이 보이면 그 위로 올린다(입력칸을 가리지 않게).
 function lift(node) {
   const quick = [...document.querySelectorAll('#appView .view-panel:not(.hidden) .home-quick[data-home-quick]')].find(box => getComputedStyle(box).position === 'fixed' && box.getClientRects().length);
-  // LOOK-다섯가지 ④: 폰 아래 오른쪽 떠 있는 만드는 단추(.ds-new)가 보이면 그 위로 — 알림이 단추를 덮지도, 단추가 알림을 가리지도 않게.
+  // LOOK-다섯가지 ④: 폰의 떠 있는 만드는 단추(.ds-new)가 보이면 그 위로.
   const add = quick ? null : [...document.querySelectorAll('#appView .ds-new')].find(b => b.getClientRects().length && getComputedStyle(b).position === 'fixed');
   node.style.setProperty('--up-dock-lift', quick || add ? Math.ceil((quick || add).getBoundingClientRect().height) + (add ? 10 : 0) + 'px' : '0px');
 }

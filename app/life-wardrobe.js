@@ -219,7 +219,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     }
     const tab = (key, label) => `<button type="button" class="ds-seg-btn" data-lw-tab="${key}" aria-pressed="${S.tab === key}">${label}</button>`;
     return `<div class="lw-head"><div class="ds-seg lw-tabs" role="group" aria-label="옷장 보기">${tab('outfit', '코디')}${tab('cloth', '옷')}${tab('style', '스타일')}</div><span class="lw-top-name"></span>`
-      + (plain && all ? '' : worn && (all || shots.any()) ? '<button type="button" class="lw-add ds-new" data-lc-new>+ 입은 옷</button>' : `${S.tab === 'cloth' && r && all ? `<button type="button" class="ds-chip lw-look" data-lw-look aria-pressed="${detailed()}">자세히</button>` : ''}<button type="button" class="lw-add ds-new" data-lw-new>+ 새 옷</button>`)
+      + (plain && all ? '' : worn && (all || shots.any()) ? '<button type="button" class="secondary lw-add ds-new" data-lc-new>+ 입은 옷</button>' : `${S.tab === 'cloth' && r && all ? `<button type="button" class="ds-chip lw-look" data-lw-look aria-pressed="${detailed()}">자세히</button>` : ''}<button type="button" class="secondary lw-add ds-new" data-lw-new>+ 새 옷</button>`)
       + `<button type="button" class="icon-btn" data-lw-screen data-ctx="screen" aria-label="옷장 메뉴" aria-haspopup="true" aria-expanded="false"><span class="more-dots" aria-hidden="true">⋯</span></button></div>${kinds}`;
   }
   // [스타일]은 처음 누를 때만 받는다. 이 칸의 요소는 하나라, 옷이 바뀌어 다시 그려도 머리와 안쪽을 새로 만들지 않는다.

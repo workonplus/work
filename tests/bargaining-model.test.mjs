@@ -77,7 +77,7 @@ test('제목 기본값·차수·정렬·요지', () => {
   assert.equal(roundsGist([]), '없음');
   assert.equal(mandatesGist([{kind: 'negotiate', issued_on: '2026-03-02'}, {kind: 'conclude', issued_on: '2026-09-20', sort_order: 0}, {kind: 'conclude', issued_on: '2026-10-01', sort_order: 1}]), '교섭권 3.2 · 체결권 9.20 외 1');
   assert.equal(mandatesGist([]), '교섭권 없음 · 체결권 없음');
-  assert.equal(validGist({valid_from: '2026-01-01', valid_to: '2027-12-31'}), '1.1 ~ 2027.12.31');
+  assert.equal(validGist({valid_from: '2026-01-01', valid_to: '2027-12-31'}), '2026.1.1~2027.12.31');
   assert.equal(validGist({}), '없음');
   assert.equal(basicGist({year: 2026, kind: 'wage', counterpart: '가상공사'}), '2026 · 임협 · 가상공사');
 });

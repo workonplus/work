@@ -21,8 +21,8 @@ test('주차: 월~일, 1주차 = 그 해 첫 목요일이 든 주(연도 경계�
     assert.equal(weekOf(from).from, from);
     assert.deepEqual(isoWeekOf(from), {year: y, week: w, from});
   }
-  assert.equal(isoWeekLabel(2026, 46), '46주차 (11.09~11.15)');
-  assert.equal(isoWeekLabel(2026, 1), '1주차 (12.29~01.04)');
+  assert.equal(isoWeekLabel(2026, 46), '46주차 (11.9~11.15)');
+  assert.equal(isoWeekLabel(2026, 1), '1주차 (2025.12.29~2026.1.4)');
   assert.equal(weekNumberName('2026-11-09'), '46주차');
 });
 
@@ -31,8 +31,8 @@ test('주차 선택 창: 연도는 최근 해가 위(내년까지), 주차는 �
   assert.deepEqual(isoYears('2026-11-09', '2024-03-02'), [2027, 2026, 2025, 2024]);
   const opts = isoWeekOptions(2026, '2026-11-09');
   assert.equal(opts.length, 53);
-  assert.equal(opts[0].label, '53주차 (12.28~01.03)');
-  assert.equal(opts.find(o => o.week === 46).label, '46주차 (11.09~11.15) · 이번 주');
+  assert.equal(opts[0].label, '53주차 (2026.12.28~2027.1.3)');
+  assert.equal(opts.find(o => o.week === 46).label, '46주차 (11.9~11.15) · 이번 주');
   assert.ok(!isoWeekOptions(2025, '2026-11-09').some(o => o.label.includes('이번 주')));
   assert.equal(isoYearChanged(2026, 3, '2026-11-09'), 46);
   assert.equal(isoYearChanged(2025, 53, '2026-11-09'), 52);
@@ -40,7 +40,7 @@ test('주차 선택 창: 연도는 최근 해가 위(내년까지), 주차는 �
   const html = weekNumberPanelHtml({year: 2026, week: 46}, '2026-11-09');
   assert.match(html, /data-report-period-panel="isoweek"/);
   assert.match(html, /<option value="2026" selected>2026년<\/option>/);
-  assert.match(html, /<option value="46" selected>46주차 \(11\.09~11\.15\) · 이번 주<\/option>/);
+  assert.match(html, /<option value="46" selected>46주차 \(11\.9~11\.15\) · 이번 주<\/option>/);
   assert.match(html, /data-report-week="cancel">닫기<\/button><button type="button" class="mini primary" data-report-week="iso-apply">적용<\/button>/);
 });
 

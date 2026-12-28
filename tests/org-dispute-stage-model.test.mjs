@@ -116,20 +116,20 @@ test('이름 검사·지우기 알림 글', () => {
 import {periodProblem, periodInWeek, periodText, endOf, isStageLine, sitePlan} from '../app/org-dispute-stage-model.mjs';
 const prow = (n, org, name, date, end, at = '2026-10-20T00:00:00Z') => ({...row(n, org, name, date, at), end_date: end ?? null});
 
-test('기간: 끝 날짜는 선택, 끝 ≥ 시작, 표기 11.3 ~ 11.5', () => {
+test('기간: 끝 날짜는 선택, 끝 ≥ 시작, 표기 11.3~11.5', () => {
   assert.equal(periodProblem('2026-11-03', ''), '');
   assert.equal(periodProblem('2026-11-03', '2026-11-03'), '');
   assert.equal(periodProblem('2026-11-03', '2026-11-05'), '');
   assert.match(periodProblem('2026-11-03', '2026-11-02'), /같거나 뒤/);
   assert.match(periodProblem('2026-11-03', '2026-13-40'), /확인/);
   assert.equal(periodText('2026-11-03', '2026-11-05'), '11.3~11.5');
-  assert.equal(periodText('2026-11-03', '2026-11-05', ' ~ '), '11.3 ~ 11.5');
+  assert.equal(periodText('2026-12-30', '2027-01-02'), '2026.12.30~2027.1.2', '해가 다르면 둘 다 해를 붙인다');
   assert.equal(periodText('2026-11-03', ''), '11.3');
   assert.equal(periodText('2026-11-03', '2026-11-03'), '11.3');
   assert.equal(endOf({stage_date: '2026-11-03', end_date: null}), '2026-11-03');
   assert.equal(endOf({stage_date: '2026-11-03', end_date: '2026-11-05'}), '2026-11-05');
   const h = new Map([['a', [prow(1, 'a', '파업 찬반투표', '2026-11-03', '2026-11-05')]]]);
-  assert.deepEqual(historyLines(h.get('a')).map(l => [l.date, l.name, l.start, l.end]), [['11.3 ~ 11.5', '파업 찬반투표', '2026-11-03', '2026-11-05']]);
+  assert.deepEqual(historyLines(h.get('a')).map(l => [l.date, l.name, l.start, l.end]), [['11.3~11.5', '파업 찬반투표', '2026-11-03', '2026-11-05']]);
   const cur = stageOfOrg('a', h, stages);
   assert.equal(cur.end, '2026-11-05');
   assert.equal(stageLabel(cur), '파업 찬반투표(11.3~11.5)');

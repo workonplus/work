@@ -53,34 +53,24 @@ test('④ 편집 도구줄은 폰·PC 같은 [· ▾] 한 칸(따로 떨어진 [
   assert.doesNotMatch(read('ed-doc.css'), /ed-pair/);
 });
 
-// 화면의 새 항목 추가 버튼: PC는 화면 머리 오른쪽의 작은 [+ ○○], 폰은 위쪽 줄 안 네모 작은 +(ui-standard.css 한 규칙).
-// UI-동그란더하기삭제(11/09): 떠 있는 동그란 [+]는 없다(자료실도 LIB-위쪽한줄로 위 줄 아이콘).
-const SQUARE = [
-  ['#calendarView .calendar-toolbar #newEventBtn', 'index.html', /id="newEventBtn"/],
-  // LIB-위쪽한줄(11/09): 자료실 [+]도 폰·PC 모두 위 줄 오른쪽 작은 아이콘이라 이 목록에 없다(별도 시험 library-top-row.spec.mjs).
-  // BIZ-위쪽정돈(B안, 11/09): 사업 보고 [+]도 마찬가지(별도 시험 biz-top-tidy.spec.mjs).
-  ['#diaryView #newDiaryBtn', 'diary.js', /id="newDiaryBtn"/],
-  // NQ1(2026-12-09 사용자 결정 요청 3950): 노트 [+ 새 노트]도 폰은 전환 줄 오른쪽 끝 네모 작은 +(PC는 보기 탭 줄 끝 작은 [+ 새 노트]).
-  ['#basketView [data-note-list] [data-note-new]', 'basket-notes.js', /data-note-new aria-label="새 노트"/],
+// LOOK-다섯가지 ③④(2026-12-28 사용자 결정, docs/design/approved/look-five.md): 화면의 만드는 단추는 부품 하나(.ds-new) — PC는 작은 테두리 단추, 폰은 아래 오른쪽 떠 있는 네모 [+].
+// 새 화면의 만드는 단추도 이 이름표를 달고 여기와 tests/app-e2e/look-five.spec.mjs 표에 더한다.
+const NEW_BUTTONS = [
+  ['index.html', /id="newEventBtn" class="secondary ds-new"/], ['index.html', /id="newProjectBtn" class="secondary ds-new"/], ['index.html', /id="newDocumentBtn" class="secondary ds-new"/], ['index.html', /id="newMeetingBtn" class="secondary ds-new"/],
+  ['diary.js', /id="newDiaryBtn" class="secondary ds-new"/], ['basket-notes.js', /class="secondary nv-new ds-new" data-note-new aria-label="새 노트"/], ['reading.js', /btn\('secondary rd-add ds-new', '\+ 글 추가'/],
+  ['life-wardrobe.js', /class="secondary lw-add ds-new" data-lw-new>\+ 새 옷/], ['life-plants.js', /class="secondary lw-add ds-new" data-lw-new>\+ 새 식물/], ['occasion-view.js', /class="secondary occ-add ds-new" data-occ="add">\+ 새 경조사/],
+  ['goal-view.js', /class="secondary gl-add ds-new" data-gl-new>\+ 새 목표/], ['release-notes-ui.js', /class="secondary un-add ds-new" data-un-write/],
 ];
-test('⑥ 폰 추가 버튼은 위쪽 줄 안 네모 작은 + 한 규칙에 들고, 떠 있는 동그란 [+]는 없다', () => {
-  const css = read('ui-standard.css');
-  const rule = /#appView :is\(([^{}]+)\)\{\s*(?:\/\*[^*]*\*\/\s*)?box-sizing:border-box; display:grid; place-items:center; width:var\(--ds-compact-height\)/.exec(css);
-  assert.ok(rule, '폰 네모 작은 + 규칙');
-  assert.deepEqual(rule[1].split(',').map(s => s.trim()), SQUARE.map(a => a[0]));
-  for (const [, f, mark] of SQUARE) assert.match(read(f), mark, f);
-  // 아이콘·누르는 범위·초점 줄도 같은 목록이다.
-  const inner = SQUARE.map(a => a[0]).join(',');
-  // LEDGER-화면에서빼기: 목록이 달력·일기 둘만 남아 다른 규칙과 겹치므로, 아이콘(::before·::after)·초점 줄을 하나씩 센다.
-  for (const tail of ['::before{', '::after{', ':focus-visible{']) assert.equal(css.split(`:is(${inner})${tail}`).length - 1, 1, tail);
-  // 떠 있는 동그란 [+](position:fixed + 원): 어느 화면에도 없다.
-  const round = [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*border-radius:50%[^{}]*)\}/g)].filter(m => /position:\s*fixed/.test(m[2])).map(m => m[1].trim().replace(/\s+/g, ' '));
-  assert.deepEqual(round, []);
-  assert.doesNotMatch(css, /button\.primary\[data-sp-new\]|--ds-fab-size|--ds-fab-gap/);
-  assert.doesNotMatch(read('theme-tokens.css'), /--ds-fab-size|--ds-fab-gap/);
-  // 목록 끝 여백: 떠 있는 [+] 몫 없이 전환 줄 몫+16px만.
-  assert.match(css, /#appView :is\(#projectsView,#meetingsView\)\.view-panel\{ padding-bottom:calc\(var\(--kptu-switch-dock,0px\) \+ 16px/);
-  // LEDGER-화면에서빼기(2026-11-25): 원장 화면과 [+ 기록하기]는 없다.
+test('⑥ 만드는 단추는 공용 .ds-new 한 곳이 모양·자리를 정하고, 화면 CSS가 덮지 않는다', () => {
+  for (const [f, mark] of NEW_BUTTONS) assert.match(read(f), mark, f);
+  const own = /#new(?:Event|Diary|Project|Document|Meeting)Btn|\[data-note-new\]|\.(?:nv-new|rd-add|lw-add|occ-add|gl-add|un-add)\b/;
+  const bad = files.filter(f => f.endsWith('.css')).flatMap(f => selectorsOf(read(f)).filter(s => own.test(s)).map(s => `${f}: ${s}`));
+  assert.deepEqual(bad, []);
+  const css = noComments(read('ui-standard.css'));
+  assert.match(css, /@media\(max-width:760px\)\{\s*button\.ds-new:not\([^)]*\)\{ position:fixed;[^}]*bottom:calc\(var\(--kptu-mobile-tab-height,0px\) \+ var\(--kptu-switch-dock,0px\)/);
+  // 떠 있는 동그란 [+](position:fixed + 원)는 없다. 목록 끝은 전환 줄 몫 + [+] 몫(--ds-new-room)을 비운다.
+  assert.deepEqual([...css.matchAll(/([^{}]+)\{([^{}]*border-radius:50%[^{}]*)\}/g)].filter(m => /position:\s*fixed/.test(m[2])).map(m => m[1].trim()), []);
+  assert.match(css, /#appView :is\(#projectsView,#meetingsView\)\.view-panel\{ padding-bottom:calc\(var\(--kptu-switch-dock,0px\) \+ var\(--ds-new-room,0px\) \+ 16px/);
 });
 
 test('① 위쪽 빈 띠: 노트 수정·통화·텔레그램 상세, 폰 노트 뒤로 가기, 폰 업무일지 날짜 한 번', () => {

@@ -1,4 +1,4 @@
-import {daySpan} from './meeting-time.js'; // LOOK-다섯가지 ②: 기간 적는 법 하나
+import {daySpan} from './meeting-time.js';
 import {word} from './brand/brand.mjs';
 // MTG-프로젝트합치기 2단계(docs/design/project-into-report.md): 사업 보고의 사업영역 꼬리표·다음 할 일 — 화면이 쓰는 순수 함수 한 곳.
 // 꼬리표 = app_meetings.business_area_id(보고 하나에 하나, 사용자 결정 ①). 사업영역 = 지금 프로젝트 표(app_spaces) 트리 그대로.

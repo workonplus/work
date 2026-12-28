@@ -12,15 +12,16 @@ async function start(page, [width, height]) {
   await page.setViewportSize({width, height}); if (width < 1000) await finger(page);
   await openHome(page);
 }
-const go = view => async page => { await page.evaluate(v => window.KPTURouter.go(v, {source: 'delegated'}), view); await expect(page.locator(`#${view}View`)).toBeVisible({timeout: 20000}); };
+const go = view => async page => { await page.evaluate(v => window.KPTURouter.go(v, {source: 'delegated'}), view); await expect(page.locator(`#${view}View`)).toBeVisible(); };
 
+const narrow = page => page.viewportSize().width < 600; // 폰: 목록에서 한 건을 눌러 연다(폴드·PC는 첫 건이 옆 칸에 열려 있다)
 // ① 할 일이 줄로 나오는 화면: 이름, 여는 법, 그 줄들.
 const TASKS = [
   ['홈', async () => {}, '#homeView [data-journal-group="todo"] .journal-task-item'],
   ['할 일', page => clickView(page, 'tasks'), '#gtTaskBody .gt-row'],
-  ['조직', page => clickView(page, 'team').then(async () => { const list = page.locator('#teamView .gt-linked .gt-row').first(); if (!await list.isVisible().catch(() => false)) await page.locator('#soOrganizationList .kptu-list-name').first().click(); }), '#wdModal .gt-linked .gt-row'],
+  ['조직', async page => { await clickView(page, 'team'); if (narrow(page)) await page.locator('#soOrganizationList .kptu-list-name').first().click(); }, '#wdModal .gt-linked .gt-row'],
   ['사업영역', page => clickView(page, 'projects').then(() => page.locator('#projectGrid [data-ps3-project]').first().click()), '#ps3DetailModal .gt-linked .gt-row'],
-  ['사업 보고', async page => { await clickView(page, 'meetings'); if (!await page.locator('#mrdTasks').isVisible().catch(() => false)) await page.locator('#meetingList').getByText('테스트 회의').first().click(); }, '#mrdTasks .gt-row'],
+  ['사업 보고', async page => { await clickView(page, 'meetings'); if (narrow(page)) await page.locator('#meetingList').getByText('테스트 회의').first().click(); }, '#mrdTasks .gt-row'],
   ['달력 그날 창', async page => { await clickView(page, 'calendar'); await expect.poll(() => page.evaluate(() => typeof window.KPTUCalendarDayOverflow?.open)).toBe('function'); await page.locator('#calendarView :is(.clv-tasks,button.cmv-task-count):visible').first().click(); }, '#calendarDayTasks .gt-day-row'],
 ];
 const rowLook = rows => rows.evaluateAll(els => els.filter(el => el.checkVisibility()).map(el => {
@@ -31,13 +32,12 @@ const rowLook = rows => rows.evaluateAll(els => els.filter(el => el.checkVisibil
     due: due ? {look: [d.fontSize, d.fontWeight, d.color, due.classList.contains('is-late')].join('|'), text: due.textContent.trim(), sameLine: Math.abs(mid(due) - mid(title)) < 1.5, after: box(due).left - box(title).right, gap: more ? Math.round(box(more).left - box(due).right) : 0} : null};
 }));
 for (const size of SIZES) test(`① 할 일 한 줄은 모든 화면에서 같은 모양, 기한은 제목 옆 (${size[0]})`, async ({page}) => {
-  test.setTimeout(150000);
   await start(page, size);
   const seen = [];
   for (const [name, open, sel] of TASKS) {
     await test.step(name, async () => {
       await open(page);
-      const rows = page.locator(sel); await expect(rows.first()).toBeVisible({timeout: 20000});
+      const rows = page.locator(sel); await expect(rows.first()).toBeVisible();
       await expect.poll(async () => (await rowLook(rows)).some(r => r.due), {message: `${name}: 기한이 있는 줄`}).toBe(true);
       const got = await rowLook(rows);
       for (const r of got) { expect(r.high, `${name}: 줄 높이`).toBeLessThanOrEqual(size[0] <= 760 ? 41 : 37); if (r.due) { expect(r.due.sameLine, `${name}: 기한은 같은 줄`).toBe(true); expect(r.due.after, `${name}: 제목 오른쪽`).toBeGreaterThanOrEqual(0); expect(r.due.text).toMatch(/^(오늘|지남 \d+\.\d+|\d+\.\d+( \(.\))?)$/); } }
@@ -89,12 +89,11 @@ const NEWS = [
   ['준비', go('goals'), '#goalsView [data-gl-new]', '+ 새 목표'],
 ];
 for (const size of SIZES) test(`③④ 만드는 단추는 모든 화면에서 같은 모양·자리 (${size[0]})`, async ({page}) => {
-  test.setTimeout(150000);
   await start(page, size);
   const phone = size[0] <= 760, looks = [];
   for (const [name, open, sel, text] of NEWS) await test.step(name, async () => {
     await open(page);
-    const button = page.locator(sel).first(); await expect(button).toBeVisible({timeout: 20000}); await expect(button).toHaveText(text);
+    const button = page.locator(sel).first(); await expect(button).toBeVisible(); await expect(button).toHaveText(text);
     if (phone) await expect.poll(() => button.evaluate(el => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }), {message: `${name}: 다른 것에 덮이지 않는다`}).toBe(true);
     let got;
     await expect.poll(async () => { got = await button.evaluate((el, phone) => {
@@ -137,6 +136,7 @@ test('⑤ 펼친 폴드 880: 묶음만 보이고 누르면 그 아래가 펼쳐�
 test('⑤ 열 때 한 번에 최종 모양: 할 일 주소로 열면 처음 보이는 순간부터 [일정]만 펼쳐져 있다', async ({page}) => {
   await page.setViewportSize({width: 880, height: 900}); await finger(page);
   await page.addInitScript(() => { window.__nav = new Set(); const look = () => { const app = document.querySelector('#appView.kptu-ui-ready:not(.hidden)'); if (app) window.__nav.add([...app.querySelectorAll('.app-nav > .nav-sub')].filter(e => e.checkVisibility()).map(e => e.dataset.navSub).join()); requestAnimationFrame(look); }; requestAnimationFrame(look); });
-  await openHome(page, {query: '?view=tasks'}); await expect(page.locator('#tasksView')).toBeVisible(); await page.waitForLoadState('networkidle');
+  await openHome(page, {query: '?view=tasks'}); await expect(page.locator('#tasksView')).toBeVisible();
+  await expect(page.locator('#gtTaskBody .gt-row').first()).toBeVisible();
   expect(await page.evaluate(() => [...window.__nav])).toEqual(['calendar']);
 });
