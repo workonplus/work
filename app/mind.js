@@ -17,6 +17,7 @@ import {readMind, addRow, editRow, dropRow, unhideRow, mindExists, saveMood, add
 import {createBackLayer} from './select-mode.js';
 import {chevHtml} from './fold-chevron.mjs';
 import {notify} from './small-notice.js';
+import {saveLook, saveAttrs, paintSave} from './save-guard.mjs';
 import {waitHtml, failHtml, emptyHtml} from './wait-state.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
@@ -26,7 +27,7 @@ const base = () => (wideMedia.matches ? [...READING] : []);
 const EMPTY = () => ({pauses: [], controls: [], moods: [], texts: []});
 // open 펼친 묶음 · past 지난 날 · form 펼친 기록·적는 칸 하나({k, id, d, under, joined}) · words 예시 수정 중({id, v, text}) · drafts 쓰던 글('종류:id' → 칸들)
 const S = {rt: null, box: null, state: 'idle', d: EMPTY(), open: base(), past: false, form: null, words: null, more: new Set(), cat: CATS[0][0], line: null,
-  mood: {words: [], line: '', dirty: false}, drafts: new Map(), html: new Map(), backs: [], loading: null, remind: false, scope: ''};
+  mood: {words: [], line: '', dirty: false}, moodBusy: 0, drafts: new Map(), html: new Map(), backs: [], loading: null, remind: false, scope: ''};
 const now = () => new Date();
 const scopeNow = () => { const c = (S.rt || window.KPTURuntime)?.context?.read?.() || {}; return `${c.user?.id || ''}:${c.workspace?.id || ''}`; };
 const fail = error => { console.error('mind', error?.name || 'Error'); notify('저장하지 못했어요', {error: true}); };
@@ -132,7 +133,7 @@ function leaveView() { reset(); S.backs.splice(0).forEach(layer => layer.close({
 
 // ── 조각 ──
 const chip = (act, key, label, on) => `<button type="button" class="ds-chip" data-mind="${act}" data-v="${esc(key)}" aria-pressed="${!!on}">${esc(label)}</button>`;
-const text = (act, v, label, {cls = '', off = false, name = ''} = {}) => `<button type="button" class="row-act mind-act${cls ? ' ' + cls : ''}" data-mind="${act}" data-v="${esc(v)}"${name ? ` aria-label="${esc(name)}"` : ''}${off ? ' disabled' : ''}>${label}</button>`;
+const text = (act, v, label, {cls = '', off = false, name = '', attrs = ''} = {}) => `<button type="button" class="row-act mind-act${cls ? ' ' + cls : ''}" data-mind="${act}" data-v="${esc(v)}"${name ? ` aria-label="${esc(name)}"` : ''}${off ? ' disabled' : ''}${attrs}>${label}</button>`;
 const chips = (label, list, cls = '') => `<div class="mind-chips${cls}" role="group" aria-label="${label}">${list}</div>`;
 const area = (id, bind, value, max, {rows = 2, label = ''} = {}) => `<textarea class="mind-ta" data-autogrow="8" id="${id}" rows="${rows}" maxlength="${max}" data-mind-bind="${bind}"${label ? ` aria-label="${label}"` : ''}>${esc(value)}</textarea>`;
 const input = (id, bind, value, max, {label = '', hint = ''} = {}) => `<input class="mind-in" type="text" id="${id}" maxlength="${max}" data-mind-bind="${bind}" value="${esc(value)}"${label ? ` aria-label="${label}"` : ''}${hint ? ` placeholder="${hint}"` : ''} enterkeyhint="done" autocomplete="off">`;
@@ -208,13 +209,18 @@ function wordsBody() {
   return `<div class="mind-chips">${list.map(x => `<span class="mind-wd"><button type="button" class="ds-chip" data-mind="w-edit" data-v="${esc(x.v)}" aria-pressed="${w.v === x.v}" aria-label="수정: ${esc(x.label)}">${esc(x.label)}</button><button type="button" class="icon-btn" data-mind="w-del" data-v="${esc(x.v)}" aria-label="삭제: ${esc(x.label)}">✕</button></span>`).join('')}</div>
     <div class="mind-line">${w.v || list.length < MAX.words ? input('mindWord', 'word', w.text, MAX.word, {label: '예시', hint: w.v ? '수정할 예시' : '새 예시'}) + text('w-save', '', w.v ? '저장' : '추가') : ''}<span class="mind-sp"></span>${text('words', '', '완료', {cls: 'mind-quiet'})}</div>`;
 }
-const moodCan = () => S.mood.dirty && !!(S.mood.words.length || S.mood.line.trim());
+// SAVE1: 오늘 마음 [저장] 상태(쓴 것과 저장된 오늘 줄을 견준다).
+function moodLook() {
+  const m = todayMood(), row = moodRow(S.mood.words, S.mood.line, now()), key = x => JSON.stringify([[...x.words || []].sort(), x.line || '']);
+  const same = !!m && !!row && key(m) === key(row);
+  return saveLook({changed: !!row && !same, busy: S.moodBusy > 0, saved: same});
+}
 function moodBody() {
   const m = S.mood, f = S.form, past = S.d.moods.filter(x => x.day !== dayKey(now()));
   const row = x => isForm('mood', x.day) ? `<div class="mind-form"><span class="mind-meta">${esc(dayText(x.day, now()))}</span>${chips('마음 예시', moodChips('md-w', f.d.words))}${input('mindLine', 'line', f.d.line, MAX.line, {label: '한 줄', hint: '한 줄'})}${foot(f, {del: delBtn('md-del', x.day)})}</div>`
     : `<div class="mind-row mind-day" data-mind-rec="${esc(x.day)}" ${rowHead('md-open', x.day)}><span class="mind-meta">${esc(dayText(x.day, now()))}</span><span class="mind-tx">${esc((x.words || []).map(wordLabel).join(' · '))}${x.line ? `<span class="mind-meta">${x.words?.length ? ' — ' : ''}${esc(x.line)}</span>` : ''}</span></div>`;
   return `${S.words ? wordsBody() : `${chips('오늘 마음', moodChips('mood-w', m.words) + `<button type="button" class="ds-chip mind-wedit" data-mind="words" data-v="">예시 수정</button>`)}
-    <div class="mind-line">${input('mindMood', 'mood', m.line, MAX.line, {label: '한 줄', hint: '한 줄'})}${text('mood-save', '', '저장', {off: !moodCan()})}${todayMood() ? text('mood-del', '', '삭제', {cls: 'mind-del'}) : ''}</div>`}
+    <div class="mind-line">${input('mindMood', 'mood', m.line, MAX.line, {label: '한 줄', hint: '한 줄'})}${text('mood-save', '', '저장', {attrs: saveAttrs(moodLook())})}${todayMood() ? text('mood-del', '', '삭제', {cls: 'mind-del'}) : ''}</div>`}
     ${S.past ? `<div class="mind-list mind-past">${past.length ? more('mood', past, row, x => f?.id === x.day, 5) : emptyHtml('지난 날 없음')}</div>` : ''}`;
 }
 // ── 이렇게 말해보기 ──
@@ -458,7 +464,7 @@ async function saveWord() {
 function onInput(event) {
   const el = event.target, key = el.dataset?.mindBind, k = el.closest?.('[data-mind-sec]')?.dataset.mindSec;
   if (!key || !k) return;
-  if (key === 'mood') { S.mood.line = el.value; S.mood.dirty = true; el.closest('.mind-line').querySelector('[data-mind="mood-save"]').disabled = !moodCan(); }
+  if (key === 'mood') { S.mood.line = el.value; S.mood.dirty = true; paintSave(el.closest('.mind-line').querySelector('[data-mind="mood-save"]'), moodLook()); }
   else if (key === 'word') { if (S.words) S.words.text = el.value; }
   else if (S.form) { S.form.d[key] = el.value; const b = el.closest('.mind-form')?.querySelector('[data-mind="save"]'); if (b) b.disabled = !canSave(S.form); }
   synced(k);
@@ -525,8 +531,8 @@ async function onClick(event) {
       const row = moodRow(S.mood.words, S.mood.line, now());
       if (!row) return;
       const was = moodOf(row.day);
-      S.mood.dirty = false;
-      await commit(() => setMood(row.day, row), async () => { await inMoodTurn(() => saveMood(row, S.rt)); notify('적어 뒀어요'); }, () => { if (moodOf(row.day) === row) setMood(row.day, was); S.mood.dirty = true; });
+      S.mood.dirty = false; S.moodBusy++;
+      await commit(() => setMood(row.day, row), async () => { try { await inMoodTurn(() => saveMood(row, S.rt)); } finally { S.moodBusy--; } notify('적어 뒀어요'); }, () => { if (moodOf(row.day) === row) setMood(row.day, was); S.mood.dirty = true; });
       return;
     }
     case 'mood-del': void removeMood(dayKey(now())); return;

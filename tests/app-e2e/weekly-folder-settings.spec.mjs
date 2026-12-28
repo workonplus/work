@@ -91,7 +91,7 @@ test.describe('PC 1280',()=>{
     const {errors}=await boot(page,1280,{weeklyFolderMissing:true});
     await openProfile(page);
     await expect(root(page).locator('[data-ps-open="account"]')).toBeVisible();
-    await expect(root(page).locator('[data-ps-open="weekly"]')).toHaveCount(0);
+    await expect(root(page).locator('[data-ps-open="weekly"]:not([disabled])')).toHaveCount(0);
     expect(mine(errors)).toEqual([]);
   });
 

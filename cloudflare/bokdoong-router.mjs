@@ -701,7 +701,7 @@ export default {
     const versionedAsset = web2Path(host, incoming.pathname)
       && incoming.searchParams.has('v')
       && !incoming.pathname.endsWith('/sw.js')
-      && /\.(?:js|css|svg|png|ico|webp)$/i.test(incoming.pathname);
+      && /\.(?:m?js|css|svg|png|ico|webp)$/i.test(incoming.pathname);
     const edgeCacheable = versionedAsset
       && request.method === 'GET'
       && !headers.has('Range');
