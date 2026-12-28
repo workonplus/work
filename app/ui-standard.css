@@ -1319,7 +1319,7 @@ html #appView > .app-nav :is(.nav-btn,.nav-sub-btn,.sidebar-brand):not(.active,[
 
 /* TEST-홈빠른입력안정화(2026-10-22): 할 일 첨부 확인이 오기 전에는 첨부 자리를 보이지 않게 잡아 둔다(home-quick.js·task-files.js).
    그래서 답이 온 뒤 입력 칸·[+]·창 칸이 한 번 밀리지 않는다. 대기 중 버튼은 비활성이고 숨김이라 누르거나 Tab으로 갈 수 없다. */
-#appView .home-quick [data-quick-file-picker][data-quick-files-wait],.gt-pick[data-gt-pick-wait]{ visibility:hidden; }
+#appView .home-quick [data-quick-file-picker][data-quick-files-wait],.gt-pick[data-gt-pick-wait],#gtEditAttach[data-gt-att-wait]{ visibility:hidden; }
 
 /* TASK-바로처리통일 (2026-10-23 사용자 결정 00:06): 할 일이 보이는 곳(업무일지·홈 오늘 할 일·담당조직·프로젝트 상세·달력 날짜 목록)의 줄은
    하나의 부품(task-inline.js)이다. 줄 오른쪽 ⋯는 PC(761px~, 마우스)에서 마우스를 올렸거나 초점이 있는 줄(메뉴가 열린 줄 포함)에만 보이고,

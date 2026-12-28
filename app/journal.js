@@ -1597,8 +1597,15 @@ let opener = null;
 const loadOpener = () => (opener ||= import('./journal-open.js').then(m => m.createJournalOpen({rt, root, loadGroup, rememberReturn, goView, viewOfMode, taskOf:id => taskById(id),
   wide:() => !!WIDE?.matches, now:() => ({mode, selected, materials}), forgetReturn:() => { pendingReturn = null; }, onDraw:fn => { afterDraw = fn; }}), error => { opener = null; throw error; }));
 // 첫 누름이 받기를 기다리지 않게: 앱이 보인 뒤 파일을 받아만 두고(실행 안 함), 원본을 여는 줄을 누르는 순간(손을 떼기 전) 실행까지 해 둔다.
+// 할 일·일정 줄이면 그 창의 프로그램도 그때부터 받기 시작한다(받기만 — 끌어 내리는 손짓이면 그것으로 끝).
 void appShown().then(() => window.KPTUViewLoader?.preload?.(/*static-chain*/['./journal-open.js']));
-root.addEventListener('pointerdown', event => { if (event.target.closest?.('[data-journal-open],[data-journal-task-menu],[data-journal-calendar],[data-journal-weekly-event],[data-journal-weekly-task]')) loadOpener().catch(() => {}); }, {passive:true});
+root.addEventListener('pointerdown', event => {
+  const el = event.target.closest?.('[data-journal-open],[data-journal-task-menu],[data-journal-calendar],[data-journal-weekly-event],[data-journal-weekly-task]');
+  if (!el) return;
+  loadOpener().catch(() => {});
+  const type = opens.get(el.dataset.journalOpen)?.type, view = type === 'task' || el.matches('[data-journal-task-menu],[data-journal-weekly-task]') ? 'tasks' : type === 'event' || el.matches('[data-journal-weekly-event]') ? 'calendar' : '';
+  if (view) window.KPTUViewLoader?.prepare?.(view)?.catch?.(() => {});
+}, {passive:true});
 async function openOriginal(target, trigger) {
   status.textContent = '';
   try { await (await loadOpener())(target, trigger); }
