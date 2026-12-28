@@ -175,6 +175,9 @@ test('excluded forever: no function names diary, basket, work journal, call, tra
     && f !== '20270104000000_tg_send_app_edit.sql'
     // AI 연결 하루 상한 풀기(2026-12-28 사용자 결정): 문지기 둘을 같은 서명·같은 권한으로 다시 만들어 하루 셈을 봇 연결에만 둠(시험은 tests/auth-handoff/mcp-no-day-limit-db.test.mjs).
     && f !== '20270104010000_mcp_no_day_limit.sql'
+    // TGSEND2 상한 조정(20270106001000_tg_find_read_limit, 설계 docs/design/tg-send-2.md 3.6절): 문지기 둘(app_mcp_write_gate·app_mcp_gate)을 같은 서명·같은 권한으로 다시 만들어
+    // 텔레그램 받는 사람 찾기·주소록 확인을 읽기 상한으로 셈(시험은 tests/auth-handoff/tg-find-read-limit-db.test.mjs). 새 app_mcp_ 함수는 만들지 않는다.
+    && f !== '20270106001000_tg_find_read_limit.sql'
     && /function (public|private)\.app_mcp_/.test(readFileSync(`supabase/migrations/${f}`, 'utf8')));
   assert.deepEqual(others, []);
 });
