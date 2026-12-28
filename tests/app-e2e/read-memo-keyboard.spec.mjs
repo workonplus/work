@@ -37,6 +37,8 @@ async function openItem(page, id) {
   await expect(page.locator('#readingView')).toBeVisible();
   const th = page.locator('#readingView [data-rd-memos]');
   await expect(th.locator('[data-cm-text]')).toBeVisible();
+  // 메모 칸은 본문보다 먼저 보이고, 본문이 오면 글 보기를 한 번 더 그리며 그 칸을 옮겨 붙인다 — 본문까지 그려진 뒤에 누른다.
+  await expect(page.locator('#readingView [data-rd-detail]')).toContainText(id === LONG ? '가상 기사 1번째 문단' : '짧은 가상 본문 한 문단');
   return th;
 }
 
