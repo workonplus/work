@@ -70,7 +70,7 @@ test('사진 화면: 칩은 모두에게(S62-11, 연결 상태는 서버 status)
   const trash = s.slice(s.indexOf('async function gdTrashPicked'), s.indexOf('const gdName'));
   assert.ok(trash.indexOf('askConfirm') >= 0 && trash.indexOf('askConfirm') < trash.indexOf('gdTrash(rt'), '사진 지우기는 확인 뒤에만');
   assert.match(s, /const TRASH_NOTE_GD = '드라이브 휴지통에서 30일 안에 되살릴 수 있어요';/);
-  const ftrash = s.slice(s.indexOf('async function gdTrashFolder'), s.indexOf('function gdFolderClick'));
+  const mv = readFileSync(new URL('../app/photo-moves.js', import.meta.url), 'utf8'), ftrash = mv.slice(mv.indexOf('async function gdTrashFolder'), mv.indexOf('function gdRenameFolder')); // 요청 3885: 뗀 모듈
   assert.ok(ftrash.indexOf('askConfirm') >= 0 && ftrash.indexOf('askConfirm') < ftrash.indexOf('gdFolderTrash(rt'), '폴더 지우기는 확인 뒤에만');
   assert.match(s, /menuBtn\('data-gdm-reconnect', connectText\('gdrive', gdriveLinkMode\(gd\.problem\)\)\.button\)/);
   assert.doesNotMatch(s, /Drive 다시 연결/);
