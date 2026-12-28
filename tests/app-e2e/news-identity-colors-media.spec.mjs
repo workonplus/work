@@ -51,10 +51,12 @@ async function openAll(page, width, scheme) {
   await expect(page.locator(`#outsideRoot [data-nw-all] [data-nw-key="news:${ITEMS[ITEMS.length - 1].id}"]`)).toBeVisible();
   return errors;
 }
-const paint = (page, id) => page.locator(`#outsideRoot [data-nw-all] [data-nw-key="news:${id}"]`).evaluate(row => {
+// 찾기와 재기를 한 번에 한다: 그 사이 목록이 다시 그려지면 문서에서 빠진 옛 줄을 재어 색이 빈 글자로 나온다.
+const paint = (page, id) => page.evaluate(id => {
+  const row = document.querySelector(`#outsideRoot [data-nw-all] [data-nw-key="news:${id}"]`);
   const bar = getComputedStyle(row.querySelector('.nw-bar')), src = getComputedStyle(row.querySelector('.nw-src'));
   return { bg: bar.backgroundColor, img: bar.backgroundImage, ink: src.color };
-});
+}, id);
 
 for (const [width, scheme] of [[1280, 'light'], [412, 'light'], [412, 'dark'], [1280, 'dark']]) {
   test(`News 새 언론 6곳 고유색 ${width} ${scheme}: 목록 막대·이름, 기존 매체 색 그대로`, async ({ page }) => {
