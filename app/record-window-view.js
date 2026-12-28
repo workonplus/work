@@ -26,7 +26,7 @@ import {watchLeave} from './leave-save.js';
 import {createInlineEditBack} from './edit-back-inline.js';
 import {rowMore} from './row-more.js';
 import {fitAll} from './auto-grow.js';
-import {waitHtml, waitInlineHtml, emptyHtml} from './wait-state.js';
+import {waitHtml, waitInlineHtml, emptyHtml, failHtml} from './wait-state.js';
 import {readChoice} from './calendar-ref-data.js';
 import {deleteOrgRowToTrash} from './org-row-delete.js';
 import {viewPrefs} from './view-prefs.js';
@@ -545,6 +545,7 @@ export function createRecordWindow({rt, workspaceId, week = thisWeek(), repaint:
     host.addEventListener('click', e => {
       const b = e.target.closest?.('button'); if (!b || b.disabled || !host.contains(b)) return;
       const d = b.dataset;
+      if ('rwReload' in d) { void ctl.load(); return; }
       if (d.rwOrder) { ctl.setOrder(d.rwOrder); return; }
       if (d.rwText) { if (!ctl.disabled()) { const all = d.rwText === 'full', seg = !!b.closest('.rw-text-seg'); if (seg) ctl.focus = `[data-rw-text="${d.rwText}"]`; void setText({all}, all ? TEXT.whole : TEXT.short); } return; }
       if (d.rwExpand) { const id = d.rwExpand; if (ctl.expanded.has(id)) ctl.expanded.delete(id); else ctl.expanded.add(id); ctl.focus = `[data-rw-expand="${CSS.escape(id)}"]`; redraw(); return; }
@@ -593,7 +594,7 @@ export const RECORD_WINDOW_EVENT = EVENT;
 // orderMenu = 표 위 오른쪽 [⋯](줄 순서)를 이 함수가 그릴지(false면 화면이 ctl.orderMenuHtml()을 자기 위쪽 줄에 둔다).
 // cellHtml(o) = 그 조직 칸을 화면이 따로 그릴 때(예: 홈 [주간 정리] 4.의 '투쟁 사업장 보고 참고' 한 줄), null이면 창 칸.
 export function windowTableHtml(ctl, orgs, {msg = '', error = false, orgHtml = null, stageOf = null, headOrg = word('조직'), headRows = word('조직현황'), tableClass = '', cellHtml = null, orderMenu = true} = {}) {
-  if (ctl.status === 'error') return `<p class="wl-note" role="alert">${TEXT.failed}</p>`;
+  if (ctl.status === 'error') return failHtml({text: TEXT.failed, retry: 'data-rw-reload'});
   if (ctl.status !== 'ready') return waitHtml({rows: 2});
   if (!orgs.length) return emptyHtml(word('담당조직 없음'));
   const rows = orgs.map(o => { const stage = stageOf ? stageOf(o) : ''; return `<tr data-wl-org-row="${esc(o.id)}"><th scope="row" class="wl-c-org"><div class="wl-org-line">${orgHtml ? orgHtml(o) : `<span class="wl-org" title="${esc(o.name)}">${esc(o.name)}</span>`}</div>${stage ? `<span class="wl-stage">${esc(stage)}</span>` : ''}</th><td class="wl-c-rows">${(cellHtml && cellHtml(o)) || ctl.cellHtml(o.id)}</td></tr>`; }).join('');

@@ -12,7 +12,7 @@
 | `app/library-upload.js` | 329 |
 | `app/ed-editor.js` | 293 |
 | `app/note-board.js` | 270 |
-| `app/journal.js` | 195 |
+| `app/journal.js` | 190 |
 | `app/project-system-v3.js` | 184 |
 | `app/journal-hwpx.js` | 158 |
 | `app/team.js` | 156 |
@@ -72,6 +72,7 @@
 
 - 맨 위 함수 2개, 줄 4579개.
 - 뗀 덩어리: 노트 순서 저장(끌기·Alt+↑↓ 뒤 순서·폴더 정렬 쓰기와 되돌리기) → `app/note-order.js`(2026-12-27, 처음 순서를 바꿀 때 받음). 자리 정하기와 그리기는 `basket-notes.js`에 남는다.
+- 뗀 덩어리: 노트 폴더 순서(끌기·Alt+↑↓ 자리 정하기·저장·되돌리기) → `app/note-folder-order.js`(2026-12-28, 처음 폴더 순서를 바꿀 때 받음).
 
 ### `app/photos.js` (404KB, 구획 0개)
 
@@ -79,6 +80,7 @@
 
 - 맨 위 함수 297개, 줄 5067개.
 - 뗀 덩어리: [사람] 잇기(불러오기·이름으로 찾기·크게 보기 얼굴 줄) → `app/photos-people-link.js`(2026-12-26). 보기 상자 줄과 그리는 자리는 `photos.js`에 남는다.
+- 뗀 덩어리: 사진 여러 장 옮기기·폴더 삭제·구글 드라이브 폴더 이름과 새 폴더 → `app/photo-moves.js`(2026-12-28). 자료(나무·목록)와 그리기는 `photos.js`에 남는다.
 
 ## 4. `files.js` 떼어 낼 순서(제안)
 

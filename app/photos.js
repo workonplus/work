@@ -44,7 +44,7 @@ import {connectNoteFor, connectText, cloudNoneHtml} from './connect-note.mjs'; /
 // S46-24 ④ 구글 드라이브 칸(운영자 기능 gdrive_photos가 있는 작업공간만, 서버가 네 겹으로 다시 막음). 같은 사진 한 장 규칙·출처 표시는 원드라이브·폰과 같다.
 //   [사진]에 섞이고(거르기 '전체'·'동영상'만 — ★·스크린샷·달력·빠른 이동 막대·앨범은 아직 원드라이브·폰만), [폴더]는 '구글 드라이브' 묶음(맨 위부터 한 층씩, 스위치·⋯).
 //   사진 이름 바꾸기·옮기기·지우기(드라이브 휴지통)는 사진 ⋯(PC 우클릭)·고른 사진 아래 줄에서, 지우기는 확인 창 한 번. 권한이 없으면 칩·목록 위에 '권한 없음 · [구글 드라이브 다시 연결]'.
-import {gdStatus, gdFolders, gdFolderToggle, gdSync, gdList, gdRename, gdMove, gdTrash, gdFolderCreate, gdFolderRename, gdFolderTrash, gdReconnect,
+import {gdStatus, gdFolders, gdFolderToggle, gdSync, gdList, gdRename, gdTrash, gdFolderCreate, gdReconnect,
   gdThumbBlob, gdMediaBlob, gdPhotoElement, gdForget, gdClear, gdContentFind, gdDescGet} from './gdrive-photos.js';
 import {ownerScope} from './diary-data.js';
 import {takePhotoDay} from './photo-day-request.mjs'; // HOME-오늘사진은사진으로: 홈 '오늘 사진'이 보낸 "그날·그 사진" 요청
@@ -79,7 +79,7 @@ import {sbCloseHtml, sbAllHtml} from './select-bar-model.mjs';
 import {paintSelectAll} from './select-bar.js'; // UI-고르기막대(S69-85): 위 막대 '✕ N개 선택됨'은 공용 고르기 막대 모양(동작 단추는 아래 줄 그대로) // UI-고르기줄(S48-54): 아래 고르기 줄 공용 부품
 import {folderPathHtml} from './folder-path.mjs';
 import {phoneLocationParts, odLocationParts, gdLocationParts} from './photo-location-model.mjs';
-import {odFolderTree, odFolderCreate, odFolderRename, odFolderMove, odFolderDelete, odPhotosMove, odFolderToggle} from './diary-onedrive.js';
+import {odFolderTree, odFolderCreate, odFolderRename, odFolderMove, odFolderToggle} from './diary-onedrive.js';
 import {findQueries, keysBySource, foundText} from './photo-find-query.mjs'; // S73-129 PHOTO-찾는말 ③: 사진 전체에서 서버 한 번에 찾기
 import {createFound} from './photo-find-walk.mjs'; // PHOTOFIND: 찾은 사진을 끝까지 이어 받기
 import {findPhotoWords, readDayKeys, readPhotoWords, applyWordOp, readNearWords, readWordSkips, addWordSkip, readAlikes} from './photo-words.js';
@@ -89,12 +89,13 @@ import {folderLook} from './folder-prefs.js'; // FOLDER-순서·색 ③-2: 폴�
 import {applyAlbumLook} from './folder-prefs-data.js';
 import {folderIconHtml, colorChoiceHtml, createColorMode} from './folder-look.js';
 import {albumStepPlan, albumOrderOf} from './folder-look-model.mjs';
-import {setFolderOrderLook, photoFolderRows, photoFolderTrail, photoSubfolders, walkFolderTree, firstCoverFolder, photoFolderById, photoFolderSubtree, photoMoveTargets, cleanPhotoFolderName, moveUndoGroups, folderErrorText,
+import {setFolderOrderLook, photoFolderRows, photoFolderTrail, photoSubfolders, walkFolderTree, firstCoverFolder, photoFolderById, photoFolderSubtree, photoMoveTargets, cleanPhotoFolderName, folderErrorText,
   cleanTagName, sameTag, albumCards, albumForSources, folderPlaceLabels, odFolderPlace, phoneFolderPlace,
   validAlbumView, stepAlbumView, albumPeriod, ALBUM_VIEW_TEXT, gdriveFolderTree, folderCountText, GDRIVE_TOP} from './photos-model.mjs';
 import {notify, askConfirm} from './small-notice.js';
 import {askChoice} from './ask-pick.js';
 import {quickAct, freshRead} from './quick-act.js';
+import {createPhotoMoves} from './photo-moves.js'; // 여러 장 옮기기·폴더 삭제·구글 드라이브 폴더 쓰기
 import {viewPrefs, validValue} from './view-prefs.js';
 import {registerScreenFind, toolsBox, finderOf, screenFind, refreshScreenFind} from './screen-find.js';
 import {readDeviceSources, deviceSourcesPref} from './photo-sources-device.js';
@@ -3143,9 +3144,9 @@ const folderFail = (error, fallback) => notify(folderErrorText(error?.message) |
 function loadTree(force = false) {
   if (treeLoading) return treeLoading;
   if (tree && !force) return Promise.resolve(tree);
-  const r = run;
-  treeLoading = odFolderTree(rt).then(t => { if (current(r)) { tree = t; treeFailed = ''; } return t; },
-    error => { if (current(r)) treeFailed = odErrorText(error); return null; }).finally(() => { treeLoading = null; });
+  const o = owner; // 사진 목록을 비우는 것(run)과 상관없다 — 폴더 나무는 작업공간이 같으면 쓴다
+  treeLoading = freshRead(() => odFolderTree(rt)).then(t => { if (o === owner) { tree = t; treeFailed = ''; } return t; },
+    error => { if (o === owner) treeFailed = odErrorText(error); return null; }).finally(() => { treeLoading = null; });
   return treeLoading;
 }
 // 그 폴더 바로 안 사진(서버 library folder_id, 120장씩). 다른 폴더로 가면 받던 쪽은 버린다(token).
@@ -3153,16 +3154,18 @@ let fToken = null;
 function loadFolder(id) {
   if (fFor === id && (fLoading || fEnded)) return fLoading;
   if (fFor !== id) { fFor = id; fItems = []; fNext = null; fEnded = false; fFailed = ''; }
-  const r = run, token = {};
+  // 옮기는 중인 사진이 있으면 다 들어간 뒤에 읽는다(freshRead). [사진] 목록을 비워도(run) 이 폴더 답은 그대로 쓴다 — 버리면 '받는 중'에서 멈춘다.
+  const o = owner, token = {}, mine = () => o === owner && fToken === token && fFor === id;
+  if (!fNext) moves.forgot.od(id);
   fToken = token;
   fLoading = (async () => {
     try {
-      const page = await odLibrary(rt, {folderId:id, cursor:fNext, limit:PAGE_SIZE, sort});
-      if (!current(r) || fToken !== token) return;
+      const page = await freshRead(() => odLibrary(rt, {folderId:id, cursor:fNext, limit:PAGE_SIZE, sort}));
+      if (!mine()) return;
       fItems = appendItems(fItems, page.items.map(toItem)); fNext = page.next; fEnded = !page.next; fFailed = '';
-    } catch (error) { if (current(r) && fToken === token) fFailed = odErrorText(error); }
+    } catch (error) { if (mine()) fFailed = odErrorText(error); }
     finally { if (fToken === token) fLoading = null; }
-    if (current(r) && fToken === token && tab === 'folders' && at === id) paintFolderGrid();
+    if (mine() && tab === 'folders' && at === id) paintFolderGrid();
   })();
   return fLoading;
 }
@@ -3187,7 +3190,7 @@ function folderRowHtml(r, {wide, a = OD_ATTR, cur = r.id === at && pAt === null 
   return ftFolderRowHtml({name:r.name, nameTail:placeHtml(r.id), count:folderCountText(r.total), countLabel:countLabel(r.total), depth:r.indent, top:r.indent < 2,
     open:!!r.open, hasContent:tog, icon, current:now, tree:wide,
     toggle:wide ? {attrs:{[x('tog')]:r.id}, label:`${r.name} ${r.open ? '접기' : '펼치기'}`} : null,
-    className:`photos-fx-row${sw && !on ? ' is-off' : ''}`, rowAttrs:{[x('row')]:r.id}, mainAttrs:{[x('open')]:r.id},
+    className:`photos-fx-row${sw && !on ? ' is-off' : ''}`, rowAttrs:{[x('row')]:r.id, ...(gdMaking(r.id) ? {inert:''} : {})}, mainAttrs:{[x('open')]:r.id},
     after:sw ? switchHtml(r.id, r.name, on).replace('data-photos-fx-sw=', `${x('sw')}=`) : '',
     more:more ? {attrs:{[x('more')]:r.id}, label:`${r.name} 폴더 메뉴`, className:'nx-more photos-fx-more', rightClick:true, touchPath:!(a === OD_ATTR && r.id === tree?.top?.id)} : null});
 }
@@ -3847,59 +3850,17 @@ async function moveFolder(id, parentId) {
     return r.ok ? {status:'restored'} : {status:'failed', message:`되돌리지 못했어요: ${odErrorText(r.error)}`};
   }});
 }
-async function deleteFolder(anchor, id) {
-  const f = photoFolderById(tree, id); if (busy || !f || id === tree.top.id) return;
-  // PHOTO-폴더스위치 ②: 사진·하위 폴더가 든 폴더도 확인 한 번 뒤 폴더째 원드라이브 휴지통으로.
-  const full = f.total > 0 || photoSubfolders(tree, id).length > 0;
-  if (!await askConfirm(anchor, {text:`'${f.name}' 폴더를 삭제할까요?`, note:full ? `안의 사진 ${f.total}장과 하위 폴더까지 폴더째 원드라이브 휴지통으로 가요(원드라이브에서 30일 안에 되살림).` : '원드라이브 휴지통으로 가요(30일 보관).', ok:'삭제', danger:true})) return;
-  busy = true;
-  try {
-    await odFolderDelete(rt, id, {contents:full});
-    if (at && (at === id || photoFolderTrail(tree, at).some(x => x.id === id))) at = f.parent_id;
-    await loadTree(true); if (full) { resetList(); calData.clear(); aFor = null; fFor = null; fItems = []; }
-    notify('폴더를 삭제했어요');
-  }
-  catch (error) { folderFail(error, '폴더를 삭제하지 못했어요'); }
-  finally { busy = false; if (tab === 'folders') renderFolders(); }
-}
-// 여러 장 폴더로 옮기기(원드라이브에서도 실제 이동). 50장씩. 끝나면 위쪽 '옮겼어요 · 되돌리기'(원래 폴더로 같은 동작).
-async function movePhotos(allIds, target) {
-  const ids = allIds.filter(id => !/^(ph|gd):/.test(String(id)));
-  if (ids.length < allIds.length) notify('폰·구글 드라이브 사진은 따로 선택해 옮겨 주세요(원드라이브 사진만 옮겨요).');
-  if (!ids.length) return;
-  if (busy || !ids.length || !tree) return;
-  const name = photoFolderById(tree, target)?.name || '';
-  busy = true; paintSelect();
-  const moved = [], bad = [];
-  try {
-    for (const part of chunks(ids, SELECT_MAX)) {
-      try { const res = await odPhotosMove(rt, part, target); moved.push(...res.moved); bad.push(...Object.keys(res.failed)); }
-      catch (error) { if (!moved.length && !bad.length) { busy = false; folderFail(error, '옮기지 못했어요'); return; } bad.push(...part); }
-    }
-  } finally { busy = false; }
-  select.stop();
-  afterMove(moved.map(m => m.id), target);
-  const groups = moveUndoGroups(moved, target), done = moved.filter(m => m.from !== target).length;
-  const text = bad.length ? `${done}장을 '${name}'(으)로 옮겼어요 · ${bad.length}장은 못 옮겼어요` : `${done}장을 '${name}'(으)로 옮겼어요`;
-  const back = [...groups.values()].reduce((n, list) => n + list.length, 0);
-  notify(text, {error:!!bad.length, ms:UNDO_MS, ...(groups.size ? {label:`옮기기 ${back}장`, undo:async () => {
-    let fail = 0;
-    for (const [from, list] of groups) { try { const r = await odPhotosMove(rt, list, from); fail += Object.keys(r.failed).length; } catch { fail += list.length; } }
-    afterMove(null, null);
-    return fail ? {status:'failed', message:`${fail}장은 되돌리지 못했어요.`} : {status:'restored'};
-  }} : {record:false})});
-}
-// 옮긴 뒤: 지금 폴더 목록에서 뺀다(옮긴 곳이 지금 폴더가 아니면). 나무 장수·[사진]·달력·앨범은 다시 받는다.
-function afterMove(ids, target) {
-  if (ids && target !== at) { const gone = new Set(ids); fItems = fItems.filter(x => !gone.has(x.id)); if (tab === 'folders') ids.forEach(photoStripDrop); }
-  else { fFor = null; fItems = []; }
-  // 켜진 폴더로 옮기면 [사진]·앨범 목록의 내용은 그대로다. 목록을 비우고 다시 받으면 그 사이 크게 보기의 [삭제]·[별표]가 지울 사진을 못 찾아 조용히 무시되므로, 그때는 목록을 그대로 두고 달력 묶음만 다시 받는다.
-  const keepLists = !!ids && tab !== 'folders' && photoFolderById(tree, target)?.enabled !== false;
-  if (!keepLists) { resetList(); aFor = null; }
-  calData.clear();
-  loadTree(true).then(() => { if (tab === 'folders') renderFolders(); });
-  if (tab === 'folders') renderFolders(); else if (tab === 'albums') renderAlbums(); else render();
-}
+// 여러 장 옮기기·폴더 삭제·구글 드라이브 폴더 이름과 새 폴더는 photo-moves.js(바로 반영, 요청 3885). 여기는 자료와 그리기를 넘긴다.
+const moves = createPhotoMoves({rt, body, max:SELECT_MAX, undoMs:UNDO_MS, owner:() => owner, tab:() => tab, busy:() => busy, listFor, setListFor,
+  stripDrop:id => { if (photoStripOpen()) photoStripDrop(id); }, stopSelect:() => { select.stop(); paintSelect(); },
+  draw:() => { if (tab === 'folders') renderFolders(); else if (tab === 'albums') renderAlbums(); else if (tab === 'all' || tab === 'calendar') render(); },
+  resetLists:({keep}) => { if (!keep) { resetList(); aFor = null; } calData.clear(); },
+  od:{tree:() => tree, at:() => at, setAt:id => { at = id; }, open:() => tab === 'folders' && gdAt === null && pAt === null, key:() => fFor, items:() => fItems, setItems:list => { fItems = list; },
+    forget:() => { fFor = null; fItems = []; }, loadTree:() => loadTree(true)},
+  gd:{levels:gdLevels, opened:gdOpen, tree:() => gdTree(), at:() => gdAt, setAt:id => { gdAt = id; }, wide:() => treeWide(), usable:() => gdUsable(), open:() => tab === 'folders' && gdAt !== null,
+    key:() => gdFFor, items:() => gdFItems, setItems:list => { gdFItems = list; }, forget:() => { gdFFor = null; gdFItems = []; }, targets:() => gdTargets(), load:parent => gdLoadLevel(parent, true),
+    problem:gdProblemFrom, patch:gdPatch, drop:gdDrop, trashNote:'드라이브 휴지통에서 30일 안에 되살릴 수 있어요', folderOff:() => { gd = {...gd, foldersOn:Math.max(0, gd.foldersOn - 1)}; }}});
+const {movePhotos, gdMovePicked, deleteFolder, gdTrashFolder} = moves;
 function folderClick(b) {
   // P4: 폴더 고르기 중 폴더 줄 누르기 = 그 폴더 고르기·풀기(펼치기·들어가기 아님). ⋮·스위치는 그대로.
   if (fsel.active && b.matches('.ft-main')) { const key = folderRowKey(b.closest(FOLDER_ROW)); if (key) { fsel.toggle([key]); if (!fsel.size) fsel.stop(); paintFolderPick(); return true; } }
@@ -3993,33 +3954,16 @@ async function gdRenamePhoto(item) {
 // 옮길 곳: 맨 위(내 드라이브) + 지금까지 연 층의 폴더(나무 순서, 들여쓰기). 처음이면 맨 위 층을 먼저 읽는다.
 function gdTargets() {
   const out = [{id:'root', name:'내 드라이브', indent:0}], seen = new Set(['root']);
-  const walk = (parent, indent) => { for (const f of gdLevels.get(parent)?.folders || []) { if (seen.has(f.id)) continue; seen.add(f.id); out.push({id:f.id, name:f.name, indent, enabled:f.enabled}); walk(f.id, indent + 1); } };
+  const walk = (parent, indent) => { for (const f of gdLevels.get(parent)?.folders || []) { if (seen.has(f.id) || f.making) continue; seen.add(f.id); out.push({id:f.id, name:f.name, indent, enabled:f.enabled}); walk(f.id, indent + 1); } };
   walk('root', 1);
   return out;
 }
-async function gdMovePicked(list, to) {
-  if (!gdUsable() || busy || !list.length || !to) return;
-  const some = list.slice(0, SELECT_MAX), target = gdTargets().find(t => t.id === to);
-  busy = true; paintSelect();
-  let res;
-  try { res = await gdMove(rt, some.map(x => x.gdId), to); }
-  catch (error) { gdProblemFrom(error); notify(`옮기지 못했어요: ${gdriveErrorText(error)}`, {error:true}); return; }
-  finally { busy = false; paintSelect(); }
-  const moved = Array.isArray(res?.moved) ? res.moved : [], bad = Array.isArray(res?.failed) ? res.failed.length : 0;
-  if (target?.enabled) for (const id of moved) gdPatch(gdriveKey(id), {folder:to}); else gdDrop(new Set(moved.map(gdriveKey)));
-  if (gdAt !== null && gdAt !== to) gdFItems = gdFItems.filter(x => !moved.includes(x.gdId));
-  select.stop(); resetList(); gdFFor = null; repaintShown();
-  if (tab === 'folders') for (const x of some) if (moved.includes(x.gdId)) photoStripDrop(x.id);
-  const off = target?.enabled ? '' : ' · 그 폴더는 꺼져 있어 사진에 안 보여요';
-  notify(bad ? `${moved.length}장을 옮겼어요 · ${bad}장은 못 옮겼어요` : `${moved.length}장을 '${target?.name || '폴더'}'(으)로 옮겼어요${off}`, {error:!!bad});
-}
-
 // ---- S46-24 ④ [폴더] 구글 드라이브 묶음: 맨 위부터 한 층씩(서버 folders), 폴더마다 스위치·⋯ ----
 function gdLoadLevel(parent = 'root', force = false) {
   if (gdLevelLoading.has(parent)) return gdLevelLoading.get(parent);
   if (gdLevels.has(parent) && !force) return Promise.resolve(gdLevels.get(parent));
   const o = owner;
-  const p = gdFolders(rt, parent).then(d => {
+  const p = freshRead(() => gdFolders(rt, parent)).then(d => {
     if (o !== owner) return null;
     // 장수(count·total)는 서버 색인 장수. 옛 서버(장수 없음)면 null → 화면 '—'(장수를 따로 부르지 않는다).
     const num = v => (Number.isInteger(v) && v >= 0 ? v : null);
@@ -4039,7 +3983,8 @@ const gdTotal = () => { const t = gdLevels.get(GDRIVE_TOP)?.total; return Number
 const gdTree = () => ({...gdriveFolderTree(gdLevels, {total:gdTotal()}), src:'gd'});
 const gdParentOf = id => photoFolderById(gdTree(), id)?.parent_id ?? null;
 const gdSwHtml = f => switchHtml(f.id, f.name, f.enabled).replace('data-photos-fx-sw=', 'data-photos-gf-sw=');
-const gdRowHtml = (r, {wide}) => folderRowHtml(r, {wide, a:GD_ATTR, cur:r.id === gdAt, sw:!r.top, more:!r.top});
+const gdMaking = id => String(id).startsWith('making:'); // 만드는 중인 새 폴더 줄(photo-moves.js): 답이 올 때까지 누를 수 없다
+const gdRowHtml = (r, {wide}) => folderRowHtml(r, {wide, a:GD_ATTR, cur:r.id === gdAt, sw:!r.top && !gdMaking(r.id), more:!r.top && !gdMaking(r.id)});
 // 한 층의 줄들(폰: 맨 위 묶음 또는 들어간 폴더 안). 아직이면 읽고 다시 그린다.
 function gdLevelHtml(parent, {wide}) {
   const lv = gdLevels.get(parent);
@@ -4104,19 +4049,25 @@ function gdLoadFolderPhotos(id) {
   if (gdFFor === id && gdFLoading) return gdFLoading;
   gdFFor = id; gdFItems = []; gdFFailed = '';
   const o = owner, token = {};
+  moves.forgot.gd(id);
   gdFLoading = token;
-  const job = (async () => {
-    try {
+  const read = async () => { // 옮기는 중이면 다 들어간 뒤에, 읽는 사이 또 옮겼으면 처음부터 다시(freshRead)
       const out = [];
       let before = null;
       for (let guard = 0; guard < 20; guard++) {
         const page = await gdList(rt, {before, limit:300});
-        if (o !== owner || gdFLoading !== token) return;
+        if (o !== owner || gdFLoading !== token) return null;
         const got = (Array.isArray(page?.items) ? page.items : []).map(gdriveToItem).filter(Boolean);
         out.push(...got.filter(x => x.folder === id));
         if (page?.more !== true || !got.length) break;
         before = gdriveBefore(got[got.length - 1]);
       }
+      return out;
+  };
+  const job = (async () => {
+    try {
+      const out = await freshRead(read);
+      if (!out || o !== owner || gdFLoading !== token || gdFFor !== id) return;
       gdFItems = out.sort(sortCompare(sort));
     } catch (error) { if (o === owner && gdFLoading === token) { gdFFailed = gdriveErrorText(error); gdProblemFrom(error); } }
     finally { if (gdFLoading === token) gdFLoading = null; }
@@ -4182,43 +4133,14 @@ async function gdNewFolder(parent) {
   const raw = await askName('새 폴더 이름'); if (raw === null) return;
   const name = gdName(raw);
   if (!name) return notify('폴더 이름을 확인해 주세요(1~200자).', {error:true});
-  busy = true;
-  try { await gdFolderCreate(rt, parent, name); await gdLoadLevel(parent, true); notify(`'${name}' 폴더를 만들었어요`); }
-  catch (error) { gdProblemFrom(error); notify(`폴더를 만들지 못했어요: ${gdriveErrorText(error)}`, {error:true}); }
-  finally { busy = false; if (tab === 'folders') renderFolders(); }
+  return moves.gdNewFolder(parent, name);
 }
 async function gdRenameFolder(id) {
   const f = gdFolderInfo(id); if (busy || !f || !gdUsable()) return;
   const raw = await askName('폴더 이름', f.name); if (raw === null) return;
   const name = gdName(raw);
   if (!name) return notify('폴더 이름을 확인해 주세요(1~200자).', {error:true});
-  if (name === f.name) return;
-  busy = true;
-  try {
-    await gdFolderRename(rt, id, name);
-    for (const lv of gdLevels.values()) for (const x of lv.folders) if (x.id === id) x.name = name;
-    notify('이름을 바꿨어요');
-  } catch (error) { gdProblemFrom(error); notify(`이름을 바꾸지 못했어요: ${gdriveErrorText(error)}`, {error:true}); }
-  finally { busy = false; if (tab === 'folders') renderFolders(); }
-}
-async function gdTrashFolder(anchor, id) {
-  const f = gdFolderInfo(id); if (busy || !f || !gdUsable()) return;
-  if (!await askConfirm(anchor, {text:`'${f.name}' 폴더를 삭제할까요?`, note:`안의 파일과 하위 폴더도 함께 드라이브 휴지통으로 가요. ${TRASH_NOTE_GD}.`, ok:'드라이브 휴지통으로', danger:true})) return;
-  busy = true;
-  try {
-    await gdFolderTrash(rt, id);
-    // 지운 폴더(또는 그 아래)를 보고 있었으면 그 위 폴더로(지우기 전 나무에서 찾는다).
-    const trail = gdAt !== null ? photoFolderTrail(gdTree(), gdAt) : [];
-    const k = trail.findIndex(x => x.id === id), up = gdParentOf(id);
-    for (const lv of gdLevels.values()) lv.folders = lv.folders.filter(x => x.id !== id);
-    gdLevels.delete(id); gdOpen.delete(id);
-    if (k >= 0) gdAt = treeWide() ? (up ?? GDRIVE_TOP) : (up && up !== GDRIVE_TOP ? up : null);
-    const top = gdLevels.get(GDRIVE_TOP);
-    if (f.enabled && top && Number.isInteger(top.total)) top.total = Math.max(0, top.total - (Number.isInteger(f.count) ? f.count : 0));
-    if (f.enabled) { resetList(); gdFFor = null; gd = {...gd, foldersOn:Math.max(0, gd.foldersOn - 1)}; }
-    notify(`폴더를 삭제했어요 · ${TRASH_NOTE_GD}`);
-  } catch (error) { gdProblemFrom(error); notify(`폴더를 삭제하지 못했어요: ${gdriveErrorText(error)}`, {error:true}); }
-  finally { busy = false; if (tab === 'folders') renderFolders(); }
+  if (name !== f.name) moves.gdRenameFolder(id, name);
 }
 function gdFolderClick(b) {
   if (b.matches('[data-photos-gf-open]')) {
@@ -4731,7 +4653,7 @@ const pickMenu = createAnchoredMenu({id:'photosPickMenu', className:'od-link-men
 // S69-62 폴더로 옮기기 = [파일] '옮길 곳' 창 하나(folder-dest-sheet.js): 나무 누르면 펼침·선택, [새 폴더](고른 폴더 안), [여기에 옮기기]로만 옮김.
 // 대상 나무만 다르다 — 원드라이브 사진 폴더(tree), 구글 드라이브(한 층씩 읽는 gdLevels, 펼칠 때 읽음), 폰 폴더(앱이 준 경로).
 // 쓰는 길은 그대로(movePhotos·moveFolder·gdMovePicked·movePhonePhotos·movePhoneFolder, 새 폴더는 odFolderCreate·gdFolderCreate).
-const sheetFolders = (t, src) => photoFolderRows(t, () => true).filter(r => !r.top).map((r, i) => {
+const sheetFolders = (t, src) => photoFolderRows(t, () => true).filter(r => !r.top && !gdMaking(r.id)).map((r, i) => {
   const f = photoFolderById(t, r.id);
   return {id:r.id, name:r.name, parent_id:f?.parent_id === t.top.id ? null : f?.parent_id ?? null, sort_order:i, color:folderLook.color(src, r.id), more:f?.more === true};
 });
@@ -5100,6 +5022,7 @@ root.addEventListener('keydown', event => {
 
 // [사진] 목록만 비운다(별표·연결은 그대로). 받는 중이던 쪽은 버린다.
 function clearLists() {
+  for (const t of ['tab:all', 'tab:albums']) { moves.forgot.od(t); moves.forgot.gd(t); }
   items = []; next = null; ended = false; renderedIds = []; odList = []; odEnded = false; phList = []; phNext = 0; phEnded = false; hidden.clear();
   srcBusy.clear(); srcStalled.clear(); edge = null;
   gdItems = []; gdEnded = false; gdCursor = null;

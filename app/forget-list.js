@@ -91,10 +91,12 @@ export function openForgetSend(trigger, {send = [], hint = '', onPick = () => {}
 // host: 줄을 그릴 <ul>(바깥 칸은 notice-box 'list' 톤). statusEl: 목록 아래 상태 줄.
 // updates(): {loading, items:[{id, at, body, meta, below, tail, attrs, open}]} — basket.js가 처리 전(미분류) 업데이트 줄 재료를 준다.
 // onUpdateAct(id, act, button): 업데이트 줄 버튼(task·event·note·note-work·note-family·done·noted·dismissed).
+// cards(find): 위쪽 '기억할 것' 칸들도 같은 판정으로 거르게 하고 맞은 줄 수를 돌려받는다(find = null이면 거르기 끝). 그 줄이 있으면 목록이 비어도 '없음'이라 하지 않는다.
 // updateStamps(): 처리 전 업데이트 줄의 만든 때 목록(읽는 중이면 null). shown(): 이 목록이 지금 화면에 보이는가(잊지 말기 화면이 열려 있음).
-export function mountForgetList(host, {rt = window.KPTURuntime, win = window, statusEl = null, updates = () => ({loading: false, items: []}), onUpdateAct = () => {}, updateStamps = () => null, shown = () => false} = {}) {
+export function mountForgetList(host, {rt = window.KPTURuntime, win = window, statusEl = null, updates = () => ({loading: false, items: []}), onUpdateAct = () => {}, updateStamps = () => null, shown = () => false, cards = () => 0} = {}) {
   if (!host) return null;
   let notes = [], fOn = false, fWs = '', status = '', scope = radarScope(rt);
+  let cardHits = 0;
   let query = ''; // S70-57 UI-메뉴별검색: '잊지 말기에서 찾기' 글자(맨 위 칸, basket.js가 setQuery로 넘김). 메모리만, 거르기는 아래 items() 한 곳.
   const busy = new Set();
   // FGUPC: [준비됨]·[알림 끄기] 표시를 서버가 받지 않으면 상태 줄로 알린다(이 기기·이번 접속에서만 빠져 있고, 새로 고치면 다시 보인다).
@@ -137,6 +139,7 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
     const dots = rowDotsShown({touchPath: true}); // PCM4: 꾹 누르기 = 메뉴(bindRowMenuInput)
     // 찾기: 줄 글(아래 작은 줄 포함)이 맞는 줄만 — 공용 판정(띄어쓰기 무시·오타·초성·앞부분, 비슷한 말, S70-67).
     const q = query.trim().toLowerCase(), find = q ? (win.KPTUScreenFind?.findFor?.('forget', query) || compileFind(query)) : null, hit = (...parts) => !find || !!(find.hit || find.best)(...parts.filter(Boolean));
+    cardHits = cards(find && {hit}) || 0;
     const famOut = [];
     if (fOn) {
       for (const n of notes) { if (hit(n.body, metaLine(n))) famOut.push({at: n.at || n.day, html: rowHtml({id: `f:${n.id}`, body: n.body, meta: metaLine(n), src: SOURCE_TAG.family, busy: busy.has(`f:${n.id}`), notes: noteActsFor('f', fOn),
@@ -185,6 +188,7 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
     // 업데이트를 읽는 동안의 기다림은 정리함의 상태 줄(basket.js)이 보인다. 여기서는 가족 기능 판정만 기다릴 때 그린다(기다림 표시 하나).
     else if (u.loading && fKnown && upcoming.loaded && wLoaded && pLoaded && hLoaded) host.innerHTML = '';
     else if (!fKnown || !upcoming.loaded || !wLoaded || !pLoaded || !hLoaded) host.innerHTML = `<li>${waitHtml({rows: 2})}</li>`;
+    else if (cardHits) host.innerHTML = lost;
     else host.innerHTML = lost || `<li>${emptyHtml('없음', {attrs: 'data-forget-empty'})}</li>`; // 못 읽은 것이 있으면 '없음'이라고 하지 않는다
     if (statusEl) statusEl.textContent = status;
     if (focus?.row) host.querySelector(`[data-nbx-row="${CSS.escape(focus.row)}"] ${focus.act ? `[data-nbx-act="${CSS.escape(focus.act)}"]` : 'button'}`)?.focus({preventScroll: true});

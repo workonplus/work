@@ -12,7 +12,7 @@ export const GD_FN = '/functions/v1/gdrive-photos';
 export const GD_TIMEOUT_MS = 45000;
 const PARALLEL = 4, KEEP = 300;
 
-export const gdCall = (rt, body) => rt.api(GD_FN, {method:'POST', body, singleFlight:false, timeoutMs:GD_TIMEOUT_MS});
+export const gdCall = (rt, body, options = {}) => rt.api(GD_FN, {method:'POST', body, singleFlight:false, timeoutMs:GD_TIMEOUT_MS, ...options});
 // 운영자 기능 목록은 공용 my-features.js 한 곳에서 한 번만 읽는다(APP-낭비줄이기 ①). 실패하면 빈 목록(칩 안 보임).
 export {myFeatures} from './my-features.js';
 export const gdStatus = rt => gdCall(rt, {action:'status'});
@@ -21,11 +21,11 @@ export const gdFolderToggle = (rt, id, enabled) => gdCall(rt, {action:'folder-to
 export const gdSync = rt => gdCall(rt, {action:'sync'});
 export const gdList = (rt, {before = null, limit = 120} = {}) => gdCall(rt, {action:'list', limit, ...(before ? {before} : {})});
 export const gdRename = (rt, id, name) => gdCall(rt, {action:'rename', id, name, confirm:true});
-export const gdMove = (rt, ids, to) => gdCall(rt, {action:'move', ids, to, confirm:true});
+export const gdMove = (rt, ids, to, options) => gdCall(rt, {action:'move', ids, to, confirm:true}, options);
 export const gdTrash = (rt, ids) => gdCall(rt, {action:'trash', ids, confirm:true});
-export const gdFolderCreate = (rt, parent, name) => gdCall(rt, {action:'folder-create', parent, name, confirm:true});
-export const gdFolderRename = (rt, id, name) => gdCall(rt, {action:'folder-rename', id, name, confirm:true});
-export const gdFolderTrash = (rt, id) => gdCall(rt, {action:'folder-trash', id, confirm:true});
+export const gdFolderCreate = (rt, parent, name, options) => gdCall(rt, {action:'folder-create', parent, name, confirm:true}, options);
+export const gdFolderRename = (rt, id, name, options) => gdCall(rt, {action:'folder-rename', id, name, confirm:true}, options);
+export const gdFolderTrash = (rt, id, options) => gdCall(rt, {action:'folder-trash', id, confirm:true}, options);
 // S71-21 사진을 설명 낱말로 찾기(읽기만). 서버가 운영자 기능 photo_content를 다시 본다. 답은 걸린 드라이브 파일 id 목록뿐.
 // 운영자 기능 목록에 photo_content가 없으면 서버에 묻지 않고 null(화면은 지금처럼 이름만).
 export const PHOTO_CONTENT_FEATURE = 'photo_content';

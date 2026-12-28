@@ -106,7 +106,7 @@ function noteRowsOf(n, depth, parent, subs, rows, indentOf, seen = new Set(), pa
   if (open) { const next = new Set([...seen, n.id]); for (const k of kids) noteRowsOf(k, depth + 1, parent, subs, rows, indentOf, next, n.id); }
   return rows;
 }
-export function treeRows({folders, notes, folderOf, root = null, isOpen = () => false, matches = null, foldersOnly = false, sort = list => list, limit = () => Infinity, emptyRows = false, subs = null}) {
+export function treeRows({folders, notes, folderOf, root = null, isOpen = () => false, matches = null, isShut = () => false, foldersOnly = false, sort = list => list, limit = () => Infinity, emptyRows = false, subs = null}) {
   const {byFolder, total} = placeNotes(notes, folders, folderOf);
   const hits = matches ? new Map() : null;
   if (matches) {
@@ -117,9 +117,9 @@ export function treeRows({folders, notes, folderOf, root = null, isOpen = () => 
   const walk = (parent, depth) => {
     for (const f of siblingsIn(folders, parent)) {
       if (hits && !hits.has(f.id)) continue;
-      const open = hits ? true : isOpen(f.id);
+      const open = hits ? !isShut(f.id) : isOpen(f.id);
       const hasChildren = siblingsIn(folders, f.id).length > 0;
-      rows.push({type: 'folder', id: f.id, name: f.name, depth, indent: folderIndent(depth), count: total.get(f.id) || 0, color: colorOf(f), open, hasChildren, hasContent: hasChildren || (total.get(f.id) || 0) > 0, parent});
+      rows.push({type: 'folder', id: f.id, name: f.name, depth, indent: folderIndent(depth), count: (hits || total).get(f.id) || 0, color: colorOf(f), open, hasChildren, hasContent: hasChildren || (total.get(f.id) || 0) > 0, parent});
       if (open) walk(f.id, depth + 1);
       if (open && emptyRows && !foldersOnly && !hasChildren && !(total.get(f.id) || 0)) rows.push({type: 'empty', id: f.id, depth: depth + 1, indent: folderIndent(depth + 1), parent: f.id});
     }

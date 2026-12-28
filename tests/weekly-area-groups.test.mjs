@@ -83,3 +83,26 @@ test('다시 읽은 양식이 그대로면 알리지 않고(표를 다시 그리
   assert.notEqual(src.groups('2026-11-30', ['사업영역 가']), null);
   assert.equal(told.length, 1);
 });
+
+test('저장된 첫 초안 칸이 있으면 파일을 다 열기 전에 그 묶음으로 기다림을 끝내고, 연 뒤 한 번 알린다(그동안 다시 읽지 않음)', async () => {
+  const gate = later(), told = []; let n = 0;
+  const guess = {status: 'ready', rows: [{area: '옛 묶음', task: '사업영역 가'}], places: null};
+  const src = createWeekGroupSource({load: (week, {onGuess}) => { n++; return Promise.resolve().then(() => onGuess(guess)).then(() => gate.p); }, onChange: w => told.push(w)});
+  assert.equal(src.pending('2026-11-30'), true);
+  await src.ensure('2026-11-30'); // 파일은 아직 여는 중(gate)
+  assert.equal(src.pending('2026-11-30'), false);
+  assert.deepEqual([...src.groups('2026-11-30', ['사업영역 가'])], [['사업영역 가', '옛 묶음']]);
+  assert.deepEqual(told, []);
+  src.forget(); src.pending('2026-11-30');
+  assert.equal(n, 1);
+  gate.go(ready); await new Promise(r => setTimeout(r, 0));
+  assert.deepEqual(told, ['2026-11-30']);
+  assert.deepEqual([...src.groups('2026-11-30', ['사업영역 가'])], [['사업영역 가', '묶음-가상 담당']]);
+});
+
+test('파일을 끝내 열지 못해도 먼저 보여 준 묶음은 남고 실패로 바뀌지 않는다', async () => {
+  const src = createWeekGroupSource({load: async (week, {onGuess}) => { onGuess({status: 'ready', rows: [{area: '옛 묶음', task: '사업영역 가'}], places: null}); throw new Error('x'); }});
+  await src.ensure('2026-11-30'); await new Promise(r => setTimeout(r, 0));
+  assert.equal(src.failed('2026-11-30'), false);
+  assert.deepEqual([...src.groups('2026-11-30', ['사업영역 가'])], [['사업영역 가', '옛 묶음']]);
+});

@@ -80,18 +80,18 @@ async function photoCount(day, diary, rt, today) {
   return (diary ? diaryPhotoItems(diary).length : 0) + stars.filter(s => s.source === 'onedrive' && s.taken_day === day).length;
 }
 
-// 펼칠 때 한 번 부른다. {size, full} 두 약속:
-//   size = {diaryLines, records, photos} — full보다 늘 먼저 온다. 글 읽기만 끝나면 사진 낱말 등 사진 읽기를 기다리지 않는다(화면이 자리를 먼저 잡는다).
-//   full = {day, diary:{id, lines}|null, photos:[{day, ref, cap, …}], records:[timelineLines 모양], failed:[갈래 이름], pending, odState}
-// full은 원드라이브·폰 사진을 기다리지 않는다(pending). 그것이 오면 onPhotos(새 full)로 알린다(먼저 온 것 → 끝, 끝은 pending:false).
-// alive() = 이 칸을 아직 보고 있는가(거짓이면 사진 읽기를 멈춘다), ask = [다시]라서 원드라이브를 다시 묻는다.
-export function openReviewDay(day, rt = window.KPTURuntime, {today = todayKey(), alive = () => true, ask = false, onPhotos = () => {}} = {}) {
-  checkDay(day);
-  const failed = [], read = (name, work, empty) => Promise.resolve().then(work).catch(() => { failed.push(name); return empty; });
+// 갈래마다 따로 읽고, 못 읽은 갈래는 failed에 이름만 남긴다. 잠금 설정을 읽은 뒤에 시작한다.
+function dayReader(failed) {
+  const read = (name, work, empty) => Promise.resolve().then(work).catch(() => { failed.push(name); return empty; });
   const ready = Promise.resolve().then(() => lock()?.ready?.()).catch(() => {});
+  return {ready, after:(name, work, empty) => read(name, () => ready.then(work), empty)};
+}
+// 그날의 글(사진 빼고): 일기 행과 업무 기록·일정·생활·통화 줄의 재료. 돌아보기 '그날'과 전체 검색의 날짜 찾기(global-search-day.js)가 같이 쓴다.
+export function readDayText(day, rt = window.KPTURuntime, {today = todayKey(), failed = []} = {}) {
+  checkDay(day);
+  const {after} = dayReader(failed);
   const workCalendar = reportCalendarName(); // 주간보고 '주요 일정'이 쓰는 그 설정
-  const after = (name, work, empty) => read(name, () => ready.then(work), empty);
-  const text = Promise.all([
+  return Promise.all([
     after('diary', () => (hidden('diary') ? null : readDiaryDay(day, rt)), null),
     after('events', () => readEvents(day, rt, workCalendar), []),
     after('meetings', () => readMeetings(day, rt), []),
@@ -103,6 +103,16 @@ export function openReviewDay(day, rt = window.KPTURuntime, {today = todayKey(),
     after('life', async () => { const got = await (await import('./day-life-lines.js')).readLifeLines(day, rt, {today}); if (got.failed.length) failed.push('life'); return got.lines; }, []),
     after('talk', () => readTalk(day, rt), []),
   ]).then(([diary, events, meetings, orgs, business, notes, updates, mind, life, talk]) => ({diary, events, meetings, orgs, business, notes, updates, workCalendar, mind, life, talk}));
+}
+
+// 펼칠 때 한 번 부른다. {size, full} 두 약속:
+//   size = {diaryLines, records, photos} — full보다 늘 먼저 온다. 글 읽기만 끝나면 사진 낱말 등 사진 읽기를 기다리지 않는다(화면이 자리를 먼저 잡는다).
+//   full = {day, diary:{id, lines}|null, photos:[{day, ref, cap, …}], records:[timelineLines 모양], failed:[갈래 이름], pending, odState}
+// full은 원드라이브·폰 사진을 기다리지 않는다(pending). 그것이 오면 onPhotos(새 full)로 알린다(먼저 온 것 → 끝, 끝은 pending:false).
+// alive() = 이 칸을 아직 보고 있는가(거짓이면 사진 읽기를 멈춘다), ask = [다시]라서 원드라이브를 다시 묻는다.
+export function openReviewDay(day, rt = window.KPTURuntime, {today = todayKey(), alive = () => true, ask = false, onPhotos = () => {}} = {}) {
+  const failed = [], {after, ready} = dayReader(failed);
+  const text = readDayText(day, rt, {today, failed});
   const photos = after('photos', () => readReportPhotos({from:day, to:day}, rt, today), []);
   const size = text.then(async got => reviewDaySize({diary:got.diary, records:dayRecords(day, got), photos:await photoCount(day, got.diary, rt, today)}));
   const base = Promise.all([text, photos, size]).then(([got, pictures]) => ({row:got.diary, full:composeReviewDay(day, {...got, photos:pictures, failed})})); // size가 늘 먼저

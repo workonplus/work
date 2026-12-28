@@ -31,9 +31,10 @@ async function swipeTap(page, locator, key) {
   await touchTap(b);
 }
 // 손가락 한 번 누르기(누름 → click). 밀기 뒤 따라오는 click을 삼키는 규칙은 다음 누름에서 풀린다.
-async function touchTap(locator) {
-  await locator.dispatchEvent('pointerdown', { pointerType: 'touch', isPrimary: true, bubbles: true });
-  await locator.dispatchEvent('click');
+// timeout: 다시 해 보기(toPass) 안에서 부를 때 준다 — 상한이 없으면 칸이 빠졌을 때 끝없이 기다려 바깥이 다시 밀지 못한다(V91-ST1).
+async function touchTap(locator, options = {}) {
+  await locator.dispatchEvent('pointerdown', { pointerType: 'touch', isPrimary: true, bubbles: true }, options);
+  await locator.dispatchEvent('click', undefined, options);
 }
 // S70-64 W3(결정 장부 W3): 오른쪽 밀기는 선택만 — 손을 떼면 [선택] 칸을 열어 두지 않고 바로 그 줄이 선택된다(막대가 뜬다).
 // 민 뒤 목록이 다시 그려져 손동작이 빠졌으면 막대가 뜰 때까지 다시 민다(선택 중에는 줄 밀기가 꺼져 있어 두 번 골라지지 않음).
@@ -173,7 +174,7 @@ test('Now 뉴스 412: 실제 손가락처럼(포인터 + 터치 함께) 글 줄 
     await both(item(page, 'c1'), 320);
     await expect(page.locator('[data-row-swipe-key="select"]')).toBeVisible({ timeout: 1000 });
     await expect(page.locator('#newsRoot .row-swipe-pickbar')).toBeHidden(); // 밀기만으로는 선택되지 않는다
-    await page.locator('[data-row-swipe-key="select"]').click();
+    await touchTap(page.locator('[data-row-swipe-key="select"]'), { timeout: 2000 }); // click()은 보이게 스크롤하다 열린 칸을 닫고, 닫힌 칸을 끝없이 기다렸다
     await expect(page.locator('#newsRoot .row-swipe-pickbar')).toBeVisible({ timeout: 1000 });
   }).toPass({ timeout: 15000 });
   await expect(page.locator('[data-row-swipe-key="select"]')).toHaveCount(0);

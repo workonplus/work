@@ -1,5 +1,6 @@
 // S48-18 사회운동 Now [문장 찾기] — 화면 쪽 순수 함수(설계 docs/design/outside-statements.md 3.3·4절 [문장 찾기]).
 // 네트워크·저장 없음. 서버 찾기 함수 app_outside_search(INVOKER, owner RLS)·expand(비슷한 말)·app_search_records(내 성명)의 답을 다시 검사한다.
+import {plainSnippet} from './global-search-model.mjs';
 import {KIND_LABEL, safeUrl, NO_DATE} from './outside-statements-model.mjs';
 
 export const SEARCH_PAGE = 30;
@@ -109,7 +110,7 @@ export function mineHits(data, cats) {
       if (!UUID.test(id)) continue;
       const cat = String(cats?.get?.(id) || '');
       if (cat !== MINE_CATEGORY && !cat.startsWith(MINE_CATEGORY + '›')) continue;
-      out.push({id, title: String(it.title || '').trim() || '(제목 없음)', snippet: String(it.snippet || '').replace(/\s+/g, ' ').trim(), day: hitDay(it.occurred_at)});
+      out.push({id, title: String(it.title || '').trim() || '(제목 없음)', snippet: plainSnippet(String(it.snippet || '').replace(/\s+/g, ' ').trim()), day: hitDay(it.occurred_at)});
       if (out.length >= MINE_MAX) return out;
     }
   }
