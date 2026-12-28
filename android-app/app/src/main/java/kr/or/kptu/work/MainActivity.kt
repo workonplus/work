@@ -422,31 +422,38 @@ class MainActivity : ComponentActivity() {
     // 요청 3639 ①: 키보드가 보낸 그림(삼성·구글 키보드 클립보드 사진, 그림 키보드)을 웹 화면 지금 글 칸에 붙여넣기(파일 하나)로 넘긴다 —
     // 웹 편집기가 붙여넣은 사진을 받는 원래 길(글 안 사진, 올리기도 웹의 원래 길). 앱 안 화면일 때만, 크기 상한(KeyboardImageRules.MAX_BYTES) 안에서만.
     // 읽기 허락은 키보드가 준 그 그림 하나에만, 다 읽으면 바로 돌려준다. 그림을 따로 저장하거나 밖으로 보내지 않는다.
+    // 이 함수는 화면 스레드가 아니라 WebView의 입력 스레드에서 불린다(크로미움 입력 연결이 자기 스레드를 쓴다). 여기서 webView를 읽으면 안드로이드가
+    // 앱을 끝내므로, 여기서는 종류 확인과 읽기 허락만 하고 webView는 runOnUiThread 안에서만 만진다(KeyboardImageRulesTest가 지킨다).
     private fun takeKeyboardImage(info: InputContentInfoCompat, flags: Int): Boolean {
-        if (!ShellRules.isInternalApp(webView.url)) return false
         val desc = info.description
         val mime = KeyboardImageRules.pick((0 until desc.mimeTypeCount).map { desc.getMimeType(it) }) ?: return false
         var asked = false
         if ((flags and InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION) != 0) {
             try { info.requestPermission(); asked = true } catch (_: Exception) { return false }
         }
+        val giveBack = { if (asked) try { info.releasePermission() } catch (_: Exception) { } }
         val uri = info.contentUri
-        Thread {
-            val bytes = try {
-                contentResolver.openInputStream(uri)?.use { KeyboardImageRules.readCapped(it) }
-            } catch (_: Exception) {
-                null
-            } finally {
-                if (asked) try { info.releasePermission() } catch (_: Exception) { }
-            }
-            runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
-                if (bytes == null) { Toast.makeText(this, "사진을 붙이지 못했어요.", Toast.LENGTH_SHORT).show(); return@runOnUiThread }
-                if (!ShellRules.isInternalApp(webView.url)) return@runOnUiThread
-                webView.evaluateJavascript(KeyboardImageRules.script(bytes, mime, KeyboardImageRules.fileName(mime, System.currentTimeMillis())), null)
-            }
-        }.start()
+        runOnUiThread {
+            if (isFinishing || isDestroyed || !ShellRules.isInternalApp(webView.url)) { giveBack(); return@runOnUiThread }
+            Thread {
+                val bytes = try {
+                    contentResolver.openInputStream(uri)?.use { KeyboardImageRules.readCapped(it) }
+                } catch (_: Exception) {
+                    null
+                } finally {
+                    giveBack()
+                }
+                runOnUiThread { pasteKeyboardImage(bytes, mime) }
+            }.start()
+        }
         return true
+    }
+
+    private fun pasteKeyboardImage(bytes: ByteArray?, mime: String) {
+        if (isFinishing || isDestroyed) return
+        if (bytes == null) { Toast.makeText(this, "사진을 붙이지 못했어요.", Toast.LENGTH_SHORT).show(); return }
+        if (!ShellRules.isInternalApp(webView.url)) return
+        webView.evaluateJavascript(KeyboardImageRules.script(bytes, mime, KeyboardImageRules.fileName(mime, System.currentTimeMillis())), null)
     }
 
     @SuppressLint("SetJavaScriptEnabled")
