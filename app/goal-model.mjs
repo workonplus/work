@@ -15,6 +15,9 @@ const WD = '일월화수목금토';
 export const mdLabel = s => (isDay(s) ? `${+s.slice(5, 7)}/${+s.slice(8, 10)}(${WD[new Date(dayNum(s) * 864e5).getUTCDay()]})` : '');
 const text = (v, max = TEXT_MAX) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 const int = (v, lo, hi, d = lo) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+// 점수: 0~100, 소수 둘째 자리까지 그대로(72.6이 73이 되지 않게). 범위 밖은 화면이 저장 전에 막는다(scoreOk).
+const score = v => { const n = Math.round(Number(v) * 100) / 100; return Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : 0; };
+export const scoreOk = v => /^\d{1,3}(\.\d{1,2})?$/.test(String(v ?? '').trim()) && Number(v) <= 100;
 const idOk = v => typeof v === 'string' && /^[A-Za-z0-9_.:@-]{1,200}$/.test(v);
 
 // ---------- 공식 날짜(자료 파일) ----------
@@ -113,7 +116,7 @@ export const B = {
   planTo: (b, to, today) => put(b, 'plan', {from: isDay(b.plan?.from) ? b.plan.from : today, base: int(b.plan?.base, 0, 1e6, 0), to: isDay(to) ? to : ''}),
   // 남은 날에 다시 나누기: 오늘부터 끝 날까지, 지금까지 한 양을 바탕으로 다시 고르게.
   replan: (b, today) => { const P = (b.prog || []).filter(p => !p.fixed); return put(b, 'plan', {...(b.plan || {}), from: today, base: P.reduce((n, x) => n + Math.min(x.done, x.total), 0)}); },
-  mockAdd: (b, d, s) => (isDay(d) ? put(b, 'mocks', [{d, s: s.map(v => int(v, 0, 100, 0))}, ...(b.mocks || [])].sort((x, y) => (x.d < y.d ? 1 : -1)).slice(0, ROWS_MAX)) : b),
+  mockAdd: (b, d, s) => (isDay(d) ? put(b, 'mocks', [{d, s: s.map(score)}, ...(b.mocks || [])].sort((x, y) => (x.d < y.d ? 1 : -1)).slice(0, ROWS_MAX)) : b),
   mockDrop: (b, i) => put(b, 'mocks', drop(b.mocks, i)),
   mockSet: (b, i, d, s) => (isDay(d) ? B.mockAdd(B.mockDrop(b, i), d, s) : b),
   appSave: (b, i, a) => { const row = {co: text(a.co, 60), pos: text(a.pos, 60), due: isDay(a.due) ? a.due : '', stage: int(a.stage, 0, JOB_STAGES.length - 1, 0), next: text(a.next)}; if (!row.co) return b; return put(b, 'apps', i == null ? [...(b.apps || []), row].slice(0, ROWS_MAX) : at(b.apps, i, () => row)); },
@@ -147,7 +150,7 @@ export function cleanBody(b = {}) {
   const dates = pairs(b.dates, v => (isDay(v?.a) ? (isDay(v.b) ? {a: v.a, b: v.b} : {a: v.a}) : null)), cal = pairs(b.cal, v => (idOk(v?.id) ? {id: v.id} : null));
   if (Object.keys(dates).length) out.dates = dates;
   if (Object.keys(cal).length) out.cal = cal;
-  if (Array.isArray(b.mocks)) out.mocks = b.mocks.slice(0, ROWS_MAX).filter(m => isDay(m?.d) && Array.isArray(m.s)).map(m => ({d: m.d, s: m.s.slice(0, 12).map(v => int(v, 0, 100, 0))}));
+  if (Array.isArray(b.mocks)) out.mocks = b.mocks.slice(0, ROWS_MAX).filter(m => isDay(m?.d) && Array.isArray(m.s)).map(m => ({d: m.d, s: m.s.slice(0, 12).map(score)}));
   if (Array.isArray(b.apps)) out.apps = b.apps.slice(0, ROWS_MAX).map(a => ({co: text(a.co, 60), pos: text(a.pos, 60), due: isDay(a.due) ? a.due : '', stage: int(a.stage, 0, JOB_STAGES.length - 1, 0), next: text(a.next)})).filter(a => a.co);
   if (Array.isArray(b.docs)) out.docs = b.docs.slice(0, ROWS_MAX).map(d => ({n: text(d.n, 40), v: int(d.v, 1, 999, 1), d: isDay(d.d) ? d.d : '', used: int(d.used, 0, 999, 0)})).filter(d => d.n);
   out.links = (b.links || []).slice(0, ROWS_MAX).filter(l => (l?.k === 'note' || l?.k === 'file') && idOk(l.id)).map(l => ({k: l.k, id: l.id}));

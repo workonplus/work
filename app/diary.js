@@ -1,3 +1,4 @@
+import {createSeen} from './seen-cache.mjs';
 import {cameraButtonHtml} from './input-line.mjs'; // CAMPOS: 일기 쓰기 위 사진 단추도 공용 카메라 아이콘 단추
 import {fullApp} from './my-features.js';
 import {createAnchoredMenu} from './anchored-menu.js';
@@ -290,10 +291,20 @@ function renderList() {
 }
 // quiet = 연 화면 유지(PERF-첫로딩, first-load.md 12절): 다 그린 같은 달로 돌아오면 보던 달력·열린 날을 그대로 두고,
 // 뒤에서 이 달 일기를 다시 읽어 바뀐 것이 있을 때만 다시 그린다(기다림 표시 없음). 탭 메모리뿐.
-async function loadMonth({force = false, quiet = false} = {}) {
+// CC149: 이번에 본 달은 이 탭 메모리에 두었다가(12달까지) ‹ ›로 돌아오면 바로 그리고, 뒤에서 다시 읽어 바뀐 것만 고친다. 무엇이든 저장되면 버린다(옛 내용이 되살아나지 않게).
+const seenMonths = createSeen({max:12, rt:() => rt});
+function keepMonth() {
+  if (loadedMonth === monthKey() && !edit && !pendingDelete) seenMonths.keep(monthKey(), {owner, rows, odMonth, odRead, starSet, starsState});
+}
+async function loadMonth({force = false, quiet = false, seen = false} = {}) {
   loadHabits();
   if (!force && loadedMonth === monthKey()) { renderMonth(); if (quiet) void refreshMonth(); return; }
-  const run = ++epoch, key = monthKey();
+  const run = ++epoch, key = monthKey(), was = seen ? seenMonths.get(key) : null;
+  if (was && was.owner === owner) {
+    ({rows, odMonth, odRead, starSet, starsState} = was); loadedMonth = key; $('[data-diary-retry]').hidden = true;
+    status.textContent = rows.size ? '' : '이 달에는 아직 일기가 없어요. [+]로 사진이나 글을 남겨 보세요.';
+    renderMonth(); loadOd(run, key); void refreshMonth(); return;
+  }
   status.innerHTML = waitInlineHtml(); $('[data-diary-retry]').hidden = true;
   rows = new Map(); odMonth = null; odRead = false; starSet = new Set(); starsState = 'loading'; renderMonth();
   loadOd(run, key, force);
@@ -328,8 +339,8 @@ async function refreshMonth() {
 }
 function moveMonth(step) {
   const next = new Date(Date.UTC(cursor.year, cursor.month + step, 1));
-  cursor = {year:next.getUTCFullYear(), month:next.getUTCMonth()};
-  closeDetail(); writePlace(); loadMonth();
+  keepMonth(); cursor = {year:next.getUTCFullYear(), month:next.getUTCMonth()};
+  closeDetail(); writePlace(); loadMonth({seen:true});
 }
 
 // NAV-새로고침제자리: the day open (?day=YYYY-MM-DD), or the month shown when it is not this month (?day=YYYY-MM), is written to the
@@ -1792,7 +1803,7 @@ window.addEventListener('kptu:session-changed', () => {
   stopOdSync(); odSyncState.done = false; od = {...OD_NONE}; odStatusFlight = null; odMonth = null; odRead = false; dayCover.reset(); odSettings.setOpen(false); odSettings.drop(); odMessage = ''; odFault = false; odShowChosen = null; starSet = new Set(); starsState = 'loading'; clearOdPhotoCache(); renderOdPanel();
   if (edit) { edit.keep?.stop(); releasePending(); dropField(); edit = null; editor.hidden = true; editor.replaceChildren(); cal.hidden = false; $('.diary-head').hidden = false; $('[data-diary-new]').hidden = false; status.hidden = false; }
   dayLines.reset(); dayTab = 'text'; tags.reset();
-  editLayer = null; dayLayer = null; selected = null; sendWhere(null); detail.hidden = true; rows = new Map(); loadedMonth = ''; chosenView = null; lastListDay = null; listView.hide(); listView.reset(); renderMonth();
+  editLayer = null; dayLayer = null; selected = null; sendWhere(null); detail.hidden = true; rows = new Map(); loadedMonth = ''; seenMonths.clear(); chosenView = null; lastListDay = null; listView.hide(); listView.reset(); renderMonth();
 });
 function enter() {
   // S67-23: 잠금을 풀고 돌아왔다 — 붙들어 둔 수정 창을 그대로 보인다(뒤로가기가 다시 이 창을 닫게 겹만 새로 연다).

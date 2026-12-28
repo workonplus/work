@@ -127,7 +127,7 @@ test('아래 줄은 다섯 칸까지: 고르기 줄·크게 보기 줄 모두, �
 test('크게 보기가 열려 있으면 작은 알림·되돌리기 알림·확인창이 크게 보기보다 위에 뜬다', () => {
   const css = read('app/diary.css');
   const viewer = Number(/\.diary-viewer\{[^}]*?z-index:(\d+)/.exec(css)?.[1]);
-  const over = Number(/body:has\(\[data-diary-viewer\]\) > :is\(([^)]*)\)\{\s*z-index:(\d+)/.exec(css)?.[2]);
+  const over = Number(/body:has\(\[data-diary-viewer\]\) > :is\(([^)]*)\)(?::where\(:not\([^)]*\)\))?\{\s*z-index:(\d+)/.exec(css)?.[2]);
   assert.ok(viewer > 0 && over > viewer, `viewer ${viewer} / over ${over}`);
   for (const sel of ['.kptu-ask', '.kptu-notice', '.kptu-undo-notice', '.toast']) assert.match(css, new RegExp(`body:has\\(\\[data-diary-viewer\\]\\) > :is\\([^)]*${sel.replace('.', '\\.')}`), sel);
 });

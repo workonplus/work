@@ -822,13 +822,17 @@ function autoRefetch() {
   })().finally(() => { autoRun = null; });
   return autoRun;
 }
+let addRun = false; // [저장]을 거듭 누르거나 Enter를 이어 쳐도 요청은 하나(둘째가 '이미 저장한 글에 있어요'로 앞 알림을 덮었다)
 async function addUrl(text) {
+  if (addRun) return;
   const got = readingUrl(text);
   if (!got.ok) { state.addError = got.message; drawList(); return; }
   state.addError = '';
   let out;
+  addRun = true;
   try { out = await addItem(got.url); }
   catch { state.addError = '저장하지 못했어요 · 잠시 뒤 다시'; drawList(); return; }
+  finally { addRun = false; }
   state.adding = false;
   if (!out.dup) state.rows = [out.row, ...state.rows.filter(r => r.id !== out.row.id)];
   notify(out.dup ? '이미 저장한 글에 있어요' : '저장한 글에 넣었어요', {record: false});

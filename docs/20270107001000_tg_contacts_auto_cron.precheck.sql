@@ -1,0 +1,8 @@
+-- SELECT only. SQL Editor에서 조각 실행 전에 본다. 값·주소는 찍지 않고 예/아니오만. 모두 예여야 실행한다.
+select 'contacts auto migration recorded' as item,case when (select count(*) from supabase_migrations.schema_migrations where version = '20270107000000' and name = 'tg_contacts_auto') = 1 then '예' else '아니오' end as value
+union all select 'this migration not recorded' as item,case when not exists (select 1 from supabase_migrations.schema_migrations where version = '20270107001000') then '예' else '아니오' end as value
+union all select 'next function exists' as item,case when to_regprocedure('private.app_tg_contacts_auto_next()') is not null then '예' else '아니오' end as value
+union all select 'cron, net, vault and random ready' as item,case when to_regprocedure('cron.schedule(text,text,text)') is not null and to_regprocedure('net.http_post(text,jsonb,jsonb,jsonb,integer)') is not null and to_regprocedure('vault.create_secret(text,text,text,uuid)') is not null and to_regprocedure('extensions.gen_random_bytes(integer)') is not null then '예' else '아니오' end as value
+union all select 'job absent' as item,case when not exists (select 1 from cron.job where jobname = 'web2_tg_contacts_auto_tick') then '예' else '아니오' end as value
+union all select 'key name free' as item,case when not exists (select 1 from vault.decrypted_secrets where name = 'web2_tg_contacts_tick') and not exists (select 1 from public.app_cron_keys where name = 'web2_tg_contacts_tick') then '예' else '아니오' end as value
+union all select 'project URL shape' as item,case when (select count(*) from vault.decrypted_secrets where name = 'web2_feed_project_url' and decrypted_secret ~ '^https://[a-z0-9]{20}\.supabase\.co$') = 1 then '예' else '아니오' end as value;

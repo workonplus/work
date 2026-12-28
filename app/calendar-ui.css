@@ -151,7 +151,7 @@
   #calendarView .calendar-card .calendar-grid{margin-left:0;margin-right:0;border-left:1px solid var(--kptu-border);border-right:1px solid var(--kptu-border)}
   #calendarView>.calendar-section-head{margin-bottom:0}
   #calendarView>.calendar-section-head p{display:none}
-  main:has(#calendarView:not(.hidden)){padding-bottom:0!important}
+  main:where(html[data-kptu-view="calendar"] *):has(#calendarView:not(.hidden)){padding-bottom:0!important}
   #appView #calendarView.view-panel{padding-bottom:env(safe-area-inset-bottom)!important}
   #calendarView:not(.hidden)::after{content:'';display:block;height:clamp(64px,10svh,96px);pointer-events:none}
   #calendarView .calendar-grid{margin-left:-12px;margin-right:-12px;border-left:0;border-right:0}

@@ -34,7 +34,7 @@ export function steadyItems(tracks, checks, entries, day, today) {
     const text = dayValue(t, check, dayEntries);
     if (text) { out.push({id: t.id, name: t.name, text, missed: false}); continue; }
     // 안 한 날: 매일 습관만, 지난날만, 습관을 만든 뒤의 날만 ✕(오늘은 아직 할 수 있으니 보이지 않는다).
-    const made = String(t.created_at || '').slice(0, 10);
+    const at = Date.parse(t.created_at || ''), made = Number.isFinite(at) ? new Date(at + 9 * 3600e3).toISOString().slice(0, 10) : ''; // 한국 날짜로
     if (t.cadence === 'daily' && isDay(today) && day < today && (!isDay(made) || made <= day)) out.push({id: t.id, name: t.name, text: '', missed: true});
   }
   return out;

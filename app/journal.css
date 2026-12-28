@@ -955,7 +955,7 @@
    ‹ ›·[이번 주]의 누르는 범위 44px은 공용 단추 ::after(base-ui.css). PC(885px~)는 아래 규칙이 없어 지금 모양 그대로(큰 탭 줄 아래 날짜 제목 줄). */
 @media (max-width:884px){
   #appView #homeView:has(> .journal[data-journal-mode="week"]){ display:flex; flex-wrap:wrap; align-items:center; align-content:flex-start; column-gap:var(--ds-button-gap); row-gap:10px; }
-  #appView #homeView:has(> .journal[data-journal-mode="week"]) > *,
+  #appView #homeView:has(> .journal[data-journal-mode="week"]) > :is(.journal,[data-orgbiz-tabs]), /* CC149: 끝을 *로 두지 않는다(화면이 조금만 바뀌어도 온 문서 모양을 다시 셈 — tests/css-has-scope.test.mjs) */
   #appView #homeView > .journal[data-journal-mode="week"] > *{ flex:1 0 100%; min-width:0; } /* 상자 없는 업무일지 칸의 줄들도 칸의 줄 — 폭은 칸 폭 안(긴 글이 칸을 넓히지 않음) */
   /* V90-TB1(2026-12-08): 폰·폴드(~760px)의 큰 탭 줄은 아래 가운데 고정 줄이라 이 줄 안 자리가 없다(자리 높이 0 — 날짜 묶음은 줄 왼쪽부터, PC와 같음). PC 틀은 원래 주간 보고에 그릴 탭이 없다. */
   #appView #homeView:has(> .journal[data-journal-mode="week"]) > [data-orgbiz-tabs]{ flex:none; }

@@ -1105,7 +1105,8 @@ async function handleProjectSessionChange(event){
 }
 // UI-PC프로젝트좌우: each time the projects screen shows: the list, then (1) the project a 🧺 note was opened from, at the
 // same scroll; otherwise the list alone (PC: the right pane stays empty until a row is chosen — UI-스와이프·주소, S47-54).
-async function onProjectsView(){await renderGrid({isCurrent:areaOpen});if(areaOpen())await resumeProjects()}
+// CC149: justRead = 이 창을 여느라 방금 이 묶음을 불러오며 읽었다(area-window.js) — 같은 목록을 다시 읽지 않는다(첫 열기에 같은 읽기 세 번 → 한 번).
+async function onProjectsView({justRead=false}={}){await renderGrid({isCurrent:areaOpen,local:justRead&&!!spaces.length});if(areaOpen())await resumeProjects()}
 // 창을 닫을 때(area-window.js close): 열린 상세를 닫고(저장 안 한 글이 있으면 묻고, 그대로 두면 false) 칸 상태를 처음으로.
 function hideProjects(){orderMode=false;if(current){closingWindow=true;try{if(!closeDetail())return false}finally{closingWindow=false}}else{detailEpoch++;basketTargetId=null;disposeBasketEditor()}placeDetail();return true}
 async function resumeProjects(){
@@ -1118,7 +1119,7 @@ async function resumeProjects(){
   }
   placeDetail();
 }
-async function boot(){ensureUi();$('#ps3DetailModal').kptuHold=()=>{const id=current?.id;return id?()=>window.KPTUProjects.openId()===id?null:openProject(id):null};/* 이 창 위의 연결 줄로 다른 화면에 갔다 돌아올 때(link-open.js) */bind();window.addEventListener('kptu:session-changed',handleProjectSessionChange);if(!(await context(projectEpoch)))return false;await loadProjects();installProjectToolbar();const b=$('#newProjectBtn');if(b){b.classList.add('ps3-toolbar-btn');b.onclick=e=>{e.preventDefault();e.stopImmediatePropagation();openCreate()}}await renderGrid();document.documentElement.classList.add('kptu-project-v3-ready');return true}
+async function boot(){ensureUi();$('#ps3DetailModal').kptuHold=()=>{const id=current?.id;return id?()=>window.KPTUProjects.openId()===id?null:openProject(id):null};/* 이 창 위의 연결 줄로 다른 화면에 갔다 돌아올 때(link-open.js) */bind();window.addEventListener('kptu:session-changed',handleProjectSessionChange);if(!(await context(projectEpoch)))return false;await loadProjects();installProjectToolbar();const b=$('#newProjectBtn');if(b){b.classList.add('ps3-toolbar-btn');b.onclick=e=>{e.preventDefault();e.stopImmediatePropagation();openCreate()}}await renderGrid({local:true});document.documentElement.classList.add('kptu-project-v3-ready');return true}
 window.__KPTU_PROJECT_V3_READY__=boot().catch(err=>{console.error(err);return false});
 // 창 밖 화면 이동: 창 없이 다른 화면 위에 연 상세 창(옛 길)은 화면을 옮기면 닫는다(창이 떠 있으면 area-window.js가 창과 함께 닫음).
 window.addEventListener('kptu:view-changed',e=>{if(e.detail?.areas||areaOpen())return;orderMode=false;if(current)closeDetail();else{detailEpoch++;basketTargetId=null;disposeBasketEditor()}placeDetail()});

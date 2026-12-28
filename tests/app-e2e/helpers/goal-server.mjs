@@ -31,6 +31,8 @@ export function goalFixture() {
     goalRow(4, '가상 운전면허', 'blank', { status: 'done', body: { at: 0, doneAt: '2026-09-12', now: [], check: [], prog: [], plan: { from: '2026-08-01', to: '', base: 0 }, links: [], steps: [{ id: 's1', n: '첫 단계', m: '', d: [{ k: '' }] }] } }),
   ];
 }
+// 표 모양(누름 재기 도구 helpers/speed-taps-data.mjs가 쓴다). w = {workspace_id}
+export const goalTables = w => ({app_goals: goalFixture().map(g => ({...g, ...w}))});
 // full: 전체 기능 허용이 있는 작업공간인가(false = 서버가 거절). hold: 쓰기 답을 붙잡는 약속. fail: 다음 쓰기 한 번을 서버 오류로. tasks: Google 할 일 답.
 export function goalServer(page, { rows = goalFixture(), full = true, tasks = [], notes = [[U(901), '가상 요점 정리'], [U(902), '가상 틀린 문제 모음']] } = {}) {
   const s = { rows: structuredClone(rows), writes: [], reads: 0, fail: false, hold: null, tasks, taskReads: 0 };

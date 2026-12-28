@@ -119,6 +119,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     const asked = takeLifeOpen(rt), want = asked || (S.open ? null : router()?.place?.(VIEW)?.plant);
     if (want && noteOf(want)) { if (asked) S.place = null; show(want, {focus: !!asked, landed: asked ? 'asked' : 'place'}); return; }
     if (asked) notify('식물을 찾지 못했어요. 휴지통에 있을 수 있어요', {error: true, record: false});
+    else if (want && S.phase === 'ready') { router()?.setPlace?.(VIEW, {plant: null}); notify('식물을 찾을 수 없어요. 이미 삭제했거나 주소가 다를 수 있어요.', {record: false}); }
     if (S.picked) { notify(`식물 폴더 ${S.picked.total}개 중 ${S.picked.name}를 생활에서 관리해요`, {record: false}); S.picked = null; }
   }
   function reset(scope = '') {
@@ -345,7 +346,8 @@ export function mountPlants(el, rt = window.KPTURuntime) {
   function shut({fromBack = false} = {}) {
     const id = S.open; if (!id) return;
     flushField();
-    S.open = null; layer.close({fromBack}); if (!fromBack) void layer.settled().then(() => { if (here() && !S.open) router()?.setPlace?.(VIEW, {}); });
+    const clear = () => { if (here() && !S.open) router()?.setPlace?.(VIEW, {plant: null}); };
+    S.open = null; layer.close({fromBack}); if (fromBack) clear(); else void layer.settled().then(clear);
     if (!here()) { drawDetail(); return; }
     draw(); window.scrollTo(0, scrollAt); cardButton(id)?.focus({preventScroll: true});
   }
