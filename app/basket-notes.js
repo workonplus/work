@@ -379,8 +379,14 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   const written = createWrittenPlace({savedOn:() => newsMarks.savedOn()});
   let writtenDrawn = 0;
   const writtenStale = () => written.version() !== writtenDrawn;
+  // 나무에서는 그 줄의 수만(줄을 갈아 끼우지 않음). 직접 쓴 글 묶음이 바뀌었으면 줄까지 — 끄는 중이면 놓은 뒤에.
+  function marksChanged() {
+    if (!loaded || marksRun || selected && !(splitOpen() && writtenStale())) return;
+    if (dragging && writtenStale()) { setTimeout(marksChanged, 300); return; }
+    if (view === 'folder' && !isPaneAt(at) && !query && !writtenStale()) paintSideCounts(); else if (view === 'folder' || view === 'highlight') renderList();
+  }
   const newsMarks = createNoteNewsMarks({head:host.querySelector('[data-nnm-head]'), box:host.querySelector('[data-nnm]'), written,
-    onChange:() => { if (!loaded || marksRun || selected && !(splitOpen() && writtenStale())) return; if (view === 'folder' && !isPaneAt(at) && !query && !writtenStale()) paintSideCounts(); else if (view === 'folder' || view === 'highlight') renderList(); }, // 나무에서는 그 줄의 수만(줄을 갈아 끼우지 않음)
+    onChange:() => marksChanged(),
     // 노트 › 밑줄 줄의 노트 밑줄: 그 노트를 열고 그 자리로(없으면 알림). 노트 글자는 '원문이 바뀌었어요' 판단에만 쓴다.
     openNote:(id, hlId) => { if (!loaded) return; if (!notes.some(n => n.id === id)) { notify('원문 노트를 찾을 수 없어요', {error:true, record:false}); return; } hlReveal = hlId || null; open(id); },
     noteOf:id => { const n = loaded ? notes.find(row => row.id === id) : null; return n ? {title:n.title, ...(hasBody(n) ? {raw_text:n.raw_text} : {})} : undefined; },
@@ -811,7 +817,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   // 누르면 그 단계 — '노트'는 나무로), 머리 = 열린 폴더 그림 + 굵은 이름 + '폴더 n · 노트 m'. 돌아가기 글자는 없다.
   function focusBoxHtml(body) {
     const f = at !== OUTSIDE ? folderById(at) : null, path = f ? folderPath(folders, at) : [];
-    const subs = f ? folders.filter(x => x.parent_id === at).length : 0, own = notes.filter(n => inPlace(n, f ? at : null)).length;
+    const subs = f ? folders.filter(x => x.parent_id === at).length : 0, own = f ? notes.filter(n => folderOf(n) === at).length : listed().filter(isOutside).length; // '폴더 없음'은 나무 줄과 같은 셈
     const trail = [{label:'노트', attrs:{'data-nx-at':''}}, ...path.slice(0, -1).map(x => ({label:x.name, attrs:{'data-nx-at':x.id}}))];
     return ftFocusHtml({back:{'data-nx-back':''}, trail, name:f ? f.name : OUTSIDE_NAME, color:f ? colorOf(f) : null, count:ftFocusCount(subs, own, '노트'), body, attrs:{'data-nx-focus':at}});
   }
@@ -1676,6 +1682,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     if (!loaded || selected && !splitOpen()) return;
     if (waiting) { if (viewReady()) renderTop(); return; }
     if (marksRun) return; // 목록을 아직 그리는 중(곧 한 번 그린다)
+    if (key === 'marks' && dragging && writtenStale()) return; // marksChanged가 놓은 뒤에 그린다
     if (key === 'trash' || key === 'marks') { if (view === 'folder' && !isPaneAt(at) && !query && !writtenStale()) paintSideCounts(); else if (view === 'highlight' || view === 'folder' && writtenStale() || isPaneAt(at)) renderList(); return; }
     const now = sideSigs()[key]; if (was === null || was === now || dragging) return;
     if (key === 'groups' ? view === 'folder' && !!folderAt() : key === 'memos' ? !!query || view === 'comment' || view === 'list' && listCols().includes('memo') : key === 'pub' && view === 'list') renderList();

@@ -290,6 +290,7 @@ for (const width of [1280, 412]) {
     await expect.poll(() => s.adds).toHaveLength(1);
     const id = s.adds[0]; expect(s.notes.some(n => n.id === id)).toBe(true);
     await expect(win).toHaveCount(0);
+    await expect(page.locator('[data-basket-read-text]')).toContainText('가상 새 글'); // 저장한 글이 열린 뒤에 뒤로
     await page.goBack();
     await expect(box(page).locator(`[data-nnm-note="${id}"]`)).toBeVisible();
     if (phone(width)) await press(box(page).locator('[data-nx-back]'), width);
