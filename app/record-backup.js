@@ -29,8 +29,8 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '
 export const DEFAULT_FOLDER = 'WORK ON+ 백업';
 export const folderName = name => typeof name === 'string' && name.trim() && name.length <= 100 ? name.trim() : DEFAULT_FOLDER;
 const ERRORS = {
-  DRIVE_NOT_CONNECTED: '구글 드라이브가 아직 연결되지 않았어요. 업무 자료에서 드라이브를 연결해 주세요.',
-  DRIVE_AUTH_EXPIRED: '구글 드라이브 연결이 끝났어요. 업무 자료에서 다시 연결해 주세요.',
+  DRIVE_NOT_CONNECTED: '구글 드라이브를 연결하면 백업할 수 있어요.',
+  DRIVE_AUTH_EXPIRED: '구글 드라이브 연결이 끊겼어요. 다시 연결해 주세요.',
   DRIVE_PUBLIC_SHARING_FOUND: "'WORK ON+ 백업' 폴더가 공유돼 있어 백업하지 않았어요. 드라이브에서 공유를 끈 뒤 다시 해 주세요.",
   RECORD_READ_LIMIT: '기록이 너무 많아 한 번에 받지 못했어요. 종류를 나눠 백업해 주세요.',
   // DRVFIX(12/15): 서버는 백업 폴더를 못 찾거나 같은 이름이 둘이면 새로 만들지 않고 멈춘다 — 화면 맨 위 알림 줄로도 알린다(folderLine).
@@ -102,7 +102,10 @@ function folderLine(code) {
   putNotice(FOLDER_KEY, {priority: 75, element: el});
 }
 
-// [다시 연결]·[연결]은 사진·자료실과 같은 드라이브 연결 시작(gdReconnect)으로 바로 간다. 주소를 못 받으면 줄을 남기고 까닭을 그 자리에 적는다.
+// [다시 연결]·[연결](맨 위 줄·백업 장 모두)은 사진·자료실과 같은 드라이브 연결 시작(gdReconnect)으로 바로 간다. 주소를 못 받으면 까닭을 그 자리에 적는다.
+const CONNECT_FAILED = '드라이브 연결을 시작하지 못했어요. 잠시 뒤 다시 해 주세요';
+const connectDrive = async rt => (await import('./gdrive-photos.js')).gdReconnect(rt);
+const LINK_CODES = ['DRIVE_AUTH_EXPIRED', 'DRIVE_NOT_CONNECTED'];
 function stoppedLine(rt, code, lastAt, now) {
   const n = stoppedNotice(code, lastAt, now);
   if (!n) return;
@@ -112,8 +115,8 @@ function stoppedLine(rt, code, lastAt, now) {
     if (n.to !== 'drive') { removeNotice(STOPPED_KEY); window.KPTURouter?.go?.('profile', {sub: 'backup'}); return; }
     const button = e.currentTarget;
     button.disabled = true;
-    try { await (await import('./gdrive-photos.js')).gdReconnect(rt); }
-    catch { el.querySelector('[role="status"]').textContent = '드라이브 연결을 시작하지 못했어요. 잠시 뒤 다시 해 주세요'; }
+    try { await connectDrive(rt); }
+    catch { el.querySelector('[role="status"]').textContent = CONNECT_FAILED; }
     button.disabled = false;
   };
   el.querySelector('[data-notice-close]').onclick = () => removeNotice(STOPPED_KEY);
@@ -124,31 +127,35 @@ function stoppedLine(rt, code, lastAt, now) {
  *  매주 자동 백업 스위치(서버 화면 기억) / '백업할 것' 종류마다 개수 + 스위치(고른 것은 이 화면 메모리 — 저장 칸은 DB 검사가 auto·intro만 받아 없음) /
  *  지금 백업(마지막 시각) / 백업 폴더 열기 ↗ / 이미 있는 것 한 줄. 첫 화면 요약은 마지막 백업 날짜(onSummary). */
 export function mountRecordBackup(host, {rt = window.KPTURuntime, onSummary} = {}) {
-  let status = null, failed = false, busy = false, picked = null, result = null, error = '';
+  let status = null, failed = false, busy = false, picked = null, result = null, error = '', linking = false;
+  let expired = false; // 연결했던 드라이브가 끊김(서버 DRIVE_AUTH_EXPIRED) — 종류·날짜를 못 읽어도 다시 연결할 줄은 보인다
   // 첫 화면 요약은 '마지막 11/26'처럼 짧게(서울 날짜).
   const day = at => { const p = new Intl.DateTimeFormat('ko-KR', {timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric'}).formatToParts(new Date(at)); return `${p.find(x => x.type === 'month')?.value}/${p.find(x => x.type === 'day')?.value}`; };
   function summary() {
-    if (!status) return;
-    onSummary?.({text: !status.connected ? '드라이브 연결 전' : status.last_at ? `마지막 ${day(status.last_at)}` : '아직 없음'});
+    if (!status) { if (expired) onSummary?.({text: '드라이브 다시 연결 필요'}); return; }
+    onSummary?.({text: expired ? '드라이브 다시 연결 필요' : !status.connected ? '드라이브 연결 전' : status.last_at ? `마지막 ${day(status.last_at)}` : '아직 없음'});
   }
   function render() {
     const p = prefs();
+    const connectRow = () => navRow({label: expired ? '드라이브 다시 연결' : '드라이브 연결', desc: expired ? '연결이 끊겨 백업을 못 해요' : '구글 드라이브를 먼저 연결해 주세요', disabled: linking, attrs: {'data-rb-connect': true}});
+    const errorHtml = text => text ? `<p class="sl-status sl-error rb-error" role="alert">${esc(text)}</p>` : '';
+    const weeks = status?.keep_weeks || 4;
+    const auto = groupHtml([switchRow({label: '매주 자동 백업', desc: `앱을 열 때 · 최근 ${weeks}주만 남겨요`, checked: p.auto, attrs: {'data-rb-auto': true}, ariaLabel: '매주 자동 백업'})]);
+    if (!status && expired) { summary(); host.innerHTML = `${auto}${errorHtml(error)}${groupHtml([connectRow()])}`; return; }
     if (!status) { host.innerHTML = failed ? failHtml({retry: 'data-rb-retry'}) : waitHtml({rows: 4}); return; }
     summary();
     const kinds = shownKinds(status.kinds);
     picked ??= new Set(defaultKinds(status.kinds));
-    const weeks = status.keep_weeks || 4;
-    const auto = groupHtml([switchRow({label: '매주 자동 백업', desc: `앱을 열 때 · 최근 ${weeks}주만 남겨요`, checked: p.auto, attrs: {'data-rb-auto': true}, ariaLabel: '매주 자동 백업'})]);
     const list = groupHtml(kinds.map(k => switchRow({label: k.label, desc: k.note ? k.note : Number(k.count).toLocaleString('ko-KR'), checked: picked.has(k.key), disabled: busy, attrs: {'data-rb-kind': k.key}})), {title: '백업할 것'});
     const last = status.last_at ? `마지막 ${when(status.last_at)}` : '아직 없음';
     const folderUrl = result?.root_url || status.folder_url;
-    const run = status.connected
+    const run = status.connected && !expired
       ? actionRow({label: busy ? '백업 중…' : '지금 백업', desc: last, descAttrs: {class: 'rb-last'}, disabled: busy || !picked.size, busy, attrs: {'data-rb-run': true}})
-      : navRow({label: '드라이브 연결', desc: '구글 드라이브를 먼저 연결해 주세요', attrs: {'data-rb-connect': true}});
+      : connectRow();
     const open = status.connected && SAFE_URL.test(folderUrl || '') ? linkRow({label: '백업 폴더 열기', desc: `내 드라이브 › ${folderName(status.folder_name)}`, href: folderUrl, attrs: {'data-rb-folder': true}}) : '';
     const done = result ? `<p class="sl-status rb-done" role="status">${esc(doneText(result))}</p>` : '';
     const shown = error || (FOLDER_PROBLEMS.includes(status.folder_error) ? errorText(status.folder_error) : '');
-    host.innerHTML = `${auto}${list}${done}${shown ? `<p class="sl-status sl-error rb-error" role="alert">${esc(shown)}</p>` : ''}${groupHtml([run, open])}${noteHtml('일정·할 일은 구글에, 업무 자료 파일은 내 드라이브에 이미 있어요')}`;
+    host.innerHTML = `${auto}${list}${done}${errorHtml(shown)}${groupHtml([run, open])}${noteHtml('일정·할 일은 구글에, 업무 자료 파일은 내 드라이브에 이미 있어요')}`;
   }
   host.addEventListener('change', e => {
     const kind = e.target.closest?.('[data-rb-kind]');
@@ -157,20 +164,28 @@ export function mountRecordBackup(host, {rt = window.KPTURuntime, onSummary} = {
   });
   host.addEventListener('click', async e => {
     if (e.target.closest?.('[data-rb-retry]')) { void load(); return; }
-    if (e.target.closest?.('[data-rb-connect]')) { window.KPTURouter?.go?.('library', {source: 'delegated'}); return; }
+    if (e.target.closest?.('[data-rb-connect]')) {
+      if (linking) return;
+      linking = true; error = ''; render();
+      try { await connectDrive(rt); } catch { error = CONNECT_FAILED; }
+      linking = false; render(); return;
+    }
     if (!e.target.closest?.('[data-rb-run]') || busy) return;
     busy = true; error = ''; result = null; render();
     try {
       result = await runBackup(rt, [...picked]);
       status = {...status, last_at: new Date().toISOString(), last_count: result.count, folder_name: result.root_name || status.folder_name, folder_error: null};
       removeNotice(FOLDER_KEY); removeNotice(STOPPED_KEY);
-    } catch (err) { error = errorText(err?.message, status?.folder_name); if (FOLDER_PROBLEMS.includes(err?.message)) folderLine(err.message); } // 서버 오류 코드가 runtime 오류 message로 온다(runtime-client.js responseMessage)
+    } catch (err) {
+      if (LINK_CODES.includes(err?.message)) { status = {...status, connected: false}; expired = err.message === 'DRIVE_AUTH_EXPIRED'; }
+      error = errorText(err?.message, status?.folder_name); if (FOLDER_PROBLEMS.includes(err?.message)) folderLine(err.message);
+    } // 서버 오류 코드가 runtime 오류 message로 온다(runtime-client.js responseMessage)
     busy = false; render();
   });
   window.addEventListener('kptu:view-prefs-rejected', () => render());
   async function load() {
     render();
-    try { status = await call(rt, 'status'); failed = false; } catch { failed = true; }
+    try { status = await call(rt, 'status'); failed = expired = false; } catch (err) { failed = true; expired = err?.message === 'DRIVE_AUTH_EXPIRED'; }
     render();
   }
   return {load};

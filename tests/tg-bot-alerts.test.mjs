@@ -556,3 +556,24 @@ test('연결 끊김: 복사본이 아직 새것이어도 보내기 직전 확인
   cutLink(w);
   assert.equal(linkTexts(await w.tick('09:30')).length, 1);
 });
+
+test('권한 빠짐: 무엇이 안 되는지 하루 한 번, 끊김 알림과 같은 열쇠라 겹치지 않는다. 사용량 제한은 없음', async () => {
+  const noScope = { ok: false, code: 'NOT_CONNECTED', scope: true };
+  const cal = makeWorld(); cal.g.listEvents = async () => noScope;
+  const [c] = (await cal.tick('10:00')).filter(r => /권한/.test(r.text));
+  assert.equal(c.text, '구글 캘린더 권한이 빠져 일정 알림이 멈췄어요. 앱에서 다시 연결해 주세요.');
+  assert.equal(c.alert, `glink:${DAY}`);
+  assert.deepEqual(c.buttons, [[{ label: '앱에서 열기', url: 'https://example.test/app/?view=calendar' }]]);
+  cutLink(cal);
+  assert.equal((await cal.tick('12:00')).filter(r => /다시 연결/.test(r.text)).length, 0, '같은 날 한 번');
+  const tasks = makeWorld(); tasks.g.listTasks = async () => noScope;
+  const [t] = (await tasks.tick('10:00')).filter(r => /권한/.test(r.text));
+  assert.equal(t.text, '구글 할 일 권한이 빠져 할 일 알림이 멈췄어요. 앱에서 다시 연결해 주세요.');
+  assert.deepEqual(t.buttons, [[{ label: '앱에서 열기', url: 'https://example.test/app/?view=tasks' }]]);
+  const busy = makeWorld(); cutLink(busy, { ok: false, code: 'RATE_LIMITED' });
+  assert.equal((await busy.tick('10:00')).length, 0);
+  // 할 일을 쓰는 알림을 모두 끈 사람에게 할 일 권한 이야기는 하지 않는다.
+  const off = makeWorld(); off.g.listTasks = async () => noScope;
+  off.prefs = Object.fromEntries(['morning', 'evening'].map(k => [k, { on: false }]));
+  assert.equal((await off.tick('10:00')).filter(r => /권한/.test(r.text)).length, 0);
+});

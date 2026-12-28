@@ -37,6 +37,18 @@ export async function startGoogleLink(kind, rt = window.KPTURuntime) {
   location.href = data.url;
 }
 
+// 다른 화면(노트 달력 칸)의 [연결]: 일정 화면으로 옮긴 뒤(쓰던 글은 라우터가 늘 하던 대로 저장) 바로 구글 연결을 시작한다.
+// 예전에는 일정 화면만 열려, 연결 단추가 접힌 [구글 캘린더 ▾] 칸 안에 있어 보이지 않았다. 시작하지 못하면 그 칸을 펼쳐 단추를 보인다.
+const ARRIVE_MS = 30000; // 옮기지 않기로 했으면(저장 물음에 [머물기]) 나중에 연 일정 화면에서 갑자기 시작하지 않는다
+export function connectCalendarFromAway(rt = window.KPTURuntime, win = window) {
+  const start = () => startGoogleLink('events', rt).catch(async () => (await import('./calendar-google-panel.js')).setGooglePanelOpen(true));
+  if (win.KPTURouter?.current === 'calendar') return void start();
+  const until = Date.now() + ARRIVE_MS;
+  const arrived = event => { win.removeEventListener('kptu:view-changed', arrived); if (event.detail?.view === 'calendar' && Date.now() < until) void start(); };
+  win.addEventListener('kptu:view-changed', arrived);
+  win.KPTURouter?.go?.('calendar');
+}
+
 // 화면 글(사용자 11/13: "~하면 ~가 여기 보여요"). 버튼 글은 연결 안내 공용 부품(connect-note.mjs) 규칙 그대로 —
 // S62-16 TASK-구글할일연결문구: 처음 = '연결', 권한만 빠짐 = '구글 할 일 다시 연결'('다시'만 있는 버튼 없음).
 export const LINK_TEXT = Object.freeze({

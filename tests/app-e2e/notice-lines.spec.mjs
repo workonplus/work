@@ -22,7 +22,8 @@ async function fixture(page,{width=1280,status=stalled,google='ok',prefs=null,wa
   await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/app_todo_radar_state',route=>route.fulfill({json:[{last_success_at:'2026-10-06T00:30:00Z'}]}));
   if(google==='broken')await page.route(u=>u.origin===SB&&u.pathname==='/functions/v1/google-tasks',route=>{
     const req=route.request();if(req.method()==='OPTIONS')return route.fulfill({status:204});
-    return route.fulfill({json:{connected:true,authorized:false,needs_reconnect:true,tasks:[]}});
+    if(new URL(req.url()).searchParams.get('action')==='start')return route.fallback();
+    return route.fulfill({status:400,json:{error:'Google 재인증이 필요합니다. (토큰 갱신 실패)'}}); // 구글이 토큰 갱신을 거절(권한만 빠진 줄은 google-link-lines.spec)
   });
   // MULTI-다른담당자맞춤 ④: 수집·사용량 줄은 서버 운영자 기능(app_my_features)이 있는 작업공간에서만 그린다.
   await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/rpc/app_my_features',route=>route.fulfill({json:['calls']}));
