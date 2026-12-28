@@ -20,7 +20,7 @@ export function startAfterFirstScreen(window, viewLoader, defer) {
   import('./mobile-modal-history.js').catch(()=>{});
   // APP-뒤에서올리기 PR-2(S58-12): 폰 앱이면 앱에 한 번 묻는다(up:hello, app-upload.js) — 앱이 뒤에서 올리다 멈춘 묶음은 이 물음에 다시 걸린다(화면을 닫았다 열어도 이어 올림). 화면이 닫힌 사이 끝났거나 멈춘 묶음이 있으면 자료실 올리기 부품을 불러 그 끝을 알린다. 옛 앱은 답하지 않는다(아무 일 없음). 기다리지 않는다.
   if(/KPTUAndroid/i.test(navigator.userAgent||''))import('./app-upload.js').then(async m=>{const up=m.appUpload(window);await up.ready();if(up.known()&&up.jobs().length)await viewLoader.load('library')}).catch(err=>console.warn('app upload hello failed',err?.name||'Error'));
-  // SPEED(12/28): 첫 화면 뒤 읽기 차례표(read-turns.mjs)를 붙이고, 조용해지면 앱 시작의 '나중 읽기' 가르기를 끝낸다.
+  // SPEED(12/28): 첫 화면 뒤 읽기 차례표(read-turns.mjs)를 붙인다. 앱 시작의 '나중 읽기' 가운데 아직 줄에 선 것은 늦어도 조용해질 때 보낸다.
   import('./read-turns.mjs').then(m=>m.installTurns(window)).catch(err=>console.warn('read turns',err?.name||'Error'));
   void window.KPTURuntime.quiet().then(()=>{window.KPTURuntime.later=null});
   // SPEED-SWITCH(12/28 속도 요청): 그 뒤 쉬는 틈마다 자주 쓰는 메뉴 화면을 하나씩 미리 열어 둔다(읽기 차례표 read-turns.mjs를 붙인 뒤 open-ahead.mjs — 조용할 때만, 잠긴 화면·기능 없는 화면은 빼고, 켤 때 한 번).

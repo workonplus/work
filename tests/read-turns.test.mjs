@@ -3,7 +3,7 @@ import test, {afterEach} from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
-import {installTurns, FRONT, BEHIND} from '../app/read-turns.mjs';
+import {installTurns, makeTurns, laterRuntime, FRONT, BEHIND} from '../app/read-turns.mjs';
 
 const tick = () => new Promise(r => setTimeout(r, 0));
 // 가짜 서버: 받은 요청을 붙들고 있다가 시험이 answer(path)로 하나씩 답한다.
@@ -246,4 +246,43 @@ test('앱 시작의 나중 읽기는 그 사이 차례표가 붙었으면 뒷줄
   assert.deepEqual(sent.slice(1), ['/rest/v1/later0', '/rest/v1/later1']);
   await answer('/rest/v1/later0'); await flush();
   assert.deepEqual(sent.slice(1), ['/rest/v1/later0', '/rest/v1/later1', '/rest/v1/later2']);
+});
+
+test('오래 걸리는 읽기는 앞줄 자리를 붙들지 않는다 — 멈춘 읽기 여섯 개 뒤의 읽기도 조금 뒤 나간다', async () => {
+  const sent = [];
+  const turns = makeTurns({send: path => { sent.push(path); return new Promise(() => {}); }, quiet: async () => {}, keyOf: path => path, epoch: () => 1, RuntimeError: Error}, {front: 'team', slow: 60});
+  for (const p of paths('/rest/v1/a', 8)) turns.request(p).catch(() => {});
+  await tick(); await tick();
+  assert.equal(sent.length, 6);
+  await new Promise(r => setTimeout(r, 150));
+  assert.equal(sent.length, 8);
+});
+
+test('늦게 와도 되는 재료(laterRuntime)는 뒷줄로 가서, 첫 그림 읽기와 그 뒤따르는 읽기를 막지 않는다', async () => {
+  const {sent, view, read, flush, rt, answer} = boot();
+  view('telegram');
+  const lt = laterRuntime(rt);
+  for (const p of paths('first', 5)) read(p);
+  for (const p of paths('late', 8)) lt.api('/rest/v1/' + p).catch(() => {});
+  await flush();
+  assert.deepEqual(sent, paths('/rest/v1/first', 5), '늦는 재료는 앞줄 자리를 쓰지 않는다');
+  read('follow0'); // 첫 읽기에 뒤따르는 읽기
+  await flush();
+  assert.equal(sent.at(-1), '/rest/v1/follow0');
+  for (const p of [...paths('/rest/v1/first', 5), '/rest/v1/follow0']) await answer(p);
+  await flush();
+  assert.deepEqual(sent.slice(6), ['/rest/v1/late0', '/rest/v1/late1']);
+});
+
+test('첫 화면이 드러나면 나중 읽기 가르기는 끝난다 — 그 뒤 다른 화면의 같은 표 읽기는 미루지 않는다', async () => {
+  const {sent, read, flush, rt, emit} = boot({turns: false});
+  rt.later = /\/rest\/v1\/app_sub/;
+  read('seen0'); read('app_sub0');
+  await flush();
+  assert.deepEqual(sent, ['/rest/v1/seen0']);
+  emit('kptu:app-ui-ready');
+  await new Promise(r => setTimeout(r, 5));
+  read('app_sub1'); // 다른 화면이 읽는 같은 표 — 보이는 읽기(seen0)가 아직 안 끝났어도 바로 나간다
+  await flush();
+  assert.deepEqual(sent, ['/rest/v1/seen0', '/rest/v1/app_sub1']);
 });

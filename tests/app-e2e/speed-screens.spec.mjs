@@ -4,6 +4,7 @@ import { REAL_DELAYS } from './helpers/speed-real-data.mjs';
 import { signInWithSession } from './helpers/session-login.mjs';
 import { trackRequests, homeTodayShown, openScreen, screenShown } from './helpers/speed-measure.mjs';
 import { appOrigin } from './helpers/test-origin.mjs';
+import { noAhead } from './helpers/no-ahead.mjs';
 // 느린 화면 자체를 가볍게: 가진 것부터 그리고, 첫 그림에 필요 없는 읽기는 뒤로 보낸다. 시간 대신 '무엇을 붙든 동안 무엇이 보이나'로 판정한다.
 const DELAYS = {...REAL_DELAYS, calendarEvents: 200, calendarStatus: 150, tasks: 200, edge: 100, rest: 60, photoUrls: 200, photoSync: 200, photoLibrary: 200, photoMonths: 200, cloudList: 200};
 // ahead: false = 미리 열기를 끈다(데이터 아끼기 설정 — open-ahead.mjs). 요청 수를 세는 시험에서 다른 화면의 미리 읽기가 섞이지 않게.
@@ -11,7 +12,7 @@ const DELAYS = {...REAL_DELAYS, calendarEvents: 200, calendarStatus: 150, tasks:
 async function start(page, {ahead = true, answers = null, prepare = null, width = 1280} = {}) {
   const errors = []; page.on('pageerror', e => errors.push(e.message));
   await page.setViewportSize({width, height: 900});
-  if (!ahead) await page.addInitScript(() => Object.defineProperty(navigator, 'connection', {configurable: true, get: () => ({saveData: true})}));
+  if (!ahead) await noAhead(page);
   const server = await installSpeedServer(page, {real: true, delays: DELAYS, features: ['outside', 'files', 'life', 'weekly_report', 'full_app', 'calls', 'telegram'], answers});
   prepare?.(server);
   const log = trackRequests(page);

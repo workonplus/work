@@ -33,8 +33,9 @@ const monthRange = (year, month) => ({first: `${monthParam(year, month)}-01`, la
 export const OD_TIMEOUT_MS = 45000;
 // UI-앱안알림 2단계: 원드라이브 호출 결과로 연결 끊김을 맨 위 알림 줄에 알린다(link-state.js, 새 요청 없음).
 // onedrive_auth_expired면 끊김, 연결 상태·연결 시작이 아닌 호출이 성공하면 풀림.
-// 읽기만 하는 부름(상태·사진 목록·사진 주소)은 '저장됨'으로 알리지 않는다(readOnly) — 화면들이 '무엇이 저장됐다'로 듣고 받아 둔 내용을 버리지 않게.
-const OD_READS = new Set(['status', 'photos', 'photo-urls']);
+// 연결 상태 읽기는 '저장됨'으로 알리지 않는다(readOnly) — 화면들이 '무엇이 저장됐다'로 듣고 받아 둔 내용을 버리지 않게.
+// 사진 목록·사진 주소는 전처럼 둔다(몇 초씩 걸리는 부름이라 읽기 차례표의 줄을 붙들지 않게 — 대기열은 od-thumb-loader.js가 따로 가진다).
+const OD_READS = new Set(['status']);
 export const odCall = (rt, body, options = {}) => rt.api(OD_FN, {method: 'POST', body, singleFlight: false, timeoutMs: OD_TIMEOUT_MS, readOnly: OD_READS.has(body?.action), ...options}).then(data => {
   if (!['status', 'auth-start'].includes(body?.action)) reportLink('onedrive', false);
   return data;

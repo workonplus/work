@@ -1,6 +1,10 @@
 import { test, expect } from '@playwright/test';
 import { appOrigin } from './helpers/test-origin.mjs';
 import { openSignedIn } from './helpers/session-login.mjs';
+import { noAhead } from './helpers/no-ahead.mjs';
+
+// 앱 시작과 메뉴 '차가운 첫 열기'의 요청 차례·수를 센다: 쉬는 틈의 미리 열기(다른 화면의 첫 읽기)는 끈다(미리 열기는 speed-switch.spec.mjs).
+test.beforeEach(({page}) => noAhead(page));
 import { SPEED_SB, SPEED_USER, SPEED_WS, SPEED_EVENT_COUNT, SPEED_TASK_COUNT, holdSpeedDay } from './helpers/speed-server.mjs';
 
 // SPEED117(요청 #4488 "홈화면 오늘일정 오늘 할일 늦게뜸"): 시간 대신 흔들리지 않는 셀 수 있는 기준으로 지킨다.

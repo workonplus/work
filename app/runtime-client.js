@@ -395,7 +395,7 @@
   }
   const takeHeld=key=>key?held.get(key)?.flight||null:null;
   // 첫 화면 들어오기(라우터도 같은 신호를 듣고 화면에 들어온다)가 다 묻고 난 다음 차례에 버린다.
-  window.addEventListener?.('kptu:app-ui-ready',()=>setTimeout(()=>{for(const key of [...held.keys()])dropHeld(key)},0));
+  window.addEventListener?.('kptu:app-ui-ready',()=>setTimeout(()=>{for(const key of [...held.keys()])dropHeld(key);later=null},0)); // 나중 읽기 가르기도 여기까지(이미 줄 선 것은 보이는 읽기가 끝나면 나간다)
   // SPEEDNAV(요청 4488): 차례 — 지금 보이는 화면의 요청이 먼저다. 뒤에서 하는 일(사진 미리 받기·사진 목록 맞추기·드라이브 맞추기)은 api(…,{back:true})로
   // 보내거나 quiet()를 기다린다: 화면 요청이 모두 끝나고 QUIET_MS 동안 새 요청·화면 이동이 없을 때 풀린다. 오래 걸리는 요청(AI 답 등)은 SCREEN_MS까지만 센다.
   // 메뉴를 누르면(kptu:view-changed) 새 화면이 다 읽을 때까지 다시 기다린다. 메모리만 쓴다.

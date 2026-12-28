@@ -1,5 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
+import { noAhead } from './helpers/no-ahead.mjs';
+
+// 홈 하나의 읽기만 센다: 쉬는 틈의 미리 열기(다른 화면의 첫 읽기)는 끈다.
+test.beforeEach(({page}) => noAhead(page));
 
 // 요청 4823 ②: 홈을 한 번 열 때 같은 것을 두 번 묻지 않는다. 시계는 2026-10-06(화) 10:00 한국 고정.
 // - 구글 일정은 그 주 한 번 + 캘린더 목록 한 번(잊지 말기 '다가오는 것'은 그 답에서 고른다).

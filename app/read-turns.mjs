@@ -9,11 +9,15 @@
 // 첫 화면이 뜬 뒤에 붙는다(loader-v2.js → open-ahead.mjs startAhead). 그 전(앱 시작)의 읽기는 전처럼 바로 나간다.
 // 운영 DB 서버는 메모리가 모자라 겹친 읽기가 많을수록 크게 느려진다(12/28 확인) — 앞줄도 작게 잡는다.
 export const FRONT = 6, BEHIND = 2;
+// 오래 걸리는 읽기가 앞줄 자리를 붙들지 않게: 보낸 지 SLOW_MS가 넘은 읽기는 자리 수에 세지 않는다(멈춘 읽기 여섯 개가 그 뒤 읽기를 모두 막는 일을 막는다).
+export const SLOW_MS = 2500;
+// 화면이 '늦게 와도 되는 재료'를 읽을 때 쓰는 껍데기: rt와 똑같이 쓰되 읽기가 뒷줄(behind)로 간다 — 첫 그림에 필요한 읽기가 그 뒤에 서지 않는다.
+export const laterRuntime = rt => { const shell = Object.create(rt); shell.api = (path, options) => rt.api(path, {...options, behind: true}); return shell; };
 // deps = runtime-client.js가 주는 것: send(실제 보내기), quiet(조용해질 때), keyOf(읽기 합치기 키), epoch(로그인 세대), RuntimeError.
-export function makeTurns({send, quiet, keyOf, epoch, RuntimeError}, {front = null} = {}) {
+export function makeTurns({send, quiet, keyOf, epoch, RuntimeError}, {front = null, slow = SLOW_MS, now = () => Date.now()} = {}) {
   const lanes = {db: {queue: [], running: new Set()}, fn: {queue: [], running: new Set()}}, all = [lanes.db, lanes.fn];
   let frontView = front, aheadView = null, touched = false;
-  const aheadNow = () => !!aheadView && !touched; // 미리 열기가 화면을 여는 중(사람이 건드리기 전)
+  const aheadNow = () => !!aheadView && !touched; // 미리 열기가 화면 하나를 열고 있다(사람이 건드리기 전)
   const laneOf = path => lanes[String(path).includes('/functions/v1/') ? 'fn' : 'db'];
   // 0 = 앞줄, 1 = 떠난 화면, 2 = 미리 열기·뒤에서 하는 일.
   const rank = e => e.owner === frontView ? 0 : (e.behind ? 2 : 1);
@@ -23,15 +27,19 @@ export function makeTurns({send, quiet, keyOf, epoch, RuntimeError}, {front = nu
       for (const e of lane.queue) { const r = rank(e); if (r < low) { best = e; low = r; if (!r) break; } }
       if (!best) return;
       if (low) { if (lane.running.size >= BEHIND) return; }
-      else { let n = 0; for (const e of lane.running) if (!rank(e)) n++; if (n >= FRONT) return; }
-      lane.queue.splice(lane.queue.indexOf(best), 1); lane.running.add(best); best.go();
+      else {
+        let n = 0, oldest = Infinity;
+        for (const e of lane.running) if (!rank(e) && now() - e.at < slow) { n++; oldest = Math.min(oldest, e.at); }
+        if (n >= FRONT) { clearTimeout(lane.timer); lane.timer = setTimeout(() => pump(lane), Math.max(0, oldest + slow - now()) + 1); return; }
+      }
+      lane.queue.splice(lane.queue.indexOf(best), 1); best.at = now(); lane.running.add(best); best.go();
     }
   }
   const pumpAll = () => all.forEach(pump);
   const gone = () => new RuntimeError('화면을 떠나 요청을 거뒀어요.', {code: 'aborted', retryable: true});
   async function request(path, options = {}) {
     if (String(options.method || 'GET').toUpperCase() !== 'GET' && !options.readOnly) return send(path, options);
-    // behind: 이미 조용해질 때까지 기다린 뒤에서 하는 일(차례표가 붙기 전에 떠난 back 요청 — runtime-client.js). 또 기다리지 않고 뒷줄에 선다.
+    // behind: 조용해지기를 기다리지 않고 곧바로 뒷줄에 서는 읽기(앱 시작의 나중 읽기 — runtime-client.js later).
     const back = !!options.back || !!options.behind;
     if (options.back) { await quiet(); if (options.signal?.aborted) throw gone(); }
     const lane = laneOf(path), ahead = !back && aheadNow();

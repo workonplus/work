@@ -50,6 +50,7 @@ import {LIST_MAX_DAYS} from './tg-day-model.mjs';
 import {addDays} from './feed-model.mjs';
 // FEED-최신화즉시수집(S52-46): 머리 줄 작은 [최신화] — 누르면 서버가 수집기를 한 번 깨우고, 이 화면의 load()로 1~3분 새 줄을 다시 읽는다(feed-pull.js).
 import {createFeedPull} from './feed-pull.js';
+import {laterRuntime} from './read-turns.mjs';
 import {fitAll} from './auto-grow.js'; // UI-줄입력늘어나기
 import {registerScreenFind, refreshScreenFind, finderOf} from './screen-find.js';
 
@@ -109,13 +110,15 @@ async function readLines(from, to) { return (await readRoomDayLines(chunksOf(fro
 let laterWait = null;
 function startReads(from, today) {
   const linesP = readLines(from, today), roomsP = readFeedRooms(rt).catch(() => ({rooms:new Map(), pinReady:false}));
+  // SPEED(12/28): 늦게 와도 되는 재료(LOAD_PLAN.later)는 읽기 차례표의 뒷줄로 보낸다 — 첫 목록의 읽기(뒤따르는 읽기 포함)가 그 뒤에 서지 않게.
+  const lt = laterRuntime(rt);
   const reads = {
     lines:() => linesP, rooms:() => roomsP, folders:() => readFeedFolders(rt).catch(() => []), edits:() => readSummaryEdits(rt).then(editMap).catch(() => null),
-    days:() => readDays('telegram', rt).catch(() => []), orgs:() => readOrganizations(rt).catch(() => ({orgs:[], mine:new Set()})),
-    pins:() => readPinnedItems(rt).catch(() => []), trashed:() => readTrashedItems(rt).catch(() => []), trashedDays:() => readTrashedDays(rt).catch(() => []),
-    asks:() => readTelegramAsks(rt).catch(() => null), marks:() => readLineMarks(from, today, rt).catch(() => []), seen:() => readSeenDays(from, today, rt).catch(() => null),
+    days:() => readDays('telegram', lt).catch(() => []), orgs:() => readOrganizations(lt).catch(() => ({orgs:[], mine:new Set()})),
+    pins:() => readPinnedItems(rt).catch(() => []), trashed:() => readTrashedItems(lt).catch(() => []), trashedDays:() => readTrashedDays(lt).catch(() => []),
+    asks:() => readTelegramAsks(lt).catch(() => null), marks:() => readLineMarks(from, today, lt).catch(() => []), seen:() => readSeenDays(from, today, lt).catch(() => null),
     titles:() => linesP.then(readTitlesOf).catch(() => null), pinLines:() => Promise.all([linesP, roomsP]).then(([ls, rs]) => readPinLines(rs.rooms, ls)).catch(() => []),
-    senders:() => readSenders(rt).catch(() => null),
+    senders:() => readSenders(lt).catch(() => null),
   };
   const got = {};
   for (const name of [...LOAD_PLAN.first, ...LOAD_PLAN.later]) got[name] = reads[name]();
