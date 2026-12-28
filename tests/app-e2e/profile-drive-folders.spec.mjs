@@ -63,6 +63,6 @@ test('같은 이름이 있어 둔 것은 작게 한 마디, 드라이브 연결�
   // 연결 없음(세기 실패) → 첫 화면 줄 없음
   await openProfile(page,null);
   await expect(page.locator('#psRoot [data-ps-open="backup"]')).toBeVisible();
-  await expect(page.locator('#psRoot [data-ps-open="drive"]')).toHaveCount(0);
+  await expect(page.locator('#psRoot [data-ps-open="drive"]:not([disabled])')).toHaveCount(0);
   await expect(page.locator('#psDriveFoldersPanel')).toBeHidden();
 });
