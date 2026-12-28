@@ -70,3 +70,11 @@
 #profileView .tgk-foot{padding:0 var(--ds-row-pad-x)}
 #profileView .tgk-add{margin-right:auto}
 #profileView .tgk-form .sl-status,#profileView .tgk-auto{padding:0 var(--ds-row-pad-x)}
+/* BRAND-복둥닷컴 ②: '앱 아이콘' 줄을 편 칸(app-icon-picker.js). 그림 칸 일곱은 폰 한 줄에 들어가고, 바탕색 칸은 공용 색 고르기(.ui-swatch) 그대로. */
+#profileView .ps-icon-pick{display:flex;flex-direction:column;gap:var(--ds-gap-bar);padding:var(--ds-row-pad-y) var(--ds-row-pad-x)}
+#profileView .ps-icon-faces{display:flex;flex-wrap:wrap}
+#profileView .ps-icon-face{display:grid;place-items:center;width:var(--kptu-touch-target,44px);height:var(--kptu-touch-target,44px);min-width:0;min-height:0;margin:0;padding:0;border:0;background:transparent;cursor:pointer}
+#profileView .ps-icon-face>img{display:block;box-sizing:border-box;width:36px;height:36px;border-radius:22%}
+#profileView .ps-icon-face[aria-checked="true"]>img{outline:1.5px solid var(--kptu-ink);outline-offset:1.5px}
+#profileView .ps-icon-face:focus-visible{outline:2px solid var(--kptu-link);outline-offset:-2px;border-radius:var(--kptu-radius-md)}
+#profileView .ps-icon-pick .sl-note{margin:0;padding:0}

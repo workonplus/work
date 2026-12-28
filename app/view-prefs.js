@@ -198,7 +198,9 @@ const NOTE_BOARD_ID_RE = /^b[0-9a-z]{6,12}$/;
 // 보드 바탕색 이름(note-boards-model.mjs BOARD_BGS와 같음 — tests/note-board-bg.test.mjs가 둘과 DB 검사를 맞춘다).
 export const NOTE_BOARD_BGS = Object.freeze(['sand', 'sage', 'sky', 'lilac', 'peach', 'mint', 'rose', 'gray']);
 const noteBoardName = v => typeof v === 'string' && v.length > 0 && [...v].length <= 20 && !/[\p{Cc}]/u.test(v);
-export const KEYS = Object.freeze(['theme', 'nav_collapsed', 'calendar_view', 'home_quick_mode', 'note_folder', 'split_ratio', 'collect_hidden_on', 'report_view', 'menu_layout', 'home_cards', 'photo_cols', 'photo_cols_wide', 'diary_view', 'diary_onedrive', 'photo_view', 'quiet_weeks', 'note_view', 'note_boards', 'note_board', 'photo_hint', 'photo_sources', 'org_tab', 'tg_view', 'phone_folders_off', 'album_view', 'link_hidden_on', 'ed_more', 'phone_folders_known', 'now_tab', 'photo_sources_phone', 'photo_sources_pc', 'photo_level', 'col_widths', 'report_period', 'files_sources', 'files_dest_recent', 'files_two', 'note_sort', 'photo_zoom', 'org_order', 'report_calendar', 'news_tab', 'news_font', 'files_look', 'recent_folded', 'files_panes', 'box_shut', 'files_tree', 'files_pins', 'files_last', 'category_roles', 'org_row_order', 'library_two', 'biz_week_open', 'note_zoom', 'record_backup', 'home_off', 'drive_import_folder', 'files_sort', 'note_blocks', 'row_size', 'note_list_sort', 'note_cols', 'files_prev_shut', 'brief_sort', 'note_board_bg', 'share_folder', 'pick_tone', 'note_open', 'split_shut', 'rec_size', 'forget_shut', 'phone_folders_new', 'resurface', 'voice_dest', 'voice_auto', 'ed_grips_off', 'upcoming_done', 'forget_seen', 'day_plan']);
+export const KEYS = Object.freeze(['theme', 'nav_collapsed', 'calendar_view', 'home_quick_mode', 'note_folder', 'split_ratio', 'collect_hidden_on', 'report_view', 'menu_layout', 'home_cards', 'photo_cols', 'photo_cols_wide', 'diary_view', 'diary_onedrive', 'photo_view', 'quiet_weeks', 'note_view', 'note_boards', 'note_board', 'photo_hint', 'photo_sources', 'org_tab', 'tg_view', 'phone_folders_off', 'album_view', 'link_hidden_on', 'ed_more', 'phone_folders_known', 'now_tab', 'photo_sources_phone', 'photo_sources_pc', 'photo_level', 'col_widths', 'report_period', 'files_sources', 'files_dest_recent', 'files_two', 'note_sort', 'photo_zoom', 'org_order', 'report_calendar', 'news_tab', 'news_font', 'files_look', 'recent_folded', 'files_panes', 'box_shut', 'files_tree', 'files_pins', 'files_last', 'category_roles', 'org_row_order', 'library_two', 'biz_week_open', 'note_zoom', 'record_backup', 'home_off', 'drive_import_folder', 'files_sort', 'note_blocks', 'row_size', 'note_list_sort', 'note_cols', 'files_prev_shut', 'brief_sort', 'note_board_bg', 'share_folder', 'pick_tone', 'note_open', 'split_shut', 'rec_size', 'forget_shut', 'phone_folders_new', 'resurface', 'voice_dest', 'voice_auto', 'ed_grips_off', 'upcoming_done', 'forget_seen', 'day_plan', 'app_icon']);
+export const APP_ICON_FACES = Object.freeze(['00', '01', '02', '03', '04', '05', '06']), APP_ICON_BGS = Object.freeze(['own', 'ink', 'green', 'khaki', 'ochre', 'chestnut']); // DB 검사와 같음
+const appIconOk = v => !!v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length === 2 && APP_ICON_FACES.includes(v.face) && APP_ICON_BGS.includes(v.bg);
 export const VOICE_DESTS_SAVED = Object.freeze(['note', 'work']); // voice_dest 서버 값(기본 일기 'diary'는 저장하지 않는다, DB 검사와 같음)
 export const ID_RE = /^[a-z][a-z0-9_-]{0,29}$/;
 // S51-22 '최근' 상자 접기: recent_folded = 접은 화면 이름 배열(4개까지, 값은 아래 셋). migration 20261106233000. 적용 전에는 쓰기가 400이라 rejectable로 보내 이번 접속만 접힌다(알림 없음).
@@ -306,6 +308,9 @@ export function validValue(key, value) {
     // DAY-열고닫기: day_plan = 시작 전 준비·퇴근 전 정리의 가장 최근 하루치 {open?: {day, picks?}, close?: {day, at?, first?, moved?}}(day-plan-model.mjs, 할 일 id 해시뿐 — 제목 없음).
     // migration 20261226140000. 운영자 작업공간만 쓸 수 있다(서버 트리거가 거절). 적용 전·허용 밖에서는 화면이 입구를 만들지 않는다(day-plan.js).
     case 'day_plan': return dayPlanOk(value);
+    // BRAND-복둥닷컴 ②: app_icon = 고른 앱 아이콘 {face: 그림 번호, bg: 바탕색 이름}(app-icon-model.mjs, 기본 00+먹색은 저장하지 않음). migration 20270109000000.
+    // 적용 전에는 쓰기가 400이라 rejectable로 앞서 고른 것으로 되돌리고 알린다(app-icon.js).
+    case 'app_icon': return appIconOk(value);
     case 'split_shut': return Array.isArray(value) && value.length >= 1 && value.length <= SPLIT_SCREENS.length && new Set(value).size === value.length && value.every(v => SPLIT_SCREENS.includes(v));
     case 'diary_onedrive':
     case 'ed_more': return typeof value === 'boolean';
@@ -464,6 +469,7 @@ export function createViewPrefs({ onRefused = tellRefused, runtime = () => globa
   let changes = {}, timer = null, flushing = null, retried = false;
   let lastRead = {};       // 마지막으로 아는 서버 값(읽기·쓰기 성공 때 갱신). 화면을 떠날 때 보내는 값의 바탕.
   let written = new Map(); // 올라간 뒤 지울 기기 값: path -> 기기 키 목록
+  const undoOnFail = new Set(); // 서버에 닿지 못해도(끊김) 나중에 다시 보내지 않고 바로 되돌리고 알릴 칸(set의 undoOnFail 옵션 — 앱 아이콘)
   const rejectable = new Set(); // 서버가 거절하면 화면을 되돌리고 알릴 칸(set의 rejectable 옵션)
 
   const rt = () => runtime();
@@ -580,9 +586,17 @@ export function createViewPrefs({ onRefused = tellRefused, runtime = () => globa
         }
       } else if (outcome === 'pending') { state = 'pending'; }
       else if (outcome === 'error') {
+        // undoOnFail 칸은 마지막으로 아는 서버 값으로 되돌리고 거절과 같은 알림을 보낸다(그 사이 또 바꿨으면 새 값이 이어서 간다).
+        const undone = Object.keys(batch).filter(path => undoOnFail.has(path));
+        const back = undone.filter(path => !(path in changes));
+        for (const path of undone) delete batch[path];
+        if (back.length) {
+          prefs = applyChanges(prefs, Object.fromEntries(back.map(path => [path, getPath(lastRead, path) ?? null])));
+          try { globalThis.window?.dispatchEvent?.(new CustomEvent('kptu:view-prefs-rejected', { detail: { paths: back } })); } catch { /* 알림만 */ }
+        }
         // 이번 변경을 잃지 않게 다시 넣되, 그 사이 더 새로 바뀐 칸이 있으면 새 값이 이긴다.
         changes = { ...batch, ...changes };
-        if (!retried) { retried = true; timer = setTimer(() => { timer = null; void flush(); }, retryDelay); }
+        if (!retried && Object.keys(changes).length) { retried = true; timer = setTimer(() => { timer = null; void flush(); }, retryDelay); }
       }
       return outcome === 'error';
     })();
@@ -607,6 +621,7 @@ export function createViewPrefs({ onRefused = tellRefused, runtime = () => globa
   function set(path, value, options = {}) {
     if (!changeOk(path, value)) return false;
     if (options.rejectable) rejectable.add(path);
+    if (options.undoOnFail) undoOnFail.add(path);
     // 이미 같은 값(또는 아직 고른 적 없는 칸에 기본값)이면 보내지 않는다 — 화면이 그릴 때마다 호출해도 요청이 늘지 않는다.
     const now = getPath(prefs, path);
     if (now === value || (now === undefined && (value === null || value === DEFAULTS[path]))) return true;
@@ -679,6 +694,11 @@ export function createViewPrefs({ onRefused = tellRefused, runtime = () => globa
   };
 }
 export const viewPrefs = createViewPrefs();
+/** 앱 시작 때 한 번(loader-v2.js): 고른 앱 아이콘이 있으면 화면 공개 전에 입힌다. 고른 적 없으면(기본) 아무것도 받지 않는다. 그림이 늦으면 3초까지만 기다린다. */
+export function showSavedIcon() {
+  if (!viewPrefs.get('app_icon')) return null;
+  return Promise.race([import('./app-icon.js').then(m => m.showIcon()), new Promise(resolve => setTimeout(resolve, 3000))]).catch(() => {});
+}
 // MULTI ②-3: 일반 스크립트(organization-order.js 등)가 import 없이 같은 값을 읽는 문. 쓰기도 같은 viewPrefs 하나로 간다(새 저장소 아님).
 if (typeof window !== 'undefined' && !window.KPTUViewPrefs) window.KPTUViewPrefs = viewPrefs;
 // 화면을 떠날 때 모인 변경을 바로 보낸다(0.4초 기다리다 새로고침·닫기로 잃지 않게).

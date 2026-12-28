@@ -117,7 +117,7 @@ import {originKey} from './diary-list-model.mjs';
 import {SELECT_MAX, PAGE_SIZE, STAR_CHUNK, FILTER_TEXT, DOWNLOAD_MAX, SHARE_MAX, validTab, TABS, TAB_TEXT, PEOPLE_TAB, PEOPLE_TAB_TEXT, validFilter, monthKey, prevMonth, nextMonth, groupByDay, dayHead, starPlan,
   colsFor, stepPhotoCols, parsePhotoView, toItem, appendItems, durationLabel, monthBar, monthAt, parseMonth, monthLabelKo, yearTicks, yearLabels, RAIL_YEAR_GAP, RAIL_YEAR_LABEL_H, monthCursor, dayCursor, calendarFromDays, chunks,
   takeItems, putItems, oldShots, oldShotCutoff, oldShotsText, DEFAULT_SORT, SORT_TEXT, sortCompare, sortByDay, sortChoices, photoViewValue, burstGroups, burstCellIds, burstSpan} from './photos-model.mjs';
-import {word} from './brand/brand.mjs';
+import {word, APP_NAME} from './brand/brand.mjs';
 import {setDragGhostImage} from './drag-ghost.js'; // S70-79 STD-끌기모양: 끄는 사진은 공용 이름 조각 하나
 import {installDragEdgeScroll} from './drag-edge-scroll.js';
 // UI-끌기가장자리스크롤(S69-15): 이 화면의 HTML 끌기도 끄는 동안 포인터 아래 칸 위·아래 가장자리면 저절로 굴린다(공용 부품 하나, 화면마다 계산 없음).
@@ -2044,7 +2044,7 @@ async function downloadInApp(item) {
   catch (error) { gdProblemFrom(error); say(`원본을 받지 못했어요: ${gdriveErrorText(error)}`, true); return false; }
   const saved = await phone.save(blob, item.name || '');
   if (!saved.ok) { say(saved.error === 'big' || saved.error === 'type' ? cannot : '폰에 저장하지 못했어요.', true); return false; }
-  say(word('폰에 저장했어요(사진첩 노조+ 폴더).'));
+  say('폰에 저장했어요(사진첩).');
   return true;
 }
 // 원본 받기: 짧게 사는 주소로 브라우저가 바로 받는다(파일이 Web2 서버를 거치지 않음, 저장은 기기 받은 파일 폴더).
@@ -2114,7 +2114,7 @@ async function editOne(item) {
       res = await phone.edit(item);
       if (!res.ok && res.error === 'none' && item.kind !== 'phone') {
         editAsk = {id:item.id, at:Date.now()};
-        say(word('폰에 없는 사진이에요. [수정]을 한 번 더 누르면 원본을 폰(사진첩 노조+ 폴더)에 받아 수정해요.'));
+        say('폰에 없는 사진이에요. [수정]을 한 번 더 누르면 원본을 폰 사진첩에 받아 수정해요.');
         return;
       }
     }
@@ -2204,7 +2204,7 @@ function openViewer(index, own = null) {
     // PHO2: 같은 한 줄(remain)을 지운 뒤 크게 보기 알림에도 붙인다(폰은 단추 설명이 안 보여서).
     deletable:item => withRemain(item, item?.kind === 'phone' ? {ok:phone.state().trash, title:phone.state().trash ? '폰 휴지통으로' : photoOffWhy('delete', 'phone')}
       : item?.kind === 'gdrive' ? {ok:gdUsable() && !busy, title:!gdUsable() ? photoOffWhy('delete', 'gdrive') : busy ? '다른 일을 하는 중이에요. 잠시 뒤 다시 눌러 주세요.' : '구글 드라이브 휴지통으로(확인 한 번)'}
-      : {ok:od.canDelete, title:od.canDelete ? 'WORK ON+ 휴지통으로' : photoOffWhy('delete', 'od')}),
+      : {ok:od.canDelete, title:od.canDelete ? `${APP_NAME} 휴지통으로` : photoOffWhy('delete', 'od')}),
     take:own?.take || takeOne, restore:own?.restore || restoreTaken, commit:own?.commit || commitOne,
     // S48-32: 폰 앱 크게 보기 한 장 [지우기]도 고른 사진 [지우기]와 같은 판단(두 갈래 창). 두 갈래가 아니면 plain(예전 5초 되돌리기).
     // 요청 4249: 폴더 안 처음 몇 장(own) 크게 보기도 같은 판단 한 곳(전에는 5초 뒤 확인 창이 따로 떴다). 창은 바로, 지우기는 뒤에서.
@@ -3739,7 +3739,7 @@ async function phoneOpGo(anchor, op, done, after = null, undo = null) {
   if (busy || !phoneOps()) return null;
   if (!phone.state().manage && !manageAsked) {
     manageAsked = true;
-    if (await askConfirm(anchor, {text:"폰 폴더를 바꿀 때 매번 묻지 않게 '미디어 관리 허용'을 켤까요?", note:word('설정에서 WORK ON+의 미디어 관리 허용을 켜고 돌아와 다시 눌러 주세요. 안 켜면 바꿀 때마다 폰이 확인 창을 띄워요.'), ok:'설정 열기'})) { phone.manage(); return null; }
+    if (await askConfirm(anchor, {text:"폰 폴더를 바꿀 때 매번 묻지 않게 '미디어 관리 허용'을 켤까요?", note:word`설정에서 ${APP_NAME}의 미디어 관리 허용을 켜고 돌아와 다시 눌러 주세요. 안 켜면 바꿀 때마다 폰이 확인 창을 띄워요.`, ok:'설정 열기'})) { phone.manage(); return null; }
   }
   busy = true; paintSelect();
   let res;

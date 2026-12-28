@@ -8,7 +8,7 @@
 //   client_id·되돌아갈 주소가 정확히 같을 때만 봇 연결로 받고, 허락 뒤에도 그 등록된 주소로만 따라간다. 그 밖의 요청은 위 Claude 검사 그대로다.
 import {waitInlineHtml} from '../wait-state.js';
 import {authorizationPath, consentPath, validAuthorizationId, safeConsentRedirect, isDelegatedToken, settingsState, readDetails, consentRefusal, REFUSE, BOT_KIND, botClients, botClientFor} from '../mcp-read-model.mjs';
-import {word} from '../brand/brand.mjs';
+import {word, APP_NAME} from '../brand/brand.mjs';
 import {myFeaturesOrNull} from '../my-features.js';
 
 const $ = s => document.querySelector(s);
@@ -51,7 +51,7 @@ function bindActions(id, rt, bots) {
 
 function renderBot(bot, id, rt) {
   $('#mcCard').innerHTML = word`<h1>${esc(title)}</h1>
-<p class="mc-lead"><b>${esc(bot.name || '텔레그램 봇')}</b>이 내 WORK ON+ 기록에 <b>읽기와 내가 명령한 쓰기</b>를 해요.</p>
+<p class="mc-lead"><b>${esc(bot.name || '텔레그램 봇')}</b>이 내 ${APP_NAME} 기록에 <b>읽기와 내가 명령한 쓰기</b>를 해요.</p>
 <div class="mc-list">
 <div class="mc-row"><span class="mc-k">할 수 있는 것</span><span class="mc-v">내가 봇 방에 쓴 명령으로 기록 읽기·만들기·수정, 삭제는 휴지통으로. 내 프로필에서 켠 영역(일기·통화·녹음·잊지 말기 원문·가족 방)</span></div>
 <div class="mc-row"><span class="mc-k">할 수 없는 것</span><span class="mc-v">남에게 보내기, 공유, 영구 삭제, 꺼 둔 영역, 앱 잠금을 건 영역·잠근 폴더</span></div>
@@ -78,8 +78,8 @@ async function readWrite(rt) {
 }
 
 function render(details, settings, id, rt, {write, send}) {
-  const off = settings.enabled ? '' : word('<p class="mc-note">허락한 뒤 WORK ON+ 내 프로필 › Claude 연결을 켜야 읽기가 시작돼요.</p>');
-  const who = word`<b>${esc(details.clientName || 'Claude')}</b>(claude.ai)가 내 WORK ON+ 기록을 `;
+  const off = settings.enabled ? '' : word`<p class="mc-note">허락한 뒤 ${APP_NAME} 내 프로필 › Claude 연결을 켜야 읽기가 시작돼요.</p>`;
+  const who = word`<b>${esc(details.clientName || 'Claude')}</b>(claude.ai)가 내 ${APP_NAME} 기록을 `;
   const lead = {
     no: '<b>읽기만</b> 해요. 쓰기·삭제·보내기는 할 수 없어요.',
     on: '<b>읽고, 내가 대화에서 시킨 것을 써요</b>. 삭제는 휴지통으로만 가요.',
@@ -125,7 +125,7 @@ async function start() {
   const details = readDetails(raw, bots);
   if (details.kind === 'redirect') { go(details.url, bots); return; }
   const bot = botClientFor(details, bots);
-  if (bot) { title = '텔레그램 봇 연결'; document.title = word('텔레그램 봇 연결 · WORK ON+'); }
+  if (bot) { title = '텔레그램 봇 연결'; document.title = word`텔레그램 봇 연결 · ${APP_NAME}`; }
   const problem = consentRefusal({details, owner, settings, bots});
   if (problem) { refuse(problem); return; }
   if (bot) renderBot(bot, id, rt); else render(details, settings, id, rt, await readWrite(rt));

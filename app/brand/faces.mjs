@@ -2,12 +2,14 @@
 // DOM·네트워크·기기 저장소 없음. 어떤 얼굴인지는 빌드가 정한다(app/brand/face.mjs 한 줄, scripts/brand-face.mjs가 고쳐 씀).
 // 실행 중 사용자 조작·주소·로컬 저장으로 바뀌지 않는다.
 //
-// 앱 이름은 WORK ON+(2026-11-21 07:35 사용자 확정, 그 전 WORK ON 11-20 22:22, 옛 가칭 기록+), 아이콘은 표장 A 'W를 품은 원'에 + 를 단 판
-// (11-21 07:35 확정, + 가운데가 원 테두리 위, app/app-icon.svg,
-// scripts/app-icon/build-app-icons.py). 앱 이름·아이콘은 사람별 이름 바꾸기 대상이 아니다(app/brand/custom-words-model.mjs 칸 밖).
-// nojo  = 지금 운영 빌드(이름 WORK ON+, 지금 화면 단어 그대로). 단어표가 비어 있어 모든 글자가 지금 그대로다(tests/brand-faces.test.mjs).
+// 앱 이름은 복둥닷컴(2026-12-29 사용자 결정 BRAND-복둥닷컴 — 팔지 않는 개인용 앱. 그 전 이름 WORK ON+). 보이는 이름은 아래 NAME 한 줄에서만 나온다:
+//   화면 JS는 brand.mjs의 APP_NAME·appName('은')(조사를 받침에 맞춤)을 쓰고 이름을 글자로 적지 않는다. 불러오기를 쓸 수 없는 곳(HTML·설치 정보·
+//   옛 브라우저용 다리 두 파일)만 같은 글자를 적으며, tests/brand-app-name.test.mjs가 NAME과 같은지와 옛 이름이 남지 않았는지를 본다.
+// 아이콘 기본은 강아지 그림 00에 먹색 바탕(app/app-icon.svg, scripts/app-icon/build-app-icons.py). 사람마다 고른 그림·바탕색은 app/app-icon.js.
+// 앱 이름은 사람별 이름 바꾸기 대상이 아니다(app/brand/custom-words-model.mjs 칸 밖).
+// nojo  = 저장소 그대로의 얼굴(지금 화면 단어 그대로). 단어표가 비어 있어 모든 글자가 지금 그대로다(tests/brand-faces.test.mjs).
 //         얼굴 id 'nojo'는 빌드·시험이 부르는 이름이라 그대로 둔다.
-// girok = WORK ON+ 기본 단어 빌드(노조 색 단어를 뺀 얼굴, app/brand/girok-words.mjs). 이름·아이콘은 nojo와 같다.
+// girok = 기본 단어 빌드(운영 배포)(노조 색 단어를 뺀 얼굴, app/brand/girok-words.mjs). 이름·아이콘은 nojo와 같다.
 // 노조 공간 앱 노조+(공지·투표 등)는 나중에 얼굴을 따로 더한다. 그때 쓸 옛 아이콘(J10)은 scripts/app-icon/nojoplus-j10.svg.
 //
 // menu: 켜진 메뉴 id(app/menu-model.mjs ITEMS의 id). views: 켜진 화면(라우터 이름).
@@ -22,14 +24,18 @@ const ALL_VIEWS = Object.freeze(['home', 'basket', 'reading', 'calendar', 'tasks
 // 기록+에서 빠지는 것(계획 '남기는 것 / 빼는 것'): News·아스날, 통화·텔레그램(원래 운영자 전용). 브리핑 룸(brief)은 화면이 없어졌다(V93-FT1).
 const GIROK_OFF = Object.freeze(['outside', 'recs', 'arsenal', 'calls', 'telegram']); // recs(READ-추천 ③): 읽을 거리(outside)와 같은 기능 키라 같이 빠진다
 
+/** 화면에 보이는 앱 이름. 바꿀 때는 이 한 줄 + HTML·설치 정보(tests/brand-app-name.test.mjs가 어긋난 곳을 알려 준다). */
+export const NAME = '복둥닷컴';
+const DESCRIPTION = `${NAME} — 일정·할 일·노트·자료를 한곳에`;
+
 export const DEFAULT_FACE = 'nojo';
 
 export const FACES = Object.freeze({
   nojo: Object.freeze({
     id: 'nojo',
-    name: 'WORK ON+',
-    shortName: 'WORK ON+',
-    description: 'WORK ON+ — 일정·할 일·노트·자료를 한곳에',
+    name: NAME,
+    shortName: NAME,
+    description: DESCRIPTION,
     icon: 'app/app-icon.svg',
     themeColor: '#f3f1ea',
     backgroundColor: '#f3f1ea',
@@ -39,15 +45,15 @@ export const FACES = Object.freeze({
   }),
   girok: Object.freeze({
     id: 'girok',
-    name: 'WORK ON+',
-    shortName: 'WORK ON+',
-    description: 'WORK ON+ — 일정·할 일·노트·자료를 한곳에',
+    name: NAME,
+    shortName: NAME,
+    description: DESCRIPTION,
     icon: 'app/app-icon.svg',
     themeColor: '#eef0f1',
     backgroundColor: '#eef0f1',
     menu: Object.freeze(ALL_MENU.filter(id => !GIROK_OFF.includes(id))),
     views: Object.freeze(ALL_VIEWS.filter(id => !GIROK_OFF.includes(id))),
-    words: GIROK_WORDS
+    words: Object.freeze({...GIROK_WORDS, '노조 플러스': NAME, '노조플러스': NAME, '노조+': NAME}) // 옛 앱 이름이 든 글자도 지금 이름으로
   })
 });
 
@@ -68,6 +74,10 @@ function particleAfter(to, rest) {
     if ((rest[0] === withFinal || rest[0] === noFinal) && !isSyllable(rest[1])) return [batchim ? withFinal : noFinal, 1];
   }
   return null;
+}
+/** 말 뒤에 조사를 붙인다. 조사는 받침에 맞춘다: withJosa('복둥닷컴', '는') → '복둥닷컴은'. 한글로 끝나지 않으면 준 조사 그대로. */
+export function withJosa(text, josa = '') {
+  return text + (particleAfter(text, josa)?.[0] ?? josa);
 }
 const escape = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const finders = new WeakMap();
