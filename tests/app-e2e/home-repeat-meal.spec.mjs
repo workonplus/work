@@ -89,8 +89,7 @@ for (const [width, height] of [[412, 915], [884, 1104], [1280, 900]]) {
     await expect(meal(page).locator('[data-meal-slot-total]')).toHaveText('아침 822kcal · 탄 69.1 · 단 37.2 · 지 44g');
     await expect(meal(page).locator('[data-meal-total]')).toHaveText('오늘 822kcal · 탄 69.1 · 단 37.2 · 지 44g');
     await expect(chip(page, '식사')).toHaveAttribute('aria-pressed', 'true');
-    await meal(page).locator('[data-meal-save]').click();
-    await expect(page.locator('.kptu-notice').filter({ hasText: '저장했어요.' })).toBeVisible();
+    await expect(meal(page).locator('[data-meal-save]')).toHaveAttribute('data-save-state', 'saved'); // SAVE1: 저절로 저장이 끝나면 꺼짐(✓)
     await expect.poll(() => f.state.entries.filter(e => e.day === TODAY && e.kind === 'meal').map(e => ({ est: !!e.estimated, data: e.data }))).toEqual([{ est: false, data: { slot: 'breakfast', items: PASTED } }]);
     expect(f.state.aiCalls).toEqual([]); // 앱 안에서 읽는다(AI 호출 없음)
     // 이름을 바꿔도 붙여 넣은 숫자는 추정으로 덮지 않는다(#4323).
@@ -235,7 +234,7 @@ test('412: 식사 — 음식 찾기(참고 표) = 1인분 숫자 그대로 한 �
 const textAi = (kcal = 320) => async body => ({ body: { ok: true, kind: 'meal_photo', food: true, items: [{ name: body.name, amount: body.amount, kcal, carb_g: 50, protein_g: 10, fat_g: 8 }] } });
 const num = (page, i, k) => meal(page).locator(`[data-meal-item="${i}"] [data-meal-k="${k}"]`);
 
-test('412: 식사 [저장] — 눌러도 자동 저장 그대로, 성공하면 알림 한 번, 서버 오류면 오류 알림 + [다시 시도]로 저장됨', async ({ page }) => {
+test('412: 식사 [저장] — 저절로 저장되면 꺼지고(SAVE1), 고쳐서 누르면 알림 한 번, 서버 오류면 켜진 채 오류 알림 + [다시 시도]로 저장됨', async ({ page }) => {
   const f = await boot(page, 412, 915);
   await chip(page, '식사').click();
   await meal(page).locator('[data-meal-q]').fill('볶음');
@@ -243,7 +242,8 @@ test('412: 식사 [저장] — 눌러도 자동 저장 그대로, 성공하면 �
   await expect.poll(() => writes(f.state, 'app_repeat_entries').length).toBe(1); // 자동 저장은 그대로
   const save = meal(page).locator('[data-meal-save]');
   await expect(save).toHaveText('저장');
-  await save.click();
+  await expect(save).toBeDisabled();
+  await num(page, 0, 'kcal').fill('550'); await save.click();
   await expect(page.locator('.kptu-notice').filter({ hasText: '저장했어요.' })).toBeVisible();
   // 서버가 저장을 거절하는 동안: 숫자를 고치면 자동 저장이 실패하고 [저장]도 실패 알림만(성공 알림 없음).
   f.state.entryFail = true;
@@ -465,7 +465,7 @@ for (const [width, height] of [[412, 915], [1280, 900]]) {
     await it0.locator('[data-meal-k="fat_g"]').press('Enter');
     await it0.locator('[data-meal-k="name"]').fill('가상 도시락');
     await it0.locator('[data-meal-k="name"]').press('Enter');
-    await meal(page).locator('[data-meal-save]').click();
+    await expect(meal(page).locator('[data-meal-save]')).toBeDisabled(); // SAVE1: 칸을 떠나며 저장이 끝남
     await expect.poll(() => f.state.entries.filter(e => e.day === TODAY && e.kind === 'meal').map(e => ({ est: !!e.estimated, items: e.data.items }))).toEqual([{ est: false, items: [{ name: '가상 도시락', amount: '1인분', kcal: 700, carb_g: 90, protein_g: 30, fat_g: 20 }] }]);
     await expect(meal(page).locator('[data-meal-slot-total]')).toHaveText(/700kcal · 탄 90 · 단 30 · 지 20g/);
     await expect(meal(page).locator('[data-meal-total]')).toHaveText('오늘 700kcal · 탄 90 · 단 30 · 지 20g');
