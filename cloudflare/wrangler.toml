@@ -44,6 +44,17 @@ custom_domain = true
 pattern = "share.workonplus.com"
 custom_domain = true
 
+# BRAND-복둥닷컴 ③ (docs/design/domain-bokdoong.md): the blog and the share page on their own hosts under bokdoong.com, so
+# neither shares an origin with the app. Cloudflare makes the DNS record and certificate for both on deploy; a record with the
+# same name that already exists stops the deploy, so check the zone first.
+[[routes]]
+pattern = "blog.bokdoong.com"
+custom_domain = true
+
+[[routes]]
+pattern = "share.bokdoong.com"
+custom_domain = true
+
 # SHARE-미리보기제목: share links (/work/share/?t=<link value>) reach this Worker, and Workers Logs would store each
 # request URL. Keep invocation logs off so link values are not kept in Cloudflare's log store.
 [observability]

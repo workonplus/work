@@ -327,7 +327,8 @@ test('read is neither routed to the shared Worker nor proxied by it', async () =
   const routes = [...config.matchAll(/^pattern = "([^"]+)"$/gm)].map((match) => match[1]);
   assert.deepEqual(routes, [
     'bokdoong.com', 'work.bokdoong.com', 'desk.bokdoong.com', 'arsenal.bokdoong.com',
-    'nojoplus.com', 'www.nojoplus.com', 'workonplus.com', 'www.workonplus.com', 'share.workonplus.com'
+    'nojoplus.com', 'www.nojoplus.com', 'workonplus.com', 'www.workonplus.com', 'share.workonplus.com',
+    'blog.bokdoong.com', 'share.bokdoong.com'
   ]);
   for (const path of ['/', '/favicon.ico', '/read-think-write/records/?tab=recent']) {
     const { response, calls } = await request(`https://read.bokdoong.com${path}`);
@@ -1423,6 +1424,74 @@ test('blog: its own files are served on bokdoong.com only, with the same hardeni
     assert.equal(other.calls.length, 0, host);
     assert.notEqual(other.response.headers.get('Content-Security-Policy'), "frame-ancestors 'none'", host);
   }
+});
+// BRAND-복둥닷컴 ③ (docs/design/domain-bokdoong.md): the blog's own host answers the blog and nothing else.
+test('blog.bokdoong.com: /, /board/<key>, /post/<key> and its files are the blog; every other address is 404', async () => {
+  for (const path of ['/', '/?utm=x', '/board/0123456789', '/board/0123456789?page=2', '/post/abcdef0123', '/post/abcdef0123?fb=1']) {
+    for (const method of ['GET', 'HEAD']) {
+      const { response, calls } = await request(`https://blog.bokdoong.com${path}`, { method, upstream: BLOG_HTML() });
+      assert.equal(response.status, 200, path);
+      assert.deepEqual(calls.map(call => call.url), ['https://workonplus.github.io/work/blog/index.html'], path);
+      assert.equal(calls[0].headers.get('Cookie'), null, path);
+      assert.equal(response.headers.get('Cache-Control'), 'no-store', path);
+      assert.equal(response.headers.get('X-Robots-Tag'), 'noindex, nofollow, noarchive', path);
+      assert.equal(response.headers.get('Content-Security-Policy'), "frame-ancestors 'none'", path);
+      assert.equal(response.headers.get('Set-Cookie'), null, path);
+    }
+  }
+  const { BLOG_FILES } = await import('../../cloudflare/bokdoong-router.mjs');
+  for (const path of BLOG_FILES) {
+    const { response, calls } = await request(`https://blog.bokdoong.com${path}`, { upstream: new Response('x') });
+    assert.equal(response.status, 200, path);
+    assert.equal(new URL(calls[0].url).pathname, path);
+  }
+  // The app, its sign-in pages, the share page, short addresses, about and Web1 are not on this host.
+  for (const path of ['/work/app/', '/work/app', '/work/app/app.js', '/work/app/login/', '/work/app/native-callback.html', '/work/app/onedrive-return.html',
+    '/work/share/', '/work/about/', '/work/', '/work/blog/', '/favicon.ico', `/s/${SLUG}`, '/cc-board', '/board/', '/post/ABCDEF0123', '/post/abcdef0123/x',
+    '/work/app/?google=error&native=android']) {
+    const { response, calls } = await request(`https://blog.bokdoong.com${path}`, { upstream: BLOG_HTML() });
+    assert.equal(response.status, 404, path);
+    assert.equal(response.headers.get('Location'), null, path);
+    assert.equal(calls.length, 0, path);
+  }
+  const http = await request('http://blog.bokdoong.com/post/abcdef0123');
+  assert.equal(http.response.status, 301);
+  assert.equal(http.response.headers.get('Location'), 'https://blog.bokdoong.com/post/abcdef0123');
+  assert.equal((await request('https://blog.bokdoong.com/', { method: 'POST' })).response.status, 405);
+});
+test('blog.bokdoong.com: a preview bot gets the card with the new address; look-alike hosts are not served', async () => {
+  const page = () => new Response('<!doctype html><html><head><title>블로그</title></head></html>', { headers: { 'Content-Type': 'text/html' } });
+  const { text } = await shareRequest('https://blog.bokdoong.com/post/abcdef0123', { page,
+    read: () => Response.json({ ok: true, page: { title: '제목', image: true } }) });
+  assert.ok(text.includes('<meta property="og:url" content="https://blog.bokdoong.com/post/abcdef0123">'));
+  assert.ok(text.includes('<meta property="og:image" content="https://blog.bokdoong.com/post/abcdef0123/preview-image">'));
+  for (const host of ['blog.bokdoong.com.evil.example', 'xblog.bokdoong.com', 'www.blog.bokdoong.com', 'blog.workonplus.com',
+    'share.bokdoong.com.evil.example', 'xshare.bokdoong.com', 'www.share.bokdoong.com', 'share.nojoplus.com', 'app.bokdoong.com', 'bokdoong.com.evil.example']) {
+    for (const path of ['/', '/work/share/', '/work/app/']) {
+      const { response, calls } = await request(`https://${host}${path}`);
+      assert.equal(response.status, 404, host + path);
+      assert.equal(calls.length, 0, host + path);
+    }
+  }
+});
+// BRAND-복둥닷컴 ③: the share page's second host has exactly the same allow list as share.workonplus.com.
+test('share.bokdoong.com answers the share page and its files like share.workonplus.com, and nothing else', async () => {
+  const { SHARE_APP_FILES } = await import('../../cloudflare/bokdoong-router.mjs');
+  for (const path of ['/work/share/', '/work/share/share.js', '/work/share/frame.html', '/work/favicon.svg', ...SHARE_APP_FILES,
+    '/', '/work/share?t=x', '/work/app/', '/work/app/app.js', '/work/app/login/', '/work/about/', '/work/', `/s/${SLUG}`, '/favicon.ico']) {
+    const seen = {};
+    for (const host of ['share.workonplus.com', 'share.bokdoong.com']) {
+      const { response, calls } = await request(`https://${host}${path}`, { upstream: new Response('x') });
+      seen[host] = [response.status, (response.headers.get('Location') || '').replace(host, 'HOST'), response.headers.get('Cache-Control'),
+        calls.map(call => call.url).join()];
+    }
+    assert.deepEqual(seen['share.bokdoong.com'], seen['share.workonplus.com'], path);
+  }
+  assert.equal((await request('https://share.bokdoong.com/work/share/')).response.status, 200);
+  assert.equal((await request('https://share.bokdoong.com/work/app/app.js')).response.status, 404);
+  const card = await shareRequest(`https://share.bokdoong.com/work/share/?s=${SLUG}`, { read: () => Response.json({ ok: true, page: { title: '제목', image: true } }) });
+  assert.equal(ogTitle(card.text), '제목');
+  assert.ok(card.text.includes(`content="https://share.bokdoong.com/work/share/preview-image?s=${SLUG}"`));
 });
 test('blog: the served file list matches the page import graph exactly (no drift, nothing extra)', async () => {
   const { BLOG_FILES } = await import('../../cloudflare/bokdoong-router.mjs');

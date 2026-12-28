@@ -15,7 +15,9 @@ const SERVICES = Object.freeze({
   // BLOG 주소 ①(docs/design/blog.md 6-4 ①, 요청 #3650): the new share address. Only the share page, the few app files it
   // draws with and favicon.svg are answered here (allowedPath); everything else is 404. It is a different origin from the
   // app (workonplus.com), so a fault in the page that draws shared writing never reaches the app's sign-in.
-  'share.workonplus.com': { root: '/work/share/', prefix: '/work/share/' }
+  'share.workonplus.com': { root: '/work/share/', prefix: '/work/share/' },
+  // BRAND-복둥닷컴 ③(docs/design/domain-bokdoong.md): the share address under the new app address. Same allow list, same rules.
+  'share.bokdoong.com': { root: '/work/share/', prefix: '/work/share/' }
 });
 
 // DOMAIN-주소이전 ①-D1: Web2 (/work/app/**) is served on bokdoong.com only, with the Web2 rules (HTML freshness,
@@ -84,6 +86,10 @@ export function bokdoongForward(host, incoming) {
 // listed exactly below and pinned by tests/domain/bokdoong-router.test.mjs) are served from Pages on bokdoong.com only.
 // Nothing else changes: every other bokdoong.com address keeps its old answer (notice, 302 forward, /s/ short address).
 // Undo: deploy the previous Worker version (bokdoong.com / answers the moved notice again).
+// BRAND-복둥닷컴 ③: blog.bokdoong.com answers the same blog and nothing else (its own origin, never the app's). It opens first,
+// while bokdoong.com still answers the blog too, so the move itself (bokdoong.com becoming the app) breaks no link.
+export const BLOG_NEW_HOST = 'blog.bokdoong.com';
+const BLOG_HOSTS = Object.freeze(new Set([WEB2_HOST, BLOG_NEW_HOST]));
 const BLOG_PAGE = '/work/blog/index.html';
 const BLOG_KEY_PATH = /^\/(?:board|post)\/[0-9a-f]{10}$/;
 export const BLOG_FILES = Object.freeze([
@@ -97,7 +103,7 @@ const BLOG_HEADERS = Object.freeze([
 ]);
 
 export function blogRoute(host, path) {
-  if (host !== WEB2_HOST) return null;
+  if (!BLOG_HOSTS.has(host)) return null;
   if (path === '/' || BLOG_KEY_PATH.test(path)) return { page: true, upstream: BLOG_PAGE };
   if (BLOG_FILES.includes(path)) return { page: path === BLOG_PAGE, upstream: path };
   return null;
@@ -109,7 +115,7 @@ export function blogRoute(host, path) {
 const BLOG_POST_ONLY = /^\/post\/([0-9a-f]{10})$/;
 const BLOG_IMAGE_ONLY = /^\/post\/([0-9a-f]{10})\/preview-image$/;
 
-async function blogResponse(request, route, incoming, previewKey = null) {
+async function blogResponse(request, route, incoming, host, previewKey = null) {
   // The page is one static file: no ?query reaches Pages for it. Its scripts and styles keep their ?v= (content hash).
   const originUrl = new URL(route.upstream, PAGES_ORIGIN);
   if (!route.page || route.upstream !== BLOG_PAGE) originUrl.search = incoming.search;
@@ -127,7 +133,7 @@ async function blogResponse(request, route, incoming, previewKey = null) {
   if (info && upstream.status === 200) {
     const html = await upstream.text();
     for (const name of ['Content-Length', 'Content-Encoding', 'ETag', 'Last-Modified']) headers.delete(name);
-    return new Response(withBlogPreview(html, info, previewKey), { status: 200, headers });
+    return new Response(withBlogPreview(html, info, previewKey, host), { status: 200, headers });
   }
   return new Response(request.method === 'HEAD' ? null : upstream.body, { status: upstream.status === 200 ? 200 : 404, headers });
 }
@@ -227,7 +233,9 @@ export const SHARE_APP_FILES = Object.freeze([
 // still get the card and its picture on the old host, so cards of links already sent keep working.
 export const SHARE_NEW_HOST = 'share.workonplus.com';
 export const SHARE_OLD_HOST = 'work.bokdoong.com';
-export const SHARE_HOSTS = Object.freeze(new Set([SHARE_OLD_HOST, SHARE_NEW_HOST]));
+// Hosts that serve the share page itself (each with the same allow list). Links already sent keep their own address.
+const SHARE_PAGE_HOSTS = Object.freeze(new Set([SHARE_NEW_HOST, 'share.bokdoong.com']));
+export const SHARE_HOSTS = Object.freeze(new Set([SHARE_OLD_HOST, ...SHARE_PAGE_HOSTS]));
 
 // Old share address → the same path and ?query on the new share host (301), for everything under /work/share except the card
 // picture. "/work/share" without the slash goes straight to "/work/share/" (GitHub Pages would drop the link value).
@@ -300,7 +308,8 @@ function web1ClosedResponse(method) {
 }
 
 function allowedPath(host, path) {
-  if (host === SHARE_NEW_HOST) {
+  if (host === BLOG_NEW_HOST) return false;
+  if (SHARE_PAGE_HOSTS.has(host)) {
     return path.startsWith(SERVICES[host].prefix) || SHARE_APP_FILES.includes(path) || path === '/work/favicon.svg';
   }
   if (web2Host(host)) {
@@ -577,9 +586,9 @@ async function sharePreview(originUrl, init, ask, host) {
 }
 
 // info = {title, description?, image?}. The blog page has no card tags of its own, so they are added (HTML-escaped).
-export function withBlogPreview(html, info, key) {
+export function withBlogPreview(html, info, key, host = WEB2_HOST) {
   const safe = escapeHtml(info.title);
-  const page = `https://${WEB2_HOST}/post/${key}`;
+  const page = `https://${BLOG_HOSTS.has(host) ? host : WEB2_HOST}/post/${key}`;
   const tags = [
     '<meta property="og:type" content="article">', '<meta property="og:locale" content="ko_KR">',
     `<meta property="og:title" content="${safe}">`, `<meta name="twitter:title" content="${safe}">`,
@@ -618,7 +627,7 @@ export default {
     const incoming = new URL(request.url);
     const host = incoming.hostname.toLowerCase();
     const wwwTarget = Object.hasOwn(WWW_HOSTS, host) ? WWW_HOSTS[host] : null;
-    if (!SERVICES[host] && !web2Host(host) && !wwwTarget) return new Response('Not found', { status: 404 });
+    if (!SERVICES[host] && !web2Host(host) && host !== BLOG_NEW_HOST && !wwwTarget) return new Response('Not found', { status: 404 });
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       return new Response('Method not allowed', { status: 405, headers: { Allow: 'GET, HEAD' } });
     }
@@ -645,11 +654,11 @@ export default {
       return new Response(null, { status: 302, headers: {
         Location: movedTarget(incoming, { keepHandoff: true }), 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
     }
-    const blogImage = host === WEB2_HOST && !incoming.search ? BLOG_IMAGE_ONLY.exec(incoming.pathname) : null;
+    const blogImage = BLOG_HOSTS.has(host) && !incoming.search ? BLOG_IMAGE_ONLY.exec(incoming.pathname) : null;
     if (blogImage) return blogPreviewImage(request, blogImage[1]);
     const blog = blogRoute(host, incoming.pathname);
     const blogBot = blog && request.method === 'GET' && !incoming.search && previewBot(request) ? BLOG_POST_ONLY.exec(incoming.pathname) : null;
-    if (blog && !(incoming.pathname === '/' && incoming.search)) return blogResponse(request, blog, incoming, blogBot ? blogBot[1] : null);
+    if (blog && !(host === WEB2_HOST && incoming.pathname === '/' && incoming.search)) return blogResponse(request, blog, incoming, host, blogBot ? blogBot[1] : null);
     if (movedNotice(host, incoming.pathname)) return movedNoticeResponse(incoming, host, request.method);
     if (movesToWeb2(host, incoming.pathname)) return web2Redirect(incoming, host);
     if (incoming.pathname === '/' && SERVICES[host]) {
