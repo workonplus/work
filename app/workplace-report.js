@@ -87,14 +87,22 @@ async function saveReport(finalize){
   finally{a.pending=false;a.finish();if(e.request===a&&reportCurrent(e))reportBusy(false)}
 }
 
-function select(id){if(!id)return;if(id!==currentOrgId){reportView++;modal(false)}currentOrgId=id;install();load().catch(console.error)}
+// CC151-B: 이 목록은 조직 상세 맨 아래 작은 탭 [이전 요약] 안이라, 그 자리가 화면 가까이 왔을 때 읽는다. 그 전에는 앞 조직의 목록을 남기지 않고 기다림을 둔다.
+function select(id){
+  if(!id)return;
+  if(id!==currentOrgId){reportView++;reportRead++;modal(false);reports=[];install();const box=document.querySelector('#warReports');if(box)box.innerHTML=globalThis.KPTUWait?.waitHtml?.({rows:2})||''}
+  currentOrgId=id;install();
+  const view=reportView,read=()=>{if(id===currentOrgId&&view===reportView)load().catch(err=>{console.error(err);if(id===currentOrgId&&!reports.length)failed()})};
+  import('./photo-queue.mjs').then(({whenNear})=>whenNear(document.querySelector('#wdMoreSec'),read,'600px 0px')).catch(read);
+}
+function failed(){const box=document.querySelector('#warReports');if(box)box.innerHTML=globalThis.KPTUWait?.failHtml?.({retry:'data-war-retry'})||'주간 보고를 불러오지 못했어요.'}
 function bind(){
   window.addEventListener('kptu:session-changed',()=>{if(reportSameScope(reportObservedScope))return;reportObservedScope=null;reportAttempts.clear();reportView++;reportRead++;modal(false);editingReport=null;reports=[];currentOrgId=null;document.querySelector('#warSummary').value='';document.querySelector('#warDetail').value=''});
   window.addEventListener('kptu:view-changed',()=>{reportView++;modal(false)});
   window.addEventListener('kptu:dialog-closed',event=>{if(['warDraftModal','wdModal'].includes(event.detail?.modal?.id)){reportSequence++;reportEditor=null}});
 
   window.addEventListener('kptu:workplace-detail-rendered',event=>select(event.detail?.id));
-  document.addEventListener('click',event=>{const button=event.target.closest?.('[data-war-detail]');if(button)detail(button.dataset.warDetail)});
+  document.addEventListener('click',event=>{const button=event.target.closest?.('[data-war-detail]');if(button)detail(button.dataset.warDetail);else if(event.target.closest?.('[data-war-retry]'))load().catch(err=>{console.error(err);failed()})});
 }
 async function init(){
   if(!(await rt.session.ensure()))return;

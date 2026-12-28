@@ -27,8 +27,9 @@ import {quickAct, freshRead} from './quick-act.js';
 import {bindSelectZone} from './text-select-bar.js';
 import {bindRowSwipe, EDIT, DELETE} from './row-swipe.js';
 import {paintMarks, bindMarks, sourceMarks, markActions, loadHighlights, onHighlights, noteFromSelection, revealMark} from './text-highlights.js';
-import {buildIndex, rawRows, peopleRows, chipsOf, cleanName, linkKey, dayShort, NAME_ERROR_TEXT, SENDER_FAIL_TEXT, MERGE_NOTE, MERGE_BOTH_KEYED} from './tg-sender-model.mjs';
-import {readSenders, setSenderName, mergeSenders, forgetSender, setSenderSelf} from './tg-sender-data.js';
+import {rawRows, cleanName, linkKey, dayShort, NAME_ERROR_TEXT, SENDER_FAIL_TEXT, MERGE_NOTE, MERGE_BOTH_KEYED} from './tg-sender-model.mjs';
+import {createSenderStore} from './tg-sender-store.js';
+import {setSenderName, mergeSenders, forgetSender, setSenderSelf} from './tg-sender-data.js';
 import {lineOf, rdKey, splitRdKey, liveLines, groupLines, neighborDays, daysNeedingTitles, titleIndex, lineText, daySummary, openTarget, COPY_NOTE,
   firstWindow, olderWindow, reachedEnd, chunksOf, cleanFolderName, FOLDER_ERROR_TEXT, archivedRooms, withRoomState, pinnedRooms, withoutPinned, pinsWithoutLine,
   SWIPE_ACTIONS, ACTION_LABEL, LOAD_PLAN, SUMEDIT, SUMEDIT_TEXT, editMap, itemTarget, dayTarget, itemSummary, isItemEdited, applyLineEdit, dayEdit, cleanSummaryInput, cleanDayInput, dayPatch, sumEditErrorText, linesToText, rawFoldable, rawMoreKey} from './tg-day-model.mjs';
@@ -62,7 +63,7 @@ const UNDO_MS = 8000;
 
 // state.mode: live (방·날 목록) | archive (보관함) | trash (휴지통) | senders (보낸 사람 이름). state.folder: 칸 줄에서 고른 폴더('' = 전체). state.sel: 열린 방 상세 {room, day}. state.open: 원문을 펼친 소식 ID.
 let state = fresh(), run = 0, layer = null, shelfLayer = null, editLayer = null, undo = null, undoTimer = 0, followed = null;
-function fresh() { return {owner:'', loaded:false, missing:false, error:'', lines:[], from:'', end:false, titles:new Map(), pins:[], trashed:[], trashedDays:[], folders:[], rooms:new Map(), folder:'', fedit:null, mode:'live', days:[], orgs:[], mine:new Set(), sel:null, open:new Set(), more:new Set(), dcache:new Map(), raw:new Map(), link:null, senders:null, sidx:null, sedit:null, sman:null, edits:null, se:null, note:'', status:'', busy:false, asks:null, markRows:[], marks:new Map(), filter:'', seen:null, pinReady:false, pinLines:[], by:'', rsel:'', rshown:ROOM_DAY_PAGE, rbusy:false, rstop:false, placed:false, rexp:new Set(), find:freshFind(), found:''}; }
+function fresh() { return {owner:'', loaded:false, missing:false, error:'', lines:[], from:'', end:false, titles:new Map(), pins:[], trashed:[], trashedDays:[], folders:[], rooms:new Map(), folder:'', fedit:null, mode:'live', days:[], orgs:[], mine:new Set(), sel:null, open:new Set(), more:new Set(), dcache:new Map(), raw:new Map(), link:null, sedit:null, sman:null, edits:null, se:null, note:'', status:'', busy:false, asks:null, markRows:[], marks:new Map(), filter:'', seen:null, pinReady:false, pinLines:[], by:'', rsel:'', rshown:ROOM_DAY_PAGE, rbusy:false, rstop:false, placed:false, rexp:new Set(), find:freshFind(), found:''}; }
 function freshFind() { return {q:'', needle:'', busy:false, rows:null, error:''}; }
 
 function install() {
@@ -118,7 +119,7 @@ function startReads(from, today) {
     pins:() => readPinnedItems(rt).catch(() => []), trashed:() => readTrashedItems(lt).catch(() => []), trashedDays:() => readTrashedDays(lt).catch(() => []),
     asks:() => readTelegramAsks(lt).catch(() => null), marks:() => readLineMarks(from, today, lt).catch(() => []), seen:() => readSeenDays(from, today, lt).catch(() => null),
     titles:() => linesP.then(readTitlesOf).catch(() => null), pinLines:() => Promise.all([linesP, roomsP]).then(([ls, rs]) => readPinLines(rs.rooms, ls)).catch(() => []),
-    senders:() => readSenders(lt).catch(() => null),
+    senders:() => names.refresh(lt, {all:state.mode === 'senders'}),
   };
   const got = {};
   for (const name of [...LOAD_PLAN.first, ...LOAD_PLAN.later]) got[name] = reads[name]();
@@ -157,9 +158,8 @@ async function loadNow() {
 }
 // 늦게 오는 재료를 채우고 한 번 더 그린다. 그 사이 화면에서 바꾼 고정·휴지통은 덮지 않고(같은 목록일 때만 바꿈), '봤음'은 늦은 쪽을 남긴다.
 async function fillLater(reads, me, owner) {
-  const sendersWas = state.senders;
-  void reads.senders.then(data => {
-    if (me !== run || owner !== scopeOf(rt) || state.senders !== sendersWas) return; setSenders(data);
+  void reads.senders.then(() => {
+    if (me !== run || owner !== scopeOf(rt)) return;
     hold.afterHold(() => { if (me !== run) return; if (state.mode === 'senders') paintList(); if (state.sel || state.rsel) paintDetail(); });
   });
   const was = {trashed:state.trashed, trashedDays:state.trashedDays};
@@ -237,11 +237,9 @@ function markSeen(room, day) {
     paintList();
   });
 }
-function setSenders(data) { state.senders = data; state.sidx = data ? buildIndex(data.senders, data.links) : null; }
-async function reloadSenders() {
-  const owner = scopeOf(rt);
-  try { const data = await readSenders(rt); if (owner === scopeOf(rt)) setSenders(data); return true; } catch { return false; }
-}
+// 보낸 사람 이름표(tg-sender-store.js): 사람 줄은 목록과 함께, 방·날 줄은 펼친 원문의 날만, 전부는 [보낸 사람 이름] 관리 화면에서만 읽는다.
+const names = createSenderStore({rt});
+const reloadSenders = () => names.refresh(rt, {all:state.mode === 'senders', keep:true});
 async function ensureDetail() { const sel = state.sel; if (sel) await loadDay(sel.room, sel.day); }
 // 방·날 하나의 소식·요약을 읽어 둔다(날짜별 상세와 방별 상세가 같이 쓴다). 다 읽으면 그 날이 아직 보이는 동안만 다시 그린다.
 // 읽는 중인 날은 같은 읽기(약속)를 돌려준다 — 기다려야 하는 곳(줄 밀기 [수정] → 요약 수정 칸)이 같은 읽기를 한 번만 기다린다.
@@ -294,12 +292,16 @@ async function moreRoomDays() {
 }
 // 읽는 중인 원문은 같은 약속을 돌려준다(⋯ [원문 복사]·[원문 모두 선택]이 다 읽기를 기다림, S52-39). 이 탭 메모리만.
 const rawWait = new Map();
+// 이름 없는 사람이 있는 원문이면 [이름 붙이기] 상자의 칩 재료를 미리 읽어 둔다(누르면 바로, 칩까지 한 번에 열리게).
+function warmChips(at, text) { if (at && text && names.canName(at.room_key, at.day) && rawRows(telegramLines(text), names.index(), at.room_key, at.day, {canName:true}).some(l => l.tag)) void names.ensureRecent(); }
 function loadRaw(id) {
   if (state.raw.has(id)) return rawWait.get(id) || Promise.resolve();
   const raws = state.raw;
   raws.set(id, {loading:true});
   const p = (async () => {
-    try { const r = await readRaw(id, rt); raws.set(id, {raw_text:r?.raw_text || null}); }
+    // 그 방·그 날의 이름표를 함께 기다려 한 번에 그린다(A로 보였다가 이름으로 바뀌지 않게).
+    const at = itemOf(id), named = names.ensureDay(at?.room_key, at?.day);
+    try { const r = await readRaw(id, rt); await named; raws.set(id, {raw_text:r?.raw_text || null}); warmChips(at, r?.raw_text); }
     catch { raws.set(id, {error:true}); }
     rawWait.delete(id);
     if (state.raw === raws && state.open.has(id)) paintDetail();
@@ -355,8 +357,8 @@ function feditHtml() {
 const trashCount = () => state.trashed.length + state.trashedDays.length;
 function headHtml() {
   if (state.mode === 'senders') {
-    const n = state.senders ? state.senders.senders.length : 0;
-    return `<div class="feed-head"><button type="button" class="back-text" data-tg-shelf-back>‹ 소식</button><span class="feed-head-title">보낸 사람 이름${state.senders ? ` · ${n}명` : ''}</span></div>`;
+    const n = names.people()?.length || 0;
+    return `<div class="feed-head"><button type="button" class="back-text" data-tg-shelf-back>‹ 소식</button><span class="feed-head-title">보낸 사람 이름${names.people() ? ` · ${n}명` : ''}</span></div>`;
   }
   if (state.mode === 'archive') {
     return `<div class="feed-head"><button type="button" class="back-text" data-tg-shelf-back>‹ 소식</button><span class="feed-head-title">보관함 ${archivedRooms(state.rooms, state.lines).length}</span></div>`;
@@ -514,7 +516,7 @@ function rawHtml(r) {
   if (!raw || raw.loading) return waitHtml({rows:3});
   if (raw.error) return '<p class="feed-faint">원문을 불러오지 못했어요.</p>';
   if (!raw.raw_text) return emptyHtml('원문 없음 · 원본은 Drive');
-  const canName = !!state.senders && !!r.room_key && !!r.day, rows = rawRows(telegramLines(raw.raw_text), state.sidx, r.room_key, r.day, {canName});
+  const canName = names.canName(r.room_key, r.day), rows = rawRows(telegramLines(raw.raw_text), names.index(), r.room_key, r.day, {canName});
   const editing = state.sedit?.kind === 'raw' && state.sedit.rowId === r.id ? state.sedit.label : '';
   return `<div class="feed-raw${canName ? ' feed-raw-wide' : ''}" data-tg-raw>${rows.map((l, i) => rawLineHtml(l, editing, rawMoreKey(r.id, i))).join('')}</div>`;
 }
@@ -674,12 +676,12 @@ function rawLineHtml(l, editing, moreKey) {
 
 // ---------- 보낸 사람 이름 (TG-발언자이름)
 const roomLabelOf = key => state.lines.find(l => l.room_key === key)?.room_label || '다른 방';
-const peopleList = () => (state.senders ? peopleRows(state.senders.senders, state.senders.links, roomLabelOf) : []);
+const peopleList = () => names.rows(roomLabelOf);
 const personOf = id => peopleList().find(p => p.id === id) || null;
 const paintEdit = () => { if (state.sedit?.kind === 'person') paintList(); else paintDetail(); };
 function sboxHtml() {
   const e = state.sedit; if (!e) return '';
-  const chips = chipsOf(peopleList(), e.excludeId);
+  const chips = names.chips(e.excludeId);
   const chipHtml = chips.length ? `<div class="feed-chips" role="group" aria-label="이미 있는 사람">${chips.map(c => `<button type="button" class="ds-chip feed-chip" data-tg-sbox-chip="${esc(c.id)}" aria-pressed="${c.id === e.chipId}"${e.busy ? ' disabled' : ''}>${esc(c.text)}</button>`).join('')}</div>` : '';
   const scope = e.keyed ? '<span class="feed-scope">같은 사람의 다른 소식에도 보입니다</span>' : '<span class="feed-scope is-one">이 방 이 날 소식에만 적용돼요</span>';
   return `<div class="feed-sbox" data-tg-sbox data-enter-save="[data-tg-sbox-save]"><p class="feed-sbox-title">${esc(e.title)}</p>${scope}
@@ -711,16 +713,19 @@ function personHtml(p, people) {
   return `<div class="feed-person${p.unnamed ? ' is-un' : ''}" data-tg-person="${esc(p.id)}"><span class="feed-pnm">${nm}</span>${src}<span class="feed-pmt">${esc(mt)}</span>${tag}<button type="button" class="feed-more" data-tg-person-more="${esc(p.id)}" aria-haspopup="true" aria-expanded="false" aria-label="${esc(name)} 메뉴">${MORE}</button></div>${panel}`;
 }
 function sendersBodyHtml() {
-  if (!state.senders) return '<p class="feed-empty" data-tg-empty="senders" role="status">이름표를 아직 불러오지 못했어요. 소식은 A·B로 보여요. <button type="button" class="feed-text-btn" data-tg-retry>다시 시도</button></p>';
+  if (!names.whole() && !names.wholeFailed()) return waitHtml({rows:6});
+  if (!names.whole()) return '<p class="feed-empty" data-tg-empty="senders" role="status">이름표를 아직 불러오지 못했어요. 소식은 A·B로 보여요. <button type="button" class="feed-text-btn" data-tg-retry>다시 시도</button></p>';
   const people = peopleList();
   if (!people.length) return emptyHtml('없음', {attrs: 'data-tg-empty="senders"'});
   const un = people.filter(p => p.unnamed), named = people.filter(p => !p.unnamed);
   const group = (title, list) => (list.length ? `<div class="feed-grp">${title}</div>${list.map(p => personHtml(p, people)).join('')}` : '');
   return `<div class="feed-people" data-tg-people>${group(`이름 없음 ${un.length}명 <span class="feed-faint">(A·B로 보임)</span>`, un)}${group(`이름 있음 ${named.length}명`, named)}</div>`;
 }
-function startRawEdit(label, id) {
-  const r = itemOf(id); if (!r || !state.senders || !r.room_key || !r.day || state.busy) return;
-  const sender = state.sidx?.byLink.get(linkKey(r.room_key, r.day, label)) || null;
+async function startRawEdit(label, id) {
+  const r = itemOf(id); if (!r || !names.canName(r.room_key, r.day) || state.busy) return;
+  const me = run, sel = state.sel, rsel = state.rsel; await names.ensureRecent(); // 칩까지 한 번에(원문을 펼칠 때 미리 읽어 거의 늘 바로)
+  if (me !== run || state.busy || state.sel !== sel || state.rsel !== rsel || !state.open.has(id)) return;
+  const sender = names.index()?.byLink.get(linkKey(r.room_key, r.day, label)) || null;
   state.sman = null;
   state.sedit = {kind:'raw', rowId:r.id, room_key:r.room_key, day:r.day, label, title:`${label}에 이름 붙이기`, value:'', chipId:'', keyed:!!sender?.keyed, excludeId:sender?.id || '', allowEmpty:false, status:'', busy:false};
   editLayer ||= window.KPTURouter?.layer?.open('telegram-sender-edit', {close:() => { editLayer = null; if (state.sedit?.kind === 'raw') { state.sedit = null; paintDetail(); } return true; }}) || null;
@@ -774,7 +779,7 @@ function saveMan() {
 }
 
 // 나로 표시·빼기(TODO-내일만 3). 저장은 서버(app_tg_sender_set_self)뿐이고, 끝나면 이름표를 다시 읽는다.
-const personSelf = id => state.senders?.senders.find(s => s.id === id)?.is_self === true;
+const personSelf = id => names.people()?.find(s => s.id === id)?.is_self === true;
 function saveSelf(id, self) {
   const p = personOf(id); if (!p || state.busy) return;
   endEdit(); state.sman = null; state.status = ''; paintList();
@@ -1037,6 +1042,7 @@ function enterShelf(mode) {
   state.mode = mode; state.status = ''; state.sedit = null; state.sman = null;
   shelfLayer ||= window.KPTURouter?.layer?.open('telegram-shelf', {close:() => { shelfLayer = null; state.mode = 'live'; state.sedit = null; state.sman = null; paint(); return true; }}) || null;
   paint(); $('#tgList [data-tg-shelf-back]')?.focus({preventScroll:true});
+  if (mode === 'senders') void names.ensureWhole().then(() => { if (state.mode === 'senders') paintList(); });
 }
 function leaveShelf() { const l = shelfLayer; shelfLayer = null; state.mode = 'live'; state.sedit = null; state.sman = null; l?.close(); }
 const tgText = r => summaryCopyText({title:r.room_label, meta:[dayLabel(r.day), hhmm(r.occurred_at)].filter(Boolean).join(' '), body:[sumOf(r)]});
@@ -1346,7 +1352,7 @@ window.addEventListener('kptu:suborganization-updated', async () => {
   Object.assign(state, {orgs:got.orgs, mine:got.mine, marks:markIndex(state.markRows, got.mine)});
   if (window.KPTURouter?.current === 'telegram' && ![state.link, state.sedit, state.sman, state.fedit, state.se].some(Boolean)) paint();
 });
-window.addEventListener('kptu:session-changed', () => { run++; inFlight = null; layer = null; shelfLayer = null; editLayer = null; undo = null; clearTimeout(undoTimer); state = fresh(); if (view()) paint(); });
+window.addEventListener('kptu:session-changed', () => { run++; inFlight = null; layer = null; shelfLayer = null; editLayer = null; undo = null; clearTimeout(undoTimer); names.reset(); state = fresh(); if (view()) paint(); });
 pc.addEventListener?.('change', () => { if (view() && !view().classList.contains('hidden')) { if (pc.matches && layer) { const l = layer; layer = null; l.close(); } paint(); } });
 paint();
 // ORG-주요인물: 담당조직 [주요 인물] 탭의 텔레그램 줄이 부른다. 그 방·날 상세를 열고(item이 있으면 그 소식 원문을 펼침).

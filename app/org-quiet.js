@@ -5,7 +5,9 @@
 //   1:1 방(app_feed_rooms.chat_kind='user')에서 그쪽이 직접 쓴 글이 있는 날.
 // - 내 담당조직만(my-organizations.js selectMyOrganizations). 담당 지정이 없어 전체로 물러난 경우(fallback)에는 줄을 그리지 않는다.
 // - 읽기는 모두 로그인 토큰 REST(소유자 RLS 그대로): 담당조직·담당 행, 주요 인물(app_org_key_people), 업무 통화(손 고침 반영. 개인 통화함은 설계 3.2대로 읽지 않음),
-//   텔레그램 보낸 사람 이름표(tg-sender-data.js), 그리고 '나'와 주요 인물이 함께 있는 방·날의 원문만. 새 표·새 함수·AI 없음(비용 0원).
+//   텔레그램 보낸 사람 이름표(tg-sender-data.js — CC151-B: 전부가 아니라 주요 인물이 나온 방·날과, 그 방들에서 내가 말한 날만), 그리고 '나'와 주요 인물이 함께 있는 방·날의 원문만. 새 표·새 함수·AI 없음(비용 0원).
+// - 통화·고침·보낸 사람·방 표는 조직 상세 [주요 인물]과 한 번 읽어 나눠 쓴다(contact-reads.js). 담당조직은 목록 화면이 이미 읽은 것을 받는다(mine).
+//   줄이 화면 가까이 왔을 때 읽는다(suborganizations.js mountQuiet).
 // - 통화·텔레그램 수집이 없는 작업공간(서버 운영자 기능)은 줄을 만들지 않는다(S67-51, 기준 칸도 그 사람에게만 보임).
 // - 한 곳이라도 읽지 못하면 줄을 숨긴다(틀린 '연락 없음'을 보이지 않기 위해). 조용한 조직이 없거나 기준이 '끄기'면 줄을 그리지 않는다.
 // - 기준 주 수는 서버 화면 기억(view_prefs.quiet_weeks, 조직 보고 화면 ⋯에서 선택 — MULTI-다른담당자맞춤 ⑥). 화면 사본은 두지 않는다(기기 저장 없음).
@@ -13,20 +15,24 @@ import {viewPrefs} from './view-prefs.js';
 import {selectMyOrganizations} from './my-organizations.js';
 import {myFeaturesOrNull} from './my-features.js';
 import {readRecordPages, LIGHT_PAGE} from './basket-link-records.js';
-import {readCallEdits} from './feed-data.js';
-import {readSenders} from './tg-sender-data.js';
-import {applyCallEdit, missingTable, kstDay, telegramLines} from './feed-model.mjs';
+import {filterChunks, roomDayFilters} from './feed-data.js';
+import {readSenderLinks} from './tg-sender-data.js';
+import {contactCalls, contactSenders, contactRooms} from './contact-reads.js';
+import {whoIn} from './org-key-people-model.mjs';
+import {missingTable, kstDay, telegramLines} from './feed-model.mjs';
 import {quietAllowed, weeksOf, addDays, LOOKBACK_DAYS, talkDays, splitKey, orgsOfPeople, lastCallDays, contactedBy, directRooms, mergeLast, quietList, daysText, lastText, headParts} from './org-quiet-model.mjs';
 import {word} from './brand/brand.mjs';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const enc = encodeURIComponent;
-const RAW_BATCH = 12, RAW_CAP = 80; // 원문은 한 번에 12개 방·날씩, 모두 80개까지
+const RAW_BATCH = 12, RAW_CAP = 80; // 원문은 12개 방·날씩 판단하고, 모두 80개까지
+const RAW_AHEAD = 40; // 판단은 12개씩이지만 읽기는 뒤이어 볼 것까지 이만큼 한 요청으로(앞뒤로 기다리는 단계를 줄인다)
 
 class Hide extends Error {}
 const ctxOf = rt => rt?.context?.read?.() || {};
 
-async function readMine(rt, ws) {
+async function readMine(rt, ws, known) {
+  if (known) { const mine = selectMyOrganizations(known.organizations, known.assignments); if (mine.fallback) throw new Hide(); return mine.organizations; }
   const userId = ctxOf(rt).user?.id || '';
   if (!userId) throw new Hide();
   const [orgs, assignees] = await Promise.all([
@@ -42,27 +48,25 @@ async function readPeople(rt, ws) {
     return rows.filter(p => p?.id && p.organization_id);
   } catch (error) { if (missingTable(error)) throw new Hide(); throw error; }
 }
-async function readCalls(rt, ws, from) {
-  const [work, edits] = await Promise.all([
-    readRecordPages(`/rest/v1/app_feed_items?workspace_id=eq.${enc(ws)}&source=eq.call&hidden_at=is.null&day=gte.${from}&select=id,day,occurred_at,title,counterpart,organization_id,points&order=day.desc,id.asc`, rt),
-    readCallEdits(rt).catch(error => { if (missingTable(error)) return null; throw error; })]);
-  return (work || []).map(r => edits?.get?.(r.id) ? applyCallEdit(r, edits.get(r.id)) : r);
-}
-// 1:1 방 열쇠(방 종류는 서버 app_feed_rooms.chat_kind, 소유자 RLS 읽기). 표가 아직 없으면 빈 Set(모든 방을 단체방 규칙으로).
-async function readDirect(rt, ws) {
-  try { return directRooms(await readRecordPages(`/rest/v1/app_feed_rooms?workspace_id=eq.${enc(ws)}&chat_kind=eq.user&select=room_key,chat_kind&order=room_key.asc`, rt, {size:LIGHT_PAGE})); }
-  catch (error) { if (missingTable(error)) return new Set(); throw error; }
+// 이름표 줄: 주요 인물이 나온 방·날(기간 안) + 그 방들에서 '나'가 말한 줄. 다른 사람 줄은 판정에 쓰이지 않으므로 읽지 않는다.
+// 그 조직의 마지막 통화보다 늦지 않은 방·날은 마지막 연락을 바꾸지 못하므로(뒤의 needed와 같은 판정) 처음부터 뺀다.
+async function readTalkLinks(rt, senders, people, from, direct, callDays) {
+  const orgsOf = orgsOfPeople(people), lasts = [...new Set(people.map(p => p.organization_id))].map(org => callDays.get(org) || '');
+  const floor = lasts.reduce((a, b) => (a < b ? a : b)), since = floor > from ? floor : from;
+  const orgsBySender = new Map(senders.filter(s => !s.is_self).map(s => [s.id, whoIn([s.name, s.auto_name], people).flatMap(id => orgsOf.get(id) || [])]).filter(([, orgs]) => orgs.length));
+  const theirs = (await readSenderLinks({senderIds:[...orgsBySender.keys()], from:since}, rt)).filter(l => orgsBySender.get(l.sender_id)?.some(org => !(callDays.get(org) >= l.day)));
+  const group = theirs.filter(l => !direct.has(l.room_key)), rooms = [...new Set(group.map(l => l.room_key))], selves = senders.filter(s => s.is_self).map(s => s.id);
+  const mine = group.length && selves.length ? await readSenderLinks({senderIds:selves, rooms, from:group.reduce((d, l) => (l.day < d ? l.day : d), group[0].day)}, rt) : [];
+  return [...theirs, ...mine];
 }
 // 고른 방·날(한 묶음 RAW_BATCH개)의 원문(지운 소식 제외). Map('방\0날' → 줄 목록).
 // 방마다 한 요청씩 보내던 것을 묶음 하나에 한 요청으로 읽는다(고른 방·날 짝만 — 방 목록과 날 목록을 따로 걸면 안 고른 날의 글까지 온다).
 async function readRaw(rt, ws, list) {
-  const byRoom = new Map(), out = new Map();
-  for (const c of list) byRoom.set(c.room_key, [...(byRoom.get(c.room_key) || []), c.day]);
-  const quoted = v => `"${String(v).replace(/["\\]/g, '\\$&')}"`;
-  const pairs = [...byRoom].map(([room, days]) => `and(room_key.eq.${quoted(room)},day.in.(${days.join(',')}))`).join(',');
-  const rows = await readRecordPages(`/rest/v1/app_feed_items?workspace_id=eq.${enc(ws)}&source=eq.telegram&hidden_at=is.null&or=${enc(`(${pairs})`)}&select=id,room_key,day,occurred_at,raw_text&order=day.asc,occurred_at.asc,id.asc`, rt);
+  const rooms = new Set(list.map(c => c.room_key)), out = new Map();
+  const pages = await Promise.all(filterChunks(roomDayFilters(list)).map(part => readRecordPages(`/rest/v1/app_feed_items?workspace_id=eq.${enc(ws)}&source=eq.telegram&hidden_at=is.null&or=${enc(`(${part.join(',')})`)}&select=id,room_key,day,occurred_at,raw_text&order=day.asc,occurred_at.asc,id.asc`, rt)));
+  const rows = pages.flat();
   for (const r of rows) {
-    if (!r?.raw_text || !byRoom.has(r.room_key)) continue;
+    if (!r?.raw_text || !rooms.has(r.room_key)) continue;
     const k = `${r.room_key}\u0000${String(r.day).slice(0, 10)}`;
     out.set(k, [...(out.get(k) || []), ...telegramLines(r.raw_text)]);
   }
@@ -70,7 +74,8 @@ async function readRaw(rt, ws, list) {
 }
 
 // 조용한 조직 목록. null = 줄을 그리지 않음(끔·담당 없음·주요 인물 없음).
-export async function computeQuiet(rt = window.KPTURuntime, weeks = weeksOf(viewPrefs.get('quiet_weeks'))) {
+// mine: 목록 화면이 이미 읽은 담당조직({organizations, assignments} — 내 담당 줄만). 없으면 직접 읽는다.
+export async function computeQuiet(rt = window.KPTURuntime, weeks = weeksOf(viewPrefs.get('quiet_weeks')), {mine:known = null} = {}) {
   if (!weeks) return null;
   const ws = ctxOf(rt).workspace?.id;
   if (!ws || !rt?.api) return null;
@@ -82,11 +87,13 @@ export async function computeQuiet(rt = window.KPTURuntime, weeks = weeksOf(view
     // 주요 인물부터(한 번 읽기): 하나도 없으면 다른 읽기를 하지 않는다(홈 첫 화면 요청 수를 늘리지 않게).
     const everyone = await readPeople(rt, ws);
     if (!everyone.length) return null;
-    const orgs = await readMine(rt, ws), mineIds = new Set(orgs.map(o => o.id));
+    const orgs = await readMine(rt, ws, known), mineIds = new Set(orgs.map(o => o.id));
     const people = everyone.filter(p => mineIds.has(p.organization_id));
     if (!people.length) return null;
-    const [calls, senders, direct] = await Promise.all([readCalls(rt, ws, from), readSenders(rt), readDirect(rt, ws)]);
-    const callDays = lastCallDays(calls, people), talks = talkDays(senders, people, from, direct), orgsOf = orgsOfPeople(people);
+    const [calls, senders, rooms] = await Promise.all([contactCalls(rt), contactSenders(rt), contactRooms(rt)]);
+    const direct = directRooms([...rooms].map(([room_key, r]) => ({room_key, chat_kind:r.chat_kind})));
+    const callDays = lastCallDays(calls, people), links = await readTalkLinks(rt, senders, people, from, direct, callDays);
+    const talks = talkDays({senders, links}, people, from, direct), orgsOf = orgsOfPeople(people);
     const best = new Map(callDays), tgDays = new Map(), unsure = new Set();
     const bump = (org, day) => { if (!best.has(org) || best.get(org) < day) best.set(org, day); if (!tgDays.has(org) || tgDays.get(org) < day) tgDays.set(org, day); };
     // 방·날마다 그 날 이름표에 있는 주요 인물의 조직. 최신 날부터 본다(기준 안부터 확인됨).
@@ -97,6 +104,13 @@ export async function computeQuiet(rt = window.KPTURuntime, weeks = weeksOf(view
     }).sort((a, b) => b.day.localeCompare(a.day) || a.key.localeCompare(b.key));
     const needed = c => [...c.orgs].some(org => !best.has(org) || best.get(org) < c.day);
     let checked = 0;
+    const raws = new Map(); // 읽어 둔 원문. 판단 차례·상한은 묶음(RAW_BATCH)대로이고, 읽기만 뒤이어 볼 것까지 함께 한다.
+    const readAhead = async (batch, at) => {
+      const want = batch.filter(c => !raws.has(c.key)); if (!want.length) return;
+      for (let j = at; j < queue.length && want.length < RAW_AHEAD && raws.size + want.length < RAW_CAP; j++) if (!raws.has(queue[j].key) && needed(queue[j])) want.push(queue[j]);
+      const got = await readRaw(rt, ws, want);
+      for (const c of want) raws.set(c.key, got.get(c.key) || []);
+    };
     for (let i = 0; i < queue.length;) {
       const batch = [];
       while (i < queue.length && batch.length < RAW_BATCH) { const c = queue[i++]; if (needed(c)) batch.push(c); }
@@ -110,10 +124,10 @@ export async function computeQuiet(rt = window.KPTURuntime, weeks = weeksOf(view
         break;
       }
       checked += batch.length;
-      const raw = await readRaw(rt, ws, batch);
+      await readAhead(batch, i);
       for (const c of batch) {
         const labels = talks.get(c.key);
-        for (const pid of contactedBy(raw.get(c.key) || [], label => labels.get(label) || null, direct.has(c.room_key))) for (const org of orgsOf.get(pid) || []) bump(org, c.day);
+        for (const pid of contactedBy(raws.get(c.key), label => labels.get(label) || null, direct.has(c.room_key))) for (const org of orgsOf.get(pid) || []) bump(org, c.day);
       }
     }
     return quietList({orgs, people, last:mergeLast(callDays, tgDays), unsure, today, weeks});
@@ -123,7 +137,8 @@ export async function computeQuiet(rt = window.KPTURuntime, weeks = weeksOf(view
   }
 }
 
-export function mountOrgQuiet(el, {rt = window.KPTURuntime} = {}) {
+// mine(): 목록 화면이 지금 갖고 있는 담당조직(없으면 null — 직접 읽는다).
+export function mountOrgQuiet(el, {rt = window.KPTURuntime, mine = null} = {}) {
   if (!el) return null;
   let run = 0, open = false, data = null, alive = true;
   const today = () => kstDay();
@@ -149,9 +164,9 @@ export function mountOrgQuiet(el, {rt = window.KPTURuntime} = {}) {
       + `${data.skipped ? word`<li class="oq-note">주요 인물이 없는 담당조직 ${data.skipped}곳은 세지 않음</li>` : ''}</ul>`;
   }
   async function refresh() {
-    const mine = ++run;
-    const out = await computeQuiet(rt);
-    if (!alive || mine !== run) return;
+    const turn = ++run;
+    const out = await computeQuiet(rt, undefined, {mine:mine?.() || null});
+    if (!alive || turn !== run) return;
     data = out; paint();
   }
   // 조직 이름은 [data-ps-workplace-org]라서 조직 관리 목록 줄과 같은 길(workplace-detail.js)로 열린다(PC는 오른쪽 상세 칸, 폰은 상세 창). 여기서는 펼치기만.
