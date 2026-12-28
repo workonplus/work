@@ -19,7 +19,8 @@ export const SHELF_NAME = Object.freeze({starred: '별표', big: '큰 파일'});
 // 사용자 결정 F2: 화면이 열려 있는 동안 2분마다 바뀐 것만(서버도 2분 안이면 클라우드를 부르지 않는다).
 export const SYNC_EVERY_MS = 2 * 60 * 1000;
 export const SHELF_LIMIT = 200;
-export const FIND_LIMIT = 200;
+export const FIND_LIMIT = 300; // 서버 함수(app_cloud_find_in)가 한 번에 주는 가장 많은 줄. 꽉 차면 화면이 더 있을 수 있다고 알린다(FIND_CUT_TEXT).
+export const FIND_CUT_TEXT = `${FIND_LIMIT}개까지만 보여요 · 찾는 말을 더 넣어 주세요`;
 export const FIND_WAIT_MS = 200;
 export const QUERY_MAX = 200;
 // F8: 클라우드 사이 옮기기는 한 번에 1개, 200MB까지. 같은 클라우드 안은 한 번에 200개까지(설계 3절 쓰기 규칙).

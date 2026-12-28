@@ -56,6 +56,9 @@ test('photos, line text and numbers', () => {
   assert.equal(entryLine({marks: ['measure', 'issue'], nums: {measure: 72}, memo: '큰 화분\n둘째 줄'}, PLANT), '키 72cm · 문제 · 큰 화분');
   assert.equal(entryLine({marks: [], photo_files: ['a', 'b']}, PLANT), '사진 2장');
   assert.equal(parseNum('1,200'), 1200); assert.equal(parseNum(''), null); assert.ok(Number.isNaN(parseNum('1.2.3')));
+  for (const bad of ['1,5', '12,34', ',5', '1,2000']) assert.ok(Number.isNaN(parseNum(bad)), bad); assert.equal(parseNum('1,234,567.5'), 1234567.5); // 쉼표는 세 자리 끊기만(1,5 → 15가 되지 않게)
+  const height = n => entryBody({day: '2026-10-01', marks: ['measure'], nums: {measure: n}}, {today: '2026-10-06', def: PLANT});
+  assert.throws(() => height('-5'), /키 숫자를 확인해 주세요/); assert.throws(() => height('1,5'), /키 숫자/); assert.deepEqual(height('64.5').nums, {measure: 64.5});
 });
 
 test('기록 합치기: 같은 날은 아이콘·숫자를 합치고, 다른 날은 날짜와 함께 글로 남기며, 사진은 겹치지 않게 모두', () => {

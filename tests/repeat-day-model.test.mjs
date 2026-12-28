@@ -66,3 +66,9 @@ test('등산(HAB-등산): 일기 한 줄과 [노트로]가 산 이름·왕복 �
   assert.equal(noteDraft(run, DAY, null, [hike]).text, `${DAY} 달리기 가상산 3시간 20분`);
   assert.equal(noteDraft(run, DAY, null, [entries[0], hike]).text, `${DAY} 달리기 5.20km, 가상산 3시간 20분\n5.20km · 30:00 · 5'46"/km\n가상산 3시간 20분`);
 });
+
+test('기능 점검 12/28: 만든 날은 한국 날짜로 본다 — 아침 9시 전에 만든 습관이 만들기 전날 ✕가 되지 않는다', () => {
+  const early = {...pill, id: 'e', created_at: '2026-12-13T22:30:00+00:00'}; // 12월 14일 07:30 KST
+  assert.deepEqual(steadyItems([early], [], [], '2026-12-13', TODAY), []);
+  assert.deepEqual(steadyItems([early], [], [], '2026-12-14', TODAY).map(i => i.missed), [true]);
+});

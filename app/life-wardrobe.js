@@ -113,6 +113,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     if (!asked && !S.open) seat(tabAt(at));
     if (want && noteOf(want)) { if (asked) S.kind = null; show(want, {focus: !!asked, landed: asked ? 'asked' : 'place'}); return; }
     if (asked) notify('옷을 찾지 못했어요. 휴지통에 있을 수 있어요', {error: true, record: false});
+    else if (want) { setPlace(); notify('옷을 찾을 수 없어요. 이미 삭제했거나 주소가 다를 수 있어요.', {record: false}); }
     if (S.from && !noteOf(S.from)) S.from = null;
     if (S.open && !noteOf(S.open)) shut();
     draw();

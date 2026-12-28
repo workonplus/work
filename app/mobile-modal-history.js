@@ -99,6 +99,7 @@
       close();return true;
     }
     // 뒤로가기: 묻는 동안 창의 칸은 다시 쌓인다(아래 closeLeft). 물음은 그 뒤에 연다(물음창의 칸이 창의 칸 위에 오게).
+    modal.kptuDrop=close; // 떠나기 물음에 [나가기]로 이미 답했으면 또 묻지 않고 닫는다(아래 shut)
     modal.kptuBack=()=>{if(asking)return false;if(!need()){close();return true}queueMicrotask(()=>void request());return false};
     return request;
   }
@@ -144,6 +145,31 @@
       open.classList.add('hidden');
       open.setAttribute('aria-hidden','true');
     }
+  }
+  // 화면이 바뀌면 PC에서 떠 있던 창도 닫는다(기록 칸이 없어 앞 화면의 창이 새 화면 위에 남았다). 옮기기 직전에 떠 있던 창만.
+  // 쓴 것이 있는 창(touched)은 뒤로가기면 라우터의 떠나기 물음을 지난 뒤에만, 그 밖의 이동에서는 떠 있는 채 둔다.
+  // [나가기]로 이미 답했으면 창 주인이 닫으면서 또 묻지 않게 modal.kptuDrop(버리고 닫기)이 있으면 그것으로 닫는다.
+  // 화면을 받는 동안(느린 연결) 새로 연 창은 닫지 않는다: 라우터가 누른 때의 openNow()를 detail.windows로 넘긴다.
+  let leavingOpen=[],leavingAsked=false;
+  const openNow=()=>[...document.querySelectorAll('.modal')].filter(m=>m.id&&m.dataset.kptuHistoryOff!=='1'&&m.getAttribute('role')!=='region'&&!tracks(m)&&isVisible(m));
+  window.KPTUMobileModalHistory.openNow=openNow;
+  window.addEventListener('kptu:before-view-change',e=>{
+    const d=e.detail||{};leavingOpen=[];leavingAsked=false;
+    if(d.hold||!window.KPTURouter?.current||d.view===window.KPTURouter.current)return;
+    const open=openNow().filter(m=>!d.windows||d.windows.includes(m));
+    const asked=leavingAsked=d.source==='popstate'&&open.some(m=>touched.has(m))&&d.ask?.('쓰던 내용을 저장하지 않고 나갈까요?')===true;
+    leavingOpen=open.filter(m=>asked||!touched.has(m));
+  });
+  window.addEventListener('kptu:view-changed',()=>{
+    const list=leavingOpen.reverse();leavingOpen=[];
+    for(const modal of list)if(isVisible(modal))shut(modal);
+  });
+  function shut(modal){
+    const button=modal.querySelector(`[data-close="${modal.id}"],[data-pm2-close="${modal.id}"]`);
+    if(leavingAsked&&typeof modal.kptuDrop==='function')modal.kptuDrop();
+    else if(button)button.click();
+    else if(typeof modal.kptuBack==='function')for(let n=0;n<4&&isVisible(modal)&&modal.kptuBack()===false&&!touched.has(modal);n++);
+    else{modal.classList.add('hidden');modal.setAttribute('aria-hidden','true');window.KPTUA11y?.dialog.deactivate?.(modal,{restoreFocus:false})}
   }
   // S49-6 CAL-날칸누르기·바깥닫기 ③: 창 바깥(어둡게 가려진 자리)을 한 번 누르면 [×]를 누른 것과 같이 닫는다(공용, 폰·PC).
   // - 닫기는 창의 닫기 버튼(data-close·data-pm2-close)을 그대로 누른다: 뒤로가기 기록·창마다의 닫기 확인이 같은 길로 돈다.

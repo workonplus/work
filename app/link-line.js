@@ -203,6 +203,15 @@ function ensureSheet() {
   sheet = createChoiceSheet({id: 'linkPickSheet', titleId: 'linkPickTitle', historyKey: 'kptuLinkPick', saveLabel: '연결하기',
     canOpen: () => !!window.KPTURuntime?.context?.read?.()?.user?.id,
     choices: async () => { pick.found = await readCandidates(); },
+    // 꽉 채워 받은 종류는 서버에서 이어 찾아 더한다.
+    more: (_kind, q) => {
+      const p = pick, types = (p.chip ? [p.chip] : pickKinds()).filter(t => p.found?.capped.has(t));
+      return types.length ? async () => {
+        const got = await readCandidates({find: q, types});
+        for (const t of types) { const had = new Set(p.found[t].map(linkKey)); p.found[t] = [...p.found[t], ...got[t].filter(x => !had.has(linkKey(x)))]; }
+        if (types.some(t => got.failed.includes(t))) throw new Error('find');
+      } : null;
+    },
     onError: () => notify('선택할 목록을 읽지 못했어요. 다시 눌러 주세요.', {error: true, record: false}),
     render: () => view(),
     multi: () => ({pressed: v => pick.chosen.has(v), label: `${pick.chosen.size}개 선택`}),

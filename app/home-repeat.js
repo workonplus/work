@@ -25,7 +25,7 @@ import {SHAPES, CADENCES, WEEKDAY_NAMES, VIEW_ISO_ORDER, FIELD_KEYS, FIELD_NAMES
   monthOf, shiftMonth, monthLabel, trackDraft, checkValues, shapeOf, isDay, isLogOnlyShape, PRESETS, presetOf, CHECK_GOAL_MAX,
   MEAL_GOAL_KEYS, MEAL_GOAL_NAMES, MEAL_GOAL_MAX, isNumberCheck, isEntryCheck, CHECK_NUM_MAX, checkGoalOf} from './repeat-model.mjs';
 import {patchHtml} from './dom-patch.mjs';
-import {readRepeat, readEntries, createTrack, updateTrack, reshapeTrack, trashTrack, REPEAT_TRASH_KIND, addCheck, removeCheck, recordCheck} from './repeat-data.js';
+import {readRepeat, readEntries, createTrack, updateTrack, trashTrack, REPEAT_TRASH_KIND, addCheck, removeCheck, recordCheck} from './repeat-data.js';
 import {createExercise, EXERCISE_SHAPES} from './repeat-exercise.js'; // HAB-운동: 세트·거리 빠른 입력 칸과 시트 추이
 import {createMealDrink, MD_SHAPES} from './repeat-meal.js'; // HAB-식사음주: 식사(사진 AI·음식 찾기)·음주(+1) 칸과 시트 주간 합
 import {createRuns} from './repeat-runs.js'; // HLTH-달리기(요청 4321번): 폰이 읽은 달리기를 거리 습관에
@@ -35,7 +35,7 @@ import {habitIconKey, habitIconSvg} from './habit-icons.mjs'; // HABITCHIP A안:
 import {openBottomSheet, sheetWide} from './bottom-sheet.js';
 import {placeAnchored, clearAnchored} from './anchored-popup.js';
 import {bindLineHold} from './event-open.js';
-import {notify, askConfirm} from './small-notice.js';
+import {notify} from './small-notice.js';
 import {freshRead} from './quick-act.js';
 import {saveLook, saveAttrs, paintSave} from './save-guard.mjs';
 import {emptyHtml, failHtml, waitHtml, waitInlineHtml} from './wait-state.js';
@@ -221,6 +221,13 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
     if (dayUnread() || S.day < linesFrom) draw();
     paintSheet({inPlace: true}); // 잇달아 누르는 중에 ‹ › 를 새 단추로 갈아 끼우면 그 누름이 사라진다
   }
+  // 생활 › 습관에 다시 들어옴·날이 바뀜: 보던 카드를 둔 채(again) 뒤에서 다시 읽는다.
+  let again = false;
+  function refresh(day) {
+    if (S.status !== 'ok' || S.key !== scope() || gate() === false) { render(day); return; }
+    if (sheet && !sheet.pick && day !== S.day && sheet.month === monthOf(S.day)) sheet.month = monthOf(day);
+    again = true; S.day = day; void load(day);
+  }
   async function load(day) {
     const t = today(), key = scope(), seq = ++S.seq;
     const back = [day < t ? day : t, ...(sheet?.detail ? [`${sheet.month}-01`] : [])].sort()[0]; // 옛 달을 보던 중 다시 읽으면 그 달까지
@@ -230,7 +237,12 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
     const mark = order?.mark();
     const [[got, entries]] = await Promise.all([freshRead(() => Promise.all([readRepeat({from, to}, rt), readEntries({from: linesFrom, to, kinds: LINE_KINDS}, rt).catch(() => null)]), {on: /\/app_(repeat_\w+|trash_restore)$/}), page || sheet ? loadNotes() : null]);
     if (seq !== S.seq || key !== scope()) return;
-    if (!got.ok) { settle(); steps.settle(); S.status = got.missing ? 'missing' : 'error'; draw(); return; }
+    const kept = again; again = false;
+    if (!got.ok) {
+      settle(); steps.settle();
+      if (kept && !got.missing) { S.status = 'ok'; notify('습관을 다시 읽지 못했어요', {error: true, record: false}); } else S.status = got.missing ? 'missing' : 'error';
+      draw(); if (page) paintSheet(); return;
+    }
     S.key = key; S.from = from; S.linesFrom = entries ? linesFrom : addDays(to, 1); S.to = to; S.status = 'ok'; older = entries ? null : {fail: true};
     if (S.day && (S.day < from || S.day > to)) { void load(S.day); return; } // 받는 사이 날을 바꿨으면 그 날로 다시
     S.tracks = order ? order.keep(got.tracks, mark) : got.tracks; S.checks = new Map();
@@ -241,7 +253,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
     }
     settle();
     S.entries = steps.overlay(entries || []);
-    draw(); paintSheet();
+    draw(); paintSheet({keepPick: !!document.activeElement?.closest?.('[data-repeat-pick-panel]')});
     if (askedNote) openText(askedNote);
     if (askedDay) openDay(askedDay.id, askedDay.day);
     if (entries) { steps.kick(); runs.kick(); } // 다 그린 뒤 한가할 때만(기록 줄을 못 읽었으면 비교할 값이 없어 가져오지 않는다)
@@ -700,11 +712,11 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
     const shown = narrow(list), gone = narrow(old);
     const edit = detail && sheet.form?.mode === 'edit' && sheet.form.id === detail.id ? sheet.form : null;
     const form = sheet.form?.mode === 'new' ? `<div class="hv-pad">${formHtml(sheet.form)}</div>` : '';
-    const body = sheet.page && !sheet.detail && (S.status === 'idle' || S.status === 'loading') ? waitHtml({rows: 3}) // 생활 › 습관: 읽는 동안은 자리만(빈 목록을 먼저 그렸다 바꾸지 않게)
+    const body = sheet.page && !sheet.detail && !(again && S.key === scope()) && (S.status === 'idle' || S.status === 'loading') ? waitHtml({rows: 3}) // 생활 › 습관: 읽는 동안은 자리만(빈 목록을 먼저 그렸다 바꾸지 않게)
       : S.status === 'error' ? `<div class="hv-pad">${failHtml({text: '습관을 불러오지 못했어요.'})}</div>`
       : edit ? edit.view.editHtml(detail, edit.draft, {canTrash: sheet?.trash?.state() !== TRASH_MISSING, error: edit.error || ''})
       : detail ? itemHtml(detail, month)
-      : `${listHeadHtml()}${form}${shown.length ? cardsHtml(shown.map(cardOf)) : finding() && !gone.length ? emptyHtml('찾는 습관이 없어요') : ''}`;
+      : `${listHeadHtml(sheet.page)}${form}${shown.length ? cardsHtml(shown.map(cardOf)) : finding() && !gone.length ? emptyHtml('찾는 습관이 없어요') : ''}`;
     const arch = !detail && gone.length ? `<details class="hrp-old hv-pad"${finding() ? ' open' : ''}><summary>그만 챙긴 것 ${gone.length}</summary><ul class="hrp-old-list">${gone.map(t => `<li><span>${esc(t.name)}</span><button type="button" class="row-act" data-repeat-unarchive="${esc(t.id)}">다시 챙기기</button></li>`).join('')}</ul></details>` : '';
     return `<div class="hrp-sheet hv" data-repeat-sheet${detail ? ' data-repeat-detail' : ''}>${body}${arch}${detail ? '' : trashHtml()}</div>`;
   }
@@ -867,7 +879,8 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
     if (b.matches('[data-hv-ed-save]')) { void saveEdit(); return; }
     if (b.matches('[data-hv-step]') && sheet.form?.draft) { const e = sheet.form.draft; e.per = Math.min(7, Math.max(1, (+e.per || 1) + +b.dataset.hvStep)); paintSheet(); sheet.panel.querySelector(`[data-hv-step="${b.dataset.hvStep}"]`)?.focus({preventScroll: true}); return; }
     if (b.matches('[data-hv-cad]') && sheet.form?.draft) { sheet.form.draft.cad = b.dataset.hvCad; paintSheet(); sheet.panel.querySelector(`[data-hv-cad="${b.dataset.hvCad}"]`)?.focus({preventScroll: true}); return; }
-    if (b.matches('[data-repeat-form-cancel]')) { sheet.form = null; paintSheet(); return; }
+    if (b.matches('[data-repeat-page-new]')) { if (sheet.form?.mode !== 'new') { sheet.form = {mode: 'new'}; paintSheet(); } sheet.panel.querySelector('[data-repeat-name]')?.focus({preventScroll: true}); return; }
+    if (b.matches('[data-repeat-form-cancel]')) { sheet.form = null; paintSheet(); if (sheet.page) sheet.panel.querySelector('[data-repeat-page-new]')?.focus({preventScroll: true}); return; }
     if (b.matches('[data-repeat-form-save]')) { void saveForm(); return; }
     if (b.matches('[data-repeat-archive]')) { void setArchived(b.dataset.repeatArchive, true); return; }
     if (b.matches('[data-repeat-trash-track]')) { void trashOne(b.dataset.repeatTrashTrack); return; }
@@ -935,44 +948,14 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
       if (sheet) sheet.form = null;
       draw(); paintSheet();
       if (made) steps.created();
+      if (sheet?.page && form.mode === 'new') [...sheet.panel.querySelectorAll('[data-repeat-card-item]')].at(-1)?.scrollIntoView({block: 'nearest'});
     } catch {
       if (save?.isConnected) save.disabled = false;
       if (err?.isConnected) err.textContent = SAVE_FAIL + ' 다시 눌러 주세요.';
     }
   }
-  // 모양 바꾸기: 서버에 한 번 묻고(바뀌지 않음), 다른 모양 기록 줄이 있으면 확인 한 번 → 그 수를 실어 다시 부른다.
-  // 취소면 아무것도 바뀌지 않는다(고치기 칸은 열린 그대로). 바뀌면 그 줄은 화면에서도 빼고, 알림 [되돌리기] = 옛 값 + 그 줄 되살리기.
-  async function saveShape(was, shape, value, anchor) {
-    const err = () => sheet?.panel.querySelector('[data-repeat-form-err]');
-    const call = (trash, restoreAt = null, base = was, to = shape, v = value) => reshapeTrack(base.id, {updatedAt: base.updated_at, shape: to, value: v, trash, restoreAt}, rt);
-    let r = await call(null);
-    if (r.status === 'confirm') {
-      const ok = await askConfirm(anchor, {text: `'${was.name}' 기록 ${r.count}줄은 새 기록 방식과 맞지 않아요. 휴지통으로 보내고 바꿀까요?`, note: '알림의 [되돌리기]로 바로 되살릴 수 있어요.', ok: '휴지통으로 보내고 바꾸기', danger: true});
-      if (!ok) return false;
-      r = await call(r.count);
-    }
-    if (r.status !== 'ok') {
-      const e = err(); if (e) e.textContent = r.status === 'stale' ? '다른 곳에서 먼저 바뀌었어요. 다시 불러왔어요.' : '그 사이 기록이 늘었어요. 다시 눌러 주세요.';
-      if (r.status === 'stale') { if (sheet) sheet.form = null; S.status = 'idle'; render(S.day); }
-      return false;
-    }
-    const row = r.track, trashedAt = r.trashed_at || null;
-    S.tracks = S.tracks.map(t => (t.id === row.id ? row : t));
-    if (r.trashed) S.entries = S.entries.filter(e => e.track_id !== row.id || e.kind === row.shape);
-    if (S.field === row.id) closeField();
-    const back = {name: was.name, cadence: was.cadence, per_week: was.per_week ?? null, weekdays: was.weekdays ?? null, fields: was.fields || {}};
-    notify(`'${row.name}' 기록 방식을 ${shapeOf(row.shape).name}(으)로 바꿨어요.${r.trashed ? ` 기록 ${r.trashed}줄은 휴지통으로 보냈어요.` : ''}`, {
-      label: `'${row.name}' 기록 방식 바꾸기`,
-      undo: async () => {
-        const now = S.tracks.find(t => t.id === row.id) || row;
-        const u = await call(null, trashedAt, now, was.shape, back);
-        if (u.status !== 'ok') throw new Error('되돌리지 못했어요.');
-        S.tracks = S.tracks.map(t => (t.id === row.id ? u.track : t));
-        if (u.restored) { S.status = 'idle'; render(S.day); } else { draw(); paintSheet(); }
-        return {silent: true};
-      }});
-    return true;
-  }
+  // 기록 방식 바꾸기의 저장·확인·되돌리기는 쓸 때 불러온다(repeat-shape-save.js).
+  const saveShape = async (...args) => (await import('./repeat-shape-save.js')).saveShape({S, rt, sheet: () => sheet, render, draw, paintSheet, closeField}, ...args);
   // HABITAPPLY 음주: 달력 칸 한 번 = 조금 → 적당히 → 많이 → 안 마심. 단계는 그날 '했음' 줄의 num(1~3)에 둔다(새 서버 칸 없음).
   // 옛 잔·병·캔 기록 줄은 지우거나 바꾸지 않는다. 안 마심(했음 줄 지움)은 알림 [되돌리기]로 그 단계 그대로 되살린다. 화면 먼저 바꾸고 실패하면 되돌린다.
   async function cycleDrink(id, day) {
@@ -1068,5 +1051,5 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
 
   // 다른 화면(생활 › 습관)이 값을 고친 뒤 홈 줄이 옛 값을 그리지 않게: 그 화면이 떠날 때 이 알림을 보낸다.
   window.addEventListener('kptu:repeat-stale', () => { if (!sheet?.page) S.status = 'idle'; });
-  return {render, reload: () => { S.status = 'idle'; render(S.day); }, closeSheet: () => sheet?.close(), openPage, openText, openDay, closePage: () => { if (sheet?.page) sheet = null; }};
+  return {render, refresh, day: () => S.day, reload: () => { S.status = 'idle'; render(S.day); }, closeSheet: () => sheet?.close(), openPage, openText, openDay, closePage: () => { if (sheet?.page) sheet = null; }};
 }
