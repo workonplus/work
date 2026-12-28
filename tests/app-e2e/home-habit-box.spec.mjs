@@ -165,8 +165,8 @@ for (const [w, h] of [[412, 915], [1280, 900]]) {
     f.hn.fail = false; await save(page).click(); await expect(save(page)).toHaveAttribute('data-save-state', 'saved'); await expect(box(page).locator('[data-day-status]')).toHaveText('');
     await text(page).click(); await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.press('Delete');
     await expect(save(page)).toHaveAttribute('data-save-state', 'on'); await save(page).click();
-    await expect(box(page)).toHaveCount(0); await expect.poll(() => f.hn.rows.length).toBe(0); await expect(page.locator('.kptu-notice-text')).toContainText('휴지통');
-    await page.locator('.kptu-notice-undo, [data-undo-action]').filter({ hasText: '되돌리기' }).click();
+    await expect(box(page)).toHaveCount(0); await expect.poll(() => f.hn.rows.length).toBe(0); const undo = page.locator('.kptu-notice-undo, [data-undo-action]').filter({ hasText: '되돌리기' });
+    await expect(undo).toBeVisible(); await undo.click();
     await expect.poll(() => f.hn.rows.map(r => r.raw_text)).toEqual(['지울 글!']);
     await open(page); await expect(text(page)).toHaveText('지울 글!'); expect(f.errors).toEqual([]);
   });

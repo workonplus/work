@@ -29,9 +29,13 @@ export function openDayBox(el, leave, {label, doc, limit, placeholder, shortcuts
     if (open && !closed) layer ||= window.KPTURouter?.layer?.open('habit-day-box', {close: () => { layer = null; editor?.closeBoxes(); return true; }}) || null;
     else if (layer) { const l = layer; layer = null; l.close(); }
   }
+  // 아직 저장 못 한 글이 있으면 최신화·브라우저 닫기 전에 묻는다(다른 쓰는 칸과 같은 알림 길).
+  const onReload = e => { if (e.detail && auto.changed()) e.detail.otherDraft = true; }, onUnload = e => { if (auto.changed()) { e.preventDefault(); e.returnValue = ''; } };
+  window.addEventListener('kptu:before-reload', onReload); window.addEventListener('beforeunload', onUnload);
   function close() {
     if (closed) return;
     closed = true; button.removeEventListener('click', press); onBox(false);
+    window.removeEventListener('kptu:before-reload', onReload); window.removeEventListener('beforeunload', onUnload);
     const work = finish?.({}) || null;
     onClose({leaving: true, done: auto.finish({work})});
   }

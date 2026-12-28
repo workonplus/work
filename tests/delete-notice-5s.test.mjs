@@ -62,7 +62,7 @@ const DELETES = [
   ['파일(폰) 파일·폴더', 'files.js', 'label: text, undo', 2],
   ['잊지 말기', 'forget-list.js', 'deleted, text', 1],
   ['습관 기록', 'home-repeat.js', '기록을 삭제했어요', 1],
-  ['습관', 'home-repeat.js', '기록을 휴지통으로 옮겼어요', 1],
+  ['습관', 'repeat-form-save.js', '기록을 휴지통으로 옮겼어요', 1],
   ['주간보고 요청 줄', 'journal.js', '요청 줄을 삭제했어요', 1],
   ['식물 기록', 'life-plants.js', "'기록을 휴지통으로 옮겼어요.'", 1],
   ['메모(칸·본문 줄·모아 보기 한 곳)', 'memo-ties.js', "'메모를 삭제했어요'", 1],
