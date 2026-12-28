@@ -139,7 +139,7 @@ export function openBottomSheet({id = 'bottomSheet', className = '', label = '',
   // 초점 받은 칸을 보이게. 늘 보이는 머리 줄 단추는 판을 움직이지 않는다.
   panel.addEventListener('focusin', event => {
     const t = event.target;
-    if (t !== panel && !t.closest?.('.bottom-sheet-head')) requestAnimationFrame(() => t.scrollIntoView({block:'nearest'}));
+    if (t !== panel && !t.closest?.('.bottom-sheet-head')) requestAnimationFrame(() => { if (panel.isConnected && panel.contains(t)) t.scrollIntoView({block:'nearest'}); }); // 그 사이 판이 닫혀 칸이 제자리(노트 맨 아래)로 돌아갔으면 화면을 거기로 옮기지 않는다
   });
   if (reuse) history.replaceState({...history.state, [HISTORY_KEY]:token}, '', location.href);
   else history.pushState({...history.state, [HISTORY_KEY]:token}, '', location.href);

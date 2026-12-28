@@ -46,6 +46,27 @@ const sheet = page => page.locator('#noteMemoSheet');
 const y = page => page.evaluate(() => Math.round(window.scrollY));
 const foot = page => page.locator('[data-note-detail] [data-note-comments]');
 
+// 판 안의 칸에 커서를 둔 바로 다음(화면을 다시 그리기 전)에 닫으면, 늦게 도는 '칸이 보이게 하기'가 맨 아래로 돌아간 칸을 따라 읽던 자리를 옮겼다(12/29).
+test('NMR1 412: 메모 칸을 누르자마자 닫아도 읽던 자리 그대로', async ({ page }) => {
+  const { errors } = await fixture(page, 412);
+  await openNote(page, LONG);
+  await page.evaluate(() => window.scrollTo(0, 4000));
+  await expect(page.locator('[data-note-detail] .basket-detail-head')).toHaveAttribute('data-peek', 'off');
+  await page.evaluate(() => window.scrollTo(0, 3900));
+  await expect(page.locator('[data-note-detail] .basket-detail-head')).toHaveAttribute('data-peek', 'on'); // 머리 줄이 나온 뒤에 누른다(숨은 단추를 누르면 시험 도구가 화면을 옮긴다)
+  const at = await y(page);
+  await icon(page).click();
+  await expect(sheet(page).locator('[data-cm-text]')).toBeFocused();
+  // 느린 기기처럼 다음 그리기를 닫은 뒤로 미룬다.
+  await page.evaluate(() => { const real = window.requestAnimationFrame.bind(window), held = []; window.requestAnimationFrame = f => held.push(f); const ta = document.querySelector('#noteMemoSheet [data-cm-text]'); ta.blur(); ta.focus({ preventScroll: true }); window.requestAnimationFrame = real; window.__heldFrames = held; });
+  await page.goBack();
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(foot(page).locator('[data-cm-text]')).toHaveCount(1);
+  expect(await page.evaluate(() => { const n = window.__heldFrames.length; window.__heldFrames.forEach(f => f(performance.now())); return n; })).toBeGreaterThan(0);
+  expect(await y(page)).toBe(at);
+  expect(errors).toEqual([]);
+});
+
 for (const width of [412, 720, 1280]) {
   test(`NMR1 긴 노트: 읽던 자리에서 [메모] 한 번 → 바로 쓰고 남기기, 닫으면 그 자리·맨 아래 칸도 같은 목록 (${width})`, async ({ page }) => {
     const { errors, server } = await fixture(page, width);
