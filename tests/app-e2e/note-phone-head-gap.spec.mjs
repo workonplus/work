@@ -14,5 +14,5 @@ for (const width of [412, 344]) for (const nv of ['folder', 'list']) test(`í° ë
   });
   await expect.poll(gap).toBeGreaterThanOrEqual(8); expect(await gap()).toBeLessThanOrEqual(14);
   await page.evaluate(() => scrollTo(0, 500));
-  await expect.poll(async () => Math.round((await head.boundingBox()).y)).toBeLessThanOrEqual(1);
+  await expect.poll(() => head.evaluate(el => Math.round(el.getBoundingClientRect().top))).toBeLessThanOrEqual(1);
 });
