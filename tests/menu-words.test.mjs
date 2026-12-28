@@ -169,7 +169,7 @@ test('MNU2 조직 관리 ⋯: [설정…] 한 줄(MN4 \'…\')이고 설정성 �
 test('MNU2 항목 1개짜리 ⋯: rowMore 한 곳이 solo 줄을 글자 단추로 그리고, 홈 조직 소식 줄에 ⋯가 없다', () => {
   const rm = read('app/row-more.js');
   assert.match(rm, /if \(solo && items\.length === 1\) return soloAct\(/);
-  for (const [file, text] of [['app/journal-weekly.js', '기억 메뉴'], ['app/journal-weekly.js', '${b.label} 메뉴'], ['app/journal.js', '내 양식 다른 모양 선택']]) assert.match(read(file).split('\n').filter(l => l.includes(text)).join('\n'), /solo:true/, `${text}는 solo`);
+  for (const [file, text] of [['app/journal-weekly.js', '기억 메뉴'], ['app/journal-weekly.js', '${b.label} 메뉴'], ['app/weekly-blank.js', '내 양식 다른 모양 선택']]) assert.match(read(file).split('\n').filter(l => l.includes(text)).join('\n'), /solo:true/, `${text}는 solo`);
   assert.match(rm, /row-act row-more-solo/);
   assert.match(read('app/ui-standard.css'), /button\.row-act\.row-more-solo\.row-more-danger\{ color:var\(--kptu-danger\); \}/);
   const journal = read('app/journal.js');
