@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
-import { clickSheetSub, navClick } from './helpers/shell-navigation.mjs';
+import { clickSheetSub } from './helpers/shell-navigation.mjs';
 
 // EBK2(요청 4861번): 저장한 글을 읽다 [수정] 칸(제목·매체)을 열고 뒤로가기·[취소]·[저장]하면 읽던 그 글의 읽던 자리로(폰은 한 번 더 = 목록).
 // 새로고침 뒤에도 헛도는 뒤로가기가 없다. 글·주소는 모두 지어낸 것.
@@ -31,7 +31,7 @@ async function start(page, width) {
     return route.fallback();
   });
   if (width <= 760) { await page.locator('#mobileMenuTab').click(); await clickSheetSub(page, 'reading'); }
-  else await navClick(page.locator('#appView>.app-nav').getByRole('link', { name: '저장한 글', exact: true }));
+  else await page.locator('#appView>.app-nav').getByRole('link', { name: '저장한 글', exact: true }).click();
   await expect(page.locator('#readingView')).toBeVisible();
   await page.locator('#readingView [data-rd-list] .rd-switch [data-filter-value="all"]').click();
   return { errors, patches };

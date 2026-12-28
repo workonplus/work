@@ -3,7 +3,7 @@
 import {test, expect} from '@playwright/test';
 import {openHome} from './helpers/home-entry.mjs';
 import {asUser} from './helpers/session-login.mjs';
-import {pickRead} from './helpers/shell-navigation.mjs';
+import {pickRead, spreadNav} from './helpers/shell-navigation.mjs';
 
 const phone = page => page.viewportSize().width <= 760;
 const current = page => page.evaluate(() => window.KPTURouter?.current);
@@ -33,8 +33,10 @@ for (const [width, height] of [[1280, 860], [880, 1000], [412, 860], [360, 780],
   await page.setViewportSize({width, height});
   const errors = []; page.on('pageerror', e => errors.push(e.message));
   await watch(page); await openHome(page);
+  if (!phone(page)) await spreadNav(page); // LOOK-다섯가지 ⑤: 펼친 폴드는 묶음만 보인다
   if (!phone(page)) await expect(item(page, 'feed')).toHaveAttribute('href', './?view=recs'); // 새 탭으로 열어도 추천
-  const enter = async () => { if (phone(page)) { await menu(page, 'note').click(); await on(page, 'basket'); } await clear(page); await item(page, 'feed').click(); await on(page, 'recs'); };
+  const toCalendar = async () => { if (!phone(page)) await spreadNav(page); await menu(page, 'calendar').click(); };
+  const enter = async () => { if (phone(page)) { await menu(page, 'note').click(); await on(page, 'basket'); } else await spreadNav(page); await clear(page); await item(page, 'feed').click(); await on(page, 'recs'); };
   await enter();
   await expect(pick(page)).toHaveText('추천'); expect(await seen(page)).toEqual(['recs:추천']);
   await pick(page).click();
@@ -51,9 +53,9 @@ for (const [width, height] of [[1280, 860], [880, 1000], [412, 860], [360, 780],
   await clear(page); await item(page, 'feed').click(); await on(page, 'recs'); expect(await seen(page)).toEqual(['recs:추천']);
   // 전체를 보다 다른 메뉴로 → 뒤로 = 전체, 메뉴로 다시 = 추천.
   await pickRead(page, 'outside'); await on(page, 'outside');
-  await menu(page, 'calendar').click(); await on(page, 'calendar');
+  await toCalendar(); await on(page, 'calendar');
   await page.goBack(); await on(page, 'outside'); await expect(pick(page)).toHaveText('전체');
-  await menu(page, 'calendar').click(); await on(page, 'calendar');
+  await toCalendar(); await on(page, 'calendar');
   await enter(); expect(await seen(page)).toEqual(['recs:추천']);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
   expect(errors).toEqual([]);

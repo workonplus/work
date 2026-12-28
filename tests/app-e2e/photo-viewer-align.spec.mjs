@@ -1,5 +1,4 @@
 import { test, expect } from '@playwright/test';
-import {navClick} from './helpers/shell-navigation.mjs';
 import { openHome } from './helpers/home-entry.mjs';
 import { installViewPrefsServer } from './helpers/view-prefs-server.mjs';
 // PHOTO-크게보기정렬(S73-12, 사용자 11/27 22:50 폴드 폰 앱): "섬네일에서 클릭한거 하나 뒤에거가 나옴 / 확대하면 또 다른 사진이 확대됨 / 화질이 안 좋음".
@@ -64,7 +63,7 @@ async function fixture(page, width) {
 async function openPhotos(page, width) {
   if (width <= 760) {
     { await page.locator('.mobile-tabs [data-menu-id="files"]:visible').click(); await page.locator('#appView [data-menu-sub-tabs] [data-view="photos"]:visible').click(); } // MENU-폰막대(요청 4123번): 메뉴 칸은 모두 하단바([메뉴] 창에 메뉴 줄 없음)
-  } else await navClick(page.locator('#appView>.app-nav').getByRole('link', { name: '사진', exact: true }));
+  } else await page.locator('#appView>.app-nav').getByRole('link', { name: '사진', exact: true }).click();
   await expect(page.locator('#photosView')).toBeVisible();
   await expect(page.locator('#photosRoot [data-photos-open="5"] .diary-photo')).toHaveAttribute('data-img-state', 'shown', { timeout: 15000 });
   // 둘째 쪽(121~240장)까지 받아 둔다: 목록 끝으로 내려 마지막 칸이 생길 때까지.

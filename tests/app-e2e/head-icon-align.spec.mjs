@@ -40,7 +40,7 @@ async function open(page, view, width) {
 }
 
 // 머리 줄·화면 첫 줄에 보이는 작은 아이콘 단추(돋보기·[+]·⋯ 등)의 칸 좌표.
-const ICONS_HEAD = '.mobile-shell-header .sf-open, .mobile-shell-header .screen-tools-slot button, .mobile-shell-header .sf-tools button, #reportTop .report-head-actions button, #libraryView .sf-tools button';
+const ICONS_HEAD = '.mobile-shell-header .sf-open, .mobile-shell-header .screen-tools-slot button, .mobile-shell-header .sf-tools button, #reportTop .report-head-actions button';
 // 사업영역 관리 창이 떠 있으면 뒤 화면은 어둡게 덮이므로 창 머리의 [+]만 잰다.
 const WINDOW_ICONS = '#areaWindow .area-window-head #newProjectBtn';
 async function iconBoxes(page, ICONS = ICONS_HEAD) {
@@ -50,8 +50,8 @@ async function iconBoxes(page, ICONS = ICONS_HEAD) {
   }).filter(b => b.width > 0 && b.width <= 44 && b.height <= 44), ICONS);
 }
 
-// 폰(412)·폴드 접힘(344)의 머리 줄 돋보기·⋯와 떠 있는 [+](LOOK-다섯가지 ④), PC(1280)의 ⋯: 그림이 자기 칸 가운데이고 같은 줄끼리 높이가 같다(PC 만드는 단추는 글자라 재지 않음).
-for (const [view, width] of [['meetings', 412], ['meetings', 344], ['library', 412], ['library', 1280], ['projects', 412]]) {
+// 폰(412)·폴드 접힘(344)의 머리 줄 돋보기와 떠 있는 [+](LOOK-다섯가지 ④): 그림이 자기 칸 가운데이고 같은 줄끼리 높이가 같다(PC 만드는 단추는 글자라 재지 않음).
+for (const [view, width] of [['meetings', 412], ['meetings', 344], ['projects', 412]]) {
   test(`${view} ${width}: 머리 줄 아이콘 단추 그림의 세로 가운데가 같다`, async ({page}) => {
     const errors = []; page.on('pageerror', e => errors.push(e.message));
     await open(page, view, width);

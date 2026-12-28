@@ -1,4 +1,5 @@
 import {expect} from '@playwright/test';
+import {navClick} from '../shell-navigation.mjs';
 import {openHome} from '../home-entry.mjs';
 import {installViewPrefsServer} from '../view-prefs-server.mjs';
 // 사진(S70-57): 맨 위 칸 '사진에서 찾기' = 보이는 사진 칸을 그림 이름으로 거르기(화면 메모리만). 흉내 서버(onedrive-photos), 이름은 지어낸 것.
@@ -32,7 +33,7 @@ export default {
     if(width<=760){
       if(await page.locator('.mobile-tabs [data-menu-id="files"]').isVisible()){ await page.locator('.mobile-tabs [data-menu-id="files"]:visible').click(); await page.locator('#appView [data-menu-sub-tabs] [data-view="photos"]:visible').click(); }
       else{await page.locator('#mobileMenuTab').click();await page.locator('#mobileMenu nav').getByRole('button',{name:'사진',exact:true}).click()}
-    }else await page.locator('#appView>.app-nav').getByRole('link',{name:'사진',exact:true}).click();
+    }else await navClick(page.locator('#appView>.app-nav').getByRole('link',{name:'사진',exact:true}));
     await expect(page.locator('#photosView')).toBeVisible();
   },
 };

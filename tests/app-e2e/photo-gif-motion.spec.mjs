@@ -1,5 +1,4 @@
 import { test, expect } from '@playwright/test';
-import {navClick} from './helpers/shell-navigation.mjs';
 import { openHome } from './helpers/home-entry.mjs';
 import { installViewPrefsServer } from './helpers/view-prefs-server.mjs';
 // PHOTO-GIF움직임(요청함 11/06 01:24): 사진 크게 보기에서 GIF는 줄인 정지 그림 위에 원본(원드라이브 받기 주소)을 바로 겹쳐 움직이게 한다.
@@ -56,7 +55,7 @@ async function openPhotos(page, width) {
   if (width <= 760) {
     // S68-37: 저장된 메뉴 순서가 없는 계정은 [사진]이 기본 하단바 칸, 순서를 저장한 계정은 [메뉴] 창 칸이다.
     { await page.locator('.mobile-tabs [data-menu-id="files"]:visible').click(); await page.locator('#appView [data-menu-sub-tabs] [data-view="photos"]:visible').click(); } // MENU-폰막대(요청 4123번): 메뉴 칸은 모두 하단바([메뉴] 창에 메뉴 줄 없음)
-  } else await navClick(page.locator('#appView>.app-nav').getByRole('link', { name: '사진', exact: true }));
+  } else await page.locator('#appView>.app-nav').getByRole('link', { name: '사진', exact: true }).click();
   await expect(page.locator('#photosView')).toBeVisible();
   await expect(page.locator('#photosRoot [data-photos-open="5"] .diary-photo')).toHaveAttribute('data-img-state', 'shown', { timeout: 15000 });
 }

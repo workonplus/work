@@ -7,7 +7,7 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import { noticeText } from './helpers/small-notice.mjs';
-import { clickSheetSub, navClick } from './helpers/shell-navigation.mjs';
+import { clickSheetSub } from './helpers/shell-navigation.mjs';
 
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
 const A = 'a7800000-0000-4000-8000-000000000001', NOTE = 'c7800000-0000-4000-8000-000000000001', ROW = 'a7800000-0000-4000-8000-000000000009';
@@ -57,7 +57,7 @@ async function goReading(page, width) {
   if (width <= 760) {
     await page.locator('#mobileMenuTab').click();
     await clickSheetSub(page, 'reading');
-  } else await navClick(page.locator('#appView>.app-nav').getByRole('link', { name: '저장한 글', exact: true }));
+  } else await page.locator('#appView>.app-nav').getByRole('link', { name: '저장한 글', exact: true }).click();
   await expect(page.locator('#readingView')).toBeVisible();
   await expect(page.locator(`#readingView .rd-row[data-rd-open="${A}"]`)).toBeVisible();
 }

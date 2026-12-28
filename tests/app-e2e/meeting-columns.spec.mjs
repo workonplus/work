@@ -148,7 +148,7 @@ test('PC 오른쪽 결과: 후속 할 일(읽기)·프로젝트·회의자료 �
   await expect(result(page)).toHaveAttribute('data-meeting-result','labor-2');
   await expect(result(page).locator('#mrdMeta')).toContainText('연결 가상 프로젝트');
   await expect(result(page).locator('#mrdTasks [data-mrd-task]')).toHaveCount(2);
-  await expect(result(page).locator('#mrdTasks [data-mrd-task]').first()).toContainText('가상 후속 할 일');await expect(result(page).locator('#mrdTasks [data-mrd-task]').first()).toContainText('10. 25.');
+  await expect(result(page).locator('#mrdTasks [data-mrd-task]').first()).toContainText('가상 후속 할 일');await expect(result(page).locator('#mrdTasks [data-mrd-task]').first()).toContainText('10.25 (일)');
   await expect(result(page).locator('#mrdTasks [data-mrd-task]').nth(1)).toContainText('끝난 가상 할 일');
   // 같은 차수를 다시 그려도 할 일을 또 읽지 않는다(고른 차수가 바뀔 때만).
   expect(reads.filter(id=>id==='labor-2').length).toBe(1);

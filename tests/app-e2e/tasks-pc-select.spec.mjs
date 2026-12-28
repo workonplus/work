@@ -57,9 +57,9 @@ test.describe('PC 1280', () => {
     await main(page,'d').focus();await page.keyboard.press('F2');await expect(pane(page)).toBeVisible();await expect(page.locator('#gtEditTitle')).toBeFocused();await expect(page.locator('#gtEditTitle')).toHaveValue('가상 할 일 d');
     // 글 칸에서는 키가 글자 일 그대로(Ctrl+A = 글자 전체, 고르기 안 켜짐)
     await page.keyboard.press('ControlOrMeta+a');await expect(bar(page)).toBeHidden();
-    // 사각형: 줄 왼쪽 빈 곳에서 a·b 줄 위로
+    // 사각형: 줄 왼쪽 빈 곳(동그라미의 누르는 범위 6px 밖)에서 a·b 줄 위로
     const a=await row(page,'a').boundingBox(),b=await row(page,'b').boundingBox();
-    const from={x:a.x-5,y:a.y+a.height/2},to={x:a.x+a.width/2,y:b.y+b.height/2};
+    const from={x:a.x-9,y:a.y+a.height/2},to={x:a.x+a.width/2,y:b.y+b.height/2};
     await page.mouse.move(from.x,from.y);await page.mouse.down();await page.mouse.move((from.x+to.x)/2,(from.y+to.y)/2,{steps:4});await page.mouse.move(to.x,to.y,{steps:4});await page.mouse.up();
     await expect(bar(page)).toBeVisible();await expect(count(page)).toHaveText(/2개/);
     await page.keyboard.press('Escape');await expect(bar(page)).toBeHidden();expect(errors).toEqual([]);

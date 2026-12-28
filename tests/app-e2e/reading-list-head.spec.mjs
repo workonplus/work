@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
-import { clickSheetSub, navClick } from './helpers/shell-navigation.mjs';
+import { clickSheetSub } from './helpers/shell-navigation.mjs';
 // S70-40b ④ READ-목록머리(docs/design/reading-screens.md 2절 A1·A2·5절 ② (가), 사용자 11/25 16:16 "추천대로"):
 // 저장한 글 왼쪽 목록 머리 줄 — PC 틀(761px~)은 위 줄(app-topline)에 화면 이름이 보이므로 머리 줄 제목을 빼고 보기 탭 + ＋ 아이콘만.
 // 글을 열어 왼쪽 칸이 좁아져도(22em) 머리 줄 안 어떤 칸도 잘리지 않는다(scrollWidth ≤ clientWidth). 안 읽은 글이 없으면 '안 읽음'(0 없음).
@@ -23,7 +23,7 @@ async function open(page, width, { unread = true } = {}) {
   if (width <= 760) {
     await page.locator('#mobileMenuTab').click();
     await clickSheetSub(page, 'reading'); // NAV-파일·읽기합침: [읽기] 칸 → 저장한 글
-  } else await navClick(page.locator('#appView>.app-nav').getByRole('link', { name: '저장한 글', exact: true }));
+  } else await page.locator('#appView>.app-nav').getByRole('link', { name: '저장한 글', exact: true }).click();
   // S71-26 SAVED-머리한줄: ＋는 화면 이름 줄(찾기 오른쪽)로 가 목록 머리 줄(.rd-head)은 없다 — '머리 줄'은 목록 칸 첫 줄(보기 탭)로 잰다.
   const head = page.locator('#readingView [data-rd-list]');
   await expect(page.locator(`#readingView .rd-row[data-rd-open="${ID}"]`)).toBeVisible();

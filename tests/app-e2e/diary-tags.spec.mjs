@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { asUser } from './helpers/session-login.mjs';
 import { openHome, OPERATOR_MENU_FEATURES } from './helpers/home-entry.mjs';
-import { openDayView, navClick } from './helpers/shell-navigation.mjs';
+import { openDayView } from './helpers/shell-navigation.mjs';
 import { fingerIfPhone } from './helpers/finger.mjs';
 // 일기 해시태그(2026-12-25 사용자 결정, app/diary-tags.mjs·diary-tags.js·ed-tag-suggest.js). 지어낸 서버·가짜 낱말만 쓴다.
 // 서버 흉내는 migration 20261229140000과 같은 답을 준다: 태그 낱말은 '#'이 든 낱말만, 목록 줄은 글 앞 두 줄만. 시계는 2026-10-06 10:00 KST.
@@ -59,7 +59,7 @@ async function fixture(page, { width = 1280, rows = rowsNow(), full = true } = {
   return f;
 }
 async function openDiary(page, width) {
-  if (width <= 760) await openDayView(page); else await navClick(page.locator('.app-nav [data-view="diary"]'));
+  if (width <= 760) await openDayView(page); else await page.locator('.app-nav [data-view="diary"]').click();
   await expect(page.locator('#diaryRoot [data-diary-title]')).toHaveText('2026년 10월');
   await expect(cell(page, '2026-10-05').locator('[data-diary-dot]')).toHaveCount(1);
 }
@@ -276,9 +276,9 @@ test('태그: 다른 화면에 다녀오면 눌러 연 거르기는 풀려 있�
   await cell(page, '2026-10-05').click();
   await tag(page, '별빛').click();
   await expect(bar(page)).toBeVisible();
-  await navClick(page.locator('.app-nav [data-view="wardrobe"]'));
+  await page.locator('.app-nav [data-view="wardrobe"]').click();
   await expect(page.locator('#diaryView')).toBeHidden();
-  await navClick(page.locator('.app-nav [data-view="diary"]'));
+  await page.locator('.app-nav [data-view="diary"]').click();
   await expect(cell(page, '2026-10-03').locator('[data-diary-dot]')).toHaveCount(1);
   await expect(bar(page)).toHaveCount(0);
   await page.goBack();

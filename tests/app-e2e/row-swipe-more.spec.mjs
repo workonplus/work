@@ -5,7 +5,7 @@ import { setup as librarySetup, openLibrary } from './helpers/library-multi-dele
 import { openSignedIn } from './helpers/session-login.mjs';
 import { installViewPrefsServer } from './helpers/view-prefs-server.mjs';
 import { server as planServer, installServer as installPlanServer } from './helpers/report-plan-marks-server.mjs';
-import { clickSheetSub, navClick } from './helpers/shell-navigation.mjs';
+import { clickSheetSub } from './helpers/shell-navigation.mjs';
 import { readingTrashRoutes, toTrash } from './helpers/reading-trash-server.mjs';
 // UI-줄밀기 Raindrop식 2/2(S68-26b, 사용자 11/22 21:31 "좌우 스와이프. 이것도 곳곳에 따라해"): 줄 밀기가 없던 목록에 공용 줄 밀기(row-swipe.js)를 붙였다.
 // 목록마다: 왼쪽으로 조금 밀면 오른쪽 끝 칸(그 목록의 기존 함수만), 오른쪽으로 밀면 [선택] → 여러 개 선택, 줄 위 밀기는 다른 좌우 밀기(칩 넘김)를 하지 않는다,
@@ -93,7 +93,7 @@ async function openReading(page, width) {
   if (width <= 760) {
     await page.locator('#mobileMenuTab').click();
     await clickSheetSub(page, 'reading'); // NAV-파일·읽기합침: [읽기] 칸 → 저장한 글
-  } else await navClick(page.locator('#appView>.app-nav').getByRole('link', { name: '저장한 글', exact: true }));
+  } else await page.locator('#appView>.app-nav').getByRole('link', { name: '저장한 글', exact: true }).click();
   await expect(page.locator('#readingView')).toBeVisible();
   const list = page.locator('#readingView [data-rd-list]');
   await list.locator('.rd-switch [data-filter-value="all"]').click();

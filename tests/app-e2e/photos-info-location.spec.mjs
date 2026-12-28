@@ -1,5 +1,4 @@
 import { test, expect } from '@playwright/test';
-import {navClick} from './helpers/shell-navigation.mjs';
 import { openHome } from './helpers/home-entry.mjs';
 import { installViewPrefsServer } from './helpers/view-prefs-server.mjs';
 // PHOTO-정보위치(2026-11-29 사용자 요청 "정보에서 어느 드라이브, 어느 폴더에 있는 사진인지도 보여줘"):
@@ -104,7 +103,7 @@ async function fixture(page, { app = false } = {}) {
 async function openPhotos(page, width) {
   if (width <= 760) {
     { await page.locator('.mobile-tabs [data-menu-id="files"]:visible').click(); await page.locator('#appView [data-menu-sub-tabs] [data-view="photos"]:visible').click(); } // MENU-폰막대(요청 4123번): 메뉴 칸은 모두 하단바([메뉴] 창에 메뉴 줄 없음)
-  } else await navClick(page.locator('#appView>.app-nav').getByRole('link', { name: '사진', exact: true }));
+  } else await page.locator('#appView>.app-nav').getByRole('link', { name: '사진', exact: true }).click();
   await expect(page.locator('#photosView')).toBeVisible();
 }
 const viewer = page => page.locator('[data-diary-viewer]');

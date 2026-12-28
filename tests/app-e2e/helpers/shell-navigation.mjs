@@ -77,7 +77,7 @@ export async function clickView(page,view){
     const tabs=document.querySelector('.mobile-tabs');
     return !tabs||getComputedStyle(tabs).display===(innerWidth<=760?'grid':'none');
   });
-  if(view!=='home')await spreadNav(page);
+  if(!['home','basket','calls','telegram','projects','hwp'].includes(view))await spreadNav(page); // 왼쪽 메뉴에 줄이 없는 화면은 펼치지 않는다
   // NAV-조직사업합침(2026-11-28): [사업 관리]·[주간 보고]는 메뉴가 아니라 [조직·사업] 안 큰 탭이다. 이미 [조직·사업] 안(조직 관리·사업 관리·주간 보고)이면
   // 그 화면 탭 줄을 누른다(기록 한 칸). 밖이면 다른 화면의 바로 가기 링크(홈 줄·검색 결과 등)와 같은 한 걸음 길(openView — 처음 받기 기다림 포함, 기록 한 칸)로
   // 연다 — 메뉴 → 탭 두 걸음 길 자체는 tests/app-e2e/nav-org-biz-merge.spec.mjs가 지킨다.

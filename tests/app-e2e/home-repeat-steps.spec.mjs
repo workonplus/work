@@ -1,5 +1,4 @@
 import { test, expect } from '@playwright/test';
-import {navClick} from './helpers/shell-navigation.mjs';
 import { openHome } from './helpers/home-entry.mjs';
 import { repeatServer, repeatTrack as T, repeatEntry as E, REPEAT_TODAY as TODAY, gotoRepeatDetail } from './helpers/repeat-server.mjs';
 // HLTH-걷기 ③(요청 4321번, 설계 docs/design/health-steps.md 3-1·5절): 폰 앱의 걷기 다리('health:' 글)를 흉내 내어 자동 가져오기·고친 칸 지킴·
@@ -436,7 +435,7 @@ test('1280: 저장을 보내는 사이 목록을 다시 읽어도(저장 전 값
   await expect.poll(() => held).toBe(1);
   const reads = () => f.state.calls.filter(c => c.method === 'GET' && c.path.endsWith('/app_repeat_entries')).length, before = reads();
   await page.evaluate(() => window.dispatchEvent(new CustomEvent('kptu:repeat-stale'))); // 생활 화면을 떠날 때와 같은 알림
-  await navClick(page.locator('.app-nav [data-view="calendar"]'));
+  await page.locator('.app-nav [data-view="calendar"]').click();
   await expect(page.locator('#calendarView')).toBeVisible();
   await page.goBack();
   await expect.poll(reads).toBeGreaterThan(before);

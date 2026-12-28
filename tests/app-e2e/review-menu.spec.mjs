@@ -4,7 +4,7 @@ import {test, expect} from '@playwright/test';
 import {openHome, OPERATOR_MENU_FEATURES, NO_LIFE_FEATURES} from './helpers/home-entry.mjs';
 import {asUser} from './helpers/session-login.mjs';
 import {openReviewHome} from './helpers/review-report-server.mjs';
-import {pickRead} from './helpers/shell-navigation.mjs';
+import {pickRead, spreadNav} from './helpers/shell-navigation.mjs';
 import {readPicked, readRows} from './helpers/read-switch.mjs';
 import {NOTE_CELLS} from './helpers/note-view.mjs';
 
@@ -20,6 +20,7 @@ const cell = (page, id) => page.locator(phone(page) ? `.mobile-tabs [data-menu-i
 // 사람의 길: [노트] → [읽을 거리](추천이 열린다 — P10) → 제목 고르기 [돌아보기].
 async function toFeed(page) {
   if (phone(page)) { await cell(page, 'note').click(); await on(page, 'basket'); }
+  else await spreadNav(page);
   await page.locator('[data-read-bar-item="feed"]:visible').click(); await on(page, 'recs');
 }
 const toReview = async page => { await toFeed(page); await pickRead(page, 'review'); await on(page, 'review'); };

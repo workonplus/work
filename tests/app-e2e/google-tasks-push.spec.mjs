@@ -89,7 +89,9 @@ test('Google Tasks shows pending first and only completions from the recent wind
   await expect(rows.nth(1)).toContainText('최근 완료');
   await expect(page.locator('#gtTaskSection')).not.toContainText('오래된 완료');
   await expect(page.locator('[data-gt-show-completed]')).toHaveCount(0);
-  expect(Number(await rows.nth(1).evaluate(el=>getComputedStyle(el).opacity))).toBeLessThan(0.7);
+  // LOOK-다섯가지 ①: 끝낸 줄은 흐린 회색 글자 + 가운데 줄.
+  await expect(rows.nth(1).locator('.ds-task-title')).toHaveCSS('text-decoration-line','line-through');
+  await expect(rows.nth(1).locator('.ds-task-title')).not.toHaveCSS('color',await rows.nth(0).locator('.ds-task-title').evaluate(el=>getComputedStyle(el).color));
   const edge=readFileSync('supabase/functions/google-tasks/index.ts','utf8');
   // The read window comes from the request (completedMs) and defaults to the 3-day constant; completedMin is derived from it.
   expect(edge).toContain("completedMs=RECENT_COMPLETED_MS");
@@ -171,7 +173,7 @@ test('completing an overdue Google task moves it from the overdue group to the c
   // The check is drawn in CSS inside the circle: no glyph that can spill out, same circle for pending and completed.
   const check=id=>page.locator(`[data-gt-toggle="${id}"]`).evaluate(el=>{const r=el.getBoundingClientRect(),a=getComputedStyle(el,'::after'),circle=getComputedStyle(el,'::before');return {w:r.width,h:r.height,text:el.textContent,after:a.content,left:a.left,top:a.top,pos:a.position,bg:circle.backgroundColor,circle:{w:circle.width,h:circle.height,left:circle.left,top:circle.top}}});
   let pendingCheck;
-  await expect.poll(async()=>pendingCheck=await check('late')).toMatchObject({w:44,h:44,text:'',after:'none',circle:{w:'22px',h:'22px',left:'11px',top:'11px'}});
+  await expect.poll(async()=>pendingCheck=await check('late')).toMatchObject({w:44,h:44,text:'',after:'none',circle:{w:'18px',h:'18px',left:'22px',top:'22px'}});
   await page.locator('[data-gt-overdue] [data-gt-toggle="late"]').click();
   await expect(page.locator('#gt-overdue-head')).toHaveCount(0);
   await expect(page.locator('#gtCompleted summary')).toContainText('완료 1');
@@ -180,8 +182,8 @@ test('completing an overdue Google task moves it from the overdue group to the c
   await expect(row).toBeVisible();
   await expect(row).toContainText('밀린 할 일');
   let doneCheck;
-  // The visible circle stays 22px, centred in the 44px tap target; the check is centred in that target.
-  await expect.poll(async()=>doneCheck=await check('late')).toMatchObject({w:44,h:44,text:'',after:'""',left:'22px',top:'22px',pos:'absolute',circle:{w:'22px',h:'22px',left:'11px',top:'11px'}});
+  // The visible circle is 18px (LOOK-다섯가지 ①), centred in the 44px tap target; the check is centred in that target.
+  await expect.poll(async()=>doneCheck=await check('late')).toMatchObject({w:44,h:44,text:'',after:'""',left:'22px',top:'22px',pos:'absolute',circle:{w:'18px',h:'18px',left:'22px',top:'22px'}});
   expect(doneCheck.bg).not.toBe(pendingCheck.bg);
   expect(toggles).toEqual([expect.objectContaining({action:'toggle',task_id:'late',completed:true})]);
   await context.close();

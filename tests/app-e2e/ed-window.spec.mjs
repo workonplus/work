@@ -1,5 +1,4 @@
 import {test, expect} from '@playwright/test';
-import {navClick} from './helpers/shell-navigation.mjs';
 import {openHome} from './helpers/home-entry.mjs';
 // ED③-창: the new write window (app/ed-window.js), opened by the test only (no button opens it yet). The test entry is the app page
 // itself: the real shell, router, bottom tabs and back handling, with the window imported and opened by a script. 390 phone and 1280 PC.
@@ -276,7 +275,7 @@ test.describe('PC 1280: 앱 메뉴 누르기', () => {
     await win(page).locator('.ed-input').click();
     await page.keyboard.type('수정');
     // NAV-잊지말기메뉴뺌: 왼쪽 메뉴에 [잊지 말기] 줄이 없어 [일정] 줄을 누른다.
-    await navClick(page.locator('#appView>.app-nav .nav-btn[data-view="calendar"]').first());
+    await page.locator('#appView>.app-nav .nav-btn[data-view="calendar"]').first().click();
     await expect(page.locator('#edwCloseSheet')).toBeVisible();
     await expect(win(page)).toBeVisible();
     await sheetPick(page, '#edwCloseSheet', '저장하지 않고 닫기');
@@ -287,7 +286,7 @@ test.describe('PC 1280: 앱 메뉴 누르기', () => {
 
   test('수정하지 않았으면 묻지 않고 바로 그 화면으로 감', async ({page}) => {
     await start(page, {width: 1280, text: LINES});
-    await navClick(page.locator('#appView>.app-nav .nav-btn[data-view="calendar"]').first());
+    await page.locator('#appView>.app-nav .nav-btn[data-view="calendar"]').first().click();
     await expect(win(page)).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => window.KPTURouter.current)).toBe('calendar');
   });

@@ -731,7 +731,7 @@ const journalLook=page=>page.evaluate(()=>{
  const cs=sel=>getComputedStyle(document.querySelector(sel));
  const heads=[...document.querySelectorAll('#journalRoot .journal-schedule-head h4, #journalRoot [data-journal-done-day] h4, #journalRoot .journal-report-title')].map(e=>{const c=getComputedStyle(e);return {text:(e.firstChild?.textContent||'').trim(),size:c.fontSize,weight:Number(c.fontWeight)};});
  const subs=[...document.querySelectorAll('#journalRoot [data-journal-report] [data-journal-group] > h5')].map(e=>getComputedStyle(e).fontSize);
- const item=cs('#journalRoot [data-journal-group] li:not(.ds-task) > .journal-item-open');
+ const item=cs('#journalRoot [data-journal-group] .journal-item-open:not(.ds-task .journal-item-open)');
  return {heads,subs,item:item.fontSize};
 });
 test('PC 하루 카드 모양: 큰 제목(그날 일정·할 일·오늘 한 일·주간 보고 재료) 같은 크기 굵게(15px), 칸 이름·내용 14px, 오늘 한 일 칸에 줄 목록 없음 1280',async({page})=>{

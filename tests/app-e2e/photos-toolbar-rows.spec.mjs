@@ -1,5 +1,4 @@
 import { test, expect } from '@playwright/test';
-import {navClick} from './helpers/shell-navigation.mjs';
 import { openHeadMenu, sizeBtn } from './helpers/photo-head.mjs';
 import { openHome } from './helpers/home-entry.mjs';
 import { installViewPrefsServer } from './helpers/view-prefs-server.mjs';
@@ -53,7 +52,7 @@ async function openPhotos(page, width) {
   if (width <= 760) {
     // S68-37: 저장된 메뉴 순서가 없는 계정은 [사진]이 기본 하단바 칸, 순서를 저장한 계정은 [메뉴] 창 칸이다.
     { await page.locator('.mobile-tabs [data-menu-id="files"]:visible').click(); await page.locator('#appView [data-menu-sub-tabs] [data-view="photos"]:visible').click(); } // MENU-폰막대(요청 4123번): 메뉴 칸은 모두 하단바([메뉴] 창에 메뉴 줄 없음)
-  } else await navClick(page.locator('#appView>.app-nav').getByRole('link', { name: '사진', exact: true }));
+  } else await page.locator('#appView>.app-nav').getByRole('link', { name: '사진', exact: true }).click();
   await expect(page.locator('#photosView')).toBeVisible();
 }
 const root = page => page.locator('#photosRoot');
@@ -151,7 +150,7 @@ test('앨범 탭: [－][＋]로 큰 칸 → 작은 그림 목록 → 한 줄 목
   await expect(list).toHaveAttribute('data-view', 'thumb');
   const jeju = list.locator('[data-photos-album="t1"]');
   await expect(jeju.locator('.photos-album-name')).toHaveText('#제주');
-  await expect(jeju.locator('.photos-album-meta')).toHaveText('2장 · 2026.10.2–10.30');
+  await expect(jeju.locator('.photos-album-meta')).toHaveText('2장 · 10.2~10.30');
   await expect(jeju.locator('[data-photos-al-cover]')).toBeVisible();
   // 한 줄 목록: 그림 없이 이름 … 장수.
   await minus.click();

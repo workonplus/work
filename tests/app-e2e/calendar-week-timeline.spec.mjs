@@ -1,5 +1,4 @@
 import {test,expect} from '@playwright/test';
-import {navClick} from './helpers/shell-navigation.mjs';
 import {openEmphasisFixture} from './helpers/calendar-task-emphasis.mjs';
 import {toneColor} from '../../app/event-color.mjs';
 
@@ -177,7 +176,7 @@ test('opens at 7시 when the calendar is first shown from another screen',async(
   await open(page,1280,[ev('nine','2026-10-15T09:00:00+09:00','2026-10-15T10:30:00+09:00')]);
   await page.locator('nav >> text=홈').first().click();
   await expect(page.locator('#calendarWeek')).toBeHidden();
-  await navClick(page.locator('#appView>.app-nav [data-goto="calendar"]')); // 이름 '달력'은 [노트] 아래에도 있다(MENU125b) — [일정]의 달력
+  await page.locator('#appView>.app-nav [data-goto="calendar"]').click(); // 이름 '달력'은 [노트] 아래에도 있다(MENU125b) — [일정]의 달력
   await expect(page.locator('#calendarWeek')).toBeVisible();
   await expect.poll(()=>page.evaluate(()=>document.querySelector('#calendarWeek').scrollTop)).toBe(7*HOUR);
 });
