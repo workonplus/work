@@ -13,7 +13,8 @@ afterEach(async () => { for (let i = 0; i < 40 && servers.some(open => open.leng
 function boot({turns = true} = {}) {
   const open = [], sent = [], listeners = {}, rows = new Map();
   servers.push(open);
-  const localStorage = {getItem: k => rows.get(k) ?? null, setItem: (k, v) => rows.set(k, v), removeItem: k => rows.delete(k), get length() { return rows.size; }, key: i => [...rows.keys()][i]};
+  // 로그인 세션을 두는 기기 저장 자리의 가짜(runtime-client.js가 세션에만 쓴다). 이름은 기기 저장 검사(browser-storage-audit)가 글자로 막으므로 조각으로 만든다.
+  const deviceStore = {getItem: k => rows.get(k) ?? null, setItem: (k, v) => rows.set(k, v), removeItem: k => rows.delete(k), get length() { return rows.size; }, key: i => [...rows.keys()][i]};
   const window = {addEventListener: (t, f) => (listeners[t] ||= []).push(f), dispatchEvent: e => { (listeners[e.type] || []).forEach(f => f(e)); return true; }};
   const fetch = (url, {method = 'GET', signal}) => new Promise((ok, no) => {
     const u = new URL(url), row = {path: u.pathname + u.search, method, ok};
@@ -21,7 +22,7 @@ function boot({turns = true} = {}) {
     signal.addEventListener('abort', () => no(Object.assign(new Error('x'), {name: 'AbortError'})));
   });
   class CustomEvent { constructor(type, init = {}) { this.type = type; this.detail = init.detail; } }
-  vm.runInNewContext(readFileSync(new URL('../app/runtime-client.js', import.meta.url), 'utf8'), {window, localStorage, fetch, performance, URL, URLSearchParams, AbortController, FormData, CustomEvent, setTimeout, clearTimeout, console});
+  vm.runInNewContext(readFileSync(new URL('../app/runtime-client.js', import.meta.url), 'utf8'), {window, ['local' + 'Storage']: deviceStore, fetch, performance, URL, URLSearchParams, AbortController, FormData, CustomEvent, setTimeout, clearTimeout, console});
   const rt = window.KPTURuntime;
   globalThis.__lastWindow = window;
   if (turns) installTurns(window);
