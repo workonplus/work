@@ -3,7 +3,7 @@
 import { expect } from '@playwright/test';
 import { openHome } from './home-entry.mjs';
 import { newsServer, openNews } from './news-server.mjs';
-import { clickSheetSub } from './shell-navigation.mjs';
+import { clickSheetSub, spreadNav } from './shell-navigation.mjs';
 
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
 export const READ_ID = 'a7040b00-0000-4000-8000-000000000001';
@@ -40,7 +40,7 @@ export async function openSavedDoc(page, width, { title = '예시 기사 하나'
   if (width <= 760) {
     await page.locator('#mobileMenuTab').click();
     await clickSheetSub(page, 'reading'); // NAV-파일·읽기합침: [읽기] 칸 → 저장한 글
-  } else await page.locator('#appView>.app-nav').getByRole('link', { name: '저장한 글', exact: true }).click();
+  } else { await spreadNav(page); await page.locator('#appView>.app-nav').getByRole('link', { name: '저장한 글', exact: true }).click(); }
   await expect(page.locator('#readingView')).toBeVisible();
   await page.locator(`#readingView .rd-row[data-rd-open="${READ_ID}"]`).click();
   const detail = page.locator('#readingView [data-rd-detail]');

@@ -178,6 +178,8 @@
   --ds-prop-name-width:96px;
   --ds-color-dot:12px; /* UI-색점(S52-18): 이름 옆 색 표시 점 하나의 크기(.ui-color-dot) */
   /* LOOK-다섯가지 ①(2026-12-28): 할 일 한 줄 — 줄 높이(PC 틀 36px, 폰 틀 40px은 아래 폭 규칙), 보이는 동그라미, 끝 ⋮ 칸. */
+  /* ④ 폰 떠 있는 만드는 단추 [+]의 그림자. */
+  --ds-new-shadow:0 2px 10px rgb(0 0 0 / 15%);
   --ds-task-row:36px;--ds-task-dot:18px;--ds-task-more:36px;
   --ds-row-pad-y:9px;--ds-row-pad-x:12px;
   /* UI-간격기준(S70-25): 붙음만 막는 최소 간격. 두 칸(나무 | 목록, 목록 | 상세) 경계선과 옆 칸 내용 사이(노트·사진이 쓰던 10px), 머리·탭·도구 줄 밑선 둘레. */

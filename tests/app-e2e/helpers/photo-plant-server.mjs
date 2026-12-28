@@ -1,5 +1,6 @@
 // PLANTPICK(요청 #4187): 사진 화면 [식물에 넣기] 시험의 가짜 서버. 식물·기록·사진 올리기는 plants-server.mjs 그대로, 사진은 세 출처(폰 앱 다리·원드라이브·구글 드라이브)를 작게 흉내 낸다.
 // 가짜 이름·1×1 그림만. 시계 2026-10-06 10:00(서울), 사진은 모두 그 전.
+import { spreadNav } from './shell-navigation.mjs';
 import { expect } from '@playwright/test';
 import { openHome } from './home-entry.mjs';
 import { installViewPrefsServer } from './view-prefs-server.mjs';
@@ -68,7 +69,7 @@ export async function photoPlant(page, { width = 1280, height = 900, app = false
     });
   } });
   if (width <= 760) { await page.locator('.mobile-tabs [data-menu-id="files"]:visible').click(); await page.locator('#appView [data-menu-sub-tabs] [data-view="photos"]:visible').click(); }
-  else await page.locator('#appView>.app-nav').getByRole('link', { name: '사진', exact: true }).click();
+  else { await spreadNav(page); await page.locator('#appView>.app-nav').getByRole('link', { name: '사진', exact: true }).click(); }
   await expect(page.locator('#photosRoot [data-photos-id="O1"]')).toBeVisible();
   return { ...srv, errors, reads };
 }

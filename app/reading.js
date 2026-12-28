@@ -224,7 +224,7 @@ const areaText = id => (id && areaNames ? areaNames(id) : '');
 let switchHost = null;
 // S71-26: 화면 이름 줄의 ＋(글 추가). 그리기는 여기 한 번, 누르기는 bind()의 누르기 처리(상자에도 같은 처리를 붙인다).
 const tools = toolsBox('reading', 'reading');
-const addBtn = btn('rd-add icon-btn', '＋', {rdAdd: '1', ctxScreenItem: '글 추가'}); // S70-28: 빈 곳 우클릭 메뉴에도(context-menu.js — data-screen-tools-for로 찾음)
+const addBtn = btn('rd-add ds-new', '+ 글 추가', {rdAdd: '1', ctxScreenItem: '글 추가'}); // S70-28: 빈 곳 우클릭 메뉴에도(context-menu.js — data-screen-tools-for로 찾음)
 addBtn.setAttribute('aria-label', '글 추가'); addBtn.title = '글 추가';
 tools.append(addBtn);
 // SAVEDWRITE ①(요청 4607번, 사용자 결정 12/17 A①): ＋ 안 두 줄 — [주소로 넣기](지금의 주소 칸) · [직접 쓰기](노트 편집기 그대로, 저장하면 이 목록 맨 위).

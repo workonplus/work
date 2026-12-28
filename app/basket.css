@@ -140,11 +140,6 @@ body.kptu-mobile-keyboard #basketView .basket-approval-footer { position:static;
 .note-list-head { display:flex; align-items:center; gap:6px; min-width:0; }
 /* S70-54: 찾기 칸·⋯가 맨 위 줄로 가고 보기 탭만 남는다. 폰은 보기 탭이 아래 전환 줄(자리 없음)이라 이 줄도 자리를 비운다. */
 .note-list-head:not(:has(> :not(.a11y-only):not([hidden]))) { display:none; }
-/* NQ1(2026-12-09 사용자 결정 요청 3950, 시안 A docs/design/mockups/note-new-button.html): 옛 빠른 입력 줄 대신 보기 탭 줄 오른쪽 끝 작은 [+ 새 노트].
-   PC 틀(761px~)은 공용 ② 작은 버튼(button.secondary, 탭 줄과 같은 --ds-compact-height — 화면 새 항목 추가 PC 작은 [+ ○○]), 폰은 ui-standard.css 네모 작은 + 한 규칙(전환 줄 오른쪽 끝). */
-@media (min-width:761px) {
-  #appView #basketView .note-list-head > .nv-new { flex:none; margin-left:auto; }
-}
 .nx-count { flex:none; font-size:12px; color:var(--kptu-muted); white-space:nowrap; }
 .note-folder-status { margin:0 0 6px; color:var(--kptu-muted); font-size:13px; }
 /* UI-고르기막대(S69-85): 모양은 공용 .kptu-selbar(base-ui.css). 여기서는 위에 붙는 자리만(붙기는 공용 base-ui.css). */

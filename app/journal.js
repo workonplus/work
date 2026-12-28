@@ -47,7 +47,7 @@ import {applyCheckPop} from './check-motion.js';
 import {currentTaskId, isNewId} from './task-new.mjs';
 import {liveTasks} from './home-tasks-live.js';
 import {loadDocumentCategories} from './document-categories.js';
-import {formatSeoulTime, seoulParts, seoulDateKey, seoulClock} from './meeting-time.js';
+import {formatSeoulTime, seoulParts, seoulDateKey, seoulClock, daySpan} from './meeting-time.js';
 import {offerUndoNotice} from './basket-record-delete.js';
 import {requestTagsHtml, normalizeRequests, noteRequests} from './update-requests.js';
 import {takeBasketReturn} from './basket-note-tasks.js';

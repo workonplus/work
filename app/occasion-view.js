@@ -138,7 +138,7 @@ function listHtml() {
       <div class="occ-sumt"><div><span class="occ-meta">${DIR.out}</span><b>${won(y.out)}</b></div><div><span class="occ-meta">${DIR.in}</span><b>${won(y.in)}</b></div><div><span class="occ-meta">건수</span><b>${y.count}</b></div></div>
       ${y.rows.length ? `<div class="occ-lst"><div class="occ-srow occ-shd"><span>종류</span><span></span><span>${DIR.out}</span><span>${DIR.in}</span></div>${y.rows.map(r => `<div class="occ-srow"><span>${r.label} ${r.count}</span><span class="occ-bars"><i style="width:${r.outPct}%"></i><i class="occ-in" style="width:${r.inPct}%"></i></span><span>${r.out ? won(r.out) : '–'}</span><span>${r.in ? won(r.in) : '–'}</span></div>`).join('')}</div>` : emptyHtml(`${S.year}년에 적은 경조사가 없어요.`)}`;
   }
-  const add = S.view === 'people' ? '<button type="button" class="row-act occ-add" data-occ="add-person">＋ 새 사람</button>' : '<button type="button" class="row-act occ-add" data-occ="add">＋ 새 경조사</button>';
+  const add = S.view === 'people' ? '<button type="button" class="occ-add ds-new" data-occ="add-person">+ 새 사람</button>' : '<button type="button" class="occ-add ds-new" data-occ="add">+ 새 경조사</button>';
   return `<div class="occ-bar"><span class="ds-seg" role="group" aria-label="보기">${VIEWS.map(([v, l]) => `<button type="button" class="ds-seg-btn" data-occ="view" data-v="${v}" aria-pressed="${S.view === v}">${l}</button>`).join('')}</span><span class="occ-n">${count}</span><span class="occ-sp"></span>${add}</div>${body}${S.view === 'sum' ? '' : trashHtml()}`;
 }
 // 휴지통: 있을 때만 맨 아래 한 줄, 펼치면 공용 휴지통 줄([되살리기]·[영구 삭제] 그림 단추).

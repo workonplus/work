@@ -546,11 +546,10 @@
 #appView :is(#libraryView .lu-pick-row,.screen-seg-slot) > .lu-cat-pick::after{content:"";position:absolute;left:0;right:0;top:calc(50% - var(--kptu-touch-target,44px) / 2);height:var(--kptu-touch-target,44px)}
 #appView :is(#libraryView .lu-pick-row,.screen-seg-slot) > :is(.lu-cat-pick,.lu-top-select):focus-visible{outline:2px solid var(--kptu-primary-ink);outline-offset:2px}
 /* 작은 아이콘 ⌕·+·⋯·✕: ⑥ 아이콘 크기(--ds-compact-height), 선·바탕 없음, 마우스를 올릴 때만 옅은 바탕. 누르는 범위 44px은 위아래로만 ::after. */
-.sf-tools .lu-head-actions :is(#newDocumentBtn,#libraryTopMenuBtn){position:relative;box-sizing:border-box;display:inline-grid;place-items:center;flex:none;width:var(--ds-compact-height,32px);min-width:var(--ds-compact-height,32px);height:var(--ds-compact-height,32px);min-height:0;margin:0;padding:0;border:0;border-radius:var(--kptu-radius-md);background:transparent;box-shadow:none;color:var(--kptu-muted);font-size:var(--ds-compact-text,13px);line-height:1}
-.sf-tools .lu-head-actions :is(#newDocumentBtn,#libraryTopMenuBtn):is(:hover,[aria-expanded="true"]){background:var(--kptu-surface-subtle);color:var(--kptu-ink)}
-.sf-tools .lu-head-actions :is(#newDocumentBtn,#libraryTopMenuBtn)::after{content:"";position:absolute;inset:auto;left:0;right:0;min-width:0;top:calc(50% - var(--kptu-touch-target,44px) / 2);height:var(--kptu-touch-target,44px);min-height:0}
-.sf-tools .lu-head-actions :is(#newDocumentBtn,#libraryTopMenuBtn):focus-visible{outline:2px solid var(--kptu-primary-ink);outline-offset:1px}
-.sf-tools .lu-head-actions #newDocumentBtn::before{content:"";display:block;width:18px;height:18px;background:currentColor;-webkit-mask:var(--ds-fab-plus) center / 18px 18px no-repeat;mask:var(--ds-fab-plus) center / 18px 18px no-repeat}
+.sf-tools .lu-head-actions #libraryTopMenuBtn{position:relative;box-sizing:border-box;display:inline-grid;place-items:center;flex:none;width:var(--ds-compact-height,32px);min-width:var(--ds-compact-height,32px);height:var(--ds-compact-height,32px);min-height:0;margin:0;padding:0;border:0;border-radius:var(--kptu-radius-md);background:transparent;box-shadow:none;color:var(--kptu-muted);font-size:var(--ds-compact-text,13px);line-height:1}
+.sf-tools .lu-head-actions #libraryTopMenuBtn:is(:hover,[aria-expanded="true"]){background:var(--kptu-surface-subtle);color:var(--kptu-ink)}
+.sf-tools .lu-head-actions #libraryTopMenuBtn::after{content:"";position:absolute;inset:auto;left:0;right:0;min-width:0;top:calc(50% - var(--kptu-touch-target,44px) / 2);height:var(--kptu-touch-target,44px);min-height:0}
+.sf-tools .lu-head-actions #libraryTopMenuBtn:focus-visible{outline:2px solid var(--kptu-primary-ink);outline-offset:1px}
 @media(max-width:760px){
   #appView #libraryView .library-filter-toolbar .lu-search-row{flex-wrap:wrap;row-gap:var(--kptu-space-1,4px)}
   #appView #libraryView .lu-search-row > .lu-pick-row{order:3;flex:1 1 100%}

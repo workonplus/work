@@ -5,7 +5,6 @@
 .gl{ --gl-ok-ink:var(--ds-goal-ok-ink); --gl-ok-bg:var(--ds-goal-ok-bg); }
 .gl .lw-list{ padding:0 var(--ds-gap-bar); box-sizing:border-box; }
 .gl-head{ display:flex; align-items:center; justify-content:flex-end; min-height:var(--ds-bar-touch); }
-#appView .gl .gl-add{ flex:none; color:var(--kptu-ink); font-size:var(--ds-text-button); font-weight:var(--ds-weight-medium); white-space:nowrap; }
 .gl-list{ background:var(--kptu-surface); border:var(--ds-line-width) solid var(--kptu-border); border-radius:var(--ds-radius-box); overflow:hidden; }
 .gl-row{ display:flex; align-items:center; min-width:0; }
 .gl-row + .gl-row{ border-top:var(--ds-line-width) solid var(--kptu-border); }

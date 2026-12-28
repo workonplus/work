@@ -178,7 +178,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     const r = root(), at = {rootId: r?.id, folders: S.folders, notes: S.notes, folderOf}, has = r && S.notes.length;
     const chips = has && !S.seen ? placeChips({...at, seen: false, past: false}) : [], count = seen => plantItems({...at, seen, past: false}).length, gone = has && !S.seen ? pastItems().length : 0;
     const tabs = has ? `<span class="ds-seg" role="group" aria-label="구분">${[[false, MINE], [true, '길에서 본']].map(([k, name]) => `<button type="button" class="ds-seg-btn" data-lp-group="${k ? 'seen' : 'mine'}" aria-pressed="${S.seen === k}">${name} ${count(k)}</button>`).join('')}</span>` : '';
-    const top = `<div class="lw-head">${tabs}<button type="button" class="row-act lw-add" data-lw-new>＋ 새 식물</button></div>`; if (S.map) return top;
+    const top = `<div class="lw-head">${tabs}<button type="button" class="lw-add ds-new" data-lw-new>+ 새 식물</button></div>`; if (S.map) return top;
     return top + (chips.length > 1 || gone ? `<div class="lw-head"><div class="lw-chips" role="group" aria-label="장소">${chips.map(c => `<button type="button" class="ds-chip" data-lw-kind="${esc(c.id ?? '')}" aria-pressed="${c.id === S.place}">${esc(c.name)} ${c.count}</button>`).join('')}</div>${chips.length > 1 ? '<button type="button" class="row-act lpm-right" data-lp-map="on">그림</button>' : ''}${gone ? `<button type="button" class="row-act lp-past-open" data-lp-past-open>${PAST} ${gone}</button>` : ''}</div>` : '');
   }
   function drawList() {

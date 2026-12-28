@@ -244,8 +244,6 @@ a.ps3-line-main:focus-visible{outline:2px solid var(--kptu-info);outline-offset:
   #ps3DetailPane.has-project .ps3-pane-empty{display:none}
   /* 고른 프로젝트 줄: 연한 초록(고르기 창의 고른 줄과 같음). */
   #appView #projectsView .ps3-plist .kptu-list-row.is-selected{background:var(--ds-select-bg);box-shadow:var(--kptu-shadow-select)}
-  /* "+ 프로젝트": 작은 버튼 높이(--ds-compact-height). */
-  #appView #projectsView .ps3-plist .ps3-project-toolbar button#newProjectBtn{height:var(--ds-compact-height);min-height:var(--ds-compact-height);padding:0 var(--ds-compact-pad-x)}
   /* 상세 칸 안의 상세 창(같은 요소). */
   #ps3DetailPane>#ps3DetailModal.ps3-docked{position:static;inset:auto;display:block;justify-items:normal;align-items:normal;padding:0;background:transparent;z-index:auto}
   #ps3DetailPane>#ps3DetailModal.ps3-docked.hidden{display:none}
@@ -324,10 +322,9 @@ a.ps3-line-main:focus-visible{outline:2px solid var(--kptu-info);outline-offset:
 #appView #areaWindow .area-window-item[hidden]{display:block;visibility:hidden}
 #appView #areaWindow .area-window-actions{display:flex;align-items:center;gap:var(--kptu-space-2);flex:none;margin:0;padding:0;border:0}
 #appView #areaWindow .area-window-actions .ps3-project-toolbar{display:flex;align-items:center;gap:var(--kptu-space-2)}
-#appView #areaWindow .area-window-head :is(#newProjectBtn,.area-window-close,.area-window-back){position:relative;box-sizing:border-box;height:var(--ds-compact-height,32px);min-height:var(--ds-compact-height,32px);min-width:0;padding:0 var(--ds-compact-pad-x,12px);font-size:var(--ds-compact-text,13px);font-weight:var(--ds-weight-regular,400);border-radius:var(--kptu-radius-md);box-shadow:none}
+#appView #areaWindow .area-window-head :is(.area-window-close,.area-window-back){position:relative;box-sizing:border-box;height:var(--ds-compact-height,32px);min-height:var(--ds-compact-height,32px);min-width:0;padding:0 var(--ds-compact-pad-x,12px);font-size:var(--ds-compact-text,13px);font-weight:var(--ds-weight-regular,400);border-radius:var(--kptu-radius-md);box-shadow:none}
 /* [+ 사업영역]: 사업 보고 [+ 사업 보고]와 같은 작고 낮은 채운 버튼(32px·13px·500·모서리 8px). */
-#appView #areaWindow .area-window-head #newProjectBtn{font-weight:var(--ds-weight-medium,500);color:var(--ds-primary-fill-ink,var(--kptu-on-primary));background:var(--ds-primary-fill,var(--kptu-primary));border:var(--ds-line-width,1px) solid var(--ds-primary-fill,var(--kptu-primary))}
-#appView #areaWindow .area-window-head :is(#newProjectBtn,.area-window-close,.area-window-back)::after{content:"";position:absolute;left:min(0px,calc(50% - var(--kptu-touch-target,44px) / 2));right:min(0px,calc(50% - var(--kptu-touch-target,44px) / 2));top:calc(50% - var(--kptu-touch-target,44px) / 2);height:var(--kptu-touch-target,44px)}
+#appView #areaWindow .area-window-head :is(.area-window-close,.area-window-back)::after{content:"";position:absolute;left:min(0px,calc(50% - var(--kptu-touch-target,44px) / 2));right:min(0px,calc(50% - var(--kptu-touch-target,44px) / 2));top:calc(50% - var(--kptu-touch-target,44px) / 2);height:var(--kptu-touch-target,44px)}
 #appView #areaWindow .area-window-close{width:var(--ds-compact-height,32px);padding:0;border:0;background:transparent;color:var(--kptu-muted)}
 #appView #areaWindow .area-window-back{display:none;align-items:center;gap:2px;padding:0 4px;border:0;background:transparent;color:var(--kptu-ink)}
 #appView #areaWindow .area-window-body{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;margin:0;padding:var(--kptu-space-2) var(--kptu-space-3) var(--kptu-space-3)}
@@ -338,12 +335,8 @@ a.ps3-line-main:focus-visible{outline:2px solid var(--kptu-info);outline-offset:
   #appView #areaWindow .area-window-head{padding:6px var(--kptu-space-2)}
   #appView #areaWindow .area-window-back{display:inline-flex}
   #appView #areaWindow .area-window-close{display:none}
-  #appView #areaWindow .area-window-add-word{display:none}
   /* 폰·폴드 접힘: 사업 보고 제목 줄과 같은 작은 [+] 아이콘(32px·테두리 없음·muted·누르는 범위 44px). 글자는 aria-label로만 남는다. */
-  #appView #areaWindow .area-window-head #newProjectBtn{display:inline-flex;align-items:center;justify-content:center;width:var(--ds-compact-height,32px);min-width:var(--ds-compact-height,32px);padding:0;border:0;background:transparent;color:var(--kptu-muted);font-size:0;line-height:0}
-  #appView #areaWindow .area-window-head #newProjectBtn:hover{background:var(--kptu-surface-subtle)}
-  #appView #areaWindow .area-window-head #newProjectBtn::before{content:"";display:block;width:18px;height:18px;background:currentColor;-webkit-mask:var(--ds-fab-plus) center / 18px 18px no-repeat;mask:var(--ds-fab-plus) center / 18px 18px no-repeat}
-  #appView #areaWindow .area-window-body{padding:var(--kptu-space-2)}
+  #appView #areaWindow .area-window-body{padding:var(--kptu-space-2) var(--kptu-space-2) var(--ds-new-room,var(--kptu-space-2))}
 }
 
 /* UI-기록줄균일(S70-85): 사업 관리 기록 줄도 조직 관리 기록과 같은 틀 — 줄 높이 하나(본문 두 줄), [날짜 · 본문 | 작은 그림 | ⋯ 위 · 꺾쇠 아래].

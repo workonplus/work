@@ -189,7 +189,6 @@ export function shownReportWeek(picked, pickedIn, today) {
 export const inReportWeek = (list, from) => !from ? (list || []) : (list || []).filter(m => !reportDay(m) || inPeriod(m, from, shiftDays(from, 6)));
 // 일시가 없는 보고 수(주 줄의 '일시 없음 n').
 export const undatedCount = list => (list || []).filter(m => !reportDay(m)).length;
-const shortDay = day => `${Number(day.slice(5, 7))}.${Number(day.slice(8, 10))}`;
 export const reportWeekLabel = (from, today = '') => daySpan(from, shiftDays(from, 6), {today});
 
 // MTG-프로젝트합치기 ③(10/29 시안 승인): 사업 보고 목록의 '사업영역 안 단 보고 n건 [달기]' 줄 재료.

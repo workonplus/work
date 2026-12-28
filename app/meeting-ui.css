@@ -456,10 +456,6 @@
    누르면 공용 메뉴(.topline-add-menu) [새 사업 보고] / 구분선 / [사업영역 관리](옅은 글자). 글자는 화면 읽기 이름으로만 남는다. */
 /* S71-70 UI-머리아이콘높이: [+]는 버튼 글자(font-size:0)가 grid의 둘째 줄을 만들어 그림이 4px 위로 올라갔다 — 가운데 맞춤은 flex 한 가지(돋보기와 같은 가운데 기준). */
 #appView :is(#reportTop,.screen-tools-slot)>.report-head-actions{display:flex;align-items:center;gap:6px;margin-left:auto;flex:none}
-#appView :is(#reportTop,.screen-tools-slot)>.report-head-actions>#newMeetingBtn{position:relative;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;width:var(--ds-compact-height);min-width:var(--ds-compact-height);height:var(--ds-compact-height);min-height:var(--ds-compact-height);margin:0;padding:0;border:0;border-radius:var(--kptu-radius-md);background:transparent;box-shadow:none;color:var(--kptu-muted);font-size:0;line-height:0}
-#appView :is(#reportTop,.screen-tools-slot)>.report-head-actions>#newMeetingBtn:is(:hover,[aria-expanded="true"]){background:var(--kptu-surface-subtle)}
-#appView :is(#reportTop,.screen-tools-slot)>.report-head-actions>#newMeetingBtn::after{content:"";position:absolute;inset:auto;left:0;right:0;min-width:0;top:calc(50% - var(--kptu-touch-target,44px) / 2);height:var(--kptu-touch-target,44px);min-height:0}
-#appView :is(#reportTop,.screen-tools-slot)>.report-head-actions>#newMeetingBtn::before{content:"";display:block;width:18px;height:18px;background:currentColor;-webkit-mask:var(--ds-fab-plus) center / 18px 18px no-repeat;mask:var(--ds-fab-plus) center / 18px 18px no-repeat}
 .biz-add-menu .biz-add-sep{height:0;margin:4px 6px;border:0;border-top:var(--ds-line-width,1px) solid var(--ds-line,var(--kptu-border))}
 .biz-add-menu button.row-act.biz-add-quiet{color:var(--kptu-muted)}
 /* WEEKLY-메뉴짝짓기 P5 → BIZ-위쪽정돈: 사업 보고 위 늘 펼친 칸 '이번 주 주간보고'(전 [사업요약표 미리보기] 팝업). 주 고르기는 없고 위 주 고르기를 따르는 종이 모양 표. */

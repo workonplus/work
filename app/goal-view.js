@@ -146,7 +146,7 @@ export function mountGoals(el, rt = window.KPTURuntime) {
     if (S.phase === 'loading' || S.phase === 'idle') { list.innerHTML = waitHtml({rows: 3}); return; }
     if (S.phase === 'fail') { list.innerHTML = failHtml({retry: 'data-gl-retry'}); return; }
     const G = groups(S.rows);
-    let html = '<div class="gl-head"><button type="button" class="row-act gl-add" data-gl-new><span aria-hidden="true">＋</span> 새 목표</button></div>';
+    let html = '<div class="gl-head"><button type="button" class="gl-add ds-new" data-gl-new>+ 새 목표</button></div>';
     html += G.active.length ? `<div class="gl-list" role="list">${G.active.map(rowHtml).join('')}</div>` : emptyHtml('목표가 없어요');
     for (const [key, label] of FOLDS) if (G[key].length) html += `<details class="gl-fold" data-gl-fold="${key}"${S.folds.has(key) ? ' open' : ''}><summary>${label} ${G[key].length}</summary><div class="gl-list" role="list">${G[key].map(rowHtml).join('')}</div></details>`;
     list.innerHTML = html;

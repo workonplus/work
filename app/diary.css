@@ -270,7 +270,6 @@ html.diary-viewer-open,html.diary-viewer-open body{ overflow:hidden; }
 
 /* JOURNAL-일기목록: 위 줄 [달력|목록] … [전체|★] [+ 일기](찾기는 맨 위 칸 '일기에서 찾기', S70-57). 두 묶음 버튼은 사진 [전체|별표]와 같은 .diary-source 모양을 그대로 쓴다. */
 #appView #diaryView .diary-head{ flex-wrap:wrap; justify-content:flex-start; }
-#appView #diaryView .diary-head > [data-diary-new]{ margin-left:auto; }
 #appView #diaryView .diary-head .diary-source{ align-self:center; }
 #appView #diaryView .diary-lv-tools{ display:flex; align-items:center; gap:6px; }
 #appView #diaryView .diary-lv-tools[hidden], #appView #diaryView .diary-month[hidden]{ display:none; }

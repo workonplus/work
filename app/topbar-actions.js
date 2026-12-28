@@ -192,7 +192,7 @@ function placeSidebar(){
   });
 }
 // 메뉴 순서가 바뀌면(menu-layout.js) PC 왼쪽 메뉴 자리를 새로 맞춘다.
-window.addEventListener('kptu:menu-layout-applied',()=>{placeSidebar();paintNavSubs(window.KPTUMenuLayout?.current?.());paintWhere()});
+window.addEventListener('kptu:menu-layout-applied',()=>{placeSidebar();paintNavSubs(window.KPTUMenuLayout?.current?.());paintNavGroups();paintWhere()});
 
 function closeMobile(then,fromBack=false){
   if(!mobileOpen){then?.();return}
@@ -513,9 +513,34 @@ function paintNavToggle(){
 }
 function setNavOpen(open){
   if(!appView||appView.classList.contains('nav-open')===open)return;
-  appView.classList.toggle('nav-open',open);paintNavToggle();
+  appView.classList.toggle('nav-open',open);paintNavToggle();paintNavGroups();
 }
-railQuery.addEventListener?.('change',()=>{setNavOpen(false);paintNavToggle()});
+// LOOK-다섯가지 ⑤(2026-12-28 사용자 결정, docs/design/approved/look-five.md): 펼친 폴드의 좁은 그림 메뉴는 묶음만 보인다. 묶음을 누르면 그 아래 줄이 펼쳐지고(다시 누르면 접힘),
+// 지금 화면이 든 묶음(라우터가 칸 머리에 다는 .active)은 늘 펼쳐져 있다. 다른 묶음을 펼쳐도 화면은 그대로다. 보이고 안 보이는 것은 desktop-tight-nav.css가 .active·data-nav-group-open으로 정하므로
+// 앱이 처음 보일 때 이미 최종 모양이다. 펼친 묶음은 이 탭 메모리만 — 화면을 옮기면 지금 묶음만 남는다. 이름까지 펼친 메뉴(nav-open)와 PC(1024px~)는 전과 같이 누르면 그 화면으로 간다.
+let openGroup='';
+const groupHeads=()=>[...(appNav?.querySelectorAll('.nav-btn[data-menu-id]')||[])].filter(b=>b.nextElementSibling?.classList.contains('nav-sub'));
+const groupsOnly=()=>railQuery.matches&&!appView?.classList.contains('nav-open');
+function paintNavGroups(){
+  const on=groupsOnly();
+  for(const head of groupHeads()){
+    const open=head.dataset.menuId===openGroup;
+    head.toggleAttribute('data-nav-group-open',open);
+    if(on)head.setAttribute('aria-expanded',String(open||head.classList.contains('active')));else head.removeAttribute('aria-expanded');
+  }
+}
+// 화면을 여는 위임 누르기(loader-v2.js·app-router.js, 문서 capture)보다 먼저 받아야 화면이 바뀌지 않는다. 새 탭 누르기(가운데·Ctrl)는 링크 그대로.
+window.addEventListener('click',event=>{
+  const head=event.target.closest?.('#appView>.app-nav .nav-btn[data-menu-id]');
+  if(!head||!groupsOnly()||!head.nextElementSibling?.classList.contains('nav-sub')||event.button||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+  event.preventDefault();event.stopImmediatePropagation();
+  if(!head.classList.contains('active'))openGroup=openGroup===head.dataset.menuId?'':head.dataset.menuId;
+  paintNavGroups();
+  if(openGroup===head.dataset.menuId){const n=appNav.getBoundingClientRect(),b=head.nextElementSibling.getBoundingClientRect(),over=b.bottom-n.bottom+8;if(over>0)appNav.scrollTop+=Math.min(over,head.getBoundingClientRect().top-n.top)}
+},true);
+window.addEventListener('kptu:view-changed',()=>{openGroup='';setNavOpen(false);paintNavGroups()}); // 처음 받는 화면은 누르기가 문서까지 오지 않아 여기서도 접는다
+paintNavGroups();
+railQuery.addEventListener?.('change',()=>{setNavOpen(false);paintNavToggle();paintNavGroups()});
 // A menu choice goes through (the router's own click handler), then the names fold away; a press outside only folds them.
 document.addEventListener('click',event=>{
   if(!appView?.classList.contains('nav-open')||navToggle?.contains(event.target))return;
