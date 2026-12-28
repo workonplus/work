@@ -118,7 +118,8 @@ for (const [w, h] of SIZES) {
     // 알림이 사라진 뒤에는 휴지통에서
     await openPerson(page, '한가람'); await layer(page).locator('[data-occ="delete"]').click(); await expect(layer(page)).toBeHidden();
     await expect.poll(() => Object.keys(srv.state.events)).toHaveLength(0); // 일정은 지우고 번호는 남겨 둔다(되살릴 때 다시 만든다)
-    await page.reload(); await expect(row(page, '한가람')).toHaveCount(0);
+    await page.reload(); await expect(home(page).locator('[data-occ="view"][aria-pressed="true"]')).toHaveText('사람'); // 보던 보기 그대로
+    await home(page).locator('[data-occ="view"][data-v="up"]').click(); await expect(row(page, '한가람')).toHaveCount(0);
     await home(page).locator('[data-occ="trash"]').click();
     const line = home(page).locator('.tr-row'); await expect(line).toContainText('한가람 · 경조사 2건·받은 돈 1건');
     await fits(page);

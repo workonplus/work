@@ -48,8 +48,7 @@ const searchText=value=>String(value||'').toLowerCase().replace(/\s+/g,'');
 // S52-01 UI-사업영역조직고르기창: saveLabel names the multi footer's keep button (default 저장, e.g. 넣기). A render() view with
 // searchAlways keeps the search box on a phone (bottom sheet) too and filters there. While the box holds text the sheet carries
 // .home-choice-searching, so a list that folds its rows (area-org-picker.js) can show every match.
-// more(kind, 찾는 글): 목록이 앞부분만 담았을 때 찾는 글을 서버에서 이어 찾는 창(link-line.js)이 준다. 더 찾을 것이 없으면 null, 있으면 render()가 볼 목록에 찾은 줄을 더하는
-// 함수. 글을 멈춘 뒤 한 번 부르고, 그동안에는 '맞는 항목 없음' 대신 기다림을, 실패하면 그 사실을 한 줄로 보인다. 다시 그려도 치던 칸과 굴린 자리는 그대로다.
+// more(kind, 찾는 글): 앞부분만 담은 목록을 서버에서 이어 찾는 함수(더 찾을 것이 없으면 null). 그동안은 기다림, 실패는 한 줄(link-line.js).
 const MORE_WAIT_MS=300;
 export function createChoiceSheet({id,titleId,historyKey,canOpen,choices,render,onSelect,onError,anchored,multi=()=>null,onCommit=()=>{},width=0,saveLabel='저장',more=null}){
   const sheet=document.createElement('dialog');sheet.className='home-choice-sheet';sheet.id=id;sheet.setAttribute('aria-labelledby',titleId);

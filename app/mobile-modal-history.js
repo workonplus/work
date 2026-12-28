@@ -131,10 +131,8 @@
       open.setAttribute('aria-hidden','true');
     }
   }
-  // 화면이 바뀌면 PC에서 떠 있던 창도 닫는다(기능 점검 12/28 11번). 폰 창은 저마다 기록 칸이 있어 뒤로가기가 창만 닫지만, PC 창은 칸이 없어
-  // 뒤로가기로 뒤 화면만 바뀌고 앞 화면의 창이 새 화면 위에 남았다.
-  // - 옮기기 직전에 떠 있던 창만: 새 화면이 스스로 여는 창, 화면 칸에 붙은 창(role="region"), 제 기록 칸이 있는 창(tracks)은 건드리지 않는다.
-  // - 쓰거나 고른 것이 있는 창(touched)은 묻지 않고 닫지 않는다: 뒤로가기면 라우터의 떠나기 물음([나가기]·[머물기])을 지난 뒤에만 닫고, 그 밖의 이동에서는 떠 있는 채 둔다.
+  // 화면이 바뀌면 PC에서 떠 있던 창도 닫는다(기록 칸이 없어 앞 화면의 창이 새 화면 위에 남았다). 옮기기 직전에 떠 있던 창만.
+  // 쓴 것이 있는 창(touched)은 뒤로가기면 라우터의 떠나기 물음을 지난 뒤에만, 그 밖의 이동에서는 떠 있는 채 둔다.
   let leavingOpen=[];
   window.addEventListener('kptu:before-view-change',e=>{
     const d=e.detail||{};leavingOpen=[];
@@ -150,7 +148,7 @@
   function shut(modal){
     const button=modal.querySelector(`[data-close="${modal.id}"],[data-pm2-close="${modal.id}"]`);
     if(button)button.click();
-    else if(typeof modal.kptuBack==='function')for(let n=0;n<4&&isVisible(modal)&&modal.kptuBack()===false&&!touched.has(modal);n++); // 주인이 한 겹씩 닫는 창
+    else if(typeof modal.kptuBack==='function')for(let n=0;n<4&&isVisible(modal)&&modal.kptuBack()===false&&!touched.has(modal);n++);
     else{modal.classList.add('hidden');modal.setAttribute('aria-hidden','true');window.KPTUA11y?.dialog.deactivate?.(modal,{restoreFocus:false})}
   }
   // S49-6 CAL-날칸누르기·바깥닫기 ③: 창 바깥(어둡게 가려진 자리)을 한 번 누르면 [×]를 누른 것과 같이 닫는다(공용, 폰·PC).

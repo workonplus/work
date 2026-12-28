@@ -203,7 +203,7 @@ function ensureSheet() {
   sheet = createChoiceSheet({id: 'linkPickSheet', titleId: 'linkPickTitle', historyKey: 'kptuLinkPick', saveLabel: '연결하기',
     canOpen: () => !!window.KPTURuntime?.context?.read?.()?.user?.id,
     choices: async () => { pick.found = await readCandidates(); },
-    // 최근 300개만 받은 종류는 찾을 때 서버에서 이어 찾아 목록에 더한다(300개에 들지 않은 옛 기록이 '없음'이 되지 않게).
+    // 꽉 채워 받은 종류는 서버에서 이어 찾아 더한다.
     more: (_kind, q) => {
       const p = pick, types = (p.chip ? [p.chip] : pickKinds()).filter(t => p.found?.capped.has(t));
       return types.length ? async () => {

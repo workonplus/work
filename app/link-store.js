@@ -226,12 +226,11 @@ function keep(kind, read) {
 }
 const newest = (rows, key) => [...rows].sort((a, b) => String(b[key] || '').localeCompare(String(a[key] || '')) || String(b.id).localeCompare(String(a.id))).slice(0, PICK_LIMIT);
 // 후보마다 {type, ref, title, homeType, note}. 잠긴 것은 그릴 때 rowLocked로 뺀다(창이 떠 있는 사이 잠겨도 글이 남지 않게).
-// find(찾는 글)이 있으면 types 종류만 서버에서 그 글이 든 것을 찾는다 — 최근 PICK_LIMIT개에 들지 않은 옛 기록도 이을 수 있게(고르기 창 link-line.js more).
-// capped = PICK_LIMIT개를 꽉 채워 받은 종류(그 앞에 더 있을 수 있음). 일정은 앞뒤 두 달만 보므로 넣지 않는다.
+// find가 있으면 types 종류만 서버에서 그 글로 찾는다(최근 PICK_LIMIT개 밖의 옛 기록). capped = 꽉 채워 받은 종류. 일정은 앞뒤 두 달만.
 export async function readCandidates({find = '', types = PICK_KINDS} = {}) {
   const w = enc(ws()), tail = `&limit=${PICK_LIMIT}`, capped = new Set();
   const words = String(find || '').replace(/[*%_\\"\u0000-\u001f\u007f]/g, ' ').split(/\s+/).filter(Boolean).slice(0, 8), finding = words.length > 0;
-  const ilikeAny = finding ? (await import('./news-find-model.mjs')).ilikeAny : null; // 찾을 때만 받는다(첫 화면 무게)
+  const ilikeAny = finding ? (await import('./news-find-model.mjs')).ilikeAny : null;
   const hit = (...cols) => finding ? `&or=${enc(ilikeAny(cols, words))}` : '';
   const want = type => types.includes(type), ask = (type, read) => (want(type) ? read() : Promise.resolve([])).then(rows => { if (rows.length >= PICK_LIMIT) capped.add(type); return rows; });
   await window.KPTUFeatureLock?.ready?.();
@@ -244,7 +243,6 @@ export async function readCandidates({find = '', types = PICK_KINDS} = {}) {
   const records = extra => list(`/rest/v1/app_suborganization_updates?deleted_at=is.null${extra}&organization.workspace_id=eq.${w}&order=occurred_at.desc,id.desc${tail}`);
   const orgs = (some = '', bare = some) => Promise.all([records(`${some}&select=id,one_line,occurred_at,organization:app_suborganizations!inner(name,workspace_id)`), records(`${bare}&one_line=is.null&select=id,raw_text,organization:app_suborganizations!inner(name,workspace_id)`)])
     .then(([rows, texts]) => { const text = new Map(texts.map(r => [r.id, r.raw_text])); return rows.map(r => ({...r, line: r.one_line || text.get(r.id) || ''})); });
-  // 찾을 때는 줄에 보이는 글(한 줄, 없으면 기록 글)과 조직 이름 두 길.
   const text = finding ? ilikeAny(['raw_text'], words).slice(1, -1) : '', line = finding ? ilikeAny(['one_line'], words).slice(1, -1) : '', mostly = (kind, read) => finding ? read() : keep(kind, read);
   const orgRows = ask('org_record', () => finding ? Promise.all([orgs(`&or=${enc(`(${line},and(one_line.is.null,${text}))`)}`, `&or=${enc(`(${text})`)}`), orgs(`&organization.name=ilike.${enc(`*${words.join('*')}*`)}`)])
     .then(([a, b]) => [...a, ...b.filter(r => !a.some(x => x.id === r.id))]) : keep('org_record', () => orgs()));
