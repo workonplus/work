@@ -2,7 +2,7 @@
 // 모드: all(전체) · week(주간 보기, 늘 이번 주부터) · range(기간 설정: 시작·끝 날). 고른 모드와 기간은 서버(view_prefs.report_period)에 기억한다.
 // 날짜는 모두 서울 날짜 'YYYY-MM-DD'. 일시가 없는 보고는 어느 기간에서나 빠지지 않는다(주간 보기와 같은 규칙).
 import {reportDay, weekOf} from './business-area-model.mjs';
-import {daySpan} from './meeting-time.js';
+import {daySpan} from './business-area-model.mjs';
 
 // 기간 고르기 상자 [이번 주 ▾]의 줄: 이번 주(주 단위, 이번 주로) · 주차 고르기(연도·주차, BIZ-주차고르기) · 전체 기간 · 기간 정하기(달력).
 // 주차 고르기는 주 단위 보기의 한 가지(고른 주로 가고 번호를 붙여 보인다)라 기억하는 모드는 week 그대로다.

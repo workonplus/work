@@ -1,6 +1,7 @@
 // 돌아보기(요청 4182)의 기간 계산·노트 표시·본문 마디 지문 한 곳. 화면·서버 없음(Node 시험이 돈다).
 // 보고서 화면은 review-report.js·review-report-model.mjs. 옛 규칙 나열(타임라인·흐름·더 쓸 거리)은 2026-12-20에 지웠다(설계 docs/design/my-week-month.md 11절).
-import {seoulDateKey, seoulParts, addSeoulDays, weekStartKey, VIEW_WEEK_START, daySpan} from './meeting-time.js';
+import {seoulDateKey, seoulParts, addSeoulDays, weekStartKey, VIEW_WEEK_START} from './meeting-time.js';
+import {daySpan} from './business-area-model.mjs';
 import {noteSig} from './summary-note-model.mjs';
 
 export const REVIEW_ROOT = '돌아보기';

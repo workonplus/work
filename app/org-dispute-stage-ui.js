@@ -4,7 +4,8 @@ import {mountListEdit} from './list-edit.js';
 import {askConfirm} from './small-notice.js';
 // ORG-쟁의단계 화면: ① 조직 상세의 '쟁의 단계' 한 줄(선택 + 달력 날짜 + 저장, 접힌 단계 이력) ② 쟁의 단계 관리 창.
 // 데이터는 org-dispute-stage.js, 판정은 org-dispute-stage-model.mjs 한 곳. 표가 없으면(DB 적용 전) '준비 중' 한 줄만 보인다.
-import {seoulDateKey, daySpan} from './meeting-time.js';
+import {seoulDateKey} from './meeting-time.js';
+import {daySpan} from './business-area-model.mjs';
 import {loadDisputeState, ensureSeeded, peekDisputeState, saveOrgStage, editHistoryRow, deleteHistoryRow, PERIOD_PENDING, addStage, renameStage, setStageFlag, reorderStages, deleteStage} from './org-dispute-stage.js';
 import {stageOfOrg, sortStages, historyLines, reorderChanges, orgsAtStageText, stageNameProblem, periodProblem, STAGE_NAME_LIMIT, DEFAULT_STAGES} from './org-dispute-stage-model.mjs';
 import {word} from './brand/brand.mjs';

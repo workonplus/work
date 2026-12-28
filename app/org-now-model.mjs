@@ -3,7 +3,7 @@
 // 재료 지문(now_key)은 서버 supabase/functions/ai-assist/org-now.ts orgNowKey와 같은 규칙이다 — 같은 입력에서 같은 값을 내는지
 // tests/fixtures/org-now-key-cases.json 한 자료로 양쪽을 같은 시험에 묶는다(tests/org-now-model.test.mjs, 서버 쪽 시험).
 // 그리는 곳은 org-now-ui.js 하나(한 칸 한 renderer).
-import {daySpan} from './meeting-time.js'; // LOOK-다섯가지 ②: 기간 적는 법 하나
+import {daySpan} from './business-area-model.mjs'; // LOOK-다섯가지 ②: 기간 적는 법 하나
 
 export const ORG_NOW_KEY_VERSION = 'v1';
 export const ORG_NOW_ORG_DAILY = 6;       // 같은 조직 하루 다시 만들기 횟수(Q3, 서버 ORG_NOW_ORG_DAILY와 같음)

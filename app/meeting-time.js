@@ -21,15 +21,6 @@ export function seoulParts(value=new Date()){
 export function seoulDateKey(value=new Date()){
   const p=seoulParts(value);return `${p.year}-${pad(p.month+1)}-${pad(p.day)}`;
 }
-// LOOK-다섯가지 ②(사용자 결정 2026-12-28): 화면의 기간 글자는 이 함수 하나 '10.5~10.11'. 해가 다르면 둘 다, today를 주면 올해가 아닐 때도 해를 붙인다.
-// 양식이 정해진 글(주간 보고 본문·한글 파일·복사 글)은 쓰지 않는다.
-export function daySpan(from,to='',{today=''}={}){
-  const cut=v=>/^\d{4}-\d{2}-\d{2}/.exec(String(v??''))?.[0]||'',a=cut(from)||cut(to),b=cut(to)||a;
-  if(!a)return '';
-  const md=d=>`${+d.slice(5,7)}.${+d.slice(8)}`,y=a.slice(0,4),z=b.slice(0,4),far=today&&y!==String(today).slice(0,4);
-  const first=(y!==z||far?y+'.':'')+md(a);
-  return a===b?first:`${first}~${y!==z?z+'.':''}${md(b)}`;
-}
 // WEEK-일요일시작(사용자 결정 2026-11-29): 화면에 한 주를 보이는 곳(홈 [하루] 날짜 줄·일정 › 달력 주간 보기·월간 달력)은 일요일 시작,
 // 주간보고·보고 계산(ISO 주, 홈 '이번 주' 묶음)은 월요일 시작. 한 주의 첫날 계산은 이 한 곳(weekStartKey)에서만 한다.
 export const VIEW_WEEK_START=0,REPORT_WEEK_START=1;

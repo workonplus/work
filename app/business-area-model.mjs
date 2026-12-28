@@ -1,5 +1,13 @@
-import {daySpan} from './meeting-time.js';
 import {word} from './brand/brand.mjs';
+// LOOK-다섯가지 ②(사용자 결정 2026-12-28): 화면의 기간 글자는 이 함수 하나 '10.5~10.11'. 해가 다르면 둘 다, today를 주면 올해가 아닐 때도 해를 붙인다.
+// 양식이 정해진 글(주간 보고 본문·한글 파일·복사 글)은 쓰지 않는다.
+export function daySpan(from,to='',{today=''}={}){
+  const cut=v=>/^\d{4}-\d{2}-\d{2}/.exec(String(v??''))?.[0]||'',a=cut(from)||cut(to),b=cut(to)||a;
+  if(!a)return '';
+  const md=d=>`${+d.slice(5,7)}.${+d.slice(8)}`,y=a.slice(0,4),z=b.slice(0,4),far=today&&y!==String(today).slice(0,4);
+  const first=(y!==z||far?y+'.':'')+md(a);
+  return a===b?first:`${first}~${y!==z?z+'.':''}${md(b)}`;
+}
 // MTG-프로젝트합치기 2단계(docs/design/project-into-report.md): 사업 보고의 사업영역 꼬리표·다음 할 일 — 화면이 쓰는 순수 함수 한 곳.
 // 꼬리표 = app_meetings.business_area_id(보고 하나에 하나, 사용자 결정 ①). 사업영역 = 지금 프로젝트 표(app_spaces) 트리 그대로.
 // 옛 보고(꼬리표 빈 것)는 첫 연결 프로젝트(project_id)를 화면에서만 꼬리표처럼 보여 준다(결정 ②, 저장하지 않음).

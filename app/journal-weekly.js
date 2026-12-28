@@ -27,7 +27,8 @@ import {weeklyAreaRecords, isOneline, summaryOffIds} from './business-area-model
 import {weekDays, workLines, shortDay, reportDay, tasksOn, pendingOn, meetingsOn, meetingLine, orgNewsOn, projectRecordsOn, scheduleDays,
   compareOrgSections, journalMemosOn, documentLine, docDay, sharePageLine, UNSORTED, OTHERS, DONE_TASK_DAYS, doneCoverFrom, pendingCoverTo, PENDING_DAYS, todayKey, WEEK_READ_CAP} from './journal-data.js';
 import {requestTagsHtml, requestPrefix} from './update-requests.js';
-import {seoulDateKey, addSeoulDays, seoulClock, daySpan} from './meeting-time.js';
+import {seoulDateKey, addSeoulDays, seoulClock} from './meeting-time.js';
+import {daySpan} from './business-area-model.mjs';
 import {meetingKindKey, meetingKindName, reportsMeeting, ruleOf, validKindKey} from './journal-meeting-kinds.js';
 import {itemWhat} from './weekly-hwpx/schedule.mjs';
 import {colGripHtml} from './weekly-cols.js'; // WEEKLY-조직이름한줄 덧붙임: 표 칸 폭 끌기 손잡이(공용 col-resize.js)

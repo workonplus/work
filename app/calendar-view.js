@@ -1,4 +1,5 @@
-import {seoulDayStart,seoulDate,seoulParts,addSeoulDays,seoulDateKey,weekStartKey,daySpan} from './meeting-time.js';
+import {seoulDayStart,seoulDate,seoulParts,addSeoulDays,seoulDateKey,weekStartKey} from './meeting-time.js';
+import {daySpan} from './business-area-model.mjs';
 import {renderList,stopList} from './calendar-list-view.js';
 import {renderWeek,resetWeekScroll} from './calendar-week-view.js';
 import {dayItems,calendarDateKey} from './calendar-day-items.js';

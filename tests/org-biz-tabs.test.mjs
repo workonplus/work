@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {TABS, TAB_VIEWS, tabOfView, visibleTabs, stepTab, PC_TAB_MENU_QUERY, TAB_VIEW_OPTIONS, tabViews, hasViewMenu, tabViewOf, tabViewLabel, viewButtonName,
   WEEK_HEAD_ONE_LINE_QUERY, SHORT_TAB_QUERY, tabText, weekNumberShort} from '../app/org-biz-tabs.mjs';
-import {daySpan} from '../app/meeting-time.js';
+import {daySpan} from '../app/business-area-model.mjs';
 import {itemOf, subsOf, viewOf} from '../app/menu-model.mjs';
 
 // NAV-조직사업합침(2026-11-28 사용자 결정 10:22~10:55): [조직·사업] 메뉴 하나 안의 큰 탭 [조직 관리][사업 관리][주간 보고].

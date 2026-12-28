@@ -1,7 +1,7 @@
 // ORG-쟁의단계: 쟁의 단계 판정의 유일한 정의(DOM·네트워크 없음). docs/design/org-dispute-stage.md.
 // 담당조직 화면(목록 꼬리표·상세 줄)·쟁의 단계 관리·주간보고 투쟁 사업장 표가 모두 이 모듈 하나로 판정한다.
 // 판정은 단계 이름이 아니라 단계 표시(투쟁 중으로 봄·끝남·기본 단계)로 한다. 이름은 사용자가 바꿀 수 있는 글자일 뿐이다.
-import {daySpan} from './meeting-time.js'; // LOOK-다섯가지 ②: 기간 적는 법 하나
+import {daySpan} from './business-area-model.mjs'; // LOOK-다섯가지 ②: 기간 적는 법 하나
 export const STAGE_NAME_LIMIT = 20;
 
 // 처음 쓰는 사람에게 넣는 기본 단계 5개(S67-51 WORK ON+: 업종 없는 진행 단계, docs/design/workon-union-assumptions-audit.md C2).

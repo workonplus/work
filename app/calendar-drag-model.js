@@ -1,4 +1,5 @@
-import {seoulDateKey,seoulClock,seoulParts,addSeoulDays,daySpan} from './meeting-time.js';
+import {seoulDateKey,seoulClock,seoulParts,addSeoulDays} from './meeting-time.js';
+import {daySpan} from './business-area-model.mjs';
 // CAL-끌어옮기기: 달력에서 일정을 끌어 옮길 때의 계산만 맡는다(DOM 없음). 끌기 처리는 calendar-drag.js, 미리보기 그리기는
 // 주간(calendar-week-view.js)·월간(calendar-month-view.js) renderer, 저장은 일정 수정 창과 같은 calendar-interactions-v2.js 경로다.
 // 일정 값은 Google 원래 모양 그대로 다룬다: 시간 일정 start·end = ISO 시각, 종일 일정 start = 'YYYY-MM-DD', end = 다음 날(배타적).

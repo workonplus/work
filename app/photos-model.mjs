@@ -2,7 +2,8 @@
 // 지금 서버(Edge onedrive-photos)는 달 단위 사진 목록(action 'photos')만 준다. 그래서 최신순 격자는 이번 달부터 한 달씩 거슬러 받아 잇는다.
 // 사진이 없는 달이 EMPTY_STOP번 이어지면 끝으로 본다(일기 미리 받기의 PREFETCH.emptyStop과 같은 기준).
 
-import {daySpan, seoulDateKey} from './meeting-time.js'; // LOOK-다섯가지 ②: 기간 적는 법 하나
+import {seoulDateKey} from './meeting-time.js';
+import {daySpan} from './business-area-model.mjs'; // LOOK-다섯가지 ②: 기간 적는 법 하나
 import {orderByPrefs, colorOf, albumOrderOf} from './folder-look-model.mjs';
 import {folderIndent} from './folder-limits.mjs';
 export const EMPTY_STOP = 24;

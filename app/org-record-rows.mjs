@@ -2,7 +2,7 @@
 // - 날짜 칸: 기록 날짜(occurred_at의 서울 날짜) 'M.D.', 기간 기록(end_day)은 'M.D.~M.D.', 올해가 아니면 'YY.M.D.'.
 // - 최근 RECENT 줄만 펼치고 그 앞(더 오래된) 줄은 '지난 기록 n'으로 접는다(줄은 날짜 내림차순 그대로).
 // 화면 그리기·서버 읽기는 workplace-detail.js. 브라우저 저장소를 쓰지 않는다.
-import {daySpan} from './meeting-time.js';
+import {daySpan} from './business-area-model.mjs';
 export const RECENT = 10;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const KST = 9 * 3600 * 1000;
