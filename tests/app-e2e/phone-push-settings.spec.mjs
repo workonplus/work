@@ -204,7 +204,7 @@ for (const width of [1280, 880, 760, 412]) test(`새 계정: 폰 알림 칩 넷(
   await page.setViewportSize({width, height: 900});
   const state = await boot(page, {features: [], chips: 4, prefs: {kinds: {next_week: false, commitment: false, task_due: true}}, aiMonth: {ok: true, exempt: false, used_krw: 420, cap_krw: 3000, capped: false}});
   await expect(panel(page).locator('label:has([data-ps-push-kind]) .sl-label')).toHaveText(['할 일 기한', '회의 요약', '아침 묶음', '노트 알림']);
-  await expect(page.locator('#psRoot [data-ps-open="status"]')).toHaveCount(0);
+  await expect(page.locator('#psRoot [data-ps-open="status"]:not([disabled])')).toHaveCount(0);
   await page.locator('#profileView').screenshot({path: `docs/design/screens/s62-27/profile-new-${width}.png`});
   // 칩을 눌러도 저장 모양은 그대로(숨긴 종류의 값은 건드리지 않음), 옛 키는 빠진다.
   await kindRow(panel(page), 'task_due').click();

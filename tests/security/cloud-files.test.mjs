@@ -645,8 +645,11 @@ test('folder: 폴더만 클라우드에서 바로 읽어 색인에 합침 — �
  const r=await j(await w.post({action:'folder',source:'od',id:'OF!2'}));
  assert.equal(r.status,200);assert.equal(r.body.found,2);assert.equal(r.body.added,2,'OX!3은 이름은 같아도 수정 시각 칸이 달라져 바뀐 줄로 봄');
  assert.ok(w.db.items.find(x=>x.item_id==='ONEW!5'));assert.equal(w.db.items.length,before+1);
+ const writes=()=>w.calls.filter(c=>c.method==='POST'&&String(c.path||c.url||'').includes('app_cloud_items')).length;
+ const wrote=writes();assert.ok(wrote>0,'앞에서는 바뀐 줄을 썼다');
  const again=await j(await w.post({action:'folder',source:'od',id:'OF!2'}));
  assert.equal(again.body.added,0,'두 번째는 새로 찾은 것 없음');
+ assert.equal(writes(),wrote,'안 바뀐 폴더를 다시 열면 색인에 아무것도 쓰지 않는다');
  w.gd.children=[{id:'GNEW2',name:'직접 읽은.txt',mimeType:'text/plain',parents:['GF1'],ownedByMe:true,size:'4'},{id:'GOTHER',name:'남의것',mimeType:'text/plain',parents:['GF1'],ownedByMe:false}];
  const g=await j(await w.post({action:'folder',source:'gd',id:'GF1'}));
  assert.equal(g.body.found,1);assert.ok(w.db.items.find(x=>x.item_id==='GNEW2'));assert.ok(!w.db.items.find(x=>x.item_id==='GOTHER'));

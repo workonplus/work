@@ -93,7 +93,7 @@ for (const [width, height] of [[412, 915], [1280, 900]]) {
       await save.click();
       await expect.poll(() => on(f, c.id, TODAY)).toMatchObject([{ num: null, minutes: null, memo: null }]);
       await expect(chip(page, c.id)).toHaveAttribute('aria-pressed', 'true');
-      await save.click(); // 한 번 더 눌러도 풀리지 않는다
+      await expect(save).toBeDisabled(); await save.click({ force: true }); // SAVE1: 저장되면 꺼짐 — 한 번 더 눌러도 풀리지 않는다
       expect(on(f, c.id, TODAY).length).toBe(1);
       await undo.click();
       await expect.poll(() => on(f, c.id, TODAY)).toEqual([]);

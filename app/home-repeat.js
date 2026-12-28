@@ -36,6 +36,7 @@ import {openBottomSheet, sheetWide} from './bottom-sheet.js';
 import {placeAnchored, clearAnchored} from './anchored-popup.js';
 import {bindLineHold} from './event-open.js';
 import {notify, askConfirm} from './small-notice.js';
+import {saveLook, saveAttrs, paintSave} from './save-guard.mjs';
 import {emptyHtml, failHtml, waitHtml, waitInlineHtml} from './wait-state.js';
 import {createAnchoredMenu} from './anchored-menu.js';
 import {featuresNow, myFeaturesOrNull} from './my-features.js'; // 요청 4890번·4883번 PR: 습관(생활)은 운영자 기능 'life'가 있는 작업공간만
@@ -125,7 +126,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
     tracks: () => S.tracks, entries: () => S.entries, setEntries: fn => { S.entries = fn(S.entries); }, checkOf: (id, day) => checkOf(id, day), putCheck: c => putCheck(c), dropCheck: (id, day) => dropCheck(id, day),
     hasHand: id => [...(S.checks.get(id)?.values() || [])].some(c => c.num != null), setTrack: row => { S.tracks = S.tracks.map(x => (x.id === row.id ? row : x)); },
     roots: () => [host, sheet?.panel].filter(Boolean), dayOf: el => dayOf(el), linesRead: day => S.linesFrom <= day, changed: id => { redrawChip(id); paintSheet({keepPick: true}); steps.refresh(id); },
-    redraw: () => { draw(); paintSheet(); }, reload: () => { S.status = 'idle'; render(S.day); }, showSaved: (id, day) => showSaved(id, day), saveFail,
+    redraw: () => { draw(); paintSheet(); }, reload: () => { S.status = 'idle'; render(S.day); }, showSaved: (id, day) => showSaved(id, day), paintSaves: () => paintSaves(), saveFail,
     flush: () => { flushInputs(host); flushInputs(sheet?.panel); return Promise.all(inflight.values()); }});
   const runs = createRuns({rt, today, scope, ready: () => S.status === 'ok' && S.key === scope(), visible: () => !!(sheet?.page ? sheet.panel : host).offsetParent,
     tracks: () => S.tracks, entries: () => S.entries, setEntries: fn => { S.entries = fn(S.entries); }, setTrack: row => { S.tracks = S.tracks.map(x => (x.id === row.id ? row : x)); },
@@ -306,11 +307,26 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
     if ('minutes' in f) cells.push(`<label class="hrp-f"><input type="number" inputmode="numeric" min="0" max="1440" step="1" data-repeat-input="minutes" value="${esc(val('minutes'))}" aria-label="${esc(t.name)} 분"><span>분</span></label>`);
     if ('memo' in f) cells.push(`<input type="text" class="hrp-memo" maxlength="${MEMO_MAX}" data-repeat-input="memo" value="${esc(c.memo ?? '')}" placeholder="메모" aria-label="${esc(t.name)} 메모">`);
     const saved = '<span class="hrp-saved" data-repeat-saved role="status" aria-live="polite"></span>';
-    if (cells.length) cells.push(`<button type="button" class="row-act" data-repeat-save>저장</button>${isNumberCheck(t) ? saved
+    if (cells.length) cells.push(`<button type="button" class="row-act" data-repeat-save${saveAttrs(checkLook(t, day))}>저장</button>${isNumberCheck(t) ? saved
       : `<span class="hrp-tail" data-repeat-tail${onlyDone(t, day) ? ' data-blank' : ''}>${saved}<button type="button" class="row-act" data-repeat-undo>했음 풀기</button></span>`}`);
     return cells.join('');
   }
   // 적은 값 없이 했음만 있는 날(시간·메모만 있는 체크) — '저장됨' 자리에 [했음 풀기]를 보인다(자리는 처음부터 잡혀 있음).
+  // SAVE1: [저장] 상태. inputs = 지금 화면 칸(없으면 저장된 값 그대로 그릴 때). 기록이 없는 날 빈 칸은 시간·메모만 있는 체크면 켜짐(누르면 '했음'만 남김), 숫자 체크면 꺼짐. 숫자 없이 했음만 남은 옛 날의 빈 숫자 칸도 켜짐(누르면 풀림).
+  function checkLook(t, day, inputs = []) {
+    const c = checkOf(t.id, day), raw = {num: c?.num, minutes: c?.minutes, memo: c?.memo}, busy = inflight.has(pendKey(t.id, day));
+    for (const i of inputs) raw[i.dataset.repeatInput] = i.value;
+    const next = checkValues(t, raw), keys = Object.keys(next), empty = keys.every(k => next[k] == null);
+    const bad = inputs.some(i => i.type === 'number' && (i.validity?.badInput || (i.value !== '' && next[i.dataset.repeatInput] == null)));
+    const changed = bad || (!!c && empty && isNumberCheck(t)) || (!c && empty ? !busy && !isNumberCheck(t) : !c || keys.some(k => next[k] !== (c[k] ?? null)));
+    return saveLook({changed, busy, saved: !!c});
+  }
+  function paintSaves() {
+    for (const root of [host, sheet?.panel]) for (const b of root?.querySelectorAll('[data-repeat-save],[data-walk-save]') || []) {
+      const box = b.closest('[data-repeat-field]'), t = trackOf(b); if (!t) continue;
+      paintSave(b, b.matches('[data-walk-save]') ? steps.look(t, dayOf(b), box.querySelector('[data-walk-in]')) : checkLook(t, dayOf(b), [...box.querySelectorAll('[data-repeat-input]')]));
+    }
+  }
   const hasValue = c => ['num', 'minutes', 'memo'].some(k => c[k] != null && c[k] !== '');
   const onlyDone = (t, day) => { const c = checkOf(t.id, day); return !!c && !isNumberCheck(t) && !hasValue(c); };
   function fieldHtml(t, day, pickDay = '') {
@@ -451,13 +467,13 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
   // 같은 습관·같은 날짜의 보내기는 한 줄로(앞 것이 끝난 뒤 다음 것) — 넣기·수정·삭제가 서버에서 순서가 바뀌지 않게.
   async function sendField(key, value, work) {
     const prev = inflight.get(key), run = (prev ? prev.then(work) : work()).then(() => true, () => false);
-    pending.set(key, value); inflight.set(key, run);
+    pending.set(key, value); inflight.set(key, run); paintSaves();
     const ok = await run, last = inflight.get(key) === run;
-    if (last) inflight.delete(key);
+    if (last) { inflight.delete(key); paintSaves(); }
     if (pending.get(key) === value) { if (ok && S.status === 'loading') landed.add(key); else pending.delete(key); } // load가 도는 사이면 그 답은 저장 전 값일 수 있어 load가 얹은 뒤 치운다
     return {ok, last, clean: prev ? await prev : true}; // clean: 바로 앞 것도 저장됐는가(되돌릴 값이 서버 값인가)
   }
-  const repaintField = id => { redrawChip(id); paintTail(id); if (sheet?.pick) paintSheet({keepPick: true}); };
+  const repaintField = id => { redrawChip(id); paintTail(id); if (sheet?.pick) paintSheet({keepPick: true}); paintSaves(); };
   async function commitValues(t, day, next, {button = false} = {}) {
     const id = t.id, c = checkOf(id, day), before = c && {...c};
     putCheck({...(c || blankCheck(id, day)), ...next});
@@ -558,8 +574,8 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
     const t = trackOf(el); if (t) void steps.saveBox(el, t);
   }
   function fieldInput(event) {
-    const rin = event.target.closest?.('[data-repeat-input],[data-walk-in]'); if (rin) { rin.closest('[data-repeat-field]')?.setAttribute('data-dirty', ''); return; } // 아직 안 보낸 값 표시(flushInputs)
-    const el = event.target.closest?.('.hrp-md [data-meal-q]'); if (!el) return;
+    const rin = event.target.closest?.('[data-repeat-input],[data-walk-in]'); if (rin) { rin.closest('[data-repeat-field]')?.setAttribute('data-dirty', ''); paintSaves(); return; } // 아직 안 보낸 값 표시(flushInputs)
+    const el = event.target.closest?.('.hrp-md :is([data-meal-q],[data-meal-k])'); if (!el) return;
     const t = trackOf(el); if (t) md.onInput(el, t, dayOf(el), !!event.isComposing); // MEALPASTE3: 글은 그대로 두고 찾기만(읽기는 [입력])
   }
   // MEALPASTE2: 찾기 칸(여러 줄을 받는 칸)에서 폰 키보드의 줄바꿈 키 = Enter(keydown Enter가 없는 키보드 대비). 줄바꿈은 넣지 않는다.
