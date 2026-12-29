@@ -843,7 +843,7 @@ for(const extra of [0,200])test(`D-project requests stay constant with ${extra} 
  expect(state.restCalls.filter(x=>x.name==='app_record_links').length).toBeLessThanOrEqual(8);
  // (app_documents는 밑의 사업 보고 화면이 자기 자료 수를 한 번 읽고 — WEEKLY-요약표사업관리마감: 거기 이번 주 요약표가 양식 묶음용 바탕을 찾느라 개인본·확정본 두 번 더 읽는다. 모두 사업영역 수와 무관한 고정 몫.)
  expect(state.restCalls.filter(x=>x.name==='app_project_progress_updates'||x.name==='app_project_milestones')).toHaveLength(0);
- expect(state.restCalls.filter(x=>x.name==='app_documents').length).toBeLessThanOrEqual(3);
+ expect(state.restCalls.filter(x=>x.name==='app_documents').length).toBeLessThanOrEqual(5); // 자료 목록은 처음부터 세 쪽을 함께 묻는다(CC151-I, report-list-read.js lanes) + 바탕 찾기 두 번
  await expect(page.locator('#ps3ArchiveBtn')).toBeHidden();
  await expect(page.locator('[data-ps3-total]')).toHaveText(`사업영역 ${extra+1}개`);
 });
