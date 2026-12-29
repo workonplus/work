@@ -16,3 +16,8 @@
 - 8 휴지통·지우기: 되돌리기만 지운다(그 줄이 만든 일기 행, 사진이 붙었으면 남김).
 - 12 화면 말: 도구 설명 '오늘 한 일'(`mcp-write.test.mjs`).
 - 13 확인 공백: 실제 AI 대화에서 적고 홈에 보이는지는 사람 확인.
+
+## 다른 DB 변경과의 차례
+
+- '업무 자료 올리기'(`20270110000000_mcp_library_add`, #5396)와 겹치는 함수가 없다. 그쪽은 `app_mcp_write_ext_tools`·`app_mcp_write_ext`·`app_mcp_write_undo_ext`, 여기는 `app_mcp_write`·`app_mcp_write_undo`·`app_mcp_day_list`·`app_mcp_day_get`을 다시 만든다. 어느 쪽이 먼저 들어가도 된다.
+- 뒤에 이 넷을 다시 만드는 migration은 `20270110001000`의 본문을 원문으로 삼는다.
