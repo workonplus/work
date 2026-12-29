@@ -99,12 +99,13 @@ test('텔레그램 [뉴스방으로]: 서버 함수 하나, 거절 까닭은 그
   const feed = await import('../app/feed-data.js');
   const calls = [];
   const rt = {context: {read: () => ({workspace: {id: 'w'}})}, api: async (path, opts) => { calls.push([path, opts?.body]); return {ok: true, changed: true, room_key: 'room-a', news_at: '2026-11-15T00:00:00Z'}; }};
-  assert.equal((await feed.setRoomNews('room-a', true, rt)).news_at, '2026-11-15T00:00:00Z');
-  assert.deepEqual(calls[0], ['/rest/v1/rpc/app_feed_room_news', {p_room_key: 'room-a', p_on: true}]);
+  assert.equal((await feed.setRoomNews('room-a', 'links', rt)).news_at, '2026-11-15T00:00:00Z');
+  assert.deepEqual(calls[0], ['/rest/v1/rpc/app_feed_room_news_set', {p_room_key: 'room-a', p_mode: 'links'}]);
   const refuse = message => ({context: rt.context, api: async () => { throw Object.assign(new Error(message), {status: 400}); }});
-  assert.equal((await feed.setRoomNews('room-a', true, refuse('TGNEWS_KIND'))).error, 'NEWS_KIND');
-  assert.equal((await feed.setRoomNews('room-a', true, refuse('TGNEWS_FAMILY'))).error, 'NEWS_FAMILY');
-  assert.equal((await feed.setRoomNews('room-a', true, refuse('OPERATOR_FEATURE_REQUIRED'))).error, 'REFUSED');
+  assert.equal((await feed.setRoomNews('room-a', 'links', refuse('TGNEWS_KIND'))).error, 'NEWS_KIND');
+  assert.equal((await feed.setRoomNews('room-a', 'links', refuse('TGNEWS_FAMILY'))).error, 'NEWS_FAMILY');
+  assert.equal((await feed.setRoomNews('room-a', 'links', refuse('OPERATOR_FEATURE_REQUIRED'))).error, 'REFUSED');
+  assert.equal((await feed.setRoomNews('room-a', 'posts', refuse('TGNEWS_POSTS'))).error, 'NEWS_POSTS');
   const ui = readFileSync(new URL('../app/telegram-feed.js', import.meta.url), 'utf8');
   assert.match(ui, /newsRoomOk = room => state\.newsReady && \['group', 'channel'\]\.includes\(roomRow\(room\)\.chat_kind\)/);
 });

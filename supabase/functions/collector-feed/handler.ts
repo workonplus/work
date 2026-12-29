@@ -81,6 +81,7 @@
 //   같은 메시지는 건너뛴다. 문서 md5는 app_tg_archive_files에 한 줄. 작업공간은 telegram 기능, 가족 방은 400 FAMILY_ROOM. 하루 상한 ARCHIVE_DAILY_REQUESTS(인스턴스 메모리).
 // 응답·로그에는 개수와 단계 코드만 넣는다. 원문·요약·이름·주소·오류 원문은 넣지 않는다.
 import { askReplied, AUTO_DONE_REPLIED, messagedAfter, type ReplyMsg } from "./replied.ts";
+import { markPostLinks, takeRoomPosts } from "./news-rooms.ts"; // 뉴스방 '글까지 모으기'(이슈 #5430)
 import { ARCHIVE_DAILY_REQUESTS, ARCHIVE_MAX_BYTES, ArchiveFail, parseArchiveBody, runArchive } from "./archive.ts";
 import { readBoundedJson } from "../_shared/bounded-json.mjs";
 import { cleanArticleUrl, openArticleUrl, urlKey } from "../_shared/news-url.ts";
@@ -1488,15 +1489,16 @@ export function newsRoomItems(messages: { text: string }[]): { url: string; url_
 async function takeNewsRoom(db: Db, ws: string, input: TelegramInput, log: Log, peek?: Peeker) {
   const fresh: PeekRow[] = [];
   if (input.chat_kind !== "group" && input.chat_kind !== "channel") return;
-  const items = newsRoomItems(input.messages);
+  if (!await takeRoomPosts(db.rpcObject, ws, input.room_key, input.messages, log)) return; // 뉴스방이 아님
+  const items = markPostLinks(newsRoomItems(input.messages), input.messages, (u) => scrapUrl(u)?.url_key ?? null);
   if (!items.length) return;
-  let taken = 0, dup = 0, widened = 0, refused = 0;
+  let taken = 0, dup = 0, widened = 0, refused = 0, skipped = 0, capped = 0; // skipped: 글 한 편으로 모은 메시지 속 주소, capped: 방 하루 상한
   for (let i = 0; i < items.length; i += NEWS_ROOM_CHUNK) {
     const part = items.slice(i, i + NEWS_ROOM_CHUNK);
     const r = await db.rpcObject(NEWS_ROOM_FN, { p_workspace: ws, p_room_key: input.room_key, p_items: part });
     if (!r.ok) { log("news_room_failed", { stage: r.code }); return; }
     if (r.value.news !== true) return; // 뉴스방이 아님 — 아무것도 넣지 않았다(로그도 남기지 않음: 대부분의 방)
-    taken += num(r.value.taken); dup += num(r.value.dup); widened += num(r.value.widened); refused += num(r.value.refused);
+    taken += num(r.value.taken); dup += num(r.value.dup); widened += num(r.value.widened); refused += num(r.value.refused); skipped += num(r.value.skipped); capped += num(r.value.capped);
     // 이번 주소 가운데 뉴스방 길로 들어온 줄(origin tg_room)에 제목이 없으면 제목만 먼저 읽는다.
     if (num(r.value.taken) + num(r.value.widened) > 0) {
       try {
@@ -1509,7 +1511,7 @@ async function takeNewsRoom(db: Db, ws: string, input: TelegramInput, log: Log, 
       } catch { log("news_room_title_failed"); }
     }
   }
-  log("news_room_taken", { found: items.length, taken, dup, widened, refused });
+  log("news_room_taken", { found: items.length, taken, dup, widened, refused, ...(skipped ? { skipped } : {}), ...(capped ? { capped } : {}) });
   if (peek && fresh.length) { try { await peek(db, fresh); } catch { log("title_peek_failed"); } }
 }
 

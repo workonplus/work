@@ -974,17 +974,19 @@ function pinRoom(room, on, isUndo = false) {
     return r.ok;
   });
 }
-// NEWS-모두에게열기: [뉴스방으로]·[뉴스방에서 빼기]. 판정·거절은 서버(app_feed_room_news — 텔레그램 허용 작업공간 주인, 그룹·채널만, 가족 방 거절).
+// NEWS-모두에게열기: [뉴스방으로]·[뉴스방에서 빼기], 채널은 [글까지 모으기]·[기사 링크만 모으기](이슈 5430). 판정·거절은 서버(app_feed_room_news_set — 텔레그램 허용 작업공간 주인, 그룹·채널만, 가족 방 거절).
 // 화면은 서버가 받아 준 뒤에만 표시를 바꾼다. 1:1 방에는 단추를 두지 않는다(서버도 거절).
-const NEWS_FAIL = {...ROOM_FAIL, NEWS_KIND:'1:1 대화방은 뉴스방으로 정할 수 없어요.', NEWS_FAMILY:'가족 방은 뉴스방으로 정할 수 없어요.', UNAVAILABLE:'뉴스방은 아직 준비 중이에요.'};
+const NEWS_FAIL = {...ROOM_FAIL, NEWS_KIND:'1:1 대화방은 뉴스방으로 정할 수 없어요.', NEWS_FAMILY:'가족 방은 뉴스방으로 정할 수 없어요.', NEWS_POSTS:'올린 글까지 모으는 것은 채널에서만 할 수 있어요.', UNAVAILABLE:'뉴스방은 아직 준비 중이에요.'};
 const isNewsRoom = room => !!roomRow(room).news_at;
 const newsRoomOk = room => state.newsReady && ['group', 'channel'].includes(roomRow(room).chat_kind);
-const newsRoom = (room, on) => guarded(async current => {
-  const prev = roomRow(room), saved = await setRoomNews(room, on, rt); if (!current()) return;
+// mode: 'links' 기사 링크만 · 'posts' 올린 글까지 · 'off' 빼기.
+const NEWS_DONE = {links:'뉴스방으로 정했어요 · 이 방 글 속 기사 주소가 읽을 거리에 들어가요', posts:'이 방에 올린 글도 읽을 거리에 들어가요', off:'뉴스방에서 뺐어요 · 이미 들어간 기사는 남아요'};
+const newsRoom = (room, mode) => guarded(async current => {
+  const prev = roomRow(room), saved = await setRoomNews(room, mode, rt); if (!current()) return;
   if (!saved.ok) { state.status = NEWS_FAIL[saved.error] || NEWS_FAIL.REFUSED; if (saved.error === 'UNAVAILABLE') state.newsReady = false; if (saved.error === 'GONE') void load(); return; }
-  const rooms = new Map(state.rooms); rooms.set(room, {...prev, news_at:on ? (saved.news_at || prev.news_at || new Date().toISOString()) : null});
+  const rooms = new Map(state.rooms); rooms.set(room, {...prev, news_at:mode === 'off' ? null : (saved.news_at || prev.news_at || new Date().toISOString()), news_mode:mode === 'off' ? null : mode});
   applyRooms(rooms);
-  state.status = on ? '뉴스방으로 정했어요 · 이 방 글 속 기사 주소가 읽을 거리에 들어가요' : '뉴스방에서 뺐어요 · 이미 들어간 기사는 남아요';
+  state.status = NEWS_DONE[mode];
 });
 const moveRoom = (room, folder, archived, text) => guarded(current => roomCore(room, folder, archived, text, current));
 function trashDay(room, day) {
@@ -1189,13 +1191,15 @@ const rmenu = createAnchoredMenu({id:'tgRowMenu', className:'feed-menu', label:'
     const pin = state.pinReady ? `<button type="button" data-tg-ract="pin">${isPinned(k.room) ? '고정 풀기' : '고정'}</button>` : '';
     // TG-방별보기: 방별의 방 한 줄은 방 전체라 '이 날 한 줄만 삭제'를 두지 않는다.
     const trash = roomMode() ? '' : '<button type="button" class="feed-menu-danger" data-tg-ract="trash">삭제 <span class="feed-faint">이 날 한 줄만</span></button>';
-    const news = newsRoomOk(k.room) ? `<button type="button" class="row-act" data-tg-ract="news">${isNewsRoom(k.room) ? '뉴스방에서 빼기' : '뉴스방으로'}</button>` : '';
+    const newsBtn = (mode, label) => `<button type="button" class="row-act" data-tg-ract="news" data-tg-news="${mode}">${label}</button>`, posts = roomRow(k.room).news_mode === 'posts';
+    const swap = isNewsRoom(k.room) && roomRow(k.room).chat_kind === 'channel' ? newsBtn(posts ? 'links' : 'posts', posts ? '기사 링크만 모으기' : '글까지 모으기') : '';
+    const news = newsRoomOk(k.room) ? swap + (isNewsRoom(k.room) ? newsBtn('off', '뉴스방에서 빼기') : newsBtn('links', '뉴스방으로')) : '';
     return `${pin}<button type="button" data-tg-ract="folder">폴더로</button><button type="button" data-tg-ract="archive">보관</button>${news}${trash}`;
   },
   onAction:(button, active) => {
     const k = splitRdKey(active.id.slice(4)); if (!k) return; const act = button.dataset.tgRact;
     if (act === 'pin') void pinRoom(k.room, !isPinned(k.room));
-    else if (act === 'news') void newsRoom(k.room, !isNewsRoom(k.room));
+    else if (act === 'news') void newsRoom(k.room, button.dataset.tgNews);
     else if (act === 'folder') { wantPicker = true; fmenu.open(active.trigger); }
     else if (act === 'archive') void moveRoom(k.room, roomRow(k.room).folder_id, true, '보관했어요');
     else if (act === 'trash') void trashDay(k.room, k.day);
