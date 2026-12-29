@@ -3,7 +3,7 @@ import {createAnchoredMenu, anyMenuOpen, whenMenusClosed} from './anchored-menu.
 import {createOutsideSearch} from './outside-search.js';
 import {createMovePicker} from './library-move-picker.js';
 import {GROUPS, PAGE_SIZE, normalizeCatalog, enabledKeys, ownSourceRows, groupPosts, postView, sourceState, feedWhen, intlSplitOn, splitIntl, INTL_LABEL, OS_HEAD_MENU, OS_SET_ACT, OS_SET_TITLE, osSetItems} from './outside-statements-model.mjs';
-import {readNewsRooms, roomSources, withRooms, keysWithRooms} from './news-rooms.js';
+import {isRoomKey, readNewsRooms, roomSources, withRooms, keysWithRooms} from './news-rooms.js';
 import {viewPrefs} from './view-prefs.js';
 import {mountSplitResize} from './split-resize.js';
 import {paintReadWidth} from './reading-width.js'; // READ-본문폭
@@ -179,6 +179,13 @@ const enabledNow = () => enabledKeys([...state.sources.values()]);
 const newsCatalog = () => state.newsMeta.catalog || [];
 const outsideKeys = () => keysWithRooms(outsideKeysOf(state.media, orgs(), orgsOn()), state.rooms);
 const newsKeys = () => newsKeysOf(state.media, newsCatalog());
+// 방 이름표는 쓸 때만 읽는다(첫 요청을 늘리지 않게): 받은 글에 방 글이 있을 때(그리기 전에 기다림)·매체를 골라 둔 때·[매체 ▾] 창을 열 때. 화면에 다시 들어오면 다시 읽는다.
+let roomsWait = null;
+function needRooms() {
+  const scope = state.scope;
+  return (roomsWait ||= readNewsRooms().then(rows => { if (scope === state.scope) state.rooms = roomSources(rows, state.catalog); }));
+}
+const roomsFor = async rows => { if ((rows || []).some(r => isRoomKey(r?.source_key))) await needRooms(); return rows; };
 const search = createOutsideSearch({box: $('[data-os-search]'), nameOf, workspaceOf, keysOf: () => outsideKeys()});
 // S63-11 [전체] 서버 찾기(위 찾기 칸): 언론 기사 + 사회운동 글, 최근 30일 + 보관한 글(기간 없음)의 제목·한국어 제목·요약. 고른 매체가 있으면 그것만.
 const NO_FOUND = Object.freeze({recent: [], kept: []});
@@ -190,7 +197,7 @@ const allFind = createFind({
       ok && !ok.length ? NO_FOUND : findOutsideArticles(words, POST_COLS, {since, limit: FIND_LIMIT, keys: ok}),
     ]);
     const news = mergeFound(n.recent, n.kept, r => Date.parse(r?.created_at || ''));
-    const posts = mergeFound(p.recent, p.kept, r => Date.parse(r?.published_at || r?.fetched_at || ''));
+    const posts = await roomsFor(mergeFound(p.recent, p.kept, r => Date.parse(r?.published_at || r?.fetched_at || '')));
     void ensureReads([...news.map(r => ({type: 'news', id: r.id})), ...posts.map(r => ({type: 'outside', id: r.id}))]);
     return {news, posts};
   },
@@ -460,7 +467,7 @@ function markOpen() {
   root?.querySelectorAll('.now-row[data-nw-key]').forEach(el => el.classList.toggle('is-open', !!key && el.dataset.nwKey === key));
 }
 // 글 하나를 id로 읽는다(함께 볼 것·주소·밑줄에 남은 글 — 옛 id면 공용 id로 바꿔 읽음, 돌려준 줄의 id가 공용 id). 없으면 null.
-const fetchItem = (type, id) => (type === 'news' ? readNewsOne(id, NEWS_COLS) : readOutsideOne(id, POST_COLS));
+const fetchItem = (type, id) => (type === 'news' ? readNewsOne(id, NEWS_COLS) : readOutsideOne(id, POST_COLS).then(async row => (await roomsFor([row]))[0]));
 async function openRelated(r) {
   if (r.kind === 'outside' || r.kind === 'news') {
     try {
@@ -733,7 +740,7 @@ function resetIfOwnerChanged() {
   const scope = scopeOf();
   if (state.scope === scope) return;
   closeLayer();
-  state = fresh(); state.scope = scope; leads.all = leads.movement = leads.media = null;
+  state = fresh(); state.scope = scope; roomsWait = null; leads.all = leads.movement = leads.media = null;
   search.reset(); allFind.reset();
   detail.reset(); interests.reset(); folds.clear();
   detailFrom = ''; fitWanted = false;
@@ -760,6 +767,7 @@ async function loadPosts({append = false, keep = false} = {}) {
   try {
     if (!append) await loadMarks();
     const rows = await freshRead(() => readPosts(w, keys, append ? state.posts.length : 0)); // UI-바로반영(이슈 3885): 누른 뜻이 들어간 뒤에 읽고, 읽는 사이 또 누르면 다시 읽는다(옛 목록이 방금 누른 화면을 덮지 않게)
+    await roomsFor(Array.isArray(rows) ? rows : []);
     if (seq !== loadSeq) return;
     const got = Array.isArray(rows) ? rows : [];
     const page = got.slice(0, PAGE_SIZE);
@@ -812,14 +820,15 @@ async function load() {
   const w = workspaceOf();
   if (!w) return;
   const scope = state.scope;
-  const [catalog, sources, rooms] = await Promise.allSettled([
+  const [catalog, sources] = await Promise.allSettled([
     state.catalog ? Promise.resolve(state.catalog) : readCatalog(),
     readSources(w),
-    readNewsRooms(),
   ]);
   if (scope !== state.scope) return;
   if (catalog.status === 'fulfilled') { state.catalog = catalog.value; state.catalogFailed = false; } else state.catalogFailed = true;
-  if (rooms.status === 'fulfilled') state.rooms = roomSources(rooms.value, state.catalog);
+  roomsWait = null;
+  if (state.media !== MEDIA_ALL) await needRooms();
+  if (scope !== state.scope) return;
   if (sources.status === 'fulfilled' && Array.isArray(sources.value)) {
     state.sources = new Map(ownSourceRows(sources.value).map(r => [r.source_key, r]));
     state.sourcesLoaded = true; state.sourcesFailed = false;
@@ -1019,7 +1028,7 @@ function onClick(event) {
   const b = event.target.closest('button');
   if (!b || !(root.contains(b) || tools.contains(b))) return;
   if (b.matches('[data-now-open]')) { openRow(b); return; }
-  if (b.matches('[data-nw-media]')) { openMediaPicker(b); return; }
+  if (b.matches('[data-nw-media]')) { void needRooms().then(() => { if (b.isConnected && window.KPTURouter?.current === 'outside') openMediaPicker(b); }); return; }
   if (b.matches('[data-now-hidden-back]')) { closeHiddenLayer(); backFromHidden(); return; }
   if (b.matches('[data-now-interests-back]')) { const l = interestsLayer; interestsLayer = null; l?.close(); backFromInterests(); return; }
   if (b.matches('[data-os-more]')) { menu.open(b); return; }

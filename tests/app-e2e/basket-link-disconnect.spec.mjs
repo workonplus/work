@@ -37,7 +37,7 @@ for(const width of [390,1280])test(`organization detail: ⋯ [삭제] removes on
  const box=await more.boundingBox();expect(box.width).toBeGreaterThanOrEqual(44);expect(box.height).toBeGreaterThanOrEqual(44);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  await tap(page,more,width);await expect(page.locator('#basketLinkMenu')).toBeVisible();
- expect(await menuItems(page,'basketLinkMenu')).toEqual(['수정','메모','삭제']); // S71-71 RECORD-기록하나로: 기록 ⋯ 한 벌
+ expect(await menuItems(page,'basketLinkMenu')).toEqual(['수정','댓글','삭제']); // S71-71 RECORD-기록하나로: 기록 ⋯ 한 벌
  if(width===390)await page.screenshot({path:info.outputPath('org-menu-390.png')});
  await tap(page,page.locator('#basketLinkMenu').getByRole('button',{name:'삭제',exact:true}),width);const messages=await accept(page);
  await expect(row).toHaveCount(0);expect(messages).toEqual(['이 기록을 삭제할까요?']);
@@ -73,7 +73,7 @@ for(const width of [390,1280])test(`project detail: ⋯ holds [수정][메모][�
  const more=row.getByRole('button',{name:'기록 메뉴',exact:true}),box=await more.boundingBox();expect(box.width).toBeGreaterThanOrEqual(44);expect(box.height).toBeGreaterThanOrEqual(44);
  await expect(host.locator('[data-link-summary-edit],[data-link-note-delete]')).toHaveCount(0);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
- await tap(page,more,width);await expect(page.locator('#ps3RecordMenu')).toBeVisible();expect(await menuItems(page,'ps3RecordMenu')).toEqual(['수정','메모','삭제']);
+ await tap(page,more,width);await expect(page.locator('#ps3RecordMenu')).toBeVisible();expect(await menuItems(page,'ps3RecordMenu')).toEqual(['수정','댓글','삭제']);
  if(width===390)await page.screenshot({path:info.outputPath('project-menu-390.png')});
  await tap(page,page.locator('#ps3RecordMenu').getByRole('button',{name:'삭제',exact:true}),width);const messages=await accept(page);
  await expect(row).toHaveCount(0);expect(messages).toEqual(['이 기록을 삭제할까요?']);await expect(host.locator('[data-basket-link]')).toHaveCount(1);

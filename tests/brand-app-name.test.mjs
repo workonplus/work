@@ -46,7 +46,10 @@ test('화면에 보이는 글자에 앞 이름이 남지 않는다(이미 있는
 });
 
 test('화면 JS는 이름을 글자로 적지 않는다', () => {
-  const bad = hits(tree('app', /\.m?js$/), new RegExp(NAME)).filter(h => !STATIC_JS.includes(h.file));
+  // 요청 #5424: 드라이브·원드라이브 앱 폴더의 실제 이름(서버 _shared/brand-folders.mjs KNOWN_BRANDS와 같은 값, tests/brand-known-names.test.mjs가 견준다)은
+  // 화면에 보일 앱 이름이 아니라 폴더를 알아보는 값이라 글자로 적는다 — 위 FOLDERS의 파일에서 폴더 이름 모양일 때만.
+  const folderName = new RegExp(`'\\.?${NAME} (읽기용 사본|편집 백업|휴지통|백업|바구니)'`);
+  const bad = hits(tree('app', /\.m?js$/), new RegExp(NAME)).filter(h => !STATIC_JS.includes(h.file) && !(FOLDERS.has(h.file) && folderName.test(h.text)));
   assert.deepEqual(bad, [], "APP_NAME 또는 appName('은')을 쓴다(app/brand/brand.mjs)");
 });
 

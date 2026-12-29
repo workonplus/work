@@ -46,7 +46,7 @@ test('텔레그램 390: 날짜 아래 방 한 줄(방 이름·그날 한 줄·�
  await expect(rd(view,B3).locator('.feed-rl')).toHaveText('옛 안건 정리 · 옛 일정 확인');
  await expect(rd(view,B3).locator('.feed-ft span:not([data-tg-mark])')).toHaveText(['소식 2','원문 3']);
  // 14일씩: 첫 읽기는 9/23~10/6을 7일씩 두 번.
- expect(f.calls.map(c=>[c.p_from,c.p_to]).sort()).toEqual([['2026-09-23','2026-09-29'],['2026-09-30','2026-10-06']]);
+ expect(f.calls.filter(c=>c.fn==='lines').map(c=>[c.p_from,c.p_to]).sort()).toEqual([['2026-09-23','2026-09-29'],['2026-09-30','2026-10-06']]);
  await expect(view.locator('.feed-pinbar')).toContainText('고정 1');
  expect(await noWideScroll(page)).toBe(true);
  // 이전 날 더 보기 → 9/9~9/22를 더 읽고 9/20 줄이 나온다.

@@ -253,7 +253,7 @@ export function purgeConfirmText(row) {
     return brandWord`“${row.name}” 담당조직을 영구 삭제할까요?\n조직에 달린 기록·담당자·타임라인·쟁의단계와 메모·원장 연결이 함께 삭제되며 되돌릴 수 없어요.`;
   }
   if (row.kind === 'report') {
-    return brandWord`“${row.name}” 사업 보고를 영구 삭제할까요?\n보고에 달린 메모·원장 연결이 함께 삭제되며 되돌릴 수 없어요. 후속 할 일(Google 할 일)과 자료 파일은 삭제하지 않아요.`;
+    return brandWord`“${row.name}” 사업 보고를 영구 삭제할까요?\n보고에 달린 댓글·원장 연결이 함께 삭제되며 되돌릴 수 없어요. 후속 할 일(Google 할 일)과 자료 파일은 삭제하지 않아요.`;
   }
   if (row.kind === 'org_record') {
     const word = orgRecordWord(row.org_table);
@@ -268,7 +268,7 @@ export function purgeConfirmText(row) {
     return brandWord`“${row.name}” 교섭 건을 영구 삭제할까요?\n위임장·인준투표 기록과 자료 연결이 함께 삭제되며 되돌릴 수 없어요. 업무 자료의 파일은 남아요.`;
   }
   if (row.kind === READING_TRASH_KIND) {
-    return `“${row.name}” 글을 영구 삭제할까요?\n그은 밑줄·메모는 노트에 남고, 글은 되돌릴 수 없어요.`;
+    return `“${row.name}” 글을 영구 삭제할까요?\n그은 밑줄·댓글은 노트에 남고, 글은 되돌릴 수 없어요.`;
   }
   if (row.kind === DOCUMENT_TRASH_KIND) {
     // 파일은 서버(document-actions purge)가 Drive 휴지통으로 보낸다. 연결만 한 원본·다른 기록이 쓰는 파일은 그대로 둔다.

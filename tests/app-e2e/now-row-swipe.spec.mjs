@@ -203,7 +203,7 @@ test('Now 뉴스 1440: 줄에 마우스를 올리면 [보관][숨기기], 눌러
   const c1 = item(page, 'c1');
   // V91-HL5(시안 2-가): 마우스 아이콘 = 책갈피(저장)·메모·눈 가림(숨기기). [수정]은 줄 ⋯·우클릭·밀기 칸에만(news-row-ribbon-icons.spec.mjs).
   await expect(c1.locator('[data-now-act]')).toHaveCount(3);
-  expect(await c1.locator('.now-hov [data-now-act]').evaluateAll(els => els.map(e => e.getAttribute('aria-label')))).toEqual(['저장', '메모', '숨기기']);
+  expect(await c1.locator('.now-hov [data-now-act]').evaluateAll(els => els.map(e => e.getAttribute('aria-label')))).toEqual(['저장', '댓글', '숨기기']);
   await expect(c1.locator('[data-now-act="save"]')).toBeHidden();
   await c1.hover();
   await expect(c1.locator('[data-now-act="save"]')).toBeVisible();

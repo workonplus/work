@@ -1706,8 +1706,8 @@ document.addEventListener('kptu:trash-empty', async e => {
 async function openTrash(source, anchor) {
   let mod;
   try { mod = await import('./files-trash.js'); } catch { notify('휴지통을 열지 못했어요. 다시 해 주세요.', {error: true, record: false}); return; }
-  const top = (state.children.get(folderKey('od', null)) || []).find(r => r.is_folder && r.name === mod.OD_PHOTO_TRASH);
-  mod.openCloudTrash({source, anchor, errorText: e => errorText(codeOf(e)), odPhotoTrash: source === 'od' ? top?.item_id || null : null,
+  const top = source === 'od' ? mod.odPhotoTrashOf(state.children.get(folderKey('od', null))) : null;
+  mod.openCloudTrash({source, anchor, errorText: e => errorText(codeOf(e)), odPhotoTrash: top?.id || null, odPhotoTrashName: top?.name,
     openFolder: id => goFolder('od', id),
     // 되살린 파일은 원래 폴더로 돌아온다: 그 폴더(읽어 둔 곳만)와 지금 보는 목록을 다시 그린다.
     onRestored: d => applyWrite(d, [...new Set((d?.changed || []).map(x => folderKey(x.source, x.parent_id || null)))])});

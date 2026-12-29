@@ -21,7 +21,7 @@ const go = (view, back = null) => openOnScreen(view, null, {back});
 const rt = () => window.KPTURuntime;
 const wsId = () => rt()?.context?.read?.()?.workspace?.id || '';
 // 열어 보니 원문이 없으면: 링크를 끄고(모아 보기 줄이 '원래 기록이 없어요'로) 한 줄 알린다. 메모는 그대로.
-function gone(o) { noteExists(o.type, o.id, false); notify(o.bare ? GONE_LINE : `${GONE_LINE} · 메모는 그대로 있어요`, {record: false}); return false; }
+function gone(o) { noteExists(o.type, o.id, false); notify(o.bare ? GONE_LINE : `${GONE_LINE} · 댓글은 그대로 있어요`, {record: false}); return false; }
 // 열기 일(request 이름 → 그 화면에 요청 남기기). 새 종류는 MEMO_OPEN 한 줄 + 여기 한 줄.
 const OPENERS = {
   // 메모 아닌 줄(돌아보기)은 노트를 그 자리 위에 연다.

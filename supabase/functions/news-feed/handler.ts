@@ -341,7 +341,7 @@ async function withHandPhotos(db: Db, log: FeedLog, articleId: string, ex: Extra
 
 // ---- AI ------------------------------------------------------------------------------------------------------------
 type AiDeps = { doFetch: typeof fetch; sleep: (ms: number) => Promise<void>; log: FeedLog; env: Env };
-type AiOut = { value: unknown | null; usage: { input: number; output: number }; model?: string };
+type AiOut = { value: unknown | null; usage: { input: number; output: number }; model?: string; failed?: boolean };
 async function askAi(deps: AiDeps, name: string, instructions: string, material: string, schema: unknown, maxOut: number, timeoutMs = 45000): Promise<AiOut> {
   const config = aiConfigFrom(deps.env, { keyName: KEY_NAME, model: DEFAULT_AI_MODEL, priceIn: DEFAULT_PRICE_IN_KRW_PER_MTOK, priceOut: DEFAULT_PRICE_OUT_KRW_PER_MTOK });
   if (!config) { deps.log("ai_not_configured"); return { value: null, usage: { input: 0, output: 0 } }; }
@@ -350,7 +350,12 @@ async function askAi(deps: AiDeps, name: string, instructions: string, material:
     input: [{ role: "developer", content: instructions }, { role: "user", content: material }],
     text: { format: { type: "json_schema", name, strict: true, schema } },
   }, { url: OPENAI_URL, timeoutMs, retryDelayMs: 1000, maxResponseBytes: 1024 * 1024 });
-  if (!result.ok) { deps.log("ai_failed", { stage: result.code }); return { value: null, usage: { input: 0, output: 0 } }; }
+  if (!result.ok) {
+    deps.log("ai_failed", { stage: result.code });
+    // 답을 받지 못했지만 OpenAI가 썼을 수 있는 호출(시간 초과·답 읽기 실패)은 추정으로 센다(ai-assist와 같은 셈).
+    const usage = result.charged ? { input: chars(instructions + material) * 2, output: maxOut + AI_REASONING_TOKEN_HEADROOM } : { input: 0, output: 0 };
+    return { value: null, usage, model: config.model, failed: true };
+  }
   const usage = { input: tokenCount(result.usage.input), output: tokenCount(result.usage.output) };
   const model = config.model;
   const text = outputText(result.raw, 512 * 1024);
@@ -1190,7 +1195,7 @@ async function titleBatch(db: Db, ai: AiDeps, ws: string, batch: Row[], nowMs: n
       await recordAiEvent(db, ws, nowMs, out, log);
     }
     // AI가 답했는지(답 글이 있거나 토큰을 썼음). 답하지 않았으면 시도 시각을 적지 않는다.
-    const said = out.value !== null || out.usage.input > 0 || out.usage.output > 0;
+    const said = !out.failed && (out.value !== null || out.usage.input > 0 || out.usage.output > 0);
     const t = readTitles(out.value, forAi.length), s = readTitleSums(out.value, forAi.length);
     forAi.forEach((x, j) => {
       sumAsked.add(x.k + 1);

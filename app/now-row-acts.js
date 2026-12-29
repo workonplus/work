@@ -27,7 +27,7 @@ export const PICK_HIDE_LABEL = '삭제';
 // S71-69 SHARE-글공유(사용자 결정 2026-11-26 "기사는 링크로 공유"): shareOf(item)가 {title, url}을 주는 화면은 줄 ⋯·우클릭 메뉴의
 //   숨기기·삭제 바로 앞에 [공유] — 누르면 link-share.js(폰 = 기기 공유 창 '제목 + 원래 주소', PC = 복사 + '복사했어요').
 //   왼쪽 밀기 칸은 S70-65 세 칸 기준([주 동작][수정][숨기기·삭제]) 그대로라 넣지 않고, 마우스 단추 줄에도 두지 않는다.
-export const HIDE_LABEL = '숨기기', SAVE_LABEL = '저장', EDIT_LABEL = '수정', MEMO_LABEL = '메모', RELEASE_LABEL = '삭제', RELEASE_ARIA = '저장한 글에서 삭제', DELETE_LABEL = '삭제', DELETE_BOTH_LABEL = '기사 삭제';
+export const HIDE_LABEL = '숨기기', SAVE_LABEL = '저장', EDIT_LABEL = '수정', MEMO_LABEL = '댓글', RELEASE_LABEL = '삭제', RELEASE_ARIA = '저장한 글에서 삭제', DELETE_LABEL = '삭제', DELETE_BOTH_LABEL = '기사 삭제';
 // S69-03(사용자 11/24 06:48): 글 상세 아래 줄의
 //   저장 단추는 켜고 끄는 단추(aria-pressed)라 눌린 상태 글자는 '저장됨 ✓'([관심 없음 ✓]와 같은 꼴). 누르면 저장한 글에서 삭제(5초 [되돌리기]).
 //   줄 밀기·마우스 단추·⋯·우클릭은 하는 일 이름이라 그대로 [삭제].

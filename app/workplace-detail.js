@@ -423,7 +423,7 @@ async function wdSaveRecord(id,orgId,{text,value,base}){
   return row}
 // S69-95 NOTE-메모넓히기: 기록 ⋯ [메모] = 기록 창(record-sheet.js — 기록 글 그대로 + 노트와 같은 메모 칸). 메모가 있으면 [메모 n].
 // 노트 › 메모 모아 보기에서 담당조직 메모 줄을 누르면(memo-open.js) 그 조직을 열고(wdOpenMemo) 같은 창으로 그 메모까지 내려간다.
-function wdMemoLabel(id){const n=memosNow().filter(m=>m.target_type==='org_record'&&m.target_id===id).length;return n?`메모 ${n}`:'메모'}
+function wdMemoLabel(id){const n=memosNow().filter(m=>m.target_type==='org_record'&&m.target_id===id).length;return n?`댓글 ${n}`:'댓글'}
 function wdRecordMemo(id,trigger=null){const x=wdUpdates.find(u=>u.id===id);if(!x||!wdOrg)return false;const line=recordOneLine({raw_text:x.raw_text,one_line:x.one_line})||'기록';return openRecordSheet({row:{raw_text:String(x.raw_text??''),summary:null},title:'기록',meta:[wdOrg.name,dayCell(x)].filter(Boolean).join(' · '),trigger,history:true,memo:{type:'org_record',id:x.id,title:[wdOrg.name,line].filter(Boolean).join(' · ')}})}
 // SEARCH-결과원문으로(S71-15): 전체 검색 결과(조직 기록·타임라인 한 줄)를 누르면 그 조직을 열고 그 기록 하나로 간다 — 접힌 '지난 기록'·타임라인을 펴고,
 // 잘린 글은 [펼치기]와 같은 길로 펴고(한 줄 기록은 원문), 화면 가운데에 맞추고 찾은 낱말을 칠한다(found-mark.js). 기록이 없으면 false(조직은 열린 채).

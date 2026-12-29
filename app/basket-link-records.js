@@ -150,12 +150,12 @@ export function linkRecordHtml(row,{extra=''}={}){
 // RECORD-기록하나로(S71-71): 기록 줄 ⋯ 한 벌 = [수정][메모][삭제] — 조직 관리 직접 쓴 기록(workplace-detail.js)·연결 기록(아래 메뉴)·
 // 사업 관리 기록(project-system-v3.js)이 모두 이 표를 그린다. 날짜는 [수정] 안에서 고친다(날짜 고치는 칸을 따로 두지 않음). 출처별 항목(원문 보기·노트 열기·
 // 원문 삭제·연결 해제·요약 수정)은 없다. 줄 밀기 칸(공용 row-swipe)은 이 중 [수정][삭제].
-export const RECORD_ACTIONS=Object.freeze([Object.freeze(['edit','수정']),Object.freeze(['memo','메모']),Object.freeze(['delete','삭제'])]);
-export function recordMenuHtml(attr,{memo='메모',danger='basket-link-danger'}={}){return RECORD_ACTIONS.map(([a,t])=>`<button type="button"${a==='delete'?` class="${danger}"`:''} data-${attr}="${a}">${escape(a==='memo'?memo:t)}</button>`).join('');}
+export const RECORD_ACTIONS=Object.freeze([Object.freeze(['edit','수정']),Object.freeze(['memo','댓글']),Object.freeze(['delete','삭제'])]);
+export function recordMenuHtml(attr,{memo='댓글',danger='basket-link-danger'}={}){return RECORD_ACTIONS.map(([a,t])=>`<button type="button"${a==='delete'?` class="${danger}"`:''} data-${attr}="${a}">${escape(a==='memo'?memo:t)}</button>`).join('');}
 // 연결 기록의 메모 자리: 노트 연결은 그 노트(memo target note), 그 밖 연결 기록은 그 연결 줄(record_link — DB 대상 종류).
 export const linkMemoTarget=row=>row?.note_kind==='note'||row?.dataset?.basketLinkNoteKind==='note'?{type:'note',id:row.note_id||row.dataset?.basketLinkNote}:{type:'record_link',id:row?.id||row?.dataset?.basketLink};
 let memosNowRef=null;
-const linkMemoLabel=row=>{if(!row)return '메모';const t=linkMemoTarget(row),n=(memosNowRef?.()||[]).filter(m=>m.target_type===t.type&&m.target_id===t.id).length;return n?`메모 ${n}`:'메모';};
+const linkMemoLabel=row=>{if(!row)return '댓글';const t=linkMemoTarget(row),n=(memosNowRef?.()||[]).filter(m=>m.target_type===t.type&&m.target_id===t.id).length;return n?`댓글 ${n}`:'댓글';};
 void import('./memo-store.js').then(m=>{memosNowRef=m.memosNow;}).catch(()=>{});
 // 기록 ⋯ [메모]: 기록 창(record-sheet.js) = 이 기록 글 + 메모 칸. 원문(잊지 말기·업데이트 글)은 보이지 않는다 — 기록 글만.
 // openRecordSheet는 부르는 화면이 넘긴다(record-sheet.js가 이 파일을 불러 쓰므로 여기서 부르면 순환 참조).

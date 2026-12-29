@@ -127,7 +127,7 @@ const driveWrites = h => drive(h).filter(c => c.method !== 'GET');
 // DRVFIX: 처음 채택한 폴더에 표식을 공개 속성(properties)으로 더하는 덤 쓰기(한 번). 다른 쓰기 순서를 볼 때는 빼고 본다.
 const isMarkPatch = c => c.method === 'PATCH' && /^\/drive\/v3\/files\/[^/]+$/.test(c.path) && Object.keys(JSON.parse(c.body)).join() === 'properties';
 const mainWrites = h => driveWrites(h).filter(c => !isMarkPatch(c));
-const FOLDER_Q = /^'me' in owners and trashed = false and mimeType = 'application\/vnd\.google-apps\.folder' and \(\(\(\(appProperties has \{ key='kptu_app_folder' and value='edit_backup' \} or properties has \{ key='kptu_app_folder' and value='edit_backup' \}\)\) and \('root' in parents\)\) or \(\(name = '노조\+ 편집 백업' or name = 'WORK ON\+ 편집 백업' or name = 'Web2 편집 백업'\) and \('root' in parents\)\)\)$/;
+const FOLDER_Q = /^'me' in owners and trashed = false and mimeType = 'application\/vnd\.google-apps\.folder' and \(\(\(\(appProperties has \{ key='kptu_app_folder' and value='edit_backup' \} or properties has \{ key='kptu_app_folder' and value='edit_backup' \}\)\) and \('root' in parents\)\) or \(\(name = '노조\+ 편집 백업' or name = 'WORK ON\+ 편집 백업' or name = 'Web2 편집 백업' or name = '복둥닷컴 편집 백업'\) and \('root' in parents\)\)\)$/;
 const base = { base_revision: 'rev-1', base_md5: MD5A };
 
 test('opens a library HWP from the server-read row with its Drive revision', async () => {

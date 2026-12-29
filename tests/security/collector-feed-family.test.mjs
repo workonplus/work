@@ -226,10 +226,10 @@ test('telegram 입구: 이미 가족 방으로 잊지 말기 줄이 있는 방 �
   const r=await h.send('telegram',{...famBody(),room_label:'가상 방 이름',self:undefined});
   assert.equal(r.status,400);assert.equal((await r.json()).error,'FAMILY_ROOM');
   assert.equal(h.calls.openai.length,0);assert.equal(h.db.app_feed_items.length,0);
-  // 다른 방은 그대로 업무 소식으로 받는다.
-  const other=harness({notes:h.db.app_family_notes,ai:[()=>respond({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({day:{headline:'',lines:[]},items:[]})}]}],usage:{input_tokens:1,output_tokens:1}})]});
+  // 다른 방은 그대로 업무 방 묶음으로 받는다(AI 없음, 요청 #5420).
+  const other=harness({notes:h.db.app_family_notes});
   const ok=await other.send('telegram',{...famBody({room_key:'-100555'}),room_label:'가상 업무방',self:undefined});
-  assert.equal(ok.status,200);assert.equal(other.calls.openai.length,1);
+  assert.equal(ok.status,200);assert.equal(other.calls.openai.length,0);assert.equal(other.db.app_feed_items.length,0);
 });
 
 test('call + family: 업무로 분석돼도 개인 통화함에만 저장, 상대 기억 없음, 전사로 뽑기 한 번(origin call·Drive 링크)',async()=>{

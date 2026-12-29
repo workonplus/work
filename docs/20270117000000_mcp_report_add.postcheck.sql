@@ -1,0 +1,15 @@
+-- SELECT only. 적용 뒤 확인. pg_catalog·migration 기록만 읽는다(앱 표 줄·행 수 없음).
+-- expect: history row = 예
+-- expect: five functions are new text = 예
+-- expect: five functions authenticated only = 예
+-- expect: log tool list is 59 = 예
+-- expect: bot list unchanged = 예
+-- expect: row security on = 예
+-- expect: function grants = 기록
+select 'history row' as item, case when (select count(*) from supabase_migrations.schema_migrations where version = '20270117000000' and name = 'mcp_report_add') = 1 then '예' else '아니오' end as value
+union all select 'five functions are new text', case when (select count(*) from (values ('public.app_mcp_write(text,jsonb)', '6e26de74f9344f6dd940b3237d6938fc', false), ('public.app_mcp_write_undo(uuid)', '31e9757fab6cd09b3d11368da5d5ac6d', false), ('private.app_mcp_write_gate(text)', '3a21fa7a53f1295f2abd239f8d038d3c', true), ('private.app_mcp_w_report_body(uuid,text,jsonb)', '069e6653c6843da703e312eafa1da5b2', false), ('private.app_mcp_w_report_new(uuid,text,jsonb)', '24a040c86bb78ea6c717b779e73e4bf7', false)) v(f, h, d) join pg_proc p on p.oid = to_regprocedure(v.f) where p.prosecdef = v.d and p.proconfig = array['search_path=""'] and md5(p.prosrc) = v.h) = 5 then '예' else '아니오' end
+union all select 'five functions authenticated only', case when (select count(*) from (values ('public.app_mcp_write(text,jsonb)'), ('public.app_mcp_write_undo(uuid)'), ('private.app_mcp_write_gate(text)'), ('private.app_mcp_w_report_body(uuid,text,jsonb)'), ('private.app_mcp_w_report_new(uuid,text,jsonb)')) v(f) join pg_proc p on p.oid = to_regprocedure(v.f) where has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('service_role', p.oid, 'execute')) = 5 then '예' else '아니오' end
+union all select 'log tool list is 59', case when (select count(*) from pg_constraint c where c.conrelid = to_regclass('public.app_mcp_write_log') and c.conname = 'app_mcp_write_log_tool_check' and c.contype = 'c' and c.convalidated and length(regexp_replace(pg_get_constraintdef(c.oid), '[^'']', '', 'g')) = 118) = 1 then '예' else '아니오' end
+union all select 'bot list unchanged', case when (select count(*) from pg_proc p where p.oid = to_regprocedure('private.app_mcp_bot_write_tools()') and p.prosrc not like '%web2_report_add%') = 1 then '예' else '아니오' end
+union all select 'row security on', case when (select count(*) from pg_class where oid in (to_regclass('public.app_meetings'), to_regclass('public.app_mcp_write_log'), to_regclass('public.app_suborganization_updates')) and relrowsecurity) = 3 then '예' else '아니오' end
+union all select 'function grants', (select string_agg(p.oid::regprocedure::text || ' ' || coalesce(p.proacl::text, 'default'), '; ' order by p.oid::regprocedure::text) from pg_proc p where p.oid in (to_regprocedure('public.app_mcp_write(text,jsonb)'), to_regprocedure('public.app_mcp_write_undo(uuid)'), to_regprocedure('private.app_mcp_write_gate(text)'), to_regprocedure('private.app_mcp_w_report_body(uuid,text,jsonb)')));

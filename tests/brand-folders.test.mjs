@@ -29,7 +29,8 @@ test('S69-41: 앱 이름 글자는 DRIVE_BRAND 한 곳, 옛 이름 → 새 이�
   for (const kind of ['record_backup', 'edit_backup', 'basket', 'copy']) {
     assert.ok(FOLDER_NAMES[kind].now.startsWith(DRIVE_BRAND), kind);
     assert.ok(!FOLDER_NAMES[kind].olds.includes(FOLDER_NAMES[kind].now), kind);
-    assert.deepEqual([...knownFolderNames(kind)], [...FOLDER_NAMES[kind].olds, FOLDER_NAMES[kind].now]);
+    // 요청 #5424: 알아보는 이름 = 옛 이름 + 지금 이름 + KNOWN_BRANDS로 만든 이름(tests/brand-known-names.test.mjs).
+    assert.deepEqual([...knownFolderNames(kind)].slice(0, FOLDER_NAMES[kind].olds.length + 1), [...FOLDER_NAMES[kind].olds, FOLDER_NAMES[kind].now]);
   }
   assert.equal(renameTo('basket', 'Web2 바구니'), 'WORK ON+ 바구니');
   assert.equal(renameTo('record_backup', '노조+ 백업'), 'WORK ON+ 백업');

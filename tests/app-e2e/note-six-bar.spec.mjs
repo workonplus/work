@@ -33,7 +33,7 @@ for (const width of [360, 412, 700]) test(`[+ 새 노트]는 6칸 막대 바로 
   await page.locator('.nv-switch [data-note-view="list"]').click();
   await expect(page.locator('#noteRows [data-note-row]')).toHaveCount(30);
   const cells = page.locator('[data-read-bar-item]:visible');
-  await expect(cells).toHaveText(['노트', '보드', '달력', '밑줄·메모', '읽을 거리', '저장한 글']);
+  await expect(cells).toHaveText(['노트', '보드', '달력', '밑줄·댓글', '읽을 거리', '저장한 글']);
   const add = page.locator('[data-note-new]');
   await expect(add).toBeVisible();
   const bar = await box(page.locator('[data-read-bar]')), plus = await box(add);
@@ -103,7 +103,7 @@ const watchSwitch = page => page.addInitScript(() => {
   requestAnimationFrame(() => setTimeout(tick, 0));
 });
 const GROUP = { folder: ['note', 'note'], list: ['note', 'note'], tag: ['note', 'note'], board: ['', 'board'], calendar: ['', 'calendar'], highlight: ['marks', 'marks'], comment: ['marks', 'marks'] };
-for (const width of [412, 1280]) for (const [name, query, nv] of [['밑줄', '?view=basket&pane=note&nv=highlight', 'highlight'], ['메모', '?view=basket&pane=note&nv=comment', 'comment'],
+for (const width of [412, 1280]) for (const [name, query, nv] of [['밑줄', '?view=basket&pane=note&nv=highlight', 'highlight'], ['댓글', '?view=basket&pane=note&nv=comment', 'comment'],
   ['보드', '?view=basket&pane=note&nv=board', 'board'], ['달력', '?view=basket&pane=note&nv=calendar', 'calendar'], ['태그', '?view=basket&pane=note&nv=tag', 'tag'], ['옛 저장한 글 메모 주소', '?view=reading&tab=memos', 'comment']])
   test(`주소로 열기·새로고침: ${name} 전환 줄이 처음부터 그 모양 (${width})`, async ({ page }) => {
     const errors = watch(page);
@@ -138,7 +138,7 @@ const watchSix = page => page.addInitScript(() => {
 });
 const SIX = { note: [[['note', 'folder']], ['note']], board: [[], ['board']], calendar: [[], ['calendar']], marks: [[['marks', 'highlight']], ['marks']], feed: [[], ['feed']], saved: [[], ['saved']] };
 const OPEN = [['노트', 'note', '?view=basket&pane=note'], ['보드', 'board', '?view=basket&pane=note&nv=board'], ['달력', 'calendar', '?view=basket&pane=note&nv=calendar'],
-  ['밑줄·메모', 'marks', '?view=basket&pane=note&nv=highlight'], ['읽을 거리', 'feed', '?view=news'], ['저장한 글', 'saved', '?view=reading'],
+  ['밑줄·댓글', 'marks', '?view=basket&pane=note&nv=highlight'], ['읽을 거리', 'feed', '?view=news'], ['저장한 글', 'saved', '?view=reading'],
   ['옛 노트 밑줄 폴더 주소', 'marks', '?view=basket&pane=note&folder=news-hl'], ['옛 저장한 글 밑줄 주소', 'marks', '?view=reading&tab=marks']];
 const slowServer = page => page.route(`${SB}/**`, async r => { await new Promise(done => setTimeout(done, 250)); return r.fallback(); });
 const sixSeen = async page => { await expect.poll(() => page.evaluate(() => window.__six.length)).toBeGreaterThan(0); await page.waitForTimeout(1200); return page.evaluate(() => window.__six.splice(0).map(s => JSON.parse(s))); };

@@ -14,7 +14,7 @@ export const NOW_TABS = Object.freeze([
   // S53-5 NEWS-밑줄모으기: [밑줄](app_news_highlights 모아보기). 마지막 탭 기억(news_tab)의 DB 검사 값에는 아직 없어 이 탭은 기억하지 않는다(SAVED_TAB_IDS).
   {id: 'marks', label: '밑줄'},
   // S69-70(사용자 11/24 20:43): [메모] = 메모 있는 글(글에 [메모]로 남긴 노트 모아보기 — RTB2로 이 화면 칸은 없앴고 값만 남음). [밑줄]처럼 마지막 탭으로 기억하지 않는다(DB 검사 값 그대로).
-  {id: 'memos', label: '메모'},
+  {id: 'memos', label: '댓글'},
 ]);
 export const NOW_TAB_IDS = Object.freeze(NOW_TABS.map(t => t.id));
 export const SAVED_TAB_IDS = Object.freeze(['all', 'movement', 'media']);

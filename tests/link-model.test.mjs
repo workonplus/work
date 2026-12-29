@@ -52,7 +52,7 @@ test('#4977 답의 놓인 곳(place)과 지워진 줄의 달려 있던 곳(home)
   assert.deepEqual([b.state, b.homeType, b.homeRef, b.place], ['gone', 'note', 'n', '']);
 });
 
-test('#4977 지워진 밑줄·메모의 글 사본 가림: 달려 있던 노트를 모를 때·달려 있던 곳이 없을 때, 노트 잠금을 쓰는 중이면 가린다', () => {
+test('#4977 지워진 밑줄·댓글의 글 사본 가림: 달려 있던 노트를 모를 때·달려 있던 곳이 없을 때, 노트 잠금을 쓰는 중이면 가린다', () => {
   const gone = over => ({type: 'highlight', state: 'gone', quote: '가상 비밀 글', ...over});
   assert.equal(goneCopyHidden(gone({homeType: 'note', homeRef: 'n'}), {noteKnown: false, lockInUse: true}), true); // 노트가 영구 삭제됨
   assert.equal(goneCopyHidden(gone({homeType: '', homeRef: ''}), {lockInUse: true}), true); // 보강 전에 지워진 줄

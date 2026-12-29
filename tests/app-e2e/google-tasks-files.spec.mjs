@@ -222,6 +222,9 @@ test('PC: names sit under the card, the menu lists 수정·기한 바꾸기·파
 
 // DESIGN-단추정리 ①(조사표 #12): 첨부 줄은 이름 누르기 = 열기, 내려받기·교체·빼기는 줄 끝 ⋯ 안(줄마다 반복되던 테두리 단추 없음).
 const attMenu=async(loc,sel)=>{const item=loc.locator(sel);const r=item.locator('xpath=ancestor::*[contains(concat(" ",normalize-space(@class)," ")," gt-att-row ")][1]');await r.locator('details.row-more>summary').click();await item.click();};
+// [교체]: 메뉴 항목의 동작은 메뉴가 쓰던 뒤로가기 칸을 걷은 뒤에 시작된다. 파일 고르기 창이 정말 열린 뒤에 파일을 준다
+// (먼저 넣으면 어느 파일을 바꿀지 앱이 아직 몰라 버리고, 늦게 온 뒤로가기는 그다음 물음창을 닫는다 — 흔들림 12/29).
+const swapFile=async(page,att,sel,files)=>{const [chooser]=await Promise.all([page.waitForEvent('filechooser'),attMenu(att,sel)]);await chooser.setFiles(files)};
 // TASK-첨부열기: 첨부 row in the edit window, memo box without the link lines, open/download through the shared Drive paths.
 async function watchDrive(context){
   const urls=[];
@@ -309,8 +312,7 @@ for(const viewport of [{width:412,height:915}]){
     expect(await noSideScroll(page)).toBe(true);
 
     // Held changes, then the window closes: nothing was sent, and the next open shows the saved file again.
-    await attMenu(att,'[data-gt-att-swap="old1"]');
-    await att.locator('[data-gt-att-swap-input]').setInputFiles([txt('임시.txt')]);
+    await swapFile(page,att,'[data-gt-att-swap="old1"]',[txt('임시.txt')]);
     await expect(att.locator('.gt-att-row.is-changed .gt-att-name')).toHaveText('임시.txt');
     await att.locator('[data-gt-att-add-input]').setInputFiles([txt('더할 자료.txt')]);
     await expect(att.locator('.gt-att-row.is-new .gt-att-name')).toHaveText('더할 자료.txt');
@@ -323,8 +325,7 @@ for(const viewport of [{width:412,height:915}]){
     expect(state.calls.attach).toEqual([]);expect(state.calls.detach).toEqual([]);
 
     // [교체] → [저장]: the new file goes up first, then the old one comes off the task. The list and the window show the new one.
-    await attMenu(att,'[data-gt-att-swap="old1"]');
-    await att.locator('[data-gt-att-swap-input]').setInputFiles([txt('새 자료.txt')]);
+    await swapFile(page,att,'[data-gt-att-swap="old1"]',[txt('새 자료.txt')]);
     await expect(att.locator('.gt-att-hint')).toHaveText('저장하면 반영됩니다 · 원래 파일은 Drive에 남습니다');
     await page.locator('#gtSaveBtn').click();
     await expect.poll(()=>state.calls.detach.length).toBe(1);
@@ -360,8 +361,7 @@ test('1440px PC 오른쪽 칸: 교체·빼기·파일 붙이기는 [저장] 없�
   await row(page,'a').locator('[data-gt-edit]').click();await expect(att).toBeVisible();
   await expect(page.locator('#gtSaveBtn')).toBeHidden();
   // [교체]: 안내는 '잠시 뒤 저장됩니다', 새 파일이 먼저 올라가고 원래 파일은 할 일에서만 빠진다.
-  await attMenu(att,'[data-gt-att-swap="old1"]');
-  await att.locator('[data-gt-att-swap-input]').setInputFiles([txt('새 자료.txt')]);
+  await swapFile(page,att,'[data-gt-att-swap="old1"]',[txt('새 자료.txt')]);
   await expect(att.locator('.gt-att-hint')).toHaveText('잠시 뒤 저장됩니다 · 원래 파일은 Drive에 남습니다');
   await expect.poll(()=>state.calls.detach.length).toBe(1);
   expect(state.calls.attach).toEqual([{taskId:'a',name:'새 자료.txt'}]);

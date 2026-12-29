@@ -70,7 +70,7 @@ const BLOCKED_TOOL = (tool) => !tool || tool.attach || tool.edge || tool.tgSend 
 // 기능이 새 도구를 쓰려면 여기에 이름을 더한다(tests/tg-bot-core.test.mjs가 기능 파일의 도구 이름이 모두 여기에 있는지 본다).
 export const BOT_TOOLS = Object.freeze([
   'web2_note_create', 'web2_note_edit', 'web2_update_create', 'web2_update_edit', 'web2_trash', 'web2_work_line_add',
-  'web2_org_record_add', 'web2_org_record_edit', 'web2_business_record_add', 'web2_business_record_edit', 'web2_record_get',
+  'web2_org_record_add', 'web2_org_record_edit', 'web2_business_record_edit', 'web2_record_get',
   'web2_notes_search', 'web2_org_status', 'web2_project_status', 'web2_bargaining_cases', 'ledger_search', 'web2_day_get',
   'web2_family_list', 'web2_calls_list', 'web2_call_get', 'web2_recordings_list', 'web2_recording_get', 'web2_tg_search',
   'tgb_names_find', 'tgb_recent_targets', 'tgb_undo', 'tgb_google_gate',
@@ -856,6 +856,7 @@ export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), fe
       files: filesOf(message),
       date: parsed.date || null,
       prefix: typeof parsed.prefix === 'string' ? parsed.prefix : '',
+      ...(typeof parsed.old === 'string' ? { old: parsed.old } : {}), // 이름이 바뀐 명령의 옛 이름(새 이름을 알려 주는 답에만 쓴다)
     };
   }
 

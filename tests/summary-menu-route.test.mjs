@@ -45,5 +45,5 @@ test('밑줄 원문 열기·자료 ⋯ 메뉴: 옛 브리핑 화면을 부르는
   assert.match(lib, /data-lu-sum-open="\$\{luEsc\(id\)\}" aria-haspopup="dialog" aria-expanded="false">요약…</);
   assert.doesNotMatch(lib, /<button[^>]*>요약 받기<\/button>|'요약 쓰기'/);
   assert.match(await read('note-news-marks.js'), /openSummaryOfDoc/);
-  assert.doesNotMatch(await read('reading.js'), /openSummaryOfDoc/, 'MENU125b: 밑줄 열기는 노트 안 [밑줄·메모] 칸 한 곳(note-news-marks.js)');
+  assert.doesNotMatch(await read('reading.js'), /openSummaryOfDoc/, 'MENU125b: 밑줄 열기는 노트 안 [밑줄·댓글] 칸 한 곳(note-news-marks.js)');
 });

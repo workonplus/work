@@ -71,7 +71,7 @@ test('ai-assist 밖 AI 부르는 함수 목록 = FUNCTION_FEATURES, 폴더마다
     if (dir.startsWith('_') || dir === 'ai-assist' || !statSync(new URL(dir, FN)).isDirectory()) continue;
     for (const f of sourcesOf(`${dir}/`)) {
       const src = read(f);
-      if (/api\.openai\.com|\bcallOpenAi\(/.test(src)) callers.add(dir);
+      if (/api\.openai\.com\/v1\/responses|\bcallOpenAi\(/.test(src)) callers.add(dir); // 비용 조회(/v1/organization/costs)는 AI 호출이 아님
     }
   }
   // _shared 안에서 직접 OpenAI를 부르는 곳은 없다(부르는 쪽 함수의 askAi를 받아 쓴다).
@@ -119,8 +119,8 @@ test('폴더별 호출 수 = 기능별 기록 수(목록과 실제 호출 대조
   // 공용 callOpenAi 길.
   {
     const src = read('collector-feed/handler.ts');
-    assert.equal(count(src, /await callOpenAi\(/g), 2);
-    assert.equal(count(src, /await recordAiEvent\(db, ws, today, config\.model, usage, deps\.log\);/g), 2);
+    assert.equal(count(src, /await callOpenAi\(/g), 1, '가족 잊지 말기 하나뿐(업무 방 정리는 요청 #5420으로 없음)');
+    assert.equal(count(src, /await recordAiEvent\(db, ws, today, config\.model, usage, deps\.log\);/g), 1);
   }
   {
     const src = read('document-actions/brief.ts');
@@ -139,11 +139,11 @@ test('폴더별 호출 수 = 기능별 기록 수(목록과 실제 호출 대조
   {
     const src = read('outside-feed/handler.ts');
     assert.equal(count(src, /await callOpenAi\(/g), 1, 'askAi 한 곳');
-    const names = [...src.matchAll(/await askAi\([^,]+, "([a-z_]+)"/g)].map(m => m[1]);
-    // 예약 수집의 요약·소개(여러 작업공간 공용, 지금도 하루 숫자에 안 셈)는 기록하지 않는다 — PR '범위 밖 발견사항'.
-    const NOT_RECORDED = ['outside_ko_summary', 'outside_ko_summary', 'outside_en_intro'];
-    assert.deepEqual(names.filter(n => !['outside_translate', 'outside_expand'].includes(n)), NOT_RECORDED);
-    assert.equal(count(src, /await recordAiEvent\(db, /g), 2, '[번역]·찾는 말 넓히기');
+    assert.deepEqual([...src.matchAll(/await askAi\([^\n]*?"(outside_[a-z_]+)"/g)].map(m => m[1]), ['outside_translate', 'outside_expand']);
+    // 예약 수집의 요약·소개(요청 #5421 ②)는 runSource의 ask 한 곳이 부르고, 운영자 작업공간 몫으로 1행 남긴다.
+    assert.deepEqual([...src.matchAll(/await ask\("([a-z_]+)"/g)].map(m => m[1]), ['outside_ko_summary', 'outside_ko_summary', 'outside_en_intro']);
+    assert.equal(count(src, /await askAi\(ai, name, /g), 1);
+    assert.equal(count(src, /await recordAiEvent\(db, /g), 3, '[번역]·찾는 말 넓히기·예약 수집');
     assert.match(src, /"outside_expand", EXPAND_INSTRUCTIONS, query, EXPAND_SCHEMA, 200,\s*\{ onUsage:/);
   }
 });
