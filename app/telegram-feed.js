@@ -20,7 +20,7 @@ import {followPane} from './follow-pane.js';
 import {fitChipRows} from './chip-rows.js';
 import {hhmm, dayLabel, telegramLines, telegramToday, telegramHeadText, roomTone, roomInitial, pinnedOf, missingTable, kstDay} from './feed-model.mjs';
 import {readDays, readRaw, readOrganizations, setPinned, setFeedState, scopeOf, readRoomDayLines, readRoomDay, readRoomDays, readTitleRows, readPinnedItems, readTrashedItems,
-  readFeedFolders, readFeedRooms, readTrashedDays, setRoom, setRoomDay, createFolder, renameFolder, deleteFolder, readSummaryEdits, editSummary, readLineMarks, readSeenDays, markRoomDaySeen, setRoomPin, setRoomNews, readRoomLatestLine, readRoomFind} from './feed-data.js';
+  readFeedFolders, readFeedRooms, readTrashedDays, setRoom, setRoomDay, createFolder, renameFolder, deleteFolder, readSummaryEdits, editSummary, readLineMarks, readSeenDays, markRoomDaySeen, setRoomPin, setRoomNews, setRoomAi, readRoomLatestLine, readRoomFind} from './feed-data.js';
 import {summaryCopyText} from './summary-copy-model.mjs';
 import {copyButtonHtml, copySummary} from './summary-copy.js';
 import {copyText} from './copy-text.js';
@@ -155,7 +155,7 @@ function startReads(from, today, archFrom) {
 let inFlight = null;
 function load() { const p = loadNow(); inFlight = p; p.finally(() => { if (inFlight === p) inFlight = null; }); return p; }
 // 목록 모양을 바꾸는 쓰기('봤음' 표시는 아님): 읽는 사이 이것이 끝났으면 load가 다시 읽는다.
-const LIST_WRITES = /\/app_feed_(items|set_state|folder_\w+|room_(set|pin|news|day_set)|summary_edit)$/;
+const LIST_WRITES = /\/app_feed_(items|set_state|folder_\w+|room_(set|pin|news|ai|day_set)|summary_edit)$/;
 async function loadNow() {
   const owner = scopeOf(rt), me = ++run; if (!state.loaded) paint();
   const today = kstDay(), first = firstWindow(today), from = state.from && state.from < first.from ? state.from : first.from;
@@ -165,8 +165,8 @@ async function loadNow() {
   try {
     const {lines, rooms:roomState, folders, edits, pins} = await firstRead;
     if (me !== run || owner !== scopeOf(rt)) return;
-    const {rooms, pinReady, newsReady = false} = roomState;
-    Object.assign(state, {owner, loaded:true, missing:false, error:'', pinReady, newsReady, pinLines:withRoomState(state.pinLines, rooms), lines:withRoomState(lines, rooms), from, archFrom, end:reachedEnd(from, today), folders, rooms, edits, pins:state.pins === pinsWas ? pins : state.pins, se:null, dcache:new Map(), swipe:null});
+    const {rooms, pinReady, newsReady = false, aiReady = false} = roomState;
+    Object.assign(state, {owner, loaded:true, missing:false, error:'', pinReady, newsReady, aiReady, pinLines:withRoomState(state.pinLines, rooms), lines:withRoomState(lines, rooms), from, archFrom, end:reachedEnd(from, today), folders, rooms, edits, pins:state.pins === pinsWas ? pins : state.pins, se:null, dcache:new Map(), swipe:null});
     if (state.folder && !folders.some(f => f.id === state.folder)) state.folder = '';
     if (state.mode === 'archive' && !archivedRooms(rooms, state.lines).length) leaveShelf();
   } catch (error) {
@@ -1056,6 +1056,16 @@ const newsRoom = (room, on) => guarded(async current => {
   applyRooms(rooms);
   state.status = on ? '뉴스방으로 정했어요 · 이 방 글 속 기사 주소가 읽을 거리에 들어가요' : '뉴스방에서 뺐어요 · 이미 들어간 기사는 남아요';
 });
+// 요청 5420(2026-12-30 사용자 결정): [AI 방으로]·[AI 방에서 빼기]. 정한 방에서는 서버가 약속을 찾지 않고(AI에 보내지 않음) 잊지 말기 '기다리는 것'에서도 그 방 줄이 빠진다. 원문은 이 화면에 그대로 보인다.
+const isAiRoom = room => !!roomRow(room).ai_at;
+const aiRoom = (room, on) => guarded(async current => {
+  const prev = roomRow(room), saved = await setRoomAi(room, on, rt); if (!current()) return;
+  if (!saved.ok) { state.status = saved.error === 'UNAVAILABLE' ? 'AI 방은 아직 준비 중이에요.' : ROOM_FAIL[saved.error] || ROOM_FAIL.REFUSED; if (saved.error === 'UNAVAILABLE') state.aiReady = false; if (['UNKNOWN', 'GONE'].includes(saved.error)) void load(); return; }
+  const rooms = new Map(state.rooms); rooms.set(room, {...prev, ai_at:on ? (saved.ai_at || new Date().toISOString()) : null});
+  applyRooms(rooms);
+  const n = Number(saved.moved) || 0;
+  state.status = on ? `AI 방으로 정했어요 · 이 방에서는 약속을 찾지 않아요${n ? ` · 기다리는 것 ${n}줄도 뺐어요` : ''}` : `AI 방에서 뺐어요 · 다음 대화부터 약속을 찾아요${n ? ` · 기다리는 것 ${n}줄이 돌아왔어요` : ''}`;
+});
 const moveRoom = (room, folder, archived, text) => guarded(current => roomCore(room, folder, archived, text, current));
 function trashDay(room, day) {
   return guarded(async current => {
@@ -1260,12 +1270,14 @@ const rmenu = createAnchoredMenu({id:'tgRowMenu', className:'feed-menu', label:'
     // TG-방별보기: 방별의 방 한 줄은 방 전체라 '이 날 한 줄만 삭제'를 두지 않는다.
     const trash = roomMode() || lineAt(k.room, k.day).arch ? '' : '<button type="button" class="feed-menu-danger" data-tg-ract="trash">삭제 <span class="feed-faint">이 날 한 줄만</span></button>';
     const news = newsRoomOk(k.room) ? `<button type="button" class="row-act" data-tg-ract="news">${isNewsRoom(k.room) ? '뉴스방에서 빼기' : '뉴스방으로'}</button>` : '';
-    return `${pin}<button type="button" data-tg-ract="folder">폴더로</button><button type="button" data-tg-ract="archive">보관</button>${news}${trash}`;
+    const ai = state.aiReady ? `<button type="button" class="row-act" data-tg-ract="ai">${isAiRoom(k.room) ? 'AI 방에서 빼기' : 'AI 방으로 <span class="feed-faint">약속을 찾지 않음</span>'}</button>` : '';
+    return `${pin}<button type="button" data-tg-ract="folder">폴더로</button><button type="button" data-tg-ract="archive">보관</button>${news}${ai}${trash}`;
   },
   onAction:(button, active) => {
     const k = splitRdKey(active.id.slice(4)); if (!k) return; const act = button.dataset.tgRact;
     if (act === 'pin') void pinRoom(k.room, !isPinned(k.room));
     else if (act === 'news') void newsRoom(k.room, !isNewsRoom(k.room));
+    else if (act === 'ai') void aiRoom(k.room, !isAiRoom(k.room));
     else if (act === 'folder') { wantPicker = true; fmenu.open(active.trigger); }
     else if (act === 'archive') void moveRoom(k.room, roomRow(k.room).folder_id, true, '보관했어요');
     else if (act === 'trash') void trashDay(k.room, k.day);

@@ -2180,7 +2180,7 @@ button.icon-btn.ds-cam:has(.ds-cam-count){ display:inline-flex; align-items:cent
 .nbx-group[data-nbx-kind] > details > summary::before{ order:2; margin-left:auto; width:auto; }
 .nbx-group[data-nbx-kind="work"] > details > summary,
 .nbx-group:is([data-nbx-kind="upcoming"],[data-nbx-kind="waiting"],[data-nbx-kind="promise"],[data-nbx-kind="bargain"]) > details > summary{ background:var(--kptu-group-work-bg); color:var(--kptu-group-work-ink); }
-.nbx-group[data-nbx-kind="waiting"] [data-wait-pending] :is(.nbx-body,.nbx-meta){ color:var(--kptu-muted); } /* 아직 기다리는 중 = 흐리게(숫자에 안 셈) */
+.nbx-group[data-nbx-kind="waiting"] [data-wait-pending] :is(.nbx-body,.nbx-meta,.row-act.nbx-body-btn){ color:var(--kptu-muted); } /* 아직 기다리는 중 = 흐리게(숫자에 안 셈) */
 .nbx-group[data-nbx-kind="family"] > details > summary{ background:var(--kptu-group-family-bg); color:var(--kptu-group-family-ink); }
 .nbx-group[data-nbx-kind="work"] .nbx-src{ background:var(--kptu-group-work-bg); color:var(--kptu-group-work-ink); }
 .nbx-group[data-nbx-kind="family"] .nbx-src{ background:var(--kptu-group-family-bg); color:var(--kptu-group-family-ink); }

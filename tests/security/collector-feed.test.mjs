@@ -94,6 +94,7 @@ function harness({env={},openai=[()=>respond(openaiOk([{title:'교섭 일정 변
     }
     // FORGETWORK ①-b3: 통화 쪽 '기다리는 것' 넣기(서버 함수 하나). waitingFail이면 함수가 없는 서버(DB 적용 전)처럼 답한다.
     if(url.pathname==='/rest/v1/rpc/app_waiting_save'){if(waitingFail)return respond({code:'PGRST202'},404);const b=JSON.parse(init.body);calls.waiting=[...(calls.waiting||[]),b];return respond({added:b.p_rows.length,renewed:0,skipped:0});}
+    if(url.pathname==='/rest/v1/rpc/app_tg_promise_scope')return respond({code:'PGRST202'},404); // 요청 #5420 약속 뽑기 판정 함수가 아직 없는 서버: 이 파일은 다른 것을 본다(약속 뽑기는 collector-feed-tg-promise.test.mjs)
     if(url.pathname.startsWith('/rest/v1/rpc/'))return respond({ok:true});
     const table=url.pathname.replace('/rest/v1/','');const g=GRANTS[table];assert.ok(g,'table without grant: '+table);
     const body=init.body?JSON.parse(init.body):null;calls.rest.push({method,table,url:String(input),body});
@@ -548,7 +549,7 @@ test('응답·로그에 원문·요약·이름이 나가지 않는다(DB 오류�
 });
 
 test('소스: 비밀값·열쇠 값 없음, console에 원문 없음, tools 없음, store:false, 공용 AI 모듈 사용',()=>{
-  const files=['handler.ts','call-analysis.ts','family.ts','index.ts'].map(f=>readFileSync(`supabase/functions/collector-feed/${f}`,'utf8'));
+  const files=['handler.ts','call-analysis.ts','family.ts','index.ts','telegram.ts'].map(f=>readFileSync(`supabase/functions/collector-feed/${f}`,'utf8'));
   const all=files.join('\n');
   assert.doesNotMatch(all,/sk-[A-Za-z0-9]/);assert.doesNotMatch(all,/tools\s*:/);assert.match(all,/store: false/);
   assert.match(all,/from "\.\.\/_shared\/openai-responses\.ts"/);

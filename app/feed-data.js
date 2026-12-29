@@ -159,21 +159,23 @@ export async function readFeedFolders(rt = window.KPTURuntime) {
   return rows.filter(f => f?.id && typeof f.name === 'string');
 }
 // TG-방고정: pinned_at = 고정한 시각(고정 순서). 칸이 아직 없으면(DB 20261030060000 적용 전) 고정 없이 읽고 pinReady=false(화면이 [고정]을 감춘다).
-// 돌려주는 값 {rooms: Map(room_key → {room_label, folder_id, archived_at, pinned_at, chat_kind, news_at}), pinReady, newsReady}.
+// 돌려주는 값 {rooms: Map(room_key → {room_label, folder_id, archived_at, pinned_at, chat_kind, news_at, ai_at}), pinReady, newsReady, aiReady}.
+// ai_at = 'AI와 이야기하는 방'으로 정한 시각(요청 5420). 칸이 없으면(DB 20270119000000 적용 전) aiReady=false(화면이 [AI 방으로]를 감춘다).
 // NEWS-모두에게열기 ③: chat_kind(1:1·그룹·채널)·news_at(뉴스방으로 정한 시각)은 따로 읽는다 — 칸이 없거나 못 읽으면 newsReady=false(화면이 [뉴스방으로]를 감춘다).
 export async function readFeedRooms(rt = window.KPTURuntime) {
   const ws = workspaceOf(rt), path = cols => `/rest/v1/app_feed_rooms?workspace_id=eq.${encode(ws)}&select=${cols}&order=room_key.asc`;
-  let rows, pinReady = true, news = null;
+  let rows, pinReady = true, news = null, aiReady = true;
   // TG-불러오기속도: 칸이 다 있으면 한 번에 읽는다(두 번 차례로 읽던 것). 칸이 없을 때만 예전처럼 나눠 읽는다.
-  try { rows = await readRecordPages(path('room_key,room_label,folder_id,archived_at,pinned_at,chat_kind,news_at'), rt); news = new Map(rows.filter(r => r?.room_key).map(r => [r.room_key, r])); }
+  try { rows = await readRecordPages(path('room_key,room_label,folder_id,archived_at,pinned_at,chat_kind,news_at,ai_at'), rt); news = new Map(rows.filter(r => r?.room_key).map(r => [r.room_key, r])); }
   catch {
+    aiReady = false;
     try { rows = await readRecordPages(path('room_key,room_label,folder_id,archived_at,pinned_at'), rt); }
     catch { pinReady = false; rows = await readRecordPages(path('room_key,room_label,folder_id,archived_at'), rt); }
     try { news = new Map((await readRecordPages(path('room_key,chat_kind,news_at'), rt)).filter(r => r?.room_key).map(r => [r.room_key, r])); } catch { news = null; }
   }
   const rooms = new Map(rows.filter(r => r?.room_key).map(r => [r.room_key, {room_label:r.room_label || '', folder_id:r.folder_id || null, archived_at:r.archived_at || null, pinned_at:(pinReady && r.pinned_at) || null,
-    chat_kind:news?.get(r.room_key)?.chat_kind || null, news_at:news?.get(r.room_key)?.news_at || null}]));
-  return {rooms, pinReady, newsReady:!!news};
+    chat_kind:news?.get(r.room_key)?.chat_kind || null, news_at:news?.get(r.room_key)?.news_at || null, ai_at:(aiReady && r.ai_at) || null}]));
+  return {rooms, pinReady, newsReady:!!news, aiReady};
 }
 // TG-방고정: 고정한 방이 불러온 기간에 줄이 없을 때, 그 방의 가장 최근 날(지우지 않은 소식) 한 줄을 따로 읽는다. 없으면 null.
 export async function readRoomLatestLine(roomKey, rt = window.KPTURuntime) {
@@ -211,6 +213,9 @@ export const setRoomPin = (roomKey, pinned, rt = window.KPTURuntime) => tgdg('ap
 // NEWS-모두에게열기: 방을 뉴스방으로(true)·뉴스방에서 빼기(false). DB 함수 app_feed_room_news(텔레그램 허용 작업공간 주인만 — 서버 판정, 1:1·가족 방 거절).
 // 뉴스방 글에서는 기사 주소만 공용 News로 간다(글·방 이름·보낸 사람은 가지 않음). 빼도 이미 들어간 기사는 남는다. 돌려주는 값 {ok, changed, news_at} 또는 {ok:false, error}.
 export const setRoomNews = (roomKey, on, rt = window.KPTURuntime) => tgdg('app_feed_room_news', {p_room_key:roomKey, p_on:!!on}, rt);
+// 요청 5420: 방을 'AI와 이야기하는 방'으로(true)·빼기(false). DB 함수 app_feed_room_ai(주인·텔레그램 기능만). 정하면 그 방에서는 약속을 찾지 않고, 그 방에서 나온 '기다리는 것' 줄도 빠진다(빼면 돌아옴).
+// 돌려주는 값 {ok, changed, ai_at, moved(빠지거나 돌아온 줄 수)} 또는 {ok:false, error}.
+export const setRoomAi = (roomKey, on, rt = window.KPTURuntime) => tgdg('app_feed_room_ai', {p_room_key:roomKey, p_on:!!on}, rt);
 // 그날 그 줄만 삭제('trashed')·되살리기('active').
 export const setRoomDay = (roomKey, day, state, rt = window.KPTURuntime) => tgdg('app_feed_room_day_set', {p_room_key:roomKey, p_day:day, p_state:state}, rt);
 // TG-안본것: 방·날을 열면 '봤음' 시각을 서버에 남긴다(DB 함수 app_feed_room_day_seen, 소유자·텔레그램 허용 작업공간만). 기기에는 남기지 않는다.

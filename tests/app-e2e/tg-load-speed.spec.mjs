@@ -34,7 +34,7 @@ async function fixture(page,{width=390,height=860,items=telegramRows(),hold=fals
  });
  await openHome(page,{beforeLoad:async()=>{
   for(const path of ['app_tg_senders','app_tg_day_senders'])await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/'+path,r=>r.fulfill({json:[]}));
-  await installTgServer(page,{items,calls,roomPins:true});
+  await installTgServer(page,{items,calls,roomPins:true,roomAi:true});
   // 나중에 건 길이 먼저 받는다: 첫 목록 밖 읽기는 풀어 줄 때까지 붙잡는다.
   await page.route(u=>u.origin===SB&&u.pathname.startsWith('/rest/v1/'),r=>{
    const url=new URL(r.request().url()),path=url.pathname;

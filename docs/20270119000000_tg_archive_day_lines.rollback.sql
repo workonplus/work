@@ -1,6 +1,7 @@
 begin;
 -- 20270119000000_tg_archive_day_lines의 짝 되돌리기(SQL Editor 새 창). 새 함수를 지우고 방 함수 셋을 앞 판 원문으로 돌린다. 자료는 바꾸지 않는다.
--- 되돌린 뒤 화면은 새 날의 수집함 줄 없이 이미 만든 요약만 보인다. 그사이 정한 폴더·보관·고정은 남는다.
+-- 되돌린 뒤 화면은 새 날의 수집함 줄 없이 이미 만든 요약만 보인다. 그사이 정한 폴더·보관·고정과 새로 뽑은 '기다리는 것' 줄은 남는다.
+-- 'AI와 이야기하는 방' 표시와 마친 묶음 표는 칸과 함께 없어진다. 그 방에서 치운 '기다리는 것' 줄은 치운 채로 남는다. 새 Edge가 떠 있으면 약속 뽑기만 쉰다(함수 없음).
 set local lock_timeout = '5s';
 set local statement_timeout = '60s';
 
@@ -14,6 +15,11 @@ end
 $$;
 
 drop function public.app_tg_archive_day_lines(date, date);
+drop function public.app_tg_promise_scope(uuid, text, date, text);
+drop function public.app_tg_promise_save(uuid, text, text, jsonb);
+drop function public.app_feed_room_ai(text, boolean);
+alter table public.app_feed_rooms drop column ai_at;
+alter table public.app_feed_rooms drop column promise_batches;
 
 create or replace function public.app_feed_room_touch(p_workspace uuid, p_room_key text, p_room_label text, p_chat_kind text, p_chat_username text)
 returns jsonb
