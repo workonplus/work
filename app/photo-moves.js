@@ -2,24 +2,45 @@
 // 구글 드라이브 폴더 이름 바꾸기·새 폴더. 자료(tree·fItems·gdLevels …)와 그리기의 주인은 photos.js 그대로이고, 여기는 cx로 받은 읽기·고치기만 쓴다.
 // 요청 3885(UI-바로반영): 누르면 화면부터 바꾸고 서버는 뒤에서. 거절되면 그것만 제자리로 + 까닭·[다시 시도].
 //  - 사진 옮기기는 업무 자료·노트 순서와 같은 공용 바탕(quick-places.js): 이어 옮겨도 누른 순서대로 보내고, 다 보낸 뒤 폴더 장수를 다시 읽는다.
+//  - 못 옮긴 사진이 있거나 사진이 화면이 알던 폴더에 없었으면(다른 기기에서 먼저 옮기거나 지움) 보던 폴더의 사진도 다시 읽어 맞춘다.
 //  - 폴더 일은 quick-act.js. 폴더를 삭제하기 전에는 앞서 누른 것이 모두 끝나기를 기다린다 — 그 폴더에서 빼낸 사진이 아직 서버에 남은 채 함께 삭제되지 않게.
 //  - 목록 읽기는 photos.js가 freshRead로 감싼다(옮기는 중에 연 폴더에 옛 목록이 보이지 않게).
 // 폰 사진·폰 폴더는 여기 없다: 폰이 바꿀 때마다 확인 창을 띄우고, 거기서 거절하면 바뀌지 않는다(photos.js phoneOpGo).
 import {createPlaces} from './quick-places.js';
 import {quickAct, freshRead, isPending, writesSettled} from './quick-act.js';
 import {notify, askConfirm, holdUndo, dropUndo} from './small-notice.js';
-import {odPhotosMove, odFolderDelete, odErrorText} from './diary-onedrive.js';
-import {gdMove, gdFolderCreate, gdFolderRename, gdFolderTrash} from './gdrive-photos.js';
-import {takeItems, moveUndoGroups, folderErrorText, photoFolderById, photoFolderSubtree, photoSubfolders, photoFolderTrail, GDRIVE_TOP} from './photos-model.mjs';
-import {gdriveErrorText, gdriveKey} from './photo-sources-model.mjs';
+import {odLibrary, odPhotosMove, odFolderDelete, odErrorText} from './diary-onedrive.js';
+import {gdMove, gdList, gdFolders, gdFolderCreate, gdFolderRename, gdFolderTrash} from './gdrive-photos.js';
+import {takeItems, moveUndoGroups, folderErrorText, photoFolderById, photoFolderSubtree, photoSubfolders, photoFolderTrail, GDRIVE_TOP, PAGE_SIZE, toItem, appendItems} from './photos-model.mjs';
+import {gdriveErrorText, gdriveKey, gdriveToItem, gdriveBefore} from './photo-sources-model.mjs';
 
 const KEEP = {keepalive: true}; // 누른 직후 앱을 닫아도 보내던 요청은 끝까지 간다
 const chunks = (list, n) => { const out = []; for (let i = 0; i < list.length; i += n) out.push(list.slice(i, i + n)); return out; };
 
+// 폴더 바로 안 사진 읽기. 원드라이브는 want장이 될 때까지 앞에서부터(보던 만큼), 구글 드라이브는 켠 폴더 사진 목록에서 그 폴더 것만(300장씩, 20쪽까지). alive() = 아직 이 답이 필요한지(아니면 null).
+export async function odFolderPhotos(rt, id, want, sort) {
+  let list = [], cursor = null;
+  do { const page = await odLibrary(rt, {folderId: id, cursor, limit: PAGE_SIZE, sort}); list = appendItems(list, page.items.map(toItem)); cursor = page.next; } while (cursor && list.length < want);
+  return {list, cursor};
+}
+export async function gdFolderPhotos(rt, id, alive) {
+  const out = [];
+  let before = null;
+  for (let guard = 0; guard < 20; guard++) {
+    const page = await gdList(rt, {before, limit: 300});
+    if (!alive()) return null;
+    const got = (Array.isArray(page?.items) ? page.items : []).map(gdriveToItem).filter(Boolean);
+    out.push(...got.filter(x => x.folder === id));
+    if (page?.more !== true || !got.length) break;
+    before = gdriveBefore(got[got.length - 1]);
+  }
+  return out;
+}
+
 // cx: photos.js가 넘기는 것.
 //  rt, body(그리는 상자), max(한 번에 보내는 장수), undoMs, owner() · tab() · busy() · listFor(tab)/setListFor(tab, 목록) · stripDrop(id) · stopSelect() · draw() · resetLists()
-//  od = {tree() · at()/setAt(id) · open()(지금 원드라이브 폴더를 보는 중) · key()/items()/setItems()/forget()(받아 둔 폴더 사진) · loadTree()}
-//  gd = {levels(Map) · opened(Set) · tree() · at()/setAt(id) · wide() · usable() · open()·key()·items()·setItems()·forget() · targets() · load(층) · problem(오류) · patch(id, 칸) · drop(Set) · folderOff()(켠 폴더 하나 줄임)}
+//  od = {tree() · at()/setAt(id) · open()(지금 원드라이브 폴더를 보는 중) · key()/items()/setItems()/forget()(받아 둔 폴더 사진) · reread()(보던 목록을 둔 채 다시 읽기) · loadTree()}
+//  gd = {levels(Map) · opened(Set) · tree() · at()/setAt(id) · wide() · usable() · open()·key()·items()·setItems()·forget()·reread() · targets() · load(층) · problem(오류) · patch(id, 칸) · drop(Set) · folderOff()(켠 폴더 하나 줄임)}
 export function createPhotoMoves(cx) {
   const {rt} = cx;
   // 뒤에서 일이 끝나 다시 그릴 때, 누르고 있거나(손가락 꾹 누르기 포함) 끄는 중이면 놓은 뒤로 미룬다(잡은 칸이 새로 만들어지면 꾹 누르기·끌기가 끊긴다 — 업무 자료 calmDraw와 같은 규칙).
@@ -37,7 +58,7 @@ export function createPhotoMoves(cx) {
   // view = cx.od 또는 cx.gd의 폴더 사진 칸, enabled(폴더 id) = 켠 폴더인가(꺼진 폴더로 옮긴 사진은 [사진]·앨범에서도 빠진다), settled(dirty) = 다 보낸 뒤 맞추기.
   function mover(name, view, enabled, settled) {
     const where = new Map(), out = new Map(); // where: 사진 → 옮긴 곳. out: 목록 열쇠 → Map(사진 → {item, index(처음 목록의 자리)})
-    let dirty = false;
+    let dirty = false, stale = false; // stale: 화면의 폴더 사진이 서버와 다를 수 있다
     const outOf = key => out.get(key) || out.set(key, new Map()).get(key);
     function show(key, id, get, set, on) {
       const gone = outOf(key), had = gone.get(id);
@@ -52,7 +73,7 @@ export function createPhotoMoves(cx) {
         list.splice(Math.max(0, had.index - [...gone.values()].filter(x => x.index < had.index).length), 0, had.item); set(list);
       }
     }
-    const spots = createPlaces({name, render: draw, reload: async () => { const was = dirty; dirty = false; where.clear(); await settled(was); draw(); }});
+    const spots = createPlaces({name, render: draw, reload: async () => { const was = dirty, again = stale; dirty = stale = false; where.clear(); await settled(was); if (again) await view.reread(); draw(); }});
     const line = spots.lane(id => where.get(id) ?? null, (id, to) => {
       const from = where.get(id) ?? null, key = view.key();
       if (to === null) where.delete(id); else where.set(id, to);
@@ -63,7 +84,11 @@ export function createPhotoMoves(cx) {
     });
     // 받아 둔 목록이 옮길 곳 폴더의 것인데 거기에 넣을 칸을 모르면 그 목록은 버리고 다시 읽는다.
     const act = (to, send, fail) => {
-      const job = spots.act(line, to, send, {fail}), key = view.key(), have = new Set(view.items().map(x => x.id));
+      const sent = async ids => {
+        try { const out = await send(ids); if (out.failed.length || out.elsewhere) stale = true; return out; }
+        catch (error) { stale = true; throw error; }
+      };
+      const job = spots.act(line, to, sent, {fail}), key = view.key(), have = new Set(view.items().map(x => x.id));
       if (key !== null && [...to].some(([id, at]) => at === key && !have.has(id))) { view.forget(); draw(); }
       return job;
     };
@@ -94,7 +119,8 @@ export function createPhotoMoves(cx) {
     const ids = allIds.filter(id => !/^(ph|gd):/.test(String(id)));
     if (ids.length < allIds.length) notify('폰·구글 드라이브 사진은 따로 선택해 옮겨 주세요(원드라이브 사진만 옮겨요).');
     if (!ids.length || cx.busy() || !cx.od.tree()) return;
-    const o = cx.owner(), name = odFolder(target)?.name || '', said = n => `${n}장을 '${name}'(으)로 옮겼어요`;
+    const o = cx.owner(), here = cx.od.open() ? cx.od.key() : null, away = m => here !== null && m.from !== here && m.from !== target; // away: 다른 기기에서 먼저 옮겨 둔 사진
+    const name = odFolder(target)?.name || '', said = n => `${n}장을 '${name}'(으)로 옮겼어요`;
     cx.stopSelect();
     const job = od.go(ids, target, async () => {
       const moved = [], failed = [];
@@ -103,7 +129,7 @@ export function createPhotoMoves(cx) {
         catch (error) { if (!moved.length && !failed.length) throw error; failed.push(...part); }
       }
       od.landed(moved.map(m => m.id), target);
-      return {moved, failed};
+      return {moved, failed, elsewhere: moved.some(away)};
     }, odFail('옮기지 못했어요'));
     const undo = async () => {
       const r = await od.back(ids, target, async () => {
@@ -114,7 +140,7 @@ export function createPhotoMoves(cx) {
           catch (e) { error = e; failed.push(...list); }
         }
         if (error && failed.length === sent) throw error;
-        return {failed};
+        return {failed, elsewhere: first.ok && first.value.elsewhere};
       }, odFail('되돌리지 못했어요'));
       const bad = r.ok ? r.value.failed.length : 0;
       return r.ok && !bad ? {status: 'restored'} : {status: 'failed', message: bad ? `${bad}장은 되돌리지 못했어요.` : odFail('되돌리지 못했어요')(r.error)};
@@ -125,24 +151,26 @@ export function createPhotoMoves(cx) {
       if (!r.ok) { dropUndo(entry.id); return; } // 까닭은 공용 실패 알림이 알린다
       const {moved, failed} = r.value, back = moved.filter(m => m.from !== target).length;
       if (!back) dropUndo(entry.id);
-      if (failed.length && o === cx.owner()) notify(`${said(back)} · ${failed.length}장은 못 옮겼어요`, {error: true, ms: cx.undoMs, ...(back ? {entry} : {record: false})});
+      if (failed.length && o === cx.owner()) notify(back ? `${said(back)} · ${failed.length}장은 못 옮겼어요` : `${failed.length}장을 옮기지 못했어요`, {error: true, ms: cx.undoMs, ...(back ? {entry} : {record: false})});
     });
   }
   function gdMovePicked(list, to) {
     if (!cx.gd.usable() || cx.busy() || !list.length || !to) return;
-    const o = cx.owner(), some = list.slice(0, cx.max), ids = some.map(x => x.id), target = gdTarget(to), on = target?.enabled === true;
+    const o = cx.owner(), ids = list.map(x => x.id), target = gdTarget(to), on = target?.enabled === true;
     const said = n => `${n}장을 '${target?.name || '폴더'}'(으)로 옮겼어요${on ? '' : ' · 그 폴더는 꺼져 있어 사진에 안 보여요'}`;
     cx.stopSelect();
     const job = gd.go(ids, to, async () => {
-      let res;
-      try { res = await gdMove(rt, some.map(x => x.gdId), to, KEEP); } catch (error) { cx.gd.problem(error); throw error; }
-      const moved = (Array.isArray(res?.moved) ? res.moved : []).map(gdriveKey), done = new Set(moved);
-      gd.landed(moved, to);
+      const moved = [];
+      for (const part of chunks(list, cx.max)) {
+        try { const res = await gdMove(rt, part.map(x => x.gdId), to, KEEP), got = (Array.isArray(res?.moved) ? res.moved : []).map(gdriveKey); moved.push(...got); gd.landed(got, to); }
+        catch (error) { cx.gd.problem(error); if (!moved.length) throw error; }
+      }
+      const done = new Set(moved);
       if (o === cx.owner()) { if (on) for (const id of moved) cx.gd.patch(id, {folder: to}); else cx.gd.drop(done); }
       return {failed: ids.filter(id => !done.has(id)), moved};
     }, gdFail('옮기지 못했어요'));
-    notify(said(some.length));
-    void job.then(r => { if (r.ok && r.value.failed.length && o === cx.owner()) notify(`${r.value.moved.length}장을 옮겼어요 · ${r.value.failed.length}장은 못 옮겼어요`, {error: true}); });
+    notify(said(ids.length));
+    void job.then(r => { if (r.ok && r.value.failed.length && o === cx.owner()) notify(r.value.moved.length ? `${r.value.moved.length}장을 옮겼어요 · ${r.value.failed.length}장은 못 옮겼어요` : `${r.value.failed.length}장을 옮기지 못했어요`, {error: true}); });
   }
 
   // ---- 폴더 삭제 ----
@@ -221,18 +249,36 @@ export function createPhotoMoves(cx) {
     const o = cx.owner(), put = value => () => { if (o !== cx.owner()) return; for (const x of rows()) x.name = value; draw(); };
     notify('이름을 바꿨어요');
     void quickAct({key: `gd:folder:${id}:name`, fail: gdFail('이름을 바꾸지 못했어요'), apply: put(name), revert: put(was), send: () => gdFolderRename(rt, id, name, KEEP)})
-      .then(r => { if (!r.ok && o === cx.owner()) cx.gd.problem(r.error); });
+      .then(async r => { // 다른 기기에서 먼저 지우거나 바꿨을 수 있다: 그 폴더가 있는 층을 서버에 있는 대로
+        if (r.ok || o !== cx.owner()) return;
+        cx.gd.problem(r.error);
+        await Promise.all([...cx.gd.levels].filter(([, lv]) => lv.folders.some(x => x.id === id)).map(([key]) => cx.gd.load(key))); draw();
+      });
   }
-  // 새 폴더 줄을 먼저 보이고(답이 올 때까지 누를 수 없음 — 노트 새 폴더와 같음) 답이 오면 그 층을 다시 읽어 진짜 줄로.
+  // 새 폴더 줄을 먼저 보이고(답이 올 때까지 누를 수 없음 — 노트 새 폴더와 같음) 답이 오면 그 줄이 곧바로 진짜 폴더가 된다. 층은 뒤에서 다시 읽는다.
   let making = 0;
   async function gdNewFolder(parent, name) {
-    const o = cx.owner(), row = {id: `making:${++making}`, name, enabled: false, count: null, making: true}, level = () => cx.gd.levels.get(parent);
-    const put = on => () => { const lv = level(); if (o !== cx.owner() || !lv) return; lv.folders = lv.folders.filter(x => x !== row); if (on) lv.folders = [...lv.folders, row]; draw(); };
-    const after = async () => { if (o !== cx.owner()) return; await cx.gd.load(parent); draw(); };
+    const o = cx.owner(), row = {id: `making:${++making}`, name, enabled: false, count: null, making: true}, level = () => cx.gd.levels.get(parent), had = level() && new Set(level().folders.map(x => x.id));
+    const bare = had ? null : {name: '', up: null, complete: true, total: null, folders: []}; // 아직 읽지 않은 층(접힌 폴더 안)에 만들 때: 새 줄만 먼저 보이고 답 뒤에 층을 읽는다
+    const put = on => () => {
+      if (o !== cx.owner()) return;
+      if (on && !level() && bare) cx.gd.levels.set(parent, bare);
+      const lv = level(); if (!lv) return;
+      lv.folders = lv.folders.filter(x => x !== row); if (on) { lv.folders = [...lv.folders, row]; cx.gd.opened.add(parent); } else if (lv === bare) cx.gd.levels.delete(parent);
+      draw();
+    };
+    const after = async () => { if (o !== cx.owner()) return; if (!await cx.gd.load(parent) && bare && level() === bare) cx.gd.levels.delete(parent); draw(); };
+    let tries = 0;
     notify(`'${name}' 폴더를 만들었어요`);
     const r = await quickAct({key: `gd:folder:${row.id}`, fail: gdFail('폴더를 만들지 못했어요'), apply: put(true), revert: put(false),
-      send: async () => { await gdFolderCreate(rt, parent, name, KEEP); void after(); }});
-    if (!r.ok && o === cx.owner()) cx.gd.problem(r.error);
+      send: async () => {
+        // [다시 시도]: 답만 못 받고 드라이브에는 만들어졌을 수 있다 — 누르기 전에 없던 같은 이름이 있으면 그것을 쓴다(둘이 되지 않게).
+        const made = tries++ && had ? (await gdFolders(rt, parent))?.folders?.find(x => x?.name === name && !had.has(x.id)) : null;
+        const f = made || await gdFolderCreate(rt, parent, name, KEEP);
+        if (typeof f?.id === 'string' && o === cx.owner()) { row.id = f.id; delete row.making; draw(); }
+        void after();
+      }});
+    if (!r.ok && o === cx.owner()) { cx.gd.problem(r.error); await after(); }
   }
   return {movePhotos, gdMovePicked, deleteFolder, gdTrashFolder, gdRenameFolder, gdNewFolder, forgot: {od: od.forgot, gd: gd.forgot}};
 }

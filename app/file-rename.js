@@ -8,7 +8,7 @@
 //   성공하면 window에 'kptu:file-renamed' {drive_file_id, name, old_name, notes:[{id,updated_at}]}를 보낸다. 화면마다 들고 있는 값을 이 알림으로 고쳐
 //   다시 그린다(화면의 한 그리기 주인이 그림 — 여기서는 화면 글자를 직접 덮지 않는다). 자료가 바뀌면 'kptu:documents-changed'도 보낸다.
 // [AI 이름]: ai-assist kind=file_name — 이미 읽어 둔 글자(사진 OCR·자료 본문)로 이름 하나를 추천받아 칸에 채운다. 저장은 하지 않는다.
-// 기기 저장 없음. 실패 안내는 그 칸 아래 작은 글자(role=alert).
+// 기기 저장 없음.
 import { checkFileBase, splitFileName } from './file-rename-name.mjs';
 import {aiOn} from './ai-on.mjs';
 import { holdToast } from './small-notice.js';
@@ -78,7 +78,9 @@ function closeEditor({focus = false} = {}) {
   if (box.isConnected) box.replaceWith(slot);
   if (button?.isConnected) button.hidden = false;
   if (focus) (button?.isConnected ? button : host)?.focus?.({preventScroll: true});
+  window.dispatchEvent(new Event('kptu:library-name-closed'));
 }
+export const openRename = () => open;
 
 export function openRenameEditor(trigger, {rt = globalThis.window?.KPTURuntime} = {}) {
   const row = trigger.closest('[data-fr-row]') || trigger.parentElement;

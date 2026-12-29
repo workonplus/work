@@ -1318,6 +1318,8 @@ button.ds-new:not(#_ #_ #_)[hidden]{ display:none; }
     width:var(--kptu-touch-target); height:var(--kptu-touch-target); padding:0; gap:0; box-shadow:var(--ds-new-shadow); font-size:0; }
   button.ds-new:not(#_ #_ #_)::before{ content:""; display:block; width:18px; height:18px; background:currentColor; -webkit-mask:var(--ds-fab-plus) center / 18px 18px no-repeat; mask:var(--ds-fab-plus) center / 18px 18px no-repeat; }
   button.ds-new:not(#_ #_ #_)::after{ content:none; }
+  /* 펼친 폴드(두 칸)는 노트를 수정하는 동안에도 목록이 보인다. 아래 [취소][저장] 줄이 떠 있는 자리와 겹치므로 수정이 끝날 때까지 [+]를 두지 않는다. */
+  #appView #basketView:has([data-note-edit-actions]:not([hidden])) button.ds-new:not(#_ #_ #_){ display:none; }
   #appView :is(#calendarView,#diaryView,#basketView,#libraryView,#readingView,#meetingsView,#wardrobeView,#plantsView,#occasionsView,#goalsView,#updatesView,#areaWindow){ --ds-new-room:calc(var(--kptu-touch-target) + var(--ds-gap-pane) * 2); }
 }
 /* ⋯ 메뉴 창: 할 일 화면의 ⋯ 메뉴와 같은 모양, 줄 높이만 한 단계 낮게(UI-버튼기준, --kptu-control-height 36px). */
