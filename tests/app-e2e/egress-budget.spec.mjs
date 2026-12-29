@@ -2,6 +2,8 @@ import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { installSpeedServer } from './helpers/speed-server.mjs';
 import { budgetTables } from './helpers/speed-real-data.mjs';
+import { heavyServer, MENUS, QUICK, groupsOf, sum } from './helpers/egress-data.mjs';
+import { AHEAD_VIEWS, BIG_VIEWS, BIG_STAY_MS } from '../../app/open-ahead.mjs';
 import { signInWithSession } from './helpers/session-login.mjs';
 import { homeTodayShown, openScreen, screenShown } from './helpers/speed-measure.mjs';
 import { appOrigin } from './helpers/test-origin.mjs';
@@ -10,22 +12,22 @@ import { appOrigin } from './helpers/test-origin.mjs';
 // 양은 화면 폭과 상관없으므로 폰 폭(412) 한 번만 돈다. 운영 서버에 가지 않는다(가짜 자료).
 const budget = JSON.parse(readFileSync(new URL('../fixtures/egress-budget.json', import.meta.url), 'utf8'));
 const SCREENS = ['home', 'note', 'library', 'meetings'];
-const QUICK = {calendarEvents: 40, calendarStatus: 40, tasks: 40, edge: 30, rest: 30, auth: 20, photoUrls: 40, photoSync: 40, photoLibrary: 40, photoMonths: 40, cloudList: 40};
 const total = map => Object.values(map).reduce((a, b) => a + b, 0);
 
+// 화면이 뜬 뒤에도 뒤에서 이어 받는 것(노트 글·미리 열기 등)이 다 올 때까지: 기다리는 요청이 없고 마지막 답 뒤로 새 요청이 없다.
+const settle = (server, quiet = 1500) => expect.poll(() => server.pending === 0 && Date.now() - server.last > quiet, {timeout: 40000}).toBe(true);
+const shownThenQuiet = async (page, server, view) => { await openScreen(page, view); expect(await screenShown(page, view, {timeout: 30000}), view).not.toBeNull(); await settle(server); };
+test.beforeEach(() => test.setTimeout(240000)); // 두 시험 모두 화면 여러 곳을 두 바퀴 돈다
 test('바이트 예산: 네 화면 첫 바퀴와 둘째 바퀴에 받는 양이 상한을 넘지 않는다', async ({ page }) => {
-  test.setTimeout(150000);
   const errors = []; page.on('pageerror', e => errors.push(e.message));
   await page.setViewportSize({width: 412, height: 900});
   const server = await installSpeedServer(page, {real: true, delays: QUICK, realFor: budgetTables, marks: true});
-  // 화면이 뜬 뒤에도 뒤에서 이어 받는 것(노트 글 등)이 다 올 때까지: 기다리는 요청이 없고 마지막 답 뒤로 새 요청이 없다.
-  const settled = () => expect.poll(() => server.pending === 0 && Date.now() - server.last > 1500, {timeout: 40000}).toBe(true);
   const round = async () => {
-    for (const view of SCREENS) { await openScreen(page, view); expect(await screenShown(page, view, {timeout: 30000}), view).not.toBeNull(); await settled(); }
+    for (const view of SCREENS) await shownThenQuiet(page, server, view);
     return server.take();
   };
   await page.goto(`${appOrigin}/app/login/?return=${encodeURIComponent(`${appOrigin}/app/`)}`);
-  await signInWithSession(page); await homeTodayShown(page, 60000); await settled();
+  await signInWithSession(page); await homeTodayShown(page, 60000); await settle(server);
   const first = await round(), second = await round();
   const groups = [...new Set([...Object.keys(first.bytes), ...Object.keys(second.bytes)])].sort((a, b) => (first.bytes[b] || 0) - (first.bytes[a] || 0));
   const table = {first: {total: total(first.bytes), requests: total(first.counts)}, second: {total: total(second.bytes), requests: total(second.counts)},
@@ -39,5 +41,29 @@ test('바이트 예산: 네 화면 첫 바퀴와 둘째 바퀴에 받는 양이 
     else if (got / base > ratio) over.push(`둘째 바퀴 ${name}: ${got} ÷ ${base} = ${(got / base).toFixed(3)} > ${ratio}`);
   }
   expect(over).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+// 요청 4954(12/29): 하루 양은 '앱을 새로 켠 횟수 × 켤 때 받는 양'이 정한다. 그래서 운영만큼 무거운 자료로 켜기(작은 화면 미리 열기까지)와 메뉴 한 바퀴를 따로 묶는다.
+// 큰 목록을 받는 화면(BIG_VIEWS)은 이어서 BIG_STAY_MS 동안 보고 있을 때만 미리 열린다 — 자료 전체 읽기가 그보다 일찍 나가면 실패한다.
+test('켜기 예산: 앱을 한 번 켜고 메뉴를 한 바퀴 돌 때 받는 양이 상한을 넘지 않는다', async ({ page }) => {
+  const errors = []; page.on('pageerror', e => errors.push(e.message));
+  await page.setViewportSize({width: 1280, height: 800});
+  const server = await installSpeedServer(page, {...heavyServer, delays: QUICK}), small = AHEAD_VIEWS.filter(view => !BIG_VIEWS.includes(view)), limit = budget.start;
+  const whole = address => { const url = new URL(address); return url.pathname === '/rest/v1/app_documents' && !/(^|&)(meeting_id|id|file_id|document_id|organization_id|project_id)=/.test(url.search.slice(1)); };
+  await page.goto(`${appOrigin}/app/login/?return=${encodeURIComponent(`${appOrigin}/app/`)}`);
+  await signInWithSession(page); await homeTodayShown(page, 60000); await settle(server, 800); server.take();
+  const at = Date.now();
+  await page.goto(`${appOrigin}/app/`); await homeTodayShown(page, 60000);
+  for (const view of small) await expect.poll(() => page.evaluate(view => window.KPTUViewLoader.isLoaded(view), view), {timeout: 14000, message: view}).toBe(true);
+  await settle(server, 800);
+  const opened = server.take(), early = opened.asks.findIndex(([address]) => whole(address));
+  if (early >= 0) expect(opened.asks[early][2] - at, '자료 전체는 켜고 바로 받지 않는다').toBeGreaterThan(BIG_STAY_MS); // 느린 기계에서 이미 그 시간을 넘겼으면 그 앞까지만 잰다
+  const start = (early < 0 ? opened.asks : opened.asks.slice(0, early)).reduce((n, [, bytes]) => n + bytes, 0);
+  const round = async () => { const spans = []; for (const view of MENUS) { await shownThenQuiet(page, server, view); spans.push(server.take()); } return spans; };
+  const first = await round(), second = await round(), bytes = spans => spans.reduce((n, s) => n + sum(s.bytes), 0);
+  const got = {start, start_and_round: sum(opened.bytes) + bytes(first), second_round: bytes(second)};
+  console.log('EGRESS_START ' + JSON.stringify({...got, requests: [sum(opened.counts), first.reduce((n, s) => n + sum(s.counts), 0), second.reduce((n, s) => n + sum(s.counts), 0)], groups: groupsOf(opened, ...first)}));
+  for (const [name, max] of Object.entries(limit)) expect(got[name], name).toBeLessThanOrEqual(max);
   expect(errors).toEqual([]);
 });

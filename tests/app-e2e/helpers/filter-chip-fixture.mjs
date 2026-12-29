@@ -200,7 +200,7 @@ async function mockApp(page,state){
     if(path==='/rest/v1/app_documents'){
       const id=eq(url,'id'),pid=eq(url,'project_id'),mid=eq(url,'meeting_id'),catq=url.searchParams.get('category')||'',cats=/^in\./.test(catq)?catq.replace(/^in\.\(|\)$/g,'').split(',').map(x=>x.replace(/^"|"$/g,'')):null;
       // 실제 서버처럼 한 번에 1000줄까지(limit·offset을 따름) — LIB-끌어옮기기저장실패: 자료 1000개 넘는 자료실 시험.
-      if(method==='GET'){const off=Number(url.searchParams.get('offset'))||0,lim=Math.min(Number(url.searchParams.get('limit'))||1000,1000);return ok(state.docs.filter(x=>(!id||x.id===id)&&(!pid||x.project_id===pid)&&(!mid||x.meeting_id===mid)&&(!cats||cats.includes(x.category))).slice(off,off+lim))}
+      if(method==='GET'){const off=Number(url.searchParams.get('offset'))||0,lim=Math.min(Number(url.searchParams.get('limit'))||1000,1000);return ok(state.docs.filter(x=>(!id||x.id===id)&&(!pid||x.project_id===pid)&&(!mid||(mid==='not.is.null'?x.meeting_id!=null:x.meeting_id===mid))&&(!cats||cats.includes(x.category))).slice(off,off+lim))}
       if(method==='PATCH'){state.patches.push({id,body});const row=state.docs.find(x=>x.id===id);if(row)Object.assign(row,body||{});return ok([])}
     }
     if(path.startsWith('/rest/v1/'))return ok([]);
