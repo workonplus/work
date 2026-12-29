@@ -488,7 +488,7 @@ test('업무 자료에 바로 올린 줄(설계 15절): 되돌리기는 휴지�
   const state = await boot(page, {row: {...ROW, write_enabled: true}, features: ['mcp_write'], writes});
   await openProfile(page);
   const p = panel(page);
-  await expect(p.locator('[data-mw-enabled]')).toBeChecked({timeout: 15000});
+  await expect(p.locator('[data-mw-enabled]')).toBeChecked();
   await p.locator('[data-mw-log] > summary').click();
   const rows = p.locator('[data-mw-log] .mr-log li');
   await expect(rows).toHaveCount(2);
