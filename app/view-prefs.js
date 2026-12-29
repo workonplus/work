@@ -308,8 +308,7 @@ export function validValue(key, value) {
     // DAY-열고닫기: day_plan = 시작 전 준비·퇴근 전 정리의 가장 최근 하루치 {open?: {day, picks?}, close?: {day, at?, first?, moved?}}(day-plan-model.mjs, 할 일 id 해시뿐 — 제목 없음).
     // migration 20261226140000. 운영자 작업공간만 쓸 수 있다(서버 트리거가 거절). 적용 전·허용 밖에서는 화면이 입구를 만들지 않는다(day-plan.js).
     case 'day_plan': return dayPlanOk(value);
-    // BRAND-복둥닷컴 ②: app_icon = 고른 앱 아이콘 {face: 그림 번호, bg: 바탕색 이름}(app-icon-model.mjs, 기본 00+먹색은 저장하지 않음). migration 20270109000000.
-    // 적용 전에는 쓰기가 400이라 rejectable로 앞서 고른 것으로 되돌리고 알린다(app-icon.js).
+    // app_icon = 고른 앱 아이콘 {face, bg}(app-icon-model.mjs). migration 20270109000000(적용 전에는 되돌리고 알림, app-icon.js).
     case 'app_icon': return appIconOk(value);
     case 'split_shut': return Array.isArray(value) && value.length >= 1 && value.length <= SPLIT_SCREENS.length && new Set(value).size === value.length && value.every(v => SPLIT_SCREENS.includes(v));
     case 'diary_onedrive':
@@ -469,7 +468,7 @@ export function createViewPrefs({ onRefused = tellRefused, runtime = () => globa
   let changes = {}, timer = null, flushing = null, retried = false;
   let lastRead = {};       // 마지막으로 아는 서버 값(읽기·쓰기 성공 때 갱신). 화면을 떠날 때 보내는 값의 바탕.
   let written = new Map(); // 올라간 뒤 지울 기기 값: path -> 기기 키 목록
-  const undoOnFail = new Set(); // 서버에 닿지 못해도(끊김) 나중에 다시 보내지 않고 바로 되돌리고 알릴 칸(set의 undoOnFail 옵션 — 앱 아이콘)
+  const undoOnFail = new Set(); // 끊겨도 뒤에 다시 보내지 않고 바로 되돌리고 알릴 칸(앱 아이콘)
   const rejectable = new Set(); // 서버가 거절하면 화면을 되돌리고 알릴 칸(set의 rejectable 옵션)
 
   const rt = () => runtime();
@@ -586,7 +585,7 @@ export function createViewPrefs({ onRefused = tellRefused, runtime = () => globa
         }
       } else if (outcome === 'pending') { state = 'pending'; }
       else if (outcome === 'error') {
-        // undoOnFail 칸은 마지막으로 아는 서버 값으로 되돌리고 거절과 같은 알림을 보낸다(그 사이 또 바꿨으면 새 값이 이어서 간다).
+        // undoOnFail 칸은 아는 서버 값으로 되돌리고 알린다(그 사이 또 바꿨으면 새 값이 이어서 간다).
         const undone = Object.keys(batch).filter(path => undoOnFail.has(path));
         const back = undone.filter(path => !(path in changes));
         for (const path of undone) delete batch[path];
@@ -694,7 +693,7 @@ export function createViewPrefs({ onRefused = tellRefused, runtime = () => globa
   };
 }
 export const viewPrefs = createViewPrefs();
-/** 앱 시작 때 한 번(loader-v2.js): 고른 앱 아이콘이 있으면 화면 공개 전에 입힌다. 고른 적 없으면(기본) 아무것도 받지 않는다. 그림이 늦으면 3초까지만 기다린다. */
+/** 앱 시작 때 한 번(loader-v2.js): 고른 앱 아이콘을 화면 공개 전에 입힌다(3초까지만 기다림). 기본이면 아무것도 받지 않는다. */
 export function showSavedIcon() {
   if (!viewPrefs.get('app_icon')) return null;
   return Promise.race([import('./app-icon.js').then(m => m.showIcon()), new Promise(resolve => setTimeout(resolve, 3000))]).catch(() => {});

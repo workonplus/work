@@ -6,7 +6,7 @@ import {noteHtml} from './settings-list.mjs';
 import {APP_ICON_EVENT, currentIcon, pickIcon} from './app-icon.js';
 import {APP_BGS, APP_FACES, PHONE_ICON_ASK, bgLocked, colorOf, iconText, phoneCanIcon, phoneIconMessage} from './app-icon-model.mjs';
 
-const faceHtml = f => `<button type="button" class="ps-icon-face" role="radio" aria-checked="false" aria-label="${f.name}" title="${f.name}" data-app-face="${f.id}"><img src="${f.src}" width="40" height="40" alt="" loading="lazy" decoding="async"></button>`;
+const faceHtml = f => `<button type="button" class="icon-btn ps-icon-face" role="radio" aria-checked="false" aria-label="${f.name}" title="${f.name}" data-app-face="${f.id}"><img src="${f.src}" width="40" height="40" alt="" loading="lazy" decoding="async"></button>`;
 
 function phoneBridge(win, onReady) {
   if (!/KPTUAndroid/i.test(win.navigator?.userAgent || '')) return null;
@@ -21,7 +21,7 @@ function phoneBridge(win, onReady) {
 
 export function mountAppIconPicker(host, {onSummary, win = window} = {}) {
   host.innerHTML = `<div class="ps-icon-pick"><div class="ps-icon-faces" role="radiogroup" aria-label="앱 아이콘 그림">${APP_FACES.map(faceHtml).join('')}</div>`
-    + `<div class="ui-swatches" role="radiogroup" aria-label="앱 아이콘 바탕색">${APP_BGS.map(b => swatchHtml({color: b.hex || APP_FACES[0].own, ink: '#ffffff', label: b.name, role: 'radio', attrs: {'data-app-bg': b.id, title: b.name}})).join('')}</div>`
+    + `<div class="ui-swatches" role="radiogroup" aria-label="앱 아이콘 바탕색">${APP_BGS.map(b => swatchHtml({color: b.hex || APP_FACES[0].own, ink: 'var(--kptu-on-primary)', label: b.name, role: 'radio', attrs: {'data-app-bg': b.id, title: b.name}})).join('')}</div>`
     + `<div data-app-icon-phone hidden>${noteHtml('폰 첫 화면 아이콘은 잠깐 사라졌다 나올 수 있어요')}</div></div>`;
   const faces = [...host.querySelectorAll('[data-app-face]')], bgs = [...host.querySelectorAll('[data-app-bg]')];
   const render = () => {

@@ -2,8 +2,8 @@
 // - 값: 서버 화면 기억 view_prefs.app_icon(사람별·모든 기기 같음, 기기 저장 없음). 뜻·모양은 app-icon-model.mjs.
 // - 켤 때: view-prefs.js showSavedIcon()이 화면 공개 전에 기다린다. 기본 아이콘인 사람은 이 파일을 받지도 않는다(index.html의 app-icon.svg 그대로).
 // - 앱 안 표시와 파비콘은 같은 그림 하나(여기서 바탕색 위에 얹어 만든 것)를 쓴다. 나중에 그리는 머리 표시(홈)는 head-mark.mjs가 같은 주소를 넣는다.
+// - viewPrefs는 view-prefs.js가 창에 걸어 둔 같은 것(window.KPTUViewPrefs)을 쓴다 — 그 파일이 켤 때 이 파일을 부르므로 서로 import하지 않는다.
 // - 저장이 안 되면(거절·끊김) 앞서 고른 것으로 되돌리고 한 줄 알린다.
-import {viewPrefs} from './view-prefs.js';
 import {setHeadMarkSrc} from './head-mark.mjs';
 import {colorOf, faceOfIcon, iconOf, isDefaultIcon, sameIcon, storedIcon} from './app-icon-model.mjs';
 
@@ -15,7 +15,8 @@ const MARKS = '.brand-icon, .sidebar-brand > img, .head-mark > img';
 const DEFAULT_MARK = './app-icon.svg';
 const FAVICONS = 'link[rel="icon"]';
 
-export const currentIcon = () => iconOf(viewPrefs.get('app_icon'));
+const prefs = () => globalThis.KPTUViewPrefs;
+export const currentIcon = () => iconOf(prefs()?.get('app_icon'));
 
 const made = new Map();
 function compose(icon) {
@@ -73,15 +74,15 @@ const tell = () => { try { globalThis.dispatchEvent(new CustomEvent(APP_ICON_EVE
 export async function pickIcon(value) {
   const next = iconOf(value);
   if (sameIcon(next, currentIcon())) return false;
-  if (!viewPrefs.set('app_icon', storedIcon(next), {rejectable: true, undoOnFail: true})) return false;
+  if (!prefs().set('app_icon', storedIcon(next), {rejectable: true, undoOnFail: true})) return false;
   tell();
   void showIcon(next);
-  await viewPrefs.flush();
+  await prefs().flush();
   return sameIcon(currentIcon(), next);
 }
 globalThis.addEventListener('kptu:view-prefs-rejected', event => {
   if (!(event.detail?.paths || []).includes('app_icon')) return;
   tell();
   void showIcon();
-  void import('./small-notice.js').then(m => m.notify('아이콘을 저장하지 못해 앞서 고른 것으로 되돌렸어요.', {error: true, record: false})).catch(() => {});
+  void import('./small-notice.js').then(m => m.notify('아이콘을 저장하지 못해 앞서 선택한 것으로 되돌렸어요.', {error: true, record: false})).catch(() => {});
 });

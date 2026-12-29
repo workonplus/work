@@ -109,8 +109,9 @@ def svg():
 
 
 def save(img, path):
-    if img.mode == 'RGBA' and img.width == SMALL:
-        img = img.quantize(128, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
+    if img.width == SMALL and path.parent == FACES:
+        method = Image.Quantize.FASTOCTREE if img.mode == 'RGBA' else Image.Quantize.MEDIANCUT
+        img = img.quantize(128 if img.mode == 'RGBA' else 32, method=method, dither=Image.Dither.NONE)
     img.save(path, optimize=True)
 
 

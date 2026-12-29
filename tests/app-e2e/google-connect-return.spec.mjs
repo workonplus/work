@@ -88,7 +88,7 @@ test('바깥 브라우저는 저장하지 않고 폰 앱으로 넘긴다',async(
   const s=await server(page);
   await page.goto(`${APP}?view=calendar&google=error&reason=not_finished&native=android#gfin=${TICKET}`);
   await expect(page.locator('#openKptuApp')).toHaveAttribute('href',`kptuwork://auth?google=finish&reason=${TICKET}`);
-  await expect(page.locator('body')).toContainText('WORK ON+ 앱으로 돌아가 연결을 마무리합니다.');
+  await expect(page.locator('body')).toContainText('복둥닷컴 앱으로 돌아가 연결을 마무리합니다.');
   expect(page.url()).toBe(APP);
   expect(s.finish).toEqual([]);
 });

@@ -15,7 +15,7 @@ import {applyCustomWords, withWordBase} from './custom-words-model.mjs';
 
 export const FACE = faceOf(FACE_ID);
 export const APP_NAME = FACE.name;
-/** 앱 이름 + 받침에 맞춘 조사: appName('은')·appName('을')·appName('으로'). 조사가 없으면 APP_NAME과 같다. */
+/** 앱 이름 + 받침에 맞춘 조사: appName('은') */
 export const appName = (josa = '') => withJosa(APP_NAME, josa);
 // S67-62: 단어 값의 출처(위가 이긴다) = 내가 고친 이름 → 바탕 낱말 묶음(서버 허용 표로 정한 사람만, 예: 노동조합+ 낱말) → 빌드 얼굴 단어표.
 /** 이 사람의 기본 이름이 든 얼굴(바탕 낱말 묶음을 얹음). 이름 바꾸기 칸의 '기본 이름'도 이것. 이름·아이콘·메뉴는 FACE 그대로. */
