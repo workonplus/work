@@ -330,6 +330,22 @@ for (const [label, width, height, touch] of SIZES) test.describe(`핏·실측 ${
     expect(errors).toEqual([]);
   });
 
+  // 흔들림(12/29 '핏·실측 412'): 앞서 보낸 칸 저장의 늦은 답이 방금 바꾼 종류를 화면 자료에서만 옛 종류로 되돌려, 이어서 옛 종류를 다시 고르면 '이미 그 종류'로 보고 버렸다.
+  test('칸 저장의 답이 종류를 바꾼 뒤에 와도, 이어서 고른 종류가 버려지지 않는다', async ({ page }) => {
+    const { errors, s, row } = await open(page, width, height);
+    await openCloth(page, 101);
+    const hold = () => { let go; s.hold = new Promise(done => { go = done; }); return go; }, at = s.writes.length, sizes = detail(page).locator('.lw-size > span:first-child');
+    const kind = detail(page).locator('[data-lw-kind-set]'), first = hold();
+    await detail(page).locator('.lw-fits').getByRole('button', { name: '적당', exact: true }).click(); await expect.poll(() => s.writes.length).toBe(at + 1);
+    await kind.selectOption({ label: '하의' }); await expect(sizes.first()).toHaveText('허리 단면');
+    const second = hold(); first(); await expect.poll(() => s.writes.length).toBe(at + 2); // 핏 저장의 답(옛 종류)이 왔고, 종류 저장이 떠났다
+    await kind.selectOption({ label: '상의' }); await expect(sizes.first()).toHaveText('어깨');
+    s.hold = null; second();
+    await expect.poll(() => s.writes.length).toBe(at + 3); await expect.poll(() => row(U(101)).metadata.folder_id).toBe(U(2));
+    await page.evaluate(() => window.KPTURuntime.quiet()); await expect(sizes.first()).toHaveText('어깨'); await expect(kind).toHaveValue(U(2));
+    expect(errors).toEqual([]);
+  });
+
   test('열어 둔 사이 다른 기기가 적은 칸을 지우지 않는다(이름을 고친 뒤 칸 저장)', async ({ page }) => {
     const { errors, row } = await open(page, width, height);
     await openCloth(page, 101);
