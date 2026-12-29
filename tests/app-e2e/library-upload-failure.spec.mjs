@@ -7,9 +7,13 @@ import { openRowMenuOn, fingerIfPhone } from './helpers/finger.mjs'; // S73-137:
 const FIXTURE=`${appOrigin}/tests/app-e2e/library-upload-failure-fixture.html`;
 const file=(name,body='data')=>({name,mimeType:'application/pdf',buffer:Buffer.from(body)});
 
-async function openFixture(page,plan={}){
+// 파일 칸은 [저장] 단추의 할 일보다 먼저 생긴다(그 사이 첫 읽기). 준비가 끝난 신호까지 기다린 뒤 고르고 누른다 — 바쁜 기계에서 누름이 빈 단추에 떨어졌다(#3383).
+async function gotoFixture(page){
   await page.goto(FIXTURE);
-  await expect(page.locator('#libraryFileInput')).toBeAttached({timeout:3000});
+  expect(await page.evaluate(()=>window.__KPTU_LIBRARY_UPLOAD_READY__)).toBe(true);
+}
+async function openFixture(page,plan={}){
+  await gotoFixture(page);
   await page.evaluate(plan=>{window.__libraryUploadPlan=plan},plan);
 }
 
@@ -33,8 +37,7 @@ const states=page=>page.locator('[data-lu-upload-state]').allTextContents();
 const calls=page=>page.evaluate(()=>window.__libraryUploadCalls);
 
 test('library upload timeout is an unknown outcome, never locks the window and never retries blindly',async({page})=>{
-  await page.goto(FIXTURE);
-  await expect(page.locator('#libraryFileInput')).toBeAttached({timeout:3000});
+  await gotoFixture(page);
   await page.locator('#libraryFileInput').setInputFiles({name:'test.txt',mimeType:'text/plain',buffer:Buffer.from('test')});
   const save=page.locator('#saveDocumentBtn');
   await save.click();
@@ -245,14 +248,14 @@ test('long failure text wraps inside the small notice on narrow phones',async({p
 });
 
 test('library cards expose no public or workspace visibility control',async({page})=>{
-  await page.goto(`${appOrigin}/tests/app-e2e/library-upload-failure-fixture.html`);
+  await gotoFixture(page);
   const card=await revealLibraryRow(page,'doc-1');
   await expect(card.locator('[data-lu-toggle-public],[data-lu-set-visibility]')).toHaveCount(0);
   await expect(card).not.toContainText(/외부 공개|팀 내부|나만 보기/);
 });
 
 test('library secondary action does not open its card, while card body opens the document',async({page})=>{
-  await page.goto(`${appOrigin}/tests/app-e2e/library-upload-failure-fixture.html`);
+  await gotoFixture(page);
   const card=await revealLibraryRow(page,'doc-1');
   await expect(card).toHaveAttribute('role','button');
   await openRowMenuOn(card,'[data-lu-menu]');
@@ -269,7 +272,7 @@ test('library secondary action does not open its card, while card body opens the
 
 test('a rejected move to trash brings the row back and never asks for a Drive reconnect',async({page})=>{
   // TRASH-자료실자료 ③: [휴지통으로]는 서버 표시만 바꾸고 Drive를 부르지 않는다(Drive 다시 연결 길은 위 'drive auth failure…' 올리기 시험이 지킨다).
-  await page.goto(`${appOrigin}/tests/app-e2e/library-upload-failure-fixture.html`);
+  await gotoFixture(page);
   await page.evaluate(()=>{
     window.__documentActionError='모의 거절';window.__trashSends=[];
     const api=window.KPTURuntime.api;window.KPTURuntime.api=async(path,opts={})=>{if(path==='/functions/v1/document-actions')window.__trashSends.push(opts.body);return api(path,opts)};
@@ -289,7 +292,7 @@ test('a rejected move to trash brings the row back and never asks for a Drive re
 
 test('mobile library upload opens the native file picker from the visible tap target',async({page})=>{
   await page.setViewportSize({width:390,height:844});
-  await page.goto(`${appOrigin}/tests/app-e2e/library-upload-failure-fixture.html`);
+  await gotoFixture(page);
   // UI-회의결과창정리: 큰 점선 상자 대신 [📎 파일 고르기] 작은 버튼 한 줄 + 짧은 안내(폰은 끌어다 놓기 안내 없음).
   const zone=page.locator('#libraryDropzone');
   await expect(zone).toBeVisible();
@@ -311,7 +314,7 @@ test('mobile library upload opens the native file picker from the visible tap ta
 
 test('mobile library picker accepts multiple files and shows every selected filename',async({page})=>{
   await page.setViewportSize({width:390,height:844});
-  await page.goto(`${appOrigin}/tests/app-e2e/library-upload-failure-fixture.html`);
+  await gotoFixture(page);
   const chooser=page.waitForEvent('filechooser');
   await page.locator('#libraryDropzone').click();
   const fileChooser=await chooser;
@@ -329,7 +332,7 @@ test('mobile library picker accepts multiple files and shows every selected file
 
 test('desktop drag and drop keeps all dropped files selected',async({page})=>{
   await page.setViewportSize({width:1280,height:900});
-  await page.goto(`${appOrigin}/tests/app-e2e/library-upload-failure-fixture.html`);
+  await gotoFixture(page);
   await page.locator('#libraryDropzone').evaluate(zone=>{
     const data=new DataTransfer();
     data.items.add(new File(['one'],'desktop-one.pdf',{type:'application/pdf'}));
@@ -345,7 +348,7 @@ test('desktop drag and drop keeps all dropped files selected',async({page})=>{
 // UI-회의결과창정리: PC는 창 전체가 끌어다 놓는 자리이고, 파일을 끌고 들어올 때만 테두리를 보인다.
 test('desktop library window accepts files dropped anywhere and outlines only while dragging',async({page})=>{
   await page.setViewportSize({width:1280,height:900});
-  await page.goto(`${appOrigin}/tests/app-e2e/library-upload-failure-fixture.html`);
+  await gotoFixture(page);
   await expect(page.locator('.library-drop-hint')).toBeVisible();
   const card=page.locator('#documentModal .modal-card');
   await expect(card).not.toHaveClass(/drop-active/);
@@ -361,7 +364,7 @@ test('desktop library window accepts files dropped anywhere and outlines only wh
 });
 
 test('multi-file upload reuses library-files sequentially and keeps per-file failure state for the retry',async({page})=>{
-  await page.goto(`${appOrigin}/tests/app-e2e/library-upload-failure-fixture.html`);
+  await gotoFixture(page);
   await page.evaluate(()=>{window.__libraryUploadMode='partial'});
   await page.locator('#libraryFileInput').setInputFiles([
     {name:'ok.pdf',mimeType:'application/pdf',buffer:Buffer.from('ok')},
