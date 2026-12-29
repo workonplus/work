@@ -17,6 +17,12 @@ export async function askThumbUrls(rt, items, count) {
   }
   await Promise.allSettled(jobs);
 }
+// 받아 둔 목록(list, 최신 먼저)의 앞을 새 첫 쪽(head)으로 바꾼다: 새 쪽 + 그보다 옛 칸. 새 쪽과 이어지지 않으면(그사이 한 쪽 넘게 생김) null — 처음부터 다시 받는다.
+export function swapHead(list, head, compare) {
+  const tail = head[head.length - 1], ids = new Set(head.map(x => x.id));
+  if (!tail || !list.some(x => ids.has(x.id))) return null;
+  return [...head, ...list.filter(x => !ids.has(x.id) && compare(x, tail) > 0)];
+}
 const sameItems = (a, b) => JSON.stringify(a.items) === JSON.stringify(b.items);
 
 // key(): 지금 거르기·정렬. owner(): 지금 사람·작업공간. read(): 첫 쪽 읽기. ready(): 연결을 확인하고 쓸 수 있으면 true.
@@ -43,14 +49,13 @@ export function createFirstPage({key, owner, read, ready, on = globalThis.window
       if (mine.ahead) { used = mine; mine.fresh = read(); mine.fresh.catch(() => {}); } // 새 물음은 옛 쪽을 그리는 것과 함께 보낸다
       return mine.page.catch(() => { used = null; return read(); });
     },
-    // 미리 받은 쪽으로 그린 뒤: 함께 보낸 새 첫 쪽이 다르면 그 쪽을 들고(다음 take가 받음) true. 같거나 미리 받은 것이 아니면 false. 못 읽었으면 던진다.
+    // 미리 받은 쪽으로 그린 뒤: 함께 보낸 새 첫 쪽이 다르면 그 쪽을 준다. 같거나 미리 받은 것이 아니면 null. 못 읽었으면 던진다.
     async recheck() {
       const mine = used; used = null;
-      if (!mine) return false;
+      if (!mine) return null;
       const now = await mine.fresh, old = await mine.page;
-      if (mine.key !== key() || mine.owner !== owner() || sameItems(old, now)) return false;
-      held = {key: mine.key, owner: mine.owner, ahead: false, page: Promise.resolve(now)};
-      return true;
+      if (mine.key !== key() || mine.owner !== owner() || sameItems(old, now)) return null;
+      return now;
     },
   };
 }

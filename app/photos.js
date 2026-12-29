@@ -51,7 +51,7 @@ import {takePhotoDay} from './photo-day-request.mjs'; // HOME-오늘사진은사
 import {seoulParts, seoulDateKey} from './meeting-time.js';
 import {appMenuPoint} from './row-menu.js'; // PCM5: ⋯ 없는 폴더 줄의 우클릭·Shift+F10 자리
 import {SIZE_BUTTONS, WIDE_QUERY, attachPinch, createGridSizer, isWide, multiTouchActive, onMultiTouch} from './photo-grid-size.js';
-import {createFirstPage, askThumbUrls, AHEAD_THUMBS} from './photos-first-page.mjs';
+import {createFirstPage, swapHead, askThumbUrls, AHEAD_THUMBS} from './photos-first-page.mjs';
 import {filesDeviceKind, PHONE_WIDTH_QUERY} from './files-sources-model.mjs';
 import {zoomOf, stepZoom, canStep, groupMonths, pickReps, yearSampleMonths, stripCount} from './photo-zoom-model.mjs';
 import {featureShown, featuresNow, hasFeature} from './my-features.js';
@@ -836,13 +836,29 @@ async function aheadFirstPage() {
   if (page) void askThumbUrls(rt, page.items, isWide() ? AHEAD_THUMBS.wide : AHEAD_THUMBS.phone);
 }
 window.addEventListener('kptu:view-ahead', e => { if (e.detail.view === 'photos') e.detail.hold(aheadFirstPage()); });
-// 미리 받은 쪽으로 그렸으면, 함께 새로 물은 쪽과 견줘 다르면 새 쪽으로 다시 그린다. 고르는 중·찾는 중이면 보던 자리를 두고, 찾기를 끝내거나 다시 들어올 때 새로 받는다.
+// 미리 받은 쪽으로 그렸으면, 함께 새로 물은 쪽과 견줘 달라진 사진만 제자리에 더하고 뺀다(그린 칸·보던 자리·이어 받은 옛 쪽은 그대로).
+// 고르는 중·찾는 중이면 보던 자리를 두고, 찾기를 끝내거나 다시 들어올 때 새로 받는다.
 async function recheckFirst(r) {
   try {
-    if (!await firstPage.recheck() || !current(r)) return;
-    if (photoQ || select.active || tab !== 'all' || level !== 'day' || from) { firstPage.drop(); listStale = true; return; }
-    resetList(); calData.clear(); render();
+    const page = await firstPage.recheck();
+    if (!page || !current(r)) return;
+    if (photoQ || select.active || tab !== 'all' || level !== 'day' || from) { listStale = true; return; }
+    calData.clear();
+    const list = listSort() === DEFAULT_SORT ? swapHead(odList, page.items.map(toItem), sortCompare(DEFAULT_SORT)) : null;
+    if (!list) { resetList(); render(); return; }
+    if (list.length === page.items.length) { next = page.next; odEnded = !page.next; } // 옛 쪽이 남지 않았으면 다음 쪽도 새 쪽 뒤부터
+    odList = list; remerge(); dropGoneCells(); paintList();
   } catch (error) { if (current(r)) note(`사진 목록을 새로 받지 못했어요: ${odErrorText(error)}`); }
+}
+// 목록에서 없어진 사진의 칸만 뺀다(그날 사진이 모두 없어지면 머리줄·격자도).
+function dropGoneCells() {
+  const now = new Set(items.map(x => x.id)), gone = new Set(renderedIds.filter(id => !now.has(id)));
+  if (!gone.size) return;
+  for (const c of body.querySelectorAll('[data-photos-list] [data-photos-id]')) if (gone.has(c.dataset.photosId)) {
+    const grid = c.parentElement; c.remove();
+    if (!grid.childElementCount) { grid.previousElementSibling?.matches('[data-photos-day]') && grid.previousElementSibling.remove(); grid.remove(); }
+  }
+  renderedIds = renderedIds.filter(id => !gone.has(id)); rendered = renderedIds.length;
 }
 // 한 출처의 다음 쪽.
 async function loadStream(source, alive) {

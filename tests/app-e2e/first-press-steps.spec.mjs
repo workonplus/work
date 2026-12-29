@@ -98,16 +98,28 @@ test('사진: 들어와서 새로 읽지 못하면 미리 받은 사진을 두�
   await expect(page.locator('#photosView [data-diary-photo="od:P0000"]')).toBeVisible();
   expect(errors).toEqual([]);
 });
-test('사진: 미리 받은 뒤 새로 생긴 사진은 들어오면 저절로 보인다', async ({page}) => {
+for (const width of [1280, 412]) test(`사진: 미리 받은 뒤 바뀐 것은 그 칸만 더하고 빼며, 그린 칸과 보던 자리는 그대로다 ${width}`, async ({page}) => {
+  let release = null; const held = new Promise(go => { release = go; });
   let fresh = false;
-  const {server} = await start(page, 1280, {reply: async (url, body, method, delays) => {
+  const {server, errors} = await start(page, width, {reply: async (url, body, method, delays) => {
     if (body?.action !== 'library' || body.cursor || !fresh) return undefined;
-    await new Promise(done => setTimeout(done, delays.photoLibrary));
-    const [, got] = photoAnswer(body, delays);
-    return {...got, items: [{...shot, taken_at: new Date().toISOString(), day: new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10)}, ...got.items.slice(0, -1)]};
+    await held;
+    const [, got] = photoAnswer(body, delays), kept = got.items.filter(p => p.id !== 'P0003');
+    return {...got, items: [{...shot, taken_at: new Date().toISOString(), day: new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10)}, ...kept]};
   }});
   await ahead(page, 'photos'); await quiet(server); server.slow(); fresh = true;
   await openScreen(page, 'photos');
-  await expect(page.locator('#photosView [data-diary-photo="od:PNEW"]')).toHaveCount(1);
-  await expect(page.locator('#photosView [data-diary-photo="od:P0000"]')).toHaveCount(1);
+  const cell = id => page.locator(`#photosView [data-photos-list] [data-diary-photo="od:${id}"]`);
+  await expect(cell('P0239')).toHaveCount(1); // 둘째 쪽까지 이어 받음
+  await cell('P0100').evaluate(el => { el.scrollIntoView({block: 'center'}); el.dataset.sameCell = '1'; });
+  const top = () => cell('P0100').evaluate(el => Math.round(el.getBoundingClientRect().top)), before = await top();
+  release();
+  await expect(cell('PNEW')).toHaveCount(1);
+  await expect(cell('P0003')).toHaveCount(0);
+  await expect(cell('P0239')).toHaveCount(1); // 옛 쪽을 버리고 다시 받지 않는다
+  expect(await cell('P0100').getAttribute('data-same-cell')).toBe('1'); // 그린 칸 그대로
+  expect(Math.abs(await top() - before)).toBeLessThanOrEqual(2);
+  const ids = await page.locator('#photosView [data-photos-list] [data-diary-photo]').evaluateAll(list => list.map(e => e.dataset.diaryPhoto));
+  expect(new Set(ids).size).toBe(ids.length);
+  expect(errors).toEqual([]);
 });

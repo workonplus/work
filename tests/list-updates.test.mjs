@@ -141,8 +141,9 @@ test('계정·작업공간이 바뀌면 앞 사람의 업데이트·연결·서�
 
 test('판을 모르는 서버: 처음 한 번 거절된 뒤 지금과 같은 주소로 통째로 읽고 답도 같다', async () => {
   const w = world({marks: false, count: 250, links: 120}), first = await w.read({doc: true}), log = w.take();
-  assert.ok(log.slice(0, 2).every(l => /m:app_notes_mark/.test(l.path))); assert.ok(log.slice(2).every(l => !/_mark|app_list_stamp/.test(l.path)));
-  assert.deepEqual(log.slice(2).filter(l => l.table === N).map(l => l.path).slice(0, 3), [0, 100, 200].map(o => `/rest/v1/app_notes?workspace_id=eq.${WS}&kind=eq.basket&select=id,raw_text,doc,occurred_at,created_at,updated_at,archived_at,ai_export_allowed,attachments,metadata&order=occurred_at.desc,id.desc&limit=100&offset=${o}`));
+  // 처음 물음은 앞서 센 쪽 수(없으면 정한 쪽 수)만큼이라 1~2개다. 거절된 뒤에는 하나도 지문을 묻지 않는다.
+  const asked = log.findIndex(l => !/m:app_notes_mark/.test(l.path)); assert.ok(asked === 1 || asked === 2); assert.ok(log.slice(asked).every(l => !/_mark|app_list_stamp/.test(l.path)));
+  assert.deepEqual(log.slice(asked).filter(l => l.table === N).map(l => l.path).slice(0, 3), [0, 100, 200].map(o => `/rest/v1/app_notes?workspace_id=eq.${WS}&kind=eq.basket&select=id,raw_text,doc,occurred_at,created_at,updated_at,archived_at,ai_export_allowed,attachments,metadata&order=occurred_at.desc,id.desc&limit=100&offset=${o}`));
   assert.equal(first.notes.length, 250); assert.equal(first.links.length, 120); assert.ok(first.notes[0].doc);
   wait(5000); assert.deepEqual(await w.read({doc: true}), first); const again = w.take(); assert.ok(again.every(l => !/_mark|app_list_stamp/.test(l.path))); assert.ok(count(again, N) >= 3);
 });
