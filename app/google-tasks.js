@@ -101,7 +101,7 @@ function paintNewFiles(task){if(!newFiles)return;newFiles.show(false);if(task)re
 // (공용 mobile-modal-history.js guard). 고친 것이 없으면 묻지 않는다. 새 할 일의 × 단추는 그대로.
 let escAsking=false,editCloseAsk=null;
 function guardEditClose(m){const make=window.KPTUMobileModalHistory?.guard;if(make)editCloseAsk||=make(m,{dirty:()=>!!editing&&!isDocked()&&!editorSaving&&editorDirty(),close:closeEditor,ask:()=>askLose(m)})}
-// 창을 처음 만들 때 공용 물음(guard)이 아직 안 왔으면 붙지 않은 채 남아, 고친 것이 있어도 묻지 않고 닫혔다 — 닫을 때 다시 붙이고, 그래도 없으면 직접 묻는다.
+// 공용 물음(guard)이 창보다 늦게 왔으면 닫을 때 붙이고, 없으면 직접 묻는다.
 const askLose=m=>askConfirm(m.querySelector('[data-gt-close]'),{text:'쓰던 내용을 저장하지 않고 닫을까요?',ok:'닫기',cancel:'계속 쓰기',danger:true});
 async function askEditClose(){
   const m=document.querySelector('#gtTaskModal');if(m)guardEditClose(m);

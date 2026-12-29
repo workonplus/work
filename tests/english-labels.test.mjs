@@ -17,7 +17,7 @@ const inventory=[
   ['app/suborganizations.js','SUB ORGANIZATION','담당조직 추가'],
   ['app/suborganizations.js','ASSIGNEES','담당자 지정'],
   ['app/workplace-detail.js','AFFILIATIONS','협의회·사업단 소속'],
-  ['app/login/index.html','KPTU PUBLIC INSTITUTIONS TEAM','<span class="login-wordmark">WORK ON+</span> 로그인']
+  ['app/login/index.html','KPTU PUBLIC INSTITUTIONS TEAM','<span class="login-wordmark">복둥닷컴</span> 로그인']
 ];
 for(const [file,label,title] of inventory)test(`${file}: remove ${label}, keep ${title}`,()=>{
   const source=read(file);
