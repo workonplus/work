@@ -49,6 +49,8 @@ class FlavorTest {
         assertEquals(!play, BuildConfig.PHONE_GALLERY)
         // HLTH-걷기: Health Connect 읽기도 github 판만.
         assertEquals(!play, BuildConfig.HEALTH)
+        // 말로 남기기 이어 듣기(마이크 권한)도 github 판만. 플레이 판은 시스템 받아쓰기 창.
+        assertEquals(!play, BuildConfig.VOICE_LIVE)
         if (play) assertEquals("photos:state:{\"access\":\"none\",\"off\":true}", PhoneMediaRules.OFF_MESSAGE)
     }
 
@@ -71,6 +73,8 @@ class FlavorTest {
                 "android.permission.READ_EXTERNAL_STORAGE",
                 "android.permission.ACCESS_MEDIA_LOCATION",
                 "android.permission.MANAGE_MEDIA",
+                // 말로 남기기 이어 듣기(요청 #5457): 받아쓰기용 마이크는 github 판만.
+                "android.permission.RECORD_AUDIO",
                 // HLTH-걷기(요청 4321번): Health Connect 읽기 셋은 github 판만.
                 "android.permission.health.READ_STEPS",
                 "android.permission.health.READ_DISTANCE",
@@ -94,12 +98,11 @@ class FlavorTest {
         assertFalse(Regex("""<service[^>]*tools:node=""").containsMatchIn(text))
         val stripped = Regex("""<service\s+android:name="([^"]+)"\s+tools:remove="android:foregroundServiceType" />""").findAll(text).map { it.groupValues[1] }.toSet()
         assertEquals(setOf("androidx.work.impl.foreground.SystemForegroundService"), stripped)
-        // 앱 안 녹음은 두 판 모두에서 없앴다: 마이크 권한·녹음 서비스는 main에도 없으므로 여기서 뺄 것도 없다.
-        assertFalse(text.contains("RECORD_AUDIO"))
+        // 앱 안 녹음은 두 판 모두에서 없앴다: 녹음 서비스·앞쪽 서비스(마이크)는 main에도 없다. 마이크 권한은 받아쓰기 하나(VoiceLive)에만, github 판만.
         assertFalse(text.contains("RecorderService"))
         assertFalse(text.contains("MICROPHONE"))
         val main = File("src/main/AndroidManifest.xml").readText()
-        assertFalse(main.contains("android.permission.RECORD_AUDIO"))
+        assertEquals(1, Regex("android\\.permission\\.RECORD_AUDIO").findAll(main).count())
         assertFalse(main.contains("FOREGROUND_SERVICE_MICROPHONE"))
         assertFalse(main.contains("RecorderService"))
     }

@@ -20,7 +20,11 @@
          UPDATE_PACKAGES_WITHOUT_USER_ACTION(안드로이드 14+, 일반 권한)은 이 앱이 설치한 이 앱을 확인 없이 업데이트할 때 쓴다. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
-    <!-- 앱 안 녹음(MTG-폰녹음)은 2026-12-09 사용자 결정으로 없앴다(녹음은 앱 밖에서만). 마이크·앞쪽 서비스(마이크) 권한은 두지 않는다.
+    <!-- 말로 남기기(요청 #5457, 사용자 결정 2026-12-30): 안드로이드 받아쓰기(SpeechRecognizer)로 직접 끌 때까지 듣는 데에만 쓴다(VoiceLive).
+         [말]을 처음 누를 때만 묻고, 거절하면 시스템 받아쓰기 창으로 된다. 녹음하지 않는다 — 소리를 파일로 만들거나 저장하거나 보내지 않고, 앱이 앞에 있을 때만 듣는다. 플레이 판은 src/play에서 뺀다. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <!-- 앱 안 녹음(MTG-폰녹음)은 2026-12-09 사용자 결정으로 없앴다(녹음은 앱 밖에서만). 앞쪽 서비스(마이크) 권한은 두지 않는다.
          앞쪽 서비스는 아래 뒤에서 올리기(dataSync)가 쓰고, 알림 권한은 폰 알림(PushService)·올리는 중 알림이 쓴다. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -43,6 +47,10 @@
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:mimeType="image/*" />
+        </intent>
+        <!-- 말로 남기기: 폰의 받아쓰기 서비스가 보이게(안드로이드 11+ 앱 보기 제한). -->
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
         </intent>
         <package android:name="com.sec.android.mimage.photoretouching" />
         <package android:name="com.sec.android.gallery3d" />

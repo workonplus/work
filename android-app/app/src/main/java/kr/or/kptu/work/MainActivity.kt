@@ -17,6 +17,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.ValueCallback
+import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -117,6 +118,7 @@ class MainActivity : ComponentActivity() {
     private val voiceAsk = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         voiceListening = false
         val message = VoiceRules.resultMessage(result.resultCode, result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS))
+        if (voiceLive.fromSystem(message)) return@registerForActivityResult
         if (message == null) {
             // 받아쓰기 창을 뒤로가기로 닫음: 위젯·바로가기로 왔으면 앱도 뒤로(홈 화면으로), 앱 안 [말]이면 보던 화면 그대로.
             if (voiceFromWidget) { voiceFromWidget = false; moveTaskToBack(true) }
@@ -125,6 +127,8 @@ class MainActivity : ComponentActivity() {
         voicePending = message
         flushVoice()
     }
+    /** 요청 #5457: 앱 안에서 직접 끌 때까지 이어 듣기(github 판, VoiceLive). 듣기는 웹2 창이 시작하고 그 창이 떠 있을 때만 한다. */
+    private val voiceLive = VoiceLive(this, { if (::webView.isInitialized) webView else null }, ::postVoice, ::startVoice)
     /** APP-스스로업데이트: 업데이트 상태가 바뀌면 위쪽 줄을 다시 그린다. */
     private val updateListener: () -> Unit = { ui.post { renderUpdate() } }
     /** [닫기]를 누른 상태(그 상태가 바뀌면 다시 보인다). */
@@ -474,9 +478,9 @@ class MainActivity : ComponentActivity() {
             setSupportMultipleWindows(false)
             cacheMode = WebSettings.LOAD_DEFAULT
             // 웹은 이 표시로 앱인지 안다(native-google-return.js, native-back-guard.js, google-tasks.js).
-            // REC-말로남기기: 받아쓰기 다리(voice:)가 있는 판은 " KPTUVoice/1"을 붙인다 — 웹 홈 [말] 단추는 이 표시가 있을 때만 처음부터 그린다.
+            // REC-말로남기기: 받아쓰기 다리(voice:)가 있는 판은 " KPTUVoice/1"(이어 듣는 판은 /2)을 붙인다 — 웹 홈 [말] 단추는 이 표시가 있을 때만 처음부터 그린다.
             // S62-34: 플레이 판은 뒤에 " WorkOnPlay"를 붙인다(native-google-return.js가 로그인 복귀를 플레이 판으로 돌린다). github 판은 그대로.
-            userAgentString = "$userAgentString KPTUAndroid/${BuildConfig.VERSION_NAME}${VoiceRules.UA}${if (BuildConfig.HEALTH) HealthRules.UA else ""}${AppIconRules.UA}${BuildConfig.UA_MARK}"
+            userAgentString = "$userAgentString KPTUAndroid/${BuildConfig.VERSION_NAME}${if (BuildConfig.VOICE_LIVE) VoiceRules.UA_LIVE else VoiceRules.UA}${if (BuildConfig.HEALTH) HealthRules.UA else ""}${AppIconRules.UA}${BuildConfig.UA_MARK}"
         }
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
 
@@ -495,7 +499,7 @@ class MainActivity : ComponentActivity() {
                 else if (data.startsWith("out:")) onShareOutMessage(data, reply)
                 else if (data.startsWith("up:")) onUploadMessage(data, reply)
                 else if (data.startsWith("push:")) onPushMessage(data, reply)
-                else if (data == "write:hello") { writeReply = reply; flushVoice() }
+                else if (data == "write:hello") { writeReply = reply; flushVoice(); voiceLive.onWebReady() }
                 else if (data.startsWith("voice:")) onVoiceMessage(data, reply)
                 else if (data == "pull:on" || data == "pull:off") pullOn = data == "pull:on"
                 else if (data.startsWith("reopen:")) onReopenMessage(data, reply)
@@ -537,6 +541,9 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            // 요청 #5457: 앱에 마이크 권한이 있어도 웹 화면(다른 주소 포함)에는 넘기지 않는다. 마이크·카메라 요청은 모두 거절한다.
+            override fun onPermissionRequest(request: PermissionRequest) = request.deny()
+
             // NOTE-유튜브보기: 화면 안 영상 창의 [전체 화면]. WebView는 이 두 콜백이 없으면 전체 화면 단추가 아무 일도 안 한다.
             // 받은 화면을 창 맨 위에 검은 바탕으로 덮고 상태·이동 바를 숨긴다. 뒤로가기·영상 쪽 [나가기]가 되돌린다.
             override fun onShowCustomView(view: View, callback: CustomViewCallback) {
@@ -569,6 +576,7 @@ class MainActivity : ComponentActivity() {
                 readyReply = null
                 writeReply = null
                 voiceReply = null
+                voiceLive.onPageGone()
                 photoReply = null
                 filesReply = null
                 pushReply = null
@@ -643,7 +651,7 @@ class MainActivity : ComponentActivity() {
         if (intent?.action == WidgetActions.ACTION_VOICE) {
             // REC-말로남기기: 위젯 [말]·바로가기. 웹2 첫 화면을 여는 동안 받아쓰기 창을 먼저 띄운다(받은 글은 화면이 준비되면 넘김).
             load(ShellRules.HOME, "widget")
-            startVoice(fromWidget = true)
+            openVoice()
             return
         }
         if (intent?.action == PushRules.ACTION_OPEN) {
@@ -763,7 +771,7 @@ class MainActivity : ComponentActivity() {
         if (intent.action == WidgetActions.ACTION_VOICE) {
             // REC-말로남기기: 떠 있는 화면은 다시 열지 않는다(쓰던 글이 남음). 웹2가 아니면 첫 화면.
             if (!ShellRules.isInternalApp(webView.url)) load(ShellRules.HOME, "widget")
-            startVoice(fromWidget = true)
+            openVoice()
             return
         }
         if (intent.action == WeekWidget.ACTION_DAY) {
@@ -1220,7 +1228,7 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * REC-말로남기기: 폰의 받아쓰기 창(안드로이드 음성 인식, 시스템 앱)을 연다. 앱은 소리를 받지 않고 마이크 권한도 없다(시스템 창이 듣는다).
+     * REC-말로남기기: 폰의 받아쓰기 창(안드로이드 음성 인식, 시스템 앱)을 연다. 앱은 소리를 받지 않는다(시스템 창이 듣는다). 이어 듣는 판은 권한 거절·옛 웹일 때만 여기로 온다.
      * 받아쓰기 창이 없는 폰이면 웹에 voice:none을 보내 자판으로 쓰는 같은 창을 열게 한다. 창이 이미 떠 있으면 다시 열지 않는다.
      */
     private fun startVoice(fromWidget: Boolean) {
@@ -1234,12 +1242,10 @@ class MainActivity : ComponentActivity() {
         try {
             voiceListening = true
             voiceAsk.launch(ask)
-        } catch (_: ActivityNotFoundException) {
-            voiceListening = false
-            voicePending = VoiceRules.NONE
-            flushVoice()
         } catch (_: Exception) {
+            // 받아쓰기 창이 없는 폰(ActivityNotFoundException) 포함.
             voiceListening = false
+            if (voiceLive.fromSystem(VoiceRules.NONE)) return
             voicePending = VoiceRules.NONE
             flushVoice()
         }
@@ -1247,6 +1253,10 @@ class MainActivity : ComponentActivity() {
 
     /** 웹2 '말로 남기기' 창(app/voice-write.js)이 보낸 다리 글: 받아쓰기 열기·창 닫음. 다른 값은 무시한다. */
     private fun onVoiceMessage(data: String, reply: JavaScriptReplyProxy) {
+        if (BuildConfig.VOICE_LIVE) {
+            voiceReply = reply
+            if (voiceLive.onMessage(data)) return
+        }
         when (data) {
             VoiceRules.LISTEN -> {
                 voiceReply = reply
@@ -1259,20 +1269,31 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** 위젯·바로가기 [말]: 이어 듣는 판은 웹2 창이 듣기를 시작하고(그 창에 상태가 보임), 아니면 시스템 받아쓰기 창. */
+    private fun openVoice() {
+        voiceFromWidget = true
+        if (BuildConfig.VOICE_LIVE) voiceLive.openFromWidget() else startVoice(fromWidget = true)
+    }
+
     /** 받은 글을 웹2 화면에 넘긴다(다리가 아직 없으면 화면이 다리를 붙일 때 다시 부른다). 넘기면 메모리에서 지운다. */
     private fun flushVoice() {
         val message = voicePending ?: return
         if (!VoiceRules.isOutgoing(message)) { voicePending = null; return }
-        if (!ShellRules.isInternalApp(webView.url) || ShellRules.isLoginPage(webView.url)) return
+        if (postVoice(message)) voicePending = null
+    }
+
+    /** 받아쓰기 다리 글 하나를 웹2 화면(허용 주소, 로그인 화면 아님)에 보낸다. 보냈으면 true. */
+    private fun postVoice(message: String): Boolean {
+        if (!ShellRules.isInternalApp(webView.url) || ShellRules.isLoginPage(webView.url)) return false
         for (reply in listOfNotNull(voiceReply, writeReply)) {
             try {
                 reply.postMessage(message)
-                voicePending = null
-                return
+                return true
             } catch (_: Exception) {
                 if (reply === voiceReply) voiceReply = null else writeReply = null
             }
         }
+        return false
     }
 
     /** REC-말로남기기: 앱 아이콘을 꾹 누르면 보이는 바로가기 '말로 남기기'(위젯 [말]과 같은 길). 실패해도 앱은 그대로 연다. */
@@ -2125,6 +2146,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         resumed = false
+        voiceLive.onAway()
         super.onPause()
     }
 
@@ -2490,6 +2512,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         alive = false
+        voiceLive.close()
         ui.removeCallbacks(widgetTimeout)
         readyReply = null
         // 앱을 닫으면 공유로 받은 것도 버린다(폰에 보관하지 않음, D6). 화면 다시 만들기(다크 전환 등)에는 유지한다.
