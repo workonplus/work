@@ -69,6 +69,33 @@ for (const width of [884, 1280]) test(`② 조직 관리 오른쪽 상세: 처�
   expect(tops.length, tops.join('\n')).toBe(1);
 });
 
+// 폰의 아래 창: 읽는 동안 절반 높이였다가 다 읽으면 커지던 튐(RC5-01). 기록이 많은 조직과 하나도 없는 조직 모두 처음 높이가 끝 높이다.
+for (const width of [344, 412]) for (const at of [0, 1]) test(`② 조직 상세 아래 창: 여는 순간부터 끝까지 같은 높이 ${width} ${at ? '빈 조직' : '기록 있는 조직'}`, async ({page}) => {
+  await page.setViewportSize({width, height: 860});
+  await openHome(page);
+  await orgServer(page);
+  await page.evaluate(() => window.KPTURouter.go('team'));
+  const row = page.locator(`#soOrganizationList [data-so-org]`).nth(at);
+  await expect(row).toBeVisible();
+  await page.route(SB + '/rest/v1/**', async r => { await wait(400); await r.fallback(); });
+  await page.evaluate(() => {
+    const seen = window.__orgBox = [];
+    const tick = () => {
+      const card = document.querySelector('#wdModal:not(.hidden) .modal-card');
+      if (card?.getClientRects().length) { const now = `${card.offsetTop} ${card.offsetHeight}`; if (seen.at(-1) !== now) seen.push(now); if (!document.querySelector('#wdWait').hidden) window.__orgWaited = true; }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await row.click();
+  await expect(page.locator('#wdTasks')).toBeVisible();
+  await expect(page.locator('#wdNow [data-now-skel]')).toHaveCount(0);
+  if (!at) await expect(page.locator('#wdUpdates [data-wd-up]')).toHaveCount(6);
+  expect(await page.evaluate(() => window.__orgWaited)).toBe(true);
+  const boxes = await page.evaluate(() => window.__orgBox);
+  expect(boxes.length, boxes.join('\n')).toBe(1);
+});
+
 test('② 조직 상세를 못 읽으면 빈 칸들 대신 실패 한 줄과 [다시], 누르면 다시 읽는다', async ({page}) => {
   await page.setViewportSize({width: 1280, height: 860});
   await openHome(page);
