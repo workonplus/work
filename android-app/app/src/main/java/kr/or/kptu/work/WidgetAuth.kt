@@ -24,7 +24,7 @@ object WidgetRules {
     const val SUPABASE = "https://xmlkxfjeagycwttklxjw.supabase.co"
     /** 공개용(publishable) 키. 웹 runtime-client.js와 같은 값이고 비밀이 아니다. 권한은 로그인 토큰과 서버 규칙이 정한다. */
     const val PUBLIC_KEY = "sb_publishable_X-0lXJztIQUriUidBZ1PLQ_QemTRSpA"
-    /** auth-handoff 허용 Origin 중 하나. 앱은 웹2 화면(ShellRules.WEB2_HOST, 0.5.71부터 bokdoong.com)의 일부로서 이 값을 밝힌다(설계 4절 A안, 서버 변경 없음). */
+    /** auth-handoff 허용 Origin 중 하나. 앱은 웹2 화면(ShellRules.WEB2_HOST, 0.5.73부터 bokdoong.com)의 일부로서 이 값을 밝힌다(설계 4절 A안, 서버 변경 없음). */
     const val ORIGIN = "https://" + ShellRules.WEB2_HOST
     /** WidgetLoginActivity(내보내지 않음)가 MainActivity를 열 때 쓰는 동작. 표시가 살아 있을 때만 로그인 탭을 연다. */
     const val ACTION_WIDGET_LOGIN = "kr.or.kptu.work.action.WIDGET_LOGIN"
@@ -850,11 +850,25 @@ class WidgetSession(
             val (url, body) = ask.build(ws)
             if (body != null) headers["Content-Type"] = "application/json"
             ask.prefer?.let { headers["Prefer"] = it }
-            val r = send(WidgetRequest(ask.method, url, headers, body))
+            val r = send(WidgetRequest(ask.method, url, headers, body, slow = ask.slow))
             if (r.status == 401) return null
             PhotoPeopleRules.Reply(r.status, r.body).also { it.sent = url.length + (body?.length ?: 0) + r.body.length }
         } catch (_: IOException) {
             PhotoPeopleRules.Reply(PhotoPeopleRules.NETWORK, null)
+        }
+    }
+
+    /**
+     * 원드라이브 사진의 작은 그림 하나를 Microsoft에서 바로 받는다(요청 #5404). 주소는 photo-urls가 준 짧게 사는 것이고, 로그인 머리글은 싣지 않는다.
+     * 그림은 부른 쪽 메모리에만 있다.
+     */
+    fun driveThumb(url: String): PhotoPeopleDriveRules.Thumb {
+        if (!BackDownRules.isDirectUrl(url)) return PhotoPeopleDriveRules.Thumb.Gone
+        return try {
+            val r = http.direct(url, 0, PhotoPeopleDriveRules.THUMB_BYTES - 1)
+            if ((r.status == 200 || r.status == 206) && r.bytes.isNotEmpty()) PhotoPeopleDriveRules.Thumb.Got(r.bytes) else PhotoPeopleDriveRules.Thumb.Gone
+        } catch (e: IOException) {
+            if (e.message == "too_long") PhotoPeopleDriveRules.Thumb.Gone else PhotoPeopleDriveRules.Thumb.Network
         }
     }
 

@@ -5,7 +5,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { FORBIDDEN } from '../../scripts/girok-words-allow.mjs';
 
 // APP-올인원다이어리 단계 2: `node scripts/build-pages.mjs <입력> <출력> --face=girok`로 만든 기록+ 빌드가 따로 뜨는지 본다.
-// 이름·manifest·아이콘은 WORK ON+(S67-49), 메뉴 이름은 girok 기본 단어, 같은 흉내 서버로 켜진다. 메뉴·경로를 실제로 빼는 일은 단계 3 다음 PR이라 여기서는 글자만 본다.
+// 이름·manifest·아이콘은 복둥닷컴(S67-49), 메뉴 이름은 girok 기본 단어, 같은 흉내 서버로 켜진다. 메뉴·경로를 실제로 빼는 일은 단계 3 다음 PR이라 여기서는 글자만 본다.
 // S67-43: 홈·활동 기록·거래처·부서·직원·노트·일정 화면 글자에 노조 색 글자(FORBIDDEN)가 없는지 PC·폰에서 본다.
 // Served at PAGES_GIROK_ORIGIN (pages-build-check.yml).
 const origin = process.env.PAGES_GIROK_ORIGIN || 'http://127.0.0.1:8126';
@@ -29,7 +29,7 @@ async function boot(page, { customWords = null, features = [], at = origin, now 
     return route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) });
   });
   await page.goto(at + '/app/login/?return=' + encodeURIComponent(at + '/app/?view=home'));
-  await expect(page).toHaveTitle('로그인 · WORK ON+');
+  await expect(page).toHaveTitle('로그인 · 복둥닷컴');
   await signInWithSession(page, user.email);
   await expect(page.locator('#appView')).toHaveClass(/kptu-ui-ready/);
 }
@@ -77,7 +77,7 @@ async function shownTexts(page, scope = 'body') {
   }, scope);
 }
 // NAV-조직사업합침(2026-11-28 사용자 결정 "조직·사업으로 하고 운영자 외 사용자에게도 그렇게 해줘 거래처 활동 말고"): [조직·사업] 메뉴 이름과
-// 그 안 큰 탭 이름(조직 관리·사업 관리)은 WORK ON+ 기본에서도 이 글자다(scripts/girok-words-allow.mjs NAV_ORGBIZ). 그 글자를 뺀 나머지만 본다.
+// 그 안 큰 탭 이름(조직 관리·사업 관리)은 복둥닷컴 기본에서도 이 글자다(scripts/girok-words-allow.mjs NAV_ORGBIZ). 그 글자를 뺀 나머지만 본다.
 const NAV_KEEP = new Set(['조직·사업', '조직 관리', '사업 관리']);
 // WEEKLY-머리한줄(2026-11-29 사용자 결정 A안): 좁은 폭 큰 탭 짧은 이름 '조직'·'사업'(같은 결정의 큰 탭 글자, 읽기 이름은 긴 이름).
 // 글자 전체가 그 이름일 때만 뺀다(다른 글 속 '조직'은 그대로 잡는다).
@@ -91,29 +91,29 @@ async function noUnionWords(page, where) {
 
 // OPS-생활주간운영자만(요청 4882번): [조직·사업] › [주간 보고] 하위 줄을 보는 시험은 그 키가 있는 계정으로 띄운다.
 const WEEKLY = ['weekly_report'];
-test('girok 빌드: 이름·manifest·아이콘은 WORK ON+, 메뉴 이름은 기본 단어로 뜬다', async ({ page }) => {
+test('girok 빌드: 이름·manifest·아이콘은 복둥닷컴, 메뉴 이름은 기본 단어로 뜬다', async ({ page }) => {
   const errors = [], failed = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('response', r => { if (r.url().startsWith(origin) && r.status() >= 400) failed.push(`${r.status()} ${r.url()}`); });
   await page.setViewportSize({ width: 1280, height: 900 });
   await boot(page, { features: WEEKLY }); // OPS-생활주간운영자만(요청 4882번): [주간 보고] 줄은 weekly_report 키가 있는 계정만
-  await expect(page.locator('.topbar .brand span')).toHaveText('WORK ON+');
-  await expect(page).toHaveTitle('홈 · WORK ON+');
+  await expect(page.locator('.topbar .brand span')).toHaveText('복둥닷컴');
+  await expect(page).toHaveTitle('홈 · 복둥닷컴');
   // NAV-조직사업합침: 메뉴는 [조직·사업] 하나, 안의 큰 탭은 [조직 관리][사업 관리][주간 보고](모든 사람 같은 이름).
   await expect(page.locator('#appNav .nav-btn[data-view="meetings"]')).toHaveCount(0);
   await expect(page.locator('#appNav .nav-btn[data-view="team"]')).toContainText('조직·사업');
   await page.evaluate(() => window.KPTURouter.go('meetings'));
-  await expect(page).toHaveTitle('사업 관리 · WORK ON+');
+  await expect(page).toHaveTitle('사업 관리 · 복둥닷컴');
   await expect(page.locator('[data-topline-where] li').first()).toHaveText('조직·사업');
   // NAV-조직사업하위줄: PC는 왼쪽 메뉴 [조직·사업] 하위 줄이 큰 탭 이름(girok 빌드에서도 '#tab' 자리 이름), 칸 위 줄은 켜진 탭 보기 메뉴 하나.
   await expect(page.locator('#appNav [data-nav-sub="team"] .nav-sub-btn')).toHaveText(['조직 관리', '사업 관리', '주간 보고']);
   await expect(page.locator('#meetingsView [data-orgbiz-tabs] [data-orgbiz-menu]')).toHaveAttribute('aria-label', /^사업 관리 보기: /); // ORGBIZ-보기단추짧게: PC 보기 단추 글자는 보기 이름만, 읽기 이름이 화면 이름 + 보기
   await page.evaluate(() => window.KPTURouter.go('team'));
-  await expect(page).toHaveTitle('조직 관리 · WORK ON+');
+  await expect(page).toHaveTitle('조직 관리 · 복둥닷컴');
   const manifest = await (await page.request.get(origin + '/app/windows-manifest.json')).json();
-  expect(manifest).toMatchObject({ name: 'WORK ON+', short_name: 'WORK ON+' });
+  expect(manifest).toMatchObject({ name: '복둥닷컴', short_name: '복둥닷컴' });
   const icon = await (await page.request.get(origin + '/app/app-icon.svg')).text();
-  expect(icon).toContain('aria-label="WORK ON+"');
+  expect(icon).toContain('aria-label="복둥닷컴"');
   const body = await page.locator('body').innerText();
   for (const word of ['노동조합+']) expect(body, word).not.toContain(word);
   for (const view of ['home', 'meetings', 'team', 'calendar']) {
@@ -155,7 +155,7 @@ test('girok 빌드 + 고친 이름(지금 화면 이름 15칸): 앱 바탕·메�
   page.on('pageerror', e => errors.push(e.message));
   await page.setViewportSize({ width: 1280, height: 900 });
   await boot(page, { customWords: OPERATOR, features: WEEKLY });
-  await expect(page.locator('.topbar .brand span')).toHaveText('WORK ON+');
+  await expect(page.locator('.topbar .brand span')).toHaveText('복둥닷컴');
   // 앱 바탕(index.html, 빌드가 girok 글자로 바꾼 자리): 메뉴·아래 막대·사업영역 창·자료실 걸러보기.
   await expect(page.locator('#appNav .nav-btn[data-view="team"]')).toHaveText('조직·사업'); // NAV-조직사업합침
   // NAV-조직사업하위줄: PC는 왼쪽 메뉴 [조직·사업] 하위 줄이 큰 탭 이름(girok 빌드에서도 '#tab' 자리 이름), 칸 위 줄은 켜진 탭 보기 메뉴 하나.
@@ -172,11 +172,11 @@ test('girok 빌드 + 고친 이름(지금 화면 이름 15칸): 앱 바탕·메�
   const { out: expected } = await wordsIn(page, shell.map(([from]) => [from]));
   shell.forEach(([from, shown], i) => expect(shown, from).toBe(expected[i]));
   expect(shell.filter(([from]) => from.includes('사업 관리')).every(([from, shown]) => shown === from), '이름 칸 글자는 고친 이름 그대로').toBe(true);
-  await expect(page).toHaveTitle('홈 · WORK ON+');
+  await expect(page).toHaveTitle('홈 · 복둥닷컴');
   for (const [view, title] of [['home', '홈'], ['meetings', '사업 관리'], ['team', '조직 관리']]) {
     await openView(page, view);
     await settle(page, view);
-    await expect(page).toHaveTitle(`${title} · WORK ON+`);
+    await expect(page).toHaveTitle(`${title} · 복둥닷컴`);
     const bad = (await shownTexts(page)).filter(t => SLOT_DEFAULTS.has(t));
     expect(bad, `${view}: 고친 이름 대신 기본 이름`).toEqual([]);
   }
@@ -185,14 +185,14 @@ test('girok 빌드 + 고친 이름(지금 화면 이름 15칸): 앱 바탕·메�
   expect(errors).toEqual([]);
 });
 
-test('girok 빌드 + 고친 이름 없음: 메뉴·화면 이름이 WORK ON+ 기본 단어다', async ({ page }) => {
+test('girok 빌드 + 고친 이름 없음: 메뉴·화면 이름이 복둥닷컴 기본 단어다', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await boot(page, { features: WEEKLY });
   await expect(page.locator('#appNav .nav-btn[data-view="team"]')).toHaveText('조직·사업'); // NAV-조직사업합침: 메뉴·큰 탭 이름은 모든 사람 같은 글자
   await expect(page.locator('#areaWindowTitle')).toHaveText('프로젝트 관리');
   await page.evaluate(() => window.KPTURouter.go('team'));
   await settle(page, 'team');
-  await expect(page).toHaveTitle('조직 관리 · WORK ON+');
+  await expect(page).toHaveTitle('조직 관리 · 복둥닷컴');
   // NAV-조직사업하위줄: PC는 왼쪽 메뉴 [조직·사업] 하위 줄이 큰 탭 이름(girok 빌드에서도 '#tab' 자리 이름), 칸 위 줄은 켜진 탭 보기 메뉴 하나.
   await expect(page.locator('#appNav [data-nav-sub="team"] .nav-sub-btn')).toHaveText(['조직 관리', '사업 관리', '주간 보고']);
   await expect(page.locator('#teamView [data-orgbiz-tabs] [data-orgbiz-menu]')).toHaveAttribute('aria-label', /^조직 관리 보기: /); // ORGBIZ-보기단추짧게: PC 보기 단추 글자는 보기 이름만, 읽기 이름이 화면 이름 + 보기

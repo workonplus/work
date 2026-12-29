@@ -12,12 +12,14 @@ import kotlin.math.abs
  * 폰이 폰 안에서 얼굴을 찾아 숫자값을 만들고, 내 작업공간 서버 표(app_photo_faces·app_photo_clusters)에 얼굴 줄을 올린다.
  * 여기는 안드로이드 없이 시험하는 규칙이다(PhotoPeopleTest): 상자·좋은 정도 계산, 숫자값 글 모양, 새 얼굴 자리 정하기(아는 사람·묻기·묶음),
  * 서버 주소·본문 모양과 그 검사, 답 읽기, 하루 상한(실행 수·데이터), 끝 모양과 다음 일.
- * - 원본 사진·작은 그림은 폰 밖으로 나가지 않는다. 서버로 가는 것은 사진 열쇠(ms:<번호>)·상자·숫자값·좋은 정도·상태·찍은 날뿐이다.
+ * - 원본 사진·작은 그림은 폰 밖으로 나가지 않는다. 서버로 가는 것은 사진 열쇠(ms:<번호>, 원드라이브 사진은 그 번호)·상자·숫자값·좋은 정도·상태·찍은 날뿐이다.
  * - 서버 허용(photo_people)이 없으면 사진을 훑지도 올리지도 않는다. 서버가 거절(403)하면 되풀이하지 않고 쉰다.
  * - 사람 이름은 폰이 읽지도 쓰지도 않는다(사람 번호만). 숫자값·상자·사진 번호는 로그·알림·화면 다리 글에 내지 않는다.
  * - 묶기 뒷정리(칸 약속 1-2절, 맨 아래 tidy): 숨긴 지 10분 지난 묶음의 얼굴은 숫자값을 비워 '안 모음'으로 두고 묶음 줄을 지운다.
  *   화면에서 [아니에요]를 눌렀거나 사람·묶음이 지워져 자리가 없어진 얼굴은 서버에 남은 숫자값으로 다시 견줘 자리를 준다(사진을 다시 읽지 않음).
  *   '아님' 짝은 읽기만 한다 — 아니라고 한 사람은 후보에서 뺀다. 얼굴 줄은 지우지 않고, 사용자가 정한 상태(me)는 건드리지 않는다.
+ * - 숫자값은 일할 때만(요청 #5404, 설계 docs/design/photo-people-small.md, 규칙 PhotoPeopleSmall): 사람마다 30개·묶음마다 6개만 서버에 남기고 나머지 얼굴은 숫자값 없이 올린다.
+ *   견줄 숫자값은 폰의 암호화 사본에서 쓰고, 화면에서 바꾼 것이 있을 때만 서버에서 다시 받는다. 오래된 임시 줄은 서버 함수(app_photo_people_trim)가 상한 안으로 지운다.
  */
 object PhotoPeopleRules {
     const val FEATURE = "photo_people"
@@ -25,8 +27,8 @@ object PhotoPeopleRules {
     /** 숫자값을 만든 모델 판(서버 model_ver 칸). 모델이나 정렬 방식이 바뀌면 올린다 — 옛 판 얼굴과는 비교하지 않는다. */
     const val MODEL_VER = "sface:1"
 
-    /** 진행 위치의 훑기 판(PhotoWordsRules.Progress.table). MODEL_VER를 올릴 때 같이 올리면 처음부터 다시 훑는다. */
-    const val SCAN = 1
+    /** 진행 위치의 훑기 판(PhotoWordsRules.Progress.table). MODEL_VER를 올릴 때 같이 올리면 처음부터 다시 훑는다. 2 = 작은 얼굴까지(큰 그림으로 찾기, 요청 #5404). */
+    const val SCAN = 2
 
     // ── 한 번 몫·되풀이 상한(설계 3-3절). 2026-12-27 사용자 결정 "배터리, 데이터 아낄 필요 없어": 남은 사진이 있으면 쉬지 않고 이어 한다 ──
 
@@ -39,23 +41,19 @@ object PhotoPeopleRules {
     const val PERIOD_HOURS = 12L
     const val MORE_DELAY_MIN = 0L
     const val BACKOFF_MIN = 10L
+    const val WAIT_MIN = 15L
 
     /** 잠깐 실패(서버·인터넷·모델)를 저절로 다시 해 보는 횟수. 넘으면 다음 주기를 기다린다. */
     const val AUTO_RETRIES = 3
 
-    /** 하루(폰 날짜)에 도는 횟수와 오가는 데이터 상한. 아끼려는 것이 아니라 고장으로 끝없이 되풀이할 때 서버 사용량을 지키는 안전선이다(종일 이어 돌아도 닿지 않는 횟수). */
+    /** 하루(폰 날짜)에 도는 횟수와 오가는 데이터 상한. 아끼려는 것이 아니라 고장으로 끝없이 되풀이할 때 서버 사용량을 지키는 안전선이다(종일 이어 돌아도 닿지 않는 횟수).
+     * 데이터는 2026-12-29 200MB → 20MB(원드라이브 목록·주소 몫 PhotoPeopleDriveRules.DAY_BYTES 포함): 서버에서 나가는 양을 지키려는 것(이슈 #4954)이고, 폰 데이터를 아끼려는 것이 아니다. */
     const val RUNS_PER_DAY = 200
-    const val DAY_BYTES = 200L * 1024 * 1024
+    const val DAY_BYTES = 20L * 1024 * 1024
 
     /** 서버 허용이 없을 때·서버가 거절했을 때 쉬는 시간. 쉬는 동안은 서버에 묻지도 않는다. 꺼짐은 짧게 — 서버에서 켠 뒤 앱을 열면 곧 시작하게(하루였을 때는 켜고도 하루를 기다렸다). */
     const val OFF_REST_MS = 60L * 60 * 1000
     const val DENIED_REST_MS = 7L * 24 * 60 * 60 * 1000
-
-    /** 비교하려고 서버에서 받는 얼굴 수 상한(내가 맞다고 한 얼굴·자동으로 붙은 얼굴·이름 없는 묶음 얼굴). */
-    const val REPS_ME = 300
-    const val REPS_AUTO = 300
-    const val REPS_CLUSTER = 400
-    const val HIDDEN_LIMIT = 1000
 
     /** 이름 없는 묶음에 넣는 거리 기준(평균 연결) [추정 — 실기기 숫자로 고친다]. */
     const val T_GROUP = 0.50f
@@ -118,23 +116,40 @@ object PhotoPeopleRules {
         return sb.toString()
     }
 
-    /** 서버가 준 '\x…' → 숫자값. 모양이 틀리거나 길이가 4의 배수가 아니거나 숫자가 아닌 값이 있으면 null. */
+    /** 서버가 준 '\x…' → 숫자값(두 모양 모두). 모양이 틀리거나 길이가 맞지 않거나 숫자가 아닌 값이 있으면 null. */
     fun unhex(s: String?): FloatArray? {
         if (s == null || !HEX.matches(s)) return null
-        val n = (s.length - 2) / 2
-        if (n % 4 != 0) return null
-        val bytes = ByteArray(n) { ((Character.digit(s[2 + it * 2], 16) shl 4) or Character.digit(s[3 + it * 2], 16)).toByte() }
-        val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
-        val out = FloatArray(n / 4) { buf.getFloat() }
+        return vectorOf(ByteArray((s.length - 2) / 2) { ((Character.digit(s[2 + it * 2], 16) shl 4) or Character.digit(s[3 + it * 2], 16)).toByte() })
+    }
+
+    /** 서버 칸의 바이트 → 숫자값. 128바이트 = 작은 모양(PhotoPeopleSmall), 그 밖 = 옛 모양(float32). 서버에 두 모양이 섞여 있어도 함께 견준다. */
+    fun vectorOf(b: ByteArray): FloatArray? {
+        if (b.size == PhotoPeopleSmall.DIM) return PhotoPeopleSmall.big(b)
+        if (b.size < 64 || b.size % 4 != 0) return null
+        val buf = ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN)
+        val out = FloatArray(b.size / 4) { buf.getFloat() }
         return if (out.any { it.isNaN() || it.isInfinite() }) null else out
+    }
+
+    /** 서버로 올리는 모양: 작은 모양 128바이트. */
+    fun smallHex(v: FloatArray): String {
+        val sb = StringBuilder(2 + v.size * 2).append("\\x")
+        for (b in PhotoPeopleSmall.small(v)) {
+            val i = b.toInt() and 0xff
+            sb.append(DIGITS[i ushr 4]).append(DIGITS[i and 15])
+        }
+        return sb.toString()
     }
 
     private const val DIGITS = "0123456789abcdef"
 
     // ── 새 얼굴 자리 정하기 ──
 
-    /** 이번에 찾은 얼굴 하나. id = 사진첩 번호, faceNo = 한 사진 안 순번(큰 얼굴부터 0). */
-    class Fresh(val id: Long, val faceNo: Int, val box: IntArray, val quality: Float, val vec: FloatArray, val day: String?)
+    /** 이번에 찾은 얼굴 하나. id = 사진첩 번호(원드라이브 사진이면 0), faceNo = 한 사진 안 순번(큰 얼굴부터 0), drive = 원드라이브 사진 번호(폰 사진이면 null). */
+    class Fresh(val id: Long, val faceNo: Int, val box: IntArray, val quality: Float, val vec: FloatArray, val day: String?, val drive: String? = null) {
+        val source: String get() = if (drive == null) SOURCE else PhotoPeopleDriveRules.SOURCE
+        val key: String get() = drive ?: "ms:$id"
+    }
 
     /**
      * 비교할 서버 얼굴(메모리에만): 사람 번호 → 그 사람 얼굴 숫자값들, 묶음 번호 → 그 묶음 얼굴 숫자값들.
@@ -144,10 +159,47 @@ object PhotoPeopleRules {
     class Known(
         val people: MutableMap<String, MutableList<FloatArray>> = LinkedHashMap(),
         val clusters: MutableMap<String, MutableList<FloatArray>> = LinkedHashMap(),
-    )
+    ) {
+        /** 기준이 '내가 맞다고 한 얼굴'인 사람들: 폰이 넣는 얼굴은 기준이 되지 않으니 숫자값 없이 올린다. */
+        val mine: MutableSet<String> = HashSet()
+        /** 사람 → 해 → 서버에 숫자값이 있는 얼굴 수(이번에 올린 것 포함). */
+        val years: MutableMap<String, MutableMap<Int, Int>> = HashMap()
+        /** 이번 실행에 숫자값과 함께 올린 얼굴. 이번 실행의 견주기에는 쓰지 않고(기준을 흐리지 않게) 다음 실행부터 쓴다. */
+        val added: MutableMap<String, MutableList<FloatArray>> = HashMap()
+        /** 숫자값을 다시 만들어 달라고 서버가 알려 준 얼굴들. */
+        var need: List<PhotoPeopleSmall.Need> = emptyList()
+        /** 다시 만들지 못한 얼굴(사진이 폰에 없거나 얼굴을 다시 못 찾음): 통째로 새로 받을 때까지 다시 해 보지 않는다. */
+        val gaveUp: MutableSet<String> = HashSet()
+        /** 서버 표시(화면에서 바꾼 것이 있으면 달라진다)와, 이번 실행에 확인했는지, 통째로 받은 때. */
+        var sig: String = ""
+        var fresh: Boolean = false
+        var fullAt: Long = 0L
 
-    /** 얼굴 하나의 자리. state: auto(person) · pending(cand) · cluster(cluster). 폰은 me·ignored를 쓰지 않는다. */
-    class Placed(val face: Fresh, val state: String, val person: String?, val cluster: String?, val cand: String?)
+        fun countYear(person: String, year: Int) { years.getOrPut(person) { HashMap() }.merge(year, 1, Int::plus) }
+
+        /** 서버와 어긋났을 수 있음: 다음에 쓸 때 사람 쪽과 살아 있는 묶음 번호를 다시 받는다. */
+        fun distrust() { sig = ""; fresh = false }
+
+        /** 이 사람에 자동으로 붙는 얼굴의 숫자값을 서버에 남길까(서버의 정리와 같은 상한 — 넘는 것은 처음부터 올리지 않는다). 남기면 센다. */
+        fun keepFor(person: String, v: FloatArray, day: String?): Boolean {
+            if (person in mine) return false
+            val year = day?.take(4)?.toIntOrNull() ?: 0
+            val n = (people[person]?.size ?: 0) + (added[person]?.size ?: 0)
+            if (n >= PhotoPeopleSmall.PERSON_KEEP && (years[person]?.get(year) ?: 0) >= PhotoPeopleSmall.YEAR_KEEP) return false
+            added.getOrPut(person) { ArrayList() } += v
+            countYear(person, year)
+            return true
+        }
+
+        /** 묶음에 얼굴을 더한다. 숫자값을 남기는 것은 묶음마다 GROUP_KEEP개까지. */
+        fun join(cluster: String, v: FloatArray): Boolean {
+            val list = clusters.getOrPut(cluster) { ArrayList() }
+            return (list.size < PhotoPeopleSmall.GROUP_KEEP).also { if (it) list += v }
+        }
+    }
+
+    /** 얼굴 하나의 자리. state: auto(person) · pending(cand) · cluster(cluster). 폰은 me·ignored를 쓰지 않는다. keep = 숫자값도 서버에 올린다. */
+    class Placed(val face: Fresh, val state: String, val person: String?, val cluster: String?, val cand: String?, val keep: Boolean = true)
 
     class Plan(val newClusters: List<String>, val rows: List<Placed>)
 
@@ -163,7 +215,9 @@ object PhotoPeopleRules {
         val loose = ArrayList<Fresh>()
         for (f in faces) {
             val spot = spot(f.vec, known, emptySet())
-            if (spot == null) loose += f else rows += Placed(f, spot.state, spot.person, spot.cluster, spot.cand)
+            if (spot == null) { loose += f; continue }
+            val keep = if (spot.person != null) known.keepFor(spot.person, f.vec, f.day) else spot.keep
+            rows += Placed(f, spot.state, spot.person, spot.cluster, spot.cand, keep)
         }
         val created = ArrayList<String>()
         if (loose.isNotEmpty()) {
@@ -171,19 +225,18 @@ object PhotoPeopleRules {
             val ids = HashMap<Int, String>()
             for ((i, f) in loose.withIndex()) {
                 val id = ids.getOrPut(labels[i]) { newId().lowercase(Locale.ROOT).also { require(UUID.matches(it)); created += it } }
-                rows += Placed(f, "cluster", null, id, null)
-                known.clusters.getOrPut(id) { ArrayList() } += f.vec
+                rows += Placed(f, "cluster", null, id, null, known.join(id, f.vec))
             }
         }
         return Plan(created, rows)
     }
 
-    private class Spot(val state: String, val person: String?, val cluster: String?, val cand: String?)
+    private class Spot(val state: String, val person: String?, val cluster: String?, val cand: String?, val keep: Boolean = true)
 
     /**
      * 얼굴 하나의 자리: 아는 사람(auto) · 묻기(pending + 후보) · 이미 있는 묶음(cluster). 어디에도 가깝지 않으면 null(부른 쪽이 새 묶음으로 모은다).
      * nots = 이 얼굴이 아니라고 한 사람들 — 자동 추가와 묻기 둘 다에서 뺀다(칸 약속 '폰이 지킬 것' 1). null = 모름 → 사람과는 견주지 않는다.
-     * 이미 있는 묶음에 넣으면 known에도 더한다(같은 실행의 다음 얼굴이 이어 붙게).
+     * 이미 있는 묶음에 넣으면 known에도 더한다(같은 실행의 다음 얼굴이 이어 붙게 — 묶음마다 GROUP_KEEP개까지).
      */
     private fun spot(v: FloatArray, known: Known, nots: Set<String>?): Spot? {
         if (nots != null) {
@@ -200,8 +253,7 @@ object PhotoPeopleRules {
             }
         }
         val c = nearestCluster(v, known) ?: return null
-        known.clusters.getValue(c) += v
-        return Spot("cluster", null, c, null)
+        return Spot("cluster", null, c, null, known.join(c, v))
     }
 
     private fun nearestCluster(v: FloatArray, known: Known): String? {
@@ -229,47 +281,52 @@ object PhotoPeopleRules {
     private const val FACES_Q = REST + "app_photo_faces?workspace_id=eq."
     private const val VER_Q = "&model_ver=eq.$MODEL_VER"
 
-    /** 이 사진들 가운데 이미 얼굴 줄이 있는 것(다시 올리지 않으려고). 사진 열쇠만 받는다. */
+    /** 이 사진들에 이미 있는 얼굴 줄의 순번과 상자(같은 얼굴을 두 줄로 만들지 않으려고). 숫자값·사람 번호는 받지 않는다. */
     fun seenUrl(workspaceId: String, ids: List<Long>): String {
         require(UUID.matches(workspaceId) && ids.size in 1..CHUNK && ids.all { it >= 0 })
-        return FACES_Q + workspaceId + "&source=eq.$SOURCE" + VER_Q + "&select=item_key&item_key=in.(" + ids.joinToString(",") { "ms:$it" } + ")"
+        return FACES_Q + workspaceId + "&source=eq.$SOURCE" + VER_Q + "&select=item_key,face_no,box&item_key=in.(" + ids.joinToString(",") { "ms:$it" } + ")"
     }
 
-    enum class Reps(val state: String, val key: String, val tail: String) {
-        ME("me", "person_id", "&order=quality.desc.nullslast&limit=$REPS_ME"),
-        AUTO("auto", "person_id", "&order=quality.desc.nullslast&limit=$REPS_AUTO"),
-        CLUSTER("cluster", "cluster_id", "&cluster_id=not.is.null&order=created_at.desc&limit=$REPS_CLUSTER"),
+    /** 이 원드라이브 사진들 가운데 이미 얼굴 줄이 있는 것. 번호에 '!'·'.'가 있어 따옴표로 싼다. */
+    fun seenDriveUrl(workspaceId: String, ids: List<String>): String {
+        require(UUID.matches(workspaceId) && ids.size in 1..PhotoPeopleDriveRules.URLS && ids.all(PhotoPeopleDriveRules::isId))
+        return FACES_Q + workspaceId + SEEN_DRIVE + ids.joinToString(",") { "%22$it%22" } + ")"
     }
 
-    /** 비교할 얼굴 받기: 사람(또는 묶음) 번호와 숫자값만. 이름·상자·사진 열쇠는 받지 않는다. */
-    fun repsUrl(workspaceId: String, kind: Reps): String {
+    private const val SEEN_DRIVE = "&source=eq.${PhotoPeopleDriveRules.SOURCE}$VER_Q&select=item_key&item_key=in.("
+    private const val DRIVE_ID = "%22[A-Za-z0-9!_.-]{1,200}%22"
+
+    private val SEEN_URL = Regex("^" + Regex.escape(FACES_Q) + UUID_RE + Regex.escape("&source=eq.$SOURCE$VER_Q&select=item_key,face_no,box&item_key=in.(") + "ms:\\d{1,18}(,ms:\\d{1,18}){0,${CHUNK - 1}}\\)$")
+
+    private val SEEN_DRIVE_URL = Regex("^" + Regex.escape(FACES_Q) + UUID_RE + Regex.escape(SEEN_DRIVE) + DRIVE_ID + "(," + DRIVE_ID + "){0,${PhotoPeopleDriveRules.URLS - 1}}\\)$")
+
+    /** 숫자값이 비어 다시 만들 원드라이브 얼굴을 묻는 두 주소(폰 사진 것은 서버 함수가 need로 알려 준다): 자리 없는 얼굴, 내가 정한 얼굴(기준이 충분한 사람 full은 뺀다). */
+    fun looseDriveUrl(workspaceId: String): String {
         require(UUID.matches(workspaceId))
-        return FACES_Q + workspaceId + VER_Q + "&state=eq." + kind.state + "&embedding=not.is.null&select=" + kind.key + ",embedding" + kind.tail
+        return FACES_Q + workspaceId + EMPTY_DRIVE + LOOSE_Q + "&select=id,item_key,box,taken_day,person_id&order=created_at.asc&limit=${PhotoPeopleDriveRules.URLS}"
     }
 
-    /** 숨긴 묶음(안 모으기) 번호. */
-    fun hiddenUrl(workspaceId: String): String {
-        require(UUID.matches(workspaceId))
-        return REST + "app_photo_clusters?workspace_id=eq." + workspaceId + "&hidden_at=not.is.null&select=id&limit=$HIDDEN_LIMIT"
+    fun mineDriveUrl(workspaceId: String, full: List<String>): String {
+        require(UUID.matches(workspaceId) && full.size <= PhotoPeopleDriveRules.FULL_MAX && full.all { UUID.matches(it) })
+        return FACES_Q + workspaceId + EMPTY_DRIVE + "&state=eq.me" + (if (full.isEmpty()) "" else "&person_id=not.in.(" + full.joinToString(",") + ")") + MINE_TAIL
     }
 
-    private val SEEN_URL = Regex("^" + Regex.escape(FACES_Q) + UUID_RE + Regex.escape("&source=eq.$SOURCE$VER_Q&select=item_key&item_key=in.(") + "ms:\\d{1,18}(,ms:\\d{1,18}){0,${CHUNK - 1}}\\)$")
+    private const val EMPTY_DRIVE = "&source=eq.${PhotoPeopleDriveRules.SOURCE}$VER_Q&embedding=is.null"
+    private const val MINE_TAIL = "&select=id,item_key,box,taken_day,person_id&order=quality.desc.nullslast,id&limit=100"
+    private val MINE_DRIVE_URL = Regex(
+        "^" + Regex.escape(FACES_Q) + UUID_RE + Regex.escape("$EMPTY_DRIVE&state=eq.me") + "(&person_id=not\\.in\\.\\($UUID_RE(,$UUID_RE){0,${PhotoPeopleDriveRules.FULL_MAX - 1}}\\))?" + Regex.escape(MINE_TAIL) + "$",
+    )
 
     private fun isGetUrl(url: String): Boolean {
-        if (SEEN_URL.matches(url)) return true
-        val ws = when {
-            url.startsWith(FACES_Q) -> url.substring(FACES_Q.length).take(36)
-            url.startsWith(REST + "app_photo_clusters?workspace_id=eq.") -> url.substring((REST + "app_photo_clusters?workspace_id=eq.").length).take(36)
-            else -> return false
-        }
-        if (!UUID.matches(ws)) return false
-        return url == hiddenUrl(ws) || url == looseUrl(ws) || Reps.entries.any { url == repsUrl(ws, it) }
+        if (SEEN_URL.matches(url) || SEEN_DRIVE_URL.matches(url) || MINE_DRIVE_URL.matches(url)) return true
+        val ws = if (url.startsWith(FACES_Q)) url.substring(FACES_Q.length).take(36) else return false
+        return UUID.matches(ws) && (url == looseUrl(ws) || url == looseDriveUrl(ws))
     }
 
     fun allowed(method: String, url: String): Boolean = when (method) {
         "GET" -> isGetUrl(url) || STALE_HIDDEN_URL.matches(url) || NOTS_URL.matches(url)
-        "POST" -> url == FACES_URL || url == CLUSTERS_URL
-        "PATCH" -> IGNORE_URL.matches(url) || SEAT_URL.matches(url)
+        "POST" -> url == FACES_URL || url == CLUSTERS_URL || url == PhotoPeopleSmall.KNOWN_URL || url == PhotoPeopleSmall.TRIM_URL || url == PhotoPeopleDriveRules.URL
+        "PATCH" -> IGNORE_URL.matches(url) || SEAT_URL.matches(url) || FILL_URL.matches(url)
         "DELETE" -> DROP_URL.matches(url)
         else -> false
     }
@@ -278,11 +335,14 @@ object PhotoPeopleRules {
     fun allowedBody(method: String, url: String, body: String?): Boolean? = when {
         url == FACES_URL -> method == "POST" && allowedFacesBody(body)
         url == CLUSTERS_URL -> method == "POST" && allowedClustersBody(body)
+        // 원드라이브 사진 목록·작은 그림 주소 읽기(PhotoPeopleDriveRules의 세 모양만).
+        url == PhotoPeopleDriveRules.URL -> method == "POST" && PhotoPeopleDriveRules.allowedBody(body)
         isGetUrl(url) || STALE_HIDDEN_URL.matches(url) || NOTS_URL.matches(url) -> method == "GET" && body == null
         IGNORE_URL.matches(url) -> method == "PATCH" && body == IGNORE_BODY
         SEAT_URL.matches(url) -> method == "PATCH" && allowedSeatBody(body)
+        FILL_URL.matches(url) -> method == "PATCH" && allowedFillBody(body)
         DROP_URL.matches(url) -> method == "DELETE" && body == null
-        else -> null
+        else -> PhotoPeopleSmall.allowedBody(method, url, body)
     }
 
     // ── 서버로 보낼 줄 ──
@@ -298,8 +358,8 @@ object PhotoPeopleRules {
     fun facesBody(workspaceId: String, rows: List<Placed>): String {
         require(UUID.matches(workspaceId) && rows.isNotEmpty())
         return rows.joinToString(",", "[", "]") { r ->
-            "{\"workspace_id\":\"$workspaceId\",\"source\":\"$SOURCE\",\"item_key\":\"ms:${r.face.id}\",\"face_no\":${r.face.faceNo}" +
-                ",\"box\":[" + r.face.box.joinToString(",") + "],\"embedding\":" + q(hex(r.face.vec)) +
+            "{\"workspace_id\":\"$workspaceId\",\"source\":\"${r.face.source}\",\"item_key\":\"${r.face.key}\",\"face_no\":${r.face.faceNo}" +
+                ",\"box\":[" + r.face.box.joinToString(",") + "],\"embedding\":" + q(if (r.keep) smallHex(r.face.vec) else null) +
                 ",\"model_ver\":\"$MODEL_VER\",\"quality\":" + String.format(Locale.ROOT, "%.3f", r.face.quality.coerceIn(0f, 1f)) +
                 ",\"state\":\"${r.state}\",\"person_id\":" + q(r.person) + ",\"cluster_id\":" + q(r.cluster) + ",\"cand_person_id\":" + q(r.cand) +
                 ",\"taken_day\":" + q(r.face.day) + "}"
@@ -331,7 +391,7 @@ object PhotoPeopleRules {
     }
 
     /**
-     * 얼굴 줄 본문 검사: 같은 작업공간의 폰 사진 얼굴만, 폰이 쓰는 세 상태(auto·pending·cluster)와 그에 맞는 연결 한 칸만.
+     * 얼굴 줄 본문 검사: 같은 작업공간의 폰·원드라이브 사진 얼굴만, 폰이 쓰는 세 상태(auto·pending·cluster)와 그에 맞는 연결 한 칸만.
      * 사용자가 정하는 상태(me)·안 모으기(ignored)·다른 출처·다른 칸은 보내지 않는다(고치기는 화면만 한다).
      */
     fun allowedFacesBody(body: String?): Boolean {
@@ -344,15 +404,20 @@ object PhotoPeopleRules {
             val w = MiniJson.str(o["workspace_id"]) ?: return false
             if (!UUID.matches(w) || (ws != null && ws != w)) return false
             ws = w
-            if (o["source"] != SOURCE || o["model_ver"] != MODEL_VER) return false
-            if (!ITEM_KEY.matches(MiniJson.str(o["item_key"]) ?: "")) return false
+            if (o["model_ver"] != MODEL_VER) return false
+            val key = MiniJson.str(o["item_key"]) ?: return false
+            when (o["source"]) {
+                SOURCE -> if (!ITEM_KEY.matches(key)) return false
+                PhotoPeopleDriveRules.SOURCE -> if (!PhotoPeopleDriveRules.isId(key)) return false
+                else -> return false
+            }
             val no = MiniJson.num(o["face_no"]) ?: return false
-            if (no != Math.floor(no) || no < 0 || no >= PhotoFaceRules.MAX_FACES) return false
+            if (no != Math.floor(no) || no < 0 || no > PhotoPeopleSmall.NO_MAX) return false
             val box = MiniJson.list(o["box"]) ?: return false
             if (box.size != 4) return false
             val b = box.map { v -> (MiniJson.num(v) ?: return false).also { if (it != Math.floor(it) || it < 0 || it > 1000) return false } }
             if (b[2] <= b[0] || b[3] <= b[1]) return false
-            if (unhex(MiniJson.str(o["embedding"])) == null) return false
+            if (o["embedding"] != null && unhex(MiniJson.str(o["embedding"])) == null) return false
             val quality = MiniJson.num(o["quality"]) ?: return false
             if (quality < 0.0 || quality > 1.0) return false
             val links = listOf("person_id", "cluster_id", "cand_person_id").map { k ->
@@ -417,31 +482,31 @@ object PhotoPeopleRules {
         return list.any { it == FEATURE }
     }
 
-    /** 이미 얼굴 줄이 있는 사진 번호. 모양이 틀리면 null. */
-    fun seenIds(body: String?): Set<Long>? {
+    /** 사진 번호별로 이미 있는 얼굴들. 모양이 틀리면 null. */
+    fun seenFaces(body: String?): Map<Long, List<PhotoPeopleSmall.Seen>>? {
         val list = MiniJson.list(MiniJson.parse(body)) ?: return null
-        val out = HashSet<Long>()
+        val out = HashMap<Long, MutableList<PhotoPeopleSmall.Seen>>()
         for (o in list) {
-            val k = MiniJson.str(MiniJson.obj(o)?.get("item_key")) ?: return null
-            if (!ITEM_KEY.matches(k)) continue
-            out += k.substring(3).toLong()
+            val m = MiniJson.obj(o) ?: return null
+            val id = photoId(MiniJson.str(m["item_key"]) ?: return null) ?: continue
+            val no = MiniJson.num(m["face_no"])?.toInt() ?: return null
+            val box = MiniJson.list(m["box"])?.map { MiniJson.num(it)?.toInt() ?: return null } ?: return null
+            if (box.size != 4) return null
+            out.getOrPut(id) { ArrayList() } += PhotoPeopleSmall.Seen(no, box.toIntArray())
         }
         return out
     }
 
-    /** 비교할 얼굴 답을 known에 더한다(숨긴 묶음은 뺀다). 모양이 틀리면 false. 깨진 줄은 그 줄만 건너뛴다. */
-    fun addReps(known: Known, kind: Reps, body: String?, hidden: Set<String> = emptySet()): Boolean {
-        val list = MiniJson.list(MiniJson.parse(body)) ?: return false
-        val into = if (kind == Reps.CLUSTER) known.clusters else known.people
-        for (o in list) {
-            val m = MiniJson.obj(o) ?: return false
-            val id = MiniJson.str(m[kind.key])?.lowercase(Locale.ROOT)?.takeIf { UUID.matches(it) } ?: continue
-            if (kind == Reps.CLUSTER && id in hidden) continue
-            val v = unhex(MiniJson.str(m["embedding"])) ?: continue
-            into.getOrPut(id) { ArrayList() } += v
-        }
-        return true
+    /** 이미 얼굴 줄이 있는 원드라이브 사진 번호. 모양이 틀리면 null. */
+    fun seenDriveIds(body: String?): Set<String>? {
+        val list = MiniJson.list(MiniJson.parse(body)) ?: return null
+        return list.mapTo(HashSet()) { MiniJson.str(MiniJson.obj(it)?.get("item_key")) ?: return null }
     }
+
+    /** 사진 열쇠 'ms:<번호>' → 번호. 아니면 null. */
+    fun photoId(key: String?): Long? = if (key != null && ITEM_KEY.matches(key)) key.substring(3).toLong() else null
+
+    fun isId(s: String): Boolean = UUID.matches(s)
 
     fun hiddenIds(body: String?): Set<String>? {
         val list = MiniJson.list(MiniJson.parse(body)) ?: return null
@@ -477,6 +542,8 @@ object PhotoPeopleRules {
     enum class End {
         /** 서버 허용(photo_people)이 꺼져 있음: 아무것도 하지 않고 OFF_REST_MS 쉰다. */
         Off,
+        /** 서버에 작은 저장 함수가 아직 없음(404 — DB 적용 전이거나 되돌림): 사진을 훑지 않고 OFF_REST_MS 쉰다. */
+        NotReady,
         /** 서버가 쓰기를 거절(403): DENIED_REST_MS 쉰다. */
         Denied,
         /** 사진 접근·로그인 없음, 쉬는 중: 사용자가 앱에서 풀거나 시간이 지나야 한다. */
@@ -486,6 +553,8 @@ object PhotoPeopleRules {
         Capped,
         Finished,
         Leftover,
+        /** 원드라이브가 바쁨·잠깐 못 받음: WAIT_MIN 뒤에 이어 한다. */
+        Wait,
         ListFailed,
         SendFailed,
         ModelFailed,
@@ -494,22 +563,23 @@ object PhotoPeopleRules {
     }
 
     enum class Verdict { Success, Retry }
-    data class Decision(val verdict: Verdict, val chain: Boolean)
+    data class Decision(val verdict: Verdict, val chain: Boolean, val delayMin: Long = MORE_DELAY_MIN)
 
     /**
      * 끝 모양 → 다음 일. 남았으면 조금 뒤 이어 하고, 잠깐 실패는 AUTO_RETRIES번까지만 다시 한다(attempts = 0부터, WorkManager runAttemptCount).
      * 꺼짐·거절·막힘·오늘 몫 끝은 다시 시도도 이어 하기도 없다.
      */
     fun decide(end: End, attempts: Int): Decision = when (end) {
-        End.Off, End.Denied, End.Blocked, End.SignedOut, End.Capped, End.Finished, End.Busy -> Decision(Verdict.Success, false)
+        End.Off, End.NotReady, End.Denied, End.Blocked, End.SignedOut, End.Capped, End.Finished, End.Busy -> Decision(Verdict.Success, false)
         End.Leftover -> Decision(Verdict.Success, true)
+        End.Wait -> Decision(Verdict.Success, true, WAIT_MIN)
         End.ListFailed, End.SendFailed, End.ModelFailed, End.Crashed ->
             Decision(if (attempts < AUTO_RETRIES - 1) Verdict.Retry else Verdict.Success, false)
     }
 
     /** 끝난 뒤 쉴 시간(ms). 0 = 쉬지 않음. */
     fun restAfter(end: End): Long = when (end) {
-        End.Off -> OFF_REST_MS
+        End.Off, End.NotReady -> OFF_REST_MS
         End.Denied -> DENIED_REST_MS
         else -> 0L
     }
@@ -517,42 +587,40 @@ object PhotoPeopleRules {
     fun endOf(sent: Sent): End = when (sent) {
         Sent.SignedOut -> End.SignedOut
         Sent.Denied -> End.Denied
+        Sent.Failed("http_404") -> End.NotReady
         else -> End.SendFailed
     }
 
     // ── 한 몫(사진 CHUNK장) 올리기: 서버 요청 순서·다시 하기 규칙(안드로이드 없이 시험) ──
 
     /** 서버 요청 하나: 주소·본문은 작업공간 번호를 받아 만든다(prefer = Prefer 머리글, 읽기는 null). */
-    class Ask(val method: String, val prefer: String?, val build: (String) -> Pair<String, String?>)
+    class Ask(val method: String, val prefer: String?, val slow: Boolean = false, val build: (String) -> Pair<String, String?>)
 
     /**
-     * 비교할 얼굴을 서버에서 받는다(숨긴 묶음 → 내가 맞다고 한 얼굴 → 자동 얼굴 → 묶음 얼굴). 받지 못하면 그 까닭.
-     * 자동 얼굴은 내가 맞다고 한 얼굴이 없는 사람에게만 기준으로 쓴다.
+     * 견줄 얼굴을 준비한다(holder[0] = 폰 사본에서 읽은 것, 없으면 null). 이번 실행에 이미 확인했으면 아무것도 묻지 않는다.
+     * 서버에 표시만 물어 같으면 사본을 그대로 쓰고, 다르면 사람 쪽만, 사본이 없으면 통째로 받는다. 받지 못하면 그 까닭.
+     * 내가 맞다고 한 얼굴이 있는 사람은 그것만, 없는 사람은 자동 얼굴을 기준으로 쓴다(서버가 골라 준다). 숨긴 묶음은 오지 않는다.
      */
-    fun loadKnown(call: (Ask) -> Reply): Pair<Known?, Sent> {
-        val h = call(Ask("GET", null) { hiddenUrl(it) to null })
-        sent(h).let { if (it != Sent.Ok) return null to it }
-        val hidden = hiddenIds(h.body) ?: return null to Sent.Failed("shape")
-        val known = Known()
-        val auto = Known()
-        for (kind in Reps.entries) {
-            val r = call(Ask("GET", null) { repsUrl(it, kind) to null })
-            sent(r).let { if (it != Sent.Ok) return null to it }
-            if (!addReps(if (kind == Reps.AUTO) auto else known, kind, r.body, hidden)) return null to Sent.Failed("shape")
-        }
-        for ((id, list) in auto.people) if (id !in known.people) known.people[id] = list
+    fun loadKnown(holder: Array<Known?>, call: (Ask) -> Reply, nowMs: Long = System.currentTimeMillis()): Pair<Known?, Sent> {
+        val have = holder[0]
+        if (have != null && have.fresh) return have to Sent.Ok
+        val r = call(Ask("POST", null) { PhotoPeopleSmall.KNOWN_URL to PhotoPeopleSmall.knownBody(have?.sig ?: "", have == null) })
+        sent(r).let { if (it != Sent.Ok) return null to it }
+        val known = PhotoPeopleSmall.merge(have, r.body)
+        holder[0] = known ?: return null to Sent.Failed("shape").also { holder[0] = null }
+        if (have == null) known.fullAt = nowMs
         return known to Sent.Ok
     }
 
     /**
      * 얼굴 한 몫을 올린다: 자리 정하기 → 새 묶음 줄 → 얼굴 줄. 가리킨 사람·묶음이 방금 없어졌으면(Stale) 목록을 다시 받아 한 번만 더.
      * 서버가 줄을 받지 않으면(Rejected) 이 몫은 건너뛴다(Ok로 돌려줘 진행 위치가 나아간다 — 같은 줄로 끝없이 막히지 않게).
-     * known은 처음 얼굴이 나올 때 한 번만 받아 실행 동안 메모리에 둔다(holder).
+     * known은 실행마다 한 번만 확인해 메모리에 둔다(holder). 서버와 어긋났을 수 있으면(실패·거절) 다음에 쓸 때 다시 확인한다.
      */
     fun upload(faces: List<Fresh>, holder: Array<Known?>, newId: () -> String, call: (Ask) -> Reply): Sent {
         if (faces.isEmpty()) return Sent.Ok
         for (attempt in 0..1) {
-            val known = holder[0] ?: loadKnown(call).let { (k, s) -> k ?: return s }.also { holder[0] = it }
+            val known = loadKnown(holder, call).let { (k, s) -> k ?: return s }
             val plan = place(faces, known, newId)
             var result: Sent = Sent.Ok
             if (plan.newClusters.isNotEmpty()) {
@@ -562,9 +630,9 @@ object PhotoPeopleRules {
                 result = sent(call(Ask("POST", PREFER_IGNORE) { FACES_URL to facesBody(it, plan.rows) }))
             }
             when (result) {
-                Sent.Stale -> holder[0] = null // 다음 바퀴에서 목록을 다시 받는다
-                Sent.Rejected -> { holder[0] = null; return Sent.Ok }
-                else -> { if (result != Sent.Ok) holder[0] = null; return result }
+                Sent.Stale -> known.distrust() // 다음 바퀴에서 목록을 다시 받는다
+                Sent.Rejected -> { known.distrust(); return Sent.Ok }
+                else -> { if (result != Sent.Ok) known.distrust(); return result }
             }
         }
         return Sent.Failed("stale")
@@ -646,15 +714,32 @@ object PhotoPeopleRules {
         return FACES_Q + workspaceId + LOOSE_Q + "&id=in.(" + ids(faces, TIDY_FACES) + ")"
     }
 
-    fun seatBody(state: String, person: String?, cluster: String?, cand: String?): String =
-        "{\"state\":\"$state\",\"person_id\":" + q(person) + ",\"cluster_id\":" + q(cluster) + ",\"cand_person_id\":" + q(cand) + "}"
+    fun seatBody(state: String, person: String?, cluster: String?, cand: String?, vec: FloatArray? = null): String =
+        "{\"state\":\"$state\",\"person_id\":" + q(person) + ",\"cluster_id\":" + q(cluster) + ",\"cand_person_id\":" + q(cand) +
+            (if (vec == null) "" else ",\"embedding\":" + q(smallHex(vec))) + "}"
+
+    /** 비어 있는 숫자값만 채운다(사람이 정해진 얼굴 하나). 상태·사람은 건드리지 않는다. */
+    fun fillUrl(workspaceId: String, face: String): String {
+        require(UUID.matches(workspaceId) && UUID.matches(face))
+        return FACES_Q + workspaceId + FILL_TAIL + face
+    }
+
+    private const val FILL_TAIL = "&embedding=is.null&state=in.(auto,me)&id=eq."
+    private val FILL_URL = Regex("^" + Regex.escape(FACES_Q) + UUID_RE + Regex.escape(FILL_TAIL) + UUID_RE + "$")
+
+    fun fillBody(vec: FloatArray): String = "{\"embedding\":" + q(smallHex(vec)) + "}"
+
+    private fun allowedFillBody(body: String?): Boolean {
+        val o = MiniJson.obj(MiniJson.parse(body ?: return false)) ?: return false
+        return o.keys == setOf("embedding") && unhex(MiniJson.str(o["embedding"])) != null
+    }
 
     private val SEAT_FIELDS = setOf("state", "person_id", "cluster_id", "cand_person_id")
 
-    /** 자리 주기 본문 검사: 폰이 쓰는 세 상태와 그에 맞는 연결 한 칸만. me·ignored·자리 없는 모양·다른 칸(숫자값·상자)은 보내지 않는다. */
+    /** 자리 주기 본문 검사: 폰이 쓰는 세 상태와 그에 맞는 연결 한 칸만(다시 만든 숫자값은 함께 갈 수 있다 — 비우기는 안 됨). me·ignored·자리 없는 모양·다른 칸은 보내지 않는다. */
     fun allowedSeatBody(body: String?): Boolean {
         val o = MiniJson.obj(MiniJson.parse(body ?: return false)) ?: return false
-        if (o.keys != SEAT_FIELDS) return false
+        if (o.keys - "embedding" != SEAT_FIELDS || ("embedding" in o.keys && unhex(MiniJson.str(o["embedding"])) == null)) return false
         val links = listOf("person_id", "cluster_id", "cand_person_id").map { k ->
             val v = o[k]
             if (v == null) null else (MiniJson.str(v)?.takeIf { UUID.matches(it) } ?: return false)
@@ -732,7 +817,7 @@ object PhotoPeopleRules {
                 val id = newId().lowercase(Locale.ROOT).also { require(UUID.matches(it)) }
                 created += id
                 seats += Seat("cluster", null, id, null, members.map { it.id }, true)
-                known.clusters.getOrPut(id) { ArrayList() } += members.map { it.vec }
+                for (m in members) known.join(id, m.vec)
             }
         }
         return Reseat(created, seats)
@@ -770,7 +855,7 @@ object PhotoPeopleRules {
         val nots = nots(n.body) ?: return Sent.Failed("shape")
         var left = found.map { (id, v) -> Loose(id, v, if (nots.full) null else nots.byFace[id] ?: emptySet()) }
         for (attempt in 0..1) {
-            val known = holder[0] ?: loadKnown(call).let { (k, s) -> k ?: return s }.also { holder[0] = it }
+            val known = loadKnown(holder, call).let { (k, s) -> k ?: return s }
             val plan = reseat(left, known, newId)
             val done = HashSet<String>()
             var result: Sent = Sent.Ok
@@ -787,12 +872,61 @@ object PhotoPeopleRules {
             }
             when (result) {
                 Sent.Ok -> return Sent.Ok
-                Sent.Stale -> { holder[0] = null; left = left.filter { it.id !in done } }
-                Sent.Rejected -> { holder[0] = null; return Sent.Ok }
-                else -> { holder[0] = null; return result }
+                Sent.Stale -> { known.distrust(); left = left.filter { it.id !in done } }
+                Sent.Rejected -> { known.distrust(); return Sent.Ok }
+                else -> { known.distrust(); return result }
             }
             if (left.isEmpty()) return Sent.Ok
         }
         return Sent.Failed("stale")
+    }
+
+    // ── 비워진 숫자값 다시 만들기(요청 #5404): 화면이 옮기거나 뺀 얼굴에 숫자값이 없으면 폰이 그 사진을 다시 읽어 채운다 ──
+
+    /** 다시 읽어 본 결과. vec = 만든 숫자값, null = 그 사진이 폰에 없거나 얼굴을 다시 찾지 못함. */
+    class Filled(val need: PhotoPeopleSmall.Need, val vec: FloatArray?)
+
+    /**
+     * 채운 숫자값을 서버에 적는다. 사람이 정해진 얼굴은 빈 숫자값만 채우고, 자리 없는 얼굴은 '아님' 짝을 빼고 다시 견줘 자리와 함께 적는다.
+     * 다시 찾지 못한 자리 없는 얼굴은 혼자 묶음 하나에 넣는다(크게 보기에서 이름을 붙일 수 있게, 다음 실행이 또 읽지 않게).
+     */
+    fun fill(got: List<Filled>, holder: Array<Known?>, newId: () -> String, call: (Ask) -> Reply): Sent {
+        if (got.isEmpty()) return Sent.Ok
+        val known = loadKnown(holder, call).let { (k, s) -> k ?: return s }
+        var changed = false
+        for (f in got) {
+            if (f.need.person == null) continue
+            val r = if (f.vec == null) Sent.Rejected else sent(call(Ask("PATCH", PREFER_MINIMAL) { fillUrl(it, f.need.id) to fillBody(f.vec) }))
+            when (r) {
+                Sent.Ok -> changed = true
+                Sent.Rejected -> known.gaveUp += f.need.id
+                else -> return r.also { known.distrust() }
+            }
+        }
+        val loose = got.filter { it.need.person == null }.take(TIDY_FACES)
+        if (loose.isNotEmpty()) {
+            val n = call(Ask("GET", null) { notsUrl(it, loose.map { f -> f.need.id }) to null })
+            sent(n).let { if (it != Sent.Ok) return it }
+            val nots = nots(n.body) ?: return Sent.Failed("shape")
+            val vecs = HashMap<String, FloatArray>()
+            for (f in loose) f.vec?.let { vecs[f.need.id] = it }
+            val plan = reseat(vecs.map { (id, v) -> Loose(id, v, if (nots.full) null else nots.byFace[id] ?: emptySet()) }, known, newId)
+            val alone = loose.filter { it.vec == null }.map { Seat("cluster", null, newId().lowercase(Locale.ROOT), null, listOf(it.need.id), true) }
+            val made = plan.newClusters + alone.map { it.cluster!! }
+            if (made.isNotEmpty()) {
+                sent(call(Ask("POST", PREFER_MINIMAL) { CLUSTERS_URL to clustersBody(it, made) })).let { if (it != Sent.Ok) return it.also { known.distrust() } }
+            }
+            for (seat in plan.seats + alone) for (id in seat.faces) {
+                val r = sent(call(Ask("PATCH", PREFER_MINIMAL) { seatUrl(it, listOf(id)) to seatBody(seat.state, seat.person, seat.cluster, seat.cand, vecs[id]) }))
+                // 가리킨 사람·묶음이 방금 없어졌으면(Stale) 이 얼굴은 자리 없는 채로 남아 다음에 다시 온다.
+                if (r == Sent.Rejected) known.gaveUp += id
+                else if (r != Sent.Ok && r != Sent.Stale) return r.also { known.distrust() }
+            }
+            changed = true
+        }
+        val tried = got.map { it.need.id }.toSet()
+        known.need = known.need.filter { it.id !in tried }
+        if (changed) known.distrust() // 채운 얼굴이 기준에 들게 사람 쪽을 다시 받는다(아무것도 바뀌지 않았으면 받지 않는다)
+        return Sent.Ok
     }
 }

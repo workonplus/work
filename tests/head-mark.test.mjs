@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {HEAD_MARK_HTML} from '../app/head-mark.mjs';
+import {HEAD_MARK_HTML,headMarkHtml,setHeadMarkSrc} from '../app/head-mark.mjs';
 // S67-64 UI-윗줄한줄: 폰 화면 윗줄 맨 앞 WORK ON 아이콘은 head-mark.mjs 글자 하나. index.html 두 자리(앱 머리줄·사업 관리 첫 줄)는 같은 글자,
 // 홈은 journal.js가 그 값을 넣는다. 아이콘은 앱 아이콘 그대로, 누르면 라우터 공용 길(data-goto)로 홈.
 const html=readFileSync('app/index.html','utf8');
@@ -18,9 +18,16 @@ test('index.html carries the same mark at the start of the phone head (사업 �
   assert.ok(html.includes('<div id="reportTop" class="toolbar report-top-line"><span class="report-filter-slot">'));
   assert.equal((html.match(/class="head-mark"/g)||[]).length,1,'no hand-written copies');
 });
+test('a picked app icon goes into marks drawn later; the default comes back',()=>{
+  assert.equal(headMarkHtml(),HEAD_MARK_HTML);
+  setHeadMarkSrc('data:image/png;base64,AA$&');
+  assert.equal(headMarkHtml(),HEAD_MARK_HTML.replace('./app-icon.svg',()=>'data:image/png;base64,AA$&'));
+  setHeadMarkSrc(null);
+  assert.equal(headMarkHtml(),HEAD_MARK_HTML);
+});
 test('home head puts the shared mark first',()=>{
-  assert.match(journal,/import \{HEAD_MARK_HTML\} from '\.\/head-mark\.mjs'/);
-  assert.match(journal,/<div class="journal-head">\$\{HEAD_MARK_HTML\}<b class="journal-day-title"/);
+  assert.match(journal,/import \{headMarkHtml\} from '\.\/head-mark\.mjs'/);
+  assert.match(journal,/<div class="journal-head">\$\{headMarkHtml\(\)\}<b class="journal-day-title"/);
   assert.doesNotMatch(journal,/class="head-mark"/);
 });
 test('one style block: phone only, 20px picture, 44px press area, head name 15px/500',()=>{

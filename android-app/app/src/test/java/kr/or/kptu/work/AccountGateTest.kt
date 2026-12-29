@@ -180,7 +180,7 @@ class AccountGateTest {
         val dir = java.nio.file.Files.createTempDirectory("gate").toFile()
         try {
             val f = File(dir, "web-account")
-            f.writeText("v1\nUSER\n$a\n\n1\n") // 0.5.70이 남긴 기록(주소 칸 없음 = workonplus.com)
+            f.writeText("v1\nUSER\n$a\n\n1\n") // 0.5.72가 남긴 기록(주소 칸 없음 = workonplus.com)
             vault.value = null
             val moved = AccountGate(f)
             assertTrue(moved.same(a))

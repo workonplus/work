@@ -3,6 +3,7 @@
 // 그 그리기는 조직보고 창(record-window-view.js 옛 주 모드)이 하고, 한글 파일 옛 주 길(journal-hwpx.js)도 이 읽기를 쓴다.
 // 줄 넣기·고치기·빼기·제안·지난주 가져오기(옛 쓰기 길)는 지웠다. 표 자료는 지우지 않는다. 브라우저 저장소에 아무것도 두지 않는다. 표가 없으면(DB 적용 전) missing.
 import {missingTable} from './feed-model.mjs';
+import {readRows} from './page-reads.mjs';
 
 const TABLE = '/rest/v1/app_weekly_org_lines';
 const COLS = 'id,organization_id,week_start,day,end_day,body,sort_order,state,origin,edited,source_update_ids,source_note_ids,source_status_ids,updated_at';
@@ -15,8 +16,7 @@ export async function readWeekLines({rt = window.KPTURuntime, workspaceId, week,
   if (!ids.length || !workspaceId || !week) return {rows: out};
   try {
     for (let i = 0; i < ids.length; i += 50) {
-      const rows = await rt.api(`${TABLE}?workspace_id=eq.${enc(workspaceId)}&week_start=eq.${enc(week)}&organization_id=in.(${ids.slice(i, i + 50).map(enc).join(',')})&select=${COLS}&order=sort_order.asc&limit=2000`, {singleFlight: false});
-      if (!Array.isArray(rows)) throw new Error('rows');
+      const rows = await readRows(rt, `${TABLE}?workspace_id=eq.${enc(workspaceId)}&week_start=eq.${enc(week)}&organization_id=in.(${ids.slice(i, i + 50).map(enc).join(',')})&select=${COLS}&order=sort_order.asc,id.asc`, {options: {singleFlight: false}});
       for (const r of rows) if (out.has(r.organization_id)) out.get(r.organization_id).push(r);
     }
   } catch (e) { if (missingTable(e)) return {missing: true, rows: out}; throw e; }

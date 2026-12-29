@@ -9,7 +9,7 @@ import java.io.IOException
  * - 웹이 다른 사람이면 앱 쪽 로그인은 그 순간부터 쓰지 않는다(위젯·뒤에서 올리기·받기·공유 저장·찾는 말 모두 WidgetSession 한 곳에서 막힘).
  * - 웹에서 로그아웃하면 앱 쪽 로그인도 끊는다(CUT → 열쇠를 지우면 OUT). 인터넷이 없어도 폰의 열쇠는 바로 지운다.
  * - 웹이 처음부터 로그아웃이면(OUT) 위젯에서만 로그인한 사람을 건드리지 않는다.
- * - 주소가 바뀌면(BRAND-복둥닷컴, 0.5.71) 새 주소의 웹은 처음에 늘 로그아웃이다. 사용자가 로그아웃한 것이 아니므로, 앞 주소에서 로그인했던 사람의
+ * - 주소가 바뀌면(BRAND-복둥닷컴, 0.5.73) 새 주소의 웹은 처음에 늘 로그아웃이다. 사용자가 로그아웃한 것이 아니므로, 앞 주소에서 로그인했던 사람의
  *   앱 쪽 로그인은 그대로 둔다(위젯·뒤에서 올리기가 이어짐). 새 주소에서 다른 사람이 로그인하면 지금처럼 막고, 새 주소에서 로그인했다 나가면 끊는다.
  * 사용자 id와 주소만 둔다(토큰·이름·메일 없음, 백업에서 빠지는 앱 전용 폴더). 안드로이드 API 없이 시험한다(AccountGateTest).
  */
@@ -32,7 +32,7 @@ class AccountGate(private val file: File? = null) {
             return State()
         }
         val web = Web.entries.firstOrNull { it.name == l.getOrNull(1) }
-        val v1 = l.size == 5 && l[0] == "v1" // 0.5.70까지: 주소 칸이 없고 늘 workonplus.com이었다
+        val v1 = l.size == 5 && l[0] == "v1" // 0.5.72까지: 주소 칸이 없고 늘 workonplus.com이었다
         if (!(v1 || (l.size == 6 && l[0] == "v2")) || web == null || (web == Web.USER) != WidgetRules.isUserId(l[2])) return State()
         return State(web, l[2], l[3], l[4] == "1", if (v1) ShellRules.LAST_WEB2_HOST else l[5])
     }

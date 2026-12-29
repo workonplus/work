@@ -10,7 +10,7 @@ import java.io.File
 class ShellRulesTest {
     @Test
     fun homeIsTheNewWeb2Address() {
-        // BRAND-복둥닷컴(0.5.71부터): 처음 여는 주소·위젯 Origin은 bokdoong.com.
+        // BRAND-복둥닷컴(0.5.73부터): 처음 여는 주소·위젯 Origin은 bokdoong.com.
         assertEquals("https://bokdoong.com/work/app/", ShellRules.HOME)
         assertEquals("https://bokdoong.com", WidgetRules.ORIGIN)
         assertTrue(ShellRules.isInternalApp(ShellRules.HOME))
@@ -67,7 +67,7 @@ class ShellRulesTest {
 
     @Test
     fun lastAddressStaysInside() {
-        // 바로 앞 주소(0.5.70까지). 짧은 주소·about은 바깥, www·http·닮은 호스트는 바깥.
+        // 바로 앞 주소(0.5.72까지). 짧은 주소·about은 바깥, www·http·닮은 호스트는 바깥.
         assertTrue(ShellRules.isInternalApp("https://workonplus.com/work/app/"))
         assertTrue(ShellRules.isInternalApp("https://workonplus.com/work/app/?view=calendar"))
         assertTrue(ShellRules.isInternalApp("https://workonplus.com/"))

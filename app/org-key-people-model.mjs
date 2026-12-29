@@ -128,6 +128,19 @@ export function collectRecords({people = [], calls = [], personal = [], telegram
   return out.sort(byNewest).slice(0, limit);
 }
 
+// CC151-B: 이름표 줄 가운데 '지난 기록'에 실제로 보일 수 있는 방·날만([{room_key, day}], 최근 먼저). 목록은 최근 limit줄까지만 그리므로
+// limit번째 방·날과 같은 날까지만 소식을 읽으면 된다(그보다 옛 방·날은 읽어도 목록에서 잘린다). collectRecords가 보는 것과 같은 줄만 센다.
+export function recordPairs(links, limit = RECORD_LIMIT) {
+  const seen = new Map();
+  for (const l of links || []) { const day = dayOf(l?.day); if (l?.room_key && day) seen.set(`${l.room_key}|${day}`, {room_key:l.room_key, day}); }
+  const list = [...seen.values()].sort((a, b) => b.day.localeCompare(a.day) || a.room_key.localeCompare(b.room_key));
+  if (list.length <= limit) return list;
+  const edge = list[limit - 1].day;
+  return list.filter(p => p.day >= edge);
+}
+// 이름표가 그 사람들인 보낸 사람 id('나'는 뺀다).
+export const senderIdsOf = (senders, people) => (senders || []).filter(s => s?.id && !s.is_self && whoIn([s.name, s.auto_name], people).length).map(s => s.id);
+
 // 열린 것(챙길 것 — LEDGER-화면에서빼기 2026-11-25: 원장 약속 줄 없음), 마감 가까운 순(마감 없는 것은 뒤). 줄: {key, kind, id, text, due, people, open}.
 export function collectOpen({people = [], todos = []} = {}, limit = OPEN_LIMIT) {
   if (!people.length) return [];

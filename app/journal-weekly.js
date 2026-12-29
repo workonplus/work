@@ -488,7 +488,7 @@ const LABELS = Object.freeze({requests:word('임원 배정 요청'), summary:wor
 export function weeklyReportText(model) {
   const T = model.titles;
   if (!T) throw new Error('양식 제목(titles)이 없음');
-  const {days} = model, out = [`주간 업무일지 ${shortDay(days[0])} ~ ${shortDay(days[6])}`, `■ 일시 : ${reportDateText(model.start)}`, ''];
+  const {days} = model, out = [`주간 보고 ${shortDay(days[0])} ~ ${shortDay(days[6])}`, `■ 일시 : ${reportDateText(model.start)}`, ''];
   const item = (i, text = i.text) => `- ${shortDay(i.day)} ${requestPrefix(i.requests)}${text}`;
   const gap = (part, key) => part.loading ? '(불러오는 중)' : !part.failed?.length ? '' : part.failed.length < WEEKLY_SOURCES[key].length ? '(일부를 불러오지 못함)' : '(불러오지 못함)';
   const missing = [];

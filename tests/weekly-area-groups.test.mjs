@@ -106,3 +106,25 @@ test('파일을 끝내 열지 못해도 먼저 보여 준 묶음은 남고 실�
   assert.equal(src.failed('2026-11-30'), false);
   assert.deepEqual([...src.groups('2026-11-30', ['사업영역 가'])], [['사업영역 가', '옛 묶음']]);
 });
+
+// CC151-I('1초 안'): 미리 열기는 저장된 칸만 읽어(파일을 열지 않음) 묵은 묶음으로 두고, 들어오면 그것으로 바로 그린 뒤 새로 읽어 다를 때만 알린다.
+test('peek: 저장된 칸으로 안 묶음은 기다림 없이 쓰고, 들어오면 뒤에서 새로 읽는다', async () => {
+  const calls = [], told = [], rows = [{area: '가상 묶음', task: '가'}];
+  const src = createWeekGroupSource({load: async (week, o) => { calls.push(!!o.savedOnly); return {status: 'ready', rows, places: null}; }, onChange: w => told.push(w)});
+  await src.peek('2026-12-28');
+  assert.deepEqual(calls, [true]); assert.deepEqual(told, [], '미리 읽은 것으로 화면을 부르지 않는다');
+  assert.equal(src.pending('2026-12-28'), false);
+  assert.deepEqual([...src.groups('2026-12-28', ['가'])], [['가', '가상 묶음']]);
+  await src.ensure('2026-12-28');
+  assert.deepEqual(calls, [true, false]); assert.deepEqual(told, [], '같으면 다시 그리지 않는다');
+  await src.peek('2026-12-28'); assert.equal(calls.length, 2, '이미 아는 주는 다시 묻지 않는다');
+});
+test('peek: 저장된 칸으로 모르거나 읽지 못했으면 두지 않는다(들어올 때 전처럼 기다린다)', async () => {
+  for (const load of [async () => ({status: 'unknown', guess: null}), async () => { throw new Error('x'); }]) {
+    let first = true;
+    const src = createWeekGroupSource({load: (w, o) => { if (first) { first = false; return load(); } return new Promise(() => {}); }});
+    await src.peek('2026-12-28');
+    assert.equal(src.failed('2026-12-28'), false); assert.equal(src.status('2026-12-28'), null);
+    assert.equal(src.pending('2026-12-28'), true);
+  }
+});

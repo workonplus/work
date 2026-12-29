@@ -1800,12 +1800,18 @@ button.row-act:disabled{ opacity:.5; cursor:default; }
    글자 굵기·양옆 여백(✓ 자리)을 네 상태가 같이 써서 폭이 바뀌지 않는다. 화면별 글자색 규칙(.mind-act 등)보다 앞서도록 색·바탕만 !important. */
 button[data-save-state]:not(.primary){ position:relative; padding-inline:var(--kptu-space-4); font-weight:var(--ds-weight-medium); }
 button.row-act[data-save-state]{ min-height:var(--ds-compact-height-sm); padding-inline:var(--kptu-space-4); font-weight:var(--ds-weight-medium); }
+/* 큰 [저장](.primary, 창 아래 줄)은 켜졌을 때 모양 그대로이고, 꺼졌을 때만 작은 단추와 같은 모양이 된다(테두리 자리는 남겨 폭이 같다). .primary를 두 번 쓴 것은 아래 '창 아래 단추' 규칙보다 앞서기 위해서다. */
 button[data-save-state="on"]:not(.primary){ color:var(--kptu-primary-ink) !important; background:var(--kptu-primary-soft) !important; }
 button[data-save-state]:not([data-save-state="on"],.primary){ color:var(--kptu-muted) !important; background:none !important; cursor:default; }
+button.primary[data-save-state]{ position:relative; }
+button.primary.primary[data-save-state]:not([data-save-state="on"]){ color:var(--kptu-muted) !important; background:none !important; border-color:transparent !important; box-shadow:none !important; cursor:default; }
 button[data-save-state="busy"],button[data-save-state="off"]{ opacity:.5; }
 button[data-save-state="busy"]{ cursor:progress; }
 button[data-save-state="saved"]{ opacity:1 !important; } /* 못 누르는 단추 공용 흐림(aria-disabled)보다 앞서 읽히게 */
 button[data-save-state="saved"]::before{ content:"✓"; content:"✓" / ""; position:absolute; left:var(--kptu-space-1); top:50%; transform:translateY(-50%); line-height:1; }
+/* 단축키 글자(Ctrl+↵, 위 UI-엔터저장)와 ✓는 같은 ::before를 쓴다(::after는 44px 누르는 범위). 커서가 칸에 있는 동안은 같은 폭의 자리에 번갈아 넣어 폭이 바뀌지 않게. */
+button[data-save-state][data-enter-hint]::before{ display:inline-block; width:4.2em; white-space:nowrap; text-align:right; }
+button[data-save-state="saved"][data-enter-hint]::before{ position:static; transform:none; line-height:0; opacity:1; }
 
 /* UI-줄꼬리표(S49-20, 요청함 11/04 00:17): '제목 + 오른쪽 작은 꼬리표(폴더 이름·날짜 등)' 줄의 꼬리표는 줄어들지 않고 온전히 보인다.
    제목만 남은 폭에서 …로 줄고, 꼬리표 자신이 아주 길 때만 8글자(8em)까지 보인 뒤 …로 줄인다. 새 꼬리표는 class="row-tail"만 붙인다. */
@@ -2240,7 +2246,7 @@ button.ds-chip[data-dot-toggle][aria-pressed="false"] > .ui-color-dot{ backgroun
    그래서 묶음 모양(display)은 여기서 정하지 않는다 — 글 머리 묶음(.rh-head)만 flow-root, 머리 줄은 제 모양(flex) 그대로. */
 .kptu-follow-pane{ --rh-top:0px; }
 .rh-head{ display:flow-root; }
-[data-rh-head]{ position:sticky; top:var(--rh-top,var(--kptu-stick-top,0px)); z-index:3; background:var(--kptu-bg); transition:opacity .15s ease, visibility 0s linear 0s; }
+[data-rh-head]{ position:sticky; top:var(--rh-top,var(--kptu-stick-top,0px)); z-index:3; background:var(--ds-read-bg,var(--kptu-bg)); transition:opacity .15s ease, visibility 0s linear 0s; }
 [data-rh-bar]{ position:sticky; top:calc(var(--rh-top,var(--kptu-stick-top,0px)) + var(--rh-head-h,0px)); z-index:3; transition:opacity .15s ease, visibility 0s linear 0s; }
 [data-rh-stuck] > [data-rh-head]{ box-shadow:0 var(--ds-line-width,.5px) 0 var(--ds-line,var(--kptu-border)); }
 /* RH5(2026-12-20 사용자 요청 "너무 길어, 영문 제목은 안 보여줘도 돼"): 위로 밀어 다시 나온 글 머리는 제목 한 줄, 원제 없음. 맨 위 제자리는 그대로.

@@ -4,7 +4,7 @@
 
 ## 1. 받는 문
 
-- 매니페스트는 `android-app/app/src/github/AndroidManifest.xml` 한 곳. 호스트 `bokdoong.com`(0.5.71부터)·`workonplus.com`·`work.bokdoong.com`, 경로 `/work/app/` 정확히 하나, `https`만. 플레이 판은 받지 않는다(`docs/design/play-store-workonplus.md`의 방침).
+- 매니페스트는 `android-app/app/src/github/AndroidManifest.xml` 한 곳. 호스트 `bokdoong.com`(0.5.73부터)·`workonplus.com`·`work.bokdoong.com`, 경로 `/work/app/` 정확히 하나, `https`만. 플레이 판은 받지 않는다(`docs/design/play-store-workonplus.md`의 방침).
 - 공유 화면(`share.workonplus.com/work/share/`)·로그인 화면(`/work/app/login/`)·로그인 복귀 화면(`/work/app/native-callback.html`)은 경로가 달라 받지 않는다. `nojoplus.com`은 이전 안내 한 장이라 넣지 않았다. 다시 지은 주소는 늘 새 주소 `bokdoong.com`이다(BRAND-복둥닷컴).
 - 안드로이드는 물음표 뒤로는 가르지 못한다. 그래서 물음표 뒤는 앱이 판단한다(2절).
 

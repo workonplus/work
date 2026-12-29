@@ -11,7 +11,7 @@ package kr.or.kptu.work
  *     '{"type":"app-icon","face":"00","bg":"ink"}'   바꾸기(같은 뜻의 JSON 하나)
  *     face = 00~06, bg = own(그림의 제 바탕)·ink·green·khaki·ochre·chestnut. 표에 없는 값은 거절한다.
  * - 앱 → 웹: 'app-icon:state:{"face":"00","bg":"ink"}'(지금 켜진 아이콘. 묻거나 바꾼 뒤), 'app-icon:bad'(표에 없는 값), 'app-icon:fail'(폰이 바꾸지 못함 — 앞 아이콘 그대로).
- * - 웹은 사용자 에이전트 표시(UA)로 이 기능이 있는 판(0.5.71부터)인지 안다.
+ * - 웹은 사용자 에이전트 표시(UA)로 이 기능이 있는 판(0.5.73부터)인지 안다.
  */
 object AppIconRules {
     /** 웹뷰 사용자 에이전트에 붙이는 표시(아이콘 바꾸기 다리가 있음). */

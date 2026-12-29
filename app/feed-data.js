@@ -7,7 +7,7 @@
 // change pinned_at, hidden_at, raw_text (clear only — the guard trigger refuses any other value), organization_id, project_id
 // and updated_at; there is no insert or delete. Rows come in through collector-feed only.
 // TG-방날짜묶기: a telegram item's 삭제/되살리기 goes through the DB function app_feed_set_state; 삭제 is hidden_at (the 휴지통), never emptied by itself.
-import {readRecordPages} from './basket-link-records.js';
+import {readRecordPages, LIGHT_PAGE} from './basket-link-records.js';
 import {readPages} from './page-reads.mjs';
 import {myOrganizationIds} from './my-organizations.js';
 import {addDays, kstDay} from './feed-model.mjs';
@@ -29,9 +29,10 @@ export const TELEGRAM_MAX = 4000;
 export const TELEGRAM_FIELDS = 'id,workspace_id,source,day,occurred_at,room_key,room_label,title,summary,hidden_at';
 export const LIST_MAX = 600;
 
-export async function readFeed(source, rt = window.KPTURuntime, today = kstDay(), {fields = ITEM_FIELDS, max = Infinity} = {}) {
-  const ws = workspaceOf(rt), from = addDays(today, -LIST_DAYS);
-  const rows = await readPages(offset => rt.api(`/rest/v1/app_feed_items?workspace_id=eq.${encode(ws)}&source=eq.${encode(source)}&hidden_at=is.null&day=gte.${from}&select=${fields}&order=day.desc,occurred_at.desc,id.desc&limit=${PAGE}&offset=${offset}`), {size:PAGE, max, key:`feed:${source}`});
+// size: 가벼운 칸만 읽을 때 한 쪽의 줄 수(서버가 한 번에 주는 최대는 1000).
+export async function readFeed(source, rt = window.KPTURuntime, today = kstDay(), {fields = ITEM_FIELDS, max = Infinity, days = LIST_DAYS, size = PAGE} = {}) {
+  const ws = workspaceOf(rt), from = addDays(today, -days);
+  const rows = await readPages(offset => rt.api(`/rest/v1/app_feed_items?workspace_id=eq.${encode(ws)}&source=eq.${encode(source)}&hidden_at=is.null&day=gte.${from}&select=${fields}&order=day.desc,occurred_at.desc,id.desc&limit=${size}&offset=${offset}`), {size, max, key:`feed:${source}:${size}:${days}`});
   return rows.filter(r => r?.id && r.workspace_id === ws && r.source === source);
 }
 export async function readDays(source, rt = window.KPTURuntime, today = kstDay()) {
@@ -285,9 +286,9 @@ export async function linkOrganization(row, organizationId, summary, rt = window
 // ---------- CALL-개인통화함 3단계: 개인 통화함(app_call_personal). 업무 읽기(위)와 섞이지 않게 이 아래에만 둔다.
 export const PERSONAL_FIELDS = 'id,workspace_id,kind,day,occurred_at,title,summary,points,counterpart,counterpart_basis,speaker_split,drive_url,hidden_at,moved_at,updated_at';
 // personal (개인 통화) and unsure (애매, 정하기 전) rows of the last LIST_DAYS days, newest first; raw_text is not in the list.
-export async function readPersonal(rt = window.KPTURuntime, today = kstDay()) {
+export async function readPersonal(rt = window.KPTURuntime, today = kstDay(), {fields = PERSONAL_FIELDS, size = PAGE} = {}) {
   const ws = workspaceOf(rt), from = addDays(today, -LIST_DAYS);
-  const rows = await readPages(offset => rt.api(`/rest/v1/app_call_personal?workspace_id=eq.${encode(ws)}&kind=in.(personal,unsure)&hidden_at=is.null&day=gte.${from}&select=${PERSONAL_FIELDS}&order=day.desc,occurred_at.desc,id.desc&limit=${PAGE}&offset=${offset}`), {size:PAGE, key:'feed:personal'});
+  const rows = await readPages(offset => rt.api(`/rest/v1/app_call_personal?workspace_id=eq.${encode(ws)}&kind=in.(personal,unsure)&hidden_at=is.null&day=gte.${from}&select=${fields}&order=day.desc,occurred_at.desc,id.desc&limit=${size}&offset=${offset}`), {size, key:`feed:personal:${size}`});
   return rows.filter(r => r?.id && r.workspace_id === ws && (r.kind === 'personal' || r.kind === 'unsure')).map(r => ({...r, box:'personal'}));
 }
 export async function readPersonalRaw(id, rt = window.KPTURuntime) {
@@ -339,7 +340,7 @@ export async function readLedgerSeen(id, rt = window.KPTURuntime) {
 // Map(통화 ID → 사용자 값). 표가 아직 없으면(DB 적용 전) 위로 던져서 화면이 missingTable로 알아본다.
 export async function readCallEdits(rt = window.KPTURuntime) {
   const ws = workspaceOf(rt);
-  const rows = await readRecordPages(`/rest/v1/app_call_edits?workspace_id=eq.${encode(ws)}&select=call_id,vals&order=call_id.asc`, rt);
+  const rows = await readRecordPages(`/rest/v1/app_call_edits?workspace_id=eq.${encode(ws)}&select=call_id,vals&order=call_id.asc`, rt, {size:LIGHT_PAGE});
   return new Map(rows.filter(r => r?.call_id && r.vals && typeof r.vals === 'object').map(r => [r.call_id, r.vals]));
 }
 // patch 키: title · counterpart · organization_id (업무 통화만) · points · reset(고쳤던 칸 이름 배열 = AI 값으로).

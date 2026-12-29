@@ -171,6 +171,9 @@ body.kptu-mobile-keyboard #basketView .basket-approval-footer { position:static;
 @media(min-width:761px){
   #appView #basketView button.note-back{ display:none; }
   #appView #basketView > [data-note-host] [data-note-detail] > .basket-detail-head:not(:has(> [data-basket-return])):has(> .note-head-main[hidden]){ display:none; } /* S69-27: 두 칸이면 상세 칸이 목록 안 오른쪽 칸에 있다 */
+  /* 두 칸([폴더] 보기)에서 오른쪽 칸에 연 노트는 그 칸 머리 왼쪽에 '‹ 노트'가 있다(업무 자료에서 연 노트의 ‹와 같은 자리, 2026-12-29 사용자 요청). 누르면 왼쪽 나무는 그대로, 오른쪽 칸만 그 폴더 목록으로. */
+  #appView #basketView [data-note-list].nx-reading .nx-body > [data-note-detail] button.note-back{ display:inline-flex; color:var(--kptu-muted); font-size:var(--ds-text-row); font-weight:var(--ds-weight-regular); }
+  #appView #basketView [data-note-list].nx-reading .nx-body > [data-note-detail] button.note-back span{ font-size:var(--ds-text-title); }
 }
 #appView #basketView .note-editor > .basket-text-label:first-child{ margin-top:0; }
 @media(max-width:760px){

@@ -22,7 +22,7 @@
 import { attachmentName } from './attachment-name.mjs';
 import { plainLines } from './note-preview.mjs';
 import {seoulParts, seoulDateKey, addSeoulDays, seoulClock, formatSeoulTime, weekStartKey, VIEW_WEEK_START, REPORT_WEEK_START} from './meeting-time.js';
-import {eventColor, milestoneChips, ranges} from './home-read-model.js';
+import {eventColor, milestoneChips, ranges, tellCalendarLink} from './home-read-model.js';
 import {resolveLiveMilestones, patchMilestoneCopies} from './event-milestone-sync.js';
 import {readBasket, filedOrganizations, filedProjects} from './basket-data.js';
 import {categoryOf} from './document-categories.js';
@@ -183,7 +183,8 @@ export async function readWeekCalls(start, rt = window.KPTURuntime) {
 // as the calendar screen (owner's selected calendars). One read per range.
 async function readEventsBetween(first, end, rt) {
   // SPEED117: 주소는 home-first-reads.mjs 한 곳(앱 시작이 미리 보낸 읽기와 같은 주소여야 받아 쓴다).
-  const data = await rt.api(eventsPath(checkDay(first), checkDay(end)));
+  const data = await rt.api(eventsPath(checkDay(first), checkDay(end))).catch(error => { tellCalendarLink('events', null, error); throw error; });
+  tellCalendarLink('events', data);
   const events = Array.isArray(data?.events) ? data.events : null;
   if (!events || data?.connected === false || data?.needs_reconnect || data?.authorized === false || (data?.warning && !events.length)) throw new Error('calendar');
   // 일부 캘린더만 못 읽은 답(failedCalendars): 읽은 것은 보이고, 그날 일정이 하나도 없을 때 '없음'이라고 하지 않게 표시해 둔다(요청 4823).

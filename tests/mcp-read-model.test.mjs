@@ -149,6 +149,19 @@ test('MCX 열기: 최근 Claude가 수정한 것 — 원장·통화·가족 줄 
   assert.equal(M.writeLabel({kind: 'call', action: 'edit'}), '통화 수정');
   assert.equal(M.writeLabel({kind: 'family_line', action: 'edit'}), '가족 줄 수정');
   assert.equal(M.writeLabel({kind: 'cloth', action: 'edit'}), '옷 수정');
+  assert.equal(M.writeLabel({kind: 'document', action: 'attach'}), '업무 자료 올림');
+  assert.equal(M.isExtRow({kind: 'document'}), true);
+  // 식사·식물 기록 올리기(16절): 같은 종류의 텔레그램 봇 줄(동작이 다름)은 이 길이 아니다.
+  const photos = [{size_bytes: 1024}, {size_bytes: 1024}];
+  assert.equal(M.writeLabel({kind: 'habit', action: 'attach'}), '식사 기록 올림');
+  assert.equal(M.writeLabel({kind: 'plant_record', action: 'attach'}), '식물 기록 올림');
+  assert.equal(M.isExtRow({kind: 'habit', action: 'attach'}), true);
+  assert.equal(M.isExtRow({kind: 'habit', action: 'set'}), false);
+  assert.equal(M.writeChars({kind: 'habit', action: 'attach', files: photos}), '사진 2장 · 2 KB');
+  assert.equal(M.writeChars({kind: 'habit', action: 'attach', files: []}), '사진 없음');
+  assert.equal(M.writeChars({kind: 'plant_record', action: 'attach', files: null}), '저장 못 함');
+  assert.equal(M.attachDone({kind: 'habit', action: 'attach', files: []}), true);
+  assert.equal(M.attachDone({kind: 'note', action: 'attach', files: []}), false);
   assert.deepEqual(['ledger', 'call', 'family_line', 'cloth', 'note', 'update', 'work', 'org_record', 'business_record'].map(kind => M.isExtRow({kind})),
     [true, true, true, true, false, false, false, false, false]);
   assert.equal(M.writeChars({kind: 'call', action: 'edit', chars_before: null, chars_after: null}), '');

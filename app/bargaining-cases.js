@@ -14,6 +14,7 @@ import {KINDS, STATUSES, METHODS, RESULTS, MANDATE_KINDS, needsMandate, visibleF
   statusName, defaultTitle, sortCases, sortRounds, sortMandates, nextRoundNo, approvalRate, turnout, warnings, misorderedDates,
   basicGist, datesGist, roundsGist, mandatesGist, validGist, filesGist, expiryOf, expiriesByOrg, fieldProblem, periodProblem, countsProblem, ROUND_LIMIT} from './bargaining-model.mjs';
 import {FILE_SELECT, shapeFiles, filesInnerHtml, bindFileDrops, uploadFiles, pickFromLibrary, unlinkFile} from './bargaining-files.js';
+import {readRows} from './page-reads.mjs';
 
 export const BARGAIN_FEATURE = 'bargaining';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -47,8 +48,8 @@ export async function readExpiries({rt, workspaceId}) {
   const features = await myFeaturesOrNull(rt).catch(() => null);
   if (!Array.isArray(features) || !features.includes(BARGAIN_FEATURE) || !workspaceId) return {on: false, map: null};
   try {
-    const rows = await rt.api(`/rest/v1/app_bargaining_cases?workspace_id=eq.${enc(workspaceId)}&deleted_at=is.null&kind=eq.collective&status=eq.concluded&valid_to=not.is.null&select=organization_id,kind,status,valid_to,deleted_at&limit=5000`);
-    return {on: true, map: expiriesByOrg(Array.isArray(rows) ? rows : [], seoulDateKey())};
+    const rows = await readRows(rt, `/rest/v1/app_bargaining_cases?workspace_id=eq.${enc(workspaceId)}&deleted_at=is.null&kind=eq.collective&status=eq.concluded&valid_to=not.is.null&select=organization_id,kind,status,valid_to,deleted_at&order=id.asc`, {soft: true});
+    return {on: true, map: expiriesByOrg(rows, seoulDateKey())};
   } catch (e) { console.warn('bargaining expiry read failed', e); return {on: true, map: null}; }
 }
 const shortMd = d => `${Number(d.slice(5, 7))}.${Number(d.slice(8, 10))}`;

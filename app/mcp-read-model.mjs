@@ -3,7 +3,7 @@
 // 화면 판정은 편의일 뿐이다. 실제 차단은 DB 문지기(private.app_mcp_gate)가 한다(설계 7.2).
 
 // 되돌아갈 곳: claude.ai 커넥터의 되돌아올 주소 하나만(설계 4.5 표). 그 밖의 주소로는 보내지 않는다.
-import {word} from './brand/brand.mjs';
+import {word, APP_NAME} from './brand/brand.mjs';
 export const CLAUDE_ORIGIN = 'https://claude.ai';
 export const CLAUDE_CALLBACK = 'https://claude.ai/api/mcp/auth_callback';
 
@@ -79,7 +79,7 @@ export const isDelegatedToken = token => {
 // TG-수집함찾기 ⑥(docs/design/telegram-archive-search.md 6절, 요청 #3657): 텔레그램 수집함은 운영자 기능 telegram이 있는 계정에만
 // 스위치를 그린다(feature). 칸(area_telegram, 기본 켬)은 모든 설정 행에 있고, 기능이 없으면 DB 문지기가 어차피 막는다.
 export const AREAS = Object.freeze([
-  {key: 'diary', label: '일기', desc: '그날 쓴 글·업무일지 줄·사진 이름'},
+  {key: 'diary', label: '일기', desc: '그날 쓴 글(오늘 한 일 포함)·사진 이름'},
   {key: 'calls', label: '통화', desc: '요약·전사'},
   {key: 'recordings', label: '녹음', desc: '회의록 전문·회의 결과'},
   {key: 'basket', label: '잊지 말기 원문', desc: '글·첨부 이름'},
@@ -131,7 +131,7 @@ export function readDetails(data, bots) {
 export const REFUSE = Object.freeze({
   framed: '다른 화면 안에서는 열 수 없어요. 주소를 브라우저에서 직접 열어 주세요.',
   bad_request: '연결 요청이 올바르지 않아요. claude.ai에서 다시 연결해 주세요.',
-  delegated: word('이 로그인으로는 허락할 수 없어요. WORK ON+에 다시 로그인해 주세요.'),
+  delegated: word`이 로그인으로는 허락할 수 없어요. ${APP_NAME}에 다시 로그인해 주세요.`,
   not_owner: '내 작업공간이 있는 계정에서만 허락할 수 있어요.',
   not_ready: '이 계정은 Claude 연결을 쓰지 않아요.',
   client: '등록된 Claude 연결이 아니에요. 허락하지 마세요.',
@@ -169,16 +169,19 @@ export const TOOL_LABELS = Object.freeze({
 });
 export const STATUS_LABELS = Object.freeze({ok: '읽음', limited: '잠깐 멈춤', denied: '막음', error: '오류'});
 // MCP-Claude쓰기(설계 docs/design/mcp-claude-write.md 5.2): 최근 Claude가 수정한 것 한 줄(종류·동작·글자 수만, 내용은 기록에 없다).
-export const WRITE_KIND_LABELS = Object.freeze({note: '노트', update: '잊지 말기', work: '업무일지', org_record: word('담당조직 기록'), business_record: '사업 기록',
-  ledger: '원장', call: '통화', family_line: '가족 줄', cloth: '옷'});
+export const WRITE_KIND_LABELS = Object.freeze({note: '노트', update: '잊지 말기', work: '오늘 한 일', org_record: word('담당조직 기록'), business_record: '사업 기록',
+  ledger: '원장', call: '통화', family_line: '가족 줄', cloth: '옷', document: '업무 자료'});
 export const WRITE_ACTION_LABELS = Object.freeze({create: '새로 씀', edit: '수정', trash: '휴지통으로', append: '한 줄 더함', attach: '파일 첨부', supersede: '대체'});
 // MCX 열기(설계 13절)·옷장 관리법(14절): 원장·통화·가족 줄·옷 줄의 되돌리기는 app_mcp_write_undo_ext(화면 전용)로 간다.
-export const EXT_UNDO_KINDS = Object.freeze(['ledger', 'call', 'family_line', 'cloth']);
-export const isExtRow = r => EXT_UNDO_KINDS.includes(r?.kind);
-export const writeLabel = r => `${WRITE_KIND_LABELS[r?.kind] || '기록'} ${WRITE_ACTION_LABELS[r?.action] || ''}`.trim();
+export const EXT_UNDO_KINDS = Object.freeze(['ledger', 'call', 'family_line', 'cloth', 'document']);
+// 식사·식물 기록 올리기(16절): 같은 종류 이름을 텔레그램 봇 기록도 쓰므로 동작(attach)까지 본다. 사진 없이 올린 줄은 files가 빈 목록, 저장 못 한 시도는 null.
+const LIFE_LABELS = Object.freeze({habit: '식사 기록 올림', plant_record: '식물 기록 올림'});
+export const isLifeRow = r => r?.action === 'attach' && Object.hasOwn(LIFE_LABELS, r?.kind || '');
+export const isExtRow = r => EXT_UNDO_KINDS.includes(r?.kind) || isLifeRow(r);
+export const writeLabel = r => isLifeRow(r) ? LIFE_LABELS[r.kind] : r?.kind === 'document' && r.action === 'attach' ? '업무 자료 올림' : `${WRITE_KIND_LABELS[r?.kind] || '기록'} ${WRITE_ACTION_LABELS[r?.action] || ''}`.trim();
 // ③ 첨부 줄(설계 11.6): 파일 수·크기만(이름은 기록에 없다). 붙이지 못한 시도는 '첨부 못 함'.
 export const isAttachRow = r => r?.action === 'attach';
-export const attachDone = r => isAttachRow(r) && Array.isArray(r?.files) && r.files.length > 0;
+export const attachDone = r => isAttachRow(r) && Array.isArray(r?.files) && (r.files.length > 0 || isLifeRow(r));
 export function fileSize(bytes) {
   const n = Number(bytes);
   if (!Number.isFinite(n) || n <= 0) return '';
@@ -187,9 +190,10 @@ export function fileSize(bytes) {
   return `${(n / 1024 / 1024).toFixed(n < 10 * 1024 * 1024 ? 1 : 0)} MB`;
 }
 export function writeFiles(r) {
-  if (!attachDone(r)) return '첨부 못 함';
+  if (!attachDone(r)) return isLifeRow(r) ? '저장 못 함' : '첨부 못 함';
+  if (!r.files.length) return '사진 없음';
   const size = fileSize(r.file_bytes ?? r.files.reduce((sum, f) => sum + Number(f?.size_bytes || 0), 0));
-  return `${r.files.length.toLocaleString('ko-KR')}개${size ? ` · ${size}` : ''}`;
+  return `${isLifeRow(r) ? `사진 ${r.files.length}장` : `${r.files.length.toLocaleString('ko-KR')}개`}${size ? ` · ${size}` : ''}`;
 }
 export function writeChars(r) {
   if (isAttachRow(r)) return writeFiles(r);

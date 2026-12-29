@@ -1,6 +1,7 @@
 import {pgTextArray} from './news-clipping-model.mjs';
 import {ilikeAny, NEWS_FIND_COLS, POST_FIND_COLS} from './news-find-model.mjs';
 import {articleCols, flatNews, flatNewsMark, flatNewsSaved, hasId, isUuid, mapIds, markFields, outsideMarkRows, NEWS_MARK_EMBED, SAVED_EMBED} from './feed-shared-model.mjs';
+import {readRows} from './page-reads.mjs';
 // NEWS-모두에게열기 ③ 화면(설계 docs/design/news-for-all.md 13·14절): News·[사회운동] 글을 서버에서 읽고 쓰는 유일한 길.
 // - 기사·글 내용은 공용 표 한 벌(app_news_articles·app_outside_articles, 본문 블록·문장도 공용) — 가입자 모두 같은 줄(서버 정책: 로그인 + 자기 작업공간 + 차단 명단 아님).
 //   화면은 공용 표에 읽기만 한다(넣기·고치기 권한 없음).
@@ -236,7 +237,7 @@ export const readSavedDetail = item => rt().api(`/rest/v1/${DETAIL_TABLE[item.ty
 // 공용 칸 몇 개(뉴스 기사·사회운동 글).
 export const readArticleCols = (item, cols) => rt().api(`/rest/v1/${T[item.type].art}?id=eq.${q(item.id)}&select=${cols}&limit=1`, {singleFlight: false}).then(first);
 // 사회운동 국내 글 문장(공용).
-export const readSentences = id => rt().api(`/rest/v1/${T.outside.sentences}?article_id=eq.${q(id)}&select=idx,text&order=idx.asc&limit=3001`, {singleFlight: false});
+export const readSentences = id => readRows(rt(), `/rest/v1/${T.outside.sentences}?article_id=eq.${q(id)}&select=idx,text&order=idx.asc`, {options: {singleFlight: false}, max: 3001, soft: true});
 // 읽음(사람별). ids → Set(읽은 공용 id).
 export async function readReads(type, ids) {
   const rows = await rt().api(`/rest/v1/${T[type].read}?workspace_id=eq.${q(workspaceOf())}&article_id=in.(${ids.map(q).join(',')})&select=article_id&limit=${ids.length}`, {singleFlight: false});

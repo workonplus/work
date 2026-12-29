@@ -47,7 +47,7 @@ test('서버 셈도 서울 달 첫날부터 다시 0원(지난 달 사용은 더
 });
 test('경고 문장: 월 상한 80%만, 잔액 경고는 쓰지 않음', () => {
   assert.equal(warnText(s), '');
-  assert.match(warnText({ ...s, warn: ['openai_limit'] }), /^WORK ON\+ AI 이번 달 상한 80% 넘음/);
+  assert.match(warnText({ ...s, warn: ['openai_limit'] }), /^복둥닷컴 AI 이번 달 상한 80% 넘음/);
   assert.equal(warnText({ ...s, warn: ['openai_balance'] }), '');
   assert.match(warnText({ ...s, warn: ['openai_balance', 'feed_limit'] }), /^텔레그램·통화 판정 상한 80% 넘음 \(237원 \/ 6,000원\)$/);
   assert.equal(warnText({ ...s, warn: ['openai_limit', 'gemini_balance', 'feed_limit'] }).endsWith(' 외 1건'), true);
@@ -91,7 +91,7 @@ test('기능별 합: 두 공급자 추정 합과 같고, 큰 순·0원 뺌·모�
   assert.equal(featureTotal(rows), 9100 + 41600);
   assert.deepEqual(rows.map(r => [r.label, r.krw]), [
     ['통화 전사', 31200], ['회의 녹음 전사', 6300], ['기능 구분 전(11월 26일 전)', 4200], ['통화 분석', 4100],
-    ['원장 자동 기록', 2400], ['업무일지·정리', 1500], ['텔레그램·통화 판정', 600], ['뉴스·번역', 300], ['그 밖', 100],
+    ['원장 자동 기록', 2400], ['오늘 한 일·정리', 1500], ['텔레그램·통화 판정', 600], ['뉴스·번역', 300], ['그 밖', 100],
   ]);
   assert.equal(featureSummary(rows), '기능별 9개 · 가장 큰 곳 통화 전사 31,200원');
   // 옛 서버(by_feature·by_kind 없음): OpenAI 세 줄 + Gemini 한 줄, 합은 같음
@@ -99,7 +99,7 @@ test('기능별 합: 두 공급자 추정 합과 같고, 큰 순·0원 뺌·모�
   assert.equal(featureTotal(old), 5000 + 2100 + 1000 + 41600);
   assert.ok(old.some(r => /기능 구분 전/.test(r.label)));
   assert.equal(featureSummary([]), '기능별 · 아직 없음');
-  assert.match(limitLine(f), /^서버 상한 · WORK ON\+ AI 5,000원\/15,000원 · 판정 2,100원\/6,000원 · 번역 1,000원\/5,000원$/);
+  assert.match(limitLine(f), /^서버 상한 · 복둥닷컴 AI 5,000원\/15,000원 · 판정 2,100원\/6,000원 · 번역 1,000원\/5,000원$/);
 });
 test('공급자 줄·경고: 자동 충전 횟수, 한도 막대, 한도 도달일 경고가 먼저', () => {
   const html = providerRows(f, NOV12);

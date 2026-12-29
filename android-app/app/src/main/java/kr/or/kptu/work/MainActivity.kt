@@ -57,7 +57,7 @@ import java.time.LocalDate
 
 /**
  * 웹2 폰 앱 껍데기(설계 docs/design/phone-app-v2.md 단계 ①).
- * 화면은 모두 bokdoong.com/work/app/ 웹이다(0.5.17~0.5.70은 workonplus.com, BRAND-복둥닷컴). 앱은 시스템 바 색, 뒤로가기, 로그인 복귀, 바깥 링크, 파일 선택만 맡는다.
+ * 화면은 모두 bokdoong.com/work/app/ 웹이다(0.5.17~0.5.72은 workonplus.com, BRAND-복둥닷컴). 앱은 시스템 바 색, 뒤로가기, 로그인 복귀, 바깥 링크, 파일 선택만 맡는다.
  * 단계 ②: 다른 앱의 [공유]로 받은 것을 메모리에 들고 웹 바구니 확인 줄로 넘긴다(ShareIntake, 폰에 저장하지 않음).
  * 앱은 웹 화면의 토큰·업무 데이터를 따로 저장하지 않는다. 로그인은 브라우저 탭에서 하고 기존 handoff로 돌아온다.
  * 단계 ③: 홈 화면 위젯은 따로 로그인한 위젯 세션(WidgetSession)을 쓴다. 위젯 로그인이 연 창에서 돌아온 것(번호로 앎)만 앱이 직접 받고,
@@ -502,6 +502,7 @@ class MainActivity : ComponentActivity() {
                 else if (data.startsWith("update:")) onUpdateMessage(data, reply)
                 else if (data.startsWith("words:")) onPhotoWordsMessage(data, reply)
                 else if (data.startsWith("face:")) onFaceProbeMessage(data, reply)
+                else if (data == PhotoPeopleDriveRules.STATE) onPeopleMessage(reply)
                 else if (data.startsWith(HealthRules.PREFIX)) onHealthMessage(data, reply)
                 else if (data.startsWith(GestureRules.PREFIX)) onGestureMessage(data)
                 else if (AppIconRules.isMessage(data)) onAppIconMessage(data, reply)
@@ -1044,6 +1045,20 @@ class MainActivity : ComponentActivity() {
         Thread {
             if (on != null && PhotoWords.available) WidgetGuard.run { PhotoWords.setOn(app, on) }
             val text = WidgetGuard.get { PhotoWords.stateMessage(app) } ?: PhotoWordsRules.NONE_MESSAGE
+            runOnUiThread {
+                if (alive) try {
+                    reply.postMessage(text)
+                } catch (_: Exception) {
+                }
+            }
+        }.apply { isDaemon = true }.start()
+    }
+
+    /** 사진 [사람] 화면이 묻는 '어디까지 훑었나'(요청 #5404). 답에는 장수만 있다(사진·사람·숫자값 없음). */
+    private fun onPeopleMessage(reply: JavaScriptReplyProxy) {
+        val app = applicationContext
+        Thread {
+            val text = WidgetGuard.get { PhotoPeople.stateMessage(app) } ?: PhotoPeopleDriveRules.NONE_MESSAGE
             runOnUiThread {
                 if (alive) try {
                     reply.postMessage(text)

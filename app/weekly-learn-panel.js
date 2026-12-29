@@ -334,7 +334,7 @@ function draw(slot, start, s, rt) {
   if (s.status === 'missing' || s.status === 'loading') { slot.replaceChildren(); return; }
   const box = el('details', 'journal-weekly-chapter journal-weekly-memory journal-weekly-fold'); box.dataset.journalWeeklyLearn = start; box.open = open;
   box.addEventListener('toggle', () => { s.ui.open = box.open; });
-  if (s.status === 'failed') { box.append(el('summary', null, '주간 보고 규칙·환류'), el('p', 'journal-muted', '읽지 못했어요. 업무일지를 다시 열면 다시 읽어요.')); slot.replaceChildren(box); return; }
+  if (s.status === 'failed') { box.append(el('summary', null, '주간 보고 규칙·환류'), el('p', 'journal-muted', '읽지 못했어요. 주간 보고를 다시 열면 다시 읽어요.')); slot.replaceChildren(box); return; }
   const rr = rulesRow(s.rows), rules = rr?.rules?.lines ?? [], cands = rr?.rules?.candidates ?? [];
   const mine = s.rows.find(r => r.week_start === start)?.feedback ?? null;
   const prev = s.rows.filter(r => r.week_start < start).map(r => r.feedback).filter(Boolean);

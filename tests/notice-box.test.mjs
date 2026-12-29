@@ -196,11 +196,11 @@ test('MU2-2 잊지 말기 ⋯ 한 표: [할 일로]는 창 안 · [보낼 곳…
   const group = it => SEND.has(it.act) ? '보낼 곳' : '';
   const both = [nb.NB_NOTE_ACTS.family, nb.NB_NOTE_ACTS.work];
   const full = nb.forgetMenu({notes: both, update: {copy: true, link: true, journal: 'journal', report: '사업 보고로 옮기기'}});
-  assert.deepEqual(full.items.map(it => it.label), ['보낼 곳…', '복사', '수정', '연결하기', '업무일지에 남기기', '삭제']);
+  assert.deepEqual(full.items.map(it => it.label), ['보낼 곳…', '복사', '수정', '연결하기', '한 일 재료로 남기기', '삭제']);
   assert.deepEqual(full.send.map(it => it.label), ['가족 노트에', '업무 노트에', '일정으로', '할 일로', '노트로', '일기로', '사업 보고로 옮기기']);
   assert.equal(full.items.find(it => it.act === 'copy').sep, true, '보낼 곳 다음 가는 줄');
   assert.equal(full.items.at(-1).danger, true, '삭제는 맨 끝 빨강');
-  assert.equal(nb.forgetMenu({notes: [], update: {copy: false, link: false, journal: 'unjournal', report: 'x'}}).items.map(it => it.label).join(), '보낼 곳…,수정,업무일지에서 빼기,삭제');
+  assert.equal(nb.forgetMenu({notes: [], update: {copy: false, link: false, journal: 'unjournal', report: 'x'}}).items.map(it => it.label).join(), '보낼 곳…,수정,한 일 재료에서 빼기,삭제');
   const menus = [full, nb.forgetMenu({notes: both, notMine: true}), nb.forgetMenu({notes: [nb.NB_NOTE_ACTS.family]}), nb.forgetMenu({notes: [nb.NB_NOTE_ACTS.work]})];
   for (const m of menus) {
     assert.ok(m.items.every(it => it.act !== 'task'), '[할 일로]는 ⋯ 맨 위가 아니라 창 안(두 곳에 두지 않는다)');

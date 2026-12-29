@@ -162,7 +162,7 @@ DB migration, Supabase 권한·RLS 변경, Edge Function 배포·삭제, Cloudfl
 - Prefer automated browser E2E and regression tests over manual-only checks whenever feasible.
 - 테스트를 우회하거나 삭제해서 통과시키지 않는다. CI 결과 확인 전에는 완료로 보고하지 않는다.
 - 문서 전용 PR은 CI 대상 아님을 완료 기준으로 인정한다.
-- 같은 E2E 시험이 서로 다른 실행에서 두 번 이상 간헐 실패하면 재실행으로 넘기지 않고 안정화 작업을 원장에 올려 원인을 고친다. 재시도 횟수 증가·대기 시간만 늘리기·skip은 해결로 인정하지 않는다(2026-10-19 사용자 결정).
+- 같은 E2E 시험이 서로 다른 실행에서 두 번 이상 간헐 실패하면 재실행으로 넘기지 않고 안정화 작업을 원장에 올려 원인을 고친다. 재시도 횟수 증가·대기 시간만 늘리기·skip은 해결로 인정하지 않는다(2026-10-19 사용자 결정). 다만 merge 줄에서 떨어진 시험은 갈래마다 3개까지 그 시험만 한 번 더 돌려 통과하면 합치고, 통과한 시험은 '흔들림'으로 저절로 적어 커맨드센터가 원인을 고친다(2026-12-29 사용자 결정, `scripts/ci/e2e-retry.mjs`).
 - If a security or authorization issue remains unresolved, do not describe the task as fully complete.
 - 화면 시험을 얼마나·언제 돌리는지(PR은 관련 시험만·전체는 merge 줄과 main에서, main 연속 merge, 화면 사진 시험, 고르기 계산 한 곳 `scripts/ci/e2e-select.mjs`, 사용 지도)는 `docs/rules/test-selection.md`에 있다. CI·시험 고르기·merge 줄을 만질 때 읽는다. 늘 지킬 것: 'main 시험 깨짐' 이슈가 열려 있으면 그 고침이 먼저이고, 작업 세션은 PR 확인용으로 전체를 수동 실행하지 않으며, 고르기에서 빠진 시험은 다시 돌리지 말고 고르기 계산을 고친다.
 - **공용 부품 PR은 바뀐 동작 시험을 여러 번 돌려 본다**(2026-11-27 사용자 결정, 이유: 위 회귀는 PR 검사에서 전체 시험이 돌았는데도 운 좋게 통과했다 — 로컬에서는 8번 중 5번 실패). 공용 부품을 고친 PR은 바뀐 동작을 지키는 시험 파일을 로컬에서 `--repeat-each=5` 이상으로 돌리고 결과(통과 수/돈 수)를 PR 본문 5항에 적는다.

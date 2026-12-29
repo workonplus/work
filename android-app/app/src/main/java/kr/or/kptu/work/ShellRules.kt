@@ -13,14 +13,14 @@ import java.net.URLEncoder
 object ShellRules {
     /**
      * 웹2 주소: 처음 여는 주소(HOME)·위젯 Origin·알림이 여는 주소의 호스트.
-     * BRAND-복둥닷컴(2026-12-29 사용자 결정, 0.5.71부터): 앱 주소 bokdoong.com(0.5.17~0.5.70은 workonplus.com, 그 전은 다시 bokdoong.com이었다).
+     * BRAND-복둥닷컴(2026-12-29 사용자 결정, 0.5.73부터): 앱 주소 bokdoong.com(0.5.17~0.5.72은 workonplus.com, 그 전은 다시 bokdoong.com이었다).
      * 로그인 정보는 주소마다 따로라, 옛 판(workonplus.com)에서 올라온 사람은 새 판에서 한 번 다시 로그인한다(자료는 서버에 그대로).
      * 그동안 위젯·뒤에서 올리기는 앱 쪽 로그인으로 계속 돈다(AccountGate의 주소 칸).
      */
     const val WEB2_HOST = "bokdoong.com"
     const val HOME = "https://$WEB2_HOST/work/app/"
 
-    /** 바로 앞 웹2 주소(0.5.70까지 처음 여는 주소). 옛 링크는 새 주소로 바꿔 열고, 새 주소가 아직 열리지 않았으면 잠시 이 주소를 쓴다(HomeSwitch). */
+    /** 바로 앞 웹2 주소(0.5.72까지 처음 여는 주소). 옛 링크는 새 주소로 바꿔 열고, 새 주소가 아직 열리지 않았으면 잠시 이 주소를 쓴다(HomeSwitch). */
     const val LAST_WEB2_HOST = "workonplus.com"
 
     /** 그 전 주소(DOMAIN-nojoplus, docs/design/domain-nojoplus.md). 옛 링크가 앱 안에 머물도록 안쪽으로 둔다. */

@@ -15,16 +15,24 @@ object PhotoFaceRules {
     const val MODEL_ASSET = "photo-face/face.onnx"
     const val SIDE = 112
 
-    /** 얼굴 찾기용 작은 그림 긴 변(얼굴이 작게 찍힌 사진 때문에 찾는 말 480보다 크게). */
+    /**
+     * 얼굴 찾기용 그림 긴 변. 원본에서 이 크기로 줄여 읽는다(더 작은 원본은 그대로). 640이던 때는 세로 사진 폭의 17%보다 작은 얼굴이 모두 빠졌다(요청 #5404).
+     * 여기서 얼굴이 SHARP보다 작으면 숫자값용으로 긴 변 DETAIL까지 한 번 더 크게 읽어 그 얼굴만 자른다(detailSide).
+     */
+    const val FIND = 2000
+    const val DETAIL = 4096
+    const val SHARP = 160
+
+    /** 원본을 읽지 못하는 사진에 쓰는 사진첩 작은 그림 긴 변. */
     const val THUMB = 640
 
-    /** 사진당 얼굴 최대 수(큰 얼굴부터). */
-    const val MAX_FACES = 6
+    /** 사진당 얼굴 최대 수(쓸 수 있는 얼굴 가운데 큰 것부터). */
+    const val MAX_FACES = 12
 
     /** 얼굴 상자 폭이 사진 폭의 이 비율보다 작으면 버림(ML Kit 최소 얼굴 크기와 같은 값). */
-    const val MIN_FACE_RATIO = 0.10f
+    const val MIN_FACE_RATIO = 0.05f
 
-    /** 작은 그림에서 얼굴 상자 변이 이 화소보다 작으면 숫자값을 만들지 않음(해상도 모자람). */
+    /** 숫자값용 그림에서 얼굴 상자 변이 이 화소보다 작으면 숫자값을 만들지 않음(해상도 모자람). 앞 판과 같은 값 — 흐린 얼굴은 그대로 버린다. */
     const val MIN_CROP = 80
 
     /** 고개 돌림(좌우)·기울기 한도(도). 기울기는 정렬로 바로잡지만 너무 크면 점이 틀리기 쉽다. */
@@ -67,19 +75,91 @@ object PhotoFaceRules {
         val eyeA: Pt?, val eyeB: Pt?, val nose: Pt?, val mouthA: Pt?, val mouthB: Pt?,
     )
 
-    enum class Skip { SMALL, TURNED, NO_EYES, LOW_RES }
+    /** 버린 까닭. OVER = 쓸 수 있지만 사진당 상한을 넘음. */
+    enum class Skip { SMALL, TURNED, NO_EYES, LOW_RES, OVER }
 
-    /** 이 얼굴로 숫자값을 만들까. null = 만든다. */
-    fun skipOf(f: Found, imageWidth: Int): Skip? = when {
+    /** 이 얼굴로 숫자값을 만들까. null = 만든다. zoom = 숫자값용 그림이 찾기용 그림보다 몇 배 큰가. */
+    fun skipOf(f: Found, imageWidth: Int, zoom: Float = 1f): Skip? = when {
         imageWidth <= 0 || f.width < imageWidth * MIN_FACE_RATIO -> Skip.SMALL
         abs(f.yaw) > MAX_YAW || abs(f.roll) > MAX_ROLL -> Skip.TURNED
         f.eyeA == null || f.eyeB == null -> Skip.NO_EYES
-        minOf(f.width, f.height) < MIN_CROP -> Skip.LOW_RES
+        minOf(f.width, f.height) * zoom < MIN_CROP -> Skip.LOW_RES
         else -> null
     }
 
     /** 사진 한 장의 얼굴 중 큰 것부터 MAX_FACES개. */
     fun biggest(faces: List<Found>): List<Found> = faces.sortedByDescending { it.width * it.height }.take(MAX_FACES)
+
+    class Picked(val faces: List<Found>, val skips: Map<Skip, Int>)
+
+    /** 숫자값을 만들 얼굴(먼저 못 쓰는 얼굴을 빼고, 남은 것 가운데 큰 것부터 상한까지)과 버린 까닭별 개수. */
+    fun pick(found: List<Found>, imageWidth: Int, zoom: Float): Picked {
+        val skips = HashMap<Skip, Int>()
+        val good = found.filter { f -> skipOf(f, imageWidth, zoom).also { if (it != null) skips.merge(it, 1, Int::plus) } == null }
+        val out = biggest(good)
+        if (good.size > out.size) skips[Skip.OVER] = good.size - out.size
+        return Picked(out, skips)
+    }
+
+    /** 원본(ow×oh)을 긴 변 side 안으로 줄인 크기. 키우지 않는다. */
+    fun fit(ow: Int, oh: Int, side: Int): Pair<Int, Int> {
+        val long = maxOf(ow, oh)
+        if (long <= side || long <= 0) return ow to oh
+        return maxOf(1, Math.round(ow.toFloat() * side / long)) to maxOf(1, Math.round(oh.toFloat() * side / long))
+    }
+
+    /**
+     * 숫자값용으로 더 크게 읽을 긴 변. 0 = 찾기용 그림으로 충분(작은 얼굴이 없거나 원본이 더 크지 않음).
+     * 크기 말고 다른 까닭으로 버릴 얼굴만 있으면 다시 읽지 않는다.
+     */
+    fun detailSide(found: List<Found>, imageWidth: Int, imageHeight: Int, originalWidth: Int, originalHeight: Int): Int {
+        val target = minOf(DETAIL, maxOf(originalWidth, originalHeight))
+        val now = maxOf(imageWidth, imageHeight)
+        if (now <= 0 || target < now * 1.2f) return 0
+        val zoom = target.toFloat() / now
+        return if (found.any { minOf(it.width, it.height) < SHARP && skipOf(it, imageWidth, zoom) == null }) target else 0
+    }
+
+    /** 찾기용 그림에서 찾은 점·상자를 z배 큰 그림의 것으로. */
+    fun scaled(f: Found, z: Float): Found {
+        fun p(x: Pt?) = x?.let { Pt(it.x * z, it.y * z) }
+        return f.copy(left = f.left * z, top = f.top * z, width = f.width * z, height = f.height * z, eyeA = p(f.eyeA), eyeB = p(f.eyeB), nose = p(f.nose), mouthA = p(f.mouthA), mouthB = p(f.mouthB))
+    }
+
+    /** 자를 자리(그림 화소)와 절반 줄이기 횟수, 줄인 조각에서 112×112로 보내는 변환. */
+    class Cut(val left: Int, val top: Int, val width: Int, val height: Int, val halves: Int, val matrix: FloatArray)
+
+    /**
+     * 큰 얼굴을 한 번에 112로 줄이면 화소를 건너뛰어 결이 깨진다(숫자값이 흔들린다). 얼굴 둘레만 떼어 절반씩 줄인 뒤 마지막만 정렬 변환으로 줄이게 나눈다.
+     * 그림 밖이면 null.
+     */
+    fun cut(m: FloatArray, imageWidth: Int, imageHeight: Int): Cut? {
+        val det = m[0] * m[0] + m[3] * m[3]
+        if (det <= 0f || det.isNaN() || imageWidth <= 0 || imageHeight <= 0) return null
+        // 112 상자 네 귀를 그림으로 되돌린 자리 + 둘레 2화소.
+        val xs = ArrayList<Float>(4)
+        val ys = ArrayList<Float>(4)
+        for (c in listOf(Pt(0f, 0f), Pt(SIDE.toFloat(), 0f), Pt(0f, SIDE.toFloat()), Pt(SIDE.toFloat(), SIDE.toFloat()))) {
+            val dx = c.x - m[2]
+            val dy = c.y - m[5]
+            xs += (m[0] * dx + m[3] * dy) / det
+            ys += (m[1] * dx + m[4] * dy) / det
+        }
+        var halves = 0
+        var scale = sqrt(det)
+        while (scale <= 0.5f && halves < 6) { scale *= 2f; halves++ }
+        val step = 1 shl halves
+        val l = (Math.floor(xs.min().toDouble()).toInt() - 2 * step).coerceIn(0, imageWidth)
+        val t = (Math.floor(ys.min().toDouble()).toInt() - 2 * step).coerceIn(0, imageHeight)
+        val r = (Math.ceil(xs.max().toDouble()).toInt() + 2 * step).coerceIn(0, imageWidth)
+        val b = (Math.ceil(ys.max().toDouble()).toInt() + 2 * step).coerceIn(0, imageHeight)
+        val w = (r - l) / step * step
+        val h = (b - t) / step * step
+        if (w <= 0 || h <= 0) return null
+        val k = step.toFloat()
+        val o = apply(m, Pt(l.toFloat(), t.toFloat()))
+        return Cut(l, t, w, h, halves, floatArrayOf(m[0] * k, m[1] * k, o.x, m[3] * k, m[4] * k, o.y))
+    }
 
     /**
      * 눈·코·입 점 → 112×112 기준 점으로 보내는 닮음 변환(회전·크기·옮김) 최소제곱.

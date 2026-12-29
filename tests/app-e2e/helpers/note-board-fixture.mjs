@@ -37,11 +37,13 @@ export async function boardFixture(page, width, { bid = 'bs70003', seed = [], li
     return r.fulfill({ status: 500, json: {} });
   });
   await page.route(SB + '/rest/v1/app_record_links?**', r => { const q = new URL(r.request().url()).searchParams; return q.has('note_id') ? r.fulfill({ json: [] }) : r.fallback(); });
+  // 서버처럼 한 번에 1,000줄까지, 물은 쪽만 준다(쪽을 무시하고 통째로 주면 1,000줄부터 이어 읽기가 끝나지 않는다).
+  const pageOf = (rows, q) => { const from = Number(q.get('offset') || 0); return structuredClone(rows.slice(from, from + Math.min(Number(q.get('limit') || 1000), 1000))); };
   let seq = 0;
   await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_note_board_links', async r => {
     const req = r.request(), q = new URL(req.url()).searchParams, method = req.method(), body = method === 'GET' || method === 'DELETE' ? null : req.postDataJSON();
     linkCalls.push({ method, query: Object.fromEntries(q), body });
-    if (method === 'GET') return r.fulfill({ json: structuredClone(linkRows) });
+    if (method === 'GET') return r.fulfill({ json: pageOf(linkRows, q) });
     if (method === 'POST') { const saved = { id: `L${++seq}`, from_x: null, from_y: null, to_x: null, to_y: null, color: null, width: null, ...body }; delete saved.workspace_id; linkRows.push(saved); return r.fulfill({ status: 201, json: [structuredClone(saved)] }); }
     if (method === 'PATCH') { const hit = linkRows.find(l => 'eq.' + l.id === q.get('id')); Object.assign(hit, body); return r.fulfill({ json: [structuredClone(hit)] }); }
     if (method === 'DELETE') { const id = q.get('id')?.slice(3); for (let i = linkRows.length - 1; i >= 0; i--) if (linkRows[i].id === id) linkRows.splice(i, 1); return r.fulfill({ json: [] }); }
@@ -50,7 +52,7 @@ export async function boardFixture(page, width, { bid = 'bs70003', seed = [], li
   await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_note_board_texts', async r => {
     const req = r.request(), q = new URL(req.url()).searchParams, method = req.method(), body = method === 'GET' || method === 'DELETE' ? null : req.postDataJSON();
     textCalls.push({ method, query: Object.fromEntries(q), body });
-    if (method === 'GET') return r.fulfill({ json: structuredClone(textRows) });
+    if (method === 'GET') return r.fulfill({ json: pageOf(textRows, q) });
     if (method === 'POST') { const saved = { ...TEXT_DEF, id: `T${++seq}`, ...body }; delete saved.workspace_id; textRows.push(saved); return r.fulfill({ status: 201, json: [structuredClone(saved)] }); }
     if (method === 'PATCH') { const hit = textRows.find(t => 'eq.' + t.id === q.get('id')); Object.assign(hit, body); return r.fulfill({ json: [structuredClone(hit)] }); }
     if (method === 'DELETE') {

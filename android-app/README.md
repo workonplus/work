@@ -2,16 +2,16 @@
 
 설계: [docs/design/phone-app-v2.md](../docs/design/phone-app-v2.md). 지금은 단계 ③(홈 화면 위젯), 위젯 여러 개 ①(0.3.4)·②(0.3.5)·③(0.3.6), 당겨서 새로고침(0.3.7), 앱 스스로 업데이트(0.3.8), 사진 메뉴 폰 사진(0.3.9)까지다. 앱 안 [녹음](0.3.3~0.5.40)은 2026-12-09 사용자 결정으로 없앴다(녹음은 앱 밖에서만, 아래 '녹음' 절).
 
-- 화면은 모두 `https://bokdoong.com/work/app/` 웹이다(0.5.71부터, BRAND-복둥닷컴. 0.5.17~0.5.70은 `workonplus.com`). 웹을 배포하면 앱을 다시 열 때 바로 반영된다.
+- 화면은 모두 `https://bokdoong.com/work/app/` 웹이다(0.5.73부터, BRAND-복둥닷컴. 0.5.17~0.5.72은 `workonplus.com`). 웹을 배포하면 앱을 다시 열 때 바로 반영된다.
 - 앱 안 주소(`ShellRules.isInternalApp`, 시험으로 고정): `https` + 호스트 `bokdoong.com`·`workonplus.com`·`nojoplus.com`·`desk.bokdoong.com`·`work.bokdoong.com`·`workonplus.github.io`의 `/work/app/` 아래, 그리고 앞의 넷의 맨 앞 `/`. 새 주소가 아닌 것은 같은 경로·질의의 `bokdoong.com`으로 바꿔 연다(`movedToHome`·`HomeSwitch`). desk·work는 넘김(302) 기간 동안 안쪽으로 둔다. 그 밖(`bokdoong.com/p/` 같은 Web1 공개 페이지, 공유 짧은 주소 `bokdoong.com/s/…`, 공유 페이지 `work.bokdoong.com/work/share/`, `work`의 Web1)은 바깥 브라우저 탭으로 연다(설계 `docs/design/domain-move.md` 4.3절).
 - 앱이 맡는 것: 시스템 바 색(웹 theme-color를 따라감), 뒤로가기(`window.KPTUNativeBack`), 로그인 복귀(`kptuwork://auth?handoff=` → 웹 `auth-handoff-client.js`), 바깥 링크(앱 위 브라우저 탭), 파일 선택, 새 버전 줄과 앱 스스로 업데이트(아래), 공유 받기(아래).
-- 밖에서 누른 우리 웹 주소(요청 5180, github 판만): `https://workonplus.com/work/app/`·`https://work.bokdoong.com/work/app/`을 받아(0.5.71부터 `https://bokdoong.com/work/app/`도) `ShellRules.outsideLink`가 아는 칸만으로 다시 지은 주소를 연다. 로그인 값이 든 주소는 브라우저로 돌려보낸다. 떠 있으면 화면 안에서 옮긴다. 자세한 것은 [docs/design/phone-app-links.md](../docs/design/phone-app-links.md).
+- 밖에서 누른 우리 웹 주소(요청 5180, github 판만): `https://workonplus.com/work/app/`·`https://work.bokdoong.com/work/app/`을 받아(0.5.73부터 `https://bokdoong.com/work/app/`도) `ShellRules.outsideLink`가 아는 칸만으로 다시 지은 주소를 연다. 로그인 값이 든 주소는 브라우저로 돌려보낸다. 떠 있으면 화면 안에서 옮긴다. 자세한 것은 [docs/design/phone-app-links.md](../docs/design/phone-app-links.md).
 - 앱은 웹 화면의 토큰·업무 데이터를 따로 저장하지 않는다(위젯 세션의 새로고침 토큰 하나만 아래처럼 암호화해 둔다). 요청 권한은 인터넷과 사진 메뉴 '폰 사진'용 사진·동영상 읽기(아래, 0.3.9), 폰 알림·뒤에서 올리기용 알림·앞쪽 서비스(dataSync), 앱 스스로 업데이트용 '이 앱에서 설치 허용'(`REQUEST_INSTALL_PACKAGES`)·`UPDATE_PACKAGES_WITHOUT_USER_ACTION`(아래, WorkManager가 일반 권한 몇 개를 자동으로 더함). 백업·새 폰 옮기기에서 앱 저장 공간을 뺀다.
-- 앱 ID `kr.or.kptu.work`, 는 옛 앱과 같다(설계 D2·D11). 이름은 "복둥닷컴"(0.5.71부터. 그전 "WORK ON+"·"웹2"). 옛 앱은 debug 키 서명이라 덮어 깔리지 않으므로 한 번 지우고 깐다.
+- 앱 ID `kr.or.kptu.work`, 는 옛 앱과 같다(설계 D2·D11). 이름은 "복둥닷컴"(0.5.73부터. 그전 "WORK ON+"·"웹2"). 옛 앱은 debug 키 서명이라 덮어 깔리지 않으므로 한 번 지우고 깐다.
 
 ## 공유로 바구니 넣기 (단계 ②)
 
-- 다른 앱 [공유] → "복둥닷컴 노트로 보내기"(이름은 0.5.71부터, 노트로 넣는 것은 0.5.32부터. 그전 "업데이트(잊지 말기)로 보내기"·"웹2 정리함". 웹이 새 노트로 바로 넣는다)·"복둥닷컴 노트"·"복둥닷컴 할 일"(노트·할 일은 같은 화면의 activity-alias, 받기 길 하나). 글·링크(`text/plain`), 사진·파일 1개·여러 개(`SEND`/`SEND_MULTIPLE`).
+- 다른 앱 [공유] → "복둥닷컴 노트로 보내기"(이름은 0.5.73부터, 노트로 넣는 것은 0.5.32부터. 그전 "업데이트(잊지 말기)로 보내기"·"웹2 정리함". 웹이 새 노트로 바로 넣는다)·"복둥닷컴 노트"·"복둥닷컴 할 일"(노트·할 일은 같은 화면의 activity-alias, 받기 길 하나). 글·링크(`text/plain`), 사진·파일 1개·여러 개(`SEND`/`SEND_MULTIPLE`).
 - 앱은 받은 항목을 메모리에만 든다(`ShareIntake.kt`). 폰 저장소에 복사하지 않고, 앱을 닫으면 버린다. `content://`만 받는다.
 - 저장 칸은 "복둥닷컴 저장한 글" 하나다(0.5.63부터. 옛 "WORK ON+ 저장"은 없앰, 글 `text/*`만). 공유로 들어오면 늘 넣은 곳의 화면으로 가고(쓰던 글이 있으면 그대로), 거기서 뒤로 한 번이면 공유하던 앱이다.
 - "복둥닷컴 저장한 글"은 화면을 띄우지 않는다(0.5.63, 요청 4992): 그리지 않는 `ShareSaveActivity`가 글에서 주소·제목만 읽고 바로 닫히고(브라우저 그대로), `ShareSaveWorker`(WorkManager)가 위젯과 같은 앱 쪽 로그인(`WidgetHub.session`)으로 저장한 글 표에 한 줄 넣는다(소유자 RLS, 보내는 주소·본문은 `WidgetRules.allowed`·`ShareSaveRules.allowedBody`가 고정). 넣은 줄은 이어서 서버 `news-feed save_url`로 읽을 거리 기사에 잇는다(요약·시사점·번역이 열리게, 웹과 같은 길·같은 하루 한도, 안 되면 조용히 그만둠). 끝나면 토스트 "저장한 글에 넣었어요"·"이미 저장한 글에 있어요", 인터넷이 없으면 연결된 뒤 이어서, 끝내 안 되면 지우지 않고 두고 폰 알림 하나(알림을 꺼 두었으면 토스트) — 앱을 열면 웹이 다리 `share:failed`로 물어 알리고 다시 넣는다(`share:failed:done:<열쇠>`로 하나씩 지움, 30일 뒤 저절로 지움). 기다리는 글마다 공유할 때의 로그인 사람을 적어 그 사람의 로그인으로만 보낸다. 기다리는 주소·제목은 백업에서 빠지는 앱 전용 폴더(`noBackupFilesDir/share-save`)에 두고 끝나면 지운다. 로그에는 남기지 않는다.
@@ -193,7 +193,8 @@
 | `app/src/main/java/kr/or/kptu/work/AppUpdater.kt` | 앱 스스로 업데이트(받기·확인·PackageInstaller 설치·알림줄, `UpdateReceiver`·`UpdateInstallWorker`) |
 | `app/src/main/java/kr/or/kptu/work/WidgetAuth.kt` | 위젯 세션(로그인 표시·consume·갱신·로그아웃)과 허용 주소 규칙 |
 | `app/src/main/java/kr/or/kptu/work/WidgetHttp.kt` | 위젯 HTTP(OkHttp) |
-| `app/src/main/java/kr/or/kptu/work/KeystoreVault.kt` | 위젯 새로고침 토큰 암호화 보관 |
+| `app/src/main/java/kr/or/kptu/work/KeystoreVault.kt`, `KeystoreBox.kt` | 위젯 새로고침 토큰 암호화 보관, 암호화 파일 상자(공용) |
+| `app/src/github/…/PhotoPeople.kt`, `PhotoFaceReader.kt`, `app/src/main/…/PhotoPeopleRules.kt`, `PhotoPeopleSmall.kt`, `PhotoPeopleCopy.kt` | 사진 사람 묶기: 뒤 작업, 사진 한 장 읽어 얼굴 고르기, 규칙(JVM 시험 대상), 숫자값 줄이기·폰 사본 모양(JVM 시험 대상), 암호화 사본 파일. 설계 `docs/design/photo-people-small.md` |
 | `app/src/main/java/kr/or/kptu/work/WidgetToday.kt` | 위젯 줄 만들기(오늘 범위·정렬·안내) |
 | `app/src/main/java/kr/or/kptu/work/HomeWidgets.kt` | 위젯 공용(위젯 세션 `WidgetHub`·갱신 작업 `WidgetJobs`·`WidgetWorker`·크기별 그림·`WidgetLoginActivity`). '지금'·'아스날' 위젯은 11/22 지움 |
 | `app/src/main/java/kr/or/kptu/work/WidgetNow.kt` | 위젯 공용 일정 읽기(서울 시간대·제목 다듬기·일정 목록, JVM 시험 대상) |
@@ -261,6 +262,14 @@
 - 새 사진이 없어도 드라이브에 안 올린 조각이 남아 있으면 이어서 올린다(`PhotoLooks.uploadRest`, 모델을 열지 않음). 한 번 돌 때 8개까지, 남으면 이어 하기.
 - 앱을 다시 깔면 드라이브에서 받는다. 드라이브 연결이 없으면 다시 계산하고, 서버·인터넷이 잠깐 안 되면 계산하지 않고 다음에 다시 받는다.
 
+## 사람 묶기가 원드라이브 사진까지 (0.5.72, 요청 #5404)
+
+설계: [docs/design/photo-people-onedrive.md](../docs/design/photo-people-onedrive.md). 0.5.71(작은 얼굴·작은 저장) 위에 있다. DB `20270113000000`이 먼저 적용돼 있어야 하고, Edge 변경은 없다.
+
+- 폰 사진을 다 본 뒤 이어서 원드라이브 사진을 최근 달부터 훑는다. 목록과 그림(긴 변 1,600) 주소는 이미 있는 Edge 읽기 세 가지로 받고, 그림은 Microsoft에서 바로 받아 폰 안에서만 얼굴을 찾는다. 폰에 있는 같은 사진은 건너뛴다. 이어 찍은 사진은 모두 본다(10초에 한 장 규칙은 꺼 둠).
+- 상한: 얼굴 줄은 폰 사진과 합쳐 2만 개(서버 정리가 지킴), 하루 목록·주소 10MB(사람 묶기 전체 20MB 안). 규칙 `PhotoPeopleDriveRules`(JVM 시험 `PhotoPeopleDriveTest`). 작업 위치 파일은 앱 전용·백업 제외 폴더에만(얼굴 숫자값·이름·주소 없음).
+- 웹 [사람] 화면이 다리로 `people:state`를 물으면 `people:state:{"done","total"}`(장수만) 또는 `people:state:none`으로 답한다.
+
 ## 폰 사진 크게 보기 원본 그대로 (0.5.37, PHOTO-폰사진선명빨리)
 
 - 예전 크게 보기는 `thumb/<번호>?s=large` = 원본을 열어 1600px로 줄이고 JPEG 88로 다시 압축해 넘겼다(사진마다·열 때마다 새로 만듦). 이제 웹(`app/phone-photos.js`·`app/phone-original-model.mjs`)이 `media/<번호>`로 원본 바이트를 그대로 받아 띄운다.
@@ -268,7 +277,7 @@
 - 원본은 사진첩 번호로만 찾는다(경로를 받지 않음, 허락된 목록에 없는 번호는 404). 열쇠·허용 Origin 검사·`no-store`는 그대로. 다시 열기는 웹 화면 메모리 보관함이 맡는다(기기에 저장하지 않음).
 - 목록 한 장에 `mime`을 더했다. 웹은 HEIC·HEIF·동영상·2400만 화소 넘는 사진·25MB 넘는 파일은 예전 큰 그림 길로 띄운다(브라우저가 못 그리거나 메모리가 모자람).
 
-## 복둥닷컴: 이름·주소·아이콘 바꾸기 (0.5.71, BRAND-복둥닷컴)
+## 복둥닷컴: 이름·주소·아이콘 바꾸기 (0.5.73, BRAND-복둥닷컴)
 
 - 바꾸지 않은 것: 앱 ID·서명·`kptuwork://auth`·저장 열쇠·릴리스 제목('웹2 폰 앱 <버전>')·파일 이름(`web2-phone-<버전>.apk`). 폰 사진첩·휴지통 폴더 이름(`WORK ON+`·`.WORK ON+ 휴지통`)도 이미 만든 폴더를 찾는 값이라 그대로다.
 - **주소를 옮긴 뒤 다시 로그인**: 웹 로그인은 주소마다 따로라 한 번 다시 로그인한다. 새 주소의 웹이 처음에 보내는 '로그아웃'은 사용자가 한 것이 아니므로 앱 쪽 로그인(위젯·뒤에서 올리기)은 끊지 않는다(`AccountGate`의 주소 칸, `web-account` 파일 v2). 앞 주소에서 웹과 앱의 사람이 달라 막혀 있던 것은 풀리지 않고, 새 주소에서 다른 사람이 로그인하면 지금처럼 막는다. 폰 알림은 서버 등록이 그대로라 이어지고, 걷기는 다시 로그인한 웹이 지난 날까지 읽어 채운다.

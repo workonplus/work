@@ -14,7 +14,7 @@ export const WORK_SCOPE_LINE_CHARS = 300; // 업무일지 한 줄 상한과 같�
 export const WORK_SCOPE_MAX_OUTPUT_TOKENS = 3000;
 
 // 업무일지 줄을 재료로 읽는 쓰임에 붙이는 한 줄(원장 자동 기록·주요 일정 다듬기).
-export const WORK_PERSONAL_RULE = "'업무일지 한 줄'(오늘 한 일) 글에는 업무와 개인 생활(취미·학원·가족·병원·운동·장보기·여가·집안일 등)이 섞여 적힌다. 개인 생활 줄은 재료로 쓰지 않고, 업무인지 애매하면 쓰지 않는다.";
+export const WORK_PERSONAL_RULE = "'오늘 한 일' 글에는 업무와 개인 생활(취미·학원·가족·병원·운동·장보기·여가·집안일 등)이 섞여 적힌다. 개인 생활 줄은 재료로 쓰지 않고, 업무인지 애매하면 쓰지 않는다.";
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2028\u2029\u2060-\u2069]/g;

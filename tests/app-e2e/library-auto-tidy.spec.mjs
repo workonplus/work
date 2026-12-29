@@ -39,6 +39,8 @@ async function mockApp(page,state){
     const req=route.request(),url=new URL(req.url()),path=url.pathname,method=req.method();
     const body=(()=>{try{return req.postDataJSON()}catch{return null}})();
     const ok=(data,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(data??null)});
+    // 서버처럼 한 번에 1,000줄까지만 준다(limit를 더 크게 적어도).
+    const cut=rows=>{const from=Number(url.searchParams.get('offset')||0);return rows.slice(from,from+Math.min(Number(url.searchParams.get('limit')||1000),1000))};
     if(path==='/auth/v1/token')return ok({access_token:'e2e-access',refresh_token:'e2e-refresh',expires_in:3600,expires_at:Math.floor(Date.now()/1000)+3600,user:state.user});
     if(path==='/auth/v1/user')return ok(state.user);
     if(path==='/auth/v1/logout')return ok({});
@@ -75,16 +77,16 @@ async function mockApp(page,state){
     if(path.startsWith('/functions/v1/')){if(method!=='GET'&&method!=='OPTIONS'&&!isStartupRead(req.url())&&!(path==='/functions/v1/onedrive-photos'&&/^\{"action":"status"\}$/.test(req.postData()||''))&&!(path==='/functions/v1/workspace-drive'&&url.searchParams.get('action')==='drive-mirror')&&!(path==='/functions/v1/library-files'&&/^\{"action":"drive-auto"\}$/.test(req.postData()||'')))state.otherWrites.push(path);return ok({})} // STAB110a(#4274): 앱이 시작 2.5초 뒤 스스로 묻는 잇기 줄 읽기(join_list) 등은 공용 판정(helpers/startup-reads.mjs)으로 뺀다 — 느린 실행에서만 끼어들어 흔들렸다 // S70-73: 자료실을 열 때 드라이브 자동 등록 부탁도 이 시험의 쓰기가 아님 // S69-20: 드라이브 폴더 '앞으로 같게' 부탁은 이 시험의 쓰기가 아님
     if(path==='/rest/v1/app_library_classify_attempts'){
       if(state.attemptsMode==='missing')return route.fulfill({status:404,contentType:'application/json',body:JSON.stringify({code:'PGRST205'})});
-      return ok([...state.tried].map(id=>({document_id:id,with_text:true})));
+      return ok(cut([...state.tried].map(id=>({document_id:id,with_text:true}))));
     }
-    if(path==='/rest/v1/app_document_ai_index'){state.briefReads.push(Object.fromEntries(url.searchParams));return ok([...state.briefs].map(document_id=>({document_id})))}
+    if(path==='/rest/v1/app_document_ai_index'){state.briefReads.push(Object.fromEntries(url.searchParams));return ok(cut([...state.briefs].map(document_id=>({document_id}))))}
     if(path.startsWith('/rest/v1/rpc/'))return ok(null);
     if(path==='/rest/v1/app_workspace_members')return ok([{workspace_id:WS_ID,user_id:state.user.id,role:'owner',workspace:state.workspace,created_at:now()}]);
     if(path==='/rest/v1/app_profiles')return ok([{user_id:state.user.id,display_name:'업무 자료 관리자',document_categories:CATS}]);
     if(path==='/rest/v1/app_workspaces')return ok([state.workspace]);
     if(path==='/rest/v1/app_meetings')return ok([]);
     if(path==='/rest/v1/app_documents'){
-      if(method==='GET')return ok(url.searchParams.has('or')?state.docs.filter(x=>!['ready','error'].includes(x.extraction_status)):state.docs);
+      if(method==='GET')return ok(url.searchParams.has('or')?state.docs.filter(x=>!['ready','error'].includes(x.extraction_status)):cut(state.docs));
       state.patches.push({method,body});return ok([]);
     }
     if(path.startsWith('/rest/v1/')){if(method!=='GET')state.otherWrites.push(`${method} ${path}`);return ok([])}
@@ -92,12 +94,14 @@ async function mockApp(page,state){
   });
 }
 
-async function boot(page,state,{width=390}={}){
+// rows:false — 자료가 아주 많으면 닫힌 묶음의 줄은 펼 때 그린다. 줄을 보지 않는 시험은 화면이 뜬 것까지만 기다린다.
+async function boot(page,state,{width=390,rows=true}={}){
   await page.setViewportSize({width,height:900});
   await mockApp(page,state);
   await page.goto(`${appOrigin}/app/?view=library`);
   await enterLogin(page);await signInWithSession(page,'owner@example.org');
   await expect(page.locator('#appView')).toBeVisible({timeout:10000});
+  if(!rows)return expect(page.locator('#libraryView')).toBeVisible();
   // LIB-토글트리: 들어올 때 맨 위 단만 보이므로(결정 D13) 줄은 그려졌는지(attached)만 보고, 줄을 보는 시험처럼 [모두 펴기]로 연다.
   await expect(page.locator('[data-lu-document]').first()).toBeAttached();
   await expandLibraryTree(page);
@@ -111,9 +115,10 @@ async function leave(page){
   await page.evaluate(()=>window.KPTURouter.go('calendar',{source:'tidy-test'}));
   await expect(page.locator('#calendarView')).toBeVisible();
 }
-async function reopen(page){
+async function reopen(page,{rows=true}={}){
   await page.evaluate(()=>window.KPTURouter.go('library',{source:'tidy-test'}));
   await expect(page.locator('#libraryView')).toBeVisible();
+  if(!rows)return;
   await expect(page.locator('[data-lu-document]').first()).toBeAttached();
   await expandLibraryTree(page);
   await expect(page.locator('[data-lu-document]').first()).toBeVisible();
@@ -156,6 +161,22 @@ test('user fields and tried documents are not sent; reopening does not call AI f
   await page.waitForTimeout(400);
   expect(state.aiCalls.length).toBe(1);
 });
+
+// 시도·요약 기록이 1,000줄을 넘으면 뒤가 잘려, 이미 해 본 자료를 열 때마다 다시 보내던 고장(한 번 열 때 최대 8묶음).
+for(const width of [412,1280]){
+  test(`more than 1,000 tried documents: only the new one is sent, and reopening sends nothing (${width})`,async({page})=>{
+    const docs=makeDocs(1205),fresh=DOC_ID(1205);
+    const state=baseState(docs,{tried:docs.map(d=>d.id).filter(id=>id!==fresh)});
+    await boot(page,state,{width,rows:false});
+    await expect.poll(()=>state.aiCalls.flatMap(c=>c.document_ids)).toEqual([fresh]);
+    const again=async()=>{const reads=state.briefReads.length;await leave(page);await reopen(page,{rows:false});await expect.poll(()=>state.briefReads.slice(reads).some(q=>q.offset==='1000')).toBe(true)};
+    // 두 번째 열기: 보낼 것이 없다. 세 번째 열기 전에 새 자료 하나를 더하면 그것만 보낸다 — 두 번째 열기가 하나라도 보냈으면 이 차례에 끼어 있다.
+    await again();
+    const [added]=makeDocs(1206).slice(-1);state.docs.push(added);
+    await again();
+    await expect.poll(()=>state.aiCalls.flatMap(c=>c.document_ids)).toEqual([fresh,added.id]);
+  });
+}
 
 test('documents without stored text are read first (3 at a time), at most 8 requests of 10 per opening',async({page})=>{
   const docs=makeDocs(95).map((d,i)=>i<4?{...d,extraction_status:'pending'}:d);

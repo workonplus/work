@@ -1,127 +1,131 @@
 #!/usr/bin/env python3
-"""WORK ON+ 아이콘(2026-11-21 07:35 사용자 확정: 표장 A 'W를 품은 원'에 + 를 단 판)을 저장소 안에서 만든다. 외부 서비스를 쓰지 않는다.
-(그 전 판: 2026-11-20 22:25 표장 A, 이름 WORK ON. + 가 없고 W가 2칸 위에 있었다.)
+"""복둥닷컴 앱 아이콘(2026-12-29 사용자 결정 BRAND-복둥닷컴: 강아지 그림 00 + 먹색 바탕)을 저장소 안에서 만든다. 외부 서비스를 쓰지 않는다.
 
-모양(64칸 기준, 시안 원본 수치 그대로):
-  어두운 앱 아이콘: 바탕 #22262B 둥근 네모(모서리 14) + 가운데 밝은 원(#F3F1EA, 반지름 22)
-                    + 원 안 W 선(#22262B, 굵기 5, 끝·꺾임 둥글게) M19 27 l6 15 7-12 7 12 6-15
-                    + 오른쪽 위 + (가운데가 원 테두리 위 (47.6,16.4), 팔 길이 5.3씩, 굵기 3.1, 끝 둥글게)
-                      M47.6 11.1v10.6M42.3 16.4h10.6. 원 밖에 나온 부분은 밝은 색, 원 안에 겹친 부분은 어두운 색
-                      (같은 + 를 밝은 색으로 그리고, 원으로 잘라(clipPath) 어두운 색으로 한 번 더 그린다).
-  밝은 판(로고용):   색을 뒤집는다. 바탕 #F3F1EA, 원 #22262B, W #F3F1EA, + 원 밖 #22262B / 원 안 #F3F1EA
-32px 이하(탭 아이콘 16·32, 사이드바 22px)에서는 같은 자리·같은 모양에서 선만 조금 굵게 한다(W 6, + 3.7).
-원 크기는 그대로 둔다(+ 가운데가 원 테두리 위에 있어야 하므로). 글자가 없어 글꼴이 필요 없다.
+모양:
+  바탕 먹색 #2b2f36 둥근 네모(64칸 기준 모서리 14, 앞 아이콘과 같은 비율) + 가운데 강아지 얼굴(칸 폭의 86%).
+  32px 이하(탭 아이콘 16·32, 머리줄 20px)에서는 얼굴만 칸 폭의 96%로 키워 또렷하게 한다.
+원본 그림: app/icons/faces/00~06.png(432×432 투명, 02만 크림 바탕이 그려져 있음). SVG 아이콘은 00을 색 면으로 옮긴 scripts/app-icon/face-00.svg를 쓴다
+(PNG를 품으면 첫 화면이 무거워진다. 00을 바꾸면 trace-face-00.py를 먼저 돌린다).
 
     python3 scripts/app-icon/build-app-icons.py      # 아래 파일을 모두 다시 만듦
-      app/app-icon.svg, favicon.svg(저장소 맨 위, 공유 페이지), app/brand/mark-light.svg(밝은 판), app/icons/*.png,
-(폰 앱 아이콘은 2026-12-29부터 강아지 그림이라 build-phone-icons.py가 따로 만든다)
+      app/app-icon.svg, favicon.svg(저장소 맨 위, 공유·블로그 페이지), app/icons/app-icon-*.png,
+      app/icons/faces/<번호>-128.png(고르는 칸·탭 아이콘에 쓰는 작은 그림: 바탕 없이 얼굴 자리·크기까지 맞춘 것. 바탕색은 app/app-icon.js가 깐다)
 
-둥근 바탕은 16·32·48·192·512(any)에만 쓴다. 180(apple-touch-icon)과 maskable은 모서리까지 꽉 찬 네모다
-(iOS·안드로이드가 직접 모양을 깎는다). maskable은 그림 전체를 가운데 쪽으로 0.9배 줄여 안전 영역(가운데 80% 원) 안에 둔다
-(+ 끝까지 포함해 가운데에서 64칸의 약 38%).
-PC 파일 올리기 도우미(WORK ON+ 파일 올리기) 아이콘 basket-pc/icon/basket-icon.svg도 같은 그림·같은 수치다(S69, 0.8.1부터). 이 표장을 바꾸면 그 SVG도 고치고 basket-pc/tools/make-icon.py를 돌린다.
-옛 노동조합+ 아이콘(J10)은 나중 노조 공간 앱(노조+)을 위해 scripts/app-icon/nojoplus-j10.svg에 남겨 둔다.
+둥근 바탕은 16·32·48·192·512(any)에만 쓴다. 180(apple-touch-icon)과 maskable은 모서리까지 꽉 찬 네모다(폰이 직접 모양을 깎는다).
+maskable은 얼굴 전체가 안전 영역(가운데 80% 원) 안에 들게 줄인다.
+폰 앱(android-app)·PC 파일 올리기 도우미(basket-pc) 아이콘은 여기서 만들지 않는다(그 폴더에서 따로).
+옛 노동조합+ 아이콘(J10)은 나중 노조 공간 앱(노조+)을 위해 nojoplus-j10.svg에 남겨 둔다. 옛 W 표장 그리기는 git 기록에 있다.
 """
+import re
 from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-DARK = '#22262B'
-LIGHT = '#F3F1EA'
-RADIUS = 14
-MASKABLE_SCALE = 0.9
-W_POINTS = [(19, 27), (25, 42), (32, 30), (39, 42), (45, 27)]
-W_D = 'M19 27l6 15 7-12 7 12 6-15'
-R = 22  # 원 반지름(두 판 같음)
-PLUS_C = (47.6, 16.4)  # + 가운데(원 테두리 위: 가운데에서 22.06)
-PLUS_ARM = 5.3
-PLUS_D = 'M47.6 11.1v10.6M42.3 16.4h10.6'
-SIZES = {'full': (5, 3.1), 'tab': (6, 3.7)}  # (W 선 굵기, + 선 굵기)
-CLIP_ID = 'workon-ring'
+INK = '#2b2f36'
+RADIUS = 14 / 64
+FACE = 0.86         # 얼굴 폭 ÷ 칸 폭
+FACE_SMALL = 0.96   # 32px 이하
+SAFE = 0.395        # maskable: 가운데에서 얼굴 끝까지 ÷ 칸 폭(안전 영역 0.4 안)
+PICKED = 0.95       # 고르는 그림 01·03~06의 얼굴 폭(00은 FACE, 02는 그림 그대로 꽉 참)
+SMALL = 128
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
-NAME = 'WORK ON+'
+FACES = REPO / 'app' / 'icons' / 'faces'
+FACES_FILE = REPO / 'app' / 'brand' / 'faces.mjs'
 
 
-def hexrgb(h):
+def app_name():
+    """앱 이름은 app/brand/faces.mjs NAME 한 줄에서만 읽는다."""
+    return re.search(r"^export const NAME = '([^']+)';", FACES_FILE.read_text(encoding='utf-8'), re.M)[1]
+
+
+def rgb(h):
     return tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
 
 
-def mark(cls, bg_circle, w_color):
-    sw, pw = SIZES[cls]
-    line = 'fill="none" stroke-linecap="round" stroke-linejoin="round"'
-    return (f'<g class="{cls}"><circle cx="32" cy="32" r="{R}" fill="{bg_circle}"/>'
-            f'<path d="{W_D}" {line} stroke="{w_color}" stroke-width="{sw}"/>'
-            f'<path d="{PLUS_D}" {line} stroke="{bg_circle}" stroke-width="{pw:g}"/>'
-            f'<path d="{PLUS_D}" {line} stroke="{w_color}" stroke-width="{pw:g}" clip-path="url(#{CLIP_ID})"/></g>')
+def face(n):
+    return Image.open(FACES / f'{n}.png').convert('RGBA')
 
 
-def svg(label=NAME, tile=DARK, circle=LIGHT):
-    """한 파일: 32px 이하로 그려질 때 SVG 안의 미디어 조건이 굵은 판(tab)으로 바꾼다. rsvg 등 미디어 조건을 모르는 그리기는 full.
-    + 의 원 안 부분은 원 모양 clipPath로 잘라 W 색으로 다시 그린다."""
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="{label}">'
-            '<style>.tab{display:none}@media (max-width:32px){.full{display:none}.tab{display:inline}}</style>'
-            f'<defs><clipPath id="{CLIP_ID}"><circle cx="32" cy="32" r="{R}"/></clipPath></defs>'
-            f'<rect width="64" height="64" rx="{RADIUS}" fill="{tile}"/>'
-            f'{mark("full", circle, tile)}{mark("tab", circle, tile)}</svg>\n')
+def solid(img):
+    """얼굴이 차지하는 네모(반투명 가장자리 제외)와 그 가운데에서 가장 먼 거리."""
+    mask = img.getchannel('A').point(lambda v: 255 if v > 127 else 0)
+    x0, y0, x1, y1 = mask.getbbox()
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    px = mask.load()
+    far = max(((x + .5 - cx) ** 2 + (y + .5 - cy) ** 2) ** .5 for y in range(y0, y1) for x in range(x0, x1) if px[x, y])
+    return (x0, y0, x1, y1), (cx, cy), far
 
 
-def draw(size, maskable=False, square=False, tile=DARK, circle=LIGHT):
-    cls = 'tab' if size <= 32 else 'full'
-    sw, pw = SIZES[cls]
-    s = MASKABLE_SCALE if maskable else 1.0
-    k = 16
-    big = size * k
-    unit = big / 64
+def placed(img, size, scale, centre):
+    """img를 scale배 해서 그 centre가 size 칸 한가운데에 오게 놓은 투명 그림."""
+    k = 4
+    big = Image.new('RGBA', (size * k, size * k), (0, 0, 0, 0))
+    s = scale * k
+    small = img.resize((round(img.width * s), round(img.height * s)), Image.LANCZOS)
+    big.paste(small, (round(size * k / 2 - centre[0] * s), round(size * k / 2 - centre[1] * s)))
+    return big.resize((size, size), Image.LANCZOS)
 
-    def t(pt):  # 64칸 좌표 → 큰 그림 좌표(maskable은 한가운데 기준 축소)
-        return ((32 + (pt[0] - 32) * s) * unit, (32 + (pt[1] - 32) * s) * unit)
 
-    def stroke(d, pts, width, fill):
-        d.line(pts, fill=fill, width=round(width), joint='curve')
-        for x, y in pts:
-            d.ellipse([x - width / 2, y - width / 2, x + width / 2, y + width / 2], fill=fill)
-
-    img = Image.new('RGBA', (big, big), (0, 0, 0, 0))
+def tile(size, square):
+    k = 8
+    img = Image.new('RGBA', (size * k, size * k), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    if maskable or square:
-        d.rectangle([0, 0, big, big], fill=hexrgb(tile))
+    if square:
+        d.rectangle([0, 0, size * k, size * k], fill=rgb(INK))
     else:
-        d.rounded_rectangle([0, 0, big - 1, big - 1], radius=RADIUS * unit, fill=hexrgb(tile))
-    cx, cy = t((32, 32))
-    rr = R * s * unit
-    d.ellipse([cx - rr, cy - rr, cx + rr, cy + rr], fill=hexrgb(circle))
-    stroke(d, [t(p) for p in W_POINTS], sw * s * unit, hexrgb(tile))
-    px, py = PLUS_C
-    arms = ([t((px, py - PLUS_ARM)), t((px, py + PLUS_ARM))], [t((px - PLUS_ARM, py)), t((px + PLUS_ARM, py))])
-    pwid = pw * s * unit
-    for arm in arms:  # + 전체를 원 색으로
-        stroke(d, arm, pwid, hexrgb(circle))
-    plus = Image.new('L', (big, big), 0)
-    pd = ImageDraw.Draw(plus)
-    for arm in arms:
-        stroke(pd, arm, pwid, 255)
-    ring = Image.new('L', (big, big), 0)
-    ImageDraw.Draw(ring).ellipse([cx - rr, cy - rr, cx + rr, cy + rr], fill=255)
-    inside = Image.composite(plus, Image.new('L', (big, big), 0), ring)  # + 중 원 안 부분
-    img.paste(Image.new('RGBA', (big, big), hexrgb(tile) + (255,)), (0, 0), inside)
-    out = img.resize((size, size), Image.LANCZOS)
-    if maskable or square:
-        out = out.convert('RGB')
-    return out
+        d.rounded_rectangle([0, 0, size * k - 1, size * k - 1], radius=RADIUS * size * k, fill=rgb(INK))
+    return img.resize((size, size), Image.LANCZOS)
+
+
+def draw(size, square=False, maskable=False):
+    img = face('00')
+    (x0, _, x1, _), centre, far = solid(img)
+    scale = SAFE * size / far if maskable else (FACE_SMALL if size <= 32 else FACE) * size / (x1 - x0)
+    out = tile(size, square or maskable)
+    out.alpha_composite(placed(img, size, scale, centre))
+    return out.convert('RGB') if square or maskable else out
+
+
+def picked(n):
+    """고르는 그림(바탕 없음). 02는 크림 바탕까지 그림이라 그대로 줄인다."""
+    img = face(n)
+    if n == '02':
+        return img.convert('RGB').resize((SMALL, SMALL), Image.LANCZOS)
+    (x0, _, x1, _), centre, _ = solid(img)
+    return placed(img, SMALL, (FACE if n == '00' else PICKED) * SMALL / (x1 - x0), centre)
+
+
+def svg():
+    """한 파일: 32px 이하로 그려질 때 SVG 안의 미디어 조건이 얼굴만 키운다. 미디어 조건을 모르는 그리기(rsvg 등)는 보통 크기."""
+    body = re.search(r'<svg[^>]*>(.*)</svg>', (HERE / 'face-00.svg').read_text(encoding='utf-8'), re.S)[1]
+    (x0, _, x1, _), (cx, cy), _ = solid(face('00'))
+    s = FACE * 64 / (x1 - x0)
+    grow = FACE_SMALL / FACE
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="{app_name()}">'
+            f'<style>@media (max-width:32px){{.face{{transform:translate(32px,32px) scale({grow:.3f}) translate(-32px,-32px)}}}}</style>'
+            f'<rect width="64" height="64" rx="14" fill="{INK}"/>'
+            f'<g class="face"><g transform="translate({32 - cx * s:.3f} {32 - cy * s:.3f}) scale({s:.5f})">{body}</g></g></svg>\n')
+
+
+def save(img, path):
+    if img.width == SMALL and path.parent == FACES:
+        method = Image.Quantize.FASTOCTREE if img.mode == 'RGBA' else Image.Quantize.MEDIANCUT
+        img = img.quantize(128 if img.mode == 'RGBA' else 32, method=method, dither=Image.Dither.NONE)
+    img.save(path, optimize=True)
 
 
 def main():
     app = REPO / 'app'
-    (app / 'icons').mkdir(exist_ok=True)
-    (app / 'app-icon.svg').write_text(svg(), encoding='utf-8')
-    (REPO / 'favicon.svg').write_text(svg(), encoding='utf-8')
-    (app / 'brand' / 'mark-light.svg').write_text(svg(tile=LIGHT, circle=DARK), encoding='utf-8')
+    for target in (app / 'app-icon.svg', REPO / 'favicon.svg'):
+        target.write_text(svg(), encoding='utf-8')
     for size in (16, 32, 48, 192, 512):
-        draw(size).save(app / 'icons' / f'app-icon-{size}.png', optimize=True)
-    draw(180, square=True).save(app / 'icons' / 'app-icon-180.png', optimize=True)
+        save(draw(size), app / 'icons' / f'app-icon-{size}.png')
+    save(draw(180, square=True), app / 'icons' / 'app-icon-180.png')
     for size in (192, 512):
-        draw(size, maskable=True).save(app / 'icons' / f'app-icon-maskable-{size}.png', optimize=True)
+        save(draw(size, maskable=True), app / 'icons' / f'app-icon-maskable-{size}.png')
+    for n in ('00', '01', '02', '03', '04', '05', '06'):
+        save(picked(n), FACES / f'{n}-{SMALL}.png')
 
 
 if __name__ == '__main__':

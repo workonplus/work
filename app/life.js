@@ -7,6 +7,7 @@
 import {mountHomeRepeat} from './home-repeat.js';
 import {todayKey, ownerScope} from './diary-data.js';
 import {failEl} from './wait-state.js';
+import {onNewDay} from './new-day.js';
 import {takeLifeOpen} from './basket-note-tasks.js';
 import {takeHabitDay} from './habit-day-request.mjs';
 
@@ -32,11 +33,14 @@ function enterHabits() {
   const asked = takeLifeOpen(rt); if (asked) repeat.openText(asked); // 찾기에서 온 근력 운동 내용
   const day = takeHabitDay(ownerScope(rt)); if (day) repeat.openDay(day.id, day.day); // 그날 기록의 습관 줄에서 옴
 }
-// 화면을 연 채 자정을 넘겼으면: 다시 보일 때 새 날로 읽고 그린다(할 일 화면과 같은 때).
-const newDay = () => { if (repeat && document.visibilityState === 'visible' && window.KPTURouter?.current === 'habits' && repeat.day() !== todayKey()) repeat.refresh(todayKey()); };
-document.addEventListener('visibilitychange', newDay);
-window.addEventListener('focus', newDay);
-window.addEventListener('pageshow', newDay);
+// 화면을 연 채 자정을 넘겼으면(다시 보일 때·계속 보고 있을 때, 공용 onNewDay) 새 날로 읽고 그린다. 다른 화면이면 다시 들어올 때 enterHabits가 읽는다.
+// 보고 있는 동안 적는 칸에 초점이 있으면 다 적고 나간 뒤에 옮긴다(다시 그리기가 자판을 닫지 않게). 적던 값은 언제나 그 칸의 날짜로 저장된다(home-repeat.js flushInputs).
+onNewDay((today, was, {back}) => {
+  if (!repeat || window.KPTURouter?.current !== 'habits' || repeat.day() === today) return true;
+  if (!back && document.activeElement?.closest?.('#habitsView :is(input,textarea,[contenteditable="true"])')) return false;
+  repeat.refresh(today);
+  return true;
+});
 let wardrobe = null;
 async function enterWardrobe() {
   const box = document.querySelector('#wardrobeView [data-life-wardrobe]');
