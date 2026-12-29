@@ -86,3 +86,16 @@ test('고치기 주소는 그 줄 하나만, 기록은 그 연결 것만', () =>
   assert.equal(A.exceptFilter([]), '');
   assert.equal(A.exceptFilter(null), '');
 });
+
+test('첫 화면 AI 연결 줄: 하나라도 켜져 있으면 켜짐, 연결이 둘 이상이면 켜진 이름을 짧게', () => {
+  const c = (name, enabled) => ({name, enabled});
+  assert.deepEqual(A.connectionSummary({}), {show: false});
+  assert.deepEqual(A.connectionSummary({claude: null, others: []}), {show: false});
+  assert.deepEqual(A.connectionSummary({claude: true}), {text: '켜짐'});
+  assert.deepEqual(A.connectionSummary({claude: false}), {text: '꺼짐'});
+  assert.deepEqual(A.connectionSummary({claude: false, others: [c('가상AI', true)]}), {text: '가상AI 켜짐'});
+  assert.deepEqual(A.connectionSummary({claude: true, others: [c('가상AI', true)]}), {text: 'Claude·가상AI 켜짐'});
+  assert.deepEqual(A.connectionSummary({claude: true, others: [c('가상AI', true), c('다른AI', true)]}), {text: 'Claude 외 2개 켜짐'});
+  assert.deepEqual(A.connectionSummary({claude: false, others: [c('가상AI', false)]}), {text: '꺼짐'});
+  assert.deepEqual(A.connectionSummary({claude: null, others: [c('가상AI', false)]}), {text: '꺼짐'});
+});
