@@ -28,7 +28,6 @@ export const COMMANDS = frz([
   // 2.1 쓰기(본문 없이 쓰면 2.2 읽기)
   def('노트', 'write', 'note', '새 노트 (첫 줄 제목, 다음 줄부터 내용)'),
   def('조직', 'write', 'org', '조직 기록 쓰기 · 이름만 쓰면 지금 상태'),
-  def('사업', 'write', 'biz', '사업 기록 쓰기 · 이름만 쓰면 진행 상황', { enAliases: ['project'] }),
   def('보고', 'write', 'report', '사업 보고 쓰기 · 내용 없이 쓰면 최근 보고'),
   def('할일', 'write', 'todo', '할 일 만들기 (할일 내일 15:00 자료 보내기) · 내용 없이 쓰면 남은 할 일', { forms: ['할 일'], enAliases: ['task'] }),
   def('일정', 'write', 'event', '일정 만들기 (일정 12/28 14:00 제목 @장소)', { enAliases: ['cal'] }),
@@ -42,6 +41,7 @@ export const COMMANDS = frz([
   def('내일', 'read', 'tomorrow', '내일 일정과 할 일', { args: 'none' }),
   def('이번주', 'read', 'week', '이번 주 일정과 할 일', { forms: ['이번 주'], args: 'none' }),
   def('찾기', 'read', 'find', '노트에서 찾기 (찾기 낱말)', { enAliases: ['search'] }),
+  def('사업', 'read', 'biz', '사업 진행 상황 보기 (사업 이름)', { enAliases: ['project'] }),
   def('교섭', 'read', 'bargain', '교섭 건 진행 (교섭 조직 이름)'),
   // '한 장'은 흔한 말이라 띄어 쓴 것은 줄 전체가 그 글자일 때만 명령이다.
   def('한장', 'read', 'sheet', '내일 일정의 한 장 (한장 · 한장 오늘 · 한장 조직이름)', { exactOnly: ['한 장'] }),

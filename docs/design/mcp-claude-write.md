@@ -92,8 +92,8 @@
 | `work_line_add` | `day`, `line`(300) | 그날 일기의 '오늘 한 일'에 한 줄(`mcp-day-line.md`) | 쓰기 |
 | `org_record_add` | `organization`(이름·ID), `text`(4,000), `day`(선택) | 조직 기록 한 건 | 쓰기 |
 | `org_record_edit` | `record_id`, `base_version`, `text` | 조직 기록 글 고치기 | 쓰기 |
-| `business_record_add` | `project`(이름·ID), `body`(300), `day`(선택) | 사업 기록 한 줄 | 쓰기 |
-| `business_record_edit` | `record_id`, `base_version`, `body` | 사업 기록 글 고치기 | 쓰기 |
+| ~~`business_record_add`~~ | — | 없앰(2026-12-29 사용자 결정, 요청 #5412, `no-one-line.md`). 옛 이름으로 부르면 `CLOSED`(저장 안 함) | — |
+| `business_record_edit` | `record_id`, `base_version`, `body` | 이미 있는 사업 기록 글 고치기 | 쓰기 |
 
 - 이름으로 고를 때(폴더·조직·사업) 정확히 같은 이름이 하나여야 한다. 없으면 `NOT_FOUND`, 둘 이상이면 `AMBIGUOUS`(Claude가 사용자에게 다시 묻게).
 - 노트 폴더는 id로도 고른다(WORKNOTE PR-5, `20261214150000_mcp_note_folder_id`, 요청 #4393). `folder`가 UUID 모양이고 **열쇠로 정한 작업공간의 폴더 id**이면 정확히 그 폴더(이름이 겹쳐도 성공, 업무 메모 거울 `work_root`·`work` 폴더도 같음), 아니면 지금처럼 이름으로 찾는다 — 남의 작업공간 폴더 id는 이름 찾기로 넘어가 `NOT_FOUND`, 잠긴 폴더 id는 `LOCKED`, 이름 겹침+이름은 그대로 `AMBIGUOUS`. 노트 폴더 표에는 휴지통 칸이 없어 지운 폴더는 행이 없다(`NOT_FOUND`). id를 알 수 있게 `record_get` 노트 결과에 지금 폴더의 `folder_id`를 더한다(노트 찾기 결과는 그대로 이름만).

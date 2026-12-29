@@ -105,7 +105,7 @@ async function mountBox(page,width,kind){
  await page.waitForTimeout(300);return errors;
 }
 const BOX={
- biz:{line:'[data-bd-line]',edit:'[data-bd-edit]',input:'[data-bd-field="body"]',add:'[data-bd-add="sp1"]',cancel:'[data-bd-cancel]',save:'[data-bd-save]'},
+ biz:{line:'[data-bd-line]',edit:'[data-bd-edit]',input:'[data-bd-field="body"]',add:null,cancel:'[data-bd-cancel]',save:'[data-bd-save]'},
  org:{line:'.rw-line',edit:'[data-rw-edit]',input:'[data-rw-field="body"]',add:'[data-rw-add="oa"]',cancel:'[data-rw-cancel]',save:'[data-rw-save]'},
 };
 for(const width of [412,1280])for(const kind of ['biz','org'])test(`EBK2 ${kind==='biz'?'사업 보고':'조직보고'} 줄 수정·[+ 쓰기] 중 뒤로가기 = 그 칸만 닫힘 (${width})`,async({page})=>{
@@ -115,7 +115,7 @@ for(const width of [412,1280])for(const kind of ['biz','org'])test(`EBK2 ${kind=
  await edit();await input.fill('합성 쓰던 글');await back(page);await expect(ask(page)).toBeVisible();await page.getByRole('button',{name:'머물기',exact:true}).click();await expect(ask(page)).toBeHidden();await expect(input).toHaveValue('합성 쓰던 글');
  await back(page);await page.getByRole('button',{name:'닫기',exact:true}).last().click();await expect(input).toHaveCount(0);await expect(host).not.toContainText('합성 쓰던 글');await expect.poll(()=>index(page)).toBe(at);
  await edit();await input.fill('합성 저장한 글');await host.locator(b.save).click();await expect(host.locator(b.line).first()).toContainText('합성 저장한 글');await expect.poll(()=>index(page)).toBe(at);
- await host.locator(b.add).click();await input.fill('합성 새 줄');await back(page);await expect(page.getByText('쓰던 내용을 저장하지 않고 닫을까요?',{exact:true})).toBeVisible();await page.getByRole('button',{name:'닫기',exact:true}).last().click();
+ if(b.add){await host.locator(b.add).click();await input.fill('합성 새 줄');await back(page);await expect(page.getByText('쓰던 내용을 저장하지 않고 닫을까요?',{exact:true})).toBeVisible();await page.getByRole('button',{name:'닫기',exact:true}).last().click()}
  await expect(input).toHaveCount(0);await expect.poll(()=>index(page)).toBe(at);expect(await page.evaluate(()=>window.KPTURouter.current)).toBe('team');
  await back(page);await expect.poll(()=>page.evaluate(()=>window.KPTURouter.current)).not.toBe('team');expect(errors).toEqual([]);
 });

@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createHandler, TOOLS, WRITE_TOOLS, WRITE_RULE, LEDGER_RULE, validateArguments, writeResult, mapRpcFailure } from '../../supabase/functions/mcp-read/core.mjs';
+import { createHandler, TOOLS, WRITE_TOOLS, WRITE_RULE, LEDGER_RULE, validateArguments, writeResult, mapRpcFailure, findTool } from '../../supabase/functions/mcp-read/core.mjs';
 
 const env = { supabaseUrl: 'https://example.supabase.co', anonKey: 'public-anon', resourceUrl: 'https://example.supabase.co/functions/v1/mcp-read' };
 const b64 = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url');
@@ -23,17 +23,17 @@ function fake(calls, { allowed = false, write = { status: 200, body: { result: {
 }
 const rest = (calls) => calls.filter((c) => !c.url.includes('/auth/v1/'));
 
-test('도구 이름 고정: 읽기 26 + 쓰기 17, 쓰기는 모두 app_mcp_write, 이름 겹침 없음, 설명에 쓰기 규칙', () => {
+test('도구 이름 고정: 읽기 26 + 쓰기 16, 쓰기는 모두 app_mcp_write, 이름 겹침 없음, 설명에 쓰기 규칙', () => {
   assert.equal(TOOLS.length, 26);
-  assert.equal(WRITE_TOOLS.length, 17);
-  assert.equal(new Set([...TOOLS, ...WRITE_TOOLS].map((t) => t.name)).size, 43); // ③ 첨부 2개는 tests/security/mcp-attach.test.mjs
+  assert.equal(WRITE_TOOLS.length, 16);
+  assert.equal(new Set([...TOOLS, ...WRITE_TOOLS].map((t) => t.name)).size, 42); // ③ 첨부 2개는 tests/security/mcp-attach.test.mjs
   for (const t of WRITE_TOOLS) {
     assert.equal(t.rpc, 'app_mcp_write');
     assert.ok(t.description.includes(WRITE_RULE), t.name);
     assert.equal(t.inputSchema.additionalProperties, false);
     for (const key of Object.keys(t.inputSchema.properties)) assert.doesNotMatch(key, /workspace|user|url/i, t.name);
   }
-  assert.deepEqual(WRITE_TOOLS.filter((t) => !t.ext).map((t) => t.name).sort(), ['business_record_add', 'business_record_edit', 'note_create', 'note_edit',
+  assert.deepEqual(WRITE_TOOLS.filter((t) => !t.ext).map((t) => t.name).sort(), ['business_record_edit', 'note_create', 'note_edit',
     'org_record_add', 'org_record_edit', 'record_get', 'trash', 'update_create', 'update_edit', 'work_line_add']);
   assert.deepEqual(WRITE_TOOLS.filter((t) => t.ext).map((t) => t.name).sort(), ['call_edit', 'cloth_care_set', 'clothes_find', 'family_line_set', 'ledger_add', 'ledger_supersede']);
   // 완전 삭제·원장 지우기·일정·할 일·첨부 도구는 없다(원장은 더하기·대체만, 통화는 사람 칸만, 가족은 줄 상태만).
@@ -63,11 +63,11 @@ test('허용 안 된 계정이 쓰기 도구를 불러도 DB 거절 문구만(NO
   }
 });
 
-test('허용된 계정: 목록 47개(업무 자료 올리기 2개·③ 첨부 2개·옷장 2개·MCX 열기 4개·교섭 건 읽기 2개·저장한 글 읽기 2개·합의서 모음 읽기 3개 포함), 쓰기 호출은 같은 열쇠로 RPC 하나·입력 그대로, 결과는 서버 칸만', async () => {
+test('허용된 계정: 목록 46개(업무 자료 올리기 2개·③ 첨부 2개·옷장 2개·MCX 열기 4개·교섭 건 읽기 2개·저장한 글 읽기 2개·합의서 모음 읽기 3개 포함), 쓰기 호출은 같은 열쇠로 RPC 하나·입력 그대로, 결과는 서버 칸만', async () => {
   const calls = [];
   const handle = createHandler({ env, fetchImpl: fake(calls, { allowed: true, write: { status: 200, body: { result: { ok: true, kind: 'note', id: 'n1', version: 'v', action: 'edit', title: '비밀 제목', body: '숨은 글' }, records: undefined } } }) });
   const list = await (await handle(post({ jsonrpc: '2.0', id: 3, method: 'tools/list' }))).json();
-  assert.equal(list.result.tools.length, 47);
+  assert.equal(list.result.tools.length, 46);
   assert.equal(list.result.tools.find((t) => t.name === 'trash').annotations.destructiveHint, true);
   assert.equal(list.result.tools.find((t) => t.name === 'record_get').annotations.readOnlyHint, true);
   assert.equal('rpc' in list.result.tools[20], false);
@@ -110,6 +110,18 @@ test('거절 문구: 쓰기 전용 코드도 일상어 코드로만', () => {
   for (const code of ['WRITE_OFF', 'CHANGED', 'LOCKED', 'AMBIGUOUS', 'BAD_INPUT']) assert.equal(mapRpcFailure(400, { message: code })[0], code);
   assert.equal(mapRpcFailure(500, { message: 'relation app_notes violates constraint' })[0], 'UPSTREAM_UNAVAILABLE');
   assert.deepEqual(writeResult({ result: { ok: true, id: 'x', nested: { a: 1 } } }).structuredContent.result, { ok: true, id: 'x' });
+});
+
+test('없앤 도구(요청 #5412): 사업 기록 한 줄 더하기는 목록에 없고, 옛 이름으로 불러도 어디에도 넘기지 않고 없어졌다고 답한다', async () => {
+  for (const name of ['business_record_add', 'web2_business_record_add']) {
+    assert.equal(findTool(name), null);
+    const calls = [];
+    const res = await (await createHandler({ env, fetchImpl: fake(calls, { allowed: true }) })(post({ jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name, arguments: { project: '가상 사업', body: 'x' } } }))).json();
+    assert.equal(res.result.isError, true);
+    assert.match(res.result.content[0].text, /^CLOSED: .*저장하지 않았다고/);
+    assert.deepEqual(rest(calls), []);
+  }
+  assert.ok(findTool('business_record_edit')); // 이미 있는 줄 고치기는 그대로
 });
 
 test('한 줄 더하기는 그날 일기의 오늘 한 일: 설명·이미 있음·가득 참', () => {

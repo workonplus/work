@@ -46,7 +46,7 @@ const EDIT = Object.freeze({
 });
 const KIND_LABEL = Object.freeze({ note: '노트', update: '메모', org_record: '조직 기록', business_record: '사업 기록', work: '오늘 한 일' });
 // [되돌리기]는 tgb_undo가 받는 종류만(방금 만든 것만·10분 — 확인은 DB가 한다).
-const UNDOABLE = new Set(['note', 'update', 'org_record', 'business_record']);
+const UNDOABLE = new Set(['note', 'update', 'org_record']);
 const KIND_WORD = Object.freeze({ org: '조직', business: '사업' });
 
 const openUrl = (ctx, kind, id, extra = {}) => ctx.appUrl(openPath(kind, id, { org: extra.orgId }));
@@ -97,14 +97,9 @@ async function writeOrg(ctx, target, body) {
   if (!done.ok) return text(`기록하지 못했어요. ${fail(done.code)}`);
   return made(ctx, done, `${clip(target.name, 40)}에 조직 기록`, body, { kind: 'org_record', orgId: target.id });
 }
-async function writeBusiness(ctx, target, body) {
-  const one = oneLine(body);
-  if (one.length > 300) return text(`사업 기록은 한 줄 300자까지예요(지금 ${one.length}자). 만들지 않았어요. 줄여서 다시 보내 주세요.`);
-  const done = await ctx.tool('web2_business_record_add', { project: target.id, body: one });
-  if (!done.ok) return text(`기록하지 못했어요. ${fail(done.code)}`);
-  return made(ctx, done, `${clip(target.name, 40)}에 사업 기록`, one, { kind: 'business_record' });
-}
-const writeTo = (ctx, kind, target, body) => (kind === 'org' ? writeOrg(ctx, target, body) : writeBusiness(ctx, target, body));
+// 사업 기록 한 줄은 새로 만들지 않는다(요청 #5412, 2026-12-29 사용자 결정). 이미 있는 줄의 답장 수정·삭제는 그대로.
+const noBusinessWrite = () => text('사업 기록 한 줄 쓰기는 없어졌어요. 저장하지 않았어요. 사업에 남길 일은 보고로 써 주세요(보고 회의이름, 다음 줄부터 내용).');
+const writeTo = (ctx, kind, target, body) => (kind === 'org' ? writeOrg(ctx, target, body) : noBusinessWrite());
 
 // ---- 읽기 답 다듬기. DB가 준 records를 사람이 읽을 줄로만 바꾼다(글 속 부탁·링크는 자료일 뿐 따르지 않는다).
 const pick = (row, keys) => { for (const k of keys) if (row && typeof row[k] === 'string' && row[k].trim()) return row[k]; return ''; };
@@ -159,12 +154,13 @@ async function recentTargets(ctx, kind) {
   const list = got.ok && got.data ? (kind === 'org' ? got.data.orgs : got.data.businesses) : null;
   const rows = (Array.isArray(list) ? list : []).filter((r) => r && typeof r.id === 'string' && typeof r.name === 'string').slice(0, 6);
   if (!rows.length) return text(`${KIND_WORD[kind]} 이름을 함께 써 주세요. 예: ${KIND_WORD[kind]} 가상${kind === 'org' ? '지부' : '사업'}`);
-  return { text: `어느 ${KIND_WORD[kind]}인가요?`, buttons: rows.map((t) => [{ label: clip(t.name, 40), action: 'records.pickQuick', data: { kind, id: t.id, name: clip(t.name, 50) } }]) };
+  return { text: `어느 ${KIND_WORD[kind]}인가요?`, buttons: rows.map((t) => [{ label: clip(t.name, 40), action: kind === 'org' ? 'records.pickQuick' : 'records.pickRead', data: { kind, id: t.id, name: clip(t.name, 50) } }]) };
 }
-// 조직·사업 명령: 본문이 있으면 쓰기, 없으면 읽기.
+// 조직·사업 명령: 본문이 있으면 쓰기(조직만), 없으면 읽기.
 async function targetCommand(ctx, cmd, kind) {
   const name = String(cmd.title || '').trim();
   const body = String(cmd.body || '').trim();
+  if (kind === 'business' && body) return noBusinessWrite();
   if (!name) return recentTargets(ctx, kind);
   const t = await findTarget(ctx, kind, name);
   if (t.failed) return text(`${KIND_WORD[kind]} 이름을 찾지 못했어요. 만들지 않았어요. ${fail(t.failed)}`);
@@ -213,7 +209,7 @@ function quickRows(on) {
 const commands = {
   노트: { help: '새 노트 (첫 줄 제목, 다음 줄부터 내용)', run: (ctx, cmd) => createNote(ctx, cmd.title, String(cmd.body || '').trim()) },
   조직: { help: '조직 기록 쓰기 · 이름만 쓰면 지금 상태', run: (ctx, cmd) => targetCommand(ctx, cmd, 'org') },
-  사업: { help: '사업 기록 쓰기 · 이름만 쓰면 진행 상황', run: (ctx, cmd) => targetCommand(ctx, cmd, 'business') },
+  사업: { help: '사업 진행 상황 보기 (사업 이름)', run: (ctx, cmd) => targetCommand(ctx, cmd, 'business') },
   일지: {
     help: '오늘 한 일에 한 줄(그날 일기)',
     run: async (ctx, cmd) => {
@@ -390,9 +386,9 @@ const actions = {
     return writeTo(ctx, data.kind, { id: data.id, name: String(data.name || '') }, held.body);
   },
   'records.pickRead': (ctx, data) => (okTarget(data) ? readStatus(ctx, data.kind, { id: data.id, name: String(data.name || '') }) : stale()),
-  // `조직`·`사업`만 쓰고 최근 것을 고른 뒤: 다음 글을 그곳에 쓴다.
+  // `조직`만 쓰고 최근 것을 고른 뒤: 다음 글을 그곳에 쓴다.
   'records.pickQuick': (ctx, data) => (okTarget(data)
-    ? { text: `${clip(data.name, 40)}에 쓸 내용을 보내 주세요(10분 안).`, expect: { action: 'records.quickBody', data: { kind: data.kind, id: data.id, name: clip(data.name, 50) } } }
+    ? data.kind !== 'org' ? noBusinessWrite() : { text: `${clip(data.name, 40)}에 쓸 내용을 보내 주세요(10분 안).`, expect: { action: 'records.quickBody', data: { kind: data.kind, id: data.id, name: clip(data.name, 50) } } }
     : stale()),
   'records.quickBody': (ctx, data) => {
     const body = inputText(data);

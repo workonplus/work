@@ -202,7 +202,7 @@ test('통합: 만들고 나온 [열기]는 모두 그 기록의 주소다 — �
   const openOf = (w) => buttonsOf(lastAsk(w)).find((b) => b.text === '열기')?.url;
   for (const [line, want] of [
     ['노트 가상회의 준비\n본문', `?view=basket&note=${REC}`], ['메모 가상 메모', `?view=basket&note=${REC}`],
-    ['조직 가상지부\n가상 간담회', `?view=team&org=${REC}&rec=${REC}`], ['사업 가상사업\n가상 진행', `?view=reports&rec=${REC}`],
+    ['조직 가상지부\n가상 간담회', `?view=team&org=${REC}&rec=${REC}`],
     ['일지 자료 정리함', '?view=home&day=2026-12-24'], ['저장 https://news.example.com/a/1', `?view=reading&rec=${REC}`],
   ]) {
     const w = await world();
@@ -221,7 +221,7 @@ test('통합: 만들고 나온 [열기]는 모두 그 기록의 주소다 — �
   await tap(org, buttonsOf(lastAsk(org)).find((b) => b.text === '조직'));
   await tap(org, buttonsOf(lastAsk(org)).find((b) => b.text === '가상지부'));
   assert.equal(openOf(org), `${APP}?view=team&org=${REC}&rec=${REC}`);
-  for (const [line, want] of [['사업 가상사업\n가상 진행', `?view=reports&rec=${REC}`], ['조직 가상지부\n가상 간담회', `?view=team&rec=${REC}`]]) {
+  for (const [line, want] of [['조직 가상지부\n가상 간담회', `?view=team&rec=${REC}`]]) {
     const w = await world();
     await w.bot.handle(hook({ message: msg(line) }));
     await w.bot.handle(hook({ message: msg('수정\n새 글', { reply_to_message: { message_id: w.mid } }) }));

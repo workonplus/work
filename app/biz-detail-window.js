@@ -9,11 +9,10 @@ import {windowSaveKey} from './enter-save.js';
 //   '사업 기록을 휴지통으로 옮겼어요 · [되돌리기]'(K1). 서버 길은 project-record-delete.js 하나(기존 owner RLS DELETE를 서버 트리거가 휴지통 표시로 바꿈).
 //   사업 보고 줄에는 [삭제]가 없고 [보고 열기]로 보고 창을 연다(보고 삭제는 보고 창에서 — 자료·Drive까지 가는 길이라 이 ⋯에 두지 않는다).
 // - ORG-뺀줄지난줄메뉴: 뺀 줄도 보이는 줄과 같은 작은 ⋯ 하나(메뉴 맨 위 [되돌리기], 그 아래 [수정](보고용 글)·[원래 글로]·[기록 열기]). 큰 [되돌리기] 단추는 없다. PC 우클릭은 공용 context-menu.js가 그 줄 ⋯를 연다.
-// - 묶음 아래 [뺀 줄 n](펼쳐 ⋯ [되돌리기])·[+ 쓰기](그 사업 사업 기록 한 줄, business-now-data.js saveBusinessRecord), 맨 아래 [+ 쓰기](사업 고르기).
+// - 묶음 아래 [뺀 줄 n](펼쳐 ⋯ [되돌리기]). 사업 기록 한 줄을 새로 쓰는 [+ 쓰기]는 없다(2026-12-29 사용자 결정, 요청 5412번) — 이미 쓴 줄은 그대로 보이고 고치기(보고용 글)·삭제도 그대로다.
 // - 사업 기록·지금 상황이 다른 화면에서 바뀌면(kptu:business-now-changed) 다시 읽고, 다른 상자가 표시를 바꾸면(kptu:biz-detail-changed) 다시 읽는다.
 // 기기에 아무것도 저장하지 않는다. 글은 로그에 쓰지 않는다.
 import {missingTable} from './feed-model.mjs';
-import {seoulDateKey} from './meeting-time.js';
 import {chevHtml} from './fold-chevron.mjs';
 import {rowMore} from './row-more.js';
 import {emptyHtml} from './wait-state.js';
@@ -21,7 +20,6 @@ import {fitAll} from './auto-grow.js';
 import {createInlineEditBack} from './edit-back-inline.js';
 import {reportsMeeting, meetingKindKey, meetingKindName, validKindKey} from './journal-meeting-kinds.js';
 import * as D from './biz-detail-model.mjs';
-import * as NM from './business-now-model.mjs';
 import * as ND from './business-now-data.js';
 import {meetingLine} from './journal-data.js';
 import {deleteProjectRecordToTrash} from './project-record-delete.js';
@@ -36,8 +34,8 @@ const EVENT = 'kptu:biz-detail-changed';
 const enc = encodeURIComponent;
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 export const TEXT = {
-  failed: '주요 사업을 불러오지 못했어요.', saveFailed: '저장하지 못했어요. 다시 눌러 주세요.', noBody: '내용을 적어 주세요.', badDay: '날짜를 다시 선택해 주세요.',
-  noSpace: '사업을 선택해 주세요.', saved: '저장했어요.', added: '기록을 남겼어요.', out: '이번 보고에서 뺐어요.', back: '보고에 다시 넣었어요.',
+  failed: '주요 사업을 불러오지 못했어요.', saveFailed: '저장하지 못했어요. 다시 눌러 주세요.', noBody: '내용을 적어 주세요.',
+  saved: '저장했어요.', out: '이번 보고에서 뺐어요.', back: '보고에 다시 넣었어요.',
   orig: '원래 글로 되돌렸어요.', full: '상세 포함으로 바꿨어요.', one: '한 줄만 보이게 바꿨어요.', marksOff: '보고용 표시 칸이 아직 준비되지 않았어요.',
   delFailed: '사업 기록을 삭제하지 못했어요. 다시 눌러 주세요.',
 };
@@ -80,7 +78,6 @@ export function createBizDetailBox({rt = window.KPTURuntime, kinds = false, onRe
   ctl.groups = () => D.detailGroups({week: ctl.week, records: ctl.records, meetings: meetingsShown(), tree: ctl.tree, marks: ctl.marks, lineOfMeeting: ctl.lineOfMeeting});
   const findLine = id => { for (const g of ctl.groups()) for (const l of [...g.shown, ...g.out]) if (l.id === id) return {group: g, line: l}; return null; };
   const meetingOf = key => ctl.meetings.find(m => String(m?.id) === String(key)) || null;
-  const spaceRows = () => [...D.treeRows(ctl.tree).entries()].map(([id, r]) => ({id, label: r.label}));
 
   // ---- 그리기 ----
   const moreSlot = spec => `<span class="wl-more-slot" data-wl-more="${esc(JSON.stringify(spec))}"></span>`;
@@ -120,39 +117,23 @@ export function createBizDetailBox({rt = window.KPTURuntime, kinds = false, onRe
     return `<div class="wl-form" data-bd-form="${esc(l.id)}"><textarea rows="1" class="wl-f-body" data-bd-field="body" data-autogrow data-enter-field="break" aria-label="보고용 글" maxlength="1000" autocomplete="off"${ctl.invalid === 'body' ? ' aria-invalid="true"' : ''}${dis}>${esc(d.body ?? D.editBase(l))}</textarea>`
       + `<span class="row-act wl-btns btn-row"><button type="button" class="row-act wl-btn" data-bd-cancel${dis}>취소</button><button type="button" class="row-act wl-btn is-main" data-bd-save${dis}>저장</button></span></div>`;
   };
-  const recordForm = space => {
-    const d = ctl.draft || {}, dis = ctl.busy ? ' disabled' : '', inv = f => (ctl.invalid === f ? ' aria-invalid="true"' : '');
-    const pick = space ? '' : `<select data-bd-field="space" aria-label="사업"${inv('space')}${dis}><option value="">사업 선택</option>${spaceRows().map(r => `<option value="${esc(r.id)}"${d.space === r.id ? ' selected' : ''}>${esc(r.label)}</option>`).join('')}</select>`;
-    const sun = NM.sundayOf(ctl.week);
-    return `<div class="wl-form" data-bd-form="new" data-bd-space="${esc(space || '')}">${pick}`
-      + `<span class="wl-f-days"><input type="date" data-bd-field="day" aria-label="날짜" value="${esc(d.day || '')}" min="${esc(ctl.week)}" max="${esc(sun)}"${inv('day')}${dis}></span>`
-      + `<textarea rows="1" class="wl-f-body" data-bd-field="body" data-autogrow data-enter-field="break" aria-label="사업 기록" maxlength="${NM.RECORD_BODY_MAX}" autocomplete="off"${inv('body')}${dis}>${esc(d.body || '')}</textarea>`
-      + `<span class="row-act wl-btns btn-row"><button type="button" class="row-act wl-btn" data-bd-cancel${dis}>취소</button><button type="button" class="row-act wl-btn is-main" data-bd-save${dis}>저장</button></span></div>`;
-  };
   const groupHtml = g => {
-    const adding = ctl.editing?.id === 'new' && ctl.editing.space === g.space;
-    const open = ctl.outOpen.has(g.space), dis = ctl.busy || !!ctl.editing ? ' disabled' : '';
+    const open = ctl.outOpen.has(g.space);
     const outBtn = g.out.length ? `<button type="button" class="row-act wl-more" data-bd-fold="${esc(g.space)}" aria-expanded="${open}">뺀 줄 ${g.out.length} ${chevHtml(open)}</button>` : '';
-    const add = g.known && !adding ? `<button type="button" class="row-act wl-add" data-bd-add="${esc(g.space)}" aria-label="${esc(`${g.label} 사업 기록 쓰기`)}"${dis}>+ 쓰기</button>` : '';
     return `<div class="bd-group" data-bd-group="${esc(g.space)}"><p class="bd-label">${esc(g.label)}</p>`
-      + `${g.shown.map(l => lineHtml(l)).join('')}${!g.shown.length && !adding ? '<span class="wl-empty">—</span>' : ''}${adding ? recordForm(g.space) : ''}`
-      + `${outBtn || add ? `<div class="rw-foot btn-row">${outBtn}${add}</div>` : ''}${open && g.out.length ? `<div class="rw-fold">${g.out.map(l => lineHtml(l, 'out')).join('')}</div>` : ''}</div>`;
+      + `${g.shown.map(l => lineHtml(l)).join('')}${!g.shown.length ? '<span class="wl-empty">—</span>' : ''}`
+      + `${outBtn ? `<div class="rw-foot btn-row">${outBtn}</div>` : ''}${open && g.out.length ? `<div class="rw-fold">${g.out.map(l => lineHtml(l, 'out')).join('')}</div>` : ''}</div>`;
   };
   function html() {
     // 읽는 동안은 한 줄 자리(사업 보고 화면 표 모양 자리의 2) 한 줄과 같은 높이 — 다 읽은 뒤 아래 목록이 밀리지 않게, BIZ-주간칸밀림).
-    // 자리 줄은 '없음 + 쓰기' 한 줄과 같은 모양(보이지 않는 글자)이라 다 읽은 뒤 높이가 바뀌지 않는다.
-    if (!ctl.week || (ctl.status !== 'ready' && ctl.status !== 'error')) return `<div class="rw-foot btn-row bd-foot bd-empty bd-wait" data-wait role="status" aria-label="불러오는 중"><span class="wl-empty" aria-hidden="true">…</span><span class="row-act wl-add" aria-hidden="true">+ 쓰기</span></div>`;
+    // 자리 줄은 '없음' 한 줄과 같은 모양이라 다 읽은 뒤 높이가 바뀌지 않는다.
+    if (!ctl.week || (ctl.status !== 'ready' && ctl.status !== 'error')) return `<div class="rw-foot btn-row bd-foot bd-empty bd-wait" data-wait role="status" aria-label="불러오는 중"><span class="wl-empty" aria-hidden="true">…</span></div>`;
     if (ctl.status === 'error') return `<p class="wl-note" role="alert">${TEXT.failed}</p>`;
-    const groups = ctl.groups(), addingFree = ctl.editing?.id === 'new' && !ctl.editing.space;
-    const dis = ctl.busy || !!ctl.editing ? ' disabled' : '';
+    const groups = ctl.groups();
     // 표시 칸이 아직 없으면(DB 적용 전) 줄 ⋯에 보고용 표시 항목이 없을 뿐 따로 안내 줄은 두지 않는다(목록 높이를 늘리지 않게).
     const note = ctl.recStatus === 'error' ? '사업 기록을 불러오지 못했어요.' : '';
-    const canAdd = ctl.recStatus === 'ready' && spaceRows().length > 0;
-    const addBtn = label => `<button type="button" class="row-act wl-add" data-bd-add=""${dis}>${label}</button>`;
-    // 활동이 없으면 '없음'과 [+ 쓰기]를 한 줄에.
-    if (!groups.length && !addingFree) return `<div class="rw-foot btn-row bd-foot bd-empty" data-bd-empty>${note ? `<span class="wl-empty">${esc(note)}</span>` : emptyHtml('없음')}${canAdd ? addBtn('+ 쓰기') : ''}</div><p class="wl-status${ctl.error ? ' is-error' : ''}" role="status" aria-live="polite" data-bd-status>${esc(ctl.msg)}</p>`;
+    if (!groups.length) return `<div class="rw-foot btn-row bd-foot bd-empty" data-bd-empty>${note ? `<span class="wl-empty">${esc(note)}</span>` : emptyHtml('없음')}</div><p class="wl-status${ctl.error ? ' is-error' : ''}" role="status" aria-live="polite" data-bd-status>${esc(ctl.msg)}</p>`;
     return `${note ? `<p class="wl-note">${esc(note)}</p>` : ''}${groups.map(groupHtml).join('')}`
-      + `${addingFree ? recordForm('') : canAdd ? `<div class="rw-foot btn-row bd-foot">${addBtn(groups.length ? '+ 다른 사업에 쓰기' : '+ 쓰기')}</div>` : ''}`
       + `<p class="wl-status${ctl.error ? ' is-error' : ''}" role="status" aria-live="polite" data-bd-status>${esc(ctl.msg)}</p>`;
   }
   function render() {
@@ -166,10 +147,10 @@ export function createBizDetailBox({rt = window.KPTURuntime, kinds = false, onRe
     if (ctl.focus) { const f = el.querySelector(ctl.focus); f?.focus({preventScroll: true}); if (f?.matches('input, textarea, select')) f.scrollIntoView({block: 'nearest'}); ctl.focus = ''; }
     editBack.sync();
   }
-  // 줄 수정·[+ 쓰기] 칸이 열려 있으면 뒤로가기는 그 칸만 닫는다(이슈 4877번). render가 늘 함께 맞춘다.
-  const editNow = () => { const d = ctl.draft || {}; return JSON.stringify([d.space, d.day, d.body].map(v => v ?? '')); };
+  // 줄 수정 칸이 열려 있으면 뒤로가기는 그 칸만 닫는다(이슈 4877번). render가 늘 함께 맞춘다.
+  const editNow = () => { const d = ctl.draft || {}; return String(d.body ?? ''); };
   const editBack = createInlineEditBack({editing: () => !!ctl.editing && el.isConnected, busy: () => ctl.busy, dirty: () => editNow() !== ctl.draftBase, end: () => cancel(),
-    text: () => ctl.editing?.id === 'new' ? '쓰던 내용을 저장하지 않고 닫을까요?' : '수정하던 내용을 저장하지 않고 닫을까요?'});
+    text: () => '수정하던 내용을 저장하지 않고 닫을까요?'});
   const say = (text, error = false) => { ctl.msg = text || ''; ctl.error = !!error; const s = el.querySelector('[data-bd-status]'); if (s) { s.textContent = ctl.msg; s.classList.toggle('is-error', ctl.error); } };
 
   // ---- 쓰기 ----
@@ -201,20 +182,6 @@ export function createBizDetailBox({rt = window.KPTURuntime, kinds = false, onRe
   }, done);
   async function save() {
     const e = ctl.editing; if (!e || ctl.busy) return;
-    if (e.id === 'new') {
-      const d = ctl.draft || {}, space = e.space || d.space || '', body = NM.recordBody(d.body), day = NM.recordDay(d.day);
-      const bad = !space ? 'space' : !day || day < ctl.week || day > NM.sundayOf(ctl.week) ? 'day' : !body ? 'body' : '';
-      if (bad) { ctl.invalid = bad; render(); say(bad === 'space' ? TEXT.noSpace : bad === 'day' ? TEXT.badDay : TEXT.noBody, true); ctl.focus = `[data-bd-field="${bad}"]`; render(); return; }
-      writing = true;
-      try {
-        await work(async () => {
-          const rows = await ND.saveBusinessRecord({space_id: space, day, body, source_kind: 'user'}, rt, wsOf());
-          const item = Array.isArray(rows) && rows[0] ? NM.bizRecordItem(rows[0]) : null;
-          if (item) ctl.records = [...ctl.records, item];
-        }, TEXT.added);
-      } finally { writing = false; }
-      return;
-    }
     const hit = findLine(e.id); if (!hit) return;
     const v = D.reportChange(hit.line, ctl.draft?.body);
     if (!v.ok) { ctl.invalid = 'body'; render(); say(TEXT.noBody, true); ctl.focus = '[data-bd-field="body"]'; render(); return; }
@@ -235,17 +202,13 @@ export function createBizDetailBox({rt = window.KPTURuntime, kinds = false, onRe
     finally { ctl.busy = false; writing = false; }
     if (r.status === 'moved') {
       ctl.records = ctl.records.filter(x => !(x.kind === 'biz_record' && x.key === l.key));
-      ctl.focus = `[data-bd-add="${CSS.escape(hit.group.space || '')}"], [data-bd-add=""]`; // 줄이 없어졌으니 초점은 그 사업의 [+ 쓰기]로
+      ctl.focus = '[data-bd-more] > summary'; // 줄이 없어졌으니 초점은 남은 첫 줄의 메뉴로
       ctl.msg = ''; ctl.error = false;
     } else if (r.status === 'failed') { console.warn('biz detail delete failed', r.error?.message || r.error); ctl.msg = TEXT.delFailed; ctl.error = true; }
     render();
     if (r.status === 'moved') announce();
   }
-  function cancel() { const e = ctl.editing; ctl.editing = null; ctl.draft = null; ctl.invalid = ''; ctl.focus = e?.id === 'new' ? `[data-bd-add="${CSS.escape(e.space || '')}"]` : e ? `[data-bd-more="${CSS.escape(e.id)}"] > summary` : ''; render(); say(''); }
-  function openAdd(space) {
-    const today = seoulDateKey(Date.now()), day = today >= ctl.week && today <= NM.sundayOf(ctl.week) ? today : ctl.week;
-    ctl.editing = {id: 'new', space}; ctl.draft = {day, body: '', space: ''}; ctl.draftBase = editNow(); ctl.invalid = ''; ctl.focus = space ? '[data-bd-field="body"]' : '[data-bd-field="space"]'; render(); say('');
-  }
+  function cancel() { const e = ctl.editing; ctl.editing = null; ctl.draft = null; ctl.invalid = ''; ctl.focus = e ? `[data-bd-more="${CSS.escape(e.id)}"] > summary` : ''; render(); say(''); }
 
   // ---- 입력 받기 ----
   el.addEventListener('input', e => { const t = e.target; if (!t.matches?.('[data-bd-field]')) return; ctl.draft = {...(ctl.draft || {}), [t.dataset.bdField]: t.value}; if (ctl.invalid === t.dataset.bdField) { ctl.invalid = ''; t.removeAttribute('aria-invalid'); } });
@@ -258,7 +221,6 @@ export function createBizDetailBox({rt = window.KPTURuntime, kinds = false, onRe
   el.addEventListener('click', e => {
     const b = e.target.closest?.('button'); if (!b || b.disabled || !el.contains(b)) return;
     const d = b.dataset;
-    if ('bdAdd' in d) { if (!ctl.busy && !ctl.editing) openAdd(d.bdAdd); return; }
     if ('bdCancel' in d) { cancel(); return; }
     if ('bdSave' in d) { void save(); return; }
     if ('bdFold' in d) { const s = d.bdFold; if (ctl.outOpen.has(s)) ctl.outOpen.delete(s); else ctl.outOpen.add(s); ctl.focus = `[data-bd-fold="${CSS.escape(s)}"]`; render(); return; }

@@ -332,13 +332,8 @@ export const WRITE_TOOLS = Object.freeze([
     inputSchema: { type: 'object', additionalProperties: false, required: ['record_id', 'base_version', 'text'], properties: { record_id: uuid('조직 기록 ID'), base_version: version, text: str(4000, '새 글 전체') } },
   },
   {
-    name: 'business_record_add', dbName: 'web2_business_record_add', annotations: WRITE,
-    description: W('사업 기록 한 줄(300자)을 더한다. 사업은 정확한 이름 또는 ID.'),
-    inputSchema: { type: 'object', additionalProperties: false, required: ['project', 'body'], properties: { project: str(50, '사업 이름 또는 WORK ON+ ID'), body: str(300, '한 줄'), day: day('날짜(없으면 오늘)') } },
-  },
-  {
     name: 'business_record_edit', dbName: 'web2_business_record_edit', annotations: OVERWRITE,
-    description: W('사업 기록 한 줄을 고친다. 먼저 record_get.'),
+    description: W('이미 있는 사업 기록 한 줄을 고친다(새로 쓰는 도구는 없다). 먼저 record_get.'),
     inputSchema: { type: 'object', additionalProperties: false, required: ['record_id', 'base_version', 'body'], properties: { record_id: uuid('사업 기록 ID'), base_version: version, body: str(300, '새 한 줄') } },
   },
   // MCX 열기 묶음(DB private.app_mcp_write_ext로 감, ext 표시). 원장은 지우지 않고 더하기·대체만, 통화는 사람이 고치는 칸만, 가족 줄은 상태만.
@@ -503,6 +498,15 @@ export const TG_SEND_TOOLS = Object.freeze([
 // TGSEND2 PR7(설계 docs/design/tg-send-2.md 2.4·8.3절): 1단계 도구 tg_send(속 이름 web2_tg_send)는 닫았다. 목록에 없고, 도구 목록을 다시 받기 전의
 // 대화가 옛 이름으로 불러도 어디에도 넘기지 않고 USE_PREPARE로 새 길을 알려 준다(DB·tg-send도 각자 따로 거절한다).
 export const CLOSED_TOOLS = Object.freeze(['tg_send', 'web2_tg_send']);
+// 없앤 도구: 목록에 없고, 옛 이름으로 불러도 어디에도 넘기지 않고 그 까닭만 답한다(DB 함수도 따로 거절한다).
+export const GONE_TOOLS = Object.freeze({
+  // 요청 #5412(2026-12-29 사용자 결정): 사업 기록 한 줄은 새로 만들지 않는다. 이미 있는 줄은 읽고 고칠 수 있다.
+  business_record_add: '사업 기록 한 줄 쓰기는 없어졌습니다. 저장하지 않았다고 사용자에게 알리세요. 사업에 남길 일은 WORK ON+의 사업 보고에 씁니다.',
+});
+export const goneWords = (name) => {
+  const key = typeof name === 'string' ? name.replace(/^web2_/, '') : '';
+  return Object.hasOwn(GONE_TOOLS, key) ? GONE_TOOLS[key] : null;
+};
 
 const ALL_TOOLS = [...TOOLS, ...WRITE_TOOLS, ...ATTACH_TOOLS, ...LIBRARY_TOOLS, ...TG_SEND_TOOLS];
 // 옛 이름 받기(위 MCPNAME): 목록에 없는 옛 이름 → 같은 도구. 새 이름과 겹치는 옛 이름은 없다(시험이 지킴).
@@ -942,6 +946,8 @@ export function createHandler({ env, fetchImpl = fetch, now = () => new Date() }
 
   async function callTool(id, params, token) {
     if (CLOSED_TOOLS.includes(params && params.name)) return toolError(id, ...mapRpcFailure(403, { message: 'USE_PREPARE' }));
+    const gone = goneWords(params && params.name);
+    if (gone) return toolError(id, 'CLOSED', gone);
     const tool = findTool(params && params.name);
     if (!tool) return rpcError(id, -32602, 'unknown tool');
     const problem = validateArguments(tool, params.arguments);

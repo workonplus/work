@@ -148,15 +148,18 @@ test('조직·사업: 본문 없이 이름만 쓰면 읽기, 이름도 없으면
   assert.equal(ctx.writes().length, 0);
 });
 
-test('사업: 한 줄로 이어 쓰고 300자를 넘으면 만들지 않는다', async () => {
-  const ctx = makeCtx({ tgb_names_find: names([{ id: BIZ, name: '가상사업' }]), web2_business_record_add: created('business_record') });
-  const reply = await run(ctx, '사업 가상사업\n첫 줄\n둘째 줄');
-  assert.deepEqual(ctx.writes()[0], { name: 'web2_business_record_add', args: { project: BIZ, body: '첫 줄 / 둘째 줄' } });
-  assert.match(reply.text, /^가상사업에 사업 기록 만들었어요/);
-  const long = makeCtx({ tgb_names_find: names([{ id: BIZ, name: '가상사업' }]), web2_business_record_add: created('business_record') });
-  const r2 = await run(long, `사업 가상사업\n${'가'.repeat(301)}`);
-  assert.equal(long.writes().length, 0);
-  assert.match(r2.text, /300자까지.*만들지 않았어요/);
+test('사업: 새 사업 기록 한 줄은 어느 길로도 만들지 않고 보고를 알려 준다(요청 #5412)', async () => {
+  const ctx = makeCtx({ tgb_names_find: names([{ id: BIZ, name: '가상사업' }]), tgb_recent_targets: { ok: true, data: { orgs: [], businesses: [{ id: BIZ, name: '가상사업' }] } } });
+  for (const reply of [await run(ctx, '사업 가상사업\n첫 줄'),
+    await feature.actions['records.pickQuick'](ctx, { kind: 'business', id: BIZ, name: '가상사업' }),
+    await feature.actions['records.quickBody'](ctx, { kind: 'business', id: BIZ, name: '가상사업', input: { raw: '옛 단추 뒤 글' } })]) {
+    assert.match(reply.text, /없어졌어요\. 저장하지 않았어요\..*보고/);
+    assert.equal(reply.expect, undefined);
+  }
+  assert.equal(ctx.calls.length, 0);
+  // `사업`만: 최근 사업 단추는 진행 상황 보기로 간다.
+  assert.deepEqual(flat(await run(ctx, '사업')).map((b) => b.action), ['records.pickRead']);
+  assert.equal(ctx.writes().length, 0);
 });
 
 test('일지·메모: 오늘(한국 날짜) 일지 한 줄, 메모 한 건', async () => {
@@ -322,6 +325,13 @@ test('답장으로 삭제: 한 번 더 확인한 뒤에만 휴지통으로. 휴�
   }
   const noSlot = makeCtx({ web2_trash: { ok: true, data: {} } });
   assert.match((await feature.actions['records.reply'](noSlot, { word: '삭제', slot: null, input: cmd('삭제') })).text, /지우지 않았어요/);
+});
+
+test('이미 있는 사업 기록 줄은 답장으로 고칠 수 있고 [열기]는 그 기록으로 간다(새로 쓰기만 없음, 요청 #5412)', async () => {
+  const ctx = makeCtx({ web2_business_record_edit: { ok: true, data: { ok: true, version: V2 } } });
+  const reply = await feature.actions['records.reply'](ctx, { word: '수정', slot: { kind: 'business_record', id: REC, version: V1 }, input: { ...cmd('수정'), body: '고친 줄' } });
+  assert.deepEqual(ctx.calls, [{ name: 'web2_business_record_edit', args: { record_id: REC, base_version: V1, body: '고친 줄' } }]);
+  assert.match(reply.record.url, /view=reports&rec=/);
 });
 
 test('고친 메시지의 [기록도 고치기]: 새 글로 통째 바꾼다(판 확인)', async () => {
