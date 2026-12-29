@@ -76,8 +76,12 @@ export function renameTo(kind, name) {
 /** 맨 위 앱 폴더 이름 맞추기: 옛 기본 이름이면 새 이름, 아니면 null. */
 export const rootRenameTo = name => typeof name === 'string' && ROOT_OLD_NAMES.includes(name.trim()) ? ROOT_FOLDER_NAME : null;
 
+// BRAND-복둥닷컴: 서버 글자에 보이는 앱 이름은 이 한 줄에서만 나온다(글자로 적지 않고 `${APP_NAME}`을 쓴다). 이름의 원본은
+// app/brand/faces.mjs NAME이고, Edge 배포 묶음은 app/을 불러올 수 없어 같은 글자를 여기 한 번만 적는다(tests/brand-server-name.test.mjs가 같은지 본다).
+export const APP_NAME = '복둥닷컴';
+
 // S68-21(사용자 11/22 17:04): 서버가 새로 만드는 문서 안에 쓰는 앱 이름(record-backup 읽기용 문서 첫 줄). 폴더 이름과 같은 규칙.
-export const APP_NAMES = Object.freeze({ old: '노조+', now: '복둥닷컴' });
+export const APP_NAMES = Object.freeze({ old: '노조+', now: APP_NAME });
 
 /** 새로 만드는 문서에 쓸 앱 이름. S69-42: 누구나 'WORK ON+'(사용자 nojo_words여도 — 노조+는 따로 만드는 노조 공간 앱 이름). keepOld는 받기만 한다. */
 export const appNameFor = () => APP_NAMES.now;

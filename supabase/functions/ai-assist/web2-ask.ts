@@ -8,6 +8,7 @@
 //   handler가 찾은 소식 id만 로그인 토큰으로 다시 읽고(owner RLS), 이름은 이름 표를 collector-feed와 같은 순서로 붙인다(tg-raw.ts). 길이 상한을 둔다.
 // - 원장 교섭·전략(S2)도 AI 재료로 보내 답 문장에 쓴다(결정 3 변경). 근거 목록의 '교섭·전략' 꼬리표는 그대로. 찾은 노트는 가르지 않고 보낸다(2026-12-12 사용자 결정). 비밀 모양 부분은 가린다(NOTE-AI제외정리).
 // - AI 답은 공용 근거 검사(evidence.ts)를 거친다: 이번에 보낸 근거에 없는 ref·근거 없는 줄은 버린다.
+import { APP_NAME } from "../_shared/brand-folders.mjs";
 import { AI_TONE_RULE } from "../_shared/ai-model.ts";
 import { orgAllNames, orgKey, orgKeys } from "../_shared/org-name-match.mjs";
 import { EVIDENCE_RULE, evidenceLines, evidenceSchema, maskEvidenceText, type EvidenceLine } from "./evidence.ts";
@@ -183,7 +184,7 @@ export function askMaterial(question: string, sources: AskSource[]): string {
 }
 
 export const ASK_INSTRUCTIONS = [
-  "너는 " + OWNER_ROLE + "의 개인 업무 시스템(복둥닷컴) '물어보기' 도우미다. 사용자의 질문에 근거 목록으로만 답한다.",
+  "너는 " + OWNER_ROLE + `의 개인 업무 시스템(${APP_NAME}) '물어보기' 도우미다. 사용자의 질문에 근거 목록으로만 답한다.`,
   "사용자 메시지는 JSON 하나다: question(질문)과 sources(찾은 기록 줄 목록, 각 ref·kind·date·title·text, 텔레그램 소식은 원문 줄 raw가 붙을 수 있음).",
   "raw는 '시각 보낸 사람: 말' 줄을 ' / '로 이은 텔레그램 원문 일부다. 누가 무슨 말을 했는지 답에 쓸 수 있다.",
   EVIDENCE_RULE,

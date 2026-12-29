@@ -2,6 +2,7 @@
 // 사진 '뜻 숫자 묶음'(폰이 계산하는 사진 생김새 숫자)을 DB 표 app_photo_looks 대신 그 사람 본인 구글 드라이브의 보이는 앱 폴더에 둔다.
 // 한 조각 = 폰 사본(PhotoLooksRules.Store) 모양 그대로("PLK1"…)의 작은 묶음 하나(사진 번호 2048개 구간마다 하나 — 폰이 나눔).
 // 서버는 조각 머리(PLK1·판·차원·수·길이)만 확인하고 내용(숫자)은 읽지 않는다. 지워져도 폰이 다시 계산할 수 있는 자료만 둔다.
+import { APP_NAME } from '../_shared/brand-folders.mjs';
 
 // 모델 판: DB 표 app_photo_looks_ver_check와 같은 모양.
 export const VER = /^[a-z0-9]{1,12}(:[a-z0-9._-]{1,20}){0,2}$/;
@@ -14,7 +15,7 @@ export const DIM_MAX = 4096;
 export const MAX_PARTS = 2000;
 
 export const FOLDER_NAME = '사진 뜻 숫자';
-export const FOLDER_DESCRIPTION = '복둥닷컴 폰 앱이 닮은 사진을 찾으려고 계산해 둔 자료입니다. 지워도 사진은 그대로이고, 폰이 다시 계산합니다.';
+export const FOLDER_DESCRIPTION = `${APP_NAME} 폰 앱이 닮은 사진을 찾으려고 계산해 둔 자료입니다. 지워도 사진은 그대로이고, 폰이 다시 계산합니다.`;
 export const MARK_KEY = 'kptu_looks';
 export const MARK_FOLDER = 'folder';
 export const MARK_PART = 'part';

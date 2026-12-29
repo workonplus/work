@@ -57,20 +57,20 @@ test('mcp-read 사용자 안내 글에는 옛 이름 Web2가 없다(DB 속 이�
   const lines = read('supabase/functions/mcp-read/core.mjs').split('\n').filter(l => !l.trim().startsWith('//'));
   const bad = lines.filter(l => /Web2/.test(l));
   assert.deepEqual(bad, []);
-  assert.match(read('supabase/functions/mcp-read/core.mjs'), /resource_name: '복둥닷컴',/); // MCPNAME: 쓰기도 하므로 '읽기'를 뺌
+  assert.match(read('supabase/functions/mcp-read/core.mjs'), /resource_name: APP_NAME,/); // MCPNAME: 쓰기도 하므로 '읽기'를 뺌
 });
 
 test('물어보기 준비 안 됨 안내는 지금 이름(복둥닷컴)을 쓴다', () => {
   const s = read('supabase/functions/ai-assist/handler.ts');
-  assert.match(s, /ask_not_ready: "복둥닷컴에 물어보기/);
+  assert.match(s, /ask_not_ready: `\$\{APP_NAME\}에 물어보기/);
   assert.doesNotMatch(s, /노동조합\+에 물어보기/);
-  assert.match(read('supabase/functions/ai-assist/web2-ask.ts'), /개인 업무 시스템\(복둥닷컴\)/);
+  assert.match(read('supabase/functions/ai-assist/web2-ask.ts'), /개인 업무 시스템\(\$\{APP_NAME\}\)/);
 });
 
 test('드라이브에 만드는 읽기용 사본 안내 문장은 지금 이름(복둥닷컴)을 쓴다', () => {
-  assert.match(read('supabase/functions/drive-summary/core.mjs'), /이 문서는 복둥닷컴이 자동으로 만드는 읽기용 사본입니다\..*원본은 복둥닷컴입니다\./);
-  assert.match(read('supabase/functions/drive-summary/ledger-export.mjs'), /이 문서는 복둥닷컴이 자동으로 만드는 원장 읽기용 사본입니다\./);
-  assert.match(read('supabase/functions/drive-summary/basket.mjs'), /\(내용은 복둥닷컴에서 확인\)/);
+  assert.match(read('supabase/functions/drive-summary/core.mjs'), /이 문서는 \$\{APP_NAME\}이 자동으로 만드는 읽기용 사본입니다\..*원본은 \$\{APP_NAME\}입니다\./);
+  assert.match(read('supabase/functions/drive-summary/ledger-export.mjs'), /이 문서는 \$\{APP_NAME\}이 자동으로 만드는 원장 읽기용 사본입니다\./);
+  assert.match(read('supabase/functions/drive-summary/basket.mjs'), /\(내용은 \$\{APP_NAME\}에서 확인\)/);
 });
 
 // 요청 #3644 ③: 누구나 보는 서버 안내·오류 글에 노조 색 낱말을 쓰지 않는다(사람마다 고친 이름은 서버 글에 닿지 않으므로 중립 낱말).

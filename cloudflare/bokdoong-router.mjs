@@ -144,26 +144,32 @@ export function movedNotice(host, path) {
   return MOVED_HOSTS.has(host) && (path === '/' || isWeb2Route(path));
 }
 
-// A sealed sign-in value (?handoff=, from the old phone app's sign-in) is never carried by the notice link.
-export function movedTarget(incoming, { keepHandoff = false } = {}) {
+// One-time sign-in values are never carried by the notice link: ?handoff= (the old phone app's sealed value) and ?code=&lr= (a sign-in
+// that was started on the old address in a browser tab). Only the address that started them can finish them, so on bokdoong.com they
+// would just show a failed sign-in. Registered return addresses (workonForward) keep every value.
+const SIGN_IN_VALUES = Object.freeze(['handoff', 'code', 'lr']);
+export function movedTarget(incoming, { keepSignIn = false } = {}) {
   const target = new URL(WEB2_ORIGIN);
   target.pathname = incoming.pathname.startsWith(WEB2_PREFIX) ? incoming.pathname : WEB2_PREFIX;
   target.search = incoming.search;
-  if (!keepHandoff) target.searchParams.delete('handoff');
+  if (!keepSignIn) for (const name of SIGN_IN_VALUES) target.searchParams.delete(name);
   return target.href;
 }
 
 const MOVED_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
+// The app's name as people see it. The original is app/brand/faces.mjs NAME; tests/brand-server-name.test.mjs pins this copy to it.
+export const APP_NAME = '복둥닷컴';
+
 const MOVED_TEXT = Object.freeze({
   [NEW_HOST]: {
-    title: '복둥닷컴으로 옮겼어요',
-    lines: ['이 앱은 개인용 웹 앱 복둥닷컴으로 바뀌어 bokdoong.com에서 계속 쓸 수 있어요. 기록은 그대로이고, 새 주소에서 한 번만 다시 로그인하면 돼요.',
+    title: `${APP_NAME}으로 옮겼어요`,
+    lines: [`이 앱은 개인용 웹 앱 ${APP_NAME}으로 바뀌어 bokdoong.com에서 계속 쓸 수 있어요. 기록은 그대로이고, 새 주소에서 한 번만 다시 로그인하면 돼요.`,
       '노동조합+는 노조 집행부·조합원 공간 중심으로 바꾸어 다시 출시할 예정이에요.']
   },
   [WORKON_HOST]: {
     title: '주소가 bokdoong.com으로 바뀌었어요',
-    lines: ['WORK ON+는 이름이 복둥닷컴으로 바뀌어 이제 bokdoong.com에서 써요. 기록은 그대로이고, 새 주소에서 한 번만 다시 로그인하면 돼요.',
+    lines: [`WORK ON+는 이름이 ${APP_NAME}으로 바뀌어 이제 bokdoong.com에서 써요. 기록은 그대로이고, 새 주소에서 한 번만 다시 로그인하면 돼요.`,
       '폰 앱을 쓰고 있다면 앱을 새 판으로 올려 주세요.']
   }
 });
@@ -654,7 +660,7 @@ export default {
     const oldPhoneApp = host === WORKON_HOST && phoneApp(request);
     if (!oldPhoneApp && workonForward(host, incoming)) {
       return new Response(null, { status: 302, headers: {
-        Location: movedTarget(incoming, { keepHandoff: true }), 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
+        Location: movedTarget(incoming, { keepSignIn: true }), 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
     }
     const movedBlog = blogMove(host, incoming);
     if (movedBlog) {
