@@ -5097,8 +5097,9 @@ function paintSrcProblem() {
   for (const b of [h$('[data-photos-src-pick]'), h$('[data-photos-head-more]')]) b.toggleAttribute('data-problem', srcProblem && at in b.dataset);
 }
 TIGHT.addEventListener?.('change', () => { if (window.KPTURouter?.current === 'photos') void closeHeadMenus().then(paintTools); });
-window.addEventListener('resize', () => { if (window.KPTURouter?.current === 'photos') fitHead(); });
-window.addEventListener('kptu:view-changed', event => { if (event.detail?.view === 'photos') fitHead(); });
+// 줄 폭·화면 이름·고르기 상자·찾기 칸의 폭이 정해지거나 바뀌면(화면에 들어올 때 포함) 그리기 전에 다시 잰다. fitHead는 이 칸들의 폭을 바꾸지 않아 되풀이되지 않는다.
+const headSize = new ResizeObserver(() => { if (window.KPTURouter?.current === 'photos') fitHead(); });
+for (const el of [...document.querySelectorAll('#appView > .mobile-shell-header, #appView > .mobile-shell-header > :is([data-mobile-view-name], .mobile-shell-find)'), ...srcBox.querySelectorAll('select')]) headSize.observe(el);
 const nowShown = new WeakMap(); // 머리 줄 [가져올 곳] 아이콘: 같은 글이면 다시 쓰지 않는다
 function paintSources() {
   const pick = h$('[data-photos-src-pick]'); if (!pick) return;

@@ -324,7 +324,7 @@ details.okp-brief>summary{display:flex;gap:6px;align-items:baseline;cursor:point
 .wd-now-promise{cursor:pointer}
 .wd-now-promise:focus-visible{outline:.15em solid var(--ds-kind-note-ink);outline-offset:.1em;border-radius:var(--kptu-radius-sm)}
 .wd-now-ledger{margin-left:.2em;font-size:var(--ds-text-meta);color:var(--kptu-faint);vertical-align:super}
-.wd-now-fixed{min-height:calc(var(--ds-text-row) * 3.1)} /* 글자 크기가 다른 모양(회색 줄·기록 없음)끼리도 높이가 같게 */
+.wd-now-fixed{min-height:calc(var(--kptu-text-body) * 3.1)} /* 글자 크기가 다른 모양(회색 줄·기록 없음)끼리도 높이가 같게 */
 .wd-now-skel{display:flex;flex-direction:column;justify-content:center;gap:.5em}
 .wd-now-skel>i{display:block;height:.8em;border-radius:var(--kptu-radius-sm);background:var(--kptu-border)}
 .wd-now-skel>i+i{width:60%}

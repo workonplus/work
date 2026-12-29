@@ -67,9 +67,10 @@ test('4xx는 다시 보내지 않는다', async t => {
 });
 test('쓰기와 서버 함수는 늦어도 두 번 보내지 않는다', async t => {
   const {sent, call, tick} = boot(t);
-  call('/rest/v1/a', {method: 'POST', body: {x: 1}}); call('/functions/v1/google-tasks'); await flush();
+  call('/rest/v1/a', {method: 'POST', body: {x: 1}}); call('/functions/v1/google-tasks');
+  call('/rest/v1/rpc/app_input_draft_drop', {method: 'POST', readOnly: true, body: {y: 1}}); await flush(); // readOnly = '저장됨'을 알리지 않는 표시일 뿐, 쓰기일 수 있다
   await tick(SPARE * 2);
-  assert.deepEqual(sent.map(r => r.path), ['/rest/v1/a', '/functions/v1/google-tasks']);
+  assert.deepEqual(sent.map(r => r.path), ['/rest/v1/a', '/functions/v1/google-tasks', '/rest/v1/rpc/app_input_draft_drop']);
 });
 test('늦어서 겹쳐 보내는 여벌은 한꺼번에 두 개까지, 기다리는 한도는 그대로 15초', async t => {
   const {sent, call, tick} = boot(t);

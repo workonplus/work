@@ -274,7 +274,7 @@ for(const width of [412,1280]){
     expect(f.errors).toEqual([]);
   });
   // 늦게 뜨는 창: 떠난 화면 위에 뜨지 않는다. 보고 읽기를 늦춰 두고, 다 온 뒤에도 창이 없는지 본다.
-  const slow=async page=>{let on=false,done=0,asked=0;await page.route(SB+'/rest/v1/app_meetings**',async r=>{if(!on)return r.fallback();asked++;await new Promise(x=>setTimeout(x,3000));await r.fallback();done++;});
+  const slow=async page=>{let on=false,done=0,asked=0;await page.route(SB+'/rest/v1/app_meetings**',async r=>{if(!on)return r.fallback();asked++;await new Promise(x=>setTimeout(x,2500));await r.fallback();done++;});
     return {start:()=>{on=true;},settled:async()=>{await expect.poll(()=>asked&&done===asked).toBe(true);await page.waitForTimeout(400);}};};
   for(const [name,path,gap] of [['노트→보고→다른 노트, 0.05초',[n1,r1,n2],50],['노트→보고→다른 노트, 0.9초',[n1,r1,n2],900],['노트→보고→같은 노트, 0.9초',[n1,r1,n1],900]])test(`뒤로를 빠르게 두 번(${name}) 눌러 목록이면 보고 창이 늦게 뜨지 않는다 (${width})`,async({page})=>{
     const f=await linkFixture(page,width,every());second(f);const late=await slow(page);

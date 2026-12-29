@@ -197,7 +197,7 @@
     }
   }
   // 요청 5426: 표 읽기의 여벌 — 읽기 하나가 서버에서 막히면 그것을 기다리는 화면 전체가 멈춘다. SPARE_MS 안에 답이 없으면 같은 읽기를 한 번 더 보내 먼저 온 답을 쓰고,
-  // 연결 끊김·5xx면 바로 한 번 더. 기다리는 한도(timeoutMs)는 그대로, 쓰기에는 쓰지 않는다. 늦어서 겹쳐 보내는 것은 앱 전체에 SPARE_MAX개까지(바쁜 서버에 더 얹지 않게).
+  // 연결 끊김·5xx면 바로 한 번 더. 기다리는 한도(timeoutMs)는 그대로, GET에만 쓴다(readOnly 표시가 붙은 POST에는 초안 지우기 같은 쓰기도 있다). 늦어서 겹쳐 보내는 것은 앱 전체에 SPARE_MAX개까지(바쁜 서버에 더 얹지 않게).
   const SPARE_MS=3000,SPARE_MAX=2;let spares=0;
   function withSpare(url,options,timeoutMs){
     const upstream=options.signal;
@@ -350,7 +350,7 @@
       if(prefer)h.Prefer=prefer;
       const started=performance.now();
       try{
-        const response=await (path.startsWith('/rest/v1/')&&(readOnly||method.toUpperCase()==='GET')?withSpare:fetchWithTimeout)(url,{method,headers:h,body:requestBody,cache:'no-store',...(keepalive?{keepalive:true}:{}),...(signal?{signal}:{})},timeoutMs);
+        const response=await (path.startsWith('/rest/v1/')&&method.toUpperCase()==='GET'?withSpare:fetchWithTimeout)(url,{method,headers:h,body:requestBody,cache:'no-store',...(keepalive?{keepalive:true}:{}),...(signal?{signal}:{})},timeoutMs);
         window.__KPTU_STARTUP__?.request?.(url,performance.now()-started,response.status);
         return response;
       }catch(e){
