@@ -28,10 +28,23 @@ export function periodOf(month, now = Date.now()) {
   const end = current ? Number(today.slice(8, 10)) : month < today.slice(0, 7) ? days : 1;
   return {month:m, end, days, current};
 }
+// 요청 #5421 ③: 서버가 OpenAI 비용 조회로 읽은 이번 달 실제 청구인지, 아니면 왜 추정만 보이는지.
+const isActual = s => s?.openai?.actual === true && s.openai.actual_state === 'ok';
+const ACTUAL_STATE_TEXT = Object.freeze({
+  no_key:'실제 청구 연결 전이라 추정만 보여요', rejected:'OpenAI가 관리자 키를 거절해 추정만 보여요',
+  unavailable:'실제 청구를 읽지 못해 추정만 보여요', waiting:'이번 달 실제 청구가 아직 없어 추정만 보여요',
+});
+export function actualText(s) {
+  if (!isActual(s)) return Object.hasOwn(ACTUAL_STATE_TEXT, s?.openai?.actual_state ?? '') ? ACTUAL_STATE_TEXT[s.openai.actual_state] : '';
+  const at = Date.parse(s.openai.actual_read_at ?? ''), d = Number.isFinite(at) ? new Date(at + KST).toISOString() : '';
+  return `실제 청구(계정 전체)${d ? ` · ${dayText(d.slice(0, 10))} ${Number(d.slice(11, 13))}시 기준` : ''} · 추정 ${krw(s.openai.estimate_krw)}`;
+}
 export function titleText(s, now = Date.now()) {
   const p = periodOf(s.month, now);
   const range = p.end > 1 ? `${p.month}월 1일~${p.end}일` : `${p.month}월 1일`;
-  return `AI 비용 · ${range} (${p.current ? '이번 달, ' : ''}추정)`;
+  // OpenAI가 실제 청구면 요약 줄이 '실제'를 달고, 제목의 '추정'은 뺀다(Gemini 줄에 '추정'이 붙는다).
+  const tags = [p.current ? '이번 달' : '', isActual(s) ? '' : '추정'].filter(Boolean).join(', ');
+  return `AI 비용 · ${range}${tags ? ` (${tags})` : ''}`;
 }
 const forecastOf = (s, provider) => {
   const f = s?.forecast?.[provider];
@@ -69,7 +82,8 @@ export function warnText(s) {
 export function dayText(day) { return `${Number(day.slice(5, 7))}월 ${Number(day.slice(8, 10))}일`; }
 
 export function summaryLine(s, now = Date.now()) {
-  const parts = [`OpenAI ${krw(s.openai.krw)}`, `Gemini ${krw(s.gemini.krw)}`];
+  const actual = isActual(s);
+  const parts = [`OpenAI ${actual ? '실제 ' : ''}${krw(s.openai.krw)}`, `Gemini ${actual ? '추정 ' : ''}${krw(s.gemini.krw)}`];
   const end = monthEnd(s, now);
   if (end != null) parts.push(`월말 약 ${krw(end)}`);
   return parts.join(' · ');
@@ -112,9 +126,9 @@ export function featureRows(s) {
   return [...merged.values()].sort((a, b) => b.krw - a.krw || a.label.localeCompare(b.label, 'ko'));
 }
 export const featureTotal = rows => rows.reduce((a, r) => a + r.krw, 0);
-export function featureSummary(rows) {
+export function featureSummary(rows, s) {
   if (!rows.length) return '기능별 · 아직 없음';
-  return `기능별 ${rows.length}개 · 가장 큰 곳 ${rows[0].label} ${krw(rows[0].krw)}`;
+  return `기능별${isActual(s) ? '(추정)' : ''} ${rows.length}개 · 가장 큰 곳 ${rows[0].label} ${krw(rows[0].krw)}`;
 }
 
 // 서버 상한(서버가 실제로 막는 기준) 한 줄.
@@ -143,8 +157,8 @@ export function providerRows(s, now = Date.now()) {
   if (gEnd !== null) gSub.push(`월말 약 ${krw(gEnd)}`);
   if (fg?.cap_day) gSub.push(`${dayText(fg.cap_day)} 한도`);
   else if (fg?.raise_cap && fg.suggest_cap_krw) gSub.push(`권장 한도 ${krw(fg.suggest_cap_krw)}`);
-  const one = (key, name, pay, value, sub, extra = '') => `<li class="aiu-row aiu-prov" data-aiu-prov="${key}"><span class="aiu-name"><span class="aiu-dot" data-p="${key}" aria-hidden="true"></span>${esc(name)} <span class="aiu-note">${esc(pay)}</span></span><span class="aiu-value">${esc(value)}</span>${extra}${sub.length ? `<span class="aiu-sub">${esc(sub.join(' · '))}</span>` : ''}</li>`;
-  return one('openai', 'OpenAI', '선불', krw(s.openai.krw), oSub) + one('gemini', 'Gemini', '후불', krw(s.gemini.krw), gSub, bar);
+  const one = (key, name, pay, value, sub, extra = '', note = '') => `<li class="aiu-row aiu-prov" data-aiu-prov="${key}"><span class="aiu-name"><span class="aiu-dot" data-p="${key}" aria-hidden="true"></span>${esc(name)} <span class="aiu-note">${esc(pay)}</span></span><span class="aiu-value">${esc(value)}</span>${extra}${sub.length ? `<span class="aiu-sub">${esc(sub.join(' · '))}</span>` : ''}${note ? `<span class="aiu-sub" data-aiu-actual>${esc(note)}</span>` : ''}</li>`;
+  return one('openai', 'OpenAI', isActual(s) ? '선불 · 실제' : '선불', krw(s.openai.krw), oSub, '', actualText(s)) + one('gemini', 'Gemini', isActual(s) ? '후불 · 추정' : '후불', krw(s.gemini.krw), gSub, bar);
 }
 
 export function featureRowsHtml(rows) {
