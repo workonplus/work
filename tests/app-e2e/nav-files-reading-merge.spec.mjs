@@ -160,7 +160,6 @@ for (const [query, v, group] of [
   ['?view=reading', 'reading', 'note'],
   ['?view=arsenal', 'arsenal', 'note'],
   ['?view=calls', 'calls', null],
-  ['?view=telegram&by=room&room=room-a', 'home', null], // 요청 #5420: 텔레그램 소식 화면은 없음 → 홈
 ]) test(`옛 주소 ${query} → 새 자리(${group || '내 프로필 화면 줄'})에서 그 화면`, async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await openHome(page, { menuLayout: null, query });
@@ -170,6 +169,17 @@ for (const [query, v, group] of [
   await page.reload();
   await expect(page.locator('#appView')).toHaveClass(/kptu-ui-ready/, { timeout: 20000 });
   await expectView(page, v);
+});
+
+// 요청 #5420: 텔레그램 소식 화면은 없다. 옛 주소는 홈을 열고, 그 화면만 쓰던 주소 칸(by·room)은 지운다.
+test('옛 주소 ?view=telegram은 홈으로 가고 그 화면의 주소 칸이 남지 않는다', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openHome(page, { menuLayout: null, query: '?view=telegram&by=room&room=room-a' });
+  await expectView(page, 'home');
+  await expect(page.locator('#homeView')).toBeVisible();
+  await expect.poll(() => new URL(page.url()).searchParams.get('room')).toBe(null);
+  expect(new URL(page.url()).searchParams.get('by')).toBe(null);
+  expect(new URL(page.url()).searchParams.get('view')).not.toBe('telegram');
 });
 
 test('저장된 메뉴 구성의 옛 칸은 합쳐 먼저 나온 자리를 지키고, 통화·텔레그램 칸은 빠진다(하단바 포함)', async ({ page }) => {
