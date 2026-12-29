@@ -90,7 +90,7 @@ export const AREAS = Object.freeze([
 // 사라지지 않게, 늦게 생기는 칸(late)은 설정 행에 그 칸이 있을 때만 줄을 그린다(화면은 그 칸을 뺀 모양으로 한 번 더 읽는다 — mcp-read-settings.js).
 // AREAS·AREA_COLUMNS(여섯)는 그대로 둔다: 텔레그램 봇 설정(tg-bot-settings.js)이 연결 표에서 이 칸들을 읽으므로, 늦게 생기는 칸을 거기에 섞으면
 // DB 적용 전에 봇 설정의 '읽을 영역'이 통째로 사라진다. 봇은 저장한 글 도구를 부르지 않아 그 화면에는 이 줄이 없다.
-export const READ_AREAS = Object.freeze([...AREAS, Object.freeze({key: 'reading', label: '저장한 글', desc: '받아 둔 본문·내 밑줄·메모', late: true})]);
+export const READ_AREAS = Object.freeze([...AREAS, Object.freeze({key: 'reading', label: '저장한 글', desc: '받아 둔 본문·내 밑줄·댓글', late: true})]);
 /** 이 계정에 그릴 영역 줄(features: 서버 허용 표의 기능 이름 목록, has: Claude 연결 설정 행에 있는 영역 칸 — 주면 늦게 생기는 칸까지 본다). 기능이 필요한 영역은 그 기능이 있을 때만. */
 export const shownAreas = (features, has = null) => (has ? READ_AREAS : AREAS).filter(a => (!a.feature || (Array.isArray(features) && features.includes(a.feature)))
   && (!a.late || has[a.key] === true));
@@ -169,7 +169,7 @@ export const TOOL_LABELS = Object.freeze({
 });
 export const STATUS_LABELS = Object.freeze({ok: '읽음', limited: '잠깐 멈춤', denied: '막음', error: '오류'});
 // MCP-Claude쓰기(설계 docs/design/mcp-claude-write.md 5.2): 최근 Claude가 수정한 것 한 줄(종류·동작·글자 수만, 내용은 기록에 없다).
-export const WRITE_KIND_LABELS = Object.freeze({note: '노트', update: '잊지 말기', work: '오늘 한 일', org_record: word('담당조직 기록'), business_record: '사업 기록',
+export const WRITE_KIND_LABELS = Object.freeze({note: '노트', update: '잊지 말기', work: '오늘 한 일', org_record: word('담당조직 기록'), business_record: '사업 기록', report: word('사업 보고'),
   ledger: '원장', call: '통화', family_line: '가족 줄', cloth: '옷', document: '업무 자료'});
 export const WRITE_ACTION_LABELS = Object.freeze({create: '새로 씀', edit: '수정', trash: '휴지통으로', append: '한 줄 더함', attach: '파일 첨부', supersede: '대체'});
 // MCX 열기(설계 13절)·옷장 관리법(14절): 원장·통화·가족 줄·옷 줄의 되돌리기는 app_mcp_write_undo_ext(화면 전용)로 간다.

@@ -154,9 +154,9 @@ export function openNewNote(note) {
 }
 export async function editMemo(h, anchor) {
   let row = null;
-  await askAndSave(anchor, {text: h.memo ? '메모 수정' : '메모 달기', value: h.memo || '', placeholder: MEMO_HINT, lines: MEMO_ROWS, max: MEMO_MAX, ok: '저장'}, async value => {
+  await askAndSave(anchor, {text: h.memo ? '댓글 수정' : '댓글 달기', value: h.memo || '', placeholder: MEMO_HINT, lines: MEMO_ROWS, max: MEMO_MAX, ok: '저장'}, async value => {
     if ((value.trim() || null) === (h.memo || null)) return true;
-    try { row = await saveAsking(base => setMemo(h.id, value, base), h, anchor); notify(row.memo ? '메모를 저장했어요' : '메모를 삭제했어요', {record: false}); return true; }
+    try { row = await saveAsking(base => setMemo(h.id, value, base), h, anchor); notify(row.memo ? '댓글을 저장했어요' : '댓글을 삭제했어요', {record: false}); return true; }
     catch (e) {
       notify(e?.code === 'gone' ? '이미 삭제한 밑줄이에요' : e?.fresh ? '저장하지 않았어요. 쓴 글은 입력창에 남아 있어요.' : failNote(e), {error: true, record: false});
       if (e?.code === 'gone' || e?.fresh) void loadHighlights({force: true}).catch(() => {});
@@ -173,7 +173,7 @@ const TIE_LEFT = ' · 연결한 곳에는 지워진 밑줄로 남아요'; // ui-
 const bringTies = (from, to) => moveTies('highlight', from, to).catch(() => notify('밑줄은 되살렸지만 연결은 되살리지 못했어요', {error: true}));
 // 지우기: 작은 확인 → 지움 + [되돌리기](같은 글·메모·출처로 다시 저장).
 export async function deleteHighlight(h, anchor) {
-  if (!(await askConfirm(anchor, {text: '이 밑줄을 삭제할까요?', note: h.memo ? '메모도 함께 삭제돼요' : '', ok: '삭제'}))) return false;
+  if (!(await askConfirm(anchor, {text: '이 밑줄을 삭제할까요?', note: h.memo ? '댓글도 함께 삭제돼요' : '', ok: '삭제'}))) return false;
   const tied = countOf('highlight', h.id);
   try { await removeHighlight(h.id); }
   catch (e) { notify(failNote(e), {error: true, record: false}); return false; }
@@ -193,10 +193,10 @@ export async function replyFromSelection(info) {
   const draft = draftOf(info?.source, info?.quote);
   if (!draft.quote) return null;
   const anchor = info?.anchor?.isConnected && !info.anchor.closest('[hidden]') ? info.anchor : null;
-  const memo = await askText(anchor, {text: '메모 남기기', placeholder: MEMO_HINT, lines: MEMO_ROWS, max: MEMO_MAX, ok: '노트에 저장'});
+  const memo = await askText(anchor, {text: '댓글 남기기', placeholder: MEMO_HINT, lines: MEMO_ROWS, max: MEMO_MAX, ok: '노트에 저장'});
   const n = replyNoteOf(draft, memo);
   if (!n) return null;
-  try { const row = await createNoteDoc(n, rt()); notify('메모를 노트에 저장했어요', {record: false}); return row; }
+  try { const row = await createNoteDoc(n, rt()); notify('댓글을 노트에 저장했어요', {record: false}); return row; }
   catch (e) { notify(e?.message && !e?.status ? e.message : '노트에 저장하지 못했어요 · 잠시 뒤 다시', {error: true, record: false}); return null; }
 }
 
@@ -259,8 +259,8 @@ export async function eraseMark(h) {
   for (const m of memos) { try { if (await removeMemo(m.id)) gone.push(m); } catch { /* 아래에서 알린다 */ } }
   const src = srcOfRow(h);
   const left = memos.length - gone.length; // 서버가 못 지운 메모(알림 한 줄에 함께 알림 — 알림은 한 번에 하나만 보인다)
-  const text = (gone.length ? '형광펜과 메모를 삭제했어요' : '형광펜을 삭제했어요') + (left ? ` · 메모 ${left}개는 남았어요 · 메모 탭에서 삭제해 주세요` : '');
-  notify(text + (tied ? TIE_LEFT : memoTied ? MEMO_TIE_LEFT : ''), {deleted: true, label: gone.length ? '형광펜·메모 삭제' : '형광펜 삭제', undo: async () => {
+  const text = (gone.length ? '형광펜과 댓글을 삭제했어요' : '형광펜을 삭제했어요') + (left ? ` · 댓글 ${left}개는 남았어요 · 댓글 탭에서 삭제해 주세요` : '');
+  notify(text + (tied ? TIE_LEFT : memoTied ? MEMO_TIE_LEFT : ''), {deleted: true, label: gone.length ? '형광펜·댓글 삭제' : '형광펜 삭제', undo: async () => {
     const back = await addHighlight(src, h.quote, {prefix: h.quote_prefix || '', suffix: h.quote_suffix || ''}, null, {kind: 'highlight', color: h.mark_color});
     await bringTies(h.id, back.id);
     for (const m of gone) await restoreMemo(m);
@@ -280,17 +280,17 @@ export function markAt(zoneEl, start, end) {
 // 마지막 색으로 함께 칠한다(메모는 '칠한 문단 아래 한 줄'). 칠하기가 실패해도 메모는 남는다(메모 탭·문단 아래 한 줄은 고른 글로 자리를 찾는다).
 export async function memoFromSelection(info) {
   const src = info?.source, quote = memoQuote(info?.quote);
-  if (!src?.id || !MEMO_TYPES.includes(src.type) || !quote) { notify('이 글에는 메모를 남길 수 없어요', {error: true, record: false}); return null; }
+  if (!src?.id || !MEMO_TYPES.includes(src.type) || !quote) { notify('이 글에는 댓글을 남길 수 없어요', {error: true, record: false}); return null; }
   const anchor = info?.anchor?.isConnected && !info.anchor.closest('[hidden]') ? info.anchor : null;
-  const body = cleanMemo(await askText(anchor, {text: '메모', placeholder: MEMO_HINT, lines: MEMO_ROWS, max: MEMO_MAX, ok: '저장'}));
+  const body = cleanMemo(await askText(anchor, {text: '댓글', placeholder: MEMO_HINT, lines: MEMO_ROWS, max: MEMO_MAX, ok: '저장'}));
   if (!body) return null;
   // HLS1: 요약·시사점 칸 메모는 그 칸 형광 줄이 있어야 그 칸 메모로 보인다(memoPart) — 칠하기를 먼저 하고, 못 칠하면 메모도 남기지 않는다(안내는 saveMark가).
   const inPart = partOf(src) !== PART_BODY;
   if (inPart && !info.mark && !(await saveMark(info, markLastColor(), {quiet: true}))) return null;
   let saved;
   try { await loadMemos(); saved = await leaveMemo({type: src.type, id: src.id, title: src.title || null}, body, {quote}); }
-  catch (e) { notify(e?.message && !e?.status ? e.message : '메모를 저장하지 못했어요 · 잠시 뒤 다시', {error: true, record: false}); return null; }
-  notify('메모를 남겼어요', {ms: 5000, label: '메모', undo: async () => { await removeMemo(saved.id); }});
+  catch (e) { notify(e?.message && !e?.status ? e.message : '댓글을 저장하지 못했어요 · 잠시 뒤 다시', {error: true, record: false}); return null; }
+  notify('댓글을 남겼어요', {ms: 5000, label: '댓글', undo: async () => { await removeMemo(saved.id); }});
   if (!inPart && !info.mark && info.zoneEl) void saveMark(info, markLastColor(), {quiet: true});
   return saved;
 }
@@ -344,7 +344,7 @@ function paintPens(zoneEl, list) {
       mark.className = pen ? `hl-mark hl-pen hl-c-${markToken(row.mark_color)}` : 'hl-mark';
       mark.dataset.hlId = seg.id;
       if (pen) mark.dataset.hlKind = 'highlight';
-      if (seg.first) { mark.tabIndex = 0; mark.setAttribute('role', 'button'); mark.setAttribute('aria-label', pen ? `형광펜 ${MARK_COLOR_NAMES[markColor(row.mark_color)]} — 색 바꾸기·삭제` : '밑줄 — 메모 보기'); }
+      if (seg.first) { mark.tabIndex = 0; mark.setAttribute('role', 'button'); mark.setAttribute('aria-label', pen ? `형광펜 ${MARK_COLOR_NAMES[markColor(row.mark_color)]} — 색 바꾸기·삭제` : '밑줄 — 댓글 보기'); }
       mid.replaceWith(mark);
       mark.append(mid);
       if (mid === node) break; // 이 마디 앞쪽은 더 없다
@@ -383,7 +383,7 @@ function paintMemoLines(zoneEl) {
     line.tabIndex = 0;
     line.setAttribute('role', 'button');
     line.setAttribute('aria-expanded', 'false');
-    line.setAttribute('aria-label', `메모 펼치기: ${memoPreview(spot.body)}`);
+    line.setAttribute('aria-label', `댓글 펼치기: ${memoPreview(spot.body)}`);
     if (openMemoIds.has(spot.id)) setMemoLineOpen(line, true); // 다시 그려도 펼친 메모는 그대로
     if (block && block !== zoneEl && zoneEl.contains(block)) { block.append(line); continue; }
     // 문단 칸이 없는 글(줄바꿈 그대로인 원문): 그 줄 끝(다음 줄바꿈) 뒤, 없으면 고른 글 끝 뒤.
@@ -491,25 +491,25 @@ function setMemoLineOpen(line, on) {
   if (!id || !m) return;
   const root = line.shadowRoot || line.attachShadow({mode: 'open'});
   if (on) {
-    root.innerHTML = `<style>${SHADOW_CSS}</style><button type="button" class="more icon-btn" data-hl-memo-more aria-haspopup="true" aria-label="메모 메뉴"><span class="more-dots" aria-hidden="true">⋯</span></button><div class="b">${memoBodyHtml(m.body, esc, {cls: 'memo-th-link', pcls: 'mb'})}</div>`;
+    root.innerHTML = `<style>${SHADOW_CSS}</style><button type="button" class="more icon-btn" data-hl-memo-more aria-haspopup="true" aria-label="댓글 메뉴"><span class="more-dots" aria-hidden="true">⋯</span></button><div class="b">${memoBodyHtml(m.body, esc, {cls: 'memo-th-link', pcls: 'mb'})}</div>`;
     root.querySelectorAll('a').forEach(a => a.removeAttribute('class'));
     openMemoIds.add(id);
   } else { root.replaceChildren(); openMemoIds.delete(id); }
   line.classList.toggle('is-open', on);
   line.setAttribute('aria-expanded', String(on));
-  line.setAttribute('aria-label', `${on ? '메모 접기' : '메모 펼치기'}: ${memoPreview(m.body)}`);
+  line.setAttribute('aria-label', `${on ? '댓글 접기' : '댓글 펼치기'}: ${memoPreview(m.body)}`);
 }
 const toggleMemoLine = line => setMemoLineOpen(line, !line.classList.contains('is-open'));
-const MEMO_LINE_ITEMS = Object.freeze([{id: 'edit', label: '메모 수정'}, {id: 'delete', label: '메모 삭제', last: true}]);
+const MEMO_LINE_ITEMS = Object.freeze([{id: 'edit', label: '댓글 수정'}, {id: 'delete', label: '댓글 삭제', last: true}]);
 function openMemoLineMenu(line, at, trigger = null) {
   const id = line?.dataset?.memoId;
   if (!memoById(id)) return false;
-  return openRowMenu(trigger || line, {key: `memo:${id}`, label: '메모', items: withMemoTies(MEMO_LINE_ITEMS, memoById(id)), at, row: line,
+  return openRowMenu(trigger || line, {key: `memo:${id}`, label: '댓글', items: withMemoTies(MEMO_LINE_ITEMS, memoById(id)), at, row: line,
     run: (act, trigger) => { const m = memoById(id), anchor = trigger?.isConnected ? trigger : null; if (!m) return; if (act === 'edit') void editMemoRow(m, anchor); else if (act === 'delete') void removeMemoRow(m); else runMemoTies(act, m, anchor); }});
 }
 // 칠 하나에 단 메모(글 칸에 있으면 그 칠 자리, 없으면 목록 줄 메모) 중 가장 나중 것 — 칠한 곳 메뉴 [메모 수정]이 고칠 메모.
 const markMemo = h => { const list = memosOfMark(h); return list.length ? list.reduce((a, b) => (String(b.created_at || '') >= String(a.created_at || '') ? b : a)) : null; };
-const penMemoButton = h => (MEMO_TYPES.includes(h.source_type) ? `<button type="button" class="row-act" data-hl-menu="pen-memo">${markMemo(h) ? '메모 수정' : '메모 달기'}</button>` : '');
+const penMemoButton = h => (MEMO_TYPES.includes(h.source_type) ? `<button type="button" class="row-act" data-hl-menu="pen-memo">${markMemo(h) ? '댓글 수정' : '댓글 달기'}</button>` : '');
 // 밑줄을 누르면 작은 메뉴. container 하나에 한 번만 붙인다(글 칸을 다시 그려도 그대로).
 // LINK(요청 4325): 모든 밑줄 메뉴에 [연결 N개 보기](있을 때, 맨 위)·[노트로 이어 쓰기]·[연결하기].
 const tieView = h => { const n = countOf('highlight', h.id); return n ? `<button type="button" class="row-act" data-hl-menu="ties">연결 ${n}개 보기</button>` : ''; };
@@ -525,13 +525,13 @@ const markMenu = createAnchoredMenu({id: 'hlMarkMenu', className: 'topline-add-m
     if (isHighlight(h) && menuList) {
       // V91-HL4: 밑줄 목록 줄의 ⋯(글 칸 밖) — 형광 줄도 옛 밑줄 줄과 같은 차례: 메모 · [메모 달기] · [원문에서 보기] · [노트로] · [복사] · [삭제].
       const memo = rowMemoText(h);
-      return `${tieView(h)}${memo ? `<p class="hl-menu-memo"><span class="hl-menu-k">메모</span>${esc(memo)}</p>` : ''}${penMemoButton(h)}${menuSource ? '<button type="button" class="row-act" data-hl-menu="source">원문에서 보기</button>' : ''}${tieActs}<button type="button" class="row-act" data-hl-menu="copy">복사</button><button type="button" class="row-act" data-hl-menu="erase">삭제</button>`;
+      return `${tieView(h)}${memo ? `<p class="hl-menu-memo"><span class="hl-menu-k">댓글</span>${esc(memo)}</p>` : ''}${penMemoButton(h)}${menuSource ? '<button type="button" class="row-act" data-hl-menu="source">원문에서 보기</button>' : ''}${tieActs}<button type="button" class="row-act" data-hl-menu="copy">복사</button><button type="button" class="row-act" data-hl-menu="erase">삭제</button>`;
     }
     if (isHighlight(h)) {
       const now = markColor(h.mark_color);
       return `${tieView(h)}<div class="hl-menu-dots ui-swatches" role="group" aria-label="형광펜 색">${MARK_COLORS.map(c => swatchHtml({color: `var(--kptu-hl-mark-${markToken(c)})`, label: MARK_COLOR_NAMES[c], on: c === now, attrs: {'data-hl-menu': 'color', 'data-hl-color': c}})).join('')}</div>${penMemoButton(h)}${tieActs}<button type="button" class="row-act" data-hl-menu="copy">복사</button><button type="button" class="row-act" data-hl-menu="erase">삭제</button>`;
     }
-    return `${tieView(h)}${h.memo ? `<p class="hl-menu-memo"><span class="hl-menu-k">메모</span>${esc(h.memo)}</p>` : ''}<button type="button" class="row-act" data-hl-menu="memo">${h.memo ? '메모 수정' : '메모 달기'}</button>${menuSource ? '<button type="button" class="row-act" data-hl-menu="source">원문에서 보기</button>' : ''}${tieActs}<button type="button" class="row-act" data-hl-menu="copy">복사</button><button type="button" class="row-act" data-hl-menu="delete">삭제</button>`;
+    return `${tieView(h)}${h.memo ? `<p class="hl-menu-memo"><span class="hl-menu-k">댓글</span>${esc(h.memo)}</p>` : ''}<button type="button" class="row-act" data-hl-menu="memo">${h.memo ? '댓글 수정' : '댓글 달기'}</button>${menuSource ? '<button type="button" class="row-act" data-hl-menu="source">원문에서 보기</button>' : ''}${tieActs}<button type="button" class="row-act" data-hl-menu="copy">복사</button><button type="button" class="row-act" data-hl-menu="delete">삭제</button>`;
   },
   onAction: (button, active) => {
     const h = highlightById(active.id);
@@ -551,13 +551,13 @@ export const openMarkMenu = (trigger, {onSource = null, ...opts} = {}) => { menu
 // V91-HL4: 목록의 형광 줄에 메모 달기 — 글 칸에서 [메모]와 같은 메모 표(app_memos, 대상 = 그 글, quote = 칠한 글 앞 1000자)라 글 안에서도 그 문단 아래 한 줄로 보인다.
 async function memoOnRow(h, anchor) {
   const quote = memoQuote(h?.quote);
-  if (!h?.source_id || !MEMO_TYPES.includes(h.source_type) || !quote) { notify('이 밑줄에는 메모를 남길 수 없어요', {error: true, record: false}); return null; }
-  const body = cleanMemo(await askText(anchor, {text: '메모 달기', placeholder: MEMO_HINT, lines: MEMO_ROWS, max: MEMO_MAX, ok: '저장'}));
+  if (!h?.source_id || !MEMO_TYPES.includes(h.source_type) || !quote) { notify('이 밑줄에는 댓글을 남길 수 없어요', {error: true, record: false}); return null; }
+  const body = cleanMemo(await askText(anchor, {text: '댓글 달기', placeholder: MEMO_HINT, lines: MEMO_ROWS, max: MEMO_MAX, ok: '저장'}));
   if (!body) return null;
   let saved;
   try { await loadMemos(); saved = await leaveMemo({type: h.source_type, id: h.source_id, title: h.source_title || null}, body, {quote}); }
-  catch (e) { notify(e?.message && !e?.status ? e.message : '메모를 저장하지 못했어요 · 잠시 뒤 다시', {error: true, record: false}); return null; }
-  notify('메모를 남겼어요', {ms: 5000, label: '메모', undo: async () => { await removeMemo(saved.id); }});
+  catch (e) { notify(e?.message && !e?.status ? e.message : '댓글을 저장하지 못했어요 · 잠시 뒤 다시', {error: true, record: false}); return null; }
+  notify('댓글을 남겼어요', {ms: 5000, label: '댓글', undo: async () => { await removeMemo(saved.id); }});
   return saved;
 }
 export function bindMarks(container) {

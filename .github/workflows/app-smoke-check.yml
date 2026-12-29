@@ -402,6 +402,10 @@ on:
       - 'tests/ci-e2e-shard.test.mjs'
       - 'scripts/ci/e2e-select.mjs'
       - 'tests/ci-e2e-select.test.mjs'
+      - 'tests/ci-e2e-gate.test.mjs'
+      - '.github/workflows/app-e2e-check.yml'
+      - '.github/workflows/spec-repeat-check.yml'
+      - 'scripts/ci/e2e-timings.json'
       - 'tests/egress-static.mjs'
       - 'tests/list-sync.test.mjs'
       - 'tests/list-docs-meetings.test.mjs'
@@ -901,6 +905,10 @@ on:
       - 'tests/ci-e2e-shard.test.mjs'
       - 'scripts/ci/e2e-select.mjs'
       - 'tests/ci-e2e-select.test.mjs'
+      - 'tests/ci-e2e-gate.test.mjs'
+      - '.github/workflows/app-e2e-check.yml'
+      - '.github/workflows/spec-repeat-check.yml'
+      - 'scripts/ci/e2e-timings.json'
       - 'tests/egress-static.mjs'
       - 'tests/list-sync.test.mjs'
       - 'tests/list-docs-meetings.test.mjs'
@@ -1331,6 +1339,8 @@ jobs:
 
       - name: Check related browser E2E selection (OPS-시험줄)
         run: node --test tests/ci-e2e-select.test.mjs
+      - name: Check required browser E2E gate fails on any failed, cancelled or missing part (CC152-A)
+        run: node --test tests/ci-e2e-gate.test.mjs
       - name: Check whole-list reads do not grow (나가는 데이터 문지기)
         run: node --test tests/egress-static.test.mjs
       - name: Check list stamps and changed-row reads (목록 판 견주기)
@@ -2111,7 +2121,7 @@ jobs:
         run: node --test tests/security/no-operator-defaults.test.mjs tests/security/org-names-cross-workspace.test.mjs
 
       - name: Check the two faces and that 노동조합+ screen words stay the same (APP-올인원다이어리 단계 2)
-        run: node --test tests/brand-faces.test.mjs tests/brand-app-name.test.mjs tests/app-icon-model.test.mjs tests/brand-old-name-visible.test.mjs tests/brand-folders.test.mjs tests/library-drive-place.test.mjs tests/library-drive-mirror.test.mjs tests/library-drive-mirror-libx2.test.mjs tests/library-drive-follow-back.test.mjs tests/library-drive-follow-order.test.mjs tests/drive-follow.test.mjs tests/app-folders.test.mjs tests/app-folders-resolve.test.mjs tests/library-folder-upload.test.mjs tests/text-temp-sweep.test.mjs
+        run: node --test tests/brand-faces.test.mjs tests/brand-app-name.test.mjs tests/app-icon-model.test.mjs tests/brand-old-name-visible.test.mjs tests/brand-folders.test.mjs tests/brand-known-names.test.mjs tests/brand-rename-folders.test.mjs tests/library-drive-place.test.mjs tests/library-drive-mirror.test.mjs tests/library-drive-mirror-libx2.test.mjs tests/library-drive-follow-back.test.mjs tests/library-drive-follow-order.test.mjs tests/drive-follow.test.mjs tests/app-folders.test.mjs tests/app-folders-resolve.test.mjs tests/library-folder-upload.test.mjs tests/text-temp-sweep.test.mjs
 
       - name: Check per-person menu and kind names over the face defaults (APP-기록+이름바꾸기)
         run: node --test tests/custom-words.test.mjs

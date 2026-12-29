@@ -147,7 +147,7 @@ for(const width of [412,1280])test(`업무 칸 손 메모 입력칸: Enter로 �
   const f=await fixture(page,{width,features:['telegram','family'],rows:[OTHER(),FAMLIST(),WORKLIST()]});
   await expect(workBox(page).locator('.fam-remind-text')).toHaveText(WLINES.slice(0,3));
   await expect(memoInput(page)).toBeVisible();
-  await expect(memoInput(page)).toHaveAttribute('placeholder','메모 한 줄 쓰고 Enter');
+  await expect(memoInput(page)).toHaveAttribute('placeholder','한 줄 쓰고 Enter');
   // 콤팩트 한 줄(창 안 한 줄 입력칸 높이 --ds-field-height), 단추 없음, 가로로 넘치지 않음.
   const geo=await memoInput(page).evaluate(el=>{const r=el.getBoundingClientRect(),b=el.closest('[data-work-remind]').getBoundingClientRect();return {h:r.height,l:r.left-b.left,r:b.right-r.right,sw:document.documentElement.scrollWidth,w:innerWidth,btn:el.form.querySelectorAll('button').length};});
   expect(geo.h).toBeLessThanOrEqual(32);expect(geo.h).toBeGreaterThanOrEqual(24);expect(geo.btn).toBe(0);expect(geo.sw).toBeLessThanOrEqual(geo.w);
@@ -234,8 +234,8 @@ for(const width of [412,1280])test(`가족 칸 손 메모 입력칸: Enter로 �
   const f=await fixture(page,{width,features:['telegram','family'],rows:[OTHER(),FAMLIST(),WORKLIST()]});
   const famBox=page.locator('#basketView [data-fam-remind]'),famInput=famBox.locator('[data-fam-input]');
   await expect(famInput).toBeVisible();
-  await expect(famInput).toHaveAttribute('placeholder','메모 한 줄 쓰고 Enter');
-  await expect(famInput).toHaveAttribute('aria-label','가족 메모 더하기');
+  await expect(famInput).toHaveAttribute('placeholder','한 줄 쓰고 Enter');
+  await expect(famInput).toHaveAttribute('aria-label','가족 잊지 말기 더하기');
   await famInput.fill('   ');await famInput.press('Enter');
   await page.waitForTimeout(300);
   expect(f.docPatches).toEqual([]);

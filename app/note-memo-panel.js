@@ -10,7 +10,7 @@ import {placeAnchored, clearAnchored, onViewportChange} from './anchored-popup.j
 import {memosOf} from './memo-model.mjs';
 import {memosNow, onMemos} from './memo-store.js';
 
-export const noteMemoBtn = () => docIconBtn({icon: 'memo', label: '메모', cls: 'note-memo-btn', attrs: 'data-note-memo aria-haspopup="dialog" aria-expanded="false"'});
+export const noteMemoBtn = () => docIconBtn({icon: 'memo', label: '댓글', cls: 'note-memo-btn', attrs: 'data-note-memo aria-haspopup="dialog" aria-expanded="false"'});
 
 // detail = 노트 상세 칸, thread = 그 메모 부품(createMemoThread), noteId() = 지금 연 노트.
 export function createNoteMemoPanel({detail, thread, noteId}) {
@@ -24,7 +24,7 @@ export function createNoteMemoPanel({detail, thread, noteId}) {
         if (!num) { num = document.createElement('span'); num.className = 'note-memo-n'; num.setAttribute('aria-hidden', 'true'); b.append(num); }
         num.textContent = n > 99 ? '99+' : String(n);
       }
-      const name = n ? `메모 ${n}` : '메모'; b.setAttribute('aria-label', name); b.title = name;
+      const name = n ? `댓글 ${n}` : '댓글'; b.setAttribute('aria-label', name); b.title = name;
     }
   }
   // 칸을 제자리로. 판은 닫히는 순간 문서에서 떨어지고 onClose는 뒤로가기가 온 뒤에 불린다 — 그 사이 노트가 다시 그려졌으면(자리 없음) 옛 칸은 버린다.
@@ -42,7 +42,7 @@ export function createNoteMemoPanel({detail, thread, noteId}) {
     spot.style.height = `${box.getBoundingClientRect().height}px`; spot.style.marginTop = getComputedStyle(box).marginTop;
     const state = {box, spot, sheet: null, stop: () => {}, done: false}, wide = sheetWide();
     now = state;
-    const sheet = state.sheet = openBottomSheet({id: 'noteMemoSheet', className: `note-memo-sheet${wide ? ' is-anchored' : ''}`, label: '메모', trigger, onClose: () => putBack(state)});
+    const sheet = state.sheet = openBottomSheet({id: 'noteMemoSheet', className: `note-memo-sheet${wide ? ' is-anchored' : ''}`, label: '댓글', trigger, onClose: () => putBack(state)});
     const panel = sheet.panel, body = panel.querySelector('.bottom-sheet-body');
     panel.setAttribute('role', 'dialog'); // 메모 줄 메뉴(row-menu.js)가 이 판 안에 뜨게
     // 글 칸에서 끄는 손짓은 글 고르기다(판 밀어 닫기 아님). PC 작은 칸은 밀어 닫기가 없다.

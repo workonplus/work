@@ -69,7 +69,7 @@ test('PC 1280: 왼쪽 [읽기] 아래 줄 = 아래 막대와 같은 여섯 줄·
   await onlyOne(page, '읽을 거리');
   await page.screenshot({ path: `${SHOTS}pc-1280-outside.png` });
   // 왼쪽 줄을 누르면 그 자리, 고른 줄은 늘 하나.
-  for (const [name, view, nv] of [['저장한 글', 'reading', null], ['밑줄·메모', 'basket', 'highlight'], ['보드', 'basket', 'board'], ['달력', 'basket', 'calendar'], ['노트', 'basket', 'folder'], ['저장한 글', 'reading', null], ['읽을 거리', 'recs', null]]) {
+  for (const [name, view, nv] of [['저장한 글', 'reading', null], ['밑줄·댓글', 'basket', 'highlight'], ['보드', 'basket', 'board'], ['달력', 'basket', 'calendar'], ['노트', 'basket', 'folder'], ['저장한 글', 'reading', null], ['읽을 거리', 'recs', null]]) {
     await readRows(page).getByText(name, { exact: true }).click();
     await expect.poll(() => current(page)).toBe(view);
     await expect.poll(() => new URL(page.url()).searchParams.get('nv')).toBe(nv);
@@ -87,7 +87,7 @@ test('PC 1280: 왼쪽 [읽기] 아래 줄 = 아래 막대와 같은 여섯 줄·
   expect(errors).toEqual([]);
 });
 
-for (const [path, view, name] of [['?view=recs', 'recs', '읽을 거리'], ['?view=arsenal', 'arsenal', '읽을 거리'], ['?view=reading&tab=marks', 'basket', '밑줄·메모'], ['?view=reading&tab=memos', 'basket', '밑줄·메모'], ['?view=basket&pane=note', 'basket', '노트'], ['?view=basket&pane=note&nv=board', 'basket', '보드'], ['?view=reading', 'reading', '저장한 글']]) {
+for (const [path, view, name] of [['?view=recs', 'recs', '읽을 거리'], ['?view=arsenal', 'arsenal', '읽을 거리'], ['?view=reading&tab=marks', 'basket', '밑줄·댓글'], ['?view=reading&tab=memos', 'basket', '밑줄·댓글'], ['?view=basket&pane=note', 'basket', '노트'], ['?view=basket&pane=note&nv=board', 'basket', '보드'], ['?view=reading', 'reading', '저장한 글']]) {
   test(`PC 1280: 옛 주소 ${path} — 그 화면 그대로, 왼쪽은 '${name}' 줄 하나만`, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 860 });
     await boot(page, path);

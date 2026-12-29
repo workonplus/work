@@ -39,7 +39,7 @@ export async function readRemindNote(rt, kind = 'family') {
 export function mountFamilyRemind(host, {rt = window.KPTURuntime, win = window, kind = 'family', onState = null, onRead = null} = {}) {
   if (!host) return null;
   const spec = listSpec(kind), head = esc(spec.head), work = spec.kind === 'work';
-  // known: 서버에서 한 번 읽어 본 뒤(없음·실패 포함) 참. onState(HOME-오늘한장 홈 '기억할 것' 줄)는 그릴 때마다 {known, count, first}를 받는다.
+  // known: 서버에서 한 번 읽어 본 뒤(없음·실패 포함) 참. onState(HOME-오늘한장 홈 '기억할 것' 줄)는 그릴 때마다 {known, failed, count}를 받는다.
   // failed(요청 4823): 물어봤지만 못 읽음 — '없음'과 구분한다.
   // find: 찾는 동안은 고른 3줄 대신 맞는 줄 모두(없으면 칸째 없음, 장부 Q8).
   let find = null, found = [];
@@ -58,8 +58,8 @@ export function mountFamilyRemind(host, {rt = window.KPTURuntime, win = window, 
     form.dataset.famAdd = '';
     form.noValidate = true;
     input = doc.createElement('input');
-    Object.assign(input, {type: 'text', className: 'fam-remind-input', placeholder: '메모 한 줄 쓰고 Enter', autocomplete: 'off', enterKeyHint: 'send'});
-    input.setAttribute('aria-label', `${work ? '업무' : '가족'} 메모 더하기`);
+    Object.assign(input, {type: 'text', className: 'fam-remind-input', placeholder: '한 줄 쓰고 Enter', autocomplete: 'off', enterKeyHint: 'send'});
+    input.setAttribute('aria-label', `${work ? '업무' : '가족'} 잊지 말기 더하기`);
     input.dataset.famInput = '';
     form.append(input);
     form.addEventListener('submit', event => { event.preventDefault(); void add(); });
@@ -70,7 +70,7 @@ export function mountFamilyRemind(host, {rt = window.KPTURuntime, win = window, 
   function paint() { return keepMenus([remindMenuFollower], {attrs: ['data-fam-more'], root: host}, paintNow); }
   // 잠금 대상 아님(사용자 12/3 15:55): 이 카드는 노트 폴더·통화·텔레그램 잠금과 상관없이 늘 줄을 그린다(화면 가림이지 보안 경계가 아님). 노트 화면에서 그 노트를 열 때의 잠금은 그대로.
   function paintNow() {
-    onState?.({known, failed: known && !loaded && !!ws(), count: note ? picks.length : 0, first: note ? (picks[0]?.text || '') : ''});
+    onState?.({known, failed: known && !loaded && !!ws(), count: note ? picks.length : 0});
     const shown = rows(), lines = !!note && shown.length > 0;
     if (find && !lines) { host.hidden = true; main.innerHTML = ''; return; }
     // 업무 칸은 처음부터 늘 머리 줄 + 입력칸(열 때 최종 모양 — 노트를 읽은 뒤 칸이 새로 끼어들어 아래 목록·열린 메뉴를 밀지 않게).

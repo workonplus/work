@@ -60,7 +60,7 @@ test('읽을 거리 줄 1280: 올리면 오른쪽 끝에 테두리 없는 아이
   await expect(c1.locator('.now-hov')).toBeVisible();
   // 글자 단추가 아니라 아이콘: 글자는 접근성 이름뿐, 그림(svg)이 있고, 테두리 없음, 크기 28px.
   await expect(acts).toHaveText(['', '', '']);
-  expect(await acts.evaluateAll(els => els.map(e => e.getAttribute('aria-label')))).toEqual(['저장', '메모', '숨기기']);
+  expect(await acts.evaluateAll(els => els.map(e => e.getAttribute('aria-label')))).toEqual(['저장', '댓글', '숨기기']);
   expect(await acts.evaluateAll(els => els.map(e => e.dataset.nowAct))).toEqual(['save', 'memo', 'hide']);
   const look = await acts.evaluateAll(els => els.map(e => { const cs = getComputedStyle(e), r = e.getBoundingClientRect(); return { svg: !!e.querySelector('svg path'), border: cs.borderTopWidth, w: Math.round(r.width), h: Math.round(r.height) }; }));
   for (const l of look) expect(l).toEqual({ svg: true, border: '0px', w: 28, h: 28 });
@@ -69,7 +69,7 @@ test('읽을 거리 줄 1280: 올리면 오른쪽 끝에 테두리 없는 아이
   await c1.click({ button: 'right' });
   const menu = page.locator('#rowMenu');
   await expect(menu.getByRole('button', { name: '수정' })).toBeVisible();
-  await expect(menu.getByRole('button', { name: '메모' })).toBeVisible();
+  await expect(menu.getByRole('button', { name: '댓글' })).toBeVisible();
   await expect(menu.getByRole('button', { name: '저장' })).toBeVisible();
   await expect(menu.getByRole('button', { name: '숨기기' })).toBeVisible();
   await page.keyboard.press('Escape');

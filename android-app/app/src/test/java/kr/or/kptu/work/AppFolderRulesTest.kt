@@ -7,20 +7,22 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** S68-02: 앱 사진첩 폴더 이름(이미 있는 'Pictures/노조+'는 그대로, 없으면 nojo_words만 '노조+', 그 밖 'WORK ON+'). */
+/** 앱 사진첩 폴더 이름: 이미 있는 앱 폴더('노조+'·'WORK ON+')는 그대로, 없을 때만 새 이름 '복둥닷컴'(요청 #5424). */
 class AppFolderRulesTest {
     @Test
-    fun existingOldFolderIsAlwaysKept() {
-        assertEquals("노조+", AppFolderRules.pick(oldExists = true, nojoWords = false))
-        assertEquals("노조+", AppFolderRules.pick(oldExists = true, nojoWords = null))
-        assertEquals("노조+", AppFolderRules.pick(oldExists = true, nojoWords = true))
+    fun existingFolderIsAlwaysKept() {
+        for (name in listOf("노조+", "WORK ON+", "복둥닷컴")) for (nojo in listOf(true, false, null)) {
+            assertEquals(name, AppFolderRules.pick(existing = name, nojoWords = nojo))
+        }
+        // 이미 있는 폴더를 고르는 차례: 가장 옛 이름부터.
+        assertEquals(listOf("노조+", "WORK ON+", "복둥닷컴"), AppFolderRules.KNOWN)
     }
 
     @Test
-    fun newFolderOnlyWhenNoOldFolder() {
-        assertEquals("노조+", AppFolderRules.pick(oldExists = false, nojoWords = true))
-        assertEquals("WORK ON+", AppFolderRules.pick(oldExists = false, nojoWords = false))
-        assertEquals("WORK ON+", AppFolderRules.pick(oldExists = false, nojoWords = null))
+    fun newNameOnlyWhenNoAppFolderYet() {
+        for (nojo in listOf(true, false, null)) assertEquals("복둥닷컴", AppFolderRules.pick(existing = null, nojoWords = nojo))
+        // 앱 폴더가 아닌 이름은 고르지 않는다.
+        assertEquals("복둥닷컴", AppFolderRules.pick(existing = "Camera", nojoWords = null))
     }
 
     @Test
@@ -34,6 +36,12 @@ class AppFolderRulesTest {
         // 원래 폴더는 그대로.
         assertEquals("DCIM/Camera/", AppFolderRules.resolve("DCIM/Camera/", "WORK ON+"))
         assertEquals("Pictures/노조+ 사진/", AppFolderRules.resolve("Pictures/노조+ 사진/", "WORK ON+"))
+        // 요청 #5424: 새 이름도 앱 폴더이고, 옛 판이 보내는 기본값은 이 사람의 앱 폴더(어느 이름이든)로 간다.
+        assertEquals("Pictures/복둥닷컴/", AppFolderRules.resolve(null, "복둥닷컴"))
+        assertEquals("Pictures/복둥닷컴/", AppFolderRules.resolve(PhotoEditRules.SAVE_DIR, "복둥닷컴"))
+        assertEquals("Movies/WORK ON+/", AppFolderRules.resolve("Movies/복둥닷컴/", "WORK ON+"))
+        assertEquals("Pictures/복둥닷컴 사진/", AppFolderRules.resolve("Pictures/복둥닷컴 사진/", "WORK ON+"))
+        for (name in AppFolderRules.KNOWN) { assertTrue(AppFolderRules.isAppDir("Pictures/$name/")); assertTrue(AppFolderRules.isAppDir("Movies/$name/")) }
         assertTrue(AppFolderRules.isAppDir("Movies/노조+/"))
         assertFalse(AppFolderRules.isAppDir("Pictures/"))
     }

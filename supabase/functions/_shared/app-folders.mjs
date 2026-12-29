@@ -146,6 +146,8 @@ export const sameNameQuery = (name, parentId) =>
  * drive(url, init) → Response(인증 머리말은 부르는 쪽이 붙인다). file: {id, name, parents?}. mark: 같이 붙일 표식(appProperties)|null.
  * 인증: drive가 init.headers에 Authorization을 더해 보낸다. dryRun: 바꾸지 않고 바꿀 수 있는지만('renamed'는 '바꿀 수 있음').
  * 답: 'renamed' | 'dup'(같은 자리에 새 이름이 이미 있음) | 'skip'(옛 이름 아님·id 모양 틀림) | 'failed'(드라이브 실패 — 다음에 쓸 때 다시).
+ * @param {{ drive: any, kind: string, file: any, mark?: Record<string, string> | null, dryRun?: boolean }} args
+ * @returns {Promise<'renamed' | 'dup' | 'skip' | 'failed'>}
  */
 export async function renameIfOld({ drive, kind, file, mark = null, dryRun = false }) {
   const to = renameNameFor(kind, file?.name);

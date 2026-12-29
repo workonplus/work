@@ -107,7 +107,7 @@ const noSideScroll=page=>page.evaluate(()=>document.documentElement.scrollWidth<
 
 // LEDGER-화면에서빼기(2026-11-25 사용자 결정): 원장은 AI가 쓰는 뒤쪽 자료라 사용자 화면이 없다. 옛 ?view=ledger 주소는 홈을 열고,
 // 하루 카드의 '새로 기록된 약속' 줄도 없다. 자동 기록(저장 → 10분 묶어 ai-assist ledger_auto 한 번)은 화면 없이 그대로다.
-// 2026-12-12 사용자 결정: Claude용 원장 Drive 사본은 없앴다(Claude 연결이 원장을 직접 읽고, 원장은 WORK ON+ 백업에 들어 있다).
+// 2026-12-12 사용자 결정: Claude용 원장 Drive 사본은 없앴다(Claude 연결이 원장을 직접 읽고, 원장은 복둥닷컴 백업에 들어 있다).
 // 원장이 바뀌어도 drive-summary ?action=ledger_export·ledger_status를 부르지 않는다.
 for(const [name,width] of [['PC',1280],['phone',390]]){
  test(`원장 화면 없음: 옛 주소는 홈, '새로 기록된 약속' 줄 없음, 자동 기록은 그대로, 사본 갱신 없음 (${name} ${width}px)`,async({page})=>{

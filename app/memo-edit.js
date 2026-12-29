@@ -7,15 +7,15 @@ import {notify} from './small-notice.js';
 
 export async function editMemoAsk(m, anchor, options, toBody) {
   let row = null;
-  await askAndSave(anchor, {text: '메모 수정', value: m.body || '', ok: '저장', ...options}, async value => {
+  await askAndSave(anchor, {text: '댓글 수정', value: m.body || '', ok: '저장', ...options}, async value => {
     let body;
     try { body = await toBody(value); } catch (e) { notify(e.message, {error: true, record: false}); return false; }
     if (body?.done || body === m.body) return true;
-    try { row = await saveAsking(base => editMemo(m.id, body, base), m, anchor); notify('메모를 저장했어요', {record: false}); return true; }
+    try { row = await saveAsking(base => editMemo(m.id, body, base), m, anchor); notify('댓글을 저장했어요', {record: false}); return true; }
     catch (e) {
       const gone = e?.code === 'note_missing';
       if (e?.fresh) takeMemo(e.fresh);
-      notify(gone ? '이미 삭제한 메모예요.' : e?.fresh ? '저장하지 않았어요. 쓴 글은 입력창에 남아 있어요.' : '메모를 수정하지 못했어요. 다시 눌러 주세요.', {error: true, record: false});
+      notify(gone ? '이미 삭제한 댓글이에요.' : e?.fresh ? '저장하지 않았어요. 쓴 글은 입력창에 남아 있어요.' : '댓글을 수정하지 못했어요. 다시 눌러 주세요.', {error: true, record: false});
       return gone;
     }
   });

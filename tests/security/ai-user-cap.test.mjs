@@ -100,7 +100,8 @@ test('every edge function that can call AI passes the cap (or is operator-only)'
   const dir=new URL('../../supabase/functions/',import.meta.url);
   const src=p=>readFileSync(new URL(p,dir),'utf8');
   const files=readdirSync(dir,{recursive:true}).map(f=>String(f).split('\\').join('/')).filter(f=>/\.(ts|mjs|js)$/.test(f)&&!f.includes('node_modules/'));
-  const callers=files.filter(f=>/https:\/\/(api\.openai\.com|generativelanguage\.googleapis\.com|api\.anthropic\.com)/.test(src(f).replace(/^\s*\/\/.*$/gm,''))).sort();
+  const callers=files.filter(f=>/https:\/\/(api\.openai\.com|generativelanguage\.googleapis\.com|api\.anthropic\.com)/.test(src(f).replace(/^\s*\/\/.*$/gm,'')
+    .replace('https://api.openai.com/v1/organization/costs',''))).sort(); // 비용 조회(drive-summary/openai-costs.mjs)는 AI를 부르지 않는다
   assert.deepEqual(callers,['ai-assist/handler.ts','collector-feed/handler.ts','document-actions/brief.ts','library-files/index.ts',
     'meeting-ai-draft/index.ts','meeting-transcribe/index.ts','news-feed/handler.ts','outside-feed/handler.ts','plant-info/handler.ts']);
   for(const f of callers.filter(f=>f!=='collector-feed/handler.ts'))assert.match(src(f),/checkAiUserCap\(|assertAiUserCap\(|aiMonthStop\(/,f);

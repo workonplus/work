@@ -6,7 +6,7 @@ import {LINK_KINDS, kindTagHtml, kindOf, notePlaces} from '../app/link-kinds.mjs
 
 test('꼬리표는 두 글자이고 조직 기록·사업 보고는 조직·사업 꼬리표 + 기록·보고', () => {
   for (const [key, k] of Object.entries(LINK_KINDS)) assert.equal([...k.tag].length, 2, key);
-  assert.deepEqual(['highlight', 'memo', 'note', 'organization', 'project', 'document', 'event'].map(k => LINK_KINDS[k].tag), ['밑줄', '메모', '노트', '조직', '사업', '파일', '일정']);
+  assert.deepEqual(['highlight', 'memo', 'note', 'organization', 'project', 'document', 'event'].map(k => LINK_KINDS[k].tag), ['밑줄', '댓글', '노트', '조직', '사업', '파일', '일정']);
   for (const [sub, base, word] of [['org_record', 'organization', '기록'], ['meeting', 'project', '보고']]) {
     assert.equal(LINK_KINDS[sub].tag, LINK_KINDS[base].tag);
     assert.equal(LINK_KINDS[sub].tone, LINK_KINDS[base].tone);
@@ -21,7 +21,7 @@ test('꼬리표는 두 글자이고 조직 기록·사업 보고는 조직·사�
 
 test('꼬리표 낱말은 용어 기준표에 있다', () => {
   const words = readFileSync(new URL('../docs/design/ui-words.md', import.meta.url), 'utf8');
-  for (const want of ['**밑줄 · 메모 · 노트 · 조직 · 사업 · 파일 · 일정**', '**놓인 곳**', '줄 꼬리표 **저장**', '칩 **저장한 글**', '**지워진 글**']) assert.ok(words.includes(want), want);
+  for (const want of ['**밑줄 · 댓글 · 노트 · 조직 · 사업 · 파일 · 일정**', '**놓인 곳**', '줄 꼬리표 **저장**', '칩 **저장한 글**', '**지워진 글**']) assert.ok(words.includes(want), want);
 });
 
 test('놓인 곳: 확정 줄의 조직·사업만, 조직 먼저, 같은 곳 한 번, 이름 없는 줄 빼고, 보관한 사업은 못 연다', () => {

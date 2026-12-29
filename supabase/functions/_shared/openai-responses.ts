@@ -4,6 +4,7 @@
 // - 기본 모델·생각 수준·가격 기본값은 _shared/ai-model.ts 한 곳에서 정한다. 열쇠 이름·시간 한도는 부르는 쪽이 넘긴다.
 import { readBoundedJson } from "./bounded-json.mjs";
 import { withReasoning } from "./ai-model.ts";
+import { billedUsage } from "./ai-prices.mjs";
 
 export type Env = (name: string) => string | undefined;
 export type Log = (code: string, detail?: Record<string, unknown>) => void;
@@ -85,8 +86,8 @@ export async function callOpenAi(
     } catch {
       return { ok: false, code: "ai_invalid_response", charged: true };
     }
-    const u = (raw as { usage?: Record<string, unknown> })?.usage ?? {};
-    return { ok: true, raw, usage: { input: tokenCount(u.input_tokens), output: tokenCount(u.output_tokens) } };
+    // 청구 환산 토큰(캐시 쓰기·읽기, 웹 검색 요금 포함 — ai-prices.mjs billedUsage).
+    return { ok: true, raw, usage: billedUsage(raw, body.model) };
   }
   return { ok: false, code: "ai_busy", charged: false };
 }

@@ -62,7 +62,7 @@ for(const width of [390,884,1440])test(`조직 상세 '날짜 | 기록' 한 표:
  const menu=page.locator('#wdUpMenu');
  for(const n of [11,21]){
   await row(page,n).locator('[data-wd-up-menu]').click();
-  await expect(menu.getByRole('button')).toHaveText([/^수정$/,/^메모( \d+)?$/,/^삭제$/]);
+  await expect(menu.getByRole('button')).toHaveText([/^수정$/,/^댓글( \d+)?$/,/^삭제$/]);
   await expect(menu.getByRole('button',{name:/^원래/})).toHaveCount(0);
   await page.keyboard.press('Escape');
  }

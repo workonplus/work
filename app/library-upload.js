@@ -1699,7 +1699,7 @@ async function luShare(id){
 async function luDownload(id){const d=luDocuments.find(x=>x.id===id)||await luFetchOne(id);if(!d)return;await downloadFile(luFileOf(d),{api:luApi,onError:luErrorNotice})}
 function luDriveOpen(id){const d=luDocuments.find(x=>x.id===id);if(d)openInDrive(luFileOf(d),{onError:luErrorNotice})}
 // S69-95 NOTE-메모넓히기: 자료 ⋯ [메모] = 자료 창(library-memo.js — 이름·종류·날짜·설명 + 노트와 같은 메모 칸). 메모가 있으면 [메모 n].
-function luMemoLabel(id){const n=memosNow().filter(m=>m.target_type==='document'&&m.target_id===id).length;return n?`메모 ${n}`:'메모'}
+function luMemoLabel(id){const n=memosNow().filter(m=>m.target_type==='document'&&m.target_id===id).length;return n?`댓글 ${n}`:'댓글'}
 async function luOpenMemo(id,trigger){const d=luDocuments.find(x=>x.id===id)||null;if(!(await (await import('./library-memo.js')).openDocumentMemo(id,{doc:d,trigger})))notify('자료를 찾지 못했어요.',{error:true})}
 async function luFetchOne(id){const rows=await luApi('/rest/v1/app_documents?id=eq.'+encodeURIComponent(id)+'&select='+DOCUMENT_LIST_FIELDS+'&limit=1');return rows?.[0]||null}
 async function luOpenEditById(id){

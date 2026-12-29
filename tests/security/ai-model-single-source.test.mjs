@@ -26,10 +26,18 @@ test('함수 코드 어디에도 gpt 모델 이름을 따로 적지 않는다(�
     const rel=relative(ROOT,p).split('\\').join('/');
     if(rel===SOURCE)continue;
     const text=readFileSync(p,'utf8');
-    if(/['"`]gpt-[0-9a-z.\-]+['"`]/i.test(text))hits.push(rel);
+    // 모델별 단가표(_shared/ai-prices.mjs)는 값을 세는 표라 모델 이름이 있다. 부를 모델을 고르는 자리는 아니다(아래 시험).
+    if(rel!=='_shared/ai-prices.mjs'&&/['"`]gpt-[0-9a-z.\-]+['"`]/i.test(text))hits.push(rel);
     if(/DEFAULT_PRICE_(IN|OUT)_KRW_PER_MTOK\s*=\s*\d/.test(text))hits.push(rel+' (가격 숫자)');
   }
   assert.deepEqual(hits,[]);
+});
+
+test('단가표의 기본 모델 줄은 단일 출처의 기본 모델·단가와 같다',async()=>{
+  const p=await import('../../supabase/functions/_shared/ai-prices.mjs');
+  assert.equal(p.OPENAI_PRICES[0].model,model.DEFAULT_AI_MODEL);
+  assert.equal(p.OPENAI_PRICES[0].input*p.KRW_PER_USD,model.DEFAULT_PRICE_IN_KRW_PER_MTOK);
+  assert.equal(p.OPENAI_PRICES[0].output*p.KRW_PER_USD,model.DEFAULT_PRICE_OUT_KRW_PER_MTOK);
 });
 
 test('OpenAI를 부르는 Web2 AI 함수는 모두 단일 출처를 불러 쓴다',()=>{

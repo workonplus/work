@@ -3,7 +3,7 @@ import { clientFor, fullDriveClient, refreshAccessToken } from '../_shared/googl
 import { FOLDER_NAMES, knownFolderNames, renameTo } from '../_shared/brand-folders.mjs'; // S69-41: 읽기용 사본 폴더 이름
 // DRVFIX(12/15): 사본 폴더·원장 백업 폴더는 저장한 id(app_drive_settings.read_copy_folder_id·ledger_backup_folder_id)로 찾는다.
 // 표식(appProperties)은 붙인 구글 창구에서만 보여, 창구가 바뀌면 '표식 0건 → 새로 만듦'으로 폴더가 둘 생겼다(12/11). 규칙은 app-folders.mjs resolveAppFolder 한 곳.
-import { AppFolderError, anyMarkClause, createParentFor, markBody, mergedProps, resolveAppFolder, topParents } from '../_shared/app-folders.mjs';
+import { AppFolderError, anyMarkClause, createParentFor, markBody, mergedProps, renameIfOld, resolveAppFolder, topParents } from '../_shared/app-folders.mjs';
 import { restFolderStore } from '../_shared/app-folder-store.mjs';
 import {select} from './project-catalog-model.mjs';
 // Pure rendering + injectable HTTP boundary. Node 24 tests exercise this same code.
@@ -14,7 +14,8 @@ import { basketState, prepareBasket, selectBasketOrganizations, BASKET_LIMITS } 
 import { runLibraryPrevPrune, PrevPruneError } from './library-prev-prune.mjs';
 import { runDocumentTrashPurge, DocumentTrashPurgeError } from './document-trash-purge.mjs';
 import { createCollectorPull } from './collector-pull.mjs';
-import { AI_USAGE_BODY_BYTES, parseAiUsageReport, readAiUsage, seoulDay, summarizeAiUsage, openAiPrice } from './ai-usage.mjs';
+import { withOpenAiActual } from './openai-costs.mjs';
+import { AI_USAGE_BODY_BYTES, monthOf, parseAiUsageReport, readAiUsage, seoulDay, summarizeAiUsage, openAiPrice } from './ai-usage.mjs';
 export { basketState, BASKET_LIMITS };
 const WORKSPACE = 'kptu-work';
 const DAY = 86400000, KST = 9 * 3600000, PAGE = 500;
@@ -463,13 +464,14 @@ export function createHandler({ env, fetcher = fetch, now = () => new Date(), dr
   async function folderFor(token, workspaceId) {
     const found = await copyFolder(token, workspaceId, false);
     if (found && typeof found.name === 'string') {
-      if (typeof found.name === 'string' && renameTo('copy', found.name)) {
-        // 이름 바꾸기는 덤이다. 실패해도 사본 갱신은 그대로 한다.
-        try {
-          await fetcher(`${DRIVE}/${encodeURIComponent(found.id)}?fields=id`, {
-            method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ name: COPY_FOLDER }), signal: AbortSignal.timeout(30000),
-          });
-        } catch { /* 이름은 다음 갱신 때 다시 바꾼다 */ }
+      if (renameTo('copy', found.name)) {
+        // 이름 바꾸기는 덤이다. 실패해도 사본 갱신은 그대로 한다(이름은 다음 갱신 때 다시).
+        // 요청 #5424: 다른 앱 폴더와 같은 부품(renameIfOld)으로 — 같은 자리에 새 이름 폴더가 이미 있으면 합치지 않고 그대로 둔다.
+        const renamed = await renameIfOld({
+          drive: (url, init = {}) => fetcher(url, { ...init, headers: { ...(init.headers || {}), Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(30000) }),
+          kind: 'copy', file: { id: found.id, name: found.name, parents: Array.isArray(found.parents) ? found.parents : null },
+        }).catch(() => 'failed');
+        if (renamed === 'renamed') found.name = COPY_FOLDER;
       }
     }
     return found;
@@ -676,15 +678,24 @@ export function createHandler({ env, fetcher = fetch, now = () => new Date(), dr
       return json({ ok: false, error: code }, error instanceof SummaryError ? error.status : 502);
     }
   }
+  // 요청 #5421 ③: the caller is already verified as the owner of the operator workspace (authorize). The admin key goes only to
+  // OpenAI's costs address; the answer carries won amounts and a state word. At most one read per 6 hours (openai-costs.mjs).
+  const openAiCostsMemo = {};
+  async function aiUsageRows(req, workspaceId, at) {
+    const base = { fetcher, baseUrl: env.SUPABASE_URL, anonKey: env.SUPABASE_ANON_KEY, userAuthorization: req.headers.get('Authorization'), workspaceId, now: at };
+    const rows = await readAiUsage(base);
+    return { ...rows, ...await withOpenAiActual({ ...base, adminKey: env.WEB2_OPENAI_ADMIN_KEY, entries: rows.entries, month: monthOf(seoulDay(at)), memo: openAiCostsMemo }) };
+  }
   async function aiUsageSummary(req, workspaceId) {
     if (!env.SUPABASE_ANON_KEY) return null;
     const at = now();
-    const rows = await readAiUsage({ fetcher, baseUrl: env.SUPABASE_URL, anonKey: env.SUPABASE_ANON_KEY, userAuthorization: req.headers.get('Authorization'), workspaceId, now: at });
+    const rows = await aiUsageRows(req, workspaceId, at);
     return { ok: true, ...summarizeAiUsage(rows, at, openAiPrice(env)) };
   }
   // AI-사용량줄: GET ?action=ai_usage. Owner JWT only. The home reads the same summary inside ?action=status; this path is
   // only for a fresh read right after the owner adds or removes an amount. Reads with the caller's token + anon key (owner RLS) and returns
-  // won amounts, limits, balances and the last 10 entered amounts. No Drive access, no writes.
+  // won amounts, limits, balances and the last 10 entered amounts. No Drive access. The only write is the month's actual OpenAI bill row
+  // (openai-costs.mjs), with the same owner token.
   async function aiUsageRead(req) {
     const checkedAt = () => now().toISOString();
     try {
@@ -695,7 +706,7 @@ export function createHandler({ env, fetcher = fetch, now = () => new Date(), dr
       const at = now();
       let rows;
       try {
-        rows = await readAiUsage({ fetcher, baseUrl: env.SUPABASE_URL, anonKey: env.SUPABASE_ANON_KEY, userAuthorization: req.headers.get('Authorization'), workspaceId, now: at });
+        rows = await aiUsageRows(req, workspaceId, at);
       } catch (error) {
         throw new SummaryError(error?.message === 'AI_USAGE_TABLE_MISSING' ? 'AI_USAGE_TABLE_MISSING' : 'AI_USAGE_READ_FAILED', error?.message === 'AI_USAGE_TABLE_MISSING' ? 404 : 502);
       }
