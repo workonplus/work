@@ -143,6 +143,12 @@ test.describe('PC 1280',()=>{
     // 이름 바꾸기: F2 → 입력칸 → Enter. 노트 제목만 판 확인으로 고친다.
     await noteRow(page,N1).focus();await page.keyboard.press('F2');
     const input=noteRow(page,N1).locator('.lu-rename-input');await expect(input).toBeFocused();
+    await input.fill('쓰던 이름');
+    // 쓰는 동안 뒤에서 목록을 다시 읽어 그려도 칸과 글이 그대로다(다시 그리기는 칸이 닫힌 뒤로 미룬다).
+    const redraw=()=>page.evaluate(async()=>{const seen=document.querySelector('#documentList').firstElementChild;window.dispatchEvent(new CustomEvent('kptu:documents-changed'));await window.KPTURuntime.quiet();await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));return seen===document.querySelector('#documentList').firstElementChild});
+    expect(await redraw()).toBe(true);await expect(input).toBeFocused();await expect(input).toHaveValue('쓰던 이름');
+    await input.press('Escape');await expect(input).toHaveCount(0);await expect(noteRow(page,N1).locator('.lu-row-title')).toHaveText('가상 노트 하나');
+    await noteRow(page,N1).focus();await page.keyboard.press('F2');await expect(input).toBeFocused();
     await input.fill('가상 노트 새 이름');await input.press('Enter');
     await expect(noteRow(page,N1).locator('.lu-row-title')).toHaveText('가상 노트 새 이름');
     await expect.poll(()=>s.notes.find(n=>n.id===N1).title).toBe('가상 노트 새 이름');
