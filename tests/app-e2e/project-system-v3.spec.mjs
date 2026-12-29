@@ -852,7 +852,7 @@ test('D-project names appear before optional reads and survive failed metadata',
  const state=baseState();state.summaryFail=true;let release;state.summaryDelay=new Promise(r=>release=r);
  await mockApp(page,state);await page.goto(testOrigin+'/app/');await signIn(page);await clickView(page,'projects');
  await expect(page.locator('#projectGrid .ps3-plist [data-ps3-project]')).toHaveCount(2);await expect(page.locator('[data-ps3-total]')).toHaveText('사업영역 1개');
- release();await expect.poll(()=>state.summaryQueries?.length).toBe(1);
+ release();await expect.poll(()=>state.summaryQueries?.length).toBe(2);/* 실패한 읽기는 여벌까지 두 번 */
  await page.locator('#projectGrid .ps3-plist [data-ps3-project="main-1"]').click();await expectProjectTitle(page,'민자철도 정책·조직사업');
 });
 

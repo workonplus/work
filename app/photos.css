@@ -43,6 +43,11 @@
   #appView > .mobile-shell-header > .screen-tools-slot > [data-sf-tools="photos"] > :is(.photos-sp,.photos-head-ic){ margin-left:calc(-1 * var(--ds-seg-inset)); }
   #appView > .mobile-shell-header:has(> .screen-tools-slot > [data-sf-tools="photos"]:not([hidden])) > .mobile-shell-find{ margin-left:calc(-1 * var(--ds-seg-inset)); }
 }
+/* 412보다 좁은 폰(390 등)은 아이콘 단추(32px)의 빈 가장자리를 겹쳐, 글꼴이 조금 넓어도 가져올 곳 둘까지는 줄에 선다. */
+@media(max-width:411px){
+  #appView > .mobile-shell-header > .screen-tools-slot > [data-sf-tools="photos"] > :is(.photos-sort,.photos-src-pick){ margin-left:calc(-2 * var(--ds-seg-inset)); }
+  #appView > .mobile-shell-header > .screen-tools-slot > [data-sf-tools="photos"] > .photos-src-pick{ padding:0 var(--ds-seg-inset); }
+}
 @media(max-width:380px){
   #appView > .mobile-shell-header:has(> .screen-tools-slot > [data-sf-tools="photos"]:not([hidden])) > .mobile-shell-find{ margin-left:calc(-2 * var(--ds-seg-inset)); } /* 36px 칸이라 다른 아이콘 단추보다 4px 넓다 */
   #appView > .mobile-shell-header:has(> .screen-tools-slot > [data-sf-tools="photos"]:not([hidden])){ gap:var(--ds-seg-inset); }
