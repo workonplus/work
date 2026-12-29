@@ -892,6 +892,26 @@ for(const width of [390,1280])test(`V3 generated dialogs expose consistent acces
   }
 });
 
+// 흔들림 #4523: 줄을 누른 뒤 목록을 다시 읽은 답이 와서 줄이 새로 그려지면, 초점이 옛 줄과 함께 사라져 상세를 닫아도 눌렀던 줄로 돌아가지 못했다.
+test('V3 closing the detail returns focus to the pressed row even when the list was redrawn meanwhile',async({page})=>{
+  await page.setViewportSize({width:390,height:900});
+  const state=baseState();await mockApp(page,state);await page.goto(testOrigin+'/app/');await signIn(page);await clickView(page,'projects');
+  const card=page.locator('#projectGrid .ps3-plist [data-ps3-project="main-1"]'),detail=page.locator('#ps3DetailModal');
+  await expect(card).toBeVisible();await page.evaluate(()=>window.KPTURuntime.quiet());
+  await page.keyboard.press('Escape');await expect(page.locator('#areaWindow')).toBeHidden();
+  // 다시 들어오면 목록은 전에 받은 줄로 바로 보이고 뒤에서 새로 읽는다. 그 답을 붙잡은 채 줄을 누른다.
+  let release,held=0;const late=new Promise(done=>{release=done});
+  await page.route(u=>u.pathname.endsWith('/rest/v1/app_spaces'),async route=>{if(route.request().method()==='GET'){held++;await late}return route.fallback()});
+  await clickView(page,'projects');await expect(card).toBeVisible();await expect.poll(()=>held).toBeGreaterThan(0);
+  await card.evaluate(el=>{el.dataset.old='1'});await card.click();
+  release();await expect(detail).toBeVisible();await expect(page.locator('#projectGrid [data-old]')).toHaveCount(0);
+  await page.keyboard.press('Escape');await expect(detail).toHaveClass(/hidden/);await expect(card).toBeFocused();
+  // 상세를 보는 사이 목록이 새로 그려져도 같다.
+  await card.click();await expect(detail).toBeVisible();
+  await page.evaluate(()=>{const list=document.querySelector('#projectGrid .ps3-plist');list.replaceWith(list.cloneNode(true))});
+  await page.keyboard.press('Escape');await expect(detail).toHaveClass(/hidden/);await expect(card).toBeFocused();
+});
+
 for(const width of [390,1280])test(`V3 detail and edit dialogs manage focus, Escape, and trigger restoration ${width}`,async({page})=>{
   await page.setViewportSize({width,height:900});
   const state=baseState();await mockApp(page,state);await page.goto(testOrigin+'/app/');await signIn(page);await clickView(page,'projects');

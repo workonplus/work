@@ -500,7 +500,9 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
   // 아직 서버에 안 간 코디(옷 고르기)·자리(놓기)는 화면 값을 남긴다: 앞서 보낸 저장의 늦은 답이 방금 고른 옷을 되돌리지 않게(takeRows와 같은 뜻). keep = 부르는 쪽이 더 새 뜻이 있음을 아는 칸.
   const merge = (id, row, keep = []) => {
     const old = row && noteOf(id); if (!old) return;
-    const got = mergeSaved(old, row, dirty.get(id)), mine = old.metadata?.wardrobe || {}, stay = row.metadata ? [...(isPending(`outfit:${id}`) ? ['outfit', 'lay', 'guess'] : []), ...(isPending(`cloth:${id}:row`) ? ['row'] : []), ...keep].filter(k => k in mine) : [];
+    const got = mergeSaved(old, row, dirty.get(id)), mine = old.metadata?.wardrobe || {};
+    if (row.metadata && wantKind.has(id)) got.metadata = {...got.metadata, folder_id: old.metadata?.folder_id, folder: old.metadata?.folder}; // 방금 고른 종류(아직 서버에 안 감)도 화면 값을 남긴다
+    const stay = row.metadata ? [...(isPending(`outfit:${id}`) ? ['outfit', 'lay', 'guess'] : []), ...(isPending(`cloth:${id}:row`) ? ['row'] : []), ...keep].filter(k => k in mine) : [];
     const next = stay.length ? {...got, metadata: {...got.metadata, wardrobe: {...(got.metadata.wardrobe || {}), ...Object.fromEntries(stay.map(k => [k, mine[k]]))}}} : got, all = new Set([...Object.keys(old.props || {}), ...Object.keys(next.props || {})]);
     S.notes = S.notes.map(n => n.id === id ? next : n);
     if (here() && [...all].some(k => old.props?.[k] !== next.props?.[k])) draw();
@@ -669,12 +671,13 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
   }
   function setKind(id, value) {
     const note = noteOf(id), r = root(); if (!note || !r || !value) return;
-    const choice = value.startsWith('+') ? {id: null, name: value.slice(1)} : kindChoices(r.id, S.folders).find(k => k.id === value); if (!choice || choice.id === kindFolderOf(note)?.id) return;
+    const choice = value.startsWith('+') ? {id: null, name: value.slice(1)} : kindChoices(r.id, S.folders).find(k => k.id === value); const want = wantKind.get(id);
+    if (!choice || (want ? want.id === choice.id && want.name === choice.name : choice.id === kindFolderOf(note)?.id)) return; // 저장 중이면 마지막으로 고른 종류와 견준다
     const before = note.metadata, at = meta => patchNote(id, n => ({...n, metadata: meta}));
     wantKind.set(id, choice); // 빠르게 두 번 바꾸면 늦게 끝난 앞 저장이 화면을 되돌리지 않게, 마지막으로 고른 종류만 반영
     // 아직 없는 기본 종류는 폴더가 생긴 뒤에 화면을 바꾼다(없는 폴더를 가리키지 않게).
     void quickAct({key: `cloth:${id}:kind`, apply: () => { if (choice.id) at({...before, folder_id: choice.id, folder: choice.name}); }, revert: () => at(before),
-      send: () => inLine(id, async () => { const got = await moveCloth({id}, S.folders, choice, rt); takeFolders(got.folders); if (wantKind.get(id) === choice) { wantKind.delete(id); patchNote(id, n => ({...n, metadata: {...n.metadata, folder_id: got.kind.id, folder: got.kind.name}})); } return got.saved; })});
+      send: () => inLine(id, async () => { if (!wantKind.has(id)) wantKind.set(id, choice); /* [다시 시도] */ let got; try { got = await moveCloth({id}, S.folders, choice, rt); } catch (error) { if (wantKind.get(id) === choice) wantKind.delete(id); throw error; } takeFolders(got.folders); if (wantKind.get(id) === choice) { wantKind.delete(id); patchNote(id, n => ({...n, metadata: {...n.metadata, folder_id: got.kind.id, folder: got.kind.name}})); } return got.saved; })});
   }
 
   // ---------- 시트에서 가져오기(life-wardrobe-sheet.js) ----------

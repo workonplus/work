@@ -141,7 +141,10 @@ const editBack = createEditBack({
   reopen: () => { if (state.open && !state.editing) void startEdit(state.open); },
 });
 
+// 겹친 읽기: 먼저 떠난 읽기가 뒤따르는 자료(폴더·휴지통 수)를 기다리다 늦게 끝나면, 그 옛 목록으로 새 목록을 덮지 않는다(방금 넣은 글이 사라졌다).
+let loadRun = 0, loadedRun = 0;
 async function load() {
+  const run = ++loadRun;
   if (state.scope !== scopeNow()) { state.scope = scopeNow(); state.rows = []; state.loaded = false; state.open = null; state.body = null; state.bodyFor = null; askedFull = false; state.lines.clear(); state.newsOn = false; state.folders = []; state.foldersReady = false; state.folderOpen.clear(); autoTried.clear(); titleHold.clear(); }
   const scope = state.scope;
   // newsOn: News 기능 키가 있다는 답일 때만 true(모르면 false — 그 사람에게 서버가 거절할 수 있는 길을 부르지 않는다).
@@ -155,11 +158,12 @@ async function load() {
   let listed = null;
   try { listed = await freshRead(async () => { const rows = await listItems(); await news; if (rows && state.newsOn) await matchTitles(rows); return rows; }); } catch { /* 아래에서 실패로 */ }
   const got = await folders;
-  if (scope === state.scope) { state.folders = sortFolders(got.folders); state.foldersReady = !!got.ready && folderColumn() === true; }
+  if (scope === state.scope && run >= loadedRun) { state.folders = sortFolders(got.folders); state.foldersReady = !!got.ready && folderColumn() === true; }
   await news;
   await trashN;
   const was = state.open ? rowOf(state.open) : null;
-  if (listed) { state.rows = listed; state.failed = false; state.loaded = true; followOpen(was); }
+  if (scope !== state.scope || run < loadedRun) { /* 더 새 읽기가 이미 그 자리에 있다 */ }
+  else if (listed) { loadedRun = run; state.rows = listed; state.failed = false; state.loaded = true; followOpen(was); }
   else state.failed = true;
   void loadHighlights().then(() => draw()).catch(() => {});
   void loadMemos({force: true}); // S69-94: [메모 n]·[메모] 탭·글 아래 메모 칸(다 읽으면 onMemos가 다시 그린다)

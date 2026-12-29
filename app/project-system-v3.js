@@ -304,7 +304,9 @@ function rollbackMessage(stage,error,link={}){
   return stage+word` 되돌리기에도 실패해 Google Calendar와 ${appName('이')} 불일치할 수 있습니다. 일정을 직접 확인해 주세요.`
 }
 function openModal(id,{trigger=document.activeElement,initialFocus=null}={}){const m=$('#'+id);if(!m)return;const wasHidden=m.classList.contains('hidden');m.classList.remove('hidden');m.setAttribute('aria-hidden','false');if(wasHidden)window.KPTUA11y?.dialog.activate(m,{trigger,initialFocus:initialFocus||MODAL_FOCUS[id]||null,onRequestClose:()=>m.querySelector(`[data-ps3-close="${id}"]`)?.click()})}
-function closeModal(id){const m=$('#'+id);if(!m)return;closeSaveEditor(id);m.classList.add('hidden');m.setAttribute('aria-hidden','true');if(id==='ps3DetailModal'&&docked()){$('#ps3DetailPane')?.classList.remove('has-project');paintSelection();return}window.KPTUA11y?.dialog.deactivate(m,{restoreFocus:true,fallbackFocus:id==='ps3DetailModal'?'#newProjectBtn':null})}
+// 목록의 그 사업영역 줄. 목록이 새로 그려지면 줄이 새 요소가 되므로 초점은 이 줄로 돌려준다(이슈 4523).
+const listRowOf=id=>id?$(`#projectGrid .ps3-plist [data-ps3-project="${CSS.escape(id)}"]`):null;
+function closeModal(id){const m=$('#'+id);if(!m)return;closeSaveEditor(id);m.classList.add('hidden');m.setAttribute('aria-hidden','true');if(id==='ps3DetailModal'&&docked()){$('#ps3DetailPane')?.classList.remove('has-project');paintSelection();return}window.KPTUA11y?.dialog.deactivate(m,{restoreFocus:true,fallbackFocus:id==='ps3DetailModal'?listRowOf(current?.id)||'#newProjectBtn':null})}
 function urlFor(id){const u=new URL(location.href);u.searchParams.set('project',id);return u.pathname+u.search+u.hash}
 // MTG-프로젝트합치기 ①: 사업영역 관리 창의 뒤로가기 기록(kptuOverlay:'areaWindow', mobile-modal-history.js)은 남긴다 — 지우면 다음 뒤로가기가 창을 닫지 못한다.
 const windowEntry=()=>history.state?.kptuOverlay==='areaWindow'?{kptuOverlay:'areaWindow'}:{};
@@ -407,9 +409,11 @@ async function renderGrid({isCurrent=()=>true,local=false}={}){
  const add=$('#newProjectBtn'),archiveBtn=$('#ps3ArchiveBtn');
  // UI-PC프로젝트좌우: the list is replaced in place (keeping its own scroll); the detail pane beside it stays.
  const old=grid.querySelector(':scope>.ps3-plist'),list=document.createElement('div');list.className='ps3-plist';
+ const focused=old?.contains(document.activeElement)?document.activeElement.dataset.ps3Project:'';
  list.innerHTML=word`<div class="add-list-head"><span class="muted" data-ps3-total>사업영역 ${rows.length}개</span><div class="ps3-project-toolbar"></div></div>${rows.length?foldedListHtml():emptyHtml()}`;
  // MENU-자리나머지: 줄 메뉴(길게 누르기·우클릭)를 연 채 목록을 바꿔 그려도 열린 메뉴는 같은 사업영역의 새 줄에 붙고, 없어지면 닫힌다(공용 keepMenus).
  keepMenus(foldMenu?[foldMenu]:[],{attrs:['data-ps3-project'],zones:['.ps3-plist, #ps3DetailPane'],root:grid},()=>{if(old){const top=old.scrollTop;old.replaceWith(list);list.scrollTop=top}else grid.prepend(list)});
+ if(focused)listRowOf(focused)?.focus({preventScroll:true});
  if(!$('#ps3DetailPane'))grid.insertAdjacentHTML('beforeend',word('<aside id="ps3DetailPane" class="ps3-pane" aria-label="사업영역 상세"><p class="ps3-pane-empty">왼쪽에서 사업영역을 선택하면 여기에 보입니다.</p></aside>'));
  const actions=list.querySelector('.add-list-head .ps3-project-toolbar');
  if(archiveBtn){paintArchiveBtn(archiveBtn);actions.append(archiveBtn);if(trash.merged!==TRASH_STATE.MISSING)void syncTrash()}if(add&&!add.closest('#areaWindow .area-window-head'))actions.append(add);
