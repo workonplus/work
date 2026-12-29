@@ -132,6 +132,13 @@ for (const [kind, at, box] of [['파일 이름 칸', 0, '.fr-input'], ['제목 �
   });
 }
 
+test('업무 자료 폰: 덜 온 동안에도 [드라이브] 탭은 바로 간다', async ({page}) => {
+  const {errors} = await openHeld(page, 412);
+  await page.locator('#libraryView [data-menu-sub-tabs] [data-view="files"]').click();
+  await expect(page.locator('#filesView')).toBeVisible(); // 자료 전체는 아직 붙들려 있다
+  expect(errors).toEqual([]);
+});
+
 test('업무 자료: 나머지를 못 받으면 못 받았다고 말하고 [다시]로 이어 받는다', async ({page}) => {
   const {server} = await start(page, 1280);
   server.gate = url => isWhole(url) ? 'cut' : null;
@@ -236,4 +243,18 @@ test('드라이브: 답 없는 내 PC 문은 첫 그림을 붙들지 않고, 늦
   await expect(page.locator('[data-fx-src="pc"]')).toHaveAttribute('aria-pressed', 'true');
   expect(await at()).toEqual(before);
   await context.close();
+});
+
+test('드라이브: 연결 상태를 못 읽으면 처음 보일 때부터 실패 줄이고, 보인 뒤 또 묻지 않는다. [다시]로 이어진다', async ({page}) => {
+  const status = a => a.path === '/functions/v1/cloud-files' && a.body?.action === 'status';
+  const {server, errors} = await start(page, 1280);
+  server.slow({statusAs: () => ({})});
+  await openScreen(page, 'files');
+  await expect(page.locator('#filesView [data-fx-list]').first()).toContainText('다시');
+  await expect.poll(() => server.pending).toBe(0);
+  expect(server.asked.filter(status).length).toBe(1);
+  server.slow({statusAs: null});
+  await page.locator('#filesView [data-fx-list] [data-fx-retry]').first().click();
+  await expect(page.locator('#filesView [data-fx-list] [data-fx-row]').first()).toBeVisible();
+  expect(errors).toEqual([]);
 });

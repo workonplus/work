@@ -5466,7 +5466,7 @@ async function enter(force = false) {
   entering = (async () => {
     // [새로 고침](force)만 지금 모양을 둔 채 다시 받는다. 처음 들어올 때는 받은 뒤 한 번 그린다(기본 모양을 먼저 그리지 않음).
     if (force) await Promise.all([loadStatus(), phone.hello(), pc.usable ? pc.hello({auto: true}) : null]);
-    else if (!state.status) await prime();
+    else if (!state.status && !(state.statusFailed && window.KPTUViewLoader?.justLoaded?.('files'))) await prime(); // 방금 못 읽었으면 그 실패를 그대로 그린다 — 보인 뒤 또 물어 모양이 바뀌지 않게([다시]·다음 들어오기에는 새로 묻는다)
     const place = whereOf(window.KPTURouter?.place?.('files') || {});
     const first = onSources(), a = state.panes[0], jobs = []; // 두 칸의 목록은 함께 읽는다(전에는 왼쪽을 다 받은 뒤에야 오른쪽을 물었다)
     if (!a.where && first.length) {

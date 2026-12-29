@@ -43,7 +43,7 @@ test('미리 물은 연결 상태: 같은 사람이 처음 한 번만 쓰고, �
   const calls = [], rt = rtOf('u', async (path, o) => { calls.push(o); return {od: 1}; });
   assert.equal(takeStatus(rt), null);
   assert.equal(askStatusAhead(rt, 1000), true); assert.equal(askStatusAhead(rt, 2000), false, '또 묻지 않는다');
-  assert.deepEqual([calls.length, calls[0].readOnly, calls[0].behind], [1, true, true], '저장으로 알리지 않고 뒷줄로');
+  assert.deepEqual([calls.length, calls[0].readOnly, calls[0].turn], [1, true, false], '저장으로 알리지 않고 줄 서지 않고');
   assert.deepEqual(await takeStatus(rt, 3000), {od: 1}); assert.equal(takeStatus(rt, 3000), null);
   askStatusAhead(rt, 1000); assert.equal(takeStatus(rtOf('v'), 1500), null);
   askStatusAhead(rt, 1000); assert.equal(takeStatus(rt, 1000 + STATUS_HOLD_MS), null);

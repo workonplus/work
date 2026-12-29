@@ -33,8 +33,8 @@ export function markPart(tree) { for (const n of tree) { n.part = true; markPart
 
 // ---- 다 올 때까지 누름 맡아 두기 ----
 const AREA = '#libraryView,#libraryGroupBy,#libraryCategoryPick';
-// 바로 되는 것: 폴더 펼치기·접기(안은 기다림 줄)·칸 정렬 고르기.
-const NOW = '[data-lu-nav],[data-lu-nav-tog],[data-lu-node]>summary,[data-lu-pane-sort]';
+// 바로 되는 것: 폴더 펼치기·접기(안은 기다림 줄)·칸 정렬 고르기, 그리고 다른 화면으로 가기(폰은 [업무 자료|드라이브|사진] 줄이 이 화면 안에 있다).
+const NOW = '[data-menu-sub-tabs] *,[data-view],[data-goto],[data-lu-nav],[data-lu-nav-tog],[data-lu-node]>summary,[data-lu-pane-sort]';
 const NEVER = '[data-lu-nav-more],[data-lu-node-menu]';
 const ATTRS = ['data-lu-menu', 'data-lu-node-menu', 'data-lu-nav-more', 'data-lu-recent', 'data-lu-recent-open', 'data-lu-photos', 'data-lu-document', 'data-lu-note', 'data-lu-more', 'data-lu-nav', 'data-lu-recent-more', 'data-lu-recent-fold', 'data-lu-recent-photos', 'data-lu-trash', 'data-lu-pane-up', 'data-lu-pane-go', 'data-lu-head-menu'];
 const KEYS = new Set(['Enter', ' ', 'F2', 'F5', 'F6', 'Delete', 'Backspace', 'ContextMenu']);
