@@ -18,6 +18,8 @@
 #wdTime>summary{justify-content:flex-start;align-items:flex-start;gap:6px}.wd-right{text-align:right;margin:8px 0}.wd-year{margin:10px 0 3px;font-size:11px;color:var(--kptu-ink)}.wd-time{display:grid;grid-template-columns:90px minmax(0,1fr) auto;gap:7px;padding:7px 0;border-top:1px solid var(--kptu-border)}.wd-time small{font-size:9.5px;color:var(--kptu-muted)}.wd-time p{margin:3px 0 0;white-space:pre-wrap;font-size:10.5px;color:var(--kptu-muted)}.wd-count{margin-left:2px;font-size:var(--ds-text-meta);font-weight:var(--ds-weight-regular);color:var(--kptu-muted)}
 .wd-aff-chips{display:flex;flex-wrap:wrap;gap:6px}.wd-aff-chip{display:inline-flex;align-items:center;gap:5px;padding:5px 8px;border-radius:var(--kptu-radius-tag);background:var(--kptu-info-soft);color:var(--kptu-info);font-size:10px;font-weight:800}.wd-aff-chip.taskforce{background:var(--kptu-warning-soft);color:var(--kptu-warning)}
 .wd-aff-group{margin:10px 0}.wd-aff-group>b{display:block;margin-bottom:6px;font-size:12px}.wd-aff-checks{display:grid;gap:6px}.wd-aff-check{display:flex!important;flex-direction:row!important;align-items:center!important;gap:7px!important;margin:0!important;padding:7px 8px;border:1px solid var(--kptu-border);border-radius:var(--kptu-radius-md);background:var(--kptu-surface)}.wd-aff-create{display:grid;grid-template-columns:100px minmax(0,1fr) auto;align-items:center;gap:6px;margin:14px 0 9px;padding-top:12px;border-top:1px solid var(--kptu-border)}.wd-aff-create input,.wd-aff-create select{margin:0}
+/* 폰 아래 창은 읽는 동안에도 다 온 뒤와 같은 전체 높이(절반이었다가 커지지 않게). 칸에 앉은 창(role=region)은 창이 아니라 빼고, 높이는 .modal의 안쪽 자리를 채운다 — 자판이 올라오면 함께 줄어든다. */
+@media(max-width:760px){#wdModal:not([role="region"])>.wd-card{align-self:stretch}}
 @media(max-width:650px){.wd-card{max-height:100dvh}.wd-summary-grid,.wd-basic-grid{grid-template-columns:minmax(0,1fr)}.wd-basic-grid>div:nth-child(2){border-top:1px solid var(--kptu-border)}.wd-basic-grid .wide{grid-column:auto}.wd-head{gap:6px}.wd-head>div{min-width:0}.wd-time{grid-template-columns:70px minmax(0,1fr)}.wd-time .wd-actions{grid-column:2;justify-content:flex-end}.wd-aff-create{grid-template-columns:minmax(0,1fr)}.wd-aff-create button{width:auto;justify-self:start}.wd-rowtop{align-items:flex-start}}
 
 /* D-6b: dialog role typography owned here; explicit roots preserve list styles. */
@@ -140,7 +142,7 @@ button.wd-doc-main:hover{background:var(--kptu-surface-subtle)}
 /* ⋯는 칸 오른쪽 끝이라 누르는 범위는 위아래로만 넓힌다(공용 .icon-btn::after를 좌우로 넓히면 칸이 옆으로 넘친다 — 옛 목록 줄 ⋯와 같음). */
 .wd-top>.wd-org-more::after{inset:-6px 0;width:auto;min-width:0;left:0;right:0}
 .wd-stage{display:flex;flex:1 1 auto;min-width:0;flex-wrap:wrap;align-items:center;gap:4px 6px;font-size:var(--ds-text-meta)}
-.wd-stage:empty{display:none}
+.wd-stage:empty,.wd-top[hidden]{display:none}
 .wd-stage-k{flex:0 0 auto;color:var(--kptu-muted)}
 .wd-stage-note,.wd-stage-now{color:var(--kptu-muted)}.wd-stage-now{color:var(--kptu-ink);font-size:var(--ds-text-row)}
 .wd-stage-select{flex:1 1 6em;min-width:0;height:var(--ds-compact-height);padding:0 6px;font-size:var(--ds-text-button)}
@@ -325,7 +327,7 @@ details.okp-brief>summary{display:flex;gap:6px;align-items:baseline;cursor:point
 .wd-now-promise{cursor:pointer}
 .wd-now-promise:focus-visible{outline:.15em solid var(--ds-kind-note-ink);outline-offset:.1em;border-radius:var(--kptu-radius-sm)}
 .wd-now-ledger{margin-left:.2em;font-size:var(--ds-text-meta);color:var(--kptu-faint);vertical-align:super}
-.wd-now-fixed{min-height:3.1em}
+.wd-now-fixed{min-height:calc(var(--kptu-text-body) * 3.1)} /* 글자 크기가 다른 모양(회색 줄·기록 없음)끼리도 높이가 같게 */
 .wd-now-skel{display:flex;flex-direction:column;justify-content:center;gap:.5em}
 .wd-now-skel>i{display:block;height:.8em;border-radius:var(--kptu-radius-sm);background:var(--kptu-border)}
 .wd-now-skel>i+i{width:60%}

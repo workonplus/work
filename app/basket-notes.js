@@ -162,7 +162,7 @@ import { sourceLine, sourceSlot, findSummaryFolder } from './summary-note-model.
 import { openReview, keepsPlain, dropPlain } from './review-open.js'; // 돌아보기 노트는 보고서 화면으로(요청 4182)
 import { isReviewReport } from './my-review-model.mjs';
 import { noteLinkId, noteLinkHref } from './note-link-model.mjs'; // S69-98 NOTE-에버노트 ⑧ 노트 연결
-import { listedNotes, childrenOf, pathOf, canAddSubnote, subtreeIds, newSubnote, subnoteErrorText, subsFor, canNestUnder, parentIdOf, placeSubnotes, subnoteIdsIn, removedSubnotes, isReportNote, endOrder } from './note-subnote-model.mjs'; // NOTE-하위노트: 상위 노트 칸(parent_note_id)을 읽는 계산
+import { listedNotes, folderNotes, childrenOf, pathOf, canAddSubnote, subtreeIds, newSubnote, subnoteErrorText, subsFor, canNestUnder, parentIdOf, placeSubnotes, subnoteIdsIn, removedSubnotes, isReportNote, endOrder } from './note-subnote-model.mjs'; // NOTE-하위노트: 상위 노트 칸(parent_note_id)을 읽는 계산
 import { openMemoSource, memoLocked } from './memo-open.js';
 import { createNoteMemoPanel, noteMemoBtn } from './note-memo-panel.js'; // NMR1: 머리·저장 줄 [메모] 아이콘과 그 칸
 // NOTE-달력보기(S67-42): [달력] 보기 — 사업 관리 [달력]과 같은 달력 부품(report-views-model.mjs + rv-* 칸, month-cal.css), 기준은 노트 날짜(NOTE-날짜3가지).
@@ -454,7 +454,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     const key = boards.current(); board.relink({links:boardLinks.forBoard(key), texts:boardLinks.textsFor(key)});
   }});
   const boards = createNoteBoards({esc, rt, links:boardLinks, wide:window.matchMedia('(min-width:761px)'), bar:host.querySelector('[data-nbb]'), side:host.querySelector('[data-nbb-side]'),
-    notes:{get:() => notes, set:fn => { notes = fn(notes); }}, folderOf:note => folderOf(note), folders:() => folders, matches:() => (query ? matches : null),
+    notes:{get:() => notes, set:fn => { notes = fn(notes); }, placed:searching => placed(searching), subs:list => (noteParentReady() ? subsFor(list, () => true, sortList) : null)}, folderOf:note => folderOf(note), folders:() => folders, matches:() => (query ? matches : null),
     rerender:() => { if (loaded && !selected && view === 'board') renderList(); }, toast:showToast, refresh:() => refresh(), scope:() => scope(),
     // UI-우클릭전수(2026-11-03): 포스트잇 왼쪽 노트 목록 우클릭 = 폴더·목록 보기와 같은 노트·폴더 메뉴(보드 메뉴 항목 포함).
     openNoteMenu:(anchor, id, x, y) => { const n = notes.find(row => row.id === id); if (busy || selected || !n) return; window.KPTUContextMenu?.pinAt?.(anchor, x, y); openMenu(anchor, n, 'list'); },
@@ -562,7 +562,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   const savedOnly = n => written.has(n.id) && folderOf(n) === null;
   const isOutside = n => folderOf(n) === null && !written.has(n.id);
   const inPlace = (n, folderId) => folderOf(n) === folderId && !(folderId === null && written.has(n.id));
-  const placed = () => (query ? listed() : listed().filter(n => !savedOnly(n)));
+  const placed = (searching = !!query) => folderNotes(notes, {searching, savedOnly, parents:noteParentReady()});
   const outsideNameOf = list => (list.length && list.every(savedOnly) ? NEWS_NAMES[NEWS_SAVED] : OUTSIDE_NAME); // 폴더 밖 노트가 있는 자리 이름
   // NTK1: 한 폴더 줄(treeRows root = 그 폴더)을 종류 묶음으로. 사업 보고 노트가 없는 폴더·'내가 정한 순서' 폴더·찾는 중은 그대로.
   const reportGrouped = (rows, root) => (reportReady && root && root !== OUTSIDE && !isPaneAt(root) && !folderManual(root)
