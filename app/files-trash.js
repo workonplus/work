@@ -31,7 +31,7 @@ const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;'
 export const GD_TRASH_NOTE = '내 드라이브에서 직접 삭제한 것만 보여요. 폴더째 삭제한 파일은 그 폴더 줄 하나로 보여요.';
 export const OD_TRASH_NOTE = '원드라이브 휴지통 목록은 원드라이브 웹에서만 볼 수 있어요.';
 export const OD_PHOTO_TRASH = '.복둥닷컴 휴지통';
-// 요청 #5424: 원드라이브 사진 휴지통으로 알아보는 폴더 이름 전부(서버 _shared/brand-folders.mjs knownFolderNames('photo_trash')와 같은 값 —
+// 요청 5424: 원드라이브 사진 휴지통으로 알아보는 폴더 이름 전부(서버 _shared/brand-folders.mjs knownFolderNames('photo_trash')와 같은 값 —
 // tests/files-trash.test.mjs가 견준다). 서버가 이름을 바꾸기 전·뒤·되돌린 뒤 어느 이름이어도 [폴더 열기]가 그 폴더를 찾고, 글자는 실제 폴더 이름을 보인다.
 export const OD_PHOTO_TRASH_NAMES = Object.freeze([OD_PHOTO_TRASH, '.WORK ON+ 휴지통', '.노조+ 휴지통', '.Web2 휴지통']);
 /** 원드라이브 맨 위 목록(rows)에서 사진 휴지통 폴더 하나({id, name}). 여럿이면 OD_PHOTO_TRASH_NAMES 차례로 앞선 것, 없으면 null. */
