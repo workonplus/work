@@ -118,7 +118,6 @@ test('buildGroups merges milestones and Google events into 일정, tasks into �
   assert.deepEqual(chips.map(c => c.value), ['all', 'update', 'note', 'task', 'document', 'meeting', 'schedule']);
   assert.match(chips[0].label, /^전체 200\+$/);
   assert.equal(chips.find(c => c.value === 'schedule').label, '일정 2');
-  assert.ok(!chips.some(c => c.value === 'work'), '업무일지 has no chip (decision 1)');
   assert.ok(!chips.some(c => /일기/.test(c.label)));
 });
 
@@ -130,7 +129,6 @@ test('byRecent: newer first, then id', () => {
 test('openTarget picks the screen from the source field', () => {
   assert.deepEqual(openTarget({source: 'note', kind: 'update', id: 'n'}), {view: 'basket', note: 'memo', id: 'n'});
   assert.deepEqual(openTarget({source: 'note', kind: 'note', id: 'n'}), {view: 'basket', note: 'doc', id: 'n'});
-  assert.deepEqual(openTarget({source: 'note', kind: 'work', id: 'n', day: '2026-10-01'}), {view: 'journal', day: '2026-10-01'});
   assert.deepEqual(openTarget({source: 'document', id: 'd'}), {view: 'library', id: 'd'});
   assert.deepEqual(openTarget({source: 'meeting', id: 'm'}), {view: 'meetings', id: 'm'});
   assert.deepEqual(openTarget({source: 'progress', id: 'x', project_id: 'p'}), {view: 'projects', id: 'p'});

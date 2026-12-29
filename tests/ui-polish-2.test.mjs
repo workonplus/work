@@ -9,10 +9,10 @@ import {join} from 'node:path';
 const DEVICE_STORE = new RegExp(['local', 'session'].map(x => x + 'Stor' + 'age').join('|'));
 const read = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 
-test('④ 원장·챙길 것 출처 이름은 "업무일지"(앱 전체에 "일지"만 따로 쓴 화면 글자 없음)', async () => {
+test('④ 원장·챙길 것 출처 이름은 "오늘 한 일"(앱 전체에 "일지"를 쓴 화면 글자 없음)', async () => {
   const {ORIGIN_SOURCE_LABEL} = await import('../app/ledger-candidate-model.mjs');
-  assert.equal(ORIGIN_SOURCE_LABEL.work, '업무일지');
-  assert.match(read('app/todo-radar-data.js'), /work:'업무일지'/);
+  assert.equal(ORIGIN_SOURCE_LABEL.work, '오늘 한 일');
+  assert.match(read('app/todo-radar-data.js'), /work:'오늘 한 일'/);
   // 문자열 안에 '일지'가 '업무일지'가 아닌 채로 나오는 곳(주석 줄 제외)이 없다. 사진·아스날 자료 같은 데이터 파일은 뺀다.
   const bad = [];
   const walk = dir => { for (const name of readdirSync(dir)) { const p = join(dir, name); if (statSync(p).isDirectory()) { if (!['hwp-lab', 'arsenal', 'release-notes', 'editor-lib', 'markdown-lib', 'legacy'].includes(name)) walk(p); continue; }

@@ -4,27 +4,14 @@ import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Matrix
-import android.graphics.Paint
 import android.os.BatteryManager
 import android.os.SystemClock
 import android.util.Log
-import android.util.Size
-import com.google.android.gms.tasks.Tasks
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.face.Face
-import com.google.mlkit.vision.face.FaceDetection
-import com.google.mlkit.vision.face.FaceDetector
-import com.google.mlkit.vision.face.FaceDetectorOptions
-import com.google.mlkit.vision.face.FaceLandmark
 import java.io.File
 import java.io.FileInputStream
 import java.nio.ByteBuffer
 import java.nio.FloatBuffer
 import java.nio.channels.FileChannel
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.random.Random
 
@@ -32,7 +19,7 @@ import kotlin.random.Random
  * PHOTO-사람 ① 시험판(설계 docs/design/photo-people.md 6절 ①): 저장 없이 앱 메모리에서만 얼굴 찾기(ML Kit, 앱에 묶인 모델) →
  * 112×112 정렬 → 얼굴 숫자값(SFace ONNX, 앱에 묶음 — 있을 때만) → 묶기 계산을 최신 사진 PROBE_PHOTOS장에 돌려 본다.
  * - 숫자값·얼굴 상자·사진 번호는 이 객체 메모리에만 있고 끝나면 버린다. 서버·파일·로그·알림에 내지 않는다. 화면에는 숫자 요약 글만(PhotoFaceRules.stateMessage).
- * - 인식에 네트워크를 쓰지 않는다. 사진은 작은 그림(loadThumbnail)만 읽는다.
+ * - 인식에 네트워크를 쓰지 않는다. 사진 읽기·얼굴 고르기는 사람 묶기와 같은 길(PhotoFaceReader)이라 여기 숫자가 실제 모으기와 같다.
  * - 플레이 판에는 이 기능이 없다(src/play/java/…/PhotoFaceProbe.kt는 빈 판).
  */
 object PhotoFaceProbe {
@@ -134,13 +121,7 @@ object PhotoFaceProbe {
         val uah0 = battery?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER) ?: Int.MIN_VALUE
         val list = PhoneMedia.all(ctx, fresh = true).filter { !it.video && !it.screenshot }
             .sortedByDescending { it.takenMs }.take(PhotoFaceRules.PROBE_PHOTOS)
-        val detector: FaceDetector = FaceDetection.getClient(
-            FaceDetectorOptions.Builder()
-                .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
-                .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL)
-                .setMinFaceSize(PhotoFaceRules.MIN_FACE_RATIO)
-                .build(),
-        )
+        val detector = PhotoFaceReader.detector()
         val embedder = openEmbedder(ctx)
         val vecs = ArrayList<FloatArray>()
         val photoOf = ArrayList<Int>()
@@ -157,34 +138,19 @@ object PhotoFaceProbe {
         try {
             for ((index, m) in list.withIndex()) {
                 if (SystemClock.elapsedRealtime() - t0 > PhotoFaceRules.PROBE_MAX_MS) { stop = "time"; break }
-                val bmp = WidgetGuard.get { ctx.contentResolver.loadThumbnail(PhoneMedia.uriOf(m), Size(PhotoFaceRules.THUMB, PhotoFaceRules.THUMB), null) }
-                if (bmp == null) continue
-                try {
-                    val a = SystemClock.elapsedRealtime()
-                    val found = WidgetGuard.get { Tasks.await(detector.process(InputImage.fromBitmap(bmp, 0)), 30, TimeUnit.SECONDS) }
-                    msDetect += SystemClock.elapsedRealtime() - a
-                    photos++
-                    if (found.isNullOrEmpty()) continue
-                    withFace++
-                    faces += found.size
-                    for (f in PhotoFaceRules.biggest(found.map(::toFound))) {
-                        val skip = PhotoFaceRules.skipOf(f, bmp.width)
-                        if (skip != null) { skipped[skip] = (skipped[skip] ?: 0) + 1; continue }
-                        val e = embedder ?: continue
-                        val mtx = PhotoFaceRules.align(f) ?: continue
-                        val b = SystemClock.elapsedRealtime()
-                        val px = crop(bmp, mtx)
-                        val v = WidgetGuard.get { e.embed(px) }
-                        msEmbed += SystemClock.elapsedRealtime() - b
-                        if (v == null) continue
-                        if (flipN < FLIP_FACES) {
-                            WidgetGuard.get { e.embed(PhotoFaceRules.mirror(px)) }?.let { flipSum += PhotoFaceRules.dist(v, it); flipN++ }
-                        }
-                        vecs += v
-                        photoOf += index
+                val r = PhotoFaceReader.read(ctx, detector, embedder, m) ?: continue
+                photos++
+                msDetect += r.msDetect
+                msEmbed += r.msEmbed
+                if (r.found > 0) withFace++
+                faces += r.found
+                for ((k, n) in r.skips) skipped[k] = (skipped[k] ?: 0) + n
+                for (g in r.faces) {
+                    if (flipN < FLIP_FACES && embedder != null) {
+                        WidgetGuard.get { embedder.embed(PhotoFaceRules.mirror(g.px)) }?.let { flipSum += PhotoFaceRules.dist(g.vec, it); flipN++ }
                     }
-                } finally {
-                    bmp.recycle()
+                    vecs += g.vec
+                    photoOf += index
                 }
                 if (photos % 10 == 0) step(photos, list.size)
             }
@@ -223,30 +189,5 @@ object PhotoFaceProbe {
             if (i != j && photoOf[i] != photoOf[j]) { s += PhotoFaceRules.dist(vecs[i], vecs[j]); n++ }
         }
         return if (n > 0) (s / n).toFloat() else Float.NaN
-    }
-
-    internal fun toFound(f: Face): PhotoFaceRules.Found {
-        fun p(type: Int) = f.getLandmark(type)?.position?.let { PhotoFaceRules.Pt(it.x, it.y) }
-        val b = f.boundingBox
-        return PhotoFaceRules.Found(
-            b.left.toFloat(), b.top.toFloat(), b.width().toFloat(), b.height().toFloat(),
-            f.headEulerAngleY, f.headEulerAngleZ,
-            p(FaceLandmark.LEFT_EYE), p(FaceLandmark.RIGHT_EYE), p(FaceLandmark.NOSE_BASE), p(FaceLandmark.MOUTH_LEFT), p(FaceLandmark.MOUTH_RIGHT),
-        )
-    }
-
-    /** 정렬 변환으로 112×112 얼굴 화소를 만든다(그림은 메모리에서 바로 버림). */
-    internal fun crop(src: Bitmap, m: FloatArray): IntArray {
-        val s = PhotoFaceRules.SIDE
-        val out = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
-        try {
-            val mx = Matrix().apply { setValues(floatArrayOf(m[0], m[1], m[2], m[3], m[4], m[5], 0f, 0f, 1f)) }
-            Canvas(out).drawBitmap(src, mx, Paint(Paint.FILTER_BITMAP_FLAG))
-            val px = IntArray(s * s)
-            out.getPixels(px, 0, s, 0, 0, s, s)
-            return px
-        } finally {
-            out.recycle()
-        }
     }
 }

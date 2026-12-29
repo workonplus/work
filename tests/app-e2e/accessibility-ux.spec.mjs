@@ -334,6 +334,8 @@ for(const viewport of [
     await boot(page,viewport);
     for(const view of ['calendar','tasks','projects','library','meetings','team']){
       await clickView(page,view);
+      // 화면이 다 바뀐 뒤 다음 줄을 누른다. 바뀌는 중에 누르면 좁은 폭(768)에서 앞 묶음의 하위 줄이 접히며 사라진다(합치기 줄에서 간헐 실패).
+      if(view!=='projects')await page.waitForFunction(v=>window.KPTURouter?.current===v&&!document.getElementById(v+'View')?.classList.contains('hidden'),view);
       const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth);
       expect(overflow,view).toBeLessThanOrEqual(1);
       // 사업영역 관리는 화면 위에 뜨는 창이다. 창이 다 뜬 것을 보고(늦게 열려 다음 탭 누르기를 가리던 간헐 실패), 사람처럼 [✕]로 닫은 뒤 다음 화면으로 간다.

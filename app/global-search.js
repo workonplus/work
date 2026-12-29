@@ -460,7 +460,6 @@ async function openView(target) {
     } else if (target.view === 'library') { requestLibraryDocument(target.id); await r.openFrom('library'); }
     else if (target.view === 'reading') { window.KPTUReadingOpen = {id: target.id}; await r.openFrom('reading'); }
     else if (target.view === 'tasks') { requestTaskOpen(target.id); await r.openFrom('tasks'); }
-    else if (target.view === 'journal') await r.openFrom('journal', () => { if (target.day) window.KPTUJournal?.show?.(target.day); });
     else if (target.view === 'projects') await window.KPTUAreaWindow?.open?.({id: target.id}); // MTG-프로젝트합치기 ①: 사업영역 관리 창
     else if (target.view === 'team') await r.openFrom('team', async () => {
       // S71-15 SEARCH-결과원문으로: 조직 기록·타임라인 결과는 그 기록 하나로(펴고·가운데·찾은 낱말 칠). 조직 결과는 조직만.

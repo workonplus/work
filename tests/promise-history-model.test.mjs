@@ -20,7 +20,7 @@ test('숫자 줄과 머리: 약속·미룸·안 지킴, 0이면 쓰지 않음', 
 });
 test('줄: 모르는 칸은 비우고, 자리를 모르면 원문 이름, 지킴을 알린 줄은 꼬리표', () => {
   const v = historyView(raw({status: 'fulfilled', lines: [line({closed: true, day: '2025-12-09', location: 'web2:work:11111111-1111-4111-8111-111111111111', source: '업무일지 한 줄'}), line({source: '가상 공문'}), line({location: 'https://example.org/a'})]}), T);
-  assert.deepEqual(v.lines.map(l => [l.meta, l.tag, !!l.src, l.href]), [['25/12/9 · 업무일지 한 줄', '지킴', true, ''], ['가상 공문', '', false, ''], ['가상 원문', '', false, 'https://example.org/a']]);
+  assert.deepEqual(v.lines.map(l => [l.meta, l.tag, !!l.src, l.href]), [['25/12/9 · 오늘 한 일', '지킴', true, ''], ['가상 공문', '', false, ''], ['가상 원문', '', false, 'https://example.org/a']]);
 });
 test('글로 복사: 정해진 틀, 통화·내부 줄을 빼고 건수를 적음, 받침에 맞는 조사', () => {
   assert.equal(historyView(raw(), T).copy.text, "가상회사는 11월 12일 2차 협의 등 2차례에 걸쳐 '점검표 공개'를 약속함. 약속한 날은 11월 12일, 12월 3일임. 기한은 12월 10일이며, 12월 17일 현재 지킨 기록이 없음.");

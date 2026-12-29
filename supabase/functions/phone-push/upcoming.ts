@@ -13,6 +13,7 @@
 //   (제목·개수 없음). 보낼 것이 없으면 보내지도 적지도 않는다. 조용한 시간에 걸리면 held_quiet로 적고, 끝난 뒤 첫 15분 예약이 다시 읽어 보낸다.
 // - 응답·로그에는 숫자·단계 코드만(제목·토큰·Google 응답 원문 없음).
 
+import { forbiddenKind } from "../_shared/google-reply.mjs";
 import { lineKey } from "../_shared/family-remind-model.mjs"; // 앱 규칙 사본(가족 기억할 것과 같은 짧은 해시)
 
 export const UPCOMING_KIND = "morning";
@@ -24,6 +25,14 @@ export const dueRef = (day: string) => `td:${day}`;
 export const LINK_REF = "gl:";
 export const linkRef = (day: string) => `${LINK_REF}${day}`;
 export const LINK_TITLE = "구글 연결이 끊겨 일정·할 일 알림이 멈췄어요. 다시 연결해 주세요"; // 40자 안(_shared/fcm-send.ts TITLE_MAX)
+// 연결은 됐지만 동의 화면에서 권한 칸을 빠뜨려 구글이 403으로 막은 날(_shared/google-reply.mjs 'scope'). 연결 끊김과 같은 하루 한 번(같은 날 둘 중 하나만).
+// 캘린더만 모자라면 열쇠 끝에 :cal — 누르면 다시 연결 줄이 뜨는 일정 화면으로 간다(done-items.ts openPath).
+export const LINK_CALENDAR = ":cal";
+export function scopeNotice(day: string, missing: string[]): { title: string; ref: string } {
+  const tasks = missing.includes(DUE_KIND), calendar = missing.includes(UPCOMING_KIND);
+  const what = tasks && calendar ? "구글 권한이 빠져 일정·할 일" : tasks ? "구글 할 일 권한이 빠져 할 일" : "구글 캘린더 권한이 빠져 일정";
+  return { title: `${what} 알림이 멈췄어요. 다시 연결해 주세요`, ref: `${linkRef(day)}${tasks ? "" : LINK_CALENDAR}` };
+}
 export const DUE_TITLES = 3;       // 알림에 이름을 싣는 할 일 수(넘으면 '외 n개')
 export const DUE_TITLE_MAX = 18;   // 여럿일 때 할 일 이름 한 개의 길이
 export const DUE_LINE_MAX = 80;    // 한 줄 전체(_shared/fcm-send.ts titleMax('task_due')·폰 앱 PushRules MAX_TITLE과 같음)
@@ -139,7 +148,11 @@ async function googleOnce(doFetch: typeof fetch, url: string, token: string) {
   try {
     r = await doFetch(url, { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" }, redirect: "error", signal: AbortSignal.timeout(10000) });
   } catch { throw new GoogleReadError("google_unreachable", true); }
-  if (!r.ok) { try { await r.body?.cancel(); } catch { /* ignore */ } throw new GoogleReadError(r.status === 401 || r.status === 403 ? "google_auth" : "google_failed", r.status >= 500 || r.status === 429); }
+  if (r.status === 403) { // 권한 칸이 빠진 것(다시 연결하면 풀림)과 사용량 제한(기다리면 풀림)을 가른다
+    const kind = forbiddenKind(403, await r.json().catch(() => null));
+    throw new GoogleReadError(kind === "scope" ? "google_scope" : kind === "rate" ? "google_rate" : "google_auth", kind === "rate");
+  }
+  if (!r.ok) { try { await r.body?.cancel(); } catch { /* ignore */ } throw new GoogleReadError(r.status === 401 ? "google_auth" : "google_failed", r.status >= 500 || r.status === 429); }
   try { return await r.json() as Record<string, unknown>; } catch { throw new GoogleReadError("google_failed"); }
 }
 

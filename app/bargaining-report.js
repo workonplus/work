@@ -8,6 +8,7 @@ import {seoulDateKey} from './meeting-time.js';
 import {word} from './brand/brand.mjs';
 import {writeZip} from './weekly-hwpx/zip.mjs';
 import {REPORT_COLUMNS, halfPeriod, currentHalf, halfYearRows, rowCells, tableHtml, tableTsv, xlsxEntries, reportFileName} from './bargaining-report-model.mjs';
+import {readRows} from './page-reads.mjs';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const enc = encodeURIComponent;
@@ -45,9 +46,9 @@ export async function openReport({rt, workspaceId, orgs, trigger}) {
   visible(true, trigger);
   const mine = st;
   try {
-    const rows = await rt.api(`/rest/v1/app_bargaining_cases?workspace_id=eq.${enc(workspaceId)}&deleted_at=is.null&${SELECT}&order=year.asc,created_at.asc&limit=5000`);
+    const rows = await readRows(rt, `/rest/v1/app_bargaining_cases?workspace_id=eq.${enc(workspaceId)}&deleted_at=is.null&${SELECT}&order=year.asc,created_at.asc,id.asc`, {soft: true});
     if (st !== mine) return;
-    st.cases = Array.isArray(rows) ? rows : [];
+    st.cases = rows;
   } catch (e) {
     if (st !== mine) return;
     console.warn('bargaining report read failed', e);

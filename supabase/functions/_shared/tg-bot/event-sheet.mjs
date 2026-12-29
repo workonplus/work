@@ -63,10 +63,13 @@ export function ourTasks(tasks, sheet) {
 }
 
 // 끝내지 않은 할 일 전체(null = 못 읽음). 구글 읽기가 실패하거나 예외를 던져도 한 장은 할 일 묶음만 빼고 보낸다.
-export async function readOpenTasks(ctx, google) {
+// onFail: 못 읽은 답을 보고 싶은 곳(알림 엔진의 권한 빠짐 판정)만 준다.
+export async function readOpenTasks(ctx, google, onFail = null) {
   try {
     const r = google ? await google.listTasks(ctx, { done: false }) : null;
-    return r?.ok && Array.isArray(r.tasks) ? r.tasks : null;
+    if (r?.ok && Array.isArray(r.tasks)) return r.tasks;
+    onFail?.(r);
+    return null;
   } catch { return null; }
 }
 

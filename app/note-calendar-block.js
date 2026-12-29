@@ -118,7 +118,7 @@ export function mountCalendarBlock(host, attrs, {rt = window.KPTURuntime, save =
   function paintBody() {
     const r = range(); body.style.minHeight = bodyHeight(view(), attrs.weekShape, r);
     line.hidden = true; foot.hidden = false;
-    if (result?.state === 'off') { foot.hidden = true; body.style.minHeight = ''; body.replaceChildren(stateBox('구글 캘린더를 연결하면 일정이 여기 보여요', '연결', () => { dropCalendarReads(); window.KPTURouter?.go?.('calendar'); })); return; }
+    if (result?.state === 'off') { foot.hidden = true; body.style.minHeight = ''; body.replaceChildren(stateBox('구글 캘린더를 연결하면 일정이 여기 보여요', '연결', () => { dropCalendarReads(); void import('./google-link.js').then(m => m.connectCalendarFromAway(rt)); })); return; }
     if (result?.state === 'fail') { foot.hidden = true; body.replaceChildren(stateBox('일정을 읽지 못했어요', '다시 읽기', () => reload())); return; }
     const picked = result ? pickCalendars(result.events, attrs.cals, result.keys) : {events: [], missing: false};
     const events = picked.events.map(e => normalizeGoogle(e, result.colors)).filter(e => Number.isFinite(e.start.getTime()) && Number.isFinite(e.end.getTime()));

@@ -55,6 +55,8 @@ function harness({now = MORNING, prefs = null, view = {report_calendar: '업무 
     if (u.origin === 'https://www.googleapis.com' || u.origin === 'https://tasks.googleapis.com') {
       const tok = headers.get('authorization');
       state.google.push({path: u.pathname, tok, q: Object.fromEntries(u.searchParams)});
+      const forbidden = google.forbid?.(u.hostname);
+      if (forbidden) return reply(403, forbidden);
       if (google.fail && tok?.includes(google.fail)) return reply(500, {});
       if (google.calendarDown && u.origin === 'https://www.googleapis.com') return reply(500, {});
       if (google.tasksDown && u.origin === 'https://tasks.googleapis.com') return reply(500, {});
@@ -392,4 +394,86 @@ test('연결 끊김: 조용한 시간이면 보류했다가 끝난 뒤 한 번. 
   await fixed.cron('quarter');
   assert.deepEqual(fixed.state.fcm.map(f => f.message.data.kind), ['morning', 'task_due']);
   assert.ok(fixed.state.fcm.every(f => !/끊겨/.test(f.message.data.title)));
+});
+
+// 연결은 됐지만 동의 화면에서 권한 칸을 빠뜨린 날(403): 무엇이 안 되는지 하루 한 번. 사용량 제한 403은 알리지 않는다.
+const NO_SCOPE = {error: {code: 403, message: 'Request had insufficient authentication scopes.', errors: [{reason: 'insufficientPermissions'}]}};
+const RATE = {error: {code: 403, message: 'Rate Limit Exceeded', errors: [{reason: 'rateLimitExceeded'}]}};
+const block = (...hosts) => ({forbid: host => hosts.includes(host) ? NO_SCOPE : null});
+const CAL_HOST = 'www.googleapis.com', TASK_HOST = 'tasks.googleapis.com';
+
+test('권한 빠짐: 막힌 쪽만 무엇이 안 되는지 한 통, 되는 쪽은 평소대로. 누르면 다시 연결할 수 있는 화면', async () => {
+  const tasks = harness({google: block(TASK_HOST)});
+  await tasks.cron();
+  assert.deepEqual(tasks.state.fcm.map(f => f.message.data.kind), ['morning', 'task_due']);
+  const [t] = push(tasks, 'task_due');
+  assert.equal(t.title, '구글 할 일 권한이 빠져 할 일 알림이 멈췄어요. 다시 연결해 주세요');
+  assert.match(t.open, /\?view=tasks&notice=task_due\.gl%3A2026-12-17$/);
+  const cal = harness({google: block(CAL_HOST)});
+  await cal.cron();
+  const [c] = push(cal, 'morning');
+  assert.equal(c.title, '구글 캘린더 권한이 빠져 일정 알림이 멈췄어요. 다시 연결해 주세요');
+  assert.match(c.open, /\?view=calendar&notice=morning\.gl%3A2026-12-17%3Acal$/);
+  assert.equal(push(cal, 'task_due').length, 1);
+  const both = harness({google: block(CAL_HOST, TASK_HOST)});
+  const out = await (await both.cron()).json();
+  assert.deepEqual(both.state.fcm.map(f => f.message.data.title), ['구글 권한이 빠져 일정·할 일 알림이 멈췄어요. 다시 연결해 주세요'], '둘 다 막혀도 한 통');
+  assert.equal(out.morning.sent, 1);
+  assert.deepEqual(rows(both), [LINK_ROW]);
+  assert.ok(both.logs.every(l => l.stage === 'google_scope'));
+});
+
+test('권한 빠짐: 하루 한 번(끊김 알림과 함께 센다), 다음 날 다시, 끈 종류는 없음', async () => {
+  const h = harness({google: block(CAL_HOST), prefs: {kinds: {task_due: false}}});
+  await h.cron();
+  assert.equal(h.state.fcm.length, 1);
+  for (const google of [block(CAL_HOST), block(CAL_HOST, TASK_HOST), BROKEN]) {
+    const again = harness({google, log: h.state.log});
+    await again.cron();
+    assert.equal(again.state.fcm.filter(f => /다시 연결/.test(f.message.data.title)).length, 0);
+  }
+  const next = harness({google: block(CAL_HOST), log: h.state.log, now: MORNING + 86400000});
+  await next.cron();
+  assert.equal(push(next, 'morning').length, 1);
+  const off = harness({google: block(TASK_HOST), prefs: {kinds: {task_due: false}}});
+  await off.cron();
+  assert.deepEqual(off.state.fcm.map(f => f.message.data.kind), ['morning']);
+  assert.doesNotMatch(off.state.fcm[0].message.data.title, /권한/);
+});
+
+test('권한 빠짐: 사용량 제한·까닭 모를 403은 알리지 않는다. 사용량 제한은 잠깐 끊긴 것처럼 한 번 더 읽는다', async () => {
+  for (const [body, stage, reads] of [[RATE, 'google_rate', 2], [{error: {message: 'The caller does not have permission'}}, 'google_auth', 1], [{}, 'google_auth', 1]]) {
+    const h = harness({google: {forbid: host => host === TASK_HOST ? body : null}});
+    await h.cron();
+    assert.deepEqual(h.state.fcm.map(f => f.message.data.kind), ['morning']);
+    assert.deepEqual(h.logs, [{code: 'morning_push_failed', stage}]);
+    assert.equal(h.state.google.filter(g => g.path?.startsWith('/tasks/')).length, reads);
+  }
+});
+
+test('권한 빠짐: 조용한 시간이면 보류했다가 한 번, 알린 뒤 15분마다 다시 읽지 않는다. 그사이 고쳤으면 원래 알림', async () => {
+  const prefs = {quiet: {from: '22:00', to: '09:00'}}, at0904 = Date.parse('2026-12-17T00:04:00Z');
+  const h = harness({prefs, google: block(TASK_HOST)});
+  await h.cron();
+  assert.equal(h.state.fcm.length, 0);
+  assert.deepEqual(h.state.log.map(l => [l.kind, l.status]), [['morning', 'held_quiet'], ['task_due', 'held_quiet']]);
+  const held = structuredClone(h.state.log);
+  const after = harness({prefs, now: at0904, log: held, google: block(TASK_HOST)});
+  await after.cron('quarter');
+  assert.deepEqual(after.state.fcm.map(f => f.message.data.kind), ['morning', 'task_due']);
+  assert.ok(after.state.log.every(l => l.status !== 'held_quiet'));
+  const later = harness({prefs, now: at0904 + 900000, log: after.state.log, google: block(TASK_HOST)});
+  await later.cron('quarter');
+  assert.equal(later.state.fcm.length, 0); assert.equal(later.state.google.length, 0);
+  const fixed = harness({prefs, now: at0904, log: held});
+  await fixed.cron('quarter');
+  assert.ok(fixed.state.fcm.length === 2 && fixed.state.fcm.every(f => !/권한/.test(f.message.data.title)));
+});
+
+test('권한 빠짐 제목은 잘리지 않는다', async () => {
+  const F = await import('../../supabase/functions/_shared/fcm-send.ts');
+  for (const missing of [['morning'], ['task_due'], ['morning', 'task_due']]) for (const kind of missing) {
+    const {title} = U.scopeNotice(TODAY, missing);
+    assert.equal(F.fcmData({kind, title, open: '/work/app/', urgent: false}).title, title);
+  }
 });

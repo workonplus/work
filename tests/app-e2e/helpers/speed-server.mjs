@@ -98,8 +98,8 @@ export async function installSpeedServer(page, {delays = SPEED_DELAYS, features 
       if (path === '/auth/v1/user') return ok(SPEED_USER);
       return ok({});
     }
-    // answer(주소, 몸, 방법): 재는 도구가 자기 자료로 답할 때. undefined면 아래 기본 답.
-    if (answer) { const got = answer(url, bodyOf(request), method, tables); if (got !== undefined) return ok(got); }
+    // answer(주소, 몸, 방법): 재는 도구가 자기 자료로 답할 때(늦게 답하려면 약속을 준다). undefined면 아래 기본 답.
+    if (answer) { const got = await answer(url, bodyOf(request), method, tables); if (got !== undefined) return ok(got); }
     if (path === '/functions/v1/google-calendar') {
       if (action === 'events') {
         await wait(delays.calendarEvents);

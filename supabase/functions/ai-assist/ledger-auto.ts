@@ -73,7 +73,7 @@ const chars = (s: string) => [...s].length;
 const cut = (s: string, n: number) => [...s].slice(0, n).join("");
 
 export const AUTO_SOURCE_NAMES: Record<AutoSourceKind, string> = {
-  basket: "업데이트", note: "노트", work: "업무일지 한 줄", meeting: "사업 보고",
+  basket: "업데이트", note: "노트", work: "오늘 한 일", meeting: "사업 보고",
   org_update: "담당조직 기록", project_update: "프로젝트 기록", call: "통화", calendar_ref: "개인 공유 캘린더 일정(참고)",
   biz_record: "사업 기록", weekly_personal: "주간보고 개인본",
 };
@@ -239,7 +239,7 @@ export const LEDGER_AUTO_INSTRUCTIONS = [
   "already의 dropped=true는 원장에서 뺀 기록이다. 그 일은 다시 만들지 않는다.",
   "known_records에 있는 기록과 같은 일(같은 사건·결정·근거)이면 새로 만들지 말고 same_as에 그 id를 그대로 쓴다(근거만 더해짐). 아니면 same_as는 빈 문자열.",
   "같은 일인지는 이렇게 본다. 사건·변화: 같은 날 앞뒤 하루 + 같은 상대·조직 + 같은 안건. 결정: 정한 주체와 정한 내용(뒤집힌 결정은 다른 결정). 근거: 같은 지표 + 같은 기준일.",
-  "여러 글이 같은 일을 적었으면(회의 보고·업무일지·통화가 같은 회의를 적은 경우) 첫 항목만 제대로 쓰고, 나머지는 same_item에 첫 항목이 items에서 몇 번째인지(1부터) 쓴다. 아니면 same_item은 0.",
+  "여러 글이 같은 일을 적었으면(회의 보고·오늘 한 일·통화가 같은 회의를 적은 경우) 첫 항목만 제대로 쓰고, 나머지는 same_item에 첫 항목이 items에서 몇 번째인지(1부터) 쓴다. 아니면 same_item은 0.",
   // 약속 정리(설계 부록 A3.2)
   "open_commitments는 아직 기다리거나 최근 끝난 약속이다. 약속을 고르기 전에 이 목록과 먼저 견준다.",
   "상대(표기가 달라도 같은 곳)와 하기로 한 일이 모두 같으면 같은 약속이다. 기한이 달라도 같은 약속이다.",

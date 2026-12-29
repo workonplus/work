@@ -194,6 +194,7 @@ on:
       - 'tests/phone-pull-refresh.test.mjs'
       - 'tests/phone-reopen.test.mjs'
       - 'tests/phone-push-settings.test.mjs'
+      - 'tests/link-state.test.mjs'
       - 'tests/family-notes-model.test.mjs'
       - 'tests/when-in-text.test.mjs'
       - 'tests/input-draft-model.test.mjs'
@@ -690,6 +691,7 @@ on:
       - 'tests/phone-pull-refresh.test.mjs'
       - 'tests/phone-reopen.test.mjs'
       - 'tests/phone-push-settings.test.mjs'
+      - 'tests/link-state.test.mjs'
       - 'tests/family-notes-model.test.mjs'
       - 'tests/when-in-text.test.mjs'
       - 'tests/input-draft-model.test.mjs'
@@ -1256,6 +1258,13 @@ jobs:
 
       - name: Check home quiet organizations line (FEAT-1029묶음 ③)
         run: node --test tests/org-quiet.test.mjs
+
+      - name: Organization reads - needed rooms, days and names only show the same records as reading everything (CC151-B)
+        run: node --test tests/org-reads-same.test.mjs
+
+      - name: Photos first page - asked ahead, used once, checked again behind (CC151-I)
+        run: node --test tests/photos-first-page.test.mjs
+
       - name: Check note views and sticky board (NOTE-보기3가지)
         run: node --test tests/note-board-model.test.mjs
       - name: Check note boards (NOTE-보드여러개)
@@ -1669,7 +1678,7 @@ jobs:
         run: node --test tests/diary-send.test.mjs
 
       - name: Check OneDrive photo queue (OD-속도, visible first, limited at once, synthetic)
-        run: node --test tests/od-thumb-loader.test.mjs tests/page-reads.test.mjs tests/feed-read-all.test.mjs tests/note-bodies.test.mjs
+        run: node --test tests/od-thumb-loader.test.mjs tests/page-reads.test.mjs tests/long-reads.test.mjs tests/feed-read-all.test.mjs tests/note-bodies.test.mjs
 
       - name: Check photo share shared part (OD-공유고침, share the shown photo, synthetic)
         run: node --test tests/photo-share.test.mjs
@@ -1876,7 +1885,7 @@ jobs:
         run: node --test tests/phone-reopen.test.mjs
 
       - name: Check phone push settings and device sync (APP-폰알림 N4)
-        run: node --test tests/phone-push-settings.test.mjs tests/my-features.test.mjs tests/ai-on.test.mjs
+        run: node --test tests/phone-push-settings.test.mjs tests/link-state.test.mjs tests/my-features.test.mjs tests/ai-on.test.mjs
 
       - name: Check home forget-not box rules (FAMILY-잊지말기 4단계)
         run: node --test tests/family-notes-model.test.mjs tests/when-in-text.test.mjs tests/input-draft-model.test.mjs
@@ -1923,7 +1932,7 @@ jobs:
       - name: UPDATE-운영자전용기록업데이트소식 업데이트 소식 계산(묶기·확인할 것 빼기·시작 날짜)
         run: node --test tests/update-news-model.test.mjs
       - name: Check day record screen words (DIARY-이름일기)
-        run: node --test tests/ui-words-day-record.test.mjs
+        run: node --test tests/ui-words-day-record.test.mjs tests/ui-words-worklog.test.mjs
       - name: Check report line menu word (WORD-수정)
         run: node --test tests/ui-words-report-edit.test.mjs
 

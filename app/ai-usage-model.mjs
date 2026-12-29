@@ -77,7 +77,7 @@ export function summaryLine(s, now = Date.now()) {
 
 // 기능 이름(화면 말). 키는 서버 _shared/ai-features.mjs·drive-summary by_kind와 같다.
 export const OPENAI_FEATURE_LABELS = Object.freeze({
-  ledger:'원장 자동 기록', journal:'업무일지·정리', ask:'AI에 묻기', todo:'잊지 말기 찾기', library:'업무 자료', meeting:'회의 요약',
+  ledger:'원장 자동 기록', journal:'오늘 한 일·정리', ask:'AI에 묻기', todo:'잊지 말기 찾기', library:'업무 자료', meeting:'회의 요약',
   org:word`조직 요약`, telegram:'텔레그램·통화 판정', call_judge:'통화 다시 채우기', news:'뉴스·번역', other:'그 밖',
 });
 export const GEMINI_KIND_LABELS = Object.freeze({

@@ -13,6 +13,7 @@ import {waitInlineHtml,emptyHtml} from './wait-state.js';
 import {fileKindOf,folderSiblings,nextSortOrder,canAddChild,folderErrorText} from './library-tree.js';
 import {requestDocumentText} from './document-text-read.js';
 import {receiveUnits,ruleReasons,startRows,aiBatches,mergeAi,settleRows,aiFailWhy,aiShouldStop,WHY_AI_NONE,genericImage,textIdsFor,textsFrom,textReasons,imageHome,imageFallback,aiIdOf,WHY_IMAGES,WHY_IMAGES_AI,WHY_IMAGES_READING,renameGroup,placeGroup,applyPlan,sortSummary,doneText,tidyUnits,tidyGroups,tidyPlan,retargetGroup,tidyAtText,tidySummary,autoMovedIds} from './library-sort-model.mjs';
+import {readRows} from './page-reads.mjs';
 
 const T_FOLDERS='/rest/v1/app_library_folders',T_ITEMS='/rest/v1/app_library_folder_items',T_LOG='/rest/v1/app_library_move_log',CHUNK=100;
 const enc=encodeURIComponent;
@@ -271,7 +272,7 @@ export function moveBatchText(b){
   return `${ok?`${d.getMonth()+1}월 ${d.getDate()}일 ${p(d.getHours())}:${p(d.getMinutes())} · `:''}${b.kind==='sort'?'폴더로 나누기':'정돈 제안'} ${b.rows.length}개`;
 }
 async function readMoveLog(api,ws){
-  try{const out=await api(T_LOG+`?workspace_id=eq.${enc(ws)}&created_at=gte.${enc(logCutoff())}&select=batch_id,kind,document_id,from_folder_id,to_folder_id,created_at&order=created_at.desc&limit=2000`);return Array.isArray(out)?moveBatches(out):null}catch{return null}
+  try{const out=await readRows({api},T_LOG+`?workspace_id=eq.${enc(ws)}&created_at=gte.${enc(logCutoff())}&select=batch_id,kind,document_id,from_folder_id,to_folder_id,created_at&order=created_at.desc,id.desc`,{max:2000});return moveBatches(out)}catch{return null}
 }
 // S69-16: 제안 계산 전에 읽는 옮긴 기록 — 늦으면(1.5초) 기다리지 않고 기록 없이 계산한다(창이 늦게 뜨지 않게).
 const quickMoveLog=(api,ws)=>Promise.race([readMoveLog(api,ws),new Promise(r=>setTimeout(()=>r(null),1500))]);

@@ -58,6 +58,8 @@ const ALLOWED=new Set([
  // 시험: tests/auth-handoff/mcp-claude-write-db.test.mjs MCX 절·tests/security/mcp-claude-open-all-migration.test.mjs(표 이름을 이어 붙여 씀). 공유·업무 화면·서버 AI 길은 여전히 부르지 않는다.
  // 옷장 관리법(요청 #4185): 화면 전용 되돌리기 함수(app_mcp_write_undo_ext)를 앞 판 원문 그대로 다시 만들며 옷 갈래만 더한다 — 가족 줄 갈래는 한 글자도 바뀌지 않는다(적용 전 원문 해시 확인).
  'supabase/migrations/20261229090000_cloth_care_mcp.sql','docs/20261229090000_cloth_care_mcp.rollback.sql',
+ // 업무 자료에 바로 올리기(2026-12-29): 같은 되돌리기 함수를 앞 판 원문 그대로 다시 만들며 자료 갈래만 더한다(적용 전 원문 해시 확인).
+ 'supabase/migrations/20270110000000_mcp_library_add.sql','docs/20270110000000_mcp_library_add.rollback.sql',
  'docs/design/mcp-claude-write.md','supabase/migrations/20261212130000_mcp_claude_open_all.sql','docs/20261212130000_mcp_claude_open_all.precheck.sql',
  // RLS-주인확인한번 ①(2026-12-20): 이 표 정책 3개를 같은 뜻으로 다시 만드는 파일과 짝(정책 정의만 다룸, 줄은 읽지 않음).
  'supabase/migrations/20261220070000_rls_owner_once_main.sql','docs/20261220070000_rls_owner_once_main.precheck.sql','docs/20261220070000_rls_owner_once_main.snapshot.sql',

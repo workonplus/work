@@ -12,7 +12,7 @@
 | `app/library-upload.js` | 329 |
 | `app/ed-editor.js` | 293 |
 | `app/note-board.js` | 270 |
-| `app/journal.js` | 188 |
+| `app/journal.js` | 188 (2026-12-29 '사진 넣기'를 `journal-photo-add.js`로 뗌 — 날 바뀜을 더해 크기는 그대로) |
 | `app/project-system-v3.js` | 184 |
 | `app/journal-hwpx.js` | 158 |
 | `app/team.js` | 156 |
@@ -82,6 +82,7 @@
 - 맨 위 함수 297개, 줄 5067개.
 - 뗀 덩어리: [사람] 잇기(불러오기·이름으로 찾기·크게 보기 얼굴 줄) → `app/photos-people-link.js`(2026-12-26). 보기 상자 줄과 그리는 자리는 `photos.js`에 남는다.
 - 뗀 덩어리: 사진 여러 장 옮기기·폴더 삭제·구글 드라이브 폴더 이름과 새 폴더 → `app/photo-moves.js`(2026-12-28). 자료(나무·목록)와 그리기는 `photos.js`에 남는다.
+- 뗀 덩어리: 첫 쪽을 먼저 묻고 들고 있기·새로 확인·그림 주소 미리 묻기 → `app/photos-first-page.mjs`(2026-12-29). 목록 상태와 그리기는 `photos.js`에 남는다.
 
 ## 4. `files.js` 떼어 낼 순서(제안)
 

@@ -3,13 +3,14 @@
 // 쓰기: 표 쓰기 권한 없이 서버 함수(owner만)로만 한다. 한 번에 200줄까지라 더 많으면 나눠 보낸다.
 // 클라우드의 실제 폴더 이름·순서는 건드리지 않는다(Web2 안에서만 보이는 꾸미기).
 import {isFolderColor} from './folder-look-model.mjs';
+import {readRows} from './page-reads.mjs';
 const enc = encodeURIComponent;
 const CHUNK = 200;
 const missingTable = error => /404|PGRST205|42P01|app_folder_prefs/.test(`${error?.status || ''} ${error?.code || ''} ${error?.message || ''}`);
 export async function readFolderPrefs(api, workspaceId) {
   try {
-    const rows = await api(`/rest/v1/app_folder_prefs?workspace_id=eq.${enc(workspaceId)}&select=source,folder_key,color,sort_order&limit=5000`);
-    return Array.isArray(rows) ? rows : [];
+    const rows = await readRows({api}, `/rest/v1/app_folder_prefs?workspace_id=eq.${enc(workspaceId)}&select=source,folder_key,color,sort_order&order=id.asc`, {soft: true});
+    return rows;
   } catch (error) { if (missingTable(error)) return []; throw error; }
 }
 const checkItem = item => {

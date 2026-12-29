@@ -34,6 +34,7 @@ import * as M from './record-window-model.mjs';
 import * as DE from './record-day-edit.js';
 import {word} from './brand/brand.mjs';
 import {partStyles} from './part-styles.js';
+import {readRows} from './page-reads.mjs';
 // S67-41: 이 부품의 모양 파일(part-styles.js 표)을 부품이 열리기 전에 붙인다 — 화면 모양 목록에 없어도 꾸밈 없이 그려지지 않게.
 await partStyles('record-window-view');
 
@@ -114,18 +115,17 @@ export function createRecordWindow({rt, workspaceId, week = thisWeek(), repaint:
   async function readRecords(ids, range) {
     const out = [];
     for (let i = 0; i < ids.length; i += 50) {
-      const path = cols => `${UPD}?organization_id=in.(${ids.slice(i, i + 50).map(enc).join(',')})&occurred_at=gte.${enc(dayIso(range.from))}&occurred_at=lt.${enc(dayIso(range.to))}&select=${cols}&order=occurred_at.asc,id.asc&limit=3000`;
+      const path = cols => `${UPD}?organization_id=in.(${ids.slice(i, i + 50).map(enc).join(',')})&occurred_at=gte.${enc(dayIso(range.from))}&occurred_at=lt.${enc(dayIso(range.to))}&select=${cols}&order=occurred_at.asc,id.asc`;
       // day_none·one_line은 DB 적용 뒤 생기는 칸 — 적용 전이면 그 칸 없이 다시 읽는다('없음'만 감추고, 한 줄은 임시 한 줄).
-      const rows = await DE.readOptional(cols => ctl.rt.api(path(cols), {singleFlight: false}), UPD_COLS, ctl.cols);
-      if (!Array.isArray(rows)) throw new Error('records');
+      const rows = await DE.readOptional(cols => readRows(ctl.rt, path(cols), {options: {singleFlight: false}}), UPD_COLS, ctl.cols);
       for (const r of rows) { const item = M.recordItem(r); if (item && ids.includes(item.org)) out.push(item); }
     }
     return out;
   }
   async function readMarks() {
     try {
-      const rows = await ctl.rt.api(`${MARKS}?workspace_id=eq.${enc(ctl.workspaceId)}&section=eq.${ctl.section}&week_start=lte.${enc(ctl.week)}&select=${MARK_COLS}&order=week_start.asc&limit=5000`, {singleFlight: false});
-      return {rows: Array.isArray(rows) ? rows : [], on: true};
+      const rows = await readRows(ctl.rt, `${MARKS}?workspace_id=eq.${enc(ctl.workspaceId)}&section=eq.${ctl.section}&week_start=lte.${enc(ctl.week)}&select=${MARK_COLS}&order=week_start.asc,id.asc`, {options: {singleFlight: false}, soft: true});
+      return {rows, on: true};
     } catch (e) { if (missingTable(e)) return {rows: [], on: false}; throw e; }
   }
   const draftStore = () => import('./weekly-draft-store.js');

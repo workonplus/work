@@ -122,7 +122,9 @@ test('412: 사진 4장 — 일기 길로 2~3장 함께 올리고(늦게 끝나�
   // STAB113b(main 깨짐 #4458): 늦추기는 받은 차례(n)가 아니라 보낸 사진 이름(IMG_MEAL_<고른 차례>)으로 정한다 — 함께 올리면 장마다 작은 사본을 따로 만들어
   // 요청이 서버에 닿는 차례가 고른 차례와 다를 수 있다(바쁜 기기에서 2번 사진 요청이 먼저 닿으면 600ms가 2번에 걸려 1번이 drv_3이 됐다).
   // 걸린 시간이 아니라 순서로 정한다: 첫 장의 답은 나머지 세 장이 모두 붙은 뒤에 놓는다(전에는 600ms — 바쁜 기기에서 4번째 장이 더 늦게 끝났다).
-  const f1 = later(), f = await boot(page, { upload: async (n, req) => (photoNo(req) === 1 ? { wait: f1.p } : {}) });
+  // 함께 올리는지도 순서로 본다: 먼저 닿은 요청의 답은 둘째 요청이 닿은 뒤에 놓는다(바쁜 기기에서 사본 만들기가 길어 하나씩 끝나면 겹침이 1로 보였다). 앱이 하나씩만 보내면 둘째가 오지 않아 실패한다.
+  const f1 = later(), two = later(); let seen = 0;
+  const f = await boot(page, { upload: async (n, req) => { if (++seen === 2) two.open(); return photoNo(req) === 1 ? { wait: f1.p } : { wait: two.p }; } });
   const others = expect.poll(() => f.state.uploads, { timeout: 10000 }).toBe(3).then(() => f1.open());
   await meal(page).locator('[data-meal-file]').setInputFiles([1, 2, 3, 4].map(n => file(n)));
   await others;

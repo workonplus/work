@@ -19,14 +19,16 @@ import { liveReceiveFolder, receiveWish } from '../../../supabase/functions/_sha
 import { fileIntoFolder, folderWish, readDocumentFolderDrive, readUploadFolder, uploadParents } from '../../../supabase/functions/_shared/upload-folder.mjs';
 // 이용자 기능 줄이기(이슈 #5071): 전체 기능 문(동작 표·판정)도 실제 코드를 그대로 넘긴다.
 import { createSlimGate, slimAttachedDocument, slimFullReader, slimLibraryUploadAction, slimVerdict, SLIM_CODE, SLIM_MESSAGE, SLIM_STATUS } from '../../../supabase/functions/_shared/slim-gate.mjs';
+// OPS-연결끊김알림 2: 구글 답 가르기(갱신 거절·권한 모자람·사용량 제한)도 실제 코드를 그대로 넘긴다.
+import { forbiddenKind, refreshRefused } from '../../../supabase/functions/_shared/google-reply.mjs';
 
-export const EDGE_SHARED = { withWebCors, applyWebCors, WEB2_ORIGINS, safeErrorMessage, safeErrorLog, SAFE_ERROR_FALLBACK,
+export const EDGE_SHARED = { forbiddenKind, refreshRefused, withWebCors, applyWebCors, WEB2_ORIGINS, safeErrorMessage, safeErrorLog, SAFE_ERROR_FALLBACK,
   callerOwnerWorkspace, isWorkspaceId, WorkspaceDriveError, workspaceDriveConnected, workspaceDriveToken,
   calendarAccessToken, CalendarTokenError, EventAttachError, eventFolderOrigin, findEventAttachment, isEventRef, purgeDocument, isDelegatedToken, FUNCTION_FEATURES, liveReceiveFolder, receiveWish,
   fileIntoFolder, folderWish, readDocumentFolderDrive, readUploadFolder, uploadParents,
   createSlimGate, slimAttachedDocument, slimFullReader, slimLibraryUploadAction, slimVerdict, SLIM_CODE, SLIM_MESSAGE, SLIM_STATUS };
 globalThis.__edgeShared = EDGE_SHARED;
-export const EDGE_PRELUDE = 'const { withWebCors, safeErrorMessage, safeErrorLog, callerOwnerWorkspace, WorkspaceDriveError, workspaceDriveToken, calendarAccessToken, CalendarTokenError, EventAttachError, eventFolderOrigin, findEventAttachment, isEventRef, purgeDocument, isDelegatedToken, FUNCTION_FEATURES, liveReceiveFolder, receiveWish, fileIntoFolder, folderWish, readDocumentFolderDrive, readUploadFolder, uploadParents, createSlimGate, slimAttachedDocument, slimFullReader, slimLibraryUploadAction, slimVerdict, SLIM_CODE, SLIM_MESSAGE, SLIM_STATUS } = globalThis.__edgeShared;\n';
+export const EDGE_PRELUDE = 'const { forbiddenKind, refreshRefused, withWebCors, safeErrorMessage, safeErrorLog, callerOwnerWorkspace, WorkspaceDriveError, workspaceDriveToken, calendarAccessToken, CalendarTokenError, EventAttachError, eventFolderOrigin, findEventAttachment, isEventRef, purgeDocument, isDelegatedToken, FUNCTION_FEATURES, liveReceiveFolder, receiveWish, fileIntoFolder, folderWish, readDocumentFolderDrive, readUploadFolder, uploadParents, createSlimGate, slimAttachedDocument, slimFullReader, slimLibraryUploadAction, slimVerdict, SLIM_CODE, SLIM_MESSAGE, SLIM_STATUS } = globalThis.__edgeShared;\n';
 // import 줄 중 위 공용 도구만 지운다(다른 import는 각 시험이 원래대로 처리).
-export const stripEdgeShared = source => source.replace(/^import .*_shared\/(?:(?:web-cors|safe-error|workspace-drive-token|google-calendar-token|event-attach-file|document-purge)\.ts|(?:delegated-token-guard|ai-features|receive-folder|upload-folder|slim-gate)\.mjs).*$/gm, '');
+export const stripEdgeShared = source => source.replace(/^import .*_shared\/(?:(?:web-cors|safe-error|workspace-drive-token|google-calendar-token|event-attach-file|document-purge)\.ts|(?:delegated-token-guard|ai-features|receive-folder|upload-folder|slim-gate|google-reply)\.mjs).*$/gm, '');
 export const withEdgeShared = source => EDGE_PRELUDE + stripEdgeShared(source);

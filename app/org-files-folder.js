@@ -12,6 +12,7 @@ import {notify} from './small-notice.js';
 import {word} from './brand/brand.mjs';
 import {ORG_MENU_WORDS} from './menu-words.mjs'; // ORGM1: 창 제목 글자 한 곳
 import {isFolderId, guessParentFolder, liveParent, planOrgFolder, gatherPlan, ASK_TEXT, gatherLine} from './org-files-folder-model.mjs';
+import {readRows} from './page-reads.mjs';
 
 const enc = encodeURIComponent;
 const ctxOf = rt => { const c = rt?.context?.read?.(); return {ws: c?.workspace?.id || '', user: c?.user?.id || ''}; };
@@ -172,7 +173,7 @@ export async function gatherPastOrgFiles({rt = window.KPTURuntime} = {}) {
     if (!parent) return {status: 'off'};
     const [orgs, docs, items, receive] = await Promise.all([
       myOrgs(rt, st.ws),
-      rt.api(`/rest/v1/app_documents?workspace_id=eq.${enc(st.ws)}&organization_id=not.is.null&select=id,organization_id&order=id.asc&limit=5000`),
+      readRows(rt, `/rest/v1/app_documents?workspace_id=eq.${enc(st.ws)}&organization_id=not.is.null&select=id,organization_id&order=id.asc`, {soft: true}),
       // S69: 연결 줄은 1000줄 넘어도 모두(library-folder-data.js readLibraryFolderItems, 자료실과 같은 이어 읽기). 잘리면 폴더에 든 자료를 '폴더 밖'으로 잘못 본다.
       readLibraryFolderItems(p => rt.api(p), st.ws),
       import('./library-receive.js').then(m => m.readReceiveFolder(rt)).catch(() => ({status: 'error'})),

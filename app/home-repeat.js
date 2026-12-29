@@ -1005,5 +1005,8 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
   }
   // 다른 화면(생활 › 습관)이 값을 고친 뒤 홈 줄이 옛 값을 그리지 않게: 그 화면이 떠날 때 이 알림을 보낸다.
   window.addEventListener('kptu:repeat-stale', () => { if (!sheet?.page) S.status = 'idle'; });
-  return {render, refresh, day: () => S.day, reload: () => { S.status = 'idle'; render(S.day); }, closeSheet: () => sheet?.close(), openPage, openText, openDay, closePage: () => { if (sheet?.page) sheet = null; }};
+  // 홈 줄 아래 칸에 아직 저장 안 된 것이 있거나 저장 중인가(날이 바뀌어도 이때는 옮기지 않는다 — journal.js). typing: 그 칸에 커서가 있는가.
+  const writing = () => !!host.querySelector('[data-repeat-field][data-dirty],[data-repeat-field] :is([data-meal-go],[data-meal-save],[data-edw-save]):is([data-save-state="on"],[data-save-state="busy"])');
+  const typing = () => !!document.activeElement?.closest?.('[data-repeat-field]') && host.contains(document.activeElement);
+  return {render, refresh, writing, typing, day: () => S.day, reload: () => { S.status = 'idle'; render(S.day); }, closeSheet: () => sheet?.close(), openPage, openText, openDay, closePage: () => { if (sheet?.page) sheet = null; }};
 }

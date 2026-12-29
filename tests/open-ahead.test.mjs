@@ -118,3 +118,29 @@ test('첫 화면이 뜬 직후에는 시작하지 않는다(FIRST_MS 뒤부터)'
   assert.ok(win.opened.length > 0);
   assert.ok(FIRST_MS >= 3000);
 });
+
+// CC151-I('1초 안'): 연 바로 뒤 그 화면에 알리고, 맡긴 첫 읽기(hold)가 끝날 때까지 다음 화면을 열지 않는다(그동안도 그 화면의 뒷줄).
+test('연 화면에 첫 읽기를 부탁하고, 맡긴 약속이 끝난 뒤(실패해도) 다음 화면으로 간다', async () => {
+  const win = fakeWin(), log = [];
+  let go; const wait = new Promise(done => { go = done; });
+  win.dispatchEvent = event => {
+    if (event.type !== 'kptu:view-ahead') return;
+    log.push(event.detail.view);
+    if (event.detail.view === 'basket') event.detail.hold(wait);
+    if (event.detail.view === 'calendar') event.detail.hold(Promise.reject(new Error('x')));
+  };
+  startAhead(win, {first: 0});
+  await settle(win, 1);
+  assert.deepEqual(win.opened, ['basket']); assert.deepEqual(log, ['basket']); assert.deepEqual(win.turnLog, ['basket']);
+  go(); await settle(win, 3);
+  assert.deepEqual(log.slice(0, 3), ['basket', 'calendar', 'tasks']);
+  assert.deepEqual(win.turnLog.slice(0, 4), ['basket', null, 'calendar', null]);
+});
+test('잠겨서 열리지 않은 화면에는 첫 읽기를 부탁하지 않는다', async () => {
+  const win = fakeWin(), log = [];
+  win.KPTUViewLoader.ahead.load = async view => { win.loadedSet.add(view); return view === 'basket' ? {ok: false, locked: true} : {ok: true}; };
+  win.dispatchEvent = event => { log.push(event.detail.view); };
+  startAhead(win, {first: 0});
+  for (let i = 0; i < 400 && !log.length; i++) await sleep(5);
+  assert.equal(log[0], 'calendar');
+});

@@ -141,7 +141,7 @@ test('연결 안 됨·읽기 실패는 블록 안 한 줄로 알리고, 글과 �
   await open(page, [cal(), p('끝')], '&status=off');
   await expect(block(page).locator('.ed-cal-state')).toContainText('구글 캘린더를 연결하면 일정이 여기 보여요');
   await act(page, '연결').click();
-  expect(await page.evaluate(() => window.went)).toEqual(['calendar']);
+  await expect.poll(() => page.evaluate(() => window.went)).toEqual(['calendar']); // 옮긴 뒤 바로 연결을 시작하는 것은 google-link-lines.spec
   await open(page, [cal(), p('끝')], '&status=fail');
   await expect(block(page).locator('.ed-cal-state')).toContainText('일정을 읽지 못했어요');
   await page.evaluate(() => { window.google.mode = 'ok'; });

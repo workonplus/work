@@ -35,16 +35,23 @@ export function nearOptions(margin, ok = SCROLL_MARGIN_OK) {
   return ok ? {scrollMargin: margin} : {rootMargin: margin};
 }
 
-let observer = null;
+// margin: 글을 읽어 오는 아래쪽 칸(조직 상세 [주요 인물] 등)은 사진보다 일찍 시작하게 더 넓게 준다. 같은 폭끼리 관찰기 하나를 같이 쓴다.
+const observers = new Map();
 const starts = new WeakMap();
-export function whenNear(box, start) {
+export function whenNear(box, start, margin = NEAR_MARGIN) {
   if (typeof IntersectionObserver !== 'function') { start(); return; }
-  observer ||= new IntersectionObserver(entries => {
-    for (const e of entries) {
-      if (!e.isIntersecting) continue;
-      observer.unobserve(e.target);
-      const go = starts.get(e.target); starts.delete(e.target); go?.();
-    }
-  }, nearOptions(NEAR_MARGIN));
+  let observer = observers.get(margin);
+  if (!observer) {
+    const made = observer = new IntersectionObserver(entries => {
+      for (const e of entries) {
+        if (!e.isIntersecting) continue;
+        made.unobserve(e.target);
+        const go = starts.get(e.target); starts.delete(e.target); go?.();
+      }
+    }, nearOptions(margin));
+    observers.set(margin, observer);
+  }
+  // 이미 보고 있는 칸에 새 일을 주면 처음부터 다시 본다(칸이 벌써 가까우면 관찰기는 다시 알려 주지 않는다).
+  if (starts.has(box)) observer.unobserve(box);
   starts.set(box, start); observer.observe(box);
 }

@@ -32,7 +32,7 @@ export const COMMANDS = frz([
   def('보고', 'write', 'report', '사업 보고 쓰기 · 내용 없이 쓰면 최근 보고'),
   def('할일', 'write', 'todo', '할 일 만들기 (할일 내일 15:00 자료 보내기) · 내용 없이 쓰면 남은 할 일', { forms: ['할 일'], enAliases: ['task'] }),
   def('일정', 'write', 'event', '일정 만들기 (일정 12/28 14:00 제목 @장소)', { enAliases: ['cal'] }),
-  def('일지', 'write', 'log', '오늘 업무일지에 한 줄'),
+  def('일지', 'write', 'log', '오늘 한 일에 한 줄(그날 일기)'),
   def('메모', 'write', 'memo', '빠른 메모'),
   def('가족', 'write', 'family', '가족 노트에 한 줄 · 내용 없이 쓰면 최근 줄'),
   // 2.4 바로 넣기: 링크만 보내도 되지만(명령 없이), 글로 분명히 시킬 수도 있다.

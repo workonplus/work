@@ -497,8 +497,8 @@ create policy app_mcp_no_delegated_storage on storage.objects
 
 | 도구 | 읽는 것(DB 함수 안 허용 칸) | 빼는 것 |
 | --- | --- | --- |
-| `day_list` 일기 목록 | 일기(`app_notes` kind `diary`)·업무일지(kind `work`)의 날짜, 일기 앞 200자·글자 수, 업무일지 줄 수, 사진 수 | 사진 파일 ID·내용, 사진 설명 칸 |
-| `day_get` 일기 한 날 | 그날 일기 본문(쪽 나눔), 업무일지 줄 전부(줄당 300자·50줄 상한이 이미 DB 규칙), 사진 수·파일 이름(최대 20) | 그날 끝낸 할 일 — DB에 없다(Google Tasks 원본, `google_where`로 안내) |
+| `day_list` 일기 목록 | 일기(`app_notes` kind `diary`)의 날짜, 앞 200자·글자 수, 사진 수(홈 '오늘 한 일'은 이 글의 줄 — 옛 kind `work` 행은 읽지 않음, `mcp-day-line.md`) | 사진 파일 ID·내용, 사진 설명 칸 |
+| `day_get` 일기 한 날 | 그날 일기 본문(쪽 나눔, '오늘 한 일' 줄 포함), 사진 수·파일 이름(최대 20) | 그날 끝낸 할 일 — DB에 없다(Google Tasks 원본, `google_where`로 안내) |
 | `calls_list` 통화 목록 | 업무 통화(`app_feed_items` source `call`)와 개인·애매 통화 상자: 날짜·상자(업무/개인/애매)·제목·상대 표기·요약(400자) | 숨긴 통화, 번호(저장 안 됨)·연락처 해시·Drive 주소 |
 | `call_get` 통화 한 건 | 제목·상대 표기·요약·요점·전사 본문(쪽 나눔) | 위와 같음 |
 | `recordings_list` 녹음 목록 | 회의 기록(`app_meetings`, 휴지통 제외) 중 회의록 전문(`notes`)이나 회의 결과 글(`transcript_text`)이 있는 것: 날짜·제목·전문 글자 수·결과 앞 200자 | 진행 중 전사 작업 표, 녹음 조각·Drive 파일 ID |
