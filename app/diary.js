@@ -59,7 +59,7 @@ import {createDayLines} from './diary-day-lines.js';
 import {createDiaryCover} from './diary-cover.js'; // DIARY-대표사진: 그날 사진 꾹 누르기 → 이 날 대표 사진으로
 import {createDiaryTags} from './diary-tags.js'; // 해시태그(규칙 diary-tags.mjs)
 import {featuresNow, myFeaturesOrNull} from './my-features.js';
-import {onNewDay} from './load-deadline.js';
+import {onNewDay} from './new-day.js';
 
 (() => {
 if (window.KPTUDiary) return;
@@ -1835,7 +1835,7 @@ function enter() {
   writePlace(); loadMonth({quiet:true});
 }
 window.KPTURouter?.on?.('diary', enter);
-// 화면을 연 채 자정을 넘겼을 때(공용 onNewDay, load-deadline.js): '오늘'(그날 상세)·'이번 달'(달력)을 보던 화면만 새 오늘·새 달로 옮긴다. 고른 다른 날·다른 달·태그로 모아 보던 날은 그대로.
+// 화면을 연 채 자정을 넘겼을 때(공용 onNewDay, new-day.js): '오늘'(그날 상세)·'이번 달'(달력)을 보던 화면만 새 오늘·새 달로 옮긴다. 고른 다른 날·다른 달·태그로 모아 보던 날은 그대로.
 // 쓰는 중이면 글도 날짜도 그대로다 — 저장은 쓰던 날로 가고, 끝난 뒤에도 방금 쓴 그날을 보인다(달력의 오늘 표시만 맞춘다). 크게 보기·삭제 되돌리기 중이면 끝난 뒤에 옮긴다.
 let wroteOn = '';
 onNewDay((today, was) => {

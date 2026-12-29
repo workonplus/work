@@ -2,7 +2,7 @@
 // 읽기: app_tg_senders(사람)·app_tg_day_senders(방·날짜·라벨 → 사람). 쓰기는 표에 직접 하지 않고 app_tg_sender_set_name·merge·forget·set_self 로만 한다
 // (소유자 확인은 DB가 한다). 번호 원문은 어디에도 없고, 열쇠(해시)는 "열쇠 있음" 여부(keyed)만 남기고 버린다.
 import {readRecordPages,LIGHT_PAGE} from './basket-link-records.js';
-import {filterChunks, roomDayFilters} from './feed-data.js';
+import {filterChunks, roomDayFilters} from './feed-about.js';
 import {senderError} from './tg-sender-model.mjs';
 export {senderError};
 

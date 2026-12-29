@@ -66,7 +66,7 @@ import {createDayPlan} from './day-plan.js'; // DAY-열고닫기: 맨 위 줄 �
 import {dayLines} from './day-lines-model.mjs';
 import {readWorkDay} from './journal-data.js';
 import {urgentLine} from './home-urgent-model.mjs'; // HOME-급한것(요청 4510): 홈 맨 위 '급한 것' 한 줄 계산은 이 모델 하나
-import {onNewDay} from './load-deadline.js';
+import {onNewDay} from './new-day.js';
 import {aiOn} from './ai-on.mjs'; // 이용자 기능 줄이기(이슈 5071)
 import {homeCardOff, hideHomeCard, HOME_OFF_EVENT} from './home-off.js'; // S67-52 HOME-칸끄기: 끈 칸은 그리지도 AI에 묻지도 않는다(서버 화면 기억 view_prefs.home_off)
 import {myFeaturesOrNull, featuresNow} from './my-features.js';
@@ -75,7 +75,6 @@ import {lastWeekOf, lastMonthOf, homeLineDay as reviewLineDay, homeMonthLineDay 
 import {sendEvents, sendDone} from './home-day-picks-model.mjs';
 import {RECORD_ONE_FROM} from './record-window-model.mjs'; // ORG/BIZ-기록하나로: 전환 주부터 보고 표 = 창 부품(옛 주는 옛 화면 그대로)
 import {keepMenus} from './anchored-menu.js';
-import {googleLinkState, startGoogleLink, linkText} from './google-link.js'; // MULTI-처음쓰는사람 ①: 구글 연결 없음 안내
 import {photoBriefTargets} from './weekly-photo-material.mjs'; // WEEKLY-재료전체 ②: 설명이 없는 기록 사진
 import {word} from './brand/brand.mjs';
 import {voiceButtonHtml} from './voice-model.mjs'; // REC-말로남기기: 홈 머리 줄 [말](받아쓰기가 되는 곳만, 처음부터 그 모양)
@@ -444,7 +443,7 @@ const checkedText = at => { const day = seoulDateKey(new Date(at)); return `${da
 function partNotes(box, part) {
   if (part.capped) box.insertAdjacentHTML('beforeend', `<p class="journal-muted" data-journal-capped>이 주에 ${WEEK_READ_CAP}개가 넘어 앞의 ${WEEK_READ_CAP}개만 모였어요.</p>`);
   // MULTI-처음쓰는사람 ①: 구글 연결이 아직 없으면 고장 글 대신 "무엇을 하면 되는지 한 줄 + 버튼 하나"(일정 화면과 같은 연결 흐름).
-  const link = part.link && linkText(part.key, part.link);
+  const link = part.link && googleLink?.linkText(part.key, part.link);
   if (part.failed && link) {
     box.insertAdjacentHTML('beforeend', `<p class="journal-muted journal-link-note" data-journal-link="${esc(part.key)}">${esc(link.line)} <button type="button" class="secondary journal-link-btn" data-journal-connect="${esc(part.key)}">${esc(link.button)}</button></p>`);
     return;
@@ -1218,13 +1217,16 @@ const trackRead = promise => { readFlights.add(promise); promise.finally(() => r
 function loadGroup(key, run = SHARED_KEYS.has(key) ? sharedEpoch : epoch, scope = owner, quiet = false) {
   return trackRead(loadGroupNow(key, run, scope, quiet));
 }
+// MULTI-처음쓰는사람 ①: 구글 연결 없음 안내(google-link.js) — 읽기가 실패했을 때만 받는다. link가 있는 칸은 이 파일을 받은 뒤에만 생긴다.
+let googleLink = null;
+const loadGoogleLink = async () => (googleLink ||= await import('./google-link.js'));
 async function loadGroupNow(key, run, scope, quiet) {
   // 요청 4823: 먼저 보일 값(saved) — 앞서 못 읽어 남겨 둔 값, 없으면 일정만 이 기기의 일정 저장본(일정 화면이 쓰는 것, 주인별).
   if (!quiet) { const saved = materials[key]?.saved || (key === 'events' ? savedWeekScheduleEvents(start, rt) : null); materials[key] = {status:'loading', ...(saved ? {saved} : {})}; renderDayFor(key); queueWeekly(); }
   let read;
   try { read = {status:'ok', items:await readers[key](), at:Date.now()}; } catch (error) {
     // MULTI-처음쓰는사람 ①: 그날 일정·할 일 읽기가 실패하면 구글 연결이 없는 것인지 서버에 한 번 묻는다(google-link.js).
-    const link = key === 'events' || key === 'tasks' ? await googleLinkState(key, rt, error) : '';
+    const link = key === 'events' || key === 'tasks' ? await loadGoogleLink().then(m => m.googleLinkState(key, rt, error)).catch(() => '') : '';
     read = link ? {status:'failed', link} : {status:'failed'};
   }
   if (!liveRun(key, run, scope)) return;
@@ -1845,7 +1847,7 @@ root.addEventListener('click', event => {
   if (button.matches('[data-journal-today]')) { goThisWeek(); if (button.hidden) $('[data-journal-prev]')?.focus({preventScroll:true}); return; }
   if (button.matches('[data-journal-connect]')) {
     button.disabled = true;
-    void startGoogleLink(button.dataset.journalConnect, rt).catch(() => { button.disabled = false; button.textContent = '다시 눌러 주세요'; });
+    void loadGoogleLink().then(m => m.startGoogleLink(button.dataset.journalConnect, rt)).catch(() => { button.disabled = false; button.textContent = '다시 눌러 주세요'; });
     return;
   }
   if (button.matches('[data-journal-retry]')) { for (const key of DAY_SOURCES[button.dataset.journalRetry] || []) if (materials[key]?.status === 'failed') loadGroup(key); return; }
@@ -1986,7 +1988,7 @@ function enter(detail, want = 'day') {
   // 연 화면 유지: 같은 주로 돌아오면 기다림 표시 없이 보던 화면을 바로 그리고 뒤에서 새로 읽는다(다른 주·다른 주인이면 처음처럼).
   loadWeek({shared:true, quiet:start === shownStart || bringDay()});
 }
-// ── 화면을 연 채 자정을 넘겼을 때(공용 onNewDay, load-deadline.js) ──
+// ── 화면을 연 채 자정을 넘겼을 때(공용 onNewDay, new-day.js) ──
 // '오늘'을 보던 홈만 새 오늘로 옮긴다(새로 들어온 것과 같은 길 = enter). 일부러 고른 다른 날은 그대로 두고 '오늘' 글자·표시만 맞춘다.
 // 쓰던 한 줄·저장 중·올리는 사진·적던 습관 칸이 있으면 그날에 머문다(머리 글은 '그날 …'로) — 저장하거나 비우면 옮긴다. 저장은 늘 쓰던 그날로 간다.
 // 주간 보고는 보던 주 그대로 둔다(지난주 보고를 자정 넘겨 쓰는 일이 흔하다). 주소에만 그 주를 적어 새로고침해도 같은 주가 열리게 한다.

@@ -77,8 +77,8 @@ export function startNoticeLines({rt = window.KPTURuntime} = {}) {
     try {
       if (broken.includes('google') || broken.includes('google_tasks')) await window.KPTUGoogleTasks?.recheckLink?.();
       if (broken.includes('google') && !window.KPTUGoogleTasks || broken.includes('google_calendar')) {
-        const m = await import('./home-first-reads.mjs'), today = seoulDateKey(Date.now());
-        const read = (part, path) => rt.api(path, {singleFlight:false}).then(data => m.tellCalendarLink(part, data), error => m.tellCalendarLink(part, null, error));
+        const [m, {tellCalendarLink}] = await Promise.all([import('./home-first-reads.mjs'), import('./home-read-model.js')]), today = seoulDateKey(Date.now());
+        const read = (part, path) => rt.api(path, {singleFlight:false}).then(data => tellCalendarLink(part, data), error => tellCalendarLink(part, null, error));
         await Promise.all([read('status', m.CALENDAR_STATUS_PATH), read('events', m.eventsPath(today, seoulDateKey(Date.now() + 86400000)))]);
       }
     } finally { rechecking = false; }

@@ -9,7 +9,8 @@ import {waitHtml, emptyHtml} from './wait-state.js';
 // - 줄을 누르면 그 기록으로: 통화 KPTUCallFeed.show, 텔레그램 KPTUTelegramFeed.show, 회의 openReport, 챙길 것 정리함.
 //   LEDGER-화면에서빼기(2026-11-25 사용자 결정): 원장 약속 줄은 지웠다(원장은 사용자 화면에 없는 AI용 뒤쪽 자료).
 // - 칩 빼기·고치기: 칩 꾹 누르기(폰) 또는 우클릭(PC) → 칩 줄 아래 작은 메뉴.
-import {readFeed, readPersonal, readTelegramAbout, mergeFeed, workspaceOf, scopeOf, LIST_DAYS, TELEGRAM_MAX, TELEGRAM_FIELDS} from './feed-data.js';
+import {readFeed, readPersonal, workspaceOf, scopeOf, LIST_DAYS, TELEGRAM_MAX, TELEGRAM_FIELDS} from './feed-data.js';
+import {readTelegramAbout, mergeFeed} from './feed-about.js';
 import {missingTable, kstDay, addDays} from './feed-model.mjs';
 import {readSenderLinks} from './tg-sender-data.js';
 import {keep, contactCalls, contactEdits, contactSenders, contactRooms, withEdits} from './contact-reads.js';

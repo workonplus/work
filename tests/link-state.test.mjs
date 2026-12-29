@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {brokenLinks, onLinkState, reportGoogle, reportLink, resetLinks} from '../app/link-state.js';
-import {tellCalendarLink} from '../app/home-first-reads.mjs';
+import {tellCalendarLink} from '../app/home-read-model.js';
 
 const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(done => setImmediate(done)); };
 

@@ -22,7 +22,7 @@
 import { attachmentName } from './attachment-name.mjs';
 import { plainLines } from './note-preview.mjs';
 import {seoulParts, seoulDateKey, addSeoulDays, seoulClock, formatSeoulTime, weekStartKey, VIEW_WEEK_START, REPORT_WEEK_START} from './meeting-time.js';
-import {eventColor, milestoneChips, ranges} from './home-read-model.js';
+import {eventColor, milestoneChips, ranges, tellCalendarLink} from './home-read-model.js';
 import {resolveLiveMilestones, patchMilestoneCopies} from './event-milestone-sync.js';
 import {readBasket, filedOrganizations, filedProjects} from './basket-data.js';
 import {categoryOf} from './document-categories.js';
@@ -35,7 +35,7 @@ import {reportKindOf, reportKindLabel, DEFAULT_KIND, isOnelineReport} from './re
 import {callAiAssist} from './basket-ai-summary.js';
 import {word} from './brand/brand.mjs';
 import {dayLines, applyDayLines} from './day-lines-model.mjs';
-import {eventsPath, tellCalendarLink, CALENDAR_STATUS_PATH, tasksPath, HOME_TASK_DAYS} from './home-first-reads.mjs';
+import {eventsPath, CALENDAR_STATUS_PATH, tasksPath, HOME_TASK_DAYS} from './home-first-reads.mjs';
 import {readMark, withNew} from './task-new.mjs';
 import {readPages} from './page-reads.mjs';
 import {shareCalendarWeek} from './calendar-week-share.mjs';

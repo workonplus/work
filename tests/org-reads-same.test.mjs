@@ -5,7 +5,8 @@ import {orgReadTables, person, room} from './app-e2e/helpers/org-reads-data.mjs'
 import {collectRecords, recordPairs, onlyPerson, RECORD_LIMIT} from '../app/org-key-people-model.mjs';
 import {quietWhole} from './app-e2e/helpers/org-quiet-whole.mjs';
 import {kstDay, addDays} from '../app/feed-model.mjs';
-import {readTelegramAbout, readFeed, mergeFeed, nameFilters, filterChunks, roomDayFilters, readCallEdits, TELEGRAM_FIELDS} from '../app/feed-data.js';
+import {readFeed, readCallEdits, TELEGRAM_FIELDS} from '../app/feed-data.js';
+import {readTelegramAbout, mergeFeed, nameFilters, filterChunks, roomDayFilters} from '../app/feed-about.js';
 import {readSenderLinks, readSenders, readRecentLinks} from '../app/tg-sender-data.js';
 import {chipsOf, peopleRows} from '../app/tg-sender-model.mjs';
 

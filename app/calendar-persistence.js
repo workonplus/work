@@ -1,12 +1,11 @@
 import {seoulParts,seoulDate,addSeoulDays} from './meeting-time.js';
 import {paintFreshness} from './data-freshness.js';
-import {dayKey,ranges} from './home-read-model.js';
+import {dayKey,ranges,tellCalendarLink} from './home-read-model.js';
 import {createAnchoredMenu} from './anchored-menu.js';
 import {swatchHtml,swatchColor} from './color-swatch.mjs';
 import {DEFAULT_GOOGLE} from './event-color.mjs';
 import {COPY_NAME,readCalendarCopy} from './calendar-copy.mjs';
 import {syncEventMilestones} from './event-milestone-sync.js';
-import {tellCalendarLink} from './home-first-reads.mjs';
 let cpState=null,cpEvents=[],cpSavePromise=null,cpSaveQueued=false,cpOwner=null;
 // 메모리 캐시: status는 연결 상태일 때만 5분, 범위별 events는 5분 동안 먼저 보여주고 항상 뒤에서 다시 읽는다.
 // CAL-저장본먼저(2026-10-22 사용자 결정): 이 기기에도 마지막 연결 상태와 범위별 일정을 남겨, 다음에 열 때 바로 보여 주고 곧바로 다시 읽는다.

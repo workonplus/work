@@ -15,7 +15,7 @@ import {viewPrefs} from './view-prefs.js';
 import {selectMyOrganizations} from './my-organizations.js';
 import {myFeaturesOrNull} from './my-features.js';
 import {readRecordPages, LIGHT_PAGE} from './basket-link-records.js';
-import {filterChunks, roomDayFilters} from './feed-data.js';
+import {filterChunks, roomDayFilters} from './feed-about.js';
 import {readSenderLinks} from './tg-sender-data.js';
 import {contactCalls, contactSenders, contactRooms} from './contact-reads.js';
 import {whoIn} from './org-key-people-model.mjs';

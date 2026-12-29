@@ -128,8 +128,8 @@
   ]
  },
  "home": {
-  "files": 265,
-  "kb": 3137,
+  "files": 264,
+  "kb": 3129,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -168,7 +168,6 @@
    "capabilities.js",
    "check-motion.js",
    "color-swatch.mjs",
-   "connect-note.mjs",
    "context-menu.js",
    "copy-text.js",
    "create-once.mjs",
@@ -215,7 +214,6 @@
    "full-app.mjs",
    "gesture-claim.js",
    "google-connect-return.js",
-   "google-link.js",
    "guide-content.mjs",
    "habit-icons.mjs",
    "habit-view.mjs",
@@ -273,6 +271,7 @@
    "name-order.mjs",
    "native-auth-bridge.js",
    "native-back-guard.js",
+   "new-day.js",
    "news-clipping-model.mjs",
    "news-find-model.mjs",
    "note-address.js",

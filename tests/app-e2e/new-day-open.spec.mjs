@@ -1,5 +1,5 @@
 // DAYTURN(기능 점검 12/28): 화면을 연 채 한국 자정을 넘기면 '오늘'을 보던 홈·일기·습관만 새 오늘로 옮기고, 고른 다른 날과 쓰던 글은 그대로 둔다.
-// 날 바뀜은 공용 한 곳(app/load-deadline.js onNewDay): 화면이 다시 보일 때 + 계속 보고 있을 때. 가짜 서버·가짜 글만.
+// 날 바뀜은 공용 한 곳(app/new-day.js onNewDay): 화면이 다시 보일 때 + 계속 보고 있을 때. 가짜 서버·가짜 글만.
 import { test, expect } from '@playwright/test';
 import { openHome, OPERATOR_MENU_FEATURES } from './helpers/home-entry.mjs';
 import { repeatServer, repeatTrack as T } from './helpers/repeat-server.mjs';

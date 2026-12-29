@@ -13,17 +13,6 @@ const shiftDays = (day, n) => seoulDateKey(addSeoulDays(day, n));
 // 구글 캘린더 일정: 첫날(한국 시각 0시)부터 끝날 0시 전까지.
 export const eventsPath = (first, end) => `/functions/v1/google-calendar?action=events&timeMin=${encode(dayStartIso(first))}&timeMax=${encode(dayStartIso(end))}`;
 export const CALENDAR_STATUS_PATH = '/functions/v1/google-calendar?action=status';
-// 캘린더 읽기의 답·오류를 연결 상태(link-state.js → 맨 위 알림 줄)에 알린다. 새 요청은 없다. part: 'status'(캘린더 목록) | 'events'(일정).
-// '재인증' = 구글이 토큰 갱신을 거절했거나 열쇠를 안 받음, scope_missing = 권한 칸 빠짐. 그 밖의 실패(통신 오류·사용량 제한)는 아무것도 알리지 않는다.
-// 알린 적이 없으면 잘 읽힌 답에는 그 파일도 부르지 않는다(첫 화면 무게 그대로).
-let told = false;
-export function tellCalendarLink(part, data, error = null) {
-  const text = String((error ? error.message : data?.warning) || '');
-  const state = /재인증/.test(text) ? 'expired' : error || !data ? '' : data.connected === false ? 'none' : data.scope_missing === true ? 'scope' : data.warning ? '' : 'ok';
-  if (!state || (!told && state !== 'expired' && state !== 'scope')) return;
-  told = true;
-  void import('./link-state.js').then(m => m.reportGoogle('calendar', state, part)).catch(() => {});
-}
 // 구글 할 일: 끝낸 할 일(최근 days일)과 서버 범위의 할 일 예정을 한 번에.
 export const tasksPath = days => `/functions/v1/google-tasks?action=tasks&completed_days=${days}`;
 export const HOME_TASK_DAYS = 8; // journal-data.js DONE_TASK_DAYS_MAX와 같음(그쪽이 이 값을 씀)

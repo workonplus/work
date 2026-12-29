@@ -1,7 +1,7 @@
 // UI-앱안알림 2단계: 바깥 연결(Google·원드라이브)이 끊겼는지의 한 곳. 새 서버 호출은 없다 — 이미 하던 읽기가 결과를 알려 준다.
 // - google: 구글이 토큰 갱신을 거절함(만료·취소 — 서버 답 '재인증'). 잠깐의 통신 오류·시간 초과·사용량 제한은 아니다(그 답은 아무것도 바꾸지 않는다).
 // - google_tasks·google_calendar: 연결은 됐지만 동의 화면에서 그 권한 칸을 빠뜨림(할 일 읽기 needs_reconnect · 캘린더 답 scope_missing).
-//   알리는 곳: google-tasks.js의 할 일 읽기(overview), home-first-reads.mjs tellCalendarLink(홈·일정 화면의 캘린더 읽기).
+//   알리는 곳: google-tasks.js의 할 일 읽기(overview), home-read-model.js tellCalendarLink(홈·일정 화면의 캘린더 읽기).
 // - onedrive: diary-onedrive.js의 원드라이브 호출이 onedrive_auth_expired면 끊김, 다른 호출이 성공하면 풀림.
 // 값은 이 탭 메모리에만 있다(기기 저장 없음). 맨 위 알림 줄(notice-lines.js)이 구독해 '연결 끊김' 줄을 그린다.
 export const LINK_SOURCES = Object.freeze(['google', 'google_tasks', 'google_calendar', 'onedrive']);

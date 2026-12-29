@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {within, isLoadTimeout, onResume, onNewDay, LoadTimeout} from '../app/load-deadline.js';
+import {within, isLoadTimeout, onResume, LoadTimeout} from '../app/load-deadline.js';
+import {onNewDay} from '../app/new-day.js';
 import {slotImg, SLOT_IMG_MS} from '../app/img-slot.js';
 // LOAD-끝있는불러오기(S51-29): 모든 불러오기는 끝이 있다(공용 도우미 한 곳).
 const read = p => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
@@ -97,5 +98,5 @@ test('onNewDay: 못 옮기면(false) 같은 보던 날로 다시 부르고, done
   h.turn.stop(); assert.deepEqual(Object.keys(h.ls), []);
 });
 test('날 바뀜을 화면마다 따로 세지 않는다: 홈·일기·생활은 공용 onNewDay', () => {
-  for (const file of ['app/journal.js', 'app/diary.js', 'app/life.js']) assert.match(read(file), /import \{onNewDay\} from '\.\/load-deadline\.js'/, file);
+  for (const file of ['app/journal.js', 'app/diary.js', 'app/life.js']) assert.match(read(file), /import \{onNewDay\} from '\.\/new-day\.js'/, file);
 });

@@ -7,7 +7,7 @@
 import {mountHomeRepeat} from './home-repeat.js';
 import {todayKey, ownerScope} from './diary-data.js';
 import {failEl} from './wait-state.js';
-import {onNewDay} from './load-deadline.js';
+import {onNewDay} from './new-day.js';
 import {takeLifeOpen} from './basket-note-tasks.js';
 import {takeHabitDay} from './habit-day-request.mjs';
 
