@@ -112,6 +112,12 @@ test.describe('PC 1280',()=>{
     const docLook=await look();await page.keyboard.press('Escape');
     expect(new Set(noteLook.map(x=>x.join('|'))).size).toBe(1);
     expect(noteLook[0]).toEqual(docLook[0]);
+    // [삭제]는 노트 줄에서도 자료 줄과 같은 경고색, 날짜는 노트 줄과 자료 줄이 한 세로줄.
+    const redOf=()=>page.locator('#luMorePanel .lu-menu-danger').evaluate(b=>getComputedStyle(b).color);
+    await openRowMenuOn(page.locator('#documentList .lu-row[data-lu-document="d-a1"]'),'[data-lu-menu]');const docRed=await redOf();await page.keyboard.press('Escape');
+    await openNoteMenu(page,N1);expect(await redOf()).toBe(docRed);await page.keyboard.press('Escape');
+    const ends=await page.locator('#documentList .lu-row .lu-row-date').evaluateAll(xs=>xs.map(x=>Math.round(x.getBoundingClientRect().right)));
+    expect(ends).toHaveLength(2);expect(Math.abs(ends[0]-ends[1])).toBeLessThanOrEqual(1);
     expect(s.noteWrites).toEqual([]);
     expect(errors).toEqual([]);
   });

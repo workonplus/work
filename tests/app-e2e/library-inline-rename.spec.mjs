@@ -90,6 +90,27 @@ for(const width of [390,1280])test.describe(`줄 안 이름 바꾸기 ${width}`,
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   });
 
+  // 2026-12-29 화면 검증: 올린 파일(제목이 파일 이름 그대로)의 이름 칸은 쓰는 동안 목록이 다시 그려지면 쓰던 글과 함께 사라졌다.
+  test('파일 이름 칸: 쓰는 동안 뒤에서 목록을 다시 읽어도 칸·글·초점 그대로, 칸 밖을 누른 뒤 다시 그려도 새 줄로 이어짐',async({page})=>{
+    const state=await boot(page,width,{edit:s=>{s.docs[1]=doc(2,{title:'',file_name:'216079.pdf',mime_type:'application/pdf'})}});
+    await revealLibraryRow(page,DOC(2));
+    await openRowMenuOn(row(page,2),'.lu-more-trigger');await page.locator('#luMorePanel [data-lu-rename]').click();
+    const input=row(page,2).locator('.fr-input');await expect(input).toBeFocused();
+    await input.fill('쓰던 이름');
+    await input.evaluate(el=>{window.__box=el;el.setSelectionRange(2,2)});
+    const refresh=()=>page.evaluate(async()=>{window.dispatchEvent(new CustomEvent('kptu:documents-changed'));await window.KPTURuntime.quiet();await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))});
+    state.docs.push(doc(3,{title:'셋째 자료'}));
+    await refresh();
+    await expect(input).toBeFocused();await expect(input).toHaveValue('쓰던 이름');
+    expect(await input.evaluate(el=>[el===window.__box,el.selectionStart])).toEqual([true,2]);
+    // 칸 밖을 눌러 초점이 나간 뒤에는 목록이 새로 그려지고, 쓰던 칸은 새 줄 같은 자리로 옮겨진다.
+    await page.evaluate(()=>document.activeElement.blur());await refresh();
+    await expect(row(page,3)).toHaveCount(1);
+    await expect(input).toHaveValue('쓰던 이름');expect(await input.evaluate(el=>el===window.__box)).toBe(true);
+    await input.press('Escape');await expect(input).toHaveCount(0);await expect(row(page,2).locator('.lu-row-title')).toContainText('216079');
+    expect(state.patches).toHaveLength(0);
+  });
+
   test('메뉴: 맨 위 [이름 바꾸기] → Enter 저장(사용자 값) → 되돌리기',async({page})=>{
     const state=await boot(page,width);
     await revealLibraryRow(page,DOC(1));
