@@ -174,11 +174,14 @@ export const WRITE_KIND_LABELS = Object.freeze({note: '노트', update: '잊지 
 export const WRITE_ACTION_LABELS = Object.freeze({create: '새로 씀', edit: '수정', trash: '휴지통으로', append: '한 줄 더함', attach: '파일 첨부', supersede: '대체'});
 // MCX 열기(설계 13절)·옷장 관리법(14절): 원장·통화·가족 줄·옷 줄의 되돌리기는 app_mcp_write_undo_ext(화면 전용)로 간다.
 export const EXT_UNDO_KINDS = Object.freeze(['ledger', 'call', 'family_line', 'cloth', 'document']);
-export const isExtRow = r => EXT_UNDO_KINDS.includes(r?.kind);
-export const writeLabel = r => r?.kind === 'document' && r.action === 'attach' ? '업무 자료 올림' : `${WRITE_KIND_LABELS[r?.kind] || '기록'} ${WRITE_ACTION_LABELS[r?.action] || ''}`.trim();
+// 식사·식물 기록 올리기(16절): 같은 종류 이름을 텔레그램 봇 기록도 쓰므로 동작(attach)까지 본다. 사진 없이 올린 줄은 files가 빈 목록, 저장 못 한 시도는 null.
+const LIFE_LABELS = Object.freeze({habit: '식사 기록 올림', plant_record: '식물 기록 올림'});
+export const isLifeRow = r => r?.action === 'attach' && Object.hasOwn(LIFE_LABELS, r?.kind || '');
+export const isExtRow = r => EXT_UNDO_KINDS.includes(r?.kind) || isLifeRow(r);
+export const writeLabel = r => isLifeRow(r) ? LIFE_LABELS[r.kind] : r?.kind === 'document' && r.action === 'attach' ? '업무 자료 올림' : `${WRITE_KIND_LABELS[r?.kind] || '기록'} ${WRITE_ACTION_LABELS[r?.action] || ''}`.trim();
 // ③ 첨부 줄(설계 11.6): 파일 수·크기만(이름은 기록에 없다). 붙이지 못한 시도는 '첨부 못 함'.
 export const isAttachRow = r => r?.action === 'attach';
-export const attachDone = r => isAttachRow(r) && Array.isArray(r?.files) && r.files.length > 0;
+export const attachDone = r => isAttachRow(r) && Array.isArray(r?.files) && (r.files.length > 0 || isLifeRow(r));
 export function fileSize(bytes) {
   const n = Number(bytes);
   if (!Number.isFinite(n) || n <= 0) return '';
@@ -187,9 +190,10 @@ export function fileSize(bytes) {
   return `${(n / 1024 / 1024).toFixed(n < 10 * 1024 * 1024 ? 1 : 0)} MB`;
 }
 export function writeFiles(r) {
-  if (!attachDone(r)) return '첨부 못 함';
+  if (!attachDone(r)) return isLifeRow(r) ? '저장 못 함' : '첨부 못 함';
+  if (!r.files.length) return '사진 없음';
   const size = fileSize(r.file_bytes ?? r.files.reduce((sum, f) => sum + Number(f?.size_bytes || 0), 0));
-  return `${r.files.length.toLocaleString('ko-KR')}개${size ? ` · ${size}` : ''}`;
+  return `${isLifeRow(r) ? `사진 ${r.files.length}장` : `${r.files.length.toLocaleString('ko-KR')}개`}${size ? ` · ${size}` : ''}`;
 }
 export function writeChars(r) {
   if (isAttachRow(r)) return writeFiles(r);
