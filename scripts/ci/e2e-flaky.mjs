@@ -2,7 +2,7 @@
 // 화면 시험 흔들림 자동 기록 (CI-흔들림막기 ②, 2026-11-29 사용자 결정 '시험 병목 줄이기').
 //
 // 흔들림 = 앞 시도(run_attempt-1)에서 실패했다가, 같은 실행을 다시 돌린(Re-run) 이번 시도에서 통과한 시험.
-// 재시도(retries)는 0 그대로 두고, 실패한 갈래를 사람이 다시 돌렸을 때 통과한 시험을 사후에 알아낸다(재시도로 덮지 않음).
+// 재시도(retries)는 0 그대로 두고, 실패한 갈래를 사람이 다시 돌렸을 때와 merge 줄에서 떨어진 시험만 한 번 더 돌렸을 때 통과한 시험을 사후에 알아낸다(재시도로 덮지 않음).
 // 같은 시험(파일:줄 + 시험 이름)이 서로 다른 실행에서 두 번 걸리면 그 시험의 이슈(라벨 flaky)를 열고, 이미 열려 있으면 댓글로 횟수만 더한다.
 // 첫 관찰은 '흔들림 관찰 기록' 이슈(라벨 flaky-watch) 하나에 줄로 쌓는다. 이슈·댓글에는 시험 이름·파일:줄·실행 링크만 쓴다
 // (시험 출력·기록 내용·개인정보·화면 글 금지: 공개 저장소). 판단은 이 파일의 순수 함수(findFlaky·planRecords)이고, 단위 시험이 지킨다.
@@ -14,6 +14,7 @@
 import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
+import {RETRY_MARK} from './e2e-retry.mjs';
 
 export const LEDGER_TITLE = '흔들림 관찰 기록';
 export const LEDGER_LABEL = 'flaky-watch';
@@ -46,6 +47,20 @@ export function parseFailedTests(text) {
 // 갈래 job 이름 'browser-e2e-shard (9/24)'의 갈래 번호. 이름이 풀리지 않은 취소 job('${{ matrix… }}') 등은 null.
 export function shardKey(name) {
   return String(name).match(/^browser-e2e-shard \((\d+)\/(\d+)\)$/)?.[0] ?? null;
+}
+
+// merge 줄에서 한 번 더 돌려 통과한 시험(CI-줄한번더): 그 단계가 성공한 갈래의 로그에서 표시 줄을 읽는다.
+export const RETRY_STEP = 'Run failed tests once more (merge queue only)';
+export const retriedShard = job => !!shardKey(job.name) && (job.steps || []).some(s => s.name === RETRY_STEP && s.conclusion === 'success');
+export function parseRetried(text) {
+  const out = [];
+  for (const raw of String(text).split('\n')) {
+    const line = clean(raw);
+    if (!line.startsWith(RETRY_MARK)) continue;
+    let t; try { t = JSON.parse(line.slice(RETRY_MARK.length)); } catch { continue; }
+    if (/^[\w./-]+\.spec\.mjs$/.test(t?.file) && Number.isInteger(t.line)) out.push({file: t.file, line: t.line, title: safeTitle(t.title)});
+  }
+  return out;
 }
 
 export const testKey = t => `${t.file}:${t.line} ${t.title}`;
@@ -138,11 +153,11 @@ function main(argv) {
   const attempt = Number(arg('--attempt'));
   const dry = argv.includes('--dry-run');
   if (!repo || !/^\d+$/.test(runId || '') || !(attempt >= 1)) throw new Error('usage: e2e-flaky.mjs --run <id> --attempt <n> [--repo owner/name] [--dry-run]');
-  if (attempt < 2) { console.log('첫 시도: 비교할 앞 시도 없음'); return; }
-  const prev = loadAttempt(repo, runId, attempt - 1, true);
-  if (!prev.jobs.some(j => j.conclusion === 'failure')) { console.log('앞 시도에 실패한 갈래 없음'); return; }
-  const curr = loadAttempt(repo, runId, attempt, true);
-  const flaky = findFlaky(prev, curr);
+  const flaky = attemptJobs(repo, runId, attempt).filter(retriedShard).flatMap(j => parseRetried(jobLog(repo, j.id)));
+  if (attempt > 1) {
+    const prev = loadAttempt(repo, runId, attempt - 1, true);
+    if (prev.jobs.some(j => j.conclusion === 'failure')) flaky.push(...findFlaky(prev, loadAttempt(repo, runId, attempt, true)));
+  }
   console.log(`흔들림 ${flaky.length}개`);
   for (const t of flaky) console.log(`- ${t.file}:${t.line} ${t.title}`);
   if (!flaky.length) return;

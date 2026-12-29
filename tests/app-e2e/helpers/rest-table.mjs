@@ -1,5 +1,5 @@
 // CC151-B: PostgREST 읽기(GET) 흉내. 주소에 적힌 조건을 하나도 빼지 않고 지킨다 — 모르는 조건이면 던진다(조용히 다 주면 '필요한 만큼만 읽었는데 내용이 같은가'를 볼 수 없다).
-// 조건: eq·neq·in·is.null·not.*·gte·lte·gt·lt·like·ilike, or=(…)·and=(…)(겹쳐 쓰기), 묶어 읽은 줄의 칸(note.kind=…), order, limit(서버 상한 1000)·offset, select(칸 고르기).
+// 조건: eq·neq·in·is.null·not.*·gte·lte·gt·lt·like·ilike·cs(JSON 담김), or=(…)·and=(…)(겹쳐 쓰기), 묶어 읽은 줄의 칸(note.kind=…), order, limit(서버 상한 1000)·offset, select(칸 고르기).
 // 단위 시험(rt.api 흉내)과 화면 시험(speed-server.mjs answer)이 같이 쓴다. 기기·망을 쓰지 않는다.
 const SKIP = new Set(['select', 'order', 'limit', 'offset', 'on_conflict']);
 export const SERVER_MAX = 1000;
@@ -27,6 +27,7 @@ function test(value, op) {
   if (name === 'is') return raw === 'null' ? value == null : String(value) === raw;
   if (value == null) return false; // SQL null은 어떤 견줌에도 참이 아니다
   if (name === 'in') { const set = new Set(splitTop(raw.slice(1, -1)).map(plain)); return set.has(String(value)); }
+  if (name === 'cs') { const want = JSON.parse(raw), has = (a, b) => Array.isArray(b) ? Array.isArray(a) && b.every(y => a.some(x => has(x, y))) : b && typeof b === 'object' ? !!a && typeof a === 'object' && !Array.isArray(a) && Object.keys(b).every(k => has(a[k], b[k])) : a === b; return has(value, want); }
   const want = plain(raw), a = String(value);
   switch (name) {
     case 'eq': return a === want;

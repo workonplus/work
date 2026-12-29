@@ -209,7 +209,7 @@ test('앱이 열려 있으면 다시 보일 때 맨 위 줄로 저절로, [보�
   expect(state.errors).toEqual([]);
 });
 
-test('늘 WORK ON+에서 확인: 서버 설정에 저장, 기다리는 글이 없으면 칸 없음', async ({page}) => {
+test('늘 복둥닷컴에서 확인: 서버 설정에 저장, 기다리는 글이 없으면 칸 없음', async ({page}) => {
   const state = await boot(page, {open: false, job: {status: 'none'}});
   await fromPush(page);
   const always = page.locator('#psTgSendPanel [data-tgs-always]');

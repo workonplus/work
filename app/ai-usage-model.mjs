@@ -3,7 +3,7 @@
 // - 월말 예상: 서버 forecast(최근 14일 하루 평균, 설계 docs/design/ai-cost-view.md 4절)가 있으면 그 값, 옛 서버 답이면 단순 비례(지금까지 ÷ 지난 날 × 그 달 날).
 // - 기능별 표: OpenAI는 openai.by_feature(기능별 기록 표) + 그 전 사용 '기능 구분 전' 한 줄, Gemini는 gemini.by_kind(회의·통화 전사·통화 분석). 합은 두 공급자 추정 합과 같다.
 // - 한도·자동 충전 금액(Gemini 월 한도 kind cap, OpenAI 자동 충전 kind reload)은 서버 표 app_ai_cost_entries에만 저장한다(화면은 입력값 검사만).
-import {word} from './brand/brand.mjs';
+import {word, APP_NAME} from './brand/brand.mjs';
 export const WARN_RATIO = 0.8;
 export const AMOUNT_MAX = 100000000; // 서버 검사(app_ai_cost_entries_amount_check)와 같음
 const KST = 9 * 3600000;
@@ -57,7 +57,7 @@ export function warnText(s) {
   const pct = `${Math.round(WARN_RATIO * 100)}%`;
   const texts = list.map(code => {
     if (code === 'gemini_cap' && fg?.cap_day) return `이 속도면 ${dayText(fg.cap_day)}에 Gemini 한도 — 회의·통화 전사가 멈춰요`;
-    if (code === 'openai_limit') return word`WORK ON+ AI 이번 달 상한 ${pct} 넘음 (${krw(o.assist_krw)} / ${krw(o.limit_assist_krw)})`;
+    if (code === 'openai_limit') return word`${APP_NAME} AI 이번 달 상한 ${pct} 넘음 (${krw(o.assist_krw)} / ${krw(o.limit_assist_krw)})`;
     if (code === 'feed_limit') return `텔레그램·통화 판정 상한 ${pct} 넘음 (${krw(num(o.telegram_krw) + num(o.call_krw))} / ${krw(o.limit_feed_krw)})`;
     if (code === 'news_limit') return `뉴스·번역 상한 ${pct} 넘음 (${krw(o.news_krw)} / ${krw(o.limit_news_krw)})`;
     if (code === 'openai_reload_often' && fo?.reloads_per_month) return `OpenAI 자동 충전이 한 달 약 ${fo.reloads_per_month}번 — 충전 금액을 올려 보세요`;
@@ -94,7 +94,7 @@ export function featureRows(s) {
     for (const [k, v] of Object.entries(o.by_feature)) { add('openai', k, OPENAI_FEATURE_LABELS[k] || OPENAI_FEATURE_LABELS.other, v); sum += Math.round(num(v)); }
     add('openai', 'before', o.features_from ? `기능 구분 전(${dayText(o.features_from)} 전)` : '기능 구분 전', oTotal - sum);
   } else {
-    add('openai', 'assist', word`WORK ON+ AI 기능(기능 구분 전)`, o.assist_krw);
+    add('openai', 'assist', word`${APP_NAME} AI 기능(기능 구분 전)`, o.assist_krw);
     add('openai', 'judge', '텔레그램·통화 판정', num(o.telegram_krw) + num(o.call_krw));
     add('openai', 'news', '뉴스·번역', o.news_krw);
   }
@@ -120,7 +120,7 @@ export function featureSummary(rows) {
 // 서버 상한(서버가 실제로 막는 기준) 한 줄.
 export function limitLine(s) {
   const o = s.openai;
-  const parts = [word`WORK ON+ AI ${krw(o.assist_krw)}/${krw(o.limit_assist_krw)}`, `판정 ${krw(num(o.telegram_krw) + num(o.call_krw))}/${krw(o.limit_feed_krw)}`];
+  const parts = [word`${APP_NAME} AI ${krw(o.assist_krw)}/${krw(o.limit_assist_krw)}`, `판정 ${krw(num(o.telegram_krw) + num(o.call_krw))}/${krw(o.limit_feed_krw)}`];
   if (num(o.limit_news_krw)) parts.push(`번역 ${krw(o.news_krw)}/${krw(o.limit_news_krw)}`);
   return `서버 상한 · ${parts.join(' · ')}`;
 }

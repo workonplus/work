@@ -10,4 +10,6 @@ object PhotoPeople {
     const val available: Boolean = false
 
     fun sync(context: Context) = Unit
+
+    fun stateMessage(context: Context): String = PhotoPeopleDriveRules.NONE_MESSAGE
 }

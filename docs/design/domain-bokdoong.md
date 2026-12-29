@@ -1,0 +1,158 @@
+# 앱 주소를 bokdoong.com으로 (BRAND-복둥닷컴 ③)
+
+2026-12-29 사용자 결정: 앱 이름은 **복둥닷컴**, 앱 주소는 `workonplus.com`에서 **`bokdoong.com`**으로 옮긴다. `bokdoong.com`에 있던 개인 블로그는 **`blog.bokdoong.com`**으로 옮긴다. 이미 나간 링크는 끊기지 않는다. 이 결정은 '블로그는 bokdoong.com 전체'([`blog.md`](blog.md))와 'bokdoong.com은 안 쓰고 workonplus만'(S68-01, [`../bokdoong-domain.md`](../bokdoong-domain.md))을 바꾼다.
+
+운영에 반영하는 일(merge·Worker 배포·Edge 배포·대시보드)은 모두 커맨드센터가 한다. 순서는 5절.
+
+## 1. PR 둘
+
+| | PR ① 새 자리를 먼저 엶 (`claude/cc151-domain-open`) | PR ② 옮김 (`claude/cc151-domain-switch`, ① 위) |
+| --- | --- | --- |
+| Worker | `blog.bokdoong.com`·`share.bokdoong.com` 더함 | `bokdoong.com`이 앱, `workonplus.com`은 안내 |
+| 서버 | `share-page-read`가 새 두 주소를 받음 | 서버가 만드는 링크와 보이는 이름이 새것 |
+| 화면 파일 | 그대로 | 새 공유 링크 `share.bokdoong.com`, 블로그 링크 `blog.bokdoong.com`, github.io 넘기기 → `bokdoong.com` |
+| 지금 쓰는 주소 | **바뀌는 것 없음** | 아래 2절 '뒤' |
+
+①만 들어간 채로 며칠 있어도 된다. ②는 ①의 확인(5절 1단계)이 끝난 뒤에만 넣는다.
+
+## 2. 주소표
+
+| 주소 | 지금(①까지) | 뒤(②부터) |
+| --- | --- | --- |
+| `bokdoong.com/` | 블로그 | `bokdoong.com/work/app/`로 302(`?쿼리` 유지) |
+| `bokdoong.com/work/app/**` | 이전 안내 | **앱**(지금 `workonplus.com`과 같은 캐시·CSP·보안 헤더·판 갱신 규칙) |
+| `bokdoong.com/work/about/**` | `work.bokdoong.com`으로 302 | 그 자리에서 열림 |
+| `bokdoong.com/board/<key>`·`/post/<key>`·`/post/<key>/preview-image` | 블로그 | 같은 경로·쿼리의 `blog.bokdoong.com`으로 302 |
+| `blog.bokdoong.com/`·`/board/<key>`·`/post/<key>` | 블로그 | 같음. 그 밖은 404(앱·공유·짧은 주소·about 없음) |
+| `share.bokdoong.com/work/share/**` | 공유 화면(허용 목록은 `share.workonplus.com`과 같음) | 같음. 새로 만드는 링크가 이 주소 |
+| `share.workonplus.com/work/share/**` | 공유 화면 | **그대로 열림**(넘기지 않음) |
+| `work.bokdoong.com/work/share/**` | `share.workonplus.com`으로 301, 미리보기 카드는 그 자리 | `share.bokdoong.com`으로 301, 카드는 그 자리 |
+| `…/s/<짧은 주소>` (`bokdoong.com`·`workonplus.com`·`nojoplus.com`) | `share.workonplus.com`으로 302 | `share.bokdoong.com`으로 302 |
+| `workonplus.com/`, `/work/app/`, `login/`, `save/`, `preview/**` | 앱 | 안내 한 장(200, 검색 제외, 저장 안 함, 저절로 넘기지 않음). 단추 → 같은 경로·쿼리의 `bokdoong.com` |
+| `workonplus.com`을 **폰 앱**이 열 때(User-Agent에 `KPTUAndroid/<판>`) | 앱 | **앱 그대로**(모든 경로) |
+| `workonplus.com/work/app/onedrive-return.html`·`/oauth-consent/**` | 앱 | 같은 경로·쿼리의 `bokdoong.com`으로 302(폰 앱은 그대로) |
+| `workonplus.com/work/app/?…google=` 또는 `drive=` (`connected`·`error`·`denied`) | 앱 | 같은 주소의 `bokdoong.com`으로 302(`#` 뒤의 마무리 표도 따라감) |
+| `workonplus.com/work/app/native-callback.html`과 앱 파일(js·css·그림·한글 편집기 틀) | 앱 | 그대로 |
+| `workonplus.com/work/about/**`, `/s/…`, favicon, 그 밖 `/work/**` → `work.bokdoong.com` | 그대로 | 그대로 |
+| `www.workonplus.com/**` | `workonplus.com`으로 301 | 그대로(그다음 위 규칙) |
+| `nojoplus.com/`·`/work/app/**` | 안내, 단추는 `workonplus.com` | 안내, 단추는 `bokdoong.com` |
+| `desk.bokdoong.com`·`work.bokdoong.com/work/app/**` | `bokdoong.com`으로 302 → 안내 | `bokdoong.com`으로 302 = **앱**(한 번에) |
+| `arsenal.bokdoong.com/**` | 위와 같음 | `bokdoong.com/work/app/?view=arsenal`로 302 = 앱(한 번에) |
+| `workonplus.github.io/work/app/**` | `workonplus.com`으로 | `bokdoong.com`으로 |
+| `work.bokdoong.com/cc-board`, Web1 410, `read.bokdoong.com`(이 Worker 밖) | 그대로 | 그대로 |
+
+비슷한 주소(`bokdoong.com.evil.example`, `xblog.bokdoong.com`, `www.blog.bokdoong.com`, `blog.workonplus.com` 등)는 모두 404다. 서버 함수의 허용 출처도 글자 하나하나 같은 것만 받는다(별표·끝맞춤 비교 없음).
+
+블로그·공유 화면은 남이 읽는 글을 그리는 자리라 앱과 **다른 출처**여야 한다. 로그인 정보는 출처마다 따로라, 그 화면에 문제가 생겨도 앱의 로그인에 닿지 않는다. 그래서 로그인 자료를 다루는 함수(`auth-handoff`·`public-policy-drive`·`_shared/web-cors.ts`)에는 블로그·공유 주소를 넣지 않는다.
+
+`bokdoong.com`의 블로그 넘김을 301이 아니라 302로 둔 까닭: 301은 브라우저가 영구히 기억해 되돌릴 수 없다.
+
+## 3. 옛 폰 앱·PC 앱
+
+**문제.** 폰 앱 0.5.70 이하는 `workonplus.com`에서 시작하고, `bokdoong.com`의 앱 주소를 만나면 앱이 스스로 `workonplus.com`으로 바꿔 연다(`ShellRules.movedToHome`). `workonplus.com`을 `bokdoong.com`으로 넘기면 둘이 끝없이 오가고, 안내를 보이면 앱이 안내 한 장에 갇힌다.
+
+**고른 방법.** 요청의 User-Agent에 폰 앱 표시(`KPTUAndroid/<숫자>.<숫자>.<숫자>`)가 있으면 `workonplus.com`이 앱을 지금 그대로 내준다. 넘기지도, 안내를 보이지도 않는다.
+
+- **판 번호를 비교하지 않는다.** 새 판은 처음부터 `bokdoong.com`을 열어 여기 오지 않는다. '0.5.70까지만'으로 잘랐다가 새 주소로 옮기지 않은 0.5.71이 나가면 그 폰이 갇힌다.
+- **보안에 영향이 없다.** 이 표시로 갈리는 것은 누구나 받을 수 있는 정적 파일을 앱으로 주느냐 안내로 주느냐뿐이다. 로그인과 자료 권한은 Supabase가 보고, 이 표시를 믿지 않는다.
+- **로그인.** 폰 앱의 로그인은 폰의 브라우저에서 열린 뒤 `workonplus.com/work/app/native-callback.html`로 돌아온다. 브라우저에는 앱 표시가 없으므로 이 화면과 그 스크립트는 누구에게나 내준다. Supabase Redirect URLs의 `workonplus.com` 줄도 남긴다.
+- **구글 연결.** 브라우저에서 `bokdoong.com` 화면으로 돌아온 뒤 그 화면이 앱을 다시 연다(`calendar-return-bridge.js`). 마무리는 연결을 시작한 앱 화면이 하므로 주소가 달라도 된다.
+- **쓰기.** Edge 함수가 `https://workonplus.com` 출처를 계속 받는다.
+- **아주 옛 판(0.5.16 이하)**은 `bokdoong.com`에서 시작한다. ② 뒤에는 그 주소가 다시 앱이라 안내 대신 앱이 열린다.
+
+**PC 앱(바구니).** 브라우저로 앱을 여는 단추와 파일을 주고받는 문(127.0.0.1)만 있고, 자기 로그인은 우리 주소와 상관없다. 문이 받는 출처에 `https://bokdoong.com`이 이미 있어(`PcDoor.AllowedOrigins`) 새 주소의 앱과 바로 이어진다. [앱 열기] 단추는 새 판 전까지 `workonplus.com` 안내를 거친다.
+
+**이미 열어 둔 브라우저 탭.** `workonplus.com`에서 열어 둔 탭은 화면 파일과 서버 함수를 계속 쓸 수 있어 쓰던 글을 저장할 수 있다. 다시 열 때 안내가 보인다.
+
+**한계.** 옛 폰 앱은 `workonplus.com` 링크만 스스로 받는다. 봇 [열기] 같은 새 `bokdoong.com` 링크는 새 판을 깔기 전까지 폰의 브라우저에서 열린다(5절 2단계의 `tg-bot` 순서 참고).
+
+## 4. 주소와 이름을 박아 둔 곳
+
+| 곳 | 처리 |
+| --- | --- |
+| Worker `cloudflare/bokdoong-router.mjs`·`wrangler.toml`, 배포 확인 `cloudflare-worker-deploy.yml`, `scripts/cloudflare-check-urls.mjs`·`check-pages-build.mjs` | ①·② |
+| `share-page-read` 허용 출처 | ① `blog.`·`share.bokdoong.com` 더함. `bokdoong.com`은 옛 블로그 자리라 남김(6절에서 뺌) |
+| `_shared/web-cors.ts`, `auth-handoff`, `public-policy-drive` 허용 출처 | `https://bokdoong.com`이 **이미 있음** — 더할 것 없음. `workonplus.com`은 옛 폰 앱 때문에 남김 |
+| `public-policy-drive` `APP_URL`(구글 연결 뒤 돌아갈 화면) | ② `bokdoong.com` |
+| `tg-bot` 앱 주소 기본값(`index.ts`, `_shared/tg-bot/core.mjs`) | ② `bokdoong.com`. 환경 변수 `TG_BOT_APP_URL`이 있으면 그 값이 먼저다 |
+| `google-calendar`·`google-tasks` | 바꿀 것 없음. 출처로 `nojo`·`won` 칸을 만들지만 돌아올 곳은 `public-policy-drive`의 `APP_URL` 하나로 정해져 있다 |
+| 폰 알림(`phone-push`·`meeting-transcribe`·`tg-send`) | 주소 없이 경로(`/work/app/…`)만 보내고 폰 앱이 자기 시작 주소를 붙임 — 바꿀 것 없음 |
+| 원드라이브 `ONEDRIVE_REDIRECT_URI` | 비밀값(저장소에 없음). 문서로는 `https://bokdoong.com/work/app/onedrive-return.html` — 5절에서 확인만 |
+| `app/` `BLOG_ORIGIN`·`SHARE_ORIGIN`·`origin-redirect.js`, `share/index.html` 카드 주소, `blog/` 주석 | ② |
+| `personal/` 아스날 옛 화면 | 이미 `https://bokdoong.com/work/app/arsenal/matches.js` — ② 뒤 그대로 맞음. `personal/portal/`은 어디에서도 내주지 않는 옛 파일 |
+| 로그인 복귀(`app/auth-service.js`) | 연 주소를 따름. 대시보드 줄만(5절) |
+| `about/` 글자 | 이 작업 밖(BRAND-복둥닷컴 ①) |
+| 앱 화면 이름·아이콘 / 폰 앱·PC 앱 | 이 작업 밖(②의 CC151-F / ④의 CC151-H) |
+
+### 서버가 내보내는 이름
+
+바꾼 것(②): 폰 시험 알림 제목, AI 물어보기 안내, 드라이브 읽기용 사본·원장 사본·바구니 줄의 안내 문장, 기록 백업 문서 첫 줄, 닮은 사진 자료 폴더 설명, 텔레그램 '기기' 목록 이름('복둥닷컴 서버'), Claude 연결 서버의 보이는 이름(`title`·`resource_name`)과 도구 설명·오류 글.
+
+**그대로 둔 식별자**(바꾸면 다시 연결하거나 폴더를 옮겨야 함):
+
+| 값 | 자리 | 까닭 |
+| --- | --- | --- |
+| `WORK ON+`, `WORK ON+ 바구니`·`백업`·`편집 백업`·`읽기용 사본`, `.WORK ON+ 휴지통` | `_shared/brand-folders.mjs` `DRIVE_BRAND`, `onedrive-photos/graph.ts` | 사용자 드라이브·원드라이브에 이미 있는 폴더 이름. 바꾸려면 옛 이름 목록과 이름 맞추기를 함께 해야 하는 별도 작업 |
+| `workonplus` | `mcp-read` `SERVER_INFO.name` | Claude 연결이 서버를 알아보는 이름 |
+| Claude 커넥터에 등록한 이름·OAuth client | claude.ai·Supabase 대시보드 | 바꾸면 다시 연결 |
+| `web2_*` DB 함수, `kptu_*` 드라이브 표식, `kptuwork://`, 폰 앱 묶음 이름 | DB·드라이브·폰 앱 | 식별자 |
+| 텔레그램 보내기 미리 보기의 'WORK ON+ → 텔레그램 보내기' 한 줄 | DB 함수(`20261218190000_tg_send_files_db.sql`) | 보이는 글이지만 DB migration이 필요 — 이 작업에서 하지 않음, 따로 할 일 |
+
+## 5. 커맨드센터 운영 순서
+
+되돌리기 ref는 **각 배포 직전 운영에 있던 main 커밋**을 적어 둔다. Edge는 한 번에 하나, `verify_jwt=keep`.
+
+### 0단계. ① merge 전
+
+| 할 일 | 확인 | 되돌리기 |
+| --- | --- | --- |
+| Cloudflare → `bokdoong.com` → DNS에 **`blog`·`share` 이름의 레코드가 없는지** 본다. 있으면 무엇인지 확인하고 지운다 | 두 이름 모두 없음 | — |
+
+`wrangler.toml`의 `custom_domain = true`는 배포할 때 DNS 레코드와 인증서를 **저절로 만든다**(`share.workonplus.com` 때와 같음). 미리 만들 것은 없고, 같은 이름의 레코드가 이미 있을 때만 배포가 멈춘다. `bokdoong.com` 존은 이미 이 Worker가 쓰고 있어 배포 토큰을 바꿀 일도 없다. 요금은 늘지 않는다.
+
+### 1단계. ① 넣기
+
+| 차례 | 할 일 | 확인 | 되돌리기 |
+| --- | --- | --- | --- |
+| 1-1 | ① merge = Worker 자동 배포 | workflow의 'Verify production routes' 초록. 새 인증서가 늦어 `blog.`·`share.` 줄만 실패하면 몇 분 뒤 `workflow_dispatch`로 다시 | 이전 커밋의 Worker 다시 배포. 두 Custom Domain은 대시보드에서 뗌 |
+| 1-2 | Edge `share-page-read` 배포(`expect_unauth_401=false`) | `https://blog.bokdoong.com/`에 게시판과 글이 보임. `https://share.workonplus.com/…` 공유 링크의 앞부분을 `share.bokdoong.com`으로 바꿔 열어도 같은 글이 보임 | 이전 ref로 같은 workflow |
+
+1-2 전에는 `blog.bokdoong.com`이 열리지만 글을 못 읽는다(아직 아무도 쓰지 않는 주소라 괜찮다).
+
+### 2단계. ② 넣기
+
+| 차례 | 할 일 | 확인 | 되돌리기 |
+| --- | --- | --- | --- |
+| 2-1 | Supabase → Authentication → URL Configuration → **Redirect URLs에 `https://bokdoong.com/**` 더하기**. `https://workonplus.com/**`는 지우지 않음(옛 폰 앱) | 두 줄이 모두 있음 | 더한 줄 삭제 |
+| 2-2 | 구글 콘솔 → 브랜딩 → **승인된 도메인에 `bokdoong.com`**(`workonplus.com`은 남김). 홈페이지·처리방침·약관 주소를 `https://bokdoong.com/work/about/…`로 바꾸는 것은 2-3 뒤에. 로그인 콜백은 Supabase 주소라 리디렉션 URI는 바꾸지 않음 | 저장됨. 소유 확인을 물으면 Search Console에 DNS TXT 한 줄 | 도메인 삭제, 주소 원래대로 |
+| 2-3 | ② merge = Pages와 Worker 자동 배포 | 'Verify production routes' 초록 | ② 되돌리기 PR merge(급하면 Cloudflare 이전 버전으로 먼저) |
+| 2-4 | 바로 이어서 Supabase **Site URL**을 `https://workonplus.com/work/app/` → **`https://bokdoong.com/work/app/`**. Claude 연결 동의 화면이 이 값의 출처와 같아야 승인되므로, 늦으면 새 Claude 연결만 실패한다(이미 된 연결은 그대로) | 새로 고침해도 새 값 | 옛 값 |
+| 2-5 | Edge `public-policy-drive` 배포(구글 연결이 새 주소로 돌아옴) | 앱에서 구글 다시 연결 한 번 | 이전 ref |
+| 2-6 | Edge `mcp-read`, `phone-push`, `tg-send`, `ai-assist`, `drive-summary`, `record-backup`, `photo-looks-drive`(이름만 바뀜, 차례 상관없음) | 버전 증가, 비로그인 401 | 이전 ref |
+| 2-7 | Edge `tg-bot`(봇 [열기]가 새 주소). **새 폰 앱을 깐 뒤에** 하면 [열기]가 브라우저를 거치지 않는다. 비밀값 `TG_BOT_APP_URL`이 있으면 그 값도 `https://bokdoong.com/work/app/`로 | 봇의 [열기] 한 번 | 이전 ref, 비밀값 옛 값 |
+| 2-8 | 원드라이브: 비밀값 `ONEDRIVE_REDIRECT_URI`가 `https://bokdoong.com/work/app/onedrive-return.html`이면 **할 일 없음**. `workonplus.com`이면 302로 이어져 그대로 되지만, Azure 앱 등록에 새 주소를 더한 뒤 비밀값을 바꾼다 | 원드라이브 다시 연결 한 번 | 비밀값 옛 값(Azure 옛 줄은 지우지 않음) |
+
+2-3과 2-5 사이에 구글 연결을 해도 끊기지 않는다: 옛 함수가 `workonplus.com`으로 돌려보내면 Worker가 `#` 뒤 표까지 그대로 `bokdoong.com`으로 넘긴다. 다만 연결을 옛 주소에서 시작했으면 새 주소에 로그인이 없어 처음부터 다시 눌러야 한다.
+
+### 3단계. 확인
+
+| 어디서 | 무엇 |
+| --- | --- |
+| 브라우저 | `bokdoong.com` → 로그인 → 홈. 쓰기 한 번. `workonplus.com` → 안내 → 단추 → 같은 화면 |
+| **옛 폰 앱(0.5.70)** | 그대로 열리고, 로그아웃 뒤 다시 로그인되고, 할 일 하나를 저장할 수 있음. **새 판을 깔기 전에** 본다 |
+| 새 폰 앱 | `bokdoong.com`으로 시작, 한 번 다시 로그인 |
+| 링크 | 이미 보낸 공유 링크·짧은 주소·블로그 글이 열림. 새로 만든 공유 링크는 `share.bokdoong.com` |
+| PC | 바구니 앱의 '내 PC'가 새 주소의 앱에서 보임 |
+
+앱의 새 판(④, CC151-H)은 **2-3 뒤에만** 내보낸다. 그 전에는 `bokdoong.com`이 앱이 아니다.
+
+### 되돌리기 (② 전체)
+
+① 이전 Worker 버전 → ② Site URL 옛 값 → ③ `public-policy-drive`·`tg-bot` 이전 ref → ④ ② 되돌리기 PR merge. ①(새 두 주소)은 남겨 둔다: 그사이 `share.bokdoong.com`·`blog.bokdoong.com`으로 나간 링크가 계속 열린다. 새 폰 앱을 이미 냈으면 되돌리지 말고 앞으로 고친다(그 앱은 `bokdoong.com`에서 시작한다).
+
+## 6. 나중에 정리할 것
+
+- `share-page-read` 허용 출처에서 `https://bokdoong.com` 빼기(②가 굳은 뒤. 앱 출처는 이 함수에 필요 없음).
+- 옛 폰 앱을 쓰는 기기가 없어지면 `workonplus.com`의 폰 앱 예외와 Redirect URLs의 `workonplus.com` 줄.
+- `google-calendar`·`google-tasks`의 쓰지 않는 `nojo`·`won` 칸.
+- **`workonplus.com`·`nojoplus.com` 도메인은 해지하지 않는다.** 이미 나간 공유 링크와 옛 폰 앱이 쓴다.

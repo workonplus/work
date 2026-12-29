@@ -43,7 +43,7 @@ import {hasDoc,sameRecord,recordPatch} from './record-doc.mjs';
 import {takeBasketReturn} from './basket-note-tasks.js';
 import {openRecordSheet} from './record-sheet.js'; // RECORD-기록하나로: 기록 ⋯ [메모] 창
 import {fitHeight} from './auto-grow.js'; // UI-줄입력늘어나기
-import {word} from './brand/brand.mjs';
+import {word, APP_NAME, appName} from './brand/brand.mjs';
 import {quickAct,freshRead} from './quick-act.js'; // 요청 3885 묶음 7: 사업영역 순서·완료·보관·복구는 누르면 화면부터 바꾸고 서버는 뒤에서
 import {readPlaceWorkNotes,placeNoteRowHtml,bindPlaceNotes,mixByDate} from './work-notes-place.js'; // WORKNOTE PR-4(요청 4393): 자료 칸의 업무 메모 노트
 import {installDragEdgeScroll} from './drag-edge-scroll.js';
@@ -301,7 +301,7 @@ async function reloadMilestoneCalendars(isCurrent=()=>true){
 }
 function rollbackMessage(stage,error,link={}){
   console.error('project milestone rollback failed',{stage,calendarId:link.calendarId||null,eventId:link.eventId||null,error});
-  return stage+word(' 되돌리기에도 실패해 Google Calendar와 WORK ON+가 불일치할 수 있습니다. 일정을 직접 확인해 주세요.')
+  return stage+word` 되돌리기에도 실패해 Google Calendar와 ${appName('이')} 불일치할 수 있습니다. 일정을 직접 확인해 주세요.`
 }
 function openModal(id,{trigger=document.activeElement,initialFocus=null}={}){const m=$('#'+id);if(!m)return;const wasHidden=m.classList.contains('hidden');m.classList.remove('hidden');m.setAttribute('aria-hidden','false');if(wasHidden)window.KPTUA11y?.dialog.activate(m,{trigger,initialFocus:initialFocus||MODAL_FOCUS[id]||null,onRequestClose:()=>m.querySelector(`[data-ps3-close="${id}"]`)?.click()})}
 function closeModal(id){const m=$('#'+id);if(!m)return;closeSaveEditor(id);m.classList.add('hidden');m.setAttribute('aria-hidden','true');if(id==='ps3DetailModal'&&docked()){$('#ps3DetailPane')?.classList.remove('has-project');paintSelection();return}window.KPTUA11y?.dialog.deactivate(m,{restoreFocus:true,fallbackFocus:id==='ps3DetailModal'?'#newProjectBtn':null})}
@@ -837,7 +837,7 @@ async function compensateMilestone(r,error){
     if(!sameSaveSession(r.editor))return true;
     if(result?.ok!==true||(!r.createdGoogle&&(!validGoogleAddress(result.event,a.address)||!googleMatchesPayload(result.event,body))))throw new Error('되돌린 결과를 확인하지 못했어요.');
     a.compensation='confirmed';a.googleState=r.createdGoogle?'compensated':'idle';a.googleCurrent=r.createdGoogle?null:r.googleBefore;a.needsReview=r.createdGoogle;
-    saveNotice(r.editor,word('WORK ON+ 저장이 거절되어 ')+(r.createdGoogle?'생성한 Google 일정을':'Google Calendar 변경을')+' 되돌렸습니다. 입력은 유지했습니다.',{confirm:r.createdGoogle});
+    saveNotice(r.editor,word`${APP_NAME} 저장이 거절되어 `+(r.createdGoogle?'생성한 Google 일정을':'Google Calendar 변경을')+' 되돌렸습니다. 입력은 유지했습니다.',{confirm:r.createdGoogle});
   }catch(rollbackError){if(sameSaveSession(r.editor)){a.compensation='unknown';a.googleState='unknown';a.needsReview=true;saveNotice(r.editor,word('되돌린 결과를 확인하지 못했어요. Google 일정과 사업영역 기록을 확인해 주세요. ')+rollbackMessage('Google Calendar',rollbackError,{calendarId:a.address.calendarId,eventId:a.address.eventId}),{confirm:true})}}
   return true;
 }
@@ -901,8 +901,8 @@ async function delMilestone(){
       }catch(localError){
         let restored=null;
         try{restored=await createGoogleMilestone(calendarId,body)}catch(e){throw new Error((localError.message||localError)+' '+rollbackMessage('Google Calendar',e,{calendarId,eventId:googleEventId}))}
-        try{await restoreMilestoneSnapshot(snapshot,restored.id)}catch(e){throw new Error((localError.message||localError)+' '+rollbackMessage(word('WORK ON+ 주요 일정'),e,{calendarId,eventId:restored.id}))}
-        throw new Error(word('WORK ON+ 삭제에 실패해 Google Calendar 일정을 복원했습니다: ')+(localError.message||localError))
+        try{await restoreMilestoneSnapshot(snapshot,restored.id)}catch(e){throw new Error((localError.message||localError)+' '+rollbackMessage(word`${APP_NAME} 주요 일정`,e,{calendarId,eventId:restored.id}))}
+        throw new Error(word`${APP_NAME} 삭제에 실패해 Google Calendar 일정을 복원했습니다: `+(localError.message||localError))
       }
     }catch(e){st.textContent=e.message||String(e);button.disabled=false;return}
   }else{

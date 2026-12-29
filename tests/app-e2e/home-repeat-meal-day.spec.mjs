@@ -130,6 +130,20 @@ test("412: 바꾸기 — '하루'가 저장된 뒤 아침·점심은 휴지통(�
   expect(f.errors).toEqual([]);
 });
 
+test('412: 뺄 끼니가 아직 저장 중(답이 오기 전)일 때 바꾸기 — 그 끼니도 휴지통으로 간다', async ({ page }) => {
+  const f = await boot(page, 412, 915);
+  let go; f.state.entryHold = new Promise(done => { go = done; });
+  const box = await openDay(page);
+  await slotBtn(box, 'lunch').click(); await paste(box);
+  await expect(box.locator('[data-meal-save]')).toHaveAttribute('data-save-state', 'busy'); // 저장 중
+  await slotBtn(box, 'day').click(); await paste(box);
+  await ask(page).getByRole('button', { name: '바꾸기' }).click();
+  f.state.entryHold = null; go();
+  await expect.poll(() => f.state.entries.map(e => [e.data.slot, !!e.deleted_at])).toEqual([['lunch', true], ['day', false]]);
+  await expect(box.locator('[data-meal-total]')).toHaveText(/^10월 5일 1,000kcal/);
+  expect(f.errors).toEqual([]);
+});
+
 test('412: 저장한 점심 기록을 하루로 옮기기 — 그 줄 끼니만 바뀌고(음식·사진 그대로) 다시 불러와도 하루, 다른 끼니가 있으면 묻고 취소하면 그대로', async ({ page }) => {
   const old = { name: '가상 맥주', amount: '2병', kcal: 300, carb_g: 24, protein_g: 2, fat_g: 0 };
   const f = await boot(page, 412, 915, { entries: [E('l1', 'm', PASTDAY, 'meal', { slot: 'lunch', items: [old] })] });

@@ -53,7 +53,7 @@ async function mock(page, state) {
     if (path === '/rest/v1/app_workspaces') return ok([state.workspace]);
     if (path === '/rest/v1/app_documents' && req.method() === 'GET') {
       const m = url.searchParams.get('meeting_id');
-      return ok(m ? state.docs.filter(d => 'eq.' + d.meeting_id === m) : state.docs);
+      return ok(m ? state.docs.filter(d => (m === 'not.is.null' ? d.meeting_id != null : 'eq.' + d.meeting_id === m)) : state.docs);
     }
     if (path === '/rest/v1/app_meetings' && req.method() === 'GET') {
       const id = url.searchParams.get('id') || '';

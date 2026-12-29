@@ -28,7 +28,7 @@ const WRITES = [
   {id: 'w2', called_at: '2026-11-28T01:10:00Z', kind: 'org_record', action: 'create', chars_before: 0, chars_after: 80, undone_at: '2026-11-28T01:15:00Z'},
 ];
 
-async function boot(page, {settings = 'row', row = ROW, logs = LOGS, monthCount = 42, details = null, consent = null, features = [], writes = WRITES, undo = null, noReadingColumn = false} = {}) {
+async function boot(page, {settings = 'row', row = ROW, logs = LOGS, monthCount = 42, details = null, consent = null, features = [], writes = WRITES, undo = null, undoExt = {}, noReadingColumn = false} = {}) {
   const state = {patches: [], consents: [], errors: [], undos: [], writeReads: 0, current: row ? {...row} : null};
   page.on('pageerror', e => state.errors.push(e.message));
   await page.route('https://claude.ai/**', route => route.fulfill({status: 200, contentType: 'text/html', body: '<p>claude</p>'}));
@@ -41,7 +41,8 @@ async function boot(page, {settings = 'row', row = ROW, logs = LOGS, monthCount 
     else if (path === '/rest/v1/app_mcp_write_log') { state.writeReads++; data = method === 'GET' ? writes : {message: 'no'}; if (method !== 'GET') status = 403; }
     else if (path === '/rest/v1/rpc/app_mcp_attach_undone') { state.undos.push({attach: JSON.parse(req.postData() || '{}')}); data = {ok: true}; }
     else if (path === '/functions/v1/document-actions' && method === 'POST') { state.undos.push({trash: JSON.parse(req.postData() || '{}')}); data = {ok: true, detached: true, drive: 'trashed'}; }
-    else if (path === '/rest/v1/rpc/app_mcp_write_undo_ext') { state.undos.push({ext: JSON.parse(req.postData() || '{}')}); data = {ok: true}; }
+    else if (path === '/rest/v1/rpc/app_mcp_write_undo_ext') { state.undos.push({ext: JSON.parse(req.postData() || '{}')}); const hit = writes.find(w => w.id === state.undos.at(-1).ext.p_log_id); if (hit) hit.undone_at = '2026-12-29T03:00:00Z'; data = {ok: true, ...undoExt}; }
+    else if (path === '/functions/v1/basket-files' && url.searchParams.get('action') === 'photo-prune') { state.undos.push({prune: JSON.parse(req.postData() || '{}').file_ids}); data = {ok: true, action: 'photo-prune', trashed: 1, kept: 0, failed: 0, unknown: 0}; }
     else if (path === '/rest/v1/rpc/app_mcp_write_undo') {
       state.undos.push(JSON.parse(req.postData() || '{}'));
       if (undo) { status = 400; data = {code: '40001', message: undo}; } else data = {ok: true};
@@ -501,5 +502,37 @@ test('업무 자료에 바로 올린 줄(설계 15절): 되돌리기는 휴지�
   await page.locator('.kptu-ask-actions button', {hasText: '되돌리기'}).click();
   await expect.poll(() => state.undos.length).toBe(1);
   expect(state.undos).toEqual([{ext: {p_log_id: 'd1'}}]);
+  expect(state.errors).toEqual([]);
+});
+
+test('식사·식물 기록을 올린 줄(설계 16절): 이름과 사진 수가 보이고, 되돌리기는 새 되돌리기 RPC 하나와 뗀 일기 사진 정리만', async ({page}) => {
+  const base = {action: 'attach', chars_before: null, chars_after: null, undone_at: null, target_id: '70000000-0000-4000-8000-000000000003'};
+  const photo = id => ({drive_file_id: id, mime_type: 'image/jpeg', size_bytes: 204800});
+  const writes = [
+    {...base, id: 'm1', kind: 'habit', called_at: '2026-12-29T02:30:00Z', files: [photo('p1'), photo('p2')], file_bytes: 409600},
+    {...base, id: 'm2', kind: 'habit', called_at: '2026-12-29T02:20:00Z', files: [], file_bytes: null},
+    {...base, id: 'g1', kind: 'plant_record', called_at: '2026-12-29T02:10:00Z', files: [photo('p3')], file_bytes: 204800},
+    {...base, id: 'g2', kind: 'plant_record', called_at: '2026-12-29T02:00:00Z', files: null, file_bytes: null, target_id: null},
+  ];
+  const state = await boot(page, {row: {...ROW, write_enabled: true}, features: ['mcp_write'], writes, undoExt: {photos: ['p1', 'p2']}});
+  await openProfile(page);
+  const p = panel(page);
+  await p.locator('[data-mw-log] > summary').click();
+  const rows = p.locator('[data-mw-log] .mr-log li');
+  await expect(rows).toHaveCount(4);
+  for (const [i, words] of [['식사 기록 올림', '사진 2장 · 400 KB'], ['식사 기록 올림', '사진 없음'], ['식물 기록 올림', '사진 1장 · 200 KB'], ['식물 기록 올림', '저장 못 함']].entries()) for (const word of words) await expect(rows.nth(i)).toContainText(word);
+  await expect(rows.nth(3).locator('[data-mw-undo]')).toHaveCount(0);
+  await p.locator('[data-mw-undo="m1"]').click();
+  await expect(page.locator('.kptu-ask')).toContainText('Claude가 올린 식사 기록을 되돌릴까요?');
+  await page.locator('.kptu-ask-actions button', {hasText: '되돌리기'}).click();
+  await expect(rows.nth(0)).toContainText('되돌림');
+  await expect(rows.nth(0).locator('[data-mw-undo]')).toHaveCount(0);
+  await expect.poll(() => state.undos).toEqual([{ext: {p_log_id: 'm1'}}, {prune: ['p1', 'p2']}]);
+  await expect(p.locator('[data-mw-undo="g1"]')).toBeEnabled();
+  await p.locator('[data-mw-undo="g1"]').click();
+  await expect(page.locator('.kptu-ask')).toContainText('식물 기록을 되돌릴까요?');
+  await page.locator('.kptu-ask-actions button', {hasText: '되돌리기'}).click();
+  await expect(rows.nth(2)).toContainText('되돌림');
+  expect(state.undos.at(-1)).toEqual({ext: {p_log_id: 'g1'}});
   expect(state.errors).toEqual([]);
 });

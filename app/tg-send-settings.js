@@ -7,6 +7,7 @@
 // - TGSEND2 PR4(요청 4636): 맨 위는 '보낼 글 확인' 칸(tg-confirm.js). 그 칸을 먼저 그린 뒤 아래를 그린다(늦게 끼어들어 밀지 않게).
 //   '늘 WORK ON+에서 확인'은 서버 설정(app_tg_send_always_set) — 누르면 바로 바뀌고, 저장하지 못하면 되돌린다.
 // - 상태를 받은 뒤 한 번에 그린다(RC5-01). 다시 그리기가 입력 중인 칸 값·초점을 빼앗지 않게 입력칸은 단계가 바뀔 때만 새로 그린다.
+import {APP_NAME} from './brand/brand.mjs';
 import {tgState, summaryText, phoneValue, codeValue, errorText, sendLine} from './tg-send-model.mjs';
 import {myFeatures} from './my-features.js';
 import {formatSeoulTime} from './meeting-time.js';
@@ -57,7 +58,7 @@ export function mountTgSendSettings(host, {rt = window.KPTURuntime, onSummary} =
       return groupHtml([
         fieldRow({id: 'tgsPhone', label: '전화번호', type: 'tel', mode: 'tel', auto: 'tel', hint: '+82 10…'}),
         actionRow({label: '코드 받기', attrs: {'data-tgs-start': true}, disabled: busy || !s.ready, busy}),
-      ], {title: '연결하기'}) + noteHtml(s.ready ? '내 텔레그램 계정으로 Claude가 1:1로 보내요 · 텔레그램 기기 목록에 WORK ON+ 서버로 보여요' : '서버 준비가 아직 안 됐어요(관리자 설정 필요)');
+      ], {title: '연결하기'}) + noteHtml(s.ready ? `내 텔레그램 계정으로 Claude가 1:1로 보내요 · 텔레그램 기기 목록에 ${APP_NAME} 서버로 보여요` : '서버 준비가 아직 안 됐어요(관리자 설정 필요)');
     }
     return '';
   }
@@ -94,7 +95,7 @@ export function mountTgSendSettings(host, {rt = window.KPTURuntime, onSummary} =
     main.innerHTML = groupHtml([
       infoRow({label: '연결', sum: s.status === 'connected' ? (s.name ? `연결됨 · ${s.name}` : '연결됨') : s.status === 'off' ? '연결 안 됨' : '연결하는 중', sumAttrs: {'data-tgs-state': s.status}}),
       s.status === 'connected' && s.connectedAt ? infoRow({label: '연결한 날', sum: day(s.connectedAt)}) : '',
-      s.status === 'connected' && waitingNow()?.allowed ? switchRow({label: '늘 WORK ON+에서 확인', desc: '꺼 두어도 새 사람이나 6명 넘게 보낼 때는 여기서 확인해요', checked: waitingNow().always, attrs: {'data-tgs-always': true}}) : '',
+      s.status === 'connected' && waitingNow()?.allowed ? switchRow({label: `늘 ${APP_NAME}에서 확인`, desc: '꺼 두어도 새 사람이나 6명 넘게 보낼 때는 여기서 확인해요', checked: waitingNow().always, attrs: {'data-tgs-always': true}}) : '',
       s.status === 'connected' ? actionRow({label: '연결 끊기', danger: true, disabled: busy, attrs: {'data-tgs-disconnect': true}}) : '',
     ]) + `<div data-tgs-step>${stepHtml(s)}</div>`
       + `<p class="sl-status sl-error mr-error" role="alert" data-tgs-error${error ? '' : ' hidden'}>${esc(error)}</p>`
@@ -155,7 +156,7 @@ export function mountTgSendSettings(host, {rt = window.KPTURuntime, onSummary} =
     }
     const off = t.closest?.('[data-tgs-disconnect]');
     if (off && !busy) {
-      if (!(await askConfirm(off, {text: '텔레그램 보내기 연결을 끊을까요?', note: '텔레그램 기기 목록에서도 WORK ON+ 서버가 빠져요. 보낸 글 기록은 남아요.', ok: '연결 끊기', danger: true}))) return;
+      if (!(await askConfirm(off, {text: '텔레그램 보내기 연결을 끊을까요?', note: `텔레그램 기기 목록에서도 ${APP_NAME} 서버가 빠져요. 보낸 글 기록은 남아요.`, ok: '연결 끊기', danger: true}))) return;
       await act('disconnect', {});
     }
   });

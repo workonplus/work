@@ -188,6 +188,9 @@ jobs:
       # CI-사용지도: main 전체 실행(usage=true)일 때만 시험마다 불러온 app/ 파일을 적는 기록기를 붙인다(scripts/ci/e2e-usage-preload.cjs,
       # 시험 코드·결과·판정은 그대로, 기록이 실패해도 시험은 그대로). PR 실행에는 붙지 않는다(두 값 모두 빈칸).
       - name: Run browser regression suite (complete or related specs)
+        id: suite
+        # merge 줄에서만 실패를 넘기고, 바로 아래 두 단계(맡은 시험 확인 → 떨어진 시험만 한 번 더)가 판정한다.
+        continue-on-error: ${{ github.event_name == 'merge_group' }}
         env:
           PLAYWRIGHT_JSON_OUTPUT_FILE: /tmp/e2e-result.json
           E2E_SPECS: ${{ needs.changes.outputs.specs }}
@@ -203,6 +206,20 @@ jobs:
 
       - name: Check this shard ran exactly its planned tests
         run: node scripts/ci/e2e-shard.mjs verify /tmp/e2e-shard.json /tmp/e2e-result.json
+
+      # CI-줄한번더(2026-12-29 사용자 결정): merge 줄에서 떨어진 시험이 갈래마다 3개 이하면 그 시험만 한 번 더 돌린다.
+      # 또 떨어지면 이 단계가 실패해 전처럼 막는다. 통과한 시험은 flaky-record.yml이 흔들림으로 적는다(scripts/ci/e2e-retry.mjs).
+      - name: Run failed tests once more (merge queue only)
+        if: github.event_name == 'merge_group' && steps.suite.outcome == 'failure'
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_FILE: /tmp/e2e-retry-result.json
+          E2E_SPECS: ${{ needs.changes.outputs.specs }}
+        run: |
+          set -euo pipefail
+          node scripts/ci/e2e-retry.mjs plan /tmp/e2e-result.json /tmp/e2e-retry-plan.json /tmp/e2e-retry-grep.txt
+          # shellcheck disable=SC2086
+          ./node_modules/.bin/playwright test $E2E_SPECS --browser=chromium --workers=1 --output=/tmp/e2e-retry-results --reporter=line,json --grep "$(cat /tmp/e2e-retry-grep.txt)"
+          node scripts/ci/e2e-retry.mjs check /tmp/e2e-retry-plan.json /tmp/e2e-retry-result.json
 
       # OPS-CI속도(V88-C1): 전체 실행이면 이 갈래의 파일별 시험 시간을 작게 줄여 실행 기록(로그) 한 줄로 남긴다.
       # 갈래 나누기 균형용 기록(scripts/ci/e2e-timings.json)을 새로 만들 때 이 줄들을 모아 쓴다(node scripts/ci/e2e-shard.mjs merge).
@@ -269,7 +286,7 @@ jobs:
           retention-days: 14
 
       - name: Upload Playwright report on failure
-        if: failure()
+        if: failure() || steps.suite.outcome == 'failure'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: app-e2e-report-${{ matrix.shardIndex }}

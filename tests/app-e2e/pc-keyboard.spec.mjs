@@ -11,15 +11,15 @@ async function open(page,width=1280){
 
 test('⑤ PC 1280: 브라우저 탭 제목은 지금 화면 이름',async({page})=>{
  const errors=await open(page);
- await expect(page).toHaveTitle('홈 · WORK ON+');
+ await expect(page).toHaveTitle('홈 · 복둥닷컴');
  // NAV-조직사업합침: [조직·사업] → 큰 탭 [사업 관리]. 탭 제목은 그 탭(화면) 이름.
  await nav(page).getByRole('link',{name:'조직·사업',exact:true}).click();await expect(page.locator('#teamView')).toBeVisible();
- await expect(page).toHaveTitle('조직 관리 · WORK ON+');
+ await expect(page).toHaveTitle('조직 관리 · 복둥닷컴');
  await nav(page).locator('[data-nav-sub="team"] [data-view="meetings"]').click();await expect(page.locator('#meetingsView')).toBeVisible(); // NAV-조직사업하위줄: PC는 왼쪽 메뉴 하위 줄
- await expect(page).toHaveTitle('사업 관리 · WORK ON+');
+ await expect(page).toHaveTitle('사업 관리 · 복둥닷컴');
  await nav(page).getByRole('link',{name:'할 일',exact:true}).click();await expect(page.locator('#tasksView')).toBeVisible();
- await expect(page).toHaveTitle('할 일 · WORK ON+');
- await page.goBack();await expect(page.locator('#meetingsView')).toBeVisible();await expect(page).toHaveTitle('사업 관리 · WORK ON+');
+ await expect(page).toHaveTitle('할 일 · 복둥닷컴');
+ await page.goBack();await expect(page.locator('#meetingsView')).toBeVisible();await expect(page).toHaveTitle('사업 관리 · 복둥닷컴');
  expect(errors).toEqual([]);
 });
 
@@ -111,7 +111,7 @@ test('② PC 1280: 목록 ↑↓는 위·아래 줄로, role="button" 줄의 Ent
 
 test('폰 412: 탭 제목만 바뀌고 하단 탭·메뉴 판은 단추 그대로',async({page})=>{
  const errors=await open(page,412);
- await expect(page).toHaveTitle('홈 · WORK ON+');
+ await expect(page).toHaveTitle('홈 · 복둥닷컴');
  await expect(page.locator('.mobile-tabs button[data-view="team"]')).toBeVisible(); // NAV-조직사업합침: [조직·사업]
  await expect(page.locator('[data-skip-main]')).not.toBeInViewport();
  expect(errors).toEqual([]);

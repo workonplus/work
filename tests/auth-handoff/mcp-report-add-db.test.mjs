@@ -38,7 +38,7 @@ function last(fname,sig){
 }
 const cut=(f,from,to)=>{const s=src(f),i=s.indexOf(from);assert.ok(i>=0,from);const j=s.indexOf(to,i);assert.ok(j>i,to);return s.slice(i,j+to.length);};
 const BOTF='20261226000000_tg_bot_db.sql',CLI='20261217180000_mcp_clients.sql',NTP='20261211080000_note_properties.sql';
-const logCheck=kind=>cut(kind==='action'?BOTF:kind==='tool'?'20270110000000_mcp_library_add.sql':'20261229090000_cloth_care_mcp.sql',`alter table public.app_mcp_write_log add constraint app_mcp_write_log_${kind}_check`,';');
+const logCheck=kind=>cut(kind==='action'?BOTF:kind==='tool'?'20270115000000_mcp_life_add.sql':'20261229090000_cloth_care_mcp.sql',`alter table public.app_mcp_write_log add constraint app_mcp_write_log_${kind}_check`,';');
 const owner=(table,pol)=>`alter table public.${table} enable row level security;
   create policy ${pol} on public.${table} for all to authenticated using (private.app_is_workspace_owner(workspace_id)) with check (private.app_is_workspace_owner(workspace_id));`;
 const prereq=`
