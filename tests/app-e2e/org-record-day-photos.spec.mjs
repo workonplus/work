@@ -79,6 +79,10 @@ for(const width of [412,1280]){
    await line(page).locator('[data-tp-open]').click();
    await expect(line(page).locator('[data-tp-item]')).toHaveCount(3);
    await expect(line(page).locator('[data-tp-head]')).toHaveText('같은 날 사진 3장');
+   // 칸은 입력 칸 폭 전체를 쓴다([오늘 ▾] 너비로 찌그러져 글이 안 보이고 사진이 점만 하던 것).
+   const wide=await page.evaluate(()=>{const w=s=>document.querySelector(s).getBoundingClientRect().width,h=document.querySelector('#wdTimePhotos [data-tp-head]');return{line:w('#wdTimePhotos')/w('#wdInboxText'),item:w('#wdTimePhotos [data-tp-item]'),head:h.clientWidth>0&&h.scrollWidth<=h.clientWidth}});
+   expect(wide.line).toBeGreaterThan(.95);expect(wide.item).toBeGreaterThan(44);expect(wide.head).toBe(true);
+   if(process.env.CAPTURE_DIR)await page.screenshot({path:`${process.env.CAPTURE_DIR}/org-day-photos-${width}.png`});
    await line(page).locator('[data-tp-item]').nth(0).click();
    await line(page).locator('[data-tp-item]').nth(2).click();
    await expect(line(page).locator('[data-tp-attach]')).toHaveText('붙이기 2');
