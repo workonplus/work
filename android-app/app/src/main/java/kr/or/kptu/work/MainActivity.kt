@@ -245,6 +245,8 @@ class MainActivity : ComponentActivity() {
         metaRead = null
         if (ids != null) readMeta(ids)
     }
+    /** 사진 장소별 보기(이슈 #5455) [지금 읽기]: 같은 '사진 위치 정보' 허락을 묻고, 허락하면 바로 읽는다. 거절하면 그대로 알리기만 한다. */
+    private val placesLocation = registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> readPlaces() }
     private var metaChanges: List<PhotoMetaRules.Change>? = null
     private var metaList: List<PhoneMediaRules.Media> = emptyList()
     private val metaWrite = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
@@ -369,6 +371,8 @@ class MainActivity : ComponentActivity() {
         BackUpload.listener = upListener
         // S73-132 PHOTO-찾는말 ④: 폰 사진 찾는 말 만들기(기본 켬) 주기 작업을 맞춘다(켜져 있으면 걸고, 꺼져 있으면 지움).
         WidgetGuard.run { PhotoWords.sync(applicationContext) }
+        // 사진 장소별 보기(이슈 #5455): 폰 사진 위치 모아 두기(충전 중·화면 꺼짐일 때만, 폰 안에만).
+        WidgetGuard.run { PhotoPlaces.sync(applicationContext) }
         // PHOTO-사람 ③: 폰이 얼굴을 찾아 올리는 주기 작업(github 판만, 서버 허용 photo_people이 꺼진 계정은 작업이 스스로 쉰다).
         WidgetGuard.run { PhotoPeople.sync(applicationContext) }
         // 앱 안 녹음 삭제(2026-12-09 사용자 결정): 옛 판이 만든 '녹음' 알림 종류를 폰 설정의 알림 목록에서도 지운다. 녹음 파일은 건드리지 않는다.
@@ -1372,6 +1376,11 @@ class MainActivity : ComponentActivity() {
             startPick(pick)
             return
         }
+        if (data == PhotoPlacesRules.READ) {
+            photoReply = reply
+            startPlaces()
+            return
+        }
         val text = PhotoTextRules.message(data)
         if (text != null) {
             photoReply = reply
@@ -1611,6 +1620,26 @@ class MainActivity : ComponentActivity() {
             }
             is PhotoMetaRules.Message.Write -> startMetaWrite(m.changes)
             else -> postPhotos(PhotoMetaRules.doneMessage(false, 0, error = "bad"))
+        }
+    }
+
+    private fun startPlaces() {
+        if (!PhotoPlaces.available || PhoneMedia.access(this) == PhoneMediaRules.Access.NONE || PhotoMeta.locationAllowed(this)) return readPlaces()
+        try {
+            placesLocation.launch(android.Manifest.permission.ACCESS_MEDIA_LOCATION)
+        } catch (_: Exception) {
+            readPlaces()
+        }
+    }
+
+    private fun readPlaces() {
+        if (!PhotoPlaces.ready(this)) {
+            postPhotos(PhotoPlacesRules.sayMessage(PhotoMeta.locationAllowed(this), false, 0, 0))
+            return
+        }
+        val activity = java.lang.ref.WeakReference(this)
+        PhotoPlaces.readNow(applicationContext) { text ->
+            activity.get()?.let { a -> a.ui.post { if (a.alive) a.postPhotos(text) } }
         }
     }
 

@@ -230,6 +230,13 @@
 - 글자 인식은 찾는 말 만들기에 이미 묶인 ML Kit 한국어 모델을 그대로 쓴다(새 라이브러리·모델·권한 없음, 네트워크 안 씀). 긴 변 3200까지만 풀어 읽는다. 사람이 누를 때 한 장만 읽고, 사진·글은 저장·전송·로그하지 않는다.
 - 규칙 `PhotoTextRules`(JVM 시험 `PhotoTextTest`), 읽기 `PhotoText`(github 판만, 플레이 판은 빈 판).
 
+## 폰 사진 위치 모아 두기 (사진 장소별 보기, 이슈 #5455)
+
+- 사진 [달력] '장소' 지도에 폰 사진도 나오게, 폰 안에서 사진 파일의 위치를 읽어 앱 전용 파일 하나(`photo-places.tsv`, 백업에서 빠짐)에 모아 둔다. **사진별 좌표는 서버로 보내지 않고 로그에도 쓰지 않는다.** 앱 안 화면이 물을 때만 다리로 넘긴다.
+- 처음 한 번 모두, 그 뒤에는 고친 시각·크기가 바뀐 사진만 읽는다(`PhotoPlacesRules`, JVM 시험 `PhotoPlacesTest`). 저절로 읽기는 충전 중이고 화면이 꺼져 있을 때만(6시간 주기 작업 `photo-places`), 화면의 [지금 읽기]를 누르면 바로 읽는다.
+- '사진 위치 정보' 허락(이미 있는 권한 `ACCESS_MEDIA_LOCATION`)이 없으면 저절로 읽지 않고, [지금 읽기]를 누를 때만 묻는다. 거절해도 다른 사진 기능은 그대로다. 거두면 모아 둔 좌표도 화면에 넘기지 않는다. 플레이 판에는 없다.
+- 다리 이름과 주고받는 모양은 `docs/design/photo-more-features.md` 4절 ⑤-2 한 곳에 적는다(상태 `places`, `__phone/<열쇠>/places`, `photos:places:read` → `photos:places:`).
+
 ## 폰 사진 찾는 말 만들기 (0.5.36, PHOTO-찾는말 ④)
 
 설계: [docs/design/photo-search-index.md](../docs/design/photo-search-index.md) 4절, 결정 [docs/design/approved/photo-search-index.md](../docs/design/approved/photo-search-index.md).

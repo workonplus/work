@@ -32,6 +32,8 @@ object PhoneMediaRules {
         val screenshot: Boolean,
         /** PHOTO-출처모든칩: 사진첩 폴더(relative_path, 예 'DCIM/Camera/'). 폰 폴더 보기에만 쓰고 밖으로 보내지 않는다. */
         val folder: String = "",
+        /** 고친 시각(초). 사진 위치 기억이 낡았는지 볼 때만 쓰고(PhotoPlacesRules) 밖으로 보내지 않는다. */
+        val modSec: Long = 0L,
     )
 
     enum class Access { FULL, PARTIAL, NONE }
@@ -52,6 +54,8 @@ object PhoneMediaRules {
         data class Ids(val ids: List<Long>, val hide: Set<String> = emptySet()) : Request()
         data class Months(val filter: String, val hide: Set<String> = emptySet()) : Request()
         data class Days(val month: String, val filter: String, val prefer: Set<Long>, val hide: Set<String> = emptySet()) : Request()
+        /** 사진 장소별 보기: 위치를 읽어 둔 폰 사진(PhotoPlacesRules.placesJson). */
+        data class Places(val hide: Set<String> = emptySet()) : Request()
         data class Thumb(val id: Long, val large: Boolean) : Request()
         data class Original(val id: Long) : Request()
         /** __phone 주소이지만 모양(호스트·방법·값)이 틀림 → 400 bad_request. */
@@ -121,7 +125,7 @@ object PhoneMediaRules {
         return (images.orEmpty() + videos.orEmpty()).filter { seen.add(it.id) }
     }
 
-    private val PATH = Regex("^(?:/work/app)?/__phone/([A-Za-z0-9_-]{22,64})/(page|ids|months|days|folders|thumb/([0-9]{1,18})|media/([0-9]{1,18}))$")
+    private val PATH = Regex("^(?:/work/app)?/__phone/([A-Za-z0-9_-]{22,64})/(page|ids|months|days|folders|places|thumb/([0-9]{1,18})|media/([0-9]{1,18}))$")
     private val MONTH = Regex("^[0-9]{4}-(0[1-9]|1[0-2])$")
     private val NUMBER = Regex("^[0-9]{1,18}$")
     private val KEY = Regex("^[A-Za-z0-9_-]{22,64}$")
@@ -151,7 +155,7 @@ object PhoneMediaRules {
         val filter = q["filter"] ?: "all"
         // PHOTO-폴더스위치(0.4.1): hide = 끈 폰 폴더(JSON 글자 배열). 사진 목록·달·날·번호 읽기에서 그 폴더 바로 안 사진을 뺀다.
         val hide = if (q.containsKey("hide")) hideList(q["hide"]) ?: return Request.Bad else emptySet()
-        if (hide.isNotEmpty() && what != "page" && what != "ids" && what != "months" && what != "days") return Request.Bad
+        if (hide.isNotEmpty() && what != "page" && what != "ids" && what != "months" && what != "days" && what != "places") return Request.Bad
         return when {
             what == "page" -> {
                 val sort = q["sort"] ?: "taken_desc"
@@ -168,6 +172,7 @@ object PhoneMediaRules {
                 Request.Ids(ids, hide)
             }
             what == "folders" -> if (q.isNotEmpty()) Request.Bad else Request.Folders
+            what == "places" -> if (q.keys.any { it != "hide" }) Request.Bad else Request.Places(hide)
             what == "months" -> if (filter !in FILTERS || filter == "star") Request.Bad else Request.Months(filter, hide)
             what == "days" -> {
                 val month = q["month"] ?: return Request.Bad
@@ -264,7 +269,7 @@ object PhoneMediaRules {
     const val OFF_MESSAGE = "photos:state:{\"access\":\"none\",\"off\":true}"
 
     /** 다리로 보내는 상태 글. 접근이 없으면 열쇠를 주지 않는다. trash = 폰 휴지통 보내기를 할 수 있는 폰(안드로이드 11+). */
-    fun stateMessage(access: Access, key: String, sdk: Int, manage: Boolean = false, text: Boolean = false): String {
+    fun stateMessage(access: Access, key: String, sdk: Int, manage: Boolean = false, text: Boolean = false, places: Boolean = false): String {
         val name = access.name.lowercase()
         val sb = StringBuilder("photos:state:{\"access\":\"").append(name).append('"')
         if (access != Access.NONE) sb.append(",\"key\":").append(ShellRules.jsonString(key))
@@ -281,6 +286,8 @@ object PhoneMediaRules {
         sb.append(",\"pick\":true")
         // PHOTO-더하기 ⑤(0.5.67): text = 사진 속 글자 꺼내기(photos:text → photos:textdone, PhotoTextRules)를 안다.
         if (text) sb.append(",\"text\":true")
+        // 사진 장소별 보기(이슈 #5455): places = 폰 사진 위치 읽기(places·photos:places:read → photos:places:, PhotoPlacesRules)를 안다.
+        if (places) sb.append(",\"places\":true")
         return sb.append('}').toString()
     }
 
