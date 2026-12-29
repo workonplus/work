@@ -47,6 +47,8 @@ Supabase Auth Site URL은 기존 github.io 주소로 유지함. 운영 Redirect 
 
 - 2026-11-22 S68-01: `bokdoong.com`의 앱 자리도 이전 안내 한 장(맨 아래 '앱 자리 이전 안내' 절).
 
+- 2026-12-29 BRAND-복둥닷컴 ③: 앱을 `bokdoong.com`으로, 블로그를 `blog.bokdoong.com`으로, 새 공유 링크를 `share.bokdoong.com`으로. 새 두 주소를 먼저 열고(PR ①) 그다음 옮긴다(PR ②). 주소표·운영 순서·되돌리기: [`design/domain-bokdoong.md`](design/domain-bokdoong.md).
+
 ## nojoplus.com (DOMAIN-nojoplus 1단계)
 
 | 호스트 | 응답 |

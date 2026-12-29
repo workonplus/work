@@ -1,7 +1,7 @@
 // HAB-홈(요청 4184): '습관' 표(migration 20261212110000_repeat_tracks) 읽기·쓰기 한 곳. 기존 owner-RLS REST 길(rt.api)만 쓴다.
 // 기기 저장 없음. 표가 아직 없으면(DB 적용 전, 404·PGRST205) {missing:true}를 돌려주고 화면은 칸을 그리지 않는다.
 // 그만 챙기기 = 보관(archived_at, 기록 남음). [삭제] = 휴지통(trashTrack, 아래). '했음'은 풀기 = 그 줄 지우기(설계 2절).
-import {readPages} from './page-reads.mjs';
+import {readPages, readRows} from './page-reads.mjs';
 import {saveColumns} from './save-guard.mjs'; // 앱 점검 03: 고치는 사이 다른 기기에서 바뀐 기록을 덮지 않는다
 export const wsId = rt => { const id = rt.context.read()?.workspace?.id; if (!id) throw new Error('작업공간을 확인하지 못했어요.'); return id; };
 const enc = encodeURIComponent;
@@ -143,8 +143,7 @@ export async function patchStepsDay(id, data, updatedAt, rt = window.KPTURuntime
 }
 // HLTH-달리기(요청 4321번): from~to의 거리 기록 줄을 휴지통 줄까지 읽는다(지운 달리기가 다시 들어오지 않게 견줄 재료 — 화면에 그리지 않는다).
 export async function readRunMarks({from, to}, rt = window.KPTURuntime) {
-  const rows = await rt.api(`/rest/v1/app_repeat_entries?workspace_id=eq.${enc(wsId(rt))}&day=gte.${enc(from)}&day=lte.${enc(to)}&kind=eq.distance&select=id,track_id,day,data,deleted_at,updated_at&order=day.asc,created_at.asc&limit=2000`);
-  if (!Array.isArray(rows)) throw new Error('달리기 기록을 읽지 못했어요.');
+  const rows = await readRows(rt, `/rest/v1/app_repeat_entries?workspace_id=eq.${enc(wsId(rt))}&day=gte.${enc(from)}&day=lte.${enc(to)}&kind=eq.distance&select=id,track_id,day,data,deleted_at,updated_at&order=day.asc,created_at.asc,id.asc`);
   return rows;
 }
 // 폰에서 온 새 달리기들을 한 요청으로 넣는다(list = [{day, data}]). 겹치면(다른 기기가 먼저 넣음, 23505) 서버가 모두 거절한다.

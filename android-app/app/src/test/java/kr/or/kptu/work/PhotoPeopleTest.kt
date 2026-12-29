@@ -128,9 +128,8 @@ class PhotoPeopleTest {
         assertEquals(by[2L], next.rows[0].cluster)
         assertTrue(next.newClusters.isEmpty())
         // 숨긴 묶음(안 모으기)은 비교 목록에 들지 않는다 → 그 얼굴과 닮아도 그 묶음에 넣지 않는다.
-        val hidden = PhotoPeopleRules.Known()
-        val body = """[{"cluster_id":"$clusterC","embedding":"${PhotoPeopleRules.hex(near(c)).replace("\\", "\\\\")}"}]"""
-        assertTrue(PhotoPeopleRules.addReps(hidden, PhotoPeopleRules.Reps.CLUSTER, body, setOf(clusterC)))
+        val had = PhotoPeopleRules.Known().also { it.clusters[clusterC] = arrayListOf(near(c)); it.sig = "a".repeat(32) }
+        val hidden = PhotoPeopleSmall.merge(had, knownBody(live = emptyList()))!!
         assertTrue(hidden.clusters.isEmpty())
         val fresh = PhotoPeopleRules.place(listOf(fresh(6, near(c))), hidden, ::newId)
         assertTrue(fresh.rows[0].cluster != clusterC)
@@ -145,23 +144,24 @@ class PhotoPeopleTest {
     @Test
     fun onlyTheFixedAddressesAndRowShapesAreSent() {
         val seen = PhotoPeopleRules.seenUrl(ws, listOf(3L, 4L))
-        val gets = listOf(seen, PhotoPeopleRules.hiddenUrl(ws)) + PhotoPeopleRules.Reps.entries.map { PhotoPeopleRules.repsUrl(ws, it) }
+        val gets = listOf(seen)
         for (u in gets) {
             assertTrue(u, WidgetRules.allowed("GET", u))
             assertTrue(u, WidgetRules.allowedParts("GET", u, null, null))
             assertFalse(u, WidgetRules.allowed("POST", u))
             assertFalse(u, WidgetRules.allowed("DELETE", u))
             assertFalse(u, WidgetRules.allowed("PATCH", u))
-            // 화면이 읽는 길과 달리 폰은 이름·상자·사진 열쇠를 함께 받지 않는다(비교할 번호·숫자값만).
-            assertFalse(u, u.contains("name") || u.contains("select=*"))
+            // 이미 있는 얼굴은 순번과 상자만 받는다(이름·숫자값·사람 번호 없음).
+            assertTrue(u, u.contains("select=item_key,face_no,box&"))
+            assertFalse(u, u.contains("name") || u.contains("select=*") || u.contains("embedding") || u.contains("person_id"))
         }
         assertTrue(WidgetRules.allowed("POST", PhotoPeopleRules.FACES_URL))
         assertTrue(WidgetRules.allowed("POST", PhotoPeopleRules.CLUSTERS_URL))
         val rest = "https://xmlkxfjeagycwttklxjw.supabase.co/rest/v1/"
         for (bad in listOf(
             rest + "app_photo_people", rest + "app_photo_people?select=name", rest + "app_photo_faces", rest + "app_photo_face_nots",
-            rest + "app_photo_faces?select=*", seen + "&select=embedding", seen.replace(ws, "x"), PhotoPeopleRules.hiddenUrl(ws) + "0",
-            PhotoPeopleRules.repsUrl(ws, PhotoPeopleRules.Reps.ME).replace("limit=300", "limit=99999"),
+            rest + "app_photo_faces?select=*", seen + "&select=embedding", seen.replace(ws, "x"),
+            rest + "app_photo_faces?workspace_id=eq.$ws&state=eq.me&embedding=not.is.null&select=person_id,embedding&limit=300",
         )) {
             assertFalse(bad, WidgetRules.allowed("GET", bad))
             assertFalse(bad, WidgetRules.allowed("POST", bad))
@@ -193,7 +193,12 @@ class PhotoPeopleTest {
         assertEquals(listOf(100.0, 200.0, 300.0, 400.0), MiniJson.list(first["box"]))
         assertEquals(PhotoPeopleRules.MODEL_VER, first["model_ver"])
         assertEquals("2026-12-01", first["taken_day"])
-        assertArrayEquals(v, PhotoPeopleRules.unhex(MiniJson.str(first["embedding"])), 0f)
+        // 숫자값은 작은 모양(128바이트)으로 가고, 견주기 거리는 거의 같다.
+        assertEquals(2 + 128 * 2, MiniJson.str(first["embedding"])!!.length)
+        assertEquals(0f, PhotoFaceRules.dist(v, PhotoPeopleRules.unhex(MiniJson.str(first["embedding"]))!!), 0.001f)
+        // 숫자값을 남기지 않는 얼굴은 빈칸으로 간다(줄은 그대로).
+        val bare = PhotoPeopleRules.facesBody(ws, listOf(PhotoPeopleRules.Placed(fresh(11, v, 0), "auto", personA, null, null, keep = false)))
+        assertTrue(bare.contains("\"embedding\":null") && PhotoPeopleRules.allowedFacesBody(bare))
         // 사진·작은 그림·파일 이름·사람 이름 칸이 없다.
         assertEquals(
             setOf("workspace_id", "source", "item_key", "face_no", "box", "embedding", "model_ver", "quality", "state", "person_id", "cluster_id", "cand_person_id", "taken_day"),
@@ -206,7 +211,7 @@ class PhotoPeopleTest {
             one.replace("\"state\":\"auto\"", "\"state\":\"cluster\""),
             one.replace("\"source\":\"phone\"", "\"source\":\"gdrive\""),
             one.replace("\"item_key\":\"ms:11\"", "\"item_key\":\"../x\""),
-            one.replace("\"face_no\":0", "\"face_no\":6"),
+            one.replace("\"face_no\":0", "\"face_no\":32"),
             one.replace("\"face_no\":0", "\"face_no\":-1"),
             one.replace("[100,200,300,400]", "[100,200,300]"),
             one.replace("[100,200,300,400]", "[300,200,100,400]"),
@@ -256,9 +261,12 @@ class PhotoPeopleTest {
         assertNull(PhotoPeopleRules.featureOn(reply(200, "{}")))
         assertNull(PhotoPeopleRules.featureOn(reply(500, """["photo_people"]""")))
         assertNull(PhotoPeopleRules.featureOn(reply(PhotoPeopleRules.NETWORK, null)))
-        assertEquals(setOf(3L, 9L), PhotoPeopleRules.seenIds("""[{"item_key":"ms:3"},{"item_key":"ms:9"},{"item_key":"ms:3"}]"""))
-        assertEquals(emptySet<Long>(), PhotoPeopleRules.seenIds("[]"))
-        assertNull(PhotoPeopleRules.seenIds("{}"))
+        val seen = PhotoPeopleRules.seenFaces("""[{"item_key":"ms:3","face_no":0,"box":[1,2,3,4]},{"item_key":"ms:9","face_no":0,"box":[1,2,3,4]},{"item_key":"ms:3","face_no":2,"box":[5,6,7,8]}]""")!!
+        assertEquals(setOf(3L, 9L), seen.keys)
+        assertEquals(listOf(0, 2), seen.getValue(3L).map { it.no })
+        assertArrayEquals(intArrayOf(5, 6, 7, 8), seen.getValue(3L)[1].box)
+        assertTrue(PhotoPeopleRules.seenFaces("[]")!!.isEmpty())
+        for (bad in listOf("{}", "[{}]", """[{"item_key":"ms:3","face_no":0}]""", """[{"item_key":"ms:3","face_no":0,"box":[1]}]""")) assertNull(bad, PhotoPeopleRules.seenFaces(bad))
         assertEquals(setOf(clusterC), PhotoPeopleRules.hiddenIds("""[{"id":"$clusterC"},{"id":"x"}]"""))
     }
 
@@ -268,7 +276,7 @@ class PhotoPeopleTest {
         val bodies = ArrayList<String?>()
         var faceStatus = ArrayDeque(listOf(201))
         var faceBody = ""
-        var people = "[]"
+        var known = knownBody()
         var features = """["photo_people"]"""
 
         fun call(ask: PhotoPeopleRules.Ask): PhotoPeopleRules.Reply {
@@ -281,33 +289,38 @@ class PhotoPeopleTest {
                 url == WidgetRules.FEATURES -> reply(200, features)
                 url == PhotoPeopleRules.FACES_URL -> (faceStatus.removeFirstOrNull() ?: 201).let { reply(it, if (it == 409) faceBody else "") }
                 url == PhotoPeopleRules.CLUSTERS_URL -> reply(201)
-                url == PhotoPeopleRules.repsUrl(ws, PhotoPeopleRules.Reps.ME) -> reply(200, people)
+                url == PhotoPeopleSmall.KNOWN_URL -> reply(200, known)
                 ask.method == "GET" -> reply(200, "[]")
                 else -> reply(400)
             }
         }
 
         fun posts(url: String) = asks.count { it.first == "POST" && it.second == url }
-        fun gets() = asks.count { it.first == "GET" }
+        fun knowns() = posts(PhotoPeopleSmall.KNOWN_URL)
     }
 
-    private fun repsBody(person: String, v: FloatArray) = """[{"person_id":"$person","embedding":"${PhotoPeopleRules.hex(v).replace("\\", "\\\\")}"}]"""
+    /** app_photo_people_known 답(통째). person이 있으면 그 사람의 기준 얼굴 하나. */
+    private fun knownBody(person: String? = null, v: FloatArray? = null, me: Boolean = true, live: List<String> = emptyList()): String {
+        val vec = v?.let { java.util.Base64.getEncoder().encodeToString(PhotoPeopleSmall.small(it)) }
+        val people = if (person == null) "" else """{"id":"$person","me":$me,"y":[2026],"v":["$vec"]}"""
+        return """{"sig":"${"b".repeat(32)}","people":[$people],"live":[${live.joinToString(",") { "\"$it\"" }}],"need":[],"clusters":[]}"""
+    }
 
     @Test
     fun uploadLoadsComparisonFacesOnceAndSendsGroupsBeforeFaces() {
         val s = Server()
         val a = center()
-        s.people = repsBody(personA, near(a))
+        s.known = knownBody(personA, near(a))
         val holder = arrayOfNulls<PhotoPeopleRules.Known>(1)
         assertEquals(PhotoPeopleRules.Sent.Ok, PhotoPeopleRules.upload(listOf(fresh(1, near(a)), fresh(2, center())), holder, ::newId, s::call))
-        // 숨긴 묶음 + 비교 얼굴 세 갈래를 한 번씩 받고, 새 묶음 줄 → 얼굴 줄 차례로 넣는다.
-        assertEquals(4, s.gets())
-        assertEquals(listOf(PhotoPeopleRules.CLUSTERS_URL, PhotoPeopleRules.FACES_URL), s.asks.filter { it.first == "POST" }.map { it.second })
+        // 비교 얼굴을 한 번에 받고, 새 묶음 줄 → 얼굴 줄 차례로 넣는다.
+        assertEquals(1, s.knowns())
+        assertEquals(listOf(PhotoPeopleSmall.KNOWN_URL, PhotoPeopleRules.CLUSTERS_URL, PhotoPeopleRules.FACES_URL), s.asks.filter { it.first == "POST" }.map { it.second })
         val states = MiniJson.list(MiniJson.parse(s.bodies.last()))!!.map { MiniJson.obj(it)!!["state"] }
         assertEquals(listOf("auto", "cluster"), states)
         // 다음 몫은 비교 얼굴을 다시 받지 않는다(데이터 아끼기).
         assertEquals(PhotoPeopleRules.Sent.Ok, PhotoPeopleRules.upload(listOf(fresh(3, near(a))), holder, ::newId, s::call))
-        assertEquals(4, s.gets())
+        assertEquals(1, s.knowns())
         // 얼굴이 없는 몫은 서버에 아무것도 보내지 않는다.
         val before = s.asks.size
         assertEquals(PhotoPeopleRules.Sent.Ok, PhotoPeopleRules.upload(emptyList(), holder, ::newId, s::call))
@@ -321,8 +334,8 @@ class PhotoPeopleTest {
         s.faceStatus = ArrayDeque(listOf(409, 201))
         val holder = arrayOfNulls<PhotoPeopleRules.Known>(1)
         assertEquals(PhotoPeopleRules.Sent.Ok, PhotoPeopleRules.upload(listOf(fresh(1, center())), holder, ::newId, s::call))
-        // 목록을 다시 받아(4 + 4) 한 번 더 올렸다.
-        assertEquals(8, s.gets())
+        // 목록을 다시 받아(1 + 1) 한 번 더 올렸다.
+        assertEquals(2, s.knowns())
         assertEquals(2, s.posts(PhotoPeopleRules.FACES_URL))
         // 두 번째도 같으면 더 하지 않고 실패로 끝낸다(끝없이 되풀이하지 않음).
         val t = Server()
@@ -434,7 +447,7 @@ class PhotoPeopleTest {
         val rows = listOf(PhotoPeopleRules.Placed(fresh(1, center()), "cluster", null, clusterC, null))
         val ok = session.people(PhotoPeopleRules.Ask("POST", PhotoPeopleRules.PREFER_IGNORE) { PhotoPeopleRules.FACES_URL to PhotoPeopleRules.facesBody(it, rows) })
         assertEquals(PhotoPeopleRules.Sent.Ok, PhotoPeopleRules.sent(ok))
-        assertTrue(ok.sent > 1000)
+        assertTrue(ok.sent in 300..1000) // 얼굴 줄 하나: 숫자값까지 1KB 안
         val post = http.sent.last()
         assertEquals(PhotoPeopleRules.FACES_URL, post.url)
         assertEquals(PhotoPeopleRules.PREFER_IGNORE, post.headers["Prefer"])
@@ -448,7 +461,7 @@ class PhotoPeopleTest {
         assertEquals(PhotoPeopleRules.NETWORK, blocked.status)
         assertFalse(http.sent.drop(n).any { it.url == PhotoPeopleRules.FACES_URL })
         val signedOut = WidgetSession(FakeHttp(), MemoryVault()) { 1L }
-        assertEquals(PhotoPeopleRules.Sent.SignedOut, PhotoPeopleRules.sent(signedOut.people(PhotoPeopleRules.Ask("GET", null) { PhotoPeopleRules.hiddenUrl(it) to null })))
+        assertEquals(PhotoPeopleRules.Sent.SignedOut, PhotoPeopleRules.sent(signedOut.people(PhotoPeopleRules.Ask("GET", null) { PhotoPeopleRules.looseUrl(it) to null })))
     }
 
     // ── 묶기 뒷정리(숨긴 묶음 비우기 · 자리 없는 얼굴 다시 묶기) ──
@@ -468,8 +481,7 @@ class PhotoPeopleTest {
         var staleHidden = "[]"
         var loose = "[]"
         var nots = "[]"
-        var me = "[]"
-        var groups = "[]"
+        var known = knownBody()
         var ignoreStatus = 204
         var dropStatus = 204
         var seatStatus = ArrayDeque<Int>()
@@ -485,8 +497,7 @@ class PhotoPeopleTest {
                 ask.method == "GET" && url.contains("hidden_at=lt.") -> reply(200, staleHidden)
                 ask.method == "GET" && url == PhotoPeopleRules.looseUrl(ws) -> reply(200, loose)
                 ask.method == "GET" && url.contains("app_photo_face_nots") -> reply(200, nots)
-                ask.method == "GET" && url == PhotoPeopleRules.repsUrl(ws, PhotoPeopleRules.Reps.ME) -> reply(200, me)
-                ask.method == "GET" && url == PhotoPeopleRules.repsUrl(ws, PhotoPeopleRules.Reps.CLUSTER) -> reply(200, groups)
+                url == PhotoPeopleSmall.KNOWN_URL -> reply(200, known)
                 ask.method == "GET" -> reply(200, "[]")
                 ask.method == "PATCH" && url.contains("&cluster_id=in.(") -> reply(ignoreStatus)
                 ask.method == "PATCH" -> (seatStatus.removeFirstOrNull() ?: 204).let { reply(it, if (it == 409) stale409 else "") }
@@ -505,7 +516,7 @@ class PhotoPeopleTest {
                 m == "PATCH" -> "seat"
                 m == "DELETE" -> "drop"
                 m == "POST" && u == PhotoPeopleRules.CLUSTERS_URL -> "group"
-                m == "GET" -> "known"
+                u == PhotoPeopleSmall.KNOWN_URL -> "known"
                 else -> "$m?"
             }
         }
@@ -665,13 +676,13 @@ class PhotoPeopleTest {
         val stranger = center()
         val s = TidyServer().also {
             it.loose = looseBody(faceX to near(a), faceY to near(stranger), faceZ to near(a))
-            it.me = repsBody(personA, near(a))
+            it.known = knownBody(personA, near(a))
             it.nots = """[{"face_id":"$faceZ","person_id":"$personA"}]"""
         }
         val holder = arrayOfNulls<PhotoPeopleRules.Known>(1)
         assertEquals(PhotoPeopleRules.Sent.Ok, tidy(s, holder))
-        // 차례: 숨긴 묶음 → 자리 없는 얼굴 → 그 얼굴들의 '아님' → 비교할 얼굴 4번 → 사람 자리 → 새 묶음 줄 → 새 묶음 자리.
-        assertEquals(listOf("stale", "loose", "nots", "known", "known", "known", "known", "seat", "group", "seat", "seat"), s.kinds())
+        // 차례: 숨긴 묶음 → 자리 없는 얼굴 → 그 얼굴들의 '아님' → 비교할 얼굴 → 사람 자리 → 새 묶음 줄 → 새 묶음 자리.
+        assertEquals(listOf("stale", "loose", "nots", "known", "seat", "group", "seat", "seat"), s.kinds())
         assertTrue(s.asks[2].second.endsWith("face_id=in.($faceX,$faceY,$faceZ)"))
         val seats = s.seats()
         // X는 A에 자동으로, Y(낯선 얼굴)와 Z(A가 아니라고 한 얼굴)는 저마다 새 묶음으로.
@@ -685,23 +696,23 @@ class PhotoPeopleTest {
         // 가리킨 사람이 방금 없어졌으면(23503) 목록을 다시 받아, 아직 자리를 못 준 얼굴만 한 번 더 한다.
         val t = TidyServer().also {
             it.loose = looseBody(faceX to near(a), faceY to near(a))
-            it.me = repsBody(personA, near(a))
+            it.known = knownBody(personA, near(a))
             it.seatStatus = ArrayDeque(listOf(409))
         }
         assertEquals(PhotoPeopleRules.Sent.Ok, tidy(t))
-        assertEquals(listOf("stale", "loose", "nots", "known", "known", "known", "known", "seat", "known", "known", "known", "known", "seat"), t.kinds())
+        assertEquals(listOf("stale", "loose", "nots", "known", "seat", "known", "seat"), t.kinds())
         // 두 번 다 없어졌다고 하면 멈춘다(끝없이 돌지 않는다).
         val u = TidyServer().also {
             it.loose = looseBody(faceX to near(a))
-            it.me = repsBody(personA, near(a))
+            it.known = knownBody(personA, near(a))
             it.seatStatus = ArrayDeque(listOf(409, 409))
         }
         assertEquals(PhotoPeopleRules.Sent.Failed("stale"), tidy(u))
         assertEquals(2, u.seats().size)
         // 서버가 거절(403)하면 멈추고, 줄을 받지 않으면(400) 이번 정리만 건너뛴다. 새 묶음 줄이 안 만들어지면 그 묶음으로는 옮기지 않는다.
-        val d = TidyServer().also { it.loose = looseBody(faceX to near(a)); it.me = repsBody(personA, near(a)); it.seatStatus = ArrayDeque(listOf(403)) }
+        val d = TidyServer().also { it.loose = looseBody(faceX to near(a)); it.known = knownBody(personA, near(a)); it.seatStatus = ArrayDeque(listOf(403)) }
         assertEquals(PhotoPeopleRules.Sent.Denied, tidy(d))
-        val r = TidyServer().also { it.loose = looseBody(faceX to near(a)); it.me = repsBody(personA, near(a)); it.seatStatus = ArrayDeque(listOf(400)) }
+        val r = TidyServer().also { it.loose = looseBody(faceX to near(a)); it.known = knownBody(personA, near(a)); it.seatStatus = ArrayDeque(listOf(400)) }
         assertEquals(PhotoPeopleRules.Sent.Ok, tidy(r))
         val g = TidyServer().also { it.loose = looseBody(faceX to near(stranger)); it.clusterStatus = 503 }
         assertEquals(PhotoPeopleRules.Sent.Failed("http_503"), tidy(g))
@@ -721,14 +732,20 @@ class PhotoPeopleTest {
         // 서버 허용을 먼저 묻고, 꺼져 있으면 사진 목록을 읽기 전에 끝낸다.
         val feature = run.indexOf("WidgetRules.FEATURES")
         val off = run.indexOf("false -> return PhotoPeopleRules.End.Off")
-        val listing = run.indexOf("PhoneMedia.all(")
-        val model = run.indexOf("PhotoFaceProbe.openEmbedder(")
+        val listing = run.indexOf("PhotoPeople.photos(ctx, fresh = true)")
+        val model = run.indexOf("finder.open()")
         assertTrue(feature in 0 until off && off < listing && listing < model)
         // 쉬는 중·오늘 몫 끝은 서버에 묻기 전에 본다.
         assertTrue(run.indexOf("PhotoPeople.resting(ctx)") in 0 until feature)
         assertTrue(run.indexOf("canRun(today())") in 0 until feature)
-        // 사진은 작은 그림만 읽고, 원본을 열거나 파일로 쓰거나 다른 주소로 보내지 않는다.
-        assertTrue(src.contains("loadThumbnail"))
+        // 사진은 PhotoFaceReader 한 곳에서 줄여 읽고 버린다. 두 파일 모두 원본을 바이트로 열거나 파일로 쓰거나 다른 주소로 보내지 않는다. 읽는 곳에는 로그도 없다.
+        assertTrue(src.contains("PhotoFaceReader.read("))
+        val reader = File("src/github/java/kr/or/kptu/work/PhotoFaceReader.kt").readText()
+        assertTrue(reader.contains("setTargetSize(") && reader.contains("OutOfMemoryError"))
+        assertFalse(reader.contains("Log."))
+        for (bad in listOf("openInputStream", "openFileDescriptor", "FileOutputStream", "writeBytes", "writeText", "OkHttp", "http://", "https://", "session", "compress(")) assertFalse("읽는 파일에 $bad", reader.contains(bad))
+        // 읽는 사진 번호를 먼저 적고 읽는다(앱째 죽으면 다음 실행이 그 사진을 뒤로 미룬다).
+        assertTrue(src.indexOf("PhotoPeople.reading(ctx, id)") in 0 until src.indexOf("PhotoFaceReader.read("))
         for (bad in listOf("openInputStream", "openFileDescriptor", "FileOutputStream", "writeBytes", "writeText", "OkHttp", "http://", "https://", "WidgetPart", "Notification", "compress(")) {
             assertFalse("작업 파일에 $bad", src.contains(bad))
         }
@@ -762,5 +779,7 @@ class PhotoPeopleTest {
         // 묶기 뒷정리는 사진 목록을 읽기 전에, 서버 허용을 확인한 뒤에 한다.
         val tidy = run.indexOf("PhotoPeopleRules.tidy(")
         assertTrue(off < tidy && tidy < listing)
+        // 견줄 얼굴(폰의 암호화 사본 → 서버 확인)은 서버 허용을 확인한 뒤, 사진을 읽기 전에.
+        assertTrue(run.indexOf("PhotoPeopleRules.loadKnown(") in off until listing)
     }
 }

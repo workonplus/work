@@ -1,6 +1,6 @@
 // AI-서버연동 S7-c: 원장 목록·검색 화면(app/ledger-browse.js)의 순수 함수. 설계: docs/design/ledger-web2.md 8·15절.
 // 검색 RPC(app_ledger_search, 20261021082000)에 보낼 인자 만들기, 날짜·고정 목록 표시, 상세 칸 정리만 한다(DOM·네트워크 없음).
-import {word} from './brand/brand.mjs';
+import {word, APP_NAME} from './brand/brand.mjs';
 export const KIND_LABEL = Object.freeze({ event: '사건', change: '변화기록', decision: '결정', evidence: '근거', commitment: '약속' });
 export const KINDS = Object.freeze(Object.keys(KIND_LABEL));
 // 화면에 보이는 이름만 쉬운 말로(DB 값·필터 값·원장 안의 이름 KIND_LABEL은 그대로). 설명은 docs/design/ledger-web2.md 종류 정의를 짧게 줄인 것.
@@ -133,8 +133,8 @@ export function linkLabel(link, names, dir) {
     const o = names.organizations.get(link.target_organization_id);
     return { relation: rel, kind: 'organization', ledgerId: o?.ledger_id || '', title: o?.name || word('(읽을 수 없는 조직)'), dir };
   }
-  if (link.target_project_id) return { relation: rel, kind: 'project', ledgerId: '', title: names.projects.get(link.target_project_id) || word('(WORK ON+ 사업영역)'), dir };
-  if (link.target_meeting_id) return { relation: rel, kind: 'meeting', ledgerId: '', title: names.meetings.get(link.target_meeting_id) || word('(WORK ON+ 사업 보고)'), dir };
+  if (link.target_project_id) return { relation: rel, kind: 'project', ledgerId: '', title: names.projects.get(link.target_project_id) || word`(${APP_NAME} 사업영역)`, dir };
+  if (link.target_meeting_id) return { relation: rel, kind: 'meeting', ledgerId: '', title: names.meetings.get(link.target_meeting_id) || word`(${APP_NAME} 사업 보고)`, dir };
   return { relation: rel, kind: 'other', ledgerId: '', title: '', dir };
 }
 
@@ -209,7 +209,7 @@ export const countLabel = (n, limit) => (n >= limit ? `최근 ${limit}건` : `${
 // ---------- LEDGER-자동기록 3단계(설계 docs/design/ledger-auto-record.md 3.3·8.1·9.2절) ----------
 // 출처 위치 web2:<종류>:<id> → {kind, id}. 종류는 자동 기록 재료 여섯 + 업무 통화(call, docs/design/ledger-sources.md 6.3). 개인본·캘린더는 해당 화면 PR에서 더한다.
 export const WEB2_SOURCE_KINDS = Object.freeze(['basket', 'note', 'work', 'meeting', 'org_update', 'project_update', 'call']);
-export const WEB2_SOURCE_NAME = Object.freeze({ basket: '잊지 말기', note: '노트', work: '업무일지 한 줄', meeting: word('사업 보고'), org_update: word('담당조직 기록'), project_update: word('사업영역 기록'), call: '통화' });
+export const WEB2_SOURCE_NAME = Object.freeze({ basket: '잊지 말기', note: '노트', work: '오늘 한 일', meeting: word('사업 보고'), org_update: word('담당조직 기록'), project_update: word('사업영역 기록'), call: '통화' });
 export function web2Source(location) {
   const m = /^web2:([a-z_]+):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(String(location ?? '').trim());
   if (!m || !WEB2_SOURCE_KINDS.includes(m[1])) return null;
@@ -230,7 +230,7 @@ export function web2OpenTarget(src, row) {
 }
 // 근거 줄 글: "업데이트 · 10/22", "사업 보고 · 가 지부 3차 · 10/21".
 export function web2SourceLabel(src, source) {
-  const name = WEB2_SOURCE_NAME[src?.kind] || word('WORK ON+ 기록');
+  const name = WEB2_SOURCE_NAME[src?.kind] || `${APP_NAME}에 쓴 기록`;
   const m = /\(([^()]{1,80})\)\s*$/.exec(String(source?.title ?? ''));
   const date = isDay(source?.source_date) ? `${Number(source.source_date.slice(5, 7))}/${Number(source.source_date.slice(8, 10))}` : '';
   return [name, m ? m[1].trim() : '', date].filter(Boolean).join(' · ');

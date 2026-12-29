@@ -4,6 +4,7 @@
 // - 작업공간·사업이 같은 작업공간인지는 DB 정책·트리거가 다시 판정한다(화면이 보낸 번호를 믿지 않음). 기기 저장 없음, 글은 로그에 쓰지 않는다.
 import {missingTable} from './feed-model.mjs';
 import * as M from './business-now-model.mjs';
+import {readRows} from './page-reads.mjs';
 
 const NOW = '/rest/v1/app_business_now';
 const RECS = '/rest/v1/app_business_records';
@@ -21,11 +22,10 @@ const wsOf = rt => rt?.context?.read?.()?.workspace?.id || '';
 
 // 지금 상황 행 전부(모든 주 — 처음 채우기는 '행이 하나도 없는 사업'을 봐야 함). 표가 아직 없으면 {missing:true}.
 export async function readNow(rt, workspaceId = wsOf(rt)) {
-  const get = () => rt.api(`${NOW}?workspace_id=eq.${enc(workspaceId)}&select=${cols()}&order=week_start.asc,id.asc&limit=5000`, {singleFlight: false});
+  const get = () => readRows(rt, `${NOW}?workspace_id=eq.${enc(workspaceId)}&select=${cols()}&order=week_start.asc,id.asc`, {options: {singleFlight: false}});
   try {
     let rows;
     try { rows = await get(); } catch (e) { if (!withAuto || !autoMissing(e)) throw e; withAuto = false; rows = await get(); }
-    if (!Array.isArray(rows)) throw new Error('now');
     return {missing: false, rows};
   } catch (e) { if (missingTable(e)) return {missing: true, rows: []}; throw e; }
 }
@@ -34,8 +34,7 @@ export async function readWeekRecords(rt, week, workspaceId = wsOf(rt)) {
   const r = M.recordReadRange(week);
   if (!r) return {missing: false, items: []};
   try {
-    const rows = await rt.api(`${RECS}?workspace_id=eq.${enc(workspaceId)}&day=gte.${r.from}&day=lte.${r.to}&select=${REC_COLS}&order=day.asc,id.asc&limit=3000`, {singleFlight: false});
-    if (!Array.isArray(rows)) throw new Error('records');
+    const rows = await readRows(rt, `${RECS}?workspace_id=eq.${enc(workspaceId)}&day=gte.${r.from}&day=lte.${r.to}&select=${REC_COLS}&order=day.asc,id.asc`, {options: {singleFlight: false}});
     return {missing: false, items: rows.map(M.bizRecordItem).filter(Boolean)};
   } catch (e) { if (missingTable(e)) return {missing: true, items: []}; throw e; }
 }

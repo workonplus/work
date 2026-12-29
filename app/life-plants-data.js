@@ -14,6 +14,7 @@ import {entryBody, photoDays, placeEntry, coverOff} from './note-timeline-model.
 import {photoTaken, samePhoto} from './photo-taken-model.mjs';
 import {uploadDiaryPhoto, shrinkPhoto} from './diary-data.js';
 import {videoLook, keepLook} from './note-video.js';
+import {readRows} from './page-reads.mjs';
 
 const sortOrder = (folders, parentId) => nextSortOrder(folderSiblings(folders, {free: true, parentId: parentId || null}));
 const replace = (folders, id, patch) => folders.map(f => f.id === id ? {...f, ...patch} : f);
@@ -109,8 +110,8 @@ export async function placeId(root, folders, name, rt = window.KPTURuntime) { re
 export async function readLogSummary(noteIds, rt = window.KPTURuntime) {
   if (!noteIds.length) return [];
   try {
-    const rows = await rt.api(`/rest/v1/app_note_timeline?note_id=in.(${noteIds.map(encodeURIComponent).join(',')})&deleted_at=is.null&select=note_id,day,marks,nums,created_at&order=day.desc&limit=5000`);
-    return Array.isArray(rows) ? rows : [];
+    const rows = await readRows(rt, `/rest/v1/app_note_timeline?note_id=in.(${noteIds.map(encodeURIComponent).join(',')})&deleted_at=is.null&select=note_id,day,marks,nums,created_at&order=day.desc,id.desc`, {soft: true});
+    return rows;
   } catch (error) { if (missing(error)) return null; throw error; }
 }
 // 새 사진을 식물 노트에 붙이고(기록 사진은 그 노트 첨부만 가리킴) 대표 사진으로 맨 앞에 둔다 — 옛 사진은 기록이 쓰므로 빼지 않는다.

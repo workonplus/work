@@ -102,3 +102,15 @@ export function weekUpdates(updates, orgs, assignees, now = Date.now()) {
       String(a.type || 'update').localeCompare(String(b.type || 'update')))
     .slice(0, 5);
 }
+
+// 캘린더 읽기의 답·오류를 연결 상태(link-state.js → 맨 위 알림 줄)에 알린다. 새 요청은 없다. part: 'status'(캘린더 목록) | 'events'(일정).
+// '재인증' = 구글이 토큰 갱신을 거절했거나 열쇠를 안 받음, scope_missing = 권한 칸 빠짐. 그 밖의 실패(통신 오류·사용량 제한)는 아무것도 알리지 않는다.
+// 알린 적이 없으면 잘 읽힌 답에는 그 파일도 부르지 않는다(첫 화면 무게 그대로).
+let told = false, link; // link 하나로: 알린 차례대로
+export function tellCalendarLink(part, data, error = null) {
+  const text = String((error ? error.message : data?.warning) || '');
+  const state = /재인증/.test(text) ? 'expired' : error || !data ? '' : data.connected === false ? 'none' : data.scope_missing === true ? 'scope' : data.warning ? '' : 'ok';
+  if (!state || (!told && state !== 'expired' && state !== 'scope')) return;
+  told = true;
+  (link ||= import('./link-state.js')).then(m => m.reportGoogle('calendar', state, part)).catch(() => { link = null; });
+}

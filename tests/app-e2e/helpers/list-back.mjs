@@ -24,8 +24,8 @@ export async function open(page, width) {
   // 부른 때부터 700ms 동안 새 요청이 없어야 한다(화면은 보였는데 방금 보낸 요청이 아직 서버에 안 닿은 순간을 '끝났다'로 보지 않게).
   const settled = () => { const from = Date.now(); return expect.poll(() => server.pending === 0 && Date.now() - Math.max(from, server.last) > 700, {timeout: 30000}).toBe(true); };
   const go = async view => { await openScreen(page, view); expect(await screenShown(page, view, {timeout: 30000}), view).not.toBeNull(); };
-  // 목록 전부 읽기(id로 좁히지 않은 첫 쪽)만 센다.
-  const whole = table => log.filter(p => p.startsWith(`/rest/v1/${table}?`) && /limit=1000&offset=0$/.test(p) && !/id=(in|gte|lt)\./.test(p) && /&order=(document_date|meeting_at)/.test(p)).length;
+  // 목록 전부 읽기(작업공간 말고는 아무 번호로도 좁히지 않은 첫 쪽)만 센다 — 미리 열린 조직 상세의 자료(organization_id=eq.…)·보고에 붙은 자료(meeting_id=…)는 전부가 아니다.
+  const whole = table => log.filter(p => p.startsWith(`/rest/v1/${table}?`) && /limit=1000&offset=0$/.test(p) && !/[?&](?!workspace_id=)\w*id=/.test(p) && /&order=(document_date|meeting_at)/.test(p)).length;
   const wait = () => page.waitForTimeout(2100); // 방금 물은 판(2초)을 넘긴다
   return {server, log, settled, go, whole, wait, errors};
 }

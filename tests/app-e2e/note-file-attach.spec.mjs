@@ -330,7 +330,7 @@ for (const width of [412, 1280]) {
     await expect(e.locator('.ed-window-status')).not.toContainText('올리는 중'); // UX-알림하나로: 진행은 창의 올리는 줄 하나
     const clip = e.locator('[data-edw-attach]').getByRole('button', {name: '파일 첨부', exact: true});
     await expect(clip).toBeEnabled(); await expect(clip.locator('[data-basket-count]')).toBeHidden();
-    await expect(e.locator('[data-edw-save]')).toBeEnabled();
+    await expect(e.locator('[data-edw-save]')).toHaveAttribute('data-save-state', 'saved'); // SAVE1: '저장 중'으로 묶이지 않고, 남은 것이 없으니 ✓ 저장
     await expect(e.locator('[data-edw-attach-sent] .up-row')).toContainText('뒤에서 올림.pdf');
     expect(await noFrameWidth(page)).toBe(true);
     if (process.env.CAPTURE_DIR) await page.screenshot({path: `${process.env.CAPTURE_DIR}/note-attach-${width}.png`});

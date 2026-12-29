@@ -2,7 +2,7 @@
 // 같은 일을 메뉴마다 다르게 부르던 것('정리함에 넣기'·'업데이트로'·'업데이트')을 '업데이트로 보내기' 하나로, '일기로'를 '일기에 넣기' 하나로 맞췄다.
 // 일기에 넣기 = 찍은 날 일기(diary-send.js). SHARE-노트로(2026-11-28 사용자 결정): '업데이트로 보내기'(잊지 말기로 보냄)는 모든 사진 메뉴에서 없앴다.
 // DOM 없이 읽히는 순수 모듈(시험이 그대로 읽는다). 화면 그리기는 share-menu.js·photos.js·photo-strip.js가 한다.
-import {word} from './brand/brand.mjs';
+import {word, APP_NAME} from './brand/brand.mjs';
 import {MENU_WORDS} from './menu-words.mjs';
 
 export const PHOTO_ACT_TEXT = Object.freeze({
@@ -102,7 +102,7 @@ export const barItemText = id => PHOTO_BAR_TEXT[id] || PHOTO_ACT_TEXT[id] || id;
 export const FOLDER_DELETE_OFF = Object.freeze({
   odTop: '맨 위 폴더는 삭제할 수 없어요. 안의 폴더를 삭제해 주세요',
   odLink: '삭제하려면 원드라이브를 다시 연결해 주세요',
-  phoneOld: word('폰 폴더를 삭제하려면 WORK ON+ 앱을 새 판으로 올려 주세요'),
+  phoneOld: word`폰 폴더를 삭제하려면 ${APP_NAME} 앱을 새 판으로 올려 주세요`,
   phoneTop: 'DCIM·Pictures 같은 맨 위 폴더는 삭제할 수 없어요. 안의 폴더를 삭제해 주세요',
   gdLink: '삭제하려면 구글 드라이브를 다시 연결해 주세요(위 구글 드라이브 아이콘)'
 });
@@ -119,7 +119,7 @@ export function folderDeleteOff(kind, {top = false, can = true, ops = true, tras
 // 실제로 막는 것은 지금처럼 폰 앱·서버다(화면에서 권한을 넓히지 않음).
 export const PHOTO_OFF_TEXT = Object.freeze({
   delete: Object.freeze({phone: '이 폰은 여기서 삭제하지 못해요. 갤러리 앱에서 삭제해 주세요.', gdrive: '구글 드라이브 권한이 없어 삭제하지 못해요. 사진 › 출처에서 다시 연결해 주세요.', od: '삭제하려면 원드라이브를 다시 연결해 주세요.'}),
-  move: Object.freeze({phone: word('폰 사진을 옮기려면 WORK ON+ 앱을 새 판으로 올려 주세요.'), gdrive: '구글 드라이브 권한이 없어 옮기지 못해요. 사진 › 출처에서 다시 연결해 주세요.', od: '옮기려면 원드라이브를 다시 연결해 주세요.'}),
+  move: Object.freeze({phone: word`폰 사진을 옮기려면 ${APP_NAME} 앱을 새 판으로 올려 주세요.`, gdrive: '구글 드라이브 권한이 없어 옮기지 못해요. 사진 › 출처에서 다시 연결해 주세요.', od: '옮기려면 원드라이브를 다시 연결해 주세요.'}),
   rename: Object.freeze({gdrive: '구글 드라이브 권한이 없어 이름을 바꾸지 못해요. 사진 › 출처에서 다시 연결해 주세요.'}),
   // S71-62: 설명은 구글 드라이브 사진 파일의 '설명' 칸에 저장한다(폰·원드라이브 사진은 저장할 곳이 없어 항목 자체가 없음).
   desc: Object.freeze({gdrive: '구글 드라이브 권한이 없어 설명을 저장하지 못해요. 사진 › 출처에서 다시 연결해 주세요.'}),

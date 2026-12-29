@@ -12,7 +12,7 @@ import {myFeaturesOrNull, collectsFeeds} from './my-features.js';
 import {barHtml, failHtml} from './wait-state.js';
 import {goPlace} from './notice-place.js';
 import {KINDS, FAMILY_KIND, SIGNUP_KIND, NOTE_KIND, SIGNUP_FEATURE, COLLECT_KINDS, parsePrefs, serializePrefs, toggleKind, bridgeState, appVersion, isPhoneApp, errorText, testResultText, deviceLabel, TIME, recentItems, noticeClearMessage, KIND_DESC} from './phone-push-model.mjs';
-import {word} from './brand/brand.mjs';
+import {word, APP_NAME} from './brand/brand.mjs';
 import {groupHtml, switchRow, infoRow, actionRow, foldRow, shortTime} from './settings-list.mjs';
 
 const ENDPOINT = '/functions/v1/phone-push';
@@ -134,7 +134,7 @@ export function mountPhonePushSettings(host, {rt, win = window, onSummary} = {})
     if (!inApp) return '';
     const busy = state.busy;
     const desc = {on: phone.error ? `등록 못 함 · ${errorText(phone.error)}` : '이 폰으로 알림 받기', off: '이 폰으로 알림 받기',
-      denied: word('알림 허용 꺼짐 · 폰 설정 › 애플리케이션 › WORK ON+ › 알림'), fail: '폰 주소를 받지 못했어요'}[phone.state];
+      denied: word`알림 허용 꺼짐 · 폰 설정 › 애플리케이션 › ${APP_NAME} › 알림`, fail: '폰 주소를 받지 못했어요'}[phone.state];
     if (phone.state === 'none') return infoRow({label: '이 폰 알림', desc: '이 앱 판은 알림을 받지 못해요 · 새 판으로 업데이트해 주세요', attrs: {'data-ps-push-phone': 'none'}});
     if (!desc) return '';
     return switchRow({label: '이 폰 알림', desc, checked: phone.state === 'on', disabled: busy, attrs: {'data-ps-push-phone-switch': true}, rowAttrs: {'data-ps-push-phone': phone.state}});

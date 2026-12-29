@@ -13,11 +13,23 @@ import {myFeaturesOrNull} from './my-features.js';
 import {hasKey} from './full-app.mjs';
 // 메뉴에 있는 화면(차례 = 메뉴 차례). 열 때 다른 화면으로 보낼 수 있는 화면(휴식)·무거운 편집기(HWP)·설정류는 넣지 않는다.
 export const AHEAD_VIEWS = ['basket', 'calendar', 'tasks', 'team', 'meetings', 'library', 'files', 'reading', 'photos', 'diary', 'habits', 'wardrobe', 'plants', 'recs', 'outside', 'weekly', 'telegram', 'calls'];
+// 처음 열 때 큰 목록을 통째로 받는 화면(요청 4954, 12/29: 자료 약 5천 줄·통화 120일). 앱을 켤 때마다 받으면 켜기 한 번의 양이 몇 배가 되므로(잠깐 켰다 끄는 폰·새 판으로 다시 열기),
+// 앱을 이어서 BIG_STAY_MS 동안 보고 있을 때만 맨 뒤에 연다. 그 전에 누르면 누른 길로 처음부터 읽는다. 목록을 통째로 받는 화면을 새로 만들면 여기에 넣는다(tests/app-e2e/egress-budget.spec.mjs가 켤 때 받는 양을 지킨다).
+export const BIG_VIEWS = ['library', 'calls'];
+export const BIG_STAY_MS = 15000;
 export const CALM_MS = 1200;
 // 첫 화면이 뜬 직후에는 시작하지 않는다 — 홈이 뒤따라 읽는 것(오늘 사진·읽을 거리)이 먼저 자리 잡게 FIRST_MS 뒤부터.
 export const FIRST_MS = 4000;
 const started = new WeakSet();
-export function startAhead(win = window, {first = FIRST_MS} = {}) {
+// 들어와야 정해지는 첫 자료(CC151-I, 12/29 '1초 안'): 미리 연 화면도 어떤 것은 '보일 때' 비로소 물었다(조직 오른쪽 상세·사진 첫 쪽·사업 요약표 양식 자리) — 처음 누르면 그 읽기를 처음부터 기다렸다.
+// 그래서 미리 연 바로 뒤 그 화면에 알린다. 그 화면이 스스로 처음에 보일 작은 목록·주소만 읽어 자기 메모리에 두고 hold(약속)로 맡긴다(쓰기·원본 파일·그림 바이트 금지).
+// 같은 뒷줄·화면마다 한 번이다. 들어오면 그것으로 바로 그리고, 그 화면이 뒤에서 새로 읽어 달라졌을 때만 고친다. 실패하면 들어올 때 전처럼 읽는다.
+export async function firstReads(win, view) {
+  const held = [];
+  win.dispatchEvent?.(new CustomEvent('kptu:view-ahead', {detail: {view, hold: job => { held.push(job); }}}));
+  await Promise.allSettled(held);
+}
+export function startAhead(win = window, {first = FIRST_MS, stay = BIG_STAY_MS} = {}) {
   const doc = win.document, loader = win.KPTUViewLoader, rt = win.KPTURuntime;
   if (started.has(win) || !loader?.ahead || !rt?.setTurns) return false;
   started.add(win);
@@ -45,6 +57,18 @@ export function startAhead(win = window, {first = FIRST_MS} = {}) {
       if (!loader.ahead.busy().length && shown() && lastInput + CALM_MS <= win.performance.now()) return !off;
     }
   }
+  // 화면을 이어서 보고 있은 지 stay가 지날 때까지. 가렸다 다시 보면 처음부터 센다(켜 두기만 하고 보지 않으면 받지 않는다). 그만두어야 하면 false.
+  let seenAt = win.performance.now();
+  doc.addEventListener('visibilitychange', () => { if (shown()) seenAt = win.performance.now(); });
+  async function stayed() {
+    for (;;) {
+      if (off) return false;
+      if (!shown()) { await new Promise(resolve => doc.addEventListener('visibilitychange', resolve, {once: true})); continue; }
+      const left = seenAt + stay - win.performance.now();
+      if (left <= 0) return true;
+      await new Promise(resolve => win.setTimeout(resolve, left));
+    }
+  }
   async function allowed(view) {
     const lock = win.KPTUFeatureLock;
     if (!lock?.settings?.() || lock.locked(view)) return false;
@@ -55,13 +79,14 @@ export function startAhead(win = window, {first = FIRST_MS} = {}) {
   }
   void (async () => {
     await begin;
-    for (const view of AHEAD_VIEWS) {
+    for (const view of [...AHEAD_VIEWS.filter(view => !BIG_VIEWS.includes(view)), ...BIG_VIEWS]) {
+      if (BIG_VIEWS.includes(view) && !await stayed()) return;
       if (!await calm()) return;
       if (loader.isLoaded(view) || !await allowed(view)) continue;
       if (off) return;
       if (loader.ahead.busy().length || loader.isLoaded(view)) continue; // 판정을 기다리는 사이 사람이 눌렀다 — 그 화면은 누른 길로 열린다
       turns.ahead(view);
-      try { await loader.ahead.load(view); } catch (err) { console.warn('open ahead', view, err?.name || 'Error'); }
+      try { const got = await loader.ahead.load(view); if (got?.ok !== false) await firstReads(win, view); } catch (err) { console.warn('open ahead', view, err?.name || 'Error'); }
       finally { turns.ahead(null); }
     }
   })();

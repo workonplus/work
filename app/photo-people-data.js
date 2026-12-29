@@ -149,10 +149,10 @@ export async function unmergePeople(rt, {drop, cover, undo}) {
 export const deletePerson = (rt, person) => rt.api(people(rt, `id=eq.${encodeURIComponent(person)}`), {method: 'DELETE', prefer: 'return=minimal'});
 
 // ---- ③-4 크게 보기 ----
-/** 폰 사진 몇 장(열쇠 'ms:번호')의 얼굴: Map(열쇠 → 얼굴들). 얼굴이 없는 사진도 빈 목록으로 넣는다(다시 묻지 않게). */
+/** 사진 몇 장(열쇠: 폰 'ms:번호', 원드라이브 사진 번호)의 얼굴: Map(열쇠 → 얼굴들). 얼굴이 없는 사진도 빈 목록으로 넣는다(다시 묻지 않게). */
 export async function readPhotoFaces(rt, keys) {
   const out = new Map(keys.map(k => [k, []]));
-  const got = rows(await rt.api(faces(rt, `source=eq.phone&state=neq.ignored&item_key=in.(${encodeURIComponent(keys.map(k => `"${k}"`).join(','))})&select=${FACE_COLS},state,person_id,cluster_id,cand_person_id,nots:app_photo_face_nots(person_id)&order=face_no&limit=${ASK_MAX}`)));
+  const got = rows(await rt.api(faces(rt, `source=in.(phone,onedrive)&state=neq.ignored&item_key=in.(${encodeURIComponent(keys.map(k => `"${k}"`).join(','))})&select=${FACE_COLS},state,person_id,cluster_id,cand_person_id,nots:app_photo_face_nots(person_id)&order=face_no&limit=${ASK_MAX}`)));
   for (const r of got) { const f = toPlace(r); if (f) out.get(f.key)?.push(f); }
   return out;
 }

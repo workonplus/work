@@ -1,29 +1,32 @@
 // PHOTO-사람 ③-1~③-4·③-6(요청 3652번): 사진 [사람] 보기의 화면. 고른 모양 docs/design/approved/photo-people.md, 설계 docs/design/photo-people-screen.md.
 // - 목록: 맨 위 '맞는지 확인할 사진 n'(0이면 없음) → 사람(사진 많은 순) → 이름 없는 사람. 다 받은 뒤 한 번에 그린다.
 // - 맞는지 확인: 사람마다 얼굴을 한꺼번에 보고 아닌 것만 눌러 뺀다(사용자 결정 2026-12-23). 단추 하나로 저장, [되돌리기].
-// - 사진 칸·크게 보기·고르기·알림은 사진 화면(photos.js)의 것을 그대로 쓴다(ctx로 받음). 얼굴은 폰의 작은 그림을 상자 자리로 잘라 그리고 저장하지 않는다.
-import {groupAsks, faceCrop, faceSize, phoneId, dayWord, byMonth, judgeWord, judgedWord, cleanName, nameTrouble, NAME_MAX, faceTags, splitNames} from './photo-people-model.mjs';
+// - 사진 칸·크게 보기·고르기·알림은 사진 화면(photos.js)의 것을 그대로 쓴다(ctx로 받음). 얼굴은 폰의 작은 그림(원드라이브 사진이면 Microsoft가 준 작은 그림)을 상자 자리로 잘라 그리고 저장하지 않는다.
+import {groupAsks, faceCrop, faceSize, phoneId, dayWord, byMonth, judgeWord, judgedWord, cleanName, nameTrouble, NAME_MAX, faceTags, splitNames, onPhoneKey, scanWord} from './photo-people-model.mjs';
 import {readPeople, readAsks, readFaces, judgeFaces, undoJudge, tidyAsks, nameGroup, undoName, renamePerson, hideGroup, moveFaces, undoMove, notFaces, undoNot, chooseCover, undoCover, mergePeople, unmergePeople, deletePerson, readPhotoFaces, placeFace, undoPlace, findPeoplePhotos, readWith} from './photo-people-data.js';
+import {odLibrary, odPhotoUrl} from './diary-onedrive.js';
+import {toItem} from './photos-model.mjs';
 import {askConfirm} from './small-notice.js';
 import {askChoice} from './ask-pick.js';
 import {openFormModal} from './small-form-modal.js';
 import {compileFind} from './find-match-model.mjs';
-import {slotImg, slotLoading} from './img-slot.js';
+import {slotImg, slotLoading, slotFailed} from './img-slot.js';
 import {waitHtml, failHtml, emptyHtml} from './wait-state.js';
 
 const TWICE_MS = 400; // 같은 자리를 빠르게 두 번 누른 둘째 누름은 새로 나온 단추가 받지 않는다
 const AGAIN_MS = 700; // 못 받은 얼굴을 저절로 한 번 더 받기까지
+const OD_SIZE = 'face'; // 원드라이브 작은 그림 크기(긴 변 640 — 폰이 얼굴을 찾은 그림과 같다)
 const FRESH_MS = 5 * 60 * 1000; // 5분 안에 받은 목록은 다시 묻지 않는다(내가 바꾼 뒤에는 다시)
 const make = (tag, className = '', text = null) => { const n = document.createElement(tag); if (className) n.className = className; if (text !== null) n.textContent = text; return n; };
 const button = (className, attrs = {}) => { const b = make('button', className); b.type = 'button'; for (const [k, v] of Object.entries(attrs)) b.setAttribute(k, v); return b; };
 
 /**
- * ctx: {rt, phone, host(그릴 칸), newGrid(), cell(item, i), setItems(list), items(), shown()(지금 [사람] 보기인지), hit(글자)(찾는 글에 맞는지), notify, onStage(),
+ * ctx: {rt, phone, gone(item)(지우는 중인 칸인지), host(그릴 칸), newGrid(), cell(item, i), setItems(list), items(), shown()(지금 [사람] 보기인지), hit(글자)(찾는 글에 맞는지), notify, onStage(),
  *  크게 보기: phoneOf(item)(같은 사진의 폰 사본), viewing()(열려 있는지), redraw()(얼굴 줄 다시), openPerson(번호)}
  */
 export function createPhotoPeople(ctx) {
   const {rt, phone, host} = ctx;
-  let list = null, listAt = 0, loading = null, failed = false, run = 0, edits = 0, layer = null;
+  let list = null, listAt = 0, scanned = null, loading = null, failed = false, run = 0, edits = 0, layer = null;
   let at = {k: 'home'}, page = null, asks = null, homeY = 0;
   const no = new Set();       // 확인 화면에서 '아니에요'로 누른 얼굴
   let sending = Promise.resolve();
@@ -34,11 +37,43 @@ export function createPhotoPeople(ctx) {
     if (!face) { box.dataset.none = ''; return box; }
     const img = make('img'); img.alt = ''; img.decoding = 'async'; img.loading = 'lazy'; img.referrerPolicy = 'no-referrer'; box.append(img);
     let tries = 0;
-    const load = () => slotImg(box, img, phone.thumbUrl({phoneId: phoneId(face.key)}, faceSize(face.box)), {passive: !tap, retry: tap ? load : null, onShown: () => {
+    const show = src => slotImg(box, img, src, {passive: !tap, retry: tap ? load : null, onShown: () => {
       const c = faceCrop(face.box, img.naturalWidth, img.naturalHeight); if (!c) return;
       for (const k of ['width', 'height', 'left', 'top']) img.style[k] = `${c[k]}%`;
     }, onFailed: () => { if (tries++) return; slotLoading(box); setTimeout(() => { if (box.isConnected) load(); }, AGAIN_MS); }});
-    load(); return box;
+    const load = () => {
+      if (onPhoneKey(face.key)) { show(phone.thumbUrl({phoneId: phoneId(face.key)}, faceSize(face.box))); return; }
+      // 원드라이브: 주소는 여러 장을 한 번에 묻는 사진 대기열(od-thumb-loader)로. 못 받으면 ↻.
+      slotLoading(box); odPhotoUrl(face.key, OD_SIZE, {rt}).then(show, e => slotFailed(box, tap ? load : null, e?.code || 'error', {passive: !tap}));
+    };
+    if (onPhoneKey(face.key)) load(); else whenNear(box, load);
+    return box;
+  }
+  // 원드라이브 얼굴은 보일 때가 되어야 주소를 묻는다(목록 아래쪽 얼굴까지 한꺼번에 묻지 않게).
+  let nearIo = null; const nearRun = new WeakMap();
+  function whenNear(el, run) {
+    if (typeof IntersectionObserver !== 'function') { run(); return; }
+    nearIo ||= new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { nearIo.unobserve(e.target); const go = nearRun.get(e.target); nearRun.delete(e.target); go?.(); } }, {rootMargin: '300px'});
+    nearRun.set(el, run); nearIo.observe(el);
+  }
+
+  // ---- 사진 칸 찾기: 열쇠 → 사진 칸(폰은 폰 앱, 원드라이브는 서버 색인). 지워졌거나 꺼 둔 폴더의 사진은 빠진다. ----
+  const keyOf = item => (item?.kind === 'phone' ? `ms:${item.phoneId}` : item?.source === 'onedrive' ? item.id : '');
+  const od = new Map(); let odAt = 0; // 원드라이브 사진 번호 → 칸 | null(없음). 5분 기억(같은 얼굴을 다시 그릴 때 또 묻지 않게)
+  async function odItems(ids) {
+    if (Date.now() - odAt > FRESH_MS) { od.clear(); odAt = Date.now(); }
+    const want = ids.filter(id => !od.has(id)), mine = run;
+    for (let i = 0; i < want.length; i += 200) {
+      const part = want.slice(i, i + 200), got = new Map((await odLibrary(rt, {filter: 'star', starIds: part, limit: 200})).items.map(p => [p.id, toItem(p)]));
+      if (mine === run) for (const id of part) od.set(id, got.get(id) || null);
+    }
+    return ids.map(id => od.get(id)).filter(x => x && !ctx.gone?.(x));
+  }
+  // 원드라이브 연결이 끊겨 있으면 폰 사진만(그 까닭은 [사진] 보기가 알린다).
+  const cut = e => { if (/^onedrive_(not_|folder_not|auth_expired|reconnect)/.test(String(e?.message || ''))) return []; throw e; };
+  async function photosOf(keys) {
+    const all = [...new Set(keys)], ph = all.filter(onPhoneKey).map(phoneId), cloud = all.filter(k => !onPhoneKey(k));
+    const [a, b] = await Promise.all([ph.length ? phone.byIds(ph) : [], cloud.length ? odItems(cloud).catch(cut) : []]); return [...a, ...b];
   }
   const head = (title, n = '') => { const h = make('h2', 'photos-pp-head', title); if (n) h.append(make('small', '', n)); return h; };
   function backRow(title, n) {
@@ -60,14 +95,14 @@ export function createPhotoPeople(ctx) {
   }
   function leave() { const l = layer; layer = null; home(); l?.close(); } // 스스로 닫을 때는 라우터가 close를 부르지 않는다
 
-  // ---- 폰에서 지운 사진의 얼굴 빼기 ----
-  // 얼굴 줄은 사진을 지운 뒤에도 서버에 남는다. 그대로 두면 받을 수 없는 그림이라 얼굴 칸이 빈다 → 폰에 있는 사진의 얼굴만 보인다. 서버 줄은 지우지 않는다(다른 폰에는 있을 수 있음).
-  const onPhone = async faces => new Set((await phone.byIds([...new Set(faces.map(f => phoneId(f.key)))])).map(x => String(x.phoneId)));
-  const kept = async faces => { const on = await onPhone(faces); return faces.filter(f => on.has(phoneId(f.key))); };
+  // ---- 지운 사진의 얼굴 빼기 ----
+  // 얼굴 줄은 사진을 지운 뒤에도 서버에 남는다. 그대로 두면 받을 수 없는 그림이라 얼굴 칸이 빈다 → 지금 있는 사진의 얼굴만 보인다. 서버 줄은 지우지 않는다(다른 폰에는 있을 수 있음).
+  const alive = async faces => new Set((await photosOf(faces.map(f => f.key))).map(keyOf));
+  const kept = async faces => { const on = await alive(faces); return faces.filter(f => on.has(f.key)); };
   async function living(v) {
     const all = [...v.people.map(p => p.cover), ...v.groups.flatMap(g => g.faces)].filter(Boolean); if (!all.length) return v;
-    let on; try { on = await onPhone(all); } catch { return v; } if (!on.size) return v; // 폰에 못 물었으면 받은 그대로
-    const lost = f => !!f && !on.has(phoneId(f.key)), look = async (who, had) => { try { const got = await readFaces(rt, who); return {faces: await kept(got.faces), more: got.more}; } catch { return {faces: had.filter(f => f && !lost(f)), more: true}; } };
+    let on; try { on = await alive(all); } catch { return v; } if (!on.size) return v; // 폰에 못 물었으면 받은 그대로
+    const lost = f => !!f && !on.has(f.key), look = async (who, had) => { try { const got = await readFaces(rt, who); return {faces: await kept(got.faces), more: got.more}; } catch { return {faces: had.filter(f => f && !lost(f)), more: true}; } };
     const people = await Promise.all(v.people.map(async p => lost(p.cover) ? {...p, cover: (await look({person: p.id}, [])).faces[0] || null} : p));
     const groups = await Promise.all(v.groups.map(async g => { if (!g.faces.some(lost)) return g; const got = await look({group: g.id}, g.faces), photos = new Set(got.faces.map(f => f.key)).size; return {...g, faces: got.faces.slice(0, 4), photos: got.more ? g.photos : photos}; }));
     return {...v, people, groups: groups.filter(g => g.photos >= 3 && g.faces.length)};
@@ -77,7 +112,7 @@ export function createPhotoPeople(ctx) {
   async function loadList() {
     const mine = run; let again; failed = false;
     // 받는 사이 내가 바꿨으면 그 답은 옛것이라 버리고, 저장이 끝난 뒤 다시 받는다.
-    try { do { await sending; again = edits; const v = await living(await readPeople(rt)); if (mine !== run) return; if (again === edits) { list = v; listAt = Date.now(); } } while (again !== edits); }
+    try { do { await sending; again = edits; const [v, at_] = await Promise.all([readPeople(rt).then(living), phone.scan?.() ?? null]); if (mine !== run) return; scanned = at_; if (again === edits) { list = v; listAt = Date.now(); } } while (again !== edits); }
     catch { if (mine === run) failed = !list; }
     finally { if (mine === run) { loading = null; if (ctx.shown() && at.k === 'home') paintHome(); } }
   }
@@ -100,7 +135,9 @@ export function createPhotoPeople(ctx) {
       list.groups.forEach((x, i) => { const b = button('photos-pp', {'data-pp-group': x.id, 'aria-label': `이름 없는 사람 ${i + 1}, 사진 ${x.photos}장, 이름 붙이기`}); b.append(faceEl(x.faces[0]), make('small', '', `${x.photos}장`)); b.addEventListener('click', () => naming(x, b)); g.append(b); });
       out.push(head('이름 없는 사람', `${list.groups.length + list.more}명`), g);
     }
+    const far = ctx.finding() ? '' : scanWord(scanned); // 어디까지 훑었는지 한 줄(다 봤으면 없음)
     if (out.length) host.replaceChildren(...out); else host.innerHTML = emptyHtml(ctx.finding() ? '맞는 사람이 없어요.' : '모인 사람이 없어요.');
+    if (far) { const p = make('p', 'photos-muted', far); p.dataset.ppScan = ''; host.prepend(p); }
   }
 
   // ---- 이름 붙이기·바꾸기·안 모으기(③-2). 화면은 바로 바뀌고 서버는 뒤에서, 저장은 차례대로 하나씩. ----
@@ -189,7 +226,7 @@ export function createPhotoPeople(ctx) {
   }
   // 고른 사진에서 이 사람 얼굴을 빼 화면에서 걷어 낸다. 한 사진에 같은 사람 얼굴이 둘이면 둘 다.
   function takeOut(items) {
-    const gone = new Set(items.map(x => x.id)), faces = items.flatMap(x => page.faces.get(String(x.phoneId)) || []);
+    const gone = new Set(items.map(x => x.id)), faces = items.flatMap(x => page.faces.get(keyOf(x)) || []);
     ctx.setItems(ctx.items().filter(x => !gone.has(x.id))); if (!page.keys) page.offset = Math.max(0, page.offset - faces.length); return faces;
   }
   function movePicked(items, trigger, done) {
@@ -240,17 +277,19 @@ export function createPhotoPeople(ctx) {
   // ---- 크게 보기 얼굴 줄(③-4): 얼굴과 이름, 누르면 할 일. ----
   const faceMap = new Map(); let faceAt = 0; // 사진 열쇠 → 얼굴들 | 'wait'. 5분이 지나면 다시 받는다
   function faces(item, near = []) {
-    const keyOf = x => { const p = ctx.phoneOf(x); return p ? `ms:${p.phoneId}` : ''; }, key = keyOf(item); if (!key) return [];
+    // 폰과 원드라이브에 다 있는 사진은 폰 쪽 얼굴부터(폰이 먼저 훑는다), 없으면 원드라이브 쪽.
+    const keysOf = x => [keyOf(ctx.phoneOf(x)), keyOf(x)].filter((k, i, l) => k && l.indexOf(k) === i), own = keysOf(item); if (!own.length) return [];
     if (Date.now() - faceAt > FRESH_MS && ![...faceMap.values()].includes('wait')) { faceMap.clear(); faceAt = Date.now(); if (!list) failed = false; }
     if (!list && !loading && !failed) loading = loadList().then(() => ctx.redraw());
     // 사진마다 하나씩 묻지 않는다: 이 사진이나 바로 옆 장(앞뒤 2장)을 모를 때만 둘레를 한 번에 받는다 — 넘기는 동안 약 20장에 요청 하나.
-    const unknown = x => { const k = keyOf(x); return !!k && !faceMap.has(k); };
-    if (!faceMap.has(key) || near.slice(0, 4).some(unknown)) {
-      const keys = [...new Set([key, ...near.map(keyOf)])].filter(k => k && !faceMap.has(k)), mine = run; keys.forEach(k => faceMap.set(k, 'wait'));
+    const unknown = x => keysOf(x).some(k => !faceMap.has(k));
+    if (unknown(item) || near.slice(0, 4).some(unknown)) {
+      const keys = [...new Set([...own, ...near.flatMap(keysOf)])].filter(k => !faceMap.has(k)), mine = run; keys.forEach(k => faceMap.set(k, 'wait'));
       const put = got => { if (mine !== run) return; for (const k of keys) if (faceMap.get(k) === 'wait') faceMap.set(k, got?.get(k) || []); ctx.redraw(); };
       sending.then(() => readPhotoFaces(rt, keys)).then(put, () => put(null)); // 못 읽으면 줄 없이(5분 뒤 다시)
     }
-    const got = faceMap.get(key); if (!list || !Array.isArray(got)) return [];
+    const all = own.map(k => faceMap.get(k)); if (!list || !all.every(Array.isArray)) return [];
+    const got = all.find(l => l.length) || [];
     return faceTags(got, list.people).map(tag => {
       const b = button('photos-vface', {'data-pp-vface': tag.face.id, 'aria-haspopup': 'true', 'aria-label': tag.kind === 'ask' ? `${tag.person.name} 맞나요?` : tag.name});
       if (tag.kind === 'ask') b.dataset.asks = ''; b.append(faceEl(tag.face), make('span', '', tag.name)); b.addEventListener('click', () => faceMenu(tag, b)); return b;
@@ -298,11 +337,11 @@ export function createPhotoPeople(ctx) {
     try {
       await sending; if (page !== p) return;
       const first = !p.with, [got, near] = await Promise.all([at.w ? readPair(p) : readFaces(rt, {person: at.id}, p.offset), first ? readWith(rt, at.id).catch(() => []) : p.with]);
-      const days = new Map(); for (const f of got.faces) { const k = phoneId(f.key); if (!p.faces.has(k)) { p.faces.set(k, []); days.set(k, f.day); } p.faces.get(k).push(f); }
-      const photos = days.size ? await phone.byIds([...days.keys()]) : [];
+      const days = new Map(); for (const f of got.faces) { const k = f.key; if (!p.faces.has(k)) { p.faces.set(k, []); days.set(k, f.day); } p.faces.get(k).push(f); }
+      const photos = days.size ? await photosOf([...days.keys()]) : [], here = new Set(photos.map(keyOf));
       if (page !== p) return;
-      p.with = near; p.offset += got.read; p.done = !got.more; p.missing += days.size - photos.length;
-      const at_ = it => days.get(String(it.phoneId)) || it.day || '';
+      p.with = near; p.offset += got.read; p.done = !got.more; p.missing += [...days.keys()].filter(k => onPhoneKey(k) && !here.has(k)).length;
+      const at_ = it => days.get(keyOf(it)) || it.day || '';
       photos.sort((a, b) => at_(b).localeCompare(at_(a)) || String(b.taken_at || '').localeCompare(String(a.taken_at || '')));
       ctx.setItems([...ctx.items(), ...photos]);
     } catch { if (page === p) p.failed = true; }
@@ -310,7 +349,7 @@ export function createPhotoPeople(ctx) {
   }
   // 둘이 함께 나온 사진: 열쇠를 한 번에 받고, 옮기기에 쓸 이 사람 얼굴은 보이는 만큼 읽는다.
   async function readPair(p) {
-    p.keys ||= ((await findPeoplePhotos(rt, {p_people: [[at.id], [at.w]], p_words: [], p_from: null, p_to: null, p_limit: 2000}))?.items || []).filter(x => x.s === 'phone').map(x => ({k: x.k, d: x.d || ''}));
+    p.keys ||= ((await findPeoplePhotos(rt, {p_people: [[at.id], [at.w]], p_words: [], p_from: null, p_to: null, p_limit: 2000}))?.items || []).filter(x => x.s === 'phone' || x.s === 'onedrive').map(x => ({k: x.k, d: x.d || ''}));
     const part = p.keys.slice(p.at || 0, (p.at || 0) + 120), days = new Map(part.map(x => [x.k, x.d])); p.at = (p.at || 0) + part.length;
     const maps = await Promise.all([part.slice(0, 60), part.slice(60)].filter(l => l.length).map(l => readPhotoFaces(rt, l.map(x => x.k))));
     return {faces: maps.flatMap(m => [...m.values()].flat()).filter(f => f.person === at.id).map(f => ({...f, day: days.get(f.key)})), more: p.at < p.keys.length, read: part.length};
@@ -405,6 +444,6 @@ export function createPhotoPeople(ctx) {
     inside: () => at.k !== 'home', photos: () => at.k === 'person',
     // 다른 보기로 가거나 화면을 떠남: 겹을 닫고 목록 자리로(다시 그리지 않음).
     drop({fromBack = false} = {}) { io?.disconnect(); const l = layer; layer = null; at = {k: 'home'}; page = null; asks = null; no.clear(); ctx.setItems([]); if (l && !fromBack) l.close(); },
-    reset() { run++; faceMap.clear(); pageOld = false; list = null; listAt = 0; loading = null; failed = false; homeY = 0; this.drop({fromBack: true}); },
+    reset() { run++; faceMap.clear(); od.clear(); scanned = null; pageOld = false; list = null; listAt = 0; loading = null; failed = false; homeY = 0; this.drop({fromBack: true}); },
   };
 }

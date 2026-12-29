@@ -2,7 +2,7 @@
 // - 폰 앱 다리(android-app PhoneFilesRules.kt)가 돌려준 줄 {p(뿌리 기준 상대 경로), n(이름), d(폴더), s(크기), m(바뀐 시각 ms), t(종류)}을
 //   [파일] 화면이 클라우드 색인 줄과 같은 모양으로 그리게 바꾼다: {source:'ph', item_id: 경로, parent_id: 부모 경로, name, is_folder, size_bytes, modified_at, mime, folder_path}.
 // - 폰 파일 목록은 화면 메모리에만 있고 서버로 보내지 않는다(이 파일은 계산만).
-import {word} from './brand/brand.mjs';
+import {word, APP_NAME} from './brand/brand.mjs';
 export const PHONE_SOURCE = 'ph';
 export const PHONE_NAME = '이 폰';
 const PATH_MAX = 1024, SEG_MAX = 255, DEPTH_MAX = 40;
@@ -157,14 +157,14 @@ export function phoneSaved(text) {
 }
 export const PHONE_SAVE_MAX = 1024 * 1024 * 1024;
 // 폰 쓰기 실패 글. del = 폰 앱이 0.5.4+(휴지통이 문서까지 되는 판). 옛 판에서 막연히 '못했어요'만 보이지 않게 할 일을 붙인다(S53-7).
-export const PHONE_TRASH_OLD_TEXT = word('폰에서 삭제하지 못했어요. WORK ON+ 앱을 새 판으로 올리면 삭제할 수 있어요(앱 위쪽 새 버전 줄)');
+export const PHONE_TRASH_OLD_TEXT = word`폰에서 삭제하지 못했어요. ${APP_NAME} 앱을 새 판으로 올리면 삭제할 수 있어요(앱 위쪽 새 버전 줄)`;
 export function phoneWriteText(code, {del = true} = {}) {
   switch (code) {
     case 'exists': return '같은 이름이 이미 있어요';
     case 'space': return '폰 저장 공간이 모자라요';
     case 'refused': return '안드로이드 확인 창에서 그만둬서 삭제하지 않았어요';
     // missing·direct는 0.5.49 이하 앱만 준다(휴지통을 폰 색인 줄로만 넣던 판 — 색인에 없는 파일은 다시 해도 같다). 0.5.50+는 앱 휴지통으로 보낸다(PF2).
-    case 'missing': return word('폰 미디어 목록에 없는 파일이라 휴지통으로 보내지 못했어요. WORK ON+ 앱을 새 판으로 올리면 보낼 수 있어요');
+    case 'missing': return word`폰 미디어 목록에 없는 파일이라 휴지통으로 보내지 못했어요. ${APP_NAME} 앱을 새 판으로 올리면 보낼 수 있어요`;
     case 'direct': return "문서·PDF 일부를 폰 휴지통에 넣지 못했어요. 폰 '내 파일' 앱에서 삭제해 주세요";
     case 'unsupported': return '이 폰에서는 휴지통으로 보낼 수 없어요';
     case 'into_self': return '폴더를 자기 안으로는 옮길 수 없어요';
@@ -214,9 +214,9 @@ export function phoneTrashAsk({files = 0, folders = [], one = '', rmdir = false,
 }
 // '이 폰'에서 아직 안 되는 일. 옛 앱(쓰기 모름)은 보기·클라우드로 복사만.
 export const PHONE_READONLY_TEXT = '폰 파일은 지금은 보기·받기만 돼요';
-export const PHONE_OLD_APP_TEXT = word('폰에 쓰려면 WORK ON+ 앱을 새 판으로 올려 주세요');
+export const PHONE_OLD_APP_TEXT = word`폰에 쓰려면 ${APP_NAME} 앱을 새 판으로 올려 주세요`;
 // FILES-저장소사이(S52-43 ②): 폰에 쓸 수 있는 앱(3-③)이면 폰 ↔ 클라우드 옮기기(복사 뒤 원본 휴지통)가 된다.
 //   S53-8 FILES-폴더째PC폰: 폰 안끼리도(복사 뒤 원본 휴지통). 폰에 쓸 수 없을 때(옛 앱·권한 없음)만 이 한 줄.
-export const PHONE_MOVE_TEXT = word('폰에서 옮기려면 WORK ON+ 앱 새 판과 폰 쓰기 허용이 필요해요');
+export const PHONE_MOVE_TEXT = word`폰에서 옮기려면 ${APP_NAME} 앱 새 판과 폰 쓰기 허용이 필요해요`;
 export const PHONE_ASK_TEXT = "설정에서 '모든 파일 접근 허용'을 켜고 돌아오세요";
 export const PHONE_CANNOT_TEXT = '이 폰(안드로이드 10 이하)에서는 폰 저장 공간을 열 수 없어요';

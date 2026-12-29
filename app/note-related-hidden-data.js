@@ -2,6 +2,7 @@
 // (migration 20261211091000)에 읽고 쓰는 한 곳. 기존 owner-RLS REST 길(rt.api)만 쓴다. 기기 저장 없음.
 // - 서버가 막는 것: 남의 작업공간, 다른 작업공간 노트·자료, 고치기(권한 없음). 한 노트·한 대상은 한 줄(같은 줄을 또 넣으면 이미 숨긴 것으로 본다).
 // - 표가 아직 없으면(DB 적용 전·되돌린 뒤, PostgREST 404/PGRST205) ready=false: 관련 칸은 지금처럼 그리고 ✕만 두지 않는다.
+import {readRows} from './page-reads.mjs';
 const TABLE = '/rest/v1/app_note_related_hidden';
 const enc = encodeURIComponent;
 const ws = rt => { const id = rt?.context?.read?.()?.workspace?.id; if (!id) throw new Error('작업공간을 확인하지 못했어요.'); return id; };
@@ -10,8 +11,8 @@ const errText = error => `${error?.status || ''} ${error?.code || ''} ${error?.m
 // 이 작업공간에서 숨긴 줄 모두(노트 하나에 몇 줄이라 작다) → {ready, rows}.
 export async function readRelatedHidden(rt = globalThis.window?.KPTURuntime) {
   try {
-    const rows = await rt.api(`${TABLE}?workspace_id=eq.${enc(ws(rt))}&select=note_id,target_kind,target_id&limit=10000`);
-    return {ready: true, rows: Array.isArray(rows) ? rows : []};
+    const rows = await readRows(rt, `${TABLE}?workspace_id=eq.${enc(ws(rt))}&select=note_id,target_kind,target_id&order=id.asc`, {soft: true});
+    return {ready: true, rows};
   } catch (error) {
     return {ready: false, rows: [], missing: /404|PGRST205|42P01|app_note_related_hidden/.test(errText(error))};
   }

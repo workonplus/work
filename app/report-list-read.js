@@ -9,23 +9,23 @@
 // 바뀐 것이 있는지만 물어 바뀐 줄만 받는다. 이 파일의 읽기 함수를 부르는 화면은 모두 그 한 벌을 쓴다. 판을 모르는 서버면 아래 예전 길로 통째로 읽는다.
 import {storedTimeIsSet} from './meeting-when.js';
 import {readPages,listOf} from './page-reads.mjs';
-import {addLists,listInfo,listRead,markField,readList,saveCount} from './list-sync.mjs';
+import {addLists,listInfo,markField,readList} from './list-sync.mjs';
 
 export const MEETING_LIST_FIELDS='id,workspace_id,title,series_name,round_no,meeting_at,activity_kind,project_id,business_area_id,business_area_none,location,attendees,next_plan,result_status,finalized_at,created_by,created_at,updated_at';
 export const DOCUMENT_LIST_FIELDS='id,workspace_id,project_id,meeting_id,organization_id,title,category,source,document_date,description,tags,drive_url,file_id,file_name,mime_type,file_size,auto_classified,classification_note,field_origin,previous_files,reclassify_needed,extraction_status,created_at,updated_at';
 const MEETING_ORDER='order=meeting_at.desc';
-const DOCUMENT_ORDER='order=document_date.desc.nullslast,created_at.desc';
+export const DOCUMENT_ORDER='order=document_date.desc.nullslast,created_at.desc';
 const SPACE_ORDER='order=sort_order.asc,created_at.asc';
 const TEXT_CHUNK=40;
 // 사업 보고는 번호(id)까지 순서에 넣어 1,000줄씩 이어 읽는다(같은 일시가 쪽 경계에서 겹치거나 빠지지 않게).
 const paged=(table,fields,order)=>(ws,offset)=>`/rest/v1/${table}?workspace_id=eq.${encodeURIComponent(ws)}&select=${fields},${markField(table)}&${order},id.asc&limit=1000&offset=${offset}`;
 addLists({
-  documents:{table:'app_documents',key:'id',page:1000,first:paged('app_documents',DOCUMENT_LIST_FIELDS,DOCUMENT_ORDER),order:[['document_date','time','desc.nullslast'],['created_at','time','desc'],['id','text']]},
+  documents:{table:'app_documents',key:'id',page:1000,lanes:3,first:paged('app_documents',DOCUMENT_LIST_FIELDS,DOCUMENT_ORDER),order:[['document_date','time','desc.nullslast'],['created_at','time','desc'],['id','text']]},
   meetings:{table:'app_meetings',key:'id',page:1000,first:paged('app_meetings',MEETING_LIST_FIELDS,MEETING_ORDER),order:[['meeting_at','time','desc'],['id','text']]},
   spaces:{table:'app_spaces',key:'id',first:ws=>`/rest/v1/app_spaces?workspace_id=eq.${encodeURIComponent(ws)}&select=*,${markField('app_spaces')}&${SPACE_ORDER}`,order:[['sort_order','number'],['created_at','time']]},
 });
 // 지금 앱이 연 작업공간의 목록일 때만 한 벌을 쓴다. null = 예전 길.
-const readShared=(name,workspaceId,onFresh)=>{const rt=globalThis.window?.KPTURuntime;return rt?.context?.read?.()?.workspace?.id===workspaceId?readList(name,{rt,onFresh}):null};
+export const readShared=(name,workspaceId,onFresh)=>{const rt=globalThis.window?.KPTURuntime;return rt?.context?.read?.()?.workspace?.id===workspaceId?readList(name,{rt,onFresh}):null};
 
 export const isColumnRefused=error=>{
   if(Number(error?.status)===400)return true;
@@ -37,8 +37,7 @@ async function readWithFallback(api,base,fields,order){
   catch(error){if(!isColumnRefused(error))throw error;return api(`${base}&select=*&${order}`)}
 }
 
-// LIB-연결줄다읽기(11/24): 서버는 한 번에 1000줄까지만 돌려준다(Supabase max rows). 자료가 1000개를 넘으면 나머지가 화면에서 빠지므로
-// 1000줄씩 이어 읽는다(같은 순서 + id로 끊김 없이). 열이 거절되면 처음 한 번만 select=*로 바꿔 같은 방식으로 읽는다.
+// LIB-연결줄다읽기(11/24): 서버는 한 번에 1000줄까지만 주므로 1000줄씩 이어 읽는다(같은 순서 + id). 열이 거절되면 한 번만 select=*로 바꿔 읽는다.
 export const DOCUMENT_PAGE=1000;
 // onFresh: 화면을 처음 열 때 — 다른 화면이 이미 받아 둔 한 벌이 있으면 기다리지 않고 그것을 주고, 뒤에서 맞춰 달라졌을 때만 새 줄로 부른다(list-sync.mjs readList).
 export async function readDocuments(api,workspaceId,{page=DOCUMENT_PAGE,max=100000,onFresh=null}={}){
@@ -68,7 +67,7 @@ export function headText(head){
   return cut.split(/\r\n?|\n/).filter(line=>line.trim()).length>=HEAD_LINES?cut:null;
 }
 const headOff=new WeakSet(); // 앞부분 칸을 모르는 서버(api마다)
-async function addTimeText(api,workspaceId,rows){
+export async function addTimeText(api,workspaceId,rows){
   if(!Array.isArray(rows))return rows;
   const info=listInfo(rows),marks=info?.marks(),notes=info?.notes,now=Date.now();
   let need=rows.filter(m=>m&&m.id&&m.transcript_text===undefined&&Number.isFinite(Date.parse(m.meeting_at))&&!storedTimeIsSet(m.meeting_at));
@@ -108,25 +107,6 @@ export async function readMeetings(api,workspaceId){
 // 사업 나무(작업공간의 모든 줄). old: 판을 모르는 서버에서 읽는 예전 길(부르는 곳마다 거르기가 달라 부르는 쪽이 줄 수 있다).
 export async function readSpaces(api,workspaceId,old=()=>api('/rest/v1/app_spaces?workspace_id=eq.'+workspaceId+'&select=*&'+SPACE_ORDER)){
   return (await readShared('spaces',workspaceId))||old();
-}
-
-// 다시 들어온 화면이 이미 보여 주는 두 목록을 뒤에서 맞춘다. 바뀐 것이 없으면 판 요청 하나로 끝나고 null(다시 그리지 않음), 있으면 두 목록의 새 줄.
-// 묻는 사이 이 탭이 무엇이든 저장했으면 저장 전 답일 수 있어 버리고 한 번 더 묻는다(상관없는 저장 때문에 다른 기기의 바뀜을 놓치지 않게).
-// 그 사이에도 또 저장했으면 null(다음에 들어올 때 다시 묻는다). 아직 안 읽었거나 판을 모르는 서버면 묻지 않고 null.
-export async function readChangedReports(api,workspaceId,shown){
-  if(!listRead('meetings')||!listRead('documents'))return null;
-  const same=(now,before)=>listInfo(now)?.stamp===listInfo(before)?.stamp;
-  for(let turn=0;turn<2;turn++){
-    const started=saveCount();
-    const [meetings,documents]=await Promise.all([readShared('meetings',workspaceId),readShared('documents',workspaceId)]);
-    if(!meetings||!documents)return null;
-    if(saveCount()!==started)continue;
-    const meetingsChanged=!same(meetings,shown.meetings);
-    if(!meetingsChanged&&same(documents,shown.documents))return null;
-    await addTimeText(api,workspaceId,meetings);
-    if(saveCount()===started)return {meetings,documents,meetingsChanged};
-  }
-  return null;
 }
 
 // 사업영역 달기 AI 추천 한 줄 분(전문·결정·특이사항). 읽지 못하면 빈 글.

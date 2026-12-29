@@ -202,6 +202,7 @@
 | RC10-04 | 표 줄도 Tab·Shift+Tab으로 들여쓰기, 표 칸 안에서는 칸 이동 | 1 | #3718 | — | `ed-table-indent.spec.mjs` |
 | RC10-05 | 글자로 된 표(마크다운 표·탭으로 나뉜 표)를 편집기에 붙이면 표가 되고, 앞뒤 글은 글로 남는다. 코드 칸 안·표 칸 안에서는 표를 만들지 않고, 너무 큰 표는 자르지 않고 글자로 둔다. 되돌리기 한 번에 붙인 글자로 | 1 | #4526 | — | `ed-table-paste.test.mjs`, `ed-table-paste.spec.mjs` |
 | RC10-06 | 폴더째·많은 파일 올리기는 개수에서 자르거나 막지 않고(차례로 이어 감), 못 올린 것은 이름·까닭과 [다시]로 남는다. 폴더째 옮기기의 원본은 모든 파일이 올라간 것이 확인된 뒤에만 치우고, 앱이 닫혀 모르게 되면 모두 그대로 둔다 | 1 | #4226 | files-unified-plan Q절 | `files-folder-upload.spec.mjs`, `files-put-groups.test.mjs` |
+| RC10-07 | '오늘'을 보이는 화면을 연 채 자정을 넘겨도 새 오늘로 바뀌고(공용 `onNewDay` 한 곳), 쓰던 글은 쓰던 날로 저장된다. 화면마다 자정을 따로 세지 않는다 | 1 | 기능 점검 12/28 | DAYTURN | `new-day-open.spec.mjs`, `load-deadline.test.mjs` |
 
 ## 11. 글자 잘림·꺾임·넘침·스크롤
 

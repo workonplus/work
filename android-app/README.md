@@ -193,7 +193,8 @@
 | `app/src/main/java/kr/or/kptu/work/AppUpdater.kt` | 앱 스스로 업데이트(받기·확인·PackageInstaller 설치·알림줄, `UpdateReceiver`·`UpdateInstallWorker`) |
 | `app/src/main/java/kr/or/kptu/work/WidgetAuth.kt` | 위젯 세션(로그인 표시·consume·갱신·로그아웃)과 허용 주소 규칙 |
 | `app/src/main/java/kr/or/kptu/work/WidgetHttp.kt` | 위젯 HTTP(OkHttp) |
-| `app/src/main/java/kr/or/kptu/work/KeystoreVault.kt` | 위젯 새로고침 토큰 암호화 보관 |
+| `app/src/main/java/kr/or/kptu/work/KeystoreVault.kt`, `KeystoreBox.kt` | 위젯 새로고침 토큰 암호화 보관, 암호화 파일 상자(공용) |
+| `app/src/github/…/PhotoPeople.kt`, `PhotoFaceReader.kt`, `app/src/main/…/PhotoPeopleRules.kt`, `PhotoPeopleSmall.kt`, `PhotoPeopleCopy.kt` | 사진 사람 묶기: 뒤 작업, 사진 한 장 읽어 얼굴 고르기, 규칙(JVM 시험 대상), 숫자값 줄이기·폰 사본 모양(JVM 시험 대상), 암호화 사본 파일. 설계 `docs/design/photo-people-small.md` |
 | `app/src/main/java/kr/or/kptu/work/WidgetToday.kt` | 위젯 줄 만들기(오늘 범위·정렬·안내) |
 | `app/src/main/java/kr/or/kptu/work/HomeWidgets.kt` | 위젯 공용(위젯 세션 `WidgetHub`·갱신 작업 `WidgetJobs`·`WidgetWorker`·크기별 그림·`WidgetLoginActivity`). '지금'·'아스날' 위젯은 11/22 지움 |
 | `app/src/main/java/kr/or/kptu/work/WidgetNow.kt` | 위젯 공용 일정 읽기(서울 시간대·제목 다듬기·일정 목록, JVM 시험 대상) |
@@ -260,6 +261,14 @@
 - DB `app_photo_looks`에 더 넣지도 읽지도 않는다(위젯 세션 허용 주소에서도 뺌). 닮은 사진 줄 `app_photo_alikes`는 그대로.
 - 새 사진이 없어도 드라이브에 안 올린 조각이 남아 있으면 이어서 올린다(`PhotoLooks.uploadRest`, 모델을 열지 않음). 한 번 돌 때 8개까지, 남으면 이어 하기.
 - 앱을 다시 깔면 드라이브에서 받는다. 드라이브 연결이 없으면 다시 계산하고, 서버·인터넷이 잠깐 안 되면 계산하지 않고 다음에 다시 받는다.
+
+## 사람 묶기가 원드라이브 사진까지 (0.5.72, 요청 #5404)
+
+설계: [docs/design/photo-people-onedrive.md](../docs/design/photo-people-onedrive.md). 0.5.71(작은 얼굴·작은 저장) 위에 있다. DB `20270113000000`이 먼저 적용돼 있어야 하고, Edge 변경은 없다.
+
+- 폰 사진을 다 본 뒤 이어서 원드라이브 사진을 최근 달부터 훑는다. 목록과 그림(긴 변 1,600) 주소는 이미 있는 Edge 읽기 세 가지로 받고, 그림은 Microsoft에서 바로 받아 폰 안에서만 얼굴을 찾는다. 폰에 있는 같은 사진은 건너뛴다. 이어 찍은 사진은 모두 본다(10초에 한 장 규칙은 꺼 둠).
+- 상한: 얼굴 줄은 폰 사진과 합쳐 2만 개(서버 정리가 지킴), 하루 목록·주소 10MB(사람 묶기 전체 20MB 안). 규칙 `PhotoPeopleDriveRules`(JVM 시험 `PhotoPeopleDriveTest`). 작업 위치 파일은 앱 전용·백업 제외 폴더에만(얼굴 숫자값·이름·주소 없음).
+- 웹 [사람] 화면이 다리로 `people:state`를 물으면 `people:state:{"done","total"}`(장수만) 또는 `people:state:none`으로 답한다.
 
 ## 폰 사진 크게 보기 원본 그대로 (0.5.37, PHOTO-폰사진선명빨리)
 

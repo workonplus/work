@@ -22,6 +22,23 @@ async function backSyncs(page, server, atMs, n) {
     await expect.poll(() => syncs(server), { timeout: 700 }).toBe(n);
   }).toPass({ timeout: 10000 });
 }
+// 아직 답을 못 받은 요청 수(화면을 열기 전에 건다).
+const flying = new WeakMap();
+function countFlying(page) {
+  flying.set(page, 0);
+  const end = () => flying.set(page, flying.get(page) - 1);
+  page.on('request', () => flying.set(page, flying.get(page) + 1));
+  page.on('requestfinished', end); page.on('requestfailed', end);
+}
+// 2분이 지나면 n번째 맞추기가 나간다. 보내 둔 요청이 남은 채 2분을 건너뛰면 그 요청이 '시간 초과'가 되고,
+// 앞 맞추기가 아직 도는 중이면 앱이 그 차례를 건너뛰므로, 답을 다 받아 조용해진 뒤에 건너뛴다.
+async function tickSyncs(page, server, n) {
+  await expect.poll(() => flying.get(page)).toBe(0);
+  await page.evaluate(() => window.KPTURuntime.quiet());
+  await expect.poll(() => flying.get(page)).toBe(0);
+  await page.clock.runFor(2 * 60 * 1000 + 100);
+  await expect.poll(() => syncs(server)).toBe(n);
+}
 
 for (const width of [1280, 390]) {
   test(`${width}: 맞춤 글자·단추 없음, 들어오면 저절로 맞추고, 창으로 돌아오면 1분 지났을 때만 다시`, async ({ page }) => {
@@ -72,13 +89,12 @@ for (const width of [1280, 390]) {
 
 test('1280: 화면에 머무는 동안 2분마다 저절로 맞춘다(새 시계 없이 기존 2분 주기)', async ({ page }) => {
   await page.clock.install({ time: new Date(BASE) });
+  countFlying(page);
   const { errors, server } = await start(page, 1280);
   await openFiles(page, 1280);
   await expect.poll(() => syncs(server)).toBe(1);
-  await page.clock.runFor(2 * 60 * 1000 + 100);
-  await expect.poll(() => syncs(server)).toBe(2);
-  await page.clock.runFor(2 * 60 * 1000 + 100);
-  await expect.poll(() => syncs(server)).toBe(3);
+  await tickSyncs(page, server, 2);
+  await tickSyncs(page, server, 3);
   expect(errors).toEqual([]);
 });
 

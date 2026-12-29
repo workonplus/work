@@ -4,8 +4,8 @@
 // 꺼진 화면(기록+ faces.mjs GIROK_OFF: News·브리핑 룸·아스날·통화·텔레그램)은 단계 3 다음 PR에서 메뉴·경로를 뺀다.
 // 기록+ 화면에 나오면 안 되는 노조 색 글자(scripts/check-girok-words.mjs·tests/build-pages/girok-face-boot.spec.mjs가 같이 쓴다).
 // BRAND-이름WORKON+(요청 #3644): 노조 색 낱말을 더 넓히고(임원·분회·집회·대의원·사측·집행부 등), 옛 앱 이름(기록+·WORK ON·Web2·웹2·
-// 업무 현황 앱, 노조+·노동조합+·노조 플러스는 위 '노조'·'노동조합'이 잡는다)도 같이 본다. 이름은 늘 'WORK ON+'.
-export const FORBIDDEN = /노동조합|노조|조합원|투쟁|교섭|상집|담당\s?조직|사업\s?영역|사업\s?보고|사업\s?관리|조직|국회|성명서|단협|위원장|지부|지회|쟁의|파업|사업장|임원|분회|집회|대의원|사측|집행부|기록\+|WORK ON(?!\+)|Web\s?2|웹\s?2|업무 현황 앱/;
+// 업무 현황 앱, 노조+·노동조합+·노조 플러스는 위 '노조'·'노동조합'이 잡는다)도 같이 본다. 이름은 늘 faces.mjs NAME(2026-12-29부터 복둥닷컴, 앞 이름 WORK ON+도 금지어 — 이미 있는 드라이브 폴더 이름만 예외).
+export const FORBIDDEN = /노동조합|노조|조합원|투쟁|교섭|상집|담당\s?조직|사업\s?영역|사업\s?보고|사업\s?관리|조직|국회|성명서|단협|위원장|지부|지회|쟁의|파업|사업장|임원|분회|집회|대의원|사측|집행부|기록\+|WORK ON|Web\s?2|웹\s?2|업무 현황 앱/;
 
 // S67-63: 사용 안내 글(앱 내려받기 안내 — 빈 화면 처음 시작 안내는 HELP-처음안내삭제로 없앰) 파일은 더 엄하게 본다. 위 금지어에 더해, 노조 업무를 전제한
 // 예시 낱말과 '주간 보고'(WORK ON 기본은 '주간 정리')도 기록+ 글자에 남으면 안 된다. 예외(GIROK_ALLOW)는 이 파일들에 쓰지 않는다.
@@ -73,6 +73,11 @@ export const GIROK_ALLOW = Object.freeze([
   // ── 묶음 D ──
   { file: 'app/document-categories.js', reason: '자료 분류 이름은 사람별 목록(프로필)·DB 기본값과 같은 저장 값이고, 화면은 그 사람 목록 이름을 그대로 보인다(기록+ 기본 분류는 새 서버 DB 기본값에서 정함)' },
   { file: 'app/files-auto-model.mjs', reason: '서버(Edge)가 만드는 Drive 폴더 실제 이름과 맞추는 값(겸용) — 폴더 이름을 얼굴별로 바꾸는 일은 서버 쪽' },
+  { file: 'app/photos-model.mjs', text: '.WORK ON+ 휴지통', reason: '원드라이브 휴지통 폴더 실제 이름(서버 brand-folders.mjs와 같은 값) — 앱 이름이 바뀌어도 폴더 이름은 그대로(BRAND-복둥닷컴)' },
+  { file: 'app/files-trash.js', text: '.WORK ON+ 휴지통', reason: '원드라이브 휴지통 폴더 실제 이름 — 그 폴더 찾기용' },
+  { file: 'app/files-auto-model.mjs', text: 'WORK ON+', reason: '이미 있는 자동 폴더 실제 이름(찾기용 값)' },
+  { file: 'app/hwp-drive.js', text: 'WORK ON+ 편집 백업', reason: '구글 드라이브 편집 백업 폴더 실제 이름' },
+  { file: 'app/record-backup.js', text: 'WORK ON+ 백업', reason: '구글 드라이브 백업 폴더 실제 이름' },
   { file: 'app/photos-model.mjs', text: '.노조+ 휴지통', reason: '원드라이브 휴지통 폴더 실제 이름(이미 있는 폴더 이름, 서버와 같은 값) — 폴더 이름 거절용, 화면 글자 아님' },
   { file: 'app/photos.js', text: 'Pictures/노조+/', reason: '폰 사진첩 폴더 실제 경로(폰 앱과 같은 값)' },
   { file: 'app/hwp-drive.js', text: '노조 서식', reason: "이미 저장된 자료실 분류 값 '노조 서식'을 찾는 비교 값(UNION_TEMPLATE_NOJO_CATEGORY, 화면 글자 아님). 새 분류 이름은 word('노조 서식') — S68-21" },

@@ -56,8 +56,8 @@ for(const width of [1280,1440]){
   await top(page).fill('교섭');
   await expect(panel(page).locator('.gs-band')).not.toHaveCount(0);
   // S68-09: 종류를 이름으로 모두 불러 읽을 거리(reading)도 찾는다(서버는 이름으로 부를 때만 읽을 거리를 찾음).
-  expect(calls.at(-1)).toEqual({p_query:'교섭',p_kinds:['update','note','work','document','meeting','project','organization','milestone','reading'],p_per_kind:3,p_offset:0,p_kind:null});
-  // 칩: 전체·업데이트·노트·할 일·자료실·사업 보고·일정(+건수). 업무일지 칩 없음, 일기 없음.
+  expect(calls.at(-1)).toEqual({p_query:'교섭',p_kinds:['update','note','document','meeting','project','organization','milestone','reading'],p_per_kind:3,p_offset:0,p_kind:null});
+  // 칩: 전체·업데이트·노트·할 일·자료실·사업 보고·일정(+건수). 일기 없음.
   const chips=panel(page).locator('.gs-chips [data-filter-value]');
   await expect(chips).toHaveText([/^전체 \d+$/,'잊지 말기 5','노트 1',/^할 일 \d+$/,'업무 자료 1','사업 보고 0',/^일정 \d+$/]);
   await expect(panel(page)).not.toContainText('일기');
@@ -82,8 +82,8 @@ for(const width of [1280,1440]){
   // 한 칸 들여쓰기: 줄 글자가 띠 이름보다 오른쪽.
   const bandX=(await upd.locator('.gs-band .gs-icon').boundingBox()).x,rowX=(await upd.locator('.gs-row .gs-icon').first().boundingBox()).x;
   expect(rowX).toBeGreaterThan(bandX+8);
-  // 업무일지·프로젝트는 칩 없이 '전체'에만. 끝난 프로젝트는 '끝남'.
-  await expect(panel(page).locator('[data-gs-group="work"] .gs-row')).toHaveCount(1);
+  // 옛 '업무일지' 묶음은 없다(2026-12-29) — 서버 답에 섞여 와도 그리지 않는다. 프로젝트는 칩 없이 '전체'에만, 끝난 프로젝트는 '끝남'.
+  await expect(panel(page)).not.toContainText('업무일지');await expect(panel(page)).not.toContainText('교섭 준비 한 줄');
   await expect(panel(page).locator('[data-gs-group="project"] .gs-state')).toHaveText('끝남');
   // 일정 = 프로젝트 주요 일정 + (Google 일정 제목·장소로 찾음). 시험 일정 이름에는 '교섭'이 없어 주요 일정만.
   await expect(panel(page).locator('[data-gs-group="schedule"] .gs-row')).toContainText(['교섭 주요 일정']);

@@ -154,14 +154,16 @@ test('files first open: the document reads do not wait for the project list, and
   // 직렬 단계: 자료 읽기가 프로젝트 목록 응답을 기다리지 않고 떠난다(목록 응답을 붙든 동안 자료 읽기가 왔다).
   expect(state.docsAsked).toBe(true);
   // 요청 수: 첫 열기에 자료·폴더 목록을 한 번만 읽는다(들어오기 새로 고침이 같은 읽기를 다시 보내지 않음).
-  expect(docs.length).toBe(1);
+  // 자료는 여러 쪽일 수 있어 처음부터 몇 쪽을 함께 묻는다(CC151-I) — 같은 쪽을 두 번 묻지 않는지 본다.
+  expect(docs.filter(r => new URL(r.url).searchParams.get('offset') === '0').length).toBe(1);
+  expect(new Set(docs.map(r => r.url)).size).toBe(docs.length);
   expect(rows.filter(r => r.table === 'app_library_folders').length).toBe(1);
   // 두 번째 들어오기는 뒤에서 새로 읽는다(옛 자료는 그대로 보임).
   await tap(page, '홈');
   await expect(page.locator('#homeView')).toBeVisible();
   await tap(page, '파일');
   await expect(page.locator('#libraryView')).toBeVisible();
-  await expect.poll(() => rows.filter(r => r.table === 'app_documents').length).toBeGreaterThanOrEqual(2);
+  await expect.poll(() => rows.filter(r => r.table === 'app_documents').length).toBeGreaterThan(docs.length);
 });
 
 test('notes first open reads the remind lists once', async ({page}) => {

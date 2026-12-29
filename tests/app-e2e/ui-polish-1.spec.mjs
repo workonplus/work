@@ -264,8 +264,8 @@ for(const width of [390,1280])test(`상자 안쪽 여백·제목 정리: 회의 
   for(const [date,overdue] of [[iso(-2),true],[iso(0),false]]){
    await page.locator(`.cmv-date-list[data-date="${date}"]`).click();
    const row=page.locator('#calendarDayTasks .cmv-task').first();await expect(row).toBeVisible();
-   const s=await row.evaluate(el=>{const c=getComputedStyle(el),t=getComputedStyle(el.querySelector('.cmv-event-title'));return {bg:c.backgroundColor,border:c.borderTopWidth,left:c.borderLeftWidth,size:t.fontSize,weight:t.fontWeight};});
-   expect(s).toEqual({bg:'rgba(0, 0, 0, 0)',border:'0px',left:'0px',size:'13px',weight:'400'});
+   // 자료가 늦게 와 줄이 새로 그려지는 순간에 재면 떨어져 나간 줄이라 빈 값이 나온다 — 자리 잡은 줄을 다시 잰다.
+   await expect.poll(()=>row.evaluate(el=>{const c=getComputedStyle(el),t=getComputedStyle(el.querySelector('.cmv-event-title'));return {bg:c.backgroundColor,border:c.borderTopWidth,left:c.borderLeftWidth,size:t.fontSize,weight:t.fontWeight};})).toEqual({bg:'rgba(0, 0, 0, 0)',border:'0px',left:'0px',size:'13px',weight:'400'});
    await expect(row.locator('.gt-meta')).toBeVisible();
    await expect(row.locator('.ds-task-due')).toHaveText(overdue?/^지남 /:/^오늘/); // LOOK-다섯가지 ①: 지난 기한은 기한 글자가 말한다
    if(overdue)await expect(row).toHaveAttribute('aria-label',/기한 지남/);
@@ -275,10 +275,10 @@ for(const width of [390,1280])test(`상자 안쪽 여백·제목 정리: 회의 
  expect(errors).toEqual([]);
 });
 
-test('앱 아이콘·시작 화면: 9-6, 남색 바탕, 모든 크기 파일이 있고 크기가 맞다',async({request})=>{
+test('앱 아이콘·시작 화면: 먹색 바탕, 모든 크기 파일이 있고 크기가 맞다',async({request})=>{
  const manifest=JSON.parse(readFileSync('app/windows-manifest.json','utf8'));
- // UI-하단바색: background_color·theme_color 모두 앱 바탕(밝은 --kptu-bg). 일부 폰이 background_color를 하단 내비게이션 바에 쓰므로 남색을 쓰지 않는다(아이콘 바탕 app-icon.svg만 남색).
- expect(manifest).toMatchObject({name:'WORK ON+',short_name:'WORK ON+',background_color:'#f3f1ea',theme_color:'#f3f1ea'});
+ // UI-하단바색: background_color·theme_color 모두 앱 바탕(밝은 --kptu-bg). 일부 폰이 background_color를 하단 내비게이션 바에 쓰므로 남색을 쓰지 않는다(아이콘 바탕 app-icon.svg만 먹색).
+ expect(manifest).toMatchObject({name:'복둥닷컴',short_name:'복둥닷컴',background_color:'#f3f1ea',theme_color:'#f3f1ea'});
  const png=manifest.icons.filter(i=>i.type==='image/png');
  expect(png.map(i=>`${i.sizes} ${i.purpose}`).sort()).toEqual(['192x192 any','192x192 maskable','512x512 any','512x512 maskable']);
  const html=readFileSync('app/index.html','utf8');
@@ -289,7 +289,7 @@ test('앱 아이콘·시작 화면: 9-6, 남색 바탕, 모든 크기 파일이 
   expect([body.readUInt32BE(16),body.readUInt32BE(20)],path).toEqual([size,size]);
  }
  const svg=readFileSync('app/app-icon.svg','utf8');
- expect(svg).toContain('fill="#22262B"');expect(svg).toContain('#F3F1EA');expect(svg).toContain('@media (max-width:32px){.full{display:none}');
+ expect(svg).toContain('rx="14" fill="#2b2f36"');expect(svg).toContain('@media (max-width:32px){.face{transform:'); // 먹색 바탕 + 강아지 얼굴(BRAND-복둥닷컴 ②)
  expect(svg).not.toMatch(/<image|href=|data:/);
 });
 

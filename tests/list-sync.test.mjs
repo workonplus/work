@@ -107,7 +107,7 @@ test('두 줄의 값을 맞바꿔도(합이 상쇄될 듯한 바뀜) 놓치지 �
   const real = w.rt.api; let lie = true; const held = stampOf([], 'id'); assert.equal(held.x, '0');
   w.rt.api = async (path, o) => { const got = await real(path, o); if (lie && /app_list_stamp/.test(path)) { lie = false; const s = got.note_folders; return {note_folders: {...s, b: listCells(w)}}; } return got; };
   equalLists(await w.folders(), w.truth()); w.rt.api = real;
-  const log = w.take(); assert.deepEqual(tablesOf(log), ['rpc/app_list_stamp', 'app_note_folders']); assert.match(log[1].path, /limit=2000$/);
+  const log = w.take(); assert.deepEqual(tablesOf(log), ['rpc/app_list_stamp', 'app_note_folders']); assert.match(log[1].path, /limit=1000&offset=0$/);
 });
 // 앱이 지금 들고 있는 칸별 합(= 바뀌기 전 서버의 칸별 합): 칸은 같은데 전체 합만 다른 판을 지어내는 데 쓴다.
 let lastCells = null;
@@ -121,7 +121,7 @@ test('견주는 사이 또 바뀌면 한 번 더, 그래도 다르면 전부 다
     const got = await w.folders(), log = w.take(); w.state.before = null;
     equalLists(got, w.truth());
     assert.equal(log.filter(l => l.table === 'rpc/app_list_stamp').length, 2);
-    assert.equal(/limit=2000$/.test(log.at(-1).path), times === 9, times === 9 ? '두 번 해도 다르면 전부' : '한 번 더로 끝');
+    assert.equal(/limit=1000&offset=0$/.test(log.at(-1).path), times === 9, times === 9 ? '두 번 해도 다르면 전부' : '한 번 더로 끝');
   }
 });
 
@@ -201,7 +201,7 @@ test('순서: 빈 값은 뒤, 시각은 소수 자리 수가 달라도 시각 �
 
 test('판을 모르는 서버(함수 적용 전): 한 번 거절된 뒤 지금과 똑같은 읽기로, 이번 접속 동안 계속', async () => {
   const w = world({marks: false}); equalLists(await w.folders(), w.truth());
-  const paths = w.take().map(l => l.path); assert.equal(paths.length, 2); assert.match(paths[0], /_mark/); assert.doesNotMatch(paths[1], /_mark/); assert.match(paths[1], /table_view&order=sort_order\.asc,created_at\.asc&limit=2000$/);
+  const paths = w.take().map(l => l.path); assert.equal(paths.length, 2); assert.match(paths[0], /_mark/); assert.doesNotMatch(paths[1], /_mark/); assert.match(paths[1], /table_view&order=sort_order\.asc,created_at\.asc,id\.asc&limit=1000&offset=0$/);
   for (let i = 0; i < 2; i++) { wait(5000); await w.folders(); assert.deepEqual(w.take().map(l => l.path), [paths[1]]); }
   assert.deepEqual(await w.libFolders(), w.libTruth()); assert.deepEqual(await w.libItems(), w.itemTruth()); w.take();
   assert.deepEqual(await w.libFolders(), w.libTruth()); assert.deepEqual(w.take().map(l => /_mark/.test(l.path)), [false]);

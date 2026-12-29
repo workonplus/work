@@ -1,6 +1,6 @@
-# WORK ON+ (저장소 `work`)
+# 복둥닷컴 (저장소 `work`)
 
-WORK ON+는 **개인 업무 관리 앱**이다. 구글 계정이 있으면 누구나 가입하고, 한 사람에게 작업공간 하나가 주어진다. 작업공간은 본인만 볼 수 있고(서버 권한으로 강제), 다른 사람과는 본인이 켠 공유만 묶인 무리 안에서 보인다. 이 저장소는 **공개 저장소**이고 `main` 루트가 GitHub Pages로 배포된다. 그래서 키·토큰·실제 사람 이름·업무 내용은 어디에도 쓰지 않는다.
+복둥닷컴은 **개인 업무 관리 앱**이다. 구글 계정이 있으면 누구나 가입하고, 한 사람에게 작업공간 하나가 주어진다. 작업공간은 본인만 볼 수 있고(서버 권한으로 강제), 다른 사람과는 본인이 켠 공유만 묶인 무리 안에서 보인다. 이 저장소는 **공개 저장소**이고 `main` 루트가 GitHub Pages로 배포된다. 그래서 키·토큰·실제 사람 이름·업무 내용은 어디에도 쓰지 않는다.
 
 > 규칙은 한 곳에만 있다: **[`AGENTS.md`](AGENTS.md)**. 이 README는 길 안내일 뿐이고 규칙을 복사하지 않는다.
 
@@ -24,7 +24,7 @@ WORK ON+는 **개인 업무 관리 앱**이다. 구글 계정이 있으면 누�
 
 | 폴더 | 내용 |
 | --- | --- |
-| [`app/`](app/) | WORK ON+ 웹 앱 본체(화면·모듈·스타일). 구조는 `app/ARCHITECTURE.md` |
+| [`app/`](app/) | 복둥닷컴 웹 앱 본체(화면·모듈·스타일). 구조는 `app/ARCHITECTURE.md` |
 | [`supabase/functions/`](supabase/functions/) | Edge Function(서버 쪽 기능, 폴더 하나가 함수 하나, 공용은 `_shared`) |
 | [`supabase/migrations/`](supabase/migrations/) | DB migration 파일(운영 적용은 승인형 workflow로만) |
 | [`supabase/tests/`](supabase/tests/), [`supabase/local-verify/`](supabase/local-verify/), [`supabase/ref-data/`](supabase/ref-data/) | DB 시험·로컬 검증·참고 자료 |

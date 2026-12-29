@@ -5,6 +5,7 @@
 // 어떤 실패도 올리기 결과를 바꾸지 않는다: 자료는 이미 등록됐고, 여기서는 조용히 끝낸다(다시 보내지 않음).
 import {callAiAssist} from './basket-ai-summary.js';
 import {GENERIC_NAME_WORDS,isMeaninglessName,nameKeptFields} from './library-file-name.mjs';
+import {readRows} from './page-reads.mjs';
 
 export const LIBRARY_AI_FIELDS=Object.freeze(['title','document_date','source','category']);
 // LIB-AI분류보완: AI는 비어 있는 프로젝트·담당조직 연결도 채운다(서버가 내 목록에서 고름). 화면에는 표시하지 않는다.
@@ -144,11 +145,13 @@ export function tidyCandidates(docs,{tried=new Set(),categories=[],now=Date.now(
 }
 // 요약 후보(후보 고르기용, 서버가 글자 지문으로 다시 판단한다): 글자가 있고 요약 표에 그 자료의 행이 없을 때.
 export const needsBrief=(doc,briefs)=>briefs instanceof Set&&doc?.extraction_status==='ready'&&!briefs.has(String(doc.id).toLowerCase());
+// 두 기록(시도·요약)은 1,000줄이 넘어도 끝까지 읽는다. 뒤가 잘리면 이미 해 본 자료를 새 자료로 보고 열 때마다 다시 보낸다.
+const READ={options:{refreshSession:false,singleFlight:false}};
 // 요약 표에 행이 있는 자료 id(내 업무공간). 못 읽으면 null — 요약 후보 없이 예전 규칙대로만 보낸다.
 async function readBriefIds(rt,workspace){
   try{
-    const rows=await rt.api('/rest/v1/app_document_ai_index?workspace_id=eq.'+encodeURIComponent(workspace)+'&select=document_id&limit=5000',{refreshSession:false,singleFlight:false});
-    return Array.isArray(rows)?new Set(rows.map(r=>String(r?.document_id||'').toLowerCase()).filter(Boolean)):null;
+    const rows=await readRows(rt,'/rest/v1/app_document_ai_index?workspace_id=eq.'+encodeURIComponent(workspace)+'&select=document_id&order=document_id.asc',READ);
+    return new Set(rows.map(r=>String(r?.document_id||'').toLowerCase()).filter(Boolean));
   }catch{return null}
 }
 // 글자 읽기가 필요한 자료: 아직 한 번도 읽지 않은 자료만(ready·error는 이미 읽어 본 것이라 다시 부르지 않는다).
@@ -169,8 +172,8 @@ export async function readTexts(docs,{rt,isCurrent=()=>true,concurrency=TIDY_TEX
 }
 async function readTried(rt,workspace){
   try{
-    const rows=await rt.api('/rest/v1/app_library_classify_attempts?workspace_id=eq.'+encodeURIComponent(workspace)+'&select=document_id,with_text&limit=5000',{refreshSession:false,singleFlight:false});
-    return Array.isArray(rows)?new Map(rows.map(r=>[String(r?.document_id||'').toLowerCase(),r?.with_text===true])):null;
+    const rows=await readRows(rt,'/rest/v1/app_library_classify_attempts?workspace_id=eq.'+encodeURIComponent(workspace)+'&select=document_id,with_text&order=document_id.asc',READ);
+    return new Map(rows.map(r=>[String(r?.document_id||'').toLowerCase(),r?.with_text===true]));
   }catch{return null}
 }
 // 한 번 돌기: 후보를 10개씩(최대 8묶음) 서버에 보낸다. 어떤 실패도 조용히 멈춘다(재시도 없음). 결과 {sent,updated,stop}. 던지지 않는다.

@@ -19,6 +19,7 @@ const FAIL = Object.freeze({
   NOT_FOUND: '찾는 기록이 없어요.',
   AREA_OFF: '앱 설정에서 이 영역이 꺼져 있어요.',
   WRITE_OFF: '아직 켜지지 않았어요(쓰기가 꺼져 있어요).',
+  DAY_FULL: '그날 일기가 가득 찼어요(20,000자).',
   BAD_INPUT: '글 모양이 맞지 않아요(너무 길거나 쓸 수 없는 글자).',
   DISCONNECTED: '연결이 끊겼어요. 앱 설정에서 다시 연결하세요.',
   UNKNOWN: '확인 못 했어요. 저장됐는지 앱에서 확인해 주세요.',
@@ -43,7 +44,7 @@ const EDIT = Object.freeze({
   org_record: (id, version, body) => ['web2_org_record_edit', { record_id: id, base_version: version, text: body }],
   business_record: (id, version, body) => ['web2_business_record_edit', { record_id: id, base_version: version, body: oneLine(body) }],
 });
-const KIND_LABEL = Object.freeze({ note: '노트', update: '메모', org_record: '조직 기록', business_record: '사업 기록', work: '일지' });
+const KIND_LABEL = Object.freeze({ note: '노트', update: '메모', org_record: '조직 기록', business_record: '사업 기록', work: '오늘 한 일' });
 // [되돌리기]는 tgb_undo가 받는 종류만(방금 만든 것만·10분 — 확인은 DB가 한다).
 const UNDOABLE = new Set(['note', 'update', 'org_record', 'business_record']);
 const KIND_WORD = Object.freeze({ org: '조직', business: '사업' });
@@ -214,16 +215,16 @@ const commands = {
   조직: { help: '조직 기록 쓰기 · 이름만 쓰면 지금 상태', run: (ctx, cmd) => targetCommand(ctx, cmd, 'org') },
   사업: { help: '사업 기록 쓰기 · 이름만 쓰면 진행 상황', run: (ctx, cmd) => targetCommand(ctx, cmd, 'business') },
   일지: {
-    help: '오늘 업무일지에 한 줄',
+    help: '오늘 한 일에 한 줄(그날 일기)',
     run: async (ctx, cmd) => {
       const one = oneLine(joined(cmd));
-      if (!one) return text('일지에 쓸 내용을 함께 써 주세요. 예: 일지 자료 정리함');
-      if (one.length > 300) return text(`일지는 한 줄 300자까지예요(지금 ${one.length}자). 만들지 않았어요.`);
+      if (!one) return text('오늘 한 일을 함께 써 주세요. 예: 일지 자료 정리함');
+      if (one.length > 300) return text(`오늘 한 일은 한 줄 300자까지예요(지금 ${one.length}자). 만들지 않았어요.`);
       const day = kstDay(ctx.now());
       const done = await ctx.tool('web2_work_line_add', { day, line: one });
-      if (!done.ok) return text(`일지에 쓰지 못했어요. ${fail(done.code)}`);
+      if (!done.ok) return text(`오늘 한 일에 쓰지 못했어요. ${fail(done.code)}`);
       // 일지 줄은 봇으로 되돌릴 수 없다(앱에서). 그래서 [되돌리기]를 붙이지 않는다.
-      return { text: `오늘(${day}) 일지에 썼어요 · ${clip(one, 80)}`, buttons: [[{ label: '열기', url: ctx.appUrl(openPath('work', null, { day })) }]] };
+      return { text: `오늘 한 일(${day})에 ${done.data?.already ? '이미 있어요' : '썼어요'} · ${clip(one, 80)}`, buttons: [[{ label: '열기', url: ctx.appUrl(openPath('work', null, { day })) }]] };
     },
   },
   메모: { help: '빠른 메모', run: (ctx, cmd) => createMemo(ctx, joined(cmd)) },

@@ -27,7 +27,7 @@ async function boot(page,width){
     if(path==='/rest/v1/app_meetings')return ok([meeting]);
     if(path==='/rest/v1/app_documents'){
       const id=url.searchParams.get('id')?.replace(/^eq\./,''),mid=url.searchParams.get('meeting_id')?.replace(/^eq\./,'');
-      return ok(state.docs.filter(d=>(!id||d.id===id)&&(!mid||d.meeting_id===mid)));
+      return ok(state.docs.filter(d=>(!id||d.id===id)&&(!mid||(mid==='not.is.null'?d.meeting_id!=null:d.meeting_id===mid))));
     }
     if(path==='/functions/v1/document-actions'){
       const body=req.postDataJSON();

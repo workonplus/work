@@ -18,7 +18,7 @@ export type RecheckRow = { id: string; source_kind: string; summary: string; evi
 export type PackedRecheck = RecheckRow & { ref: string };
 
 const SOURCE_NAMES: Record<string, string> = {
-  basket: "업데이트", note: "노트", work: "업무일지 한 줄", meeting: "회의 결과",
+  basket: "업데이트", note: "노트", work: "오늘 한 일", meeting: "회의 결과",
   org_update: "담당조직 기록", project_update: "프로젝트 기록", telegram: "텔레그램",
 };
 const ROOM_NAMES: Record<RecheckRoom, string> = { personal: "개인 대화", group: "단체방", group_listed: "단체방", unknown: "알 수 없음" };

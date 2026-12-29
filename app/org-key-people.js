@@ -2,28 +2,33 @@ import {waitHtml, emptyHtml} from './wait-state.js';
 // ORG-주요인물 화면: 담당조직 상세 맨 아래 작은 탭 [주요 인물][기본 정보][소속][이전 요약] 중 [주요 인물] 칸의 유일한 renderer.
 // 칩 줄([모두][이름…][+ 인물]) → '요즘' 한 문장(조직 단위, 하루 한 번) → 열린 것(챙길 것) → 지난 기록(통화·텔레그램·회의).
 // - 지정·찾을 이름(창에서는 이름만 받고, 저장된 찾을 이름은 보존)은 서버 표 app_org_key_people(20261029014700). 표가 없으면(적용 전) 조용히 '준비 중' 한 줄.
-// - 기록은 기존 읽기 경로를 그대로 쓴다: feed-data.js(통화·개인 통화함·통화 고침·텔레그램), tg-sender-data.js(보낸 사람 이름표),
+// - 기록은 기존 읽기 경로를 그대로 쓴다: feed-data.js(개인 통화함·텔레그램), contact-reads.js(통화·통화 고침·보낸 사람·방 — '연락 없는 조직' 줄과 나눠 씀),
+//   tg-sender-data.js(그 사람들이 나온 방·날),
+// - CC151-B: 이 칸은 상세 맨 아래라 화면 가까이 왔을 때 읽는다. 텔레그램은 다 받아 거르지 않고 이 조직 주요 인물이 나온 방·날과 이름이 든 소식만 읽는다.
 //   todo-radar-data.js(챙길 것), 사업 보고(app_meetings 제목·내용). 고르는 규칙은 org-key-people-model.mjs.
 // - 줄을 누르면 그 기록으로: 통화 KPTUCallFeed.show, 텔레그램 KPTUTelegramFeed.show, 회의 openReport, 챙길 것 정리함.
 //   LEDGER-화면에서빼기(2026-11-25 사용자 결정): 원장 약속 줄은 지웠다(원장은 사용자 화면에 없는 AI용 뒤쪽 자료).
 // - 칩 빼기·고치기: 칩 꾹 누르기(폰) 또는 우클릭(PC) → 칩 줄 아래 작은 메뉴.
-import {readFeed, readPersonal, readCallEdits, readFeedRooms, workspaceOf, scopeOf, LIST_DAYS, TELEGRAM_MAX, TELEGRAM_FIELDS} from './feed-data.js';
-import {applyCallEdit, missingTable, kstDay, addDays} from './feed-model.mjs';
-import {readSenders} from './tg-sender-data.js';
+import {readFeed, readPersonal, workspaceOf, scopeOf, LIST_DAYS, TELEGRAM_MAX, TELEGRAM_FIELDS} from './feed-data.js';
+import {readTelegramAbout, mergeFeed} from './feed-about.js';
+import {missingTable, kstDay, addDays} from './feed-model.mjs';
+import {readSenderLinks} from './tg-sender-data.js';
+import {keep, contactCalls, contactEdits, contactSenders, contactRooms, withEdits} from './contact-reads.js';
+import {whenNear} from './photo-queue.mjs';
 import {readOpenCandidates} from './todo-radar-data.js';
 import {callAiAssist} from './basket-ai-summary.js';
 import {aiOn} from './ai-on.mjs';
 import {openReport} from './report-open.js';
 import {askConfirm, notify} from './small-notice.js';
 import {freshRead} from './quick-act.js';
-import {savedNamesDraft, collectRecords, collectOpen, onlyPerson, dday, shortDay, briefStale, recordTag, PEOPLE_MAX} from './org-key-people-model.mjs';
+import {savedNamesDraft, collectRecords, collectOpen, recordPairs, senderIdsOf, needlesOf, onlyPerson, dday, shortDay, briefStale, recordTag, PEOPLE_MAX} from './org-key-people-model.mjs';
 import {openCallSource, openTelegramSource} from './source-open.js';
 import {word} from './brand/brand.mjs';
 import {lockedLineHtml} from './locked-line.mjs';
 
 const TABLE = '/rest/v1/app_org_key_people', BRIEFS = '/rest/v1/app_org_key_people_briefs';
 const FIELDS = 'id,workspace_id,organization_id,name,match_names,sort_order,created_at';
-const POOL_MS = 3 * 60 * 1000;
+const POOL_MS = 3 * 60 * 1000, KEY_PEOPLE_NEAR = '600px 0px';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const enc = encodeURIComponent;
 
@@ -44,25 +49,41 @@ async function readBrief(rt, orgId) {
     return Array.isArray(rows) && rows[0]?.organization_id === orgId ? rows[0] : null;
   } catch { return null; }
 }
-// 통화·텔레그램·회의·챙길 것을 한 번에(몇 분 동안 다시 쓰고, 하나가 실패해도 나머지는 보인다).
-function readPool(rt) {
+// 통화·텔레그램·회의·챙길 것(몇 분 동안 다시 쓰고, 하나가 실패해도 나머지는 보인다). 조직과 상관없는 것은 모든 조직이 나눠 쓰고, 텔레그램만 이 조직 사람들로 읽는다.
+const peopleKey = (orgId, people) => orgId + ':' + people.map(p => `${p.id}=${needlesOf(p).join('/')}`).join(',');
+function readPool(rt, orgId, people) {
   let scope = '';
-  try { scope = scopeOf(rt); } catch { return Promise.resolve(null); }
+  try { scope = `${scopeOf(rt)}|${peopleKey(orgId, people)}`; } catch { return Promise.resolve(null); }
   if (pool && pool.scope === scope && Date.now() - pool.at < POOL_MS) return pool.promise;
-  const settle = p => p.then(v => v, () => null);
+  // 표가 아직 없는 것은 '못 읽음'이 아니다(예전처럼 조용히 뺀다). 그 밖의 실패는 '일부 기록을 불러오지 못했어요'로 알린다.
+  let failed = false;
+  const settle = p => p.then(v => v, error => { if (!missingTable(error)) failed = true; return null; });
   const promise = (async () => {
-    const ws = workspaceOf(rt);
-    const [calls, personal, edits, telegram, senders, rooms, meetings, todos] = await Promise.all([
-      settle(readFeed('call', rt)), settle(readPersonal(rt)), settle(readCallEdits(rt)), settle(readFeed('telegram', rt, kstDay(), {fields:TELEGRAM_FIELDS, max:TELEGRAM_MAX})), settle(readSenders(rt)), settle(readFeedRooms(rt)),
-      settle(rt.api(`/rest/v1/app_meetings?workspace_id=eq.${enc(ws)}&deleted_at=is.null&select=id,title,series_name,round_no,meeting_at,notes,activity_kind&order=meeting_at.desc.nullslast&limit=300`, {singleFlight:false})),
-      settle(readOpenCandidates(rt))]);
-    const edited = rows => (rows || []).map(r => edits?.get?.(r.id) ? applyCallEdit(r, edits.get(r.id)) : r);
-    return {calls:edited(calls), personal:personal || [], telegram:telegram || [], telegramFrom:telegram?.length >= TELEGRAM_MAX ? telegram.at(-1).day : '', senders, rooms:rooms?.rooms || null, meetings:Array.isArray(meetings) ? meetings : [],
-      todos:todos?.ok ? todos.rows : [],
-      partial:[calls, personal, telegram, meetings].some(x => x === null) || !todos?.ok};
+    const ws = workspaceOf(rt), today = kstDay(), since = addDays(today, -LIST_DAYS);
+    const [calls, personal, edits, tg, rooms, meetings, todos] = await Promise.all([
+      settle(contactCalls(rt)), settle(keep('personal', rt, () => readPersonal(rt, today, {fields:PERSONAL_LIGHT, size:1000}))), settle(contactEdits(rt)), readTelegram(rt, people, today, settle), settle(contactRooms(rt)),
+      settle(keep('meetings', rt, () => rt.api(`/rest/v1/app_meetings?workspace_id=eq.${enc(ws)}&deleted_at=is.null&select=id,title,series_name,round_no,meeting_at,notes,activity_kind&order=meeting_at.desc.nullslast&limit=300`, {singleFlight:false}))),
+      settle(readOpenCandidates(rt, {places:false}))]);
+    const partial = failed || [calls, personal, tg.rows, meetings].some(x => x === null) || !todos?.ok;
+    if (partial && pool === row) pool = null; // 못 읽은 것이 있으면 다음에 열 때 다시 읽는다
+    return {calls:(calls || []).filter(r => String(r.day || r.occurred_at) >= since), personal:withEdits(personal, edits), telegram:tg.rows || [], telegramFrom:tg.from, senders:tg.senders, rooms, meetings:Array.isArray(meetings) ? meetings : [],
+      todos:todos?.ok ? todos.rows : [], partial};
   })();
-  pool = {scope, at:Date.now(), promise};
+  const row = pool = {scope, at:Date.now(), promise};
   return promise;
+}
+const PERSONAL_LIGHT = 'id,workspace_id,kind,day,occurred_at,title,summary,counterpart,hidden_at';
+// 이 사람들의 텔레그램: 이름표로 찾은 방·날(최근 것부터 목록에 보일 만큼)의 소식 + 제목·요약에 이름이 든 소식.
+async function readTelegram(rt, people, today, settle) {
+  const since = addDays(today, -LIST_DAYS), needles = [...new Set(people.flatMap(needlesOf))];
+  const named = settle(readTelegramAbout({needles}, rt, today));
+  const list = await settle(contactSenders(rt)), ids = senderIdsOf(list, people);
+  const links = list && await settle(readSenderLinks({senderIds:ids, from:since}, rt)), senders = links && {senders:list, links};
+  const [byName, byDay] = await Promise.all([named.then(rows => rows || settle(readFeed('telegram', rt, today, {fields:TELEGRAM_FIELDS, max:TELEGRAM_MAX, size:1000})).then(all => all && Object.assign(all, {all:true}))),
+    links?.length ? settle(readTelegramAbout({pairs:recordPairs(links)}, rt, today)) : []]);
+  if (!byName || !byDay) return {rows:byName || byDay || null, senders, from:''};
+  const from = byName.all && byName.length >= TELEGRAM_MAX ? byName.at(-1).day : '';
+  return {rows:mergeFeed([byName, byDay], workspaceOf(rt)), senders, from};
 }
 export function dropKeyPeoplePool() { pool = null; }
 
@@ -70,10 +91,15 @@ export function dropKeyPeoplePool() { pool = null; }
 export function paintKeyPeople(opts) {
   if (!opts?.host || !opts.orgId || !opts.rt?.api) return;
   const same = ui && ui.host === opts.host && ui.orgId === opts.orgId;
-  ui = {people:[], status:'loading', brief:null, pick:null, menu:null, data:null, ...(same ? {people:ui.people, status:ui.status, brief:ui.brief, pick:ui.pick, data:ui.data} : {}), ...opts, loaded:false, run:(ui?.run || 0) + 1};
+  ui = {people:[], status:'waiting', brief:null, pick:null, menu:null, data:null, ...(same ? {people:ui.people, status:ui.status, brief:ui.brief, pick:ui.pick, data:ui.data} : {}), ...opts, loaded:false, run:(ui?.run || 0) + 1};
   bind(ui.host);
+  // 맨 아래 칸이라 화면 가까이 왔을 때 읽는다. 이미 읽은 조직을 다시 그리거나(고친 뒤) 기록을 보고 돌아온 때는 바로.
+  // 읽기를 시작하기 전에는 빈 칸(waiting)이다 — 기다림(<kptu-wait>)을 미리 그려 두면 맨 위 진행 선이 끝없이 돈다.
+  const run = ui.run, now = (same && ui.status !== 'waiting') || returnTo?.orgId === ui.orgId;
+  const go = () => { if (ui?.run !== run) return; if (ui.status === 'waiting') { ui.status = 'loading'; paint(); } void load(run); };
+  if (!now) ui.status = 'waiting';
   paint();
-  void load(ui.run);
+  if (now) go(); else whenNear(opts.host.closest('#wdMore') || opts.host, go, KEY_PEOPLE_NEAR);
 }
 export function clearKeyPeople() { if (ui) ui.host.replaceChildren(); ui = null; }
 
@@ -86,7 +112,7 @@ async function load(run) {
   if (ui.pick && !ui.people.some(x => x.id === ui.pick)) ui.pick = null;
   paint();
   if (ui.status !== 'ready' || !ui.people.length) return;
-  const data = await readPool(rt).catch(() => null);
+  const data = await readPool(rt, orgId, ui.people).catch(() => null);
   if (!ui || ui.run !== run) return;
   ui.data = data || {calls:[], personal:[], telegram:[], senders:null, meetings:[], todos:[], partial:true};
   ui.loaded = true;
@@ -122,6 +148,7 @@ function paint() {
   if (!ui) return;
   const {host, status, people, canEdit} = ui;
   setTabCount();
+  if (status === 'waiting') { host.replaceChildren(); return; }
   if (status === 'loading' && !people.length) { host.innerHTML = waitHtml({rows:3}); return; }
   if (status === 'missing') { host.innerHTML = '<p class="okp-faint" data-okp-preparing>준비 중이에요.</p>'; return; }
   if (status === 'error') { host.innerHTML = '<p class="okp-faint" role="alert">주요 인물을 불러오지 못했어요. <button type="button" class="okp-link" data-okp-retry>다시 시도</button></p>'; return; }

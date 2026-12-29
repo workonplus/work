@@ -21,7 +21,7 @@ test('real google-tasks graph (task files + shared Drive upload) checks/bundles 
    assert.ok(path!=='..'&&!path.startsWith('..'+sep)&&!isAbsolute(path),'import outside deployment artifact');
    local.push(relative(functions,file).split(sep).join('/'));
   }
-  assert.deepEqual(local.sort(),['_shared/app-folders.mjs','_shared/brand-folders.mjs','_shared/delegated-token-guard.mjs','_shared/drive-upload.ts','_shared/google-oauth-clients.mjs','_shared/safe-error.ts','_shared/web-cors.ts','_shared/workspace-drive-token.ts','google-tasks/index.ts','google-tasks/task-files.ts']);
+  assert.deepEqual(local.sort(),['_shared/app-folders.mjs','_shared/brand-folders.mjs','_shared/delegated-token-guard.mjs','_shared/drive-upload.ts','_shared/google-oauth-clients.mjs','_shared/google-reply.mjs','_shared/safe-error.ts','_shared/web-cors.ts','_shared/workspace-drive-token.ts','google-tasks/index.ts','google-tasks/task-files.ts']);
   run(['check','--no-config',entry]);const bundle=join(isolated,'google-tasks.bundle.js');run(['bundle','--no-config',entry,'--output',bundle]);assert.ok((await stat(bundle)).size>0);
  }finally{await rm(isolated,{recursive:true,force:true});}
 });

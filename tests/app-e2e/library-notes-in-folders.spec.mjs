@@ -140,9 +140,20 @@ test.describe('PC 1280',()=>{
     await win.locator('.ed-window-close').click();await expect(win).toHaveCount(0);
     await page.locator('#documentList [data-lu-nr-back]').click();
     await expect(page.locator('#libraryView')).toBeVisible();await expect(noteRow(page,N1)).toBeVisible();
+    // 읽기를 닫자마자(같은 순간) F2를 눌러도 이름 칸이 바로 닫히지 않는다(닫힘이 한 박자 늦게 줄로 초점을 옮기던 것).
+    await noteRow(page,N1).click();await expect(page.locator('#documentList [data-lu-nr-back]')).toBeVisible();
+    await page.evaluate(id=>{document.querySelector('#documentList [data-lu-nr-back]').click();const row=document.querySelector(`#documentList .lu-row[data-lu-note="${id}"]`);row.focus();row.dispatchEvent(new KeyboardEvent('keydown',{key:'F2',bubbles:true,cancelable:true}))},N1);
+    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+    await expect(noteRow(page,N1).locator('.lu-rename-input')).toBeFocused();await page.keyboard.press('Escape');await expect(noteRow(page,N1).locator('.lu-rename-input')).toHaveCount(0);
     // 이름 바꾸기: F2 → 입력칸 → Enter. 노트 제목만 판 확인으로 고친다.
     await noteRow(page,N1).focus();await page.keyboard.press('F2');
     const input=noteRow(page,N1).locator('.lu-rename-input');await expect(input).toBeFocused();
+    await input.fill('쓰던 이름');
+    // 쓰는 동안 뒤에서 목록을 다시 읽어 그려도 칸과 글이 그대로다(다시 그리기는 칸이 닫힌 뒤로 미룬다).
+    const redraw=()=>page.evaluate(async()=>{const seen=document.querySelector('#documentList').firstElementChild;window.dispatchEvent(new CustomEvent('kptu:documents-changed'));await window.KPTURuntime.quiet();await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));return seen===document.querySelector('#documentList').firstElementChild});
+    expect(await redraw()).toBe(true);await expect(input).toBeFocused();await expect(input).toHaveValue('쓰던 이름');
+    await input.press('Escape');await expect(input).toHaveCount(0);await expect(noteRow(page,N1).locator('.lu-row-title')).toHaveText('가상 노트 하나');
+    await noteRow(page,N1).focus();await page.keyboard.press('F2');await expect(input).toBeFocused();
     await input.fill('가상 노트 새 이름');await input.press('Enter');
     await expect(noteRow(page,N1).locator('.lu-row-title')).toHaveText('가상 노트 새 이름');
     await expect.poll(()=>s.notes.find(n=>n.id===N1).title).toBe('가상 노트 새 이름');
