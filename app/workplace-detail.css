@@ -288,6 +288,8 @@ details.okp-brief>summary{display:flex;gap:6px;align-items:baseline;cursor:point
 
 /* PHOTO-더하기 P2(요청 4180번 ①): 기록 입력 칸 아래 '같은 날 사진 n장 · 붙일까요? [보기] [✕]' 한 줄. 테두리 없는 글자 단추, 줄 높이는 공용 기준값. */
 .wd-inbox-timephotos:not([hidden]){margin-top:var(--kptu-space-2)}
+/* 입력 칸은 네 칸 격자다. 자리를 정하지 않으면 첫 칸([오늘 ▾] 너비)에 들어가 글이 안 보이고 사진이 점만 해진다 — 한 줄 전체. */
+#wdModal #wdInbox #wdTimePhotos{grid-column:1 / -1;grid-row:5;min-width:0}
 .wd-inbox-timephotos .tp-suggest .tp-line,.wd-inbox-timephotos.tp-suggest .tp-line{min-height:var(--ds-compact-height-sm)}
 .wd-inbox-timephotos.tp-suggest .tp-line .mini{border:0;background:none;color:var(--kptu-ink);padding:0 var(--kptu-space-2);min-height:var(--ds-compact-height-sm);white-space:nowrap}
 .wd-inbox-timephotos.tp-suggest .tp-x{margin-left:auto;color:var(--kptu-muted)}
