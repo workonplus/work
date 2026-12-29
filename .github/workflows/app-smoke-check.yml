@@ -1489,6 +1489,9 @@ jobs:
       - name: TG-방고정 텔레그램 방 고정 칸 규칙·고정 읽기쓰기·메뉴 문구
         run: node --test tests/tg-room-pin.test.mjs
 
+      - name: 업무 텔레그램 AI 정리 꺼짐 지킴 · 새 날 원문 규칙과 읽기 (요청 5420)
+        run: node --test tests/tg-archive-model.test.mjs tests/security/collector-feed-tg-ai-off.test.mjs
+
       - name: UI-고른것접기 긴 체크 목록 공용 부품(고른 것 + 접힌 그 외, 맨 위 찾기·초성) 시험
         run: node --test tests/pick-fold.test.mjs
 

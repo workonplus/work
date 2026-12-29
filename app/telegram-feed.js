@@ -8,7 +8,7 @@ import {createMemoSlots, memoSlotHtml} from './memo-thread.js'; // S69-95: 소�
 // ← 방 이름 [텔레그램에서 열기], ‹ 날짜 ›(그 방의 앞뒤 날), 맨 위 요약 3~4줄(AI가 쓴 하루 요약, 없는 날은 소식 제목 모음), 그날 소식(시각·원문 n·⋯).
 // 소식 줄은 눌러 원문을 펼치고 ⋯ 메뉴(고정·요약 복사·조직 연결·삭제)만 있다. 삭제는 휴지통(hidden_at, 자동으로 비우지 않음)이고 머리줄 ⋯ → 휴지통에서 되살린다.
 // 읽기: DB 함수 app_feed_room_day_lines(14일씩) + 소유자 읽기 표(feed-data.js), 규칙은 tg-day-model.mjs. 소식 삭제·되살리기는 DB 함수 app_feed_set_state.
-// 요청 #5420(2026-12-29, docs/design/tg-ai-off.md): AI 정리는 더 만들지 않는다. 이미 만든 요약·소식이 있는 날은 전처럼 보이고, 없는 날(줄의 arch)은 수집함에서
+// 요청 5420(2026-12-29, docs/design/tg-ai-off.md): AI 정리는 더 만들지 않는다. 이미 만든 요약·소식이 있는 날은 전처럼 보이고, 없는 날(줄의 arch)은 수집함에서
 //   방 줄에 그날 메시지 수·마지막 글 한 줄을, 연 방·날에 원문을 시간 차례로 보인다(tg-archive-store.js 읽기, tg-archive-model.mjs 규칙). AI 정리가 있는 날도 [대화 전체]로 원문을 이어 볼 수 있다.
 // TG-발언자이름: 원문에 이름을 입히고([이름 붙이기]) 머리줄 ⋯ → '보낸 사람 이름'에서 관리한다(tg-sender-model.mjs, tg-sender-data.js). 방 색은 저장하지 않는다(feed-model.mjs roomTone).
 import './enter-save.js';
@@ -589,10 +589,10 @@ function dayBodyHtml(room, day, d, sum, dedit, {fold = false} = {}) {
   const sumBox = `<div class="feed-daybox" data-tg-daybox data-kind="${sum.kind}"><div class="feed-k-row"><p class="feed-k">${title}${kind}${mark}</p><span class="feed-k-btns">${tg}${pen}${sum.lines.length && !editing ? copyButtonHtml(`data-tg-daycopy="${esc(key)}"`) : ''}</span></div>${lines}</div>`;
   if (fold && !on) return sumBox + (items.length ? '' : emptyHtml('소식 없음'));
   // AI 정리가 있는 날도 그날 대화를 수집함에서 이어 볼 수 있다(누를 때만 읽는다).
-  const all = state.archOpen.has(key), whole = arch.off() ? '' : `<div class="feed-older"><button type="button" class="feed-text-btn" data-tg-whole="${esc(key)}" aria-expanded="${all}">${all ? '대화 접기' : '대화 전체'}</button></div>${all ? msgsHtml(room, day, key) : ''}`;
+  const all = state.archOpen.has(key), whole = arch.off() ? '' : `<div class="feed-older"><button type="button" class="row-act feed-rexp" data-tg-whole="${esc(key)}" aria-expanded="${all}">${all ? '대화 접기' : '대화 전체'}</button></div>${all ? msgsHtml(room, day, key) : ''}`;
   return sumBox + (items.length ? `<div class="feed-ditems"${fold ? ` data-tg-ritems="${esc(key)}"` : ''}>${items.map(itemHtml).join('')}</div>` : emptyHtml('소식 없음')) + whole;
 }
-// ---------- 수집함 원문(요청 #5420): AI 정리가 없는 날. 날짜별 상세는 바로 원문, 방별은 마지막 글 한 줄 + [대화 n]을 누르면 원문.
+// ---------- 수집함 원문(요청 5420): AI 정리가 없는 날. 날짜별 상세는 바로 원문, 방별은 마지막 글 한 줄 + [대화 n]을 누르면 원문.
 function archDayHtml(room, day, key, fold) {
   if (!fold) return msgsHtml(room, day, key);
   const l = lineAt(room, day), on = state.rexp.has(key);
@@ -602,7 +602,7 @@ const ARCH = 'arch:'; // 원문 줄의 [이름 붙이기]가 쓰는 자리 이�
 function msgsHtml(room, day, key) {
   const b = arch.box(room, day), rows = b?.rows || [];
   if (!rows.length && (!b || b.wait)) return waitHtml({rows:4});
-  const more = text => `<div class="feed-older"><button type="button" class="feed-text-btn" data-tg-msgs-more="${esc(key)}">${text}</button></div>`;
+  const more = text => `<div class="feed-older"><button type="button" class="row-act feed-rexp" data-tg-msgs-more="${esc(key)}">${text}</button></div>`;
   if (!rows.length) return b.error ? `<p class="feed-faint" role="status">대화를 불러오지 못했어요.</p>${more('다시 시도')}` : emptyHtml('원문 없음 · 원본은 Drive');
   const canName = names.canName(room, day), editing = state.sedit?.kind === 'raw' && state.sedit.rowId === ARCH + key ? state.sedit.label : '';
   const list = archRows(rows, {ids:arch.ids(), labels:names.labels(room, day), index:names.index(), canName});
@@ -737,7 +737,7 @@ function rawLineHtml(l, editing, moreKey) {
   const k = l.shown.kind, cls = `feed-who${k === 'label' ? '' : ' is-named'}${k === 'self' ? ' is-self' : ''}${l.same ? ' is-same' : ''}`;
   const fold = rawFoldable(l.text), more = fold && state.more.has(moreKey);
   const tag = l.tag ? `<button type="button" class="feed-whotag" data-tg-name-open="${esc(l.who)}" aria-label="${esc(l.who)} 이름 붙이기">이름 붙이기</button>` : '';
-  const file = l.file ? `${l.text ? '<br>' : ''}${l.file.url ? `<a class="feed-text-btn" href="${esc(l.file.url)}" target="_blank" rel="noopener noreferrer">${esc(l.file.text)}</a>` : esc(l.file.text)}` : '';
+  const file = l.file ? `${l.text ? '<br>' : ''}${l.file.url ? `<a class="feed-open" href="${esc(l.file.url)}" target="_blank" rel="noopener noreferrer">${esc(l.file.text)}</a>` : esc(l.file.text)}` : '';
   const row = `<div class="feed-rm${l.id && state.found === `m:${l.id}` ? ' is-found' : ''}"${l.id ? ` data-tg-msg="${esc(l.id)}"` : ''}><span class="feed-at">${esc(l.at)}</span><span class="${cls}" title="${esc(l.shown.text)}">${esc(l.shown.text)}${tag}</span><span class="feed-rt${fold ? ` is-fold${more ? ' is-more' : ''}` : ''}">${l.forwarded ? '<span class="feed-faint">(전달)</span> ' : ''}${esc(l.text)}${file}</span>${fold ? `<button type="button" class="feed-rt-more" data-tg-rt-more="${esc(moreKey)}" aria-expanded="${more}">${more ? '접기' : '펼치기'}</button>` : ''}</div>`;
   return l.tag && editing === l.who ? row + sboxHtml() : row;
 }

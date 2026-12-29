@@ -1,4 +1,4 @@
-// TG-원문화면(요청 #5420): 텔레그램 소식 화면이 들고 있는 수집함 자료(이 탭 메모리만, 기기 저장 없음). 규칙은 tg-archive-model.mjs, 그리기는 telegram-feed.js 하나다.
+// TG-원문화면(요청 5420): 텔레그램 소식 화면이 들고 있는 수집함 자료(이 탭 메모리만, 기기 저장 없음). 규칙은 tg-archive-model.mjs, 그리기는 telegram-feed.js 하나다.
 // 읽기는 모두 로그인 토큰(주인 RLS + 운영자 기능 telegram). 쓰기 없음.
 // - 방·날 한 줄(메시지 수·마지막 글): DB 함수 app_tg_archive_day_lines. 지난 날은 한 번 받으면 다시 받지 않고 오늘·어제만 새로 읽는다.
 // - 원문: 연 방·날만 MSG_PAGE개씩(app_tg_archive_messages). 전체를 미리 받지 않는다.

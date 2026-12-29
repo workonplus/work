@@ -128,3 +128,22 @@ test('DB 적용 전(함수 없음): 화면은 전처럼 이미 만든 요약만 
  await expect(v.locator('#tgDetail [data-tg-daybox]')).toBeVisible();await expect(v.locator('[data-tg-whole]')).toHaveCount(0);
  expect(errors).toEqual([]);
 });
+
+test('쉬는 틈에 미리 열 때는 최근 3일 줄만 받고, 들어오면 첫 창의 나머지 날을 아래에 잇는다(원문은 받지 않음)',async({page})=>{
+ const calls=[];await page.setViewportSize({width:1280,height:860});await noAhead(page);
+ const old={room_key:'room-new',room_label:'새 가상 방',message_id:5,sent_at:'2026-09-28T03:00:00Z',day:'2026-09-28',sender_key:null,body:'여드레 앞 글'};
+ await openHome(page,{beforeLoad:async()=>{
+  for(const path of ['app_tg_senders','app_tg_day_senders'])await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/'+path,r=>r.fulfill({json:[]}));
+  await installTgServer(page,{items:telegramRows(),calls,archive:[...archiveRows(),old]});
+ }});
+ await page.evaluate(async()=>{
+  const {makeTurns}=await import('/app/read-turns.mjs'),none=()=>{},t=makeTurns({send:none,quiet:none,keyOf:none,epoch:none,RuntimeError:Error});
+  t.ahead('telegram');await window.KPTUViewLoader.ahead.load('telegram');t.ahead(null);
+ });
+ const asked=()=>calls.filter(c=>c.fn==='archive').map(c=>[c.p_from,c.p_to]);
+ expect(asked()).toEqual([['2026-10-04','2026-10-06']]);
+ await clickView(page,'telegram');const v=page.locator('#telegramView');
+ await expect(row(v,'room-new|2026-09-28').locator('.feed-rl')).toHaveText('여드레 앞 글');
+ expect(asked().slice(1)).toEqual([['2026-09-27','2026-10-03'],['2026-09-23','2026-09-26']]);
+ expect(calls.filter(c=>c.fn==='messages')).toHaveLength(0);
+});

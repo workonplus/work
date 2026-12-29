@@ -1,4 +1,4 @@
-// TG-원문화면(요청 #5420, docs/design/tg-ai-off.md): AI 정리가 없는 새 날을 수집함(app_tg_archive_messages) 원문으로 보이는 순수 규칙. DOM·네트워크 없음.
+// TG-원문화면(요청 5420, docs/design/tg-ai-off.md): AI 정리가 없는 새 날을 수집함(app_tg_archive_messages) 원문으로 보이는 순수 규칙. DOM·네트워크 없음.
 // 글·방 이름·첨부 이름은 바깥(단체방)에서 온 것이라 화면이 글자로만 넣는다. 시험에는 가짜 값만 쓴다.
 import {lineOf} from './tg-day-model.mjs';
 import {senderShown} from './tg-sender-model.mjs';
@@ -41,8 +41,9 @@ export function archRows(rows, {ids = new Map(), labels = new Map(), index = nul
   const anon = new Map(), tagged = new Set(); let prev = null;
   return (rows || []).map(r => {
     const key = text(r.sender_key), id = ids.get(key) || '', sender = (id && index?.byId.get(id)) || null, label = (id && labels.get(id)) || '';
-    if (!label && !anon.has(key)) anon.set(key, anon.size + 1);
-    const shown = senderShown(sender, label || (key ? `보낸 이 ${anon.get(key)}` : '보낸 이')), named = shown.kind !== 'label';
+    let shown = senderShown(sender, label);
+    if (!shown.text) { if (key && !anon.has(key)) anon.set(key, anon.size + 1); shown = {text:key ? `보낸 이 ${anon.get(key)}` : '보낸 이', kind:'label'}; }
+    const named = shown.kind !== 'label';
     const tag = canName && !!label && !named && !tagged.has(label); if (tag) tagged.add(label);
     const same = named && prev === shown.text; prev = named ? shown.text : null;
     const name = text(r.file_name).trim(), word = FILE_WORD[r.file_kind] || '파일';
