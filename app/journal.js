@@ -819,9 +819,9 @@ function dayReportBlock(card) {
   return report;
 }
 // 요청 5426: 처음 여는 [주간 보고]는 표 읽기(내 기록·초안·요청·사업 나무)가 다 온 뒤 한 번에 그린다 — 전에는 읽기가 하나 올 때마다 줄·표가 생기며 아래 장이 여러 번 밀렸다.
-// 구글 일정·할 일은 기다리지 않는다(맨 아래 장과 제 칸의 기다림 표시만 바뀐다). 못 읽은 것도 '온 것'으로 본다(그 칸이 [다시]를 보인다).
+// 구글 일정·할 일과 오늘 한 일 줄은 기다리지 않는다(제 칸의 기다림 표시만 바뀐다). 못 읽은 것도 '온 것'으로 본다(그 칸이 [다시]를 보인다).
 const WEEKLY_FIRST = ['weekDraft', 'execRequests', 'orgUpdates', 'projectUpdates', 'meetings', 'basket', 'documents', 'sharePages', 'catalog'];
-const weeklyWaits = () => linesState === 'loading' || kinds?.status === 'loading' || WEEKLY_FIRST.some(key => materials[key]?.status === 'loading');
+const weeklyWaits = () => kinds?.status === 'loading' || WEEKLY_FIRST.some(key => materials[key]?.status === 'loading');
 // [주간 정리]: the week in report order. Drawn only while that side is shown; every read that lands redraws it.
 function renderWeekly_({refreshBox = true, only = ''} = {}) {
   if (!only && (refreshBox || !weeklyBox) && weeklyFrame) { cancelAnimationFrame(weeklyFrame); weeklyFrame = 0; weeklyBox = false; markRefreshing(); } // 모아 둔 그림을 지금 그린다
