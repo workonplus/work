@@ -275,9 +275,9 @@ for(const width of [390,1280])test(`상자 안쪽 여백·제목 정리: 회의 
  expect(errors).toEqual([]);
 });
 
-test('앱 아이콘·시작 화면: 9-6, 남색 바탕, 모든 크기 파일이 있고 크기가 맞다',async({request})=>{
+test('앱 아이콘·시작 화면: 먹색 바탕, 모든 크기 파일이 있고 크기가 맞다',async({request})=>{
  const manifest=JSON.parse(readFileSync('app/windows-manifest.json','utf8'));
- // UI-하단바색: background_color·theme_color 모두 앱 바탕(밝은 --kptu-bg). 일부 폰이 background_color를 하단 내비게이션 바에 쓰므로 남색을 쓰지 않는다(아이콘 바탕 app-icon.svg만 남색).
+ // UI-하단바색: background_color·theme_color 모두 앱 바탕(밝은 --kptu-bg). 일부 폰이 background_color를 하단 내비게이션 바에 쓰므로 남색을 쓰지 않는다(아이콘 바탕 app-icon.svg만 먹색).
  expect(manifest).toMatchObject({name:'복둥닷컴',short_name:'복둥닷컴',background_color:'#f3f1ea',theme_color:'#f3f1ea'});
  const png=manifest.icons.filter(i=>i.type==='image/png');
  expect(png.map(i=>`${i.sizes} ${i.purpose}`).sort()).toEqual(['192x192 any','192x192 maskable','512x512 any','512x512 maskable']);
@@ -289,7 +289,7 @@ test('앱 아이콘·시작 화면: 9-6, 남색 바탕, 모든 크기 파일이 
   expect([body.readUInt32BE(16),body.readUInt32BE(20)],path).toEqual([size,size]);
  }
  const svg=readFileSync('app/app-icon.svg','utf8');
- expect(svg).toContain('fill="#22262B"');expect(svg).toContain('#F3F1EA');expect(svg).toContain('@media (max-width:32px){.full{display:none}');
+ expect(svg).toContain('rx="14" fill="#2b2f36"');expect(svg).toContain('@media (max-width:32px){.face{transform:'); // 먹색 바탕 + 강아지 얼굴(BRAND-복둥닷컴 ②)
  expect(svg).not.toMatch(/<image|href=|data:/);
 });
 
