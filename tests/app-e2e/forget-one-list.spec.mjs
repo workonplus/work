@@ -277,7 +277,7 @@ for(const width of [344,412,884])test(`폰 ${width}(터치): 줄에는 [이미 �
   await openRowMenuOn(line(page,`u:${uid(1)}`),'.nbx-more');
   const umenu=page.locator('#basketRowMenu');
   await expect(umenu).toBeVisible();
-  expect(await menuTexts(umenu)).toEqual(['보낼 곳…','—','복사','수정','연결하기','업무일지에 남기기','삭제']);
+  expect(await menuTexts(umenu)).toEqual(['보낼 곳…','—','복사','수정','연결하기','한 일 재료로 남기기','삭제']);
   await page.keyboard.press('Escape');await expect(umenu).toBeHidden();
   await line(page,`u:${uid(1)}`).locator('[data-nbx-act="dismissed"]').tap();
   await expect.poll(()=>notePatches.length).toBe(1);expect(notePatches[0].body.archived_at).toBeTruthy();

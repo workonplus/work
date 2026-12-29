@@ -134,7 +134,7 @@ const rowMenuEl=root.querySelector('#basketRowMenu');
 let rowMenu=null;
 // UI-모바일노트복사메뉴·UI-화면정리 C4: 줄에 복사 아이콘 없음 — [복사]는 ⋯·우클릭 메뉴 안.
 // MU2-2 FORGET-보낼곳(2026-12-08 사용자 결정 "'할 일로'는 맨 위에 두고 나머지 보낼 곳을 하위 창으로"): 잊지 말기 목록의 업데이트 줄 ⋯는
-// 처리 전 줄(forget-list.js)과 같은 표 하나(notice-box.mjs forgetMenu) — [보낼 곳…] ─ [복사][수정][연결하기][업무일지에 남기기][삭제].
+// 처리 전 줄(forget-list.js)과 같은 표 하나(notice-box.mjs forgetMenu) — [보낼 곳…] ─ [복사][수정][연결하기][한 일 재료로 남기기][삭제].
 // [보낼 곳…] 하위 창(forget-list.js openForgetSend) = [가족 노트에][업무 노트에](가족 기능 있을 때만)[일정으로][할 일로][노트로][일기로][사업 보고로 옮기기].
 // 줄에 보이는 [이미 함][참고함][무시]와 같은 일(보류)은 메뉴에 두지 않는다(보류는 폰 밀기 칸 [보류로]·상세 ⋯). 옛 acts=false 판(줄 단추 밖 ⋯)은 그리는 곳이 없어 없앴다.
 // FORGET-참고함(2026-11-29 사용자 결정 "조직 사업 삭제 잘 안 씀"): 잊지 말기 줄의 [조직]·[사업]은 없앴다(연결은 [연결하기] 그대로).
@@ -647,7 +647,7 @@ async function saveToNote(){
 const stateLabel=state=>({확정:'분류 완료', '분류 제안됨':'정리 제안 있음', 보관:'보류'})[state]||state;
 // UI-바구니거르기: a memo with no link but a Google task made from it is classified ([분류]·[할 일]), not 미분류.
 // BASKET-일지로남기기: one kept as a work-journal memo says so (it can have a task too).
-const rowState=(note,state)=>state.status==='미분류'&&noteClassified(note,links,docs)?(noteJournalAt(note)?'업무일지 메모':'할 일 만듦'):stateLabel(state.status);
+const rowState=(note,state)=>state.status==='미분류'&&noteClassified(note,links,docs)?(noteJournalAt(note)?'한 일 재료':'할 일 만듦'):stateLabel(state.status);
 // UI-디자인손질 6: each confirmed link is a colored-dot chip. BUG-바구니연결해제: organization and project
 // chips get × (disconnect, 44px target); on the note screen the chip itself opens that place.
 // Meeting and library chips stay plain: their links cannot be put back by the existing link path.
@@ -825,7 +825,7 @@ function paintDetailState() {
   detail.querySelector('[data-basket-archive]').textContent = selected.archived_at ? '보류 해제' : '보류로';
   paintJournalButton();
 }
-// BASKET-일지로남기기: the detail ⋯'s [업무일지에 남기기] / [업무일지에서 빼기] (the same choice as the list row's menu).
+// BASKET-일지로남기기: the detail ⋯'s [한 일 재료로 남기기] / [한 일 재료에서 빼기] (the same choice as the list row's menu).
 // The item is in the menu only while it is offered (before 삭제), so the menu lists exactly what can be pressed.
 function paintJournalButton() {
   const menu = noteMenu(); if (!menu || !selected) return;
@@ -833,18 +833,18 @@ function paintJournalButton() {
   let button = menu.querySelector('[data-basket-journal]');
   if (!offer) { if (button?.contains(document.activeElement)) detail.querySelector('[data-basket-note-more]')?.focus({preventScroll:true}); button?.remove(); return; }
   if (!button) { button = document.createElement('button'); button.type = 'button'; menu.querySelector('[data-basket-delete]').before(button); button.disabled = busy; }
-  button.textContent = kept ? '업무일지에서 빼기' : '업무일지에 남기기';
+  button.textContent = kept ? '한 일 재료에서 빼기' : '한 일 재료로 남기기';
   button.dataset.basketJournal = kept ? 'off' : 'on';
 }
-// One guarded metadata write (update-journal.js); the text is not copied. Kept → it leaves 미분류 and shows on the work journal
-// under 기타 메모; removed → back to 미분류. Then 5 seconds to undo (the shared notice of basket-record-delete.js).
+// One guarded metadata write (update-journal.js); the text is not copied. Kept → it leaves 미분류 and stays as
+// material of that day's '오늘 한 일' AI draft (journal-draft-model.mjs draftMaterial; no screen lists it); removed → back to 미분류. Then 5 seconds to undo (the shared notice of basket-record-delete.js).
 // 요청 3885번(바로 반영): 누르면 화면부터 바꾸고(줄이 빠지거나 돌아옴, 상세 상태 글·메뉴 글) 서버 저장은 뒤에서 한다(공용 quick-act).
 // 서버가 거절하면 원래 모양으로 되돌리고 되돌리기 알림을 거둔 뒤 까닭을 그 자리 한 줄로 알린다. 목록 다시 읽기는 freshRead로 이 저장을 기다린다.
 async function keepInJournal(noteId, on, {undo = false} = {}) {
   if (busy) return {status:'busy', message:'지금은 바꿀 수 없어요. 잠시 뒤 다시 눌러 주세요.'};
   const owner = scope(), note = notes.find(n => n.id === noteId) || (selected?.id === noteId ? selected : null);
   const say = message => { const box = selected?.id === noteId ? detail.querySelector('[data-basket-status]') : listStatus; if (box) box.textContent = message || ''; };
-  const failText = on ? '업무일지에 남기지 못했어요. 다시 시도해 주세요.' : '업무일지에서 빼지 못했어요. 다시 시도해 주세요.';
+  const failText = on ? '한 일 재료로 남기지 못했어요. 다시 시도해 주세요.' : '한 일 재료에서 빼지 못했어요. 다시 시도해 주세요.';
   if (!note) { if (!undo) say(failText); return {status:'failed', message:failText}; }
   const was = note.metadata && typeof note.metadata === 'object' && !Array.isArray(note.metadata) ? note.metadata : {}, next = {...was};
   if (on) next.journal_at = new Date().toISOString(); else delete next.journal_at;
@@ -856,8 +856,8 @@ async function keepInJournal(noteId, on, {undo = false} = {}) {
       try { saved = await setNoteJournal(noteId, on, rt); } catch (error) { failure = error?.code === 'note_changed' ? error.message : failText; throw error; }
       if (owner === scope() && opt.latest()) noteMetadataSaved(saved);
     }});
-  if (undo) { const r = await job; if (owner !== scope()) return {status:'stale'}; return r.ok ? {status:'restored', message:on ? '업무일지에 다시 남겼어요.' : '업무일지에서 다시 뺐어요.'} : {status:'failed', message:failure || failText}; }
-  const message = on ? '업무일지에 남겼어요. 기타 메모에서 보여요.' : '업무일지에서 뺐어요. 다시 미분류로 보여요.';
+  if (undo) { const r = await job; if (owner !== scope()) return {status:'stale'}; return r.ok ? {status:'restored', message:on ? '한 일 재료로 다시 남겼어요.' : '한 일 재료에서 다시 뺐어요.'} : {status:'failed', message:failure || failText}; }
+  const message = on ? '한 일 재료로 남겼어요. 그날 오늘 한 일 AI 초안에 쓰여요.' : '한 일 재료에서 뺐어요. 다시 미분류로 보여요.';
   say('');
   const offered = offerUndoNotice({text:message, onUndo:async () => owner !== scope() ? {status:'stale'} : keepInJournal(noteId, !on, {undo:true})});
   if (selected?.id === noteId) detail.querySelector('[data-basket-note-more]')?.focus({preventScroll:true});

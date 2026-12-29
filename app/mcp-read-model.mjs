@@ -79,7 +79,7 @@ export const isDelegatedToken = token => {
 // TG-수집함찾기 ⑥(docs/design/telegram-archive-search.md 6절, 요청 #3657): 텔레그램 수집함은 운영자 기능 telegram이 있는 계정에만
 // 스위치를 그린다(feature). 칸(area_telegram, 기본 켬)은 모든 설정 행에 있고, 기능이 없으면 DB 문지기가 어차피 막는다.
 export const AREAS = Object.freeze([
-  {key: 'diary', label: '일기', desc: '그날 쓴 글·업무일지 줄·사진 이름'},
+  {key: 'diary', label: '일기', desc: '그날 쓴 글(오늘 한 일 포함)·사진 이름'},
   {key: 'calls', label: '통화', desc: '요약·전사'},
   {key: 'recordings', label: '녹음', desc: '회의록 전문·회의 결과'},
   {key: 'basket', label: '잊지 말기 원문', desc: '글·첨부 이름'},
@@ -169,7 +169,7 @@ export const TOOL_LABELS = Object.freeze({
 });
 export const STATUS_LABELS = Object.freeze({ok: '읽음', limited: '잠깐 멈춤', denied: '막음', error: '오류'});
 // MCP-Claude쓰기(설계 docs/design/mcp-claude-write.md 5.2): 최근 Claude가 수정한 것 한 줄(종류·동작·글자 수만, 내용은 기록에 없다).
-export const WRITE_KIND_LABELS = Object.freeze({note: '노트', update: '잊지 말기', work: '업무일지', org_record: word('담당조직 기록'), business_record: '사업 기록',
+export const WRITE_KIND_LABELS = Object.freeze({note: '노트', update: '잊지 말기', work: '오늘 한 일', org_record: word('담당조직 기록'), business_record: '사업 기록',
   ledger: '원장', call: '통화', family_line: '가족 줄', cloth: '옷'});
 export const WRITE_ACTION_LABELS = Object.freeze({create: '새로 씀', edit: '수정', trash: '휴지통으로', append: '한 줄 더함', attach: '파일 첨부', supersede: '대체'});
 // MCX 열기(설계 13절)·옷장 관리법(14절): 원장·통화·가족 줄·옷 줄의 되돌리기는 app_mcp_write_undo_ext(화면 전용)로 간다.

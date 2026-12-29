@@ -8,7 +8,7 @@ import {openHome} from './helpers/home-entry.mjs';
 //  ③ 결과가 적으면 비슷한 말(서버 AI 찾기 풀이 흉내)로 다시 찾아 합치고 '비슷한 말로도 찾았어요' 한 줄.
 // 이름·글은 모두 지어낸 것.
 const SB='https://xmlkxfjeagycwttklxjw.supabase.co';
-const KINDS=['update','note','work','document','meeting','project','organization','milestone','reading'];
+const KINDS=['update','note','document','meeting','project','organization','milestone','reading'];
 // 조직 기록 12줄: 맨 끝(가장 오래된) 줄이 찾을 기록 → 처음 10줄 밖이라 '지난 기록'에 접혀 있다.
 const UPD=Array.from({length:12},(_,i)=>({id:'u'+i,organization_id:'o',raw_text:i===11?'가상 야간 총회 준비 기록 — 참석 인원 확인':'가상 일반 기록 '+i,occurred_at:`2026-10-${String(20-i).padStart(2,'0')}T01:00:00Z`}));
 const TIME=[{id:'t1',organization_id:'o',event_year:2026,event_date:'2026-09-03',category:'회의',title:'가상 야간 총회',summary:'가상 정기 모임',occurrence_count:1,sort_order:0}];

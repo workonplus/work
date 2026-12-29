@@ -96,7 +96,7 @@ export const TOOLS = Object.freeze([
   },
   {
     name: 'notes_search', dbName: 'web2_notes_search', rpc: 'app_mcp_notes_search',
-    description: '노트 검색(제목·폴더·수정일·본문 앞 200자, 가족 노트 포함). 일기·업무일지·정리함·통화·녹음·가족 줄은 여기 나오지 않고 각 영역 도구(day_*·basket_*·call*·recording*·family_*)로 본다. 텔레그램 단체방 글·첨부는 tg_search로 찾는다.',
+    description: '노트 검색(제목·폴더·수정일·본문 앞 200자, 가족 노트 포함). 일기(오늘 한 일 포함)·정리함·통화·녹음·가족 줄은 여기 나오지 않고 각 영역 도구(day_*·basket_*·call*·recording*·family_*)로 본다. 텔레그램 단체방 글·첨부는 tg_search로 찾는다.',
     inputSchema: { type: 'object', additionalProperties: false, required: ['query'], properties: { query: str(100, '검색어'), folder: str(50, '폴더 이름'), limit } },
   },
   {
