@@ -22,7 +22,7 @@ const $=sel=>document.querySelector(sel);
 // 화면 하나에 한 장(data-ps-page)만 보이고, 어떤 장이 보일지는 이 파일의 show() 하나가 정한다(라우터의 sub와 같음).
 // 각 장 안은 지금처럼 각 모듈이 그리고 바로 서버에 저장한다(아래 load*). 맨 아래 큰 [저장]은 없다: 이름도 바꾸면 바로 저장.
 const PAGES=['name','home','edit','push','backup','drive','mcp','tgsend','tgbot','weekly','account','status'];
-const PAGE_TITLE={name:'이름',home:'홈 칸',edit:'글쓰기 손잡이',push:'알림 설정',backup:'내 기록 백업',drive:'구글 드라이브',mcp:'Claude 연결',tgsend:'텔레그램 보내기',tgbot:'텔레그램 봇 연결',weekly:'주간 보고 폴더',account:'계정',status:'사용 현황'};
+const PAGE_TITLE={name:'이름',home:'홈 칸',edit:'글쓰기 손잡이',push:'알림 설정',backup:'내 기록 백업',drive:'구글 드라이브',mcp:'AI 연결',tgsend:'텔레그램 보내기',tgbot:'텔레그램 봇 연결',weekly:'주간 보고 폴더',account:'계정',status:'사용 현황'};
 const titleOf=key=>PAGE_TITLE[key];
 // 모듈이 알려 주는 첫 화면 요약(오른쪽 회색 글). show=false면 그 줄을 그리지 않는다(드라이브 연결 없음·Claude 연결 행 없음·사용 현황 줄 없음 — 서버 답이 정함).
 // known=false: 아직 서버 답을 못 받음(그동안은 주소로 바로 연 그 장을 닫지 않는다).
@@ -77,7 +77,7 @@ const PAGE_BODY={
   push:'<div id="psPushPanel"></div>',
   backup:'<div id="psBackupPanel"></div>',
   drive:'<div id="psDriveFoldersPanel"></div>',
-  mcp:'<div id="psMcpReadPanel"></div>',
+  mcp:'<div id="psMcpReadPanel"></div><div id="psAiClientsPanel"></div>',
   tgsend:'<div id="psTgSendPanel"></div>',
   tgbot:'<div id="psTgBotPanel"></div>',
   weekly:'<div id="psWeeklyFolderPanel"></div>',
@@ -136,6 +136,7 @@ function show(key){
   if(page==='name'&&key!=='name')void saveNamePage();
   const was=page;page=key;
   document.querySelectorAll('#profileView [data-ps-page]').forEach(el=>{el.hidden=el.dataset.psPage!==key});
+  if(key==='mcp'&&was!=='mcp')void loadAiClients();
   if(was!==key){
     window.scrollTo?.({top:0,behavior:'instant'});
     if(key)$(`#profileView [data-ps-page="${key}"] [data-ps-back]`)?.focus({preventScroll:true});
@@ -213,8 +214,11 @@ const loadPush=()=>loadPart('push','#psPushPanel',host=>import('./phone-push-set
 const loadBackup=()=>loadPart('backup','#psBackupPanel',host=>import('./record-backup.js').then(m=>m.mountRecordBackup(host,{rt,onSummary:summaryTo('backup')})));
 // S69-41: '구글 드라이브' 장(앱이 쓰는 드라이브 폴더 + 열기 ↗)은 drive-folders-panel.js. 드라이브 연결이 없거나 읽기가 실패하면 첫 화면 줄이 없다.
 const loadDriveFolders=()=>loadPart('drive','#psDriveFoldersPanel',host=>import('./drive-folders-panel.js').then(m=>m.mountDriveFolders(host,{rt,account:()=>user?.email||'',onSummary:summaryTo('drive')})));
-// MCP-Claude읽기 M-5: 'Claude 연결' 장(2026-11-28 옛 이름 'Claude 읽기 연결')은 mcp-read-settings.js. 설정 행이 있는 작업공간에서만 첫 화면 줄이 있다(행은 SQL로만, 설계 7.6).
+// MCP-Claude읽기 M-5: 'AI 연결' 장(2026-12-29 옛 이름 'Claude 연결', 2026-11-28 옛 이름 'Claude 읽기 연결')의 Claude 칸은 mcp-read-settings.js. 설정 행이 있는 작업공간에서만 첫 화면 줄이 있다(행은 SQL로만, 설계 7.6).
 const loadMcpRead=()=>loadPart('mcp','#psMcpReadPanel',host=>import('./mcp-read-settings.js').then(m=>m.mountMcpReadSettings(host,{rt,onSummary:summaryTo('mcp')})));
+// MCP-다른AI(요청 5427번, 설계 docs/design/mcp-other-ai.md 4절): 같은 장 아래쪽의 다른 AI 연결(ChatGPT·Gemini 등) 묶음은 ai-clients-settings.js. 장을 열 때만 읽는다
+// (첫 화면 줄 수·요약은 Claude 연결 칸이 그대로 정한다). 연결 표에 다른 AI 줄이 없으면 그 자리는 비어 있다(줄은 SQL로만 생긴다).
+const loadAiClients=()=>mountOnce('aiclients','#psAiClientsPanel',host=>import('./ai-clients-settings.js').then(m=>m.mountAiClientsSettings(host,{rt}))).then(part=>part?.load()).catch(e=>{console.error('profile aiclients',e?.name||'Error')});
 // TGSEND PR4(요청 4380): '텔레그램 보내기' 장은 tg-send-settings.js. 서버 화면 확인이 참인 작업공간에서만 첫 화면 줄이 있다.
 const loadTgSend=()=>loadPart('tgsend','#psTgSendPanel',host=>import('./tg-send-settings.js').then(m=>m.mountTgSendSettings(host,{rt,onSummary:summaryTo('tgsend')})));
 // TGBOT PR4: '텔레그램 봇 연결' 장은 tg-bot-settings.js. 동의하고 돌아온 주소의 tgbot 값(linked·failed·denied)은 한 번만 읽고 주소에서 지운다(takeBotBack).

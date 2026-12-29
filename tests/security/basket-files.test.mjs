@@ -5,7 +5,7 @@ import {createServer} from 'node:http';
 const WS='10000000-0000-4000-8000-000000000001';
 const NOTE='20000000-0000-4000-8000-000000000001';
 const attachment=id=>({drive_file_id:id,file_name:'old.txt',mime_type:'text/plain',size_bytes:3});
-const defaultFolder=()=>({id:'synthetic-folder',name:'WORK ON+ 바구니',mimeType:'application/vnd.google-apps.folder',
+const defaultFolder=()=>({id:'synthetic-folder',name:'복둥닷컴 바구니',mimeType:'application/vnd.google-apps.folder',
   ownedByMe:true,trashed:false,parents:['synthetic-root'],permissions:[{type:'user',role:'owner'}]});
 
 // Real handler + shared Drive code; only Supabase SDK boundary is modeled.
@@ -37,7 +37,7 @@ async function harness(options={}) {
       const q=url.searchParams.get('q')||'';
       const folders=[state.folder,...(options.extraFolders||[])].filter(f=>f &&
         (!options.driveFile || appFiles.has(f.id)) &&
-        (!q.includes("name = 'Web2 바구니'") || ['Web2 바구니','WORK ON+ 바구니'].includes(f.name) || f.appProperties?.kptu_app_folder==='basket') &&
+        (!q.includes("name = 'Web2 바구니'") || ['Web2 바구니','복둥닷컴 바구니'].includes(f.name) || f.appProperties?.kptu_app_folder==='basket') &&
         (!q.includes("mimeType = 'application/vnd.google-apps.folder'") || f.mimeType==='application/vnd.google-apps.folder') &&
         (!q.includes("'root' in parents") || f.parents?.includes('synthetic-root')) &&
         (!q.includes("'me' in owners") || f.ownedByMe===true) &&
@@ -53,7 +53,7 @@ async function harness(options={}) {
       return send(accessible?metadata(folder,url):{error:'notFound'},accessible?200:404);
     }
     if(url.pathname==='/drive/v3/files' && req.method==='POST'){
-      const meta=JSON.parse(bytes); assert.equal(meta.name,'WORK ON+ 바구니','S69-41: 새 바구니 폴더는 새 이름');assert.deepEqual(meta.parents,['root']);
+      const meta=JSON.parse(bytes); assert.equal(meta.name,'복둥닷컴 바구니','S69-41: 새 바구니 폴더는 새 이름');assert.deepEqual(meta.parents,['root']);
       state.folder={...defaultFolder(),name:meta.name,...options.createdFolder};appFiles.add(state.folder.id);return send(metadata(state.folder,url));
     }
     if(url.pathname==='/upload/drive/v3/files'){

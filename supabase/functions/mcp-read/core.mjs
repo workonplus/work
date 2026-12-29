@@ -1,4 +1,6 @@
 // MCP-Claude읽기(설계 docs/design/mcp-claude-read.md 2판, 3판 15절 영역 도구) — Claude 전용 WORK ON+ 연결(읽기·허용 계정 쓰기)의 MCP 입구.
+// MCP-다른AI(설계 docs/design/mcp-other-ai.md, 요청 #5427): 같은 입구를 등록한 다른 AI 연결(ChatGPT·Gemini 등)도 쓴다. 어느 연결인지는 열쇠의 client_id로 DB 문지기가 정하고,
+//   이 함수는 연결을 가리지 않는다 — AI에게 돌려주는 글에는 특정 AI 이름을 쓰지 않는다(시험 tests/security/mcp-other-ai.test.mjs).
 // MCP-Claude쓰기(설계 docs/design/mcp-claude-write.md): 서버 허용 표로 켠 작업공간에만 쓰기 도구 묶음을 더한다(목록은 DB app_mcp_write_tools가 정함).
 // ③ 첨부 도구 2개는 같은 열쇠를 basket-files?action=mcp-attach로 넘긴다(설계 11절). 이 입구는 여전히 서버 키를 읽지 않는다.
 // 첫 배포 전: DB 읽기 함수 app_mcp_*(M-3) 적용 뒤 CC가 first_deploy로 배포한다. OAuth 설정(M-6)은 그 뒤(설계 9절 순서).
@@ -497,7 +499,7 @@ export const TG_SEND_TOOLS = Object.freeze([
   },
   {
     name: 'tg_contact_save', dbName: 'web2_tg_contact_save', annotations: WRITE, tgDb: true,
-    description: `텔레그램 주소록 더하기·고치기. 새 사람: candidate_user_id(tg_recipients_find가 60분 안에 준 user_id) + 부를 이름·별칭·직책. 조직 별칭 줄: kind 'org' + organization(담당조직 이름) + aliases(예: 'A'). 고치기: id + base_version(tg_contacts_resolve가 준 version) + 바꿀 칸(aliases·roles는 통째로 바꿈 — 지난 직책은 until 날짜를 넣어 남긴다). Claude가 만들거나 이름·별칭·직책을 바꾼 줄은 24시간 동안 '새 줄'이라 그 사람에게 보낼 때는 WORK ON+에서 확인해야 한다. 사용자가 이 대화에서 직접 시킨 것만. ${TG_SEND_RULE}`,
+    description: `텔레그램 주소록 더하기·고치기. 새 사람: candidate_user_id(tg_recipients_find가 60분 안에 준 user_id) + 부를 이름·별칭·직책. 조직 별칭 줄: kind 'org' + organization(담당조직 이름) + aliases(예: 'A'). 고치기: id + base_version(tg_contacts_resolve가 준 version) + 바꿀 칸(aliases·roles는 통째로 바꿈 — 지난 직책은 until 날짜를 넣어 남긴다). AI 연결로 만들거나 이름·별칭·직책을 바꾼 줄은 24시간 동안 '새 줄'이라 그 사람에게 보낼 때는 WORK ON+에서 확인해야 한다. 사용자가 이 대화에서 직접 시킨 것만. ${TG_SEND_RULE}`,
     inputSchema: { type: 'object', additionalProperties: false, properties: {
       id: uuid('고칠 주소록 줄 ID'), base_version: version, kind: { type: 'string', enum: ['person', 'org'], description: "새 줄 종류(기본 person)" },
       candidate_user_id: { type: 'string', pattern: TG_USER_ID, description: '새 사람: tg_recipients_find가 준 user_id' },
@@ -675,12 +677,12 @@ export function mapRpcFailure(status, payload) {
   if (/TEMP_FOLDER/.test(message)) return ['TEMP_FOLDER', '대화에 올린 파일을 잠깐 둘 드라이브 앱 폴더를 쓸 수 없습니다. 파일을 사용자 드라이브에 먼저 올린 뒤 drive_file_id로 다시 하세요.'];
   if (/\bGONE\b/.test(message)) return ['GONE', '받는 사람을 텔레그램에서 찾을 수 없습니다(계정이 없어졌거나 바뀜). 초안은 안 보냄이 되었습니다.'];
   if (/EXISTS/.test(message)) return ['EXISTS', '이미 주소록에 있는 사람·조직입니다. tg_contacts_resolve로 찾아 고치세요.'];
-  if (/DISCONNECTED/.test(message)) return ['DISCONNECTED', 'WORK ON+에서 Claude 연결이 꺼져 있거나 끊겼습니다.'];
+  if (/DISCONNECTED/.test(message)) return ['DISCONNECTED', 'WORK ON+ 내 프로필 > AI 연결에서 이 연결이 꺼져 있거나 끊겼습니다.'];
   if (/AREA_OFF/.test(message)) return ['AREA_OFF', 'WORK ON+ 설정에서 이 영역이 꺼져 있습니다(또는 앱 잠금 영역).'];
   if (/NOT_FOUND/.test(message)) return ['NOT_FOUND', '찾는 기록이 없습니다.'];
-  if (/WRITE_OFF/.test(message)) return ['WRITE_OFF', 'WORK ON+ 설정에서 Claude 쓰기가 꺼져 있습니다.'];
+  if (/WRITE_OFF/.test(message)) return ['WRITE_OFF', 'WORK ON+ 내 프로필 > AI 연결에서 이 연결의 쓰기가 꺼져 있습니다.'];
   if (/CHANGED/.test(message)) return ['CHANGED', '그사이 기록이 바뀌었습니다. record_get으로 다시 읽은 뒤 사용자에게 확인하세요.'];
-  if (/LOCKED/.test(message)) return ['LOCKED', '이 기록은 Claude가 쓸 수 없습니다(잠근 폴더·앱 잠금).'];
+  if (/LOCKED/.test(message)) return ['LOCKED', '이 기록은 AI 연결로 쓸 수 없습니다(잠근 폴더·앱 잠금).'];
   if (/LEDGER_NOT_READY/.test(message)) return ['LEDGER_NOT_READY', '이 작업공간에는 아직 그 종류의 원장 번호표가 없습니다.'];
   if (/AMBIGUOUS/.test(message)) return ['AMBIGUOUS', '같은 이름이 둘 이상입니다. 사용자에게 어느 것인지 물어보세요.'];
   // 그날 일기가 글 상한(20,000자)에 닿음. BAD_INPUT보다 먼저 본다(옛 판은 BAD_INPUT으로 읽는다).
@@ -752,7 +754,7 @@ export function writeResult(payload) {
   const raw = payload && typeof payload.result === 'object' && payload.result ? payload.result : {};
   const result = {};
   for (const key of RESULT_KEYS) if (raw[key] !== undefined && (typeof raw[key] !== 'object' || raw[key] === null)) result[key] = raw[key];
-  const body = { source: SOURCE, result, note: result.already ? '방금 같은 줄을 더해 두어 또 적지 않았습니다.' : 'WORK ON+ 내 프로필 > Claude 연결 > 최근 Claude가 수정한 것에서 되돌릴 수 있습니다.' };
+  const body = { source: SOURCE, result, note: result.already ? '방금 같은 줄을 더해 두어 또 적지 않았습니다.' : 'WORK ON+ 내 프로필 > AI 연결 > 최근 수정한 것에서 되돌릴 수 있습니다.' };
   return { content: [{ type: 'text', text: JSON.stringify(body) }], structuredContent: body };
 }
 
@@ -770,7 +772,7 @@ export function clothResult(payload) {
     result.changed.some((row) => row.before) ? 'changed의 before는 바꾸기 전 값입니다. 사용자에게 알려 주세요.' : '',
     result.kept.length ? 'kept는 이미 값이 있어 바꾸지 않은 칸입니다. 지금 값을 보여 주고 바꿀지 사용자에게 물어보세요.' : '',
     result.missing.length ? 'missing은 옷장에 없는 칸이라 적지 못했습니다. 사용자에게 알려 주세요.' : '',
-    result.action === 'edit' ? 'WORK ON+ 내 프로필 > Claude 연결 > 최근 Claude가 수정한 것에서 되돌릴 수 있습니다.' : '',
+    result.action === 'edit' ? 'WORK ON+ 내 프로필 > AI 연결 > 최근 수정한 것에서 되돌릴 수 있습니다.' : '',
   ].filter(Boolean).join(' ');
   const body = { notice: NOTICE, source: SOURCE, untrusted_text: true, result, note };
   return { content: [{ type: 'text', text: JSON.stringify(body) }], structuredContent: body };
@@ -802,7 +804,7 @@ export function libraryResult(payload) {
   const again = raw.again === true;
   const result = { ...writeResult(payload).structuredContent.result, title: text(raw.title), file_name: text(raw.file_name), folder: text(raw.folder) };
   const note = again ? '이미 업무 자료에 있는 파일이라 새로 올리지 않았습니다. 이 자료를 사용자에게 알려 주세요.'
-    : 'folder가 비어 있으면 폴더 밖에 있습니다. 어디에 올라갔는지 사용자에게 알려 주세요. WORK ON+ 내 프로필 > Claude 연결 > 최근 Claude가 수정한 것에서 되돌릴 수 있습니다(휴지통으로).';
+    : 'folder가 비어 있으면 폴더 밖에 있습니다. 어디에 올라갔는지 사용자에게 알려 주세요. WORK ON+ 내 프로필 > AI 연결 > 최근 수정한 것에서 되돌릴 수 있습니다(휴지통으로).';
   const body = { notice: NOTICE, source: SOURCE, untrusted_text: true, result, note };
   return { content: [{ type: 'text', text: JSON.stringify(body) }], structuredContent: body };
 }
@@ -840,7 +842,7 @@ export function lifeResult(payload) {
   if (Array.isArray(raw.candidates) && raw.candidates.length) result.candidates = raw.candidates.slice(0, 20).map((row) => pickPlain(row, row && row.past === true ? ['id', 'number', 'name', 'past'] : ['id', 'number', 'name']));
   const note = !saved ? `저장하지 않았습니다. ${LIFE_NOTES[result.reason] || '사용자에게 물어보고 다시 부르세요.'}`
     : raw.again === true ? '방금 같은 요청을 저장해 두어 또 저장하지 않았습니다. result가 그 기록입니다.'
-      : '저장한 내용을 사용자에게 짧게 알려 주세요. WORK ON+ 내 프로필 > Claude 연결 > 최근 Claude가 수정한 것에서 되돌릴 수 있습니다.';
+      : '저장한 내용을 사용자에게 짧게 알려 주세요. WORK ON+ 내 프로필 > AI 연결 > 최근 수정한 것에서 되돌릴 수 있습니다.';
   const body = { notice: NOTICE, source: SOURCE, untrusted_text: true, result, note };
   return { content: [{ type: 'text', text: JSON.stringify(body) }], structuredContent: body };
 }
