@@ -250,7 +250,7 @@ class VoiceLive(
         const val OPEN_WAIT_MS = 8_000L
         /** 마이크가 열리기를 기다리는 상한. */
         const val READY_WAIT_MS = 5_000L
-        /** [그만] 뒤 마지막 말을 기다리는 상한(웹은 2.5초까지 기다린다). */
+        /** [그만] 뒤 마지막 말을 기다리는 상한(웹은 5초까지 기다린다). */
         const val STOP_WAIT_MS = 1_800L
         const val SILENCE_MS = 600_000
     }
