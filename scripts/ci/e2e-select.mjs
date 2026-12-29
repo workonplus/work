@@ -54,6 +54,15 @@ export const SPECS_PER_SHARD = 6;
 export const WIDE_SPECS = ['screen-open-once.spec.mjs', 'standard-interactions.spec.mjs', 'startup-performance.spec.mjs'];
 // 영향이 넓은 파일 하나를 이름으로 부르는 시험이 이보다 많으면(거의 모든 시험이 쓰는 도구 등) 이름 대응은 쓰지 않고 대표 시험만 돈다.
 export const WIDE_MAX_SPECS = 40;
+// CI-지도포화(CC152-A, 2026-12-29): 사용 지도는 브라우저가 '받은' 파일을 적는다. 앱은 켠 뒤 쉬는 틈에 메뉴 화면 프로그램을 미리 받아만 두므로
+// (app/view-loader.js warm — modulepreload·prefetch, 실행하지 않음) 화면 프로그램과 그 사슬은 거의 모든 시험이 '받은' 것으로 적힌다
+// (2026-12-29 PR 실행 기록: 고친 파일 하나에 지도가 시험 1,000~1,190개 / 약 1,250개를 더해 PR이 사실상 전체를 돌았다).
+// 지도에서 이 몫 이상의 시험이 받은 파일은 지도가 관련 시험을 가르지 못하는 것이므로 지도를 쓰지 않고 '지도 없음'과 같은 길로 간다:
+// 영향이 넓음(mode 'full') → PR은 이름·화면으로 찾은 시험 + 대표 시험, 전체는 merge 줄에서 한 번(CI-PR관련만). 이 몫 아래인 파일은 전과 같이 지도대로.
+// 시험 수가 USAGE_SATURATED_MIN보다 적으면(작은 저장소·작은 지도, 또는 다 돌려도 가벼운 양) 몫과 상관없이 전과 같이 지도대로 돈다.
+export const USAGE_SATURATED = 0.5;
+export const USAGE_SATURATED_MIN = 200;
+export const usageSaturated = (usage, count) => Boolean(usage?.ok && usage.specTotal > 0 && count >= USAGE_SATURATED_MIN && count / usage.specTotal >= USAGE_SATURATED);
 // 이보다 많은 앱 파일이 (첫 화면 사슬·공용 부품을 빼고) 바로 부르는 파일은 공용 부품으로 보고 전체를 돌린다.
 export const SHARED_FAN_IN = 12;
 
@@ -614,9 +623,14 @@ function loadTimingFiles() {
 export function shardsFor(selection, timingFiles = loadTimingFiles()) {
   if (selection.mode === 'full') return MAX_SHARDS;
   if (selection.mode === 'none') return 0;
-  // 고른 시험 파일이 모두 시간 기록에 있으면 걸린 시간 기준, 하나라도 없으면 아래 파일 수 기준(시험이 빠지지는 않음: 갈래 수만 달라짐).
-  if (selection.specs.length && selection.specs.every(spec => timingFiles[spec]?.seconds >= 0 && timingFiles[spec]?.tests > 0)) {
-    const seconds = selection.specs.reduce((n, spec) => n + timingFiles[spec].seconds, 0);
+  // 시간 기록이 있으면 걸린 시간 기준. 기록에 없는 시험 파일(새 파일)은 기록 전체의 파일당 평균 시간으로 어림한다(CC152-A: 전에는 하나라도 없으면
+  // 파일 6개당 1갈래로 떨어져, 시험 77개(약 70분어치)에 16갈래를 잡는 식으로 자리를 많이 썼다). 시험이 빠지지는 않는다: 갈래 수만 달라진다.
+  // 고른 파일이 기록에 하나도 없거나 기록이 비었으면 아래 파일 수 기준.
+  const known = spec => timingFiles[spec]?.seconds >= 0 && timingFiles[spec]?.tests > 0;
+  if (selection.specs.some(known)) {
+    const all = Object.values(timingFiles).filter(v => v?.seconds >= 0 && v?.tests > 0);
+    const mean = all.reduce((n, v) => n + v.seconds, 0) / all.length;
+    const seconds = selection.specs.reduce((n, spec) => n + (known(spec) ? timingFiles[spec].seconds : mean * (SPEC_WEIGHT.get(basename(spec)) || 1)), 0);
     return Math.min(MAX_SHARDS, Math.max(1, Math.ceil(seconds / TARGET_SHARD_SECONDS)));
   }
   const weight = selection.specs.reduce((n, spec) => n + (SPEC_WEIGHT.get(basename(spec)) || 1), 0);
@@ -730,11 +744,18 @@ export function select(changed, appFiles, testFiles, usage = null) {
     if (!usage?.ok) return {full: `${file}: ${why}${usage?.note ? ` (${usage.note} → 전체)` : ''}`};
     if (!usage.knows(file)) return {full: `${file}: ${why} — 사용 지도에 없는 새 파일 → 전체`};
     nodeImports ||= nodeImportsOf(testFiles, appFiles, staticImporters);
-    const hits = new Set(usage.specsOf(file).filter(s => testFiles.has(s)));
+    const mapped = usage.specsOf(file).filter(s => testFiles.has(s));
+    // CI-지도포화: 거의 모든 시험이 받은 파일은 지도가 가르지 못한다 → 지도 몫은 빼고 이름·화면·node import로 찾은 시험만 더한 뒤 영향이 넓음으로.
+    const saturated = usageSaturated(usage, mapped.length);
+    const hits = new Set(saturated ? [] : mapped);
     const fromMap = hits.size;
     for (const s of specsFor(new Set([file]), specs)) hits.add(s);
     for (const s of screenSpecsFor(file, testFiles, routeStyles)) hits.add(s);
     for (const [s, apps] of nodeImports) if (apps.has(file)) hits.add(s);
+    if (saturated) {
+      hits.forEach(s => picked.add(s));
+      return {full: `${file}: ${why} — 사용 지도가 가르지 못함(시험 ${mapped.length}/${usage.specTotal}개가 받는 파일), 이름·화면으로 찾은 시험 ${hits.size}개`};
+    }
     if (!hits.size) return {full: `${file}: ${why} — 사용 지도에서도 이 파일을 부른 시험이 없음 → 전체`};
     // 지도를 만든 뒤 생긴 시험 파일은 지도에 없으니 함께 돌린다.
     const fresh = [...specs.keys()].filter(s => !usage.knowsSpec(s));
@@ -803,7 +824,10 @@ export function select(changed, appFiles, testFiles, usage = null) {
     hits.forEach(s => picked.add(s));
     // MAIN-고침(#3910): 이름으로 찾은 시험만 고르면 파일 이름을 부르지 않고 화면을 여는 시험이 빠진다(글 보기 ⋯ 메뉴 시험).
     // 사용 지도를 쓸 수 있고 지도가 이 파일을 알면, 지도에서 이 파일을 실제로 불러온 시험도 더한다(지도 없으면 전과 같음).
-    const mapped = usage?.ok && usage.knows(file) ? usage.specsOf(file).filter(s => testFiles.has(s) && !hits.has(s)) : [];
+    const inMap = usage?.ok && usage.knows(file) ? usage.specsOf(file).filter(s => testFiles.has(s)) : [];
+    // CI-지도포화: 거의 모든 시험이 받은 파일이면 지도 몫을 더하지 않고 영향이 넓음으로 돌려준다(대표 시험이 붙고 전체는 merge 줄에서).
+    if (usageSaturated(usage, inMap.length)) return `${file}: 시험 ${hits.size}개 — 사용 지도가 가르지 못함(시험 ${inMap.length}/${usage.specTotal}개가 받는 파일)`;
+    const mapped = inMap.filter(s => !hits.has(s));
     mapped.forEach(s => picked.add(s));
     reasons.push(`${file}: 시험 ${hits.size}개${mapped.length ? ` + 사용 지도 +${mapped.length}` : ''}`);
     return '';

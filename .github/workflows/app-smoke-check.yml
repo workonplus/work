@@ -402,6 +402,10 @@ on:
       - 'tests/ci-e2e-shard.test.mjs'
       - 'scripts/ci/e2e-select.mjs'
       - 'tests/ci-e2e-select.test.mjs'
+      - 'tests/ci-e2e-gate.test.mjs'
+      - '.github/workflows/app-e2e-check.yml'
+      - '.github/workflows/spec-repeat-check.yml'
+      - 'scripts/ci/e2e-timings.json'
       - 'tests/egress-static.mjs'
       - 'tests/list-sync.test.mjs'
       - 'tests/list-docs-meetings.test.mjs'
@@ -901,6 +905,10 @@ on:
       - 'tests/ci-e2e-shard.test.mjs'
       - 'scripts/ci/e2e-select.mjs'
       - 'tests/ci-e2e-select.test.mjs'
+      - 'tests/ci-e2e-gate.test.mjs'
+      - '.github/workflows/app-e2e-check.yml'
+      - '.github/workflows/spec-repeat-check.yml'
+      - 'scripts/ci/e2e-timings.json'
       - 'tests/egress-static.mjs'
       - 'tests/list-sync.test.mjs'
       - 'tests/list-docs-meetings.test.mjs'
@@ -1331,6 +1339,8 @@ jobs:
 
       - name: Check related browser E2E selection (OPS-시험줄)
         run: node --test tests/ci-e2e-select.test.mjs
+      - name: Check required browser E2E gate fails on any failed, cancelled or missing part (CC152-A)
+        run: node --test tests/ci-e2e-gate.test.mjs
       - name: Check whole-list reads do not grow (나가는 데이터 문지기)
         run: node --test tests/egress-static.test.mjs
       - name: Check list stamps and changed-row reads (목록 판 견주기)
