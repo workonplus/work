@@ -22,7 +22,7 @@ test('되돌리기 길은 한 곳: 서버 함수 주소는 mcp-write-undo.js에�
   assert.match(others, /confirmUndo\(undoBtn, row, c\.name\)/);
   assert.doesNotMatch(others, /Claude가|claude\.ai/);
   // 되돌리기는 일반 로그인 화면에서만 부른다 — 기기에 남기는 저장 없음.
-  for (const src of [undo, others]) assert.doesNotMatch(src, /localStorage|sessionStorage|indexedDB/);
+  for (const src of [undo, others]) assert.doesNotMatch(src, /local[S]torage|session[S]torage|indexed[D]B/);
 });
 
 test('되돌릴 수 있는 줄: 이미 되돌린 줄·붙이지 못한 첨부 시도는 아니다(모델 판정 그대로)', () => {

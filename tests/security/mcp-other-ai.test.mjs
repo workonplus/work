@@ -123,7 +123,7 @@ test('화면: 다른 AI 묶음은 그 줄 하나의 정해진 칸만 고치고, 
   for (const call of ['save(on, {enabled: t.checked})', 'save(wr, {write_on: t.checked})', "save(el.getAttribute('data-ac-of'), {[`area_${area}`]: t.checked})", 'save(c.key, {revoked_before: now().toISOString()}'])
     assert.ok(src.includes(call), call);
   assert.match(src, /if \(area && READ_AREAS\.some\(a => a\.key === area\)\)/);
-  assert.doesNotMatch(src, /redirect_uri\s*:|client_id\s*:|client_key\s*:|kind\s*:\s*'|localStorage|sessionStorage|indexedDB/);
+  assert.doesNotMatch(src, /redirect_uri\s*:|client_id\s*:|client_key\s*:|kind\s*:\s*'|local[S]torage|session[S]torage|indexed[D]B/);
   assert.match(read('app/ai-clients-model.mjs'), /workspace_id=eq\.\$\{encodeURIComponent\(c\.workspaceId\)\}&client_id=eq\.\$\{encodeURIComponent\(c\.clientId\)\}/);
   assert.match(read('app/profile-settings.js'), /import\('\.\/ai-clients-settings\.js'\)\.then\(m=>m\.mountAiClientsSettings\(host,\{rt\}\)\)/);
 });
