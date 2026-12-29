@@ -31,6 +31,18 @@ const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;'
 export const GD_TRASH_NOTE = '내 드라이브에서 직접 삭제한 것만 보여요. 폴더째 삭제한 파일은 그 폴더 줄 하나로 보여요.';
 export const OD_TRASH_NOTE = '원드라이브 휴지통 목록은 원드라이브 웹에서만 볼 수 있어요.';
 export const OD_PHOTO_TRASH = '.WORK ON+ 휴지통';
+// 요청 #5424: 원드라이브 사진 휴지통으로 알아보는 폴더 이름 전부(서버 _shared/brand-folders.mjs knownFolderNames('photo_trash')와 같은 값 —
+// tests/files-trash.test.mjs가 견준다). 서버가 이름을 바꾸기 전·뒤·되돌린 뒤 어느 이름이어도 [폴더 열기]가 그 폴더를 찾고, 글자는 실제 폴더 이름을 보인다.
+export const OD_PHOTO_TRASH_NAMES = Object.freeze([OD_PHOTO_TRASH, '.복둥닷컴 휴지통', '.노조+ 휴지통', '.Web2 휴지통']);
+/** 원드라이브 맨 위 목록(rows)에서 사진 휴지통 폴더 하나({id, name}). 여럿이면 OD_PHOTO_TRASH_NAMES 차례로 앞선 것, 없으면 null. */
+export function odPhotoTrashOf(rows) {
+  const list = (Array.isArray(rows) ? rows : []).filter(r => r?.is_folder && typeof r.name === 'string' && r.item_id);
+  for (const name of OD_PHOTO_TRASH_NAMES) {
+    const hit = list.find(r => r.name.normalize('NFC') === name);
+    if (hit) return {id: hit.item_id, name};
+  }
+  return null;
+}
 // 서버 purge 한 번에 보내는 개수(서버 PURGE_MAX와 같음).
 export const PURGE_CHUNK = 100;
 export const PURGE_NOTE = '삭제하면 되돌릴 수 없어요.';
@@ -99,8 +111,8 @@ function paint() {
   if (st.source === 'ph') { paintPhone(); return; }
   const head = `<div class="fx-dest-h"><span id="fxTrashTitle">${esc(NAME[st.source])} 휴지통</span><button type="button" class="mini" data-fx-trash-close aria-label="닫기">✕</button></div>`;
   if (st.source === 'od') {
-    const photo = st.odPhotoTrash ? `<button type="button" class="fx-btn" data-fx-trash-odfolder>${esc(OD_PHOTO_TRASH)} 폴더 열기</button>` : '';
-    box.innerHTML = head + `<p class="fx-dest-note">${esc(OD_TRASH_NOTE)}${st.odPhotoTrash ? ` 사진에서 삭제한 사진은 '${esc(OD_PHOTO_TRASH)}' 폴더에 있어요.` : ''}</p>`
+    const photo = st.odPhotoTrash ? `<button type="button" class="fx-btn" data-fx-trash-odfolder>${esc(st.odPhotoTrashName)} 폴더 열기</button>` : '';
+    box.innerHTML = head + `<p class="fx-dest-note">${esc(OD_TRASH_NOTE)}${st.odPhotoTrash ? ` 사진에서 삭제한 사진은 '${esc(st.odPhotoTrashName)}' 폴더에 있어요.` : ''}</p>`
       + `<div class="fx-dest-f fx-trash-od">${photo}<a class="fx-btn fx-pri" href="${esc(st.web || 'https://onedrive.live.com/?v=recyclebin')}" target="_blank" rel="noopener noreferrer" data-fx-trash-web>원드라이브 휴지통 열기</a></div>`;
     return;
   }
@@ -304,12 +316,12 @@ export async function emptyCloudTrashAll({source, anchor = null, errorText = nul
 }
 
 // 창 열기. source: 'gd' | 'od', anchor: 누른 줄(닫을 때 초점), onRestored(d): 되살린 뒤 [파일] 목록을 다시 그리기, errorText(error): 오류 글,
-// odPhotoTrash: 원드라이브 맨 위 '.WORK ON+ 휴지통' 폴더 id(있으면 [그 폴더 열기]), openFolder(id): 그 폴더 열기.
-export function openCloudTrash({source, anchor = null, onRestored = null, errorText = null, odPhotoTrash = null, openFolder = null}) {
+// odPhotoTrash: 원드라이브 맨 위 사진 휴지통 폴더 id(있으면 [그 폴더 열기]), odPhotoTrashName: 그 폴더의 실제 이름, openFolder(id): 그 폴더 열기.
+export function openCloudTrash({source, anchor = null, onRestored = null, errorText = null, odPhotoTrash = null, odPhotoTrashName = OD_PHOTO_TRASH, openFolder = null}) {
   if (source !== 'gd' && source !== 'od') return;
   if (st) close({silent: true});
   ensure();
-  st = {source, anchor, onRestored, errorText, odPhotoTrash, openFolder, items: null, next: null, busy: false, loading: false, failed: '', web: null};
+  st = {source, anchor, onRestored, errorText, odPhotoTrash, odPhotoTrashName: OD_PHOTO_TRASH_NAMES.includes(odPhotoTrashName) ? odPhotoTrashName : OD_PHOTO_TRASH, openFolder, items: null, next: null, busy: false, loading: false, failed: '', web: null};
   paint();
   try { if (!box.open) box.showModal(); } catch { box.setAttribute('open', ''); }
   layer ||= window.KPTURouter?.layer?.open('files-trash', {reopen: () => paint(), close: () => { layer = null; close({fromBack: true}); return true; }}) || null;
