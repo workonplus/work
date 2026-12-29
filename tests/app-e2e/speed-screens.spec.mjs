@@ -73,7 +73,7 @@ test('조직: 한 번 연 조직을 다시 누르면 서버 답을 붙들어도 
   wait.release();
   await page.evaluate(() => window.dispatchEvent(new CustomEvent('kptu:api-saved', {detail: {path: '/rest/v1/app_suborganization_updates', method: 'POST'}})));
   const again = hold(server, url => url.pathname.startsWith('/rest/v1/'));
-  await rowOf(second).click(); await expect(state.locator('kptu-wait')).toHaveCount(1); // 새로 읽는 중
+  await rowOf(second).click(); await expect(page.locator('#wdWait kptu-wait')).toHaveCount(1); // 새로 읽는 중
   await expect(page.locator('#wdUpdates .wd-log-row')).toHaveCount(0);
   again.release(); await expect(page.locator('#wdUpdates .wd-log-row').first()).toBeVisible();
   expect(errors).toEqual([]);
