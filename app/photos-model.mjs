@@ -399,7 +399,7 @@ export const TRASH_FOLDER_NAME = '.WORK ON+ 휴지통';
 export const WORKON_TRASH_FOLDER_NAME = TRASH_FOLDER_NAME;
 export const NOJO_TRASH_FOLDER_NAME = '.노조+ 휴지통';
 export const OLD_TRASH_FOLDER_NAME = '.Web2 휴지통';
-// 요청 #5424: 서버가 같은 휴지통으로 알아보는 이름 전부(_shared/brand-folders.mjs knownFolderNames('photo_trash') — 시험이 견준다). 앞으로 쓸 이름도 거절한다.
+// 요청 5424: 서버가 같은 휴지통으로 알아보는 이름 전부(_shared/brand-folders.mjs knownFolderNames('photo_trash') — 시험이 견준다). 앞으로 쓸 이름도 거절한다.
 export const NEXT_TRASH_FOLDER_NAME = '.복둥닷컴 휴지통';
 export const TRASH_FOLDER_NAMES = Object.freeze([...new Set([TRASH_FOLDER_NAME, NEXT_TRASH_FOLDER_NAME, '.WORK ON+ 휴지통', NOJO_TRASH_FOLDER_NAME, OLD_TRASH_FOLDER_NAME])]);
 export function cleanPhotoFolderName(v) {
