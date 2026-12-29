@@ -143,7 +143,7 @@ internal sealed class DestChoiceForm : Form
         AutoScaleMode = AutoScaleMode.None;
         KeyPreview = true;
         BackColor = TileArt.Paper;
-        Text = "WORK ON+로 보낼 곳";
+        Text = "복둥닷컴으로 보낼 곳";
         AccessibleName = Text;
         _label.Text = $"{what} · 어디로 보낼까요?";
         _label.ForeColor = TileArt.Navy;

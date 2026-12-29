@@ -14,7 +14,7 @@ internal readonly record struct TileLook(bool DragOver, bool Busy, DropDest? Hov
 }
 
 /// <summary>
-/// S69-35: draws the desktop tile ("WORK ON+로" card) as one picture with see-through edges, for <see cref="LayeredWindow"/>.
+/// S69-35: draws the desktop tile ("복둥닷컴으로" card) as one picture with see-through edges, for <see cref="LayeredWindow"/>.
 /// The card is drawn on an opaque ground (so Windows draws the words with its usual sharp ClearType), then a smooth
 /// rounded mask decides each pixel's alpha (no stepped corners), with a faint shadow in a 2-pixel band around it.
 /// Everything is laid out from the 118 × 96 layout at 100% and scaled to the real screen pixels
@@ -78,7 +78,7 @@ internal static class TileArt
                 var iconRect = new Rectangle((int)Math.Round(card.Left + (card.Width - iconSize) / 2), top, iconSize, iconSize);
                 g.DrawImage(frame, iconRect);
 
-                var title = look.Busy ? "담는 중…" : "WORK ON+로";
+                var title = look.Busy ? "담는 중…" : "복둥닷컴으로";
                 using var big = new Font("Malgun Gothic", Math.Max(6, S(13)), FontStyle.Bold, GraphicsUnit.Pixel);
                 using var small = new Font("Malgun Gothic", Math.Max(6, S(10)), GraphicsUnit.Pixel);
                 const TextFormatFlags centered = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine
