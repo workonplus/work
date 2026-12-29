@@ -24,27 +24,29 @@ const PHONE = [
 ].map(m => ({ ...m, approx: false, kind: 'photo', width: 10, height: 10, duration_ms: null, screenshot: false, uploaded_at: m.taken_at }));
 
 // extra = {od, phone}: 이 시험만 쓰는 칸을 기본 목록 뒤에 더한다(요청 4246 폰·원드라이브 같은 동영상 등). 없으면 예전 목록 그대로.
+// can: 앱 상태에 더할 기능 표시(예: {places:true} — 새 판 앱).
 // before: 앱이 뜨기 전에 더할 가짜 서버 길(기능 허용처럼 시작할 때 묻는 것).
-export async function phonePhotosFixture(page, { app = false, extra = null, before = null } = {}) {
+export async function phonePhotosFixture(page, { app = false, extra = null, before = null, can = null } = {}) {
   const OD_ALL = [...OD, ...(extra?.od || [])], PHONE_ALL = [...PHONE, ...(extra?.phone || [])];
   const state = { errors: [], phoneReads: [], sent: [], edge: [] };
   page.on('pageerror', e => state.errors.push(e.message));
   await page.addInitScript(() => { window.KPTUOdWarm = { run: () => null }; });
   if (app) {
     // 앱 다리 흉내: photos:hello에 '전체 허용 + 열쇠'로 답하고, 보낸 말을 남긴다.
-    await page.addInitScript(key => {
+    await page.addInitScript(({ key, can }) => {
       const listeners = [];
+      window.__photoSay = data => listeners.forEach(fn => fn({ data }));
       window.__photoSent = [];
       const prev = window.KPTUAppShell;
       window.KPTUAppShell = {
         postMessage(m) {
           window.__photoSent.push(String(m));
-          if (m === 'photos:hello' || m === 'photos:ask') setTimeout(() => listeners.forEach(fn => fn({ data: `photos:state:{"access":"full","key":"${key}","trash":true}` })), 0);
+          if (m === 'photos:hello' || m === 'photos:ask') setTimeout(() => listeners.forEach(fn => fn({ data: `photos:state:${JSON.stringify({ access: 'full', key, trash: true, ...can })}` })), 0);
           prev?.postMessage?.(m);
         },
         addEventListener(type, fn) { if (type === 'message') listeners.push(fn); prev?.addEventListener?.(type, fn); },
       };
-    }, KEY);
+    }, { key: KEY, can });
   }
   // PHOTO-기기별출처(S49-5): 폰 앱 기본은 폰 폴더만이므로, 이 도우미를 쓰는 시험(원드라이브·폰 사진이 함께 보이는 목록)은 둘 다 켠 채 시작한다.
   const prefs = await installViewPrefsServer(page, app ? { photo_sources_phone: { onedrive: true, gdrive: false, phone: true } } : null);

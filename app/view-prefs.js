@@ -359,7 +359,8 @@ export function validValue(key, value) {
     case 'photo_sources': return !!value && typeof value === 'object' && !Array.isArray(value)
       && Object.keys(value).every(name => PHOTO_SOURCE_NAMES.includes(name) && typeof value[name] === 'boolean');
     case 'photo_view': return !!value && typeof value === 'object' && !Array.isArray(value)
-      && Object.keys(value).every(name => name === 'filter' || name === 'cols' || name === 'sort' || name === 'burst')
+      && Object.keys(value).every(name => name === 'filter' || name === 'cols' || name === 'sort' || name === 'burst' || name === 'cal')
+      && (!('cal' in value) || ['day', 'place'].includes(value.cal))
       && (!('burst' in value) || typeof value.burst === 'boolean')
       && (!('filter' in value) || PHOTO_VIEW_FILTERS.includes(value.filter))
       && (!('sort' in value) || PHOTO_VIEW_SORTS.includes(value.sort))
