@@ -160,3 +160,15 @@ test('폰 412(한 칸): ⤢ [전체 화면]이 없다',async({page})=>{
   await expect(full(page)).toBeHidden();await expect(full(page)).toHaveAttribute('hidden','');
   expect(f.errors).toEqual([]);
 });
+
+// 2026-12-29 화면 검증: 펼친 폴드(690, 폰 틀 두 칸)에서 노트를 수정하면 떠 있는 [+]가 [저장]을 거의 다 가려 누르면 새 노트가 열렸다.
+test('폴드 690: 노트를 수정하는 동안 [저장]이 떠 있는 [+]에 가리지 않고, 끝내면 [+]가 다시 보인다',async({page})=>{
+  const f=await fixture(page,690);await openNote(page);
+  const add=page.locator('#basketView [data-note-new]'),save=detail(page).locator('[data-note-save]');
+  await expect(add).toBeVisible();
+  await detail(page).locator('[data-note-more]').click();await page.getByRole('button',{name:/^수정/}).first().click();
+  await expect(save).toBeVisible();await expect(add).toBeHidden();
+  expect(await save.evaluate(b=>{const r=b.getBoundingClientRect();return [.1,.5,.9].every(x=>b.contains(document.elementFromPoint(r.left+r.width*x,r.top+r.height/2)))})).toBe(true);
+  await detail(page).locator('[data-note-cancel]').click();await expect(add).toBeVisible();
+  expect(f.errors).toEqual([]);
+});
