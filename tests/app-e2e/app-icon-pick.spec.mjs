@@ -97,7 +97,7 @@ for (const [name, width, height, touch] of SIZES) {
       expect(await shown(second)).toEqual({ same: true, custom: true, favicon: true, back: '#4f6f96' });
       await other.close();
       // 기기에는 남기지 않는다.
-      expect(await page.evaluate(() => Object.keys(localStorage).filter(k => /icon/i.test(k) || /강아지|"face"/.test(localStorage.getItem(k))))).toEqual([]);
+      expect(JSON.stringify(await page.context().storageState())).not.toMatch(/app_icon|app-icon|data:image|강아지/);
     });
   });
 }
