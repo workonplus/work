@@ -65,10 +65,10 @@ export function crowdLine({slots = 6, ms = [60, 120], net = 40} = {}) {
 }
 export async function installSpeedServer(page, {delays = SPEED_DELAYS, features = ['outside'], real = false, realFor = realTables, marks = false, crowd = null, answers = null, answer = null} = {}) {
   // real: '운영과 비슷한' 자료 양과 사진·드라이브 연결까지(speed-real-data.mjs). 끄면 예전처럼 거의 빈 계정이다.
-  // counts: 주소별 요청 수(처음부터 끝까지). take(): 지난번 뒤로 나간 묶음별 {counts, bytes}를 돌려주고 비운다. pending: 답을 기다리는 요청 수. last: 마지막 답 시각.
+  // counts: 주소별 요청 수(처음부터 끝까지). take(): 지난번 뒤로 나간 묶음별 {counts, bytes}와 하나하나의 [주소, 바이트, 답한 시각](asks)를 돌려주고 비운다. pending: 답을 기다리는 요청 수. last: 마지막 답 시각.
   const today = await holdSpeedDay(page);
-  let span = {counts: {}, bytes: {}};
-  const state = {counts: {}, pending: 0, last: Date.now(), take() { const got = span; span = {counts: {}, bytes: {}}; return got; }};
+  let span = {counts: {}, bytes: {}, asks: []};
+  const state = {counts: {}, pending: 0, last: Date.now(), take() { const got = span; span = {counts: {}, bytes: {}, asks: []}; return got; }};
   const line = state.crowd = crowd ? crowdLine(crowd) : null, dbWait = ms => line ? line.serve() : wait(ms);
   // tables: 다른 기기에서 바뀐 것을 흉내 낼 때 시험이 직접 고친다. gate(요청 주소, 몸): 답하기 직전에 기다리게 하거나(약속) 'cut'을 주면 망이 끊긴 것처럼 끝낸다.
   const tables = state.tables = real ? realFor(SPEED_WS.id, SPEED_USER.id) : null;
@@ -78,7 +78,7 @@ export async function installSpeedServer(page, {delays = SPEED_DELAYS, features 
   const CORS = [{name: 'access-control-allow-origin', value: '*'}, {name: 'access-control-allow-headers', value: '*'}, {name: 'access-control-allow-methods', value: 'GET,POST,PATCH,DELETE,OPTIONS'}];
   const reply = (requestId, address, data, status = 200) => {
     const body = Buffer.from(JSON.stringify(data ?? null)), group = egressGroup(address);
-    span.counts[group] = (span.counts[group] || 0) + 1; span.bytes[group] = (span.bytes[group] || 0) + body.byteLength;
+    span.counts[group] = (span.counts[group] || 0) + 1; span.bytes[group] = (span.bytes[group] || 0) + body.byteLength; span.asks.push([address, body.byteLength, state.last = Date.now()]);
     state.pending--; state.last = Date.now();
     return cdp.send('Fetch.fulfillRequest', {requestId, responseCode: status, responseHeaders: [{name: 'content-type', value: 'application/json'}, ...CORS], body: body.toString('base64')}).catch(() => {});
   };

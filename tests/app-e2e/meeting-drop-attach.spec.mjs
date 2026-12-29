@@ -32,7 +32,7 @@ async function boot(page,{slowUpload=0}={}){
     }
     if(path==='/rest/v1/app_documents'){
       const id=url.searchParams.get('id')?.replace(/^eq\./,''),mid=url.searchParams.get('meeting_id')?.replace(/^eq\./,'');
-      return ok(state.docs.filter(d=>(!id||d.id===id)&&(!mid||d.meeting_id===mid)));
+      return ok(state.docs.filter(d=>(!id||d.id===id)&&(!mid||(mid==='not.is.null'?d.meeting_id!=null:d.meeting_id===mid))));
     }
     if(['/functions/v1/library-files','/functions/v1/meeting-files'].includes(path)){
       const raw=req.postDataBuffer().toString('latin1');

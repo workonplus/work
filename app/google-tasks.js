@@ -100,8 +100,16 @@ function paintNewFiles(task){if(!newFiles)return;newFiles.show(false);if(task)re
 // 있는 할 일 수정: 옆 칸(PC)은 닫을 때 저절로 저장되지만 폰 창은 아니다(기능 점검 12/28) — 메모·제목을 고친 채 ✕·Esc·뒤로가기면 같은 말로 한 번 묻는다
 // (공용 mobile-modal-history.js guard). 고친 것이 없으면 묻지 않는다. 새 할 일의 × 단추는 그대로.
 let escAsking=false,editCloseAsk=null;
-function guardEditClose(m){const make=window.KPTUMobileModalHistory?.guard;if(make)editCloseAsk||=make(m,{dirty:()=>!!editing&&!isDocked()&&!editorSaving&&editorDirty(),close:closeEditor,ask:()=>askConfirm(m.querySelector('[data-gt-close]'),{text:'쓰던 내용을 저장하지 않고 닫을까요?',ok:'닫기',cancel:'계속 쓰기',danger:true})})}
-function askEditClose(){return editCloseAsk?editCloseAsk():closeEditor()}
+function guardEditClose(m){const make=window.KPTUMobileModalHistory?.guard;if(make)editCloseAsk||=make(m,{dirty:unsaved,close:closeEditor,ask:()=>askLose(m)})}
+// guard가 창보다 늦게 와도 닫을 때 묻는다
+const unsaved=()=>!!editing&&!isDocked()&&!editorSaving&&editorDirty();
+const askLose=m=>askConfirm(m.querySelector('[data-gt-close]'),{text:'쓰던 내용을 저장하지 않고 닫을까요?',ok:'닫기',cancel:'계속 쓰기',danger:true});
+async function askEditClose(){
+  const m=document.querySelector('#gtTaskModal');if(m)guardEditClose(m);
+  if(editCloseAsk)return editCloseAsk();
+  if(m&&unsaved()){const seq=editorSeq;if(!await askLose(m)||seq!==editorSeq)return false}
+  closeEditor();return true;
+}
 async function requestEscClose(){
   const m=document.querySelector('#gtTaskModal');if(!m||m.classList.contains('hidden')||escAsking)return;
   if(editing&&!isDocked()){void askEditClose();return}

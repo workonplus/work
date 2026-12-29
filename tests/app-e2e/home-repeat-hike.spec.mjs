@@ -130,15 +130,113 @@ test('412: 저장한 달리기를 등산으로 — 산 이름을 넣어야 바�
   expect(f.errors).toEqual([]);
 });
 
-test('412: 저장이 안 되면 줄이 사라지고 [다시 시도]로 그 등산이 저장된다', async ({ page }) => {
+test('412: 저장이 안 되면 친 글은 칸에 남고(달력에는 안 셈) [다시 시도]로 그 등산이 저장된다', async ({ page }) => {
   const f = await boot(page, 412, 915, [H('p1', '2026-10-04', '모의산', 7200)]);
   await openDayPanel(page, 'r'); f.state.entryFail = true;
   const row = panel(page).locator('[data-ex-run-draft]');
   await row.locator('[data-ex-time]').fill('2'); await row.locator('[data-ex-time]').press('Enter'); await row.locator('[data-ex-mountain]').fill('가상산'); await row.locator('[data-ex-mountain]').press('Enter');
   const again = page.locator('#kptuNotice').getByRole('button', { name: '다시 시도' }); await expect(again).toBeVisible();
+  await expect(panel(page).locator('[data-ex-run] [data-ex-mountain]')).toHaveValue('가상산'); await expect(panel(page).locator('[data-ex-run-draft]')).toHaveCount(0);
+  await expect(today(page)).not.toContainText('2:00'); // 저장되지 않은 것은 세지 않는다
   f.state.entryFail = false; await again.click();
+  await expect(panel(page).locator('[data-ex-again]')).toHaveCount(0);
   await expect(panel(page).locator('[data-ex-run] [data-ex-mountain]')).toHaveValue('가상산'); await expect(panel(page).locator('[data-ex-run] [data-ex-time]')).toHaveValue('2:00');
   expect(f.state.entries.filter(e => e.day === TODAY)).toHaveLength(1);
+  expect(f.errors).toEqual([]);
+});
+
+// 막 더한 줄(서버 답이 오기 전)에 한 고치기·종류 바꾸기·삭제가 버려지지 않는다. 더하기 답은 state.entryHold로 붙잡았다 놓는다.
+const holdAdd = state => { let go; state.entryHold = new Promise(done => { go = done; }); return () => { state.entryHold = null; go(); }; };
+async function addHike(page) { // 답을 기다리는 줄(임시 id)을 돌려준다
+  const row = panel(page).locator('[data-ex-run-draft]');
+  await sport(row, 'hike').click();
+  await row.locator('[data-ex-mountain]').fill('가상산'); await row.locator('[data-ex-time]').fill('1:30'); await row.locator('[data-ex-time]').press('Enter');
+  const made = panel(page).locator('[data-ex-run]'); await expect(made).toHaveAttribute('data-ex-run', /^tmp-/);
+  return made;
+}
+for (const [w, h] of [[1280, 900], [412, 915]]) {
+  test(`${w}: 더하는 답이 오기 전에 고친 시간·산 이름 — 답이 온 뒤에도 고친 값이 보이고 저장된다, 치는 중인 글도 남는다`, async ({ page }) => {
+    const f = await boot(page, w, h, []); await openDayPanel(page, 'r');
+    const release = holdAdd(f.state), row = await addHike(page);
+    await row.locator('[data-ex-time]').fill('10:05'); await row.locator('[data-ex-time]').press('Enter');
+    await expect(today(page)).toContainText('10:05');
+    await row.locator('[data-ex-mountain]').fill('모의산'); await row.locator('[data-ex-mountain]').press('Enter');
+    await row.locator('[data-ex-time]').fill('11:0'); // 아직 치는 중
+    release();
+    await expect(row).toHaveAttribute('data-ex-run', 'e1');
+    await expect.poll(() => f.state.entries[0].data).toEqual({ sport: 'hike', mountain: '모의산', seconds: 36300 });
+    await expect(today(page)).toContainText('10:05');
+    await expect(row.locator('[data-ex-mountain]')).toHaveValue('모의산');
+    await expect(row.locator('[data-ex-time]')).toHaveValue('11:0'); await expect(row.locator('[data-ex-time]')).toBeFocused();
+    await row.locator('[data-ex-time]').pressSequentially('5'); await row.locator('[data-ex-time]').press('Enter');
+    await expect.poll(() => f.state.entries[0].data.seconds).toBe(39900);
+    expect(posts(f.state)).toHaveLength(1);
+    expect(f.errors).toEqual([]);
+  });
+}
+
+test('412: 더하는 답이 오기 전에 종류 바꾸기 — 답이 와도 고르던 칸 그대로, 채우면 그 종류로 저장', async ({ page }) => {
+  const f = await boot(page, 412, 915, []); await openDayPanel(page, 'r');
+  const release = holdAdd(f.state), row = await addHike(page);
+  await sport(row, 'run').click(); await expect(row.locator('[data-ex-dist]')).toBeVisible();
+  release(); await expect(row).toHaveAttribute('data-ex-run', 'e1');
+  await expect(sport(row, 'run')).toHaveAttribute('aria-pressed', 'true');
+  await row.locator('[data-ex-dist]').fill('7'); await row.locator('[data-ex-dist]').press('Enter');
+  await expect.poll(() => f.state.entries[0].data).toEqual({ sport: 'run', meters: 7000, seconds: 5400 });
+  expect(f.errors).toEqual([]);
+});
+
+test('412: 더하는 답이 오기 전에 고치고 삭제 — 답이 온 뒤 휴지통으로, [되돌리기]하면 고친 값으로 돌아온다', async ({ page }) => {
+  const f = await boot(page, 412, 915, []); await openDayPanel(page, 'r');
+  const release = holdAdd(f.state), row = await addHike(page);
+  await row.locator('[data-ex-time]').fill('2:00'); await row.locator('[data-ex-time]').press('Enter');
+  await row.locator('[data-ex-trash]').click(); await expect(row).toHaveCount(0);
+  release();
+  await expect.poll(() => !!f.state.entries[0]?.deleted_at).toBe(true);
+  await expect(row).toHaveCount(0);
+  await page.locator('#kptuNotice').getByRole('button', { name: '되돌리기' }).click();
+  await expect.poll(() => f.state.entries[0].deleted_at).toBe(null);
+  await expect(row.locator('[data-ex-time]')).toHaveValue('2:00');
+  expect(f.errors).toEqual([]);
+});
+
+for (const [w, h] of [[1280, 900], [412, 915], [344, 882]]) {
+  test(`${w}: 더하기가 안 되면 그사이 고친 글이 칸에 남고, 칸의 [다시 시도]로 한 줄만 저장된다`, async ({ page }) => {
+    const f = await boot(page, w, h, []); await openDayPanel(page, 'r');
+    const release = holdAdd(f.state), row = await addHike(page);
+    await row.locator('[data-ex-time]').fill('2:20'); await row.locator('[data-ex-time]').press('Enter');
+    f.state.entryFail = true; release();
+    const again = row.locator('[data-ex-again]'); await expect(again).toBeVisible();
+    await expect(row.locator('[data-ex-mountain]')).toHaveValue('가상산'); await expect(row.locator('[data-ex-time]')).toHaveValue('2:20');
+    await expect(today(page)).not.toContainText('2:20');
+    for (const b of [again, row.locator('[data-ex-trash]')]) { const x = await laidOutBox(b); expect(x.x + x.width).toBeLessThanOrEqual(w); }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/lost-${w}.png` });
+    // 칸을 닫았다 열어도 남아 있다.
+    await today(page).click(); await expect(panel(page)).toHaveCount(0); await today(page).click();
+    await expect(row.locator('[data-ex-time]')).toHaveValue('2:20');
+    const notice = await page.locator('#kptuNotice').getByRole('button', { name: '다시 시도' }).elementHandle();
+    f.state.entryFail = false; await again.click();
+    await expect(row).toHaveAttribute('data-ex-run', 'e1'); await expect(again).toHaveCount(0);
+    await expect(today(page)).toContainText('2:20');
+    await notice.evaluate(b => b.click()); // 알림의 것을 또 눌러도 두 줄이 되지 않는다
+    await expect(row).toHaveCount(1);
+    expect(f.state.entries).toHaveLength(1); expect(f.state.entries[0].data).toEqual({ sport: 'hike', mountain: '가상산', seconds: 8400 });
+    expect(f.errors).toEqual([]);
+  });
+}
+
+test('412: 답이 오기 전에 비운 칸은 더하기가 안 된 뒤에도 빈 채 — [다시 시도]는 옛 값을 저장하지 않고 그 칸으로 간다', async ({ page }) => {
+  const f = await boot(page, 412, 915, []); await openDayPanel(page, 'r');
+  const release = holdAdd(f.state), row = await addHike(page), time = row.locator('[data-ex-time]');
+  await time.fill(''); await time.press('Enter');
+  f.state.entryFail = true; release();
+  const again = row.locator('[data-ex-again]'); await expect(again).toBeVisible();
+  f.state.entryFail = false; await again.click();
+  await expect(time).toBeFocused(); await expect(time).toHaveValue('');
+  await time.fill('3:00'); await time.press('Enter');
+  await expect(row).toHaveAttribute('data-ex-run', 'e1');
+  await expect.poll(() => f.state.entries.map(e => e.data.seconds)).toEqual([10800]);
   expect(f.errors).toEqual([]);
 });
 

@@ -413,6 +413,8 @@ jobs:
           # stays served; registered return pages and the phone app calendar return go to the same address on workonplus.com.
           # BLOG ②-b: plain bokdoong.com/ is the blog page (200, the static blog/index.html); only /?query and /work/app/** are the notice.
           check_blog_page 'https://bokdoong.com/'
+          # BRAND-복둥닷컴 ③: the blog also answers on its own host.
+          check_blog_page 'https://blog.bokdoong.com/'
           check_moved_notice 'https://bokdoong.com/work/app/?view=calendar' 'https://workonplus.com/work/app/?view=calendar' '주소가 workonplus.com으로 바뀌었어요'
           check_redirect 'https://bokdoong.com/work/app/onedrive-return.html?probe=1' 'https://workonplus.com/work/app/onedrive-return.html?probe=1'
           check_redirect 'https://bokdoong.com/work/app/?view=calendar&google=error&native=android' 'https://workonplus.com/work/app/?view=calendar&google=error&native=android'
@@ -469,6 +471,7 @@ jobs:
           check_200 "$APP_ICON_URL"
           # BLOG 주소 ②(요청 #3650): the share page answers on share.workonplus.com; the old share address moves there with 301.
           check_200 'https://share.workonplus.com/work/share/' 'text/html'
+          check_200 'https://share.bokdoong.com/work/share/' 'text/html'
           check_redirect 'https://work.bokdoong.com/work/share/?s=probe-check-abcdefgh' 'https://share.workonplus.com/work/share/?s=probe-check-abcdefgh' 301
           check_200 'https://work.bokdoong.com/work/about/' 'text/html'
           check_200 'https://nojoplus.com/work/about/' 'text/html'

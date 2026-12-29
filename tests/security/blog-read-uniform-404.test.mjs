@@ -40,7 +40,8 @@ test('success bodies carry no uuid, workspace, note, page or e-mail field',async
 test('CORS: bokdoong.com allowed for the blog page; other origins refused before any lookup',async()=>{
  const s=store();
  const ok=await read(handler(s),{blog:'home'});assert.equal(ok.headers['access-control-allow-origin'],'https://bokdoong.com');
- for(const origin of ['https://workonplus.com','https://evil.example','https://www.bokdoong.com']){
+ const moved=await read(handler(store()),{blog:'home'},{origin:'https://blog.bokdoong.com'});assert.equal(moved.status,200);assert.equal(moved.headers['access-control-allow-origin'],'https://blog.bokdoong.com');
+ for(const origin of ['https://workonplus.com','https://evil.example','https://www.bokdoong.com','http://blog.bokdoong.com','https://www.blog.bokdoong.com','https://blog.bokdoong.com.evil.example','https://xblog.bokdoong.com','https://xshare.bokdoong.com']){
   const r=await read(handler(s),{blog:'home'},{origin});assert.equal(r.status,403);
  }
  assert.equal(s.calls.filter(c=>c[0]==='workspace').length,1);

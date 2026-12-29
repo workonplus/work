@@ -15,9 +15,9 @@ const APK='https://github.com/workonplus/work/releases/download/phone-app-v0.5.1
 const LIST='https://github.com/workonplus/work/releases?q=phone-app-v&expanded=true';
 const SETUP='https://github.com/workonplus/work/releases/download/basket-pc-v0.6.0/BasketDropApp-win-Setup.exe';
 const PC_LIST='https://github.com/workonplus/work/releases?q=basket-pc-v&expanded=true';
-const PC_DESC='이 프로그램은 WORK ON+ 자체가 아니에요. WORK ON+ [파일]에서 이 PC 폴더를 보고, 클라우드와 파일을 복사·옮기게 돕는 작은 프로그램이에요';
-const PC_BROWSER="WORK ON+는 크롬·엣지 같은 인터넷 브라우저에서 씁니다. PC에서는 브라우저로 열거나 크롬 '앱 설치'로 바탕화면에 두세요.";
-const INSTALL_FALLBACK='크롬·엣지 주소창 오른쪽의 설치 아이콘을 눌러 주세요(이미 설치했으면 바탕화면·시작 메뉴의 WORK ON+를 여세요)';
+const PC_DESC='이 프로그램은 복둥닷컴 자체가 아니에요. 복둥닷컴 [파일]에서 이 PC 폴더를 보고, 클라우드와 파일을 복사·옮기게 돕는 작은 프로그램이에요';
+const PC_BROWSER="복둥닷컴은 크롬·엣지 같은 인터넷 브라우저에서 씁니다. PC에서는 브라우저로 열거나 크롬 '앱 설치'로 바탕화면에 두세요.";
+const INSTALL_FALLBACK='크롬·엣지 주소창 오른쪽의 설치 아이콘을 눌러 주세요(이미 설치했으면 바탕화면·시작 메뉴의 복둥닷컴을 여세요)';
 // 브라우저가 진짜 설치 창을 보내더라도 시험이 흔들리지 않게 막는다(설치 창이 있는 경우는 가짜 이벤트로 따로 본다).
 const noRealPrompt=page=>page.addInitScript(()=>window.addEventListener('beforeinstallprompt',e=>e.stopImmediatePropagation(),true));
 const PC_WARN="처음 실행 때 윈도우 경고가 뜨면 '추가 정보 → 실행'을 눌러 주세요";
@@ -49,7 +49,7 @@ test.describe('안드로이드 폰 브라우저',()=>{
     await expect(page.locator('[data-login-app-hint]')).toHaveText("받은 뒤 '알 수 없는 앱 설치 허용'을 한 번 켜야 해요");
     expect(seen.length).toBe(1);
     // BASKET-노조플러스업로드: 폰에서는 안드로이드 줄이 위, 그 아래 윈도우 PC 안내 한 줄(내려받기 버튼 없음).
-    await expect(page.locator('[data-login-pc-hint]')).toHaveText('윈도우 PC에서 열면 WORK ON+ 파일 올리기를 받을 수 있어요');
+    await expect(page.locator('[data-login-pc-hint]')).toHaveText('윈도우 PC에서 열면 복둥닷컴 파일 올리기를 받을 수 있어요');
     await expect(page.locator('[data-login-pwa]')).toBeHidden(); // 폰에는 PC 앱 설치 없음
     await expect(page.locator('[data-login-pc-link]')).toHaveCount(0);
     const order=await page.locator('[data-login-pc],[data-login-app]').evaluateAll(list=>list.map(el=>el.hasAttribute('data-login-pc')?'pc':'android'));
@@ -120,14 +120,14 @@ test.describe('설치한 창(standalone) 안',()=>{
 
 for(const width of [840,1280])test.describe(`PC·폴드 펼침 ${width}`,()=>{
   test.use({userAgent:PC,viewport:{width,height:900}});
-  test('로그인 화면: 맨 위 브라우저 안내 + [PC에 앱 설치], 그 아래 [WORK ON+ 파일 올리기 내려받기] = 최신 Setup.exe + 설명·경고, 그 아래 안드로이드 안내',async({page})=>{
+  test('로그인 화면: 맨 위 브라우저 안내 + [PC에 앱 설치], 그 아래 [복둥닷컴 파일 올리기 내려받기] = 최신 Setup.exe + 설명·경고, 그 아래 안드로이드 안내',async({page})=>{
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
     await noRealPrompt(page);await phoneAppJson(page);const seen=await pcAppJson(page);
     await login(page);
     const pcLink=page.locator('[data-login-pc-link]');
     await expect(pcLink).toBeVisible();
     await expect(pcLink).toHaveAttribute('href',SETUP);
-    await expect(pcLink).toHaveText('WORK ON+ 파일 올리기 내려받기 (0.6.0)');
+    await expect(pcLink).toHaveText('복둥닷컴 파일 올리기 내려받기 (0.6.0)');
     await expect(page.locator('[data-login-pc-browser]')).toHaveText(PC_BROWSER);
     await expect(page.locator('[data-login-install]')).toHaveText('PC에 앱 설치');
     await expect(page.locator('[data-login-pc-hint]')).toHaveText(PC_DESC);
@@ -155,7 +155,7 @@ for(const width of [840,1280])test.describe(`PC·폴드 펼침 ${width}`,()=>{
   test('로그인 화면: 배포 파일이 없으면 PC 릴리스 목록으로',async({page})=>{
     await phoneAppJson(page);await pcAppJson(page,{missing:true});
     await login(page);
-    await expect(page.locator('[data-login-pc-link]')).toHaveText('WORK ON+ 파일 올리기 내려받기');
+    await expect(page.locator('[data-login-pc-link]')).toHaveText('복둥닷컴 파일 올리기 내려받기');
     await expect(page.locator('[data-login-pc-link]')).toHaveAttribute('href',PC_LIST);
   });
   test('계정 메뉴: 앱 다운로드 한 줄 → 안내 창 [PC에 앱 설치] 단추 하나 + 파일 올리기 작은 링크(요청 4140)',async({page})=>{
@@ -177,7 +177,7 @@ for(const width of [840,1280])test.describe(`PC·폴드 펼침 ${width}`,()=>{
     await expect(install).toHaveText('PC에 앱 설치');
     const helper=modal.locator('[data-adg-pc]');
     await expect(helper).toHaveAttribute('href',SETUP);
-    await expect(helper).toHaveText('WORK ON+ 파일 올리기 내려받기 (0.6.0)');
+    await expect(helper).toHaveText('복둥닷컴 파일 올리기 내려받기 (0.6.0)');
     await install.click();
     await expect(modal.locator('[data-adg-hint]')).toHaveText(INSTALL_FALLBACK);
     expect(errors).toEqual([]);

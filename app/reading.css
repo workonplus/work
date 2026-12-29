@@ -37,8 +37,10 @@
   #readingView.rd-reading .rd-wrap{grid-template-columns:minmax(0,var(--ds-split-list,1fr)) minmax(0,var(--ds-split-detail,2fr));column-gap:12px;align-items:start;--ds-split-list-min:200px;--ds-split-detail-min:320px}
   /* READ-본문폭: 넓게·가득은 목록 칸을 더 줄여 글 칸을 넓힌다(단계 속성 data-read-width는 reading-width.js가 칠함). */
   #readingView.rd-reading .rd-wrap:is([data-read-width="wide"],[data-read-width="full"]){--ds-split-list-min:120px}
-  #readingView.rd-reading .rd-detail{padding-left:12px;border-left:.5px solid var(--kptu-border)}
+  /* READ-본문네모(2026-12-29 사용자 요청): 글 칸은 화면 바탕보다 밝은 네모 — 왼쪽 폴더 상자(.ft-box)와 같은 바탕·선·모서리. 읽을 거리 글 칸(now.css)과 같은 모양. 붙는 머리(--rh-top)는 칸 안 위 여백까지 올라가 선에 닿는다. */
+  #readingView.rd-reading .rd-detail{padding:12px 16px;border:var(--ds-line-width,1px) solid var(--ds-line,var(--kptu-border));border-radius:var(--kptu-radius-md,12px);background:var(--ds-read-bg);--ds-read-bg:var(--kptu-surface);--rh-top:-12px}
 }
+@media(min-width:600px) and (max-width:760px){#readingView.rd-reading .rd-detail{padding-inline:10px}} /* 펼친 폴드: 네모 옆 여백을 줄여 글 폭을 지킨다 */
 @media(max-width:760px){#readingView .rd-row{padding:7px 0}#readingView .rd-meta{max-width:9em}}
 /* S68-24 News에서 보관한 글 줄(꼬리표 'News', 점 없음 — 안 읽음 셈에 들지 않음). 출처 꼬리표는 사업영역 꼬리표보다 옅게. */
 /* S69-BM: PC 크롬 저장 버튼 줄(넓은 화면·마우스에서만 그려짐) — 한 줄 작은 글자. */

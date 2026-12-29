@@ -48,12 +48,13 @@ object PhotoPeopleSmall {
     fun knownBody(sig: String, full: Boolean): String =
         "{\"p_ver\":\"${PhotoPeopleRules.MODEL_VER}\",\"p_sig\":" + (if (SIG.matches(sig)) "\"$sig\"" else "null") + ",\"p_full\":$full}"
 
-    fun trimBody(t: Tally, seen: Int, total: Int, waiting: Int): String =
-        "{\"p_scan\":{\"source\":\"${PhotoPeopleRules.SOURCE}\",\"scan\":${PhotoPeopleRules.SCAN},\"seen\":$seen,\"total\":$total,\"with_face\":${t.withFace},\"kept\":${t.kept}" +
+    /** source = 이 개수가 세어진 사진 자리(폰 사진 또는 원드라이브). */
+    fun trimBody(t: Tally, seen: Int, total: Int, waiting: Int, source: String = PhotoPeopleRules.SOURCE): String =
+        "{\"p_scan\":{\"source\":\"$source\",\"scan\":${PhotoPeopleRules.SCAN},\"seen\":$seen,\"total\":$total,\"with_face\":${t.withFace},\"kept\":${t.kept}" +
             ",\"small\":${t.small},\"turned\":${t.turned},\"no_eyes\":${t.noEyes},\"low_res\":${t.lowRes},\"over_max\":${t.over},\"failed\":${t.lost + waiting}}}"
 
     private val TRIM_BODY = Regex(
-        "^\\{\"p_scan\":\\{\"source\":\"phone\"" +
+        "^\\{\"p_scan\":\\{\"source\":\"(phone|onedrive)\"" +
             listOf("scan", "seen", "total", "with_face", "kept", "small", "turned", "no_eyes", "low_res", "over_max", "failed").joinToString("") { ",\"$it\":\\d{1,9}" } + "\\}\\}$",
     )
 
@@ -164,7 +165,7 @@ object PhotoPeopleSmall {
             if (same != null) { left -= same; continue }
             val no = (0..NO_MAX).firstOrNull { it !in used } ?: break
             used += no
-            out += PhotoPeopleRules.Fresh(f.id, no, f.box, f.quality, f.vec, f.day)
+            out += PhotoPeopleRules.Fresh(f.id, no, f.box, f.quality, f.vec, f.day, f.drive)
         }
         return out
     }

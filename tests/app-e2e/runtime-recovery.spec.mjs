@@ -281,7 +281,7 @@ async function deleteConsumerFixture(page,view,width=390){
     if(path==='/auth/v1/token'){state.refreshes++;return route.fulfill({json:fixtureSession()})}
     if(path==='/rest/v1/app_documents'){
       const id=url.searchParams.get('id')?.replace(/^eq\./,''),mid=url.searchParams.get('meeting_id')?.replace(/^eq\./,'');
-      return route.fulfill({json:state.docs.filter(d=>(!id||d.id===id)&&(!mid||d.meeting_id===mid))});
+      return route.fulfill({json:state.docs.filter(d=>(!id||d.id===id)&&(!mid||(mid==='not.is.null'?d.meeting_id!=null:d.meeting_id===mid)))});
     }
     if(path.endsWith('/rpc/app_trash_list')&&req.postDataJSON()?.p_kind==='document'&&state.checkGate){state.checks++;await state.checkGate.promise}
     if(req.method()==='POST'&&(path.includes('/rpc/app_trash_')||path==='/functions/v1/document-actions')){const reply=await documentTrashReply(state,path,req.postDataJSON());if(reply!==undefined)return route.fulfill({json:reply})}

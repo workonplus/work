@@ -316,7 +316,10 @@ test('S54-14 CI diet: nightly E2E skips unchanged commits without wider permissi
   assert.match(runStep, /\.\/node_modules\/\.bin\/playwright test \$E2E_SPECS/);
   assert.doesNotMatch(runStep.replace(/^\s*#.*$/gm, ''), /npx playwright/);
   assert.match(shard, /PLAYWRIGHT_JSON_OUTPUT_FILE: \/tmp\/e2e-result\.json/);
-  assert.doesNotMatch(withoutCheckoutRetry(shard), /--shard=|--grep-invert|continue-on-error/);
+  // CI-줄한번더(2026-12-29 사용자 결정): 실패를 넘기는 곳은 merge 줄의 시험 실행 단계 하나뿐이다(판정은 tests/ci-e2e-retry.test.mjs).
+  const queueOnly = "        continue-on-error: ${{ github.event_name == 'merge_group' }}\n";
+  assert.equal(shard.split(queueOnly).length, 2);
+  assert.doesNotMatch(withoutCheckoutRetry(shard.replace(queueOnly, '')), /--shard=|--grep-invert|continue-on-error/);
   assert.doesNotMatch(e2e, /--last-failed|--repeat-each|test\.skip|--grep-invert|--pass-with-no-tests/);
   assert.doesNotMatch(e2e, /--retries|actions: read/);
   assert.match(e2e, /^permissions:\n  contents: read\n/m);

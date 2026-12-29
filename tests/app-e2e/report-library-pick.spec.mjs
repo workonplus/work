@@ -37,10 +37,10 @@ async function boot(page,width){
     if(path==='/rest/v1/app_workspaces')return ok([{id:'ws',name:'테스트'}]);
     if(path==='/rest/v1/app_meetings')return ok([{...meeting,...(['POST','PATCH'].includes(req.method())?req.postDataJSON():{}),id:meeting.id}]);
     if(path==='/rest/v1/app_documents'){
-      // PostgREST 거르기 흉내: id=eq.x|in.(a,b), meeting_id=eq.x|is.null, workspace_id=eq.x.
+      // PostgREST 거르기 흉내: id=eq.x|in.(a,b), meeting_id=eq.x|is.null|not.is.null, workspace_id=eq.x.
       const q=Object.fromEntries(url.searchParams),idQ=q.id||'',midQ=q.meeting_id||'';
       const ids=idQ.startsWith('in.(')?idQ.slice(4,-1).split(','):idQ?[idQ.replace(/^eq\./,'')]:null;
-      const match=d=>(!ids||ids.includes(d.id))&&(!midQ||(midQ==='is.null'?d.meeting_id==null:d.meeting_id===midQ.replace(/^eq\./,'')))&&(!q.workspace_id||'eq.'+d.workspace_id===q.workspace_id);
+      const match=d=>(!ids||ids.includes(d.id))&&(!midQ||(midQ==='is.null'?d.meeting_id==null:midQ==='not.is.null'?d.meeting_id!=null:d.meeting_id===midQ.replace(/^eq\./,'')))&&(!q.workspace_id||'eq.'+d.workspace_id===q.workspace_id);
       if(req.method()==='PATCH'){const body=req.postDataJSON();state.patches.push({q,body});const hit=state.docs.filter(match);hit.forEach(d=>Object.assign(d,body));return ok(hit.map(d=>({id:d.id,meeting_id:d.meeting_id})));}
       if(req.method()!=='GET')return ok([]);
       return ok(state.docs.filter(match));

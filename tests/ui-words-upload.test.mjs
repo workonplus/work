@@ -4,10 +4,10 @@ import {readFileSync} from 'node:fs';
 import {targets, jsStrings, htmlStrings} from './ui-words.mjs';
 // UI-업로드말(S70-41, 2026-11-25 사용자 "올리기는 업로드로 그리고 그 파일 이모티콘인가 그거 잇자나 클립 그거 붙어있어야함"):
 // 파일을 올리는 단추·메뉴·안내의 말은 '업로드', 파일 고르기 단추 앞에는 [첨부] 단추와 같은 클립 그림(app/upload-label.mjs 한 곳).
-// 예외: 설치하는 윈도우 도우미 프로그램 이름 'WORK ON+ 파일 올리기'(설치된 이름·바로가기와 같아야 함). 업데이트 기록(옛 공개 배포물)·폰 앱(따로 출시)은 세지 않는다.
+// 예외: 설치하는 윈도우 도우미 프로그램 이름 '복둥닷컴 파일 올리기'(코드에서는 `${APP_NAME} 파일 올리기`)(설치된 이름·바로가기와 같아야 함). 업데이트 기록(옛 공개 배포물)·폰 앱(따로 출시)은 세지 않는다.
 const read = f => readFileSync(f, 'utf8');
 // PHOTO-실패단추(2026-12-09 사용자 결정): 올리지 못한 자리·줄의 단추 [다시 올리기]는 예외(app/upload-label.mjs RETRY_UPLOAD_WORD).
-const HELPER = /WORK ON\+ 파일 올리기|파일 올리기\s?도우미|다시 올리기/g;
+const HELPER = /복둥닷컴 파일 올리기|^ 파일 올리기|파일 올리기\s?도우미|다시 올리기/g;
 const found = (f, src) => (/\.(html|xml)$/.test(f) ? htmlStrings(src) : jsStrings(src))
   .filter(({text}) => text.replace(HELPER, '').includes('올리기')).map(({line}) => `${f}:${line}`);
 

@@ -2,7 +2,10 @@
 // 누르는 동안은 쉼, 로그인이 바뀌면 멈춤, 데이터 아끼기면 하지 않음. 화면 없이 가짜 창으로 본다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {startAhead, AHEAD_VIEWS, CALM_MS, FIRST_MS} from '../app/open-ahead.mjs';
+import {startAhead as start, AHEAD_VIEWS, BIG_VIEWS, BIG_STAY_MS, CALM_MS, FIRST_MS} from '../app/open-ahead.mjs';
+// 큰 화면을 기다리는 시간은 따로 본다(맨 아래) — 나머지 시험은 기다림 없이.
+const startAhead = (win, options) => start(win, {stay: 0, ...options});
+const ORDER = [...AHEAD_VIEWS.filter(view => !BIG_VIEWS.includes(view)), ...BIG_VIEWS];
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const NEED = {recs: 'outside', outside: 'outside', calls: 'calls', telegram: 'telegram', habits: 'life', wardrobe: 'life', plants: 'life', weekly: 'weekly_report', files: 'full_app', photos: 'full_app'};
@@ -39,17 +42,17 @@ test('전체 기능 계정: 잠금이 없으면 목록의 화면을 차례로 �
   assert.equal(startAhead(win, {first: 0}), true);
   assert.equal(startAhead(win, {first: 0}), false, '두 번 시작하지 않는다');
   await settle(win, AHEAD_VIEWS.length);
-  assert.deepEqual(win.opened, AHEAD_VIEWS);
+  assert.deepEqual(win.opened, ORDER);
   assert.equal(win.peak(), 1);
   // 여는 동안만 그 화면의 뒷줄로 표시하고, 끝나면 푼다.
-  assert.deepEqual(win.turnLog, AHEAD_VIEWS.flatMap(view => [view, null]));
+  assert.deepEqual(win.turnLog, ORDER.flatMap(view => [view, null]));
 });
 
 test('잠근 기능의 화면과 기능 키가 없는 화면은 열지 않는다', async () => {
   const win = fakeWin({features: ['full_app', 'outside', 'calls'], lock: {features: ['diary', 'photos', 'calls']}});
   startAhead(win, {first: 0});
-  await settle(win, 9);
-  assert.deepEqual(win.opened, ['basket', 'calendar', 'tasks', 'team', 'meetings', 'library', 'files', 'reading', 'recs', 'outside']);
+  await settle(win, 10);
+  assert.deepEqual(win.opened, ['basket', 'calendar', 'tasks', 'team', 'meetings', 'files', 'reading', 'recs', 'outside', 'library']);
 });
 
 test('잠금 설정을 아직 모르면 아무것도 열지 않는다', async () => {
@@ -62,8 +65,8 @@ test('잠금 설정을 아직 모르면 아무것도 열지 않는다', async ()
 test('기능 답을 못 읽었으면 운영자 화면은 열지 않는다(누를 때의 판정보다 좁다)', async () => {
   const win = fakeWin({features: null});
   startAhead(win, {first: 0});
-  await settle(win, 7);
-  assert.deepEqual(win.opened, ['basket', 'calendar', 'tasks', 'team', 'meetings', 'library', 'reading', 'diary']);
+  await settle(win, 8);
+  assert.deepEqual(win.opened, ['basket', 'calendar', 'tasks', 'team', 'meetings', 'reading', 'diary', 'library']);
 });
 
 test('데이터 아끼기 설정이면 미리 열지 않는다(읽기 차례표는 붙인다)', async () => {
@@ -143,4 +146,19 @@ test('잠겨서 열리지 않은 화면에는 첫 읽기를 부탁하지 않는�
   startAhead(win, {first: 0});
   for (let i = 0; i < 400 && !log.length; i++) await sleep(5);
   assert.equal(log[0], 'calendar');
+});
+
+// 요청 4954(12/29): 목록을 통째로 받는 화면은 켜자마자 받지 않는다.
+test('큰 목록을 받는 화면은 이어서 보고 있은 지 BIG_STAY_MS가 지난 뒤에만, 맨 뒤에 연다. 가렸다 다시 보면 처음부터 센다', async () => {
+  const win = fakeWin({features: ['full_app', 'calls']}), seen = [];
+  win.document.addEventListener = (type, fn) => { if (type === 'visibilitychange') seen.push(fn); };
+  start(win, {first: 0, stay: 200});
+  win.setTimeout = (fn, ms) => setTimeout(() => { win.tick(ms); fn(); }, 0); // 이 뒤의 기다림은 그만큼 시계만 넘긴다
+  win.document.visibilityState = 'hidden'; await sleep(150);
+  assert.ok(!win.opened.some(view => BIG_VIEWS.includes(view)), '가려져 있으면 열지 않는다');
+  win.document.visibilityState = 'visible'; for (const fn of seen.splice(0)) fn();
+  await settle(win, 12);
+  const at = win.opened.findIndex(view => BIG_VIEWS.includes(view));
+  assert.ok(at > 0); assert.deepEqual(win.opened.slice(at), ['library', 'calls']);
+  assert.ok(BIG_STAY_MS >= 10000 && BIG_STAY_MS <= 60000);
 });

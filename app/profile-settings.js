@@ -41,7 +41,18 @@ const rowsSettled=()=>HIDEABLE.every(k=>summaries[k].known||(Array.isArray(mine)
 // 요청 3838 LB5: '업무' 묶음 [주간 보고 폴더 ›](weekly-folder-settings.js). 서버 칸이 아직 없으면 줄이 없다. 첫 화면은 이 답을 받은 뒤 한 번에 그린다(줄이 나중에 끼어들지 않게).
 // TGSEND PR4: [텔레그램 보내기 ›]는 서버 화면 확인(운영자 기능 tg_send)이 참일 때만(tg-send-settings.js가 정함).
 let sl=null,page='',entered=false;
-const slReady=import('./settings-list.mjs').then(m=>(sl=m));
+// BRAND-복둥닷컴 ②: '앱 아이콘' 줄은 들어가는 장이 아니라 그 자리에서 펴는 줄이다. 펴진 줄(iconRow)은 첫 화면을 다시 그려도 같은 것을 옮겨 써서 닫히거나 초점을 잃지 않는다.
+// 안쪽 칸은 app-icon-picker.js가 그리고, 여기서는 줄 이름과 요약만 정한다.
+let iconModel=null,iconRow=null;
+const slReady=Promise.all([import('./settings-list.mjs'),import('./app-icon-model.mjs')]).then(([m,icons])=>{iconModel=icons;return sl=m});
+const iconSum=()=>iconModel.iconText(window.KPTUViewPrefs?.get('app_icon'));
+const iconRowHtml=()=>sl.foldRow({label:'앱 아이콘',sum:iconSum(),sumAttrs:{'data-ps-icon-sum':''},body:'<div data-ps-icon-pick></div>',attrs:{'data-ps-icon':''}});
+function keepIconRow(root){
+  const slot=root.querySelector('[data-ps-icon]');if(!slot)return;
+  if(iconRow){iconRow.querySelector('[data-ps-icon-sum]').textContent=iconSum();slot.replaceWith(iconRow);return}
+  iconRow=slot;
+  void import('./app-icon-picker.js').then(m=>m.mountAppIconPicker(slot.querySelector('[data-ps-icon-pick]'),{onSummary:()=>renderRoot()})).catch(e=>{iconRow=null;console.error('profile icon',e?.name||'Error')});
+}
 // NAV-프로필안수집(2026-11-29 19:59 사용자 "통화 텔레그램 소식은 아예 내 프로필을 누르면 나오게 하라는 말"): 묶음 '소식' 안 줄 [통화 ›][텔레그램 소식 ›].
 // 계정 메뉴(폰 [메뉴] 창·PC 계정 메뉴)에는 없고 여기에만 있다. 줄 목록은 메뉴 모델 한 곳(menu-model.mjs PROFILE_VIEWS)이 정하고,
 // 서버 허용 표(app_my_features)에 그 키가 있는 사람에게만 줄이 있다(숨김이 아니라 목록에서 빼기 — 화면·데이터는 서버가 같은 표로 거절).
@@ -85,7 +96,7 @@ function renderRoot(){
   const show=rowShown;
   const text=key=>summaries[key]?.text||'';
   const html=sl.groupHtml([nav('name',saved.name)])
-    +sl.groupHtml([nav('home',text('home')),nav('edit',text('edit')),nav('push',text('push')),sl.navRow({label:'잠금',attrs:{'data-ps-goto':'lock'}})],{title:'앱'}) // 요청 4315: 계정 메뉴의 [잠금]을 옮김(?view=lock 그대로)
+    +sl.groupHtml([iconRowHtml(),nav('home',text('home')),nav('edit',text('edit')),nav('push',text('push')),sl.navRow({label:'잠금',attrs:{'data-ps-goto':'lock'}})],{title:'앱'}) // 요청 4315: 계정 메뉴의 [잠금]을 옮김(?view=lock 그대로)
     +sl.groupHtml([nav('backup',text('backup')),show('drive')&&nav('drive',text('drive')),show('mcp')&&nav('mcp',text('mcp')),show('tgsend')&&nav('tgsend',text('tgsend')),show('tgbot')&&nav('tgbot',text('tgbot'))],{title:'자료'})
     +sl.groupHtml([show('weekly')&&nav('weekly',text('weekly'))],{title:'업무'})
     +sl.groupHtml(feeds.filter(v=>v.view!=='blog').map(v=>sl.navRow({label:v.label,attrs:feedAttrs(v)})),{title:'소식'})
@@ -97,13 +108,13 @@ function renderRoot(){
   // 같은 모양이면 다시 그리지 않는다 — 첫 화면의 그리는 곳은 이 함수 하나이고, 달라진 때만 바꾼다(여러 장이 비슷한 때에 알려도 같은 줄을 두 번 갈아 끼우지 않게).
   if(html===rootHtml&&root.firstChild)return;
   rootHtml=html;
-  if(!fillSums(root,html))root.innerHTML=html;
+  if(!fillSums(root,html)){iconRow?.remove();root.innerHTML=html;keepIconRow(root)}
 }
 // 줄이 그대로이고 요약 글만 다르면 그 글만 바꾼다 — 누르는 중인 줄을 갈아 끼워 누름을 놓치거나 초점을 잃지 않게.
 function fillSums(root,html){
   if(!root.firstChild)return false;
   const next=root.cloneNode(false);next.innerHTML=html;
-  const bare=box=>{const copy=box.cloneNode(true);copy.querySelectorAll('.sl-sum').forEach(el=>el.remove());copy.querySelectorAll('.sl-row').forEach(el=>el.removeAttribute('disabled'));return copy.innerHTML};
+  const bare=box=>{const copy=box.cloneNode(true);copy.querySelectorAll('.sl-sum').forEach(el=>el.remove());copy.querySelectorAll('[data-ps-icon]').forEach(el=>{el.removeAttribute('open');el.querySelector('[data-ps-icon-pick]').replaceChildren()});copy.querySelectorAll('.sl-row').forEach(el=>el.removeAttribute('disabled'));return copy.innerHTML};
   if(bare(root)!==bare(next))return false;
   const now=[...root.querySelectorAll('.sl-row')];
   [...next.querySelectorAll('.sl-row')].forEach((row,i)=>{
