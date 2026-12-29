@@ -30,7 +30,7 @@ for (const [label, size] of SIZES) {
       if (path === '/rest/v1/app_workspace_members') return ok([{workspace_id: 'ws', user_id: 'owner', role: 'owner', workspace: {id: 'ws', name: '테스트'}}]);
       if (path === '/rest/v1/app_workspaces') return ok([{id: 'ws', name: '테스트'}]);
       if (path === '/rest/v1/app_meetings') return ok([meeting]);
-      if (path === '/rest/v1/app_documents') { const id = url.searchParams.get('id')?.replace(/^eq\./, ''), mid = url.searchParams.get('meeting_id')?.replace(/^eq\./, ''); return ok(docs.filter(d => (!id || d.id === id) && (!mid || d.meeting_id === mid))); }
+      if (path === '/rest/v1/app_documents') { const id = url.searchParams.get('id')?.replace(/^eq\./, ''), mid = url.searchParams.get('meeting_id')?.replace(/^eq\./, ''); return ok(docs.filter(d => (!id || d.id === id) && (!mid || (mid === 'not.is.null' ? d.meeting_id != null : d.meeting_id === mid)))); }
       if (path === '/functions/v1/google-calendar') return ok({connected: false, enabled: false, selected: [], calendars: [], events: []});
       if (path === '/functions/v1/google-tasks') return ok({tasks: []});
       if (path.startsWith('/rest/v1/rpc/')) return ok(null);

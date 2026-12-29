@@ -1,0 +1,38 @@
+// 나가는 데이터 재기용 '운영만큼 무거운' 자료(요청 #4954, docs/design/egress-budget.md 4절). 모두 지어낸 글이다.
+// 줄 수는 2026-12-29 운영에서 개수만 잰 값(자료 약 4,800 · 통화·텔레그램 소식 약 9,000 가운데 최근 120일)에 맞추고, 글 길이는 어림이다. 재지 못한 표는 budgetTables의 어림 그대로다.
+import {budgetTables} from './speed-real-data.mjs';
+import {orgReadTables} from './org-reads-data.mjs';
+import {restRows} from './rest-table.mjs';
+export const HEAVY = {documents: 4760};
+const LOCK = {has_pin: false, features: [], relock: '5m', left: 5, blocked_until: null};
+export const HEAVY_FEATURES = ['full_app', 'calls', 'telegram', 'ai_no_cap', 'ai_on', 'outside', 'files', 'life', 'weekly_report', 'photo_people'];
+const say = (n, seed) => { const w = ['가상', '묶음', '시험', '자료', '정리', '확인', '모음', '예시']; let out = ''; for (let i = 0; out.length < n; i++) out += w[(seed * 7 + i * 3 + (i >> 2)) % w.length] + ' '; return out.slice(0, n); };
+const uid = (kind, n) => `${kind}0000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+export function heavyTables(ws, user) {
+  const base = budgetTables(ws, user), today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10), org = orgReadTables({ws, user, today});
+  const {app_documents: _d, app_record_links: _r, app_meetings: _m, ...people} = org;
+  const doc = i => ({...base.app_documents[i % base.app_documents.length], id: uid('d', i), title: `가상 자료 ${i + 1}`, file_name: `가상 자료 ${i + 1}.pdf`, file_id: `fake${i}`, project_id: i % 5 ? null : uid('8', i % 14), meeting_id: i % 9 ? null : uid('7', i % 300)});
+  return {...base, ...people,
+    app_documents: Array.from({length: HEAVY.documents}, (_, i) => doc(i)),
+    app_library_folder_items: Array.from({length: HEAVY.documents}, (_, i) => ({...base.app_library_folder_items[0], document_id: uid('d', i), folder_id: uid('e', i % 40)})),
+    app_feed_items: org.app_feed_items.map((r, i) => ({...r, summary: say(160, i), points: r.source === 'call' ? [say(50, i), say(50, i + 1), say(50, i + 2)] : r.points})),
+    app_call_personal: org.app_call_personal.map((r, i) => ({...r, summary: say(160, i), points: [say(50, i)]})),
+  };
+}
+// installSpeedServer에 넘길 것. 목록 판(…_mark)이 든 읽기와 여기 없는 표는 그 서버의 답을 쓰고, 나머지 표 읽기는 주소의 조건을 그대로 지켜 답한다.
+export const heavyServer = {real: true, marks: true, realFor: heavyTables, features: HEAVY_FEATURES, answers: {'/rest/v1/rpc/app_lock_read': LOCK},
+  answer: (url, body, method, tables) => {
+    if (method !== 'GET' || !url.pathname.startsWith('/rest/v1/app_') || /_mark\b/.test(url.search) || /^\/rest\/v1\/app_(profiles|workspaces|workspace_members)$/.test(url.pathname)) return undefined;
+    return restRows(tables, url.href);
+  }};
+
+// ── 앱 한 번 켜고 메뉴를 도는 재기(egress-bench.mjs 도구와 egress-budget.spec.mjs 시험이 같이 쓴다) ──
+export const MENUS = ['note', 'basket', 'calendar', 'tasks', 'diary', 'habits', 'wardrobe', 'plants', 'library', 'files', 'photos', 'team', 'meetings', 'weekly', 'outside', 'reading', 'telegram', 'calls', 'recs', 'home'];
+export const QUICK = {calendarEvents: 40, calendarStatus: 40, tasks: 40, edge: 30, rest: 30, auth: 20, photoUrls: 40, photoSync: 40, photoLibrary: 40, photoMonths: 40, cloudList: 40};
+export const sum = map => Object.values(map).reduce((a, b) => a + b, 0);
+/** 묶음별 {번호: [요청, 바이트]}로 모은다(큰 것부터). */
+export function groupsOf(...spans) {
+  const out = {};
+  for (const got of spans) for (const g of Object.keys(got.bytes)) { const c = out[g] ||= [0, 0]; c[0] += got.counts[g]; c[1] += got.bytes[g]; }
+  return Object.fromEntries(Object.entries(out).sort((a, b) => b[1][1] - a[1][1]));
+}

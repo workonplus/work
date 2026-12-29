@@ -91,7 +91,7 @@ async function mockApp(page,state){
     if(path==='/rest/v1/app_meetings')return ok((state.meetings||[{id:'library-qa-meeting',workspace_id:'workspace-1',title:'회귀 확인 회의',meeting_name:'회귀 확인 회의',round_no:2,meeting_at:'2026-10-06T12:00:00',created_by:state.user.id}]).filter(m=>!eq(url,'id')||m.id===eq(url,'id')));
     if(path==='/rest/v1/app_documents'){
       const id=eq(url,'id'),workspace=eq(url,'workspace_id'),pid=eq(url,'project_id'),mid=eq(url,'meeting_id');
-      if(method==='GET')return ok(state.docs.filter(x=>(!id||x.id===id)&&(!workspace||x.workspace_id===workspace)&&(!pid||x.project_id===pid)&&(!mid||x.meeting_id===mid)));
+      if(method==='GET')return ok(state.docs.filter(x=>(!id||x.id===id)&&(!workspace||x.workspace_id===workspace)&&(!pid||x.project_id===pid)&&(!mid||(mid==='not.is.null'?x.meeting_id!=null:x.meeting_id===mid))));
       if(method==='PATCH'){
         state.patches.push({id,body});
         const rows=state.docs.filter(row=>row.id===id&&(!workspace||row.workspace_id===workspace));
@@ -274,7 +274,7 @@ for(const width of [390,1280]){
         doc('meeting-b','철도 다른 회의 자료','top-b',{meeting_id:'meeting-2',category:'회의자료'})
       ];
       const documentQueries=[];
-      page.on('request',req=>{const url=new URL(req.url());if(url.pathname==='/rest/v1/app_documents')documentQueries.push(url.searchParams)});
+      page.on('request',req=>{const url=new URL(req.url());if(url.pathname==='/rest/v1/app_documents'&&url.searchParams.get('meeting_id')!=='not.is.null'/* 미리 열린 사업 화면이 읽는 '보고에 붙은 자료' — 업무 자료 화면의 읽기가 아님 */)documentQueries.push(url.searchParams)});
       await mockApp(page,state);await signIn(page,`${appOrigin}/app/?view=library`);
       await page.waitForFunction(()=>window.KPTUViewLoader?.isLoaded('library'));
       const rows=page.locator('#documentList [data-lu-document]'),ids=()=>rows.evaluateAll(els=>els.map(el=>el.dataset.luDocument));
@@ -388,7 +388,7 @@ for(const width of [390,1280]){
       await expect(page.locator('#mrdEditTranscript')).toHaveValue('작성 중 원문');
       let releaseFirst,materialReads=0;
       await page.route(`${SB}/rest/v1/app_documents?**`,async route=>{
-        if(!new URL(route.request().url()).searchParams.has('meeting_id'))return route.fallback();
+        if(!new URL(route.request().url()).searchParams.get('meeting_id')?.startsWith('eq.'))return route.fallback();// 이 보고 하나의 자료 읽기만(목록이 읽는 '보고에 붙은 자료'는 지나감)
         materialReads++;
         const snapshot=structuredClone(state.docs.filter(d=>d.meeting_id==='recent'));
         if(materialReads===1)await new Promise(resolve=>{releaseFirst=resolve});
