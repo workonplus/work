@@ -25,7 +25,8 @@ export async function open(page, width) {
   const settled = () => { const from = Date.now(); return expect.poll(() => server.pending === 0 && Date.now() - Math.max(from, server.last) > 700, {timeout: 30000}).toBe(true); };
   const go = async view => { await openScreen(page, view); expect(await screenShown(page, view, {timeout: 30000}), view).not.toBeNull(); };
   // 목록 전부 읽기(id로 좁히지 않은 첫 쪽)만 센다.
-  const whole = table => log.filter(p => p.startsWith(`/rest/v1/${table}?`) && /limit=1000&offset=0$/.test(p) && !/id=(in|gte|lt)\./.test(p) && /&order=(document_date|meeting_at)/.test(p)).length;
+  // 전체 목록 읽기만 센다 — 미리 여는 조직 하나의 자료 줄(organization_id=eq, CC151-I)은 작은 읽기라 뺀다.
+  const whole = table => log.filter(p => p.startsWith(`/rest/v1/${table}?`) && /limit=1000&offset=0$/.test(p) && !/id=(in|gte|lt)\./.test(p) && !/organization_id=eq\./.test(p) && /&order=(document_date|meeting_at)/.test(p)).length;
   const wait = () => page.waitForTimeout(2100); // 방금 물은 판(2초)을 넘긴다
   return {server, log, settled, go, whole, wait, errors};
 }
