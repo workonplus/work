@@ -11,6 +11,8 @@ const row = (id, day, lat, lon, name = `${id}.jpg`, size = 100, h = 3) => [id, n
 const od = (...r) => M.rowsItems(r, 'onedrive'), ph = (...r) => M.rowsItems(r, 'phone');
 
 test('칸: 화면과 서버가 같은 지오해시 7글자를 쓴다(가운데를 다시 칸으로 바꾸면 그 칸)', () => {
+  // 화면 시험(photos-places-map.spec.mjs)이 적어 둔 다섯 곳의 칸.
+  assert.deepEqual([[10.001, 20.001], [10.02, 20.02], [10.04, 20.001], [-30.5, 100.5], [45.2, -70.4]].map(p => M.cellOf(...p)), ['s3y0zhs', 's3y1p84', 's3y1p5s', 'q4x6qzt', 'f2jcnh2']);
   for (const [lat, lon] of [[10.001, 20.002], [-33.9, 151.2], [64.1, -21.9], [0.0001, -0.0001], [-89.9, 179.99]]) {
     const c = M.cellOf(lat, lon), mid = cellCenter(c); assert.match(c, M.CELL_RE); assert.match(c, CELL_RE);
     assert.equal(M.cellOf(mid.lat, mid.lon), c); assert.ok(Math.abs(mid.lat - lat) < 0.001 && Math.abs(mid.lon - lon) < 0.001);

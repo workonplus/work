@@ -9,7 +9,6 @@ import {asUser} from './helpers/session-login.mjs';
 import {installViewPrefsServer} from './helpers/view-prefs-server.mjs';
 import {OPERATOR_MENU_FEATURES} from './helpers/home-entry.mjs';
 import {routeFakeMaps, fakeDots, fakeView} from './helpers/fake-maps.mjs';
-import {cellOf} from '../../app/photo-places-model.mjs';
 
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
 const T = (day, h = 3) => Date.parse(`${day}T0${h}:00:00.000Z`);
@@ -22,7 +21,10 @@ const OD = [
 ];
 const PH = [['11', 'IMG_11.jpg', T('2026-11-22'), '2026-11-22', ...C, 1100, 40, 30, false], ['12', 'IMG_12.jpg', T('2026-11-23'), '2026-11-23', ...B, 1200, 40, 30, false],
   ['13', 'IMG_13.jpg', T('2026-12-01'), '2026-12-01', ...FAR2, 1300, 40, 30, false], ['14', 'IMG_14.jpg', T('2026-12-02'), '2026-12-02', null, null, 1400, 40, 30, false]];
-const NAMES = {[cellOf(...A)]: '가상시 가상구 가짜동', [cellOf(...B)]: '가상시 가상구 샘동', [cellOf(...C)]: '가상시 보기구 물가동', [cellOf(...FAR)]: '가짜시티, 가상나라', [cellOf(...FAR2)]: '먼시티, 샘나라'};
+// 위 다섯 곳의 칸(photo-places-model.mjs cellOf와 같은 값 — 단위 시험이 지킨다). 이 파일은 앱 모듈을 부르지 않는다(CI의 Playwright가 app/*.js를 옛 방식으로 읽음).
+const CELL = new Map([[A, 's3y0zhs'], [B, 's3y1p84'], [C, 's3y1p5s'], [FAR, 'q4x6qzt'], [FAR2, 'f2jcnh2']]);
+const cellOf = place => CELL.get(place);
+const NAMES = {[cellOf(A)]: '가상시 가상구 가짜동', [cellOf(B)]: '가상시 가상구 샘동', [cellOf(C)]: '가상시 보기구 물가동', [cellOf(FAR)]: '가짜시티, 가상나라', [cellOf(FAR2)]: '먼시티, 샘나라'};
 const svg = seed => { const h = [...String(seed)].reduce((s, c) => s * 31 + c.charCodeAt(0), 7) % 360; return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 90" width="180" height="180"><rect width="90" height="90" fill="hsl(${h},35%,72%)"/><circle cx="62" cy="26" r="10" fill="hsl(${(h + 40) % 360},60%,86%)"/><path d="M0 70 L28 40 L48 60 L64 46 L90 72 V90 H0Z" fill="hsl(${(h + 160) % 360},28%,45%)"/></svg>`; };
 
 async function start(page, width, {app = true, can = {places: true}, features = ['full_app'], config = {ok: true, on: true, names: true, key: 'synthetic-browser-key', map_id: 'DEMO_MAP_ID'}, known = [], phone = {loc: true, run: false, left: 0, rows: PH}, cal = null, mapFail = false, slowNames = 0} = {}) {
@@ -149,12 +151,12 @@ test.describe('폰 앱', () => {
   });
 
   test('이름은 모르는 칸만 묻고, 받은 뒤 그 자리 글자만 바뀐다(줄 차례·높이 그대로)', async ({page}) => {
-    const c = await start(page, 412, {slowNames: 900, known: [[cellOf(...A), '가상시 가상구 가짜동', null], [cellOf(...FAR), '', '여름 바다']]}); await place(c); await openList(c);
+    const c = await start(page, 412, {slowNames: 900, known: [[cellOf(A), '가상시 가상구 가짜동', null], [cellOf(FAR), '', '여름 바다']]}); await place(c); await openList(c);
     const look = () => c.root.locator('[data-pl-place]').evaluateAll(els => els.map(e => { const b = e.getBoundingClientRect(); return [e.dataset.plPlace, Math.round(b.top), Math.round(b.height)]; }));
     const names = await rows(c); expect(names.map(r => r[0]).filter(n => n === '')).toHaveLength(3); expect(names.map(r => r[0])).toContain('여름 바다');
     const before = await look();
     await expect.poll(async () => (await rows(c)).map(r => r[0]).includes('')).toBe(false); expect(await look()).toEqual(before);
-    expect(c.seen.asked).toHaveLength(1); expect([...c.seen.asked[0]].sort()).toEqual([cellOf(...B), cellOf(...C), cellOf(...FAR2)].sort());
+    expect(c.seen.asked).toHaveLength(1); expect([...c.seen.asked[0]].sort()).toEqual([cellOf(B), cellOf(C), cellOf(FAR2)].sort());
     // 서버로 간 것에 사진 번호·한 장의 좌표가 없다.
     expect(JSON.stringify([c.seen.asked, c.seen.rpc])).not.toMatch(/IMG_|20\.02|100\.5|"13"/);
   });
@@ -196,8 +198,8 @@ test.describe('PC', () => {
     const row = c.root.locator('[data-pl-place]').first(); await row.click({button: 'right'});
     await page.locator('#rowMenu').getByRole('button', {name: '이름 바꾸기'}).click();
     const box = page.locator('#photosPlaceName'); await expect(box.locator('[data-pl-name]')).toHaveValue('가상시 가상구 가짜동'); await box.locator('[data-pl-name]').fill('우리 텃밭'); await box.getByRole('button', {name: '저장'}).click();
-    await expect(row.locator('.photos-pl-name')).toHaveText('우리 텃밭'); expect(c.seen.renamed).toEqual([[cellOf(...A), '우리 텃밭']]);
-    await page.getByRole('button', {name: '되돌리기'}).click(); await expect(row.locator('.photos-pl-name')).toHaveText('가상시 가상구 가짜동'); expect(c.seen.renamed[1]).toEqual([cellOf(...A), null]);
+    await expect(row.locator('.photos-pl-name')).toHaveText('우리 텃밭'); expect(c.seen.renamed).toEqual([[cellOf(A), '우리 텃밭']]);
+    await page.getByRole('button', {name: '되돌리기'}).click(); await expect(row.locator('.photos-pl-name')).toHaveText('가상시 가상구 가짜동'); expect(c.seen.renamed[1]).toEqual([cellOf(A), null]);
     await row.focus(); await page.keyboard.press('Shift+F10'); await expect(page.locator('#rowMenu')).toBeVisible(); await page.keyboard.press('Escape');
     expect(await c.root.locator('.photos-pl-canvas').evaluate(el => !el.dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, cancelable: true})))).toBe(true);
     await expect(c.root.locator('.photos-pl-from')).toHaveText('Google Maps'); expect(c.state.errors).toEqual([]);
