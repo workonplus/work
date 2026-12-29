@@ -125,7 +125,7 @@ object PhoneMediaRules {
         return (images.orEmpty() + videos.orEmpty()).filter { seen.add(it.id) }
     }
 
-    private val PATH = Regex("^(?:/work/app)?/__phone/([A-Za-z0-9_-]{22,64})/(page|ids|months|days|folders|places|thumb/([0-9]{1,18})|media/([0-9]{1,18}))$")
+    private val PATH = Regex("^(?:/work/app)?/__phone/([A-Za-z0-9_-]{22,64})/(page|ids|months|days|folders|thumb/([0-9]{1,18})|media/([0-9]{1,18})|places)$")
     private val MONTH = Regex("^[0-9]{4}-(0[1-9]|1[0-2])$")
     private val NUMBER = Regex("^[0-9]{1,18}$")
     private val KEY = Regex("^[A-Za-z0-9_-]{22,64}$")
