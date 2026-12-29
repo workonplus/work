@@ -74,15 +74,18 @@ for(const width of [412,720,1280]){
     if(!(await organizationDetailDocked(page))){await back(page,width);await expect(page.locator('#wdModal')).toBeHidden();await expect(page.locator('#teamView')).toBeVisible()}
     expect(errors).toEqual([]);
   });
-  test(`${width}: 주요 인물 텔레그램 줄(보낸 사람 이름표) → 그 방 그날, 뒤로가기 한 번 → 이 조직 상세`,async({page})=>{
+  test(`${width}: 주요 인물 텔레그램 줄(보낸 사람 이름표) → 그 방 그날 원문 창, 뒤로가기 한 번 → 이 조직 상세`,async({page})=>{
     const {errors}=await fixture(page,width);
     await openOrg(page);
     const row=rowOf(page,'telegram');
     await expect(row).toContainText('예시 간부방');
     await tap(page,row,width);
-    await expect(page.locator('#telegramView')).toBeVisible();
-    await expect(page.locator('#tgDetail')).toBeVisible();
+    // 요청 #5420: 화면을 옮기지 않고 이 상세 위에 그날 원문 창이 뜬다.
+    await expect(page.locator('#tgSourceSheet [data-tgs-title]')).toHaveText('예시 간부방');
+    await expect(page.locator('#tgSourceSheet [data-tgs-raw]').first()).toBeVisible();
+    await expect(page.locator('#teamView')).toBeVisible();
     await back(page,width);
+    await expect(page.locator('#tgSourceSheet')).toHaveCount(0);
     await expect(page.locator('#teamView')).toBeVisible();
     await expect(page.locator('#wdModal')).toBeVisible();
     await expect(page.locator('#wdTitle')).toHaveText('합성 나 지부');

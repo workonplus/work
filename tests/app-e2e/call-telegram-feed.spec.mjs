@@ -1,5 +1,5 @@
 import {SHEET,pressName} from './helpers/area-org-picker.mjs';
-// CALL-통화메뉴 4단계 (docs/design/call-telegram-feed.md 10절 시안): 사이드바 맨 아래 [통화]·[텔레그램 소식]. 텔레그램 화면 본 시험은 tg-room-day.spec.mjs.
+// CALL-통화메뉴 4단계 (docs/design/call-telegram-feed.md 10절 시안): [통화] 화면. 텔레그램 소식 화면은 없다(요청 #5420).
 // 서버는 흉내(app_feed_items·app_feed_days·조직 기록)이고 고정·지우기·조직 연결을 기억한다. 이름·방·내용은 모두 지어낸 것이다.
 import {test,expect} from '@playwright/test';
 import {openHome} from './helpers/home-entry.mjs';
@@ -56,8 +56,6 @@ async function fixture(page,{width=1280,missing=false,empty=false,many=0}={}){
    }
    return r.fulfill({status:405,json:{}});
   });
-  // TG-방날짜묶기: 텔레그램 화면의 방·날 목록 함수(이 파일의 텔레그램 시험은 빈 상태뿐이고, 본 시험은 tg-room-day.spec.mjs).
-  await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/rpc/app_feed_room_day_lines',r=>missing?r.fulfill({status:404,json:{code:'PGRST202',message:'Could not find the function'}}):r.fulfill({json:[]}));
   await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/app_call_personal',r=>r.fulfill({json:[]}));
   // FEED-최신화즉시수집: [최신화] → drive-summary ?action=collector_pull(요청만 기록), 끝 판정은 ?action=status의 call_send·telegram_send 알린 시각.
   await page.route(u=>u.origin===SB&&u.pathname==='/functions/v1/drive-summary',r=>{
@@ -88,16 +86,16 @@ async function fixture(page,{width=1280,missing=false,empty=false,many=0}={}){
  }});
  return {items,writes,errors,pulls,pull};
 }
-// NAV-파일·읽기합침 D(2026-11-29): [통화]·[텔레그램 소식]은 메뉴 칸이 아니라 내 프로필(계정) 메뉴 안 줄이다(이동 도우미 clickView가 사람의 길로 연다).
+// NAV-파일·읽기합침 D(2026-11-29): [통화]는 메뉴 칸이 아니라 내 프로필(계정) 메뉴 안 줄이다(이동 도우미 clickView가 사람의 길로 연다).
 async function openMenu(page,width,label){
- await clickView(page,{'통화':'calls','텔레그램 소식':'telegram'}[label]);
+ await clickView(page,{'통화':'calls'}[label]);
 }
 // 폰은 손가락 탭(locator.tap): 누르기 전에 보이는지·자리가 멈췄는지·그 자리에서 눌리는지(다른 것에 덮이지 않았는지)를 시험 도구가 확인한다.
 // 좌표를 먼저 재고 따로 누르면 카드가 비켜서는 중(.18s)·목록이 다시 그려지는 중의 옛 자리를 누를 수 있다.
 async function tap(page,locator,width){await expect(locator).toBeVisible();if(width<761)await locator.tap();else await locator.click();}
 const noWideScroll=page=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth);
 
-test('PC 1280: [통화]·[텔레그램 소식]은 왼쪽 메뉴·계정 메뉴가 아니라 내 프로필 화면 안 줄(NAV-프로필안수집 — profile-holds-feeds.spec.mjs)',async({page})=>{
+test('PC 1280: [통화]는 왼쪽 메뉴·계정 메뉴가 아니라 내 프로필 화면 안 줄(NAV-프로필안수집 — profile-holds-feeds.spec.mjs)',async({page})=>{
  const f=await fixture(page,{width:1280});
  const items=await page.locator('#appView>.app-nav .nav-btn:visible').allTextContents();
  for(const gone of ['통화','텔레그램 소식','아스날'])expect(items).not.toContain(gone);expect(items).not.toContain('쓰는 법'); // S69-71: '쓰는 법'은 계정 메뉴 안
@@ -274,8 +272,6 @@ for(const width of [390,1280])test(`빈 상태 ${width}: 표가 없으면 '준�
  await openMenu(page,width,'통화');
  await expect(page.locator('#callsView [data-cf-empty="ready"]')).toHaveText('준비 중이에요. 통화 수집이 연결되면 여기에 보여요.');
  await expect(page.locator('#callsView [data-cf-box]')).toHaveCount(0);
- await openMenu(page,width,'텔레그램 소식');
- await expect(page.locator('#telegramView [data-tg-empty="ready"]')).toHaveText('준비 중이에요. 텔레그램 수집이 연결되면 여기에 보여요.');
  expect(f.errors).toEqual([]);
 });
 test('빈 상태: 표는 있고 줄이 없으면 빈 한 줄',async({page})=>{
@@ -283,9 +279,6 @@ test('빈 상태: 표는 있고 줄이 없으면 빈 한 줄',async({page})=>{
  await openMenu(page,390,'통화');
  await expect(page.locator('#callsView [data-cf-empty="none"][data-wait-empty]')).toHaveText('없음');
  await expect(page.locator('#callsView [data-cf-box="personal"]')).toHaveText('개인 통화함 0 ›');
- await openMenu(page,390,'텔레그램 소식');
- await expect(page.locator('#telegramView [data-tg-empty="none"][data-wait-empty]')).toHaveText('받은 소식이 없어요');
- await expect(page.locator('#telegramView [data-tg-today]')).toHaveText(''); // 같은 말을 두 번 하지 않는다(CC149-K)
  expect(f.errors).toEqual([]);
 });
 
@@ -332,20 +325,20 @@ test('통화 1280: [최신화] → 요청 한 번 → 다시 읽기로 새 통�
 });
 // S53-11: 실패는 까닭별 한 줄(설정 안 됨 / 수집기가 거절 / 응답 없음 / 너무 자주 / 권한 없음).
 for(const [width,error,text] of [[390,'PULL_COOLDOWN','방금 눌렀어요 · 3분 뒤에 다시 누를 수 있어요'],[1280,'PULL_WAKE_REFUSED','수집기가 거절했어요 · Supabase와 앱 스크립트의 COLLECTOR_PULL_SECRET 값이 서로 달라요 · 매시 수집은 그대로 돌아요'],[390,'PULL_WAKE_TIMEOUT','수집기가 10초 안에 답하지 않았어요 · 3분 뒤 다시 눌러 보세요 · 매시 수집은 그대로 돌아요'],[1280,'SERVER_CONFIG_MISSING','연결 설정이 아직 안 끝났어요 · 지금은 눌러도 소용없어요 · 매시 수집은 그대로 돌아요'],[390,'NOT_OPERATOR','이 작업공간에서는 쓸 수 없어요']])
- test(`텔레그램 ${width}: [최신화] 거절(${error})은 한 줄, 버튼은 다시 눌림`,async({page})=>{
+ test(`통화 ${width}: [최신화] 거절(${error})은 한 줄, 버튼은 다시 눌림`,async({page})=>{
   const f=await fixture(page,{width,empty:true});
   f.pull.status=error==='PULL_COOLDOWN'?429:error==='NOT_OPERATOR'?403:error==='SERVER_CONFIG_MISSING'?503:502;f.pull.error=error;
-  await openMenu(page,width,'텔레그램 소식');
-  const view=page.locator('#telegramView'),btn=view.locator('[data-tg-pull]');
+  await openMenu(page,width,'통화');
+  const view=page.locator('#callsView'),btn=view.locator('[data-cf-pull]');
   await tap(page,btn,width);
-  await expect(view.locator('[data-feed-pull="telegram"]')).toHaveText(text);
-  expect(f.pulls.map(p=>p.body)).toEqual([{source:'telegram'}]);
+  await expect(view.locator('[data-feed-pull="call"]')).toHaveText(text);
+  expect(f.pulls.map(p=>p.body)).toEqual([{source:'call'}]);
   await expect(btn).toBeEnabled();
   expect(await noWideScroll(page)).toBe(true);
   expect(f.errors).toEqual([]);
  });
 
-// 텔레그램 소식(tg-room-pin.spec.mjs '꾹 누르는 사이')과 같은 규칙: 다시 읽은 목록이 줄을 꾹 누르는 사이에 와도 누르던 줄이 새 줄로 바뀌지 않는다.
+// 다시 읽은 목록이 줄을 꾹 누르는 사이에 와도 누르던 줄이 새 줄로 바뀌지 않는다.
 test.describe('통화 꾹 누르는 사이',()=>{test.use({hasTouch:true,isMobile:true});
 const item=(page,id)=>page.locator(`#cfList [data-cf-item="${id}"]`);
 async function openCalls(page){

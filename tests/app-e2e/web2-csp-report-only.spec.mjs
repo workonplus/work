@@ -12,7 +12,7 @@ import {WEB2_ENFORCE_CSP, WEB2_ENFORCE_CSP_NEXT, WEB2_REFERRER_POLICY, web2Csp, 
 const WEB2_CSP = web2Csp(`${appOrigin}/__csp-report-test`);
 
 // HOME-업무일지홈: 업무일지는 홈(home)이라 따로 열지 않는다.
-const VIEWS = ['home', 'calendar', 'tasks', 'diary', 'photos', 'basket', 'library', 'meetings', 'team', 'telegram', 'calls', 'hwp', 'arsenal', 'files', 'habits', 'plants', 'wardrobe', 'review', 'reading', 'outside'];
+const VIEWS = ['home', 'calendar', 'tasks', 'diary', 'photos', 'basket', 'library', 'meetings', 'team', 'calls', 'hwp', 'arsenal', 'files', 'habits', 'plants', 'wardrobe', 'review', 'reading', 'outside'];
 // 운영 Worker가 정책을 붙이는 주소(web2CspPage)를 시험 서버 경로(/app/…)로 옮긴 것.
 const cspPage = pathname => web2CspPage('/work' + pathname);
 

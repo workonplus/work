@@ -447,6 +447,7 @@ async function openView(target) {
   const r = router(); if (!r) return;
   const loader = window.KPTUViewLoader;
   try {
+    if (target.view === 'telegram') { await openTelegramSource(target.room, target.day, target.item); return; } // 쌓인 텔레그램 기록: 검색을 연 화면 위 창
     await loader?.load?.(target.view);
     if (mine !== opening) return;
     // NAV-원문열기나머지(S56-14): 다른 화면으로 가는 길은 모두 라우터 openFrom 한 길 — 그 화면이 처음 여는 상세(겹·창)가 같은 기록 칸을 써서
@@ -472,13 +473,12 @@ async function openView(target) {
       await window.KPTUMeetingRoundDetail?.open?.(target.id);
     });
     else if (target.view === 'calls') await openCallSource(target.id, {workOnly: true}); // FORGET-원문열기·뒤로가기: 뒤로가기 한 번 = 검색 결과
-    else if (target.view === 'telegram') await openTelegramSource(target.room, target.day, target.item);
     else if (target.view === 'calendar') await r.openFrom('calendar', async () => {
       await window.__KPTU_CALENDAR_INTERACTIONS_READY__;
       window.KPTUCalendarEvents?.open?.(target.id, target.calendarId);
     });
-    // S71-15: 조직 기록(위)·통화·텔레그램(자기 원문 화면) 밖의 종류도 연 원문 자리에서 찾은 낱말을 칠하고 보이게 맞춘다.
-    if (mine === opening && !['team', 'calls', 'telegram'].includes(target.view)) void revealFound(find.words, {also: find.also, view: target.view});
+    // S71-15: 조직 기록(위)·통화(자기 원문 화면) 밖의 종류도 연 원문 자리에서 찾은 낱말을 칠하고 보이게 맞춘다.
+    if (mine === opening && !['team', 'calls'].includes(target.view)) void revealFound(find.words, {also: find.also, view: target.view});
   } catch (e) { console.error('search open', e?.name || 'Error'); }
 }
 

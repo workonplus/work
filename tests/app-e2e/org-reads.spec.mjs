@@ -7,8 +7,6 @@ import { noAhead } from './helpers/no-ahead.mjs';
 import { appOrigin } from './helpers/test-origin.mjs';
 import { restRows } from './helpers/rest-table.mjs';
 import { orgReadTables } from './helpers/org-reads-data.mjs';
-import { quietWhole } from './helpers/org-quiet-whole.mjs';
-import { headParts, daysText } from '../../app/org-quiet-model.mjs';
 import { collectRecords } from '../../app/org-key-people-model.mjs';
 import { addDays, telegramLines, applyCallEdit } from '../../app/feed-model.mjs';
 import { senderShown } from '../../app/tg-sender-model.mjs';
@@ -17,7 +15,7 @@ import { senderShown } from '../../app/tg-sender-model.mjs';
 // ① 요청 수가 한도를 넘지 않고 ② 맨 아래 [주요 인물]은 가까이 갔을 때만 읽고 ③ 보이는 줄은 전부 받아 거르던 때와 같다.
 // 서버 흉내는 주소의 조건을 그대로 지키고 한 번에 1000줄까지만 준다(helpers/rest-table.mjs). 다른 화면 미리 열기는 끈다 — 이 화면의 읽기만 센다.
 test.beforeEach(({page}) => noAhead(page));
-const TOP = 40; // 첫 열기(목록 + 오른쪽 상세 또는 폰 상세 창, '연락 없는 조직' 줄까지)의 모든 서버 요청
+const TOP = 40; // 첫 열기(목록 + 오른쪽 상세 또는 폰 상세 창)의 모든 서버 요청
 async function start(page, width, {fail = null} = {}) {
   const errors = []; page.on('pageerror', e => errors.push(e.message));
   await page.setViewportSize({width, height: 900});
@@ -35,7 +33,7 @@ async function start(page, width, {fail = null} = {}) {
   await signInWithSession(page); await homeTodayShown(page); await calm({server});
   return {server, errors, asks, tables, today, of: re => asks.filter(a => re.test(a))};
 }
-// 요청이 더 나가지 않을 때까지: 답을 기다리는 요청이 없고 마지막 답 뒤로 CALM_MS 동안 새 요청이 없다('연락 없는 조직'은 화면 읽기가 끝난 뒤 조금 있다가 시작한다).
+// 요청이 더 나가지 않을 때까지: 답을 기다리는 요청이 없고 마지막 답 뒤로 CALM_MS 동안 새 요청이 없다.
 const CALM_MS = 1200;
 const calm = s => expect.poll(() => s.server.pending === 0 && Date.now() - s.server.last > CALM_MS, {timeout: 10000}).toBe(true);
 const firstOrg = page => page.locator('#soOrganizationList [data-so-org]').first();
@@ -52,7 +50,7 @@ const nowPeople = (s, org) => s.tables.app_org_key_people.filter(p => p.organiza
 function wantRecords(s, org) {
   const t = s.tables, since = addDays(s.today, -120), live = r => r.day >= since && !r.hidden_at, edits = new Map(t.app_call_edits.map(e => [e.call_id, e.vals]));
   return collectRecords({people: nowPeople(s, org), calls: withEdits(t.app_feed_items.filter(r => r.source === 'call' && live(r)), edits), personal: withEdits(t.app_call_personal.filter(live), edits), telegram: t.app_feed_items.filter(r => r.source === 'telegram' && live(r)),
-    senders: {senders: t.app_tg_senders, links: t.app_tg_day_senders}, meetings: t.app_meetings, rooms: new Map(t.app_feed_rooms.map(r => [r.room_key, r])), since}).map(r => r.text);
+    senders: {senders: t.app_tg_senders, links: t.app_tg_day_senders}, meetings: t.app_meetings, since}).map(r => r.text);
 }
 
 for (const width of [1280, 412]) {
@@ -79,41 +77,24 @@ for (const width of [1280, 412]) {
   });
 }
 
-test("'연락 없는 조직' 줄은 전부 읽어 세던 때와 같은 조직·날 수", async ({page}) => {
-  const s = await start(page, 1280);
-  s.tables.app_feed_items = s.tables.app_feed_items.filter(r => r.source !== 'call' || r.day < addDays(s.today, -50));
-  s.tables.app_tg_day_senders = s.tables.app_tg_day_senders.filter(l => l.label === 'A' || l.day < addDays(s.today, -30)); // 요즘 한 달은 내가 말한 날이 없다
-  s.tables.app_feed_rooms.forEach(r => { r.chat_kind = 'group'; });
-  await openTeam(page, s, 1280);
-  const want = quietWhole(s.tables, 3, s.today), {shown, more} = headParts(want.rows);
-  expect(want.rows.length).toBeGreaterThan(3);
-  await expect(page.locator('[data-team-quiet] .oq-text')).toHaveText(`3주째 연락 없음: ${shown.map(r => `${r.name} ${daysText(r)}`).join(' · ')} 외 ${more}곳`);
-});
-
 test('이름표 읽기가 실패하면 [주요 인물]은 없는 척하지 않고 알린다', async ({page}) => {
   const s = await start(page, 1280, {fail: url => /app_tg_day_senders$/.test(url.pathname)});
   await openTeam(page, s, 1280);
-  await expect(page.locator('[data-team-quiet] .oq-line')).toHaveCount(0); // 틀린 '연락 없음'을 보이지 않는다
   await page.locator('#wdMore').scrollIntoViewIfNeeded();
   await expect(page.locator('#wdPeople')).toContainText('일부 기록을 불러오지 못했어요.');
 });
 
-for (const width of [1280, 412]) test(`텔레그램 소식: 원문을 펼친 날의 이름표만 읽고, 이름은 처음부터 그 이름으로 보인다 ${width}`, async ({page}) => {
+for (const width of [1280, 412]) test(`쌓인 텔레그램 원문 창: 그 방·그날 이름표만 읽고, 이름은 처음부터 그 이름으로 보인다. 원문은 펼친 것만 ${width}`, async ({page}) => {
   const s = await start(page, width), t = s.tables;
   const day = addDays(s.today, -1), item = t.app_feed_items.find(r => r.source === 'telegram' && r.day === day && !r.hidden_at), links = t.app_tg_day_senders.filter(l => l.day === day && l.room_key === item.room_key);
-  await page.evaluate(() => window.KPTUViewLoader.load('telegram'));
-  await calm(s); s.asks.length = 0;
-  await page.evaluate(async r => { window.KPTURouter.go('telegram'); await window.KPTUTelegramFeed.show(r.room_key, r.day); }, item);
-  const box = page.locator(`#tgDetail [data-tg-di="${item.id}"]`); await expect(box).toBeVisible();
-  await calm(s);
-  expect(s.of(/app_tg_day_senders\?/)).toEqual([]);
-  await box.locator('[data-tg-open]').first().click();
-  const raw = box.locator('[data-tg-raw]'); await expect(raw).toBeVisible();
+  s.asks.length = 0;
+  await page.evaluate(id => import('./source-open.js').then(m => m.openTelegramItem(id)), item.id);
+  const raw = page.locator(`#tgSourceSheet [data-tgs-item="${item.id}"] [data-tgs-raw]`); await expect(raw).toBeVisible();
   const nameOf = l => senderShown(t.app_tg_senders.find(x => x.id === links.find(k => k.label === l.who)?.sender_id), l.who).text;
   const first = await raw.innerText(); // 그려진 첫 모양에 이미 이름이 있다
   for (const l of telegramLines(item.raw_text)) expect(first).toContain(nameOf(l));
   await calm(s);
-  const asked = s.of(/app_tg_day_senders\?/); expect(asked[0]).toContain(`day.in.(${day})`);
-  expect(asked.length, '그날 것 + 이름 없는 사람이 있을 때 칩 재료 한 쪽').toBeLessThanOrEqual(2);
+  const asked = s.of(/app_tg_day_senders\?/); expect(asked.length).toBe(1); expect(asked[0]).toContain(`day.in.(${day})`);
+  expect(s.of(/app_feed_items\?.*raw_text/).length, '원문은 연 기록 하나만').toBe(1);
   expect(s.errors).toEqual([]);
 });

@@ -9,7 +9,7 @@ import {measureSettle, slowServer} from './helpers/layout-settle.mjs';
 // 화면 표: 아직 첫 그림 뒤에 움직이는 화면은 표에 없다 — PR 본문 '화면 전수 표'의 다음 PR(일정·달력·사업 관리·잊지 말기·파일·읽을 거리)에서 고치며 더한다.
 const SCREENS = [
   {view: 'home'}, {view: 'note'}, {view: 'tasks', narrow: true}, {view: 'team'}, {view: 'library'}, {view: 'reading'},
-  {view: 'calls'}, {view: 'telegram'}, {view: 'photos'}, {view: 'arsenal'}, {view: 'profile', go: true},
+  {view: 'calls'}, {view: 'photos'}, {view: 'arsenal'}, {view: 'profile', go: true},
   {view: 'diary', wide: true},
 ];
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';

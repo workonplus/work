@@ -16,7 +16,7 @@
   // UPDATE-기록숨김(2026-11-28 사용자 결정 "업데이트 기록 별도로 불필요. 업데이트 소식이면 족함. 일단 숨겨놔요"): 운영자 '업데이트 기록' 화면 입구를 뺐다.
   //   옛 ?view=updates·go('updates')는 홈을 연다. 화면 코드(release-notes-ui.js)·서버·기록 파일·자동 보내기는 그대로다.
   //   다시 켤 때: 아래와 view-loader.js VIEW_ALIAS의 updates:'home'을 지우고 topbar-actions.js의 UPDATES_LOG_ENTRY를 true로.
-  const VIEW_ALIAS={updates:'home',help:'home',ledger:'home',reference:'team','hwp-lab':'hwp',reports:'meetings',media:'library',projects:'meetings',news:'outside',now:'outside',journal:'home',pages:'basket',brief:'files'};
+  const VIEW_ALIAS={updates:'home',help:'home',ledger:'home',reference:'team','hwp-lab':'hwp',reports:'meetings',media:'library',projects:'meetings',news:'outside',now:'outside',journal:'home',pages:'basket',brief:'files',telegram:'home'};
   // V93-FT1(2026-12-09 사용자 결정 "자료요약 탭은 파일 메뉴 안에서 삭제"): 옛 [브리핑 룸]·[자료 요약] 주소(?view=brief)는 [파일] 화면을 연다(SUMMARY-자료요약노트 ③에서는 노트 '자료 요약' 폴더였다).
   //   노트의 '자료 요약' 폴더는 노트 화면 폴더 목록에 그대로 있다.
   const ALIAS_SUB={pages:'note'};
@@ -48,9 +48,9 @@
   // with setPlace (replaceState: no history entry of its own, so Back still goes to the previous screen); the screen reads them back
   // with place(view) when it is entered. A step to another screen or side drops them (each screen starts fresh), a reload keeps them.
   // Nothing is stored anywhere else (no device storage, no new server state).
-  const PLACE_PARAMS={lock:['for','renew'],meetings:['areas','chip','report'],basket:['note','doc','folder','nv'],wardrobe:['cloth','outfit'],goals:['goal'],plants:['plant','map'],occasions:['ov','of','occ'],mind:['ms'],library:['folder'],diary:['day'],review:['rp','rv'],home:['day'],weekly:['day'],calendar:['date'],tasks:['task'],team:['org'],calls:['box','call'],photos:['tab','pf'],telegram:['by','room','rday'],files:['at','shelf'],arsenal:['match'],outside:['item'],help:['topic'],reading:['tab','folder','read']};
-  // 옛 자리 칸: 이제 어느 화면도 쓰지 않지만 옛 주소에 남아 있을 수 있는 이름(화면을 바꿀 때 지운다). mode = 옛 홈 [주간 정리](NAV-조직사업합침).
-  const RETIRED_PLACE_KEYS=['mode'];
+  const PLACE_PARAMS={lock:['for','renew'],meetings:['areas','chip','report'],basket:['note','doc','folder','nv'],wardrobe:['cloth','outfit'],goals:['goal'],plants:['plant','map'],occasions:['ov','of','occ'],mind:['ms'],library:['folder'],diary:['day'],review:['rp','rv'],home:['day'],weekly:['day'],calendar:['date'],tasks:['task'],team:['org'],calls:['box','call'],photos:['tab','pf'],files:['at','shelf'],arsenal:['match'],outside:['item'],help:['topic'],reading:['tab','folder','read']};
+  // 옛 자리 칸: 이제 어느 화면도 쓰지 않지만 옛 주소에 남아 있을 수 있는 이름(화면을 바꿀 때 지운다). mode = 옛 홈 [주간 정리](NAV-조직사업합침), by·room·rday = 옛 텔레그램 소식(요청 5420).
+  const RETIRED_PLACE_KEYS=['mode','by','room','rday'];
   const PLACE_KEYS=[...new Set([...Object.values(PLACE_PARAMS).flat(),...RETIRED_PLACE_KEYS])];
   const PLACE_VALUE=/^[A-Za-z0-9_.:-]{1,80}$/;
   const subName=(view,sub)=>SUB_PARAMS[view]?.values.includes(sub)?sub:null;
@@ -527,9 +527,9 @@
     history.go(at-entry.index);
   }
   let pickLeft=null;
-  // FORGET-원문열기·뒤로가기: one way for a line on one screen to open its source on another screen (a call, a telegram day, a record).
+  // FORGET-원문열기·뒤로가기: one way for a line on one screen to open its source on another screen (a call, a record).
   // openFrom(view, open) loads the screen, steps to it with its own history entry, then runs open() (the screen's own opener).
-  // The first detail opened there as a layer (phone call detail, telegram day, an update, a task) or as a window (.modal of
+  // The first detail opened there as a layer (phone call detail, an update, a task) or as a window (.modal of
   // mobile-modal-history.js: an organization, a meeting) takes that same entry instead of adding one more, so one Back (Android,
   // browser, PWA or the screen's ‹) returns to the screen the line was on. Coming back, that screen gets its scroll position again
   // (rememberScroll / restoreScroll below) and is told source 'popstate', so it keeps its view and filters.

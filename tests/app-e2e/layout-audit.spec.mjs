@@ -30,7 +30,6 @@ const SCREENS = [
   ['읽을 거리', view('outside')],
   ['저장한 글', view('reading')],
   ['통화', view('calls')],
-  ['텔레그램 소식', view('telegram')],
   ['아스날', view('arsenal')],
   ['사진', view('photos')],
   ['메뉴', async page => { const w = page.viewportSize().width; if (w <= 760) await page.locator('#mobileMenuTab').click(); else await page.locator('#appView>.app-topline [data-account-open]:visible').first().click(); await page.waitForTimeout(300); }],

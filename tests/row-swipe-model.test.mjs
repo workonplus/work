@@ -1,9 +1,8 @@
-// UI-목록밀기: 폰 목록 줄 밀기의 셈(row-swipe-model.mjs)과 공용 연결(정리함·노트·챙길 것·할 일, 텔레그램과 같은 손동작 기준).
+// UI-목록밀기: 폰 목록 줄 밀기의 셈(row-swipe-model.mjs)과 공용 연결(정리함·노트·챙길 것·할 일).
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {readFileSync} from 'node:fs';
 import {swipeIntent, swipeEdge, rowOffset, rowSettle, openOffset, SWIPE_BTN, endCells, sides, cellWidth, isDanger, pickedLabel, SWIPE_END_MAX} from '../app/row-swipe-model.mjs';
-import * as tg from '../app/tg-day-model.mjs';
 const read = f => readFileSync(new URL('../app/' + f, import.meta.url), 'utf8');
 
 test('가로로 충분히 민 뒤에만 밀기(세로 스크롤과 구분), 왼쪽 가장자리 시작만 무시', () => {
@@ -14,9 +13,6 @@ test('가로로 충분히 민 뒤에만 밀기(세로 스크롤과 구분), 왼�
   assert.equal(swipeEdge(10, 412), true); assert.equal(swipeEdge(23, 412), true); assert.equal(swipeEdge(24, 412), false); assert.equal(swipeEdge(200, 412), false);
   // S68-53: 오른쪽 끝(⋯ 단추 자리)에서 시작한 왼쪽 밀기도 줄 밀기다.
   assert.equal(swipeEdge(392, 412), false); assert.equal(swipeEdge(406, 412), false); assert.equal(swipeEdge(411, 412), false); assert.equal(swipeEdge(370, 390), false);
-});
-test('텔레그램 소식 밀기와 같은 기준을 쓴다', () => {
-  assert.equal(tg.swipeIntent, swipeIntent); assert.equal(tg.swipeEdge, swipeEdge); assert.equal(tg.SWIPE_BTN, SWIPE_BTN);
 });
 test('버튼 없는 쪽으로는 움직이지 않고, 줄 폭보다 더 가지 않는다', () => {
   assert.equal(rowOffset(-80, 0, {start:true, end:false}, 400), 0);

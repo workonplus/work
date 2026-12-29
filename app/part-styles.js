@@ -45,6 +45,7 @@ export const PART_STYLES = Object.freeze({
   'link-map': ['./link-line.css', './link-map.css'],
   'lock-pad': ['./lock.css'],
   'trash-row': ['./trash-row.css'],
+  'tg-source-window': ['./tg-source.css'], // 쌓인 텔레그램 기록 보기 창(밑줄·메모·찾기·그날 줄 어디서 열어도)
   'promise-history': ['./promise-history.css'], // 약속 이력 한 장(잊지 말기·그날 줄·조직 '지금' 어디서 열어도)
   'day-record-line': ['./day-record-line.css'], // 그날 기록 한 줄(돌아보기 '그날' 펼침·일기 [이 날 기록])
   'voice-write': ['./voice-write.css'], // REC-말로남기기: '말로 남기기' 아래 판(홈·위젯·바로가기 어디서 열어도)

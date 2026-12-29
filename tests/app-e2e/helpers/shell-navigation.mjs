@@ -77,7 +77,7 @@ export async function clickView(page,view){
     const tabs=document.querySelector('.mobile-tabs');
     return !tabs||getComputedStyle(tabs).display===(innerWidth<=760?'grid':'none');
   });
-  if(!['home','basket','calls','telegram','projects','hwp'].includes(view))await spreadNav(page); // 왼쪽 메뉴에 줄이 없는 화면은 펼치지 않는다
+  if(!['home','basket','calls','projects','hwp'].includes(view))await spreadNav(page); // 왼쪽 메뉴에 줄이 없는 화면은 펼치지 않는다
   // NAV-조직사업합침(2026-11-28): [사업 관리]·[주간 보고]는 메뉴가 아니라 [조직·사업] 안 큰 탭이다. 이미 [조직·사업] 안(조직 관리·사업 관리·주간 보고)이면
   // 그 화면 탭 줄을 누른다(기록 한 칸). 밖이면 다른 화면의 바로 가기 링크(홈 줄·검색 결과 등)와 같은 한 걸음 길(openView — 처음 받기 기다림 포함, 기록 한 칸)로
   // 연다 — 메뉴 → 탭 두 걸음 길 자체는 tests/app-e2e/nav-org-biz-merge.spec.mjs가 지킨다.
@@ -90,12 +90,12 @@ export async function clickView(page,view){
     await page.waitForFunction(v=>window.KPTURouter?.current===v&&!document.getElementById((window.KPTURouter.panelOf?.(v)?.id)||(v+'View'))?.classList.contains('hidden'),view);
     return;
   }
-  // NAV-프로필안수집(2026-11-29): [통화]·[텔레그램 소식]은 메뉴·계정 메뉴 줄이 아니라 내 프로필 화면 안 묶음 '소식'의 줄이다.
+  // NAV-프로필안수집(2026-11-29): [통화]는 메뉴·계정 메뉴 줄이 아니라 내 프로필 화면 안 줄이다.
   // 여기서는 그 줄을 누른 것과 같은 한 걸음 길(openView — 처음 받기 기다림 포함, 기록 한 칸)로 연다(내 프로필 화면의 백업·드라이브 칸까지
   // 매 시험 가짜 서버가 받을 필요가 없게). 내 프로필 → 줄 두 걸음 길 자체는 tests/app-e2e/profile-holds-feeds.spec.mjs가 지키고, 그 길은 openProfileRow.
   // 옛 판 화면(비교용 main 기준 페이지)에는 이 길이 없다 — 새 메뉴 표시([data-menu-id])가 있을 때만.
   const newMenu=await page.locator('#appView [data-menu-id]').count()>0;
-  if(newMenu&&['calls','telegram'].includes(view)){
+  if(newMenu&&view==='calls'){
     if(await page.locator('#mobileMenu:not([hidden])').count())await page.keyboard.press('Escape');
     await page.evaluate(v=>(window.KPTUDeferredFeatures?.openView?.(v)??window.KPTURouter.go(v,{source:'delegated'})),view);
     await page.waitForFunction(v=>window.KPTURouter?.current===v&&!document.getElementById(v+'View')?.classList.contains('hidden'),view);
@@ -256,16 +256,16 @@ export async function pickRead(page,view){
 }
 
 // NAV-파일·읽기합침: 폰 [메뉴] 창이 열린 채 옛 메뉴 칸 이름으로 화면을 여는 시험의 한 길. 옛 칸(저장한 글·읽을 거리·아스날·자료실)은 [읽기]·[파일] 칸 → 하위 탭,
-// 통화·텔레그램 소식은 창을 닫고 내 프로필 줄과 같은 한 걸음 길(clickView), 나머지는 창의 그 이름 칸.
+// 통화는 창을 닫고 내 프로필 줄과 같은 한 걸음 길(clickView), 나머지는 창의 그 이름 칸.
 export async function clickSheetItem(page,name){
   const sub={'저장한 글':'reading','읽을 거리':'outside','아스날':'arsenal','자료실':'library','업무 자료':'library'}[name];
   if(sub)return clickSheetSub(page,sub);
-  const acct={'통화':'calls','텔레그램 소식':'telegram'}[name];
+  const acct={'통화':'calls'}[name];
   if(acct){await page.keyboard.press('Escape');await page.locator('#mobileMenu').waitFor({state:'hidden'});return clickView(page,acct);}
   await page.locator('#mobileMenu nav button:visible',{hasText:name}).click();
 }
 
-// NAV-프로필안수집: 내 프로필 화면 '소식' 묶음의 줄([통화 ›]·[텔레그램 소식 ›])로 그 화면을 여는 사람의 길. 이미 내 프로필 첫 화면이면 줄만 누른다.
+// NAV-프로필안수집: 내 프로필 화면 안 줄([통화 ›])로 그 화면을 여는 사람의 길. 이미 내 프로필 첫 화면이면 줄만 누른다.
 export async function openProfileRow(page,view){
   const row=page.locator(`#psRoot [data-ps-goto="${view}"]`);
   if(!await row.isVisible().catch(()=>false)){

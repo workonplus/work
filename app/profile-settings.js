@@ -53,7 +53,7 @@ function keepIconRow(root){
   iconRow=slot;
   void import('./app-icon-picker.js').then(m=>m.mountAppIconPicker(slot.querySelector('[data-ps-icon-pick]'),{onSummary:()=>renderRoot()})).catch(e=>{iconRow=null;console.error('profile icon',e?.name||'Error')});
 }
-// NAV-프로필안수집(2026-11-29 19:59 사용자 "통화 텔레그램 소식은 아예 내 프로필을 누르면 나오게 하라는 말"): 묶음 '소식' 안 줄 [통화 ›][텔레그램 소식 ›].
+// NAV-프로필안수집(2026-11-29 19:59 사용자 "통화 텔레그램 소식은 아예 내 프로필을 누르면 나오게 하라는 말"): 줄 [통화 ›](텔레그램 소식 줄은 요청 5420으로 화면째 없앰).
 // 계정 메뉴(폰 [메뉴] 창·PC 계정 메뉴)에는 없고 여기에만 있다. 줄 목록은 메뉴 모델 한 곳(menu-model.mjs PROFILE_VIEWS)이 정하고,
 // 서버 허용 표(app_my_features)에 그 키가 있는 사람에게만 줄이 있다(숨김이 아니라 목록에서 빼기 — 화면·데이터는 서버가 같은 표로 거절).
 // feeds=null: 아직 기능 목록을 못 받음. 그동안 첫 화면을 그리지 않는다(받은 뒤 한 번에 — 묶음이 나중에 끼어들지 않게). 못 읽으면 빈 목록으로 그린다.
@@ -66,7 +66,7 @@ async function loadFeeds(){
   }catch{feeds=[]}
   renderRoot();
 }
-// 운영자 전용 항목 배경색(2026-12-09): 운영자 기능 키로만 켜지는 줄(통화·텔레그램 소식·블로그)에 공용 표시(ops-mark.mjs)를 붙인다.
+// 운영자 전용 항목 배경색(2026-12-09): 운영자 기능 키로만 켜지는 줄(통화·블로그)에 공용 표시(ops-mark.mjs)를 붙인다.
 const feedAttrs=v=>({'data-ps-goto':v.view,...(ops?.isOpsEntry(v)?{class:ops.OPS_CLASS}:{})});
 const pageHtml=key=>`<div class="sl-page ps-page" data-ps-page="${key}" hidden aria-label="${titleOf(key)}"><div class="sl-page-head"><button type="button" class="icon-btn sl-back" data-ps-back aria-label="뒤로">‹</button><h2 class="sl-page-title">${titleOf(key)}</h2></div>${pageBody(key)}</div>`;
 const pageBody=key=>PAGE_BODY[key]||'';
@@ -99,7 +99,7 @@ function renderRoot(){
     +sl.groupHtml([iconRowHtml(),nav('home',text('home')),nav('edit',text('edit')),nav('push',text('push')),sl.navRow({label:'잠금',attrs:{'data-ps-goto':'lock'}})],{title:'앱'}) // 요청 4315: 계정 메뉴의 [잠금]을 옮김(?view=lock 그대로)
     +sl.groupHtml([nav('backup',text('backup')),show('drive')&&nav('drive',text('drive')),show('mcp')&&nav('mcp',text('mcp')),show('tgsend')&&nav('tgsend',text('tgsend')),show('tgbot')&&nav('tgbot',text('tgbot'))],{title:'자료'})
     +sl.groupHtml([show('weekly')&&nav('weekly',text('weekly'))],{title:'업무'})
-    +sl.groupHtml(feeds.filter(v=>v.view!=='blog').map(v=>sl.navRow({label:v.label,attrs:feedAttrs(v)})),{title:'소식'})
+    +sl.groupHtml(feeds.filter(v=>v.view!=='blog').map(v=>sl.navRow({label:v.label,attrs:feedAttrs(v)})))
     +sl.groupHtml(feeds.filter(v=>v.view==='blog').map(v=>sl.navRow({label:v.label,attrs:feedAttrs(v)})),{title:'블로그'})
     +sl.groupHtml([nav('account',''),show('status')&&nav('status','')])
     // MENU-폰막대(요청 4123번, 2026-12-11 사용자 "로그아웃은 둘 다에서 프로필 안으로 넣어"): 로그아웃은 내 프로필 맨 아래 따로 떨어진 묶음 한 줄.
@@ -163,7 +163,7 @@ const affilValue=()=>($('#psAffil')?.value||'').replace(/\s+/g,' ').trim();
 const FIELDS=[['#psName','name'],['#psAffil','affil']];
 async function load(){
   if(!user&&!(await context()))return false;
-  // 휴대폰 알림으로 바로 연 '텔레그램 보내기' 장(10분 안에 확인)은 이름·소식 읽기를 기다리지 않고 먼저 읽는다.
+  // 휴대폰 알림으로 바로 연 '텔레그램 보내기' 장(10분 안에 확인)은 이름·기능 읽기를 기다리지 않고 먼저 읽는다.
   const tgFirst=page==='tgsend'?loadTgSend():null;
   const reading=Promise.all([api(`/rest/v1/app_profiles?user_id=eq.${user.id}&select=user_id,display_name,union_name,department_name,job_title&limit=1`),loadFeeds()]);
   if(!summaries.status.known)statusMount?.refresh();
@@ -282,7 +282,7 @@ function bind(){
   view?.addEventListener('click',e=>{
     const open=e.target.closest?.('[data-ps-open]');
     if(open){openPage(open.dataset.psOpen);return}
-    // 소식 줄: 메뉴 칸과 같은 길(처음 받기 기다림 줄·실패 줄 [다시], loader-v2.js openView)로 그 화면. 라우터가 한 걸음 쌓으므로 뒤로가기는 내 프로필.
+    // 통화 줄: 메뉴 칸과 같은 길(처음 받기 기다림 줄·실패 줄 [다시], loader-v2.js openView)로 그 화면. 라우터가 한 걸음 쌓으므로 뒤로가기는 내 프로필.
     const go=e.target.closest?.('[data-ps-goto]');
     if(go){const view=go.dataset.psGoto,openView=window.KPTUDeferredFeatures?.openView;if(openView)void openView(view);else window.KPTURouter?.go(view,{source:'delegated'});return}
     if(e.target.closest?.('[data-ps-back]'))leavePage();

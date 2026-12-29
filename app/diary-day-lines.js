@@ -6,7 +6,7 @@
 // - 읽기를 모두 받은 뒤 한 번에 그린다(늦게 온 일정이 끼어들며 줄이 밀리지 않게). 받는 동안은 회색 빈 줄(빈 날 '없음'과 다름).
 // - 한 번 받은 날은 이 접속 동안 메모리에 둔다(같은 날을 다시 열어도 다시 받지 않는다. 오늘은 5분, 일기가 바뀐 날은 다시 받는다). 기기 저장 없음.
 // - 종류 줄: 글자만(공용 ④ button.ds-chip — 고른 것 굵게 + 아래 짧은 줄). [전체] 또는 종류 하나. 고른 종류는 이 접속 동안만 기억한다.
-// - 줄을 누르면 원래 화면(일정·사업 보고·조직 기록은 이 화면 위 창, 통화·텔레그램·노트·할 일은 그 화면으로 — 뒤로가기 한 번이면 이 날 이 줄).
+// - 줄을 누르면 원래 화면(일정·사업 보고·조직 기록·텔레그램은 이 화면 위 창, 통화·노트·할 일은 그 화면으로 — 뒤로가기 한 번이면 이 날 이 줄).
 //   원장(사건·결정)·사업 기록 줄·업데이트는 보기만: 누르면 그 자리에서 펼친다(원장 화면·고치기 칸은 없다, AGENTS.md 2절).
 //   약속 줄은 잊지 말기 '지난 약속'과 같이 누르면 약속 이력 한 장(요청 4696번), 펼치기는 줄 끝 표시.
 import {timelineLines, groupCounts, visibleLines} from './day-timeline-model.mjs';
@@ -22,7 +22,7 @@ const KEEP_DAYS = 14, TODAY_MS = 5 * 60 * 1000, TASKS_MS = 5 * 60 * 1000;
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // 이 화면 위에 창으로 여는 종류와 다른 화면으로 가는 종류. 그 밖(원장·사업 기록 줄·업데이트)은 여는 화면이 없어 그 자리에서 펼치기만 한다.
 const OPENS = new Set(['habit', 'diary', 'photo', 'event', 'task', 'report', 'org', 'call', 'telegram', 'note', 'mind']);
-const LEAVES = new Set(['habit', 'task', 'call', 'telegram', 'note', 'mind']);
+const LEAVES = new Set(['habit', 'task', 'call', 'note', 'mind']);
 
 /**
  * ctx: {rt, owner(): 주인 열쇠, today(): 오늘 날짜, showText(): [글] 탭으로, moveDay(step): 전날(-1)·다음 날(1), note(text): 한 줄 알림,

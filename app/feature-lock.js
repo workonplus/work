@@ -3,12 +3,13 @@
 // 이 모듈은 '지금 이 화면을 열어도 되나'만 답한다. 라우터 go()와 화면 불러오기(view-loader load)가 화면 프로그램을 받기 전에 묻고,
 // 잠겼으면 잠금 화면(?view=lock, lock-ui.js가 유일한 renderer)으로 보낸다 — 잠긴 화면의 자료는 불러오지도 그리지도 않는다.
 // 풀림 상태·설정은 이 탭 메모리에만 둔다(새로고침·앱 다시 열기 = 다시 잠김). 브라우저 저장소에 PIN·풀림 상태를 두지 않는다.
+// telegram은 화면이 아니라 쌓인 텔레그램 기록(밑줄·메모·그날 줄·원문 창)의 잠금 이름이다(요청 5420).
 const LOCKABLE = { diary: 'diary', review: 'diary', photos: 'photos', calls: 'calls', telegram: 'telegram' };
 // S69-08 앱 전체 잠금(설계 9절): 'app'은 화면 하나가 아니라 앱 전체다. 켜 두면 잠금 화면 말고는 어떤 화면도 열지 않는다.
 // 풀림은 같은 PIN 한 번(기능 잠금과 함께 풀림), 다시 잠그기는 같은 설정이지만 시계는 따로다 — 앱 전체는 앱을 떠난 때(화면 숨김)부터 잰다.
 const APP = 'app';
 const KNOWN = new Set([APP, ...Object.values(LOCKABLE)]);
-export const FEATURE_NAMES = { app: '앱 전체', diary: '일기', photos: '사진', calls: '통화', telegram: '텔레그램 소식' };
+export const FEATURE_NAMES = { app: '앱 전체', diary: '일기', photos: '사진', calls: '통화', telegram: '텔레그램' };
 export const RELOCK = [['now', '바로'], ['5m', '5분'], ['30m', '30분'], ['close', '앱 닫을 때']];
 const RELOCK_MS = { '5m': 5 * 60 * 1000, '30m': 30 * 60 * 1000 };
 
@@ -205,7 +206,7 @@ export function openHere() {
   changed();
 }
 const hereTitle = value => value === 'notes' ? '노트 잠김'
-  : `${String(value || '').split(/\s+/).filter(f => LOCKABLE[f]).map(f => FEATURE_NAMES[f]).join('·').replace('통화·텔레그램 소식', '통화·텔레그램')} 잠김`.trim();
+  : `${String(value || '').split(/\s+/).filter(f => LOCKABLE[f]).map(f => FEATURE_NAMES[f]).join('·')} 잠김`.trim();
 export function askHere({ title = '잠김', from = null } = {}) {
   void import('./lock-pad.js').then(m => m.unlockHere({ title, from })).catch(error => console.warn('lock pad load', error?.message || 'error'));
 }

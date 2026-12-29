@@ -177,23 +177,18 @@ for (const width of [390, 1280]) {
     expect(errors).toEqual([]);
   });
 
-  test(`텔레그램 소식 원문 아래 메모 → 노트 [메모]에 '텔레그램' → 누르면 그 방·날·소식 원문이 열리고 그 메모로 (${width})`, async ({ page }) => {
+  test(`텔레그램 소식 원문 아래 메모 → 노트 [메모]에 '텔레그램' → 누르면 지금 화면 위 원문 창이 열리고 그 메모로 (${width})`, async ({ page }) => {
     const { errors, memos } = await fixture(page, width);
     await page.evaluate(id => import('./source-open.js').then(m => m.openTelegramItem(id)), T.a1);
-    await expect(page.locator('#telegramView')).toBeVisible();
-    const box = page.locator(`#tgDetail [data-memo-host="telegram:${T.a1}"]`);
+    const box = page.locator(`#tgSourceSheet [data-memo-host="telegram:${T.a1}"]`);
     await expect(box).toBeVisible();
     await leave(page, box, '소식에 남긴 메모', width);
     expect(memos.posts).toEqual([{ workspace_id: 'w', target_type: 'telegram', target_id: T.a1, target_title: '가상지부 단톡 · 가상 교섭 다음 주 화요일로 미뤄짐. 서면 회신 월요일까지.', body: '소식에 남긴 메모' }]);
-    // 소식을 접으면 메모 칸도 접히고, 다시 펼치면 같은 메모가 그대로.
-    await tap(page, page.locator(`#tgDetail [data-tg-open="${T.a1}"]`), width);
-    await expect(box).toHaveCount(0);
-    await tap(page, page.locator(`#tgDetail [data-tg-open="${T.a1}"]`), width);
-    await expect(page.locator(`#tgDetail [data-memo-host="telegram:${T.a1}"] [data-cm-count]`)).toHaveText('메모 1');
+    await page.locator('#tgSourceSheet [data-tgs-close]').click();
+    await expect(page.locator('#tgSourceSheet')).toHaveCount(0);
 
     await fromCollection(page, width, { src: '텔레그램', title: '가상지부 단톡', body: '소식에 남긴 메모' });
-    await expect(page.locator('#telegramView')).toBeVisible();
-    await expect(flashed(page.locator(`#tgDetail [data-memo-host="telegram:${T.a1}"]`), '소식에 남긴 메모')).toHaveCount(1);
+    await expect(flashed(page.locator(`#tgSourceSheet [data-memo-host="telegram:${T.a1}"]`), '소식에 남긴 메모')).toHaveCount(1);
     expect(errors).toEqual([]);
   });
 }

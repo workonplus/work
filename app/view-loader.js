@@ -41,7 +41,6 @@ const routeStyles={
   settings:['./settings-view.css','./ui-standard.css'],
   search:['./filter-chips.css','./global-search.css','./folder-look.css','./folder-tree.css','./ui-standard.css'],
   calls:['./choice-sheet.css','./feed.css','./area-org-picker.css','./ui-standard.css'],
-  telegram:['./choice-sheet.css','./feed.css','./row-swipe.css','./od-link.css','./area-org-picker.css','./folder-look.css','./folder-tree.css','./news-mark-rows.css','./memo-thread.css','./ui-standard.css'],
   photos:['./diary.css','./od-link.css','./source-chips.css','./photos.css','./folder-tree.css','./folder-look.css','./basket-picker.css','./folder-dest-sheet.css','./ui-standard.css'],
   arsenal:['./arsenal.css','./ui-standard.css'],
   // LIFE-L1: [생활] 세 칸(습관·옷장·식물) — 습관은 홈 습관 시트와 같은 카드 모양(habit-view·home-repeat)
@@ -207,10 +206,9 @@ async function hwpLab(){ await module('./hwp-lab.js','__KPTU_HWP_LAB_READY__'); 
 async function profile(){ await organizationOrder(); await module('./profile-settings.js','__KPTU_PROFILE_SETTINGS_READY__'); return {ok:true} }
 // SEARCH-전체검색: 상단 줄 검색칸·결과 창·검색 결과 화면(?view=search)·폰 메뉴 검색 입구. loader-v2가 첫 화면 뒤에 한 번 불러온다.
 async function search(){ await module('./global-search.js','__KPTU_GLOBAL_SEARCH_READY__'); return {ok:true} }
-// CALL-통화메뉴·TG-소식메뉴: [통화](?view=calls)·[텔레그램 소식](?view=telegram), 사이드바 맨 아래·폰 메뉴 판. loadAll에 넣지 않고 열 때만 불러온다.
-// DEBT-RENDER ①: 첫 목록을 받아 그린 뒤 보인다(첫 그림 약속 __KPTU_CALLS_READY__·__KPTU_TELEGRAM_READY__).
+// CALL-통화메뉴: [통화](?view=calls, 내 프로필 안 줄). loadAll에 넣지 않고 열 때만 불러온다.
+// DEBT-RENDER ①: 첫 목록을 받아 그린 뒤 보인다(첫 그림 약속 __KPTU_CALLS_READY__).
 async function calls(){ await organizationOrder(); await screen('./call-feed.js','__KPTU_CALLS_READY__'); return {ok:true} }
-async function telegram(){ await organizationOrder(); await screen('./telegram-feed.js','__KPTU_TELEGRAM_READY__'); return {ok:true} }
 // PHOTO-사진메뉴: [사진](?view=photos, 폰 메뉴 판·사이드바). loadAll에 넣지 않고 열 때만 불러온다(모듈이 #photosView를 만든다).
 async function photos(){ await module('./photos.js'); return {ok:true} }
 // 주소 개편 ② E1: [아스날](?view=arsenal, 메뉴 창 맨 아래·사이드바 맨 아래). loadAll에 넣지 않고 열 때만 불러온다(모듈이 #arsenalView를 만들고 경기 자료도 그때 불러온다).
@@ -258,11 +256,12 @@ async function reading(){ await screen('./reading.js','__KPTU_READING_READY__');
 async function lock(){ await module('./lock-ui.js'); return {ok:true} }
 // UIU3(요청 3638 ① B, 2026-12-10 사용자 결정): [⚙ 설정](?view=settings, 오른쪽 위·폰 [메뉴] 창). 열 때만 불러온다(모듈이 #settingsView를 만들고, 운영자 줄 판정을 받은 뒤 한 번에 그린다 — 첫 그림 약속 __KPTU_SETTINGS_READY__).
 async function settings(){ await screen('./settings-view.js','__KPTU_SETTINGS_READY__'); return {ok:true} }
-const loaders={home,weekly,basket,calendar,tasks,diary,projects,library,meetings,team:organizations,hwp:hwpLab,profile,search,photos,calls,telegram,arsenal,habits:life,wardrobe:life,plants,mind,occasions,goals,recs,outside,files,updates,whatsnew,review,feedback,signups,blog,reading,lock,settings};
+const loaders={home,weekly,basket,calendar,tasks,diary,projects,library,meetings,team:organizations,hwp:hwpLab,profile,search,photos,calls,arsenal,habits:life,wardrobe:life,plants,mind,occasions,goals,recs,outside,files,updates,whatsnew,review,feedback,signups,blog,reading,lock,settings};
 // Retired addresses that open another view (옛 시험판 ?view=hwp-lab → hwp, 새 주소 ?view=reports → meetings 화면, 옛 ?view=media(성명·보도자료) → 자료실). The router uses the same map.
 // NOTE-게시 ③: 옛 [공유 페이지] 화면(?view=pages)은 없앴다 — 노트(정리함 노트 쪽, 라우터 ALIAS_SUB)를 연다.
 // UPDATE-기록숨김(2026-11-28 사용자 결정): 업데이트 기록 화면은 입구를 뺐다 — ?view=updates는 홈(라우터 VIEW_ALIAS와 같은 값, 처음 여는 주소도 화면 모듈을 받지 않음).
-const VIEW_ALIAS={updates:'home',help:'home','hwp-lab':'hwp',reports:'meetings',media:'library',news:'outside',now:'outside',journal:'home',pages:'basket',brief:'files'};
+const VIEW_ALIAS={updates:'home',help:'home','hwp-lab':'hwp',reports:'meetings',media:'library',news:'outside',now:'outside',journal:'home',pages:'basket',brief:'files',telegram:'home'};
+// 요청 5420: 텔레그램 소식 화면은 없앴다 — 옛 ?view=telegram은 홈(라우터 VIEW_ALIAS와 같은 값).
 // 운영자 화면 막기(NEWS-운영자만 S63-03을 넓힘, DEBT-RENDER ① — docs/qa/render-debt-20261217.md 5절): 운영자 전용 화면은 서버 허용 표
 // (app_operator_features → app_my_features)의 기능 키가 있는 작업공간만 연다. 키가 없다는 답이면 화면 모양·프로그램을 받기 전에 멈추고 홈으로 보낸다
 // (메뉴·주소 ?view=…·뒤로가기 모두 load()를 지난다). 답을 못 읽었으면(null) 막지 않는다 — 운영자 화면이 잠깐 못 읽었다고 닫히지 않게
@@ -271,7 +270,7 @@ const VIEW_ALIAS={updates:'home',help:'home','hwp-lab':'hwp',reports:'meetings',
 // OPS-생활주간운영자만(요청 4882번): [생활] 세 화면은 'life', [주간 보고]는 'weekly_report'(menu-model.mjs LIFE_FEATURE·WEEKLY_FEATURE와 같은 글자).
 // 이용자 기능 줄이기(이슈 5071): 드라이브·사진·돌아보기·한글 편집은 전체 기능(full_app — 통화 작업공간도 전체 기능으로 봄, full-app.mjs)만.MIND-TAB: [휴식]은 'full_app'(전체 기능 작업공간 전용 — menu-model.mjs MIND_FEATURE와 같은 글자).
 // OCCASIONS: [경조사]는 'full_app'(전체 기능 작업공간 전용 — menu-model.mjs OCCASION_FEATURE와 같은 글자).
-const VIEW_FEATURES={outside:'outside',recs:'outside',calls:'calls',telegram:'telegram',feedback:'dev_inbox',signups:'dev_inbox',habits:'life',wardrobe:'life',plants:'life',mind:'full_app',occasions:'full_app',weekly:'weekly_report',files:'full_app',photos:'full_app',review:'full_app',hwp:'full_app',goals:'full_app'};
+const VIEW_FEATURES={outside:'outside',recs:'outside',calls:'calls',feedback:'dev_inbox',signups:'dev_inbox',habits:'life',wardrobe:'life',plants:'life',mind:'full_app',occasions:'full_app',weekly:'weekly_report',files:'full_app',photos:'full_app',review:'full_app',hwp:'full_app',goals:'full_app'};
 async function featureAllowed(key){
   const need=VIEW_FEATURES[key];
   if(!need)return true;
@@ -290,7 +289,7 @@ function normalize(view){
 }
 function load(view,{ahead=false}={}){
   const key=normalize(view);
-  // SEC-기능PIN잠금 ②: 잠긴 기능(일기·사진·통화·텔레그램)은 화면 프로그램을 받기 전에 멈춘다 — 잠긴 동안 그 화면의 자료를 불러오지도 그리지도 않는다.
+  // SEC-기능PIN잠금 ②: 잠긴 기능(일기·사진·통화)은 화면 프로그램을 받기 전에 멈춘다 — 잠긴 동안 그 화면의 자료를 불러오지도 그리지도 않는다.
   // 불러온 것으로 치지 않으므로 풀린 뒤 다시 부르면 그때 받는다. 판정은 feature-lock.js 한 곳(라우터 go()도 같은 판정으로 잠금 화면으로 보낸다).
   if(window.KPTUFeatureLock?.locked?.(key))return Promise.resolve({ok:false,locked:true,view:key});
   if(loaded.has(key))return Promise.resolve({ok:true,view:key,cached:true});
@@ -339,7 +338,6 @@ const warmModules={
   meetings:/*static-chain*/['./team-report-kit.js','./weekly-summary-table.js','./weekly-area-groups.js','./report-places-sheet.js','./task-workflow.js','./meeting-round-detail.js','./meeting-from-files.js'],
   team:/*static-chain*/['./suborganizations.js','./org-groups-drag.js','./org-overview.js','./workplace-detail.js'],
   calls:/*static-chain*/['./call-feed.js'],
-  telegram:/*static-chain*/['./telegram-feed.js'],
   photos:/*static-chain*/['./photos.js'],
   habits:/*static-chain*/['./life.js'], wardrobe:/*static-chain*/['./life.js'], plants:/*static-chain*/['./life.js','./life-plants.js'], mind:/*static-chain*/['./life.js','./mind.js'], occasions:/*static-chain*/['./life.js','./occasion-view.js'], goals:/*static-chain*/['./life.js','./goal-view.js'],
   outside:/*static-chain*/['./outside-statements.js','./news-clipping.js','./recs.js'], // recs.js: [읽을 거리]를 누르면 추천부터 열린다(P10, 같은 기능 키)

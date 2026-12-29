@@ -58,7 +58,7 @@
       "buttonHeight": 0
     },
     "app/feed.css": {
-      "fontSize": 29,
+      "fontSize": 11,
       "buttonHeight": 0
     },
     "app/file-rename.css": {
@@ -182,7 +182,7 @@
       "buttonHeight": 0
     },
     "app/suborganizations.css": {
-      "fontSize": 7,
+      "fontSize": 4,
       "buttonHeight": 0
     },
     "app/task-layout.css": {

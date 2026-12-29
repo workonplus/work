@@ -157,7 +157,7 @@ function paintNavSubs(layout){
 }
 paintNavSubs(window.KPTUMenuLayout?.current?.());
 // PC 왼쪽 메뉴: 하단바 칸 메뉴가 위, 나머지가 그 아래 같은 순서. 정리함·일정은 아래 작은 메뉴(.nav-sub)와 한 덩어리로 옮긴다.
-// 메뉴 편집의 '아래 붙는 메뉴' 칸(통화·텔레그램 소식·아스날이 처음 자리)은 빈 공간 아래에 붙는다(MENU-세칸).
+// 메뉴 편집의 '아래 붙는 메뉴' 칸(아스날이 처음 자리)은 빈 공간 아래에 붙는다(MENU-세칸).
 let sidebarMoved=false;
 function placeSidebar(){
   if(!appNav)return;
@@ -301,7 +301,7 @@ function paintMobileName(view=window.KPTURouter?.current){
   const name=document.querySelector('[data-mobile-view-name]');if(!name)return;
   const read=readTitle(view);
   if(read)name.replaceChildren(readTitleNode(read));
-  else name.textContent=view==='home'?'':({basket:basketSide()==='note'?'노트':'잊지 말기',calendar:'일정',tasks:'할 일',diary:'일기',projects:word('사업영역 관리'),team:'조직·사업',meetings:'조직·사업',weekly:'조직·사업',library:'업무 자료',files:'드라이브',hwp:'HWP 편집',profile:'내 프로필',settings:'설정',updates:'업데이트 기록',whatsnew:NEWS_NAME,review:'돌아보기',lock:'잠금',feedback:'받은 의견',signups:'가입자 현황',blog:'블로그',search:'검색',photos:'사진',calls:'통화',telegram:'텔레그램 소식',arsenal:'아스날',recs:'추천',outside:'읽을 거리',reading:'저장한 글',habits:'습관',wardrobe:'옷장',plants:'식물',mind:'휴식',occasions:'경조사',goals:'준비'})[view]||'';
+  else name.textContent=view==='home'?'':({basket:basketSide()==='note'?'노트':'잊지 말기',calendar:'일정',tasks:'할 일',diary:'일기',projects:word('사업영역 관리'),team:'조직·사업',meetings:'조직·사업',weekly:'조직·사업',library:'업무 자료',files:'드라이브',hwp:'HWP 편집',profile:'내 프로필',settings:'설정',updates:'업데이트 기록',whatsnew:NEWS_NAME,review:'돌아보기',lock:'잠금',feedback:'받은 의견',signups:'가입자 현황',blog:'블로그',search:'검색',photos:'사진',calls:'통화',arsenal:'아스날',recs:'추천',outside:'읽을 거리',reading:'저장한 글',habits:'습관',wardrobe:'옷장',plants:'식물',mind:'휴식',occasions:'경조사',goals:'준비'})[view]||'';
   const head=name.closest('.mobile-shell-header');if(head)head.hidden=!name.textContent;
 }
 window.addEventListener('kptu:read-place',()=>{const v=window.KPTURouter?.current;if(readTitle(v)){paintMobileName(v);paintWhere(v)}window.KPTURouter?.syncNavigation?.()}); // RLN1: 저장한 글 보기가 바뀌면 왼쪽 [읽기] 줄의 고른 표시도(라우터 한 곳)
@@ -372,7 +372,7 @@ document.querySelector('#appView>.app-nav [data-quick-links]')?.addEventListener
 window.addEventListener('kptu:session-changed',()=>{writeDraft='';writeDraftDoc=null});
 // MENU-왼쪽메뉴바로끌기(요청함 11/10): PC 왼쪽 메뉴 줄을 바로 끌어 순서를 바꾼다. 저장은 메뉴 편집 창과 같은 menu_layout(menu-layout.js)이고 끌기 부품도 같다(reorder-drag.js).
 // 짧게 누르기 = 화면 열기 그대로, 4px 넘게 움직일 때만 끌기(끌기 뒤 따라오는 클릭 한 번은 삼킴). 일정 줄은 아래 달력·할 일·일기(.nav-sub)와 한 덩어리로 움직이고, 홈(맨 위)은 고정이다.
-// 빈 공간 위쪽 절반에 놓으면 위 줄, 아래쪽 절반에 놓으면 맨 아래 묶음(통화·텔레그램 소식 쪽)이다. 놓은 자리가 어느 칸인지는 menu-model.mjs pcMoveFor가 정한다(하단바 칸 수 제한 BAR_MAX 그대로).
+// 빈 공간 위쪽 절반에 놓으면 위 줄, 아래쪽 절반에 놓으면 맨 아래 묶음이다. 놓은 자리가 어느 칸인지는 menu-model.mjs pcMoveFor가 정한다(하단바 칸 수 제한 BAR_MAX 그대로).
 // 키보드: 줄에 포커스를 두고 Alt+↑·Alt+↓ = 메뉴 편집 창의 위·아래 화살표와 같은 규칙(stepItem). 우클릭 = [숨기기]·[메뉴 수정], 빈 곳 우클릭 = [메뉴 수정](공용 줄 메뉴).
 const NAV_HEAD='.nav-btn[data-reorder-id]';
 const navText={full:`폰 하단바(홈 포함 ${BAR_MAX}칸)가 가득 차서 이 자리로는 옮길 수 없어요. 메뉴 수정에서 한 칸을 먼저 빼 주세요.`,fixed:'홈은 맨 위에 고정이에요.'};
@@ -592,7 +592,7 @@ paintSteps();
 const GROUPS={projects:'reports',hwp:'note',team:'orgbiz',meetings:'orgbiz',weekly:'orgbiz',library:'files',files:'files',photos:'files',outside:'read',recs:'read',reading:'read',arsenal:'read',review:'read'};
 const groupKeyOf=view=>({calendar:'schedule',life:'life'})[menuOfView(view,window.KPTUMenuLayout?.current?.())]||GROUPS[view]||null;
 const GROUP_HEAD={schedule:{name:'일정',view:'calendar'},orgbiz:{name:'조직·사업',view:'team'},reports:{name:word('사업 관리','tab'),view:'meetings'},note:{name:'노트',view:'note'},files:{name:'파일',get view(){return viewOf('files',currentFeatures())||'library'}},life:{name:'생활',view:'habits'},read:{name:'읽기',get view(){return navRowsOf('note',currentFeatures())[0]?.view||'reading'}}};
-const VIEW_NAMES={home:'홈',basket:'잊지 말기',reading:'저장한 글',calendar:'달력',tasks:'할 일',diary:'일기',projects:word('사업영역 관리'),library:'업무 자료',files:'드라이브',meetings:word('사업 관리','tab'),team:word('조직 관리','tab'),weekly:word('주간 보고','tab'),hwp:'HWP 편집',profile:'내 프로필',settings:'설정',updates:'업데이트 기록',whatsnew:NEWS_NAME,review:'돌아보기',lock:'잠금',feedback:'받은 의견',signups:'가입자 현황',blog:'블로그',search:'검색',photos:'사진',calls:'통화',telegram:'텔레그램 소식',arsenal:'아스날',recs:'추천',outside:'읽을 거리',habits:'습관',wardrobe:'옷장',plants:'식물',mind:'휴식',occasions:'경조사',goals:'준비'};
+const VIEW_NAMES={home:'홈',basket:'잊지 말기',reading:'저장한 글',calendar:'달력',tasks:'할 일',diary:'일기',projects:word('사업영역 관리'),library:'업무 자료',files:'드라이브',meetings:word('사업 관리','tab'),team:word('조직 관리','tab'),weekly:word('주간 보고','tab'),hwp:'HWP 편집',profile:'내 프로필',settings:'설정',updates:'업데이트 기록',whatsnew:NEWS_NAME,review:'돌아보기',lock:'잠금',feedback:'받은 의견',signups:'가입자 현황',blog:'블로그',search:'검색',photos:'사진',calls:'통화',arsenal:'아스날',recs:'추천',outside:'읽을 거리',habits:'습관',wardrobe:'옷장',plants:'식물',mind:'휴식',occasions:'경조사',goals:'준비'};
 const whereList=topline?.querySelector('[data-topline-where]');
 // APP-올인원다이어리 단계 2: 앱 이름·노조 색 화면 이름은 얼굴(app/brand/brand.mjs)에서. WORK ON+ 얼굴은 글자 그대로.
 const APP_TITLE=APP_NAME;

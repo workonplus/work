@@ -210,7 +210,7 @@ export function createNoteNewsMarks({head, box, onChange = () => {}, openNote = 
     if (h.source_type === 'reading') { window.KPTUReadingOpen = {id: h.source_id, highlight: h.id}; void openOnScreen('reading'); return; }
     // SUMMARY-자료요약노트 ③: 옛 브리핑 밑줄(종류 brief, source_id = 자료 id)은 그 자료를 가리키는 요약 노트로. 없으면 알림 한 줄(밑줄은 그대로).
     if (h.source_type === 'brief') { void openSummaryForMark(h); return; }
-    // 텔레그램 원문 밑줄: 텔레그램 화면에서 그 방·날·소식 원문을 열고 그 밑줄 자리로(옛 저장한 글 [밑줄]과 같은 길 — 뒤로가기 한 번 = 이 목록).
+    // 텔레그램 원문 밑줄: 지금 화면 위 원문 창에서 그 밑줄 자리로(닫으면 이 목록).
     if (h.source_type === 'telegram') {
       const lost = () => notify('원래 글을 찾지 못했어요 · 밑줄은 그대로 있어요', {record: false});
       void openTelegramItem(h.source_id, {highlight: h.id}).then(ok => { if (!ok) lost(); }, lost);

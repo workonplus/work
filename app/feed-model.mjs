@@ -1,6 +1,6 @@
-// CALL-통화메뉴·TG-소식메뉴 4단계 (docs/design/call-telegram-feed.md 4.2·4.5·10절): the pure rules of the 통화 and 텔레그램 소식
-// screens. No DOM, no network: reading the points' head marks, the transcript's speaker lines, the telegram raw copy's lines,
-// day grouping, the head counts, the room's tone and initial. All text from these rows came from outside (Drive, the server AI),
+// CALL-통화메뉴 4단계 (docs/design/call-telegram-feed.md 4.2·4.5·10절): the pure rules of the 통화 screen and of the stored
+// telegram copy (tg-source-window.js). No DOM, no network: reading the points' head marks, the transcript's speaker lines, the telegram raw copy's lines,
+// day grouping, the head counts. All text from these rows came from outside (Drive, the server AI),
 // so the screens put it in as text only (escape) and never as HTML.
 
 const KST = 'Asia/Seoul';
@@ -95,41 +95,9 @@ export function callFiltered(days, today = kstDay()) {
   }
   return {personal, unsure, failed, total:personal + unsure};
 }
-// Telegram: today's row only ("오늘 n개 중 중요한 m개 · 방 k곳"); null when today has no row yet.
-export function telegramToday(days, today = kstDay()) {
-  const d = (days || []).find(x => x?.source === 'telegram' && x.day === today);
-  if (!d) return null;
-  return {total:Number(d.total_count) || 0, kept:Number(d.kept_count) || 0, rooms:Number(d.room_count) || 0, failed:Number(d.failed_count) || 0};
-}
-export function telegramHeadText(today) {
-  return today ? `오늘 ${today.total}개 중 중요한 ${today.kept}개 · 방 ${today.rooms}곳` : '오늘 받은 소식 없음';
-}
-
-// Rooms seen in the rows, newest first, one per room_key (for the room filter).
-export function roomsOf(rows) {
-  const seen = new Map();
-  for (const r of sortFeed(rows)) if (r?.room_key && !seen.has(r.room_key)) seen.set(r.room_key, r.room_label || r.room_key);
-  return [...seen].map(([key, label]) => ({key, label}));
-}
-// The same room always gets the same of the six toned colors (nothing is stored).
-export function roomTone(key) {
-  let h = 0;
-  for (const c of String(key || '')) h = (h * 31 + c.codePointAt(0)) >>> 0;
-  return (h % 6) + 1;
-}
-// First letter or digit of the room name (symbols skipped), for the round mark.
-export function roomInitial(label) {
-  const m = /[\p{L}\p{N}]/u.exec(String(label || ''));
-  return m ? m[0] : '·';
-}
-// Pinned first in the pin strip: newest pin first.
-export const pinnedOf = rows => [...(rows || [])].filter(r => r?.pinned_at).sort((a, b) => String(b.pinned_at).localeCompare(String(a.pinned_at)));
-
-// The 조직 연결 box's default summary (요약 부품 통일 ②, minimal): a call's core points as "- " lines (tags as words), or the
-// telegram bubble's summary.
+// The 조직 연결 box's default summary (요약 부품 통일 ②, minimal): a call's core points as "- " lines (tags as words).
 export function linkSummaryDefault(row) {
   if (!row) return '';
-  if (row.source === 'telegram') return String(row.summary || '').trim();
   const pts = readPoints(row.points).map(p => `- ${p.text}${p.tag ? ` (${p.tag})` : ''}`);
   return (pts.length ? pts : [String(row.title || '').trim()].filter(Boolean)).join('\n');
 }

@@ -1,4 +1,4 @@
-// NEWS-모두에게열기 ③ 화면: 공용 기사·글 + 사람별 표시를 읽고 쓰는 길(app/feed-shared.js, app/feed-shared-model.mjs)과 텔레그램 [뉴스방으로].
+// NEWS-모두에게열기 ③ 화면: 공용 기사·글 + 사람별 표시를 읽고 쓰는 길(app/feed-shared.js, app/feed-shared-model.mjs).
 // S68-27: 보관(starred_at 칸)은 표시 표가 아니라 내 읽을 거리 줄(app_reading_items)에서 온다 — 쓰기는 서버 함수 app_reading_keep 하나.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -95,16 +95,3 @@ test('읽기·쓰기 길: 공용 표는 읽기만, 사람별 표는 늘 내 작�
   assert.doesNotMatch(src, /app_(news|outside)_id_map/);
 });
 
-test('텔레그램 [뉴스방으로]: 서버 함수 하나, 거절 까닭은 그대로 · 1:1 방에는 단추 없음', async () => {
-  const feed = await import('../app/feed-data.js');
-  const calls = [];
-  const rt = {context: {read: () => ({workspace: {id: 'w'}})}, api: async (path, opts) => { calls.push([path, opts?.body]); return {ok: true, changed: true, room_key: 'room-a', news_at: '2026-11-15T00:00:00Z'}; }};
-  assert.equal((await feed.setRoomNews('room-a', true, rt)).news_at, '2026-11-15T00:00:00Z');
-  assert.deepEqual(calls[0], ['/rest/v1/rpc/app_feed_room_news', {p_room_key: 'room-a', p_on: true}]);
-  const refuse = message => ({context: rt.context, api: async () => { throw Object.assign(new Error(message), {status: 400}); }});
-  assert.equal((await feed.setRoomNews('room-a', true, refuse('TGNEWS_KIND'))).error, 'NEWS_KIND');
-  assert.equal((await feed.setRoomNews('room-a', true, refuse('TGNEWS_FAMILY'))).error, 'NEWS_FAMILY');
-  assert.equal((await feed.setRoomNews('room-a', true, refuse('OPERATOR_FEATURE_REQUIRED'))).error, 'REFUSED');
-  const ui = readFileSync(new URL('../app/telegram-feed.js', import.meta.url), 'utf8');
-  assert.match(ui, /newsRoomOk = room => state\.newsReady && \['group', 'channel'\]\.includes\(roomRow\(room\)\.chat_kind\)/);
-});

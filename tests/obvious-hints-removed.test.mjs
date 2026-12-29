@@ -23,7 +23,6 @@ const removed = [
   ['suborganizations.js', '내 담당조직만 표시됩니다'],
   ['workplace-detail.js', '함께 고를 수 있습니다'],
   ['workplace-detail.js', '중복 소속 가능'],
-  ['telegram-feed.js', '방 단위로 보관해요'],
   ['news-clipping.js', '매체 새 글은 제목만 받습니다'],
   ['report-link-summaries.js', '비우면 사업 보고 본문이 보여요'],
   ['project-system-v3.js', '현재 상태를 빠르게 파악합니다'],
@@ -45,8 +44,6 @@ test('UI-당연한안내삭제: 지운 안내의 빈 클래스 규칙도 남기�
 });
 
 test('UI-당연한안내삭제: 지우기·데이터 경고와 오류 문구는 남긴다', () => {
-  assert.match(read('telegram-feed.js'), /폴더만 삭제돼요\. 안에 있던 방과 소식은 그대로 전체에 남아요\./);
-  assert.match(read('telegram-feed.js'), /원문은 Drive에 그대로 있어요/);
   assert.match(read('ed-window.js'), /굵게·색·표 같은 서식은 저장되지 않아요/);
   assert.match(read('photos.js'), /폴더를 읽지 못했어요/);
 });

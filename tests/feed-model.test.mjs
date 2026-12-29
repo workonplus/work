@@ -2,8 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {groupByDay, sortFeed, dayLabel, hhmm, kstDay, readPoint, readPoints, speakerLines, telegramLines, callFiltered, telegramToday, telegramHeadText,
-  roomsOf, roomTone, roomInitial, pinnedOf, linkSummaryDefault, missingTable} from '../app/feed-model.mjs';
+import {groupByDay, sortFeed, dayLabel, hhmm, kstDay, readPoint, readPoints, speakerLines, telegramLines, callFiltered, linkSummaryDefault, missingTable} from '../app/feed-model.mjs';
 
 test('목록 묶기: 날짜 내림차순, 같은 날은 시각 내림차순, 날짜마다 한 묶음', () => {
   const rows = [
@@ -76,27 +75,9 @@ test('걸러짐 개수: 최근 7일 통화의 개인+애매, 판정 실패는 �
   assert.deepEqual(callFiltered([], '2026-10-24'), {personal:0, unsure:0, failed:0, total:0});
 });
 
-test('텔레그램 머리줄 숫자는 오늘 줄만', () => {
-  const days = [{source:'telegram', day:'2026-10-24', total_count:412, kept_count:9, room_count:5, failed_count:0}, {source:'telegram', day:'2026-10-23', total_count:1}];
-  const t = telegramToday(days, '2026-10-24');
-  assert.equal(telegramHeadText(t), '오늘 412개 중 중요한 9개 · 방 5곳');
-  assert.equal(telegramHeadText(telegramToday(days, '2026-10-25')), '오늘 받은 소식 없음');
-});
-
-test('방: 거르기 목록·같은 방은 늘 같은 색·머리글자', () => {
-  const rows = [{id:'1', day:'2026-10-23', occurred_at:'2026-10-23T01:00:00Z', room_key:'r1', room_label:'가상지부 단톡'}, {id:'2', day:'2026-10-24', occurred_at:'2026-10-24T01:00:00Z', room_key:'r2', room_label:'예시 간부방'}, {id:'3', day:'2026-10-22', occurred_at:'2026-10-22T01:00:00Z', room_key:'r1', room_label:'가상지부 단톡'}];
-  assert.deepEqual(roomsOf(rows), [{key:'r2', label:'예시 간부방'}, {key:'r1', label:'가상지부 단톡'}]);
-  assert.equal(roomTone('r1'), roomTone('r1'));
-  for (const k of ['a', 'b', 'room:x', '']) assert.ok(roomTone(k) >= 1 && roomTone(k) <= 6);
-  assert.equal(roomInitial('○○ 가상방'), '가');
-  assert.equal(roomInitial('☆☆'), '·');
-  assert.deepEqual(pinnedOf([{id:'a', pinned_at:'2026-10-20T00:00:00Z'}, {id:'b'}, {id:'c', pinned_at:'2026-10-22T00:00:00Z'}]).map(r => r.id), ['c', 'a']);
-});
-
-test('조직 연결 요약 기본값: 통화는 핵심내용 줄, 텔레그램은 말풍선 요약', () => {
+test('조직 연결 요약 기본값: 통화 핵심내용 줄', () => {
   assert.equal(linkSummaryDefault({source:'call', title:'제목', points:['가상 교섭 미룸', '[예정] 회신 월요일']}), '- 가상 교섭 미룸\n- 회신 월요일 (예정)');
   assert.equal(linkSummaryDefault({source:'call', title:'제목만', points:[]}), '제목만');
-  assert.equal(linkSummaryDefault({source:'telegram', summary:' 자료집 마감 금요일 '}), '자료집 마감 금요일');
   assert.equal(linkSummaryDefault(null), '');
 });
 

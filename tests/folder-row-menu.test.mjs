@@ -29,7 +29,7 @@ test('[파일] 폴더 줄 ⋯는 표 순서(곁 항목은 색 선택… 다음, 
   assert.equal(items.find(x => x.id === 'color').popup, true);
 });
 
-test('전수: 폴더 줄 ⋯ 화면이 표를 쓰고 옛 말이 없다(자료실·사진 셋·저장한 글·읽을 거리 [언론]·텔레그램)', () => {
+test('전수: 폴더 줄 ⋯ 화면이 표를 쓰고 옛 말이 없다(자료실·사진 셋·저장한 글·읽을 거리 [언론])', () => {
   const lib = read('app/library-folders.js');
   assert.match(lib, /folderRowItems\(\{open:/);
   assert.doesNotMatch(lib, />(?:안에 새 폴더|맨 위에 새 폴더|옮기기…|폴더 삭제)</);
@@ -38,6 +38,5 @@ test('전수: 폴더 줄 ⋯ 화면이 표를 쓰고 옛 말이 없다(자료실
   assert.doesNotMatch(photos, /menuBtn\('[^']+', '(?:새 하위 폴더|옮기기…)'\)/);
   assert.match(read('app/reading.js'), /folderRowItems\(\{newFolder: canMakeIn/);
   assert.match(read('app/news-clipping.js'), /folderRowItems\(\{newFolder: true, rename: true, delete: true\}\)/);
-  assert.match(read('app/telegram-feed.js'), /\$\{FOLDER_ROW_LABEL\.delete\} <span class="feed-faint">방은 그대로/);
   assert.doesNotMatch(read('app/library-upload.js'), /이 폴더 안에 새 폴더/);
 });

@@ -1,13 +1,12 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 
-// NAV-프로필안수집(2026-11-29 19:59 사용자 "통화 텔레그램 소식은 아예 내 프로필을 누르면 나오게 하라는 말"):
-// - [통화]·[텔레그램 소식]은 폰 [메뉴] 창 칩 줄·PC 계정 메뉴에 없다(메뉴 칸에도 없다 — nav-files-reading-merge.spec.mjs).
-// - 내 프로필 화면 안 묶음 '소식'의 줄 [통화 ›][텔레그램 소식 ›]로만 있다. 누르면 그 화면, 뒤로가기는 내 프로필 첫 화면.
+// NAV-프로필안수집(2026-11-29 19:59 사용자): [통화]는 폰 [메뉴] 창 칩 줄·PC 계정 메뉴에 없고(메뉴 칸에도 없다 — nav-files-reading-merge.spec.mjs)
+// 내 프로필 화면 안 줄로만 있다. 누르면 그 화면, 뒤로가기는 내 프로필 첫 화면. [텔레그램 소식]은 화면째 없다(요청 #5420).
 // - 서버 기능 목록(app_my_features)에 그 키가 없는 사람은 묶음·줄이 없고, 있는 사람은 첫 화면을 그릴 때 이미 있다(나중에 끼어들지 않음).
 // 가짜 서버·합성 자료만 쓴다(openHome).
 
-const PANEL = { calls: '#callsView', telegram: '#telegramView' };
+const PANEL = { calls: '#callsView' };
 const current = page => page.evaluate(() => window.KPTURouter?.current);
 
 // 내 프로필 첫 화면에 '설정 줄'이 처음 생긴 순간의 '소식' 줄 수와, 그 뒤 본 가장 큰 '소식' 줄 수를 적는다.
@@ -50,7 +49,7 @@ async function openProfile(page, width) {
   await expect(page.locator('#psRoot [data-ps-open="name"]')).toBeVisible({ timeout: 15000 });
 }
 
-for (const width of [412, 1280]) test(`${width}: 메뉴 창·계정 메뉴에 통화·텔레그램 소식 없음, 내 프로필 '소식' 묶음 줄 → 그 화면 → 뒤로가기로 내 프로필`, async ({ page }) => {
+for (const width of [412, 1280]) test(`${width}: 메뉴 창·계정 메뉴에 통화·텔레그램 소식 없음, 내 프로필 [통화] 줄 → 그 화면 → 뒤로가기로 내 프로필`, async ({ page }) => {
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.setViewportSize({ width, height: width > 760 ? 900 : 860 });
@@ -76,20 +75,20 @@ for (const width of [412, 1280]) test(`${width}: 메뉴 창·계정 메뉴에 �
         Math.abs(r.getBoundingClientRect().height - name) <= 1]),
     };
   });
-  await expect.poll(shape).toEqual({ groups: 1, title: '소식', titles: ['앱', '자료', '업무', '소식'], // 업무 = 요청 3838 LB5 '주간 보고 폴더'
+  await expect.poll(shape).toEqual({ groups: 1, title: '', titles: ['앱', '자료', '업무'], // 업무 = 요청 3838 LB5 '주간 보고 폴더'
     // 다른 줄과 같은 꼴(공용 설정 줄 › , 같은 높이).
-    rows: [['calls', '통화', true, true], ['telegram', '텔레그램 소식', true, true]] });
-  // 첫 화면을 그린 순간 이미 두 줄(나중에 끼어들지 않음).
-  expect(await page.evaluate(() => window.__psFeeds.first)).toBe(2);
+    rows: [['calls', '통화', true, true]] });
+  // 첫 화면을 그린 순간 이미 그 줄(나중에 끼어들지 않음).
+  expect(await page.evaluate(() => window.__psFeeds.first)).toBe(1);
   await page.locator('#profileView').screenshot({ path: `test-results/profile-holds-feeds-${width}.png` });
-  for (const v of ['calls', 'telegram']) {
+  for (const v of ['calls']) {
     await page.locator(`#psRoot [data-ps-goto="${v}"]`).click();
     await expect.poll(() => current(page), { timeout: 15000 }).toBe(v);
     await expect(page.locator(PANEL[v])).toBeVisible();
     await expect(page).toHaveURL(new RegExp(`[?&]view=${v}(?:&|$)`));
     await page.goBack();
     await expect.poll(() => current(page)).toBe('profile');
-    await expect(page.locator('#psRoot [data-ps-goto]:not([data-ps-goto="lock"])')).toHaveCount(2);
+    await expect(page.locator('#psRoot [data-ps-goto]:not([data-ps-goto="lock"])')).toHaveCount(1);
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(errors).toEqual([]);
@@ -109,7 +108,7 @@ for (const width of [412, 1280]) test(`${width}: 기능 없는 계정 — 계정
   expect(await page.evaluate(() => window.__psFeeds)).toEqual({ first: 0, max: 0 });
 });
 
-for (const v of ['calls', 'telegram']) test(`옛 주소 ?view=${v}는 그대로 그 화면(기능 있는 계정)`, async ({ page }) => {
+for (const v of ['calls']) test(`옛 주소 ?view=${v}는 그대로 그 화면(기능 있는 계정)`, async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 860 });
   await openHome(page, { menuLayout: null, query: `?view=${v}` });
   await expect.poll(() => current(page), { timeout: 15000 }).toBe(v);

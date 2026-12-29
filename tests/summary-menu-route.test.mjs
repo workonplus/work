@@ -12,9 +12,9 @@ test('옛 브리핑 룸 화면 파일은 없다(표·DB 허용은 그대로)', a
 
 test('라우터·화면 불러오기: brief는 [파일](files)로 가는 별칭이고 화면 불러오기·모양 목록·사슬에 brief가 없다', async () => {
   const router = await read('app-router.js'), loader = await read('view-loader.js');
-  assert.match(router, /pages:'basket',brief:'files'\}/);
+  assert.match(router, /pages:'basket',brief:'files'[,}]/);
   assert.match(router, /ALIAS_SUB=\{pages:'note'\}/);
-  assert.match(loader, /pages:'basket',brief:'files'\}/);
+  assert.match(loader, /pages:'basket',brief:'files'[,}]/);
   assert.doesNotMatch(router, /summaryAsk/, 'V93-FT1: 자료 요약 폴더 열기 요청 표시 없음');
   assert.doesNotMatch(loader, /brief-room/);
   assert.doesNotMatch(loader, /\n  brief:/);

@@ -67,11 +67,10 @@ const OPENERS = {
       : await window.KPTURouter?.openFrom?.('projects', projectOpener(r.project_id), {back: o.back});
     return ok === false ? gone(o) : ok;
   },
-  // 텔레그램 소식: 그 방·날을 열고 그 소식 원문을 펼친다(원문 아래 메모 칸). 운영자 기능 검사·소유자 RLS는 그 화면 길 그대로.
+  // 쌓인 텔레그램 기록: 지금 화면 위 보기 창(원문 아래 메모 칸). 소유자 RLS 그대로.
   telegram: async o => {
     const {openTelegramItem} = await import('./source-open.js');
-    if (!await openTelegramItem(o.id, {highlight: o.mark || '', back: o.back})) return gone(o);
-    return window.KPTURouter?.current === 'telegram' ? true : null; // 쓰던 글 확인에서 [머물기]
+    return await openTelegramItem(o.id, {highlight: o.mark || ''}) ? true : gone(o);
   },
 };
 

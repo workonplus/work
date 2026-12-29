@@ -1,4 +1,4 @@
-// S52-46 FEED-최신화즉시수집 3/3: 통화·텔레그램 [최신화]의 순수 규칙(문구·끝 판정). 화면 부품은 feed-pull.js.
+// S52-46 FEED-최신화즉시수집 3/3: 통화 [최신화]의 순수 규칙(문구·끝 판정). 화면 부품은 feed-pull.js.
 // 서버: drive-summary POST ?action=collector_pull(소유자 JWT, 운영자 기능·하루 20번·3분 간격은 서버가 셈).
 // 끝 판정: drive-summary GET ?action=status의 collectors.<출처>_send.reported_at(보내기 실행이 끝날 때 앱 스크립트가 알린 시각)이 요청 시각 뒤로 바뀌면 끝.
 export const PULL_PATH = '/functions/v1/drive-summary?action=collector_pull';
@@ -49,8 +49,8 @@ export function pullErrorCode(error) {
 export function pullAccepted(data, source) {
   return data && data.ok === true && data.source === source ? time(data.requested_at) : null;
 }
-const SEND = {telegram: 'telegram_send', call: 'call_send'};
-const UPSTREAM = {telegram: 'telegram', call: 'transcript'};
+const SEND = {call: 'call_send'};
+const UPSTREAM = {call: 'transcript'};
 // 상태 응답 → 끝났으면 {upstreamAt}(앞단 수집기가 마지막으로 올린 시각 또는 null), 아니면 null.
 export function pullFinished(status, source, requestedAt) {
   const c = status && status.ok === true && status.collectors && typeof status.collectors === 'object' ? status.collectors : null;
@@ -59,7 +59,6 @@ export function pullFinished(status, source, requestedAt) {
   return {upstreamAt: time(c[UPSTREAM[source]]?.last_at)};
 }
 const hm = iso => { const d = new Date(Date.parse(iso) + 9 * 3600000); return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`; };
-export function pullDoneText(source, upstreamAt) {
-  const who = source === 'call' ? '전사가 마지막으로 끝난 시각' : '수집기가 마지막으로 올린 시각';
-  return `수집 끝${upstreamAt ? ` · ${who} ${hm(upstreamAt)}` : ''}`;
+export function pullDoneText(upstreamAt) {
+  return `수집 끝${upstreamAt ? ` · 전사가 마지막으로 끝난 시각 ${hm(upstreamAt)}` : ''}`;
 }

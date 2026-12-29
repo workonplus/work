@@ -74,7 +74,7 @@ const dayOf = v => /^\d{4}-\d{2}-\d{2}/.test(String(v ?? '')) ? String(v).slice(
 const byNewest = (a, b) => String(b.day).localeCompare(String(a.day)) || String(b.at || '').localeCompare(String(a.at || '')) || String(a.id).localeCompare(String(b.id));
 
 // 지난 기록(통화·텔레그램·회의) 한 목록, 최신순. 줄: {key, kind, id, day, at, text, people:[id], open:{…}}.
-export function collectRecords({people = [], calls = [], personal = [], telegram = [], senders = null, meetings = [], rooms = null, since = ''} = {}, limit = RECORD_LIMIT) {
+export function collectRecords({people = [], calls = [], personal = [], telegram = [], senders = null, meetings = [], since = ''} = {}, limit = RECORD_LIMIT) {
   if (!people.length) return [];
   const out = [];
   for (const [rows, kind] of [[calls, 'call'], [personal, 'personal']]) {
@@ -108,13 +108,7 @@ export function collectRecords({people = [], calls = [], personal = [], telegram
     if (String(r.occurred_at || '') > String(cur.at)) { cur.at = r.occurred_at; cur.id = r.id; cur.open = {...cur.open, item:r.id}; }
     tg.set(k, cur);
   }
-  // 이름표로 잡힌 방·날 중 소식이 목록에 없는 것: 방 이름 한 줄(시각은 그날 끝으로 두어 같은 날 다른 줄과 순서가 흔들리지 않게).
-  const labelOf = room => rooms?.get?.(room)?.room_label || (telegram || []).find(r => r?.room_key === room && r.room_label)?.room_label || '';
-  for (const [k, ids] of roomDayPeople) {
-    if (tg.has(k)) continue;
-    const at = k.lastIndexOf('|'), room = k.slice(0, at), day = k.slice(at + 1);
-    tg.set(k, {key:`telegram:${k}`, kind:'telegram', id:`${room}|${day}`, day, at:'', room:labelOf(room) || '텔레그램 방', texts:[], people:new Set(ids), open:{view:'telegram', room, day, item:''}});
-  }
+  // 이름표만 있고 남은 기록이 없는 방·날은 보일 글이 없어 줄을 만들지 않는다(요청 5420: 업무 방 정리를 끈 뒤로는 모든 새 날이 그렇다).
   for (const v of tg.values()) {
     const order = (people || []).map(p => p.id).filter(i => v.people.has(i));
     out.push({key:v.key, kind:'telegram', id:v.id, day:v.day, at:v.at, text:[v.room, v.texts.slice(0, 2).join(' / ')].filter(Boolean).join(' · ') || '(내용 없음)', people:order, open:v.open});

@@ -374,7 +374,7 @@ const detail = createNowDetail({box: detailBox, topics: () => interests.topics()
   onRead: (item, row) => { if (item.type === 'outside') postFresh(item, row); else newsFresh([{...row, id: item.id}]); },
   onRelated: r => openRelated(r),
   mediaOf: (item, head) => mediaOfHead(item, head), onRemoveMedia: (item, head, anchor) => removeMediaOf(item, head, anchor)});
-// 밑줄 자리로 열기(다른 화면 — 노트·저장한 글 [밑줄] — 이 연 글): 그 글을 읽어 상세를 열고 그 밑줄 자리로. 텔레그램 원문 밑줄은 텔레그램 화면에서 그 방·날·소식 원문을 열고 그 밑줄 자리로
+// 밑줄 자리로 열기(다른 화면 — 노트·저장한 글 [밑줄] — 이 연 글): 그 글을 읽어 상세를 열고 그 밑줄 자리로. 텔레그램 원문 밑줄은 지금 화면 위 원문 창에서 그 밑줄 자리로
 // (S61-51a, source-open.js openTelegramItem).
 async function openHighlight(h) {
   if (h.source_type === 'telegram') {

@@ -60,7 +60,7 @@ test('목록 꼬리표 CSS: 늘 한 줄, 글자 중간에서 꺾지 않고 끝 �
   assert.match(now, /\.nw-meta > :is\(\.nw-src,\.nw-tag,\.nw-badge\)\{[^}]*white-space:nowrap;[^}]*\}/);
 });
 
-test('조직 고르기 [직접 쓰기]: 공용 고르기 창 한 곳 + 통화·텔레그램 연결이 같은 만들기 경로를 쓴다', () => {
+test('조직 고르기 [직접 쓰기]: 공용 고르기 창 한 곳 + 통화 연결이 같은 만들기 경로를 쓴다', () => {
   const picker = read('app/area-org-picker.js'), link = read('app/feed-link.js'), data = read('app/feed-data.js');
   assert.match(picker, /data-aop-create-input/);
   assert.match(picker, /data-aop-create-force/);
@@ -71,5 +71,5 @@ test('조직 고르기 [직접 쓰기]: 공용 고르기 창 한 곳 + 통화·�
   assert.match(fn, /\/rest\/v1\/app_suborganizations\?/);
   assert.match(fn, /workspace_id:ws/);
   assert.doesNotMatch(fn, /\/rpc\//);
-  for (const f of ['app/call-feed.js', 'app/telegram-feed.js']) assert.match(read(f), /openOrgPicker\(/, f);
+  for (const f of ['app/call-feed.js']) assert.match(read(f), /openOrgPicker\(/, f);
 });

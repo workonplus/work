@@ -90,7 +90,7 @@ test('운영자: 내 프로필 줄은 같은 표시, PC 왼쪽 메뉴 하위 줄
   await expect(nav.locator('.nav-sub-btn.ds-ops-only')).toHaveCount(0);
   await page.goto(origin+'/app/?view=profile');
   await expect(page.locator('#appView')).toHaveClass(/kptu-ui-ready/);
-  for(const view of ['calls','telegram','blog']){
+  for(const view of ['calls','blog']){
     const row=page.locator(`#profileView [data-ps-goto="${view}"]`);
     await expect(row).toBeVisible();
     await expect(row).toHaveClass(/(^|\s)ds-ops-only(\s|$)/);

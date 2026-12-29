@@ -9,7 +9,6 @@ import { openHome, OPERATOR_MENU_FEATURES } from './helpers/home-entry.mjs';
 // [화면 이름, 라우터 이름, 화면 요소, 화면 프로그램 파일, 기능 키]
 const GATED = [
   ['통화', 'calls', '#callsView', 'call-feed.js', 'calls'],
-  ['텔레그램 소식', 'telegram', '#telegramView', 'telegram-feed.js', 'telegram'],
   ['받은 의견', 'feedback', '#feedbackView', 'feedback-inbox.js', 'dev_inbox'],
   ['가입자 현황', 'signups', '#signupsView', 'signups-view.js', 'dev_inbox'],
 ];

@@ -6,7 +6,7 @@
 // 대상 종류를 더할 때는 DB 검사(app_memos_target_type_check) 한 줄 + 이 표 한 줄 + 여는 곳 한 곳.
 // S69-95 NOTE-메모넓히기(사용자 11/25 03:17):
 //  document = 자료실 파일(app_documents.id, 자료 ⋯ [메모] → 자료 창 아래), meeting = 사업 관리 사업 보고(app_meetings.id, 보고 창 맨 아래),
-//  org_record = 조직 관리 담당조직 기록(app_suborganization_updates.id, 기록 ⋯ [메모] → 기록 창 아래), telegram = 텔레그램 소식 한 건(app_feed_items.id, 소식 원문 아래).
+//  org_record = 조직 관리 담당조직 기록(app_suborganization_updates.id, 기록 ⋯ [메모] → 기록 창 아래), telegram = 쌓인 텔레그램 기록 한 건(app_feed_items.id, 원문 창의 원문 아래).
 //  메모는 늘 내 작업공간 주인만 본다(공유 기능이 생겨도 공유 읽기 길에 메모 표는 없다 — docs/design/collab-sharing.md 8절).
 
 // 대상 종류 → 출처 꼬리표·거르기 묶음. news·outside는 둘 다 '읽을 거리'(기사·성명 화면) 한 칩.

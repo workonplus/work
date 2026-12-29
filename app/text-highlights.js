@@ -23,7 +23,7 @@ import {swatchHtml} from './color-swatch.mjs';
 await partStyles('text-highlights');
 // S53-5 NEWS-밑줄모으기(시안 docs/design/mockups/news-highlights.html ②·③): 밑줄 저장·읽기·메모·지우기·노트로 + 글 칸 위 노란 밑줄 칠하기.
 // - 서버 표 public.app_news_highlights(DB 20261108070000): 자기 작업공간 주인만(RLS), 고치기는 메모만. 기기 저장 없음 — 목록은 이 탭 메모리에만 다시 쓰려고 둔다.
-// - 글 칸 주인(now-detail.js·telegram-feed.js)이 자기 칸을 다 그린 뒤 paintMarks(zoneEl, 그 글의 밑줄)을 부른다(칸의 그리기 주인은 그대로 — 글자 마디만 <mark>로 감싼다).
+// - 글 칸 주인(now-detail.js·tg-source-window.js)이 자기 칸을 다 그린 뒤 paintMarks(zoneEl, 그 글의 밑줄)을 부른다(칸의 그리기 주인은 그대로 — 글자 마디만 <mark>로 감싼다).
 // - 밑줄을 누르면 작은 메뉴(UI-⋯작은메뉴 공용 anchored-menu): 메모 보기 · [메모 고치기] [노트로] [복사] [지우기].
 // - [노트로]는 고른 글 + 메모 + 출처(매체·제목·날짜·원래 주소)로 새 노트 하나(app_notes). 글 상세의 [메모] 노트와 섞이지 않게 글 연결 칸은 두지 않는다.
 // 바깥 글자는 모두 글자로만 그린다(esc·textContent). 로그에 고른 글·메모를 남기지 않는다.

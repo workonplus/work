@@ -1,7 +1,7 @@
 {
  "boot": {
   "files": 122,
-  "kb": 1462,
+  "kb": 1461,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -129,7 +129,7 @@
  },
  "home": {
   "files": 264,
-  "kb": 3129,
+  "kb": 3133,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -399,7 +399,7 @@
  },
  "basket": {
   "files": 248,
-  "kb": 2967,
+  "kb": 2949,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -653,7 +653,7 @@
  },
  "calendar": {
   "files": 206,
-  "kb": 2362,
+  "kb": 2368,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -865,7 +865,7 @@
  },
  "tasks": {
   "files": 200,
-  "kb": 2357,
+  "kb": 2347,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -1071,7 +1071,7 @@
  },
  "library": {
   "files": 274,
-  "kb": 3226,
+  "kb": 3229,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",

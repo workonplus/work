@@ -99,7 +99,6 @@ export const SCREENS=[
   {name:'areas',open:go('projects'),ready:'#areaWindow'},
   {name:'news',open:go('outside'),ready:'#outsideView'},
   {name:'calls',open:go('calls'),ready:'#callsView'},
-  {name:'telegram',open:go('telegram'),ready:'#telegramView'},
   {name:'arsenal',open:go('arsenal'),ready:'#arsenalView',data:arsenalData},
   {name:'profile',open:openProfile,ready:'#profileView'},
   {name:'settings',open:page=>openSettings(page),ready:'#settingsView'}, // UIU3(요청 3638 ① B): 설정 화면(전체 화면 줄 목록)

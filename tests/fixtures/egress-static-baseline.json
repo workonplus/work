@@ -23,10 +23,6 @@
   "star": 0,
   "body": 1
  },
- "app/feed-data.js": {
-  "star": 0,
-  "body": 1
- },
  "app/journal-data.js": {
   "star": 0,
   "body": 1
@@ -63,10 +59,6 @@
   "star": 0,
   "body": 2
  },
- "app/org-quiet.js": {
-  "star": 0,
-  "body": 1
- },
  "app/overlap-data.js": {
   "star": 0,
   "body": 2
@@ -101,7 +93,7 @@
  },
  "app/workplace-detail.js": {
   "star": 2,
-  "body": 2
+  "body": 0
  },
  "app/workplace-report.js": {
   "star": 2,

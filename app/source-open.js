@@ -1,7 +1,8 @@
-// FORGET-원문열기·뒤로가기(S56-10): 다른 화면의 원문(통화 한 건·텔레그램 방의 그날)을 여는 한 곳.
+// FORGET-원문열기·뒤로가기(S56-10): 다른 화면의 원문(통화 한 건)과 쌓인 텔레그램 기록(보기 창)을 여는 한 곳.
 // - 화면 이동은 라우터 openFrom(화면을 다 불러온 뒤 기록 1칸, 그 화면 상세가 같은 칸을 씀) → 뒤로가기 한 번이면 누른 화면 그 자리.
-// - 연 통화·글은 잠깐 밝힌다(record-flash.js). 읽기·쓰기는 각 화면의 기존 여는 함수(KPTUCallFeed.show·KPTUTelegramFeed.show) 그대로.
+// - 연 통화·글은 잠깐 밝힌다(record-flash.js). 읽기·쓰기는 각 화면의 기존 여는 함수(KPTUCallFeed.show) 그대로.
 import {flashRecord} from './record-flash.js';
+import {lockedTitle} from './source-lock.js';
 
 const router = () => window.KPTURouter;
 // S71-76 NAV-뒤로가기직전화면: 다른 화면의 항목(노트·저장한 글·읽을 거리 글·브리핑 자료)을 여는 줄의 한 길.
@@ -60,23 +61,21 @@ export async function openCallSource(id, {workOnly = false, back = null} = {}) {
     return true;
   }, {back});
 }
-// 텔레그램 방의 그날(item이 있으면 그 소식 원문을 펼치고 밝힘). highlight: 그 원문의 밑줄 id — 줄 대신 그 밑줄 자리로 옮기고 잠깐 밝힌다
-// (S61-51a, 텔레그램 화면이 원문을 다 그린 뒤 text-highlights.js revealMark — 뉴스·사회운동 원문과 같은 부품). back은 위와 같다. 열었으면 true.
-export async function openTelegramSource(room, day, item = '', {highlight = '', back = null} = {}) {
-  if (!room || !day || !router()?.openFrom) return false;
-  return router().openFrom('telegram', async () => {
-    if ((await window.KPTUTelegramFeed?.show?.(room, day, item, {highlight})) === false) return false;
-    if (item && !highlight) void flashRecord(`#tgDetail [data-tg-di="${CSS.escape(item)}"]`);
-    return true;
-  }, {back});
+// 쌓인 텔레그램 기록(요청 5420으로 텔레그램 소식 화면은 없다): 지금 화면 위에 보기 창 하나(tg-source-window.js). 화면을 옮기지 않아 닫으면 누른 그 자리다.
+// item이 있으면 그 기록 자리로, highlight(밑줄 id)면 그 밑줄 자리로. 텔레그램 잠금이 걸려 있으면 창 대신 그 자리 PIN 창을 띄운다. 열었으면 true.
+export async function openTelegramSource(room, day, item = '', {highlight = '', rt = window.KPTURuntime} = {}) {
+  if (!room || !day) return false;
+  const trigger = document.activeElement, lock = window.KPTUFeatureLock;
+  await lock?.ready?.();
+  if (lock?.hides?.('telegram')) { lock.askHere({title: lockedTitle('telegram'), from: trigger}); return true; }
+  return !!(await import('./tg-source-window.js')).openTelegramWindow({room, day, item, highlight, rt, trigger});
 }
-// 텔레그램 소식 하나(id만 아는 곳: 잊지 말기 소식 줄·News [밑줄] 탭). 방·날은 눌렀을 때 읽는다(내 작업공간 것만, 소유자 RLS 그대로). 없으면 false.
-export async function openTelegramItem(id, {highlight = '', back = null, rt = window.KPTURuntime} = {}) {
+// 텔레그램 기록 하나(id만 아는 곳: 밑줄·메모). 방·날은 눌렀을 때 읽는다(내 작업공간 것만, 소유자 RLS 그대로). 지웠거나 없으면 false.
+export async function openTelegramItem(id, {highlight = '', rt = window.KPTURuntime} = {}) {
   const ws = rt?.context?.read?.()?.workspace?.id;
   if (!id || !ws) return false;
-  const found = await rt.api(`/rest/v1/app_feed_items?id=eq.${encodeURIComponent(id)}&workspace_id=eq.${encodeURIComponent(ws)}&source=eq.telegram&select=id,room_key,day&limit=1`);
+  const found = await rt.api(`/rest/v1/app_feed_items?id=eq.${encodeURIComponent(id)}&workspace_id=eq.${encodeURIComponent(ws)}&source=eq.telegram&hidden_at=is.null&select=id,room_key,day&limit=1`);
   const item = Array.isArray(found) ? found[0] : null;
   if (item?.id !== id || !item.room_key || !item.day) return false;
-  // 쓰던 글 확인에서 [머물기](null)는 '못 찾음'이 아니다 — 부르는 곳의 실패 안내를 띄우지 않는다.
-  return (await openTelegramSource(item.room_key, item.day, id, {highlight, back})) !== false;
+  return openTelegramSource(item.room_key, item.day, id, {highlight, rt});
 }

@@ -1,7 +1,6 @@
-// S61-51a NEWS-밑줄모으기 남은 것: News [밑줄] 탭에서 텔레그램 원문 밑줄을 누르면 텔레그램 화면에서 그 방·날·소식 원문을 열고
-// 그 밑줄 자리로 옮기고 잠깐 밝힌다(뉴스·사회운동 원문과 같은 revealMark). 6줄로 접힌 긴 글 안의 밑줄이면 그 줄을 펼친다.
-// 뒤로가기 한 번이면 News [밑줄] 탭. 서버는 모두 흉내이고 방·사람·글은 지어낸 것이다.
-// RTB2(2026-12-10): 옛 News [밑줄] 탭은 [읽기] 아래 막대 [밑줄](저장한 글 화면의 모아 보기)이 되었다 — 같은 길·같은 잠금 한 줄을 그 목록에서 지킨다.
+// 텔레그램 원문 밑줄(S61-51a, 요청 #5420): 노트 [밑줄·메모] 모아 보기에서 텔레그램 밑줄을 누르면 지금 화면 위에 그날 원문 창이 뜨고
+// 그 밑줄 자리로 옮기고 잠깐 밝힌다(뉴스·사회운동 원문과 같은 revealMark). 텔레그램 소식 화면은 없다. 닫으면(뒤로가기 한 번) 그 목록 그대로.
+// 서버는 모두 흉내이고 방·사람·글은 지어낸 것이다.
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import { noticeText } from './helpers/small-notice.mjs';
@@ -61,16 +60,16 @@ for (const width of [412, 1280]) {
     test.setTimeout(60000);
     const errors = await fixture(page, width);
     await row(page, QUOTE).click();
-    await expect(page.locator('#telegramView')).toBeVisible();
-    const item = page.locator(`#tgDetail [data-tg-di="${T.a1}"]`);
-    await expect(item.locator('[data-tg-raw]')).toBeVisible();
-    const mark = item.locator('[data-tg-raw] mark.hl-mark');
+    const item = page.locator(`#tgSourceSheet [data-tgs-item="${T.a1}"]`);
+    await expect(item.locator('[data-tgs-raw]')).toBeVisible();
+    const mark = item.locator('[data-tgs-raw] mark.hl-mark');
     await expect(mark).toHaveText(QUOTE);
     await expect(mark).toBeInViewport();
     await expect(mark).toBeFocused();
     // 잠깐 밝힘(공용 [data-journal-flash])은 끝나면 사라지고 노란 밑줄만 남는다.
     await expect(mark).not.toHaveAttribute('data-journal-flash', /.*/, { timeout: 5000 });
     await back(page, width);
+    await expect(page.locator('#tgSourceSheet')).toHaveCount(0);
     await expect(page.locator('#basketView')).toBeVisible();
     await expect(readPicked(page)).toHaveText('밑줄·메모'); // 폰 = 아래 막대 눌린 칸, PC = 왼쪽 [읽기] 아래 고른 줄(RBP1)
     await expect(row(page, QUOTE)).toBeVisible();
@@ -78,14 +77,13 @@ for (const width of [412, 1280]) {
   });
 }
 
-test('412: 6줄로 접힌 긴 원문 끝의 밑줄이면 그 줄을 펼치고 그 자리로', async ({ page }) => {
+test('412: 긴 원문 끝의 밑줄이면 창 안에서 그 자리로', async ({ page }) => {
   test.setTimeout(60000);
   const errors = await fixture(page, 412);
   await row(page, LONG_TAIL).click();
-  const item = page.locator(`#tgDetail [data-tg-di="${LONG_ID}"]`);
-  const mark = item.locator('[data-tg-raw] mark.hl-mark');
+  const item = page.locator(`#tgSourceSheet [data-tgs-item="${LONG_ID}"]`);
+  const mark = item.locator('[data-tgs-raw] mark.hl-mark');
   await expect(mark).toHaveText(LONG_TAIL);
-  await expect(item.locator('[data-tg-rt-more]')).toHaveAttribute('aria-expanded', 'true');
   await expect(mark).toBeInViewport();
   expect(errors).toEqual([]);
 });

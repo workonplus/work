@@ -93,9 +93,9 @@ test('fitChipRows: 고른 칩은 접혀도 보이고, 숨는 칩을 건너 앞�
   assert.equal(hidden.children.filter(c => c.dataset.chipCut !== undefined).length, 0);
 });
 
-test('옆으로 미는 칩 줄 코드는 없다: 공용 칩 부품 둘이 chip-rows.js를 쓰고 scroll-edge.js·끝 흐림은 지웠다', () => {
+test('옆으로 미는 칩 줄 코드는 없다: 공용 칩 부품이 chip-rows.js를 쓰고 scroll-edge.js·끝 흐림은 지웠다', () => {
   assert.equal(existsSync(join(app, 'scroll-edge.js')), false);
-  for (const f of ['filter-chips.js', 'telegram-feed.js']) { // note-boards.js: NOTE-보드폴더로 보드 칸 줄(칩)을 없애 목록 칸·서랍이 됨
+  for (const f of ['filter-chips.js']) { // note-boards.js: NOTE-보드폴더로 보드 칸 줄(칩)을 없애 목록 칸·서랍이 됨
     assert.match(read(f), /import \{[^}]*fitChipRows[^}]*\} from '\.\/chip-rows\.js'/, f);
     assert.doesNotMatch(read(f), /scrollLeft|watchScrollEdges/, f);
   }
@@ -108,7 +108,6 @@ test('칩 줄 CSS는 줄바꿈이고 가로 스크롤이 없다(자료실·담�
   const rules = [
     ['filter-chips.css', /\.filter-chips \{([^}]*)\}/],
     ['ui-standard.css', /#appView :is\(#libraryView,#meetingsView,#basketView\) \.filter-chips:not\(\[hidden\]\)\{([^}]*)\}/],
-    ['feed.css', /\.feed-view \.feed-chiprow\{([^}]*)\}/],
     ['basket.css', /\.nbb \{([^}]*)\}/],
   ];
   for (const [f, re] of rules) {

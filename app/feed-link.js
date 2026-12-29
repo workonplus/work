@@ -1,4 +1,4 @@
-// CALL-통화메뉴·TG-소식메뉴 4단계: the 조직 연결 box shared by the 통화 and 텔레그램 소식 screens (each screen draws the box inside its own
+// CALL-통화메뉴·TG-소식메뉴 4단계: the 조직 연결 box of the 통화 screen (the screen draws the box inside its own
 // detail with linkBoxHtml and owns its state; this part only holds the organization picker and the save call).
 // 요약 부품 통일 ② (minimal, until the shared summary part lands on main): the summary box starts with the core points
 // (feed-model.mjs linkSummaryDefault); [저장] sets the row's organization and adds that summary to the organization's 기록.

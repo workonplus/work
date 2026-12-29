@@ -30,7 +30,6 @@ const SCREENS = [
   ['저장한 글', 'reading', '#readingView'],
   // DEBT-RENDER ①(docs/qa/render-debt-20261217.md 6절): 첫 그림 약속(view-loader.js screen())으로 고친 화면.
   ['통화', 'calls', '#callsView'],
-  ['텔레그램 소식', 'telegram', '#telegramView'],
   ['추천', 'recs', '#recsView'],
   ['받은 의견', 'feedback', '#feedbackView', INBOX],
   ['가입자 현황', 'signups', '#signupsView', INBOX],

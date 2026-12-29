@@ -154,12 +154,12 @@ test('민트(.notice) 상자를 안내·기다림에 쓰지 않는다(완료 알
 });
 
 test('옮긴 화면은 공용 부품을 쓴다', () => {
-  for (const rel of ['journal.js', 'telegram-feed.js', 'call-feed.js', 'photos.js', 'diary-list.js',
+  for (const rel of ['journal.js', 'call-feed.js', 'photos.js', 'diary-list.js',
     'google-tasks.js', 'workplace-detail.js', 'quick-links.js', 'arsenal.js', 'team.js', 'meeting-round-detail.js', 'calendar-day-items.js', 'forget-list.js' /* S52-20: 정리함 목록의 기다림·없음은 한 목록(forget-list.js)이 그린다 */,
     // 2차
     'data-freshness.js', 'global-search.js', 'calendar-list-view.js', 'calendar-interactions-v2.js', 'calendar-plus.js', 'project-system-v3.js',
     'basket-manual-link.js', 'business-area-fields.js', /* home-quick.js: TASK-넣자마자보임으로 기다리는 칸이 없어졌다 */
-    'journal-hwpx.js', 'journal-weekly.js', 'photo-share.js', 'telegram-feed.js', 'diary.js']) {
+    'journal-hwpx.js', 'journal-weekly.js', 'photo-share.js', 'diary.js']) {
     assert.match(read(rel), /from '\.\/wait-state\.js';/, rel);
   }
   // 옛 모양 파일(즉시 실행 함수·선언 시험 대상)은 창에 둔 같은 부품(window.KPTUWait)을 쓴다.
@@ -232,7 +232,7 @@ test('따로 쓴 빈 화면 문구가 새로 생기지 않는다(기준표보다
 // S59-20: 사업 보고 상세(meeting-round-detail.js)는 후속 할 일·회의자료가 비면 칸 제목만 두고 '없음'을 붙이지 않는다(사진 칸과 같은 규칙) — 이 목록에서 뺐다.
 test('3차로 옮긴 화면은 공용 없음 부품을 쓴다', () => {
   for (const rel of ['journal.js', 'journal-weekly.js', 'project-system-v3.js',
-    'telegram-feed.js', 'call-feed.js', 'org-key-people.js', 'report-views.js', 'diary.js', 'diary-list.js', 'photos.js',
+    'call-feed.js', 'org-key-people.js', 'report-views.js', 'diary.js', 'diary-list.js', 'photos.js',
     'workplace-detail.js', 'google-tasks.js', 'team.js', 'meeting-columns.js', 'quick-links.js', 'arsenal.js',
     'library-folders.js', 'library-move-picker.js', 'calendar-day-overflow.js', 'calendar-tasks.js', 'calendar-day-items.js', 'choice-sheet.js',
     'pick-fold.mjs', 'journal-hwpx.js', 'od-settings.js', 'record-sheet.js',

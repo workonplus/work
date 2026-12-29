@@ -58,7 +58,7 @@ test('orgWriteInFor: 비슷한 이름은 활동 중인 조직 전체에서, 만�
 
 test('같은 종류 전수: 조직 고르기 창을 여는 곳이 모두 같은 부품·같은 만들기 경로를 쓴다', () => {
   const callers = {
-    'app/feed-link.js':/orgWriteInFor\(\{orgs, mine\}\)/,                       // 통화·텔레그램 소식 연결
+    'app/feed-link.js':/orgWriteInFor\(\{orgs, mine\}\)/,                       // 통화 연결
     'app/update-window.js':/bindPlaceWriteIn\(/,                                // 업데이트 '기록할 곳'
     'app/report-places-sheet.js':/bindPlaceWriteIn\(/,                          // 사업 보고 [연결할 곳]
     'app/basket-manual-link.js':/orgWriteInFor\(/,                              // 잊지 말기 [연결하기](여러 개)

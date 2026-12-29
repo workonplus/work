@@ -32,36 +32,35 @@ test('model: fail lines, codes, accepted, finished, done line', () => {
   assert.equal(pullErrorCode({message:'요청 실패 500'}), '');
   assert.equal(pullErrorCode({message:'권한 확인 실패: /functions/v1/drive-summary', status:403}), 'NOT_OPERATOR');
   assert.equal(pullAccepted({ok:true, source:'call', requested_at:REQ}, 'call'), REQ);
-  assert.equal(pullAccepted({ok:true, source:'telegram', requested_at:REQ}, 'call'), null);
+  assert.equal(pullAccepted({ok:true, source:'other', requested_at:REQ}, 'call'), null);
   assert.equal(pullAccepted({ok:true, source:'call', requested_at:'soon'}, 'call'), null);
-  assert.equal(pullFinished(status('telegram', '2026-11-08T00:59:00Z'), 'telegram', REQ), null, 'older report is not the end');
-  assert.deepEqual(pullFinished(status('telegram', '2026-11-08T01:01:00Z'), 'telegram', REQ), {upstreamAt:'2026-11-08T00:55:00Z'});
-  assert.equal(pullFinished(status('telegram', '2026-11-08T01:01:00Z'), 'call', REQ), null, 'other source');
+  assert.equal(pullFinished(status('call', '2026-11-08T00:59:00Z'), 'call', REQ), null, 'older report is not the end');
+  assert.deepEqual(pullFinished(status('call', '2026-11-08T01:01:00Z'), 'call', REQ), {upstreamAt:'2026-11-08T00:55:00Z'});
   assert.equal(pullFinished(null, 'call', REQ), null);
-  assert.equal(pullDoneText('telegram', '2026-11-08T00:55:00Z'), '수집 끝 · 수집기가 마지막으로 올린 시각 09:55');
-  assert.equal(pullDoneText('call', null), '수집 끝');
+  assert.equal(pullDoneText('2026-11-08T00:55:00Z'), '수집 끝 · 전사가 마지막으로 끝난 시각 09:55');
+  assert.equal(pullDoneText(null), '수집 끝');
 });
 
 function harness({post, statuses = []}) {
   const calls = [], paints = [];
   let reloads = 0, who = 'u:w';
   const rt = {api: async (path, opts = {}) => { calls.push({path, opts}); if (path === PULL_PATH) return post(); return statuses.shift() ?? null; }};
-  const p = createFeedPull({source:'telegram', rt, scope:() => who, reload:() => { reloads++; }, paint:() => paints.push(p.text), attr:'data-x-pull', wait:() => Promise.resolve()});
+  const p = createFeedPull({source:'call', rt, scope:() => who, reload:() => { reloads++; }, paint:() => paints.push(p.text), attr:'data-x-pull', wait:() => Promise.resolve()});
   return {p, calls, paints, reloads:() => reloads, switchUser:() => { who = 'v:w'; }};
 }
 
 test('flow: one POST with the source only, reload each poll, stops when the send report is after the request', async () => {
-  const h = harness({post:async () => ({ok:true, source:'telegram', requested_at:REQ, left:19}), statuses:[status('telegram', '2026-11-08T00:59:00Z'), status('telegram', '2026-11-08T01:02:00Z')]});
+  const h = harness({post:async () => ({ok:true, source:'call', requested_at:REQ, left:19}), statuses:[status('call', '2026-11-08T00:59:00Z'), status('call', '2026-11-08T01:02:00Z')]});
   assert.match(h.p.button(), /data-x-pull>최신화</);
   await h.p.start();
   const posts = h.calls.filter(c => c.path === PULL_PATH);
   assert.equal(posts.length, 1);
-  assert.deepEqual(posts[0].opts.body, {source:'telegram'});
+  assert.deepEqual(posts[0].opts.body, {source:'call'});
   assert.equal(posts[0].opts.method, 'POST');
   assert.equal(h.reloads(), 2);
-  assert.deepEqual(h.paints, [PULL_TEXT.busy, PULL_TEXT.sent, '수집 끝 · 수집기가 마지막으로 올린 시각 09:55']);
+  assert.deepEqual(h.paints, [PULL_TEXT.busy, PULL_TEXT.sent, '수집 끝 · 전사가 마지막으로 끝난 시각 09:55']);
   assert.equal(h.p.busy, false);
-  assert.match(h.p.line(), /data-feed-pull="telegram" role="status">수집 끝/);
+  assert.match(h.p.line(), /data-feed-pull="call" role="status">수집 끝/);
 });
 
 test('flow: refused → one line, no polling; no answer for 3 minutes → late line', async () => {
@@ -78,7 +77,7 @@ test('flow: refused → one line, no polling; no answer for 3 minutes → late l
   await h.p.start();
   assert.match(h.p.text, /COLLECTOR_PULL_SECRET/);
   assert.equal(h.reloads(), 0);
-  h = harness({post:async () => ({ok:true, source:'telegram', requested_at:REQ})});
+  h = harness({post:async () => ({ok:true, source:'call', requested_at:REQ})});
   await h.p.start();
   assert.equal(h.reloads(), PULL_POLL_MAX);
   assert.equal(h.p.text, PULL_TEXT.late);
@@ -95,7 +94,7 @@ test('flow: busy button is disabled and a second press does nothing; another acc
   await h.p.start();
   assert.equal(h.calls.filter(c => c.path === PULL_PATH).length, 1);
   h.switchUser();
-  release({ok:true, source:'telegram', requested_at:REQ});
+  release({ok:true, source:'call', requested_at:REQ});
   await first;
   assert.equal(h.p.line(), '');
   assert.doesNotMatch(h.p.button(), /disabled/);

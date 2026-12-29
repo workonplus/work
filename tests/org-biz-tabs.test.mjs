@@ -61,7 +61,7 @@ test('라우터: 주간 보고(weekly)는 업무일지 칸을 쓰는 화면, 옛
   assert.match(router, /const PANEL_OF=\{weekly:'home'\};/);
   assert.match(router, /if\(\(!requested\|\|requested==='home'\)&&params\.get\('mode'\)==='week'&&!params\.get\('project'\)&&viewExists\('weekly'\)\)return 'weekly';/);
   assert.match(router, /home:\['day'\],weekly:\['day'\]/);
-  assert.match(router, /const RETIRED_PLACE_KEYS=\['mode'\];/);
+  assert.match(router, /const RETIRED_PLACE_KEYS=\['mode','by','room','rday'\];/);
   const loader = read('app/loader-v2.js');
   assert.match(loader, /const oldWeekly=viewLoader\.normalize\(rawRequested\)==='home'&&params\.get\('mode'\)==='week'&&!params\.get\('project'\);/);
   assert.match(loader, /const staticShellViews=new Set\(\['home','weekly',/);

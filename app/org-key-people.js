@@ -2,18 +2,18 @@ import {waitHtml, emptyHtml} from './wait-state.js';
 // ORG-주요인물 화면: 담당조직 상세 맨 아래 작은 탭 [주요 인물][기본 정보][소속][이전 요약] 중 [주요 인물] 칸의 유일한 renderer.
 // 칩 줄([모두][이름…][+ 인물]) → '요즘' 한 문장(조직 단위, 하루 한 번) → 열린 것(챙길 것) → 지난 기록(통화·텔레그램·회의).
 // - 지정·찾을 이름(창에서는 이름만 받고, 저장된 찾을 이름은 보존)은 서버 표 app_org_key_people(20261029014700). 표가 없으면(적용 전) 조용히 '준비 중' 한 줄.
-// - 기록은 기존 읽기 경로를 그대로 쓴다: feed-data.js(개인 통화함·텔레그램), contact-reads.js(통화·통화 고침·보낸 사람·방 — '연락 없는 조직' 줄과 나눠 씀),
+// - 기록은 기존 읽기 경로를 그대로 쓴다: feed-data.js(개인 통화함·텔레그램), contact-reads.js(통화·통화 고침·보낸 사람 — 조직끼리 나눠 씀),
 //   tg-sender-data.js(그 사람들이 나온 방·날),
 // - CC151-B: 이 칸은 상세 맨 아래라 화면 가까이 왔을 때 읽는다. 텔레그램은 다 받아 거르지 않고 이 조직 주요 인물이 나온 방·날과 이름이 든 소식만 읽는다.
 //   todo-radar-data.js(챙길 것), 사업 보고(app_meetings 제목·내용). 고르는 규칙은 org-key-people-model.mjs.
-// - 줄을 누르면 그 기록으로: 통화 KPTUCallFeed.show, 텔레그램 KPTUTelegramFeed.show, 회의 openReport, 챙길 것 정리함.
+// - 줄을 누르면 그 기록으로: 통화 KPTUCallFeed.show, 텔레그램 원문 창(tg-source-window.js), 회의 openReport, 챙길 것 정리함.
 //   LEDGER-화면에서빼기(2026-11-25 사용자 결정): 원장 약속 줄은 지웠다(원장은 사용자 화면에 없는 AI용 뒤쪽 자료).
 // - 칩 빼기·고치기: 칩 꾹 누르기(폰) 또는 우클릭(PC) → 칩 줄 아래 작은 메뉴.
 import {readFeed, readPersonal, workspaceOf, scopeOf, LIST_DAYS, TELEGRAM_MAX, TELEGRAM_FIELDS} from './feed-data.js';
 import {readTelegramAbout, mergeFeed} from './feed-about.js';
 import {missingTable, kstDay, addDays} from './feed-model.mjs';
 import {readSenderLinks} from './tg-sender-data.js';
-import {keep, contactCalls, contactEdits, contactSenders, contactRooms, withEdits} from './contact-reads.js';
+import {keep, contactCalls, contactEdits, contactSenders, contactTelegramLast, withEdits} from './contact-reads.js';
 import {whenNear} from './photo-queue.mjs';
 import {readOpenCandidates} from './todo-radar-data.js';
 import {callAiAssist} from './basket-ai-summary.js';
@@ -60,13 +60,13 @@ function readPool(rt, orgId, people) {
   const settle = p => p.then(v => v, error => { if (!missingTable(error)) failed = true; return null; });
   const promise = (async () => {
     const ws = workspaceOf(rt), today = kstDay(), since = addDays(today, -LIST_DAYS);
-    const [calls, personal, edits, tg, rooms, meetings, todos] = await Promise.all([
-      settle(contactCalls(rt)), settle(keep('personal', rt, () => readPersonal(rt, today, {fields:PERSONAL_LIGHT, size:1000}))), settle(contactEdits(rt)), readTelegram(rt, people, today, settle), settle(contactRooms(rt)),
+    const [calls, personal, edits, tg, meetings, todos] = await Promise.all([
+      settle(contactCalls(rt)), settle(keep('personal', rt, () => readPersonal(rt, today, {fields:PERSONAL_LIGHT, size:1000}))), settle(contactEdits(rt)), readTelegram(rt, people, today, settle),
       settle(keep('meetings', rt, () => rt.api(`/rest/v1/app_meetings?workspace_id=eq.${enc(ws)}&deleted_at=is.null&select=id,title,series_name,round_no,meeting_at,notes,activity_kind&order=meeting_at.desc.nullslast&limit=300`, {singleFlight:false}))),
       settle(readOpenCandidates(rt, {places:false}))]);
     const partial = failed || [calls, personal, tg.rows, meetings].some(x => x === null) || !todos?.ok;
     if (partial && pool === row) pool = null; // 못 읽은 것이 있으면 다음에 열 때 다시 읽는다
-    return {calls:(calls || []).filter(r => String(r.day || r.occurred_at) >= since), personal:withEdits(personal, edits), telegram:tg.rows || [], telegramFrom:tg.from, senders:tg.senders, rooms, meetings:Array.isArray(meetings) ? meetings : [],
+    return {calls:(calls || []).filter(r => String(r.day || r.occurred_at) >= since), personal:withEdits(personal, edits), telegram:tg.rows || [], telegramFrom:tg.from, senders:tg.senders, meetings:Array.isArray(meetings) ? meetings : [],
       todos:todos?.ok ? todos.rows : [], partial};
   })();
   const row = pool = {scope, at:Date.now(), promise};
@@ -76,9 +76,12 @@ const PERSONAL_LIGHT = 'id,workspace_id,kind,day,occurred_at,title,summary,count
 // 이 사람들의 텔레그램: 이름표로 찾은 방·날(최근 것부터 목록에 보일 만큼)의 소식 + 제목·요약에 이름이 든 소식.
 async function readTelegram(rt, people, today, settle) {
   const since = addDays(today, -LIST_DAYS), needles = [...new Set(people.flatMap(needlesOf))];
+  // 남은 기록이 모두 기간 밖이면 이름표도 소식도 읽지 않는다(요청 5420으로 새 기록은 생기지 않는다).
+  const last = await settle(contactTelegramLast(rt));
+  if (last !== null && last < since) return {rows:[], senders:null, from:''};
   const named = settle(readTelegramAbout({needles}, rt, today));
   const list = await settle(contactSenders(rt)), ids = senderIdsOf(list, people);
-  const links = list && await settle(readSenderLinks({senderIds:ids, from:since}, rt)), senders = links && {senders:list, links};
+  const found = list && await settle(readSenderLinks({senderIds:ids, from:since}, rt)), links = found && (last ? found.filter(l => l.day <= last) : found), senders = links && {senders:list, links};
   const [byName, byDay] = await Promise.all([named.then(rows => rows || settle(readFeed('telegram', rt, today, {fields:TELEGRAM_FIELDS, max:TELEGRAM_MAX, size:1000})).then(all => all && Object.assign(all, {all:true}))),
     links?.length ? settle(readTelegramAbout({pairs:recordPairs(links)}, rt, today)) : []]);
   if (!byName || !byDay) return {rows:byName || byDay || null, senders, from:''};
@@ -172,7 +175,7 @@ function paint() {
   // SEC-기능PIN잠금(S67-14): 통화·텔레그램 소식을 잠갔고 아직 안 풀었으면 그 지난 기록 줄은 그리지 않고 '잠김' 한 줄만(몇 줄인지만).
   const lockOf = feature => !!window.KPTUFeatureLock?.hides?.(feature) && !!window.KPTUFeatureLock?.settings?.();
   const locked = {call: lockOf('calls'), personal: lockOf('calls'), telegram: lockOf('telegram')};
-  const every = onlyPerson(collectRecords({people, calls:data.calls, personal:data.personal, telegram:data.telegram, senders:data.senders, meetings:data.meetings, rooms:data.rooms, since:addDays(today, -LIST_DAYS)}), ui.pick);
+  const every = onlyPerson(collectRecords({people, calls:data.calls, personal:data.personal, telegram:data.telegram, senders:data.senders, meetings:data.meetings, since:addDays(today, -LIST_DAYS)}), ui.pick);
   const recs = every.filter(r => !locked[r.kind]), hiddenRecs = every.length - recs.length;
   const many = people.length > 1 && !ui.pick;
   html += `<h4 class="okp-h">열린 것<small>${open.length || ''}</small></h4>`;
@@ -297,10 +300,11 @@ async function openRecord(r) {
   let opened = true;
   try {
     if (o.view === 'meetings') { await openReport(o.id); return; }
+    // 쌓인 텔레그램 기록은 이 상세 위에 창으로 뜬다(닫으면 그 자리).
+    if (o.view === 'telegram') { if (await openTelegramSource(o.room, o.day, o.item, {rt:ui.rt}) === false) throw Error('NOT_OPENED'); return; }
     await window.KPTUViewLoader?.load?.(o.view);
-    // FORGET-원문열기·뒤로가기: 통화·텔레그램은 원문 열기 한 곳(source-open.js) — 뒤로가기 한 번이면 이 조직 상세 그 자리(back).
+    // FORGET-원문열기·뒤로가기: 통화는 원문 열기 한 곳(source-open.js) — 뒤로가기 한 번이면 이 조직 상세 그 자리(back).
     if (o.view === 'calls') opened = await openCallSource(o.id, {back});
-    else if (o.view === 'telegram') opened = await openTelegramSource(o.room, o.day, o.item, {back});
     else if (o.view === 'basket') opened = await router.openFrom('basket', null, {sub:'todo', back});
   } catch (e) { opened = false; console.warn('key people open failed', e?.name || 'Error'); }
   if (opened !== false) return;

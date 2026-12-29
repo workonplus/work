@@ -156,7 +156,6 @@ export const SCREENS = [
   { name: '읽을 거리', open: async (page, w) => { await startNews(page, w); await openNews(page, w); } },
   { name: '저장한 글', open: view('reading') },
   { name: '통화', open: view('calls') },
-  { name: '텔레그램 소식', open: view('telegram') },
   { name: '아스날', open: view('arsenal') },
   { name: '사진', open: view('photos') },
   { name: '메뉴', open: menu },

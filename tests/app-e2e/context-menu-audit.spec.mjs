@@ -229,7 +229,6 @@ const SPOTS = {
   ],
   // BIZ-머리한줄(S71-23): 첫 줄(PC 화면 안 #reportTop)은 ⋯ 대신 [+](data-ctx-screen-item '추가') — 빈 곳 우클릭은 그 단추 메뉴.
   '사업 관리': [{ name: '사업 관리 머리 줄', sel: '#reportTop', want: 'app', labels: ['추가'], at: 700 }],
-  '텔레그램 소식': [{ name: '텔레그램 머리 줄', sel: '#telegramView .feed-head', want: 'app' }],
   '아스날': [{ name: '아스날 경기 글', sel: '#arsenalView .ars-verdict', want: 'app', gap: 'S70-16 고른 글 메뉴(읽기 글) + 화면 머리 ⋯ 없음' }],
 };
 
@@ -244,7 +243,6 @@ const HOME_VIEWS = [
   ['저장한 글', 'reading', '#readingView'],
   ['조직 관리', 'team', '#teamView'],
   ['사업 관리', 'meetings', '#meetingsView'],
-  ['텔레그램 소식', 'telegram', '#telegramView'],
   ['아스날', 'arsenal', '#arsenalView'],
 ];
 

@@ -18,7 +18,7 @@
 // NAV-파일·읽기합침(2026-11-28 19:54·19:55, 2026-11-29 07:21·07:22 사용자 결정): 메뉴 칸을 합쳤다.
 // - [파일] 한 칸 아래 하위 줄 [업무 자료](옛 [자료실], 라우터 library). [파일]을 누르면 파일 화면.
 // - [읽기] 한 칸(id read) 아래 하위 줄 [읽을 거리](outside)·[추천](recs, READ-추천 ③ — 읽을 거리와 같은 기능 키)·[저장한 글](reading)·[아스날](arsenal). [읽기]를 누르면 보이는 첫 하위 화면(viewOf).
-// - [통화]·[텔레그램 소식]은 메뉴 칸도 계정 메뉴 줄도 아니다. 내 프로필 화면 안 묶음 '소식'의 줄이다(PROFILE_VIEWS, profile-settings.js가 그린다 —
+// - [통화]는 메뉴 칸도 계정 메뉴 줄도 아니다. 내 프로필 화면 안 줄이다(PROFILE_VIEWS, profile-settings.js가 그린다 —
 //   NAV-프로필안수집, 2026-11-29 19:59 사용자 "통화 텔레그램 소식은 아예 내 프로필을 누르면 나오게 하라는 말").
 // sub: 하위 줄(PC 왼쪽 메뉴의 .nav-sub · 폰은 그 화면 맨 위 하위 탭 줄 menu-sub-tabs.js). feature가 있는 하위 줄은 서버 허용 표에 그 키가 있을 때만
 //   목록에 남는다(subsOf — 화면 숨김이 아니라 목록에서 빼기, 데이터는 서버가 같은 표로 거절한다). firstSub: 칸을 누르면 보이는 첫 하위 화면을 연다.
@@ -137,14 +137,15 @@ export const ITEMS = Object.freeze([
     // 없으면 withFeatures가 목록에서 빼고, 주소는 view-loader.js VIEW_FEATURES가 홈으로, 표 읽기·쓰기는 서버 정책이 거절한다.
     sub: Object.freeze([sub('habits', '습관', LIFE_FEATURE), sub('wardrobe', '옷장', LIFE_FEATURE), sub('plants', '식물', LIFE_FEATURE), ...DAY_SUBS, sub('mind', '휴식', MIND_FEATURE), sub('occasions', '경조사', OCCASION_FEATURE), sub('goals', '준비', FULL_FEATURE)])}
 ].map(item => Object.freeze(item)));
-// 내 프로필 화면 안 묶음 '소식'의 줄로 옮긴 화면(NAV-파일·읽기합침 D → NAV-프로필안수집). 서버 허용 표의 키가 있는 사람에게만 줄이 있다(데이터는 서버가 같은 표로 거절).
+// 내 프로필 화면 안 줄로 옮긴 화면(NAV-파일·읽기합침 D → NAV-프로필안수집). 서버 허용 표의 키가 있는 사람에게만 줄이 있다(데이터는 서버가 같은 표로 거절).
 export const PROFILE_VIEWS = Object.freeze([
   Object.freeze({view: 'calls', label: '통화', icon: ICON.calls, feature: 'calls'}),
-  Object.freeze({view: 'telegram', label: '텔레그램 소식', icon: ICON.telegram, feature: 'telegram'}),
   // BLOG ③(docs/design/blog.md 2-1절): [블로그]는 운영자 기능 키 blog인 계정에만 있다. 처음 입구는 내 프로필 안 묶음 '블로그'의 줄(profile-settings.js).
   // 메뉴 칸(하단바·왼쪽 메뉴)으로 올리는 일은 메뉴 편집·처음 모양(index.html)과 맞물려 후속이다.
   Object.freeze({view: 'blog', label: '블로그', icon: ICON.blog, feature: 'blog'})
 ]);
+/** 쌓인 텔레그램 기록의 표시 그림(잠김 줄). 메뉴·화면은 없다(요청 5420). */
+export const TELEGRAM_ICON = ICON.telegram;
 export const MENU_ICON = 'M4 6h16M4 12h16M4 18h16';
 export const FIXED_ID = 'home';
 // 하단바 칸 수(홈 포함, [메뉴] 칸 제외). DB 검사는 여유를 두고 6개까지 받는다(view-prefs.js MENU_BAR_MAX).
@@ -153,7 +154,7 @@ export const BAR_MAX = 5;
 // tail = 아래 붙는 메뉴(PC 왼쪽 맨 아래 · 폰 [메뉴] 창 맨 아래 선 아래). 어느 메뉴든 세 칸 사이를 옮길 수 있다.
 // 저장된 순서(view_prefs.menu_layout)가 있는 사람은 기본값을 쓰지 않는다.
 // NAV-파일·읽기합침: 하단바의 [자료실] 자리는 [파일](하위 업무 자료). 위 메뉴의 저장한 글 자리는 [읽기], 옛 [파일]·[읽을 거리] 칸은 합쳐져 없다.
-// 아래 칸(통화·텔레그램 소식·아스날)은 비었다 — 통화·텔레그램은 내 프로필 화면 안, 아스날은 [읽기] 안.
+// 아래 칸은 비었다 — 통화는 내 프로필 화면 안, 아스날은 [읽기] 안.
 export const DEFAULT_BAR = Object.freeze(['home', 'note', 'calendar', 'life', 'files']); // LIFE-L1: [생활]이 일정 뒤 하단바 칸, [사진]은 위 메뉴 첫 칸으로 — 폰·PC 순서(홈·노트·일정·생활·파일·사진·읽기·조직·사업)는 그대로 9칸
 export const DEFAULT_REST = Object.freeze(['team']); // MENU125: [사진]은 [파일] 안, [읽기]는 [노트] 안 — 처음 구성은 홈·노트·일정·생활·파일·조직·사업 6칸
 export const DEFAULT_TAIL = Object.freeze([]);
@@ -218,7 +219,7 @@ export function viewOf(id, features = null) {
   if (!item) return null;
   return (item.firstSub ? subsOf(id, features)[0]?.view || item.view : item.view) || null; // MENU125: [노트]는 화면 이름이 없는 칸(노트 화면) — null
 }
-/** 내 프로필 화면 '소식' 묶음 줄(통화·텔레그램 소식) 중 이 사람에게 있는 것. 서버 답 전(null)에는 없다 — 다른 사람 화면에 잠깐이라도 생기지 않게. */
+/** 내 프로필 화면 줄(통화 등) 중 이 사람에게 있는 것. 서버 답 전(null)에는 없다 — 다른 사람 화면에 잠깐이라도 생기지 않게. */
 export const profileViews = features => Array.isArray(features) ? PROFILE_VIEWS.filter(v => features.includes(v.feature)) : [];
 export const defaultLayout = () => ({bar: [...DEFAULT_BAR], rest: [...DEFAULT_REST], tail: [...DEFAULT_TAIL], hidden: []});
 
@@ -238,7 +239,7 @@ function placeMissing(list, missing, order) {
 // 합쳐진 옛 메뉴 id → 지금 id. 저장된 순서에 옛 id만 있으면 그 자리에 지금 메뉴가 선다(둘 다 있으면 먼저 나온 자리, unique가 뒤 것을 버림).
 // NAV-조직사업합침: 옛 [사업 관리](meetings) 칸은 [조직·사업](team) 칸으로 읽는다. 저장값은 손대지 않고 다음에 메뉴를 고쳐 저장할 때 한 칸으로 남는다.
 // NAV-파일·읽기합침: 옛 [자료실](library) 칸은 [파일](files), 옛 [저장한 글](reading)·[읽을 거리](outside, 그 전 news)·[아스날](arsenal) 칸은 [읽기](read).
-// 옛 [통화]·[텔레그램 소식] 칸은 내 프로필 화면으로 옮겨 메뉴 구성에서 빠진다(모르는 이름이라 버려짐 — 하단바였으면 뒤 칸들이 한 자리씩 당겨 채운다.
+// 옛 [통화](내 프로필 안)·[텔레그램 소식](없앰) 칸은 메뉴 구성에서 빠진다(모르는 이름이라 버려짐 — 하단바였으면 뒤 칸들이 한 자리씩 당겨 채운다.
 // NAV-조직사업합침과 같은 규칙: 합쳐지거나 빠진 하단바 칸 수만큼 하단바가 짧아지고, 새 기본으로 바뀌거나 위 메뉴 칸이 끌려 올라오지 않는다).
 // NAV-파일안브리핑: 옛 [브리핑 룸](brief) 칸은 [파일](files) — 하단바에 브리핑 룸을 둔 사람은 그 자리에 [파일]이 선다(파일이 이미 앞에 있으면 한 칸).
 // MENU125(2026-12-17 사용자 결정 "읽기는 노트 안으로", "사진은 파일 안으로"): 옛 [읽기](read)·그 전 읽을 거리·저장한 글·아스날 칸은 [노트](note), 옛 [사진](photos) 칸은 [파일](files)로 읽는다.
