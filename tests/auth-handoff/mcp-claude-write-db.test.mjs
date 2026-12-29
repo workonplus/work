@@ -1038,6 +1038,196 @@ test('mcp claude write db: plan, dry-run, apply, allow table, write switch, scop
    await pool.query('alter table public.app_notes drop constraint app_notes_raw_text_check');
   });
 
+  // ---- 한 줄 더하기 = 그날 일기의 '오늘 한 일'(20270110001000_mcp_day_line_to_diary, 설계 docs/design/mcp-day-line.md) ----
+  // 지키는 것: 홈이 쓰는 줄 더하기(app/day-lines-model.mjs)와 같은 글·서식, 새 날·글 있는 날·사진만 있는 날·서식 글, 두 번 보냄·동시에 보냄에 겹침·사라짐 없음,
+  // 옛 kind='work' 행은 그대로, 읽기는 일기만, 되돌리기(일기 줄·옛 줄·옮긴 옛 줄·사진 붙은 새 날), 앱 잠금·쓰기 스위치·남의 작업공간·일반 열쇠 거절, 되돌린 뒤 카탈로그 같음.
+  await t.test('day line: plan, dry-run, apply, same shape as the home list, repeat and race kept once, old work rows untouched, undo, locks and scope, rollback',async()=>{
+   const dStem='20270110001000_mcp_day_line_to_diary',dVersion='20270110001000';
+   const [dMig,dPre,dPost,dSnap,dRollback,dSummary]=await Promise.all([read('supabase/migrations/'+dStem+'.sql'),...['precheck.sql','postcheck.sql','snapshot.sql','rollback.sql','summary.md'].map(k=>read('docs/'+dStem+'.'+k))]);
+   const dRun=(mode,id)=>runMigrationPlan(prepareMigration({mode,version:dVersion,runId:id,root}),query,{saveSnapshot:async()=>{}});
+   for(const sql of [dPre,dPost,dSnap])assert.equal(checkSQL(sql).baselineNull,false);
+   for(const mode of ['apply','dry-run']){const plan=prepareMigration({mode,version:dVersion,runId:'1',root});assert.equal(plan.rules,'expanded',JSON.stringify(plan.reason||''));assert.equal(plan.functions.length,6);}
+   assert.equal(dSummary.trim().split('\n').length,3);
+   const dCode=dMig.replace(/--.*$/gm,'');
+   for(const g of [...dCode.matchAll(/^grant [^;]*;/gim)].map(m=>m[0].replace(/\s+/g,' ')))assert.match(g,/ to authenticated;$/,g);
+   assert.doesNotMatch(dCode,/\bto (anon|public|service_role)\b|(create|drop|alter) (policy|table|trigger|index)|row level security|alter role|security definer|rtw_|storage\.|app_collab_/i);
+   // 앞 판을 운영 차례로 다시 적용하고, 되돌리기 함수는 마지막 판(20261212003000)을 넣는다.
+   await pool.query(`alter table public.app_notes add constraint app_notes_raw_text_check check (case kind when 'note' then length(raw_text) <= 100000 when 'work' then true else length(raw_text) <= 20000 and (length(raw_text) >= 1 or jsonb_array_length(attachments) >= 1) end) not valid`);
+   for(const [v,id] of [['20261128120000','9780'],['20261210150000','9781'],['20261210180000','9782'],['20261212130000','9783'],['20261214150000','9784']]){const ap=await runMigrationPlan(prepareMigration({mode:'apply',version:v,runId:id,root}),query,{saveSnapshot:async()=>{}});assert.equal(ap.ok,true,v+' '+ap.summary);}
+   const undoSrc=await read('supabase/migrations/20261212003000_project_record_trash_db.sql'),ui=undoSrc.indexOf('create or replace function public.app_mcp_write_undo(');
+   await pool.query(undoSrc.slice(ui,undoSrc.indexOf('$$;',ui)+3));
+   await pool.query("insert into supabase_migrations.schema_migrations(version,name,statements) values ('20261213020000','day_merge_work_to_diary','{}')");
+   const add=(day,line,claims=delegated())=>w(claims,'web2_work_line_add',{day,line});
+   const day=async(d,kind='diary',ws=WS_A)=>(await pool.query('select * from public.app_notes where workspace_id=$1 and kind=$2 and journal_day=$3',[ws,kind,d])).rows[0]||null;
+   const lastLog=async()=>(await logRows()).filter(l=>l.action==='append').at(-1);
+   await age();
+   // 적용 전(고치기 전 모습): 옛 자리에 적혀 일기에는 없다. 이 줄은 뒤 되돌리기 시험에 쓴다.
+   await add('2025-12-20','옛 자리 줄');await add('2025-12-21','옮긴 줄');const mergedLog=await lastLog();
+   assert.equal(await day('2025-12-20'),null);assert.equal((await day('2025-12-20','work')).raw_text,'옛 자리 줄');
+   await age();
+
+   // 확인 SQL(내용 없이 개수만): 옮긴 적 없는 옛 줄 + 옮긴 뒤 더 붙은 줄 + 옮겨 간 일기가 없는 날.
+   const countSql=await read('docs/design/sql/'+dVersion+'_old_day_lines.count.sql');
+   assert.deepEqual(Object.values((await readOnly(countSql))[0]).map(Number),[3,3,0,0,0]); // 앞 시험이 남긴 옛 줄 하나 포함
+
+   const dBefore=(await pool.query(dSnap)).rows,dCheck=await readOnly(dPre);
+   assert.deepEqual(dCheck.filter(r=>r.value==='아니오').map(r=>r.item),[]);
+   {const dr=await dRun('dry-run','9785');assert.equal(dr.ok,true,dr.summary);}
+   assert.deepEqual((await pool.query(dSnap)).rows,dBefore);
+   {const ap=await dRun('apply','9786');assert.equal(ap.ok,true,ap.summary);}
+   const dAfter=await readOnly(dPost);
+   assert.deepEqual(dAfter.filter(r=>r.value==='아니오').map(r=>r.item),[]);
+   assert.equal(dAfter.find(r=>r.item==='function grants').value,dCheck.find(r=>r.item==='function grants').value);
+   assert.equal((await dRun('apply','9787')).ok,false);
+
+   // 새 날: 홈이 만드는 행과 같은 모양(일기, AI 재료 켜짐). 옛 자리에는 생기지 않는다.
+   const n1=(await add('2025-12-22','가상 첫 줄')).result;
+   assert.deepEqual([n1.ok,n1.kind,n1.action,n1.day,n1.already],[true,'work','append','2025-12-22',undefined]);
+   const r1=await day('2025-12-22');
+   assert.deepEqual([r1.id,r1.raw_text,r1.doc,r1.ai_export_allowed],[n1.id,'가상 첫 줄',null,true]);
+   assert.equal(await day('2025-12-22','work'),null);
+
+   // 있는 글: 홈의 줄 더하기와 글자·서식이 같다(표마다 앱 함수 결과와 견줌).
+   const {applyDayLines,dayLines}=await import('../../app/day-lines-model.mjs');
+   const p=text=>({type:'paragraph',attrs:{style:'body2'},content:[{type:'text',text}]});
+   const doc=content=>({v:'ed1',g:2,doc:{type:'doc',content}});
+   const photo={drive_file_id:'synthetic-photo-0001',file_name:'가상.jpg',mime_type:'image/jpeg'};
+   const cases=[
+    ['2025-11-01','아침 글\n\n점심 글  \n \n\n',null,[]],['2025-11-02',' ',null,[photo]],['2025-11-03','\u3000\n끝 줄\n\u3000\n',null,[]],
+    ['2025-11-04','첫 문단\n\n[사진]\n\n굵은 줄',doc([p('첫 문단'),{type:'image',attrs:{src:'drive:synthetic-photo-0001'}},{type:'paragraph',attrs:{style:'body2'},content:[{type:'text',text:'굵은 줄',marks:[{type:'strong'}]}]}]),[photo]],
+    ['2025-11-05',' ',doc([{type:'paragraph',attrs:{style:'body2'}}]),[photo]],
+   ];
+   for(const [d,raw_text,dd,attachments] of cases){
+    await pool.query("insert into public.app_notes(workspace_id,kind,journal_day,raw_text,doc,attachments,updated_at) values ($1,'diary',$2,$3,$4,$5,now()-interval '1 day')",[WS_A,d,raw_text,dd&&JSON.stringify(dd),JSON.stringify(attachments)]);
+    const old=await day(d),lines=dayLines(old),want=applyDayLines(old,lines,[...lines,'더한 가상 줄']);
+    await add(d,'더한 가상 줄');
+    const got=await day(d);
+    assert.equal(got.raw_text,want.raw_text,d);assert.deepEqual(got.doc,want.doc,d);assert.deepEqual(got.attachments,attachments,d);
+    assert.ok(got.updated_at>old.updated_at,'판이 바뀌어 홈·일기 화면의 옛 판 저장은 거절된다');
+    assert.deepEqual(dayLines(got),[...lines,'더한 가상 줄']);
+   }
+   await age();
+
+   // 화면 시험(home-ai-day-line.spec.mjs)이 보여 주는 행 = 이 함수가 만드는 행.
+   const {DAY_LINE,DAY_LINE_CASES}=await import('../fixtures/mcp-day-line-rows.mjs');
+   for(const [i,c] of DAY_LINE_CASES.entries()){
+    const d='2025-10-0'+(i+1);
+    if(c.before)await pool.query("insert into public.app_notes(workspace_id,kind,journal_day,raw_text,doc,attachments) values ($1,'diary',$2,$3,$4,$5)",[WS_A,d,c.before.raw_text,c.before.doc&&JSON.stringify(c.before.doc),JSON.stringify(c.before.attachments)]);
+    await add(d,DAY_LINE);const row=await day(d);
+    assert.deepEqual({raw_text:row.raw_text,doc:row.doc},c.after,c.name);assert.equal(dayLines(row).length,c.lines,c.name);
+   }
+   await age();
+
+   // 두 번 보냄: 같은 줄은 한 번만(already), 다른 줄은 더하고, 10분이 지났거나 사용자가 지운 줄은 다시 더한다.
+   const again=(await add('2025-12-22',' 가상 첫 줄 ')).result;
+   assert.deepEqual([again.already,again.id,(await day('2025-12-22')).raw_text],[true,n1.id,'가상 첫 줄']);
+   await add('2025-12-22','가상 둘째 줄');
+   assert.equal((await add('2025-12-22','가상 첫 줄')).result.already,true); // 사이에 다른 줄이 들어가도
+   assert.deepEqual(dayLines(await day('2025-12-22')),['가상 첫 줄','가상 둘째 줄']);
+   await pool.query("update public.app_mcp_write_log set called_at=called_at-interval '11 minutes'");
+   assert.equal((await add('2025-12-22','가상 첫 줄')).result.already,undefined);
+   assert.deepEqual(dayLines(await day('2025-12-22')),['가상 첫 줄','가상 둘째 줄','가상 첫 줄']);
+   await age();
+
+   // 동시에: 없는 날에 네 번(둘은 같은 줄) → 하루 1행, 줄 셋. 다른 기기(일반 열쇠)가 먼저 행을 만들고 있으면 그 글 뒤에 붙는다.
+   await Promise.all(['가','나','가','다'].map(x=>add('2025-12-23','동시 '+x)));
+   assert.deepEqual(dayLines(await day('2025-12-23')).sort(),['동시 가','동시 나','동시 다']);
+   const other=await pool.connect();
+   try{
+    await other.query('begin');
+    await other.query("select set_config('request.jwt.claim.sub',$1,true), set_config('request.jwt.claims',$2,true)",[OWNER,JSON.stringify(normal())]);
+    await other.query('set local role authenticated');
+    await other.query("insert into public.app_notes(workspace_id,kind,journal_day,raw_text) values ($1,'diary','2025-12-24','폰에서 쓴 글')",[WS_A]);
+    const waiting=add('2025-12-24','AI가 더한 줄');
+    for(;;){const {rows:[{n}]}=await pool.query("select count(*)::int n from pg_stat_activity where wait_event_type='Lock' and query like '%app_mcp_write%'");if(n)break;await new Promise(r=>setImmediate(r));}
+    await other.query('commit');await waiting;
+   }catch(e){await other.query('rollback').catch(()=>{});throw e;}finally{other.release();}
+   assert.equal((await day('2025-12-24')).raw_text,'폰에서 쓴 글\nAI가 더한 줄');
+   // 옛 판을 든 홈의 저장(updated_at 조건)은 0줄 — 덮지 못한다.
+   await age();
+
+   // 읽기: 고치기 전 읽기·날 목록·한 날 모두 일기에서만.
+   const got=(await w(delegated(),'web2_record_get',{kind:'work',day:'2025-11-01'})).records[0];
+   assert.deepEqual([got.type,got.day,got.lines],['work','2025-11-01',['아침 글','점심 글','더한 가상 줄']]);
+   assert.deepEqual((await w(delegated(),'web2_record_get',{kind:'work',day:'2025-12-20'})).records,[]);
+   await refuse(w(delegated(),'web2_record_get',{kind:'work'}),'BAD_INPUT');
+   const list=await as('authenticated',delegated(),"select public.app_mcp_day_list('2025-12-20','2025-12-24',null,20) as r").then(r=>r[0].r);
+   assert.deepEqual(list.records.map(r=>r.date),['2025-12-24','2025-12-23','2025-12-22']);
+   assert.deepEqual(Object.keys(list.records[0]).sort(),['date','diary_length','diary_preview','photo_count','type']);
+   assert.equal((await as('authenticated',delegated(),"select public.app_mcp_day_list('2025-12-20','2025-12-24','둘째',20) as r"))[0].r.records.length,1);
+   const one=await as('authenticated',delegated(),"select public.app_mcp_day_get('2025-12-24',1) as r").then(r=>r[0].r.records[0]);
+   assert.equal(one.diary.text,'폰에서 쓴 글\nAI가 더한 줄');assert.equal('work_lines' in one,false);
+   assert.deepEqual((await as('authenticated',delegated(),"select public.app_mcp_day_get('2025-12-20',1) as r"))[0].r.records,[]);
+   await age();
+
+   // 되돌리기: 더하기 전 글·서식 그대로, 새 날은 행이 사라짐, 그 뒤 고친 날은 거절, 사진이 붙은 새 날은 사진을 남긴다.
+   const dOld=cases[3];
+   await add('2025-11-04','되돌릴 줄');const beforeUndo=await day('2025-11-04');
+   await refuse(undo(delegated(),(await lastLog()).id),'NOT_ALLOWED');
+   await refuse(undo(normal(STRANGER),(await lastLog()).id),'NOT_FOUND');
+   await undo(normal(),(await lastLog()).id);
+   const undone=await day('2025-11-04');
+   assert.deepEqual(dayLines(undone),dayLines(beforeUndo).slice(0,-1));
+   assert.deepEqual(undone.doc.doc.content.slice(0,3),dOld[2].doc.content);assert.equal(undone.doc.doc.content.length,4);
+   await add('2025-12-25','지울 줄');await undo(normal(),(await lastLog()).id);assert.equal(await day('2025-12-25'),null);
+   await add('2025-12-25','남을 줄');await pool.query("update public.app_notes set raw_text='사람이 고침', updated_at=clock_timestamp() where kind='diary' and journal_day='2025-12-25'");
+   await refuse(undo(normal(),(await lastLog()).id),'CHANGED');assert.equal((await day('2025-12-25')).raw_text,'사람이 고침');
+   await add('2025-12-26','사진 날 줄');await pool.query("update public.app_notes set attachments=$1 where kind='diary' and journal_day='2025-12-26'",[JSON.stringify([photo])]);
+   await undo(normal(),(await lastLog()).id);
+   assert.deepEqual([(await day('2025-12-26')).raw_text,(await day('2025-12-26')).attachments],['',[photo]]);
+   await age();
+   // 옛 줄(kind='work')의 되돌리기 기록: 그대로 되돌아가되, 이미 일기로 옮긴 줄은 거절하고 어느 쪽 글도 바꾸지 않는다. 옮긴 뒤 더한 줄은 되돌아간다.
+   const workLog=async d=>(await logRows()).filter(l=>l.tool==='web2_work_line_add'&&l.target_day&&l.action==='append'&&String(l.target_id)===String(d)).at(-1);
+   const old20=await day('2025-12-20','work'),old21=await day('2025-12-21','work');
+   const mergeAt=async when=>{await pool.query('delete from public.app_notes where kind=$1 and journal_day=$2',['diary','2025-12-21']);
+    const d=(await pool.query("insert into public.app_notes(workspace_id,kind,journal_day,raw_text,metadata) values ($1,'diary','2025-12-21','옮긴 줄',jsonb_build_object('day_merge',jsonb_build_object('work_id',$2::text,'lines',1,'at',$3::timestamptz))) returning id",[WS_A,old21.id,when])).rows[0].id;
+    await pool.query("update public.app_notes set metadata=metadata||jsonb_build_object('merged_to_diary',$1::text) where id=$2",[d,old21.id]);};
+   const calledAt=(await workLog(old21.id)).called_at;
+   await mergeAt(new Date(calledAt.getTime()+60000));
+   await refuse(undo(normal(),mergedLog.id),'CHANGED');
+   assert.deepEqual([(await day('2025-12-21')).raw_text,(await day('2025-12-21','work')).raw_text],['옮긴 줄','옮긴 줄']);
+   await mergeAt(new Date(calledAt.getTime()-60000));
+   await pool.query("update public.app_notes set raw_text=raw_text||E'\\n뒤에 붙은 줄' where id=$1",[old21.id]);
+   assert.deepEqual(Object.values((await readOnly(countSql))[0]).map(Number),[2,2,1,1,0]);
+   await undo(normal(),mergedLog.id);
+   assert.deepEqual([(await day('2025-12-21')).raw_text,await day('2025-12-21','work')],['옮긴 줄',null]);
+   assert.equal((await day('2025-12-20','work')).raw_text,old20.raw_text); // 새 길은 옛 행을 건드리지 않는다
+   await undo(normal(),(await workLog(old20.id)).id);assert.equal(await day('2025-12-20','work'),null);
+
+   // 막힘: 일반 열쇠·허용 표 밖 작업공간·쓰기 스위치·앱 잠금 '일기'·모양·가득 찬 날. 남의 일기는 그대로.
+   await pool.query("insert into public.app_notes(workspace_id,kind,journal_day,raw_text) values ($1,'diary','2025-12-27','남의 일기')",[WS_B]);
+   await refuse(add('2025-12-27','x',normal()),'NOT_ALLOWED');
+   await refuse(add('2025-12-27','x',delegated(STRANGER)),'NOT_ALLOWED');
+   assert.equal((await day('2025-12-27','diary',WS_B)).raw_text,'남의 일기');
+   await add('2025-12-27','내 줄');
+   assert.deepEqual([(await day('2025-12-27','diary',WS_B)).raw_text,(await day('2025-12-27')).raw_text],['남의 일기','내 줄']);
+   await assert.rejects(as('authenticated',delegated(),`select private.app_mcp_w_day_line_add('${WS_B}','web2_work_line_add','{"day":"2025-12-27","line":"남의 곳"}')`),/row-level security|NOT_ALLOWED|CHANGED/);
+   assert.equal((await day('2025-12-27','diary',WS_B)).raw_text,'남의 일기');
+   await as('authenticated',normal(),'update public.app_mcp_settings set write_enabled=false where true returning 1');
+   await refuse(add('2025-12-27','x'),'WRITE_OFF');
+   await as('authenticated',normal(),'update public.app_mcp_settings set write_enabled=true where true returning 1');
+   await pool.query(`insert into public.app_feature_locks(user_id,features,pin_hash) values ('${OWNER}','{diary}',$1) on conflict (user_id) do update set features='{diary}'`,['$2a$10$'+'a'.repeat(53)]);
+   await refuse(add('2025-12-27','x'),'LOCKED');await refuse(w(delegated(),'web2_record_get',{kind:'work',day:'2025-12-27'}),'LOCKED');
+   await pool.query(`delete from public.app_feature_locks where user_id='${OWNER}'`);
+   for(const args of [{day:'2025-12-27'},{day:'2025-12-27',line:'\u3000'},{day:'2025-12-27',line:'두\n줄'},{day:'2025-12-27',line:'a'.repeat(301)},{line:'x'}])await refuse(w(delegated(),'web2_work_line_add',args),'BAD_INPUT');
+   await pool.query("insert into public.app_notes(workspace_id,kind,journal_day,raw_text) values ($1,'diary','2025-12-28',repeat('가',19999))",[WS_A]);
+   await refuse(add('2025-12-28','넘침'),'BAD_INPUT_DAY_FULL');
+   assert.equal((await day('2025-12-28')).raw_text.length,19999);
+   await age();
+
+   // 되돌리기 SQL: 카탈로그가 적용 전과 같고, 일기에 더한 줄은 남고, 그 줄의 화면 되돌리기는 거절만 된다.
+   await add('2025-12-29','남는 줄');const kept=await lastLog();
+   await pool.query(dRollback);
+   assert.deepEqual((await pool.query(dSnap)).rows,dBefore);assert.deepEqual(await readOnly(dPre),dCheck);
+   await refuse(undo(normal(),kept.id),'CHANGED');assert.equal((await day('2025-12-29')).raw_text,'남는 줄');
+   // 뒤 시험을 위해 앞 판으로.
+   await pool.query("delete from public.app_notes where kind='diary' and journal_day between '2025-10-01' and '2025-12-29'");
+   await pool.query("delete from supabase_migrations.schema_migrations where version='20261213020000'");
+   for(const f of ['20261214150000_mcp_note_folder_id','20261212130000_mcp_claude_open_all','20261210180000_mcp_record_get_attachments','20261210150000_mcp_note_body_100k','20261128120000_mcp_claude_attach'])await pool.query(await read('docs/'+f+'.rollback.sql'));
+   await pool.query('alter table public.app_notes drop constraint app_notes_raw_text_check');
+   await age();
+  });
+
   await t.test('L1 widening (SQL Editor file): delegated tokens reach app_mcp_write and app_mcp_write_tools, never the undo function; rollback returns to 17',async()=>{
    const [pre]=(await pool.query(guardPre)).rows;
    for(const [k,v] of Object.entries(pre))if(k.startsWith('ok_'))assert.equal(v,true,k);

@@ -47,7 +47,7 @@
 | --- | --- | --- | --- | --- |
 | 노트 | `app_notes` kind `note`(제목 필수 200자·본문) | 제목·본문·폴더(이름) | 제목·본문·폴더 | 휴지통만 |
 | 업데이트 | `app_notes` kind `basket`(화면 이름 '업데이트') | 본문·날짜 | 본문 | 휴지통만 |
-| 업무일지 줄 | `app_notes` kind `work`(하루 1행, 줄 300자·50줄, DB 검사) | 한 줄 더하기 | — | — |
+| 오늘 한 일 줄 | 그날 일기(`app_notes` kind `diary`) 글 끝(`mcp-day-line.md`, 2026-12-29 전에는 옛 kind `work` 행) | 한 줄 더하기 | — | — |
 | 담당조직 기록 | `app_suborganization_updates`(owner 정책·출처 검사 트리거) | 조직·글·날짜, 출처 `user` | 글 | **없음**(휴지통 칸이 없어 지우면 영구 삭제) |
 | 사업 기록 줄 | `app_business_records`(300자, 칸 단위 권한·하루 50줄 트리거) | 사업·글·날짜, 출처 `user` | 글 | **없음**(같은 이유) |
 
@@ -83,13 +83,13 @@
 
 | 도구 | 입력 | 하는 일 | 표시 |
 | --- | --- | --- | --- |
-| `record_get` | `kind`(note·update·work·org_record·business_record), `id` 또는 `day`(업무일지), `page` | 고치기 전 지금 글 전체(8,000자 쪽 나눔)·`updated_at` | 읽기 |
+| `record_get` | `kind`(note·update·work·org_record·business_record), `id` 또는 `day`(오늘 한 일), `page` | 고치기 전 지금 글 전체(8,000자 쪽 나눔)·`updated_at` | 읽기 |
 | `note_create` | `title`(200), `body`(100,000 — 앱 노트 상한과 같음, MCL1 2026-12-10), `folder`(50, 있는 폴더 이름 또는 폴더 id — WN-5) | 새 노트(마크다운 표시) | 쓰기 |
 | `note_edit` | `note_id`, `base_version`, `title`·`body`(100,000)·`folder`(이름 또는 폴더 id) 중 하나 이상 | 노트 고치기 | 쓰기 |
 | `update_create` | `body`(20,000), `day`(선택) | 새 업데이트 | 쓰기 |
 | `update_edit` | `item_id`, `base_version`, `body` | 업데이트 고치기 | 쓰기 |
 | `trash` | `kind`(note·update), `id`, `base_version` | 휴지통으로(되살리기 가능) | 지우기(되돌릴 수 있음) |
-| `work_line_add` | `day`, `line`(300) | 그날 업무일지에 한 줄 | 쓰기 |
+| `work_line_add` | `day`, `line`(300) | 그날 일기의 '오늘 한 일'에 한 줄(`mcp-day-line.md`) | 쓰기 |
 | `org_record_add` | `organization`(이름·ID), `text`(4,000), `day`(선택) | 조직 기록 한 건 | 쓰기 |
 | `org_record_edit` | `record_id`, `base_version`, `text` | 조직 기록 글 고치기 | 쓰기 |
 | `business_record_add` | `project`(이름·ID), `body`(300), `day`(선택) | 사업 기록 한 줄 | 쓰기 |
@@ -116,7 +116,7 @@
 - 기존 판 기록 재사용: 노트·조직 기록·사업 기록에는 이력 표가 없다(사실, 조사). 휴지통 되살리기(`app_trash_restore('note', id)`)는 그대로 재사용하고, 고치기 되돌리기만 새 표로 한다.
 - 화면: 내 프로필 'Claude 연결' 칸에 [쓰기] 스위치와 접힌 "최근 Claude가 수정한 것"(최근 20건: 언제·무엇을·종류·글자 수, [되돌리기]).
   - [되돌리기]는 일반 로그인만(함수가 위임 열쇠 거절). 그 뒤 사용자가 또 고쳤으면(`updated_at`이 다르면) `CHANGED`로 거절 — 사용자 글을 덮지 않는다.
-  - 만들기 되돌리기: 노트·업데이트는 휴지통으로, 업무일지 줄은 그 줄 빼기(그날 행을 새로 만들었으면 행 지움), 조직·사업 기록은 지움(사용자가 화면에서 지우는 것과 같은 길).
+  - 만들기 되돌리기: 노트·업데이트는 휴지통으로, 오늘 한 일 줄은 그 줄 빼기(그날 일기를 새로 만들었으면 행 지움, `mcp-day-line.md`), 조직·사업 기록은 지움(사용자가 화면에서 지우는 것과 같은 길).
   - 고치기 되돌리기: 고치기 전 칸으로. 휴지통 되돌리기: 휴지통에서 되살리기.
 
 ### 5.3 권한 모양 (DB)
@@ -294,7 +294,7 @@ claude.ai ─도구 호출(위임 열쇠)─▶ mcp-read ─같은 열쇠 그대
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | 노트 | `app_notes` kind `note` REST | 휴지통(`note`) | `updated_at` | **있음**(만들기·고치기·휴지통·첨부) | 기록 노트(`record_kind` 있는 노트)는 지금처럼 `app_record_note_save` 길만 — 쓰기 도구에서 뺌 확인(⑦ 시험) |
 | 2 | 업데이트 | `app_notes` kind `basket` REST | 휴지통(`note`) | `updated_at` | **있음** | — |
-| 3 | 업무일지 줄 | `app_notes` kind `work` 하루 1행 | 줄 빼기(행이 비면 지움 — 휴지통 없음) | `updated_at` | **더하기만** | ⑦ 줄 고치기(판 확인). 줄 지우기는 휴지통이 없어 **도구 없음** |
+| 3 | 오늘 한 일 줄 | 그날 일기(`app_notes` kind `diary`)의 줄 | 줄 빼기(행이 비면 지움 — 휴지통 없음) | `updated_at` | **더하기만** | ⑦ 줄 고치기(판 확인). 줄 지우기는 휴지통이 없어 **도구 없음** |
 | 4 | 일기 | `app_notes` kind `diary` REST, 사진은 Edge | 영구(사진 Drive 휴지통) | `updated_at` | 없음(D-W3) | ⑦ 일기 글 더하기·고치기(지우기 없음). 앱 잠금 '일기'면 `LOCKED` 그대로 |
 | 5 | 노트 속성·태그 | `app_notes.props`·본문 `#태그` | 칸 값 | `updated_at` | 태그는 본문 고치기로 | ⑦ 속성 값 고치기(폴더 속성 정의 안의 값만) |
 | 6 | 노트 폴더 | `app_note_folders` REST + RPC(색·정렬·속성 정의) | 영구(안의 노트는 위로) | 없음 | 없음 | ⑦ 만들기·이름 바꾸기. 지우기는 휴지통이 없어 **도구 없음**. 잠금은 화면만 |
@@ -594,6 +594,7 @@ claude.ai ─도구 호출(위임 열쇠)─▶ mcp-read ─같은 열쇠 그대
 | 12 화면 말 | 화면 말 기준 | '메모'·'업로드'·'주간 보고' 등 도구 설명 글도 `ui-words.md` 용어로 | `mcp-write.test.mjs`에 ①에서 설명 낱말 검사 추가 |
 | 13 확인 공백(실기기 등) | 다른 Claude 계정 연결은 실기기(사람) 확인 | 12.5 단계를 CC가 안내, 결과는 CC가 현황판에 | 사람 확인 |
 
+- 한 줄 더하기(`mcp-day-line.md`) 더함: 7 저장 RC7-07(판 비교)·저장한 것이 화면에 안 보임 — `mcp-claude-write-db.test.mjs` 'day line', `home-ai-day-line.spec.mjs`. 12 화면 말 — 도구 설명 '오늘 한 일'(`mcp-write.test.mjs`).
 - 13.8절(MCX 가림풀기) 더함: 7 저장 RC7-14와 같은 뿌리(설정 값은 서버 한 곳) — 스위치는 DB 행 값만 바꾸고 화면은 그대로 읽는다. 13 확인 공백 — 실제 Claude 대화에서 번호가 그대로 오는지는 사람 확인.
 - 13절(MCX 열기) 더함: 7 저장 RC7-07(판 비교) — 원장 대체·통화·가족 줄 모두 `base_version`(`mcp-claude-write-db.test.mjs` MCX 절). 8 휴지통·지우기 RC8-01 — 원장은 지우기 도구·`delete` 없음(더하기·대체 표시만, 되돌리기도 거둠)(`mcp-claude-open-all-migration.test.mjs`). 12 화면 말 — 새 줄 이름 `원장`·`통화`·`가족 줄`·`대체`(`mcp-read-model.test.mjs`).
 - 14절(옷장 관리법) 더함: 7 저장 RC7-07(판 비교)·든 칸 안 덮음 — `cloth-care-mcp-db.test.mjs`, 앱이 옛 값으로 안 덮음 — `life-wardrobe-care.spec.mjs`. 11 글자 잘림 — 긴 관리법 네 폭. 12 화면 말 — 새 줄 이름 `옷`(`mcp-read-model.test.mjs`). 13 확인 공백 — 실제 택 사진 읽기는 사람 확인.

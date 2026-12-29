@@ -16,7 +16,7 @@ import {word} from './brand/brand.mjs';
 import {readRows} from './page-reads.mjs';
 
 export const RADAR_KIND_LABEL = Object.freeze({request:'요청', my_task:'내 할 일', deadline:'마감', prepare:'준비', attend:'참석'});
-export const RADAR_SOURCE_LABEL = Object.freeze({basket:'잊지 말기', note:'노트', work:'업무일지', meeting:word('사업 보고'), org_update:word('조직 기록'), project_update:word('사업영역 기록'), telegram:'텔레그램'});
+export const RADAR_SOURCE_LABEL = Object.freeze({basket:'잊지 말기', note:'노트', work:'오늘 한 일', meeting:word('사업 보고'), org_update:word('조직 기록'), project_update:word('사업영역 기록'), telegram:'텔레그램'});
 // JOURNAL-챙길것화면 ⑥: the first 4 open rows, the rest behind 'N건 더 ›' (home and journal alike).
 export const HOME_ROWS = 4;
 export const TASK_TITLE_MAX = 200;

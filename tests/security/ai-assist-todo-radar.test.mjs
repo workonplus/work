@@ -128,7 +128,7 @@ test('owner: Web2 records only (no diary, archived, AI-excluded, foreign or old)
   const material=o.input[1].content;
   for(const hidden of [SECRET,'ARCHIVED_TEXT','EXCLUDED_TEXT','FOREIGN_TEXT','FOREIGN_ORG_TEXT','OLD_TEXT',OWNER,WS,id(1)])assert.ok(!material.includes(hidden),hidden+' must not be sent');
   const records=JSON.parse(material).records;
-  assert.deepEqual(records.map(r=>r.type).sort(),['노트','담당조직 기록','업데이트','업무일지 한 줄','프로젝트 기록','회의 결과'].sort());
+  assert.deepEqual(records.map(r=>r.type).sort(),['노트','담당조직 기록','업데이트','오늘 한 일','프로젝트 기록','회의 결과'].sort());
   assert.ok(records.every(r=>/^r\d+$/.test(r.ref)),'only short per-run refs, never database ids');
   const saved=db.app_todo_candidates;
   assert.equal(saved.length,1);

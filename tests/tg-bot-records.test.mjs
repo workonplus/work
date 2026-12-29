@@ -164,6 +164,8 @@ test('일지·메모: 오늘(한국 날짜) 일지 한 줄, 메모 한 건', asy
   const log = await run(ctx, '일지 자료 정리함');
   assert.deepEqual(ctx.calls[0], { name: 'web2_work_line_add', args: { day: '2026-12-24', line: '자료 정리함' } });
   assert.equal(log.record, undefined, '일지 줄은 봇으로 되돌릴 수 없어 [되돌리기]를 붙이지 않는다');
+  const twice = makeCtx({ web2_work_line_add: { ok: true, data: { ok: true, kind: 'work', id: REC, day: '2026-12-24', version: V1, action: 'append', already: true } } });
+  assert.match((await run(twice, '일지 자료 정리함')).text, /이미 있어요/);
   const memo = await run(ctx, '메모 전화 다시 하기\n오후에');
   assert.deepEqual(ctx.calls[1], { name: 'web2_update_create', args: { body: '전화 다시 하기\n오후에' } });
   assert.equal(memo.record.undo.args.kind, 'update');

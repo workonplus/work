@@ -5,8 +5,9 @@ import {word} from './brand/brand.mjs';
 import {compileFind} from './find-match-model.mjs'; // S70-67 SEARCH-비슷한것찾기: 브라우저가 찾는 묶음(일정·할 일)은 공용 글자 비슷 찾기
 
 export const MIN_WORD = 2, MAX_WORDS = 6, MAX_WORD = 100, MAX_QUERY = 200, CAP = 200, PREVIEW = 3, PAGE = 20, SNIPPET_RADIUS = 40;
-// 서버 종류(설계 7절). 일기는 어디에도 없다(서버 허용 목록이 최종 경계).
-export const SERVER_KINDS = Object.freeze(['update', 'note', 'work', 'document', 'meeting', 'project', 'organization', 'milestone']);
+// 서버 종류(설계 7절). 일기는 어디에도 없다(서버 허용 목록이 최종 경계). '오늘 한 일'은 그날 일기의 줄이라 [일기에서 찾기]로 찾는다 —
+// 옛 kind='work' 행만 보던 종류 'work'(업무일지)는 2026-12-29 뺐다(서버 함수는 이름을 알지만 화면이 묻지 않고, 답에 섞여 와도 버린다).
+export const SERVER_KINDS = Object.freeze(['update', 'note', 'document', 'meeting', 'project', 'organization', 'milestone']);
 // S68-09 READ-읽을거리함: 읽을 거리(제목·사이트·주소·받아 둔 원문 사본)는 서버가 이름으로 부를 때만 찾는 종류다(DB 20261122100000).
 // 전체 검색은 기본 8종류에 이것을 더해 이름으로 부른다(물어보기·지금 자세히 재료에는 섞이지 않음).
 export const READING_KIND = 'reading';
@@ -20,8 +21,7 @@ export const GROUPS = Object.freeze([
   {key: 'document', label: '업무 자료', icon: 'document', chip: true},
   {key: 'meeting', label: word('사업 보고'), icon: 'meeting', chip: true},
   {key: 'schedule', label: '일정', icon: 'schedule', chip: true},
-  // 칩 없이 '전체'에만(결정 1: 업무일지 한 줄. 프로젝트·담당조직도 요청 칩에 없어 같은 규칙).
-  {key: 'work', label: '업무일지', icon: 'work', chip: false},
+  // 칩 없이 '전체'에만(프로젝트·담당조직은 요청 칩에 없다).
   {key: 'project', label: word('사업영역'), icon: 'project', chip: false},
   {key: 'organization', label: word('담당조직'), icon: 'organization', chip: false}
 ]);
@@ -277,7 +277,7 @@ export function placeLabel(item) {
 // 화면이 여는 곳(source 필드 기준). 화면은 이 값으로 기존 여는 함수를 고른다.
 export function openTarget(item) {
   switch (item?.source) {
-    case 'note': return item.kind === 'note' ? {view: 'basket', note: 'doc', id: item.id} : item.kind === 'work' ? {view: 'journal', day: item.day} : {view: 'basket', note: 'memo', id: item.id};
+    case 'note': return item.kind === 'note' ? {view: 'basket', note: 'doc', id: item.id} : {view: 'basket', note: 'memo', id: item.id};
     case 'document': return {view: 'library', id: item.id};
     case 'reading': return {view: 'reading', id: item.id};
     case 'meeting': return {view: 'meetings', id: item.id};

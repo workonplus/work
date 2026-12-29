@@ -74,7 +74,7 @@ export function packSources(sources: RadarSource[], { total = RADAR_INPUT_CHARS,
 }
 
 const SOURCE_NAMES: Record<SourceKind, string> = {
-  basket: "업데이트", note: "노트", work: "업무일지 한 줄", meeting: "회의 결과",
+  basket: "업데이트", note: "노트", work: "오늘 한 일", meeting: "회의 결과",
   org_update: "담당조직 기록", project_update: "프로젝트 기록",
 };
 

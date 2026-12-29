@@ -329,7 +329,7 @@ W2 화면별 칸(2026-11-26, S70-65 — 결정 장부 W2 — 왼쪽으로 밀었
 | 부품 | 쓰는 화면 | 지킴이 | 시험 |
 | --- | --- | --- | --- |
 | `anchored-menu.js` `createAnchoredMenu` · 공용 줄 메뉴 `row-menu.js`(`#rowMenu`) | 파일·자료실·노트 나무 줄·달력(일정·날짜 우클릭)·할 일·사진·조직 관리·사업 관리(사업영역·담당조직)·회의·읽을 거리·저장한 글·뉴스·텔레그램·통화·브리핑 룸·홈·바로가기·검색·공유 메뉴 등 41개 파일 | ○ | C8 보드 상자 우클릭 메뉴, 기존 `context-menu-*.spec.mjs`·`menu-follow-*.spec.mjs` |
-| `details-menu-back.js` `<details>` ⋯ 메뉴(KPTUMenuLayer) | 사업영역·담당조직·회의 파일·업무일지·주간 정리·한글 파일 판·공유 페이지·사진 보기, 일기 쓰기 창 ⋯·구글 일정 창 ⋯ | ○ | 기존 `project-*.spec.mjs`·`context-menu.spec.mjs` |
+| `details-menu-back.js` `<details>` ⋯ 메뉴(KPTUMenuLayer) | 사업영역·담당조직·회의 파일·홈·주간 보고·한글 파일 판·공유 페이지·사진 보기, 일기 쓰기 창 ⋯·구글 일정 창 ⋯ | ○ | 기존 `project-*.spec.mjs`·`context-menu.spec.mjs` |
 | 노트 `#noteDocMenu`(`basket-notes.js`) | 노트 목록·폴더 줄 ⋯, 노트 보드 카드 ⋯·빈 곳 우클릭 판 메뉴([새 노트 쓰기][PDF로 내보내기][HTML로 내보내기]) | ○ | C8 보드 빈 곳 우클릭 메뉴·⋯ 메뉴 |
 | 업데이트 줄 메뉴(`basket.js`) | 업데이트 목록 줄 ⋯ | ○ | 기존 `basket-row-menu.spec.mjs` |
 | 보드 칩 메뉴(`note-boards.js`) | 노트 보드 이름 칩 우클릭·꾹 누르기 | ○ | 기존 `note-boards.spec.mjs` |

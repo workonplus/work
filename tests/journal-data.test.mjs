@@ -453,7 +453,7 @@ test('weekly draft: the form order (1 → 2 → 4 → 5 → 참고); lines in sa
       {id:'r2', day:'2026-10-15', time:'', what:'가상 토론회', place:'', who:''},
       {id:'r1', day:'2026-10-13', time:'10:30', what:'가상 결의대회', place:'가상 광장', who:'가상 임원 갑, 가상 임원 을', carried:true}]}}}}, today:'2026-10-06'});
   const rows = text.split('\n');
-  assert.deepEqual(rows.slice(0, 2), ['주간 업무일지 10월 5일(월) ~ 10월 11일(일)', '■ 일시 : 2026년 10월 12일(월)']);
+  assert.deepEqual(rows.slice(0, 2), ['주간 보고 10월 5일(월) ~ 10월 11일(일)', '■ 일시 : 2026년 10월 12일(월)']);
   // The form's order, not day by day.
   const order = ['1. 요청사항', '2. 기본․영역․의제 사업', '4. 산하조직 현황', '5. 주요 일정 (10월 12일(월) ~ 10월 25일(일))', '참고'].map(t => rows.indexOf(t));
   assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1])), JSON.stringify(order));

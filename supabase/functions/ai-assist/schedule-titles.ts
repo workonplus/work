@@ -82,7 +82,7 @@ export function packScheduleRecords(records: ScheduleRecord[], { total = SCHEDUL
   return { records: out, partial };
 }
 
-const TYPE_NAMES: Record<ScheduleRecord["type"], string> = { org_update: "조직 기록", update: "업데이트", work: "업무일지 한 줄", project_update: "사업 기록" };
+const TYPE_NAMES: Record<ScheduleRecord["type"], string> = { org_update: "조직 기록", update: "업데이트", work: "오늘 한 일", project_update: "사업 기록" };
 export function scheduleMaterial(events: ScheduleEvent[], records: ScheduleRecord[], names: { organizations: string[]; projects: string[] }) {
   return JSON.stringify({
     events: events.map((e) => ({ ref: e.ref, date: reportDay(e.day), time: e.time, title: e.title, ...(e.place ? { place: e.place } : {}) })),
