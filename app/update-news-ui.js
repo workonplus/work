@@ -124,7 +124,7 @@ registerScreenFind(KEY,{label:'업데이트에서 찾기',active:here,value:()=>
   }});
 
 install();
-renderFilterChips($('[data-un-areas]'),{options:[{value:ALL,label:'전체'},...AREAS.map(({id,label})=>({value:id,label}))],value:S.area,label:'분류',line:true,
+renderFilterChips($('[data-un-areas]'),{options:[{value:ALL,label:'전체'},...AREAS.map(({id,label})=>({value:id,label:word(label)}))],value:S.area,label:'분류',line:true,
   onChange:value=>{if(value===S.area)return;S.area=value;clearTimeout(typing);asked=S.text.trim();void draw()}});
 document.querySelector('#whatsnewView')?.addEventListener('click',event=>{
   if(event.target.closest?.('[data-un-retry]'))void enter();
