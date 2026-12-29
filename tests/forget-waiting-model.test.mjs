@@ -1,7 +1,8 @@
 // FORGETWORK ①-c(요청 4411): '기다리는 것' 순수 계산 — 사용자 결정(12/14): 기한 없는 약속은 말한 날 + 3일, 기한이 있으면 기한 + 하루.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {cleanWaiting, lateFrom, isLate, waitingGroups, waitingLateCount, waitingLine, remindChoices, waitingPatch} from '../app/forget-waiting-model.mjs';
+import {cleanWaiting, lateFrom, isLate, waitingGroups, waitingLateCount, waitingLine, waitingPatch} from '../app/forget-waiting-model.mjs';
+import {remindChoices} from '../app/forget-waiting-open.js';
 
 const U = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const row = (n, o = {}) => ({id: U(n), origin: 'telegram', who_name: '가상 위원장', what: `가상 자료 ${n}`, due_day: null, said_day: '2026-12-10', source_ref: `wait:tg:x:${n}`, status: 'waiting', remind_at: null, ...o});

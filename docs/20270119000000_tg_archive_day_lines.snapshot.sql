@@ -1,5 +1,6 @@
 -- SELECT only. Save before apply. System catalogs and the migration history only (no app table rows).
 select 'function' as kind, p.oid::regprocedure::text as name, md5(pg_get_functiondef(p.oid)) as definition from pg_proc p where p.oid in (to_regprocedure('public.app_tg_archive_day_lines(date,date)'), to_regprocedure('public.app_feed_room_touch(uuid,text,text,text,text)'), to_regprocedure('public.app_feed_room_set(text,uuid,boolean)'), to_regprocedure('public.app_feed_room_pin(text,boolean)'))
 union all select 'function acl', p.oid::regprocedure::text, coalesce(p.proacl::text, '') from pg_proc p where p.oid in (to_regprocedure('public.app_tg_archive_day_lines(date,date)'), to_regprocedure('public.app_feed_room_touch(uuid,text,text,text,text)'), to_regprocedure('public.app_feed_room_set(text,uuid,boolean)'), to_regprocedure('public.app_feed_room_pin(text,boolean)'))
+union all select 'room columns', a.attname::text, format_type(a.atttypid, a.atttypmod) from pg_attribute a where a.attrelid = to_regclass('public.app_feed_rooms') and a.attnum > 0 and not a.attisdropped
 union all select 'history', version, name from supabase_migrations.schema_migrations where version in ('20261201153000', '20261030060000', '20261115100000', '20270119000000')
 order by 1, 2, 3;

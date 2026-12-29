@@ -27,8 +27,12 @@ on:
       - 'tests/ui-no-updown-buttons.test.mjs'
       - 'supabase/functions/basket-files/photo-prune.ts'
       - 'supabase/functions/basket-files/note-delete.ts'
+      - 'supabase/functions/basket-files/mcp-life.ts'
+      - 'supabase/functions/basket-files/mcp-photo.ts'
+      - 'supabase/functions/mcp-read/core.mjs'
       - 'tests/security/basket-photo-prune.test.mjs'
       - 'tests/security/basket-note-delete.test.mjs'
+      - 'tests/security/mcp-photo-upload.test.mjs'
       - 'tests/security/basket-jsonb-contains.test.mjs'
       - 'tests/security/helpers/postgrest-jsonb.mjs'
       - 'tests/outside-statements-db.test.mjs'
@@ -380,6 +384,7 @@ on:
       - 'supabase/functions/document-actions/brief.ts'
       - 'supabase/functions/_shared/ai-model.ts'
       - 'supabase/functions/collector-feed/handler.ts'
+      - 'supabase/functions/collector-feed/telegram.ts'
       - 'supabase/functions/collector-feed/news-rooms.ts'
       - 'tests/news-rooms.test.mjs'
       - 'docs/ops/collector-feed.gs'
@@ -543,8 +548,12 @@ on:
       - 'tests/brand-app-name.test.mjs'
       - 'supabase/functions/basket-files/photo-prune.ts'
       - 'supabase/functions/basket-files/note-delete.ts'
+      - 'supabase/functions/basket-files/mcp-life.ts'
+      - 'supabase/functions/basket-files/mcp-photo.ts'
+      - 'supabase/functions/mcp-read/core.mjs'
       - 'tests/security/basket-photo-prune.test.mjs'
       - 'tests/security/basket-note-delete.test.mjs'
+      - 'tests/security/mcp-photo-upload.test.mjs'
       - 'tests/security/basket-jsonb-contains.test.mjs'
       - 'tests/security/helpers/postgrest-jsonb.mjs'
       - 'tests/outside-statements-db.test.mjs'
@@ -887,6 +896,7 @@ on:
       - 'supabase/functions/document-actions/brief.ts'
       - 'supabase/functions/_shared/ai-model.ts'
       - 'supabase/functions/collector-feed/handler.ts'
+      - 'supabase/functions/collector-feed/telegram.ts'
       - 'supabase/functions/collector-feed/news-rooms.ts'
       - 'tests/news-rooms.test.mjs'
       - 'docs/ops/collector-feed.gs'
@@ -1062,6 +1072,9 @@ jobs:
       - name: Check Telegram bot unit tests (TGBOT)
         run: node --test tests/tg-bot-commands.test.mjs tests/tg-bot-task-words.test.mjs tests/tg-bot-core.test.mjs tests/tg-bot-records.test.mjs tests/tg-bot-google.test.mjs tests/tg-bot-alerts.test.mjs tests/tg-bot-event-sheet.test.mjs tests/tg-bot-browse.test.mjs tests/tg-bot-capture.test.mjs tests/tg-bot-life.test.mjs tests/tg-bot-reports.test.mjs tests/tg-bot-integration.test.mjs
 
+      - name: Check photo file upload for AI connections (single-use ticket, real JPEG, same save path)
+        run: node --test tests/security/mcp-photo-upload.test.mjs
+
       - name: Check public privacy page matches requested Google scopes (MULTI D4)
         run: node --test tests/about-privacy-page.test.mjs
 
@@ -1197,7 +1210,7 @@ jobs:
       - name: Check one shared loading/failed/empty part (UI-기다림표시통일)
         run: node --test tests/wait-state.test.mjs
       - name: Check read turns and open-ahead (12/28 속도 요청 — 읽기 차례표·미리 열기)
-        run: node --test tests/read-turns.test.mjs tests/open-ahead.test.mjs tests/wake.test.mjs
+        run: node --test tests/read-turns.test.mjs tests/read-spare.test.mjs tests/open-ahead.test.mjs tests/wake.test.mjs
       - name: Check every menu screen keeps the top find box and the scope stays visible (요청 4512번)
         run: node --test tests/screen-page-find.test.mjs
       - name: Check one shared upload time budget (UPLOAD-올리기안됨)
@@ -1504,8 +1517,8 @@ jobs:
       - name: TG-방고정 텔레그램 방 고정 칸 규칙·고정 읽기쓰기·메뉴 문구
         run: node --test tests/tg-room-pin.test.mjs
 
-      - name: 업무 텔레그램 AI 정리 꺼짐 지킴 · 새 날 원문 규칙과 읽기 (요청 5420)
-        run: node --test tests/tg-archive-model.test.mjs tests/security/collector-feed-tg-ai-off.test.mjs
+      - name: 업무 텔레그램 AI 요약 꺼짐·약속 뽑기 지킴 · 새 날 원문 규칙과 읽기 (요청 5420)
+        run: node --test tests/tg-archive-model.test.mjs tests/security/collector-feed-tg-ai-off.test.mjs tests/security/collector-feed-tg-promise.test.mjs
 
       - name: UI-고른것접기 긴 체크 목록 공용 부품(고른 것 + 접힌 그 외, 맨 위 찾기·초성) 시험
         run: node --test tests/pick-fold.test.mjs
@@ -1960,7 +1973,7 @@ jobs:
         run: node --test tests/ui-words.test.mjs tests/ui-words-upload.test.mjs tests/ui-words-work-files.test.mjs
 
       - name: UPDATE-운영자전용기록업데이트소식 업데이트 소식 계산(묶기·확인할 것 빼기·시작 날짜)
-        run: node --test tests/update-news-model.test.mjs
+        run: node --test tests/update-news-model.test.mjs tests/update-news-areas.test.mjs
       - name: Check day record screen words (DIARY-이름일기)
         run: node --test tests/ui-words-day-record.test.mjs tests/ui-words-worklog.test.mjs
       - name: Check report line menu word (WORD-수정)

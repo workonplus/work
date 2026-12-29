@@ -31,6 +31,7 @@ function harness({rpc=()=>respond({ok:true,people:2,linked:2,conflicts:0})}={}){
     if(path==='rpc/app_operator_feature_workspace')return respond(JSON.stringify(WS));
     if(path.startsWith('rpc/')){
       const fn=path.slice(4);
+      if(fn==='app_tg_promise_scope')return respond({code:'PGRST202'},404); // 요청 #5420 약속 뽑기 판정 함수가 아직 없는 서버: 이 파일은 다른 것을 본다(약속 뽑기는 collector-feed-tg-promise.test.mjs)
       assert.equal(fn,SENDERS_FN,'다른 DB 함수는 부르지 않는다');
       const args=JSON.parse(init.body);calls.rpc.push(args);return rpc(args);
     }
@@ -169,7 +170,7 @@ test('parseTelegramBody: senders 결과 모양',()=>{
 
 test('소스: 번호 원문 칸·로그에 이름을 쓰는 코드·DB 표 직접 쓰기가 없다(함수 한 개만 부른다)',()=>{
   const src=readFileSync('supabase/functions/collector-feed/handler.ts','utf8');
-  assert.equal([...src.matchAll(/rpcObject\((\w+),/g)].map(m=>m[1]).filter(n=>n!=='fn').sort().join(),'NEWS_ROOM_FN,ROOM_TOUCH_FN,SENDERS_FN,SENDERS_FN,WAITING_SAVE_FN','쓰는 DB 함수는 뉴스방 기사 주소·방 이름과 종류·이름표(보내기·소급)·통화 약속 다섯뿐');
+  assert.equal([...src.matchAll(/rpcObject\((\w+),/g)].map(m=>m[1]).filter(n=>n!=='fn').sort().join(),'BARGAIN_READY_FN,BARGAIN_SAVE_FN,NEWS_ROOM_FN,PROMISE_SAVE_FN,PROMISE_SCOPE_FN,ROOM_TOUCH_FN,SENDERS_FN,SENDERS_FN,WAITING_SAVE_FN','쓰는 DB 함수는 뉴스방 기사 주소·방 이름과 종류·이름표(보내기·소급)·약속 뽑기(판정·넣기)·교섭 날짜 후보(판정·넣기)·통화 약속뿐');
   const code=src.replace(/\/\/.*$/gm,'');
   assert.ok(!/app_tg_senders['"`?]|app_tg_day_senders/.test(code),'표를 직접 읽거나 쓰지 않는다');
   assert.ok(!/sender_id|phone|telegram_user/.test(src.replace(/\/\/.*$/gm,'')),'번호 원문 칸 없음');

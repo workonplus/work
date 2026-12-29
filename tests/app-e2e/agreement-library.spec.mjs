@@ -331,7 +331,7 @@ test('합의서 모음: 조항을 못 불러오면 빈 문서로 보이지 않�
  await openLibrary(page);
  await tab(page,'docs').click();
  await expect(win(page).locator('[data-ag-list] [data-ag-open]')).toHaveCount(2);
- db.failPieces=1;
+ db.failPieces=2; // 읽기 한 번 = 실패하면 여벌까지 두 번(요청 5426, runtime-client.js withSpare)
  await win(page).locator('[data-ag-list] [data-ag-open="f25"]').click();
  await expect(win(page).locator('[data-ag-doc] .ag-lines')).toHaveText('조항을 불러오지 못했어요.');
  await win(page).locator('[data-ag-list] [data-ag-open="f25"]').click();

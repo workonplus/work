@@ -43,7 +43,7 @@ test('readFeedRooms reads pinned_at; before the DB step it falls back without th
   assert.equal(got.rooms.get('room-a').chat_kind, 'group');
   // TG-불러오기속도: 칸이 다 있으면 한 번에 읽는다(방 상태와 뉴스방 표시를 차례로 두 번 읽지 않음).
   assert.equal(paths.length, 1);
-  assert.match(paths[0], /^\/rest\/v1\/app_feed_rooms\?workspace_id=eq\.w&select=room_key,room_label,folder_id,archived_at,pinned_at,chat_kind,news_at,news_mode&order=room_key\.asc&/);
+  assert.match(paths[0], /^\/rest\/v1\/app_feed_rooms\?workspace_id=eq\.w&select=room_key,room_label,folder_id,archived_at,pinned_at,chat_kind,news_at,news_mode,ai_at&order=room_key\.asc&/);
   const seen = [];
   const before = rtWith(async path => {
     seen.push(path);
@@ -52,7 +52,7 @@ test('readFeedRooms reads pinned_at; before the DB step it falls back without th
   });
   const old = await feed.readFeedRooms(before);
   assert.equal(old.pinReady, false);
-  assert.deepEqual(old.rooms.get('room-a'), {room_label: '방', folder_id: 'f1', archived_at: null, pinned_at: null, chat_kind: null, news_at: null, news_mode: null});
+  assert.deepEqual(old.rooms.get('room-a'), {room_label: '방', folder_id: 'f1', archived_at: null, pinned_at: null, chat_kind: null, news_at: null, news_mode: null, ai_at: null});
   assert.equal(seen.length, 4);
   assert.match(seen[1], /select=room_key,room_label,folder_id,archived_at,pinned_at&/);
   assert.doesNotMatch(seen[2], /pinned_at/);

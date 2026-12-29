@@ -1,6 +1,9 @@
 /* UPDATE-운영자전용기록업데이트소식 PR3: '업데이트 소식'(이용자 화면 #whatsnewView, 운영자 업데이트 기록 화면의 '보낸 소식'이 같이 씀).
    기존 업데이트 기록 줄(.rn-*)과 같은 촘촘한 줄 모양. 점·숫자·알림 표시는 두지 않는다. */
 .un-view{min-width:0}
+/* 분류 칩 한 줄: 첫 칩 글자가 아래 줄 글자와 같은 세로선에서 시작하게 칩 안쪽 여백만큼 왼쪽으로. 이어 받는 자리(.un-tail)는 목록 아래에만 있어 보던 줄이 움직이지 않는다. */
+.un-view .un-areas{margin-left:calc(var(--ds-chip-row-pad-x) * -1);max-width:none;padding-inline:0}
+.un-tail{min-height:1px;padding-top:6px}
 .un-list{display:grid;grid-template-columns:minmax(0,1fr);border-top:.5px solid var(--kptu-border)}
 .un-item{min-width:0;padding:6px 0;border-bottom:.5px solid var(--kptu-border);font-size:var(--ds-text-row)}
 .un-head{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;min-width:0}

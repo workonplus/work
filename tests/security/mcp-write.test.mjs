@@ -67,7 +67,7 @@ test('허용된 계정: 목록 49개(식사·식물 기록 2개·업무 자료 �
   const calls = [];
   const handle = createHandler({ env, fetchImpl: fake(calls, { allowed: true, write: { status: 200, body: { result: { ok: true, kind: 'note', id: 'n1', version: 'v', action: 'edit', title: '비밀 제목', body: '숨은 글' }, records: undefined } } }) });
   const list = await (await handle(post({ jsonrpc: '2.0', id: 3, method: 'tools/list' }))).json();
-  assert.equal(list.result.tools.length, 49);
+  assert.equal(list.result.tools.length, 50);
   assert.equal(list.result.tools.find((t) => t.name === 'trash').annotations.destructiveHint, true);
   assert.equal(list.result.tools.find((t) => t.name === 'record_get').annotations.readOnlyHint, true);
   assert.equal('rpc' in list.result.tools[20], false);
@@ -160,8 +160,11 @@ test('서버 안내에 쓰기 규칙, 입구 코드에 서버 키·표 이름·�
   assert.ok(init.result.instructions.includes(WRITE_RULE));
   const code = readFileSync(new URL('../../supabase/functions/mcp-read/core.mjs', import.meta.url), 'utf8') + readFileSync(new URL('../../supabase/functions/mcp-read/index.ts', import.meta.url), 'utf8');
   // ③ 첨부: 다른 Edge 함수 주소는 basket-files 첨부 길 하나만(같은 열쇠를 넘김, 서버 키 없음).
-  assert.doesNotMatch(code, /SERVICE_ROLE|service_role|\/rest\/v1\/app_|\/storage\/v1|\/functions\/v1\/(?!mcp-read|basket-files\?action=mcp-attach`|tg-send\?action=\$\{tool\.edge\}`)/);
-  assert.equal([...code.matchAll(/\/functions\/v1\/basket-files/g)].length, 1);
+  assert.doesNotMatch(code, /SERVICE_ROLE|service_role|\/rest\/v1\/app_|\/storage\/v1|\/functions\/v1\/(?!mcp-read|basket-files\?action=mcp-attach`|basket-files\?action=mcp-photo`|tg-send\?action=\$\{tool\.edge\}`)/);
+  assert.equal([...code.matchAll(/\/functions\/v1\/basket-files\?action=mcp-attach`/g)].length, 1);
+  // 사진 파일 보내기(17절): 이 입구는 그 주소를 부르지 않고, 답에 '보낼 곳'으로 한 번 적기만 한다.
+  assert.equal([...code.matchAll(/\/functions\/v1\/basket-files/g)].length, 2);
+  assert.equal([...code.matchAll(/upload_url: `\$\{supabaseUrl\}\/functions\/v1\/basket-files\?action=mcp-photo`/g)].length, 1);
   // TGSEND PR3: 텔레그램 찾기·초안·확인은 tg-send 위임 길 하나(action은 도구 정의의 고정 값 mcp-find·mcp-prepare·mcp-confirm).
   assert.equal([...code.matchAll(/\/functions\/v1\/tg-send/g)].length, 1);
   assert.deepEqual([...code.matchAll(/edge: '([a-z-]+)'/g)].map((m) => m[1]).sort(), ['mcp-confirm', 'mcp-find', 'mcp-prepare']);

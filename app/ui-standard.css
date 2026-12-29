@@ -926,19 +926,19 @@
   #appView :is(.orgbiz-tabs,.rd-bar,.menu-sub-tabs-dock):not([hidden])::before{
     content:""; position:absolute; z-index:-1; left:-100vmax; right:-100vmax; top:0; bottom:0;
   }
-  /* LIFE-일기(요청 5219번): [생활] 하위 줄은 일곱 칸이라 좁은 폰에서 옆으로 밀린다(이름은 자르지도 두 줄로도 만들지 않음). 줄이 화면 폭을 다 써 옆 판(::before)이 필요 없고,
-     양끝 빈자리는 테두리로 둔다. 다 들어가면 가운데. */
-  #appView .menu-sub-tabs-dock[data-menu-sub-tabs="life"]:not([hidden]){ width:100%; max-width:none; overflow-x:auto; overflow-y:hidden; border:0 solid var(--kptu-surface); border-inline-width:var(--kptu-space-3); }
-  #appView .menu-sub-tabs-dock[data-menu-sub-tabs="life"]:not([hidden])::before{ content:none; }
-  #appView .menu-sub-tabs-dock[data-menu-sub-tabs="life"] > :first-child{ margin-left:auto; }
-  #appView .menu-sub-tabs-dock[data-menu-sub-tabs="life"] > :last-child{ margin-right:auto; }
+  /* LIFE-일기(요청 5219번): [생활] 하위 줄(일곱 칸)과 [노트] 아래 막대(여섯 칸, .rd-bar — 요청 5426)는 좁은 폰·큰 글자에서 옆으로 밀린다(이름은 자르지도 두 줄로도 만들지 않음).
+     고른 칸은 menu-sub-tabs.js showPicked가 보이는 자리로 옮긴다. 줄이 화면 폭을 다 써 옆 판(::before)이 필요 없고,
+     다 들어가면 가운데. */
+  #appView :is(.rd-bar,.menu-sub-tabs-dock[data-menu-sub-tabs="life"]):not([hidden]){ width:100%; max-width:none; overflow-x:auto; overflow-y:hidden; padding-inline:var(--kptu-space-3); }
+  #appView :is(.rd-bar,.menu-sub-tabs-dock[data-menu-sub-tabs="life"]):not([hidden])::before{ content:none; }
+  #appView :is(.rd-bar,.menu-sub-tabs-dock[data-menu-sub-tabs="life"]) > :first-child{ margin-left:auto; }
+  #appView :is(.rd-bar,.menu-sub-tabs-dock[data-menu-sub-tabs="life"]) > :last-child{ margin-right:auto; }
   #appView #diaryView:has(> [data-menu-sub-tabs="life"]){ box-sizing:border-box; min-height:70dvh; } /* 빈 칸도 어디서나 좌우로 밀 수 있게([생활] 다른 칸과 같음, life.css) */
-  /* 일곱 칸이 접은 폴드(344px)에도 다 보이게: 이 줄만 칸 최소 폭을 풀고 좌우 여백을 좁힌다(글자·높이 그대로, CC149-K). */
-  @media(max-width:380px){ #appView .menu-sub-tabs-dock[data-menu-sub-tabs="life"]{ --ds-seg-pad-x:calc(var(--ds-chip-row-gap) + var(--ds-line-width) * 2); } #appView .menu-sub-tabs-dock[data-menu-sub-tabs="life"] button.ds-seg-btn{ min-width:0; } }
+  /* 일곱 칸·여섯 칸이 접은 폴드(344px)에도 다 보이게: 이 두 줄만 좌우 여백을 좁히고, 일곱 칸 줄은 칸 최소 폭도 푼다(글자·높이 그대로, CC149-K). */
+  @media(max-width:380px){ #appView :is(.rd-bar,.menu-sub-tabs-dock[data-menu-sub-tabs="life"]){ --ds-seg-pad-x:calc(var(--ds-chip-row-gap) + var(--ds-line-width) * 2); } #appView .menu-sub-tabs-dock[data-menu-sub-tabs="life"] button.ds-seg-btn{ min-width:0; } }
   /* UI-폴드보기탭가운데(S68-44, 사용자 11/23 11:43): 펼친 폴드(600~760px, 폰 틀 — 공용 판정 screen-width.mjs)도 접은 폰과 같이 이 줄 하나로 아래 가운데.
      예전 노트만 오른쪽 아래(FILES-폴드나무목록 S51-18)였던 예외 규칙은 지웠다. 일정·노트·조직 관리 전환 줄이 모두 이 규칙 하나를 따른다. PC 틀(761px~)은 위 그대로. */
 
-  #appView #basketView > .rd-bar:not([hidden]) > button.ds-seg-btn{ flex:1 1 auto; min-width:0; }
   /* 일기·[생활] 칸들: 전환 줄 + [+] 몫 + 16px. */
   #appView :is(#diaryView,#wardrobeView,#plantsView,#occasionsView,#goalsView,#updatesView).view-panel{ padding-bottom:calc(var(--kptu-switch-dock,0px) + var(--ds-new-room,0px) + 16px + env(safe-area-inset-bottom))!important; }
 
@@ -2180,7 +2180,7 @@ button.icon-btn.ds-cam:has(.ds-cam-count){ display:inline-flex; align-items:cent
 .nbx-group[data-nbx-kind] > details > summary::before{ order:2; margin-left:auto; width:auto; }
 .nbx-group[data-nbx-kind="work"] > details > summary,
 .nbx-group:is([data-nbx-kind="upcoming"],[data-nbx-kind="waiting"],[data-nbx-kind="promise"],[data-nbx-kind="bargain"]) > details > summary{ background:var(--kptu-group-work-bg); color:var(--kptu-group-work-ink); }
-.nbx-group[data-nbx-kind="waiting"] [data-wait-pending] :is(.nbx-body,.nbx-meta){ color:var(--kptu-muted); } /* 아직 기다리는 중 = 흐리게(숫자에 안 셈) */
+.nbx-group[data-nbx-kind="waiting"] [data-wait-pending] :is(.nbx-body,.nbx-meta,.row-act.nbx-body-btn){ color:var(--kptu-muted); } /* 아직 기다리는 중 = 흐리게(숫자에 안 셈) */
 .nbx-group[data-nbx-kind="family"] > details > summary{ background:var(--kptu-group-family-bg); color:var(--kptu-group-family-ink); }
 .nbx-group[data-nbx-kind="work"] .nbx-src{ background:var(--kptu-group-work-bg); color:var(--kptu-group-work-ink); }
 .nbx-group[data-nbx-kind="family"] .nbx-src{ background:var(--kptu-group-family-bg); color:var(--kptu-group-family-ink); }
