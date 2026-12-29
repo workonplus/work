@@ -732,8 +732,8 @@ class PhotoPeopleTest {
         // 서버 허용을 먼저 묻고, 꺼져 있으면 사진 목록을 읽기 전에 끝낸다.
         val feature = run.indexOf("WidgetRules.FEATURES")
         val off = run.indexOf("false -> return PhotoPeopleRules.End.Off")
-        val listing = run.indexOf("PhoneMedia.all(")
-        val model = run.indexOf("PhotoFaceProbe.openEmbedder(")
+        val listing = run.indexOf("PhotoPeople.photos(ctx, fresh = true)")
+        val model = run.indexOf("finder.open()")
         assertTrue(feature in 0 until off && off < listing && listing < model)
         // 쉬는 중·오늘 몫 끝은 서버에 묻기 전에 본다.
         assertTrue(run.indexOf("PhotoPeople.resting(ctx)") in 0 until feature)

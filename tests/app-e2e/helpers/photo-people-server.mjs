@@ -35,7 +35,24 @@ function match(f, q) {
 // 가짜 사진: 400×300 바탕에 얼굴 자리마다 색 동그라미(눈 둘). 자르기가 맞으면 칸 가운데에 동그라미가 온다.
 const dot = f => { const [x, y, x2, y2] = f.box, cx = (x + x2) / 2 * 0.4, cy = (y + y2) / 2 * 0.3, r = (x2 - x) * 0.2; return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${f.color}"/><circle cx="${cx - r / 3}" cy="${cy - r / 6}" r="${r / 9}" fill="#fff"/><circle cx="${cx + r / 3}" cy="${cy - r / 6}" r="${r / 9}" fill="#fff"/>`; };
 const picture = list => `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="#dcd8cd"/><rect y="210" width="400" height="90" fill="#a98663"/>${list.map(dot).join('')}</svg>`;
-export async function routePeople(page, s, {features = ['photo_people']} = {}) {
+const isOd = key => !String(key).startsWith('ms:');
+/** 원드라이브 사진의 얼굴 하나(가짜). id = 원드라이브 사진 번호. */
+export function odFace(s, id, state, who, extra = {}) {
+  const n = s.faces.length + 1; s.faces.push({id: uid(1000 + n), source: 'onedrive', item_key: id, box: [350, 200, 550, 470], taken_day: '2025-05-05', quality: 0.5, state, person_id: null, cluster_id: null, cand_person_id: null, color: COLORS[who] || '#999', ...extra});
+}
+// scan = 폰 앱이 답할 훑은 장수(없으면 답하지 않는 옛 앱).
+export async function routePeople(page, s, {features = ['photo_people'], scan = null} = {}) {
+  if (scan) await page.addInitScript(v => { const b = window.KPTUAppShell, to = []; window.KPTUAppShell = {postMessage(m) { if (m === 'people:state') setTimeout(() => to.forEach(fn => fn({data: `people:state:${JSON.stringify(v)}`})), 0); b?.postMessage?.(m); }, addEventListener(type, fn) { if (type === 'message') to.push(fn); b?.addEventListener?.(type, fn); }}; }, scan);
+  // 원드라이브: 고른 번호의 사진 칸(지운 것 gone은 빠짐)과 작은 그림 주소·그림. 얼굴이 없는 번호와 다른 동작은 바탕 도우미가 답한다.
+  s.odAsks = [];
+  await page.route(u => u.origin === SB && u.pathname === '/functions/v1/onedrive-photos', r => {
+    const b = r.request().postDataJSON(), ours = (b.star_ids || b.ids || []).filter(id => s.faces.some(f => f.item_key === id)); if (!ours.length) return r.fallback();
+    s.odAsks.push(b); const live = ours.filter(id => !s.gone.has(id)), of = id => s.faces.find(f => f.item_key === id).taken_day;
+    if (b.action === 'library') return r.fulfill({json: {items: live.map(id => ({id, name: `${id}.jpg`, day: of(id), taken_at: `${of(id)}T03:00:00.000Z`, approx: false, kind: 'photo', width: 400, height: 300, screenshot: false, size_bytes: 7, duration_ms: null, uploaded_at: `${of(id)}T03:00:00.000Z`})), next_cursor: null, indexing: false}});
+    if (b.action === 'photo-urls') return r.fulfill({json: {urls: Object.fromEntries(live.map(id => [id, `https://od-face.example.test/${b.size}/${id}.svg`])), failed: Object.fromEntries(ours.filter(id => s.gone.has(id)).map(id => [id, 'missing']))}});
+    return r.fallback();
+  });
+  await page.route(u => u.origin === 'https://od-face.example.test', r => r.fulfill({status: 200, contentType: 'image/svg+xml', headers: {'access-control-allow-origin': '*'}, body: picture(s.faces.filter(f => f.item_key === decodeURIComponent(new URL(r.request().url()).pathname).split('/').pop().replace('.svg', '')))}));
   await page.route(u => u.origin === SB && u.pathname === '/rest/v1/rpc/app_my_features', r => r.fulfill({json: [...OPERATOR_MENU_FEATURES, ...features]}));
   await page.route(u => u.origin === SB && u.pathname === '/rest/v1/rpc/app_photo_people_list', async r => { s.calls.push('list'); if (s.hold) await new Promise(ok => setTimeout(ok, s.hold)); return s.fail === 'list' ? r.fulfill({status: 500, json: {message: 'x'}}) : r.fulfill({json: s.list()}); });
   await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_photo_faces', r => {
@@ -61,7 +78,7 @@ export async function routePeople(page, s, {features = ['photo_people']} = {}) {
   await page.route(u => u.origin === SB && u.pathname === '/rest/v1/rpc/app_photo_people_find', r => {
     const b = r.request().postDataJSON(); s.finds.push(b); if (s.fail === 'find') return r.fulfill({status: 500, json: {message: 'x'}});
     const by = new Map(); for (const f of s.faces) if (f.person_id) (by.get(f.item_key) || by.set(f.item_key, []).get(f.item_key)).push(f);
-    const hit = [...by].filter(([k, l]) => b.p_people.every(g => l.some(f => g.includes(f.person_id))) && b.p_words.every(w => (s.words[k] || []).some(x => x.startsWith(w)))).map(([k, l]) => ({s: 'phone', k, d: l[0].taken_day, w: 'person'})).sort((x, y) => y.d.localeCompare(x.d));
+    const hit = [...by].filter(([k, l]) => b.p_people.every(g => l.some(f => g.includes(f.person_id))) && b.p_words.every(w => (s.words[k] || []).some(x => x.startsWith(w)))).map(([k, l]) => ({s: isOd(k) ? 'onedrive' : 'phone', k, d: l[0].taken_day, w: 'person'})).sort((x, y) => y.d.localeCompare(x.d));
     return r.fulfill({json: {items: hit, more: false}});
   });
   await page.route(u => u.origin === SB && u.pathname === '/rest/v1/rpc/app_photo_people_with', r => {
