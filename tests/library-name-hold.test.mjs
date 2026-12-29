@@ -3,24 +3,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {NAME_BOXES, NAME_CLOSED, namingIn, createNameHold} from '../app/library-rename.js';
+import {NAME_CLOSED, createNameHold} from '../app/library-rename.js';
+
+const BOXES = '.own-a,.own-b', SHARED = '.shared';
 
 // 가짜 목록 칸: open.own = 자료·노트·폴더 이름 칸, open.shared = 공용 칸(.fr-box) 요소.
-const cardWith = open => ({querySelector: sel => sel === NAME_BOXES ? (open.own || open.shared || null) : sel === '.fr-box' ? (open.shared || null) : assert.fail(sel)});
+const cardWith = open => ({querySelector: sel => sel === BOXES ? (open.own || null) : sel === SHARED ? (open.shared || null) : assert.fail(sel)});
 function setup() {
   const open = {own: null, shared: null}, target = new EventTarget(), later = [], drawn = [], watched = [];
-  const hold = createNameHold({card: () => cardWith(open), render: () => drawn.push(1), target, later: fn => later.push(fn), watch: (box, tell) => watched.push({box, tell})});
+  const hold = createNameHold({card: () => cardWith(open), boxes: BOXES, shared: SHARED, render: () => drawn.push(1), target, later: fn => later.push(fn), watch: (box, tell) => watched.push({box, tell})});
   const flush = () => { while (later.length) later.shift()(); };
   return {open, target, hold, drawn, watched, flush};
 }
-
-test('이름 칸 넷을 모두 본다(파일 이름 공용 칸 포함)', () => {
-  for (const box of ['.lu-rename-input', '.lu-folder-rename', '.fr-box']) assert.ok(NAME_BOXES.split(',').includes(box), box);
-  assert.equal(namingIn(null), false);
-  assert.equal(namingIn(cardWith({shared: {}})), true);
-  assert.equal(namingIn(cardWith({own: {}})), true);
-  assert.equal(namingIn(cardWith({})), false);
-});
 
 test('칸이 없으면 미루지 않고, 닫힘 알림이 와도 그리지 않는다', () => {
   const s = setup();
@@ -73,6 +67,7 @@ test('공용 칸: 열린 동안 미루고, 그 칸이 빠지면 한 번만 그�
 test('목록은 이 판정으로만 미룬다', () => {
   const list = readFileSync(new URL('../app/library-upload.js', import.meta.url), 'utf8');
   assert.match(list, /function luRenderLibrary\(\)\{if\(!luBooted\)return;if\(luHoldRender\(\)\)return;/);
-  assert.match(list, /createNameHold\(\{card:\(\)=>document\.querySelector\('#libraryListCard'\)/);
+  // 이름 칸 넷을 모두 본다: 자료 제목·노트(.lu-rename-input)·폴더(.lu-folder-rename)·파일 이름 공용 칸(.fr-box).
+  assert.match(list, /createNameHold\(\{card:\(\)=>document\.querySelector\('#libraryListCard'\),render:\(\)=>luRenderLibrary\(\),boxes:'\.lu-rename-input,\.lu-folder-rename',shared:'\.fr-box'\}\)/);
   assert.match(readFileSync(new URL('../app/file-rename.js', import.meta.url), 'utf8'), /box\.className = 'fr-box'/);
 });

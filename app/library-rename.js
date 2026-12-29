@@ -39,12 +39,10 @@ export function fileNameShown(doc){
 }
 
 // 이름 칸을 쓰는 동안 뒤에서 온 목록 다시 그리기는 그 칸이 닫힐 때까지 미룬다 — 목록을 새로 쓰면 쓰던 이름이 말없이 사라진다.
-// 이름 칸은 넷: 자료 제목·노트·폴더(.lu-rename-input / .lu-folder-rename)와, 보이는 이름이 파일 이름 그대로인 자료의 공용 칸(file-rename.js의 .fr-box).
+// 이름 칸은 넷: 자료 제목·노트·폴더 칸과, 보이는 이름이 파일 이름 그대로인 자료의 공용 칸(file-rename.js). 칸을 고르는 글자(boxes·shared)는 목록(library-upload.js)이 넘긴다.
 // 앞의 셋은 닫힐 때 kptu:library-name-closed로 알린다. 공용 칸은 알리지 않으므로(여러 화면이 첫 화면 전에 받는 파일이라 늘리지 않는다 — tests/first-paint-budget)
 // 그리기를 미뤄 둔 동안만 그 칸 하나가 제자리에서 빠지는 것을 본다(whenGone). 그리는 주인은 library-upload.js 그대로다.
-export const NAME_BOXES='.lu-rename-input,.lu-folder-rename,.fr-box';
 export const NAME_CLOSED='kptu:library-name-closed';
-export const namingIn=card=>!!card?.querySelector?.(NAME_BOXES);
 // 그 칸이 제자리(부모)에서 빠지면 한 번 알린다. 칸 하나·부모 하나만 보고, 알린 뒤에는 그만 본다.
 export function whenGone(box,tell){
   const host=box?.parentNode;
@@ -53,16 +51,16 @@ export function whenGone(box,tell){
   seen.observe(host,{childList:true});
 }
 // hold() = 지금 이름 칸이 열려 있으면 그리기를 미뤄 두고 true. 칸이 닫히면 미뤄 둔 그리기를 한 번 부탁한다(그때 다른 이름 칸이 열려 있으면 render가 다시 미룬다).
-export function createNameHold({card,render,target=globalThis.window,later=queueMicrotask,watch=whenGone}){
+// boxes = 닫힘을 알리는 이름 칸들, shared = 알리지 않는 공용 칸(둘 다 CSS 고르기 글자).
+export function createNameHold({card,render,boxes,shared,target=globalThis.window,later=queueMicrotask,watch=whenGone}){
   let held=false,watched=null;
   const closed=()=>{if(!held)return;held=false;later(render)};
   target?.addEventListener?.(NAME_CLOSED,closed);
   return ()=>{
-    const now=card();
-    if(!namingIn(now))return false;
+    const now=card(),open=now?.querySelector?.(shared)||null;
+    if(!open&&!now?.querySelector?.(boxes))return false;
     held=true;
-    const shared=now.querySelector('.fr-box');
-    if(shared&&shared!==watched){watched=shared;watch(shared,closed)}
+    if(open&&open!==watched){watched=open;watch(open,closed)}
     return true;
   };
 }
