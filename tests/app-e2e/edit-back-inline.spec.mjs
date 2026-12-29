@@ -89,7 +89,9 @@ test('EBK2 기록 줄을 저장하면 한 겹도 함께 닫혀 뒤로가기 한 
 // 사업 보고 줄(biz-detail-window.js)·조직보고 줄(record-window-view.js): 부품을 실제 앱 화면에 붙여 라우터와 함께 본다(서버 값은 가짜).
 const WEEK='2026-11-16';
 async function mountBox(page,width,kind){
- await page.setViewportSize({width,height:860});const errors=[];page.on('pageerror',e=>errors.push(e.message));await openHome(page);await clickView(page,'team');
+ await page.setViewportSize({width,height:860});const errors=[];page.on('pageerror',e=>errors.push(e.message));await openHome(page);
+ // 화면 옮김의 기록 한 칸이 들어간 뒤에 세기 시작한다(PC에서 화면이 먼저 보이고 기록이 뒤에 들어가면 at이 한 칸 적게 잡혀 흔들렸다).
+ const home=await index(page);await clickView(page,'team');await expect.poll(()=>page.evaluate(()=>window.KPTURouter.current)).toBe('team');await expect.poll(()=>index(page)).toBe(home+1);
  await page.evaluate(async([kind,week])=>{
   const db={marks:[],records:[{id:'r1',space_id:'sp1',day:week,end_day:null,body:'합성 사업 기록 하나',source_kind:'user',source_id:null,created_at:week+'T01:00:00Z'}],
    ups:[{id:'r1',organization_id:'oa',raw_text:'합성 조직 기록 하나',occurred_at:week+'T03:00:00Z',end_day:null,source_kind:null,created_at:week+'T03:00:00Z'}]};
