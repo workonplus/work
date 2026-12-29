@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 폰 앱 아이콘 바탕색(밤 모드에도 같은 색). scripts/app-icon/build-phone-icons.py가 만든다. -->
+<resources>
+    <color name="icon_bg_ink">#2B2F36</color>
+    <color name="icon_bg_green">#6D8D66</color>
+    <color name="icon_bg_khaki">#5E6240</color>
+    <color name="icon_bg_ochre">#A07C45</color>
+    <color name="icon_bg_chestnut">#5B4030</color>
+    <color name="icon_bg_01">#1E3B2A</color>
+    <color name="icon_bg_02">#FEF2E0</color>
+    <color name="icon_bg_03">#101D37</color>
+    <color name="icon_bg_04">#4F6F96</color>
+    <color name="icon_bg_05">#2A2B31</color>
+    <color name="icon_bg_06">#AF5F50</color>
+</resources>

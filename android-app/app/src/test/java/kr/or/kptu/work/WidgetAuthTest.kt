@@ -184,7 +184,7 @@ class WidgetAuthTest {
         val req = http.sent.single()
         assertEquals("POST", req.method)
         assertEquals("https://xmlkxfjeagycwttklxjw.supabase.co/functions/v1/auth-handoff", req.url)
-        assertEquals("https://workonplus.com", req.headers["Origin"])
+        assertEquals("https://bokdoong.com", req.headers["Origin"])
         assertEquals("{\"action\":\"consume\",\"token\":\"$handoff\",\"verifier\":\"$verifier\"}", req.body)
         assertEquals("v1\n$user\nr1", vault.value)
         assertFalse(vault.value!!.contains("a1"))
@@ -377,7 +377,7 @@ class WidgetAuthTest {
         val proof = LoginProof("widget-" + "A".repeat(22), challenge)
         assertEquals(
             "https://xmlkxfjeagycwttklxjw.supabase.co/auth/v1/authorize?provider=google&redirect_to=" +
-                "https%3A%2F%2Fworkonplus.com%2Fwork%2Fapp%2Fnative-callback.html%3Fnative%3D" +
+                "https%3A%2F%2Fbokdoong.com%2Fwork%2Fapp%2Fnative-callback.html%3Fnative%3D" +
                 // S62-34: github 판은 android(지금과 같음), 플레이 판은 android-play(FlavorTest가 판별 값을 고정한다).
                 (if (BuildConfig.APPLICATION_ID == "com.workonplus.app") "android-play" else "android") +
                 "%26lr%3Dwidget-AAAAAAAAAAAAAAAAAAAAAA&code_challenge=$challenge&code_challenge_method=s256",

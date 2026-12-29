@@ -55,7 +55,7 @@
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:usesCleartextTraffic="false"
-        android:label="WORK ON+"
+        android:label="복둥닷컴"
         android:icon="@drawable/app_icon"
         android:roundIcon="@drawable/app_icon"
         android:theme="@style/AppTheme">
@@ -71,34 +71,474 @@
             android:windowSoftInputMode="adjustResize"
             android:enableOnBackInvokedCallback="true">
             <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-            <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="kptuwork" android:host="auth" />
             </intent-filter>
-            <!-- 단계 ②: 다른 앱의 [공유]에 "WORK ON+ 노트로 보내기"로 보인다(웹이 이 공유를 잊지 말기가 아니라 새 노트로 바로 넣는다). 글·링크·사진·파일. 받은 항목의 임시 읽기 권한만 쓴다(저장소 권한 없음). -->
-            <intent-filter android:label="WORK ON+ 노트로 보내기">
+            <!-- 단계 ②: 다른 앱의 [공유]에 "복둥닷컴 노트로 보내기"로 보인다(웹이 이 공유를 잊지 말기가 아니라 새 노트로 바로 넣는다). 글·링크·사진·파일. 받은 항목의 임시 읽기 권한만 쓴다(저장소 권한 없음). -->
+            <intent-filter android:label="복둥닷컴 노트로 보내기">
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="*/*" />
             </intent-filter>
-            <intent-filter android:label="WORK ON+ 노트로 보내기">
+            <intent-filter android:label="복둥닷컴 노트로 보내기">
                 <action android:name="android.intent.action.SEND_MULTIPLE" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="*/*" />
             </intent-filter>
         </activity>
+        <!-- BRAND-복둥닷컴 아이콘 바꾸기: 첫 화면 아이콘을 누르면 열리는, 그리지 않는 문. MainActivity를 열고 바로 닫힌다.
+             아이콘 이름(아래 별칭)을 끄면 안드로이드가 그 이름으로 연 화면 묶음을 닫으므로, 보던 화면(MainActivity)은 별칭이 아니라 이 문이 연다 —
+             아이콘을 바꿔도 쓰던 화면이 닫히지 않는다. 공유·위젯·알림·바로가기는 MainActivity를 바로 열어 별칭과 상관없다. -->
+        <activity
+            android:name=".LaunchActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+        <!-- 아이콘 별칭 시작(scripts/app-icon/build-phone-icons.py가 만든다. 손으로 고치지 않는다): 폰 첫 화면 아이콘. 조합마다 이름 하나, 하나만 켠다(AppIcon). 처음에는 그림 00 · 먹색. -->
+        <activity-alias
+            android:name=".Icon00Ink"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="true"
+            android:icon="@drawable/app_icon"
+            android:roundIcon="@drawable/app_icon">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon00Green"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@drawable/icon_00_green"
+            android:roundIcon="@drawable/icon_00_green">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon00Khaki"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@drawable/icon_00_khaki"
+            android:roundIcon="@drawable/icon_00_khaki">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon00Ochre"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@drawable/icon_00_ochre"
+            android:roundIcon="@drawable/icon_00_ochre">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon00Chestnut"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@drawable/icon_00_chestnut"
+            android:roundIcon="@drawable/icon_00_chestnut">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon01Own"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@drawable/icon_01_own"
+            android:roundIcon="@drawable/icon_01_own">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon01Ink"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@drawable/icon_01_ink"
+            android:roundIcon="@drawable/icon_01_ink">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon01Green"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@drawable/icon_01_green"
+            android:roundIcon="@drawable/icon_01_green">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon01Khaki"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@drawable/icon_01_khaki"
+            android:roundIcon="@drawable/icon_01_khaki">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon01Ochre"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@drawable/icon_01_ochre"
+            android:roundIcon="@drawable/icon_01_ochre">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon01Chestnut"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@drawable/icon_01_chestnut"
+            android:roundIcon="@drawable/icon_01_chestnut">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon02Own"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@drawable/icon_02_own"
+            android:roundIcon="@drawable/icon_02_own">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon03Own"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@drawable/icon_03_own"
+            android:roundIcon="@drawable/icon_03_own">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon03Ink"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@drawable/icon_03_ink"
+            android:roundIcon="@drawable/icon_03_ink">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon03Green"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@drawable/icon_03_green"
+            android:roundIcon="@drawable/icon_03_green">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon03Khaki"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@drawable/icon_03_khaki"
+            android:roundIcon="@drawable/icon_03_khaki">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon03Ochre"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@drawable/icon_03_ochre"
+            android:roundIcon="@drawable/icon_03_ochre">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon03Chestnut"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@drawable/icon_03_chestnut"
+            android:roundIcon="@drawable/icon_03_chestnut">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon04Own"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@drawable/icon_04_own"
+            android:roundIcon="@drawable/icon_04_own">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon04Ink"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@drawable/icon_04_ink"
+            android:roundIcon="@drawable/icon_04_ink">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon04Green"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@drawable/icon_04_green"
+            android:roundIcon="@drawable/icon_04_green">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon04Khaki"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@drawable/icon_04_khaki"
+            android:roundIcon="@drawable/icon_04_khaki">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon04Ochre"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@drawable/icon_04_ochre"
+            android:roundIcon="@drawable/icon_04_ochre">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon04Chestnut"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@drawable/icon_04_chestnut"
+            android:roundIcon="@drawable/icon_04_chestnut">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon05Own"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@drawable/icon_05_own"
+            android:roundIcon="@drawable/icon_05_own">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon05Ink"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@drawable/icon_05_ink"
+            android:roundIcon="@drawable/icon_05_ink">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon05Green"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@drawable/icon_05_green"
+            android:roundIcon="@drawable/icon_05_green">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon05Khaki"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@drawable/icon_05_khaki"
+            android:roundIcon="@drawable/icon_05_khaki">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon05Ochre"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@drawable/icon_05_ochre"
+            android:roundIcon="@drawable/icon_05_ochre">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon05Chestnut"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@drawable/icon_05_chestnut"
+            android:roundIcon="@drawable/icon_05_chestnut">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon06Own"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@drawable/icon_06_own"
+            android:roundIcon="@drawable/icon_06_own">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon06Ink"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@drawable/icon_06_ink"
+            android:roundIcon="@drawable/icon_06_ink">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon06Green"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@drawable/icon_06_green"
+            android:roundIcon="@drawable/icon_06_green">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon06Khaki"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@drawable/icon_06_khaki"
+            android:roundIcon="@drawable/icon_06_khaki">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon06Ochre"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@drawable/icon_06_ochre"
+            android:roundIcon="@drawable/icon_06_ochre">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".Icon06Chestnut"
+            android:targetActivity=".LaunchActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@drawable/icon_06_chestnut"
+            android:roundIcon="@drawable/icon_06_chestnut">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <!-- 아이콘 별칭 끝 -->
         <!-- APP-공유노트할일(요청함 11/02 00:22): 공유 창에 '웹2 노트'·'웹2 할 일' 두 칸 더. 새 화면이 아니라 MainActivity의 다른 이름(activity-alias)이고,
              받기 길(ShareIntake)은 정리함과 같다. 받는 것은 SEND·SEND_MULTIPLE뿐, 새 권한 없음. 들어갈 곳은 이 이름으로만 정한다. -->
         <activity-alias
             android:name=".ShareToNote"
             android:targetActivity=".MainActivity"
             android:exported="true"
-            android:label="WORK ON+ 노트">
+            android:label="복둥닷컴 노트">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -114,7 +554,7 @@
             android:name=".ShareToTask"
             android:targetActivity=".MainActivity"
             android:exported="true"
-            android:label="WORK ON+ 할 일">
+            android:label="복둥닷컴 할 일">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -126,7 +566,7 @@
                 <data android:mimeType="*/*" />
             </intent-filter>
         </activity-alias>
-        <!-- 요청 4992(2026-12-23 사용자 결정): 'WORK ON+ 저장한 글'로 공유하면 우리 화면을 띄우지 않고 뒤에서 넣는다(보던 브라우저 그대로, 작은 알림만).
+        <!-- 요청 4992(2026-12-23 사용자 결정): '복둥닷컴 저장한 글'로 공유하면 우리 화면을 띄우지 않고 뒤에서 넣는다(보던 브라우저 그대로, 작은 알림만).
              그리기 전에 닫는 화면이고 최근 앱에도 남지 않는다. 공유 창에는 아래 ShareToReading 이름으로만 보인다. -->
         <activity
             android:name=".ShareSaveActivity"
@@ -140,7 +580,7 @@
             android:name=".ShareToReadingOpen"
             android:targetActivity=".MainActivity"
             android:exported="false" />
-        <!-- 저장 칸은 이것 하나 'WORK ON+ 저장한 글'(S68-34, 옛 이름 'WORK ON+ 읽을 거리' — name은 그대로. 'WORK ON+ 저장'(ShareToNews)은 요청 4992로 없앰).
+        <!-- 저장 칸은 이것 하나 '복둥닷컴 저장한 글'(S68-34, 옛 이름 'WORK ON+ 읽을 거리' — name은 그대로. 'WORK ON+ 저장'(ShareToNews)은 요청 4992로 없앰).
              ShareSaveActivity가 받아 글에서 주소 하나만 골라 저장한 글에 넣는다. 못 넣으면 앱을 열어 웹이 넣는다(주소가 없으면 안내 한 줄 + 노트로 넣을지 묻는 알림만). 새 권한 없음.
              받는 종류는 글 전부(text/*): 브라우저·신문 앱은 거의 text/plain이지만 text/html이나 'text/plain; charset=…'으로 넘기는 앱도 있고, 그것은 없앤 칸(모든 종류)만 받았다.
              사진·파일(image/* 등)은 주소가 없어 이 칸에 보이지 않게 둔다. -->
@@ -148,7 +588,7 @@
             android:name=".ShareToReading"
             android:targetActivity=".ShareSaveActivity"
             android:exported="true"
-            android:label="WORK ON+ 저장한 글">
+            android:label="복둥닷컴 저장한 글">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -236,7 +676,7 @@
         <receiver
             android:name=".QuickWidget"
             android:exported="false"
-            android:label="WORK ON+ 빠른 쓰기">
+            android:label="복둥닷컴 빠른 쓰기">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -248,7 +688,7 @@
         <receiver
             android:name=".OneWidget"
             android:exported="false"
-            android:label="WORK ON+ 한 칸">
+            android:label="복둥닷컴 한 칸">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -260,7 +700,7 @@
         <receiver
             android:name=".WeekWidget"
             android:exported="false"
-            android:label="WORK ON+ 이번 주">
+            android:label="복둥닷컴 이번 주">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

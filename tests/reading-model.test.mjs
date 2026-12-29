@@ -156,7 +156,7 @@ test('메뉴: [저장한 글](옛 이름 읽을 거리, S68-34)은 [읽기] 칸 
   const manifest = read('android-app/app/src/main/AndroidManifest.xml');
   const alias = manifest.match(/<activity-alias\s+android:name="\.ShareToReading"[\s\S]*?<\/activity-alias>/)?.[0] || '';
   assert.match(alias, /android:targetActivity="\.ShareSaveActivity"/);
-  assert.match(alias, /android:label="WORK ON\+ 저장한 글"/);
+  assert.match(alias, /android:label="복둥닷컴 저장한 글"/);
   assert.match(alias, /android:mimeType="text\/\*"/); // 요청 4992: text/html·charset 붙은 글도
   assert.doesNotMatch(alias, /android:permission=|uses-permission/);
   assert.match(read('android-app/app/src/main/java/kr/or/kptu/work/ShellRules.kt'), /SHARE_TO_READING, SHARE_TO_READING_OPEN -> "reading"/);

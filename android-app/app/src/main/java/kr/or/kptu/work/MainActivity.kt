@@ -57,13 +57,16 @@ import java.time.LocalDate
 
 /**
  * 웹2 폰 앱 껍데기(설계 docs/design/phone-app-v2.md 단계 ①).
- * 화면은 모두 workonplus.com/work/app/ 웹이다(0.5.16까지 bokdoong.com, DOMAIN-workonplus). 앱은 시스템 바 색, 뒤로가기, 로그인 복귀, 바깥 링크, 파일 선택만 맡는다.
+ * 화면은 모두 bokdoong.com/work/app/ 웹이다(0.5.17~0.5.70은 workonplus.com, BRAND-복둥닷컴). 앱은 시스템 바 색, 뒤로가기, 로그인 복귀, 바깥 링크, 파일 선택만 맡는다.
  * 단계 ②: 다른 앱의 [공유]로 받은 것을 메모리에 들고 웹 바구니 확인 줄로 넘긴다(ShareIntake, 폰에 저장하지 않음).
  * 앱은 웹 화면의 토큰·업무 데이터를 따로 저장하지 않는다. 로그인은 브라우저 탭에서 하고 기존 handoff로 돌아온다.
  * 단계 ③: 홈 화면 위젯은 따로 로그인한 위젯 세션(WidgetSession)을 쓴다. 위젯 로그인이 연 창에서 돌아온 것(번호로 앎)만 앱이 직접 받고,
  * 그 밖은 지금처럼 웹 화면으로 넘긴다(설계 docs/design/phone-widget-auth.md 3·22절). 위젯 토큰은 WebView에 넘기지 않는다.
  */
 class MainActivity : ComponentActivity() {
+    /** 지금 여는 웹2 주소(새 주소, 아직 열리지 않았으면 앞 주소). 앱이 켜져 있는 동안 화면을 다시 만들어도 이어진다. */
+    private val homeSwitch get() = HOME_SWITCH
+
     private lateinit var root: LinearLayout
     private lateinit var webView: WebView
     /** APP-당겨서새로고침: 웹 화면을 감싸는 당겨서 새로고침. 웹이 그 손가락에 'pull:on'을 보낸 때만 받는다. */
@@ -417,6 +420,8 @@ class MainActivity : ComponentActivity() {
         ReopenBook.log.expect(reopenKind, System.currentTimeMillis())
         if (savedInstanceState == null) checkForUpdate(force = true)
         if (savedInstanceState == null) publishVoiceShortcut()
+        // 첫 화면 아이콘이 늘 하나 켜져 있게 맞추고, 최근 앱 목록에도 고른 그림을 보인다.
+        Thread { WidgetGuard.run { AppIcon.check(applicationContext) }; showIconInRecents() }.apply { isDaemon = true }.start()
     }
 
     // 요청 3639 ①: 키보드가 보낸 그림(삼성·구글 키보드 클립보드 사진, 그림 키보드)을 웹 화면 지금 글 칸에 붙여넣기(파일 하나)로 넘긴다 —
@@ -471,7 +476,7 @@ class MainActivity : ComponentActivity() {
             // 웹은 이 표시로 앱인지 안다(native-google-return.js, native-back-guard.js, google-tasks.js).
             // REC-말로남기기: 받아쓰기 다리(voice:)가 있는 판은 " KPTUVoice/1"을 붙인다 — 웹 홈 [말] 단추는 이 표시가 있을 때만 처음부터 그린다.
             // S62-34: 플레이 판은 뒤에 " WorkOnPlay"를 붙인다(native-google-return.js가 로그인 복귀를 플레이 판으로 돌린다). github 판은 그대로.
-            userAgentString = "$userAgentString KPTUAndroid/${BuildConfig.VERSION_NAME}${VoiceRules.UA}${if (BuildConfig.HEALTH) HealthRules.UA else ""}${BuildConfig.UA_MARK}"
+            userAgentString = "$userAgentString KPTUAndroid/${BuildConfig.VERSION_NAME}${VoiceRules.UA}${if (BuildConfig.HEALTH) HealthRules.UA else ""}${AppIconRules.UA}${BuildConfig.UA_MARK}"
         }
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
 
@@ -483,7 +488,7 @@ class MainActivity : ComponentActivity() {
                 val data = message.data ?: return@addWebMessageListener
                 if (data.startsWith("bar:")) ShellRules.parseColor(data.substring(4))?.let(::applyBarColor)
                 else if (data.startsWith("share:")) onShareMessage(data, reply)
-                else if (data.startsWith(AccountGate.MESSAGE)) { if (sourceOrigin.toString() == WidgetRules.ORIGIN) onWebAccount(data.substring(AccountGate.MESSAGE.length)) }
+                else if (data.startsWith(AccountGate.MESSAGE)) { if (sourceOrigin.toString() == homeSwitch.origin) onWebAccount(data.substring(AccountGate.MESSAGE.length), sourceOrigin.host.orEmpty()) }
                 else if (data.startsWith("widget:")) onWidgetMessage(data, reply)
                 else if (data.startsWith("photos:")) onPhotoMessage(data, reply)
                 else if (data.startsWith("pfiles:")) onPhoneFilesMessage(data, reply)
@@ -499,6 +504,7 @@ class MainActivity : ComponentActivity() {
                 else if (data.startsWith("face:")) onFaceProbeMessage(data, reply)
                 else if (data.startsWith(HealthRules.PREFIX)) onHealthMessage(data, reply)
                 else if (data.startsWith(GestureRules.PREFIX)) onGestureMessage(data)
+                else if (AppIconRules.isMessage(data)) onAppIconMessage(data, reply)
             }
         }
 
@@ -576,8 +582,8 @@ class MainActivity : ComponentActivity() {
                 // 화면 안 작은 창(iframe)은 그 자리에서 연다. 최상위 이동만 판정한다.
                 if (!request.isForMainFrame) return false
                 val url = request.url.toString()
-                // DOMAIN-workonplus: nojoplus.com 앱 주소는 안내 화면 대신 같은 경로의 새 주소로 연다.
-                ShellRules.movedToHome(url)?.let { view.loadUrl(it); return true }
+                // BRAND-복둥닷컴: 옛 앱 주소(workonplus.com 등)는 안내 화면 대신 같은 경로의 새 주소로 연다.
+                homeSwitch.follow(url)?.let { view.loadUrl(it); return true }
                 if (!ShellRules.opensOutside(url)) return false
                 openOutside(request.url)
                 return true
@@ -591,8 +597,15 @@ class MainActivity : ComponentActivity() {
             override fun onPageFinished(view: WebView, url: String?) {
                 super.onPageFinished(view, url)
                 if (ShellRules.isInternalApp(url)) syncBarColor()
+                leaveNotice(url)
                 // 웹2가 로그인 화면으로 보냈다 = 앱(웹 화면)도 로그아웃 상태. 기다리지 않고 구글 로그인 탭으로 간다.
                 if (ShellRules.isLoginPage(url)) onWidgetAuto(WidgetLoginFlow.Event.WEB_SIGNED_OUT)
+            }
+
+            override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse) {
+                super.onReceivedHttpError(view, request, errorResponse)
+                if (!request.isForMainFrame) return
+                homeSwitch.missing(request.url.toString(), errorResponse.statusCode, System.currentTimeMillis())?.let { next -> ui.post { if (alive) webView.loadUrl(next) } }
             }
 
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
@@ -664,7 +677,16 @@ class MainActivity : ComponentActivity() {
     /** APP-다시열림: 웹2를 통째로 연다. 그 전에 까닭(종류)만 표시해 둔다. */
     private fun load(url: String, kind: String) {
         ReopenBook.log.expect(kind, System.currentTimeMillis())
-        webView.loadUrl(ShellRules.movedToHome(url) ?: url)
+        webView.loadUrl(homeSwitch.open(url))
+    }
+
+    /** 새 주소가 아직 열리지 않아(또는 앞 주소가 닫혀) 앱 대신 이전 안내 한 장이 떴으면 다른 쪽 주소로 연다(HomeSwitch). */
+    private fun leaveNotice(page: String?) {
+        if (ShellRules.appHost(page) == null) return
+        webView.evaluateJavascript(HomeSwitch.NOTICE_SCRIPT) { value ->
+            val go = MiniJson.str(MiniJson.parse(value))
+            if (alive && !go.isNullOrEmpty() && webView.url == page) homeSwitch.notice(page, go, System.currentTimeMillis())?.let { webView.loadUrl(it) }
+        }
     }
 
     /**
@@ -770,7 +792,7 @@ class MainActivity : ComponentActivity() {
      */
     private fun startWidgetLogin() {
         if (!WidgetHub.session(this).loginPending()) {
-            if (!ShellRules.isInternalApp(webView.url)) webView.loadUrl(ShellRules.HOME)
+            if (!ShellRules.isInternalApp(webView.url)) webView.loadUrl(homeSwitch.open(ShellRules.HOME))
             return
         }
         if (uploadLogin) endUploadLogin(false)
@@ -781,7 +803,7 @@ class MainActivity : ComponentActivity() {
             onWidgetAuto(WidgetLoginFlow.Event.WEB_SIGNED_OUT)
             return
         }
-        if (!ShellRules.isInternalApp(webView.url)) webView.loadUrl(ShellRules.HOME)
+        if (!ShellRules.isInternalApp(webView.url)) webView.loadUrl(homeSwitch.open(ShellRules.HOME))
         val ready = readyReply
         if (ready != null) askMint(ready)
         if (widgetAuto == WidgetLoginFlow.Step.WAITING) ui.postDelayed(widgetTimeout, READY_WAIT_MS)
@@ -916,10 +938,10 @@ class MainActivity : ComponentActivity() {
     }
 
     /** 웹이 알린 로그인(요청 4992). 문은 바로 닫고, 다른 사람이거나 로그아웃이면 열쇠를 지운다(뒤 스레드, 인터넷 없이도). */
-    private fun onWebAccount(value: String) {
+    private fun onWebAccount(value: String, host: String) {
         val app = applicationContext
         val session = WidgetHub.session(app)
-        session.gate.web(value)
+        session.gate.web(value, host) { session.userId() }
         if (value == AccountGate.NONE) quietTried = ""
         Thread {
             if (session.settle()) {
@@ -1040,6 +1062,32 @@ class MainActivity : ComponentActivity() {
         webView.systemGestureExclusionRects = boxes.map { android.graphics.Rect(it.left, it.top, it.right, it.bottom) }
     }
 
+    /** 폰 첫 화면 아이콘 바꾸기(AppIconRules). 허용 Origin 최상위 화면만 이 다리를 본다. 보던 화면은 그대로 둔다. */
+    private fun onAppIconMessage(data: String, reply: JavaScriptReplyProxy) {
+        val want = AppIconRules.ask(data)
+        val app = applicationContext
+        Thread {
+            val ok = want != null && WidgetGuard.get { AppIcon.use(app, want) } == true
+            if (ok) showIconInRecents()
+            runOnUiThread {
+                if (!alive) return@runOnUiThread
+                // 꾹 눌러 보이는 바로가기는 켜진 아이콘 이름에 붙는다 — 아이콘을 바꾸면 새 이름에 다시 붙인다.
+                if (ok) publishVoiceShortcut()
+                try {
+                    reply.postMessage(if (want == null) AppIconRules.BAD else if (ok) AppIconRules.ON else AppIconRules.FAIL)
+                } catch (_: Exception) {
+                }
+            }
+        }.apply { isDaemon = true }.start()
+    }
+
+    /** 최근 앱 목록의 그림(이름은 앱 이름 그대로). 뒤 스레드에서 부른다. */
+    private fun showIconInRecents() {
+        val icon = WidgetGuard.get { AppIcon.drawable(this) } ?: return
+        @Suppress("DEPRECATION")
+        runOnUiThread { if (alive) WidgetGuard.run { setTaskDescription(android.app.ActivityManager.TaskDescription(null, icon, 0)) } }
+    }
+
     /**
      * PHOTO-사람 ① 시험판: 내 프로필 '얼굴 묶기 시험' 줄(app/phone-face-probe-line.js)과 주고받는다. 허용 Origin 최상위 화면만 이 다리를 본다.
      * face:state → 상태 글, face:run → 시험 한 번(뒤 스레드, 진행·끝 글을 같은 다리로). 글에는 숫자 요약만 있다(사진·얼굴·숫자값 없음).
@@ -1078,7 +1126,7 @@ class MainActivity : ComponentActivity() {
     private fun deliverShare(intent: Intent) {
         val share = ShareIntake.receive(intent, contentResolver, packageName)
         if (share == null) {
-            if (!ShellRules.isInternalApp(webView.url)) webView.loadUrl(ShellRules.HOME)
+            if (!ShellRules.isInternalApp(webView.url)) webView.loadUrl(homeSwitch.open(ShellRules.HOME))
             return
         }
         val target = ShellRules.shareHome(share.id, share.target)
@@ -1148,7 +1196,7 @@ class MainActivity : ComponentActivity() {
      */
     private fun openWrite(kind: WidgetAction?) {
         if (kind == null) {
-            if (!ShellRules.isInternalApp(webView.url)) webView.loadUrl(ShellRules.HOME)
+            if (!ShellRules.isInternalApp(webView.url)) webView.loadUrl(homeSwitch.open(ShellRules.HOME))
             return
         }
         if (!postWrite(WidgetActions.writeMessage(kind))) load(WidgetActions.writeUrl(kind), "widget")
@@ -2098,7 +2146,7 @@ class MainActivity : ComponentActivity() {
         val scheme = uri.scheme?.lowercase() ?: return
         when {
             scheme == "https" || scheme == "http" -> openTab(uri)
-            scheme == "kptuwork" -> if (ShellRules.isAppReturn(uri.toString())) webView.loadUrl(ShellRules.homeForReturn(uri.toString()))
+            scheme == "kptuwork" -> if (ShellRules.isAppReturn(uri.toString())) webView.loadUrl(homeSwitch.open(ShellRules.homeForReturn(uri.toString())))
             scheme == "intent" -> openIntentUri(uri.toString())
             scheme in ShellRules.OUTSIDE_SCHEMES -> openView(uri)
         }
@@ -2452,6 +2500,7 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val BAR_BRIDGE = "KPTUAppShell"
+        val HOME_SWITCH = HomeSwitch()
         /** PHOTO-갤러리편집: 편집기를 열지 않은 상태. */
         const val EDIT_IDLE = Long.MIN_VALUE
         const val STATE_LINK = "waiting_link"

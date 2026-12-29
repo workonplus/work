@@ -112,7 +112,7 @@ class FlavorTest {
         assertEquals(listOf("https"), all("scheme"))
         assertEquals(ShellRules.LINK_HOSTS, all("host").toSet())
         assertEquals(listOf("/work/app/"), all("path"))
-        assertEquals(4, Regex("<data ").findAll(text).count())
+        assertEquals(5, Regex("<data ").findAll(text).count())
         assertEquals(1, Regex("<intent-filter").findAll(text).count())
         assertTrue(text.contains("""<intent-filter android:autoVerify="true">"""))
         assertFalse(text.contains("uses-permission"))

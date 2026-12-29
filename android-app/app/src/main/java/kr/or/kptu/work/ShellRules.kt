@@ -13,27 +13,28 @@ import java.net.URLEncoder
 object ShellRules {
     /**
      * 웹2 주소: 처음 여는 주소(HOME)·위젯 Origin·알림이 여는 주소의 호스트.
-     * DOMAIN-workonplus 1단계(docs/design/domain-workonplus.md, 0.5.17부터): WORK ON+ 주소 workonplus.com.
-     * 로그인 정보는 주소마다 따로라, 옛 판(bokdoong.com)에서 올라온 사람은 새 판에서 한 번 다시 로그인한다(자료는 서버에 그대로).
+     * BRAND-복둥닷컴(2026-12-29 사용자 결정, 0.5.71부터): 앱 주소 bokdoong.com(0.5.17~0.5.70은 workonplus.com, 그 전은 다시 bokdoong.com이었다).
+     * 로그인 정보는 주소마다 따로라, 옛 판(workonplus.com)에서 올라온 사람은 새 판에서 한 번 다시 로그인한다(자료는 서버에 그대로).
+     * 그동안 위젯·뒤에서 올리기는 앱 쪽 로그인으로 계속 돈다(AccountGate의 주소 칸).
      */
-    const val WEB2_HOST = "workonplus.com"
+    const val WEB2_HOST = "bokdoong.com"
     const val HOME = "https://$WEB2_HOST/work/app/"
 
-    /** 옛 웹2 주소(주소 이전 ①-D1 뒤 0.5.16까지 처음 여는 주소). 옛 링크가 앱 안에 머물도록 안쪽으로 둔다. */
-    const val OLD_WEB2_HOST = "bokdoong.com"
+    /** 바로 앞 웹2 주소(0.5.70까지 처음 여는 주소). 옛 링크는 새 주소로 바꿔 열고, 새 주소가 아직 열리지 않았으면 잠시 이 주소를 쓴다(HomeSwitch). */
+    const val LAST_WEB2_HOST = "workonplus.com"
 
-    /** 지난 새 주소(DOMAIN-nojoplus, docs/design/domain-nojoplus.md). 옛 링크가 앱 안에 머물도록 안쪽으로 둔다. */
-    const val NEW_WEB2_HOST = "nojoplus.com"
+    /** 그 전 주소(DOMAIN-nojoplus, docs/design/domain-nojoplus.md). 옛 링크가 앱 안에 머물도록 안쪽으로 둔다. */
+    const val NOJO_WEB2_HOST = "nojoplus.com"
 
     /**
      * 웹2를 앱 안에 띄우는 호스트. auth-handoff 허용 Origin과 같다.
      * desk·work는 넘김(302) 기간 동안 안쪽으로 둔다(옛 링크가 bokdoong.com으로 넘어올 때 앱 안에 머물게).
      * www는 Worker가 넘기므로 넣지 않는다.
      */
-    val INTERNAL_HOSTS: Set<String> = setOf(WEB2_HOST, OLD_WEB2_HOST, NEW_WEB2_HOST, "desk.bokdoong.com", "work.bokdoong.com", "workonplus.github.io")
+    val INTERNAL_HOSTS: Set<String> = setOf(WEB2_HOST, LAST_WEB2_HOST, NOJO_WEB2_HOST, "desk.bokdoong.com", "work.bokdoong.com", "workonplus.github.io")
 
     /** 맨 앞(/)이 웹2로 넘어가는 호스트(Worker movesToWeb2). work의 / 는 Web1이라 넣지 않는다. */
-    private val ROOT_TO_WEB2_HOSTS: Set<String> = setOf(WEB2_HOST, OLD_WEB2_HOST, NEW_WEB2_HOST, "desk.bokdoong.com")
+    private val ROOT_TO_WEB2_HOSTS: Set<String> = setOf(WEB2_HOST, LAST_WEB2_HOST, NOJO_WEB2_HOST, "desk.bokdoong.com")
     val ALLOWED_ORIGINS: Set<String> = INTERNAL_HOSTS.map { "https://$it" }.toSet()
     private const val APP_PATH = "/work/app/"
 
@@ -72,23 +73,28 @@ object ShellRules {
     }
 
     /**
-     * 앱 자리가 이전 안내 한 장이 된 호스트. nojoplus.com(DOMAIN-workonplus 4절)과 S68-01부터 bokdoong.com.
+     * 새 주소로 바꿔 여는 옛 호스트. workonplus.com(BRAND-복둥닷컴)과 nojoplus.com(DOMAIN-workonplus 4절).
      * desk·work는 bokdoong.com으로 넘기므로(Worker) 같이 둔다(알림·위젯·공유로 들어온 옛 링크).
      */
-    private val MOVED_HOSTS: Set<String> = setOf(NEW_WEB2_HOST, OLD_WEB2_HOST, "desk.bokdoong.com", "work.bokdoong.com")
+    private val MOVED_HOSTS: Set<String> = setOf(LAST_WEB2_HOST, NOJO_WEB2_HOST, "desk.bokdoong.com", "work.bokdoong.com")
 
     /**
-     * DOMAIN-workonplus·S68-01: 옛 주소(nojoplus.com, bokdoong.com·desk·work)의 웹2 앱 주소(맨 앞 / 와 /work/app/ 아래)를
-     * 같은 경로·질의·조각의 workonplus.com 주소로 바꾼다. 옛 주소의 앱 자리는 이전 안내 한 장이 되므로 앱은 안내 대신 새 주소를 바로 연다.
+     * BRAND-복둥닷컴: 옛 주소(workonplus.com·nojoplus.com·desk·work)의 웹2 앱 주소(맨 앞 / 와 /work/app/ 아래)를
+     * 같은 경로·질의·조각의 bokdoong.com 주소로 바꾼다. 옛 주소의 앱 자리는 이전 안내 한 장이 되므로 앱은 안내 대신 새 주소를 바로 연다.
      * 그 밖(다른 호스트, 안쪽이 아닌 주소)은 null.
      */
-    fun movedToHome(url: String?): String? {
-        if (!isInternalApp(url)) return null
+    fun movedToHome(url: String?): String? = if (appHost(url) in MOVED_HOSTS) onHost(url, WEB2_HOST) else null
+
+    /** 앱 안쪽 주소의 호스트(소문자). 앱 주소가 아니면 null. */
+    fun appHost(url: String?): String? = if (isInternalApp(url)) parse(url)?.host?.lowercase() else null
+
+    /** 앱 안쪽 주소를 같은 경로·질의·조각 그대로 다른 웹2 호스트의 주소로. 앱 주소가 아니거나 모르는 호스트면 null. */
+    fun onHost(url: String?, host: String): String? {
+        if (host !in INTERNAL_HOSTS || !isInternalApp(url)) return null
         val u = parse(url) ?: return null
-        if (u.host?.lowercase() !in MOVED_HOSTS) return null
         val raw = u.rawPath ?: ""
         val path = if (raw.isEmpty() || raw == "/" || raw == "/work/app") APP_PATH else raw
-        return "https://$WEB2_HOST" + path + (u.rawQuery?.let { "?$it" } ?: "") + (u.rawFragment?.let { "#$it" } ?: "")
+        return "https://$host" + path + (u.rawQuery?.let { "?$it" } ?: "") + (u.rawFragment?.let { "#$it" } ?: "")
     }
 
     /** 웹2 로그인 화면(/work/app/login/)인지. 웹 화면이 로그아웃 상태라 이리로 보낸 것으로 본다(위젯 로그인 대체 길). */
@@ -149,7 +155,7 @@ object ShellRules {
     // 다른 앱이 아무 글이나 보낼 수 있는, 믿지 않는 입력이다. 받은 주소를 그대로 열지 않고 아는 칸만으로 주소를 다시 짓는다.
 
     /** 받는 호스트. src/github/AndroidManifest.xml의 host와 같다(FlavorTest). 옛 주소는 다시 지을 때 WEB2_HOST가 된다. */
-    val LINK_HOSTS: Set<String> = setOf(WEB2_HOST, "work.bokdoong.com")
+    val LINK_HOSTS: Set<String> = setOf(WEB2_HOST, LAST_WEB2_HOST, "work.bokdoong.com")
     private const val MAX_LINK = 4096
 
     sealed class Link {
@@ -329,14 +335,14 @@ object ShellRules {
     fun isShareId(value: String?): Boolean = value != null && SHARE_ID.matches(value)
 
     /**
-     * APP-공유노트할일(요청함 11/02 00:22): 공유 창 세 칸 'WORK ON+ 노트로 보내기'(MainActivity, 0.5.32부터. 옛 '잊지 말기로 보내기'·S49-9 '웹2 정리함')·'웹2 노트'·'웹2 할 일'(같은 화면의 activity-alias).
+     * APP-공유노트할일(요청함 11/02 00:22): 공유 창 세 칸 '복둥닷컴 노트로 보내기'(MainActivity, 0.5.32부터. 옛 '잊지 말기로 보내기'·S49-9 '웹2 정리함')·'웹2 노트'·'웹2 할 일'(같은 화면의 activity-alias).
      * 받기 길(ShareIntake)은 하나이고 들어갈 곳만 다르다. 알 수 없는 이름은 정리함(이전과 같음).
      */
     const val SHARE_TO_NOTE = "ShareToNote"
     const val SHARE_TO_TASK = "ShareToTask"
-    /** 저장 칸 하나 'WORK ON+ 저장한 글'(옛 'WORK ON+ 읽을 거리', 같은 activity-alias 방식). 웹은 글에서 주소 하나만 골라 저장한 글에 넣는다. 옛 'WORK ON+ 저장'(news)은 요청 4992로 없앴다. */
+    /** 저장 칸 하나 '복둥닷컴 저장한 글'(옛 'WORK ON+ 읽을 거리', 같은 activity-alias 방식). 웹은 글에서 주소 하나만 골라 저장한 글에 넣는다. 옛 'WORK ON+ 저장'(news)은 요청 4992로 없앴다. */
     const val SHARE_TO_READING = "ShareToReading"
-    /** 요청 4992: 'WORK ON+ 저장한 글'은 ShareSaveActivity가 화면 없이 넣는다. 못 넣을 때(로그인 없음·주소 없음 등) 앱을 여는 내보내지 않은 이름. */
+    /** 요청 4992: '복둥닷컴 저장한 글'은 ShareSaveActivity가 화면 없이 넣는다. 못 넣을 때(로그인 없음·주소 없음 등) 앱을 여는 내보내지 않은 이름. */
     const val SHARE_TO_READING_OPEN = "ShareToReadingOpen"
     val SHARE_TARGETS = setOf("basket", "note", "task", "reading")
 

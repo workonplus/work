@@ -14,8 +14,7 @@
 
     python3 scripts/app-icon/build-app-icons.py      # 아래 파일을 모두 다시 만듦
       app/app-icon.svg, favicon.svg(저장소 맨 위, 공유 페이지), app/brand/mark-light.svg(밝은 판), app/icons/*.png,
-      android-app/app/src/main/res/drawable-anydpi/app_icon.xml(안드로이드 적응형 아이콘)
-      android-app/app/src/main/res/drawable/ic_push.xml(알림 작은 그림: 흰 원 + W 비움 + 원 밖 + 채움·원 안 + 비움)
+(폰 앱 아이콘은 2026-12-29부터 강아지 그림이라 build-phone-icons.py가 따로 만든다)
 
 둥근 바탕은 16·32·48·192·512(any)에만 쓴다. 180(apple-touch-icon)과 maskable은 모서리까지 꽉 찬 네모다
 (iOS·안드로이드가 직접 모양을 깎는다). maskable은 그림 전체를 가운데 쪽으로 0.9배 줄여 안전 영역(가운데 80% 원) 안에 둔다
@@ -23,7 +22,6 @@
 PC 파일 올리기 도우미(WORK ON+ 파일 올리기) 아이콘 basket-pc/icon/basket-icon.svg도 같은 그림·같은 수치다(S69, 0.8.1부터). 이 표장을 바꾸면 그 SVG도 고치고 basket-pc/tools/make-icon.py를 돌린다.
 옛 노동조합+ 아이콘(J10)은 나중 노조 공간 앱(노조+)을 위해 scripts/app-icon/nojoplus-j10.svg에 남겨 둔다.
 """
-import math
 from pathlib import Path
 
 from PIL import Image, ImageDraw
@@ -66,139 +64,6 @@ def svg(label=NAME, tile=DARK, circle=LIGHT):
             f'<defs><clipPath id="{CLIP_ID}"><circle cx="32" cy="32" r="{R}"/></clipPath></defs>'
             f'<rect width="64" height="64" rx="{RADIUS}" fill="{tile}"/>'
             f'{mark("full", circle, tile)}{mark("tab", circle, tile)}</svg>\n')
-
-
-def _arc(cx, cy, r, a0, a1, steps):
-    return [(cx + r * math.cos(a0 + (a1 - a0) * i / steps), cy + r * math.sin(a0 + (a1 - a0) * i / steps)) for i in range(steps + 1)]
-
-
-def _short(a0, a1):
-    while a1 - a0 > math.pi:
-        a1 -= 2 * math.pi
-    while a1 - a0 < -math.pi:
-        a1 += 2 * math.pi
-    return a1
-
-
-def w_outline(sw, steps=8):
-    """W 선(굵기 sw, 끝·꺾임 둥글게)의 바깥 테두리 한 줄(겹치지 않는 닫힌 다각형). 바깥 꺾임은 둥글게, 안쪽 꺾임은 두 선이 만나는 점,
-    양 끝은 반원. 원 안에 비움(evenOdd)으로 쓴다(안드로이드 한 색 그림: monochrome·알림 작은 그림)."""
-    h = sw / 2
-    pts = W_POINTS
-    segs = []
-    for (x1, y1), (x2, y2) in zip(pts, pts[1:]):
-        dx, dy = x2 - x1, y2 - y1
-        n = math.hypot(dx, dy)
-        segs.append((dx / n, dy / n))
-
-    def side(points, dirs, sign):
-        out = []
-        for i, (dx, dy) in enumerate(dirs):
-            nx, ny = -dy * sign * h, dx * sign * h
-            a, b = points[i], points[i + 1]
-            if i == 0:
-                out.append((a[0] + nx, a[1] + ny))
-            if i + 1 < len(dirs):
-                ex, ey = dirs[i + 1]
-                mx, my = -ey * sign * h, ex * sign * h
-                cross = dx * ey - dy * ex
-                if cross * sign < 0:  # 이쪽이 바깥 꺾임: 둥글게
-                    a0 = math.atan2(ny, nx)
-                    out += _arc(b[0], b[1], h, a0, _short(a0, math.atan2(my, mx)), steps)
-                else:  # 안쪽 꺾임: 두 띠 가장자리가 만나는 점
-                    p1, p2 = (a[0] + nx, a[1] + ny), (b[0] + mx, b[1] + my)
-                    t = ((p2[0] - p1[0]) * ey - (p2[1] - p1[1]) * ex) / (dx * ey - dy * ex)
-                    out.append((p1[0] + dx * t, p1[1] + dy * t))
-            else:
-                out.append((b[0] + nx, b[1] + ny))
-        return out
-
-    def cap(c, d, sign):
-        a0 = math.atan2(d[0] * sign, -d[1] * sign)  # +법선 각
-        return _arc(c[0], c[1], h, a0, a0 - math.pi, steps * 2)[1:-1]
-
-    back = [(-dx, -dy) for dx, dy in reversed(segs)]
-    ring = side(pts, segs, 1) + cap(pts[-1], segs[-1], 1) + side(list(reversed(pts)), back, 1) + cap(pts[0], back[-1], 1)
-    return 'M' + ' L'.join(f'{x:.2f},{y:.2f}' for x, y in ring) + ' Z'
-
-
-def plus_outline(pw, steps=8):
-    """+ (굵기 pw, 끝 둥글게)의 바깥 테두리 한 줄(겹치지 않는 닫힌 다각형). 원·W와 함께 evenOdd로 쓰면
-    원 밖에 나온 부분은 채워지고 원 안에 겹친 부분은 비워진다(안드로이드 한 색 그림)."""
-    cx, cy = PLUS_C
-    h, a = pw / 2, PLUS_ARM
-    pi = math.pi
-    ring = []
-    ring += _arc(cx, cy - a, h, pi, 2 * pi, steps * 2)              # 위 끝(왼쪽 → 위 → 오른쪽)
-    ring += [(cx + h, cy - h)]
-    ring += _arc(cx + a, cy, h, -pi / 2, pi / 2, steps * 2)         # 오른쪽 끝
-    ring += [(cx + h, cy + h)]
-    ring += _arc(cx, cy + a, h, 0, pi, steps * 2)                   # 아래 끝
-    ring += [(cx - h, cy + h)]
-    ring += _arc(cx - a, cy, h, pi / 2, 3 * pi / 2, steps * 2)      # 왼쪽 끝
-    ring += [(cx - h, cy - h)]
-    return 'M' + ' L'.join(f'{x:.2f},{y:.2f}' for x, y in ring) + ' Z'
-
-
-def circle_d(r, cx=32, cy=32):
-    return f'M{cx - r:g},{cy:g} a{r:g},{r:g} 0 1,0 {2 * r:g},0 a{r:g},{r:g} 0 1,0 {-2 * r:g},0 Z'
-
-
-def mono_d(cls):
-    """한 색 그림: 원 + W 비움 + (원 밖 + 채움·원 안 + 비움)."""
-    sw, pw = SIZES[cls]
-    return f'{circle_d(R)} {w_outline(sw)} {plus_outline(pw)}'
-
-
-def android_xml():
-    """적응형 아이콘: 바탕 #22262B(@color/app_icon_bg), 앞 그림은 64칸 그림을 1.125배(72dp 보이는 영역 = 64칸)로 108칸 가운데에 둔다.
-    원(반지름 22 → 24.75dp)과 + 끝(가운데에서 약 27.3칸 → 30.7dp)까지 가운데 66dp 원(안전 영역) 안에 든다.
-    + 의 원 안 부분은 원 clip-path로 잘라 어두운 색으로 다시 그린다. monochrome(안드로이드 13+ 테마 아이콘)은 한 색(mono_d)."""
-    s = 72 / 64
-    t = 54 - 32 * s
-    sw, pw = SIZES['full']
-    group = (f'<group android:translateX="{t:g}" android:translateY="{t:g}" android:scaleX="{s:g}" android:scaleY="{s:g}">'
-             '\n            {body}\n        </group>')
-    line = 'android:strokeLineCap="round" android:strokeLineJoin="round"'
-    fg = (f'<path android:fillColor="{LIGHT}" android:pathData="{circle_d(R)}"/>'
-          f'\n            <path android:strokeColor="{DARK}" android:strokeWidth="{sw}" {line} android:pathData="{W_D}"/>'
-          f'\n            <path android:strokeColor="{LIGHT}" android:strokeWidth="{pw:g}" {line} android:pathData="{PLUS_D}"/>'
-          f'\n            <group>'
-          f'\n                <clip-path android:pathData="{circle_d(R)}"/>'
-          f'\n                <path android:strokeColor="{DARK}" android:strokeWidth="{pw:g}" {line} android:pathData="{PLUS_D}"/>'
-          f'\n            </group>')
-    mono = f'<path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="{mono_d("full")}"/>'
-
-    def layer(body):
-        return ('<vector android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">'
-                '\n        ' + group.format(body=body) + '\n    </vector>')
-    return ('<?xml version="1.0" encoding="utf-8"?>\n'
-            '<!-- WORK ON+ 아이콘(표장 A + 덧셈표). scripts/app-icon/build-app-icons.py가 만든다. 손으로 고치지 않는다. -->\n'
-            '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt">\n'
-            '    <background android:drawable="@color/app_icon_bg"/>\n'
-            '    <foreground>\n        <aapt:attr name="android:drawable">\n    '
-            + layer(fg).replace('\n', '\n    ') +
-            '\n        </aapt:attr>\n    </foreground>\n'
-            '    <monochrome>\n        <aapt:attr name="android:drawable">\n    '
-            + layer(mono).replace('\n', '\n    ') +
-            '\n        </aapt:attr>\n    </monochrome>\n</adaptive-icon>\n')
-
-
-def push_xml():
-    """알림줄 작은 그림(24dp, 흰 한 색): 원 + W 비움 + 원 밖 + 채움. 원과 + 끝을 합친 네모를 24칸 가득으로, 작은 크기라 굵은 판(tab)."""
-    sw, pw = SIZES['tab']
-    x0, x1 = 32 - R, PLUS_C[0] + PLUS_ARM + pw / 2
-    y0, y1 = PLUS_C[1] - PLUS_ARM - pw / 2, 32 + R
-    side = max(x1 - x0, y1 - y0)
-    s = 24 / side
-    tx, ty = 12 - (x0 + x1) / 2 * s, 12 - (y0 + y1) / 2 * s
-    return ('<?xml version="1.0" encoding="utf-8"?>\n'
-            '<!-- WORK ON+ 알림 작은 그림(흰 원 + W 비움 + 덧셈표, 한 색). scripts/app-icon/build-app-icons.py가 만든다. -->\n'
-            '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
-            '    android:width="24dp"\n    android:height="24dp"\n    android:viewportWidth="24"\n    android:viewportHeight="24">\n'
-            f'    <group android:translateX="{tx:.5f}" android:translateY="{ty:.5f}" android:scaleX="{s:.6f}" android:scaleY="{s:.6f}">\n'
-            f'        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="{mono_d("tab")}"/>\n'
-            '    </group>\n</vector>\n')
 
 
 def draw(size, maskable=False, square=False, tile=DARK, circle=LIGHT):
@@ -252,10 +117,6 @@ def main():
     (app / 'app-icon.svg').write_text(svg(), encoding='utf-8')
     (REPO / 'favicon.svg').write_text(svg(), encoding='utf-8')
     (app / 'brand' / 'mark-light.svg').write_text(svg(tile=LIGHT, circle=DARK), encoding='utf-8')
-    res = REPO / 'android-app' / 'app' / 'src' / 'main' / 'res'
-    (res / 'drawable-anydpi').mkdir(exist_ok=True)
-    (res / 'drawable-anydpi' / 'app_icon.xml').write_text(android_xml(), encoding='utf-8')
-    (res / 'drawable' / 'ic_push.xml').write_text(push_xml(), encoding='utf-8')
     for size in (16, 32, 48, 192, 512):
         draw(size).save(app / 'icons' / f'app-icon-{size}.png', optimize=True)
     draw(180, square=True).save(app / 'icons' / 'app-icon-180.png', optimize=True)

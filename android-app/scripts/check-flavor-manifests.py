@@ -7,7 +7,7 @@
 - 두 판 모두: 앱 안 녹음을 없앴으므로(2026-12-09 사용자 결정) 마이크·앞쪽 서비스(마이크) 권한이 없어야 한다.
 - github 판(kr.or.kptu.work): 지금과 같다(위 권한이 그대로 있다).
 - 두 판 모두: 플레이에서 신고서 없이는 막히는 권한(통화·SMS·통화 기록·백그라운드 위치·모든 앱 보기·접근성 등)이 라이브러리를 통해서도 들어오지 않았다.
-- 요청 5180: 우리 웹 주소를 받는 것(호스트 둘·경로 하나)은 github 판만.
+- 요청 5180: 우리 웹 주소를 받는 것(호스트 셋·경로 하나)은 github 판만.
 - FileProvider 이름(authorities)이 판의 앱 ID를 따른다.
 
 사용: python3 android-app/scripts/check-flavor-manifests.py <aapt2 경로> [--github <apk>] [--play <apk>]
@@ -93,7 +93,7 @@ HEALTH_PARTS = [
 ]
 
 # 요청 5180: github 판만 받는 우리 웹 앱 주소(android-app/app/src/github/AndroidManifest.xml). 'auth'는 로그인 복귀 kptuwork://auth.
-LINK_HOSTS = {'workonplus.com', 'work.bokdoong.com'}
+LINK_HOSTS = {'bokdoong.com', 'workonplus.com', 'work.bokdoong.com'}
 LINK_PATHS = {'/work/app/'}
 
 # 있으면 플레이 콘솔 '광고 ID' 질문의 답이 달라진다. 실패로 보지 않고 알려만 준다.

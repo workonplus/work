@@ -135,8 +135,8 @@ test('S69-10: 플레이 판은 새 앱 com.workonplus.app — 옛 초안 앱 ID�
     'android-app/app/src/test/java/kr/or/kptu/work/FlavorTest.kt', 'android-app/app/src/test/java/kr/or/kptu/work/WidgetAuthTest.kt',
   ];
   for (const f of files) assert.ok(!read(f).includes(old), `${f}에 옛 앱 ID`);
-  // 앱 이름은 두 판 모두 main 매니페스트 하나(WORK ON+). play 판이 이름을 덮어쓰지 않는다.
-  assert.match(mainManifest, /android:label="WORK ON\+"/);
+  // 앱 이름은 두 판 모두 main 매니페스트 하나(복둥닷컴). play 판이 이름을 덮어쓰지 않는다.
+  assert.match(mainManifest, /android:label="복둥닷컴"/);
   assert.doesNotMatch(playManifest, /android:label=/);
   assert.match(flavorBlock('play'), /'UA_MARK', '" WorkOnPlay"'/);
   assert.match(bundle, /workonplus-play-\$VERSION\.aab/);

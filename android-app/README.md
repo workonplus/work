@@ -2,19 +2,19 @@
 
 설계: [docs/design/phone-app-v2.md](../docs/design/phone-app-v2.md). 지금은 단계 ③(홈 화면 위젯), 위젯 여러 개 ①(0.3.4)·②(0.3.5)·③(0.3.6), 당겨서 새로고침(0.3.7), 앱 스스로 업데이트(0.3.8), 사진 메뉴 폰 사진(0.3.9)까지다. 앱 안 [녹음](0.3.3~0.5.40)은 2026-12-09 사용자 결정으로 없앴다(녹음은 앱 밖에서만, 아래 '녹음' 절).
 
-- 화면은 모두 `https://bokdoong.com/work/app/` 웹이다(0.3.1부터, 주소 이전 ①-D1). 웹을 배포하면 앱을 다시 열 때 바로 반영된다.
-- 앱 안 주소(`ShellRules.isInternalApp`, 시험으로 고정): `https` + 호스트 `bokdoong.com`·`desk.bokdoong.com`·`work.bokdoong.com`·`workonplus.github.io`의 `/work/app/` 아래, 그리고 `bokdoong.com`·`desk`의 맨 앞 `/`(Worker가 Web2로 보냄). desk·work는 넘김(302) 기간 동안 안쪽으로 둔다. 그 밖(`bokdoong.com/p/` 같은 Web1 공개 페이지, 공유 짧은 주소 `bokdoong.com/s/…`, 공유 페이지 `work.bokdoong.com/work/share/`, `work`의 Web1)은 바깥 브라우저 탭으로 연다(설계 `docs/design/domain-move.md` 4.3절).
+- 화면은 모두 `https://bokdoong.com/work/app/` 웹이다(0.5.71부터, BRAND-복둥닷컴. 0.5.17~0.5.70은 `workonplus.com`). 웹을 배포하면 앱을 다시 열 때 바로 반영된다.
+- 앱 안 주소(`ShellRules.isInternalApp`, 시험으로 고정): `https` + 호스트 `bokdoong.com`·`workonplus.com`·`nojoplus.com`·`desk.bokdoong.com`·`work.bokdoong.com`·`workonplus.github.io`의 `/work/app/` 아래, 그리고 앞의 넷의 맨 앞 `/`. 새 주소가 아닌 것은 같은 경로·질의의 `bokdoong.com`으로 바꿔 연다(`movedToHome`·`HomeSwitch`). desk·work는 넘김(302) 기간 동안 안쪽으로 둔다. 그 밖(`bokdoong.com/p/` 같은 Web1 공개 페이지, 공유 짧은 주소 `bokdoong.com/s/…`, 공유 페이지 `work.bokdoong.com/work/share/`, `work`의 Web1)은 바깥 브라우저 탭으로 연다(설계 `docs/design/domain-move.md` 4.3절).
 - 앱이 맡는 것: 시스템 바 색(웹 theme-color를 따라감), 뒤로가기(`window.KPTUNativeBack`), 로그인 복귀(`kptuwork://auth?handoff=` → 웹 `auth-handoff-client.js`), 바깥 링크(앱 위 브라우저 탭), 파일 선택, 새 버전 줄과 앱 스스로 업데이트(아래), 공유 받기(아래).
-- 밖에서 누른 우리 웹 주소(요청 5180, github 판만): `https://workonplus.com/work/app/`·`https://work.bokdoong.com/work/app/`을 받아 `ShellRules.outsideLink`가 아는 칸만으로 다시 지은 주소를 연다. 로그인 값이 든 주소는 브라우저로 돌려보낸다. 떠 있으면 화면 안에서 옮긴다. 자세한 것은 [docs/design/phone-app-links.md](../docs/design/phone-app-links.md).
+- 밖에서 누른 우리 웹 주소(요청 5180, github 판만): `https://workonplus.com/work/app/`·`https://work.bokdoong.com/work/app/`을 받아(0.5.71부터 `https://bokdoong.com/work/app/`도) `ShellRules.outsideLink`가 아는 칸만으로 다시 지은 주소를 연다. 로그인 값이 든 주소는 브라우저로 돌려보낸다. 떠 있으면 화면 안에서 옮긴다. 자세한 것은 [docs/design/phone-app-links.md](../docs/design/phone-app-links.md).
 - 앱은 웹 화면의 토큰·업무 데이터를 따로 저장하지 않는다(위젯 세션의 새로고침 토큰 하나만 아래처럼 암호화해 둔다). 요청 권한은 인터넷과 사진 메뉴 '폰 사진'용 사진·동영상 읽기(아래, 0.3.9), 폰 알림·뒤에서 올리기용 알림·앞쪽 서비스(dataSync), 앱 스스로 업데이트용 '이 앱에서 설치 허용'(`REQUEST_INSTALL_PACKAGES`)·`UPDATE_PACKAGES_WITHOUT_USER_ACTION`(아래, WorkManager가 일반 권한 몇 개를 자동으로 더함). 백업·새 폰 옮기기에서 앱 저장 공간을 뺀다.
-- 앱 ID `kr.or.kptu.work`, 이름 "웹2"는 옛 앱과 같다(설계 D2·D11). 옛 앱은 debug 키 서명이라 덮어 깔리지 않으므로 한 번 지우고 깐다.
+- 앱 ID `kr.or.kptu.work`, 는 옛 앱과 같다(설계 D2·D11). 이름은 "복둥닷컴"(0.5.71부터. 그전 "WORK ON+"·"웹2"). 옛 앱은 debug 키 서명이라 덮어 깔리지 않으므로 한 번 지우고 깐다.
 
 ## 공유로 바구니 넣기 (단계 ②)
 
-- 다른 앱 [공유] → "WORK ON+ 노트로 보내기"(0.5.32부터. 그전 "업데이트(잊지 말기)로 보내기"·"웹2 정리함". 웹이 새 노트로 바로 넣는다)·"웹2 노트"·"웹2 할 일"(노트·할 일은 같은 화면의 activity-alias, 받기 길 하나). 글·링크(`text/plain`), 사진·파일 1개·여러 개(`SEND`/`SEND_MULTIPLE`).
+- 다른 앱 [공유] → "복둥닷컴 노트로 보내기"(이름은 0.5.71부터, 노트로 넣는 것은 0.5.32부터. 그전 "업데이트(잊지 말기)로 보내기"·"웹2 정리함". 웹이 새 노트로 바로 넣는다)·"복둥닷컴 노트"·"복둥닷컴 할 일"(노트·할 일은 같은 화면의 activity-alias, 받기 길 하나). 글·링크(`text/plain`), 사진·파일 1개·여러 개(`SEND`/`SEND_MULTIPLE`).
 - 앱은 받은 항목을 메모리에만 든다(`ShareIntake.kt`). 폰 저장소에 복사하지 않고, 앱을 닫으면 버린다. `content://`만 받는다.
-- 저장 칸은 "WORK ON+ 저장한 글" 하나다(0.5.63부터. 옛 "WORK ON+ 저장"은 없앰, 글 `text/*`만). 공유로 들어오면 늘 넣은 곳의 화면으로 가고(쓰던 글이 있으면 그대로), 거기서 뒤로 한 번이면 공유하던 앱이다.
-- "WORK ON+ 저장한 글"은 화면을 띄우지 않는다(0.5.63, 요청 4992): 그리지 않는 `ShareSaveActivity`가 글에서 주소·제목만 읽고 바로 닫히고(브라우저 그대로), `ShareSaveWorker`(WorkManager)가 위젯과 같은 앱 쪽 로그인(`WidgetHub.session`)으로 저장한 글 표에 한 줄 넣는다(소유자 RLS, 보내는 주소·본문은 `WidgetRules.allowed`·`ShareSaveRules.allowedBody`가 고정). 넣은 줄은 이어서 서버 `news-feed save_url`로 읽을 거리 기사에 잇는다(요약·시사점·번역이 열리게, 웹과 같은 길·같은 하루 한도, 안 되면 조용히 그만둠). 끝나면 토스트 "저장한 글에 넣었어요"·"이미 저장한 글에 있어요", 인터넷이 없으면 연결된 뒤 이어서, 끝내 안 되면 지우지 않고 두고 폰 알림 하나(알림을 꺼 두었으면 토스트) — 앱을 열면 웹이 다리 `share:failed`로 물어 알리고 다시 넣는다(`share:failed:done:<열쇠>`로 하나씩 지움, 30일 뒤 저절로 지움). 기다리는 글마다 공유할 때의 로그인 사람을 적어 그 사람의 로그인으로만 보낸다. 기다리는 주소·제목은 백업에서 빠지는 앱 전용 폴더(`noBackupFilesDir/share-save`)에 두고 끝나면 지운다. 로그에는 남기지 않는다.
+- 저장 칸은 "복둥닷컴 저장한 글" 하나다(0.5.63부터. 옛 "WORK ON+ 저장"은 없앰, 글 `text/*`만). 공유로 들어오면 늘 넣은 곳의 화면으로 가고(쓰던 글이 있으면 그대로), 거기서 뒤로 한 번이면 공유하던 앱이다.
+- "복둥닷컴 저장한 글"은 화면을 띄우지 않는다(0.5.63, 요청 4992): 그리지 않는 `ShareSaveActivity`가 글에서 주소·제목만 읽고 바로 닫히고(브라우저 그대로), `ShareSaveWorker`(WorkManager)가 위젯과 같은 앱 쪽 로그인(`WidgetHub.session`)으로 저장한 글 표에 한 줄 넣는다(소유자 RLS, 보내는 주소·본문은 `WidgetRules.allowed`·`ShareSaveRules.allowedBody`가 고정). 넣은 줄은 이어서 서버 `news-feed save_url`로 읽을 거리 기사에 잇는다(요약·시사점·번역이 열리게, 웹과 같은 길·같은 하루 한도, 안 되면 조용히 그만둠). 끝나면 토스트 "저장한 글에 넣었어요"·"이미 저장한 글에 있어요", 인터넷이 없으면 연결된 뒤 이어서, 끝내 안 되면 지우지 않고 두고 폰 알림 하나(알림을 꺼 두었으면 토스트) — 앱을 열면 웹이 다리 `share:failed`로 물어 알리고 다시 넣는다(`share:failed:done:<열쇠>`로 하나씩 지움, 30일 뒤 저절로 지움). 기다리는 글마다 공유할 때의 로그인 사람을 적어 그 사람의 로그인으로만 보낸다. 기다리는 주소·제목은 백업에서 빠지는 앱 전용 폴더(`noBackupFilesDir/share-save`)에 두고 끝나면 지운다. 로그에는 남기지 않는다.
 - **앱 쪽 로그인은 웹 화면에 로그인한 사람과 같을 때만 쓴다**(`AccountGate`, 요청 4992). 웹(`runtime-client.js`)이 열릴 때와 로그인이 바뀔 때 `widget:user:<사용자 id>`·`widget:user:none`을 보내고, 다른 사람이거나 로그아웃이면 위젯·뒤에서 올리기·받기·빠른 쓰기·찾는 말·공유 저장이 `WidgetSession` 한 곳에서 막히며 폰의 열쇠를 지운다(인터넷 없이도, 서버 쪽 끝내기는 그다음). 뒤에서 하는 묶음은 맡긴 사람(`owner` 파일)의 것만 보내고 보인다.
 - 앱을 쓰는 동안(`widget:ready`) 앱 쪽 로그인이 없으면 위젯 로그인과 같은 길(`widget:mint` → `auth-handoff widget_seal` → consume)로 조용히 미리 만든다. [위젯 로그아웃]을 직접 누른 사람은 하지 않는다. 저절로 만든 로그인만으로는 '폰 사진 찾는 말 만들기'가 돌기 시작하지 않는다(스위치를 직접 켜거나 위젯 로그인·뒤에서 올리기를 쓰면 지금처럼 돈다).
 - 앱 쪽 로그인이 없거나 웹에 로그인한 사람과 같은지 모르거나 주소가 없는 글, 앱이 다듬지 않는 드문 주소(다른 포트·숫자 주소·한글 도메인 등)는 내보내지 않는 이름 `ShareToReadingOpen`으로 앱을 열어 아래 웹 길로 넣는다. 본문은 앱에서 저장한 글을 열 때 받는다('대기' 상태).
@@ -267,3 +267,12 @@
 - `media/<번호>` 답: 사진첩 그림 종류(형식이 틀리면 octet-stream)·`Content-Length`·`Accept-Ranges: bytes`. 범위 요청은 한 구간만(`bytes=a-b`·`a-`·`-n` → 206, 파일 밖 → 416, 여러 구간·이상한 값 → 200 통째). 규칙은 `PhoneMediaRules.range·mediaHeaders·slice`(JVM 시험 `PhoneMediaOriginalTest`).
 - 원본은 사진첩 번호로만 찾는다(경로를 받지 않음, 허락된 목록에 없는 번호는 404). 열쇠·허용 Origin 검사·`no-store`는 그대로. 다시 열기는 웹 화면 메모리 보관함이 맡는다(기기에 저장하지 않음).
 - 목록 한 장에 `mime`을 더했다. 웹은 HEIC·HEIF·동영상·2400만 화소 넘는 사진·25MB 넘는 파일은 예전 큰 그림 길로 띄운다(브라우저가 못 그리거나 메모리가 모자람).
+
+## 복둥닷컴: 이름·주소·아이콘 바꾸기 (0.5.71, BRAND-복둥닷컴)
+
+- 바꾸지 않은 것: 앱 ID·서명·`kptuwork://auth`·저장 열쇠·릴리스 제목('웹2 폰 앱 <버전>')·파일 이름(`web2-phone-<버전>.apk`). 폰 사진첩·휴지통 폴더 이름(`WORK ON+`·`.WORK ON+ 휴지통`)도 이미 만든 폴더를 찾는 값이라 그대로다.
+- **주소를 옮긴 뒤 다시 로그인**: 웹 로그인은 주소마다 따로라 한 번 다시 로그인한다. 새 주소의 웹이 처음에 보내는 '로그아웃'은 사용자가 한 것이 아니므로 앱 쪽 로그인(위젯·뒤에서 올리기)은 끊지 않는다(`AccountGate`의 주소 칸, `web-account` 파일 v2). 앞 주소에서 웹과 앱의 사람이 달라 막혀 있던 것은 풀리지 않고, 새 주소에서 다른 사람이 로그인하면 지금처럼 막는다. 폰 알림은 서버 등록이 그대로라 이어지고, 걷기는 다시 로그인한 웹이 지난 날까지 읽어 채운다.
+- **새 주소가 아직 열리지 않았을 때**(`HomeSwitch`): 새 주소에 이전 안내 한 장(또는 404)이 뜨면 앞 주소 `workonplus.com`의 같은 자리를 연다. 앱이 켜져 있는 동안만 기억하고, 앞 주소가 새 주소로 넘기면 바로 돌아온다. 서로를 가리켜도 1분에 두 번까지만 바꾼다.
+- **아이콘 바꾸기**(`AppIconRules`·`AppIcon`): 그림 00~06 × 바탕색 조합 36개를 `activity-alias`로 미리 두고 하나만 켠다. 웹이 다리로 `app-icon:{"face":"00","bg":"ink"}`(또는 `{"type":"app-icon","face":"00","bg":"ink"}`)를 보내면 새 이름을 켜고, 켜진 것을 확인한 뒤 옛 이름을 끈다. 답은 `app-icon:on`·`app-icon:bad`(표에 없는 값)·`app-icon:fail`(앞 아이콘 그대로). 웹은 사용자 에이전트 ` KPTUIcon/1`로 이 기능이 있는 판인지 안다. 앱을 켤 때와 새 판으로 바뀐 뒤 켜진 이름이 꼭 하나인지 맞춘다.
+- 별칭은 그리지 않는 `LaunchActivity`를 열고, 그것이 `MainActivity`를 연다. 별칭을 끄면 안드로이드가 그 별칭으로 연 화면 묶음을 닫기 때문이다(쓰던 화면이 닫히지 않게). 알림·위젯·바로가기·공유는 `MainActivity`를 바로 가리킨다 — `getLaunchIntentForPackage`를 쓰지 않는다.
+- 그림·별칭·색은 `python3 scripts/app-icon/build-phone-icons.py`가 만든다(원본 `app/icons/faces/`). 조합을 바꾸면 `AppIconRules`의 표도 같이 고친다(`AppIconRulesTest`가 맞춰 봄). 이미 나간 별칭 이름은 지우거나 바꾸지 않는다.

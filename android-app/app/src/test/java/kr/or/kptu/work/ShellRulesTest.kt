@@ -10,11 +10,10 @@ import java.io.File
 class ShellRulesTest {
     @Test
     fun homeIsTheNewWeb2Address() {
-        // DOMAIN-workonplus 1단계(0.5.17부터): 처음 여는 주소·위젯 Origin은 WORK ON+ 주소 workonplus.com.
-        assertEquals("https://workonplus.com/work/app/", ShellRules.HOME)
-        assertEquals("https://workonplus.com", WidgetRules.ORIGIN)
+        // BRAND-복둥닷컴(0.5.71부터): 처음 여는 주소·위젯 Origin은 bokdoong.com.
+        assertEquals("https://bokdoong.com/work/app/", ShellRules.HOME)
+        assertEquals("https://bokdoong.com", WidgetRules.ORIGIN)
         assertTrue(ShellRules.isInternalApp(ShellRules.HOME))
-        assertTrue("https://workonplus.com" in ShellRules.ALLOWED_ORIGINS)
         assertTrue("https://bokdoong.com" in ShellRules.ALLOWED_ORIGINS)
         assertEquals(
             setOf("https://workonplus.com", "https://bokdoong.com", "https://nojoplus.com", "https://desk.bokdoong.com", "https://work.bokdoong.com", "https://workonplus.github.io"),
@@ -38,25 +37,25 @@ class ShellRulesTest {
     }
 
     @Test
-    fun nojoplusAppAddressMovesToWorkon() {
-        // DOMAIN-workonplus: nojoplus.com 앱 자리는 안내 한 장이 되므로 앱은 같은 경로·질의의 새 주소를 연다.
-        assertEquals("https://workonplus.com/work/app/", ShellRules.movedToHome("https://nojoplus.com/"))
-        assertEquals("https://workonplus.com/work/app/", ShellRules.movedToHome("https://nojoplus.com"))
-        assertEquals("https://workonplus.com/work/app/?view=tasks", ShellRules.movedToHome("https://nojoplus.com/work/app?view=tasks"))
-        assertEquals("https://workonplus.com/work/app/?view=calendar&day=2026-11-01", ShellRules.movedToHome("https://nojoplus.com/work/app/?view=calendar&day=2026-11-01"))
-        assertEquals("https://workonplus.com/work/app/login/?return=x#a", ShellRules.movedToHome("https://NOJOPLUS.com/work/app/login/?return=x#a"))
+    fun oldAppAddressesMoveToBokdoong() {
+        // BRAND-복둥닷컴: 옛 주소의 앱 자리는 같은 경로·질의의 새 주소로 연다.
+        assertEquals("https://bokdoong.com/work/app/", ShellRules.movedToHome("https://nojoplus.com/"))
+        assertEquals("https://bokdoong.com/work/app/", ShellRules.movedToHome("https://nojoplus.com"))
+        assertEquals("https://bokdoong.com/work/app/?view=tasks", ShellRules.movedToHome("https://nojoplus.com/work/app?view=tasks"))
+        assertEquals("https://bokdoong.com/work/app/?view=calendar&day=2026-11-01", ShellRules.movedToHome("https://nojoplus.com/work/app/?view=calendar&day=2026-11-01"))
+        assertEquals("https://bokdoong.com/work/app/login/?return=x#a", ShellRules.movedToHome("https://NOJOPLUS.com/work/app/login/?return=x#a"))
         // 그 밖은 그대로(null): 다른 호스트, 짧은 주소·about, http, 닮은 호스트.
-        assertNull(ShellRules.movedToHome("https://workonplus.com/work/app/"))
-        // S68-01: bokdoong.com·desk·work의 앱 주소도 workonplus.com으로 바꿔 연다(알림·위젯·공유로 들어온 옛 링크).
-        assertEquals("https://workonplus.com/work/app/", ShellRules.movedToHome("https://bokdoong.com/work/app/"))
-        assertEquals("https://workonplus.com/work/app/", ShellRules.movedToHome("https://bokdoong.com/"))
-        assertEquals("https://workonplus.com/work/app/?view=basket&share=abc", ShellRules.movedToHome("https://bokdoong.com/work/app/?view=basket&share=abc"))
-        assertEquals("https://workonplus.com/work/app/?view=reports#x", ShellRules.movedToHome("https://desk.bokdoong.com/work/app/?view=reports#x"))
-        assertEquals("https://workonplus.com/work/app/", ShellRules.movedToHome("https://desk.bokdoong.com/"))
-        assertEquals("https://workonplus.com/work/app/?view=calendar", ShellRules.movedToHome("https://work.bokdoong.com/work/app/?view=calendar"))
+        assertNull(ShellRules.movedToHome("https://bokdoong.com/work/app/"))
+        // 바로 앞 주소 workonplus.com과 desk·work의 앱 주소도 bokdoong.com으로 바꿔 연다(알림·위젯·공유로 들어온 옛 링크).
+        assertEquals("https://bokdoong.com/work/app/", ShellRules.movedToHome("https://workonplus.com/work/app/"))
+        assertEquals("https://bokdoong.com/work/app/", ShellRules.movedToHome("https://workonplus.com/"))
+        assertEquals("https://bokdoong.com/work/app/?view=basket&share=abc", ShellRules.movedToHome("https://workonplus.com/work/app/?view=basket&share=abc"))
+        assertEquals("https://bokdoong.com/work/app/?view=reports#x", ShellRules.movedToHome("https://desk.bokdoong.com/work/app/?view=reports#x"))
+        assertEquals("https://bokdoong.com/work/app/", ShellRules.movedToHome("https://desk.bokdoong.com/"))
+        assertEquals("https://bokdoong.com/work/app/?view=calendar", ShellRules.movedToHome("https://work.bokdoong.com/work/app/?view=calendar"))
         assertNull(ShellRules.movedToHome("https://work.bokdoong.com/"))
         assertNull(ShellRules.movedToHome("https://work.bokdoong.com/work/share/?s=abc"))
-        assertNull(ShellRules.movedToHome("https://bokdoong.com/s/abc123"))
+        assertNull(ShellRules.movedToHome("https://workonplus.com/s/abc123"))
         assertNull(ShellRules.movedToHome("https://bokdoong.com.evil.example/work/app/"))
         assertNull(ShellRules.movedToHome("https://nojoplus.com/s/abc123"))
         assertNull(ShellRules.movedToHome("https://nojoplus.com/work/about/"))
@@ -67,8 +66,8 @@ class ShellRulesTest {
     }
 
     @Test
-    fun workonAddressIsHomeAndStaysInside() {
-        // DOMAIN-workonplus 1단계: WORK ON+ 주소. 짧은 주소·about은 바깥, www·http·닮은 호스트는 바깥.
+    fun lastAddressStaysInside() {
+        // 바로 앞 주소(0.5.70까지). 짧은 주소·about은 바깥, www·http·닮은 호스트는 바깥.
         assertTrue(ShellRules.isInternalApp("https://workonplus.com/work/app/"))
         assertTrue(ShellRules.isInternalApp("https://workonplus.com/work/app/?view=calendar"))
         assertTrue(ShellRules.isInternalApp("https://workonplus.com/"))
@@ -148,15 +147,15 @@ class ShellRulesTest {
     @Test
     fun loginReturnPassesOnlyKnownValues() {
         assertEquals(
-            "https://workonplus.com/work/app/?handoff=abc.DEF_12-3",
+            "https://bokdoong.com/work/app/?handoff=abc.DEF_12-3",
             ShellRules.homeForReturn("kptuwork://auth?handoff=abc.DEF_12-3"),
         )
         assertEquals(
-            "https://workonplus.com/work/app/?google=connected",
+            "https://bokdoong.com/work/app/?google=connected",
             ShellRules.homeForReturn("kptuwork://auth?google=connected&access_token=x&refresh_token=y"),
         )
         assertEquals(
-            "https://workonplus.com/work/app/?google=error&reason=a+b",
+            "https://bokdoong.com/work/app/?google=error&reason=a+b",
             ShellRules.homeForReturn("kptuwork://auth?google=error&reason=a%20b"),
         )
         assertEquals(ShellRules.HOME, ShellRules.homeForReturn("kptuwork://auth?payload=secret"))
@@ -271,7 +270,7 @@ class ShellRulesTest {
         assertNull(ShellRules.shareRequest("https://desk.bokdoong.com/work/app/__share/$shareId/../0"))
         assertNull(ShellRules.shareRequest("https://desk.bokdoong.com/work/app/x/__share/$shareId/0"))
         assertNull(ShellRules.shareRequest(null))
-        val home = "https://workonplus.com/work/app/"
+        val home = "https://bokdoong.com/work/app/"
         assertEquals("$home?view=reading&share=$shareId", ShellRules.shareHome(shareId, "reading"))
         assertEquals("$home?view=tasks&share=$shareId", ShellRules.shareHome(shareId, "task"))
         for (target in listOf("note", "basket", "trash")) assertEquals("$home?view=basket&pane=note&share=$shareId", ShellRules.shareHome(shareId, target))
@@ -330,9 +329,9 @@ class ShellRulesTest {
     @Test
     fun manifestShareAliases() {
         val manifest = java.io.File("src/main/AndroidManifest.xml").readText()
-        assertTrue(manifest.contains("android:label=\"WORK ON+ 노트로 보내기\""))
+        assertTrue(manifest.contains("android:label=\"복둥닷컴 노트로 보내기\""))
         assertFalse(manifest.contains("노동조합+ 바구니"))
-        for ((name, label) in listOf(ShellRules.SHARE_TO_NOTE to "WORK ON+ 노트", ShellRules.SHARE_TO_TASK to "WORK ON+ 할 일")) {
+        for ((name, label) in listOf(ShellRules.SHARE_TO_NOTE to "복둥닷컴 노트", ShellRules.SHARE_TO_TASK to "복둥닷컴 할 일")) {
             val block = manifest.substringAfter("android:name=\".$name\"").substringBefore("</activity-alias>")
             assertTrue(name, block.contains("android:targetActivity=\".MainActivity\""))
             assertTrue(name, block.contains("android:label=\"$label\""))
@@ -361,18 +360,18 @@ class ShellRulesTest {
         }
         assertEquals(ShellRules.Link.Home, ShellRules.outsideLink(null))
         assertEquals(ShellRules.Link.Home, ShellRules.outsideLink(""))
-        assertEquals(ShellRules.Link.Home, ShellRules.outsideLink("https://workonplus.com/work/app/?view=tasks&x=" + "a".repeat(5000)))
+        assertEquals(ShellRules.Link.Home, ShellRules.outsideLink("https://bokdoong.com/work/app/?view=tasks&x=" + "a".repeat(5000)))
     }
 
     @Test
     fun aLinkPressedBeforeLoginIsOpenedAfterIt() {
-        val note = "https://workonplus.com/work/app/?view=basket&note=00000000-0000-4000-8000-000000000011"
+        val note = "https://bokdoong.com/work/app/?view=basket&note=00000000-0000-4000-8000-000000000011"
         assertEquals("$note&handoff=abc&reason=n1", ShellRules.homeForReturn("kptuwork://auth?handoff=abc&reason=n1", note))
         // 캘린더 연결 복귀와 모르는 주소에는 붙이지 않는다.
-        assertEquals("https://workonplus.com/work/app/?google=connected", ShellRules.homeForReturn("kptuwork://auth?google=connected", note))
-        assertEquals("https://workonplus.com/work/app/?handoff=abc", ShellRules.homeForReturn("kptuwork://auth?handoff=abc", "https://evil.example/work/app/?view=tasks"))
-        assertEquals("https://workonplus.com/work/app/?handoff=abc", ShellRules.homeForReturn("kptuwork://auth?handoff=abc", "https://workonplus.com/work/app/?code=x"))
-        assertEquals("https://workonplus.com/work/app/", ShellRules.homeForReturn("kptuwork://auth", note))
+        assertEquals("https://bokdoong.com/work/app/?google=connected", ShellRules.homeForReturn("kptuwork://auth?google=connected", note))
+        assertEquals("https://bokdoong.com/work/app/?handoff=abc", ShellRules.homeForReturn("kptuwork://auth?handoff=abc", "https://evil.example/work/app/?view=tasks"))
+        assertEquals("https://bokdoong.com/work/app/?handoff=abc", ShellRules.homeForReturn("kptuwork://auth?handoff=abc", "https://bokdoong.com/work/app/?code=x"))
+        assertEquals("https://bokdoong.com/work/app/", ShellRules.homeForReturn("kptuwork://auth", note))
     }
 
     @Test
@@ -394,8 +393,8 @@ class ShellRulesTest {
 
     @Test
     fun aWrongLinkLeavesTheOpenScreenAlone() {
-        val place = ShellRules.outsideLink("https://workonplus.com/work/app/?view=basket&note=11111111-2222-3333-4444-555555555555")
-        val wrong = ShellRules.outsideLink("https://workonplus.com/work/app/?view=basket&note=1")
+        val place = ShellRules.outsideLink("https://bokdoong.com/work/app/?view=basket&note=11111111-2222-3333-4444-555555555555")
+        val wrong = ShellRules.outsideLink("https://bokdoong.com/work/app/?view=basket&note=1")
         assertTrue(place is ShellRules.Link.Place)
         assertEquals(ShellRules.Link.Home, wrong)
         assertEquals((place as ShellRules.Link.Place).url, ShellRules.linkTarget(place, running = true))

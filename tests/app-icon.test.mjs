@@ -110,16 +110,12 @@ test('같은 그림: 공유 페이지 파비콘·공개 소개 로고·안드로
   const logo = decode(readFileSync(new URL('../about/logo-120.png', import.meta.url)));
   assert.deepEqual([logo.w, logo.h], [120, 120]);
   assert.ok(near(logo.px(3, 3).slice(0, 3), [254, 242, 224]) && near(logo.px(116, 116).slice(0, 3), [254, 242, 224]), '공개 페이지·구글 로그인 로고는 크림 바탕 강아지 선 그림(2026-12-29 사용자 결정, 앱 아이콘과 다름)');
+  // 폰 앱은 강아지 그림(BRAND-복둥닷컴, 2026-12-29 사용자 결정, build-phone-icons.py). 색·조합은 AppIconRulesTest가 본다.
   const adaptive = repo('android-app/app/src/main/res/drawable-anydpi/app_icon.xml');
-  assert.ok(adaptive.includes('<adaptive-icon') && adaptive.includes('@color/app_icon_bg') && adaptive.includes('<monochrome>'));
-  assert.ok(adaptive.includes('android:pathData="M19 27l6 15 7-12 7 12 6-15"') && adaptive.includes('android:fillColor="#F3F1EA"'), '안드로이드 앞 그림: 밝은 원 + W 선');
-  assert.equal((adaptive.match(/android:pathData="M47\.6 11\.1v10\.6M42\.3 16\.4h10\.6"/g) || []).length, 2, '안드로이드 앞 그림: + 두 번(밝게, 원 안 어둡게)');
-  assert.match(adaptive, /<clip-path android:pathData="M10,32 a22,22 0 1,0 44,0 a22,22 0 1,0 -44,0 Z"\/>\s*<path android:strokeColor="#22262B"/, '원 안 + 는 원 clip-path 안에서 어둡게');
-  assert.ok(adaptive.includes('android:fillType="evenOdd"'), '테마 아이콘(한 색)은 원에서 W를 비움');
-  assert.match(repo('android-app/app/src/main/res/values/colors.xml'), /<color name="app_icon_bg">#22262B<\/color>/);
+  assert.ok(adaptive.includes('<adaptive-icon') && adaptive.includes('@color/icon_bg_ink') && adaptive.includes('@drawable/icon_face_00') && adaptive.includes('<monochrome'));
   assert.match(repo('android-app/app/src/main/AndroidManifest.xml'), /android:icon="@drawable\/app_icon"/);
   const push = repo('android-app/app/src/main/res/drawable/ic_push.xml');
-  assert.ok(push.includes('android:fillType="evenOdd"') && push.includes('#FFFFFFFF') && !/fillColor="#(?!FFFFFFFF)/.test(push), '알림 작은 그림: 흰 한 색 원 + W 비움');
+  assert.ok(push.includes('android:fillType="evenOdd"') && push.includes('#FFFFFFFF') && !/fillColor="#(?!FFFFFFFF)/.test(push), '알림 작은 그림: 흰 한 색 강아지 얼굴(눈·코 비움)');
   assert.ok(existsSync(new URL('../scripts/app-icon/nojoplus-j10.svg', import.meta.url)), '옛 노동조합+ 아이콘(J10)은 나중 노조+ 앱을 위해 남김');
 });
 test('manifest 이름은 WORK ON+고 아이콘 주소에 새 판 번호가 붙는다', () => {

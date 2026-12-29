@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- scripts/app-icon/build-phone-icons.py가 만든다. 손으로 고치지 않는다. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/icon_bg_chestnut"/>
+    <foreground android:drawable="@drawable/icon_face_05"/>
+    <monochrome android:drawable="@drawable/icon_mono_05"/>
+</adaptive-icon>
