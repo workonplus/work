@@ -2111,7 +2111,7 @@ jobs:
         run: node --test tests/security/no-operator-defaults.test.mjs tests/security/org-names-cross-workspace.test.mjs
 
       - name: Check the two faces and that 노동조합+ screen words stay the same (APP-올인원다이어리 단계 2)
-        run: node --test tests/brand-faces.test.mjs tests/brand-app-name.test.mjs tests/app-icon-model.test.mjs tests/brand-old-name-visible.test.mjs tests/brand-folders.test.mjs tests/brand-known-names.test.mjs tests/library-drive-place.test.mjs tests/library-drive-mirror.test.mjs tests/library-drive-mirror-libx2.test.mjs tests/library-drive-follow-back.test.mjs tests/library-drive-follow-order.test.mjs tests/drive-follow.test.mjs tests/app-folders.test.mjs tests/app-folders-resolve.test.mjs tests/library-folder-upload.test.mjs tests/text-temp-sweep.test.mjs
+        run: node --test tests/brand-faces.test.mjs tests/brand-app-name.test.mjs tests/app-icon-model.test.mjs tests/brand-old-name-visible.test.mjs tests/brand-folders.test.mjs tests/brand-known-names.test.mjs tests/brand-rename-folders.test.mjs tests/library-drive-place.test.mjs tests/library-drive-mirror.test.mjs tests/library-drive-mirror-libx2.test.mjs tests/library-drive-follow-back.test.mjs tests/library-drive-follow-order.test.mjs tests/drive-follow.test.mjs tests/app-folders.test.mjs tests/app-folders-resolve.test.mjs tests/library-folder-upload.test.mjs tests/text-temp-sweep.test.mjs
 
       - name: Check per-person menu and kind names over the face defaults (APP-기록+이름바꾸기)
         run: node --test tests/custom-words.test.mjs

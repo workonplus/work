@@ -76,8 +76,6 @@ export const GIROK_ALLOW = Object.freeze([
   { file: 'app/photos-model.mjs', text: '.WORK ON+ 휴지통', reason: '원드라이브 휴지통 폴더 실제 이름(서버 brand-folders.mjs와 같은 값) — 앱 이름이 바뀌어도 폴더 이름은 그대로(BRAND-복둥닷컴)' },
   { file: 'app/files-trash.js', text: '.WORK ON+ 휴지통', reason: '원드라이브 휴지통 폴더 실제 이름 — 그 폴더 찾기용' },
   { file: 'app/files-auto-model.mjs', text: 'WORK ON+', reason: '이미 있는 자동 폴더 실제 이름(찾기용 값)' },
-  { file: 'app/hwp-drive.js', text: 'WORK ON+ 편집 백업', reason: '구글 드라이브 편집 백업 폴더 실제 이름' },
-  { file: 'app/record-backup.js', text: 'WORK ON+ 백업', reason: '구글 드라이브 백업 폴더 실제 이름' },
   { file: 'app/photos-model.mjs', text: '.노조+ 휴지통', reason: '원드라이브 휴지통 폴더 실제 이름(이미 있는 폴더 이름, 서버와 같은 값) — 폴더 이름 거절용, 화면 글자 아님' },
   { file: 'app/photos.js', text: 'Pictures/노조+/', reason: '폰 사진첩 폴더 실제 경로(폰 앱과 같은 값)' },
   { file: 'app/hwp-drive.js', text: '노조 서식', reason: "이미 저장된 자료실 분류 값 '노조 서식'을 찾는 비교 값(UNION_TEMPLATE_NOJO_CATEGORY, 화면 글자 아님). 새 분류 이름은 word('노조 서식') — S68-21" },

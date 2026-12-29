@@ -23,9 +23,9 @@ const FOLDERS = new Map([
   ['app/files-auto-model.mjs', /WORK ON\+ (읽기용 사본|편집 백업|휴지통)/],
   ['app/files-trash.js', /'\.WORK ON\+ 휴지통'/],
   ['app/photos-model.mjs', /'\.WORK ON\+ 휴지통'/],
-  ['app/hwp-drive.js', /'WORK ON\+ 편집 백업'/],
-  ['app/record-backup.js', /'WORK ON\+ 백업'/],
 ]);
+// 요청 #5424: 폴더의 지금 이름('복둥닷컴 …')을 폴더 이름 값으로 적는 파일(위 셋 + 기본 이름만 적는 둘).
+const FOLDER_FILES = new Set([...FOLDERS.keys(), 'app/hwp-drive.js', 'app/record-backup.js']);
 // 이름을 글자로 적는 자리(불러오기를 쓸 수 없는 곳).
 const STATIC_JS = ['app/brand/faces.mjs', 'app/native-auth-bridge.js', 'app/calendar-return-bridge.js'];
 const STATIC_HTML = ['app/index.html', 'app/login/index.html', 'app/save/index.html', 'app/oauth-consent/index.html', 'app/native-callback.html'];
@@ -47,9 +47,9 @@ test('화면에 보이는 글자에 앞 이름이 남지 않는다(이미 있는
 
 test('화면 JS는 이름을 글자로 적지 않는다', () => {
   // 요청 #5424: 드라이브·원드라이브 앱 폴더의 실제 이름(서버 _shared/brand-folders.mjs KNOWN_BRANDS와 같은 값, tests/brand-known-names.test.mjs가 견준다)은
-  // 화면에 보일 앱 이름이 아니라 폴더를 알아보는 값이라 글자로 적는다 — 위 FOLDERS의 파일에서 폴더 이름 모양일 때만.
+  // 화면에 보일 앱 이름이 아니라 폴더를 알아보는 값이라 글자로 적는다 — 위 FOLDER_FILES의 파일에서 폴더 이름 모양일 때만.
   const folderName = new RegExp(`'\\.?${NAME} (읽기용 사본|편집 백업|휴지통|백업|바구니)'`);
-  const bad = hits(tree('app', /\.m?js$/), new RegExp(NAME)).filter(h => !STATIC_JS.includes(h.file) && !(FOLDERS.has(h.file) && folderName.test(h.text)));
+  const bad = hits(tree('app', /\.m?js$/), new RegExp(NAME)).filter(h => !STATIC_JS.includes(h.file) && !(FOLDER_FILES.has(h.file) && folderName.test(h.text)));
   assert.deepEqual(bad, [], "APP_NAME 또는 appName('은')을 쓴다(app/brand/brand.mjs)");
 });
 
