@@ -1,3 +1,4 @@
+import { failRead } from './helpers/fail-read.mjs';
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import { plantMapServer, plants, pinned, shape, BOARD_HOME, BOARD_OFFICE, PL, HOME, OFFICE, GOOD, BAD, note, U } from './helpers/plant-map-server.mjs';
@@ -185,7 +186,7 @@ test.describe('PC', () => {
     await view(page).locator('[data-lp-group="seen"]').click(); await expect(stage(page)).toHaveCount(0); await expect(toggle(page)).toHaveCount(0);
   });
   test('바탕을 못 읽으면 [다시], 바탕을 안 그린 장소는 빈 판에 점만', async ({ page }) => {
-    const srv = await open(page, 1280, 900, { map: false, shapes: [] }); srv.m.fail.add('texts:GET'); await toggle(page).click();
+    const srv = await open(page, 1280, 900, { map: false, shapes: [] }); failRead(srv.m.fail, 'texts:GET'); await toggle(page).click();
     await view(page).locator('[data-lpm-retry]').click(); await expect(stage(page)).toBeVisible(); await expect(stage(page).locator('.lpm-shape')).toHaveCount(0); await expect(view(page).locator('[data-lpm-pin]')).toHaveCount(2);
   });
   test('다른 화면에 다녀오면 목록부터', async ({ page }) => {

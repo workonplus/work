@@ -1,3 +1,4 @@
+import { failRead } from './helpers/fail-read.mjs';
 import { test, expect } from '@playwright/test';
 import { asUser } from './helpers/session-login.mjs';
 import { openHome, OPERATOR_MENU_FEATURES } from './helpers/home-entry.mjs';
@@ -140,7 +141,7 @@ test('이날 마음: 답이 늦으면 아래 단추 줄이 함께 기다린다(�
 
 test('이날 마음: 읽지 못하면 줄 없이 일기는 그대로, 다시 열면 다시 읽는다', async ({ page }) => {
   const f = await boot(page, { day: null });
-  f.srv.state.fail.add('GET moods');
+  failRead(f.srv.state.fail, 'GET moods');
   await goDiary(page); await cell(page, '2026-10-05').click();
   await expect(detail(page).locator('[data-diary-edit]')).toBeVisible();
   await expect(slot(page)).toBeHidden();
