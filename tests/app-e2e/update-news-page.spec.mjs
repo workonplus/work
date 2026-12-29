@@ -48,31 +48,35 @@ async function boot(page, {view = 'whatsnew', items = make(), noFunction = false
   });
   await openSignedIn(page, `${origin}/app/?view=${view}`, user.email);
   await expect(page.locator('#appView')).toHaveClass(/kptu-ui-ready/);
-  if (view === 'whatsnew') await expect(rowsOf(page).first()).toBeVisible({timeout: 15000});
+  if (view === 'whatsnew') await expect(rowsOf(page).first()).toBeVisible();
   return S;
 }
 const rowsOf = page => page.locator('#whatsnewView .un-item');
 const titles = page => rowsOf(page).locator('.un-title').allTextContents();
 const chip = (page, name) => page.locator('#whatsnewView [data-un-areas]').getByRole('radio', {name, exact: true});
 async function toEnd(page, count) {
-  await expect.poll(async () => { await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight)); return rowsOf(page).count(); }, {timeout: 20000}).toBe(count);
+  await expect.poll(async () => { await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight)); return rowsOf(page).count(); }).toBe(count);
 }
 const noSideScroll = page => page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
 
 for (const width of [412, 1280]) test.describe(`${width}px`, () => {
-  test.beforeEach(async ({page}) => { test.setTimeout(90000); await page.setViewportSize({width, height: 860}); });
+  test.beforeEach(async ({page}) => { await page.setViewportSize({width, height: 860}); });
 
   test('이어 받기: 200개를 넘어 끝까지, 같은 때 여러 개·중간에 온 새 소식·거둔 소식에도 빠지거나 겹치지 않고 보던 줄이 움직이지 않는다', async ({page}) => {
     const S = await boot(page);
     const want = [...S.items].sort(order).map(n => n.lines[0]);
-    expect(await rowsOf(page).count()).toBeLessThanOrEqual(80);
+    expect(await rowsOf(page).count()).toBe(40);
     // 첫 쪽을 본 뒤 맨 위에 새 소식이 오고, 아직 안 받은 하나를 거둔다.
     S.items.push({id: 'ffffffff-0000-4000-8000-000000000001', title: null, area: 'note', lines: ['방금 온 소식'], sent_at: '2026-12-29T00:00:00+00:00', edited_at: null});
     S.items = S.items.filter(n => n.lines[0] !== want[150]);
+    // 다음 쪽 답을 붙잡아 둔 채 자리를 재고, 답이 온 뒤에도 같은 자리인지 본다.
+    let open; S.gate = new Promise(done => { open = done; });
     const nth = rowsOf(page).nth(30);
     await nth.evaluate(el => el.scrollIntoView({block: 'start'}));
-    const before = await nth.evaluate(el => Math.round(el.getBoundingClientRect().top)), had = await rowsOf(page).count();
-    await expect.poll(async () => { await page.mouse.move(200, 400); return rowsOf(page).count(); }).toBeGreaterThanOrEqual(had);
+    const before = await nth.evaluate(el => Math.round(el.getBoundingClientRect().top));
+    await expect(page.locator('#whatsnewView [data-un-tail] [data-wait]')).toHaveCount(1);
+    S.gate = null; open();
+    await expect.poll(() => rowsOf(page).count()).toBeGreaterThan(40);
     expect(await nth.evaluate(el => Math.round(el.getBoundingClientRect().top))).toBe(before);
     await toEnd(page, 229);
     expect(await titles(page)).toEqual(want.filter((_, i) => i !== 150));
@@ -134,7 +138,6 @@ for (const width of [412, 1280]) test.describe(`${width}px`, () => {
     await page.evaluate(() => window.scrollTo(0, 1500));
     const y = await page.evaluate(() => Math.round(window.scrollY));
     expect(y).toBeGreaterThan(500);
-    await page.waitForTimeout(200);
     const asked = S.calls.length;
     await page.evaluate(() => window.KPTURouter.go('settings', {source: 'delegated'}));
     await expect(page.locator('#whatsnewView')).toBeHidden();
