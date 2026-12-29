@@ -14,7 +14,7 @@ export const DIM_MAX = 4096;
 export const MAX_PARTS = 2000;
 
 export const FOLDER_NAME = '사진 뜻 숫자';
-export const FOLDER_DESCRIPTION = 'WORK ON+ 폰 앱이 닮은 사진을 찾으려고 계산해 둔 자료입니다. 지워도 사진은 그대로이고, 폰이 다시 계산합니다.';
+export const FOLDER_DESCRIPTION = '복둥닷컴 폰 앱이 닮은 사진을 찾으려고 계산해 둔 자료입니다. 지워도 사진은 그대로이고, 폰이 다시 계산합니다.';
 export const MARK_KEY = 'kptu_looks';
 export const MARK_FOLDER = 'folder';
 export const MARK_PART = 'part';

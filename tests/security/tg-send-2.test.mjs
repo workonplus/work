@@ -457,7 +457,7 @@ test('mcp-read: 초안·확인은 같은 열쇠를 tg-send?action=mcp-prepare|mc
   const s = prep.result.structuredContent;
   assert.equal(s.result.preview_text, '미리 보기\n둘째 줄');assert.equal(s.result.recipients[0].name, '홍길동');
   assert.equal('access_hash' in s.result.recipients[0], false);
-  assert.match(s.note, /WORK ON\+ → 텔레그램 보내기 → 보낼 글 확인/);
+  assert.match(s.note, /복둥닷컴 → 텔레그램 보내기 → 보낼 글 확인/);
   const c2 = [];
   await call(createHandler({ env: mcpEnv, fetchImpl: entry(c2) }), 'tg_send_confirm', { draft_id: DRAFT, content_hash: HASH });
   assert.equal(c2.find((c) => c.url.includes('/functions/v1/tg-send')).url, `${SB}/functions/v1/tg-send?action=mcp-confirm`);

@@ -21,7 +21,7 @@ const DAY = 86400000, KST = 9 * 3600000, PAGE = 500;
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
 const DOC_MIME = 'application/vnd.google-apps.document';
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
-const NOTICE = '이 문서는 WORK ON+가 자동으로 만드는 읽기용 사본입니다. 직접 고쳐도 다음 갱신 때 덮어써집니다. 원본은 WORK ON+입니다.';
+const NOTICE = '이 문서는 복둥닷컴이 자동으로 만드는 읽기용 사본입니다. 직접 고쳐도 다음 갱신 때 덮어써집니다. 원본은 복둥닷컴입니다.';
 // BRAND-웹2흔적지우기: 읽기용 사본 폴더 이름. 폴더는 이름이 아니라 appProperties로 찾으므로, 옛 이름('Web2 읽기용 사본') 폴더는
 // 갱신 때 이름만 새 이름으로 바꾼다(새 폴더를 만들지 않고, 안의 문서는 그대로).
 // S69-41: 새 이름은 brand-folders.mjs 한 곳('WORK ON+ 읽기용 사본'). 갱신 때 바꾸는 것은 옛 이름(노조+·Web2 …)일 때만 — 사람이 바꾼 이름은 그대로.

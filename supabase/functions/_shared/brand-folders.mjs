@@ -77,7 +77,7 @@ export function renameTo(kind, name) {
 export const rootRenameTo = name => typeof name === 'string' && ROOT_OLD_NAMES.includes(name.trim()) ? ROOT_FOLDER_NAME : null;
 
 // S68-21(사용자 11/22 17:04): 서버가 새로 만드는 문서 안에 쓰는 앱 이름(record-backup 읽기용 문서 첫 줄). 폴더 이름과 같은 규칙.
-export const APP_NAMES = Object.freeze({ old: '노조+', now: 'WORK ON+' });
+export const APP_NAMES = Object.freeze({ old: '노조+', now: '복둥닷컴' });
 
 /** 새로 만드는 문서에 쓸 앱 이름. S69-42: 누구나 'WORK ON+'(사용자 nojo_words여도 — 노조+는 따로 만드는 노조 공간 앱 이름). keepOld는 받기만 한다. */
 export const appNameFor = () => APP_NAMES.now;

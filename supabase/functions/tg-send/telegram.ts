@@ -87,7 +87,7 @@ const makeClient = (session: string, creds: { apiId: number; apiHash: string }, 
     useWSS,
     timeout: 10,
     floodSleepThreshold: 0,
-    deviceModel: "WORK ON+ 서버", // 텔레그램 '기기' 목록에 보이는 이름(사용자가 알아보고 끊을 수 있게)
+    deviceModel: "복둥닷컴 서버", // 텔레그램 '기기' 목록에 보이는 이름(사용자가 알아보고 끊을 수 있게)
     systemVersion: "Edge",
     appVersion: "1.0",
     langCode: "ko",

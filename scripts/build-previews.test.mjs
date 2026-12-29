@@ -49,7 +49,7 @@ test('서비스 워커: 미리보기는 자기 폴더 범위로만 등록한다(
   assert.match(pwa, /register\('\.\/sw\.js(?:\?v=[0-9a-f]{10})?',\{scope:'\.\/'\}\)/);
   assert.doesNotMatch(pwa, /\/work\/app\//);
   // 상대 주소는 미리보기 페이지 주소 기준으로 풀린다.
-  const page = 'https://workonplus.com/work/app/preview/a/';
+  const page = 'https://bokdoong.com/work/app/preview/a/';
   assert.equal(new URL('./sw.js', page).pathname, '/work/app/preview/a/sw.js');
   assert.equal(new URL('./', page).pathname, '/work/app/preview/a/');
   assert.doesNotMatch(read('app/sw.js'), /\/work\/app\//);

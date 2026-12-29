@@ -189,21 +189,21 @@ test('S68-02·S69-42: 새로 만드는 백업 폴더 이름, 이미 있는 옛 �
   assert.ok(!dup.calls.some(c => c.method === 'PATCH' && /"name"/.test(String(c.body))));
 });
 
-// S68-21·S69-42: 새로 만드는 읽기용 문서 첫 줄의 앱 이름 — 누구나 'WORK ON+'(nojo_words·확인 실패여도).
+// S68-21·S69-42: 새로 만드는 읽기용 문서 첫 줄의 앱 이름 — 누구나 '복둥닷컴'(nojo_words·확인 실패여도).
 test('S68-21: 백업 읽기용 문서 첫 줄 앱 이름', async () => {
   const docOf = w => w.drive.files.find(f => f.name === '노트 (읽기용)').content;
   const fresh = world({ rootName: '노조+ 백업' });
   await fresh.ask('run', { kinds: ['notes'] });
-  assert.match(docOf(fresh), /WORK ON\+가 내 드라이브에 만든 백업입니다/);
+  assert.match(docOf(fresh), /복둥닷컴에서 내 드라이브에 만든 백업입니다/);
   assert.ok(!/노조/.test(docOf(fresh)), '새 사용자 문서에 노조 글자 없음');
   const nojo = world({ features: ['nojo_words'] });
   await nojo.ask('run', { kinds: ['notes'] });
-  assert.match(docOf(nojo), /WORK ON\+가 내 드라이브에 만든 백업입니다/);
+  assert.match(docOf(nojo), /복둥닷컴에서 내 드라이브에 만든 백업입니다/);
   const failed = world({ features: 'fail' });
   await failed.ask('run', { kinds: ['notes'] });
-  assert.match(docOf(failed), /WORK ON\+가 내 드라이브에 만든 백업입니다/);
-  assert.match(M.readableHtml({ label: 'x' }, [], '2026-11-22'), /WORK ON\+가/, '기본값도 새 이름');
-  assert.match(M.readableHtml({ label: 'x' }, [], '2026-11-22', 'WORK ON+'), /WORK ON\+가/);
+  assert.match(docOf(failed), /복둥닷컴에서 내 드라이브에 만든 백업입니다/);
+  assert.match(M.readableHtml({ label: 'x' }, [], '2026-11-22'), /복둥닷컴에서/, '기본값도 새 이름');
+  assert.match(M.readableHtml({ label: 'x' }, [], '2026-11-22', '복둥닷컴'), /복둥닷컴에서/);
 });
 
 // S69-22: 백업 맨 위 폴더는 표식으로 찾고, 맨 위 앱 폴더 아래로 옮겨도 같은 폴더(새로 만들지 않음). 새로 만들 때는 맨 위 앱 폴더 아래.

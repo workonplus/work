@@ -15,7 +15,7 @@ import { openNoteRowMenu } from './helpers/note-row-menu.mjs'; // C11: ⋯ 없�
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
 const ORIGIN = testOrigin;
 const TOKEN = 'e'.repeat(64);
-const URL_OF = t => 'https://share.workonplus.com/work/share/?t=' + t;
+const URL_OF = t => 'https://share.bokdoong.com/work/share/?t=' + t;
 const U = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const PG = n => `60000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const F1 = U(1), F2 = U(2);
