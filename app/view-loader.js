@@ -56,8 +56,8 @@ const routeStyles={
   // OUTSIDE-글상세·관심환류 ③: Now 한 메뉴(사회운동·뉴스·보관·문장 찾기 탭 + 글 상세). 옛 news 화면은 Now [뉴스] 탭.
   outside:['./od-link.css','./outside-statements.css','./news-clipping.css','./row-swipe.css','./library-upload.css','./now.css','./ed-doc.css','./news-mark-rows.css','./folder-look.css','./folder-tree.css','./folder-dest-sheet.css','./memo-thread.css','./ui-standard.css'],
   files:['./od-link.css','./folder-tree.css','./source-chips.css','./folder-dest-sheet.css','./files.css','./row-swipe.css','./folder-look.css','./marquee-select.css','./ui-standard.css'],
-  updates:['./release-notes.css','./update-news.css','./small-form-modal.css','./ui-standard.css'],
-  whatsnew:['./update-news.css','./ui-standard.css'],
+  updates:['./release-notes.css','./update-news.css','./filter-chips.css','./small-form-modal.css','./ui-standard.css'],
+  whatsnew:['./update-news.css','./filter-chips.css','./ui-standard.css'],
   review:['./review-report.css','./day-record-line.css','./review-keep.css','./folder-tree.css','./folder-look.css','./basket-picker.css','./ed-doc.css','./ui-standard.css'],
   feedback:['./feedback.css','./ui-standard.css'],
   signups:['./signups.css','./ui-standard.css'],
