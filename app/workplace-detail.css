@@ -140,7 +140,7 @@ button.wd-doc-main:hover{background:var(--kptu-surface-subtle)}
 /* ⋯는 칸 오른쪽 끝이라 누르는 범위는 위아래로만 넓힌다(공용 .icon-btn::after를 좌우로 넓히면 칸이 옆으로 넘친다 — 옛 목록 줄 ⋯와 같음). */
 .wd-top>.wd-org-more::after{inset:-6px 0;width:auto;min-width:0;left:0;right:0}
 .wd-stage{display:flex;flex:1 1 auto;min-width:0;flex-wrap:wrap;align-items:center;gap:4px 6px;font-size:var(--ds-text-meta)}
-.wd-stage:empty{display:none}
+.wd-stage:empty,.wd-top[hidden]{display:none}
 .wd-stage-k{flex:0 0 auto;color:var(--kptu-muted)}
 .wd-stage-note,.wd-stage-now{color:var(--kptu-muted)}.wd-stage-now{color:var(--kptu-ink);font-size:var(--ds-text-row)}
 .wd-stage-select{flex:1 1 6em;min-width:0;height:var(--ds-compact-height);padding:0 6px;font-size:var(--ds-text-button)}
@@ -324,7 +324,7 @@ details.okp-brief>summary{display:flex;gap:6px;align-items:baseline;cursor:point
 .wd-now-promise{cursor:pointer}
 .wd-now-promise:focus-visible{outline:.15em solid var(--ds-kind-note-ink);outline-offset:.1em;border-radius:var(--kptu-radius-sm)}
 .wd-now-ledger{margin-left:.2em;font-size:var(--ds-text-meta);color:var(--kptu-faint);vertical-align:super}
-.wd-now-fixed{min-height:3.1em}
+.wd-now-fixed{min-height:calc(var(--ds-text-row) * 3.1)} /* 글자 크기가 다른 모양(회색 줄·기록 없음)끼리도 높이가 같게 */
 .wd-now-skel{display:flex;flex-direction:column;justify-content:center;gap:.5em}
 .wd-now-skel>i{display:block;height:.8em;border-radius:var(--kptu-radius-sm);background:var(--kptu-border)}
 .wd-now-skel>i+i{width:60%}

@@ -196,6 +196,26 @@
       upstream?.removeEventListener?.('abort',onAbort);
     }
   }
+  // 요청 5426: 표 읽기의 여벌 — 읽기 하나가 서버에서 막히면 그것을 기다리는 화면 전체가 멈춘다. SPARE_MS 안에 답이 없으면 같은 읽기를 한 번 더 보내 먼저 온 답을 쓰고,
+  // 연결 끊김·5xx면 바로 한 번 더. 기다리는 한도(timeoutMs)는 그대로, 쓰기에는 쓰지 않는다. 늦어서 겹쳐 보내는 것은 앱 전체에 SPARE_MAX개까지(바쁜 서버에 더 얹지 않게).
+  const SPARE_MS=3000,SPARE_MAX=2;let spares=0;
+  function withSpare(url,options,timeoutMs){
+    const upstream=options.signal;
+    return new Promise((done,fail)=>{
+      const tries=new Set();let sent=0,timer=0,over=false;
+      const settle=(end,value,mine)=>{if(over)return;over=true;clearTimeout(timer);upstream?.removeEventListener?.('abort',leave);for(const t of tries)if(t!==mine)t.abort();end(value)};
+      const leave=()=>{for(const t of tries)t.abort()};
+      const go=late=>{
+        const mine=new AbortController();sent++;tries.add(mine);if(late)spares++;
+        const end=()=>{tries.delete(mine);if(late)spares--};
+        const again=()=>{if(over)return true;if(sent<2&&!upstream?.aborted){clearTimeout(timer);go(false);return true}return tries.size>0};
+        fetchWithTimeout(url,{...options,signal:mine.signal},timeoutMs).then(r=>{end();if(r.status>=500&&again()){try{r.body?.cancel?.()?.catch?.(()=>{})}catch{}return}settle(done,r,mine)},e=>{end();if(e?.code==='network_error'&&again())return;settle(fail,e,mine)});
+      };
+      upstream?.addEventListener?.('abort',leave,{once:true});
+      go(false);if(upstream?.aborted)leave();
+      timer=setTimeout(()=>{if(!over&&sent<2&&spares<SPARE_MAX)go(true)},SPARE_MS);
+    });
+  }
   // LOAD-끝있는불러오기(S51-29): 응답 머리를 받은 뒤 본문 읽기도 같은 시간 한도 안에서 끝낸다(전에는 한도 밖이라 멈추면 같은 GET 합치기까지 끝없이 기다림).
   function dataWithin(r,timeoutMs=config.timeoutMs){
     const ms=Number(timeoutMs);
@@ -330,7 +350,7 @@
       if(prefer)h.Prefer=prefer;
       const started=performance.now();
       try{
-        const response=await fetchWithTimeout(url,{method,headers:h,body:requestBody,cache:'no-store',...(keepalive?{keepalive:true}:{}),...(signal?{signal}:{})},timeoutMs);
+        const response=await (path.startsWith('/rest/v1/')&&(readOnly||method.toUpperCase()==='GET')?withSpare:fetchWithTimeout)(url,{method,headers:h,body:requestBody,cache:'no-store',...(keepalive?{keepalive:true}:{}),...(signal?{signal}:{})},timeoutMs);
         window.__KPTU_STARTUP__?.request?.(url,performance.now()-started,response.status);
         return response;
       }catch(e){
@@ -376,12 +396,9 @@
     }
     return data;
   }
-  // SPEED117(요청 4488): 미리 보낸 읽기. 첫 화면이 곧 물을 GET을 앱 시작이 먼저 보내 두고(prefetch), 같은 주소·같은 로그인(sessionEpoch가 키에
-  // 들어 있음)의 api() 호출이 그 결과를 받아 쓴다. 첫 화면이 드러날 때까지(kptu:app-ui-ready — 그 신호로 이어지는 첫 들어오기까지)만 함께 쓰고
-  // 그 뒤에는 버린다: 첫 화면 프로그램은 시작 때 같은 읽기를 두 번 부를 수 있고(모듈 시작 + 첫 들어오기) 전에는 응답 중인 읽기 하나에 붙었다.
-  // 드러난 뒤의 묻기(다시 들어오기·새로 고침)는 늘 새로 읽는다. 아무도 안 받으면 holdMs 뒤에도 버린다. 메모리만 쓰고 기기에 남기지 않는다.
-  // 미리 보낸 읽기가 실패했으면 바로 버리고 받는 쪽이 새로 읽는다 — 시간 초과(timeoutMs를 다 기다림)만은 그대로 실패로 넘긴다: 같은 요청을
-  // 또 끝까지 기다리면 첫 화면 칸이 두 배로 오래 비어 있다(요청 4823). 화면은 바로 [다시]를 보인다.
+  // SPEED117(요청 4488): 미리 보낸 읽기. 첫 화면이 곧 물을 GET을 앱 시작이 먼저 보내 두고(prefetch), 같은 주소·같은 로그인의 api() 호출이 그 결과를 쓴다.
+  // 첫 화면이 드러날 때까지(kptu:app-ui-ready)만 함께 쓰고 그 뒤에는 버린다 — 드러난 뒤의 묻기는 늘 새로 읽는다. 아무도 안 받으면 holdMs 뒤에 버린다. 메모리만 쓴다.
+  // 실패했으면 바로 버리고 받는 쪽이 새로 읽는다. 시간 초과만은 그대로 실패로 넘긴다(또 끝까지 기다리면 첫 화면이 두 배로 비어 있다, 요청 4823).
   // singleFlight:false(늘 새로 읽기)인 호출은 받지 않는다.
   const held=new Map();
   function dropHeld(key,flight){const entry=held.get(key);if(entry&&(!flight||entry.flight===flight)){clearTimeout(entry.timer);held.delete(key)}}

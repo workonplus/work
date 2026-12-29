@@ -178,7 +178,9 @@ const headReveal = createScreenHeadReveal('photos', {picking:() => select.active
 // 요청 4203번(검증 12/18): 접은 폴드(344)·좁은 폰에서는 묶어 보기 단추까지 한 줄에 서면 화면 이름과 고르기 상자가 한 글자만 남는다.
 // 단추가 가장 많은 [사진] 보기에서만 덜 쓰는 둘(순서·가져올 곳)을 ⋯ 메뉴 줄로 넣는다 — 보이기는 paintTools 한 곳이 정하고, 폭은 photos.css 같은 이름 규칙과 같은 값.
 const TIGHT = window.matchMedia('(max-width:380px)');
-const tucked = () => TIGHT.matches && tab === 'all';
+// 요청 5426: 380보다 넓은 폰도 출처가 셋이거나 거르기 이름이 길거나 글꼴이 넓으면 한 줄에 안 들어간다 — 그때도 같은 둘을 ⋯ 안으로(fitHead가 폭을 재어 정한다).
+let headOver = false;
+const tucked = () => (TIGHT.matches || headOver) && tab === 'all';
 let srcMenu = null, headMenu = null; // 가져올 곳·⋯ 메뉴는 아래(다른 작은 메뉴들 뒤)에서 만든다. 그 전 처음 그리기에서는 건너뛴다.
 root.innerHTML = `<div class="photos-sel kptu-selbar" data-photos-sel role="toolbar" aria-label="선택한 사진" hidden>${sbCloseHtml('data-photos-sel-off', '선택 끝내기')}<span class="kptu-sb-count" data-photos-sel-count>0개 선택됨</span>${sbAllHtml({attrs: 'data-photos-sel-all'})}</div><div class="photos-sel kptu-selbar" data-photos-fsel role="toolbar" aria-label="선택한 폴더" hidden>${sbCloseHtml('data-photos-fsel-off', '선택 끝내기')}<span class="kptu-sb-count" data-photos-fsel-count>0개 선택됨</span></div><form class="photos-name" data-photos-name hidden><input type="text" data-photos-name-input autocomplete="off" enterkeyhint="done" maxlength="200"><button type="submit" class="mini" data-photos-name-ok>만들기</button><button type="button" class="mini photos-name-x" data-photos-name-cancel aria-label="닫기">×</button></form><p class="photos-note" data-photos-note role="status"></p><div class="photos-od" data-photos-od></div><div class="photos-body" data-photos-body></div><div class="photos-rail" data-photos-rail role="slider" tabindex="0" aria-label="달 빠른 이동" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-valuetext="" hidden><span class="photos-rail-thumb" data-photos-rail-thumb></span><span class="photos-rail-mark" data-photos-rail-mark aria-hidden="true" hidden></span><span class="photos-rail-bubble" data-photos-rail-bubble aria-hidden="true" hidden></span></div><div class="photos-act kptu-actbar kptu-actbar-icon" data-photos-act role="group" aria-label="선택한 사진" hidden>${photoActButtons(['personMove', 'personNot'], id => `data-photos-act-${id.toLowerCase()}`)}${photoActButtons(PHOTO_MENUS.selectBar, id => `data-photos-act-${id}`)}</div><div class="photos-act kptu-actbar" data-photos-fact role="group" aria-label="선택한 폴더" hidden><button type="button" class="kptu-act" data-photos-fact-enter>들어가기</button><button type="button" class="kptu-act" data-photos-fact-move>${actInner(ACT_ICON.move,'옮기기')}</button><button type="button" class="kptu-act" data-photos-fact-sw>끄기</button><button type="button" class="kptu-act" data-photos-fact-more aria-label="폴더 메뉴">${actInner(ACT_ICON.more,'메뉴')}</button></div><div class="photos-act kptu-actbar kptu-actbar-icon" data-photos-trash-act role="group" aria-label="선택한 휴지통 사진" hidden><button type="button" class="kptu-act" data-photos-restore>${actInner(ACT_ICON.restore,'되살리기')}</button><button type="button" class="kptu-act kptu-act-danger" data-photos-purge>${actInner(ACT_ICON.delete,'영구 삭제')}</button></div>`;
 const $ = sel => root.querySelector(sel);
@@ -1437,7 +1439,7 @@ function keepAnchor(fn) {
   railSync(); // 자리를 맞춘 뒤의 '지금 보는 달'로 — 다음 스크롤 이벤트까지 미루면 그사이 손잡이가 딴 달에 가 있다
 }
 // 머리 줄 [↑ 최신으로]: 달·날로 건너뛰어 보는 동안만(맨 위 최신 사진부터 다시).
-function paintNewest() { const b = h$('[data-photos-newest]'); if (b) b.hidden = !(from && tab === 'all' && level === 'day'); }
+function paintNewest() { const b = h$('[data-photos-newest]'); if (b) b.hidden = !(from && tab === 'all' && level === 'day'); fitHead(); }
 // 한 달의 날별 장수·대표 사진(달력·월 칸 대표 사진이 같이 쓴다). 같은 달·거르기·출처는 한 번만 받는다.
 async function monthDays(key, want, r) {
   const u = useSrc(), cacheKey = `${want}:${key}:${u.onedrive ? 'o' : ''}${u.phone ? 'p' : ''}`;
@@ -1676,10 +1678,25 @@ const headMenuEmpty = () => tab === 'calendar' || (tab === PEOPLE_TAB && !people
 function paintTools() {
   h$('[data-photos-filter]').hidden = tab !== 'all' && tab !== 'calendar';
   paintPeopleOption(); paintAlikeOption();
+  h$('[data-photos-head-more]').hidden = headMenuEmpty();
+  paintSize(); paintBurstButton(); paintNewest();
+}
+function paintTuck() {
   h$('[data-photos-sort]').hidden = tab === 'calendar' || tab === 'trash' || tab === PEOPLE_TAB || tucked() || alikeShown();
   h$('[data-photos-src-pick]').hidden = tab === PEOPLE_TAB || tucked(); // [사람]은 폰 사진만이라 가져올 곳을 고르지 않는다
-  h$('[data-photos-head-more]').hidden = headMenuEmpty();
-  paintSrcProblem(); paintNewest(); paintSize(); paintBurstButton();
+  paintSrcProblem();
+}
+// 폰(~599px) 머리 줄에 단추가 다 서는지 잰다: 둘을 꺼내 놓고 줄 끝 [⋯]이 줄 밖으로 나가면 둘을 ⋯ 안으로. 같은 일 안이라 그려지기 전에 정해진다.
+// 줄이 안 보이거나(다른 화면) 찾기 칸을 펼친 동안은 재지 않는다(그때 답을 그대로 둔다).
+const PHONE_HEAD = window.matchMedia('(max-width:599px)');
+function fitHead() {
+  const line = srcBox.closest('.mobile-shell-header'), more = h$('[data-photos-head-more]');
+  if (!PHONE_HEAD.matches || tab !== 'all') headOver = false;
+  else if (!TIGHT.matches && line?.getClientRects().length && !line.classList.contains('sf-open')) {
+    headOver = false; paintTuck();
+    headOver = more.getBoundingClientRect().right > line.getBoundingClientRect().right - parseFloat(getComputedStyle(line).paddingRight) + 1;
+  }
+  paintTuck();
 }
 const SIZE_LABEL = {'-1':['사진 작게(한 줄 칸 늘리기)', '앨범 작게 보기'], '1':['사진 크게(한 줄 칸 줄이기)', '앨범 크게 보기']};
 // 크기 [－][＋]는 ⋯ 메뉴 안(#photosHeadMenu)에만 있다 — 메뉴가 열려 있을 때만 칠한다(열 때 onOpen이 다시 칠함).
@@ -5080,6 +5097,8 @@ function paintSrcProblem() {
   for (const b of [h$('[data-photos-src-pick]'), h$('[data-photos-head-more]')]) b.toggleAttribute('data-problem', srcProblem && at in b.dataset);
 }
 TIGHT.addEventListener?.('change', () => { if (window.KPTURouter?.current === 'photos') void closeHeadMenus().then(paintTools); });
+window.addEventListener('resize', () => { if (window.KPTURouter?.current === 'photos') fitHead(); });
+window.addEventListener('kptu:view-changed', event => { if (event.detail?.view === 'photos') fitHead(); });
 const nowShown = new WeakMap(); // 머리 줄 [가져올 곳] 아이콘: 같은 글이면 다시 쓰지 않는다
 function paintSources() {
   const pick = h$('[data-photos-src-pick]'); if (!pick) return;
@@ -5090,7 +5109,7 @@ function paintSources() {
     ? shownOn.map(b => `<span class="photos-src-now-ic" data-src="${b.name}"${b.state && b.state !== 'ok' ? ` data-state="${b.state}"` : ''}>${SRC_ICON[b.name]}</span>`).join('')
     : `<span class="photos-src-now-ic" data-state="none">${PHONE_SVG}</span>`;
   const nowEl = pick.querySelector('[data-photos-src-now]'); if (nowShown.get(nowEl) !== nowHtml) { nowEl.innerHTML = nowHtml; nowShown.set(nowEl, nowHtml); }
-  srcProblem = rows.some(b => b.problem || b.state === 'error'); paintSrcProblem();
+  srcProblem = rows.some(b => b.problem || b.state === 'error'); fitHead();
   const t = `가져올 곳: ${shownOn.length ? shownOn.map(b => SRC_NAME[b.name]).join('·') : '없음'}`;
   pick.setAttribute('aria-label', t); pick.title = t;
   srcMenu?.refresh(); if (headMenu?.refresh()) paintSize(); // 열어 둔 메뉴도 같은 값으로
