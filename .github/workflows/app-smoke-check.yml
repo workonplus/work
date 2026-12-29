@@ -1944,7 +1944,7 @@ jobs:
         run: node --test tests/ui-words.test.mjs tests/ui-words-upload.test.mjs tests/ui-words-work-files.test.mjs
 
       - name: UPDATE-운영자전용기록업데이트소식 업데이트 소식 계산(묶기·확인할 것 빼기·시작 날짜)
-        run: node --test tests/update-news-model.test.mjs
+        run: node --test tests/update-news-model.test.mjs tests/update-news-areas.test.mjs
       - name: Check day record screen words (DIARY-이름일기)
         run: node --test tests/ui-words-day-record.test.mjs tests/ui-words-worklog.test.mjs
       - name: Check report line menu word (WORD-수정)
