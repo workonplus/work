@@ -45,7 +45,7 @@ test('이미 처리해 제안이 없으면 오류 없이 잊지 말기 목록이
   const errors=[];page.on('pageerror',e=>errors.push(String(e)));
   await start(page,{width:412,family:[]});
   await tap(page);
-  await expect(page.locator('#basketView [data-forget-section]')).toBeInViewport();
+  await expect(page.locator('#basketView [data-nbx-kind="work"] [data-nbx-row]').first()).toBeInViewport(); // 바깥 칸은 크기 없는 상자(display:contents)라 줄로 잰다
   await expect(group(page)).toHaveCount(0);
   expect(errors).toEqual([]);
 });
