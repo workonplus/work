@@ -139,10 +139,11 @@ export function createMealDrink(ctx) {
     ctx.setEntries(list => [...list, ...gone]); ctx.redraw();
   }
   function swapDone(entryId) {
-    const key = swapKey(entryId), held = swaps.get(key), made = byId(entryId); if (!held || !made || made.tmp) return; // 새 줄이 서버에 있을 때만 옛 줄을 뺀다
+    const key = swapKey(entryId), all = swaps.get(key), made = byId(entryId); if (!all || !made || made.tmp) return; // 새 줄이 서버에 있을 때만 옛 줄을 뺀다
     swaps.delete(key);
-    if (held.some(h => byId(h.id))) { ctx.setEntries(list => list.filter(x => !held.some(h => h.id === x.id))); ctx.redraw(); } // 다시 시도로 저장된 때
+    if (all.some(h => byId(h.id))) { ctx.setEntries(list => list.filter(x => !all.some(h => h.id === x.id))); ctx.redraw(); } // 다시 시도로 저장된 때
     void (async () => {
+      const held = all.filter(h => !h.tmp); if (!held.length) return; // 저장하지 못한 채 남아 있던 줄은 서버에 없다
       const ok = await Promise.all(held.map(h => trashEntry(h.id, ctx.rt).then(() => true, () => false)));
       const out = held.filter((_, i) => ok[i]), stay = held.filter((_, i) => !ok[i]);
       if (stay.length) { ctx.setEntries(list => [...list, ...stay]); ctx.redraw(); notify(`${slotNames(stay)} 기록을 삭제하지 못했어요.`, {error: true}); }
@@ -157,9 +158,11 @@ export function createMealDrink(ctx) {
     if (asking) return;
     asking = true;
     const names = slotNames(clash()), pick = await askActions(anchor, {text: `${names}${/하루$/.test(names) ? '가' : '이'} 이미 있어요. 더할까요, 바꿀까요?`, note: `바꾸면 ${names} 기록은 휴지통으로 옮겨요.`,
-      actions: [{value: null, label: '취소', kind: 'row-act'}, {value: 'swap', label: '바꾸기', kind: 'secondary'}, {value: 'add', label: '더하기', kind: 'primary'}]}).finally(() => { asking = false; });
+      actions: [{value: null, label: '취소', kind: 'row-act'}, {value: 'swap', label: '바꾸기', kind: 'secondary'}, {value: 'add', label: '더하기', kind: 'primary'}]}).catch(() => null);
+    if (pick === 'swap' && clash().some(e => e.tmp)) await chains.get(t.id); // 뺄 줄이 아직 저장 중이면 끝난 뒤에(답이 오기 전 줄이라고 빼기를 버리지 않는다)
+    asking = false;
     if (!pick) { ctx.redraw(); return; }
-    const held = pick === 'swap' ? clash().filter(e => !e.tmp) : [];
+    const held = pick === 'swap' ? clash() : [];
     if (held.length) ctx.setEntries(list => list.filter(x => !held.some(h => h.id === x.id)));
     run(id => { if (held.length) swaps.set(id, held); });
   }
