@@ -115,6 +115,25 @@ test('autoTidyLibrary: a tried document is never sent again; nothing to do sends
   assert.equal(sent.length,0);
 });
 
+// 서버는 한 번에 1,000줄까지만 준다. 시도·요약 기록이 그보다 많아도 이미 해 본 자료를 다시 보내지 않고, 정말 새 자료만 보낸다.
+test('autoTidyLibrary: with more than 1,000 tried and summary rows only the new document is sent; the second opening sends nothing',async()=>{
+  const total=1205,docs=Array.from({length:total},(_,i)=>row(i+1)),fresh=DOC(total);
+  const tried=docs.map(d=>d.id).filter(id=>id!==fresh),briefs=[...tried],paths=[];
+  const rt={api:async path=>{
+    paths.push(path);
+    const q=new URL(path,'https://x.test').searchParams,all=/classify_attempts/.test(path)?tried.map(document_id=>({document_id,with_text:true})):/ai_index/.test(path)?briefs.map(document_id=>({document_id})):[];
+    const from=Number(q.get('offset')||0);return all.slice(from,from+Math.min(Number(q.get('limit')||1000),1000));
+  }};
+  const sent=[];const call=async body=>{sent.push(body.document_ids);tried.push(...body.document_ids);briefs.push(...body.document_ids);return {ok:true,data:{updated:0}}};
+  const open=()=>m.autoTidyLibrary(docs,{rt,call,workspace:'ws',categories:CATS,now:NOW});
+  await open();assert.deepEqual(sent,[[fresh]]);
+  sent.length=0;await open();assert.deepEqual(sent,[]);
+  assert.ok(paths.every(p=>/&order=document_id\.asc&limit=1000&offset=\d+$/.test(p)),paths[0]);
+  // 뒤쪽을 읽다 끊기면(일부만 앎) 아무것도 보내지 않는다.
+  const cut={api:async path=>{if(/offset=[1-9]/.test(path))throw new Error('x');return rt.api(path)}};
+  assert.equal((await m.autoTidyLibrary(docs,{rt:cut,call,workspace:'ws',categories:CATS,now:NOW})).stop,'library_not_ready');assert.deepEqual(sent,[]);
+});
+
 test('autoTidyLibrary: stops quietly at the limit and on any failure; no retry; before the DB is ready nothing is called',async()=>{
   const docs=Array.from({length:25},(_,i)=>row(i+1));
   const sent=[];

@@ -198,9 +198,6 @@ async function paint(){
     if(tree===false){state.view=null;state.dirty=true;state.done={run,from,now:'error'};paper.innerHTML=failHtml({text:word('사업영역 목록을 불러오지 못했어요.'),retry:'data-bp-reload'});box.dataset.bpReady='';return}
     if(!tree){state.view=null;state.dirty=true;return}
     const places={projects:tree};
-    // 늘 빼는 회의 종류·'빼기' 단어(내 프로필 목록, 못 읽으면 아무것도 빼지 않음 — reportsMeeting). 주간 정리와 같은 한 곳.
-    const read=await kinds.readKinds().catch(()=>({status:'unknown'}));
-    const hidden=read?.status==='ok'?read.list:null;
     // BIZ-기록하나로 B-3: 전환 주(RECORD_ONE_FROM)부터 진행·담당 칸 = 사업 '지금 상황'(app_business_now, 이어 씀). 그 앞 주는 옛 임시저장 칸을 읽기만(옛 보고).
     const fresh=isWeek(from,to)&&!kit.NM.isOldWeek(from);
     // 양식 묶음(1열 '기본사업' 같은 양식 첫 칸)이 올 때까지 표 구조를 그리지 않는다 — 묶음 없이 먼저 그리면 한 단계씩 밀린 모양이 보였다가 묶음이 오면 바뀐다.
@@ -210,6 +207,12 @@ async function paint(){
     state.waiting=fresh&&!groupsReady&&waitingGroups();
     if(!state.waiting&&state.groupKey?.endsWith('|wait'))state.groupKey=state.groupKey.slice(0,-5); // 기다림이 끝난 것은 '묶음이 바뀜'이 아니다 — 다음 다시 그림에서 표를 한 번 더 그리지 않게
     if(state.waiting){state.view=null;state.dirty=true;return}
+    // CC151-I('1초 안'): 빼는 종류·지금 상황·사업 기록·보고용 표시는 서로 기다릴 까닭이 없어 함께 읽는다(전에는 종류 → 지금 상황 → 표시로 세 번 줄 섰다).
+    const early=fresh?earlyReads(kit,from):null;
+    // 늘 빼는 회의 종류·'빼기' 단어(내 프로필 목록, 못 읽으면 아무것도 빼지 않음 — reportsMeeting). 주간 정리와 같은 한 곳.
+    const read=await kinds.readKinds().catch(()=>({status:'unknown'}));
+    const hidden=read?.status==='ok'?read.list:null;
+    if(!state||run!==state.run)return;
     let draft=null,editable=false,note='';
     if(fresh){/* 아래에서 지금 상황을 읽는다 */}
     else if(isWeek(from,to)){
@@ -224,7 +227,7 @@ async function paint(){
     const areas=fullTable(placed.areas,places?.projects||null);
     let now=null,nowStatus='';
     if(fresh){
-      now=await loadNow({kit,store,from,areas,tree:places?.projects||null});nowStatus=now.status;
+      now=await loadNow({kit,store,from,areas,tree:places?.projects||null,early});nowStatus=now.status;
       if(!state||run!==state.run)return;
       editable=now.status==='ready';
       if(now.status==='missing')note='저장 칸이 아직 준비되지 않아 지금은 쓸 수 없어요.';
@@ -233,7 +236,7 @@ async function paint(){
       if(now.status!=='ready')now=null;
     }
     // BIZ-기록하나로 B-4 ②: 전환 주부터 2) 주요 사업·회의결과 = 홈 [주간 정리] 2. 2)와 같은 주요 사업 창 부품(biz-detail-window.js, 상자마다 하나).
-    if(fresh&&!compact){const mod=await import('./biz-detail-window.js');if(!state||run!==state.run)return;state.detail||=mod.createBizDetailBox({onReady:()=>placeDetail()});await state.detail.update({week:from,meetings:state.meetings,hidden,tree:()=>places?.projects||null});if(!state||run!==state.run)return} // 2) 상자가 그 주를 다 읽은 뒤 1) 표와 한 번에 그린다(아래 목록이 한 번만 밀리게)
+    if(fresh&&!compact){const mod=await import('./biz-detail-window.js');if(!state||run!==state.run)return;state.detail||=mod.createBizDetailBox({onReady:()=>placeDetail()});await state.detail.update({week:from,meetings:state.meetings,hidden,tree:()=>places?.projects||null,early});if(!state||run!==state.run)return} // 2) 상자가 그 주를 다 읽은 뒤 1) 표와 한 번에 그린다(아래 목록이 한 번만 밀리게)
     if(groupsReady&&waitingGroups()){
       state.parked=from;try{await groupsReady}finally{if(state&&state.run===run)state.parked=null}
       if(!state||run!==state.run)return;
@@ -379,10 +382,15 @@ async function fillSource(NM,store){
     return {lines:store.cellVisibleLines(draft,{section:'summary',key,n:0}),owner:store.draftOwners(draft)[key]||''};
   };
 }
-async function loadNow({kit,store,from,areas,tree}){
+function earlyReads({ND},from){
+  const rt=window.KPTURuntime,now=ND.readNow(rt),recs=ND.readWeekRecords(rt,from).catch(()=>({missing:false,items:[],failed:true})),marks=compact||state.detail?.ready(from)?null:import('./biz-detail-window.js').then(m=>m.readMarks(rt,from));
+  now.catch(()=>{});marks?.catch(()=>{}); // 받는 쪽(loadNow·상세 상자)이 실패를 다룬다
+  return {now,recs,marks};
+}
+async function loadNow({kit,store,from,areas,tree,early}){
   const {NM,ND}=kit,rt=window.KPTURuntime,ws=rt?.context?.read?.()?.workspace?.id||'';
   let now,recs;
-  try{[now,recs]=await Promise.all([ND.readNow(rt),ND.readWeekRecords(rt,from).catch(()=>({missing:false,items:[],failed:true}))])}
+  try{[now,recs]=await Promise.all([early.now,early.recs])}
   catch{return {status:'error'}}
   if(now.missing)return {status:'missing'};
   let rows=now.rows;

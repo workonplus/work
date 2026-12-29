@@ -2,6 +2,7 @@
 // 권한은 서버가 지킨다: 표는 작업공간 주인만(RLS), 찾기 함수는 SECURITY INVOKER라 같은 주인 RLS가 그대로 걸린다.
 // 화면이 보내는 작업공간 id는 RLS가 다시 보는 값일 뿐(권한 판단 아님). 기기 저장 없음. 칩 계산은 photo-words-model.mjs.
 import {wordTarget} from './photo-words-model.mjs';
+import {readRows} from './page-reads.mjs';
 
 const TABLE = '/rest/v1/app_photo_words';
 const enc = encodeURIComponent;
@@ -123,8 +124,7 @@ export async function readCommonWords(rt, items) {
   const rows = [];
   for (const [source, keys] of bySource) {
     for (let i = 0; i < keys.length; i += KEYS_STEP) {
-      const part = await rt.api(`${TABLE}?workspace_id=eq.${enc(ws)}&source=eq.${source}&item_key=in.${enc(inList(keys.slice(i, i + KEYS_STEP)))}&hidden_at=is.null&select=source,item_key,word,created_at&order=created_at.asc&limit=5000`);
-      if (Array.isArray(part)) rows.push(...part);
+      rows.push(...await readRows(rt, `${TABLE}?workspace_id=eq.${enc(ws)}&source=eq.${source}&item_key=in.${enc(inList(keys.slice(i, i + KEYS_STEP)))}&hidden_at=is.null&select=source,item_key,word,created_at&order=created_at.asc,id.asc`, {soft: true}));
     }
   }
   const hits = new Map();
@@ -145,8 +145,8 @@ export async function readWordsOf(rt, targets) {
   for (const [source, set] of bySource) {
     const keys = [...set];
     for (let i = 0; i < keys.length; i += KEYS_STEP) {
-      const rows = await rt.api(`${TABLE}?workspace_id=eq.${enc(ws)}&source=eq.${source}&item_key=in.${enc(inList(keys.slice(i, i + KEYS_STEP)))}&hidden_at=is.null&select=source,item_key,word,origin,label,score&limit=5000`);
-      for (const r of Array.isArray(rows) ? rows : []) if (typeof r?.word === 'string') (out[`${r.source}|${r.item_key}`] ||= []).push({word:r.word, origin:r.origin, label:r.label || '', score:Number(r.score) || 0});
+      const rows = await readRows(rt, `${TABLE}?workspace_id=eq.${enc(ws)}&source=eq.${source}&item_key=in.${enc(inList(keys.slice(i, i + KEYS_STEP)))}&hidden_at=is.null&select=source,item_key,word,origin,label,score&order=id.asc`, {soft: true});
+      for (const r of rows) if (typeof r?.word === 'string') (out[`${r.source}|${r.item_key}`] ||= []).push({word:r.word, origin:r.origin, label:r.label || '', score:Number(r.score) || 0});
     }
   }
   return out;
@@ -165,8 +165,7 @@ export async function readNearWords(rt, items) {
   const rows = [];
   for (const [source, keys] of bySource) {
     for (let i = 0; i < keys.length; i += KEYS_STEP) {
-      const part = await rt.api(`${TABLE}?workspace_id=eq.${enc(ws)}&source=eq.${source}&item_key=in.${enc(inList(keys.slice(i, i + KEYS_STEP)))}&origin=eq.me&hidden_at=is.null&select=source,item_key,word,origin,hidden_at&limit=2000`);
-      if (Array.isArray(part)) rows.push(...part);
+      rows.push(...await readRows(rt, `${TABLE}?workspace_id=eq.${enc(ws)}&source=eq.${source}&item_key=in.${enc(inList(keys.slice(i, i + KEYS_STEP)))}&origin=eq.me&hidden_at=is.null&select=source,item_key,word,origin,hidden_at&order=id.asc`, {soft: true}));
     }
   }
   return rows;

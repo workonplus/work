@@ -43,7 +43,7 @@ const NEW_HOST_KEPT = Object.freeze(['/work/about']);
 // and nothing moves on its own.
 //  - nojoplus.com (DOMAIN-workonplus PR-B): / and everything under /work/app/ (pages and files).
 //  - workonplus.com (BRAND-복둥닷컴 ③): / and the app's pages (movedPage()). Three groups stay out of it:
-//    1. The installed phone app. 0.5.70 and earlier open workonplus.com, and turn every bokdoong.com app address back into the
+//    1. The installed phone app. Versions up to 0.5.72 at least open workonplus.com, and turn every bokdoong.com app address back into the
 //       same address on workonplus.com by themselves, so a redirect would go round and round and a notice would shut people out.
 //       Requests that carry the app's own User-Agent mark get the app exactly as before, on every path. No version is compared:
 //       newer apps open bokdoong.com and do not come here, and a wrong guess about a version would lock a phone out. The mark

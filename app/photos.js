@@ -51,6 +51,7 @@ import {takePhotoDay} from './photo-day-request.mjs'; // HOME-오늘사진은사
 import {seoulParts, seoulDateKey} from './meeting-time.js';
 import {appMenuPoint} from './row-menu.js'; // PCM5: ⋯ 없는 폴더 줄의 우클릭·Shift+F10 자리
 import {SIZE_BUTTONS, WIDE_QUERY, attachPinch, createGridSizer, isWide, multiTouchActive, onMultiTouch} from './photo-grid-size.js';
+import {createFirstPage, swapHead, askThumbUrls, AHEAD_THUMBS} from './photos-first-page.mjs';
 import {filesDeviceKind, PHONE_WIDTH_QUERY} from './files-sources-model.mjs';
 import {zoomOf, stepZoom, canStep, groupMonths, pickReps, yearSampleMonths, stripCount} from './photo-zoom-model.mjs';
 import {featureShown, featuresNow, hasFeature} from './my-features.js';
@@ -117,7 +118,7 @@ import {originKey} from './diary-list-model.mjs';
 import {SELECT_MAX, PAGE_SIZE, STAR_CHUNK, FILTER_TEXT, DOWNLOAD_MAX, SHARE_MAX, validTab, TABS, TAB_TEXT, PEOPLE_TAB, PEOPLE_TAB_TEXT, validFilter, monthKey, prevMonth, nextMonth, groupByDay, dayHead, starPlan,
   colsFor, stepPhotoCols, parsePhotoView, toItem, appendItems, durationLabel, monthBar, monthAt, parseMonth, monthLabelKo, yearTicks, yearLabels, RAIL_YEAR_GAP, RAIL_YEAR_LABEL_H, monthCursor, dayCursor, calendarFromDays, chunks,
   takeItems, putItems, oldShots, oldShotCutoff, oldShotsText, DEFAULT_SORT, SORT_TEXT, sortCompare, sortByDay, sortChoices, photoViewValue, burstGroups, burstCellIds, burstSpan} from './photos-model.mjs';
-import {word} from './brand/brand.mjs';
+import {word, APP_NAME} from './brand/brand.mjs';
 import {setDragGhostImage} from './drag-ghost.js'; // S70-79 STD-끌기모양: 끄는 사진은 공용 이름 조각 하나
 import {installDragEdgeScroll} from './drag-edge-scroll.js';
 // UI-끌기가장자리스크롤(S69-15): 이 화면의 HTML 끌기도 끄는 동안 포인터 아래 칸 위·아래 가장자리면 저절로 굴린다(공용 부품 하나, 화면마다 계산 없음).
@@ -821,23 +822,48 @@ function withHits(list) {
 }
 // SPEEDNAV(요청 4488): 처음 들어올 때 원드라이브 첫 쪽은 연결이 확인되는 대로 먼저 묻는다 — 전에는 구글 드라이브 상태까지 받은 뒤에야 물었다.
 // 같은 물음일 때 한 번만 받아 쓴다(다른 거르기·정렬이면 버림). 구글 드라이브 답이 늦어도 그리는 때는 그대로(다 정해진 뒤 한 번).
-let firstPage = null;
-function askFirstPage() {
-  if (firstPage || tab !== 'all' || level !== 'day' || items.length || ended || from || next || !sources.onedrive || (filter !== 'all' && filter !== 'video')) return;
-  const mine = {key:filter + ' ' + listSort(), owner:ownerScope(rt), page:null};
-  mine.page = ensureOd().then(() => ready() && mine.key === filter + ' ' + listSort() ? odLibrary(rt, {filter, limit:PAGE_SIZE, sort:listSort()}) : null).then(page => page || Promise.reject(new Error('not ready')));
-  mine.page.catch(() => {});
-  firstPage = mine;
+// 묻고 들고 있기·미리 받기·새로 확인은 photos-first-page.mjs 한 곳(CC151-I: 미리 열기 때도 묻는다).
+const readFirstPage = () => odLibrary(rt, {filter, limit:PAGE_SIZE, sort:listSort()});
+const firstPage = createFirstPage({key:() => filter + ' ' + listSort(), owner:() => ownerScope(rt), read:readFirstPage, ready:() => ensureOd().then(() => ready())});
+const firstPageOk = () => tab === 'all' && level === 'day' && !items.length && !ended && !from && !next && sources.onedrive && (filter === 'all' || filter === 'video');
+function askFirstPage() { if (firstPageOk()) void firstPage.ask(); }
+// 미리 열기(open-ahead.mjs firstReads): 최신 한 쪽과, 처음 보일 작은 그림의 주소. 그리지 않는다.
+async function aheadFirstPage() {
+  if (window.KPTURouter?.current === 'photos') return;
+  readPrefs();
+  if (!firstPageOk() || firstPage.held()) return;
+  const page = await firstPage.ask({ahead:true}).catch(() => null);
+  if (page) void askThumbUrls(rt, page.items, isWide() ? AHEAD_THUMBS.wide : AHEAD_THUMBS.phone);
 }
-function takeFirstPage(cursor) {
-  const mine = firstPage; firstPage = null;
-  return mine && !cursor && mine.key === filter + ' ' + listSort() && mine.owner === ownerScope(rt)
-    ? mine.page.catch(() => odLibrary(rt, {filter, limit:PAGE_SIZE, sort:listSort()})) : null;
+window.addEventListener('kptu:view-ahead', e => { if (e.detail.view === 'photos') e.detail.hold(aheadFirstPage()); });
+// 미리 받은 쪽으로 그렸으면, 함께 새로 물은 쪽과 견줘 달라진 사진만 제자리에 더하고 뺀다(그린 칸·보던 자리·이어 받은 옛 쪽은 그대로).
+// 고르는 중·찾는 중이면 보던 자리를 두고, 찾기를 끝내거나 다시 들어올 때 새로 받는다.
+async function recheckFirst(r) {
+  try {
+    const page = await firstPage.recheck();
+    if (!page || !current(r)) return;
+    if (photoQ || select.active || tab !== 'all' || level !== 'day' || from) { listStale = true; return; }
+    calData.clear();
+    const list = listSort() === DEFAULT_SORT ? swapHead(odList, page.items.map(toItem), sortCompare(DEFAULT_SORT)) : null;
+    if (!list) { resetList(); render(); return; }
+    if (list.length === page.items.length) { next = page.next; odEnded = !page.next; } // 옛 쪽이 남지 않았으면 다음 쪽도 새 쪽 뒤부터
+    odList = list; remerge(); dropGoneCells(); paintList();
+  } catch (error) { if (current(r)) note(`사진 목록을 새로 받지 못했어요: ${odErrorText(error)}`); }
+}
+// 목록에서 없어진 사진의 칸만 뺀다(그날 사진이 모두 없어지면 머리줄·격자도).
+function dropGoneCells() {
+  const now = new Set(items.map(x => x.id)), gone = new Set(renderedIds.filter(id => !now.has(id)));
+  if (!gone.size) return;
+  for (const c of body.querySelectorAll('[data-photos-list] [data-photos-id]')) if (gone.has(c.dataset.photosId)) {
+    const grid = c.parentElement; c.remove();
+    if (!grid.childElementCount) { grid.previousElementSibling?.matches('[data-photos-day]') && grid.previousElementSibling.remove(); grid.remove(); }
+  }
+  renderedIds = renderedIds.filter(id => !gone.has(id)); rendered = renderedIds.length;
 }
 // 한 출처의 다음 쪽.
 async function loadStream(source, alive) {
   if (source === 'onedrive') {
-    const page = await (takeFirstPage(next || from?.cursor) || odLibrary(rt, {filter, cursor:next || from?.cursor || null, limit:PAGE_SIZE, sort:listSort()}));
+    const page = await (firstPage.take(!next && !from?.cursor) || odLibrary(rt, {filter, cursor:next || from?.cursor || null, limit:PAGE_SIZE, sort:listSort()}));
     if (!alive()) return;
     odList = appendItems(odList, page.items.map(toItem)); next = page.next; odEnded = !page.next;
     return;
@@ -2044,7 +2070,7 @@ async function downloadInApp(item) {
   catch (error) { gdProblemFrom(error); say(`원본을 받지 못했어요: ${gdriveErrorText(error)}`, true); return false; }
   const saved = await phone.save(blob, item.name || '');
   if (!saved.ok) { say(saved.error === 'big' || saved.error === 'type' ? cannot : '폰에 저장하지 못했어요.', true); return false; }
-  say(word('폰에 저장했어요(사진첩 노조+ 폴더).'));
+  say('폰에 저장했어요(사진첩).');
   return true;
 }
 // 원본 받기: 짧게 사는 주소로 브라우저가 바로 받는다(파일이 Web2 서버를 거치지 않음, 저장은 기기 받은 파일 폴더).
@@ -2114,7 +2140,7 @@ async function editOne(item) {
       res = await phone.edit(item);
       if (!res.ok && res.error === 'none' && item.kind !== 'phone') {
         editAsk = {id:item.id, at:Date.now()};
-        say(word('폰에 없는 사진이에요. [수정]을 한 번 더 누르면 원본을 폰(사진첩 노조+ 폴더)에 받아 수정해요.'));
+        say('폰에 없는 사진이에요. [수정]을 한 번 더 누르면 원본을 폰 사진첩에 받아 수정해요.');
         return;
       }
     }
@@ -2204,7 +2230,7 @@ function openViewer(index, own = null) {
     // PHO2: 같은 한 줄(remain)을 지운 뒤 크게 보기 알림에도 붙인다(폰은 단추 설명이 안 보여서).
     deletable:item => withRemain(item, item?.kind === 'phone' ? {ok:phone.state().trash, title:phone.state().trash ? '폰 휴지통으로' : photoOffWhy('delete', 'phone')}
       : item?.kind === 'gdrive' ? {ok:gdUsable() && !busy, title:!gdUsable() ? photoOffWhy('delete', 'gdrive') : busy ? '다른 일을 하는 중이에요. 잠시 뒤 다시 눌러 주세요.' : '구글 드라이브 휴지통으로(확인 한 번)'}
-      : {ok:od.canDelete, title:od.canDelete ? 'WORK ON+ 휴지통으로' : photoOffWhy('delete', 'od')}),
+      : {ok:od.canDelete, title:od.canDelete ? `${APP_NAME} 휴지통으로` : photoOffWhy('delete', 'od')}),
     take:own?.take || takeOne, restore:own?.restore || restoreTaken, commit:own?.commit || commitOne,
     // S48-32: 폰 앱 크게 보기 한 장 [지우기]도 고른 사진 [지우기]와 같은 판단(두 갈래 창). 두 갈래가 아니면 plain(예전 5초 되돌리기).
     // 요청 4249: 폴더 안 처음 몇 장(own) 크게 보기도 같은 판단 한 곳(전에는 5초 뒤 확인 창이 따로 떴다). 창은 바로, 지우기는 뒤에서.
@@ -3739,7 +3765,7 @@ async function phoneOpGo(anchor, op, done, after = null, undo = null) {
   if (busy || !phoneOps()) return null;
   if (!phone.state().manage && !manageAsked) {
     manageAsked = true;
-    if (await askConfirm(anchor, {text:"폰 폴더를 바꿀 때 매번 묻지 않게 '미디어 관리 허용'을 켤까요?", note:word('설정에서 WORK ON+의 미디어 관리 허용을 켜고 돌아와 다시 눌러 주세요. 안 켜면 바꿀 때마다 폰이 확인 창을 띄워요.'), ok:'설정 열기'})) { phone.manage(); return null; }
+    if (await askConfirm(anchor, {text:"폰 폴더를 바꿀 때 매번 묻지 않게 '미디어 관리 허용'을 켤까요?", note:word`설정에서 ${APP_NAME}의 미디어 관리 허용을 켜고 돌아와 다시 눌러 주세요. 안 켜면 바꿀 때마다 폰이 확인 창을 띄워요.`, ok:'설정 열기'})) { phone.manage(); return null; }
   }
   busy = true; paintSelect();
   let res;
@@ -4354,7 +4380,7 @@ function albumClick(b) {
 // 폰 앱이고 서버 허용(photo_people)이 있을 때만 있다. 허용은 서버가 다시 막는다(표 정책). 아직 모르면(null) 넣지 않는다.
 let uItems = [];
 const people = createPeopleLink({allowed:() => featuresNow(rt), hasPhone:() => phone.available(), asked, body, q:() => (photoQ ? photoQRaw : ''), redraw:() => photoStripRefresh(), again:() => { askContent({again:true}); askWords(); repaintShown(); },
-  create:m => m.createPhotoPeople({rt, phone, host:body, newGrid, cell, notify, items:() => uItems, setItems:list => { uItems = list; }, shown:() => tab === PEOPLE_TAB,
+  create:m => m.createPhotoPeople({rt, phone, gone:it => hidden.has(it.id), host:body, newGrid, cell, notify, items:() => uItems, setItems:list => { uItems = list; }, shown:() => tab === PEOPLE_TAB,
     finding:() => !!photoQ, hit:hitText, onStage:() => { select.stop(); paintSelect(); paintTools(); },
     phoneOf:item => { const p = mediaOrder(item)[0]; return p?.kind === 'phone' ? p : null; }, viewing:() => photoStripOpen(), redraw:() => photoStripRefresh(),
     openPerson:id => { closePhotoStrip({restore:false}); setTab(PEOPLE_TAB); people.now.open(id); }})});
@@ -5191,6 +5217,7 @@ async function enter() {
   if (!odReady) body.innerHTML = waitHtml({rows:4, h:72});
   paintSources();
   entering = true; localWait = true; gdAsking++; void knowPeople();
+  if (listStale && !photoQ) { listStale = false; resetList(); }
   askFirstPage();
   const late = !gd.checked, o = owner, local = Promise.all([ensureOd(), phone.hello()]).finally(() => { localWait = false; });
   // 요청 4854번: 원드라이브·폰이 정해져 쓸 수 있으면 드라이브 답을 기다리지 않고 먼저 그린다(드라이브 사진은 답이 오면 아래서 제자리에 더함). 둘 다 못 쓰면 지금처럼 드라이브를 기다린다.
@@ -5211,6 +5238,8 @@ async function enter() {
   const wanted = takePhotoDay(ownerScope(rt));
   if (wanted) await showRequestedDay(wanted);
   if (back) settings.finishReturn(back).then(render);
+  await recheckFirst(run);
+  if (o !== ownerScope(rt)) return;
   startSync(run);
   startGdSync(run);
 }

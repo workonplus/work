@@ -14,6 +14,8 @@ import { isDelegatedToken } from "../_shared/delegated-token-guard.mjs";
 import { createDriveUpload, UploadError } from "../_shared/drive-upload.ts";
 import type { UploadAdmin, UploadLog } from "../_shared/drive-upload.ts";
 import { attachmentFolder, MAX_FILE, validateFiles } from "./attach-common.ts";
+import { addToLibrary, LIBRARY_TOOLS } from "./mcp-library.ts";
+import { addLifeRecord, LIFE_TOOLS } from "./mcp-life.ts";
 
 export type McpAttachEnv = { supabaseUrl: string; anonKey: string };
 type RpcAdmin = UploadAdmin & {
@@ -128,7 +130,12 @@ export function createMcpAttachHandler(
     let body: any;
     try { body = JSON.parse(text); } catch { return refuse(400, "BAD_INPUT"); }
     const tool = body?.tool, args = body?.arguments;
-    if (!TOOLS.has(tool) || !args || typeof args !== "object" || Array.isArray(args)) return refuse(400, "BAD_INPUT");
+    if ((!TOOLS.has(tool) && !LIBRARY_TOOLS.has(tool) && !LIFE_TOOLS.has(tool)) || !args || typeof args !== "object" || Array.isArray(args)) return refuse(400, "BAD_INPUT");
+    // 업무 자료(15절)·식사와 식물 기록(16절): 열쇠 확인까지는 첨부와 같고, 확인·저장은 각자의 함수로 한다(mcp-library.ts·mcp-life.ts).
+    if (LIBRARY_TOOLS.has(tool) || LIFE_TOOLS.has(tool)) {
+      const add = LIFE_TOOLS.has(tool) ? addLifeRecord : addToLibrary;
+      return await add({ admin, drive, request, log, env, token, userId, limits: MCP_ATTACH_LIMITS, json, refuse, str, decodeBase64 }, tool, args);
+    }
     const direct = tool === "web2_attach_file";
     const keys = direct
       ? ["kind", "id", "base_version", "file_name", "mime_type", "content_base64"]

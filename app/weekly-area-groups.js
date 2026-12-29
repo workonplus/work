@@ -105,8 +105,17 @@ export function createWeekGroupSource({rt = null, onChange = () => {}, load = nu
     weeks.set(week, entry);
     return start(week, entry);
   }
+  // 미리 열기(open-ahead.mjs): 서버에 저장된 칸만 읽어(바탕 파일은 열지 않음) 묶음을 알면 '묵은 것'으로 둔다 — 들어오면 그것으로 바로 그리고 ensure가 뒤에서 새로 읽는다.
+  // 저장된 칸으로 모르거나 읽지 못했으면 두지 않는다(들어올 때 전처럼 처음부터). 그사이 화면이 읽기 시작했으면 그쪽이 주인이다.
+  async function peek(week) {
+    if (!week || weeks.has(week)) return;
+    const read = await (load ? load(week, {savedOnly:true}) : openWeek(rt ?? window.KPTURuntime, week, loadLib, {savedOnly:true})).catch(() => null);
+    const known = read?.status === 'unknown' ? read.guess : read;
+    if (!known || weeks.has(week)) return;
+    weeks.set(week, {status:known.status === 'ready' ? 'ready' : 'none', read:known, shown:known, stale:true, quiet:false, refreshing:false, promise:Promise.resolve()});
+  }
   return {
-    ensure,
+    ensure, peek,
     // 묻는 순간 읽기를 시작한다(접힌 칸은 묻지 않으므로 읽지 않는다). 처음 읽는 중이면 true — 묵은 묶음이 있으면 기다리지 않는다.
     pending(week) { if (!week) return false; ensure(week); return weeks.get(week)?.status === 'loading'; },
     failed: week => weeks.get(week)?.status === 'failed',

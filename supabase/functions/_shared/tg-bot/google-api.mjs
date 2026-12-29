@@ -11,6 +11,7 @@
 // - 일정은 내가 주인인 달력에만 쓴다(남의 달력에는 쓰지 않는다).
 // - 예외를 던지지 않는다. 로그를 남기지 않는다(토큰·제목·구글 주소·구글 답 원문 없음). 실패는 코드만 돌려준다.
 import { calendarAccessToken, CalendarTokenError } from '../google-calendar-token.ts';
+import { forbiddenKind } from '../google-reply.mjs';
 
 const TASKS = 'https://tasks.googleapis.com/tasks/v1/lists/%40default/tasks'; // 앱과 같이 기본 목록('내 할 일')만
 const CAL = 'https://www.googleapis.com/calendar/v3';
@@ -23,6 +24,8 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/, TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const MAX_TITLE = 1024, MAX_NOTES = 8000;
 
 const fail = (code) => ({ ok: false, code });
+// 구글 답이 실패였을 때: 권한 칸이 빠진 것(scope: true)은 읽기 답에도 남긴다(알림 엔진이 하루 한 번 알린다).
+const failOf = (r) => ({ ...fail(r.code === 'NOT_FOUND' ? 'FAILED' : r.code), ...(r.scope === true ? { scope: true } : {}) });
 const clean = (v, max) => String(v ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]+/g, ' ').trim().slice(0, max);
 const oneLine = (v, max) => clean(v, max).replace(/\s+/g, ' ');
 const sameText = (a, b) => oneLine(a, MAX_TITLE).normalize('NFC') === oneLine(b, MAX_TITLE).normalize('NFC');
@@ -155,9 +158,9 @@ async function google(ctx, s, url, { method = 'GET', body, ifMatch, only } = {})
   if (status === 412) return { ...fail('CHANGED'), status };
   if (status === 429) return { ...fail('RATE_LIMITED'), status };
   if (status === 403) {
-    const hint = JSON.stringify(d?.error ?? {}).slice(0, 2000);
-    if (/rateLimit|quota/i.test(hint)) return { ...fail('RATE_LIMITED'), status };
-    if (/insufficient|scope/i.test(hint)) return { ...fail('NOT_CONNECTED'), status };
+    const kind = forbiddenKind(403, d);
+    if (kind === 'rate') return { ...fail('RATE_LIMITED'), status };
+    if (kind === 'scope') return { ...fail('NOT_CONNECTED'), status, scope: true };
   }
   return { ...fail('FAILED'), status };
 }
@@ -202,7 +205,7 @@ export async function listTasks(ctx, { done = false } = {}) {
   const jobs = [taskPages(ctx, s, { showCompleted: 'false' })];
   if (done) jobs.push(taskPages(ctx, s, { showCompleted: 'true', showHidden: 'true', completedMin: new Date(nowMs(ctx) - RECENT_DONE_MS).toISOString() }));
   const [pending, finished] = await Promise.all(jobs);
-  if (!pending.ok) return fail(pending.code === 'NOT_FOUND' ? 'FAILED' : pending.code);
+  if (!pending.ok) return failOf(pending);
   const out = [], seen = new Set();
   for (const [list, wantDone] of [[pending.items, false], [finished?.ok ? finished.items : [], true]]) {
     for (const raw of list) {
@@ -219,7 +222,7 @@ export async function getTask(ctx, taskId) {
   const s = await session(ctx, 'read');
   if (!s.ok) return s;
   const r = await google(ctx, s, `${TASKS}/${encodeURIComponent(taskId)}`);
-  if (!r.ok) return r.code === 'NOT_FOUND' ? { ok: true, task: null } : fail(r.code);
+  if (!r.ok) return r.code === 'NOT_FOUND' ? { ok: true, task: null } : failOf(r);
   return { ok: true, task: r.data.deleted === true ? null : normTask(r.data) };
 }
 // 날짜를 안 주면 기한 없는 할 일. 구글 할 일은 날짜만 받는다(시각은 봇 알림이 따로 가진다).
@@ -287,13 +290,13 @@ export async function listEvents(ctx, from, to, { ownOnly = false } = {}) {
   const s = await session(ctx, 'read');
   if (!s.ok) return s;
   const [prefs, list] = await Promise.all([prefsOf(ctx, s), calendarsOf(ctx, s)]);
-  if (!list.ok) return fail(list.code === 'NOT_FOUND' ? 'FAILED' : list.code);
+  if (!list.ok) return failOf(list);
   const ids = prefs.selected.filter((id) => !ownOnly || calOf(list.items, id)?.accessRole === 'owner').slice(0, MAX_CALENDARS);
   if (!ids.length) return { ok: true, events: [], partial: false };
   const q = new URLSearchParams({ timeMin: new Date(a).toISOString(), timeMax: new Date(b).toISOString(), singleEvents: 'true', orderBy: 'startTime', maxResults: '250' });
   const results = await mapLimit(ids, CONCURRENCY, (id) => google(ctx, s, `${CAL}/calendars/${encodeURIComponent(id)}/events?${q}`));
   const failed = results.filter((r) => !r.ok);
-  if (failed.length === results.length) return fail(failed[0].code === 'NOT_FOUND' ? 'FAILED' : failed[0].code);
+  if (failed.length === results.length) return failOf(failed.find((r) => r.scope) ?? failed[0]);
   const out = [], seen = new Set();
   results.forEach((r, i) => {
     if (!r.ok) return;
@@ -314,7 +317,7 @@ export async function getEvent(ctx, calendarId, eventId) {
   const s = await session(ctx, 'read');
   if (!s.ok) return s;
   const r = await google(ctx, s, `${CAL}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`);
-  if (!r.ok) return r.code === 'NOT_FOUND' ? { ok: true, event: null } : fail(r.code);
+  if (!r.ok) return r.code === 'NOT_FOUND' ? { ok: true, event: null } : failOf(r);
   if (r.data.status === 'cancelled') return { ok: true, event: null };
   const [prefs, list] = await Promise.all([prefsOf(ctx, s), calendarsOf(ctx, s)]);
   return { ok: true, event: normEvent(r.data, calendarId, list.ok ? calOf(list.items, calendarId) : null, prefs.workKey) };

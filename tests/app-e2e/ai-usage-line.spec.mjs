@@ -70,7 +70,7 @@ for(const width of [390,880,1440])test(`AI 비용: 한 줄 요약 → 공급자 
   await expect(feat.locator('[data-aiu-feature]')).toHaveCount(2);
   await expect(feat.locator('[data-aiu-feature]').nth(0)).toContainText('텔레그램·통화 판정237원');
   await expect(feat.locator('[data-aiu-feature]').nth(1)).toContainText('AI 기능(기능 구분 전)156원');
-  await expect(feat).toContainText('서버 상한 · WORK ON+ AI 156원/15,000원 · 판정 237원/6,000원');
+  await expect(feat).toContainText('서버 상한 · 복둥닷컴 AI 156원/15,000원 · 판정 237원/6,000원');
   // 한도·자동 충전: 접힌 한 줄, 펼치면 입력 두 칸 + [저장] 한 줄
   const limits=panel.locator('[data-aiu-fold="limits"]');
   await expect(limits.locator('summary')).toHaveText('한도·자동 충전 · Gemini 미입력 · OpenAI 미입력');
@@ -142,7 +142,7 @@ test('월 상한 80%는 노란 줄, 펼치면 기간·요약이 맨 위',async({
   const {line}=await fixture(page,{width:390,ai:usage({warn:['openai_balance','openai_limit'],openai:{...usage().openai,assist_krw:12500}})});
   const head=line.locator('[data-aiu-toggle]');
   await expect(head).toHaveAttribute('data-warn','');
-  await expect(head).toHaveText(/WORK ON\+ AI 이번 달 상한 80% 넘음 \(12,500원 \/ 15,000원\)/);
+  await expect(head).toHaveText(/복둥닷컴 AI 이번 달 상한 80% 넘음 \(12,500원 \/ 15,000원\)/);
   await expect(head).not.toContainText('외 1건');
   await head.click();
   await expect(line.locator('.aiu-head-line')).toContainText('AI 비용 · 10월 1일~6일 (이번 달, 추정)');

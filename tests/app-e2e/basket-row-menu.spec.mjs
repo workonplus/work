@@ -85,7 +85,7 @@ for (const width of [390, 1280]) {
     await press(page, more, width);
     await expect(menu(page)).toBeVisible(); await expect(more).toHaveAttribute('aria-expanded', 'true');
     // MU2-2 FORGET-보낼곳: 잊지 말기 줄 ⋯ = [보낼 곳…] · 가는 줄 · 나머지(13 → 7), [참고함]·[보류로]는 줄 단추([참고함][무시])라 없음.
-    await expect(menu(page).locator('button')).toHaveText(['보낼 곳…', '복사', '수정', '연결하기', '업무일지에 남기기', '삭제']);
+    await expect(menu(page).locator('button')).toHaveText(['보낼 곳…', '복사', '수정', '연결하기', '한 일 재료로 남기기', '삭제']);
     await expect(menu(page).getByRole('button', { name: '보낼 곳…', exact: true })).toHaveAttribute('aria-haspopup', 'dialog');
     await expect(menu(page).locator('hr.nbx-menu-sep')).toHaveCount(1);
     await expect(menu(page).locator('button').last()).toHaveClass(/basket-menu-danger/);

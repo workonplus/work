@@ -19,6 +19,7 @@ import { parseLink, parseText, endId } from './note-board-links-model.mjs';
 import { nodeShape } from './note-board-mindmap-model.mjs';
 import { saveColumns, saveAsking, createRowQueue } from './save-guard.mjs'; // 앱 점검 03: 상자 글이 그사이 바뀌었으면 묻는다
 import { keepMine, dropMine, hasMine } from './kept-mine.js'; // 그대로 두기로 한 내 글을 맨 위 줄에 남긴다
+import {readRows} from './page-reads.mjs';
 
 const ws = rt => { const id = rt.context.read()?.workspace?.id; if (!id) throw new Error('작업공간을 확인하지 못했어요.'); return id; };
 const FIELDS_V1 = 'id,board_id,from_note,to_note,from_side,to_side,shape,dash,ends,label';
@@ -51,9 +52,9 @@ const toNode = row => nodeShape(parseText(row), row);
 // 읽기: 새 칸으로 읽고, 칸이 없으면 옛 칸으로. 글 상자 표는 같이(동시에) 묻고, 없으면 글 상자만 준비 안 됨.
 export async function readBoardLinks(rt = window.KPTURuntime) {
   const where = `workspace_id=eq.${enc(ws(rt))}`;
-  const get = fields => rt.api(`${TABLE}?${where}&select=${fields}&order=created_at.asc,id.asc&limit=10000`);
+  const get = fields => readRows(rt, `${TABLE}?${where}&select=${fields}&order=created_at.asc,id.asc`, {soft: true});
   const linksAsk = get(FIELDS_LINES);
-  const getTexts = fields => rt.api(`${TEXTS}?${where}&select=${fields}&order=created_at.asc,id.asc&limit=10000`);
+  const getTexts = fields => readRows(rt, `${TEXTS}?${where}&select=${fields}&order=created_at.asc,id.asc`, {soft: true});
   const older = async () => { try { return {ok:true, got:await getTexts(TEXT_FIELDS_V2), mindmap:false}; } catch { return {ok:false}; } };
   const frameAsk = () => getTexts(TEXT_FIELDS_FRAME).then(got => ({ok:true, got, mindmap:true, frame:true, decor:false}), async error => {
     if (!missingMapColumn(error)) return {ok:false};
@@ -78,8 +79,8 @@ export async function readBoardLinks(rt = window.KPTURuntime) {
   if (got.fail) { await textsAsk; return {ready:false, links:[], missing:missingTable(got.fail), texts:[], textsReady:false}; }
   rows = got.rows;
   const t = await textsAsk, textsReady = v2 && t.ok;
-  const texts = textsReady ? (Array.isArray(t.got) ? t.got : []).map(toNode).filter(Boolean) : [];
-  return {ready:true, v2, lines:v2 && lines, links:(Array.isArray(rows) ? rows : []).map(parseLink).filter(Boolean), texts, textsReady, mindmap:textsReady && !!t.mindmap, frame:textsReady && !!t.frame, decor:textsReady && !!t.decor, branch:textsReady && !!t.branch, photo:textsReady && !!t.photo};
+  const texts = textsReady ? t.got.map(toNode).filter(Boolean) : [];
+  return {ready:true, v2, lines:v2 && lines, links:rows.map(parseLink).filter(Boolean), texts, textsReady, mindmap:textsReady && !!t.mindmap, frame:textsReady && !!t.frame, decor:textsReady && !!t.decor, branch:textsReady && !!t.branch, photo:textsReady && !!t.photo};
 }
 const v2Body = body => Object.fromEntries(Object.entries(body).filter(([k, v]) => !V2_KEYS.includes(k) || v != null));
 const linesBody = body => Object.fromEntries(Object.entries(body).filter(([k, v]) => !LINE_KEYS.includes(k) || v != null));

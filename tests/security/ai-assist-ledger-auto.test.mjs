@@ -206,7 +206,7 @@ test('six materials only (no diary·archived·AI-excluded·foreign·before start
   for(const hidden of [SECRET,'ARCHIVED_TEXT','EXCLUDED_TEXT','FOREIGN_TEXT','FOREIGN_ORG_TEXT','BEFORE_START_TEXT','FOREIGN_EVENT','EVT-0905',OWNER,WS,id(1)])
     assert.ok(!material.includes(hidden),hidden+' must not be sent');
   const sent=sentOf(o);
-  assert.deepEqual(sent.records.map(r=>r.type).sort(),['노트','담당조직 기록','사업 보고(교섭)','사업 보고(회의)','업데이트','업무일지 한 줄','프로젝트 기록']);
+  assert.deepEqual(sent.records.map(r=>r.type).sort(),['노트','담당조직 기록','사업 보고(교섭)','사업 보고(회의)','업데이트','오늘 한 일','프로젝트 기록']);
   assert.ok(sent.records.every(r=>/^r\d+$/.test(r.ref)),'only short per-run refs');
   assert.ok(sent.known_records.every(r=>['EVT-0901','EVT-0902','DEC-0901','EVT-0904'].includes(r.id)));
   assert.ok(sent.known_records.some(r=>r.id==='EVT-0902'),'빼면 같은 사건이 또 생긴다(설계 4.2)');

@@ -29,7 +29,7 @@ const BRIDGE = 'KPTUAppShell';
 export const PHONE_READ_MS = 25000;
 // PHOTOPICK: 선택기에 머무는 시간(넉넉히 30분), 한 번에 고를 장수(앱 PhotoPickRules.PICK_MAX와 같게).
 export const PICK_MS = 30 * 60 * 1000, PICK_MAX = 30;
-const HELLO_MS = 1500, TRASH_MS = 120000, OP_MS = 180000, HIDE_MAX = 80, META_READ_MS = 30000, META_WRITE_MS = 180000, META_MAX = 200, TEXT_MS = 45000, TEXT_BYTES = 8 * 1024 * 1024, TEXT_TRIES = 12, TEXT_AGAIN_MS = 800;
+const HELLO_MS = 1500, SCAN_MS = 800, TRASH_MS = 120000, OP_MS = 180000, HIDE_MAX = 80, META_READ_MS = 30000, META_WRITE_MS = 180000, META_MAX = 200, TEXT_MS = 45000, TEXT_BYTES = 8 * 1024 * 1024, TEXT_TRIES = 12, TEXT_AGAIN_MS = 800;
 // 편집기에 머무는 시간(넉넉히 2시간), 받기 한 걸음 대기, 한 조각 바이트(base64로 512KB — 앱 한도 안), 받는 사진 한도(앱과 같게).
 const EDIT_MS = 2 * 60 * 60 * 1000, SAVE_STEP_MS = 30000, SAVE_PART = 384 * 1024, SAVE_MAX = 60 * 1024 * 1024;
 const SAVE_MIMES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'image/gif'];
@@ -41,13 +41,16 @@ export function createPhonePhotos(win = globalThis.window) {
   const bridge = win?.[BRIDGE];
   const usable = ua && !!bridge && typeof bridge.postMessage === 'function' && typeof bridge.addEventListener === 'function';
   let state = {known:false, access:'none', key:'', trash:false, hide:false, ops:false, manage:false, edit:false, restore:false, meta:false, pick:false, text:false};
-  let helloWait = null, trashWait = null, opWait = null, editWait = null, saveWait = null, metaWait = null, metaDoneWait = null, pickWait = null, textWait = null, textNo = 0;
+  let helloWait = null, trashWait = null, opWait = null, editWait = null, saveWait = null, metaWait = null, metaDoneWait = null, pickWait = null, textWait = null, textNo = 0, peopleWait = null, peopleAt = null, peopleOld = false;
   const listeners = new Set();
   const send = t => { try { bridge.postMessage(t); return true; } catch { return false; } };
   if (usable) {
     bridge.addEventListener('message', event => {
       const d = typeof event?.data === 'string' ? event.data : '';
-      if (d.startsWith('photos:state:')) {
+      if (d.startsWith('people:state:')) {
+        peopleAt = scanState(d.slice('people:state:'.length)); peopleOld = false;
+        const w = peopleWait; peopleWait = null; w?.();
+      } else if (d.startsWith('photos:state:')) {
         let v = null; try { v = JSON.parse(d.slice('photos:state:'.length)); } catch { return; }
         const access = ['full', 'partial', 'none'].includes(v?.access) ? v.access : 'none';
         const key = access !== 'none' && /^[A-Za-z0-9_-]{22,64}$/.test(v?.key || '') ? v.key : '';
@@ -227,6 +230,12 @@ export function createPhonePhotos(win = globalThis.window) {
       if (p.length) q.set('prefer', p.join(','));
       const d = await getJson(`days?${q}`);
       return d?.days && typeof d.days === 'object' ? d.days : {};
+    },
+    // 사람 묶기가 어디까지 훑었나(앱 0.5.72+): {done, total} 또는 null(모름·옛 앱). 앱 답이 늦으면 앞에 받은 값으로 끝낸다(옛 앱은 한 번만 기다린다).
+    async scan() {
+      if (!usable || !send('people:state') || peopleOld) return peopleAt;
+      await new Promise(ok => { peopleWait?.(); peopleWait = ok; setTimeout(() => { if (peopleWait === ok) { peopleWait = null; peopleOld = !peopleAt; } ok(); }, SCAN_MS); });
+      return peopleAt;
     },
     thumbUrl: (item, size = 'small') => (state.key ? url(`thumb/${item.phoneId}?s=${size === 'large' ? 'large' : 'small'}`) : ''),
     mediaUrl: item => (state.key ? url(`media/${item.phoneId}`) : ''),
@@ -432,6 +441,12 @@ export function pickedOf(v) {
 // S48-60: 앱 정보 답 한 장씩 모양 맞추기(번호·시각 없거나 이상하면 버림, 글은 80자).
 const metaText = v => (typeof v === 'string' ? v.replace(/[\u0000-\u001f]/g, '').slice(0, 80) : '');
 const metaNum = (v, lim) => (Number.isFinite(v) && Math.abs(v) <= lim ? v : null);
+// 사람 묶기 훑은 장수 답. 'none'이거나 모양이 다르면 null.
+export function scanState(text) {
+  let v = null; try { v = JSON.parse(text); } catch { return null; }
+  const ok = n => Number.isInteger(n) && n >= 0;
+  return ok(v?.done) && ok(v?.total) && v.total > 0 ? {done:Math.min(v.done, v.total), total:v.total} : null;
+}
 export function metaItems(list) {
   return (Array.isArray(list) ? list : []).map(x => {
     if (!/^\d{1,18}$/.test(String(x?.id || '')) || !Number.isFinite(x?.taken)) return null;

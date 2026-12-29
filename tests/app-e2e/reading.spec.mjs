@@ -267,7 +267,7 @@ test('전체 검색: 읽을 거리 제목·원문 사본에서 찾고 누르면 
   // 아직 적용 전 서버: 이름 목록이 거절되면 지금 종류(null)로 한 번 더 — 검색은 그대로 된다.
   await top.click(); await top.fill('충원');
   await expect.poll(() => calls.length).toBe(2);
-  expect(calls[0].p_kinds).toEqual(['update', 'note', 'work', 'document', 'meeting', 'project', 'organization', 'milestone', 'reading']);
+  expect(calls[0].p_kinds).toEqual(['update', 'note', 'document', 'meeting', 'project', 'organization', 'milestone', 'reading']);
   expect(calls[1].p_kinds).toBe(null);
   await page.keyboard.press('Escape');
   // 적용 뒤 서버(새 탭과 같음): 읽을 거리 묶음이 보이고, 누르면 읽을 거리 화면의 그 글.

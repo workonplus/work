@@ -50,6 +50,7 @@
 //   - 종류 morning(아침 묶음, FORGETWORK ④-b·요청 4411): 내일 업무 일정 준비.
 //   - 종류 task_due(할 일 기한, 요청 #4504): 끝내지 않은 할 일 중 기한 지난 것·오늘·내일 마감을 묶어 한 통. 하나면 그 할 일, 여럿이면 할 일 화면이 열린다.
 //   - 구글 연결이 끊겨(CalendarTokenError.reconnect) 둘 다 못 읽으면 '연결이 끊겼어요' 한 통(linkPush, 하루 한 번 gl:<날짜>). 잠깐의 통신 오류는 알리지 않는다.
+//   - 연결은 됐지만 권한 칸이 빠져 한쪽이라도 403으로 막히면 그것도 같은 하루 한 통(scopeNotice). 사용량 제한 403은 알리지 않는다.
 //   조용한 시간에 걸린 것(held_quiet)은 버리지 않고, 끝난 뒤 첫 15분 예약(quarter)이 다시 읽어 그날 안에 보낸다(설계 N-D3).
 import { isDelegatedToken } from "../_shared/delegated-token-guard.mjs";
 import { readBoundedJson } from "../_shared/bounded-json.mjs";
@@ -59,7 +60,7 @@ import { NEWS_FEATURE, newsWorkspaceOf } from "../_shared/news-access.ts";
 import { remindNotePath, remindPatchPath, REMIND_OPEN, remindRef, remindWeek, weekPicks, withRemind } from "./family-remind.ts";
 import { dueByWorkspace, NOTE_KIND, NOTE_PER_WORKSPACE, NOTE_TITLE, noteAlarmPath, noteDecision, noteOpen } from "./note-alarm.ts";
 import { CalendarTokenError, calendarAccessToken } from "../_shared/google-calendar-token.ts";
-import { DUE_KIND, dueOpenTask, dueRef, dueTasks, dueTitle, GoogleReadError, LINK_TITLE, linkRef, morningTitle, prepEvents, readCalendarEvents, readDueTasks, readMarks, UPCOMING_KIND, upcomingRef } from "./upcoming.ts";
+import { DUE_KIND, dueOpenTask, dueRef, dueTasks, dueTitle, GoogleReadError, LINK_TITLE, LINK_CALENDAR, linkRef, morningTitle, prepEvents, readCalendarEvents, readDueTasks, readMarks, scopeNotice, UPCOMING_KIND, upcomingRef } from "./upcoming.ts";
 import { doneItems, NOTICE_LOG_KINDS, openPath, RECENT_DAYS, RECENT_LIMIT, recentRows, recentSince, REF_KEY, type DoneItem } from "./done-items.ts";
 
 type Env = (name: string) => string | undefined;
@@ -570,22 +571,21 @@ type MorningKind = typeof UPCOMING_KIND | typeof DUE_KIND;
 const MORNING_KINDS: readonly MorningKind[] = [UPCOMING_KIND, DUE_KIND];
 const HELD_FROM_HOUR = 8; // 아침 예약(08:0x 서울)보다 앞에는 그날 보류한 것이 없다
 
-// 구글 연결이 끊긴 날: 보내려던 종류(todo) 가운데 하나로 '연결이 끊겼어요' 한 통. 켠 종류가 없으면 여기까지 오지 않는다(끈 사람에게 안 감).
+// 구글 연결이 끊겼거나(다시 연결해야 풀림) 권한 칸이 빠진(scopeNotice) 날: 못 보낸 종류(todo) 가운데 하나로 한 통. 하루 한 번은 둘이 함께 센다. 켠 종류가 없으면 여기까지 오지 않는다(끈 사람에게 안 감).
 // 조용한 시간이면 평소처럼 종류마다 보류로 적어 끝난 뒤 15분 예약이 다시 본다(그사이 다시 연결했으면 원래 알림이 간다).
 // 15분 예약(heldOnly)에서 알린 뒤에는 보류 줄을 닫아 종일 다시 읽지 않는다.
-async function linkPush(db: Db, sender: FcmSender, ws: string, todo: Map<MorningKind, "send" | "held_quiet">, refOf: (kind: MorningKind) => string, day: string, nowIso: string, heldOnly: boolean) {
+async function linkPush(db: Db, sender: FcmSender, ws: string, todo: Map<MorningKind, "send" | "held_quiet">, refOf: (kind: MorningKind) => string, day: string, nowIso: string, heldOnly: boolean, { title, ref } = { title: LINK_TITLE, ref: linkRef(day) }) {
   const kinds = [...todo.keys()];
   if (kinds.some((kind) => todo.get(kind) === "held_quiet")) {
     for (const kind of kinds) await logPush(db, ws, kind, refOf(kind), day, "held_quiet");
     return { sent: 0, held: kinds.length };
   }
-  const ref = linkRef(day);
   let sent = 0;
-  const logged = await db.get(`app_push_log?workspace_id=eq.${ws}&kind=${inList([...MORNING_KINDS])}&ref_key=eq.${encodeURIComponent(ref)}&select=status&limit=1`);
+  const logged = await db.get(`app_push_log?workspace_id=eq.${ws}&kind=${inList([...MORNING_KINDS])}&ref_key=${inList([linkRef(day), linkRef(day) + LINK_CALENDAR])}&select=status&limit=1`);
   const devices = logged.length ? [] : (await activeDevices(db, ws)).slice(0, MAX_DEVICES);
   if (devices.length) {
     const kind = todo.has(DUE_KIND) ? DUE_KIND : UPCOMING_KIND;
-    const out = await sendToDevices(db, sender, devices, { kind, title: LINK_TITLE, open: openPath(kind, ref), urgent: kind === DUE_KIND }, nowIso);
+    const out = await sendToDevices(db, sender, devices, { kind, title, open: openPath(kind, ref), urgent: kind === DUE_KIND }, nowIso);
     await logPush(db, ws, kind, ref, day, out.sent ? "sent" : "failed");
     if (out.sent) sent = 1;
   }
@@ -648,9 +648,14 @@ async function morningPush(db: Db, who: OwnerReads, ids: string[], nowMs: number
       const kinds = [...todo.keys()];
       const lines = await Promise.allSettled(kinds.map((kind) => read[kind]()));
       let devices: Record<string, unknown>[] | null = null;
+      const noScope: MorningKind[] = []; // 권한 칸이 빠져 구글이 막은 종류
       for (const [i, kind] of kinds.entries()) {
         const line = lines[i], ref = refOf(kind);
-        if (line.status === "rejected") { failed(line.reason); continue; }
+        if (line.status === "rejected") {
+          failed(line.reason);
+          if (line.reason instanceof GoogleReadError && line.reason.code === "google_scope") noScope.push(kind);
+          continue;
+        }
         const { title, open } = line.value;
         if (!title) {
           // 보류한 사이 다 끝냈다: 보류 줄을 지워 15분마다 다시 읽지 않게 한다.
@@ -665,6 +670,10 @@ async function morningPush(db: Db, who: OwnerReads, ids: string[], nowMs: number
         const sent = await sendToDevices(db, sender, devices, { kind, title, open, urgent: kind === DUE_KIND }, nowIso);
         await logPush(db, ws, kind, ref, day, sent.sent ? "sent" : "failed");
         if (sent.sent) out.sent++; else out.failed++;
+      }
+      if (noScope.length) { // 읽힌 쪽은 위에서 평소처럼 갔고, 막힌 쪽만 무엇이 안 되는지 알린다
+        const link = await linkPush(db, sender, ws, new Map(noScope.map((kind) => [kind, todo.get(kind)!])), refOf, day, nowIso, heldOnly, scopeNotice(day, noScope));
+        out.sent += link.sent; out.held += link.held;
       }
     } catch (e) { failed(e); }
   }

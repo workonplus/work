@@ -159,7 +159,8 @@ export function createLibraryNotes({api, esc, workspace, render, folders, rt = g
     requestAnimationFrame(() => {
       if (Number.isFinite(y)) window.scrollTo?.({top: y, behavior: 'instant'});
       const el = rowEl(was.id) || (was.back?.isConnected ? was.back : null);
-      if (focus || fromBack) el?.focus({preventScroll: true});
+      // 닫자마자 연 입력칸(이름 바꾸기 등)의 초점은 빼앗지 않는다 — 빼앗으면 그 칸이 바로 닫힌다.
+      if ((focus || fromBack) && !document.activeElement?.matches?.('input,textarea,select,[contenteditable="true"]')) el?.focus({preventScroll: true});
     });
   }
   // library-upload.js 그리기 끝: 지금 읽는 노트가 있으면 내용 칸(box, 두 칸이면 그 폴더 칸)을 읽기 칸으로 바꾼다. 못 얹으면(잠김·삭제·다른 폴더로 이동) 닫는다.
@@ -202,6 +203,7 @@ export function createLibraryNotes({api, esc, workspace, render, folders, rt = g
       if (done) return; done = true; renaming = null;
       const value = input.value.trim();
       if (input.isConnected) input.replaceWith(title);
+      window.dispatchEvent(new Event('kptu:library-name-closed'));
       if (refocus && el.isConnected) el.focus({preventScroll: true});
       if (!save || !value || value === before) return;
       title.textContent = value;

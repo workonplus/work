@@ -310,6 +310,7 @@ export function mountLibraryFolders({api,esc,state,reload,reread=reload,render=(
       if(done)return;done=true;if(renaming===state)renaming=null;
       const raw=input.value;
       if(input.isConnected)input.replaceWith(nameEl);head.classList.remove('lu-renaming');if(wasDraggable!==null&&head.isConnected)head.setAttribute('draggable',wasDraggable);
+      window.dispatchEvent(new Event('kptu:library-name-closed'));
       if(refocus)(inNav?nameEl:head).focus?.({preventScroll:true});
       if(!save||raw===f.name)return;
       const clean=cleanFolderName(raw);

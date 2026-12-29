@@ -32,7 +32,7 @@ export const ASK_LINE_CHARS = 120;
 export const ASK_KEEP_DAYS = 30;
 export const ASK_MAX_OUTPUT_TOKENS = 900;
 // 전체 검색 화면의 기본 8종류 + 물어보기 재료 2종류(DB 1단계). DB 적용 전이면 handler가 기본 8종류로 다시 부른다.
-export const ASK_BASE_KINDS = Object.freeze(["update", "note", "work", "document", "meeting", "project", "organization", "milestone"]);
+export const ASK_BASE_KINDS = Object.freeze(["update", "note", "document", "meeting", "project", "organization", "milestone"]);
 export const ASK_SEARCH_KINDS = Object.freeze([...ASK_BASE_KINDS, "call", "telegram"]);
 
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2028\u2029\u2060-\u2069]/;
@@ -156,7 +156,7 @@ export function rankHits(hits: AskHit[], words: string[], orgId: string | null, 
 }
 
 const KIND_LABEL: Readonly<Record<string, string>> = Object.freeze({
-  update: "업데이트", note: "노트", work: "업무일지", document: "자료", meeting: "회의", project: "프로젝트", organization: "조직 기록",
+  update: "업데이트", note: "노트", document: "자료", meeting: "회의", project: "프로젝트", organization: "조직 기록",
   milestone: "주요 일정", call: "업무 통화", telegram: "텔레그램 소식", ledger: "원장",
 });
 export const askKindLabel = (k: string) => KIND_LABEL[k] ?? k;

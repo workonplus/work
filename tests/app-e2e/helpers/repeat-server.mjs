@@ -147,6 +147,7 @@ export function repeatServer(page, { tracks = [], checks = [], entries = [], hol
     }
     if (p.endsWith('/app_repeat_entries')) {
       // entryHook(방법, id) = 저장이 도중에 하나만 실패하거나('fail') 그사이 다른 기기가 끼어드는 흉내(시험이 켠다).
+      if (state.entryHold && m === 'POST') await state.entryHold; // 더하기 답을 시험이 붙잡았다 놓는다
       if ((state.entryFail && m !== 'GET') || state.entryHook?.(m, eq('id')) === 'fail') return route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"fail"}' }); // 시험이 켜는 저장 실패(요청 #4323)
       // HLTH-달리기(요청 4321번): 종류 하나를 휴지통 거르기(deleted_at=is.null) 없이 읽으면 휴지통 줄까지 준다(지운 달리기 견주기).
       // 줄 하나를 id로 다시 읽는 요청(고치기 전 확인)은 종류 칸이 없으므로 아래 길로 간다.

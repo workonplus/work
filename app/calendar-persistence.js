@@ -1,6 +1,6 @@
 import {seoulParts,seoulDate,addSeoulDays} from './meeting-time.js';
 import {paintFreshness} from './data-freshness.js';
-import {dayKey,ranges} from './home-read-model.js';
+import {dayKey,ranges,tellCalendarLink} from './home-read-model.js';
 import {createAnchoredMenu} from './anchored-menu.js';
 import {swatchHtml,swatchColor} from './color-swatch.mjs';
 import {DEFAULT_GOOGLE} from './event-color.mjs';
@@ -58,7 +58,8 @@ function cpPartCopy(owner,s,e,append){
 }
 function cpAuthError(e){const status=Number(e?.status||0),m=String(e?.message||e||'');return status===401||/로그인|재인증|연결되지 않|토큰 갱신|권한이 필요|invalid_grant|invalid.?credentials|unauthori[sz]ed/i.test(m)}
 function cpInvalidate(){cpStatusAt=0;cpShownAt=0;cpCacheGen++;cpRangeCache.clear()}
-async function cpCall(action,{method='GET',body=null,params=null,fresh=false}={}){try{const rt=window.KPTURuntime;if(!rt?.session||!(await rt.session.ensure()))throw new Error('로그인이 필요합니다.');const u=new URL(rt.config.url+'/functions/v1/google-calendar');if(action)u.searchParams.set('action',action);if(params)Object.entries(params).forEach(([k,v])=>u.searchParams.set(k,String(v)));const d=await rt.api(u.toString(),fresh?{method,body,singleFlight:false}:{method,body});if(d?.error)throw new Error(d.error||'Google Calendar 요청 실패');return d}catch(e){if(cpAuthError(e))cpInvalidate();throw e}}
+const CP_LINK_READS=new Set(['status','events']); // 답을 연결 상태(맨 위 알림 줄)에 알리는 읽기
+async function cpCall(action,{method='GET',body=null,params=null,fresh=false}={}){try{const rt=window.KPTURuntime;if(!rt?.session||!(await rt.session.ensure()))throw new Error('로그인이 필요합니다.');const u=new URL(rt.config.url+'/functions/v1/google-calendar');if(action)u.searchParams.set('action',action);if(params)Object.entries(params).forEach(([k,v])=>u.searchParams.set(k,String(v)));const d=await rt.api(u.toString(),fresh?{method,body,singleFlight:false}:{method,body});if(d?.error)throw new Error(d.error||'Google Calendar 요청 실패');if(CP_LINK_READS.has(action))tellCalendarLink(action,d);return d}catch(e){if(CP_LINK_READS.has(action))tellCalendarLink(action,null,e);if(cpAuthError(e))cpInvalidate();throw e}}
 function cpSessionOwner(){return window.KPTURuntime?.session?.read?.()?.user?.id||window.__KPTU_BOOT_CONTEXT__?.user?.id||''}
 function cpRange(appendPage=false){const explicit=window.KPTUCalendarView?.range(appendPage);if(explicit)return explicit;const m=((document.querySelector('#monthTitle .calendar-title-full')||document.querySelector('#monthTitle'))?.textContent||'').match(/(\d{4})년\s*(\d{1,2})월/),n=new Date(),y=m?+m[1]:seoulParts(n).year,mo=m?+m[2]-1:seoulParts(n).month;if(window.KPTUCalendarMonthView?.visibleRange){const r=window.KPTUCalendarMonthView.visibleRange(y,mo);return{s:r.start,e:r.end}}const f=seoulDate(y,mo),weekday=seoulParts(f).weekday,s=addSeoulDays(f,-weekday),days=seoulParts(seoulDate(y,mo+1,0)).day;const weeks=Math.max(5,Math.min(6,Math.ceil((weekday+days)/7))),e=addSeoulDays(s,weeks*7);return{s,e}}
 function cpColor(id){return cpState?.colors?.[id]||cpState?.calendars?.find(x=>x.id===id)?.backgroundColor||'#4285f4'}

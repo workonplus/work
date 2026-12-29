@@ -63,11 +63,11 @@ test('허용 안 된 계정이 쓰기 도구를 불러도 DB 거절 문구만(NO
   }
 });
 
-test('허용된 계정: 목록 45개(③ 첨부 2개·옷장 2개·MCX 열기 4개·교섭 건 읽기 2개·저장한 글 읽기 2개·합의서 모음 읽기 3개 포함), 쓰기 호출은 같은 열쇠로 RPC 하나·입력 그대로, 결과는 서버 칸만', async () => {
+test('허용된 계정: 목록 49개(식사·식물 기록 2개·업무 자료 올리기 2개·③ 첨부 2개·옷장 2개·MCX 열기 4개·교섭 건 읽기 2개·저장한 글 읽기 2개·합의서 모음 읽기 3개 포함), 쓰기 호출은 같은 열쇠로 RPC 하나·입력 그대로, 결과는 서버 칸만', async () => {
   const calls = [];
   const handle = createHandler({ env, fetchImpl: fake(calls, { allowed: true, write: { status: 200, body: { result: { ok: true, kind: 'note', id: 'n1', version: 'v', action: 'edit', title: '비밀 제목', body: '숨은 글' }, records: undefined } } }) });
   const list = await (await handle(post({ jsonrpc: '2.0', id: 3, method: 'tools/list' }))).json();
-  assert.equal(list.result.tools.length, 45);
+  assert.equal(list.result.tools.length, 49);
   assert.equal(list.result.tools.find((t) => t.name === 'trash').annotations.destructiveHint, true);
   assert.equal(list.result.tools.find((t) => t.name === 'record_get').annotations.readOnlyHint, true);
   assert.equal('rpc' in list.result.tools[20], false);
@@ -110,6 +110,16 @@ test('거절 문구: 쓰기 전용 코드도 일상어 코드로만', () => {
   for (const code of ['WRITE_OFF', 'CHANGED', 'LOCKED', 'AMBIGUOUS', 'BAD_INPUT']) assert.equal(mapRpcFailure(400, { message: code })[0], code);
   assert.equal(mapRpcFailure(500, { message: 'relation app_notes violates constraint' })[0], 'UPSTREAM_UNAVAILABLE');
   assert.deepEqual(writeResult({ result: { ok: true, id: 'x', nested: { a: 1 } } }).structuredContent.result, { ok: true, id: 'x' });
+});
+
+test('한 줄 더하기는 그날 일기의 오늘 한 일: 설명·이미 있음·가득 참', () => {
+  const add = WRITE_TOOLS.find((t) => t.name === 'work_line_add');
+  assert.match(add.description, /그날 일기의 ‘오늘 한 일’/); assert.doesNotMatch(add.description, /50줄/);
+  for (const t of [...TOOLS, ...WRITE_TOOLS].filter((x) => ['day_list', 'day_get', 'record_get', 'work_line_add'].includes(x.name))) assert.doesNotMatch(JSON.stringify(t), /업무일지/, t.name);
+  const twice = writeResult({ result: { ok: true, kind: 'work', id: 'x', day: '2026-12-29', action: 'append', already: true } }).structuredContent;
+  assert.equal(twice.result.already, true); assert.match(twice.note, /또 적지 않았습니다/);
+  assert.match(writeResult({ result: { ok: true, kind: 'work', id: 'x', action: 'append' } }).structuredContent.note, /되돌릴 수 있습니다/);
+  assert.equal(mapRpcFailure(400, { message: 'BAD_INPUT_DAY_FULL' })[0], 'DAY_FULL');
 });
 
 test('서버 안내에 쓰기 규칙, 입구 코드에 서버 키·표 이름·쓰기 RPC 밖 주소 없음', async () => {

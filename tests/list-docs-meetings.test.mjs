@@ -7,7 +7,8 @@ const listeners = {};
 globalThis.window = {addEventListener: (name, fn) => (listeners[name] ||= []).push(fn), dispatchEvent: () => {}};
 const fire = (name, detail) => (listeners[name] || []).forEach(fn => fn({detail}));
 const {LISTS, sortRows, listInfo, readList} = await import('../app/list-sync.mjs');
-const {readDocuments, readMeetings, readSpaces, readChangedReports, TEXT_KEEP_MS, DOCUMENT_LIST_FIELDS, MEETING_LIST_FIELDS} = await import('../app/report-list-read.js');
+const {readDocuments, readMeetings, readSpaces, TEXT_KEEP_MS, DOCUMENT_LIST_FIELDS, MEETING_LIST_FIELDS} = await import('../app/report-list-read.js');
+const {readChangedReports, readReportDocuments, ATTACHED_FIELDS} = await import('../app/report-docs.js');
 await import('../app/project-catalog.js');
 
 const WS = '11111111-2222-4333-8444-555555555555', WS2 = '21111111-2222-4333-8444-555555555555', HEX = '0123456789abcdef';
@@ -53,7 +54,7 @@ const asksText = log => log.filter(l => /select=id,transcript_text/.test(l.path)
 
 test('두 화면이 같은 때 읽어도, 차례로 읽어도 자료 전부 읽기는 한 번', async () => {
   const w = world(); const [a, b] = await Promise.all([w.docs(), w.docs()]);
-  assert.deepEqual(names(w.take()), [D]); assert.deepEqual(a, w.docTruth()); assert.deepEqual(b, a); assert.notEqual(a[0], b[0], '줄은 화면마다 사본');
+  const first = w.take(); assert.ok(first.every(l => l.table === D)); assert.equal(new Set(first.map(l => l.path)).size, first.length, '같은 쪽을 두 번 읽지 않음'); assert.deepEqual(a, w.docTruth()); assert.deepEqual(b, a); assert.notEqual(a[0], b[0], '줄은 화면마다 사본');
   wait(5000); assert.deepEqual(await w.docs(), a); const log = w.take(); assert.deepEqual(names(log), [S]); assert.deepEqual(log[0].options.body, {p_lists: ['documents']});
 });
 
@@ -212,4 +213,28 @@ test('정적: 자료·사업 보고·사업 나무 목록 전부 읽기는 이 �
   for (const [f, l] of lines) if (f !== 'report-list-read.js') for (const m of l.matchAll(/app_documents\?([^`']*)['`+${\s]*[^`']*?DOCUMENT_LIST_FIELDS/g)) assert.match(m[1], /^(id|project_id)=eq\./, f);
   assert.deepEqual(users(/app_spaces\?workspace_id=eq\.[^`]*select=\*/), ['project-catalog.js', 'report-list-read.js', 'team.js']);
   assert.equal(lines.filter(([f, l]) => f === 'team.js' && /app_spaces\?workspace_id=eq\.[^`]*select=\*/.test(l)).length, 1, 'team.js에는 부르는 곳 없는 loadAll 한 줄만');
+});
+
+// 요청 4954(12/29): 사업 화면은 보고에 붙은 자료만 받는다 — 업무 자료 화면이 받아 둔 한 벌이 있으면 그것을 쓴다.
+test('사업 화면의 자료: 보고에 붙은 것만 가벼운 칸으로 받고, 다시 들어오면 판이 같을 때 판 하나로 끝난다', async () => {
+  const w = world(); for (let i = 0; i < 30; i++) w.find(D, i).meeting_id = uid(i % 6);
+  const read = () => readReportDocuments(w.rt.api, WS), truth = () => w.docTruth().filter(d => d.meeting_id).map(d => d.id);
+  const meetings = await w.meets(); w.take();
+  const documents = await read(); let log = w.take();
+  assert.equal(log.length, 1); assert.match(log[0].path, /&meeting_id=not\.is\.null&/); assert.doesNotMatch(log[0].path, /_mark/);
+  assert.deepEqual(documents.map(d => d.id), truth()); assert.deepEqual(Object.keys(documents[0]).sort(), ATTACHED_FIELDS.split(',').filter(f => f in documents[0]).sort());
+  assert.ok(!('description' in documents[0]));
+  // 처음 다시 들어올 때만 판을 알려고 한 번 새로 받고(같으면 다시 그리지 않음), 그 뒤로는 판 하나.
+  const shown = {meetings, documents}; assert.equal(await readChangedReports(w.rt.api, WS, shown), null); assert.equal(w.take().length, 0, '방금 받았으면 묻지 않는다'); wait(5000);
+  assert.equal(await readChangedReports(w.rt.api, WS, shown), null); assert.deepEqual(names(w.take()).sort(), [D, S].sort());
+  wait(5000); assert.equal(await readChangedReports(w.rt.api, WS, shown), null); log = w.take(); assert.deepEqual(names(log), [S]); assert.deepEqual(log[0].options.body.p_lists, ['meetings', 'documents']);
+  // 다른 기기에서 붙은 자료의 제목을 고치고 하나를 떼면 새 묶음, 붙지 않은 자료만 바뀌면 다시 그리지 않는다.
+  wait(5000); w.find(D, 3).title = '고친 자료'; w.find(D, 4).meeting_id = null;
+  const got = await readChangedReports(w.rt.api, WS, shown); assert.equal(got.meetingsChanged, false); assert.deepEqual(got.documents.map(d => d.id), truth()); assert.equal(got.documents.find(d => d.id === uid(3)).title, '고친 자료');
+  wait(5000); w.find(D, 45).title = '붙지 않은 자료'; assert.equal(await readChangedReports(w.rt.api, WS, got), null);
+  // 업무 자료 화면이 전부 받아 둔 뒤에는 그 한 벌(더 묻지 않고 판만).
+  await w.docs(); w.take(); wait(5000); assert.equal((await read()).length, w.docTruth().length); assert.deepEqual(names(w.take()), [S]);
+  // 판을 모르는 서버면 다시 들어올 때 손대지 않는다.
+  const old = world({marks: false}), was = {meetings: await old.meets(), documents: await readReportDocuments(old.rt.api, WS)}; old.take(); wait(5000);
+  assert.equal(await readChangedReports(old.rt.api, WS, was), null);
 });

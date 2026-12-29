@@ -116,7 +116,7 @@ test('화면: org-quiet.js가 줄의 유일한 renderer, 기기 저장·AI 없�
   assert.doesNotMatch(prof, /data-ps-quiet|viewPrefs/);
   const team = readFileSync(new URL('../app/suborganizations.js', import.meta.url), 'utf8');
   assert.match(team, /prefs\.set\('quiet_weeks',w,\{rejectable:true\}\)/);
-  assert.match(team, /import\('\.\/org-quiet\.js'\)\.then\(\(\{mountOrgQuiet\}\)=>mountOrgQuiet\(soQuietEl,\{rt\}\)/);
+  assert.match(team, /import\('\.\/org-quiet\.js'\)\.then\(\(\{mountOrgQuiet\}\)=>mountOrgQuiet\(soQuietEl,\{rt,mine\}\)/);
   assert.match(team, /placeQuiet\(box,pk\)/);
   // 같은 계산을 쓰는 다른 화면이 없다(조직 관리 한 곳).
   for (const f of readdirSync(new URL('../app/', import.meta.url)).filter(f => /\.(js|mjs)$/.test(f) && !/^org-quiet/.test(f) && f !== 'suborganizations.js')) {

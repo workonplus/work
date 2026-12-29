@@ -1,6 +1,6 @@
 import {waitHtml, waitInlineHtml, emptyHtml} from './wait-state.js';
 import {fitHeight} from './auto-grow.js'; // UI-줄입력늘어나기: 할 일 제목 칸은 열자마자 글 전체가 보이게
-import {reportLink} from './link-state.js'; // UI-앱안알림 2단계: Google 연결 끊김을 맨 위 알림 줄로
+import {reportGoogle} from './link-state.js'; // UI-앱안알림 2단계: Google 연결 끊김·권한 빠짐을 맨 위 알림 줄로
 import {holdToast as kptuHoldToast,askConfirm,notify} from './small-notice.js'; // UI-작은알림자리: #toast도 위쪽·2초·올려 두면 멈춤(시계 하나)
 import './enter-save.js'; // UI-엔터저장: shared Enter-to-save rule for the data-enter-save roots below
 import {dueGroup, taskDueHtml, taskLineHtml} from './task-due.mjs'; // TASK-내일칸: 기한 묶음(지남·오늘·내일·일주일 안·나중·기한 없음) 하나
@@ -100,8 +100,16 @@ function paintNewFiles(task){if(!newFiles)return;newFiles.show(false);if(task)re
 // 있는 할 일 수정: 옆 칸(PC)은 닫을 때 저절로 저장되지만 폰 창은 아니다(기능 점검 12/28) — 메모·제목을 고친 채 ✕·Esc·뒤로가기면 같은 말로 한 번 묻는다
 // (공용 mobile-modal-history.js guard). 고친 것이 없으면 묻지 않는다. 새 할 일의 × 단추는 그대로.
 let escAsking=false,editCloseAsk=null;
-function guardEditClose(m){const make=window.KPTUMobileModalHistory?.guard;if(make)editCloseAsk||=make(m,{dirty:()=>!!editing&&!isDocked()&&!editorSaving&&editorDirty(),close:closeEditor,ask:()=>askConfirm(m.querySelector('[data-gt-close]'),{text:'쓰던 내용을 저장하지 않고 닫을까요?',ok:'닫기',cancel:'계속 쓰기',danger:true})})}
-function askEditClose(){return editCloseAsk?editCloseAsk():closeEditor()}
+function guardEditClose(m){const make=window.KPTUMobileModalHistory?.guard;if(make)editCloseAsk||=make(m,{dirty:unsaved,close:closeEditor,ask:()=>askLose(m)})}
+// guard가 창보다 늦게 와도 닫을 때 묻는다
+const unsaved=()=>!!editing&&!isDocked()&&!editorSaving&&editorDirty();
+const askLose=m=>askConfirm(m.querySelector('[data-gt-close]'),{text:'쓰던 내용을 저장하지 않고 닫을까요?',ok:'닫기',cancel:'계속 쓰기',danger:true});
+async function askEditClose(){
+  const m=document.querySelector('#gtTaskModal');if(m)guardEditClose(m);
+  if(editCloseAsk)return editCloseAsk();
+  if(m&&unsaved()){const seq=editorSeq;if(!await askLose(m)||seq!==editorSeq)return false}
+  closeEditor();return true;
+}
 async function requestEscClose(){
   const m=document.querySelector('#gtTaskModal');if(!m||m.classList.contains('hidden')||escAsking)return;
   if(editing&&!isDocked()){void askEditClose();return}
@@ -744,8 +752,9 @@ function setFresh(state=''){const el=document.querySelector('#gtTaskSection [dat
 function setSync(text='',failed=false,retry=false){const el=document.querySelector('#gtTaskSection [data-gt-sync]');if(!el)return;el.textContent=text;if(text)el.closest('.gt-head-left')?.classList.remove('hidden');el.style.color=failed?'var(--kptu-danger)':'';if(retry)appendRetry(el)}
 // action=overview combines status and tasks. An older google-tasks Edge answers "Unknown action", so fall back to status then tasks.
 // UI-앱안알림 2단계: 할 일 읽기가 끝날 때마다 Google 연결 상태를 맨 위 알림 줄에 알린다(link-state.js, 새 요청 없음).
-// needs_reconnect면 끊김, 권한이 확인되면(authorized) 풀림. 연결한 적 없음(connected:false)은 끊김이 아니다.
-async function fetchOverview(fresh=false,expectedSessionEpoch=null){const d=await fetchOverviewRaw(fresh,expectedSessionEpoch);if(d?.needs_reconnect===true)reportLink('google',true);else if(d?.authorized===true||d?.connected===false)reportLink('google',false);return d}
+// '재인증' 오류 = 구글이 토큰 갱신을 거절(끊김), needs_reconnect = 할 일 권한 칸 빠짐, authorized = 풀림. 연결한 적 없음(connected:false)은 끊김이 아니다.
+// 통신 오류·시간 초과·사용량 제한은 알리지 않는다(켜지도 끄지도 않음).
+async function fetchOverview(fresh=false,expectedSessionEpoch=null){let d;try{d=await fetchOverviewRaw(fresh,expectedSessionEpoch)}catch(e){if(/재인증/.test(String(e?.message||e)))reportGoogle('tasks','expired');throw e}reportGoogle('tasks',d?.needs_reconnect===true?'scope':d?.authorized===true?'ok':d?.connected===false?'none':'');return d}
 async function fetchOverviewRaw(fresh=false,expectedSessionEpoch=null){const options={...(fresh?{singleFlight:false}:{}),...(expectedSessionEpoch==null?{}:{expectedSessionEpoch})};if(!overviewUnsupported){try{return await rt.api(endpoint('overview')+'&pending_scope=all',options)}catch(e){if(!(e?.status===400&&/Unknown action/i.test(String(e?.message||''))))throw e;overviewUnsupported=true}}const status=await rt.api(endpoint('status'),options);if(status?.needs_reconnect||status?.authorized===false)return {...status,tasks:[]};const d=await rt.api(endpoint('tasks')+'&pending_scope=all',options);return d?.needs_reconnect?{connected:true,authorized:false,needs_reconnect:true,warning:d.warning,tasks:[]}:{connected:true,authorized:true,needs_reconnect:false,error:d?.error,tasks:d?.tasks||[],pending_scope:d?.pending_scope}}
 // The overview contains Google task data but no link rows. Read only confirmed project/organization links through the existing owner-scoped RLS endpoint.
 async function readLinks(tasks){const ids=[...new Set(tasks.map(t=>t.id).filter(Boolean))],rows=[];for(let i=0;i<ids.length;i+=50){const query=ids.slice(i,i+50).map(encodeURIComponent).join(',');rows.push(...await rt.api(`/rest/v1/app_record_links?google_task_id=in.(${query})&status=eq.confirmed&select=google_task_id,project_id,organization_id,meeting_id,status`))}return rows}
@@ -889,6 +898,6 @@ async function deleteTask(task){
   if(stillCurrent(epoch,owner)){deletedTombstones.add(id);lastTasks=lastTasks.filter(t=>t.id!==id);cacheWrite(owner,lastTasks);tasksChanged()}
   return {ok:true};
 }
-window.KPTUGoogleTasks={connect,taskSaved,deleteTask,canAttach,attachFiles:openFiles,invalidateAfterCreate:()=>{linkedCache.clear();fetchedOwner='';},openEditor:(task=null,opts={})=>openEditor(task,opts),mountLinked,openLinkPicker,toggleTask,waitForPendingToggles:()=>Promise.allSettled([...pendingToggles.values()].map(p=>p.saving).filter(Boolean)),peekTasks,listTasks,readLinks,taskMeta,subscribe:fn=>{stateListeners.add(fn);return()=>stateListeners.delete(fn)},taskState:id=>({task:lastTasks.find(t=>t.id===id),place:settling.get(id)?.before}),showUnlinked:()=>{unlinkedOnly=true;renderTasks(lastTasks);const heading=document.querySelector('[data-gt-unlinked-heading]');heading?.focus({preventScroll:true});heading?.scrollIntoView({block:'start'})},dueDateKey,completedRecently,isOverdue};
+window.KPTUGoogleTasks={connect,recheckLink:()=>fetchOverview(true).then(()=>{},()=>{}),taskSaved,deleteTask,canAttach,attachFiles:openFiles,invalidateAfterCreate:()=>{linkedCache.clear();fetchedOwner='';},openEditor:(task=null,opts={})=>openEditor(task,opts),mountLinked,openLinkPicker,toggleTask,waitForPendingToggles:()=>Promise.allSettled([...pendingToggles.values()].map(p=>p.saving).filter(Boolean)),peekTasks,listTasks,readLinks,taskMeta,subscribe:fn=>{stateListeners.add(fn);return()=>stateListeners.delete(fn)},taskState:id=>({task:lastTasks.find(t=>t.id===id),place:settling.get(id)?.before}),showUnlinked:()=>{unlinkedOnly=true;renderTasks(lastTasks);const heading=document.querySelector('[data-gt-unlinked-heading]');heading?.focus({preventScroll:true});heading?.scrollIntoView({block:'start'})},dueDateKey,completedRecently,isOverdue};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>boot().catch(console.error),{once:true});else boot().catch(console.error);
 })();

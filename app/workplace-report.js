@@ -48,9 +48,9 @@ function reportNotice(e,text,check=false){if(!reportCurrent(e))return;const st=d
 function reportBusy(on){document.querySelector('#warSaveDraft').disabled=on;document.querySelector('#warFinalize').disabled=on}
 async function checkReport(e){const key=reportKey(e),a=reportAttempts.get(key);if(!a||a.pending||a.reading||!reportCurrent(e))return;a.reading=true;const current=()=>reportCurrent(e)&&reportAttempts.get(key)===a;try{const rows=await api(reportPath(e),{expectedSessionEpoch:e.scope.epoch,singleFlight:false});if(!current())return;const row=reportRow(e,rows,a.body);Object.assign(editingReport,row);reports=reports.map(r=>r.id===row.id&&r.organization_id===e.orgId?structuredClone(row):r);reportAttempts.delete(key);reportNotice(e,'제출한 주간 보고는 확인했습니다. 현재 입력은 남겨두었습니다.')}catch{if(current())reportNotice(e,'저장 결과를 아직 확인하지 못했어요. 입력을 유지했으며 다시 저장하지 않았어요.',true)}finally{a.reading=false}}
 async function load(){
-  const orgId=currentOrgId,view=reportView,scope=reportScope(),read=++reportRead;if(!orgId)return;
+  const orgId=currentOrgId,scope=reportScope(),read=++reportRead;if(!orgId)return;
   const rows=await api(`/rest/v1/app_suborganization_weekly_reports?organization_id=eq.${encodeURIComponent(orgId)}&select=*&order=week_of.desc&limit=30`,{expectedSessionEpoch:scope?.epoch??null,singleFlight:false});
-  if(read!==reportRead||view!==reportView||orgId!==currentOrgId||(scope&&!reportSameScope(scope)))return;
+  /* 읽는 사이 화면만 옮겼다 온 것(reportView)은 거르지 않는다 — 같은 조직의 목록이고, 거르면 기다림이 남는다 */if(read!==reportRead||orgId!==currentOrgId||(scope&&!reportSameScope(scope)))return;
   if(!Array.isArray(rows)||rows.some(r=>r.organization_id!==orgId))throw new Error('주간 보고 목록을 확인하지 못했어요.');reports=rows;render();
 }
 
@@ -87,14 +87,22 @@ async function saveReport(finalize){
   finally{a.pending=false;a.finish();if(e.request===a&&reportCurrent(e))reportBusy(false)}
 }
 
-function select(id){if(!id)return;if(id!==currentOrgId){reportView++;modal(false)}currentOrgId=id;install();load().catch(console.error)}
+// CC151-B: 이 목록은 조직 상세 맨 아래 작은 탭 [이전 요약] 안이라, 그 자리가 화면 가까이 왔을 때 읽는다. 그 전에는 앞 조직의 목록을 남기지 않는 빈 칸이고, 기다림은 읽기 시작할 때 그린다(미리 그리면 맨 위 진행 선이 끝없이 돈다).
+function select(id){
+  if(!id)return;
+  if(id!==currentOrgId){reportView++;reportRead++;modal(false);reports=[];install();document.querySelector('#warReports')?.replaceChildren()}
+  currentOrgId=id;install();
+  const read=()=>{if(id!==currentOrgId)return;const box=document.querySelector('#warReports');if(box&&!box.childElementCount)box.innerHTML=globalThis.KPTUWait?.waitHtml?.({rows:2})||'';load().catch(err=>{console.error(err);if(id===currentOrgId&&!reports.length)failed()})};
+  import('./photo-queue.mjs').then(({whenNear})=>whenNear(document.querySelector('#wdMoreSec'),read,'600px 0px')).catch(read);
+}
+function failed(){const box=document.querySelector('#warReports');if(box)box.innerHTML=globalThis.KPTUWait?.failHtml?.({retry:'data-war-retry'})||'주간 보고를 불러오지 못했어요.'}
 function bind(){
   window.addEventListener('kptu:session-changed',()=>{if(reportSameScope(reportObservedScope))return;reportObservedScope=null;reportAttempts.clear();reportView++;reportRead++;modal(false);editingReport=null;reports=[];currentOrgId=null;document.querySelector('#warSummary').value='';document.querySelector('#warDetail').value=''});
   window.addEventListener('kptu:view-changed',()=>{reportView++;modal(false)});
   window.addEventListener('kptu:dialog-closed',event=>{if(['warDraftModal','wdModal'].includes(event.detail?.modal?.id)){reportSequence++;reportEditor=null}});
 
   window.addEventListener('kptu:workplace-detail-rendered',event=>select(event.detail?.id));
-  document.addEventListener('click',event=>{const button=event.target.closest?.('[data-war-detail]');if(button)detail(button.dataset.warDetail)});
+  document.addEventListener('click',event=>{const button=event.target.closest?.('[data-war-detail]');if(button)detail(button.dataset.warDetail);else if(event.target.closest?.('[data-war-retry]'))load().catch(err=>{console.error(err);failed()})});
 }
 async function init(){
   if(!(await rt.session.ensure()))return;

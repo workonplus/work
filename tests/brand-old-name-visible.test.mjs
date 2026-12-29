@@ -96,7 +96,7 @@ test('로그인 돌아가기 화면·공개 페이지·폰 앱 글자에는 옛 
     for (const t of literals(read(p))) if (OLD_NAME.test(t) && !/^"(?:Pictures|Movies)\/노조\+\/"$|^"노조\+"$/.test(t)) bad.push(`${p}: ${t}`);
   }
   assert.deepEqual(bad, []);
-  assert.match(read('app/native-callback.html'), /<title>WORK ON\+ 로그인<\/title>/);
+  assert.match(read('app/native-callback.html'), /<title>복둥닷컴 로그인<\/title>/);
 });
 
 test('폰 앱 뒤에서 올리기 알림은 노조 색 낱말(사업 보고) 없이 쓴다', () => {

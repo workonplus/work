@@ -850,11 +850,25 @@ class WidgetSession(
             val (url, body) = ask.build(ws)
             if (body != null) headers["Content-Type"] = "application/json"
             ask.prefer?.let { headers["Prefer"] = it }
-            val r = send(WidgetRequest(ask.method, url, headers, body))
+            val r = send(WidgetRequest(ask.method, url, headers, body, slow = ask.slow))
             if (r.status == 401) return null
             PhotoPeopleRules.Reply(r.status, r.body).also { it.sent = url.length + (body?.length ?: 0) + r.body.length }
         } catch (_: IOException) {
             PhotoPeopleRules.Reply(PhotoPeopleRules.NETWORK, null)
+        }
+    }
+
+    /**
+     * 원드라이브 사진의 작은 그림 하나를 Microsoft에서 바로 받는다(요청 #5404). 주소는 photo-urls가 준 짧게 사는 것이고, 로그인 머리글은 싣지 않는다.
+     * 그림은 부른 쪽 메모리에만 있다.
+     */
+    fun driveThumb(url: String): PhotoPeopleDriveRules.Thumb {
+        if (!BackDownRules.isDirectUrl(url)) return PhotoPeopleDriveRules.Thumb.Gone
+        return try {
+            val r = http.direct(url, 0, PhotoPeopleDriveRules.THUMB_BYTES - 1)
+            if ((r.status == 200 || r.status == 206) && r.bytes.isNotEmpty()) PhotoPeopleDriveRules.Thumb.Got(r.bytes) else PhotoPeopleDriveRules.Thumb.Gone
+        } catch (e: IOException) {
+            if (e.message == "too_long") PhotoPeopleDriveRules.Thumb.Gone else PhotoPeopleDriveRules.Thumb.Network
         }
     }
 

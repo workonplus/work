@@ -3,11 +3,10 @@ import { test } from 'node:test';
 import { existsSync, readFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
 
-// WORK ON+ 아이콘(2026-11-21 07:35 사용자 확정: 표장 A 'W를 품은 원'에 + 를 단 판, S67-60. 어두운 둥근 네모 + 밝은 원 + 원 안 W 선
-// + 원 테두리 위에 가운데를 둔 +: 원 밖은 밝게, 원 안은 어둡게):
-// PNG 크기·바탕색·maskable 안전 영역·SVG·같은 그림을 쓰는 자리를 확인한다. 그림은 scripts/app-icon/build-app-icons.py가 만든다.
+// 앱 기본 아이콘(2026-12-29 사용자 결정 BRAND-복둥닷컴: 강아지 그림 00 + 먹색 바탕, 얼굴은 칸 폭의 86%, 32px 이하는 조금 크게):
+// PNG 크기·바탕색·얼굴 폭·maskable 안전 영역·SVG·같은 그림을 쓰는 자리를 확인한다. 그림은 scripts/app-icon/build-app-icons.py가 만든다.
 const icon = name => readFileSync(new URL(`../app/${name}`, import.meta.url));
-const DARK = [0x22, 0x26, 0x2B], LIGHT = [0xF3, 0xF1, 0xEA];
+const INK = [0x2b, 0x2f, 0x36], FUR = [250, 244, 232];
 const repo = name => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
 
 function decode(buf) {
@@ -41,75 +40,72 @@ test('PNG 크기와 종류: 16·32·48·180·192·512·maskable 192·512', () =>
     assert.deepEqual([img.w, img.h], [size, size], name);
   }
 });
-test('둥근 모양은 모서리가 비어 있고, 180과 maskable은 모서리까지 어두운 바탕으로 꽉 찬다', () => {
+// 바탕(먹색)이 아닌 불투명한 점들의 네모와 가운데에서 가장 먼 거리. 눈·코도 어둡지만 얼굴 안쪽이라 네모에 영향이 없다.
+function faceBox(img) {
+  let x0 = img.w, x1 = 0, far = 0, bright = 0;
+  const c = (img.w - 1) / 2;
+  for (let y = 0; y < img.h; y++) for (let x = 0; x < img.w; x++) {
+    const p = img.px(x, y);
+    if (p.length === 4 && p[3] < 200) continue;
+    if (p[0] < 120) continue; // 바탕과 털 사이 섞인 점은 뺀다
+    x0 = Math.min(x0, x); x1 = Math.max(x1, x); far = Math.max(far, Math.hypot(x - c, y - c));
+    if (near(p, FUR, 30)) bright++;
+  }
+  return { width: (x1 - x0 + 1) / img.w, centre: (x0 + x1) / 2 - c, far: far / img.w, bright: bright / (img.w * img.w) };
+}
+test('둥근 모양은 모서리가 비어 있고, 180과 maskable은 모서리까지 먹색 바탕으로 꽉 찬다', () => {
   for (const s of [16, 32, 48, 192, 512]) {
     const img = decode(icon(`icons/app-icon-${s}.png`));
     assert.equal(img.px(0, 0)[3], 0, `${s} 모서리 투명`);
-    assert.ok(near(img.px(Math.floor(s * 0.08), Math.floor(s * 0.5)).slice(0, 3), DARK) || s <= 16, `${s} 가장자리 안쪽 어두운 바탕`);
+    assert.ok(near(img.px(s / 2, Math.floor(s * 0.03)).slice(0, 3), INK), `${s} 위 가운데 먹색 바탕`);
   }
   for (const n of ['180', 'maskable-192', 'maskable-512']) {
     const img = decode(icon(`icons/app-icon-${n}.png`));
-    for (const [x, y] of [[0, 0], [img.w - 1, 0], [0, img.h - 1], [img.w - 1, img.h - 1]]) assert.ok(near(img.px(x, y), DARK, 1), `${n} 모서리 어두운 바탕`);
+    for (const [x, y] of [[0, 0], [img.w - 1, 0], [0, img.h - 1], [img.w - 1, img.h - 1]]) assert.ok(near(img.px(x, y), INK, 1), `${n} 모서리 먹색 바탕`);
   }
 });
-test('maskable: 밝은 원과 + 가 전부 가운데 80% 원(반지름 0.4) 안에 있다', () => {
+test('강아지 얼굴은 가운데에 칸 폭의 86%쯤, 16·32px은 더 크게', () => {
+  for (const s of [48, 180, 192, 512]) {
+    const f = faceBox(decode(icon(`icons/app-icon-${s}.png`)));
+    assert.ok(f.width > 0.82 && f.width < 0.89, `${s} 폭 ${f.width}`);
+    assert.ok(Math.abs(f.centre) <= Math.max(1, s * 0.01), `${s} 가운데 ${f.centre}`);
+    assert.ok(f.bright > 0.2, `${s} 밝은 털`);
+  }
+  for (const s of [16, 32]) assert.ok(faceBox(decode(icon(`icons/app-icon-${s}.png`))).width > 0.9, `${s}`);
+});
+test('maskable: 얼굴이 전부 가운데 80% 원(반지름 0.4) 안에 있다', () => {
   for (const n of ['192', '512']) {
-    const img = decode(icon(`icons/app-icon-maskable-${n}.png`)), c = (img.w - 1) / 2, limit = img.w * 0.4;
-    let light = 0;
-    for (let y = 0; y < img.h; y++) for (let x = 0; x < img.w; x++) {
-      if (!near(img.px(x, y), LIGHT, 40)) continue;
-      light++;
-      assert.ok(Math.hypot(x - c, y - c) <= limit + 1, `${n} (${x},${y}) 안전 영역 밖`);
-    }
-    assert.ok(light > img.w * img.w * 0.2, '밝은 원이 그려져 있다');
+    const f = faceBox(decode(icon(`icons/app-icon-maskable-${n}.png`)));
+    assert.ok(f.far <= 0.402, `${n} 가장 먼 점 ${f.far}`);
+    assert.ok(f.width > 0.74, `${n} 폭 ${f.width}`);
   }
 });
-test('표장 자리: 원 안은 밝고, W 선(꼭짓점·가운데 봉우리)은 어둡고, + 는 원 밖 밝음·원 안 어두움, 원 밖은 바탕. 탭 크기에서도 원과 W가 보인다', () => {
-  const big = decode(icon('icons/app-icon-512.png')), k = 512 / 64, at = (x, y) => big.px(Math.round(x * k), Math.round(y * k)).slice(0, 3);
-  assert.ok(near(at(32, 16), LIGHT), '원 위쪽 안은 밝음');
-  assert.ok(near(at(32, 48), LIGHT), '원 아래쪽 안은 밝음');
-  for (const [x, y] of [[19, 27], [25, 42], [32, 30], [39, 42], [45, 27], [22, 34.5]]) assert.ok(near(at(x, y), DARK), `W 선 (${x},${y}) 어두움`);
-  for (const [x, y] of [[47.6, 12], [52, 16.4], [50.5, 16.4]]) assert.ok(near(at(x, y), LIGHT), `+ 원 밖 (${x},${y}) 밝음`);
-  for (const [x, y] of [[47.6, 20.8], [43.2, 16.4], [46, 16.4]]) assert.ok(near(at(x, y), DARK), `+ 원 안 (${x},${y}) 어두움`);
-  assert.ok(near(at(52, 11), DARK) && near(at(43, 12), DARK), '+ 팔 사이 원 밖은 바탕');
-  assert.ok(near(at(32, 6), DARK) && near(at(6, 32), DARK), '원 밖은 바탕');
-  for (const s of [16, 32]) {
-    const img = decode(icon(`icons/app-icon-${s}.png`));
-    let light = 0, dark = 0;
-    for (let py = 0; py < s; py++) for (let px = 0; px < s; px++) {
-      const p = img.px(px, py);
-      if (p[3] < 200) continue;
-      if (near(p.slice(0, 3), LIGHT, 60)) light++;
-      if (near(p.slice(0, 3), DARK, 40)) dark++;
-    }
-    // S67-60: 탭 판도 원 반지름 22 그대로(+ 가운데가 원 테두리 위에 있어야 함, 굵기만 굵게) — 원 넓이 37% 중 W를 뺀 밝은 칸이 20% 이상.
-    assert.ok(light >= s * s * 0.2 && dark >= s, `${s} 원과 W가 보임`);
-  }
-});
-test('SVG: 고정 색 2개, 글자 없이 원·W 선·+ 만, 32px 이하에서 굵은 판으로 바뀌며 외부 자원이 없다', () => {
+test('SVG: 먹색 바탕 + 색 면으로 옮긴 얼굴, 32px 이하에서 얼굴만 커지고, 가볍고 외부 자원이 없다', () => {
   const svg = icon('app-icon.svg').toString('utf8');
-  for (const c of ['#22262B', '#F3F1EA']) assert.ok(svg.includes(c), c);
-  assert.ok(svg.includes('aria-label="WORK ON+"'));
-  assert.ok(!/노동조합|노조|웹2|<text|font-family/.test(svg), '옛 이름·글꼴 글자 없음');
-  assert.ok(svg.includes('<rect width="64" height="64" rx="14" fill="#22262B"/>'), '바탕은 시안 그대로');
-  const line = 'fill="none" stroke-linecap="round" stroke-linejoin="round"';
-  assert.ok(svg.includes(`<circle cx="32" cy="32" r="22" fill="#F3F1EA"/><path d="M19 27l6 15 7-12 7 12 6-15" ${line} stroke="#22262B" stroke-width="5"/>`), '원·W는 시안 수치 그대로');
-  assert.ok(svg.includes(`<path d="M47.6 11.1v10.6M42.3 16.4h10.6" ${line} stroke="#F3F1EA" stroke-width="3.1"/><path d="M47.6 11.1v10.6M42.3 16.4h10.6" ${line} stroke="#22262B" stroke-width="3.1" clip-path="url(#workon-ring)"/>`), '+ 는 시안 수치 그대로, 원 안 부분만 어둡게 다시 그림');
-  assert.ok(svg.includes('<clipPath id="workon-ring"><circle cx="32" cy="32" r="22"/></clipPath>'), '+ 를 자르는 원은 그려진 원과 같다');
-  assert.equal((svg.match(/clip-path="url\(#workon-ring\)"/g) || []).length, 2, '보통 판·탭 판 모두 + 를 원으로 자름');
-  assert.ok(svg.includes('@media (max-width:32px){.full{display:none}'));
-  assert.equal((svg.match(/class="full"/g) || []).length, 1); assert.equal((svg.match(/class="tab"/g) || []).length, 1);
-  assert.ok(!/prefers-color-scheme|currentColor|<image|href=|data:/.test(svg), '색은 화면 테마를 따르지 않고 외부 자원 없음');
-  const light = readFileSync(new URL('../app/brand/mark-light.svg', import.meta.url), 'utf8');
-  assert.ok(light.includes('<rect width="64" height="64" rx="14" fill="#F3F1EA"/>') && light.includes('r="22" fill="#22262B"') && light.includes('stroke="#F3F1EA" stroke-width="5"'), '밝은 판: 바탕 #F3F1EA, 원 #22262B, W #F3F1EA');
-  assert.ok(light.includes('stroke="#22262B" stroke-width="3.1"/>') && light.includes('stroke="#F3F1EA" stroke-width="3.1" clip-path="url(#workon-ring)"'), '밝은 판 + : 원 밖 #22262B, 원 안 #F3F1EA');
+  assert.ok(svg.includes('aria-label="복둥닷컴"'));
+  assert.ok(svg.includes('<rect width="64" height="64" rx="14" fill="#2b2f36"/>'), '바탕과 모서리 비율은 앞 아이콘과 같음');
+  assert.match(svg, /@media \(max-width:32px\)\{\.face\{transform:translate\(32px,32px\) scale\(1\.1\d\d\)/);
+  assert.equal((svg.match(/<path /g) || []).length, 6);
+  assert.ok(Buffer.byteLength(svg) < 9 * 1024, `첫 화면에 받는 그림이라 가볍게: ${Buffer.byteLength(svg)}바이트`);
+  assert.ok(!/prefers-color-scheme|currentColor|<image|href=|data:|<text|font-family/.test(svg), '색은 화면 테마를 따르지 않고 외부 자원·글꼴 없음');
 });
-test('같은 그림: 공유 페이지 파비콘·공개 소개 로고·안드로이드 적응형 아이콘·알림 작은 그림', () => {
+test('고르는 작은 그림 일곱: 128px, 02만 바탕까지 그려져 있고 나머지는 모서리가 투명', () => {
+  for (const n of ['00', '01', '02', '03', '04', '05', '06']) {
+    const buf = icon(`icons/faces/${n}-128.png`);
+    assert.deepEqual([buf.readUInt32BE(16), buf.readUInt32BE(20)], [128, 128], n);
+    assert.equal(buf.includes('tRNS'), n !== '02', `${n} 투명 칸`);
+    assert.ok(buf.length < 14 * 1024, `${n} ${buf.length}바이트`);
+  }
+});
+test('같은 그림: 공유 페이지 파비콘, 공개 소개 로고(02 그림 고정)', () => {
   const svg = icon('app-icon.svg').toString('utf8');
   assert.equal(repo('favicon.svg'), svg, '저장소 맨 위 favicon.svg(공유 페이지)는 앱 아이콘과 같다');
-  const logo = decode(readFileSync(new URL('../about/nojoplus-logo-120.png', import.meta.url)));
+  const logo = decode(readFileSync(new URL('../about/logo-120.png', import.meta.url)));
   assert.deepEqual([logo.w, logo.h], [120, 120]);
-  assert.ok(near(logo.px(60, 30).slice(0, 3), LIGHT) && near(logo.px(60, 4).slice(0, 3), DARK), '공개 페이지 로고도 표장 A');
+  assert.ok(near(logo.px(3, 3).slice(0, 3), [254, 242, 224]) && near(logo.px(116, 116).slice(0, 3), [254, 242, 224]), '공개 페이지·구글 로그인 로고는 크림 바탕 강아지 선 그림(2026-12-29 사용자 결정, 앱 아이콘과 다름)');
+});
+// 폰 앱 그림은 폰 앱 새 판에서 따로 바꾼다(BRAND-복둥닷컴 ④, android-app). 그때까지는 지금 그림이 깨지지 않았는지만 본다.
+test('안드로이드 적응형 아이콘·알림 작은 그림', () => {
   const adaptive = repo('android-app/app/src/main/res/drawable-anydpi/app_icon.xml');
   assert.ok(adaptive.includes('<adaptive-icon') && adaptive.includes('@color/app_icon_bg') && adaptive.includes('<monochrome>'));
   assert.ok(adaptive.includes('android:pathData="M19 27l6 15 7-12 7 12 6-15"') && adaptive.includes('android:fillColor="#F3F1EA"'), '안드로이드 앞 그림: 밝은 원 + W 선');
@@ -122,8 +118,8 @@ test('같은 그림: 공유 페이지 파비콘·공개 소개 로고·안드로
   assert.ok(push.includes('android:fillType="evenOdd"') && push.includes('#FFFFFFFF') && !/fillColor="#(?!FFFFFFFF)/.test(push), '알림 작은 그림: 흰 한 색 원 + W 비움');
   assert.ok(existsSync(new URL('../scripts/app-icon/nojoplus-j10.svg', import.meta.url)), '옛 노동조합+ 아이콘(J10)은 나중 노조+ 앱을 위해 남김');
 });
-test('manifest 이름은 WORK ON+고 아이콘 주소에 새 판 번호가 붙는다', () => {
+test('manifest 이름은 복둥닷컴이고 아이콘 주소에 새 판 번호가 붙는다', () => {
   const m = JSON.parse(icon('windows-manifest.json').toString('utf8'));
-  assert.equal(m.name, 'WORK ON+'); assert.equal(m.short_name, 'WORK ON+');
-  for (const i of m.icons) assert.ok(i.src.includes('?v=20261121-workonplus'), i.src);
+  assert.equal(m.name, '복둥닷컴'); assert.equal(m.short_name, '복둥닷컴');
+  for (const i of m.icons) assert.ok(i.src.includes('?v=20261229-bokdoong'), i.src);
 });

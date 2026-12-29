@@ -478,19 +478,22 @@ export function openNoteWindow({text = '', title = '새 노트', rt = window.KPT
 // title: the note's title (the title box sits above the text, as in the new-note window). folder: {label(), open(trigger), get(), watch(fn), close()}
 // (note-folder-pick.js) with the note's folder now, shown as [폴더 ▾] right of the title box.
 // save(value, text, {title, folder}) → Promise<{ok, message}> is the note screen's own save (it keeps the window open: keepOpen); it writes the title
-// with the text and the folder when it changed. attach: {getBatch, isBusy} for [📎 첨부] (files saved with the text). onClose({value, saved, changed}).
-export function openNoteEditWindow({value, photos, files: edFiles = null, save, title = '', folder = null, attach = null, blocks = null, noteLinks = null, calendar = true, tasks = null, spot = null, backKeeps = false, onClose = () => {}} = {}) {
-  let handle = null, savedTitle = title, savedFolder = folder?.get?.() || null;
+// with the text and the folder when it changed. server: {value, title, more()} — 작은 칸에서 고치던 안 저장된 글을 들고 열릴 때 서버에 있는 글·제목과, 창에 안 보이는
+// 안 저장된 것(꼬리표). [저장] 켜짐(SAVE1)만 여기에 견준다. attach: {getBatch, isBusy} for [📎 첨부] (files saved with the text). onClose({value, saved, changed}).
+export function openNoteEditWindow({value, photos, files: edFiles = null, save, title = '', folder = null, attach = null, blocks = null, noteLinks = null, calendar = true, tasks = null, spot = null, backKeeps = false, server = null, onClose = () => {}} = {}) {
+  let handle = null, savedTitle = title, serverTitle = server?.title ?? title, savedFolder = folder?.get?.() || null;
   const head = titleRow({value: title, folder, placeholder: '제목'});
   head.input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); handle?.editor?.focus(); } });
-  const files = attach ? attachRow({id: 'edwNoteEditAttach', getBatch: attach.getBatch, isBusy: attach.isBusy, going: attach.going || null, say: message => handle?.say(message), existing: true}) : null;
+  const files = attach ? attachRow({id: 'edwNoteEditAttach', getBatch: attach.getBatch, isBusy: attach.isBusy, going: attach.going || null, say: message => { handle?.say(message); handle?.touched(); }, existing: true}) : null;
+  head.input.addEventListener('input', () => handle?.touched()); folder?.watch?.(() => handle?.touched());
+  const moved = () => (files?.pending() || 0) > 0 || (!!folder && (folder.get() || null) !== savedFolder);
   const links = noteLinks || windowNoteLinks({});
   const extra = () => ({title: head.input.value, folder: folder ? (folder.get() || null) : undefined});
   handle = openEdWindow({title: '큰 창에서 수정', doc: value, keepOpen: true, backKeeps, limit: NOTE_TEXT_MAX, head: head.row, foot: files?.node || null, shortcuts: true, photos, files: edFiles, blocks, noteLinks: links, calendar, tasks, spot,
-    dirty: () => (files?.pending() || 0) > 0 || head.input.value !== savedTitle || (!!folder && (folder.get() || null) !== savedFolder), placeholder: '노트 본문을 쓰세요',
+    dirty: () => moved() || head.input.value !== savedTitle, server: {value: server?.value || null, unsaved: () => moved() || head.input.value !== serverTitle || !!server?.more?.()}, placeholder: '노트 본문을 쓰세요',
     save: {aria: '노트 저장', run: async ({value: next, text}) => {
       const sent = extra(), result = await save(next, text, sent);
-      if (result?.ok) { savedTitle = sent.title; if (folder) savedFolder = sent.folder || null; }
+      if (result?.ok) { savedTitle = serverTitle = sent.title; if (folder) savedFolder = sent.folder || null; }
       return result;
     }},
     onClose: result => { folder?.close?.(); files?.sent?.destroy(); onClose(result); }});
