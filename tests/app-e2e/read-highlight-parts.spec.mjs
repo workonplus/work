@@ -194,11 +194,11 @@ for (const [label, width, touch] of [['폰 412 손가락', 412, true], ['PC 1280
       expect(errors).toEqual([]);
     });
 
-    test('시사점 칸 [메모] → 칸 칠하고 메모 한 줄 · 다시 불러와도 그대로 · 메모 수정·삭제', async ({ page }) => {
+    test('시사점 칸 [메모] → 칸 칠하고 메모 한 줄 · 다시 불러와도 그대로 · 댓글 수정·삭제', async ({ page }) => {
       test.setTimeout(150000);
       const { errors, s } = await start(page, width);
       await pick(page, IMP_SEL, IMP_PICK, { touch });
-      await press(bar(page).getByRole('button', { name: '메모', exact: true }), touch);
+      await press(bar(page).getByRole('button', { name: '댓글', exact: true }), touch);
       const field = page.locator('#kptuAskField');
       await field.fill('시사점에 단 메모');
       await press(page.locator('.kptu-ask-actions').getByRole('button', { name: '저장' }), touch);
@@ -222,7 +222,7 @@ for (const [label, width, touch] of [['폰 412 손가락', 412, true], ['PC 1280
       await press(impZone(page).locator('.hl-memo-line'), touch);
       await expect(field).toHaveCount(0);
       await press(impZone(page).locator('.hl-memo-line [data-hl-memo-more]'), touch);
-      await press(page.locator('#rowMenu').getByRole('button', { name: '메모 수정' }), touch);
+      await press(page.locator('#rowMenu').getByRole('button', { name: '댓글 수정' }), touch);
       await expect(field).toHaveValue('시사점에 단 메모');
       await field.fill('고친 메모');
       await press(page.locator('.kptu-ask-actions').getByRole('button', { name: '저장' }), touch);
@@ -241,7 +241,7 @@ for (const [label, width, touch] of [['폰 412 손가락', 412, true], ['PC 1280
       } else await memoLine.click({ button: 'right' });
       const menu = page.locator('#rowMenu');
       await expect(menu).toBeVisible();
-      await press(menu.getByRole('button', { name: '메모 삭제' }), touch);
+      await press(menu.getByRole('button', { name: '댓글 삭제' }), touch);
       await expect.poll(() => s.memoDeletes.length).toBe(1);
       await expect(impZone(page).locator('.hl-memo-line')).toHaveCount(0);
       await expect(impZone(page).locator('mark.hl-mark')).toHaveText(IMP_PICK);
@@ -249,11 +249,11 @@ for (const [label, width, touch] of [['폰 412 손가락', 412, true], ['PC 1280
       expect(errors).toEqual([]);
     });
 
-    test('요약이 다시 만들어져 자리를 못 찾으면 형광펜·메모는 남고 안내 한 줄', async ({ page }) => {
+    test('요약이 다시 만들어져 자리를 못 찾으면 형광펜·댓글은 남고 안내 한 줄', async ({ page }) => {
       test.setTimeout(120000);
       const { errors, s } = await start(page, width);
       await pick(page, SUM_SEL, SUM_PICK, { touch });
-      await press(bar(page).getByRole('button', { name: '메모', exact: true }), touch);
+      await press(bar(page).getByRole('button', { name: '댓글', exact: true }), touch);
       await page.locator('#kptuAskField').fill('요약 메모');
       await press(page.locator('.kptu-ask-actions').getByRole('button', { name: '저장' }), touch);
       await expect.poll(() => s.memoPosts.length).toBe(1);
@@ -264,7 +264,7 @@ for (const [label, width, touch] of [['폰 412 손가락', 412, true], ['PC 1280
       await expect(sumZone(page).locator('p.nd-sum')).toHaveText(s.summary);
       await expect(sumZone(page).locator('mark.hl-mark')).toHaveCount(0);
       const lost = nd(page).locator('[data-nd-summary] [data-nd-hl-lost]');
-      await expect(lost).toHaveText('요약이 새로 만들어져 형광펜 1개 자리를 못 찾았어요 · 형광펜·메모는 밑줄 목록에 그대로 있어요');
+      await expect(lost).toHaveText('요약이 새로 만들어져 형광펜 1개 자리를 못 찾았어요 · 형광펜·댓글은 밑줄 목록에 그대로 있어요');
       expect(s.hlDeletes).toEqual([]);
       expect(s.memoDeletes).toEqual([]);
       expect(s.hl).toHaveLength(1);

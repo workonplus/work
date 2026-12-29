@@ -19,7 +19,7 @@ export function rowHtml(r, esc) {
     + '<span class="nw-bar" aria-hidden="true"></span><div class="nw-main">'
     + `<h4 class="nw-title"${r.titleLang ? ` lang="${esc(r.titleLang)}"` : ''}><button type="button" class="now-open" ${r.openAttr}="${esc(r.openId)}"${r.read === false ? ' data-unread' : ''}>${esc(r.title)}</button></h4>`
     + `<p class="nw-meta">${r.src ? `<span class="nw-src">${esc(r.src)}</span>` : ''}${r.badge ? `<span class="nw-badge">${esc(r.badge)}</span>` : ''}${tag}${r.time ? `<span class="nw-time">${esc(r.time)}</span>` : ''}${r.hit ? `<span class="now-hit">${esc(r.hit)}</span>` : ''}</p>`
-    + (r.memo ? `<p class="nw-memo"><span class="nm-k">메모</span>${esc(r.memo)}</p>` : '')
+    + (r.memo ? `<p class="nw-memo"><span class="nm-k">댓글</span>${esc(r.memo)}</p>` : '')
     + `</div>${star}${r.acts || ''}</article>`;
 }
 // 날짜 묶음 머리 + 흰 상자 안 줄들. 새 글(안 읽은 글)이 있으면 '오늘 · 새 글 6'.

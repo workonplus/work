@@ -187,7 +187,7 @@ test('690: 저장이 안 되면 그 칸 아래에 알리고 입력은 그대로'
   await expect(page.locator('#gtEditNotes')).toHaveValue('저장 안 될 메모');await expect(pane.locator('#gtTaskModal')).toBeVisible();
 });
 
-test('690: [완료]는 쓰던 메모를 저장한 뒤 완료하고 칸을 닫는다',async({page})=>{
+test('690: [완료]는 쓰던 댓글을 저장한 뒤 완료하고 칸을 닫는다',async({page})=>{
   const tasks=[task('a','2026-10-08')];
   const calls=await open(page,690,tasks);
   await page.locator('[data-gt-edit="a"]').click();await expect(page.locator('#gtDetailPane .aop-row')).toHaveCount(2);
