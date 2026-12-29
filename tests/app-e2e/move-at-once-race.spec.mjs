@@ -184,7 +184,9 @@ test('구글 드라이브 새 폴더(접힌 폴더 안): 번호가 오기 전에
   await expect(made).toHaveAttribute('data-photos-gf', 'G9'); await expect(made).not.toHaveAttribute('inert', '');
   await enter(page, gd(page, 'G9')); await expect(gd(page, 'G9')).toHaveClass(/ft-current/);
   await enter(page, gd(page, 'G1')); await expect.poll(() => shown(page)).toHaveLength(2); await expect(gd(page, 'G9')).toHaveCount(1);
+  await gd(page, 'G9').evaluate(el => { el.dataset.before = '1'; });
   s.old = null; old.open();
+  await expect(tree(page).locator('[data-before]')).toHaveCount(0); // 다시 읽은 목록으로 새로 그린 뒤에 누른다(그리는 사이 누르면 옛 칸이 사라진다)
   await expect(gd(page, 'G9')).toHaveCount(1);
   await pick(page, ['gd:q1']); await root(page).locator('[data-photos-act-move]').click();
   await sheetRow(page, '가상 하나').click(); await sheetRow(page, '가상 셋').click(); await sheetGo(page).click();
