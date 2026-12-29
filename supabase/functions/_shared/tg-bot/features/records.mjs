@@ -19,6 +19,7 @@ const FAIL = Object.freeze({
   NOT_FOUND: '찾는 기록이 없어요.',
   AREA_OFF: '앱 설정에서 이 영역이 꺼져 있어요.',
   WRITE_OFF: '아직 켜지지 않았어요(쓰기가 꺼져 있어요).',
+  DAY_FULL: '그날 일기가 가득 찼어요(20,000자).',
   BAD_INPUT: '글 모양이 맞지 않아요(너무 길거나 쓸 수 없는 글자).',
   DISCONNECTED: '연결이 끊겼어요. 앱 설정에서 다시 연결하세요.',
   UNKNOWN: '확인 못 했어요. 저장됐는지 앱에서 확인해 주세요.',
@@ -223,7 +224,7 @@ const commands = {
       const done = await ctx.tool('web2_work_line_add', { day, line: one });
       if (!done.ok) return text(`일지에 쓰지 못했어요. ${fail(done.code)}`);
       // 일지 줄은 봇으로 되돌릴 수 없다(앱에서). 그래서 [되돌리기]를 붙이지 않는다.
-      return { text: `오늘(${day}) 일지에 썼어요 · ${clip(one, 80)}`, buttons: [[{ label: '열기', url: ctx.appUrl(openPath('work', null, { day })) }]] };
+      return { text: `오늘(${day}) 일지에 ${done.data?.already ? '이미 있어요' : '썼어요'} · ${clip(one, 80)}`, buttons: [[{ label: '열기', url: ctx.appUrl(openPath('work', null, { day })) }]] };
     },
   },
   메모: { help: '빠른 메모', run: (ctx, cmd) => createMemo(ctx, joined(cmd)) },

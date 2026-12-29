@@ -106,12 +106,12 @@ export const TOOLS = Object.freeze([
   },
   {
     name: 'day_list', dbName: 'web2_day_list', rpc: 'app_mcp_day_list',
-    description: '일기 목록: 날짜별 일기 앞 200자·글자 수, 업무일지 줄 수, 사진 수. 기본 최근 14일.' + AREA_NOTE,
+    description: '일기 목록: 날짜별 일기 앞 200자·글자 수, 사진 수. 홈 화면 ‘오늘 한 일’은 그날 일기 글의 줄이다. 기본 최근 14일.' + AREA_NOTE,
     inputSchema: { type: 'object', additionalProperties: false, properties: { ...period, query: str(100, '검색어'), limit } },
   },
   {
     name: 'day_get', dbName: 'web2_day_get', rpc: 'app_mcp_day_get',
-    description: '일기 한 날: 일기 본문(쪽 나눔), 업무일지 줄, 사진 수·파일 이름. 그날 끝낸 할 일은 Google Tasks에서 본다.' + AREA_NOTE,
+    description: '일기 한 날: 일기 본문(쪽 나눔 — 홈 화면 ‘오늘 한 일’ 줄이 이 글이다), 사진 수·파일 이름. 그날 끝낸 할 일은 Google Tasks에서 본다.' + AREA_NOTE,
     inputSchema: { type: 'object', additionalProperties: false, required: ['day'], properties: { day: day('날짜'), page } },
   },
   {
@@ -284,10 +284,10 @@ const LEDGER_FIELDS = Object.freeze({
 export const WRITE_TOOLS = Object.freeze([
   {
     name: 'record_get', dbName: 'web2_record_get', annotations: READ_ONLY,
-    description: W('고치기 전에 지금 글 전체(쪽 나눔)와 판(version)을 읽는다. 고치기·휴지통·대체에는 이 version이 필요하다. 업무일지는 day로, 원장은 ledger_id로.') + AREA_NOTE,
+    description: W('고치기 전에 지금 글 전체(쪽 나눔)와 판(version)을 읽는다. 고치기·휴지통·대체에는 이 version이 필요하다. 그날 ‘오늘 한 일’ 줄(work)은 day로, 원장은 ledger_id로.') + AREA_NOTE,
     inputSchema: { type: 'object', additionalProperties: false, required: ['kind'], properties: {
-      kind: { type: 'string', enum: ['note', 'update', 'work', 'org_record', 'business_record', 'ledger', 'call', 'family_line'], description: '노트·업데이트·업무일지·담당조직 기록·사업 기록·원장·통화·가족 줄' },
-      id: uuid('기록 ID(업무일지·원장 말고)'), day: day('업무일지 날짜'), ledger_id: { type: 'string', pattern: '^[A-Z]{2,6}-\\d{1,6}$', description: '원장 ID(원장만)' }, page } },
+      kind: { type: 'string', enum: ['note', 'update', 'work', 'org_record', 'business_record', 'ledger', 'call', 'family_line'], description: '노트·업데이트·오늘 한 일(그날 일기의 줄)·담당조직 기록·사업 기록·원장·통화·가족 줄' },
+      id: uuid('기록 ID(오늘 한 일·원장 말고)'), day: day('오늘 한 일 날짜'), ledger_id: { type: 'string', pattern: '^[A-Z]{2,6}-\\d{1,6}$', description: '원장 ID(원장만)' }, page } },
   },
   {
     name: 'note_create', dbName: 'web2_note_create', annotations: WRITE, multiline: ['body'],
@@ -318,7 +318,7 @@ export const WRITE_TOOLS = Object.freeze([
   },
   {
     name: 'work_line_add', dbName: 'web2_work_line_add', annotations: WRITE,
-    description: W('그날 업무일지에 한 줄(300자)을 더한다. 하루 50줄까지.'),
+    description: W('그날 일기의 ‘오늘 한 일’에 한 줄(300자)을 더한다(홈 화면에 보인다). 이미 있는 글·사진은 그대로 두고 맨 끝에 붙는다. 결과의 already가 true면 방금 같은 줄을 더해 두어 또 적지 않은 것이다.'),
     inputSchema: { type: 'object', additionalProperties: false, required: ['day', 'line'], properties: { day: day('날짜'), line: str(300, '한 줄') } },
   },
   {
@@ -607,6 +607,8 @@ export function mapRpcFailure(status, payload) {
   if (/LOCKED/.test(message)) return ['LOCKED', '이 기록은 Claude가 쓸 수 없습니다(잠근 폴더·앱 잠금).'];
   if (/LEDGER_NOT_READY/.test(message)) return ['LEDGER_NOT_READY', '이 작업공간에는 아직 그 종류의 원장 번호표가 없습니다.'];
   if (/AMBIGUOUS/.test(message)) return ['AMBIGUOUS', '같은 이름이 둘 이상입니다. 사용자에게 어느 것인지 물어보세요.'];
+  // 그날 일기가 글 상한(20,000자)에 닿음. BAD_INPUT보다 먼저 본다(옛 판은 BAD_INPUT으로 읽는다).
+  if (/DAY_FULL/.test(message)) return ['DAY_FULL', '그날 일기가 가득 차(20,000자) 더 적지 못했습니다. 적지 않았다고 사용자에게 알리세요.'];
   if (/BAD_INPUT/.test(message)) return ['BAD_INPUT', '입력 모양이 맞지 않습니다.'];
   if (/TOO_LARGE/.test(message)) return ['TOO_LARGE', `파일이 너무 큽니다(직접 올리기 ${ATTACH_LIMITS.fileBytes / 1024 / 1024} MB, Drive 파일 100 MB까지). 큰 파일은 attach_drive_file.`];
   if (/TOO_MANY/.test(message)) return ['TOO_MANY', '이 기록에는 첨부를 더 붙일 수 없습니다(20개까지).'];
@@ -669,12 +671,12 @@ function tgExtra(data, records, tool) {
 }
 
 // 쓰기 결과: 서버가 만든 칸(ok·종류·id·판·동작)만. 글은 담지 않는다.
-const RESULT_KEYS = ['ok', 'kind', 'id', 'ledger_id', 'replaced', 'day', 'version', 'action'];
+const RESULT_KEYS = ['ok', 'kind', 'id', 'ledger_id', 'replaced', 'day', 'version', 'action', 'already'];
 export function writeResult(payload) {
   const raw = payload && typeof payload.result === 'object' && payload.result ? payload.result : {};
   const result = {};
   for (const key of RESULT_KEYS) if (raw[key] !== undefined && (typeof raw[key] !== 'object' || raw[key] === null)) result[key] = raw[key];
-  const body = { source: SOURCE, result, note: 'WORK ON+ 내 프로필 > Claude 연결 > 최근 Claude가 수정한 것에서 되돌릴 수 있습니다.' };
+  const body = { source: SOURCE, result, note: result.already ? '방금 같은 줄을 더해 두어 또 적지 않았습니다.' : 'WORK ON+ 내 프로필 > Claude 연결 > 최근 Claude가 수정한 것에서 되돌릴 수 있습니다.' };
   return { content: [{ type: 'text', text: JSON.stringify(body) }], structuredContent: body };
 }
 
