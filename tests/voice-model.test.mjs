@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {DESTS, DEST_LABEL, destOf, destsFor, savedDest, cleanVoice, joinVoice, pickDest, diaryLine, doneText, bridgeVoice, voiceWay, voiceButtonHtml, VOICE_MAX}
+import {DESTS, DEST_LABEL, destOf, destsFor, savedDest, cleanVoice, joinVoice, pickDest, diaryLines, doneText, bridgeVoice, voiceWay, voiceButtonHtml, VOICE_MAX}
   from '../app/voice-model.mjs';
 import {isVoiceMessage} from '../app/phone-widget-write.js';
 
@@ -45,10 +45,10 @@ test('첫머리 낱말: 기억 → 업무노트(낱말 뺌), 잊지 마 → 업�
   assert.deepEqual(pickDest('  오늘 산책 30분 ', 'note'), {dest: 'note', text: '오늘 산책 30분'});
 });
 
-test('일기 줄: · 시각 글, 여러 줄은 한 줄', () => {
-  assert.equal(diaryLine('저녁 운동 걷기 함', '19:05'), '· 19:05 저녁 운동 걷기 함');
-  assert.equal(diaryLine('첫 줄\n둘째 줄', '08:00'), '· 08:00 첫 줄 둘째 줄');
-  assert.equal(diaryLine('  ', '08:00'), '');
+test('일기 줄: · 시각 글, 문단마다 한 줄', () => {
+  assert.deepEqual(diaryLines('저녁 운동 걷기 함', '19:05'), ['· 19:05 저녁 운동 걷기 함']);
+  assert.deepEqual(diaryLines('첫  문단\n\n 둘째 문단\n', '08:00'), ['· 08:00 첫 문단', '둘째 문단'], '문단마다 한 줄, 시각은 첫 줄에만');
+  assert.deepEqual(diaryLines('  ', '08:00'), []);
 });
 
 test('글 다듬기·이어 말하기·길이 상한', () => {

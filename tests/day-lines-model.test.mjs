@@ -16,11 +16,14 @@ test('dayLines: non-empty trimmed lines; a photo-only day (one space) has none',
   assert.deepEqual(dayLines(null), []);
 });
 
-test('lineDiff: one insert, remove or replace; more than one change is refused', () => {
+test('lineDiff: one insert, remove or replace, or a run added at the end or taken out; any other change is refused', () => {
   assert.deepEqual(lineDiff(['a', 'b'], ['a', 'b', 'c']), {kind:'insert', at:2, text:'c'});
   assert.deepEqual(lineDiff(['a', 'b', 'c'], ['a', 'c']), {kind:'remove', at:1});
   assert.deepEqual(lineDiff(['a', 'b'], ['a', 'x']), {kind:'replace', at:1, text:'x'});
   assert.deepEqual(lineDiff(['a'], ['a']), {kind:'none', at:1});
+  assert.deepEqual(lineDiff(['a'], ['a', 'b', 'c']), {kind:'append', at:1, texts:['b', 'c']});
+  assert.deepEqual(lineDiff(['a', 'b', 'c', 'd'], ['a', 'd']), {kind:'cut', at:1, count:2});
+  assert.throws(() => lineDiff(['a', 'd'], ['a', 'b', 'c', 'd']), e => e.code === 'line_missing', '가운데에 여러 줄 넣기는 받지 않는다');
   assert.throws(() => lineDiff(['a', 'b'], ['x', 'y']), e => e.code === 'line_missing');
 });
 
@@ -124,4 +127,23 @@ test('the line just appended can be taken back without touching the photos', () 
   const back = applyDayLines(next, lines, lines.slice(0, -1));
   assert.equal(back.raw_text, row.raw_text);
   assert.deepEqual(back.doc.doc.content.filter(b => b.type === 'image' || b.type === 'photo_row').length, 2);
+});
+
+test('요청 5457: 끝에 여러 줄 더하기·그 줄들만 빼기 — 옛 글의 빈 줄, 편집기 글의 서식·사진 블록은 그대로', () => {
+  const old = {raw_text:'가짜 아침\n\n가짜 점심\n', doc:null};
+  const added = applyDayLines(old, ['가짜 아침', '가짜 점심'], ['가짜 아침', '가짜 점심', '· 10:00 하나', '둘', '셋']);
+  assert.equal(added.raw_text, '가짜 아침\n\n가짜 점심\n· 10:00 하나\n둘\n셋');
+  assert.equal(applyDayLines(added, dayLines(added), ['가짜 아침', '가짜 점심']).raw_text, '가짜 아침\n\n가짜 점심');
+  const doc = {type:'doc', content:[
+    {type:'paragraph', attrs:{style:'body2'}, content:[{type:'text', text:'굵은 가짜', marks:[{type:'strong'}]}]},
+    {type:'paragraph', attrs:{style:'body2'}, content:[{type:'text', text:'가짜 보통'}]},
+  ]};
+  const row = {raw_text:'굵은 가짜\n\n가짜 보통', doc};
+  const more = applyDayLines(row, dayLines(row), [...dayLines(row), '· 10:00 하나', '둘']);
+  assert.equal(more.raw_text, '굵은 가짜\n\n가짜 보통\n\n· 10:00 하나\n\n둘');
+  assert.deepEqual((more.doc.doc || more.doc).content.slice(0, 2), doc.content);
+  const back = applyDayLines(more, dayLines(more), dayLines(row));
+  assert.deepEqual(dayLines(back), dayLines(row));
+  assert.deepEqual((back.doc.doc || back.doc).content[0].content, doc.content[0].content, '서식 있는 문단은 그대로');
+  assert.throws(() => applyDayLines(row, dayLines(row), []), e => e.code === 'line_formatted', '서식 있는 줄은 빼지 않는다');
 });
