@@ -33,7 +33,7 @@ class PhotoFaceTest {
     @Test
     fun smallTurnedEyelessAndLowResFacesAreSkipped() {
         assertNull(PhotoFaceRules.skipOf(found(), 640))
-        assertEquals(PhotoFaceRules.Skip.SMALL, PhotoFaceRules.skipOf(found(w = 50f), 640))
+        assertEquals(PhotoFaceRules.Skip.SMALL, PhotoFaceRules.skipOf(found(w = 30f), 640))
         assertEquals(PhotoFaceRules.Skip.TURNED, PhotoFaceRules.skipOf(found(yaw = 50f), 640))
         assertEquals(PhotoFaceRules.Skip.TURNED, PhotoFaceRules.skipOf(found(roll = -60f), 640))
         assertEquals(PhotoFaceRules.Skip.NO_EYES, PhotoFaceRules.skipOf(found(eyes = false), 640))
@@ -43,11 +43,11 @@ class PhotoFaceTest {
     }
 
     @Test
-    fun atMostSixBiggestFacesPerPhoto() {
-        val many = (1..9).map { found(w = 100f + it * 10) }
+    fun onlyTheBiggestFacesPerPhotoAreKept() {
+        val many = (1..15).map { found(w = 100f + it * 10) }
         val kept = PhotoFaceRules.biggest(many)
         assertEquals(PhotoFaceRules.MAX_FACES, kept.size)
-        assertEquals(190f, kept.first().width, 0f)
+        assertEquals(250f, kept.first().width, 0f)
         assertEquals(140f, kept.last().width, 0f)
     }
 
@@ -278,6 +278,7 @@ class PhotoFaceTest {
         Regex("""Log\.\w\(TAG, ([^)]*)\)""").findAll(src).forEach { m ->
             assertTrue(m.value, m.groupValues[1].contains("javaClass.simpleName"))
         }
-        assertNotNull(Regex("loadThumbnail").find(src))
+        // 사진은 사람 묶기와 같은 한 곳에서 읽는다(시험 숫자와 실제 모으기가 갈리지 않게).
+        assertTrue(src.contains("PhotoFaceReader.read("))
     }
 }

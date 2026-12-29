@@ -193,7 +193,8 @@
 | `app/src/main/java/kr/or/kptu/work/AppUpdater.kt` | 앱 스스로 업데이트(받기·확인·PackageInstaller 설치·알림줄, `UpdateReceiver`·`UpdateInstallWorker`) |
 | `app/src/main/java/kr/or/kptu/work/WidgetAuth.kt` | 위젯 세션(로그인 표시·consume·갱신·로그아웃)과 허용 주소 규칙 |
 | `app/src/main/java/kr/or/kptu/work/WidgetHttp.kt` | 위젯 HTTP(OkHttp) |
-| `app/src/main/java/kr/or/kptu/work/KeystoreVault.kt` | 위젯 새로고침 토큰 암호화 보관 |
+| `app/src/main/java/kr/or/kptu/work/KeystoreVault.kt`, `KeystoreBox.kt` | 위젯 새로고침 토큰 암호화 보관, 암호화 파일 상자(공용) |
+| `app/src/github/…/PhotoPeople.kt`, `PhotoFaceReader.kt`, `app/src/main/…/PhotoPeopleRules.kt`, `PhotoPeopleSmall.kt`, `PhotoPeopleCopy.kt` | 사진 사람 묶기: 뒤 작업, 사진 한 장 읽어 얼굴 고르기, 규칙(JVM 시험 대상), 숫자값 줄이기·폰 사본 모양(JVM 시험 대상), 암호화 사본 파일. 설계 `docs/design/photo-people-small.md` |
 | `app/src/main/java/kr/or/kptu/work/WidgetToday.kt` | 위젯 줄 만들기(오늘 범위·정렬·안내) |
 | `app/src/main/java/kr/or/kptu/work/HomeWidgets.kt` | 위젯 공용(위젯 세션 `WidgetHub`·갱신 작업 `WidgetJobs`·`WidgetWorker`·크기별 그림·`WidgetLoginActivity`). '지금'·'아스날' 위젯은 11/22 지움 |
 | `app/src/main/java/kr/or/kptu/work/WidgetNow.kt` | 위젯 공용 일정 읽기(서울 시간대·제목 다듬기·일정 목록, JVM 시험 대상) |
