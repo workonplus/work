@@ -264,9 +264,8 @@ for(const width of [390,1280])test(`상자 안쪽 여백·제목 정리: 회의 
   for(const [date,overdue] of [[iso(-2),true],[iso(0),false]]){
    await page.locator(`.cmv-date-list[data-date="${date}"]`).click();
    const row=page.locator('#calendarDayTasks .cmv-task').first();await expect(row).toBeVisible();
-   // 하루 보기는 할 일 답이 오면 줄을 새로 그린다. 한 번 읽은 값은 떨어져 나간 옛 줄의 빈 값일 수 있어, 지금 화면의 줄에서 다시 찾아 본다.
-   for(const [name,value] of [['background-color','rgba(0, 0, 0, 0)'],['border-top-width','0px'],['border-left-width','0px']])await expect(row).toHaveCSS(name,value);
-   for(const [name,value] of [['font-size','13px'],['font-weight','400']])await expect(row.locator('.cmv-event-title')).toHaveCSS(name,value);
+   // 자료가 늦게 와 줄이 새로 그려지는 순간에 재면 떨어져 나간 줄이라 빈 값이 나온다 — 자리 잡은 줄을 다시 잰다.
+   await expect.poll(()=>row.evaluate(el=>{const c=getComputedStyle(el),t=getComputedStyle(el.querySelector('.cmv-event-title'));return {bg:c.backgroundColor,border:c.borderTopWidth,left:c.borderLeftWidth,size:t.fontSize,weight:t.fontWeight};})).toEqual({bg:'rgba(0, 0, 0, 0)',border:'0px',left:'0px',size:'13px',weight:'400'});
    await expect(row.locator('.gt-meta')).toBeVisible();
    await expect(row.locator('.ds-task-due')).toHaveText(overdue?/^지남 /:/^오늘/); // LOOK-다섯가지 ①: 지난 기한은 기한 글자가 말한다
    if(overdue)await expect(row).toHaveAttribute('aria-label',/기한 지남/);
