@@ -231,7 +231,7 @@ export function createPhonePhotos(win = globalThis.window) {
       const d = await getJson(`days?${q}`);
       return d?.days && typeof d.days === 'object' ? d.days : {};
     },
-    // 사람 묶기가 어디까지 훑었나(앱 0.5.72+): {done, total, full} 또는 null(모름·옛 앱). 앱 답이 늦으면 앞에 받은 값으로 끝낸다(옛 앱은 한 번만 기다린다).
+    // 사람 묶기가 어디까지 훑었나(앱 0.5.72+): {done, total} 또는 null(모름·옛 앱). 앱 답이 늦으면 앞에 받은 값으로 끝낸다(옛 앱은 한 번만 기다린다).
     async scan() {
       if (!usable || !send('people:state') || peopleOld) return peopleAt;
       await new Promise(ok => { peopleWait?.(); peopleWait = ok; setTimeout(() => { if (peopleWait === ok) { peopleWait = null; peopleOld = !peopleAt; } ok(); }, SCAN_MS); });
@@ -445,7 +445,7 @@ const metaNum = (v, lim) => (Number.isFinite(v) && Math.abs(v) <= lim ? v : null
 export function scanState(text) {
   let v = null; try { v = JSON.parse(text); } catch { return null; }
   const ok = n => Number.isInteger(n) && n >= 0;
-  return ok(v?.done) && ok(v?.total) && v.total > 0 ? {done:Math.min(v.done, v.total), total:v.total, full:v.full === true} : null;
+  return ok(v?.done) && ok(v?.total) && v.total > 0 ? {done:Math.min(v.done, v.total), total:v.total} : null;
 }
 export function metaItems(list) {
   return (Array.isArray(list) ? list : []).map(x => {

@@ -19,31 +19,26 @@ import kotlin.math.abs
  * - 달마다: 서버가 센 장수가 '다 본 때'의 장수와 다른 달만 최근부터 본다. 한 번 본 사진은 다시 받지 않는다.
  * - 폰에 있는 같은 사진(sameMedia — 웹 photo-sources-model.mjs와 같은 규칙)은 폰 쪽 얼굴 줄이 이미 있으므로 건너뛴다. 그 사진이 폰에서 지워지면 원드라이브 것을 본다.
  * - 10초 안에 이어 찍은 사진은 한 장만 본다(DB 줄·받는 주소를 줄임). 올린 때로 어림한 시각(approx)은 잇따라 올린 다른 사진일 수 있어 이 규칙에 쓰지 않는다.
- * - 상한: 원드라이브 얼굴 줄 FACES_MAX(서버에서 세어 봄), 하루 받는 양 DAY_BYTES.
+ * - 상한: 하루 받는 양 DAY_BYTES. 얼굴 줄 상한은 폰 사진과 함께 서버 정리(app_photo_people_trim, 작업공간마다 2만 줄)가 지킨다 — 넘으면 멈추지 않고 오래된 임시 줄부터 지운다.
+ * - 못 읽은 사진은 '본 것'으로 끝내지 않고 따로 적어 다 본 뒤 3번까지 다시 본다(폰 사진과 같은 규칙, PhotoPeopleSmall.TRIES).
  * - 폰에 남기는 것(State)은 이 폰의 작업 위치뿐이다(본 사진 번호의 지문·달별 장수·폰 사진과의 짝). 얼굴 숫자값·상자·그림·주소·이름은 남기지 않고 로그에도 내지 않는다.
  */
 object PhotoPeopleDriveRules {
     const val URL = WidgetRules.SUPABASE + "/functions/v1/onedrive-photos"
     const val SOURCE = "onedrive"
 
-    /** 목록 한 쪽(서버 상한 200)·주소 한 번에 받는 수(서버 PHOTO_URLS_MAX)·작은 그림 크기 이름(서버 SIZES.face = 긴 변 640, 폰 사진 훑기 PhotoFaceRules.THUMB과 같음). */
+    /** 목록 한 쪽(서버 상한 200)·주소 한 번에 받는 수(서버 PHOTO_URLS_MAX)·그림 크기 이름(서버 SIZES.large = 긴 변 1600 — 사진 화면이 이미 쓰는 크기). 세로 사진이면 폭의 약 7%인 얼굴까지 80화소가 된다. */
     const val PAGE = 100
     const val URLS = 20
-    const val SIZE = "face"
-    const val THUMB_BYTES = 2L * 1024 * 1024
+    const val SIZE = "large"
+    const val THUMB_BYTES = 4L * 1024 * 1024
 
     /** 이만큼 안에 이어 찍은 사진은 한 장면으로 보고 한 장만 본다(앞서 본 사진과의 차이로 재어, 오래 이어 찍어도 10초에 한 장은 본다). */
     const val BURST_MS = 10_000L
     const val SAME_MS = 2_000L
 
-    /**
-     * 원드라이브 얼굴 줄 상한. 얼굴 하나 = 줄 746 + 색인 448 = 1,194바이트(PostgreSQL 16에서 2만 줄로 잼), 혼자인 묶음 줄까지 약 1.35KB → 2만 개 약 27MB.
-     * 2026-12-29 DB 422MB + 27MB = 449MB(전체 460MB 안, 다른 표가 늘 자리 약 11MB).
-     */
-    const val FACES_MAX = 20_000
-
-    /** 서버에서 하루에 받는 양(목록·주소 글). 그림은 Microsoft에서 오므로 세지 않는다. */
-    const val DAY_BYTES = 15L * 1024 * 1024
+    /** 서버에서 하루에 받는 양(목록·주소 글). 그림은 Microsoft에서 오므로 세지 않는다. 사람 묶기 전체 안전선(PhotoPeopleRules.DAY_BYTES)의 절반 — 폰 새 사진 몫을 남긴다. */
+    const val DAY_BYTES = 10L * 1024 * 1024
 
     /** 다 본 뒤 달별 장수를 다시 묻는 간격, 연결이 없거나 서버가 모르는 요청일 때 쉬는 시간. */
     const val IDLE_MS = 60L * 60 * 1000
@@ -173,6 +168,9 @@ object PhotoPeopleDriveRules {
 
     class Twin(val phone: Long, val day: String)
 
+    /** 못 읽은 사진: 찍은 날과 못 읽은 횟수. */
+    class Miss(val day: String, val tries: Int)
+
     class State {
         /** 본 사진 번호의 지문. */
         val seen = HashSet<Long>()
@@ -192,10 +190,22 @@ object PhotoPeopleDriveRules {
         var total = 0
         var done = false
         var checkedMs = 0L
-        /** 줄 상한에 닿아 멈춤. */
-        var full = false
         var restUntilMs = 0L
         var tries = 0
+        /** 못 읽은 원드라이브 사진(다 본 뒤 다시 본다)과 마지막으로 다시 본 때. */
+        val later = LinkedHashMap<String, Miss>()
+        var laterMs = 0L
+        /** 버린 까닭별 개수(숫자만). */
+        var tally = PhotoPeopleSmall.Tally()
+
+        /** 못 읽음. 세 번째면 포기하고 센다. */
+        fun miss(id: String, day: String) {
+            val n = (later[id]?.tries ?: 0) + 1
+            if (n >= PhotoPeopleSmall.TRIES || (id !in later && later.size >= PhotoPeopleSmall.LATER_MAX)) {
+                later.remove(id)
+                tally = tally.copy(lost = tally.lost + 1)
+            } else later[id] = Miss(day, n)
+        }
     }
 
     /** 사진 번호의 지문(FNV-1a 64비트). */
@@ -205,7 +215,7 @@ object PhotoPeopleDriveRules {
         return h
     }
 
-    private const val FORM = 1
+    private const val FORM = 2
 
     fun encode(s: State): ByteArray {
         val out = ByteArrayOutputStream(64 + s.seen.size * 8)
@@ -218,7 +228,9 @@ object PhotoPeopleDriveRules {
             o.writeInt(s.again.size); for ((k, v) in s.again) { text(k); text(v) }
             o.writeInt(s.months.size); for ((k, v) in s.months) { text(k); o.writeInt(v) }
             text(s.month); o.writeInt(s.monthCount); text(s.at); text(s.atId)
-            o.writeInt(s.shots); o.writeInt(s.total); o.writeBoolean(s.done); o.writeLong(s.checkedMs); o.writeBoolean(s.full); o.writeLong(s.restUntilMs); o.writeInt(s.tries)
+            o.writeInt(s.shots); o.writeInt(s.total); o.writeBoolean(s.done); o.writeLong(s.checkedMs); o.writeLong(s.restUntilMs); o.writeInt(s.tries)
+            o.writeInt(s.later.size); for ((k, v) in s.later) { text(k); text(v.day); o.writeInt(v.tries) }
+            o.writeLong(s.laterMs); text(PhotoPeopleSmall.encodeTally(s.tally))
         }
         return out.toByteArray()
     }
@@ -236,7 +248,9 @@ object PhotoPeopleDriveRules {
                 repeat(i.readInt()) { s.again[i.readUTF()] = i.readUTF() }
                 repeat(i.readInt()) { s.months[i.readUTF()] = i.readInt() }
                 s.month = text(); s.monthCount = i.readInt(); s.at = text(); s.atId = text()
-                s.shots = i.readInt(); s.total = i.readInt(); s.done = i.readBoolean(); s.checkedMs = i.readLong(); s.full = i.readBoolean(); s.restUntilMs = i.readLong(); s.tries = i.readInt()
+                s.shots = i.readInt(); s.total = i.readInt(); s.done = i.readBoolean(); s.checkedMs = i.readLong(); s.restUntilMs = i.readLong(); s.tries = i.readInt()
+                repeat(i.readInt()) { s.later[i.readUTF()] = Miss(i.readUTF(), i.readInt()) }
+                s.laterMs = i.readLong(); s.tally = PhotoPeopleSmall.decodeTally(i.readUTF())
                 s
             }
         } catch (_: IOException) {
@@ -255,7 +269,7 @@ object PhotoPeopleDriveRules {
     const val STATE = "people:state"
     const val NONE_MESSAGE = "$STATE:none"
 
-    fun stateMessage(done: Int, total: Int, full: Boolean): String = "$STATE:{\"done\":$done,\"total\":$total,\"full\":$full}"
+    fun stateMessage(done: Int, total: Int): String = "$STATE:{\"done\":$done,\"total\":$total}"
 
     // ── 한 번 도는 차례 ──
 
@@ -266,14 +280,22 @@ object PhotoPeopleDriveRules {
         object Network : Thumb()
     }
 
+    /** 그림 한 장을 본 결과: 찾은 얼굴 수, 버린 까닭별 개수, 쓸 얼굴들. */
+    class Look(val found: Int, val skips: Map<PhotoFaceRules.Skip, Int>, val faces: List<PhotoPeopleRules.Fresh>)
+
     interface Io {
         /** 얼굴 표 요청(PhotoPeopleRules)과 원드라이브 요청(이 파일)을 보내는 한 길. */
         fun call(ask: PhotoPeopleRules.Ask): PhotoPeopleRules.Reply
         fun thumb(url: String): Thumb
         /** 얼굴 찾기 모델을 열 수 있나. */
         fun ready(): Boolean
-        /** 받은 작은 그림의 얼굴들(폰 안에서 계산). 못 읽는 그림이면 빈 목록. */
-        fun faces(id: String, day: String, bytes: ByteArray): List<PhotoPeopleRules.Fresh>
+        /** 받은 그림의 얼굴들(폰 안에서 계산). 이번에 못 읽었으면(시간·메모리) null. */
+        fun faces(id: String, day: String, bytes: ByteArray): Look?
+        /** 지금 읽는 사진 적기(null = 없음)와, 앞 실행이 읽다가 앱째 죽은 사진. 같은 사진에서 끝없이 죽지 않게. */
+        fun reading(mark: String?)
+        fun wasReading(): String?
+        /** 얼굴 줄을 올리기 직전(폰의 견주기 사본이 서버보다 뒤처질 수 있음을 적는다). */
+        fun uploading()
         /** 이번 몫의 시간이 끝났거나 작업이 멈춤. */
         fun stop(): Boolean
         /** 오늘 받을 양을 다 씀. */
@@ -283,9 +305,6 @@ object PhotoPeopleDriveRules {
         fun now(): Long
         fun newId(): String
     }
-
-    /** 얼굴 줄이 상한에 닿았나: 상한 번째 줄이 있는지만 묻는다(번호 하나). */
-    fun fullUrl(workspaceId: String): String = PhotoPeopleRules.driveFullUrl(workspaceId, FACES_MAX)
 
     /** 짝이던 폰 사진이 지워졌으면 원드라이브 사진을 볼 차례에 넣는다. 폰 사진을 다 볼 수 있을 때만(일부만 허용이면 없는 것으로 보일 수 있음). */
     fun untwin(s: State, phoneIds: Set<Long>) {
@@ -305,12 +324,10 @@ object PhotoPeopleDriveRules {
             val now = io.now()
             if (s.restUntilMs > now && s.restUntilMs - now <= REST_MS) return PhotoPeopleRules.End.Finished
             untwin(s, phoneIds)
+            io.wasReading()?.split(' ')?.let { if (it.size == 2 && isId(it[0]) && DAY.matches(it[1])) s.miss(it[0], it[1]) }
+            io.reading(null)
             if (s.done && s.again.isEmpty() && now - s.checkedMs in 0 until IDLE_MS) return PhotoPeopleRules.End.Finished
             if (io.spent()) return PhotoPeopleRules.End.Capped
-            val f = io.call(PhotoPeopleRules.Ask("GET", null) { fullUrl(it) to null })
-            PhotoPeopleRules.sent(f).let { if (it != PhotoPeopleRules.Sent.Ok) return PhotoPeopleRules.endOf(it) }
-            s.full = (MiniJson.list(MiniJson.parse(f.body)) ?: return PhotoPeopleRules.End.SendFailed).isNotEmpty()
-            if (s.full) return PhotoPeopleRules.End.Finished
             while (s.again.isNotEmpty()) {
                 pause()?.let { return it }
                 val part = s.again.entries.take(URLS).map { it.key to it.value }
@@ -327,7 +344,16 @@ object PhotoPeopleDriveRules {
             s.checkedMs = io.now()
             s.done = counts.all { s.months[it.key] == it.value }
             // 보는 사이 장수가 바뀐 달이 있으면 바로 이어 다시 본다.
-            return if (s.done) PhotoPeopleRules.End.Finished else PhotoPeopleRules.End.Leftover
+            if (!s.done) return PhotoPeopleRules.End.Leftover
+            // 다 봤으면 못 읽었던 사진(한 시간 넘게 띄워).
+            if (s.later.isNotEmpty() && io.now() - s.laterMs !in 0 until PhotoPeopleSmall.LATER_GAP_MS) {
+                s.laterMs = io.now()
+                for (part in s.later.map { it.key to it.value.day }.chunked(URLS)) {
+                    pause()?.let { return it }
+                    look(part, retry = true)?.let { return it }
+                }
+            }
+            return PhotoPeopleRules.End.Finished
         }
 
         private fun pause(): PhotoPeopleRules.End? = when {
@@ -394,12 +420,14 @@ object PhotoPeopleDriveRules {
         }
 
         /** 사진 URLS장까지: 주소 → 작은 그림(Microsoft에서 바로) → 얼굴(폰 안) → 얼굴 줄 올리기. null = 끝냄. */
-        private fun look(part: List<Pair<String, String>>): PhotoPeopleRules.End? {
+        private fun look(part: List<Pair<String, String>>, retry: Boolean = false): PhotoPeopleRules.End? {
             // 얼굴 줄이 이미 있는 사진(앱을 다시 깔아 작업 위치를 잃음)은 다시 받지 않는다.
             val had = io.call(PhotoPeopleRules.Ask("GET", null) { PhotoPeopleRules.seenDriveUrl(it, part.map { p -> p.first }) to null })
             PhotoPeopleRules.sent(had).let { if (it != PhotoPeopleRules.Sent.Ok) return PhotoPeopleRules.endOf(it) }
             val seen = PhotoPeopleRules.seenDriveIds(had.body) ?: return PhotoPeopleRules.End.SendFailed
-            val left = part.filter { it.first !in seen }
+            for (id in seen) s.later.remove(id)
+            // 전에 못 읽은 사진은 처음 훑을 때 건너뛰고 맨 뒤에 다시 본다.
+            val left = part.filter { it.first !in seen && (retry || it.first !in s.later) }
             if (left.isEmpty()) return null
             if (!io.ready()) return PhotoPeopleRules.End.ModelFailed
             val (u, end) = ask(urlsBody(left.map { it.first }), ::urls)
@@ -408,19 +436,41 @@ object PhotoPeopleDriveRules {
             // 모르는 곳의 주소만 온다(Microsoft가 배달 주소를 바꿈): 본 것으로 치지 않고 쉰다 — 앱을 고쳐야 한다.
             if (u.strange > 0 && u.urls.isEmpty()) return rest()
             val faces = ArrayList<PhotoPeopleRules.Fresh>()
+            var tally = s.tally
             var bad = u.broken
+            val opened = HashSet<String>()
             for ((id, day) in left) {
                 val url = u.urls[id] ?: continue
                 if (io.stop()) return PhotoPeopleRules.End.Leftover
                 when (val t = io.thumb(url)) {
-                    is Thumb.Got -> faces += io.faces(id, day, t.bytes)
+                    is Thumb.Got -> {
+                        opened += id
+                        io.reading("$id $day")
+                        val r = io.faces(id, day, t.bytes)
+                        io.reading(null)
+                        if (r == null) {
+                            if (io.stop()) return PhotoPeopleRules.End.Leftover // 작업이 멈춘 것: 못 읽은 것으로 세지 않는다
+                            s.miss(id, day)
+                            tally = tally.copy(lost = s.tally.lost)
+                        } else {
+                            s.later.remove(id)
+                            faces += r.faces
+                            tally = tally.plus(r.found, r.faces.size, r.skips)
+                        }
+                    }
                     Thumb.Gone -> bad++
                     Thumb.Network -> return PhotoPeopleRules.End.SendFailed
                 }
             }
             if (bad == left.size && bad >= 5 && ++s.tries < TRIES) return PhotoPeopleRules.End.Wait
             s.tries = 0
-            return PhotoPeopleRules.upload(faces, holder, io::newId, io::call).let { if (it == PhotoPeopleRules.Sent.Ok) null else PhotoPeopleRules.endOf(it) }
+            if (faces.isNotEmpty()) io.uploading()
+            val sent = PhotoPeopleRules.upload(faces, holder, io::newId, io::call)
+            if (sent != PhotoPeopleRules.Sent.Ok) return PhotoPeopleRules.endOf(sent)
+            // 다시 볼 때 그림조차 못 받은 사진(지워짐 등)도 못 읽은 것으로 세어, 끝없이 다시 묻지 않는다.
+            if (retry) for ((id, day) in left) if (id !in opened) s.miss(id, day)
+            s.tally = tally.copy(lost = s.tally.lost)
+            return null
         }
 
         private fun rest(): PhotoPeopleRules.End { s.restUntilMs = io.now() + REST_MS; return PhotoPeopleRules.End.Finished }

@@ -408,10 +408,10 @@ test.describe('원드라이브 사진의 얼굴', () => {
     const s = peopleServer(); cloud(s, 4); s.gone.add('AB!s0'); await start(page, 412, s); await people(page); await expect(drive(page)).toHaveText('3장'); await shown(drive(page).locator('.photos-face'));
   });
   test('어디까지 훑었는지 한 줄. 다 봤거나 옛 앱이면 줄이 없다', async ({page}) => {
-    const s = peopleServer(); await start(page, 412, s, {scan: {done: 12400, total: 34000, full: false}}); await people(page);
+    const s = peopleServer(); await start(page, 412, s, {scan: {done: 12400, total: 34000}}); await people(page);
     await expect(root(page).locator('[data-pp-scan]')).toHaveText('사진 12,400 / 34,000장 봄');
   });
   test('다 봤으면 줄이 없다', async ({page}) => {
-    const s = peopleServer(); await start(page, 412, s, {scan: {done: 34000, total: 34000, full: false}}); await people(page); await expect(root(page).locator('[data-pp-person]')).toHaveCount(2); await expect(root(page).locator('[data-pp-scan]')).toHaveCount(0);
+    const s = peopleServer(); await start(page, 412, s, {scan: {done: 34000, total: 34000}}); await people(page); await expect(root(page).locator('[data-pp-person]')).toHaveCount(2); await expect(root(page).locator('[data-pp-scan]')).toHaveCount(0);
   });
 });

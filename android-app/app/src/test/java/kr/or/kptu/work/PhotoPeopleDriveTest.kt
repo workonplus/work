@@ -37,7 +37,9 @@ class PhotoPeopleDriveTest {
         var busy = false
         var broken = false
         var strange = false
-        var full = false
+        val lost = HashSet<String>()
+        var mark: String? = null
+        var ups = 0
         var stopAfter = Int.MAX_VALUE
         var over = false
         var clock = 1_800_000_000_000L
@@ -51,11 +53,13 @@ class PhotoPeopleDriveTest {
             val (url, body) = ask.build(ws)
             assertTrue(url, WidgetRules.allowed(ask.method, url) && WidgetRules.allowedParts(ask.method, url, body, null))
             if (url == D.URL) return edge(body!!)
-            if (url == D.fullUrl(ws)) return P.Reply(200, if (full) """[{"id":"x"}]""" else "[]")
+            if (url == PhotoPeopleSmall.KNOWN_URL) {
+                reads++
+                return P.Reply(200, if (body!!.contains("\"p_full\":true")) """{"sig":"${"a".repeat(32)}","people":[],"live":[],"need":[],"clusters":[]}""" else """{"sig":"${"a".repeat(32)}","same":true}""")
+            }
             if (ask.method == "GET" && url.contains("select=item_key")) {
                 return P.Reply(200, rows.filter { url.contains("%22$it%22") }.joinToString(",", "[", "]") { """{"item_key":"$it"}""" })
             }
-            if (ask.method == "GET") { reads++; return P.Reply(200, "[]") }
             if (url == P.FACES_URL) for (o in MiniJson.list(MiniJson.parse(body))!!) {
                 val m = MiniJson.obj(o)!!
                 assertEquals("onedrive", m["source"])
@@ -93,11 +97,16 @@ class PhotoPeopleDriveTest {
 
         override fun thumb(url: String): D.Thumb = D.Thumb.Got(url.substringAfterLast('/').toByteArray())
         override fun ready() = true
-        override fun faces(id: String, day: String, bytes: ByteArray): List<P.Fresh> {
+        override fun faces(id: String, day: String, bytes: ByteArray): D.Look? {
             assertEquals(id, String(bytes))
+            assertEquals("$id $day", mark)
             looked += id
-            return listOf(P.Fresh(0, 0, intArrayOf(1, 2, 3, 4), 0.5f, PhotoFaceRules.unit(FloatArray(128) { rnd.nextFloat() - 0.5f })!!, day, id))
+            if (id in lost) return null
+            return D.Look(2, mapOf(PhotoFaceRules.Skip.SMALL to 1), listOf(P.Fresh(0, 0, intArrayOf(1, 2, 3, 4), 0.5f, PhotoFaceRules.unit(FloatArray(128) { rnd.nextFloat() - 0.5f })!!, day, id)))
         }
+        override fun reading(mark: String?) { this.mark = mark }
+        override fun wasReading() = mark
+        override fun uploading() { ups++ }
         override fun stop() = looked.size >= stopAfter
         override fun spent() = over
         override fun save(s: D.State, end: Boolean) { if (end) saved = D.decode(D.encode(s)) }
@@ -115,8 +124,8 @@ class PhotoPeopleDriveTest {
         for (b in good) assertTrue(b, WidgetRules.allowed("POST", D.URL) && WidgetRules.allowedParts("POST", D.URL, b, null))
         val bad = listOf(
             null, "", "[]", "{\"action\":\"photo-delete\",\"id\":\"A\",\"confirm\":true}", "{\"action\":\"disconnect\"}", "{\"action\":\"media-url\",\"id\":\"A\"}",
-            good[1].replace("\"sync\":false", "\"sync\":true"), good[1].replace("100", "101"), good[2].replace("face", "large"), good[2].dropLast(1) + ",\"x\":1}",
-            "{\"action\":\"photo-urls\",\"size\":\"face\",\"ids\":[]}", "{\"action\":\"photo-urls\",\"size\":\"face\",\"ids\":[1]}",
+            good[1].replace("\"sync\":false", "\"sync\":true"), good[1].replace("100", "101"), good[2].replace("large", "face"), good[2].dropLast(1) + ",\"x\":1}",
+            "{\"action\":\"photo-urls\",\"size\":\"large\",\"ids\":[]}", "{\"action\":\"photo-urls\",\"size\":\"large\",\"ids\":[1]}",
         )
         for (b in bad) assertFalse("$b", WidgetRules.allowedParts("POST", D.URL, b, null))
         assertFalse(WidgetRules.allowed("GET", D.URL))
@@ -236,20 +245,66 @@ class PhotoPeopleDriveTest {
     }
 
     @Test
-    fun rowLimitAndDailyDataLimitStopTheWork() {
+    fun theDailyDataLimitStopsTheWork() {
         val w = World(Pic("a", at("2026-12-20")))
-        w.full = true
-        assertEquals(P.End.Finished, w.go())
-        assertTrue(w.s.full && w.edge.isEmpty())
-        w.full = false; w.over = true
+        w.over = true
         assertEquals(P.End.Capped, w.go())
         assertTrue(w.edge.isEmpty())
         w.over = false
         assertEquals(P.End.Finished, w.go())
-        assertFalse(w.s.full)
-        // 상한 어림: 2만 줄 × (줄+색인 1,194바이트 + 혼자인 묶음 줄 약 170) ≤ 28MB → 422MB + 28MB < 460MB.
-        assertTrue(D.FACES_MAX * 1364L <= 28L * 1024 * 1024)
-        assertTrue(D.DAY_BYTES < P.DAY_BYTES && P.DAY_BYTES <= 40L * 1024 * 1024)
+        // 폰 새 사진 몫이 남게 전체 안전선의 절반까지만 쓴다.
+        assertTrue(D.DAY_BYTES * 2 <= P.DAY_BYTES)
+    }
+
+    @Test
+    fun countsAndTrimGoUnderTheDriveSourceSoOneLimitCoversBoth() {
+        val w = World(Pic("a", at("2026-12-20")), Pic("b", at("2026-12-10")))
+        w.go()
+        val t = w.s.tally
+        assertEquals(listOf(2, 2, 2, 2, 0), listOf(t.photos, t.withFace, t.kept, t.small, t.lost))
+        assertEquals("사본이 뒤처질 수 있음을 올리기 전에 적는다", 1, w.ups)
+        val body = PhotoPeopleSmall.trimBody(t, 2, 2, 0, D.SOURCE)
+        assertTrue(body.contains("\"source\":\"onedrive\""))
+        assertTrue(WidgetRules.allowedParts("POST", PhotoPeopleSmall.TRIM_URL, body, null))
+        assertFalse(WidgetRules.allowedParts("POST", PhotoPeopleSmall.TRIM_URL, body.replace("onedrive", "gdrive"), null))
+        assertTrue(PhotoPeopleSmall.trimBody(t, 2, 2, 0).contains("\"source\":\"phone\""))
+    }
+
+    @Test
+    fun aPhotoThatCouldNotBeReadIsTriedThreeTimesAndNeverForever() {
+        val w = World(Pic("a", at("2026-12-20")), Pic("bad", at("2026-12-10")))
+        w.lost += "bad"
+        // 처음 한 번 + 다 본 뒤 한 번. 한 시간 안에는 다시 하지 않는다.
+        assertEquals(P.End.Finished, w.go())
+        assertEquals(2, w.looked.count { it == "bad" })
+        w.go()
+        assertEquals(2, w.looked.count { it == "bad" })
+        w.later(); w.go(); w.later(); w.go(); w.later(); w.go()
+        assertEquals(3, w.looked.count { it == "bad" })
+        assertEquals(1, w.s.tally.lost)
+        assertTrue(w.s.later.isEmpty())
+        assertEquals(1, w.looked.count { it == "a" })
+        // 나중에 읽히면 얼굴이 올라간다.
+        val v = World(Pic("bad", at("2026-12-10")))
+        v.lost += "bad"; v.go(); v.lost.clear(); v.later(); v.go()
+        assertEquals(setOf("bad"), v.rows)
+        assertEquals(0, v.s.tally.lost)
+        // 다시 볼 때 그림을 못 받는 사진도 끝없이 묻지 않는다.
+        val g = World(Pic("bad", at("2026-12-10")))
+        g.lost += "bad"; g.go(); g.broken = true
+        repeat(4) { g.later(); g.go() }
+        assertTrue(g.s.later.isEmpty())
+    }
+
+    @Test
+    fun aPhotoThatKilledTheAppIsPutOffInsteadOfKillingItAgain() {
+        val w = World(Pic("a", at("2026-12-20")), Pic("b", at("2026-12-10")))
+        w.mark = "a 2026-12-20" // 앞 실행이 a를 읽다가 앱째 죽었다
+        assertEquals(P.End.Finished, w.go())
+        assertEquals("나머지를 먼저 보고 맨 뒤에 다시", listOf("b", "a"), w.looked)
+        assertNull(w.mark)
+        assertEquals(setOf("a", "b"), w.rows)
+        for (bad in listOf("", "a", "a b", "a b c", "../x 2026-12-20")) { val x = World(Pic("z", at("2026-12-20"))); x.mark = bad; x.go(); assertEquals(0, x.s.later.size + x.s.tally.lost) }
     }
 
     @Test
@@ -283,17 +338,12 @@ class PhotoPeopleDriveTest {
     }
 
     @Test
-    fun comparisonFacesAreReadOnceAndReusedByTheNextRun() {
-        val w = World(Pic("a", at("2026-12-20")))
+    fun comparisonFacesComeFromThePhoneCopyNotFromTheServerEachTime() {
+        val w = World(*Array(60) { Pic("p$it", at("2026-12-01").plusSeconds(it * 60L)) })
         w.go()
-        assertEquals(4, w.reads)
+        assertEquals("세 묶음을 올려도 한 번만", 1, w.reads)
         w.pics += Pic("b", at("2026-12-21")); w.later(); w.go()
-        assertEquals("다음 실행은 새로 받지 않는다", 4, w.reads)
-        // 숨긴 묶음이 그대로면 다시 쓰고, 바뀌었거나 못 물으면 다시 받는다.
-        val known = P.Known(hidden = setOf("22222222-0000-4000-8000-000000000001"))
-        assertTrue(P.reuse(known) { P.Reply(200, """[{"id":"22222222-0000-4000-8000-000000000001"}]""") })
-        assertFalse(P.reuse(known) { P.Reply(200, "[]") })
-        assertFalse(P.reuse(known) { P.Reply(P.NETWORK, null) })
+        assertEquals(1, w.reads)
     }
 
     @Test
@@ -316,11 +366,12 @@ class PhotoPeopleDriveTest {
         val dir = Files.createTempDirectory("people").toFile()
         val store = PhotoPeopleDriveStore(File(dir, "s"))
         assertEquals(0, store.read().seen.size)
-        val s = D.State().apply { seen += D.print("a"); twins["a"] = D.Twin(3, "2026-12-01"); again["b"] = "2026-12-02"; months["2026-12"] = 4; month = "2026-11"; at = "2026-11-02T00:00:00Z"; atId = "c"; total = 9; full = true }
+        val s = D.State().apply { seen += D.print("a"); twins["a"] = D.Twin(3, "2026-12-01"); again["b"] = "2026-12-02"; months["2026-12"] = 4; month = "2026-11"; at = "2026-11-02T00:00:00Z"; atId = "c"; total = 9; miss("m", "2026-12-03"); laterMs = 5L; tally = PhotoPeopleSmall.Tally(photos = 7) }
         store.write(s)
         val r = store.read()
         assertEquals(s.seen, r.seen)
-        assertEquals(listOf(3L, "2026-12-02", 4, "2026-11", "c", 9, true), listOf(r.twins["a"]!!.phone, r.again["b"], r.months["2026-12"], r.month, r.atId, r.total, r.full))
+        assertEquals(listOf(3L, "2026-12-02", 4, "2026-11", "c", 9, 7), listOf(r.twins["a"]!!.phone, r.again["b"], r.months["2026-12"], r.month, r.atId, r.total, r.tally.photos))
+        assertEquals(listOf("2026-12-03", 1, 5L), listOf(r.later["m"]!!.day, r.later["m"]!!.tries, r.laterMs))
         val bytes = D.encode(s)
         assertEquals(0, D.decode(bytes.copyOf(bytes.size - 3)).seen.size)
         assertEquals(0, D.decode(byteArrayOf(1, 2, 3)).seen.size)
@@ -334,7 +385,7 @@ class PhotoPeopleDriveTest {
 
     @Test
     fun theScreenLineCarriesOnlyCounts() {
-        assertEquals("people:state:{\"done\":12400,\"total\":34000,\"full\":false}", D.stateMessage(12400, 34000, false))
+        assertEquals("people:state:{\"done\":12400,\"total\":34000}", D.stateMessage(12400, 34000))
         assertEquals("처음 묻기 전에는 폰 사진만", 3 to 10, D.counted(3, 10, D.State()))
         assertNull(D.months("{\"months\":{\"2026-13\":1}}"))
         assertNull(D.page("{\"items\":[{\"id\":\"a b\"}]}"))

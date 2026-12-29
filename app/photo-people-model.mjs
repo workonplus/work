@@ -48,8 +48,8 @@ export const faceSize = box => (Math.max(box[2] - box[0], box[3] - box[1]) < 300
 /** 'YYYY-MM-DD' → '10월 3일', 없으면 '날짜 모름'. */
 export const dayWord = day => (DAY.test(day || '') ? `${Number(day.slice(5, 7))}월 ${Number(day.slice(8))}일` : '날짜 모름');
 const comma = n => n.toLocaleString('en-US');
-/** 훑은 장수 한 줄. 다 봤거나 모르면 ''(줄 없음). full = 얼굴 줄 상한에 닿아 멈춤. */
-export const scanWord = s => (!s || (s.done >= s.total && !s.full) ? '' : `사진 ${comma(s.done)} / ${comma(s.total)}장 봄${s.full ? ' · 저장 공간이 차서 멈춤' : ''}`);
+/** 훑은 장수 한 줄. 다 봤거나 모르면 ''(줄 없음). */
+export const scanWord = s => (!s || s.done >= s.total ? '' : `사진 ${comma(s.done)} / ${comma(s.total)}장 봄`);
 export const monthWord = day => (DAY.test(day || '') ? `${Number(day.slice(0, 4))}년 ${Number(day.slice(5, 7))}월` : '날짜 모름');
 /** 사진 줄(최근 먼저) → 달마다 [{title, items}]. 이어진 같은 달만 한 묶음(더 받은 쪽도 같은 규칙으로 이어 붙는다). */
 export function byMonth(items) {

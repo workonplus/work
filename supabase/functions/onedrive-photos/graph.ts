@@ -8,8 +8,7 @@ export const IMAGE_MIME = /^image\/(jpeg|png|webp|gif|heic|heif)$/i;
 // 사진 메뉴 ①(PHOTO-사진메뉴): 동영상도 색인한다. 일기 날짜 화면은 계속 사진(kind='photo')만 보인다.
 export const VIDEO_MIME = /^video\/(mp4|quicktime|3gpp|webm)$/i;
 export const isMediaMime = (v: unknown): v is string => typeof v === "string" && (IMAGE_MIME.test(v) || VIDEO_MIME.test(v));
-// face(요청 #5404): 폰 앱이 얼굴을 찾는 크기(폰 사진 훑기의 작은 그림과 같은 긴 변 640)이자 [사람] 화면이 얼굴만 잘라 보일 때 쓰는 크기.
-export const SIZES = { small: "c480x480", large: "c1600x1600", face: "c640x640" } as const;
+export const SIZES = { small: "c480x480", large: "c1600x1600" } as const;
 export const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 // 썸네일 주소 묶음(photo-urls, 2026-10-28 OD-속도): 한 번에 받는 사진 수 상한과 Graph $batch 한 번에 넣는 사진 수(사진 1장 = 하위 요청 2개, $batch 상한 20개).
 export const PHOTO_URLS_MAX = 20;

@@ -157,7 +157,6 @@ test('원드라이브 사진(요청 5404번): 얼굴은 출처에 맞는 열쇠�
 });
 test('훑은 장수 한 줄: 남았을 때와 상한에 닿았을 때만', async () => {
   const {scanState} = await import('../app/phone-photos.js');
-  assert.equal(scanWord(scanState('{"done":12400,"total":34000,"full":false}')), '사진 12,400 / 34,000장 봄');
-  assert.equal(scanWord(scanState('{"done":20000,"total":34000,"full":true}')), '사진 20,000 / 34,000장 봄 · 저장 공간이 차서 멈춤');
+  assert.equal(scanWord(scanState('{"done":12400,"total":34000}')), '사진 12,400 / 34,000장 봄');
   for (const t of ['none', '', '{"done":5,"total":5}', '{"done":9,"total":5}', '{"done":0,"total":0}', '{"done":-1,"total":5}', '{"done":"1","total":5}']) assert.equal(scanWord(scanState(t)), '', t);
 });
