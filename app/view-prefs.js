@@ -201,7 +201,7 @@ const noteBoardName = v => typeof v === 'string' && v.length > 0 && [...v].lengt
 export const KEYS = Object.freeze(['theme', 'nav_collapsed', 'calendar_view', 'home_quick_mode', 'note_folder', 'split_ratio', 'collect_hidden_on', 'report_view', 'menu_layout', 'home_cards', 'photo_cols', 'photo_cols_wide', 'diary_view', 'diary_onedrive', 'photo_view', 'quiet_weeks', 'note_view', 'note_boards', 'note_board', 'photo_hint', 'photo_sources', 'org_tab', 'tg_view', 'phone_folders_off', 'album_view', 'link_hidden_on', 'ed_more', 'phone_folders_known', 'now_tab', 'photo_sources_phone', 'photo_sources_pc', 'photo_level', 'col_widths', 'report_period', 'files_sources', 'files_dest_recent', 'files_two', 'note_sort', 'photo_zoom', 'org_order', 'report_calendar', 'news_tab', 'news_font', 'files_look', 'recent_folded', 'files_panes', 'box_shut', 'files_tree', 'files_pins', 'files_last', 'category_roles', 'org_row_order', 'library_two', 'biz_week_open', 'note_zoom', 'record_backup', 'home_off', 'drive_import_folder', 'files_sort', 'note_blocks', 'row_size', 'note_list_sort', 'note_cols', 'files_prev_shut', 'brief_sort', 'note_board_bg', 'share_folder', 'pick_tone', 'note_open', 'split_shut', 'rec_size', 'forget_shut', 'phone_folders_new', 'resurface', 'voice_dest', 'voice_auto', 'ed_grips_off', 'upcoming_done', 'forget_seen', 'day_plan', 'app_icon']);
 export const APP_ICON_FACES = Object.freeze(['00', '01', '02', '03', '04', '05', '06']), APP_ICON_BGS = Object.freeze(['own', 'ink', 'green', 'khaki', 'ochre', 'chestnut']); // DB 검사와 같음
 const appIconOk = v => !!v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length === 2 && APP_ICON_FACES.includes(v.face) && APP_ICON_BGS.includes(v.bg);
-export const VOICE_DESTS_SAVED = Object.freeze(['note', 'work']); // voice_dest 서버 값(기본 일기 'diary'는 저장하지 않는다, DB 검사와 같음)
+export const VOICE_DESTS_SAVED = Object.freeze(['note', 'family', 'work']); // voice_dest 서버 값(기본 일기 'diary'는 저장하지 않는다, DB 검사와 같음)
 export const ID_RE = /^[a-z][a-z0-9_-]{0,29}$/;
 // S51-22 '최근' 상자 접기: recent_folded = 접은 화면 이름 배열(4개까지, 값은 아래 셋). migration 20261106233000. 적용 전에는 쓰기가 400이라 rejectable로 보내 이번 접속만 접힌다(알림 없음).
 export const FORGET_GROUPS = Object.freeze(['work', 'family']); // 잊지 말기 두 묶음 이름(forget-list.js)
@@ -292,8 +292,8 @@ export function validValue(key, value) {
     // READ-밑줄다시보기(요청 4214): resurface = 홈 '다시 볼 밑줄' 본 기록 {seen?: {날짜: [열쇠 8자 1~30개]}(날짜 1~15개), skip?: [열쇠 8자 1~30개]}(resurface-model.mjs).
     // 열쇠는 밑줄·메모 id의 짧은 해시(글 내용 없음). 비면 칸을 지운다(null). migration 20261212170000. 적용 전에는 쓰기가 400이라 rejectable로 보내 이번 접속만 기억한다.
     case 'resurface': return resurfaceOk(value);
-    // REC-말로남기기(요청 4213): voice_dest = '말로 남기기' 창의 지난번 넣을 곳('note'|'work', 기본 일기는 칸을 지움), voice_auto = '말하고 바로 넣기'(켜면 true, 끄면 칸을 지움).
-    // migration 20261212190000. 적용 전에는 쓰기가 400이라 rejectable로 이 칸만 되돌린다(이번 접속만 기억, 알림 없음).
+    // REC-말로남기기(요청 4213): voice_dest = '말로 남기기' 창의 지난번 넣을 곳('note'|'family'|'work', 기본 일기는 칸을 지움), voice_auto = '말하고 바로 넣기'(켜면 true, 끄면 칸을 지움).
+    // migration 20261212190000, 'family'는 20270126000000(요청 5457). 적용 전에는 쓰기가 400이라 rejectable로 이 칸만 되돌린다(이번 접속만 기억, 알림 없음).
     case 'voice_dest': return VOICE_DESTS_SAVED.includes(value);
     case 'voice_auto': return typeof value === 'boolean';
     // EDGRIP2(요청 4326): ed_grips_off = 폰 노트 편집기 줄 손잡이를 끈 쪽 배열('left'·'right' 중 겹침 없이 1~2개, 없으면 양쪽 켬, ed-grips-model.mjs). 모든 기기 같음.

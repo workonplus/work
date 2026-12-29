@@ -15,9 +15,11 @@ const KINDS = ['task', 'note'];
 const OPEN = /^write:open:([a-z]{1,16})$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const DAY_OPEN = /^day:open:(\d{4}-\d{2}-\d{2})$/;
-const VOICE = /^voice:(?:text:|miss$|none$)/;
+// 2판(KPTUVoice/2, 요청 5457): 듣는 중 글('voice:on|part|final|off:<번호>…')과 '창을 열어 들어 달라'('voice:open'). 모양은 설계 문서 11-3절.
+const VOICE = /^voice:(?:text:|miss$|none$|open$|(?:on|part|final|off):\d)/;
+const VOICE2 = /\bKPTUVoice\/(?:[2-9]|\d{2,})/;
 
-/** 받아쓰기 다리 글인지(모양만 본다 — 내용 검사는 voice-model.mjs bridgeVoice). */
+/** 받아쓰기 다리 글인지(모양만 본다 — 내용 검사는 voice-model.mjs bridgeVoice·voice-hear.mjs bridgeHear). */
 export const isVoiceMessage = data => typeof data === 'string' && VOICE.test(data);
 
 /** 허용된 종류만 돌려준다. */
@@ -100,6 +102,8 @@ export function startWidgetWrite(win = window, {wait = sleep, tries = 100} = {})
       const kind = bridgeKind(event?.data); if (kind) { void open(kind); return; }
       const day = bridgeDay(event?.data); if (day) void openDay(day);
     });
+    // 새 앱(2판)에는 이 화면이 이어 듣기를 받을 줄 안다고 먼저 알린다. 옛 화면은 이 글을 보내지 않으므로 새 앱이 지금처럼 시스템 받아쓰기 창을 쓴다.
+    if (VOICE2.test(win.navigator?.userAgent || '')) { try { bridge.postMessage('voice:hello:2'); } catch { /* 다리가 사라진 화면 */ } }
     try { bridge.postMessage('write:hello'); } catch { /* 다리가 사라진 화면 */ }
   }
   return true;
