@@ -857,7 +857,7 @@ async function keepInJournal(noteId, on, {undo = false} = {}) {
       if (owner === scope() && opt.latest()) noteMetadataSaved(saved);
     }});
   if (undo) { const r = await job; if (owner !== scope()) return {status:'stale'}; return r.ok ? {status:'restored', message:on ? '한 일 재료로 다시 남겼어요.' : '한 일 재료에서 다시 뺐어요.'} : {status:'failed', message:failure || failText}; }
-  const message = on ? '한 일 재료로 남겼어요. 그날 오늘 한 일 AI 초안에 쓰여요.' : '한 일 재료에서 뺐어요. 다시 미분류로 보여요.';
+  const message = on ? '한 일 재료로 남겼어요. AI 초안에 쓰여요.' : '한 일 재료에서 뺐어요. 다시 미분류로 보여요.';
   say('');
   const offered = offerUndoNotice({text:message, onUndo:async () => owner !== scope() ? {status:'stale'} : keepInJournal(noteId, !on, {undo:true})});
   if (selected?.id === noteId) detail.querySelector('[data-basket-note-more]')?.focus({preventScroll:true});
