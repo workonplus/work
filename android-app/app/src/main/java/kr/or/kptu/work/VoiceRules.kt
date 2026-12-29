@@ -61,8 +61,8 @@ object VoiceRules {
     const val HELLO_LIVE = "voice:hello:2"
     /** 앱 → 웹: 위젯·바로가기로 왔으니 창을 열고 듣기를 시작해 달라. */
     const val OPEN = "voice:open"
-    private val LISTEN_LIVE = Regex("""^voice:listen:2:(\d{1,9})$""")
-    private val STOP_LIVE = Regex("""^voice:stop:(\d{1,9})$""")
+    private val LISTEN_LIVE = Regex("^voice:listen:2:(\\d{1,9})\$")
+    private val STOP_LIVE = Regex("^voice:stop:(\\d{1,9})\$")
 
     /** 웹이 준 듣기 번호(모양이 다르면 null). */
     fun listenNumber(data: String): Int? = LISTEN_LIVE.find(data)?.groupValues?.get(1)?.toIntOrNull()
