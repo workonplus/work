@@ -58,8 +58,8 @@ function fakeAdmin({role='owner',row=null,saveError=false,index={}}={}){
 // 지어낸 Microsoft: 토큰 주소, Graph, 임시 사진 주소.
 // 사진 메뉴 ①: 옮기기(PATCH, $batch 하위 요청)·Web2 휴지통 폴더 만들기(POST children)·찾기(경로 주소)·재생 주소도 흉내 낸다.
 // moveReply(id)·deleteReply(id)가 상태 번호(또는 Response)를 주면 그것으로 답한다. trashExists면 만들기가 409(이미 있음)다.
-// S69-42: 지금 휴지통 이름은 누구나 '.WORK ON+ 휴지통'. 옛 이름 '.노조+ 휴지통'·'.Web2 휴지통'은 쓸 때 바꾼다.
-const TRASH='TRASH!1',TRASH_NAME='.WORK ON+ 휴지통',NOJO_TRASH_NAME='.노조+ 휴지통',OLD_TRASH_NAME='.Web2 휴지통';
+// S69-42: 지금 휴지통 이름은 누구나 '.복둥닷컴 휴지통'. 옛 이름 '.노조+ 휴지통'·'.Web2 휴지통'은 쓸 때 바꾼다.
+const TRASH='TRASH!1',TRASH_NAME='.복둥닷컴 휴지통',NOJO_TRASH_NAME='.노조+ 휴지통',OLD_TRASH_NAME='.Web2 휴지통';
 function fakeMicrosoft({tokenReply,items={},itemById={},thumb,deleteReply,moveReply,trashExists=false,deltaPages=[[]],deltaChanges=[],deltaReply,batchReply,subReply,patchReply}={}){
   const calls=[];
   const pathOf=id=>itemById[id]?.parentReference?.path&&itemById[id].name?itemById[id].parentReference.path+'/'+itemById[id].name:'/drive/root:/Pictures/Camera';
@@ -1028,7 +1028,7 @@ test('Web2 trash: found again by name when the index lost it; a vanished trash f
   assert.deepEqual(tree.folders.map(f=>f.id).sort(),['OFF','S1']);assert.equal(tree.top.total,10,'switched-off folders still count, the trash does not');
 });
 
-test('BRAND-웹2흔적지우기·S69-42: 옛 이름(.Web2 휴지통) 휴지통은 새로 만들지 않고 이름만 .WORK ON+ 휴지통으로 바꾼다',async()=>{
+test('BRAND-웹2흔적지우기·S69-42: 옛 이름(.Web2 휴지통) 휴지통은 새로 만들지 않고 이름만 .복둥닷컴 휴지통으로 바꾼다',async()=>{
   const A1=()=>({A1:{id:'A1',name:'a.jpg',file:{mimeType:'image/jpeg'},parentReference:{id:'F1!100',path:'/drive/root:/Pictures/Camera'}}});
   const oldTrash=()=>({id:TRASH,name:OLD_TRASH_NAME,folder:{},parentReference:{id:'F1!100',path:'/drive/root:/Pictures/Camera'}});
   const renames=ms=>ms.calls.filter(c=>c.init.method==='PATCH'&&c.url.includes('/items/'+encodeURIComponent(TRASH)+'?'));
@@ -1049,9 +1049,9 @@ test('BRAND-웹2흔적지우기·S69-42: 옛 이름(.Web2 휴지통) 휴지통�
   for(const name of [TRASH_NAME,OLD_TRASH_NAME])assert.equal((await import('../../supabase/functions/onedrive-photos/graph.ts')).cleanFolderName(name),null,name);
 });
 
-// S69-42(사용자 11/24 15:46): 휴지통 이름은 누구나(nojo_words여도) '.WORK ON+ 휴지통'. 옛 '.노조+ 휴지통'·'.Web2 휴지통'은 쓸 때 이름만 바꾸고
-// (폴더 id·안 사진 그대로), 같은 자리에 '.WORK ON+ 휴지통'이 이미 있으면(409) 합치지 않고 옛 이름 그대로 쓴다. 허용 표는 더 묻지 않는다.
-test('S69-42: 휴지통은 누구나 .WORK ON+ 휴지통 — 새로 만들 때·옛 이름 둘 다 쓸 때 바꿈·같은 이름이 있으면 그대로',async()=>{
+// S69-42(사용자 11/24 15:46): 휴지통 이름은 누구나(nojo_words여도) '.복둥닷컴 휴지통'. 옛 '.노조+ 휴지통'·'.Web2 휴지통'은 쓸 때 이름만 바꾸고
+// (폴더 id·안 사진 그대로), 같은 자리에 '.복둥닷컴 휴지통'이 이미 있으면(409) 합치지 않고 옛 이름 그대로 쓴다. 허용 표는 더 묻지 않는다.
+test('S69-42: 휴지통은 누구나 .복둥닷컴 휴지통 — 새로 만들 때·옛 이름 둘 다 쓸 때 바꿈·같은 이름이 있으면 그대로',async()=>{
   const {WORKON_TRASH_NAME,TRASH_OLD_NAMES,isTrashName,cleanFolderName}=await import('../../supabase/functions/onedrive-photos/graph.ts');
   const {FOLDER_NAMES}=await import('../../supabase/functions/_shared/brand-folders.mjs');
   assert.equal(WORKON_TRASH_NAME,TRASH_NAME);assert.equal(FOLDER_NAMES.photo_trash.now,TRASH_NAME,'서버 두 곳이 같은 이름');
@@ -1061,7 +1061,7 @@ test('S69-42: 휴지통은 누구나 .WORK ON+ 휴지통 — 새로 만들 때·
   const withRpc=(admin,answer,rpcs=[])=>({...admin,rpc:async(fn,args)=>{rpcs.push([fn,args]);return answer;}});
   const created=ms=>trashCreates(ms).map(c=>JSON.parse(c.init.body).name);
   const renames=ms=>ms.calls.filter(c=>c.init.method==='PATCH'&&c.url.includes('/items/'+encodeURIComponent(TRASH)+'?'));
-  // 새로 만들 때: 새 사용자·nojo_words(사용자)·확인 실패 모두 .WORK ON+ 휴지통.
+  // 새로 만들 때: 새 사용자·nojo_words(사용자)·확인 실패 모두 .복둥닷컴 휴지통.
   for(const answer of [{data:null,error:null},{data:WS,error:null},{data:null,error:{message:'x'}}]){
     const rpcs=[];
     const c=make({admin:withRpc(fakeAdmin({row:{...fresh},index:lostIndex()}),answer,rpcs),ms:fakeMicrosoft({itemById:A1()})});
@@ -1087,7 +1087,7 @@ test('S69-42: 휴지통은 누구나 .WORK ON+ 휴지통 — 새로 만들 때·
   assert.equal(trashCreates(lost.ms).length,0);assert.ok(lost.ms.calls.some(c=>c.url.includes(':/'+encodeURIComponent(NOJO_TRASH_NAME)+':')));
   assert.equal(renames(lost.ms).length,1);
   const row=lost.admin.state.mem.tables.app_onedrive_folders.find(f=>f.item_id===TRASH);assert.deepEqual([row.role,row.name],['trash',TRASH_NAME]);
-  // 같은 자리에 .WORK ON+ 휴지통이 이미 있음(이름 바꾸기 409) → 합치지 않고 옛 이름 그대로 쓴다. 사진 지우기는 그대로 된다.
+  // 같은 자리에 .복둥닷컴 휴지통이 이미 있음(이름 바꾸기 409) → 합치지 않고 옛 이름 그대로 쓴다. 사진 지우기는 그대로 된다.
   const taken=lib({ms:fakeMicrosoft({itemById:{...A1(),[TRASH]:{...nojo,name:NOJO_TRASH_NAME}},patchReply:id=>id===TRASH?409:0})});
   assert.equal((await post(taken.handler,{action:'photo-delete',id:'A1',confirm:true})).status,200);
 assert.equal(renames(taken.ms).length,1);assert.equal(trashCreates(taken.ms).length,0);

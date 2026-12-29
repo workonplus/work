@@ -71,11 +71,11 @@ test('규칙의 폴더 이름 = 각 자동화 코드의 상수(바뀌면 함께 
   // S71-02: '회의 녹음' 이름은 회의 드라이브 자리 규칙 한 곳(_shared/meeting-drive-place.mjs, 자료실 폴더 바로 아래).
   assert.match(read('supabase/functions/_shared/meeting-drive-place.mjs'), /export const RECORDING_FOLDER = '회의 녹음';/);
   assert.match(read('supabase/functions/meeting-transcribe/recording.mjs'), /export const PIECE_FOLDER = '녹음 조각';/);
-  assert.equal(TRASH_FOLDER_NAME, '.WORK ON+ 휴지통');
+  assert.equal(TRASH_FOLDER_NAME, '.복둥닷컴 휴지통');
   for (const n of ['원문', '전사', '검토대기', '검토완료', '노조+ 읽기용 사본', 'Web2 읽기용 사본', '노조+ 편집 백업', 'Web2 편집 백업', '회의 녹음', '녹음 조각', '.노조+ 휴지통', '.Web2 휴지통']) assert.ok(names.includes(n), n);
 });
 
-test('S68-02: 새 사용자 폴더 이름(WORK ON+ …)도 자동 폴더로 본다 — 서버 상수·brand-folders와 같은 값', async () => {
+test('S68-02: 지금 폴더 이름(복둥닷컴 …)과 직전 이름(WORK ON+ …)도 자동 폴더로 본다 — 서버 상수·brand-folders와 같은 값', async () => {
   const {FOLDER_NAMES} = await import('../supabase/functions/_shared/brand-folders.mjs');
   const {WORKON_TRASH_FOLDER_NAME} = await import('../app/photos-model.mjs');
   assert.match(read('supabase/functions/_shared/hwp-edit.ts'), /export const WORKON_BACKUP_FOLDER = FOLDER_NAMES\.edit_backup\.now;/);
@@ -83,14 +83,14 @@ test('S68-02: 새 사용자 폴더 이름(WORK ON+ …)도 자동 폴더로 본�
   const names = AUTO_FOLDER_RULES.flatMap(r => r.seq.filter(s => typeof s === 'string'));
   for (const kind of ['copy', 'edit_backup']) for (const n of [FOLDER_NAMES[kind].now, ...FOLDER_NAMES[kind].olds]) assert.ok(names.includes(n), n);
   assert.match(read('supabase/functions/onedrive-photos/graph.ts'), /export const WORKON_TRASH_NAME = TRASH_NAME;/);
-  assert.equal(FOLDER_NAMES.edit_backup.now, 'WORK ON+ 편집 백업');
+  assert.equal(FOLDER_NAMES.edit_backup.now, '복둥닷컴 편집 백업');
   assert.equal(FOLDER_NAMES.edit_backup.old, '노조+ 편집 백업');
-  assert.equal(FOLDER_NAMES.photo_trash.now, WORKON_TRASH_FOLDER_NAME);
-  assert.equal(FOLDER_NAMES.photo_trash.now, TRASH_FOLDER_NAME, 'S69-42: 지금 이름은 누구나 .WORK ON+ 휴지통');
+  assert.ok(FOLDER_NAMES.photo_trash.olds.includes(WORKON_TRASH_FOLDER_NAME), '요청 #5424: 직전 이름은 옛 이름');
+  assert.equal(FOLDER_NAMES.photo_trash.now, TRASH_FOLDER_NAME, 'S69-42: 지금 이름은 누구나 .복둥닷컴 휴지통');
   for (const n of FOLDER_NAMES.photo_trash.olds) assert.ok(names.includes(n), n);
-  assert.equal(autoMadeKind({folder_path: 'WORK ON+ 편집 백업'}), 'edit_backup');
-  assert.equal(autoMadeKind({folder_path: '사진 › .WORK ON+ 휴지통'}), 'trash');
-  assert.equal(autoMadeKind({folder_path: '가짜 WORK ON+ 편집 백업'}), null);
+  assert.equal(autoMadeKind({folder_path: '복둥닷컴 편집 백업'}), 'edit_backup');
+  assert.equal(autoMadeKind({folder_path: '사진 › .복둥닷컴 휴지통'}), 'trash');
+  assert.equal(autoMadeKind({folder_path: '가짜 복둥닷컴 편집 백업'}), null);
 });
 
 test("'최근' 상태를 만드는 곳 한 곳에서만 거른다(그린 뒤 덮어쓰기 없음), 서버 한도까지 읽는다", () => {
