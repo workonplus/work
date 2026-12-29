@@ -69,10 +69,11 @@ export function startNoticeLines({rt = window.KPTURuntime} = {}) {
     const m = await import('./diary-onedrive.js');
     location.assign(m.odAuthUrlBack(await m.odAuthStart(rt), 'photos'));
   }
-  let rechecking = false;
+  let rechecking = false, askAgain = false;
   async function recheckLinks() {
+    if (rechecking) { askAgain = true; return; } // 묻는 중에 또 돌아왔다: 그사이 다시 연결했을 수 있으니 끝난 뒤 한 번 더(여러 번이어도 한 번)
     const broken = (linkLine?.dataset.sources || '').split(' '); // 줄이 보일 때만(✕로 닫았으면 읽지 않는다)
-    if (rechecking || !broken.some(source => source.startsWith('google'))) return;
+    if (!broken.some(source => source.startsWith('google'))) return;
     rechecking = true;
     try {
       if (broken.includes('google') || broken.includes('google_tasks')) await window.KPTUGoogleTasks?.recheckLink?.();
@@ -81,7 +82,7 @@ export function startNoticeLines({rt = window.KPTURuntime} = {}) {
         const read = (part, path) => rt.api(path, {singleFlight:false}).then(data => tellCalendarLink(part, data), error => tellCalendarLink(part, null, error));
         await Promise.all([read('status', m.CALENDAR_STATUS_PATH), read('events', m.eventsPath(today, seoulDateKey(Date.now() + 86400000)))]);
       }
-    } finally { rechecking = false; }
+    } finally { rechecking = false; if (askAgain) { askAgain = false; void recheckLinks(); } }
   }
 
   // ---- 수집 멈춤 ----

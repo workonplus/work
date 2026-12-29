@@ -46,6 +46,21 @@ for(const width of [412,1280])test.describe(`${width}px`,()=>{
     await expect(line(page)).toHaveCount(0);
   });
 
+  test('되묻는 중에 다시 연결하고 돌아오면 끝난 뒤 한 번만 더 묻고 꺼진다',async({page})=>{
+    const g=await open(page,{width,tasks:REFUSED,calendar:REFUSED});
+    await expect(text(page)).toHaveText(EXPIRED);
+    await page.waitForFunction(()=>window.KPTUGoogleTasks?.recheckLink);
+    // 되묻기의 답을 붙잡는다: 첫 물음은 끊긴 때의 답, 그 뒤는 다시 연결된 답
+    await page.evaluate(()=>{const G=window.KPTUGoogleTasks,real=G.recheckLink;window.__asks=0;G.recheckLink=async()=>{const n=++window.__asks;await real();if(n===1)await new Promise(done=>{window.__release=done})}});
+    await back(page);await page.waitForFunction(()=>window.__release);
+    g.tasks=g.calendar=null;
+    await back(page);await back(page);await back(page);
+    expect(await page.evaluate(()=>window.__asks)).toBe(1);
+    await page.evaluate(()=>window.__release());
+    await expect(line(page)).toHaveCount(0);
+    expect(await page.evaluate(()=>window.__asks)).toBe(2);
+  });
+
   test('할 일 권한만 빠지면 무엇이 안 되는지 한 줄, [다시 연결]은 바로 구글 동의 화면으로',async({page})=>{
     const g=await open(page,{width,tasks:NO_TASKS});
     await expect(text(page)).toHaveText('구글 할 일 권한이 빠져 할 일을 못 읽어요. 다시 연결할 때 모두 체크해 주세요');
