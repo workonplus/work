@@ -78,7 +78,8 @@ async function openDetail(page, state, width) {
   // 묶음 줄은 사업 보고 화면의 [사진] 보기로 간다(ACT-사진 6단계). 거기서 사업 보고 머리줄을 눌러 상세 창을 연다.
   await page.locator(`[data-lu-photoset="${M1}"]`).click();
   await page.locator(`[data-rv-set="${M1}"] .rv-set-head`).click();
-  await expect(page.locator('#meetingRoundDetailModal')).toBeVisible({timeout: 10000});
+  // 창은 서버 답을 기다리지 않고 회색 빈 줄로 먼저 열린다. 내용이 채워진 뒤(기다림 표시가 빠짐)에 다음을 누른다 — 전에는 보고를 받기 전에 사진을 골라 아무 일도 일어나지 않는 때가 있었다.
+  await expect(page.locator('#meetingRoundDetailModal:not([data-mrd-wait])')).toBeVisible({timeout: 10000});
 }
 
 for (const width of [390, 1440]) {

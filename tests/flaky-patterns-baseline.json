@@ -125,6 +125,7 @@
 "edit-back-inline.spec.mjs": {"fixedWait":5},
 "editor-big-attach.spec.mjs": {"toastOnce":1},
 "egress-budget.spec.mjs": {"longTimeout":3},
+"egress-start.spec.mjs": {"longTimeout":2},
 "empty-create-button.spec.mjs": {"boxDeref":1},
 "empty-space-gestures.spec.mjs": {"fixedWait":2},
 "english-labels.spec.mjs": {"nowBranch":1},

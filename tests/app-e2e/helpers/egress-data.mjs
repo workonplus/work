@@ -26,7 +26,7 @@ export const heavyServer = {real: true, marks: true, realFor: heavyTables, featu
     return restRows(tables, url.href);
   }};
 
-// ── 앱 한 번 켜고 메뉴를 도는 재기(egress-bench.mjs 도구와 egress-budget.spec.mjs 시험이 같이 쓴다) ──
+// ── 앱 한 번 켜고 메뉴를 도는 재기(egress-bench.mjs 도구와 egress-start.spec.mjs 시험이 같이 쓴다) ──
 export const MENUS = ['note', 'basket', 'calendar', 'tasks', 'diary', 'habits', 'wardrobe', 'plants', 'library', 'files', 'photos', 'team', 'meetings', 'weekly', 'outside', 'reading', 'telegram', 'calls', 'recs', 'home'];
 export const QUICK = {calendarEvents: 40, calendarStatus: 40, tasks: 40, edge: 30, rest: 30, auth: 20, photoUrls: 40, photoSync: 40, photoLibrary: 40, photoMonths: 40, cloudList: 40};
 export const sum = map => Object.values(map).reduce((a, b) => a + b, 0);
