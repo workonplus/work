@@ -90,7 +90,7 @@ test('읽을 거리 1280: PC는 줄 마우스 아이콘 저장·메모·숨기�
   await openNews(page, 1280);
   const c1 = item(page, 'c1');
   await c1.hover();
-  expect(await c1.locator('.now-hov [data-now-act]').evaluateAll(els => els.map(e => e.getAttribute('aria-label')))).toEqual(['저장', '메모', '숨기기']);
+  expect(await c1.locator('.now-hov [data-now-act]').evaluateAll(els => els.map(e => e.getAttribute('aria-label')))).toEqual(['저장', '댓글', '숨기기']);
   // 숨기기 저장이 늦어도 바로 연 [숨긴 글]에 방금 숨긴 글이 있다(저장이 끝난 뒤 읽는다).
   await page.route(u => u.pathname === '/rest/v1/app_news_marks', async r => { if (r.request().method() !== 'GET') await new Promise(ok => setTimeout(ok, 1500)); return r.fallback(); });
   await c1.locator('[data-now-act="hide"]').click();

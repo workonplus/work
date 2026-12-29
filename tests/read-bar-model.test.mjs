@@ -7,8 +7,8 @@ import {ITEMS} from '../app/menu-model.mjs';
 const OPS = ['outside', 'arsenal', 'full_app'];
 
 test('아래 막대는 여섯 칸 — 운영자 기능이 없는 사람은 읽을 거리 칸이 없다', () => {
-  assert.deepEqual(barItems(OPS).map(i => i.label), ['노트', '보드', '달력', '밑줄·메모', '읽을 거리', '저장한 글']);
-  assert.deepEqual(barItems([]).map(i => i.label), ['노트', '보드', '달력', '밑줄·메모', '저장한 글']);
+  assert.deepEqual(barItems(OPS).map(i => i.label), ['노트', '보드', '달력', '밑줄·댓글', '읽을 거리', '저장한 글']);
+  assert.deepEqual(barItems([]).map(i => i.label), ['노트', '보드', '달력', '밑줄·댓글', '저장한 글']);
   assert.deepEqual(barItems(['arsenal']).map(i => i.id), ['note', 'board', 'calendar', 'marks', 'feed', 'saved']);
 });
 
@@ -34,7 +34,7 @@ test('지금 화면 → 눌린 칸(옛 주소 추천·아스날·돌아보기도
   assert.equal(keepNoteView('nope'), ''); assert.equal(keepNoteView('tag'), 'tag');
 });
 
-test('칸 → 갈 곳: 노트 칸은 마지막 폴더·목록·태그, 밑줄·메모는 마지막 밑줄/메모(없으면 밑줄), 읽을 거리는 늘 추천(READ-추천기본)', () => {
+test('칸 → 갈 곳: 노트 칸은 마지막 폴더·목록·태그, 밑줄·댓글은 마지막 밑줄/메모(없으면 밑줄), 읽을 거리는 늘 추천(READ-추천기본)', () => {
   assert.deepEqual(targetOf('feed', {features: OPS}), {view: 'recs', noteView: ''});
   assert.deepEqual(targetOf('feed'), {view: 'recs', noteView: ''}, '서버 답을 모를 때도 추천');
   assert.deepEqual(targetOf('feed', {features: ['arsenal', 'full_app']}), {view: 'arsenal', noteView: ''}, '추천이 없는 사람은 있는 첫 칸');

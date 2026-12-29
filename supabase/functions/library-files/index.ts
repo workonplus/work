@@ -12,7 +12,7 @@ import { addAiRequest, readTodayAiUsage } from '../_shared/ai-daily-usage.mjs';
 import { assertAiUserCap } from '../_shared/ai-user-cap.mjs';
 // 이용자 기능 줄이기(이슈 #5071): 업무 자료에 쓰는 동작은 전체 기능 작업공간만. 동작 표·판정은 _shared/slim-gate.mjs 한 곳.
 import { createSlimGate, slimFullReader, slimLibraryUploadAction, SLIM_CODE, SLIM_MESSAGE, SLIM_STATUS } from '../_shared/slim-gate.mjs';
-type AiMeter={add:(raw:unknown)=>void};
+type AiMeter={add:(raw:unknown)=>void,addCharged:(body:any)=>void};
 // S48-15: 요청마다 미터 하나(AI를 부르는 갈래에서만 만든다) — 제목 찾기·기록 한 줄 공용.
 const aiMeter=()=>createAiUsageMeter();
 import { HwpxReader, hwpToText } from 'npm:@ssabrojs/hwpxjs';
@@ -101,7 +101,8 @@ function norm(s:string){return s.toLowerCase().replace(/\s+/g,'').replace(/[^0-9
 function bytesToDataUrl(bytes:Uint8Array,mime:string){let bin='';for(let i=0;i<bytes.length;i+=0x8000)bin+=String.fromCharCode(...bytes.subarray(i,Math.min(i+0x8000,bytes.length)));return `data:${mime||'application/octet-stream'};base64,${btoa(bin)}`}
 // 본문 기반 제목은 best-effort다. 응답이 늦으면 파일명 제목으로 계속 진행한다.
 const TITLE_AI_TIMEOUT_MS=20000;
-async function openAI(body:any,meter:AiMeter){const r=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:'Bearer '+OPENAI,'Content-Type':'application/json'},body:JSON.stringify(withReasoning(body)),signal:AbortSignal.timeout(TITLE_AI_TIMEOUT_MS)});const d=await r.json();if(!r.ok)throw upstreamFail('ai_request','AI 요청에 실패했습니다.',r.status,d?.error?.message||null);meter.add(d);return d}
+// 답을 못 받은 호출(시간 초과·답 읽기 실패)도 OpenAI가 썼을 수 있어 추정으로 센다(meter.addCharged).
+async function openAI(body:any,meter:AiMeter){let r:Response|undefined,d:any;try{r=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:'Bearer '+OPENAI,'Content-Type':'application/json'},body:JSON.stringify(withReasoning(body)),signal:AbortSignal.timeout(TITLE_AI_TIMEOUT_MS)});d=await r.json()}catch(e){const name=String((e as any)?.name||'');if(r?.ok||name==='TimeoutError'||name==='AbortError')meter.addCharged(body);throw e}if(!r.ok)throw upstreamFail('ai_request','AI 요청에 실패했습니다.',r.status,d?.error?.message||null);meter.add(d);return d}
 async function workspaceModel(workspaceId:string){const {data}=await admin.from('app_ai_workspace_settings').select('default_model').eq('workspace_id',workspaceId).maybeSingle();return data?.default_model||DEFAULT_AI_MODEL}
 async function extractHwpText(bytes:Uint8Array,name:string){if(ext(name)==='hwp')return String(await hwpToText(bytes)).slice(0,18000);const reader=new HwpxReader();const ab=bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength);await reader.loadFromArrayBuffer(ab as ArrayBuffer);return String(await reader.extractText()).slice(0,18000)}
 function firstLikelyTitle(text:string){const lines=String(text||'').replace(/\r/g,'').split('\n').map(x=>x.trim()).filter(x=>x.length>=4&&x.length<=120);return lines.find(x=>/[가-힣A-Za-z]/.test(x)&&!/^[-–—•·※*\d\s.()]+$/.test(x))||null}

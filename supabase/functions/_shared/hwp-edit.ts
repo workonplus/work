@@ -6,7 +6,7 @@
 // still holds the revision the editor opened, after a verified copy of that
 // revision is kept in the "노조+ 편집 백업" folder (새 사용자는 "WORK ON+ 편집 백업", 옛 이름 "Web2 편집 백업"). Backups are never removed here,
 // and nothing is ever permanently deleted or retried after an unknown result.
-import { FOLDER_NAMES, NOJO_WORDS_FEATURE, folderNameFor, keepOldFromFeatureWorkspace } from "./brand-folders.mjs";
+import { FOLDER_NAMES, NOJO_WORDS_FEATURE, folderNameFor, knownFolderNames, keepOldFromFeatureWorkspace } from "./brand-folders.mjs";
 // S69-22: 편집 백업 폴더는 맨 위 또는 맨 위 앱 폴더 바로 아래 어디에 있어도 같은 폴더.
 // DRVFIX(12/15): 저장한 id(app_drive_settings.edit_backup_folder_id)로 찾는다. 없으면 표식(어느 창구든)·알려진 이름 하나를 채택해 저장하고,
 // 둘 이상이거나 저장한 폴더가 없어졌으면 새로 만들지 않고 덮어쓰기를 멈춘다(원본 그대로). 처음 쓰는 사람만 새로 만든다(app-folders.mjs resolveAppFolder).
@@ -386,7 +386,7 @@ export function createHwpEdit(deps: Deps) {
     }
   }
   async function backupFolder(token: string, workspaceId: string): Promise<{ id: string; name: string | null } | { problem: string } | null> {
-    const order = [...new Set([BACKUP_FOLDER, WORKON_BACKUP_FOLDER, OLD_BACKUP_FOLDER, ...FOLDER_NAMES.edit_backup.olds])];
+    const order = [...new Set([BACKUP_FOLDER, WORKON_BACKUP_FOLDER, OLD_BACKUP_FOLDER, ...knownFolderNames("edit_backup")])];
     if (!deps.folderStore) return null;
     const appRoot = await appRootOf(workspaceId);
     const authed = (url: string, init: RequestInit = {}) => drive(url, { ...init, headers: { ...(init.headers as Record<string, string> || {}), ...auth(token) } });

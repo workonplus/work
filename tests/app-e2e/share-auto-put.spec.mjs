@@ -82,7 +82,7 @@ test('사진 여러 장·파일을 공유하면 버튼 없이 새 노트 하나�
   await expect(notice(page).locator('.kptu-notice-text')).toHaveText('노트에 넣었어요');
   await expect(notice(page).getByRole('button', {name:'열기'})).toBeVisible();
   // 잊지 말기 쪽 단추(메모 달기·되돌리기)는 없다. 확인 줄·[넣기]도 없다.
-  await expect(notice(page).getByRole('button', {name:'메모 달기'})).toHaveCount(0);
+  await expect(notice(page).getByRole('button', {name:'댓글 달기'})).toHaveCount(0);
   await expect(notice(page).getByRole('button', {name:'되돌리기'})).toHaveCount(0);
   await expect(page.getByRole('button', {name:'넣기', exact:true})).toHaveCount(0);
   // 알림은 화면 위쪽(하단바에 가리지 않음). 화면은 옮기지 않는다.

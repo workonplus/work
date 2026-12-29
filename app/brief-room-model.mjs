@@ -148,7 +148,7 @@ export function archiveNote({ doc, row, marks = [] } = {}) {
     }).join('\n\n')}`);
   }
   const hl = (Array.isArray(marks) ? marks : []).filter(h => h && typeof h.quote === 'string' && h.quote.trim()).slice().reverse();
-  if (hl.length) out.push(`## 밑줄 ${hl.length}\n\n${hl.map(h => `${quoteLines(h.quote)}${h.memo ? `\n\n메모: ${String(h.memo).trim()}` : ''}`).join('\n\n')}`);
+  if (hl.length) out.push(`## 밑줄 ${hl.length}\n\n${hl.map(h => `${quoteLines(h.quote)}${h.memo ? `\n\n댓글: ${String(h.memo).trim()}` : ''}`).join('\n\n')}`);
   return { title: `${BRIEF_MEDIA} · ${name}`.slice(0, 80), raw_text: out.join('\n\n') };
 }
 

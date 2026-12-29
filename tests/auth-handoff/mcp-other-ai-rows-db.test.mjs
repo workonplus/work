@@ -1,6 +1,7 @@
 // Fresh local PostgreSQL only. No Supabase or production credentials. All data synthetic (가짜 클라이언트 id·가짜 되돌아올 주소).
-// MCP-다른AI(20270118000000_mcp_other_ai_rows, 설계 docs/design/mcp-other-ai.md 5·6절, 요청 #5427): AI 연결에 ChatGPT·Gemini 줄 넣기.
-// 문지기는 이 PR이 바꾸지 않는다 — 연결 표 판(20261217180000_mcp_clients)의 문지기 위에서 두 연결이 Claude와 같은 겹을 그대로 지나는지를 본다.
+// MCP-다른AI(20270118000000_mcp_other_ai_rows, 설계 docs/design/mcp-other-ai.md 5·6절, 요청 #5427): AI 연결에 ChatGPT 줄 하나 넣기.
+// 문지기는 이 PR이 바꾸지 않는다 — 문지기 셋(app_mcp_gate·app_mcp_write_check·app_mcp_write_gate)의 저장소 마지막 판(20270117000000 포함) 위에서 새 연결이 Claude와 같은 겹을 그대로 지나는지,
+//   적용 앞뒤로 AI 연결 함수가 글자 하나 안 바뀌는지를 본다. Gemini 줄은 이 migration이 넣지 않는다(미룸) — 나중에 다른 AI가 더해진 모양은 시험이 직접 줄을 넣어 본다.
 //   (그 뒤 판들이 연결 줄 찾기·연결마다 세는 상한을 그대로 두었는지는 tests/security/mcp-other-ai.test.mjs가 원문으로 본다.)
 // 지킬 것: 승인형 workflow 전체 흐름(dry-run 무변화·apply·postcheck·두 번째 apply 거절), 등록 안 된 클라이언트·이름 둘·다른 곳으로 돌아가는 주소·여러 주소면 멈춤,
 // 새 줄은 꺼진 채·쓰기 꺼짐, 켜기 전에는 읽기·쓰기 모두 거절, 사용자가 켠 뒤에만 읽기·쓰기 허용(연결마다 따로), 끊은 뒤 옛 열쇠 거절(다른 연결은 그대로),
@@ -8,7 +9,7 @@
 // 기록에 어느 연결인지 남음, Claude 줄·텔레그램 봇 줄은 글자 하나 안 바뀜, 되돌리기 뒤 snapshot 그대로.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,readFile} from 'node:fs/promises';
+import {mkdtemp,readdir,readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {randomBytes} from 'node:crypto';
@@ -27,6 +28,7 @@ const CLAUDE='31000000-0000-4000-8000-0000000000c1',MUSE='31000000-0000-4000-800
  CHATGPT='31000000-0000-4000-8000-0000000000c4',GEMINI='31000000-0000-4000-8000-0000000000c5',BOT='31000000-0000-4000-8000-0000000000c6',
  EXTRA='31000000-0000-4000-8000-0000000000c7',UNKNOWN='31000000-0000-4000-8000-0000000000c9';
 const SESSION_NEW='40000000-0000-4000-8000-000000000002',SESSION_B='40000000-0000-4000-8000-000000000003',SESSION_LATER='40000000-0000-4000-8000-000000000004';
+const GATES=['private.app_mcp_gate','private.app_mcp_write_check','private.app_mcp_write_gate'],LISTS=['private.app_mcp_tgb_read_tools','private.app_mcp_bot_write_tools','private.app_mcp_write_ext_tools'];
 const NOTE_A='26000000-0000-4000-8000-0000000000a1';
 // 공식 문서에 나온 되돌아올 주소 모양(값 자체는 공개된 것, 뒤 이름은 지어낸 것).
 const CHATGPT_BACK='https://chatgpt.com/connector_platform_oauth_redirect',GEMINI_BACK='https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-gasang';
@@ -103,7 +105,7 @@ const prereq=`
   insert into public.app_notes(id, workspace_id, updated_at) values ('${NOTE_A}', '${WS_A}', '2026-12-01T00:00:00Z');
   insert into public.app_mcp_settings(workspace_id, enabled, allowed_client_id, write_enabled, area_family) values
     ('${WS_A}', true, '${CLAUDE}', true, true), ('${WS_B}', true, '${CLAUDE}', true, false);
-  insert into public.app_operator_features values ('${WS_A}', 'mcp_write'), ('${WS_A}', 'calls'), ('${WS_B}', 'mcp_write');
+  insert into public.app_operator_features values ('${WS_A}', 'mcp_write'), ('${WS_A}', 'calls'), ('${WS_A}', 'full_app'), ('${WS_B}', 'mcp_write');
   insert into auth.sessions(id, user_id, created_at) values ('${SESSION_NEW}', '${OWNER}', now() - interval '1 hour'), ('${SESSION_B}', '${STRANGER}', now() - interval '1 hour');
   insert into supabase_migrations.schema_migrations(version, name) values ('20261128120000', 'mcp_claude_attach'), ('20261212130000', 'mcp_claude_open_all'),
     ('20261215030000', 'tg_send_db'), ('20261216220000', 'bargaining_mcp_read');`;
@@ -139,6 +141,15 @@ test('mcp other ai rows db: plan, stops, dry-run, apply off by default, per-conn
     ('${WS_A}', '${BOT}', 'tg_bot', '텔레그램 봇', 'https://bot.example.test/callback', 'bot', true),
     ('${WS_A}', '${MUSE}', 'muse', 'Muse', 'https://muse.example.test/oauth/callback', 'general', true);
    insert into auth.sessions(id, user_id, created_at) values ('${SESSION_LATER}', '${OWNER}', now() + interval '1 hour');`);
+  // 문지기 셋은 저장소에서 그 함수를 마지막으로 다시 만든 migration의 본문으로 덮는다(운영에 앞 단계가 다 들어간 모양). 권한은 create or replace라 그대로.
+  const files=(await readdir(new URL('../../supabase/migrations/',import.meta.url))).filter(f=>f.endsWith('.sql')).sort().reverse();
+  const last={};
+  for(const f of files){const src=await read('supabase/migrations/'+f);
+   for(const fname of [...GATES,...LISTS])if(!last[fname]&&new RegExp('create (or replace )?function '+fname.replace('.','\\.')+'\\(').test(src))last[fname]={f,sql:fnBlock(src,fname)};}
+  // 마지막 판이 부르는 목록 함수(더하기만 하는 것)도 저장소 마지막 판으로.
+  for(const fname of LISTS)await pool.query(last[fname].sql+` revoke all on function ${fname}() from public, anon, service_role; grant execute on function ${fname}() to authenticated;`);
+  for(const fname of GATES)await pool.query(last[fname].sql);
+  assert.ok(last['private.app_mcp_write_gate'].f>='20270117000000',last['private.app_mcp_write_gate'].f);
   const migration=await read('supabase/migrations/'+stem+'.sql');
   const [precheck,postcheck,snapshot,rollbackSQL,summary]=await Promise.all(['precheck.sql','postcheck.sql','snapshot.sql','rollback.sql','summary.md'].map(k=>read('docs/'+stem+'.'+k)));
   const readOnly=async sql=>{const c=await pool.connect();try{await c.query('begin read only');await c.query('set local role supabase_read_only_user');const r=await c.query(sql);await c.query('commit');return r.rows;}catch(e){await c.query('rollback');throw e;}finally{c.release();}};
@@ -158,6 +169,7 @@ test('mcp other ai rows db: plan, stops, dry-run, apply off by default, per-conn
   const clearLogs=()=>pool.query('delete from public.app_mcp_read_log; delete from public.app_mcp_write_log');
   // 화면(주인·일반 로그인)이 그 줄 하나를 고친다.
   const screen=(ck,set,claims=normal())=>as('authenticated',claims,`update public.app_mcp_clients set ${set} where workspace_id='${WS_A}' and client_key='${ck}'`).then(r=>r.rowCount);
+  const functions=()=>pool.query(`select p.oid::regprocedure::text as f, p.prosrc, p.prosecdef, p.proconfig, p.proacl::text as acl from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','private') and left(p.proname::text,8)='app_mcp_' order by 1`).then(r=>r.rows);
   const others=()=>pool.query(`select client_key, to_jsonb(c) as row from public.app_mcp_clients c where client_key not in ('chatgpt','gemini') order by workspace_id, client_key`).then(r=>r.rows);
   const addClient=(id,nm,uri)=>pool.query('insert into auth.oauth_clients(id, client_name, redirect_uris) values ($1,$2,$3)',[id,nm,uri]);
   const dropClient=id=>pool.query('delete from auth.oauth_clients where id=$1',[id]);
@@ -169,7 +181,7 @@ test('mcp other ai rows db: plan, stops, dry-run, apply off by default, per-conn
    const lines=summary.trim().split('\n');assert.equal(lines.length,3);['무엇이 바뀌나:','잘못되면:','되돌리는 법:'].forEach((p,i)=>assert.ok(lines[i].startsWith(p)));
    const code=migration.replace(/--[^\n]*/g,'');
    // 권한·정책·함수·표 모양을 건드리지 않는다. 넣는 줄은 꺼진 채.
-   assert.doesNotMatch(code,/\bgrant\b|\brevoke\b|create (or replace )?function|create policy|alter policy|drop policy|alter table|create table|disable row level|alter role|rtw_|app_collab_|insert into public\.app_operator_features|registration/i);
+   assert.doesNotMatch(code,/\bgrant\b|\brevoke\b|create (or replace )?function|(alter|drop) function|create policy|alter policy|drop policy|alter table|create table|disable row level|alter role|rtw_|app_collab_|insert into public\.app_operator_features|registration/i);
    assert.match(code,/'general', false, false, false, null/);
    for(const sql of [migration,summary,precheck,postcheck,snapshot,rollbackSQL])assert.doesNotMatch(sql,/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|secret|client_secret/i);
   });
@@ -215,13 +227,15 @@ test('mcp other ai rows db: plan, stops, dry-run, apply off by default, per-conn
    assert.equal((await pool.query(`select count(*)::int as n from public.app_mcp_clients where client_key in ('chatgpt','gemini')`)).rows[0].n,0);
   });
 
-  const before=(await pool.query(snapshot)).rows,beforeCheck=await readOnly(precheck),untouched=await others();
+  const before=(await pool.query(snapshot)).rows,beforeCheck=await readOnly(precheck),untouched=await others(),fnsBefore=await functions();
   await t.test('precheck yes, dry-run changes nothing, apply passes postcheck, second apply refused; new rows are off with write off',async()=>{
    assert.deepEqual(beforeCheck.filter(r=>r.value==='아니오').map(r=>r.item),[]);
-   assert.equal(beforeCheck.find(r=>r.item==='clients to insert').value,'2');
+   assert.equal(beforeCheck.find(r=>r.item==='clients to insert').value,'1');
+   assert.ok(fnsBefore.length>=8);
    assert.equal(beforeCheck.find(r=>r.item==='operator claude rows').value,'1');
    const dry=await run('dry-run','9981');assert.equal(dry.ok,true,dry.summary);
    assert.deepEqual((await pool.query(snapshot)).rows,before);
+   assert.deepEqual(await functions(),fnsBefore);
    const ap=await run('apply','9982');assert.equal(ap.ok,true,ap.summary);
    const after=await readOnly(postcheck);
    assert.deepEqual(after.filter(r=>(r.ok??r.value)==='아니오').map(r=>r.item),[]);
@@ -229,11 +243,19 @@ test('mcp other ai rows db: plan, stops, dry-run, apply off by default, per-conn
    const rows=(await pool.query(`select workspace_id, client_id, client_key, name, redirect_uri, kind, enabled, write_on, photo_on, revoked_before, area_diary, area_family, area_reading
      from public.app_mcp_clients where client_key in ('chatgpt','gemini') order by client_key`)).rows;
    assert.deepEqual(rows,[
-    {workspace_id:WS_A,client_id:CHATGPT,client_key:'chatgpt',name:'ChatGPT',redirect_uri:CHATGPT_BACK,kind:'general',enabled:false,write_on:false,photo_on:false,revoked_before:null,area_diary:true,area_family:true,area_reading:true},
-    {workspace_id:WS_A,client_id:GEMINI,client_key:'gemini',name:'Gemini',redirect_uri:GEMINI_BACK,kind:'general',enabled:false,write_on:false,photo_on:false,revoked_before:null,area_diary:true,area_family:true,area_reading:true}]);
+    {workspace_id:WS_A,client_id:CHATGPT,client_key:'chatgpt',name:'ChatGPT',redirect_uri:CHATGPT_BACK,kind:'general',enabled:false,write_on:false,photo_on:false,revoked_before:null,area_diary:true,area_family:true,area_reading:true}]);
+   // 이름이 Gemini인 연결 앱은 등록돼 있어도 넣지 않는다 — 그 열쇠는 전처럼 거절.
+   await refuse(gate(key(GEMINI)),'NOT_ALLOWED');
+   await refuse(wgate(key(GEMINI)),'NOT_ALLOWED');
+   // AI 연결 함수는 본문·권한 모두 그대로(앞 단계가 다시 만든 판을 되돌리지 않음), 사전·사후 확인의 값도 같다.
+   assert.deepEqual(await functions(),fnsBefore);
+   for(const item of ['mcp functions hash','clients policies hash','clients grants hash'])
+    assert.equal(after.find(r=>r.item===item).value,beforeCheck.find(r=>r.item===item).value,item);
    // Claude 줄(두 작업공간)·봇 줄·Muse 줄은 글자 하나 안 바뀜.
    assert.deepEqual(await others(),untouched);
   });
+  // 나중에 다른 AI 하나가 더해진 모양(새 번호 migration이 넣을 줄과 같은 꺼진 줄) — 아래는 연결 둘이 서로 섞이지 않는지를 본다.
+  await pool.query(`insert into public.app_mcp_clients(workspace_id, client_id, client_key, name, redirect_uri, kind, enabled, write_on) values ('${WS_A}', '${GEMINI}', 'gemini', 'Gemini', '${GEMINI_BACK}', 'general', false, false)`);
 
   await t.test('off until the user turns it on: read and write refused, tools hidden; Claude and unknown clients as before',async()=>{
    for(const c of [CHATGPT,GEMINI]){
@@ -346,13 +368,17 @@ test('mcp other ai rows db: plan, stops, dry-run, apply off by default, per-conn
    await clearLogs();
   });
 
-  await t.test('rollback: both rows and the history row go, snapshot equals the one before apply, Claude and bot rows untouched, the keys are refused again',async()=>{
+  await t.test('rollback: the row and the history row go, a later AI row stays, snapshot equals the one before apply, Claude and bot rows untouched, the keys are refused again',async()=>{
    const keep=(await others()).map(r=>r.client_key);
    await pool.query(rollbackSQL);
    assert.deepEqual((await pool.query(snapshot)).rows,before);
    assert.deepEqual((await others()).map(r=>r.client_key),keep);
    await refuse(gate(key(CHATGPT)),'NOT_ALLOWED');
-   await refuse(wgate(key(GEMINI)),'NOT_ALLOWED');
+   await refuse(wgate(key(CHATGPT)),'NOT_ALLOWED');
+   assert.deepEqual(await functions(),fnsBefore);
+   // 나중에 더한 다른 AI 줄은 건드리지 않는다.
+   assert.equal(await screen('gemini','enabled=true'),1);
+   assert.equal(await gate(key(GEMINI)),WS_A);
    assert.equal(await gate(key(CLAUDE)),WS_A);
    // 되돌린 뒤 한 번 더 되돌리면 멈춘다(지울 것이 없음).
    {const c=await pool.connect();try{await assert.rejects(c.query(rollbackSQL),/MCP_OTHER_AI_ROLLBACK_BLOCKED/);await c.query('rollback');}finally{c.release();}}

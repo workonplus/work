@@ -126,7 +126,7 @@ for (const width of [412, 690, 1280]) test(`${width}: 메뉴 [파일](하위 업
 
 // NAV-프로필안수집: 통화·텔레그램 소식이 계정 메뉴가 아니라 내 프로필 화면 안 줄인 것은 tests/app-e2e/profile-holds-feeds.spec.mjs가 지킨다.
 
-for (const width of [412, 1280]) test(`${width}: 운영자 기능이 없는 계정 — [노트] 아래 읽기 줄은 저장한 글·밑줄·메모만, 내 프로필에 통화·텔레그램 없음`, async ({ page }) => {
+for (const width of [412, 1280]) test(`${width}: 운영자 기능이 없는 계정 — [노트] 아래 읽기 줄은 저장한 글·밑줄·댓글만, 내 프로필에 통화·텔레그램 없음`, async ({ page }) => {
   await page.setViewportSize({ width, height: width > 760 ? 900 : 860 });
   asUser(page); await openHome(page, { menuLayout: null, features: [] });
   const names = await menuNames(page, width);

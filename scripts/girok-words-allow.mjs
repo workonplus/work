@@ -75,6 +75,8 @@ export const GIROK_ALLOW = Object.freeze([
   { file: 'app/files-auto-model.mjs', reason: '서버(Edge)가 만드는 Drive 폴더 실제 이름과 맞추는 값(겸용) — 폴더 이름을 얼굴별로 바꾸는 일은 서버 쪽' },
   { file: 'app/photos-model.mjs', text: '.WORK ON+ 휴지통', reason: '원드라이브 휴지통 폴더 실제 이름(서버 brand-folders.mjs와 같은 값) — 앱 이름이 바뀌어도 폴더 이름은 그대로(BRAND-복둥닷컴)' },
   { file: 'app/files-trash.js', text: '.WORK ON+ 휴지통', reason: '원드라이브 휴지통 폴더 실제 이름 — 그 폴더 찾기용' },
+  { file: 'app/files-trash.js', text: '.노조+ 휴지통', reason: '원드라이브 휴지통 폴더 실제 이름(옛 이름, 서버 brand-folders.mjs와 같은 값) — 그 폴더 찾기용, 화면에는 실제 폴더 이름만 보인다(요청 #5424)' },
+  { file: 'app/files-trash.js', text: '.Web2 휴지통', reason: '원드라이브 휴지통 폴더 실제 이름(옛 이름) — 그 폴더 찾기용(요청 #5424)' },
   { file: 'app/files-auto-model.mjs', text: 'WORK ON+', reason: '이미 있는 자동 폴더 실제 이름(찾기용 값)' },
   { file: 'app/hwp-drive.js', text: 'WORK ON+ 편집 백업', reason: '구글 드라이브 편집 백업 폴더 실제 이름' },
   { file: 'app/record-backup.js', text: 'WORK ON+ 백업', reason: '구글 드라이브 백업 폴더 실제 이름' },

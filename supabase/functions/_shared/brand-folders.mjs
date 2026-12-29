@@ -19,17 +19,26 @@ export const DRIVE_BRAND = 'WORK ON+';
 // 예전에 드라이브 폴더 이름에 썼던 앱 이름(지금 DRIVE_BRAND와 같으면 빠진다).
 const PAST_BRANDS = Object.freeze(['WORK ON+']);
 const pastBrand = suffix => PAST_BRANDS.map(b => `${b}${suffix}`);
+// 요청 #5424(2026-12-29 사용자 결정 '앱의 옛 이름을 드라이브 폴더까지 모두 복둥닷컴으로, 연결 끊김 없이'):
+// 드라이브 폴더 이름에 쓰였거나 쓰일 앱 이름 전부. 읽는 쪽(찾기·판별·건너뛰기)은 이 목록의 이름을 모두 같은 앱 폴더로 알아본다.
+// 이름을 '바꾸는' 기준(olds)과는 따로다: 여기에만 있고 PAST_BRANDS에 없는 이름은 알아보기만 하고 바꾸지 않는다.
+// 그래서 DRIVE_BRAND를 새 이름으로 올리기 전에도, 올렸다가 되돌린 뒤에도 새 이름 폴더를 같은 폴더로 계속 쓴다(하나 더 만들지 않는다).
+export const KNOWN_BRANDS = Object.freeze(['WORK ON+', '복둥닷컴']);
+const knownBrand = (suffix, prefix = '') => KNOWN_BRANDS.map(b => `${prefix}${b}${suffix}`);
 
 export const ROOT_FOLDER_NAME = DRIVE_BRAND;
 const without = (list, now) => Object.freeze([...new Set(list)].filter(n => n !== now));
 // 맨 위 앱 폴더의 옛 기본 이름(앱이 만들 때 쓴 이름만). 사람이 드라이브에서 다른 이름으로 바꿨으면 그 이름은 그대로 둔다.
 export const ROOT_OLD_NAMES = without(['웹2', 'Web2', '공공기관사업팀 Workspace', '노조+', '노동조합+', ...PAST_BRANDS], ROOT_FOLDER_NAME);
+/** 맨 위 앱 폴더를 이름으로 찾을 때 볼 앱 이름(지금 이름 먼저, 그다음 KNOWN_BRANDS). 사람이 붙였을 수 있는 옛 기본 이름('웹2' 등)은 넣지 않는다. */
+export const ROOT_BRAND_NAMES = Object.freeze([...new Set([ROOT_FOLDER_NAME, ...KNOWN_BRANDS])]);
 
 // old: 예전 대표 이름(찾기 보조), now: 지금 이름(새로 만들 때·이름 맞추기), olds: 이름 맞추기가 now로 바꿀 옛 이름 전부.
 // 구글 드라이브 폴더(drive: true)는 새로 만들 때도 늘 now(S69-41). photo_trash는 원드라이브라 예전 규칙(S68-02) 그대로.
 const driveKind = (old, suffix, more = []) => {
   const now = `${DRIVE_BRAND}${suffix}`;
-  return Object.freeze({ old, now, olds: without([old, ...more, ...pastBrand(suffix)], now), drive: true });
+  const olds = without([old, ...more, ...pastBrand(suffix)], now);
+  return Object.freeze({ old, now, olds, known: Object.freeze([...new Set([...olds, now, ...knownBrand(suffix)])]), drive: true });
 };
 export const FOLDER_NAMES = Object.freeze({
   // record-backup '내 기록 백업' 맨 위 폴더(찾기는 이름이 아니라 appProperties 표식 kptu_backup=root)
@@ -42,7 +51,11 @@ export const FOLDER_NAMES = Object.freeze({
   copy: driveKind('노조+ 읽기용 사본', ' 읽기용 사본', ['Web2 읽기용 사본']),
   // onedrive-photos 사진 휴지통(고른 맨 위 폴더 바로 아래, 저장한 id로 찾고 없을 때만 이름). 원드라이브라 [한곳으로 모으기] 대상은 아니고,
   // S69-42(사용자 11/24 15:46 "WORK ON+ 휴지통이어야하지 않은지"): 서버가 휴지통을 쓸 때마다 옛 이름 둘을 '.WORK ON+ 휴지통'으로 바꾼다.
-  photo_trash: Object.freeze({ old: '.노조+ 휴지통', now: `.${DRIVE_BRAND} 휴지통`, olds: without(['.노조+ 휴지통', '.Web2 휴지통', ...pastBrand(' 휴지통').map(n => `.${n}`)], `.${DRIVE_BRAND} 휴지통`), drive: false }),
+  photo_trash: (() => {
+    const now = `.${DRIVE_BRAND} 휴지통`;
+    const olds = without(['.노조+ 휴지통', '.Web2 휴지통', ...pastBrand(' 휴지통').map(n => `.${n}`)], now);
+    return Object.freeze({ old: '.노조+ 휴지통', now, olds, known: Object.freeze([...new Set([...olds, now, ...knownBrand(' 휴지통', '.')])]), drive: false });
+  })(),
 });
 
 // S71-49 NOTE-보드사진(사용자 결정 2026-11-26 "보드 위에 붙여넣은 사진은 WORK ON + 폴더 안에 보드 사진 관련 폴더를 만들어서 자동으로 거기"):
@@ -64,8 +77,8 @@ export const TG_SEND_FILES_FOLDER_NAME = '텔레그램 보낼 파일';
 // 서버가 찾거나 만든다(_shared/drive-upload.ts boardFilesFolder). 두 후보 중 무엇이 든 폴더인지 뜻이 분명한 쪽.
 export const BOARD_FILES_FOLDER_NAME = '보드에서 올린 파일';
 
-/** 이 종류 폴더로 알아볼 이름 전부(옛 이름들 + 지금 이름). 표식 없는 옛 폴더 찾기·이름 거절에 쓴다. */
-export const knownFolderNames = kind => Object.freeze([...FOLDER_NAMES[kind].olds, FOLDER_NAMES[kind].now]);
+/** 이 종류 폴더로 알아볼 이름 전부(옛 이름들 + 지금 이름 + KNOWN_BRANDS로 만든 이름). 표식 없는 옛 폴더 찾기·이름 거절·건너뛰기에 쓴다. */
+export const knownFolderNames = kind => FOLDER_NAMES[kind].known;
 
 /** 이름 맞추기: 지금 이름이 이 종류의 옛 이름이면 새 이름, 아니면(이미 새 이름·사람이 바꾼 이름) null.
  * S69-42: 원드라이브 사진 휴지통도 같은 규칙(서버가 쓸 때 바꾼다). NFC로 맞춰 본다(원드라이브 이름은 NFD로 올 수 있음). */

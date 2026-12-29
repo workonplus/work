@@ -76,11 +76,14 @@ test('연결 표: 고치기는 주인·일반 로그인만(어느 AI 열쇠로�
 
 test('이번 migration: 자료 줄만(꺼진 채), 권한·함수·정책·자동 등록 없음, 되돌아올 주소는 그 AI의 문서에 나온 모양 하나만', () => {
   const code = read('supabase/migrations/20270118000000_mcp_other_ai_rows.sql').replace(/--[^\n]*/g, '');
-  assert.doesNotMatch(code, /\bgrant\b|\brevoke\b|create (or replace )?function|create policy|alter table|security definer|\bto (anon|public)\b|registration_endpoint|dynamic/i);
+  assert.doesNotMatch(code, /\bgrant\b|\brevoke\b|create (or replace )?function|(alter|drop) function|create policy|alter table|security definer|\bto (anon|public)\b|registration_endpoint|dynamic/i);
   assert.match(code, /'general', false, false, false, null/);
   // 주소 모양은 처음(^)부터 끝($)까지 묶여 있고 와일드카드(.*)·빈칸·쉼표를 받지 않는다.
   const shapes = [...code.matchAll(/o\.redirect_uris ~ '([^']+)'/g)].map(m => m[1]);
-  assert.ok(shapes.length >= 2);
+  assert.ok(shapes.length >= 1);
+  // 넣는 연결은 ChatGPT 하나뿐이다(다른 AI는 새 번호 migration으로 따로 — Gemini는 미룸).
+  assert.deepEqual([...new Set([...code.matchAll(/client_name = '([^']+)'/g)].map(m => m[1]))], ['ChatGPT']);
+  assert.doesNotMatch(code, /gemini/i);
   for (const s of shapes) { assert.ok(s.startsWith('^https://') && s.endsWith('$'), s); assert.doesNotMatch(s, /\.\*|\.\+|\[\^/, s); }
   const chat = new RegExp(shapes.find(s => s.includes('chatgpt')).replace(/\\\\/g, '\\'));
   for (const ok of ['https://chatgpt.com/connector_platform_oauth_redirect', 'https://chatgpt.com/connector/oauth/abc_123-x']) assert.match(ok, chat);
