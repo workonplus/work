@@ -73,7 +73,7 @@ export function firstLine(text){
 export function validateTaskInput({title,notes}){
   if(!String(title||'').trim())return '할 일 제목을 입력해 주세요.';
   if([...String(title)].length>TASK_LIMITS.title)return '할 일 제목은 1,024자까지 쓸 수 있어요.';
-  if([...String(notes||'')].length>TASK_LIMITS.notes)return '할 일 메모는 8,192자까지 넣을 수 있어요. 줄여 주세요.';
+  if([...String(notes||'')].length>TASK_LIMITS.notes)return '할 일 내용은 8,192자까지 넣을 수 있어요. 줄여 주세요.';
   return '';
 }
 const taskBodyMatches=(task,body)=>task?.title===body.title&&(task.notes||'')===(body.notes||'')&&(task.due?String(task.due).slice(0,10):null)===(body.due||null);
@@ -261,7 +261,7 @@ ${done?`<p class="basket-manual-hint">이미 연결된 곳 ${done}곳은 선택�
     const dateLabel=task.dateKind==='date'&&task.due?`${Number(task.due.slice(5,7))}.${Number(task.due.slice(8,10))}`:'날짜';
     return `<section class="basket-manual" data-manual-task data-enter-save aria-labelledby="basketManualTaskTitle"><h3 id="basketManualTaskTitle">Google 할 일 만들기</h3>
 <label class="basket-text-label">할 일 제목<textarea rows="1" data-manual-task-title data-autogrow data-enter-field="single" maxlength="${TASK_LIMITS.title}">${esc(task.title)}</textarea></label>
-<label class="basket-text-label">할 일 메모<textarea data-autogrow data-manual-task-notes rows="6" spellcheck="false">${esc(task.notes)}</textarea></label>
+<label class="basket-text-label">할 일 내용<textarea data-autogrow data-manual-task-notes rows="6" spellcheck="false">${esc(task.notes)}</textarea></label>
 <div data-manual-task-files-slot></div>
 <div class="basket-actions basket-manual-task-options"><button type="button" data-manual-task-project aria-haspopup="dialog" aria-expanded="false" aria-label="${task.project?esc(word('사업영역: ')+project):word('사업영역')}">${esc(project)} ▾</button><button type="button" data-manual-task-day="today" aria-pressed="${task.dateKind==='today'}">오늘</button><button type="button" data-manual-task-day="tomorrow" aria-pressed="${task.dateKind==='tomorrow'}">내일</button><button type="button" data-manual-task-day="after" aria-pressed="${task.dateKind==='after'}">모레</button><button type="button" data-manual-task-day="week" aria-haspopup="true" aria-pressed="${task.dateKind==='week'}">${esc(task.dateKind==='week'&&task.due?weekdayLabel(task.due):'다음주')}</button><button type="button" data-manual-task-day="date" aria-pressed="${task.dateKind==='date'}">${esc(dateLabel)}</button><input type="date" class="basket-manual-date" data-manual-task-date aria-label="기한 날짜" tabindex="-1" value="${esc(task.dateKind==='date'?task.due:'')}"></div>
 <p data-manual-task-status role="status">${statusHtml(task.status)}</p><div data-manual-task-recover></div>
@@ -429,7 +429,7 @@ ${done?`<p class="basket-manual-hint">이미 연결된 곳 ${done}곳은 선택�
     {const w=mode==='task'&&!isBusy()?taskFilesPick?.settled?.():null;if(w)await w} // STAB-갈래4흔들림: 고른 파일의 같은 파일 찾기가 끝난 뒤에 파일을 읽는다
     const n=note();if(mode!=='task'||!task||!n||isBusy())return;
     if(task.unknown){task.status='앞선 결과를 먼저 확인해 주세요. 새 할 일은 만들지 않았어요.';paint();return;}
-    const problem=validateTaskInput(task);if(problem){task.status=problem;paint();host.querySelector(problem.includes('메모')?'[data-manual-task-notes]':'[data-manual-task-title]')?.focus();return;}
+    const problem=validateTaskInput(task);if(problem){task.status=problem;paint();host.querySelector(problem.includes('내용')?'[data-manual-task-notes]':'[data-manual-task-title]')?.focus();return;}
     const body=Object.freeze({title:task.title.trim(),notes:task.notes,due:task.due||null,links:task.project?[{project_id:task.project}]:[]});
     const run=++seq,owner=scope(),epoch=rt.session.epoch(),id=n.id,current=()=>run===seq&&owner===scope()&&rt.session.epoch()===epoch&&note()?.id===id&&mode==='task';
     const files=taskFilesOn&&taskFilesMod?taskFilesPick?.files()||[]:[];
@@ -470,7 +470,7 @@ ${done?`<p class="basket-manual-hint">이미 연결된 곳 ${done}곳은 선택�
       if(!current())return;
       if(!Array.isArray(data?.tasks)||data.needs_reconnect||data.error)throw Error(data?.warning||data?.error||'Google 할 일 목록을 확인하지 못했어요.');
       const same=data.tasks.filter(t=>taskIdentity(t)&&taskBodyMatches(t,body));
-      if(same.length){task.status=`같은 제목·메모·기한의 할 일이 목록에 ${same.length}개 있어요. 만들어진 것으로 보고 다시 만들지 않아요.`;task.recover=[{key:'close',label:'닫기'}];}
+      if(same.length){task.status=`같은 제목·내용·기한의 할 일이 목록에 ${same.length}개 있어요. 만들어진 것으로 보고 다시 만들지 않아요.`;task.recover=[{key:'close',label:'닫기'}];}
       else{task.unknown=null;task.status='목록에서 찾지 못했어요. 입력을 확인한 뒤 다시 [할 일 만들기]를 눌러 주세요.';}
     }catch(e){if(!current())return;task.status='할 일 목록을 확인하지 못했어요. '+(e?.message||'');task.recover=[{key:'check',label:'할 일 목록에서 확인'}];}
     finally{if(run===seq){setBusy(false);paint();}}

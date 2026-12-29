@@ -23,8 +23,8 @@ const READS = {
 };
 const WRITES = {chatgpt: [{id: 'gw1', called_at: '2026-12-29T03:20:00Z', kind: 'note', action: 'edit', chars_before: 10, chars_after: 40, undone_at: null}], gemini: []};
 
-async function boot(page, {rows = [GPT, GEM], features = ['mcp_write'], details = null, consent = null} = {}) {
-  const state = {patches: [], settingsPatches: [], logQueries: [], writeQueries: [], consents: [], undos: [], errors: [], rows: rows.map(r => ({...r}))};
+async function boot(page, {rows = [GPT, GEM], features = ['mcp_write'], details = null, consent = null, settings = SETTINGS, hold = null} = {}) {
+  const state = {settings: settings && {...settings}, patches: [], settingsPatches: [], logQueries: [], writeQueries: [], consents: [], undos: [], errors: [], rows: rows.map(r => ({...r}))};
   page.on('pageerror', e => state.errors.push(e.message));
   for (const host of ['https://gasang-ai.example/**', 'https://gasang-gem.example/**', 'https://claude.ai/**'])
     await page.route(host, route => route.fulfill({status: 200, contentType: 'text/html', body: '<title>back</title>'}));
@@ -37,6 +37,7 @@ async function boot(page, {rows = [GPT, GEM], features = ['mcp_write'], details 
     else if (path === '/rest/v1/app_mcp_clients') {
       if (method === 'PATCH') {
         const body = JSON.parse(req.postData() || '{}');
+        await hold?.();
         const hit = state.rows.find(r => q.get('workspace_id') === `eq.${r.workspace_id}` && q.get('client_id') === `eq.${r.client_id}`);
         state.patches.push({client: q.get('client_id'), workspace: q.get('workspace_id'), body});
         if (hit) { Object.assign(hit, body); data = [hit]; }
@@ -44,9 +45,16 @@ async function boot(page, {rows = [GPT, GEM], features = ['mcp_write'], details 
       else data = q.get('kind') === 'eq.general' && q.get('client_key') === 'neq.claude' ? state.rows : [];
     }
     else if (path === '/rest/v1/app_mcp_settings') {
-      if (method === 'PATCH') { state.settingsPatches.push(JSON.parse(req.postData() || '{}')); data = [SETTINGS]; }
+      if (method === 'PATCH') {
+        const body = JSON.parse(req.postData() || '{}');
+        state.settingsPatches.push(body);
+        await hold?.();
+        Object.assign(state.settings, body); data = [state.settings];
+        // 서버 트리거: 모두 끊은 때를 연결 줄마다 옮긴다(20261217180000).
+        if (body.revoked_before) for (const r of state.rows) r.revoked_before = body.revoked_before;
+      }
       else if ((q.get('select') || '').includes('allowed_client_id')) { status = 403; data = {message: 'permission denied'}; }
-      else data = [SETTINGS];
+      else data = state.settings ? [state.settings] : [];
     }
     else if (path === '/rest/v1/app_mcp_read_log') {
       const key = q.get('client_key') || '';
@@ -184,6 +192,87 @@ test('쓰기를 쓰지 않는 계정: 쓰기 스위치·최근 수정한 것이 
   await expect(gpt.locator('[data-ac-write]')).toHaveCount(0);
   await expect(gpt.locator('[data-ac-wlog]')).toHaveCount(0);
   expect(state.writeQueries).toEqual([]);
+  expect(state.errors).toEqual([]);
+});
+
+const sum = page => page.locator('#psRoot [data-ps-open="mcp"] .sl-sum');
+const top = async page => { await page.locator('[data-ps-page="mcp"] [data-ps-back]').click(); await expect(page.locator('#psRoot')).toBeVisible(); };
+
+for (const width of [412, 1280]) test(`다른 AI 묶음의 쓰기 상자와 최근 읽은 기록 상자 사이도 Claude 칸과 같은 간격 (${width}px)`, async ({page}) => {
+  await page.setViewportSize({width, height: 900});
+  await boot(page);
+  await openPage(page);
+  await expect(panel(page).locator('[data-ac-client]')).toHaveCount(2);
+  const gap = (box, last) => box.locator(last).evaluate(el => { const b = el.closest('.sl-group'); let a = b.previousElementSibling; while (a && !a.matches('.sl-group')) a = a.previousElementSibling; return Math.round(b.getBoundingClientRect().top - a.getBoundingClientRect().bottom); });
+  const claude = await gap(page.locator('#psMcpReadPanel'), '[data-mr-revoke]');
+  expect(claude).toBeGreaterThan(4);
+  for (const key of ['chatgpt', 'gemini']) expect(await gap(group(page, key), '[data-ac-revoke]')).toBe(claude);
+  // Claude 칸에도 이름 제목.
+  await expect(page.locator('#psMcpReadPanel .sl-group-title')).toHaveText(['Claude', 'Claude · 읽을 영역', 'Claude · 쓰기']);
+});
+
+test('첫 화면 AI 연결 줄: 하나라도 켜져 있으면 켜짐과 그 이름, 장에서 바꾸면 바로 따라 바뀐다', async ({page}) => {
+  const state = await boot(page, {settings: {...SETTINGS, enabled: false}});
+  await openPage(page);
+  await expect(group(page, 'gemini').locator('[data-ac-enabled]')).toBeChecked();
+  await top(page);
+  await expect(sum(page)).toHaveText('Gemini 켜짐');
+  await page.locator('#psRoot [data-ps-open="mcp"]').click();
+  await group(page, 'gemini').locator('[data-ac-enabled]').uncheck();
+  await expect.poll(() => state.patches.length).toBe(1);
+  await expect(group(page, 'chatgpt').locator('[data-ac-enabled]')).toBeEnabled();
+  await top(page);
+  await expect(sum(page)).toHaveText('꺼짐');
+  expect(state.errors).toEqual([]);
+});
+
+test('Claude 설정이 없는 작업공간: 다른 AI 연결이 있으면 줄이 나오고 그 묶음으로 들어간다', async ({page}) => {
+  const state = await boot(page, {settings: null});
+  await openPage(page);
+  await expect(page.locator('#psMcpReadPanel')).toBeEmpty();
+  await expect(panel(page).locator('[data-ac-client]')).toHaveCount(2);
+  await top(page);
+  await expect(sum(page)).toHaveText('Gemini 켜짐');
+  expect(state.errors).toEqual([]);
+});
+
+test('[모든 연결 끊기] 뒤 다른 AI 묶음의 마지막으로 끊은 때도 바로 바뀐다', async ({page}) => {
+  const state = await boot(page);
+  await openPage(page);
+  const all = page.locator('#psMcpReadPanel [data-mr-revoke]');
+  await expect(all).toContainText('Claude와 아래 다른 AI 모두');
+  await expect(group(page, 'chatgpt').locator('[data-ac-revoke]')).not.toContainText('마지막으로 끊은 때');
+  await all.click();
+  await page.locator('.kptu-ask-actions button', {hasText: '끊기'}).click();
+  for (const key of ['chatgpt', 'gemini']) await expect(group(page, key).locator('[data-ac-revoke]')).toContainText('마지막으로 끊은 때');
+  expect(state.patches).toEqual([]);
+  expect(state.errors).toEqual([]);
+});
+
+for (const [name, at, fail] of [['Claude', '#psMcpReadPanel [data-mr-enabled]', false], ['ChatGPT', '[data-ac-client="chatgpt"] [data-ac-enabled]', false], ['ChatGPT 저장 실패', '[data-ac-client="chatgpt"] [data-ac-enabled]', true]]) test(`저장하는 동안 누른 스위치는 누른 모양 그대로, 키보드 초점도 남는다 (${name})`, async ({page}) => {
+  let release, held = new Promise(r => { release = r; });
+  const state = await boot(page, {hold: () => held, rows: fail ? [{...GPT, workspace_id: 'gone'}] : [GPT, GEM]});
+  await openPage(page);
+  const box = page.locator(at), was = await box.isChecked();
+  if (fail) await page.route(u => u.pathname === '/rest/v1/app_mcp_clients', async r => { if (r.request().method() !== 'PATCH') return r.fallback(); await held; return r.fulfill({status: 500, json: {message: '가상 고장'}}); });
+  await expect(page.locator('#psAiClientsPanel [data-ac-month]').first()).toHaveText('1번');
+  await box.focus();
+  // 그 스위치가 그려질 때마다의 모양을 적어 둔다(옛 모양으로 한 번이라도 돌아가면 잡힌다).
+  await page.evaluate(sel => { window.__seen = []; const mark = () => window.__seen.push(document.querySelector(sel)?.checked); new MutationObserver(mark).observe(document.querySelector('[data-ps-page="mcp"]'), {childList: true, subtree: true}); }, at);
+  await page.keyboard.press('Space');
+  await expect(box).toBeChecked({checked: !was});
+  await expect(box).toBeFocused();
+  // 저장이 끝나기 전에 또 눌러도 저장하는 모양 그대로.
+  await page.keyboard.press('Space');
+  await expect(box).toBeChecked({checked: !was});
+  await expect(box).toBeFocused();
+  release();
+  await expect(page.locator('#psMcpReadPanel [data-mr-revoke]')).toBeEnabled();
+  await expect(page.locator('#psAiClientsPanel [data-ac-revoke]').first()).toBeEnabled();
+  await expect(box).toBeChecked({checked: fail ? was : !was});
+  await expect(box).toBeFocused();
+  if (fail) await expect(page.locator('[data-ac-error="chatgpt"]')).toContainText('저장하지 못했어요');
+  else { expect(new Set(await page.evaluate(() => window.__seen))).toEqual(new Set([!was])); expect(state.patches.length + state.settingsPatches.length).toBe(1); }
   expect(state.errors).toEqual([]);
 });
 

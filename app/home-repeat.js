@@ -331,7 +331,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = f
     const cells = [];
     if ('number_unit' in f) cells.push(`<label class="hrp-f"><input type="number" inputmode="decimal" min="0" step="any" data-repeat-input="num" value="${esc(val('num'))}" aria-label="${esc(t.name)} ${esc(f.number_unit || '숫자')}"><span>${esc(f.number_unit || '')}</span></label>`);
     if ('minutes' in f) cells.push(`<label class="hrp-f"><input type="number" inputmode="numeric" min="0" max="1440" step="1" data-repeat-input="minutes" value="${esc(val('minutes'))}" aria-label="${esc(t.name)} 분"><span>분</span></label>`);
-    if ('memo' in f) cells.push(`<input type="text" class="hrp-memo" maxlength="${MEMO_MAX}" data-repeat-input="memo" value="${esc(c.memo ?? '')}" placeholder="메모" aria-label="${esc(t.name)} 메모">`);
+    if ('memo' in f) cells.push(`<input type="text" class="hrp-memo" maxlength="${MEMO_MAX}" data-repeat-input="memo" value="${esc(c.memo ?? '')}" placeholder="내용" aria-label="${esc(t.name)} 내용">`);
     const saved = '<span class="hrp-saved" data-repeat-saved role="status" aria-live="polite"></span>';
     if (cells.length) cells.push(`<button type="button" class="row-act" data-repeat-save${saveAttrs(checkLook(t, day))}>저장</button>${isNumberCheck(t) ? saved
       : `<span class="hrp-tail" data-repeat-tail${onlyDone(t, day) ? ' data-blank' : ''}>${saved}<button type="button" class="row-act" data-repeat-undo>했음 풀기</button></span>`}`);
