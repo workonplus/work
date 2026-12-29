@@ -57,7 +57,7 @@
 //   지우면 지금처럼 드라이브 파일도 휴지통으로 간다. 그래야 지운 자료가 다음 확인 때 다시 들어오지 않는다.
 //   (V93-LB2: 공유받은 파일은 원본을 두므로, 드라이브 자료실 나무에 남아 있는 동안은 다음 확인 때 다시 들어온다 — 나무에 보이면 목록에도.)
 // 순수 규칙 + 주입받은 입출력(admin·db·fetch)만. 시험: tests/security/library-files-drive-auto.test.mjs.
-import { folderNames, knownFolderNames } from '../_shared/brand-folders.mjs';
+import { knownFolderNames } from '../_shared/brand-folders.mjs';
 import { FOLDER_MIME, appMarked, isSecretFolder, linkKind, skipReason } from './drive-skip.mjs';
 import { SYNC_NAME, SYNC_PARENT, appNameOk, FOLLOW_QUIET_MS, followTarget, withMirrorLock } from '../_shared/library-mirror.mjs';
 import { MEETING_MARK, RECORDING_FOLDER } from '../_shared/meeting-drive-place.mjs';
@@ -73,7 +73,7 @@ export const ATTACH_FOLDER_NAMES = Object.freeze({ task: '할 일 첨부', note:
 export const SKIP_FOLDER_NAMES = Object.freeze([
   WAIT_FOLDER_NAME, ATTACH_FOLDER_NAMES.task, ATTACH_FOLDER_NAMES.note, EVENT_FOLDER_NAME,
   ...knownFolderNames('basket'), ...knownFolderNames('copy'), '원장 백업',
-  ...knownFolderNames('record_backup'), ...knownFolderNames('edit_backup'), ...folderNames('photo_trash'),
+  ...knownFolderNames('record_backup'), ...knownFolderNames('edit_backup'), ...knownFolderNames('photo_trash'),
 ]);
 // 설정(app_drive_settings)의 *_folder_id 중 자료실 나무의 뿌리·그 위라 빼지 않는 것.
 export const KEEP_SETTING_KEYS = Object.freeze(['library_folder_id', 'root_folder_id']);
