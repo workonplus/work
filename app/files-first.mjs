@@ -3,7 +3,7 @@
 //   답은 메모리에만, 한 번만 쓰고, 사람·작업공간이 다르거나 오래됐으면 버린다(화면이 전처럼 새로 묻는다). 저장으로 알리지 않는 읽기(readOnly)·뒷줄이다.
 // - '내 PC' 문(바구니 PC 앱)은 첫 그림을 붙들지 않는다: 그 문은 답하기 전에 스스로 인터넷으로 로그인을 확인하고, 답이 없는 번호는 하나에 1.5초씩 기다린다.
 //   DOOR_MS 안에 오면 첫 그림에 함께, 늦으면 나무 맨 끝 상자와 미리 잡아 둔 단추 자리에 나중에 들어온다(다른 줄은 움직이지 않는다).
-export const STATUS_HOLD_MS = 60000, DOOR_MS = 300;
+export const STATUS_HOLD_MS = 60000, DOOR_MS = 300, EARLY_WAIT_MS = 1000;
 const FN = '/functions/v1/cloud-files';
 const scopeOf = rt => { const c = rt?.context?.read?.(); return c?.user?.id && c?.workspace?.id ? `${c.user.id}:${c.workspace.id}` : ''; };
 let held = null;
@@ -21,3 +21,14 @@ export function takeStatus(rt, now = Date.now()) {
 }
 /** job을 ms까지만 기다린다(그 뒤에도 job은 계속된다). */
 export const waitUpTo = (job, ms) => { let timer; return Promise.race([Promise.resolve(job).catch(() => {}), new Promise(go => { timer = setTimeout(go, ms); })]).finally(() => clearTimeout(timer)); };
+// 연결 상태로 읽을 수 있는 답인가: 저장소 하나라도 연결 여부를 말한다. 빈 답·다른 모양(옛 판 서버, 잠깐 다른 것이 답함)을 그대로 쓰면 '연결된 저장소 없음'으로 굳어 나무에 상자가 하나도 안 그려진다.
+const says = d => ['od', 'gd'].some(name => typeof d?.[name]?.connected === 'boolean');
+/** 첫 열기의 연결 상태: 먼저 물어 둔 답이 쓸 만하면 그것, 아니면(없음·실패·다른 모양) 바로 ask()로 새로 묻는다. EARLY_WAIT_MS 안에 안 오면 함께 묻고 먼저 온 쓸 만한 답을 쓴다. */
+export async function firstStatus(rt, ask, wait = EARLY_WAIT_MS) {
+  const early = takeStatus(rt)?.then(d => says(d) ? d : null, () => null);
+  if (!early) return ask();
+  const got = await Promise.race([early, waitUpTo(early, wait)]);
+  if (got) return got;
+  const asked = ask();
+  return Promise.race([asked, early.then(d => d || asked)]).catch(async e => await early || Promise.reject(e));
+}

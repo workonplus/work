@@ -156,6 +156,26 @@ test('드라이브: 연결 상태는 켠 뒤 먼저 한 번만 물어 두고, �
   expect(errors).toEqual([]);
 });
 
+// 먼저 물어 둔 답이 쓸 수 없어도(옛 판 서버의 빈 답·끝내 안 옴·망 끊김) 나무의 저장소 상자는 반드시 그려진다 — 그 답을 그대로 쓰면 '연결된 저장소 없음'으로 굳었다.
+for (const width of [1280, 412]) for (const how of ['다른 모양', '안 옴', '끊김']) {
+  test(`드라이브: 먼저 물어 둔 연결 상태가 ${how}이면 새로 물어 나무와 저장소 상자를 그린다 ${width}`, async ({page}) => {
+    const status = a => a.path === '/functions/v1/cloud-files' && a.body?.action === 'status', held = gate();
+    const {server, errors} = await start(page, width, {files: {files_last: [{od: 'od1'}]}});
+    let first = true;
+    const once = value => { const mine = first; first = false; return mine ? value : null; };
+    if (how === '다른 모양') server.slow({statusAs: () => once({ok: true})});
+    else server.gate = (url, body) => body?.action === 'status' ? once(how === '안 옴' ? held.wait : 'cut') : null;
+    expect(await page.evaluate(async () => (await import('/app/files-first.mjs')).askStatusAhead(window.KPTURuntime))).toBe(true);
+    await expect.poll(() => first).toBe(false);
+    await openScreen(page, 'files');
+    for (const name of ['od', 'gd']) await expect(page.locator(`#filesRoot [data-fx-tree] [data-fx-box="${name}"]`)).toBeVisible();
+    await expect(page.locator('#filesRoot [data-fx-tree]')).toContainText('원 폴더 1');
+    held.go();
+    if (how !== '끊김') expect(server.asked.filter(status).length).toBe(2);
+    expect(errors).toEqual([]);
+  });
+}
+
 test('드라이브: 답 없는 내 PC 문은 첫 그림을 붙들지 않고, 늦게 답해도 다른 줄을 밀지 않는다', async ({browser}) => {
   const context = await browser.newContext({userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36'}), page = await context.newPage();
   await page.addInitScript(() => {

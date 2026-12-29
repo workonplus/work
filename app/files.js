@@ -48,7 +48,7 @@ import {fitSelectBar, bindSelectBarMenu} from './select-bar.js'; // UI-고르기
 import {treeMenuItems, fileInfoLine, TREE_MENU_LABEL} from './files-tree-menu.mjs';
 import {flashRow} from './goto-folder.mjs'; // LIB-최근폴더로가기(S61-12): '최근' 줄 [폴더로 가기] 뒤 그 줄 강조
 import {lastClean, lastPut, lastStart} from './files-last-model.mjs';
-import {takeStatus, waitUpTo, DOOR_MS} from './files-first.mjs';
+import {firstStatus, waitUpTo, DOOR_MS} from './files-first.mjs';
 import {zipPlan, zipName, zipBusyText, zipDoneText} from './files-zip-model.mjs';
 import {writeZip} from './weekly-hwpx/zip.mjs';
 import {FIND_SCOPES, FIND_DIMS, FIND_DIM_NAME, freshFilter, filterSet, dimLabel, baseOf, findFilter} from './files-find-model.mjs';
@@ -534,9 +534,8 @@ const nothingOn = () => !!state.status && anyLinked() && !onSources().length;
 async function loadStatus() {
   const scope = state.scope;
   try {
-    // 첫 열기는 앱이 먼저 물어 둔 답을 쓴다(files-first.mjs). 그 답을 못 받았으면 전처럼 묻는다.
-    const early = state.status ? null : takeStatus(rt());
-    const d = (early && await early.catch(() => null)) || await edge('status');
+    // 첫 열기는 앱이 먼저 물어 둔 답을 쓴다(files-first.mjs). 그 답이 없거나 실패·늦음·다른 모양이면 전처럼 묻는다.
+    const d = await (state.status ? edge('status') : firstStatus(rt(), () => edge('status')));
     if (state.scope !== scope) return;
     state.status = d && typeof d === 'object' ? d : {}; state.statusFailed = '';
   } catch (e) {

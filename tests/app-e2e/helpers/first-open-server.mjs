@@ -23,7 +23,7 @@ export function openTables(ws, user) {
   return {...base, app_documents: docs, app_library_folders: folders, app_library_folder_items: items, app_note_folders: [...base.app_note_folders, ...mirror], app_notes: [note(9001, uid('f', 9001)), note(9002, uid('f', 9002)), ...base.app_notes]};
 }
 const prefs = ({two = true, files = {}}) => ({...(two ? {} : {library_two: false}), ...files});
-// rest = 작은 읽기, whole = 자료·폴더 연결의 큰 쪽 하나, status = 드라이브 연결 상태. hold(url, body) = 답을 붙들 약속(없으면 바로). group = 기억한 묶기.
+// rest = 작은 읽기, whole = 자료·폴더 연결의 큰 쪽 하나, status = 드라이브 연결 상태(statusAs = 그 답을 바꾸는 함수, slow로 준다). hold(url, body) = 답을 붙들 약속(없으면 바로). group = 기억한 묶기.
 export async function installOpenServer(page, {two = true, group = 'folder', files = {}, rest = 30, whole = 30, status = 30, hold = null, oldServer = false, loose = null} = {}) {
   const wait = ms => new Promise(done => setTimeout(done, ms)), delays = {rest, whole, status}, asked = [];
   const profile = {custom_words: null, view_prefs: prefs({two, files}), library_view: {group_by: group}, document_categories: null, library_receive_folder: null, weekly_folder: null, weekly_team_folder: null};
@@ -35,7 +35,7 @@ export async function installOpenServer(page, {two = true, group = 'folder', fil
     answer: async (url, body, method, tables) => {
       const path = url.pathname; asked.push({path, search: decodeURIComponent(url.search), body, at: Date.now()});
       await hold?.(url, body);
-      if (path === '/functions/v1/cloud-files' && body?.action === 'status') { await wait(delays.status); return {od: {connected: true}, gd: {connected: true}}; }
+      if (path === '/functions/v1/cloud-files' && body?.action === 'status') { await wait(delays.status); return delays.statusAs?.() || {od: {connected: true}, gd: {connected: true}}; }
       // 뒤에서 도는 달별 사진 미리 받기(od-warm.js)는 끝없이 이어져 조용해지지 않으므로 빈 답으로 끝낸다.
       if (body?.action === 'photo-months') return {months: {}};
       if (body?.action === 'photos') return {month: body.month, days: {}, indexing: false};

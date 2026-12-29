@@ -5,7 +5,7 @@ import {firstPath, firstDocs, readFirstDocs, stubMeetings, markPart, LOOSE_MAX, 
 import {recentSettled} from '../app/library-recent.js';
 import {folderCountOf, buildTree} from '../app/library-tree.js';
 import {paneRows, paneContent} from '../app/library-two-pane.js';
-import {askStatusAhead, takeStatus, waitUpTo, STATUS_HOLD_MS} from '../app/files-first.mjs';
+import {askStatusAhead, takeStatus, firstStatus, waitUpTo, STATUS_HOLD_MS} from '../app/files-first.mjs';
 import {startAhead, EARLY_MS} from '../app/open-ahead.mjs';
 
 const L = 'app_library_folder_items', doc = (id, folder, extra = {}) => ({id, title: id, file_name: id + '.pdf', created_at: '2026-12-01T00:00:00Z', [L]: folder ? {folder_id: folder} : null, ...extra});
@@ -47,6 +47,19 @@ test('미리 물은 연결 상태: 같은 사람이 처음 한 번만 쓰고, �
   askStatusAhead(rt, 1000); assert.equal(takeStatus(rtOf('v'), 1500), null);
   askStatusAhead(rt, 1000); assert.equal(takeStatus(rt, 1000 + STATUS_HOLD_MS), null);
   const bad = rtOf('u', async () => { throw Error('x'); }); askStatusAhead(bad); await new Promise(r => setTimeout(r, 0)); assert.equal(takeStatus(bad), null);
+});
+test('첫 열기의 연결 상태: 쓸 만한 답만 그대로 쓰고, 빈 답·다른 모양·실패·늦음이면 새로 묻는다', async () => {
+  const good = {od: {connected: true}, gd: {connected: false}}, fresh = {od: {connected: false}, gd: {connected: true}};
+  const run = async (reply, ask = async () => fresh) => { let asked = 0; const rt = rtOf('u', reply); askStatusAhead(rt); return [await firstStatus(rt, () => { asked++; return ask(); }, 30).catch(e => e.message), asked]; };
+  assert.deepEqual(await run(async () => good), [good, 0]);
+  for (const odd of [{}, [], null, 'x', {ok: true}, {od: 1}]) assert.deepEqual(await run(async () => odd), [fresh, 1], JSON.stringify(odd));
+  assert.deepEqual(await run(async () => { throw Error('x'); }), [fresh, 1]);
+  assert.deepEqual(await run(() => new Promise(() => {})), [fresh, 1], '끝내 안 옴');
+  const late = () => new Promise(go => setTimeout(go, 60, good));
+  assert.deepEqual(await run(late, () => new Promise(() => {})), [good, 1], '새 물음이 막히면 늦게 온 먼저 것');
+  assert.deepEqual(await run(late, async () => { throw Error('new'); }), [good, 1], '새 물음이 실패해도 늦게 온 먼저 것');
+  assert.deepEqual(await run(async () => ({}), async () => { throw Error('new'); }), ['new', 1], '둘 다 못 쓰면 새 물음의 까닭');
+  assert.deepEqual(await firstStatus(rtOf('v'), async () => fresh), fresh, '먼저 물은 것이 없음');
 });
 test('답 없는 문은 정한 만큼만 기다리고, 답이 오면 바로 간다', async () => {
   const at = Date.now(); await waitUpTo(new Promise(() => {}), 30); assert.ok(Date.now() - at >= 25);
