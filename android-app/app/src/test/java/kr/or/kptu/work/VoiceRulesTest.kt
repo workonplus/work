@@ -65,7 +65,7 @@ class VoiceRulesTest {
         assertTrue(main.contains("setAction(WidgetActions.ACTION_VOICE)"))
         assertTrue(main.contains("ShortcutManagerCompat.setDynamicShortcuts"))
         assertEquals(" KPTUVoice/1", VoiceRules.UA)
-        // HLTH-걷기(요청 4321번): 걷기 다리 표시가 받아쓰기 표시와 판 표시 사이에 들어간다(github 판만).
-        assertTrue(main.contains("\${VoiceRules.UA}\${if (BuildConfig.HEALTH) HealthRules.UA else \"\"}\${BuildConfig.UA_MARK}"))
+        // HLTH-걷기(요청 4321번): 걷기 다리 표시가 받아쓰기 표시 다음에(github 판만), 아이콘 바꾸기 표시(BRAND-복둥닷컴)가 판 표시 앞에 들어간다.
+        assertTrue(main.contains("\${VoiceRules.UA}\${if (BuildConfig.HEALTH) HealthRules.UA else \"\"}\${AppIconRules.UA}\${BuildConfig.UA_MARK}"))
     }
 }
