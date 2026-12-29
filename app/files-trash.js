@@ -6,7 +6,7 @@
 //    영구 삭제(FILES-휴지통영구삭제, 사용자 결정 2026-11-28 "1 서버에 길을 둬요"): '되돌릴 수 없어요' 확인 뒤 서버 cloud-files purge(confirm:true, 100개씩).
 //    서버가 줄마다 구글에 휴지통에 있는 내 파일인지·지울 수 있는지 다시 묻고 그것만 지운다. 못 지운 것은 개수로 알린다.
 //  - 원드라이브: 개인 계정 휴지통 목록을 주는 Graph API가 없어 목록 대신 [원드라이브 휴지통 열기](원드라이브 웹, 새 창) 한 줄.
-//    사진에서 지운 사진은 원드라이브 '.WORK ON+ 휴지통' 폴더에 있으므로 그 폴더가 보이면 [그 폴더 열기].
+//    사진에서 지운 사진은 원드라이브 사진 휴지통 폴더('.복둥닷컴 휴지통', 옛 이름 포함)에 있으므로 그 폴더가 보이면 [그 폴더 열기].
 //  - 원드라이브 영구 삭제는 없다(서버 함수에 그 길이 없음 — 시험이 문자열로 막음). 휴지통 줄 우클릭 [휴지통 비우기](C15)는 아래 emptyCloudTrashAll —
 //    구글은 목록에 보인 내 파일을 확인 뒤 같은 purge 길로, 원드라이브는 웹 휴지통 열기. 기기 저장 없음.
 //  - 이 폰(PHONE-폴더휴지통, 사용자 결정 2026-11-30 시안 ②③, 폰 앱 0.5.35+): 이 폰 상자 맨 아래 '휴지통 n' → 같은 아래 시트에 앱 휴지통 목록.
@@ -30,10 +30,10 @@ export const PHONE_RESTORE_MENU = '원래 자리로 복구';
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 export const GD_TRASH_NOTE = '내 드라이브에서 직접 삭제한 것만 보여요. 폴더째 삭제한 파일은 그 폴더 줄 하나로 보여요.';
 export const OD_TRASH_NOTE = '원드라이브 휴지통 목록은 원드라이브 웹에서만 볼 수 있어요.';
-export const OD_PHOTO_TRASH = '.WORK ON+ 휴지통';
+export const OD_PHOTO_TRASH = '.복둥닷컴 휴지통';
 // 요청 5424: 원드라이브 사진 휴지통으로 알아보는 폴더 이름 전부(서버 _shared/brand-folders.mjs knownFolderNames('photo_trash')와 같은 값 —
 // tests/files-trash.test.mjs가 견준다). 서버가 이름을 바꾸기 전·뒤·되돌린 뒤 어느 이름이어도 [폴더 열기]가 그 폴더를 찾고, 글자는 실제 폴더 이름을 보인다.
-export const OD_PHOTO_TRASH_NAMES = Object.freeze([OD_PHOTO_TRASH, '.복둥닷컴 휴지통', '.노조+ 휴지통', '.Web2 휴지통']);
+export const OD_PHOTO_TRASH_NAMES = Object.freeze([OD_PHOTO_TRASH, '.WORK ON+ 휴지통', '.노조+ 휴지통', '.Web2 휴지통']);
 /** 원드라이브 맨 위 목록(rows)에서 사진 휴지통 폴더 하나({id, name}). 여럿이면 OD_PHOTO_TRASH_NAMES 차례로 앞선 것, 없으면 null. */
 export function odPhotoTrashOf(rows) {
   const list = (Array.isArray(rows) ? rows : []).filter(r => r?.is_folder && typeof r.name === 'string' && r.item_id);

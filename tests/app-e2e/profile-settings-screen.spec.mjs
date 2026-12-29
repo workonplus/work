@@ -68,8 +68,8 @@ async function boot(page, {app = false, features = ['calls', 'telegram'], mcp = 
       }
     }
     else if (path === '/functions/v1/record-backup') {
-      if (url.searchParams.get('action') === 'run') { state.backups.push(body()); data = {ok: true, date: '2026-11-26', count: 240, folder_url: FOLDER, root_url: FOLDER, root_name: 'WORK ON+ 백업'}; }
-      else data = {ok: true, connected: true, last_at: '2026-11-20T03:00:00Z', folder_url: FOLDER, folder_name: 'WORK ON+ 백업', keep_weeks: 4,
+      if (url.searchParams.get('action') === 'run') { state.backups.push(body()); data = {ok: true, date: '2026-11-26', count: 240, folder_url: FOLDER, root_url: FOLDER, root_name: '복둥닷컴 백업'}; }
+      else data = {ok: true, connected: true, last_at: '2026-11-20T03:00:00Z', folder_url: FOLDER, folder_name: '복둥닷컴 백업', keep_weeks: 4,
         kinds: [{key: 'notes', label: '노트', count: 240}, {key: 'reports', label: '조직 보고 · 사업 보고', count: 258}, {key: 'family', label: '가족 기록', count: 3, default: false}]};
     }
     else if (path === '/functions/v1/workspace-drive' && url.searchParams.get('action') === 'gather-folders' && !drive) { status = 409; data = {ok: false, error: 'google_not_connected'}; }

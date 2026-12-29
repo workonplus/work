@@ -68,6 +68,7 @@ for(const width of [412,1280]){
    await expect(line(page)).toBeVisible();
    await expect(line(page).locator('[data-tp-head]')).toHaveText('같은 날 사진 3장 · 붙일까요?');
    await expect(line(page).locator('[data-tp-open]')).toHaveText('보기');
+   expect(await line(page).locator('[data-tp-open]').evaluate(b=>getComputedStyle(b).borderTopWidth)).toBe('0px'); // 폰 창·PC 오른쪽 칸 어디서나 테두리 없는 글자 단추
    await expect(line(page).locator('[data-tp-x]')).toBeVisible();
    await expect(line(page).locator('[data-tp-pick]')).toBeHidden();
    // 열린 뒤 아래 기록 칸 위치가 같다(펼치기 전후가 아니라 줄이 그려진 뒤 안정) + 입력 칸 초점을 빼앗지 않는다.
