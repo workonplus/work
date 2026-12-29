@@ -1,7 +1,7 @@
 // HOME-오늘한장 TODAY-1(요청 4215, 설계 docs/design/today-sheet.md B안, 사용자 결정 2026-12-12 20:54):
 // 홈 [하루] 맨 위 '그날 일정' 칸을 '오늘 한 장'으로 넓힌다. 일정 목록은 펼친 채 맨 위(journal.js renderSchedule), 그 아래 이 부품이 만드는 줄들:
 //   ① (요청 4890번, 2026-12-21 사용자 결정: 습관 한 줄은 이 칸을 나와 홈 맨 위 독립 한 줄 — journal.js [data-journal-repeat]. 이 칸에는 없다)
-//   ② 기억할 것 n · 첫 줄 ›  — 펼치면 업무·가족 기억할 것(잊지 말기 화면과 같은 family-remind.js 부품, 사용자 결정 3 '가족도 펼쳐 둠')
+//   ② 기억할 것 n ›(첫 줄 글 없음 — 2026-12-29 사용자 결정)  — 펼치면 업무·가족 기억할 것(잊지 말기 화면과 같은 family-remind.js 부품, 사용자 결정 3 '가족도 펼쳐 둠')
 //   ③ 못 한 것 n · 가장 오래된 것 ›  — 기한 지난 할 일 전부(사용자 결정 4), 펼치면 할 일 줄 부품 그대로(체크·⋯)
 //      TODAY-2(사용자 결정 5 '행사 전부'): 어제 열린 사업 보고 가운데 결과를 안 쓴 것을 할 일 아래 한 줄씩 더한다(숫자·첫 줄은 합친 값).
 //      읽기·규칙은 journal-data.js unwrittenReportsOn, 운영자 작업공간(full_app)에서만 journal.js가 넘긴다 — 넘기지 않으면 지금 그대로.
@@ -39,7 +39,7 @@ export function createTodaySheet({rt = window.KPTURuntime, isOff = () => false, 
     d.innerHTML = `<summary class="journal-sheet-sum" data-sheet-menu="${id}"><span class="journal-sheet-name">${NAMES[id]}</span><span class="journal-sheet-count" data-sheet-count></span><span class="journal-sheet-first" data-sheet-first></span><span class="journal-sheet-go" aria-hidden="true">›</span></summary><div class="journal-sheet-body" data-sheet-body></div>`;
     rows[id] = d;
   }
-  // ② 기억할 것 몸통: 업무 → 가족(같은 부품, 잊지 말기 화면과 같은 모양). 부품이 값(줄 수·첫 줄)을 알려 주면 머리 줄 값만 채운다.
+  // ② 기억할 것 몸통: 업무 → 가족(같은 부품, 잊지 말기 화면과 같은 모양). 부품이 값(줄 수)을 알려 주면 머리 줄 값만 채운다.
   const remind = {work: null, family: null, state: {work: null, family: null}};
   const remindBody = rows.remind.querySelector('[data-sheet-body]');
   for (const kind of ['work', 'family']) {
@@ -54,7 +54,7 @@ export function createTodaySheet({rt = window.KPTURuntime, isOff = () => false, 
   const remindValue = () => {
     if (!remindKnown()) return null;
     const w = remind.state.work, f = remind.state.family;
-    return {count: w.count + f.count, first: w.first || f.first || '', failed: !!(w.failed || f.failed) && !(w.count + f.count)};
+    return {count: w.count + f.count, failed: !!(w.failed || f.failed) && !(w.count + f.count)};
   };
 
   const remindShown = v => (!v ? null : v.failed ? 'failed' : v.count);
@@ -68,14 +68,14 @@ export function createTodaySheet({rt = window.KPTURuntime, isOff = () => false, 
     firstEl.textContent = pending || none || failed ? '' : first;
     const sum = d.querySelector('summary');
     if (pending || failed) sum.removeAttribute('aria-label'); // 이름 + 공용 기다림 표시의 읽기 이름
-    else sum.setAttribute('aria-label', none ? `${NAMES[id]} 없음` : `${NAMES[id]} ${value} — ${first}`);
+    else sum.setAttribute('aria-label', none ? `${NAMES[id]} 없음` : `${NAMES[id]} ${value}${first ? ` — ${first}` : ''}`);
     // 없음·불러오는 중인 줄은 새로 펼치지 않는다(누르면 아무 일 없음). 이미 펼친 줄은 그대로(끝낸 할 일을 되돌리면 같은 자리에 다시 보임).
     d.toggleAttribute('data-sheet-empty', pending || none || failed);
   }
   function fillRemind() {
     if (!shownIds.includes('remind')) return;
     const v = remindValue();
-    setRow('remind', remindShown(v), {first: v?.first || ''});
+    setRow('remind', remindShown(v));
   }
   // 한 번에 하나만 펼침(details name을 모르는 브라우저도 같게). 펼침은 이 접속 동안 메모리에만.
   for (const [id, d] of Object.entries(rows)) {
@@ -117,7 +117,7 @@ export function createTodaySheet({rt = window.KPTURuntime, isOff = () => false, 
     if (lost) missed = null;
     decide('remind', remindShown(rv));
     if (missed === false) kept.delete('missed'); else decide('missed', missedCount);
-    if (want.includes('remind')) setRow('remind', remindShown(rv), {first: rv?.first || ''});
+    if (want.includes('remind')) setRow('remind', remindShown(rv));
     if (want.includes('missed')) {
       setRow('missed', missedCount, {first: missed?.[0]?.text || (missed ? extra[0]?.text : '') || ''});
       const body = rows.missed.querySelector('[data-sheet-body]');
