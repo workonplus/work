@@ -297,6 +297,7 @@ export async function mountEditField(host, note, {photos = null, files = null, l
     setValue(value) { editor.setValue(value); },
     // NRI2: 조직 노트 맨 위 [+ 기록](records.org로 연 편집기에서만).
     addRecordLine: () => !!editor.addRecordLine?.(),
+    savedValue: () => JSON.parse(base), // 서버에 있는 글(열 때·마지막 저장)
     markSaved() { base = JSON.stringify(editor.getValue()); },
     focus: () => editor.focus(),
     caretSpot: () => editor.caretSpot?.() || null,

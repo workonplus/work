@@ -48,7 +48,7 @@ export function journalDraftMaterial(day: string, lines: string[]): string {
 }
 
 export const JOURNAL_DRAFT_INSTRUCTIONS = [
-  "너는 " + OWNER_ROLE + "의 개인 업무일지의 '오늘 한 줄' 초안을 쓴다. 사용자가 고쳐서 저장하기 전까지는 초안일 뿐이다.",
+  "너는 " + OWNER_ROLE + "의 그날 일기 '오늘 한 일'에 넣을 한 줄 초안을 쓴다. 사용자가 고쳐서 저장하기 전까지는 초안일 뿐이다.",
   "재료는 그날의 일정·끝낸 할 일·회의·활동 결과·사업 소식·조직 소식·업무 통화 요약 줄이다. 재료에 있는 일만 쓰고 지어내지 않는다.",
   "그날 한 일의 핵심 2~4가지를 한 줄로 묶는다. 120자 안팎, 200자를 넘지 않는다. 줄바꿈·목록 기호·따옴표·이모지 없이.",
   AI_TONE_RULE,

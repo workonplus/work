@@ -30,12 +30,12 @@ const readPages = (path, rt) => readAllPages(offset => rt.api(`${path}&limit=100
 
 async function readAll(workspaceId, rt) {
   const stagePath = `/rest/v1/app_dispute_stages?workspace_id=eq.${enc(workspaceId)}&select=${SELECT_STAGES}&order=sort_order.asc,created_at.asc,id.asc`;
-  let stages = await readPages(stagePath, rt);
+  const stagesRead = readPages(stagePath, rt); stagesRead.catch(() => {}); // 단계 이름과 이력은 서로 기다리지 않는다(CC151-I)
   const historyPath = select => `/rest/v1/app_suborganization_dispute_stages?select=${select}&order=stage_date.desc,created_at.desc,id.desc`;
   let history, periodReady = true;
   try { history = await readPages(historyPath(SELECT_HISTORY), rt); }
   catch (e) { if (!missingEnd(e)) throw e; periodReady = false; history = await readPages(historyPath(SELECT_HISTORY_BASE), rt); }
-  return {stages: sortStages(stages), histories: groupHistory(history), periodReady};
+  return {stages: sortStages(await stagesRead), histories: groupHistory(history), periodReady};
 }
 export function groupHistory(rows) {
   const map = new Map();

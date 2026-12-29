@@ -175,9 +175,15 @@ test('excluded forever: no function names diary, basket, work journal, call, tra
     && f !== '20270104000000_tg_send_app_edit.sql'
     // AI 연결 하루 상한 풀기(2026-12-28 사용자 결정): 문지기 둘을 같은 서명·같은 권한으로 다시 만들어 하루 셈을 봇 연결에만 둠(시험은 tests/auth-handoff/mcp-no-day-limit-db.test.mjs).
     && f !== '20270104010000_mcp_no_day_limit.sql'
+    // 한 줄 더하기 = 그날 일기(20270110001000_mcp_day_line_to_diary, 설계 docs/design/mcp-day-line.md): 쓰기 입구·되돌리기·일기 읽기 둘을 같은 서명·같은 권한으로 다시 만들고
+    // INVOKER 도우미 둘(private.app_mcp_w_day_lines·_day_line_add)을 더함(시험은 tests/auth-handoff/mcp-claude-write-db.test.mjs 'day line'). 문지기·요청 전 함수(L1) 목록은 바꾸지 않는다.
+    && f !== '20270110001000_mcp_day_line_to_diary.sql'
     // TGSEND2 상한 조정(20270106001000_tg_find_read_limit, 설계 docs/design/tg-send-2.md 3.6절): 문지기 둘(app_mcp_write_gate·app_mcp_gate)을 같은 서명·같은 권한으로 다시 만들어
     // 텔레그램 받는 사람 찾기·주소록 확인을 읽기 상한으로 셈(시험은 tests/auth-handoff/tg-find-read-limit-db.test.mjs). 새 app_mcp_ 함수는 만들지 않는다.
     && f !== '20270106001000_tg_find_read_limit.sql'
+    // 업무 자료에 바로 올리기(20270110000000_mcp_library_add, 설계 docs/design/mcp-claude-write.md 15절): 확인 함수(private.app_mcp_w_library_add)와 서버 키 전용 저장 함수(public.app_mcp_library_commit)를 더하고
+    // 묶음 이름·갈래·되돌리기를 같은 서명·같은 권한으로 다시 만듦(시험은 tests/auth-handoff/mcp-library-add-db.test.mjs). 요청 전 함수(L1) 목록은 바꾸지 않는다.
+    && f !== '20270110000000_mcp_library_add.sql'
     && /function (public|private)\.app_mcp_/.test(readFileSync(`supabase/migrations/${f}`, 'utf8')));
   assert.deepEqual(others, []);
 });

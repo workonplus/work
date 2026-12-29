@@ -1,0 +1,13 @@
+-- SELECT only. pg_catalog·migration 기록만 읽는다(앱 표 줄·행 수 없음). 적용 뒤 예/아니오는 모두 예, 권한 값은 적용 전과 같아야 한다.
+-- expect: history row = 예
+-- expect: four functions are new text = 예
+-- expect: two helpers are new text = 예
+-- expect: six functions authenticated only = 예
+-- expect: notes rls still on = 예
+-- expect: function grants = 기록
+select 'history row' as item, case when (select count(*) from supabase_migrations.schema_migrations where version = '20270110001000' and name = 'mcp_day_line_to_diary') = 1 then '예' else '아니오' end as value
+union all select 'four functions are new text', case when (select count(*) from (values ('public.app_mcp_write(text,jsonb)', '123fa6a080ed2577bead976d2423bf70'), ('public.app_mcp_write_undo(uuid)', '00afa3db5a3ebc23c022ae29d9c12c67'), ('public.app_mcp_day_list(date,date,text,integer)', '6dc0ba411adaa4e0abd3053f3186a856'), ('public.app_mcp_day_get(date,integer)', '7243d031704b081ded21deff4557572b')) v(f, h) join pg_proc p on p.oid = to_regprocedure(v.f) where not p.prosecdef and p.proconfig = array['search_path=""'] and md5(p.prosrc) = v.h) = 4 then '예' else '아니오' end
+union all select 'two helpers are new text', case when (select count(*) from (values ('private.app_mcp_w_day_lines(text)', '8ff54e08d3f751d090156f7fc60aa192'), ('private.app_mcp_w_day_line_add(uuid,text,jsonb)', '9ddf92736af3620ad3876e5f747f3861')) v(f, h) join pg_proc p on p.oid = to_regprocedure(v.f) where not p.prosecdef and p.proconfig = array['search_path=""'] and md5(p.prosrc) = v.h) = 2 then '예' else '아니오' end
+union all select 'six functions authenticated only', case when (select count(*) from (values ('public.app_mcp_write(text,jsonb)'), ('public.app_mcp_write_undo(uuid)'), ('public.app_mcp_day_list(date,date,text,integer)'), ('public.app_mcp_day_get(date,integer)'), ('private.app_mcp_w_day_lines(text)'), ('private.app_mcp_w_day_line_add(uuid,text,jsonb)')) v(f) join pg_proc p on p.oid = to_regprocedure(v.f) where has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('service_role', p.oid, 'execute')) = 6 then '예' else '아니오' end
+union all select 'notes rls still on', case when exists (select 1 from pg_class where oid = 'public.app_notes'::regclass and relrowsecurity) then '예' else '아니오' end
+union all select 'function grants', (select string_agg(p.oid::regprocedure::text || ' ' || coalesce(p.proacl::text, 'default'), '; ' order by p.oid::regprocedure::text) from pg_proc p where p.oid in (to_regprocedure('public.app_mcp_write(text,jsonb)'), to_regprocedure('public.app_mcp_write_undo(uuid)'), to_regprocedure('public.app_mcp_day_list(date,date,text,integer)'), to_regprocedure('public.app_mcp_day_get(date,integer)')));

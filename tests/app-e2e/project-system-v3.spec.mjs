@@ -137,7 +137,7 @@ async function mockApp(page,state){
     const table=(name,arr,key='project_id')=>{
       if(path!==`/rest/v1/${name}`)return false;
       state.restCalls=state.restCalls||[];state.callOrder=state.callOrder||[];
-      state.restCalls.push({name,method,body:body?structuredClone(body):body});
+      state.restCalls.push({name,method,offset:Number(url.searchParams.get('offset')||0),body:body?structuredClone(body):body});
       state.callOrder.push(name+':'+method);
       const failure=forcedFailure(state.restFailures,name+':'+method);
       if(failure){route.fulfill({status:state.restFailureStatuses?.[name+':'+method]||500,contentType:'application/json',body:JSON.stringify({error:failure})});return true}
@@ -843,7 +843,8 @@ for(const extra of [0,200])test(`D-project requests stay constant with ${extra} 
  expect(state.restCalls.filter(x=>x.name==='app_record_links').length).toBeLessThanOrEqual(8);
  // (app_documents는 밑의 사업 보고 화면이 자기 자료 수를 한 번 읽고 — WEEKLY-요약표사업관리마감: 거기 이번 주 요약표가 양식 묶음용 바탕을 찾느라 개인본·확정본 두 번 더 읽는다. 모두 사업영역 수와 무관한 고정 몫.)
  expect(state.restCalls.filter(x=>x.name==='app_project_progress_updates'||x.name==='app_project_milestones')).toHaveLength(0);
- expect(state.restCalls.filter(x=>x.name==='app_documents').length).toBeLessThanOrEqual(3);
+ // 자료 목록은 여러 쪽일 수 있어 처음부터 세 쪽을 함께 묻는다(CC151-I) — 목록 하나를 한 번으로 세려고 첫 쪽(offset 0)만 센다. 뒤 쪽도 세 쪽 안에서 고정이다.
+ const docs=state.restCalls.filter(x=>x.name==='app_documents');expect(docs.filter(x=>!x.offset).length).toBeLessThanOrEqual(3);expect(docs.filter(x=>x.offset).length).toBeLessThanOrEqual(2);
  await expect(page.locator('#ps3ArchiveBtn')).toBeHidden();
  await expect(page.locator('[data-ps3-total]')).toHaveText(`사업영역 ${extra+1}개`);
 });

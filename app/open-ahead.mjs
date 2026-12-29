@@ -17,6 +17,14 @@ export const CALM_MS = 1200;
 // 첫 화면이 뜬 직후에는 시작하지 않는다 — 홈이 뒤따라 읽는 것(오늘 사진·읽을 거리)이 먼저 자리 잡게 FIRST_MS 뒤부터.
 export const FIRST_MS = 4000;
 const started = new WeakSet();
+// 들어와야 정해지는 첫 자료(CC151-I, 12/29 '1초 안'): 미리 연 화면도 어떤 것은 '보일 때' 비로소 물었다(조직 오른쪽 상세·사진 첫 쪽·사업 요약표 양식 자리) — 처음 누르면 그 읽기를 처음부터 기다렸다.
+// 그래서 미리 연 바로 뒤 그 화면에 알린다. 그 화면이 스스로 처음에 보일 작은 목록·주소만 읽어 자기 메모리에 두고 hold(약속)로 맡긴다(쓰기·원본 파일·그림 바이트 금지).
+// 같은 뒷줄·화면마다 한 번이다. 들어오면 그것으로 바로 그리고, 그 화면이 뒤에서 새로 읽어 달라졌을 때만 고친다. 실패하면 들어올 때 전처럼 읽는다.
+export async function firstReads(win, view) {
+  const held = [];
+  win.dispatchEvent?.(new CustomEvent('kptu:view-ahead', {detail: {view, hold: job => { held.push(job); }}}));
+  await Promise.allSettled(held);
+}
 export function startAhead(win = window, {first = FIRST_MS} = {}) {
   const doc = win.document, loader = win.KPTUViewLoader, rt = win.KPTURuntime;
   if (started.has(win) || !loader?.ahead || !rt?.setTurns) return false;
@@ -61,7 +69,7 @@ export function startAhead(win = window, {first = FIRST_MS} = {}) {
       if (off) return;
       if (loader.ahead.busy().length || loader.isLoaded(view)) continue; // 판정을 기다리는 사이 사람이 눌렀다 — 그 화면은 누른 길로 열린다
       turns.ahead(view);
-      try { await loader.ahead.load(view); } catch (err) { console.warn('open ahead', view, err?.name || 'Error'); }
+      try { const got = await loader.ahead.load(view); if (got?.ok !== false) await firstReads(win, view); } catch (err) { console.warn('open ahead', view, err?.name || 'Error'); }
       finally { turns.ahead(null); }
     }
   })();

@@ -46,8 +46,8 @@ const PLACE: Record<string, string> = {
 };
 // taskId: 할 일 하나짜리 기한 알림이 그 할 일 창까지 열 때만(할 일 화면이 처음 열 때 주소의 task=를 읽는다). 최근 알림 목록은 id를 남기지 않아 할 일 화면으로 간다.
 export function openPath(kind: string, refKey: string, taskId: string | null = null) {
-  // gl:<날짜> = 구글 연결 끊김 알림(upcoming.ts linkRef): 종류와 상관없이 [구글 할 일 다시 연결]이 있는 할 일 화면.
-  const place = refKey.startsWith("gl:") ? "?view=tasks" : PLACE[kind] ?? "";
+  // gl:<날짜> = 구글 연결 끊김·권한 빠짐 알림(upcoming.ts linkRef): 종류와 상관없이 [구글 할 일 다시 연결]이 있는 할 일 화면. 캘린더 권한만 빠졌으면(:cal) 일정 화면.
+  const place = refKey.startsWith("gl:") ? (refKey.endsWith(":cal") ? "?view=calendar" : "?view=tasks") : PLACE[kind] ?? "";
   const notice = `notice=${kind}.${encodeURIComponent(refKey)}`;
   const task = kind === "task_due" && taskId ? `&task=${taskId}` : "";
   return `${APP}${place ? `${place}${task}&${notice}` : `?${notice}`}`;

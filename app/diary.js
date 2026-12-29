@@ -59,6 +59,7 @@ import {createDayLines} from './diary-day-lines.js';
 import {createDiaryCover} from './diary-cover.js'; // DIARY-대표사진: 그날 사진 꾹 누르기 → 이 날 대표 사진으로
 import {createDiaryTags} from './diary-tags.js'; // 해시태그(규칙 diary-tags.mjs)
 import {featuresNow, myFeaturesOrNull} from './my-features.js';
+import {onNewDay} from './new-day.js';
 
 (() => {
 if (window.KPTUDiary) return;
@@ -461,6 +462,10 @@ function moveDay(step) {
   if (!selected || edit) return;
   const day = seoulDateKey(addSeoulDays(selected, step));
   if (day > todayKey()) return;
+  showOtherDay(day);
+}
+// 그날 상세를 연 채 다른 날로 바꾼다.
+function showOtherDay(day) {
   const [y, m] = day.split('-').map(Number);
   const cross = y !== cursor.year || m - 1 !== cursor.month;
   if (cross) cursor = {year:y, month:m - 1};
@@ -1830,6 +1835,19 @@ function enter() {
   writePlace(); loadMonth({quiet:true});
 }
 window.KPTURouter?.on?.('diary', enter);
+// 화면을 연 채 자정을 넘겼을 때(공용 onNewDay, new-day.js): '오늘'(그날 상세)·'이번 달'(달력)을 보던 화면만 새 오늘·새 달로 옮긴다. 고른 다른 날·다른 달·태그로 모아 보던 날은 그대로.
+// 쓰는 중이면 글도 날짜도 그대로다 — 저장은 쓰던 날로 가고, 끝난 뒤에도 방금 쓴 그날을 보인다(달력의 오늘 표시만 맞춘다). 크게 보기·삭제 되돌리기 중이면 끝난 뒤에 옮긴다.
+let wroteOn = '';
+onNewDay((today, was) => {
+  if (edit) { if (edit.day === was) wroteOn = was; return false; }
+  if (photoStripOpen() || pendingDelete || detail.contains(document.activeElement?.closest?.('input,textarea') || null)) return false;
+  const stay = wroteOn === was; wroteOn = '';
+  const [y, m] = today.split('-').map(Number), here = window.KPTURouter?.current === 'diary', atMonth = monthKey() === monthOf(was) && monthOf(today) !== monthOf(was);
+  if (here && selected === was && !stay && !tags.on?.days) { showOtherDay(today); return true; }
+  if (!selected && atMonth && !stay) { keepMonth(); cursor = {year:y, month:m - 1}; if (here) { writePlace(); void loadMonth({seen:true}); } return true; }
+  if (here) { renderMonth(); if (selected && dayTab === 'lines') renderDetail(); writePlace(); } // '그날 줄'의 [다음 날 ›]은 오늘까지만 눌린다
+  return true;
+});
 window.KPTUDiary = {refresh:() => loadMonth({force:true}), enter, editing:() => !!edit};
 if (window.KPTURouter?.current === 'diary') enter();
 })();

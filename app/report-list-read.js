@@ -20,7 +20,7 @@ const TEXT_CHUNK=40;
 // 사업 보고는 번호(id)까지 순서에 넣어 1,000줄씩 이어 읽는다(같은 일시가 쪽 경계에서 겹치거나 빠지지 않게).
 const paged=(table,fields,order)=>(ws,offset)=>`/rest/v1/${table}?workspace_id=eq.${encodeURIComponent(ws)}&select=${fields},${markField(table)}&${order},id.asc&limit=1000&offset=${offset}`;
 addLists({
-  documents:{table:'app_documents',key:'id',page:1000,first:paged('app_documents',DOCUMENT_LIST_FIELDS,DOCUMENT_ORDER),order:[['document_date','time','desc.nullslast'],['created_at','time','desc'],['id','text']]},
+  documents:{table:'app_documents',key:'id',page:1000,lanes:3,first:paged('app_documents',DOCUMENT_LIST_FIELDS,DOCUMENT_ORDER),order:[['document_date','time','desc.nullslast'],['created_at','time','desc'],['id','text']]},
   meetings:{table:'app_meetings',key:'id',page:1000,first:paged('app_meetings',MEETING_LIST_FIELDS,MEETING_ORDER),order:[['meeting_at','time','desc'],['id','text']]},
   spaces:{table:'app_spaces',key:'id',first:ws=>`/rest/v1/app_spaces?workspace_id=eq.${encodeURIComponent(ws)}&select=*,${markField('app_spaces')}&${SPACE_ORDER}`,order:[['sort_order','number'],['created_at','time']]},
 });
@@ -37,8 +37,7 @@ async function readWithFallback(api,base,fields,order){
   catch(error){if(!isColumnRefused(error))throw error;return api(`${base}&select=*&${order}`)}
 }
 
-// LIB-연결줄다읽기(11/24): 서버는 한 번에 1000줄까지만 돌려준다(Supabase max rows). 자료가 1000개를 넘으면 나머지가 화면에서 빠지므로
-// 1000줄씩 이어 읽는다(같은 순서 + id로 끊김 없이). 열이 거절되면 처음 한 번만 select=*로 바꿔 같은 방식으로 읽는다.
+// LIB-연결줄다읽기(11/24): 서버는 한 번에 1000줄까지만 주므로 1000줄씩 이어 읽는다(같은 순서 + id). 열이 거절되면 한 번만 select=*로 바꿔 읽는다.
 export const DOCUMENT_PAGE=1000;
 // onFresh: 화면을 처음 열 때 — 다른 화면이 이미 받아 둔 한 벌이 있으면 기다리지 않고 그것을 주고, 뒤에서 맞춰 달라졌을 때만 새 줄로 부른다(list-sync.mjs readList).
 export async function readDocuments(api,workspaceId,{page=DOCUMENT_PAGE,max=100000,onFresh=null}={}){

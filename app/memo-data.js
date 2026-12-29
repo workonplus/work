@@ -3,6 +3,7 @@
 // 그때는 노트 메모만 남기기·지우기가 되고(옛 표 그대로), 고치기와 노트 밖 메모는 '준비 중'(화면이 legacy를 보고 정한다). 적용하면 옛 댓글은 새 표로 옮겨져 있다.
 import {fromNoteComment, MEMO_OPEN} from './memo-model.mjs';
 import {saveColumns} from './save-guard.mjs'; // 앱 점검 03: 고치는 사이 다른 곳에서 바뀐 메모를 덮지 않는다
+import {readRows} from './page-reads.mjs';
 
 const ws = rt => { const id = rt.context.read()?.workspace?.id; if (!id) throw new Error('작업공간을 확인하지 못했어요.'); return id; };
 const FIELDS = 'id,target_type,target_id,target_title,body,quote,kind,created_at,updated_at';
@@ -13,14 +14,14 @@ const missing = error => /404|PGRST205|42P01|app_memos|app_note_comments/.test(`
 export async function readMemos(rt = window.KPTURuntime) {
   const w = ws(rt);
   try {
-    const rows = await rt.api(`/rest/v1/app_memos?workspace_id=eq.${enc(w)}&select=${FIELDS}&order=created_at.desc,id.desc&limit=10000`, {singleFlight: false});
-    return {ready: true, legacy: false, memos: Array.isArray(rows) ? rows : []};
+    const rows = await readRows(rt, `/rest/v1/app_memos?workspace_id=eq.${enc(w)}&select=${FIELDS}&order=created_at.desc,id.desc`, {options: {singleFlight: false}, soft: true});
+    return {ready: true, legacy: false, memos: rows};
   } catch (error) {
     if (!missing(error)) return {ready: false, legacy: false, memos: [], missing: false};
   }
   try {
-    const rows = await rt.api(`/rest/v1/app_note_comments?workspace_id=eq.${enc(w)}&select=${OLD_FIELDS}&order=created_at.desc,id.desc&limit=5000`, {singleFlight: false});
-    return {ready: true, legacy: true, memos: (Array.isArray(rows) ? rows : []).map(fromNoteComment)};
+    const rows = await readRows(rt, `/rest/v1/app_note_comments?workspace_id=eq.${enc(w)}&select=${OLD_FIELDS}&order=created_at.desc,id.desc`, {options: {singleFlight: false}, soft: true});
+    return {ready: true, legacy: true, memos: rows.map(fromNoteComment)};
   } catch (error) {
     return {ready: false, legacy: false, memos: [], missing: missing(error)};
   }

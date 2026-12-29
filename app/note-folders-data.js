@@ -3,7 +3,8 @@
 // 기기 저장 없음. 노트가 어느 폴더에 있는지는 basket-data.js setNoteFolderRef(노트 metadata)가 적는다.
 import {isWorkChild, workEditBody, workBase} from './note-work-mirror.mjs';
 import {askDriveFollow} from './drive-follow.mjs';
-import {FIELDS_BASE, FIELDS_FULL, noteFoldersPath} from './view-first-reads.mjs';
+import {readPages, listOf} from './page-reads.mjs';
+import {FIELDS_BASE, FIELDS_FULL, NOTE_FOLDERS_PAGE, noteFoldersPath} from './view-first-reads.mjs';
 import {readList, writeThenAsk} from './list-sync.mjs';
 const ws = rt => { const id = rt.context.read()?.workspace?.id; if (!id) throw new Error('작업공간을 확인하지 못했어요.'); return encodeURIComponent(id); };
 // color: FOLDER-순서·색 ②(migration 20261104200500, 1~8 또는 null). note_sort: NOR1(migration 20261211000000, 폴더마다 정렬 changed·manual 또는 null).
@@ -19,7 +20,7 @@ export async function readNoteFolders(rt = window.KPTURuntime) {
   try {
     let rows = await readList('note_folders', {rt});
     if (rows === null) for (let i = 0; ; i++) {
-      try { rows = await rt.api(noteFoldersPath(ws(rt), FIELDS_TRIES[i])); break; }
+      try { rows = await readPages(async offset => listOf(await rt.api(noteFoldersPath(ws(rt), offset, FIELDS_TRIES[i]))), {size: NOTE_FOLDERS_PAGE}); break; }
       catch (error) { if (i === FIELDS_TRIES.length - 1 || !missingColumn(error)) throw error; } // 칸 이름 때문에 거절됐으면 칸을 하나 빼고 다시. 그 밖의 오류는 아래 처리 그대로.
     }
     return {ready: true, folders: Array.isArray(rows) ? rows : []};

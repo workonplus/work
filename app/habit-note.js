@@ -20,6 +20,7 @@ import {notify} from './small-notice.js';
 import {freshRead} from './quick-act.js';
 import {keepMine, dropMine} from './kept-mine.js';
 import {createWorkouts, workoutIds, workoutText, WORKOUT} from './habit-sets.js';
+import {readRows} from './page-reads.mjs';
 
 const enc = encodeURIComponent;
 const wsOf = rt => rt.context.read()?.workspace?.id || '';
@@ -30,8 +31,7 @@ const order = (a, b) => b.day.localeCompare(a.day) || a.at.localeCompare(b.at) |
 
 // 이 작업공간의 내용 줄 전부(최신 날짜 먼저). 서식은 받지 않는다.
 export async function readHabitNotes(rt) {
-  const rows = await rt.api(`/rest/v1/app_notes?workspace_id=eq.${enc(wsOf(rt))}&kind=eq.note&metadata->habit=not.is.null&select=${LIST_FIELDS}&order=occurred_at.desc,id.desc&limit=2000`, {singleFlight: false});
-  if (!Array.isArray(rows)) throw new Error('내용을 불러오지 못했어요.');
+  const rows = await readRows(rt, `/rest/v1/app_notes?workspace_id=eq.${enc(wsOf(rt))}&kind=eq.note&metadata->habit=not.is.null&select=${LIST_FIELDS}&order=occurred_at.desc,id.desc`, {options: {singleFlight: false}});
   return rows.filter(n => isHabitNote(n) && isDay(n.metadata.habit.day)).map(rowOf).sort(order);
 }
 // (작업공간·습관·날짜·차례) → 노트 번호(uuid 모양).

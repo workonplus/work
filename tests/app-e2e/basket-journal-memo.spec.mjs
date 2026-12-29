@@ -4,9 +4,9 @@ import { openHome } from './helpers/home-entry.mjs';
 import { openBasketUpdate } from './helpers/forget-view.mjs';
 
 // BASKET-일지로남기기: an update that fits no organization or project can be kept as a work-journal memo from its list row ⋯ or
-// its detail ⋯ ([업무일지에 남기기]). The mark is metadata.journal_at on the same row (no copy of the text, no new column): the
+// its detail ⋯ ([한 일 재료로 남기기]). The mark is metadata.journal_at on the same row (no copy of the text, no new column): the
 // update leaves 미분류 (분류 완료 · [업무일지]), and the work journal's day card shows it under "기타 메모" on its own day; the
-// [주간보고 초안 복사] text has the same "기타 메모" rows. [업무일지에서 빼기] (or the 5-second [되돌리기]) puts it back in 미분류.
+// [주간보고 초안 복사] text has the same "기타 메모" rows. [한 일 재료에서 빼기] (or the 5-second [되돌리기]) puts it back in 미분류.
 // An update already sent to an organization or a project is not offered the item. Phone 390 and PC 1280. Synthetic data only.
 test.use({ hasTouch: true });
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co', stamp = '2026-10-06T00:00:00.123456Z';
@@ -77,15 +77,15 @@ async function expectNoOthers(page) {
 }
 
 for (const width of [390, 1280]) {
-  test(`[업무일지에 남기기] from the row ⋯: leaves 미분류, [업무일지에서 빼기] brings it back ${width}`, async ({ page }, info) => {
+  test(`[한 일 재료로 남기기] from the row ⋯: leaves 미분류, [한 일 재료에서 빼기] brings it back ${width}`, async ({ page }, info) => {
     const f = await fixture(page, width);
     // A plain update offers the item before 삭제; it leaves 미분류 at once and the 5-second undo notice appears.
     await press(page, rowMore(page, A), width);
-    await expect(rowMenu(page).locator('button')).toHaveText(['보낼 곳…', '복사', '수정', '연결하기', '업무일지에 남기기', '삭제']); // MU2-2: 보낼 곳 갈래는 [보낼 곳…] 하위 창
-    await press(page, rowMenu(page).getByRole('button', { name: '업무일지에 남기기', exact: true }), width);
+    await expect(rowMenu(page).locator('button')).toHaveText(['보낼 곳…', '복사', '수정', '연결하기', '한 일 재료로 남기기', '삭제']); // MU2-2: 보낼 곳 갈래는 [보낼 곳…] 하위 창
+    await press(page, rowMenu(page).getByRole('button', { name: '한 일 재료로 남기기', exact: true }), width);
     await expect(row(page, A)).toHaveCount(0);
     await expect(row(page, B)).toBeVisible();
-    await expect(notice(page)).toContainText('업무일지에 남겼어요.');
+    await expect(notice(page)).toContainText('한 일 재료로 남겼어요.');
     await expect(notice(page).getByRole('button', { name: '되돌리기' })).toBeVisible();
     // One metadata-only write, every other key kept, guarded by the version read; the text and updated_at are untouched.
     // 요청 3885번(바로 반영): 알림은 누르자마자 뜨고 서버 쓰기는 뒤에서 간다 — 쓰기가 닿기를 기다린 뒤 본다.
@@ -106,15 +106,15 @@ for (const width of [390, 1280]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     if (SHOT_DIR && width === 390) await page.screenshot({ path: `${SHOT_DIR}/journal-memo-journal-390.png` });
     await page.screenshot({ path: info.outputPath(`journal-memo-journal-${width}.png`), fullPage: true });
-    // [업무일지에서 빼기] from the update's detail ⋯ (S71-58: a handled update is opened by its address) removes only the mark: back in 미분류.
+    // [한 일 재료에서 빼기] from the update's detail ⋯ (S71-58: a handled update is opened by its address) removes only the mark: back in 미분류.
     await page.evaluate(() => window.KPTURouter.go('basket'));
     await expect(row(page, B)).toBeVisible(); await expect(row(page, A)).toHaveCount(0);
     await openBasketUpdate(page, A);
     const detailA = page.locator('[data-basket-detail]');
-    await expect(detailA.locator('[data-basket-state]')).toHaveText('업무일지 메모');
+    await expect(detailA.locator('[data-basket-state]')).toHaveText('한 일 재료');
     await press(page, detailA.locator('[data-basket-note-more]'), width);
-    await press(page, detailA.locator('#basketNoteMenu').getByRole('button', { name: '업무일지에서 빼기', exact: true }), width);
-    await expect(notice(page)).toContainText('업무일지에서 뺐어요.');
+    await press(page, detailA.locator('#basketNoteMenu').getByRole('button', { name: '한 일 재료에서 빼기', exact: true }), width);
+    await expect(notice(page)).toContainText('한 일 재료에서 뺐어요.');
     await expect.poll(() => f.writes.length).toBe(2);
     expect(f.writes.at(-1).body.metadata).toEqual({ tasks: [], other: 'keep' });
     expect(f.writes.at(-1).query['metadata->>journal_at']).toBe('eq.2026-10-06T01:00:00.000Z');
@@ -127,22 +127,22 @@ for (const width of [390, 1280]) {
     expect(f.errors).toEqual([]);
   });
 
-  test(`[업무일지에 남기기] from the update detail ⋯, then [되돌리기] within 5 seconds ${width}`, async ({ page }) => {
+  test(`[한 일 재료로 남기기] from the update detail ⋯, then [되돌리기] within 5 seconds ${width}`, async ({ page }) => {
     const f = await fixture(page, width);
     await press(page, row(page, B), width);
     const detail = page.locator('[data-basket-detail]'), more = detail.locator('[data-basket-note-more]'), menu = detail.locator('#basketNoteMenu');
     await expect(detail.locator('[data-basket-state]')).toHaveText('미분류');
     await press(page, more, width);
-    await expect(menu.getByRole('button')).toHaveText(['수정', '보류로', '일기로', '업무일지에 남기기', '삭제']);
-    await press(page, menu.getByRole('button', { name: '업무일지에 남기기', exact: true }), width);
-    await expect(detail.locator('[data-basket-state]')).toHaveText('업무일지 메모');
+    await expect(menu.getByRole('button')).toHaveText(['수정', '보류로', '일기로', '한 일 재료로 남기기', '삭제']);
+    await press(page, menu.getByRole('button', { name: '한 일 재료로 남기기', exact: true }), width);
+    await expect(detail.locator('[data-basket-state]')).toHaveText('한 일 재료');
     await expect(more).toBeFocused();
     await press(page, more, width);
-    await expect(menu.getByRole('button')).toHaveText(['수정', '보류로', '일기로', '업무일지에서 빼기', '삭제']);
+    await expect(menu.getByRole('button')).toHaveText(['수정', '보류로', '일기로', '한 일 재료에서 빼기', '삭제']);
     await page.keyboard.press('Escape');
     // [되돌리기] removes the mark again (one more guarded write); the update is 미분류 again.
     await press(page, notice(page).getByRole('button', { name: '되돌리기' }), width);
-    await expect(notice(page)).toContainText('업무일지에서 다시 뺐어요.');
+    await expect(notice(page)).toContainText('한 일 재료에서 다시 뺐어요.');
     await expect(detail.locator('[data-basket-state]')).toHaveText('미분류');
     expect(f.writes.map(w => w.body.metadata)).toEqual([{ journal_at: '2026-10-06T01:00:00.000Z' }, {}]);
     // An update sent to an organization: its detail ⋯ has no journal item.
@@ -154,18 +154,18 @@ for (const width of [390, 1280]) {
   });
 
   // 요청 3885번(바로 반영): 서버 답을 기다리지 않고 줄이 빠지고 알림이 뜬다. 거절하면 줄이 돌아오고 되돌리기 알림은 거둔다.
-  test(`[업무일지에 남기기]는 서버가 느려도 누르자마자 줄이 빠지고, 서버가 거절하면 줄이 돌아온다 ${width}`, async ({ page }) => {
+  test(`[한 일 재료로 남기기]는 서버가 느려도 누르자마자 줄이 빠지고, 서버가 거절하면 줄이 돌아온다 ${width}`, async ({ page }) => {
     const f = await fixture(page, width);
     f.holdWrites();
     await press(page, rowMore(page, A), width);
-    await press(page, rowMenu(page).getByRole('button', { name: '업무일지에 남기기', exact: true }), width);
-    await expect(row(page, A)).toHaveCount(0); await expect(notice(page)).toContainText('업무일지에 남겼어요.');
+    await press(page, rowMenu(page).getByRole('button', { name: '한 일 재료로 남기기', exact: true }), width);
+    await expect(row(page, A)).toHaveCount(0); await expect(notice(page)).toContainText('한 일 재료로 남겼어요.');
     await expect.poll(() => f.writes.length).toBe(1); expect(f.rows.find(r => r.id === A).metadata.journal_at).toBeUndefined(); // 서버는 아직 답하지 않았다
     f.slow.go(); await expect.poll(() => f.rows.find(r => r.id === A).metadata.journal_at).toBe('2026-10-06T01:00:00.000Z'); await expect(row(page, A)).toHaveCount(0);
     // 거절: 화면이 먼저 바뀌었다가 원래대로, 서버 값도 그대로
     f.slow.fail = true; f.holdWrites();
     await press(page, rowMore(page, B), width);
-    await press(page, rowMenu(page).getByRole('button', { name: '업무일지에 남기기', exact: true }), width);
+    await press(page, rowMenu(page).getByRole('button', { name: '한 일 재료로 남기기', exact: true }), width);
     await expect(row(page, B)).toHaveCount(0);
     f.slow.go(); await expect(row(page, B)).toBeVisible(); await expect(notice(page)).toHaveCount(0);
     expect(f.rows.find(r => r.id === B).metadata.journal_at).toBeUndefined();

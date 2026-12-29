@@ -3132,6 +3132,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     const keep = blocksFor(id);
     const blocks = {on:!!field.editor?.blocksOn?.(), onToggle:on => { field?.editor?.setBlocks?.(on); keep.onToggle(on); }};
     bigWriter = openNoteEditWindow({backKeeps:true, value:field.getValue(), photos:photosFor(id), files:filesFor(id), title:fields().title.value, folder, blocks, noteLinks:linksFor(id, {big:true}), calendar:!selected.record_kind, tasks:noteTaskProvider(id, {rt}), spot:bodyCursor ? field.caretSpot() : null,
+      server:{value:field.isChanged() ? field.savedValue() : null, title:selected.title || '', more:tagsDirty},
       attach:{getBatch:() => bigFiles, isBusy:() => busy, going:job => fileQueue.has(id, job.file)},
       save: async (value, text, extra) => {
         if (!same()) return {ok:false, message:'수정 화면이 바뀌어 저장하지 못했어요.'};
@@ -3221,7 +3222,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
       // NRI2 A-2: 조직 노트에 들어온 모양만 같은 날짜 줄(date_line)은 등록 줄로 — 조직 노트 안에서 넣은 날짜 줄은 모두 등록된다.
       const kept0 = dropEmptyNewLines(isOrgNote(selected) ? adoptDateLines(prep.value) : prep.value, recordBase); prep.value = kept0.value;
       const kept = new Set(recordLinesOf(prep.value)), gone = recordBase.filter(rid => !kept.has(rid)).length;
-      if (gone && !(await askConfirm(detail.querySelector('[data-note-save]'), {text:`날짜 칩을 지운 기록 ${gone}개는 휴지통으로 가고 주간 보고·업무일지에서 빠져요. 저장할까요?`, ok:'저장', danger:true}))) return {ok:false, message:''};
+      if (gone && !(await askConfirm(detail.querySelector('[data-note-save]'), {text:`날짜 칩을 지운 기록 ${gone}개는 휴지통으로 가고 주간 보고와 홈에서 빠져요. 저장할까요?`, ok:'저장', danger:true}))) return {ok:false, message:''};
     }
     // NTB2: 연 때 본 하위 노트 블록 중 저장할 본문에서 사라진 것 = 그 하위 노트 휴지통(자리만 바뀐 것·회차 노트·다른 곳으로 옮겨진 노트는 아님). 2개 이상이면 한 번 묻는다.
     const parentKey = String(selected.id).toLowerCase();

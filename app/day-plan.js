@@ -325,5 +325,7 @@ export function createDayPlan({rt = window.KPTURuntime, win = window, now = () =
   // 한 줄 칸에 쓰는 글(다시 그려도 남게 들고 있는다). 쓰는 동안에는 다시 그리지 않는다(자판·커서를 건드리지 않음).
   const onInput = el => { if (el.matches?.('[data-day-plan-note-input]')) { draft = el.value; draftDay = today(); return true; } return false; };
   return {line, openPanel, closePanel, entryButton, onClick, onInput, onEscape, pickedFirst, isPicked, lastDay, quiet, pending, reset: () => { fold(); refused = false; },
+    // 펼친 정리에 쓰던 한 줄이 있거나 닫는 중(자정을 넘겨도 그날 정리로 끝내게 journal.js가 날을 붙들어 둔다).
+    get writing() { return closing || (!!sheet && !!String(draft ?? '').trim()); }, fold: () => fold(),
     get sheet() { return sheet; }};
 }
