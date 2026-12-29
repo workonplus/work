@@ -966,7 +966,7 @@ for (const [name, use] of [['PC 1280', {viewport:{width:1280, height:900}}], ['�
       const req = r.request();
       if (req.method() === 'GET' && net.unread) { net.unread--; return r.abort('internetdisconnected'); }
       if (req.method() !== 'PATCH' || !net.lost) return r.fallback();
-      net.lost--; net.unread = 1;
+      net.lost--; net.unread = 2; // 확인 읽기 한 번 = 실패하면 여벌까지 두 번(runtime-client.js withSpare)
       const row = state.notes.find(n => `eq.${n.id}` === new URL(req.url()).searchParams.get('id'));
       Object.assign(row, req.postDataJSON(), {updated_at:new Date(Date.parse(row.updated_at) + 1000).toISOString()});
       return r.abort('internetdisconnected');

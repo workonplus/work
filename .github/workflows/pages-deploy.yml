@@ -166,6 +166,7 @@ jobs:
           sparse-checkout: |
             app/release-notes
             app/release-notes-model.mjs
+            app/update-news-areas.mjs
             scripts/ops/release-notes-sync.mjs
           sparse-checkout-cone-mode: false
           persist-credentials: false
@@ -177,6 +178,7 @@ jobs:
           sparse-checkout: |
             app/release-notes
             app/release-notes-model.mjs
+            app/update-news-areas.mjs
             scripts/ops/release-notes-sync.mjs
           sparse-checkout-cone-mode: false
           persist-credentials: false

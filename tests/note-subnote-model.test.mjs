@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {parentIdOf, isSubnote, listedNotes, childrenOf, pathOf, newSubnote, syncSubnoteTitles, subnoteLine, SUBNOTE_TITLE, SUBNOTE_DEPTH, depthOf, canAddSubnote, subtreeIds, placeSubnotes} from '../app/note-subnote-model.mjs';
+import {folderNotes, parentIdOf, isSubnote, listedNotes, childrenOf, pathOf, newSubnote, syncSubnoteTitles, subnoteLine, SUBNOTE_TITLE, SUBNOTE_DEPTH, depthOf, canAddSubnote, subtreeIds, placeSubnotes} from '../app/note-subnote-model.mjs';
 import {noteLinkHref, noteLinkId} from '../app/note-link-model.mjs';
 import {cleanDoc, safeHref} from '../app/ed-schema.mjs';
 
@@ -113,4 +113,14 @@ test('placeSubnotes: 넣은 기록은 제자리에 그대로', () => {
   assert.deepEqual(got.value, {...value, doc: {type: 'doc', content: [...value.doc.content, {type: 'subnote', attrs: {id: id(2)}}]}});
   const only = {v: 'ed1', doc: {type: 'doc', content: [embed(2)]}};
   assert.equal(placeSubnotes(only, []).value, only);
+});
+
+// 요청 5426: 폴더 개수를 세는 노트는 한 곳(folderNotes)에서 고른다 — 노트 [폴더] 목록·보드·노트 고르기 창이 같은 수를 보인다.
+test('folderNotes: 하위 노트와 저장한 글에만 두는 글은 세지 않고, 찾는 중에는 전부', () => {
+  const notes = [note(1), note(2, 1), note(3), note(4)], savedOnly = n => n.id === id(4);
+  assert.deepEqual(folderNotes(notes, {savedOnly}).map(n => n.id), [id(1), id(3)]);
+  assert.deepEqual(folderNotes(notes).map(n => n.id), [id(1), id(3), id(4)]);
+  assert.equal(folderNotes(notes, {savedOnly, searching: true}), notes);
+  assert.equal(folderNotes(notes, {parents: false}), notes);
+  assert.deepEqual(folderNotes(null), []);
 });
