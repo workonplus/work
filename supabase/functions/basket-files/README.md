@@ -112,6 +112,8 @@ DB·JWT 정책(verify_jwt=false 유지, 코드 인증) 변경 없음.
 새 자리를 쓸 수 없으면(맨 위 앱 폴더를 모름·없음·휴지통·내 것 아님, 새 '노트 첨부'가 공유됨·공유 상태를 못 읽음) 예전 자리(바구니 안 **노트 첨부**)에 올리고,
 예전 자리도 공유돼 있으면 올리기 전에 409로 거절한다. 맨 위 앱 폴더는 여기서 만들지 않는다. 폴더는 저장된 행의 `kind`로만 정하고 요청 값은 읽지 않는다.
 Claude 첨부(`mcp-attach`)도 같은 `attachmentFolder`를 쓴다. 자료실 목록(`app_documents`)에는 넣지 않는다.
+
+같은 `action=mcp-attach`로 업무 자료에 바로 올리기(`mcp-library.ts`, 도구 `web2_library_add_file`·`web2_library_add_drive_file`)도 받는다. 열쇠 확인은 첨부와 같고(위임 열쇠만), 이 둘만 자료실 폴더로 올리고 `app_documents`에 한 줄을 넣는다(`app_mcp_library_commit`, 서버 키 전용). 설계 `docs/design/mcp-claude-write.md` 15절.
 이미 예전 자리에 있는 파일은 옮기지 않는다(옮기기는 화면 단추 없이 CC가 따로 — PR 댓글). 파일 id가 그대로라 어느 자리에 있든
 열기·사진 보기(`photo`, 폴더를 보지 않음)는 같고, OCR은 새 자리 → 예전 자리 → 보드 사진 → 바구니 맨 위 순서로 찾기만 한다.
 `note-delete`·사진 정리(`photo-prune`)는 예전처럼 바구니 맨 위 바로 아래 파일만 다루므로 두 자리의 노트 첨부를 지우지 않는다.

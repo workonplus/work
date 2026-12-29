@@ -407,6 +407,28 @@ export const ATTACH_TOOLS = Object.freeze([
   },
 ].map((tool) => Object.freeze({ ...tool, write: true, attach: true })));
 
+// 업무 자료에 바로 올리기(설계 15절). 첨부와 같은 길(basket-files?action=mcp-attach)로 같은 열쇠를 넘긴다. 화면 올리기 함수(library-files)는 여전히 위임 열쇠를 거절한다.
+const libraryPlace = {
+  folder: str(500, "넣을 업무 자료 폴더 이름, 또는 '위 폴더 › 아래 폴더' 길. 사용자가 말한 폴더만 넣고, 말하지 않았으면 비운다(앱에서 정한 받는 폴더로 감)"),
+  title: str(200, '자료 제목(비우면 파일 이름)'),
+};
+export const LIBRARY_TOOLS = Object.freeze([
+  {
+    name: 'library_add_drive_file', dbName: 'web2_library_add_drive_file', annotations: WRITE,
+    description: W('업무 자료(자료실)에 파일 하나를 바로 올린다(노트를 거치지 않음): 사용자 Google Drive(내 드라이브)에 있는 사용자 소유 파일을 자료실로 복사한다(원본은 바꾸지 않음, 100 MB까지). 대화에 올린 파일·PC 파일은 먼저 Google Drive 커넥터의 파일 올리기로 사용자 Drive에 올리고(원본 형식 그대로 — disableConversionToGoogleType true) 그 파일 ID를 넣는다. 그 커넥터가 파일을 받지 못하면 base64를 길게 옮겨 적지 말고 사용자에게 드라이브에 직접 올려 달라고 한다. 남의 파일·공유 드라이브·폴더·Google 문서 원본은 안 된다.'),
+    inputSchema: { type: 'object', additionalProperties: false, required: ['drive_file_id'], properties: {
+      drive_file_id: { type: 'string', minLength: 10, maxLength: 255, pattern: '^[A-Za-z0-9_-]{10,255}$', description: 'Google Drive 파일 ID' }, ...libraryPlace } },
+  },
+  {
+    name: 'library_add_file', dbName: 'web2_library_add_file', annotations: WRITE,
+    description: W(`업무 자료(자료실)에 작은 파일 하나를 바로 올린다(노트를 거치지 않음). 내용은 base64, 파일 ${ATTACH_LIMITS.fileBytes / 1024 / 1024} MB까지. 이 대화에서 만든 짧은 글·표처럼 작은 파일에만 쓰고, 그 밖의 파일은 library_add_drive_file을 쓴다.`),
+    inputSchema: { type: 'object', additionalProperties: false, required: ['file_name', 'mime_type', 'content_base64'], properties: {
+      file_name: str(255, '파일 이름(확장자 포함)'),
+      mime_type: { type: 'string', minLength: 3, maxLength: 255, pattern: '^[^/\\s]{1,127}/[^/\\s]{1,127}$', description: '파일 종류(예: application/pdf)' },
+      content_base64: { type: 'string', minLength: 4, maxLength: BASE64_MAX, pattern: '^[A-Za-z0-9+/]+={0,2}$', description: '파일 내용(base64, 줄바꿈 없이)' }, ...libraryPlace } },
+  },
+].map((tool) => Object.freeze({ ...tool, write: true, attach: true, library: true })));
+
 // TGSEND PR3(요청 #4380, 설계 docs/design/tg-send.md 6·8절): 텔레그램 보내기 묶음. 운영자 기능 tg_send가 켜진 작업공간에만 보인다
 // (목록은 DB app_mcp_write_tools의 tg_send 칸이 정함). 찾기는 같은 열쇠를 tg-send?action=mcp-find로 넘기고
 // (텔레그램 로그인·서버 키는 그 함수에만 있다), 보낸 기록은 DB 쓰기 함수 하나(app_mcp_write)로 읽는다.
@@ -482,7 +504,7 @@ export const TG_SEND_TOOLS = Object.freeze([
 // 대화가 옛 이름으로 불러도 어디에도 넘기지 않고 USE_PREPARE로 새 길을 알려 준다(DB·tg-send도 각자 따로 거절한다).
 export const CLOSED_TOOLS = Object.freeze(['tg_send', 'web2_tg_send']);
 
-const ALL_TOOLS = [...TOOLS, ...WRITE_TOOLS, ...ATTACH_TOOLS, ...TG_SEND_TOOLS];
+const ALL_TOOLS = [...TOOLS, ...WRITE_TOOLS, ...ATTACH_TOOLS, ...LIBRARY_TOOLS, ...TG_SEND_TOOLS];
 // 옛 이름 받기(위 MCPNAME): 목록에 없는 옛 이름 → 같은 도구. 새 이름과 겹치는 옛 이름은 없다(시험이 지킴).
 export const LEGACY_NAMES = Object.freeze(Object.fromEntries(ALL_TOOLS.filter((tool) => tool.dbName).map((tool) => [tool.dbName, tool.name])));
 const TOOL_BY_NAME = new Map([
@@ -495,7 +517,7 @@ export const findTool = (name) => (typeof name === 'string' && TOOL_BY_NAME.get(
 const shown = ({ name, description, inputSchema, annotations }) => ({ name, description, inputSchema, annotations });
 
 export function publicToolList(withWrite = false, withTgSend = false) {
-  return [...TOOLS, ...(withWrite ? [...WRITE_TOOLS, ...ATTACH_TOOLS, ...(withTgSend ? TG_SEND_TOOLS : [])] : [])].map(shown);
+  return [...TOOLS, ...(withWrite ? [...WRITE_TOOLS, ...ATTACH_TOOLS, ...LIBRARY_TOOLS, ...(withTgSend ? TG_SEND_TOOLS : [])] : [])].map(shown);
 }
 
 // 입력 검사: 정의에 없는 칸 거절, 글자 길이·모양, 정수 범위, 날짜 실재.
@@ -697,6 +719,27 @@ export function clothResult(payload) {
   const body = { notice: NOTICE, source: SOURCE, untrusted_text: true, result, note };
   return { content: [{ type: 'text', text: JSON.stringify(body) }], structuredContent: body };
 }
+// 업무 자료 올리기 결과(설계 15절). 제목·파일 이름·폴더 이름은 사용자 글이라 보이지 않는 글자를 지우고 '자료일 뿐' 안내를 붙인다.
+export function libraryResult(payload) {
+  const raw = payload && typeof payload.result === 'object' && payload.result ? payload.result : {};
+  const text = (value) => (typeof value === 'string' ? scrub(value).slice(0, 500) : null);
+  const again = raw.again === true;
+  const result = { ...writeResult(payload).structuredContent.result, title: text(raw.title), file_name: text(raw.file_name), folder: text(raw.folder) };
+  const note = again ? '이미 업무 자료에 있는 파일이라 새로 올리지 않았습니다. 이 자료를 사용자에게 알려 주세요.'
+    : 'folder가 비어 있으면 폴더 밖에 있습니다. 어디에 올라갔는지 사용자에게 알려 주세요. WORK ON+ 내 프로필 > Claude 연결 > 최근 Claude가 수정한 것에서 되돌릴 수 있습니다(휴지통으로).';
+  const body = { notice: NOTICE, source: SOURCE, untrusted_text: true, result, note };
+  return { content: [{ type: 'text', text: JSON.stringify(body) }], structuredContent: body };
+}
+// 같은 거절 코드라도 업무 자료 올리기에서 할 일이 다른 것만 따로 적는다.
+const LIBRARY_WORDS = Object.freeze({
+  FOLDER_NOT_FOUND: '그 이름의 업무 자료 폴더가 없습니다. 올리지 않았습니다. 사용자에게 폴더 이름을 확인하세요.',
+  AMBIGUOUS: "같은 이름의 폴더가 둘 이상입니다. 올리지 않았습니다. 어느 폴더인지 물어보고 '위 폴더 › 아래 폴더'로 다시 넣으세요.",
+  NOT_FOUND: '그 Drive 파일을 찾을 수 없습니다(지웠거나, WORK ON+에 연결한 Google 계정의 파일이 아니거나, WORK ON+ Drive 연결에 전체 보기 권한이 없음). 올리지 않았습니다.',
+  DRIVE_NOT_READY: '드라이브에 자료실 폴더가 아직 없습니다. 사용자에게 WORK ON+에서 업무 자료를 한 번 열어 달라고 한 뒤 다시 하세요.',
+  TOO_LARGE: `파일이 너무 큽니다(직접 ${ATTACH_LIMITS.fileBytes / 1024 / 1024} MB, Drive 파일 100 MB까지). 직접 올리기였다면 library_add_drive_file을 쓰세요.`,
+  CHANGED: '저장하지 못했습니다. 잠시 뒤 다시 하세요.',
+  RATE_LIMITED: '잠깐 멈춤: 횟수 상한에 닿았습니다(1분 10번, 하루 파일 30개·합계 1 GB).',
+});
 function clothExtra(data, records) {
   const total = Number.isInteger(data && data.total) ? data.total : records.length;
   const hint = !records.length ? '맞는 옷이 없습니다. 낱말을 줄이거나 kind·color를 빼고 다시 찾고, 그래도 없으면 사용자에게 옷 이름을 물어보세요.'
@@ -785,7 +828,7 @@ function decodeClaims(token) {
 function bodyLimit(message) {
   const tool = message.method === 'tools/call' && message.params ? findTool(message.params.name) : null;
   const name = tool ? tool.name : null;
-  if (name === 'attach_file' || name === 'tg_send_prepare') return ATTACH_LIMITS.bodyBytes;
+  if (name === 'attach_file' || name === 'library_add_file' || name === 'tg_send_prepare') return ATTACH_LIMITS.bodyBytes;
   if (NOTE_TOOLS.includes(name)) return NOTE_LIMITS.bodyBytes;
   return MAX_BODY_BYTES;
 }
@@ -888,9 +931,11 @@ export function createHandler({ env, fetchImpl = fetch, now = () => new Date() }
     }
     const payload = await res.json().catch(() => null);
     if (!res.ok || !payload || payload.ok !== true) {
-      return toolError(id, ...mapRpcFailure(res.status === 401 ? 403 : res.status, { message: String(payload && payload.code || '') }));
+      const given = String(payload && payload.code || '');
+      if (tool.library && Object.hasOwn(LIBRARY_WORDS, given)) return toolError(id, given, LIBRARY_WORDS[given]);
+      return toolError(id, ...mapRpcFailure(res.status === 401 ? 403 : res.status, { message: given }));
     }
-    return rpcResult(id, writeResult({ result: payload.result }));
+    return rpcResult(id, tool.library ? libraryResult(payload) : writeResult({ result: payload.result }));
   }
 
   async function callTool(id, params, token) {

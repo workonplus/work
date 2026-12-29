@@ -549,6 +549,33 @@ claude.ai ─도구 호출(위임 열쇠)─▶ mcp-read ─같은 열쇠 그대
 - 사진: 이 입구는 사진을 받지 않는다. 대화의 Claude가 택 사진을 읽고 글만 넘긴다.
 - 순서: DB 먼저. DB만 들어가면 새 도구는 목록에 없고 앞 도구는 그대로다. Edge가 먼저 나가면 새 도구 둘은 `NOT_ALLOWED`로 닫힌다. 되돌리기는 Edge → DB(짝 rollback).
 
+## 15. 업무 자료에 바로 올리기 (12.8절 ⑥의 올리기 몫, 사용자 요청 2026-12-29)
+
+📱 폰 가능 — 설계 + 코드. ★DB 적용 CC★ `20270110000000_mcp_library_add` → ★Edge CC★ `basket-files` → `mcp-read`.
+
+| 도구 | 입력 | 하는 일 |
+| --- | --- | --- |
+| `library_add_drive_file` | `drive_file_id` + `folder`·`title`(선택) | 내 드라이브의 내 소유 파일을 자료실로 복사하고 자료 한 줄(100 MB까지, 원본 그대로) |
+| `library_add_file` | `file_name`·`mime_type`·`content_base64` + `folder`·`title`(선택) | 작은 파일을 직접(8 MB까지). 대화에서 만든 짧은 글·표용 |
+
+- 길은 11절 첨부와 같다: `mcp-read` → 같은 열쇠 그대로 `basket-files?action=mcp-attach`(위임 열쇠만·Auth userinfo) → DB 확인(`app_mcp_write` 갈래 `app_mcp_w_library_add`, 기록 1행) → Drive → 서버 키 전용 `app_mcp_library_commit`. `library-files`는 위임 열쇠를 계속 401.
+- 보호 장치: 문지기 그대로(주인·연결·쓰기 스위치·`mcp_write`·1분 10번) + `full_app`, 하루 30개·1 GB는 노트 첨부와 함께 셈. 봇·사진 연결은 못 씀. 내 소유가 아닌 파일·공유 드라이브·폴더·Google 문서 원본 거절.
+- 폴더: 이름 하나 또는 '위 › 아래' 길. 없으면 `FOLDER_NOT_FOUND`, 둘 이상이면 `AMBIGUOUS`(짐작하지 않음). 비우면 받는 폴더 규칙 그대로. 드라이브 자리는 짝 폴더 먼저, 못 쓰면 자료실 맨 위(맞추기가 뒤에 옮김).
+- 두 번 올림: 이미 자료인 드라이브 파일, 10분 안에 같은 원본(드라이브 id 또는 내용 지문)이면 있는 자료를 돌려준다.
+- 되돌리기: 내 프로필 > Claude 연결에서 자료를 휴지통으로(`app_mcp_write_undo_ext` 종류 `document`). 올린 직후 AI 정리가 판을 바꾸므로 판은 견주지 않는다.
+
+**파일이 실제로 가는 길.** AI가 base64를 손으로 옮겨 적는 것은 100 KB만 넘어도 쓸 수 없다. 그래서 주된 길은 `library_add_drive_file`이다.
+
+| 파일이 있는 곳 | 길 | 되는지 |
+| --- | --- | --- |
+| 사용자 드라이브 | 파일 ID로 바로 | 됨. Web2 Drive 연결이 전체 권한(`drive`, 운영자 전용 창구)일 때만 다른 앱이 올린 파일이 보인다. `drive.file`만이면 `NOT_FOUND` |
+| PC(Claude Code·데스크톱 앱) | Google Drive 커넥터 `create_file`에 파일 참조로 올림 → ID | 2026-12-29 그 커넥터 도구 설명에서 파일 참조(base64를 적지 않고 앱이 내용을 채움)를 확인. 실제 올리기는 사람 확인 |
+| 웹·폰 대화에 붙인 파일 | 같은 길이 되는지는 그 앱이 파일 참조를 주는지에 달림 | 확인 못 함. 안 되면 사용자가 드라이브에 직접 올리고 AI가 찾아 넣는다 |
+
+- 만들지 않은 것: 한 번 쓰는 올리기 주소(AI가 주소를 받아 파일을 그 주소로 보내는 길). 로그인 열쇠 없이 주소만으로 쓰기가 되는 새 인증 경계라 사용자 결정이 먼저다.
+- 드라이브 커넥터로 올린 중간 파일은 내 드라이브에 그대로 남는다(원본을 건드리지 않는 규칙).
+- 순서: DB → `basket-files` → `mcp-read`. DB나 `basket-files`가 앞 판이면 새 도구는 거절로 닫힌다. 되돌리기는 `mcp-read` → `basket-files` → 짝 rollback.
+
 ## 재발 방지 점검 (docs/design/regression-checklist.md)
 
 | 묶음 | 해당 항목 | 이 기능의 대응 | 지키는 시험(없으면 새로 넣을 시험) |
@@ -570,3 +597,4 @@ claude.ai ─도구 호출(위임 열쇠)─▶ mcp-read ─같은 열쇠 그대
 - 13.8절(MCX 가림풀기) 더함: 7 저장 RC7-14와 같은 뿌리(설정 값은 서버 한 곳) — 스위치는 DB 행 값만 바꾸고 화면은 그대로 읽는다. 13 확인 공백 — 실제 Claude 대화에서 번호가 그대로 오는지는 사람 확인.
 - 13절(MCX 열기) 더함: 7 저장 RC7-07(판 비교) — 원장 대체·통화·가족 줄 모두 `base_version`(`mcp-claude-write-db.test.mjs` MCX 절). 8 휴지통·지우기 RC8-01 — 원장은 지우기 도구·`delete` 없음(더하기·대체 표시만, 되돌리기도 거둠)(`mcp-claude-open-all-migration.test.mjs`). 12 화면 말 — 새 줄 이름 `원장`·`통화`·`가족 줄`·`대체`(`mcp-read-model.test.mjs`).
 - 14절(옷장 관리법) 더함: 7 저장 RC7-07(판 비교)·든 칸 안 덮음 — `cloth-care-mcp-db.test.mjs`, 앱이 옛 값으로 안 덮음 — `life-wardrobe-care.spec.mjs`. 11 글자 잘림 — 긴 관리법 네 폭. 12 화면 말 — 새 줄 이름 `옷`(`mcp-read-model.test.mjs`). 13 확인 공백 — 실제 택 사진 읽기는 사람 확인.
+- 15절(업무 자료 올리기) 더함: 7 저장 — 결과를 모르고 다시 불러도 자료가 둘이 되지 않음(`mcp-library-add-db.test.mjs`). 8 휴지통 — 되돌리기는 완전 삭제가 아니라 휴지통(같은 시험). 12 화면 말 — 줄 이름 `업무 자료`(`mcp-read-settings.spec.mjs`). 13 확인 공백 — 실제 대화에서 드라이브 커넥터로 올린 파일이 이어지는지는 사람 확인.

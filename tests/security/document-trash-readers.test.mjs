@@ -49,6 +49,12 @@ test('app_documents를 읽는 SECURITY DEFINER 함수는 migration 사전 확인
   // RLS-주인확인한번 ③(20270101050000): 자료 요약 읽기 정책이 부르는 목록. 자료 내용 없이 내 작업공간 자료의 id만 주고, 휴지통 자료도 app_is_owner_document와 똑같이 센다(거르면 뜻이 달라진다).
   assert.match(latest.get('private.app_my_owner_documents').body, /^\s*select d\.id\s+from public\.app_documents d\s+where d\.workspace_id in \(select private\.app_my_owner_workspaces\(\)\)\s*$/);
   known.add('app_my_owner_documents');
+  // 업무 자료에 바로 올리기(20270110000000): 같은 드라이브 파일이 이미 있는지만 보고(휴지통 자료도 세야 두 번 등록되지 않는다) 방금 넣은 한 줄만 돌려준다.
+  const commit = latest.get('public.app_mcp_library_commit').body;
+  assert.equal((commit.match(/(?:from|join|into|update) public\.app_documents\b/g) || []).length, 2);
+  assert.match(commit, /if exists \(select 1 from public\.app_documents d where d\.workspace_id = v_ws and d\.file_id = v_file_id\) then/);
+  assert.match(commit, /insert into public\.app_documents [\s\S]*?returning \* into v_doc;/);
+  known.add('app_mcp_library_commit');
   const definers = [...latest].filter(([, f]) => /security\s+definer/i.test(f.header) && /app_documents(?![a-z0-9_])/.test(f.body)).map(([n]) => n.split('.')[1]);
   assert.ok(definers.length >= 6, '목록을 못 찾음');
   for (const name of definers) assert.ok(known.has(name), `${name}: 사전 확인 알려진 목록에 없음 — 휴지통 자료를 거르는지 정하고 목록에 더하세요`);
