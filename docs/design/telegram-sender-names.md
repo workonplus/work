@@ -256,7 +256,6 @@ POST ?action=telegram  {
 | 텔레그램 소식 [이름 붙이기] 칩 | 최근에 나온 이름 있는 사람 12명 | `readRecentLinks` 한 쪽(모자라면 남은 후보만) |
 | 텔레그램 소식 [보낸 사람 이름] 관리 | 전부(방 수·최근 날) | `readSenderLinks({})`, 그 화면을 열 때만 |
 | 조직 상세 [주요 인물] | 그 조직 주요 인물, 최근 120일 | `readSenderLinks({senderIds, from})` |
-| 조직 관리 '연락 없는 조직' | 주요 인물 + 그 방들의 '나', 마지막 통화 뒤 | `readSenderLinks` 두 번 |
 
 색인은 이미 있는 것(기본 키 `workspace_id, room_key, day, label`, `app_tg_day_senders_sender_idx`)을 쓴다. DB·권한·RLS는 바꾸지 않는다. 못 읽은 날은 A·B 그대로 보이고 [이름 붙이기]를 내지 않는다.
 
