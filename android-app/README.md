@@ -261,6 +261,15 @@
 - 새 사진이 없어도 드라이브에 안 올린 조각이 남아 있으면 이어서 올린다(`PhotoLooks.uploadRest`, 모델을 열지 않음). 한 번 돌 때 8개까지, 남으면 이어 하기.
 - 앱을 다시 깔면 드라이브에서 받는다. 드라이브 연결이 없으면 다시 계산하고, 서버·인터넷이 잠깐 안 되면 계산하지 않고 다음에 다시 받는다.
 
+## 사람 묶기가 원드라이브 사진까지 (0.5.72, 요청 #5404)
+
+설계: [docs/design/photo-people-onedrive.md](../docs/design/photo-people-onedrive.md). Edge `onedrive-photos`의 그림 크기 `face`가 먼저 배포되어 있어야 한다(없으면 원드라이브 훑기만 6시간씩 쉬고 폰 사진 쪽은 그대로).
+
+- 폰 사진을 다 본 뒤 이어서 원드라이브 사진을 최근 달부터 훑는다. 목록과 작은 그림 주소는 이미 있는 Edge 읽기 세 가지로 받고, 그림은 Microsoft에서 바로 받아 폰 안에서만 얼굴을 찾는다. 폰에 있는 같은 사진과 10초 안에 이어 찍은 사진은 건너뛴다.
+- 상한: 원드라이브 얼굴 줄 2만 개, 하루 목록·주소 15MB. 규칙 `PhotoPeopleDriveRules`(JVM 시험 `PhotoPeopleDriveTest`). 작업 위치 파일은 앱 전용·백업 제외 폴더에만(얼굴 숫자값·이름·주소 없음).
+- 견줄 얼굴 숫자값은 앱이 떠 있는 동안 메모리에 두고 다음 실행이 다시 쓴다. 사람 묶기 하루 데이터 안전선은 200MB → 40MB.
+- 웹 [사람] 화면이 다리로 `people:state`를 물으면 `people:state:{"done","total","full"}`(장수만) 또는 `people:state:none`으로 답한다.
+
 ## 폰 사진 크게 보기 원본 그대로 (0.5.37, PHOTO-폰사진선명빨리)
 
 - 예전 크게 보기는 `thumb/<번호>?s=large` = 원본을 열어 1600px로 줄이고 JPEG 88로 다시 압축해 넘겼다(사진마다·열 때마다 새로 만듦). 이제 웹(`app/phone-photos.js`·`app/phone-original-model.mjs`)이 `media/<번호>`로 원본 바이트를 그대로 받아 띄운다.

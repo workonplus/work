@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {parsePeople, toFace, groupAsks, faceCrop, faceSize, dayWord, byMonth, judgeWord, judgedWord, cleanName, nameTrouble, toPlace, faceTags, nameMatches, splitNames} from '../app/photo-people-model.mjs';
+import {parsePeople, toFace, groupAsks, faceCrop, faceSize, dayWord, byMonth, judgeWord, judgedWord, cleanName, nameTrouble, toPlace, faceTags, nameMatches, splitNames, onPhoneKey, scanWord} from '../app/photo-people-model.mjs';
 import {readPeople, readAsks, readFaces, judgeFaces, undoJudge, nameGroup, undoName, renamePerson, tidyAsks, moveFaces, undoMove, notFaces, mergePeople, unmergePeople, readPhotoFaces, placeFace, undoPlace} from '../app/photo-people-data.js';
 import {validTab, TABS, PEOPLE_TAB} from '../app/photos-model.mjs';
 const id = n => `a0000000-0000-4000-8000-${String(n).padStart(12, '0')}`, BOX = [100, 200, 300, 400];
@@ -145,4 +145,19 @@ test('친 글에서 이름 가르기: 앞부분·초성·치는 중 글자, 이�
   for (const w of ['가', '가온', '가오', '가ㅇ', 'ㄱ', 'ㄱㅇ', ' 가온 ']) assert.ok(nameMatches('가온', w), w); for (const w of ['온', '가온이', '다', 'ㅇ', '', '가ㄴ']) assert.ok(!nameMatches('가온', w), w);
   assert.deepEqual(splitNames('가온 바다', P), {groups: [['a']], words: ['바다'], ids: ['a']}); assert.deepEqual(splitNames('나래 가온', P), {groups: [['b', 'c'], ['a']], words: [], ids: ['b', 'c', 'a']});
   assert.deepEqual(splitNames('큰 하늘 여행', P), {groups: [['d']], words: ['여행'], ids: ['d']}); assert.deepEqual(splitNames('큰하늘', P).groups, [['d']]); assert.equal(splitNames('바다 여행', P), null); assert.equal(splitNames('', P), null); assert.equal(splitNames('가온', []), null);
+});
+
+test('원드라이브 사진(요청 5404번): 얼굴은 출처에 맞는 열쇠일 때만, 두 출처의 열쇠는 섞이지 않는다', async () => {
+  assert.deepEqual(toFace(id(1), 'onedrive', 'AB!s1.x_-', BOX), {id: id(1), key: 'AB!s1.x_-', box: BOX});
+  for (const [s, k] of [['onedrive', 'ms:1'], ['onedrive', 'A B'], ['phone', 'AB!s1'], ['gdrive', 'AB1'], ['toString', 'AB1'], [null, 'ms:1']]) assert.equal(toFace(id(1), s, k, BOX), null, `${s} ${k}`);
+  assert.deepEqual([onPhoneKey('ms:1'), onPhoneKey('AB!s1'), onPhoneKey(null)], [true, false, false]);
+  let asked = ''; const row = {id: id(11), source: 'onedrive', item_key: 'AB!s1', box: BOX, state: 'auto', person_id: id(1), nots: []};
+  const got = await readPhotoFaces(rtOf(p => { asked = p; return [row]; }), ['ms:1', 'AB!s1']); assert.match(asked, /source=in\.\(phone,onedrive\)/); assert.doesNotMatch(asked, /embedding/);
+  assert.deepEqual([got.get('ms:1').length, got.get('AB!s1')[0].person], [0, id(1)]);
+});
+test('훑은 장수 한 줄: 남았을 때와 상한에 닿았을 때만', async () => {
+  const {scanState} = await import('../app/phone-photos.js');
+  assert.equal(scanWord(scanState('{"done":12400,"total":34000,"full":false}')), '사진 12,400 / 34,000장 봄');
+  assert.equal(scanWord(scanState('{"done":20000,"total":34000,"full":true}')), '사진 20,000 / 34,000장 봄 · 저장 공간이 차서 멈춤');
+  for (const t of ['none', '', '{"done":5,"total":5}', '{"done":9,"total":5}', '{"done":0,"total":0}', '{"done":-1,"total":5}', '{"done":"1","total":5}']) assert.equal(scanWord(scanState(t)), '', t);
 });

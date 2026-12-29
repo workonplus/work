@@ -12,7 +12,7 @@ import kotlin.math.abs
  * 폰이 폰 안에서 얼굴을 찾아 숫자값을 만들고, 내 작업공간 서버 표(app_photo_faces·app_photo_clusters)에 얼굴 줄을 올린다.
  * 여기는 안드로이드 없이 시험하는 규칙이다(PhotoPeopleTest): 상자·좋은 정도 계산, 숫자값 글 모양, 새 얼굴 자리 정하기(아는 사람·묻기·묶음),
  * 서버 주소·본문 모양과 그 검사, 답 읽기, 하루 상한(실행 수·데이터), 끝 모양과 다음 일.
- * - 원본 사진·작은 그림은 폰 밖으로 나가지 않는다. 서버로 가는 것은 사진 열쇠(ms:<번호>)·상자·숫자값·좋은 정도·상태·찍은 날뿐이다.
+ * - 원본 사진·작은 그림은 폰 밖으로 나가지 않는다. 서버로 가는 것은 사진 열쇠(ms:<번호>, 원드라이브 사진은 그 번호)·상자·숫자값·좋은 정도·상태·찍은 날뿐이다.
  * - 서버 허용(photo_people)이 없으면 사진을 훑지도 올리지도 않는다. 서버가 거절(403)하면 되풀이하지 않고 쉰다.
  * - 사람 이름은 폰이 읽지도 쓰지도 않는다(사람 번호만). 숫자값·상자·사진 번호는 로그·알림·화면 다리 글에 내지 않는다.
  * - 묶기 뒷정리(칸 약속 1-2절, 맨 아래 tidy): 숨긴 지 10분 지난 묶음의 얼굴은 숫자값을 비워 '안 모음'으로 두고 묶음 줄을 지운다.
@@ -39,13 +39,15 @@ object PhotoPeopleRules {
     const val PERIOD_HOURS = 12L
     const val MORE_DELAY_MIN = 0L
     const val BACKOFF_MIN = 10L
+    const val WAIT_MIN = 15L
 
     /** 잠깐 실패(서버·인터넷·모델)를 저절로 다시 해 보는 횟수. 넘으면 다음 주기를 기다린다. */
     const val AUTO_RETRIES = 3
 
-    /** 하루(폰 날짜)에 도는 횟수와 오가는 데이터 상한. 아끼려는 것이 아니라 고장으로 끝없이 되풀이할 때 서버 사용량을 지키는 안전선이다(종일 이어 돌아도 닿지 않는 횟수). */
+    /** 하루(폰 날짜)에 도는 횟수와 오가는 데이터 상한. 아끼려는 것이 아니라 고장으로 끝없이 되풀이할 때 서버 사용량을 지키는 안전선이다(종일 이어 돌아도 닿지 않는 횟수).
+     * 데이터는 2026-12-29 200MB → 40MB: 서버에서 나가는 양(전체 하루 160MB 목표, 이슈 #4954)의 4분의 1. 폰 데이터를 아끼려는 것이 아니다. */
     const val RUNS_PER_DAY = 200
-    const val DAY_BYTES = 200L * 1024 * 1024
+    const val DAY_BYTES = 40L * 1024 * 1024
 
     /** 서버 허용이 없을 때·서버가 거절했을 때 쉬는 시간. 쉬는 동안은 서버에 묻지도 않는다. 꺼짐은 짧게 — 서버에서 켠 뒤 앱을 열면 곧 시작하게(하루였을 때는 켜고도 하루를 기다렸다). */
     const val OFF_REST_MS = 60L * 60 * 1000
@@ -56,6 +58,9 @@ object PhotoPeopleRules {
     const val REPS_AUTO = 300
     const val REPS_CLUSTER = 400
     const val HIDDEN_LIMIT = 1000
+
+    /** 받아 둔 비교 얼굴을 앱이 떠 있는 동안 다시 쓰는 시간(메모리에만). 실행마다 약 1.1MB를 새로 받지 않게 한다(이슈 #4954). */
+    const val KNOWN_MS = 24L * 60 * 60 * 1000
 
     /** 이름 없는 묶음에 넣는 거리 기준(평균 연결) [추정 — 실기기 숫자로 고친다]. */
     const val T_GROUP = 0.50f
@@ -133,8 +138,11 @@ object PhotoPeopleRules {
 
     // ── 새 얼굴 자리 정하기 ──
 
-    /** 이번에 찾은 얼굴 하나. id = 사진첩 번호, faceNo = 한 사진 안 순번(큰 얼굴부터 0). */
-    class Fresh(val id: Long, val faceNo: Int, val box: IntArray, val quality: Float, val vec: FloatArray, val day: String?)
+    /** 이번에 찾은 얼굴 하나. id = 사진첩 번호(원드라이브 사진이면 0), faceNo = 한 사진 안 순번(큰 얼굴부터 0), drive = 원드라이브 사진 번호(폰 사진이면 null). */
+    class Fresh(val id: Long, val faceNo: Int, val box: IntArray, val quality: Float, val vec: FloatArray, val day: String?, val drive: String? = null) {
+        val source: String get() = if (drive == null) SOURCE else PhotoPeopleDriveRules.SOURCE
+        val key: String get() = drive ?: "ms:$id"
+    }
 
     /**
      * 비교할 서버 얼굴(메모리에만): 사람 번호 → 그 사람 얼굴 숫자값들, 묶음 번호 → 그 묶음 얼굴 숫자값들.
@@ -144,6 +152,8 @@ object PhotoPeopleRules {
     class Known(
         val people: MutableMap<String, MutableList<FloatArray>> = LinkedHashMap(),
         val clusters: MutableMap<String, MutableList<FloatArray>> = LinkedHashMap(),
+        /** 받을 때 숨겨 있던 묶음(다시 써도 되는지 볼 때 견준다 — reuse). */
+        val hidden: Set<String> = emptySet(),
     )
 
     /** 얼굴 하나의 자리. state: auto(person) · pending(cand) · cluster(cluster). 폰은 me·ignored를 쓰지 않는다. */
@@ -235,6 +245,21 @@ object PhotoPeopleRules {
         return FACES_Q + workspaceId + "&source=eq.$SOURCE" + VER_Q + "&select=item_key&item_key=in.(" + ids.joinToString(",") { "ms:$it" } + ")"
     }
 
+    /** 이 원드라이브 사진들 가운데 이미 얼굴 줄이 있는 것. 번호에 '!'·'.'가 있어 따옴표로 싼다. */
+    fun seenDriveUrl(workspaceId: String, ids: List<String>): String {
+        require(UUID.matches(workspaceId) && ids.size in 1..PhotoPeopleDriveRules.URLS && ids.all(PhotoPeopleDriveRules::isId))
+        return FACES_Q + workspaceId + SEEN_DRIVE + ids.joinToString(",") { "%22$it%22" } + ")"
+    }
+
+    /** 원드라이브 얼굴 줄이 max개를 채웠으면 줄 하나(번호만), 아니면 빈 답. */
+    fun driveFullUrl(workspaceId: String, max: Int): String {
+        require(UUID.matches(workspaceId) && max > 0)
+        return FACES_Q + workspaceId + "&source=eq.${PhotoPeopleDriveRules.SOURCE}&select=id&order=id&offset=${max - 1}&limit=1"
+    }
+
+    private const val SEEN_DRIVE = "&source=eq.${PhotoPeopleDriveRules.SOURCE}$VER_Q&select=item_key&item_key=in.("
+    private const val DRIVE_ID = "%22[A-Za-z0-9!_.-]{1,200}%22"
+
     enum class Reps(val state: String, val key: String, val tail: String) {
         ME("me", "person_id", "&order=quality.desc.nullslast&limit=$REPS_ME"),
         AUTO("auto", "person_id", "&order=quality.desc.nullslast&limit=$REPS_AUTO"),
@@ -255,20 +280,22 @@ object PhotoPeopleRules {
 
     private val SEEN_URL = Regex("^" + Regex.escape(FACES_Q) + UUID_RE + Regex.escape("&source=eq.$SOURCE$VER_Q&select=item_key&item_key=in.(") + "ms:\\d{1,18}(,ms:\\d{1,18}){0,${CHUNK - 1}}\\)$")
 
+    private val SEEN_DRIVE_URL = Regex("^" + Regex.escape(FACES_Q) + UUID_RE + Regex.escape(SEEN_DRIVE) + DRIVE_ID + "(," + DRIVE_ID + "){0,${PhotoPeopleDriveRules.URLS - 1}}\\)$")
+
     private fun isGetUrl(url: String): Boolean {
-        if (SEEN_URL.matches(url)) return true
+        if (SEEN_URL.matches(url) || SEEN_DRIVE_URL.matches(url)) return true
         val ws = when {
             url.startsWith(FACES_Q) -> url.substring(FACES_Q.length).take(36)
             url.startsWith(REST + "app_photo_clusters?workspace_id=eq.") -> url.substring((REST + "app_photo_clusters?workspace_id=eq.").length).take(36)
             else -> return false
         }
         if (!UUID.matches(ws)) return false
-        return url == hiddenUrl(ws) || url == looseUrl(ws) || Reps.entries.any { url == repsUrl(ws, it) }
+        return url == hiddenUrl(ws) || url == looseUrl(ws) || url == PhotoPeopleDriveRules.fullUrl(ws) || Reps.entries.any { url == repsUrl(ws, it) }
     }
 
     fun allowed(method: String, url: String): Boolean = when (method) {
         "GET" -> isGetUrl(url) || STALE_HIDDEN_URL.matches(url) || NOTS_URL.matches(url)
-        "POST" -> url == FACES_URL || url == CLUSTERS_URL
+        "POST" -> url == FACES_URL || url == CLUSTERS_URL || url == PhotoPeopleDriveRules.URL
         "PATCH" -> IGNORE_URL.matches(url) || SEAT_URL.matches(url)
         "DELETE" -> DROP_URL.matches(url)
         else -> false
@@ -278,6 +305,8 @@ object PhotoPeopleRules {
     fun allowedBody(method: String, url: String, body: String?): Boolean? = when {
         url == FACES_URL -> method == "POST" && allowedFacesBody(body)
         url == CLUSTERS_URL -> method == "POST" && allowedClustersBody(body)
+        // 원드라이브 사진 목록·작은 그림 주소 읽기(PhotoPeopleDriveRules의 세 모양만).
+        url == PhotoPeopleDriveRules.URL -> method == "POST" && PhotoPeopleDriveRules.allowedBody(body)
         isGetUrl(url) || STALE_HIDDEN_URL.matches(url) || NOTS_URL.matches(url) -> method == "GET" && body == null
         IGNORE_URL.matches(url) -> method == "PATCH" && body == IGNORE_BODY
         SEAT_URL.matches(url) -> method == "PATCH" && allowedSeatBody(body)
@@ -298,7 +327,7 @@ object PhotoPeopleRules {
     fun facesBody(workspaceId: String, rows: List<Placed>): String {
         require(UUID.matches(workspaceId) && rows.isNotEmpty())
         return rows.joinToString(",", "[", "]") { r ->
-            "{\"workspace_id\":\"$workspaceId\",\"source\":\"$SOURCE\",\"item_key\":\"ms:${r.face.id}\",\"face_no\":${r.face.faceNo}" +
+            "{\"workspace_id\":\"$workspaceId\",\"source\":\"${r.face.source}\",\"item_key\":\"${r.face.key}\",\"face_no\":${r.face.faceNo}" +
                 ",\"box\":[" + r.face.box.joinToString(",") + "],\"embedding\":" + q(hex(r.face.vec)) +
                 ",\"model_ver\":\"$MODEL_VER\",\"quality\":" + String.format(Locale.ROOT, "%.3f", r.face.quality.coerceIn(0f, 1f)) +
                 ",\"state\":\"${r.state}\",\"person_id\":" + q(r.person) + ",\"cluster_id\":" + q(r.cluster) + ",\"cand_person_id\":" + q(r.cand) +
@@ -331,7 +360,7 @@ object PhotoPeopleRules {
     }
 
     /**
-     * 얼굴 줄 본문 검사: 같은 작업공간의 폰 사진 얼굴만, 폰이 쓰는 세 상태(auto·pending·cluster)와 그에 맞는 연결 한 칸만.
+     * 얼굴 줄 본문 검사: 같은 작업공간의 폰·원드라이브 사진 얼굴만, 폰이 쓰는 세 상태(auto·pending·cluster)와 그에 맞는 연결 한 칸만.
      * 사용자가 정하는 상태(me)·안 모으기(ignored)·다른 출처·다른 칸은 보내지 않는다(고치기는 화면만 한다).
      */
     fun allowedFacesBody(body: String?): Boolean {
@@ -344,8 +373,13 @@ object PhotoPeopleRules {
             val w = MiniJson.str(o["workspace_id"]) ?: return false
             if (!UUID.matches(w) || (ws != null && ws != w)) return false
             ws = w
-            if (o["source"] != SOURCE || o["model_ver"] != MODEL_VER) return false
-            if (!ITEM_KEY.matches(MiniJson.str(o["item_key"]) ?: "")) return false
+            if (o["model_ver"] != MODEL_VER) return false
+            val key = MiniJson.str(o["item_key"]) ?: return false
+            when (o["source"]) {
+                SOURCE -> if (!ITEM_KEY.matches(key)) return false
+                PhotoPeopleDriveRules.SOURCE -> if (!PhotoPeopleDriveRules.isId(key)) return false
+                else -> return false
+            }
             val no = MiniJson.num(o["face_no"]) ?: return false
             if (no != Math.floor(no) || no < 0 || no >= PhotoFaceRules.MAX_FACES) return false
             val box = MiniJson.list(o["box"]) ?: return false
@@ -429,6 +463,12 @@ object PhotoPeopleRules {
         return out
     }
 
+    /** 이미 얼굴 줄이 있는 원드라이브 사진 번호. 모양이 틀리면 null. */
+    fun seenDriveIds(body: String?): Set<String>? {
+        val list = MiniJson.list(MiniJson.parse(body)) ?: return null
+        return list.mapTo(HashSet()) { MiniJson.str(MiniJson.obj(it)?.get("item_key")) ?: return null }
+    }
+
     /** 비교할 얼굴 답을 known에 더한다(숨긴 묶음은 뺀다). 모양이 틀리면 false. 깨진 줄은 그 줄만 건너뛴다. */
     fun addReps(known: Known, kind: Reps, body: String?, hidden: Set<String> = emptySet()): Boolean {
         val list = MiniJson.list(MiniJson.parse(body)) ?: return false
@@ -486,6 +526,8 @@ object PhotoPeopleRules {
         Capped,
         Finished,
         Leftover,
+        /** 원드라이브가 바쁨·잠깐 못 받음: WAIT_MIN 뒤에 이어 한다. */
+        Wait,
         ListFailed,
         SendFailed,
         ModelFailed,
@@ -494,7 +536,7 @@ object PhotoPeopleRules {
     }
 
     enum class Verdict { Success, Retry }
-    data class Decision(val verdict: Verdict, val chain: Boolean)
+    data class Decision(val verdict: Verdict, val chain: Boolean, val delayMin: Long = MORE_DELAY_MIN)
 
     /**
      * 끝 모양 → 다음 일. 남았으면 조금 뒤 이어 하고, 잠깐 실패는 AUTO_RETRIES번까지만 다시 한다(attempts = 0부터, WorkManager runAttemptCount).
@@ -503,6 +545,7 @@ object PhotoPeopleRules {
     fun decide(end: End, attempts: Int): Decision = when (end) {
         End.Off, End.Denied, End.Blocked, End.SignedOut, End.Capped, End.Finished, End.Busy -> Decision(Verdict.Success, false)
         End.Leftover -> Decision(Verdict.Success, true)
+        End.Wait -> Decision(Verdict.Success, true, WAIT_MIN)
         End.ListFailed, End.SendFailed, End.ModelFailed, End.Crashed ->
             Decision(if (attempts < AUTO_RETRIES - 1) Verdict.Retry else Verdict.Success, false)
     }
@@ -523,7 +566,7 @@ object PhotoPeopleRules {
     // ── 한 몫(사진 CHUNK장) 올리기: 서버 요청 순서·다시 하기 규칙(안드로이드 없이 시험) ──
 
     /** 서버 요청 하나: 주소·본문은 작업공간 번호를 받아 만든다(prefer = Prefer 머리글, 읽기는 null). */
-    class Ask(val method: String, val prefer: String?, val build: (String) -> Pair<String, String?>)
+    class Ask(val method: String, val prefer: String?, val slow: Boolean = false, val build: (String) -> Pair<String, String?>)
 
     /**
      * 비교할 얼굴을 서버에서 받는다(숨긴 묶음 → 내가 맞다고 한 얼굴 → 자동 얼굴 → 묶음 얼굴). 받지 못하면 그 까닭.
@@ -533,7 +576,7 @@ object PhotoPeopleRules {
         val h = call(Ask("GET", null) { hiddenUrl(it) to null })
         sent(h).let { if (it != Sent.Ok) return null to it }
         val hidden = hiddenIds(h.body) ?: return null to Sent.Failed("shape")
-        val known = Known()
+        val known = Known(hidden = hidden)
         val auto = Known()
         for (kind in Reps.entries) {
             val r = call(Ask("GET", null) { repsUrl(it, kind) to null })
@@ -542,6 +585,15 @@ object PhotoPeopleRules {
         }
         for ((id, list) in auto.people) if (id !in known.people) known.people[id] = list
         return known to Sent.Ok
+    }
+
+    /**
+     * 앞 실행이 받아 둔 비교 얼굴을 다시 써도 되나(숫자값을 새로 받지 않는다). 숨긴 묶음이 그대로일 때만 — 새 얼굴이 숨긴 묶음에 들지 않게.
+     * 사람·묶음이 그사이 지워졌거나 이름이 붙었으면 올릴 때 서버가 알려 주고(23503 → Stale) 그때 한 번 다시 받는다.
+     */
+    fun reuse(known: Known, call: (Ask) -> Reply): Boolean {
+        val h = call(Ask("GET", null) { hiddenUrl(it) to null })
+        return h.status == 200 && hiddenIds(h.body) == known.hidden
     }
 
     /**

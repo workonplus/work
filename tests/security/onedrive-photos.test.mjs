@@ -394,6 +394,8 @@ test('photo-urls: many photos in one $batch, only photos and videos inside the c
   assert.equal(Object.keys(small.urls).length,17);assert.match(small.urls.P0,/\/c480x480$/);
   const after=ms.calls.filter(c=>c.url.endsWith('/$batch')).slice(before);
   assert.equal(after.length,2);assert.ok(after.every(c=>JSON.parse(c.init.body).requests.length<=20));
+  // 사람 묶기(요청 #5404)는 얼굴을 찾는 크기로 묻는다.
+  assert.match((await read(await post(ctx.handler,{action:'photo-urls',ids:['A1'],size:'face'}))).urls.A1,/\/c640x640$/);
 });
 
 test('photo-urls: requests that arrive together share one token refresh',async()=>{

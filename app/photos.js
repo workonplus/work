@@ -4354,7 +4354,7 @@ function albumClick(b) {
 // 폰 앱이고 서버 허용(photo_people)이 있을 때만 있다. 허용은 서버가 다시 막는다(표 정책). 아직 모르면(null) 넣지 않는다.
 let uItems = [];
 const people = createPeopleLink({allowed:() => featuresNow(rt), hasPhone:() => phone.available(), asked, body, q:() => (photoQ ? photoQRaw : ''), redraw:() => photoStripRefresh(), again:() => { askContent({again:true}); askWords(); repaintShown(); },
-  create:m => m.createPhotoPeople({rt, phone, host:body, newGrid, cell, notify, items:() => uItems, setItems:list => { uItems = list; }, shown:() => tab === PEOPLE_TAB,
+  create:m => m.createPhotoPeople({rt, phone, gone:it => hidden.has(it.id), host:body, newGrid, cell, notify, items:() => uItems, setItems:list => { uItems = list; }, shown:() => tab === PEOPLE_TAB,
     finding:() => !!photoQ, hit:hitText, onStage:() => { select.stop(); paintSelect(); paintTools(); },
     phoneOf:item => { const p = mediaOrder(item)[0]; return p?.kind === 'phone' ? p : null; }, viewing:() => photoStripOpen(), redraw:() => photoStripRefresh(),
     openPerson:id => { closePhotoStrip({restore:false}); setTab(PEOPLE_TAB); people.now.open(id); }})});

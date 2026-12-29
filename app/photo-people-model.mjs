@@ -4,10 +4,13 @@ import {initialsOf} from './find-match-model.mjs';
 export const PEOPLE_FEATURE = 'photo_people';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, DAY = /^\d{4}-\d{2}-\d{2}$/;
 const count = v => (Number.isInteger(v) && v > 0 ? v : 0);
-// 얼굴 하나: {id, key('ms:<번호>'), box[왼쪽, 위, 오른쪽, 아래] 0~1000}. 모양이 어긋나면 null.
+// 사진 열쇠: 폰 = 'ms:<번호>', 원드라이브 = 그 사진 번호(':'가 없어 서로 섞이지 않는다 — 사진 칸의 key와 같은 글자).
+const KEY = {phone: /^ms:\d{1,18}$/, onedrive: /^[A-Za-z0-9!_.-]{1,200}$/};
+export const onPhoneKey = key => KEY.phone.test(key || '');
+// 얼굴 하나: {id, key(사진 열쇠), box[왼쪽, 위, 오른쪽, 아래] 0~1000}. 모양이 어긋나면 null.
 export function toFace(id, source, key, box) {
   const b = Array.isArray(box) ? box.map(Number) : [];
-  if (!UUID.test(id || '') || source !== 'phone' || !/^ms:\d{1,18}$/.test(key || '') || b.length !== 4 || b.some(n => !(n >= 0 && n <= 1000)) || b[2] <= b[0] || b[3] <= b[1]) return null;
+  if (!UUID.test(id || '') || !Object.hasOwn(KEY, source || '') || !KEY[source].test(key || '') || b.length !== 4 || b.some(n => !(n >= 0 && n <= 1000)) || b[2] <= b[0] || b[3] <= b[1]) return null;
   return {id, key, box: b};
 }
 export const phoneId = key => String(key || '').replace(/^ms:/, '');
@@ -44,6 +47,9 @@ export function faceCrop(box, width, height) {
 export const faceSize = box => (Math.max(box[2] - box[0], box[3] - box[1]) < 300 ? 'large' : 'small');
 /** 'YYYY-MM-DD' → '10월 3일', 없으면 '날짜 모름'. */
 export const dayWord = day => (DAY.test(day || '') ? `${Number(day.slice(5, 7))}월 ${Number(day.slice(8))}일` : '날짜 모름');
+const comma = n => n.toLocaleString('en-US');
+/** 훑은 장수 한 줄. 다 봤거나 모르면 ''(줄 없음). full = 얼굴 줄 상한에 닿아 멈춤. */
+export const scanWord = s => (!s || (s.done >= s.total && !s.full) ? '' : `사진 ${comma(s.done)} / ${comma(s.total)}장 봄${s.full ? ' · 저장 공간이 차서 멈춤' : ''}`);
 export const monthWord = day => (DAY.test(day || '') ? `${Number(day.slice(0, 4))}년 ${Number(day.slice(5, 7))}월` : '날짜 모름');
 /** 사진 줄(최근 먼저) → 달마다 [{title, items}]. 이어진 같은 달만 한 묶음(더 받은 쪽도 같은 규칙으로 이어 붙는다). */
 export function byMonth(items) {

@@ -497,6 +497,7 @@ class MainActivity : ComponentActivity() {
                 else if (data.startsWith("update:")) onUpdateMessage(data, reply)
                 else if (data.startsWith("words:")) onPhotoWordsMessage(data, reply)
                 else if (data.startsWith("face:")) onFaceProbeMessage(data, reply)
+                else if (data == PhotoPeopleDriveRules.STATE) onPeopleMessage(reply)
                 else if (data.startsWith(HealthRules.PREFIX)) onHealthMessage(data, reply)
                 else if (data.startsWith(GestureRules.PREFIX)) onGestureMessage(data)
             }
@@ -1022,6 +1023,20 @@ class MainActivity : ComponentActivity() {
         Thread {
             if (on != null && PhotoWords.available) WidgetGuard.run { PhotoWords.setOn(app, on) }
             val text = WidgetGuard.get { PhotoWords.stateMessage(app) } ?: PhotoWordsRules.NONE_MESSAGE
+            runOnUiThread {
+                if (alive) try {
+                    reply.postMessage(text)
+                } catch (_: Exception) {
+                }
+            }
+        }.apply { isDaemon = true }.start()
+    }
+
+    /** 사진 [사람] 화면이 묻는 '어디까지 훑었나'(요청 #5404). 답에는 장수만 있다(사진·사람·숫자값 없음). */
+    private fun onPeopleMessage(reply: JavaScriptReplyProxy) {
+        val app = applicationContext
+        Thread {
+            val text = WidgetGuard.get { PhotoPeople.stateMessage(app) } ?: PhotoPeopleDriveRules.NONE_MESSAGE
             runOnUiThread {
                 if (alive) try {
                     reply.postMessage(text)

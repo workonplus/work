@@ -3,7 +3,7 @@
 import {test, expect} from '@playwright/test';
 import {phonePhotosFixture, openPhotos, ANDROID} from './helpers/phone-photos-fixture.mjs';
 import {screenFind} from './helpers/screen-find.mjs';
-import {peopleServer, routePeople, uid, A, B, G} from './helpers/photo-people-server.mjs';
+import {peopleServer, routePeople, odFace, uid, A, B, G} from './helpers/photo-people-server.mjs';
 
 const view = page => page.locator('[data-sf-tools="photos"] [data-photos-view]'), root = page => page.locator('#photosRoot');
 const options = page => view(page).locator('option');
@@ -378,5 +378,40 @@ test.describe('못 받는 얼굴', () => {
     await people(page); await expect(group(page).locator('.photos-face')).toHaveAttribute('data-img-state', 'shown'); await group(page).tap(); const lost = strip(page).nth(1); await expect(strip(page)).toHaveCount(3);
     await expect(strip(page).nth(0)).toHaveAttribute('data-img-state', 'shown'); await expect(strip(page).nth(2)).toHaveAttribute('data-img-state', 'shown'); await expect(lost).toHaveAttribute('data-img-state', 'failed'); await expect.poll(() => hits[g[1]]).toBe(2);
     bad[g[1]] = 0; await lost.locator('[data-img-retry]').tap(); await expect(lost).toHaveAttribute('data-img-state', 'shown'); await expect(page.locator('#photosPeopleName')).toBeVisible();
+  });
+});
+
+// ---- 원드라이브에만 있는 사진(요청 #5404) ----
+test.describe('원드라이브 사진의 얼굴', () => {
+  test.use({userAgent: ANDROID, viewport: {width: 412, height: 860}, hasTouch: true, isMobile: true, timezoneId: 'Asia/Seoul'});
+  const G2 = uid(51), cloud = (s, n = 3) => { s.clusters.push({id: G2, hidden_at: null}); for (let i = 0; i < n; i++) odFace(s, `AB!s${i}`, 'cluster', G, {cluster_id: G2}); };
+  const drive = page => root(page).locator(`[data-pp-group="${G2}"]`), shown = async list => { for (const el of await list.all()) await expect(el).toHaveAttribute('data-img-state', 'shown'); };
+  test('얼굴이 보이고, 이름을 붙이면 그 사람 사진에 폰 사진과 함께 나오고, 눌러서 크게 보면 얼굴 줄도 있다', async ({page}) => {
+    const s = peopleServer(); cloud(s); const state = await start(page, 412, s); await people(page);
+    await expect(drive(page)).toHaveText('3장'); await shown(drive(page).locator('.photos-face'));
+    await drive(page).tap(); await expect(box(page).locator('.photos-name-faces .photos-face')).toHaveCount(3); await shown(box(page).locator('.photos-name-faces .photos-face'));
+    await name(page).fill('가온'); await box(page).locator(`[data-pp-add="${A}"]`).tap(); await expect(root(page).locator(`[data-pp-person="${A}"]`)).toContainText('7장');
+    await root(page).locator(`[data-pp-person="${A}"]`).tap(); await expect(root(page).locator('[data-photos-open]')).toHaveCount(7);
+    await root(page).locator('[data-photos-open]').last().tap(); await expect(page.locator('[data-pp-vface]')).toHaveText(['가온']); await shown(page.locator('[data-pp-vface] .photos-face'));
+    // 주소는 여러 장을 한 번에, 얼굴을 찾은 크기로 묻는다.
+    const urls = s.odAsks.filter(x => x.action === 'photo-urls' && x.size === 'face'); expect(urls.length).toBeLessThanOrEqual(2); expect(state.errors).toEqual([]);
+  });
+  test('다른 사람으로 옮기기·되돌리기·합치기가 폰 사진과 같다', async ({page}) => {
+    const s = peopleServer({photosA: 1}); odFace(s, 'AB!s9', 'auto', A, {person_id: A}); const f = s.faces.at(-1); await start(page, 412, s); await inPerson(page, A, 2); await hold(page, 1); await page.locator('[data-photos-act-personmove]').tap(); await box(page).locator(`[data-pp-pick="${B}"]`).tap();
+    await expect(cells(page)).toHaveCount(1); await expect.poll(() => [f.person_id, f.state]).toEqual([B, 'me']);
+    await undo(page); await expect.poll(() => [f.person_id, f.state]).toEqual([A, 'auto']); await expect(cells(page)).toHaveCount(2);
+    await menu(page, 'merge'); await box(page).locator(`[data-pp-pick="${B}"]`).tap(); const keep = box(page).locator(`[data-pp-keep="${B}"]`);
+    await expect(keep).toBeVisible(); await page.waitForFunction(from => performance.now() - from > 400, await page.evaluate(() => performance.now())); await keep.tap(); // 앱이 나온 지 0.4초(TWICE_MS) 안의 누름은 받지 않는다
+    await expect(cells(page)).toHaveCount(4); expect(f.person_id).toBe(B); expect(s.people.map(p => p.id)).toEqual([B]);
+  });
+  test('원드라이브에서 지운 사진의 얼굴은 빼고 센다', async ({page}) => {
+    const s = peopleServer(); cloud(s, 4); s.gone.add('AB!s0'); await start(page, 412, s); await people(page); await expect(drive(page)).toHaveText('3장'); await shown(drive(page).locator('.photos-face'));
+  });
+  test('어디까지 훑었는지 한 줄. 다 봤거나 옛 앱이면 줄이 없다', async ({page}) => {
+    const s = peopleServer(); await start(page, 412, s, {scan: {done: 12400, total: 34000, full: false}}); await people(page);
+    await expect(root(page).locator('[data-pp-scan]')).toHaveText('사진 12,400 / 34,000장 봄');
+  });
+  test('다 봤으면 줄이 없다', async ({page}) => {
+    const s = peopleServer(); await start(page, 412, s, {scan: {done: 34000, total: 34000, full: false}}); await people(page); await expect(root(page).locator('[data-pp-person]')).toHaveCount(2); await expect(root(page).locator('[data-pp-scan]')).toHaveCount(0);
   });
 });
