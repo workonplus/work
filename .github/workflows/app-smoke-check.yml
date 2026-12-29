@@ -416,6 +416,8 @@ on:
       - 'tests/ci-e2e-usage.test.mjs'
       - 'scripts/ci/e2e-flaky.mjs'
       - 'tests/ci-e2e-flaky.test.mjs'
+      - 'tests/ci-e2e-retry.test.mjs'
+      - 'scripts/ci/e2e-retry.mjs'
       - 'tests/ci-fixtures/**'
       - 'tests/files-search-row.test.mjs'
       - 'tests/outside-statements-model.test.mjs'
@@ -912,6 +914,8 @@ on:
       - 'tests/ci-e2e-usage.test.mjs'
       - 'scripts/ci/e2e-flaky.mjs'
       - 'tests/ci-e2e-flaky.test.mjs'
+      - 'tests/ci-e2e-retry.test.mjs'
+      - 'scripts/ci/e2e-retry.mjs'
       - 'tests/ci-fixtures/**'
       - 'tests/files-search-row.test.mjs'
       - 'tests/outside-statements-model.test.mjs'
@@ -1327,7 +1331,7 @@ jobs:
       - name: Check usage map record and merge (CI-사용지도)
         run: node --test tests/ci-e2e-usage.test.mjs
       - name: Check flaky test detection (CI-흔들림막기)
-        run: node --test tests/ci-e2e-flaky.test.mjs
+        run: node --test tests/ci-e2e-flaky.test.mjs tests/ci-e2e-retry.test.mjs
       - name: Check files top row two-pane icon button (UI-파일검색줄)
         run: node --test tests/files-search-row.test.mjs
       - name: Check news daily limits count only what a person used (S69-72 등록)
