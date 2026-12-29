@@ -44,11 +44,11 @@ test('입력 검사: 노트 만들기·고치기 본문 99,000자 받음, 100,00
   assert.equal(validateArguments(get('note_edit'), { note_id: NOTE_ID, base_version: VERSION, body: '가'.repeat(100001) }), 'body length');
 });
 
-test('다른 도구 상한은 그대로: 업데이트 본문 2만 자·제목 200자·업무일지 줄 300자', () => {
+test('다른 도구 상한은 그대로: 업데이트 본문 2만 자·제목 200자·오늘 한 일 줄 300자', () => {
   assert.equal(validateArguments(get('update_create'), { body: 'a'.repeat(20001) }), 'body length');
   assert.equal(validateArguments(get('update_edit'), { item_id: NOTE_ID, base_version: VERSION, body: 'a'.repeat(20001) }), 'body length');
   assert.equal(validateArguments(get('note_create'), { title: 'a'.repeat(201) }), 'title length');
-  assert.equal(validateArguments(get('work_line_add'), { day: '2026-12-10', line: 'a'.repeat(301) }), 'line length');
+  assert.equal(validateArguments(get('today_done_add'), { day: '2026-12-10', line: 'a'.repeat(301) }), 'line length');
   for (const t of WRITE_TOOLS) {
     if (t.name === 'note_create' || t.name === 'note_edit') continue;
     for (const [key, rule] of Object.entries(t.inputSchema.properties)) {
@@ -91,7 +91,7 @@ test('입구: 노트 도구도 몸통 768 KB를 넘으면 413, 다른 도구·�
   assert.equal((await createHandler({ env, fetchImpl: fake([]) })(postText(over))).status, 413);
   const pad = ' '.repeat(NOTE_LIMITS.bodyBytes + 1);
   assert.equal((await createHandler({ env, fetchImpl: fake([]) })(postText(`${call('note_edit', { note_id: NOTE_ID, base_version: VERSION, body: 'a' })}${pad}`))).status, 413);
-  for (const [name, args] of [['update_create', { body: 'a'.repeat(70 * 1024) }], ['work_line_add', { day: '2026-12-10', line: 'a'.repeat(70 * 1024) }],
+  for (const [name, args] of [['update_create', { body: 'a'.repeat(70 * 1024) }], ['today_done_add', { day: '2026-12-10', line: 'a'.repeat(70 * 1024) }],
     ['record_get', { kind: 'note', id: NOTE_ID, pad: 'a'.repeat(70 * 1024) }], ['notes_search', { query: 'a'.repeat(70 * 1024) }]]) {
     const calls = [];
     assert.equal((await createHandler({ env, fetchImpl: fake(calls) })(postText(call(name, args)))).status, 413, name);

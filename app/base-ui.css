@@ -513,7 +513,7 @@ html .img-slot[data-img-preview="shown"]:not([data-img-state="shown"]){backgroun
 [role="group"]>button:is(.basket-menu-danger,.feed-menu-danger,.gt-menu-danger,.lu-menu-danger,.rb-menu-danger,.diary-menu-danger,.ql-menu-danger,.task-inline-danger,.ps3-record-danger,.od-link-danger,.basket-link-danger){color:var(--kptu-danger)}
 /* DANGER125: 공용 메뉴 상자(.basket-link-menu)의 단추 글자색 규칙이 위 규칙보다 앞서 교섭 건 [삭제] 같은 항목이 일반 글자색이 됐다 — 같은 상자 안에서 경고색이 이기게 한 번 더 못 박는다(지우기 항목 글자색은 이 두 줄이 정한다). */
 .basket-link-menu.basket-link-menu :is(button,button.row-act):is(.basket-menu-danger,.feed-menu-danger,.gt-menu-danger,.lu-menu-danger,.rb-menu-danger,.diary-menu-danger,.ql-menu-danger,.task-inline-danger,.ps3-record-danger,.od-link-danger,.basket-link-danger){color:var(--kptu-danger)}
-/* APP-공유노트할일: 폰 공유 '웹2 노트'·'웹2 할 일' 작은 창(share-target.js). 한 줄 업데이트 창과 같은 모양(위쪽에 뜸, 하단바에 안 가림), 기한은 낮은 칩 한 줄. */
+/* APP-공유노트할일: 폰 공유 '웹2 노트'·'웹2 할 일' 작은 창(share-target.js). 위쪽에 뜸(하단바에 안 가림), 기한은 낮은 칩 한 줄. */
 .share-target-dialog{width:min(520px,calc(100vw - 16px));padding:0;border:1px solid var(--kptu-border);border-radius:var(--kptu-radius-md);background:var(--kptu-surface-subtle);color:var(--kptu-ink)}
 .share-target-dialog::backdrop{background:color-mix(in srgb,var(--kptu-ink) 46%,transparent)}
 .share-target-head,.share-target-foot{display:flex;align-items:center;gap:var(--kptu-space-2);padding:6px var(--kptu-space-3)}

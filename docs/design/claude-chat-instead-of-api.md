@@ -120,7 +120,7 @@ order by sum(input_tokens) + 4 * sum(output_tokens) desc;
 | A27 | 주간 정리 다시 쓰기 | **(가)** | **`web2_week_get`** → **`web2_weekly_draft_save`** | 사람이 고쳐 달라고 할 때. 대화로 여러 번 고치는 게 자연스러움 |
 | F2 | 긴 자료 브리핑 | **(가)** | **`web2_library_get`**(읽어 둔 글자) 또는 Drive 커넥터 → `web2_note_create`/`web2_update_create` | 긴 글 요약은 Claude가 강함. 서버는 쪼개 이어 부르느라 여러 번 과금 |
 | F3 | 회의 자료 넣기 | **(가)** | Drive 커넥터·`web2_attach_*` → `web2_update_create`·`web2_org_record_add` | 누를 때 한 번. 결과가 기록이면 쓰기 도구로 바로 |
-| F4 | 회의 요약 초안 | **(가)** | `web2_recording_get`·`web2_business_reports` → `web2_update_create`·`web2_business_record_add` | 같음 |
+| F4 | 회의 요약 초안 | **(가)** | `web2_recording_get`·`web2_business_reports` → `web2_update_create`·~~`web2_business_record_add`~~(2026-12-29 없앰, `no-one-line.md`) | 같음 |
 | A1 | 기록 연결 요약 | **(나)** | `web2_record_get`·`web2_basket_get` → `web2_update_edit` | 앱에서는 버튼 하나로 빠름. 여러 건 묶어 요약은 대화가 나음 |
 | A3·A4 | 챙길 것 다시 찾기·회의 뒤 할 일 | **(나)** | `web2_day_list`·`web2_business_reports` → (할 일은 Google Tasks가 원본: Claude의 Google 커넥터, 없으면 목록만 답) | 할 일은 Web2에 쓰지 않음(쓰기 설계 3.2). 추천만 대화로 |
 | A10 | 첨부 파일 이름 | **(나)** | **`web2_library_get`** → **`web2_library_meta_set`**(이름) | 한 건은 앱 버튼, 여러 건 정리는 대화 |

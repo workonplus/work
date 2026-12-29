@@ -64,7 +64,7 @@ for (const [name, open] of DOC_SCREENS) test(`메모 칸 한 줄 → 누르면 �
   const { errors } = await open(page, 390);
   const ta = page.locator('.memo-th:visible [data-cm-text]').first();
   await expect(ta).toBeVisible();
-  await expect(ta).toHaveAttribute('placeholder', '메모 남기기…');
+  await expect(ta).toHaveAttribute('placeholder', '댓글 남기기…');
   // 칸은 메모 목록이 오면 다시 그려질 수 있다 — 높이는 그때그때 지금 칸에서 잰다.
   const h = () => ta.evaluate(el => el.getBoundingClientRect().height).catch(() => 0);
   await expect.poll(h).toBeGreaterThan(0);

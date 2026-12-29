@@ -67,7 +67,7 @@ export function toggledDetail(line) {
 }
 
 // 그 주 2. 2) 묶음. records = 사업 기록 줄(business-now-model.mjs bizRecordItem), meetings = 거른 사업 보고 행, tree = 활성 사업 나무, marks = section 'biz_detail' 표시 행.
-// 돌려주는 값: [{space, label, known(나무에 있는 사업인가 — [+ 쓰기] 가능), shown:[줄], out:[줄]}] — 나무 차례, 나무에 없는 사업은 뒤('보관된 사업영역'),
+// 돌려주는 값: [{space, label, known(나무에 있는 사업인가), shown:[줄], out:[줄]}] — 나무 차례, 나무에 없는 사업은 뒤('보관된 사업영역'),
 // 사업영역을 달지 않은 보고는 맨 뒤('사업영역 없음'). 줄은 날짜 오름차순(같은 날이면 사업 기록 먼저).
 export function detailGroups({week, records = [], meetings = [], tree = null, marks = [], lineOfMeeting} = {}) {
   const range = weekRange(week);

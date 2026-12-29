@@ -67,7 +67,6 @@ test('나머지 긴 글 한 줄 칸 = 공용 칸(PR 2)', () => {
     ['app/basket-notes.js', /<textarea rows="1" data-note-title-input data-autogrow data-enter-field="single"/],
     ['app/project-system-v3.js', /<textarea rows="1" maxlength="500" aria-label="기록 요약" data-autogrow data-enter-field="single">/],
     ['app/google-tasks.js', /<textarea id="gtEditTitle" rows="1" data-autogrow data-enter-field="single">/],
-    ['app/report-oneline.js', /data-ol-text data-autogrow/],
   ];
   for (const [f, re] of cases) assert.match(read(f), re, f);
   // form 안 한 줄 칸은 공용 Enter 저장(enter-save.js)이 넣기 버튼을 누른다

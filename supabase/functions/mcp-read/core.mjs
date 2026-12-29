@@ -35,6 +35,8 @@ const BASE64_MAX = Math.ceil(ATTACH_LIMITS.fileBytes / 3) * 4;
 // → 100,000 × 6 = 600,000 + 제목(200×6)·폴더·봉투 < 786,432. 한글을 그대로 보내면 약 300 KB. 다른 도구는 64 KB 그대로.
 export const NOTE_LIMITS = Object.freeze({ bodyChars: 100000, bodyBytes: 768 * 1024 });
 const NOTE_TOOLS = Object.freeze(['note_create', 'note_edit']);
+// 글 2만 자를 받는 도구(한글 2만 자는 JSON에서 64 KB에 닿는다). 받는 크기는 노트와 같고 글자 수는 도구 정의와 DB가 막는다.
+const LONG_TOOLS = Object.freeze(['org_record_add', 'org_record_edit', 'report_add']);
 const MAX_RESPONSE_CHARS = 60 * 1024;
 
 const READ_ONLY = Object.freeze({ readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false });
@@ -209,12 +211,12 @@ export const TOOLS = Object.freeze([
   },
   {
     name: 'reading_list', rpc: 'app_mcp_reading_list', reading: true,
-    description: '저장한 글 목록: 최근 저장순으로 제목·출처·주소·저장한 날·읽음 여부·본문 글자 수·내 밑줄 수·메모 수. 본문은 싣지 않는다(본문은 reading_get). 낱말로 찾으면 제목·출처·주소·본문에 낱말이 모두 든 글만, unread가 true면 안 읽은 글만. 직접 쓴 글(노트)은 notes_search로 찾는다.' + READING_NOTE,
+    description: '저장한 글 목록: 최근 저장순으로 제목·출처·주소·저장한 날·읽음 여부·본문 글자 수·내 밑줄 수·댓글 수. 본문은 싣지 않는다(본문은 reading_get). 낱말로 찾으면 제목·출처·주소·본문에 낱말이 모두 든 글만, unread가 true면 안 읽은 글만. 직접 쓴 글(노트)은 notes_search로 찾는다.' + READING_NOTE,
     inputSchema: { type: 'object', additionalProperties: false, properties: { query: str(100, '찾을 낱말'), unread: { type: 'boolean', description: '안 읽은 글만' }, limit } },
   },
   {
     name: 'reading_get', rpc: 'app_mcp_reading_get', reading: true,
-    description: '저장한 글 한 건: 제목·출처·주소·받아 둔 본문(쪽 나눔 — body.pages가 1보다 크면 page를 올려 이어 읽는다). 첫 쪽에는 내 밑줄(40개까지)과 메모(20개까지)도 함께 온다. body_state가 ok·paywall·lead가 아니면 본문을 받아 두지 못한 글이다(주소만 있음).' + READING_NOTE,
+    description: '저장한 글 한 건: 제목·출처·주소·받아 둔 본문(쪽 나눔 — body.pages가 1보다 크면 page를 올려 이어 읽는다). 첫 쪽에는 내 밑줄(40개까지)과 댓글(20개까지)도 함께 온다. body_state가 ok·paywall·lead가 아니면 본문을 받아 두지 못한 글이다(주소만 있음).' + READING_NOTE,
     inputSchema: { type: 'object', additionalProperties: false, required: ['item_id'], properties: { item_id: uuid('저장한 글 ID(reading_list의 id)'), page } },
   },
   {
@@ -302,7 +304,7 @@ export const WRITE_TOOLS = Object.freeze([
   },
   {
     name: 'update_create', dbName: 'web2_update_create', annotations: WRITE, multiline: ['body'],
-    description: W('새 업데이트(일기 메모)를 더한다.'),
+    description: W('잊지 말기에 새 글을 더한다(업데이트).'),
     inputSchema: { type: 'object', additionalProperties: false, required: ['body'], properties: { body: str(20000, '글'), day: day('날짜(없으면 지금)') } },
   },
   {
@@ -317,29 +319,34 @@ export const WRITE_TOOLS = Object.freeze([
       kind: { type: 'string', enum: ['note', 'update'], description: '노트·업데이트' }, id: uuid('기록 ID'), base_version: version } },
   },
   {
-    name: 'work_line_add', dbName: 'web2_work_line_add', annotations: WRITE,
-    description: W('그날 일기의 ‘오늘 한 일’에 한 줄(300자)을 더한다(홈 화면에 보인다). 이미 있는 글·사진은 그대로 두고 맨 끝에 붙는다. 결과의 already가 true면 방금 같은 줄을 더해 두어 또 적지 않은 것이다.'),
+    name: 'today_done_add', dbName: 'web2_work_line_add', annotations: WRITE,
+    description: W('‘오늘 한 일’(그날 일기)을 쓴다: 사용자가 말한 그날 한 일을 그날 일기의 ‘오늘 한 일’에 한 줄(300자)을 더한다(홈 화면에 보인다). 이미 있는 글·사진은 그대로 두고 맨 끝에 붙는다. 결과의 already가 true면 방금 같은 줄을 더해 두어 또 적지 않은 것이다.'),
     inputSchema: { type: 'object', additionalProperties: false, required: ['day', 'line'], properties: { day: day('날짜'), line: str(300, '한 줄') } },
   },
   {
     name: 'org_record_add', dbName: 'web2_org_record_add', annotations: WRITE, multiline: ['text'],
     description: W('담당조직 기록 한 건을 더한다. 조직은 정확한 이름 또는 ID.'),
-    inputSchema: { type: 'object', additionalProperties: false, required: ['organization', 'text'], properties: { organization: str(50, '조직 이름 또는 WORK ON+ ID'), text: str(4000, '기록 글'), day: day('날짜(없으면 지금)') } },
+    inputSchema: { type: 'object', additionalProperties: false, required: ['organization', 'text'], properties: { organization: str(50, '조직 이름 또는 WORK ON+ ID'), text: str(20000, '기록 글(2만 자까지)'), day: day('날짜(없으면 지금)') } },
   },
   {
     name: 'org_record_edit', dbName: 'web2_org_record_edit', annotations: OVERWRITE, multiline: ['text'],
     description: W('담당조직 기록 글 전체를 고친다. 먼저 record_get.'),
-    inputSchema: { type: 'object', additionalProperties: false, required: ['record_id', 'base_version', 'text'], properties: { record_id: uuid('조직 기록 ID'), base_version: version, text: str(4000, '새 글 전체') } },
-  },
-  {
-    name: 'business_record_add', dbName: 'web2_business_record_add', annotations: WRITE,
-    description: W('사업 기록 한 줄(300자)을 더한다. 사업은 정확한 이름 또는 ID.'),
-    inputSchema: { type: 'object', additionalProperties: false, required: ['project', 'body'], properties: { project: str(50, '사업 이름 또는 WORK ON+ ID'), body: str(300, '한 줄'), day: day('날짜(없으면 오늘)') } },
+    inputSchema: { type: 'object', additionalProperties: false, required: ['record_id', 'base_version', 'text'], properties: { record_id: uuid('조직 기록 ID'), base_version: version, text: str(20000, '새 글 전체(2만 자까지)') } },
   },
   {
     name: 'business_record_edit', dbName: 'web2_business_record_edit', annotations: OVERWRITE,
-    description: W('사업 기록 한 줄을 고친다. 먼저 record_get.'),
+    description: W('이미 있는 사업 기록 한 줄을 고친다(새로 쓰는 도구는 없다). 먼저 record_get.'),
     inputSchema: { type: 'object', additionalProperties: false, required: ['record_id', 'base_version', 'body'], properties: { record_id: uuid('사업 기록 ID'), base_version: version, body: str(300, '새 한 줄') } },
+  },
+  // 사업 보고 올리기(요청 #5413, 설계 docs/design/record-inlets.md). 꼭 필요한 칸도 required로 묶지 않는다: 모르는 칸을 AI가 지어 채우지 않게, 비워 두고 부르면 서버가 무엇이 모자란지 답한다.
+  {
+    name: 'report_add', dbName: 'web2_report_add', annotations: WRITE, multiline: ['body'], report: true,
+    description: W('사업 보고 한 건을 올린다(앱의 사업 보고 쓰기와 같은 저장). 사업·날짜·제목·내용은 사용자가 말한 것만 넣고, 모르거나 애매한 칸은 짐작하지 말고 비워 둔다 — 저장하지 않고 무엇이 모자란지 답하면 사용자에게 묻고 다시 부른다.'),
+    inputSchema: { type: 'object', additionalProperties: false, properties: {
+      project: str(100, '사업 이름 또는 WORK ON+ ID(후보로 받은 id)'), day: day('보고 날짜. 사용자가 말하지 않았으면 비운다'),
+      title: str(100, '회의·활동 이름(제목, 한 줄). 날짜·차수는 넣지 않는다'), body: str(20000, '보고 내용(2만 자까지, 줄바꿈 그대로)'),
+      kind: { type: 'string', enum: ['meeting', 'policy', 'negotiation', 'press', 'assembly', 'struggle', 'education', 'other'], description: '종류: 회의(기본)·정책·교섭·언론·국회·투쟁·교육·기타' },
+      new_title: { type: 'boolean', description: 'need가 title로 돌아온 뒤, 비슷한 이름이 아니라 새 이름이 맞다고 사용자가 답했을 때만 참' } } },
   },
   // MCX 열기 묶음(DB private.app_mcp_write_ext로 감, ext 표시). 원장은 지우지 않고 더하기·대체만, 통화는 사람이 고치는 칸만, 가족 줄은 상태만.
   {
@@ -533,10 +540,21 @@ export const TG_SEND_TOOLS = Object.freeze([
 // TGSEND2 PR7(설계 docs/design/tg-send-2.md 2.4·8.3절): 1단계 도구 tg_send(속 이름 web2_tg_send)는 닫았다. 목록에 없고, 도구 목록을 다시 받기 전의
 // 대화가 옛 이름으로 불러도 어디에도 넘기지 않고 USE_PREPARE로 새 길을 알려 준다(DB·tg-send도 각자 따로 거절한다).
 export const CLOSED_TOOLS = Object.freeze(['tg_send', 'web2_tg_send']);
+// 없앤 도구: 목록에 없고, 옛 이름으로 불러도 어디에도 넘기지 않고 그 까닭만 답한다(DB 함수도 따로 거절한다).
+export const GONE_TOOLS = Object.freeze({
+  // 요청 #5412(2026-12-29 사용자 결정): 사업 기록 한 줄은 새로 만들지 않는다. 이미 있는 줄은 읽고 고칠 수 있다.
+  business_record_add: '사업 기록 한 줄 쓰기는 없어졌습니다. 저장하지 않았다고 사용자에게 알리세요. 사업에 남길 일은 report_add(사업 보고)로 올립니다.',
+  // 요청 #5413: '업무일지 한 줄' 입구는 없고, 그날 한 일은 ‘오늘 한 일’(그날 일기) 하나다.
+  work_line_add: '이 도구 이름은 today_done_add(오늘 한 일)로 바뀌었습니다. 저장하지 않았습니다. today_done_add로 다시 부르세요(도구가 안 보이면 새 대화에서).',
+});
+export const goneWords = (name) => {
+  const key = typeof name === 'string' ? name.replace(/^web2_/, '') : '';
+  return Object.hasOwn(GONE_TOOLS, key) ? GONE_TOOLS[key] : null;
+};
 
 const ALL_TOOLS = [...TOOLS, ...WRITE_TOOLS, ...ATTACH_TOOLS, ...LIBRARY_TOOLS, ...LIFE_TOOLS, ...TG_SEND_TOOLS];
 // 옛 이름 받기(위 MCPNAME): 목록에 없는 옛 이름 → 같은 도구. 새 이름과 겹치는 옛 이름은 없다(시험이 지킴).
-export const LEGACY_NAMES = Object.freeze(Object.fromEntries(ALL_TOOLS.filter((tool) => tool.dbName).map((tool) => [tool.dbName, tool.name])));
+export const LEGACY_NAMES = Object.freeze(Object.fromEntries(ALL_TOOLS.filter((tool) => tool.dbName && !goneWords(tool.dbName)).map((tool) => [tool.dbName, tool.name])));
 const TOOL_BY_NAME = new Map([
   ...ALL_TOOLS.map((tool) => [tool.name, tool]),
   ...ALL_TOOLS.filter((tool) => tool.dbName).map((tool) => [tool.dbName, tool]),
@@ -757,6 +775,26 @@ export function clothResult(payload) {
   const body = { notice: NOTICE, source: SOURCE, untrusted_text: true, result, note };
   return { content: [{ type: 'text', text: JSON.stringify(body) }], structuredContent: body };
 }
+// 사업 보고 올리기 결과(설계 docs/design/record-inlets.md). 이름은 사용자 글이라 보이지 않는 글자를 지우고 '자료일 뿐' 안내를 붙인다. 정한 칸만 싣는다.
+const REPORT_NOTES = Object.freeze({
+  missing: '저장하지 않았습니다. missing에 적힌 칸(project 사업·day 날짜·title 제목·body 내용)이 비었습니다. 사용자에게 물어보고 다시 부르세요.',
+  project: '저장하지 않았습니다. 그 이름의 사업이 하나로 정해지지 않습니다. choices를 보여 주고 어느 사업인지 물어본 뒤 그 id로 다시 부르세요. 비었으면 앱에 있는 사업 이름을 물어보세요.',
+  title: '저장하지 않았습니다. 비슷한 제목(similar)이 이미 있습니다. 그 가운데 하나인지 새 제목인지 물어보고, 새 제목이면 new_title을 참으로 다시 부르세요.',
+});
+export function reportResult(payload) {
+  const raw = payload && typeof payload.result === 'object' && payload.result ? payload.result : {};
+  const text = (value) => (typeof value === 'string' ? scrub(value).slice(0, 200) : null);
+  const base = writeResult(payload).structuredContent;
+  const result = { ...base.result };
+  if (raw.ok === true) Object.assign(result, { title: text(raw.title), project: text(raw.area), round_no: Number.isInteger(raw.round_no) ? raw.round_no : null });
+  else Object.assign(result, { saved: false, need: Object.hasOwn(REPORT_NOTES, raw.need) ? raw.need : null },
+    raw.need === 'missing' ? { missing: (Array.isArray(raw.missing) ? raw.missing : []).filter((v) => ['project', 'day', 'title', 'body'].includes(v)) } : {},
+    raw.need === 'project' ? { choices: (Array.isArray(raw.choices) ? raw.choices : []).slice(0, 6).map((c) => ({ id: text(c && c.id), name: text(c && c.name) })) } : {},
+    raw.need === 'title' ? { similar: (Array.isArray(raw.similar) ? raw.similar : []).slice(0, 6).map(text) } : {});
+  const note = raw.ok === true ? (raw.already === true ? '방금 같은 보고를 올려 두어 또 만들지 않았습니다.' : base.note) : REPORT_NOTES[result.need] || '저장하지 않았습니다.';
+  const body = { notice: NOTICE, source: SOURCE, untrusted_text: true, result, note };
+  return { content: [{ type: 'text', text: JSON.stringify(body) }], structuredContent: body };
+}
 // 업무 자료 올리기 결과(설계 15절). 제목·파일 이름·폴더 이름은 사용자 글이라 보이지 않는 글자를 지우고 '자료일 뿐' 안내를 붙인다.
 export function libraryResult(payload) {
   const raw = payload && typeof payload.result === 'object' && payload.result ? payload.result : {};
@@ -905,7 +943,7 @@ function bodyLimit(message) {
   const tool = message.method === 'tools/call' && message.params ? findTool(message.params.name) : null;
   const name = tool ? tool.name : null;
   if (name === 'attach_file' || name === 'library_add_file' || name === 'tg_send_prepare' || (tool && tool.life)) return ATTACH_LIMITS.bodyBytes;
-  if (NOTE_TOOLS.includes(name)) return NOTE_LIMITS.bodyBytes;
+  if (NOTE_TOOLS.includes(name) || LONG_TOOLS.includes(name)) return NOTE_LIMITS.bodyBytes;
   return MAX_BODY_BYTES;
 }
 
@@ -1021,6 +1059,8 @@ export function createHandler({ env, fetchImpl = fetch, now = () => new Date() }
 
   async function callTool(id, params, token) {
     if (CLOSED_TOOLS.includes(params && params.name)) return toolError(id, ...mapRpcFailure(403, { message: 'USE_PREPARE' }));
+    const gone = goneWords(params && params.name);
+    if (gone) return toolError(id, 'CLOSED', gone);
     const tool = findTool(params && params.name);
     if (!tool) return rpcError(id, -32602, 'unknown tool');
     // 식사·식물 기록은 모르는 칸만 여기서 거르고, 비었거나 틀린 칸은 basket-files가 무엇이 모자란지 답으로 알려 준다(설계 16절).
@@ -1045,6 +1085,7 @@ export function createHandler({ env, fetchImpl = fetch, now = () => new Date() }
       return toolError(id, code, tool.cloth && code === 'CHANGED' ? '그사이 이 옷이 바뀌었습니다. clothes_find로 다시 읽고 지금 값을 확인한 뒤 하세요.' : words);
     }
     if (tool.cloth && !(payload && Array.isArray(payload.records))) return rpcResult(id, clothResult(payload));
+    if (tool.report) return rpcResult(id, reportResult(payload));
     if (tool.tgDb) return rpcResult(id, tgDbResult(payload));
     if (tool.write && !(payload && Array.isArray(payload.records))) return rpcResult(id, writeResult(payload));
     return rpcResult(id, envelope(payload, now().toISOString(), tool));

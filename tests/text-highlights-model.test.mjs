@@ -54,7 +54,7 @@ test('note, copy and search text carry quote, memo and source', () => {
   assert.equal(sourceLine(h), '매체 · 2026-11-07 · 글 제목', 'date is the Seoul day');
   const n = noteOf([h, {...h, memo: null, quote: '다른 것'}]);
   assert.match(n.title, /^밑줄 2개 · 글 제목/);
-  assert.match(n.raw_text, /> 한 줄\n> 둘째 줄\n\n메모: 생각\n\n출처: 매체 · 2026-11-07 · 글 제목\nhttps:\/\/e\.org\/a/);
+  assert.match(n.raw_text, /> 한 줄\n> 둘째 줄\n\n댓글: 생각\n\n출처: 매체 · 2026-11-07 · 글 제목\nhttps:\/\/e\.org\/a/);
   assert.equal(noteOf([]), null);
   assert.equal(copyOf(h), '한 줄\n둘째 줄\n\n매체 · 2026-11-07 · 글 제목\n\nhttps://e.org/a');
   assert.equal(hlHit(h, '생 각'), true); assert.equal(hlHit(h, '둘째줄'), true); assert.equal(hlHit(h, '없음'), false); assert.equal(hlHit(h, ''), true);
@@ -261,8 +261,8 @@ test('메모의 칸 = 그 메모를 덮는 형광 줄의 칸(본문이 덮으면
 });
 
 test('자리를 못 찾을 때 안내 글', () => {
-  assert.equal(partGoneLine('summary', 2), '요약이 새로 만들어져 형광펜 2개 자리를 못 찾았어요 · 형광펜·메모는 밑줄 목록에 그대로 있어요');
-  assert.equal(partGoneLine('implications', 1), '시사점이 새로 만들어져 형광펜 1개 자리를 못 찾았어요 · 형광펜·메모는 밑줄 목록에 그대로 있어요');
+  assert.equal(partGoneLine('summary', 2), '요약이 새로 만들어져 형광펜 2개 자리를 못 찾았어요 · 형광펜·댓글은 밑줄 목록에 그대로 있어요');
+  assert.equal(partGoneLine('implications', 1), '시사점이 새로 만들어져 형광펜 1개 자리를 못 찾았어요 · 형광펜·댓글은 밑줄 목록에 그대로 있어요');
   assert.equal(partGone('summary'), '요약이 새로 만들어져 형광펜 자리를 못 찾았어요 · 형광펜은 그대로 있어요');
 });
 

@@ -309,7 +309,7 @@ for (const width of [412, 411]) {
     await page.keyboard.press('Escape');
     // 칸: PC 머리 줄 칸 고르기와 같은 메뉴·같은 서버 값(note_cols).
     await ph(page).locator('[data-nl-ph-cols]').click();
-    await expect(phMenu(page).locator('[data-nl-col-toggle]')).toHaveText(['✓폴더', '✓태그', '✓수정일', '노트 날짜', '✓첨부', '메모', '글자 수', '공유']);
+    await expect(phMenu(page).locator('[data-nl-col-toggle]')).toHaveText(['✓폴더', '✓태그', '✓수정일', '노트 날짜', '✓첨부', '댓글', '글자 수', '공유']);
     await phMenu(page).locator('[data-nl-col-toggle="made"]').click();
     await expect.poll(() => s.server.value?.note_cols ?? null).toContain('made');
     await page.keyboard.press('Escape');
@@ -498,7 +498,7 @@ test('PC 1280: 칸을 켜면 머리·줄에 칸이 생기고 끄면 사라짐, �
   const saved = () => s.server.value?.note_cols ?? null;
   expect(await headNames(page)).toEqual(['title', 'folder', 'tags', 'day', 'clip']);
   await openCols(page);
-  await expect(colsMenu(page).locator('[data-nl-col-toggle]')).toHaveText(['✓폴더', '✓태그', '✓수정일', '노트 날짜', '✓첨부', '메모', '글자 수', '공유']);
+  await expect(colsMenu(page).locator('[data-nl-col-toggle]')).toHaveText(['✓폴더', '✓태그', '✓수정일', '노트 날짜', '✓첨부', '댓글', '글자 수', '공유']);
   // 제목은 끌 수 없다(목록에 없음).
   await expect(colsMenu(page).locator('[data-nl-col-toggle="title"]')).toHaveCount(0);
   // 노트 날짜·글자 수 켜기(메뉴는 열린 채) → 칸 차례는 고정(제목 | 폴더 | 태그 | 수정일 | 노트 날짜 | 첨부 | 글자 수).
