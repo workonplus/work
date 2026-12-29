@@ -20,6 +20,7 @@ export const BIG_STAY_MS = 15000;
 export const CALM_MS = 1200;
 // 첫 화면이 뜬 직후에는 시작하지 않는다 — 홈이 뒤따라 읽는 것(오늘 사진·읽을 거리)이 먼저 자리 잡게 FIRST_MS 뒤부터.
 export const FIRST_MS = 4000;
+export const EARLY_MS = 500;
 const started = new WeakSet();
 // 들어와야 정해지는 첫 자료(CC151-I, 12/29 '1초 안'): 미리 연 화면도 어떤 것은 '보일 때' 비로소 물었다(조직 오른쪽 상세·사진 첫 쪽·사업 요약표 양식 자리) — 처음 누르면 그 읽기를 처음부터 기다렸다.
 // 그래서 미리 연 바로 뒤 그 화면에 알린다. 그 화면이 스스로 처음에 보일 작은 목록·주소만 읽어 자기 메모리에 두고 hold(약속)로 맡긴다(쓰기·원본 파일·그림 바이트 금지).
@@ -77,6 +78,17 @@ export function startAhead(win = window, {first = FIRST_MS, stay = BIG_STAY_MS} 
     const have = await myFeaturesOrNull(rt).catch(() => null);
     return Array.isArray(have) && hasKey(have, need);
   }
+  // 드라이브의 연결 상태 물음 하나는 미리 열 차례를 기다리지 않고 먼저 보낸다(files-first.mjs, 요청 5422) — 드라이브를 열 때 어차피 묻는 것이라 양은 그대로다.
+  // 잠금 설정·기능 답이 아직이면 조금 뒤 다시 본다(모르는 채로는 묻지 않는다). 그 사이 드라이브를 열었으면 그만둔다.
+  void (async () => {
+    for (let i = 0; i < 6 && !off && !loader.isLoaded('files') && !loader.ahead.busy().length; i++) {
+      await new Promise(resolve => win.setTimeout(resolve, EARLY_MS));
+      if (off || !shown() || loader.isLoaded('files') || !await allowed('files')) continue;
+      const {askStatusAhead} = await import('./files-first.mjs');
+      if (!off && !loader.isLoaded('files')) askStatusAhead(rt);
+      return;
+    }
+  })().catch(() => {});
   void (async () => {
     await begin;
     for (const view of [...AHEAD_VIEWS.filter(view => !BIG_VIEWS.includes(view)), ...BIG_VIEWS]) {

@@ -1,0 +1,176 @@
+import { test, expect } from '@playwright/test';
+import { installOpenServer, isWhole, isFirst, LOOSE } from './helpers/first-open-server.mjs';
+import { signInWithSession } from './helpers/session-login.mjs';
+import { homeTodayShown, openScreen, screenShown } from './helpers/speed-measure.mjs';
+import { trackSteps, stepsUntil } from './helpers/press-steps.mjs';
+import { noAhead } from './helpers/no-ahead.mjs';
+import { appOrigin } from './helpers/test-origin.mjs';
+// 요청 5422: 앱을 켜고 15초 안(미리 열기 전)에 업무 자료·드라이브를 처음 눌러도 첫 내용이 1초 안에 보인다.
+// 판정은 시계가 아니라 차례다: 업무 자료는 전체 목록의 답을 하나도 주지 않은 채 첫 내용이 보여야 하고, 드라이브는 누른 뒤 한 번의 답으로 보여야 한다. ms는 기록에만 남긴다.
+// 덜 온 동안 전부인 것처럼 보이는 것이 없는지, 다 온 뒤 줄 수·자리가 그대로인지도 여기서 본다.
+const gate = () => { let go; const wait = new Promise(done => { go = done; }); return {wait, go: () => go()}; };
+async function start(page, width, options = {}, {ahead = false} = {}) {
+  const errors = []; page.on('pageerror', e => { if (!/serviceWorker/.test(e.message)) errors.push(e.message); });
+  if (!ahead) await noAhead(page);
+  await page.setViewportSize({width, height: 900});
+  const server = await installOpenServer(page, options);
+  await page.goto(`${appOrigin}/app/login/?return=${encodeURIComponent(`${appOrigin}/app/`)}`);
+  await signInWithSession(page); await homeTodayShown(page);
+  await expect.poll(() => server.pending === 0 && Date.now() - server.last > 500, {timeout: 10000}).toBe(true);
+  server.asked.length = 0;
+  return {server, errors};
+}
+const list = page => page.locator('#documentList');
+const folderRow = (page, name) => list(page).locator('.ft-folder, summary.lu-node-head').filter({hasText: name}).first();
+const COUNT = '.ft-num, .lu-node-count';
+// 화면에 보이는 줄(최근 칸·폴더·폴더 밖 자료)의 글자와 자리. 개수 글자는 빼고 견준다.
+const rowsAt = page => page.evaluate(COUNT => [...document.querySelectorAll('#libraryRecent .lu-recent-row, #libraryRecent .lu-photo-fold, #documentList .ft-folder, #documentList summary.lu-node-head, #documentList .lu-row, #libraryFolderNav .ft-row')]
+  .filter(el => { const r = el.getBoundingClientRect(); return r.width && r.top < innerHeight; }).map(el => { const r = el.getBoundingClientRect(), copy = el.cloneNode(true); copy.querySelectorAll(COUNT).forEach(n => n.remove()); return `${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.height)} ${copy.textContent.trim()}`; }), COUNT);
+const counts = page => page.locator('#libraryView').locator(COUNT).evaluateAll(els => els.filter(e => e.getClientRects().length && !e.closest('.ft-trash,[data-lu-trash]')).map(e => e.textContent.trim()).filter(Boolean));
+// 전체 목록(자료·폴더 연결의 1000줄 쪽)만 붙들고 업무 자료를 연다.
+async function openHeld(page, width, options = {}) {
+  const all = gate(), got = await start(page, width, {...options, hold: url => isWhole(url) ? all.wait : null});
+  await openScreen(page, 'library');
+  await expect(folderRow(page, '가상 자료 폴더 1')).toBeVisible();
+  return {...got, all};
+}
+const whole = page => expect.poll(() => counts(page).then(c => c.length)).toBeGreaterThan(5);
+
+for (const [name, width, two] of [['두 칸', 1280, true], ['한 칸', 1280, false], ['폰', 412, true]]) {
+  test(`업무 자료: 전체 목록이 오기 전에 폴더와 최근 줄이 보이고, 다 와도 줄과 자리가 그대로다 ${name}`, async ({page}) => {
+    const {server, errors, all} = await openHeld(page, width, {two});
+    await expect(page.locator('#libraryRecent .lu-recent-row')).toHaveCount(5);
+    expect(server.asked.filter(a => isFirst({pathname: a.path, search: a.search})).length).toBe(2);
+    expect(await counts(page), '덜 온 수를 보이지 않는다').toEqual([]);
+    const before = await rowsAt(page);
+    expect(before.length).toBeGreaterThan(15);
+    all.go(); await whole(page);
+    expect(await rowsAt(page)).toEqual(before);
+    await expect(page.locator('#documentList, #libraryFolderNav').locator('.ft-folder, summary.lu-node-head').filter({hasText: '폴더 밖'}).first().locator(COUNT)).toHaveText(String(LOOSE + 1)); // 자료 7 + 업무 메모 노트 1(회의자료 분류는 이 자료에 없다)
+    expect(errors).toEqual([]);
+  });
+}
+
+test('업무 자료: 느린 서버(작은 읽기 0.25초·큰 쪽 0.9초)에서 첫 내용은 큰 쪽의 답보다 먼저다', async ({page}) => {
+  const {server} = await start(page, 1280);
+  server.slow({rest: 250, whole: 900, status: 600});
+  await openScreen(page, 'library');
+  const ms = await screenShown(page, 'library');
+  console.log(`FIRST_OPEN library ${Math.round(ms)}ms`);
+  expect(await counts(page)).toEqual([]);
+  await whole(page);
+});
+
+test('업무 자료: 덜 온 동안 폴더를 펼치면 기다림 줄이고, 다 오면 그 자리에서 내용으로 바뀐다', async ({page}) => {
+  const {all, errors} = await openHeld(page, 1280);
+  const pane = page.locator('[data-lu-pane-i="0"]');
+  await pane.locator('[data-lu-nav]').filter({hasText: '가상 자료 폴더 1'}).first().click();
+  await expect(pane.locator('kptu-wait')).toBeVisible();
+  await expect(pane).toContainText('가상 자료 폴더 25'); // 하위 폴더는 이미 다 안다
+  await expect(pane.locator('.lu-row')).toHaveCount(0);
+  await expect(pane).not.toContainText('빈 폴더');
+  all.go();
+  await expect(pane.locator('.lu-row').first()).toBeVisible();
+  await expect(pane.locator('kptu-wait')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('업무 자료: 덜 온 동안 찾으면 기다림을 보이고, 다 온 뒤 전부에서 찾은 것을 보인다', async ({page}) => {
+  const {all} = await openHeld(page, 1280);
+  await page.locator('#gsTopInput').fill('맨끝표본');
+  await expect(list(page).locator('kptu-wait').first()).toBeVisible();
+  await expect(list(page).locator('.lu-row')).toHaveCount(0);
+  await expect(list(page)).not.toContainText('없음');
+  all.go();
+  await expect(page.locator('#libraryRecent .lu-recent-row').filter({hasText: '맨끝표본'})).toBeVisible();
+});
+
+test('업무 자료: 덜 온 동안 고르기·끌기·이름 바꾸기는 시작되지 않고, 누른 메뉴는 다 온 뒤 그 자리에서 열린다', async ({page}) => {
+  const {all, errors} = await openHeld(page, 1280, {two: false});
+  await expect(page.locator('#libraryView [draggable="true"]')).toHaveCount(0);
+  const row = list(page).locator('summary.lu-node-head').filter({hasText: '가상 자료 폴더 2'}).first();
+  await row.focus(); await page.keyboard.press('F2'); await page.keyboard.press('Control+a');
+  await expect(page.locator('.lu-folder-rename, .lu-rename-input')).toHaveCount(0);
+  await expect(page.locator('#librarySelectBar')).toBeHidden();
+  await row.click({button: 'right'});
+  const menu = page.getByText('이 폴더로 들어가기', {exact: true});
+  await expect(menu).toHaveCount(0);
+  all.go();
+  await expect(menu).toBeVisible();
+  await expect(page.locator('#libraryView [draggable="true"]').first()).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('업무 자료: 나머지를 못 받으면 못 받았다고 말하고 [다시]로 이어 받는다', async ({page}) => {
+  const {server} = await start(page, 1280);
+  server.gate = url => isWhole(url) ? 'cut' : null;
+  await openScreen(page, 'library');
+  await expect(list(page)).toContainText('업무 자료를 불러오지 못했어요', {timeout: 10000});
+  server.gate = null;
+  await list(page).locator('[data-lu-first-retry]').click();
+  await whole(page);
+  await expect(folderRow(page, '가상 자료 폴더 1')).toBeVisible();
+});
+
+// 이 몫만으로 첫 모양이 정해지지 않으면 전처럼 다 받은 뒤 한 번에 그린다.
+for (const [name, options] of [['폴더 연결을 함께 못 읽는 서버', {oldServer: true}], ['사업영역 묶기', {group: 'project'}], ['폴더 밖 자료가 한 쪽을 넘음', {loose: 260}]]) {
+  test(`업무 자료: ${name}이면 덜 온 모양을 보이지 않는다`, async ({page}) => {
+    const all = gate(), {server, errors} = await start(page, 1280, {...options, hold: url => isWhole(url) ? all.wait : null});
+    await openScreen(page, 'library');
+    // 붙든 쪽 말고 모든 답이 온 뒤에도 화면은 열리지 않는다.
+    await expect.poll(() => server.asked.filter(a => isWhole({pathname: a.path, search: a.search})).length).toBe(6);
+    await expect.poll(() => server.pending === 6 && Date.now() - server.last > 500).toBe(true);
+    await expect(page.locator('#libraryView')).toBeHidden();
+    all.go();
+    await expect(page.locator('#libraryView')).toBeVisible();
+    expect((await counts(page)).length).toBeGreaterThan(0); // 처음 보일 때부터 다 센 모양
+    expect(errors).toEqual([]);
+  });
+}
+
+// ── 드라이브 ──
+const FILES = {files_last: [{od: 'od1'}, {gd: 'gd2'}], files_two: {pc: {fold: true, wide: true}}};
+const paneRows = () => { const lists = [...document.querySelectorAll('#filesView [data-fx-list]')].filter(el => el.getClientRects().length); return lists.length === 2 && lists.every(el => el.querySelector('[data-fx-row]')); };
+test('드라이브: 두 칸 모두 누른 뒤 한 번의 답으로 보이고, 같은 폴더를 두 번 묻지 않는다', async ({page}) => {
+  await trackSteps(page);
+  const {server, errors} = await start(page, 1280, {files: FILES});
+  const got = await stepsUntil(page, () => openScreen(page, 'files'), paneRows);
+  console.log(`FIRST_OPEN files ${JSON.stringify(got)}`);
+  expect(got.steps).toBe(1);
+  const asked = server.asked.filter(a => /app_cloud_(list_page|trail)$/.test(a.path)).map(a => `${a.path.slice(13)} ${JSON.stringify(a.body)}`);
+  expect(new Set(asked).size).toBe(asked.length);
+  expect(errors).toEqual([]);
+});
+
+test('드라이브: 연결 상태는 켠 뒤 먼저 한 번만 물어 두고, 처음 열 때 그 답을 쓴다', async ({page}) => {
+  const status = a => a.path === '/functions/v1/cloud-files' && a.body?.action === 'status', held = gate();
+  const {server, errors} = await start(page, 1280, {files: FILES});
+  // 미리 열기 없이 그 물음 하나만: 앱이 쓰는 그 함수를 바로 부른다(언제 묻는지는 open-ahead.test.mjs).
+  expect(await page.evaluate(async () => (await import('/app/files-first.mjs')).askStatusAhead(window.KPTURuntime))).toBe(true);
+  await expect.poll(() => server.asked.filter(status).length).toBe(1);
+  await expect.poll(() => server.pending).toBe(0);
+  server.gate = (url, body) => body?.action === 'status' ? held.wait : null; // 또 물으면 답이 없다
+  await openScreen(page, 'files');
+  await page.waitForFunction(paneRows);
+  expect(server.asked.filter(status).length).toBe(1);
+  expect(errors).toEqual([]);
+});
+
+test('드라이브: 답 없는 내 PC 문은 첫 그림을 붙들지 않고, 늦게 답해도 다른 줄을 밀지 않는다', async ({browser}) => {
+  const context = await browser.newContext({userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36'}), page = await context.newPage();
+  await page.addInitScript(() => {
+    const ask = navigator.permissions.query.bind(navigator.permissions), real = window.fetch;
+    navigator.permissions.query = q => q.name === 'loopback-network' ? Promise.resolve({state: 'granted'}) : ask(q);
+    let open; const door = new Promise(go => { open = go; }); window.__DOOR__ = () => open();
+    window.fetch = (url, o) => !String(url).startsWith('http://127.0.0.1:4762') ? real(url, o) : door.then(() => new Response(JSON.stringify(/hello/.test(url) ? {app: 'basket-pc', version: '0.9.9', door: 1, can: ['list']} : /drives/.test(url) ? {drives: [{path: 'C:\\', name: '가상 디스크'}]} : {}), {status: 200, headers: {'content-type': 'application/json'}}));
+  });
+  await start(page, 1280, {files: {files_two: {pc: {fold: false, wide: false}}}});
+  await openScreen(page, 'files');
+  await page.waitForFunction(() => document.querySelector('#filesView [data-fx-list] [data-fx-row]')?.getClientRects().length, null, {timeout: 1400});
+  const at = () => page.evaluate(() => [...document.querySelectorAll('#filesView [data-fx-list] [data-fx-row], #filesView [data-fx-srcs] button, #appView [data-fx-srcs] button')].map(el => { const r = el.getBoundingClientRect(); return `${Math.round(r.left)},${Math.round(r.top)}`; }));
+  const before = await at();
+  await page.evaluate(() => window.__DOOR__());
+  await expect(page.locator('[data-fx-src="pc"]')).toHaveAttribute('aria-pressed', 'true');
+  expect(await at()).toEqual(before);
+  await context.close();
+});

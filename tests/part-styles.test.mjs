@@ -85,7 +85,7 @@ const KNOWN = {
   'library-upload.css': {
     'library-drop.js': {routes: ['library']}, 'library-html-view.js': {routes: ['library']}, 'library-note-read.js': {routes: ['library']}, // 요청 4420: 업무 자료 오른쪽 칸 노트 읽기(library-notes.js가 자료실 화면 안에서만 불러 그린다)
     'library-tree.js': {routes: ['library'], why: '자료실 나무 줄 그리기(다른 화면은 이 파일의 계산 함수만 씀)'},
-    'library-two-pane.js': {routes: ['library']},
+    'library-two-pane.js': {routes: ['library']}, 'library-recent.js': {routes: ['library'], why: '최근 올린 파일 칸(library-upload.js에서 떼어 냄, 자료실에서만 그림)'},
     'library-drive-line.js': {routes: ['library'], why: '자료실 위 드라이브 저장 위치 한 줄(S69-20)·[앱 폴더 모으기](S69-22) — library-upload.js가 자료실에서만 붙임'},
     // S69-62: 폴더 고르기가 folder-dest-sheet.js로 옮겨 library-move-picker.js(부품)를 더는 import하지 않는 자료실 화면 모듈들.
     'library-folders.js': {routes: ['library']}, 'library-sort.js': {routes: ['library']}, 'library-upload.js': {routes: ['library']},

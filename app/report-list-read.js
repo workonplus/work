@@ -20,7 +20,7 @@ const TEXT_CHUNK=40;
 // 사업 보고는 번호(id)까지 순서에 넣어 1,000줄씩 이어 읽는다(같은 일시가 쪽 경계에서 겹치거나 빠지지 않게).
 const paged=(table,fields,order)=>(ws,offset)=>`/rest/v1/${table}?workspace_id=eq.${encodeURIComponent(ws)}&select=${fields},${markField(table)}&${order},id.asc&limit=1000&offset=${offset}`;
 addLists({
-  documents:{table:'app_documents',key:'id',page:1000,lanes:3,first:paged('app_documents',DOCUMENT_LIST_FIELDS,DOCUMENT_ORDER),order:[['document_date','time','desc.nullslast'],['created_at','time','desc'],['id','text']]},
+  documents:{table:'app_documents',key:'id',page:1000,lanes:5,first:paged('app_documents',DOCUMENT_LIST_FIELDS,DOCUMENT_ORDER),order:[['document_date','time','desc.nullslast'],['created_at','time','desc'],['id','text']]},
   meetings:{table:'app_meetings',key:'id',page:1000,first:paged('app_meetings',MEETING_LIST_FIELDS,MEETING_ORDER),order:[['meeting_at','time','desc'],['id','text']]},
   spaces:{table:'app_spaces',key:'id',first:ws=>`/rest/v1/app_spaces?workspace_id=eq.${encodeURIComponent(ws)}&select=*,${markField('app_spaces')}&${SPACE_ORDER}`,order:[['sort_order','number'],['created_at','time']]},
 });
