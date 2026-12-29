@@ -195,12 +195,13 @@ test('드라이브: 연결 상태는 켠 뒤 먼저 한 번만 물어 두고, �
 });
 
 // 먼저 물어 둔 답이 쓸 수 없어도(옛 판 서버의 빈 답·끝내 안 옴·망 끊김) 나무의 저장소 상자는 반드시 그려진다 — 그 답을 그대로 쓰면 '연결된 저장소 없음'으로 굳었다.
-for (const width of [1280, 412]) for (const how of ['다른 모양', '안 옴', '끊김']) {
+for (const width of [1280, 412]) for (const how of ['다른 모양', '연결 없음', '안 옴', '끊김']) {
   test(`드라이브: 먼저 물어 둔 연결 상태가 ${how}이면 새로 물어 나무와 저장소 상자를 그린다 ${width}`, async ({page}) => {
     const held = gate(), {server, errors} = await start(page, width, {files: {files_last: [{od: 'od1'}]}});
     let asks = 0;
     const once = value => asks++ ? null : value;
     if (how === '다른 모양') server.slow({statusAs: () => once({ok: true})});
+    else if (how === '연결 없음') server.slow({statusAs: () => once({od: {connected: false}, gd: {connected: false}})}); // 묻고 나서 연결함
     else server.gate = (url, body) => body?.action === 'status' ? once(how === '안 옴' ? held.wait : 'cut') : null;
     expect(await page.evaluate(async () => (await import('/app/files-first.mjs')).askStatusAhead(window.KPTURuntime))).toBe(true);
     await expect.poll(() => asks).toBe(1);

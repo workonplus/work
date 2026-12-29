@@ -24,8 +24,10 @@ export const waitUpTo = (job, ms) => { let timer; return Promise.race([Promise.r
 // 연결 상태로 읽을 수 있는 답인가: 저장소 하나라도 연결 여부를 말한다. 빈 답·다른 모양(옛 판 서버, 잠깐 다른 것이 답함)을 그대로 쓰면 '연결된 저장소 없음'으로 굳어 나무에 상자가 하나도 안 그려진다.
 export const saysLinks = d => ['od', 'gd'].some(name => typeof d?.[name]?.connected === 'boolean');
 /** 첫 열기의 연결 상태: 먼저 물어 둔 답이 쓸 만하면 그것, 아니면(없음·실패·다른 모양) 바로 ask()로 새로 묻는다. EARLY_WAIT_MS 안에 안 오면 함께 묻고 먼저 온 쓸 만한 답을 쓴다. */
+// 먼저 온 답이 '아무 저장소도 연결 안 됨'이면 믿지 않고 새로 묻는다: 그 사이 연결했을 수 있고, 그대로 쓰면 저장소가 하나도 없는 화면으로 굳는다.
+const someLinked = d => ['od', 'gd'].some(name => d?.[name]?.connected === true);
 export async function firstStatus(rt, ask, wait = EARLY_WAIT_MS) {
-  const early = takeStatus(rt)?.then(d => saysLinks(d) ? d : null, () => null);
+  const early = takeStatus(rt)?.then(d => someLinked(d) ? d : null, () => null);
   if (!early) return ask();
   const got = await Promise.race([early, waitUpTo(early, wait)]);
   if (got) return got;

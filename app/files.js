@@ -5463,10 +5463,13 @@ async function enter(force = false) {
   // prime이 오래전 일이면 전처럼 새로 읽는다(view-loader.js justLoaded = 불러오기 바로 뒤 차례만).
   if (force || !(!state.status || window.KPTUViewLoader?.justLoaded?.('files'))) { primed.clear(); primedTrail.clear(); lookLoad(); }
   if (entering && !force) return entering;
+  // 방금 연결 상태를 못 읽었으면 그 실패를 그대로 그린다 — 보인 뒤 또 물어 모양이 바뀌지 않게([다시]·다음 들어오기에는 새로 묻는다).
+  const failedNow = !state.status && !!state.statusFailed && !!window.KPTUViewLoader?.justLoaded?.('files');
   entering = (async () => {
     // [새로 고침](force)만 지금 모양을 둔 채 다시 받는다. 처음 들어올 때는 받은 뒤 한 번 그린다(기본 모양을 먼저 그리지 않음).
     if (force) await Promise.all([loadStatus(), phone.hello(), pc.usable ? pc.hello({auto: true}) : null]);
-    else if (!state.status && !(state.statusFailed && window.KPTUViewLoader?.justLoaded?.('files'))) await prime(); // 방금 못 읽었으면 그 실패를 그대로 그린다 — 보인 뒤 또 물어 모양이 바뀌지 않게([다시]·다음 들어오기에는 새로 묻는다)
+    else if (failedNow) { /* 아래에서 실패 줄을 그린다 */ }
+    else if (!state.status) await prime();
     const place = whereOf(window.KPTURouter?.place?.('files') || {});
     const first = onSources(), a = state.panes[0], jobs = []; // 두 칸의 목록은 함께 읽는다(전에는 왼쪽을 다 받은 뒤에야 오른쪽을 물었다)
     if (!a.where && first.length) {

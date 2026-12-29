@@ -53,7 +53,7 @@ test('첫 열기의 연결 상태: 쓸 만한 답만 그대로 쓰고, 빈 답·
   const good = {od: {connected: true}, gd: {connected: false}}, fresh = {od: {connected: false}, gd: {connected: true}};
   const run = async (reply, ask = async () => fresh) => { let asked = 0; const rt = rtOf('u', reply); askStatusAhead(rt); return [await firstStatus(rt, () => { asked++; return ask(); }, 30).catch(e => e.message), asked]; };
   assert.deepEqual(await run(async () => good), [good, 0]);
-  for (const odd of [{}, [], null, 'x', {ok: true}, {od: 1}]) assert.deepEqual(await run(async () => odd), [fresh, 1], JSON.stringify(odd));
+  for (const odd of [{}, [], null, 'x', {ok: true}, {od: 1}, {od: {connected: false}, gd: {connected: false}}]) assert.deepEqual(await run(async () => odd), [fresh, 1], JSON.stringify(odd));
   assert.deepEqual(await run(async () => { throw Error('x'); }), [fresh, 1]);
   assert.deepEqual(await run(() => new Promise(() => {})), [fresh, 1], '끝내 안 옴');
   const late = () => new Promise(go => setTimeout(go, 60, good));
