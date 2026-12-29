@@ -18,6 +18,8 @@ const PAGE = 1000, CHUNK = 80;
 export const NOTE_TAG = '노트';
 export const NEW_NOTE_LABEL = '새 노트';
 export const NOTE_VIEW_LABEL = '노트에서 보기';
+// 자료 줄·노트 줄이 함께 쓰는 [전체 이름 보기] 꺾쇠. 이름이 안 잘린 줄은 자리만 차지해 날짜 세로줄을 맞춘다(id는 이스케이프한 값).
+export const nameExpandHtml = id => `<button class="icon-btn lu-expand" type="button" hidden aria-expanded="false" aria-label="전체 이름 보기" data-lu-expand="${id}"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
 
 // 업무 메모 거울 폴더 줄(표시가 있는 노트 폴더). 비어 있으면 업무 자료에 섞일 노트도 없다.
 export const workFolderRows = async (api, workspace) => api(`/rest/v1/app_note_folders?workspace_id=eq.${enc(workspace)}&record_role=in.(work_root,work)&select=id,parent_id,name,record_role,record_ref`);
@@ -64,7 +66,7 @@ export function createLibraryNotes({api, esc, workspace, render, folders, rt = g
   // drag: 끌 수 있는 화면이면 파일 줄과 같은 draggable 표시(마우스 HTML 끌기, library-folders.js dragFrom이 본다). LIBDRAG112.
   function rowHtml(d, {picking = false, drag = false} = {}) {
     const raw = esc(d.title), date = esc(noteRowDate(d.updated_at));
-    return `<article ${drag ? 'draggable="true" ' : ''}class="lu-row lu-row-note${picking ? ' lu-row-picking' : ''}" role="button" tabindex="0" data-lu-note="${esc(d.id)}"><span class="lu-file-kind" data-lu-kind="note" aria-hidden="true">${iconSvg('doc', {size: 14})}</span><span class="lu-row-tag"><span class="doc-category-tag lu-note-tag">${NOTE_TAG}</span></span><h3 class="lu-row-title">${raw}</h3>${date ? `<span class="lu-row-date">${date}</span>` : ''}${rowDotsShown({touchPath: true}) ? `<button class="icon-btn lu-more-trigger" type="button" aria-label="노트 관리: ${raw}" aria-expanded="false" aria-controls="luMorePanel" data-lu-menu="${esc(d.id)}"><span class="more-dots" aria-hidden="true">⋯</span></button>` : ''}</article>`;
+    return `<article ${drag ? 'draggable="true" ' : ''}class="lu-row lu-row-note${picking ? ' lu-row-picking' : ''}" role="button" tabindex="0" data-lu-note="${esc(d.id)}"><span class="lu-file-kind" data-lu-kind="note" aria-hidden="true">${iconSvg('doc', {size: 14})}</span><span class="lu-row-tag"><span class="doc-category-tag lu-note-tag">${NOTE_TAG}</span></span><h3 class="lu-row-title">${raw}</h3>${date ? `<span class="lu-row-date">${date}</span>` : ''}${nameExpandHtml(esc(d.id))}${rowDotsShown({touchPath: true}) ? `<button class="icon-btn lu-more-trigger" type="button" aria-label="노트 관리: ${raw}" aria-expanded="false" aria-controls="luMorePanel" data-lu-menu="${esc(d.id)}"><span class="more-dots" aria-hidden="true">⋯</span></button>` : ''}</article>`;
   }
   const LABEL = {goto: GOTO_FOLDER_LABEL, open: MENU_WORDS.open, rename: MENU_WORDS.rename, move: MENU_WORDS.moveToFolder, view: NOTE_VIEW_LABEL, delete: MENU_WORDS.delete};
   function menuHtml(id, {goFolder = false} = {}) {

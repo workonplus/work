@@ -96,7 +96,7 @@ import {setFolderOrderLook, photoFolderRows, photoFolderTrail, photoSubfolders, 
 import {notify, askConfirm} from './small-notice.js';
 import {askChoice} from './ask-pick.js';
 import {quickAct, freshRead} from './quick-act.js';
-import {createPhotoMoves} from './photo-moves.js'; // 여러 장 옮기기·폴더 삭제·구글 드라이브 폴더 쓰기
+import {createPhotoMoves, odFolderPhotos, gdFolderPhotos} from './photo-moves.js'; // 여러 장 옮기기·폴더 삭제·구글 드라이브 폴더 쓰기 · 폴더 사진 읽기
 import {viewPrefs, validValue} from './view-prefs.js';
 import {registerScreenFind, toolsBox, finderOf, screenFind, refreshScreenFind} from './screen-find.js';
 import {readDeviceSources, deviceSourcesPref} from './photo-sources-device.js';
@@ -3195,6 +3195,14 @@ function loadFolder(id) {
   })();
   return fLoading;
 }
+// 보던 폴더 사진을 둔 채 뒤에서 다시 읽어 바꾼다(photo-moves.js — 못 옮긴 사진·다른 기기에서 먼저 바뀐 사진). 못 읽으면 보던 것 그대로.
+async function rereadFolder() {
+  const id = fFor, o = owner, token = fToken, want = fItems.length;
+  if (id === null || fLoading) return;
+  const got = await freshRead(() => odFolderPhotos(rt, id, want, sort)).catch(() => null);
+  if (!got || o !== owner || fToken !== token || fFor !== id || fLoading) return;
+  moves.forgot.od(id); fItems = got.list; fNext = got.cursor; fEnded = !got.cursor;
+}
 // PHOTO-폴더스위치(요청함 10/31 11:04, 시안 확정): 폴더 줄 [📁 이름 · (같은 이름이면 위치) | 장수 | 스위치]. 켜짐(색 칠함) = 그 폴더 사진이
 // [사진]·[달력]·앨범·★ 어디에나 보임, 꺼짐(색 없음, 줄 흐림) = 어디에도 안 보임. 이름을 누르면 지금처럼 폴더 안으로. 상태는 서버(app_onedrive_folders.enabled).
 // 스위치는 원드라이브 전체 보기(tree.whole, 서버 새 판)일 때만. 같은 이름 위치 이름은 renderFolders가 places에 둔다.
@@ -3882,9 +3890,9 @@ const moves = createPhotoMoves({rt, body, max:SELECT_MAX, undoMs:UNDO_MS, owner:
   draw:() => { if (tab === 'folders') renderFolders(); else if (tab === 'albums') renderAlbums(); else if (tab === 'all' || tab === 'calendar') render(); },
   resetLists:({keep}) => { if (!keep) { resetList(); aFor = null; } calData.clear(); },
   od:{tree:() => tree, at:() => at, setAt:id => { at = id; }, open:() => tab === 'folders' && gdAt === null && pAt === null, key:() => fFor, items:() => fItems, setItems:list => { fItems = list; },
-    forget:() => { fFor = null; fItems = []; }, loadTree:() => loadTree(true)},
+    forget:() => { fFor = null; fItems = []; }, reread:rereadFolder, loadTree:() => loadTree(true)},
   gd:{levels:gdLevels, opened:gdOpen, tree:() => gdTree(), at:() => gdAt, setAt:id => { gdAt = id; }, wide:() => treeWide(), usable:() => gdUsable(), open:() => tab === 'folders' && gdAt !== null,
-    key:() => gdFFor, items:() => gdFItems, setItems:list => { gdFItems = list; }, forget:() => { gdFFor = null; gdFItems = []; }, targets:() => gdTargets(), load:parent => gdLoadLevel(parent, true),
+    key:() => gdFFor, items:() => gdFItems, setItems:list => { gdFItems = list; }, forget:() => { gdFFor = null; gdFItems = []; }, reread:gdRereadFolder, targets:() => gdTargets(), load:parent => gdLoadLevel(parent, true),
     problem:gdProblemFrom, patch:gdPatch, drop:gdDrop, trashNote:'드라이브 휴지통에서 30일 안에 되살릴 수 있어요', folderOff:() => { gd = {...gd, foldersOn:Math.max(0, gd.foldersOn - 1)}; }}});
 const {movePhotos, gdMovePicked, deleteFolder, gdTrashFolder} = moves;
 function folderClick(b) {
@@ -4070,29 +4078,22 @@ function renderGdFolderNow() {
   syncFolderLayer();
   paintGdFolderGrid();
 }
-// 그 폴더 사진: 켠 폴더 사진 목록(서버 list)에서 그 폴더 것만(300장씩, 20쪽까지).
+// 그 폴더 사진: 켠 폴더 사진 목록(서버 list)에서 그 폴더 것만(읽기는 photo-moves.js gdFolderPhotos).
+async function gdRereadFolder() { // 원드라이브 rereadFolder와 같음
+  const id = gdFFor, o = owner, alive = () => o === owner && gdFFor === id && !gdFLoading;
+  if (id === null || !alive()) return;
+  const got = await freshRead(() => gdFolderPhotos(rt, id, alive)).catch(() => null);
+  if (got && alive()) { moves.forgot.gd(id); gdFItems = got.sort(sortCompare(sort)); }
+}
 function gdLoadFolderPhotos(id) {
   if (gdFFor === id && gdFLoading) return gdFLoading;
   gdFFor = id; gdFItems = []; gdFFailed = '';
   const o = owner, token = {};
   moves.forgot.gd(id);
   gdFLoading = token;
-  const read = async () => { // 옮기는 중이면 다 들어간 뒤에, 읽는 사이 또 옮겼으면 처음부터 다시(freshRead)
-      const out = [];
-      let before = null;
-      for (let guard = 0; guard < 20; guard++) {
-        const page = await gdList(rt, {before, limit:300});
-        if (o !== owner || gdFLoading !== token) return null;
-        const got = (Array.isArray(page?.items) ? page.items : []).map(gdriveToItem).filter(Boolean);
-        out.push(...got.filter(x => x.folder === id));
-        if (page?.more !== true || !got.length) break;
-        before = gdriveBefore(got[got.length - 1]);
-      }
-      return out;
-  };
   const job = (async () => {
     try {
-      const out = await freshRead(read);
+      const out = await freshRead(() => gdFolderPhotos(rt, id, () => o === owner && gdFLoading === token)); // 옮기는 중이면 다 들어간 뒤에, 읽는 사이 또 옮겼으면 처음부터 다시
       if (!out || o !== owner || gdFLoading !== token || gdFFor !== id) return;
       gdFItems = out.sort(sortCompare(sort));
     } catch (error) { if (o === owner && gdFLoading === token) { gdFFailed = gdriveErrorText(error); gdProblemFrom(error); } }

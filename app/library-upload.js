@@ -36,7 +36,7 @@ import {DOCUMENT_TRASH_KIND,DOCUMENT_TRASH_KEY,TRASH_STATE} from './project-tras
 import {isLibraryPhoto,hydrateLibraryThumbs} from './library-photo.js';
 import {isPictureDoc} from './photo-fold-model.mjs'; // LIB-사진숨김: 묶음 안 사진은 줄에서 빼고 끝에 '사진 n'
 import {photoToggleHtml,photoTilesHtml,bindPhotoTileMenus} from './photo-fold.js';
-import {createLibraryNotes,workFolderRows} from './library-notes.js'; // WORKNOTE PR-3(요청 4393): 업무 메모 노트 줄(읽기·줄·메뉴·동작 — 그리기는 여기 하나)
+import {createLibraryNotes,workFolderRows,nameExpandHtml} from './library-notes.js'; // WORKNOTE PR-3(요청 4393): 업무 메모 노트 줄(읽기·줄·메뉴·동작 — 그리기는 여기 하나)
 import {GOTO_FOLDER_LABEL,flashRow} from './goto-folder.mjs'; // LIB-최근폴더로가기(S61-12): 메뉴 맨 위 [폴더로 가기]
 import {foldPhotoSets,isPhotoSet,photoMeetingChunks} from './library-photoset.mjs';
 import {twinPlan,withTwins} from './library-twins.mjs';
@@ -78,8 +78,8 @@ import {fileLine,bindDropTarget} from './meeting-compact.js';
 import {visibleEntries,entryState,deleteLabel,isKept} from './library-prev-model.mjs';
 import {isInside,hasChildFolders} from './weekly-save-folder-model.mjs'; // S70-11: 주간보고 저장 폴더 메뉴 줄을 보일 곳
 import {weeklyRoleOf,documentCategories,topDocumentCategories,orderedDocumentCategories,categoryOf,topCategoryOf,categoryLabel,categoryOptions,categoryTag,loadDocumentCategories,subcategoriesOf,categoryParent,categoryLeaf} from './document-categories.js';
-import {renameBody,undoSnapshot,undoBody,rowMatches,fileNameShown} from './library-rename.js';
-import {markRenameHost,openRenameEditor} from './file-rename.js';
+import {renameBody,undoSnapshot,undoBody,rowMatches,fileNameShown,createNameHold,carryNameBox} from './library-rename.js';
+import {markRenameHost,openRenameEditor,openRename} from './file-rename.js';
 import {mountCategoryEditor} from './document-category-editor.js';
 import {startAutoTextRead} from './document-text-read.js';
 import {fillLibraryDocument,keptFields,originAfterEdit,autoTidyLibrary,reclassifyLibraryDocument} from './library-ai-fill.js';
@@ -999,7 +999,7 @@ function luPhotoTail(node,photos){
   const setRows=open&&sets.length?`<div class="lu-photo-sets">${sets.map(d=>luDragRowHtml(d,node)).join('')}</div>`:'';
   return `<div class="lu-photo-fold" data-lu-photo-fold="${luEsc(key)}">${photoToggleHtml(luPhotoCount(photos),{open,attrs:` data-lu-photos="${luEsc(key)}"`})}${setRows}${open&&tiles.length?photoTilesHtml(tiles,t=>({attrs:` data-lu-document="${luEsc(t.id)}"`,menu:menu(t),lead:pick(t)}),{label:'사진'}):''}</div>`;
 }
-function luRowHtml(d,node){if(isPhotoSet(d))return luPhotoSetRowHtml(d);const sameTag=luGroupBy==='category'&&node?.category!==undefined&&node.category===categoryOf(d.category),raw=luEsc(d.title||d.file_name||'파일'),view=luPhone()?luDisplayName(d):{name:d.title||d.file_name||'파일',date:luDisplayName(d).date},date=luEsc(view.date),upload=view.date?'':luEsc(luUploadDate(d));return `<article class="lu-row${luPick.items?' lu-row-picking':''}${isLibraryPhoto(d)?' lu-row-photo':''}" role="button" tabindex="0"${luPick.items?' data-press="off"':''} data-lu-document="${luEsc(d.id)}"${sameTag?' data-lu-notag':''}${isNewUpload(d)?' data-lu-new':''}>${luPick.items?`<input type="checkbox" class="lu-pick" data-lu-pick="${luEsc(d.id)}" aria-label="선택: ${raw}"${luPick.items.has(d.id)?' checked':''}>`:''}${(k=>`<span class="lu-file-kind" data-lu-kind="${luKindKey(k)}">${k}</span>`)(luFileKind(d.file_name,d.mime_type))}${isLibraryPhoto(d)?`<span class="lu-thumb" data-lu-thumb="${luEsc(d.id)}" aria-hidden="true"></span>`:''}${sameTag?'':`<span class="lu-row-tag">${categoryTag(d.category)}</span>`}<h3 class="lu-row-title">${luEsc(view.name)}</h3>${date?`<span class="lu-row-date">${date}</span>`:upload?`<span class="lu-row-date lu-row-date-upload">${upload}<small> 올림</small></span>`:''}<button class="icon-btn lu-expand" type="button" hidden aria-expanded="false" aria-label="전체 이름 보기" data-lu-expand="${luEsc(d.id)}"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><!--lu-tail-->${rowDotsShown({touchPath:true})?`<button class="icon-btn lu-more-trigger" type="button" aria-label="자료 관리: ${raw}" aria-expanded="false" aria-controls="luMorePanel" data-lu-menu="${luEsc(d.id)}"><span class="more-dots" aria-hidden="true">⋯</span></button>`:''}</article>`}
+function luRowHtml(d,node){if(isPhotoSet(d))return luPhotoSetRowHtml(d);const sameTag=luGroupBy==='category'&&node?.category!==undefined&&node.category===categoryOf(d.category),raw=luEsc(d.title||d.file_name||'파일'),view=luPhone()?luDisplayName(d):{name:d.title||d.file_name||'파일',date:luDisplayName(d).date},date=luEsc(view.date),upload=view.date?'':luEsc(luUploadDate(d));return `<article class="lu-row${luPick.items?' lu-row-picking':''}${isLibraryPhoto(d)?' lu-row-photo':''}" role="button" tabindex="0"${luPick.items?' data-press="off"':''} data-lu-document="${luEsc(d.id)}"${sameTag?' data-lu-notag':''}${isNewUpload(d)?' data-lu-new':''}>${luPick.items?`<input type="checkbox" class="lu-pick" data-lu-pick="${luEsc(d.id)}" aria-label="선택: ${raw}"${luPick.items.has(d.id)?' checked':''}>`:''}${(k=>`<span class="lu-file-kind" data-lu-kind="${luKindKey(k)}">${k}</span>`)(luFileKind(d.file_name,d.mime_type))}${isLibraryPhoto(d)?`<span class="lu-thumb" data-lu-thumb="${luEsc(d.id)}" aria-hidden="true"></span>`:''}${sameTag?'':`<span class="lu-row-tag">${categoryTag(d.category)}</span>`}<h3 class="lu-row-title">${luEsc(view.name)}</h3>${date?`<span class="lu-row-date">${date}</span>`:upload?`<span class="lu-row-date lu-row-date-upload">${upload}<small> 올림</small></span>`:''}${nameExpandHtml(luEsc(d.id))}<!--lu-tail-->${rowDotsShown({touchPath:true})?`<button class="icon-btn lu-more-trigger" type="button" aria-label="자료 관리: ${raw}" aria-expanded="false" aria-controls="luMorePanel" data-lu-menu="${luEsc(d.id)}"><span class="more-dots" aria-hidden="true">⋯</span></button>`:''}</article>`}
 // UI-PC자료실 C: 검색어가 있을 때 꺼 둔 분류에 걸린 자료 수를 목록 아래에 작게 알리고, [켜기]로 그 분류만 켠다.
 function luOffHint(hidden){if(!hidden.length)return '';const names=[...new Set(hidden.map(d=>topCategoryOf(d.category)))];return `<p class="lu-off-hint" role="status">${luEsc(names.join('·'))} 분류 ${hidden.length}건은 꺼져 있어요 <button type="button" class="lu-off-show" data-lu-show-off="${luEsc(JSON.stringify(names))}">켜기</button></p>`}
 // LIB-토글트리 ②(docs/design/library-tree.md 5절): 목록은 토글 안 토글. 상태 주인은 이 모듈, 그리기는 luRenderLibrary 하나.
@@ -1319,11 +1319,10 @@ document.addEventListener('click',e=>{const b=e.target.closest?.('#libraryPath [
 // STAB110a(이슈 4292·4297): 자료실은 처음 열 때 필요한 자료(자료·폴더·분류 목록·화면 기억·받는 폴더)를 다 받은 뒤 한 번에 그린다(luInit).
 // 전에는 그 사이 먼저 끝난 읽기(화면 기억·받는 폴더)가 목록·[분류 ▾] 단추를 미리 그려, 단추 글자는 보이는데 누르기는 아직 붙지 않은
 // 순간이 있었다(그때 누르면 창이 안 열림). 다 받기 전에 온 그리기 부탁은 버리고, luInit 끝의 그리기 한 번이 최종 모양을 그린다.
-// 이름 칸(자료·노트·폴더)을 쓰는 동안 뒤에서 온 다시 그리기는 그 칸이 닫힐 때까지 미룬다 — 목록을 새로 쓰면 쓰던 이름이 말없이 사라졌다. 이 칸들은 바깥을 누르면 닫히므로 사람이 하는 일은 막지 않는다.
-let luHeldRender=false;
-const luNaming=card=>!!card?.querySelector('.lu-rename-input,.lu-folder-rename');
-window.addEventListener('kptu:library-name-closed',()=>{if(!luHeldRender)return;luHeldRender=false;queueMicrotask(luRenderLibrary)}); // 이름 칸 셋(자료·노트·폴더)의 finish가 알린다
-function luRenderLibrary(){if(!luBooted)return;const card=document.querySelector('#libraryListCard');if(luNaming(card)){luHeldRender=true;return}return card?ftKeepPlace(card,luRenderLibraryNow):luRenderLibraryNow()}
+// 이름 칸(자료·노트·폴더·파일 이름 공용 칸)을 쓰는 동안 뒤에서 온 다시 그리기는 그 칸이 닫힐 때까지 미룬다(판정은 library-rename.js) — 목록을 새로 쓰면 쓰던 이름이 말없이 사라졌다.
+// 앞의 셋은 바깥을 누르면 닫힌다. 파일 이름 칸([저장]·[취소]가 있는 칸)은 안 닫히므로 초점이 칸 안일 때만 미루고, 그 밖의 그리기(찾기·삭제·선택·접기 등 사람이 한 일)는 바로 그리면서 쓰던 칸을 새 줄로 옮긴다.
+const luHoldRender=createNameHold({card:()=>document.querySelector('#libraryListCard'),render:()=>luRenderLibrary(),boxes:'.lu-rename-input,.lu-folder-rename',shared:'.fr-box'});
+function luRenderLibrary(){if(!luBooted)return;if(luHoldRender())return;const card=document.querySelector('#libraryListCard');return card?ftKeepPlace(card,()=>carryNameBox(card,openRename,luRenderLibraryNow)):luRenderLibraryNow()}
 // 요청 5422: luPart = 첫 화면에 보이는 몫만 먼저 받은 동안의 자료(library-first.mjs) — {loose, recent, items, failed}. 다 오면 null. 그리기는 여기 하나 그대로이고, 이 값이 있으면 개수를 비우고
 // 펼친 폴더 안은 기다림 줄로 둔다. 찾기·거르기·들어가기처럼 전부가 있어야 맞는 모양은 다 올 때까지 기다림이다(덜 온 목록을 전부로 보이지 않게).
 let luPart=null,luWhole=Promise.resolve();
