@@ -7,6 +7,7 @@ import {folderCountOf, buildTree} from '../app/library-tree.js';
 import {paneRows, paneContent} from '../app/library-two-pane.js';
 import {askStatusAhead, takeStatus, firstStatus, waitUpTo, STATUS_HOLD_MS} from '../app/files-first.mjs';
 import {startAhead, EARLY_MS} from '../app/open-ahead.mjs';
+import {seedFeatures} from '../app/my-features.js';
 
 const L = 'app_library_folder_items', doc = (id, folder, extra = {}) => ({id, title: id, file_name: id + '.pdf', created_at: '2026-12-01T00:00:00Z', [L]: folder ? {folder_id: folder} : null, ...extra});
 test('물음은 늘 몇 줄까지인지 정해져 있고, 폴더 밖은 연결이 없는 줄만 묻는다', () => {
@@ -67,10 +68,11 @@ test('답 없는 문은 정한 만큼만 기다리고, 답이 오면 바로 간�
   assert.ok(Date.now() - at < 2000);
 });
 test('켠 뒤 그 물음 하나를 화면 미리 열기보다 먼저 보낸다 — 잠금을 모르거나 기능이 없거나 데이터 아끼기면 보내지 않는다', async () => {
-  const run = async ({features = ['full_app'], lock = {features: []}, saveData = false, user}) => {
+  const run = async ({features = ['full_app'], lock = {features: []}, saveData = false, known = true, user}) => {
     const asked = [], win = {addEventListener() {}, setTimeout, performance, navigator: {connection: {saveData}}, dispatchEvent() {}, document: {visibilityState: 'visible', addEventListener() {}}, KPTURouter: {current: 'home'},
       KPTUFeatureLock: {settings: () => lock, locked: () => false}, KPTUViewLoader: {isLoaded: () => false, ahead: {need: () => 'full_app', busy: () => [], load: async () => ({ok: true})}}};
-    win.KPTURuntime = {...rtOf(user, async (path, o) => { if (/cloud-files/.test(path)) { asked.push(o.body.action); return {}; } return features; }), turns: null, quiet: async () => {}, setTurns() { this.turns = {lastAt: () => Date.now(), ahead() {}, front() {}}; return this.turns; }};
+    win.KPTURuntime = {...rtOf(user, async (path, o) => { if (/cloud-files/.test(path)) { asked.push(o.body.action); return {}; } asked.push('기능 목록'); return features; }), turns: null, quiet: async () => {}, setTurns() { this.turns = {lastAt: () => Date.now(), ahead() {}, front() {}}; return this.turns; }};
+    if (known) seedFeatures(features, win.KPTURuntime); // 시작 때 받은 답
     startAhead(win, {first: 60000}); await new Promise(r => setTimeout(r, EARLY_MS * 1.6)); takeStatus(win.KPTURuntime);
     return asked;
   };
@@ -78,4 +80,5 @@ test('켠 뒤 그 물음 하나를 화면 미리 열기보다 먼저 보낸다 �
   assert.deepEqual(await run({user: 'e2', lock: null}), []);
   assert.deepEqual(await run({user: 'e3', features: []}), []);
   assert.deepEqual(await run({user: 'e4', saveData: true}), []);
+  assert.deepEqual(await run({user: 'e5', known: false}), [], '기능 답을 모르면 연결 상태도 기능 목록도 묻지 않는다');
 });

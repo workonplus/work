@@ -9,7 +9,7 @@
 // - 데이터 아끼기 설정이면 하지 않는다(화면 프로그램 미리 받기 warm과 같음).
 import {installTurns} from './read-turns.mjs';
 import {startWake} from './wake.mjs';
-import {myFeaturesOrNull} from './my-features.js';
+import {myFeaturesOrNull, settledFeatures} from './my-features.js';
 import {hasKey} from './full-app.mjs';
 // 메뉴에 있는 화면(차례 = 메뉴 차례). 열 때 다른 화면으로 보낼 수 있는 화면(휴식)·무거운 편집기(HWP)·설정류는 넣지 않는다.
 export const AHEAD_VIEWS = ['basket', 'calendar', 'tasks', 'team', 'meetings', 'library', 'files', 'reading', 'photos', 'diary', 'habits', 'wardrobe', 'plants', 'recs', 'outside', 'weekly', 'telegram', 'calls'];
@@ -70,20 +70,20 @@ export function startAhead(win = window, {first = FIRST_MS, stay = BIG_STAY_MS} 
       await new Promise(resolve => win.setTimeout(resolve, left));
     }
   }
-  async function allowed(view) {
+  async function allowed(view, features = myFeaturesOrNull) {
     const lock = win.KPTUFeatureLock;
     if (!lock?.settings?.() || lock.locked(view)) return false;
     const need = loader.ahead.need(view);
     if (!need) return true;
-    const have = await myFeaturesOrNull(rt).catch(() => null);
+    const have = await features(rt).catch(() => null);
     return Array.isArray(have) && hasKey(have, need);
   }
   // 드라이브의 연결 상태 물음 하나는 미리 열 차례를 기다리지 않고 먼저 보낸다(files-first.mjs, 요청 5422) — 드라이브를 열 때 어차피 묻는 것이라 양은 그대로다.
-  // 잠금 설정·기능 답이 아직이면 조금 뒤 다시 본다(모르는 채로는 묻지 않는다). 그 사이 드라이브를 열었으면 그만둔다.
+  // 잠금 설정·기능 답이 아직이면 조금 뒤 다시 본다(모르는 채로는 묻지 않는다). 기능은 앱이 시작 때 받은 답만 본다 — 이 물음 때문에 기능 목록을 더 읽지 않는다. 그 사이 드라이브를 열었으면 그만둔다.
   void (async () => {
     for (let i = 0; i < 6 && !off && !loader.isLoaded('files') && !loader.ahead.busy().length; i++) {
       await new Promise(resolve => win.setTimeout(resolve, EARLY_MS));
-      if (off || !shown() || loader.isLoaded('files') || !await allowed('files')) continue;
+      if (off || !shown() || loader.isLoaded('files') || !await allowed('files', settledFeatures)) continue;
       const {askStatusAhead} = await import('./files-first.mjs');
       if (!off && !loader.isLoaded('files')) askStatusAhead(rt);
       return;
