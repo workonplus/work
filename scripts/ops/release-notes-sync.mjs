@@ -5,6 +5,7 @@
 import {readdirSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {NOTE_DIR, buildReleaseNotes, collectNotes} from '../../app/release-notes-model.mjs';
+import {noteArea} from '../../app/update-news-areas.mjs';
 
 export const FUNCTION_URL = 'https://xmlkxfjeagycwttklxjw.supabase.co/functions/v1/release-notes-sync';
 export const AUDIENCE = 'web2-release-notes-sync';
@@ -13,7 +14,7 @@ export function bundleFrom(root) {
   const dir = join(root, NOTE_DIR);
   const entries = readdirSync(dir).filter(n => n.endsWith('.json')).map(n => [NOTE_DIR + n, readFileSync(join(dir, n), 'utf8')]);
   const {errors} = collectNotes(entries);
-  return {text: buildReleaseNotes(entries), errors, count: entries.length};
+  return {text: buildReleaseNotes(entries, {areaOf: noteArea}), errors, count: entries.length};
 }
 
 async function main() {

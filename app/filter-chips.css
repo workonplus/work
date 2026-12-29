@@ -4,6 +4,9 @@
 .filter-chips button:not(.chip-rows-more) { box-sizing:border-box; flex:0 0 auto; min-width:0; height:var(--ds-chip-row-height,26px); min-height:0; padding:0 var(--ds-chip-row-pad-x,8px); font-family:inherit; font-size:12px; white-space:nowrap; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:6px; }
 /* 두 줄이라 누르는 범위는 칩 둘레 2px까지(위아래 줄과 겹치지 않게). */
 .filter-chips button:not(.chip-rows-more)::after { top:calc(50% - (var(--ds-chip-row-height,26px) + 4px) / 2); height:calc(var(--ds-chip-row-height,26px) + 4px); left:-2px; right:-2px; }
+/* line:true — 한 줄, 넘치면 옆으로 밀기(줄바꿈·[더보기] 없음). */
+.filter-chips.filter-chips-line { display:flex; flex-wrap:nowrap; align-items:center; overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain; scrollbar-width:none; }
+.filter-chips.filter-chips-line::-webkit-scrollbar { display:none; }
 .filter-chips button:focus-visible { outline:2px solid var(--kptu-primary);outline-offset:-2px; }
 #libraryView .library-filter-toolbar { display:flex;flex-wrap:wrap;align-items:center;gap:8px; }
 #libraryView .library-filter-toolbar .search { flex:1 1 100%; }

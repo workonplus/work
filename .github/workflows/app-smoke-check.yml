@@ -1206,7 +1206,7 @@ jobs:
       - name: Check one shared loading/failed/empty part (UI-기다림표시통일)
         run: node --test tests/wait-state.test.mjs
       - name: Check read turns and open-ahead (12/28 속도 요청 — 읽기 차례표·미리 열기)
-        run: node --test tests/read-turns.test.mjs tests/open-ahead.test.mjs tests/wake.test.mjs
+        run: node --test tests/read-turns.test.mjs tests/read-spare.test.mjs tests/open-ahead.test.mjs tests/wake.test.mjs
       - name: Check every menu screen keeps the top find box and the scope stays visible (요청 4512번)
         run: node --test tests/screen-page-find.test.mjs
       - name: Check one shared upload time budget (UPLOAD-올리기안됨)
@@ -1964,7 +1964,7 @@ jobs:
         run: node --test tests/ui-words.test.mjs tests/ui-words-upload.test.mjs tests/ui-words-work-files.test.mjs
 
       - name: UPDATE-운영자전용기록업데이트소식 업데이트 소식 계산(묶기·확인할 것 빼기·시작 날짜)
-        run: node --test tests/update-news-model.test.mjs
+        run: node --test tests/update-news-model.test.mjs tests/update-news-areas.test.mjs
       - name: Check day record screen words (DIARY-이름일기)
         run: node --test tests/ui-words-day-record.test.mjs tests/ui-words-worklog.test.mjs
       - name: Check report line menu word (WORD-수정)

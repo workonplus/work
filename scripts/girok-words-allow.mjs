@@ -105,6 +105,7 @@ export const GIROK_ALLOW = Object.freeze([
   { file: 'app/index.html', text: '조직·사업', reason: NAV_ORGBIZ },
   { file: 'app/ARCHITECTURE.html', text: '조직·사업', reason: `${NAV_ORGBIZ} — 구조 설명 문서(빌드가 만든 개발 문서, 앱 화면 아님)` },
   { file: 'app/menu-model.mjs', text: '조직·사업', reason: NAV_ORGBIZ },
+  { file: 'app/update-news-areas.mjs', text: '조직·사업', reason: `${NAV_ORGBIZ} — 업데이트 화면 분류 칩 이름표(서버로 가는 묶음도 이 파일을 읽어 word()를 싣지 않음). 그릴 때 update-news-ui.js가 word()를 거친다` },
   { file: 'app/topbar-actions.js', text: '조직·사업', reason: NAV_ORGBIZ },
   { file: 'app/org-biz-tabs.js', text: '조직·사업', reason: NAV_ORGBIZ },
   { file: 'app/menu-model.mjs', text: '조직 관리', reason: `${NAV_ORGBIZ} — 큰 탭(=[조직·사업] 하위 줄, NAV-조직사업하위줄 목록 원본) 글자는 word(글자, 'tab')를 거쳐 고친 이름이 있으면 그 이름` },
