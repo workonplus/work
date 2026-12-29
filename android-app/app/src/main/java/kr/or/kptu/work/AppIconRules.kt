@@ -5,11 +5,12 @@ package kr.or.kptu.work
  * 안드로이드 API를 쓰지 않아 JVM 시험 대상이다(AppIconRulesTest). 실제로 켜고 끄는 것은 AppIcon.
  *
  * - 조합마다 매니페스트에 이름(activity-alias) 하나가 미리 있고 그중 하나만 켠다(scripts/app-icon/build-phone-icons.py가 같은 표로 만든다).
- * - 웹 → 앱(허용 Origin 최상위 화면만, MainActivity 다리. 둘은 같은 뜻):
- *     'app-icon:{"face":"00","bg":"ink"}'            다른 다리 글과 같은 앞머리 모양
- *     '{"type":"app-icon","face":"00","bg":"ink"}'   JSON 하나
+ * - 웹 → 앱(허용 Origin 최상위 화면만, MainActivity 다리. 웹 쪽은 app/app-icon-model.mjs):
+ *     'app-icon:state'                               할 수 있나, 지금 무엇인가
+ *     'app-icon:set:{"face":"00","bg":"ink"}'        바꾸기
+ *     '{"type":"app-icon","face":"00","bg":"ink"}'   바꾸기(같은 뜻의 JSON 하나)
  *     face = 00~06, bg = own(그림의 제 바탕)·ink·green·khaki·ochre·chestnut. 표에 없는 값은 거절한다.
- * - 앱 → 웹: 'app-icon:on'(바꿈·이미 그 아이콘), 'app-icon:bad'(표에 없는 값), 'app-icon:fail'(폰이 바꾸지 못함 — 앞 아이콘 그대로).
+ * - 앱 → 웹: 'app-icon:state:{"face":"00","bg":"ink"}'(지금 켜진 아이콘. 묻거나 바꾼 뒤), 'app-icon:bad'(표에 없는 값), 'app-icon:fail'(폰이 바꾸지 못함 — 앞 아이콘 그대로).
  * - 웹은 사용자 에이전트 표시(UA)로 이 기능이 있는 판(0.5.71부터)인지 안다.
  */
 object AppIconRules {
@@ -17,7 +18,8 @@ object AppIconRules {
     const val UA = " KPTUIcon/1"
     const val PREFIX = "app-icon:"
     const val TYPE = "app-icon"
-    const val ON = "app-icon:on"
+    const val STATE = "app-icon:state"
+    private const val SET = "app-icon:set:"
     const val BAD = "app-icon:bad"
     const val FAIL = "app-icon:fail"
     private const val MAX = 200
@@ -64,10 +66,12 @@ object AppIconRules {
 
     fun ask(data: String): Icon? {
         if (data.length > MAX) return null
-        val map = json(data.removePrefix(PREFIX)) ?: return null
-        if (!data.startsWith(PREFIX) && map["type"] != TYPE) return null
+        val map = json(data.removePrefix(SET)) ?: return null
+        if (!data.startsWith(SET) && map["type"] != TYPE) return null
         return pick(MiniJson.str(map["face"]), MiniJson.str(map["bg"]))
     }
+
+    fun stateMessage(now: Icon): String = "$STATE:{\"face\":\"${now.face}\",\"bg\":\"${now.bg}\"}"
 
     private fun json(text: String): Map<String, Any?>? = MiniJson.obj(MiniJson.parse(text))
 

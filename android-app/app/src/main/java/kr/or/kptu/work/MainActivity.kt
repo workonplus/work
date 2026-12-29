@@ -1064,17 +1064,19 @@ class MainActivity : ComponentActivity() {
 
     /** 폰 첫 화면 아이콘 바꾸기(AppIconRules). 허용 Origin 최상위 화면만 이 다리를 본다. 보던 화면은 그대로 둔다. */
     private fun onAppIconMessage(data: String, reply: JavaScriptReplyProxy) {
+        val asked = data == AppIconRules.STATE
         val want = AppIconRules.ask(data)
         val app = applicationContext
         Thread {
             val ok = want != null && WidgetGuard.get { AppIcon.use(app, want) } == true
             if (ok) showIconInRecents()
+            val now = if (asked || ok) WidgetGuard.get { AppIcon.now(app) } else null
             runOnUiThread {
                 if (!alive) return@runOnUiThread
                 // 꾹 눌러 보이는 바로가기는 켜진 아이콘 이름에 붙는다 — 아이콘을 바꾸면 새 이름에 다시 붙인다.
                 if (ok) publishVoiceShortcut()
                 try {
-                    reply.postMessage(if (want == null) AppIconRules.BAD else if (ok) AppIconRules.ON else AppIconRules.FAIL)
+                    reply.postMessage(if (now != null) AppIconRules.stateMessage(now) else if (asked || want != null) AppIconRules.FAIL else AppIconRules.BAD)
                 } catch (_: Exception) {
                 }
             }

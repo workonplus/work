@@ -54,14 +54,13 @@ object AppIcon {
         if (lit.size != 1) use(app, AppIconRules.keep(lit, AppIconRules.byAlias(prefs(app).getString(KEY, null))))
     }
 
+    /** 지금 켜진 아이콘. */
+    fun now(context: Context): AppIconRules.Icon = AppIconRules.keep(on(Aliases(context.applicationContext)), null)
+
     /** 지금 켜진 아이콘의 그림(최근 앱 목록에 같은 그림을 보이려고). */
-    fun drawable(context: Context): Int {
-        val board = Aliases(context.applicationContext)
-        val icon = AppIconRules.keep(on(board), null)
-        return context.packageManager.getActivityInfo(
-            ComponentName(context.packageName, "kr.or.kptu.work." + icon.alias), PackageManager.MATCH_DISABLED_COMPONENTS,
-        ).iconResource
-    }
+    fun drawable(context: Context): Int = context.packageManager.getActivityInfo(
+        ComponentName(context.packageName, "kr.or.kptu.work." + now(context).alias), PackageManager.MATCH_DISABLED_COMPONENTS,
+    ).iconResource
 }
 
 /**

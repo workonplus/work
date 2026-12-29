@@ -41,8 +41,12 @@ class AppIconRulesTest {
     @Test
     fun readsTheBridgeMessageInBothShapes() {
         val want = Icon("04", "khaki")
-        assertEquals(want, AppIconRules.ask("app-icon:{\"face\":\"04\",\"bg\":\"khaki\"}"))
+        assertEquals(want, AppIconRules.ask("app-icon:set:{\"face\":\"04\",\"bg\":\"khaki\"}"))
         assertEquals(want, AppIconRules.ask("{\"type\":\"app-icon\",\"face\":\"04\",\"bg\":\"khaki\"}"))
+        // 웹(app/app-icon-model.mjs)이 묻는 글은 바꾸기가 아니고, 답에는 지금 아이콘이 든다.
+        assertTrue(AppIconRules.isMessage(AppIconRules.STATE))
+        assertNull(AppIconRules.ask(AppIconRules.STATE))
+        assertEquals("app-icon:state:{\"face\":\"04\",\"bg\":\"khaki\"}", AppIconRules.stateMessage(want))
         assertTrue(AppIconRules.isMessage("{\"type\":\"app-icon\",\"face\":\"99\",\"bg\":\"khaki\"}"))
         for (other in listOf("bar:#ffffff", "share:back", "{\"type\":\"other\"}", "{", "", "app-iconx:{}")) assertFalse(other, AppIconRules.isMessage(other))
     }
@@ -51,9 +55,9 @@ class AppIconRulesTest {
     fun refusesValuesOutsideTheTable() {
         for ((f, b) in listOf("07" to "ink", "0" to "ink", "00" to "red", "00" to "INK", "00" to "", "" to "ink", null to "ink", "00" to null, "02" to "red", "../00" to "ink")) assertNull("$f $b", AppIconRules.pick(f, b))
         for (bad in listOf(
-            "app-icon:", "app-icon:00:ink", "app-icon:{\"face\":0,\"bg\":\"ink\"}", "app-icon:{\"face\":\"00\"}", "app-icon:[]",
+            "app-icon:", "app-icon:set:", "app-icon:set:00:ink", "app-icon:{\"face\":\"00\",\"bg\":\"ink\"}", "app-icon:set:{\"face\":0,\"bg\":\"ink\"}", "app-icon:set:{\"face\":\"00\"}", "app-icon:set:[]",
             "{\"face\":\"00\",\"bg\":\"ink\"}", "{\"type\":\"icon\",\"face\":\"00\",\"bg\":\"ink\"}",
-            "app-icon:{\"face\":\"00\",\"bg\":\"ink\",\"x\":\"" + "a".repeat(300) + "\"}",
+            "app-icon:set:{\"face\":\"00\",\"bg\":\"ink\",\"x\":\"" + "a".repeat(300) + "\"}",
         )) assertNull(bad, AppIconRules.ask(bad))
     }
 
