@@ -77,7 +77,7 @@ async function start(page, width, opts) {
 async function openMemoView(page) {
   await page.evaluate(() => window.KPTURouter.go('basket'));
   await chooseBasketKind(page, 'note');
-  const tab = await marksTab(page, 'comment'); // MENU125b: [밑줄·메모] 칸을 열고 그 안 전환
+  const tab = await marksTab(page, 'comment'); // MENU125b: [밑줄·댓글] 칸을 열고 그 안 전환
   await expect(tab).toBeVisible();
   if ((await tab.getAttribute('aria-pressed')) !== 'true') await tab.click();
   await expect(page.locator(`#noteRows [data-memo-line="${MQ}"]`)).toBeVisible();
@@ -104,7 +104,7 @@ const tap = async (page, l, width) => { await expect(l).toBeVisible(); if (width
 
 for (const [label, width] of [['phone-412', 412], ['pc-1280', 1280]]) {
   for (const [what, opts] of [['', {}], [' · 본문이 늦게 옴', { bodyDelay: 900 }], [' · 글 안 사진이 늦게 옴', { pic: true, picDelay: 1200 }]]) {
-    test(`메모 줄을 한 번 누르면 읽을 거리 본문 속 그 형광펜·메모 자리가 보인다${what} (${label})`, async ({ page }) => {
+    test(`메모 줄을 한 번 누르면 읽을 거리 본문 속 그 형광펜·댓글 자리가 보인다${what} (${label})`, async ({ page }) => {
       test.setTimeout(90000);
       const errors = await start(page, width, opts);
       await tap(page, page.locator(`#noteRows [data-memo-line="${MQ}"] [data-memo-open]`), width);
@@ -142,12 +142,12 @@ for (const [label, width] of [['phone-412', 412], ['pc-1280', 1280]]) {
   });
 
   // RTB2(2026-12-10 사용자 결정, 요청 3992): 옛 읽을 거리 화면 안 [메모] 탭은 [읽기] 아래 막대 [메모](읽을 거리·저장한 글 어디서 남겼든 모아 보기)가 되었다.
-  test(`노트 안 [밑줄·메모]의 [메모] — 읽을 거리 글 메모 줄을 눌러도 본문 속 그 형광펜·메모 자리로 한 번에 (${label})`, async ({ page }) => {
+  test(`노트 안 [밑줄·댓글]의 [메모] — 읽을 거리 글 메모 줄을 눌러도 본문 속 그 형광펜·댓글 자리로 한 번에 (${label})`, async ({ page }) => {
     test.setTimeout(90000);
     const errors = await start(page, width, { bodyDelay: 900 });
     await page.evaluate(() => window.KPTURouter.go('outside'));
     await expect(page.locator('#outsideView')).toBeVisible();
-    await noteViewOpen(page, 'comment'); // MENU125b: [노트] 안 [밑줄·메모] 칸의 [메모]
+    await noteViewOpen(page, 'comment'); // MENU125b: [노트] 안 [밑줄·댓글] 칸의 [메모]
     await expect.poll(() => page.evaluate(() => window.KPTURouter?.current)).toBe('basket');
     await tap(page, page.locator(`${MEMOS_BOX} [data-memo-line="${MQ}"] [data-memo-open]`), width);
     await expect(page.locator(`${OUT} .nd-title`)).toHaveText('가상 긴 성명');

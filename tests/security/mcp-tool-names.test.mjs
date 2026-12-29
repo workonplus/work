@@ -53,14 +53,15 @@ test('새 이름: 접두사 없음, 서로 겹치지 않음, 옛 이름과도 �
   assert.equal(new Set(names).size, names.length);
   for (const t of ALL) {
     assert.match(t.name, /^[a-z][a-z0-9_]{1,40}$/, t.name);
-    if (t.dbName) assert.equal(t.dbName, `web2_${t.name}`, t.name);
+    // today_done_add만 속 이름이 옛 이름이다(요청 #5413: 보이는 이름만 '오늘 한 일'로. DB 이름을 바꾸지 않아 옛 Edge·봇과 차례에 매이지 않는다).
+    if (t.dbName && t.name !== 'today_done_add') assert.equal(t.dbName, `web2_${t.name}`, t.name);
   }
   // 처음부터 접두사 없던 도구만 dbName이 없다(저장한 글 2개는 DB 속 이름도 접두사 없이 지었다, 요청 #4994).
   assert.deepEqual(ALL.filter((t) => !t.dbName).map((t) => t.name).sort(), ['google_where', 'ledger_get', 'ledger_search', 'reading_get', 'reading_list']);
   // DB 쓰기 함수·첨부 길로 가는 도구는 모두 속 이름이 있다(DB 허용 검사·호출 기록 제약이 그 이름을 쓴다).
   for (const t of [...WRITE_TOOLS, ...ATTACH_TOOLS, ...LIBRARY_TOOLS, ...TG_SEND_TOOLS]) assert.ok(t.dbName, t.name);
   for (const old of Object.keys(LEGACY_NAMES)) assert.ok(!names.includes(old), old);
-  assert.equal(Object.keys(LEGACY_NAMES).length, ALL.length - 5);
+  assert.equal(Object.keys(LEGACY_NAMES).length, ALL.length - 6);
   assert.equal(findTool('web2_note_create'), findTool('note_create'));
   assert.equal(dbToolName(findTool('note_create')), 'web2_note_create');
   assert.equal(dbToolName(findTool('ledger_search')), 'ledger_search');

@@ -5,7 +5,7 @@ import {word} from './brand/brand.mjs';
 
 export const LINK_KINDS = Object.freeze({
   highlight: {tag: '밑줄', tone: 'highlight', sub: '', name: '밑줄'},
-  memo: {tag: '메모', tone: 'memo', sub: '', name: '메모'},
+  memo: {tag: '댓글', tone: 'memo', sub: '', name: '댓글'},
   note: {tag: '노트', tone: 'note', sub: '', name: '노트'},
   organization: {tag: word('조직'), tone: 'organization', sub: '', name: word('조직')},
   org_record: {tag: word('조직'), tone: 'organization', sub: '기록', name: word('조직') + ' 기록'},

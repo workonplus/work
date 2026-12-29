@@ -245,7 +245,7 @@ for (const width of [1280, 412, 360, 344]) {
     await expect(() => row.scrollIntoViewIfNeeded({timeout: 1000})).toPass();
     await expect(row).toBeVisible();
     await expect(row).toContainText('저장한 글');
-    await expect(row).toContainText('받아 둔 본문·내 밑줄·메모');
+    await expect(row).toContainText('받아 둔 본문·내 밑줄·댓글');
     expect(await p.locator('[data-mr-area]').evaluateAll(list => list.at(-1).getAttribute('data-mr-area'))).toBe('reading');
     // 줄과 그 안의 스위치가 칸(panel) 좌우 안에 있고, 다른 영역 줄과 높이·왼쪽 자리가 같다(새 모양을 만들지 않음).
     const box = await row.evaluate(el => {

@@ -58,7 +58,7 @@ export function mergeRows(me, ...lists) {
   return [...seen.values()];
 }
 
-const GONE_NAMES = {highlight: '밑줄', memo: '메모', note: '노트', org_record: '기록', meeting: '보고', document: '파일', event: '일정', reading: '글', record_link: '기록'};
+const GONE_NAMES = {highlight: '밑줄', memo: '댓글', note: '노트', org_record: '기록', meeting: '보고', document: '파일', event: '일정', reading: '글', record_link: '기록'};
 const EVENT_TITLE = '일정 (열 수 없음)';
 // 줄 제목 한 줄. 밑줄·메모는 그 글, 잠긴 노트는 '잠긴 노트', 영구 삭제는 '지워진 …'(남은 사본).
 export function rowTitle(row, {locked = false} = {}) {

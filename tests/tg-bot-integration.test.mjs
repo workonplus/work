@@ -93,7 +93,7 @@ const msg = (text, extra = {}) => ({ message_id: ++mid, date: 1, from: { id: TG,
 // 명령마다 보낼 글(설계 2절의 예). 지어낸 이름만.
 const LINES = {
   노트: '노트 가상회의 준비\n자료 챙기기', 조직: '조직 가상지부\n오늘 간담회', 사업: '사업 가상사업\n진행 내용', 보고: '보고 가상회의\n결과', 할일: '할일 내일 자료 보내기', 일정: '일정 12/28 14:00 가상회의 @회의실',
-  일지: '일지 자료 정리함', 메모: '메모 전화 다시 하기', 가족: '가족', 오늘: '오늘', 내일: '내일', 이번주: '이번주', 찾기: '찾기 가상회의', 교섭: '교섭 가상지부', 원장: '원장 합의', 하루: '하루 12/20',
+  오늘한일: '오늘 한 일 자료 정리함', 잊지말기: '잊지말기 전화 다시 하기', 가족: '가족', 오늘: '오늘', 내일: '내일', 이번주: '이번주', 찾기: '찾기 가상회의', 교섭: '교섭 가상지부', 원장: '원장 합의', 하루: '하루 12/20',
   통화: '통화', 녹음: '녹음', 텔레: '텔레 간담회', 명령: '명령', 폴더: '폴더', 파일: '파일 가상', 노트목록: '노트목록', 열기: '열기 가상회의 준비', 근력: '근력', 음주: '음주 조금', 달리기: '달리기 5.2', 식사: '식사 점심',
   습관: '습관', 알림: '알림 15:00 전화하기', 알림설정: '알림설정', 약속: '약속', 한장: '한장 가상지부', 저장: '저장 https://news.example/a1\n나중에 읽기',
 };
@@ -103,7 +103,7 @@ const realFetch = globalThis.fetch;
 test.after(() => { globalThis.fetch = realFetch; });
 
 test('통합: 등록된 명령이 모두 명령 규칙에 있고, 이름이 겹치지 않는다', () => {
-  const known = new Set(commands.COMMANDS.map((c) => c.name));
+  const known = new Set(commands.COMMANDS.map((c) => c.name)); known.add('옛명령'); // 이름이 바뀐 명령(일지·메모)의 안내
   const owner = new Map();
   const dup = []; const unknown = [];
   for (const f of FEATURES) for (const name of Object.keys(f.commands || {})) { if (owner.has(name)) dup.push(name); owner.set(name, f.id); if (!known.has(name)) unknown.push(`${name}(${f.id})`); }
@@ -153,12 +153,12 @@ test('통합: 명령 없는 글·전달한 글·답장 수정·고친 글이 끝
   await w.bot.handle(hook({ message: msg('노트 가상회의\n지워 주세요', { forward_origin: { type: 'hidden_user', date: 1766500000 } }) }));
   assert.equal(writes(), 0, '고르기 전에는 저장 0건');
   assert.ok(w.sent.filter((s) => s.method === 'sendMessage').length >= 2);
-  await w.bot.handle(hook({ message: msg('메모 가상 메모') }));
+  await w.bot.handle(hook({ message: msg('잊지말기 가상 메모') }));
   const botMessage = [...w.messages.keys()].find((id) => id > 9000);
   await w.bot.handle(hook({ message: msg('수정\n새 글', { reply_to_message: { message_id: botMessage } }) }));
   assert.ok(w.calls.some((c) => c.tool === 'web2_update_edit'));
   const before = writes();
-  await w.bot.handle(hook({ edited_message: { message_id: mid - 1, date: 1, from: { id: TG }, chat: { id: TG, type: 'private' }, text: '메모 고친 가상 메모' } }));
+  await w.bot.handle(hook({ edited_message: { message_id: mid - 1, date: 1, from: { id: TG }, chat: { id: TG, type: 'private' }, text: '잊지말기 고친 가상 메모' } }));
   assert.equal(writes(), before, '고친 글은 묻기만 한다');
   assert.deepEqual(w.logs.filter((l) => BAD_LOGS.has(l.code)), []);
 });
@@ -201,16 +201,16 @@ test('통합: 만들고 나온 [열기]는 모두 그 기록의 주소다 — �
   const APP = 'https://app.example/work/app/';
   const openOf = (w) => buttonsOf(lastAsk(w)).find((b) => b.text === '열기')?.url;
   for (const [line, want] of [
-    ['노트 가상회의 준비\n본문', `?view=basket&note=${REC}`], ['메모 가상 메모', `?view=basket&note=${REC}`],
+    ['노트 가상회의 준비\n본문', `?view=basket&note=${REC}`], ['잊지 말기 가상 메모', `?view=basket&note=${REC}`],
     ['조직 가상지부\n가상 간담회', `?view=team&org=${REC}&rec=${REC}`],
-    ['일지 자료 정리함', '?view=home&day=2026-12-24'], ['저장 https://news.example.com/a/1', `?view=reading&rec=${REC}`],
+    ['오늘 한 일 자료 정리함', '?view=home&day=2026-12-24'], ['저장 https://news.example.com/a/1', `?view=reading&rec=${REC}`],
   ]) {
     const w = await world();
     await w.bot.handle(hook({ message: msg(line) }));
     assert.equal(openOf(w), APP + want, line);
   }
   // 전달한 글을 넣은 답, 답장으로 고친 답도 같다.
-  for (const [label, want] of [['메모', `?view=basket&note=${REC}`], ['노트', `?view=basket&note=${REC}`], ['저장한 글', `?view=reading&rec=${REC}`]]) {
+  for (const [label, want] of [['잊지 말기', `?view=basket&note=${REC}`], ['노트', `?view=basket&note=${REC}`], ['저장한 글', `?view=reading&rec=${REC}`]]) {
     const w = await world();
     await w.bot.handle(hook({ message: msg(T1, { ...FWD, ...SHAPES['글자로 보이는 주소'] }) }));
     await tap(w, buttonsOf(lastAsk(w)).find((b) => b.text === label));

@@ -152,7 +152,7 @@ for (const [screen, open] of SCREENS) {
 
       // ② 형광펜 칸.
       await expect(bar(page).getByRole('button', { name: /^형광펜 (진한 )?(노랑|초록|파랑|분홍)$/ })).toHaveCount(8);
-      await expect(bar(page).getByRole('button', { name: '메모', exact: true })).toBeVisible();
+      await expect(bar(page).getByRole('button', { name: '댓글', exact: true })).toBeVisible();
       await expect(bar(page).getByRole('button', { name: '밑줄 저장', exact: true })).toHaveCount(0);
       await expect(bar(page).getByRole('button', { name: '선택한 글 메뉴' })).toBeVisible();
       await expect(bar(page).getByRole('button', { name: '복사', exact: true })).toBeHidden(); // ⋯ 안

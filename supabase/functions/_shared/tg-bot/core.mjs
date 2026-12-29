@@ -856,6 +856,7 @@ export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), fe
       files: filesOf(message),
       date: parsed.date || null,
       prefix: typeof parsed.prefix === 'string' ? parsed.prefix : '',
+      ...(typeof parsed.old === 'string' ? { old: parsed.old } : {}), // 이름이 바뀐 명령의 옛 이름(새 이름을 알려 주는 답에만 쓴다)
     };
   }
 

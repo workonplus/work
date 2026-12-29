@@ -150,20 +150,20 @@ for(const width of [412,1280]){
     await detailOf(page).locator('.hl-memo-line').first().click({button:'right'});await expect(page.getByText('연결 1개 보기').last()).toBeVisible();
     await page.getByText('연결 1개 보기').last().click();await expect(inRec(page).locator('.link-row')).toContainText('가상 둘째 노트');
     await page.goBack();await expect(record(page)).toBeHidden();
-    await cell.click({button:'right'});await page.getByText('메모 삭제',{exact:true}).last().click();
-    await expect(page.getByText('연결한 곳에는 지워진 메모로 남아요')).toBeVisible();
+    await cell.click({button:'right'});await page.getByText('댓글 삭제',{exact:true}).last().click();
+    await expect(page.getByText('연결한 곳에는 지워진 댓글로 남아요')).toBeVisible();
     await page.getByRole('button',{name:'되돌리기'}).last().click();
     await expect.poll(()=>f.db.calls.filter(c=>c[0]==='move').length).toBe(1);
     expect(f.db.ties[0].a[1]).not.toBe(M1);
     expect(f.errors).toEqual([]);
   });
 
-  test(`파일 창 머리 아래 메모 한 줄: 없으면 [+ 메모], 쓰면 그 글, [수정]은 아래 메모 칸에서 (${width})`,async({page})=>{
+  test(`파일 창 머리 아래 메모 한 줄: 없으면 [+ 댓글], 쓰면 그 글, [수정]은 아래 메모 칸에서 (${width})`,async({page})=>{
     const f=await linkFixture(page,width,{links:[{note_id:N1,document_id:D1}]});
     await openNotes(page);await openNote(page,N1);await goKey(linksOf(page),`document:${D1}`);
     const line=record(page).locator('[data-record-sheet-memoline]');
-    await expect(line).toHaveText(/메모 없음\s*\+ 메모/);
-    await line.getByRole('button',{name:'+ 메모'}).click();
+    await expect(line).toHaveText(/댓글 없음\s*\+ 댓글/);
+    await line.getByRole('button',{name:'+ 댓글'}).click();
     const box=record(page).locator('[data-cm-text]');await expect(box).toBeFocused();await box.fill('가상 고친 초안\n둘째 줄');
     await record(page).locator('[data-cm-save]').click();
     await expect(line.locator('.memo-th-line-text')).toHaveText(/^가상 고친 초안/);

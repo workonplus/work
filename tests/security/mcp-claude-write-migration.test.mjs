@@ -18,7 +18,7 @@ const guard = (f) => readFileSync(`docs/ops/mcp-claude-write-guard.${f}.sql`, 'u
 // DB가 쓰는 속 이름(dbName, 옛 이름 web2_*)과 대조한다 — Claude에 보이는 이름은 접두사 없음(MCPNAME).
 // 1판에 있던 '사업 기록 더하기'는 20270116000000_no_one_line(요청 #5412)이 없앴다 — 이 파일에는 남아 있다.
 const GONE = 'web2_business_record_add';
-const names = [...WRITE_TOOLS.filter((t) => !t.ext).map((t) => t.dbName), GONE].sort();
+const names = [...WRITE_TOOLS.filter((t) => !t.ext && !t.report).map((t) => t.dbName), GONE].sort();
 const quoted = (list) => list.map((n) => `'${n}'`).join(', ');
 
 test('plan: expanded rules accept the file; every grant is to authenticated only', () => {

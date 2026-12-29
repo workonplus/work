@@ -180,6 +180,8 @@ test('excluded forever: no function names diary, basket, work journal, call, tra
     && f !== '20270110001000_mcp_day_line_to_diary.sql'
     // 한 줄 기록 새로 만드는 길 없애기(20270116000000_no_one_line, 요청 #5412): 쓰기 입구에서 사업 기록 더하기 갈래만 뺀다. INVOKER·authenticated만 그대로.
     && f !== '20270116000000_no_one_line.sql'
+    // 사업 보고 올리기(20270117000000_mcp_report_add, 요청 #5413): 쓰기 입구·문지기에 도구 하나, 저장은 봇 보고와 같은 몸통.
+    && f !== '20270117000000_mcp_report_add.sql'
     // TGSEND2 상한 조정(20270106001000_tg_find_read_limit, 설계 docs/design/tg-send-2.md 3.6절): 문지기 둘(app_mcp_write_gate·app_mcp_gate)을 같은 서명·같은 권한으로 다시 만들어
     // 텔레그램 받는 사람 찾기·주소록 확인을 읽기 상한으로 셈(시험은 tests/auth-handoff/tg-find-read-limit-db.test.mjs). 새 app_mcp_ 함수는 만들지 않는다.
     && f !== '20270106001000_tg_find_read_limit.sql'

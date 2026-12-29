@@ -27,7 +27,7 @@ test('⑤ PC 1280: 왼쪽 메뉴 줄은 화면 주소 링크 — 그냥 누르�
  const errors=await open(page);
  const hrefs=await nav(page).locator(':is(.nav-btn,.nav-sub-btn):not([data-quick-links])').evaluateAll(els=>els.map(el=>[el.tagName,el.getAttribute('href')]));
  expect(hrefs.length).toBeGreaterThan(10);
- for(const [tag,href] of hrefs){expect(tag).toBe('A');expect(href).toMatch(/^\.\/(\?view=[a-z]+(&(pane|tab)=[a-z]+)?(&nv=[a-z]+)?)?$/);} // MENU125b: [노트] 아래 보드·달력·밑줄·메모 줄은 ?view=basket&pane=note&nv=
+ for(const [tag,href] of hrefs){expect(tag).toBe('A');expect(href).toMatch(/^\.\/(\?view=[a-z]+(&(pane|tab)=[a-z]+)?(&nv=[a-z]+)?)?$/);} // MENU125b: [노트] 아래 보드·달력·밑줄·댓글 줄은 ?view=basket&pane=note&nv=
  await expect(nav(page).getByRole('link',{name:'조직·사업',exact:true})).toHaveAttribute('href','./?view=team'); // NAV-조직사업합침
  await expect(nav(page).getByRole('link',{name:'노트',exact:true}).first()).toHaveAttribute('href','./?view=basket&pane=note');
  // 그냥 누르기: 같은 탭에서 화면만 바뀐다(페이지를 새로 읽지 않음).

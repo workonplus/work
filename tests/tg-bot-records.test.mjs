@@ -44,9 +44,9 @@ const flat = (reply) => (reply.buttons || []).flat();
 
 test('모양: 약속한 명령만 있고 보고·할일·일정·오늘은 없다(다른 기능 몫)', () => {
   assert.equal(feature.id, 'records');
-  assert.deepEqual(Object.keys(feature.commands).sort(), ['가족', '교섭', '녹음', '노트', '메모', '명령', '사업', '원장', '일지', '조직', '찾기', '텔레', '통화', '하루'].sort());
+  assert.deepEqual(Object.keys(feature.commands).sort(), ['가족', '교섭', '녹음', '노트', '잊지말기', '명령', '사업', '원장', '오늘한일', '옛명령', '조직', '찾기', '텔레', '통화', '하루'].sort());
   for (const name of ['보고', '할일', '일정', '오늘', '내일', '이번주']) assert.equal(name in feature.commands, false, name);
-  const known = new Set(COMMANDS.map((c) => c.name));
+  const known = new Set(COMMANDS.map((c) => c.name)); known.add('옛명령');
   for (const name of Object.keys(feature.commands)) assert.ok(known.has(name), `${name}은 명령 규칙에 있는 표준 이름`);
   for (const [name, def] of Object.entries(feature.commands)) assert.equal(typeof def.run, 'function', name);
   // 동작 이름은 '기능.동작' — 점 하나(DB 단추 표가 받는 모양).
@@ -162,19 +162,28 @@ test('사업: 새 사업 기록 한 줄은 어느 길로도 만들지 않고 보
   assert.equal(ctx.writes().length, 0);
 });
 
-test('일지·메모: 오늘(한국 날짜) 일지 한 줄, 메모 한 건', async () => {
+test('오늘한일·잊지말기: 오늘(한국 날짜) 한 줄, 잊지 말기 한 건', async () => {
   const ctx = makeCtx({ web2_work_line_add: { ok: true, data: { ok: true, kind: 'work', id: REC, day: '2026-12-24', version: V1, action: 'append' } }, web2_update_create: created('update') });
-  const log = await run(ctx, '일지 자료 정리함');
+  const log = await run(ctx, '오늘 한 일 자료 정리함');
   assert.deepEqual(ctx.calls[0], { name: 'web2_work_line_add', args: { day: '2026-12-24', line: '자료 정리함' } });
   assert.equal(log.record, undefined, '일지 줄은 봇으로 되돌릴 수 없어 [되돌리기]를 붙이지 않는다');
   const twice = makeCtx({ web2_work_line_add: { ok: true, data: { ok: true, kind: 'work', id: REC, day: '2026-12-24', version: V1, action: 'append', already: true } } });
-  assert.match((await run(twice, '일지 자료 정리함')).text, /이미 있어요/);
-  const memo = await run(ctx, '메모 전화 다시 하기\n오후에');
+  assert.match((await run(twice, '오늘 한 일 자료 정리함')).text, /이미 있어요/);
+  const memo = await run(ctx, '잊지말기 전화 다시 하기\n오후에');
   assert.deepEqual(ctx.calls[1], { name: 'web2_update_create', args: { body: '전화 다시 하기\n오후에' } });
   assert.equal(memo.record.undo.args.kind, 'update');
-  const empty = await run(ctx, '일지');
+  const empty = await run(ctx, '오늘 한 일');
   assert.equal(ctx.calls.length, 2);
   assert.match(empty.text, /함께 써 주세요/);
+});
+
+test('옛 이름(일지·메모)은 저장하지 않고 새 이름을 알려 준다(요청 #5413)', async () => {
+  const ctx = makeCtx({ web2_work_line_add: { ok: true, data: {} }, web2_update_create: created('update') });
+  for (const [line, next] of [['일지 자료 정리함', '오늘한일'], ['메모 전화', '잊지말기'], ['/log 정리', '오늘한일'], ['/memo 전화', '잊지말기']]) {
+    const reply = await run(ctx, line);
+    assert.match(reply.text, new RegExp(`'${next}'\\(으\\)로 바뀌었어요\\. 저장하지 않았어요`), line);
+  }
+  assert.equal(ctx.calls.length, 0);
 });
 
 test('가족: 새 줄 쓰기는 서버 길이 없어 만들지 않는다고 답하고, 내용 없이 쓰면 최근 줄', async () => {
@@ -230,7 +239,7 @@ test('명령 없는 글: 저장하지 않고 묻는다. 버리면 0건, 노트�
   const ask = await feature.actions['records.ask'](ctx, { input: cmd('내일 가상회의 자료\n챙길 것 목록') });
   assert.equal(ctx.calls.length, 0);
   assert.deepEqual(ctx.holds, [{ body: '내일 가상회의 자료\n챙길 것 목록', from: null }]);
-  assert.deepEqual(flat(ask).map((c) => [c.label, c.data]), [['노트', { hold: HOLD, as: 'note' }], ['메모', { hold: HOLD, as: 'memo' }], ['버리기', { hold: HOLD, as: 'drop' }]]);
+  assert.deepEqual(flat(ask).map((c) => [c.label, c.data]), [['노트', { hold: HOLD, as: 'note' }], ['잊지 말기', { hold: HOLD, as: 'memo' }], ['버리기', { hold: HOLD, as: 'drop' }]]);
   const note = await feature.actions['records.askPick'](ctx, { hold: HOLD, as: 'note' });
   assert.deepEqual(ctx.writes().map((c) => c.args), [{ title: '내일 가상회의 자료', body: '챙길 것 목록' }]);
   assert.match(note.text, /^노트 만들었어요/);

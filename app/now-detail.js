@@ -426,7 +426,7 @@ export function createNowDetail({box, topics = () => [], onClose, onChanged, onS
 <section class="nd-box" id="${uid}-summary" data-nd-summary aria-label="요약"${sum ? '' : ' hidden'}>${sum}</section>
 <section class="nd-box" id="${uid}-implications" data-nd-implications aria-label="시사점"${imp ? '' : ' hidden'}>${imp}</section>
 <div data-nd-relslot>${relatedHtml()}</div>
-<div class="nd-acts" data-nd-acts role="group" aria-label="이 글 표시">${actsHtml()}</div><div data-nd-memo>${oldMemoHtml()}</div><section class="memo-th nd-memos" data-nd-memos aria-label="메모"></section></article>`;
+<div class="nd-acts" data-nd-acts role="group" aria-label="이 글 표시">${actsHtml()}</div><div data-nd-memo>${oldMemoHtml()}</div><section class="memo-th nd-memos" data-nd-memos aria-label="댓글"></section></article>`;
     paintReadWidth(box); // READ-본문폭: 저장한 폭 단계(보통은 값 없음 — 원래 42em)
     marksNow();
     attachMemos();

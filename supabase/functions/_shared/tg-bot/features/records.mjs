@@ -1,12 +1,12 @@
 // 텔레그램 봇 기능 'records'(TGBOT PR3·14, 설계 docs/design/tg-bot-commands.md 2.1·2.2·2.6·3·10절, 약속 docs/design/tg-bot-build.md 3절).
-// 쓰기: 노트·조직·사업·일지·메모(가족 줄 새로 쓰기는 서버 길이 없어 안내만). 읽기: 찾기·조직·사업·교섭·원장·하루·가족·통화·녹음·텔레.
+// 쓰기: 노트·조직·오늘한일·잊지말기(가족 줄 새로 쓰기는 서버 길이 없어 안내만). 읽기: 찾기·조직·사업·교섭·원장·하루·가족·통화·녹음·텔레.
 // 답장으로 추가·수정·삭제(판 확인, 삭제는 한 번 더 확인), 명령 없는 글 묻기, 명령 목록, 입력칸 아래 단추 줄.
 // `보고`는 reports.mjs가, `할일`·`일정`·`오늘`은 google.mjs가 맡는다.
 //
 // 지키는 것: 기록은 ctx.tool(위임 열쇠)로만 읽고 쓴다. AI를 부르지 않는다. 이름이 여럿이거나 없으면 만들지 않는다.
 // 새 조직·사업을 만들지 않는다. 저장됐는지 모르면 '확인 못 했어요'라고 답한다. 로그를 남기지 않는다.
 // 고르기 전의 글은 서버에 10분 맡기고(ctx.hold) 단추에는 맡긴 번호만 싣는다.
-import { matchName, helpText } from '../commands.mjs';
+import { matchName, helpText, RENAMED } from '../commands.mjs';
 import { openPath } from '../open-path.mjs';
 
 const FAIL = Object.freeze({
@@ -44,7 +44,7 @@ const EDIT = Object.freeze({
   org_record: (id, version, body) => ['web2_org_record_edit', { record_id: id, base_version: version, text: body }],
   business_record: (id, version, body) => ['web2_business_record_edit', { record_id: id, base_version: version, body: oneLine(body) }],
 });
-const KIND_LABEL = Object.freeze({ note: '노트', update: '메모', org_record: '조직 기록', business_record: '사업 기록', work: '오늘 한 일' });
+const KIND_LABEL = Object.freeze({ note: '노트', update: '잊지 말기', org_record: '조직 기록', business_record: '사업 기록', work: '오늘 한 일' });
 // [되돌리기]는 tgb_undo가 받는 종류만(방금 만든 것만·10분 — 확인은 DB가 한다).
 const UNDOABLE = new Set(['note', 'update', 'org_record']);
 const KIND_WORD = Object.freeze({ org: '조직', business: '사업' });
@@ -55,7 +55,7 @@ function made(ctx, done, label, title, extra = {}) {
   const d = done.data || {};
   const kind = typeof d.kind === 'string' ? d.kind : extra.kind;
   const id = typeof d.id === 'string' ? d.id : null;
-  const reply = { text: `${label} 만들었어요 · ${clip(title, 80)}` };
+  const reply = { text: `${label} ${kind === 'update' ? '넣었어요' : '만들었어요'} · ${clip(title, 80)}` };
   if (kind && id) {
     reply.record = {
       kind, id, version: d.version ?? null, day: d.day ?? null, title: clip(title, 80), url: openUrl(ctx, kind, id, extra),
@@ -176,9 +176,9 @@ async function createNote(ctx, title, body) {
   return done.ok ? made(ctx, done, '노트', head, { kind: 'note' }) : text(`노트를 만들지 못했어요. ${fail(done.code)}`);
 }
 async function createMemo(ctx, body) {
-  if (!String(body || '').trim()) return text('메모 내용을 쓰세요.', { expect: { action: 'records.memoBody', data: {} } });
+  if (!String(body || '').trim()) return text('잊지 말기에 넣을 글을 쓰세요.', { expect: { action: 'records.memoBody', data: {} } });
   const done = await ctx.tool('web2_update_create', { body });
-  return done.ok ? made(ctx, done, '메모', body, { kind: 'update' }) : text(`메모를 만들지 못했어요. ${fail(done.code)}`);
+  return done.ok ? made(ctx, done, '잊지 말기에', body, { kind: 'update' }) : text(`잊지 말기에 넣지 못했어요. ${fail(done.code)}`);
 }
 
 // `하루 12/20`: core가 cmd.date를 채워 주면 그것을, 아니면 YYYY-MM-DD·M/D·오늘·어제만 읽는다(지난 기록 보기라 지난 쪽으로).
@@ -210,20 +210,28 @@ const commands = {
   노트: { help: '새 노트 (첫 줄 제목, 다음 줄부터 내용)', run: (ctx, cmd) => createNote(ctx, cmd.title, String(cmd.body || '').trim()) },
   조직: { help: '조직 기록 쓰기 · 이름만 쓰면 지금 상태', run: (ctx, cmd) => targetCommand(ctx, cmd, 'org') },
   사업: { help: '사업 진행 상황 보기 (사업 이름)', run: (ctx, cmd) => targetCommand(ctx, cmd, 'business') },
-  일지: {
-    help: '오늘 한 일에 한 줄(그날 일기)',
+  오늘한일: {
+    help: '오늘 한 일 쓰기(그날 일기)',
     run: async (ctx, cmd) => {
       const one = oneLine(joined(cmd));
-      if (!one) return text('오늘 한 일을 함께 써 주세요. 예: 일지 자료 정리함');
+      if (!one) return text('오늘 한 일을 함께 써 주세요. 예: 오늘 한 일 자료 정리함');
       if (one.length > 300) return text(`오늘 한 일은 한 줄 300자까지예요(지금 ${one.length}자). 만들지 않았어요.`);
       const day = kstDay(ctx.now());
       const done = await ctx.tool('web2_work_line_add', { day, line: one });
       if (!done.ok) return text(`오늘 한 일에 쓰지 못했어요. ${fail(done.code)}`);
-      // 일지 줄은 봇으로 되돌릴 수 없다(앱에서). 그래서 [되돌리기]를 붙이지 않는다.
+      // 이 줄은 봇으로 되돌릴 수 없다(앱에서). 그래서 [되돌리기]를 붙이지 않는다.
       return { text: `오늘 한 일(${day})에 ${done.data?.already ? '이미 있어요' : '썼어요'} · ${clip(one, 80)}`, buttons: [[{ label: '열기', url: ctx.appUrl(openPath('work', null, { day })) }]] };
     },
   },
-  메모: { help: '빠른 메모', run: (ctx, cmd) => createMemo(ctx, joined(cmd)) },
+  잊지말기: { help: '잊지 말기에 넣기', run: (ctx, cmd) => createMemo(ctx, joined(cmd)) },
+  // 이름이 바뀐 명령(일지·메모, 요청 #5413): 저장하지 않고 새 이름만 알려 준다.
+  옛명령: {
+    help: '',
+    run: (_ctx, cmd) => {
+      const next = RENAMED[cmd.old];
+      return text(next ? `'${cmd.old}'은(는) '${next}'(으)로 바뀌었어요. 저장하지 않았어요. ${next}로 다시 보내 주세요.` : '이제 없는 명령이에요. 저장하지 않았어요.');
+    },
+  },
   가족: {
     help: '가족 기록 최근 줄',
     run: async (ctx, cmd) => {
@@ -358,7 +366,7 @@ const actions = {
     const hold = await ctx.hold({ body, from });
     if (!hold) return text('글이 너무 길거나 지금은 맡아 둘 수 없어요. 저장하지 않았어요. 노트 제목처럼 명령과 함께 다시 보내 주세요.');
     const cell = (label, as) => ({ label, action: 'records.askPick', data: { hold, as } });
-    return { text: '어디에 넣을까요? 고르기 전에는 저장하지 않아요(10분 뒤 버려요).', buttons: [[cell('노트', 'note'), cell('메모', 'memo'), cell('버리기', 'drop')]] };
+    return { text: '어디에 넣을까요? 고르기 전에는 저장하지 않아요(10분 뒤 버려요).', buttons: [[cell('노트', 'note'), cell('잊지 말기', 'memo'), cell('버리기', 'drop')]] };
   },
   'records.askPick': async (ctx, data) => {
     const held = await ctx.held(data.hold, false);
@@ -422,7 +430,7 @@ const actions = {
   'records.edited': (ctx, data) => {
     const input = data.input || {};
     const slot = data.slot;
-    // 메모·일지는 명령 뒤 글 전체가 내용이고, 노트·조직·사업은 첫 줄(제목·이름) 다음 줄부터가 내용이다.
+    // 잊지말기·오늘한일은 명령 뒤 글 전체가 내용이고, 노트·조직·사업은 첫 줄(제목·이름) 다음 줄부터가 내용이다.
     const body = slot && slot.kind === 'update' ? joined(input) : String(input.body || '').trim();
     return changeRecord(ctx, slot, 'replace', body);
   },
