@@ -300,10 +300,27 @@ object PhotoPeopleRules {
 
     private val SEEN_DRIVE_URL = Regex("^" + Regex.escape(FACES_Q) + UUID_RE + Regex.escape(SEEN_DRIVE) + DRIVE_ID + "(," + DRIVE_ID + "){0,${PhotoPeopleDriveRules.URLS - 1}}\\)$")
 
+    /** 숫자값이 비어 다시 만들 원드라이브 얼굴을 묻는 두 주소(폰 사진 것은 서버 함수가 need로 알려 준다): 자리 없는 얼굴, 내가 정한 얼굴(기준이 충분한 사람 full은 뺀다). */
+    fun looseDriveUrl(workspaceId: String): String {
+        require(UUID.matches(workspaceId))
+        return FACES_Q + workspaceId + EMPTY_DRIVE + LOOSE_Q + "&select=id,item_key,box,taken_day,person_id&order=created_at.asc&limit=${PhotoPeopleDriveRules.URLS}"
+    }
+
+    fun mineDriveUrl(workspaceId: String, full: List<String>): String {
+        require(UUID.matches(workspaceId) && full.size <= PhotoPeopleDriveRules.FULL_MAX && full.all { UUID.matches(it) })
+        return FACES_Q + workspaceId + EMPTY_DRIVE + "&state=eq.me" + (if (full.isEmpty()) "" else "&person_id=not.in.(" + full.joinToString(",") + ")") + MINE_TAIL
+    }
+
+    private const val EMPTY_DRIVE = "&source=eq.${PhotoPeopleDriveRules.SOURCE}$VER_Q&embedding=is.null"
+    private const val MINE_TAIL = "&select=id,item_key,box,taken_day,person_id&order=quality.desc.nullslast,id&limit=100"
+    private val MINE_DRIVE_URL = Regex(
+        "^" + Regex.escape(FACES_Q) + UUID_RE + Regex.escape("$EMPTY_DRIVE&state=eq.me") + "(&person_id=not\\.in\\.\\($UUID_RE(,$UUID_RE){0,${PhotoPeopleDriveRules.FULL_MAX - 1}}\\))?" + Regex.escape(MINE_TAIL) + "$",
+    )
+
     private fun isGetUrl(url: String): Boolean {
-        if (SEEN_URL.matches(url) || SEEN_DRIVE_URL.matches(url)) return true
+        if (SEEN_URL.matches(url) || SEEN_DRIVE_URL.matches(url) || MINE_DRIVE_URL.matches(url)) return true
         val ws = if (url.startsWith(FACES_Q)) url.substring(FACES_Q.length).take(36) else return false
-        return UUID.matches(ws) && url == looseUrl(ws)
+        return UUID.matches(ws) && (url == looseUrl(ws) || url == looseDriveUrl(ws))
     }
 
     fun allowed(method: String, url: String): Boolean = when (method) {

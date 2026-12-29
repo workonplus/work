@@ -18,7 +18,8 @@ import kotlin.math.abs
  *   그림은 서버를 거치지 않고, 원드라이브 토큰은 폰에 오지 않는다. 얼굴 계산은 폰 안에서만 한다.
  * - 달마다: 서버가 센 장수가 '다 본 때'의 장수와 다른 달만 최근부터 본다. 한 번 본 사진은 다시 받지 않는다.
  * - 폰에 있는 같은 사진(sameMedia — 웹 photo-sources-model.mjs와 같은 규칙)은 폰 쪽 얼굴 줄이 이미 있으므로 건너뛴다. 그 사진이 폰에서 지워지면 원드라이브 것을 본다.
- * - 10초 안에 이어 찍은 사진은 한 장만 본다(DB 줄·받는 주소를 줄임). 올린 때로 어림한 시각(approx)은 잇따라 올린 다른 사진일 수 있어 이 규칙에 쓰지 않는다.
+ * - 이어 찍은 사진도 모두 본다. 한 장만 보는 규칙(sameScene)은 꺼 두었다(BURST_MS = 0): 건너뛴 사진이 그 사람 화면에 나오지 않는 대가가 있어 사용자가 정할 일이다.
+ * - 화면에서 사람을 바꾼 뒤 숫자값이 비어 있는 원드라이브 얼굴은 그 사진을 다시 읽어 채운다(refill).
  * - 상한: 하루 받는 양 DAY_BYTES. 얼굴 줄 상한은 폰 사진과 함께 서버 정리(app_photo_people_trim, 작업공간마다 2만 줄)가 지킨다 — 넘으면 멈추지 않고 오래된 임시 줄부터 지운다.
  * - 못 읽은 사진은 '본 것'으로 끝내지 않고 따로 적어 다 본 뒤 3번까지 다시 본다(폰 사진과 같은 규칙, PhotoPeopleSmall.TRIES).
  * - 폰에 남기는 것(State)은 이 폰의 작업 위치뿐이다(본 사진 번호의 지문·달별 장수·폰 사진과의 짝). 얼굴 숫자값·상자·그림·주소·이름은 남기지 않고 로그에도 내지 않는다.
@@ -33,8 +34,15 @@ object PhotoPeopleDriveRules {
     const val SIZE = "large"
     const val THUMB_BYTES = 4L * 1024 * 1024
 
-    /** 이만큼 안에 이어 찍은 사진은 한 장면으로 보고 한 장만 본다(앞서 본 사진과의 차이로 재어, 오래 이어 찍어도 10초에 한 장은 본다). */
-    const val BURST_MS = 10_000L
+    /** 이만큼 안에 이어 찍은 사진은 한 장면으로 보고 한 장만 본다(앞서 본 사진과의 차이). 0 = 끔, 모두 본다. */
+    const val BURST_MS = 0L
+
+    fun sameScene(last: Long?, at: Long, window: Long = BURST_MS): Boolean = window > 0 && last != null && abs(last - at) <= window
+
+    /** 다시 만들기: 내가 정한 얼굴의 기준이 이만큼 있으면 충분하다(서버 app_photo_people_known과 같은 값). 충분한 사람을 주소에 적는 상한. */
+    const val REFILL_KEEP = 5
+    const val FULL_MAX = 100
+
     const val SAME_MS = 2_000L
 
     /** 서버에서 하루에 받는 양(목록·주소 글). 그림은 Microsoft에서 오므로 세지 않는다. 사람 묶기 전체 안전선(PhotoPeopleRules.DAY_BYTES)의 절반 — 폰 새 사진 몫을 남긴다. */
@@ -143,6 +151,23 @@ object PhotoPeopleDriveRules {
         return Urls(ok, failed.values.any { it == "throttled" }, failed.values.count { it == "unavailable" }, got.size - ok.size)
     }
 
+    /** 숫자값이 빈 원드라이브 얼굴 하나와 그 사진 번호·찍은 날. */
+    class Empty(val need: PhotoPeopleSmall.Need, val photo: String, val day: String?)
+
+    /** 빈 얼굴 답. 모양이 틀리면 null, 깨진 줄은 그 줄만 건너뛴다. */
+    fun empties(body: String?): List<Empty>? {
+        val list = MiniJson.list(MiniJson.parse(body)) ?: return null
+        return list.mapNotNull { x ->
+            val m = MiniJson.obj(x) ?: return null
+            fun uuid(k: String) = MiniJson.str(m[k])?.lowercase(Locale.ROOT)?.takeIf(PhotoPeopleRules::isId)
+            val id = uuid("id")
+            val photo = MiniJson.str(m["item_key"])
+            val box = MiniJson.list(m["box"])?.mapNotNull { MiniJson.num(it)?.toInt() }
+            if (id == null || photo == null || !isId(photo) || box?.size != 4) null
+            else Empty(PhotoPeopleSmall.Need(id, 0L, box.toIntArray(), uuid("person_id")), photo, MiniJson.str(m["taken_day"])?.takeIf(DAY::matches))
+        }
+    }
+
     // ── 폰에 있는 같은 사진(app/photo-sources-model.mjs sameMedia와 같은 규칙) ──
 
     fun sameMedia(p: PhoneMediaRules.Media, d: Item): Boolean {
@@ -195,6 +220,8 @@ object PhotoPeopleDriveRules {
         /** 못 읽은 원드라이브 사진(다 본 뒤 다시 본다)과 마지막으로 다시 본 때. */
         val later = LinkedHashMap<String, Miss>()
         var laterMs = 0L
+        /** 빈 숫자값을 다 채운 때의 서버 표시(화면이 사람을 바꾸면 달라진다). */
+        var filledSig: String? = null
         /** 버린 까닭별 개수(숫자만). */
         var tally = PhotoPeopleSmall.Tally()
 
@@ -230,7 +257,7 @@ object PhotoPeopleDriveRules {
             text(s.month); o.writeInt(s.monthCount); text(s.at); text(s.atId)
             o.writeInt(s.shots); o.writeInt(s.total); o.writeBoolean(s.done); o.writeLong(s.checkedMs); o.writeLong(s.restUntilMs); o.writeInt(s.tries)
             o.writeInt(s.later.size); for ((k, v) in s.later) { text(k); text(v.day); o.writeInt(v.tries) }
-            o.writeLong(s.laterMs); text(PhotoPeopleSmall.encodeTally(s.tally))
+            o.writeLong(s.laterMs); text(s.filledSig); text(PhotoPeopleSmall.encodeTally(s.tally))
         }
         return out.toByteArray()
     }
@@ -250,7 +277,7 @@ object PhotoPeopleDriveRules {
                 s.month = text(); s.monthCount = i.readInt(); s.at = text(); s.atId = text()
                 s.shots = i.readInt(); s.total = i.readInt(); s.done = i.readBoolean(); s.checkedMs = i.readLong(); s.restUntilMs = i.readLong(); s.tries = i.readInt()
                 repeat(i.readInt()) { s.later[i.readUTF()] = Miss(i.readUTF(), i.readInt()) }
-                s.laterMs = i.readLong(); s.tally = PhotoPeopleSmall.decodeTally(i.readUTF())
+                s.laterMs = i.readLong(); s.filledSig = text(); s.tally = PhotoPeopleSmall.decodeTally(i.readUTF())
                 s
             }
         } catch (_: IOException) {
@@ -326,6 +353,7 @@ object PhotoPeopleDriveRules {
             untwin(s, phoneIds)
             io.wasReading()?.split(' ')?.let { if (it.size == 2 && isId(it[0]) && DAY.matches(it[1])) s.miss(it[0], it[1]) }
             io.reading(null)
+            if (!io.spent()) refill()?.let { return it }
             if (s.done && s.again.isEmpty() && now - s.checkedMs in 0 until IDLE_MS) return PhotoPeopleRules.End.Finished
             if (io.spent()) return PhotoPeopleRules.End.Capped
             while (s.again.isNotEmpty()) {
@@ -354,6 +382,69 @@ object PhotoPeopleDriveRules {
                 }
             }
             return PhotoPeopleRules.End.Finished
+        }
+
+        /**
+         * 숫자값이 빈 원드라이브 얼굴 채우기: 화면이 뺀 얼굴(자리 없음)과, 내가 정했지만 기준이 모자란 사람의 얼굴. 그 사진을 다시 받아 같은 자리의 얼굴에서 만든다.
+         * 화면이 사람을 바꾼 때(서버 표시가 달라짐)만 묻는다. 다시 못 찾은 얼굴은 폰 사진과 같이 끝낸다(PhotoPeopleRules.fill).
+         */
+        private fun refill(): PhotoPeopleRules.End? {
+            val known = holder[0] ?: return null
+            val sig = known.sig
+            if (sig.isEmpty() || sig == s.filledSig) return null
+            val have = HashMap<String, Int>()
+            for (id in known.mine) have[id] = known.people[id]?.size ?: 0
+            val tried = HashSet<String>()
+            while (true) {
+                pause()?.let { return it }
+                val list = ArrayList<Empty>()
+                for (url in listOf<(String) -> String>(
+                    { PhotoPeopleRules.looseDriveUrl(it) },
+                    { ws -> PhotoPeopleRules.mineDriveUrl(ws, have.filterValues { it >= REFILL_KEEP }.keys.sorted().take(FULL_MAX)) },
+                )) {
+                    val r = io.call(PhotoPeopleRules.Ask("GET", null) { url(it) to null })
+                    PhotoPeopleRules.sent(r).let { if (it != PhotoPeopleRules.Sent.Ok) return PhotoPeopleRules.endOf(it) }
+                    list += empties(r.body) ?: return PhotoPeopleRules.End.SendFailed
+                }
+                val want = HashMap(have)
+                val need = list.filter { e ->
+                    val p = e.need.person
+                    e.need.id !in tried && e.need.id !in known.gaveUp && (p == null || (want[p] ?: 0) < REFILL_KEEP).also { if (it && p != null) want.merge(p, 1, Int::plus) }
+                }
+                if (need.isEmpty()) { s.filledSig = sig; return null }
+                val part = need.groupBy { it.photo }.entries.take(URLS)
+                if (!io.ready()) return PhotoPeopleRules.End.ModelFailed
+                val (u, end) = ask(urlsBody(part.map { it.key }), ::urls)
+                if (u == null) return end!!
+                if (u.busy) return PhotoPeopleRules.End.Wait
+                if (u.strange > 0 && u.urls.isEmpty()) return rest()
+                val got = ArrayList<PhotoPeopleRules.Filled>()
+                for ((photo, faces) in part) {
+                    if (io.stop()) return PhotoPeopleRules.End.Leftover
+                    var look: Look? = null
+                    // 읽다가 앱이 죽었거나 못 읽은 사진은 다시 열지 않는다.
+                    if (photo !in s.later) when (val t = u.urls[photo]?.let(io::thumb)) {
+                        is Thumb.Got -> {
+                            val day = faces[0].day
+                            if (day != null) io.reading("$photo $day")
+                            look = io.faces(photo, day ?: "", t.bytes)
+                            io.reading(null)
+                            if (look == null && io.stop()) return PhotoPeopleRules.End.Leftover
+                        }
+                        Thumb.Network -> return PhotoPeopleRules.End.SendFailed
+                        else -> Unit
+                    }
+                    for (e in faces) {
+                        val vec = look?.faces?.firstOrNull { PhotoPeopleSmall.sameFace(it.box, e.need.box) }?.vec
+                        got += PhotoPeopleRules.Filled(e.need, vec)
+                        tried += e.need.id
+                        if (vec != null) e.need.person?.let { have.merge(it, 1, Int::plus) }
+                    }
+                }
+                io.uploading()
+                val sent = PhotoPeopleRules.fill(got, holder, io::newId, io::call)
+                if (sent != PhotoPeopleRules.Sent.Ok) return PhotoPeopleRules.endOf(sent)
+            }
         }
 
         private fun pause(): PhotoPeopleRules.End? = when {
@@ -409,7 +500,7 @@ object PhotoPeopleDriveRules {
                 marks[h] = d to twin
                 if (d.shot || twin != null) continue
                 if (!d.approx) {
-                    if (last?.let { abs(it - d.takenMs) <= BURST_MS } == true) continue
+                    if (sameScene(last, d.takenMs)) continue
                     last = d.takenMs
                 }
                 part += d.id to d.day

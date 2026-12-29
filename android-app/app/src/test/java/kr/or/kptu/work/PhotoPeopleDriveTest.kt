@@ -40,6 +40,11 @@ class PhotoPeopleDriveTest {
         val lost = HashSet<String>()
         var mark: String? = null
         var ups = 0
+        val mine = LinkedHashMap<String, String>()
+        val loose = LinkedHashMap<String, String>()
+        val filled = HashSet<String>()
+        val seated = HashMap<String, String>()
+        var asksEmpty = 0
         var stopAfter = Int.MAX_VALUE
         var over = false
         var clock = 1_800_000_000_000L
@@ -59,6 +64,16 @@ class PhotoPeopleDriveTest {
             }
             if (ask.method == "GET" && url.contains("select=item_key")) {
                 return P.Reply(200, rows.filter { url.contains("%22$it%22") }.joinToString(",", "[", "]") { """{"item_key":"$it"}""" })
+            }
+            if (ask.method == "GET" && url.contains("embedding=is.null")) {
+                asksEmpty++
+                return P.Reply(200, (if (url.contains("state=eq.me")) mine else loose).values.filter { v -> url.substringAfter("not.in.(", ")").substringBefore(")").split(",").none { it.isNotEmpty() && v.contains(it) } }.joinToString(",", "[", "]"))
+            }
+            if (ask.method == "GET") return P.Reply(200, "[]")
+            if (ask.method == "PATCH") {
+                if (url.contains("embedding=is.null")) url.takeLast(36).let { filled += it; mine.remove(it) }
+                else url.substringAfter("&id=in.(").dropLast(1).let { seated[it] = body!!; loose.remove(it) }
+                return P.Reply(204, "")
             }
             if (url == P.FACES_URL) for (o in MiniJson.list(MiniJson.parse(body))!!) {
                 val m = MiniJson.obj(o)!!
@@ -192,13 +207,49 @@ class PhotoPeopleDriveTest {
     }
 
     @Test
-    fun aBurstIsLookedAtOnceEveryTenSecondsButGuessedTimesAreNotABurst() {
-        val w = World(*Array(31) { Pic("b%02d".format(it), at("2026-12-01").plusSeconds(it.toLong())) }, *Array(5) { Pic("u$it", at("2026-11-01"), approx = true) })
+    fun everyPhotoOfABurstIsLookedAtUntilTheUserDecidesOtherwise() {
+        val w = World(*Array(31) { Pic("b%02d".format(it), at("2026-12-01").plusSeconds(it.toLong())) })
         w.go()
-        // 0~30초에 31장 → 늦은 것부터 11초마다 하나(30, 19, 8). 올린 때로 어림한 다섯 장은 시각이 같아도 모두 본다.
-        assertEquals(listOf("b30", "b19", "b08"), w.looked.filter { it.startsWith("b") })
-        assertEquals(5, w.looked.count { it.startsWith("u") })
-        assertEquals(36 to 36, D.counted(0, 0, w.s))
+        assertEquals(31, w.looked.size)
+        assertEquals(31 to 31, D.counted(0, 0, w.s))
+        // 켜면: 앞에서 본 사진과 10초 안이면 같은 장면.
+        assertTrue(D.sameScene(50_000, 40_000, 10_000))
+        assertFalse(D.sameScene(50_000, 39_999, 10_000))
+        assertFalse(D.sameScene(null, 1, 10_000))
+        assertFalse(D.sameScene(5, 5))
+    }
+
+    @Test
+    fun emptyDriveFacesAreRebuiltFromTheirPhotosOnlyAfterTheScreenChangedPeople() {
+        fun id(n: Int) = "44444444-0000-4000-8000-%012d".format(n)
+        val p = id(900)
+        val q = id(901)
+        fun row(n: Int, photo: String, person: String?, box: String = "[1,2,3,4]") =
+            id(n) to """{"id":"${id(n)}","item_key":"$photo","box":$box,"taken_day":"2026-12-01","person_id":${person?.let { "\"$it\"" }}}"""
+        val w = World(*Array(9) { Pic("m$it", at("2026-12-01").plusSeconds(it * 60L)) }, Pic("x", at("2026-12-02")), Pic("y", at("2026-12-03")))
+        w.go()
+        w.looked.clear()
+        // p는 기준이 하나도 없는 내가 정한 얼굴 아홉, q는 이미 충분, x는 뺀 얼굴, y는 같은 자리의 얼굴이 없음.
+        for (i in 0..8) row(i, "m$i", p).let { w.mine[it.first] = it.second }
+        row(50, "m0", q).let { w.mine[it.first] = it.second }
+        row(20, "x", null).let { w.loose[it.first] = it.second }
+        row(21, "y", null, "[900,900,990,990]").let { w.loose[it.first] = it.second }
+        val k = w.holder[0]!!
+        k.sig = "b".repeat(32); k.mine += q
+        k.people[q] = MutableList(5) { FloatArray(128) { 1f } }
+        assertEquals(P.End.Finished, w.go())
+        assertEquals("기준 다섯 개까지만", setOf("m0", "m1", "m2", "m3", "m4", "x", "y"), w.looked.toSet())
+        assertEquals((0..4).map(::id).toSet(), w.filled)
+        assertEquals("뺀 얼굴은 모두 자리를 얻는다", setOf(id(20), id(21)), w.seated.keys)
+        assertTrue(w.seated.getValue(id(20)).contains("embedding") && !w.seated.getValue(id(21)).contains("embedding"))
+        // 바뀐 것이 없으면 다시 묻지 않는다.
+        val asked = w.asksEmpty
+        k.sig = "b".repeat(32)
+        w.go()
+        assertEquals(asked, w.asksEmpty)
+        for (u in listOf(P.looseDriveUrl(ws), P.mineDriveUrl(ws, emptyList()), P.mineDriveUrl(ws, listOf(p, q)))) assertTrue(u, WidgetRules.allowed("GET", u))
+        assertFalse(WidgetRules.allowed("GET", P.mineDriveUrl(ws, listOf(p)).replace("select=id", "select=embedding,id")))
+        assertFalse(WidgetRules.allowed("GET", P.looseDriveUrl(ws).replace("limit=20", "limit=2000")))
     }
 
     @Test
