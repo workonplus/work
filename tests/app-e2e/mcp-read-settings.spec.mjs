@@ -241,7 +241,8 @@ for (const width of [1280, 412, 360, 344]) {
     const p = panel(page);
     await expect(p.locator('[data-mr-enabled]')).toBeVisible({timeout: 15000});
     const row = p.locator('.sl-row:has([data-mr-area="reading"])');
-    await row.scrollIntoViewIfNeeded();
+    // 이번 달 읽은 수가 뒤에 오면 칸을 한 번 새로 그린다 — 그 순간 잡은 줄이 떨어져 나가면 새 줄로 다시 간다.
+    await expect(() => row.scrollIntoViewIfNeeded({timeout: 1000})).toPass();
     await expect(row).toBeVisible();
     await expect(row).toContainText('저장한 글');
     await expect(row).toContainText('받아 둔 본문·내 밑줄·메모');

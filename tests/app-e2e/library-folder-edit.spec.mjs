@@ -106,10 +106,10 @@ for(const width of [390,1280])test.describe(`폴더 수정 ${width}`,()=>{
     await press(page,menuOf(page,'f:'+f1),width);await press(page,action(page,'이름 바꾸기'),width);
     const rename=libraryNodeHead(page,'f:'+f1).locator('input.lu-folder-rename');await expect(rename).toBeFocused();await expect(rename).toHaveValue('가상 회의록');await expect(page.locator('#libraryFolderModal')).toBeHidden();
     await rename.fill('가상 회의록(정리)');await page.keyboard.press('Enter');await expect(libraryNodeHead(page,'f:'+f1).locator('.lu-node-name')).toHaveText('가상 회의록(정리)');
-    expect(s.writes.at(-1)).toEqual({table:'folders',method:'PATCH',id:f1,body:{name:'가상 회의록(정리)'}});
+    await expect.poll(()=>s.writes.at(-1)).toEqual({table:'folders',method:'PATCH',id:f1,body:{name:'가상 회의록(정리)'}}); // 화면이 먼저 바뀌고 저장은 뒤에 나간다
     await expect(page.locator('#libraryFolderStatusLine')).toContainText('이름을 바꿨어요');
     await page.locator('#libraryFolderStatusLine .lu-undo').click();await expect(libraryNodeHead(page,'f:'+f1).locator('.lu-node-name')).toHaveText('가상 회의록');
-    expect(s.writes.at(-1)).toEqual({table:'folders',method:'PATCH',id:f1,body:{name:'가상 회의록'}});
+    await expect.poll(()=>s.writes.at(-1)).toEqual({table:'folders',method:'PATCH',id:f1,body:{name:'가상 회의록'}});
     // LIB-폴더100단: 안에 새 폴더 → 3단을 넘어 5단까지 만든다. 5단 폴더 메뉴에도 '안에 새 폴더'가 있고, 들여쓰기는 깊이만큼 계속 늘어난다(UI-나무들여쓰기12).
     let parent=f1;
     for(const name of ['2단','3단','4단','5단']){await press(page,menuOf(page,'f:'+parent),width);await press(page,action(page,'새 폴더'),width);await page.locator('#libraryFolderName').fill(name);await page.keyboard.press('Enter');await expect(page.locator('#libraryFolderModal')).toBeHidden();parent=s.folders.at(-1).id;expect(s.folders.at(-1).parent_id).not.toBeNull()}
