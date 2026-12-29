@@ -266,6 +266,7 @@ class PhotoPeopleWorker(context: Context, params: WorkerParameters) : Worker(con
         ctx: Context, who: String, finder: Finder, list: List<PhoneMediaRules.Media>, until: Long,
         known: Array<PhotoPeopleRules.Known?>, call: (PhotoPeopleRules.Ask) -> PhotoPeopleRules.Reply,
     ): PhotoPeopleRules.End {
+        val newId = { UUID.randomUUID().toString() }
         val byId = list.associateBy { it.id }
         val ids = list.map { it.id }
         var p = PhotoWordsRules.begin(ids, PhotoPeople.progress(ctx), PhotoPeopleRules.SCAN)
