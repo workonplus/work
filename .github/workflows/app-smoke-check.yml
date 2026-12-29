@@ -27,8 +27,12 @@ on:
       - 'tests/ui-no-updown-buttons.test.mjs'
       - 'supabase/functions/basket-files/photo-prune.ts'
       - 'supabase/functions/basket-files/note-delete.ts'
+      - 'supabase/functions/basket-files/mcp-life.ts'
+      - 'supabase/functions/basket-files/mcp-photo.ts'
+      - 'supabase/functions/mcp-read/core.mjs'
       - 'tests/security/basket-photo-prune.test.mjs'
       - 'tests/security/basket-note-delete.test.mjs'
+      - 'tests/security/mcp-photo-upload.test.mjs'
       - 'tests/security/basket-jsonb-contains.test.mjs'
       - 'tests/security/helpers/postgrest-jsonb.mjs'
       - 'tests/outside-statements-db.test.mjs'
@@ -539,8 +543,12 @@ on:
       - 'tests/brand-app-name.test.mjs'
       - 'supabase/functions/basket-files/photo-prune.ts'
       - 'supabase/functions/basket-files/note-delete.ts'
+      - 'supabase/functions/basket-files/mcp-life.ts'
+      - 'supabase/functions/basket-files/mcp-photo.ts'
+      - 'supabase/functions/mcp-read/core.mjs'
       - 'tests/security/basket-photo-prune.test.mjs'
       - 'tests/security/basket-note-delete.test.mjs'
+      - 'tests/security/mcp-photo-upload.test.mjs'
       - 'tests/security/basket-jsonb-contains.test.mjs'
       - 'tests/security/helpers/postgrest-jsonb.mjs'
       - 'tests/outside-statements-db.test.mjs'
@@ -1053,6 +1061,9 @@ jobs:
       # 설정 화면 시험(tg-bot-settings)은 아래 화면 모델 묶음에서, DB 시험(tg-bot-*-db)은 PostgreSQL이 있는 단계에서 돈다 — 여기 넣지 않는다.
       - name: Check Telegram bot unit tests (TGBOT)
         run: node --test tests/tg-bot-commands.test.mjs tests/tg-bot-task-words.test.mjs tests/tg-bot-core.test.mjs tests/tg-bot-records.test.mjs tests/tg-bot-google.test.mjs tests/tg-bot-alerts.test.mjs tests/tg-bot-event-sheet.test.mjs tests/tg-bot-browse.test.mjs tests/tg-bot-capture.test.mjs tests/tg-bot-life.test.mjs tests/tg-bot-reports.test.mjs tests/tg-bot-integration.test.mjs
+
+      - name: Check photo file upload for AI connections (single-use ticket, real JPEG, same save path)
+        run: node --test tests/security/mcp-photo-upload.test.mjs
 
       - name: Check public privacy page matches requested Google scopes (MULTI D4)
         run: node --test tests/about-privacy-page.test.mjs
