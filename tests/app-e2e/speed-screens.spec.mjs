@@ -46,11 +46,12 @@ test('조직: 연락 없는 조직 셈은 그 줄이 화면 가까이 오고 보
   await expect(page.locator('#soOrganizationList [data-so-org]').first()).toBeVisible();
   await expect.poll(() => list.held).toBeGreaterThan(0);
   const people = () => log.since('team').filter(r => /app_org_key_people\?workspace_id/.test(r.url) && !/organization_id=eq/.test(r.url)).length;
-  await page.locator('[data-team-quiet]').evaluate(el => el.scrollIntoView({block: 'center'})); // 목록 맨 아래 줄까지 내린다 — 가까이 오기 전에는 세지 않는다
+  const toQuiet = () => page.locator('[data-team-quiet]').evaluate(el => el.scrollIntoView({block: 'center'})); // 목록 맨 아래 줄까지 내린다 — 가까이 오기 전에는 세지 않는다
+  await toQuiet();
   await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
   expect(people()).toBe(0); // 가까이 왔어도 보이는 화면의 읽기를 붙든 동안은 나가지 않는다
   list.release();
-  await expect.poll(people).toBe(1);
+  await expect.poll(async () => { await toQuiet(); return people(); }).toBe(1); // 읽기가 끝나 목록이 길어지면 줄이 밀려난다 — 사람처럼 다시 내린다
   const reqs = log.since('team'), first = reqs.find(r => /app_org_key_people\?workspace_id/.test(r.url) && !/organization_id=eq/.test(r.url));
   expect(first.start).toBeGreaterThanOrEqual(Math.max(...reqs.filter(r => /app_suborganization_updates\?organization_id=in/.test(r.url)).map(r => r.end))); // 붙든 답이 끝난 뒤에야 나갔다
   expect(errors).toEqual([]);
