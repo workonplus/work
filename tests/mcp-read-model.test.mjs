@@ -149,6 +149,8 @@ test('MCX 열기: 최근 Claude가 수정한 것 — 원장·통화·가족 줄 
   assert.equal(M.writeLabel({kind: 'call', action: 'edit'}), '통화 수정');
   assert.equal(M.writeLabel({kind: 'family_line', action: 'edit'}), '가족 줄 수정');
   assert.equal(M.writeLabel({kind: 'cloth', action: 'edit'}), '옷 수정');
+  assert.equal(M.writeLabel({kind: 'document', action: 'attach'}), '업무 자료 올림');
+  assert.equal(M.isExtRow({kind: 'document'}), true);
   assert.deepEqual(['ledger', 'call', 'family_line', 'cloth', 'note', 'update', 'work', 'org_record', 'business_record'].map(kind => M.isExtRow({kind})),
     [true, true, true, true, false, false, false, false, false]);
   assert.equal(M.writeChars({kind: 'call', action: 'edit', chars_before: null, chars_after: null}), '');

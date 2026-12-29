@@ -115,14 +115,18 @@ export function mountMcpReadSettings(host, {rt = window.KPTURuntime, now = () =>
       const row = (writes || []).find(r => r.id === id);
       const attach = isAttachRow(row);
       if (attach && !attachDone(row)) return;
-      if (!(await askConfirm(undoBtn, attach
+      // 업무 자료에 바로 올린 줄(kind document)은 노트에서 떼는 것이 아니라 자료를 휴지통으로 보낸다(app_mcp_write_undo_ext).
+      const doc = row?.kind === 'document';
+      if (!(await askConfirm(undoBtn, doc
+        ? {text: 'Claude가 올린 자료를 휴지통으로 옮길까요?', note: '휴지통에서 되살릴 수 있어요.', ok: '되돌리기'}
+        : attach
         ? {text: 'Claude가 붙인 파일을 뺄까요?', note: '노트에서 떼고 파일은 Drive 휴지통으로 가요(30일 안에 되살릴 수 있어요).', ok: '되돌리기'}
         : row?.kind === 'ledger'
           ? {text: 'Claude가 한 이 원장 일을 되돌릴까요?', note: '원장은 삭제하지 않아요. 더한 기록은 거둠으로, 대체는 옛 기록을 다시 살려요.', ok: '되돌리기'}
           : {text: 'Claude가 한 이 일을 되돌릴까요?', note: '새로 쓴 노트·잊지 말기는 휴지통으로, 수정한 글은 수정 전으로 돌아가요.', ok: '되돌리기'}))) return;
       busy = true; error = ''; render();
       try {
-        if (attach) {
+        if (attach && !doc) {
           // 파일마다 첨부 [삭제] 길로 떼기(이미 빠졌으면 그 거절은 넘어감) → 서버가 '더는 안 붙어 있음'을 확인하고 되돌림 표시.
           for (const f of row.files) {
             try { await rt.api(FILE_TRASH, {method: 'POST', body: {action: 'trash-file', target: 'note', id: row.target_id, drive_file_id: f.drive_file_id}, refreshSession: false, singleFlight: false}); }

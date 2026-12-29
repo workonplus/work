@@ -478,3 +478,27 @@ test('쓰기 칸 ③: 첨부 줄은 파일 수·크기, 되돌리기는 첨부 �
   ]);
   expect(state.errors).toEqual([]);
 });
+
+test('업무 자료에 바로 올린 줄(설계 15절): 되돌리기는 휴지통 안내 뒤 새 되돌리기 RPC 하나만(노트 첨부 떼기 길을 부르지 않음), 못 올린 줄은 되돌리기 없음', async ({page}) => {
+  const base = {kind: 'document', action: 'attach', chars_before: null, chars_after: null, undone_at: null};
+  const writes = [
+    {...base, id: 'd1', called_at: '2026-12-29T02:20:00Z', target_id: '70000000-0000-4000-8000-000000000002', files: [{drive_file_id: 'copy-1', mime_type: 'application/pdf', size_bytes: 2097152}], file_bytes: 2097152},
+    {...base, id: 'd2', called_at: '2026-12-29T02:10:00Z', target_id: null, files: null, file_bytes: null},
+  ];
+  const state = await boot(page, {row: {...ROW, write_enabled: true}, features: ['mcp_write'], writes});
+  await openProfile(page);
+  const p = panel(page);
+  await expect(p.locator('[data-mw-enabled]')).toBeChecked();
+  await p.locator('[data-mw-log] > summary').click();
+  const rows = p.locator('[data-mw-log] .mr-log li');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText('업무 자료 올림');
+  await expect(rows.first()).toContainText('1개 · 2.0 MB');
+  await expect(rows.nth(1).locator('[data-mw-undo]')).toHaveCount(0);
+  await p.locator('[data-mw-undo="d1"]').click();
+  await expect(page.locator('.kptu-ask')).toContainText('휴지통에서 되살릴 수 있어요');
+  await page.locator('.kptu-ask-actions button', {hasText: '되돌리기'}).click();
+  await expect.poll(() => state.undos.length).toBe(1);
+  expect(state.undos).toEqual([{ext: {p_log_id: 'd1'}}]);
+  expect(state.errors).toEqual([]);
+});
