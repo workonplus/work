@@ -48,7 +48,7 @@ test('News 1440: 글 줄 우클릭 → [좋아요][별로예요](W4) + [수정][
   await keepLog(page);
   await rightAt(page,c1.locator('.nw-title'));
   await expect(menu(page)).toBeVisible();
-  expect(await labels(menu(page))).toEqual(['좋아요','별로예요','수정','저장','메모','공유','숨기기']); // HOME-읽을거리평가: 평가 두 항목이 맨 앞
+  expect(await labels(menu(page))).toEqual(['좋아요','별로예요','수정','저장','댓글','공유','숨기기']); // HOME-읽을거리평가: 평가 두 항목이 맨 앞
   expect(await page.evaluate(()=>window.__kept)).toEqual([false]);
   await menu(page).getByRole('button',{name:'숨기기'}).click();
   await expect(page.locator('#newsRoot [data-nc-item="c1"]')).toHaveCount(0);

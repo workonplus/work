@@ -65,7 +65,7 @@ const addBtn = page => page.locator('[data-screen-tools] [data-rd-add]:visible')
 const noOverflow = page => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
 for (const width of [412, 1280]) {
-  test(`직접 쓰기 ${width}: ＋ 두 줄 → 노트 새 글 창 → 저장하면 목록 맨 위 '직접 씀' 줄·글 열림 → [되돌리기]는 줄과 노트를 휴지통으로`, async ({ page }) => {
+  test(`직접 쓰기 ${width}: ＋ 두 줄 → 노트 새 글 창 → 저장하면 목록 맨 위 '직접 씀' 줄·글 열림`, async ({ page }) => {
     test.setTimeout(90000);
     await page.setViewportSize({ width, height: 900 });
     await openHome(page);
@@ -107,8 +107,9 @@ for (const width of [412, 1280]) {
       await expect(first).toHaveAttribute('data-rd-open', ROW);
       await expect(first.locator('.rd-nm')).toHaveText(TITLE);
       await expect(first.locator('.rd-meta')).toContainText('직접 씀');
-      const h = await page.locator(`#readingView .rd-row[data-rd-open="${A}"]`).evaluate(el => el.getBoundingClientRect().height);
-      expect(Math.abs((await first.evaluate(el => el.getBoundingClientRect().height)) - h)).toBeLessThanOrEqual(1);
+      // 두 줄을 한 번에 잰다: 따로 재면 그 사이 목록이 다시 그려져 문서에서 빠진 옛 줄의 높이 0을 읽는다.
+      const [mine, other] = await page.evaluate(ids => ids.map(id => document.querySelector(`#readingView .rd-row[data-rd-open="${id}"]`).getBoundingClientRect().height), [ROW, A]);
+      expect(mine).toBeGreaterThan(0); expect(Math.abs(mine - other)).toBeLessThanOrEqual(1);
     }
     // 그 글이 열린다: 제목·노트 글자, 원래 페이지 ↗·원문 상태 줄 없음.
     const detail = page.locator('#readingView [data-rd-detail]');
@@ -119,11 +120,26 @@ for (const width of [412, 1280]) {
     await expect(detail.locator('.ds-doc-fail')).toHaveCount(0);
     expect(await noOverflow(page)).toBeLessThanOrEqual(0);
     await expect.poll(() => noticeText(page)).toContain('저장한 글에 넣었어요');
+  });
+  // 되돌리기 알림은 2초만 떠 있다(사용자 결정). 위 시험처럼 여러 가지를 본 뒤 누르면 바쁜 기계에서는 이미 사라져 있으므로 저장하자마자 누르는 시험으로 따로 둔다.
+  test(`직접 쓰기 ${width}: 저장 알림 [되돌리기]는 줄과 노트를 휴지통으로`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openHome(page);
+    const s = await server(page), win = page.locator('#edWindow'), detail = page.locator('#readingView [data-rd-detail]');
+    await goReading(page, width);
+    await addBtn(page).click();
+    await page.locator('#rdAddMenu').getByRole('button', { name: '직접 쓰기', exact: true }).click();
+    await expect(win.locator('.ProseMirror')).toBeFocused();
+    await win.locator('[data-edw-title]').fill(TITLE);
+    await win.locator('.ProseMirror').click();
+    await page.keyboard.insertText(TEXT);
+    await win.getByRole('button', { name: '새 노트로 저장' }).click();
     // [되돌리기]: 그 줄과 노트를 휴지통으로(기존 지우기 길 — 줄 DELETE·노트 DELETE).
     await page.locator('.kptu-notice-undo').filter({ hasText: '되돌리기' }).click();
     await expect.poll(() => s.deletes).toEqual([ROW]);
     await expect.poll(() => s.noteDeletes).toEqual([NOTE]);
-    if (width <= 760 && await detail.isVisible()) await detail.locator('[data-rd-back]').click().catch(() => {});
+    // 폰은 되돌리면 앱이 글 보기를 스스로 닫는다(사람이 [‹]를 누르지 않아도 된다).
+    if (width <= 760) await expect(detail).toBeHidden();
     await expect(page.locator(`#readingView .rd-row[data-rd-open="${ROW}"]`)).toHaveCount(0);
     await expect(page.locator(`#readingView .rd-row[data-rd-open="${A}"]`)).toBeVisible();
   });

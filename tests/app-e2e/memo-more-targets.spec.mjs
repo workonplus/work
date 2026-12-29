@@ -57,10 +57,10 @@ async function fixture(page, width) {
 const tap = async (page, l, width) => { await expect(l).toBeVisible(); if (width < 761) await l.tap(); else await l.click(); };
 const sheet = page => page.locator('#kptuRecordSheet');
 async function leave(page, box, text, width) {
-  await expect(box.locator('[data-cm-count]')).toHaveText('메모 0');
+  await expect(box.locator('[data-cm-count]')).toHaveText('댓글 0');
   await box.locator('[data-cm-text]').fill(text);
-  await tap(page, box.getByRole('button', { name: '메모 남기기', exact: true }), width);
-  await expect(box.locator('[data-cm-count]')).toHaveText('메모 1');
+  await tap(page, box.getByRole('button', { name: '댓글 남기기', exact: true }), width);
+  await expect(box.locator('[data-cm-count]')).toHaveText('댓글 1');
   await expect(box.locator('[data-cm-row]')).toHaveText(new RegExp(text));
 }
 // 노트 › [메모] 보기에서 그 메모 줄(출처 꼬리표·원문 제목)을 누른다.
@@ -105,7 +105,7 @@ for (const width of [390, 1280]) {
     await expect(sheet(page)).toBeHidden();
     // 다시 ⋯를 열면 [메모 1].
     await openRowMenuOn(page.locator(`#documentList [data-lu-document="${DOC}"]`).first(), '[data-lu-menu]'); // PCM3: 넓은 화면 손가락은 ⋯ 없이 꾹 눌러 고른 뒤 막대 [메뉴]
-    await expect(page.locator('[data-lu-memo]')).toHaveText('메모 1');
+    await expect(page.locator('[data-lu-memo]')).toHaveText('댓글 1');
     await page.keyboard.press('Escape');
 
     await fromCollection(page, width, { src: '업무 자료', title: '가상 교섭 요구안', body: '자료에 남긴 메모' });
@@ -152,7 +152,7 @@ for (const width of [390, 1280]) {
     await page.evaluate(async id => { if (!window.KPTUWorkplace?.openMemo) await window.KPTUWorkplace?.load?.(); await window.KPTUWorkplace.open(id); }, ORG);
     const row = page.locator(`#wdUpdates [data-wd-up="${REC}"]`);
     await tap(page, row.locator('[data-wd-up-menu]'), width);
-    await tap(page, page.locator('#wdUpMenu').getByRole('button', { name: '메모', exact: true }), width);
+    await tap(page, page.locator('#wdUpMenu').getByRole('button', { name: '댓글', exact: true }), width);
     await expect(sheet(page)).toBeVisible();
     await expect(sheet(page).locator('[data-record-sheet-text]')).toHaveText('가상 조직 첫 기록');
     await expect(sheet(page).locator('[data-record-sheet-meta]')).toContainText('가상 지회');
@@ -161,7 +161,7 @@ for (const width of [390, 1280]) {
     expect(memos.posts).toEqual([{ workspace_id: 'w', target_type: 'org_record', target_id: REC, target_title: '가상 지회 · 가상 조직 첫 기록', body: '기록에 남긴 메모' }]);
     await sheet(page).locator('[data-record-sheet-close]').click();
     await tap(page, row.locator('[data-wd-up-menu]'), width);
-    await expect(page.locator('#wdUpMenu').getByRole('button', { name: '메모 1', exact: true })).toBeVisible();
+    await expect(page.locator('#wdUpMenu').getByRole('button', { name: '댓글 1', exact: true })).toBeVisible();
     await page.keyboard.press('Escape');
     await page.evaluate(() => document.querySelector('#wdModal [data-wd-close="wdModal"]')?.click());
     // 조직 창은 닫을 때 뒤로가기 한 걸음(popstate)을 따로 받는다. 그 걸음이 끝나기 전에 노트로 가면 늦게 온 걸음이 새 화면 앞뒤를 건드려
@@ -189,7 +189,7 @@ for (const width of [390, 1280]) {
     await tap(page, page.locator(`#tgDetail [data-tg-open="${T.a1}"]`), width);
     await expect(box).toHaveCount(0);
     await tap(page, page.locator(`#tgDetail [data-tg-open="${T.a1}"]`), width);
-    await expect(page.locator(`#tgDetail [data-memo-host="telegram:${T.a1}"] [data-cm-count]`)).toHaveText('메모 1');
+    await expect(page.locator(`#tgDetail [data-memo-host="telegram:${T.a1}"] [data-cm-count]`)).toHaveText('댓글 1');
 
     await fromCollection(page, width, { src: '텔레그램', title: '가상지부 단톡', body: '소식에 남긴 메모' });
     await expect(page.locator('#telegramView')).toBeVisible();

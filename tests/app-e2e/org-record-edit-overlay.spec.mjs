@@ -24,7 +24,7 @@ for(const [label,width] of [['pc',1280],['phone',390]]){
   await expect(row.locator('[data-wd-up-del],.wd-danger')).toHaveCount(0);
   const more=row.locator('[data-wd-up-menu]');await expect(more).toHaveAccessibleName('기록 메뉴');
   const mb=await more.boundingBox(),rb=await row.boundingBox();expect(mb.height).toBeLessThanOrEqual(48);expect(mb.x+mb.width).toBeGreaterThan(rb.x+rb.width-60);expect(mb.y).toBeLessThan(rb.y+30);
-  await more.click();await expect(menu(page).locator('button')).toHaveText(['수정','메모','삭제']); // S71-71: 날짜는 [수정] 칸 안await shot(page,`org-record-menu-${label}`);
+  await more.click();await expect(menu(page).locator('button')).toHaveText(['수정','댓글','삭제']); // S71-71: 날짜는 [수정] 칸 안await shot(page,`org-record-menu-${label}`);
   await menu(page).getByRole('button',{name:'수정',exact:true}).click();
   const input=row.locator('[data-wd-up-input]');await expect(input).toBeFocused();await expect(input).toHaveValue('기존 조직 기록');
   await input.press('End');await input.press('Enter');await input.pressSequentially('둘째 줄');
@@ -77,7 +77,7 @@ test('organization record delete goes to the trash without asking and comes back
  await expect(row).toBeVisible();
 });
 
-const memoItem=(page,menuId)=>page.locator(menuId).getByRole('button',{name:/^메모( \d+)?$/});
+const memoItem=(page,menuId)=>page.locator(menuId).getByRole('button',{name:/^댓글( \d+)?$/});
 test('phone: organization linked record ⋯ [메모] opens the record card over the detail; ✕, back and swipe close it in place',async({page})=>{
  await page.setViewportSize({width:390,height:844});await ready(page,'?history=1');await asNotes(page);await openOrg(page);
  await expect(page.locator('#wdModal')).toHaveAttribute('data-kptu-history-open','1');

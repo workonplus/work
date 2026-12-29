@@ -1,6 +1,6 @@
-// BIZ-기록하나로 B-3(설계 docs/design/record-one.md 2-3·2-4·3-1): 사업 '지금 상황'·사업 기록 읽기·쓰기 한 곳(기존 로그인 사용자 owner RLS 길).
+// BIZ-기록하나로 B-3(설계 docs/design/record-one.md 2-3·2-4·3-1): 사업 '지금 상황'·사업 기록 읽기 한 곳(기존 로그인 사용자 owner RLS 길).
 // - app_business_now: 사업·주(월요일)마다 1행. 쓰는 칸은 표가 허락한 것만(넣기 workspace_id·space_id·week_start·body·owner_text, 고치기 body·owner_text).
-// - app_business_records: 사업마다 '날짜 + 한 줄'. 화면에서 넣는 출처는 user·update·feed·memorable(progress는 옮기기 SQL만).
+// - app_business_records: 사업마다 '날짜 + 한 줄'. 읽기만 한다(새로 쓰는 길 없음, 요청 5412번).
 // - 작업공간·사업이 같은 작업공간인지는 DB 정책·트리거가 다시 판정한다(화면이 보낸 번호를 믿지 않음). 기기 저장 없음, 글은 로그에 쓰지 않는다.
 import {missingTable} from './feed-model.mjs';
 import * as M from './business-now-model.mjs';
@@ -62,17 +62,4 @@ export async function fillNow(rt, list, workspaceId = wsOf(rt)) {
 }
 // 사업 기록 한 줄 삭제는 TRASH-사업기록 ②부터 휴지통 길 하나(project-record-delete.js deleteProjectRecordToTrash — 서버 삭제 가로채기 트리거가 휴지통 표시로 바꿈).
 // 이 기록을 가리키던 보고용 표시(app_report_line_marks)는 줄 열쇠만 붙어 있어 기록이 숨으면 저절로 쓰이지 않는다(새로 지우는 길을 만들지 않는다).
-// 사업 기록 한 줄 넣기(업데이트·소식 [사업]). source_kind user는 원래 줄이 없고, 그 밖은 원래 줄 번호가 있어야 한다(DB 검사와 같음).
-// 같은 원래 줄을 두 번 넣으면 DB 고유 색인이 거절한다(409) — 이미 들어간 것이므로 저장된 것으로 본다.
-// 그 원래 줄이 휴지통에만 있으면 서버가 휴지통의 옛 줄을 먼저 지우고 새 줄을 넣는다(TRASH-사업기록 ②, 넣기 전 트리거).
-export async function saveBusinessRecord({space_id, day, end_day = null, body, source_kind = 'user', source_id = null}, rt = window.KPTURuntime, workspaceId = wsOf(rt)) {
-  const text = M.recordBody(body), d = M.recordDay(day);
-  if (!space_id || !text || !d) throw Object.assign(new Error('사업 기록 내용이 비었어요.'), {code: 'empty'});
-  const kind = ['update', 'feed', 'memorable'].includes(source_kind) && source_id ? source_kind : 'user';
-  const row = {workspace_id: workspaceId, space_id, day: d, body: text, source_kind: kind, ...(end_day && end_day > d ? {end_day} : {}), ...(kind !== 'user' ? {source_id} : {})};
-  try {
-    const rows = await rt.api(`${RECS}?select=${REC_COLS}`, {method: 'POST', prefer: 'return=representation', singleFlight: false, body: row});
-    window.dispatchEvent(new CustomEvent(BIZ_NOW_EVENT, {detail: {records: true}}));
-    return Array.isArray(rows) ? rows : [];
-  } catch (e) { if (kind !== 'user' && e?.status === 409) return []; throw e; }
-}
+// 사업 기록 한 줄을 새로 넣는 길은 없앴다(2026-12-29 사용자 결정, 요청 5412번). 서버도 새 줄 넣기를 거절한다(20270116000000_no_one_line). 읽기·휴지통은 그대로다.

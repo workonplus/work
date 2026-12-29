@@ -205,7 +205,7 @@ test('PC right-click on the empty list area opens the head menu with [새 노트
 // (보드 보기는 [배경색]이 있으면 그 아래 — 이 시험의 보드는 이름 없는 판이라 [배경색]이 없다.)
 for (const width of [1280, 412]) for (const v of ['list', 'board', 'tag', 'comment', 'highlight', 'calendar']) test(`${v} view blank-spot menu has [새 노트] that opens the same window ${width}`, async ({ page }) => {
   const f = await fixture(page, width);
-  await noteViewOpen(page, v); // MENU125b: 보드·달력·밑줄·메모는 [노트] 안 칸
+  await noteViewOpen(page, v); // MENU125b: 보드·달력·밑줄·댓글은 [노트] 안 칸
   await expect(page.locator('[data-note-list]')).toHaveAttribute('data-notes-view', v);
   await openNoteBlankMenu(page);
   await expect(page.locator('#noteDocMenu [data-nx-new-note]')).toHaveText('새 노트');

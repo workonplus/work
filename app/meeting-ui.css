@@ -513,21 +513,8 @@
 #meetingsView #reportWeekFilter button:is(.mini,.icon-btn){position:relative}
 #meetingsView #reportWeekFilter button.icon-btn::after{content:"";position:absolute}
 #meetingsView #reportWeekFilter button:is(.mini,.icon-btn)::after{inset:auto;left:0;right:0;min-width:0;top:calc(50% - var(--kptu-touch-target,44px) / 2);height:var(--kptu-touch-target,44px);min-height:0}
-/* MTG-한줄업데이트: [+] 메뉴 맨 위 [✎ 한 줄 업데이트] 줄과 작은 창(사업영역 · 날짜 · 한 줄 · + 다음 할 일 · 저장). 콤팩트·톤다운. */
-.oneline-dialog{width:min(520px,calc(100vw - 16px));padding:0;border:1px solid var(--kptu-border);border-radius:var(--kptu-radius-md);background:var(--kptu-surface-subtle);color:var(--kptu-ink)}
-.oneline-dialog::backdrop{background:color-mix(in srgb,var(--kptu-ink) 46%,transparent)}
-.oneline-head,.oneline-foot{display:flex;align-items:center;gap:var(--kptu-space-2);padding:6px var(--kptu-space-3)}
-.oneline-head h2{margin:0;font-size:15px;flex:1}
-.oneline-body{display:grid;gap:var(--kptu-space-2);padding:0 var(--kptu-space-3) var(--kptu-space-2)}
-.oneline-row{display:flex;gap:var(--kptu-space-2);min-width:0}
-.oneline-area{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
-.oneline-day{flex:0 0 auto;width:auto}
-.oneline-body textarea[data-ol-text]{width:100%;box-sizing:border-box;font-size:14px;resize:vertical}
-.oneline-foot{justify-content:space-between;border-top:1px solid var(--kptu-border)}
-.oneline-foot .status{margin:0;font-size:12px;flex:1;min-width:0}
-@media (max-width:760px){.oneline-dialog{margin:12px auto auto}}
+/* 이미 있는 한 줄 업데이트 보고(새로 쓰는 창은 없음, 요청 5412번): 목록 제목을 본문 글씨로. */
 .meeting-list-row[data-report-kind="oneline"] h3{font-weight:400;font-size:14px}
-.oneline-orgs{justify-self:start}
 
 /* MTG-프로젝트합치기 ③(10/29 시안 승인): 목록 맨 위 얇은 줄 '사업영역 안 단 보고 n건 [달기]'(team.js paintUntagged)와
    [달기] 작은 창(report-area-tag.js, 공용 고르기 창 안). 글자 12px 흐린 색, 버튼은 작고 낮게(보이는 24px, 누르는 범위 44px). */

@@ -72,8 +72,8 @@ for(const width of [1280,390])test(`project ${width}: a linked note joins the re
  await expect(records.locator(':scope > *')).toHaveCount(2);await expect(records.locator('[data-ps3-record]')).toHaveCount(0);
  await expect(page.locator('#ps3-progress [data-ps3-record-count]')).toHaveText('2');
  // S71-71 RECORD-기록하나로: the note line and the update line have the same ⋯ [수정][메모][삭제].
- await nt.getByRole('button',{name:'기록 메뉴',exact:true}).click();const menu=page.locator('#ps3RecordMenu');await expect(menu.getByRole('button')).toHaveText([/^수정$/,/^메모( \d+)?$/,/^삭제$/]);await page.keyboard.press('Escape');
- await up.getByRole('button',{name:'기록 메뉴',exact:true}).click();await expect(menu.getByRole('button')).toHaveText([/^수정$/,/^메모( \d+)?$/,/^삭제$/]);await page.keyboard.press('Escape');
+ await nt.getByRole('button',{name:'기록 메뉴',exact:true}).click();const menu=page.locator('#ps3RecordMenu');await expect(menu.getByRole('button')).toHaveText([/^수정$/,/^댓글( \d+)?$/,/^삭제$/]);await page.keyboard.press('Escape');
+ await up.getByRole('button',{name:'기록 메뉴',exact:true}).click();await expect(menu.getByRole('button')).toHaveText([/^수정$/,/^댓글( \d+)?$/,/^삭제$/]);await page.keyboard.press('Escape');
  // The same link read asks for both kinds, nothing is written.
  expect(state.queries).toContain('in.(basket,note)');expect(state.writes).toEqual([]);expect(errors).toEqual([]);
 });

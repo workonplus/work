@@ -4,7 +4,7 @@ import {
   AUTO_SYNC_BUDGET_MS, AUTO_SYNC_MAX_PAGES, cleanFolderName, DELTA_SELECT, folderPathOf, GRAPH, GRAPH_BATCH_MAX, GRAPH_BATCH_PHOTOS, graphNextLink, insideFolder,
   isMediaMime, LIBRARY_DEFAULT, LIBRARY_MAX, LIBRARY_SCAN_PAGES, MAX_FOLDER_DEPTH, MAX_IMAGE_BYTES, MAX_ITEMS, MEDIA_URL_TTL_S, mediaFields,
   MOVE_MAX, PHOTO_URLS_MAX, directAddress, normalizeScopes, retryAfterSeconds, safeDownloadUrl, SCOPE, scopeAllowed, seoulDay, SIZES, STAR_IDS_MAX,
-  SYNC_BUDGET_MS, SYNC_LOCK_MS, SYNC_MAX_PAGES, SYNC_STALE_MS, TAKEN_FIX_AT, takenOf, TRASH_DAYS, TRASH_LIST_MAX, TRASH_NAME, TRASH_OLD_NAMES, isTrashName, TRASH_PURGE_STEP, validItemId,
+  SYNC_BUDGET_MS, SYNC_LOCK_MS, SYNC_MAX_PAGES, SYNC_STALE_MS, TAKEN_FIX_AT, takenOf, TRASH_DAYS, TRASH_LIST_MAX, TRASH_KNOWN_NAMES, TRASH_NAME, TRASH_OLD_NAMES, isTrashName, TRASH_PURGE_STEP, validItemId,
   SORTS, VIDEO_MIME,
 } from "./graph.ts";
 import type { OneDriveItem, Sort } from "./graph.ts";
@@ -1739,7 +1739,8 @@ export function createOneDriveHandler(admin: OneDriveAdmin, options: OneDriveOpt
       if (error) dbFail("onedrive_trash_save_failed:reset", error);
     }
     // 색인에 없어도 이미 있는 휴지통(.WORK ON+ → 옛 .노조+ → 옛 .Web2 차례)이 있으면 그것을 쓴다(휴지통을 하나 더 만들지 않는다).
-    for (const existingName of [TRASH_NAME, ...TRASH_OLD_NAMES]) {
+    // 요청 #5424: 앞으로 쓸 이름의 폴더가 이미 있어도 그것을 쓴다(TRASH_KNOWN_NAMES — 지금 이름이 맨 앞).
+    for (const existingName of TRASH_KNOWN_NAMES) {
       const old = await graph("onedrive_trash_find", token,
         `/me/drive/items/${encodeURIComponent(folder.id)}:/${encodeURIComponent(existingName)}:?$select=id,name,folder,parentReference`);
       if (old.status === 404) continue;

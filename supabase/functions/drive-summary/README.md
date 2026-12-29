@@ -124,6 +124,8 @@
 ## AI-사용량줄 (`?action=ai_usage`)
 - `POST ?action=ai_usage`: 수집 점검 신호와 같은 `x-collector-heartbeat-secret` 머리글만. 몸통(1KB 이하) `{ref, source: transcript|analysis, model, calls, input_tokens, audio_tokens, output_tokens}` — 숫자·모델 이름·보고 번호만. `app_ai_external_usage`에 한 행 넣기(같은 ref는 무시). Drive는 건드리지 않음.
 - `GET ?action=ai_usage`: 소유자 JWT만. 소유자 토큰 + anon 키로 `app_ai_daily_usage`·`app_feed_days`·`app_news_days`(뉴스·사회운동 [번역], AI-비용보기 3단계)·`app_ai_external_usage`(1000행씩 차례로, 최대 20쪽)·`app_ai_cost_entries`를 읽어 이번 달 원(추정)·상한·잔액·보정 비율과 `forecast`(14일 평균·월말 예상·OpenAI 권장 자동 충전/잔액 기준·Gemini 한도 도달일/권장 한도, 설계 `docs/design/ai-cost-view.md` 4절)를 돌려줌. Gemini는 ref 앞머리로 `by_kind`(회의 `mtg-`·통화 전사 `call-`·통화 분석 `calla-`)를 나눔. OpenAI는 기능별 표 `app_ai_usage_events`(이번 달, 1000행씩 차례로)를 같은 단가로 셈해 `openai.by_feature`(기능 키 → 원)·`features_from`(첫 기록 날)을 더함(AI-비용보기 6단계, 그 표를 못 읽으면 둘 다 null이고 나머지 숫자는 그대로). POST는 `mtg-`·`mtgfail-` ref를 거절. Gemini 단가는 `_shared/ai-prices.mjs` 한 곳, OpenAI 기본 단가·상한은 `_shared/ai-model.ts`·ai-assist·collector-feed와 같은지 시험이 대조.
+  - OpenAI 추정(요청 #5421 ②): 기능별 표를 모델별 단가(`_shared/ai-prices.mjs` `OPENAI_PRICES`)로 세고, 하루 표에 없는 호출도 더한다. 단가를 모르는 모델 이름은 `openai.unknown_models`.
+  - OpenAI 실제 청구(요청 #5421 ③, `openai-costs.mjs`): 비밀값 **`WEB2_OPENAI_ADMIN_KEY`**(OpenAI 관리자 키, 이름만)가 있으면 `GET https://api.openai.com/v1/organization/costs`를 6시간에 한 번 읽어 `app_ai_cost_entries`(`bill`, 이번 달 1일)에 소유자 토큰으로 넣고 `openai.krw`를 실제로 바꾼다. `openai.actual_state`: `ok`·`waiting`·`no_key`·`rejected`·`unavailable`, `openai.actual_read_at`: 읽은 시각. `ok`가 아니면 추정만. 열쇠·OpenAI 답 원문은 로그·응답에 없다.
 
 ## [최신화] 지금 한 번 수집 (S52-46 FEED-최신화즉시수집, `collector-pull.mjs`)
 

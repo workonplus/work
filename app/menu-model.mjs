@@ -95,7 +95,7 @@ export const ITEMS = Object.freeze([
   // 옛 [읽기] 안 [밑줄]·[메모] 줄은 없다(?view=reading&tab=marks·memos 옛 주소는 이 칸).
   {id: 'note', label: '노트', kind: 'note', tabSwipe: false, bottomBar: true, group: ['outside', 'recs', 'reading', 'arsenal', 'review'], icon: 'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3',
     sub: Object.freeze([sub('basket', '노트'), sub('outside', '읽을 거리', 'outside'), sub('recs', '추천', 'outside'), sub('reading', '저장한 글'), sub('arsenal', '아스날', 'arsenal'), sub('review', '돌아보기', FULL_FEATURE)]),
-    rows: Object.freeze([row('note', '노트', ['basket']), row('board', '보드', ['basket'], 'board'), row('calendar', '달력', ['basket'], 'calendar'), row('marks', '밑줄·메모', ['basket'], 'marks'),
+    rows: Object.freeze([row('note', '노트', ['basket']), row('board', '보드', ['basket'], 'board'), row('calendar', '달력', ['basket'], 'calendar'), row('marks', '밑줄·댓글', ['basket'], 'marks'),
       row('feed', '읽을 거리', ['outside', 'recs', 'arsenal', 'review'], '', 'recs'), row('saved', '저장한 글', ['reading'])])},
   // NAV-잊지말기메뉴뺌(2026-11-30 16:45 사용자 결정 "메뉴에 잊지 말기는 아예 없애주고 … 그 소식이 있을 때마다 보이는 그걸로만 하자"): [잊지 말기]는 메뉴 칸이 아니다
   // (PC 왼쪽 메뉴·폰 하단바·[메뉴] 창·메뉴 수정 어디에도 없음). 들어가는 길은 홈 '오늘 한 장' 칸 맨 끝 늘 있는 입구 하나(home-forget-line.js, HOME-오늘한장 2026-12-12 — 폰 하단 탭 위 띠는 없앰). 화면·주소 ?view=basket·서버 자료는 그대로다.
