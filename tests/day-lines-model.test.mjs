@@ -21,8 +21,8 @@ test('lineDiff: one insert, remove or replace, or a run added at the end or take
   assert.deepEqual(lineDiff(['a', 'b', 'c'], ['a', 'c']), {kind:'remove', at:1});
   assert.deepEqual(lineDiff(['a', 'b'], ['a', 'x']), {kind:'replace', at:1, text:'x'});
   assert.deepEqual(lineDiff(['a'], ['a']), {kind:'none', at:1});
-  assert.deepEqual(lineDiff(['a'], ['a', 'b', 'c']), {kind:'append', at:1, texts:['b', 'c']});
-  assert.deepEqual(lineDiff(['a', 'b', 'c', 'd'], ['a', 'd']), {kind:'cut', at:1, count:2});
+  assert.deepEqual(lineDiff(['a'], ['a', 'b', 'c']), {kind:'insert', at:1, texts:['b', 'c']});
+  assert.deepEqual(lineDiff(['a', 'b', 'c', 'd'], ['a', 'd']), {kind:'remove', at:1, count:2});
   assert.throws(() => lineDiff(['a', 'd'], ['a', 'b', 'c', 'd']), e => e.code === 'line_missing', '가운데에 여러 줄 넣기는 받지 않는다');
   assert.throws(() => lineDiff(['a', 'b'], ['x', 'y']), e => e.code === 'line_missing');
 });
