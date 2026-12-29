@@ -52,7 +52,7 @@ for (const [width, height] of SIZES) test.describe(`${width}`, () => {
     const make = (id, source) => repeatEntry(id, 'm', REPEAT_TODAY, 'meal', structuredClone(MEAL.data), { photo: MEAL.photo, source });
     const errors = errorsOf(page), s = await openMeal(page, [make('hand1', 'app'), make('ai1', 'claude')]), ai = mealRow(page, 'ai1');
     for (const id of ['hand1', 'ai1']) await expect(mealRow(page, id).locator('[data-meal-pic] img')).toHaveAttribute('src', /^blob:/);
-    const seen = await look(ai, 'ai1'); expect(seen).toContain('data-now="가상볶음 1접시"'); expect(seen).toContain('식사 사진 1 크게 보기'); expect(seen).toBe(await look(mealRow(page, 'hand1'), 'hand1'));
+    const seen = await look(ai, 'ai1'); expect(seen).toContain('data-now="가상볶음 1접시"'); expect(seen).toContain('식사 사진 1 크게 보기'); await expect.poll(async () => await look(ai, 'ai1') === await look(mealRow(page, 'hand1'), 'hand1')).toBe(true); // 사진이 그려지는 때가 줄마다 달라 둘 다 자리 잡은 뒤 견준다
     // 고치기: 숫자를 바꾸면 그 줄만 저장되고 사진은 그대로.
     const mine = () => s.entries.find(e => e.id === 'ai1');
     await ai.locator('[data-meal-k="kcal"]').fill('500'); await ai.locator('[data-meal-k="kcal"]').blur();
@@ -83,7 +83,7 @@ for (const [width, height] of SIZES) test.describe(`${width}`, () => {
     const hand = row(61, U(203), TODAY, PLANT), made = row(60, U(203), TODAY, { ...PLANT, source: 'claude' });
     const errors = errorsOf(page), s = await openPlant(page, { notes, rows: [hand, made, ...logs()] }), ai = item(page, made.id);
     for (const r of [hand, made]) { await item(page, r.id).locator('.lp-photo').scrollIntoViewIfNeeded(); await expect(item(page, r.id).locator('.lp-photo img')).toHaveAttribute('src', /^blob:/); } // 사진은 화면 가까이 올 때 받는다
-    const seen = await look(ai, made.id); expect(seen).toContain(PLANT.memo); expect(seen).toBe(await look(item(page, hand.id), hand.id));
+    const seen = await look(ai, made.id); expect(seen).toContain(PLANT.memo); await expect.poll(async () => await look(ai, made.id) === await look(item(page, hand.id), hand.id)).toBe(true);
     const choose = async word => { await ai.locator('[data-lp-more]').click(); await page.getByText(word, { exact: true }).filter({ visible: true }).first().click(); };
     await choose('수정'); await sheet(page).locator('[data-lr-memo]').fill('고친 글'); await sheet(page).locator('[data-lr-save]').click(); await expect(sheet(page)).toHaveCount(0);
     expect(s.today().find(r => r.id === made.id)).toMatchObject({ memo: '고친 글', photo_files: ['up1'] }); await expect(ai).toContainText('고친 글');
