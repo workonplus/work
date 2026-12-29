@@ -63,6 +63,26 @@ const noRail=async page=>{
 };
 const shut=async page=>{await expect(full(page)).toHaveAttribute('aria-label','두 칸으로');await expect(tree(page)).toHaveAttribute('inert','');expect(await width(page,'[data-nx-tree]')).toBeLessThan(20)};
 
+// 2026-12-29 사용자 요청: 업무 자료에서 연 노트처럼 [폴더] 보기 오른쪽 칸의 노트에도 칸 머리 왼쪽에 '‹ 노트'가 있다. 누르면 나무는 그대로, 오른쪽 칸만 그 폴더 목록으로.
+for(const w of [1280,884]){
+  test(`${w}: 오른쪽 칸 노트 머리 왼쪽 [‹ 노트] → 나무는 그대로, 칸은 그 폴더 목록 · 다시 열림 · 전체 화면에서도 한 번에 돌아옴`,async({page})=>{
+    const f=await fixture(page,w);await openNote(page);
+    const back=detail(page).locator('[data-note-back]'),pane=page.locator('.nx-pane');
+    await expect(back).toBeVisible();await expect(back).toHaveAccessibleName('노트 목록으로');
+    const at=await page.evaluate(()=>{const b=s=>document.querySelector(s).getBoundingClientRect(),d=b('[data-note-detail]'),k=b('[data-note-detail] [data-note-back]'),h=b('[data-note-detail] [data-note-head-main]');return{left:k.left-d.left,same:Math.abs((k.top+k.bottom)/2-(h.top+h.bottom)/2),before:k.right<=h.left+1,wide:document.documentElement.scrollWidth<=innerWidth}});
+    expect(at.left).toBeLessThan(24);expect(at.same).toBeLessThan(4);expect(at.before).toBe(true);expect(at.wide).toBe(true);
+    if(process.env.CAPTURE_DIR)await page.screenshot({path:`${process.env.CAPTURE_DIR}/note-pane-back-${w}.png`});
+    await back.click();
+    await expect(detail(page)).toBeHidden();await expect(tree(page)).toBeVisible();await expect(pane).toBeVisible();await expect(pane).toContainText('나 노트');
+    await expect(page).not.toHaveURL(/doc=/);
+    await tree(page).locator('[data-nx-note="n2"] [data-note-row]').click();
+    await expect(detail(page).locator('[data-basket-read-text]')).toContainText('나 노트 본문 글');
+    await full(page).click();await shut(page);
+    await back.click();await expect(detail(page)).toBeHidden();await expect(tree(page)).toBeVisible();expect(await width(page,'[data-nx-tree]')).toBeGreaterThan(150);
+    expect(f.errors).toEqual([]);
+  });
+}
+
 for(const w of [1280,884]){
   test(`${w}: ⤢ [전체 화면] → 나무가 빠지고 노트가 넓어짐 · ⤡ [두 칸으로] · 뒤로가기 한 번 = 두 칸, 처음부터 제자리`,async({page})=>{
     const f=await fixture(page,w);await openNote(page);
