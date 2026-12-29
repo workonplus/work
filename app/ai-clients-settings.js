@@ -15,6 +15,7 @@ import {waitHtml, failHtml} from './wait-state.js';
 import {askConfirm} from './small-notice.js';
 import {esc, groupHtml, switchRow, infoRow, foldRow, actionRow, noteHtml} from './settings-list.mjs';
 import {readRows} from './page-reads.mjs';
+import {focusKeeper} from './keep-focus.js';
 
 const CLIENTS = '/rest/v1/app_mcp_clients';
 const LOG = '/rest/v1/app_mcp_read_log';
@@ -24,9 +25,13 @@ const WFIELDS = 'id,called_at,kind,action,chars_before,chars_after,undone_at,tar
 const RECENT = 10, WRECENT = 20;
 const when = at => formatSeoulTime(at, {month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit'});
 
-/** host 안을 이 함수만 그린다. 다른 AI 연결 줄이 없으면 비어 있다. */
-export function mountAiClientsSettings(host, {rt = window.KPTURuntime, now = () => new Date()} = {}) {
+/** host 안을 이 함수만 그린다. 다른 AI 연결 줄이 없으면 비어 있다. onClients: 연결 줄이 바뀔 때마다(첫 화면 줄의 켜짐·꺼짐은 Claude 칸이 모아 알린다). */
+export function mountAiClientsSettings(host, {rt = window.KPTURuntime, now = () => new Date(), onClients} = {}) {
   let clients = [], features = [], busy = false, loading = null;
+  // 저장하는 중인 스위치 {key(연결), field(칸), on}: 저장이 끝날 때까지 누른 모양 그대로 보이고, 실패하면 서버 값으로 돌아간다.
+  let pending = null;
+  const keep = focusKeeper(host);
+  const sw = (c, field, on) => { const mine = pending?.key === c.key && pending.field === field; return {checked: mine ? pending.on : on, disabled: busy && !mine}; };
   // 연결마다: 최근 읽은 기록(null = 읽는 중)·이번 달 횟수·최근 수정한 것·오류 글.
   const logs = new Map();
   const logOf = key => { if (!logs.has(key)) logs.set(key, {recent: null, month: null, failed: false, writes: null, writesFailed: false, error: ''}); return logs.get(key); };
@@ -51,14 +56,14 @@ export function mountAiClientsSettings(host, {rt = window.KPTURuntime, now = () 
     }
     return `<section class="ac-client" data-ac-client="${esc(c.key)}">`
       + groupHtml([
-        switchRow({label: '연결 켜기', desc: canWrite() ? '내 기록을 읽어요(쓰기는 아래 스위치)' : '내 기록을 읽기만 해요', checked: c.enabled, disabled: busy, attrs: {'data-ac-enabled': c.key}, ariaLabel: `${who} 연결 켜기`}),
+        switchRow({label: '연결 켜기', desc: canWrite() ? '내 기록을 읽어요(쓰기는 아래 스위치)' : '내 기록을 읽기만 해요', ...sw(c, 'enabled', c.enabled), attrs: {'data-ac-enabled': c.key}, ariaLabel: `${who} 연결 켜기`}),
         infoRow({label: '이번 달 읽은 횟수', sum: l.month == null ? '' : countText(l.month), sumAttrs: {'data-ac-month': c.key}}),
       ], {title: who})
-      + groupHtml(shownAreas(features, c.has).map(a => switchRow({label: a.label, desc: a.desc, checked: c.areas[a.key], disabled: busy,
+      + groupHtml(shownAreas(features, c.has).map(a => switchRow({label: a.label, desc: a.desc, ...sw(c, `area_${a.key}`, c.areas[a.key]),
         attrs: {'data-ac-area': a.key, 'data-ac-of': c.key}, ariaLabel: `${who}가 ${a.label} 읽기`})), {title: `${who} · 읽을 영역`})
       + noteHtml(`켠 영역에서 읽은 내용은 ${who}를 만든 회사로 나가요 · 앱 잠금을 건 영역·잠근 폴더는 읽지 않아요`)
       + (canWrite() ? groupHtml([
-        switchRow({label: '쓰기 켜기', desc: '내가 대화에서 시킨 것만 써요 · 삭제는 휴지통으로', checked: c.writeOn, disabled: busy, attrs: {'data-ac-write': c.key}, ariaLabel: `${who} 쓰기 켜기`}),
+        switchRow({label: '쓰기 켜기', desc: '내가 대화에서 시킨 것만 써요 · 삭제는 휴지통으로', ...sw(c, 'write_on', c.writeOn), attrs: {'data-ac-write': c.key}, ariaLabel: `${who} 쓰기 켜기`}),
         foldRow({label: '최근 수정한 것', sum: l.writes ? (l.writes.length ? `${l.writes.length}줄` : '없음') : '', body: wlog, attrs: {'data-ac-wlog': c.key}, open: wroteOpen.has(c.key)}),
       ], {title: `${who} · 쓰기`}) : '')
       + `<p class="sl-status sl-error mr-error" role="alert" data-ac-error="${esc(c.key)}"${l.error ? '' : ' hidden'}>${esc(l.error)}</p>`
@@ -72,7 +77,7 @@ export function mountAiClientsSettings(host, {rt = window.KPTURuntime, now = () 
   function render() {
     if (!clients.length) { host.innerHTML = ''; return; }
     const readOpen = openNow('data-ac-log'), wroteOpen = openNow('data-ac-wlog');
-    host.innerHTML = clients.map(c => groupFor(c, readOpen, wroteOpen)).join('');
+    keep(() => { host.innerHTML = clients.map(c => groupFor(c, readOpen, wroteOpen)).join(''); });
   }
 
   // 그 줄 하나만 고친다. 서버가 돌려준 줄로 화면 값을 맞춘다(돌려준 줄이 하나가 아니면 저장 안 된 것).
@@ -81,14 +86,15 @@ export function mountAiClientsSettings(host, {rt = window.KPTURuntime, now = () 
     const next = otherClients(rows);
     if (next.length !== 1 || next[0].clientId !== c.clientId) throw new Error('not_saved');
     clients = clients.map(x => (x.clientId === c.clientId ? next[0] : x));
+    onClients?.(clients);
   }
   async function save(key, body, failText = '저장하지 못했어요. 잠시 뒤 다시 해 주세요.') {
     const c = find(key);
-    if (!c || busy) return;
-    const l = logOf(key);
-    busy = true; l.error = ''; render();
+    if (!c || busy) { render(); return; } // 앞 저장이 끝나기 전에 또 누른 것: 저장하는 모양 그대로 둔다
+    const l = logOf(key), [field, on] = Object.entries(body)[0];
+    busy = true; pending = typeof on === 'boolean' ? {key, field, on} : null; l.error = ''; render();
     try { await patch(c, body); } catch { l.error = failText; }
-    busy = false; render();
+    busy = false; pending = null; render();
   }
 
   host.addEventListener('change', e => {
@@ -148,26 +154,37 @@ export function mountAiClientsSettings(host, {rt = window.KPTURuntime, now = () 
     render();
   }
 
+  const readClients = cols => rt.api(`${CLIENTS}?kind=eq.general&client_key=neq.claude&select=${ROW_FIELDS},${cols.join(',')}&order=created_at.asc&limit=10`, {singleFlight: false});
+  // Claude 칸의 [모든 연결 끊기] 뒤: 끊은 때는 서버가 연결 줄마다 옮겨 적으므로 줄만 다시 읽는다(기록·접힘은 그대로). 못 읽으면 전 모양 그대로.
+  async function refresh() {
+    if (!clients.length) return;
+    try {
+      const next = otherClients(await readClients(areaColumns)).filter(c => c.workspaceId);
+      clients = clients.map(c => next.find(n => n.clientId === c.clientId) || c);
+    } catch { return; }
+    onClients?.(clients); render();
+  }
+
   // 늦게 생긴 영역 칸(저장한 글)이 연결 표에 아직 없으면 그 칸을 뺀 모양으로 한 번 더 읽는다(그 줄만 안 그림).
   let areaColumns = READ_AREA_COLUMNS;
   async function load() {
     if (loading) return loading;
     loading = (async () => {
-      let next = [], list = [];
+      let next = [], list = [], got = true;
       try {
-        const readRowsOf = cols => rt.api(`${CLIENTS}?kind=eq.general&client_key=neq.claude&select=${ROW_FIELDS},${cols.join(',')}&order=created_at.asc&limit=10`, {singleFlight: false});
         const [f, rows] = await Promise.all([
           myFeatures(rt).catch(() => []),
-          readRowsOf(READ_AREA_COLUMNS).catch(() => { areaColumns = AREA_COLUMNS; return readRowsOf(AREA_COLUMNS); }),
+          readClients(READ_AREA_COLUMNS).catch(() => { areaColumns = AREA_COLUMNS; return readClients(AREA_COLUMNS); }),
         ]);
         list = Array.isArray(f) ? f : [];
         next = otherClients(rows).filter(c => c.workspaceId);
-      } catch { next = []; } // 표가 없거나 못 읽음 → 이 자리 없음
+      } catch { next = []; got = false; } // 표가 없거나 못 읽음 → 이 자리 없음
       clients = next; features = list;
+      if (got) onClients?.(clients);
       render();
       await Promise.all(clients.flatMap(c => [loadLog(c.key), canWrite() ? loadWrites(c.key) : null]));
     })().finally(() => { loading = null; });
     return loading;
   }
-  return {load};
+  return {load, refresh};
 }

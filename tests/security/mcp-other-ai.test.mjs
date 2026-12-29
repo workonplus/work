@@ -128,5 +128,5 @@ test('화면: 다른 AI 묶음은 그 줄 하나의 정해진 칸만 고치고, 
   assert.match(src, /if \(area && READ_AREAS\.some\(a => a\.key === area\)\)/);
   assert.doesNotMatch(src, /redirect_uri\s*:|client_id\s*:|client_key\s*:|kind\s*:\s*'|local[S]torage|session[S]torage|indexed[D]B/);
   assert.match(read('app/ai-clients-model.mjs'), /workspace_id=eq\.\$\{encodeURIComponent\(c\.workspaceId\)\}&client_id=eq\.\$\{encodeURIComponent\(c\.clientId\)\}/);
-  assert.match(read('app/profile-settings.js'), /import\('\.\/ai-clients-settings\.js'\)\.then\(m=>m\.mountAiClientsSettings\(host,\{rt\}\)\)/);
+  assert.match(read('app/profile-settings.js'), /import\('\.\/ai-clients-settings\.js'\)\.then\(m=>m\.mountAiClientsSettings\(host,\{rt,onClients:list=>withPart\('mcp',part=>part\.setOthers\(list\)\)\}\)\)/);
 });

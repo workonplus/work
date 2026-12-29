@@ -1285,8 +1285,8 @@ jobs:
       - name: Check document plus button keyboard (UI-플러스키보드)
         run: node --test tests/plus-keyboard.test.mjs
 
-      - name: Check home quiet organizations line (FEAT-1029묶음 ③)
-        run: node --test tests/org-quiet.test.mjs
+      - name: Organization screen has no 'no contact' line, saved value is kept (요청 5420)
+        run: node --test tests/org-quiet-off.test.mjs
 
       - name: Organization reads - needed rooms, days and names only show the same records as reading everything (CC151-B)
         run: node --test tests/org-reads-same.test.mjs

@@ -82,7 +82,7 @@ object QuickWriteRules {
 
     /** 창 입력칸 안내. */
     fun hint(kind: WidgetAction): String = when (kind) {
-        WidgetAction.TASK -> "할 일 제목(둘째 줄부터 메모)"
+        WidgetAction.TASK -> "할 일 제목(둘째 줄부터 내용)"
         WidgetAction.NOTE -> "노트(첫 줄이 제목)"
         else -> ""
     }
