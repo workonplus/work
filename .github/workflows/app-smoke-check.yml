@@ -53,6 +53,7 @@ on:
       - 'supabase/functions/document-actions/file-rename.ts'
       - 'supabase/functions/_shared/file-rename-name.mjs'
       - 'tests/file-rename.test.mjs'
+      - 'tests/library-name-hold.test.mjs'
       - 'supabase/functions/document-actions/file-trash.ts'
       - 'app/file-trash.js'
       - 'tests/file-trash.test.mjs'
@@ -561,6 +562,7 @@ on:
       - 'supabase/functions/document-actions/file-rename.ts'
       - 'supabase/functions/_shared/file-rename-name.mjs'
       - 'tests/file-rename.test.mjs'
+      - 'tests/library-name-hold.test.mjs'
       - 'supabase/functions/document-actions/file-trash.ts'
       - 'app/file-trash.js'
       - 'tests/file-trash.test.mjs'
@@ -1080,7 +1082,7 @@ jobs:
         run: node --test tests/auto-grow.test.mjs
 
       - name: Check attachment file rename rules (ATT-이름고치기)
-        run: node --test tests/file-rename.test.mjs
+        run: node --test tests/file-rename.test.mjs tests/library-name-hold.test.mjs
 
       - name: Check record file rename reaches record lines and strips (ORG-기록첨부이름반영)
         run: node --test tests/record-file-rename.test.mjs

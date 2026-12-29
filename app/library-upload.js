@@ -74,7 +74,7 @@ import {fileLine,bindDropTarget} from './meeting-compact.js';
 import {visibleEntries,entryState,deleteLabel,isKept} from './library-prev-model.mjs';
 import {isInside,hasChildFolders} from './weekly-save-folder-model.mjs'; // S70-11: 주간보고 저장 폴더 메뉴 줄을 보일 곳
 import {weeklyRoleOf,documentCategories,topDocumentCategories,orderedDocumentCategories,categoryOf,topCategoryOf,categoryLabel,categoryOptions,categoryTag,loadDocumentCategories,subcategoriesOf,categoryParent,categoryLeaf} from './document-categories.js';
-import {renameBody,undoSnapshot,undoBody,rowMatches,fileNameShown} from './library-rename.js';
+import {renameBody,undoSnapshot,undoBody,rowMatches,fileNameShown,createNameHold} from './library-rename.js';
 import {markRenameHost,openRenameEditor} from './file-rename.js';
 import {mountCategoryEditor} from './document-category-editor.js';
 import {startAutoTextRead} from './document-text-read.js';
@@ -1316,11 +1316,9 @@ document.addEventListener('click',e=>{const b=e.target.closest?.('#libraryPath [
 // STAB110a(이슈 4292·4297): 자료실은 처음 열 때 필요한 자료(자료·폴더·분류 목록·화면 기억·받는 폴더)를 다 받은 뒤 한 번에 그린다(luInit).
 // 전에는 그 사이 먼저 끝난 읽기(화면 기억·받는 폴더)가 목록·[분류 ▾] 단추를 미리 그려, 단추 글자는 보이는데 누르기는 아직 붙지 않은
 // 순간이 있었다(그때 누르면 창이 안 열림). 다 받기 전에 온 그리기 부탁은 버리고, luInit 끝의 그리기 한 번이 최종 모양을 그린다.
-// 이름 칸(자료·노트·폴더)을 쓰는 동안 뒤에서 온 다시 그리기는 그 칸이 닫힐 때까지 미룬다 — 목록을 새로 쓰면 쓰던 이름이 말없이 사라졌다. 이 칸들은 바깥을 누르면 닫히므로 사람이 하는 일은 막지 않는다.
-let luHeldRender=false;
-const luNaming=card=>!!card?.querySelector('.lu-rename-input,.lu-folder-rename');
-window.addEventListener('kptu:library-name-closed',()=>{if(!luHeldRender)return;luHeldRender=false;queueMicrotask(luRenderLibrary)}); // 이름 칸 셋(자료·노트·폴더)의 finish가 알린다
-function luRenderLibrary(){if(!luBooted)return;const card=document.querySelector('#libraryListCard');if(luNaming(card)){luHeldRender=true;return}return card?ftKeepPlace(card,luRenderLibraryNow):luRenderLibraryNow()}
+// 이름 칸(자료·노트·폴더·파일 이름 공용 칸)을 쓰는 동안 뒤에서 온 다시 그리기는 그 칸이 닫힐 때까지 미룬다(판정은 library-rename.js) — 목록을 새로 쓰면 쓰던 이름이 말없이 사라졌다. 이 칸들은 바깥을 누르면 닫히므로 사람이 하는 일은 막지 않는다.
+const luHoldRender=createNameHold({card:()=>document.querySelector('#libraryListCard'),render:()=>luRenderLibrary()}); // 이름 칸 넷(자료·노트·폴더·파일 이름 공용 칸)이 닫힐 때 알린다(library-rename.js)
+function luRenderLibrary(){if(!luBooted)return;if(luHoldRender())return;const card=document.querySelector('#libraryListCard');return card?ftKeepPlace(card,luRenderLibraryNow):luRenderLibraryNow()}
 function luRenderLibraryNow(){const box=document.querySelector('#documentList');if(!box)return;luRenderTwoToggle();const focusId=box.contains(document.activeElement)&&document.activeElement.matches('[data-lu-document],[data-lu-note]')?document.activeElement.dataset.luDocument||document.activeElement.dataset.luNote:'';const menuSpots=[luMenuSpot(luActiveMenu?.trigger),luMenuSpot(luFolderUi?.menuTrigger)];luApplyPlaceFolder();luRenderGroupBy();luRenderProjectFilter();luRenderOrganizationFilter();const q=luQuery.trim().toLowerCase(),luFind=findFor('library',luQuery),pid=document.querySelector('#documentProject')?.value||'all',scope=luProjectScope(pid);const inTrash=documentsInTrashedFolders(luFolders_,luFolderItems,luFoldersReady);const found=luListDocs().filter(d=>!inTrash.has(d.id)&&(!scope||scope.has(d.project_id))&&(!luOrganization||d.organization_id===luOrganization.id)&&(!q||!!luFind.hitAt(String(d.document_date||d.created_at||'').slice(0,10),d.title,d.file_name,d.source,d.category,categoryOf(d.category),(d.tags||[]).join(' '))));luRenderCategoryFilter(categoryCounts(topDocumentCategories(),found));const hiddenNow=luHiddenCategories(),matches=found.filter(d=>luCategoryShown(categoryOf(d.category),hiddenNow));// UI-바구니거르기: the [일반 자료|회의자료만] row is gone; meeting documents show with the rest; the [회의] chip turns them on/off (UI-PC자료실 C: off by default).
 luSyncSearchPickAll(q,matches);
 const filtering=luFiltering(q,pid),signature=filtering?JSON.stringify([q,[...luCategoryOff].sort(),luCategorySub,luOrganization?.id||'',pid,luGroupBy]):'-';if(signature!==luFilterSignature){luFilterOpen.clear();luFilterSignature=signature}

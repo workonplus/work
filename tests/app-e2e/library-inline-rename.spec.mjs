@@ -90,6 +90,24 @@ for(const width of [390,1280])test.describe(`줄 안 이름 바꾸기 ${width}`,
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   });
 
+  // 공용 수정하는 칸도 이름 칸이다: 쓰는 동안 뒤에서 목록을 다시 읽어 그려도 칸과 글이 그대로다(다시 그리기는 칸이 닫힌 뒤로 미룬다).
+  // 자료 제목·노트·폴더 칸만 미루고 이 칸은 빠져 있어, 쓰던 이름이 말없이 사라졌다.
+  test('파일 이름 그대로인 자료: 쓰는 동안 목록이 다시 그려져도 쓰던 이름이 남고, 닫으면 한 번 그린다',async({page})=>{
+    await boot(page,width,{edit:s=>{s.docs[1]=doc(2,{title:'',file_name:'216079.pdf',mime_type:'application/pdf'})}});
+    await revealLibraryRow(page,DOC(2));
+    await openRowMenuOn(row(page,2),'.lu-more-trigger');
+    await page.locator('#luMorePanel [data-lu-rename]').click();
+    const input=row(page,2).locator('.fr-input');
+    await expect(input).toBeFocused();await input.fill('쓰던 이름');
+    const redraw=()=>page.evaluate(async()=>{const seen=document.querySelector('#documentList').firstElementChild;window.dispatchEvent(new CustomEvent('kptu:documents-changed'));await window.KPTURuntime.quiet();await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));return seen===document.querySelector('#documentList').firstElementChild});
+    expect(await redraw()).toBe(true);await expect(input).toBeFocused();await expect(input).toHaveValue('쓰던 이름');
+    // [취소]로 닫으면 미뤄 둔 그리기가 돈다(목록이 새로 쓰여 표시해 둔 옛 줄이 없다). 이름은 그대로다.
+    await page.evaluate(()=>{document.querySelector('#documentList').firstElementChild.dataset.e2eOld='1'});
+    await row(page,2).locator('[data-fr-cancel]').click();
+    await expect(page.locator('#documentList [data-e2e-old]')).toHaveCount(0);
+    await expect(row(page,2).locator('.fr-box')).toHaveCount(0);
+    await expect(row(page,2).locator('.lu-row-title')).toHaveText(/216079/);
+  });
   test('메뉴: 맨 위 [이름 바꾸기] → Enter 저장(사용자 값) → 되돌리기',async({page})=>{
     const state=await boot(page,width);
     await revealLibraryRow(page,DOC(1));
