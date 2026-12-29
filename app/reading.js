@@ -697,7 +697,7 @@ function paintDetail() {
   // S69-94: 글 아래 메모 칸(노트·읽을 거리와 같은 부품). 칸은 한 번 만들어 다시 그려도 그대로 붙인다(쓰던 글·초점 유지).
   // LINK-서로연결(요청 4325, 설계 14절): 글 아래 '연결' 줄(노트·사업 보고·조직 기록과 같은 부품) — 메모 칸 위. 칸은 한 번 만들어 다시 그려도 그대로 붙인다.
   if (!linkHost) { linkHost = el('section', 'rd-links'); linkHost.dataset.rdLinks = '1'; linkHost.setAttribute('aria-label', '연결'); }
-  if (!memoHost) { memoHost = el('section', 'memo-th rd-memos'); memoHost.dataset.rdMemos = '1'; memoHost.setAttribute('aria-label', '메모'); }
+  if (!memoHost) { memoHost = el('section', 'memo-th rd-memos'); memoHost.dataset.rdMemos = '1'; memoHost.setAttribute('aria-label', '댓글'); }
   headReveal?.destroy(); headReveal = null;
   // 연결 줄·메모 칸이 이미 붙어 있으면 그 두 칸은 문서에서 빼지 않고 위쪽(머리·본문)만 갈아 끼운다: 글을 연 뒤 본문·밑줄·연결 수가 차례로 와서
   // 다시 그릴 때마다 칸이 빠졌다 붙으면, 막 누른 메모 칸이 초점을 잃고 자판이 내려갔다.

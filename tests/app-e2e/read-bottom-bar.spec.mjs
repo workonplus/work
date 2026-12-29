@@ -132,7 +132,7 @@ for (const width of WIDTHS) {
     expect(errors).toEqual([]);
   });
 
-  test(`${width}: 저장한 글·밑줄·메모 — 막대로 전환, 저장한 글 안 거르기는 [전체|안 읽음]만, 뒤로가기 = 앞 화면`, async ({ page }) => {
+  test(`${width}: 저장한 글·밑줄·댓글 — 막대로 전환, 저장한 글 안 거르기는 [전체|안 읽음]만, 뒤로가기 = 앞 화면`, async ({ page }) => {
     test.setTimeout(120000);
     await page.setViewportSize({ width, height: 860 });
     const errors = [];
@@ -151,13 +151,13 @@ for (const width of WIDTHS) {
     await expect(list.locator('.rd-switch .ds-seg-btn')).toHaveText(['전체', '안 읽음 24']);
 
     await noteViewOpen(page, 'highlight');
-    await barState(page, width, { pressed: '밑줄·메모', viewName: '노트' });
+    await barState(page, width, { pressed: '밑줄·댓글', viewName: '노트' });
     await expect.poll(() => new URL(page.url()).searchParams.get('nv')).toBe('highlight');
     await expect(page.locator('#basketView')).toBeVisible();
     await expect(page.locator('#readingView')).toBeHidden();
 
     await noteViewOpen(page, 'comment');
-    await barState(page, width, { pressed: '밑줄·메모', viewName: '노트' });
+    await barState(page, width, { pressed: '밑줄·댓글', viewName: '노트' });
     await expect.poll(() => new URL(page.url()).searchParams.get('nv')).toBe('comment');
 
     await barItem(page, 'saved').click();
@@ -182,7 +182,7 @@ for (const width of WIDTHS) {
     // 다른 화면에서 막대 [밑줄·메모]를 누르면 마지막으로 본 쪽(메모)으로 바로.
     await barItem(page, 'marks').click();
     await expect.poll(() => current(page)).toBe('basket');
-    await barState(page, width, { pressed: '밑줄·메모', viewName: '노트' });
+    await barState(page, width, { pressed: '밑줄·댓글', viewName: '노트' });
     await expect(page.locator('.nv-switch [data-note-view="comment"]')).toHaveAttribute('aria-pressed', 'true');
     expect(errors).toEqual([]);
   });
@@ -190,7 +190,7 @@ for (const width of WIDTHS) {
 
 // 이슈 3383(12/23): 다시 들어온 [밑줄·메모]에서 목록 읽기가 다른 읽기(형광 줄)보다 늦고 목록이 전과 같으면 다시 그리는 일이 없어, 왼쪽 메뉴가 '노트' 줄에 남고 주소에도 보기(nv)가 없었다.
 // 목록 답을 붙들어 그 순간을 고정한다: 누른 자리에서 바로 그 칸이고 '노트'를 거치지 않으며, 목록이 온 뒤에도 그대로다.
-for (const width of [412, 1280]) test(`${width}: 다른 화면에서 [밑줄·메모]로 다시 들어오면 목록을 읽기 전부터 그 칸이 켜지고 주소도 그 보기다`, async ({ page }) => {
+for (const width of [412, 1280]) test(`${width}: 다른 화면에서 [밑줄·댓글]로 다시 들어오면 목록을 읽기 전부터 그 칸이 켜지고 주소도 그 보기다`, async ({ page }) => {
   test.setTimeout(90000);
   const { errors } = await start(page, width);
   await openHome(page);
@@ -221,12 +221,12 @@ for (const width of [412, 1280]) test(`${width}: 다른 화면에서 [밑줄·�
   await barItem(page, 'marks').click();
   await expect.poll(() => current(page)).toBe('basket');
   await expect.poll(() => asked).toBeGreaterThan(0);
-  await barState(page, width, { pressed: '밑줄·메모', viewName: '노트' });
+  await barState(page, width, { pressed: '밑줄·댓글', viewName: '노트' });
   expect(new URL(page.url()).searchParams.get('nv')).toBe('comment');
   open(); held = null;
   await expect(page.locator('#basketView #noteRows')).toBeVisible();
-  await barState(page, width, { pressed: '밑줄·메모', viewName: '노트' });
-  expect(await page.evaluate(() => window.__picked)).toEqual(['저장한 글', '밑줄·메모']);
+  await barState(page, width, { pressed: '밑줄·댓글', viewName: '노트' });
+  expect(await page.evaluate(() => window.__picked)).toEqual(['저장한 글', '밑줄·댓글']);
   expect(errors).toEqual([]);
 });
 
@@ -236,8 +236,8 @@ for (const [query, view, pressed, name] of [
   ['?view=news', 'outside', '읽을 거리', '전체'],
   ['?view=review', 'review', '읽을 거리', '돌아보기'],
   ['?view=reading', 'reading', '저장한 글', ''],
-  ['?view=reading&tab=marks', 'basket', '밑줄·메모', '노트'],
-  ['?view=reading&tab=memos', 'basket', '밑줄·메모', '노트'],
+  ['?view=reading&tab=marks', 'basket', '밑줄·댓글', '노트'],
+  ['?view=reading&tab=memos', 'basket', '밑줄·댓글', '노트'],
 ]) for (const width of [412, 1280]) test(`옛 주소 ${query} ${width}: 새 자리(막대 '${pressed}' · 제목 ${name || '읽기'})로 열린다`, async ({ page }) => {
   test.setTimeout(90000);
   await page.setViewportSize({ width, height: 860 });

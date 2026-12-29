@@ -108,8 +108,9 @@ for(const width of [412,1280])test(`사업 기록 줄 ⋯ [삭제] ${width}px: �
  await expect(line(page,'합성 사업 기록 셋')).toHaveCount(1);
  await expect(line(page,'합성 사업 보고')).toHaveCount(1);
  await expect(page.locator('[data-bd-status]')).toHaveText('');
- // 초점은 그 사업의 [+ 쓰기]로(줄이 없어졌으니).
- await expect(page.locator('[data-bd-add="sp1"]')).toBeFocused();
+ // 초점은 남은 첫 줄의 메뉴로(줄이 없어졌으니). 새로 쓰는 [+ 쓰기]는 없다(요청 #5412).
+ await expect(page.locator('[data-bd-more] > summary').first()).toBeFocused();
+ await expect(page.locator('[data-bd-add]')).toHaveCount(0);
  expect(await noWide(page)).toBe(true);
  // [되돌리기] → 휴지통에서 되살리고 상자가 다시 읽어 줄이 돌아온다.
  await undoLine(page).locator('[data-undo-action]').click();

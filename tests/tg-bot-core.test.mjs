@@ -714,7 +714,7 @@ test('답장으로 수정: 대상은 서버 표로만 찾는다. 표에 없으�
 
 test('기다리는 답: 명령 없는 다음 글은 그 동작으로, 명령으로 시작하면 기다림을 버린다. ttl·null도 처리한다', async () => {
   const got = [];
-  const feature = { id: 'probe', commands: { 노트: { help: '', run: () => ({ text: '제목을 쓰세요', expect: { action: 'probe.title', data: { step: 1 }, ttl: 120 } }) }, 메모: { help: '', run: () => ({ text: '그만', expect: null }) } },
+  const feature = { id: 'probe', commands: { 노트: { help: '', run: () => ({ text: '제목을 쓰세요', expect: { action: 'probe.title', data: { step: 1 }, ttl: 120 } }) }, 잊지말기: { help: '', run: () => ({ text: '그만', expect: null }) } },
     actions: { 'probe.title': (ctx, data) => { got.push(data); return { text: '받았어요' }; }, 'records.ask': () => ({ text: '묻기' }) } };
   const w = await world({ features: [feature], db: { app_tg_bot_expect_take: () => ({ status: 'ok', action: 'probe.title', data: { step: 1 } }) } });
   await w.bot.handle(hook({ message: msg('노트') }));
@@ -726,7 +726,7 @@ test('기다리는 답: 명령 없는 다음 글은 그 동작으로, 명령으�
   assert.equal(got[0].step, 1);
   assert.equal(got[0].input.raw, '가상회의 준비');
   assert.equal(got[0].input.messageId, 502);
-  await w.bot.handle(hook({ message: msg('메모', { message_id: 503 }) }));
+  await w.bot.handle(hook({ message: msg('잊지말기', { message_id: 503 }) }));
   assert.equal(w.rpcs('app_tg_bot_expect_clear').length, 3, '명령 앞 비우기 + reply.expect === null');
 });
 

@@ -14,7 +14,8 @@ import { basketState, prepareBasket, selectBasketOrganizations, BASKET_LIMITS } 
 import { runLibraryPrevPrune, PrevPruneError } from './library-prev-prune.mjs';
 import { runDocumentTrashPurge, DocumentTrashPurgeError } from './document-trash-purge.mjs';
 import { createCollectorPull } from './collector-pull.mjs';
-import { AI_USAGE_BODY_BYTES, parseAiUsageReport, readAiUsage, seoulDay, summarizeAiUsage, openAiPrice } from './ai-usage.mjs';
+import { withOpenAiActual } from './openai-costs.mjs';
+import { AI_USAGE_BODY_BYTES, monthOf, parseAiUsageReport, readAiUsage, seoulDay, summarizeAiUsage, openAiPrice } from './ai-usage.mjs';
 export { basketState, BASKET_LIMITS };
 const WORKSPACE = 'kptu-work';
 const DAY = 86400000, KST = 9 * 3600000, PAGE = 500;
@@ -677,15 +678,24 @@ export function createHandler({ env, fetcher = fetch, now = () => new Date(), dr
       return json({ ok: false, error: code }, error instanceof SummaryError ? error.status : 502);
     }
   }
+  // 요청 #5421 ③: the caller is already verified as the owner of the operator workspace (authorize). The admin key goes only to
+  // OpenAI's costs address; the answer carries won amounts and a state word. At most one read per 6 hours (openai-costs.mjs).
+  const openAiCostsMemo = {};
+  async function aiUsageRows(req, workspaceId, at) {
+    const base = { fetcher, baseUrl: env.SUPABASE_URL, anonKey: env.SUPABASE_ANON_KEY, userAuthorization: req.headers.get('Authorization'), workspaceId, now: at };
+    const rows = await readAiUsage(base);
+    return { ...rows, ...await withOpenAiActual({ ...base, adminKey: env.WEB2_OPENAI_ADMIN_KEY, entries: rows.entries, month: monthOf(seoulDay(at)), memo: openAiCostsMemo }) };
+  }
   async function aiUsageSummary(req, workspaceId) {
     if (!env.SUPABASE_ANON_KEY) return null;
     const at = now();
-    const rows = await readAiUsage({ fetcher, baseUrl: env.SUPABASE_URL, anonKey: env.SUPABASE_ANON_KEY, userAuthorization: req.headers.get('Authorization'), workspaceId, now: at });
+    const rows = await aiUsageRows(req, workspaceId, at);
     return { ok: true, ...summarizeAiUsage(rows, at, openAiPrice(env)) };
   }
   // AI-사용량줄: GET ?action=ai_usage. Owner JWT only. The home reads the same summary inside ?action=status; this path is
   // only for a fresh read right after the owner adds or removes an amount. Reads with the caller's token + anon key (owner RLS) and returns
-  // won amounts, limits, balances and the last 10 entered amounts. No Drive access, no writes.
+  // won amounts, limits, balances and the last 10 entered amounts. No Drive access. The only write is the month's actual OpenAI bill row
+  // (openai-costs.mjs), with the same owner token.
   async function aiUsageRead(req) {
     const checkedAt = () => now().toISOString();
     try {
@@ -696,7 +706,7 @@ export function createHandler({ env, fetcher = fetch, now = () => new Date(), dr
       const at = now();
       let rows;
       try {
-        rows = await readAiUsage({ fetcher, baseUrl: env.SUPABASE_URL, anonKey: env.SUPABASE_ANON_KEY, userAuthorization: req.headers.get('Authorization'), workspaceId, now: at });
+        rows = await aiUsageRows(req, workspaceId, at);
       } catch (error) {
         throw new SummaryError(error?.message === 'AI_USAGE_TABLE_MISSING' ? 'AI_USAGE_TABLE_MISSING' : 'AI_USAGE_READ_FAILED', error?.message === 'AI_USAGE_TABLE_MISSING' ? 404 : 502);
       }

@@ -20,7 +20,7 @@ async function watchBar(page) {
   });
 }
 
-for (const width of [1280, 884]) test(`PC 틀 ${width}: 네 화면(읽을 거리·추천·아스날·저장한 글·밑줄·메모) 모두 아래 막대가 없고, 왼쪽 [읽기] 아래 줄이 같은 일을 한다`, async ({ page }) => {
+for (const width of [1280, 884]) test(`PC 틀 ${width}: 네 화면(읽을 거리·추천·아스날·저장한 글·밑줄·댓글) 모두 아래 막대가 없고, 왼쪽 [읽기] 아래 줄이 같은 일을 한다`, async ({ page }) => {
   test.setTimeout(90000);
   await page.setViewportSize({ width, height: 860 });
   const errors = [];
@@ -72,14 +72,14 @@ for (const width of [412, 690]) test(`폰 틀 ${width}: 아래 막대 여섯 칸
 test('창 폭이 바뀌면(폴드 펼침 690 → PC 1280 → 폰 412) 막대를 빼고 다시 넣는다', async ({ page }) => {
   test.setTimeout(60000);
   await page.setViewportSize({ width: 690, height: 860 });
-  await openHome(page, { query: '?view=reading&tab=marks' }); // 옛 주소 = 노트 안 [밑줄·메모]
+  await openHome(page, { query: '?view=reading&tab=marks' }); // 옛 주소 = 노트 안 [밑줄·댓글]
   await expect.poll(() => current(page)).toBe('basket');
   await expect(bar(page)).toBeVisible();
-  await expect(bar(page).locator('[aria-pressed="true"]')).toHaveText(['밑줄·메모']);
+  await expect(bar(page).locator('[aria-pressed="true"]')).toHaveText(['밑줄·댓글']);
   await page.setViewportSize({ width: 1280, height: 860 });
   await expect(bar(page)).toHaveCount(0);
   await expect(navRow(page, 'marks')).toBeVisible();
   await page.setViewportSize({ width: 412, height: 860 });
   await expect(bar(page)).toBeVisible();
-  await expect(bar(page).locator('[aria-pressed="true"]')).toHaveText(['밑줄·메모']);
+  await expect(bar(page).locator('[aria-pressed="true"]')).toHaveText(['밑줄·댓글']);
 });

@@ -66,7 +66,7 @@ for(const width of [390,1280])for(const [name,s] of [['조직 관리',ORG],['사
   for(const id of s.rows){
    await page.locator(s.row(id)).locator(s.more).click();
    const menu=page.locator(s.menu(id));await expect(menu).toBeVisible();
-   await expect(menu.locator('button')).toHaveText([/^수정$/,/^메모( \d+)?$/,/^삭제$/]);
+   await expect(menu.locator('button')).toHaveText([/^수정$/,/^댓글( \d+)?$/,/^삭제$/]);
    await page.keyboard.press('Escape');await expect(menu).toBeHidden();
   }
   // 노트에서 연결된 줄의 글을 눌러도 노트로 가지 않는다

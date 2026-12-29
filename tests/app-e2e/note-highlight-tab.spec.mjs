@@ -15,7 +15,7 @@ test.use({ hasTouch: true });
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
 const N1 = 'e5000000-0000-4000-8000-000000000001', N2 = 'e5000000-0000-4000-8000-000000000002';
 const H = n => `e6000000-0000-4000-8000-00000000000${n}`;
-const VIEWS = ['폴더', '목록', '태그']; // MENU125b: 보드·달력·밑줄·메모는 [노트] 안 6칸의 칸
+const VIEWS = ['폴더', '목록', '태그']; // MENU125b: 보드·달력·밑줄·댓글은 [노트] 안 6칸의 칸
 
 async function fixture(page, width, { features } = {}) {
   await page.setViewportSize({ width, height: 900 });
@@ -62,7 +62,7 @@ const box = page => page.locator('#basketView [data-nnm]');
 const specialRows = (page, width) => page.locator(`${width < 600 ? '#noteRows' : '[data-nx-tree]'}`);
 
 for (const width of [344, 412, 1280]) {
-  test(`보기 단추 한 줄·넘침 없음·열 때 수 그대로, [폴더]에 밑줄·메모 줄 없음, [밑줄] 보기 = 같은 밑줄 줄·출처 칩·누르면 원문 그 자리 (${width})`, async ({ page }) => {
+  test(`보기 단추 한 줄·넘침 없음·열 때 수 그대로, [폴더]에 밑줄·댓글 줄 없음, [밑줄] 보기 = 같은 밑줄 줄·출처 칩·누르면 원문 그 자리 (${width})`, async ({ page }) => {
     const { errors } = await fixture(page, width);
     // ④ 보기 단추: 차례·한 줄·화면 폭 안(폰 아래 줄은 양옆 12px 여백 안).
     await expect(page.locator('.nv-switch [data-note-view]:visible')).toHaveText(VIEWS);
@@ -88,7 +88,7 @@ for (const width of [344, 412, 1280]) {
     else await expect(page.locator('#noteRows .nnm-sep')).toHaveCount(1);
 
     // ① [밑줄] 보기: 위 출처 칩(개수), 아래 같은 밑줄 줄(꼬리표·고른 글·'원문이 바뀌었어요'), 머리·폴더 상자 없음.
-    await press(page, await marksTab(page, 'highlight'), width); // MENU125b: [밑줄·메모] 칸 안 [밑줄]
+    await press(page, await marksTab(page, 'highlight'), width); // MENU125b: [밑줄·댓글] 칸 안 [밑줄]
     await expect(tab(page, 'highlight')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('[data-nt-chips] [data-hl-group]')).toHaveText(['전체 3', '노트 2', '읽을 거리 1']);
     const rows = box(page).locator('.nh-row');
@@ -148,7 +148,7 @@ test('옛 자리 주소(?folder=news-hl)로 들어와도 [밑줄] 보기로 연�
   expect(errors).toEqual([]);
 });
 
-test('폰 밀기: [밑줄·메모] 칸 안에서 [메모] → [밑줄], 더 밀어도 칸 밖(달력)으로 안 간다, 되밀면 [메모] (412)', async ({ page }) => {
+test('폰 밀기: [밑줄·댓글] 칸 안에서 [메모] → [밑줄], 더 밀어도 칸 밖(달력)으로 안 간다, 되밀면 [메모] (412)', async ({ page }) => {
   const { errors } = await fixture(page, 412);
   await (await marksTab(page, 'comment')).tap();
   const swipe = dx => page.locator('[data-nx-body]').evaluate((el, dx) => {

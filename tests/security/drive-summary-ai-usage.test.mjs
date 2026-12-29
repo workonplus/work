@@ -286,7 +286,8 @@ test('기능별 표(app_ai_usage_events): 이번 달만 같은 단가로 by_feat
   const s = summarizeAiUsage({ ...base, events }, now, price);
   assert.deepEqual(s.openai.by_feature, { ledger: 1500, ask: 250 });
   assert.equal(s.openai.features_from, '2026-10-21');
-  assert.equal(s.openai.estimate_krw, 3000);
+  // 10/21·22·25는 하루 표에 없는 날이라 기능별 합(1,000+500+250)만큼 더해진다(요청 #5421 ②: 빠진 호출).
+  assert.equal(s.openai.estimate_krw, 4750);
   const none = summarizeAiUsage(base, now, price);
   assert.equal(none.openai.by_feature, null); assert.equal(none.openai.features_from, null); assert.equal(none.openai.estimate_krw, 3000);
   // 읽기: 소유자 토큰, 이번 달 1일부터, 숫자·기능 키 칸만. 표가 없으면(404) 상태 답은 200이고 by_feature만 null.
@@ -297,5 +298,5 @@ test('기능별 표(app_ai_usage_events): 이번 달만 같은 단가로 by_feat
   const ev = h.calls.find(c => c.url.pathname.endsWith('app_ai_usage_events'));
   assert.equal(ev.method, 'GET'); assert.equal(ev.init.headers.Authorization, 'Bearer owner-jwt');
   assert.equal(ev.url.searchParams.get('day'), 'gte.2026-10-01');
-  assert.equal(ev.url.searchParams.get('select'), 'day,feature,input_tokens,output_tokens');
+  assert.equal(ev.url.searchParams.get('select'), 'day,feature,model,input_tokens,output_tokens');
 });

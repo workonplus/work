@@ -145,7 +145,7 @@ async function addReadings(ctx, urls, memoText = '', names = new Map()) {
     // 제목·사이트 이름은 보여 주는 글자로만 쓴다(자료). 한 줄로 줄여 일반 글자로 답한다.
     const name = oneLine(d.title, 120) || names.get(url) || oneLine(d.site, 120) || hostOf(url);
     ok += 1;
-    const memo = memoText ? (d.memo_added === false ? ' · 같은 메모가 이미 있어요' : d.created === false ? ' · 메모는 붙였어요' : ' · 메모 붙임') : '';
+    const memo = memoText ? (d.memo_added === false ? ' · 같은 댓글이 이미 있어요' : d.created === false ? ' · 댓글은 붙였어요' : ' · 댓글 붙임') : '';
     lines.push(d.created === false ? `이미 저장한 글에 있어요 · ${name}${memo}` : `저장한 글에 넣었어요 · ${name}${memo}`);
     if (!record && d.id) record = { kind: 'reading', id: d.id, version: d.version ?? null, title: name, url: appUrl(ctx, openPath('reading', d.id)) };
   }
@@ -158,7 +158,7 @@ async function saveLinks(ctx, raw) {
   if (!got.urls.length) return { text: FAIL.URL_REFUSED };
   const { lines, record, unknown } = await addReadings(ctx, got.urls, got.memo);
   if (got.refused) lines.push(`${got.refused}개는 저장할 수 없는 주소라 넘겼어요.`);
-  if (got.long) lines.push(`메모가 길어 앞 ${num(L.memo)}자만 붙였어요.`);
+  if (got.long) lines.push(`댓글이 길어 앞 ${num(L.memo)}자만 붙였어요.`);
   // 같은 주소는 새 줄을 만들지 않고 같은 메모도 두 번 붙지 않는다(서버). 그래서 다시 보내도 안전하다.
   if (unknown) lines.push('같은 링크를 다시 보내면 한 번만 저장돼요.');
   const reply = { text: lines.join('\n') };
@@ -187,7 +187,8 @@ export function forwardBody(items) {
 }
 const fwdTitle = (items) => cut(firstLine(items.find((it) => it.x)?.x || ''), L.title).trim() || '전달한 글';
 
-const WORDS = Object.freeze({ '조직': 'org', '노트': 'note', '할일': 'task', '메모': 'memo', '버리기': 'drop', '식물': 'plant', '자료실': 'library', '다른조직': 'org', '저장한글': 'reading', '저장': 'reading' });
+// '메모'는 옛 이름: 화면에는 안 보이지만, 묻는 중에 그렇게 답하면 맡긴 글을 버리지 않게 받는다.
+const WORDS = Object.freeze({ '조직': 'org', '노트': 'note', '할일': 'task', '잊지말기': 'memo', '메모': 'memo', '버리기': 'drop', '식물': 'plant', '자료실': 'library', '다른조직': 'org', '저장한글': 'reading', '저장': 'reading' });
 /** 사용자가 직접 친 한 줄 → 고른 곳 또는 null. 한 줄이 통째로 그 낱말일 때만. 전달된 글에는 쓰지 않는다. */
 export function pickWord(text) {
   const w = firstLine(text).replace(/^\//, '').replace(/\s+/g, '');
@@ -202,7 +203,7 @@ const holdOf = (ctx, s) => ({ action: PICK, data: { s }, ttl: Math.max(1, Math.c
 function askForward(ctx, s, lead = '') {
   const more = s.n ? `\n(첨부 ${s.n}개는 넣지 않아요. 파일은 직접 보내 주세요.)` : '';
   // [저장한 글]은 링크가 있을 때만, 맨 앞. 한 줄에 셋까지(폰에서 글자가 잘리지 않게).
-  const places = [...(s.i.some((it) => it.u) ? [['저장한 글', 'reading']] : []), ['조직', 'org'], ['노트', 'note'], ['할 일', 'task'], ['메모', 'memo'], ['버리기', 'drop']];
+  const places = [...(s.i.some((it) => it.u) ? [['저장한 글', 'reading']] : []), ['조직', 'org'], ['노트', 'note'], ['할 일', 'task'], ['잊지 말기', 'memo'], ['버리기', 'drop']];
   const cells = places.map(([label, to]) => btn(label, s, { to }));
   return {
     text: `${lead ? lead + '\n' : ''}전달한 글 ${s.i.length}개 · 어디에 넣을까요? (10분 안에 고르지 않으면 버려요)${more}\n낱말로 답해도 돼요: ${places.map(([label]) => label).join(' · ')}`,
@@ -342,11 +343,11 @@ async function putForward(ctx, deps, s, to, org) {
     return done(`노트 만들었어요 · ${title}${skipped}`, { kind: 'note', id: d.id, version: d.version, title, url: appUrl(ctx, openPath('note', d.id)) });
   }
   if (to === 'memo') {
-    if (size > L.update) return askForward(ctx, s, '메모로 넣기에는 너무 길어요. 노트를 골라 주세요.');
+    if (size > L.update) return askForward(ctx, s, '잊지 말기에 넣기에는 너무 길어요. 노트를 골라 주세요.');
     const out = await ctx.tool('web2_update_create', { body });
     if (!out?.ok) return out?.code === 'UNKNOWN' ? done(FAIL.UNKNOWN) : askForward(ctx, s, failText(out?.code));
     const d = out.data || {};
-    return done(`메모 만들었어요 · 전달한 글 ${s.i.length}개${skipped}`, { kind: 'update', id: d.id, version: d.version, title: fwdTitle(s.i), url: appUrl(ctx, openPath('update', d.id)) });
+    return done(`잊지 말기에 넣었어요 · 전달한 글 ${s.i.length}개${skipped}`, { kind: 'update', id: d.id, version: d.version, title: fwdTitle(s.i), url: appUrl(ctx, openPath('update', d.id)) });
   }
   if (to === 'task') {
     // 할 일은 구글이 원본이다. 여기서 만들지 않고 그 기능의 동작에 제목·설명 글자만 넘긴다.

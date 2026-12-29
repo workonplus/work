@@ -58,8 +58,8 @@ export function mountFamilyRemind(host, {rt = window.KPTURuntime, win = window, 
     form.dataset.famAdd = '';
     form.noValidate = true;
     input = doc.createElement('input');
-    Object.assign(input, {type: 'text', className: 'fam-remind-input', placeholder: '메모 한 줄 쓰고 Enter', autocomplete: 'off', enterKeyHint: 'send'});
-    input.setAttribute('aria-label', `${work ? '업무' : '가족'} 메모 더하기`);
+    Object.assign(input, {type: 'text', className: 'fam-remind-input', placeholder: '한 줄 쓰고 Enter', autocomplete: 'off', enterKeyHint: 'send'});
+    input.setAttribute('aria-label', `${work ? '업무' : '가족'} 잊지 말기 더하기`);
     input.dataset.famInput = '';
     form.append(input);
     form.addEventListener('submit', event => { event.preventDefault(); void add(); });
