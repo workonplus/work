@@ -51,6 +51,7 @@ import {takePhotoDay} from './photo-day-request.mjs'; // HOME-오늘사진은사
 import {seoulParts, seoulDateKey} from './meeting-time.js';
 import {appMenuPoint} from './row-menu.js'; // PCM5: ⋯ 없는 폴더 줄의 우클릭·Shift+F10 자리
 import {SIZE_BUTTONS, WIDE_QUERY, attachPinch, createGridSizer, isWide, multiTouchActive, onMultiTouch} from './photo-grid-size.js';
+import {createFirstPage, askThumbUrls, AHEAD_THUMBS} from './photos-first-page.mjs';
 import {filesDeviceKind, PHONE_WIDTH_QUERY} from './files-sources-model.mjs';
 import {zoomOf, stepZoom, canStep, groupMonths, pickReps, yearSampleMonths, stripCount} from './photo-zoom-model.mjs';
 import {featureShown, featuresNow, hasFeature} from './my-features.js';
@@ -821,23 +822,32 @@ function withHits(list) {
 }
 // SPEEDNAV(요청 4488): 처음 들어올 때 원드라이브 첫 쪽은 연결이 확인되는 대로 먼저 묻는다 — 전에는 구글 드라이브 상태까지 받은 뒤에야 물었다.
 // 같은 물음일 때 한 번만 받아 쓴다(다른 거르기·정렬이면 버림). 구글 드라이브 답이 늦어도 그리는 때는 그대로(다 정해진 뒤 한 번).
-let firstPage = null;
-function askFirstPage() {
-  if (firstPage || tab !== 'all' || level !== 'day' || items.length || ended || from || next || !sources.onedrive || (filter !== 'all' && filter !== 'video')) return;
-  const mine = {key:filter + ' ' + listSort(), owner:ownerScope(rt), page:null};
-  mine.page = ensureOd().then(() => ready() && mine.key === filter + ' ' + listSort() ? odLibrary(rt, {filter, limit:PAGE_SIZE, sort:listSort()}) : null).then(page => page || Promise.reject(new Error('not ready')));
-  mine.page.catch(() => {});
-  firstPage = mine;
+// 묻고 들고 있기·미리 받기·새로 확인은 photos-first-page.mjs 한 곳(CC151-I: 미리 열기 때도 묻는다).
+const readFirstPage = () => odLibrary(rt, {filter, limit:PAGE_SIZE, sort:listSort()});
+const firstPage = createFirstPage({key:() => filter + ' ' + listSort(), owner:() => ownerScope(rt), read:readFirstPage, ready:() => ensureOd().then(() => ready())});
+const firstPageOk = () => tab === 'all' && level === 'day' && !items.length && !ended && !from && !next && sources.onedrive && (filter === 'all' || filter === 'video');
+function askFirstPage() { if (firstPageOk()) void firstPage.ask(); }
+// 미리 열기(open-ahead.mjs firstReads): 최신 한 쪽과, 처음 보일 작은 그림의 주소. 그리지 않는다.
+async function aheadFirstPage() {
+  if (window.KPTURouter?.current === 'photos') return;
+  readPrefs();
+  if (!firstPageOk() || firstPage.held()) return;
+  const page = await firstPage.ask({ahead:true}).catch(() => null);
+  if (page) void askThumbUrls(rt, page.items, isWide() ? AHEAD_THUMBS.wide : AHEAD_THUMBS.phone);
 }
-function takeFirstPage(cursor) {
-  const mine = firstPage; firstPage = null;
-  return mine && !cursor && mine.key === filter + ' ' + listSort() && mine.owner === ownerScope(rt)
-    ? mine.page.catch(() => odLibrary(rt, {filter, limit:PAGE_SIZE, sort:listSort()})) : null;
+window.addEventListener('kptu:view-ahead', e => { if (e.detail.view === 'photos') e.detail.hold(aheadFirstPage()); });
+// 미리 받은 쪽으로 그렸으면, 함께 새로 물은 쪽과 견줘 다르면 새 쪽으로 다시 그린다. 고르는 중·찾는 중이면 보던 자리를 두고, 찾기를 끝내거나 다시 들어올 때 새로 받는다.
+async function recheckFirst(r) {
+  try {
+    if (!await firstPage.recheck() || !current(r)) return;
+    if (photoQ || select.active || tab !== 'all' || level !== 'day' || from) { firstPage.drop(); listStale = true; return; }
+    resetList(); calData.clear(); render();
+  } catch (error) { if (current(r)) note(`사진 목록을 새로 받지 못했어요: ${odErrorText(error)}`); }
 }
 // 한 출처의 다음 쪽.
 async function loadStream(source, alive) {
   if (source === 'onedrive') {
-    const page = await (takeFirstPage(next || from?.cursor) || odLibrary(rt, {filter, cursor:next || from?.cursor || null, limit:PAGE_SIZE, sort:listSort()}));
+    const page = await (firstPage.take(!next && !from?.cursor) || odLibrary(rt, {filter, cursor:next || from?.cursor || null, limit:PAGE_SIZE, sort:listSort()}));
     if (!alive()) return;
     odList = appendItems(odList, page.items.map(toItem)); next = page.next; odEnded = !page.next;
     return;
@@ -5191,6 +5201,7 @@ async function enter() {
   if (!odReady) body.innerHTML = waitHtml({rows:4, h:72});
   paintSources();
   entering = true; localWait = true; gdAsking++; void knowPeople();
+  if (listStale && !photoQ) { listStale = false; resetList(); }
   askFirstPage();
   const late = !gd.checked, o = owner, local = Promise.all([ensureOd(), phone.hello()]).finally(() => { localWait = false; });
   // 요청 4854번: 원드라이브·폰이 정해져 쓸 수 있으면 드라이브 답을 기다리지 않고 먼저 그린다(드라이브 사진은 답이 오면 아래서 제자리에 더함). 둘 다 못 쓰면 지금처럼 드라이브를 기다린다.
@@ -5211,6 +5222,8 @@ async function enter() {
   const wanted = takePhotoDay(ownerScope(rt));
   if (wanted) await showRequestedDay(wanted);
   if (back) settings.finishReturn(back).then(render);
+  await recheckFirst(run);
+  if (o !== ownerScope(rt)) return;
   startSync(run);
   startGdSync(run);
 }

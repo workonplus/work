@@ -42,28 +42,31 @@ export const TEXT = {
   delFailed: '사업 기록을 삭제하지 못했어요. 다시 눌러 주세요.',
 };
 let seq = 0;
+const wsIn = rt => rt?.context?.read?.()?.workspace?.id || '';
+// 이 주까지의 보고용 표시. 표가 아직 없으면 {on:false}.
+export async function readMarks(rt, week) {
+  try {
+    const rows = await readRows(rt, `${MARKS}?workspace_id=eq.${enc(wsIn(rt))}&section=eq.${D.SECTION}&week_start=lte.${enc(week)}&select=${MARK_COLS}&order=week_start.asc,id.asc`, {options: {singleFlight: false}, soft: true});
+    return {rows, on: true};
+  } catch (e) { if (missingTable(e)) return {rows: [], on: false}; throw e; }
+}
 
 // kinds = true면 줄 ⋯에 [이 종류 늘 빼기](홈 [주간 정리] 화면이 data-journal-kind-toggle을 받아 처리).
 export function createBizDetailBox({rt = window.KPTURuntime, kinds = false, onReady = null} = {}) {
   const el = document.createElement('div'); el.className = 'bd-box'; el.dataset.bizDetailBox = '';
   const ctl = {id: `bd${++seq}`, week: '', meetings: [], tree: null, hidden: null, lineOfMeeting: m => meetingLine({...m, meeting_at: null}), records: [], marks: [], marksOn: true, status: 'idle', recStatus: 'idle',
     run: 0, editing: null, draft: null, invalid: '', busy: false, outOpen: new Set(), msg: '', error: false, focus: '', stale: false};
-  const wsOf = () => rt?.context?.read?.()?.workspace?.id || '';
+  const wsOf = () => wsIn(rt);
   const announce = () => window.dispatchEvent(new CustomEvent(EVENT, {detail: {source: ctl.id, week: ctl.week}}));
   let writing = false;
 
   // ---- 읽기 ----
-  async function readMarks(week) {
-    try {
-      const rows = await readRows(rt, `${MARKS}?workspace_id=eq.${enc(wsOf())}&section=eq.${D.SECTION}&week_start=lte.${enc(week)}&select=${MARK_COLS}&order=week_start.asc,id.asc`, {options: {singleFlight: false}, soft: true});
-      return {rows, on: true};
-    } catch (e) { if (missingTable(e)) return {rows: [], on: false}; throw e; }
-  }
-  async function load({quiet = false} = {}) {
+  // early: 화면이 방금 함께 보낸 같은 주 읽기({recs, marks} 약속) — 있으면 다시 묻지 않는다.
+  async function load({quiet = false, early = null} = {}) {
     const run = ++ctl.run, week = ctl.week;
     if (!quiet || ctl.status !== 'ready') { ctl.status = 'loading'; render(); }
     try {
-      const [recs, marks] = await Promise.all([ND.readWeekRecords(rt, week).catch(() => ({missing: false, items: [], failed: true})), readMarks(week)]);
+      const [recs, marks] = await Promise.all([early?.recs || ND.readWeekRecords(rt, week).catch(() => ({missing: false, items: [], failed: true})), early?.marks || readMarks(rt, week)]);
       if (run !== ctl.run) return;
       ctl.records = recs.items || []; ctl.recStatus = recs.failed ? 'error' : recs.missing ? 'missing' : 'ready';
       ctl.marks = marks.rows; ctl.marksOn = marks.on; ctl.status = 'ready'; ctl.stale = false;
@@ -288,13 +291,13 @@ export function createBizDetailBox({rt = window.KPTURuntime, kinds = false, onRe
   // 돌려주는 값: 다시 읽을 때는 그 읽기가 끝나는 약속(화면이 기다렸다가 표와 함께 한 번에 그릴 수 있게), 아니면 undefined.
   // update({week, meetings, hidden, tree, lineOf}): meetings() = 그 화면이 이미 읽은 사업 보고(따로 읽지 않음), hidden = 늘 빼는 종류 목록(못 읽었으면 null),
   // tree() = 활성 사업 나무([{project, depth}], 없으면 null), lineOf(meeting) = 보고 한 줄. 같은 주면 사업 기록·표시를 다시 읽지 않고 다시 그리기만.
-  function update({week, meetings = () => [], hidden = null, tree = () => null, lineOf} = {}) {
+  function update({week, meetings = () => [], hidden = null, tree = () => null, lineOf, early = null} = {}) {
     ctl.meetings = Array.isArray(meetings()) ? meetings() : [];
     ctl.hidden = Array.isArray(hidden) ? hidden : null;
     ctl.tree = typeof tree === 'function' ? tree() : tree;
     if (lineOf) ctl.lineOfMeeting = lineOf;
-    if (week && week !== ctl.week) { ctl.week = week; ctl.editing = null; ctl.draft = null; ctl.outOpen.clear(); ctl.msg = ''; return load(); }
-    if (ctl.stale && !ctl.busy && !ctl.editing) return load({quiet: true});
+    if (week && week !== ctl.week) { ctl.week = week; ctl.editing = null; ctl.draft = null; ctl.outOpen.clear(); ctl.msg = ''; return load({early}); }
+    if (ctl.stale && !ctl.busy && !ctl.editing) return load({quiet: true, early});
     if (!ctl.editing) render();
   }
   // 그 주를 다 읽었나(한글 파일·사진이 이 상자 결과를 쓸 때, B-4 ③·④).

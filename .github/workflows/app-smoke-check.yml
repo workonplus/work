@@ -1257,6 +1257,10 @@ jobs:
 
       - name: Organization reads - needed rooms, days and names only show the same records as reading everything (CC151-B)
         run: node --test tests/org-reads-same.test.mjs
+
+      - name: Photos first page - asked ahead, used once, checked again behind (CC151-I)
+        run: node --test tests/photos-first-page.test.mjs
+
       - name: Check note views and sticky board (NOTE-보기3가지)
         run: node --test tests/note-board-model.test.mjs
       - name: Check note boards (NOTE-보드여러개)

@@ -492,6 +492,8 @@ function weekBoxFolded(open){if(weekBoxOpen===open)return;weekBoxOpen=open;paint
 function setWeekAuto(on){if(weekAuto===on)return;weekAuto=on;if(teamViewLoaded.has('meetings')&&reportKitLoaded)syncWeekBox()}
 let reportShown=false;const reportActive=()=>reportShown||window.KPTURouter?.current==='meetings';
 window.addEventListener('kptu:view-changed',e=>{reportShown=e.detail?.view==='meetings';if(e.detail?.view!=='meetings'){weekVisit++;weekAuto=false;weekGroups?.forget();resetReportChip();return}if(teamViewLoaded.has('meetings')&&reportKitLoaded){syncWeekBox();void freshenReports()}});
+// CC151-I('1초 안') 미리 열기(open-ahead.mjs): 펼친 요약표가 기다리는 양식 자리를 서버에 저장된 칸으로 미리 알아 둔다(작은 읽기 몇 개 — 바탕 파일·표 자료는 들어올 때).
+window.addEventListener('kptu:view-ahead',e=>{const body=$('#bizWeekBox:not([hidden]) [data-bw-body]');if(e.detail.view==='meetings'&&!reportActive()&&weekOn()&&areaCount()&&body&&!body.hidden)e.detail.hold(weekGroupSource()?.peek(currentWeek()))});
 // 나가는 데이터 04: 사업 보고에 다시 들어오면 보던 목록을 그대로 두고, 뒤에서 바뀐 것이 있는지만 묻는다. 다른 기기에서 바뀐 것이 있을 때만 새 줄로 한 번 다시 그린다.
 // 묻는 사이 이 화면이 목록을 스스로 바꿨으면(저장·다시 읽기) 그것이 더 새것이라 이 답은 버린다. 못 읽으면 지금 목록 그대로.
 let reportsAsk=null;

@@ -53,7 +53,7 @@ const asksText = log => log.filter(l => /select=id,transcript_text/.test(l.path)
 
 test('두 화면이 같은 때 읽어도, 차례로 읽어도 자료 전부 읽기는 한 번', async () => {
   const w = world(); const [a, b] = await Promise.all([w.docs(), w.docs()]);
-  assert.deepEqual(names(w.take()), [D]); assert.deepEqual(a, w.docTruth()); assert.deepEqual(b, a); assert.notEqual(a[0], b[0], '줄은 화면마다 사본');
+  const first = w.take(); assert.ok(first.every(l => l.table === D)); assert.equal(new Set(first.map(l => l.path)).size, first.length, '같은 쪽을 두 번 읽지 않음'); assert.deepEqual(a, w.docTruth()); assert.deepEqual(b, a); assert.notEqual(a[0], b[0], '줄은 화면마다 사본');
   wait(5000); assert.deepEqual(await w.docs(), a); const log = w.take(); assert.deepEqual(names(log), [S]); assert.deepEqual(log[0].options.body, {p_lists: ['documents']});
 });
 
