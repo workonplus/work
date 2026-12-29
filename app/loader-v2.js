@@ -123,11 +123,8 @@
     markReopen('bfcache');
     location.reload();
   });
-  // 요청 4488(CC144): 소속 확인과 거기에 줄 선 시작 읽기(잠금 설정 → 구글 일정·할 일, 내 프로필·기능 목록)는 로그인이 확인된 바로 여기서 보낸다.
-  // 전에는 아래 공용 프로그램 열 개를 받고 실행한 뒤에야 소속을 물어, 그 시간(PC 약 0.3초·느린 폰 0.6초 넘게)이 뒤에 선 읽기 줄 전체
-  // (소속 → 잠금·프로필 → 구글)와 작업공간 확인에 그대로 더해졌다. 소속 확인은 로그인(세션)만 쓰고 공용 프로그램을 쓰지 않으므로 함께 간다.
-  // 차례는 그대로다: 세션 확인 → 소속 확인 → (소속 있는 사람만) 잠금·프로필 → (잠기지 않았을 때만) 구글. 묻는 주소·횟수도 같다.
-  // 화면을 여는 때도 그대로다 — 아래 공용 프로그램을 다 받은 뒤에야 로그인된 바탕을 보이고, 첫 화면은 작업공간·잠금 확인 뒤에 그린다.
+  // 요청 4488(CC144): 소속 확인과 거기에 줄 선 시작 읽기는 로그인이 확인된 바로 여기서 보낸다(아래 공용 프로그램을 받는 시간이 읽기 줄에 더해지지 않게).
+  // 차례: 세션 확인 → 소속 확인 → (소속 있는 사람만) 잠금·프로필 → (잠기지 않았을 때만) 구글. 화면은 공용 프로그램을 다 받고 작업공간·잠금 확인 뒤에 그린다.
   window.__KPTU_AUTHENTICATED_BOOT_SESSION__=bootSession;
   const bootUserId=bootSession?.user?.id||'';
   if(bootUserId){
@@ -142,17 +139,13 @@
   // (비구성원은 데이터 요청 없음). app/brand/custom-words.mjs가 이 약속을 기다리므로, 아래 첫 화면 모듈(word()를 쓰는 topbar-actions 등)은
   // 첫 그리기 전에 고친 이름을 안다 — 그래서 이 줄은 그 import보다 먼저 있어야 한다(tests/custom-words.test.mjs).
   // 칸이 아직 없는 서버(DB 적용 전)·실패 → 고친 이름 없이(얼굴 기본값) 연다. 기기에는 남기지 않는다.
-  // S71-32: 예전에는 3.5초(요청마다 3초) 안에 못 받으면 기본 이름으로 열었다. 폰에서 소속 확인이 늦으면 남은 시간이 짧아 자주 넘겨,
-  // 그 접속 내내 메뉴·하단바가 기본 이름(예: 거래처·직원·활동 기록)으로 보였다(사용자 폰, 내 프로필 이름 바꾸기 상자는 따로 새로 읽어 고친 이름이 보여 어긋남).
-  // 이제 다른 시작 읽기(소속 확인)와 같은 기다림으로 받는다: 고친 이름은 이 한 번 읽은 값이 유일한 주인이고, 늦어도 기본 이름으로 굳지 않는다.
+  // S71-32: 소속 확인과 같은 기다림으로 받는다 — 짧게 끊으면 느린 폰에서 그 접속 내내 메뉴가 기본 이름으로 굳는다. 고친 이름의 주인은 이 한 번 읽은 값뿐이다.
   // S67-62: 같은 때 서버 기능 목록(app_my_features, GET 읽기)도 한 번 읽는다 — 바탕 낱말 묶음(운영자 허용 표 'nojo_words' 등,
   // app/brand/custom-words-model.mjs)을 첫 그리기 전에 알기 위해. 둘은 따로 실패한다(못 읽으면 그쪽만 없음). 값: {custom_words, features}.
   // 이 답은 my-features.js가 같은 사람의 첫 물음에 그대로 쓴다(window.__KPTU_BOOT_FEATURES__, 같은 주소를 두 번 묻지 않음).
-  // SPEED117(요청 4488): 소속이 확인되면(위 소속 확인 — 소속 없는 사람에게는 아무것도 더 묻지 않는다) 잠금 설정 읽기(내 것만 — 잠금 화면이 떠 있어도
-  // 허락된 읽기)를 바로 시작한다. 아래 첫 화면 잠금 확인이 이 결과를 쓴다. 홈 오늘 [하루]로 시작하고 앱 전체가 잠기지 않았으면 구글 일정·할 일 읽기를
-  // 바로 보내 둔다(home-first-reads.mjs 한 곳의 주소). 전에는 홈 프로그램을 받고 실행한 뒤에야 물어, 구글 지연(약 1초)이 화면이 보인 뒤에 그대로 더해졌다.
-  // 업무일지가 같은 주소를 처음 물을 때 이 결과를 받아 쓰고(KPTURuntime.prefetch — 메모리만), 그리는 것은 지금처럼 작업공간·잠금 확인 뒤 업무일지가 한다.
-  // 앱 전체 잠금이 켜져 있거나 잠금 설정을 못 읽었으면 보내지 않는다(잠긴 동안 자료를 받지 않는다 — app-lock-whole 시험). 기다리지 않는다.
+  // SPEED117(요청 4488): 소속이 확인되면 잠금 설정 읽기(내 것만)를 바로 시작하고, 홈 오늘 [하루]로 시작하며 앱 전체가 잠기지 않았으면 구글 일정·할 일 읽기를
+  // 미리 보내 둔다(주소는 home-first-reads.mjs, 받아 쓰기는 KPTURuntime.prefetch — 메모리만). 그리는 것은 작업공간·잠금 확인 뒤 업무일지가 한다.
+  // 앱 전체 잠금이 켜져 있거나 잠금 설정을 못 읽었으면 보내지 않는다(app-lock-whole 시험). 기다리지 않는다.
   const earlyLock=Promise.resolve(window.__KPTU_BOOT_MEMBERSHIP_PROMISE__).then(member=>member?.ok&&Array.isArray(member.rows)&&member.rows.length===1
     ?import('./feature-lock.js').then(m=>{void m.ready();return m}):null).catch(()=>null);
   // CC130: 식물·옷장으로 시작하면 노트 폴더 읽기도 같은 규칙(소속 확인 뒤, 앱 전체 잠금이 아닐 때만)으로 미리 보낸다(view-first-reads.mjs 한 곳의 주소).
@@ -164,10 +157,9 @@
     for(const path of paths)window.KPTURuntime.prefetch?.(path);
   }).catch(err=>console.warn('home first reads',err?.name||'Error'));
   const BOOT_WORDS_MS=15000; // 소속 확인과 같은 기다림(runtime-client.js 기본 15초)
-  // 앱 점검 06 다(이슈 4488번): 내 프로필 한 줄을 시작 때 한 번만 읽는다. 전에는 여기서 custom_words를 읽고, 뒤(아래 view-prefs.js load)에서 같은 줄의
-  // view_prefs를 또 읽어 시작 물음이 한 단 더 줄을 섰다. 이제 두 칸을 함께 읽어 그 줄을 view-prefs.js에 넘긴다(window.__KPTU_BOOT_PROFILE__ — 메모리만,
-  // 같은 사람의 첫 읽기 한 번만 쓴다). 못 읽었거나(실패·시간 초과) 소속이 없으면 null을 넘기고, view-prefs.js는 전처럼 스스로 읽는다(전과 같은 실패 동작).
-  // 칸이 아직 없는 서버(400)는 전처럼 custom_words만 다시 읽는다. 소속 없는 사람에게 더 묻지 않는 규칙은 그대로(아래 소속 확인 뒤에만 읽는다).
+  // 앱 점검 06 다(이슈 4488번): 내 프로필 한 줄(custom_words·view_prefs)은 시작 때 한 번만 읽어 view-prefs.js에 넘긴다(window.__KPTU_BOOT_PROFILE__ — 메모리만,
+  // 같은 사람의 첫 읽기 한 번만). 못 읽었거나 소속이 없으면 null을 넘기고 view-prefs.js가 스스로 읽는다. 칸이 없는 서버(400)는 custom_words만 다시 읽는다.
+  // 소속 없는 사람에게는 묻지 않는다(소속 확인 뒤에만 읽는다).
   let handProfile=()=>{};
   window.__KPTU_BOOT_PROFILE__={userId:bootUserId,row:new Promise(resolve=>{handProfile=resolve})};
   const profilePath=select=>'/rest/v1/app_profiles?user_id=eq.'+encodeURIComponent(bootUserId)+'&select='+select+'&limit=1';

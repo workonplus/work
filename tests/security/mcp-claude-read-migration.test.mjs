@@ -191,6 +191,9 @@ test('excluded forever: no function names diary, basket, work journal, call, tra
     // 식사·식물 사진 기록(20270115000000_mcp_life_add, 설계 16절): 확인 함수·INVOKER 도우미 셋과 서버 키 전용 저장 함수(public.app_mcp_life_commit)를 더하고 묶음 이름·갈래·되돌리기를 같은 서명·같은 권한으로 다시 만듦
     // (시험은 tests/auth-handoff/mcp-life-add-db.test.mjs). 요청 전 함수(L1) 목록은 바꾸지 않는다.
     && f !== '20270115000000_mcp_life_add.sql'
+    // 사진 파일 보내기(20270121000000_mcp_photo_upload, 설계 17절): 표 주기(private.app_mcp_w_photo_upload, 문지기 먼저)·닫힌 도우미 둘·서버 키 전용 넷을 더하고 묶음 이름·갈래를 같은 서명·같은 권한으로 다시 만듦
+    // (시험은 tests/auth-handoff/mcp-photo-upload-db.test.mjs). 문지기·요청 전 함수(L1) 목록은 바꾸지 않는다.
+    && f !== '20270121000000_mcp_photo_upload.sql'
     && /function (public|private)\.app_mcp_/.test(readFileSync(`supabase/migrations/${f}`, 'utf8')));
   assert.deepEqual(others, []);
 });

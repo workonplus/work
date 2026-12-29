@@ -28,6 +28,48 @@ class PhoneAppTrashTest {
         return Pair({ a: File, b: File -> n[0]++; a.renameTo(b) }, n)
     }
 
+    /** 요청 #5424: 휴지통 폴더 이름 — 새로 만들 때는 새 이름, 옛 이름 폴더가 있으면 같은 휴지통으로 이어 쓴다(하나 더 만들지 않음). */
+    @Test
+    fun trashFolderNameNewAndOld() = withRoot { root ->
+        assertEquals(".복둥닷컴 휴지통", PhoneAppTrash.DIR_NAME)
+        assertEquals(listOf(".WORK ON+ 휴지통"), PhoneAppTrash.OLD_DIR_NAMES)
+        for (n in PhoneAppTrash.OLD_DIR_NAMES + PhoneAppTrash.DIR_NAME) { assertTrue(n.startsWith(".")); assertNull(PhoneFilesRules.segments(n)) }
+        // ① 아무것도 없음 → 새 이름으로 만든다.
+        assertEquals(PhoneAppTrash.DIR_NAME, PhoneAppTrash.home(root).name)
+        assertEquals(PhoneAppTrash.DIR_NAME, PhoneAppTrash.ensure(root).name)
+        assertFalse(File(root, ".WORK ON+ 휴지통").exists())
+    }
+
+    @Test
+    fun oldTrashFolderKeepsItsItemsAndIsRenamedOnce() = withRoot { root ->
+        // ② 옛 이름 폴더만 있음(옛 판이 넣은 칸 하나): 목록·복구가 그대로 되고, 다음에 넣을 때 폴더 이름만 바뀐다.
+        val old = File(root, ".WORK ON+ 휴지통")
+        val id = PhoneAppTrash.newId(t0, "0a1b2c3d")
+        File(old, "$id/옛 폴더").mkdirs(); File(old, "$id/옛 폴더/a.txt").writeText("x")
+        assertEquals(old.canonicalFile, PhoneAppTrash.home(root))
+        assertEquals(listOf("옛 폴더"), PhoneAppTrash.list(root).map { it.name })
+        val dir = File(root, "Download/새 폴더").apply { mkdirs() }
+        val item = PhoneAppTrash.put(root, dir, t0 + 1, "1b2c3d4e")
+        assertFalse("옛 이름 폴더는 이름만 바뀐다", old.exists())
+        assertEquals(PhoneAppTrash.DIR_NAME, PhoneAppTrash.home(root).name)
+        assertEquals(setOf("옛 폴더", "새 폴더"), PhoneAppTrash.list(root).map { it.name }.toSet())
+        assertTrue(File(PhoneAppTrash.home(root), "$id/옛 폴더/a.txt").exists())
+        assertTrue(File(PhoneAppTrash.home(root), "${item.id}/새 폴더").isDirectory)
+    }
+
+    @Test
+    fun bothTrashFoldersKeepUsingTheOldOneWithoutMerging() = withRoot { root ->
+        // ③ 둘 다 있음: 합치거나 지우지 않고 옛 폴더를 계속 쓴다(이름 바꾸기도 하지 않음).
+        val old = File(root, ".WORK ON+ 휴지통").apply { mkdirs() }
+        val now = File(root, PhoneAppTrash.DIR_NAME).apply { mkdirs() }
+        File(now, "남의 것.txt").writeText("x")
+        val dir = File(root, "Download/폴더").apply { mkdirs() }
+        val item = PhoneAppTrash.put(root, dir, t0, "2c3d4e5f")
+        assertTrue(File(old, "${item.id}/폴더").isDirectory)
+        assertTrue(File(now, "남의 것.txt").exists())
+        assertEquals(listOf("폴더"), PhoneAppTrash.list(root).map { it.name })
+    }
+
     @Test
     fun folderGoesWholeWithOneRename() = withRoot { root ->
         val dir = File(root, "Download/가짜 폴더").apply { mkdirs() }

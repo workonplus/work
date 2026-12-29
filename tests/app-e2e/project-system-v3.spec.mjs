@@ -852,7 +852,7 @@ test('D-project names appear before optional reads and survive failed metadata',
  const state=baseState();state.summaryFail=true;let release;state.summaryDelay=new Promise(r=>release=r);
  await mockApp(page,state);await page.goto(testOrigin+'/app/');await signIn(page);await clickView(page,'projects');
  await expect(page.locator('#projectGrid .ps3-plist [data-ps3-project]')).toHaveCount(2);await expect(page.locator('[data-ps3-total]')).toHaveText('사업영역 1개');
- release();await expect.poll(()=>state.summaryQueries?.length).toBe(1);
+ release();await expect.poll(()=>state.summaryQueries?.length).toBe(2);/* 실패한 읽기는 여벌까지 두 번 */
  await page.locator('#projectGrid .ps3-plist [data-ps3-project="main-1"]').click();await expectProjectTitle(page,'민자철도 정책·조직사업');
 });
 
@@ -864,7 +864,7 @@ for(const failure of ['tasks','dates','both'])test(`D-project ${failure} failure
  if(failure==='tasks')await expect(main.locator('.ps3-dday')).toHaveCount(1);
  // UI-디자인기준 3/3: the list no longer reads tasks for counts; a failed date read leaves the right side empty.
  // UI-PC프로젝트좌우: on a PC the first project opens in the pane and its own detail read fills its D-day; the other row shows the failed list read.
- if(failure!=='tasks'){await expect.poll(()=>state.summaryQueries?.length).toBe(1);const listOnly=(await projectDetailDocked(page))?page.locator('#projectGrid .ps3-plist [data-ps3-project="child-1"]'):main;await expect(listOnly.locator('.ps3-prow-meta')).toBeEmpty();}
+ if(failure!=='tasks'){await expect.poll(()=>state.summaryQueries?.length).toBe(2);/* 실패한 읽기는 여벌까지 두 번(runtime-client.js withSpare) */const listOnly=(await projectDetailDocked(page))?page.locator('#projectGrid .ps3-plist [data-ps3-project="child-1"]'):main;await expect(listOnly.locator('.ps3-prow-meta')).toBeEmpty();}
  await expect(page.locator('#projectGrid .ps3-plist [data-ps3-project]')).toHaveCount(2);
  await main.click();await expectProjectTitle(page,'민자철도 정책·조직사업');
 });

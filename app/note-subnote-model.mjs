@@ -38,6 +38,14 @@ export function listedNotes(notes) {
   const list = Array.isArray(notes) ? notes : [], map = byId(list);
   return list.some(n => parentIdOf(n)) ? list.filter(n => !isSubnote(n, list, map)) : list;
 }
+// 폴더 나무에 놓고 세는 노트(요청 5426) — 노트 [폴더] 목록·보드 왼쪽 목록·보드 [노트 붙이기] 창·잊지 말기 노트 고르기의 폴더 개수가 모두 이 함수 하나를 쓴다(같은 폴더 = 같은 수).
+// 하위 노트는 상위 노트 안에서만 보이므로 세지 않고, savedOnly(저장한 글에만 두는 글)도 뺀다. 찾는 중에는 맞는 노트를 모두 찾게 전부.
+export function folderNotes(notes, {searching = false, savedOnly = null, parents = true} = {}) {
+  const list = Array.isArray(notes) ? notes : [];
+  if (searching) return list;
+  const top = parents ? listedNotes(list) : list;
+  return savedOnly ? top.filter(n => !savedOnly(n)) : top;
+}
 // 한 노트의 하위 노트: 만든 순서(오래된 것이 위), 같으면 id.
 export function childrenOf(notes, id) {
   const key = String(id || '').toLowerCase();
