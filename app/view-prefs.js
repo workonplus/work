@@ -585,7 +585,6 @@ export function createViewPrefs({ onRefused = tellRefused, runtime = () => globa
         }
       } else if (outcome === 'pending') { state = 'pending'; }
       else if (outcome === 'error') {
-        // 아는 서버 값으로 되돌리고 알린다(그 사이 또 바꾼 값은 이어서 간다).
         const undone = Object.keys(batch).filter(path => undoOnFail.has(path));
         const back = undone.filter(path => !(path in changes));
         for (const path of undone) delete batch[path];
@@ -693,7 +692,7 @@ export function createViewPrefs({ onRefused = tellRefused, runtime = () => globa
   };
 }
 export const viewPrefs = createViewPrefs();
-/** 앱 시작 때 한 번(loader-v2.js): 고른 아이콘을 화면 공개 전에 입힌다. 기본이면 받지 않는다. */
+/** 고른 아이콘을 화면 공개 전에 입힌다(loader-v2.js) */
 export function showSavedIcon() {
   if (!viewPrefs.get('app_icon')) return null;
   return Promise.race([import('./app-icon.js').then(m => m.showIcon()), new Promise(resolve => setTimeout(resolve, 3000))]).catch(() => {});
