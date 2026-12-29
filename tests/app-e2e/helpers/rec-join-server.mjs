@@ -82,7 +82,7 @@ export async function mock(page,s,extra=null){
       if(to)rows=rows.filter(m=>Date.parse(m.meeting_at)<Date.parse(to));
       return ok(rows);
     }
-    if(path==='/rest/v1/app_documents'){const mid=eq('meeting_id');return ok(method==='GET'?s.docs.filter(d=>!mid||d.meeting_id===mid):[])}
+    if(path==='/rest/v1/app_documents'){const mid=eq('meeting_id');return ok(method==='GET'?s.docs.filter(d=>!mid||(mid==='not.is.null'?d.meeting_id!=null:d.meeting_id===mid)):[])}
     if(path==='/rest/v1/app_meeting_server_jobs'){const j=s.serverJobs[eq('id')];return ok(j?[{id:j.id,kind:j.kind}]:[])}
     if(path==='/rest/v1/app_meeting_join_jobs'){
       const jid=eq('id'),target=eq('target_meeting_id');

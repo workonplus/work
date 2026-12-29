@@ -50,6 +50,19 @@ const sideBySide = (page, list, detail) => page.evaluate(([l, d]) => {
   const a = document.querySelector(l).getBoundingClientRect(), b = document.querySelector(d).getBoundingClientRect();
   return a.width > 150 && b.width > 150 && b.left >= a.right - 1 && Math.abs(a.top - b.top) < 80;
 }, [list, detail]);
+// READ-본문네모(12/29): 글 칸은 화면 바탕보다 밝은 네모(왼쪽 폴더 상자와 같은 바탕·선·모서리), 글이 선에 붙지 않는다.
+const brightBox = async (page, sel) => {
+  const got = await page.locator(sel).evaluate(el => {
+    const s = getComputedStyle(el), probe = document.createElement('i'); probe.style.color = 'var(--kptu-surface)'; el.append(probe);
+    const surface = getComputedStyle(probe).color; probe.style.color = 'var(--kptu-bg)'; const ground = getComputedStyle(probe).color; probe.remove();
+    return { same: s.backgroundColor === surface, apart: surface !== ground, pad: parseFloat(s.paddingLeft), round: parseFloat(s.borderTopLeftRadius), lines: ['Top', 'Right', 'Bottom', 'Left'].every(k => parseFloat(s['border' + k + 'Width']) > 0) };
+  });
+  // 붙어 있는 글 머리도 같은 바탕(화면 바탕 띠가 남지 않게)
+  expect(await page.locator(sel).locator('[data-rh-head]').evaluateAll((els) => els.map(e => getComputedStyle(e).backgroundColor === getComputedStyle(e.closest('.rd-detail, .now-detail')).backgroundColor))).not.toContain(false);
+  expect(got).toMatchObject({ same: true, apart: true, lines: true });
+  expect(got.pad).toBeGreaterThanOrEqual(10); expect(got.round).toBeGreaterThan(0);
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/${sel.includes('reading') ? 'reading' : 'now'}-${page.viewportSize().width}.png` });
+};
 const noSideScroll = page => page.evaluate(() => document.documentElement.scrollWidth - innerWidth <= 1);
 
 const rlist = page => page.locator('#readingView [data-rd-list]');
@@ -72,6 +85,7 @@ for (const [width, height] of [FOLD, PC]) {
     expect(await sideBySide(page, '#readingView [data-rd-list]', '#readingView [data-rd-detail]')).toBe(true);
     await expect(rdetail(page).locator('[data-rd-back]')).toHaveCount(0);
     await expect(rdetail(page).locator('[data-rd-prose]')).toContainText('예시 글 1의 첫 문단');
+    await brightBox(page, '#readingView [data-rd-detail]');
     expect(s.patches.filter(x => 'read_at' in x.body)).toEqual([]);
     // ② 둘째 글을 누르면 오른쪽만 바뀐다(목록은 그대로, 누른 글은 읽음).
     await rlist(page).locator(`.rd-row[data-rd-open="${id(2)}"]`).click();
@@ -129,6 +143,7 @@ for (const [width, height] of [FOLD, PC]) {
     await expect(page.locator('#nowMain')).toBeVisible();
     await expect(page.locator('[data-read-bar]:visible')).toHaveCount(width <= 760 ? 1 : 0); // RTB2: 화면 안 탭 줄 대신 아래 막대(두 칸 폴드에서도 그대로), RBP1: PC 틀은 없음
     expect(await sideBySide(page, '#nowMain', '#outsideRoot [data-now-detail]')).toBe(true);
+    await brightBox(page, '#outsideRoot [data-now-detail]');
     await expect(ndetail(page).locator('.nd-back')).toBeHidden();
     // ② 둘째 글을 누르면 오른쪽만 바뀐다.
     const second = nrow(page).nth(1);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { FACES, DEFAULT_FACE, faceOf, wordIn } from '../app/brand/faces.mjs';
+import { FACES, DEFAULT_FACE, NAME, faceOf, wordIn } from '../app/brand/faces.mjs';
 import { FACE_ID } from '../app/brand/face.mjs';
 import { FACE, APP_NAME, word } from '../app/brand/brand.mjs';
 import { ITEMS, labelOf } from '../app/menu-model.mjs';
@@ -23,7 +23,7 @@ test('저장소의 얼굴은 nojo(지금 운영) 한 줄이고, 단어표가 비
   assert.equal(FACE_ID, 'nojo');
   assert.equal(DEFAULT_FACE, 'nojo');
   assert.equal(FACE.id, 'nojo');
-  assert.equal(APP_NAME, 'WORK ON+', '앱 이름은 WORK ON+(2026-11-21 사용자 확정)');
+  assert.equal(APP_NAME, '복둥닷컴', '앱 이름은 복둥닷컴(2026-12-29 사용자 결정)');
   assert.deepEqual(FACE.words, {});
   for (const text of [...Object.keys(FACES.girok.words), '사업 보고', '홈', '']) assert.equal(word(text), text);
 });
@@ -66,11 +66,11 @@ test('얼굴 두 벌은 같은 칸을 모두 갖고, 켜진 메뉴·화면은 �
 
 test('기록+ 단어표: 2026-11-20 사용자 결정 단어, 표에 없는 글자는 그대로', () => {
   const girok = faceOf('girok');
-  assert.equal(girok.name, 'WORK ON+');
-  assert.equal(girok.shortName, 'WORK ON+');
+  assert.equal(girok.name, '복둥닷컴');
+  assert.equal(girok.shortName, '복둥닷컴');
   assert.equal(girok.icon, FACES.nojo.icon, '두 얼굴이 같은 표장 A');
-  assert.equal(wordIn(girok, 'WORK ON+'), 'WORK ON+', '앱 이름은 단어표 밖');
-  assert.equal(wordIn(girok, '노조 플러스'), 'WORK ON+');
+  assert.equal(wordIn(girok, '복둥닷컴'), '복둥닷컴', '앱 이름은 단어표 밖');
+  assert.equal(wordIn(girok, '노조 플러스'), '복둥닷컴');
   assert.equal(wordIn(girok, '사업 관리'), '활동 기록');
   assert.equal(wordIn(girok, '사업영역 관리'), '프로젝트 관리');
   assert.equal(wordIn(girok, '조직 관리'), '거래처·직원', '메뉴·아래 탭은 짧은 꼴');
@@ -174,19 +174,19 @@ test('S68-56 요약: 단어표에 고정 칸 이름 열쇠가 없고, 옛 형식
 
 // S68-02(11/22 사용자 결정): WORK ON+ 기본 얼굴(girok)에 남은 노조 단어 — 한글 문서 서식 버튼·편집 백업·백업·휴지통 폴더 이름·PC 도우미 글자.
 // 사용자 화면(운영자 기능 nojo_words = 바탕 낱말 묶음 'nojo')은 지금 글자 그대로.
-test('S68-02: girok에서는 서식·WORK ON+ 글자, nojo_words 바탕에서는 지금 글자 그대로', async () => {
+test('S68-02: girok에서는 서식·지금 앱 이름, nojo_words 바탕에서는 지금 글자 그대로', async () => {
   const { withWordBase } = await import('../app/brand/custom-words-model.mjs');
   const girok = FACES.girok, mine = withWordBase(girok, 'nojo');
   const cases = [
     ['노조 양식으로 새 문서', '서식으로 새 문서'],
     ['노조 서식으로 만들기', '서식으로 만들기'],
     ['노조 양식 스타일', '서식 스타일'],
-    ['노조+ 편집 백업', 'WORK ON+ 편집 백업'],
-    ['노조+ 백업', 'WORK ON+ 백업'],
-    ['노조+ 휴지통으로', 'WORK ON+ 휴지통으로'],
-    ['노조+ 파일 올리기', 'WORK ON+ 파일 올리기'],
-    ['노조+ 파일 올리기 도우미가 로그아웃돼 있어요.', 'WORK ON+ 파일 올리기 도우미가 로그아웃돼 있어요.'],
-    ['폰(사진첩 노조+ 폴더)에 받아 수정해요.', '폰(사진첩 WORK ON+ 폴더)에 받아 수정해요.'],
+    ['노조+ 편집 백업', '복둥닷컴 편집 백업'],
+    ['노조+ 백업', '복둥닷컴 백업'],
+    ['노조+ 휴지통으로', '복둥닷컴 휴지통으로'],
+    ['노조+ 파일 올리기', '복둥닷컴 파일 올리기'],
+    ['노조+ 파일 올리기 도우미가 로그아웃돼 있어요.', '복둥닷컴 파일 올리기 도우미가 로그아웃돼 있어요.'],
+    ['폰(사진첩 노조+ 폴더)에 받아 수정해요.', '폰(사진첩 복둥닷컴 폴더)에 받아 수정해요.'],
   ];
   for (const [text, want] of cases) {
     assert.equal(wordIn(girok, text), want, text);
@@ -194,7 +194,7 @@ test('S68-02: girok에서는 서식·WORK ON+ 글자, nojo_words 바탕에서는
     assert.equal(wordIn(FACES.nojo, text), text, `nojo 얼굴: ${text}`);
   }
   // '노조+'는 '노조'(→ 단체)보다 먼저 걸린다.
-  assert.equal(wordIn(girok, '노조+ 백업과 노조 일정'), 'WORK ON+ 백업과 단체 일정');
+  assert.equal(wordIn(girok, '노조+ 백업과 노조 일정'), '복둥닷컴 백업과 단체 일정');
 });
 
 test('S68-02: 앱 바탕 한글 문서 버튼은 girok 빌드에서 서식, 원래 글자를 남겨 nojo_words 사람은 되찾는다', async () => {
@@ -225,14 +225,17 @@ test('S68-02: 화면 글자가 word()를 거친다 — HWP 스타일 묶음 이�
 });
 
 // S68-21(사용자 11/22 17:04): PC 도우미 프로그램 자체 글자 — 웹 안내가 가리키는 이름·트레이 메뉴와 프로그램 소스가 같다.
-test('S68-21: PC 도우미 이름·트레이 메뉴는 웹 안내와 프로그램이 같은 WORK ON+ 글자', async () => {
+// BRAND-복둥닷컴 ②: 웹 안내는 새 이름(faces.mjs NAME)이다. 프로그램(basket-pc)은 다음 판에서 이름을 바꾸므로 그 전까지는 앞 이름도 받는다.
+test('S68-21: PC 도우미 이름·트레이 메뉴는 웹 안내와 프로그램이 같은 말(앱 이름만 새 판에서 바뀜)', async () => {
   const { PC_TRAY_SHOW_ITEM } = await import('../app/pc-files-model.mjs');
   const { PC_HELPER_NAME } = await import('../app/app-download.mjs');
   const tray = read('basket-pc/src/BasketDrop/TrayApp.cs'), status = read('basket-pc/src/BasketDrop.Core/TrayStatus.cs');
-  assert.equal(PC_HELPER_NAME, 'WORK ON+ 파일 올리기');
-  assert.match(status, new RegExp(`public const string Name = "${PC_HELPER_NAME.replace('+', '\\+')}";`));
-  assert.ok(tray.includes(`new("${PC_TRAY_SHOW_ITEM}")`), '트레이 메뉴 글자가 웹 안내와 같다');
-  assert.match(read('.github/workflows/basket-pc-release.yml'), /--packTitle "WORK ON\+ 파일 올리기"/);
+  assert.equal(PC_HELPER_NAME, `${NAME} 파일 올리기`);
+  assert.equal(PC_TRAY_SHOW_ITEM, `${NAME}에서 이 PC 보기`);
+  const either = text => [text, text.replace(NAME, 'WORK ON+')];
+  assert.ok(either(`public const string Name = "${PC_HELPER_NAME}";`).some(t => status.includes(t)));
+  assert.ok(either(`new("${PC_TRAY_SHOW_ITEM}")`).some(t => tray.includes(t)), '트레이 메뉴 글자가 웹 안내와 같다');
+  assert.ok(either(`--packTitle "${PC_HELPER_NAME}"`).some(t => read('.github/workflows/basket-pc-release.yml').includes(t)));
   // 설치 ID·실행 파일·자동 시작 이름은 그대로(이미 깔린 PC의 업데이트·자동 시작이 끊기지 않게).
   assert.match(read('.github/workflows/basket-pc-release.yml'), /PACK_ID: BasketDropApp/);
   assert.match(read('basket-pc/src/BasketDrop/RegistryStartup.cs'), /ValueName = "BasketDrop"/);

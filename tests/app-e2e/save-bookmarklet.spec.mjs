@@ -1,4 +1,4 @@
-// S69-BM 저장 버튼(북마클릿)과 저장 창(app/save/): PC 크롬 즐겨찾기 막대 버튼 → 작은 WORK ON+ 창 → [저장] → 기존 저장한 글 넣기 길(app_reading_items) → '저장됨 ✓' → 창 닫힘.
+// S69-BM 저장 버튼(북마클릿)과 저장 창(app/save/): PC 크롬 즐겨찾기 막대 버튼 → 작은 복둥닷컴 창 → [저장] → 기존 저장한 글 넣기 길(app_reading_items) → '저장됨 ✓' → 창 닫힘.
 // 로그인 상태 저장·이미 있음·로그인 안 됨 → 로그인 뒤 이어서 저장·http(s) 아닌 주소 거절·[취소]·폰 크기에서 버튼 줄 없음·화면 글자에 옛 이름 없음.
 // 버튼 코드는 javascript: 주소를 누르는 대신 같은 한 줄(bookmarkletLine)을 글 페이지에서 그대로 실행해 본다. 글·주소는 모두 예시, 서버는 흉내.
 import { test, expect } from '@playwright/test';
@@ -77,7 +77,7 @@ test('로그인 안 됨 → 이 창에서 로그인 → 이어서 저장, 다시
   expect(s.posts.map(p => p.url)).toEqual(['https://news.example.com/one', 'https://news.example.com/two']);
   // 화면 글자에 옛 이름이 없다.
   const text = await page.evaluate(() => document.title + ' ' + document.body.innerText);
-  expect(text).toContain('WORK ON+');
+  expect(text).toContain('복둥닷컴');
   expect(text).not.toMatch(/Web2|웹2/i);
 });
 
@@ -174,7 +174,7 @@ test('PC 저장한 글 [+ 추가]: 끌어 놓기용 링크와 [한 줄 복사]',
   const bm = page.locator('#readingView [data-rd-bm]');
   await expect(bm).toBeVisible();
   const link = bm.locator('a[data-rd-bm-link]');
-  await expect(link).toHaveText('WORK ON+ 저장');
+  await expect(link).toHaveText('복둥닷컴 저장');
   await expect(link).toHaveAttribute('href', bookmarkletLine(SAVE));
   // 이 화면에서 링크를 눌러도 실행하지 않는다(창이 뜨지 않음).
   let popups = 0;

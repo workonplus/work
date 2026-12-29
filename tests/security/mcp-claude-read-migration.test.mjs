@@ -186,6 +186,9 @@ test('excluded forever: no function names diary, basket, work journal, call, tra
     // 업무 자료에 바로 올리기(20270110000000_mcp_library_add, 설계 docs/design/mcp-claude-write.md 15절): 확인 함수(private.app_mcp_w_library_add)와 서버 키 전용 저장 함수(public.app_mcp_library_commit)를 더하고
     // 묶음 이름·갈래·되돌리기를 같은 서명·같은 권한으로 다시 만듦(시험은 tests/auth-handoff/mcp-library-add-db.test.mjs). 요청 전 함수(L1) 목록은 바꾸지 않는다.
     && f !== '20270110000000_mcp_library_add.sql'
+    // 식사·식물 사진 기록(20270115000000_mcp_life_add, 설계 16절): 확인 함수·INVOKER 도우미 셋과 서버 키 전용 저장 함수(public.app_mcp_life_commit)를 더하고 묶음 이름·갈래·되돌리기를 같은 서명·같은 권한으로 다시 만듦
+    // (시험은 tests/auth-handoff/mcp-life-add-db.test.mjs). 요청 전 함수(L1) 목록은 바꾸지 않는다.
+    && f !== '20270115000000_mcp_life_add.sql'
     && /function (public|private)\.app_mcp_/.test(readFileSync(`supabase/migrations/${f}`, 'utf8')));
   assert.deepEqual(others, []);
 });

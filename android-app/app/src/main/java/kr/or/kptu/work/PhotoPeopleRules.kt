@@ -12,7 +12,7 @@ import kotlin.math.abs
  * 폰이 폰 안에서 얼굴을 찾아 숫자값을 만들고, 내 작업공간 서버 표(app_photo_faces·app_photo_clusters)에 얼굴 줄을 올린다.
  * 여기는 안드로이드 없이 시험하는 규칙이다(PhotoPeopleTest): 상자·좋은 정도 계산, 숫자값 글 모양, 새 얼굴 자리 정하기(아는 사람·묻기·묶음),
  * 서버 주소·본문 모양과 그 검사, 답 읽기, 하루 상한(실행 수·데이터), 끝 모양과 다음 일.
- * - 원본 사진·작은 그림은 폰 밖으로 나가지 않는다. 서버로 가는 것은 사진 열쇠(ms:<번호>)·상자·숫자값·좋은 정도·상태·찍은 날뿐이다.
+ * - 원본 사진·작은 그림은 폰 밖으로 나가지 않는다. 서버로 가는 것은 사진 열쇠(ms:<번호>, 원드라이브 사진은 그 번호)·상자·숫자값·좋은 정도·상태·찍은 날뿐이다.
  * - 서버 허용(photo_people)이 없으면 사진을 훑지도 올리지도 않는다. 서버가 거절(403)하면 되풀이하지 않고 쉰다.
  * - 사람 이름은 폰이 읽지도 쓰지도 않는다(사람 번호만). 숫자값·상자·사진 번호는 로그·알림·화면 다리 글에 내지 않는다.
  * - 묶기 뒷정리(칸 약속 1-2절, 맨 아래 tidy): 숨긴 지 10분 지난 묶음의 얼굴은 숫자값을 비워 '안 모음'으로 두고 묶음 줄을 지운다.
@@ -41,11 +41,13 @@ object PhotoPeopleRules {
     const val PERIOD_HOURS = 12L
     const val MORE_DELAY_MIN = 0L
     const val BACKOFF_MIN = 10L
+    const val WAIT_MIN = 15L
 
     /** 잠깐 실패(서버·인터넷·모델)를 저절로 다시 해 보는 횟수. 넘으면 다음 주기를 기다린다. */
     const val AUTO_RETRIES = 3
 
-    /** 하루(폰 날짜)에 도는 횟수와 오가는 데이터 상한. 아끼려는 것이 아니라 고장으로 끝없이 되풀이할 때 서버 사용량을 지키는 안전선이다(종일 이어 돌아도 닿지 않는 횟수). */
+    /** 하루(폰 날짜)에 도는 횟수와 오가는 데이터 상한. 아끼려는 것이 아니라 고장으로 끝없이 되풀이할 때 서버 사용량을 지키는 안전선이다(종일 이어 돌아도 닿지 않는 횟수).
+     * 데이터는 2026-12-29 200MB → 20MB(원드라이브 목록·주소 몫 PhotoPeopleDriveRules.DAY_BYTES 포함): 서버에서 나가는 양을 지키려는 것(이슈 #4954)이고, 폰 데이터를 아끼려는 것이 아니다. */
     const val RUNS_PER_DAY = 200
     const val DAY_BYTES = 20L * 1024 * 1024
 
@@ -143,8 +145,11 @@ object PhotoPeopleRules {
 
     // ── 새 얼굴 자리 정하기 ──
 
-    /** 이번에 찾은 얼굴 하나. id = 사진첩 번호, faceNo = 한 사진 안 순번(큰 얼굴부터 0). */
-    class Fresh(val id: Long, val faceNo: Int, val box: IntArray, val quality: Float, val vec: FloatArray, val day: String?)
+    /** 이번에 찾은 얼굴 하나. id = 사진첩 번호(원드라이브 사진이면 0), faceNo = 한 사진 안 순번(큰 얼굴부터 0), drive = 원드라이브 사진 번호(폰 사진이면 null). */
+    class Fresh(val id: Long, val faceNo: Int, val box: IntArray, val quality: Float, val vec: FloatArray, val day: String?, val drive: String? = null) {
+        val source: String get() = if (drive == null) SOURCE else PhotoPeopleDriveRules.SOURCE
+        val key: String get() = drive ?: "ms:$id"
+    }
 
     /**
      * 비교할 서버 얼굴(메모리에만): 사람 번호 → 그 사람 얼굴 숫자값들, 묶음 번호 → 그 묶음 얼굴 숫자값들.
@@ -282,17 +287,45 @@ object PhotoPeopleRules {
         return FACES_Q + workspaceId + "&source=eq.$SOURCE" + VER_Q + "&select=item_key,face_no,box&item_key=in.(" + ids.joinToString(",") { "ms:$it" } + ")"
     }
 
+    /** 이 원드라이브 사진들 가운데 이미 얼굴 줄이 있는 것. 번호에 '!'·'.'가 있어 따옴표로 싼다. */
+    fun seenDriveUrl(workspaceId: String, ids: List<String>): String {
+        require(UUID.matches(workspaceId) && ids.size in 1..PhotoPeopleDriveRules.URLS && ids.all(PhotoPeopleDriveRules::isId))
+        return FACES_Q + workspaceId + SEEN_DRIVE + ids.joinToString(",") { "%22$it%22" } + ")"
+    }
+
+    private const val SEEN_DRIVE = "&source=eq.${PhotoPeopleDriveRules.SOURCE}$VER_Q&select=item_key&item_key=in.("
+    private const val DRIVE_ID = "%22[A-Za-z0-9!_.-]{1,200}%22"
+
     private val SEEN_URL = Regex("^" + Regex.escape(FACES_Q) + UUID_RE + Regex.escape("&source=eq.$SOURCE$VER_Q&select=item_key,face_no,box&item_key=in.(") + "ms:\\d{1,18}(,ms:\\d{1,18}){0,${CHUNK - 1}}\\)$")
 
+    private val SEEN_DRIVE_URL = Regex("^" + Regex.escape(FACES_Q) + UUID_RE + Regex.escape(SEEN_DRIVE) + DRIVE_ID + "(," + DRIVE_ID + "){0,${PhotoPeopleDriveRules.URLS - 1}}\\)$")
+
+    /** 숫자값이 비어 다시 만들 원드라이브 얼굴을 묻는 두 주소(폰 사진 것은 서버 함수가 need로 알려 준다): 자리 없는 얼굴, 내가 정한 얼굴(기준이 충분한 사람 full은 뺀다). */
+    fun looseDriveUrl(workspaceId: String): String {
+        require(UUID.matches(workspaceId))
+        return FACES_Q + workspaceId + EMPTY_DRIVE + LOOSE_Q + "&select=id,item_key,box,taken_day,person_id&order=created_at.asc&limit=${PhotoPeopleDriveRules.URLS}"
+    }
+
+    fun mineDriveUrl(workspaceId: String, full: List<String>): String {
+        require(UUID.matches(workspaceId) && full.size <= PhotoPeopleDriveRules.FULL_MAX && full.all { UUID.matches(it) })
+        return FACES_Q + workspaceId + EMPTY_DRIVE + "&state=eq.me" + (if (full.isEmpty()) "" else "&person_id=not.in.(" + full.joinToString(",") + ")") + MINE_TAIL
+    }
+
+    private const val EMPTY_DRIVE = "&source=eq.${PhotoPeopleDriveRules.SOURCE}$VER_Q&embedding=is.null"
+    private const val MINE_TAIL = "&select=id,item_key,box,taken_day,person_id&order=quality.desc.nullslast,id&limit=100"
+    private val MINE_DRIVE_URL = Regex(
+        "^" + Regex.escape(FACES_Q) + UUID_RE + Regex.escape("$EMPTY_DRIVE&state=eq.me") + "(&person_id=not\\.in\\.\\($UUID_RE(,$UUID_RE){0,${PhotoPeopleDriveRules.FULL_MAX - 1}}\\))?" + Regex.escape(MINE_TAIL) + "$",
+    )
+
     private fun isGetUrl(url: String): Boolean {
-        if (SEEN_URL.matches(url)) return true
+        if (SEEN_URL.matches(url) || SEEN_DRIVE_URL.matches(url) || MINE_DRIVE_URL.matches(url)) return true
         val ws = if (url.startsWith(FACES_Q)) url.substring(FACES_Q.length).take(36) else return false
-        return UUID.matches(ws) && url == looseUrl(ws)
+        return UUID.matches(ws) && (url == looseUrl(ws) || url == looseDriveUrl(ws))
     }
 
     fun allowed(method: String, url: String): Boolean = when (method) {
         "GET" -> isGetUrl(url) || STALE_HIDDEN_URL.matches(url) || NOTS_URL.matches(url)
-        "POST" -> url == FACES_URL || url == CLUSTERS_URL || url == PhotoPeopleSmall.KNOWN_URL || url == PhotoPeopleSmall.TRIM_URL
+        "POST" -> url == FACES_URL || url == CLUSTERS_URL || url == PhotoPeopleSmall.KNOWN_URL || url == PhotoPeopleSmall.TRIM_URL || url == PhotoPeopleDriveRules.URL
         "PATCH" -> IGNORE_URL.matches(url) || SEAT_URL.matches(url) || FILL_URL.matches(url)
         "DELETE" -> DROP_URL.matches(url)
         else -> false
@@ -302,6 +335,8 @@ object PhotoPeopleRules {
     fun allowedBody(method: String, url: String, body: String?): Boolean? = when {
         url == FACES_URL -> method == "POST" && allowedFacesBody(body)
         url == CLUSTERS_URL -> method == "POST" && allowedClustersBody(body)
+        // 원드라이브 사진 목록·작은 그림 주소 읽기(PhotoPeopleDriveRules의 세 모양만).
+        url == PhotoPeopleDriveRules.URL -> method == "POST" && PhotoPeopleDriveRules.allowedBody(body)
         isGetUrl(url) || STALE_HIDDEN_URL.matches(url) || NOTS_URL.matches(url) -> method == "GET" && body == null
         IGNORE_URL.matches(url) -> method == "PATCH" && body == IGNORE_BODY
         SEAT_URL.matches(url) -> method == "PATCH" && allowedSeatBody(body)
@@ -323,7 +358,7 @@ object PhotoPeopleRules {
     fun facesBody(workspaceId: String, rows: List<Placed>): String {
         require(UUID.matches(workspaceId) && rows.isNotEmpty())
         return rows.joinToString(",", "[", "]") { r ->
-            "{\"workspace_id\":\"$workspaceId\",\"source\":\"$SOURCE\",\"item_key\":\"ms:${r.face.id}\",\"face_no\":${r.face.faceNo}" +
+            "{\"workspace_id\":\"$workspaceId\",\"source\":\"${r.face.source}\",\"item_key\":\"${r.face.key}\",\"face_no\":${r.face.faceNo}" +
                 ",\"box\":[" + r.face.box.joinToString(",") + "],\"embedding\":" + q(if (r.keep) smallHex(r.face.vec) else null) +
                 ",\"model_ver\":\"$MODEL_VER\",\"quality\":" + String.format(Locale.ROOT, "%.3f", r.face.quality.coerceIn(0f, 1f)) +
                 ",\"state\":\"${r.state}\",\"person_id\":" + q(r.person) + ",\"cluster_id\":" + q(r.cluster) + ",\"cand_person_id\":" + q(r.cand) +
@@ -356,7 +391,7 @@ object PhotoPeopleRules {
     }
 
     /**
-     * 얼굴 줄 본문 검사: 같은 작업공간의 폰 사진 얼굴만, 폰이 쓰는 세 상태(auto·pending·cluster)와 그에 맞는 연결 한 칸만.
+     * 얼굴 줄 본문 검사: 같은 작업공간의 폰·원드라이브 사진 얼굴만, 폰이 쓰는 세 상태(auto·pending·cluster)와 그에 맞는 연결 한 칸만.
      * 사용자가 정하는 상태(me)·안 모으기(ignored)·다른 출처·다른 칸은 보내지 않는다(고치기는 화면만 한다).
      */
     fun allowedFacesBody(body: String?): Boolean {
@@ -369,8 +404,13 @@ object PhotoPeopleRules {
             val w = MiniJson.str(o["workspace_id"]) ?: return false
             if (!UUID.matches(w) || (ws != null && ws != w)) return false
             ws = w
-            if (o["source"] != SOURCE || o["model_ver"] != MODEL_VER) return false
-            if (!ITEM_KEY.matches(MiniJson.str(o["item_key"]) ?: "")) return false
+            if (o["model_ver"] != MODEL_VER) return false
+            val key = MiniJson.str(o["item_key"]) ?: return false
+            when (o["source"]) {
+                SOURCE -> if (!ITEM_KEY.matches(key)) return false
+                PhotoPeopleDriveRules.SOURCE -> if (!PhotoPeopleDriveRules.isId(key)) return false
+                else -> return false
+            }
             val no = MiniJson.num(o["face_no"]) ?: return false
             if (no != Math.floor(no) || no < 0 || no > PhotoPeopleSmall.NO_MAX) return false
             val box = MiniJson.list(o["box"]) ?: return false
@@ -457,6 +497,12 @@ object PhotoPeopleRules {
         return out
     }
 
+    /** 이미 얼굴 줄이 있는 원드라이브 사진 번호. 모양이 틀리면 null. */
+    fun seenDriveIds(body: String?): Set<String>? {
+        val list = MiniJson.list(MiniJson.parse(body)) ?: return null
+        return list.mapTo(HashSet()) { MiniJson.str(MiniJson.obj(it)?.get("item_key")) ?: return null }
+    }
+
     /** 사진 열쇠 'ms:<번호>' → 번호. 아니면 null. */
     fun photoId(key: String?): Long? = if (key != null && ITEM_KEY.matches(key)) key.substring(3).toLong() else null
 
@@ -507,6 +553,8 @@ object PhotoPeopleRules {
         Capped,
         Finished,
         Leftover,
+        /** 원드라이브가 바쁨·잠깐 못 받음: WAIT_MIN 뒤에 이어 한다. */
+        Wait,
         ListFailed,
         SendFailed,
         ModelFailed,
@@ -515,7 +563,7 @@ object PhotoPeopleRules {
     }
 
     enum class Verdict { Success, Retry }
-    data class Decision(val verdict: Verdict, val chain: Boolean)
+    data class Decision(val verdict: Verdict, val chain: Boolean, val delayMin: Long = MORE_DELAY_MIN)
 
     /**
      * 끝 모양 → 다음 일. 남았으면 조금 뒤 이어 하고, 잠깐 실패는 AUTO_RETRIES번까지만 다시 한다(attempts = 0부터, WorkManager runAttemptCount).
@@ -524,6 +572,7 @@ object PhotoPeopleRules {
     fun decide(end: End, attempts: Int): Decision = when (end) {
         End.Off, End.NotReady, End.Denied, End.Blocked, End.SignedOut, End.Capped, End.Finished, End.Busy -> Decision(Verdict.Success, false)
         End.Leftover -> Decision(Verdict.Success, true)
+        End.Wait -> Decision(Verdict.Success, true, WAIT_MIN)
         End.ListFailed, End.SendFailed, End.ModelFailed, End.Crashed ->
             Decision(if (attempts < AUTO_RETRIES - 1) Verdict.Retry else Verdict.Success, false)
     }
@@ -545,7 +594,7 @@ object PhotoPeopleRules {
     // ── 한 몫(사진 CHUNK장) 올리기: 서버 요청 순서·다시 하기 규칙(안드로이드 없이 시험) ──
 
     /** 서버 요청 하나: 주소·본문은 작업공간 번호를 받아 만든다(prefer = Prefer 머리글, 읽기는 null). */
-    class Ask(val method: String, val prefer: String?, val build: (String) -> Pair<String, String?>)
+    class Ask(val method: String, val prefer: String?, val slow: Boolean = false, val build: (String) -> Pair<String, String?>)
 
     /**
      * 견줄 얼굴을 준비한다(holder[0] = 폰 사본에서 읽은 것, 없으면 null). 이번 실행에 이미 확인했으면 아무것도 묻지 않는다.

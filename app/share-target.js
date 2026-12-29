@@ -14,13 +14,13 @@ import {QUICK_DUES, quickDueDay, nextWeekDays, weekdayLabel, newTaskDue} from '.
 import {dueInText} from './when-in-text.mjs'; // 요청 4814: 공유한 글 속 날짜 = 처음 기한
 import {notify} from './small-notice.js';
 import {isPhotoItem, sharedPhotos, sharedPreview} from './photo-plant-share.mjs';
-import {word} from './brand/brand.mjs';
+import {word, APP_NAME} from './brand/brand.mjs';
 import {featureShown} from './my-features.js'; // OPS-생활주간운영자만(요청 4882번): [식물에 넣기]는 생활(운영자 기능 키 life)이 있는 작업공간만
 import {LIFE_FEATURE} from './menu-model.mjs';
 
 let dialog = null, state = null, seq = 0, layer = null;
 const $ = sel => dialog.querySelector(sel);
-const WORDS = {note:{title:word('WORK ON+ 노트'), saved:'노트에 넣었어요'}, task:{title:word('WORK ON+ 할 일'), saved:'할 일에 넣었어요'}};
+const WORDS = {note:{title:word`${APP_NAME} 노트`, saved:'노트에 넣었어요'}, task:{title:word`${APP_NAME} 할 일`, saved:'할 일에 넣었어요'}};
 
 function ensureDialog() {
   if (dialog) return dialog;

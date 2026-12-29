@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { DOC_SCREENS } from './helpers/doc-view.mjs';
 // S70-40b ③ READ-글보기머리(docs/design/reading-screens.md 2절 A9·3절 B7·5절 ③ (가), 사용자 11/25 16:16 "추천대로"):
 // 두 글 보기 화면(저장한 글·읽을 거리)은 공용 '글 보기 머리'(ui-standard.css .ds-doc-*)를 쓴다.
-// ① 두 칸 위 끝 맞음: PC 1280에서 왼쪽 첫 줄(저장한 글 목록 머리 줄 / 읽을 거리 왼쪽 칸 첫 줄 — 찾기 줄은 맨 위 칸으로 옮김)과 오른쪽 글 머리 첫 줄의 위 끝이 1px 안.
+// ① 두 칸 위 끝 맞음(READ-본문네모부터 오른쪽은 글 네모의 위 선): PC 1280에서 왼쪽 첫 줄(저장한 글 목록 머리 줄 / 읽을 거리 왼쪽 칸 첫 줄 — 찾기 줄은 맨 위 칸으로 옮김)과 오른쪽 글 머리 첫 줄의 위 끝이 1px 안.
 // ② 머리 아이콘 높이 같음: 머리 첫 줄 아이콘([↗ 원래 페이지]·[−][+]·[⋯])의 보이는 높이가 모두 --ds-compact-height이고 세로 가운데가 1px 안.
 const rect = loc => loc.evaluate(el => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, height: r.height, mid: r.top + r.height / 2 }; });
 // 보이는 높이: 아이콘 단추([↗][−][+][⋯], 공용 .ds-doc-icon)는 상자 그대로.
@@ -18,7 +18,7 @@ for (const [name, open] of DOC_SCREENS) {
   test(`두 칸 위 끝 맞음 ${name} PC 1280: 왼쪽 첫 줄과 오른쪽 글 머리 첫 줄 위 끝 1px 안`, async ({ page }) => {
     test.setTimeout(60000);
     const { errors, detail, firstLeft } = await open(page, 1280);
-    const left = await rect(firstLeft), right = await rect(detail.locator('.ds-doc-top'));
+    const left = await rect(firstLeft), top = await rect(detail.locator('.ds-doc-top')), right = {...await rect(detail.locator('.ds-doc-top').locator('xpath=ancestor-or-self::*[contains(concat(" ",@class," ")," rd-detail ") or contains(concat(" ",@class," ")," now-detail ")][1]')), height: top.height}; // READ-본문네모(12/29): 글이 네모 안에 들어가 맞추는 끝은 네모의 위 선이다
     // 실패 때 원인을 가릴 사실(왼쪽 칸이 숨었는지·폭 판정·화면 상태)을 함께 남긴다 — 값은 합성 화면 상태뿐.
     const why = Math.abs(left.top - right.top) > 1 ? await firstLeft.evaluate(el => {
       const chain = []; for (let n = el; n && n !== document.body; n = n.parentElement) chain.push(`${n.id ? '#' + n.id : n.tagName.toLowerCase()}${n.hidden ? '[hidden]' : ''}:${getComputedStyle(n).display}`);

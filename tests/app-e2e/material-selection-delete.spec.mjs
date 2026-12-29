@@ -39,10 +39,10 @@ async function boot(page,width){
     if(path==='/rest/v1/app_workspaces')return ok([{id:'ws',name:'테스트'}]);
     if(path==='/rest/v1/app_meetings'){if(req.method()==='PATCH')state.meetingPatches.push(req.postDataJSON());return ok([{...meeting,...(['POST','PATCH'].includes(req.method())?req.postDataJSON():{})}]);}
     if(path==='/rest/v1/app_documents'){
-      // PostgREST 거르기 흉내: id=eq.x|in.(a,b), meeting_id=eq.x|is.null, workspace_id=eq.x.
+      // PostgREST 거르기 흉내: id=eq.x|in.(a,b), meeting_id=eq.x|is.null|not.is.null, workspace_id=eq.x.
       const q=Object.fromEntries(url.searchParams),idQ=q.id||'',midQ=q.meeting_id||'';
       const ids=idQ.startsWith('in.(')?idQ.slice(4,-1).split(','):idQ?[idQ.replace(/^eq\./,'')]:null;
-      const match=d=>(!ids||ids.includes(d.id))&&(!midQ||(midQ==='is.null'?d.meeting_id==null:d.meeting_id===midQ.replace(/^eq\./,'')))&&(!q.workspace_id||'eq.'+d.workspace_id===q.workspace_id);
+      const match=d=>(!ids||ids.includes(d.id))&&(!midQ||(midQ==='is.null'?d.meeting_id==null:midQ==='not.is.null'?d.meeting_id!=null:d.meeting_id===midQ.replace(/^eq\./,'')))&&(!q.workspace_id||'eq.'+d.workspace_id===q.workspace_id);
       // FILE-첨부삭제 결정 3: [빼기] = 이 보고 줄만 PATCH meeting_id=null(내 작업공간·이 보고에 붙은 줄만). S67-39: 붙이기 = 안 붙은 줄만 meeting_id 채우기.
       if(req.method()==='PATCH'){const body=req.postDataJSON();(state.docPatches||=[]).push({q,body});const hit=state.docs.filter(match);hit.forEach(d=>Object.assign(d,body));return ok(hit.map(d=>({id:d.id,meeting_id:d.meeting_id})));}
       return ok(state.docs.filter(match));

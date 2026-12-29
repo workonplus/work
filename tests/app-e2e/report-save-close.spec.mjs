@@ -46,7 +46,7 @@ async function boot(page,width,height=900){
     }
     if(path==='/rest/v1/app_documents'){
       const mid=url.searchParams.get('meeting_id')?.replace(/^eq\./,'');
-      return ok(state.docs.filter(d=>!mid||d.meeting_id===mid));
+      return ok(state.docs.filter(d=>!mid||(mid==='not.is.null'?d.meeting_id!=null:d.meeting_id===mid)));
     }
     if(path==='/functions/v1/library-files'){
       const raw=req.postDataBuffer().toString('utf8'),name=raw.match(/filename="([^"]+)"/)?.[1]||'';

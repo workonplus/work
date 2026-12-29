@@ -16,6 +16,7 @@ import com.google.mlkit.vision.face.FaceDetection
 import com.google.mlkit.vision.face.FaceDetector
 import com.google.mlkit.vision.face.FaceDetectorOptions
 import com.google.mlkit.vision.face.FaceLandmark
+import java.nio.ByteBuffer
 import java.util.concurrent.TimeUnit
 
 /**
@@ -40,10 +41,10 @@ internal object PhotoFaceReader {
 
     private class Picture(val bitmap: Bitmap, val originalWidth: Int, val originalHeight: Int)
 
-    private fun open(ctx: Context, m: PhoneMediaRules.Media, side: Int): Picture {
+    private fun open(source: ImageDecoder.Source, side: Int): Picture {
         var ow = 0
         var oh = 0
-        val b = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ctx.contentResolver, PhoneMedia.uriOf(m))) { d, info, _ ->
+        val b = ImageDecoder.decodeBitmap(source) { d, info, _ ->
             ow = info.size.width
             oh = info.size.height
             d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
@@ -72,11 +73,21 @@ internal object PhotoFaceReader {
     }
 
     /** 읽지 못했으면 null. */
-    fun read(ctx: Context, detector: FaceDetector, embedder: PhotoFaceProbe.Embedder?, m: PhoneMediaRules.Media): Read? = safe { look(ctx, detector, embedder, m) }
+    fun read(ctx: Context, detector: FaceDetector, embedder: PhotoFaceProbe.Embedder?, m: PhoneMediaRules.Media): Read? = safe {
+        look(
+            detector, embedder,
+            { ImageDecoder.createSource(ctx.contentResolver, PhoneMedia.uriOf(m)) },
+            { ctx.contentResolver.loadThumbnail(PhoneMedia.uriOf(m), Size(PhotoFaceRules.THUMB, PhotoFaceRules.THUMB), null) },
+        )
+    }
 
-    private fun look(ctx: Context, detector: FaceDetector, embedder: PhotoFaceProbe.Embedder?, m: PhoneMediaRules.Media): Read {
-        val first = safe { open(ctx, m, PhotoFaceRules.FIND) }
-            ?: safe { plain(ctx.contentResolver.loadThumbnail(PhoneMedia.uriOf(m), Size(PhotoFaceRules.THUMB, PhotoFaceRules.THUMB), null)).let { Picture(it, it.width, it.height) } }
+    /** 받은 그림(원드라이브, 메모리에만 있음)의 얼굴들. 읽지 못했으면 null. */
+    fun read(detector: FaceDetector, embedder: PhotoFaceProbe.Embedder?, bytes: ByteArray): Read? =
+        safe { look(detector, embedder, { ImageDecoder.createSource(ByteBuffer.wrap(bytes)) }, null) }
+
+    private fun look(detector: FaceDetector, embedder: PhotoFaceProbe.Embedder?, source: () -> ImageDecoder.Source, small: (() -> Bitmap)?): Read {
+        val first = safe { open(source(), PhotoFaceRules.FIND) }
+            ?: small?.let { s -> safe { plain(s()).let { Picture(it, it.width, it.height) } } }
             ?: throw IllegalStateException("picture")
         var held: Bitmap = first.bitmap
         try {
@@ -89,7 +100,7 @@ internal object PhotoFaceReader {
             var zoom = 1f
             val side = PhotoFaceRules.detailSide(found, width, height, first.originalWidth, first.originalHeight)
             if (side > 0) {
-                safe { open(ctx, m, side) }?.let {
+                safe { open(source(), side) }?.let {
                     held.recycle()
                     held = it.bitmap
                     zoom = held.width.toFloat() / width

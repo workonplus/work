@@ -13,6 +13,10 @@ import {myFeaturesOrNull} from './my-features.js';
 import {hasKey} from './full-app.mjs';
 // 메뉴에 있는 화면(차례 = 메뉴 차례). 열 때 다른 화면으로 보낼 수 있는 화면(휴식)·무거운 편집기(HWP)·설정류는 넣지 않는다.
 export const AHEAD_VIEWS = ['basket', 'calendar', 'tasks', 'team', 'meetings', 'library', 'files', 'reading', 'photos', 'diary', 'habits', 'wardrobe', 'plants', 'recs', 'outside', 'weekly', 'telegram', 'calls'];
+// 처음 열 때 큰 목록을 통째로 받는 화면(요청 4954, 12/29: 자료 약 5천 줄·통화 120일). 앱을 켤 때마다 받으면 켜기 한 번의 양이 몇 배가 되므로(잠깐 켰다 끄는 폰·새 판으로 다시 열기),
+// 앱을 이어서 BIG_STAY_MS 동안 보고 있을 때만 맨 뒤에 연다. 그 전에 누르면 누른 길로 처음부터 읽는다. 목록을 통째로 받는 화면을 새로 만들면 여기에 넣는다(tests/app-e2e/egress-budget.spec.mjs가 켤 때 받는 양을 지킨다).
+export const BIG_VIEWS = ['library', 'calls'];
+export const BIG_STAY_MS = 15000;
 export const CALM_MS = 1200;
 // 첫 화면이 뜬 직후에는 시작하지 않는다 — 홈이 뒤따라 읽는 것(오늘 사진·읽을 거리)이 먼저 자리 잡게 FIRST_MS 뒤부터.
 export const FIRST_MS = 4000;
@@ -25,7 +29,7 @@ export async function firstReads(win, view) {
   win.dispatchEvent?.(new CustomEvent('kptu:view-ahead', {detail: {view, hold: job => { held.push(job); }}}));
   await Promise.allSettled(held);
 }
-export function startAhead(win = window, {first = FIRST_MS} = {}) {
+export function startAhead(win = window, {first = FIRST_MS, stay = BIG_STAY_MS} = {}) {
   const doc = win.document, loader = win.KPTUViewLoader, rt = win.KPTURuntime;
   if (started.has(win) || !loader?.ahead || !rt?.setTurns) return false;
   started.add(win);
@@ -53,6 +57,18 @@ export function startAhead(win = window, {first = FIRST_MS} = {}) {
       if (!loader.ahead.busy().length && shown() && lastInput + CALM_MS <= win.performance.now()) return !off;
     }
   }
+  // 화면을 이어서 보고 있은 지 stay가 지날 때까지. 가렸다 다시 보면 처음부터 센다(켜 두기만 하고 보지 않으면 받지 않는다). 그만두어야 하면 false.
+  let seenAt = win.performance.now();
+  doc.addEventListener('visibilitychange', () => { if (shown()) seenAt = win.performance.now(); });
+  async function stayed() {
+    for (;;) {
+      if (off) return false;
+      if (!shown()) { await new Promise(resolve => doc.addEventListener('visibilitychange', resolve, {once: true})); continue; }
+      const left = seenAt + stay - win.performance.now();
+      if (left <= 0) return true;
+      await new Promise(resolve => win.setTimeout(resolve, left));
+    }
+  }
   async function allowed(view) {
     const lock = win.KPTUFeatureLock;
     if (!lock?.settings?.() || lock.locked(view)) return false;
@@ -63,7 +79,8 @@ export function startAhead(win = window, {first = FIRST_MS} = {}) {
   }
   void (async () => {
     await begin;
-    for (const view of AHEAD_VIEWS) {
+    for (const view of [...AHEAD_VIEWS.filter(view => !BIG_VIEWS.includes(view)), ...BIG_VIEWS]) {
+      if (BIG_VIEWS.includes(view) && !await stayed()) return;
       if (!await calm()) return;
       if (loader.isLoaded(view) || !await allowed(view)) continue;
       if (off) return;
