@@ -12,7 +12,9 @@
 @media (min-width:600px){
   #appView #outsideView .os.now{ grid-template-columns:minmax(0,var(--ds-split-list,3fr)) minmax(0,var(--ds-split-detail,2fr)); }
   #appView #outsideView .now-main,#appView #outsideView .os.now[data-detail="open"] > .now-main{ display:flex; max-width:none; }
-  #appView #outsideView .now-detail{ display:block; padding-left:12px; border-left:var(--ds-line-width,.5px) solid var(--ds-line); }
+  /* READ-본문네모: 글 칸은 밝은 네모(reading.css .rd-detail과 같은 모양). 글을 고르기 전 빈 칸은 네모를 그리지 않는다. */
+  #appView #outsideView .now-detail{ display:block; padding:12px 16px; border:var(--ds-line-width,1px) solid transparent; border-radius:var(--kptu-radius-md,12px); }
+  #appView #outsideView .now-detail:not(:empty){ --ds-read-bg:var(--kptu-surface); --rh-top:-12px; border-color:var(--ds-line,var(--kptu-border)); background:var(--ds-read-bg); }
   #appView #outsideView .nd-back{ display:none; }
   /* UI-Now PC정돈: 상세가 안 열린 때(글 없는 탭 포함)는 안내 상자 없이 목록이 폭 전체를 쓴다(RTB2: 화면 안 탭 줄은 없앴다 — 아래 막대 read-bar.js). */
   #appView #outsideView .os.now[data-detail="closed"]{ grid-template-columns:minmax(0,1fr); }
