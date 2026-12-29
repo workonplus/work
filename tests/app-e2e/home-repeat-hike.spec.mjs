@@ -226,6 +226,20 @@ for (const [w, h] of [[1280, 900], [412, 915], [344, 882]]) {
   });
 }
 
+test('412: 답이 오기 전에 비운 칸은 더하기가 안 된 뒤에도 빈 채 — [다시 시도]는 옛 값을 저장하지 않고 그 칸으로 간다', async ({ page }) => {
+  const f = await boot(page, 412, 915, []); await openDayPanel(page, 'r');
+  const release = holdAdd(f.state), row = await addHike(page), time = row.locator('[data-ex-time]');
+  await time.fill(''); await time.press('Enter');
+  f.state.entryFail = true; release();
+  const again = row.locator('[data-ex-again]'); await expect(again).toBeVisible();
+  f.state.entryFail = false; await again.click();
+  await expect(time).toBeFocused(); await expect(time).toHaveValue('');
+  await time.fill('3:00'); await time.press('Enter');
+  await expect(row).toHaveAttribute('data-ex-run', 'e1');
+  await expect.poll(() => f.state.entries.map(e => e.data.seconds)).toEqual([10800]);
+  expect(f.errors).toEqual([]);
+});
+
 test('1280: 다른 기기에서 바뀐 등산은 덮지 않고 묻는다', async ({ page }) => {
   const f = await boot(page, 1280, 900, [H('h1', TODAY, '가상산', 7200)]), at = f.state.entries[0];
   await openDayPanel(page, 'r'); const time = panel(page).locator('[data-ex-time]');

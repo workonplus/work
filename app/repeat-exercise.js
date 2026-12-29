@@ -130,8 +130,9 @@ export function createExercise(ctx) {
     if (!row) {
       if (mine.gone) return;
       ctx.setEntries(list => list.filter(x => x.id !== temp.id));
-      s.lost.set(temp.id, {day, r: swap || rowOf(mine.data)});
-      for (const b of boxesOf(temp.id)) b.querySelector('[data-ex-trash]').insertAdjacentHTML('beforebegin', againHtml(temp.id));
+      const boxes = boxesOf(temp.id), r = swap || rowOf(mine.data);
+      s.lost.set(temp.id, {day, r: boxes[0] ? readRow(boxes[0], r) : r}); // 칸에 보이는 글 그대로(비운 칸을 옛 값으로 저장하지 않게)
+      for (const b of boxes) b.querySelector('[data-ex-trash]').insertAdjacentHTML('beforebegin', againHtml(temp.id));
       ctx.changed(t.id); // 칸은 다시 그리지 않는다 — 치는 중인 글이 남게
       ctx.saveFail('운동 기록을', () => again(t, temp.id));
       return;
