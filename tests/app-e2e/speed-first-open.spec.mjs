@@ -101,6 +101,37 @@ test('업무 자료: 덜 온 동안 고르기·끌기·이름 바꾸기는 시�
   expect(errors).toEqual([]);
 });
 
+// 미룬 읽기(이 파일)와 이름 칸의 그리기 미루기(library-rename.js createNameHold)가 만나는 자리: 덜 온 동안 누른 메뉴로 이름 칸을 연 사이, 뒤에 늦게 온 읽기가 목록을 바꾼다.
+for (const [kind, at, box] of [['파일 이름 칸', 0, '.fr-input'], ['제목 칸', 1, '.lu-rename-input']]) {
+  test(`업무 자료: 덜 온 동안 누른 메뉴에서 연 ${kind}은 늦게 온 읽기에도 글과 초점이 남고, 닫으면 새 줄이 보인다`, async ({page}) => {
+    const late = gate(), all = gate(), {server, errors} = await start(page, 1280, {two: false, hold: url => isWhole(url) ? all.wait : null});
+    const docs = server.tables.app_documents;
+    if (at) docs[at].title = '가상 다른 제목';
+    await openScreen(page, 'library');
+    const row = list(page).locator(`[data-lu-document="${docs[at].id}"]`), input = row.locator(box), added = {...docs[at], id: 'd0000000-0000-4000-8000-00000000ffff', title: '늦게 온 자료', file_name: '늦게 온 자료.pdf', created_at: new Date().toISOString(), updated_at: new Date().toISOString()};
+    await row.click({button: 'right'});
+    await expect(page.locator('#luMorePanel [data-lu-rename]')).toHaveCount(0);
+    all.go();
+    await page.locator('#luMorePanel [data-lu-rename]').click();
+    await expect(input).toBeFocused(); await input.fill('쓰던 이름');
+    // 뒤에서 다시 읽는 답이 쓰는 도중에 온다.
+    let held = 0;
+    server.gate = url => url.pathname.startsWith('/rest/v1/') ? (held++, late.wait) : null;
+    docs.unshift(added);
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('kptu:documents-changed')));
+    await expect.poll(() => held).toBeGreaterThan(0);
+    late.go(); server.gate = null;
+    await expect.poll(() => server.pending === 0 && Date.now() - server.last > 500).toBe(true);
+    await expect(input).toBeFocused(); await expect(input).toHaveValue('쓰던 이름');
+    const fresh = list(page).locator(`[data-lu-document="${added.id}"]`);
+    await expect(fresh).toHaveCount(0);
+    await input.press('Escape');
+    await expect(input).toHaveCount(0); await expect(fresh).toHaveCount(1);
+    expect((await counts(page)).length).toBeGreaterThan(0);
+    expect(errors).toEqual([]);
+  });
+}
+
 test('업무 자료: 나머지를 못 받으면 못 받았다고 말하고 [다시]로 이어 받는다', async ({page}) => {
   const {server} = await start(page, 1280);
   server.gate = url => isWhole(url) ? 'cut' : null;
@@ -159,22 +190,34 @@ test('드라이브: 연결 상태는 켠 뒤 먼저 한 번만 물어 두고, �
 // 먼저 물어 둔 답이 쓸 수 없어도(옛 판 서버의 빈 답·끝내 안 옴·망 끊김) 나무의 저장소 상자는 반드시 그려진다 — 그 답을 그대로 쓰면 '연결된 저장소 없음'으로 굳었다.
 for (const width of [1280, 412]) for (const how of ['다른 모양', '안 옴', '끊김']) {
   test(`드라이브: 먼저 물어 둔 연결 상태가 ${how}이면 새로 물어 나무와 저장소 상자를 그린다 ${width}`, async ({page}) => {
-    const status = a => a.path === '/functions/v1/cloud-files' && a.body?.action === 'status', held = gate();
-    const {server, errors} = await start(page, width, {files: {files_last: [{od: 'od1'}]}});
-    let first = true;
-    const once = value => { const mine = first; first = false; return mine ? value : null; };
+    const held = gate(), {server, errors} = await start(page, width, {files: {files_last: [{od: 'od1'}]}});
+    let asks = 0;
+    const once = value => asks++ ? null : value;
     if (how === '다른 모양') server.slow({statusAs: () => once({ok: true})});
     else server.gate = (url, body) => body?.action === 'status' ? once(how === '안 옴' ? held.wait : 'cut') : null;
     expect(await page.evaluate(async () => (await import('/app/files-first.mjs')).askStatusAhead(window.KPTURuntime))).toBe(true);
-    await expect.poll(() => first).toBe(false);
+    await expect.poll(() => asks).toBe(1);
     await openScreen(page, 'files');
     for (const name of ['od', 'gd']) await expect(page.locator(`#filesRoot [data-fx-tree] [data-fx-box="${name}"]`)).toBeVisible();
     await expect(page.locator('#filesRoot [data-fx-tree]')).toContainText('원 폴더 1');
     held.go();
-    if (how !== '끊김') expect(server.asked.filter(status).length).toBe(2);
+    expect(asks).toBe(2);
     expect(errors).toEqual([]);
   });
 }
+
+for (const width of [1280, 412]) test(`드라이브: 새로 물은 답도 옛 판의 모양이면 빈 나무 대신 실패 한 줄과 [다시], 누르면 나무를 그린다 ${width}`, async ({page}) => {
+  const {server, errors} = await start(page, width);
+  let old = true; server.slow({statusAs: () => old ? {ok: true} : null});
+  await openScreen(page, 'files');
+  const again = page.locator('#filesRoot [data-fx-retry]').first();
+  await expect(again).toBeVisible();
+  await page.screenshot({path: `/tmp/files-old-status-${width}.png`});
+  old = false; await again.click();
+  await expect(page.locator('#filesRoot [data-fx-tree] [data-fx-box="od"]')).toBeVisible();
+  await expect(page.locator('#filesRoot [data-fx-retry]')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
 
 test('드라이브: 답 없는 내 PC 문은 첫 그림을 붙들지 않고, 늦게 답해도 다른 줄을 밀지 않는다', async ({browser}) => {
   const context = await browser.newContext({userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36'}), page = await context.newPage();
