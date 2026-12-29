@@ -1,5 +1,5 @@
 import {APP_NAME} from './brand/brand.mjs';
-import {waitHtml, waitInlineHtml, emptyHtml} from './wait-state.js';
+import {waitHtml, waitInlineHtml, emptyHtml, failHtml} from './wait-state.js';
 import {FOLDER_ROW_LABEL} from './folder-row-menu.mjs'; // V91-MU1 ③ 폴더 줄 ⋯ 한 표
 import {createMemoSlots, memoSlotHtml} from './memo-thread.js'; // S69-95: 소식 원문 아래 메모 칸
 // TG-방날짜묶기 4-가 (docs/design/tg-room-day-group.md 2절, 시안 mockups/tg-room-day-group.html): 텔레그램 소식 화면(?view=telegram, 사이드바 맨 아래).
@@ -111,6 +111,9 @@ const labelOfRoom = key => state.rooms.get(key)?.room_label || state.lines.find(
 // ---------- data
 // 방·날 줄 = AI 정리가 있는 날(소식) + 없는 날(수집함). 수집함 쪽은 못 읽어도 던지지 않는다(tg-archive-store.js).
 const arch = createTgArchive({rt});
+// 수집함 줄을 읽지 못한 날이 있으면 목록·방 상세 위에 공용 실패 줄과 [다시](load). 못 읽은 것을 '없음'으로 말하지 않는다(재발 방지 점검 RC5-09·10).
+const lostHtml = () => (arch.failed() ? failHtml({retry:'data-tg-retry', text:'일부 날의 대화를 불러오지 못했어요'}) : '');
+const noneHtml = () => (arch.failed() ? '' : emptyHtml('받은 소식이 없어요', {attrs:'data-tg-empty="none"'}));
 async function readLines(from, to, archFrom = from) {
   const [feed, raw] = await Promise.all([readRoomDayLines(chunksOf(from, to), rt), arch.lines(archFrom, to)]), rows = feed.map(lineOf).filter(Boolean);
   return [...rows, ...withoutFeedDays(raw, rows)];
@@ -467,12 +470,12 @@ function roomListHtml() {
   const top = pinShown.length ? `<div class="feed-pinrooms" data-tg-pinrooms role="group" aria-label="고정한 방">${pinShown.map(({p, g}) => (g ? roomRowHtml(g, {pin:true}) : pinRowHtml(p))).join('')}</div>` : '';
   // TG-보기바꿈높이같게: 날짜별의 날짜 머리 줄과 같은 자리·높이의 빈 머리 줄(글자 없음). [날짜별]↔[방별]을 바꿔도 첫 방 줄이 같은 높이에서 시작한다.
   const head = '<div class="feed-day feed-day-center" data-tg-roomhead aria-hidden="true">&nbsp;</div>';
-  return top + (groups.length ? `${head}<div class="feed-rooms" data-tg-rooms>${groups.map(g => roomRowHtml(g)).join('')}</div>` : pinShown.length ? '' : listQ ? emptyHtml('맞는 소식 없음') : pinned.length ? '' : emptyHtml('받은 소식이 없어요', {attrs:'data-tg-empty="none"'}));
+  return top + (groups.length ? `${head}<div class="feed-rooms" data-tg-rooms>${groups.map(g => roomRowHtml(g)).join('')}</div>` : pinShown.length ? '' : listQ ? emptyHtml('맞는 소식 없음') : pinned.length ? '' : noneHtml());
 }
 // 보관함의 방 한 줄: 방 이름 · 최근 날 · 한 줄 · [꺼내기]. 줄을 누르면 가장 최근 날의 방 상세가 열린다.
 function archiveRowHtml(r) {
   const l = r.last, key = l ? rdKey(l.room_key, l.day) : '', text = l ? lineText(lineView(l), state.titles) : '', on = !!key && key === selKey();
-  const body = `<span class="feed-rn">${esc(r.room_label)}</span><span class="feed-rl">${l ? `최근 ${esc(dayLabel(l.day))}${text ? ' · ' + esc(text) : ''}` : '불러온 기간에 소식이 없어요'}</span>`;
+  const body = `<span class="feed-rn">${esc(r.room_label)}</span><span class="feed-rl">${l ? `최근 ${esc(dayLabel(l.day))}${text ? ' · ' + esc(text) : ''}` : arch.failed() ? '최근 소식을 불러오지 못했어요' : '불러온 기간에 소식이 없어요'}</span>`;
   return swipeRow('room:' + r.room_key, 'archive', r.room_key, l?.day || '', `<div class="feed-rd feed-r${roomTone(r.room_key)}${on ? ' is-selected' : ''}" data-tg-arow="${esc(r.room_key)}"><span class="feed-dot" aria-hidden="true">${esc(roomInitial(r.room_label))}</span>${key ? `<button type="button" class="feed-rdb" data-tg-rdopen="${esc(key)}"${on ? ' aria-current="true"' : ''}>${body}</button>` : `<div class="feed-rdb">${body}</div>`}<button type="button" class="feed-small" data-tg-unarchive="${esc(r.room_key)}">꺼내기</button></div>`);
 }
 function trashRowHtml(r) {
@@ -493,7 +496,7 @@ function paintListNow() {
   if (state.error) { box.innerHTML = headHtml() + `<p class="feed-empty" role="status">${esc(state.error)} <button type="button" class="feed-text-btn" data-tg-retry>다시 시도</button></p>`; return; }
   const tail = `<p class="feed-status" data-tg-status role="status">${statusHtml()}</p>` + (state.sel ? '' : undoHtml());
   if (state.mode === 'senders') { box.innerHTML = headHtml() + sendersBodyHtml() + `<p class="feed-status" data-tg-status role="status">${statusHtml()}</p>`; return; }
-  if (state.mode === 'archive') { box.innerHTML = headHtml() + `<div class="feed-feed" data-tg-archive>${archivedRooms(state.rooms, state.lines).map(archiveRowHtml).join('')}</div>` + tail; return; }
+  if (state.mode === 'archive') { box.innerHTML = headHtml() + lostHtml() + `<div class="feed-feed" data-tg-archive>${archivedRooms(state.rooms, state.lines).map(archiveRowHtml).join('')}</div>` + tail; return; }
   if (state.mode === 'trash') {
     const days = state.trashedDays.length ? `<div class="feed-grp">삭제한 날 ${state.trashedDays.length}</div>${state.trashedDays.map(trashDayRowHtml).join('')}` : '', items = state.trashed.length ? `<div class="feed-grp">삭제한 소식 ${state.trashed.length}</div>${state.trashed.map(trashRowHtml).join('')}` : '';
     box.innerHTML = headHtml() + `<div class="feed-feed">${days}${items}</div>` + tail; return;
@@ -502,14 +505,14 @@ function paintListNow() {
   // 고정한 소식 띠는 두 보기 모두 같은 자리(목록 시작 높이를 맞춘다). 방별에서 누르면 그 방이 열린다.
   const pins = pinnedOf(state.pins);
   const pinbar = pins.length ? `<button type="button" class="feed-pinbar" data-tg-pin-open="${esc(pins[0].id)}" data-tg-pinbar><span class="feed-pt">${esc(pins[0].room_label)} · ${esc(sumOf(pins[0]) || pins[0].title || '')}</span><span class="feed-cnt">고정 ${pins.length}</span></button>` : '';
-  if (byNow() === 'room') { box.innerHTML = headHtml() + pinbar + `<div class="feed-feed">${roomListHtml()}</div>${older}` + tail; fitFolderChips(box); return; }
+  if (byNow() === 'room') { box.innerHTML = headHtml() + lostHtml() + pinbar + `<div class="feed-feed">${roomListHtml()}</div>${older}` + tail; fitFolderChips(box); return; }
   // TG-방고정: 거르기 칸(요청·안 본 것)을 고른 동안은 고정 칸 없이 거른 줄만 보인다.
   const pinned = state.filter ? [] : pinnedRooms(state.rooms, [...state.lines, ...state.pinLines], {folder:state.folder});
   const lines = withoutPinned(filterLines(liveLines(state.lines, {folder:state.filter ? '' : state.folder}), state.filter, {byLine:state.asks?.byLine, seen:state.seen, keep:selKey()}), pinned).filter(lineHit);
   const groups = groupLines(lines), pinShown = pinned.filter(pinHit);
   const top = pinShown.length ? `<div class="feed-pinrooms" data-tg-pinrooms role="group" aria-label="고정한 방">${pinShown.map(pinRowHtml).join('')}</div>` : '';
-  const feed = top + (groups.length ? groups.map(g => `<div class="feed-day feed-day-center" data-tg-day="${esc(g.day)}">${esc(dayLabel(g.day))}</div>${g.rows.map(l => rowHtml(l)).join('')}`).join('') : pinShown.length ? '' : listQ ? emptyHtml('맞는 소식 없음') : pinned.length ? '' : emptyHtml('받은 소식이 없어요', {attrs:'data-tg-empty="none"'}));
-  box.innerHTML = headHtml() + pinbar + `<div class="feed-feed">${feed}</div>${older}` + tail;
+  const feed = top + (groups.length ? groups.map(g => `<div class="feed-day feed-day-center" data-tg-day="${esc(g.day)}">${esc(dayLabel(g.day))}</div>${g.rows.map(l => rowHtml(l)).join('')}`).join('') : pinShown.length ? '' : listQ ? emptyHtml('맞는 소식 없음') : pinned.length ? '' : noneHtml());
+  box.innerHTML = headHtml() + lostHtml() + pinbar + `<div class="feed-feed">${feed}</div>${older}` + tail;
   fitFolderChips(box);
 }
 // UI-칩줄두줄: 칸 줄(전체·요청·안 본 것·폴더…·+ 폴더·보관함·⋯)은 두 줄 + [더보기 ▾](공용 chip-rows.js). 접히는 것은 고르지 않은 폴더 칩뿐이고,
@@ -632,10 +635,10 @@ function paintRoomDetail(box) {
   const note = state.note ? `<p class="feed-notice" role="status" data-tg-note>${esc(state.note)}</p>` : '';
   const dayHtml = day => { const d = state.dcache.get(rdKey(room, day)), {sum, dedit} = daySum(room, day, d); return `<section class="feed-rday" data-tg-rday="${esc(rdKey(room, day))}" aria-label="${esc(dayLabel(day))}"><h3 class="feed-day feed-rday-head">${esc(dayLabel(day))}</h3>${dayBodyHtml(room, day, d, sum, dedit, {fold:true})}</section>`; };
   const more = state.rbusy ? `<div class="feed-older">${waitInlineHtml()}</div>` : page.more ? '<div class="feed-older"><button type="button" class="feed-text-btn" data-tg-rolder>이전 날 더 보기</button></div>' : '';
-  const body = page.days.length ? page.days.map(dayHtml).join('') : emptyHtml('불러온 기간에 소식이 없어요');
+  const body = page.days.length ? page.days.map(dayHtml).join('') : arch.failed() ? '' : emptyHtml('불러온 기간에 소식이 없어요');
   // 다시 그려도(소식·원문이 늦게 와도) 초점은 같은 단추·찾기 칸(글자·커서 그대로)에 남는다.
   const fo = keptFocus(box);
-  box.innerHTML = `${head}${findHtml()}${note}<div class="feed-detail feed-rdays" data-tg-roomdetail="${esc(room)}">${body}${more}<p class="feed-status" data-tg-detail-status role="status">${statusHtml()}</p></div>${undoHtml()}`;
+  box.innerHTML = `${head}${findHtml()}${note}<div class="feed-detail feed-rdays" data-tg-roomdetail="${esc(room)}">${lostHtml()}${body}${more}<p class="feed-status" data-tg-detail-status role="status">${statusHtml()}</p></div>${undoHtml()}`;
   mountTgMemos(box); // 다시 그린 자리에 같은 메모 칸을 먼저 끼운다(재기 전에 — 높이가 잠깐 줄어 스크롤이 밀리지 않게)
   fo?.();
   paintTgMarks(box); fitRawFolds(box); revealTg(box); jumpTo(box);
@@ -904,13 +907,13 @@ function openRoom(room, {picked = false} = {}) {
 window.KPTURouter?.pick?.on?.('telegram', ({room = null, rday = null} = {}) => {
   if (!pc.matches) return true;
   if (state.link && !dropLink(() => paintDetail())) return false;
-  if (byNow() === 'room') {
+  if (roomMode()) {
     if (room && room === state.rsel) return true;
     if (room && (state.rooms.has(room) || state.lines.some(l => l.room_key === room))) openRoom(room);
     else if (state.rsel || state.sel) { closeDetail({quiet:true}); paint(); }
     return true;
   }
-  const rd = splitPickDay(rday);
+  const at = splitPickDay(rday), rd = state.mode === 'archive' && !roomRow(at?.room).archived_at ? null : at; // 보관함에 들어오기 전에 고른 방은 보관함 칸의 것이 아니다
   if (rd && state.sel?.room === rd.room && state.sel?.day === rd.day) return true;
   if (rd && lineAt(rd.room, rd.day)) select(rd.room, rd.day);
   else if (state.rsel || state.sel) { closeDetail({quiet:true}); paint(); }
@@ -1105,12 +1108,12 @@ function saveFolder() {
     if (e.kind === 'create') { if (e.room) await roomCore(e.room, id, !!roomRow(e.room).archived_at, `'${name}'에 넣었어요`, current); else state.folder = id; }
   }).then(() => $('#tgList [data-tg-folder-add]')?.focus({preventScroll:true}));
 }
-// 휴지통·보낸 사람 이름 보기 (폰 뒤로가기는 소식 목록으로: router layer 한 칸).
+// 보관함·휴지통·보낸 사람 이름 보기 (뒤로가기는 소식 목록으로: router layer 한 칸). picks: PC 보관함에서 고른 방은 그 위 한 칸이라 뒤로 = 보관함.
 function enterShelf(mode) {
   if (state.link && !dropLink(() => enterShelf(mode))) return;
   if (state.sel) closeDetail({quiet:true});
   state.mode = mode; state.status = ''; state.sedit = null; state.sman = null;
-  shelfLayer ||= window.KPTURouter?.layer?.open('telegram-shelf', {close:() => { shelfLayer = null; state.mode = 'live'; state.sedit = null; state.sman = null; paint(); return true; }}) || null;
+  shelfLayer ||= window.KPTURouter?.layer?.open('telegram-shelf', {picks:true, reopen:() => enterShelf(mode), close:() => { shelfLayer = null; state.mode = 'live'; state.sedit = null; state.sman = null; paint(); return true; }}) || null;
   paint(); $('#tgList [data-tg-shelf-back]')?.focus({preventScroll:true});
   if (mode === 'senders') void names.ensureWhole().then(() => { if (state.mode === 'senders') paintList(); });
 }
