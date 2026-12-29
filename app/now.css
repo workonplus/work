@@ -24,7 +24,7 @@
   #appView #outsideView .osq-filters > .osq-row + .osq-row{ margin-left:8px; padding-left:8px; border-left:var(--ds-line-width,.5px) solid var(--ds-line); }
 }
 /* 펼친 폴드(약 690px): 칸 최소 폭을 좁혀(공용 기본 240·360px) 두 칸이 기본 2 : 3(outside-statements.js mountSplit)으로 들어오게. */
-@media (min-width:600px) and (max-width:760px){ #appView #outsideView .os.now{ --ds-split-list-min:220px; --ds-split-detail-min:280px; } }
+@media (min-width:600px) and (max-width:760px){ #appView #outsideView .os.now{ --ds-split-list-min:220px; --ds-split-detail-min:280px; } #appView #outsideView .now-detail{ padding-inline:10px; } }
 /* READ-본문폭: 넓게·가득은 목록 칸을 더 줄여 글 칸을 넓힌다(단계 속성 data-read-width는 reading-width.js가 칠함). */
 @media (min-width:600px){ #appView #outsideView .os.now:is([data-read-width="wide"],[data-read-width="full"]){ --ds-split-list-min:120px; } }
 /* PC 오른쪽 글 칸의 붙기·높이는 공용 follow-pane(.kptu-follow-pane, desktop-ui.css UI-두칸높이) 한 곳이 정한다(outside-statements.js openDetail). */

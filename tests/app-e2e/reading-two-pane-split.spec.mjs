@@ -60,7 +60,7 @@ const brightBox = async (page, sel) => {
   // 붙어 있는 글 머리도 같은 바탕(화면 바탕 띠가 남지 않게)
   expect(await page.locator(sel).locator('[data-rh-head]').evaluateAll((els) => els.map(e => getComputedStyle(e).backgroundColor === getComputedStyle(e.closest('.rd-detail, .now-detail')).backgroundColor))).not.toContain(false);
   expect(got).toMatchObject({ same: true, apart: true, lines: true });
-  expect(got.pad).toBeGreaterThanOrEqual(12); expect(got.round).toBeGreaterThan(0);
+  expect(got.pad).toBeGreaterThanOrEqual(10); expect(got.round).toBeGreaterThan(0);
   if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/${sel.includes('reading') ? 'reading' : 'now'}-${page.viewportSize().width}.png` });
 };
 const noSideScroll = page => page.evaluate(() => document.documentElement.scrollWidth - innerWidth <= 1);
