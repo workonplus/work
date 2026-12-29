@@ -290,7 +290,8 @@ async function recent(db: Db, workspaceId: string, nowMs: number) {
 // ---- 잊지 말기 알림(FAMILY-잊지말기 4단계) ---------------------------------------------------------------------------
 
 export const FAMILY_TABLE = "app_family_notes";
-export const FAMILY_OPEN = "/work/app/?view=home&family=1";
+// 새 제안이 있는 곳 = 잊지 말기 화면의 '가족 · 잊지 말기 제안' 묶음. 옛 주소(?view=home&family=1)는 그 칸이 홈에 있던 때의 것이라 홈으로만 갔다.
+export const FAMILY_OPEN = "/work/app/?view=basket&pane=family";
 const HM = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
 // 보낼지: 끈 사람 = skipped_off, 조용한 시간(기본 22:00~07:00 서울) = held_quiet, 그 밖 = send(meeting-transcribe pushDecision과 같은 규칙, 종류만 다름).
 export function kindDecision(kind: "family" | "signup" | "evening" | "morning" | "task_due", prefs: unknown, nowMs: number): "send" | "held_quiet" | "skipped_off" {

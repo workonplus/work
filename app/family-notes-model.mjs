@@ -55,11 +55,6 @@ export function decisionBody(status, nowIso) {
   if (!DECISIONS.includes(status) && status !== 'new') return null;
   return {status, decided_at: status === 'new' ? null : nowIso, updated_at: nowIso};
 }
-// 주소의 family=1(폰 알림을 눌러 연 것) → 칸이 보이게 스크롤한다.
-export function openedFromPush(search) {
-  try { return new URLSearchParams(String(search || '')).get('family') === '1'; } catch { return false; }
-}
-
 // ── 노트로(S51-26) ──
 // 노트 한 줄 = 체크 목록 한 줄 '☐ 내용 (통화 11/5)'. 했음은 노트에서 ☐ → ☑(편집기 기호 목록에 둘 다 있음).
 // 말한 때가 있으면 괄호 안에 함께 둔다('(통화 11/5 · 말한 때: 토요일)'). 줄 하나는 300자 안쪽으로 자른다.
