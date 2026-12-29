@@ -2,7 +2,7 @@
 // 읽기는 모두 로그인 토큰(주인 RLS + 운영자 기능 telegram). 쓰기 없음.
 // - 방·날 한 줄(메시지 수·마지막 글): DB 함수 app_tg_archive_day_lines. 지난 날은 한 번 받으면 다시 받지 않고 오늘·어제만 새로 읽는다.
 // - 원문: 연 방·날만 MSG_PAGE개씩(app_tg_archive_messages). 전체를 미리 받지 않는다.
-// 함수가 아직 없거나(적용 전) 읽지 못하면 던지지 않는다 — 화면은 이미 만든 요약만으로 그대로 보인다.
+// 읽지 못해도 던지지 않는다. 함수가 아직 없으면(적용 전, off) 이미 만든 요약만 보이고, 그 밖의 실패는 못 읽은 날을 기억해(failed) 화면이 실패 줄과 [다시]를 보인다.
 import {workspaceOf} from './feed-data.js';
 import {kstDay, missingTable} from './feed-model.mjs';
 import {archLine, needRanges, MSG_PAGE, CALL_MAX} from './tg-archive-model.mjs';
@@ -10,8 +10,8 @@ import {archLine, needRanges, MSG_PAGE, CALL_MAX} from './tg-archive-model.mjs';
 const enc = encodeURIComponent, COLS = 'message_id,sent_at,sender_key,body,forwarded,file_name,file_kind,drive_file_id';
 const boxKey = (room, day) => `${room}|${day}`, nextDay = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 export function createTgArchive({rt}) {
-  let days = new Map(), boxes = new Map(), ids = new Map(), turn = 0, off = false, failed = false;
-  const reset = () => { days = new Map(); boxes = new Map(); ids = new Map(); turn++; off = failed = false; };
+  let days = new Map(), boxes = new Map(), ids = new Map(), turn = 0, off = false, lost = new Set(); // lost: 아직 읽지 못한 날
+  const reset = () => { days = new Map(); boxes = new Map(); ids = new Map(); turn++; off = false; lost = new Set(); };
   const table = room => `/rest/v1/app_tg_archive_messages?workspace_id=eq.${enc(workspaceOf(rt))}&room_key=eq.${enc(room)}`;
   async function call(from, to, api) {
     const rows = await api.api('/rest/v1/rpc/app_tg_archive_day_lines', {method:'POST', body:{p_from:from, p_to:to}, singleFlight:false, readOnly:true});
@@ -20,17 +20,17 @@ export function createTgArchive({rt}) {
     const mid = nextDay(from, Math.floor((Date.parse(to) - Date.parse(from)) / 86400000 / 2)); // 한 번 한도를 채웠으면 둘로 나눠 다시(옛 날이 잘리지 않게)
     return (await Promise.all([call(nextDay(mid, 1), to, api), call(from, mid, api)])).flat();
   }
+  const daysOf = (a, b) => { const out = []; for (let d = a; d <= b; d = nextDay(d, 1)) out.push(d); return out; };
   async function lines(from, to, api = rt) {
     const me = turn, today = kstDay();
     if (!off) {
       const got = await Promise.all(needRanges(from, to, today, d => days.has(d)).map(async ([a, b]) => {
         try { return [a, b, await call(a, b, api)]; }
-        catch (error) { if (me === turn) { if (missingTable(error) || Number(error?.status) === 404) off = true; else failed = true; } return null; }
+        catch (error) { if (me === turn) { if (missingTable(error) || Number(error?.status) === 404) off = true; else daysOf(a, b).forEach(d => lost.add(d)); } return null; }
       }));
       if (me !== turn) return [];
-      if (got.every(Boolean)) failed = false;
       for (const g of got) if (g) {
-        for (let d = g[0]; d <= g[1]; d = nextDay(d, 1)) days.set(d, []);
+        for (const d of daysOf(g[0], g[1])) { days.set(d, []); lost.delete(d); }
         for (const r of g[2]) { const l = archLine(r); if (l) days.get(l.day)?.push(l); }
       }
       for (const [k, b] of boxes) if (k.slice(-10) >= nextDay(today, -1)) b.end = false; // 오늘·어제 원문은 다음에 볼 때 뒤에 온 것만 이어 받는다
@@ -75,5 +75,5 @@ export function createTgArchive({rt}) {
   }
   // 이름을 붙이거나 사람을 합친 뒤: 열쇠와 사람을 다시 맞춘다.
   async function renew() { ids = new Map(); await people([...boxes.values()].flatMap(b => b.rows)); }
-  return {reset, lines, box, more, open, until, find, renew, ids:() => ids, off:() => off, failed:() => failed};
+  return {reset, lines, box, more, open, until, find, renew, ids:() => ids, off:() => off, failed:() => !off && lost.size > 0};
 }

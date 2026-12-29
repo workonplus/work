@@ -147,3 +147,44 @@ test('쉬는 틈에 미리 열 때는 최근 3일 줄만 받고, 들어오면 �
  expect(asked().slice(1)).toEqual([['2026-09-27','2026-10-03'],['2026-09-23','2026-09-26']]);
  expect(calls.filter(c=>c.fn==='messages')).toHaveLength(0);
 });
+
+// 재발 방지 점검 RC5-09·RC5-10: 못 읽은 것을 '없음'처럼 보이지 않는다.
+for(const width of [1280,412])test(`방·날 줄 읽기 실패 ${width}: 요약 줄은 그대로 두고 실패 줄과 [다시], 누르면 새 날이 나온다(날짜별·방별·방 상세)`,async({page})=>{
+ const {errors,view:v}=await fixture(page,{width}),fail=v.locator('#tgList [data-wait-fail]');
+ await expect(row(v,'room-new|2026-10-06')).toHaveCount(1);await expect(fail).toHaveCount(0);
+ let broken=true;const ARCH=u=>u.origin===SB&&u.pathname==='/rest/v1/rpc/app_tg_archive_day_lines';
+ await page.route(ARCH,r=>broken?r.fulfill({status:500,json:{message:'가상 고장'}}):r.fallback());
+ await page.reload();
+ await expect(fail).toContainText('일부 날의 대화를 불러오지 못했어요');
+ await expect(row(v,'room-a|2026-10-06')).toHaveCount(1);await expect(row(v,'room-new|2026-10-06')).toHaveCount(0);
+ await v.locator('[data-tg-by="room"]').click();await expect(fail).toHaveCount(1);
+ await v.locator('[data-tg-roomopen="room-a"]').click();
+ await expect(v.locator('#tgDetail [data-tg-roomdetail] [data-wait-fail]')).toHaveCount(1);
+ // 다시 눌러도 실패면 줄이 남고, 읽히면 사라지며 새 날이 채워진다.
+ // 읽은 뒤 상세를 몇 번 다시 그리므로 그 순간의 단추에 바로 누름을 보낸다.
+ const retry=v.locator('#tgDetail [data-tg-retry]');await expect(retry).toBeInViewport();
+ const again=page.waitForResponse(r=>ARCH(new URL(r.url())));await retry.dispatchEvent('click');await again;
+ await expect(retry).toBeVisible();
+ broken=false;await retry.dispatchEvent('click');
+ await expect(v.locator('[data-wait-fail]')).toHaveCount(0);
+ if(width===412)await page.goBack();
+ await v.locator('[data-tg-by="day"]').click();
+ await expect(row(v,'room-new|2026-10-06')).toHaveCount(1);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ expect(errors).toEqual([]);
+});
+
+for(const width of [1280,412])test(`보관함 ${width}: 방을 열고 뒤로가기는 보관함, 한 번 더는 소식 목록(들어오기 전에 고른 방이 다시 열리지 않음)`,async({page})=>{
+ const rooms=['room-new','room-b'].map(k=>({room_key:k,room_label:{'room-new':'새 가상 방','room-b':'예시 간부방'}[k],folder_id:null,archived_at:'2026-10-06T00:00:00Z'}));
+ const {errors,view:v}=await fixture(page,{width,rooms}),title=v.locator('.feed-head-title').first(),d=v.locator('#tgDetail');
+ if(width===1280){await row(v,'room-a|2026-10-06').locator('[data-tg-rdopen]').click();await expect(d.locator('[data-tg-daybox]')).toBeVisible();}
+ await v.locator('[data-tg-shelf="archive"]').click();await expect(title).toHaveText('보관함 2');
+ await v.locator('[data-tg-arow="room-new"] .feed-rdb').click();await expect(d.locator('[data-tg-msg]')).toHaveCount(4);
+ if(width===1280){await v.locator('[data-tg-arow="room-b"] .feed-rdb').click();await expect(d.locator('[data-tg-msg="21"], [data-tg-daybox]').first()).toBeVisible();await page.goBack();await expect(d.locator('[data-tg-msg]')).toHaveCount(4);}
+ await page.goBack();
+ await expect(title).toHaveText('보관함 2');await expect(v.locator('[data-tg-archive]')).toBeVisible();
+ await expect(d.locator('[data-tg-msg], [data-tg-daybox]')).toHaveCount(0);
+ await page.goBack();
+ await expect(v.locator('[data-tg-shelf="archive"]')).toBeVisible();await expect(v.locator('[data-tg-archive]')).toHaveCount(0);
+ expect(errors).toEqual([]);
+});
