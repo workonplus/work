@@ -1992,7 +1992,7 @@ button.row-act.row-more-solo.row-more-danger{ color:var(--kptu-danger); }
 .sl-page-title{margin:0;font-size:var(--ds-text-head,15px);font-weight:var(--ds-weight-medium,500);line-height:1.4}
 .sl-group-title{padding:12px 4px 4px;color:var(--kptu-muted);font-size:var(--ds-text-meta,12px);line-height:1.4}
 .sl-group{display:flex;flex-direction:column;border:var(--ds-line-width,.5px) solid var(--ds-line);border-radius:var(--ds-radius-box,12px);background:var(--kptu-surface);overflow:hidden}
-.sl-group + .sl-group{margin-top:8px}
+.sl-group + .sl-group,.sl-group + [hidden] + .sl-group{margin-top:8px}
 .sl-group .sl-row,.sl-group :is(button,a,summary,label).sl-row:not(#sl-none){position:relative;display:flex;align-items:center;gap:8px;box-sizing:border-box;width:100%;min-height:var(--kptu-touch-target,44px);margin:0;padding:6px 12px;border:0;border-radius:0;background:transparent;color:var(--kptu-ink);font:inherit;font-size:var(--ds-text-row,13px);font-weight:var(--ds-weight-regular,400);line-height:1.4;text-align:left;text-decoration:none;cursor:default}
 .sl-group button.row-act.sl-row:not(#sl-none)::after{content:none}
 /* 줄 사이 가는 선: 줄 단추의 border:0(위 규칙)보다 이기도록 클래스 둘 + id 하나만큼. */

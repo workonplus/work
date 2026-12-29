@@ -63,5 +63,16 @@ export const exceptFilter = keys => {
   return list.length ? `&client_key=not.in.(${list.join(',')})` : '';
 };
 
+/** 첫 화면 'AI 연결' 줄: 연결이 하나도 없으면 줄 없음. 하나라도 켜져 있으면 켜짐이고, 연결이 둘 이상이면 켜진 이름도 짧게(셋부터는 '○○ 외 n개').
+ *  claude: 설정 행이 없으면 null, 있으면 켜짐 여부. others: otherClients() 목록. */
+export function connectionSummary({claude = null, others = []} = {}) {
+  const all = [...(typeof claude === 'boolean' ? [{name: 'Claude', enabled: claude}] : []), ...(Array.isArray(others) ? others : [])];
+  if (!all.length) return {show: false};
+  const on = all.filter(c => c.enabled).map(c => c.name);
+  if (!on.length) return {text: '꺼짐'};
+  if (all.length === 1) return {text: '켜짐'};
+  return {text: `${on.length > 2 ? `${on[0]} 외 ${on.length - 1}개` : on.join('·')} 켜짐`};
+}
+
 export const stateText = c => (c.enabled ? (c.writeOn ? '읽기·쓰기 켜짐' : '켜짐') : '꺼짐');
 export const hostOf = c => { try { return new URL(c.redirectUri).host; } catch { return ''; } };

@@ -94,7 +94,7 @@ test('화면 파일 경계: 설정 칸은 enabled·revoked_before·영역 칸(ar
   assert.match(undo, /const UNDO = '\/rest\/v1\/rpc\/app_mcp_write_undo';/);
   assert.doesNotMatch(undo, /method: '(DELETE|PUT|PATCH)'/);
   // Claude 칸의 기록에는 다른 AI 연결 줄을 섞지 않는다(그 연결의 짧은 이름만 받아 뺀다 — 못 읽으면 전과 같은 모양).
-  assert.match(src, /except = exceptFilter\(otherClients\(others\)\.map\(c => c\.key\)\);/);
+  assert.match(src, /others = otherClients\(more\);\n\s+except = exceptFilter\(others\.map\(c => c\.key\)\);/);
   assert.doesNotMatch(src, /method: '(DELETE|PUT)'/);
   assert.doesNotMatch(src, /allowed_client_id\s*:/);
   const consent = read('app/oauth-consent/consent.js');
