@@ -481,18 +481,20 @@ void refreshFamRemind();
 // BASKET-정리함한화면: the old address of the '챙길 것' side (?view=basket&pane=todo) opens this screen (the one list).
 const paneSub=()=>kind==='note'?'note':null;
 const showTodoBox=()=>{if(kind==='memo'&&!selected)list.scrollIntoView?.({block:'start'});};
+// 폰 알림 '잊지 말기 n건'(?view=basket&pane=family): 새로 온 가족 제안 묶음이 보이게 연다. 그 묶음은 목록이 다 그려진 뒤에 보인다(forget-list.js reveal). 묶음이 없으면(이미 처리함) 목록 처음.
+const listSub=sub=>sub==='todo'||sub==='family',showListPart=sub=>{if(sub!=='family'){showTodoBox();return;}forget?.reveal('family',found=>{if(!found)showTodoBox();});};
 // Back / forward between the sides of this screen (kptu:sub-changed from the router). A step the screen has to refuse (busy, open record) puts the address back.
 window.addEventListener('kptu:sub-changed',e=>{
   if(e.detail?.view!=='basket')return;
   const wantedKind=e.detail.sub==='note'?'note':'memo';
-  if(e.detail.sub==='todo'){window.KPTURouter?.setSub?.('basket',paneSub(),{replace:true});if(wantedKind===kind){showTodoBox();return;}}
+  if(listSub(e.detail.sub)){window.KPTURouter?.setSub?.('basket',paneSub(),{replace:true});if(wantedKind===kind){if(e.detail.sub==='family')void forget?.refresh();showListPart(e.detail.sub);return;}}
   if(wantedKind===kind)return;
   if(busy||selected||noteDocs.isBusy()||noteDocs.isOpen()){window.KPTURouter?.setSub?.('basket',paneSub(),{replace:true});return;}
   closeRowMenu();
   // NAV-새로고침제자리: a reload on the note side arrives here (the screen was shown before this module loaded, so its view hook did not
   // run): the open note and the folder entered come from the address, like the view hook reads them.
   const written=wantedKind==='note'?window.KPTURouter?.place?.('basket')||{}:{};showKind(wantedKind,{address:false,openId:written.doc||null,folder:written.folder||null});
-  if(e.detail.sub==='todo')showTodoBox();
+  if(listSub(e.detail.sub))showListPart(e.detail.sub);
 });
 // address: how the side reaches the address — 'replace' corrects it to the side shown (entering the screen), 'push' is a step of its
 // own (an update moved to the notes), false leaves it (a back/forward step already wrote it, or the screen is being left).
@@ -1491,7 +1493,7 @@ window.KPTURouter.on('basket', detail => {
   // 목록 읽기는 첫 들어오기에도 다시 건다: 위 닫기(closeDetail)가 모듈이 막 건 읽기의 차례(epoch)를 넘겨 그 결과를 버리기 때문이다(같은 주소라 응답 중인 읽기에 붙어 한 번만 간다).
   closeDetail({focus:false}); if (wanted) requestedNote = wanted; renderList(); void refresh();
   // BASKET-정리함한화면: the old '챙길 것' address opens the one screen at that box (the address drops the old side).
-  if (detail?.sub === 'todo' && !noteSide) { window.KPTURouter.setSub('basket', null, {replace:true}); requestAnimationFrame(showTodoBox); }
+  if (listSub(detail?.sub) && !noteSide) { const part = detail.sub; window.KPTURouter.setSub('basket', null, {replace:true}); requestAnimationFrame(() => showListPart(part)); }
   // V93-FT1: 옛 [자료 요약] 줄·?view=brief로 노트 '자료 요약' 폴더를 열던 길은 없앴다(그 주소는 [파일] 화면).
   if (noteSide) showKind('note', {openId:wantedDoc || written.doc || null, folder:wantedDoc ? null : written.folder || null});
 });
