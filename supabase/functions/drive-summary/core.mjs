@@ -3,7 +3,7 @@ import { clientFor, fullDriveClient, refreshAccessToken } from '../_shared/googl
 import { FOLDER_NAMES, knownFolderNames, renameTo } from '../_shared/brand-folders.mjs'; // S69-41: 읽기용 사본 폴더 이름
 // DRVFIX(12/15): 사본 폴더·원장 백업 폴더는 저장한 id(app_drive_settings.read_copy_folder_id·ledger_backup_folder_id)로 찾는다.
 // 표식(appProperties)은 붙인 구글 창구에서만 보여, 창구가 바뀌면 '표식 0건 → 새로 만듦'으로 폴더가 둘 생겼다(12/11). 규칙은 app-folders.mjs resolveAppFolder 한 곳.
-import { AppFolderError, anyMarkClause, createParentFor, markBody, mergedProps, resolveAppFolder, topParents } from '../_shared/app-folders.mjs';
+import { AppFolderError, anyMarkClause, createParentFor, markBody, mergedProps, renameIfOld, resolveAppFolder, topParents } from '../_shared/app-folders.mjs';
 import { restFolderStore } from '../_shared/app-folder-store.mjs';
 import {select} from './project-catalog-model.mjs';
 // Pure rendering + injectable HTTP boundary. Node 24 tests exercise this same code.
@@ -464,13 +464,14 @@ export function createHandler({ env, fetcher = fetch, now = () => new Date(), dr
   async function folderFor(token, workspaceId) {
     const found = await copyFolder(token, workspaceId, false);
     if (found && typeof found.name === 'string') {
-      if (typeof found.name === 'string' && renameTo('copy', found.name)) {
-        // 이름 바꾸기는 덤이다. 실패해도 사본 갱신은 그대로 한다.
-        try {
-          await fetcher(`${DRIVE}/${encodeURIComponent(found.id)}?fields=id`, {
-            method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ name: COPY_FOLDER }), signal: AbortSignal.timeout(30000),
-          });
-        } catch { /* 이름은 다음 갱신 때 다시 바꾼다 */ }
+      if (renameTo('copy', found.name)) {
+        // 이름 바꾸기는 덤이다. 실패해도 사본 갱신은 그대로 한다(이름은 다음 갱신 때 다시).
+        // 요청 #5424: 다른 앱 폴더와 같은 부품(renameIfOld)으로 — 같은 자리에 새 이름 폴더가 이미 있으면 합치지 않고 그대로 둔다.
+        const renamed = await renameIfOld({
+          drive: (url, init = {}) => fetcher(url, { ...init, headers: { ...(init.headers || {}), Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(30000) }),
+          kind: 'copy', file: { id: found.id, name: found.name, parents: Array.isArray(found.parents) ? found.parents : null },
+        }).catch(() => 'failed');
+        if (renamed === 'renamed') found.name = COPY_FOLDER;
       }
     }
     return found;

@@ -28,7 +28,7 @@ export const AUTO_FOLDER_RULES = Object.freeze([
   Object.freeze({key: 'drive_summary', seq: Object.freeze(['Web2 읽기용 사본']), adjacent: true}),
   // S69-41: 새 이름(_shared/brand-folders.mjs FOLDER_NAMES.copy.now) — [한곳으로 모으기]·사본 갱신이 옛 이름을 이 이름으로 바꾼다.
   Object.freeze({key: 'drive_summary', seq: Object.freeze(['WORK ON+ 읽기용 사본']), adjacent: true}),
-  // 요청 5424: 앞으로 쓸 이름(_shared/brand-folders.mjs KNOWN_BRANDS). 서버가 이름을 바꾸기 전에 화면이 먼저 알아본다 — 아래 편집 백업·휴지통도 같다.
+  // 요청 5424: 지금 이름(_shared/brand-folders.mjs DRIVE_BRAND '복둥닷컴'). 옛 이름 폴더는 서버가 쓸 때 이 이름으로 바꾼다 — 아래 편집 백업·휴지통도 같다.
   Object.freeze({key: 'drive_summary', seq: Object.freeze(['복둥닷컴 읽기용 사본']), adjacent: true}),
   // 한글 문서 고칠 때마다 남는 편집 전 백업 — _shared/hwp-edit.ts BACKUP_FOLDER
   Object.freeze({key: 'edit_backup', seq: Object.freeze(['노조+ 편집 백업']), adjacent: true}),
