@@ -52,8 +52,10 @@ export function linesFor(items,roomDays,from,to,rooms=[]){
  return out.sort((a,b)=>b.day.localeCompare(a.day)||b.last_at.localeCompare(a.last_at));
 }
 // seen: TG-안본것 '봤음' 줄 [{room_key,day,seen_at,updated_at}]. 주지 않으면 DB 적용 전처럼 seen_at 칸이 없다(400 42703, 함수 404).
+// archive: 수집함 원문 줄 [{room_key,room_label,message_id,sent_at,day,sender_key,body,file_name,file_kind,drive_file_id,forwarded}](요청 #5420). 함수 app_tg_archive_day_lines와 표 읽기가 이것으로 답한다.
+//   null이면 DB 적용 전처럼 함수가 없다(404). senderKeys: 보낸 이 열쇠 → 사람 id.
 // roomPins: TG-방고정 칸(app_feed_rooms.pinned_at)과 함수 app_feed_room_pin이 있는지. 주지 않으면 DB 적용 전처럼 칸이 없다(400 42703, 함수 404).
-export async function installTgServer(page,{items,roomDays=roomDayRows(),writes=[],missing=false,empty=false,calls=[],folders=[],rooms=[],noFolderFns=false,seen=null,roomPins=false}={}){
+export async function installTgServer(page,{items,roomDays=roomDayRows(),writes=[],missing=false,empty=false,calls=[],folders=[],rooms=[],noFolderFns=false,seen=null,roomPins=false,archive=[],senderKeys={}}={}){
  const days=[
   {workspace_id:'w',day:'2026-10-06',source:'call',total_count:5,kept_count:2,room_count:0,personal_count:2,unsure_count:1,failed_count:0},
   {workspace_id:'w',day:'2026-10-06',source:'telegram',total_count:412,kept_count:5,room_count:3,personal_count:0,unsure_count:0,failed_count:0},
@@ -116,11 +118,29 @@ export async function installTgServer(page,{items,roomDays=roomDayRows(),writes=
   if(!roomPins&&(q.get('select')||'').includes('pinned_at'))return r.fulfill({status:400,json:{code:'42703',message:'column app_feed_rooms.pinned_at does not exist'}});
   return r.fulfill({json:Number(q.get('offset')||0)?[]:rooms.map(x=>{const row={room_label:'',folder_id:null,archived_at:null,...x};if(roomPins)row.pinned_at=x.pinned_at||null;else delete row.pinned_at;return row;})});
  });
+ await route('/rest/v1/rpc/app_tg_archive_day_lines',r=>{
+  if(!archive)return r.fulfill({status:404,json:{code:'PGRST202',message:'Could not find the function public.app_tg_archive_day_lines'}});
+  const {p_from,p_to}=r.request().postDataJSON(),groups=new Map();calls.push({fn:'archive',p_from,p_to});
+  for(const m of archive){if(m.day<p_from||m.day>p_to||items.some(x=>x.source==='telegram'&&x.room_key===m.room_key&&x.day===m.day))continue;const k=m.room_key+'|'+m.day;(groups.get(k)||groups.set(k,[]).get(k)).push(m);}
+  const out=[...groups.values()].map(list=>{const l=[...list].sort((a,b)=>a.message_id-b.message_id),z=l.at(-1),rs=rooms.find(x=>x.room_key===z.room_key)||{},info=roomInfo[z.room_key]||{};
+   return {room_key:z.room_key,room_label:rs.room_label||z.room_label,day:z.day,last_at:z.sent_at,message_count:l.length,first_id:l[0].message_id,last_text:(z.body||'').replace(/\s+/g,' ').trim().slice(0,60),last_file:z.body?null:z.file_kind,chat_kind:rs.chat_kind||info.chat_kind||null,chat_username:info.chat_username||null};});
+  return r.fulfill({json:out.sort((a,b)=>b.day.localeCompare(a.day)||b.last_at.localeCompare(a.last_at))});
+ });
+ await route('/rest/v1/app_tg_archive_messages',r=>{
+  const q=new URL(r.request().url()).searchParams;let out=(archive||[]).filter(m=>m.room_key===eq(q,'room_key'));calls.push({fn:'messages',q:Object.fromEntries(q)});
+  if(eq(q,'day'))out=out.filter(m=>m.day===eq(q,'day'));const gt=/^gt\.(\d+)$/.exec(q.get('message_id')||'');if(gt)out=out.filter(m=>m.message_id>Number(gt[1]));
+  const like=/ilike\."\*((?:[^"\\]|\\.)*)\*"/.exec(q.get('or')||'');if(like)out=out.filter(m=>['body','file_name'].some(k=>String(m[k]||'').toLowerCase().includes(like[1].toLowerCase())));
+  out=[...out].sort((a,b)=>like?b.message_id-a.message_id:a.message_id-b.message_id).slice(0,Number(q.get('limit'))||1000);
+  return r.fulfill({json:out.map(m=>({forwarded:false,file_name:null,file_kind:null,drive_file_id:null,sender_key:null,...m}))});
+ });
+ await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/app_tg_senders'&&u.searchParams.has('sender_key'),r=>{
+  const keys=/^in\.\((.*)\)$/.exec(new URL(r.request().url()).searchParams.get('sender_key'))?.[1].split(',')||[];return r.fulfill({json:keys.filter(k=>senderKeys[k]).map(k=>({id:senderKeys[k],sender_key:k}))});
+ });
  let pinClock=0;
  await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/rpc/app_feed_room_pin',r=>{
   if(!roomPins)return r.fulfill({status:404,json:{code:'PGRST202',message:'Could not find the function public.app_feed_room_pin'}});
   const b=r.request().postDataJSON();writes.push({rpc:'app_feed_room_pin',body:b});
-  const known=items.find(x=>x.room_key===b.p_room_key);if(!known)return r.fulfill({status:400,json:{code:'P0002',message:'TGDG_NOT_FOUND'}});
+  const known=[...items,...(archive||[])].find(x=>x.room_key===b.p_room_key);if(!known)return r.fulfill({status:400,json:{code:'P0002',message:'TGDG_NOT_FOUND'}});
   let row=rooms.find(x=>x.room_key===b.p_room_key);
   if(b.p_pinned&&row?.archived_at)return r.fulfill({status:400,json:{code:'22023',message:'TGPIN_ARCHIVED'}});
   if(!row){if(!b.p_pinned)return r.fulfill({json:{ok:true,changed:false,room_key:b.p_room_key,pinned_at:null}});row={room_key:b.p_room_key,room_label:known.room_label,folder_id:null,archived_at:null,pinned_at:null};rooms.push(row);}
@@ -133,7 +153,7 @@ export async function installTgServer(page,{items,roomDays=roomDayRows(),writes=
  });
  const bad=(r,code)=>r.fulfill({status:400,json:{code:'P0001',message:code}});
  await fn('app_feed_room_set',(r,b)=>{
-  const known=items.find(x=>x.room_key===b.p_room_key);if(!known)return bad(r,'TGDG_NO_ROOM');
+  const known=[...items,...(archive||[])].find(x=>x.room_key===b.p_room_key);if(!known)return bad(r,'TGDG_NO_ROOM');
   let row=rooms.find(x=>x.room_key===b.p_room_key);if(!row){row={room_key:b.p_room_key,room_label:known.room_label,folder_id:null,archived_at:null};rooms.push(row);}
   row.folder_id=b.p_folder||null;row.archived_at=b.p_archived?(row.archived_at||'2026-10-06T01:00:00Z'):null;
   return r.fulfill({json:{ok:true,room_key:b.p_room_key,folder_id:row.folder_id,archived:!!row.archived_at}});

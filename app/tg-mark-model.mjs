@@ -82,9 +82,10 @@ export function withSeen(seen, room, day, at = Date.now()) {
   out.set(key, {at, up:cur?.up || 0});
   return out;
 }
+// 원문만 있는 날(arch, 요청 #5420)은 세지 않는다 — 대화가 오갈 때마다 모든 방이 늘 '안 본 것'이 된다.
 // 안 본 것: 열어 본 적이 없거나, 연 뒤에 새 소식이 왔다(새 묶음 요약이 더해졌거나 그 방·날 마지막 소식 시각이 봤음 시각보다 늦음).
 export function isUnseen(line, seen) {
-  if (!(seen instanceof Map) || !line) return false;
+  if (!(seen instanceof Map) || !line || line.arch) return false;
   const s = seen.get(rdKey(line.room_key, line.day));
   if (!s) return true;
   const last = Date.parse(line.last_at);

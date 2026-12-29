@@ -24,27 +24,17 @@
 // - POST ?action=call_recheck(CALLNAME): 앱 스크립트 1회용 callFeed_recheckNames가 이미 들어온 통화의 분석 파일만 보낸다. 확신 높은 근거(①·②)가 나올 때만
 //   app_call_counterpart_set으로 근거가 빈 줄 하나를 고친다. 응답은 결과 낱말(updated·kept·absent·skipped)뿐, 하루 상한 RECHECK_DAILY(인스턴스 메모리).
 // - POST ?action=call_skip: 옛 보내기 스크립트가 개인 번호·연락처 목록으로 거른 수(개수만). 새 스크립트는 목록 통화도 ?action=call로 보낸다. 옛 스크립트 호환용으로 남긴다.
-// - POST ?action=telegram: 방 하나·하루치 묶음마다 AI 한 번(공용 모듈 _shared/openai-responses.ts). 실패·형식 틀림이면 아무것도 저장하지 않음.
-//   메시지 선택 칸 `backfill`(TGBACK ①, 요청 #4524): true인 메시지(수집기가 과거 구간을 거슬러 채운 것)는 parseTelegramBody에서 빼고 개수만 로그에 남긴다.
-//   소식·AI 요약·할 일·잊지 말기 후보·그날 기록 재료 어디로도 가지 않는다(가족 방 family_tg도 같은 함수). 과거 메시지는 ?action=archive로만.
-//   선택 칸 `senders`(TG-발언자이름 2단계): 라벨별 [{label, key?, name?, self?}] 40명 이하. 형식 검사 뒤 DB 함수 app_tg_senders_upsert(service_role 전용)에 넘겨
-//   이름표·방/날짜 연결을 남긴다. key는 앱 스크립트가 HMAC으로 바꾼 값(번호 원문은 오지 않음). 이름·키·self는 AI 재료·raw_text·응답·로그에 넣지 않는다.
-//   칸이 없으면 지금과 똑같이 동작한다. 칸이 틀렸거나 DB 함수가 실패해도 소식 저장은 계속하고 로그에 단계 코드만 남긴다.
-//   선택 칸 `chat_kind`(user|group|channel)·`chat_username`(@ 없는 아이디)·`open_ref`(그날 첫 메시지 열기 값)(TG-방날짜묶기 2단계, 설계 6·3절):
-//   형식이 틀리면 그 칸만 null로 버린다(요청은 막지 않음). AI 답의 `day`(headline + lines 3~4줄)는 같은 AI 호출에서 함께 받는다(호출 수 그대로).
-//   소식 저장 뒤 DB 함수 app_feed_room_touch → app_feed_room_day_add(service_role 전용)를 차례로 부른다. 소식이 한 줄도 저장되지 않았거나 day가 틀리면 부르지 않고,
-//   실패해도 소식 저장은 이미 끝났으므로 계속한다. 로그에는 단계 코드(TGDG_*)만 남기고 방 이름·아이디·요약은 남기지 않는다.
-//   TG-1시간수집(10/28): 앱 스크립트가 1시간마다 새 메시지만 보낸다. 선택 칸 `cont`(true = 이 방·날은 앞서 보낸 적이 있음)면 방 수를 다시 세지 않는다.
-//   AI 부르기 전에 읽기 전용 DB 함수 app_feed_room_day_context(service_role 전용)로 그 방·그날 앞서 저장된 소식(시각·제목·요약)을 읽어 재료에 붙이고,
-//   AI가 그날 요약(day)을 앞서 모인 소식까지 합쳐 다시 쓰게 한다. 이렇게 쓴 요약은 묶음 이름 앞에 `c-`를 붙여 저장하고, 화면은 가장 나중의 `c-` 요약 하나를 그날 요약으로 쓴다.
-//   함수가 없거나 읽기에 실패하면 앞서 모인 소식 없이 지금처럼 묶음 몫 요약(이름 앞 `c-` 없음)으로 저장한다.
-//   FEAT-1029 ⑤(10/29): 같은 AI 호출의 소식마다 ask_me(나한테 온 질문·부탁, 단체방 전체 부탁 포함, 이미 답한 것 제외)를 함께 받는다.
-//   FORGETWORK(2026-12-14 사용자 결정, 요청 4411 "업무를 요청받은 즉시 거의 해 … 이 기능 자체를 내가 쓸 일이 거의 없더라"):
-//   ask=true인 소식을 챙길 것 후보(업무 잊지 말기 제안)로 넣던 길은 없앴다. 요청은 알아보되 개수만 로그에 남기고 후보 표에는 넣지 않는다.
-//   이미 쌓인 후보 줄·DB 함수(app_todo_candidate_from_telegram*)는 지우지 않는다(데이터 보존). 앞서 올린 처리 전 요청을 내가 답하면
-//   '이미 함(저절로)'으로 옮기는 길(autoDoneEarlier·autoDoneOtherRooms)은 쌓인 줄 정리라 그대로 둔다.
-//   TODO-내일만(10/29 결정): ask_me.to(me|all)를 함께 받는다. 단체방 전체 부탁(all)은 기본으로 빼고, 개인 대화방이거나 사람별 예외 방
-//   (app_todo_ask_rooms, 서버 전용 읽기 함수 app_todo_ask_filter)일 때만 후보로 올린다. 같은 함수가 주는 [내 일 아님] 예시를 재료에 붙인다.
+// - POST ?action=telegram: 업무 방 하나·하루치 묶음. AI 없음 — 업무 방 정리(소식 줄·방별 그날 요약·그 안의 요청·약속·교섭 날짜 뽑기)는
+//   2026-12-29 사용자 결정(요청 #5420)으로 없앴다. 표 app_feed_items(telegram)·app_feed_room_days에는 새 줄을 넣지 않고, 이미 쌓인 줄은 그대로 둔다.
+//   이 입구는 앱 스크립트가 지금처럼 부르며, 남은 일은 셋뿐이다(docs/design/tg-ai-off.md):
+//   ① 선택 칸 `senders`(TG-발언자이름 2단계): 라벨별 [{label, key?, name?, self?}] 40명 이하. 형식 검사 뒤 DB 함수 app_tg_senders_upsert(service_role 전용)로
+//     이름표·방/날짜 연결을 남긴다 — 통화 상대 이름 보조(app_call_tg_names_near)와 텔레그램 찾기의 보낸 이 이름이 이 표를 읽는다.
+//     key는 앱 스크립트가 HMAC으로 바꾼 값(번호 원문은 오지 않음). 이름·키·self는 응답·로그에 넣지 않는다. 칸이 틀렸거나 DB 함수가 실패해도 요청은 성공이고 단계 코드만 남긴다.
+//   ② 뉴스방으로 정해 둔 방이면 글 속 기사 주소만 공용 기사로(takeNewsRoom).
+//   ③ 방 표 한 줄(DB 함수 app_feed_room_touch: 방 이름·종류·아이디만, 글 없음) — 텔레그램 소식 화면의 방 이름, [뉴스방으로](그룹·채널 판정), [텔레그램에서 열기]가 읽는다.
+//     선택 칸 chat_kind·chat_username은 형식이 틀리면 그 칸만 버린다. 실패해도 요청은 성공이고 단계 코드만 남긴다.
+//   메시지 글은 저장하지 않는다(글은 ?action=archive의 수집함 표에만 — 화면은 그 표의 원문을 보인다). 응답 kept는 늘 0. part·attempt·cont·open_ref 칸은 앱 스크립트 몸통 모양 그대로 받아 검사만 한다.
+//   메시지 선택 칸 `backfill`(TGBACK ①, 요청 #4524): true인 메시지는 parseTelegramBody에서 빼고 개수만 로그에 남긴다(가족 방 family_tg도 같은 함수). 과거 메시지는 ?action=archive로만.
 // - 하루 숫자는 app_feed_days에 더한다. 받은 요청 수(batch_count)·AI 사용량(ai_*)은 받은 날(한국 날짜) 줄, 나머지는 내용 날짜 줄.
 //   통화 숫자의 뜻(2단계 정리): total_count = 받은 전사 수(업무·개인함 저장·개수만 모두), kept_count = 업무 통화함에 저장한 줄,
 //   personal_count·unsure_count = 줄 없이 **개수만** 센 통화(요약 없는 옛 개인 기록 등. 개인 통화함에 저장한 통화는 세지 않는다: 그 수는 개인 표의 실제 줄 수),
@@ -80,7 +70,6 @@
 //   file_name?, file_kind?, drive_file_id?, md5?}]} 300개·200 KB 이하. app_tg_archive_messages(migration 20261201153000의 칸 단위 insert)에 넣고
 //   같은 메시지는 건너뛴다. 문서 md5는 app_tg_archive_files에 한 줄. 작업공간은 telegram 기능, 가족 방은 400 FAMILY_ROOM. 하루 상한 ARCHIVE_DAILY_REQUESTS(인스턴스 메모리).
 // 응답·로그에는 개수와 단계 코드만 넣는다. 원문·요약·이름·주소·오류 원문은 넣지 않는다.
-import { askReplied, AUTO_DONE_REPLIED, messagedAfter, type ReplyMsg } from "./replied.ts";
 import { ARCHIVE_DAILY_REQUESTS, ARCHIVE_MAX_BYTES, ArchiveFail, parseArchiveBody, runArchive } from "./archive.ts";
 import { readBoundedJson } from "../_shared/bounded-json.mjs";
 import { cleanArticleUrl, openArticleUrl, urlKey } from "../_shared/news-url.ts";
@@ -91,7 +80,6 @@ import { sameArticleTitle } from "../_shared/same-article.ts";
 import { readerUserAgent } from "../_shared/reader-headers.ts";
 import { aiConfigFrom, callOpenAi, estimateKrw, isIncomplete, outputText, tokenCount } from "../_shared/openai-responses.ts";
 import { FUNCTION_FEATURES, recordAiUsageEvent } from "../_shared/ai-features.mjs";
-import { organizationOptions, projectOptions } from "../ai-assist/library-fill.ts";
 import {
   CALL_LIMITS, type CallClues, callAtMs, type CallPromise, callPromisesToMe, type CallResolve, cleanLine, cluesWanted, contactDigest, contactIsWork, contactNorm, contactRaw,
   type CounterpartBasis, kstDay, type OrgRow, parseCall, recheckCounterpart, sourceTxtNameOf,
@@ -101,9 +89,9 @@ import {
   FAMILY_INSTRUCTIONS, FAMILY_LIMITS, FAMILY_NAME_ENV, FAMILY_SCHEMA, familyCallBox, familyCallMaterial, familyNameFrom, familyNamed, familySpouseNamed, familyTelegramMaterial, familyUnname, familyDropSelfOnly,
   familyCallSpeakers, familyFinish, familyTelegramWho, type FamilyMessage, type FamilyRecent, type FamilyWho, parseFamily,
 } from "./family.ts";
-import {
-  parseBargainDates, parseTelegram, rawLines, TELEGRAM_BARGAIN_INSTRUCTIONS, TELEGRAM_INSTRUCTIONS, TELEGRAM_SCHEMA, TELEGRAM_SCHEMA_BARGAIN, telegramMaterial, type LinkOption, type TgBargainDate, tgOrgEvidenced, TG_LIMITS, type TgDay, type TgEarlier, type TgMessage, type TgOpenPromise, type TgPromise,
-} from "./telegram.ts";
+// 메시지 묶음 한도(앱 스크립트 collector-feed.gs와 같은 값)와 메시지 한 줄.
+export const TG_LIMITS = Object.freeze({ messages: 300, messageChars: 4000 });
+export type TgMessage = { ref: string; at: number; sender: string; text: string; reply_to: string | null; forwarded: boolean };
 
 export type Env = (name: string) => string | undefined;
 export type Log = (code: string, detail?: Record<string, unknown>) => void;
@@ -173,22 +161,8 @@ export const SENDERS_FN = "app_tg_senders_upsert";
 export const SENDERS_BACKFILL_DAILY = 500;
 // CALLNAME 다시 확정(action=call_recheck) 하루 상한(인스턴스 메모리, 통화 92일치를 한 번 훑을 만큼).
 export const RECHECK_DAILY = 2000;
-export const NAMES_FN = "app_tg_sender_names_for_day";
-// TG-방날짜묶기: 방 정보·하루 요약 DB 함수(migration 20261027010000, service_role 전용).
+// 방 이름·종류·아이디(migration 20261027010000 → 20270119000000, service_role 전용). 수집함에 글이 있는 방이면 받는다.
 export const ROOM_TOUCH_FN = "app_feed_room_touch";
-export const ROOM_DAY_ADD_FN = "app_feed_room_day_add";
-// TG-1시간수집: 그 방·그날 앞서 저장된 소식 읽기(migration 20261028030000, service_role 전용, 읽기만).
-export const ROOM_DAY_CONTEXT_FN = "app_feed_room_day_context";
-// FORGETWORK(2026-12-14): 나한테 온 요청을 챙길 것 후보로 넣던 DB 함수 셋(app_todo_candidate_from_telegram·_at·_ask)은 더 부르지 않는다(함수·쌓인 줄은 그대로).
-// FORGET-이미한일빼기(migration 20261125120000, service_role 전용): 이 방의 처리 전 텔레그램 요청(id·요청 시각·번호만, 글 없음) 읽기와,
-// 그 뒤 내가 답한 것을 '이미 함(저절로)'으로 옮기기 — 앞서 쌓인 처리 전 줄 정리라 그대로 둔다.
-export const OPEN_ASKS_FN = "app_todo_tg_open_asks";
-// ② 다른 방 답: 1:1 방 상대가 다른 방에서 한 처리 전 요청의 id·시각만 읽는다(상대는 DB 이름표 표로 정함, 같은 migration). 없으면(404) 조용히 건너뜀.
-export const OPEN_ASKS_PEER_FN = "app_todo_tg_open_asks_peer";
-export const AUTO_DONE_FN = "app_todo_tg_auto_done";
-// TODO-내일만(migration 20261029210000, service_role 전용, 읽기만): 이 방이 '전체 부탁도 올릴' 예외 방인지 + [내 일 아님] 예시.
-// 함수가 없거나 읽기에 실패하면 예외 방 없음·예시 없음으로 본다(단체방 전체 부탁은 기본으로 빼므로 닫힌 쪽).
-export const ASK_FILTER_FN = "app_todo_ask_filter";
 // FAMILY-잊지말기: 잊지 말기 표(migration 20261105100000, service_role은 칸별 넣기 + 여덟 칸 읽기만).
 export const FAMILY_TABLE = "app_family_notes";
 // 뽑기 AI 호출 하루 상한(인스턴스 메모리, 텔레그램 묶음 + 통화). 보통 하루 약 10번, 많은 날 약 20번(설계 8절)의 두 배.
@@ -197,11 +171,8 @@ export const FAMILY_DAILY_AI = 40;
 const FAMILY_SELF_MAX = 10;
 // 표 검사와 같은 Drive 링크 모양(이것과 다르면 링크 없이 넣는다).
 const FAMILY_DRIVE_URL = /^https:\/\/(drive|docs)\.google\.com\/[A-Za-z0-9_./?=&%-]+$/;
-// 그날 요약을 앞서 모인 소식까지 합쳐 다시 쓴 묶음 표시(화면 app/tg-day-model.mjs CUMULATIVE_PREFIX와 같음).
-export const CUMULATIVE_PREFIX = "c-";
 const CHAT_KINDS = ["user", "group", "channel"];
 const CHAT_USERNAME = /^[A-Za-z][A-Za-z0-9_]{4,31}$/;
-const OPEN_REF = /^[A-Za-z0-9_.:@/-]{1,100}$/;
 const DRIVE_URL = /^https:\/\/(drive|docs)\.google\.com\/[^\s\u0000-\u001f\u007f]*$/;
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:\d{2})$/;
 
@@ -297,9 +268,10 @@ export function parseSkipBody(b: Record<string, unknown>, today: string): SkipIn
 
 export type TgSender = { label: string; key?: string; name?: string; self?: boolean };
 type TelegramInput = {
-  day: string; room_key: string; room_label: string; total: number; part: number; attempt: number; cont: boolean; messages: TgMessage[];
+  day: string; room_key: string; room_label: string; total: number; part: number; attempt: number; messages: TgMessage[];
   senders: TgSender[]; sendersInvalid: boolean; sendersSkipped: number; oddDropped: number;
-  chat_kind: string | null; chat_username: string | null; open_ref: string | null; roomInfoDropped: number;
+  chat_kind: string | null;   // 뉴스방 판정(그룹·채널만)과 방 표에 쓴다
+  chat_username: string | null;
   backfillDropped: number;   // TGBACK ①: backfill 표시라 뺀 메시지 수(숫자만 로그에)
 };
 // 방 번호(room_key, 수집기 방 폴더 이름 앞 번호) 모양 → 방 종류(TODO-내일만 3). 텔레그램 표시 번호 규칙:
@@ -311,22 +283,7 @@ export function roomKindFromKey(roomKey: string): "user" | "group" | null {
   if (/^-[1-9][0-9]{0,19}$/.test(roomKey)) return "group";
   return null;
 }
-// 선택 칸 chat_kind·chat_username·open_ref 검사. 틀린 칸은 null로 버리고 버린 칸 수만 센다(소식 저장 우선). 값은 어디에도 남기지 않는다.
-function parseRoomInfo(b: Record<string, unknown>) {
-  let dropped = 0;
-  const pick = (name: string, ok: (v: string) => boolean, norm: (v: string) => string = (v) => v) => {
-    const v = b[name];
-    if (v === undefined || v === null) return null;
-    const n = typeof v === "string" ? norm(v) : "";
-    if (!n || !ok(n)) { dropped++; return null; }
-    return n;
-  };
-  const chat_kind = pick("chat_kind", (v) => CHAT_KINDS.includes(v));
-  const chat_username = pick("chat_username", (v) => CHAT_USERNAME.test(v), (v) => v.replace(/^@/, ""));
-  const open_ref = pick("open_ref", (v) => OPEN_REF.test(v));
-  return { chat_kind, chat_username, open_ref, dropped };
-}
-// 선택 칸 senders 검사. 어디가 틀렸든 요청 전체를 막지 않고 senders만 버린다(소식 저장 우선). 이름·키 값은 어디에도 남기지 않는다.
+// 선택 칸 senders 검사. 어디가 틀렸든 요청 전체를 막지 않고 senders만 버린다(뉴스방 처리는 계속). 이름·키 값은 어디에도 남기지 않는다.
 // labelsInMessages가 null이면(소급 보내기) 메시지와 맞춰 보지 않고 모든 라벨을 받는다.
 function parseSenders(raw: unknown, labelsInMessages: Set<string> | null) {
   const empty = { senders: [] as TgSender[], invalid: false, skipped: 0, oddDropped: 0 };
@@ -405,13 +362,13 @@ export function parseTelegramBody(b: Record<string, unknown>, today: string): Te
   }
   messages.sort((x, y) => x.at - y.at || (x.ref < y.ref ? -1 : x.ref > y.ref ? 1 : 0));
   const sp = parseSenders(b.senders, new Set(messages.map((m) => m.sender)));
-  const room = parseRoomInfo(b);
   // 방 종류를 앱 스크립트가 보내지 않으면(지금 판은 room.json을 읽지 않는다) 방 번호 모양으로 정한다(roomKindFromKey).
-  const chatKind = room.chat_kind ?? roomKindFromKey(b.room_key);
+  const chatKind = typeof b.chat_kind === "string" && CHAT_KINDS.includes(b.chat_kind) ? b.chat_kind : roomKindFromKey(b.room_key);
+  const username = typeof b.chat_username === "string" ? b.chat_username.replace(/^@/, "") : "";
   return {
-    day: b.day, room_key: b.room_key, room_label: label, total: b.total, part, attempt, cont, messages,
+    day: b.day, room_key: b.room_key, room_label: label, total: b.total, part, attempt, messages,
     senders: sp.senders, sendersInvalid: sp.invalid, sendersSkipped: sp.skipped, oddDropped: sp.oddDropped,
-    chat_kind: chatKind, chat_username: room.chat_username, open_ref: room.open_ref, roomInfoDropped: room.dropped, backfillDropped,
+    chat_kind: chatKind, chat_username: username && CHAT_USERNAME.test(username) ? username : null, backfillDropped,
   };
 }
 
@@ -724,7 +681,7 @@ async function runCall(db: Db, ws: string, input: CallInput & { clues?: CallClue
   await addDay(db, ws, day, "call", { total_count: 1, kept_count: 1 }, nowMs);
   // FORGETWORK ①-b3: 상대가 하기로 한 약속을 '기다리는 것'으로(통화 줄은 이미 저장됐다 — 실패해도 통화 응답은 그대로, 개수만 로그).
   try {
-    await saveWaiting(db, ws, callWaitingRows(input.ref, callPromisesToMe(input.analysis_md, day), parsed.counterpart, contactKey, day, parsed.occurred_at), log, "call");
+    await saveWaiting(db, ws, callWaitingRows(input.ref, callPromisesToMe(input.analysis_md, day), parsed.counterpart, contactKey, day, parsed.occurred_at), log);
   } catch { log("call_waiting_failed", { stage: "INTERNAL" }); }
   return callResult({ kept: 1 });
 }
@@ -751,7 +708,7 @@ async function runCallSkip(db: Db, ws: string, input: SkipInput, nowMs: number) 
 
 // ---- 텔레그램 ------------------------------------------------------------------------------------------------------
 
-type AiDeps = { doFetch: typeof fetch; sleep: (ms: number) => Promise<void>; log: Log; env: Env; peek?: Peeker };
+type AiDeps = { doFetch: typeof fetch; sleep: (ms: number) => Promise<void>; log: Log; env: Env };
 
 // Promise.allSettled 결과에서 값을 꺼낸다. 실패면 그 오류를 그대로 던진다(순서대로 꺼내면 원래 순서의 첫 실패가 나간다).
 function settledValue<T>(r: PromiseSettledResult<T>): T {
@@ -769,10 +726,7 @@ async function monthUsage(db: Db, ws: string, nowMs: number) {
   return { input, output };
 }
 
-// 생각 토큰이 max_output_tokens에 포함되므로 답 몫(TG_LIMITS.maxOutputTokens)에 생각 여유를 더해 보낸다(다른 Edge 함수와 같음).
-const TG_MAX_OUTPUT_TOKENS = TG_LIMITS.maxOutputTokens + AI_REASONING_TOKEN_HEADROOM;
-
-// 이름표 저장(TG-발언자이름 2단계). 실패해도 던지지 않는다: 소식 저장이 우선이고, 로그에는 개수와 단계 코드만 남긴다.
+// 이름표 저장(TG-발언자이름 2단계). 실패해도 던지지 않고, 로그에는 개수와 단계 코드만 남긴다.
 async function saveSenders(db: Db, ws: string, input: TelegramInput, log: Log) {
   if (input.sendersInvalid) { log("telegram_senders_dropped", { stage: "INVALID" }); return; }
   if (input.oddDropped) log("telegram_senders_name_dropped", { count: input.oddDropped });
@@ -797,148 +751,21 @@ async function runTelegramSenders(db: Db, ws: string, input: SendersInput, log: 
   return { ok: true, ...out, name_dropped: input.oddDropped };
 }
 
-// 방 정보·하루 요약 저장(TG-방날짜묶기 2단계). 소식 저장 뒤에 부른다. 실패해도 던지지 않는다: 소식은 이미 저장됐고, 로그에는 단계 코드만 남긴다.
-// touch가 실패해도 day_add는 따로 시도한다(서로 다른 표). 방 이름·아이디·요약·열기 값은 로그에 넣지 않는다.
-async function saveRoomDay(db: Db, ws: string, input: TelegramInput, batch: string, day: TgDay | null, log: Log, cumulative = false) {
-  if (input.roomInfoDropped) log("telegram_room_info_dropped", { count: input.roomInfoDropped });
-  try {
-    const r = await db.rpcObject(ROOM_TOUCH_FN, {
-      p_workspace: ws, p_room_key: input.room_key, p_room_label: input.room_label, p_chat_kind: input.chat_kind, p_chat_username: input.chat_username,
-    });
-    if (!r.ok) log("telegram_room_touch_failed", { stage: r.code });
-  } catch { log("telegram_room_touch_failed", { stage: "INTERNAL" }); }
-  if (!day) return;
-  try {
-    const part: Record<string, unknown> = { batch: cumulative ? `${CUMULATIVE_PREFIX}${batch}` : batch, first_at: new Date(input.messages[0].at).toISOString(), lines: day.lines };
-    if (day.headline) part.headline = day.headline;
-    if (input.open_ref) part.open_ref = input.open_ref;
-    const r = await db.rpcObject(ROOM_DAY_ADD_FN, { p_workspace: ws, p_room_key: input.room_key, p_day: input.day, p_part: part });
-    if (!r.ok) log("telegram_room_day_failed", { stage: r.code });
-  } catch { log("telegram_room_day_failed", { stage: "INTERNAL" }); }
-}
-
-// AI 재료용 표시 이름(읽기 전용 DB 함수 app_tg_sender_names_for_day로 조회): 손 이름(name) → "나"(is_self) → 이번 요청 senders의 name → 라벨 그대로(TG-발언자이름 결정 3, 10/27 변경).
-// 이름표 조회(그 방·그날 라벨만)가 실패하면 요청의 name으로 물러나고 소식 저장은 계속한다. 이름은 로그에 남기지 않는다(AI 입력에만).
 const cleanName = (v: unknown) => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ").trim().normalize("NFC") : "");
-// self: 기록 주인('나')의 라벨(이름표의 is_self 또는 이번 요청 senders의 self). 나한테 온 요청을 가릴 때 쓴다(FEAT-1029 ⑤).
-async function senderNames(db: Db, ws: string, input: TelegramInput, log: Log) {
-  const out = new Map<string, string>(), self = new Set<string>(), selfNames = new Set<string>();
-  const labels = new Set(input.messages.map((m) => m.sender));
-  const stored = new Map<string, { name: string; self: boolean }>();
-  try {
-    // 읽기 전용 DB 함수(service_role 전용). 표는 직접 읽지 않는다. 함수가 아직 없으면(404) 요청 이름·라벨로 물러난다.
-    const res = await db.rpc(NAMES_FN, { p_workspace: ws, p_room_key: input.room_key, p_day: input.day });
-    if (res === "missing") log("telegram_sender_names_failed", { stage: "FN_MISSING" });
-    else for (const r of res.rows) {
-      const label = typeof r.label === "string" ? r.label : "";
-      // FORGET-기본이미함 ③: 내 이름(손으로 붙인 이름)은 이번 묶음에 내 메시지가 없어도 '직접 부름' 판정에 쓴다(비교만, 남기지 않음).
-      if (r.is_self === true && cleanName(r.name)) selfNames.add([...cleanName(r.name)].slice(0, 40).join(""));
-      if (!labels.has(label)) continue;
-      stored.set(label, { name: cleanName(r.name), self: r.is_self === true });
-    }
-  } catch { log("telegram_sender_names_failed", { stage: "READ" }); }
-  const fromRequest = new Map(input.senders.map((s) => [s.label, s]));
-  for (const label of labels) {
-    const st = stored.get(label), rq = fromRequest.get(label);
-    const name = (st?.name ? [...st.name].slice(0, 40).join("") : "") || (st?.self || rq?.self ? "나" : "") || rq?.name || "";
-    if (name) out.set(label, name);
-    if (st?.self || rq?.self) self.add(label);
-  }
-  return { names: out, self, selfNames: [...selfNames] };
-}
-// FORGET-이미한일빼기: 이번 묶음에 내 메시지가 있을 때만 이 방의 처리 전 요청(최근 3일, 글 없음)을 읽어, 그 뒤 내가 답한 것을 '이미 함(저절로)'으로 옮긴다.
-// 실패해도 던지지 않는다(소식 저장 우선, 그 줄은 처리 전 그대로). 수만 로그에 남긴다.
-export async function autoDoneEarlier(db: Db, ws: string, roomKey: string, msgs: ReplyMsg[], personal: boolean, log: Log) {
-  if (!msgs.some((m) => m.self && !m.forwarded)) return;
-  try {
-    const r = await db.rpcObject(OPEN_ASKS_FN, { p_workspace: ws, p_room_key: roomKey });
-    if (!r.ok) { if (r.code !== "FN_MISSING") log("telegram_auto_done_failed", { stage: r.code }); return; }
-    const rows = Array.isArray(r.value.rows) ? r.value.rows : [];
-    const ids: string[] = [];
-    for (const row of rows as Record<string, unknown>[]) {
-      const at = typeof row?.ask_at === "string" ? Date.parse(row.ask_at) : NaN;
-      if (typeof row?.id !== "string" || typeof row?.ask_ref !== "string" || !Number.isFinite(at)) continue;
-      if (askReplied({ ref: row.ask_ref, at }, msgs, personal) === AUTO_DONE_REPLIED) ids.push(row.id);
-    }
-    if (!ids.length) return;
-    const d = await db.rpcObject(AUTO_DONE_FN, { p_workspace: ws, p_ids: ids.slice(0, 50) });
-    if (!d.ok) { log("telegram_auto_done_failed", { stage: d.code }); return; }
-    log("telegram_auto_done", { count: typeof d.value.done === "number" ? d.value.done : 0 });
-  } catch { log("telegram_auto_done_failed", { stage: "INTERNAL" }); }
-}
-// FORGET-기본이미함 ② 다른 방 답: 1:1 방 묶음에 내 메시지가 있으면, 그 방 상대가 다른 방에서 한 처리 전 요청 중
-// 내 메시지보다 앞선 것(3일 안)을 '이미 함(답장함)'으로 옮긴다. 상대는 DB가 이름표 표로 정한다(한 사람일 때만). 실패해도 던지지 않는다.
-export async function autoDoneOtherRooms(db: Db, ws: string, roomKey: string, msgs: ReplyMsg[], log: Log) {
-  if (!msgs.some((m) => m.self && !m.forwarded)) return;
-  try {
-    const r = await db.rpcObject(OPEN_ASKS_PEER_FN, { p_workspace: ws, p_room_key: roomKey });
-    if (!r.ok) { if (r.code !== "FN_MISSING") log("telegram_auto_done_failed", { stage: r.code }); return; }
-    const rows = Array.isArray(r.value.rows) ? r.value.rows : [];
-    const ids: string[] = [];
-    for (const row of rows as Record<string, unknown>[]) {
-      const at = typeof row?.ask_at === "string" ? Date.parse(row.ask_at) : NaN;
-      if (typeof row?.id === "string" && messagedAfter(at, msgs)) ids.push(row.id);
-    }
-    if (!ids.length) return;
-    const d = await db.rpcObject(AUTO_DONE_FN, { p_workspace: ws, p_ids: ids.slice(0, 50) });
-    if (!d.ok) { log("telegram_auto_done_failed", { stage: d.code }); return; }
-    log("telegram_auto_done_other_room", { count: typeof d.value.done === "number" ? d.value.done : 0 });
-  } catch { log("telegram_auto_done_failed", { stage: "INTERNAL" }); }
-}
-// 예외 방 여부·[내 일 아님] 예시 읽기(TODO-내일만). 실패해도 던지지 않는다. 예시 글은 로그에 넣지 않는다.
-async function askFilter(db: Db, ws: string, input: TelegramInput, log: Log): Promise<{ groupRoom: boolean; notMine: string[] }> {
-  try {
-    const r = await db.rpcObject(ASK_FILTER_FN, { p_workspace: ws, p_room_key: input.room_key });
-    if (!r.ok) { log("telegram_ask_filter_failed", { stage: r.code }); return { groupRoom: false, notMine: [] }; }
-    const list = Array.isArray(r.value.not_mine) ? r.value.not_mine.filter((v: unknown): v is string => typeof v === "string" && v.trim() !== "") : [];
-    return { groupRoom: r.value.group_room === true, notMine: list.slice(0, TG_LIMITS.notMine) };
-  } catch {
-    log("telegram_ask_filter_failed", { stage: "INTERNAL" });
-    return { groupRoom: false, notMine: [] };
-  }
-}
-// 그 방·그날 앞서 저장된 소식(TG-1시간수집). ok=false면 읽지 못한 것(함수 없음·실패): 그날 요약을 합쳐 쓰지 않는다. 제목·요약은 로그에 넣지 않는다.
-async function earlierItems(db: Db, ws: string, input: TelegramInput, log: Log): Promise<{ ok: boolean; items: TgEarlier[] }> {
-  try {
-    const res = await db.rpc(ROOM_DAY_CONTEXT_FN, { p_workspace: ws, p_room_key: input.room_key, p_day: input.day });
-    if (res === "missing") { log("telegram_context_failed", { stage: "FN_MISSING" }); return { ok: false, items: [] }; }
-    const items: TgEarlier[] = [];
-    for (const r of res.rows) {
-      const at = typeof r.at === "string" ? Date.parse(r.at) : NaN;
-      const summary = typeof r.summary === "string" ? r.summary.trim() : "";
-      if (!Number.isFinite(at) || !summary) continue;
-      items.push({ at, title: typeof r.title === "string" && r.title.trim() ? r.title : null, summary });
-    }
-    return { ok: true, items: items.slice(0, TG_LIMITS.earlierItems) };
-  } catch {
-    log("telegram_context_failed", { stage: "READ" });
-    return { ok: false, items: [] };
-  }
-}
 // ---- 기다리는 것(FORGETWORK ①-b, 요청 4411) --------------------------------------------------------------------------
 // 표 app_waiting_items(migration 20261216200000)에 넣는 길은 서버 함수 app_waiting_save(20261222180000) 하나다(요청 #4960): 같은 사람의 같은 약속이
-// 기다리는 중이면 새 줄 대신 그 줄의 기한·말한 날을 새로 하고, 옛 메시지·이미 닫은 약속은 다시 넣지 않는다. 판정·잠금은 모두 DB가 한다. 누가 = 약속 메시지를 보낸 사람의 이름표 열쇠(앱 스크립트 HMAC, 번호 원문 아님)와
-// 표시 이름(손 이름 → 요청 이름 → 라벨). 무엇·기한은 AI가 고른 한 줄. 원문은 넣지 않는다(출처 소식은 source_ref로 이어짐).
-// 표가 아직 없거나(DB 적용 전) 쓰기에 실패해도 소식 저장은 그대로 두고 개수만 로그에 남긴다.
-export const WAITING_TABLE = "app_waiting_items";
+// 기다리는 중이면 새 줄 대신 그 줄의 기한·말한 날을 새로 하고, 이미 닫은 약속은 다시 넣지 않는다. 판정·잠금은 모두 DB가 한다.
+// 텔레그램에서 약속을 뽑고 저절로 닫던 길은 업무 방 정리와 함께 없앴다(요청 #5420). 쌓인 텔레그램 줄은 화면의 [받음]·[됐어]로 닫는다.
+// 쓰기에 실패해도 통화 저장은 그대로 두고 개수만 로그에 남긴다.
 export const WAITING_SAVE_FN = "app_waiting_save";
-export type WaitingRow = { origin: "telegram" | "call"; who_key: string | null; who_name: string; what: string; due_day: string | null; said_day: string; said_at: string; source_ref: string };
+export type WaitingRow = { origin: "call"; who_key: string | null; who_name: string; what: string; due_day: string | null; said_day: string; said_at: string; source_ref: string };
 const WHO_KEY = /^[A-Za-z0-9_.:-]{1,80}$/;
-export function waitingRow(input: TelegramInput, p: TgPromise, feedRef: string, names: ReadonlyMap<string, string>, keyOf: ReadonlyMap<string, string>): WaitingRow | null {
-  const m = input.messages[p.quote];
-  if (!m) return null;
-  const key = keyOf.get(m.sender) ?? null;
-  const who = [...(cleanName(names.get(m.sender) ?? "") || m.sender)].slice(0, 40).join("");
-  const ref = `wait:${feedRef}`;
-  if (!who || !/^wait:(tg|call):[A-Za-z0-9_.:-]{1,190}$/.test(ref)) return null;
-  return { origin: "telegram", who_key: key && WHO_KEY.test(key) ? key : null, who_name: who, what: p.what, due_day: p.due, said_day: input.day, said_at: new Date(m.at).toISOString(), source_ref: ref };
-}
-export async function saveWaiting(db: Db, ws: string, rows: WaitingRow[], log: Log, from: "telegram" | "call" = "telegram") {
+export async function saveWaiting(db: Db, ws: string, rows: WaitingRow[], log: Log) {
   if (!rows.length) return 0;
   const r = await db.rpcObject(WAITING_SAVE_FN, { p_workspace: ws, p_rows: rows });
-  if (!r.ok) { log(`${from}_waiting_failed`, { count: rows.length, stage: r.code }); return 0; }
+  if (!r.ok) { log("call_waiting_failed", { count: rows.length, stage: r.code }); return 0; }
   const added = num(r.value.added);
-  log(`${from}_waiting_saved`, { count: added, renewed: num(r.value.renewed), skipped: num(r.value.skipped) });
+  log("call_waiting_saved", { count: added, renewed: num(r.value.renewed), skipped: num(r.value.skipped) });
   return added;
 }
 // FORGETWORK ①-b3(요청 4411, 통화 쪽): 업무 통화 분석의 '약속 후보' 중 상대가 하기로 한 것(call-analysis.ts callPromisesToMe, AI 호출 없음)을 같은 서버 함수로 넣는다.
@@ -951,231 +778,31 @@ export function callWaitingRows(ref: string, promises: CallPromise[], who: strin
   const out: WaitingRow[] = [];
   promises.forEach((p, i) => {
     const source = `wait:call:${ref}:${i + 1}`;
-    if (!/^wait:(tg|call):[A-Za-z0-9_.:-]{1,190}$/.test(source) || !p.what) return;
+    if (!/^wait:call:[A-Za-z0-9_.:-]{1,190}$/.test(source) || !p.what) return;
     out.push({ origin: "call", who_key: key && WHO_KEY.test(key) ? key : null, who_name: name, what: p.what, due_day: p.due, said_day: day, said_at: occurredAt, source_ref: source });
   });
   return out;
 }
 
-// FORGETWORK ①-b2 저절로 닫힘(요청 4411, 설계 2-2절): 이 묶음에 '나'가 아닌 보낸 사람의 이름표 열쇠가 있으면, 그 사람이 전에 한 약속 중 아직 기다리는 것(최근 20줄)을
-// 재료(w1…)로 붙여 AI가 '이번 메시지에서 해 줬다'를 함께 답하게 한다(추가 호출 0). 읽기 실패·표 없음은 빈 목록(소식 처리는 그대로).
-export type OpenWaiting = TgOpenPromise & { id: string };
-const UUID_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export async function openWaiting(db: Db, ws: string, input: TelegramInput, self: ReadonlySet<string>, log: Log): Promise<OpenWaiting[]> {
-  const labelOf = new Map<string, string>();
-  const present = new Set(input.messages.map((m) => m.sender));
-  for (const s of input.senders) {
-    if (typeof s.key !== "string" || !WHO_KEY.test(s.key) || !present.has(s.label) || self.has(s.label)) continue;
-    if (!labelOf.has(s.key)) labelOf.set(s.key, s.label);
-  }
-  if (!labelOf.size) return [];
+// 방 이름·종류·아이디만 방 표에 남긴다(글·요약 없음). 실패해도 던지지 않고 단계 코드만 — 다음 묶음이 다시 채운다(수집함보다 이 묶음이 먼저 온 새 방 포함).
+async function touchRoom(db: Db, ws: string, input: TelegramInput, log: Log) {
   try {
-    const keys = [...labelOf.keys()].slice(0, 30).map((k) => encodeURIComponent(k)).join(",");
-    const rows = await db.get(`${WAITING_TABLE}?workspace_id=eq.${ws}&status=eq.waiting&who_key=in.(${keys})&select=id,who_key,what,due_day&order=said_day.desc&limit=${TG_LIMITS.openPromises}`);
-    const out: OpenWaiting[] = [];
-    for (const r of rows) {
-      const label = typeof r.who_key === "string" ? labelOf.get(r.who_key) : undefined;
-      if (!label || typeof r.id !== "string" || !UUID_ID.test(r.id) || typeof r.what !== "string" || !r.what) continue;
-      out.push({ id: r.id, ref: `w${out.length + 1}`, sender: label, what: r.what, due: typeof r.due_day === "string" ? r.due_day : null });
-    }
-    return out;
-  } catch {
-    log("telegram_waiting_open_failed", { stage: "READ" });
-    return [];
-  }
-}
-// AI가 '왔다'고 한 줄만 '받음(저절로)'으로 옮긴다(되돌리기는 화면 몫). 아직 기다리는 줄만 고치고, 실패해도 던지지 않는다.
-export async function closeKeptWaiting(db: Db, ws: string, open: OpenWaiting[], kept: number[] | undefined, nowMs: number, log: Log) {
-  const ids = (kept ?? []).map((i) => open[i]?.id).filter((id): id is string => typeof id === "string");
-  if (!ids.length) return 0;
-  try {
-    const at = new Date(nowMs).toISOString();
-    const n = await db.patch(`${WAITING_TABLE}?workspace_id=eq.${ws}&status=eq.waiting&id=in.(${ids.join(",")})&select=id`, { status: "received", auto_closed: true, decided_at: at, updated_at: at });
-    log("telegram_waiting_auto_closed", { count: n });
-    return n;
-  } catch {
-    log("telegram_waiting_auto_close_failed", { count: ids.length });
-    return 0;
-  }
+    const r = await db.rpcObject(ROOM_TOUCH_FN, {
+      p_workspace: ws, p_room_key: input.room_key, p_room_label: input.room_label, p_chat_kind: input.chat_kind, p_chat_username: input.chat_username,
+    });
+    if (!r.ok) log("telegram_room_touch_failed", { stage: r.code });
+  } catch { log("telegram_room_touch_failed", { stage: "INTERNAL" }); }
 }
 
-// ---- 교섭 건 칸 채우기 후보(FORGETWORK ③-b, 요청 4411, 설계 3절) ---------------------------------------------------------------------
-// 표 app_bargaining_hints(migration 20261227141000)에 넣는 길은 서버 함수 app_bargaining_hints_save 하나다: 그 조직의 진행 중인 교섭 건·빈 칸인지·같은 후보인지는 DB가 정한다.
-// 여기서는 ① 후보를 찾아 볼 조직(app_bargaining_hints_ready — 기능이 꺼졌거나 함수가 없으면 빈 목록 → 지시문·답 칸을 더하지 않음, 토큰 0)
-// ② AI가 고른 줄 가운데 근거 메시지에 그 조직 이름·약칭이 실제로 적힌 것만 ③ 근거 한 줄(그 메시지 글 200자, 전화번호·메일 가림)과 함께 넘긴다.
-// 교섭 건을 쓰지 않는다 — 사람이 잊지 말기 '교섭 건에 넣을까요?'에서 [넣기]를 눌러야 들어간다. 실패해도 소식 저장은 그대로 두고 개수만 로그에 남긴다.
-export const BARGAIN_READY_FN = "app_bargaining_hints_ready";
-export const BARGAIN_SAVE_FN = "app_bargaining_hints_save";
-export async function bargainOrgs(db: Db, ws: string, orgs: LinkOption[]): Promise<LinkOption[]> {
-  if (!orgs.length) return [];
-  try {
-    const r = await db.rpcObject(BARGAIN_READY_FN, { p_workspace: ws });
-    if (!r.ok || r.value.on !== true || !Array.isArray(r.value.organization_ids)) return [];
-    const ids = new Set(r.value.organization_ids.filter((v: unknown) => typeof v === "string"));
-    return orgs.filter((o) => ids.has(o.id));
-  } catch { return []; }
-}
-const hideContacts = (v: string) => v.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "(메일)").replace(/(?:\+?\d[\d -]{7,}\d)/g, "(번호)");
-export function bargainHintRows(input: TelegramInput, found: TgBargainDate[], orgRows: Parameters<typeof tgOrgEvidenced>[1], names: ReadonlyMap<string, string>, batch: string) {
-  const rows: Record<string, string>[] = [];
-  for (const [n, f] of found.entries()) {
-    const m = input.messages[f.quote];
-    if (!m) continue;
-    // 조직 연결과 같은 규칙(ORG-근거만): 방 이름·그 메시지·보낸 이 이름에 조직 이름·약칭이 적혀 있어야 한다.
-    if (!tgOrgEvidenced(f.organization_id, orgRows, [input.room_label, `${names.get(m.sender) ?? ""} ${m.text}`].join("\n"))) continue;
-    const basis = [...hideContacts(m.text.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim())].slice(0, 200).join("");
-    if (!basis) continue;
-    rows.push({ organization_id: f.organization_id, field: f.field, day: f.day, basis, origin: "telegram", source_ref: `hint:tg:${batch}:${n + 1}` });
-  }
-  return rows;
-}
-export async function saveBargainHints(db: Db, ws: string, rows: Record<string, string>[], log: Log) {
-  if (!rows.length) return 0;
-  try {
-    const r = await db.rpcObject(BARGAIN_SAVE_FN, { p_workspace: ws, p_rows: rows });
-    if (!r.ok) { log("telegram_bargain_hint_failed", { count: rows.length, stage: r.code }); return 0; }
-    log("telegram_bargain_hint_saved", { count: num(r.value.added), skipped: num(r.value.skipped) });
-    return num(r.value.added);
-  } catch { log("telegram_bargain_hint_failed", { count: rows.length, stage: "INTERNAL" }); return 0; }
-}
-
-async function runTelegram(db: Db, ws: string, input: TelegramInput, nowMs: number, deps: AiDeps) {
-  const today = kstDay(nowMs);
+// 업무 방 묶음(요청 #5420부터 AI 없음): 보낸 사람 이름표·방 이름과 종류·뉴스방 기사 주소만 남긴다. 모두 같은 묶음이 다시 와도 같은 결과다(DB가 겹침을 건너뜀).
+async function runTelegram(db: Db, ws: string, input: TelegramInput, nowMs: number, deps: { log: Log; peek: Peeker }) {
   if (await isFamilyRoom(db, ws, input.room_key, deps.log)) throw new Fail(400, "FAMILY_ROOM");
   if (input.backfillDropped) deps.log("telegram_backfill_dropped", { count: input.backfillDropped });
-  const msgRefs = input.messages.map((m) => m.ref).sort().join(",");
-  const batch = (await sha256Hex(`${input.room_key}|${input.day}|${msgRefs}`)).slice(0, 32);
-  const prefix = `tg:${batch}:`;
-  const counts = (kept: number, failed = 0) => ({
-    // 한 방이 여러 묶음(part)으로 나뉘면 그 방의 하루 메시지 수(total)·방 수는 첫 묶음에서만 센다.
-    // 1시간마다 이어 보내는 묶음(cont)은 메시지 수(새로 온 것만)는 더하고 방 수는 다시 세지 않는다.
-    total_count: input.part === 1 ? input.total : 0, kept_count: kept, room_count: input.part === 1 && !input.cont ? 1 : 0, failed_count: failed,
-  });
-  await claimBatch(db, ws, today, "telegram", nowMs);
-  // 이름표는 소식 저장·AI와 별개로 먼저 시도한다(다시 온 묶음·글 없는 묶음에서도 같은 값이라 다시 해도 안전).
+  await claimBatch(db, ws, kstDay(nowMs), "telegram", nowMs);
   await saveSenders(db, ws, input, deps.log);
-  // 같은 묶음이 다시 오면 AI를 다시 부르지 않는다(저장 전에 먼저 확인).
-  const dup = await db.get(`app_feed_items?workspace_id=eq.${ws}&source=eq.telegram&source_ref=like.${encodeURIComponent(prefix)}*&select=source_ref&limit=1`);
-  if (dup.length) return callResult({ duplicate: true });
-  // 뉴스방(사용자가 정한 방)이면 글 속 기사 주소만 공용 기사로. 실패해도 소식 처리는 그대로(던지지 않음).
+  await touchRoom(db, ws, input, deps.log);
   try { await takeNewsRoom(db, ws, input, deps.log, deps.peek); } catch { deps.log("news_room_failed", { stage: "INTERNAL" }); }
-  // 글 있는 메시지가 없으면 AI에 보내지 않고 개수만 더한다(설계 3.2절).
-  if (!input.messages.length) {
-    await addDay(db, ws, input.day, "telegram", counts(0), nowMs);
-    return callResult();
-  }
-  const config = aiConfigFrom(deps.env, { keyName: KEY_NAME, model: DEFAULT_MODEL, priceIn: DEFAULT_PRICE_IN_KRW_PER_MTOK, priceOut: DEFAULT_PRICE_OUT_KRW_PER_MTOK });
-  if (!config) throw new Fail(503, "AI_NOT_CONFIGURED");
-  // 서로 상관없는 읽기 6개는 함께 보낸다(S54-16). 판정 순서는 그대로: 한 달 한도를 먼저 보고, 그다음 실패를 원래 순서대로 낸다.
-  const settled = await Promise.allSettled([
-    monthUsage(db, ws, nowMs),
-    readOrgs(db, ws),
-    db.get(`app_spaces?workspace_id=eq.${ws}&deleted_at=is.null&select=id,name,parent_id,status,metadata&order=sort_order.asc,created_at.asc&limit=500`),
-    senderNames(db, ws, input, deps.log),
-    earlierItems(db, ws, input, deps.log),
-    askFilter(db, ws, input, deps.log),
-  ] as const);
-  const used = settledValue(settled[0]);
-  if (estimateKrw(used.input, used.output, config.price) >= MONTHLY_LIMIT_KRW) throw new Fail(429, "AI_MONTHLY_LIMIT");
-  const orgRows = settledValue(settled[1]);
-  const orgs = organizationOptions(orgRows);
-  const projects = projectOptions(settledValue(settled[2]));
-  // 한 방·하루가 여러 묶음이면(둘째 묶음부터, 또는 보낸 메시지가 하루 전체보다 적을 때) 요약을 그 묶음 몫으로 쓰게 한다(설계 3.2절).
-  const { names, self } = settledValue(settled[3]);
-  const earlier = settledValue(settled[4]);
-  const filter = settledValue(settled[5]);
-  const open = await openWaiting(db, ws, input, self, deps.log);
-  const partial = input.part > 1 || input.cont || input.total > input.messages.length;
-  const baseMaterial = telegramMaterial(input.day, input.room_label, input.messages, orgs, projects, partial, names, earlier.items, self, input.chat_kind, filter.notMine, open);
-  // FORGETWORK ③-b: 진행 중인 교섭 건이 있는 조직이 이 묶음 목록에 있을 때만 '교섭 날짜' 답 칸을 더한다(같은 호출, 없으면 지시문·재료 그대로).
-  const bargainAt = await bargainOrgs(db, ws, orgs);
-  const material = bargainAt.length ? `${baseMaterial}\n교섭 날짜를 볼 조직: ${bargainAt.map((o) => o.ref).join(", ")}` : baseMaterial;
-  // 부르기 전에 횟수를 먼저 센다(ai-assist와 같음).
-  await addDay(db, ws, today, "telegram", { ai_requests: 1 }, nowMs);
-  const result = await callOpenAi({ doFetch: deps.doFetch, sleep: deps.sleep, log: deps.log }, config.key, {
-    model: config.model,
-    store: false,
-    max_output_tokens: TG_MAX_OUTPUT_TOKENS,
-    input: [
-      { role: "developer", content: bargainAt.length ? `${TELEGRAM_INSTRUCTIONS}\n${TELEGRAM_BARGAIN_INSTRUCTIONS}` : TELEGRAM_INSTRUCTIONS },
-      { role: "user", content: material },
-    ],
-    text: { format: { type: "json_schema", name: "telegram_feed", strict: true, schema: bargainAt.length ? TELEGRAM_SCHEMA_BARGAIN : TELEGRAM_SCHEMA } },
-  }, { url: OPENAI_URL, timeoutMs: OPENAI_TIMEOUT_MS, retryDelayMs: RETRY_DELAY_MS, maxResponseBytes: OPENAI_RESPONSE_BYTES });
-  const usage = result.ok ? result.usage : result.charged ? { input: [...material].length * 2, output: TG_MAX_OUTPUT_TOKENS } : { input: 0, output: 0 };
-  if (usage.input || usage.output) {
-    try { await addDay(db, ws, today, "telegram", { ai_input_tokens: tokenCount(usage.input), ai_output_tokens: tokenCount(usage.output) }, nowMs); }
-    catch { deps.log("usage_record_failed"); }
-    await recordAiEvent(db, ws, today, config.model, usage, deps.log);
-  }
-  const text = result.ok ? outputText(result.raw) : null;
-  const parsedAi = result.ok ? parseTelegram(text, input.messages.length, orgs, projects, (i) => self.has(input.messages[i].sender), open.length) : null;
-  if (!parsedAi) {
-    // 실패하면 아무것도 저장하지 않는다(설계 3.2절). 앱 스크립트가 다시 보낸다. 3번째 실패면 판정 실패로 센다.
-    const code = result.ok ? "AI_INVALID_RESPONSE" : result.code.toUpperCase();
-    // 로그에는 단계 코드만 남긴다. 생각 토큰 소진(incomplete)이면 따로 알아볼 수 있게 한다.
-    const stage = result.ok && isIncomplete(result.raw) ? "AI_INCOMPLETE" : code;
-    deps.log("telegram_ai_failed", { stage });
-    if (input.attempt >= 3) await addDay(db, ws, input.day, "telegram", counts(0, 1), nowMs);
-    throw new Fail(result.ok ? 502 : result.code === "ai_timeout" ? 504 : 503, code);
-  }
-  const items = parsedAi.items;
-  if (parsedAi.dropped || parsedAi.unlinked) deps.log("telegram_items_adjusted", { dropped: parsedAi.dropped, unlinked: parsedAi.unlinked });
-  if (parsedAi.askDropped) deps.log("telegram_ask_dropped", { count: parsedAi.askDropped });
-  // S67-47 ORG-근거만: 근거 글에 이름·약칭이 없는 AI 조직 추천은 비운다(개수만 기록).
-  let orgDropped = 0;
-  for (const item of items) {
-    if (!item.organization_id) continue;
-    const evidence = [input.room_label, ...item.refs.map((i) => `${names.get(input.messages[i].sender) ?? ""} ${input.messages[i].text}`)].join("\n");
-    if (!tgOrgEvidenced(item.organization_id, orgRows, evidence)) { item.organization_id = null; orgDropped++; }
-  }
-  if (orgDropped) deps.log("telegram_org_unevidenced", { count: orgDropped });
-  let kept = 0, groupAsksSkipped = 0, asksFound = 0;
-  const waiting: WaitingRow[] = [];
-  const keyOf = new Map(input.senders.filter((x) => typeof x.key === "string").map((x) => [x.label, x.key as string]));
-  // FORGET-이미한일빼기: 내가 보낸 메시지인지는 이름표의 '나'(self)로만 본다. 1:1 방이면 요청 뒤 6시간 안 내 메시지도 답으로 본다(replied.ts).
-  const replyMsgs: ReplyMsg[] = input.messages.map((m) => ({ ref: m.ref, at: m.at, self: self.has(m.sender), reply_to: m.reply_to, forwarded: m.forwarded }));
-  const personal = input.chat_kind === "user";
-  // 단체방 전체에게 한 부탁(to=all)은 기본으로 뺀다. 개인 대화방이거나 사용자가 설정한 예외 방이면 남긴다(TODO-내일만 결정 4).
-  const allowAll = input.chat_kind === "user" || filter.groupRoom;
-  const judged = new Date(nowMs).toISOString();
-  for (const [n, item] of items.entries()) {
-    const first = input.messages[item.refs[0]];
-    const raw = capBytes(rawLines(input.messages, item.refs), RAW_TEXT_BYTES);
-    const r = await db.insert("app_feed_items", {
-      workspace_id: ws, source: "telegram", day: input.day, occurred_at: new Date(first.at).toISOString(),
-      room_key: input.room_key, room_label: input.room_label, title: item.title, summary: item.summary, points: [],
-      speaker_split: false, raw_text: raw || null, raw_count: item.refs.length,
-      organization_id: item.organization_id, suggested_project_id: item.suggested_project_id,
-      source_ref: `${prefix}${n + 1}`, drive_url: null, model: config.model, judged_at: judged,
-    });
-    if (r === "ok") {
-      kept++;
-      if (item.ask && item.ask.to === "all" && !allowAll) groupAsksSkipped++;
-      else if (item.ask) asksFound++; // FORGETWORK: 후보로 넣지 않고 개수만(글·이름·번호 없음)
-      // FORGETWORK ①-b: 상대가 나에게 한 약속은 '기다리는 것' 한 줄로(저장된 소식마다 하나, 같은 소식이면 다시 넣지 않음).
-      const w = item.promise ? waitingRow(input, item.promise, `${prefix}${n + 1}`, names, keyOf) : null;
-      if (w) waiting.push(w);
-    }
-  }
-  await addDay(db, ws, input.day, "telegram", counts(kept), nowMs);
-  // 소식이 실제로 저장된 방·날만 방 정보와 요약을 남긴다(DB 함수도 소식이 있어야 받는다).
-  // 앞서 모인 소식을 읽었으면(없어서 빈 목록이어도) 그날 요약은 그때까지 모인 소식 전체로 쓴 것이다(c- 묶음).
-  if (kept > 0) await saveRoomDay(db, ws, input, batch, parsedAi.day, deps.log, earlier.ok);
-  if (groupAsksSkipped) deps.log("telegram_ask_group_skipped", { count: groupAsksSkipped });
-  // 앞 묶음에서 올린 이 방의 처리 전 요청 중 이번 묶음에서 내가 답한 것(새로 넣기 전에 — 새 줄은 위에서 이미 판정함).
-  await autoDoneEarlier(db, ws, input.room_key, replyMsgs, personal, deps.log);
-  if (personal) await autoDoneOtherRooms(db, ws, input.room_key, replyMsgs, deps.log);
-  if (asksFound) deps.log("telegram_ask_not_saved", { count: asksFound });
-  if (parsedAi.promiseDropped) deps.log("telegram_promise_dropped", { count: parsedAi.promiseDropped });
-  // 먼저 '왔다'고 한 옛 약속을 닫고, 그다음 새 약속을 넣는다(거꾸로면 받은 뒤 새로 한 같은 약속이 옛 줄에 합쳐진 채 함께 닫힌다).
-  await closeKeptWaiting(db, ws, open, parsedAi.kept, nowMs, deps.log);
-  await saveWaiting(db, ws, waiting, deps.log);
-  if (bargainAt.length) {
-    const found = parseBargainDates(text, input.messages.length, orgs, new Set(bargainAt.map((o) => o.id)), input.day);
-    await saveBargainHints(db, ws, bargainHintRows(input, found, orgRows, names, batch), deps.log);
-  }
-  return callResult({ kept });
+  return callResult();
 }
 
 // ---- 가족 1명 잊지 말기(FAMILY-잊지말기 3단계) ----------------------------------------------------------------------
@@ -1435,7 +1062,7 @@ function makePeeker(doFetch: typeof fetch, sleep: (ms: number) => Promise<void>,
 
 // 채널 스크랩은 공용 기사(app_news_articles, origin 'tg_scrap' — 공용 읽기 정책에서 빠져 운영자만 봄) 한 줄로 넣는다(service_role, 대기 줄 칸만).
 // 같은 주소가 이미 있으면(사이트·뉴스방 수집분 포함) 그대로 둔다. 표를 못 쓰면 503 — 앱 스크립트가 같은 묶음을 다시 보낸다.
-async function runScrap(db: Db, items: ScrapItem[], nowMs: number, log: Log, peek?: Peeker) {
+async function runScrap(db: Db, items: ScrapItem[], nowMs: number, log: Log, peek: Peeker) {
   const fresh: PeekRow[] = [];
   let inserted = 0, duplicate = 0, rejected = 0;
   const seen = new Set<string>();
@@ -1464,7 +1091,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 // (몸통의 chat_kind는 '그룹·채널이 아니면 부르지도 않음'으로 좁히는 데만 쓴다). 공용 표에는 주소(url·url_key)만 간다 —
 // 메시지 글·방 이름·방 키·보낸 사람·시각은 함수 인자에도 넣지 않는다(방 키는 판정용 인자일 뿐 저장 칸이 없다).
 // 업무 문서·대화방 초대·단축 주소·내부 주소는 함수가 버린다(여기서도 열린 주소 규칙 openArticleUrl을 먼저 지난 것만 보낸다).
-// 실패해도 텔레그램 소식 처리는 그대로 이어 간다(로그에는 단계 코드·개수만).
+// 실패해도 묶음 받기는 성공으로 둔다(로그에는 단계 코드·개수만).
 export const NEWS_ROOM_FN = "app_news_room_take";
 export const NEWS_ROOM_CHUNK = 50;
 export const NEWS_ROOM_MAX = 200;
@@ -1618,7 +1245,7 @@ export function createCollectorFeedHandler(deps: CollectorFeedDeps) {
       const ws = await workspaceId(db, action === "telegram" ? "telegram" : "calls");
       const out = action === "call" ? await runCall(db, ws, input as CallInput, nowMs, familyDeps)
         : action === "call_skip" ? await runCallSkip(db, ws, input as SkipInput, nowMs)
-        : await runTelegram(db, ws, input as TelegramInput, nowMs, { doFetch, sleep, log, env: deps.env, peek });
+        : await runTelegram(db, ws, input as TelegramInput, nowMs, { log, peek });
       return json(out);
     } catch (e) {
       if (e instanceof Fail) {
