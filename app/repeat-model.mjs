@@ -30,7 +30,7 @@ export const CADENCES = Object.freeze([
 // WEEKDAY_NAMES·서버 weekdays 값은 월=1 … 일=7(저장 모양, 바꾸지 않음). 화면에 한 주를 늘어놓는 순서는 아래 VIEW_ISO_ORDER 한 곳이다.
 export const WEEKDAY_NAMES = Object.freeze(['월', '화', '수', '목', '금', '토', '일']);
 export const FIELD_KEYS = Object.freeze(['number_unit', 'minutes', 'memo']);
-export const FIELD_NAMES = Object.freeze({number_unit: '숫자', minutes: '시간', memo: '메모'});
+export const FIELD_NAMES = Object.freeze({number_unit: '숫자', minutes: '시간', memo: '내용'});
 export const NAME_MAX = 20, MEMO_MAX = 100, UNIT_MAX = 6, FIELDS_MAX = 2;
 export const STAT_DAYS = 400; // 연속·최근 숫자를 셀 때 읽는 기간(설계 3절: 한 것 하나당 많아야 400줄)
 
