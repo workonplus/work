@@ -140,6 +140,11 @@ test.describe('PC 1280',()=>{
     await win.locator('.ed-window-close').click();await expect(win).toHaveCount(0);
     await page.locator('#documentList [data-lu-nr-back]').click();
     await expect(page.locator('#libraryView')).toBeVisible();await expect(noteRow(page,N1)).toBeVisible();
+    // 읽기를 닫자마자(같은 순간) F2를 눌러도 이름 칸이 바로 닫히지 않는다(닫힘이 한 박자 늦게 줄로 초점을 옮기던 것).
+    await noteRow(page,N1).click();await expect(page.locator('#documentList [data-lu-nr-back]')).toBeVisible();
+    await page.evaluate(id=>{document.querySelector('#documentList [data-lu-nr-back]').click();const row=document.querySelector(`#documentList .lu-row[data-lu-note="${id}"]`);row.focus();row.dispatchEvent(new KeyboardEvent('keydown',{key:'F2',bubbles:true,cancelable:true}))},N1);
+    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+    await expect(noteRow(page,N1).locator('.lu-rename-input')).toBeFocused();await page.keyboard.press('Escape');await expect(noteRow(page,N1).locator('.lu-rename-input')).toHaveCount(0);
     // 이름 바꾸기: F2 → 입력칸 → Enter. 노트 제목만 판 확인으로 고친다.
     await noteRow(page,N1).focus();await page.keyboard.press('F2');
     const input=noteRow(page,N1).locator('.lu-rename-input');await expect(input).toBeFocused();
