@@ -8,23 +8,20 @@
 //   ③ 첨부 줄(파일 수·크기)의 되돌리기는 첨부 [삭제] 서버 길(document-actions trash-file) → app_mcp_attach_undone(일반 로그인만).
 //   허용 확인은 DB 문지기가 한다 — 칸을 그리는 것은 편의다. 쓰기 칸 자료를 못 읽으면(DB 적용 전 등) 쓰기 칸만 없다.
 // - 기기에는 아무것도 남기지 않는다(모두 서버 저장).
-import {settingsState, toolLabel, statusLabel, monthStartIso, COUNT_CAP, countText, READ_AREAS, AREA_COLUMNS, READ_AREA_COLUMNS, shownAreas, writeLabel, writeChars, undoError, isAttachRow, attachDone, isExtRow, isLifeRow} from './mcp-read-model.mjs';
+import {settingsState, toolLabel, statusLabel, monthStartIso, COUNT_CAP, countText, READ_AREAS, AREA_COLUMNS, READ_AREA_COLUMNS, shownAreas, writeLabel, writeChars, undoError, isAttachRow, attachDone} from './mcp-read-model.mjs';
 import {myFeatures} from './my-features.js';
 import {formatSeoulTime} from './meeting-time.js';
 import {waitHtml, failHtml} from './wait-state.js';
 import {askConfirm} from './small-notice.js';
+import {canUndo, confirmUndo, runUndo} from './mcp-write-undo.js';
+import {otherClients, exceptFilter} from './ai-clients-model.mjs';
 import {groupHtml, switchRow, infoRow, foldRow, actionRow, noteHtml} from './settings-list.mjs';
 import {readRows} from './page-reads.mjs';
 
 const SETTINGS = '/rest/v1/app_mcp_settings';
+const CLIENTS = '/rest/v1/app_mcp_clients';
 const LOG = '/rest/v1/app_mcp_read_log';
 const WLOG = '/rest/v1/app_mcp_write_log';
-const UNDO = '/rest/v1/rpc/app_mcp_write_undo';
-// MCX 열기: 원장·통화·가족 줄 되돌리기(일반 로그인만 통과). 원장은 지우지 않고 '거둠'·'대체 풀기'.
-const UNDO_EXT = '/rest/v1/rpc/app_mcp_write_undo_ext';
-// ③ 첨부 되돌리기: 기존 첨부 [삭제] 서버 길(document-actions trash-file — 그 노트에서 떼고 이 앱 파일이면 Drive 휴지통)을 부른 뒤 되돌림 표시.
-const FILE_TRASH = '/functions/v1/document-actions';
-const ATTACH_UNDONE = '/rest/v1/rpc/app_mcp_attach_undone';
 const WFIELDS = 'id,called_at,kind,action,chars_before,chars_after,undone_at';
 const WRECENT = 20;
 const RECENT = 10;
@@ -38,6 +35,9 @@ export function mountMcpReadSettings(host, {rt = window.KPTURuntime, now = () =>
   let write = null, writes = null, writesFailed = false;
   // features: 서버 허용 표의 기능 이름(텔레그램 수집함 줄·쓰기 칸을 그릴지). 설정 행과 함께 받아 한 번에 그린다.
   let features = [];
+  // 다른 AI 연결(ChatGPT·Gemini 등 — 같은 장 아래 ai-clients-settings.js가 그린다)의 기록은 이 칸에 섞지 않는다: 그 연결의 짧은 이름만 받아 기록 읽기에서 뺀다.
+  // 못 읽으면 빼지 않는다(전과 같은 모양). 텔레그램 봇·사진 연결 줄은 전과 같이 그대로 보인다.
+  let except = '';
 
   // 장 안: 연결 켜기 스위치 / 이번 달 읽은 횟수 / 읽을 영역 스위치 다섯 / 읽지 않는 것 한 줄 / 최근 읽은 기록 ›(접기) / 따로 떨어진 묶음의 모든 연결 끊기(빨간 글자).
   function render() {
@@ -113,35 +113,12 @@ export function mountMcpReadSettings(host, {rt = window.KPTURuntime, now = () =>
       const id = undoBtn.getAttribute('data-mw-undo');
       if (busy || !write || !id) return;
       const row = (writes || []).find(r => r.id === id);
-      const attach = isAttachRow(row);
-      if (attach && !attachDone(row)) return;
-      // 업무 자료에 바로 올린 줄(kind document)은 노트에서 떼는 것이 아니라 자료를 휴지통으로 보낸다(app_mcp_write_undo_ext).
-      const doc = row?.kind === 'document';
-      // 식사·식물 기록(설계 16절)도 같은 되돌리기 함수가 기록·사진을 함께 뗀다.
-      const life = isLifeRow(row);
-      if (!(await askConfirm(undoBtn, doc
-        ? {text: 'Claude가 올린 자료를 휴지통으로 옮길까요?', note: '휴지통에서 되살릴 수 있어요.', ok: '되돌리기'}
-        : life
-        ? {text: `Claude가 올린 ${row.kind === 'habit' ? '식사' : '식물'} 기록을 되돌릴까요?`, note: '올린 기록과 사진이 앱에서 빠져요. 전부터 있던 기록·사진은 그대로예요.', ok: '되돌리기'}
-        : attach
-        ? {text: 'Claude가 붙인 파일을 뺄까요?', note: '노트에서 떼고 파일은 Drive 휴지통으로 가요(30일 안에 되살릴 수 있어요).', ok: '되돌리기'}
-        : row?.kind === 'ledger'
-          ? {text: 'Claude가 한 이 원장 일을 되돌릴까요?', note: '원장은 삭제하지 않아요. 더한 기록은 거둠으로, 대체는 옛 기록을 다시 살려요.', ok: '되돌리기'}
-          : {text: 'Claude가 한 이 일을 되돌릴까요?', note: '새로 쓴 노트·잊지 말기는 휴지통으로, 수정한 글은 수정 전으로 돌아가요.', ok: '되돌리기'}))) return;
+      // 되돌리기 확인 글·서버 길은 다른 AI 묶음과 같이 쓰는 한 곳(mcp-write-undo.js)에 있다.
+      if (!canUndo(row)) return;
+      if (!(await confirmUndo(undoBtn, row, 'Claude'))) return;
       busy = true; error = ''; render();
       try {
-        if (attach && !isExtRow(row)) {
-          // 파일마다 첨부 [삭제] 길로 떼기(이미 빠졌으면 그 거절은 넘어감) → 서버가 '더는 안 붙어 있음'을 확인하고 되돌림 표시.
-          for (const f of row.files) {
-            try { await rt.api(FILE_TRASH, {method: 'POST', body: {action: 'trash-file', target: 'note', id: row.target_id, drive_file_id: f.drive_file_id}, refreshSession: false, singleFlight: false}); }
-            catch { /* 이미 뗀 파일 — 아래 확인이 판정한다 */ }
-          }
-          await rt.api(ATTACH_UNDONE, {method: 'POST', body: {p_log_id: id}, singleFlight: false});
-        } else {
-          const done = await rt.api(isExtRow(row) ? UNDO_EXT : UNDO, {method: 'POST', body: {p_log_id: id}, singleFlight: false});
-          // 일기에서 뗀 식사 사진의 Drive 파일은 일기 사진 [빼기]와 같은 길로 Drive 휴지통에(다른 기록이 쓰면 서버가 남긴다, 실패해도 되돌리기는 된 것).
-          if (life && row.kind === 'habit' && done?.photos?.length) void import('./diary-data.js').then(m => m.pruneDiaryPhotos(done.photos, {rt})).catch(() => {});
-        }
+        await runUndo(rt, row);
       } catch (err) { error = undoError(err); }
       busy = false;
       await loadWrites();
@@ -149,7 +126,9 @@ export function mountMcpReadSettings(host, {rt = window.KPTURuntime, now = () =>
     }
     const btn = e.target.closest?.('[data-mr-revoke]');
     if (!btn || busy || !settings) return;
-    if (!(await askConfirm(btn, {text: '지금까지 맺은 Claude 연결을 모두 끊을까요?', note: '다시 쓰려면 claude.ai에서 다시 연결해야 해요.', ok: '끊기', danger: true}))) return;
+    if (!(await askConfirm(btn, except
+      ? {text: '지금까지 맺은 AI 연결을 모두 끊을까요?', note: 'Claude와 아래 다른 AI 연결이 모두 끊겨요. 다시 쓰려면 각 AI에서 다시 연결해야 해요.', ok: '끊기', danger: true}
+      : {text: '지금까지 맺은 Claude 연결을 모두 끊을까요?', note: '다시 쓰려면 claude.ai에서 다시 연결해야 해요.', ok: '끊기', danger: true}))) return;
     busy = true; error = ''; render();
     try { await patch({revoked_before: now().toISOString()}); } catch { error = '끊지 못했어요. 잠시 뒤 다시 해 주세요.'; }
     busy = false; render();
@@ -159,8 +138,8 @@ export function mountMcpReadSettings(host, {rt = window.KPTURuntime, now = () =>
     logFailed = false; recent = null; render();
     try {
       const [rows, ids] = await Promise.all([
-        rt.api(`${LOG}?select=called_at,tool,status,result_count&order=called_at.desc&limit=${RECENT}`, {singleFlight: false}),
-        readRows(rt, `${LOG}?select=id&called_at=gte.${encodeURIComponent(monthStartIso(now()))}&order=id.asc`, {options: {singleFlight: false}, max: COUNT_CAP, soft: true}),
+        rt.api(`${LOG}?select=called_at,tool,status,result_count${except}&order=called_at.desc&limit=${RECENT}`, {singleFlight: false}),
+        readRows(rt, `${LOG}?select=id&called_at=gte.${encodeURIComponent(monthStartIso(now()))}${except}&order=id.asc`, {options: {singleFlight: false}, max: COUNT_CAP, soft: true}),
       ]);
       recent = Array.isArray(rows) ? rows : [];
       month = ids.length;
@@ -171,7 +150,7 @@ export function mountMcpReadSettings(host, {rt = window.KPTURuntime, now = () =>
   async function loadWrites() {
     writesFailed = false; writes = null; render();
     try {
-      const list = fields => rt.api(`${WLOG}?select=${fields}&action=neq.read&order=called_at.desc&limit=${WRECENT}`, {singleFlight: false});
+      const list = fields => rt.api(`${WLOG}?select=${fields}&action=neq.read${except}&order=called_at.desc&limit=${WRECENT}`, {singleFlight: false});
       // ③ 첨부 칸(files·file_bytes·target_id)이 아직 없으면(DB 적용 전) 1판 칸만 읽는다.
       let rows;
       try { rows = await list(`${WFIELDS},target_id,files,file_bytes`); } catch { rows = await list(WFIELDS); }
@@ -197,10 +176,12 @@ export function mountMcpReadSettings(host, {rt = window.KPTURuntime, now = () =>
         // 기능 목록은 못 읽어도 빈 목록(텔레그램 줄·쓰기 칸 없음) — 나머지는 그대로 그린다.
         // 늦게 생기는 영역 칸(저장한 글 — DB 20261228100000)이 아직 없으면 그 칸을 뺀 모양으로 한 번 더 읽는다(그 줄만 안 그림, 설계 18절).
         const readRow = cols => rt.api(`${SETTINGS}?select=workspace_id,enabled,revoked_before,${cols.join(',')}&limit=1`, {singleFlight: false});
-        const [list, rows] = await Promise.all([
+        const [list, rows, others] = await Promise.all([
           myFeatures(rt).catch(() => []),
           readRow(READ_AREA_COLUMNS).catch(() => readRow(AREA_COLUMNS)),
+          rt.api(`${CLIENTS}?kind=eq.general&client_key=neq.claude&select=client_id,client_key,name,redirect_uri,kind&limit=10`, {singleFlight: false}).catch(() => []),
         ]);
+        except = exceptFilter(otherClients(others).map(c => c.key));
         const w = settingsState(rows) ? await loadWrite(list) : null;
         settings = settingsState(rows);
         features = Array.isArray(list) ? list : [];

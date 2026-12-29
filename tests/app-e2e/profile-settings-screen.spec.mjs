@@ -103,7 +103,7 @@ for (const width of [390, 1280]) test(`첫 화면은 묶음별 한 줄 메뉴만
   const state = await boot(page);
   const r = root(page);
   await expect(r.locator('.sl-group-title')).toHaveText(['앱', '자료', '소식']); // NAV-프로필안수집: 통화·텔레그램 기능이 있는 사람은 '소식' 묶음(profile-holds-feeds.spec.mjs)
-  await expect(r.locator('[data-ps-open]')).toHaveText([/이름\s*처음 이름/, /홈 칸.*켜짐/, /글쓰기 손잡이.*양쪽/, /알림 설정.*폰 없음 · 조용한 시간 22–07/, /내 기록 백업.*마지막 11\/20/, /구글 드라이브.*WORK ON\+ 폴더/, /Claude 연결.*꺼짐/, /계정/, /사용 현황/]);
+  await expect(r.locator('[data-ps-open]')).toHaveText([/이름\s*처음 이름/, /홈 칸.*켜짐/, /글쓰기 손잡이.*양쪽/, /알림 설정.*폰 없음 · 조용한 시간 22–07/, /내 기록 백업.*마지막 11\/20/, /구글 드라이브.*WORK ON\+ 폴더/, /AI 연결.*꺼짐/, /계정/, /사용 현황/]);
   // 첫 화면에 입력칸·스위치·큰 단추가 없다(한 줄 메뉴만).
   await expect(page.locator('#profileView :is(input, button.primary, .save-row):visible')).toHaveCount(0);
   await expect(page.locator('#psSave, #profileView .save-row')).toHaveCount(0);
@@ -133,7 +133,7 @@ for (const width of [390, 1280]) test(`첫 화면은 묶음별 한 줄 메뉴만
 });
 
 // 12/28 '내 프로필도 느려': 줄은 요약(알림·백업·드라이브 …)을 기다리지 않고 곧바로 다 그린다. 요약은 오는 대로 그 줄 오른쪽에만 채우고 줄 수·차례·자리는 바뀌지 않는다(AGENTS.md 4절).
-const LABELS = ['이름', '홈 칸', '글쓰기 손잡이', '알림 설정', '내 기록 백업', '구글 드라이브', 'Claude 연결', '계정', '사용 현황'];
+const LABELS = ['이름', '홈 칸', '글쓰기 손잡이', '알림 설정', '내 기록 백업', '구글 드라이브', 'AI 연결', '계정', '사용 현황'];
 const watchRoot = page => page.addInitScript(() => {
   window.__rootShots = [];
   const t = setInterval(() => {
@@ -164,7 +164,7 @@ for (const width of [412, 1280]) test(`내 프로필은 요약 답이 하나도 
   const spots = () => rows.evaluateAll(list => list.map(el => [Math.round(el.getBoundingClientRect().top + scrollY), Math.round(el.getBoundingClientRect().height)]));
   const before = await spots();
   free = true; held.forEach(release => release());
-  await expect(rows).toHaveText([/이름\s*처음 이름/, /홈 칸.*켜짐/, /글쓰기 손잡이.*양쪽/, /알림 설정.*폰 없음 · 조용한 시간 22–07/, /내 기록 백업.*마지막 11\/20/, /구글 드라이브.*WORK ON\+ 폴더/, /Claude 연결.*꺼짐/, /계정/, /사용 현황/]);
+  await expect(rows).toHaveText([/이름\s*처음 이름/, /홈 칸.*켜짐/, /글쓰기 손잡이.*양쪽/, /알림 설정.*폰 없음 · 조용한 시간 22–07/, /내 기록 백업.*마지막 11\/20/, /구글 드라이브.*WORK ON\+ 폴더/, /AI 연결.*꺼짐/, /계정/, /사용 현황/]);
   expect(await rows.nth(3).evaluate(el => el === window.__pushRow)).toBe(true); // 줄을 갈아 끼우지 않았다(누르는 중인 누름을 놓치지 않게)
   const shots = await page.evaluate(() => window.__rootShots);
   expect(shots.map(s => s.map(r => r[0]))).toEqual(shots.map(() => LABELS));

@@ -94,7 +94,7 @@ for (const width of [412, 884, 1280]) test(`칸: 꺼짐·최근 기록·이번 �
   await openProfile(page);
   const p = panel(page);
   await expect(p).toBeVisible({timeout: 15000});
-  await expect(page.locator('#profileView [data-ps-page="mcp"] .sl-page-title')).toHaveText('Claude 연결');
+  await expect(page.locator('#profileView [data-ps-page="mcp"] .sl-page-title')).toHaveText('AI 연결');
   await expect(p.locator('[data-mr-enabled]')).not.toBeChecked();
   await expect(p.locator('[data-mr-month]')).toHaveText('42번');
   await expect(p.locator('.mr-log li')).toHaveCount(3);
@@ -426,13 +426,13 @@ test('쓰기 칸(MCX 열기): 원장 대체 줄은 이름이 보이고, 되돌�
 });
 
 // UI-반복단추줄이기(2026-11-28 14:03 사용자 캡처 '최근 Claude가 수정한 것 없음 ⌄' → 펼치면 '없음'이 칸 밖 왼쪽에 한 번 더):
-// 비어 있으면 펼치기 없이 '이름 · 없음' 한 줄. '최근 읽은 기록'도 같은 모양. 장 제목은 'Claude 연결'.
+// 비어 있으면 펼치기 없이 '이름 · 없음' 한 줄. '최근 읽은 기록'도 같은 모양. 장 제목은 'AI 연결'(2026-12-29, 다른 AI 연결이 같은 장에 들어옴).
 for (const width of [412, 1280]) test(`빈 기록: '최근 Claude가 수정한 것'·'최근 읽은 기록'은 펼치기 없이 '없음' 한 번 (${width}px)`, async ({page}) => {
   await page.setViewportSize({width, height: 900});
   const state = await boot(page, {row: {...ROW, enabled: true, write_enabled: true}, features: ['mcp_write'], writes: [], logs: []});
   await openProfile(page);
   const p = panel(page);
-  await expect(page.locator('#profileView [data-ps-page="mcp"] .sl-page-title')).toHaveText('Claude 연결');
+  await expect(page.locator('#profileView [data-ps-page="mcp"] .sl-page-title')).toHaveText('AI 연결');
   await expect(p.locator('[data-mr-enabled]')).toHaveAttribute('aria-label', 'Claude 연결 켜기', {timeout: 15000});
   for (const [key, label] of [['data-mw-log', '최근 Claude가 수정한 것'], ['data-mr-log', '최근 읽은 기록']]) {
     const row = p.locator(`[${key}]`);
