@@ -203,7 +203,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
       + `<span class="lw-pic">${locked ? shapeHtml('', null) : picHtml(note)}</span><span class="lw-name"><span class="lw-t">${esc(name)}</span></span>`
       + (line.length ? `<span class="lw-line">${color?.css ? dotHtml(color.css) : ''}${lineHtml(line, valueOf('브랜드'))}</span>` : '') + more.map(v => `<span class="lw-note">${esc(v)}</span>`).join('') + '</button>'
       + (edit && !past ? `<div class="lw-set"><span class="lw-conds" role="group" aria-label="${esc(name)} 상태">${CONDITIONS.map(c => chip(c, c === condNow)).join('')}${chip(FAVORITE, fav)}</span>`
-        + (note.doc ? (memo.trim() ? `<span class="lw-memo-read">${esc(memo)}</span>` : '') : `<textarea class="lw-memo-in" data-lw-memo-in="${id}" rows="1" placeholder="메모" aria-label="${esc(name)} 메모" data-autogrow>${esc(memo)}</textarea>`) + '</div>' : '') + '</div>';
+        + (note.doc ? (memo.trim() ? `<span class="lw-memo-read">${esc(memo)}</span>` : '') : `<textarea class="lw-memo-in" data-lw-memo-in="${id}" rows="1" placeholder="내용" aria-label="${esc(name)} 내용" data-autogrow>${esc(memo)}</textarea>`) + '</div>' : '') + '</div>';
   }
   function headHtml(shown) {
     const r = root(), worn = S.tab === 'outfit', plain = S.tab === 'style', all = clothCount(), chips = S.tab === 'cloth' && r && S.notes.length ? kindChips({rootId: r.id, folders: S.folders, notes: S.notes, folderOf, past: false}) : [], gone = chips.length && !S.past ? listOf(true).length : 0;
@@ -347,7 +347,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     const kinds = kindChoices(r.id, S.folders), kindId = kindFolderOf(note)?.id || '';
     const sizes = measureNames(kindFolderOf(note)?.name).map(n => propNamed(props, n, 'number')).filter(Boolean), fit = propNamed(props, FIT, 'select');
     const memo = String(note.raw_text || '');
-    const memoHtml = note.doc ? (memo.trim() ? fieldRow('메모', `<span class="lw-memo-read">${esc(memo)}</span>`) : '') : fieldRow('메모', `<textarea data-lw-memo rows="2" placeholder="비어 있음" aria-label="메모" data-autogrow>${esc(memo)}</textarea>`);
+    const memoHtml = note.doc ? (memo.trim() ? fieldRow('내용', `<span class="lw-memo-read">${esc(memo)}</span>`) : '') : fieldRow('내용', `<textarea data-lw-memo rows="2" placeholder="비어 있음" aria-label="내용" data-autogrow>${esc(memo)}</textarea>`);
     return topHtml(note, '옷')
       + '<div data-lw-art hidden></div><details class="lw-more-box" data-lw-orig open><summary hidden>원본 사진</summary><div data-lw-hero></div></details>'
       + `<input type="text" class="lw-title" data-lw-title value="${esc(noteLineTitle(note))}" maxlength="200" aria-label="이름" autocomplete="off">`
@@ -359,13 +359,13 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
       + (rowNow(note) ? fieldRow('코디 줄', `<select data-lw-row-set aria-label="코디 줄">${WEAR_ROWS.map(r => `<option value="${r}"${r === rowNow(note) ? ' selected' : ''}>${SLOT_NAMES[r]}</option>`).join('')}</select>`) : '')
       + (color ? `${fieldRow(COLOR, '<span data-lw-color-at></span>')}<div data-lw-color-list-at></div>` : '') + main.map(p => fieldRow(p.name, propHtml(p, note))).join('')
       + (fit ? fieldRow(FIT, fitHtml(fit, note)) : '') + (sizes.length ? fieldRow('실측', `<span class="lw-sizes" role="group" aria-label="실측">${sizes.map(p => `<label class="lw-size"><span>${esc(p.name)}</span>${propHtml(p, note)}</label>`).join('')}</span>`) : '')
-      + `<details class="lw-more-box"><summary>더 적기${more.length ? ` · ${esc(more.slice(0, 2).map(p => p.name).join('·'))}·메모` : ' · 메모'}</summary>${more.map(p => fieldRow(sizes.length && p.name === MEASURE_MEMO ? '실측 메모' : p.name, propHtml(p, note))).join('')}${memoHtml}</details>`
+      + `<details class="lw-more-box"><summary>더 적기${more.length ? ` · ${esc(more.slice(0, 2).map(p => p.name).join('·'))}·내용` : ' · 내용'}</summary>${more.map(p => fieldRow(sizes.length && p.name === MEASURE_MEMO ? '실측 내용' : p.name, propHtml(p, note))).join('')}${memoHtml}</details>`
       + '<div data-lw-worn></div>';
   }
   function outfitHtml(note) {
     const props = propsOf(note), seasons = SEASONS.map(s => propNamed(props, s, 'check')).filter(Boolean), memo = String(note.raw_text || '');
     return `${topHtml(note, '코디')}${outfits.boardHtml}<input type="text" class="lw-title" data-lw-title value="${esc(noteLineTitle(note))}" maxlength="200" aria-label="이름" autocomplete="off">`
-      + (note.doc ? (memo.trim() ? `<p class="lw-memo-read">${esc(memo)}</p>` : '') : `<textarea class="lw-memo-in" data-lw-memo rows="1" placeholder="메모" aria-label="메모" data-autogrow>${esc(memo)}</textarea>`)
+      + (note.doc ? (memo.trim() ? `<p class="lw-memo-read">${esc(memo)}</p>` : '') : `<textarea class="lw-memo-in" data-lw-memo rows="1" placeholder="내용" aria-label="내용" data-autogrow>${esc(memo)}</textarea>`)
       + `<p class="lw-facts" data-lw-facts></p><div class="lw-acts"><button type="button" class="row-act" data-lw-wear>${shirt}오늘 입음</button></div>${outfits.swapHtml}`
       + (seasons.length ? fieldRow('계절', `<span class="lw-seasons" role="group" aria-label="계절">${seasons.map(p => propHtml(p, note)).join('')}</span>`) : '') + '<div data-lw-worn></div>';
   }

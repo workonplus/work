@@ -58,7 +58,7 @@ test('task defaults and limits follow Google Tasks',()=>{
   assert.equal(mod.firstLine(''),'');
   assert.equal([...mod.firstLine('가'.repeat(1500))].length,1024);
   assert.equal(mod.validateTaskInput({title:'  ',notes:''}),'할 일 제목을 입력해 주세요.');
-  assert.equal(mod.validateTaskInput({title:'제목',notes:'가'.repeat(8193)}),'할 일 메모는 8,192자까지 넣을 수 있어요. 줄여 주세요.');
+  assert.equal(mod.validateTaskInput({title:'제목',notes:'가'.repeat(8193)}),'할 일 내용은 8,192자까지 넣을 수 있어요. 줄여 주세요.');
   assert.equal(mod.validateTaskInput({title:'제목',notes:'가'.repeat(8192)}),'');
 });
 
