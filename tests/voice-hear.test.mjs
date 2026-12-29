@@ -159,3 +159,18 @@ test('듣는 동안만 화면을 켜 두고, 끝나면 푼다(늦게 받아도 �
     assert.equal(released, 1);
   }
 });
+
+test('폰 앱 글은 온 차례대로 넘긴다: 앞 글이 화면 준비를 기다리는 동안 온 뒤 글이 앞지르지 않는다', async () => {
+  const src = (await import('node:fs')).readFileSync(new URL('../app/phone-widget-write.js', import.meta.url), 'utf8');
+  assert.match(src, /voiceLine = voiceLine\.then\(\(\) => openVoice\(data\)\)/);
+  let hear; const seen = [], waits = [];
+  const win = {navigator: {userAgent: 'KPTUAndroid/0.5.73 KPTUVoice/2'}, location: {href: 'https://x.invalid/app/'}, KPTUAppShell: {postMessage() {}, addEventListener: (_, fn) => { hear = fn; }}};
+  Object.defineProperty(win, '__KPTU_TEAM_READY_STATE__', {get() { seen.push('look'); return 'loading'; }});
+  startWidgetWrite(win, {wait: () => new Promise(ok => waits.push(ok)), tries: 1});
+  hear({data: 'voice:final:1:"마지막"'}); hear({data: 'voice:off:1:stop'});
+  await new Promise(setImmediate);
+  assert.equal(waits.length, 1, '앞 글이 끝날 때까지 뒤 글은 시작하지 않는다');
+  waits[0](); await new Promise(setImmediate);
+  assert.equal(waits.length, 2);
+  waits[1]();
+});

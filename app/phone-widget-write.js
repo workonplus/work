@@ -62,6 +62,9 @@ export function startWidgetWrite(win = window, {wait = sleep, tries = 100} = {})
     } catch { /* 창을 열지 못하면 [+ 추가]의 안내 줄이 알린다. */ }
     finally { busy = false; }
   }
+  // 받아쓰기 글은 온 차례대로 하나씩 넘긴다. 저마다 기다리면 '끝'(off)이 마지막 말(final)을 앞질러 그 말이 버려질 수 있다.
+  let voiceLine = Promise.resolve();
+  const voiceTurn = data => { voiceLine = voiceLine.then(() => openVoice(data)); return voiceLine; };
   async function openVoice(data) {
     try {
       for (let i = 0; i < tries && win.__KPTU_TEAM_READY_STATE__ !== 'workspace'; i++) await wait(100);
@@ -98,7 +101,7 @@ export function startWidgetWrite(win = window, {wait = sleep, tries = 100} = {})
   const bridge = win[BRIDGE];
   if (bridge && typeof bridge.postMessage === 'function' && typeof bridge.addEventListener === 'function') {
     bridge.addEventListener('message', event => {
-      if (isVoiceMessage(event?.data)) { void openVoice(event.data); return; }
+      if (isVoiceMessage(event?.data)) { void voiceTurn(event.data); return; }
       const kind = bridgeKind(event?.data); if (kind) { void open(kind); return; }
       const day = bridgeDay(event?.data); if (day) void openDay(day);
     });

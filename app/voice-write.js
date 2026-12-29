@@ -30,7 +30,7 @@ await partStyles('voice-write');
 const BRIDGE = 'KPTUAppShell';
 const DONE_WAIT_MS = 2600; // 위젯에서 왔을 때 알림(2초)을 본 뒤 앱이 물러난다.
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
-const APP_STOP_WAIT_MS = 2500; // [그만] 뒤 폰 앱이 마지막 말을 보낼 때까지 기다리는 상한
+const APP_STOP_WAIT_MS = 5000; // [그만] 뒤 폰 앱의 '끝'을 기다리는 상한(앱은 늦어도 1.8초에 답한다 — 앱이 답하지 못할 때만 쓰임)
 let cur = null;          // 열린 창 상태
 let opening = null;      // 열리고 있는 창(두 번 열지 않게)
 let hearSeq = 0;         // 듣기 번호(폰 앱 2판 다리)
