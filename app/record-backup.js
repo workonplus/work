@@ -3,9 +3,9 @@
 // ② 백업이 끝나면 한 줄 알림: 칸이 열려 있으면 칸 안에, 자동 백업이면 화면 맨 위 알림 줄(notice-bar.js)에.
 // ③ 가입 직후(계정이 만들어진 지 14일 안) 한 번만 띄우는 안내(startRecordBackup): 맨 위 알림 줄 [자동 백업 켜기] [나중에]. 누르면 다시 띄우지 않는다.
 // 저장: 스위치·안내 본 것은 서버 화면 기억 record_backup({auto, intro}, view-prefs.js — 기기 저장 없음). 고른 종류는 이 화면 메모리에만(다음엔 다시 전부).
-// 백업 파일은 서버 함수 record-backup이 본인 구글 드라이브 'WORK ON+ 백업/날짜' 폴더에만 만든다(서버에 사본 없음). 이 파일이 그 함수를 부르는 유일한 곳이다.
-// S68-02: 새 사용자가 처음 만드는 맨 위 폴더는 'WORK ON+ 백업'(이미 있는 폴더는 이름 그대로, 서버 _shared/brand-folders.mjs).
-//   화면은 서버가 알려 준 실제 폴더 이름(status folder_name·run root_name)을 쓰고, 모를 때만 기본 이름 'WORK ON+ 백업'.
+// 백업 파일은 서버 함수 record-backup이 본인 구글 드라이브 '복둥닷컴 백업/날짜' 폴더에만 만든다(서버에 사본 없음). 이 파일이 그 함수를 부르는 유일한 곳이다.
+// 요청 5424: 새로 만드는 맨 위 폴더는 '복둥닷컴 백업'. 이미 있는 'WORK ON+ 백업'·'노조+ 백업'은 백업할 때 서버가 이름만 바꾼다(_shared/brand-folders.mjs).
+//   화면은 서버가 알려 준 실제 폴더 이름(status folder_name·run root_name)을 쓰고, 모를 때만 기본 이름 '복둥닷컴 백업'.
 // S69-42: 서버가 백업할 때 옛 이름('노조+ 백업')을 새 이름으로 바꾸므로 기본 이름도 누구나 새 이름(사용자 화면 포함).
 // 종류 목록은 서버가 정한다(요청 3648 B2): 텔레그램·통화는 서버 허용 표에 그 기능이 있는 작업공간에만 오고, default:false인 종류(가족 기록·텔레그램·통화)는
 //   처음에 꺼진 채로 보이며 매주 자동 백업에는 넣지 않는다(defaultKinds 한 곳).
@@ -26,12 +26,12 @@ export const FOLDER_PROBLEMS = Object.freeze(['BACKUP_FOLDER_GONE', 'BACKUP_FOLD
 const SAFE_URL = /^https:\/\/drive\.google\.com\/drive\/folders\/[A-Za-z0-9_-]{10,200}$/;
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 // 맨 위 폴더 이름: 서버가 알려 준 실제 이름(짧은 글자만), 없으면 기본 이름.
-export const DEFAULT_FOLDER = 'WORK ON+ 백업';
+export const DEFAULT_FOLDER = '복둥닷컴 백업';
 export const folderName = name => typeof name === 'string' && name.trim() && name.length <= 100 ? name.trim() : DEFAULT_FOLDER;
 const ERRORS = {
   DRIVE_NOT_CONNECTED: '구글 드라이브를 연결하면 백업할 수 있어요.',
   DRIVE_AUTH_EXPIRED: '구글 드라이브 연결이 끊겼어요. 다시 연결해 주세요.',
-  DRIVE_PUBLIC_SHARING_FOUND: "'WORK ON+ 백업' 폴더가 공유돼 있어 백업하지 않았어요. 드라이브에서 공유를 끈 뒤 다시 해 주세요.",
+  DRIVE_PUBLIC_SHARING_FOUND: "'복둥닷컴 백업' 폴더가 공유돼 있어 백업하지 않았어요. 드라이브에서 공유를 끈 뒤 다시 해 주세요.",
   RECORD_READ_LIMIT: '기록이 너무 많아 한 번에 받지 못했어요. 종류를 나눠 백업해 주세요.',
   // DRVFIX(12/15): 서버는 백업 폴더를 못 찾거나 같은 이름이 둘이면 새로 만들지 않고 멈춘다 — 화면 맨 위 알림 줄로도 알린다(folderLine).
   BACKUP_FOLDER_GONE: '백업 폴더를 찾지 못해 이번 백업을 하지 않았어요. 폴더를 휴지통에 넣었다면 되살려 주세요.',

@@ -79,7 +79,7 @@ test('드라이브 연결이 끊기면 날짜 없이 바로 [다시 연결], ✕
 });
 
 test('이번 자동 백업이 되면 멈춤 줄은 없다',async({page})=>{
-  await open(page,{runReply:{json:{ok:true,date:'2026-10-06',count:3,root_name:'WORK ON+ 백업',folder_url:'https://drive.google.com/drive/folders/fakefolder0001',root_url:'https://drive.google.com/drive/folders/fakefolder0000'}}});
+  await open(page,{runReply:{json:{ok:true,date:'2026-10-06',count:3,root_name:'복둥닷컴 백업',folder_url:'https://drive.google.com/drive/folders/fakefolder0001',root_url:'https://drive.google.com/drive/folders/fakefolder0000'}}});
   await expect(page.locator('#noticeBar [data-notice="record-backup-done"]')).toBeVisible();
   await expect(line(page)).toHaveCount(0);
 });
