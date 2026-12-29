@@ -680,3 +680,71 @@ test('목록을 읽는 파일을 고치면 바이트 예산 시험이 돈다', (
   const later = select(['app/list-sync.mjs'], new Map([...app, ['app/list-sync.mjs', 'export const a = 1;']]), new Map([...tests, ['tests/app-e2e/egress-budget.spec.mjs', "test('b', () => {});"]]));
   assert.ok((later.mode === 'full' ? later.related : later.specs).includes('tests/app-e2e/egress-budget.spec.mjs'));
 });
+
+// CC151-E: matrix가 256칸을 넘으면 GitHub가 반복 검사를 통째로 실패시킨다. 넘으면 짧은 갈래를 한 칸에 묶는다(횟수·시험은 그대로).
+// cells = 묶기 전 칸 수. 짧은 파일(1칸)과 긴 파일(여러 갈래)을 섞어 만든다.
+const repeatCase = (cells, {long = 0} = {}) => {
+  const targets = [];
+  const counts = new Map();
+  const narrow = new Map();
+  let left = cells;
+  const add = (tests) => {
+    const spec = `tests/app-e2e/f${String(targets.length).padStart(3, '0')}.spec.mjs`;
+    targets.push(spec);
+    counts.set(spec, tests);
+    return spec;
+  };
+  for (let i = 0; i < long && left > 0; i++) { const parts = Math.min(24, left); add(parts * 10); left -= parts; }
+  for (let i = 0; left > 0; i++, left--) {
+    const spec = add(1 + (i % 10));
+    if (i % 7 === 3) narrow.set(spec, {lines: [3 + i, 900 + i], tests: 1 + (i % 10)});
+  }
+  return {targets, counts, narrow};
+};
+// 칸들이 대상(파일 또는 파일:줄)을 하나도 빠뜨리거나 겹치지 않는지: 대상마다 갈래 1..total이 정확히 한 번씩.
+const assertCovered = ({targets, narrow}, repeat) => {
+  const seen = new Map();
+  for (const cell of repeat) {
+    for (const t of cell.filter.split(' ')) {
+      const list = seen.get(t) || [];
+      list.push(`${cell.shard}/${cell.total}`);
+      seen.set(t, list);
+    }
+    assert.match(cell.filter, /^(tests\/app-e2e\/[A-Za-z0-9._-]+\.spec\.mjs(:[0-9]+)?)( tests\/app-e2e\/[A-Za-z0-9._-]+\.spec\.mjs(:[0-9]+)?)*$/);
+  }
+  const want = targets.flatMap(s => narrow.has(s) ? narrow.get(s).lines.map(l => `${s}:${l}`) : [s]);
+  assert.deepEqual([...seen.keys()].sort(), want.sort());
+  for (const [t, parts] of seen) {
+    const total = Number(parts[0].split('/')[1]);
+    assert.deepEqual([...parts].sort(), Array.from({length: total}, (_, i) => `${i + 1}/${total}`).sort(), t);
+  }
+};
+
+test('repeatPlan: 0·1·256·257·600칸에서 시험이 빠지거나 겹치지 않고 256칸·시간 제한 안', async () => {
+  const {repeatPlan, REPEAT_COUNT, SECONDS_PER_RUN, SETUP_MINUTES, MAX_PART_TIMEOUT_MINUTES} = await import('../scripts/ci/e2e-select.mjs');
+  assert.equal(REPEAT_COUNT, 20);
+  for (const [cells, long] of [[0, 0], [1, 0], [256, 0], [257, 0], [600, 0], [256, 3], [257, 3], [600, 25], [600, 10]]) {
+    const c = repeatCase(cells, {long});
+    const {repeat, notes} = repeatPlan(c.targets, c.counts, c.narrow);
+    const name = `${cells}칸(긴 파일 ${long})`;
+    assert.ok(repeat.length <= 256, `${name}: ${repeat.length}`);
+    // 256칸 이하는 전과 똑같이 나눈다(묶지 않음).
+    if (cells <= 256) assert.equal(repeat.length, cells, name);
+    else assert.ok(repeat.length < cells, name);
+    assertCovered(c, repeat);
+    assert.equal(notes.length, c.targets.length, name);
+    // 칸마다 예상 시간이 그 칸의 시간 제한 안.
+    const testsOf = new Map(notes.map(n => [n.spec, n.tests]));
+    for (const cell of repeat) {
+      const specs = [...new Set(cell.filter.split(' ').map(t => t.replace(/:\d+$/, '')))];
+      const minutes = specs.reduce((sum, s) => sum + Math.ceil((testsOf.get(s) * REPEAT_COUNT) / cell.total), 0) * SECONDS_PER_RUN / 60;
+      assert.ok(cell.timeout <= MAX_PART_TIMEOUT_MINUTES && minutes * 1.5 + SETUP_MINUTES <= cell.timeout, `${name}: ${minutes}분 / 제한 ${cell.timeout}분`);
+    }
+  }
+});
+
+test('repeatPlan: 어떤 묶기로도 256칸 안에 시간 제한을 못 지키면 조용히 덜 돌리지 않고 실패', async () => {
+  const {repeatPlan} = await import('../scripts/ci/e2e-select.mjs');
+  const c = repeatCase(24 * 300, {long: 300});
+  assert.throws(() => repeatPlan(c.targets, c.counts, c.narrow), /256칸/);
+});
