@@ -1,3 +1,4 @@
+import { APP_NAME } from "../_shared/brand-folders.mjs";
 import { isDelegatedToken } from "../_shared/delegated-token-guard.mjs";
 import { safeErrorLog, safeErrorMessage } from "../_shared/safe-error.ts";
 import { callerOwnerWorkspace } from "../_shared/workspace-drive-token.ts";
@@ -430,7 +431,7 @@ Deno.serve(async (req) => {
   if (req.method !== 'GET' || action !== 'callback') {
     return json(req, {
       error: 'Deprecated endpoint',
-      message: 'Web1 자료실 업로드 기능은 Web2 자료실로 통합되었습니다.'
+      message: `이 자료실 올리기 기능은 ${APP_NAME} 자료실로 합쳐졌습니다.`
     }, 410);
   }
 

@@ -54,7 +54,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const c = await runPrune({ secret: process.env.DRIVE_SUMMARY_CRON_SECRET, dryRun });
     if (dryRun) {
       console.log(`[시험 실행: 아무것도 바꾸지 않음] 이전 파일이 있는 자료 ${c.documents}개, 이전 파일 ${c.entries}개 (정리됨 ${c.pruned} · 보관 ${c.kept} · 기다리는 중 ${c.waiting})`);
-      console.log(`30일 지난 것 ${c.due}개: 휴지통으로 갈 것 ${c.would_trash} · 목록에서만 뺄 것(Web2가 올린 파일 아님) ${c.would_list_only} · 이미 휴지통 ${c.already_trashed} · 다른 곳에서도 쓰는 중이라 건너뜀 ${c.referenced} · 확인 못 함(오류) ${c.retry} · 확인 안 함(한도) ${c.not_checked}`);
+      console.log(`30일 지난 것 ${c.due}개: 휴지통으로 갈 것 ${c.would_trash} · 목록에서만 뺄 것(앱이 올린 파일 아님) ${c.would_list_only} · 이미 휴지통 ${c.already_trashed} · 다른 곳에서도 쓰는 중이라 건너뜀 ${c.referenced} · 확인 못 함(오류) ${c.retry} · 확인 안 함(한도) ${c.not_checked}`);
       console.log(`하룻밤 한도(50개)를 넘어 며칠에 나눠 처리될 것 ${c.over_cap}개`);
     } else {
       console.log(`이전 파일 정리: 30일 지난 것 ${c.due}개 중 휴지통으로 ${c.trashed} · 이미 휴지통이라 기록만 ${c.already_trashed} · 목록에서만 뺌 ${c.list_only} · 다른 곳에서 쓰는 중 ${c.referenced} · 다음 날 다시 ${c.retry + c.unknown} · 한도로 미룸 ${c.deferred}`);

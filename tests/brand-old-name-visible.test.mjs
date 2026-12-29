@@ -20,7 +20,6 @@ const literals = s => [...stripComments(s).matchAll(/'(?:[^'\\\n]|\\.)*'|"(?:[^"
 
 // 서버(Edge 함수) 글자 중 옛 이름이 남아도 되는 것: [파일, 글자 조각, 까닭].
 const OLD_FOLDER = '이미 사용자 드라이브·원드라이브에 있는 옛 폴더 이름(찾기·이름 맞추기용 데이터 값). 새로 만드는 이름은 WORK ON+';
-const AI_PROMPT = 'AI에 보내는 지시문(화면에 나오지 않음)';
 const SERVER_ALLOW = [
   ['supabase/functions/_shared/brand-folders.mjs', '', OLD_FOLDER],
   ['supabase/functions/_shared/hwp-edit.ts', '편집 백업', OLD_FOLDER],
@@ -33,11 +32,10 @@ const SERVER_ALLOW = [
   ['supabase/functions/news-feed/handler.ts', 'Web2NewsFeed', '바깥 사이트에 보내는 수집기 이름(HTTP User-Agent·robots 이름)'],
   ['supabase/functions/collector-feed/handler.ts', 'Web2NewsFeed', '바깥 사이트에 보내는 수집기 이름(HTTP User-Agent·robots 이름)'],
   ['supabase/functions/document-actions/index.ts', 'X-Web2-Hwp', 'HTTP 응답 머리글 이름(app/hwp-drive.js가 같은 이름으로 읽음)'],
-  ['supabase/functions/_shared/meeting-draft-prompt.mjs', '당신은 웹2에서', AI_PROMPT],
-  ['supabase/functions/ai-assist/', '너는 Web2', AI_PROMPT],
-  ['supabase/functions/ai-assist/ledger-auto.ts', '`Web2 ${', '원장 기록 제목 머리(원장은 사용자 화면에 없음, AGENTS.md 2절)'],
-  ['supabase/functions/ai-assist/ledger-candidates.ts', '`Web2 ${', '원장 기록 제목 머리(원장은 사용자 화면에 없음, AGENTS.md 2절)'],
-  ['supabase/functions/public-policy-drive/index.ts', 'Web2 자료실로 통합', '옛 Web1 자료실 올리기 거절 글(Web1 페이지 삭제, 부르는 화면 없음)'],
+  // 요청 #5424 ③: AI 지시문·옛 자료실 거절 글도 `${APP_NAME}`을 쓴다(허용 줄을 뺐다). 원장 기록 제목 머리는 저장된 기록과 같은 모양이어야 하고
+  // 화면(app/ledger-auto-model.mjs web2SourceLabel)이 그 머리를 떼고 읽는 약속 값이라 그대로 둔다.
+  ['supabase/functions/ai-assist/ledger-auto.ts', '`Web2 ${', '원장 기록 제목 머리(원장은 사용자 화면에 없음, AGENTS.md 2절 — 화면이 이 머리를 떼고 읽는 약속 값)'],
+  ['supabase/functions/ai-assist/ledger-candidates.ts', '`Web2 ${', '원장 기록 제목 머리(원장은 사용자 화면에 없음, AGENTS.md 2절 — 화면이 이 머리를 떼고 읽는 약속 값)'],
   ['supabase/functions/push-notifications/index.ts', 'Web2 notifications are retired', '은퇴한 함수의 개발자용 오류(부르는 화면 없음)'],
 ];
 
@@ -49,6 +47,50 @@ test('서버(Edge 함수) 글자에는 옛 앱 이름이 없다(허용 표의 �
       const ok = SERVER_ALLOW.some(([f, part]) => (f === file || (f.endsWith('/') && file.startsWith(f))) && text.includes(part));
       if (!ok) bad.push(`${file}: ${text.slice(0, 120)}`);
     }
+  }
+  assert.deepEqual(bad, []);
+});
+
+// 요청 #5424 ③(2026-12-29 사용자 결정 '옛 이름을 모두 복둥닷컴으로'): 직전 이름 'WORK ON+'·'WORK ON PLUS'·'워크온'도 옛 이름이다.
+// 서버 글자·Worker 글자·공개 페이지에 다시 나오면 떨어진다. 남는 것은 아래 까닭이 있는 자리뿐이다.
+// 식별자(WORKON_HOST 같은 변수 이름)는 글자가 아니라서 보지 않는다.
+export const PREV_NAME = /WORK\s?ON\s?(?:\+|PLUS)|WORK ON(?![A-Za-z_])|WorkOn(?!Play)|워크온/;
+const PREV_ALLOW = [
+  ['supabase/functions/_shared/brand-folders.mjs', 'WORK ON+', '드라이브 폴더 이름 기준·옛 이름 목록(폴더 이름 바꾸기는 #5424 ②가 다룬다)'],
+  ['cloudflare/bokdoong-router.mjs', 'WORK ON+는 이름이', '옛 주소로 온 사람에게 이름이 바뀌었다고 알리는 안내 글(옛 이름을 말해야 알아본다)'],
+  ['supabase/functions/note-import/handler.ts', 'WorkOnPlusReader', '바깥 사이트에 보내는 읽기 도구 이름(HTTP User-Agent·robots 이름 — 사이트가 이 이름으로 허용했을 수 있다)'],
+  ['supabase/functions/arsenal-photo/handler.ts', 'WorkOnPlusReader', '바깥 사이트에 보내는 읽기 도구 이름(HTTP User-Agent·robots 이름)'],
+];
+// #5424 ①이 들어가면 없어지는 글자(원드라이브 휴지통 이름 어긋남 검사). 있든 없든 통과한다.
+const PREV_ALLOW_UNTIL_READ_PR = [['supabase/functions/onedrive-photos/graph.ts', '.WORK ON+ 휴지통']];
+test('서버·Worker 글자에는 직전 이름(WORK ON+ 등)도 없다(폴더 이름 기준·옛 주소 안내만 예외)', () => {
+  const bad = [];
+  for (const file of [...files('supabase/functions', /\.(?:ts|mjs|js)$/), ...files('cloudflare', /\.(?:mjs|js)$/)]) {
+    for (const text of literals(read(file))) {
+      if (!PREV_NAME.test(text)) continue;
+      if (![...PREV_ALLOW, ...PREV_ALLOW_UNTIL_READ_PR].some(([f, part]) => f === file && text.includes(part))) bad.push(`${file}: ${text.slice(0, 120)}`);
+    }
+  }
+  assert.deepEqual(bad, []);
+  for (const [f, part] of PREV_ALLOW) assert.ok(literals(read(f)).some(t => t.includes(part)), `${f}: 예외가 쓰이지 않으면 목록에서 뺀다`);
+});
+
+test('AI 지시문·옛 자료실 거절 글은 앱 이름을 글자로 적지 않고 APP_NAME 한 곳에서 받는다', () => {
+  for (const f of ['ledger-auto.ts', 'ledger-candidates.ts', 'call-refill.ts', 'todo-radar.ts', 'todo-rules.ts', 'todo-recheck.ts', 'library-fill.ts', 'handler.ts']) {
+    const s = read(`supabase/functions/ai-assist/${f}`);
+    assert.match(s, /`너는 \$\{APP_NAME\} /, f);
+    assert.match(s, /import \{ APP_NAME \} from "\.\.\/_shared\/brand-folders\.mjs";/, f);
+    assert.doesNotMatch(s, /너는 (?:Web2|웹2|복둥닷컴) /, f);
+  }
+  assert.match(read('supabase/functions/_shared/meeting-draft-prompt.mjs'), /당신은 \$\{APP_NAME\}에서 \$\{role\}의 업무를/);
+  assert.match(read('supabase/functions/public-policy-drive/index.ts'), /message: `이 자료실 올리기 기능은 \$\{APP_NAME\} 자료실로 합쳐졌습니다\.`/);
+});
+
+test('개인 공개 페이지(personal/)에도 옛 앱 이름이 없다', () => {
+  const bad = [];
+  for (const p of files('personal', /\.html$/)) {
+    const shown = read(p).replace(/<!--[\s\S]*?-->/g, '').replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ');
+    if (OLD_NAME.test(shown) || PREV_NAME.test(shown)) bad.push(p);
   }
   assert.deepEqual(bad, []);
 });
