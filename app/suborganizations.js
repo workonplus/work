@@ -256,6 +256,7 @@ function loadSummaries(){
  });
  summaryFlight=tracked;return tracked;
 }
+let soLinkMod=null; // 연결 기록 읽기 부품. 미리 연 뒤에는 이미 있어, 들어온 그 순간 줄의 점(최근 기록)을 다른 읽기보다 먼저 묻는다(CC151-I)
 async function readSummaries(){
  if(window.KPTURouter&&window.KPTURouter.current!=='team')return;
  const run=++summaryRun,user=soUser?.id,workspace=soWorkspace,ids=myOrganizations().map(o=>o.id);if(!ids.length)return;
@@ -263,7 +264,8 @@ async function readSummaries(){
  const updateRead=async()=>{
   // Reuse the owner/workspace-checked confirmed note reader. Both sources
   // must succeed before publishing a latest date; neither write time is used.
-  const {readLinkRecords}=await import('./basket-link-records.js');
+  if(!soLinkMod)soLinkMod=await import('./basket-link-records.js');
+  const {readLinkRecords}=soLinkMod;
   const latest=new Map();
   const newer=row=>{const at=Date.parse(row.occurred_at);if(ids.includes(row.organization_id)&&Number.isFinite(at)&&(!latest.has(row.organization_id)||at>Date.parse(latest.get(row.organization_id))))latest.set(row.organization_id,row.occurred_at);};
   const legacy=async()=>{
@@ -334,7 +336,7 @@ const mineKey=()=>myOrganizations().map(o=>o.id).sort().join();
 function entered(fresh){const had=!!soWorkspace&&soLoadedFor===soWorkspace;if(had)enterTeam();if(!fresh||!had)load(had?mineKey():'').catch(console.error)}
 // 미리 열기(open-ahead.mjs firstReads): 목록 줄의 단계와, 넓은 화면이면 오른쪽에 처음 열 조직의 상세를 받아 둔다. 단계는 들어올 때 한 번 새로 읽는다(soStagesAhead).
 let soStagesAhead=false;
-async function aheadTeam(){if(!soWorkspace||soLoadedFor!==soWorkspace||!soOrganizations.length||window.KPTURouter?.current==='team')return;const {SPLIT_QUERY}=await import('./screen-width.mjs');soStagesAhead=true;await Promise.all([refreshStages(),window.matchMedia?.(SPLIT_QUERY)?.matches?loadDetail().then(()=>window.KPTUWorkplace.ahead?.()):null])}
+async function aheadTeam(){if(!soWorkspace||soLoadedFor!==soWorkspace||!soOrganizations.length||window.KPTURouter?.current==='team')return;const {SPLIT_QUERY}=await import('./screen-width.mjs');soLinkMod||=await import('./basket-link-records.js');soStagesAhead=true;soEntryFresh=false;/* 미리 연 뒤 한참 있다 들어온다 — 그때는 목록을 새로 읽는다 */await Promise.all([refreshStages(),window.matchMedia?.(SPLIT_QUERY)?.matches?loadDetail().then(()=>window.KPTUWorkplace.ahead?.()):null])}
 // V93-PF1(요청 3880): 조직 관리에 처음 들어올 때는 화면 불러오기(view-loader)가 이 모듈을 띄우며 목록을 이미 읽었다 — 화면이 보이자마자 같은 목록·담당자를
 // 또 읽던 것(같은 요청 두 번, 그 뒤 일들이 한 왕복 늦게 시작)을 하지 않는다. 다른 화면 때문에 먼저 띄워져 있었으면(달력 등) 들어올 때 지금처럼 새로 읽는다.
 let soEntryFresh=false;

@@ -49,6 +49,14 @@ for (const width of [1280, 412]) for (const view of Object.keys(LIMIT)) {
   });
 }
 
+// 줄의 점(최근 기록 며칠 전)은 새로 읽어 칠한다. 고치기 전: 새 목록 답을 기다린 뒤에야 물어 2단계.
+test('조직 줄의 점은 목록을 새로 읽는 것과 함께 묻는다(1단계)', async ({page}) => {
+  const {server} = await start(page, 412);
+  await ahead(page, 'calendar'); await quiet(server); await ahead(page, 'team'); await quiet(server); server.slow(); // 앱의 차례대로 달력을 먼저 열면 조직 목록 부품도 함께 뜬다
+  const got = await stepsUntil(page, () => openScreen(page, 'team'), () => { const dots = [...document.querySelectorAll('#soOrganizationList [data-so-dot]')]; return dots.length > 0 && dots.every(d => d.dataset.soRecency); });
+  expect(got.steps).toBe(1);
+});
+
 // 미리 열기 전에(앱을 켜자마자·데이터 아끼기) 바로 누름(고치기 전: 조직 3, 사진 2, 업무 자료 2, 사업 6 넘음). 여러 쪽짜리 목록(자료 2,301개·폴더 연결 3,400개)은 쪽을 함께 묻는다.
 const COLD = {team: 2, photos: 2, library: 1, meetings: 3};
 for (const width of [1280, 412]) for (const view of Object.keys(COLD)) {
