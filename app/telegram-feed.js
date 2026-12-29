@@ -20,7 +20,7 @@ import {followPane} from './follow-pane.js';
 import {fitChipRows} from './chip-rows.js';
 import {hhmm, dayLabel, telegramLines, telegramToday, telegramHeadText, roomTone, roomInitial, pinnedOf, missingTable, kstDay} from './feed-model.mjs';
 import {readDays, readRaw, readOrganizations, setPinned, setFeedState, scopeOf, readRoomDayLines, readRoomDay, readRoomDays, readTitleRows, readPinnedItems, readTrashedItems,
-  readFeedFolders, readFeedRooms, readTrashedDays, setRoom, setRoomDay, createFolder, renameFolder, deleteFolder, readSummaryEdits, editSummary, readLineMarks, readSeenDays, markRoomDaySeen, setRoomPin, setRoomNews, setRoomAi, readRoomLatestLine, readRoomFind} from './feed-data.js';
+  readFeedFolders, readFeedRooms, readTrashedDays, setRoom, setRoomDay, createFolder, renameFolder, deleteFolder, readSummaryEdits, editSummary, readLineMarks, readSeenDays, markRoomDaySeen, setRoomPin, setRoomNews, tgdg, readRoomLatestLine, readRoomFind} from './feed-data.js';
 import {summaryCopyText} from './summary-copy-model.mjs';
 import {copyButtonHtml, copySummary} from './summary-copy.js';
 import {copyText} from './copy-text.js';
@@ -1057,9 +1057,10 @@ const newsRoom = (room, on) => guarded(async current => {
   state.status = on ? '뉴스방으로 정했어요 · 이 방 글 속 기사 주소가 읽을 거리에 들어가요' : '뉴스방에서 뺐어요 · 이미 들어간 기사는 남아요';
 });
 // 요청 5420(2026-12-30 사용자 결정): [AI 방으로]·[AI 방에서 빼기]. 정한 방에서는 서버가 약속을 찾지 않고(AI에 보내지 않음) 잊지 말기 '기다리는 것'에서도 그 방 줄이 빠진다. 원문은 이 화면에 그대로 보인다.
+// DB 함수 app_feed_room_ai(주인·텔레그램 기능만): {ok, ai_at, moved(빠지거나 돌아온 줄 수)} 또는 {ok:false, error}.
 const isAiRoom = room => !!roomRow(room).ai_at;
 const aiRoom = (room, on) => guarded(async current => {
-  const prev = roomRow(room), saved = await setRoomAi(room, on, rt); if (!current()) return;
+  const prev = roomRow(room), saved = await tgdg('app_feed_room_ai', {p_room_key:room, p_on:on}, rt); if (!current()) return;
   if (!saved.ok) { state.status = saved.error === 'UNAVAILABLE' ? 'AI 방은 아직 준비 중이에요.' : ROOM_FAIL[saved.error] || ROOM_FAIL.REFUSED; if (saved.error === 'UNAVAILABLE') state.aiReady = false; if (['UNKNOWN', 'GONE'].includes(saved.error)) void load(); return; }
   const rooms = new Map(state.rooms); rooms.set(room, {...prev, ai_at:on ? (saved.ai_at || new Date().toISOString()) : null});
   applyRooms(rooms);
