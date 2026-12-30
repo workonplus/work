@@ -578,9 +578,9 @@ Deno.serve(withWebCors(async (req: Request) => {
         // 400·409: 아무것도 바꾸지 않고 거절. 503: 일부가 바뀌었을 수 있다 — 화면이 다시 읽는다.
         const code = typeof (e as { code?: unknown })?.code === 'string' ? (e as { code: string }).code : 'RESULT_UNKNOWN';
         console.error('document-actions ' + action + ' failed', { code });
-        const known = ['INVALID_REQUEST', 'NOT_FOUND', 'ATTACHMENT_NOT_FOUND', 'NOTE_CHANGED', 'TOO_MANY_ATTACHMENTS', 'FORBIDDEN', 'DRIVE_FILE_MISSING', 'DRIVE_FORBIDDEN', 'DRIVE_UNAVAILABLE', 'RESULT_UNKNOWN', 'CONFIG_MISSING'].includes(code);
+        const known = ['INVALID_REQUEST', 'NOT_FOUND', 'ATTACHMENT_NOT_FOUND', 'NOTE_CHANGED', 'REFERENCE_UNKNOWN', 'TOO_MANY_ATTACHMENTS', 'FORBIDDEN', 'DRIVE_FILE_MISSING', 'DRIVE_FORBIDDEN', 'DRIVE_UNAVAILABLE', 'RESULT_UNKNOWN', 'CONFIG_MISSING'].includes(code);
         const message = known && e instanceof Error ? e.message : '결과를 확인하지 못했어요. 다시 열어 확인해 주세요.';
-        const status = !known || ['RESULT_UNKNOWN', 'DRIVE_UNAVAILABLE', 'CONFIG_MISSING'].includes(code) ? 503 : code === 'NOTE_CHANGED' ? 409 : code === 'FORBIDDEN' ? 403 : 400;
+        const status = !known || ['RESULT_UNKNOWN', 'DRIVE_UNAVAILABLE', 'CONFIG_MISSING'].includes(code) ? 503 : code === 'NOTE_CHANGED' || code === 'REFERENCE_UNKNOWN' ? 409 : code === 'FORBIDDEN' ? 403 : 400;
         return json({ error: message, code: known ? code : 'RESULT_UNKNOWN' }, status);
       }
     }

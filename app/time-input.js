@@ -154,7 +154,8 @@ export function linkEventEnd({startDate,startTime,endDate,endTime,allDay}){
   startDate.addEventListener('change',move);startTime.addEventListener('change',move);
   startTime.addEventListener('input',()=>{if(completeTime(startTime.value))move()});
   [endDate,endTime].forEach(el=>['input','change'].forEach(type=>el.addEventListener(type,()=>{state.touched=true})));
-  return {reset({touched=false}={}){state.touched=touched;state.before=startAt()}};
+  // touched(): 끝 칸을 사용자가 직접 정했나.
+  return {reset({touched=false}={}){state.touched=touched;state.before=startAt()},touched:()=>state.touched};
 }
 
 if(typeof document!=='undefined'){installTimeCells();bindDateTimeFields()}
