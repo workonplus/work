@@ -70,8 +70,8 @@ for(const width of [412,690,1280])test.describe(`${width}`,()=>{
     const sent=calls.length;
     await del(page).dblclick(); // 두 번 눌러도 한 번만 보낸다
     await expect(note(page)).toHaveCount(0);
-    if(SHOTS){await page.waitForTimeout(400);await shot(page,`trashed-${width}`)}
     await expect(undo(page)).toContainText(`${ALL}개를 휴지통으로 옮겼어요.`);
+    await shot(page,`trashed-${width}`);
     await expect(page.locator('.kptu-ask')).toHaveCount(0);
     expect(calls.slice(sent).filter(b=>b.trash)).toEqual([{action:'drive-auto',trash:true}]);
     expect(gone(T)).toEqual([OUTSIDE,1]);
