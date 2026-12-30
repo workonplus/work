@@ -129,6 +129,7 @@ select count(*)                                                          as orgs
 ### 2-6. 옛 칸을 읽는 곳 (Q5)
 
 - Claude 연결 `org_status`의 `summary`·Drive 요약 "현재 요약"은 지금 옛 칸(대부분 빔)을 읽는다. Q5 추천대로면 ⑤에서 새 `now_text`를 먼저, 비면 옛 칸을 읽게 바꾼다(DB 함수 교체 — 승인형 DB workflow, Drive 요약은 Edge 배포). ①~④와 따로 줄 세운다.
+- 고침(2026-12-30): Drive 요약은 예약으로도 돌아 서버 키로 읽는데 이 표에는 서버 키 권한이 없어 문단이 늘 빠졌다. 표 권한은 그대로 두고 읽기 전용 함수 `app_org_now_summaries(작업공간)`(조직 id·글·만든 시각만, service_role만 실행, `20270131000000`)로 읽는다.
 
 ### 2-7. 보안
 

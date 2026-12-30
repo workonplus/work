@@ -49,6 +49,12 @@ function harness(options = {}) {
       }));
       if (table === 'app_workspace_members' && url.searchParams.has('user_id') && url.searchParams.get('user_id') !== 'eq.owner') rows = [];
       if (options.failTable === table) return reply({message:'PRIVATE_READ_FAILURE'},503);
+      // 운영과 같게: 이 표는 서버 키 권한이 거둬져 있다(20261029014700). '지금' 문단은 DB 함수로만 읽힌다.
+      if (table === 'app_org_key_people_briefs') return reply({code:'42501',message:'permission denied for table app_org_key_people_briefs'},403);
+      if (table === 'app_org_now_summaries') {
+        if (options.noOrgNowFunction) return reply({code:'PGRST202',message:'Could not find the function'},404);
+        rows = rows.filter(r => r.workspace_id === url.searchParams.get('p_workspace')).map(({organization_id,now_text,now_at}) => ({organization_id,now_text,now_at}));
+      }
       // TRASH-다른삭제 5단계: noTrashColumn = DB 적용 전(app_notes에 deleted_at 칸이 없음). otherColumnError = 그 밖의 400 거절.
       if (table === 'app_notes' && url.searchParams.has('deleted_at') && options.noTrashColumn) return Response.json({code:'42703',details:null,hint:null,message:'column app_notes.deleted_at does not exist'},{status:400});
       if (table === 'app_notes' && url.searchParams.has('deleted_at') && options.otherColumnError) return Response.json({code:'42501',message:'permission denied'},{status:400});
@@ -245,7 +251,8 @@ function harness(options = {}) {
       if (c.url.pathname.endsWith('/app_notes')) assert.equal(select,'id,workspace_id,occurred_at,archived_at,journal_at:metadata->journal_at');
       assert.doesNotMatch(select, /\*|transcript_text|notes|decisions|body|detail_text|year_summary/);
       assert.doesNotMatch(c.url.pathname, /app_tasks|timeline|comments/);
-      if (!/app_workspaces|app_workspace_members|public_policy_drive_config/.test(c.url.pathname)) {
+      if (c.url.pathname === '/rest/v1/rpc/app_org_now_summaries') assert.equal(c.url.searchParams.get('p_workspace'), 'ws'); // 함수는 작업공간을 인자로 받는다
+      else if (!/app_workspaces|app_workspace_members|public_policy_drive_config/.test(c.url.pathname)) {
         assert.ok([...c.url.searchParams].some(([key, value]) => key.endsWith('workspace_id') && value === 'eq.ws'));
       }
     }
@@ -914,22 +921,29 @@ test('휴지통에 든 진행상황·진행 기록은 살아 있는 사업 것�
     }
   }
 });
-test('ORGNOW 5: reads only this workspace now paragraph (text and time) and prints it first; a failed read keeps the old summary', async () => {
-  const h = harness({ data: { app_org_key_people_briefs: [{ organization_id: 'org', now_text: '가상 지금 문단임.', now_at: '2026-10-02T01:00:00Z', brief: 'FORBIDDEN_BRIEF', detail: 'FORBIDDEN_DETAIL' }] } });
-  const response = await h.request({ Authorization: 'Bearer valid-owner' });
-  assert.equal(response.status, 200);
-  const reads = h.calls.filter(c => c.url.pathname.endsWith('/app_org_key_people_briefs'));
-  assert.ok(reads.length >= 1);
-  for (const c of reads) {
-    assert.equal(c.url.searchParams.get('select'), 'organization_id,now_text,now_at');
-    assert.equal(c.url.searchParams.get('workspace_id'), 'eq.ws');
-    assert.equal(c.url.searchParams.get('order'), 'organization_id.asc');
-    assert.equal(c.method, 'GET');
+test('ORGNOW 5: 지금 문단은 표가 아니라 이 작업공간 하나를 묻는 DB 함수로 읽어 먼저 싣는다(사용자·예약 둘 다)', async () => {
+  const NOW_ROW = { organization_id: 'org', now_text: '가상 지금 문단임.', now_at: '2026-10-02T01:00:00Z' };
+  for (const headers of [{ Authorization: 'Bearer valid-owner' }, { 'x-drive-summary-cron-secret': 'right-secret' }]) {
+    const h = harness({ data: { app_org_now_summaries: [NOW_ROW, { ...NOW_ROW, workspace_id: 'other', now_text: 'OTHER_WORKSPACE_NOW' }, { ...NOW_ROW, organization_id: 'gone', now_text: 'TRASHED_ORG_NOW' }],
+      app_suborganizations: [...fixture.app_suborganizations, { id: 'gone', name: '가상 휴지통 조직', recent_month_summary: '', deleted_at: '2026-10-01T00:00:00Z' }] } });
+    assert.equal((await h.request(headers)).status, 200);
+    assert.equal(h.calls.filter(c => c.url.pathname.endsWith('/app_org_key_people_briefs')).length, 0, '거절되는 표를 읽지 않는다');
+    const reads = h.calls.filter(c => c.url.pathname === '/rest/v1/rpc/app_org_now_summaries');
+    assert.equal(reads.length, 1);
+    assert.equal(reads[0].method, 'GET');
+    assert.equal(reads[0].url.searchParams.get('select'), 'organization_id,now_text,now_at');
+    assert.equal(reads[0].url.searchParams.get('p_workspace'), 'ws');
+    assert.equal(reads[0].url.searchParams.get('order'), 'organization_id.asc');
+    const body = h.uploads.map(u => u.body).join('');
+    assert.match(body, /<p>현재 요약: 가상 지금 문단임\. \(2026-10-02 정리\)<\/p>/);
+    assert.doesNotMatch(body, /OTHER_WORKSPACE_NOW|TRASHED_ORG_NOW/);
   }
-  const org = h.uploads.map(u => u.body).join('');
-  assert.match(org, /<p>현재 요약: 가상 지금 문단임\. \(2026-10-02 정리\)<\/p>/);
-  assert.doesNotMatch(org, /FORBIDDEN_BRIEF|FORBIDDEN_DETAIL/);
-  const failed = harness({ failTable: 'app_org_key_people_briefs', data: { app_org_key_people_briefs: [{ organization_id: 'org', now_text: '가상 지금 문단임.', now_at: '2026-10-02T01:00:00Z' }] } });
-  assert.equal((await failed.request({ Authorization: 'Bearer valid-owner' })).status, 200);
-  assert.match(failed.uploads.map(u => u.body).join(''), /<p>현재 요약: 현재 요약<\/p>/);
+});
+test('ORGNOW 5: DB 함수가 아직 없거나 못 읽으면 옛 요약으로 돌고 갱신은 멈추지 않는다', async () => {
+  const data = { app_org_now_summaries: [{ organization_id: 'org', now_text: '가상 지금 문단임.', now_at: '2026-10-02T01:00:00Z' }] };
+  for (const o of [{ noOrgNowFunction: true }, { failTable: 'app_org_now_summaries' }]) {
+    const h = harness({ ...o, data });
+    assert.equal((await h.request({ Authorization: 'Bearer valid-owner' })).status, 200);
+    assert.match(h.uploads.map(u => u.body).join(''), /<p>현재 요약: 현재 요약<\/p>/);
+  }
 });
