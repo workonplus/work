@@ -1,5 +1,5 @@
 // BLOG ②: 밖 화면 주소 → 읽기 요청. share-page-read 블로그 길과 같은 모양만 만든다(그 밖은 null → '없는 주소').
-// bokdoong.com/ · /board/<key>(?page=N) · /post/<key>. GitHub Pages 원 주소(/work/blog/)는 첫 화면으로 본다(글은 허용 출처 밖이라 안 나옴).
+// blog.bokdoong.com/ · /board/<key>(?page=N) · /post/<key>. GitHub Pages 원 주소(/work/blog/)는 첫 화면으로 본다(글은 허용 출처 밖이라 안 나옴).
 export const KEY = /^[0-9a-f]{10}$/;
 export function askOf(pathname, search) {
   const path = String(pathname || '/');

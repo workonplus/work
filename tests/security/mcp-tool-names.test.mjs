@@ -36,9 +36,9 @@ test('Claude에 보이는 글자(도구 목록 전체·서버 안내·서버 이
   assert.doesNotMatch(JSON.stringify(shown.result.tools), OLD);
   const init = await (await createHandler({ env, fetchImpl: fake([]) })(post({ jsonrpc: '2.0', id: 2, method: 'initialize', params: { protocolVersion: '2025-06-18' } }))).json();
   assert.doesNotMatch(JSON.stringify(init.result), OLD);
-  assert.equal(init.result.serverInfo.title, 'WORK ON+');
+  assert.equal(init.result.serverInfo.title, '복둥닷컴');
   for (const text of [INSTRUCTIONS, NOTICE, TG_NOTICE, JSON.stringify(SERVER_INFO)]) assert.doesNotMatch(text, OLD);
-  assert.equal(protectedResourceMetadata('r', 'a').resource_name, 'WORK ON+');
+  assert.equal(protectedResourceMetadata('r', 'a').resource_name, '복둥닷컴');
   // 결과 봉투·쓰기 결과·오류 안내.
   assert.doesNotMatch(envelope({ records: [] }, '2026-12-15T00:00:00Z', TOOLS.find((t) => t.name === 'tg_search')).content[0].text, OLD);
   assert.doesNotMatch(envelope({ records: [] }, '2026-12-15T00:00:00Z', TOOLS.find((t) => t.name === 'tg_get')).content[0].text, OLD);

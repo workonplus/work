@@ -287,7 +287,7 @@ export function safeDetail(detail) {
 /** @param {any} deps — Edge(Deno) 형 검사용. 값은 아래에서 하나씩 확인한다. */
 export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), features = [], commands = {}, engine = null, tickKeyOk = null, log: rawLog = () => {}, waitUntil = null, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), random = (n) => crypto.getRandomValues(new Uint8Array(n)) }) {
   const sb = String(env.supabaseUrl || '').replace(/\/+$/, '');
-  const appBase = String(env.appUrl || 'https://workonplus.com/work/app/');
+  const appBase = String(env.appUrl || 'https://bokdoong.com/work/app/');
   const functionUrl = String(env.functionUrl || `${sb}/functions/v1/tg-bot`);
   const redirectUri = `${functionUrl}?action=oauth-callback`;
   const log = (code, detail) => { try { rawLog(String(code).replace(/[^a-z0-9_]/gi, '').slice(0, 40), safeDetail(detail)); } catch { /* 로그 실패는 무시 */ } };
