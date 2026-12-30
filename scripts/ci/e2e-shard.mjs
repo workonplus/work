@@ -12,7 +12,7 @@
 //
 //   node scripts/ci/e2e-shard.mjs plan   <list.json> <index> <total> <out.json> <grep.txt>
 //       list.json = `npx playwright test tests/app-e2e --browser=chromium --list --reporter=json` 결과.
-//       out.json  = {specIds:[…], tests:n}, grep.txt = playwright test --grep 에 넘길 정규식(/…/ 꼴, 대소문자 구분).
+//       out.json  = {specIds:[…], tests:n}, grep.txt = 고르는 정규식(/…/ 꼴, 대소문자 구분). e2e-shard.config.mjs가 이 파일을 읽는다(명령 인자로 넘기지 않음).
 //   node scripts/ci/e2e-shard.mjs verify <out.json> <result.json>
 //       result.json = 이 갈래 실행의 json reporter 결과. 맡은 시험이 정확히 그대로(빠짐·덧붙음 없이) 돌았는지 본다.
 import {existsSync, readFileSync, writeFileSync} from 'node:fs';
@@ -35,15 +35,12 @@ const escape = text => text.replace(/[\\^$.*+?()[\]{}|\/]/g, '\\$&');
 export function titlePattern(spec) {
   return `(?:^| )${escape(spec.titles.join(' '))}$`;
 }
-// 리눅스는 인자 하나를 131072바이트로 막는다(넘으면 playwright가 시작도 못 하고 종료 코드 126). 시험마다 되풀이되던 앞뒤 틀과 파일 경로를
-// 한 번만 적어 줄인다 — 고르는 시험은 titlePattern을 하나씩 이은 것과 똑같다(tests/ci-e2e-shard.test.mjs).
-export const ARG_LIMIT = 131071;
+// 시험마다 되풀이되던 앞뒤 틀과 파일 경로를 한 번만 적는다 — 고르는 시험은 titlePattern을 하나씩 이은 것과 똑같다(tests/ci-e2e-shard.test.mjs).
+// 크기 한도는 없다: 전에는 --grep 인자 하나로 넘겨 131072바이트에서 막혔고, 지금은 파일로 넘긴다(e2e-shard.config.mjs).
 export function grepFor(specs) {
   const byFile = new Map();
   for (const {titles: [file, ...rest]} of specs) byFile.set(file, [...(byFile.get(file) || []), escape(rest.join(' '))]);
-  const grep = `/(?:^| )(?:${[...byFile].map(([file, names]) => `${escape(file)} (?:${names.join('|')})`).join('|')})$/`;
-  if (Buffer.byteLength(grep) > ARG_LIMIT) throw new Error(`시험 고르기 글이 인자 한도를 넘음(${Buffer.byteLength(grep)} > ${ARG_LIMIT}바이트): 갈래 수를 늘려야 함`);
-  return grep;
+  return `/(?:^| )(?:${[...byFile].map(([file, names]) => `${escape(file)} (?:${names.join('|')})`).join('|')})$/`;
 }
 
 // 시험 시간 기록(scripts/ci/e2e-timings.json): 파일마다 {tests, seconds} = 지난 전체 실행에서 그 파일 시험 수와 걸린 시간 합.
