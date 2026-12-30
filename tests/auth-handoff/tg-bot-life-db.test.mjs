@@ -12,6 +12,7 @@ import { createServer } from 'node:net';
 import EmbeddedPostgres from 'embedded-postgres';
 import pg from 'pg';
 import { trackPool, closePool } from './pg-close.mjs';
+import { weekText } from '../../supabase/functions/_shared/tg-bot/features/life.mjs';
 
 const root = new URL('../../', import.meta.url);
 const read = p => readFile(new URL(p, root), 'utf8');
@@ -70,6 +71,7 @@ const base = `
     created_at timestamptz not null default now(), updated_at timestamptz not null default clock_timestamp(), primary key (track_id, day));
   create table public.app_repeat_entries(id uuid primary key default gen_random_uuid(), workspace_id uuid not null, track_id uuid not null, day date not null, kind text not null,
     data jsonb not null, sort integer not null default 0, deleted_at timestamptz, created_at timestamptz not null default clock_timestamp(), updated_at timestamptz not null default clock_timestamp());
+  alter table public.app_repeat_entries add constraint app_repeat_entries_kind_check check (kind in ('sets', 'distance', 'meal', 'drink', 'steps'));
   create function private.t_touch() returns trigger language plpgsql as $f$ begin new.updated_at := clock_timestamp(); return new; end $f$;
   create function private.t_entry() returns trigger language plpgsql as $f$
   begin
@@ -311,6 +313,43 @@ test('tg-bot life DB: 적용 파일·다섯 도구 동작·되돌리기', { time
       for (const want of ['tgb_habit_set:habit:set', 'tgb_habit_set:habit:create', 'tgb_habit_set:habit:add', 'tgb_habit_set:habit:edit', 'tgb_plant_add:note:create',
         'tgb_plant_record_add:plant_record:create', 'tgb_plant_record_add:plant_record:append']) assert.ok(all.includes(want), want);
       assert.ok(all.every(x => !x.startsWith('tgb_habits_week') && !x.startsWith('tgb_plants_list')));
+    });
+
+    const STEPS = '20270131001000_tg_bot_habit_steps';
+    await t.test('걷기 줄(20270131001000): 앞 판은 빼고 주고, 적용하면 걸음까지 준다 · 문지기·권한 그대로 · 되돌리기', async () => {
+      const values = async file => Object.fromEntries((await pool.query(await read(`docs/${STEPS}.${file}.sql`))).rows.map(r => [r.item, r.value]));
+      const ok = got => { for (const [item, value] of Object.entries(got)) assert.ok(item.endsWith('hash') ? /^[0-9a-f]{32}$/.test(value) : value === '예', `${item}: ${value}`); return got; };
+      const sql = await read(`supabase/migrations/${STEPS}.sql`), back = await read(`docs/${STEPS}.rollback.sql`);
+      await pool.query(`insert into public.app_repeat_entries(workspace_id, track_id, day, kind, data) values ('${WS}','${WALK}','${today.y}','steps','{"steps":4321}')`);
+      const week = async () => { const r = await call('tgb_habits_week', { from: today.y, to: today.d }); return { all: r, walk: r.entries.filter(e => e.track_id === WALK).map(e => [e.kind, e.data.steps]), check: r.checks.filter(c => c.track_id === WALK).length }; };
+      const old = await week();
+      assert.deepEqual([old.walk, old.check], [[], 1]); // 고장: 그날 '했음' 줄만 가고 걸음은 빠진다
+      const pre = ok(await values('precheck'));
+      await pool.query(await read(`docs/${STEPS}.snapshot.sql`));
+      ok(await values('postcheck'));
+      await pool.query(sql);
+      const post = ok(await values('postcheck'));
+      for (const k of Object.keys(pre).filter(x => x.endsWith('hash'))) assert.equal(post[k], pre[k], k);
+      const now = await week();
+      assert.deepEqual([now.walk, now.check], [[['steps', 4321]], 1]);
+      assert.deepEqual(now.all.entries.filter(e => e.track_id !== WALK), old.all.entries); // 다른 습관 줄은 그대로
+      assert.match(weekText(now.all), /걷기 ●○ 1일 · 평균 4,321보/); // 봇 글까지
+      await pool.query(`update public.app_repeat_entries set deleted_at = now() where track_id = '${WALK}'`);
+      assert.deepEqual((await week()).walk, []); // 휴지통 줄은 주지 않는다
+      await fails('tgb_habits_week', {}, 'NOT_ALLOWED', { bot: 'off' });
+      await fails('tgb_habits_week', {}, 'NOT_ALLOWED', { life: 'off' });
+      await fails('tgb_habits_week', { from: '2020-01-01', to: '2020-03-03' }, 'BAD_INPUT');
+      const stop = async (q, re) => { const c = await pool.connect(); try { await assert.rejects(c.query(q), re); await c.query('rollback'); } finally { c.release(); } };
+      await stop(sql, /TG_BOT_HABIT_STEPS_PREREQUISITE_CHANGED/); // 두 번 적용하지 않는다
+      await pool.query(back);
+      ok(await values('precheck')); ok(await values('postcheck'));
+      // 운영 함수가 저장소 판과 다르면 사전 확인이 '아니오'이고 적용도 멈춘다.
+      const def = (await rows("select pg_get_functiondef('private.app_mcp_w_tgb_habits_week(jsonb)'::regprocedure) d"))[0].d;
+      await pool.query(def.replace('v_to - v_from > 61', 'v_to - v_from > 60'));
+      assert.equal((await values('precheck'))['habits week function is the repository version'], '아니오');
+      await stop(sql, /TG_BOT_HABIT_STEPS_PREREQUISITE_CHANGED/);
+      await pool.query(def);
+      ok(await values('precheck'));
     });
 
     await t.test('되돌리기 파일: 다섯 함수가 다시 NOT_READY 자리, 도우미·기록 1행 없음, 적은 줄은 그대로', async () => {
