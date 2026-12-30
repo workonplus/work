@@ -112,30 +112,23 @@ function screenItems(target) {
   return list.length ? list : null;
 }
 const itemLabel = el => (el.dataset.ctxScreenItem || el.getAttribute('aria-label') || el.textContent || '').replace(/\s+/g, ' ').replace(/^\+\s*/, '').trim();
-function openScreenItems(items, x, y) {
-  import('./row-menu.js').then(({ openRowMenu }) => {
-    if (!items[0].isConnected) return;
-    openRowMenu(items[0], { key: 'screen-items', label: '이 화면', row: items[0], at: { x, y },
-      items: items.map((el, i) => ({ id: 'screen-item-' + i, label: itemLabel(el), icon: ROW_ICON_NEW })),
-      run: id => { const el = items[Number(id.slice(12))]; if (el?.isConnected && visible(el)) el.click(); } });
-  });
-}
-const ROW_ICON_NEW = 'M8 3.5v9M3.5 8h9';
+const itemsMenu = () => import('./context-items-menu.js');
+const openScreenItems = (items, x, y) => void itemsMenu().then(m => m.openButtons(items[0], items.map(el => ({ el, label: itemLabel(el), icon: 'mkdir' })), x, y, { key: 'screen-items', label: '이 화면' }));
 
-// C15 휴지통 우클릭(이슈 3636번 '휴지통을 우클릭하면 [휴지통 비우기] 한 줄만'): 휴지통 줄(공용 ftTrashRowHtml emptyKey)·휴지통 칸에
-// data-ctx-trash="그 휴지통 이름"(+ 알면 data-ctx-trash-n="건수")를 붙이면, PC 우클릭·Shift+F10이 공용 줄 메뉴(row-menu.js)에 항목 하나
-// [휴지통 비우기](맨 아래 빨강 줄)를 연다. 고르면 그 자리에서 'kptu:trash-empty'(detail {key, anchor, empty})를 올려 보낸다 — 비우기 확인·서버 일은
-// 그 휴지통 화면이 이미 가진 [휴지통 비우기] 길 그대로(화면마다 따로 메뉴 목록을 만들지 않는다). 건수 0이면 흐린 줄(누르면 화면이 '비어 있음' 한 줄).
+// C15(이슈 3636번): data-ctx-trash="그 휴지통 이름"(+ data-ctx-trash-n="건수")를 단 줄·칸은 [휴지통 비우기] 한 줄 메뉴 — 고르면 'kptu:trash-empty'를 올려 보낸다(context-items-menu.js).
 const TRASH_CTX = '[data-ctx-trash]';
-const ROW_ICON_TRASH = 'M3 4h10M6 4V2.5h4V4M4.5 4l.7 9h5.6l.7-9';
-function openTrashMenu(host, x, y) {
-  const empty = host.dataset.ctxTrashN === '0';
-  import('./row-menu.js').then(({ openRowMenu }) => {
-    if (!host.isConnected) return;
-    openRowMenu(host, { key: 'trash-empty', label: '휴지통', row: host, at: { x, y },
-      items: [{ id: 'trash-empty', label: '휴지통 비우기', icon: ROW_ICON_TRASH, last: true, off: empty }],
-      run: () => { if (host.isConnected) host.dispatchEvent(new CustomEvent('kptu:trash-empty', { bubbles: true, detail: { key: host.dataset.ctxTrash, anchor: host, empty } })); } });
-  });
+const openTrashMenu = (host, x, y) => void itemsMenu().then(m => m.openTrashMenu(host, x, y));
+
+// C7 읽는 글(이슈 5467): data-ctx-read 칸은 어느 화면에서도 빈 자리가 아니다(library-blank-context.js·marquee-select.js도 이 표시를 본다). 그 칸 안 ⋯가 없으면
+// 화면이 'kptu:ctx-read'({x, y}, preventDefault = 열었음)로 제 메뉴를, 아니면 data-ctx-read-item 단추로 만든 메뉴(context-items-menu.js). 다 없으면 브라우저 메뉴.
+const READ = '[data-ctx-read]';
+const picked = () => !!window.getSelection?.()?.toString().trim();
+function openRead(read, x, y) {
+  let done = !read.dispatchEvent(new CustomEvent('kptu:ctx-read', { bubbles: true, cancelable: true, detail: { x, y } }));
+  const items = done || picked() ? [] : [...read.querySelectorAll('[data-ctx-read-item]')].filter(visible);
+  if (items.length) { done = true; void itemsMenu().then(m => m.openReadItems(read, items, x, y)); }
+  if (done) closeDetails(false);
+  return done;
 }
 
 let pinned = null; // { trigger, x, y, observer, timer, panel, panelObserver }
@@ -255,8 +248,14 @@ document.addEventListener('contextmenu', e => {
   if (!WIDE.matches || e.pointerType === 'touch') return;
   const target = e.target instanceof Element ? e.target : null;
   if (!target || target.closest(EDITABLE)) return;
-  const selection = window.getSelection?.();
-  if (selection && !selection.isCollapsed && selection.toString().trim() !== '') return;
+  const read = target.closest(READ), own = read && findTrigger(target);
+  if (read && !(own && (read.contains(own) || own.matches(AREA)))) {
+    if (target.closest('a[href]')) return;
+    const r = read.getBoundingClientRect(), mouse = e.button === 2;
+    if (openRead(read, mouse ? e.clientX : r.left + 24, mouse ? e.clientY : Math.min(Math.max(r.top, 0) + 28, innerHeight - 28))) e.preventDefault();
+    return;
+  }
+  if (picked()) return;
   // C15 휴지통 우클릭: 휴지통 줄·휴지통 칸(data-ctx-trash)은 [휴지통 비우기] 한 줄 메뉴. ⋯·화면 메뉴보다 먼저(그 자리 메뉴는 이것뿐).
   const trash = target.closest(TRASH_CTX);
   if (trash) {
@@ -337,5 +336,5 @@ window.addEventListener('pointerover', e => {
   if (name && ICON_ONLY(el)) el.title = name;
 }, true);
 // Other screens' own right-click menus (the calendar's event menu) pin their trigger at the pointer with the same box.
-window.KPTUContextMenu = { pinAt: pin, unpin, openAt };
+window.KPTUContextMenu = { pinAt: pin, unpin, openAt, openRead };
 })();

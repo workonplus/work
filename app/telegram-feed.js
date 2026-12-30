@@ -547,12 +547,12 @@ function dayBodyHtml(room, day, d, sum, dedit, {fold = false} = {}) {
   const lines = editing ? sumeditHtml(state.se) : sum.lines.length ? `${sum.shown.map(t => `<p class="feed-dl">${esc(t)}</p>`).join('')}${sum.rest.length ? `<details class="feed-sumrest"><summary>더 보기</summary>${sum.rest.map(t => `<p class="feed-dl">${esc(t)}</p>`).join('')}</details>` : ''}` : emptyHtml('요약 없음');
   const kind = sum.kind === 'titles' && !fold ? `${sum.old ? ' <span class="feed-badge" data-tg-old>AI 요약 이전 날</span>' : ''}` : '';
   const mark = dedit ? ' <span class="feed-edited">수정됨</span>' : '';
-  const pen = editsOn() && !editing && sum.kind !== 'none' ? `<button type="button" class="copy-mini" data-tg-sumedit-day="${esc(key)}" aria-label="요약 수정" title="요약 수정"><span aria-hidden="true">✎</span></button>` : '';
+  const pen = editsOn() && !editing && sum.kind !== 'none' ? `<button type="button" class="copy-mini" data-tg-sumedit-day="${esc(key)}" data-ctx-read-item="수정" data-ctx-read-icon="edit" aria-label="요약 수정" title="요약 수정"><span aria-hidden="true">✎</span></button>` : '';
   // 방 상세(fold): 그날 소식 줄·원문은 접어 두고 상자 오른쪽 위 작은 [소식 n]·[원문 n]으로 펼친다.
   const on = fold && state.rexp.has(key), rawOn = on && items.length > 0 && items.every(r => state.open.has(r.id)), l = fold ? lineAt(room, day) : null;
   const nItems = l?.item_count ?? items.length, nRaw = l?.raw_count ?? items.reduce((n, r) => n + (Number(r.raw_count) || 0), 0);
   const tg = fold && items.length ? `<button type="button" class="row-act feed-rexp" data-tg-rexp="${esc(key)}" aria-expanded="${on}">소식 ${nItems}</button><button type="button" class="row-act feed-rexp" data-tg-rraw="${esc(key)}" aria-expanded="${rawOn}">원문 ${nRaw}</button>` : '';
-  const sumBox = `<div class="feed-daybox" data-tg-daybox data-kind="${sum.kind}"><div class="feed-k-row"><p class="feed-k">${title}${kind}${mark}</p><span class="feed-k-btns">${tg}${pen}${sum.lines.length && !editing ? copyButtonHtml(`data-tg-daycopy="${esc(key)}"`) : ''}</span></div>${lines}</div>`;
+  const sumBox = `<div class="feed-daybox" data-tg-daybox data-ctx-read data-kind="${sum.kind}"><div class="feed-k-row"><p class="feed-k">${title}${kind}${mark}</p><span class="feed-k-btns">${tg}${pen}${sum.lines.length && !editing ? copyButtonHtml(`data-tg-daycopy="${esc(key)}" data-ctx-read-item="복사" data-ctx-read-icon="copy"`) : ''}</span></div>${lines}</div>`;
   if (fold && !on) return sumBox + (items.length ? '' : emptyHtml('소식 없음'));
   return sumBox + (items.length ? `<div class="feed-ditems"${fold ? ` data-tg-ritems="${esc(key)}"` : ''}>${items.map(itemHtml).join('')}</div>` : emptyHtml('소식 없음'));
 }

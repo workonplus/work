@@ -1070,8 +1070,8 @@
   ]
  },
  "library": {
-  "files": 244,
-  "kb": 2887,
+  "files": 245,
+  "kb": 2896,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -1170,6 +1170,7 @@
    "input-kind.mjs",
    "keyboard-keys.js",
    "library-ai-fill.js",
+   "library-blank-context.js",
    "library-category-pick.mjs",
    "library-drive-auto.mjs",
    "library-drive-line.js",

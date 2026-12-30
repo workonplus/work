@@ -9,7 +9,7 @@
 | `app/basket-notes.js` | 449 |
 | `app/files.js` | 426 |
 | `app/photos.js` | 404 |
-| `app/library-upload.js` | 339 (2026-12-29 '최근 올린 파일' 칸을 `library-recent.js`로 뗌, 첫 열기 몫의 물음·판정은 처음부터 `library-first.mjs`) |
+| `app/library-upload.js` | 336 (2026-12-30 '빈 자리 우클릭 판정'을 `library-blank-context.js`로 뗌, 2026-12-29 '최근 올린 파일' 칸을 `library-recent.js`로 뗌, 첫 열기 몫의 물음·판정은 처음부터 `library-first.mjs`) |
 | `app/ed-editor.js` | 293 |
 | `app/note-board.js` | 270 |
 | `app/journal.js` | 188 (2026-12-29 '사진 넣기'를 `journal-photo-add.js`로 뗌 — 날 바뀜을 더해 크기는 그대로) |

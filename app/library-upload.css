@@ -685,6 +685,7 @@
 .lu-nr-crumb-i:last-child{color:var(--kptu-ink);font-weight:700}
 .lu-nr-edit{flex:none;margin-inline-start:auto}
 .lu-nr-title{margin:var(--ds-gap-pane,8px) 0 0;font-size:var(--ds-text-title,18px);line-height:1.35;overflow-wrap:anywhere}
+.lu-note-read .lu-rename-input{box-sizing:border-box;margin:var(--ds-gap-pane,8px) 0 0}
 .lu-nr-when{margin:0;font-size:var(--ds-text-meta,12px);color:var(--kptu-muted)}
 .lu-note-read .lu-nr-text{box-sizing:border-box;margin:var(--ds-gap-pane,8px) 0;padding:0;font-size:var(--ds-text-read,15px);line-height:1.6;overflow-wrap:anywhere;color:var(--kptu-ink)}
 .lu-note-read .lu-nr-text:not(.md-body){white-space:pre-wrap}

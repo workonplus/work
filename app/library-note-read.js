@@ -10,11 +10,13 @@ import {driveFileUrl, fileSize} from './basket-upload.js';
 import {attachmentName} from './attachment-name.mjs';
 import {noteRowDate} from './library-notes-model.mjs';
 import {hasDoc} from './note-doc.mjs';
+import {bindSelectZone, selectBarActs, runSelectBarAct, selectedInZone} from './text-select-bar.js';
 
 // 읽기 틀: 머리 한 줄([‹]·길·[수정]) → 제목·수정한 날 → 본문 → HTML 첨부 → 사진 → 첨부. 차례는 노트 화면(NTM1)과 같다.
+const trailHtml = (esc, crumb) => crumb.map(c => `<span class="lu-nr-crumb-i">${esc(c)}</span>`).join('<span class="lu-nr-crumb-sep" aria-hidden="true">›</span>');
 export function noteReadShell({esc, crumb = []}) {
-  const trail = crumb.map(c => `<span class="lu-nr-crumb-i">${esc(c)}</span>`).join('<span class="lu-nr-crumb-sep" aria-hidden="true">›</span>');
-  return `<article class="lu-note-read" data-lu-note-read tabindex="-1" aria-label="노트 읽기">`
+  const trail = trailHtml(esc, crumb);
+  return `<article class="lu-note-read" data-lu-note-read data-ctx-read tabindex="-1" aria-label="노트 읽기">`
     + `<div class="lu-nr-head"><button type="button" class="icon-btn fp-up lu-nr-back" data-lu-nr-back aria-label="폴더 내용으로" title="폴더 내용으로 (Esc)">‹</button>`
     + `<nav class="lu-nr-crumb" aria-label="지금 위치">${trail}</nav>`
     + `<button type="button" class="secondary lu-nr-edit" data-lu-nr-edit>수정</button></div>`
@@ -40,10 +42,39 @@ export function paintNoteRead(root, note, {rt, esc, isCurrent = () => root.isCon
   if (blank) text.textContent = htmlCount || files.length ? '' : '본문이 없는 노트입니다.';
   else paintNoteBody(text, note, {rt, isCurrent});
   paintNotePhotos(q('[data-lu-nr-photos]'), note, photoFiles, {rt});
+  // 사진 ⋯(첨부 메뉴)의 실행은 노트 화면에만 있다 — 이 화면의 사진 우클릭은 눌러도 열리지 않는 ⋯ 대신 이 노트의 메뉴.
+  for (const more of q('[data-lu-nr-photos]').querySelectorAll('.note-photo-more')) more.dataset.ctx = 'off';
   const rest = photoFiles.length ? [] : files;
   q('[data-lu-nr-files]').innerHTML = rest.length ? `<p class="note-files-head lu-nr-files-head">첨부 ${rest.length}개</p>` + rest.map(file => {
     const url = driveFileUrl(file.drive_file_id), name = attachmentName(file);
     const link = url ? `<a class="file-line-link" href="${url}" target="_blank" rel="noopener noreferrer" aria-label="${esc(name)} Drive에서 열기">Drive에서 열기</a>` : '<span class="file-line-state">링크를 확인할 수 없어요.</span>';
     return fileLine({name, meta: fileSize(file.size_bytes), cls: 'note-file-line', end: link, attrs: ` data-note-file="${esc(file.drive_file_id)}"`});
   }).join('') : '';
+}
+
+// 머리(길·제목·고친 날)만 새 값으로(본문은 그대로). 바뀐 것만 고친다. 제목 자리가 이름 칸으로 바뀐 동안(이름 바꾸기)은 제목을 건드리지 않는다.
+export function paintHead(root, {esc, crumb = [], title = '노트', when = ''}) {
+  const set = (el, text) => { if (el && el.textContent !== text) el.textContent = text; };
+  const nav = root.querySelector('.lu-nr-crumb'), now = [...root.querySelectorAll('.lu-nr-crumb-i')].map(x => x.textContent);
+  if (nav && now.join('\n') !== crumb.join('\n')) nav.innerHTML = trailHtml(esc, crumb);
+  set(root.querySelector('[data-lu-nr-title]'), title);
+  set(root.querySelector('[data-lu-nr-when]'), when ? `수정한 날 ${when}` : '');
+}
+
+// 고른 글 항목(기준표 C3·C7): 다른 읽기 화면의 고른 글 막대와 같은 항목·같은 실행(text-select-bar.js). 이 화면은 막대를 띄우지 않아 우클릭 메뉴에서만 쓴다(bar:false).
+// 메뉴를 여닫는 사이 고른 글이 풀려도 메뉴를 연 때 고른 글로 한다.
+let zoned = false, held = null;
+export function pickText(root) {
+  if (!zoned) {
+    zoned = true;
+    bindSelectZone(document, {zone: '[data-lu-note-read]', bar: false, source: el => ({type: 'note', id: el.dataset.luReadNote, title: el.querySelector('[data-lu-nr-title]')?.textContent || '노트', media: '노트', date: null, url: ''})});
+  }
+  held = selectedInZone(root) ? window.getSelection().getRangeAt(0).cloneRange() : null;
+  return held ? selectBarActs(root) : [];
+}
+export async function runText(kind) {
+  if (!held?.startContainer.isConnected) return;
+  const sel = window.getSelection();
+  sel.removeAllRanges(); sel.addRange(held); held = null;
+  await runSelectBarAct(kind);
 }
