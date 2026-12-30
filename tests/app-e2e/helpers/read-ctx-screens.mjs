@@ -7,7 +7,7 @@ import {clickView} from './shell-navigation.mjs';
 import {bootLibrary} from './library-folder-server.mjs';
 import {noteServer, FOLDERS, DOCS, ITEMS, LA, N1} from './library-notes-server.mjs';
 import {treeEnter} from './tree-enter.mjs';
-import {installTgServer, telegramRows} from './tg-room-day-server.mjs';
+import {installTgServer, openTgDay, telegramRows} from './tg-room-day-server.mjs';
 import {openSavedDoc, openNewsDoc} from './doc-view.mjs';
 import {start as startFiles, openFiles, treeGo, enterRow} from './files-server.mjs';
 
@@ -36,8 +36,7 @@ async function openTelegramDay(page) {
     for (const path of ['app_tg_senders', 'app_tg_day_senders']) await page.route(u => u.origin === SB && u.pathname === '/rest/v1/' + path, r => r.fulfill({json: []}));
     await installTgServer(page, {items: telegramRows()});
   }});
-  await clickView(page, 'telegram');
-  await page.locator('#telegramView [data-tg-rd="room-a|2026-10-06"] .feed-rdb').click();
+  await openTgDay(page, 'room-a', '2026-10-06');
   await expect(page.locator('#tgDetail [data-tg-daybox] .feed-dl').first()).toBeVisible();
   return {errors};
 }

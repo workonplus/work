@@ -77,15 +77,6 @@ for (const width of [1280, 412]) test(`조직 관리 ⋯: 휴지통 수를 묻�
   expect(await menu.locator('button').count()).toBe(lines); expect((await laidOutBox(menu)).height).toBe(high);
 });
 
-test('텔레그램 방 상세: 여러 날을 날마다 묻지 않고 두 요청으로 한 번에 읽는다', async ({page}) => {
-  const box = await open(page, 'telegram'); await calm(page, box);
-  await page.locator('[data-tg-by="room"]').click(); const room = page.locator('[data-tg-roomopen]:visible').first(); await expect(room).toBeVisible(); await calm(page, box);
-  const from = box.seen.length; await room.click(); await expect(page.locator('#tgDetail [data-tg-roomdetail] [data-tg-rday]').nth(2)).toBeVisible(); await calm(page, box);
-  const reads = box.seen.slice(from).filter(x => /app_feed_items\?.*room_key=eq|app_feed_room_days\?/.test(x.line)), days = await page.locator('#tgDetail [data-tg-rday]').count();
-  expect(days).toBeGreaterThan(2); expect(reads.length).toBeLessThan(days); // 날마다 둘씩이면 2 × 날 수
-  expect(reads.some(x => /day=in\.\(/.test(x.line))).toBe(true);
-});
-
 test('일기: 본 달로 돌아오면 답을 붙든 동안에도 그 달 내용이 바로 보인다', async ({page}) => {
   const box = await open(page, 'diary'); const cells = page.locator('#diaryView .diary-photo'), now = page.locator('#diaryView');
   await expect(cells.first()).toBeVisible(); await calm(page, box);

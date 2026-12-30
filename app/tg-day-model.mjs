@@ -1,16 +1,10 @@
-// TG-방날짜묶기 4단계 (docs/design/tg-room-day-group.md): 텔레그램 소식 화면의 "날짜 아래 방 한 줄" 목록과 방 상세의 순수 규칙.
+// TG-방날짜묶기 4단계 (docs/design/tg-room-day-group.md): 텔레그램 지난 요약 화면(방·날 하나)의 순수 규칙.
 // DOM·네트워크 없음. 글은 모두 바깥(Drive, 서버 AI)에서 온 것이라 화면이 글자로만 넣는다. 방 이름·아이디·소식 내용은 시험에 가짜 값만 쓴다.
-import {addDays} from './feed-model.mjs';
-import {SWIPE_BTN, SWIPE_START, SWIPE_EDGE, swipeIntent, swipeEdge} from './row-swipe-model.mjs';
+import {messageUrl} from './forget-waiting-model.mjs';
 
-// 한 번에 읽는 날 수와 목록이 거슬러 올라가는 한계(옛 소식 목록과 같은 120일). 읽기 함수는 한 번에 93일까지, 줄 수 한도를 넘지 않게 7일씩 나눠 부른다.
-export const LIST_WINDOW = 14;
-export const LIST_MAX_DAYS = 120;
-export const CALL_CHUNK = 7;
 // 요약 상자는 4줄까지 보이고 나머지는 접는다. 요약이 없는 날(결정 4)은 소식 제목을 4개까지 모아 보여 준다.
 export const SUMMARY_SHOWN = 4;
 export const TITLES_SHOWN = 4;
-export const LINE_TITLES = 2;
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const clean = v => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -35,43 +29,7 @@ export function lineOf(r) {
   };
 }
 
-// 날짜 내림차순, 같은 날은 늦게 온 방 먼저.
-export const sortLines = lines => [...(lines || [])].sort((a, b) => b.day.localeCompare(a.day) || String(b.last_at).localeCompare(String(a.last_at)) || a.room_key.localeCompare(b.room_key));
 
-// 평소 목록에 나오는 줄: 보관한 방(archived_at)과 지운 날(day_hidden_at)은 뺀다. folder: 그 폴더의 방만(칸 줄의 폴더 칩, 빈 글이면 전체).
-export function liveLines(lines, {folder = ''} = {}) {
-  return (lines || []).filter(l => !l.archived_at && !l.day_hidden_at && (!folder || l.folder_id === folder));
-}
-// [{day, rows}] 날짜별 묶음(보이는 순서). 라벨은 화면이 dayLabel로 만든다.
-export function groupLines(lines) {
-  const out = [];
-  for (const l of sortLines(lines)) {
-    const last = out.at(-1);
-    if (last && last.day === l.day) last.rows.push(l); else out.push({day:l.day, rows:[l]});
-  }
-  return out;
-}
-// 그 방의 앞뒤 날(지운 날은 건너뜀). prev = 더 오래된, next = 더 새로운. 없으면 ''.
-export function neighborDays(lines, room, day) {
-  const days = [...new Set((lines || []).filter(l => l.room_key === room && !l.day_hidden_at).map(l => l.day))].sort();
-  return {prev:[...days].reverse().find(d => d < day) || '', next:days.find(d => d > day) || ''};
-}
-// 목록의 한 줄 글이 비는 줄(요약이 없는 날)이 있는 날 모음 → 소식 제목을 따로 읽어 채운다.
-export const daysNeedingTitles = lines => [...new Set((lines || []).filter(l => !l.headline && !l.day_hidden_at).map(l => l.day))].sort().reverse();
-// 제목 모음: 방·날별 소식 제목 (읽은 순서 = 시각 오름차순).
-export function titleIndex(rows) {
-  const map = new Map();
-  for (const r of rows || []) {
-    const t = clean(r?.title) || clean(r?.summary);
-    if (!r?.room_key || !DAY.test(String(r?.day ?? '')) || !t) continue;
-    const key = rdKey(r.room_key, r.day), list = map.get(key) || [];
-    if (!list.includes(t)) list.push(t);
-    map.set(key, list);
-  }
-  return map;
-}
-// 목록 줄의 "그날 내용 한 줄": AI가 쓴 한 줄이 있으면 그것, 없으면 소식 제목 두 개를 이어 붙인다.
-export const lineText = (line, titles) => line.headline || (titles?.get(rdKey(line.room_key, line.day)) || []).slice(0, LINE_TITLES).join(' · ');
 
 // app_feed_room_days.parts → 묶음마다 {first_at, headline, lines, open_ref}를 시각 순으로 이어 붙인다(설계 3.2절).
 // headline = 가장 이른 글 있는 묶음의 것, open_ref = 가장 이른 묶음 중 있는 것.
@@ -116,91 +74,13 @@ export function openTarget({room_key, chat_username, open_ref} = {}) {
   if (!ROOM_NUMBER.test(key)) return {kind:'copy', url:OPEN_APP_URL};
   const super_ = /^-100(\d{1,15})$/.exec(key);
   if (super_) {
-    const ref = String(open_ref ?? '');
-    return /^\d{1,12}$/.test(ref) ? {kind:'link', url:`https://t.me/c/${super_[1]}/${ref}`, how:'number'} : {kind:'link', url:`tg://openmessage?chat_id=${super_[1]}`, how:'number'};
+    const at = messageUrl(key, open_ref);
+    return at ? {kind:'link', url:at, how:'number'} : {kind:'link', url:`tg://openmessage?chat_id=${super_[1]}`, how:'number'};
   }
   if (key.startsWith('-')) return {kind:'link', url:`tg://openmessage?chat_id=${key.slice(1)}`, how:'number'};
   return {kind:'link', url:`tg://openmessage?user_id=${key}`, how:'number'};
 }
 
-// TG-불러오기속도(S70-31, 2026-11-24 "불러오는 속도가 너무 느림 한 15초"): 화면을 열 때 부르는 읽기의 차례.
-// first = 첫 목록(방·날 줄)을 그리는 데 꼭 필요한 것만(방·날 줄, 방 상태, 폴더 칸, 고친 요약). 이것만 기다려 목록을 그린다.
-// later = 같은 때 함께 부르되 목록을 기다리게 하지 않는 것(요청·꼬리표·안 본 것·제목·휴지통·조직·보낸 사람). 다 오면 한 번 더 그린다.
-// V92-STAB2: 고정한 소식 띠(pins, 최대 50줄 한 번 읽기)는 목록 위에 한 줄을 더해 목록을 아래로 민다 — later로 두면 첫 목록이 그려진 뒤
-// 띠가 끼어들어 줄이 34px 내려갔다(화면을 열 때 한 번에 최종 모양으로, AGENTS.md 4절). 그래서 first에서 함께 기다린다.
-export const LOAD_PLAN = Object.freeze({
-  first:Object.freeze(['lines', 'rooms', 'folders', 'edits', 'pins']),
-  later:Object.freeze(['days', 'orgs', 'trashed', 'trashedDays', 'asks', 'marks', 'seen', 'titles', 'pinLines', 'senders']),
-});
-// 읽기 범위: 오늘 기준 첫 창(14일)과, 더 읽을 때의 이전 창. 한계(120일)에 닿으면 end=true.
-export function firstWindow(today) { return {from:addDays(today, -(LIST_WINDOW - 1)), to:today}; }
-export function olderWindow(from, today) {
-  const floor = addDays(today, -(LIST_MAX_DAYS - 1)), to = addDays(from, -1);
-  if (to < floor) return null;
-  const start = addDays(from, -LIST_WINDOW);
-  return {from:start < floor ? floor : start, to};
-}
-export const reachedEnd = (from, today) => from <= addDays(today, -(LIST_MAX_DAYS - 1));
-// 한 창을 CALL_CHUNK일씩 나눈다(한 번 부를 때 돌려받는 줄 수가 서버 한도를 넘지 않게).
-export function chunksOf(from, to) {
-  const out = [];
-  for (let a = from; a <= to;) { const b = addDays(a, CALL_CHUNK - 1); out.push([a, b > to ? to : b]); a = addDays(a, CALL_CHUNK); }
-  return out;
-}
-
-// ---------- 폴더·보관 (4-나). 폴더는 방 단위이고 방 하나는 폴더 하나다. 보관은 방 전체다(수집·요약은 계속).
-export const FOLDER_NAME_MAX = 20;
-export const FOLDER_ERROR_TEXT = Object.freeze({
-  EMPTY:'폴더 이름을 적어 주세요.', LONG:`폴더 이름은 ${FOLDER_NAME_MAX}자까지예요.`, TAKEN:'이미 있는 폴더 이름이에요.', LIMIT:'폴더는 30개까지 만들 수 있어요.',
-  GONE:'이 폴더가 그사이 사라졌어요. 목록을 다시 불러왔어요.', REFUSED:'저장하지 못했어요. 아무것도 바뀌지 않았어요.', UNAVAILABLE:'폴더 기능이 아직 준비되지 않았어요. 아무것도 바뀌지 않았어요.',
-  UNKNOWN:'저장했는지 확인하지 못했어요. 목록을 다시 불러왔어요.',
-});
-// 폴더 이름 다듬기: 줄바꿈·탭은 띄어쓰기로, 앞뒤 공백 제거. {ok, name} 또는 {ok:false, error: EMPTY | LONG}.
-export function cleanFolderName(value) {
-  const name = String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
-  if (!name) return {ok:false, error:'EMPTY'};
-  return [...name].length > FOLDER_NAME_MAX ? {ok:false, error:'LONG'} : {ok:true, name};
-}
-// 보관함: 보관한 방마다 {room_key, room_label, folder_id, last(그 방의 가장 최근 줄 또는 null)}. 방 표(rooms: Map)가 기준이고 줄은 최근 날·한 줄을 채운다.
-export function archivedRooms(rooms, lines) {
-  const out = [];
-  for (const [key, r] of rooms || []) {
-    if (!r?.archived_at) continue;
-    const last = sortLines((lines || []).filter(l => l.room_key === key && !l.day_hidden_at))[0] || null;
-    out.push({room_key:key, room_label:r.room_label || last?.room_label || key, folder_id:r.folder_id || null, last});
-  }
-  return out.sort((a, b) => (b.last?.day || '').localeCompare(a.last?.day || '') || a.room_label.localeCompare(b.room_label));
-}
-// TG-방고정(시안 A): 목록 맨 위 '고정한 방' 칸. 보관하지 않은 고정 방만, 고정한 순서(pinned_at 오름차순). folder: 그 폴더의 방만.
-// 각 방에 가장 최근 날 줄(지운 날 제외)을 붙인다(last, 없으면 null).
-export function pinnedRooms(rooms, lines, {folder = ''} = {}) {
-  const out = [];
-  for (const [key, r] of rooms || []) {
-    if (!r?.pinned_at || r.archived_at || (folder && r.folder_id !== folder)) continue;
-    const last = sortLines((lines || []).filter(l => l.room_key === key && !l.day_hidden_at))[0] || null;
-    out.push({room_key:key, room_label:last?.room_label || r.room_label || key, pinned_at:r.pinned_at, last});
-  }
-  return out.sort((a, b) => String(a.pinned_at).localeCompare(String(b.pinned_at)) || a.room_key.localeCompare(b.room_key));
-}
-// 고정한 방의 줄은 아래 날짜 묶음에 다시 넣지 않는다.
-export const withoutPinned = (lines, pins) => { const keys = new Set((pins || []).map(p => p.room_key)); return keys.size ? (lines || []).filter(l => !keys.has(l.room_key)) : (lines || []); };
-// 줄이 하나도 없는(불러온 기간 밖) 고정 방 열쇠. 화면이 그 방의 가장 최근 날 줄을 따로 읽는다.
-export const pinsWithoutLine = (rooms, lines) => pinnedRooms(rooms, lines).filter(p => !p.last).map(p => p.room_key);
-// 방 표의 상태를 줄에 입힌다(줄이 가진 값보다 방 표가 기준).
-export const withRoomState = (lines, rooms) => (lines || []).map(l => { const r = rooms?.get(l.room_key); return r ? {...l, folder_id:r.folder_id || null, archived_at:r.archived_at || null} : l; });
-
-// ---------- 밀기 (폰, 터치만) — S70-65 UI-밀기메뉴통일(사용자 11/26 08:16 가안): 텔레그램 소식 줄도 공용 줄 밀기(row-swipe.js)를 쓴다.
-// 왼쪽으로 밀면 오른쪽 끝에 칸(64px씩, 끝까지 밀어도 칸만). 화면 왼쪽 가장자리 24px 안에서 시작한 밀기는 무시한다(공용 셈 row-swipe-model.mjs).
-// 소식에는 여러 개 고르기가 없어 오른쪽 밀기는 없다. 손동작 기준(시작 12px·가장자리 24px·버튼 64px)은 공용 셈 그대로 내보낸다.
-export {SWIPE_BTN, SWIPE_START, SWIPE_EDGE, swipeIntent, swipeEdge};
-// 보는 자리마다 왼쪽 밀기 칸(왼쪽부터). live(날짜별 한 줄): 폴더로·수정(그날 요약 수정 — 고칠 수 있을 때만)·삭제(그 날 한 줄),
-// room(방별의 방 한 줄 — 방 전체라 '이 날 한 줄 삭제'가 없다): 폴더로·보관, archive(보관함): 꺼내기. 빠진 [보관]은 ⋯ [보관].
-export const SWIPE_ACTIONS = Object.freeze({
-  live:Object.freeze(['folder', 'edit', 'trash']),
-  room:Object.freeze(['folder', 'archive']),
-  archive:Object.freeze(['unarchive']),
-});
-export const ACTION_LABEL = Object.freeze({folder:'폴더로', edit:'수정', archive:'보관', trash:'삭제', unarchive:'꺼내기'}); // ui-words-ok 밀기 칸 좁은 단추(메뉴 항목 아님)
 
 // ---------- TG-요약고치기 (docs/design/tg-summary-edit.md): 사용자가 손으로 고친 요약은 AI 값과 따로 서버에 있다(app_feed_summary_edits).
 // 화면은 AI 값 위에 고친 값을 입혀 보여 줄 뿐이고 AI 값은 지우지 않는다. [AI 원래 요약으로]는 고친 값을 비워 AI 값이 다시 보이게 한다.

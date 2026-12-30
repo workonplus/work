@@ -14,7 +14,7 @@ const orgs=[{id:'oa',workspace_id:'w',name:'합성 가 지부',active:true,creat
 const callRow={workspace_id:'w',source:'call',id:CALL,day:'2026-10-05',occurred_at:'2026-10-05T03:00:00Z',room_key:null,room_label:null,title:'가상 교섭 일정 통화',summary:'다음 주 교섭 일정과 자료 준비를 이야기함. 아주 긴 요약이 화면 오른쪽 끝을 넘지 않는지 보려고 길게 적은 지어낸 글입니다.',
   points:['가상 내용'],counterpart:'합성인물 하나',speaker_split:false,raw_count:0,organization_id:null,project_id:null,drive_url:null,pinned_at:null,hidden_at:null,archived_at:null,updated_at:'2026-10-06T00:00:00Z',raw_text:'가상 전문'};
 // 텔레그램: 보낸 사람 이름표(수집기 이름)가 그 사람이면 그 방·날이 잡힌다.
-const senders={senders:[{id:'s1',workspace_id:'w',name:null,auto_name:'합성인물 하나',is_self:false,sender_key:'k'}],links:[{workspace_id:'w',room_key:'room-b',day:'2026-10-06',label:'A',sender_id:'s1'}]};
+const senders={senders:[{id:'s1',workspace_id:'w',name:null,auto_name:'합성인물 하나',is_self:false,sender_key:'k'}],links:[{workspace_id:'w',room_key:'room-b',day:'2026-10-06',label:'A',sender_id:'s1'},{workspace_id:'w',room_key:'room-new',day:'2026-10-04',label:'A',sender_id:'s1'}]};
 const brief={organization_id:'ob',day:'2026-10-06',brief:'요즘 합성인물 하나와 교섭 일정·자료 준비를 자주 이야기했고, 다음 주 화요일 교섭을 앞두고 자료집 원고 마감을 챙기는 중이라는 아주 긴 한 문장입니다.',detail:null,people_ids:['k1'],updated_at:stamp};
 
 async function fixture(page,width,{locked=null}={}){
@@ -79,6 +79,7 @@ for(const width of [412,720,1280]){
     await openOrg(page);
     const row=rowOf(page,'telegram');
     await expect(row).toContainText('예시 간부방');
+    await expect(page.locator('#wdPeople div.okp-row[data-okp-still]')).toHaveCount(1); // 요약이 없는 새 날은 방 이름만, 누르지 않는 줄(요청 5420)
     await tap(page,row,width);
     await expect(page.locator('#telegramView')).toBeVisible();
     await expect(page.locator('#tgDetail')).toBeVisible();

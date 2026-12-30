@@ -216,7 +216,8 @@ details.okp-brief>summary{display:flex;gap:6px;align-items:baseline;cursor:point
 .okp-list{list-style:none;margin:0;padding:0;border-top:1px solid var(--kptu-border)}
 .okp-list li{border-bottom:1px solid var(--kptu-border)}
 .okp-row{display:flex;align-items:baseline;gap:6px;width:100%;min-height:0;height:auto;padding:5px 2px;border:0;border-radius:var(--kptu-radius-none,0);background:none;color:var(--kptu-ink);font-size:var(--ds-text-meta);font-weight:400;text-align:left}
-.okp-row:hover{background:var(--kptu-surface-subtle)}
+button.okp-row:hover{background:var(--kptu-surface-subtle)}
+.okp-row[data-okp-still]{box-sizing:border-box;cursor:default}
 .okp-day{flex:0 0 auto;min-width:3.4em;color:var(--kptu-muted);font-variant-numeric:tabular-nums}
 .okp-tag{flex:0 0 auto;padding:0 5px;border-radius:var(--kptu-radius-sm);background:var(--kptu-surface-subtle);color:var(--kptu-muted);font-size:11px;line-height:18px}
 .okp-text{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

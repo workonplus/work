@@ -10,7 +10,6 @@ import { clickView } from './helpers/shell-navigation.mjs';
 import { chooseBasketKind } from './helpers/basket-kind.mjs';
 import { openSavedDoc, openNewsDoc } from './helpers/doc-view.mjs';
 import { fixture as callFixture, openCalls } from './helpers/call-feed-server.mjs';
-import { installTgServer, telegramRows } from './helpers/tg-room-day-server.mjs';
 import { bootLibrary, libFolder } from './helpers/library-folder-server.mjs';
 import { start as startFiles, openFiles, setFilesView } from './helpers/files-server.mjs';
 import { installViewPrefsServer } from './helpers/view-prefs-server.mjs';
@@ -35,16 +34,6 @@ const SCREENS = [
     await page.locator('#callsView .feed-rows:not(.feed-ask-rows) [data-cf-row]').first().click();
     await expect(page.locator('#cfDetail [data-cf-detail]')).toBeVisible();
     return { pane: '#cfDetail', line: { sel: '#cfList > .feed-head', edge: 'bottom' } };
-  }],
-  ['텔레그램', async (page, width) => {
-    await openHome(page, { beforeLoad: async () => {
-      for (const path of ['app_tg_senders', 'app_tg_day_senders']) await page.route(u => u.origin === SB && u.pathname === '/rest/v1/' + path, r => r.fulfill({ json: [] }));
-      await installTgServer(page, { items: telegramRows() });
-    } });
-    await clickView(page, 'telegram'); // NAV-파일·읽기합침 D: 내 프로필 메뉴 안 줄
-    await page.locator('#telegramView [data-tg-rd] .feed-rdb').first().click();
-    await expect(page.locator('#tgDetail [data-tg-daybox]')).toBeVisible();
-    return { pane: '#tgDetail', line: { sel: '#tgList > .feed-head', edge: 'bottom' } };
   }],
   ['조직 관리', async page => {
     await openHome(page);

@@ -41,7 +41,7 @@ const routeStyles={
   settings:['./settings-view.css','./ui-standard.css'],
   search:['./filter-chips.css','./global-search.css','./folder-look.css','./folder-tree.css','./ui-standard.css'],
   calls:['./choice-sheet.css','./feed.css','./area-org-picker.css','./ui-standard.css'],
-  telegram:['./choice-sheet.css','./feed.css','./row-swipe.css','./od-link.css','./area-org-picker.css','./folder-look.css','./folder-tree.css','./news-mark-rows.css','./memo-thread.css','./ui-standard.css'],
+  telegram:['./choice-sheet.css','./feed.css','./od-link.css','./area-org-picker.css','./folder-look.css','./folder-tree.css','./news-mark-rows.css','./memo-thread.css','./ui-standard.css'],
   photos:['./diary.css','./od-link.css','./source-chips.css','./photos.css','./folder-tree.css','./folder-look.css','./basket-picker.css','./folder-dest-sheet.css','./ui-standard.css'],
   arsenal:['./arsenal.css','./ui-standard.css'],
   // LIFE-L1: [생활] 세 칸(습관·옷장·식물) — 습관은 홈 습관 시트와 같은 카드 모양(habit-view·home-repeat)
@@ -209,7 +209,7 @@ async function hwpLab(){ await module('./hwp-lab.js','__KPTU_HWP_LAB_READY__'); 
 async function profile(){ await organizationOrder(); await module('./profile-settings.js','__KPTU_PROFILE_SETTINGS_READY__'); return {ok:true} }
 // SEARCH-전체검색: 상단 줄 검색칸·결과 창·검색 결과 화면(?view=search)·폰 메뉴 검색 입구. loader-v2가 첫 화면 뒤에 한 번 불러온다.
 async function search(){ await module('./global-search.js','__KPTU_GLOBAL_SEARCH_READY__'); return {ok:true} }
-// CALL-통화메뉴·TG-소식메뉴: [통화](?view=calls)·[텔레그램 소식](?view=telegram), 사이드바 맨 아래·폰 메뉴 판. loadAll에 넣지 않고 열 때만 불러온다.
+// CALL-통화메뉴: [통화](?view=calls, 내 프로필 안 줄)·텔레그램 지난 요약(?view=telegram, 다른 화면의 줄로만 연다). loadAll에 넣지 않고 열 때만 불러온다.
 // DEBT-RENDER ①: 첫 목록을 받아 그린 뒤 보인다(첫 그림 약속 __KPTU_CALLS_READY__·__KPTU_TELEGRAM_READY__).
 async function calls(){ await organizationOrder(); await screen('./call-feed.js','__KPTU_CALLS_READY__'); return {ok:true} }
 async function telegram(){ await organizationOrder(); await screen('./telegram-feed.js','__KPTU_TELEGRAM_READY__'); return {ok:true} }

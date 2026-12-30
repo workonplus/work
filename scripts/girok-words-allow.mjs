@@ -32,7 +32,6 @@ export const GIROK_ALLOW = Object.freeze([
   // ── 묶음 A ──
   { file: 'app/call-feed.js', reason: OFF },
   { file: 'app/telegram-feed.js', reason: OFF },
-  { file: 'app/tg-mark-model.mjs', reason: OFF },
   { file: 'app/brief-room-model.mjs', reason: OFF },
   { file: 'app/now-detail.js', reason: `${OFF} — News 상세(outside-statements.js만 부름)` },
   { file: 'app/feed-model.mjs', text: '공공운수노조', reason: '통화 제목에서 운영자 자기 조직을 떼는 데이터 비교 값(화면 글자 아님)' },
