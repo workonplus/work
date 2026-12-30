@@ -38,7 +38,8 @@ export async function readWorkNotes(api, workspace) {
 }
 
 // api·esc·workspace(): 자료실 것. render(): 목록 다시 그리기. folders(): 지금 보이는 업무 자료 폴더. moveSheet: 폴더 고르기 창 열기(opts).
-export function createLibraryNotes({api, esc, workspace, render, folders, rt = globalThis.window?.KPTURuntime}) {
+// openMenu(칸, x, y) = 노트 줄 우클릭과 같은 메뉴 판(menuHtml)을 그 자리에 연다(열었으면 참) — 읽는 노트의 우클릭이 쓴다.
+export function createLibraryNotes({api, esc, workspace, render, folders, openMenu = () => false, rt = globalThis.window?.KPTURuntime}) {
   let state = {mirror: workMirror([]), folders: [], notes: []}, ready = false, loading = null;
   const gone = new Set();
   const byNote = id => state.notes.find(n => n.id === id) || null;
@@ -68,12 +69,15 @@ export function createLibraryNotes({api, esc, workspace, render, folders, rt = g
     const raw = esc(d.title), date = esc(noteRowDate(d.updated_at));
     return `<article ${drag ? 'draggable="true" ' : ''}class="lu-row lu-row-note${picking ? ' lu-row-picking' : ''}" role="button" tabindex="0" data-lu-note="${esc(d.id)}"><span class="lu-file-kind" data-lu-kind="note" aria-hidden="true">${iconSvg('doc', {size: 14})}</span><span class="lu-row-tag"><span class="doc-category-tag lu-note-tag">${NOTE_TAG}</span></span><h3 class="lu-row-title">${raw}</h3>${date ? `<span class="lu-row-date">${date}</span>` : ''}${nameExpandHtml(esc(d.id))}${rowDotsShown({touchPath: true}) ? `<button class="icon-btn lu-more-trigger" type="button" aria-label="노트 관리: ${raw}" aria-expanded="false" aria-controls="luMorePanel" data-lu-menu="${esc(d.id)}"><span class="more-dots" aria-hidden="true">⋯</span></button>` : ''}</article>`;
   }
-  const LABEL = {goto: GOTO_FOLDER_LABEL, open: MENU_WORDS.open, rename: MENU_WORDS.rename, move: MENU_WORDS.moveToFolder, view: NOTE_VIEW_LABEL, delete: MENU_WORDS.delete};
-  function menuHtml(id, {goFolder = false} = {}) {
-    const e = esc(id);
+  const LABEL = {goto: GOTO_FOLDER_LABEL, open: MENU_WORDS.open, edit: '수정', rename: MENU_WORDS.rename, move: MENU_WORDS.moveToFolder, view: NOTE_VIEW_LABEL, delete: MENU_WORDS.delete};
+  // trigger가 읽는 노트 칸이면(이슈 5467, 기준표 C7) 이미 열려 있으니 [열기] 자리에 [수정], 나머지는 줄 메뉴와 같은 항목·차례·실행. 글을 골라 두었으면 [삭제] 앞에 고른 글 항목(selectBarActs).
+  function menuHtml(id, {goFolder = false, trigger = null} = {}) {
+    const e = esc(id), isRead = !!trigger && trigger === readEl;
+    const text = isRead ? readMenu.pickText(readEl) : [];
+    const textHtml = text.length ? '<hr class="lu-menu-sep" role="separator">' + text.map(a => `<button type="button" class="row-act" data-lu-note-act="text:${esc(a.id)}" data-lu-note-id="${e}">${esc(a.label)}</button>`).join('') : '';
     // 메뉴 줄은 공용 ③ 글자 버튼(row-act) — 자료 메뉴 칸(.lu-more-panel)이 다른 줄과 같은 모양으로 맞춘다(library-upload.css).
-    return noteMenuItems({goFolder}).map(k => k === 'goto' ? `<button type="button" class="row-act" data-lu-goto-folder="${e}">${LABEL.goto}</button>`
-      : k === 'delete' ? `<hr class="lu-menu-sep" role="separator"><button type="button" class="row-act lu-menu-danger" data-lu-note-act="delete" data-lu-note-id="${e}">${LABEL.delete}</button>`
+    return noteMenuItems({goFolder, read: isRead}).map(k => k === 'goto' ? `<button type="button" class="row-act" data-lu-goto-folder="${e}">${LABEL.goto}</button>`
+      : k === 'delete' ? `${textHtml}<hr class="lu-menu-sep" role="separator"><button type="button" class="row-act lu-menu-danger" data-lu-note-act="delete" data-lu-note-id="${e}">${LABEL.delete}</button>`
       : k === 'rename' ? `<button type="button" class="row-act" data-lu-note-act="rename" data-lu-note-id="${e}" aria-keyshortcuts="F2">${LABEL.rename}<span class="lu-menu-key" aria-hidden="true">F2</span></button>`
       : `<button type="button" class="row-act" data-lu-note-act="${k}" data-lu-note-id="${e}"${k === 'move' ? ' aria-haspopup="dialog"' : ''}>${LABEL[k]}</button>`).join('');
   }
@@ -97,6 +101,7 @@ export function createLibraryNotes({api, esc, workspace, render, folders, rt = g
   // 읽기(요청 4420 LIBNOTE, 승인 시안 docs/design/approved/libnote-open-in-pane.md): 노트를 누르면 오른쪽 내용 칸(두 칸이면 누른 칸, 폰은 그 자리 전체)이 그 노트 읽기 화면으로 바뀐다.
   // 칸을 바꾸는 일은 library-upload.js 그리기 끝에서 placeRead(box)를 부르는 한 곳 — 목록을 다시 그려도 이 읽기 칸(readEl)은 그대로 다시 얹는다(스크롤·읽던 자리 유지).
   // 길 '업무 자료 › 폴더 › 노트 제목', [‹]·Esc·브라우저 뒤로가기(라우터 한 겹) = 그 폴더 내용으로. 잠긴 노트·삭제된 노트는 바로 닫는다.
+  let readMenu = null; // library-note-read.js(노트를 처음 열 때 받는다)
   let reading = null, readEl = null, readLayer = null, readSeq = 0;
   const crumbOf = id => {
     const n = byNote(id), names = [];
@@ -113,11 +118,15 @@ export function createLibraryNotes({api, esc, workspace, render, folders, rt = g
       if (!reading || reading.id !== id || seq !== readSeq) return;
       if (!cur) { notify('노트를 찾지 못했어요. 이미 삭제됐을 수 있어요.', {error: true, record: false}); closeRead(); await load(); render(); return; }
       if (lock.noteHidden(cur)) { closeRead(); lock.askHere?.({title: '잠김'}); return; }
-      reading.note = cur;
+      reading.note = cur; adopt(cur);
       view.paintNoteRead(readEl, cur, {rt, esc, isCurrent: () => !!reading && reading.id === id && readEl.isConnected});
       const title = readEl.querySelector('.lu-nr-crumb-i:last-child'); if (title) title.textContent = String(cur.title || '노트');
     } catch { if (reading?.id === id) { notify('노트를 열지 못했어요. 다시 시도해 주세요.', {error: true, record: false}); closeRead(); } }
   }
+  // 읽어 온 노트의 제목·고친 날을 목록 값에도(읽기 머리 syncHead와 목록 줄이 같은 값을 본다).
+  const adopt = cur => { const n = byNote(cur.id); if (n) Object.assign(n, {title: cur.title, updated_at: cur.updated_at}); };
+  // 읽기 머리(길·제목·고친 날)를 지금 값으로 — 읽는 중에 이름을 바꾸거나 폴더를 옮기거나 되돌리면 그리기마다 따라간다(placeRead 한 곳). 이름 칸이 열린 동안 제목 자리는 두지 않는다.
+  const syncHead = () => readMenu.paintHead(readEl, {esc, crumb: crumbOf(reading.id), title: String(byNote(reading.id)?.title || '노트'), when: noteRowDate(byNote(reading.id)?.updated_at)});
   // 열기(RC5-01): 제목·본문까지 받은 뒤에야 읽기 틀을 세운다 — 빈 틀이 먼저 서고 나중에 채워지는 일이 없다(늦은 덮어쓰기·setTimeout 없음).
   // 받는 동안에는 목록이 그대로 있고, 받은 뒤 틀을 채워 칸에 한 번에 얹는다. 받는 중에 같은 노트를 또 누르면 무시한다.
   let readPending = null;
@@ -129,6 +138,7 @@ export function createLibraryNotes({api, esc, workspace, render, folders, rt = g
     const seq = ++readSeq, back = anchor?.isConnected ? anchor : rowEl(id), scroll = globalThis.window?.scrollY || 0;
     try {
       const [data, view] = await Promise.all([import('./basket-data.js'), import('./library-note-read.js')]);
+      readMenu = view;
       if (!byNote(id)) return;
       if (lock.noteHidden(byNote(id))) { lock.askHere?.({title: '잠김'}); return; }
       const cur = await data.readNoteDoc(id, rt);
@@ -136,11 +146,15 @@ export function createLibraryNotes({api, esc, workspace, render, folders, rt = g
       if (!cur) { notify('노트를 찾지 못했어요. 이미 삭제됐을 수 있어요.', {error: true, record: false}); await load(); render(); return; }
       if (lock.noteHidden(cur)) { lock.askHere?.({title: '잠김'}); return; }
       if (reading) closeRead({keepLayer: true});
+      adopt(cur);
       reading = {id, note: cur, focusNow: true, scroll, back, pane: Number(back?.closest?.('[data-lu-pane-i]')?.dataset.luPaneI ?? -1), folder: libFolderOf(id)};
       const host = document.createElement('div');
       host.innerHTML = view.noteReadShell({esc, crumb: crumbOf(id)});
       const inner = host.firstElementChild;
       readEl = inner; // 칸에 얹는 것은 읽기 틀 하나
+      inner.dataset.luReadNote = id;
+      // 읽는 글 우클릭·Shift+F10(기준표 C7): 공용 context-menu.js가 data-ctx-read 칸에 묻는다 → 이 노트의 메뉴.
+      inner.addEventListener('kptu:ctx-read', e => { if (reading?.id === id && openMenu(inner, e.detail.x, e.detail.y)) e.preventDefault(); });
       view.paintNoteRead(inner, cur, {rt, esc, isCurrent: () => !!reading && reading.id === id && readEl === inner});
       const title = inner.querySelector('.lu-nr-crumb-i:last-child'); if (title) title.textContent = String(cur.title || '노트');
       inner.addEventListener('click', e => {
@@ -148,6 +162,7 @@ export function createLibraryNotes({api, esc, workspace, render, folders, rt = g
         if (e.target.closest('[data-lu-nr-edit]')) { e.preventDefault(); void openEditor(reading?.id); }
       });
       inner.addEventListener('keydown', e => {
+        if (e.key === 'F2' && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.target.closest?.('input,textarea')) { e.preventDefault(); e.stopPropagation(); rename(id, inner); return; } // 메뉴의 F2
         if (e.key !== 'Escape' || e.defaultPrevented || e.target.closest?.('input,textarea,select,[contenteditable="true"]')) return;
         e.preventDefault(); e.stopPropagation(); closeRead({focus: true});
       });
@@ -175,13 +190,15 @@ export function createLibraryNotes({api, esc, workspace, render, folders, rt = g
     if (!reading || !readEl) return false;
     const n = byNote(reading.id);
     if (!ready || !n || gone.has(reading.id) || lock.noteHidden(n)) { closeRead(); return false; }
-    const at = libFolderOf(reading.id) ?? null;
+    // 자리는 노트를 연 폴더(reading.folder) — 읽는 중에 이 노트를 다른 폴더로 옮겨도 읽던 칸에 그대로 있고 길만 바뀐다. [‹]·뒤로가기 = 열었던 폴더.
+    const at = reading.folder ?? null;
     let host = box;
     if (two) {
       const panes = [...box.querySelectorAll('[data-lu-pane-i]')], mine = panes.filter(p => (p.dataset.luPaneFolder || null) === at);
       host = mine.find(p => Number(p.dataset.luPaneI) === reading.pane) || mine[0] || null;
     } else if (!loose && (folder ?? null) !== at) host = null;
     if (!host) { closeRead(); return false; }
+    syncHead();
     host.replaceChildren(readEl);
     if (reading.focusNow) { reading.focusNow = false; readEl.focus({preventScroll: true}); }
     return true;
@@ -199,8 +216,9 @@ export function createLibraryNotes({api, esc, workspace, render, folders, rt = g
     const n = byNote(id); if (n) Object.assign(n, {title: saved[0].title, updated_at: saved[0].updated_at});
     return now[0].title;
   }
-  function rename(id) {
-    const el = rowEl(id), title = el?.querySelector('.lu-row-title'), n = byNote(id);
+  // from이 읽는 노트 칸이면 그 읽기 화면의 큰 제목 자리에서 바꾼다(목록 줄이 없는 화면).
+  function rename(id, from = null) {
+    const isRead = !!from && from === readEl, el = isRead ? readEl : rowEl(id), title = el?.querySelector(isRead ? '[data-lu-nr-title]' : '.lu-row-title'), n = byNote(id);
     if (!el || !title || !n || renaming) return;
     const before = String(n.title || ''), input = document.createElement('input');
     input.type = 'text'; input.className = 'lu-rename-input'; input.value = before || title.textContent; input.setAttribute('aria-label', '노트 제목'); input.autocomplete = 'off';
@@ -260,6 +278,7 @@ export function createLibraryNotes({api, esc, workspace, render, folders, rt = g
   }
   async function move(id, anchor) {
     const d = row(id); if (!d) return;
+    if (anchor && anchor === readEl) anchor = readEl.querySelector('[data-lu-nr-title]'); // 고르기 창은 긴 글 아래가 아니라 제목 아래
     const {openFolderSheet} = await import('./folder-dest-sheet.js');
     const mirrored = new Set(state.mirror.mirrorOf.keys());
     openFolderSheet({anchor: anchor?.isConnected ? anchor : rowEl(id), title: `'${d.title}' 옮길 곳`, rootName: '업무 자료', folders: () => folders(), current: d.libFolderId || null, start: d.libFolderId || null,
@@ -291,7 +310,9 @@ export function createLibraryNotes({api, esc, workspace, render, folders, rt = g
 
   function act(kind, id, anchor) {
     if (kind === 'open') void openRead(id, anchor);
-    else if (kind === 'rename') rename(id);
+    else if (kind === 'edit') void openEditor(id);
+    else if (kind.startsWith('text:')) void readMenu?.runText(kind.slice(5));
+    else if (kind === 'rename') rename(id, anchor);
     else if (kind === 'move') void move(id, anchor);
     else if (kind === 'view') void viewWorkNote(id, rt);
     else if (kind === 'delete') void remove(id);

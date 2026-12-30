@@ -59,7 +59,8 @@ export function noteRowDate(iso) {
 
 // 노트 줄 메뉴 항목(차례 고정, 파일 전용 항목은 처음부터 없다 — 설계 4절 줄 메뉴 표). goFolder: [폴더로 가기]를 둘 때.
 export const NOTE_MENU = Object.freeze(['open', 'rename', 'move', 'view', 'delete']);
-export function noteMenuItems({goFolder = false} = {}) { return [...(goFolder ? ['goto'] : []), ...NOTE_MENU]; }
+// read: 읽는 노트 위의 메뉴 — 이미 열려 있으니 [열기] 자리에 [수정]이 맨 앞(이슈 5467).
+export function noteMenuItems({goFolder = false, read = false} = {}) { return [...(read ? ['edit'] : []), ...(goFolder ? ['goto'] : []), ...NOTE_MENU.filter(k => !read || k !== 'open')]; }
 
 // 업무 자료 폴더를 지우기 전에 물을지: 서버 숫자 답(app_library_folder_note_count) → {ask:false} 또는 {ask:true, notes:N}.
 export function folderNoteAsk(reply) {

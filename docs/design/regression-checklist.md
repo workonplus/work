@@ -44,6 +44,7 @@
 | RC1-08 | 쓰지 않는 항목·도움말([쓰는 법])·거의 안 쓰는 ⋯는 숨기지 않고 경로·본문까지 지운다. 항목 1개짜리 ⋯는 두지 않는다 | 3 | #3793 #3788 #3872 | MN3, AGENTS 4절 '삭제 요청' | `recording-removed.spec.mjs`(녹음), `menu-words.test.mjs` 'RC1-08 [쓰는 법]·도움말 메뉴 글자가 화면 코드에 없다'·'MNU2 항목 1개짜리 ⋯', `row-more-solo.spec.mjs`(공용 rowMore `solo: true` = 늘 1개뿐인 ⋯를 글자 단추로 — 주간 보고 기억 삭제·거절 풀기·내 양식) |
 | RC1-03 | 꾹 누르기가 고르기인 화면은 꾹 누르기 = 고르기를 지키고, 메뉴는 고른 뒤 아래 막대 [메뉴]로 연다 | 2 | #3660 #3979 | C6, P4 | `pcm3-bar-menu.spec.mjs`, `pcm2-hold-menu.spec.mjs` |
 | RC1-07 | 사진 같은 칸을 우클릭하면 브라우저 기본 메뉴가 아니라 그 대상의 메뉴가 뜨고, 묶음 안이면 누른 한 장에만 적용된다. 글 쓰는 칸·링크 위는 기본 메뉴 그대로 | 2 | #3702 #3706 | C14, C4 | `ed-photo-context-menu.spec.mjs` |
+| RC1-13 | 글을 읽는 칸은 빈 자리가 아니다: 새 읽기 화면은 글 칸에 `data-ctx-read`를 붙여 바깥 상자의 빈자리 메뉴·화면 메뉴·빈 곳 사각형이 글을 삼키지 않게 하고, [수정]이 있는 글은 글 우클릭 메뉴에도 [수정]이 있다. 읽기 화면 표(`read-ctx-screens.mjs`)에 한 줄 더한다 | 1 | #5467 | C2·C3·C7 | `standard-interactions.spec.mjs` C7, `context-menu-audit.spec.mjs` '읽는 글', `read-context-menu.spec.mjs` |
 | RC1-09 | 운영자 전용 항목은 공용 한 곳에서 톤다운 바탕으로 구분하고, 다른 사람에게는 항목 자체가 없다(서버 허용 표) | 2 | #3899 #4021 | AGENTS 5절 운영자 기능 | `operator-menu-tint.spec.mjs` |
 | RC1-10 | 뜻이 겹치는 메뉴 항목은 합치고, 이름은 하는 일이 분명하게 짓는다 | 2 | #3940 #3790 | MN2 | `org-manage-gather.spec.mjs` |
 | RC1-11 | 글 속 메모 줄은 눌러서 그 자리에서 전체가 펼쳐지고(수정 창 아님, 다시 누르면 접힘), 수정은 펼친 메모 ⋯·우클릭·꾹 누르기 메뉴의 [메모 수정]에 있다(요청 #4324가 #3944를 바꿈) | 2 | #3944 #4324 | G4 | `read-highlight-memo.spec.mjs` |
@@ -151,7 +152,7 @@
 | RC7-09 | 표 줄·칸은 눌러 그 자리에서 고치고 바깥을 누르면 저장, 글이 있는 채 바깥을 눌러도 글을 잃지 않는다 | 2 | #3818 #3642 | C10·C16 | `journal.spec.mjs`, `note-boards.spec.mjs` |
 | RC7-10 | 이미 있는 자료를 붙일 때는 새로 올리지 않고 그 자료를 붙이는 길이 기본, 알림 글은 실제와 맞게 | 2 | #3969 PR #3974 | — | `note-existing-attach.spec.mjs`, `same-file-notice.spec.mjs` |
 | RC7-11 | 실패·거절 안내는 사실대로, 원인과 맞게 쓴다(네트워크 오류를 다른 말로 쓰지 않음, 한도 넘음은 이유를) | 2 | #4196 PR #3974 | design-decisions '기다림·실패·없음 표시' | **시험 없음(실패 글을 만드는 공용 함수가 없어 시험 붙일 곳이 없음 — 구조 먼저, #4207 고침 줄)** |
-| RC7-14 | 화면 DB와 바깥 저장소(드라이브) 결과가 늘 같고, 맞추기가 겹쳐 돌아도 두 번 생기지 않는다. 화면을 열어 둔 동안 바깥에서 넣은 것도 들어오고, 건너뛰거나 못 훑은 것은 언제 다시 볼지 남긴다 | 3 | #4000 #3838 #4719 | — | `library-drive-mirror.test.mjs`, `library-drive-auto.spec.mjs`, `library-files-drive-auto.test.mjs` |
+| RC7-14 | 화면 DB와 바깥 저장소(드라이브) 결과가 늘 같고, 맞추기가 겹쳐 돌아도 두 번 생기지 않는다. 화면을 열어 둔 동안 바깥에서 넣은 것도 들어오고, 건너뛰거나 못 훑은 것은 언제 다시 볼지 남긴다. 나무의 맨 위 칸도 아래 칸과 같게 본다 | 4 | #4000 #3838 #4719 #5477 | — | `library-drive-mirror.test.mjs`, `library-drive-auto.spec.mjs`, `library-files-drive-auto.test.mjs` |
 | RC7-04 | 새로 만든 것(빈 폴더 포함)은 만들자마자 목록에 보인다 | 1 | #4195(열림) | T13 | `note-fresh-open-memory.spec.mjs` — **옮길 곳 창 빈 폴더는 시험 없음(요청 #4195 진행 중)** |
 | RC7-12 | '…'로 잘려 보이는 글이 [수정] 칸에 그대로 채워져 저장 때 뒤가 빠지지 않는다 | 1 | PR #3513 | — | **시험 없음(지금 결정 RECORD-수정칸보이는글(`record-window-model.mjs` editBase)이 '줄에 보이는 글'을 채워 이 규칙과 다름 — CC 판단 대기, #4207)** |
 | RC7-15 | 적을 칸(숫자·시간·메모)이 있는 기록은 '했음' 단추를 먼저 누르게 하지 않는다: 누르면 바로 입력 칸, 저장 = 기록됨, 비우면 풀림. 친 뒤 바로 다른 칸·날짜를 누른 첫 누름도 먹고, 비우고 바로 누른 [저장]이 기록을 다시 넣지 않는다 | 2 | #4707, #4732 | HV4-1 | `home-repeat-number-check.spec.mjs`, `home-repeat-entry-check.spec.mjs` |

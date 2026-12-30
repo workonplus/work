@@ -9,9 +9,9 @@
 | `app/basket-notes.js` | 449 |
 | `app/files.js` | 426 |
 | `app/photos.js` | 404 |
-| `app/library-upload.js` | 339 (2026-12-29 '최근 올린 파일' 칸을 `library-recent.js`로 뗌, 첫 열기 몫의 물음·판정은 처음부터 `library-first.mjs`) |
+| `app/library-upload.js` | 336 (2026-12-30 '빈 자리 우클릭 판정'을 `library-blank-context.js`로 뗌, 2026-12-29 '최근 올린 파일' 칸을 `library-recent.js`로 뗌, 첫 열기 몫의 물음·판정은 처음부터 `library-first.mjs`) |
 | `app/ed-editor.js` | 293 |
-| `app/note-board.js` | 270 |
+| `app/note-board.js` | 268 (2026-12-30 '미니맵'을 `note-board-mini.js`로 뗌) |
 | `app/journal.js` | 188 (2026-12-29 '사진 넣기'를 `journal-photo-add.js`로 뗌 — 날 바뀜을 더해 크기는 그대로) |
 | `app/project-system-v3.js` | 184 |
 | `app/journal-hwpx.js` | 158 |
@@ -82,6 +82,7 @@
 - 맨 위 함수 297개, 줄 5067개.
 - 뗀 덩어리: [사람] 잇기(불러오기·이름으로 찾기·크게 보기 얼굴 줄) → `app/photos-people-link.js`(2026-12-26). 보기 상자 줄과 그리는 자리는 `photos.js`에 남는다.
 - 뗀 덩어리: 사진 여러 장 옮기기·폴더 삭제·구글 드라이브 폴더 이름과 새 폴더 → `app/photo-moves.js`(2026-12-28). 자료(나무·목록)와 그리기는 `photos.js`에 남는다.
+- 처음부터 새 파일에 쓴 것: [달력] '장소'(세계 지도) → `app/photos-places-link.js`(잇기)·`app/photo-places*.js`(2026-12-30, #5455). `photos.js`에는 부르는 줄만 있다.
 - 뗀 덩어리: 첫 쪽을 먼저 묻고 들고 있기·새로 확인·그림 주소 미리 묻기 → `app/photos-first-page.mjs`(2026-12-29). 목록 상태와 그리기는 `photos.js`에 남는다.
 
 ## 4. `files.js` 떼어 낼 순서(제안)

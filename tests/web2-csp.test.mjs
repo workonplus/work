@@ -82,10 +82,20 @@ test('막는 정책: 스크립트 쪽 + 스타일·글꼴·manifest·form, 1단�
   for (const part of enforce) assert.ok(WEB2_CSP.split('; ').includes(part), part);
   assert.ok(!/report-(uri|to)/.test(WEB2_ENFORCE_CSP));
   for (const bad of ["'unsafe-inline'", "'unsafe-eval'", 'https:', '*', 'data:']) assert.ok(!enforce[0].split(' ').includes(bad), bad);
-  for (const part of ["frame-ancestors 'self'", "object-src 'none'", "script-src-attr 'none'", "form-action 'self'", "manifest-src 'self'", "font-src 'self' data:",
-    "style-src 'self' 'unsafe-inline'"]) assert.ok(enforce.includes(part), part);
+  for (const part of ["frame-ancestors 'self'", "object-src 'none'", "script-src-attr 'none'", "form-action 'self'", "manifest-src 'self'", "font-src 'self' data: https://fonts.gstatic.com",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com"]) assert.ok(enforce.includes(part), part);
   // 그림·연결·영상·칸막이는 보고만: default-src(또는 frame-src를 대신하는 child-src)가 끼면 이들이 막히므로 함께 없어야 한다.
   for (const name of ['default-src', 'child-src', 'img-src', 'connect-src', 'media-src', 'frame-src']) assert.ok(!enforce.some(part => part.startsWith(name + ' ')), name);
+});
+
+// 사진 장소별 보기(이슈 5455번): 구글 지도에 필요한 주소만 정확히 연다. 구글 안내의 넓은 줄(*.googleapis.com·*.gstatic.com)이나 eval은 쓰지 않는다.
+test('정책: 구글 지도 주소는 정확한 네 곳뿐, 그 밖의 구글 넓은 줄 없음', () => {
+  const at = host => WEB2_CSP.split('; ').filter(part => part.split(' ').includes(host)).map(part => part.split(' ')[0]);
+  assert.deepEqual(at('https://maps.googleapis.com'), ['script-src', 'img-src', 'connect-src']);
+  assert.deepEqual(at('https://maps.gstatic.com'), ['img-src']);
+  assert.deepEqual(at('https://fonts.googleapis.com'), ['style-src']); assert.deepEqual(at('https://fonts.gstatic.com'), ['font-src']);
+  assert.doesNotMatch(WEB2_CSP, /\*\.(?:googleapis|gstatic|google|ggpht|googleusercontent)\.com/);
+  assert.deepEqual([...WEB2_CSP.matchAll(/https:\/\/[\w.-]*(?:googleapis|gstatic)\.com/g)].map(m => m[0]).filter((v, i, a) => a.indexOf(v) === i).sort(), ['https://fonts.googleapis.com', 'https://fonts.gstatic.com', 'https://maps.googleapis.com', 'https://maps.gstatic.com', 'https://www.googleapis.com']);
 });
 
 // SEC-Web2CSP I-5 보고 받는 곳: 보고 전용 정책에 report-to(새 방식)·report-uri(옛 방식)가 붙고, 둘 다 Edge csp-report 하나를 가리킨다.

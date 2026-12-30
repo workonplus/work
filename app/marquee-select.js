@@ -4,6 +4,7 @@
 // - 시작은 마우스 왼쪽 단추만(손가락·펜은 그대로 — 폰은 길게 누르기). 빈 곳인지는 부르는 화면이 blank(target, x, y)로 정한다.
 //   줄 위에서 누르면 시작하지 않아 줄 끌어 옮기기(HTML 끌기)·글자 고르기·폴더 나무는 지금 그대로다.
 //   S71-45: 목록 줄은 아이콘 + 이름 글자 위만 '줄 위'(onGrip), 같은 줄의 나머지는 빈 곳이다.
+//   읽는 글 칸(data-ctx-read, context-menu.js)은 어느 화면에서도 빈 곳이 아니다 — 글자 고르기 그대로(이슈 5467).
 // - 빈 곳에서 누르면 mousedown 기본 동작을 막아 글자 고르기·HTML 끌기가 시작되지 않는다. 손을 THRESHOLD px 넘게 움직여야 사각형이 시작되고,
 //   그 전에 떼면 보통 클릭 그대로(빈 줄 오른쪽을 누르면 그 줄이 열리는 것 등). 사각형을 그린 뒤 떼면 바로 다음 클릭 하나는 먹는다.
 // - Ctrl·Shift(맥 Cmd)와 함께 끌면 끌기 전 고른 것에 더한다. 아니면 사각형에 닿은 것만.
@@ -157,7 +158,7 @@ export function bindMarquee(area, {enabled = () => true, blank = () => false, it
   area.addEventListener('mousedown', e => {
     if (s || e.button !== 0 || e.altKey || !enabled(e)) return;
     const t = e.target;
-    if (!(t instanceof win.Element) || !blank(t, e.clientX, e.clientY)) return;
+    if (!(t instanceof win.Element) || t.closest('[data-ctx-read]') || !blank(t, e.clientX, e.clientY)) return;
     e.preventDefault(); // 빈 곳: 글자 고르기·HTML 끌기를 시작하지 않는다(클릭은 그대로 온다)
     // 기본 동작을 막으면 글자 칸에서 초점이 빠지지 않는다 — 빈 곳 누르기는 보통처럼 입력칸 초점을 놓는다(바깥 누르기 = 저장 같은 동작이 그대로).
     const focused = doc.activeElement;

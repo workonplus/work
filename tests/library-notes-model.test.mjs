@@ -43,6 +43,9 @@ test('날짜·메뉴 항목·폴더 지우기 질문', () => {
   assert.equal(noteRowDate(''), '');
   assert.deepEqual(noteMenuItems(), ['open', 'rename', 'move', 'view', 'delete']);
   assert.deepEqual(noteMenuItems({goFolder: true})[0], 'goto');
+  // 이슈 5467: 읽는 노트 위의 메뉴 = [열기] 자리에 [수정], 나머지는 줄 메뉴와 같은 차례.
+  assert.deepEqual(noteMenuItems({read: true}), ['edit', ...noteMenuItems().slice(1)]);
+  assert.deepEqual(noteMenuItems({read: true, goFolder: true}), ['edit', 'goto', ...noteMenuItems().slice(1)]);
   assert.ok(noteMenuItems({goFolder: true}).length <= 8, 'MN1 8줄 안쪽');
   assert.deepEqual(folderNoteAsk({ok: true, on: true, notes: 3}), {ask: true, notes: 3});
   assert.deepEqual(folderNoteAsk({ok: true, on: true, notes: 0}), {ask: false});

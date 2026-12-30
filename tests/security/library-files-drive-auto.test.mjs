@@ -58,6 +58,11 @@ function fakeClient(tables, { failInsert = false, failRead = [] } = {}) {
       count(fn, [data]);
       return { data, error: null };
     }
+    // LIBTWO: 업무 자료 휴지통 폴더의 짝 id(tables.__noTrashed면 함수가 아직 없음).
+    if (fn === 'app_library_trashed_drive_folders') {
+      if (tables.__noTrashed) return { data: null, error: { code: 'PGRST202' } };
+      return { data: (tables.app_library_folders || []).filter(f => f.workspace_id === a.p_workspace && f.deleted_at && f.drive_folder_id).map(f => ({ id: f.id, drive_folder_id: f.drive_folder_id })), error: null };
+    }
     if (fn !== 'app_library_folder_set_drive') throw new Error('unexpected rpc ' + fn);
     const f = (tables.app_library_folders || []).find(r => r.id === a.p_id && !r.deleted_at);
     if (!f) return { data: null, error: { code: '42501' } };
@@ -202,7 +207,8 @@ test('자료실 드라이브 폴더에 새 파일 → 같은 자리 자료실 �
   assert.equal(by('회의 메모').file_size, null);
   assert.equal(itemOf(by('맨 위 파일.hwp').id), undefined, 'V93-LB2 ①: 자료실 맨 위 파일은 업무 자료에서도 폴더 밖(받는 폴더로 보내지 않음)');
   assert.equal(r.outside, 2, '맨 위 파일 둘(내 파일·공유받은 파일)은 폴더 밖');
-  assert.equal(itemOf(by('새 폴더 파일.pdf').id), 'af-recv', '짝 자료실 폴더가 없는 드라이브 폴더 → 받는 폴더');
+  const free = tables.app_library_folders.find(f => f.drive_folder_id === id('free'));
+  assert.equal(itemOf(by('새 폴더 파일.pdf').id), free?.id, 'LIBTWO: 자료실 바로 아래 새 드라이브 폴더도 업무 자료 맨 위 폴더로 만들고 그 안으로');
   for (const d of added) {
     assert.equal(d.visibility, 'private'); assert.equal(d.workspace_id, 'w1'); assert.equal(d.uploaded_by, 'u1');
     assert.match(d.drive_url, /^https:\/\/drive\.google\.com\//);
@@ -359,6 +365,7 @@ function meetingWorld(over = {}) {
         { id: 'af-recv', workspace_id: 'w1', parent_id: null, name: '잡동사니', sort_order: 2, drive_folder_id: null, deleted_at: null },
         { id: 'af-org', workspace_id: 'w1', parent_id: null, name: '03. 궤도', sort_order: 3, drive_folder_id: ORG, deleted_at: null },
         { id: 'af-meet', workspace_id: 'w1', parent_id: 'af-org', name: '회의', sort_order: 1, drive_folder_id: MEET, deleted_at: null },
+        { id: 'af-free', workspace_id: 'w1', parent_id: null, name: '드라이브에서 만든 폴더', sort_order: 4, drive_folder_id: id('free'), deleted_at: null },
         ...((over.tables || {}).extraFolders || []),
       ],
     },
@@ -414,23 +421,63 @@ test('S70-73b ③ 같은 부모 아래 같은 이름·짝 없는 자료실 폴�
   assert.equal(itemOf(tables, docNamed(tables, '회의록.hwp').id), 'af-mtA');
 });
 
-test('S70-73b ④ 앱 폴더 이름·앱 표식·비밀값 보관 폴더·예전 짝 표식·맨 위 바로 아래·긴 이름은 자료실 폴더를 만들지 않음', async () => {
+test('S70-73b ④ 앱 폴더 이름·앱 표식·비밀값 보관 폴더·휴지통 폴더의 짝·긴 이름은 자료실 폴더를 만들지 않음', async () => {
   const { auto, tables } = meetingWorld({ driveFiles: [
     folder('mWait', '정리 대기', MEET), folder('mTask', '할 일 첨부', MEET), folder('mMark', '아무개', MEET, { appProperties: { kptu_basket: '1' } }),
     folder('mKey', '폰 키 백업', MEET), file('mKey1', '열쇠 메모.txt', id('mKey'), { mimeType: 'text/plain', md5Checksum: 'C'.repeat(32), size: '11' }),
     folder('mOld', '지운 폴더', MEET, { appProperties: { won_n: '12345678', won_p: MEET } }),
     file('mOld1', '지운 폴더 파일.pdf', id('mOld'), { md5Checksum: 'D'.repeat(32), size: '12' }),
     folder('mLong', '가'.repeat(41), MEET),
-  ] });
+  ], tables: { extraFolders: [{ id: 'af-old', workspace_id: 'w1', parent_id: 'af-meet', name: '지운 폴더', sort_order: 9, drive_folder_id: id('mOld'), deleted_at: 'old' }] } });
   const r = await auto.run();
   const names = folderRows(tables).map(f => f.name);
-  for (const n of ['정리 대기', '할 일 첨부', '아무개', '폰 키 백업', '지운 폴더', '가'.repeat(41), '드라이브에서 만든 폴더']) assert.equal(names.includes(n), false, n);
+  for (const n of ['정리 대기', '할 일 첨부', '아무개', '폰 키 백업', '지운 폴더', '가'.repeat(41)]) assert.equal(names.includes(n), false, n);
   assert.equal(names.includes('궤도협의회 대표자회의'), true);
   assert.equal(tables.app_documents.some(d => d.file_name === '열쇠 메모.txt'), false, '비밀값 보관 폴더 안 파일은 안 들어옴');
   assert.equal(itemOf(tables, docNamed(tables, '지운 폴더 파일.pdf').id), 'af-recv', '예전 짝 폴더 안 파일은 지금처럼 잡동사니');
-  assert.equal(itemOf(tables, docNamed(tables, '새 폴더 파일.pdf').id), 'af-recv', '자료실 맨 위 바로 아래 새 폴더는 지금처럼');
   assert.equal(r.skipped.folder_stamped, 1); assert.equal(r.skipped.folder_name, 1);
-  assert.equal(tables.app_library_folders.some(f => f.deleted_at), false, '만들었다 지운 폴더 없음');
+  assert.deepEqual(tables.app_library_folders.filter(f => f.deleted_at).map(f => f.id), ['af-old'], '만들었다 지운 폴더 없음');
+});
+
+// ── LIBTWO(요청 #5477): 드라이브 자료실 바로 아래 새 폴더가 업무 자료에 없던 까닭 — 맨 위만 만들지 않았다 ──
+test('LIBTWO ① 자료실 바로 아래 새 드라이브 폴더(빈 폴더·안에 하위 폴더와 파일이 든 폴더) → 업무 자료 맨 위 폴더로, 두 번째에는 더 생기지 않음', async () => {
+  const { auto, tables } = meetingWorld({ driveFiles: [
+    folder('tEmpty', '가상 빈 폴더', LIB), folder('tTop', '가상 큰 폴더', LIB), folder('tSub', '가상 아래', id('tTop')),
+    file('tSub1', '가상 아래 자료.pdf', id('tSub')), file('tTop1', '가상 큰 자료.pdf', id('tTop')),
+  ] });
+  const r = await auto.run();
+  const row = key => folderRows(tables).find(f => f.drive_folder_id === id(key));
+  for (const key of ['tEmpty', 'tTop']) { assert.ok(row(key), key); assert.equal(row(key).parent_id, null); assert.equal(row(key).project_id, null); }
+  assert.equal(row('tSub').parent_id, row('tTop').id);
+  assert.equal(itemOf(tables, docNamed(tables, '가상 아래 자료.pdf').id), row('tSub').id);
+  assert.equal(itemOf(tables, docNamed(tables, '가상 큰 자료.pdf').id), row('tTop').id);
+  assert.ok(row('tEmpty').sort_order > 4 && row('tTop').sort_order > 4, '있던 맨 위 폴더들 뒤에');
+  assert.equal(r.folders_made, 4);
+  const n = tables.app_library_folders.length;
+  assert.equal((await auto.run()).folders_made, 0);
+  assert.equal(tables.app_library_folders.length, n);
+});
+test('LIBTWO ① 맨 위에 같은 이름·짝 없는 업무 자료 폴더가 있으면 연결만, 프로젝트에 묶인 같은 이름 폴더에는 연결하지 않음', async () => {
+  const at = project_id => meetingWorld({ driveFiles: [folder('tSame', '가상 같은 이름', LIB)], tables: { extraFolders: [
+    { id: 'af-same', workspace_id: 'w1', parent_id: null, project_id, name: '가상 같은 이름', sort_order: 7, drive_folder_id: null, deleted_at: null }] } });
+  const a = at(null); await a.auto.run();
+  assert.equal(folderRows(a.tables).filter(f => f.name === '가상 같은 이름').length, 1);
+  assert.equal(a.tables.app_library_folders.find(f => f.id === 'af-same').drive_folder_id, id('tSame'));
+  const b = at('p-1'); await b.auto.run();
+  assert.equal(b.tables.app_library_folders.find(f => f.id === 'af-same').drive_folder_id, null);
+});
+test('LIBTWO ① 전에 받는 폴더(잡동사니)로 간 자료는 맨 위 폴더가 생기면 제 폴더로(자료 행은 그대로, 새로 넣지 않음)', async () => {
+  const { auto, tables } = followWorld(id('free'), { item: { folder_id: 'af-recv', moved_at: LONG_AGO } });
+  await auto.run();
+  assert.equal(folderOfMv(tables), tables.app_library_folders.find(f => f.drive_folder_id === id('free')).id);
+  assert.equal(tables.app_documents.filter(d => d.file_id === id('mv')).length, 1);
+});
+test('LIBTWO ① 예전 짝 표식만 남은 폴더: 업무 자료 휴지통에 그 폴더가 없으면 다시 만들고, 휴지통 목록을 모르면 만들지 않음', async () => {
+  const at = noTrashed => { const w = meetingWorld({ driveFiles: [folder('tOld', '가상 되살린 폴더', LIB, { appProperties: { won_n: '12345678', won_p: LIB } })] }); if (noTrashed) w.tables.__noTrashed = true; return w; };
+  const a = at(false); await a.auto.run();
+  assert.equal(folderRows(a.tables).some(f => f.drive_folder_id === id('tOld')), true);
+  const b = at(true); const rb = await b.auto.run();
+  assert.equal(folderRows(b.tables).some(f => f.drive_folder_id === id('tOld')), false); assert.equal(rb.skipped.folder_stamped, 1);
 });
 
 test('S70-73b ⑤ 드라이브 쓰기 요청 없음(목록·파일 하나·tokeninfo만) + 짝 칸은 set_drive 함수로만', async () => {
@@ -447,6 +494,7 @@ test('S70-73b 짝 연결이 거절되면(휴지통 폴더가 그 드라이브 �
   const { auto, tables } = meetingWorld({ tables: { extraFolders: [
     { id: 'af-gone', workspace_id: 'w1', parent_id: 'af-meet', name: '옛 이름', sort_order: 9, drive_folder_id: id('mtA'), deleted_at: 'old' },
   ] } });
+  tables.__noTrashed = true; // 휴지통 짝 목록을 못 읽는 때(읽으면 만들어 보지도 않는다)
   const r = await auto.run();
   assert.equal(folderRows(tables).some(f => f.name === '궤도협의회 대표자회의'), false);
   assert.equal(tables.app_documents.some(d => d.file_name === '회의록.hwp'), false, '잡동사니로 잘못 가지 않음');
@@ -519,7 +567,7 @@ test('S70-73c ② 드라이브 부모가 자료실 밖·자료실 맨 위·앱 �
 });
 
 test('S70-73c ③ 드라이브 부모가 짝 없는 폴더면 그대로, 지금 폴더가 휴지통이거나 폴더 밖 자료도 그대로', async () => {
-  const a = followWorld(id('free'));
+  const a = followWorld(id('long'), { driveFiles: [folder('long', '가'.repeat(41), LIB)] }); // 이름 규칙(1~40자)에 안 맞아 짝이 없는 폴더
   const ra = await a.auto.run();
   assert.equal(folderOfMv(a.tables), 'af-edu'); assert.equal(ra.skipped.follow_nopair, 1);
   const b = followWorld(id('sub'), { item: { folder_id: 'af-gone', moved_at: LONG_AGO } });
@@ -633,7 +681,7 @@ test('V92-LB1 자료실을 열 때(drive-auto) 맨 위 어긋남 숫자를 답(t
   assert.deepEqual(Object.keys(r.top.skipped).filter(k => k === 'same' || k === 'others'), [], '같은 내용·남의 파일 빼기 없음');
   assert.equal(r.top.add, 3, '맨 위 파일.hwp·남이 올림.pdf·같은 내용.hwp가 이번에 들어감');
   assert.equal(r.top.folders.skipped.app, 2, '앱 표식 맨 위 폴더(회의 녹음 등)는 들어가지 않음');
-  assert.equal(r.top.folders.unpaired, 1, '짝 없는 맨 위 폴더(드라이브에서 만든 폴더)');
+  assert.equal(r.top.folders.unpaired, 0, 'LIBTWO: 드라이브에서 만든 맨 위 폴더도 짝이 생김');
   assert.equal(lines.length, 1);
   const text = JSON.stringify(lines[0]);
   for (const f of base.driveFiles) {
@@ -644,14 +692,14 @@ test('V92-LB1 자료실을 열 때(drive-auto) 맨 위 어긋남 숫자를 답(t
 });
 
 // ── V93-LB2(요청 #3838, 사용자 결정 2026-12-09 "추천대로"): 자료실 나무에 보이는 것은 업무 자료에도 같은 자리에 ──
-test('V93-LB2 ① 드라이브 자료실 맨 위 파일 → 업무 자료에서도 폴더 밖(받는 폴더가 켜져 있어도), 짝 없는 폴더 안 파일은 지금처럼 받는 폴더', async () => {
+test('V93-LB2 ① 드라이브 자료실 맨 위 파일 → 업무 자료에서도 폴더 밖(받는 폴더가 켜져 있어도), 맨 위 폴더 안 파일은 그 폴더로', async () => {
   const { auto, tables } = world();
   const r = await auto.run();
   const top = docNamed(tables, '맨 위 파일.hwp'), shared = docNamed(tables, '남이 올림.pdf'), free = docNamed(tables, '새 폴더 파일.pdf');
   assert.ok(top && shared && free);
   assert.equal(itemOf(tables, top.id), undefined, '맨 위 파일은 연결 줄 없음 = 폴더 밖');
   assert.equal(itemOf(tables, shared.id), undefined, '맨 위 공유받은 파일도 폴더 밖');
-  assert.equal(itemOf(tables, free.id), 'af-recv', '드라이브 맨 위가 아닌 길(짝 없는 폴더 안)은 LIB-받는폴더 그대로');
+  assert.equal(itemOf(tables, free.id), tables.app_library_folders.find(f => f.drive_folder_id === id('free')).id);
   assert.equal(r.outside, 2);
   // 다음 열 때도 폴더 밖 그대로(따라가기는 폴더 밖 자료를 건드리지 않고, 다시 넣지도 않음).
   const r2 = await auto.run();
@@ -706,28 +754,29 @@ test('V93-LB2 ② 드라이브 회의 녹음 폴더 → 업무 자료 맨 위 �
   assert.equal(r2.recordings, 'paired');
 });
 
+const recRows = t => t.app_library_folders.filter(f => f.name === '회의 녹음').length;
 test('V93-LB2 ② 같은 이름 맨 위 폴더(녹음을 저장해 생긴 폴더)가 짝 없이 있으면 새로 만들지 않고 연결', async () => {
   const { auto, tables } = recWorld({ folders: [{ id: 'af-rec', workspace_id: 'w1', parent_id: null, project_id: null, name: '회의 녹음', sort_order: 5, drive_folder_id: null, deleted_at: null }] });
-  const n = tables.app_library_folders.length;
+  const n = recRows(tables);
   const r = await auto.run();
-  assert.equal(tables.app_library_folders.length, n);
+  assert.equal(recRows(tables), n);
   assert.equal(recRow(tables).id, 'af-rec'); assert.equal(r.recordings, 'linked');
 });
 
 test('V93-LB2 ② 업무 자료에서 지운 녹음 폴더(휴지통 짝·예전 짝 표식)·다른 짝이 있는 같은 이름 폴더는 되살리거나 겹쳐 만들지 않음', async () => {
   const a = recWorld({ folders: [{ id: 'af-old', workspace_id: 'w1', parent_id: null, name: '회의 녹음', sort_order: 5, drive_folder_id: id('rec'), deleted_at: 'old' }] });
-  const na = a.tables.app_library_folders.length;
+  const na = recRows(a.tables);
   assert.equal((await a.auto.run()).recordings, 'trashed');
-  assert.equal(a.tables.app_library_folders.length, na);
+  assert.equal(recRows(a.tables), na);
   const b = recWorld();
   b.driveFiles.find(f => f.id === id('rec')).appProperties = { ...REC_MARK.appProperties, won_n: '12345678', won_p: LIB };
-  const nb = b.tables.app_library_folders.length;
+  const nb = recRows(b.tables);
   assert.equal((await b.auto.run()).recordings, 'stamped');
-  assert.equal(b.tables.app_library_folders.length, nb);
+  assert.equal(recRows(b.tables), nb);
   const c = recWorld({ folders: [{ id: 'af-rec2', workspace_id: 'w1', parent_id: null, project_id: null, name: '회의 녹음', sort_order: 5, drive_folder_id: id('elsewhere'), deleted_at: null }] });
-  const nc = c.tables.app_library_folders.length;
+  const nc = recRows(c.tables);
   assert.equal((await c.auto.run()).recordings, 'other');
-  assert.equal(c.tables.app_library_folders.length, nc);
+  assert.equal(recRows(c.tables), nc);
 });
 
 test('V93-LB2 planRecordings: 녹음 폴더가 여럿이면 가장 먼저 만든 것, 표식 없는 같은 이름 드라이브 폴더는 녹음 폴더가 아님', () => {
@@ -863,6 +912,7 @@ test('DRIVEIN126 만든 시각이 먼 앞날인 파일(시계 어긋난 PC)도 �
 test('DRIVEIN126 나무가 커도(폴더 1,600개) 끝의 깊은 폴더 안 파일까지 한 번에 닿음', async () => {
   const many = Array.from({ length: 1600 }, (_, i) => folder('w' + i, '넓은 ' + i, LIB));
   const w = world({ driveFiles: [...many, folder('end', '끝 폴더', id('w1599')), file('endf', '끝 파일.pdf', id('end'))] });
+  w.tables.app_library_folders.push(...many.map((f, i) => ({ id: 'wide' + i, workspace_id: 'w1', parent_id: null, name: f.name, sort_order: i, drive_folder_id: f.id, deleted_at: null })));
   const r = await w.auto.run();
   assert.ok(docNamed(w.tables, '끝 파일.pdf'));
   assert.equal(r.partial, false);
