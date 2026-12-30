@@ -375,7 +375,7 @@ export function createHandler({ env, fetcher = fetch, now = () => new Date(), dr
     let orgBriefs = [];
     try {
       // ORGNOW ⑤: 조직 '지금' 문단(글·만든 시각만). 표는 서버 키에 읽기 권한이 없어(20261029014700) 이 작업공간의 세 칸만 돌려주는
-      // 읽기 전용 함수로 읽는다(20270131000000_org_now_summaries). 함수가 아직 없거나 못 읽으면 옛 요약만 쓴다(사본 갱신은 멈추지 않음).
+      // 읽기 전용 함수로 읽는다(20270131002000_org_now_summaries). 함수가 아직 없거나 못 읽으면 옛 요약만 쓴다(사본 갱신은 멈추지 않음).
       orgBriefs = await dbRows('rpc/app_org_now_summaries', { select: 'organization_id,now_text,now_at', p_workspace: workspaceId, order: 'organization_id.asc' });
     } catch { orgBriefs = []; }
     return { organizationAssignees, orgBriefs, organizations, organizationUpdates, projects, workstreams, progress, milestones, taskLinks, documents, meetings };

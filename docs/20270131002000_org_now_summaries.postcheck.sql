@@ -1,7 +1,7 @@
 -- SELECT only. pg_catalog·migration 기록만 읽는다(앱 표 행 없음). 표 권한·정책 값은 적용 전과 같아야 한다.
 -- expect: briefs table grants = 기록
 -- expect: briefs policies hash = 기록
-select 'history row' as item,case when (select count(*) from supabase_migrations.schema_migrations where version='20270131000000' and name='org_now_summaries')=1 then '예' else '아니오' end as value
+select 'history row' as item,case when (select count(*) from supabase_migrations.schema_migrations where version='20270131002000' and name='org_now_summaries')=1 then '예' else '아니오' end as value
 union all select 'function: definer, stable, empty search_path',case when (select count(*) from pg_proc where oid=to_regprocedure('public.app_org_now_summaries(uuid)') and prosecdef and provolatile='s' and proconfig=array['search_path=""'])=1 then '예' else '아니오' end
 union all select 'function: service_role only',case when has_function_privilege('service_role',to_regprocedure('public.app_org_now_summaries(uuid)'),'execute') and not has_function_privilege('anon',to_regprocedure('public.app_org_now_summaries(uuid)'),'execute') and not has_function_privilege('authenticated',to_regprocedure('public.app_org_now_summaries(uuid)'),'execute') and not exists(select 1 from pg_proc p, aclexplode(p.proacl) a where p.oid=to_regprocedure('public.app_org_now_summaries(uuid)') and a.grantee=0) then '예' else '아니오' end
 union all select 'function: three columns',case when (select pg_get_function_result(to_regprocedure('public.app_org_now_summaries(uuid)')))='TABLE(organization_id uuid, now_text text, now_at timestamp with time zone)' then '예' else '아니오' end

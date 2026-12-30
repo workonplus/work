@@ -1,5 +1,5 @@
 // Fresh local PostgreSQL only. No Supabase, Google or production credentials. All data synthetic (가짜 글).
-// ORGNOW ⑤ 고침(20270131000000_org_now_summaries): Drive 읽기용 사본이 서버 키로 조직 '지금' 문단을 읽는 좁은 길 하나.
+// ORGNOW ⑤ 고침(20270131002000_org_now_summaries): Drive 읽기용 사본이 서버 키로 조직 '지금' 문단을 읽는 좁은 길 하나.
 // - 고치기 전 고장(서버 키로 표를 직접 읽으면 42501)이 그대로인지와, 새 함수로는 그 작업공간의 세 칸만 나오는지.
 // - 승인형 DB workflow 규칙 통과, dry-run 무변경, 표 권한·정책 그대로, 두 번째 apply 멈춤, rollback 뒤 다시 apply.
 import test from 'node:test';
@@ -15,7 +15,7 @@ import {trackPool,closePool} from './pg-close.mjs';
 import {fixture,OWNER,STRANGER,WS_A,WS_B,ORG_A,ORG_B} from './basket4-fixture.mjs';
 import {prepareMigration,toDryRun,checkSQL} from '../../scripts/ops/db-migration-plan.mjs';
 import {runMigrationPlan} from '../../scripts/ops/db-migration-run.mjs';
-const version='20270131000000',name='org_now_summaries',stem=version+'_'+name;
+const version='20270131002000',name='org_now_summaries',stem=version+'_'+name;
 const read=path=>readFile(new URL('../../'+path,import.meta.url),'utf8');
 const root=new URL('../../',import.meta.url).pathname;
 for(const key of Object.keys(process.env))if(key.startsWith('PG'))delete process.env[key];

@@ -7,13 +7,13 @@ begin;
 --   그 작업공간에서 '지금' 문단이 있는 줄만. 조직 이름은 읽지 않는다(휴지통 조직은 Edge가 조직 목록에서 이미 빼므로 문단이 실리지 않음). SECURITY DEFINER·빈 search_path·STABLE(쓰기 없음), service_role만 실행.
 --   주요 인물 '요즘'(brief·detail·people_ids)·근거·사용자가 직접 쓴 글(now_edited)은 돌려주지 않는다. 같은 모양: public.app_bargaining_hints_ready(uuid).
 -- 안 하는 것: 표·칸·행·정책·RLS·표 권한 변경, 기존 함수 변경, rtw_*.
--- 짝: docs/20270131000000_org_now_summaries.{precheck,snapshot,postcheck,rollback}.sql, .summary.md
+-- 짝: docs/20270131002000_org_now_summaries.{precheck,snapshot,postcheck,rollback}.sql, .summary.md
 set local lock_timeout = '5s';
 set local statement_timeout = '60s';
 
 do $$
 begin
-  if exists (select 1 from supabase_migrations.schema_migrations where version = '20270131000000')
+  if exists (select 1 from supabase_migrations.schema_migrations where version = '20270131002000')
      or (select count(*) from supabase_migrations.schema_migrations where version = '20261215230000' and name = 'org_now_columns') <> 1
      or (select count(*) from pg_attribute where attrelid = to_regclass('public.app_org_key_people_briefs') and not attisdropped
            and attname in ('organization_id', 'workspace_id', 'now_text', 'now_at')) <> 4
@@ -40,5 +40,5 @@ revoke all on function public.app_org_now_summaries(uuid) from public, anon, aut
 grant execute on function public.app_org_now_summaries(uuid) to service_role;
 
 insert into supabase_migrations.schema_migrations (version, name, statements)
-values ('20270131000000', 'org_now_summaries', array['ORGNOW 5 fix: new read-only SECURITY DEFINER function public.app_org_now_summaries(uuid) returns organization_id, now_text and now_at for one workspace, empty search_path, service_role execute only; no table grant, policy, column or row changed']);
+values ('20270131002000', 'org_now_summaries', array['ORGNOW 5 fix: new read-only SECURITY DEFINER function public.app_org_now_summaries(uuid) returns organization_id, now_text and now_at for one workspace, empty search_path, service_role execute only; no table grant, policy, column or row changed']);
 commit;
