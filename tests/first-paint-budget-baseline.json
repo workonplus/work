@@ -384,7 +384,7 @@
    "view-loader.js",
    "view-prefs-size.mjs",
    "view-prefs.js",
-   "voice-model.mjs",
+   "voice-way.mjs",
    "wait-state.js",
    "weekly-cell-names.mjs",
    "weekly-file-lines.mjs",
