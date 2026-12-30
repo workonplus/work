@@ -23,11 +23,11 @@ for (const width of [344, 412, 1280]) test(`할 일 빠른 입력은 긴 글도 
   expect(got.right).toBeGreaterThanOrEqual(-1); expect(got.left).toBeGreaterThanOrEqual(0);
 });
 
-test('접은 폴드 344: 일기의 생활 탭 일곱 칸이 다 보이고 [+]는 그 줄 위에 뜬다', async ({page}) => {
+test('접은 폴드 344: 일기의 생활 탭 여덟 칸이 다 보이고 [+]는 그 줄 위에 뜬다', async ({page}) => {
   await page.setViewportSize({width: 344, height: 900}); await finger(page);
   await openHome(page); await clickView(page, 'diary');
   const tabs = page.locator('#diaryView [data-menu-sub-tabs="life"] .ds-seg-btn');
-  await expect(tabs).toHaveCount(7);
+  await expect(tabs).toHaveCount(8);
   const plus = await laidOutBox(page.locator('#newDiaryBtn')), row = await laidOutBox(tabs.first());
   expect(plus.y + plus.height).toBeLessThanOrEqual(row.y);
   for (const box of await tabs.evaluateAll(els => els.map(el => { const r = el.getBoundingClientRect(); return [r.left, r.right, el.scrollWidth - el.clientWidth]; }))) {
