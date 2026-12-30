@@ -1,7 +1,7 @@
 // 요청 #5420(docs/design/tg-ai-off.md): AI 정리가 없는 새 날을 수집함 원문으로 보이는 규칙과 읽기(필요한 날만, 한 쪽씩). 네트워크 없음. 방·사람·내용은 모두 지어낸 것이다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {archLine, archRows, archToday, withoutFeedDays, needRanges, mergeFound, CALL_MAX, MSG_PAGE} from '../app/tg-archive-model.mjs';
+import {archLine, archRows, archToday, withoutFeedDays, needRanges, mergeFound, CALL_MAX, MSG_PAGE, AROUND} from '../app/tg-archive-model.mjs';
 import {buildIndex} from '../app/tg-sender-model.mjs';
 import {isUnseen, seenIndex} from '../app/tg-mark-model.mjs';
 import {roomFindFilter, ARCH_FIND_COLS} from '../app/tg-room-view-model.mjs';
@@ -78,4 +78,46 @@ test('읽기: 한 번 한도를 채우면 기간을 나눠 다시 물어 옛 날
   const got = await a.lines('2026-11-01', '2026-11-07');
   assert.deepEqual(asked, [['2026-11-01', '2026-11-07'], ['2026-11-05', '2026-11-07'], ['2026-11-01', '2026-11-04']]);
   assert.equal(got.length, 4);
+});
+
+// 요청 #5420 검증 2026-12-30: '아직 안 읽음'과 '읽었는데 비었음'이 같은 값이어서 원문을 읽지 않고 기다림에 멈췄다. 읽음은 state 한 곳이 말한다.
+const store = (all, {fail = {on:false}, day = '2026-11-01'} = {}) => {
+  const asked = [], api = async (path, o) => {
+    if (o?.body) return [];
+    if (path.includes('app_tg_senders')) return [];
+    if (fail.on) throw Error('가상 고장');
+    const q = new URL('http://x' + path).searchParams, [op, id] = q.get('message_id').split('.'), n = Number(id), desc = q.get('order').endsWith('desc'); asked.push(q.get('message_id'));
+    const got = all.filter(m => (op === 'gt' ? m.message_id > n : op === 'gte' ? m.message_id >= n : m.message_id < n)).sort((a, b) => (desc ? b.message_id - a.message_id : a.message_id - b.message_id));
+    return got.slice(0, Number(q.get('limit')));
+  };
+  const a = createTgArchive({rt:{api, context:ctx}});
+  return {a, asked, day, s:() => a.state('-1', day), ids:() => a.box('-1', day).rows.map(r => r.message_id)};
+};
+const msgs = n => Array.from({length:n}, (_, i) => ({message_id:i + 1, sent_at:'2026-11-01T00:00:00Z', sender_key:null, body:'글'}));
+test('읽음 상태: 안 읽음 → 읽는 중 → 다 읽음(비었어도), 못 읽음은 다시 열면 다시 읽는다', async () => {
+  const fail = {on:true}, {a, asked, day, s} = store([], {fail});
+  assert.equal(s(), 'unread');
+  const p = a.open('-1', day); assert.equal(s(), 'reading'); assert.equal(a.open('-1', day), p); await p;
+  assert.equal(s(), 'failed'); fail.on = false; await a.open('-1', day);
+  assert.equal(s(), 'all'); assert.deepEqual(a.box('-1', day).rows, []);
+  await a.open('-1', day); assert.equal(asked.length, 1, '비었어도 읽은 날은 다시 묻지 않는다');
+});
+test('읽음 상태: 목록을 새로 읽으면 오늘 원문은 뒤에 온 것만, 못 읽은 원문은 다시', async () => {
+  const today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10), all = msgs(2), {a, asked, s, ids} = store(all, {day:today});
+  await a.open('-1', today); assert.equal(s(), 'all');
+  all.push({...all[0], message_id:3}); await a.lines('2026-11-01', '2026-11-07'); assert.equal(s(), 'all', '옛 기간만 읽을 때는 그대로');
+  await a.lines(today, today); assert.equal(s(), 'unread'); assert.deepEqual(ids(), [1, 2]);
+  await a.open('-1', today); assert.deepEqual(ids(), [1, 2, 3]); assert.deepEqual(asked, ['gt.0', 'gt.2']); assert.equal(s(), 'all');
+});
+test('메시지로 열기: 그 앞뒤부터 받고 위·아래로 잇는다. 이미 있으면 그대로, 없는 번호면 그날 처음부터', async () => {
+  const {a, asked, day, s, ids} = store(msgs(300));
+  await a.around('-1', day, '180');
+  assert.deepEqual([ids()[0], ids().at(-1), a.box('-1', day).start, s()], [180 - AROUND, 180 + MSG_PAGE - 1, false, 'more']);
+  await a.around('-1', day, '200'); assert.equal(asked.length, 2);
+  await a.before('-1', day); await a.before('-1', day); await a.more('-1', day);
+  assert.deepEqual(ids(), msgs(300).map(m => m.message_id)); assert.deepEqual([a.box('-1', day).start, s()], [true, 'all']);
+  await a.around('-1', day, '999'); assert.equal(ids().length, 300);
+  const b = store(msgs(130)); await b.a.around('-1', day, '999'); assert.deepEqual([b.ids()[0], b.ids().length, b.a.box('-1', day).start], [1, MSG_PAGE, true]);
+  const fail = {on:true}, c = store(msgs(300), {fail}); await c.a.around('-1', day, '180'); assert.equal(c.s(), 'failed');
+  fail.on = false; await c.a.open('-1', day); assert.equal(c.a.has('-1', day, '180'), true, '[다시]는 그 메시지 앞뒤를 다시 읽는다');
 });

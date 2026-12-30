@@ -193,9 +193,9 @@ test('senders의 bot은 참·거짓만 받고, 앱 스크립트는 수집기가 
   assert.match(gas,/senderBot = obj\.sender_is_bot === true;/);assert.match(gas,/if \(e\.bot\) item\.bot = true;/);
 });
 
-test('서버가 적는 출처를 화면이 그대로 읽는다: 새 줄 = 방·날(방 번호에 :가 있어도), 옛 줄 = 소식 줄, 그 밖은 열지 않는다',async()=>{
+test('서버가 적는 출처를 화면이 그대로 읽는다: 새 줄 = 방·날·메시지 번호(방 번호에 :가 있어도), 옛 줄 = 소식 줄, 그 밖은 열지 않는다',async()=>{
   globalThis.window??={};const {waitingSource}=await import('../../app/forget-waiting-open.js');
-  for(const room of [ROOM,'777','a:b.c'])assert.deepEqual(waitingSource(H.waitingRow({room_key:room,day:TODAY},{ref:'1001',at:NOW,sender:'A'},{what:'x',quote:0,due:null},new Map(),new Map()).source_ref),{room,day:TODAY});
+  for(const room of [ROOM,'777','a:b.c'])assert.deepEqual(waitingSource(H.waitingRow({room_key:room,day:TODAY},{ref:'1001',at:NOW,sender:'A'},{what:'x',quote:0,due:null},new Map(),new Map()).source_ref),{room,day:TODAY,message:'1001'});
   assert.deepEqual(waitingSource('wait:tg:'+'a'.repeat(32)+':3'),{feedRef:'tg:'+'a'.repeat(32)+':3'});
   for(const x of ['wait:call:abc:1','wait:tg:x:1','',null])assert.equal(waitingSource(x),null);
 });

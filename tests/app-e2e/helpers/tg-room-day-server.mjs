@@ -131,8 +131,10 @@ export async function installTgServer(page,{items,roomDays=roomDayRows(),writes=
  await route('/rest/v1/app_tg_archive_messages',r=>{
   const q=new URL(r.request().url()).searchParams;let out=(archive||[]).filter(m=>m.room_key===eq(q,'room_key'));calls.push({fn:'messages',q:Object.fromEntries(q)});
   if(eq(q,'day'))out=out.filter(m=>m.day===eq(q,'day'));const gt=/^gt\.(\d+)$/.exec(q.get('message_id')||'');if(gt)out=out.filter(m=>m.message_id>Number(gt[1]));
+  // 그 메시지 앞쪽(lt, 뒤에서부터)·그 메시지부터(gte).
+  const lt=/^lt\.(\d+)$/.exec(q.get('message_id')||''),gte=/^gte\.(\d+)$/.exec(q.get('message_id')||'');if(lt)out=out.filter(m=>m.message_id<Number(lt[1]));if(gte)out=out.filter(m=>m.message_id>=Number(gte[1]));
   const like=/ilike\."\*((?:[^"\\]|\\.)*)\*"/.exec(q.get('or')||'');if(like)out=out.filter(m=>['body','file_name'].some(k=>String(m[k]||'').toLowerCase().includes(like[1].toLowerCase())));
-  out=[...out].sort((a,b)=>like?b.message_id-a.message_id:a.message_id-b.message_id).slice(0,Number(q.get('limit'))||1000);
+  out=[...out].sort((a,b)=>like||q.get('order')==='message_id.desc'?b.message_id-a.message_id:a.message_id-b.message_id).slice(0,Number(q.get('limit'))||1000);
   return r.fulfill({json:out.map(m=>({forwarded:false,file_name:null,file_kind:null,drive_file_id:null,sender_key:null,...m}))});
  });
  await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/app_tg_senders'&&u.searchParams.has('sender_key'),r=>{

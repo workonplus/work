@@ -27,11 +27,11 @@ test('방 메뉴 [AI 방으로]: 서버가 받으면 빠진 줄 수를 알리고
  await r.locator('.feed-rl').click({button:'right'});
  await expect(menu.locator('button')).toHaveText(['고정','폴더로','보관','AI 방으로 약속을 찾지 않음']);
  await menu.locator('[data-tg-ract="ai"]').click();
- await expect(v).toContainText('AI 방으로 정했어요 · 이 방에서는 약속을 찾지 않아요 · 기다리는 것 2줄도 뺐어요');
+ await expect(page.locator('.kptu-notice')).toContainText('AI 방으로 정했어요 · 기다리는 것 2줄도 뺐어요');
  await expect(r).toBeVisible();
  await r.locator('.feed-rl').click({button:'right'});
  await menu.getByRole('button',{name:'AI 방에서 빼기',exact:true}).click();
- await expect(v).toContainText('AI 방에서 뺐어요');
+ await expect(page.locator('.kptu-notice')).toContainText('AI 방에서 뺐어요');
  expect(writes.filter(w=>w.rpc==='app_feed_room_ai').map(w=>w.body)).toEqual([{p_room_key:'room-new',p_on:true},{p_room_key:'room-new',p_on:false}]);
  expect(errors).toEqual([]);
 });

@@ -2081,9 +2081,10 @@ PC(1024px~) 담당조직 상세 칸만 바꾼다. 왼쪽 조직 목록과 폰·7
 - AI 정리가 없는 방·날: 줄 = 그날 **메시지 n** · 마지막 글 한 줄, 열면 원문이 시간 차례(첨부는 이름 링크). 고칠 요약·지울 정리가 없으므로 [수정]·[삭제]를 두지 않는다.
 - AI 정리가 있는 날은 아래 끝의 **대화 전체**로 원문을 이어 본다. 방별 보기의 새 날은 마지막 글과 [대화 n], 누르면 원문.
 - 새 날은 '안 본 것'으로 세지 않는다(대화가 오갈 때마다 모든 방이 늘 안 본 것이 되므로).
-- 사람이 나에게 한 약속은 계속 '기다리는 것'으로 뽑고, 상대가 해 주면 저절로 닫는다. 교섭 날짜 후보도 그대로다. 줄을 누르면 그 방·그 날의 대화가 열린다.
+- 사람이 나에게 한 약속은 계속 '기다리는 것'으로 뽑고, 상대가 해 주면 저절로 닫는다. 교섭 날짜 후보도 그대로다. 줄을 누르면 그 방·그 날의 대화에서 약속이 나온 메시지가 바로 보인다(긴 날은 그 앞뒤부터, 요약이 있는 날은 [대화 전체]를 편 채, 그 메시지가 없으면 그날 처음).
+- 못 읽은 원문은 '없음'이 아니라 실패 줄과 [다시]로 보인다.
 - AI와 이야기하는 방은 약속 뽑기에서 뺀다. 방 이름으로 어림하지 않고 사용자가 방 메뉴 [AI 방으로]로 정한다. 그 방에서 나온 '기다리는 것' 줄도 빠지고, 되돌리면 돌아온다. 원문은 텔레그램 소식에 그대로 보인다.
-- 기준: `docs/design/tg-ai-off.md`. 시험: `collector-feed-tg-promise.test.mjs`·`tg-promise-room.spec.mjs`·`tg-raw-days.spec.mjs`·`tg-archive-model.test.mjs`·`collector-feed-tg-ai-off.test.mjs`·`tg-archive-lines-db.test.mjs`.
+- 기준: `docs/design/tg-ai-off.md`. 시험: `collector-feed-tg-promise.test.mjs`·`tg-promise-room.spec.mjs`·`tg-raw-days.spec.mjs`·`tg-raw-reads.spec.mjs`·`tg-archive-model.test.mjs`·`collector-feed-tg-ai-off.test.mjs`·`tg-archive-lines-db.test.mjs`.
 
 ### ORG-연락없음뺌 (2026-12-29 사용자 결정, 요청 #5420): 조직 관리에서 '연락 없음' 표시를 없앰
 - 조직 관리 목록 맨 아래의 '○주째 연락 없음' 줄과 [설정…]의 기준 칸(2주·3주·4주·6주·끄기)을 코드째 지웠다. [설정…]은 쟁의 단계 관리·첨부 파일 저장 폴더… 두 줄이다.
