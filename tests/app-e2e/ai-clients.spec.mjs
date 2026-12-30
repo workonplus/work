@@ -16,6 +16,9 @@ const GPT_BACK = 'https://gasang-ai.example/connector/back', GEM_BACK = 'https:/
 const AREAS = {area_diary: true, area_calls: true, area_recordings: true, area_basket: true, area_family: true, area_telegram: true, area_reading: true};
 const GPT = {workspace_id: workspace.id, client_id: 'cid-gpt', client_key: 'chatgpt', name: 'ChatGPT', redirect_uri: GPT_BACK, kind: 'general', enabled: false, write_on: false, revoked_before: null, ...AREAS};
 const GEM = {workspace_id: workspace.id, client_id: 'cid-gem', client_key: 'gemini', name: 'Gemini', redirect_uri: GEM_BACK, kind: 'general', enabled: true, write_on: false, revoked_before: null, ...AREAS};
+// 이 PC에서 도는 Codex(설계 10절): 되돌아올 곳은 이 PC 안의 정한 주소 하나. 꺼진 채로 생긴다.
+const COD_BACK = 'http://127.0.0.1:55437/callback/Xr0K-B7IDGHA';
+const COD = {workspace_id: workspace.id, client_id: 'cid-cod', client_key: 'codex', name: 'Codex', redirect_uri: COD_BACK, kind: 'general', enabled: false, write_on: false, revoked_before: null, ...AREAS};
 const SETTINGS = {workspace_id: workspace.id, enabled: true, revoked_before: null, area_diary: true, area_calls: true, area_recordings: true, area_basket: true, area_family: true, write_enabled: false};
 const READS = {
   chatgpt: [{called_at: '2026-12-29T01:12:00Z', tool: 'ledger_search', status: 'ok', result_count: 4}],
@@ -23,11 +26,13 @@ const READS = {
 };
 const WRITES = {chatgpt: [{id: 'gw1', called_at: '2026-12-29T03:20:00Z', kind: 'note', action: 'edit', chars_before: 10, chars_after: 40, undone_at: null}], gemini: []};
 
-async function boot(page, {rows = [GPT, GEM], features = ['mcp_write'], details = null, consent = null, settings = SETTINGS, hold = null} = {}) {
-  const state = {settings: settings && {...settings}, patches: [], settingsPatches: [], logQueries: [], writeQueries: [], consents: [], undos: [], errors: [], rows: rows.map(r => ({...r}))};
+async function boot(page, {rows = [GPT, GEM], features = ['mcp_write'], details = null, consent = null, settings = SETTINGS, hold = null, owner = true} = {}) {
+  const state = {settings: settings && {...settings}, patches: [], settingsPatches: [], logQueries: [], writeQueries: [], consents: [], undos: [], errors: [], local: [], rows: rows.map(r => ({...r}))};
   page.on('pageerror', e => state.errors.push(e.message));
   for (const host of ['https://gasang-ai.example/**', 'https://gasang-gem.example/**', 'https://claude.ai/**'])
     await page.route(host, route => route.fulfill({status: 200, contentType: 'text/html', body: '<title>back</title>'}));
+  // 이 PC 안 주소는 진짜로 열지 않고 어디로 가려 했는지만 적는다(시험 서버와 같은 127.0.0.1이라 포트까지 본다).
+  await page.route(u => u.hostname === '127.0.0.1' && u.port === '55437', route => { state.local.push(route.request().url()); return route.fulfill({status: 200, contentType: 'text/html', body: '<title>codex</title>'}); });
   await page.route(SB, async route => {
     const req = route.request(), url = new URL(req.url()), path = url.pathname, method = req.method(), q = url.searchParams;
     let data = [], status = 200;
@@ -68,7 +73,7 @@ async function boot(page, {rows = [GPT, GEM], features = ['mcp_write'], details 
       data = key.startsWith('eq.') ? WRITES[key.slice(3)] || [] : [];
     }
     else if (path === '/rest/v1/rpc/app_mcp_write_undo') { state.undos.push(JSON.parse(req.postData() || '{}')); data = {ok: true}; }
-    else if (path === '/rest/v1/app_workspace_members') data = [{workspace_id: workspace.id, user_id: user.id, role: 'owner'}];
+    else if (path === '/rest/v1/app_workspace_members') data = owner ? [{workspace_id: workspace.id, user_id: user.id, role: 'owner'}] : [];
     else if (path === '/rest/v1/app_workspaces') data = [workspace];
     else if (path === '/rest/v1/app_profiles') data = [{user_id: user.id, display_name: 'QA'}];
     else if (path === `/auth/v1/oauth/authorizations/${AUTH_ID}` && method === 'GET') data = details;
@@ -326,5 +331,106 @@ test('동의 화면(다른 AI): [허락] 뒤 서버가 등록되지 않은 주�
   await expect(page.locator('.mc-status.is-error')).toBeVisible();
   expect(page.url()).toContain('/app/oauth-consent/');
   expect(state.consents).toEqual([{action: 'approve'}]);
+  expect(state.errors).toEqual([]);
+});
+
+for (const width of [412, 1280]) test(`AI 연결 장: Codex 묶음도 ChatGPT와 같은 모양이고 켜기·쓰기·영역·끊기가 그 줄 하나에만 (${width}px)`, async ({page}) => {
+  await page.setViewportSize({width, height: 900});
+  const state = await boot(page, {rows: [GPT, COD]});
+  await openPage(page);
+  const cod = group(page, 'codex'), gpt = group(page, 'chatgpt');
+  await expect(panel(page).locator('[data-ac-client]')).toHaveCount(2);
+  // 새 줄은 꺼진 채, 쓰기도 꺼진 채. 줄 이름·수는 ChatGPT 묶음과 같다(AI 이름만 다름).
+  await expect(cod.locator('[data-ac-enabled]')).not.toBeChecked();
+  await expect(cod.locator('[data-ac-write]')).not.toBeChecked();
+  await expect(cod.locator('.sl-group-title')).toHaveText(['Codex', 'Codex · 읽을 영역', 'Codex · 쓰기']);
+  await expect(cod.locator('[data-ac-area]')).toHaveCount(await gpt.locator('[data-ac-area]').count());
+  await expect(cod.locator('.sl-note')).toContainText('Codex를 만든 회사로 나가요');
+  await expect(cod.locator('[data-ac-month]')).toHaveText('0번');
+  expect(await fits(page)).toBe(true);
+  await cod.scrollIntoViewIfNeeded();
+  await page.screenshot({path: `${SHOTS}/codex-settings-${width}.png`, fullPage: true});
+  await cod.locator('[data-ac-enabled]').check();
+  await expect(cod.locator('[data-ac-enabled]')).toBeEnabled();
+  await expect(cod.locator('[data-ac-enabled]')).toBeChecked();
+  await cod.locator('[data-ac-area="diary"]').uncheck();
+  await expect(cod.locator('[data-ac-area="diary"]')).toBeEnabled();
+  await expect(cod.locator('[data-ac-area="diary"]')).not.toBeChecked();
+  await cod.locator('[data-ac-write]').check();
+  await expect(cod.locator('[data-ac-revoke]')).toBeEnabled();
+  await expect(cod.locator('[data-ac-write]')).toBeChecked();
+  await cod.locator('[data-ac-revoke]').click();
+  const ask = page.locator('.small-ask, [role="alertdialog"], [role="dialog"]').filter({hasText: 'Codex 연결을 끊을까요?'});
+  await ask.getByRole('button', {name: '끊기'}).click();
+  await expect(cod.locator('[data-ac-revoke]')).toContainText('마지막으로 끊은 때');
+  expect(state.patches.map(p => [p.client, p.workspace, Object.keys(p.body).join()])).toEqual(['enabled', 'area_diary', 'write_on', 'revoked_before'].map(k => ['eq.cid-cod', `eq.${workspace.id}`, k]));
+  expect(state.patches.slice(0, 3).map(p => Object.values(p.body)[0])).toEqual([true, false, true]);
+  await expect(gpt.locator('[data-ac-enabled]')).not.toBeChecked();
+  await expect(gpt.locator('[data-ac-revoke]')).not.toContainText('마지막으로 끊은 때');
+  expect(state.settingsPatches).toEqual([]);
+  expect(state.errors).toEqual([]);
+});
+
+const COD_ON = {...COD, enabled: true};
+const COD_DETAILS = {authorization_id: AUTH_ID, redirect_uri: COD_BACK, scope: 'openid email profile', client: {client_id: 'cid-cod', name: 'Anything'}};
+for (const width of [412, 1280]) test(`동의 화면(Codex): 되돌아갈 곳을 이 PC라고 말하고, [허락]은 이 PC 안 그 주소로만 간다 (${width}px)`, async ({page}) => {
+  await page.setViewportSize({width, height: 900});
+  const back = COD_BACK + '?code=fake-code&state=s';
+  const state = await boot(page, {rows: [GPT, COD_ON], details: COD_DETAILS, consent: {redirect_url: back}});
+  await openConsent(page);
+  await expect(page.locator('[data-mc="approve"]')).toHaveText('허락');
+  await expect(page.locator('#mcCard h1')).toHaveText('Codex 연결');
+  await expect(page.locator('.mc-row').last()).toContainText('이 PC (127.0.0.1)');
+  // 안내 줄은 상자(mc-list) 밖의 다른 안내 줄과 같은 자리, 깨진 글자 없음.
+  await expect(page.locator('p.mc-note[data-mc-local]')).toHaveText('허락하면 이 PC에서 도는 Codex 프로그램으로 돌아가요. 이 PC에서 방금 직접 시작한 연결일 때만 허락하세요.');
+  await expect(page.locator('.mc-list [data-mc-local]')).toHaveCount(0);
+  await expect(page.locator('#mcCard')).not.toContainText('??');
+  await expect(page.locator('#mcCard')).not.toContainText('켜야 읽기가 시작돼요');
+  expect(await fits(page)).toBe(true);
+  await page.screenshot({path: `${SHOTS}/codex-consent-${width}.png`, fullPage: true});
+  expect(state.consents).toEqual([]);
+  await page.locator('[data-mc="approve"]').click();
+  await expect.poll(() => state.local).toEqual([back]);
+  expect(state.consents).toEqual([{action: 'approve'}]);
+  expect(state.errors).toEqual([]);
+});
+
+test('동의 화면(Codex): [거절]하면 거절했다는 답만 들고 이 PC로 돌아간다', async ({page}) => {
+  const back = COD_BACK + '?error=access_denied&state=s';
+  const state = await boot(page, {rows: [COD_ON], details: COD_DETAILS, consent: {redirect_url: back}});
+  await openConsent(page);
+  await page.locator('[data-mc="deny"]').click();
+  await expect.poll(() => state.local).toEqual([back]);
+  expect(state.consents).toEqual([{action: 'deny'}]);
+  expect(state.errors).toEqual([]);
+});
+
+const WRONG = '등록된 주소가 아니에요', OFF = '내 프로필 › AI 연결에서 Codex 연결을 먼저 켜 주세요.';
+for (const [name, opts, text] of [
+  ['꺼져 있음', {rows: [COD], details: COD_DETAILS}, OFF],
+  ['전에 허락했지만 지금은 꺼져 있음', {rows: [COD], details: {redirect_url: COD_BACK + '?code=x&state=s'}}, OFF],
+  ['다른 포트로 돌아가려 함', {rows: [COD_ON], details: {...COD_DETAILS, redirect_uri: COD_BACK.replace('55437', '55438')}}, WRONG],
+  ['localhost로 돌아가려 함', {rows: [COD_ON], details: {...COD_DETAILS, redirect_uri: COD_BACK.replace('127.0.0.1', 'localhost')}}, WRONG],
+  ['바깥 주소로 돌아가려 함', {rows: [COD_ON], details: {...COD_DETAILS, redirect_uri: 'https://evil.example/callback'}}, WRONG],
+  ['ChatGPT 클라이언트가 이 PC 주소로 돌아가려 함', {rows: [GPT, COD_ON], details: {...DETAILS, redirect_uri: COD_BACK}}, WRONG],
+  ['남의 계정(작업공간 주인 아님)', {rows: [COD_ON], details: COD_DETAILS, owner: false}, '내 작업공간이 있는 계정에서만'],
+  ['연결 줄이 없는 작업공간', {rows: [], details: COD_DETAILS}, 'claude.ai가 아니에요'],
+]) test(`동의 화면(Codex): ${name} → 단추 없이 까닭만`, async ({page}) => {
+  const state = await boot(page, opts);
+  await openConsent(page);
+  await expect(page.locator('.mc-status.is-error')).toContainText(text);
+  await expect(page.locator('[data-mc]')).toHaveCount(0);
+  expect(state.consents).toEqual([]);
+  expect(state.local).toEqual([]);
+  expect(state.errors).toEqual([]);
+});
+
+test('동의 화면(Codex): [허락] 뒤 서버가 이 PC의 다른 주소를 주면 따라가지 않는다', async ({page}) => {
+  const state = await boot(page, {rows: [COD_ON], details: COD_DETAILS, consent: {redirect_url: COD_BACK + '/more?code=x&state=s'}});
+  await openConsent(page);
+  await page.locator('[data-mc="approve"]').click();
+  await expect(page.locator('.mc-status.is-error')).toBeVisible();
+  expect(page.url()).toContain('/app/oauth-consent/');
+  expect(state.local).toEqual([]);
   expect(state.errors).toEqual([]);
 });

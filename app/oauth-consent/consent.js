@@ -9,9 +9,10 @@
 // MCP-다른AI(설계 docs/design/mcp-other-ai.md 3절, 요청 5427번): Claude 말고 등록한 AI 연결(ChatGPT·Gemini 등)도 이 화면으로 온다. 봇과 같은 규칙이다 —
 //   내 작업공간 연결 표의 일반 줄(kind 'general', SQL로만 생김)과 client_id·되돌아갈 주소가 글자 하나까지 같을 때만 [허락]이 있고, 허락 뒤에도 그 등록된 주소로만 따라간다.
 //   AI 이름은 Auth가 준 이름이 아니라 우리 표의 이름을 보인다(Auth 쪽 이름은 믿지 않는다). 표에 없는 클라이언트는 전처럼 Claude 검사에서 거절된다.
+//   이 PC에서 도는 Codex(같은 설계 10절)는 되돌아갈 곳이 이 PC 안(127.0.0.1)의 정한 주소 하나이고, 연결을 켠 동안만 [허락]이 있다. 다른 연결은 https로만 돌아간다.
 import {waitInlineHtml} from '../wait-state.js';
-import {authorizationPath, consentPath, validAuthorizationId, safeConsentRedirect, isDelegatedToken, settingsState, readDetails, consentRefusal, REFUSE, BOT_KIND, botClients, botClientFor} from '../mcp-read-model.mjs';
-import {otherClients, otherClientFor, otherConsentRefusal, OTHER_REFUSE, hostOf} from '../ai-clients-model.mjs';
+import {authorizationPath, consentPath, validAuthorizationId, safeConsentRedirect, isDelegatedToken, settingsState, readDetails, consentRefusal, REFUSE, BOT_KIND, CODEX_KEY, botClients, botClientFor} from '../mcp-read-model.mjs';
+import {otherClients, otherClientFor, otherConsentRefusal, codexRedirectRefusal, OTHER_REFUSE, hostOf} from '../ai-clients-model.mjs';
 import {word, APP_NAME} from '../brand/brand.mjs';
 import {myFeaturesOrNull} from '../my-features.js';
 
@@ -54,7 +55,8 @@ function bindActions(id, rt, bots) {
     $('#mcStatus').innerHTML = waitInlineHtml();
     try {
       const r = await rt.api(consentPath(id), {method: 'POST', body: {action: btn.dataset.mc}, singleFlight: false});
-      go(r?.redirect_url, bots);
+      const stop = codexRedirectRefusal(r, bots);
+      if (stop) refuse(stop); else go(r?.redirect_url, bots);
     } catch { refuse('failed'); }
   });
 }
@@ -86,6 +88,8 @@ async function renderOther(c, id, rt) {
   }[write] || '읽어요. 내 프로필에서 이 연결의 <b>쓰기</b>를 켜 두었으면 내가 대화에서 시킨 것도 써요.';
   const can = write === 'no' ? '' : `<div class="mc-row"><span class="mc-k">쓸 수 있는 것</span><span class="mc-v">쓰기를 켠 동안 내가 대화에서 시킨 기록 만들기·수정, 삭제는 휴지통으로.${send ? ' 텔레그램 보내기는 미리 보기를 보고 내가 허락한 것만' : ''}</span></div>\n`;
   const cannot = write === 'no' ? '' : `<div class="mc-row"><span class="mc-k">할 수 없는 것</span><span class="mc-v">영구 삭제, 연결·쓰기 설정 바꾸기, 다른 AI 연결 건드리기</span></div>\n`;
+  // 이 PC 안으로 돌아가는 연결(Codex): 남이 보낸 링크로 연 것이면 허락하지 않게 먼저 말한다.
+  const local = c.key === CODEX_KEY ? '\n<p class="mc-note" data-mc-local>허락하면 이 PC에서 도는 Codex 프로그램으로 돌아가요. 이 PC에서 방금 직접 시작한 연결일 때만 허락하세요.</p>' : '';
   const off = c.enabled ? '' : word`<p class="mc-note">허락한 뒤 ${APP_NAME} 내 프로필 › AI 연결에서 ${esc(c.name)} 연결을 켜야 읽기가 시작돼요.</p>`;
   $('#mcCard').innerHTML = word`<h1>${esc(title)}</h1>
 <p class="mc-lead"><b>${esc(c.name)}</b>가 내 ${APP_NAME} 기록을 ${lead}</p>
@@ -93,7 +97,7 @@ async function renderOther(c, id, rt) {
 <div class="mc-row"><span class="mc-k">볼 수 있는 것</span><span class="mc-v">담당조직 현황·조직 기록 요지, 사업 보고, 프로젝트 현황, 원장, 노트, 구글 캘린더·할 일 목록 이름. 내 프로필에서 이 연결에 켠 영역(일기·통화·녹음·잊지 말기 원문·가족 방·텔레그램 수집함·저장한 글)</span></div>
 <div class="mc-row"><span class="mc-k">볼 수 없는 것</span><span class="mc-v">첨부·사진 파일 내용, 꺼 둔 영역, 앱 잠금을 건 영역·잠근 폴더</span></div>
 ${can}${cannot}<div class="mc-row"><span class="mc-k">되돌아갈 곳</span><span class="mc-v">${esc(hostOf(c))}</span></div>
-</div>${off}
+</div>${local}${off}
 <p class="mc-note" data-mc-out>읽은 내용은 ${esc(c.name)}를 만든 회사로 나가요.</p>
 <p class="mc-note">언제든 내 프로필 › AI 연결에서 이 연결만 끄거나 끊을 수 있어요.</p>
 <p class="mc-status" id="mcStatus" role="status"></p>
@@ -160,6 +164,9 @@ async function start() {
   const owner = Array.isArray(owners) && owners.length === 1;
   // 주인이 아니면 봇 줄·다른 AI 줄을 믿지 않는다(되돌아갈 곳은 claude.ai만).
   if (!owner) { bots = []; others = []; }
+  // 이미 허락한 Codex 연결이 꺼져 있거나 등록되지 않았으면 따라가지 않고 그 까닭을 말한다.
+  const stopped = codexRedirectRefusal(raw, others);
+  if (stopped) { title = 'Codex 연결'; refuse(stopped); return; }
   // 이미 허락한 연결이면 Auth가 되돌아갈 주소만 준다: claude.ai이거나 내 작업공간에 등록된 주소(봇·다른 AI)일 때만 따라간다.
   const registered = [...bots, ...others];
   const details = readDetails(raw, registered);
