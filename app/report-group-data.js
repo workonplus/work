@@ -8,7 +8,7 @@ import {readStamps} from './list-sync.mjs';
 const ws = rt => { const id = rt.context.read()?.workspace?.id; if (!id) throw new Error('작업공간을 확인하지 못했어요.'); return encodeURIComponent(id); };
 const FIELDS = 'id,meeting_at,report_group,report_group_by,report_group_why,report_group_also';
 const PAGE = 1000;
-// 노트 화면을 열 때마다 표를 통째로 다시 받지 않는다(요청 #4954, docs/design/list-sync.md): 보고 목록의 '판'만 묻고, 같으면 가진 것을 쓴다.
+// 노트 화면을 열 때마다 표를 통째로 다시 받지 않는다(요청 4954번, docs/design/list-sync.md): 보고 목록의 '판'만 묻고, 같으면 가진 것을 쓴다.
 // 판을 먼저 묻고 줄을 나중에 받는다 — 그 사이 바뀌었으면 옛 판이 남아 다음에 다시 받는다. 탭 메모리만 쓰고, 사람·작업공간이 바뀌면 버린다. 판을 모르는 서버면 예전처럼 매번 받는다.
 let held = null; // {owner, stamp, rows: Map}
 const ownerOf = rt => { const c = rt.context.read(); return `${c?.user?.id || ''}:${c?.workspace?.id || ''}`; };
