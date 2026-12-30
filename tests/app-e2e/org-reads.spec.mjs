@@ -24,6 +24,7 @@ async function start(page, width, {fail = null} = {}) {
     answer: async (url, body, method) => {
       asks.push(method + ' ' + decodeURIComponent(url.pathname + url.search));
       if (url.pathname.endsWith('/onedrive-photos')) return {configured: true, connected: false}; // 사진 미리 받기가 요청 수에 섞이지 않게
+      if (url.pathname.endsWith('/rpc/app_feed_room_day_lines')) return []; // 그날 방 줄(이름·주소)은 없어도 소식의 방 이름으로 열린다
       if (method !== 'GET') return undefined;
       const rows = restRows(tables, url.href); if (rows === undefined) return undefined;
       await new Promise(done => setTimeout(done, 60));

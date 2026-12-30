@@ -209,7 +209,7 @@ test('같은 장의 읽기가 겹쳐도 알림 설정 요약은 빈 글에서 �
   free = true;
   held.slice(last).forEach(release => release());
   await booted;
-  await expect(root(page).locator('[data-ps-open]')).toHaveCount(9);
+  await expect(root(page).locator('[data-ps-open]')).toHaveCount(10);
   await expect(root(page).locator('[data-ps-open="push"] .sl-sum')).toHaveText('폰 없음 · 조용한 시간 22–07');
   const seen = await page.evaluate(() => [...new Set(window.__rootShots.map(rows => rows[3][1]))]);
   expect(seen).toEqual(['', '폰 없음 · 조용한 시간 22–07']);
