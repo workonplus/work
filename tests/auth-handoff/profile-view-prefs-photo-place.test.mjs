@@ -1,6 +1,6 @@
 // Fresh local PostgreSQL only. No Supabase or production credentials. All data synthetic.
-// 사진 달력 보기(20270125001000_profile_view_prefs_photo_place): app_profiles_view_prefs_check가 photo_view.cal('day'·'place') 하나를 더 받는다.
-// - 고치기 전 실패: photo_view.cal 저장이 23514(검사 위반)로 거절된다. 고친 뒤: 두 값만 받고, 다른 칸 규칙·한도 16000은 앞 판(app_icon) 그대로.
+// 사진 달력 보기(20270127000000_profile_view_prefs_photo_place): app_profiles_view_prefs_check가 photo_view.cal('day'·'place') 하나를 더 받는다.
+// - 고치기 전 실패: photo_view.cal 저장이 23514(검사 위반)로 거절된다. 고친 뒤: 두 값만 받고, 다른 칸 규칙·한도 16000은 앞 판(voice_family) 그대로.
 // - 권한 그대로: 프로필은 내 행만. 표 권한·정책 수 그대로. rollback은 cal이 저장돼 있으면 멈추고, 없으면 앞 판 검사와 글자 그대로 같은 모양으로 돌아간다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,7 +15,7 @@ import {trackPool,closePool} from './pg-close.mjs';
 import {fixture,OWNER,STRANGER,WS_A,WS_B} from './basket4-fixture.mjs';
 import {prepareMigration} from '../../scripts/ops/db-migration-plan.mjs';
 import {runMigrationPlan} from '../../scripts/ops/db-migration-run.mjs';
-const version='20270125001000',name='profile_view_prefs_photo_place',stem=version+'_'+name;
+const version='20270127000000',name='profile_view_prefs_photo_place',stem=version+'_'+name;
 const read=path=>readFile(new URL('../../'+path,import.meta.url),'utf8');
 const root=new URL('../../',import.meta.url).pathname;
 const OUTSIDER='20000000-0000-4000-8000-000000000003';
@@ -126,7 +126,8 @@ const SPLIT_LIFE='20261221150000_profile_view_prefs_split_life'; // 생활 두 �
 const FORGET_SEEN='20261221170000_profile_view_prefs_forget_seen'; // 잊지 말기 본 기록
 const DAY_PLAN='20261226140000_profile_view_prefs_day_plan'; // 하루 준비
 const PHOTO_ALIKE='20261227120000_profile_view_prefs_photo_alike'; // 비슷한 사진
-const APP_ICON='20270109000000_profile_view_prefs_app_icon'; // 앱 아이콘 — 이 migration이 그 뒤로 줄 섬
+const APP_ICON='20270109000000_profile_view_prefs_app_icon'; // 앱 아이콘
+const VOICE_FAMILY='20270126000000_profile_view_prefs_voice_family'; // 말로 남기기 가족노트 — 이 migration이 그 뒤로 줄 섬
 
 test('view prefs photo place: plan, dry-run, apply, own-row writes, CHECK and guarded rollback',{timeout:200000},async t=>{
  const directory=await mkdtemp(join(tmpdir(),'view-prefs-photo-place-pg-')),sock=createServer();await new Promise(r=>sock.listen(0,'127.0.0.1',r));const port=sock.address().port;await new Promise(r=>sock.close(r));
@@ -172,7 +173,7 @@ test('view prefs photo place: plan, dry-run, apply, own-row writes, CHECK and gu
   ALL_OLD.voice_dest='work';
   ALL_OLD.voice_auto=true;
   ALL_OLD.ed_grips_off=['left'];
-  await t.test('guard: stops without changes until the photo_alike step is recorded',async()=>{
+  await t.test('guard: stops without changes until the voice_family step is recorded',async()=>{
    await guardFails(/PROFILE_VIEW_PREFS_PHOTO_PLACE_PREREQUISITE_CHANGED/);
    await pool.query(await read('supabase/migrations/'+NEWS_PREFS+'.sql'));
    await pool.query(await read('supabase/migrations/'+FILES_LOOK+'.sql'));
@@ -260,6 +261,8 @@ test('view prefs photo place: plan, dry-run, apply, own-row writes, CHECK and gu
    await pool.query(await read('supabase/migrations/'+PHOTO_ALIKE+'.sql'));
    await guardFails(/PROFILE_VIEW_PREFS_PHOTO_PLACE_PREREQUISITE_CHANGED/);
    await pool.query(await read('supabase/migrations/'+APP_ICON+'.sql'));
+   await guardFails(/PROFILE_VIEW_PREFS_PHOTO_PLACE_PREREQUISITE_CHANGED/);
+   await pool.query(await read('supabase/migrations/'+VOICE_FAMILY+'.sql'));
   });
   ALL_OLD.upcoming_done=['o:ab12cd34:2026-12-17'];
   ALL_OLD.split_ratio={...ALL_OLD.split_ratio,plants:0.38};ALL_OLD.split_shut=['wardrobe'];
@@ -268,12 +271,13 @@ test('view prefs photo place: plan, dry-run, apply, own-row writes, CHECK and gu
   const before=(await pool.query(snapshot)).rows;let beforeCheck=(await pool.query(precheck)).rows;
   ALL_OLD.photo_view={filter:'alike',cols:4,sort:'name_asc',burst:false};
   ALL_OLD.app_icon={face:'04',bg:'own'};
+  ALL_OLD.voice_dest='family';
   const PLACE={photo_view:{filter:'all',cols:4,cal:'place'}};
 
   await t.test('before apply: photo_view.cal is refused; every older key is accepted',async()=>{
    const v=Object.fromEntries(beforeCheck.map(r=>[r.item,r.value]));
    assert.equal(v['prerequisite recorded'],'예');assert.equal(v['new migration absent'],'예');
-   assert.equal(v['view prefs check with 16000 limit and without photo calendar view'],'예');assert.equal(v['photo calendar view saved'],'0');
+   assert.equal(v['view prefs check with 16000 limit and family voice destination and without photo calendar view'],'예');assert.equal(v['photo calendar view saved'],'0');
    await assert.rejects(write(OWNER,OWNER,PLACE),{code:'23514'});
    assert.equal((await write(OWNER,OWNER,ALL_OLD)).rowCount,1);
    assert.deepEqual((await pool.query(precheck)).rows,beforeCheck,'a value without the new key changes no precheck item');
@@ -294,23 +298,25 @@ test('view prefs photo place: plan, dry-run, apply, own-row writes, CHECK and gu
    assert.equal((await pool.query("select relacl::text acl from pg_class where oid='public.app_profiles'::regclass")).rows[0].acl.match(/authenticated=[a-z]*/)[0],'authenticated=rw');
    assert.equal((await pool.query("select count(*)::int n from pg_policy where polrelid='public.app_profiles'::regclass")).rows[0].n,2);
    assert.deepEqual(await saved_(OWNER),ALL_OLD,'existing row untouched');
-   // 검사 원문 비교: 앞 판(app_icon) 검사 글에 열쇠 cal 하나와 그 규칙 한 덩어리만 더한 것과 같다(주석 빼고).
+   // 검사 원문 비교: 앞 판(voice_family) 검사 글에 열쇠 cal 하나와 그 규칙 한 덩어리만 더한 것과 같다(주석 빼고).
    const block=sql=>{const from=sql.indexOf('  add constraint app_profiles_view_prefs_check check (');return sql.slice(from,sql.indexOf('\n  );',from)).split('\n').filter(l=>!/^\s*--/.test(l)).join('\n');};
-   const prevBlock=block(await read('supabase/migrations/'+APP_ICON+'.sql')),mine=block(migration);
+   const prevBlock=block(await read('supabase/migrations/'+VOICE_FAMILY+'.sql')),mine=block(migration);
    const rule=/\n               and \(not \(view_prefs -> 'photo_view' \? 'cal'\)\n[^\n]*\n[^\n]*in \('day', 'place'\)\)\)(?= end)/;
    assert.match(mine,rule);
    assert.equal(mine.replace(rule,'').replace(' || @.key == "cal"',''),prevBlock,'every other rule is kept word for word');
+   assert.match(prevBlock,/'voice_dest' in \('note', 'family', 'work'\)/);assert.equal(block(rollbackSQL),prevBlock,'the rollback carries the previous check word for word');
   });
   await t.test('after apply: the owner saves both views next to every older key; other rows, outsiders and anon cannot',async()=>{
    for(const cal of ['day','place'])assert.equal((await write(OWNER,OWNER,{...ALL_OLD,photo_view:{...ALL_OLD.photo_view,cal}})).rowCount,1,cal);
    assert.equal((await saved_(OWNER)).photo_view.cal,'place');
+   for(const voice_dest of ['note','family','work'])assert.equal((await write(OWNER,OWNER,{...ALL_OLD,voice_dest,...PLACE})).rowCount,1,voice_dest);
    assert.equal((await write(OWNER,STRANGER,PLACE)).rowCount,0,'another profile row is not writable');
    assert.equal((await write(OUTSIDER,OUTSIDER,PLACE)).rowCount,0,'a non-owner member cannot write even the own row');
    await assert.rejects(as('anon','',c=>c.query('select view_prefs from public.app_profiles limit 1')),{code:'42501'});
   });
   await t.test('the CHECK refuses other values and every shape it refused before',async()=>{
    for(const cal of ['map','',1,true,null,['place'],{a:1}])await assert.rejects(write(OWNER,OWNER,{photo_view:{cal}}),{code:'23514'},JSON.stringify(cal));
-   for(const v of [{photo_view:{filter:'similar'}},{photo_view:{lat:1}},{photo_view:[]},{split_ratio:{closet:0.3}},{app_icon:{face:'07',bg:'own'}},{theme:'dark'},{extra:'x'},[],'x'])
+   for(const v of [{photo_view:{filter:'similar'}},{photo_view:{lat:1}},{photo_view:[]},{split_ratio:{closet:0.3}},{app_icon:{face:'07',bg:'own'}},{voice_dest:'diary'},{theme:'dark'},{extra:'x'},[],'x'])
     await assert.rejects(write(OWNER,OWNER,v),{code:'23514'},JSON.stringify(v));
    const tooBig={phone_folders_off:Array.from({length:80},(_,i)=>'DCIM/'+String(i).padStart(2,'0')+'가'.repeat(70)+'/')};
    await assert.rejects(write(OWNER,OWNER,tooBig),{code:'23514'},'the 16000-byte limit stays');
@@ -322,6 +328,7 @@ test('view prefs photo place: plan, dry-run, apply, own-row writes, CHECK and gu
    await write(OWNER,OWNER,ALL_OLD);await pool.query(rollbackSQL);
    assert.equal(await checkDef(),prevDef);assert.deepEqual((await pool.query(snapshot)).rows,before);
    await assert.rejects(write(OWNER,OWNER,PLACE),{code:'23514'});assert.deepEqual(await saved_(OWNER),ALL_OLD);
+   assert.equal((await write(OWNER,OWNER,ALL_OLD)).rowCount,1,'the family destination stays allowed after the rollback');
    const again=await run('apply','9985');assert.equal(again.ok,true,again.summary);
   });
  }finally{
