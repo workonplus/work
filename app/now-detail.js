@@ -3,6 +3,7 @@ import {sendSignal, setMark} from './now-marks.js';
 import {quickAct, freshRead} from './quick-act.js';
 import {keyOf, deleteMine, dropSaved, DELETE_LABEL, DELETE_BOTH_LABEL, SAVE_LABEL, SAVED_LABEL, SAVED_ARIA, RELEASE_LABEL, RELEASE_ARIA} from './now-row-acts.js';
 import {readMarkOf, readMemoNote, readBody, readArticleCols, readSentences, readSavedDetail} from './feed-shared.js';
+import {isRoomKey} from './news-rooms.js';
 import {createMemoThread} from './memo-thread.js';
 import {plainText} from './news-clipping-model.mjs';
 import {textSizeHtml, textSize} from './text-size.js';
@@ -181,7 +182,7 @@ export function createNowDetail({box, topics = () => [], onClose, onChanged, onS
   // A29: 칩 [요약]·[시사점] 줄(원문 칸 아래). 본문이 없어 요약하지 않는 글(cur.unread)은 칩 대신 요약 칸의 까닭 한 줄.
   const shown = c => !!(c && (c.show.summary || c.show.implications));
   function partsBarHtml() {
-    if (cur.unread) return '';
+    if (cur.unread || isRoomKey(cur.head.sourceKey)) return ''; // 뉴스방 글(이슈 5430)은 AI 요약·시사점을 두지 않는다
     const chip = (p, label) => `<button type="button" class="ds-chip ds-chip-toggle nd-part" data-nd-part="${p}" aria-expanded="${cur.show[p] ? 'true' : 'false'}" aria-controls="${uid}-${p}">${label}</button>`;
     return `${chip('summary', '요약')}${chip('implications', '시사점')}`;
   }
@@ -1062,7 +1063,7 @@ export function createNowDetail({box, topics = () => [], onClose, onChanged, onS
   }
   // S69-02: ⋯ [원문 다시 가져오기] — 원문 칸이 그려진 글(불러오기 실패·손 본문·다시 읽는 중이 아닌 것). 뉴스·사회운동 모두.
   // S71-68 ②: 직접 수정한 글도 늘(누르면 직접 수정본을 지우고 처음 가져온 원문으로 — 한 줄 확인).
-  const canMenuRefetch = () => { const k = cur && itemKey(cur.item), b = cur && bodies.get(k); return (cur?.item.type === 'news' || cur?.item.type === 'outside') && !cur.refetching && !cur.hand?.open && !cur.edit?.open && (edited.has(k) || (!!b && !b.failedLoad && !b.hand && canRefetchMenu(b))); };
+  const canMenuRefetch = () => { const k = cur && itemKey(cur.item), b = cur && bodies.get(k); return !isRoomKey(cur?.head?.sourceKey) && (cur?.item.type === 'news' || cur?.item.type === 'outside') && !cur.refetching && !cur.hand?.open && !cur.edit?.open && (edited.has(k) || (!!b && !b.failedLoad && !b.hand && canRefetchMenu(b))); };
   // ⋯ [수정](S71-68 ②·READ-수정늘있음 2026-11-28): 원문 칸이 있는 모든 글(뉴스·사회운동) — 본문이 있으면 고치기, 본문이 없거나 못 읽은 글(지난 기사 등)은
   // 빈 칸으로 열려 붙여 넣고 저장. 원문 칸을 아직 못 불러온 때(기다림·불러오기 실패)·번역 중·다른 칸을 연 중에는 없음.
   const canEdit = () => { const b = cur && viewNow(itemKey(cur.item)); return (cur?.item.type === 'news' || cur?.item.type === 'outside') && !!b && !b.failedLoad && !cur.tr.busy && !cur.hand.open && !cur.edit.open && !cur.edit.opening && !cur.refetching; };

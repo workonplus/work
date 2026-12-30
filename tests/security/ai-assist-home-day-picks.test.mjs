@@ -27,6 +27,7 @@ function harness({features=['calls','outside'],items=[],picks=[],notes=[],meetin
     if(op==='is')return val==='null'?v==null:String(v)===val;
     if(op==='in')return val.slice(1,-1).split(',').includes(String(v));
     if(op==='neq')return String(v)!==val;
+    if(op==='not'){const i=val.indexOf('.'),rest=val.slice(i+1);return val.slice(0,i)==='in'?!rest.slice(1,-1).split(',').includes(String(v)):val.slice(0,i)==='like'?v!=null&&!String(v).startsWith(rest.replace(/\*$/,'')):assert.fail('not '+val);}
     if(op==='gte')return v!=null&&String(v)>=val;
     if(op==='lt')return v!=null&&String(v)<val;
     throw new Error('op '+op);

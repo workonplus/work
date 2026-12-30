@@ -30,7 +30,8 @@ export async function nowEveningCounts(get: Get, workspaceId: string, nowMs: num
   if (!UUID.test(workspaceId)) return { statements: 0, articles: 0 };
   const seen = await get(`app_outside_seen?workspace_id=eq.${workspaceId}&select=seen_at&limit=1`);
   const since = encodeURIComponent(nowSince(seen[0]?.seen_at, nowMs));
-  const posts = await get(`app_outside_articles?fetched_at=gt.${since}&select=id&limit=${NOW_COUNT_CAP}`);
+  // 뉴스방 글(source_key 'tg-…', 주인만 읽는 줄)은 '새 성명'에 세지 않는다(이슈 #5430) — service role은 정책을 지나가므로 여기서 뺀다.
+  const posts = await get(`app_outside_articles?fetched_at=gt.${since}&source_key=not.like.tg-*&select=id&limit=${NOW_COUNT_CAP}`);
   const news = await get(`app_news_articles?created_at=gt.${since}&origin=neq.user&select=id,app_news_marks(hidden_at)` +
     `&app_news_marks.workspace_id=eq.${workspaceId}&app_news_marks.hidden_at=not.is.null&app_news_marks=is.null&limit=${NOW_COUNT_CAP}`);
   return { statements: posts.length, articles: news.length };

@@ -3,6 +3,7 @@ import {createAnchoredMenu, anyMenuOpen, whenMenusClosed} from './anchored-menu.
 import {createOutsideSearch} from './outside-search.js';
 import {createMovePicker} from './library-move-picker.js';
 import {GROUPS, PAGE_SIZE, normalizeCatalog, enabledKeys, ownSourceRows, groupPosts, postView, sourceState, feedWhen, intlSplitOn, splitIntl, INTL_LABEL, OS_HEAD_MENU, OS_SET_ACT, OS_SET_TITLE, osSetItems} from './outside-statements-model.mjs';
+import {isRoomKey, readNewsRooms, roomSources, withRooms, keysWithRooms} from './news-rooms.js';
 import {viewPrefs} from './view-prefs.js';
 import {mountSplitResize} from './split-resize.js';
 import {paintReadWidth} from './reading-width.js'; // READ-본문폭
@@ -121,7 +122,7 @@ function setLead(tab, n) { if (leads[tab] === n) return; leads[tab] = n; paintLe
 const rt = () => window.KPTURuntime;
 const workspaceOf = () => rt()?.context?.read?.()?.workspace?.id || '';
 const scopeOf = () => { const c = rt()?.context?.read?.(); return `${c?.user?.id || ''}:${c?.workspace?.id || ''}`; };
-const fresh = () => ({scope: '', catalog: null, catalogFailed: false, sources: new Map(), sourcesLoaded: false, sourcesFailed: false,
+const fresh = () => ({scope: '', catalog: null, catalogFailed: false, rooms: [], sources: new Map(), sourcesLoaded: false, sourcesFailed: false,
   posts: [], postsLoaded: false, postsFailed: false, end: true, more: false, seenRead: false, media: MEDIA_ALL,
   news: [], newsRaw: 0, newsLoaded: false, newsFailed: false, newsEnd: true, newsMeta: {catalog: [], enabled: []},
   query: '', searching: false, saving: new Set(), saveFailed: '', mode: 'list', reading: new Set(), readNote: new Map(), tab: '', textTab: 'all', tabSet: false, marks: new Map(), intlOpen: false});
@@ -168,11 +169,23 @@ async function writeSource(w, key, enabled) {
 
 // ---------- 매체 고르기(이 화면 메모리) ----------
 const catalogOf = key => state.catalog?.find(s => s.key === key) || null;
-const nameOf = key => catalogOf(key)?.name || key;
+// 뉴스방 글(이슈 5430): 정해 둔 텔레그램 방의 글은 'tg-…' 키. 이름·색은 같은 단체가 카탈로그에 있으면 그것, 없으면 방 이름.
+const roomOf = key => state.rooms.find(r => r.key === key) || null;
+const nameOf = key => catalogOf(key)?.name || roomOf(key)?.name || key;
+const colorKey = key => roomOf(key)?.source || key;
+const orgs = () => withRooms(state.catalog, state.rooms);
+const orgsOn = () => [...enabledNow(), ...state.rooms.filter(r => !r.source).map(r => r.key)];
 const enabledNow = () => enabledKeys([...state.sources.values()]);
 const newsCatalog = () => state.newsMeta.catalog || [];
-const outsideKeys = () => outsideKeysOf(state.media, state.catalog || [], enabledNow());
+const outsideKeys = () => keysWithRooms(outsideKeysOf(state.media, orgs(), orgsOn()), state.rooms);
 const newsKeys = () => newsKeysOf(state.media, newsCatalog());
+// 방 이름표는 쓸 때만 읽는다(첫 요청을 늘리지 않게): 받은 글에 방 글이 있을 때(그리기 전에 기다림)·매체를 골라 둔 때·[매체 ▾] 창을 열 때. 화면에 다시 들어오면 다시 읽는다.
+let roomsWait = null;
+function needRooms() {
+  const scope = state.scope;
+  return (roomsWait ||= readNewsRooms().then(rows => { if (scope === state.scope) state.rooms = roomSources(rows, state.catalog); }));
+}
+const roomsFor = async rows => { if ((rows || []).some(r => isRoomKey(r?.source_key))) await needRooms(); return rows; };
 const search = createOutsideSearch({box: $('[data-os-search]'), nameOf, workspaceOf, keysOf: () => outsideKeys()});
 // S63-11 [전체] 서버 찾기(위 찾기 칸): 언론 기사 + 사회운동 글, 최근 30일 + 보관한 글(기간 없음)의 제목·한국어 제목·요약. 고른 매체가 있으면 그것만.
 const NO_FOUND = Object.freeze({recent: [], kept: []});
@@ -184,7 +197,7 @@ const allFind = createFind({
       ok && !ok.length ? NO_FOUND : findOutsideArticles(words, POST_COLS, {since, limit: FIND_LIMIT, keys: ok}),
     ]);
     const news = mergeFound(n.recent, n.kept, r => Date.parse(r?.created_at || ''));
-    const posts = mergeFound(p.recent, p.kept, r => Date.parse(r?.published_at || r?.fetched_at || ''));
+    const posts = await roomsFor(mergeFound(p.recent, p.kept, r => Date.parse(r?.published_at || r?.fetched_at || '')));
     void ensureReads([...news.map(r => ({type: 'news', id: r.id})), ...posts.map(r => ({type: 'outside', id: r.id}))]);
     return {news, posts};
   },
@@ -197,7 +210,7 @@ const picker = () => (mediaPicker ||= createMovePicker({esc, id: 'nwMediaPicker'
 function paintMediaButton() {
   const b = $('[data-nw-media]');
   if (!b) return;
-  const name = pickName(state.textTab, state.media, {oc: state.catalog || [], nc: newsCatalog()});
+  const name = pickName(state.textTab, state.media, {oc: orgs(), nc: newsCatalog()});
   // 공용 ▾ 거르기 상자(.ds-pick): '이름: 지금 고른 것' + 가는 꺾쇠(CSS). 전체 글이 아니면 고른 상태(.is-set).
   b.innerHTML = `<span class="ds-pick-k nw-dd-k">매체:</span> <span class="ds-pick-v nw-dd-v">${esc(name)}</span>`;
   b.classList.toggle('is-set', pickIsSet(state.textTab, state.media));
@@ -212,7 +225,7 @@ function openMediaPicker(anchor) {
   const tab = state.textTab;
   anchor.setAttribute('aria-expanded', 'true');
   picker().open({anchor, place: 'below', width: 560, history: PHONE.matches, canNew: false, canOut: false,
-    rows: query => pickRows({tab, oc: state.catalog || [], on: enabledNow(), nc: newsCatalog(), non: state.newsMeta.enabled || [], pick: state.media, query}),
+    rows: query => pickRows({tab, oc: orgs(), on: orgsOn(), nc: newsCatalog(), non: state.newsMeta.enabled || [], pick: state.media, query}),
     act: {label: MEDIA_REMOVE_LABEL, run: () => openRemovePicker(anchor)},
     onPick: id => pickFrom(id), onClosed: () => anchor.setAttribute('aria-expanded', 'false')});
 }
@@ -318,7 +331,7 @@ function rowOf(type, row, {openAttr, rowAttr, acts = '', star = false, memo = ''
     return rowHtml({...base, title: v.title, titleLang: v.titleLang, src: v.publisher, color: newsColor(row, newsCatalog()), bar: newsBar(row, newsCatalog()), tag: newsTag(row), time: day ? shortDay(row.published_at || row.created_at) : v.time, star: !!row.starred_at, hit: hitOf(type, row)}, esc);
   }
   const v = postView(row);
-  return rowHtml({...base, title: v.title, titleLang: row.lang === 'en' && !row.title_ko ? 'en' : '', src: nameOf(row.source_key), badge: v.tag, color: outsideColor(row.source_key, state.catalog || []), bar: outsideBar(row.source_key, state.catalog || []), tag: postTag(row), time: day ? shortDay(row.published_at || row.fetched_at) : v.time, star: star || !!state.marks?.get(row.id)?.starred, hit: hitOf(type, row)}, esc);
+  return rowHtml({...base, title: v.title, titleLang: row.lang === 'en' && !row.title_ko ? 'en' : '', src: nameOf(row.source_key), badge: v.tag, color: outsideColor(colorKey(row.source_key), orgs()), bar: outsideBar(colorKey(row.source_key), orgs()), tag: postTag(row), time: day ? shortDay(row.published_at || row.fetched_at) : v.time, star: star || !!state.marks?.get(row.id)?.starred, hit: hitOf(type, row)}, esc);
 }
 // 확정 관심 주제에 걸린 주제 이름(줄 끝 작은 표시). NEWS-도배막기 C: 같은 값으로 위 칸 '관심 주제'에 올린다(news-fold.mjs liftRelated).
 function hitOf(type, row) {
@@ -454,7 +467,7 @@ function markOpen() {
   root?.querySelectorAll('.now-row[data-nw-key]').forEach(el => el.classList.toggle('is-open', !!key && el.dataset.nwKey === key));
 }
 // 글 하나를 id로 읽는다(함께 볼 것·주소·밑줄에 남은 글 — 옛 id면 공용 id로 바꿔 읽음, 돌려준 줄의 id가 공용 id). 없으면 null.
-const fetchItem = (type, id) => (type === 'news' ? readNewsOne(id, NEWS_COLS) : readOutsideOne(id, POST_COLS));
+const fetchItem = (type, id) => (type === 'news' ? readNewsOne(id, NEWS_COLS) : readOutsideOne(id, POST_COLS).then(async row => (await roomsFor([row]))[0]));
 async function openRelated(r) {
   if (r.kind === 'outside' || r.kind === 'news') {
     try {
@@ -727,7 +740,7 @@ function resetIfOwnerChanged() {
   const scope = scopeOf();
   if (state.scope === scope) return;
   closeLayer();
-  state = fresh(); state.scope = scope; leads.all = leads.movement = leads.media = null;
+  state = fresh(); state.scope = scope; roomsWait = null; leads.all = leads.movement = leads.media = null;
   search.reset(); allFind.reset();
   detail.reset(); interests.reset(); folds.clear();
   detailFrom = ''; fitWanted = false;
@@ -754,6 +767,7 @@ async function loadPosts({append = false, keep = false} = {}) {
   try {
     if (!append) await loadMarks();
     const rows = await freshRead(() => readPosts(w, keys, append ? state.posts.length : 0)); // UI-바로반영(이슈 3885): 누른 뜻이 들어간 뒤에 읽고, 읽는 사이 또 누르면 다시 읽는다(옛 목록이 방금 누른 화면을 덮지 않게)
+    await roomsFor(Array.isArray(rows) ? rows : []);
     if (seq !== loadSeq) return;
     const got = Array.isArray(rows) ? rows : [];
     const page = got.slice(0, PAGE_SIZE);
@@ -812,6 +826,9 @@ async function load() {
   ]);
   if (scope !== state.scope) return;
   if (catalog.status === 'fulfilled') { state.catalog = catalog.value; state.catalogFailed = false; } else state.catalogFailed = true;
+  roomsWait = null;
+  if (state.media !== MEDIA_ALL) await needRooms();
+  if (scope !== state.scope) return;
   if (sources.status === 'fulfilled' && Array.isArray(sources.value)) {
     state.sources = new Map(ownSourceRows(sources.value).map(r => [r.source_key, r]));
     state.sourcesLoaded = true; state.sourcesFailed = false;
@@ -1011,7 +1028,7 @@ function onClick(event) {
   const b = event.target.closest('button');
   if (!b || !(root.contains(b) || tools.contains(b))) return;
   if (b.matches('[data-now-open]')) { openRow(b); return; }
-  if (b.matches('[data-nw-media]')) { openMediaPicker(b); return; }
+  if (b.matches('[data-nw-media]')) { void needRooms().then(() => { if (b.isConnected && window.KPTURouter?.current === 'outside') openMediaPicker(b); }); return; }
   if (b.matches('[data-now-hidden-back]')) { closeHiddenLayer(); backFromHidden(); return; }
   if (b.matches('[data-now-interests-back]')) { const l = interestsLayer; interestsLayer = null; l?.close(); backFromInterests(); return; }
   if (b.matches('[data-os-more]')) { menu.open(b); return; }
@@ -1131,7 +1148,7 @@ window.addEventListener('kptu:view-prefs-ready', () => {
 // openItem: 읽을 거리 [News] 줄(reading.js)이 라우터 openFrom 안에서 부른다 — 그 글이 든 탭 + 지금 상세(원문·밑줄) 그대로.
 // 저장한 글에서 연 글이라 상세에 from 'saved'를 넘긴다(아래 줄 [관심 없음] 없음, S69-03). 폰 상세 겹은 openFrom이 남긴 칸을 쓰고,
 // PC는 목록 고름 기록(pick)을 남기지 않아 뒤로 한 번 = 읽을 거리.
-window.KPTUOutside = {refresh: () => load(), sourceName: key => catalogOf(key)?.name || null,
+window.KPTUOutside = {refresh: () => load(), sourceName: key => catalogOf(key)?.name || roomOf(key)?.name || null,
   prepareItem: async item => {
     prepared = null;
     if (!item || !['news', 'outside'].includes(item.type) || !isUuid(item.id)) return false;
