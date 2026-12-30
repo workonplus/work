@@ -50,7 +50,7 @@ for (const [label, width] of [['pc-1280', 1280], ['phone-390', 390]]) {
     await readingServer(page);
     await menuReading(page, width);
     // 처음: [전체]가 골라져 있고 전체 글(세 줄)이 보인다. 탭 차례는 [전체]가 맨 앞.
-    await expect(tabs(page)).toHaveText(['전체', '안 읽음 1']) /* RTB2: 밑줄·메모는 [읽기] 아래 막대 */;
+    await expect(tabs(page)).toHaveText(['전체', '안 읽음 1']) /* RTB2: 밑줄·댓글은 [읽기] 아래 막대 */;
     await expect(tab(page, 'all')).toHaveAttribute('aria-checked', 'true');
     await expect(list(page).locator('.rd-row')).toHaveCount(3);
     expect(new URL(page.url()).searchParams.get('tab')).toBeNull();
@@ -78,7 +78,7 @@ for (const [label, width] of [['pc-1280', 1280], ['phone-390', 390]]) {
 
     // 다른 화면에 갔다가 메뉴로 다시 들어와도 [전체].
     await barTab(page, 'marks').click();
-    await expect(readPicked(page)).toHaveText('밑줄·메모'); // RBP1: 폰 = 막대 눌린 칸, PC = 왼쪽 고른 줄
+    await expect(readPicked(page)).toHaveText('밑줄·댓글'); // RBP1: 폰 = 막대 눌린 칸, PC = 왼쪽 고른 줄
     await toHome(page);
     await menuReading(page, width);
     await expect(tab(page, 'all')).toHaveAttribute('aria-checked', 'true');
@@ -90,9 +90,9 @@ for (const [label, width] of [['pc-1280', 1280], ['phone-390', 390]]) {
     test.setTimeout(90000);
     await page.setViewportSize({ width, height: 860 });
     await openHome(page, { query: '?view=reading&tab=marks', beforeLoad: () => readingServer(page) });
-    await expect(page.locator('#basketView .nv-switch [data-note-view="highlight"]')).toHaveAttribute('aria-pressed', 'true'); // MENU125b: 옛 주소는 노트 안 [밑줄·메모] 칸의 [밑줄]
+    await expect(page.locator('#basketView .nv-switch [data-note-view="highlight"]')).toHaveAttribute('aria-pressed', 'true'); // MENU125b: 옛 주소는 노트 안 [밑줄·댓글] 칸의 [밑줄]
     await expect(page.locator('#readingView')).toBeHidden();
-    await expect(readPicked(page)).toHaveText('밑줄·메모'); // RBP1: 폰 = 막대 눌린 칸, PC = 왼쪽 고른 줄
+    await expect(readPicked(page)).toHaveText('밑줄·댓글'); // RBP1: 폰 = 막대 눌린 칸, PC = 왼쪽 고른 줄
     await expect(tabs(page).filter({ visible: true })).toHaveCount(0); // RTB2: 밑줄 보기에는 저장한 글 거르기 줄이 없다
   });
 }

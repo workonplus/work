@@ -32,10 +32,10 @@ test('공유한 글 → 새 노트: 제목·본문은 노트 초안 규칙, 본�
   assert.equal(linkedNoteDoc('').doc.content.length, 1);
 });
 
-test('공유 받기는 새 노트 길(createNoteDoc + 노트 첨부 sendNoteBehind)만 쓰고, 잊지 말기 길·메모 달기·되돌리기는 없다', () => {
+test('공유 받기는 새 노트 길(createNoteDoc + 노트 첨부 sendNoteBehind)만 쓰고, 잊지 말기 길·댓글 달기·되돌리기는 없다', () => {
   const src = read('../app/basket-share.js');
   for (const gone of ['data-share-put', 'data-share-cancel', 'data-share-memo', 'share-intake-memo', "'넣기'", "'취소'", '>취소<',
-    'uploadBatch(', 'createNote({', 'updateNote(', 'deleteNoteOriginal', '메모 달기', 'SEND_NOTE', 'photo-menu-items', "go?.('basket', {allowUnloaded"]) assert.equal(src.includes(gone), false, gone);
+    'uploadBatch(', 'createNote({', 'updateNote(', 'deleteNoteOriginal', '댓글 달기', 'SEND_NOTE', 'photo-menu-items', "go?.('basket', {allowUnloaded"]) assert.equal(src.includes(gone), false, gone);
   assert.match(src, /import \{notify\} from '\.\/small-notice\.js'/);
   assert.match(src, /createNoteDoc\(\{title:draft\.title, raw_text:draft\.body, doc:linkedNoteDoc\(draft\.body\), \.\.\.\(folder \? \{folder\} : \{\}\)\}\)/);
   // '공유한 글' 폴더(19:01 사용자 결정)는 share-folder.js 한 곳: 기존 노트 폴더 길·기존 화면 기억만, 이름으로 찾지 않음, 기기 저장 없음.

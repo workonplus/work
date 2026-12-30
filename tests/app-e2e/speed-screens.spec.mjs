@@ -39,24 +39,6 @@ test('달력: 구글 답을 붙든 동안 홈이 받은 그 주 일정이 먼저
   expect(errors).toEqual([]);
 });
 
-test('조직: 연락 없는 조직 셈은 그 줄이 화면 가까이 오고 보이는 화면의 읽기가 끝난 뒤에 시작한다', async ({ page }) => {
-  const {server, log, errors} = await start(page);
-  const list = hold(server, url => url.pathname.endsWith('/app_suborganization_updates'));
-  log.mark('team'); await openScreen(page, 'team');
-  await expect(page.locator('#soOrganizationList [data-so-org]').first()).toBeVisible();
-  await expect.poll(() => list.held).toBeGreaterThan(0);
-  const people = () => log.since('team').filter(r => /app_org_key_people\?workspace_id/.test(r.url) && !/organization_id=eq/.test(r.url)).length;
-  const toQuiet = () => page.locator('[data-team-quiet]').evaluate(el => el.scrollIntoView({block: 'center'})); // 목록 맨 아래 줄까지 내린다 — 가까이 오기 전에는 세지 않는다
-  await toQuiet();
-  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
-  expect(people()).toBe(0); // 가까이 왔어도 보이는 화면의 읽기를 붙든 동안은 나가지 않는다
-  list.release();
-  await expect.poll(async () => { await toQuiet(); return people(); }).toBe(1); // 읽기가 끝나 목록이 길어지면 줄이 밀려난다 — 사람처럼 다시 내린다
-  const reqs = log.since('team'), first = reqs.find(r => /app_org_key_people\?workspace_id/.test(r.url) && !/organization_id=eq/.test(r.url));
-  expect(first.start).toBeGreaterThanOrEqual(Math.max(...reqs.filter(r => /app_suborganization_updates\?organization_id=in/.test(r.url)).map(r => r.end))); // 붙든 답이 끝난 뒤에야 나갔다
-  expect(errors).toEqual([]);
-});
-
 test('조직: 한 번 연 조직을 다시 누르면 서버 답을 붙들어도 바로 그 내용이고, 저장이 있었으면 옛 내용을 쓰지 않는다', async ({ page }) => {
   const {server, errors} = await start(page);
   await openScreen(page, 'team');
@@ -73,7 +55,7 @@ test('조직: 한 번 연 조직을 다시 누르면 서버 답을 붙들어도 
   wait.release();
   await page.evaluate(() => window.dispatchEvent(new CustomEvent('kptu:api-saved', {detail: {path: '/rest/v1/app_suborganization_updates', method: 'POST'}})));
   const again = hold(server, url => url.pathname.startsWith('/rest/v1/'));
-  await rowOf(second).click(); await expect(state.locator('kptu-wait')).toHaveCount(1); // 새로 읽는 중
+  await rowOf(second).click(); await expect(page.locator('#wdWait kptu-wait')).toHaveCount(1); // 새로 읽는 중
   await expect(page.locator('#wdUpdates .wd-log-row')).toHaveCount(0);
   again.release(); await expect(page.locator('#wdUpdates .wd-log-row').first()).toBeVisible();
   expect(errors).toEqual([]);

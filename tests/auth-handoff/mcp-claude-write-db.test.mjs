@@ -1215,6 +1215,55 @@ test('mcp claude write db: plan, dry-run, apply, allow table, write switch, scop
    assert.equal((await day('2025-12-28')).raw_text.length,19999);
    await age();
 
+   // ---- 한 줄 기록 새로 만드는 길 없애기(20270116000000_no_one_line, 요청 #5412) ----
+   // 지키는 것: 사업 기록 더하기는 AI 연결·앱(일반 열쇠) 모두 거절, 새 'oneline' 보고·다른 칸에서 바꾸기 거절, 이미 있는 줄은 읽기·고치기·휴지통·되돌리기 그대로, 되돌린 뒤 카탈로그 같음.
+   {
+    const oStem='20270116000000_no_one_line',oVersion='20270116000000';
+    const [oMig,oPre,oPost,oSnap,oRollback,oSummary]=await Promise.all([read('supabase/migrations/'+oStem+'.sql'),...['precheck.sql','postcheck.sql','snapshot.sql','rollback.sql','summary.md'].map(k=>read('docs/'+oStem+'.'+k))]);
+    const oRun=(mode,id)=>runMigrationPlan(prepareMigration({mode,version:oVersion,runId:id,root}),query,{saveSnapshot:async()=>{}});
+    for(const sql of [oPre,oPost,oSnap])assert.equal(checkSQL(sql).baselineNull,false);
+    assert.equal(oSummary.trim().split('\n').length,3);
+    const oCode=oMig.replace(/--.*$/gm,'');
+    assert.deepEqual([...oCode.matchAll(/^grant [^;]*;/gim)].map(m=>m[0]),['grant execute on function public.app_mcp_write(text, jsonb) to authenticated;']);
+    assert.doesNotMatch(oCode,/(create|drop|alter) (policy|table|index)|row level security|security definer|(insert into|update|delete from) public\.app_meetings|insert into public\.app_business_records|rtw_/i);
+    await pool.query("alter table public.app_meetings add column if not exists activity_kind text not null default 'meeting'; alter table public.app_meetings enable row level security; grant insert, update, delete on public.app_meetings to authenticated");
+    const biz=(body,claims=normal())=>as('authenticated',claims,"insert into public.app_business_records(workspace_id,space_id,day,body,source_kind) values ($1,$2,current_date,$3,'user') returning id",[WS_A,PROJECT_A,body]);
+    const meet=(kind,claims=normal())=>as('authenticated',claims,"insert into public.app_meetings(workspace_id,title,activity_kind) values ($1,'가상 보고',$2) returning id",[WS_A,kind]);
+    // 적용 전(지금 운영): 셋 다 들어간다 — 이 줄들이 뒤에서 '이미 있는 줄'이 된다.
+    const viaMcp=(await w(delegated(),'web2_business_record_add',{project:'가상 사업',body:'이미 쓴 줄 하나'})).result,mcpLog=(await logRows()).filter(l=>l.tool==='web2_business_record_add').at(-1);
+    const [{id:old}]=await biz('이미 쓴 줄 둘'),[{id:one}]=await meet('oneline');
+    const oBefore=(await pool.query(oSnap)).rows,oCheck=await readOnly(oPre);
+    assert.deepEqual(oCheck.filter(r=>r.value==='아니오').map(r=>r.item),[]);
+    {const dr=await oRun('dry-run','9790');assert.equal(dr.ok,true,dr.summary);}
+    assert.deepEqual((await pool.query(oSnap)).rows,oBefore);
+    {const ap=await oRun('apply','9791');assert.equal(ap.ok,true,ap.summary);}
+    assert.deepEqual((await readOnly(oPost)).filter(r=>r.value==='아니오').map(r=>r.item),[]);
+    assert.equal((await oRun('apply','9792')).ok,false);
+    await age();
+    // 새로 만들기: 연결 도구(옛 이름)·앱 길 모두 거절, 기록 줄도 남지 않는다.
+    const n0=(await pool.query('select (select count(*) from public.app_business_records)::int b,(select count(*) from public.app_meetings)::int m,(select count(*) from public.app_mcp_write_log)::int l')).rows[0];
+    await refuse(w(delegated(),'web2_business_record_add',{project:'가상 사업',body:'새 줄'}),'NOT_ALLOWED');
+    await assert.rejects(biz('새 줄'),{code:'42501'});
+    await refuse(meet('oneline'),'REPORT_ONELINE_CLOSED');
+    const [{id:plain}]=await meet('meeting'); // 사업 보고 쓰기는 그대로
+    await refuse(as('authenticated',normal(),"update public.app_meetings set activity_kind='oneline' where id=$1",[plain]),'REPORT_ONELINE_CLOSED');
+    assert.deepEqual((await pool.query('select (select count(*) from public.app_business_records)::int b,(select count(*) from public.app_meetings)::int m,(select count(*) from public.app_mcp_write_log)::int l')).rows[0],{...n0,m:n0.m+1});
+    // 이미 있는 줄: 읽기·고치기·되돌리기·지우기 그대로.
+    const got=(await w(delegated(),'web2_record_get',{kind:'business_record',id:old})).records[0];assert.equal(got.text,'이미 쓴 줄 둘');
+    assert.equal((await w(delegated(),'web2_business_record_edit',{record_id:old,base_version:got.version,body:'고친 줄 둘'})).result.action,'edit');
+    await undo(normal(),(await logRows()).filter(l=>l.tool==='web2_business_record_edit').at(-1).id);
+    assert.equal((await pool.query('select body from public.app_business_records where id=$1',[old])).rows[0].body,'이미 쓴 줄 둘');
+    await undo(normal(),mcpLog.id);assert.equal((await pool.query('select count(*)::int n from public.app_business_records where id=$1',[viaMcp.id])).rows[0].n,0);
+    await as('authenticated',normal(),"update public.app_meetings set title='고친 한 줄', activity_kind='oneline' where id=$1",[one]);
+    assert.equal((await pool.query('select title from public.app_meetings where id=$1',[one])).rows[0].title,'고친 한 줄');
+    // 되돌리기 SQL: 카탈로그가 적용 전과 같다.
+    await pool.query(oRollback);
+    assert.deepEqual((await pool.query(oSnap)).rows,oBefore);assert.deepEqual(await readOnly(oPre),oCheck);
+    await pool.query('delete from public.app_business_records where id=$1',[old]);await pool.query('delete from public.app_meetings where id=any($1)',[[one,plain]]);
+    await pool.query('revoke insert, update, delete on public.app_meetings from authenticated');
+    await age();
+   }
+
    // 되돌리기 SQL: 카탈로그가 적용 전과 같고, 일기에 더한 줄은 남고, 그 줄의 화면 되돌리기는 거절만 된다.
    await add('2025-12-29','남는 줄');const kept=await lastLog();
    await pool.query(dRollback);

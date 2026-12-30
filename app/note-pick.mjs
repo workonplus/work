@@ -2,6 +2,7 @@
 // '넣을 노트 고르기'의 순수 부분(화면·네트워크 없음, node --test로 시험). 줄은 노트 화면과 같은 폴더 나무(note-tree.mjs treeRows·recentRows)다.
 import {treeRows, recentRows, noteFolderId} from './note-tree.mjs';
 import {isTopNote} from './family-note-send.mjs';
+import {folderNotes, subsFor} from './note-subnote-model.mjs';
 
 // 고르기 창 줄: {recent: 최근 노트(찾는 중에는 없음), tree: 폴더 나무 + 그 안 노트(찾는 중에는 맞는 노트가 든 폴더만 펼침)}.
 // family: 가족 줄 — AI가 읽지 않는 노트(ai_export_allowed=false)만 보인다(저장 함수도 다시 확인).
@@ -11,7 +12,7 @@ export function pickSections({notes = [], folders = [], query = '', open = new S
   const folderOf = n => noteFolderId(n, folders);
   const q = String(query || '').trim().toLowerCase();
   const matches = q ? n => !!inText?.has(n.id) || `${n.title || ''}\n${n.metadata?.ai_title || ''}\n${n.raw_text || ''}`.toLowerCase().includes(q) : null;
-  const tree = treeRows({folders, notes: list, folderOf, root: null, isOpen: id => open.has(id), matches});
+  const tree = treeRows({folders, notes: folderNotes(list, {searching: !!q}), folderOf, root: null, isOpen: id => open.has(id), matches, subs: subsFor(list, () => true)});
   return {recent: q ? [] : recentRows({folders, notes: list, folderOf, count: recent}), tree};
 }
 

@@ -56,7 +56,7 @@ for(const kind of ['organization'])test(`${kind} cancel on the confirmation chan
 test('organization record ⋯ has no original delete; the update itself is never deleted from a record line',async({page})=>{
  const errors=await ready(page),host=await open(page,'organization'),{link}=await ids(page),row=host.locator(`[data-basket-link="${link}"]`);
  await more(row).click();await expect(page.locator('#basketLinkMenu')).toBeVisible();
- await expect(page.locator('#basketLinkMenu button')).toHaveText([/^수정$/,/^메모( \d+)?$/,/^삭제$/]);
+ await expect(page.locator('#basketLinkMenu button')).toHaveText([/^수정$/,/^댓글( \d+)?$/,/^삭제$/]);
  await expect(page.locator('#basketLinkMenu').getByRole('button',{name:'원문 삭제'})).toHaveCount(0);await page.keyboard.press('Escape');
  expect(await deletes(page)).toEqual([]);expect(page.__posts).toEqual([]);expect(errors).toEqual([]);
 });

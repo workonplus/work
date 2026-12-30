@@ -167,10 +167,10 @@ export function createNoteBoards({esc, rt, links = null, wide, bar, side, notes,
     bhost.innerHTML = boardBoxHtml({fold:true}); mountBoardReorder(bhost, () => side);
     const nhost = side.querySelector('[data-nbb-nhost]');
     if (!named()) { nhost.replaceChildren(); return; }
-    const all = notes.get(), m = matches();
+    const m = matches();
     // 폴더가 하나도 없으면 노트가 바로 한 목록(폴더 없음 묶음도 펼쳐 둔다).
     if (!folders().length) openSet.add(OUTSIDE);
-    const rows = treeRows({folders:shownFolders(folders()), notes:shownNotes(all), folderOf, root:null, isOpen:id => openSet.has(id) && !lockedRow(id), matches:m});
+    const rows = treeRows({folders:shownFolders(folders()), notes:shownNotes(notes.placed(!!m)), folderOf, root:null, isOpen:id => openSet.has(id) && !lockedRow(id), matches:m, subs:notes.subs(shownNotes(notes.get()))}); // 놓는 노트·개수는 [폴더] 목록과 같은 기준(folderNotes), 하위 노트는 상위 노트 아래 한 칸 들여
     // NOTE-폴더디자인통일(S70-82): 줄은 [파일]·노트 [폴더] 나무와 같은 공용 줄(note-tree-row.js → folder-tree-ui.mjs), 목록은 [파일] 나무와 같은 둥근 상자 하나.
     // 이미 붙은 노트도 폴더로는 끌 수 있다(판에는 놓이지 않는다 — dragstart가 판 끌기 형식을 싣지 않음).
     const html = rows.map(r => {
@@ -622,7 +622,7 @@ export function createNoteBoards({esc, rt, links = null, wide, bar, side, notes,
     const list = dlg.querySelector('[data-nbb-pick-list]'), ok = dlg.querySelector('[data-nbb-pick-ok]');
     const paintPick = () => {
       const q = state.q, m = q ? n => `${n.title || ''}\n${n.raw_text || ''}`.toLowerCase().includes(q) : null;
-      const rows = treeRows({folders:shownFolders(folders()), notes:shownNotes(notes.get()), folderOf, root:null, isOpen:id => state.open.has(id) && !lockedRow(id), matches:m});
+      const rows = treeRows({folders:shownFolders(folders()), notes:shownNotes(notes.placed(!!m)), folderOf, root:null, isOpen:id => state.open.has(id) && !lockedRow(id), matches:m, subs:notes.subs(shownNotes(notes.get()))});
       // 줄은 잊지 말기 [노트] 창의 노트 고르기(note-pick.js)와 같은 부품(note-tree-row.js).
       list.innerHTML = rows.map(r => {
         if (r.type === 'folder' && lockedRow(r.id)) return lockedFolderRowHtml(r, {lockAttr:'nbb-pl'});

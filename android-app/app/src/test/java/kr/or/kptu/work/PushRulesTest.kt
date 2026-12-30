@@ -151,7 +151,7 @@ class PushRulesTest {
         assertTrue(f.showOnLock)
         assertEquals("/work/app/?view=basket", f.open)
         // 잊지 말기 n건(본문 없음)은 지금처럼 잠금 화면에 숨김.
-        val n = PushRules.message(mapOf("kind" to "family", "title" to "잊지 말기 2건", "open" to "/work/app/?view=home&family=1"))!!
+        val n = PushRules.message(mapOf("kind" to "family", "title" to "잊지 말기 2건", "open" to "/work/app/?view=basket&pane=family"))!!
         assertEquals("", n.body)
         assertFalse(n.showOnLock)
         assertNotEquals(PushRules.notifyId(f), PushRules.notifyId(n))

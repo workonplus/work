@@ -246,7 +246,7 @@ for (const width of [412, 1280]) test(`RT1 노트 읽기 머리 단추는 공용
   // [복사][⋯]: 아이콘만(글자 없음), 같은 그림 한 벌
   const tail = await expectDocIconRule(page, main, {minCount: 2, selector: ':scope > .ds-doc-icon:not([hidden])'});
   // NFS1(요청 4114번): 두 칸(폴더 보기 PC)에서는 [복사] 바로 옆에 ⤢ [전체 화면]이 같은 규격으로 더 있다(폰 한 칸은 없음).
-  expect(tail.map(b => b.name)).toEqual(width < 600 ? ['메모', '복사', '이 노트 메뉴'] : ['메모', '복사', '전체 화면', '이 노트 메뉴']) /* [메모]는 NMR1(12/20) */;
+  expect(tail.map(b => b.name)).toEqual(width < 600 ? ['댓글', '복사', '이 노트 메뉴'] : ['댓글', '복사', '전체 화면', '이 노트 메뉴']) /* [메모]는 NMR1(12/20) */;
   if (width < 600) {
     const toggle = d.locator('[data-note-zoom-toggle]');
     await expect(toggle).toHaveClass(/\bds-doc-icon\b/);

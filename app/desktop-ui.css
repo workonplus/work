@@ -215,4 +215,6 @@
   .kptu-follow-pane.kptu-follow-narrow .modal-action-footer{bottom:0}
   .kptu-follow-pane.kptu-follow-narrow[data-follow-mate]{position:sticky !important}
   .kptu-follow-pane.kptu-follow-narrow{margin-bottom:var(--follow-room,0px)}
+  /* 떠 있는 [+](LOOK-다섯가지 ④)는 오른쪽 칸 위에 뜬다. 칸은 따로 스크롤해 화면 끝 여백(--ds-new-room)이 닿지 않으므로 칸 끝에도 같은 몫을 비운다. */
+  #readingView .kptu-follow-pane.kptu-follow-narrow:not([data-follow-mate])::after{content:"";display:block;height:var(--ds-new-room,0px)}
 }

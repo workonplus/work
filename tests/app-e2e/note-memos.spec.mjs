@@ -109,17 +109,17 @@ async function expectMemoLines(page, box, chips = '') {
 }
 
 for (const width of [390, 1280]) {
-  test(`저장한 글에 메모 남기기 → 노트 [메모]에 출처·제목 → 누르면 그 글 그 메모로, 노트 메모도 같은 길, 지운 원문은 링크만 꺼짐 (${width})`, async ({ page }) => {
+  test(`저장한 글에 댓글 남기기 → 노트 [메모]에 출처·제목 → 누르면 그 글 그 메모로, 노트 메모도 같은 길, 지운 원문은 링크만 꺼짐 (${width})`, async ({ page }) => {
     const { errors, memos, oldReads } = await fixture(page, width);
     // 저장한 글 하나를 열면 글 아래 메모 칸(종류 칩 없음, [메모 남기기]).
     await page.evaluate(id => window.KPTUReading ? window.KPTUReading.open(id) : (window.KPTUReadingOpen = { id }, window.KPTURouter.go('reading')), R1);
     await expect(page.locator('#readingView')).toBeVisible();
     const th = page.locator('#readingView [data-rd-memos]');
-    await expect(th.locator('[data-cm-count]')).toHaveText('메모 0');
+    await expect(th.locator('[data-cm-count]')).toHaveText('댓글 0');
     await expect(th.locator('.ds-seg, [data-cm-kind], .note-cm-kind')).toHaveCount(0);
     await th.locator('[data-cm-text]').fill('칼럼에 남긴 메모');
-    await tap(page, th.getByRole('button', { name: '메모 남기기', exact: true }), width);
-    await expect(th.locator('[data-cm-count]')).toHaveText('메모 1');
+    await tap(page, th.getByRole('button', { name: '댓글 남기기', exact: true }), width);
+    await expect(th.locator('[data-cm-count]')).toHaveText('댓글 1');
     expect(memos.posts).toEqual([{ workspace_id: 'w', target_type: 'reading', target_id: R1, target_title: '가상 칼럼', body: '칼럼에 남긴 메모' }]);
     await expect(th.locator('[data-cm-text]')).toHaveValue('');
     // 남긴 메모가 모아 보기에 바로 보인다(지운 글 메모는 링크 꺼짐).
@@ -133,9 +133,9 @@ for (const width of [390, 1280]) {
 
     // 노트 › [메모] 보기(옛 [댓글]): 탭 이름 '메모', 생각·질문·인용 칩 없음, 출처 칩.
     await notes(page);
-    await marksTab(page, 'comment'); // MENU125b: [밑줄·메모] 칸을 열면 그 안 [메모] 전환이 보인다
-    await expect(view(page)).toHaveText('메모');
-    await expect(page.locator('.nv-switch:visible')).not.toContainText('댓글');
+    await marksTab(page, 'comment'); // MENU125b: [밑줄·댓글] 칸을 열면 그 안 [메모] 전환이 보인다
+    await expect(view(page)).toHaveText('댓글');
+    await expect(page.locator('.nv-switch:visible')).not.toContainText('메모');
     await tap(page, view(page), width);
     // NOTE-밑줄탭 ①: 칩마다 개수.
     await expect(page.locator('[data-memo-group]')).toHaveText(['전체 4', '노트 2', '저장한 글 2']);
@@ -176,21 +176,21 @@ for (const width of [390, 1280]) {
     await expect(page.locator('[data-note-detail]')).toBeVisible();
     const noteFlash = page.locator('[data-note-comments] .memo-th-row.memo-th-flash');
     await expect(noteFlash).toContainText('옛 댓글 질문?');
-    await expect(page.locator('[data-note-comments] [data-cm-count]')).toHaveText('메모 1');
+    await expect(page.locator('[data-note-comments] [data-cm-count]')).toHaveText('댓글 1');
     // 노트 메모 칸: [수정]은 그 줄이 쓰기 칸 → 저장하면 글만 고침. 남기기·지우기(되돌리기).
     const nth = page.locator('[data-note-comments]');
-    await memoMenu(page, nth.locator('.memo-th-row').first(), '메모 수정', width);
+    await memoMenu(page, nth.locator('.memo-th-row').first(), '댓글 수정', width);
     await nth.locator('[data-cm-edit-text]').fill('고친 질문?');
     await tap(page, nth.locator('[data-cm-edit-save]'), width);
     await expect(nth.locator('.memo-th-row')).toContainText('고친 질문?');
     expect(memos.patches.map(p => [p.id, p.body.body])).toEqual([[M(1), '고친 질문?']]);
     expect(Object.keys(memos.patches[0].body).sort()).toEqual(['body', 'updated_at']);
     await nth.locator('[data-cm-text]').fill('지울 메모');
-    await tap(page, nth.getByRole('button', { name: '메모 남기기', exact: true }), width);
-    await expect(nth.locator('[data-cm-count]')).toHaveText('메모 2');
+    await tap(page, nth.getByRole('button', { name: '댓글 남기기', exact: true }), width);
+    await expect(nth.locator('[data-cm-count]')).toHaveText('댓글 2');
     expect(memos.posts[1]).toEqual({ workspace_id: 'w', target_type: 'note', target_id: N2, target_title: '회의 메모', body: '지울 메모' });
-    await memoMenu(page, nth.locator('.memo-th-row').filter({ hasText: '지울 메모' }), '메모 삭제', width);
-    await expect(nth.locator('[data-cm-count]')).toHaveText('메모 1');
+    await memoMenu(page, nth.locator('.memo-th-row').filter({ hasText: '지울 메모' }), '댓글 삭제', width);
+    await expect(nth.locator('[data-cm-count]')).toHaveText('댓글 1');
     expect(memos.deletes).toEqual([memos.posts.length ? 'bbbbbbbb-bbbb-4bbb-8bbb-000000000002' : '']);
     // 검색은 노트 메모 글도 찾는다(목록 보기).
     // 노트 머리의 #회의 → [태그] 보기(노트를 닫는다) → [목록] 보기.
@@ -228,15 +228,15 @@ test('새 메모 표가 아직 없으면(DB 적용 전) 옛 댓글을 메모로 
   await notes(page);
   await page.locator('#noteRows [data-note-row="' + N2 + '"]').tap();
   const nth = page.locator('[data-note-comments]');
-  await expect(nth.locator('[data-cm-count]')).toHaveText('메모 1');
+  await expect(nth.locator('[data-cm-count]')).toHaveText('댓글 1');
   await expect(nth.locator('.memo-th-row')).toContainText('옛 댓글 질문?');
-  await expect(nth.getByRole('button', { name: '메모 수정' })).toHaveCount(0);
+  await expect(nth.getByRole('button', { name: '댓글 수정' })).toHaveCount(0);
   await nth.locator('[data-cm-text]').fill('옛 표에 남김');
-  await nth.getByRole('button', { name: '메모 남기기', exact: true }).tap();
-  await expect(nth.locator('[data-cm-count]')).toHaveText('메모 2');
+  await nth.getByRole('button', { name: '댓글 남기기', exact: true }).tap();
+  await expect(nth.locator('[data-cm-count]')).toHaveText('댓글 2');
   expect(oldReads).toContain('POST');
   await page.evaluate(id => { window.KPTUReadingOpen = { id }; window.KPTURouter.go('reading'); }, R1);
-  await expect(page.locator('#readingView [data-rd-memos] [data-cm-wait]')).toHaveText('메모는 준비 중이에요.');
+  await expect(page.locator('#readingView [data-rd-memos] [data-cm-wait]')).toHaveText('댓글은 준비 중이에요.');
   await expect(page.locator('#readingView [data-rd-memos] [data-cm-text]')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
@@ -249,9 +249,9 @@ for (const width of [390, 1280]) {
     await notes(page);
     await tap(page, page.locator(`#noteRows [data-note-row="${N3}"]`), width);
     const nth = page.locator('[data-note-comments]');
-    await expect(nth.locator('[data-cm-count]')).toHaveText('메모 0');
+    await expect(nth.locator('[data-cm-count]')).toHaveText('댓글 0');
     const ta = nth.locator('[data-cm-text]');
-    const save = nth.getByRole('button', { name: '메모 남기기', exact: true });
+    const save = nth.getByRole('button', { name: '댓글 남기기', exact: true });
     await expect(ta).toBeVisible();
     const size = async () => ({ ta: await ta.evaluate(el => el.getBoundingClientRect().height), btn: await save.evaluate(el => el.getBoundingClientRect().height) });
     const first = await size();
@@ -276,7 +276,7 @@ for (const width of [390, 1280]) {
     expect(await ta.evaluate(el => getComputedStyle(el).overflowY)).toBe('auto');
     await ta.fill('세 줄\n메모\n남김');
     await tap(page, save, width);
-    await expect(nth.locator('[data-cm-count]')).toHaveText('메모 1');
+    await expect(nth.locator('[data-cm-count]')).toHaveText('댓글 1');
     expect(memos.posts.at(-1)).toMatchObject({ target_type: 'note', target_id: N3, body: '세 줄\n메모\n남김' });
     await expect(ta).toHaveValue('');
     await expect.poll(async () => (await size()).ta).toBeLessThanOrEqual(first.ta + 0.5);

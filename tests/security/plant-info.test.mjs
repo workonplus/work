@@ -79,7 +79,7 @@ test('정상: 웹 검색 도구로 묻고 검사한 칸을 돌려주며 사용�
   assert.equal(h.calls.ai[0].text.format.type, 'json_schema');
   assert.equal(h.calls.ai[0].store, false);
   assert.deepEqual(JSON.parse(h.calls.ai[0].input[1].content), { name: '남천', sci: '' });
-  assert.deepEqual(h.calls.usage, [{ workspace_id: WS, user_id: OWNER, day: '2026-12-21', requests: 1, input_tokens: 100, output_tokens: 50, updated_at: '2026-12-21T03:00:00.000Z' }]);
+  assert.deepEqual(h.calls.usage, [{ workspace_id: WS, user_id: OWNER, day: '2026-12-21', requests: 1, input_tokens: 100100 /* 100 + 웹 검색 1번(0.01달러 = 입력 10만 토큰 값) */, output_tokens: 50, updated_at: '2026-12-21T03:00:00.000Z' }]);
   assert.equal(h.calls.events.length, 1); assert.equal(h.calls.events[0].feature, 'other');
   assert.ok(h.calls.rest.every(p => !/app_notes/.test(p)), '노트 표는 읽지도 쓰지도 않는다');
 });
@@ -128,4 +128,11 @@ test('life 키가 없거나 기능 목록을 못 읽으면 403 feature_off — �
     assert.equal(g.status, 503, '한도 함수 ' + status); assert.equal(g.body.error, 'usage_unavailable'); assert.equal(gone.calls.ai.length, 0);
   }
   const ok = harness(); assert.equal((await ok.req({ name: '남천' })).status, 200, '운영자(life 키)는 그대로');
+});
+
+test('답을 못 받은 호출(시간 초과)도 추정으로 센다', async () => {
+  const h = harness({ ai: [Object.assign(new Response('{"broken', { status: 200 }))] });
+  assert.equal((await h.req({ name: '가상풀' })).status, 502);
+  assert.equal(h.calls.usage.length, 1); assert.equal(h.calls.events.length, 1);
+  assert.ok(h.calls.usage[0].input_tokens > 0 && h.calls.usage[0].output_tokens > 0);
 });

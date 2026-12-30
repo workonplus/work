@@ -20,9 +20,9 @@ test('linkRecordHtml: 연결 기록은 만든 곳·노트 여부와 상관없이
   }
 });
 
-test('기록 ⋯ 한 벌: [수정][메모][삭제] 셋(조직 직접 기록·연결 기록·사업 기록 같은 표)',async()=>{
+test('기록 ⋯ 한 벌: [수정][댓글][삭제] 셋(조직 직접 기록·연결 기록·사업 기록 같은 표)',async()=>{
   const {recordMenuHtml,RECORD_ACTIONS}=await import('../app/basket-link-records.js');
-  assert.deepEqual(RECORD_ACTIONS.map(([,t])=>t),['수정','메모','삭제']);
+  assert.deepEqual(RECORD_ACTIONS.map(([,t])=>t),['수정','댓글','삭제']);
   const html=recordMenuHtml('x-act',{memo:'메모 2'});
   assert.deepEqual([...html.matchAll(/data-x-act="(\w+)">([^<]+)</g)].map(m=>[m[1],m[2]]),[['edit','수정'],['memo','메모 2'],['delete','삭제']]);
   const src=f=>readFileSync(new URL('../app/'+f,import.meta.url),'utf8');

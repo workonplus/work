@@ -127,7 +127,7 @@ const driveWrites = h => drive(h).filter(c => c.method !== 'GET');
 // DRVFIX: 처음 채택한 폴더에 표식을 공개 속성(properties)으로 더하는 덤 쓰기(한 번). 다른 쓰기 순서를 볼 때는 빼고 본다.
 const isMarkPatch = c => c.method === 'PATCH' && /^\/drive\/v3\/files\/[^/]+$/.test(c.path) && Object.keys(JSON.parse(c.body)).join() === 'properties';
 const mainWrites = h => driveWrites(h).filter(c => !isMarkPatch(c));
-const FOLDER_Q = /^'me' in owners and trashed = false and mimeType = 'application\/vnd\.google-apps\.folder' and \(\(\(\(appProperties has \{ key='kptu_app_folder' and value='edit_backup' \} or properties has \{ key='kptu_app_folder' and value='edit_backup' \}\)\) and \('root' in parents\)\) or \(\(name = '노조\+ 편집 백업' or name = 'WORK ON\+ 편집 백업' or name = 'Web2 편집 백업'\) and \('root' in parents\)\)\)$/;
+const FOLDER_Q = /^'me' in owners and trashed = false and mimeType = 'application\/vnd\.google-apps\.folder' and \(\(\(\(appProperties has \{ key='kptu_app_folder' and value='edit_backup' \} or properties has \{ key='kptu_app_folder' and value='edit_backup' \}\)\) and \('root' in parents\)\) or \(\(name = '노조\+ 편집 백업' or name = '복둥닷컴 편집 백업' or name = 'Web2 편집 백업' or name = 'WORK ON\+ 편집 백업'\) and \('root' in parents\)\)\)$/;
 const base = { base_revision: 'rev-1', base_md5: MD5A };
 
 test('opens a library HWP from the server-read row with its Drive revision', async () => {
@@ -217,7 +217,7 @@ test('the backup folder is created once in My Drive root when missing', async ()
   const r = await h.overwrite({ note_id: NOTE, drive_file_id: FILE, ...base });
   assert.equal(r.status, 200);
   const created = driveWrites(h).find(c => c.path === '/drive/v3/files');
-  assert.deepEqual(JSON.parse(created.body), { name: 'WORK ON+ 편집 백업', mimeType: 'application/vnd.google-apps.folder', parents: ['root'], appProperties: { kptu_app_folder: 'edit_backup' }, properties: { kptu_app_folder: 'edit_backup' } });
+  assert.deepEqual(JSON.parse(created.body), { name: '복둥닷컴 편집 백업', mimeType: 'application/vnd.google-apps.folder', parents: ['root'], appProperties: { kptu_app_folder: 'edit_backup' }, properties: { kptu_app_folder: 'edit_backup' } });
   assert.deepEqual(JSON.parse(driveWrites(h).find(c => c.path.endsWith('/copy')).body).parents, ['new-folder']);
   assert.equal(h.state.store.saved['ws-1:edit_backup_folder_id'], 'new-folder', 'DRVFIX: 만든 폴더 id를 저장');
 });
@@ -228,13 +228,13 @@ test('BRAND-웹2흔적지우기: 옛 이름(Web2 편집 백업) 폴더는 새로
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(driveWrites(h).filter(c => c.path === '/drive/v3/files' && c.method === 'POST').length, 0);
   const rename = mainWrites(h).find(c => c.method === 'PATCH' && c.path === '/drive/v3/files/backup-folder');
-  assert.deepEqual(JSON.parse(rename.body), { name: 'WORK ON+ 편집 백업' }); // S69-41: 새로 쓰는 이름은 늘 새 이름
+  assert.deepEqual(JSON.parse(rename.body), { name: '복둥닷컴 편집 백업' }); // S69-41: 새로 쓰는 이름은 늘 새 이름
   assert.deepEqual(JSON.parse(driveWrites(h).find(c => c.path.endsWith('/copy')).body).parents, ['backup-folder']);
   // S69-42: 옛 '노조+ 편집 백업'도 쓸 때 새 이름으로. 새 이름 폴더는 이름을 다시 바꾸지 않는다.
   const nojo = harness({ folders: [{ id: 'backup-folder', name: '노조+ 편집 백업', ownedByMe: true, trashed: false }] });
   assert.equal((await nojo.overwrite({ document_id: DOC, ...base })).status, 200);
-  assert.deepEqual(mainWrites(nojo).filter(c => c.path === '/drive/v3/files/backup-folder').map(c => JSON.parse(c.body)), [{ name: 'WORK ON+ 편집 백업' }]);
-  const again = harness({ folders: [{ id: 'backup-folder', name: 'WORK ON+ 편집 백업', ownedByMe: true, trashed: false }] });
+  assert.deepEqual(mainWrites(nojo).filter(c => c.path === '/drive/v3/files/backup-folder').map(c => JSON.parse(c.body)), [{ name: '복둥닷컴 편집 백업' }]);
+  const again = harness({ folders: [{ id: 'backup-folder', name: '복둥닷컴 편집 백업', ownedByMe: true, trashed: false }] });
   assert.equal((await again.overwrite({ document_id: DOC, ...base })).status, 200);
   assert.equal(mainWrites(again).some(c => c.path === '/drive/v3/files/backup-folder'), false);
 });
@@ -448,25 +448,25 @@ test('library HWP sharing check still counts every note that uses the Drive file
   assert.equal(refs[0].search.has('deleted_at'), false);
 });
 
-// S68-02: 편집 백업 폴더 — 이미 있는 폴더는 이름 그대로(노조+ 먼저), 없을 때만 만든다. 새 사용자는 'WORK ON+ 편집 백업', nojo_words·확인 실패는 '노조+ 편집 백업'.
+// S68-02: 편집 백업 폴더 — 이미 있는 폴더는 이름 그대로(노조+ 먼저), 없을 때만 만든다. 새 사용자는 '복둥닷컴 편집 백업', nojo_words·확인 실패는 '노조+ 편집 백업'.
 test('S68-02: 새 사용자 편집 백업 폴더는 WORK ON+, 이미 있는 노조+ 폴더는 그대로 계속 쓴다', async () => {
   const fresh = harness({ folders: [], featureWs: null });
   const r = await fresh.overwrite({ document_id: DOC, ...base });
   assert.equal(r.status, 200, JSON.stringify(r.body));
-  assert.deepEqual(JSON.parse(driveWrites(fresh).find(c => c.path === '/drive/v3/files').body).name, 'WORK ON+ 편집 백업');
-  assert.equal(r.body.backup.folder, 'WORK ON+ 편집 백업');
+  assert.deepEqual(JSON.parse(driveWrites(fresh).find(c => c.path === '/drive/v3/files').body).name, '복둥닷컴 편집 백업');
+  assert.equal(r.body.backup.folder, '복둥닷컴 편집 백업');
   const otherOwner = harness({ folders: [], featureWs: '10000000-0000-4000-8000-0000000000ff' });
   await otherOwner.overwrite({ document_id: DOC, ...base });
-  assert.equal(JSON.parse(driveWrites(otherOwner).find(c => c.path === '/drive/v3/files').body).name, 'WORK ON+ 편집 백업');
+  assert.equal(JSON.parse(driveWrites(otherOwner).find(c => c.path === '/drive/v3/files').body).name, '복둥닷컴 편집 백업');
   for (const o of [{ featureWs: 'ws-1' }, { featureStatus: 500 }]) {
     const h = harness({ folders: [], ...o });
     assert.equal((await h.overwrite({ document_id: DOC, ...base })).status, 200);
     // S69-41: 구글 드라이브 폴더는 nojo_words·확인 실패여도 새로 만들 때 새 이름.
-    assert.equal(JSON.parse(driveWrites(h).find(c => c.path === '/drive/v3/files').body).name, 'WORK ON+ 편집 백업', JSON.stringify(o));
+    assert.equal(JSON.parse(driveWrites(h).find(c => c.path === '/drive/v3/files').body).name, '복둥닷컴 편집 백업', JSON.stringify(o));
   }
   // DRVFIX(12/15): 저장한 id가 없는데 백업 폴더가 둘이면 고르지 않고 덮어쓰기를 멈춘다(원본 그대로, 새 폴더도 만들지 않음).
   const both = harness({ featureWs: null, folders: [
-    { id: 'new-one', name: 'WORK ON+ 편집 백업', ownedByMe: true, trashed: false },
+    { id: 'new-one', name: '복둥닷컴 편집 백업', ownedByMe: true, trashed: false },
     { id: 'kept-one', name: '노조+ 편집 백업', ownedByMe: true, trashed: false },
   ] });
   const b = await both.overwrite({ document_id: DOC, ...base });
@@ -475,7 +475,7 @@ test('S68-02: 새 사용자 편집 백업 폴더는 WORK ON+, 이미 있는 노�
   assert.equal(driveWrites(both).length, 0, '드라이브에 아무것도 쓰지 않는다');
   // 저장한 id가 있으면 그 폴더만(같은 이름이 여럿이어도).
   const pinned = harness({ featureWs: null, saved: 'kept-one', folders: [
-    { id: 'new-one', name: 'WORK ON+ 편집 백업', ownedByMe: true, trashed: false },
+    { id: 'new-one', name: '복둥닷컴 편집 백업', ownedByMe: true, trashed: false },
     { id: 'kept-one', name: '노조+ 편집 백업', ownedByMe: true, trashed: false },
   ] });
   const pr = await pinned.overwrite({ document_id: DOC, ...base });
@@ -483,15 +483,15 @@ test('S68-02: 새 사용자 편집 백업 폴더는 WORK ON+, 이미 있는 노�
   assert.deepEqual(JSON.parse(driveWrites(pinned).find(c => c.path.endsWith('/copy')).body).parents, ['kept-one']);
   assert.ok(!drive(pinned).some(c => c.path === '/drive/v3/files' && c.method === 'GET' && /appProperties has/.test(c.search.get('q') || '')), '저장한 id가 있으면 표식·이름으로 찾지 않는다(이름 맞추기 확인만)');
   // 저장한 폴더가 없어졌으면 새로 만들지 않고 멈춘다.
-  const gone = harness({ saved: 'gone-folder1', folders: [{ id: 'backup-folder', name: 'WORK ON+ 편집 백업', ownedByMe: true, trashed: false }] });
+  const gone = harness({ saved: 'gone-folder1', folders: [{ id: 'backup-folder', name: '복둥닷컴 편집 백업', ownedByMe: true, trashed: false }] });
   const g = await gone.overwrite({ document_id: DOC, ...base });
   assert.equal(g.status, 400); assert.match(g.body.error, /편집 백업 폴더를 찾지 못해 덮어쓰지 않았습니다/);
   assert.equal(driveWrites(gone).length, 0);
   // 옛 Web2 폴더는 WORK ON+ 이름으로만 바꾼다.
   const web2 = harness({ featureWs: null, folders: [{ id: 'backup-folder', name: 'Web2 편집 백업', ownedByMe: true, trashed: false }] });
   const w = await web2.overwrite({ document_id: DOC, ...base });
-  assert.deepEqual(JSON.parse(mainWrites(web2).find(c => c.method === 'PATCH' && c.path === '/drive/v3/files/backup-folder').body), { name: 'WORK ON+ 편집 백업' });
-  assert.equal(w.body.backup.folder, 'WORK ON+ 편집 백업');
+  assert.deepEqual(JSON.parse(mainWrites(web2).find(c => c.method === 'PATCH' && c.path === '/drive/v3/files/backup-folder').body), { name: '복둥닷컴 편집 백업' });
+  assert.equal(w.body.backup.folder, '복둥닷컴 편집 백업');
 });
 
 // S69-22: 편집 백업 폴더는 표식으로 찾고, 맨 위 또는 맨 위 앱 폴더 바로 아래 어디에 있어도 같은 폴더. 새로 만들 때는 맨 위 앱 폴더 아래.
@@ -513,13 +513,13 @@ test('S69-22·S69-42: 표식이 없는 옛 편집 백업 폴더는 이름으로 
   const r = await h.overwrite({ document_id: DOC, ...base });
   assert.equal(r.status, 200, JSON.stringify(r.body));
   const patches = mainWrites(h).filter(c => c.method === 'PATCH' && c.path === '/drive/v3/files/backup-folder');
-  assert.deepEqual(patches.map(c => JSON.parse(c.body)), [{ name: 'WORK ON+ 편집 백업', appProperties: { kptu_app_folder: 'edit_backup' } }]);
-  assert.equal(r.body.backup.folder, 'WORK ON+ 편집 백업');
+  assert.deepEqual(patches.map(c => JSON.parse(c.body)), [{ name: '복둥닷컴 편집 백업', appProperties: { kptu_app_folder: 'edit_backup' } }]);
+  assert.equal(r.body.backup.folder, '복둥닷컴 편집 백업');
   assert.deepEqual(JSON.parse(driveWrites(h).find(c => c.path.endsWith('/copy')).body).parents, ['backup-folder'], '같은 폴더(id)에 백업');
   // DRVFIX: 표식 없는 같은 이름 폴더가 둘이면(옛 이름·새 이름) 고르지 않고 멈춘다.
   const dup = harness({ folders: [
     { id: 'backup-folder', name: '노조+ 편집 백업', ownedByMe: true, trashed: false, unmarked: true },
-    { id: 'person-made1', name: 'WORK ON+ 편집 백업', ownedByMe: true, trashed: false, unmarked: true },
+    { id: 'person-made1', name: '복둥닷컴 편집 백업', ownedByMe: true, trashed: false, unmarked: true },
   ] });
   const d = await dup.overwrite({ document_id: DOC, ...base });
   assert.equal(d.status, 400); assert.equal(d.body.code, 'BACKUP_FOLDER_PROBLEM');

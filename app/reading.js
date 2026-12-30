@@ -141,7 +141,10 @@ const editBack = createEditBack({
   reopen: () => { if (state.open && !state.editing) void startEdit(state.open); },
 });
 
+// 겹친 읽기: 먼저 떠난 읽기가 뒤따르는 자료(폴더·휴지통 수)를 기다리다 늦게 끝나면, 그 옛 목록으로 새 목록을 덮지 않는다(방금 넣은 글이 사라졌다).
+let loadRun = 0, loadedRun = 0;
 async function load() {
+  const run = ++loadRun;
   if (state.scope !== scopeNow()) { state.scope = scopeNow(); state.rows = []; state.loaded = false; state.open = null; state.body = null; state.bodyFor = null; askedFull = false; state.lines.clear(); state.newsOn = false; state.folders = []; state.foldersReady = false; state.folderOpen.clear(); autoTried.clear(); titleHold.clear(); }
   const scope = state.scope;
   // newsOn: News 기능 키가 있다는 답일 때만 true(모르면 false — 그 사람에게 서버가 거절할 수 있는 길을 부르지 않는다).
@@ -155,11 +158,12 @@ async function load() {
   let listed = null;
   try { listed = await freshRead(async () => { const rows = await listItems(); await news; if (rows && state.newsOn) await matchTitles(rows); return rows; }); } catch { /* 아래에서 실패로 */ }
   const got = await folders;
-  if (scope === state.scope) { state.folders = sortFolders(got.folders); state.foldersReady = !!got.ready && folderColumn() === true; }
+  if (scope === state.scope && run >= loadedRun) { state.folders = sortFolders(got.folders); state.foldersReady = !!got.ready && folderColumn() === true; }
   await news;
   await trashN;
   const was = state.open ? rowOf(state.open) : null;
-  if (listed) { state.rows = listed; state.failed = false; state.loaded = true; followOpen(was); }
+  if (scope !== state.scope || run < loadedRun) { /* 더 새 읽기가 이미 그 자리에 있다 */ }
+  else if (listed) { loadedRun = run; state.rows = listed; state.failed = false; state.loaded = true; followOpen(was); }
   else state.failed = true;
   void loadHighlights().then(() => draw()).catch(() => {});
   void loadMemos({force: true}); // S69-94: [메모 n]·[메모] 탭·글 아래 메모 칸(다 읽으면 onMemos가 다시 그린다)
@@ -697,7 +701,7 @@ function paintDetail() {
   // S69-94: 글 아래 메모 칸(노트·읽을 거리와 같은 부품). 칸은 한 번 만들어 다시 그려도 그대로 붙인다(쓰던 글·초점 유지).
   // LINK-서로연결(요청 4325, 설계 14절): 글 아래 '연결' 줄(노트·사업 보고·조직 기록과 같은 부품) — 메모 칸 위. 칸은 한 번 만들어 다시 그려도 그대로 붙인다.
   if (!linkHost) { linkHost = el('section', 'rd-links'); linkHost.dataset.rdLinks = '1'; linkHost.setAttribute('aria-label', '연결'); }
-  if (!memoHost) { memoHost = el('section', 'memo-th rd-memos'); memoHost.dataset.rdMemos = '1'; memoHost.setAttribute('aria-label', '메모'); }
+  if (!memoHost) { memoHost = el('section', 'memo-th rd-memos'); memoHost.dataset.rdMemos = '1'; memoHost.setAttribute('aria-label', '댓글'); }
   headReveal?.destroy(); headReveal = null;
   // 연결 줄·메모 칸이 이미 붙어 있으면 그 두 칸은 문서에서 빼지 않고 위쪽(머리·본문)만 갈아 끼운다: 글을 연 뒤 본문·밑줄·연결 수가 차례로 와서
   // 다시 그릴 때마다 칸이 빠졌다 붙으면, 막 누른 메모 칸이 초점을 잃고 자판이 내려갔다.

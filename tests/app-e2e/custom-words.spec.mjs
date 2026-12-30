@@ -38,7 +38,7 @@ async function mockApp(page,{words=null,missing=false,wordsDelay=0,menuLayout=nu
       }
       if(select.includes('custom_words')){
         state.wordReads+=1;
-        if(wordsDelay&&state.wordReads===1)await new Promise(r=>setTimeout(r,wordsDelay));
+        if(wordsDelay)await new Promise(r=>setTimeout(r,wordsDelay));
         if(missing)return route.fulfill({status:400,contentType:'application/json',body:JSON.stringify({code:'42703',message:'column app_profiles.custom_words does not exist'})});
         return ok([{custom_words:state.words}]);
       }
@@ -97,7 +97,7 @@ test('시작 때 고친 이름 읽기가 늦어도(4.5초) 하단바·메뉴는 
   await expect(page.locator('#profileView')).toBeVisible({timeout:20000});
   await page.waitForLoadState('networkidle');
   await expect(big.locator('button')).toHaveText(['우리 조직','우리 사업','주간 보고']);
-  expect(state.wordReads).toBe(1);
+  expect(state.wordReads).toBe(2); // 3초를 넘기면 같은 읽기의 여벌 하나(runtime-client.js withSpare) — 둘 다 늦어도 고친 이름으로 연다
 });
 
 test('바꾼 이름이 없으면 글자 그대로, 서버에 칸이 아직 없으면(DB 적용 전) 기본 이름으로 열고 메뉴 수정 창에 이름 칸이 없다 (폰)',async({page})=>{

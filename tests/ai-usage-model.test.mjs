@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { readSummary, warnText, summaryLine, periodOf, titleText, monthEnd, providerMonthEnd, featureRows, featureTotal, featureSummary, limitLine, providerRows, parseAmount, changedEntries, savedAmounts } from '../app/ai-usage-model.mjs';
+import { readSummary, actualText, warnText, summaryLine, periodOf, titleText, monthEnd, providerMonthEnd, featureRows, featureTotal, featureSummary, limitLine, providerRows, parseAmount, changedEntries, savedAmounts } from '../app/ai-usage-model.mjs';
 import { summarizeAiUsage } from '../supabase/functions/drive-summary/ai-usage.mjs';
 
 // AI-비용보기 6단계: 프로필 'AI 비용' 줄의 글 만들기. 쓰기는 한도·자동 충전 금액(서버 표)뿐이고 기기에 저장하지 않는다.
@@ -146,4 +146,17 @@ test('줄 붙이기: 상태 답의 ai_usage로 그리고, 칸이 없으면 숨�
   await m2.refresh();
   assert.equal(host2.hidden, true);
   m2.destroy(); resetCollectionCache();
+});
+test('실제 청구(요청 #5421 ③): 실제·추정을 나눠 적고, 못 읽으면 까닭 한 줄과 추정만', () => {
+  const real = { ...s, openai: { ...s.openai, krw: 1400, estimate_krw: 700, actual: true, actual_state: 'ok', actual_read_at: '2026-10-28T04:10:00Z' } };
+  assert.equal(titleText(real, NOW), 'AI 비용 · 10월 1일~28일 (이번 달)');
+  assert.match(summaryLine(real, NOW), /^OpenAI 실제 1,400원 · Gemini 추정 0원 · /);
+  assert.equal(actualText(real), '실제 청구(계정 전체) · 10월 28일 13시 기준 · 추정 700원');
+  assert.match(providerRows(real, NOW), /선불 · 실제[\s\S]*data-aiu-actual[\s\S]*후불 · 추정/);
+  assert.match(featureSummary(featureRows(real), real), /^기능별\(추정\) 2개/);
+  for (const state of ['no_key', 'rejected', 'unavailable', 'waiting']) {
+    const x = { ...s, openai: { ...s.openai, actual_state: state } };
+    assert.match(actualText(x), /추정만 보여요$/); assert.equal(titleText(x, NOW), titleText(s, NOW)); assert.equal(summaryLine(x, NOW), summaryLine(s, NOW));
+  }
+  assert.equal(actualText(s), '', '옛 서버 답이면 줄 없음'); assert.doesNotMatch(providerRows(s, NOW), /data-aiu-actual/);
 });

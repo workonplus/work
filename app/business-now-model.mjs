@@ -10,7 +10,6 @@ import {oneLine, recordOneLine} from './record-oneline.mjs';
 export {RECORD_ONE_FROM, isOldWeek, shiftWeek, mondayOf, dayText, oneLine};
 export const NOW_BODY_MAX = 1000;   // 지금 상황(DB 검사와 같음, 줄바꿈 허용)
 export const OWNER_MAX = 100;       // 담당 글자(DB 검사와 같음)
-export const RECORD_BODY_MAX = 300; // 사업 기록 한 줄(DB 검사와 같음)
 export const RECORD_READ_BACK_DAYS = 90; // 그 주보다 이만큼 앞서 시작한 기간 기록까지 읽는다(조직 창 LONG_SPAN_DAYS와 같은 생각)
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -218,13 +217,6 @@ export function recsMode(body, n, pending = n) {
 }
 // 서버에서 읽을 사업 기록 범위(그 주 일요일까지, 기간 기록은 RECORD_READ_BACK_DAYS 앞까지).
 export const recordReadRange = week => (DAY.test(String(week)) ? {from: addDays(week, -RECORD_READ_BACK_DAYS), to: sundayOf(week)} : null);
-// 사업 기록 한 줄 글(업데이트·소식 [사업]에서 옮겨 적을 때): 한 줄로, 300자를 넘으면 299자 + '…'. 빈 글이면 ''.
-export function recordBody(text) {
-  const v = cleanBody(text);
-  return chars(v) > RECORD_BODY_MAX ? `${cut(v, RECORD_BODY_MAX - 1).trimEnd()}…` : v;
-}
-// 사업 기록 날짜(서울 날짜 'YYYY-MM-DD'). 틀리면 null.
-export const recordDay = day => (DAY.test(String(day ?? '')) ? String(day) : null);
 // 줄 글 '- 11.10. 글'(기간이면 '- 11.2.~12.5. 글').
 export const recordLine = it => `- ${[dayText(it.day, it.end_day), cleanBody(dropLineDay(it.text, it))].filter(Boolean).join(' ')}`;
 

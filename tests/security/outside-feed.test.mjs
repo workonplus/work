@@ -229,6 +229,7 @@ function harness({sources=[],articles=[],sentences=[],members=[{user_id:USER,wor
     assert.equal(init.headers.apikey,SERVICE);
     // NEWS-운영자만(S63-03): 'outside' 키 작업공간(정확히 한 곳, 기본 WS). 읽기라 calls.rest에는 적지 않는다(newsRpc로 셈).
     if(table==='rpc/app_operator_feature_workspace'){calls.newsRpc=(calls.newsRpc??0)+1;return respond(JSON.stringify(JSON.parse(init.body).p_feature==='outside'?newsWs:null));}
+    if(table==='app_ai_usage_events'){assert.equal(method,'POST');(calls.events??=[]).push(JSON.parse(init.body));return new Response(null,{status:201});}
     calls.rest.push(`${method} ${table}?${decodeURIComponent(u.search.slice(1))}`);
     if(OLD_TABLES.test(table)){oldHits.push(`${method} ${table}`);throw new Error('old table '+table);}
     if(table==='rpc/app_workspace_ai_month')return new Response(JSON.stringify(aiMonth),{status:200,headers:{'content-type':'application/json'}}); // AI-사람별한도: 기본은 한도 아래
@@ -435,6 +436,9 @@ test('run (domestic): reads list + new posts once, stores one shared copy, sente
   // 사이트 요청: robots 1번 + 목록 1번 + 새 글마다 1번(이미 있는 주소는 글 쪽을 읽지 않음, 작업공간이 둘이어도 한 번).
   assert.deepEqual(h.calls.site,['https://nodong.org/robots.txt','https://nodong.org/statement','https://nodong.org/statement/310002']);
   assert.equal(h.calls.ai.length,1,'one AI call per new post, not per workspace');
+  // 요청 #5421 ②: 예약 수집의 요약 AI도 운영자 작업공간 몫으로 1행(하루 숫자 app_news_days·[번역] 한도는 그대로).
+  assert.deepEqual(h.calls.events.map(e=>[e.workspace_id,e.feature,e.calls,e.input_tokens,e.output_tokens]),[[WS,'news',1,100,50]]);
+  assert.equal(h.db.app_news_days.length,0);
   const posts=h.db.app_outside_articles.filter(p=>p.title!=='이미 있음');
   assert.deepEqual(posts.map(p=>[p.url,p.kind,p.has_body]),[['https://nodong.org/statement/310002','statement',true]]);
   assert.ok(posts.every(p=>!('workspace_id' in p)),'글은 한 벌(작업공간 칸 없음)');

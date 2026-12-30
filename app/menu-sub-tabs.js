@@ -133,7 +133,8 @@ function headFits() {
 }
 
 // LIFE-일기: 칸이 많아 옆으로 밀리는 줄([생활] 일곱 칸)은 화면을 열 때 고른 칸을 가운데로 — 같은 일 안이라 처음 그림부터 그 자리다. 다시 재기(크기 알림)만으로는 사람이 밀어 둔 자리를 바꾸지 않는다.
-function showPicked(strip) {
+// [노트] 아래 막대(read-bar.js)도 같은 함수를 쓴다.
+export function showPicked(strip) {
   const on = strip.querySelector('[aria-pressed="true"]');
   if (!on || strip.scrollWidth <= strip.clientWidth) return;
   const s = strip.getBoundingClientRect(), b = on.getBoundingClientRect();

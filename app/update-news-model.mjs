@@ -34,6 +34,13 @@ export function sentVersions(items) {
   return out;
 }
 
+/** 소식 하나가 찾는 글에 맞나 — 서버 app_update_news_page와 같은 규칙(낱말이 모두, 띄어쓰기·대소문자 무시, 글자 그대로). 서버 함수가 아직 없을 때만 쓴다. */
+export function newsMatches(item, text) {
+  const words = String(text ?? '').slice(0, 100).toLowerCase().split(/\s+/).filter(Boolean).slice(0, 6);
+  const all = [item?.title || '', ...(item?.lines || [])].join('\n').toLowerCase().replaceAll(' ', '');
+  return words.every(w => all.includes(w));
+}
+
 /** 11/20 모양 날짜(서울). */
 export function shortDay(value) {
   if (!value) return '';
