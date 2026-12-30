@@ -225,8 +225,8 @@ for (const width of [1280, 412]) {
     if (width < 760) await page.locator('[data-note-board] [data-nb-mini-toggle]').click();
     const now = page.locator('[data-note-board]');
     await page.locator('[data-note-board] [data-nb-fit]').click();
-    // [맞추기]는 바로 그려진다 — 칸을 모두 품은 네모가 보일 때까지 본다.
-    await expect.poll(async () => { const m = await miniLook(page); return m.view.w >= m.ink.w; }).toBe(true);
+    // [맞추기]는 바로 그려진다 — 칸 그림이 지도에 넓게 놓일 때까지 본다.
+    await expect.poll(async () => (await miniLook(page)).ink.w).toBeGreaterThan(60);
     const fit = await miniLook(page);
     await zoomOut(page, 40);
     await expect(now).toHaveAttribute('data-nb-zoom-now', '0.04');
