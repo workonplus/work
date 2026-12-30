@@ -53,7 +53,7 @@
 .st-foot{ display:flex; justify-content:flex-end; gap:8px; margin-top:14px; }
 .st-table{ overflow-x:auto; font-size:var(--ds-text-row); }
 .st-table table{ width:100%; margin:6px 0 12px; border-collapse:collapse; }
-.st-table :is(th,td){ padding:5px 7px; text-align:left; vertical-align:top; border:var(--ds-line-width) solid var(--kptu-border); }
+.st-table :is(th,td){ padding:5px 7px; overflow-wrap:break-word; text-align:left; vertical-align:top; border:var(--ds-line-width) solid var(--kptu-border); }
 
 /* 말하기 */
 .st-stage{ --st-rec:var(--kptu-danger); display:flex; flex-direction:column; gap:12px; min-height:60dvh; }
