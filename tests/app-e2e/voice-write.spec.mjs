@@ -46,7 +46,8 @@ async function fakeApp(page) {
   await page.addInitScript(() => {
     window.__micAsked = 0;
     const listeners = [], sent = []; window.__sent = sent; window.__appSay = [];
-    const say = data => setTimeout(() => listeners.forEach(fn => fn({data})), 0);
+    // 진짜 다리처럼 보낸 차례 그대로 온다. setTimeout(0)으로 보내면 가짜 시계(page.clock, Playwright 1.55)가 잇달아 건 둘의 차례를 가끔 뒤집는다(재 보니 1,600번에 30번).
+    const say = data => queueMicrotask(() => listeners.forEach(fn => fn({data})));
     window.__appPush = data => say(data);
     window.KPTUAppShell = {
       postMessage(m) { m = String(m); sent.push(m); if (m === 'voice:listen') { const t = window.__appSay.shift(); say(t == null ? 'voice:miss' : 'voice:text:' + JSON.stringify(t)); } },
