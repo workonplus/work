@@ -147,6 +147,18 @@ test('LIBTWO held: 많이 지워져 그대로 둔 수를 알리고, [삭제]는 
   assert.deepEqual(h.calls.map(c => c.body), [{ action: 'drive-auto' }, { action: 'drive-auto', trash: true }, { action: 'drive-auto' }]);
   assert.deepEqual(h.held, [24, 0]);
 });
+test('LIBTWO [삭제]의 답: 여러 번 나눠 옮겨도 모두 더한 수, 답을 못 받거나 거절이면 ok 거짓', async () => {
+  const h = harness([W({ held: 24 }), W({ trashed: 20, added: 1, more: true }), W({ trashed: 4 }), new Error('net'), { ok: false, code: 'busy' }]);
+  await h.auto.start('k');
+  assert.deepEqual(await h.auto.start('k', undefined, { trash: true }), { ok: true, trashed: 24 });
+  assert.deepEqual(await h.auto.start('k', undefined, { trash: true }), { ok: false, trashed: 0 });
+  assert.deepEqual(await h.auto.start('k', undefined, { trash: true }), { ok: false, trashed: 0 });
+});
+test('LIBTWO [되돌리기] 뒤 드라이브 원본 꺼내기(soon): 간격을 기다리지 않고 보통 물음을 바로 보냄', async () => {
+  const h = harness([W(), W({ restored: 2 })]);
+  await h.auto.start('k'); await h.auto.start('k', undefined, { soon: true });
+  assert.deepEqual(h.calls.map(c => c.body), [{ action: 'drive-auto' }, { action: 'drive-auto' }]);
+});
 test('LIBTWO watch: 목록 다시 읽기가 오래 걸려도 물음이 끊기지 않고, 실패하면 다음 답 때 다시 읽음', async () => {
   const answers = [W({ renamed: 1 }), W(), W()], timers = []; let t = 0, calls = 0, reads = 0, finish;
   const auto = createDriveAuto({ api: async () => { calls++; return answers.shift(); }, onAdded: () => { reads++; return reads === 1 ? new Promise((_, no) => { finish = no; }) : undefined; }, now: () => t,

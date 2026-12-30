@@ -2402,10 +2402,10 @@ function luStartAutoTidy(){
 // 첫 화면 뒤에만 쓰므로 그때 받는다. 못 받으면(연결 끊김) 다음에 들어올 때 다시.
 let luWatch=null;
 function luStartDriveAuto(){
-  luWatch??=import('./library-drive-watch.js').then(({changedLine,mountLibraryDriveWatch})=>{
-    const watch=mountLibraryDriveWatch({api:luApi,enabled:luWrite,scope:luTidyScope,isLibrary:()=>window.KPTURouter?.current==='library',onHeld:n=>luDrive().held(n,watchTrash),
-      onAdded:(n,m)=>luHandsFree().then(luLoadAll).then(()=>{luRenderLibrary();const line=changedLine(n,m);if(line)luRenameNotice(line)})});
-    function watchTrash(){watch.trash()}
+  luWatch??=import('./library-drive-watch.js').then(({changedLine,keepRow,mountLibraryDriveWatch})=>{
+    const watch=mountLibraryDriveWatch({api:luApi,enabled:luWrite,scope:luTidyScope,isLibrary:()=>window.KPTURouter?.current==='library',onHeld:n=>keepRow(()=>luDrive().held(n,watchTrash)),
+      onAdded:(n,m)=>luHandsFree().then(luLoadAll).then(()=>{keepRow(luRenderLibrary);const line=changedLine(n,m);if(line&&!document.querySelector('#kptuNotice:not([hidden]) .kptu-notice-undo'))notify(line,{record:false})})});// 새 자료 한 줄은 목록 위 줄이 아니라 떠 있는 공용 알림(목록 상자가 밀리지 않게), 사람이 한 일의 [되돌리기]가 떠 있으면 갈아 끼우지 않는다
+    function watchTrash(n){return watch.trash(n)}
     return watch;
   }).catch(()=>{luWatch=null;return null});
   void luWatch.then(watch=>watch?.start());

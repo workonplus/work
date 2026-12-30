@@ -83,7 +83,7 @@ export async function deleteToTrash({kind, id, name, detail = null, remove, afte
 //   서버 일(줄마다 지우기 요청 → 휴지통 확인 → 목록 다시 읽기)은 공용 바로 반영 부품(quick-act.js)이 뒤에서 한다. 휴지통에 들어가지 못한 줄은 다시 보이고(show)
 //   하나도 못 들어갔으면 '저장하지 못했어요 [다시 시도]'. [되돌리기]는 서버 일이 끝나기를 기다렸다가 들어간 줄만 되살린다. 반환은 {status:'moved', moved: ids, sent}.
 // 여럿 되살리기: 몇 개씩 나란히(수백 개를 되돌려도 오래 걸리지 않게). 첫 실패 글을 돌려준다('' = 모두 됨).
-async function restoreMany(kind, ids, rt) {
+export async function restoreMany(kind, ids, rt) {
   let next = 0, bad = '';
   const work = async () => { while (next < ids.length) { const r = await restoreFromTrashKind(kind, ids[next++], rt); if (!r.ok) bad ||= r.message || TRASH_TEXT.UNDO_FAILED; } };
   await Promise.all(Array.from({length: Math.min(6, ids.length)}, work));
