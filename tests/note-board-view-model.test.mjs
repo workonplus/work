@@ -1,7 +1,7 @@
 // S71-52 ② NOTE-큰생각지도 보기 계산(app/note-board-view-model.mjs): 멀리 보기 단계, 미니맵 자리, 이 가지만 보기, 찾은 주제로 갈 때 펼 윗가지.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { farOf, FAR_Z, miniLayout, fromMini, toMini, focusIds, ancestorsOf } from '../app/note-board-view-model.mjs';
+import { farOf, FAR_Z, miniLayout, miniWhole, fromMini, toMini, focusIds, ancestorsOf } from '../app/note-board-view-model.mjs';
 import { nodeShape, buildTree } from '../app/note-board-mindmap-model.mjs';
 
 test('멀리 보기: FAR_Z 아래에서만 켜지고, 큰 가지 글자는 화면에서 읽히게 키운다(계단마다 한 값, 상한 26배)', () => {
@@ -20,6 +20,16 @@ test('미니맵: 모든 칸을 감싼 범위를 같은 비율로 가운데 맞�
   assert.ok(tl.x >= 0 && tl.y >= 0 && br.x <= 168 && br.y <= 112);
   assert.ok(Math.abs(br.x - tl.x - 2000 * m.s) < 1e-6);
   const back = fromMini(m, br.x, br.y); assert.ok(Math.abs(back.x - 1000) < 1e-6 && Math.abs(back.y - 500) < 1e-6);
+});
+
+test('미니맵 전체 범위: 보이는 자리가 칸보다 넓으면 전체가 넓어져 칸이 작아지고, 칸 안쪽만 보면 칸을 감싼 범위 그대로', () => {
+  const rects = [{x:0, y:0, w:100, h:50}, {x:900, y:500, w:100, h:100}], tight = miniLayout(rects, 168, 112);
+  const near = miniLayout(miniWhole(rects, {x:200, y:100, w:300, h:200}), 168, 112);
+  assert.deepEqual(near, tight);
+  const seen = {x:-4000, y:-2700, w:9000, h:6000}, far = miniLayout(miniWhole(rects, seen), 168, 112), v = toMini(far, seen);
+  assert.ok(far.s < tight.s / 5, '칸이 작게 보인다');
+  assert.ok(v.x >= 6 - 1e-6 && v.y >= 6 - 1e-6 && v.x + v.w <= 162 + 1e-6 && v.y + v.h <= 106 + 1e-6, '보이는 네모가 전체 네모 안에 다 든다');
+  assert.deepEqual(miniWhole([], seen), []); assert.equal(miniLayout(miniWhole([null], seen), 168, 112), null); assert.equal(miniWhole(rects, null), rects);
 });
 
 test('이 가지만 보기 = 그 칸과 아래 전부, 찾은 주제로 갈 때 윗가지(가까운 것부터)', () => {
