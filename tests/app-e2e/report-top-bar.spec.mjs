@@ -198,3 +198,24 @@ test('412: [이번 주 ▾] — 전체 기간·기간 정하기·주 넘기면 �
   await openReportBoxes(page);await period.selectOption('range');
   await expect(page.locator('#reportWeekFilter [data-report-period-panel]')).toBeVisible();
 });
+
+// 화면 부품(team-report-kit.js)이 아직 오는 중에 사업영역 목록이 먼저 바뀌어도(다른 기기 수정 등) 오류 없이 기다렸다가, 부품이 온 뒤 새 목록으로 그린다.
+test('사업영역 목록이 화면 부품보다 먼저 바뀌어도 오류가 없고, 부품이 온 뒤 바로 열린다', async ({page}) => {
+  const errors = []; page.on('pageerror', e => errors.push(e.message));
+  let go, asked; const held = new Promise(done => { go = done; }), wanted = new Promise(done => { asked = done; });
+  await page.route(u => u.pathname.endsWith('/app/team-report-kit.js'), async route => { asked(); await held; await route.continue(); });
+  const area = name => ({id: 'area-1', workspace_id: 'workspace-1', owner_id: 'user-1', name, parent_id: null, kind: 'project', status: 'active', visibility: 'private', sort_order: 1, updated_at: name});
+  const opened = open(page, makeState(), 1280);
+  await wanted;
+  await page.waitForFunction(() => window.KPTUProjectCatalog && window.KPTURuntime?.context?.read?.()?.workspace?.id);
+  await page.evaluate(async row => {
+    const {loadReportTree} = await import('/app/report-places-sheet.js');
+    const settled = async () => { await loadReportTree(); await new Promise(done => setTimeout(done, 0)); };
+    await settled(); // 화면이 첫 사업영역 나무를 받은 뒤(같은 읽기를 함께 기다린다)
+    window.KPTUProjectCatalog.publish({workspaceId: 'workspace-1', userId: 'user-1', spaces: [row]}); // 'kptu:project-catalog-updated'
+    await settled(); // 그 알림으로 칩을 다시 그리는 일까지
+  }, area('가상 영역'));
+  go();
+  await opened;
+  expect(errors).toEqual([]);
+});
