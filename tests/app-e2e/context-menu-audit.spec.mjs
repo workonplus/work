@@ -14,6 +14,7 @@ import { clickView } from './helpers/shell-navigation.mjs';
 import { start as startFiles, openFiles } from './helpers/files-server.mjs';
 import { start as startNews, openNews } from './helpers/news-server.mjs';
 import { bootLibrary, libFolder } from './helpers/library-folder-server.mjs';
+import { READ_CTX_SCREENS } from './helpers/read-ctx-screens.mjs';
 import { fixture as callFixture, openCalls } from './helpers/call-feed-server.mjs';
 
 test.use({ timezoneId: 'Asia/Seoul' });
@@ -55,7 +56,11 @@ const MENU_LABELS = () => {
 };
 
 async function closeMenus(page) {
-  for (let i = 0; i < 2; i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(60); }
+  for (let i = 0; i < 2; i++) {
+    // 업무 자료 노트 읽기는 Esc가 '읽기 닫기'라 메뉴가 떠 있을 때만 누른다.
+    if (await page.evaluate(() => !!document.querySelector('[data-lu-note-read]')) && !(await page.evaluate(MENU_LABELS)).length) break;
+    await page.keyboard.press('Escape'); await page.waitForTimeout(60);
+  }
   await page.evaluate(() => { for (const d of document.querySelectorAll('details[open]')) { const s = d.querySelector(':scope>summary'); if (s && /^[⋯⋮]$/.test(s.textContent.trim())) d.open = false; } });
   // Esc로 안 닫히는 메뉴는 바깥 누르기(pointerdown)로 닫는다 — 앞 자리 메뉴가 남아 다음 자리 결과에 섞이지 않게.
   if ((await page.evaluate(MENU_LABELS)).length) {
@@ -316,6 +321,17 @@ test('S70-28 전수 1280: 통화 화면', async ({ page }, testInfo) => {
   await openCalls(page, W);
   await census(page, '통화', '#callsView', testInfo);
   await expectSpot(page, { name: '통화 줄', sel: '#callsView .feed-rows', want: 'app' });
+});
+
+// 읽는 글(기준표 C7, 이슈 5467): 업무 자료 노트(한 칸·두 칸)·텔레그램 요약 등 글을 읽는 화면 표(helpers/read-ctx-screens.mjs) — 글·제목 우클릭의 기대를 지킨다.
+for (const s of READ_CTX_SCREENS) test('S70-28 읽는 글 1280: ' + s.name, async ({ page }) => {
+  await instrument(page);
+  await s.open(page);
+  for (const sel of s.spots) {
+    const r = await expectSpot(page, { name: `${s.name} ${sel}`, sel, want: s.want });
+    if (s.first) expect(r.labels[0], sel).toBe(s.first);
+    for (const no of s.never) expect(r.labels, sel).not.toContain(no);
+  }
 });
 
 // A(S70-28): 빈 곳 메뉴 항목을 고르면 그 머리 줄 단추를 그대로 누른 것과 같다(같은 단추에서 만든 목록).
