@@ -24,7 +24,7 @@ async function open(page,width,{keep=8,height=900,answer=null}={}){
   const boot=await bootLibrary(page,width,{group:'폴더',docs:[],init:{viewPrefs:{library_two:false}},before:async(p,s)=>{
     sync(s);
     await p.route(`${SB}/functions/v1/workspace-drive?action=drive-place`,r=>r.fulfill({headers:CORS,json:{ok:true,place:{folder_id:LIB,url:`https://drive.google.com/drive/folders/${LIB}`,path:['가상','자료실'],pairs:{}}}}));
-    await p.route(`${SB}/functions/v1/workspace-drive?action=drive-mirror`,async r=>{asks.push('mirror');const out=await w.mirror();sync(s);return r.fulfill({headers:CORS,json:out})});
+    await p.route(`${SB}/functions/v1/workspace-drive?action=drive-mirror`,async r=>{const out=await w.mirror();sync(s);await r.fulfill({headers:CORS,json:out});asks.push('mirror')});
     await p.route(`${SB}/functions/v1/library-files`,async r=>{
       let body=null;try{body=r.request().postDataJSON()}catch{/* 파일 보내기 */}
       if(body?.action!=='drive-auto')return r.fallback();
@@ -45,10 +45,13 @@ async function open(page,width,{keep=8,height=900,answer=null}={}){
     });
   }});
   await expect.poll(()=>calls.length).toBeGreaterThan(0);
+  // 들어올 때 한 번 하는 드라이브 맞추기까지 답을 받은 뒤에 시계를 넘긴다 — 답이 오는 중에 60초를 넘기면 앱이 '시간 초과'(드라이브에 못 옮겼어요)로 본다.
+  await expect.poll(()=>asks.length).toBeGreaterThan(0);
+  for(let i=0;i<5;i++)await page.evaluate(()=>new Promise(done=>{const c=new MessageChannel();c.port1.onmessage=done;c.port2.postMessage(0)}));
   const next=async()=>{const n=calls.length;for(let i=0;i<60&&calls.length===n;i++)await page.clock.runFor(1000);await expect.poll(()=>calls.length).toBeGreaterThan(n)};
   // 드라이브에서 한꺼번에 삭제 → 다음 물음에 '그대로 뒀어요' 줄.
   const wipe=async()=>{w.person(did('fold'),{trashed:true});for(let i=0;i<OUTSIDE;i++)w.person(did('out'+i),{trashed:true});await next();await expect(note(page)).toHaveText(`드라이브에서 삭제한 ${ALL}개는 그대로 뒀어요`)};
-  return {...boot,w,T,calls,asks,next,wipe};
+  return {...boot,w,T,calls,next,wipe};
 }
 const line=page=>page.locator('#libraryDriveLine'),note=page=>page.locator('.lu-drive-note'),del=page=>page.locator('[data-lu-drive-trash]'),undo=page=>page.locator('.kptu-undo-notice');
 const gone=T=>[T.app_documents.filter(d=>d.deleted_at).length,T.app_library_folders.filter(f=>f.deleted_at).length];
