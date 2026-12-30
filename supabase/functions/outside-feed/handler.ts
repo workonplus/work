@@ -324,7 +324,12 @@ async function askAi(deps: AiDeps, name: string, instructions: string, material:
     input: [{ role: "developer", content: instructions }, { role: "user", content: material }],
     text: { format: { type: "json_schema", name, strict: true, schema } },
   }, { url: OPENAI_URL, timeoutMs: opts.timeoutMs ?? AI_TIMEOUT_MS, retryDelayMs: 1000, maxResponseBytes: opts.maxBytes ?? AI_RESPONSE_BYTES });
-  if (!result.ok) { deps.log("ai_failed", { stage: result.code }); return null; }
+  if (!result.ok) {
+    deps.log("ai_failed", { stage: result.code });
+    // 답을 받지 못했지만 OpenAI가 썼을 수 있는 호출(시간 초과·답 읽기 실패)은 추정으로 센다(ai-assist와 같은 셈).
+    if (result.charged) opts.onUsage?.({ input: chars(instructions + material) * 2, output: maxOut + AI_REASONING_TOKEN_HEADROOM, model: config.model });
+    return null;
+  }
   opts.onUsage?.({ input: tokenCount(result.usage.input), output: tokenCount(result.usage.output), model: config.model });
   const text = opts.maxBytes ? outputText(result.raw, opts.maxBytes) : outputText(result.raw);
   if (!text) { deps.log("ai_failed", { stage: "ai_invalid_response" }); return null; }
@@ -332,7 +337,8 @@ async function askAi(deps: AiDeps, name: string, instructions: string, material:
 }
 
 // S70-55 I-3: 사람이 누른 AI([번역]·찾는 말 넓히기)는 그 사람 작업공간 몫으로 기능별 표(app_ai_usage_events, 'news')에 1행.
-// 숫자·모델 이름만, 실패는 로그만(응답을 막지 않음). 예약 수집의 요약·소개 AI는 여러 작업공간 공용이라 아직 어느 몫에도 세지 않는다(PR 범위 밖).
+// 숫자·모델 이름만, 실패는 로그만(응답을 막지 않음). 예약 수집의 요약·소개 AI는 News를 켠 단 하나의 작업공간
+// (운영자, 서버 허용 표의 'outside' — newsWs) 몫으로 1행(runSource의 ask). 하루 숫자(app_news_days)에는 더하지 않아 [번역]·뉴스 월 상한은 그대로다.
 const AI_FEATURE = FUNCTION_FEATURES["outside-feed"];
 type DbSend = { send: (m: "POST" | "PATCH", p: string, b: unknown, prefer?: string) => Promise<unknown> };
 async function recordAiEvent(db: DbSend, ws: string, nowMs: number, used: { input: number; output: number; model?: string }, log: Log) {
@@ -740,6 +746,12 @@ async function runSource(db: Db, reader: Reader, ai: AiDeps, source: OutsideSour
   out.workspaces = workspaces.length;
   if (!workspaces.length) return { ...out, status: "no_workspace" };
   const nowIso = new Date(nowMs).toISOString();
+  const ask = async (name: string, instructions: string, material: string, schema: unknown, maxOut: number) => {
+    let used: { input: number; output: number; model?: string } = { input: 0, output: 0 };
+    const v = await askAi(ai, name, instructions, material, schema, maxOut, { onUsage: (u) => { used = u; } });
+    if (limits.newsWs) await recordAiEvent(db, limits.newsWs, nowMs, used, ai.log);
+    return v;
+  };
 
   // 1) 목록(단체마다 목록 주소 1~2개를 한 번씩).
   const items: ListItem[] = [];
@@ -838,7 +850,7 @@ async function runSource(db: Db, reader: Reader, ai: AiDeps, source: OutsideSour
     // 이미 들어간 글 다시 채우기: 더 나은 제목이 나왔을 때만 제목(+ 비어 있던 요약)만 고친다. 본문 문장·다른 칸은 건드리지 않는다.
     if (again) {
       if (!usableTitle(title)) continue;
-      const fresh = again.summary_ko == null && body && source.lang === "ko" ? tidySummary(readKoSummary(await askAi(ai, "outside_ko_summary", KO_SUMMARY_INSTRUCTIONS,
+      const fresh = again.summary_ko == null && body && source.lang === "ko" ? tidySummary(readKoSummary(await ask("outside_ko_summary", KO_SUMMARY_INSTRUCTIONS,
         `단체: ${source.name}\n제목: ${title}${subtitle ? `\n부제: ${subtitle}` : ""}\n\n본문:\n${cut(body, AI_MATERIAL_CHARS)}`, KO_SUMMARY_SCHEMA, 300))) : null;
       const patch = fresh ? { title, summary_ko: fresh } : again.title !== title ? { title } : null;
       if (!patch) continue; // 다시 맞춰도 같은 제목이면 고치지 않는다(헛 쓰기·헛 건수 없음)
@@ -852,14 +864,14 @@ async function runSource(db: Db, reader: Reader, ai: AiDeps, source: OutsideSour
       // 글 쪽은 읽었는데 본문 칸이 없으면 제목만 넣는다(요약 줄 비움 — AI에 빈 본문을 보내 '요약할 수 없음'을 받지 않는다).
       if (!body && !pageRead) { out.skipped++; continue; }
       sentences = old || !body ? [] : splitSentences(body);
-      const summary = body ? tidySummary(readKoSummary(await askAi(ai, "outside_ko_summary", KO_SUMMARY_INSTRUCTIONS,
+      const summary = body ? tidySummary(readKoSummary(await ask("outside_ko_summary", KO_SUMMARY_INSTRUCTIONS,
         `단체: ${source.name}\n제목: ${title}${subtitle ? `\n부제: ${subtitle}` : ""}\n\n본문:\n${cut(body, AI_MATERIAL_CHARS)}`, KO_SUMMARY_SCHEMA, 300))) : null;
       post = { source_key: source.key, kind: it.kind, lang: "ko", title, author: it.author, url: it.url, published_at: published, summary_ko: summary, has_body: sentences.length > 0 };
     } else {
       // 재료: 본문(피드 또는 글 쪽 앞부분) → 없으면 피드 본문·소개 글. 하나도 없으면 제목만 넣는다(요약 줄 비움).
       const material = cut(body || it.content || it.summary || "", AI_MATERIAL_CHARS);
       const intro = material
-        ? readEnIntro(await askAi(ai, "outside_en_intro", EN_INSTRUCTIONS, `Title: ${title}\n\n${material}`, EN_SCHEMA, 1200), material)
+        ? readEnIntro(await ask("outside_en_intro", EN_INSTRUCTIONS, `Title: ${title}\n\n${material}`, EN_SCHEMA, 1200), material)
         : { title_ko: null, summary_ko: null, key_sentences: [] };
       if (!intro) { out.skipped++; continue; } // AI가 없거나 답 모양이 틀림 — 넣지 않고 다음 실행에 다시 본다.
       post = { source_key: source.key, kind: "article", lang: "en", title, title_ko: intro.title_ko, author: it.author, url: it.url, published_at: published, summary_ko: intro.summary_ko, key_sentences: intro.key_sentences, has_body: false };

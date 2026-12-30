@@ -1,3 +1,4 @@
+import { failRead } from './helpers/fail-read.mjs';
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import { wardrobeServer, closet, folder, note, U, artPng } from './helpers/wardrobe-server.mjs';
@@ -144,7 +145,7 @@ test('적용 전 서버·옷이 셋뿐·옷이 없을 때: 한 줄만 보이고 
   s.notes = []; await again(page); await expect(view(page)).toContainText('옷이 없어요'); await expect(view(page).locator('[data-lw-new]')).toHaveCount(1); expect(s.styleCalls || []).toEqual([]); expect(errors).toEqual([]);
 });
 test('읽기 실패는 [다시], 저장 실패는 되돌아옴', async ({ page }) => {
-  const { s, errors } = await open(page, 412, 860, { query: '?view=wardrobe', wait: false }); await expect(tab(page, 'outfit')).toHaveAttribute('aria-pressed', 'true'); s.fail.add('style-read'); await tab(page, 'style').click(); await expect(box(page)).toContainText('불러오지 못했어요'); await box(page).getByRole('button', { name: '다시' }).click(); await expect(row(page, 't1')).toHaveCount(1);
+  const { s, errors } = await open(page, 412, 860, { query: '?view=wardrobe', wait: false }); await expect(tab(page, 'outfit')).toHaveAttribute('aria-pressed', 'true'); failRead(s.fail, 'style-read'); await tab(page, 'style').click(); await expect(box(page)).toContainText('불러오지 못했어요'); await box(page).getByRole('button', { name: '다시' }).click(); await expect(row(page, 't1')).toHaveCount(1);
   await row(page, 't1').click(); s.fail.add('style-mark'); const up = big(page).locator('[data-lws-key="tip:2026-10-05:1"][data-lws-rate="1"]'); await up.click(); await expect(notice(page)).toContainText('저장하지 못했어요'); await expect(up).toHaveAttribute('aria-pressed', 'false'); await notice(page).getByRole('button', { name: '다시 시도' }).click(); await expect(up).toHaveAttribute('aria-pressed', 'true'); await expect.poll(() => s.style.marks.get('tip:2026-10-05:1')).toBe(1); await page.goBack(); await expect(big(page)).toHaveCount(0);
   await row(page, 'bloafer:9').click(); s.fail.add('style-mark'); await box(page).locator('[data-lws-gone="have"]').click(); await expect(notice(page)).toContainText('저장하지 못했어요'); await expect(row(page, 'bloafer:9')).toHaveCount(1); expect(errors).toEqual([]);
 });

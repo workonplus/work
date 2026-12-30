@@ -304,7 +304,7 @@ test('JOURNAL-하루개편: the day card — 할 일/한 일, 주간 보고 재�
   const card = m.dayCard(materials, '2026-10-06', {kinds:{status:'ok', list:['본부집행위']}});
   assert.deepEqual(card.report.map(g => g.label), ['회의·활동 결과', '사업 소식', '조직 소식']);
   // JOURNAL-그밖의기록삭제: 그 밖의 기록은 없다. 기타 메모(memos)만 초안 재료로 남는다(화면엔 안 그림).
-  assert.equal(card.others, undefined); assert.equal(card.memos.label, '기타 메모');
+  assert.equal(card.others, undefined); assert.equal(card.memos.label, '잊지 말기');
   // 회의·활동 결과: title, the result's first line ('' when none), the weekly-report kind switch as `hidden`, and where it opens.
   assert.deepEqual(card.report[0].items.map(i => [i.text, i.summary, i.hidden, i.open.type, i.open.id]), [
     ['08:30 운영위원회 3차', '옛 결정', false, 'meeting', 'm2'], ['11:00 기자회견', '결과 첫 줄', false, 'meeting', 'm1'], ['14:00 본부 집행위', '', true, 'meeting', 'm4']]);

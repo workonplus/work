@@ -60,7 +60,7 @@ for (const [width, height] of [[412, 915], [884, 1104], [1280, 900]]) {
     await expect(page.locator('#journalRoot [data-sheet-row][open]')).toHaveCount(0);
     // 접힌 줄 = 이름 · 숫자 · 첫 줄(업무 첫 줄 / 가장 오래된 기한 지난 할 일).
     await expect(sheetRow(page, 'remind').locator('[data-sheet-count]')).toHaveText('4');
-    await expect(sheetRow(page, 'remind').locator('[data-sheet-first]')).toHaveText(WLINES[0]);
+    await expect(sheetRow(page, 'remind').locator('[data-sheet-first]')).toHaveText(''); // 2026-12-29 사용자 결정: 첫 줄 글 없이 이름·개수만
     await expect(sheetRow(page, 'missed').locator('[data-sheet-count]')).toHaveText('1');
     await expect(sheetRow(page, 'missed').locator('[data-sheet-first]')).toHaveText('지연 항목');
     // 중복 입구 없음: 기한 지난 할 일은 할 일 칸에 없고, 잊지 말기 줄은 이 칸 끝 입구 하나(폰 하단 탭 위 띠 없음).

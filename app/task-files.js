@@ -222,7 +222,7 @@ async function uploadQueue(s) {
       if (shown(s)) paint();
     }
     if (!stopped) {
-      if (done) tellEnd(s, `${done}개 붙였습니다.`, {note: unsynced ? 'Google 할 일 메모의 링크 줄은 다음 저장 때 붙습니다.' : '', files: sentFiles});
+      if (done) tellEnd(s, `${done}개 붙였습니다.`, {note: unsynced ? 'Google 할 일 내용의 링크 줄은 다음 저장 때 붙습니다.' : '', files: sentFiles});
     }
   } finally {
     s.queue.length = 0; // 실패·계정 바뀜으로 멈추면 남은 대기는 버린다(메시지로 알렸다). 다시 고르면 된다.
@@ -242,7 +242,7 @@ async function detach(id) {
     if (!Array.isArray(d?.files)) s.files = s.files.filter(x => x.drive_file_id !== id);
     accept(s, d);
     if (dialog?.state !== s) return;
-    status(d?.notes_synced === false ? `${f.file_name}을(를) 뺐습니다. 메모의 링크 줄은 다음 저장 때 정리됩니다.` : `${f.file_name}을(를) 뺐습니다. Drive 파일은 남아 있습니다.`);
+    status(d?.notes_synced === false ? `${f.file_name}을(를) 뺐습니다. 내용의 링크 줄은 다음 저장 때 정리됩니다.` : `${f.file_name}을(를) 뺐습니다. Drive 파일은 남아 있습니다.`);
   } catch (e) {
     if (dialog?.state === s && s.isCurrent()) {
       if (e?.status === 404) { s.files = s.files.filter(x => x.drive_file_id !== id); accept(s, null); status(`${f.file_name}은(는) 이미 빠졌습니다.`); }

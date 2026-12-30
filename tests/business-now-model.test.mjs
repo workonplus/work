@@ -76,16 +76,7 @@ test('이번 주 기록 n: 그 주(월~일)에 걸친 사업 기록만, 3단 사
   assert.deepEqual(M.recordReadRange('2026-11-16'), {from: '2026-08-18', to: '2026-11-22'});
 });
 
-test('사업 기록 한 줄 글: 한 줄로, 300자 넘으면 줄임(DB 검사와 같은 길이)', () => {
-  assert.equal(M.recordBody(' 가\n나\t다 '), '가 나 다');
-  const long = M.recordBody('가'.repeat(400));
-  assert.equal([...long].length, 300);
-  assert.ok(long.endsWith('…'));
-  assert.equal(M.recordDay('2026-11-16'), '2026-11-16');
-  assert.equal(M.recordDay('11/16'), null);
-});
-
-test('구조: 사업요약 칸은 지금 상황 표·사업 기록 표만 쓰고, 업데이트·소식 [사업]은 사업 기록으로, 기기 저장 없음', () => {
+test('구조: 사업요약 칸은 지금 상황 표·사업 기록 표만 쓰고, 사업 기록을 새로 쓰는 길 없음, 기기 저장 없음', () => {
   const data = read('app/business-now-data.js'), table = read('app/weekly-summary-table.js'), upd = read('app/update-places.js'), forget = read('app/forget-list.js');
   for (const f of [data, table, read('app/business-now-model.mjs')]) for (const word of ['local', 'session'].map(k => k + 'Storage').concat(['indexed' + 'DB'])) assert.ok(!f.includes(word), word);
   // 쓰는 칸은 표가 허락한 것만(넣기 workspace_id·space_id·week_start·body·owner_text / 고치기 body·owner_text).
@@ -97,9 +88,10 @@ test('구조: 사업요약 칸은 지금 상황 표·사업 기록 표만 쓰고
   assert.match(table, /const fresh=isWeek\(from,to\)&&!kit\.NM\.isOldWeek\(from\);/);
   // WEEKLY-화면정돈 ②: 묶음 칸(사업영역 자기 칸 + 세부 과제 칸)은 칸 전체 글상자 저장(saveAreaCell), 그 밖은 칸 하나(saveNowEdit) — 둘 다 지금 상황 표만.
   assert.match(table, /if\(state\.now\)return ed\.kind==='progress'&&state\.groupRefs\?\.get\(ed\.row\)\?saveAreaCell\(ed,field\):saveNowEdit\(ed,field,ref\);/);
-  // 업데이트 [사업]: 확정 연결이 된 뒤 같은 저장에서 사업 기록 한 줄(source_kind update, 원래 메모 id).
-  assert.match(upd, /if \(!linkError\) await addBusinessRecord\(note, list, text, rt\);/);
-  assert.match(upd, /source_kind:'update', source_id:note\.id/);
+  // 요청 #5412: 업데이트에서 사업을 골라도 사업 기록 한 줄이 저절로 생기지 않는다. 앱 어디에도 새 사업 기록을 넣는 길이 없다.
+  assert.doesNotMatch(upd, /addBusinessRecord|business-now-data|app_business_records/);
+  assert.doesNotMatch(data, /saveBusinessRecord|\$\{RECS\}[^\n]*method: 'POST'/);
+  assert.doesNotMatch(read('app/biz-detail-window.js'), /saveBusinessRecord|bdAdd|data-bd-add/);
   // FORGET-참고함(2026-11-29 사용자 결정 "조직 사업 삭제 잘 안 씀"): 잊지 말기 줄의 [사업]은 없앴다 — 잊지 말기는 사업 기록을 쓰지 않는다.
   assert.doesNotMatch(forget, /saveBusinessRecord|business-now-data/);
   // 주 경계·전환 주는 조직보고 창 규칙 하나(새로 계산하지 않음).

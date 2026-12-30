@@ -19,9 +19,10 @@ function phoneBridge(win, onReady) {
   return {saved: icon => { if (can) send(phoneIconMessage(icon)); }};
 }
 
+// 바탕색 칸은 밝은·어두운 화면에서 같은 짙은 색이라 ✓도 늘 흰색이다(화면 색을 따르면 어두운 화면에서 안 보인다).
 export function mountAppIconPicker(host, {onSummary, win = window} = {}) {
   host.innerHTML = `<div class="ps-icon-pick"><div class="ps-icon-faces" role="radiogroup" aria-label="앱 아이콘 그림">${APP_FACES.map(faceHtml).join('')}</div>`
-    + `<div class="ui-swatches" role="radiogroup" aria-label="앱 아이콘 바탕색">${APP_BGS.map(b => swatchHtml({color: b.hex || APP_FACES[0].own, ink: 'var(--kptu-on-primary)', label: b.name, role: 'radio', attrs: {'data-app-bg': b.id, title: b.name}})).join('')}</div>`
+    + `<div class="ui-swatches" role="radiogroup" aria-label="앱 아이콘 바탕색">${APP_BGS.map(b => swatchHtml({color: b.hex || APP_FACES[0].own, ink: 'var(--ds-photo-ink)', label: b.name, role: 'radio', attrs: {'data-app-bg': b.id, title: b.name}})).join('')}</div>`
     + `<div data-app-icon-phone hidden>${noteHtml('폰 첫 화면 아이콘은 잠깐 사라졌다 나올 수 있어요')}</div></div>`;
   const faces = [...host.querySelectorAll('[data-app-face]')], bgs = [...host.querySelectorAll('[data-app-bg]')];
   const render = () => {

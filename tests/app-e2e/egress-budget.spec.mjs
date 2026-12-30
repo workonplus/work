@@ -14,8 +14,10 @@ const SCREENS = ['home', 'note', 'library', 'meetings'];
 const total = map => Object.values(map).reduce((a, b) => a + b, 0);
 
 // 화면이 뜬 뒤에도 뒤에서 이어 받는 것(노트 글·미리 열기 등)이 다 올 때까지: 기다리는 요청이 없고 마지막 답 뒤로 새 요청이 없다.
-const settle = (server, quiet = 1500) => expect.poll(() => server.pending === 0 && Date.now() - server.last > quiet, {timeout: 40000}).toBe(true);
-const shownThenQuiet = async (page, server, view) => { await openScreen(page, view); expect(await screenShown(page, view, {timeout: 30000}), view).not.toBeNull(); await settle(server); };
+const settle = (server, quiet = 1500) => expect.poll(() => server.pending === 0 && Date.now() - server.last > quiet, {timeout: 40000, intervals: [100]}).toBe(true);
+// 상한은 한 바퀴의 합이다: 화면 사이에서는 짧게(이어 묻는 틈 QUICK 답 40ms의 열 배) 쉬고, 바퀴 끝에서만 길게 기다려 늦은 읽기까지 그 바퀴에 넣는다(요청 5422 — 화면마다 1.5초씩이라 스무 번 되풀이가 30분을 넘었다).
+const BETWEEN = 400;
+const shownThenQuiet = async (page, server, view) => { await openScreen(page, view); expect(await screenShown(page, view, {timeout: 30000}), view).not.toBeNull(); await settle(server, BETWEEN); };
 test.beforeEach(() => test.setTimeout(240000)); // 두 시험 모두 화면 여러 곳을 두 바퀴 돈다
 test('바이트 예산: 네 화면 첫 바퀴와 둘째 바퀴에 받는 양이 상한을 넘지 않는다', async ({ page }) => {
   const errors = []; page.on('pageerror', e => errors.push(e.message));
@@ -23,6 +25,7 @@ test('바이트 예산: 네 화면 첫 바퀴와 둘째 바퀴에 받는 양이 
   const server = await installSpeedServer(page, {real: true, delays: QUICK, realFor: budgetTables, marks: true});
   const round = async () => {
     for (const view of SCREENS) await shownThenQuiet(page, server, view);
+    await settle(server);
     return server.take();
   };
   await page.goto(`${appOrigin}/app/login/?return=${encodeURIComponent(`${appOrigin}/app/`)}`);
@@ -56,12 +59,12 @@ test('켜기 예산: 앱을 한 번 켜고 메뉴를 한 바퀴 돌 때 받는 �
   await page.goto(`${appOrigin}/app/`); await homeTodayShown(page, 60000);
   // 미리 여는 화면 표는 앱이 쓰는 그 파일에서 읽는다.
   const {small, stay} = await page.evaluate(async () => { const m = await import('/app/open-ahead.mjs'); return {small: m.AHEAD_VIEWS.filter(view => !m.BIG_VIEWS.includes(view)), stay: m.BIG_STAY_MS}; });
-  for (const view of small) await expect.poll(() => page.evaluate(view => window.KPTUViewLoader.isLoaded(view), view), {timeout: 14000, message: view}).toBe(true);
+  for (const view of small) await expect.poll(() => page.evaluate(view => window.KPTUViewLoader.isLoaded(view), view), {timeout: 14000, message: view, intervals: [100]}).toBe(true);
   await settle(server, 800);
   const opened = server.take(), early = opened.asks.findIndex(([address]) => whole(address));
   if (early >= 0) expect(opened.asks[early][2] - at, '자료 전체는 켜고 바로 받지 않는다').toBeGreaterThan(stay); // 느린 기계에서 이미 그 시간을 넘겼으면 그 앞까지만 잰다
   const start = (early < 0 ? opened.asks : opened.asks.slice(0, early)).reduce((n, [, bytes]) => n + bytes, 0);
-  const round = async () => { const spans = []; for (const view of MENUS) { await shownThenQuiet(page, server, view); spans.push(server.take()); } return spans; };
+  const round = async () => { const spans = []; for (const view of MENUS) { await shownThenQuiet(page, server, view); spans.push(server.take()); } await settle(server); spans.push(server.take()); return spans; };
   const first = await round(), second = await round(), bytes = spans => spans.reduce((n, s) => n + sum(s.bytes), 0);
   const got = {start, start_and_round: sum(opened.bytes) + bytes(first), second_round: bytes(second)};
   console.log('EGRESS_START ' + JSON.stringify({...got, requests: [sum(opened.counts), first.reduce((n, s) => n + sum(s.counts), 0), second.reduce((n, s) => n + sum(s.counts), 0)], groups: groupsOf(opened, ...first)}));

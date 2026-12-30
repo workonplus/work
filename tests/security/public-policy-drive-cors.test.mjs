@@ -35,7 +35,7 @@ test('Drive CORS allowlist is an exact set of six origins (ORGMOVE2: Pages is wo
 
 
 test('구글 연결은 한 주소로만 돌아온다: 출처·state가 돌아갈 곳을 고르지 못한다', () => {
-  assert.equal(source.includes("const APP_URL = 'https://workonplus.com/work/app/';"), true);
+  assert.equal(source.includes("const APP_URL = 'https://bokdoong.com/work/app/';"), true);
   assert.equal((source.match(/new URL\(APP_URL\)/g) || []).length, 1);
   assert.doesNotMatch(source, /Response\.redirect\(|u\.host\s*=|returnOrigin|startedOn/);
   for (const name of ['google-calendar', 'google-tasks']) {

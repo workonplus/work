@@ -48,6 +48,7 @@ import {fitSelectBar, bindSelectBarMenu} from './select-bar.js'; // UI-고르기
 import {treeMenuItems, fileInfoLine, TREE_MENU_LABEL} from './files-tree-menu.mjs';
 import {flashRow} from './goto-folder.mjs'; // LIB-최근폴더로가기(S61-12): '최근' 줄 [폴더로 가기] 뒤 그 줄 강조
 import {lastClean, lastPut, lastStart} from './files-last-model.mjs';
+import {firstStatus, saysLinks, waitUpTo, DOOR_MS} from './files-first.mjs';
 import {zipPlan, zipName, zipBusyText, zipDoneText} from './files-zip-model.mjs';
 import {writeZip} from './weekly-hwpx/zip.mjs';
 import {FIND_SCOPES, FIND_DIMS, FIND_DIM_NAME, freshFilter, filterSet, dimLabel, baseOf, findFilter} from './files-find-model.mjs';
@@ -295,6 +296,7 @@ const fresh = () => ({scope: '', status: null, statusFailed: '', statusWhy: '', 
   preview: null, clip: null, busy: '', hint: '', xfer: null, run: null, ask: null, dropAsk: null,
   jobs: [], jobsBatch: null, jobsOpen: false, jobsBusy: false, jobsWere: false});
 const jobsSeen = new Set();
+let priming = null; // 첫 열기 준비(prime)가 도는 중인 약속
 let state = fresh(), syncTimer = 0, layer = null, entering = null, jobTimer = 0, jobsLayer = null;
 if (srcsBox) reserveSrcs(srcsBox); // FILES-머리한줄: 출처 단추 자리는 모듈을 불러올 때부터(아래 paintSrcs)
 // 지금 칸 · 두 칸인가(폰은 늘 한 칸) · 그려지는 칸들 · 반대 칸 · 칸 번호.
@@ -532,9 +534,11 @@ const nothingOn = () => !!state.status && anyLinked() && !onSources().length;
 async function loadStatus() {
   const scope = state.scope;
   try {
-    const d = await edge('status');
+    // 첫 열기는 앱이 먼저 물어 둔 답을 쓴다(files-first.mjs). 그 답이 없거나 실패·늦음·다른 모양이면 전처럼 묻는다.
+    const d = await (state.status ? edge('status') : firstStatus(rt(), () => edge('status')));
     if (state.scope !== scope) return;
-    state.status = d && typeof d === 'object' ? d : {}; state.statusFailed = '';
+    if (!saysLinks(d)) throw Error('status_unknown'); // 옛 판 서버의 다른 모양: '연결 없음'으로 굳은 빈 나무 대신 실패 한 줄과 [다시]
+    state.status = d; state.statusFailed = '';
   } catch (e) {
     if (state.scope !== scope) return;
     state.statusFailed = codeOf(e); state.statusWhy = failReason(e);
@@ -586,7 +590,7 @@ async function loadList(p, {quiet = false} = {}) {
       // 쪽이 여럿인 큰 폴더를 처음 열 때(기억한 줄 없음): 첫 쪽을 먼저 한 번 그리고, 나머지를 다 받은 뒤 한 번 더 그린다(쪽마다 다시 그리지 않음).
       //   쪽 차례가 '폴더 먼저 · 이름 순(오름)'이라 그 정렬로 보는 칸만 — 다른 정렬은 줄이 뒤섞여 들어오므로 끝까지 받은 뒤 한 번에(이 폰 목록 phonePaged와 같은 규칙).
       //   그동안 [사진 n]은 'n+'. 이미 줄을 보이고 있는 칸(기억한 목록·다시 읽기)은 줄어 보이지 않게 끝까지 받은 뒤에만 바꾼다.
-      const trailWait = where.parent ? rpc('app_cloud_trail', {p_source: where.source, p_item_id: where.parent}) : Promise.resolve([]);
+      const trailWait = where.parent ? primedTrail.get(scope + '|' + folderKey(where.source, where.parent)) || rpc('app_cloud_trail', {p_source: where.source, p_item_id: where.parent}) : Promise.resolve([]);
       const pk = listKey(where.source, where.parent), sid = sidOf(p);
       let firstShown = false;
       const onPart = p.loaded || !phonePaged(p) ? null : part => {
@@ -983,7 +987,7 @@ const directPending = p => !!p.where?.source && !p.where.shelf && directBusy.has
 // 들어오기 전(연결 상태를 받는 동안) 칸마다 기억한 마지막 폴더와 그 저장소 맨 위의 색인 목록을 미리 받아 둔다 — 첫 그림이 응답 하나를 덜 기다린다.
 // 여기서 방금 받은 폴더(scope|folderKey)는 이어지는 첫 들어오기(enter)의 목록 읽기가 서버에 '바뀐 것 있나'를 또 묻지 않고 그대로 쓴다 —
 // 전에는 연결 상태를 기다리는 사이 받은 목록을 곧바로 한 번 더 물었다(같은 폴더 읽기 두 번). 들어오기가 끝나면 비운다(그 뒤 열기는 전처럼 묻는다).
-const primed = new Set();
+const primed = new Set(), primedTrail = new Map(); // primedTrail: 같은 때 물은 위치 줄(scope|folderKey → 약속) — 첫 들어오기가 또 묻지 않는다
 function preloadLast() {
   const scope = state.scope;
   const keep = (source, parent) => indexList(source, parent).then(rows => {
@@ -994,17 +998,21 @@ function preloadLast() {
     if (!state.files.has(k)) state.files.set(k, rows.filter(r => !r.is_folder && !isLockedItem(r)));
   }).catch(() => {});
   let last;
+  const tops = new Set(); // 저장소 맨 위(나무가 쓰는 것)는 칸에 보일 폴더 뒤에 묻는다 — 한꺼번에 나가는 읽기 자리를 첫 그림이 먼저 쓰게
   try { last = lastNow(); } catch { last = null; }
   // 기억한 자리가 없으면 켜진 저장소들의 맨 위(PC·폴드 — 목록 칸과 나무가 이어서 묻는 것). 폰은 나무가 첫 화면이라 미리 읽지 않는다.
   if (!solo() && !(Array.isArray(last) && last.some(at => at && Object.keys(at).length))) for (const top of visibleSources(srcState(), SOURCES)) void keep(top, null);
   for (const at of Array.isArray(last) ? last : []) for (const [source, id] of Object.entries(at || {})) {
     if (!SOURCES.includes(source)) continue;
-    void keep(source, null);
+    tops.add(source);
     if (id && typeof id === 'string') {
       void keep(source, id);
-      rpc('app_cloud_trail', {p_source: source, p_item_id: id}).then(t => { if (state.scope === scope && Array.isArray(t)) state.trails.set(folderKey(source, id), t); }).catch(() => {});
+      const k = folderKey(source, id), trail = rpc('app_cloud_trail', {p_source: source, p_item_id: id});
+      primedTrail.set(scope + '|' + k, trail);
+      trail.then(t => { if (state.scope === scope && Array.isArray(t)) state.trails.set(k, t); }).catch(() => { primedTrail.delete(scope + '|' + k); });
     }
   }
+  for (const source of tops) void keep(source, null);
 }
 // 폴더를 열면 그 폴더만 클라우드에서 바로 읽어 색인에 합친다(폴더마다 이 화면이 열려 있는 동안 한 번). 색인이 덜 찼어도 빈 화면이 되지 않게.
 const directDone = new Set();
@@ -1568,7 +1576,8 @@ function paintSrcs() {
   // [내 PC]: 윈도우 PC 브라우저에서만. 문이 답하지 않으면 흐리게(누르면 다시 두드림·켜는 법), 답하면 켜기/끄기.
   const cb = box.querySelector('[data-fx-src="pc"]');
   if (cb) {
-    cb.hidden = !(pc.usable && pc.state.known);
+    cb.hidden = !pc.usable;
+    cb.classList.toggle('fx-src-wait', !pc.state.known); // 문 답이 늦으면 자리만(files-first.mjs)
     cb.setAttribute('aria-pressed', String(pcOn()));
     cb.classList.toggle('fx-src-off', !pc.state.ok);
     const t = `${SOURCE_NAME[PC]} ${pc.state.ok ? (pcOn() ? '켜짐' : '꺼짐') : '연결 안 됨'}`;
@@ -1599,7 +1608,8 @@ function phoneClick() {
   sourcesChanged();
 }
 // 앱이 상태를 알려 오면(설정에서 돌아옴·열쇠 바뀜): 켜졌으면 나무 맨 위를 읽고 [최근]을 다시 읽는다.
-phone.on(() => { if (state.status) { state.hint = ''; phoneChanged(); } });
+// 첫 열기(priming)가 아직 기다리는 중이면 그 첫 그림이 이 답까지 함께 그린다 — 여기서 먼저 열면 같은 목록을 두 번 묻는다.
+phone.on(() => { if (state.status && !priming) { state.hint = ''; phoneChanged(); } });
 function phoneChanged() {
   state.children.delete(folderKey(PH, null));
   sourcesChanged();
@@ -1619,7 +1629,7 @@ pc.on(s => {
   const lost = pcWasOk && !s.ok;
   pcWasOk = s.ok;
   void loadPcPins();
-  if (!state.status) return;
+  if (!state.status || priming) return;
   sourcesChanged();
   if (lost) { state.hint = pcStateText(s.why); paintTop(); }
 });
@@ -1706,8 +1716,8 @@ document.addEventListener('kptu:trash-empty', async e => {
 async function openTrash(source, anchor) {
   let mod;
   try { mod = await import('./files-trash.js'); } catch { notify('휴지통을 열지 못했어요. 다시 해 주세요.', {error: true, record: false}); return; }
-  const top = (state.children.get(folderKey('od', null)) || []).find(r => r.is_folder && r.name === mod.OD_PHOTO_TRASH);
-  mod.openCloudTrash({source, anchor, errorText: e => errorText(codeOf(e)), odPhotoTrash: source === 'od' ? top?.item_id || null : null,
+  const top = source === 'od' ? mod.odPhotoTrashOf(state.children.get(folderKey('od', null))) : null;
+  mod.openCloudTrash({source, anchor, errorText: e => errorText(codeOf(e)), odPhotoTrash: top?.id || null, odPhotoTrashName: top?.name,
     openFolder: id => goFolder('od', id),
     // 되살린 파일은 원래 폴더로 돌아온다: 그 폴더(읽어 둔 곳만)와 지금 보는 목록을 다시 그린다.
     onRestored: d => applyWrite(d, [...new Set((d?.changed || []).map(x => folderKey(x.source, x.parent_id || null)))])});
@@ -5439,38 +5449,42 @@ window.addEventListener('pagehide', () => uploads.stop());
 // 전에는 상태를 받기 전에 기본 모양(모든 출처)을 먼저 그렸다가 상태가 오면 다시 그려 메뉴가 덮였다. 이제 모듈을 불러올 때 상태 받기를 시작하고
 // (prime), 화면 불러오기 도구(view-loader.js screen)가 그 약속을 기다린 뒤 화면을 보인다 — 첫 그림부터 최종 모양이다.
 // 내 PC 문은 저절로 한 번 두드린다(크롬 허락 창이 뜰 수 있으면 두드리지 않고 '눌러서 연결'로 둔다).
-let priming = null;
 function prime() {
   resetIfOwnerChanged();
   if (state.status) return Promise.resolve();
   if (!priming) preloadLast();
   // 폴더 색·순서(app_folder_prefs)도 여기서 함께 받는다 — 전에는 들어온 뒤(enter)에 읽어 한 단 늦었고, 답이 오면 그린 나무·목록을 다시 그렸다.
-  return priming ||= Promise.all([loadStatus(), phone.hello(), pc.usable ? pc.hello({auto: true}) : null, folderLook.load(rt())]).finally(() => { priming = null; });
+  const door = pc.usable ? pc.hello({auto: true}) : null, needDoor = (viewPrefs.getFilesPanes?.(DEVICE) || []).includes?.(PC); // 칸에 고른 출처가 내 PC면 그 답이 첫 그림이다
+  return priming ||= Promise.all([loadStatus(), phone.hello(), needDoor ? door : waitUpTo(door, DOOR_MS), folderLook.load(rt())]).finally(() => { priming = null; });
 }
 async function enter(force = false) {
   resetIfOwnerChanged();
   // 이 들어오기가 방금 끝난(또는 지금 기다릴) prime에 이어진 것이면 prime이 받은 폴더 색·미리 받은 목록을 그대로 쓴다. 미리 열어 둔 화면에 나중에 들어오는 것처럼
   // prime이 오래전 일이면 전처럼 새로 읽는다(view-loader.js justLoaded = 불러오기 바로 뒤 차례만).
-  if (force || !(!state.status || window.KPTUViewLoader?.justLoaded?.('files'))) { primed.clear(); lookLoad(); }
+  if (force || !(!state.status || window.KPTUViewLoader?.justLoaded?.('files'))) { primed.clear(); primedTrail.clear(); lookLoad(); }
   if (entering && !force) return entering;
+  // 방금 연결 상태를 못 읽었으면 그 실패를 그대로 그린다 — 보인 뒤 또 물어 모양이 바뀌지 않게([다시]·다음 들어오기에는 새로 묻는다).
+  const failedNow = !state.status && !!state.statusFailed && !!window.KPTUViewLoader?.justLoaded?.('files');
   entering = (async () => {
     // [새로 고침](force)만 지금 모양을 둔 채 다시 받는다. 처음 들어올 때는 받은 뒤 한 번 그린다(기본 모양을 먼저 그리지 않음).
     if (force) await Promise.all([loadStatus(), phone.hello(), pc.usable ? pc.hello({auto: true}) : null]);
+    else if (failedNow) { /* 아래에서 실패 줄을 그린다 */ }
     else if (!state.status) await prime();
     const place = whereOf(window.KPTURouter?.place?.('files') || {});
-    const first = onSources(), a = state.panes[0];
+    const first = onSources(), a = state.panes[0], jobs = []; // 두 칸의 목록은 함께 읽는다(전에는 왼쪽을 다 받은 뒤에야 오른쪽을 물었다)
     if (!a.where && first.length) {
       // S50-33: 주소에 자리가 있으면 그 자리. 없으면 폰은 나무(목록을 읽지 않음), PC·폴드는 켜진 첫 저장소 맨 위.
       const want = place && (place.shelf || first.includes(place.source)) ? place : null;
       if (want?.source) state.open.add(folderKey(want.source, null));
-      if (want) await setWhere(a, want); else if (!solo()) await goHome(a); else paint();
-    } else if (a.where) await loadList(a, {quiet: true});
+      if (want) jobs.push(setWhere(a, want)); else if (!solo()) jobs.push(goHome(a)); else paint();
+    } else if (a.where) jobs.push(loadList(a, {quiet: true}));
     // 두 칸: 오른쪽 칸도 연다(처음이면 왼쪽과 다른 저장소의 맨 위).
     if (two()) {
       const b = state.panes[1];
-      if (b.where) await loadList(b, {quiet: true});
-      else { const start = paneStart(1, viewPrefs.getFilesPanes?.(DEVICE), first, a.where); if (start) await setWhere(b, startAt(b, start), {keepPreview: true}); }
+      if (b.where) jobs.push(loadList(b, {quiet: true}));
+      else { const start = paneStart(1, viewPrefs.getFilesPanes?.(DEVICE), first, a.where); if (start) jobs.push(setWhere(b, startAt(b, start), {keepPreview: true})); }
     }
+    await Promise.all(jobs);
     paint();
     fillRoots(first);
     loadStars();
@@ -5479,7 +5493,7 @@ async function enter(force = false) {
     loadJobs();
     // 폰 앱이 뒤에서 받던 묶음(앱을 나간 사이 끝난 것 포함)을 묻는다 — 답이 오면 downChanged가 전송 줄·알림을 맞춘다.
     void uploads.shown();
-  })().finally(() => { entering = null; primed.clear(); });
+  })().finally(() => { entering = null; primed.clear(); primedTrail.clear(); });
   return entering;
 }
 window.addEventListener('kptu:view-changed', event => {

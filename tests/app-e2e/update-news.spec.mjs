@@ -1,5 +1,5 @@
 // UPDATE-운영자전용기록업데이트소식 PR3(시안 PR 2638 + 사용자 11/15 13:37): 이용자 '업데이트 소식'·운영자 보내기.
-// - 이용자: 계정 메뉴 '업데이트 소식' → 운영자가 보낸 소식만(서버 app_update_news_list). 점·숫자·새 소식 창 없음. 열면 읽음만 남김(app_update_news_seen).
+// - 이용자: 계정 메뉴 '업데이트 소식' → 운영자가 보낸 소식만(서버 app_update_news_page). 점·숫자·새 소식 창 없음. 열면 읽음만 남김(app_update_news_seen).
 // - 운영자: 업데이트 기록 줄마다 [보내기] → 그 기록 글이 채워진 창('확인할 것'은 기본 빼기, 넣기 고를 수 있음, 다른 기록 묶기) → 서버 save.
 // 서버는 page.route로 흉내 낸다. 화면 사진은 docs/design/screens/s62-19/에 남긴다(폰 412·폴드 펼침 880·PC 1280).
 import { appOrigin } from './helpers/test-origin.mjs';
@@ -41,8 +41,9 @@ async function boot(page,{operator=false,view='calendar',items=ITEMS,startOn='20
     else if(path==='/rest/v1/app_profiles')data=[{user_id:user.id,display_name:'QA'}];
     else if(path==='/rest/v1/rpc/app_my_features')data=operator?['dev_inbox']:[];
     else if(path==='/rest/v1/rpc/app_update_news_list')data=items;
+    else if(path==='/rest/v1/rpc/app_update_news_page')data={items,more:false}; // 이어 받기·찾기·분류는 update-news-page.spec.mjs
     else if(path==='/rest/v1/rpc/app_update_news_seen')data=items.length;
-    else if(path==='/rest/v1/rpc/app_release_notes_read'||path.startsWith('/rest/v1/rpc/app_update_news_')&&path!=='/rest/v1/rpc/app_update_news_list'&&path!=='/rest/v1/rpc/app_update_news_seen'){
+    else if(path==='/rest/v1/rpc/app_release_notes_read'||path.startsWith('/rest/v1/rpc/app_update_news_')&&path!=='/rest/v1/rpc/app_update_news_list'&&path!=='/rest/v1/rpc/app_update_news_page'&&path!=='/rest/v1/rpc/app_update_news_seen'){
       if(!operator)return route.fulfill({status:403,contentType:'application/json',body:JSON.stringify({code:'42501',message:'OPERATOR_FEATURE_REQUIRED'})});
       if(path==='/rest/v1/rpc/app_release_notes_read')data=notes;
       else if(path==='/rest/v1/rpc/app_update_news_admin')data={start_on:startOn,users:9,items:[{...items[0],sources:sources[0],reads:7,withdrawn_at:null},{...items[1],sources:sources[1],reads:9,withdrawn_at:null},...extra,{id:'n0',title:null,lines:['시작 날짜 전 소식'],sources:[],sent_at:'2026-11-10T01:00:00Z',reads:0,withdrawn_at:null}].map(item=>withdrawn.has(item.id)?{...item,withdrawn_at:'2026-11-22T05:00:00Z'}:item.withdrawn_at&&resent.has(item.id)?{...item,withdrawn_at:null}:item)};

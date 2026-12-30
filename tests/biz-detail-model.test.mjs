@@ -62,7 +62,7 @@ test('표시 이어짐: 뺀 줄은 뺀 줄로, 보고용 글은 한 줄로, 다�
 test('화면 연결: 사업 보고 2)는 이 부품, 홈 2. 2)는 회의 결과 표, 옛 주는 옛 길, 표시는 section biz_detail', () => {
   const win = read('app/biz-detail-window.js'), journal = read('app/journal.js'), table = read('app/weekly-summary-table.js');
   assert.match(win, /section=eq\.\$\{D\.SECTION\}/);
-  assert.match(win, /saveBusinessRecord\(\{space_id: space, day, body, source_kind: 'user'\}/);
+  assert.doesNotMatch(win, /saveBusinessRecord|data-bd-add|\+ 쓰기<|\+ 다른 사업에 쓰기/); // 요청 #5412: 새로 쓰는 [+ 쓰기] 없음
   // S73-148: 전환 주 2. 2) 자리는 paintDetailSlot 하나가 그린다(전체 그리기·표 저장 뒤 그 자리만 다시 모두 같은 길).
   assert.match(journal, /if \(isRecordWeek\(start\)\) paintDetailSlot\(host, weekModel\);\n\s+else slotPaint\(W\.paintDetailLines/);
   assert.match(journal, /function paintDetailSlot\([^]*?slotPaint\(W\.paintDetailTables, slot, /);

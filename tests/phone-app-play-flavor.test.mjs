@@ -164,7 +164,7 @@ test('phone-app-release.yml은 github 판만 만들고 APK 이름·태그 모양
   assert.match(release, /:app:testGithubReleaseUnitTest/);
   assert.match(release, /apk\/github\/release\/app-github-release-unsigned\.apk/);
   assert.match(release, /out\/web2-phone-\$VERSION\.apk/);
-  assert.match(release, /TITLE="웹2 폰 앱 \$VERSION"/);
+  assert.match(release, /TITLE="복둥닷컴 폰 앱 \$VERSION"/);
   assert.doesNotMatch(release, /[Pp]lay(Release|Debug)/);
 });
 

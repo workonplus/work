@@ -63,8 +63,9 @@ CC ── CI·판정 확인 → merge → 배포(Pages·Edge·DB 승인형 workf
 
 공개된 주소만 적는다. 호스트별 응답은 [`docs/bokdoong-domain.md`](docs/bokdoong-domain.md)가 기준이다.
 
-- 앱: `https://bokdoong.com/work/app/` (`desk.bokdoong.com`, `workonplus.com`도 같은 앱으로 연결)
-- 공유 페이지: `https://work.bokdoong.com/work/share/`
+- 앱(복둥닷컴): `https://bokdoong.com/work/app/` (`desk.bokdoong.com`도 같은 앱으로 연결. 옛 주소 `workonplus.com`은 새 주소 안내)
+- 블로그: `https://blog.bokdoong.com/`
+- 공유 페이지: `https://share.bokdoong.com/work/share/` (이미 보낸 `share.workonplus.com` 링크도 그대로 열림)
 - 소개·약관·개인정보: `/work/about/` (구글 로그인 동의 화면에서 연결)
 
 ## 처음 작업할 때

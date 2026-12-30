@@ -9,6 +9,7 @@ import { Logger } from "npm:telegram@2.26.22/extensions/index.js";
 import { LogLevel } from "npm:telegram@2.26.22/extensions/Logger.js";
 import bigInt from "npm:big-integer@1.6.52";
 import { Buffer } from "node:buffer";
+import { APP_NAME } from "../_shared/brand-folders.mjs";
 import { tgTryConnect } from "./handler.ts";
 import type { TgClient, TgConnect, TgGroup, TgPeer, TgUser } from "./handler.ts";
 
@@ -87,7 +88,7 @@ const makeClient = (session: string, creds: { apiId: number; apiHash: string }, 
     useWSS,
     timeout: 10,
     floodSleepThreshold: 0,
-    deviceModel: "WORK ON+ 서버", // 텔레그램 '기기' 목록에 보이는 이름(사용자가 알아보고 끊을 수 있게)
+    deviceModel: `${APP_NAME} 서버`, // 텔레그램 '기기' 목록에 보이는 이름(사용자가 알아보고 끊을 수 있게)
     systemVersion: "Edge",
     appVersion: "1.0",
     langCode: "ko",

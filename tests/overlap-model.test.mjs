@@ -74,7 +74,7 @@ test('사용자 판정 본문: 순서를 맞추고 same·different만, 같은 �
   assert.equal(userVerdictPayload('w', 'x', c, 'same'), null);
 });
 
-test('연결 계획: 프로젝트 기록 → 사업 보고에 프로젝트와 쓴 글을 메모로, 사업 보고 → 후보의 곳(메모 없음), 곳을 모르면 null', () => {
+test('연결 계획: 프로젝트 기록 → 사업 보고에 프로젝트와 쓴 글을 메모로, 사업 보고 → 후보의 곳(댓글 없음), 곳을 모르면 null', () => {
   const m = meet(2, '2026-10-21', '가');
   assert.deepEqual(linkPlan(rec, m), {meetingId: U(2), target: P, summary: rec.text});
   const mr = {ref: makeRef('meeting', U(5)), kind: 'meeting', day: '2026-10-21', text: '', target: null};

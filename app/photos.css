@@ -35,13 +35,22 @@
   #appView > .mobile-shell-header:has(> .screen-tools-slot > [data-sf-tools="photos"]:not([hidden])) > .mobile-shell-find{ order:2; flex:none; }
   #appView > .mobile-shell-header:has(> .screen-tools-slot > [data-sf-tools="photos"]:not([hidden])) > [data-mobile-view-name]{ flex:0 1 auto; }
 }
-/* 접은 폴드·좁은 폰(~380px, photos.js TIGHT와 같은 값): [순서]·[가져올 곳]은 ⋯ 안(photos.js) — 이름과 고르기 상자 글자가 다 읽히게 남은 폭을 쓴다. */
-@media(max-width:380px){
-  #appView > .mobile-shell-header:has(> .screen-tools-slot > [data-sf-tools="photos"]:not([hidden])){ gap:var(--ds-seg-inset); }
-  #appView > .mobile-shell-header:has(> .screen-tools-slot > [data-sf-tools="photos"]:not([hidden])) > [data-mobile-view-name]{ flex:none; }
-  /* 빈 칸과 아이콘 단추(32px 칸 안 18px 그림)는 사이를 두지 않는다 — 달로 건너뛴 동안의 [최신으로]가 더 서도 글자가 잘리지 않게. */
+/* 폰(~599px, 요청 5426): 이름과 고르기 상자는 줄지 않는다(글자가 다 읽히게). 모자란 폭은 아이콘 단추(32px 칸 안 18px 그림) 사이에서 먼저 얻고,
+   그래도 넘치면 photos.js fitHead가 [순서]·[가져올 곳]을 ⋯ 안으로 넣는다(접은 폴드·좁은 폰 ~380px은 늘 — photos.js TIGHT와 같은 값). */
+@media(max-width:599px){
+  #appView > .mobile-shell-header:has(> .screen-tools-slot > [data-sf-tools="photos"]:not([hidden])) > [data-mobile-view-name],
+  #appView > .mobile-shell-header > .screen-tools-slot > [data-sf-tools="photos"] > :is(.photos-view-select,.photos-filter){ flex:none; }
   #appView > .mobile-shell-header > .screen-tools-slot > [data-sf-tools="photos"] > :is(.photos-sp,.photos-head-ic){ margin-left:calc(-1 * var(--ds-seg-inset)); }
+  #appView > .mobile-shell-header:has(> .screen-tools-slot > [data-sf-tools="photos"]:not([hidden])) > .mobile-shell-find{ margin-left:calc(-1 * var(--ds-seg-inset)); }
+}
+/* 412보다 좁은 폰(390 등)은 아이콘 단추(32px)의 빈 가장자리를 겹쳐, 글꼴이 조금 넓어도 가져올 곳 둘까지는 줄에 선다. */
+@media(max-width:411px){
+  #appView > .mobile-shell-header > .screen-tools-slot > [data-sf-tools="photos"] > .photos-sort{ margin-left:calc(-2 * var(--ds-seg-inset)); }
+  #appView > .mobile-shell-header > .screen-tools-slot > [data-sf-tools="photos"] > .photos-src-pick{ padding:0 var(--ds-seg-inset); }
+}
+@media(max-width:380px){
   #appView > .mobile-shell-header:has(> .screen-tools-slot > [data-sf-tools="photos"]:not([hidden])) > .mobile-shell-find{ margin-left:calc(-2 * var(--ds-seg-inset)); } /* 36px 칸이라 다른 아이콘 단추보다 4px 넓다 */
+  #appView > .mobile-shell-header:has(> .screen-tools-slot > [data-sf-tools="photos"]:not([hidden])){ gap:var(--ds-seg-inset); }
   #appView > .mobile-shell-header > .screen-tools-slot > [data-sf-tools="photos"] > :is(.photos-view-select,.photos-filter){ padding:0 var(--ds-seg-pad-x); }
 }
 /* 폴드 펼침(600~760px): 찾기 칸이 늘 펼쳐져 있으니 남은 폭은 찾기 칸이 쓴다. */

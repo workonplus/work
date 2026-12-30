@@ -139,5 +139,7 @@ test('⑤ 열 때 한 번에 최종 모양: 할 일 주소로 열면 처음 보�
   await page.addInitScript(() => { window.__nav = new Set(); const look = () => { const app = document.querySelector('#appView.kptu-ui-ready:not(.hidden)'); if (app) window.__nav.add([...app.querySelectorAll('.app-nav > .nav-sub')].filter(e => e.checkVisibility()).map(e => e.dataset.navSub).join()); requestAnimationFrame(look); }; requestAnimationFrame(look); });
   await openHome(page, {query: '?view=tasks'}); await expect(page.locator('#tasksView')).toBeVisible();
   await expect(page.locator('#gtTaskBody .gt-row').first()).toBeVisible();
+  // 모양은 그림 한 장마다 적힌다: 첫 장이 적힌 뒤에 본다. 적힌 것은 지워지지 않으니 잘못된 첫 모양이 있었으면 그대로 떨어진다.
+  await page.waitForFunction(() => window.__nav.size > 0);
   expect(await page.evaluate(() => [...window.__nav])).toEqual(['calendar']);
 });

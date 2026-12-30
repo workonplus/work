@@ -1,6 +1,7 @@
 // My organizations (ORG-담당13기준; browser source app/my-organizations.js): active + actual owner assignment,
 // matching home weekUpdates. Used by the basket list and the organization copy.
 // Keep browser/Edge deployment-local copies identical; regression tests compare them.
+import { APP_NAME } from '../_shared/brand-folders.mjs';
 export function selectBasketOrganizations(organizations, assignees) {
   const active = organizations.filter(row => row.active !== false);
   const assigned = new Set(assignees.map(row => row.organization_id));
@@ -33,5 +34,5 @@ export function prepareBasket(notes, links, now, window) {
   const linked = new Set(links.filter(link => ['confirmed', 'suggested'].includes(link.status)).map(link => link.note_id));
   const recent = notes.filter(note => !note.archived_at && !linked.has(note.id) && !noteJournalAt(note)
     && Date.parse(note.occurred_at) >= Date.parse(window.start) && Date.parse(note.occurred_at) <= now.getTime());
-  return { recent, count: recent.length, section: `<h2>바구니</h2>\n${p(`바구니 미분류 메모 ${recent.length}건 (내용은 WORK ON+에서 확인)`)}` };
+  return { recent, count: recent.length, section: `<h2>바구니</h2>\n${p(`바구니 미분류 메모 ${recent.length}건 (내용은 ${APP_NAME}에서 확인)`)}` };
 }

@@ -5,6 +5,7 @@ import { enterLogin } from './helpers/login-entry.mjs';
 import { signInWithSession } from './helpers/session-login.mjs';
 import { revealLibraryRow } from './helpers/library-tree.mjs';
 import {expectRenameButtonsOneLook} from './helpers/rename-buttons.mjs';
+import { screenFind } from './helpers/screen-find.mjs';
 import { openRowMenuOn, fingerIfPhone } from './helpers/finger.mjs'; // S73-137: 손가락 기기는 줄 ⋯, 마우스 기기는 그 줄 우클릭(C11)
 
 const SB='https://xmlkxfjeagycwttklxjw.supabase.co';
@@ -88,6 +89,75 @@ for(const width of [390,1280])test.describe(`줄 안 이름 바꾸기 ${width}`,
     await expect(row(page,2).locator('.lu-row-title')).toHaveText(/교섭 위원 명단/);
     expect(state.patches).toHaveLength(0);expect(state.opened).toBe(0);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  });
+
+  // 2026-12-29 화면 검증: 올린 파일(제목이 파일 이름 그대로)의 이름 칸은 쓰는 동안 목록이 다시 그려지면 쓰던 글과 함께 사라졌다.
+  test('파일 이름 칸: 쓰는 동안 뒤에서 목록을 다시 읽어도 칸·글·초점 그대로, 칸 밖을 누른 뒤 다시 그려도 새 줄로 이어짐',async({page})=>{
+    const state=await boot(page,width,{edit:s=>{s.docs[1]=doc(2,{title:'',file_name:'216079.pdf',mime_type:'application/pdf'})}});
+    await revealLibraryRow(page,DOC(2));
+    await openRowMenuOn(row(page,2),'.lu-more-trigger');await page.locator('#luMorePanel [data-lu-rename]').click();
+    const input=row(page,2).locator('.fr-input');await expect(input).toBeFocused();
+    await input.fill('쓰던 이름');
+    await input.evaluate(el=>{window.__box=el;el.setSelectionRange(2,2)});
+    const refresh=()=>page.evaluate(async()=>{window.dispatchEvent(new CustomEvent('kptu:documents-changed'));await window.KPTURuntime.quiet();await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))});
+    state.docs.push(doc(3,{title:'셋째 자료'}));
+    await refresh();
+    await expect(input).toBeFocused();await expect(input).toHaveValue('쓰던 이름');
+    expect(await input.evaluate(el=>[el===window.__box,el.selectionStart])).toEqual([true,2]);
+    // 칸 밖을 눌러 초점이 나간 뒤에는 목록이 새로 그려지고, 쓰던 칸은 새 줄 같은 자리로 옮겨진다.
+    await page.evaluate(()=>document.activeElement.blur());await refresh();
+    await expect(row(page,3)).toHaveCount(1);
+    await expect(input).toHaveValue('쓰던 이름');expect(await input.evaluate(el=>el===window.__box)).toBe(true);
+    await input.press('Escape');await expect(input).toHaveCount(0);await expect(row(page,2).locator('.lu-row-title')).toContainText('216079');
+    expect(state.patches).toHaveLength(0);
+  });
+
+  // 공용 수정하는 칸도 이름 칸이다: 쓰는 동안 뒤에서 목록을 다시 읽어 그려도 칸과 글이 그대로다(다시 그리기는 칸이 닫힌 뒤로 미룬다).
+  // 자료 제목·노트·폴더 칸만 미루고 이 칸은 빠져 있어, 쓰던 이름이 말없이 사라졌다.
+  test('파일 이름 그대로인 자료: 쓰는 동안 목록이 다시 그려져도 쓰던 이름이 남고, 닫으면 한 번 그린다',async({page})=>{
+    await boot(page,width,{edit:s=>{s.docs[1]=doc(2,{title:'',file_name:'216079.pdf',mime_type:'application/pdf'})}});
+    await revealLibraryRow(page,DOC(2));
+    await openRowMenuOn(row(page,2),'.lu-more-trigger');
+    await page.locator('#luMorePanel [data-lu-rename]').click();
+    const input=row(page,2).locator('.fr-input');
+    await expect(input).toBeFocused();await input.fill('쓰던 이름');
+    const redraw=()=>page.evaluate(async()=>{const seen=document.querySelector('#documentList').firstElementChild;window.dispatchEvent(new CustomEvent('kptu:documents-changed'));await window.KPTURuntime.quiet();await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));return seen===document.querySelector('#documentList').firstElementChild});
+    expect(await redraw()).toBe(true);await expect(input).toBeFocused();await expect(input).toHaveValue('쓰던 이름');
+    // [취소]로 닫으면 미뤄 둔 그리기가 돈다(목록이 새로 쓰여 표시해 둔 옛 줄이 없다). 이름은 그대로다.
+    await page.evaluate(()=>{document.querySelector('#documentList').firstElementChild.dataset.e2eOld='1'});
+    await row(page,2).locator('[data-fr-cancel]').click();
+    await expect(page.locator('#documentList [data-e2e-old]')).toHaveCount(0);
+    await expect(row(page,2).locator('.fr-box')).toHaveCount(0);
+    await expect(row(page,2).locator('.lu-row-title')).toHaveText(/216079/);
+  });
+  // 이 칸은 바깥을 눌러도 닫히지 않는다: 칸을 연 채 사람이 한 일(찾기·접기·선택·삭제)은 바로 목록에 보여야 한다. 쓰던 글은 새 줄로 이어지고, 그 줄이 목록에서 빠지면 칸도 닫힌다.
+  test('파일 이름 칸을 연 채 찾기·접기·선택·다른 자료 삭제가 바로 반영되고 쓰던 이름은 남는다',async({page})=>{
+    await boot(page,width,{edit:s=>{s.docs[1]=doc(2,{title:'',file_name:'216079.pdf',mime_type:'application/pdf',created_at:now()});s.docs[0].created_at=now()},before:async st=>{
+      await page.route(`${SB}/rest/v1/rpc/app_trash_list`,route=>route.fulfill({json:[]}));await page.route(`${SB}/functions/v1/document-actions`,route=>{const gone=route.request().postDataJSON().document_ids||[];st.docs=st.docs.filter(d=>!gone.includes(d.id));return route.fulfill({json:{ok:true}})});
+    }});
+    await revealLibraryRow(page,DOC(2));
+    const list=n=>page.locator(`#documentList [data-lu-document="${DOC(n)}"]`),input=page.locator('#documentList .fr-input');
+    const fold=page.locator('[data-lu-recent-fold]'),openBox=async()=>{await openRowMenuOn(list(2),'.lu-more-trigger');await page.locator('#luMorePanel [data-lu-rename]').click();await expect(input).toBeFocused();await input.fill('쓰던 이름')};
+    await openBox();
+    // 최근 올린 파일 접기: 쓰던 칸은 폴더 쪽 줄에 그대로 있다.
+    const was=await fold.getAttribute('aria-expanded');
+    await fold.click();await expect(fold).toHaveAttribute('aria-expanded',was==='true'?'false':'true');await expect(input).toHaveValue('쓰던 이름');
+    await fold.click();await expect(fold).toHaveAttribute('aria-expanded',was);await expect(input).toHaveValue('쓰던 이름');
+    // 찾기: 쓰던 줄이 걸리면 칸이 남고, 다른 자료만 걸리면 칸도 닫힌다.
+    const search=await screenFind(page);await expect(input).toHaveValue('쓰던 이름');
+    await search.fill('216079');await expect(list(1)).toHaveCount(0);await expect(input).toHaveValue('쓰던 이름');
+    await search.fill('요구안');await expect(list(2)).toHaveCount(0);await expect(list(1)).toHaveCount(1);await expect(input).toHaveCount(0);
+    await search.fill('');await expect(list(2)).toHaveCount(1);await expect(list(2).locator('.lu-row-title')).toHaveText(/216079/);
+    await search.press('Escape');await expect(page.locator('.mobile-shell-header #gsScreenInput')).toBeHidden(); // 폰: 펼친 찾기 칸을 접고 이어 간다
+    // 다른 줄 메뉴 [선택]: 선택 칸이 바로 보인다.
+    await openBox();
+    await openRowMenuOn(list(1),'.lu-more-trigger');await page.locator('#luMorePanel [data-lu-pick-start]').click();
+    await expect(page.locator(`#documentList [data-lu-pick="${DOC(1)}"]`)).toBeChecked();await expect(input).toHaveValue('쓰던 이름');
+    await page.keyboard.press('Escape');await expect(page.locator('#documentList [data-lu-pick]')).toHaveCount(0);await expect(input).toHaveValue('쓰던 이름');
+    // 다른 자료 [삭제]: 그 줄이 바로 빠진다.
+    await openRowMenuOn(list(1),'.lu-more-trigger');await page.locator('#luMorePanel [data-lu-delete]').click();
+    await expect(list(1)).toHaveCount(0);await expect(input).toHaveValue('쓰던 이름');
+    await input.press('Escape');await expect(input).toHaveCount(0);await expect(list(2).locator('.lu-row-title')).toHaveText(/216079/);
   });
 
   test('메뉴: 맨 위 [이름 바꾸기] → Enter 저장(사용자 값) → 되돌리기',async({page})=>{

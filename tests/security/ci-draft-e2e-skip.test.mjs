@@ -117,6 +117,8 @@ test('spec-repeat-check plans on drafts, repeats 20 times without retries and re
   assert.match(blocks['spec-repeat-20'], /test "\$REPEAT_RESULT" = "success"/);
   assert.match(blocks['spec-repeat'], /--repeat-each=20 --retries=0/);
   assert.match(blocks['spec-repeat'], /fail-fast: false/);
+  // CC151-E: 큰 PR의 반복 칸이 동시 실행 자리를 다 차지하지 않게.
+  assert.match(blocks['spec-repeat'], /max-parallel: 12/);
   // CI-반복갈래실제수: 갈래 수·시간 제한은 plan이 실제 시험 수(--list)로 정한다.
   assert.match(blocks.plan, /e2e-select\.mjs --repeat /);
   assert.match(blocks['spec-repeat'], /timeout-minutes: \$\{\{ matrix\.timeout \}\}/);

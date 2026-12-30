@@ -80,7 +80,7 @@ async function back(state, query = `code=synthetic-code&state=${state}`) {
   assert.equal(r.headers.get('referrer-policy'), 'no-referrer');
   assert.equal(r.headers.get('cache-control'), 'no-store');
   const u = new URL(r.headers.get('location'));
-  assert.equal(u.origin + u.pathname, 'https://workonplus.com/work/app/');
+  assert.equal(u.origin + u.pathname, 'https://bokdoong.com/work/app/');
   return { u, ticket: new URLSearchParams(u.hash.slice(1)).get('gfin') };
 }
 async function finish(ticket, jwt = 'me-jwt', origin = 'https://workonplus.com') {

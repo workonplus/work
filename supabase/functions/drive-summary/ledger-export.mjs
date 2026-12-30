@@ -2,6 +2,7 @@
 // 순수 함수(읽기·JSON·읽기용 문서) + 주입한 fetch. Drive 쓰기와 인증은 core.mjs가 기존 경로로 한다.
 // 원장 표는 service_role 권한이 없다(의도). 그래서 읽기는 소유자 로그인 토큰 + anon 키로만 한다(owner RLS 그대로).
 // 원장 내용·파일 ID는 오류·응답·로그에 넣지 않는다. 오류는 단계 코드만.
+import { APP_NAME } from '../_shared/brand-folders.mjs';
 const KST = 9 * 3600000, DAY = 86400000, PAGE = 500;
 
 export const LEDGER_LIMITS = Object.freeze({
@@ -94,7 +95,7 @@ const COMMITMENT = { waiting: '대기', fulfilled: '이행', broken: '불이행'
 const EVIDENCE = { law: '법령', statistics: '통계', budget: '예산', agreement: '합의문', precedent: '판례·선례', gov_position: '정부 입장', counterpart_statement: '상대측 발언', field_fact: '현장 사실', argument: '교섭 논거', other: '기타' };
 const INACTIVE = new Set(['superseded', 'retired']);
 export const LEDGER_TITLE = '원장 (읽기용 사본)';
-const NOTICE = '이 문서는 WORK ON+가 자동으로 만드는 원장 읽기용 사본입니다. 직접 고쳐도 다음 내보내기 때 덮어써집니다. 원본은 WORK ON+ 원장, 되살리기용 전체 백업은 같은 폴더의 "원장 백업" JSON입니다.';
+const NOTICE = `이 문서는 ${APP_NAME}이 자동으로 만드는 원장 읽기용 사본입니다. 직접 고쳐도 다음 내보내기 때 덮어써집니다. 원본은 ${APP_NAME} 원장, 되살리기용 전체 백업은 같은 폴더의 "원장 백업" JSON입니다.`;
 
 export function dateText(r) {
   const s = r.date_start || '', e = r.date_end || '';

@@ -9,7 +9,7 @@ import { compileQuery, fakeDrive, fakeFolderStore } from './helpers/fake-drive.m
 const WS = '10000000-0000-4000-8000-00000000000a';
 const ROOT_APP = 'SyntheticAppRoot0001';
 const MARKS = [{ key: 'kptu_backup', value: 'root' }];
-const NAMES = ['WORK ON+ 백업', '노조+ 백업'];
+const NAMES = ['복둥닷컴 백업', '노조+ 백업'];
 
 function setup({ client = 'full', files = [], saved = {} } = {}) {
   const d = fakeDrive({ clientOf: t => t === 'tok-full' ? 'full' : 'review', files: [] });
@@ -19,7 +19,7 @@ function setup({ client = 'full', files = [], saved = {} } = {}) {
   const drive = (url, init = {}) => d.fetch(url, { ...init, headers: { ...(init.headers || {}), Authorization: `Bearer ${token}` } });
   const resolve = (extra = {}) => resolveAppFolder({
     drive, store, workspaceId: WS, kind: 'record_backup', marks: MARKS, names: NAMES, parents: ['root', ROOT_APP],
-    create: async () => ({ name: 'WORK ON+ 백업', parent: ROOT_APP, props: { kptu_backup: 'root' } }), ...extra,
+    create: async () => ({ name: '복둥닷컴 백업', parent: ROOT_APP, props: { kptu_backup: 'root' } }), ...extra,
   });
   const folders = () => d.files.filter(f => f.mimeType === 'application/vnd.google-apps.folder' && !f.trashed);
   return { d, store, resolve, folders };
@@ -39,7 +39,7 @@ test('저장 id가 있으면 그 폴더만 쓴다(찾기·잠금·만들기 없�
 
 test('저장 id가 휴지통·지워짐·남의 것이면 실패하고 새로 만들지 않는다', async () => {
   for (const f of [{ id: 'SavedBackupFolder01', name: 'x', trashed: true }, { id: 'SavedBackupFolder01', name: 'x', ownedByMe: false }, { id: 'SavedBackupFolder01', name: 'x', mimeType: 'text/plain' }, null]) {
-    const s = setup({ files: f ? [f, { name: 'WORK ON+ 백업', parents: [ROOT_APP] }] : [{ name: 'WORK ON+ 백업', parents: [ROOT_APP] }], saved: { record_backup: 'SavedBackupFolder01' } });
+    const s = setup({ files: f ? [f, { name: '복둥닷컴 백업', parents: [ROOT_APP] }] : [{ name: '복둥닷컴 백업', parents: [ROOT_APP] }], saved: { record_backup: 'SavedBackupFolder01' } });
     assert.equal(await code(s.resolve()), 'APP_FOLDER_GONE');
     assert.ok(!s.d.calls.some(c => c.method === 'POST'), '만들지 않음');
     assert.ok(!s.store.log.some(([k]) => k === 'save'), '저장 id를 바꾸지 않음');
@@ -47,7 +47,7 @@ test('저장 id가 휴지통·지워짐·남의 것이면 실패하고 새로 �
 });
 
 test('12/11 재현: 옛 창구(review)가 붙인 표식은 새 창구(full)에 안 보여도, 같은 이름 하나를 채택하고 저장한다(새로 만들지 않음)', async () => {
-  const s = setup({ client: 'full', files: [{ id: 'OldBackupFolder0001', name: 'WORK ON+ 백업', parents: [ROOT_APP], appPropsBy: { review: { kptu_backup: 'root' } } }] });
+  const s = setup({ client: 'full', files: [{ id: 'OldBackupFolder0001', name: '복둥닷컴 백업', parents: [ROOT_APP], appPropsBy: { review: { kptu_backup: 'root' } } }] });
   const r = await s.resolve();
   assert.equal(r.folder.id, 'OldBackupFolder0001'); assert.equal(r.source, 'adopted');
   assert.equal(s.folders().length, 1, '폴더는 하나 그대로');
@@ -59,7 +59,7 @@ test('12/11 재현: 옛 창구(review)가 붙인 표식은 새 창구(full)에 �
 });
 
 test('표식이 보이는 폴더가 하나면 그것(이름이 달라도), 둘 이상이면 실패', async () => {
-  const one = setup({ client: 'review', files: [{ id: 'MarkedFolder000001', name: '사람이 바꾼 이름', parents: ['root'], appPropsBy: { review: { kptu_backup: 'root' } } }, { name: 'WORK ON+ 백업', parents: [ROOT_APP] }] });
+  const one = setup({ client: 'review', files: [{ id: 'MarkedFolder000001', name: '사람이 바꾼 이름', parents: ['root'], appPropsBy: { review: { kptu_backup: 'root' } } }, { name: '복둥닷컴 백업', parents: [ROOT_APP] }] });
   assert.equal((await one.resolve()).folder.id, 'MarkedFolder000001');
   const two = setup({ files: [{ name: 'a', parents: ['root'], properties: { kptu_backup: 'root' } }, { name: 'b', parents: [ROOT_APP], properties: { kptu_backup: 'root' } }] });
   assert.equal(await code(two.resolve()), 'APP_FOLDER_AMBIGUOUS');
@@ -67,11 +67,11 @@ test('표식이 보이는 폴더가 하나면 그것(이름이 달라도), 둘 �
 });
 
 test('같은 이름 폴더가 둘이면 고르지 않고 실패(만들지 않음·저장 안 함), 정해진 자리 밖 같은 이름은 세지 않는다', async () => {
-  const s = setup({ files: [{ name: 'WORK ON+ 백업', parents: [ROOT_APP] }, { name: '노조+ 백업', parents: ['root'] }] });
+  const s = setup({ files: [{ name: '복둥닷컴 백업', parents: [ROOT_APP] }, { name: '노조+ 백업', parents: ['root'] }] });
   assert.equal(await code(s.resolve()), 'APP_FOLDER_AMBIGUOUS');
   assert.ok(!s.d.calls.some(c => c.method === 'POST')); assert.deepEqual(s.store.saved, {});
   assert.equal(s.store.locks.size, 0, '실패해도 잠금은 푼다');
-  const deep = setup({ files: [{ name: 'WORK ON+ 백업', parents: [ROOT_APP] }, { name: 'WORK ON+ 백업', parents: ['SomeUserFolder001'] }] });
+  const deep = setup({ files: [{ name: '복둥닷컴 백업', parents: [ROOT_APP] }, { name: '복둥닷컴 백업', parents: ['SomeUserFolder001'] }] });
   assert.equal((await deep.resolve()).source, 'adopted');
 });
 
@@ -88,7 +88,7 @@ test('처음 쓰는 사람(저장 id 없음·찾은 것 없음)만 새로 만들
 });
 
 test('읽기 전용(상태 보기): 잠금·저장·만들기 없이 찾기만', async () => {
-  const s = setup({ files: [{ id: 'OldBackupFolder0001', name: 'WORK ON+ 백업', parents: [ROOT_APP] }] });
+  const s = setup({ files: [{ id: 'OldBackupFolder0001', name: '복둥닷컴 백업', parents: [ROOT_APP] }] });
   const r = await s.resolve({ readOnly: true });
   assert.equal(r.folder.id, 'OldBackupFolder0001');
   assert.deepEqual(s.store.saved, {}); assert.ok(!s.store.log.some(([k]) => k === 'lock'));

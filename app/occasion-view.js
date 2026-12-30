@@ -227,7 +227,7 @@ function occHtml(L) {
     ${lunar ? `${field(lb('음력'), `${ed(o.id, 'lm', o.lunar_month, 'type="text" inputmode="numeric" maxlength="2" aria-label="음력 월"', ' occ-num')}<span>월</span>${ed(o.id, 'ld', o.lunar_day, 'type="text" inputmode="numeric" maxlength="2" aria-label="음력 일"', ' occ-num')}<span>일</span><span class="occ-v occ-meta occ-right" data-occ-lunar>${esc(lunarText({lm: typed('lm', o.lunar_month), ld: typed('ld', o.lunar_day)}))}</span>`)}${keep(o.id, 'lm', `${o.lunar_month}월`)}${keep(o.id, 'ld', `${o.lunar_day}일`)}`
       : `${field(lb(funeral ? '발인' : '날짜'), `${ed(o.id, 'on_date', o.on_date, 'type="date" aria-label="날짜"', ' occ-date')}${ed(o.id, 'at_time', timeText(o.at_time), 'type="time" aria-label="시간"', ' occ-time')}`)}${keep(o.id, 'on_date', o.on_date)}${keep(o.id, 'at_time', timeText(o.at_time))}`}
     ${field(lb('장소', 'occPlace'), ed(o.id, 'place', o.place, `type="text" id="occPlace" maxlength="${MAX.place}"`))}${keep(o.id, 'place', o.place)}
-    ${field(lb('메모', 'occMemo'), ed(o.id, 'memo', o.memo, `type="text" id="occMemo" maxlength="${MAX.memo}"`))}${keep(o.id, 'memo', o.memo)}
+    ${field(lb('내용', 'occMemo'), ed(o.id, 'memo', o.memo, `type="text" id="occMemo" maxlength="${MAX.memo}"`))}${keep(o.id, 'memo', o.memo)}
     <div data-occ-cal>${calLine(o)}</div>
     ${mine ? `<section class="occ-gifts"><div class="occ-gtop"><div class="occ-gh"><h3 data-occ-live="gifts">${live.gifts(L)}</h3>${sortHead('gifts', n)}</div>
         ${n > FIND_FROM || L.find ? `<input type="search" class="occ-find" id="occFind" placeholder="이름 찾기" aria-label="${DIR.in} 이름 찾기" autocomplete="off" enterkeyhint="search" maxlength="${MAX.name}" value="${esc(L.find)}" data-occ-find>` : ''}
@@ -279,7 +279,7 @@ function addHtml(L) {
     ${lunar ? field(lb('음력'), `<input class="occ-in occ-num" type="text" inputmode="numeric" maxlength="2" id="occLm" value="${esc(f.lm)}" aria-label="음력 월" data-occ-bind="lm"><span>월</span><input class="occ-in occ-num" type="text" inputmode="numeric" maxlength="2" id="occLd" value="${esc(f.ld)}" aria-label="음력 일" data-occ-bind="ld"><span>일</span><span class="occ-v occ-meta occ-right" data-occ-lunar>${esc(lunarText(f))}</span>`)
       : field(lb(funeral ? '발인' : '날짜', 'occDate'), `<input class="occ-in occ-date" type="date" id="occDate" value="${esc(f.date)}" data-occ-bind="date"><input class="occ-in occ-time" type="time" id="occTime" value="${esc(f.time)}" aria-label="시간" data-occ-bind="time">${miss('date')}`)}
     ${field(lb('장소', 'occFPlace'), `<input class="occ-in" type="text" id="occFPlace" maxlength="${MAX.place}" value="${esc(f.place)}" data-occ-bind="place">${miss('place')}`)}
-    ${field(lb('메모', 'occFMemo'), `<input class="occ-in" type="text" id="occFMemo" maxlength="${MAX.memo}" value="${esc(f.memo)}" data-occ-bind="memo">`)}
+    ${field(lb('내용', 'occFMemo'), `<input class="occ-in" type="text" id="occFMemo" maxlength="${MAX.memo}" value="${esc(f.memo)}" data-occ-bind="memo">`)}
     ${f.mine ? '' : field(lb(DIR.out, 'occFOut'), `${amountInput('id="occFOut" data-occ-bind="out"', f.out)}${quick('f-quick')}`)}
     ${S.cal ? field(lb('일정'), `<div class="occ-chips">${chip('f-tocal', '', '구글 일정에도 넣기', f.toCal)}</div>`) : ''}
     <div class="occ-foot save-row"><button type="button" class="secondary" data-occ="cancel">취소</button><button type="button" class="primary" data-occ="save"${formOk(f) ? '' : ' disabled'}>저장</button></div>`;
