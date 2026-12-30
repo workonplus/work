@@ -21,7 +21,7 @@ export const LISTS = {
     first: (ws, offset) => noteListPath(enc(ws), offset), order: [['updated_at', 'time', 'desc'], ['id', 'text', 'desc']]},
   library_folders: {table: 'app_library_folders', key: 'id', order: [['sort_order', 'number'], ['created_at', 'time']],
     first: ws => `/rest/v1/app_library_folders?workspace_id=eq.${enc(ws)}&select=${LIBRARY_FOLDER_FIELDS},${markField('app_library_folders')}&order=sort_order.asc,created_at.asc`},
-  library_items: {table: 'app_library_folder_items', key: 'document_id', page: 1000, lanes: 4, order: [['document_id', 'text']],
+  library_items: {table: 'app_library_folder_items', key: 'document_id', page: 1000, lanes: 5, order: [['document_id', 'text']],
     first: (ws, offset) => `/rest/v1/app_library_folder_items?workspace_id=eq.${enc(ws)}&select=document_id,folder_id,sort_order,${markField('app_library_folder_items')}&order=document_id.asc&limit=1000&offset=${offset}`},
 };
 export const addLists = defs => Object.assign(LISTS, defs);

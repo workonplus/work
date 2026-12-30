@@ -50,6 +50,7 @@ function harness({ai=[aiNotes(NOTES)],notes=[],feedItems=[],personal=[],features
     if(url.origin==='https://api.openai.com'){calls.openai.push(JSON.parse(init.body));return ai[Math.min(calls.openai.length-1,ai.length-1)]();}
     assert.equal(url.origin,SB,'unexpected outbound host');
     if(url.pathname==='/rest/v1/rpc/app_operator_feature_workspace'){const f=JSON.parse(init.body).p_feature;calls.features.push(f);return respond(JSON.stringify(features[f]??null));}
+    if(url.pathname==='/rest/v1/rpc/app_tg_promise_scope')return respond({code:'PGRST202'},404); // 요청 #5420 약속 뽑기 판정 함수가 아직 없는 서버: 이 파일은 다른 것을 본다(약속 뽑기는 collector-feed-tg-promise.test.mjs)
     if(url.pathname.startsWith('/rest/v1/rpc/'))return respond(url.pathname.includes('names_for_day')||url.pathname.includes('day_context')?[]:{ok:true});
     const table=url.pathname.replace('/rest/v1/','');const g=GRANTS[table];assert.ok(g,'table without grant: '+table);
     const body=init.body?JSON.parse(init.body):null;calls.rest.push({method,table,url:String(input),body});
@@ -226,10 +227,10 @@ test('telegram 입구: 이미 가족 방으로 잊지 말기 줄이 있는 방 �
   const r=await h.send('telegram',{...famBody(),room_label:'가상 방 이름',self:undefined});
   assert.equal(r.status,400);assert.equal((await r.json()).error,'FAMILY_ROOM');
   assert.equal(h.calls.openai.length,0);assert.equal(h.db.app_feed_items.length,0);
-  // 다른 방은 그대로 업무 소식으로 받는다.
-  const other=harness({notes:h.db.app_family_notes,ai:[()=>respond({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({day:{headline:'',lines:[]},items:[]})}]}],usage:{input_tokens:1,output_tokens:1}})]});
+  // 다른 방은 그대로 업무 방 묶음으로 받는다(소식 줄 없음, 요청 #5420).
+  const other=harness({notes:h.db.app_family_notes});
   const ok=await other.send('telegram',{...famBody({room_key:'-100555'}),room_label:'가상 업무방',self:undefined});
-  assert.equal(ok.status,200);assert.equal(other.calls.openai.length,1);
+  assert.equal(ok.status,200);assert.equal(other.calls.openai.length,0);assert.equal(other.db.app_feed_items.length,0);
 });
 
 test('call + family: 업무로 분석돼도 개인 통화함에만 저장, 상대 기억 없음, 전사로 뽑기 한 번(origin call·Drive 링크)',async()=>{

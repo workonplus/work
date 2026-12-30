@@ -2,10 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 // S61-9 FORGET-요청방향(요청함 11/13 05:14, 사용자 확정 05:19): 사용자가 남에게 부탁·요청한 일은 잊지 말기 '처리 전'에 사용자 할 일로 뜨지 않는다.
-// 길마다(소식 journal-memorable · 텔레그램 요청 telegram.ts · 챙길 것 todo-radar.ts · 다시 거르기 todo-recheck.ts) 같은 규칙을 순수 함수로 확인한다.
+// 길마다(소식 journal-memorable · 챙길 것 todo-radar.ts · 다시 거르기 todo-recheck.ts) 같은 규칙을 순수 함수로 확인한다.
 // 이름·글은 모두 지어낸 것이다. 네트워크 없음.
 const jm=await import('../../supabase/functions/ai-assist/journal-memorable.ts');
-const {parseTelegram,TELEGRAM_INSTRUCTIONS}=await import('../../supabase/functions/collector-feed/telegram.ts');
 const {buildTodoRadarInstructions,parseTodoRadar}=await import('../../supabase/functions/ai-assist/todo-radar.ts');
 const {RECHECK_VERDICTS,RECHECK_KEEP}=await import('../../supabase/functions/ai-assist/todo-recheck.ts');
 
@@ -36,25 +35,6 @@ test("소식: '내가 ○○지부에 자료 요청'을 할 일(task)로 고른 
   // from_me가 없는 옛 답 형식은 이전과 같게 받는다.
   assert.equal(jm.parseMemorable(JSON.stringify({items:[{n:2,kind:'task',org:'',line:'회신.',why:''}]}),rows).length,1);
   assert.equal(jm.askedByMe('task',true),true);assert.equal(jm.askedByMe('task','true'),false);assert.equal(jm.askedByMe('event',true),false);
-});
-
-test('텔레그램 소식: 업무방에도 누가 누구에게 부탁했는지 쓰게 한다', ()=>{
-  assert.match(TELEGRAM_INSTRUCTIONS,/업무 단체방이든 개인 대화방이든 소식에 부탁·요청·지시·문의가 있으면 summary에 누가 누구에게 부탁했는지/);
-  assert.match(TELEGRAM_INSTRUCTIONS,/'나'가 부탁한 일을 '나'가 부탁받은 일처럼 쓰지 않는다/);
-});
-
-test("텔레그램 요청: 근거 메시지가 모두 '나'가 보낸 것이면 나에게 온 요청이 아니다(단체방 '다들 ~해 주세요' 포함)", ()=>{
-  const item=(refs,quote,to='all')=>({title:'가상 자료',summary:'나가 각 지부에 자료를 요청함.',refs,organization:'',project:'',ask_me:{ask:true,to,request:'가상 자료 보내기',quote,due:''}});
-  const self=i=>i===0||i===2; // m1·m3은 '나'
-  // AI가 내 말을 근거로 고름 → 버림(이전부터).
-  let r=parseTelegram(JSON.stringify({items:[item(['m1'],'m1')]}),3,[],[],self);
-  assert.equal(r.items[0].ask,null);assert.equal(r.askDropped,1);
-  // 근거 소식이 모두 내 메시지인데 근거 메시지만 다른 줄로 적음 → 버림(이번에 넓힌 검사).
-  r=parseTelegram(JSON.stringify({items:[item(['m1','m3'],'m2')]}),3,[],[],self);
-  assert.equal(r.items[0].ask,null);assert.equal(r.askDropped,1);assert.equal(r.items.length,1,'소식은 남긴다');
-  // 상대가 나에게 한 부탁은 그대로 뜬다.
-  r=parseTelegram(JSON.stringify({items:[item(['m1','m2'],'m2','me')]}),3,[],[],self);
-  assert.equal(r.items[0].ask.request,'가상 자료 보내기');assert.equal(r.askDropped,0);
 });
 
 test("챙길 것: 내가 남에게 부탁한 일은 owner=other(사용자 할 일 아님), 상대가 하기로 했으면 상대 약속 '(내가 요청)'", ()=>{

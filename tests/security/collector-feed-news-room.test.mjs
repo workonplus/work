@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 
 // NEWS-모두에게열기 ②: collector-feed ?action=telegram이 뉴스방 글에서 기사 주소만 뽑아 서버 전용 DB 함수 app_news_room_take로 보낸다.
-// 지어낸 Supabase로 실제 handler를 돌린다(네트워크·AI 없음 — AI 열쇠가 없어 주소 단계 뒤 503 AI_NOT_CONFIGURED로 멈춘다).
+// 지어낸 Supabase로 실제 handler를 돌린다(네트워크·AI 없음).
 // 방·사람·주소는 모두 지어낸 것이다. 원문·방 이름·보낸 사람이 공용 표 쪽 호출에 실리지 않는지(거절 시험)를 본다.
 const {createCollectorFeedHandler,newsRoomItems,NEWS_ROOM_FN,NEWS_ROOM_CHUNK,FAMILY_TABLE}=await import('../../supabase/functions/collector-feed/handler.ts');
 
@@ -54,7 +54,7 @@ const body=(o={})=>({day:TODAY,room_key:'-100777',room_label:LABEL,total:3,chat_
 test('뉴스방 함수에는 방 키(판정용)와 주소(url·url_key)만 간다 — 원문·방 이름·보낸 사람·시각 없음',async()=>{
   const h=harness();
   const r=await h.send(body());
-  assert.equal(r.status,503,'AI 열쇠가 없어 주소 단계 뒤에 멈춤(소식 처리 그대로)');
+  assert.equal(r.status,200);assert.equal(h.calls.openai,0,'AI를 부르지 않는다(요청 #5420)');
   assert.equal(h.calls.take.length,1);
   const args=h.calls.take[0];
   assert.deepEqual(Object.keys(args).sort(),['p_items','p_room_key','p_workspace']);
@@ -108,11 +108,11 @@ test('뉴스방이면 넣기는 DB 함수만 하고 옛 표·지도·공용 표�
   assert.ok(!h.calls.logs.join('\n').includes('example'),'로그에 주소 없음');
 });
 
-test('함수 실패(적용 전 404·오류)는 소식 처리를 막지 않고 단계 코드만 남긴다',async()=>{
+test('함수 실패(적용 전 404·오류)는 묶음 받기를 막지 않고 단계 코드만 남긴다',async()=>{
   for(const [status,want] of [[404,'FN_MISSING'],[400,'NEWSROOM_ARGS']]){
     const h=harness({take:()=>({status,body:{message:'NEWSROOM_ARGS'}})});
     const r=await h.send(body());
-    assert.equal(r.status,503,'그 뒤 AI 단계까지 감');
+    assert.equal(r.status,200);
     assert.ok(h.calls.logs.some(l=>l.includes('news_room_failed')&&l.includes(want)),want);
     assert.deepEqual(h.calls.old,[]);
   }

@@ -4,7 +4,7 @@
 //   이 화면은 글만 받는다. 소리를 쥐는 코드(마이크 열기·녹음기)는 없다.
 // - 넣을 곳 넷(요청 5457, 사용자 결정 2026-12-30): 일기 / 노트 / 가족노트 / 업무노트. 가족노트는 가족 기능이 있는 계정만(destsFor). 처음은 일기, 그다음은 지난번 고른 곳(서버 화면 기억 view_prefs.voice_dest).
 // - 말 첫머리 낱말로 넣을 곳을 고른다(AI 없음): '업무'·'업무노트'·'기억'·'기억할 것'·'잊지 마…' → 업무노트, '가족'·'가족노트' → 가족노트, '노트' → 노트. 명령 낱말은 빼고 넣는다('잊지 마…'는 글 그대로).
-// - 맞춤법 다듬기 없음(설계 9절 질문 9).
+// - [다듬기](요청 5457, 사용자 결정 2026-12-30 — 설계 9절 질문 9를 바꿈): 누를 때만 서버 AI가 오타·군소리·문단을 손본다(voice-polish.js). 저절로 돌지 않는다.
 
 export const DESTS = Object.freeze(['diary', 'note', 'family', 'work']);
 export const DEFAULT_DEST = 'diary';
@@ -33,7 +33,7 @@ export const destOf = (saved, dests = DESTS) => (dests.includes(saved) ? saved :
 /** 넣을 곳 → 서버에 둘 값(일기는 칸을 지움 = null). */
 export const savedDest = dest => (dest !== DEFAULT_DEST && DESTS.includes(dest) ? dest : null);
 
-/** 글 다듬기: 줄바꿈만 남기고 다른 제어 문자는 빈칸, 앞뒤 빈칸을 걷고, VOICE_MAX 글자까지. */
+/** 받은 글 정돈: 줄바꿈만 남기고 다른 제어 문자는 빈칸, 앞뒤 빈칸을 걷고, VOICE_MAX 글자까지. */
 export function cleanVoice(text) {
   const s = String(text ?? '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ').trim();
   const chars = [...s];
@@ -73,10 +73,11 @@ export function pickDest(text, chosen = DEFAULT_DEST, dests = DESTS) {
   return {dest: base, text: clean};
 }
 
-/** 일기에 붙는 줄: '· 14:20 글'(여러 줄이면 한 줄로). clock은 서울 시각 'HH:MM'. */
-export function diaryLine(text, clock) {
-  const one = cleanVoice(text).replace(/\s*\n\s*/g, ' ').replace(/\s+/g, ' ').trim();
-  return one ? `· ${/^\d{2}:\d{2}$/.test(clock) ? clock + ' ' : ''}${one}` : '';
+/** 일기에 붙는 줄들: 첫 문단은 '· 14:20 글', 다음 문단부터는 글만 한 줄씩(빈 줄은 뺌 — 일기의 줄 하나가 문단 하나). clock은 서울 시각 'HH:MM'. */
+export function diaryLines(text, clock) {
+  const lines = cleanVoice(text).split('\n').map(line => line.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  if (lines.length) lines[0] = `· ${/^\d{2}:\d{2}$/.test(clock) ? clock + ' ' : ''}${lines[0]}`;
+  return lines;
 }
 
 /** 넣은 뒤 알림 한 줄. */

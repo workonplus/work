@@ -168,6 +168,8 @@ export async function openHome(
       if (body?.kind === "work_scope") return ok({ ok: true, kind: "work_scope", week_start: body.week_start, drop: [], personal: 0, skipped: 0 });
       return ok({ ok: true, kind: "todo_radar", skipped: true, checked_at: null, partial: false });
     }
+    // 드라이브 연결 상태: 아직 아무 저장소도 연결하지 않은 계정(서버가 실제로 주는 모양). 빈 답은 '읽을 수 없는 상태'라 실패 줄이 된다.
+    if (p.endsWith("/functions/v1/cloud-files") && req.postDataJSON()?.action === "status") return ok({ ok: true, od: { connected: false }, gd: { connected: false } });
     if (p.endsWith("google-tasks")) {
       if(a==='create'){const body=req.postDataJSON(),d=createdTaskReply(body,{id:'home-created-'+tasks.length});tasks.push(d.task);links.push(...d.links.map(link=>({...link,google_task_id:d.task.id})));return ok(d)}
       if(a==='tasks')return ok({tasks:connected?tasks:[],needs_reconnect:!connected,pending_scope:'all'});

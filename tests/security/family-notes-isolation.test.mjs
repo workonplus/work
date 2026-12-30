@@ -67,6 +67,9 @@ const ALLOWED=new Set([
  // RLS-주인확인한번 ①(2026-12-20): 이 표 정책 3개를 같은 뜻으로 다시 만드는 파일과 짝(정책 정의만 다룸, 줄은 읽지 않음).
  'supabase/migrations/20261220070000_rls_owner_once_main.sql','docs/20261220070000_rls_owner_once_main.precheck.sql','docs/20261220070000_rls_owner_once_main.snapshot.sql',
  'docs/20261220070000_rls_owner_once_main.postcheck.sql','docs/20261220070000_rls_owner_once_main.rollback.sql',
+ // 요청 5420: 텔레그램 새 날 한 줄 읽기가 가족 방을 빼려고 '잊지 말기 줄이 있는 방인가'만 본다(글·내용은 읽지 않음, 주인 RLS 그대로).
+ 'supabase/migrations/20270119000000_tg_archive_day_lines.sql','docs/20270119000000_tg_archive_day_lines.precheck.sql',
+ 'docs/20270119000000_tg_archive_day_lines.postcheck.sql','tests/auth-handoff/tg-archive-lines-db.test.mjs',
 ]);
 const SKIP=new Set(['.git','node_modules','.claude']);
 function walk(dir,out=[]){
