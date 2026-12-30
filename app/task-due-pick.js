@@ -6,7 +6,7 @@
 // 가는 줄, [날짜 선택…](기기 날짜 달력) · [기한 없애기](기한이 있을 때만). 한 번 누르면 닫고 onPick(day)만 부른다
 // ('' = 기한 없음). 저장·알림·되돌리기는 부른 쪽(task-inline.js moveDue, google-tasks.js pickTaskDue)이 지금 길 그대로 한다.
 // 줄 글자·날짜는 task-due.mjs duePickRows 한 곳. 창을 열 때 줄 수는 처음부터 끝까지 같다(늦게 덧붙이는 줄 없음).
-import {createAnchoredMenu} from './anchored-menu.js';
+import {createAnchoredMenu, liveTrigger} from './anchored-menu.js';
 import {openBottomSheet, closeBottomSheet, sheetWide} from './bottom-sheet.js';
 import {duePickRows, monthDay} from './task-due.mjs';
 
@@ -31,6 +31,7 @@ function dropNative() { native?.remove(); native = null; }
 // 고르면(change) onPick, 달력을 그냥 닫으면(cancel) 아무것도 하지 않는다.
 function pickNative(anchor, {name, value, onPick}) {
   dropNative();
+  anchor = liveTrigger(anchor); // 창이 떠 있는 동안 다시 그려졌으면 같은 단추의 새 칸 옆에
   const input = document.createElement('input');
   input.type = 'date'; input.tabIndex = -1; input.className = 'task-due-native'; input.value = value || '';
   input.setAttribute('aria-label', `${name} 새 기한`); input.dataset.taskDueNative = '';
@@ -51,7 +52,10 @@ function act(button, open) {
 }
 
 export function openTaskDue(anchor, {name = '', value = '', onPick = () => {}} = {}) {
-  if (!anchor?.isConnected) return;
+  // 이슈 5497: 이 창 파일을 받는 동안 화면이 다시 그려지면(앞서 누른 줄의 저장 답 등) 누른 단추가 문서에서 떨어진다. 전에는 그때 말없이 열지 않아
+  // '눌렀는데 창이 안 뜸'이 되었다. ⋯ 메뉴와 같은 공용 liveTrigger로 같은 표시(data-*)의 새 단추를 찾아 연다. 줄이 사라졌으면 열지 않는다.
+  anchor = liveTrigger(anchor);
+  if (!anchor) return;
   closeTaskDue({focus:false});
   const open = ctx = {anchor, name, value, onPick};
   const html = duePickHtml({name, value});
@@ -64,7 +68,9 @@ export function openTaskDue(anchor, {name = '', value = '', onPick = () => {}} =
     return;
   }
   menu ||= createAnchoredMenu({id:'taskDueMenu', className:'task-inline-menu task-due-pick task-due-menu', label:'기한 바꾸기', historyKey:'kptuTaskDueMenu',
-    parent:dialogOf, key:() => 'due', boxWidth:240, render:() => duePickHtml(ctx || {}),
+    parent:dialogOf, key:() => 'due', boxWidth:240,
+    actDetached:true, // 연 뒤 화면이 다시 그려져도 고른 날을 버리지 않는다(저장은 onPick이 할 일 번호로 한다 — 폰 판과 같음)
+    render:() => duePickHtml(ctx || {}),
     onAction:button => { const was = ctx; act(button, was); },
     onClose:() => {}});
   anchor.setAttribute('aria-controls', 'taskDueMenu');

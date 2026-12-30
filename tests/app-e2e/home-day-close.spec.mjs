@@ -207,3 +207,25 @@ test('쓰던 한 줄은 한 장을 접었다 펼쳐도, 로그인 이어 가기 
  await entry.click();await expect(note).toHaveValue('가짜 쓰던 한 줄');
  expect(asks).toBe(before);
 });
+
+// 이슈 5497: 앞 줄의 저장 답이 늦게 와 홈이 다시 그려지면 누른 [기한 바꾸기] 단추가 새 단추로 바뀐다. 그 사이에도 누른 것이 버려지지 않아야 한다.
+// 시간을 재지 않고 답·모듈을 붙들어 차례를 정한다. ① 창 모듈이 오는 중에 다시 그림 → 그래도 창이 열린다. ② 창이 열린 뒤 다시 그림 → 고른 날이 저장된다.
+for(const width of [412,884,1280])for(const when of ['창을 받는 중','창이 열린 뒤'])test(`[기한 바꾸기]를 누른 뒤 홈이 다시 그려져도 창이 열리고 고른 날로 옮긴다 — ${when} ${width}`,async({page})=>{
+ await page.setViewportSize({width,height:width===412?900:800});
+ const s=server(page),early=when==='창을 받는 중';let freeSave,freeModule;
+ const save=new Promise(go=>{freeSave=go;}),module=new Promise(go=>{freeModule=go;});let asked=0;
+ await openHome(page,{features:FULL,now:NOW,beforeLoad:async()=>{await s.install();
+  await page.route('**/functions/v1/google-tasks**',async route=>{if(route.request().url().includes('action=update')&&route.request().postDataJSON().task_id==='t-b')await save;return route.fallback();});
+  await page.route(/\/app\/task-due-pick\.js/,async route=>{asked++;if(early)await module;return route.fallback();});}});
+ const {entry,sheet}=parts(page),pick=row(sheet,'홍보물 시안 검토').locator('[data-day-plan-move="pick"]'),day=page.locator('.task-due-pick .task-due-row').filter({hasText:'모레'});
+ await entry.click();
+ await row(sheet,'가상회사 답장').locator('[data-day-plan-move="none"]').click();await expect(row(sheet,'가상회사 답장')).toHaveCount(0);
+ const pressed=await pick.elementHandle();
+ await pick.click();await expect.poll(()=>asked).toBe(1);
+ if(!early)await expect(day).toBeVisible();
+ freeSave();await expect.poll(()=>pressed.evaluate(el=>el.isConnected)).toBe(false); // 늦은 답으로 홈이 다시 그려졌다
+ freeModule();
+ await day.click();
+ await expect(row(sheet,'홍보물 시안 검토')).toHaveCount(0);
+ await expect.poll(()=>s.updates.at(-1)).toEqual({id:'t-a',due:'2026-10-08'});
+});

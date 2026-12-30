@@ -123,6 +123,9 @@ for (const width of [1280, 412]) test(`메뉴 하나를 열어도 온 문서의 
   const box = await open(page, 'tasks', width);
   for (const view of ['meetings', 'note', 'reading', 'team']) { await openScreen(page, view); await calm(page, box); }
   const more = page.locator('.so-team-more:visible').first(); await expect(more).toBeVisible();
+  // 이슈 5496: PC는 조직 목록 오른쪽 상세를 목록 뒤에 이어 읽어 한 번에 그린다(연결 할 일 300줄, 약 2,600개). 읽기와 읽기 사이의 짧은 틈에도 calm이 참이 되어
+  // 그 첫 그리기가 메뉴를 재는 사이에 들면 메뉴 탓으로 셌다. 상세의 할 일 줄까지 다 그려진 화면에서 메뉴만 잰다(폰은 상세 칸이 없다).
+  if (width === 1280) { await expect(page.locator('#wdDetailPane #wdTaskBody .gt-row').first()).toBeVisible(); await calm(page, box); }
   await more.evaluate(el => el.click()); await expect(page.locator('#soTeamMenu')).toBeVisible(); await calm(page, box); await page.keyboard.press('Escape'); await expect(page.locator('#soTeamMenu')).toBeHidden(); // 메뉴 부품·모양 파일을 처음 받는 때는 뺀다
   const all = await page.evaluate(() => document.querySelectorAll('*').length); expect(all).toBeGreaterThan(3000);
   const cdp = await page.context().newCDPSession(page), events = []; cdp.on('Tracing.dataCollected', d => events.push(...d.value));

@@ -78,3 +78,33 @@ test('group_order: 묶기 칩 순서 — 기본은 [폴더] 맨 앞, 일부만 �
   assert.deepEqual(serializeView({groupBy:'folder',groupOrder:['folder','month']}),{group_by:'folder',group_order:['folder','month']});
   assert.equal(serializeView({groupOrder:['files']}),null);
 });
+
+// 화면을 떠날 때: 0.4초 모으는 중인 고른 값을 바로 보낸다(전에는 새로 고침·닫기에 잃었다).
+function saverHarness({answers=[],build}={}){
+  const on={},doc={visibilityState:'visible',addEventListener:(t,f)=>{on[t]=f}},win={document:doc,addEventListener:(t,f)=>{on[t]=f}},sent=[],kept=[],rejected=[];
+  let group='project';
+  const saver=m.createViewSaver({win,delay:20,build:build||(()=>({next:{groupBy:group,groupOrder:['month']},previous:{groupBy:'project'}})),remember:v=>kept.push(v),rejected:n=>rejected.push(n),
+    save:async(view,_rt,how)=>{sent.push({view,how});const a=answers.shift();return typeof a==='function'?a():a||{status:'ok'}}});
+  return {saver,sent,kept,rejected,choose:g=>{group=g;saver.touch('groupBy')},leave:()=>on.pagehide(),hide:()=>{doc.visibilityState='hidden';on.visibilitychange();doc.visibilityState='visible'}};
+}
+const pause=ms=>new Promise(r=>setTimeout(r,ms));
+test('createViewSaver: 모아서 한 번, 떠나거나 가려지면 바로(keepalive) 한 번만',async()=>{
+  const a=saverHarness();a.choose('month');a.choose('category');assert.equal(a.sent.length,0);await pause(40);
+  assert.deepEqual(a.sent.map(x=>x.view.groupBy),['category']);
+  a.choose('month');a.leave();assert.equal(a.sent.length,2,'기다리지 않고 바로');assert.deepEqual(a.sent[1].how,{keepalive:true,refreshSession:false});
+  await pause(40);assert.equal(a.sent.length,2,'모으던 것이 또 가지 않는다');
+  a.leave();a.hide();assert.equal(a.sent.length,2,'기다리던 것이 없으면 보내지 않는다');
+  a.choose('project');a.hide();assert.equal(a.sent.length,3);
+});
+test('createViewSaver: 앞 저장이 아직 도는 중에 떠나도 바로 보내고, 떠나며 보낸 것이 실패하면 다음 저장 때 다시 간다',async()=>{
+  let free;const a=saverHarness({answers:[()=>new Promise(r=>{free=()=>r({status:'ok'})}),{status:'error'}]});
+  a.choose('month');await pause(40);assert.equal(a.sent.length,1);
+  a.choose('category');a.leave();assert.equal(a.sent.length,2);free();await a.saver.settled();
+  assert.deepEqual([...a.saver.pending],['groupBy']);a.saver.flush();await a.saver.settled();assert.equal(a.sent.length,3);assert.equal(a.saver.pending.size,0);
+  const wait=saverHarness({build:()=>null});wait.saver.touch('groupBy');wait.leave();assert.equal(wait.sent.length,0);assert.equal(wait.saver.pending.size,1,'아직 보낼 수 없으면 버리지 않는다');
+});
+test('createViewSaver: 적용 전 서버(400)는 그 칸만 빼고, 폴더는 앞서 기억한 묶기로 다시 보낸다',async()=>{
+  const a=saverHarness({answers:[{status:'pending'},{status:'pending'},{status:'ok'}]});a.choose('folder');a.saver.flush();await a.saver.settled();
+  assert.deepEqual(a.sent.map(x=>x.view),[{groupBy:'folder',groupOrder:['month']},{groupBy:'folder'},{groupBy:'project'}]);
+  assert.deepEqual(a.rejected,['order']);assert.deepEqual(a.kept.at(-1),{groupBy:'project'});
+});

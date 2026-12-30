@@ -93,18 +93,35 @@ test('[삭제]: 그사이 노트가 바뀌면 NOTE_CHANGED, Drive는 건드리�
   assert.equal(h.calls.drive.length, 0);
 });
 
-test('[삭제]: 다른 줄(휴지통 노트 포함·할 일·자료)이 같은 파일을 쓰거나 확인을 못 하면 Drive는 그대로(kept)', async () => {
+test('[삭제]: 다른 줄(휴지통 노트 포함·할 일·자료)이 같은 파일을 쓰면 Drive는 그대로(kept)', async () => {
   for (const refs of [{ app_notes: [{ id: 'n' }] }, { app_task_attachments: [{ drive_file_id: 'f1' }] }, { app_documents: [{ id: 'd' }] }]) {
     const h = harness({ refs });
     const r = await trashFile(req('trash-file'), h.deps);
     assert.equal(r.drive, 'kept'); assert.equal(h.calls.drive.length, 0);
     assert.deepEqual(h.state.notes[0].attachments.map((a) => a.drive_file_id), ['f2']);
   }
+});
+
+test('[삭제]: 다른 곳에서 쓰는지 확인을 못 하면(통신·서버 오류) 쓰는 파일이라고 하지 않고 REFERENCE_UNKNOWN — 떼지도 지우지도 않아 다시 할 수 있다', async () => {
   for (const o of [{ refThrows: true }, { taskRefThrows: true }, { refs: { app_task_attachments: {} } }]) {
     const h = harness(o);
-    assert.equal((await trashFile(req('trash-file'), h.deps)).drive, 'kept');
-    assert.equal(h.calls.drive.length, 0);
+    await assert.rejects(trashFile(req('trash-file'), h.deps), (e) => e.code === 'REFERENCE_UNKNOWN' && /확인하지 못해 삭제하지 않았어요/.test(e.message));
+    assert.equal(h.calls.drive.length, 0); assert.ok(!h.calls.user.some((c) => c.method === 'PATCH'));
+    assert.deepEqual(h.state.notes[0].attachments.map((a) => a.drive_file_id), ['f1', 'f2']);
   }
+  // 지우려는 노트 자신은 '다른 곳'으로 세지 않는다(떼기 전에 묻기 때문).
+  const own = harness(); await trashFile(req('trash-file'), own.deps);
+  assert.ok(own.calls.ref.some((p) => p.startsWith('app_notes?') && p.includes(`id=neq.${NOTE}`)));
+  const task = taskHarness(); task.deps.refDb = async () => { throw new Error('net'); };
+  await assert.rejects(trashFile(treq('trash-file'), task.deps), (e) => e.code === 'REFERENCE_UNKNOWN');
+  assert.equal(task.calls.drive.length, 0);
+  // 서버는 409(아무것도 바꾸지 않고 거절)로 답하고, 화면은 그 글을 실패로 보인다('빼기만 했어요'라고 하지 않는다).
+  const src = readFileSync(new URL('../supabase/functions/document-actions/index.ts', import.meta.url), 'utf8');
+  assert.match(src, /code === 'NOTE_CHANGED' \|\| code === 'REFERENCE_UNKNOWN' \? 409/);
+  const said = [], text = '다른 곳에서도 쓰는 파일인지 확인하지 못해 삭제하지 않았어요. 다시 시도해 주세요.';
+  const rt = fakeRt([Object.assign(new Error(text), { status: 409 })]);
+  assert.deepEqual(await deleteAttachment(spec, { rt, ask: async () => true, toast: (t) => said.push(t) }), { status: 'failed', message: text });
+  assert.deepEqual(said, []);
 });
 
 test('[삭제]: 이 앱이 만든 내 파일이 아니면 휴지통에 보내지 않고 빼기만(not_ours), Drive 실패도 떼기는 유지', async () => {

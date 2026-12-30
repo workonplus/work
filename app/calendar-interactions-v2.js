@@ -2,7 +2,7 @@ import {waitInlineHtml as ciWaitHtml} from './wait-state.js'; // UI-기다림표
 import {holdToast as kptuHoldToast,askConfirm as ciAskConfirm} from './small-notice.js'; // UI-작은알림자리: #toast도 위쪽·2초·올려 두면 멈춤(시계 하나)
 import './enter-save.js'; // UI-엔터저장: shared Enter-to-save rule for the data-enter-save roots below
 import {seoulInputValue,seoulDateKey,seoulClock,seoulDayStart,addSeoulDays,toSeoulISO} from './meeting-time.js';
-import {linkEventEnd,normalizeTime,paintTimeHint} from './time-input.js';
+import {linkEventEnd,normalizeTime,paintTimeHint,shiftedEnd} from './time-input.js';
 import {googleSaveFailure,unknownRetryText,addressConfirmedText,calendarName,logSaveDetail} from './calendar-save-notice.js';
 import {updateBody,createBody,same as ciSameTimes} from './calendar-drag-model.js';
 import {clickSlot,allDaySlot,dateSlot,minuteAtY} from './calendar-create-slot.js';
@@ -56,11 +56,40 @@ let ciGoogleGoneSeq=-1;
 // 누른 것이 말없이 버려지지 않게 한다(눌리는 모양인데 아무 일도 안 하는 버튼을 두지 않는다).
 function ciLockEventActions(off){for(const id of ['#ciGoogleDelete','#ciGoogleReport'])document.querySelector(id).disabled=off}
 function ciGoneEvent(eventId,calendarId){ciGoogleGoneSeq=ciGoogleOpenSeq;ciStatus('#ciGoogleStatus','삭제된 항목입니다. 다른 곳에서 삭제돼 목록에서 뺐습니다.',true);document.querySelector('#ciGoogleSave').disabled=true;ciLockEventActions(true);window.KPTUCalendarPersistence?.forget?.(eventId,calendarId)}
+// 일정 창의 칸 채우기는 여기 한 곳. 창을 열 때 한 번(달력이 이미 아는 일정이면 그 값, 모르면 빈칸 — 앞 일정의 값을 남기지 않는다), 자세한 값을 읽어 온 뒤 한 번.
+// ciFilled = 창이 채워 둔 값. 지금 값이 이것과 다른 칸은 읽는 사이 사용자가 만진 칸이라 읽어 온 값으로 덮지 않고, 읽어 온 값은 '바뀌지 않음'의 기준으로만 남긴다
+// (그래야 저장·'저장하지 않고 닫을까요' 물음이 그 수정을 안다).
+let ciFilled=null;
+const CI_DRAFT_IDS=['ciGoogleCalendar','ciGoogleTitle','ciGoogleMemo','ciGoogleLocation','ciGoogleStartDate','ciGoogleStartTime','ciGoogleEndDate','ciGoogleEndTime'];
+function ciValuesOf(e){
+  const text=v=>String(v||'').replace(/\r\n?/g,'\n'),line=v=>text(v).replace(/\n/g,''),s=e&&!e.allDay?ciParts(e.start):{date:e?.start||'',time:''},en=e&&!e.allDay?ciParts(e.end):{date:e?ciMinusDay(e.end):'',time:''}; // 칸이 실제로 갖는 글 모양(한 줄 칸은 줄바꿈 없음)으로
+  return {ciGoogleTitle:line(e?.title),ciGoogleMemo:text(e?.description),ciGoogleLocation:line(e?.location),ciGoogleAllDay:!!e?.allDay,ciGoogleStartDate:s.date,ciGoogleStartTime:s.time,ciGoogleEndDate:en.date,ciGoogleEndTime:en.time};
+}
+function ciFill(e,{opening=false}={}){
+  const el=id=>document.getElementById(id),next=ciValuesOf(e),was=opening?null:ciFilled,at=id=>id==='ciGoogleAllDay'?'checked':'value',kept=[];
+  for(const [id,value] of Object.entries(next)){const box=el(id),key=at(id);if(was&&box[key]!==was[id]){kept.push(id);continue}if(box[key]!==value)box[key]=value;if(key==='value'&&id.endsWith('Time'))paintTimeHint(box,false)}
+  // 때를 모르는 채 연 창에서 시작만 고쳤으면 끝은 읽어 온 일정의 길이대로 따라간다(직접 정한 끝은 그대로).
+  if(was&&!was.ciGoogleStartDate&&!next.ciGoogleAllDay&&!ciEndLink.touched()&&kept.some(id=>id.startsWith('ciGoogleStart'))){
+    const time=normalizeTime(el('ciGoogleStartTime').value);
+    if(time&&el('ciGoogleStartDate').value){const end=shiftedEnd(el('ciGoogleStartDate').value,time,Date.parse(e.end)-Date.parse(e.start));el('ciGoogleEndDate').value=end.date;el('ciGoogleEndTime').value=end.time}
+  }
+  ciEndLink.reset({touched:!!e});ciToggleGoogleTime();
+  document.querySelector('#ciGoogleHero').textContent=e?.title||'일정 수정';
+  const colors=window.KPTUCalendarColors,picked=was&&colors?.value?.('#ciGoogleColor')?.touched;
+  if(!picked)colors?.render?.('#ciGoogleColor',{value:ciGoogleDisplayColor(e),colorId:e?.colorId||null,touched:false,label:'Google 일정 색상'});
+  ciFilled={...next,color:picked?was.color:colors?.value?.('#ciGoogleColor')};
+}
+// 담당조직·사업영역 줄도 같다: 열 때는 달력이 아는 담당조직(사업영역은 읽은 뒤에 고를 수 있다), 읽은 뒤에는 그사이 고른 담당조직을 지킨다.
+function ciFillPicks(orgs,areas,{opening=false}={}){
+  const key=ids=>JSON.stringify([...new Set(ids||[])].sort()),now=window.__KPTU_SELECTED_GOOGLE_EDIT_ORGS__?.(),mine=!opening&&ciPicksFilled()&&now&&key(now)!==key(window.__KPTU_GOOGLE_EDIT_ORGS_PENDING__);
+  window.__KPTU_GOOGLE_EDIT_ORGS_PENDING__=[...orgs];window.__KPTU_GOOGLE_EDIT_AREAS_PENDING__=areas;
+  window.__KPTU_EDIT_GOOGLE_ORGS__?.(mine?now:orgs,{areas});
+}
 async function ciOpenGoogle(eventId,calendarId,{fresh=false,fallback=null}={}){
   const seq=++ciGoogleOpenSeq,owner=window.KPTURuntime?.session?.read?.()?.user?.id,epoch=ciRuntime().session.epoch();ciSaveRequest=null;ciGoogleSavePending=false;const pending=ciPendingWrites.get(ciUncertainKey(eventId,calendarId));
   ciGoogleOwner=owner;
   const active=()=>seq===ciGoogleOpenSeq&&epoch===ciRuntime().session.epoch()&&owner===window.KPTURuntime?.session?.read?.()?.user?.id&&!document.querySelector('#ciGoogleModal').classList.contains('hidden');
-  ciInject();ciGoogleCurrent=null;ciLoadedDraft=null;ciPaintPlan(null);ciFiles?.hide();const repeatHost=document.querySelector('#ciGoogleRepeat'),listed=ciFindEvent(eventId,calendarId),repeatHold=()=>{const h=ciRepeatNow?.seriesHold(eventId,listed,window.__KPTU_GOOGLE_EVENTS__);ciRepeat?.wait(h);repeatHost.toggleAttribute('data-hold',h?h.hold:!!listed?.recurring)},repeatReady=ciRepeatLoad().then(mod=>{if(ciRepeat)return;ciRepeat=mod.mountRepeat(repeatHost,{startDate:()=>document.querySelector('#ciGoogleStartDate').value});repeatHold()}).catch(()=>{});repeatHold();ciOpen('#ciGoogleModal');void ciShowLinks(eventId,calendarId,active);ciWait('#ciGoogleStatus');
+  ciInject();ciGoogleCurrent=null;ciLoadedDraft=null;ciGoogleAreaRows=null;ciPaintPlan(null);ciFiles?.hide();const repeatHost=document.querySelector('#ciGoogleRepeat'),listed=ciFindEvent(eventId,calendarId),known=listed||fallback,repeatHold=()=>{const h=ciRepeatNow?.seriesHold(eventId,listed,window.__KPTU_GOOGLE_EVENTS__);ciRepeat?.wait(h);repeatHost.toggleAttribute('data-hold',h?h.hold:!!listed?.recurring)},repeatReady=ciRepeatLoad().then(mod=>{if(ciRepeat)return;ciRepeat=mod.mountRepeat(repeatHost,{startDate:()=>document.querySelector('#ciGoogleStartDate').value});repeatHold()}).catch(()=>{});ciFill(known,{opening:true});ciFillPicks(known?.organizationIds||[],null,{opening:true});repeatHold();ciOpen('#ciGoogleModal');void ciShowLinks(eventId,calendarId,active);ciWait('#ciGoogleStatus');
   const save=document.querySelector('#ciGoogleSave');save.disabled=true;save.textContent='변경사항 저장';save.removeAttribute('aria-busy');ciLockEventActions(true);document.querySelector('#ciGoogleCalendar').disabled=true;
   try{
     ciRuntime();if(!owner)throw new Error('로그인이 필요합니다.');
@@ -80,24 +109,20 @@ async function ciOpenGoogle(eventId,calendarId,{fresh=false,fallback=null}={}){
     ciFiles?.show(e); // CAL-일정첨부: 이 일정의 첨부(서버가 files 칸을 답할 때만 칸이 보인다)
     ciPaintPlan(e);void loadReportPlans().then(()=>{if(!active()||ciGoogleCurrent!==e)return;ciPaintPlan(e);if(!readFailed)void syncEventCopy(e).catch(()=>{})}).catch(()=>{});
     ciPopulateGoogleCalendars(e);
-    document.querySelector('#ciGoogleTitle').value=e.title||'';document.querySelector('#ciGoogleHero').textContent=e.title||'일정 수정';document.querySelector('#ciGoogleMemo').value=e.description||'';document.querySelector('#ciGoogleLocation').value=e.location||'';document.querySelector('#ciGoogleAllDay').checked=!!e.allDay;
-    if(e.allDay){document.querySelector('#ciGoogleStartDate').value=e.start;document.querySelector('#ciGoogleEndDate').value=ciMinusDay(e.end)}
-    else{const s=ciParts(e.start),en=ciParts(e.end);document.querySelector('#ciGoogleStartDate').value=s.date;document.querySelector('#ciGoogleStartTime').value=s.time;document.querySelector('#ciGoogleEndDate').value=en.date;document.querySelector('#ciGoogleEndTime').value=en.time}
-    ['#ciGoogleStartTime','#ciGoogleEndTime'].forEach(id=>paintTimeHint(document.querySelector(id),false));ciEndLink.reset({touched:true});
+    ciFill(e);ciFilled.ciGoogleCalendar=document.querySelector('#ciGoogleCalendar').value;
     // 반복 칸(묶음째 수정할 수 없으면 보이기만). 아직 받는 중이면 아래에서 — 제목·시간 칸은 기다리지 않고 바로 채워 그사이 고친 글을 덮지 않는다.
-    const repeatShown=!!ciRepeat,showRepeat=()=>ciRepeat?.show(e,seriesReady(e)&&(!e.recurring||ciWhole(e)));if(repeatShown)showRepeat();
-    window.KPTUCalendarColors?.render?.('#ciGoogleColor',{value:ciGoogleDisplayColor(e),colorId:e.colorId||null,touched:false,label:'Google 일정 색상'});
+    const repeatShown=!!ciRepeat,showRepeat=()=>{ciRepeat?.show(e,seriesReady(e)&&(!e.recurring||ciWhole(e)));ciFilled.repeat=ciRepeat?.draft()};if(repeatShown)showRepeat();
     // CAL-일정사업영역: 이 일정에 걸린 사업영역(주요 일정 행)을 읽는다. 읽지 못하면(null) 사업영역 줄만 누를 수 없고 저장은 사업영역을 건드리지 않는다.
     ciGoogleAreaRows=null;const areaRead=eventAreaRows(e.id,ciRuntime(),{expectedSessionEpoch:epoch,seriesId:e.recurringEventId}).catch(()=>null);
-    ciToggleGoogleTime();window.__KPTU_GOOGLE_EDIT_ORGS_PENDING__=e.organizationIds||[];window.__KPTU_GOOGLE_EDIT_AREAS_PENDING__=null;
     if(window.__KPTU_SUBORGANIZATIONS_READY__)await window.__KPTU_SUBORGANIZATIONS_READY__;
     const areaRows=await areaRead;await repeatReady;
     if(!active())return;
     if(!repeatShown)showRepeat();
-    ciGoogleAreaRows=areaRows;const areaIds=areaRows?[...new Set(areaRows.map(x=>x.project_id))]:null;window.__KPTU_GOOGLE_EDIT_AREAS_PENDING__=areaIds;
-    window.__KPTU_EDIT_GOOGLE_ORGS__?.(e.organizationIds||[],{areas:areaIds});if(pending){ciWait('#ciGoogleStatus');await pending.done;if(!active())return;}if(confirmed){ciWait('#ciGoogleStatus');const r=await confirmed;if(!active())return;if(r==='gone'){ciGoneEvent(eventId,calendarId);return}}if(ciGoogleGoneSeq===seq)return {seq,readFailed};ciGoogleReadySeq=seq;ciStatus('#ciGoogleStatus','');document.querySelector('#ciGoogleSave').disabled=ciGoogleSavePending;ciLockEventActions(ciGoogleSavePending);
+    ciGoogleAreaRows=areaRows;const areaIds=areaRows?[...new Set(areaRows.map(x=>x.project_id))]:null;
+    ciFillPicks(e.organizationIds||[],areaIds);if(pending){ciWait('#ciGoogleStatus');await pending.done;if(!active())return;}if(confirmed){ciWait('#ciGoogleStatus');const r=await confirmed;if(!active())return;if(r==='gone'){ciGoneEvent(eventId,calendarId);return}}if(ciGoogleGoneSeq===seq)return {seq,readFailed};ciGoogleReadySeq=seq;ciStatus('#ciGoogleStatus','');document.querySelector('#ciGoogleSave').disabled=ciGoogleSavePending;ciLockEventActions(ciGoogleSavePending);
     if(ciLinkMe?.ref===e.id&&e.calendarId)ciLinkMe.calendar=e.calendarId;
-    ciLoadedDraft=ciDraft(false); // LINK: 칸이 다 채워진 뒤의 값이 '바뀌지 않음'의 기준
+    ciFilled.color??=window.KPTUCalendarColors?.value?.('#ciGoogleColor'); // 색 칸 모듈이 늦게 왔으면 지금 값이 기준
+    ciLoadedDraft=ciDraft(false,ciFilled); // LINK: 읽어 온 값(채운 값)이 '바뀌지 않음'의 기준 — 읽는 사이 고친 것도 바뀐 것이다
     return {seq,readFailed};
   }catch(e){if(active())ciStatus('#ciGoogleStatus',e.message||String(e),true)}
 }
@@ -125,7 +150,10 @@ function ciUnsaved(){
   if(!ciGoogleCurrent||ciLoadedDraft===null||(ciDraft(false)===ciLoadedDraft&&!ciPicksChanged(ciGoogleCurrent)))return false;
   ciStatus('#ciGoogleStatus','수정한 내용을 먼저 저장해 주세요.',true);return true;
 }
-function ciDraft(picks=true){return JSON.stringify([...['ciGoogleCalendar','ciGoogleTitle','ciGoogleMemo','ciGoogleLocation','ciGoogleStartDate','ciGoogleStartTime','ciGoogleEndDate','ciGoogleEndTime'].map(id=>document.getElementById(id).value),document.getElementById('ciGoogleAllDay').checked,window.KPTUCalendarColors?.value?.('#ciGoogleColor'),ciRepeat?.draft(),...(picks?[ciPicks()]:[])])}
+function ciDraft(picks=true,base=null){
+  const now=base||{...Object.fromEntries(CI_DRAFT_IDS.map(id=>[id,document.getElementById(id).value])),ciGoogleAllDay:document.getElementById('ciGoogleAllDay').checked,color:window.KPTUCalendarColors?.value?.('#ciGoogleColor'),repeat:ciRepeat?.draft()};
+  return JSON.stringify([...CI_DRAFT_IDS,'ciGoogleAllDay','color','repeat'].map(k=>now[k]).concat(picks?[ciPicks()]:[]));
+}
 // 이 일정의 담당조직·사업영역. 고르는 칸(suborganizations.js)은 창보다 늦게 올 수 있다: 이 일정으로 채우기 전에는 읽어 온 값이 곧 고른 값이다
 // (늦게 채워진 것을 '저장 누른 뒤 고친 것'으로 보거나, 비어 있거나 앞 일정 것인 칸을 저장하지 않게 — 이슈 5490번).
 const ciPicksFilled=()=>window.__KPTU_GOOGLE_EDIT_ORGS_FILLED__===window.__KPTU_GOOGLE_EDIT_ORGS_PENDING__;
