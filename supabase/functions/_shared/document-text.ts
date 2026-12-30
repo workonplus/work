@@ -18,7 +18,7 @@
 // 원본 Drive 파일은 읽기만 한다(이름·위치·내용 변경 없음, ⑦). 실패는 던지지 않고 {text:'', reason}으로 돌려준다.
 
 import { createDriveOcr, OCR_MAX_BYTES, OcrError, ocrMarkers } from "./drive-ocr.ts";
-import { sweepTextTemps } from "./text-temp-sweep.mjs";
+import { sweepTextTemps, TEXT_TEMP_NAME } from "./text-temp-sweep.mjs";
 import { HWP_SLICE_IN, HWP_SLICE_OUT, HwpTextError, hwpPreview, hwpRead, hwpxRead, sliceTotal } from "./hwp-text.mjs";
 
 // 사진 OCR 임시 문서 표시의 note·workspace 칸 값(바구니 기록 ID와 겹치지 않아 바구니 되찾기가 이 문서를 잡지 않는다).
@@ -42,7 +42,7 @@ export const EXPORT_MAX_BYTES = 1024 * 1024;
 // 저장 상한 DOCUMENT_TEXT_CHARS와 기존 document-text 동작은 그대로다(raw를 주지 않으면 지금과 같음).
 export const RAW_EXPORT_MAX_BYTES = 4 * 1024 * 1024;
 export const CONVERT_MAX_BYTES = 50 * 1024 * 1024;
-export const TEMP_NAME = "Web2 글자 읽기 임시";
+export const TEMP_NAME = TEXT_TEMP_NAME; // 이름은 text-temp-sweep.mjs 한 곳
 export const PHOTO_MAX_BYTES = OCR_MAX_BYTES;
 export const PHOTO_READ_MS = 60000;
 export const PHOTO_CLEANUP_MS = 30000;

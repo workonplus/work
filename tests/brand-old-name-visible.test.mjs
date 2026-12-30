@@ -6,6 +6,9 @@ import assert from 'node:assert/strict';
 import {readdirSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import test from 'node:test';
+import {NAME} from '../app/brand/faces.mjs';
+import {hiddenReason} from '../supabase/functions/_shared/drive-hidden-files.mjs';
+import {TEXT_TEMP_NAME} from '../supabase/functions/_shared/text-temp-sweep.mjs';
 
 const root = new URL('../', import.meta.url).pathname;
 const read = p => readFileSync(join(root, p), 'utf8');
@@ -19,14 +22,13 @@ const stripComments = s => s.replace(/\/\*[\s\S]*?\*\//g, m => m.replace(/[^\n]/
 const literals = s => [...stripComments(s).matchAll(/'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`/g)].map(m => m[0]);
 
 // 서버(Edge 함수) 글자 중 옛 이름이 남아도 되는 것: [파일, 글자 조각, 까닭].
-const OLD_FOLDER = '이미 사용자 드라이브·원드라이브에 있는 옛 폴더 이름(찾기·이름 맞추기용 데이터 값). 새로 만드는 이름은 WORK ON+';
+const OLD_FOLDER = '이미 사용자 드라이브·원드라이브에 있는 옛 폴더 이름(찾기·이름 맞추기용 데이터 값). 새로 만드는 이름은 복둥닷컴';
 const SERVER_ALLOW = [
   ['supabase/functions/_shared/brand-folders.mjs', '', OLD_FOLDER],
   ['supabase/functions/_shared/hwp-edit.ts', '편집 백업', OLD_FOLDER],
   ['supabase/functions/onedrive-photos/graph.ts', '휴지통', OLD_FOLDER],
   ['supabase/functions/_shared/drive-hidden-files.mjs', 'Web2 요청함', '이미 있는 옛 문서 이름을 목록에서 숨기는 비교 값'],
-  ['supabase/functions/_shared/document-text.ts', 'Web2 글자 읽기 임시', '글자 읽기 뒤 바로 지우는 임시 파일 이름(text-temp-sweep.mjs가 같은 이름으로 찾아 지움)'],
-  ['supabase/functions/_shared/text-temp-sweep.mjs', 'Web2 글자 읽기 임시', '임시 파일을 찾아 지우는 비교 값(document-text.ts와 같은 값)'],
+  ['supabase/functions/_shared/drive-hidden-files.mjs', '^(?:Web2|${APP_NAME}) ', '이미 드라이브에 있는 옛 이름 임시 문서를 알아보고 숨기는 비교 값'],
   ['supabase/functions/_shared/now-detail-build.ts', 'Web2OutsideFeed', '바깥 사이트에 보내는 수집기 이름(HTTP User-Agent·robots 이름)'],
   ['supabase/functions/outside-feed/handler.ts', 'Web2OutsideFeed', '바깥 사이트에 보내는 수집기 이름(HTTP User-Agent·robots 이름)'],
   ['supabase/functions/news-feed/handler.ts', 'Web2NewsFeed', '바깥 사이트에 보내는 수집기 이름(HTTP User-Agent·robots 이름)'],
@@ -36,7 +38,6 @@ const SERVER_ALLOW = [
   // 화면(app/ledger-auto-model.mjs web2SourceLabel)이 그 머리를 떼고 읽는 약속 값이라 그대로 둔다.
   ['supabase/functions/ai-assist/ledger-auto.ts', '`Web2 ${', '원장 기록 제목 머리(원장은 사용자 화면에 없음, AGENTS.md 2절 — 화면이 이 머리를 떼고 읽는 약속 값)'],
   ['supabase/functions/ai-assist/ledger-candidates.ts', '`Web2 ${', '원장 기록 제목 머리(원장은 사용자 화면에 없음, AGENTS.md 2절 — 화면이 이 머리를 떼고 읽는 약속 값)'],
-  ['supabase/functions/push-notifications/index.ts', 'Web2 notifications are retired', '은퇴한 함수의 개발자용 오류(부르는 화면 없음)'],
 ];
 
 test('서버(Edge 함수) 글자에는 옛 앱 이름이 없다(허용 표의 식별자·데이터 값만 예외)', () => {
@@ -61,14 +62,12 @@ const PREV_ALLOW = [
   ['supabase/functions/note-import/handler.ts', 'WorkOnPlusReader', '바깥 사이트에 보내는 읽기 도구 이름(HTTP User-Agent·robots 이름 — 사이트가 이 이름으로 허용했을 수 있다)'],
   ['supabase/functions/arsenal-photo/handler.ts', 'WorkOnPlusReader', '바깥 사이트에 보내는 읽기 도구 이름(HTTP User-Agent·robots 이름)'],
 ];
-// #5424 ①이 들어가면 없어지는 글자(원드라이브 휴지통 이름 어긋남 검사). 있든 없든 통과한다.
-const PREV_ALLOW_UNTIL_READ_PR = [['supabase/functions/onedrive-photos/graph.ts', '.WORK ON+ 휴지통']];
 test('서버·Worker 글자에는 직전 이름(WORK ON+ 등)도 없다(폴더 이름 기준·옛 주소 안내만 예외)', () => {
   const bad = [];
   for (const file of [...files('supabase/functions', /\.(?:ts|mjs|js)$/), ...files('cloudflare', /\.(?:mjs|js)$/)]) {
     for (const text of literals(read(file))) {
       if (!PREV_NAME.test(text)) continue;
-      if (![...PREV_ALLOW, ...PREV_ALLOW_UNTIL_READ_PR].some(([f, part]) => f === file && text.includes(part))) bad.push(`${file}: ${text.slice(0, 120)}`);
+      if (!PREV_ALLOW.some(([f, part]) => f === file && text.includes(part))) bad.push(`${file}: ${text.slice(0, 120)}`);
     }
   }
   assert.deepEqual(bad, []);
@@ -93,6 +92,42 @@ test('개인 공개 페이지(personal/)에도 옛 앱 이름이 없다', () => 
     if (OLD_NAME.test(shown) || PREV_NAME.test(shown)) bad.push(p);
   }
   assert.deepEqual(bad, []);
+});
+
+// 요청 #5424(2026-12-30 사용자 결정 '모든 곳'): 위 두 시험은 따옴표 글자만 보아 템플릿 안에 든 템플릿(예: 드라이브 임시 문서 이름)을 놓쳤다.
+// 여기서는 주석을 뺀 줄 전체를 본다. 코드 이름(runAskWeb2·isWeb2Route 등)과 소문자 식별자(web2_*)는 글자가 아니라서 걸리지 않는다.
+const ANY_OLD = /(?<![A-Za-z_])Web\s?2(?![A-Za-z_])|웹\s?2|노조\+|노조\s?플러스|노동조합\s?\+|WORK\s?ON\s?(?:\+|PLUS)|WORK ON(?![A-Za-z_])|(?<![A-Za-z_])WO\+|워크\s?온/;
+const codeLines = (p, s) => stripComments(s).split('\n').filter(l => !/^\s*(?:\*|#)/.test(l) || /\.md$/.test(p));
+const LINE_ALLOW = [
+  ['supabase/functions/_shared/brand-folders.mjs', /BRANDS = |ROOT_OLD_NAMES = |driveKind\(|휴지통'|APP_NAMES = /, OLD_FOLDER],
+  ['supabase/functions/_shared/hwp-edit.ts', /BACKUP_FOLDER = "/, OLD_FOLDER],
+  ['supabase/functions/onedrive-photos/graph.ts', /TRASH_NAME = "/, OLD_FOLDER],
+  ['supabase/functions/_shared/drive-hidden-files.mjs', /APP_TEMP_NAME_RE = |OPS_DOC_NAMES = /, '이미 드라이브에 있는 옛 이름 문서를 숨기는 비교 값'],
+  ['supabase/functions/ai-assist/ledger-auto.ts', /`Web2 \$\{/, '저장된 원장 제목 머리와 같은 모양(화면이 떼고 읽는 약속 값)'],
+  ['supabase/functions/ai-assist/ledger-candidates.ts', /`Web2 \$\{/, '저장된 원장 제목 머리와 같은 모양(화면이 떼고 읽는 약속 값)'],
+  ['supabase/functions/document-actions/index.ts', /X-Web2-Hwp/, 'HTTP 응답 머리글 이름(app/hwp-drive.js와 약속한 값)'],
+  ['cloudflare/bokdoong-router.mjs', /WORK ON\+는 이름이|노동조합\+는 노조/, '옛 주소로 온 사람에게 이름이 바뀌었다고 알리는 안내'],
+];
+test('서버·Worker·수집 스크립트·스토어 글의 어느 줄에도 옛 이름이 없다(까닭을 적은 자리만 예외)', () => {
+  const list = [...files('supabase/functions', /(?<!\.test)\.(?:ts|mjs|js)$/), ...files('cloudflare', /\.(?:mjs|js)$/), ...files('docs/ops', /\.gs$/), ...files('docs/store', /\.md$/)];
+  const bad = [], used = new Set();
+  for (const file of list) for (const line of codeLines(file, read(file))) {
+    if (!ANY_OLD.test(line)) continue;
+    const ok = LINE_ALLOW.find(([f, re]) => f === file && re.test(line));
+    if (ok) used.add(ok); else bad.push(`${file}: ${line.trim().slice(0, 140)}`);
+  }
+  assert.deepEqual(bad, []);
+  assert.deepEqual(LINE_ALLOW.filter(a => !used.has(a)).map(a => a[0]), [], '쓰이지 않는 예외는 목록에서 뺀다');
+});
+
+test('드라이브 임시 문서는 새 이름으로 만들고, 옛 이름도 알아보고 숨긴다', () => {
+  assert.equal(TEXT_TEMP_NAME, `${NAME} 글자 읽기 임시`);
+  assert.match(read('supabase/functions/_shared/document-text.ts'), /export const TEMP_NAME = TEXT_TEMP_NAME;/);
+  assert.match(read('supabase/functions/_shared/drive-ocr.ts'), /name: `\$\{APP_NAME\} OCR \$\{markers\.attempt\}`/);
+  for (const brand of ['Web2', NAME]) {
+    for (const name of [`${brand} 글자 읽기 임시`, `${brand} OCR 1234`, `${brand} 요청함`]) assert.equal(hiddenReason({name}), 'app', name);
+    for (const name of [`${brand} OCRX`, `${brand} 요청함 정리 메모`, `회의 ${brand} OCR 1`]) assert.equal(hiddenReason({name}), null, name);
+  }
 });
 
 test('mcp-read 사용자 안내 글에는 옛 이름 Web2가 없다(DB 속 이름 dbName web2_*만 예외)', () => {
