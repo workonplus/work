@@ -9,7 +9,8 @@ const seen=(page,v)=>page.evaluate(v=>{Object.defineProperty(document,'visibilit
 const answer=page=>page.waitForResponse(r=>r.url()===`${SB}/functions/v1/library-files`&&/drive-auto/.test(r.request().postData()||''));
 async function settled(page){for(let i=0;i<5;i++)await page.evaluate(()=>new Promise(done=>{const c=new MessageChannel();c.port1.onmessage=done;c.port2.postMessage(0)}))}
 // 1분 안에 n번째 물음이 오는가. 1초씩 넘긴다 — 한꺼번에 넘기면 답을 받고 목록을 다시 읽는 요청까지 '시간 초과'가 된다.
-const within=async(page,calls,n)=>{for(let i=0;i<60&&calls.length<n;i++)await page.clock.runFor(1000);expect(calls.length).toBe(n)};
+// 60초를 다 넘긴 뒤에는 이미 떠난 물음이 가짜 서버에 닿기만 기다린다(시계는 더 안 넘김).
+const within=async(page,calls,n)=>{for(let i=0;i<60&&calls.length<n;i++)await page.clock.runFor(1000);await expect.poll(()=>calls.length).toBe(n)};
 async function open(page,width,steps,{many=0}={}){
   await page.clock.install();
   const calls=[],docs=[libDoc('a-1',null,{title:'가상 자료 하나'}),libDoc('a-2',null,{title:'가상 자료 둘'}),...Array.from({length:many},(_,i)=>libDoc('m-'+i,null,{title:`가상 줄 ${String(i).padStart(2,'0')}`}))];
