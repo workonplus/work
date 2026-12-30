@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkNoteFile, collectNotes, buildReleaseNotes, parseReleaseNotes, newSince, noticeText, lineProblem, isNoteFile, OUTPUT_PATH } from '../app/release-notes-model.mjs';
+import { checkNoteFile, collectNotes, buildReleaseNotes, parseReleaseNotes, newsAfter, noticeText, lineProblem, isNoteFile, OUTPUT_PATH } from '../app/release-notes-model.mjs';
 import { buildPages } from '../scripts/build-pages.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -75,14 +75,40 @@ test('앱 쪽 해석: 모양이 틀린 기록만 빼고, 전체가 틀리면 nul
   assert.equal(list.current, '10/29-1');
 });
 
-test('새 버전 알림 문구: 이 화면이 알던 기록 뒤로 생긴 것만 센다', () => {
-  const list = { current: '10/29-3', notes: ['10/29-3', '10/29-2', '10/29-1'].map(v => ({ v, date: '2026-10-29', changes: [`${v} 바뀐 점`], checks: [] })) };
-  assert.equal(noticeText(newSince(list, '10/29-2')), '새 버전: 10/29-3 바뀐 점');
-  assert.equal(noticeText(newSince(list, '10/29-1')), '새 버전 · 바뀐 것 2건');
-  assert.equal(noticeText(newSince(list, '10/29-3')), '새 버전이 있어요');
-  assert.equal(noticeText(newSince(list, null)), '새 버전이 있어요');
-  assert.equal(noticeText(newSince(list, '9/1-1')), '새 버전이 있어요');
-  assert.equal(noticeText(newSince(null, '10/29-1')), '새 버전이 있어요');
+test('새 버전 알림 문구: 이 화면이 알던 소식 뒤로 생긴 것만 센다', () => {
+  const news = n => ({ id: `n${n}`, lines: [`${n}번째 바뀐 점`], sent_at: `2026-10-29T01:00:0${n}.12345+00:00` });
+  const items = [news(3), news(2), news(1)], after = known => newsAfter(items, known);
+  assert.equal(noticeText(after(news(2)).newer), '새 버전: 3번째 바뀐 점');
+  assert.equal(noticeText(after(news(1)).newer), '새 버전 · 바뀐 것 2건');
+  assert.equal(noticeText(after(news(3)).newer), '새 버전이 있어요');
+  assert.equal(noticeText(null), '새 버전이 있어요');
+  assert.deepEqual(after(news(0)), { newer: items, done: false }, '알던 소식이 이 쪽에 없으면 다음 쪽도 본다');
+  // 알던 소식을 거뒀으면 그보다 먼저 보낸 소식에서 멈춘다. 글 모양이 틀린 소식은 세지 않는다.
+  assert.deepEqual(newsAfter([news(3), news(1)], news(2)), { newer: [news(3)], done: true });
+  assert.deepEqual(newsAfter([{ ...news(3), lines: ['<img onerror=x>'] }, { ...news(2), lines: null }, news(1)], news(1)), { newer: [], done: true });
+});
+
+test('이어 받기: 알던 소식에 닿을 때까지만 받고, 못 닿거나 실패하면 세지 않는다', async () => {
+  const { readNewsMark, readNewsSince } = await import('../app/release-notes-read.js');
+  const all = Array.from({ length: 100 }, (_, i) => ({ id: `n${100 - i}`, lines: ['바뀐 점'], sent_at: new Date(1e12 + (100 - i) * 1000).toISOString() }));
+  const bodies = [], old = globalThis.window;
+  let answer = body => { const from = body.p_before_id ? all.findIndex(n => n.id === body.p_before_id) + 1 : 0; return { items: all.slice(from, from + 40), more: from + 40 < all.length }; };
+  globalThis.window = { KPTURuntime: { api: async (path, { body }) => { assert.equal(path, '/rest/v1/rpc/app_update_news_page'); bodies.push(body); return answer(body); } } };
+  try {
+    assert.deepEqual(await readNewsMark(), { id: 'n100', sent_at: all[0].sent_at });
+    bodies.length = 0;
+    assert.equal((await readNewsSince(all[5])).length, 5); assert.equal(bodies.length, 1);
+    bodies.length = 0;
+    assert.equal((await readNewsSince(all[50])).length, 50); assert.equal(bodies.length, 2);
+    assert.equal(bodies[1].p_before_at, all[39].sent_at);
+    bodies.length = 0;
+    assert.equal(await readNewsSince(null), null); assert.equal(bodies.length, 0);
+    assert.equal(await readNewsSince({ id: 'x', sent_at: '2000-01-01T00:00:00Z' }), null);
+    answer = () => { throw new Error('끊김'); };
+    assert.equal(await readNewsSince(all[5]), null); assert.equal(await readNewsMark(), null);
+    answer = () => null;
+    assert.equal(await readNewsMark(), null);
+  } finally { globalThis.window = old; }
 });
 
 test('Pages 빌드는 개발 기록 파일·묶음을 배포물에 싣지 않는다(UPDATE-운영자전용기록업데이트소식)', () => {
