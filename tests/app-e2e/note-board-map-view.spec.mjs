@@ -210,3 +210,48 @@ test('⑫ 상자 목록이 늦게 와도 바로 누른 [맞추기]가 상자까�
   await expect(page.locator('[data-nb-bar]')).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+// 2026-12-30 사용자 요청: 화면을 많이 줄이면 미니맵의 전체 범위도 넓어져 칸이 작게 보이고, 지금 보이는 네모가 그 안에 든다.
+const miniLook = page => page.locator('[data-note-board] [data-nb-mini-body]').evaluate(body => {
+  const c = body.querySelector('canvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+  let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
+  for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) if (d[(y * c.width + x) * 4 + 3] > 20) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+  const v = body.querySelector('[data-nb-mini-view]'), n = k => parseFloat(v.style[k]);
+  return { ink: { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 }, view: { x: n('left'), y: n('top'), w: n('width'), h: n('height') }, W: c.width, H: c.height };
+});
+for (const width of [1280, 412]) {
+  test(`⑬ 미니맵: 화면을 많이 줄이면 칸들이 작아지고 보이는 네모가 전체 안에 든다 · 키우면 네모가 작아진다 · 끄는 동안 지도는 그대로 (${width})`, async ({ page }) => {
+    const { errors } = await boardFixture(page, width, { bid: BID, seed: SEED.map(s => (s.id === 'Z' ? { ...s, x: 1500, y: 1100 } : s)) });
+    if (width < 760) await page.locator('[data-note-board] [data-nb-mini-toggle]').click();
+    const now = page.locator('[data-note-board]');
+    await page.locator('[data-note-board] [data-nb-fit]').click();
+    await page.waitForTimeout(300);
+    const fit = await miniLook(page);
+    await zoomOut(page, 40);
+    await expect(now).toHaveAttribute('data-nb-zoom-now', '0.04');
+    await expect.poll(async () => (await miniLook(page)).ink.w).toBeLessThan(fit.ink.w / 2);
+    const far = await miniLook(page);
+    // 보이는 네모가 전체 네모 안(테두리에 붙지 않음)이고 칸들을 모두 품는다.
+    expect(far.view.x).toBeGreaterThanOrEqual(4); expect(far.view.y).toBeGreaterThanOrEqual(4);
+    expect(far.view.x + far.view.w).toBeLessThanOrEqual(far.W - 4); expect(far.view.y + far.view.h).toBeLessThanOrEqual(far.H - 4);
+    expect(far.ink.x).toBeGreaterThanOrEqual(far.view.x); expect(far.ink.y).toBeGreaterThanOrEqual(far.view.y);
+    expect(far.ink.x + far.ink.w).toBeLessThanOrEqual(far.view.x + far.view.w); expect(far.ink.y + far.ink.h).toBeLessThanOrEqual(far.view.y + far.view.h);
+    // 다시 키우면 전체는 칸을 감싼 범위로 돌아오고 네모만 작아진다.
+    await page.locator('[data-note-board] [data-nb-fit]').click();
+    await zoomOut(page, -8);
+    await expect.poll(async () => (await miniLook(page)).view.w).toBeLessThan(fit.view.w / 2);
+    const near = await miniLook(page);
+    expect(near.ink.w).toBeGreaterThan(far.ink.w * 2);
+    // 끄는 동안에는 지도(칸 자리)가 움직이지 않고 네모만 따라온다. 놓아도 네모는 전체 안에 있다.
+    const b = await page.locator('[data-note-board] [data-nb-mini-body]').boundingBox();
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down();
+    const held = await miniLook(page);
+    await page.mouse.move(b.x + b.width - 4, b.y + b.height - 4, { steps: 6 });
+    const moved = await miniLook(page);
+    expect(moved.ink).toEqual(held.ink); expect(moved.view.x).toBeGreaterThan(held.view.x);
+    await page.mouse.up();
+    const done = await miniLook(page);
+    expect(done.view.x + done.view.w).toBeLessThanOrEqual(done.W); expect(done.view.y + done.view.h).toBeLessThanOrEqual(done.H);
+    expect(errors).toEqual([]);
+  });
+}

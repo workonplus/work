@@ -11,7 +11,7 @@
 | `app/photos.js` | 404 |
 | `app/library-upload.js` | 339 (2026-12-29 '최근 올린 파일' 칸을 `library-recent.js`로 뗌, 첫 열기 몫의 물음·판정은 처음부터 `library-first.mjs`) |
 | `app/ed-editor.js` | 293 |
-| `app/note-board.js` | 270 |
+| `app/note-board.js` | 268 (2026-12-30 '미니맵'을 `note-board-mini.js`로 뗌) |
 | `app/journal.js` | 188 (2026-12-29 '사진 넣기'를 `journal-photo-add.js`로 뗌 — 날 바뀜을 더해 크기는 그대로) |
 | `app/project-system-v3.js` | 184 |
 | `app/journal-hwpx.js` | 158 |

@@ -65,7 +65,8 @@ import { slotLoading, slotImg, slotFailed } from './img-slot.js';
 import { splitDropped, fileCellHtml, pendingCellHtml, FILE_BOX, NOTE_CARD_ICON } from './note-board-file-model.mjs'; // BOARD-파일바로
 import { unionBounds } from './note-board-export-model.mjs';
 import { clampCoord, wheelPan } from './note-board-coord.mjs';
-import { miniLayout, fromMini, toMini, farOf, farLabelHides, farFontFactor, FAR_DEPTH, FIND_SHOW, focusIds, ancestorsOf } from './note-board-view-model.mjs';
+import { farOf, farLabelHides, farFontFactor, FAR_DEPTH, FIND_SHOW, focusIds, ancestorsOf } from './note-board-view-model.mjs';
+import { createBoardMini } from './note-board-mini.js'; // 미니맵(떼어 낸 덩어리)
 import { bottomInset, keepInside } from './anchored-popup.js';
 import { holdMenu } from './menu-dismiss.js'; // STD-메뉴바깥닫기(S70-78): 판 밖·판 빈 곳 누름·Esc·휠·한 번에 하나
 import { layoutBoard, topZ, movedTo, stepZoom, zoomAt, toBoard, fitView, visibleArea, rectsMeet, cardRect, folderTone, clampZoom, centerOn, FIT_MIN, CARD_W, CARD_H, DOUBLE_TAP_MS } from './note-board-model.mjs';
@@ -183,7 +184,8 @@ export function mountNoteBoard(box, {esc, cardText, onMenu = () => {}, onCardLab
   const findsBox = box.querySelector('[data-nb-finds]'), findsHead = box.querySelector('[data-nb-finds-head]'), findsList = box.querySelector('[data-nb-finds-list]');
   const mini = box.querySelector('[data-nb-mini]'), miniBody = box.querySelector('[data-nb-mini-body]'), miniCanvas = box.querySelector('[data-nb-mini-canvas]'), miniView = box.querySelector('[data-nb-mini-view]');
   const miniToggle = box.querySelector('[data-nb-mini-toggle]');
-  let miniMap = null, miniFrame = 0, miniDrag = null;
+  let miniUi = null; // 미니맵(note-board-mini.js) — 맨 아래에서 만든다
+  const queueMini = () => miniUi?.queue();
   const views = new Map(); // 보드마다 보던 자리(이번 접속만)
   let view = {x:0, y:0, z:1}, key = null, frame = 0;
   let places = new Map(), shown = [], byId = new Map(), infoOf = new Map(), links = [], linkOn = new Set(), needFit = false;
@@ -331,7 +333,7 @@ export function mountNoteBoard(box, {esc, cardText, onMenu = () => {}, onCardLab
     paintFar();
     if (key) views.set(key, view);
     placeBar();
-    paintMiniView();
+    miniUi?.paintView();
   }
   // ---- S71-52 ② 멀리 보기: 아주 작게 줄이면(FAR_Z 아래) 큰 가지(맨 위 FAR_DEPTH단계)만 글자, 나머지는 흐린 막대(CSS .nb[data-nb-far]).
   // 큰 가지 글자는 화면에서 읽히는 크기로 키운다 — 배율이 한 계단(15%) 넘게 바뀔 때만 값을 고쳐 모양 다시 계산을 줄인다.
@@ -2938,61 +2940,16 @@ export function mountNoteBoard(box, {esc, cardText, onMenu = () => {}, onCardLab
 
   // ---- S71-52 ② 미니맵: 오른쪽 아래 작은 지도(모든 주제·카드), 지금 보이는 자리 네모. 누르거나 끌면 그 자리로. 접기·펴기는 이번 접속 기억
   // (부르는 쪽 miniOpen·onMiniOpen — 기기 종류마다, 기본은 PC 펼침·폰 접힘). ----
-  const miniIsOpen = () => { const v = miniOpen(); return v === null || v === undefined ? !window.matchMedia?.('(max-width:760px)')?.matches : !!v; };
-  function paintMiniOpen() { const open = miniIsOpen(); miniBody.hidden = !open; miniToggle.setAttribute('aria-expanded', String(open)); miniToggle.title = open ? '미니맵 접기' : '미니맵'; mini.toggleAttribute('data-open', open); if (open) queueMini(); }
-  const queueMini = () => { if (!miniFrame) miniFrame = requestAnimationFrame(() => { miniFrame = 0; paintMini(); }); };
   function miniRects() {
     const out = [];
     for (const n of shown) if (isShown(n.id) && places.has(n.id)) out.push({r:rectOf(placeOfNow(n.id)), card:true, id:n.id});
     for (const [id, r] of lay.rects) if (id !== DRAFT && !places.has(id)) out.push({r, root:!tree.parentOf.has(id), id});
     return out;
   }
-  function paintMini() {
-    if (miniBody.hidden) return;
-    const items = miniRects(), W = miniCanvas.width, H = miniCanvas.height, ctx = miniCanvas.getContext?.('2d');
-    miniMap = miniLayout(items.map(i => i.r), W, H);
-    mini.dataset.nbMiniCount = String(items.length);
-    if (ctx) {
-      ctx.clearRect(0, 0, W, H);
-      if (miniMap) {
-        const css = getComputedStyle(mini), ink = css.getPropertyValue('--nb-mini-ink').trim() || 'currentcolor', dim = css.getPropertyValue('--nb-mini-dim').trim() || 'currentcolor';
-        for (const it of items) {
-          const m = toMini(miniMap, it.r);
-          ctx.fillStyle = it.root || it.card ? ink : dim; ctx.globalAlpha = focusSet && !focusSet.has(it.id) ? 0.3 : 1;
-          ctx.fillRect(m.x, m.y, Math.max(1.5, m.w), Math.max(1.5, m.h));
-        }
-        ctx.globalAlpha = 1;
-      }
-    }
-    paintMiniView();
-  }
-  function paintMiniView() {
-    if (miniBody.hidden || !miniMap) { miniView.hidden = true; return; }
-    const {w, h} = size(); if (!w || !h) { miniView.hidden = true; return; }
-    const m = toMini(miniMap, visibleArea(view, w, h, 0)), W = miniCanvas.width, H = miniCanvas.height;
-    const x0 = Math.max(0, m.x), y0 = Math.max(0, m.y), x1 = Math.min(W, m.x + m.w), y1 = Math.min(H, m.y + m.h);
-    miniView.hidden = false;
-    miniView.style.left = `${Math.round(x0)}px`; miniView.style.top = `${Math.round(y0)}px`;
-    miniView.style.width = `${Math.max(4, Math.round(x1 - x0))}px`; miniView.style.height = `${Math.max(4, Math.round(y1 - y0))}px`;
-  }
-  function miniGo(e) {
-    if (!miniMap) return;
-    const r = miniCanvas.getBoundingClientRect(), sx = miniCanvas.width / (r.width || 1), sy = miniCanvas.height / (r.height || 1);
-    const p = fromMini(miniMap, (e.clientX - r.left) * sx, (e.clientY - r.top) * sy), {w, h} = size();
-    setView({x:w / 2 - p.x * view.z, y:h / 2 - p.y * view.z, z:view.z});
-  }
-  miniToggle.addEventListener('click', e => { e.stopPropagation(); const next = !miniIsOpen(); onMiniOpen(next); paintMiniOpen(); });
-  mini.addEventListener('pointerdown', e => {
-    e.stopPropagation();
-    if (!e.target.closest('[data-nb-mini-body]')) return;
-    e.preventDefault(); miniDrag = e.pointerId; try { miniBody.setPointerCapture(e.pointerId); } catch { /* 잡기 실패해도 누른 자리로는 간다 */ }
-    miniGo(e);
-  });
-  miniBody.addEventListener('pointermove', e => { if (miniDrag === e.pointerId) { e.preventDefault(); miniGo(e); } });
-  const miniUp = e => { if (miniDrag === e.pointerId) miniDrag = null; };
-  miniBody.addEventListener('pointerup', miniUp); miniBody.addEventListener('pointercancel', miniUp);
-  for (const t of ['click', 'dblclick', 'contextmenu', 'wheel']) mini.addEventListener(t, e => e.stopPropagation());
-  paintMiniOpen();
+  miniUi = createBoardMini({mini, body:miniBody, canvas:miniCanvas, box:miniView, toggle:miniToggle, openNow:miniOpen, onOpen:onMiniOpen, items:miniRects,
+    dim:id => !!focusSet && !focusSet.has(id), seen:() => { const {w, h} = size(); return w && h ? visibleArea(view, w, h, 0) : null; },
+    goTo:p => { const {w, h} = size(); setView({x:w / 2 - p.x * view.z, y:h / 2 - p.y * view.z, z:view.z}); }});
+  miniUi.paintOpen();
   return {
     pendingFile, pickDeviceFiles, newNoteAt,
     addPhotoCells, // BOARD-사진칸: 출처 고르기 창(부르는 쪽)이 고른 사진을 넘긴다
@@ -3005,7 +2962,7 @@ export function mountNoteBoard(box, {esc, cardText, onMenu = () => {}, onCardLab
     view: () => ({...view}),
     focusCard, centerPoint,
     cropCard:(id, trigger) => cropCard(id, trigger), // BOARD-사진붙이기 ③: 카드 우클릭 메뉴 [자르기](basket-notes.js)
-    setFind, goToText, focusBranch, focusAll, refreshMini:paintMiniOpen,
+    setFind, goToText, focusBranch, focusAll, refreshMini:() => miniUi.paintOpen(),
     // S70-32 ③ 내보내기: 고르기·막대를 닫고 [맞추기](모든 칸이 보이게)로 그린 뒤, 판(보드 좌표 그대로)과 모든 칸을 감싸는 범위를 돌려준다.
     // 사진 칸은 받는 중이면 잠깐(5초까지) 기다린다. 화면 보기는 내보낸 뒤에도 맞추기 그대로(사용자가 [맞추기]를 누른 것과 같음).
     async exportSnapshot() {

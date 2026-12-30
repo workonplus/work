@@ -30,6 +30,9 @@ export function farLabelHides(items, z) {
   return hide;
 }
 
+// 미니맵에 담을 전체 범위(2026-12-30 사용자 요청 — 전체 네모 안에 지금 보이는 네모): 모든 칸과 지금 보이는 자리(seen)를 함께 감싼다.
+// 화면을 축소하거나 칸 밖으로 옮기면 전체가 넓어져 칸이 작아지고, 확대하면 칸을 감싼 범위로 돌아와 보이는 네모만 작아진다. 칸이 없으면 빈 목록(지도 없음).
+export const miniWhole = (rects, seen) => (rects.some(Boolean) && seen ? [...rects, seen] : rects);
 // 미니맵: 모든 칸(rects, 판 좌표)을 감싼 범위를 w×h 칸에 맞춘다(가장자리 pad, 가로·세로 같은 비율, 가운데 맞춤).
 // 돌려주는 것 {x, y, s, ox, oy} — 판 좌표 p → 미니맵 (ox + (p.x - x) * s, oy + (p.y - y) * s). 칸이 없으면 null.
 export function miniLayout(rects, w, h, pad = 6) {
