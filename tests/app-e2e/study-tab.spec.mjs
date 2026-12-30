@@ -73,7 +73,7 @@ for (const [label, ...size] of SIZES) test.describe(label, () => {
     // 녹음 소리는 받아쓰기 요청에만 실린다.
     expect(JSON.stringify(s.writes)).not.toContain(hear.clips[0].data.slice(0, 60)); expect(JSON.stringify(s.writes)).not.toMatch(/data:|blob:/);
     await st(page).locator('[data-st-quit]').click();
-    await expect(st(page).locator('details summary').first()).toContainText('1월 4일 · 3문항');
+    await expect(st(page).locator('details summary').first()).toContainText('1월 4일 · 3문제');
     expect(errors).toEqual([]);
   });
 });

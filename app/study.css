@@ -20,6 +20,7 @@
 .st-bar i{ display:block; height:100%; background:var(--kptu-primary); }
 .st-fold > summary{ cursor:pointer; padding:8px 2px; font-size:var(--ds-text-row); border-bottom:var(--ds-line-width) solid var(--kptu-border); }
 #appView .st .st-lesson{ display:flex; align-items:center; gap:10px; width:100%; min-height:var(--ds-bar-touch); padding:4px 6px; font-size:var(--ds-text-row); font-weight:var(--ds-weight-regular); text-align:left; color:var(--kptu-ink); background:none; border:0; border-bottom:var(--ds-line-width) solid var(--kptu-border); border-radius:0; }
+.st-fold > .st-clip{ overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 .st-lesson .st-num{ flex:none; width:1.8em; color:var(--kptu-muted); }
 .st-lesson .st-num.is-done{ color:var(--st-ok); font-weight:var(--ds-weight-strong); }
 .st-grow{ flex:1 1 0; min-width:0; }

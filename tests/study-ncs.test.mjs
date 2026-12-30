@@ -161,7 +161,7 @@ const OPT = {
   137: () => { const D = '월화수목금', ok = rows(137).filter(([, work, week]) => { const d = D.indexOf(week[0]), fri = 4; if (/개월/.test(work) && num(work) < 6) return false; if (/당직/.test(week)) return fri - d > 3; if (/출장/.test(week)) return fri - d !== 1; return !/휴가/.test(week); }); assert.equal(ok.length, 1); return pickOf(ok[0][0]); },
   139: () => { const d = x => Number(/월 (\d+)일/.exec(x)[1]), s = [...rows(139)].sort((a, b) => (b[1] === '맞음') - (a[1] === '맞음') || d(a[2]) - d(b[2]) || d(a[3]) - d(b[3])); return pickOf(s[2][0]); },
   // 자원관리 · 조직이해 · 정보 · 기술 가운데 셈할 수 있는 것
-  142: () => { const t = new Date(Date.UTC(2027, 2, 5, 10) + (11.5 - 7) * 36e5), h = t.getUTCHours(); return pickOf(`${t.getUTCMonth() + 1}월 ${t.getUTCDate()}일 ${h < 12 ? '오전' : '오후'} ${h % 12 || 12}시 ${t.getUTCMinutes()}분`); },
+  142: () => { const t = new Date(Date.UTC(2027, 2, 5, 10) + (11.5 - 7) * 36e5), h = t.getUTCHours(); return pickOf(`${t.getUTCMonth() + 1}월 ${t.getUTCDate()}일 ${h}시 ${t.getUTCMinutes()}분`); },
   149: () => { const buy = n => (n <= 100 ? '팀장' : n <= 500 ? '부장' : '대표'); return pickOf(`${buy(450)} – 부장`); },
   158: () => pickOf(['2611', '2', 'CH', String(37).padStart(3, '0')].join('-')),
   159: () => Object.fromEntries(Q.get(159)[3].map(o => [o, /도서/.test(o) && /어린이|청소년/.test(o) && !/만화/.test(o)])),
@@ -218,7 +218,7 @@ test('말하는 이의 ‘나’와 사람 이름 ‘나’가 겹치지 않는�
   for (const c of LESSONS.filter(c => ['명제', '참말과 거짓말', '자리 배치', '순서·일정'].includes(c.t))) for (const [at, text] of [[c.t, c.x.s], ...c.q.map(n => [n, Q.get(n)[1]])]) assert.doesNotMatch(text, /(^|\n)(· )?나(:|는 |가 )/, `${at}`);
 });
 
-test('모의: 세 영역 10문항씩 30, 열 영역 4문항씩 40. 다음 유형은 안 한 것 → 가장 오래된 것', () => {
+test('모의: 세 영역 10문제씩 30, 열 영역 4문제씩 40. 다음 유형은 안 한 것 → 가장 오래된 것', () => {
   const [three, ten] = M.NCS_MOCKS.map(m => M.mockSet(M.cleanState(null), undefined, m.parts)), per = ids => M.AREAS.map(([a]) => ids.filter(n => M.areaOf(n) === a).length);
   assert.equal(new Set(three).size, 30); assert.deepEqual(per(three), [10, 10, 10, 0, 0, 0, 0, 0, 0, 0]);
   assert.equal(new Set(ten).size, 40); assert.deepEqual(per(ten), Array(10).fill(4));

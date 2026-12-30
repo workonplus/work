@@ -16,7 +16,7 @@ const material = (text, table) => [text && el('div', {class: 'st-src', textConte
 
 function spec(id) {
   const [n, text, q, opts, a, why, table] = Q.get(no(id)), answer = opts[a - 1];
-  return {body: [material(text, table), el('p', {class: 'st-q', textContent: q})], options: opts.map((t, i) => [t, i + 1 === a]), answer, why, label: `${areaOf(n)} · ${kindOf.get(n)}`,
+  return {body: [material(text, table), el('p', {class: 'st-q', textContent: q})], ask: q, options: opts.map((t, i) => [t, i + 1 === a]), answer, why, label: `${areaOf(n)} · ${kindOf.get(n)}`,
     about: `과목: ${NAME} ${areaOf(n)} · ${kindOf.get(n)}\n${text}\n${tableText(table)}${q}\n${opts.join('\n')}\n정답: ${answer}\n해설: ${why}`};
 }
 
@@ -59,14 +59,14 @@ export function mountNcs(host, {box, today, askStudy, onRun}) {
   function home() {
     const v = s(), now = day(), n = nextTopic(v, LESSONS.length), all = nextLesson(v, LESSONS.length) < 0, left = LESSONS.filter((_, i) => !v.done[i]).length, wait = due(v, now).filter(known), cur = v.cur && LESSONS[v.cur.i] ? v.cur : null;
     const todayDone = Object.values(v.done).some(x => x.d === now), next = LESSONS[n];
-    const main = cur ? [el('p', {}, el('b', {textContent: `${cur.i + 1}일차 · ${LESSONS[cur.i].t}`}), el('span', {class: 'st-dim', textContent: ' 하다 멈춤'})), button('이어서 하기', 'primary', go, {'data-st-go': ''})]
+    const main = cur ? [el('p', {}, el('b', {textContent: `${cur.i + 1}일차 · ${LESSONS[cur.i].e} · ${LESSONS[cur.i].t}`}), el('span', {class: 'st-dim', textContent: ' 하다 멈춤'})), button('이어서 하기', 'primary', go, {'data-st-go': ''})]
       : [el('p', {}, el('b', {textContent: `${n + 1}일차 · ${next.e} · ${next.t}`}), el('span', {class: 'st-dim is-block', textContent: `${wait.length ? `복습 ${Math.min(REVIEW_MAX, wait.length)}개 → ` : ''}푸는 법 → 문제 ${Math.min(NCS_DAY, next.q.length)}개`})), button(todayDone ? '하나 더 하기' : '오늘 공부 시작', todayDone ? 'secondary' : 'primary', () => start(n), {'data-st-go': ''})];
     const date = button(v.exam ? examLine(v.exam, now) : '시험일 정하기', 'row-act', async () => { const got = await askDate(date, {text: `${NAME} 시험일`, value: v.exam || ''}); if (got) { box.change(b => { b.exam = got; }, {now: true}); home(); } }, {'data-st-exam': ''});
     const marks = m => v.mocks.filter(x => x.k === m.k).slice(-6).map(x => `${x.p}점`).join(' → ');
     show(el('div', {class: 'st-card'}, main, bar(1 - left / LESSONS.length), el('div', {class: 'st-line'}, el('span', {class: 'st-dim', textContent: all ? '유형을 모두 한 번씩 했어요. 오래된 것부터 다시 해요.' : paceLine(left, v.exam, now)}), date)),
       el('div', {class: 'st-row'}, wait.length > 0 && button(`복습만 ${Math.min(DRILL_MAX, wait.length)}개`, 'secondary', () => drill('복습', wait.slice(0, DRILL_MAX))), NCS_MOCKS.map(m => button(`모의 ${m.name} (${m.min}분)`, 'secondary', () => mock(m), {'data-st-mock': String(m.k)}))),
       NCS_MOCKS.map(m => marks(m) && el('p', {class: 'st-dim', textContent: `${m.name}: ${marks(m)}`})),
-      el('h4', {}, '영역별 풀기', el('span', {class: 'st-dim', textContent: ' 10문제까지'})),
+      el('h4', {}, '영역별 풀기', el('span', {class: 'st-dim', textContent: ' 한 번에 10문제까지'})),
       el('div', {class: 'st-row'}, AREAS.map(([a]) => button(a, 'secondary', () => drill(a, least(s(), idsOf(a)).slice(0, 10).map(x => `q${x}`)), {'data-st-area': a}))),
       el('h4', {textContent: '유형'}),
       AREAS.map(([area]) => {

@@ -1,8 +1,8 @@
 // STUDY-TAB: 한국사와 직업기초능력(NCS)이 함께 쓰는 푸는 틀 — 한 문항(보기 → 정답·해설 → 묻기), 이어 풀기, 시간을 재는 모의, 나가기.
-// 과목마다 다른 것은 spec(문항 id → {body, options, answer, why, about, label})과 모의 결과 줄뿐이다. 진도는 box(study-data.js stateBox)로만 고친다.
-import {el, button, runHead, foot, asker} from './dom.js';
+// 과목마다 다른 것은 spec(문항 id → {body, ask(물음), options, answer, why, about, label})과 모의 결과 줄뿐이다. 진도는 box(study-data.js stateBox)로만 고친다.
+import {el, button, runHead, foot, asker, askLeave} from './dom.js';
 import {mark, dayNo, clockText} from '../study-model.mjs';
-import {askConfirm, closeAsk} from '../small-notice.js';
+import {closeAsk} from '../small-notice.js';
 
 const LEAVE = '모의를 그만할까요? 지금까지 푼 답은 저장되지 않아요';
 
@@ -17,8 +17,7 @@ export function makeQuiz(host, {box, today, askStudy, onRun, home, spec, goal = 
   const quit = () => { stop(); onRun(false); home(); };
   // 모의를 푸는 중이면 나가기 전에 묻는다. 뒤로가기·다른 화면으로 가기는 라우터가 leaveText로 같은 것을 묻는다.
   async function askQuit(e) {
-    const mine = run; if (testing && !await askConfirm(e.currentTarget, {text: LEAVE, ok: '나가기', cancel: '머물기', danger: true})) return;
-    if (mine === run) quit();
+    const mine = run; if (await askLeave(e.currentTarget, testing ? LEAVE : '') && mine === run) quit();
   }
   const head = (text, share) => runHead(text, share, askQuit);
 
@@ -69,7 +68,7 @@ export function makeQuiz(host, {box, today, askStudy, onRun, home, spec, goal = 
       box.change(v => { for (const id of ids) mark(v, id, right(id), now); v.mocks = [...v.mocks, {d: now, p, ...extra}].slice(-20); }, {now: true});
       show(el('h3', {class: 'st-title', textContent: `${p}점`}), result({p, ids, right, spent: id => (used.get(id) || 0) / 1000}),
         el('p', {class: 'st-dim', textContent: '새로 쓴 문제라 실제 시험과 난이도가 다를 수 있어요.'}),
-        wrong.map(id => { const x = specs.get(id); return el('details', {class: 'st-fold'}, el('summary', {textContent: `${x.label} · ${x.answer}`}), x.body, el('p', {textContent: pick.has(id) ? `내 답: ${x.options[pick.get(id)][0]}` : '안 풀었어요.'}), el('p', {textContent: x.why})); }), foot('처음으로', quit));
+        wrong.map(id => { const x = specs.get(id); return el('details', {class: 'st-fold'}, el('summary', {class: 'st-clip', textContent: `${x.label} · ${x.ask}`}), x.body, el('p', {textContent: pick.has(id) ? `내 답: ${x.options[pick.get(id)][0]}` : '안 풀었어요.'}), el('p', {textContent: `정답: ${x.answer}`}), el('p', {textContent: x.why})); }), foot('처음으로', quit));
     }
     draw();
   }

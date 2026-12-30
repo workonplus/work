@@ -10,10 +10,10 @@ export const ERAS = Object.freeze([['선사 ~ 남북국', 30, 5], ['고려', 55,
 // 문항 번호 → 어느 묶음(시대·영역). 묶음 = [이름, 끝 번호, 모의에 나오는 수].
 export const partOf = (n, parts) => parts.find(e => n <= e[1])?.[0] || '';
 export const eraOf = n => partOf(n, ERAS);
-// 직업기초능력(NCS): 한 문제 목표 60초, 하루에 한 유형 많아야 8문제. 모의는 세 영역 10문항씩 30분, 열 영역 4문항씩 45분.
+// 직업기초능력(NCS): 한 문제 목표 60초, 하루에 한 유형 많아야 8문제. 모의는 세 영역 10문제씩 30분, 열 영역 4문제씩 45분.
 export const NCS_GOAL = 60, NCS_DAY = 8;
 export const AREAS = Object.freeze([['의사소통', 40, 10], ['수리', 90, 10], ['문제해결', 140, 10], ['자원관리', 148, 0], ['조직이해', 156, 0], ['정보', 164, 0], ['기술', 172, 0], ['자기계발', 180, 0], ['대인관계', 188, 0], ['직업윤리', 196, 0]].map(Object.freeze));
-export const NCS_MOCKS = Object.freeze([{k: 3, name: '세 영역 30문항', min: 30, parts: AREAS}, {k: 10, name: '열 영역 40문항', min: 45, parts: AREAS.map(([a, to]) => [a, to, 4])}].map(Object.freeze));
+export const NCS_MOCKS = Object.freeze([{k: 3, name: '세 영역 30문제', min: 30, parts: AREAS}, {k: 10, name: '열 영역 40문제', min: 45, parts: AREAS.map(([a, to]) => [a, to, 4])}].map(Object.freeze));
 export const areaOf = n => partOf(n, AREAS);
 export const clockText = n => `${Math.floor(n / 60)}:${String(Math.floor(n % 60)).padStart(2, '0')}`;
 const plain = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});

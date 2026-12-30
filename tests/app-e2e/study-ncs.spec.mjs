@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
-import { studyServer, STUDY_NOW, STUDY_FEATURES } from './helpers/study-server.mjs';
+import { studyServer, fakeMic, STUDY_NOW, STUDY_FEATURES } from './helpers/study-server.mjs';
 import { QUESTIONS } from '../../app/study/ncs-items.mjs';
 
 // STUDY-TAB(설계 docs/design/study-tab.md 2-1절): 생활 › 공부 › NCS — 하루치(복습 → 푸는 법 → 문제), 걸린 시간, 이어 하기, 영역별 풀기, 모의 둘, 모의 나가기 묻기(한국사와 같은 길).
@@ -14,7 +14,7 @@ const today = Math.round(Date.UTC(2027, 0, 4) / 864e5);
 async function open(page, [width, height], opts = {}, query = '?view=study&st=ncs') {
   await page.setViewportSize({ width, height });
   const errors = [], loaded = []; page.on('pageerror', e => errors.push(e.message)); page.on('request', r => loaded.push(new URL(r.url()).pathname));
-  const srv = studyServer(page, opts);
+  const srv = studyServer(page, opts); await fakeMic(page, opts.mic);
   await openHome(page, { menuLayout: null, query, now: STUDY_NOW, features: STUDY_FEATURES, beforeLoad: srv.install });
   return { ...srv, errors, loaded };
 }
@@ -64,7 +64,7 @@ test('자료는 이 보기를 처음 열 때만 받고, 멈춘 자리에서 이�
   await expect(go(page)).toBeVisible(); expect(items()).toBe(0);
   await st(page).locator('[data-st-tab="ncs"]').click(); await expect(st(page).locator('[data-st-area]')).toHaveCount(10); expect(items()).toBe(1); expect(page.url()).toContain('st=ncs');
   await go(page).click(); await next(page).click(); await answer(page); await next(page).click(); await expect(st(page).locator('.st-run-head')).toContainText('문제 2/7');
-  await page.goBack(); await expect(go(page)).toHaveText('이어서 하기'); await expect(ask(page)).toHaveCount(0); // 하루치는 진도가 남으므로 묻지 않는다
+  await page.goBack(); await expect(go(page)).toHaveText('이어서 하기'); await expect(st(page)).toContainText('1일차 · 의사소통 · 중심 내용'); await expect(ask(page)).toHaveCount(0); // 하루치는 진도가 남으므로 묻지 않는다
   await expect.poll(() => row('ncs', 'state')?.body.cur?.n).toBe(1);
   await page.reload(); await expect(go(page)).toHaveText('이어서 하기', { timeout: 10000 }); await go(page).click();
   await expect(st(page).locator('.st-run-head')).toContainText('문제 2/7'); expect(errors).toEqual([]);
@@ -88,7 +88,7 @@ test('영역별 풀기는 그 영역 문제만 10개, 묻기는 문제·표·해
   await expect(title(page)).toHaveText('수리 끝');
 });
 
-for (const [k, name, count, areas] of [[3, '세 영역 30문항', 30, 3], [10, '열 영역 40문항', 40, 10]]) test(`모의 ${name}: 영역별 맞은 수와 걸린 시간, 점수가 남는다`, async ({ page }) => {
+for (const [k, name, count, areas] of [[3, '세 영역 30문제', 30, 3], [10, '열 영역 40문제', 40, 10]]) test(`모의 ${name}: 영역별 맞은 수와 걸린 시간, 점수가 남는다`, async ({ page }) => {
   const { row, errors } = await open(page, PHONE); await st(page).locator(`[data-st-mock="${k}"]`).click();
   await expect(st(page)).toContainText(`남은 시간 ${k === 3 ? 30 : 45}:00`);
   const head = i => expect(st(page).locator('.st-run-head')).toContainText(`모의 ${i + 1}/${count}`);
@@ -118,10 +118,47 @@ for (const [tab, query] of [['NCS', '?view=study&st=ncs'], ['한국사', '?view=
   await page.evaluate(() => window.KPTURouter.go('goals')); await stay(); expect(await view(page)).toBe('study');
   // 답하고 나가면 처음 화면, 채점 기록 없음
   await st(page).locator('[data-st-quit]').click(); await ask(page).getByRole('button', { name: '나가기' }).click(); await expect(go(page)).toBeVisible();
-  await start(); await expect(st(page).locator('.st-run-head')).toContainText('모의 1/'); await page.goBack(); await ask(page).locator('button.danger').click(); await expect(go(page)).toBeVisible(); expect(await view(page)).toBe('study');
+  await start(); await expect(st(page).locator('.st-run-head')).toContainText('모의 1/'); await page.goBack(); await ask(page).getByRole('button', { name: '나가기' }).click(); await expect(go(page)).toBeVisible(); expect(await view(page)).toBe('study');
   await start(); await expect(st(page).locator('.st-run-head')).toContainText('모의 1/'); await page.evaluate(() => window.KPTURouter.go('goals')); await ask(page).getByRole('button', { name: '나가기' }).click(); await expect.poll(() => view(page)).toBe('goals');
   await page.evaluate(() => window.KPTURouter.go('study')); await expect(go(page)).toBeVisible();
   for (const w of s.writes) expect(w.body.body?.mocks || []).toEqual([]); expect(errors).toEqual([]);
+});
+
+// 푸는 중에 메뉴의 [공부]를 다시 누름(PC 왼쪽 메뉴·폰 생활 줄). 빈 화면이 되거나 묻지 않고 답이 사라지면 안 된다.
+const again = page => page.locator('[data-nav-key^="study"]:visible, .menu-sub-tabs-dock:visible button:text-is("공부")').first().click();
+const RUNS = [['한국사 하루치', '?view=study', '[data-st-go]', false], ['한국사 모의', '?view=study', 'button:text-matches("^모의 25문제")', true], ['NCS 하루치', '?view=study&st=ncs', '[data-st-go]', false], ['NCS 모의', '?view=study&st=ncs', '[data-st-mock="3"]', true], ['말하기 3문제', '?view=study&st=speak', '[data-st-go]', false], ['말하기 전체 모의', '?view=study&st=speak', '[data-st-mock]', true]];
+for (const [label, size] of [['폰 412', PHONE], ['PC 1280', [1280, 900]]]) for (const [name, query, sel, asks] of RUNS) test(`${label} ${name} 중 [공부]를 다시 누르면 ${asks ? '묻고, 머물면 그대로·나가면' : '묻지 않고'} 그 과목 처음 화면`, async ({ page }) => {
+  const { errors } = await open(page, size, {}, query), tabNow = await st(page).locator('[data-st-tab][aria-pressed="true"]').textContent(), head = st(page).locator('.st-run-head');
+  for (let turn = 0; turn < 2; turn++) {
+    await st(page).locator(sel).click(); await expect(head).toBeVisible(); await again(page);
+    if (asks) { await expect(ask(page)).toContainText('모의를 그만할까요?'); await ask(page).getByRole('button', { name: '머물기' }).click(); await expect(ask(page)).toHaveCount(0); await expect(head).toBeVisible(); await again(page); await ask(page).getByRole('button', { name: '나가기' }).click(); }
+    await expect(head).toHaveCount(0); await expect(ask(page)).toHaveCount(0); await expect(go(page)).toBeVisible(); await expect(st(page).locator('[data-st-tab][aria-pressed="true"]')).toHaveText(tabNow);
+    await expect(go(page)).toHaveText(/하루치/.test(name) ? '이어서 하기' : name.startsWith('말하기') ? /^3문제/ : '오늘 공부 시작');
+    if (!query.endsWith('study')) await expect.poll(() => new URL(page.url()).searchParams.get('st')).toBe(query.split('st=')[1]);
+  }
+  if (name.startsWith('말하기')) expect(await page.evaluate(() => window.__micStops === window.__micOpens)).toBe(true);
+  // 새로 고쳐도 같은 과목, 다시 풀다 뒤로가기는 여전히 한 겹
+  await st(page).locator(sel).click(); await expect(head).toBeVisible(); await page.goBack(); if (asks) await ask(page).getByRole('button', { name: '나가기' }).click();
+  await expect(go(page)).toBeVisible(); expect(await view(page)).toBe('study'); await page.reload(); await expect(st(page).locator('[data-st-tab][aria-pressed="true"]')).toHaveText(tabNow, { timeout: 10000 }); expect(errors).toEqual([]);
+});
+
+test('말하기 전체 모의: 받아쓴 글이 저장되기 전에는 [나가기]·뒤로가기·다른 화면 모두 묻고, 저장된 뒤에는 묻지 않는다', async ({ page }) => {
+  const { s, errors } = await open(page, PHONE, { mic: { fast: 120 } }, '?view=study&st=speak'), stay = async () => { await expect(ask(page)).toContainText('모의를 그만할까요?'); await ask(page).getByRole('button', { name: '머물기' }).click(); await expect(ask(page)).toHaveCount(0); };
+  await st(page).locator('[data-st-mock]').click(); await expect(st(page).locator('.st-run-head')).toBeVisible();
+  await st(page).locator('[data-st-quit]').click(); await stay(); await page.goBack(); await stay(); await page.evaluate(() => window.KPTURouter.go('goals')); await stay(); expect(await view(page)).toBe('study');
+  // 끝까지 저절로 넘어간다. 받아쓴 글이 칸에 다 들어온 뒤에는 묻지 않는다.
+  const no = async () => Number((await st(page).locator('.st-run-head').textContent().catch(() => '')).match(/^(\d+)번/)?.[1] || 12);
+  for (let n = await no(); n < 11; n++) await expect(st(page).locator('.st-run-head')).not.toContainText(new RegExp(`^${n}번`));
+  await expect(st(page).locator('.st-one textarea')).toHaveCount(11); await expect(st(page).locator('.st-one textarea').last()).toHaveValue(/number 11/);
+  await st(page).locator('[data-st-quit]').click(); await expect(go(page)).toBeVisible(); await expect(ask(page)).toHaveCount(0); await expect.poll(() => s.rows.filter(r => r.topic === 'speaking').length).toBe(11); expect(errors).toEqual([]);
+});
+
+test('채점 뒤 틀린 문제 줄에는 물음이 한 줄로 보이고, 펼치면 정답과 해설', async ({ page }) => {
+  await open(page, [344, 860]); await st(page).locator('[data-st-mock="3"]').click(); await answerMock(page, 0, 29, 30); await next(page).click();
+  const row = st(page).locator('details').first(), sum = row.locator('summary');
+  await expect(sum).toContainText('의사소통'); const text = await sum.textContent(); expect(QUESTIONS.some(x => text.endsWith(x[2]))).toBe(true);
+  for (const one of await st(page).locator('details summary').all()) expect(await one.evaluate(e => e.getBoundingClientRect().height)).toBeLessThan(40);
+  await sum.click(); await expect(row).toContainText('내 답:'); await expect(row).toContainText('정답:'); expect(await over(page)).toBeLessThanOrEqual(1);
 });
 
 test('저장이 안 되면 알리고 다시 저장하면 남는다', async ({ page }) => {

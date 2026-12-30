@@ -20,10 +20,10 @@ export function mountHistory(host, {box, today, askStudy, onRun}) {
   function spec(id) {
     if (id[0] === 'q') {
       const q = Q.get(Number(id.slice(1))), answer = q[3][q[4] - 1];
-      return {body: [source(q), el('p', {class: 'st-q', textContent: q[2]})], options: q[3].map((t, i) => [t, i + 1 === q[4]]), answer, why: q[5], label: eraOf(q[0]), about: `${q[1]}\n${q[2]}\n${q[3].join('\n')}\n정답: ${answer}\n해설: ${q[5]}`};
+      return {body: [source(q), el('p', {class: 'st-q', textContent: q[2]})], ask: q[2], options: q[3].map((t, i) => [t, i + 1 === q[4]]), answer, why: q[5], label: eraOf(q[0]), about: `${q[1]}\n${q[2]}\n${q[3].join('\n')}\n정답: ${answer}\n해설: ${q[5]}`};
     }
     const {lesson, pair} = cardOf(id), answer = pair[1], why = `${pair[0]} → ${answer}`;
-    return {body: [el('p', {class: 'st-dim', textContent: lesson.t}), el('p', {class: 'st-q', textContent: pair[0]})], options: shuffle([answer, ...shuffle(uniq(lesson.k.map(x => x[1]).filter(x => x !== answer))).slice(0, 3)]).map(t => [t, t === answer]), answer, why, label: lesson.t, about: `${lesson.t}\n${lesson.s.join('\n')}\n${why}`};
+    return {body: [el('p', {class: 'st-dim', textContent: lesson.t}), el('p', {class: 'st-q', textContent: pair[0]})], ask: pair[0], options: shuffle([answer, ...shuffle(uniq(lesson.k.map(x => x[1]).filter(x => x !== answer))).slice(0, 3)]).map(t => [t, t === answer]), answer, why, label: lesson.t, about: `${lesson.t}\n${lesson.s.join('\n')}\n${why}`};
   }
 
   // ---------- 하루치 ----------

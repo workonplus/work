@@ -20,7 +20,7 @@ export function holdPick(items, keys) {
 // (화면마다 history를 따로 만들지 않는다). 겹은 라우터(app-router.js layer)에 올리므로 열린 메뉴·창이 위에 있으면 그것부터 닫힌다.
 // 추정 원인 대비: 크롬 계열은 누름(사용자 활성) 없이 넣은 기록 칸을 브라우저 뒤로가기에서 건너뛸 수 있다(그러면 뒤로가기가 고르기를 끄지 않고
 // 직전 화면으로 간다). 꾹 누르기(contextmenu·타이머)처럼 누름이 아직 없을 때 켜지면 겹은 손을 떼는(누름이 생기는) 순간 연다.
-// leaveText(선택): 글을 돌려주면 뒤로가기로 닫기 전에 라우터의 공용 확인창이 그 글로 묻는다([머물기]면 겹 그대로).
+// leaveText(선택): 글을 돌려주면 뒤로가기로 닫기 전에 라우터의 공용 확인창이 그 글로 묻는다([나가기]·[머물기], [머물기]면 겹 그대로).
 // 반환: sync(on) 켜짐에 맞춰 열거나 닫기, close() 닫기(뒤로가기로 이미 빠졌으면 fromBack), get isOpen, settled()(닫은 겹의 뒤로가기 도착).
 const ACTIVATION_EVENTS = ['pointerup', 'touchend', 'mousedown', 'keydown', 'click'];
 function whenActivated(run) {
@@ -34,7 +34,7 @@ function whenActivated(run) {
 }
 export function createBackLayer(layer, {router = () => globalThis.window?.KPTURouter, onBack = null, canLeave = null, leaveText = null} = {}) {
   let opened = null, waiting = null;
-  const put = adoptOnly => router()?.layer?.open(layer, {close: ({ask} = {}) => { if (canLeave?.() === false) return false; const text = leaveText?.(); if (text && ask && !ask(text)) return false; opened = null; onBack?.(); return true; }, adoptOnly}) || null;
+  const put = adoptOnly => router()?.layer?.open(layer, {close: ({ask} = {}) => { if (canLeave?.() === false) return false; const text = leaveText?.(); if (text && ask && !ask(text, {ok: '나가기'})) return false; opened = null; onBack?.(); return true; }, adoptOnly}) || null;
   const open = ({adoptOnly = false} = {}) => {
     if (!layer || opened || waiting) return;
     // 새로고침으로 돌아온 기록 칸에 이 겹이 이미 적혀 있으면 새 칸을 넣지 않으므로 누름을 기다리지 않고 바로 이어받는다(기다리는 사이 뒤로 가면 닫히지 않던 것).

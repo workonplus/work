@@ -22,7 +22,8 @@ export function mountStudy(root, rt = window.KPTURuntime) {
   const seg = el('div', {class: 'ds-seg', role: 'group', 'aria-label': '과목'}), top = el('div', {class: 'st-top'}, seg), body = el('div', {class: 'st-body'});
   root.replaceChildren(el('div', {class: 'st'}, top, body));
   let tab = '', scope = '', parts = {}, seq = 0, running = false;
-  const layer = createBackLayer('study-run', {leaveText: () => parts[tab]?.screen.leaveText?.(), onBack: () => { running = false; top.hidden = false; parts[tab]?.screen.stop(); parts[tab]?.screen.home(); }});
+  const layer = createBackLayer('study-run', {leaveText: () => parts[tab]?.screen.leaveText?.(), onBack: () => { running = false; top.hidden = false; rest(); }});
+  const rest = () => { parts[tab]?.screen.stop(); parts[tab]?.screen.home(); };
   const onRun = on => { running = on; top.hidden = on; layer.sync(on); };
   const failSave = () => smallNotice('진도를 저장하지 못했어요', {error: true, record: false, actions: [{label: '다시 저장', run: () => parts[tab]?.box.flush()}]});
 
@@ -33,7 +34,7 @@ export function mountStudy(root, rt = window.KPTURuntime) {
     const host = el('div'), opts = {box, today: todayKey, askStudy: b => askStudy(b, {rt}), onRun, notify};
     return parts[name] = {box, host, screen: mount(host, opts)};
   }
-  const drawTabs = () => seg.replaceChildren(...TABS.map(([k, name]) => el('button', {type: 'button', class: 'ds-seg-btn', 'aria-pressed': String(k === tab), 'data-st-tab': k, textContent: name, onclick: () => { if (k !== tab) { router()?.setPlace?.(VIEW, {st: k === 'history' ? null : k}); void open(k); } }})));
+  const drawTabs = () => seg.replaceChildren(...TABS.map(([k, name]) => el('button', {type: 'button', class: 'ds-seg-btn', 'aria-pressed': String(k === tab), 'data-st-tab': k, textContent: name, onclick: () => { if (k !== tab) { router()?.setPlace?.(VIEW, placeOf(k)); void open(k); } }})));
   async function open(name) {
     const my = ++seq, was = parts[tab]; if (tab && tab !== name) was?.screen.stop();
     tab = name; drawTabs(); const fresh = !parts[name];
@@ -44,14 +45,18 @@ export function mountStudy(root, rt = window.KPTURuntime) {
       body.replaceChildren(p.host); if (!running) p.screen.home();
     } catch { if (my !== seq) return; body.innerHTML = failHtml({retry: 'data-st-retry'}); body.querySelector('[data-st-retry]').onclick = () => { void open(name); }; }
   }
+  const placeOf = name => ({st: name === 'history' ? null : name});
   function enter() {
+    // 푸는 중에 메뉴의 [공부]를 다시 누름 = [나가기]와 같다: 하던 과목의 처음 화면(하루치는 멈춘 자리에서 이어 한다). 주소에서 빠진 과목도 되적는다.
+    // 모의면 여기 오기 전에 아래 '떠나기 묻기'를 지났다.
+    if (running && scope === ownerScope(rt)) { onRun(false); rest(); router()?.setPlace?.(VIEW, placeOf(tab)); return Promise.resolve(); }
     const now = ownerScope(rt); if (scope !== now) { for (const p of Object.values(parts)) p.screen.stop(); parts = {}; tab = ''; scope = now; onRun(false); }
     const st = router()?.place?.(VIEW)?.st; return open(PARTS[st] ? st : 'history');
   }
   // 화면을 떠나면 마이크·말소리·시계를 바로 멈추고 못 보낸 진도를 보낸다.
   const leave = () => { if (running) onRun(false); parts[tab]?.screen.stop(); };
-  // 모의를 푸는 중에 다른 화면으로 가려 하면 라우터의 공용 확인창으로 묻는다(뒤로가기·[나가기]와 같은 글).
-  window.addEventListener('kptu:before-view-change', e => { const text = here() && running && e.detail?.view !== VIEW && parts[tab]?.screen.leaveText?.(); if (text) e.detail.ask?.(text); });
+  // 모의를 푸는 중에 다른 화면으로 가거나 [공부]를 다시 누르면 라우터의 공용 확인창으로 묻는다(뒤로가기·[나가기]와 같은 글).
+  window.addEventListener('kptu:before-view-change', e => { const text = here() && running && !e.detail?.hold && parts[tab]?.screen.leaveText?.(); if (text) e.detail.ask?.(text); });
   window.addEventListener('kptu:view-changed', e => { if (e.detail?.view !== VIEW) leave(); });
   window.addEventListener('kptu:session-changed', () => { if (ownerScope(rt) !== scope) { if (here()) void enter(); else { leave(); parts = {}; tab = ''; scope = ''; } } });
   document.addEventListener('visibilitychange', () => { if (document.hidden) for (const p of Object.values(parts)) void p.box.flush(); });
