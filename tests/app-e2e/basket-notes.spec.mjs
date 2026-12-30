@@ -315,12 +315,15 @@ for(const width of [360,390,412,870,1280]){
 const EDW_SAVE='[data-edw-save]';
 async function headBox(locator){return locator.evaluate(el=>{const r=el.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,height:r.height,after:getComputedStyle(el,'::after').height};});}
 // UI-저장자리(2026-10-27): 큰 창의 [저장]은 머리줄 아이콘이 아니라 창 맨 아래 줄 오른쪽 아래, 그 왼쪽에 [취소].
-async function expectIconNextToClose(editor,name){
+// 저장해도 남는 노트 큰 창은 [저장] 오른쪽에 [저장 후 닫기]가 하나 더 있다(SAVE2) — 줄 오른쪽 끝은 그 단추다.
+async function expectIconNextToClose(editor,name,{saveClose=false}={}){
  const icon=editor.locator(EDW_SAVE);await expect(icon).toBeVisible();await expect(icon).toHaveAccessibleName(name);
  const cancel=editor.locator('[data-edw-cancel]');await expect(cancel).toBeVisible();
  const win=await headBox(editor.locator('.ed-window-actions')),save=await headBox(icon),can=await headBox(cancel);
  const card=await editor.evaluate(el=>{const r=el.getBoundingClientRect();return {right:r.right,bottom:r.bottom};});
- expect(card.right-save.right).toBeLessThanOrEqual(16);
+ await expect(editor.locator('[data-edw-save-close]')).toHaveCount(saveClose?1:0);
+ const last=saveClose?await headBox(editor.locator('[data-edw-save-close]')):save;if(saveClose)expect(save.right).toBeLessThanOrEqual(last.left);
+ expect(card.right-last.right).toBeLessThanOrEqual(16);
  expect(card.bottom-(win.top+win.height)).toBeLessThanOrEqual(2);
  expect(can.right).toBeLessThanOrEqual(save.left);expect(Math.abs(save.top+save.height/2-(can.top+can.height/2))).toBeLessThanOrEqual(1);
 }
@@ -334,7 +337,7 @@ for(const width of [390,1280]){
   await expect(noteField(page)).toBeVisible();
   await detail.locator('[data-note-big-write]').click();
   const editor=edWin(page);await expect(editor).toBeVisible();
-  await expectIconNextToClose(editor,'노트 저장');
+  await expectIconNextToClose(editor,'노트 저장',{saveClose:true});
   await typeInto(page,edWinText(page),'큰 창에서 수정한 본문');
   // A failed save keeps the window, the text and the message.
   let failed=false;

@@ -194,6 +194,23 @@ test('저장한 뒤 더 쓴 글을 버리고 닫아도 읽기는 저장한 글�
   expect(errors).toEqual([]);
 });
 
+// SAVE2: 업무 자료에서 연 노트 큰 창의 [저장 후 닫기] — 닫히면 읽기와 목록이 새 글이고, 뒤로 한 번이 그 폴더다.
+for(const width of [1280,412])test(`SAVE2 업무 자료 노트 큰 창 [저장 후 닫기]: 읽기에 반영되고 뒤로 한 번이 그 폴더, 실패하면 창이 남는다 ${width}`,async({page})=>{
+  const {errors,s}=await boot(page,width);
+  await enter(page,LA,width);
+  const win=await editWindow(page);
+  await win.locator('[data-edw-title]').fill('가상 노트 고침');
+  s.patchFail=true;await win.locator('[data-edw-save-close]').click();
+  await expect(win.locator('.ed-window-status')).not.toHaveText(/저장했어요|저장 중|^$/);await expect(win.locator('[data-edw-title]')).toHaveValue('가상 노트 고침');
+  s.patchFail=false;await win.locator('[data-edw-save-close]').click();await expect(win).toHaveCount(0);
+  await expect(read(page).locator('.lu-nr-title')).toHaveText('가상 노트 고침');
+  expect(s.notes.find(n=>n.id===N1).title).toBe('가상 노트 고침');
+  // 고친 것 없이 누르면 보내지 않고 닫는다.
+  const sent=s.noteWrites.length;await read(page).locator('[data-lu-nr-edit]').click();await expect(win.locator('.ProseMirror')).toBeVisible();
+  await win.locator('[data-edw-save-close]').click();await expect(win).toHaveCount(0);expect(s.noteWrites.length).toBe(sent);await expect(read(page)).toBeVisible();
+  await page.goBack();await expect(read(page)).toHaveCount(0);await expect(noteRow(page,N1).locator('.lu-row-title')).toHaveText('가상 노트 고침');
+  expect(errors).toEqual([]);
+});
 test('줄 메뉴 [열기]도 읽기로 열고 [노트에서 보기]는 그대로 · 파일 줄은 읽기 칸을 열지 않음 (PC 1280)',async({page})=>{
   const {errors}=await boot(page,1280);
   await enter(page,LA,1280);
