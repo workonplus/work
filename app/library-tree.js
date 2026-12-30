@@ -2,14 +2,14 @@
 // 상태 주인과 그리기는 library-upload.js의 luRenderLibrary 하나다. 이 파일은 노드 목록 만들기·HTML 바꾸기만 하고
 // 화면·저장소·네트워크에 닿지 않는다(node --test로 시험).
 // 노드 모양(묶기 4가지 공통): {kind:'group'|'folder', key, label, depth, count, files, children, more, ...}
-// source는 나중에 Drive 폴더 보기(DRIVE-자료트리)를 더할 자리다(결정 D10). 지금은 늘 'library'.
+// source는 늘 'library'(결정 D10).
 
 import {FOLDER_DEPTH_LIMIT,folderIndent,folderDepthLimitFrom} from './folder-limits.mjs';
 // FOLDER-나무새기준(S51-12): 폴더 그림(닫힌/열린)·'n개 더 보기' 줄은 노트·파일·사진과 같은 공용 부품(folder-tree-ui.mjs). 점(●)은 그리지 않는다.
 import {ftIconHtml,ftMoreRowHtml,FOLDER_EMPTY_TEXT} from './folder-tree-ui.mjs';
 import {rowDotsShown} from './input-kind.mjs'; // UI-PC줄⋯없앰(S73-137): 마우스 기기는 폴더 머리 ⋯ 없이 우클릭(data-lu-head-menu)
 import {treeIconHtml} from './tree-icons.js';
-import {emptyHtml} from './wait-state.js';
+import {emptyHtml,waitHtml} from './wait-state.js';
 import {folderFileText,folderFileLabel} from './folder-count.mjs';
 import {word as brandWord} from './brand/brand.mjs';
 export const GROUP_BY=Object.freeze(['project','organization','category','month','folder']);
@@ -51,7 +51,7 @@ export function sortManualFiles(files,sortKey,orderOf){
 const folderOrder=(a,b)=>(Number(a.sort_order)||0)-(Number(b.sort_order)||0)||String(a.created_at||'').localeCompare(String(b.created_at||''))||String(a.id).localeCompare(String(b.id));
 
 function node(kind,key,label,extra={}){return {kind,key,label,source:'library',depth:0,files:[],children:[],count:0,...extra}}
-// 아래에서 위로 자료 수를 모은다(거른 뒤의 수, 결정 D9). 폴더 옆 종류 점(파랑=한글·빨강=PDF 등)은 S51-12에서 화면에서 뺐고 S51-28에서 계산도 뺐다.
+// 아래에서 위로 자료 수를 모은다(거른 뒤의 수, 결정 D9).
 function finish(n,sortKey,depth=0,orderOf=null){
   n.depth=depth;n.files=n.manual&&orderOf?sortManualFiles(n.files,sortKey,orderOf):sortFiles(n.files,sortKey);
   let count=n.files.length;
@@ -160,6 +160,7 @@ export function buildTree(o){
 // LIB-폴더개수(사용자 11/24 18:04): 폴더 줄 회색 개수 — 하위 폴더가 있으면 '폴더 N · 파일 M'(M = 바로 안 자료, 0이면 '폴더 N'), 없으면 숫자.
 // 폴더가 아닌 묶음(사업영역·분류·월·'폴더 밖')은 지금처럼 안의 자료 모두(숫자). 한 칸 목록·탐색기·PC 나무·두 칸이 이 하나를 쓴다.
 export function folderCountOf(n){
+  if(n?.part)return {text:'',label:''};
   if(n?.kind!=='folder')return {text:String(n?.count??0),label:`자료 ${n?.count??0}건`};
   const subs=(n.children||[]).filter(c=>c.kind==='folder').length,files=(n.files||[]).length;
   return {text:folderFileText(subs,files),label:folderFileLabel(subs,files,{fileWord:'자료',unit:'건'})};
@@ -207,7 +208,7 @@ export function treeHtml(list,{isOpen,showAll,fileHtml,esc,menu=null,canDrag=nul
   // UI-폴더이름펼치기(사용자 11/24 18:09): 폴더 이름 누르기 = 늘 그 자리 펼치기·접기라, 안이 빈 폴더를 펼치면 안에 '빈 폴더' 한 줄(들어가지 않음).
   const emptyIn=n=>n.kind==='folder'&&!n.children.length&&!n.files.length?`<div class="lu-node-empty">${emptyHtml(FOLDER_EMPTY_TEXT)}</div>`:'';
   // lazy(탐색기 칸): 접힌 폴더는 안쪽을 그리지 않는다(보이는 줄만 화면에 — 고르기 수·사각형 고르기가 지금처럼). 펼치면 다시 그린다(library-upload.js luOnHeadClick).
-  const body=(n,lazy=false)=>n.children.map(c=>one(c,'',lazy)).join('')+filesOf(n)+emptyIn(n);
+  const body=(n,lazy=false)=>n.children.map(c=>one(c,'',lazy)).join('')+(n.part?`<div class="lu-node-empty">${waitHtml({rows:1})}</div>`:filesOf(n)+emptyIn(n));
   const one=(n,top='',lazy=false)=>{const open=isOpen(n.key),skip=lazy&&!open;return `<details class="lu-node${top?' lu-enter':''}" data-lu-node="${esc(n.key)}" data-lu-node-kind="${n.kind}"${top} style="--lu-depth:${folderIndent(n.depth)}"${open?' open':''}>${head(n)}<div class="lu-node-body"${skip&&lazy==='fill'?' data-lu-unfilled':''}>${skip?'':body(n,lazy)}</div></details>`};
   // S69-68 UI-오른쪽목록펼치기(사용자 11/24 20:09):
   //  탐색기 오른쪽 칸 폴더 줄도 그 자리에서 펼치기·접기(한 칸 나무와 같은 줄 — 안의 하위 폴더·자료가 들여 보임). 들어가기는 왼쪽 나무·⋯ 첫 줄 [이 폴더로 들어가기]만.
