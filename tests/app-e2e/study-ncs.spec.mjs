@@ -25,6 +25,16 @@ async function answer(page, right = true) {
   const hit = QUESTIONS.filter(x => [x[1], x[2], x[3].join('|')].join('||') === seen), q = hit[0]; expect(hit, seen).toHaveLength(1);
   await opts.nth(right ? q[4] - 1 : q[4] % 5).click(); return q;
 }
+// 모의 문제 from~to(끝은 빼고)를 이어서 누른다. 모의는 누르면 바로 다음 문제를 그리므로 브라우저 안에서 누르고, 문제마다 번호·고른 표시가 맞는지 본다. 다섯째마다 틀린 답.
+const answerMock = (page, from, to, count) => page.evaluate(async ([from, to, count]) => {
+  const { QUESTIONS } = await import(new URL('./study/ncs-items.mjs', location.href)), root = document.querySelector('#studyView .st'), text = sel => [...root.querySelectorAll(sel)].map(x => x.textContent).join('|');
+  for (let i = from; i < to; i++) {
+    const at = `모의 ${i + 1}/${count}`; if (!text('.st-run-head').includes(at)) throw new Error(`${at}이 아님: ${text('.st-run-head')}`);
+    const hit = QUESTIONS.filter(q => q[1] === text('.st-src') && q[2] === text('.st-q') && q[3].join('|') === text('.st-opt')); if (hit.length !== 1) throw new Error(`${at}: 자료에서 ${hit.length}개 찾음`);
+    const opt = root.querySelectorAll('.st-opt')[i % 5 ? hit[0][4] - 1 : hit[0][4] % 5]; opt.click(); if (!opt.classList.contains('is-on')) throw new Error(`${at}: 고른 표시 없음`);
+    root.querySelector('[data-st-next]').click();
+  }
+}, [from, to, count]);
 const state = body => [{ topic: 'ncs', item: 'state', body }];
 
 for (const [label, ...size] of SIZES) test(`${label}: 하루치를 끝까지 — 걸린 시간·해설이 보이고 넘치지 않으며 진도는 서버에 남는다`, async ({ page }) => {
@@ -79,10 +89,11 @@ test('영역별 풀기는 그 영역 문제만 10개, 묻기는 문제·표·해
 });
 
 for (const [k, name, count, areas] of [[3, '세 영역 30문항', 30, 3], [10, '열 영역 40문항', 40, 10]]) test(`모의 ${name}: 영역별 맞은 수와 걸린 시간, 점수가 남는다`, async ({ page }) => {
-  test.setTimeout(60000);
   const { row, errors } = await open(page, PHONE); await st(page).locator(`[data-st-mock="${k}"]`).click();
   await expect(st(page)).toContainText(`남은 시간 ${k === 3 ? 30 : 45}:00`);
-  for (let i = 0; i < count; i++) { await expect(st(page).locator('.st-run-head')).toContainText(`모의 ${i + 1}/${count}`); await answer(page, i % 5 !== 0); if (!i) await later(page, 90); if (i < count - 1) await next(page).click(); }
+  const head = i => expect(st(page).locator('.st-run-head')).toContainText(`모의 ${i + 1}/${count}`);
+  await head(0); await answer(page, false); await later(page, 90); await next(page).click(); await head(1);
+  await answerMock(page, 1, count - 1, count); await head(count - 1); await answer(page, (count - 1) % 5 !== 0);
   await expect(next(page)).toHaveText('채점하기'); await next(page).click();
   await expect(title(page)).toHaveText('80점'); const rows = st(page).locator('.st-table').first().locator('tr'); await expect(rows).toHaveCount(areas + 2);
   await expect(rows.nth(1).locator('td')).toHaveText(['의사소통', k === 3 ? '8/10' : '3/4', '1:30']); await expect(rows.last().locator('td')).toHaveText(['모두', `${count * .8}/${count}`, '1:30']);

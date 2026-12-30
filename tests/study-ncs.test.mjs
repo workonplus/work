@@ -100,7 +100,7 @@ function liars(names, says, suspects, rule) {
   const out = []; for (const c of suspects) for (let m = 0; m < 2 ** names.length; m++) { const t = Object.fromEntries(names.map((x, i) => [x, !!(m >> i & 1)])); if (names.every(x => t[x] === says[x](c, t)) && rule(c, t)) out.push({c, t}); }
   return out;
 }
-const truths = t => Object.values(t).filter(Boolean).length, five = ['가', '나', '다', '라', '마'];
+const truths = t => Object.values(t).filter(Boolean).length, five = ['갑', '을', '병', '정', '무'];
 const ring = (n, d) => (a, b) => { const x = Math.abs(a - b); return x === d || x === n - d; };
 const best = (list, score) => { const top = Math.max(...list.map(score)), win = list.filter(x => score(x) === top); assert.equal(win.length, 1, '가장 큰 것이 둘 이상'); return pickOf(win[0][0]); };
 const OPT = {
@@ -118,23 +118,23 @@ const OPT = {
   94: () => Object.fromEntries(Object.entries({'피곤한 직원은 모두 집중력이 떨어진다.': all(is(1), is(2)), '집중력이 떨어진 직원은 모두 피곤하다.': all(is(2), is(1)), '피곤하지 않은 직원은 집중력이 떨어지지 않는다.': all(not(1), not(2)), '밤에 일하지 않는 직원은 피곤하지 않다.': all(not(0), not(1)), '집중력이 떨어진 직원은 모두 밤에 일한다.': all(is(2), is(0))}).map(([k, p]) => [k, logic(3, [all(is(0), is(1)), p], {x: all(is(0), is(2))}).x])),
   95: () => logic(3, [all(is(0), is(1)), some(is(2), is(0))], {'어떤 신입 직원은 외국어 시험을 보았다.': some(is(2), is(1)), '모든 신입 직원은 외국어 시험을 보았다.': all(is(2), is(1)), '외국어 시험을 본 직원은 모두 기획팀이다.': all(is(1), is(0)), '기획팀 직원은 모두 신입 직원이다.': all(is(0), is(2)), '어떤 신입 직원은 외국어 시험을 보지 않았다.': some(is(2), not(1))}),
   96: () => logic(3, [all(is(1), is(0)), some(is(2), not(0))], {'현장에 들어갈 수 없는 신입 직원이 있다.': some(is(2), not(1)), '안전 교육을 받은 직원은 모두 현장에 들어갈 수 있다.': all(is(0), is(1)), '신입 직원은 모두 현장에 들어갈 수 없다.': all(is(2), not(1)), '현장에 들어갈 수 있는 신입 직원이 있다.': some(is(2), is(1)), '현장에 들어갈 수 없는 직원은 모두 신입 직원이다.': all(not(1), is(2))}),
-  97: () => { const w = Array.from({length: 16}, (_, m) => [0, 1, 2, 3].map(i => !!(m >> i & 1))).filter(([a, b, c, d]) => (!a || b) && (c || !b) && (!d || !c) && a); return every(w, {'다는 참가하고 라는 참가하지 않는다.': x => x[2] && !x[3], '나는 참가하지 않는다.': x => !x[1], '라는 참가한다.': x => x[3], '다와 라가 모두 참가한다.': x => x[2] && x[3], '나와 다 가운데 한 사람만 참가한다.': x => x[1] !== x[2]}); },
+  97: () => { const w = Array.from({length: 16}, (_, m) => [0, 1, 2, 3].map(i => !!(m >> i & 1))).filter(([a, b, c, d]) => (!a || b) && (c || !b) && (!d || !c) && a); return every(w, {'C는 참가하고 D는 참가하지 않는다.': x => x[2] && !x[3], 'B는 참가하지 않는다.': x => !x[1], 'D는 참가한다.': x => x[3], 'C와 D가 모두 참가한다.': x => x[2] && x[3], 'B와 C 가운데 한 사람만 참가한다.': x => x[1] !== x[2]}); },
   98: () => Object.fromEntries(Object.entries(logic(4, [all(is(0), is(1)), all(is(1), is(2)), all(is(3), not(2))], {'차분한 사람은 글쓰기를 좋아한다.': all(is(2), is(1)), '독서를 좋아하는 사람은 차분하다.': all(is(0), is(2)), '운동을 좋아하는 사람은 글쓰기를 좋아하지 않는다.': all(is(3), not(1)), '차분하지 않은 사람은 독서를 좋아하지 않는다.': all(not(2), not(0)), '차분한 사람은 운동을 좋아하지 않는다.': all(is(2), not(3))})).map(([k, v]) => [k, !v])),
   // 참말과 거짓말
   99: () => only(liars(['갑', '을', '병'], {갑: c => c === '갑', 을: c => c !== '을', 병: c => c !== '갑'}, ['갑', '을', '병'], (c, t) => truths(t) === 1), w => `${w.c} – ${Object.keys(w.t).find(x => w.t[x])}`),
-  100: () => only(liars(five, {가: c => c !== '가', 나: c => c === '다', 다: (c, t) => !t.나, 라: c => c === '가' || c === '마', 마: c => c !== '라'}, five, (c, t) => truths(t) === 4), w => w.c),
+  100: () => only(liars(five, {갑: c => c !== '갑', 을: c => c === '병', 병: (c, t) => !t.을, 정: c => c === '갑' || c === '무', 무: c => c !== '정'}, five, (c, t) => truths(t) === 4), w => w.c),
   101: () => { const w = liars(['A', 'B', 'C'], {A: (c, t) => !t.B, B: (c, t) => t.A === t.C, C: c => c}, [true, false], () => true); return pickOf(['A', 'B', 'C'].filter(x => w.every(y => !y.t[x])).join('와 ')); },
   102: () => { const b = ['빨강', '파랑', '노랑', '초록', '하양']; return only(liars(b, {빨강: c => c !== '빨강', 파랑: c => c === '초록', 노랑: c => c === '노랑', 초록: (c, t) => !t.파랑, 하양: c => c === '노랑' || c === '초록'}, b, (c, t) => truths(t) === 1), w => w.c); },
-  103: () => only(liars(five, {가: c => c !== '다', 나: c => c === '가', 다: (c, t) => !t.라, 라: c => c !== '나', 마: c => c === '다'}, five, (c, t) => truths(t) === 3), w => w.c),
-  104: () => only(liars(five, {가: c => c.includes('라'), 나: c => !c.includes('마'), 다: (c, t) => !t.라, 라: c => !c.includes('라'), 마: c => c.includes('다')}, five.flatMap((a, i) => five.slice(i + 1).map(b => [a, b])), (c, t) => five.every(x => t[x] === !c.includes(x))), w => w.c.join(', ')),
-  105: () => only(liars(five, {가: c => '나라'.includes(c), 나: c => '가마'.includes(c), 다: c => '가나'.includes(c), 라: c => '나마'.includes(c), 마: (c, t) => !t.라}, five, (c, t) => truths(t) === 1), w => w.c),
+  103: () => only(liars(five, {갑: c => c !== '병', 을: c => c === '갑', 병: (c, t) => !t.정, 정: c => c !== '정', 무: c => c === '병'}, five, (c, t) => truths(t) === 3), w => w.c),
+  104: () => only(liars(five, {갑: c => c.includes('정'), 을: c => !c.includes('무'), 병: (c, t) => !t.정, 정: c => !c.includes('정'), 무: c => c.includes('병')}, five.flatMap((a, i) => five.slice(i + 1).map(b => [a, b])), (c, t) => five.every(x => t[x] === !c.includes(x))), w => w.c.join(', ')),
+  105: () => only(liars(five, {갑: c => '을정'.includes(c), 을: c => '갑무'.includes(c), 병: c => '갑을'.includes(c), 정: c => '을무'.includes(c), 무: (c, t) => !t.정}, five, (c, t) => truths(t) === 1), w => w.c),
   106: () => { const w = line('갑을병정').filter(r => [[r.갑 === 2, r.병 === 1], [r.을 === 1, r.정 === 4], [r.병 === 4, r.을 === 2], [r.정 === 4, r.을 === 3]].every(([a, b]) => a !== b)); assert.equal(w.length, 1); return every(w, {'병이 1등이다.': r => r.병 === 1, '갑이 2등이다.': r => r.갑 === 2, '을이 1등이다.': r => r.을 === 1, '을이 3등이다.': r => r.을 === 3, '정이 2등이다.': r => r.정 === 2}); },
   // 자리 배치
   107: () => only(line('ABCDE').filter(w => w.A === 1 && w.B === w.C + 1 && w.D < w.E && w.E !== 5), w => 'ABCDE'.split('').find(x => w[x] === 3)),
   108: () => { const side = ring(6, 1), face = ring(6, 3); return only(line('ABCDEF').filter(w => face(w.A, w.D) && side(w.B, w.A) && face(w.C, w.B) && !side(w.E, w.A)), w => 'ABCDEF'.split('').filter(x => side(w[x], w.E)).join('와 ')); },
   109: () => { const col = x => (x - 1) % 3, up = x => x < 4, face = (a, b) => a !== b && col(a) === col(b), side = (a, b) => up(a) === up(b) && near(col(a), col(b)); return only(line('ABCDEF').filter(w => w.A === 1 && face(w.A, w.B) && side(w.C, w.B) && face(w.D, w.E) && up(w.E)), w => 'ABCDEF'.split('').find(x => face(w[x], w.F))); },
   110: () => every(line('총기영인개').filter(w => w.총 === 1 && w.기 > w.영 && near(w.인, w.개) && w.영 !== 2), {'기획 부서는 5층에 있다.': w => w.기 === 5, '인사 부서는 2층에 있다.': w => w.인 === 2, '개발 부서는 3층에 있다.': w => w.개 === 3, '영업 부서는 3층에 있다.': w => w.영 === 3, '기획 부서는 개발 부서의 바로 위층에 있다.': w => w.기 === w.개 + 1}),
-  111: () => every(line('가나다라마빈').filter(w => w.가 === 1 && w.다 === w.나 + 3 && near(w.빈, w.라) && !near(w.마, w.가)), {'마는 6번 칸에 있다.': w => w.마 === 6, '빈칸은 3번이다.': w => w.빈 === 3, '라는 4번 칸에 있다.': w => w.라 === 4, '나는 3번 칸에 있다.': w => w.나 === 3, '다는 6번 칸에 있다.': w => w.다 === 6}),
+  111: () => every(line('갑을병정무빈').filter(w => w.갑 === 1 && w.병 === w.을 + 3 && near(w.빈, w.정) && !near(w.무, w.갑)), {'무는 6번 칸에 있다.': w => w.무 === 6, '빈칸은 3번이다.': w => w.빈 === 3, '정은 4번 칸에 있다.': w => w.정 === 4, '을은 3번 칸에 있다.': w => w.을 === 3, '병은 6번 칸에 있다.': w => w.병 === 6}),
   112: () => { const s = ring(5, 1), pair = (a, b) => w => s(w[a], w[b]); return every(line('ABCDE').filter(w => !s(w.A, w.B) && s(w.B, w.C) && !s(w.C, w.D) && s(w.A, w.E)), {'B와 D는 바로 옆에 앉았다.': pair('B', 'D'), 'A와 C는 바로 옆에 앉았다.': pair('A', 'C'), 'A와 D는 바로 옆에 앉았다.': pair('A', 'D'), 'C와 E는 바로 옆에 앉았다.': pair('C', 'E'), 'D와 E는 바로 옆에 앉았다.': pair('D', 'E')}); },
   113: () => { const fl = x => Math.ceil(x / 2), ho = x => (x % 2 ? 1 : 2), next = (a, b) => a !== b && fl(a) === fl(b); return only(line('갑을병정무기').filter(w => w.병 === 1 && next(w.정, w.병) && fl(w.갑) === 3 && w.을 === w.갑 - 2 && w.을 !== w.병 + 2 && next(w.무, w.을)), w => '갑을병정무기'.split('').find(x => fl(w[x]) === 3 && ho(w[x]) === 1)); },
   114: () => every(line('ABCDEF').filter(w => w.E === 1 && w.C === w.A + 2 && w.D === w.B + 1), {'A와 C 사이에는 F가 섰다.': w => w.F === w.A + 1 && w.F === w.C - 1, 'B는 앞에서 두 번째이다.': w => w.B === 2, 'C는 앞에서 네 번째이다.': w => w.C === 4, '맨 뒤에 선 사람은 D이다.': w => w.D === 6, 'D는 F의 바로 뒤에 섰다.': w => w.D === w.F + 1}),
@@ -204,6 +204,18 @@ test('정답 번호가 한쪽에 몰리지 않는다(전체 15~25%, 세 영역 �
   const share = list => range(5).map(k => list.filter(q => q[4] === k).length / list.length);
   for (const x of share(QUESTIONS)) assert.ok(x >= .15 && x <= .25, String(share(QUESTIONS)));
   for (const [a] of M.AREAS.slice(0, 3)) for (const x of share(QUESTIONS.filter(q => M.areaOf(q[0]) === a))) assert.ok(x >= .1 && x <= .4, `${a} ${x}`);
+});
+
+test('정답이 길이로 티 나지 않는다: 정답 하나만 가장 긴 문제는 넷에 하나 아래, 둘째로 긴 보기보다 15% 넘게 길지 않다', () => {
+  // 짧은 보기(숫자·이름)뿐인 문제는 길이가 뜻이 없어 뺀다.
+  const long = QUESTIONS.filter(q => q[3].some(o => o.length >= 12)).map(([n, , , opts, a]) => [n, opts[a - 1].length, Math.max(...opts.filter((_, i) => i !== a - 1).map(o => o.length))]);
+  const lead = long.filter(([, right, wrong]) => right > wrong); assert.ok(long.length > 80 && lead.length / long.length <= .25, `${lead.length}/${long.length}: ${lead.map(x => x[0])}`);
+  assert.deepEqual(lead.filter(([, right, wrong]) => right > wrong * 1.15).map(x => x[0]), []);
+});
+
+test('말하는 이의 ‘나’와 사람 이름 ‘나’가 겹치지 않는다(참말·거짓말, 참가)', () => {
+  // 이름을 가·나·다로 지으면 “나는 …”이 두 뜻으로 읽혀 답이 갈린다. 이 유형의 말하는 사람은 갑·을·병이나 A·B·C로 짓는다.
+  for (const c of LESSONS.filter(c => ['명제', '참말과 거짓말', '자리 배치', '순서·일정'].includes(c.t))) for (const [at, text] of [[c.t, c.x.s], ...c.q.map(n => [n, Q.get(n)[1]])]) assert.doesNotMatch(text, /(^|\n)(· )?나(:|는 |가 )/, `${at}`);
 });
 
 test('모의: 세 영역 10문항씩 30, 열 영역 4문항씩 40. 다음 유형은 안 한 것 → 가장 오래된 것', () => {
