@@ -225,6 +225,7 @@ const ratioOk = v => typeof v === 'number' && Number.isFinite(v) && v > 0 && v <
 
 // 칸 하나의 값이 맞는 모양인가(DB 검사와 같은 규칙).
 export function validValue(key, value) {
+  const plain = !!value && typeof value === 'object' && !Array.isArray(value); // {칸: 값} 묶음인지
   switch (key) {
     case 'theme': return THEMES.includes(value);
     case 'nav_collapsed': return typeof value === 'boolean';
@@ -234,7 +235,7 @@ export function validValue(key, value) {
     case 'note_folder': return typeof value === 'string' && FOLDER_RE.test(value);
     case 'collect_hidden_on':
     case 'link_hidden_on': return typeof value === 'string' && DATE_RE.test(value);
-    case 'menu_layout': return !!value && typeof value === 'object' && !Array.isArray(value)
+    case 'menu_layout': return plain
       && Object.keys(value).every(name => name === 'bar' || name === 'rest') && idList(value.bar, MENU_BAR_MAX) && idList(value.rest, MENU_REST_MAX);
     case 'home_cards': return idList(value, HOME_CARDS_MAX);
     // S67-52 HOME-칸끄기: home_off = 홈에서 끈 칸 이름 배열(12개까지, 같은 이름 규칙 — DB 검사와 같음, 겹친 이름은 home-off-model.mjs가 하나로). 뜻은 home-off-model.mjs. migration 20261120230000.
@@ -248,7 +249,7 @@ export function validValue(key, value) {
     case 'share_folder': return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
     // UI-머리눌러정렬: files_sort = [파일] 목록 정렬 {key: 이름·바뀐 날·크기·종류, dir: 오름·내림}(모든 기기 같음, 두 칸도 같은 값으로 시작). 뜻은 head-sort.mjs·files-model.mjs SORTS.
     // migration 20261124170000. 적용 전에는 쓰기가 400이라 rejectable로 보내 이번 접속만 기억한다. 기본(이름 오름)은 지운다(null).
-    case 'files_sort': return !!value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length === 2
+    case 'files_sort': return plain && Object.keys(value).length === 2
       && FILES_SORT_KEYS.includes(value.key) && (value.dir === 'asc' || value.dir === 'desc');
     // UI-폴더줄크기(S69-99): row_size = 파일·자료실·노트·사진 폴더·항목 줄 크기 단계 's'|'l'|'xl'(보통 m은 칸을 지움, 모든 화면·모든 기기 같음). 뜻은 row-size-model.mjs.
     // migration 20261125090000. 적용 전에는 쓰기가 400이라 rejectable로 보내 이번 접속만 기억한다(row-size.js).
@@ -265,7 +266,7 @@ export function validValue(key, value) {
     case 'news_tab': return NEWS_TABS.includes(value);
     case 'news_font': return NEWS_FONTS.includes(value);
     case 'note_zoom': return NOTE_ZOOMS.includes(value);
-    case 'record_backup': return !!value && typeof value === 'object' && !Array.isArray(value)
+    case 'record_backup': return plain
       && Object.keys(value).every(k => (k === 'auto' || k === 'intro') && typeof value[k] === 'boolean');
     case 'recent_folded': return Array.isArray(value) && value.length <= RECENT_FOLD_SCREENS.length + 1 && value.every(v => RECENT_FOLD_SCREENS.includes(v));
     case 'org_order': return orgOrderOk(value);
@@ -275,7 +276,7 @@ export function validValue(key, value) {
     case 'note_board': return typeof value === 'string' && (value === 'all' || NOTE_BOARD_ID_RE.test(value));
     // S71-50 NOTE-보드배경색: note_board_bg = {보드 id: 색 이름}(1~12칸, 색은 note-boards-model.mjs BOARD_BGS 여덟 가지만). migration 20261126220000.
     // 비면 칸을 지운다(null). 적용 전에는 쓰기가 400이라 rejectable로 보내 되돌리고 알린다(보드는 기본 바탕).
-    case 'note_board_bg': return !!value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length >= 1 && Object.keys(value).length <= NOTE_BOARDS_MAX
+    case 'note_board_bg': return plain && Object.keys(value).length >= 1 && Object.keys(value).length <= NOTE_BOARDS_MAX
       && Object.entries(value).every(([id, bg]) => NOTE_BOARD_ID_RE.test(id) && NOTE_BOARD_BGS.includes(bg));
     // VIEW-탭거르기통일: pick_tone = 탭의 고른 칸·거르기 ▾ 상자 바탕색 이름(pick-tone-model.mjs 열다섯 가지, 기본 회색은 칸을 지움). migration 20261128230000.
     // 적용 전에는 쓰기가 400이라 rejectable로 보내 원래 색으로 되돌리고 알린다(pick-tone.js).
@@ -321,11 +322,11 @@ export function validValue(key, value) {
     case 'files_prev_shut': return typeof value === 'boolean';
     // S70-84 BRIEF-두칸폴더: brief_sort = 브리핑 룸 목록 정렬 {key: 이름·넣은 날·크기·종류, dir: 오름·내림}(모든 기기 같음, files_sort와 같은 모양). migration 20261126120000.
     // 적용 전에는 쓰기가 400이라 rejectable로 보내 이번 접속만 기억한다. 기본(이름 오름)은 지운다(null).
-    case 'brief_sort': return !!value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length === 2
+    case 'brief_sort': return plain && Object.keys(value).length === 2
       && FILES_SORT_KEYS.includes(value.key) && (value.dir === 'asc' || value.dir === 'desc');
     // S70-35 NOTE-목록표머리 ①-2: note_list_sort = 노트 [목록] 정렬 {key: 제목·폴더·수정일·작성일·첨부·메모·글자 수, dir: 오름·내림}(모든 기기 같음). files_sort와 같은 모양.
     // migration 20261125100000. 적용 전에는 쓰기가 400이라 rejectable로 보내 이번 접속만 기억한다. 기본(수정일 내림)은 지운다(null).
-    case 'note_list_sort': return !!value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length === 2
+    case 'note_list_sort': return plain && Object.keys(value).length === 2
       && NOTE_LIST_SORT_KEYS.includes(value.key) && (value.dir === 'asc' || value.dir === 'desc');
     // S70-35 NOTE-목록표머리 ②: note_cols = 노트 [목록] '보일 칸'으로 켠 칸 이름(제목은 늘 켜짐이라 없음, 겹침 없음, 8개까지). migration 20261125110000. 적용 전에는 이번 접속만.
     case 'note_cols': return Array.isArray(value) && value.length <= NOTE_COLS.length && new Set(value).size === value.length && value.every(v => NOTE_COLS.includes(v));
@@ -337,7 +338,7 @@ export function validValue(key, value) {
       && value.every(v => typeof v === 'string' && /^(DCIM|Pictures)\/[^\p{Cc}]{1,240}\/$/u.test(v));
     case 'phone_folders_known': return Array.isArray(value) && value.length <= PHONE_FOLDERS_KNOWN_MAX && value.every(v => typeof v === 'string' && /^[0-9a-f]{8}$/.test(v));
     case 'photo_level': return PHOTO_LEVELS.includes(value);
-    case 'report_period': return !!value && typeof value === 'object' && !Array.isArray(value)
+    case 'report_period': return plain
       && Object.keys(value).every(name => name === 'mode' || name === 'from' || name === 'to') && REPORT_PERIOD_MODES.includes(value.mode)
       && (value.mode === 'range' ? DATE_RE.test(String(value.from)) && DATE_RE.test(String(value.to)) && typeof value.from === 'string' && typeof value.to === 'string' && value.from <= value.to : !('from' in value) && !('to' in value));
     case 'files_last': return filesLastOk(value);
@@ -352,22 +353,22 @@ export function validValue(key, value) {
     case 'files_tree':
     case 'biz_week_open':
     case 'files_two':
-    case 'files_sources': return !!value && typeof value === 'object' && !Array.isArray(value)
+    case 'files_sources': return plain
       && Object.keys(value).every(dev => FILES_SOURCE_DEVICES.includes(dev) && DEVICE_KEYS[key](value[dev]));
     case 'photo_sources_phone':
     case 'photo_sources_pc':
-    case 'photo_sources': return !!value && typeof value === 'object' && !Array.isArray(value)
+    case 'photo_sources': return plain
       && Object.keys(value).every(name => PHOTO_SOURCE_NAMES.includes(name) && typeof value[name] === 'boolean');
-    case 'photo_view': return !!value && typeof value === 'object' && !Array.isArray(value)
-      && Object.keys(value).every(name => name === 'filter' || name === 'cols' || name === 'sort' || name === 'burst' || name === 'cal')
+    case 'photo_view': return plain
+      && Object.keys(value).every(name => ['filter', 'cols', 'sort', 'burst', 'cal'].includes(name))
       && (!('cal' in value) || ['day', 'place'].includes(value.cal))
       && (!('burst' in value) || typeof value.burst === 'boolean')
       && (!('filter' in value) || PHOTO_VIEW_FILTERS.includes(value.filter))
       && (!('sort' in value) || PHOTO_VIEW_SORTS.includes(value.sort))
       && (!('cols' in value) || (Number.isInteger(value.cols) && value.cols >= 3 && value.cols <= 12));
-    case 'col_widths': return !!value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length <= 12
+    case 'col_widths': return plain && Object.keys(value).length <= 12
       && Object.keys(value).every(name => COL_NAME_RE.test(name) && colWidthsOk(value[name]));
-    case 'split_ratio': return !!value && typeof value === 'object' && !Array.isArray(value)
+    case 'split_ratio': return plain
       && Object.keys(value).every(name => SPLIT_SCREENS.includes(name) && ratioOk(value[name]));
     default: return false;
   }
