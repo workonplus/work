@@ -12,7 +12,7 @@ namespace BasketDrop.App;
 internal sealed class CornerDropForm : Form
 {
     private const int WsExNoActivate = 0x08000000, WsExToolWindow = 0x80, WsExTopmost = 0x8;
-    // WORK ON+ icon colours (S69-30): charcoal ground, paper W.
+    // 복둥닷컴 icon colours (S69-30): charcoal ground, paper W.
     internal static readonly Color Ink = Color.FromArgb(0x22, 0x26, 0x2B);
     internal static readonly Color InkOver = Color.FromArgb(0x33, 0x39, 0x41);
     internal static readonly Color Paper = Color.FromArgb(0xF3, 0xF1, 0xEA);
@@ -48,9 +48,9 @@ internal sealed class CornerDropForm : Form
         DoubleBuffered = true;
         BackColor = Ink;
         Cursor = Cursors.Hand;
-        Text = "WORK ON+ 화면 구석 칸";
-        AccessibleName = "WORK ON+로";
-        AccessibleDescription = "파일·글·사진을 여기에 끌어다 놓으면 WORK ON+로 보냅니다. 누르면 파일 선택 창, 두 번 누르면 붙여넣기 창이 열립니다.";
+        Text = "복둥닷컴 화면 구석 칸";
+        AccessibleName = "복둥닷컴으로";
+        AccessibleDescription = "파일·글·사진을 여기에 끌어다 놓으면 복둥닷컴으로 보냅니다. 누르면 파일 선택 창, 두 번 누르면 붙여넣기 창이 열립니다.";
         _clickTimer.Interval = Math.Max(100, SystemInformation.DoubleClickTime);
         _clickTimer.Tick += (_, _) => SingleClick();
     }
@@ -126,7 +126,7 @@ internal sealed class CornerDropForm : Form
         using (var path = RoundRect(inner, S(8)))
             g.DrawPath(pen, path);
 
-        var title = _busy ? "담는 중…" : "WORK ON+로";
+        var title = _busy ? "담는 중…" : "복둥닷컴으로";
         var sub = _busy ? "" : _dragOver ? "놓으면 올려요" : "끌어 놓기";
         using var big = new Font("Malgun Gothic", S(17), FontStyle.Bold, GraphicsUnit.Pixel);
         using var small = new Font("Malgun Gothic", S(12), GraphicsUnit.Pixel);

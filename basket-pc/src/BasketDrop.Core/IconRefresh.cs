@@ -11,10 +11,10 @@ namespace BasketDrop;
 public static class IconRefresh
 {
     /// <summary>
-    /// The picture in basket-pc/icon/basket-icon.svg. 1 = 노조+ basket picture (up to 0.8.0), 2 = WORK ON+ mark (0.8.1, S69).
+    /// The picture tools/make-icon.py draws. 1 = 노조+ basket picture (up to 0.8.0), 2 = WORK ON+ mark (0.8.1, S69), 3 = the dog on ink (0.9.3, BRAND-복둥닷컴).
     /// Raise it whenever tools/make-icon.py writes a different picture.
     /// </summary>
-    public const int Revision = 2;
+    public const int Revision = 3;
 
     /// <summary>True until this PC has refreshed the shortcut pictures for <see cref="Revision"/>.</summary>
     public static bool Due(AppSettings settings) => settings.IconRevision < Revision;

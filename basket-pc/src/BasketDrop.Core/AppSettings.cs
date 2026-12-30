@@ -18,7 +18,7 @@ public sealed class AppSettings
     /// <summary>Screen corner that opens the drop box: TopRight (default), BottomRight or Off. See <see cref="CornerChoices"/>.</summary>
     public string Corner { get; set; } = CornerChoices.Default.ToString();
 
-    /// <summary>The small "WORK ON+로" tile on the desktop that stays after Win+D. On by default; the tray menu turns it off.</summary>
+    /// <summary>The small "복둥닷컴으로" tile on the desktop that stays after Win+D. On by default; the tray menu turns it off.</summary>
     public bool DesktopTile { get; set; } = true;
 
     /// <summary>Top-left corner of the desktop tile in physical screen pixels. Null until the user moves it (default: top right).</summary>
