@@ -1,17 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDriveAuto, addedLine, changedLine, GAP_MS, PATH, ROUNDS } from '../app/library-drive-auto.mjs';
+import { createDriveAuto, addedLine, changedLine, BACK_GAP_MS, GAP_MS, IDLE_GAP_MS, PATH, ROUNDS, WATCH_MS } from '../app/library-drive-auto.mjs';
 
 // S70-73 LIB-드라이브자동등록: 자료실을 열 때 서버에 한 번 부탁, 새로 들어온 게 있을 때만 목록 다시 읽기·한 줄.
 // timers: 미룬 부름(하나). fire(): 그 시각까지 시계를 돌려 부른다.
-function harness(answers, { awake = () => true } = {}) {
-  const calls = [], added = [], timers = [];
+function harness(answers, { awake = () => true, idle = () => false } = {}) {
+  const calls = [], added = [], timers = [], held = [];
   let t = 1000;
   const api = async (path, opts) => { calls.push({ path, body: opts.body }); const a = answers.shift(); if (a instanceof Error) throw a; return a; };
-  const auto = createDriveAuto({ api, onAdded: (n, m) => { added.push(m ? [n, m] : n); }, now: () => t, isAwake: awake,
+  const auto = createDriveAuto({ api, onAdded: (n, m) => { added.push(m ? [n, m] : n); }, onHeld: n => held.push(n), idle, now: () => t, isAwake: awake,
     later: (fn, ms) => { const x = { fn, ms }; timers.push(x); return x; }, cancel: x => { const i = timers.indexOf(x); if (i >= 0) timers.splice(i, 1); } });
   const settle = () => new Promise(r => setImmediate(r));
-  return { auto, calls, added, timers, tick: ms => { t += ms; }, fire: async () => { const x = timers.shift(); t += x.ms; x.fn(); await settle(); } };
+  return { auto, calls, added, timers, held, settle, tick: ms => { t += ms; }, fire: async () => { const x = timers.shift(); t += x.ms; x.fn(); await settle(); } };
 }
 
 test('새 자료가 있으면 onAdded(n), 없으면 조용히', async () => {
@@ -115,4 +115,35 @@ test('답을 못 받은 부탁 뒤에는 다음 답 때 목록을 다시 읽음(
   await h.auto.start('k'); assert.deepEqual(h.added, []);
   h.tick(GAP_MS + 1); await h.auto.start('k'); assert.deepEqual(h.added, [0]);
   h.tick(GAP_MS + 1); await h.auto.start('k'); assert.deepEqual(h.added, [0], '한 번만');
+});
+
+// ── LIBTWO ②(이슈 #5477): 서버가 바뀐 것 목록만 볼 때(watch) 보고 있는 동안 1분 안에 ──
+const W = (over = {}) => ({ ok: true, watch: true, added: 0, followed: 0, more: false, held: 0, ...over });
+test('LIBTWO watch: 보고 있으면 WATCH_MS마다, 막 넣은 파일이 있으면 그때, 이름·휴지통만 바뀌어도 목록을 다시 읽되 수는 0', async () => {
+  const h = harness([W(), W({ wait_ms: 20000 }), W({ renamed: 1 }), W({ trashed: 2 }), W()]);
+  await h.auto.start('k'); assert.equal(h.timers[0].ms, WATCH_MS); assert.ok(WATCH_MS < 60000);
+  await h.fire(); assert.equal(h.timers[0].ms, 21000);
+  await h.fire(); await h.fire(); assert.deepEqual(h.added, [0, 0]);
+  await h.fire(); assert.deepEqual(h.added, [0, 0], '바뀐 것이 없으면 다시 읽지 않음'); assert.equal(h.timers.length, 1);
+});
+test('LIBTWO watch: 다시 들어오면 바로(5초만 띄움), 안 보이면 멈춤, 앞 판 서버면 전처럼 3분', async () => {
+  let on = true; const h = harness([W(), W(), { ok: true, added: 0 }], { awake: () => on });
+  await h.auto.start('k'); h.tick(BACK_GAP_MS + 1); await h.auto.start('k'); assert.equal(h.calls.length, 2);
+  on = false; await h.fire(); assert.equal(h.calls.length, 2); assert.equal(h.timers.length, 0);
+  on = true; h.tick(BACK_GAP_MS); await h.auto.start('k'); assert.equal(h.calls.length, 3); assert.equal(h.timers.length, 0, 'watch가 아니면 저절로 묻지 않음');
+  assert.equal(h.auto.start('k'), null); assert.ok(h.timers[0].ms > BACK_GAP_MS);
+});
+test('LIBTWO watch: 오래 만지지 않으면 늦추고 만지면(poke) 바로, 실패하면 3분 뒤 다시', async () => {
+  let still = true; const h = harness([W(), W(), new Error('net'), W()], { idle: () => still });
+  await h.auto.start('k'); assert.equal(h.timers[0].ms, IDLE_GAP_MS);
+  h.tick(60000); still = false; h.auto.poke(); await h.settle(); assert.equal(h.calls.length, 2); assert.equal(h.timers[0].ms, WATCH_MS);
+  h.auto.poke(); await h.settle(); assert.equal(h.calls.length, 2, '늦춰 둔 것이 없으면 손댈 때마다 묻지 않음');
+  await h.fire(); assert.equal(h.timers[0].ms, GAP_MS);
+});
+test('LIBTWO held: 많이 지워져 그대로 둔 수를 알리고, [삭제]는 간격과 상관없이 허락을 한 번만 보냄', async () => {
+  const h = harness([W({ held: 24 }), W({ trashed: 24, more: true, added: 1 }), W()]);
+  await h.auto.start('k'); assert.deepEqual(h.held, [24]);
+  await h.auto.start('k', undefined, { trash: true });
+  assert.deepEqual(h.calls.map(c => c.body), [{ action: 'drive-auto' }, { action: 'drive-auto', trash: true }, { action: 'drive-auto' }]);
+  assert.deepEqual(h.held, [24, 0]);
 });

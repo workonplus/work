@@ -5,7 +5,8 @@ import { stripTypeScriptTypes } from 'node:module';
 import { withEdgeShared } from './helpers/edge-shared.mjs';
 import { drivePlace, metaUrl, parsePlaceRequest } from '../../supabase/functions/workspace-drive/drive-place.mjs';
 import { gatherCandidates, gatherFolders, gatherIntoNewRoot, GatherError, parseGatherRequest } from '../../supabase/functions/_shared/gather-folders.mjs';
-import { DriveFail, MIRROR_BUDGET_MS, mirrorLibrary, parseMirrorBody } from '../../supabase/functions/_shared/library-mirror.mjs';
+import { appPlaced, DriveFail, MIRROR_BUDGET_MS, mirrorLibrary, parseMirrorBody } from '../../supabase/functions/_shared/library-mirror.mjs';
+import { ChangesFail, parseDriveState, readChanges } from '../../supabase/functions/_shared/drive-changes.mjs';
 
 // EDGE-워크스페이스401: workspace-drive (verify_jwt=false, auth in code) answers 401 when the caller is not logged in
 // (no token, malformed, forged, revoked, or expired) so runtime-client.js refreshes the session once and retries.
@@ -47,7 +48,7 @@ function harness() {
   const quiet = { log: () => {}, error: () => {}, warn: () => {} };
   const readMultipartForm = async () => new FormData();
   const fetchMock = async url => { calls.fetch.push(String(url)); throw new Error('unexpected fetch ' + url); };
-  new Function('Deno', 'createClient', 'readMultipartForm', 'fetch', 'console', 'drivePlace', 'metaUrl', 'parsePlaceRequest', 'DriveFail', 'MIRROR_BUDGET_MS', 'mirrorLibrary', 'parseMirrorBody', 'gatherCandidates', 'gatherFolders', 'gatherIntoNewRoot', 'GatherError', 'parseGatherRequest', SOURCE)(Deno, () => client, readMultipartForm, fetchMock, quiet, drivePlace, metaUrl, parsePlaceRequest, DriveFail, MIRROR_BUDGET_MS, mirrorLibrary, parseMirrorBody, gatherCandidates, gatherFolders, gatherIntoNewRoot, GatherError, parseGatherRequest);
+  new Function('Deno', 'createClient', 'readMultipartForm', 'fetch', 'console', 'drivePlace', 'metaUrl', 'parsePlaceRequest', 'DriveFail', 'MIRROR_BUDGET_MS', 'mirrorLibrary', 'parseMirrorBody', 'gatherCandidates', 'gatherFolders', 'gatherIntoNewRoot', 'GatherError', 'parseGatherRequest', 'appPlaced', 'ChangesFail', 'parseDriveState', 'readChanges', SOURCE)(Deno, () => client, readMultipartForm, fetchMock, quiet, drivePlace, metaUrl, parsePlaceRequest, DriveFail, MIRROR_BUDGET_MS, mirrorLibrary, parseMirrorBody, gatherCandidates, gatherFolders, gatherIntoNewRoot, GatherError, parseGatherRequest, appPlaced, ChangesFail, parseDriveState, readChanges);
   return { handler, calls };
 }
 
@@ -226,7 +227,7 @@ test('workspace-drive drive-check: 지운 요청은 DB·드라이브를 부르�
 // 요청 #4954 07: 맞추기는 어긋난 자료만 DB 함수로 받는다. 부르는 토큰은 로그인한 본인 것, 함수가 없으면(404) 옛 길, 다른 실패는 멈춤(드라이브 고치기 0).
 const MIRROR_SOURCE = SOURCE.replace("token=await workspaceDriveToken(admin,own,{fetch})}catch{return json({ok:false,code:'drive_not_connected'", "token='drive-token'}catch{return json({ok:false,code:'drive_not_connected'");
 const M_LIB = 'libraryFolder0001', M_WS = 'a0000000-0000-4000-8000-000000000001', M_F = 'f0000000-0000-4000-8000-000000000001', M_D = 'd0000000-0000-4000-8000-000000000001';
-async function mirrorRun({ rpc, list = {}, rest = () => null }) {
+async function mirrorRun({ rpc, list = {}, rest = () => null, state, changes }) {
   assert.notEqual(MIRROR_SOURCE, SOURCE, '토큰 자리만 시험용으로');
   const seen = { rpc: [], full: [], patch: [], auth: new Set() }; let handler = null;
   const out = (d, s = 200) => new Response(JSON.stringify(d), { status: s });
@@ -246,6 +247,7 @@ async function mirrorRun({ rpc, list = {}, rest = () => null }) {
       return out(path.endsWith('/app_documents') ? [{ id: M_D, file_id: 'fileLoose000001' }] : []);
     }
     assert.equal(u.host, 'www.googleapis.com');
+    if (path.endsWith('/changes')) { (seen.changes ||= []).push(u.searchParams.get('pageToken')); return changes(out); }
     if (method === 'PATCH') { seen.patch.push([path.split('/').pop(), u.searchParams.get('addParents'), JSON.parse(init.body)]); return out({ id: 'ok' }); }
     if (u.searchParams.has('q')) {
       assert.match(u.searchParams.get('fields'), /nextPageToken,incompleteSearch,files\(/);
@@ -256,11 +258,11 @@ async function mirrorRun({ rpc, list = {}, rest = () => null }) {
     const one = files.find(f => f.id === path.split('/').pop()); if (one) return list.brokenGet ? new Response('<html>', { status: 200 }) : out(one); // 폴더 하나 묻기는 그 폴더의 진짜 자리
     return out({ id: path.split('/').pop(), name: '자료실', parents: ['root'], mimeType: folderMime, appProperties: { won_mirror: '1' } });
   };
-  const rows = { app_workspace_members: [{ workspace_id: M_WS, role: 'owner' }], app_drive_settings: { library_folder_id: M_LIB } };
+  const rows = { app_workspace_members: [{ workspace_id: M_WS, role: 'owner' }], app_drive_settings: { library_folder_id: M_LIB, ...(state ? { library_drive_state: state } : {}) } };
   const client = { auth: { getUser: async token => AUTH[token] }, rpc: async fn => (fn === 'app_workspace_is_full' ? { data: true, error: null } : { data: null, error: { message: 'unexpected rpc ' + fn } }), from: t => { const b = { select: () => b, eq: () => b, limit: async () => ({ data: rows[t], error: null }), maybeSingle: async () => ({ data: rows[t], error: null }) }; return b; } };
   const Deno = { env: { get: k => ({ SUPABASE_URL: 'https://sb.example', SUPABASE_SERVICE_ROLE_KEY: 'service', SUPABASE_ANON_KEY: 'anon' }[k]) }, serve: fn => { handler = fn; } };
   const quiet = { log: () => {}, error: () => {}, warn: () => {} };
-  new Function('Deno', 'createClient', 'readMultipartForm', 'fetch', 'console', 'drivePlace', 'metaUrl', 'parsePlaceRequest', 'DriveFail', 'MIRROR_BUDGET_MS', 'mirrorLibrary', 'parseMirrorBody', 'gatherCandidates', 'gatherFolders', 'gatherIntoNewRoot', 'GatherError', 'parseGatherRequest', MIRROR_SOURCE)(Deno, () => client, null, fetchMock, quiet, drivePlace, metaUrl, parsePlaceRequest, DriveFail, MIRROR_BUDGET_MS, mirrorLibrary, parseMirrorBody, gatherCandidates, gatherFolders, gatherIntoNewRoot, GatherError, parseGatherRequest);
+  new Function('Deno', 'createClient', 'readMultipartForm', 'fetch', 'console', 'drivePlace', 'metaUrl', 'parsePlaceRequest', 'DriveFail', 'MIRROR_BUDGET_MS', 'mirrorLibrary', 'parseMirrorBody', 'gatherCandidates', 'gatherFolders', 'gatherIntoNewRoot', 'GatherError', 'parseGatherRequest', 'appPlaced', 'ChangesFail', 'parseDriveState', 'readChanges', MIRROR_SOURCE)(Deno, () => client, null, fetchMock, quiet, drivePlace, metaUrl, parsePlaceRequest, DriveFail, MIRROR_BUDGET_MS, mirrorLibrary, parseMirrorBody, gatherCandidates, gatherFolders, gatherIntoNewRoot, GatherError, parseGatherRequest, appPlaced, ChangesFail, parseDriveState, readChanges);
   const r = await send({ handler }, { token: 'token-a', action: 'drive-mirror', body: { mode: 'auto' } });
   assert.equal(r.status, 200); assert.deepEqual([...seen.auth], ['Bearer token-a'], '앱 표·함수는 늘 로그인한 본인 토큰');
   return { ...seen, body: r.body, moved: seen.patch.filter(p => p[1]).map(p => [p[0], p[1]]), trashed: seen.patch.filter(p => p[2].trashed === true).map(p => p[0]) };
@@ -276,6 +278,21 @@ test('workspace-drive drive-mirror 07: 어긋난 자료만 묻고(전부 읽기 
   const old = await mirrorRun({ rpc: (b, out) => out({ code: 'PGRST202' }, 404) });
   assert.deepEqual(old.full.sort(), ['app_documents', 'app_library_folder_items']);
   assert.deepEqual([old.body, old.moved, old.trashed], [less.body, less.moved, less.trashed]);
+});
+
+test('LIBTWO workspace-drive drive-mirror: 아직 반영하지 않은 드라이브 쪽 일은 덮지 않는다(자리는 읽기만), 구글이 자리를 더 안 받으면 전처럼, 못 읽으면 멈춤', async () => {
+  const state = { cursor: 'token-1' }, change = (id, file) => ({ fileId: id, removed: false, time: '2026-12-30T00:00:00Z', file: { id, trashed: false, ...file } });
+  const answer = (...list) => out => out({ changes: list, newStartPageToken: 'token-2' });
+  const moved = await mirrorRun({ rpc: M_ANSWER, state, changes: answer(change('fileLoose000001', { parents: ['pairA00000000001'] })) });
+  assert.deepEqual([moved.moved, moved.trashed, moved.body.drive_wins, moved.changes], [[], ['pairGone0000001'], 1, ['token-1']]);
+  const mine = await mirrorRun({ rpc: M_ANSWER, state, changes: answer(change('fileLoose000001', { parents: ['pairA00000000001'], appProperties: { won_p: 'pairA00000000001' } })) });
+  assert.deepEqual(mine.moved, [['fileLoose000001', M_LIB]], '앱이 놓은 자리면 사람이 옮긴 것이 아님');
+  const back = await mirrorRun({ rpc: M_ANSWER, state, changes: answer(change('pairGone0000001', { parents: [M_LIB] })) });
+  assert.deepEqual([back.trashed, back.body.trash_kept], [[], 1], '사람이 드라이브 휴지통에서 꺼낸 폴더');
+  const reset = await mirrorRun({ rpc: M_ANSWER, state, changes: out => out({}, 410) });
+  assert.deepEqual([reset.moved, reset.trashed], [[['fileLoose000001', M_LIB]], ['pairGone0000001']]);
+  const down = await mirrorRun({ rpc: M_ANSWER, state, changes: out => out({}, 500) });
+  assert.deepEqual([down.moved, down.trashed, down.body.pending > 0], [[], [], true]);
 });
 
 test('workspace-drive drive-mirror 07 반례: 권한 잃음·시간 초과·빈 답이면 옮기기·휴지통 0, 드라이브 목록이 덜 와도 옮기기·휴지통 0', async () => {

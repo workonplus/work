@@ -62,7 +62,7 @@ test('어느 쪽이 바뀌었나(decideFolder)', () => {
   const base = { [SYNC_NAME]: nameSig('옛'), [SYNC_PARENT]: LIB };
   assert.equal(decideFolder({ name: '옛', parentDrive: LIB }, { name: '새', parents: [LIB], appProperties: base }).name, 'app', '드라이브만 바뀜 → 자료실이 따라감');
   assert.equal(decideFolder({ name: '새', parentDrive: LIB }, { name: '옛', parents: [LIB], appProperties: base }).name, 'drive', '자료실만 바뀜 → 드라이브를 고침');
-  assert.equal(decideFolder({ name: '자', parentDrive: LIB }, { name: '드', parents: [LIB], appProperties: base }).name, 'conflict');
+  assert.equal(decideFolder({ name: '자', parentDrive: LIB }, { name: '드', parents: [LIB], appProperties: base }).name, 'drive', 'LIBTWO: 둘 다 바뀌면 앱이 나중(앱에서 바꾼 것은 저장하자마자 보내므로)');
   assert.equal(decideFolder({ name: '자', parentDrive: LIB }, { name: '드', parents: [LIB] }).name, 'legacy');
   assert.equal(decideFolder({ name: '옛', parentDrive: LIB }, { name: '가'.repeat(41), parents: [LIB], appProperties: base }).name, 'conflict', '40자 넘는 이름은 따라갈 수 없음');
   const moved = decideFolder({ name: '옛', parentDrive: LIB }, { name: '옛', parents: ['pairA00000000001'], appProperties: base }, d => d === 'pairA00000000001' ? F(1) : undefined);

@@ -2,7 +2,7 @@ import nodeTest from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  createDriveAuto, planAuto, planFolders, planFollow, planRecordings, topReport, topFolderSkip, FOLLOW_QUIET_MS, parseAutoRequest, registeredIds, appFolderIdsFrom, skipFolder, AUTO_NOTE, EVENT_FOLDER_NAME, RECENT_MS, ADD_MAX, FOLDER_MAKE_MAX, WALK_MS,
+  createDriveAuto, planAuto, planFolders, planFollow, planRecordings, topReport, topFolderSkip, FOLLOW_QUIET_MS, parseAutoRequest, registeredIds, appFolderIdsFrom, skipFolder, AUTO_NOTE, EVENT_FOLDER_NAME, FRESH_MS, RECENT_MS, ADD_MAX, FOLDER_MAKE_MAX, WALK_MS,
 } from '../../supabase/functions/library-files/drive-auto.mjs';
 import { skipReason } from '../../supabase/functions/library-files/drive-skip.mjs';
 import { EVENT_ATTACH_FOLDER } from '../../supabase/functions/_shared/event-attach-file.ts';
@@ -123,12 +123,19 @@ function fakeClient(tables, { failInsert = false, failRead = [] } = {}) {
 }
 // 가짜 드라이브: 목록(q의 'x' in parents)·파일 하나·tokeninfo.
 function fakeDrive(driveFiles, { scope = 'https://www.googleapis.com/auth/drive', extra = {} } = {}) {
-  const seen = [];
+  const seen = [], bad = [];
   const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s });
   const fetch = async (url, init = {}) => {
     const s = String(url);
     seen.push(s);
-    assert.equal(init.method === 'PATCH' || init.method === 'DELETE' || (init.method === 'POST' && !s.includes('tokeninfo')), false, '드라이브에 쓰지 않는다');
+    // LIBTWO: 드라이브 고치기는 새 짝 폴더의 '맞춘 모양' 표식(won_n·won_p) 붙이기뿐.
+    if (init.method === 'PATCH') {
+      const body = JSON.parse(init.body), f = driveFiles.find(x => x.id === decodeURIComponent(s.match(/\/files\/([^?]+)/)[1]));
+      if (Object.keys(body).join() !== 'appProperties' || Object.keys(body.appProperties).some(k => !['won_n', 'won_p'].includes(k)) || f?.mimeType !== F) bad.push(s);
+      f.appProperties = { ...(f.appProperties || {}), ...body.appProperties };
+      return json({ id: f.id });
+    }
+    if (init.method === 'DELETE' || (init.method === 'POST' && !s.includes('tokeninfo'))) bad.push(s);
     if (s.startsWith('https://oauth2.googleapis.com/tokeninfo')) return json({ scope });
     if (s.startsWith('https://www.googleapis.com/drive/v3/files?')) {
       const q = new URL(s).searchParams.get('q');
@@ -139,7 +146,7 @@ function fakeDrive(driveFiles, { scope = 'https://www.googleapis.com/auth/drive'
     if (m) { const fid = decodeURIComponent(m[1]); const f = driveFiles.find(x => x.id === fid) || extra[fid]; return f ? json(f) : json({}, 404); }
     throw new Error('unexpected ' + s);
   };
-  return { fetch, seen };
+  return { fetch, seen, bad };
 }
 
 function world(over = {}) {
@@ -166,7 +173,7 @@ function world(over = {}) {
     file('zero', '빈 파일.txt', LIB, { mimeType: 'text/plain', size: '0', md5Checksum: undefined }),
     file('gdoc', '회의 메모', id('edu'), { mimeType: 'application/vnd.google-apps.document', size: undefined, md5Checksum: undefined }),
     file('others', '남이 올림.pdf', LIB, { ownedByMe: false, md5Checksum: '5'.repeat(32), size: '7' }),
-    file('recent', '방금 올리는 중.pdf', LIB, { createdTime: new Date(NOW - 60000).toISOString(), md5Checksum: '6'.repeat(32), size: '8' }),
+    file('recent', '방금 올리는 중.pdf', LIB, { appProperties: { won_up: '1' }, createdTime: new Date(NOW - 60000).toISOString(), md5Checksum: '6'.repeat(32), size: '8' }),
     file('outf', '바깥 파일.pdf', OUT, { md5Checksum: '7'.repeat(32), size: '9' }),
     ...(over.driveFiles || []),
   ];
@@ -188,7 +195,7 @@ function world(over = {}) {
   const dr = fakeDrive(driveFiles, over.driveOpts);
   const auto = createDriveAuto({ admin, db, fetch: dr.fetch, token: 't', workspaceId: 'w1', userId: 'u1', titleFor: n => n.replace(/\.[^.]+$/, ''), classify: () => ({ category: '기타', tags: [] }), now: () => NOW, log: () => {}, info: over.info ?? (() => {}), ...(over.deps || {}) });
   const run = auto.run.bind(auto);
-  auto.run = async () => { const out = await run(); RESULTS?.push(out); return out; };
+  auto.run = async () => { const out = await run(); assert.deepEqual(dr.bad, [], '드라이브에는 폴더 표식 말고 쓰지 않는다'); RESULTS?.push(out); return out; };
   return { auto, tables, admin, db, dr, driveFiles };
 }
 const docsOf = (tables, ws = 'w1') => tables.app_documents.filter(d => d.workspace_id === ws);
@@ -301,8 +308,10 @@ test('planAuto: 한 번에 ADD_MAX까지, 넘으면 more', () => {
   const files = Array.from({ length: ADD_MAX + 3 }, (_, i) => file('m' + i, `f${i}.pdf`, LIB, { md5Checksum: String(i).padStart(32, '0') }));
   const r = planAuto({ files, libraryId: LIB, now: NOW });
   assert.equal(r.add.length, ADD_MAX); assert.equal(r.more, true);
-  const recent = planAuto({ files: [file('x', 'x.pdf', LIB, { createdTime: new Date(NOW - RECENT_MS + 1000).toISOString() })], libraryId: LIB, now: NOW });
-  assert.equal(recent.add.length, 0); assert.equal(recent.skipped.recent, 1);
+  // LIBTWO: 드라이브에서 막 넣은 파일은 30초만, 앱이 올린 파일(표식 won_up)은 10분 기다린다.
+  const at = (ago, props) => planAuto({ files: [file('x', 'x.pdf', LIB, { createdTime: new Date(NOW - ago).toISOString(), ...(props ? { appProperties: props } : {}) })], libraryId: LIB, now: NOW });
+  assert.deepEqual([at(10000).skipped.recent, at(10000).waitMs, at(FRESH_MS).add.length], [1, FRESH_MS - 10000, 1]);
+  assert.deepEqual([at(RECENT_MS - 1000, { won_up: '1' }).skipped.recent, at(RECENT_MS, { won_up: '1' }).add.length], [1, 1]);
   const prev = registeredIds([{ file_id: id('a'), previous_files: [{ file_id: id('b') }] }]);
   assert.deepEqual([...prev].sort(), [id('a'), id('b')].sort(), '교체로 남긴 옛 파일도 이미 있음');
 });
@@ -330,7 +339,8 @@ test('앱 폴더: 설정의 다른 앱 폴더 id·이름·표식은 들어가지
 
 test('parseAutoRequest: action 하나만(작업공간·폴더 값 받지 않음)', () => {
   assert.deepEqual(parseAutoRequest({ action: 'drive-auto' }), { action: 'auto' });
-  for (const v of [null, [], {}, { action: 'drive-auto', workspace_id: 'w2' }, { action: 'drive-auto', folder_id: LIB }, { action: 'drive-import-list', folder_id: LIB }]) assert.equal(parseAutoRequest(v), null);
+  assert.deepEqual(parseAutoRequest({ action: 'drive-auto', trash: true }), { action: 'auto', trash: true });
+  for (const v of [null, [], {}, { action: 'drive-auto', trash: false }, { action: 'drive-auto', trash: [id('a')] }, { action: 'drive-auto', workspace_id: 'w2' }, { action: 'drive-auto', folder_id: LIB }, { action: 'drive-import-list', folder_id: LIB }]) assert.equal(parseAutoRequest(v), null);
 });
 
 test('index.ts: 자동 등록 갈래는 로그인 → 내 owner 작업공간 → 내 토큰 DB·내 구글 연결, 옛 가져오기 갈래는 없음', () => {
@@ -621,7 +631,7 @@ test('S70-73c planFollow: 부모가 둘 이상이면 그대로, 한 번에 max�
   const docs = files.map((f, i) => ({ id: 'd' + i, file_id: f.id }));
   const items = docs.map((d, i) => ({ document_id: d.id, folder_id: 'A', moved_at: i === 3 ? null : LONG_AGO }));
   const p = planFollow({ docs, files, items, appPair, pairOf, libraryId: LIB, now: NOW, max: 1 });
-  assert.deepEqual(p.moves, [{ docId: 'd0', from: 'A', to: 'B' }]);
+  assert.deepEqual(p.moves, [{ docId: 'd0', file: id('x1'), from: 'A', to: 'B' }]);
   assert.equal(p.more, true); assert.equal(p.skipped.parents, 1); assert.equal(p.skipped.unknown, 1);
 });
 
@@ -859,7 +869,7 @@ test('V93-LB3 맨 위 경우별 표: 처음 보는 파일(같은 내용·공유�
   const extra = [
     file('t-same', '같은 내용.hwp', LIB, { md5Checksum: M1, size: '100' }),
     file('t-shared', '공유받음.hwp', LIB, { ownedByMe: false, md5Checksum: '8'.repeat(32), size: '13' }),
-    file('t-new10', '방금.hwp', LIB, { createdTime: new Date(NOW - 60000).toISOString(), md5Checksum: '9'.repeat(32), size: '14' }),
+    file('t-new10', '방금.hwp', LIB, { appProperties: { won_up: '1' }, createdTime: new Date(NOW - 60000).toISOString(), md5Checksum: '9'.repeat(32), size: '14' }),
     file('t-old', '수정 전.hwp', LIB, { md5Checksum: 'A'.repeat(32), size: '15' }),
   ];
   const w = world({ driveFiles: extra, docs: [{ id: 'd-new', workspace_id: 'w1', file_id: id('cur'), file_size: 16, mime_type: 'application/x-hwp', previous_files: [{ file_id: id('t-old') }] }] });
@@ -887,7 +897,7 @@ test('DRIVEIN126 깊은 새 하위 폴더(5단) 안 파일 13개 → 폴더째 �
 
 test('DRIVEIN126 막 만든 파일: 폴더만 생기고 파일은 건너뛰되 언제 들어오는지(wait_ms) 돌려줌 → 그때 다시 부르면 들어옴', async () => {
   let t = NOW;
-  const { auto, tables } = meetingWorld({ deps: { now: () => t }, driveFiles: [folder('fresh', '새 폴더', id('edu')), file('fresh1', '막 넣음.hwp', id('fresh'), { createdTime: new Date(NOW - 4 * 60000).toISOString() }), file('fresh2', '더 막 넣음.pdf', id('fresh'), { createdTime: new Date(NOW - 60000).toISOString() })] });
+  const { auto, tables } = meetingWorld({ deps: { now: () => t }, driveFiles: [folder('fresh', '새 폴더', id('edu')), file('fresh1', '막 넣음.hwp', id('fresh'), { appProperties: { won_up: '1' }, createdTime: new Date(NOW - 4 * 60000).toISOString() }), file('fresh2', '더 막 넣음.pdf', id('fresh'), { appProperties: { won_up: '1' }, createdTime: new Date(NOW - 60000).toISOString() })] });
   const r = await auto.run();
   const app = tables.app_library_folders.find(f => f.drive_folder_id === id('fresh'));
   assert.ok(app, '폴더는 생김');

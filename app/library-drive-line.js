@@ -13,6 +13,8 @@ const DRIVE_FOLDER_URL = /^https:\/\/drive\.google\.com\/drive\/folders\/[A-Za-z
 const DRIVE_ID = /^[A-Za-z0-9_-]{10,200}$/;
 export const AUTO_WAIT_MS = 600;
 export const FOLLOW_FAILED_NOTE = '드라이브에 못 옮겼어요';
+// LIBTWO ②(이슈 5477): 드라이브에서 한꺼번에 많이 지워져 업무 자료는 그대로 둔 때(서버가 셈). 이 한 줄과 [삭제](= 업무 자료에서도 휴지통으로)뿐 — 창·알림은 없다.
+export const heldNote = n => `드라이브에서 삭제한 ${n}개는 그대로 뒀어요`;
 // S69-41(사용자 11/24): [앱 폴더 모으기](S69-22)는 앱 전체 드라이브 폴더 기능이라
 // 내 프로필 '구글 드라이브' 칸(drive-folders-panel.js — S70-29에 버튼은 지우고 서버가 저절로)으로 옮겼다. 이 줄에는 저장 위치와 [열기 ↗]만 남는다.
 /** 서버 답 place → 그릴 값 {path:[이름…], url, pairs:{앱 폴더 id: 드라이브 폴더 id}} 또는 null(모양이 어긋나면 그리지 않음). */
@@ -45,7 +47,7 @@ export function driveFolderUrl(place, at = {}) {
 /** 줄 끝 작은 상태 글. 밀렸으면 [다시](누르면 서버가 그 자리에서 다시). */
 function noteHtml(note, esc, extra = '') {
   if (!note) return '';
-  const again = note === FOLLOW_FAILED_NOTE ? `<button type="button" class="row-act lu-drive-retry${extra}" data-lu-drive-retry>다시</button>` : '';
+  const again = note.startsWith('드라이브에서 삭제한 ') ? `<button type="button" class="row-act lu-drive-retry${extra}" data-lu-drive-trash>삭제</button>` : note === FOLLOW_FAILED_NOTE ? `<button type="button" class="row-act lu-drive-retry${extra}" data-lu-drive-retry>다시</button>` : '';
   return `<span class="lu-drive-note${extra}" role="status">${esc(note)}</span>${again}`;
 }
 
@@ -69,16 +71,19 @@ export function mirrorNote(r) {
 // path: 폴더 안 위치 줄(있으면 저장 위치 줄 대신 그 끝에 [드라이브 ↗]). 위치 줄은 화면이 그리고, 그 끝 링크·저장 위치 줄의 주인은 여기 하나.
 // changed(): 옛 부름 자리(폴더를 다시 읽을 때) — 옮기기 부탁은 drive-follow.mjs가 저장 직후에 하므로 여기서는 하지 않는다.
 export function mountLibraryDriveLine({api, esc, at = () => ({}), el = () => document.querySelector('#libraryDriveLine'), path = () => globalThis.document?.querySelector('#libraryPath:not([hidden])') || null, wait = AUTO_WAIT_MS, onAppChanged = () => {}, enabled = () => true, follow: ask = followDrive, listen = onDriveFollow}) {
-  let place = null, owner = 0, note = '', autoTimer = null, follow = false;
+  let place = null, owner = 0, note = '', autoTimer = null, follow = false, heldCount = 0, onTrash = null;
+  // 못 옮긴 것이 먼저(그쪽은 지금 고칠 수 있음), 없으면 지운 것.
+  const line = () => note || (heldCount ? heldNote(heldCount) : '');
+  function held(n, trash) { onTrash = trash; if (n === heldCount) return; heldCount = n; render(); }
   function render() {
     const box = el(), nav = path(), here = at();
     for (const old of globalThis.document?.querySelectorAll('.lu-drive-here') || []) if (!nav || old.parentElement !== nav) old.remove();
     if (nav) {
-      const link = pathLinkHtml(place, esc, here, note), now = [...nav.querySelectorAll(':scope > .lu-drive-here')].map(x => x.outerHTML).join('');
+      const link = pathLinkHtml(place, esc, here, line()), now = [...nav.querySelectorAll(':scope > .lu-drive-here')].map(x => x.outerHTML).join('');
       if (now !== link) { nav.querySelectorAll(':scope > .lu-drive-here').forEach(x => x.remove()); if (link) nav.insertAdjacentHTML('beforeend', link); }
     }
     if (!box) return;
-    const html = nav ? '' : driveLineHtml(place, esc, here, note);
+    const html = nav ? '' : driveLineHtml(place, esc, here, line());
     if (box.innerHTML !== html) box.innerHTML = html;
     box.hidden = !html;
   }
@@ -105,8 +110,8 @@ export function mountLibraryDriveLine({api, esc, at = () => ({}), el = () => doc
   function entered() { if (place) schedule(); else follow = true; }
   // [다시]: 그 자리에서 다시 부탁(기다리지 않음).
   function retry() { clearTimeout(autoTimer); autoTimer = null; note = ''; render(); return ask(api); }
-  globalThis.document?.addEventListener?.('click', e => { const b = e.target?.closest?.('[data-lu-drive-retry]'); if (!b) return; e.preventDefault(); void retry(); });
+  globalThis.document?.addEventListener?.('click', e => { if (e.target?.closest?.('[data-lu-drive-trash]')) { e.preventDefault(); onTrash?.(); return; } const b = e.target?.closest?.('[data-lu-drive-retry]'); if (!b) return; e.preventDefault(); void retry(); });
   // 머리 ⋯ [드라이브에서 열기]: 폴더 안 위치 줄이 보이면 그 끝 [드라이브 ↗]이 이미 길이라 메뉴에는 두지 않는다(null).
   function openUrl() { return path() ? null : driveFolderUrl(place, at()); }
-  return {refresh, render, changed, entered, retry, openUrl, place: () => place};
+  return {refresh, render, changed, entered, retry, openUrl, held, place: () => place};
 }

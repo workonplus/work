@@ -24,7 +24,7 @@ test('주소 줄 하나(살릴 것 7): 폴더 안 위치 줄 끝 [드라이브 �
   assert.equal(driveLineHtml(PLACE, esc, {}), '');
   assert.doesNotMatch(read('library-drive-line.js').split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n'), />열기 ↗<|lu-drive-where/);
   const line = read('library-drive-line.js');
-  assert.match(line, /const html = nav \? '' : driveLineHtml\(place, esc, here, note\);/);
+  assert.match(line, /const html = nav \? '' : driveLineHtml\(place, esc, here, line\(\)\);/);
 });
 
 test('고르기 표시: 큰 네모 칸 없이 파일과 같은 고른 줄(옅은 강조 바탕 + 왼쪽 세로줄), 네모 칸은 보이지 않게 줄 위에', () => {

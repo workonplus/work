@@ -1,7 +1,7 @@
 {
  "boot": {
   "files": 122,
-  "kb": 1461,
+  "kb": 1460,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -129,7 +129,7 @@
  },
  "home": {
   "files": 264,
-  "kb": 3129,
+  "kb": 3130,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -399,7 +399,7 @@
  },
  "basket": {
   "files": 248,
-  "kb": 2967,
+  "kb": 2970,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -653,7 +653,7 @@
  },
  "calendar": {
   "files": 206,
-  "kb": 2362,
+  "kb": 2368,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -865,7 +865,7 @@
  },
  "tasks": {
   "files": 200,
-  "kb": 2357,
+  "kb": 2365,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -1070,8 +1070,8 @@
   ]
  },
  "library": {
-  "files": 245,
-  "kb": 2896,
+  "files": 244,
+  "kb": 2890,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -1172,7 +1172,6 @@
    "library-ai-fill.js",
    "library-blank-context.js",
    "library-category-pick.mjs",
-   "library-drive-auto.mjs",
    "library-drive-line.js",
    "library-drop.js",
    "library-file-name.mjs",

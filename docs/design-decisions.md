@@ -2104,3 +2104,10 @@ PC(1024px~) 담당조직 상세 칸만 바꾼다. 왼쪽 조직 목록과 폰·7
 - 요약·말 더하기·차례 바꾸기·말투 바꾸기는 하지 않는다. 숫자가 달라지거나 길이가 크게 달라진 답은 서버가 버린다.
 - 문단을 나눈 글은 일기에 문단마다 한 줄로 들어간다(첫 줄에만 시각). 가족노트·업무노트는 지금처럼 한 줄이다.
 - 모양·서버는 `docs/design/voice-day-record.md` 12절. 시험: `voice-polish.spec.mjs`·`voice-polish.test.mjs`·`ai-assist-voice-polish.test.mjs`·`voice-put.test.mjs`.
+
+### LIB-드라이브양방향 (2026-12-30 사용자 요청, 이슈 #5477): 드라이브 자료실에서 한 일이 업무 자료에 바로
+- 업무 자료를 보고 있으면 1분 안에, 다시 들어오면 바로 보인다. 추가·새 폴더(맨 위·빈 폴더 포함)·이름·내용·옮기기·휴지통·되살리기 모두.
+- 둘 다 바뀌면 나중 것이 이긴다. 드라이브 휴지통은 업무 자료에서도 휴지통이고 영구 삭제는 없다.
+- 드라이브에서 한꺼번에 많이 지우면 업무 자료는 그대로 두고 드라이브 줄 하나와 [삭제]로 묻는다. 그 밖에는 안내문을 더하지 않는다.
+- 자료실 나무 밖으로 옮긴 파일의 자료는 그대로 둔다(정하지 않은 것 — 바꾸려면 사용자 결정).
+- 기준: `docs/design/library-drive-two-way.md`. 시험: `library-drive-live.test.mjs`·`library-drive-live.spec.mjs`·`library-files-drive-auto.test.mjs`·`workspace-drive-edge-auth-status.test.mjs`·`library-drive-state-db.test.mjs`.

@@ -32,8 +32,16 @@
 //   다음 읽기 때 어느 쪽이 바뀌었는지 본다(decideFolder):
 //     드라이브만 바뀜(이름·부모) → 자료실이 따라간다(앱 폴더 이름·부모를 고침, 내 토큰·owner RLS·나무 검사 그대로).
 //     자료실만 바뀜 → 드라이브를 고친다(지금까지와 같음). 표식이 아직 없는 옛 짝 → 지금까지와 같이 자료실 기준(legacy).
-//     둘 다 바뀜·따라갈 수 없음(드라이브에서 자료실 밖·짝 없는 폴더로 옮김, 이름이 자료실 규칙(1~40자)에 안 맞음) → 아무것도 바꾸지 않고
+//     둘 다 바뀜 → 나중 것이 이긴다(LIBTWO). 앱에서 바꾼 것은 저장하자마자 드라이브로 보내므로, 아직 안 보낸 앱 쪽이 나중이다 → 드라이브를 고친다.
+//     따라갈 수 없음(드라이브에서 자료실 밖·짝 없는 폴더로 옮김, 이름이 자료실 규칙(1~40자)에 안 맞음) → 아무것도 바꾸지 않고
 //     conflicts로 센다(S70-76: 점검 창은 지웠고, 숫자만 서버 기록에 남는다).
+// LIBTWO ②(이슈 #5477, 설계 docs/design/library-drive-two-way.md 4절) 드라이브에서 한 일을 덮지 않는다:
+// - 드라이브 쪽을 고치기 직전에, 아직 업무 자료에 반영하지 않은 드라이브의 바뀐 것(db.pending)을 한 번 묻는다. 그 안에 있으면서 앱에서 옮긴 때보다
+//   나중인 것은 건드리지 않고 넘긴다(drive_wins) — library-files drive-auto가 업무 자료를 고친다. 고칠 것이 없으면 묻지 않는다.
+// - 앱이 드라이브 휴지통에 보낸 폴더에는 표식 won_t를 붙인다. 드라이브 휴지통에 있는 폴더가 앱에 보일 때: 표식이 있으면 앱에서 되살린 것 → 꺼낸다.
+//   표식이 없고 바뀐 것에 있으면 사람이 드라이브에서 지운 것 → 그대로 둔다(그 폴더와 아래는 이번에 건너뜀). 둘 다 아니면 전처럼 꺼낸다.
+// - 앱이 드라이브에서 옮긴 자료 파일에는 표식 won_p(놓은 폴더 id)를 함께 붙인다. 지금 자리가 won_p와 같으면 사람이 드라이브에서 옮긴 것이 아니다
+//   → 앱이 이긴다(앱에서 옮기고 바로 되돌리거나 폴더 밖으로 뺀 것을, 앱 자신이 만든 바뀜 때문에 되감지 않게).
 
 export const MIRROR_MARK = 'won_mirror';
 export const MIRROR_BUDGET_MS = 10000;
@@ -50,6 +58,10 @@ export const isDriveId = v => typeof v === 'string' && DRIVE_ID.test(v);
 // S69-52: 마지막으로 맞춘 모양 표식. 이름은 지문(8자리)만 — 드라이브 표식 한 칸은 124바이트까지라 긴 한글 이름은 못 담는다.
 export const SYNC_NAME = 'won_n';
 export const SYNC_PARENT = 'won_p';
+// LIBTWO: 앱(맞추기)이 드라이브 휴지통에 보낸 폴더 표식. 꺼낼 때 지운다.
+export const SYNC_TRASH = 'won_t';
+/** 자료 파일이 지금 앱이 놓은 자리에 그대로 있나(사람이 드라이브에서 옮긴 것이 아님). */
+export const appPlaced = f => { const p = f?.appProperties?.[SYNC_PARENT]; return !!p && Array.isArray(f.parents) && f.parents.length === 1 && f.parents[0] === p; };
 // 되돌리기 뒤 '양쪽 다 바뀜'으로 붙들어 두는 값(어떤 지문과도 같지 않음 — 다음 읽기가 어느 쪽도 덮어쓰지 않고 목록에 띄운다).
 export const SYNC_HOLD = '0';
 /** 이름 지문: NFC로 맞춘 이름의 FNV-1a 32비트(16진 8자리). */
@@ -64,7 +76,7 @@ export const appNameOk = name => typeof name === 'string' && name.length >= 1 &&
 
 /**
  * 짝 폴더 하나의 이름·부모를 어느 쪽에 맞출지. 답 {name, parent}: 'same' | 'drive'(드라이브를 자료실처럼) | 'app'(자료실을 드라이브처럼)
- *   | 'legacy'(표식 없음 — 부르는 쪽이 정함: 맞추기는 자료실 기준, 점검은 '어느 쪽인지 모름') | 'conflict'(둘 다 바뀜·따라갈 수 없음).
+ *   | 'legacy'(표식 없음 — 부르는 쪽이 정함: 맞추기는 자료실 기준, 점검은 '어느 쪽인지 모름') | 'conflict'(따라갈 수 없음·붙들어 둠). 둘 다 바뀌었으면 'drive'(앱이 나중).
  * app: {name, parentDrive(앱 부모의 짝 드라이브 id 또는 자료실 폴더 id)}, drive: {name, parents, appProperties},
  * appParentOf(driveId) → 앱 부모 id(자료실 폴더면 null) | undefined(자료실이 모르는 폴더).
  */
@@ -76,7 +88,7 @@ export function decideFolder(app, drive, appParentOf = () => undefined) {
     if (!base) out.name = 'legacy';
     else {
       const dCh = nameSig(drive.name) !== base, aCh = nameSig(app.name) !== base;
-      out.name = dCh && !aCh ? (appNameOk(drive.name) ? 'app' : 'conflict') : aCh && !dCh ? 'drive' : dCh && aCh ? 'conflict' : 'drive';
+      out.name = dCh && !aCh ? (appNameOk(drive.name) ? 'app' : 'conflict') : base === SYNC_HOLD ? 'conflict' : 'drive';
     }
   }
   const ps = Array.isArray(drive.parents) ? drive.parents : [];
@@ -87,7 +99,7 @@ export function decideFolder(app, drive, appParentOf = () => undefined) {
     else {
       const dCh = cur !== base, aCh = app.parentDrive !== base;
       if (dCh && !aCh) out.parent = appParentOf(cur) === undefined ? 'conflict' : 'app';
-      else out.parent = aCh && !dCh ? 'drive' : dCh && aCh ? 'conflict' : 'drive';
+      else out.parent = base === SYNC_HOLD ? 'conflict' : 'drive';
     }
   }
   return out;
@@ -111,6 +123,10 @@ export function stampFor(drive, name, parent) {
  *     · top(드라이브 부모가 자료실 맨 위) · nopair(짝 없는 폴더) · unknown(옮긴 시각을 모름 — DB 칸 적용 전) · quiet(앱에서 FOLLOW_QUIET_MS 안에 옮김 = 앱이 이김).
  * 두 쪽이 같은 답을 쓰므로 어느 쪽이 먼저 돌아도 끝 자리가 같다: 따라가기가 먼저면 자료실이 바뀌어(옮긴 시각도 새로) 맞추기는 '이미 같음',
  *   맞추기가 먼저면 드라이브를 그대로 두고 다음 따라가기가 자료실을 고친다. 앱이 막 옮긴 것(quiet)은 따라가기가 쉬고 맞추기가 드라이브로 민다.
+ * LIBTWO: changedAt(ms) = 드라이브 '바뀐 것 목록'에 적힌 그 파일의 바뀐 때(library-files drive-auto만 안다). 있으면 30분을 기다리지 않고 나중 것이 이긴다 —
+ *   앱에서 옮긴 때(moved_at)보다 나중이면 드라이브가 이긴다(quiet 아님). 폴더 밖 자료도 드라이브 부모의 짝으로 따라가고({to}), 살아 있는 폴더 자료의 파일이
+ *   맨 위로 갔으면 폴더 밖으로 뺀다({outside}) — 단 settled(앱이 막 올린 파일이 아님)일 때만(앱이 올린 파일은 먼저 맨 위에 생길 수 있다).
+ *   placed(appPlaced — 앱이 놓은 자리 그대로)면 드라이브에서 옮긴 것이 아니므로 앱이 이긴다(quiet).
  * item: {folder_id, moved_at} | null · parents: 파일의 드라이브 부모 id들 · appPair: Map(보이는 자료실 폴더 id → 짝 드라이브 id 또는 null)
  * · pairOf: Map(드라이브 폴더 id → 보이는 자료실 폴더 id)
  */
@@ -120,26 +136,32 @@ export const FOLLOW_QUIET_MS = 30 * 60 * 1000; // S70-73c: 앱에서 옮긴 지 
 //   휴지통 폴더 안 자료는 드라이브 맞추기가 드라이브를 건드리지 않으므로(아래 mirrorLibrary) 맨 위에 남은 파일은 앞으로도 거기 있다.
 //   살아 있는 폴더 안 자료의 드라이브 파일이 맨 위면 지금처럼 'top'(앱이 이김 — 앱에서 올리거나 바꾼 파일은 먼저 자료실 맨 위에 생기고
 //   드라이브 맞추기가 폴더로 옮기므로, 맨 위를 '사람이 옮긴 것'으로 볼 수 없다). 휴지통 폴더 안 자료의 드라이브 부모가 다른 폴더면 지금처럼 'trashed'.
-export function followTarget({ item, parents, appPair, pairOf, libraryId, now = Date.now(), quietMs = FOLLOW_QUIET_MS }) {
-  if (!item?.folder_id) return { skip: 'loose' };
+export function followTarget({ item, parents, appPair, pairOf, libraryId, now = Date.now(), quietMs = FOLLOW_QUIET_MS, changedAt = null, settled = false, placed = false }) {
   const ps = (Array.isArray(parents) ? parents : []).filter(isDriveId);
+  if (changedAt !== null && placed && (!item?.folder_id || appPair.has(item.folder_id))) return { skip: (item?.folder_id ? appPair.get(item.folder_id) : libraryId) === ps[0] ? 'same' : 'quiet' };
+  if (!item?.folder_id) {
+    if (changedAt === null) return { skip: 'loose' };
+    if (ps.length !== 1) return { skip: 'parents' };
+    if (ps[0] === libraryId) return { skip: 'same' };
+    return pairOf.has(ps[0]) ? { to: pairOf.get(ps[0]) } : { skip: 'nopair' };
+  }
   if (!appPair.has(item.folder_id)) {
     if (ps.length !== 1 || ps[0] !== libraryId) return { skip: 'trashed' };
-    return quietSkip(item, now, quietMs) || { outside: true };
+    return quietSkip(item, now, quietMs, changedAt) || { outside: true };
   }
   if (ps.length !== 1) return { skip: 'parents' };
   const dp = ps[0];
   if (appPair.get(item.folder_id) === dp) return { skip: 'same' };
-  if (dp === libraryId) return { skip: 'top' };
+  if (dp === libraryId) return changedAt !== null && settled ? quietSkip(item, now, quietMs, changedAt) || { outside: true } : { skip: 'top' };
   const to = pairOf.get(dp);
   if (!to || to === item.folder_id) return { skip: 'nopair' };
-  return quietSkip(item, now, quietMs) || { to };
+  return quietSkip(item, now, quietMs, changedAt) || { to };
 }
 // 옮긴 시각을 모르면(DB 칸 적용 전) unknown, 앱에서 quietMs 안에 옮겼으면 quiet(앱이 이김). 아니면 null.
-function quietSkip(item, now, quietMs) {
+function quietSkip(item, now, quietMs, changedAt = null) {
   const at = Date.parse(String(item.moved_at ?? ''));
   if (!Number.isFinite(at)) return { skip: 'unknown' };
-  if (now - at < quietMs) return { skip: 'quiet' };
+  if (changedAt !== null ? at >= changedAt : now - at < quietMs) return { skip: 'quiet' };
   return null;
 }
 
@@ -175,6 +197,8 @@ export function topDown(folders) {
  *  db.todo?(where, pairs, libraryId, goneFiles) → {todo,live,asked,asked_gone} | null(DB 함수가 아직 없음) — 어긋난 자료만 받기(요청 #4954 07).
  *    있으면 items()·documents()를 부르지 않는다. 답이 모자라거나 틀리면 throw(그 부름에서는 아무 자료도 옮기지 않고 폴더도 휴지통에 보내지 않음).
  *  db.setDrive(id, drive, expect) → {ok, taken?}
+ *  db.pending?() → Map(드라이브 id → {at: ms|null, trashed: boolean, placed: boolean}) | null — 업무 자료에 아직 반영하지 않은 드라이브의 바뀐 것(LIBTWO). null = 모름(칸 없음·처음) → 전처럼.
+ *    읽기에 실패하면 throw — 그 부름에서는 자료를 옮기지 않고 폴더를 휴지통에 넣거나 꺼내지 않는다(대기로 셈).
  *  drive.get(id) → meta|null, drive.children(parentId) → [{id,name,mimeType,parents}], drive.createFolder(name,parent) → id,
  *  drive.list?(parentIds[]) → 그 부모들 바로 아래 전부(한 번에 묻기, 없으면 children을 하나씩),
  *    list·children 답 배열에 cut:true가 붙으면 '끝까지 못 읽은 목록' — 그 부름에서는 자료를 옮기지 않고(대기로 셈), 그 부모 안에 새 폴더를 만들지 않고,
@@ -283,6 +307,15 @@ async function mirrorOnce({ libraryId, db, drive, now = Date.now, clock = Date.n
   }
   const childrenOf = p => kids.get(p) || [];
 
+  // LIBTWO: 드라이브 쪽을 고칠 일이 있을 때만 한 번 묻는다. 답 Map | null(모름) | false(못 읽음).
+  let pendingOnce;
+  const pendingDrive = () => (pendingOnce ??= (async () => {
+    if (typeof db.pending !== 'function') return null;
+    try { return (await db.pending()) ?? null; } catch (e) { failed(e, 'pending'); return false; }
+  })());
+  const awaiting = new Set(); // 드라이브에서 지운 것이 아직 반영되지 않은 앱 폴더와 그 아래
+  const waitFor = f => { const q = [f]; while (q.length) { const x = q.pop(); awaiting.add(x.id); q.push(...(byParent.get(x.id) || [])); } };
+
   const folders = topDown(await db.folders());
   const pair = new Map(), used = new Set(), appOfDrive = new Map(), metaOf = new Map();
   for (const f of folders) if (isDriveId(f.drive_folder_id)) { used.add(f.drive_folder_id); appOfDrive.set(f.drive_folder_id, f.id); }
@@ -311,7 +344,10 @@ async function mirrorOnce({ libraryId, db, drive, now = Date.now, clock = Date.n
         if (meta && meta.mimeType && meta.mimeType !== FOLDER_MIME) meta = null;
         // LIBX2: 앱에서 되살린 폴더 — 짝 드라이브 폴더를 드라이브 휴지통에서 꺼낸다(새로 만들지 않음, 안의 파일도 함께 돌아온다).
         if (meta && meta.trashed === true) {
-          try { await drive.patch(id, { trashed: false }); meta = { ...meta, trashed: false }; out.folders_restored++; kids.delete(id); }
+          const mine = !!meta.appProperties?.[SYNC_TRASH], pend = mine ? null : await pendingDrive();
+          if (pend === false) { waitFor(f); continue; }
+          if (pend?.get(id)?.trashed) { waitFor(f); out.drive_wins++; continue; } // 사람이 드라이브에서 지움 → drive-auto가 업무 자료 휴지통으로
+          try { await drive.patch(id, { trashed: false, ...(mine ? { appProperties: { [SYNC_TRASH]: null } } : {}) }); meta = { ...meta, trashed: false }; out.folders_restored++; kids.delete(id); }
           catch (e) { if (cantFail(e)) meta = null; else throw e; }
         }
         if (!meta) {
@@ -390,6 +426,7 @@ async function mirrorOnce({ libraryId, db, drive, now = Date.now, clock = Date.n
         const item = itemOf.get(doc.id) || null, folderId = item?.folder_id || null;
         if (folderId && !visible.has(folderId)) continue; // 휴지통 폴더 안 자료는 그대로
         const target = folderId ? pair.get(folderId) : libraryId;
+        if (folderId && awaiting.has(folderId)) continue;
         if (!target) { out.pending++; continue; }
         if (target === cur) continue;
         // V93-LB2(요청 #3838 ③): 내 파일이 아닌 원본(공유받은 파일)은 드라이브에서 옮기지 않는다(앱 자리만 바뀜 — 남의 원본 자리를 건드리지 않음).
@@ -397,6 +434,10 @@ async function mirrorOnce({ libraryId, db, drive, now = Date.now, clock = Date.n
         // S71-05: 드라이브에서 사람이 옮긴 것(따라가기가 자료실을 고칠 것)은 덮지 않는다 — followTarget 한 곳의 규칙.
         const ft = followTarget({ item, parents: parentsOf.get(file), appPair: pair, pairOf: appOfDrive, libraryId, now: followNow });
         if (ft.to || ft.outside) { out.drive_wins++; continue; }
+        // LIBTWO: 아직 반영하지 않은 드라이브 쪽 일이 앱에서 옮긴 때보다 나중이면 드라이브가 이긴다(폴더 밖 자료는 뺀 때를 모르므로 드라이브 쪽을 따른다).
+        const pend = await pendingDrive(), seen = pend ? pend.get(file) : null;
+        if (pend === false) { out.pending++; continue; }
+        if (seen && !seen.placed) { const moved = Date.parse(String(item?.moved_at ?? '')); if (!Number.isFinite(moved) || seen.at === null || seen.at > moved) { out.drive_wins++; continue; } }
         todo.push([file, cur, target, doc.id, folderId]);
       }
       out.left = todo.length;
@@ -409,7 +450,7 @@ async function mirrorOnce({ libraryId, db, drive, now = Date.now, clock = Date.n
           const again = await misplacedOnly(db, { where: new Map([[file, cur]]), pairs, libraryId, goneFiles: [] });
           if (!again?.docs.some(x => x.id === docId && (again.itemOf.get(x.id)?.folder_id ?? null) === folderId)) { out.pending++; continue; }
         }
-        try { await drive.patch(file, { addParents: target, removeParents: cur }); out.files_moved++; out.left--; where.set(file, target); }
+        try { await drive.patch(file, { addParents: target, removeParents: cur, appProperties: { [SYNC_PARENT]: target } }); out.files_moved++; out.left--; where.set(file, target); }
         catch (e) { if (cantFail(e)) { out.cant++; out.left--; } else failed(e, 'files'); }
       }
       // LIBX2: 휴지통 폴더의 짝을 드라이브 휴지통으로. 보이는 자료 파일이 아직 남은 폴더(옮기기 실패·남의 파일)는 이번에 보내지 않는다(keep).
@@ -424,6 +465,9 @@ async function mirrorOnce({ libraryId, db, drive, now = Date.now, clock = Date.n
           if (late()) { out.more = true; break; }
           // 자료실 나무 목록(드라이브 휴지통 제외)에 보이는 것만 — 이미 드라이브 휴지통이거나(위 폴더째 포함) 나무 밖이면 그대로(부를 때마다 따로 묻지 않음).
           if (!kids.has(d) || !inTree.has(d)) continue;
+          // LIBTWO: 사람이 드라이브 휴지통에서 꺼낸 폴더면 다시 보내지 않는다(drive-auto가 업무 자료에서도 되살린다).
+          const pend = await pendingDrive();
+          if (pend === false || pend?.has(d)) { out.trash_kept++; continue; }
           if (partial) { out.trash_kept++; continue; } // 덜 읽은 목록으로는 '안에 산 자료가 없다'고 말할 수 없다
           if (childrenOf(d).some(c => c.mimeType !== FOLDER_MIME && where.get(c.id) === d && liveDocs.has(c.id))) { out.trash_kept++; continue; }
           // 새 길: 보내기 바로 앞에서 안에 남은 파일을 다시 묻는다 — 맞추는 사이 폴더를 되살렸거나 자료를 산 자리로 옮겼으면 남긴다.
@@ -432,7 +476,7 @@ async function mirrorOnce({ libraryId, db, drive, now = Date.now, clock = Date.n
             const again = await misplacedOnly(db, { where: new Map(), pairs, libraryId, goneFiles: [...new Set(inside)] });
             if (!again || again.live.size) { out.trash_kept++; continue; }
           }
-          try { await drive.patch(d, { trashed: true }); out.folders_trashed++; for (const c of childrenOf(d)) inTree.delete(c.id); }
+          try { await drive.patch(d, { trashed: true, appProperties: { [SYNC_TRASH]: '1' } }); out.folders_trashed++; for (const c of childrenOf(d)) inTree.delete(c.id); }
           catch (e) { if (!cantFail(e)) failed(e, 'trash'); }
         }
       }

@@ -92,8 +92,6 @@ import {fullApp} from './my-features.js';
 import {aiOn} from './ai-on.mjs';
 import {bindSelectKeys,bindEscClear,renameTarget,confirmDelete} from './select-keys.js'; // UI-목록공용키(S70-18)·K1 지우기 한 규칙(I-6)
 import {fitSelectBar, paintSelectAll, bindSelectBarMenu} from './select-bar.js'; // UI-고르기막대(S69-85): 선택 막대 한 줄 맞추기 · PCM3 막대 [메뉴]
-import {createDriveAuto,changedLine as luAutoChangedLine} from './library-drive-auto.mjs'; // S70-73 LIB-드라이브자동등록
-import {onResume} from './load-deadline.js';
 const LU_SB='https://xmlkxfjeagycwttklxjw.supabase.co';
 const LU_KEY='sb_publishable_X-0lXJztIQUriUidBZ1PLQ_QemTRSpA';
 let luSession=null,luUser=null,luWorkspace=null,luRole=null,luDocuments=[],luUploadEntries=[],luCategoryOff=new Set(),luCategorySub='',luOrganization=null,luCategoryEditor=null,luEditOriginal=null,luEditBaseline=null;
@@ -2400,23 +2398,18 @@ function luStartAutoTidy(){
 // S70-73 LIB-드라이브자동등록: 자료실을 열 때(목록을 읽은 뒤) 드라이브 'WORK ON+ › 자료실' 폴더에 앱을 거치지 않고 생긴 파일을 서버가 자료로 등록한다
 // (library-drive-auto.mjs → library-files drive-auto). 버튼·창 없음. 열어 둔 동안에도 다시 보일 때·폴더를 열 때 같은 부탁(아래). 새로 들어온 게 있을 때만 목록을 다시 읽고 한 줄('새 자료 n개').
 // S70-73c: 드라이브에서 다른 폴더로 옮긴 등록 자료는 서버가 자료실 폴더도 따라 옮기고(followed), 그때도 목록을 다시 읽고 한 줄.
-let luAuto=null;
+// LIBTWO ②(이슈 5477): 보고 있는 동안·돌아올 때·폴더를 열 때 묻기는 library-drive-watch.js 한 곳(큰 파일 나누기). 드라이브에서 많이 지워져 그대로 둔 수는 드라이브 줄이 보인다.
+// 첫 화면 뒤에만 쓰므로 그때 받는다. 못 받으면(연결 끊김) 다음에 들어올 때 다시.
+let luWatch=null;
 function luStartDriveAuto(){
-  if(!luWrite())return;
-  const scope=luTidyScope();if(!scope||window.KPTURouter?.current!=='library')return;
-  const key=[scope.epoch,scope.workspace,scope.user].join(':');
-  const isCurrent=()=>{const now=luTidyScope();return !!now&&now.epoch===scope.epoch&&now.workspace===scope.workspace&&now.user===scope.user&&window.KPTURouter?.current==='library'};
-  if(!luAuto){
-    luAuto=createDriveAuto({api:luApi,isAwake:()=>document.visibilityState!=='hidden',onAdded:(n,m)=>luHandsFree().then(luLoadAll).then(()=>{luRenderLibrary();if(n||m)luRenameNotice(luAutoChangedLine(n,m))})});
-    // DRIVEIN126(요청 4719): 열어 둔 채 드라이브에 넣은 것도 들어오게 — 화면이 다시 보일 때·다른 창에서 돌아올 때(PC 탐색기 옆에 띄운 창)·폴더를 열 때도
-    // 같은 부탁. 간격·이어 부르기·기다렸다 다시 부르기는 library-drive-auto.mjs 한 곳이 정한다.
-    onResume(luStartDriveAuto);window.addEventListener('focus',luStartDriveAuto);
-    document.querySelector('#libraryListCard')?.addEventListener('click',e=>{if(e.target.closest?.(LU_FOLDER_OPEN))luStartDriveAuto()},true);
-  }
-  void luAuto.start(key,isCurrent);
+  luWatch??=import('./library-drive-watch.js').then(({changedLine,mountLibraryDriveWatch})=>{
+    const watch=mountLibraryDriveWatch({api:luApi,enabled:luWrite,scope:luTidyScope,isLibrary:()=>window.KPTURouter?.current==='library',onHeld:n=>luDrive().held(n,watchTrash),
+      onAdded:(n,m)=>luHandsFree().then(luLoadAll).then(()=>{luRenderLibrary();const line=changedLine(n,m);if(line)luRenameNotice(line)})});
+    function watchTrash(){watch.trash()}
+    return watch;
+  }).catch(()=>{luWatch=null;return null});
+  void luWatch.then(watch=>watch?.start());
 }
-// 폴더를 여는 자리(왼쪽 나무·두 칸 줄 / 한 칸 목록의 폴더 머리 / 두 칸 위치 줄).
-const LU_FOLDER_OPEN='[data-lu-nav],[data-lu-node]>summary,[data-lu-pane-go],[data-lu-pane-up]';
 // 뒤에서 온 새 자료로 목록을 다시 그릴 때, 이름을 쓰는 중이거나 끄는 중이면 그 손이 끝난 뒤에(쓰던 글자·끌던 줄을 빼앗지 않게).
 function luHandsFree(){
   const busy=()=>!!document.querySelector('#libraryListCard .lu-dragging')||!!document.activeElement?.matches?.('#libraryListCard input[type=text],#libraryListCard textarea');
