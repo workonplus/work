@@ -8,10 +8,15 @@ const LOCK = {has_pin: false, features: [], relock: '5m', left: 5, blocked_until
 export const HEAVY_FEATURES = ['full_app', 'calls', 'telegram', 'ai_no_cap', 'ai_on', 'outside', 'files', 'life', 'weekly_report', 'photo_people'];
 const say = (n, seed) => { const w = ['가상', '묶음', '시험', '자료', '정리', '확인', '모음', '예시']; let out = ''; for (let i = 0; out.length < n; i++) out += w[(seed * 7 + i * 3 + (i >> 2)) % w.length] + ' '; return out.slice(0, n); };
 const uid = (kind, n) => `${kind}0000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+// 자료를 만든 날의 기준: 오늘이 아니라 '이번 주 화요일'(한국 날짜, 월요일 시작). 주간 업무 화면이 이번 주 자료를 모두 받아, 오늘을 기준으로 두면 같은 코드도 요일이 하루 지날 때마다 약 20KB씩 늘어
+// 수요일부터 상한을 넘겼다(2026-12-31). 상한을 잰 날(12/29 화요일)과 같은 분량이 어느 요일에나 나오게 한다.
+const DAY = 86400000;
+export const sinceTuesday = (now = Date.now()) => ((new Date(now + 9 * 3600000).getUTCDay() + 6) % 7 - 1) * DAY;
 export function heavyTables(ws, user) {
+  const back = sinceTuesday();
   const base = budgetTables(ws, user), today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10), org = orgReadTables({ws, user, today});
   const {app_documents: _d, app_record_links: _r, app_meetings: _m, ...people} = org;
-  const doc = i => ({...base.app_documents[i % base.app_documents.length], id: uid('d', i), title: `가상 자료 ${i + 1}`, file_name: `가상 자료 ${i + 1}.pdf`, file_id: `fake${i}`, project_id: i % 5 ? null : uid('8', i % 14), meeting_id: i % 9 ? null : uid('7', i % 300)});
+  const doc = i => ({...base.app_documents[i % base.app_documents.length], id: uid('d', i), title: `가상 자료 ${i + 1}`, file_name: `가상 자료 ${i + 1}.pdf`, file_id: `fake${i}`, created_at: new Date(Date.parse(base.app_documents[i % base.app_documents.length].created_at) - back).toISOString(), project_id: i % 5 ? null : uid('8', i % 14), meeting_id: i % 9 ? null : uid('7', i % 300)});
   return {...base, ...people,
     app_documents: Array.from({length: HEAVY.documents}, (_, i) => doc(i)),
     app_library_folder_items: Array.from({length: HEAVY.documents}, (_, i) => ({...base.app_library_folder_items[0], document_id: uid('d', i), folder_id: uid('e', i % 40)})),
