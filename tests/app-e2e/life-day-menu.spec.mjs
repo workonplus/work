@@ -6,7 +6,7 @@ import {openReviewHome} from './helpers/review-report-server.mjs';
 import {pickRead} from './helpers/shell-navigation.mjs';
 
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
-const LIFE = ['습관', '옷장', '식물', '일기', '휴식', '경조사', '준비'], OLD = ['달력', '할 일', '일기'];
+const LIFE = ['습관', '옷장', '식물', '일기', '휴식', '경조사', '준비', '공부'], OLD = ['달력', '할 일', '일기'];
 const current = page => page.evaluate(() => window.KPTURouter?.current);
 const on = async (page, view) => { await expect.poll(() => current(page), {timeout:20000}).toBe(view); await expect(page.locator(`#${view}View`)).toBeVisible(); };
 const bar = page => page.locator('#appView .view-panel:not(.hidden) > [data-menu-sub-tabs]');
@@ -34,7 +34,7 @@ for (const [width, height] of [[412, 915], [360, 780], [344, 800], [700, 840]]) 
   test.describe(`폰 ${width}`, () => {
     test.use({viewport:{width, height}, hasTouch:true});
 
-    test('[생활] 하위 줄 일곱 칸: 이름이 잘리거나 꺾이지 않고, 열면 고른 칸이 보이며, 일기 [+]와 겹치지 않는다', async ({page}) => {
+    test('[생활] 하위 줄 여덟 칸: 이름이 잘리거나 꺾이지 않고, 열면 고른 칸이 보이며, 일기 [+]와 겹치지 않는다', async ({page}) => {
       const {seen} = await openReviewHome(page);
       await cell(page, 'calendar').click(); await on(page, 'calendar');
       await expect(bar(page).locator('button')).toHaveText(['달력', '할 일']);
@@ -114,7 +114,7 @@ for (const [who, features, first, row] of [['생활 있음', OPERATOR_MENU_FEATU
   });
 }
 
-for (const [width, height] of [[1280, 800], [884, 1000]]) test(`왼쪽 메뉴 ${width}: [일정]은 달력·할 일, [생활]에 일곱 줄 — 보이는 순간부터 그 모양, 고른 표시·위 줄 이름·뒤로가기`, async ({page}) => {
+for (const [width, height] of [[1280, 800], [884, 1000]]) test(`왼쪽 메뉴 ${width}: [일정]은 달력·할 일, [생활]에 여덟 줄 — 보이는 순간부터 그 모양, 고른 표시·위 줄 이름·뒤로가기`, async ({page}) => {
   await page.setViewportSize({width, height});
   await page.addInitScript(() => {
     window.__rows = [];

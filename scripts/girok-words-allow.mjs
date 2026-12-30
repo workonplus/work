@@ -27,6 +27,8 @@ export const GIROK_ALLOW = Object.freeze([
   { file: 'app/report-group-model.mjs', text: '국회', reason: '사업 보고 종류 자동 분류의 기본 낱말 표(DB 기본 표와 같은 비교용 값, 화면에 보이지 않음 — NTK1)' },
   { file: 'app/brand/custom-words-model.mjs', reason: '사람별 이름 칸이 맡는 단어표 열쇠(노조 글자 → 칸 id 찾기용, 화면 글자 아님 — 화면에는 얼굴 기본 이름이나 사람이 쓴 이름이 나옴, S67-44)' },
 
+  { file: 'app/study/history-items.mjs', reason: "생활 '공부' 칸의 역사 공부 내용('만주의 독립군 조직' 같은 역사 속 말, 앱 메뉴·이름 글자가 아님 — STUDY-TAB)" },
+
   // ── 묶음 A ──
   { file: 'app/call-feed.js', reason: OFF },
   { file: 'app/telegram-feed.js', reason: OFF },

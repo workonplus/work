@@ -1,0 +1,63 @@
+// STUDY-TAB(설계 docs/design/study-tab.md): 생활 › 공부의 셈만 하는 순수 모듈(화면·서버 호출 없음).
+// 한국사 진도 한 줄(body)의 모양: {done:{일차:{d,ok,all}}, box:{문항:{b,d,w}}, qs:{문제번호:[맞음,푼횟수]}, cur:하던 공부|null, mocks:[{d,p}], exam:'YYYY-MM-DD'}
+export const DAY_MS = 864e5;
+export const dayNo = key => { const [y, m, d] = String(key).split('-').map(Number); return Math.round(Date.UTC(y, m - 1, d) / DAY_MS); };
+export const isDay = v => /^\d{4}-\d{2}-\d{2}$/.test(v || '') && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
+// 다시 나오는 간격(일): 틀리면 내일, 맞힐 때마다 3 → 7 → 14 → 30일 뒤.
+export const GAP = Object.freeze([1, 3, 7, 14, 30]);
+export const REVIEW_MAX = 10, DRILL_MAX = 20, MOCK_COUNT = 25, MOCK_MIN = 40, PASS = 70, LAST_DAYS = 12;
+export const ERAS = Object.freeze([['선사 ~ 남북국', 30, 5], ['고려', 55, 4], ['조선 전기', 75, 3], ['조선 후기', 100, 4], ['개항기', 120, 4], ['일제 강점기', 138, 3], ['현대', 150, 2]].map(Object.freeze));
+export const eraOf = n => ERAS.find(e => n <= e[1])?.[0] || '';
+const plain = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+export const cleanState = v => { const s = plain(v); return {done: plain(s.done), box: plain(s.box), qs: plain(s.qs), cur: s.cur && typeof s.cur === 'object' ? s.cur : null, mocks: Array.isArray(s.mocks) ? s.mocks.slice(-20) : [], exam: isDay(s.exam) ? s.exam : ''}; };
+
+/** 푼 결과 하나를 진도에 적는다(s를 고친다). id: 'q<번호>' 문제 · 'k<일차>-<줄>' 단서 카드. */
+export function mark(s, id, ok, today) {
+  const was = s.box[id], b = ok ? Math.min(GAP.length - 1, was ? was.b + 1 : 2) : 0;
+  s.box[id] = {b, d: today + GAP[b], w: (was?.w || 0) + (ok ? 0 : 1)};
+  if (id[0] === 'q') { const n = id.slice(1), q = s.qs[n] || [0, 0]; s.qs[n] = [q[0] + (ok ? 1 : 0), q[1] + 1]; }
+}
+export const due = (s, today) => Object.entries(s.box).filter(([, v]) => v.d <= today).sort((a, b) => a[1].b - b[1].b || b[1].w - a[1].w || a[1].d - b[1].d || (a[0] < b[0] ? -1 : 1)).map(x => x[0]);
+export const nextLesson = (s, count) => { for (let i = 0; i < count; i++) if (!s.done[i]) return i; return -1; };
+export const learned = (s, lessons) => lessons.flatMap((c, i) => (s.done[i] ? c.q : []));
+/** 섞기. rnd를 주면 시험에서 같은 차례가 나온다. */
+export function shuffle(list, rnd = Math.random) { const a = [...list]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+export const least = (s, ids, rnd) => shuffle(ids, rnd).sort((a, b) => (s.qs[a]?.[1] || 0) - (s.qs[b]?.[1] || 0));
+/** 모의 25문제: 시대마다 정한 수만큼, 덜 푼 문제부터. */
+export function mockSet(s, rnd) { let from = 0; return ERAS.flatMap(([, to, count]) => { const ids = Array.from({length: to - from}, (_, i) => from + 1 + i); from = to; return least(s, ids, rnd).slice(0, count); }).sort((a, b) => a - b); }
+/** 남은 날에 견준 하루 분량 한 줄. */
+export function paceLine(left, exam, today) {
+  if (!left) return '과정을 다 마쳤어요. 이제 복습과 모의로 굳히면 돼요.';
+  if (!exam) return `남은 과정은 ${left}일치예요. 시험일을 정하면 하루 몫을 셈해요.`;
+  const days = dayNo(exam) - LAST_DAYS - today + 1;
+  if (days < 1) return `시험이 가까워요. 남은 과정은 ${left}일치예요.`;
+  return left <= days ? '하루 하나씩 하면 시험 12일 전에 끝나요.' : `시험 12일 전에 끝내려면 하루 ${Math.ceil(left / days * 10) / 10}개씩이에요.`;
+}
+export const examLine = (exam, today) => { if (!exam) return ''; const n = dayNo(exam) - today; return n > 0 ? `시험까지 ${n}일` : n === 0 ? '오늘 시험' : '시험 끝'; };
+
+// ---------- 영어 말하기 ----------
+export const SPEAK_KIND = Object.freeze({read: '지문 읽기', photo: '사진 묘사', qa: '질문에 답하기', info: '표 보고 답하기', op: '의견 말하기'});
+export const SPEAK_NO = Object.freeze({read: '1~2번', photo: '3~4번', qa: '5~7번', info: '8~10번', op: '11번'});
+const time = i => (i === 2 ? 30 : 15);
+export const makeSpeak = {
+  read: (d, no = 1) => [{type: 'read', no, prep: 45, ans: 45, qid: d.id, q: d.text, about: ''}],
+  photo: (d, no = 3) => [{type: 'photo', no, prep: 45, ans: 30, qid: d.id, src: d.src, q: 'Describe the picture in as much detail as you can.', about: ''}],
+  qa: d => d.q.map((q, i) => ({type: 'qa', no: 5 + i, prep: 3, ans: time(i), qid: d.id, first: !i, say: d.ctx, q, about: d.ctx})),
+  info: d => d.q.map((q, i) => ({type: 'info', no: 8 + i, prep: 3, ans: time(i), qid: d.id, first: !i, twice: i === 2, say: d.who, table: {title: d.title, sub: d.sub, rows: d.rows}, q, about: [d.title, ...d.sub, ...d.rows.map(r => r.filter(Boolean).join(' | '))].join('\n')})),
+  op: d => [{type: 'op', no: 11, prep: 45, ans: 60, qid: d.id, q: d.text, about: ''}],
+};
+/** 덜 푼 것, 오래전에 푼 것부터 count개. past: [{qid, t}] */
+export function pickSpeak(ids, past, count, rnd = Math.random) {
+  const seen = new Map(); for (const p of past) { const v = seen.get(p.qid) || [0, 0]; seen.set(p.qid, [v[0] + 1, Math.max(v[1], p.t || 0)]); }
+  return shuffle(ids, rnd).sort((a, b) => { const x = seen.get(a) || [0, 0], y = seen.get(b) || [0, 0]; return x[0] - y[0] || x[1] - y[1]; }).slice(0, count);
+}
+/** 0.1초마다 잰 소리 크기 → 입 떼기까지·끝난 때·가장 긴 멈춤(초). 소리가 거의 없으면 모두 null. */
+export function speechTimes(levels, total) {
+  const s = [...levels].sort((a, b) => a - b), at = p => s[Math.floor(s.length * p)] || 0, peak = at(.95), line = Math.max(.006, Math.min(at(.15) * 2.2, peak * .5), peak * .12);
+  const on = levels.map(v => v > line), a = on.indexOf(true), b = on.lastIndexOf(true);
+  if (peak < .01 || a < 0) return {start: null, end: null, pause: null};
+  let run = 0, pause = 0; for (let i = a; i <= b; i++) { run = on[i] ? 0 : run + 1; pause = Math.max(pause, run); }
+  return {start: a / 10, end: Math.min(total, (b + 1) / 10), pause: pause / 10};
+}
+export const wordCount = t => (String(t).match(/[A-Za-z0-9'’]+/g) || []).length;
+export const sec = n => (n == null ? '-' : `${(+n).toFixed(1).replace(/\.0$/, '')}초`);

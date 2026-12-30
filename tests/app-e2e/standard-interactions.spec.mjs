@@ -19,6 +19,7 @@ import { noteTrash } from './helpers/note-trash.mjs';
 import { plantsServer } from './helpers/plants-server.mjs'; // LIFE-L3: 생활 칸
 import { photoPlant, cell, viewer, sheet, openPickFromViewer } from './helpers/photo-plant-server.mjs'; // PLANTPICK: 사진 [식물에 넣기] 판
 import { wardrobeServer } from './helpers/wardrobe-server.mjs';
+import { studyServer, STUDY_NOW, STUDY_FEATURES } from './helpers/study-server.mjs';
 import { goalServer, GOAL_NOW, GOAL_FEATURES, U as goalId } from './helpers/goal-server.mjs'; // GOALS-TAB: 생활 › 준비
 import { farSession } from './helpers/habit-view-fixture.mjs';
 import { READ_CTX_SCREENS, shownMenuLabels } from './helpers/read-ctx-screens.mjs';
@@ -172,6 +173,17 @@ for (const width of [344, 412, 1280]) test(`Z3 생활 › 준비 ${width}: 목�
     if (width < 761) await page.locator('#goalsView [data-gl-back]').click();
   }
   expect(errors).toEqual([]);
+});
+
+// STUDY-TAB: 생활 › 공부도 같은 가로 넘침 기준표(Z3). 그 밖의 동작(뒤로가기·저장·녹음)은 study-tab.spec.mjs가 지킨다.
+for (const width of [344, 412, 1280]) test(`Z3 생활 › 공부 ${width}: 두 보기와 하루치가 가로로 넘치지 않는다`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 860 });
+  const srv = studyServer(page), st = page.locator('#studyView .st');
+  await openHome(page, { menuLayout: null, query: '?view=study&st=speak', now: STUDY_NOW, features: STUDY_FEATURES, beforeLoad: srv.install });
+  const over = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  await expect(st.locator('[data-st-kind]')).toHaveCount(5); expect(await over()).toBeLessThanOrEqual(1);
+  await st.locator('[data-st-tab="history"]').click(); await st.locator('[data-st-go]').click();
+  await expect(st.locator('.st-story')).toBeVisible(); expect(await over()).toBeLessThanOrEqual(1);
 });
 
 // PLANTPICK(요청 #4187): 사진 크게 보기 위의 고르는 판 — Z3(폴드 접힘 344 포함), C8(바깥 누르기·Esc·뒤로가기 = 그 판만 닫힘, 아래 크게 보기는 그대로).
