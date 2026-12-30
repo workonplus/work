@@ -159,21 +159,23 @@ export async function readFeedFolders(rt = window.KPTURuntime) {
   return rows.filter(f => f?.id && typeof f.name === 'string');
 }
 // TG-방고정: pinned_at = 고정한 시각(고정 순서). 칸이 아직 없으면(DB 20261030060000 적용 전) 고정 없이 읽고 pinReady=false(화면이 [고정]을 감춘다).
-// 돌려주는 값 {rooms: Map(room_key → {room_label, folder_id, archived_at, pinned_at, chat_kind, news_at}), pinReady, newsReady}.
+// 돌려주는 값 {rooms: Map(room_key → {room_label, folder_id, archived_at, pinned_at, chat_kind, news_at, ai_at}), pinReady, newsReady, aiReady}.
+// ai_at = AI 방으로 정한 시각(요청 5420). 칸이 없으면 aiReady=false.
 // NEWS-모두에게열기 ③: chat_kind(1:1·그룹·채널)·news_at(뉴스방으로 정한 시각)은 따로 읽는다 — 칸이 없거나 못 읽으면 newsReady=false(화면이 [뉴스방으로]를 감춘다).
 export async function readFeedRooms(rt = window.KPTURuntime) {
   const ws = workspaceOf(rt), path = cols => `/rest/v1/app_feed_rooms?workspace_id=eq.${encode(ws)}&select=${cols}&order=room_key.asc`;
-  let rows, pinReady = true, news = null;
+  let rows, pinReady = true, news = null, aiReady = true;
   // TG-불러오기속도: 칸이 다 있으면 한 번에 읽는다(두 번 차례로 읽던 것). 칸이 없을 때만 예전처럼 나눠 읽는다.
-  try { rows = await readRecordPages(path('room_key,room_label,folder_id,archived_at,pinned_at,chat_kind,news_at'), rt); news = new Map(rows.filter(r => r?.room_key).map(r => [r.room_key, r])); }
+  try { rows = await readRecordPages(path('room_key,room_label,folder_id,archived_at,pinned_at,chat_kind,news_at,ai_at'), rt); news = new Map(rows.filter(r => r?.room_key).map(r => [r.room_key, r])); }
   catch {
+    aiReady = false;
     try { rows = await readRecordPages(path('room_key,room_label,folder_id,archived_at,pinned_at'), rt); }
     catch { pinReady = false; rows = await readRecordPages(path('room_key,room_label,folder_id,archived_at'), rt); }
     try { news = new Map((await readRecordPages(path('room_key,chat_kind,news_at'), rt)).filter(r => r?.room_key).map(r => [r.room_key, r])); } catch { news = null; }
   }
   const rooms = new Map(rows.filter(r => r?.room_key).map(r => [r.room_key, {room_label:r.room_label || '', folder_id:r.folder_id || null, archived_at:r.archived_at || null, pinned_at:(pinReady && r.pinned_at) || null,
-    chat_kind:news?.get(r.room_key)?.chat_kind || null, news_at:news?.get(r.room_key)?.news_at || null}]));
-  return {rooms, pinReady, newsReady:!!news};
+    chat_kind:news?.get(r.room_key)?.chat_kind || null, news_at:news?.get(r.room_key)?.news_at || null, ai_at:(aiReady && r.ai_at) || null}]));
+  return {rooms, pinReady, newsReady:!!news, aiReady};
 }
 // TG-방고정: 고정한 방이 불러온 기간에 줄이 없을 때, 그 방의 가장 최근 날(지우지 않은 소식) 한 줄을 따로 읽는다. 없으면 null.
 export async function readRoomLatestLine(roomKey, rt = window.KPTURuntime) {
@@ -198,7 +200,7 @@ function tgdgError(error) {
   if (status === 404 || /PGRST202|Could not find the function/i.test(text)) return 'UNAVAILABLE';
   return status >= 400 && status < 500 ? 'REFUSED' : 'UNKNOWN';
 }
-async function tgdg(name, body, rt) {
+export async function tgdg(name, body, rt) {
   try {
     const data = await rt.api(`/rest/v1/rpc/${name}`, {method:'POST', body, singleFlight:false});
     return data && typeof data === 'object' && data.ok === true ? {...data, ok:true} : {ok:false, error:'UNKNOWN'};
