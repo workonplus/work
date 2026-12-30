@@ -301,7 +301,7 @@ test('STAB-화면시험간헐: 여러 workers 화면 시험은 접속 대기 줄
 test('S54-14 CI diet: nightly E2E skips unchanged commits without wider permissions, Deno binary is cached, Pages build check skips docs-only PRs', () => {
   const e2e = workflow('app-e2e-check.yml');
   // OPS-작업속도(S56-29): 시험 하나씩 16갈래에 차례로 나누고(scripts/ci/e2e-shard.mjs) 갈래마다 workers 2. 재시도는 붙이지 않는다.
-  assert.match(e2e, /--browser=chromium --workers=2 --fully-parallel --reporter=line,github,json\n\s+--grep "\$\(cat \/tmp\/e2e-shard-grep\.txt\)"/);
+  assert.match(e2e, /--config=scripts\/ci\/e2e-shard\.config\.mjs\n\s+--browser=chromium --workers=2 --fully-parallel --reporter=line,github,json\n/);
   // OPS-시험줄(S70-39): 갈래 수는 판정 job이 정한다(전체 16, 관련 시험만이면 그보다 적게).
   assert.match(e2e, /shardIndex: \$\{\{ fromJSON\(needs\.changes\.outputs\.shards\) \}\}/);
   const shard = jobBlocks(e2e)['browser-e2e-shard'];
