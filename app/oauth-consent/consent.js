@@ -92,6 +92,7 @@ async function renderOther(c, id, rt) {
 <div class="mc-list">
 <div class="mc-row"><span class="mc-k">볼 수 있는 것</span><span class="mc-v">담당조직 현황·조직 기록 요지, 사업 보고, 프로젝트 현황, 원장, 노트, 구글 캘린더·할 일 목록 이름. 내 프로필에서 이 연결에 켠 영역(일기·통화·녹음·잊지 말기 원문·가족 방·텔레그램 수집함·저장한 글)</span></div>
 <div class="mc-row"><span class="mc-k">볼 수 없는 것</span><span class="mc-v">첨부·사진 파일 내용, 꺼 둔 영역, 앱 잠금을 건 영역·잠근 폴더</span></div>
+${c.key === 'codex' ? '<p class="mc-note">? PC?? ?? Codex ???? ???? ?? ?????. ?? ???? ???? ?? ????.</p>' : ''}
 ${can}${cannot}<div class="mc-row"><span class="mc-k">되돌아갈 곳</span><span class="mc-v">${esc(hostOf(c))}</span></div>
 </div>${off}
 <p class="mc-note" data-mc-out>읽은 내용은 ${esc(c.name)}를 만든 회사로 나가요.</p>

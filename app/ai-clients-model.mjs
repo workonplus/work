@@ -3,7 +3,7 @@
 // 연결은 연결 표(app_mcp_clients)의 일반 줄(kind 'general')이고 줄은 SQL로만 생긴다(화면·API로 못 넣음, 자동 등록 없음).
 // 여기 판정은 편의일 뿐이다. 실제로 막는 것은 Auth(등록된 클라이언트·되돌아올 주소 정확히 같음)와 DB 문지기(private.app_mcp_gate·app_mcp_write_gate)다.
 // Claude 줄(client_key 'claude')은 전부터 있던 길(mcp-read-model.mjs·mcp-read-settings.js)이 그대로 맡는다 — 여기서는 다루지 않는다.
-import {READ_AREAS} from './mcp-read-model.mjs';
+import {CODEX_CALLBACK, READ_AREAS} from './mcp-read-model.mjs';
 
 export const GENERAL_KIND = 'general';
 export const CLAUDE_KEY = 'claude';
@@ -22,7 +22,7 @@ const plainHttps = raw => {
 export function otherClients(rows) {
   return (Array.isArray(rows) ? rows : []).filter(r => r && typeof r === 'object' && r.kind === GENERAL_KIND
     && typeof r.client_key === 'string' && KEY_RE.test(r.client_key) && r.client_key !== CLAUDE_KEY
-    && typeof r.client_id === 'string' && r.client_id && plainHttps(r.redirect_uri))
+    && typeof r.client_id === 'string' && r.client_id && (r.client_key === 'codex' ? r.redirect_uri === CODEX_CALLBACK : plainHttps(r.redirect_uri)))
     .map(r => ({
       workspaceId: typeof r.workspace_id === 'string' ? r.workspace_id : '',
       clientId: r.client_id,
@@ -46,6 +46,7 @@ export const otherClientFor = (details, others) => (details?.kind === 'ask' && d
 export function otherConsentRefusal({details, owner, client}) {
   if (!details || details.kind !== 'ask' || !client) return 'bad_request';
   if (!owner) return 'not_owner';
+  if (client.key === 'codex' && (!client.enabled || details.clientId !== client.clientId)) return 'other_redirect';
   return details.redirectUri === client.redirectUri ? '' : 'other_redirect';
 }
 export const OTHER_REFUSE = Object.freeze({

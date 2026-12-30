@@ -59,7 +59,18 @@ export function safeBotRedirect(raw, bots) {
   } catch { return ''; }
 }
 /** 되돌아갈 주소 한 곳 판정: claude.ai이거나 등록된 봇 주소. */
-export const safeConsentRedirect = (raw, bots) => safeClaudeRedirect(raw) || safeBotRedirect(raw, bots);
+export const CODEX_CALLBACK = 'http://127.0.0.1:55437/callback/Xr0K-B7IDGHA';
+export function safeConsentRedirect(raw, bots) {
+  if (typeof raw === 'string' && raw.startsWith(CODEX_CALLBACK + '?')) {
+    if (!Array.isArray(bots) || !bots.some(c => c?.key === 'codex' && c.enabled === true && c.clientId && c.redirectUri === CODEX_CALLBACK)) return '';
+    if (/[\s\u0000-\u001f#]/.test(raw)) return '';
+    const u = new URL(raw);
+    const one = k => u.searchParams.getAll(k).length === 1 && !!u.searchParams.get(k);
+    if (!one('state') || u.href !== raw) return '';
+    return (one('code') && !u.searchParams.has('error')) || (one('error') && !u.searchParams.has('code')) ? raw : '';
+  }
+  return safeClaudeRedirect(raw) || safeBotRedirect(raw, bots);
+}
 
 /** 열쇠 몸통 읽기(서명 검사는 Auth 몫). 동의 화면은 일반 로그인 열쇠로만 연다 — 위임 열쇠(client_id 있음)면 거절. */
 export function tokenClaims(token) {
