@@ -49,6 +49,7 @@ export const AI_ASSIST_KIND_FEATURES = Object.freeze({
   wear_photo: 'other',            // 옷장 입은 옷 사진 → 내 옷 번호(요청 #5186)
   wardrobe_style: 'other',        // 옷장 스타일: 이번 주 입는 법·살 것·글 한 줄(일주일에 한 번)
   meal_parse: 'other',            // 꾸준히 식사 붙여 넣은 글 → 음식 줄(MEALPASTE3)
+  voice_polish: 'other',          // 말로 남기기 [다듬기](요청 #5457)
 });
 
 // ai-assist 밖에서 AI를 부르는 곳 → 기능 키. 시험이 각 파일의 실제 호출과 대조한다.

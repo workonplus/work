@@ -11,5 +11,6 @@
 .vw-sheet .vw-status-act{ height:var(--ds-compact-height-sm); min-height:var(--ds-compact-height-sm); padding:0 var(--ds-gap-bar); font-size:var(--ds-text-meta); }
 .vw-sheet .vw-row{ display:flex; align-items:center; gap:var(--ds-chip-row-gap); margin-top:var(--ds-gap-bar); min-width:0; }
 .vw-sheet .vw-row[hidden]{ display:none; }
+.vw-sheet .vw-more[hidden]{ display:none; }
 .vw-sheet .vw-chips{ display:flex; flex-wrap:wrap; align-items:center; gap:var(--ds-chip-row-gap); flex:1 1 auto; min-width:0; }
 .vw-sheet .vw-put{ flex:none; margin-left:auto; height:var(--ds-compact-height); min-height:var(--ds-compact-height); padding:0 var(--ds-compact-pad-x); font-size:var(--ds-compact-text); }
