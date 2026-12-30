@@ -4,11 +4,10 @@
 import {seoulDateKey, addSeoulDays} from './meeting-time.js';
 
 export const NO_DUE_WAIT_DAYS = 3;
-export const REMIND_HOUR = 8; // 다시 알림은 그날 아침 8시(서울)
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const WAIT_SELECT = 'id,origin,who_name,what,due_day,said_day,source_ref,status,remind_at,created_at';
-const keyDays = (key, n) => seoulDateKey(addSeoulDays(key, n));
+export const keyDays = (key, n) => seoulDateKey(addSeoulDays(key, n));
 const md = key => `${Number(key.slice(5, 7))}/${Number(key.slice(8, 10))}`;
 const daysBetween = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000);
 const clean = (v, max) => [...String(v ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim()].slice(0, max).join('');
@@ -36,12 +35,6 @@ export function waitingLine(item, now = new Date()) {
   const today = seoulDateKey(now), from = lateFrom(item), over = daysBetween(from, today) + 1;
   const meta = !isLate(item, now) ? `${md(keyDays(from, -1))}까지 기다림` : `${item.due ? `기한 ${md(item.due)}` : `${md(item.said)}에 말함`} · ${over}일 지남`;
   return {body: `${item.who} · ${item.what}`, meta};
-}
-// [다시 알림 ▾]: 내일 · 3일 뒤 · 다음 주 월요일(그날 아침 8시 서울).
-export function remindChoices(now = new Date()) {
-  const today = seoulDateKey(now), dow = new Date(`${today}T00:00:00Z`).getUTCDay(), toMon = ((8 - dow) % 7) || 7;
-  const at = key => new Date(`${key}T${String(REMIND_HOUR).padStart(2, '0')}:00:00+09:00`).toISOString();
-  return [['tomorrow', '내일', at(keyDays(today, 1))], ['3d', '3일 뒤', at(keyDays(today, 3))], ['monday', '다음 주 월요일', at(keyDays(today, toMon))]];
 }
 // 상태 고치기 몸통(화면이 고칠 수 있는 칸만: status·remind_at·decided_at·updated_at).
 export function waitingPatch(act, nowIso, remindAt = null) {

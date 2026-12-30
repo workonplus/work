@@ -121,7 +121,7 @@ test(`하루 상한: telegram 묶음 상한과 따로 ${SENDERS_BACKFILL_DAILY}�
 
 test('소스: 소급 입구는 표를 직접 쓰지 않고 이름표 함수만 부른다',()=>{
   const src=readFileSync(new URL('../../supabase/functions/collector-feed/handler.ts',import.meta.url),'utf8');
-  const fn=src.slice(src.indexOf('async function runTelegramSenders'),src.indexOf('// 방 정보·하루 요약 저장'));
+  const fn=src.slice(src.indexOf('async function runTelegramSenders'),src.indexOf('const cleanName'));
   assert.ok(fn.length>200);
   assert.ok(!/db\.(insert|patch|get)\(|addDay|claimBatch|callOpenAi|ROOM_/.test(fn));
   assert.equal([...fn.matchAll(/rpcObject\(/g)].length,1);

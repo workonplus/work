@@ -21,11 +21,13 @@ export const NOTE_VIEW_LABEL = '노트에서 보기';
 // 자료 줄·노트 줄이 함께 쓰는 [전체 이름 보기] 꺾쇠. 이름이 안 잘린 줄은 자리만 차지해 날짜 세로줄을 맞춘다(id는 이스케이프한 값).
 export const nameExpandHtml = id => `<button class="icon-btn lu-expand" type="button" hidden aria-expanded="false" aria-label="전체 이름 보기" data-lu-expand="${id}"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
 
+// 업무 메모 거울 폴더 줄(표시가 있는 노트 폴더). 비어 있으면 업무 자료에 섞일 노트도 없다.
+export const workFolderRows = async (api, workspace) => api(`/rest/v1/app_note_folders?workspace_id=eq.${enc(workspace)}&record_role=in.(work_root,work)&select=id,parent_id,name,record_role,record_ref`);
 // 업무 메모 거울 폴더와 그 안 노트 읽기. 어느 단계든 실패하면(칸·표시가 아직 없음 등) 노트 없음 — 지금 화면 그대로.
 export async function readWorkNotes(api, workspace) {
   const ws = enc(workspace);
   let rows;
-  try { rows = await api(`/rest/v1/app_note_folders?workspace_id=eq.${ws}&record_role=in.(work_root,work)&select=id,parent_id,name,record_role,record_ref`); }
+  try { rows = await workFolderRows(api, workspace); }
   catch { return {mirror: workMirror([]), folders: [], notes: []}; }
   const mirror = workMirror(rows);
   if (!mirror.on) return {mirror, folders: [], notes: []};
@@ -40,12 +42,14 @@ export function createLibraryNotes({api, esc, workspace, render, folders, rt = g
   let state = {mirror: workMirror([]), folders: [], notes: []}, ready = false, loading = null;
   const gone = new Set();
   const byNote = id => state.notes.find(n => n.id === id) || null;
-  async function load() {
+  // turn:false = 첫 화면 몫(library-first.mjs): 뒤이어 나가는 큰 목록 쪽들 뒤에 줄 서지 않는다.
+  async function load({turn = true} = {}) {
     const ws = workspace(); if (!ws) return;
+    const ask = turn || !rt?.api ? api : path => rt.api(path, {turn: false});
     const run = (async () => {
       // 처음 읽기에는 아직 고칠 노트 줄이 없다. 다시 읽을 때만 받아 쓴다(첫 화면 무게 밖): 읽는 사이 노트를 저장·삭제했으면 다시 읽는다.
       const {freshRead} = (ready && await import('./quick-act.js').catch(() => null)) || {freshRead: read => read()};
-      const [got] = await freshRead(() => Promise.all([readWorkNotes(api, ws).catch(() => ({mirror: workMirror([]), folders: [], notes: []})), lock.ready().catch(() => null)]), {on: /\/app_(notes|trash_restore)$/});
+      const [got] = await freshRead(() => Promise.all([readWorkNotes(ask, ws).catch(() => ({mirror: workMirror([]), folders: [], notes: []})), lock.ready().catch(() => null)]), {on: /\/app_(notes|trash_restore)$/});
       if (workspace() !== ws) return;
       state = got; ready = true; // 삭제하는 중인 노트(gone)는 그대로 가려 둔다 — remove가 끝나면 스스로 거둔다
     })();
