@@ -53,10 +53,16 @@ function walk(dir, out = []) {
   }
   return out;
 }
-test('app/에 마이크를 쥐거나 녹음하는 코드가 없다(MediaRecorder·getUserMedia)', () => {
+// 예외 하나(STUDY-TAB, 사용자 결정 2026-12-30): 영어 말하기 연습의 답 녹음. 마이크를 쥐는 곳은 app/study/mic.js 한 파일이고, 소리는 받아쓰기 요청에만 싣고 저장하지 않는다.
+const STUDY_MIC = 'app/study/mic.js';
+test('app/에 마이크를 쥐거나 녹음하는 코드가 없다(MediaRecorder·getUserMedia) — 공부 말하기 연습 한 파일만 예외', () => {
   const files = walk(new URL('app', root).pathname);
   assert.ok(files.length > 100);
-  for (const f of files) assert.doesNotMatch(readFileSync(f, 'utf8'), /\bMediaRecorder\b|getUserMedia/, f);
+  for (const f of files) if (!f.endsWith(`/${STUDY_MIC}`)) assert.doesNotMatch(readFileSync(f, 'utf8'), /\bMediaRecorder\b|getUserMedia/, f);
+  // 그 파일을 부르는 곳은 말하기 화면 하나, 소리를 파일로 올리는 길이 없다(기기 저장은 브라우저 저장 검사가 앱 전체에서 막는다).
+  const users = files.filter(f => /study\/mic\.js|\.\/mic\.js/.test(readFileSync(f, 'utf8'))).map(f => f.slice(f.indexOf('/app/') + 1));
+  assert.deepEqual(users, ['app/study/speak.js']);
+  assert.doesNotMatch(read(STUDY_MIC) + read('app/study/speak.js'), /\bcaches\b|library-upload|\/storage\/v1|\.download\b|fetch\(/);
 });
 
 test('폰 앱은 녹음 부품·녹음 서비스·녹음 위젯 칸이 없고, 마이크 권한은 받아쓰기 하나에만(요청 #5457, 2026-12-30 사용자 결정) github 판만 쓴다', () => {

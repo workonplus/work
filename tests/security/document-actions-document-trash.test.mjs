@@ -94,9 +94,20 @@ test('영구 삭제: 같은 파일을 다른 자료(휴지통·이전 파일 포
     assert.equal(docDeletes(h.calls).length, 1);
     for (const c of h.calls.filter(c => c.path.includes('id=neq.'))) assert.doesNotMatch(c.path, /deleted_at/, '휴지통 자료도 센다');
   }
-  const unknown = harness({ docRefStatus: 503 });
-  assert.equal((await unknown.purge()).body.code, 'REFERENCE_UNKNOWN');
-  assert.equal(driveWrites(unknown.calls).length + recordDeletes(unknown.calls).length, 0);
+  // 확인하지 못하면(자료 읽기 실패 · 할 일 첨부 함수가 아직 없음·거절됨 · 답 모양이 다름) 아무것도 지우지 않는다.
+  for (const o of [{ docRefStatus: 503 }, { taskRefsStatus: 404 }, { taskRefsStatus: 403 }, { taskRefs: {} }, { taskRefs: [{ drive_file_id: 'other' }] }]) {
+    const unknown = harness(o);
+    assert.equal((await unknown.purge()).body.code, 'REFERENCE_UNKNOWN', JSON.stringify(o));
+    assert.equal(driveWrites(unknown.calls).length + recordDeletes(unknown.calls).length, 0);
+  }
+});
+
+test('영구 삭제: 할 일 첨부는 좁은 함수로 그 작업공간·그 파일만 묻는다(표를 서버 키로 읽지 않는다)', async () => {
+  const h = harness();
+  assert.equal((await h.purge()).body.drive_result, 'trashed');
+  const asked = h.calls.filter(c => c.path.includes('app_task_attachment')).map(c => new URL(c.path));
+  assert.deepEqual(asked.map(u => u.pathname), ['/rest/v1/rpc/app_task_attachment_refs']);
+  assert.deepEqual([...asked[0].searchParams], [['p_workspace', 'ws-1'], ['p_file_ids', '{"file-1"}']]);
 });
 
 test('영구 삭제: 남의 작업공간 자료는 거절한다', async () => {

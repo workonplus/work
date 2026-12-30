@@ -82,6 +82,8 @@ import { parseWardrobeStyleRequest, runStyle, WARDROBE_STYLE_INSTRUCTIONS, WARDR
 import {
   checkVoicePolish, parseVoicePolishRequest, VOICE_POLISH_BODY_BYTES, VOICE_POLISH_INSTRUCTIONS, VOICE_POLISH_MAX_OUTPUT_TOKENS, VOICE_POLISH_SCHEMA, VOICE_POLISH_TIMEOUT_MS,
 } from "./voice-polish.ts";
+import { transcribeClip } from "../_shared/openai-transcribe.ts";
+import { parseStudyRequest, runStudy, STUDY_GRADE_BODY_BYTES, STUDY_HEAR_BODY_BYTES, STUDY_TEXT_BODY_BYTES, type StudyInput } from "./study.ts";
 import {
   MEAL_PARSE_BODY_BYTES, MEAL_PARSE_INSTRUCTIONS, MEAL_PARSE_MAX_OUTPUT_TOKENS, MEAL_PARSE_SCHEMA, parseMealParse, parseMealParseRequest,
 } from "./meal-parse.ts";
@@ -217,6 +219,7 @@ export type AiAssistDeps = {
 };
 
 export const OPENAI_URL = "https://api.openai.com/v1/responses";
+const OPENAI_TRANSCRIBE_URL = "https://api.openai.com/v1/audio/transcriptions"; // 생활 › 공부 말하기 답(study_hear)만
 export const KEY_NAME = "WEB2_OPENAI_API_KEY";
 // 모델·가격 기본값은 _shared/ai-model.ts 한 곳(운영 값은 WEB2_AI_MODEL·WEB2_AI_PRICE_*로 바꿀 수 있음).
 import { DEFAULT_AI_MODEL, DEFAULT_PRICE_IN_KRW_PER_MTOK, DEFAULT_PRICE_OUT_KRW_PER_MTOK } from "../_shared/ai-model.ts";
@@ -230,7 +233,7 @@ export const MONTHLY_LIMIT_KRW = 15000;
 // 원장 후보 만들기는 하루 5회(원장 감사 기록의 실행 표시 app_ledger_audit event=note, 숫자만). 월 추정 한도는 모든 쓰임 합산.
 // 숫자는 _shared/ai-daily-usage.mjs 한 곳(녹음 요약·초안 함수와 같은 한도).
 export { DAILY_TOTAL_LIMIT };
-export const DAILY_LIMITS: Readonly<Record<string, number>> = Object.freeze({ link_summary: 50, todo_radar: 5, todo_recheck: 3, todo_rules_review: 2, ledger_candidates: 5, ledger_auto: 16, ledger_fix: 30, library_fill: 50, library_sort: 30, schedule_titles: 20, overlap_check: 30, call_refill: 30, hwp_convert: 20, note_title: 60, find_expand: 30, record_one_line: 120, file_name: 60, journal_draft: 3, journal_memorable: 24, home_day_picks: 8, share_draft: SHARE_LIMITS.daily, review_report: REVIEW_REPORT_LIMITS.daily, area_suggest: 60, report_group: 30, org_people_brief: 60, org_now: 60, ask_web2: ASK_DAILY_LIMIT, weekly_draft: 10, weekly_review: 5, work_scope: 30, now_detail: NOW_DETAIL_DAILY, now_interests: NOW_INTERESTS_DAILY, meal_photo: 30, meal_parse: 30, voice_polish: 60, wear_photo: 30, wardrobe_style: 2 });
+export const DAILY_LIMITS: Readonly<Record<string, number>> = Object.freeze({ link_summary: 50, todo_radar: 5, todo_recheck: 3, todo_rules_review: 2, ledger_candidates: 5, ledger_auto: 16, ledger_fix: 30, library_fill: 50, library_sort: 30, schedule_titles: 20, overlap_check: 30, call_refill: 30, hwp_convert: 20, note_title: 60, find_expand: 30, record_one_line: 120, file_name: 60, journal_draft: 3, journal_memorable: 24, home_day_picks: 8, share_draft: SHARE_LIMITS.daily, review_report: REVIEW_REPORT_LIMITS.daily, area_suggest: 60, report_group: 30, org_people_brief: 60, org_now: 60, ask_web2: ASK_DAILY_LIMIT, weekly_draft: 10, weekly_review: 5, work_scope: 30, now_detail: NOW_DETAIL_DAILY, now_interests: NOW_INTERESTS_DAILY, meal_photo: 30, meal_parse: 30, voice_polish: 60, wear_photo: 30, wardrobe_style: 2, study_hear: 40, study_grade: 40, study_ask: 60, study_new: 20 });
 // 챙길 것 찾기: 처음 찾을 때·오래 안 찾았을 때 보는 기간(일), 실행 중 표시가 유효한 시간.
 export const RADAR_FIRST_DAYS = 3;
 export const RADAR_MAX_DAYS = 7;
@@ -528,7 +531,8 @@ async function hasFeature(ctx: Ctx, feature: "calls" | "telegram" | "outside" | 
   return f instanceof Set && f.has(feature);
 }
 
-const BODY_CAP_BYTES = Math.max(SCHEDULE_BODY_BYTES, HWP_CONVERT_BODY_BYTES, JOURNAL_DRAFT_BODY_BYTES, MEAL_PHOTO_BODY_BYTES, REVIEW_REPORT_BODY_BYTES);
+// 쓰임마다의 상한 가운데 가장 큰 것. 큰 몸통을 받는 쓰임을 더하면 여기에도 넣는다 — 빠지면 그 쓰임의 상한까지 가지 못하고 413이 난다(공부 받아쓰기·옷 사진에서 있었음).
+const BODY_CAP_BYTES = Math.max(SCHEDULE_BODY_BYTES, HWP_CONVERT_BODY_BYTES, JOURNAL_DRAFT_BODY_BYTES, MEAL_PHOTO_BODY_BYTES, WEAR_PHOTO_BODY_BYTES, REVIEW_REPORT_BODY_BYTES, STUDY_HEAR_BODY_BYTES, STUDY_GRADE_BODY_BYTES);
 // 몸통은 2KB까지. 주요 일정 제목 다듬기(kind=schedule_titles)만 일정 줄을 실어 20KB까지 받는다(한글 제목 30줄): 20KB까지 읽은 뒤 그 쓰임이 아니면
 // 선언 길이·실제 길이가 2KB를 넘을 때 전처럼 413으로 거절한다.
 async function readBody(req: Request): Promise<unknown> {
@@ -567,7 +571,7 @@ async function readBody(req: Request): Promise<unknown> {
   if (declaredBig || actualBig) {
     // 일정 제목 다듬기(20KB)와 HWP 서식변환(100KB)만 자기 상한까지 받는다. 그 상한을 넘으면 413.
     const kind = (body as { kind?: unknown } | null)?.kind;
-    const own = kind === "schedule_titles" ? SCHEDULE_BODY_BYTES : kind === "hwp_convert" ? HWP_CONVERT_BODY_BYTES : kind === "area_suggest" ? AREA_SUGGEST_BODY_BYTES : kind === "journal_draft" ? JOURNAL_DRAFT_BODY_BYTES : kind === "home_day_picks" ? HOME_DAY_BODY_BYTES : kind === "weekly_draft" ? WEEKLY_LEARN_BODY_BYTES : kind === "meal_photo" ? MEAL_PHOTO_BODY_BYTES : kind === "meal_parse" ? MEAL_PARSE_BODY_BYTES : kind === "voice_polish" ? VOICE_POLISH_BODY_BYTES : kind === "wear_photo" ? WEAR_PHOTO_BODY_BYTES : kind === "review_report" ? REVIEW_REPORT_BODY_BYTES : MAX_BODY_BYTES;
+    const own = kind === "schedule_titles" ? SCHEDULE_BODY_BYTES : kind === "hwp_convert" ? HWP_CONVERT_BODY_BYTES : kind === "area_suggest" ? AREA_SUGGEST_BODY_BYTES : kind === "journal_draft" ? JOURNAL_DRAFT_BODY_BYTES : kind === "home_day_picks" ? HOME_DAY_BODY_BYTES : kind === "weekly_draft" ? WEEKLY_LEARN_BODY_BYTES : kind === "meal_photo" ? MEAL_PHOTO_BODY_BYTES : kind === "meal_parse" ? MEAL_PARSE_BODY_BYTES : kind === "voice_polish" ? VOICE_POLISH_BODY_BYTES : kind === "wear_photo" ? WEAR_PHOTO_BODY_BYTES : kind === "review_report" ? REVIEW_REPORT_BODY_BYTES : kind === "study_hear" ? STUDY_HEAR_BODY_BYTES : kind === "study_grade" ? STUDY_GRADE_BODY_BYTES : kind === "study_ask" || kind === "study_new" ? STUDY_TEXT_BODY_BYTES : MAX_BODY_BYTES;
     if (own === MAX_BODY_BYTES) throw new Fail(declaredBig ? 413 : 400, "invalid_request");
     if (raw.byteLength > own || (declared !== null && Number(declared) > own)) throw new Fail(413, "invalid_request");
   }
@@ -657,7 +661,7 @@ function parseLibraryFillRequest(b: Record<string, unknown>): LibraryFillInput {
   return { kind: "library_fill", mode: b.mode as LibraryMode, document_ids: unique, keep };
 }
 
-function parseRequest(body: unknown): LinkSummaryInput | TodoRadarInput | TodoRecheckInput | TodoRulesReviewInput | LedgerCandidatesInput | LedgerAutoInput | LedgerFixInput | LibraryFillInput | OrgPeopleBriefInput | OrgNowInput | ScheduleTitlesInput | OverlapCheckInput | CallRefillInput | HwpConvertInput | NoteTitleInput | FindExpandInput | RecordOneLineInput | FileNameInput | LibrarySortInput | JournalDraftInput | JournalMemorableInput | HomeDayPicksInput | ReadRecsInput | AreaSuggestInput | ShareDraftRequest | AskWeb2Input | WeeklyDraftInput | WeeklyReviewInput | WorkScopeInput | NowInput | AiMonthInput | ReportGroupInput | MealPhotoInput | MealParseInput | VoicePolishInput | WearPhotoInput | WardrobeStyleInput | ReviewReportInput {
+function parseRequest(body: unknown): LinkSummaryInput | TodoRadarInput | TodoRecheckInput | TodoRulesReviewInput | LedgerCandidatesInput | LedgerAutoInput | LedgerFixInput | LibraryFillInput | OrgPeopleBriefInput | OrgNowInput | ScheduleTitlesInput | OverlapCheckInput | CallRefillInput | HwpConvertInput | NoteTitleInput | FindExpandInput | RecordOneLineInput | FileNameInput | LibrarySortInput | JournalDraftInput | JournalMemorableInput | HomeDayPicksInput | ReadRecsInput | AreaSuggestInput | ShareDraftRequest | AskWeb2Input | WeeklyDraftInput | WeeklyReviewInput | WorkScopeInput | NowInput | AiMonthInput | ReportGroupInput | MealPhotoInput | MealParseInput | VoicePolishInput | WearPhotoInput | WardrobeStyleInput | ReviewReportInput | StudyInput {
   if (!body || typeof body !== "object" || Array.isArray(body)) throw new Fail(400, "invalid_request");
   const b = body as Record<string, unknown>;
   if (typeof b.kind !== "string") throw new Fail(400, "invalid_request");
@@ -733,6 +737,12 @@ function parseRequest(body: unknown): LinkSummaryInput | TodoRadarInput | TodoRe
     const parsed = parseVoicePolishRequest(b);
     if (!parsed) throw new Fail(400, "invalid_request");
     return { kind: "voice_polish", ...parsed };
+  }
+  // 생활 › 공부(study_*, STUDY-TAB): 받아쓰기·채점·묻기·새 문제. 칸·크기 검사는 study.ts.
+  if (typeof b.kind === "string" && b.kind.startsWith("study_")) {
+    const parsed = parseStudyRequest(b);
+    if (!parsed) throw new Fail(400, "invalid_request");
+    return parsed;
   }
   // 노트 AI 요약 제목(note_title, NOTE-탐색기 ③): 노트 ID 하나만 받는다. 글은 서버가 로그인 토큰으로 읽는다.
   if (b.kind === "note_title") {
@@ -6158,6 +6168,11 @@ export function createAiAssistHandler(deps: AiAssistDeps) {
       if ((input.kind === "meal_parse" || input.kind === "meal_photo" || input.kind === "wear_photo" || input.kind === "wardrobe_style") && !await hasFeature(ctx, "life")) throw new Fail(403, "feature_off");
       // 말로 남기기 [다듬기]는 운영자 작업공간(full_app) 전용이다(AGENTS 5절 — 새 기능은 운영자만, 서버가 거절). 없음·읽기 실패는 닫힌 쪽.
       if (input.kind === "voice_polish" && !await hasFeature(ctx, "full_app")) throw new Fail(403, "feature_off");
+      // 생활 › 공부도 운영자 작업공간(full_app) 전용이다(없음·읽기 실패는 닫힌 쪽).
+      if (input.kind === "study_hear" || input.kind === "study_grade" || input.kind === "study_ask" || input.kind === "study_new") {
+        if (!await hasFeature(ctx, "full_app")) throw new Fail(403, "feature_off");
+        return json(await runStudy({ ...nowKit(ctx, { env: deps.env, now, sleep, log, doFetch }), hear: (key, clip, prompt) => transcribeClip({ url: OPENAI_TRANSCRIBE_URL, doFetch, log }, key, clip, prompt) }, input));
+      }
       if (input.kind === "todo_radar") return await runTodoRadar(ctx, input, { env: deps.env, now, sleep, log, doFetch });
       if (input.kind === "todo_recheck") return await runTodoRecheck(ctx, { env: deps.env, now, sleep, log, doFetch });
       if (input.kind === "todo_rules_review") return await runTodoRulesReview(ctx, { env: deps.env, now, sleep, log, doFetch });

@@ -19,7 +19,7 @@ const sent = srv => JSON.stringify([srv.writes(), srv.state.cal]);
 test('폰 412: [생활] 하위 탭에 [경조사], 열면 다가오는 것이 먼저, 묶음 셋, 넘침 없음', async ({ page }) => {
   const { srv, errors } = await openOccasions(page, { ...SEED(), events: EV12 });
   await expect.poll(() => view(page)).toBe('occasions');
-  await expect(page.locator('#occasionsView > [data-menu-sub-tabs] button')).toHaveText(['습관', '옷장', '식물', '일기', '휴식', '경조사', '준비']);
+  await expect(page.locator('#occasionsView > [data-menu-sub-tabs] button')).toHaveText(['습관', '옷장', '식물', '일기', '휴식', '경조사', '준비', '공부']);
   await expect(home(page).locator('[data-occ="view"]')).toHaveText(['다가오는 것', '사람', '합계']);
   await expect(home(page).locator('[data-occ="view"][aria-pressed="true"]')).toHaveText('다가오는 것');
   await expect(home(page).locator('.occ-gh')).toHaveText(['7일 안', '한 달 안', '그 뒤', /지난 것 3건/]);
@@ -187,10 +187,10 @@ test('한 건을 열 때 구글 일정과 다르면 일정에 맞춘다, 일정�
   await row(page, '강하늘').click();
   await expect(layer(page).locator('[data-occ="cal-add"]')).toBeVisible();
   await expect(layer(page).locator('[data-occ-cal]')).toContainText('일정에 없음');
-  expect(srv.state.occasions.find(o => o.id === U(14)).event_id).toBeNull();
   await layer(page).locator('[data-occ="cal-add"]').click();
   await expect(layer(page).locator('[data-occ-cal]')).toContainText('구글 일정에 있음');
   expect(srv.state.cal.filter(c => c.action === 'create-event')).toHaveLength(1);
+  await expect.poll(() => srv.writes().some(w => w.body?.event_id === null)).toBe(true); // 지워진 일정과의 연결을 먼저 끊었다
 });
 
 test('삭제 = 휴지통 + [되돌리기]: 이어 둔 일정도 지우고 되돌리면 한 번만 다시 만든다', async ({ page }) => {

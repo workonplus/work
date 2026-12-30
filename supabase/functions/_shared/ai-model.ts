@@ -4,6 +4,8 @@
 //   max_output_tokens에는 생각 토큰이 포함된다(모자라면 status=incomplete로 답이 비어 올 수 있음).
 //   Web2의 요약·분류·JSON 답에는 깊은 생각이 필요 없으므로 low로 명시한다.
 export const DEFAULT_AI_MODEL = "gpt-6-luna";
+// 짧은 소리 → 글(생활 › 공부 말하기 연습). 공식 문서(2026-12-30 확인): 녹음 파일 전사 권장 모델, 1분 $0.0045.
+export const TRANSCRIBE_AI_MODEL = "gpt-transcribe";
 export const AI_REASONING_EFFORT = "low";
 // 생각 토큰이 max_output_tokens에 포함되므로, 표 설정 함수들은 원래 상한에 이만큼 더해 보낸다(답이 중간에 잘려 비는 것을 막음).
 export const AI_REASONING_TOKEN_HEADROOM = 1500;

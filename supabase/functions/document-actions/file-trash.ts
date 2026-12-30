@@ -27,7 +27,7 @@ export type TrashTarget = 'note' | 'task';
 export type TrashInput = { target: TrashTarget; id: string; driveFileId: string };
 export type TrashDeps = {
   userDb: (path: string, opts?: { method?: string; body?: unknown; prefer?: string }) => Promise<any>;
-  // 같은 파일을 쓰는 줄 찾기 전용 읽기(서버 키). 휴지통에 간 노트(deleted_at)도 보여야 그 노트가 되돌아올 때 파일이 남는다
+  // 같은 파일을 쓰는 노트·자료 찾기 전용 읽기(서버 키). 할 일 첨부 표는 서버 키에 권한이 없어 userDb로 읽는다. 휴지통에 간 노트(deleted_at)도 보여야 그 노트가 되돌아올 때 파일이 남는다
   // (_shared/basket-file-origin.ts·photo-prune.ts와 같은 이유로 일부러 거르지 않음). 작업공간은 ①에서 RLS로 읽은 행의 값만 넣는다.
   refDb: (path: string) => Promise<any>;
   driveToken: () => Promise<string>;
@@ -72,6 +72,7 @@ async function patchNote(row: { id: string; workspace_id: string; updated_at: st
   return Array.isArray(done) && done.length === 1 && typeof done[0]?.updated_at === 'string' ? done[0] : null;
 }
 
+// 할 일 첨부는 부른 사람의 로그인 토큰으로 읽는다: 그 표는 서버 키(service_role)에 권한이 없고(20261022003000), 휴지통에 숨는 줄이 없어 주인에게는 모두 보인다.
 // 같은 작업공간에서 이 파일을 아직 쓰는 줄이 있나(휴지통 노트 포함 다른 노트 첨부·할 일 첨부·자료). 읽기 실패는 '쓰는 줄 있음'으로 본다(지우지 않는 쪽).
 // exceptTask: 할 일 첨부를 지울 때는 그 할 일의 줄이 아직 붙어 있으므로(떼기는 google-tasks가 뒤에) 그 줄은 세지 않는다.
 async function stillUsed(workspaceId: string, fileId: string, deps: TrashDeps, exceptTask = ''): Promise<boolean> {
@@ -79,7 +80,7 @@ async function stillUsed(workspaceId: string, fileId: string, deps: TrashDeps, e
     const contains = enc(JSON.stringify([{ drive_file_id: fileId }]));
     const notes = await deps.refDb(`app_notes?workspace_id=eq.${enc(workspaceId)}&attachments=cs.${contains}&select=id&limit=1`);
     const others = exceptTask ? `&google_task_id=neq.${enc(exceptTask)}` : '';
-    const tasks = await deps.refDb(`app_task_attachments?workspace_id=eq.${enc(workspaceId)}&drive_file_id=eq.${enc(fileId)}${others}&select=drive_file_id&limit=1`);
+    const tasks = await deps.userDb(`app_task_attachments?workspace_id=eq.${enc(workspaceId)}&drive_file_id=eq.${enc(fileId)}${others}&select=drive_file_id&limit=1`);
     const docs = await deps.refDb(`app_documents?workspace_id=eq.${enc(workspaceId)}&file_id=eq.${enc(fileId)}&select=id&limit=1`);
     if (![notes, tasks, docs].every(Array.isArray)) return true;
     return notes.length + tasks.length + docs.length > 0;

@@ -93,6 +93,7 @@ const EXCLUDED = new Map([
   ['ai-assist/wardrobe-style.ts', '옷 입는 법 단계(따라 하는 동작 문장)와 살 것 칸(옷장 스타일, 기록 요약 문장 아님)'],
   ['ai-assist/wear-photo.ts', '입은 옷 사진 → 옷 이름·정해진 낱말·번호 칸(요청 5186번, 요약 문장 아님)'],
   ['ai-assist/meal-photo.ts', '식사 사진 → 음식 이름·양 글자·숫자 칸(HAB-식사음주, 요약 문장 아님)'],
+  ['ai-assist/study.ts', '공부 칸: 영어 말하기 채점·쉬운 설명(해요체)·새 영어 연습 문제(STUDY-TAB, 기록 요약 문장 아님)'],
   ['ai-assist/todo-radar.ts', '챙길 것 한 줄은 할 일 이름(명사형)이고 요약이 아님'],
   ['ai-assist/todo-rules.ts', '챙길 것 거르기 규칙 후보 한 줄(명사형 규칙 목록, 문장 요약 아님 — TODO-이미함·환류)'],
   ['ai-assist/overlap.ts', '두 기록이 같은 활동인지 가리는 판정 이유 한 문장(요약이 아님)'],

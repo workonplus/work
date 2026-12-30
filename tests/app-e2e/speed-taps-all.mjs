@@ -13,7 +13,7 @@ import { trackRequests, homeTodayShown, openScreen } from './helpers/speed-measu
 
 const args = Object.fromEntries(process.argv.slice(2).map(a => { const [k, v = '1'] = a.replace(/^--/, '').split('='); return [k, v]; }));
 const width = Number(args.width || 1280), phone = width < 761, ORIGIN = args.origin || 'http://127.0.0.1:8125', DEEP = args.deep !== '0';
-export const TAP_VIEWS = ['home', 'note', 'basket', 'calendar', 'tasks', 'diary', 'habits', 'wardrobe', 'plants', 'mind', 'occasions', 'goals', 'library', 'files', 'photos', 'team', 'meetings', 'weekly', 'outside', 'reading', 'recs', 'calls', 'telegram', 'review', 'search', 'profile', 'settings', 'arsenal', 'shell'];
+export const TAP_VIEWS = ['home', 'note', 'basket', 'calendar', 'tasks', 'diary', 'habits', 'wardrobe', 'plants', 'mind', 'occasions', 'goals', 'study', 'library', 'files', 'photos', 'team', 'meetings', 'weekly', 'outside', 'reading', 'recs', 'calls', 'telegram', 'review', 'search', 'profile', 'settings', 'arsenal', 'shell'];
 const VIEWS = args.views ? args.views.split(',') : TAP_VIEWS, out = [];
 const browser = await chromium.launch();
 

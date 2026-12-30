@@ -306,7 +306,7 @@ async function openSix(page, width, height, v) {
   await expect.poll(() => view(page), { timeout: 20000 }).toBe(v);
   return errors;
 }
-const SIX = ['습관', '옷장', '식물', '일기', '휴식', '경조사', '준비']; // LIFE-일기(요청 5219번): 일기 포함, 돌아보기는 읽을 거리(P11)
+const SIX = ['습관', '옷장', '식물', '일기', '휴식', '경조사', '준비', '공부']; // LIFE-일기(요청 5219번): 일기 포함, 돌아보기는 읽을 거리(P11)
 for (const [width, height] of [[344, 800], [412, 915]]) test(`생활 하위 탭 여섯 폰 ${width}: 글자가 잘리거나 겹치지 않고 옆으로 밀리며, 열면 지금 칸이 화면 안에 보이고 눌린 칸`, async ({ page }) => {
   for (const [v, name] of [['habits', '습관'], ['mind', '휴식'], ['goals', '준비']]) {
     const errors = await openSix(page, width, height, v);
@@ -325,7 +325,7 @@ for (const [width, height] of [[344, 800], [412, 915]]) test(`생활 하위 탭 
 });
 test.describe('생활 여섯 칸 손가락', () => {
   test.use({ hasTouch: true });
-  test('폰 412: 좌우 밀기로 한 칸씩(준비 ↔ 경조사 ↔ 휴식 ↔ 일기), 맨 끝에서는 그대로, 뒤로가기는 지나온 칸으로', async ({ page }) => {
+  test('폰 412: 좌우 밀기로 한 칸씩(공부 ↔ 준비 ↔ 경조사 ↔ 휴식 ↔ 일기), 맨 끝에서는 그대로, 뒤로가기는 지나온 칸으로', async ({ page }) => {
     const errors = await openSix(page, 412, 915, 'goals');
     const swipe = async dx => {
       const cdp = await page.context().newCDPSession(page), y = 620, x0 = 206 - dx / 2;
@@ -333,11 +333,11 @@ test.describe('생활 여섯 칸 손가락', () => {
       for (let i = 1; i <= 6; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x0 + dx * i / 6, y }] });
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await cdp.detach();
     };
-    for (const [dx, want] of [[140, 'occasions'], [140, 'mind'], [140, 'diary'], [-140, 'mind'], [-140, 'occasions'], [-140, 'goals']]) { await swipe(dx); await expect.poll(() => view(page), { timeout: 20000 }).toBe(want);
+    for (const [dx, want] of [[140, 'occasions'], [140, 'mind'], [140, 'diary'], [-140, 'mind'], [-140, 'occasions'], [-140, 'goals'], [-140, 'study']]) { await swipe(dx); await expect.poll(() => view(page), { timeout: 20000 }).toBe(want);
       if (want === 'diary') await expect(page.locator('#diaryRoot [data-diary-title]')).toBeVisible({ timeout: 20000 }); // 다 그린 뒤에 민다
     }
-    await swipe(-140); await page.waitForTimeout(500); expect(await view(page)).toBe('goals'); // 맨 끝
-    await expect(row(page, 1)).toBeVisible();
+    await swipe(-140); await page.waitForTimeout(500); expect(await view(page)).toBe('study'); // 맨 끝(STUDY-TAB)
+    await page.goBack(); await expect.poll(() => view(page)).toBe('goals'); await expect(row(page, 1)).toBeVisible();
     await page.goBack(); await expect.poll(() => view(page)).toBe('occasions');
     await page.goBack(); await expect.poll(() => view(page)).toBe('mind');
     expect(errors).toEqual([]);

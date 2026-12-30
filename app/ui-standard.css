@@ -940,7 +940,7 @@
      예전 노트만 오른쪽 아래(FILES-폴드나무목록 S51-18)였던 예외 규칙은 지웠다. 일정·노트·조직 관리 전환 줄이 모두 이 규칙 하나를 따른다. PC 틀(761px~)은 위 그대로. */
 
   /* 일기·[생활] 칸들: 전환 줄 + [+] 몫 + 16px. */
-  #appView :is(#diaryView,#wardrobeView,#plantsView,#occasionsView,#goalsView,#updatesView).view-panel{ padding-bottom:calc(var(--kptu-switch-dock,0px) + var(--ds-new-room,0px) + 16px + env(safe-area-inset-bottom))!important; }
+  #appView :is(#diaryView,#wardrobeView,#plantsView,#occasionsView,#goalsView,#studyView,#updatesView).view-panel{ padding-bottom:calc(var(--kptu-switch-dock,0px) + var(--ds-new-room,0px) + 16px + env(safe-area-inset-bottom))!important; }
 
   /* UI-작은알림자리: 작은 알림은 화면 위쪽(base-ui.css --kptu-notice-top)이라 화면별 bottom 올리기는 없앴다. */
 }
@@ -1320,7 +1320,7 @@ button.ds-new:not(#_ #_ #_)[hidden]{ display:none; }
   button.ds-new:not(#_ #_ #_)::after{ content:none; }
   /* 펼친 폴드(두 칸)는 노트를 수정하는 동안에도 목록이 보인다. 아래 [취소][저장] 줄이 떠 있는 자리와 겹치므로 수정이 끝날 때까지 [+]를 두지 않는다. */
   #appView #basketView:has([data-note-edit-actions]:not([hidden])) button.ds-new:not(#_ #_ #_){ display:none; }
-  #appView :is(#calendarView,#diaryView,#basketView,#libraryView,#readingView,#meetingsView,#wardrobeView,#plantsView,#occasionsView,#goalsView,#updatesView,#areaWindow){ --ds-new-room:calc(var(--kptu-touch-target) + var(--ds-gap-pane) * 2); }
+  #appView :is(#calendarView,#diaryView,#basketView,#libraryView,#readingView,#meetingsView,#wardrobeView,#plantsView,#occasionsView,#goalsView,#studyView,#updatesView,#areaWindow){ --ds-new-room:calc(var(--kptu-touch-target) + var(--ds-gap-pane) * 2); }
 }
 /* ⋯ 메뉴 창: 할 일 화면의 ⋯ 메뉴와 같은 모양, 줄 높이만 한 단계 낮게(UI-버튼기준, --kptu-control-height 36px). */
 .task-inline-menu{ position:fixed; inset:auto; margin:0; box-sizing:border-box; padding:4px; border:1px solid var(--kptu-border); border-radius:var(--kptu-radius-md); background:var(--kptu-surface); color:var(--kptu-ink); box-shadow:var(--kptu-shadow-float); z-index:1600; overflow:auto; }

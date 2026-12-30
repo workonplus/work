@@ -1,0 +1,132 @@
+import { test, expect } from '@playwright/test';
+import { asUser } from './helpers/session-login.mjs';
+import { openHome } from './helpers/home-entry.mjs';
+import { studyServer, fakeMic, STUDY_NOW, STUDY_FEATURES } from './helpers/study-server.mjs';
+
+// STUDY-TAB(설계 docs/design/study-tab.md): 생활 › 공부 — 한국사 하루치(복습 → 이야기 → 확인 → 문제 → 순서)와 영어 말하기(준비 → 녹음 → 받아쓰기 → 채점).
+// 진도·답 기록은 서버, 녹음은 저장하지 않음, 화면을 떠나면 마이크를 놓음, 전체 기능 작업공간 전용. 가짜 서버·가짜 마이크만.
+const SIZES = [['폰 412', 412, 915], ['PC 1280', 1280, 900]];
+const st = page => page.locator('#studyView .st'), view = page => page.evaluate(() => window.KPTURouter?.current);
+const notice = page => page.locator('.kptu-notice:visible').last();
+const overflow = page => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+async function open(page, [width, height], opts = {}, query = '?view=study') {
+  await page.setViewportSize({ width, height });
+  const errors = []; page.on('pageerror', e => errors.push(e.message));
+  const srv = studyServer(page, opts); await fakeMic(page, opts.mic);
+  await openHome(page, { menuLayout: null, query, now: STUDY_NOW, features: opts.features || STUDY_FEATURES, beforeLoad: srv.install });
+  return { ...srv, errors };
+}
+// 하루치를 끝까지: 보기는 늘 첫 줄을 누른다(맞고 틀림은 상관없음).
+async function finishLesson(page) {
+  for (let i = 0; i < 60; i++) {
+    // 지금 그려진 것이 무엇인지 기다려서 하나로 정한다: 끝 · [다음] · 순서 맞히기 · 보기.
+    const now = await page.waitForFunction(() => {
+      const st = document.querySelector('#studyView .st'), text = s => st?.querySelector(s)?.textContent || '';
+      return text('.st-title').includes('일차 끝') ? 'end' : st?.querySelector('[data-st-next]') ? 'next' : text('.st-q').startsWith('먼저 일어난') ? 'order' : st?.querySelector('.st-opt') ? 'pick' : '';
+    }).then(h => h.jsonValue());
+    if (now === 'end') return;
+    if (now === 'next') await st(page).locator('[data-st-next]').click();
+    else if (now === 'order') for (const b of await st(page).locator('.st-opt').all()) await b.click();
+    else { await st(page).locator('.st-opt').first().click(); await expect(st(page).getByRole('button', { name: '모르겠어요' })).toBeHidden(); }
+  }
+  throw new Error('하루치가 끝나지 않음');
+}
+
+for (const [label, ...size] of SIZES) test.describe(label, () => {
+  test('한국사: 하루치를 끝까지 하고, 진도는 서버에 남아 새로 고침 뒤에도 그대로', async ({ page }) => {
+    const { s, row, errors } = await open(page, size);
+    await expect.poll(() => view(page)).toBe('study');
+    await expect(st(page).locator('[data-st-tab]')).toHaveText(['한국사', '영어 말하기']);
+    await expect(st(page).locator('[data-st-go]')).toHaveText('오늘 공부 시작');
+    expect(await overflow(page)).toBeLessThanOrEqual(1);
+    await st(page).locator('[data-st-go]').click();
+    await expect(st(page).locator('.st-story')).toBeVisible(); await expect(st(page).locator('[data-st-tab]').first()).toBeHidden();
+    expect(await overflow(page)).toBeLessThanOrEqual(1);
+    await finishLesson(page);
+    await expect.poll(() => Object.keys(row('history', 'state')?.body.done || {})).toEqual(['0']);
+    expect(row('history', 'state').body.cur).toBeNull();
+    for (const w of s.writes) expect(w.topic).toBe('history');
+    await st(page).locator('[data-st-next]').click();
+    await expect(st(page).locator('[data-st-go]')).toHaveText('하나 더 하기');
+    await page.reload();
+    await expect(st(page).locator('[data-st-go]')).toHaveText('하나 더 하기', { timeout: 10000 });
+    expect(errors).toEqual([]);
+  });
+
+  test('말하기 3문제: 저절로 녹음·끝, 받아쓴 글과 채점이 보이고 서버에는 글만 남는다', async ({ page }) => {
+    const { s, errors } = await open(page, size, { mic: { fast: 40 } }, '?view=study&st=speak');
+    await expect(st(page).locator('[data-st-tab="speak"]')).toHaveAttribute('aria-pressed', 'true');
+    await st(page).locator('[data-st-go]').click();
+    await expect(st(page).locator('.st-stage-body img')).toBeVisible();
+    // 사진 문제는 장면을 글로 알려 주지 않는다.
+    await expect(st(page).locator('.st-stage-body')).toHaveText('');
+    for (const no of ['7번', '11번']) await expect(st(page).locator('.st-run-head')).toContainText(no, { timeout: 10000 });
+    await expect(st(page).locator('.st-one textarea')).toHaveCount(3, { timeout: 10000 });
+    await expect(st(page).locator('.st-one textarea').nth(2)).toHaveValue('This is my sample answer number 3.');
+    expect(await page.evaluate(() => window.__micStops)).toBe(1);
+    await st(page).locator('[data-st-grade]').click();
+    await expect(st(page).locator('.st-card').first()).toContainText('어림 등급 IM2');
+    await expect(st(page).locator('.st-one').first()).toContainText('3점 중 2점');
+    expect(await overflow(page)).toBeLessThanOrEqual(1);
+    const [hear, grade] = s.asks; expect(hear.clips).toHaveLength(3); expect(grade.images).toHaveLength(1); expect(grade.items.map(i => i.no)).toEqual([3, 7, 11]);
+    await expect.poll(() => s.rows.filter(r => r.topic === 'speaking' && r.body.g).length).toBe(3);
+    // 녹음 소리는 받아쓰기 요청에만 실린다.
+    expect(JSON.stringify(s.writes)).not.toContain(hear.clips[0].data.slice(0, 60)); expect(JSON.stringify(s.writes)).not.toMatch(/data:|blob:/);
+    await st(page).locator('[data-st-quit]').click();
+    await expect(st(page).locator('details summary').first()).toContainText('1월 4일 · 3문항');
+    expect(errors).toEqual([]);
+  });
+});
+
+const PHONE = SIZES[0].slice(1);
+test('푸는 중 뒤로가기 = 공부 처음 화면, 하다 멈춘 자리에서 이어서', async ({ page }) => {
+  const { errors } = await open(page, PHONE);
+  await st(page).locator('[data-st-go]').click(); await st(page).locator('[data-st-next]').click();
+  await expect(st(page).locator('.st-opt').first()).toBeVisible();
+  await page.goBack();
+  await expect(st(page).locator('[data-st-go]')).toHaveText('이어서 하기'); await expect(st(page).locator('[data-st-tab]').first()).toBeVisible();
+  expect(await view(page)).toBe('study');
+  await st(page).locator('[data-st-go]').click(); await expect(st(page).locator('.st-opt').first()).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('말하는 중에 다른 화면으로 가면 마이크를 놓고, 돌아오면 처음 화면', async ({ page }) => {
+  const { s, errors } = await open(page, PHONE, {}, '?view=study&st=speak');
+  await st(page).locator('[data-st-go]').click(); await expect(st(page).locator('.st-phase')).toHaveText('준비');
+  await page.evaluate(() => window.KPTURouter.go('goals'));
+  await expect.poll(() => page.evaluate(() => window.__micStops)).toBe(1);
+  await page.evaluate(() => window.KPTURouter.go('study'));
+  await expect(st(page).locator('[data-st-go]')).toBeVisible();
+  expect(s.asks).toEqual([]); expect(errors).toEqual([]);
+});
+
+test('마이크를 막으면 한 줄로 알리고 처음 화면에 남는다', async ({ page }) => {
+  await open(page, PHONE, { mic: { on: false } }, '?view=study&st=speak');
+  await st(page).locator('[data-st-go]').click();
+  await expect(notice(page)).toContainText('마이크를 허용해야'); await expect(st(page).locator('[data-st-go]')).toBeVisible();
+});
+
+test('AI가 답하지 못하면 다시 할 단추가 있고, 직접 적어도 채점할 수 있다', async ({ page }) => {
+  const { s } = await open(page, PHONE, { mic: { fast: 40 }, ai: { study_hear: () => ({ code: 'upstream' }) } }, '?view=study&st=speak');
+  await st(page).locator('[data-st-kind="op"]').click();
+  await expect(st(page).locator('.st-one textarea')).toHaveCount(1, { timeout: 10000 });
+  await expect(st(page).getByRole('button', { name: '받아쓰기 다시' })).toBeVisible();
+  await st(page).locator('.st-one textarea').fill('I typed this answer.'); await st(page).locator('[data-st-grade]').click();
+  await expect(st(page).locator('.st-one')).toContainText('5점 중 2점');
+  expect(s.asks.at(-1).items[0].text).toBe('I typed this answer.');
+});
+
+test('저장이 안 되면 알리고 다시 저장하면 남는다', async ({ page }) => {
+  const { s, row } = await open(page, PHONE); s.fail = true;
+  await st(page).locator('[data-st-go]').click();
+  await expect(notice(page)).toContainText('진도를 저장하지 못했어요');
+  s.fail = false; await notice(page).getByRole('button', { name: '다시 저장' }).click();
+  await expect.poll(() => row('history', 'state')?.body.cur?.i).toBe(0);
+});
+
+test('전체 기능 작업공간이 아니면 메뉴도 길도 없다', async ({ page }) => {
+  asUser(page); // 시험 계정은 기본이 전체 기능이라 없는 계정은 따로 밝힌다
+  const { s } = await open(page, [1280, 900], { full: false, features: ['life'] });
+  await expect.poll(() => view(page)).toBe('home'); await expect(page.locator('#studyView')).toHaveCount(0);
+  await expect(page.locator('#appNav [data-nav-key^="study"]:visible')).toHaveCount(0); expect(s.writes).toEqual([]);
+});
