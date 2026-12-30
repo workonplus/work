@@ -628,7 +628,6 @@
 "org-overview.spec.mjs": {"boxDeref":1,"fixedWait":1,"serverAfterAct":1},
 "org-people-tab-tidy.spec.mjs": {"fixedWait":1,"nowBranch":1},
 "org-project-file-kinds.spec.mjs": {"boxDeref":1,"serverPollThenAct":1},
-"org-quiet.spec.mjs": {"fixedWait":3},
 "org-record-attach.spec.mjs": {"fixedWait":1},
 "org-record-day-photos.spec.mjs": {"fixedWait":1},
 "org-record-edit-overlay.spec.mjs": {"fixedWait":4},
