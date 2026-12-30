@@ -247,7 +247,7 @@
 .lu-folder-status.error{color:var(--kptu-danger)}
 .lu-folder-status[hidden]{display:none}
 /* S69-20 ① → LIB-경로줄없앰(2026-11-29): 자료실 맨 위 줄은 드라이브 쪽이 밀렸을 때 상태 글·[다시]만(경로 글자·열기 없음) */
-.lu-drive-line{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;margin:0 0 6px;font-size:var(--ds-text-meta,12px);color:var(--kptu-muted);line-height:1.4}
+.lu-drive-line{display:flex;flex-wrap:wrap;align-items:center;gap:0 8px;min-height:var(--ds-compact-height-sm,28px);margin:0;font-size:var(--ds-text-meta,12px);color:var(--kptu-muted);line-height:1.4}
 .lu-drive-line[hidden]{display:none}
 /* S69-22: 같은 줄 끝 작은 글자 버튼 [앱 폴더 모으기] — 모양은 공용 row-act(글자 버튼), 여기서는 줄 글자 크기만 맞춘다 */
 .lu-drive-open{white-space:nowrap;color:var(--kptu-link);text-decoration:none}
@@ -256,9 +256,19 @@
 /* UI-자료실파일모양(S69-85 ②): 폴더 안이면 위치 줄 끝에 작은 [드라이브 ↗] 하나(주소 줄 하나). */
 #appView #libraryView #libraryPath > .lu-drive-here{flex:none;margin-left:auto;padding:0 2px;font-size:var(--ds-text-meta,12px);line-height:1.4}
 #appView #libraryView #libraryPath > .lu-drive-note.lu-drive-here{margin-left:6px}
-.lu-drive-note::before{content:"· ";}
+/* '· '는 위치 줄 끝에서 앞의 [드라이브 ↗]와 가를 때만 — 혼자 있는 줄은 글로 바로 시작한다. */
+#libraryPath > .lu-drive-note::before{content:"· ";}
 /* S70-76: 드라이브 쪽이 밀리면 줄 끝 '드라이브에 못 옮겼어요 [다시]' — 공용 글자 버튼(row-act), 여기서는 줄 글자 크기만 */
 .lu-drive-retry{flex:none;font-size:var(--ds-text-meta,12px)}
+/* 누르는 자리 44×44(보이는 글자는 그대로): 단추가 줄 높이를 채우고, PC(28px 줄)는 위쪽 빈자리로만 넓힌다 — 아래 첫 줄을 덮지 않게. 폰은 줄이 44px. */
+#libraryDriveLine > button.lu-drive-retry{align-self:stretch}
+#libraryDriveLine > button.lu-drive-retry::after{left:-8px;right:-8px;top:auto;bottom:0}
+@media(max-width:760px){.lu-drive-line{min-height:var(--kptu-touch-target,44px)}}
+@media(min-width:761px){#libraryDriveLine > button.lu-drive-retry::after{bottom:4px}} /* 첫 폴더 줄의 누르는 자리가 4px 위로 올라와 있다 */
+/* 위치 줄은 옆으로 넘치면 굴러가는 칸이라(overflow-x) 넘친 누르는 자리가 잘린다 → 단추가 있을 때만 칸을 44px로 키운다. PC는 그만큼 당겨 줄 자리가 그대로, 폴드는 상자 윗변에도 붙지 않는다. */
+#appView #libraryView #libraryListCard > #libraryPath:has(> .lu-drive-retry){box-sizing:border-box;min-height:var(--kptu-touch-target,44px);padding-block:0;margin-block:0 4px}
+@media(min-width:761px){#appView #libraryView #libraryListCard > #libraryPath:has(> .lu-drive-retry){margin-block:-4px -2px}}
+#libraryPath > button.lu-drive-retry::after{left:-18px;right:0}
 #appView #libraryView #libraryPath > .lu-drive-retry.lu-drive-here{margin-left:0}
 .lu-folder-hint{margin:4px 0 0;font-size:var(--ds-text-meta,12px);line-height:1.5;color:var(--kptu-muted)}
 .lu-folder-hint[hidden],.lu-folder-name[hidden],.lu-folder-targets[hidden]{display:none}
