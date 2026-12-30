@@ -120,6 +120,20 @@ test('서버·Worker·수집 스크립트·스토어 글의 어느 줄에도 옛
   assert.deepEqual(LINE_ALLOW.filter(a => !used.has(a)).map(a => a[0]), [], '쓰이지 않는 예외는 목록에서 뺀다');
 });
 
+// DB 함수: 번호 순으로 읽어 함수마다 마지막 정의만 본다(적용이 끝난 옛 migration 파일은 고치지 않는다).
+test('DB 함수의 마지막 정의가 돌려주는 글에도 옛 이름이 없다', () => {
+  const last = new Map();
+  for (const f of readdirSync(join(root, 'supabase/migrations')).filter(x => x.endsWith('.sql')).sort()) {
+    const sql = read(`supabase/migrations/${f}`).replace(/--.*$/gm, '');
+    for (const m of sql.matchAll(/create\s+(?:or\s+replace\s+)?function\s+([\w.]+)\s*\([\s\S]*?\bas\s+(\$\w*\$)([\s\S]*?)\2/gi)) last.set(m[1].toLowerCase(), {f, body: m[3]});
+  }
+  assert.ok(last.size > 300, `읽은 함수 ${last.size}개`);
+  // 글이 화면에 나오지 않는 개발자용 오류(영어, 권한 경계 함수라 이름만 바꾸려고 다시 만들지 않는다).
+  const allow = new Set(['private.app_enforce_web2_private_visibility']);
+  const bad = [...last].filter(([fn, {body}]) => ANY_OLD.test(body) && !allow.has(fn)).map(([fn, {f}]) => `${fn} (${f})`);
+  assert.deepEqual(bad, []);
+});
+
 test('드라이브 임시 문서는 새 이름으로 만들고, 옛 이름도 알아보고 숨긴다', () => {
   assert.equal(TEXT_TEMP_NAME, `${NAME} 글자 읽기 임시`);
   assert.match(read('supabase/functions/_shared/document-text.ts'), /export const TEMP_NAME = TEXT_TEMP_NAME;/);
