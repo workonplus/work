@@ -8,7 +8,8 @@ const SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 // 사용자 확인(/auth/v1/user)에는 공개 키를 쓴다(auth-handoff와 같은 원칙).
 const ANON = Deno.env.get('SUPABASE_ANON_KEY') || '';
 // 구글 연결 뒤 돌아갈 화면은 이 주소 하나로 고정한다. 화면·state가 보낸 값으로 다른 주소를 고르지 않는다.
-const APP_URL = 'https://workonplus.com/work/app/';
+// BRAND-복둥닷컴 ③: 앱의 새 주소. 옛 폰 앱(workonplus.com)에서 시작한 연결도 이 주소의 화면이 kptuwork://auth로 앱에 돌려준다(app/native-auth-bridge.js).
+const APP_URL = 'https://bokdoong.com/work/app/';
 const CALLBACK_URL = `${SB}/functions/v1/public-policy-drive/callback`;
 // 연결의 마무리 표: 돌아오기(callback)가 봉인해 화면에 넘기고, 로그인한 화면이 finish로 되돌려 준다. 5분·한 번(state 줄이 지워지면 끝).
 const TICKET_LABEL = 'kptu-google-connect-v1:';

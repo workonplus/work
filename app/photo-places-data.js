@@ -1,0 +1,45 @@
+// 사진 장소별 보기(이슈 5455번)의 서버·폰 읽기. 답은 이 화면 메모리에만 있고 기기에 저장하지 않는다. 폰 사진 한 장 한 장의 좌표는 서버로 보내지 않는다
+// — 서버로 가는 것은 이름을 묻는 약 150m 칸뿐이다. 모두 로그인한 본인 것만(서버가 주인 + 운영자 기능을 다시 본다).
+import {namesMap, phoneAnswer, CELL_RE} from './photo-places-model.mjs';
+
+const FN = '/functions/v1/photo-places', RPC = '/rest/v1/rpc/', PAGE = 5000, PAGES = 40;
+const rpc = (rt, fn, body) => rt.api(RPC + fn, {method: 'POST', body, singleFlight: false});
+
+/** 지도 열쇠: {on, key, mapId}. 못 읽으면(배포 전·서버 오류) on:false — 화면은 목록만. */
+export async function readMapConfig(rt) {
+  try {
+    const v = await rt.api(FN, {method: 'POST', body: {action: 'config'}, singleFlight: false});
+    return v?.ok === true && v.on === true && typeof v.key === 'string' && v.key ? {on: true, names: v.names === true, key: v.key, mapId: String(v.map_id || 'DEMO_MAP_ID')} : {on: false, off: v?.ok === true, names: v?.names === true};
+  } catch { return {on: false, off: false, names: false}; }
+}
+/** 원드라이브 사진 위치 전부(쪽을 이어서). all = 위치 없는 줄도. 답: {on, rows, none}. */
+export async function readPoints(rt, {all = false} = {}) {
+  const rows = [];
+  let after = null, none = 0, on = false;
+  for (let i = 0; i < PAGES; i++) {
+    const v = await rpc(rt, 'app_photo_place_points', {p_all: all, p_after: after, p_limit: PAGE});
+    if (!v || !Array.isArray(v.rows)) throw new Error('photo_places');
+    if (i === 0) { on = v.on === true; none = Number.isInteger(v.none) ? v.none : 0; }
+    for (const r of v.rows) rows.push(r);
+    after = typeof v.next === 'string' && v.next ? v.next : null;
+    if (!after) break;
+  }
+  return {on, rows, none};
+}
+export async function readNames(rt) {
+  const v = await rpc(rt, 'app_photo_place_names_read', {});
+  if (!v || !Array.isArray(v.names)) throw new Error('photo_places');
+  return {names: namesMap(v.names), left: Number.isInteger(v.left) ? v.left : 0};
+}
+/** 모르는 칸 이름 묻기(20개까지): {names:[[칸, 이름]], left, more(더 물어도 되나)}. */
+export async function askNames(rt, cells) {
+  const v = await rt.api(FN, {method: 'POST', body: {action: 'name', cells}, singleFlight: false, timeoutMs: 45000});
+  const names = (Array.isArray(v?.names) ? v.names : []).filter(n => Array.isArray(n) && CELL_RE.test(n[0] || '') && typeof n[1] === 'string');
+  return {names, left: Number.isInteger(v?.left) ? v.left : 0, more: v?.on === true && v.stopped !== true && v.left > 0};
+}
+export const renamePlace = (rt, cell, name) => rpc(rt, 'app_photo_place_rename', {p_cell: cell, p_name: name || null});
+/** 폰 사진 위치(앱 다리). 옛 앱·PC·못 읽음 = null(원드라이브만 보인다). */
+export async function readPhonePlaces(phone, hide) {
+  if (!phone.canPlaces?.()) return null;
+  try { return phoneAnswer(await phone.places(hide || {})); } catch { return null; }
+}

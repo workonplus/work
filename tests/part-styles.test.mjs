@@ -125,6 +125,7 @@ const KNOWN = {
     'life-plants.js': {routes: ['plants']}, 'life-plant-asks.js': {routes: ['plants']}, 'life-plant-info.js': {routes: ['plants']}, 'life-wardrobe.js': {routes: ['wardrobe']}, 'life-wardrobe-flat.js': {routes: ['wardrobe']},
     'life-wardrobe-shots.js': {routes: ['wardrobe']}, 'life-wardrobe-outfit.js': {routes: ['wardrobe']}, 'life-wardrobe-sheet.js': {routes: ['wardrobe']}, 'life-wardrobe-hand.js': {routes: ['wardrobe']}, 'life-wardrobe-tip.js': {routes: ['wardrobe']}, 'life-wardrobe-style-big.js': {routes: ['wardrobe']}, 'life-wardrobe-drag.js': {routes: ['wardrobe']}, 'life-wardrobe-zoom.js': {routes: ['wardrobe']}, 'life-wardrobe-full.js': {routes: ['wardrobe']}, 'wardrobe-colors.js': {routes: ['wardrobe']},
   },
+  'photo-places.css': {'photo-places-map.js': {why: '사진 [달력] 장소의 지도 칸(#5455) — photo-places.js(부품)만 부르고, 스스로도 partStyles(photo-places)로 붙인다'}},
   'diary.css': {
     'diary-context.js': {routes: ['diary']}, 'diary-list.js': {routes: ['diary']}, 'diary-tags.js': {routes: ['diary']}, 'diary-day-lines.js': {routes: ['diary']}, 'od-settings.js': {routes: ['diary', 'photos']},
     'diary-day-preview.js': {why: '달력 그날 목록의 일기 미리보기 — calendar-day-overflow.js가 diary 화면 모양을 함께 받은 뒤(prepare) 그린다'},

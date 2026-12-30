@@ -52,6 +52,7 @@
 //   - 구글 연결이 끊겨(CalendarTokenError.reconnect) 둘 다 못 읽으면 '연결이 끊겼어요' 한 통(linkPush, 하루 한 번 gl:<날짜>). 잠깐의 통신 오류는 알리지 않는다.
 //   - 연결은 됐지만 권한 칸이 빠져 한쪽이라도 403으로 막히면 그것도 같은 하루 한 통(scopeNotice). 사용량 제한 403은 알리지 않는다.
 //   조용한 시간에 걸린 것(held_quiet)은 버리지 않고, 끝난 뒤 첫 15분 예약(quarter)이 다시 읽어 그날 안에 보낸다(설계 N-D3).
+import { APP_NAME } from "../_shared/brand-folders.mjs";
 import { isDelegatedToken } from "../_shared/delegated-token-guard.mjs";
 import { readBoundedJson } from "../_shared/bounded-json.mjs";
 import { FCM_SECRET_NAME, makeFcmSender, readFcmConfig, type FcmSender } from "../_shared/fcm-send.ts";
@@ -791,7 +792,7 @@ export function createPhonePushHandler(deps: PhonePushDeps) {
       const devices = (await activeDevices(db, who.workspaceId)).slice(0, MAX_DEVICES);
       if (!devices.length) throw new Fail(409, "NO_DEVICE");
       const out = await sendToDevices(db, makeFcmSender(cfg, doFetch, now), devices,
-        { kind: "test", title: "WORK ON+ · 시험 알림", open: "/work/app/", urgent: true }, nowIso);
+        { kind: "test", title: `${APP_NAME} · 시험 알림`, open: "/work/app/", urgent: true }, nowIso);
       await logPush(db, who.workspaceId, "test", `t${nowMs}`, day, out.sent ? "sent" : "failed");
       return json({ ok: true, ...out });
     } catch (e) {

@@ -32,7 +32,7 @@ Deno.serve(withWebCors(createTgBotHandler({
     oauthClientId: Deno.env.get("TG_BOT_OAUTH_CLIENT_ID") || "",
     oauthClientSecret: Deno.env.get("TG_BOT_OAUTH_CLIENT_SECRET") || "",
     botUsername: Deno.env.get("TG_BOT_USERNAME") || "",
-    appUrl: Deno.env.get("TG_BOT_APP_URL") || "https://workonplus.com/work/app/",
+    appUrl: Deno.env.get("TG_BOT_APP_URL") || "https://bokdoong.com/work/app/",
     functionUrl: `${supabaseUrl}/functions/v1/tg-bot`,
   },
   features: FEATURES,

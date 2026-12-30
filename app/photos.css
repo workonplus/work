@@ -104,6 +104,7 @@
 /* UI-고르기줄(S48-54): 버튼 칸 나누기·아이콘·글자 모양은 공용 부품(base-ui.css .kptu-actbar). 여기는 줄 자리(아래 붙기)·바탕만. */
 #appView #photosView .photos-act{ position:sticky; bottom:calc(var(--kptu-mobile-tab-height,0px) + var(--kptu-switch-dock,0px) + env(safe-area-inset-bottom)); z-index:3; flex-wrap:nowrap; padding:2px 4px; color:var(--kptu-ink); background:var(--kptu-surface); border-top:var(--ds-line-width,.5px) solid var(--ds-line); }
 /* 달력: 일기 달력처럼 7칸. 칸마다 그날 대표 사진 1장(작게)과 장수. */
+#appView #photosView .photos-cal-mode{ display:flex; justify-content:center; margin:0 0 var(--ds-gap-bar); }
 #appView #photosView .photos-cal-head{ display:flex; align-items:center; justify-content:center; gap:12px; padding:4px 0; font-size:var(--ds-text-row,14px); }
 #appView #photosView .photos-cal-head b{ font-weight:var(--ds-weight-medium,500); }
 #appView #photosView .photos-cal{ display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:2px; }

@@ -15,6 +15,8 @@
 
 GitHub Pages custom domain을 설정하지 않음. 기존 github.io URL을 계속 사용하게 하고, Cloudflare Worker 한 개를 다섯 개 Custom Domain에 연결함. Worker는 허용된 Pages 정적 경로만 GitHub Pages에서 가져오며 쿠키·Authorization 헤더를 전달하지 않음. Supabase 요청은 Worker로 보내지 않음. 예외 하나: `work.bokdoong.com/work/share/?t=<링크 값>`을 미리보기 수집기(텔레그램·카카오톡 등, User-Agent로 판별)가 가져갈 때만 Worker가 `share-page-read`에 링크 값을 POST 본문으로 보내 제목·첫머리·첫 사진 여부를 받아 `og:` 카드에 넣음(2초 상한, 조회는 `x-region: ap-northeast-2`로 DB와 같은 지역에서 돌게 함 — 해외 수집기가 부르면 함수가 먼 지역에서 돌아 상한을 넘기던 문제(SHR1), 실패·무효면 공통 카드, 응답 `no-store`, 링크 값은 Pages로 넘기지 않고 기록하지 않음, Workers Logs 꺼짐 — SHARE-미리보기제목). 짧은 공유 주소(SHARE-보관함·HTML공유): `bokdoong.com/s/<이름>-<무작위 8글자>`는 사람에게 302로 `work.bokdoong.com/work/share/?s=<같은 값>`(공유 화면은 Web2 주소 밖), 미리보기 수집기에는 그 자리에서 공통 카드에 제목만 넣어 줌(`{slug, head:true}`). 모양이 틀리거나 `?`가 붙으면 404이고 아무것도 묻지 않음.
 
+> 2026-12-29부터 지금 주소표는 [`design/domain-bokdoong.md`](design/domain-bokdoong.md) 2절이다. 아래 표는 처음 연결했을 때의 모양이다.
+
 | 호스트 | `/` 요청 | GitHub Pages 원본 |
 | --- | --- | --- |
 | `bokdoong.com` | 포털 페이지를 바로 제공 | `/work/personal/portal/` |
@@ -68,6 +70,8 @@ Edge 허용 출처에는 `https://nojoplus.com` 정확히 하나만 더한다(ww
 Edge 허용 출처에는 `https://workonplus.com` 정확히 하나만 더한다. Supabase Auth Redirect URLs에 `https://workonplus.com/**` 줄을 더한다(Site URL 그대로).
 
 ## 앱 자리 이전 안내 (S68-01, 2026-11-22)
+
+> 2026-12-29 BRAND-복둥닷컴 ③으로 바뀜: `bokdoong.com`은 다시 앱이고 안내는 `workonplus.com`에 있다. 지금 주소표는 [`design/domain-bokdoong.md`](design/domain-bokdoong.md) 2절이고, 이 절은 그 전 경과다.
 
 사용자 결정(2026-11-21): "bokdoong.com은 안 쓰고, nojoplus는 workonplus 안내, workonplus만 씀". `bokdoong.com`의 앱 자리는 `nojoplus.com`과 같은 이전 안내 한 장이 된다(Worker `movedNotice()`, 같은 함수를 호스트만 넓혀 씀).
 

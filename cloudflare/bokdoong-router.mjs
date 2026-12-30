@@ -5,7 +5,7 @@ import { WEB2_CSP, WEB2_ENFORCE_CSP, WEB2_REFERRER_POLICY, WEB2_REPORTING_ENDPOI
 const PAGES_ORIGIN = 'https://workonplus.github.io';
 const SERVICES = Object.freeze({
   'work.bokdoong.com': { root: '/work/', prefix: '/work/' },
-  // Redirect-only since DOMAIN-주소이전 ①-D1: movesToWeb2() sends / and /work/app/** to bokdoong.com first.
+  // Redirect-only since DOMAIN-주소이전 ①-D1: movesToWeb2() sends / and /work/app/** to the app on bokdoong.com.
   'desk.bokdoong.com': { root: '/work/app/', prefix: '/work/app/' },
   // Redirect-only since DOMAIN-아스날주소 (주소 이전 ②-D1): arsenalRedirect() sends every path to the Web2 아스날 menu.
   'arsenal.bokdoong.com': {
@@ -14,82 +14,77 @@ const SERVICES = Object.freeze({
   },
   // BLOG 주소 ①(docs/design/blog.md 6-4 ①, 요청 #3650): the new share address. Only the share page, the few app files it
   // draws with and favicon.svg are answered here (allowedPath); everything else is 404. It is a different origin from the
-  // app (workonplus.com), so a fault in the page that draws shared writing never reaches the app's sign-in.
+  // app, so a fault in the page that draws shared writing never reaches the app's sign-in. Links already sent keep opening here.
   'share.workonplus.com': { root: '/work/share/', prefix: '/work/share/' },
-  // BRAND-복둥닷컴 ③(docs/design/domain-bokdoong.md): the share address under the new app address. Same allow list, same rules.
+  // BRAND-복둥닷컴 ③(docs/design/domain-bokdoong.md): new links are made here. Same allow list, same rules.
   'share.bokdoong.com': { root: '/work/share/', prefix: '/work/share/' }
 });
 
-// DOMAIN-주소이전 ①-D1: Web2 (/work/app/**) is served on bokdoong.com only, with the Web2 rules (HTML freshness,
-// verified immutable ?v= assets, once-per-epoch cache clearing). bokdoong.com/ (the old portal) sends visitors
-// to Web2. desk.bokdoong.com (/ and /work/app/**) and work.bokdoong.com/work/app/** send visitors to the same path
-// and ?query on bokdoong.com with 302; the browser keeps the #fragment. Web1 on work is closed (web1Closed(), WEB1-페이지삭제
-// D1); the share page is unchanged; arsenal goes to the Web2 아스날 menu (arsenalRedirect). The portal favicon stays until the C1 clean-up.
+// BRAND-복둥닷컴 ③ (docs/design/domain-bokdoong.md, 사용자 결정 2026-12-29): the app is 복둥닷컴 on bokdoong.com. Web2
+// (/work/app/**) is served there with the Web2 rules (HTML freshness, verified immutable ?v= assets, once-per-epoch cache
+// clearing, CSP and security headers). desk.bokdoong.com (/ and /work/app/**), work.bokdoong.com/work/app/** and arsenal go
+// there in one step with 302 (same path and ?query; the browser keeps the #fragment). The blog that used to be on
+// bokdoong.com is on blog.bokdoong.com. Web1 on work is closed (web1Closed()).
+// Undo: deploy the previous Worker version (workonplus.com is the app again and bokdoong.com the blog).
 const WEB2_HOST = 'bokdoong.com';
 const WEB2_ORIGIN = `https://${WEB2_HOST}`;
 const WEB2_PREFIX = '/work/app/';
 // OPS-기능갈래미리보기: 기능 갈래 미리보기가 구워지는 자리(scripts/build-previews.mjs PREVIEW_DIR).
 const PREVIEW_PREFIX = '/work/app/preview/';
 
-// (Since DOMAIN-workonplus PR-B, nojoplus.com / and /work/app/** answer the moved notice below instead; the rest stays.)
-// DOMAIN-nojoplus 1단계 (docs/design/domain-nojoplus.md): nojoplus.com is a second Web2 host that answers exactly like
-// bokdoong.com (same /work/app/ tree, same cache, CSP and security rules), and its root goes to its own /work/app/.
-// bokdoong.com stays the target of every old-address redirect (desk, work, arsenal) until 2단계. www.nojoplus.com
-// sends every address to nojoplus.com with 301. about/ is also served on nojoplus.com (/work/about/**, static).
-// Undo: deploy the previous Worker version (the bokdoong.com hosts are unchanged).
-// DOMAIN-workonplus 1단계 (docs/design/domain-workonplus.md): workonplus.com (WORK ON+) is a third Web2 host with exactly
-// the same answers as nojoplus.com (own /work/app/, about/, /s/ short addresses), and www.workonplus.com goes there with 301.
+// Older app addresses. Every Web2 host also serves about/ and /s/ short addresses itself; www hosts go to their bare host (301).
 const NEW_HOST = 'nojoplus.com';
 const WORKON_HOST = 'workonplus.com';
-// www host → its bare host (301, same path and ?query).
 const WWW_HOSTS = Object.freeze({ 'www.nojoplus.com': NEW_HOST, 'www.workonplus.com': WORKON_HOST });
-// Hosts that send their own visitors to their own /work/app/ (never back to bokdoong.com) and also serve about/.
-const OWN_HOSTS = Object.freeze(new Set([NEW_HOST, WORKON_HOST]));
 const WEB2_HOSTS = Object.freeze(new Set([WEB2_HOST, NEW_HOST, WORKON_HOST]));
 const NEW_HOST_KEPT = Object.freeze(['/work/about']);
 
-// DOMAIN-workonplus 2 (PR-B, docs/design/domain-workonplus.md 4절): the app moved to workonplus.com (WORK ON+). On nojoplus.com,
-// / and /work/app/** (pages and files) answer one notice page instead of the app: nothing is fetched from GitHub Pages and
-// nothing moves on its own (사용자 요청: 안내 + 링크). Its one button keeps the same path and ?query on workonplus.com (/ and
-// /work/app become /work/app/). Kept on nojoplus.com: /s/<short address>, /work/about/**, other /work/** → work, www → 301.
-// S68-01 (사용자 2026-11-21: "bokdoong.com은 안 쓰고 workonplus만 씀"): bokdoong.com / and /work/app/** answer the same notice
-// (its own wording, without the 노동조합+ sentence). desk, work and arsenal still send people to bokdoong.com first, so they
-// end on the notice too. Three groups on bokdoong.com stay out of the notice (docs/bokdoong-domain.md "앱 자리 이전 안내"):
-//  - BOKDOONG_KEPT: served from Pages as before. The old phone app (0.5.16 and earlier) signs in through
-//    native-callback.html and its two scripts; the share page preview card uses the app icons.
-//  - BOKDOONG_FORWARD and the phone app's calendar return: 302 to the same path and ?query on workonplus.com (fixed host,
-//    so nothing else can be chosen). Microsoft (원드라이브) and Supabase (Claude 연결 동의) return here by registered address,
-//    and Google 캘린더 연결 from the phone app returns to bokdoong.com/work/app/?…&native=android; the same page on
-//    workonplus.com does the same work where the person is signed in.
-// Undo: deploy the previous Worker version (nojoplus.com / bokdoong.com serve the app again).
-const MOVED_HOSTS = Object.freeze(new Set([NEW_HOST, WEB2_HOST]));
-const BOKDOONG_KEPT = Object.freeze(['/work/app/native-callback.html', '/work/app/origin-redirect.js', '/work/app/native-auth-bridge.js']);
-const BOKDOONG_KEPT_PREFIXES = Object.freeze(['/work/app/icons/']);
-const BOKDOONG_FORWARD = Object.freeze(['/work/app/onedrive-return.html', '/work/app/oauth-consent']);
-const CALENDAR_RETURN = Object.freeze(['connected', 'error', 'denied']);
+// The moved notice: one page with one button to the same path and ?query on bokdoong.com. Nothing is fetched from GitHub Pages
+// and nothing moves on its own.
+//  - nojoplus.com (DOMAIN-workonplus PR-B): / and everything under /work/app/ (pages and files).
+//  - workonplus.com (BRAND-복둥닷컴 ③): / and the app's pages (movedPage()). Three groups stay out of it:
+//    1. The installed phone app. Versions up to 0.5.72 at least open workonplus.com, and turn every bokdoong.com app address back into the
+//       same address on workonplus.com by themselves, so a redirect would go round and round and a notice would shut people out.
+//       Requests that carry the app's own User-Agent mark get the app exactly as before, on every path. No version is compared:
+//       newer apps open bokdoong.com and do not come here, and a wrong guess about a version would lock a phone out. The mark
+//       decides only which public static files are sent; sign-in and data rules live in Supabase and do not look at it.
+//    2. Registered return addresses (WORKON_FORWARD and a Google connection return): 302 to the same address on bokdoong.com.
+//       The 302 keeps the #fragment, which holds the one-time value that finishes a Google connection (a notice would lose it).
+//    3. Files, and native-callback.html (the phone app's sign-in opens it in the phone's browser, without the app's mark). A tab
+//       opened before the move keeps loading its screens and saving; the notice appears when it is opened again.
+const MOVED_HOSTS = Object.freeze(new Set([NEW_HOST, WORKON_HOST]));
+const WORKON_FORWARD = Object.freeze(['/work/app/onedrive-return.html', '/work/app/oauth-consent']);
+const CONNECT_RETURN = Object.freeze(['connected', 'error', 'denied']);
+const PHONE_APP = /\bKPTUAndroid\/\d{1,4}\.\d{1,4}\.\d{1,4}\b/;
 
-export function bokdoongKept(host, path) {
-  return host === WEB2_HOST && (BOKDOONG_KEPT.includes(path) || BOKDOONG_KEPT_PREFIXES.some(prefix => path.startsWith(prefix)));
+export function phoneApp(request) {
+  return PHONE_APP.test(request.headers.get('User-Agent') || '');
 }
 
-export function bokdoongForward(host, incoming) {
-  if (host !== WEB2_HOST) return false;
+export function workonForward(host, incoming) {
+  if (host !== WORKON_HOST) return false;
   const path = incoming.pathname;
-  if (BOKDOONG_FORWARD.some(kept => path === kept || path.startsWith(`${kept}/`))) return true;
-  const query = incoming.searchParams;
-  return (path === '/' || isWeb2Route(path)) && query.get('native') === 'android' && CALENDAR_RETURN.includes(query.get('google'));
+  if (WORKON_FORWARD.some(kept => path === kept || path.startsWith(`${kept}/`))) return true;
+  return (path === '/' || path === '/work/app' || path === WEB2_PREFIX)
+    && ['google', 'drive'].some(name => CONNECT_RETURN.includes(incoming.searchParams.get(name)));
 }
 
-// BLOG ②-b (docs/design/blog.md 5절): bokdoong.com is the owner's personal blog. Only three addresses draw it: / (boards),
-// /board/<key> and /post/<key> (key = 10 lowercase hex). All three answer the same static page (blog/index.html, which asks
-// the share-page-read blog path); the address bar stays. The page's own files (blog/ and the few shared app files it imports,
-// listed exactly below and pinned by tests/domain/bokdoong-router.test.mjs) are served from Pages on bokdoong.com only.
-// Nothing else changes: every other bokdoong.com address keeps its old answer (notice, 302 forward, /s/ short address).
-// Undo: deploy the previous Worker version (bokdoong.com / answers the moved notice again).
-// BRAND-복둥닷컴 ③: blog.bokdoong.com answers the same blog and nothing else (its own origin, never the app's). It opens first,
-// while bokdoong.com still answers the blog too, so the move itself (bokdoong.com becoming the app) breaks no link.
-export const BLOG_NEW_HOST = 'blog.bokdoong.com';
-const BLOG_HOSTS = Object.freeze(new Set([WEB2_HOST, BLOG_NEW_HOST]));
+// The addresses a person opens: the app's first page, login/, save/, previews (folders and their index.html). The HWP editor's
+// pages are frames of an open tab, not addresses.
+function movedPage(path) {
+  if (path === '/' || path === '/work/app') return true;
+  if (!path.startsWith(WEB2_PREFIX) || path.startsWith('/work/app/hwp-lab/')) return false;
+  const last = path.slice(path.lastIndexOf('/') + 1);
+  return !last.includes('.') || last === 'index.html';
+}
+
+// BLOG ②-b (docs/design/blog.md 5절): the owner's personal blog. Only three addresses draw it: / (boards), /board/<key> and
+// /post/<key> (key = 10 lowercase hex). All three answer the same static page (blog/index.html, which asks the share-page-read
+// blog path); the address bar stays. The page's own files (blog/ and the few shared app files it imports, listed exactly below
+// and pinned by tests/domain/bokdoong-router.test.mjs) are served from Pages.
+// BRAND-복둥닷컴 ③: it lives on blog.bokdoong.com, which answers nothing else (its own origin, never the app's). The addresses
+// already sent, bokdoong.com/board/<key>, /post/<key> and /post/<key>/preview-image, go to the same address there (blogMove).
+export const BLOG_HOST = 'blog.bokdoong.com';
 const BLOG_PAGE = '/work/blog/index.html';
 const BLOG_KEY_PATH = /^\/(?:board|post)\/[0-9a-f]{10}$/;
 export const BLOG_FILES = Object.freeze([
@@ -103,7 +98,7 @@ const BLOG_HEADERS = Object.freeze([
 ]);
 
 export function blogRoute(host, path) {
-  if (!BLOG_HOSTS.has(host)) return null;
+  if (host !== BLOG_HOST) return null;
   if (path === '/' || BLOG_KEY_PATH.test(path)) return { page: true, upstream: BLOG_PAGE };
   if (BLOG_FILES.includes(path)) return { page: path === BLOG_PAGE, upstream: path };
   return null;
@@ -115,7 +110,13 @@ export function blogRoute(host, path) {
 const BLOG_POST_ONLY = /^\/post\/([0-9a-f]{10})$/;
 const BLOG_IMAGE_ONLY = /^\/post\/([0-9a-f]{10})\/preview-image$/;
 
-async function blogResponse(request, route, incoming, host, previewKey = null) {
+// 302, not 301: a browser never forgets a 301, and these paths live on the app's own address now.
+export function blogMove(host, incoming) {
+  if (host !== WEB2_HOST || !(BLOG_KEY_PATH.test(incoming.pathname) || BLOG_IMAGE_ONLY.test(incoming.pathname))) return null;
+  return `https://${BLOG_HOST}${incoming.pathname}${incoming.search}`;
+}
+
+async function blogResponse(request, route, incoming, previewKey = null) {
   // The page is one static file: no ?query reaches Pages for it. Its scripts and styles keep their ?v= (content hash).
   const originUrl = new URL(route.upstream, PAGES_ORIGIN);
   if (!route.page || route.upstream !== BLOG_PAGE) originUrl.search = incoming.search;
@@ -133,35 +134,42 @@ async function blogResponse(request, route, incoming, host, previewKey = null) {
   if (info && upstream.status === 200) {
     const html = await upstream.text();
     for (const name of ['Content-Length', 'Content-Encoding', 'ETag', 'Last-Modified']) headers.delete(name);
-    return new Response(withBlogPreview(html, info, previewKey, host), { status: 200, headers });
+    return new Response(withBlogPreview(html, info, previewKey), { status: 200, headers });
   }
   return new Response(request.method === 'HEAD' ? null : upstream.body, { status: upstream.status === 200 ? 200 : 404, headers });
 }
 
 export function movedNotice(host, path) {
-  return MOVED_HOSTS.has(host) && (path === '/' || isWeb2Route(path)) && !bokdoongKept(host, path);
+  if (host === WORKON_HOST) return movedPage(path);
+  return MOVED_HOSTS.has(host) && (path === '/' || isWeb2Route(path));
 }
 
-// A sealed sign-in value (?handoff=, from the old phone app's sign-in) is never carried by the notice link.
-export function movedTarget(incoming, { keepHandoff = false } = {}) {
-  const target = new URL(`https://${WORKON_HOST}`);
+// One-time sign-in values are never carried by the notice link: ?handoff= (the old phone app's sealed value) and ?code=&lr= (a sign-in
+// that was started on the old address in a browser tab). Only the address that started them can finish them, so on bokdoong.com they
+// would just show a failed sign-in. Registered return addresses (workonForward) keep every value.
+const SIGN_IN_VALUES = Object.freeze(['handoff', 'code', 'lr']);
+export function movedTarget(incoming, { keepSignIn = false } = {}) {
+  const target = new URL(WEB2_ORIGIN);
   target.pathname = incoming.pathname.startsWith(WEB2_PREFIX) ? incoming.pathname : WEB2_PREFIX;
   target.search = incoming.search;
-  if (!keepHandoff) target.searchParams.delete('handoff');
+  if (!keepSignIn) for (const name of SIGN_IN_VALUES) target.searchParams.delete(name);
   return target.href;
 }
 
 const MOVED_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
+// The app's name as people see it. The original is app/brand/faces.mjs NAME; tests/brand-server-name.test.mjs pins this copy to it.
+export const APP_NAME = '복둥닷컴';
+
 const MOVED_TEXT = Object.freeze({
   [NEW_HOST]: {
-    title: 'WORK ON+로 옮겼어요',
-    lines: ['이 앱은 개인 업무 관리 앱 WORK ON+로 바뀌어 workonplus.com에서 계속 쓸 수 있어요. 기록은 그대로이고, 새 주소에서 한 번만 다시 로그인하면 돼요.',
+    title: `${APP_NAME}으로 옮겼어요`,
+    lines: [`이 앱은 개인용 웹 앱 ${APP_NAME}으로 바뀌어 bokdoong.com에서 계속 쓸 수 있어요. 기록은 그대로이고, 새 주소에서 한 번만 다시 로그인하면 돼요.`,
       '노동조합+는 노조 집행부·조합원 공간 중심으로 바꾸어 다시 출시할 예정이에요.']
   },
-  [WEB2_HOST]: {
-    title: '주소가 workonplus.com으로 바뀌었어요',
-    lines: ['WORK ON+는 이제 workonplus.com에서 써요. 기록은 그대로이고, 새 주소에서 한 번만 다시 로그인하면 돼요.',
+  [WORKON_HOST]: {
+    title: '주소가 bokdoong.com으로 바뀌었어요',
+    lines: [`WORK ON+는 이름이 ${APP_NAME}으로 바뀌어 이제 bokdoong.com에서 써요. 기록은 그대로이고, 새 주소에서 한 번만 다시 로그인하면 돼요.`,
       '폰 앱을 쓰고 있다면 앱을 새 판으로 올려 주세요.']
   }
 });
@@ -184,7 +192,7 @@ export function movedNoticeHtml(href, host = NEW_HOST) {
     + '</style></head><body><main><div class="card">'
     + `<h1>${escapeHtml(text.title)}</h1>`
     + text.lines.map(line => `<p>${escapeHtml(line)}</p>`).join('')
-    + `<a class="go" href="${link}">workonplus.com으로 가기</a>`
+    + `<a class="go" href="${link}">bokdoong.com으로 가기</a>`
     + '</div></main></body></html>';
 }
 
@@ -211,7 +219,7 @@ function web2Path(host, path) {
 }
 
 function newHostKept(host, path) {
-  return OWN_HOSTS.has(host) && NEW_HOST_KEPT.some(prefix => path === prefix || path.startsWith(`${prefix}/`));
+  return web2Host(host) && NEW_HOST_KEPT.some(prefix => path === prefix || path.startsWith(`${prefix}/`));
 }
 
 function isWeb2Route(path) {
@@ -228,13 +236,13 @@ export const SHARE_APP_FILES = Object.freeze([
   '/work/app/share-pages-model.mjs', '/work/app/ed-schema.mjs', '/work/app/ed-render.mjs', '/work/app/video-embed.mjs'
 ]);
 
-// The hosts that answer the share page (/work/share/**). BLOG 주소 ②(요청 #3650): links are made on SHARE_NEW_HOST; on the old
-// host (work.bokdoong.com) people are sent with 301 to the same path and ?query there (oldShareMove), while link-preview bots
-// still get the card and its picture on the old host, so cards of links already sent keep working.
-export const SHARE_NEW_HOST = 'share.workonplus.com';
+// The hosts that answer the share page (/work/share/**). Links are made on SHARE_NEW_HOST (BRAND-복둥닷컴 ③); links already sent on
+// SHARE_KEPT_HOST keep opening there. On the first host (work.bokdoong.com) people are sent with 301 to the same path and ?query
+// on SHARE_NEW_HOST (oldShareMove), while link-preview bots still get the card and its picture there.
+export const SHARE_NEW_HOST = 'share.bokdoong.com';
+export const SHARE_KEPT_HOST = 'share.workonplus.com';
 export const SHARE_OLD_HOST = 'work.bokdoong.com';
-// Hosts that serve the share page itself (each with the same allow list). Links already sent keep their own address.
-const SHARE_PAGE_HOSTS = Object.freeze(new Set([SHARE_NEW_HOST, 'share.bokdoong.com']));
+const SHARE_PAGE_HOSTS = Object.freeze(new Set([SHARE_NEW_HOST, SHARE_KEPT_HOST]));
 export const SHARE_HOSTS = Object.freeze(new Set([SHARE_OLD_HOST, ...SHARE_PAGE_HOSTS]));
 
 // Old share address → the same path and ?query on the new share host (301), for everything under /work/share except the card
@@ -259,10 +267,9 @@ function movesToWeb2(host, path) {
   return false;
 }
 
-// Same path (/ and /work/app become /work/app/) and the same ?query on bokdoong.com, or on nojoplus.com when the
-// visitor is already there (DOMAIN-nojoplus 1단계: the new host never sends people back to bokdoong.com).
+// Same path (/ and /work/app become /work/app/) and the same ?query on bokdoong.com. The old phone app stays on workonplus.com.
 function web2Redirect(incoming, host) {
-  const target = new URL(OWN_HOSTS.has(host) ? `https://${host}` : WEB2_ORIGIN);
+  const target = new URL(host === WORKON_HOST ? `https://${WORKON_HOST}` : WEB2_ORIGIN);
   target.pathname = incoming.pathname.startsWith(WEB2_PREFIX) ? incoming.pathname : WEB2_PREFIX;
   target.search = incoming.search;
   return Response.redirect(target.href, 302);
@@ -308,7 +315,7 @@ function web1ClosedResponse(method) {
 }
 
 function allowedPath(host, path) {
-  if (host === BLOG_NEW_HOST) return false;
+  if (host === BLOG_HOST) return false;
   if (SHARE_PAGE_HOSTS.has(host)) {
     return path.startsWith(SERVICES[host].prefix) || SHARE_APP_FILES.includes(path) || path === '/work/favicon.svg';
   }
@@ -408,7 +415,7 @@ const SHARE_READ_URL = 'https://xmlkxfjeagycwttklxjw.supabase.co/functions/v1/sh
 const SHARE_READ_HEADERS = Object.freeze({ 'Content-Type': 'application/json', 'x-region': 'ap-northeast-2' });
 const SHARE_TOKEN = /^[0-9a-f]{64}$/;
 // SHARE-보관함·HTML공유: short address = name (a-z 0-9, single hyphens, 2-40) + "-" + 8 letters the DB made (no l·o·0·1).
-// Sent as bokdoong.com/s/<it>; people are sent (302) to the share page on work (not the Web2 host), preview bots get the card here.
+// Sent as bokdoong.com/s/<it>; people are sent (302) to the share page on its own host (not the Web2 host), preview bots get the card here.
 const SHARE_SLUG = /^(?=[a-z0-9-]{11,49}$)[a-z0-9]+(?:-[a-z0-9]+)*-[a-km-np-z2-9]{8}$/;
 const SHORT_PREFIX = '/s/';
 export function shortSlugOf(path) {
@@ -586,9 +593,9 @@ async function sharePreview(originUrl, init, ask, host) {
 }
 
 // info = {title, description?, image?}. The blog page has no card tags of its own, so they are added (HTML-escaped).
-export function withBlogPreview(html, info, key, host = WEB2_HOST) {
+export function withBlogPreview(html, info, key) {
   const safe = escapeHtml(info.title);
-  const page = `https://${BLOG_HOSTS.has(host) ? host : WEB2_HOST}/post/${key}`;
+  const page = `https://${BLOG_HOST}/post/${key}`;
   const tags = [
     '<meta property="og:type" content="article">', '<meta property="og:locale" content="ko_KR">',
     `<meta property="og:title" content="${safe}">`, `<meta name="twitter:title" content="${safe}">`,
@@ -608,7 +615,7 @@ export function withBlogPreview(html, info, key, host = WEB2_HOST) {
     .replace('</head>', () => tags.join('\n') + '\n</head>');
 }
 
-// bokdoong.com/post/<key>/preview-image: the card's photo for one blog post. Same 404 for every "no".
+// blog.bokdoong.com/post/<key>/preview-image: the card's photo for one blog post. Same 404 for every "no".
 async function blogPreviewImage(request, key) {
   const image = request.method === 'GET' || request.method === 'HEAD' ? await shareImage({ blog: 'post', post: key }) : null;
   if (!image) return SHARE_IMAGE_NOT_FOUND();
@@ -627,7 +634,7 @@ export default {
     const incoming = new URL(request.url);
     const host = incoming.hostname.toLowerCase();
     const wwwTarget = Object.hasOwn(WWW_HOSTS, host) ? WWW_HOSTS[host] : null;
-    if (!SERVICES[host] && !web2Host(host) && host !== BLOG_NEW_HOST && !wwwTarget) return new Response('Not found', { status: 404 });
+    if (!SERVICES[host] && !web2Host(host) && host !== BLOG_HOST && !wwwTarget) return new Response('Not found', { status: 404 });
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       return new Response('Method not allowed', { status: 405, headers: { Allow: 'GET, HEAD' } });
     }
@@ -650,16 +657,22 @@ export default {
       });
     }
     if (host === ARSENAL_HOST) return arsenalRedirect();
-    if (bokdoongForward(host, incoming)) {
+    const oldPhoneApp = host === WORKON_HOST && phoneApp(request);
+    if (!oldPhoneApp && workonForward(host, incoming)) {
       return new Response(null, { status: 302, headers: {
-        Location: movedTarget(incoming, { keepHandoff: true }), 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
+        Location: movedTarget(incoming, { keepSignIn: true }), 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
     }
-    const blogImage = BLOG_HOSTS.has(host) && !incoming.search ? BLOG_IMAGE_ONLY.exec(incoming.pathname) : null;
+    const movedBlog = blogMove(host, incoming);
+    if (movedBlog) {
+      return new Response(null, { status: 302, headers: {
+        Location: movedBlog, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow, noarchive' } });
+    }
+    const blogImage = host === BLOG_HOST && !incoming.search ? BLOG_IMAGE_ONLY.exec(incoming.pathname) : null;
     if (blogImage) return blogPreviewImage(request, blogImage[1]);
     const blog = blogRoute(host, incoming.pathname);
     const blogBot = blog && request.method === 'GET' && !incoming.search && previewBot(request) ? BLOG_POST_ONLY.exec(incoming.pathname) : null;
-    if (blog && !(host === WEB2_HOST && incoming.pathname === '/' && incoming.search)) return blogResponse(request, blog, incoming, host, blogBot ? blogBot[1] : null);
-    if (movedNotice(host, incoming.pathname)) return movedNoticeResponse(incoming, host, request.method);
+    if (blog) return blogResponse(request, blog, incoming, blogBot ? blogBot[1] : null);
+    if (!oldPhoneApp && movedNotice(host, incoming.pathname)) return movedNoticeResponse(incoming, host, request.method);
     if (movesToWeb2(host, incoming.pathname)) return web2Redirect(incoming, host);
     if (incoming.pathname === '/' && SERVICES[host]) {
       incoming.pathname = SERVICES[host].root;

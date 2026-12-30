@@ -20,7 +20,7 @@ custom_domain = true
 pattern = "arsenal.bokdoong.com"
 custom_domain = true
 
-# DOMAIN-nojoplus 1단계: the new Web2 address (same answers as bokdoong.com) and its www (301 to nojoplus.com).
+# DOMAIN-nojoplus: an older app address (moved notice) and its www (301 to nojoplus.com).
 [[routes]]
 pattern = "nojoplus.com"
 custom_domain = true
@@ -29,7 +29,7 @@ custom_domain = true
 pattern = "www.nojoplus.com"
 custom_domain = true
 
-# DOMAIN-workonplus 1단계: WORK ON+ address (same answers as nojoplus.com) and its www (301 to workonplus.com).
+# DOMAIN-workonplus: the app's address until 2026-12-29 (moved notice; the old phone app still gets the app) and its www (301).
 [[routes]]
 pattern = "workonplus.com"
 custom_domain = true
@@ -38,8 +38,8 @@ custom_domain = true
 pattern = "www.workonplus.com"
 custom_domain = true
 
-# BLOG 주소 ① (docs/design/blog.md 6-4 ①, 요청 #3650): the new share address. Only /work/share/** (and the few files the
-# share page draws with) is answered there; a different origin from the app on workonplus.com.
+# BLOG 주소 ① (docs/design/blog.md 6-4 ①, 요청 #3650): share links already sent. Only /work/share/** (and the few files the
+# share page draws with) is answered there; a different origin from the app.
 [[routes]]
 pattern = "share.workonplus.com"
 custom_domain = true
