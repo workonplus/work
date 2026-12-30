@@ -1,5 +1,5 @@
-import {newSince,noticeText} from './release-notes-model.mjs';
-import {readReleaseNotes,RELEASE_NOTES_FEATURE} from './release-notes-read.js';
+import {noticeText} from './release-notes-model.mjs';
+import {readNewsMark,readNewsSince,RELEASE_NOTES_FEATURE} from './release-notes-read.js';
 import {myFeaturesOrNull,featuresAsking} from './my-features.js';
 import {putNotice,removeNotice} from './notice-bar.js';
 import {askConfirm} from './small-notice.js';
@@ -17,8 +17,9 @@ export function startVersionNotice(scriptUrl){
   if(current===null)return;
   appVersionNow.current=current;
   // UI-업데이트안내 → UPDATE-운영자전용기록업데이트소식(사용자 11/15 13:37): 새 판 안내 줄은 운영자에게만 띄운다(이용자에게는 창·줄 없음,
-  // 새 판은 다음에 열 때 조용히 반영). 운영자 판정은 서버 허용 표(app_my_features)이고, 바뀐 것 세기는 서버 기록(app_release_notes_read, 운영자만)에서 한다.
-  // 이 화면이 열릴 때 마지막 기록 버전명(known)을 한 번 기억하고(메모리만), 새 판이 뜨면 서버 기록에서 known 뒤로 생긴 것만 센다. 못 읽으면 지금 문구 그대로.
+  // 새 판은 다음에 열 때 조용히 반영). 운영자 판정은 서버 허용 표(app_my_features)이고, 바뀐 것 세기는 업데이트 소식(기록마다 서버가 하나씩 보냄)에서 한다.
+  // 이 화면이 열릴 때 마지막 소식(known)을 한 번 기억하고(메모리만), 새 판이 뜨면 known 뒤로 생긴 것만 센다. 못 읽으면 지금 문구 그대로.
+  // 요청 4954번: 전에는 켤 때마다·새 판마다 개발 기록 전체(약 1.1MB)를 받았다. 지금은 최근 소식 한 쪽(40개)이다.
   // S70-52 APP-새판알림안뜸: 운영자인지 한 번만 묻고 그 답을 탭이 살아 있는 내내 썼다. 열 때 그 한 번이 실패하면(잠깐 끊김·서버 오류·시간 초과 —
   // my-features.js는 실패를 기억하지 않고 다음 물음에 다시 묻는다) 그 탭·폰 앱은 며칠을 켜 두어도 새 판 안내가 뜨지 않았다.
   // 그래서 '운영자다'를 아직 모르면 새 판을 볼 때마다 서버에 다시 묻는다(새 판이 보일 때만, 한 번에 하나). 판정은 여전히 서버 허용 표다.
@@ -26,9 +27,8 @@ export function startVersionNotice(scriptUrl){
   // 서버 허용 표는 '모른다'(못 읽음)일 때만 다시 묻고, '운영자 아님'으로 한 번 답을 받으면 이 탭에서는 더 묻지 않는다(notOperator).
   // 묻는 것도 my-features.js의 기억(시작 때 메뉴가 이미 받은 답)을 그대로 쓰므로 이용자에게 새 서버 호출이 늘지 않는다.
   let operator=false,notOperator=false,waiting=null,asking=null,again=false;
-  const readNotes=()=>readReleaseNotes({fresh:true});
   let known=null,described=null;
-  const readKnown=()=>void readNotes().then(list=>{if(list&&known===null&&waiting===null)known=list.current});
+  const readKnown=()=>void readNewsMark().then(mark=>{if(mark&&known===null&&waiting===null)known=mark});
   function askOperator(){
     if(operator||notOperator)return;
     // 앞 물음이 아직 안 끝났는데 새 판을 또 보면 적어 두었다가, 앞 물음이 실패로 끝나는 대로 한 번 더 묻는다(요청 4205번).
@@ -48,7 +48,7 @@ export function startVersionNotice(scriptUrl){
   setTimeout(()=>{started=true;if(operator)readKnown()},3000);
   async function describe(deployed){
     if(described===deployed)return;described=deployed;
-    const list=await readNotes(),text=noticeText(newSince(list,known));
+    const text=noticeText(await readNewsSince(known));
     const status=box?.querySelector('[role="status"]');
     if(status&&latest===deployed&&status.textContent!==text)status.textContent=text;
   }
