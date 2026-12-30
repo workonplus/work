@@ -128,6 +128,9 @@ test('excluded forever: no function names diary, basket, work journal, call, tra
     && f !== '20261227070000_slim_users_write_gate.sql'
     // 봇 지난 약속 단추 열기(20261226060000_tgb_commitment_close_open — 봇 쓰기 도구 함수만 다시 만듦, 시험은 그 migration의 DB 시험).
     && f !== '20261226060000_tgb_commitment_close_open.sql'
+    // 봇 습관 답의 걷기(20270131001000_tg_bot_habit_steps): 봇 습관 읽기(app_mcp_w_tgb_habits_week)를 같은 서명·같은 권한으로 다시 만들어 기록 줄 종류에 steps만 더함
+    // (시험은 tests/auth-handoff/tg-bot-life-db.test.mjs). 새 app_mcp_ 함수는 만들지 않는다.
+    && f !== '20270131001000_tg_bot_habit_steps.sql'
     // MCP 저장한 글 읽기(20261228100000_mcp_reading_read, 요청 #4994, 설계 18절): 저장한 글 읽기 함수 2개(app_mcp_reading_list·app_mcp_reading_get)와 영역 칸
     // (시험은 tests/security/mcp-reading-read-migration.test.mjs·tests/auth-handoff/mcp-reading-read-db.test.mjs).
     && f !== '20261228100000_mcp_reading_read.sql'

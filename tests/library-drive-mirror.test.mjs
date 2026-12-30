@@ -429,3 +429,47 @@ nodeTest('요청 #4954 11: 드라이브 목록이 잘린 부름은 기록 한 �
   await run(false, c => logs2.push(c));
   assert.deepEqual(logs2, []);
 });
+
+// 2026-12-30 운영에서 본 고장: 자료실 폴더가 약 1,000개로 늘자 부를 때마다 목록 읽기에 한도(10초)를 다 써서 more만 돌려주고 밀린 자료를 하나도 못 옮겼다.
+// 드라이브 목록 부름 하나 = 가짜 시계 1초(나란히 물은 것은 함께 끝남), 고치기 하나 = 0.3초.
+function manyFolders({ dead = false } = {}) {
+  const init = { [LIB]: libMeta(true) }, folders = [], items = [], documents = [];
+  const pid = i => `manyFolder${String(i).padStart(6, '0')}`;
+  for (let i = 0; i < 1000; i++) { // 맨 위 10개, 그 아래로 다섯 개씩
+    const up = i < 10 ? null : Math.floor((i - 10) / 5);
+    init[pid(i)] = folder('폴더' + i, up === null ? LIB : pid(up)); folders.push({ id: `m${i}`, parent_id: up === null ? null : `m${up}`, name: '폴더' + i, sort_order: i, drive_folder_id: pid(i) });
+  }
+  if (dead) delete init[pid(999)];
+  for (let i = 0; i < 5; i++) { init[`movedFile${i}00000`] = file(i + '.pdf', pid(3)); documents.push({ id: `d${i}`, file_id: `movedFile${i}00000` }); items.push({ document_id: `d${i}`, folder_id: `m${900 + i}` }); }
+  const drive = fakeDrive(init), clock = { t: 0, lists: 0 };
+  const spend = async (ms, work) => { const at = clock.t; await null; const got = await work(); clock.t = Math.max(clock.t, at + ms); return got; };
+  const slow = { ...drive, get: id => spend(300, () => drive.get(id)), patch: (id, p) => spend(300, () => drive.patch(id, p)), createFolder: (...a) => spend(300, () => drive.createFolder(...a)),
+    list: ps => spend(1000, async () => { clock.lists++; assert.ok(ps.length <= 40); if (ps.some(p => !drive.items.has(p))) throw new DriveFail(404);
+      return [...drive.items].filter(([, m]) => !m.trashed && m.parents?.some(x => ps.includes(x))).map(([id, m]) => ({ id, name: m.name, mimeType: m.mimeType, parents: m.parents, appProperties: { ...(m.appProperties || {}) } })); }) };
+  return { drive, slow, clock, pid, db: fakeDb({ folders, items, documents }) };
+}
+test('폴더 1,000개: 한 번 부르면 밀린 자료 5개가 모두 제자리로, 화면이 기다리는 30초 안', async () => {
+  const { drive, slow, clock, pid, db } = manyFolders();
+  const r = await mirrorLibrary({ libraryId: LIB, db, drive: slow, now: () => clock.t });
+  assert.deepEqual([r.files_moved, r.left, r.pending, r.more], [5, 0, 0, false]);
+  for (let i = 0; i < 5; i++) assert.deepEqual(drive.items.get(`movedFile${i}00000`).parents, [pid(900 + i)]);
+  assert.ok(clock.t < 30000, `${clock.t}ms`);
+  assert.ok(clock.lists <= 27, `목록 부름 ${clock.lists}번`);
+});
+test('폴더 1,000개: 드라이브에서 아주 지워진 짝 하나가 섞여도 나머지는 옮기고, 그 폴더는 다시 만든다', async () => {
+  const { drive, slow, clock, pid, db } = manyFolders({ dead: true });
+  let r, rounds = 0, moved = 0, made = 0;
+  do { clock.t = 0; r = await mirrorLibrary({ libraryId: LIB, db, drive: slow, now: () => clock.t }); moved += r.files_moved; made += r.folders_made; assert.ok(clock.t < 30000, `${clock.t}ms`); } while (r.more && ++rounds < 8);
+  assert.deepEqual([moved, made, r.left, r.more], [5, 1, 0, false]);
+  for (let i = 0; i < 5; i++) assert.deepEqual(drive.items.get(`movedFile${i}00000`).parents, [pid(900 + i)]);
+});
+test('폴더가 많을 때 앱에서 되살린 폴더: 꺼낸 뒤 그 아래를 다시 읽어 같은 이름 폴더를 또 만들지 않는다', async () => {
+  const { drive, slow, clock, pid, db } = manyFolders();
+  // 5번 폴더와 그 아래가 앱이 보낸 드라이브 휴지통에 있음
+  const gone = new Set([pid(5)]); for (let more = true; more;) { more = false; for (const [id, m] of drive.items) if (!gone.has(id) && m.parents.some(p => gone.has(p))) { gone.add(id); more = true; } }
+  for (const id of gone) drive.items.get(id).trashed = true;
+  drive.items.get(pid(5)).appProperties = { won_t: '1' };
+  const patch = slow.patch; slow.patch = async (id, p) => { const got = await patch(id, p); if (id === pid(5) && p.trashed === false) for (const x of gone) drive.items.get(x).trashed = false; return got; };
+  const r = await mirrorLibrary({ libraryId: LIB, db, drive: slow, now: () => clock.t });
+  assert.deepEqual([r.folders_restored, r.folders_made], [1, 0]);
+});

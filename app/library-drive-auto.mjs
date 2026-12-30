@@ -41,16 +41,16 @@ export function createDriveAuto({ api, onAdded, onHeld = () => {}, isCurrent = (
     timer = later(() => { timer = null; slow = null; if (current() && isAwake()) start(scopeKey, current); }, ms);
   }
   async function ask(scopeKey, current, trash) {
-    let n = 0, m = 0, changed = false, waitMs = 0, left = false, held = null, failed = false;
+    let n = 0, m = 0, gone = 0, changed = false, waitMs = 0, left = false, held = null, failed = false;
     for (let i = 0; i < ROUNDS; i++) {
       let r = null;
       try { r = await api(PATH, { method: 'POST', body: trash && i === 0 ? { action: 'drive-auto', trash: true } : { action: 'drive-auto' }, timeoutMs: WAIT_MS, singleFlight: false }); }
       // 답을 못 받은 부탁은 서버에서 끝났을 수 있다 → 다음에 답을 받으면 목록을 한 번 다시 읽는다.
       catch { unsure.add(scopeKey); left = false; failed = true; break; }
       if (r && HALT.has(r.code)) halted.add(scopeKey);
-      if (r?.ok !== true) break;
+      if (r?.ok !== true) { failed ||= trash; break; }
       const a = count(r.added), f = count(r.followed), made = count(r.folders_made) + count(r.folders_linked);
-      n += a; m += f; waitMs = count(r.wait_ms);
+      n += a; m += f; gone += count(r.trashed); waitMs = count(r.wait_ms);
       if (r.watch === true) { watching.add(scopeKey); held = count(r.held); } else watching.delete(scopeKey);
       if (unsure.delete(scopeKey) || made || count(r.renamed) + count(r.updated) + count(r.trashed) + count(r.restored)) changed = true;
       left = r.more === true && (a + f + made > 0 || r.partial === true || r.busy === true);
@@ -68,13 +68,13 @@ export function createDriveAuto({ api, onAdded, onHeld = () => {}, isCurrent = (
         if (ms === IDLE_GAP_MS) slow = { scopeKey, current };
       } else if (left || waitMs || watching.has(scopeKey)) defer(scopeKey, current, left || !waitMs ? gapMs : Math.max(gapMs, waitMs + 1000));
     }
-    return n;
+    return trash ? { ok: !failed, trashed: gone } : n;
   }
-  // trash: 한꺼번에 많이 지워져 그대로 둔 것을 [삭제] 누름 — 도는 중이면 끝난 뒤, 간격은 보지 않는다.
-  function start(scopeKey, current = isCurrent, { trash = false } = {}) {
-    if (trash && running) return running.then(() => start(scopeKey, current, { trash }));
+  // trash: 한꺼번에 많이 지워져 그대로 둔 것을 [삭제] 누름(답 {ok, trashed: 옮긴 수}) · soon: 방금 되살린 것의 드라이브 원본을 바로 꺼내기 — 둘 다 도는 중이면 끝난 뒤, 간격은 보지 않는다.
+  function start(scopeKey, current = isCurrent, { trash = false, soon = false } = {}) {
+    if ((trash || soon) && running) return running.then(() => start(scopeKey, current, { trash, soon }));
     if (!scopeKey || running || halted.has(scopeKey)) return running;
-    const at = last.get(scopeKey), rest = trash || at === undefined ? 0 : (watching.has(scopeKey) ? BACK_GAP_MS : gapMs) - (now() - at);
+    const at = last.get(scopeKey), rest = trash || soon || at === undefined ? 0 : (watching.has(scopeKey) ? BACK_GAP_MS : gapMs) - (now() - at);
     if (rest > 0) { defer(scopeKey, current, rest); return null; }
     if (timer !== null) { cancel(timer); timer = null; }
     slow = null;

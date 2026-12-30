@@ -9,6 +9,7 @@
 // S70-76 LIB-드라이브늘같게: 옮기기·폴더 만들기·이름 바꾸기·옮기기는 그 자리에서 drive-follow.mjs가 서버에 '드라이브도 같게'를 부탁한다(앱 어디서든).
 // 이 줄은 그 결과를 듣고, 드라이브 쪽이 밀렸으면 줄 끝에 '드라이브에 못 옮겼어요 [다시]'. [드라이브 폴더 맞추기]·[드라이브와 맞는지 보기]는 지웠다.
 import {followDrive, followFailed, onDriveFollow} from './drive-follow.mjs';
+import {notify} from './small-notice.js';
 const DRIVE_FOLDER_URL = /^https:\/\/drive\.google\.com\/drive\/folders\/[A-Za-z0-9_-]{10,200}$/;
 const DRIVE_ID = /^[A-Za-z0-9_-]{10,200}$/;
 export const AUTO_WAIT_MS = 600;
@@ -36,28 +37,28 @@ export function placeAt(place, {folderId = null, trail = []} = {}) {
 }
 
 /** 맨 위(폴더 밖) 한 줄 HTML: 상태 글('드라이브에 못 옮겼어요 [다시]')이 있을 때만. 경로 글자·열기 링크는 없다(LIB-경로줄없앰). */
-export function driveLineHtml(place, esc, at = {}, note = '') {
+export function driveLineHtml(place, esc, at = {}, note = '', busy = false) {
   if (!placeAt(place, at)) return '';
-  return noteHtml(note, esc);
+  return noteHtml(note, esc, '', busy);
 }
 /** 머리 ⋯ [드라이브에서 열기]의 주소(지금 자리 — 폴더 안이면 그 짝 드라이브 폴더). 저장 위치를 모르면 null. */
 export function driveFolderUrl(place, at = {}) {
   return placeAt(place, at)?.url || null;
 }
 /** 줄 끝 작은 상태 글. 밀렸으면 [다시](누르면 서버가 그 자리에서 다시). */
-function noteHtml(note, esc, extra = '') {
+function noteHtml(note, esc, extra = '', busy = false) {
   if (!note) return '';
-  const again = note.startsWith('드라이브에서 삭제한 ') ? `<button type="button" class="row-act lu-drive-retry${extra}" data-lu-drive-trash>삭제</button>` : note === FOLLOW_FAILED_NOTE ? `<button type="button" class="row-act lu-drive-retry${extra}" data-lu-drive-retry>다시</button>` : '';
+  const again = note.startsWith('드라이브에서 삭제한 ') ? `<button type="button" class="row-act lu-drive-retry${extra}" data-lu-drive-trash${busy ? ' disabled' : ''}>삭제</button>` : note === FOLLOW_FAILED_NOTE ? `<button type="button" class="row-act lu-drive-retry${extra}" data-lu-drive-retry>다시</button>` : '';
   return `<span class="lu-drive-note${extra}" role="status">${esc(note)}</span>${again}`;
 }
 
 /** UI-자료실파일모양(S69-85 ②): 폴더 안 위치 줄 끝에 붙는 작은 [드라이브 ↗] 하나(주소 줄을 두 줄로 겹치지 않게). */
-export function pathLinkHtml(place, esc, at = {}, note = '') {
+export function pathLinkHtml(place, esc, at = {}, note = '', busy = false) {
   const p = placeAt(place, at);
   if (!p) return '';
   const where = p.path.map(esc).join(' › ');
   return `<a class="lu-drive-open lu-drive-here" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer" aria-label="구글 드라이브에서 ${where} 열기" title="구글 드라이브 · ${where}">드라이브 ↗</a>`
-    + noteHtml(note, esc, ' lu-drive-here');
+    + noteHtml(note, esc, ' lu-drive-here', busy);
 }
 
 /** 서버 답(숫자만) → 줄 끝 글. 드라이브 연결 없음·자료실 폴더 없음은 조용히(밀린 것이 아님). */
@@ -71,7 +72,7 @@ export function mirrorNote(r) {
 // path: 폴더 안 위치 줄(있으면 저장 위치 줄 대신 그 끝에 [드라이브 ↗]). 위치 줄은 화면이 그리고, 그 끝 링크·저장 위치 줄의 주인은 여기 하나.
 // changed(): 옛 부름 자리(폴더를 다시 읽을 때) — 옮기기 부탁은 drive-follow.mjs가 저장 직후에 하므로 여기서는 하지 않는다.
 export function mountLibraryDriveLine({api, esc, at = () => ({}), el = () => document.querySelector('#libraryDriveLine'), path = () => globalThis.document?.querySelector('#libraryPath:not([hidden])') || null, wait = AUTO_WAIT_MS, onAppChanged = () => {}, enabled = () => true, follow: ask = followDrive, listen = onDriveFollow}) {
-  let place = null, owner = 0, note = '', autoTimer = null, follow = false, heldCount = 0, onTrash = null;
+  let place = null, owner = 0, note = '', autoTimer = null, follow = false, heldCount = 0, onTrash = null, trashing = false;
   // 못 옮긴 것이 먼저(그쪽은 지금 고칠 수 있음), 없으면 지운 것.
   const line = () => note || (heldCount ? heldNote(heldCount) : '');
   function held(n, trash) { onTrash = trash; if (n === heldCount) return; heldCount = n; render(); }
@@ -79,11 +80,11 @@ export function mountLibraryDriveLine({api, esc, at = () => ({}), el = () => doc
     const box = el(), nav = path(), here = at();
     for (const old of globalThis.document?.querySelectorAll('.lu-drive-here') || []) if (!nav || old.parentElement !== nav) old.remove();
     if (nav) {
-      const link = pathLinkHtml(place, esc, here, line()), now = [...nav.querySelectorAll(':scope > .lu-drive-here')].map(x => x.outerHTML).join('');
+      const link = pathLinkHtml(place, esc, here, line(), trashing), now = [...nav.querySelectorAll(':scope > .lu-drive-here')].map(x => x.outerHTML).join('');
       if (now !== link) { nav.querySelectorAll(':scope > .lu-drive-here').forEach(x => x.remove()); if (link) nav.insertAdjacentHTML('beforeend', link); }
     }
     if (!box) return;
-    const html = nav ? '' : driveLineHtml(place, esc, here, line());
+    const html = nav ? '' : driveLineHtml(place, esc, here, line(), trashing);
     if (box.innerHTML !== html) box.innerHTML = html;
     box.hidden = !html;
   }
@@ -110,7 +111,13 @@ export function mountLibraryDriveLine({api, esc, at = () => ({}), el = () => doc
   function entered() { if (place) schedule(); else follow = true; }
   // [다시]: 그 자리에서 다시 부탁(기다리지 않음).
   function retry() { clearTimeout(autoTimer); autoTimer = null; note = ''; render(); return ask(api); }
-  globalThis.document?.addEventListener?.('click', e => { if (e.target?.closest?.('[data-lu-drive-trash]')) { e.preventDefault(); onTrash?.(); return; } const b = e.target?.closest?.('[data-lu-drive-retry]'); if (!b) return; e.preventDefault(); void retry(); });
+  // [삭제]: 서버가 답할 때까지 단추를 막는다(두 번 보내지 않게). 묻지 않는다 — 끝나면 [되돌리기] 알림이 뜬다(K1, library-drive-trash.js).
+  async function trashNow() {
+    if (trashing || !onTrash) return;
+    trashing = true; render();
+    try { await onTrash(heldCount); } catch { notify('삭제하지 못했어요 · 잠시 뒤 다시', {error: true, record: false}); } finally { trashing = false; render(); }
+  }
+  globalThis.document?.addEventListener?.('click', e => { if (e.target?.closest?.('[data-lu-drive-trash]')) { e.preventDefault(); void trashNow(); return; } const b = e.target?.closest?.('[data-lu-drive-retry]'); if (!b) return; e.preventDefault(); void retry(); });
   // 머리 ⋯ [드라이브에서 열기]: 폴더 안 위치 줄이 보이면 그 끝 [드라이브 ↗]이 이미 길이라 메뉴에는 두지 않는다(null).
   function openUrl() { return path() ? null : driveFolderUrl(place, at()); }
   return {refresh, render, changed, entered, retry, openUrl, held, place: () => place};
