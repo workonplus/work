@@ -1,15 +1,17 @@
-// REC-말로남기기(요청 4213): '말로 남기기' 창의 [넣기] — 넣을 곳 셋에 글을 넣고, 되돌리기 함수를 돌려준다. 새 저장 길·새 표 없음.
+// REC-말로남기기(요청 4213): '말로 남기기' 창의 [넣기] — 넣을 곳 넷에 글을 넣고, 되돌리기 함수를 돌려준다. 새 저장 길·새 표 없음.
 // - 일기: 오늘(서울) 일기 끝에 '· 14:20 글' 한 줄. DAY-합치기(DAYFIX3): 홈 '오늘 한 일' 줄 더하기와 같은 한 길
 //   (journal-data.js changeWorkDay → day-lines-model.mjs applyDayLines — 다른 줄·빈 줄·편집기 문단은 그대로, 판 비교 저장, 새 일기는
 //   다른 기록처럼 AI 재료). 넣은 뒤 kptu:day-lines-changed로 홈 '오늘 한 일' 목록을 맞춘다.
 //   되돌리기: 그 줄 하나만 뺀다(같은 길 removeLine — 글이 다 비고 사진도 없으면 그날 일기 행이 지워진다). 그사이 그 줄이 바뀌었거나 없어졌으면 덮어쓰지 않음.
 // - 노트: 새 노트 한 장(basket-data.js createNoteDoc, 제목 = 첫 줄). 되돌리기는 그 노트를 휴지통으로(30일 안 되살리기, basket-record-delete.js).
-// - 업무 · 기억할 것: 기존 '기억할 것으로 보내기'와 같은 길(family-note-send.js addLine kind 'work', '☐ 글' 한 줄). 업무 노트가 아직 없으면
+// - 업무노트: 기존 '기억할 것으로 보내기'와 같은 길(family-note-send.js addLine kind 'work', '☐ 글' 한 줄). 업무 노트가 아직 없으면
 //   폴더를 묻지 않고 폴더 밖에 만든다(창 위에 또 창을 띄우지 않음). 되돌리기는 그 줄 하나만 뺀다(undoDone).
+// - 가족노트(요청 5457): 같은 길(addLine kind 'family') — 가족 노트 맨 위 '☐ 글' 한 줄. 노트가 아직 없으면 '가족' 폴더에 저절로 만든다(창을 띄우지 않음).
+//   가족 노트에만 쓰는 확인은 그 길(note-append.js familyOnly)이 그대로 한다. 긴 말(300자 넘음)도 자르지 않고 한 줄로 넣는다(listNoteLine).
 // 실패하면 던진다(부른 창은 닫히지 않고 글을 그대로 둔다). 기기에 아무것도 저장하지 않는다.
 import {plainToDocKeep} from './ed-markdown.mjs';
 import {seoulClock, seoulDateKey} from './meeting-time.js';
-import {diaryLine, cleanVoice, destOf} from './voice-model.mjs';
+import {diaryLine, cleanVoice, destOf, DEST_LABEL} from './voice-model.mjs';
 
 const conflict = {status: 'conflict'};
 
@@ -45,11 +47,16 @@ async function putNote(text, rt) {
   };
 }
 
-async function putWork(text, rt) {
+/** 줄 모으는 노트 한 줄: 기존 줄과 같은 모양 '☐ 글'(줄바꿈은 빈칸). listLine은 300자에서 자르므로, 넘는 긴 말은 자르지 않은 같은 모양으로 만든다. */
+export function listNoteLine(text, listLine) {
+  const one = cleanVoice(text).replace(/\s+/g, ' ').trim();
+  return [...one].length > 298 ? `☐ ${one}` : listLine(one);
+}
+async function putList(kind, text, rt) {
   const {addLine, undoDone, listLine} = await import('./family-note-send.js');
-  const line = listLine(text);
-  const sent = await addLine(rt, {kind: 'work', line, body: text, pick: async () => null});
-  if (!sent?.noteId) throw new Error('업무 · 기억할 것에 넣지 못했어요.');
+  const line = listNoteLine(text, listLine);
+  const sent = await addLine(rt, {kind, line, body: text, pick: async () => null});
+  if (!sent?.noteId) throw new Error(`${DEST_LABEL[kind]}에 넣지 못했어요.`);
   return async () => { await undoDone(rt, {noteId: sent.noteId, line: sent.line}); return {status: 'ok'}; };
 }
 
@@ -59,7 +66,7 @@ export async function putVoice(dest, text, {rt = window.KPTURuntime, now = new D
   if (!clean) throw new Error('넣을 글이 없어요.');
   switch (destOf(dest)) {
     case 'note': return putNote(clean, rt);
-    case 'work': return putWork(clean, rt);
+    case 'family': case 'work': return putList(dest, clean, rt);
     default: return putDiary(clean, rt, now);
   }
 }

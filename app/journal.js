@@ -77,7 +77,7 @@ import {RECORD_ONE_FROM} from './record-window-model.mjs'; // ORG/BIZ-기록하�
 import {keepMenus} from './anchored-menu.js';
 import {photoBriefTargets} from './weekly-photo-material.mjs'; // WEEKLY-재료전체 ②: 설명이 없는 기록 사진
 import {word} from './brand/brand.mjs';
-import {voiceButtonHtml} from './voice-model.mjs'; // REC-말로남기기: 홈 머리 줄 [말](받아쓰기가 되는 곳만, 처음부터 그 모양)
+import {voiceButtonHtml} from './voice-way.mjs'; // REC-말로남기기: 홈 머리 줄 [말](받아쓰기가 되는 곳만, 처음부터 그 모양)
 import {WEEK_HEAD_ONE_LINE_QUERY, weekNumberShort} from './org-biz-tabs.mjs'; // WEEKLY-머리한줄: 폰·폴드 주간 보고 머리 한 줄(폭 기준 한 곳)
 
 // ORG-묶음순서: the shared organization order (window.KPTUOrganizationOrder) orders the 조직 소식 sections.
