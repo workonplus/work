@@ -28,8 +28,10 @@ function seenRows(region, box) {
 }
 /** draw()를 부르고, 그 앞뒤로 보던 줄의 높이를 맞춘다(두 칸이면 칸마다). 화면에 목록이 안 보이거나 맨 위면 그냥 그린다. */
 export function keepRow(draw, list = document.querySelector('#documentList')) {
-  const was = [];
-  for (const {el, id} of list ? regionsOf(list) : []) { const box = scrolledBoxOf(el); if (box) was.push({id, own: box === el, box, seen: seenRows(el, box)}); }
+  const was = [], all = list ? regionsOf(list) : [];
+  // 두 칸은 스스로 굴러가는 칸이 하나라도 있으면 그 칸만 굴린다. 맨 위인 칸 때문에 바깥 화면까지 굴리면 다른 칸에서 보던 줄이 밀린다.
+  const inner = all.some(({el, id}) => id !== null && el.scrollHeight > el.clientHeight + 1);
+  for (const {el, id} of all) { const box = inner ? (el.scrollTop > 0 ? el : null) : scrolledBoxOf(el); if (box) was.push({id, own: box === el, box, seen: seenRows(el, box)}); }
   const done = draw();
   if (!was.length) return done;
   const regions = new Map(regionsOf(list).map(r => [r.id, r.el])), moved = new Set();

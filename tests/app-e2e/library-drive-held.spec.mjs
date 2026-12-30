@@ -52,6 +52,7 @@ async function open(page,width,{keep=8,height=900,answer=null,two=false,loose=0}
   const next=async()=>{const n=calls.length;for(let i=0;i<60&&calls.length===n;i++)await page.clock.runFor(1000);await expect.poll(()=>calls.length).toBeGreaterThan(n)};
   // 드라이브에서 한꺼번에 삭제 → 다음 물음에 '그대로 뒀어요' 줄.
   const wipe=async()=>{w.person(did('fold'),{trashed:true});for(let i=0;i<OUTSIDE;i++)w.person(did('out'+i),{trashed:true});await next();await expect(note(page)).toHaveText(`드라이브에서 삭제한 ${ALL}개는 그대로 뒀어요`)};
+  await page.setViewportSize({width,height}); // bootLibrary가 높이를 900으로 되돌린다
   return {...boot,w,T,calls,next,wipe};
 }
 const line=page=>page.locator('#libraryDriveLine'),note=page=>page.locator('.lu-drive-note'),del=page=>page.locator('[data-lu-drive-trash]'),undo=page=>page.locator('.kptu-undo-notice');
@@ -158,6 +159,28 @@ for(const width of [690,1280])for(const side of [0,1])test(`${width} 두 칸(${s
   for(const i of [0,1])await expect(pane(i).locator('[data-lu-document]',{hasText:'가상 가 새 파일'})).toHaveCount(3);
   expect(await pane(side).locator('[data-lu-document]').first().textContent()).toContain('새 파일'); // 보던 줄 위에 끼어듦
   await still();await shot(page,`two-${side}-${width}`);
+  for(const k of ['up0','up1'])w.person(did(k),{trashed:true});await next();
+  for(const i of [0,1])await expect(pane(i).locator('[data-lu-document]',{hasText:'가상 가 새 파일'})).toHaveCount(1);
+  await still();expect(errors).toEqual([]);
+});
+// 다시 받은 검증에서 나온 막는 문제: 화면 전체도 조금 내려가 있으면, 맨 위인 칸 때문에 바깥 화면을 굴려 다른 칸에서 보던 줄이 밀렸다.
+for(const [width,height] of [[690,900],[690,600],[1280,900],[1280,800],[1280,600]])for(const down of [[.6,0],[0,.6],[0,0]])test(`${width}×${height} 두 칸, 화면도 조금 내림(왼쪽 ${down[0]}·오른쪽 ${down[1]}): 내린 칸은 보던 줄이, 맨 위 칸과 화면은 그 자리가 그대로`,async({page})=>{
+  const {w,next,errors}=await open(page,width,{two:true,keep:0,loose:40,height});
+  const pane=i=>page.locator(`#documentList [data-lu-pane-i="${i}"]`),list=i=>pane(i).locator('.lu-pane-list');
+  for(const i of [0,1])await pane(i).locator('[data-lu-nav]',{hasText:'가상 남는 폴더'}).first().click();
+  for(const i of [0,1])await expect(pane(i).locator('[data-lu-document]',{hasText:'두 칸 줄 20'})).toHaveCount(1);
+  // 화면 전체를 굴릴 수 있는 만큼의 절반만 내린다(굴릴 곳이 없으면 아래쪽 여백을 더해 만든다).
+  const pageY=()=>page.evaluate(()=>{for(let p=document.querySelector('#documentList');p;p=p.parentElement)if(p.scrollTop>0)return p.scrollTop;return document.scrollingElement.scrollTop});
+  await page.evaluate(()=>{document.body.style.paddingBottom='300px';scrollTo(0,40)});
+  if(!await pageY())await page.evaluate(()=>{for(let p=document.querySelector('#documentList').parentElement;p;p=p.parentElement)if(/auto|scroll/.test(getComputedStyle(p).overflowY)&&p.scrollHeight>p.clientHeight+1){p.scrollTop=Math.min(40,(p.scrollHeight-p.clientHeight)/2);break}});
+  expect(await pageY()).toBeGreaterThan(0);
+  for(const i of [0,1])if(down[i])await list(i).evaluate((e,f)=>{e.scrollTop=Math.round((e.scrollHeight-e.clientHeight)*f)},down[i]);
+  const mid=i=>list(i).evaluate(e=>{const b=e.getBoundingClientRect(),m=(Math.max(0,b.top)+Math.min(innerHeight,b.bottom))/2;return [...e.querySelectorAll('[data-lu-document]')].map(x=>{const r=x.getBoundingClientRect();return [Math.abs((r.top+r.bottom)/2-m),x.dataset.luDocument]}).sort((p,q)=>p[0]-q[0])[0][1]});
+  const ids=[await mid(0),await mid(1)],y=i=>pane(i).locator(`[data-lu-document="${ids[i]}"]`).evaluate(e=>e.getBoundingClientRect().top),was=[await y(0),await y(1)],top=await pageY();
+  const still=async()=>{expect(Math.abs(await pageY()-top)).toBeLessThanOrEqual(1);for(const i of [0,1])if(down[i])expect(Math.abs(await y(i)-was[i])).toBeLessThanOrEqual(1);else expect(await list(i).evaluate(e=>e.scrollTop)).toBe(0)};
+  w.tick(60*1000);for(let i=0;i<3;i++)w.put('up'+i,`가상 가 새 파일 ${i}.pdf`,did('stay'));w.tick(60*1000);await next();
+  for(const i of [0,1])await expect(pane(i).locator('[data-lu-document]',{hasText:'가상 가 새 파일'})).toHaveCount(3);
+  await still();
   for(const k of ['up0','up1'])w.person(did(k),{trashed:true});await next();
   for(const i of [0,1])await expect(pane(i).locator('[data-lu-document]',{hasText:'가상 가 새 파일'})).toHaveCount(1);
   await still();expect(errors).toEqual([]);
