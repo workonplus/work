@@ -194,6 +194,9 @@ test('excluded forever: no function names diary, basket, work journal, call, tra
     // 사진 파일 보내기(20270121000000_mcp_photo_upload, 설계 17절): 표 주기(private.app_mcp_w_photo_upload, 문지기 먼저)·닫힌 도우미 둘·서버 키 전용 넷을 더하고 묶음 이름·갈래를 같은 서명·같은 권한으로 다시 만듦
     // (시험은 tests/auth-handoff/mcp-photo-upload-db.test.mjs). 문지기·요청 전 함수(L1) 목록은 바꾸지 않는다.
     && f !== '20270121000000_mcp_photo_upload.sql'
+    // 안내 글의 앱 이름(20270128000000_brand_name_words, 요청 #5424): 할 일·일정 자리 안내(app_mcp_google_where)와 일기 읽기(app_mcp_day_get)를 같은 서명·같은 권한으로 다시 만들어 이름 글자만 바꿈
+    // (시험은 tests/auth-handoff/brand-name-words-db.test.mjs). 새 app_mcp_ 함수는 만들지 않는다.
+    && f !== '20270128000000_brand_name_words.sql'
     && /function (public|private)\.app_mcp_/.test(readFileSync(`supabase/migrations/${f}`, 'utf8')));
   assert.deepEqual(others, []);
 });
