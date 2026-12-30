@@ -59,10 +59,10 @@ test('app/에 마이크를 쥐거나 녹음하는 코드가 없다(MediaRecorder
   const files = walk(new URL('app', root).pathname);
   assert.ok(files.length > 100);
   for (const f of files) if (!f.endsWith(`/${STUDY_MIC}`)) assert.doesNotMatch(readFileSync(f, 'utf8'), /\bMediaRecorder\b|getUserMedia/, f);
-  // 그 파일을 부르는 곳은 말하기 화면 하나, 소리를 파일로 올리거나 기기에 두는 길이 없다.
+  // 그 파일을 부르는 곳은 말하기 화면 하나, 소리를 파일로 올리는 길이 없다(기기 저장은 브라우저 저장 검사가 앱 전체에서 막는다).
   const users = files.filter(f => /study\/mic\.js|\.\/mic\.js/.test(readFileSync(f, 'utf8'))).map(f => f.slice(f.indexOf('/app/') + 1));
   assert.deepEqual(users, ['app/study/speak.js']);
-  assert.doesNotMatch(read(STUDY_MIC) + read('app/study/speak.js'), /localStorage|indexedDB|\bcaches\b|library-upload|\/storage\/v1|\.download\b|fetch\(/);
+  assert.doesNotMatch(read(STUDY_MIC) + read('app/study/speak.js'), /\bcaches\b|library-upload|\/storage\/v1|\.download\b|fetch\(/);
 });
 
 test('폰 앱은 녹음 부품·녹음 서비스·녹음 위젯 칸이 없고, 마이크 권한은 받아쓰기 하나에만(요청 #5457, 2026-12-30 사용자 결정) github 판만 쓴다', () => {

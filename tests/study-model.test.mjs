@@ -1,7 +1,7 @@
 // STUDY-TAB(설계 docs/design/study-tab.md): 셈 모듈·문제 자료·저장기.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {existsSync, readFileSync} from 'node:fs';
+import {existsSync} from 'node:fs';
 import * as M from '../app/study-model.mjs';
 import {LESSONS, QUESTIONS, YEARS, NOTES} from '../app/study/history-items.mjs';
 import {READ, QA, INFO, OP, PHOTOS} from '../app/study/speak-items.mjs';
@@ -61,8 +61,4 @@ test('저장기: 다른 기기가 먼저 고쳤으면 그 값 위에 내 고침�
 test('AI 답이 실패하면 던지지 않고 한 줄로 돌려준다', async () => {
   assert.deepEqual(await askStudy({}, {rt: {}, call: async () => ({ok: false, code: 'daily_limit'})}), {ok: false, message: '오늘 AI를 쓸 수 있는 횟수를 다 썼어요'});
   assert.equal((await askStudy({}, {rt: {}, call: async () => { throw new Error('x'); }})).ok, false);
-});
-
-test('기기 저장이 없다', () => {
-  for (const f of ['study-view.js', 'study-data.js', 'study/speak.js', 'study/history.js', 'study/mic.js']) assert.doesNotMatch(readFileSync(new URL(`../app/${f}`, import.meta.url), 'utf8'), /localStorage|sessionStorage|indexedDB/, f);
 });
