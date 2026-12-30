@@ -147,3 +147,13 @@ test('LIBTWO held: 많이 지워져 그대로 둔 수를 알리고, [삭제]는 
   assert.deepEqual(h.calls.map(c => c.body), [{ action: 'drive-auto' }, { action: 'drive-auto', trash: true }, { action: 'drive-auto' }]);
   assert.deepEqual(h.held, [24, 0]);
 });
+test('LIBTWO watch: 목록 다시 읽기가 오래 걸려도 물음이 끊기지 않고, 실패하면 다음 답 때 다시 읽음', async () => {
+  const answers = [W({ renamed: 1 }), W(), W()], timers = []; let t = 0, calls = 0, reads = 0, finish;
+  const auto = createDriveAuto({ api: async () => { calls++; return answers.shift(); }, onAdded: () => { reads++; return reads === 1 ? new Promise((_, no) => { finish = no; }) : undefined; }, now: () => t,
+    later: (fn, ms) => { timers.push({ fn, ms }); return timers.at(-1); }, cancel: x => timers.splice(timers.indexOf(x), 1) });
+  const tick = () => new Promise(r => setImmediate(r));
+  void auto.start('k'); await tick(); assert.equal(timers.length, 0, '다시 읽는 동안에는 다음 때를 정하지 않음');
+  finish(new Error('net')); await tick(); assert.equal(timers.length, 1);
+  const x = timers.shift(); t += x.ms; x.fn(); await tick(); assert.deepEqual([calls, reads], [2, 2]); assert.equal(timers.length, 1);
+  const y = timers.shift(); t += y.ms; y.fn(); await tick(); assert.deepEqual([calls, reads], [3, 2]);
+});

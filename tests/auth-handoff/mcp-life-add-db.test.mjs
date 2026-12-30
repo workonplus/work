@@ -21,7 +21,7 @@ import {placeEntry} from '../../app/note-timeline-model.mjs';
 import {packPieces} from '../../app/note-timeline-pieces.mjs';
 import {photoRefs,attRef,mealTotals} from '../../app/repeat-meal-model.mjs';
 import {version,CLAUDE,PHOTO,BOT,UNKNOWN,SESSION,SESSION_B,F,MEAL,MEAL2,OLDMEAL,THEIRMEAL,ROOT,SUB,THEIRROOT,TREE,TWIN1,TWIN2,PAST,THEIRTREE,PLAIN,prereq,seed,CATALOG} from './mcp-life-db-base.mjs';
-const name='mcp_life_add',stem=version+'_'+name;
+const name='mcp_life_add',stem=version+'_'+name,NP='20270129100000_mcp_life_no_photo';
 const read=path=>readFile(new URL('../../'+path,import.meta.url),'utf8');
 const root=fileURLToPath(new URL('../../',import.meta.url));
 for(const key of Object.keys(process.env))if(key.startsWith('PG'))delete process.env[key];
@@ -68,6 +68,27 @@ test('mcp life add db: meal and plant photo records — check, server-only save,
    const dry=await run('dry-run','9901');assert.equal(dry.ok,true,dry.summary);assert.deepEqual(await catalog(),start);
    const ap=await run('apply','9902');assert.equal(ap.ok,true,ap.summary);assert.equal((await run('apply','9903')).ok,false);
    assert.deepEqual((await readOnly(await read(`docs/${stem}.postcheck.sql`))).filter(r=>r.value!=='예'),[]);
+  });
+
+  // 고장(12/30): 바탕에 files 검사가 빠져 있어 사진 없는 저장이 운영에서만 취소됐다. 검사까지 넣은 바탕에서 고치기 전 실패·고친 뒤 저장을 함께 본다.
+  await t.test('no photo: refused by the old files check, saved once after 20270129100000',async()=>{
+   const day='2026-02-20',data={items:[food()],estimated:true},args=meal({day,photos:0,size_bytes:0});
+   const c=await check(M,args),had=await count();await assert.rejects(commit(c.log_id,[],data),/app_mcp_write_log_files_check/);assert.deepEqual(await count(),had);
+   const q=await read(`docs/${NP}.precheck.sql`),post=await read(`docs/${NP}.postcheck.sql`),keep=rows=>rows.filter(r=>/hash|rows/.test(r.item));
+   const was=await readOnly(q);assert.deepEqual(was.filter(r=>!/hash|rows/.test(r.item)&&r.value!=='예'),[]);await readOnly(await read(`docs/${NP}.snapshot.sql`));
+   const fix=(mode,id)=>runMigrationPlan(prepareMigration({mode,version:NP.slice(0,14),runId:id,root}),query,{saveSnapshot:async()=>{}}),before=await catalog();
+   const dry=await fix('dry-run','9921');assert.equal(dry.ok,true,dry.summary);assert.deepEqual(await catalog(),before);
+   const ap=await fix('apply','9922');assert.equal(ap.ok,true,ap.summary);assert.equal((await fix('apply','9923')).ok,false);
+   const now=await readOnly(post);assert.deepEqual(now.filter(r=>!/hash|rows/.test(r.item)&&r.value!=='예'),[]);assert.deepEqual(keep(now),keep(was));
+   // 실패했던 그 요청으로 다시: 저장되고, 또 보내도 한 줄.
+   const r=await commit(c.log_id,[],data);assert.equal(r.again,false);assert.deepEqual([(await entry(r.id)).photo,(await entry(r.id)).d],[null,day]);
+   const again=await raw(M,args);if(again.log_id)assert.equal((await commit(again.log_id,[],data)).again,true);assert.equal((await count())[0],had[0]+1);
+   const g=await grow({day,plant:'가상나무'},[],{memo:'글만'});assert.deepEqual((await line(g.row.id)).photo_files,[]);await undo(g.log);assert.ok((await line(g.row.id)).deleted_at);
+   assert.deepEqual((await undo(c.log_id)).photos,[]);assert.ok((await entry(r.id)).deleted_at);
+   // 빈 목록은 두 도구의 붙이기 줄만, 크기는 없이. 다른 규칙은 그대로.
+   for(const set of ["tool='web2_attach_file'","action='create'","file_bytes=1","files='{}'","files=null,file_bytes=1"])await assert.rejects(pool.query(`update public.app_mcp_write_log set ${set} where id=$1`,[c.log_id]),/app_mcp_write_log_files_check/,set);
+   await assert.rejects(query(await read(`docs/${NP}.rollback.sql`)),/records without photos exist/);
+   await pool.query("delete from public.app_mcp_write_log where files='[]'::jsonb");await pool.query('delete from public.app_repeat_entries where day=$1',[day]);await pool.query('delete from public.app_note_timeline where day=$1',[day]); // 다음 시험은 빈 바탕에서
   });
 
   await t.test('meal: same rows as the app — photo on that day diary, one estimated entry, day marked done',async()=>{
@@ -180,8 +201,11 @@ test('mcp life add db: meal and plant photo records — check, server-only save,
    // 일기 사진은 앱과 같이 20장까지.
    await pool.query("insert into public.app_notes(workspace_id,kind,journal_day,raw_text,attachments) values ($1,'diary','2026-03-10','',$2)",[WS_A,JSON.stringify(Array.from({length:19},()=>file()))]);
    await refuse(check(M,meal({day:'2026-03-10',photos:2,size_bytes:20})),'TOO_MANY');assert.equal((await eat({day:'2026-03-10'})).row.photos,1);
-   const fill=async(files,bytes)=>{await age();const {log_id}=await raw(P,plant());await pool.query("update public.app_mcp_write_log set tool='web2_attach_file', kind='note', files=$2, file_bytes=$3 where id=$1",[log_id,JSON.stringify(Array.from({length:files},()=>({}))),bytes]);};
-   await fill(28,1);await refuse(raw(M,meal({photos:3,size_bytes:30})),'RATE_LIMITED');await assert.doesNotReject(raw(M,meal({photos:2,size_bytes:20})));
+   const fill=async(files,bytes)=>{await age();const {log_id}=await raw(P,plant()),of=k=>JSON.stringify(Array.from({length:k},()=>({}))); // 한 줄은 5장·500 MB까지(files 검사)라 나눠 채운다
+    const rows=Math.max(Math.ceil(files/5),Math.ceil(bytes/524288000));let left=files,size=bytes;const cut=[];for(let i=rows;i>0;i--){const k=Math.max(1,Math.min(5,left-(i-1))),b=i===1?size:Math.min(524288000,size-(i-1));cut.push([Math.min(k,5),b]);left-=k;size-=b;}
+    await pool.query("update public.app_mcp_write_log set tool='web2_attach_file', kind='note', files=$2, file_bytes=$3 where id=$1",[log_id,of(cut[0][0]),cut[0][1]]);
+    for(const [k,b] of cut.slice(1))await pool.query(`begin;set local session_replication_role=replica;insert into public.app_mcp_write_log(workspace_id,tool,kind,target_day,action,client_key,files,file_bytes) select workspace_id,tool,kind,target_day,action,client_key,'${of(k)}',${b} from public.app_mcp_write_log where id='${log_id}';commit`);};
+   await fill(28,28);await refuse(raw(M,meal({photos:3,size_bytes:30})),'RATE_LIMITED');await assert.doesNotReject(raw(M,meal({photos:2,size_bytes:20})));
    await fill(1,1073741824);await refuse(raw(P,plant()),'RATE_LIMITED');await assert.doesNotReject(raw(P,plant({photos:0,size_bytes:0})));
   });
 
@@ -205,6 +229,7 @@ test('mcp life add db: meal and plant photo records — check, server-only save,
   });
 
   await t.test('rollback restores the starting catalog and keeps records',async()=>{
+   await pool.query("delete from public.app_mcp_write_log where files='[]'::jsonb");await query(await read(`docs/${NP}.rollback.sql`)); // 사진 없는 기록 줄이 없을 때만 되돌아간다
    const before=await count();await query(await read(`docs/${stem}.rollback.sql`));
    assert.deepEqual(await catalog(),start);assert.deepEqual(await count(),before);await refuse(check(M,meal()),'NOT_ALLOWED');
    await assert.rejects(query(await read(`docs/${stem}.rollback.sql`)),/ROLLBACK_BLOCKED/);assert.equal((await run('apply','9910')).ok,true);

@@ -57,6 +57,10 @@ export function createDriveAuto({ api, onAdded, onHeld = () => {}, isCurrent = (
       if (!left || !current() || !isAwake()) break;
     }
     last.set(scopeKey, now());
+    if (held !== null && current()) onHeld(held);
+    // 목록 다시 읽기에 실패했으면 다음 답 때 다시 읽는다(바뀐 것은 이미 서버에 있고, 다음 답에는 바뀐 것이 없다고 온다).
+    if ((n || m || changed) && current()) { try { await onAdded(n, m); } catch { unsure.add(scopeKey); } }
+    // 다음 물음은 다시 읽기까지 끝난 뒤에 정한다 — 도는 중에 때가 오면 start가 그냥 돌아가 물음이 끊긴다.
     if (!halted.has(scopeKey) && current()) {
       if (watching.has(scopeKey) && !failed) {
         const ms = left ? BACK_GAP_MS : waitMs ? Math.min(WATCH_MS, Math.max(BACK_GAP_MS, waitMs + 1000)) : idle() ? IDLE_GAP_MS : WATCH_MS;
@@ -64,8 +68,6 @@ export function createDriveAuto({ api, onAdded, onHeld = () => {}, isCurrent = (
         if (ms === IDLE_GAP_MS) slow = { scopeKey, current };
       } else if (left || waitMs || watching.has(scopeKey)) defer(scopeKey, current, left || !waitMs ? gapMs : Math.max(gapMs, waitMs + 1000));
     }
-    if (held !== null && current()) onHeld(held);
-    if ((n || m || changed) && current()) { try { await onAdded(n, m); } catch { /* 목록 다시 읽기 실패는 다음에 */ } }
     return n;
   }
   // trash: 한꺼번에 많이 지워져 그대로 둔 것을 [삭제] 누름 — 도는 중이면 끝난 뒤, 간격은 보지 않는다.

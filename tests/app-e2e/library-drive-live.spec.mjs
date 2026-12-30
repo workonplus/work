@@ -8,6 +8,8 @@ const seen=(page,v)=>page.evaluate(v=>{Object.defineProperty(document,'visibilit
 // 앱이 서버 답을 다 받아 다음 물음을 정한 뒤에 시계를 넘긴다(답이 오기 전에 넘기면 다음 물음이 아직 안 정해져 있다).
 const answer=page=>page.waitForResponse(r=>r.url()===`${SB}/functions/v1/library-files`&&/drive-auto/.test(r.request().postData()||''));
 async function settled(page){for(let i=0;i<5;i++)await page.evaluate(()=>new Promise(done=>{const c=new MessageChannel();c.port1.onmessage=done;c.port2.postMessage(0)}))}
+// 1분 안에 n번째 물음이 오는가. 1초씩 넘긴다 — 한꺼번에 넘기면 답을 받고 목록을 다시 읽는 요청까지 '시간 초과'가 된다.
+const within=async(page,calls,n)=>{for(let i=0;i<60&&calls.length<n;i++)await page.clock.runFor(1000);expect(calls.length).toBe(n)};
 async function open(page,width,steps,{many=0}={}){
   await page.clock.install();
   const calls=[],docs=[libDoc('a-1',null,{title:'가상 자료 하나'}),libDoc('a-2',null,{title:'가상 자료 둘'}),...Array.from({length:many},(_,i)=>libDoc('m-'+i,null,{title:`가상 줄 ${String(i).padStart(2,'0')}`}))];
@@ -34,8 +36,7 @@ for(const width of [412,1280])test.describe(`${width}`,()=>{
       s=>{s.docs[0].title='바뀐 이름';s.docs[0].file_name='바뀐 이름.pdf';s.docs.splice(1,1);s.folders.push(libFolder(TWO,null,{workspace_id:'workspace-1',name:'드라이브 새 폴더',created_at:'2026-10-01T00:00:00Z'}));return {renamed:1,trashed:1,folders_made:1}},
       s=>{s.docs[0].title='돌아온 뒤 이름';return {renamed:1}}]);
     await expect(row(page,'a-2')).toHaveCount(1);
-    await page.clock.runFor(50*1000);
-    await expect.poll(()=>calls.length).toBe(2);
+    await within(page,calls,2);
     await expect(row(page,'a-1')).toContainText('바뀐 이름');
     await expect(row(page,'a-2')).toHaveCount(0);
     await expect(page.locator('#libraryListCard')).toContainText('드라이브 새 폴더');
@@ -61,8 +62,7 @@ for(const width of [412,1280])test.describe(`${width}`,()=>{
     const at=()=>line.evaluate(e=>Math.round(e.getBoundingClientRect().top));
     const before=await at(),marked=await picked();
     expect(await page.evaluate(()=>[...document.querySelectorAll('*')].some(e=>e.scrollTop>0))).toBe(true);
-    await page.clock.runFor(50*1000);
-    await expect.poll(()=>calls.length).toBe(2);
+    await within(page,calls,2);
     await expect(line).toContainText('바뀐 줄');
     expect(Math.abs(await at()-before)).toBeLessThanOrEqual(1);
     expect(await picked()).toEqual(marked);
