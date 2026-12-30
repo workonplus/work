@@ -233,6 +233,12 @@
 .lo-now > .is-pair > i{ flex:none; margin:0 .35em; color:var(--kptu-muted); font-style:normal; }
 .lo-now > .is-pair > i.is-comma{ margin:0 .35em 0 0; }
 .lo-now em{ color:var(--kptu-muted); font-style:normal; }
+/* 유형 칩 한 줄(life-wardrobe-types.js): 공용 칩(button.ds-chip) 그대로, 넘치면 옆으로 민다. 누르는 범위(44)는 위로만 넓힌다 — 위는 누를 것이 없는 줄 머리라 아래 옷 칸을 가리지 않는다. */
+.lo-types{ --lo-up:calc(var(--kptu-touch-target) - var(--ds-compact-height-sm)); position:relative; display:flex; min-width:0; margin:calc(var(--lo-up) * -1) calc(var(--ds-chip-row-pad-x) * -1) 0; padding-top:var(--lo-up); overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain; scrollbar-width:none; pointer-events:none; }
+.lo-types::-webkit-scrollbar{ display:none; }
+#appView .lo-types > button.ds-chip{ pointer-events:auto; }
+#appView .lo-types > button.ds-chip::after{ top:calc(var(--lo-up) * -1); }
+#appView .lw button.lo-pick[hidden]{ display:none; }
 .lo-strip{ position:relative; display:flex; align-items:flex-start; gap:var(--ds-chip-row-gap); min-width:0; padding:var(--ds-chip-mark-gap) 0; overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain; scrollbar-width:none; }
 .lo-strip::-webkit-scrollbar{ display:none; }
 #appView .lw button.lo-pick{ flex:none; display:block; width:3.6rem; padding:0; color:var(--kptu-muted); font-size:var(--ds-text-meta); font-weight:var(--ds-weight-regular); }

@@ -258,7 +258,7 @@ export function measureText(note, props, kindName) {
   const got = measureNames(kindName).map(name => [name, note?.props?.[propNamed(props, name, 'number')?.id]]).filter(([, v]) => typeof v === 'number');
   return got.length ? got.map(([name, v]) => `${name} ${v}`).join(' · ') + 'cm' : '';
 }
-const textIn = (note, props) => name => { const p = propNamed(props, name), v = p && note?.props?.[p.id]; return p && (p.type === 'select' ? optionOf(p, v)?.name : typeof v === 'string' ? v.trim() : '') || ''; };
+export const textIn = (note, props) => name => { const p = propNamed(props, name), v = p && note?.props?.[p.id]; return p && (p.type === 'select' ? optionOf(p, v)?.name : typeof v === 'string' ? v.trim() : '') || ''; };
 // 사진 옆 한 줄: 브랜드 · 색 · 사이즈 · 핏 · 계절. 빈 칸은 건너뛴다.
 export function detailLine(note, props) {
   const text = textIn(note, props), fit = text(FIT);

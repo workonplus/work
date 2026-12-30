@@ -9,7 +9,8 @@
 // - 지난 옷(요청 4851번, 설계 docs/design/wardrobe.md 12절): 팔았거나 준 옷의 보관함. [옷] 보기의 [지난 옷 n]으로 열고, 보내는 판·되돌리기는 지난 식물과 같은 life-past.js.
 // - 뒤로가기: 판(bottom-sheet) → 고르기 → (코디에서 연 옷 →) 한 벌 → (지난 옷 →) 앞 화면, 한 겹씩. 기기 저장 없음(고른 종류·새 사진 미리보기는 화면 메모리).
 import {autoLink} from './video-embed.mjs';
-import {isShot, wardrobeFolder, wardrobeItems, kindChips, kindChoices, kindOf, drawingOf, drawingSrc, firstPhoto, shapeOf, SHAPE_PATHS, colorOfItem, propNamed, SEASONS, wornDays, cleanWorn, agoText, parsePrice, priceText, wardrobeLook, wardrobeLookView, detailLine, CONDITION, CONDITIONS, FAVORITE, FIT, FITS, MEASURE_MEMO, measureNames, measureText, parseMeasure, PAST_CLOTH, PAST_NAMES, BOUGHT_DAY, BOUGHT_PRICE, CLOTH_PAST_PROPS, clothPastProps, clothProps, pastCloth, clothBackPatch, dealText, dealSum, WEAR_ROWS, clothKindOf, kindNameIn, rowSet} from './note-wardrobe-model.mjs';
+import {isShot, wardrobeFolder, wardrobeItems, kindChips, kindChoices, kindOf, drawingOf, drawingSrc, firstPhoto, shapeOf, SHAPE_PATHS, colorOfItem, propNamed, SEASONS, wornDays, cleanWorn, agoText, parsePrice, priceText, wardrobeLook, wardrobeLookView, detailLine, CONDITION, CONDITIONS, FAVORITE, FIT, FITS, MEASURE_MEMO, measureNames, measureText, parseMeasure, PAST_CLOTH, PAST_NAMES, BOUGHT_DAY, BOUGHT_PRICE, CLOTH_PAST_PROPS, clothPastProps, clothProps, pastCloth, clothBackPatch, dealText, dealSum, WEAR_ROWS, clothKindOf, kindNameIn, rowSet, textIn} from './note-wardrobe-model.mjs';
+import {TYPES, OTHER, autoType, typeOf, typeSet} from './wardrobe-type-model.mjs';
 import {readWardrobe, createCloth, moveCloth, saveLook, saveColors, readColorUsers, ensureDetailProps, ensurePastCloth, putPhotoBack} from './life-wardrobe-data.js';
 import {COLOR, colorNamed, colorProp, colorUsers} from './wardrobe-color-model.mjs';
 import {colorField, openColorNames} from './wardrobe-colors.js';
@@ -326,19 +327,35 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
   }
   const fitHtml = (p, note) => `<span class="lw-fits" role="group" aria-label="${FIT}">${(p.options || []).map(o => `<button type="button" class="ds-chip" data-lw-fit="${esc(o.id)}" data-lw-fit-prop="${esc(p.id)}" aria-pressed="${note.props?.[p.id] === o.id}">${esc(o.name)}</button>`).join('')}</span>`;
   // 이 옷이 놓이는 코디 줄(윗옷·겉옷만, 아니면 ''). 사람이 고른 줄이 이기고, 저절로 정해지는 줄과 같으면 적어 두지 않는다.
-  const rowAuto = (note, set = '') => { const row = clothKindOf(kindNameIn(folderOf(note), root()?.id, S.folders), noteLineTitle(note), set); return WEAR_ROWS.includes(row) ? row : ''; }, rowNow = note => rowAuto(note, rowSet(note));
+  const seatOf = (note, set = '') => clothKindOf(kindNameIn(folderOf(note), root()?.id, S.folders), noteLineTitle(note), set);
+  const rowAuto = (note, set = '') => { const row = seatOf(note, set); return WEAR_ROWS.includes(row) ? row : ''; }, rowNow = note => rowAuto(note, rowSet(note));
   // 옷 상세의 [코디 줄]과 코디에서 끌어 옮기기(life-wardrobe-outfit.js)가 같이 쓴다. 돌려줌: 저장이 끝난 약속(바뀔 것이 없으면 없음).
   // 서버의 줄이 이 화면이 알던 줄이 아니면(다른 기기가 바꿈) 덮지 않고 그 줄을 보인다(코디 저장 setOutfit과 같은 규칙).
-  const rowBase = new Map();
-  function setRow(id, row) {
-    const note = noteOf(id); if (!note || !WEAR_ROWS.includes(row) || row === rowNow(note)) return;
-    const had = rowSet(note) || null, next = row === rowAuto(note) ? null : row, put = v => { patchNote(id, n => ({...n, metadata: {...(n.metadata || {}), wardrobe: {...(n.metadata?.wardrobe || {}), row: v}}})); };
-    const key = `cloth:${id}:row`; if (!isPending(key)) rowBase.set(id, had);
+  const markBase = new Map();
+  // 옷에 적어 두는 칸 하나(metadata.wardrobe의 field: row 코디 줄 · type 유형). read(노트) = 적힌 값 또는 '', next = 새 값(null이면 칸을 지움), what = 알림의 말('줄로').
+  function setMark(id, field, read, next, what) {
+    const had = read(noteOf(id)) || null, put = v => { patchNote(id, n => ({...n, metadata: {...(n.metadata || {}), wardrobe: {...(n.metadata?.wardrobe || {}), [field]: v}}})); };
+    const key = `cloth:${id}:${field}`; if (!isPending(key)) markBase.set(key, had);
     return quickAct({key, apply: () => put(next), revert: () => put(had), send: () => inLine(id, async () => {
-      let other; const saved = await saveWardrobeNote(id, fresh => { const now = rowSet(fresh) || null; other = now === rowBase.get(id) || now === next ? undefined : now; return other === undefined ? {wardrobe: {row: next}} : null; }, rt); if (!saved) throw new Error('missing');
-      if (other === undefined) rowBase.set(id, next); else { put(other); notify('다른 기기에서 바꾼 옷이에요. 그 줄로 다시 불러왔어요', {error: true, record: false}); }
+      let other; const saved = await saveWardrobeNote(id, fresh => { const now = read(fresh) || null; other = now === markBase.get(key) || now === next ? undefined : now; return other === undefined ? {wardrobe: {[field]: next}} : null; }, rt); if (!saved) throw new Error('missing');
+      if (other === undefined) markBase.set(key, next); else { put(other); notify(`다른 기기에서 바꾼 옷이에요. 그 ${what} 다시 불러왔어요`, {error: true, record: false}); }
       merge(id, saved); return saved;
     })});
+  }
+  function setRow(id, row) {
+    const note = noteOf(id); if (!note || !WEAR_ROWS.includes(row) || row === rowNow(note)) return;
+    return setMark(id, 'row', rowSet, row === rowAuto(note) ? null : row, '줄로');
+  }
+  // 옷 상세 [유형](wardrobe-type-model.mjs): 지금 코디 줄의 유형 하나. 저절로 정해지는 유형과 같게 고르면 적어 두지 않는다.
+  const typeAt = note => { const row = seatOf(note, rowSet(note)), name = noteLineTitle(note), made = textIn(note, propsOf(note))('재질'); return {row, auto: autoType(row, name, made), now: typeOf(row, {set: typeSet(note), name, made})}; };
+  function setType(id, kind) {
+    const note = noteOf(id), {row, auto, now} = note ? typeAt(note) : {}; if (!TYPES[row]?.some(([k]) => k === kind) || kind === now) return;
+    void setMark(id, 'type', typeSet, kind === auto ? null : `${row}.${kind}`, '유형으로');
+  }
+  // 유형이 없는 줄이면 ''. 유형을 모르면 '그 밖'이 보이고, 고르면 목록에서 빠진다.
+  function typeHtml(note) {
+    const {row, now} = typeAt(note); if (!TYPES[row]) return '';
+    return fieldRow('유형', `<select data-lw-type-set aria-label="유형">${now ? '' : `<option value="" selected>${OTHER}</option>`}${TYPES[row].map(([k, name]) => `<option value="${k}"${k === now ? ' selected' : ''}>${esc(name)}</option>`).join('')}</select>`);
   }
   const topHtml = (note, what) => `<div class="lw-top"><button type="button" class="icon-btn" data-lw-back aria-label="${S.from ? '코디로' : '목록으로'}">‹</button><span class="lw-top-name"></span><button type="button" class="icon-btn" data-lw-more="${esc(note.id)}" data-ctx="area" aria-label="이 ${what} 메뉴" aria-haspopup="true" aria-expanded="false"><span class="more-dots" aria-hidden="true">⋯</span></button></div>`;
   function detailHtml(note) {
@@ -356,7 +373,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
       + (past ? pastFieldsHtml(note, props) : '')
       + (seasons.length ? fieldRow('계절', `<span class="lw-seasons" role="group" aria-label="계절">${seasons.map(p => propHtml(p, note)).join('')}</span>`) : '')
       + fieldRow('종류', `<select data-lw-kind-set aria-label="종류">${kindId ? '' : '<option value="">비어 있음</option>'}${kinds.map(k => `<option value="${esc(k.id || '+' + k.name)}"${k.id === kindId ? ' selected' : ''}>${esc(k.name)}</option>`).join('')}</select>`)
-      + (rowNow(note) ? fieldRow('코디 줄', `<select data-lw-row-set aria-label="코디 줄">${WEAR_ROWS.map(r => `<option value="${r}"${r === rowNow(note) ? ' selected' : ''}>${SLOT_NAMES[r]}</option>`).join('')}</select>`) : '')
+      + (rowNow(note) ? fieldRow('코디 줄', `<select data-lw-row-set aria-label="코디 줄">${WEAR_ROWS.map(r => `<option value="${r}"${r === rowNow(note) ? ' selected' : ''}>${SLOT_NAMES[r]}</option>`).join('')}</select>`) : '') + '<div data-lw-type-at></div>'
       + (color ? `${fieldRow(COLOR, '<span data-lw-color-at></span>')}<div data-lw-color-list-at></div>` : '') + main.map(p => fieldRow(p.name, propHtml(p, note))).join('')
       + (fit ? fieldRow(FIT, fitHtml(fit, note)) : '') + (sizes.length ? fieldRow('실측', `<span class="lw-sizes" role="group" aria-label="실측">${sizes.map(p => `<label class="lw-size"><span>${esc(p.name)}</span>${propHtml(p, note)}</label>`).join('')}</span>`) : '')
       + `<details class="lw-more-box"><summary>더 적기${more.length ? ` · ${esc(more.slice(0, 2).map(p => p.name).join('·'))}·내용` : ' · 내용'}</summary>${more.map(p => fieldRow(sizes.length && p.name === MEASURE_MEMO ? '실측 내용' : p.name, propHtml(p, note))).join('')}${memoHtml}</details>`
@@ -428,6 +445,8 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     if (colorAt?.id === note.id) { if (colorAt.field.input !== document.activeElement && !saving.has(note.id)) colorAt.field.set(colorOf(note)); else colorAt.field.paint(); }
     for (const input of detail.querySelectorAll('[data-lw-prop]')) { if (input === colorAt?.field.input) continue; const v = note.props?.[input.dataset.lwProp]; put(input, typeof v === 'number' ? priceText(v) : String(v ?? '')); }
     put(detail.querySelector('[data-lw-kind-set]'), kindFolderOf(note)?.id || ''); put(detail.querySelector('[data-lw-row-set]'), isOutfit(note) ? '' : rowNow(note));
+    // [유형]은 줄·이름·재질을 따라 고를 것이 바뀐다: 바뀌었을 때만 그 칸만 다시 만든다.
+    const typed = detail.querySelector('[data-lw-type-at]'), types = typed ? typeHtml(note) : ''; if (typed && typed.loHtml !== types) { const on = typed.contains(document.activeElement); typed.innerHTML = types; typed.loHtml = types; if (on) typed.querySelector('select')?.focus({preventScroll: true}); }
     if (isOutfit(note)) fitAll(detail); else fitHeight(detail.querySelector('[data-lw-care]'));
   }
   function draw() { drawList(); drawDetail(); outfits.settle(); }
@@ -502,7 +521,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     const old = row && noteOf(id); if (!old) return;
     const got = mergeSaved(old, row, dirty.get(id)), mine = old.metadata?.wardrobe || {};
     if (row.metadata && wantKind.has(id)) got.metadata = {...got.metadata, folder_id: old.metadata?.folder_id, folder: old.metadata?.folder}; // 방금 고른 종류(아직 서버에 안 감)도 화면 값을 남긴다
-    const stay = row.metadata ? [...(isPending(`outfit:${id}`) ? ['outfit', 'lay', 'guess'] : []), ...(isPending(`cloth:${id}:row`) ? ['row'] : []), ...keep].filter(k => k in mine) : [];
+    const stay = row.metadata ? [...(isPending(`outfit:${id}`) ? ['outfit', 'lay', 'guess'] : []), ...['row', 'type'].filter(f => isPending(`cloth:${id}:${f}`)), ...keep].filter(k => k in mine) : [];
     const next = stay.length ? {...got, metadata: {...got.metadata, wardrobe: {...(got.metadata.wardrobe || {}), ...Object.fromEntries(stay.map(k => [k, mine[k]]))}}} : got, all = new Set([...Object.keys(old.props || {}), ...Object.keys(next.props || {})]);
     S.notes = S.notes.map(n => n.id === id ? next : n);
     if (here() && [...all].some(k => old.props?.[k] !== next.props?.[k])) draw();
@@ -930,6 +949,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     if (t.matches('[data-lw-memo]')) { setMemo(id, t.value); return; }
     if (t.matches('[data-lw-kind-set]')) { setKind(id, t.value); return; }
     if (t.matches('[data-lw-row-set]')) { setRow(id, t.value); return; }
+    if (t.matches('[data-lw-type-set]')) { setType(id, t.value); return; }
     const prop = propsOf(note).find(p => p.id === t.dataset.lwProp); if (!prop) return;
     const value = prop.type === 'number' ? (prop.unit === 'cm' ? parseMeasure : parsePrice)(t.value) : t.value.trim() || null;
     if (value === undefined) { t.value = priceText(note.props?.[prop.id]); notify('숫자로 써 주세요', {error: true, record: false}); return; }
