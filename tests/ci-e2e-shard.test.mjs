@@ -1,5 +1,8 @@
 // OPS-작업속도: 화면 시험을 시험 하나씩 갈래마다 나누는 계획(scripts/ci/e2e-shard.mjs)이 시험을 빠뜨리거나 겹치지 않는지 본다.
 import assert from 'node:assert/strict';
+import {mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {test} from 'node:test';
 import {collectSpecs, partition, plan, verify, titlePattern, grepFor} from '../scripts/ci/e2e-shard.mjs';
 
@@ -134,7 +137,7 @@ test('시간 기록 파일(scripts/ci/e2e-timings.json): 모양이 맞고 시험
   assert.equal(timingWeights(data).known, true);
 });
 
-test('grep: 틀과 파일 경로를 한 번만 적어도 시험마다 하나씩 이은 것과 똑같이 고르고 더 짧다 · 인자 한도를 넘으면 계획에서 멈춘다', () => {
+test('grep: 틀과 파일 경로를 한 번만 적어도 시험마다 하나씩 이은 것과 똑같이 고르고 더 짧다', () => {
   const spec = (file, ...names) => ({id: file + names.join(), file, titles: [file, ...names], tests: 1});
   const all = [spec('a.spec.mjs', '묶음 (1)', '시험 a|b'), spec('a.spec.mjs', '시험 a'), spec('a.spec.mjs', '시험 a 더'), spec('b.spec.mjs', '시험 a'), spec('ba.spec.mjs', '시험 a')];
   for (const some of [[0, 1], [1, 3], [2, 4], [0, 1, 2, 3, 4]]) {
@@ -144,5 +147,24 @@ test('grep: 틀과 파일 경로를 한 번만 적어도 시험마다 하나씩 
   }
   const many = Array.from({length: 900}, (_, i) => spec('a.spec.mjs', `가상 시험 ${i} ${'가'.repeat(20)}`));
   assert.ok(grepFor(many).length < many.map(titlePattern).join('|').length - 900 * 15);
-  assert.throws(() => grepFor([spec('a.spec.mjs', '가'.repeat(50000))]), /인자 한도/);
+});
+
+test('갈래 실행: 고르는 글은 명령 인자가 아니라 파일로 넘긴다(인자 한도 131072바이트를 넘어도 돈다) · 파일이 없거나 꼴이 다르면 돌지 않는다', async () => {
+  const flow = readFileSync('.github/workflows/app-e2e-check.yml', 'utf8');
+  assert.doesNotMatch(flow, /--grep[ =]"?\$/);
+  assert.equal(flow.match(/--config=scripts\/ci\/e2e-shard\.config\.mjs/g).length, 2);
+  assert.equal(flow.match(/E2E_GREP_FILE: \/tmp\/e2e-(?:shard|retry)-grep\.txt/g).length, 2);
+  const dir = mkdtempSync(join(tmpdir(), 'shard-')), file = join(dir, 'grep.txt'), old = process.env.E2E_GREP_FILE;
+  const load = n => import(`../scripts/ci/e2e-shard.config.mjs?n=${n}`);
+  try {
+    delete process.env.E2E_GREP_FILE; await assert.rejects(load(1), /E2E_GREP_FILE/);
+    process.env.E2E_GREP_FILE = file;
+    writeFileSync(file, ''); await assert.rejects(load(2), /꼴이 아님/);
+    const specs = Array.from({length: 2000}, (_, i) => ({id: `${i}`, file: 'a.spec.mjs', titles: ['a.spec.mjs', `가상 시험 ${i} ${'가'.repeat(30)}`], tests: 1}));
+    const grep = grepFor(specs); assert.ok(Buffer.byteLength(grep) > 131072);
+    writeFileSync(file, grep);
+    const {default: config} = await load(3);
+    assert.ok(config.grep.test(` chromium ${specs[1999].titles.join(' ')}`)); assert.ok(!config.grep.test(' chromium a.spec.mjs 가상 시험 1'));
+    assert.deepEqual([config.testDir, config.outputDir], ['../..', '../../test-results']);
+  } finally { if (old === undefined) delete process.env.E2E_GREP_FILE; else process.env.E2E_GREP_FILE = old; rmSync(dir, {recursive: true}); }
 });
