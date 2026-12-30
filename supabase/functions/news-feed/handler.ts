@@ -509,6 +509,8 @@ function ruleForItem(item: Row): RuleFor | null {
 // byPerson: 사람이 연 읽기(open) — 위 saveArticleBody 설명. betterThan(S69-02 ⋯ [원문 다시 가져오기]): 이미 전문이 있는 글을 다시 읽을 때 지금 본문 글자 수.
 // 새로 읽은 본문이 전문(ok)이고 그보다 길 때만 저장한다(짧거나 못 읽었으면 아무것도 고치지 않고 'same').
 // replaceHand(S69): 짧은 손 본문 기사를 사람이 다시 가져오기로 고친다(handShort) — 전문이면 공용 기사 본문을 바꾼다(제목 등 손 값은 그대로).
+// 텔레그램 방에서 온 기사(origin tg_room 뉴스방 · tg_scrap 채널 스크랩): AI 요약·AI 제목 번역을 만들지 않는다(이슈 #5430 사용자 결정). 제목·본문 읽기와 Google 제목 번역은 그대로.
+export const fromTelegram = (row: Row) => row.origin === "tg_room" || row.origin === "tg_scrap";
 type FillOpts = { rule: RuleFor; summarize?: boolean; countFetch?: boolean; chargeWs?: string | null; byPerson?: boolean; betterThan?: number; replaceHand?: boolean; refill?: boolean };
 // 원문 한 번 읽기 → 공용 기사 한 줄과 본문 블록. 요약(AI)은 기사에 요약이 없을 때만 한 번.
 async function fillArticle(db: Db, reader: FeedReader, ai: AiDeps, article: Row, nowMs: number, opts: FillOpts): Promise<string> {
@@ -542,7 +544,7 @@ async function fillArticle(db: Db, reader: FeedReader, ai: AiDeps, article: Row,
   if (opts.byPerson && needsAttachment(page)) page = await withAttachment(page, got.text, got.url, reader, opts.rule(got.url), ai.log);
   if (opts.betterThan !== undefined && !(page.blocks.state === "ok" && page.blocks.chars > opts.betterThan)) return "same";
   let sum: string | null = typeof article.summary === "string" && article.summary ? article.summary : null;
-  if (opts.summarize !== false && page.state !== "bot_check" && !sum) {
+  if (opts.summarize !== false && page.state !== "bot_check" && !sum && !fromTelegram(article)) {
     const title = ownTitle(article) || page.title;
     if (title && chargeWs) sum = await summarize(db, ai, chargeWs, title, page.body, nowMs);
   }
@@ -707,19 +709,20 @@ async function insertArticles(db: Db, rows: ArtRow[], log: FeedLog): Promise<Map
   if (!rows.length) return fresh;
   const keys = [...new Set(rows.map((r) => r.url_key))], tks = [...new Set(rows.map((r) => r.title_key).filter((t): t is string => !!t))];
   const have = new Set<string>();
-  const userKeys: string[] = [];
+  const userKeys: { key: string; origin: string }[] = [];
   // 묶음은 개수(40)와 주소 길이(IN_LIST_MAX_BYTES) 둘 다로 나눈다: 한글 제목 40개를 한 주소에 실으면 퍼센트 인코딩으로 1만 바이트를 넘어
   // 저장소 앞단이 요청을 거절했다(503 STORE_UNAVAILABLE — 비마이너, 11/03~11/06 매번).
   for (const part of inChunks(keys)) for (const r of await db.get(`app_news_articles?url_key=in.${part}&select=url_key,origin`)) {
     have.add(`u:${r.url_key}`);
-    if (r.origin === "user" && typeof r.url_key === "string") userKeys.push(r.url_key);
+    if ((r.origin === "user" || fromTelegram(r)) && typeof r.url_key === "string") userKeys.push({ key: r.url_key, origin: String(r.origin) });
   }
   // 사람이 공유로 먼저 넣은 기사(origin 'user', 넣은 사람만 봄)를 매체 수집이 다시 만나면 매체 기사로 넓힌다(모두의 목록에 — S62-22).
-  for (const k of userKeys) {
+  // 텔레그램 방 글에서 먼저 온 기사도 같다(이슈 #5430): 매체 기사로 넓혀 그 매체 칸에 보이고, 같은 기사가 두 줄이 되지 않는다.
+  for (const { key: k, origin } of userKeys) {
     const r = rows.find((x) => x.url_key === k);
     if (!r) continue;
     try {
-      await db.send("PATCH", `app_news_articles?url_key=eq.${encodeURIComponent(k)}&origin=eq.user`,
+      await db.send("PATCH", `app_news_articles?url_key=eq.${encodeURIComponent(k)}&origin=eq.${origin}`,
         { origin: "site", lane: r.lane, source_key: r.source_key ?? null, news_rank: r.news_rank ?? null, updated_at: new Date().toISOString() }, "return=minimal");
     } catch { log("shared_write_failed"); }
   }
@@ -1182,7 +1185,7 @@ async function titleBatch(db: Db, ai: AiDeps, ws: string, batch: Row[], nowMs: n
     }
   }
   // ② AI: 최근 글 가운데 제목이 아직 없거나 소개가 외국어인 줄만, aiRoom개까지(AI 월 한도면 aiRoom=0).
-  const forAi = batch.map((r, k) => ({ r, k })).filter((x) => recent(x.r, o.aiSinceMs) && ((!x.r.title_ko && !got.has(x.k + 1)) || foreignSum(x.r))).slice(0, o.aiRoom);
+  const forAi = batch.map((r, k) => ({ r, k })).filter((x) => !fromTelegram(x.r) && recent(x.r, o.aiSinceMs) && ((!x.r.title_ko && !got.has(x.k + 1)) || foreignSum(x.r))).slice(0, o.aiRoom);
   if (forAi.length) {
     const material = forAi.map((x, j) => `${j + 1}\t${x.r.title_ko || got.has(x.k + 1) ? "" : cut(oneLine(String(x.r.title)), 300)}\t${cut(oneLine(String(x.r.summary ?? "")), 400)}`).join("\n");
     const out = await askAi(ai, "news_titles", TITLES_INSTRUCTIONS, material, TITLES_SCHEMA, Math.min(12000, forAi.length * 260 + 200), 90000);
@@ -1237,7 +1240,7 @@ async function runTitles(db: Db, ai: AiDeps, nowMs: number, startMs: number, clo
   const nowIso = new Date(nowMs).toISOString();
   let done = 0, deferred = 0, calls = 0, googled = 0;
   const byArt = new Map<string, Row>();
-  const artSel = `select=id,title,title_ko,summary,created_at&order=created_at.desc&limit=1000`;
+  const artSel = `select=id,title,title_ko,summary,created_at,origin&order=created_at.desc&limit=1000`;
   const arts = [...await db.get(`app_news_articles?title_ko=is.null&${condT}&${artSel}`), ...await db.get(`app_news_articles?title_ko=not.is.null&summary=not.is.null&${cond}&${artSel}`)];
   for (const a of arts) {
     if (typeof a.id !== "string" || !UUID.test(a.id) || byArt.has(a.id) || typeof a.title !== "string" || !a.title.trim()) continue;
@@ -1245,7 +1248,7 @@ async function runTitles(db: Db, ai: AiDeps, nowMs: number, startMs: number, clo
     byArt.set(a.id, a);
   }
   // 오래된 글(최근 창 밖)은 제목만 할 일이 있을 때만(소개는 AI 몫이라 최근 글만).
-  const todo = (r: Row): boolean => !r.title_ko ? (!!google || recent(r, sinceMs)) : foreignSum(r) && recent(r, sinceMs);
+  const todo = (r: Row): boolean => fromTelegram(r) ? !r.title_ko && !!google : !r.title_ko ? (!!google || recent(r, sinceMs)) : foreignSum(r) && recent(r, sinceMs);
   const groups = [...byArt.values()].filter(todo);
   // 한 묶음 준비: 하루 상한(오늘 translated_at 줄 수)·AI 월 한도. Google이 있으면 AI 한도에 걸려도 제목은 Google로 간다.
   const plan = async (ws: string, today: number, n: number): Promise<{ take: number; aiRoom: number } | null> => {

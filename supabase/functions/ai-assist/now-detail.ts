@@ -405,7 +405,7 @@ export async function runNowInterests(kit: NowKit) {
   const items: { title: string; kind: string; source: string; actions: string }[] = [];
   const describe = (m: Record<string, number>) => Object.entries(m).map(([a, n]) => `${ACTION_KO[a]} ${n}`).join("·");
   if (postIds.length) {
-    for (const p of await readOptional(nowDeps(kit), `app_outside_articles?id=in.(${postIds.join(",")})&select=id,title,title_ko,kind,source_key&limit=${postIds.length}`, "signal_posts")) {
+    for (const p of await readOptional(nowDeps(kit), `app_outside_articles?id=in.(${postIds.join(",")})&source_key=not.like.tg-*&select=id,title,title_ko,kind,source_key&limit=${postIds.length}`, "signal_posts")) {
       items.push({ title: cut(oneLine(p.title_ko || p.title), 200), kind: String(p.kind ?? ""), source: sourceByKey(p.source_key)?.name ?? "", actions: describe(acts.get(`o:${String(p.id).toLowerCase()}`) ?? {}) });
     }
   }
@@ -419,7 +419,7 @@ export async function runNowInterests(kit: NowKit) {
   const rated = ratedIds(ratings, ws);
   const [ratedNews, ratedOutside] = await Promise.all([
     rated.news.length ? readOptional(nowDeps(kit), `app_news_articles?id=in.(${rated.news.join(",")})&select=id,title,title_ko,publisher&limit=${rated.news.length}`, "learn_news") : Promise.resolve([]),
-    rated.outside.length ? readOptional(nowDeps(kit), `app_outside_articles?id=in.(${rated.outside.join(",")})&select=id,title,title_ko,source_key&limit=${rated.outside.length}`, "learn_posts") : Promise.resolve([]),
+    rated.outside.length ? readOptional(nowDeps(kit), `app_outside_articles?id=in.(${rated.outside.join(",")})&source_key=not.like.tg-*&select=id,title,title_ko,source_key&limit=${rated.outside.length}`, "learn_posts") : Promise.resolve([]),
   ]);
   const { liked, disliked } = ratedMaterial(ratings, ratedNews, ratedOutside, ws);
   const wishes = wishMaterial(wishRows, ws);

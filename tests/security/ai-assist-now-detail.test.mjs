@@ -74,6 +74,7 @@ function harness({openai=null,usage=[],details=[],interests=[],signals=[],site=n
     if(op==='eq')return String(cell)===val;
     if(op==='gte')return cell!=null&&String(cell)>=val; if(op==='gt')return cell!=null&&String(cell)>val; if(op==='lt')return cell!=null&&String(cell)<val;
     if(op==='in')return val.slice(1,-1).split(',').includes(String(cell));
+    if(op==='not'&&val.startsWith('like.'))return cell!=null&&!String(cell).startsWith(val.slice(5).replace(/\*$/,''));
     if(op==='is')return val==='null'?cell==null:val==='true'?cell===true:cell===false;
     if(op==='ilike'){const w=val.replace(/^\*|\*$/g,'');return typeof cell==='string'&&cell.toLowerCase().includes(w.toLowerCase());}
     throw new Error('op '+op);

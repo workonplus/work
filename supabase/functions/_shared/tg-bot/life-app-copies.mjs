@@ -1,6 +1,6 @@
 // 텔레그램 봇 '생활'이 앱과 같은 규칙을 쓰려고 앱 모듈에서 글자 그대로 옮긴 사본(순수 함수, 화면·서버·AI 없음).
 // Edge 함수는 app/ 폴더를 묶어 올리지 못해 사본을 둔다. 한쪽만 고치지 않는다 — tests/tg-bot-life.test.mjs가 줄마다 앱 원문과 같은지 본다.
-// 원문: app/repeat-meal-model.mjs(음식 이름·양), app/repeat-meal-paste.mjs(영양 표 풀기), app/repeat-exercise-model.mjs(시간 풀기), app/photo-taken-model.mjs(찍은 때).
+// 원문: app/repeat-meal-model.mjs(음식 이름·양), app/repeat-meal-paste.mjs(영양 표 풀기), app/repeat-exercise-model.mjs(시간 풀기), app/repeat-steps-model.mjs(하루 걸음), app/photo-taken-model.mjs(찍은 때).
 // ---- app/repeat-meal-model.mjs ----
 export const ONE = '1인분'; // 새로 저장하는 amount 값 하나(화면에는 보이지 않는다)
 export const MEAL_ITEMS_MAX = 15, FOOD_NAME_MAX = 40, AMOUNT_MAX = 20;
@@ -300,4 +300,11 @@ function tiffTime(v, start, end) {
   const exif = ifd0.exif ? read(ifd0.exif) : {};
   return exifTimeIso(exif[0x9003], exif[0x9011]) || exifTimeIso(ifd0[0x0132]);
 }
-
+// ---- app/repeat-steps-model.mjs ----
+export const STEP_MAX = 200000;
+// 손으로 적어 둔 옛 했음 줄 → 하루 값(숫자가 없으면 null).
+export function handData(check) {
+  const v = check?.num, n = v == null || v === '' ? NaN : Number(v);
+  return Number.isFinite(n) && n >= 0 ? {steps: Math.min(STEP_MAX, Math.round(n)), edited: ['steps']} : null;
+}
+export const stepsValue = (entry, check) => entry?.data || handData(check);

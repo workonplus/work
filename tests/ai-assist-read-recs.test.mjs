@@ -28,11 +28,13 @@ function harness({features=['outside'],articles=null,outsides=[],interests=[],ra
     if(op==='is')return val==='null'?v==null:String(v)===val;
     if(op==='not.is')return val==='null'?v!=null:String(v)!==val;
     if(op==='in')return val.slice(1,-1).split(',').includes(String(v));
+    if(op==='not.in')return !val.slice(1,-1).split(',').includes(String(v));
+    if(op==='not.like')return v!=null&&!String(v).startsWith(val.replace(/\*$/,''));
     if(op==='gte')return v!=null&&String(v)>=val;
     if(op==='lt')return v!=null&&String(v)<val;
     throw new Error('op '+op);
   };
-  const one=(row,expr)=>{const m=/^(not\.is|[a-z]+)\.(.*)$/.exec(expr);return cmp(row,m[1],m[2]);};
+  const one=(row,expr)=>{const m=/^(not\.(?:is|in|like)|[a-z]+)\.(.*)$/.exec(expr);return cmp(row,m[1],m[2]);};
   const matches=(row,url)=>{for(const [k,v] of url.searchParams){
     if(['select','limit','order','on_conflict'].includes(k))continue;
     if(k==='or'){const parts=v.slice(1,-1).split(',');if(!parts.some(p=>{const [c,...rest]=p.split('.');return one(row[c],rest.join('.'));}))return false;continue;}

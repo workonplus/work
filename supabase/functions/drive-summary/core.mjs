@@ -69,7 +69,7 @@ export function escapeHtml(value) {
 //   1) '지금' 문단(app_org_key_people_briefs.now_text)이 있고 만든 지 30일 안쪽이면 그 문단
 //   2) 아니면 옛 '최근 1달 요약'(app_suborganizations.recent_month_summary)
 //   3) 옛 요약도 비면 30일 넘은 '지금' 문단(만든 날짜를 함께 보임). 둘 다 없으면 빈 글
-// brief는 이 작업공간 조직의 행만 들어온다(readData가 workspace_id로 거름 — 공유로 본 남의 조직 문단은 읽지 않음).
+// brief는 이 작업공간 조직의 행만 들어온다(DB 함수 app_org_now_summaries가 작업공간으로 거름 — 공유로 본 남의 조직 문단은 읽지 않음).
 export const ORG_NOW_FRESH_DAYS = 30;
 export function orgSummaryOf(org, brief, now) {
   const nowText = String(brief?.now_text ?? '').trim(), old = String(org?.recent_month_summary ?? '').trim();
@@ -374,9 +374,9 @@ export function createHandler({ env, fetcher = fetch, now = () => new Date(), dr
     } catch { /* A failed/partial assignment read uses the full active guidance list. */ }
     let orgBriefs = [];
     try {
-      // ORGNOW ⑤: 조직 '지금' 문단(글·만든 시각만). 이 작업공간 행만(서버 키는 RLS를 건너뛰므로 workspace_id로 직접 거름).
-      // 못 읽으면 지금처럼 옛 요약만 쓴다(사본 갱신은 멈추지 않음).
-      orgBriefs = await dbRows('app_org_key_people_briefs', { select: 'organization_id,now_text,now_at', order: 'organization_id.asc', ...scope, now_text: 'not.is.null' });
+      // ORGNOW ⑤: 조직 '지금' 문단(글·만든 시각만). 표는 서버 키에 읽기 권한이 없어(20261029014700) 이 작업공간의 세 칸만 돌려주는
+      // 읽기 전용 함수로 읽는다(20270131002000_org_now_summaries). 함수가 아직 없거나 못 읽으면 옛 요약만 쓴다(사본 갱신은 멈추지 않음).
+      orgBriefs = await dbRows('rpc/app_org_now_summaries', { select: 'organization_id,now_text,now_at', p_workspace: workspaceId, order: 'organization_id.asc' });
     } catch { orgBriefs = []; }
     return { organizationAssignees, orgBriefs, organizations, organizationUpdates, projects, workstreams, progress, milestones, taskLinks, documents, meetings };
   }

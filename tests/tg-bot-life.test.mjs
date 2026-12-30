@@ -2,11 +2,13 @@
 // DB·텔레그램·드라이브 없이 가짜 ctx로 돈다. 이름은 모두 가짜다. 기준 시각은 2026-12-24(목) 06:35 한국 시간.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { feature, deps, pickTrack, mealItems, weekText, holdFiles } from '../supabase/functions/_shared/tg-bot/features/life.mjs';
 import { parseMessage } from '../supabase/functions/_shared/tg-bot/commands.mjs';
 import { parseMealPaste as appPaste } from '../app/repeat-meal-paste.mjs';
-import { parseMealPaste, exifTakenAt, parseDuration } from '../supabase/functions/_shared/tg-bot/life-app-copies.mjs';
+import { stepsValue as appSteps } from '../app/repeat-steps-model.mjs';
+import { habitData, habitView } from '../app/habit-view.mjs';
+import { parseMealPaste, exifTakenAt, parseDuration, stepsValue } from '../supabase/functions/_shared/tg-bot/life-app-copies.mjs';
 
 const NOW = new Date('2026-12-24T06:35:00+09:00');
 const read = p => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
@@ -237,7 +239,56 @@ test('이번 주 모습: 등산 줄은 거리·횟수에 섞지 않고 따로 �
   const hike = e({ sport: 'hike', mountain: '가상산', seconds: 12000 });
   assert.equal(text([e({ sport: 'run', meters: 5200, seconds: 1700 }), hike]), '러닝 ○● 1번 · 5.2km · 등산 1번 3시간 20분');
   assert.equal(text([hike]), '러닝 ○● 등산 1번 3시간 20분');
-  assert.equal(text([]), '러닝 ○● 0번 · 0km');
+  assert.equal(text([]), '러닝 ○○ 0번 · 0km'); // '했음' 줄만 남은 날(기록을 지운 날)은 앱 카드처럼 세지 않는다
+});
+
+// 앱 카드(habit-view.mjs)와 같은 자료로 견준다: 한 습관의 이번 주 줄 글 + 앱이 계산한 값.
+const WEEK = { from: '2026-12-20', to: '2026-12-24' };
+function both(id, { checks = [], entries = [] }) {
+  const track = TRACKS.find(t => t.id === id), cs = checks.map(c => ({ track_id: id, num: null, minutes: null, memo: null, ...c })), es = entries.map(e => ({ track_id: id, kind: track.shape, ...e }));
+  const H = habitData(track, { done: new Set(cs.map(c => c.day)), checks: new Map(cs.map(c => [c.day, c])), entries: es });
+  return { H, app: habitView(track, H, '2026-12-24'), text: weekText({ ...WEEK, tracks: [track], checks: cs, entries: es }).split('\n')[1] };
+}
+
+test('걷기: 날마다 앱의 stepsValue와 같은 숫자 — 기록 줄과 손으로 적은 줄이 섞인 주, 걸음이 없는 기록 줄, 0', () => {
+  const checks = [{ day: '2026-12-20', num: 3000 }, { day: '2026-12-21' }, { day: '2026-12-22', num: 9999 }, { day: '2026-12-23', num: 700 }, { day: '2026-12-24' }];
+  const entries = [{ day: '2026-12-21', data: { steps: 8000, app: '가짜 헬스' } }, { day: '2026-12-22', data: { steps: 4000 } }, { day: '2026-12-23', data: { m: 500 } }, { day: '2026-12-24', data: { steps: 1000 } }];
+  const { H, text } = both(T.walk, { checks, entries });
+  assert.deepEqual(H.STEPS, { '2026-12-20': 3000, '2026-12-21': 8000, '2026-12-22': 4000, '2026-12-24': 1000 }); // 앱: 기록 줄이 먼저, 걸음 없는 기록 줄은 빈 날
+  assert.equal(text, '걷기 ●●●○● 4일 · 평균 4,000보');
+  assert.equal(both(T.walk, { checks: [{ day: '2026-12-20', num: 0 }, { day: '2026-12-21', num: 100 }] }).text, '걷기 ●●○○○ 2일 · 평균 50보');
+  assert.equal(both(T.walk, { checks: [{ day: '2026-12-20' }] }).text, '걷기 ○○○○○ 기록 없음'); // 동그라미만 차고 글은 '기록 없음'인 모양이 없다
+  for (const [e, c] of [[entries[0], checks[1]], [undefined, checks[0]], [entries[2], checks[3]], [undefined, checks[1]], [undefined, { num: '' }], [undefined, { num: 999999 }]]) assert.deepEqual(stepsValue(e, c), appSteps(e, c));
+});
+
+test('숫자를 적는 습관(했다·안 했다): 했음 줄의 숫자로, 숫자 없는 날은 평균에서 뺀다', () => {
+  const read = { id: T.read, name: '독서', shape: 'check', cadence: 'daily', fields: { number_unit: '쪽' } };
+  const checks = [{ track_id: T.read, day: '2026-12-20', num: 10 }, { track_id: T.read, day: '2026-12-21', num: 30 }, { track_id: T.read, day: '2026-12-22', num: null }];
+  assert.equal(weekText({ ...WEEK, tracks: [read], checks, entries: [] }).split('\n')[1], '독서 ●●●○○ 2일 · 평균 20쪽');
+});
+
+test('달리기: 동그라미와 번 수가 앱 카드와 같다 — 기록을 지워 했음 줄만 남은 날은 빼고, 하루 두 번은 한 번', () => {
+  const run = (day, meters) => ({ day, data: { sport: 'run', meters, seconds: 1500 } });
+  const left = both(T.run, { checks: [{ day: '2026-12-21' }, { day: '2026-12-23' }], entries: [run('2026-12-23', 5000)] });
+  assert.equal(left.text, '러닝 ○○○●○ 1번 · 5km');
+  assert.match(left.app.verdict, /이번 주.*?aria-label="1\/2".*?5km/);
+  const twice = both(T.run, { checks: [{ day: '2026-12-23' }], entries: [run('2026-12-23', 5000), run('2026-12-23', 3000)] });
+  assert.equal(twice.text, '러닝 ○○○●○ 1번 · 8km');
+  assert.match(twice.app.verdict, /이번 주.*?aria-label="1\/2".*?8km/);
+});
+
+test('식사: 기록을 지워 했음 줄만 남은 날은 동그라미도 비운다(앱 카드와 같다)', () => {
+  const r = both(T.meal, { checks: [{ day: '2026-12-21' }, { day: '2026-12-22' }], entries: [{ day: '2026-12-22', data: { slot: 'lunch', items: [{ name: '가짜덮밥', kcal: 600 }] } }] });
+  assert.deepEqual(Object.keys(r.H.MEAL), ['2026-12-22']);
+  assert.equal(r.text, '식사 ○○●○○ 적은 날 1일 · 하루 평균 600kcal');
+});
+
+test('DB 파일(정적): 습관 읽기의 기록 줄 종류 = 표가 받는 종류 전부(새 종류가 생기면 여기서 걸린다)', () => {
+  const list = (file, re) => [...read(`supabase/migrations/${file}`).match(re)[1].matchAll(/'([a-z]+)'/g)].map(m => m[1]).sort();
+  const dir = new URL('../supabase/migrations/', import.meta.url), files = readdirSync(dir).filter(f => f.endsWith('.sql')).sort();
+  const last = re => files.filter(f => re.test(read(`supabase/migrations/${f}`))).at(-1);
+  const allowed = /check \(kind in \(('sets'[^)]*)\)\)/, given = /create or replace function private\.app_mcp_w_tgb_habits_week[\s\S]*?and e\.kind in \(([^)]*)\)/;
+  assert.deepEqual(list(last(given), given), list(last(allowed), allowed));
 });
 
 // ───────── 식물 ─────────
@@ -333,7 +384,7 @@ test('단추 자료: 사진이 많아도 2 KB 안쪽(넘는 장수는 알린다)
 // ───────── 앱과 같은 규칙 ─────────
 
 test('사본: life-app-copies.mjs의 모든 줄이 앱 원문에 글자 그대로 있다', () => {
-  const app = ['app/repeat-meal-model.mjs', 'app/repeat-meal-paste.mjs', 'app/repeat-exercise-model.mjs', 'app/photo-taken-model.mjs'].map(read).join('\n').split('\n');
+  const app = ['app/repeat-meal-model.mjs', 'app/repeat-meal-paste.mjs', 'app/repeat-exercise-model.mjs', 'app/repeat-steps-model.mjs', 'app/photo-taken-model.mjs'].map(read).join('\n').split('\n');
   const have = new Set(app);
   const lines = read('supabase/functions/_shared/tg-bot/life-app-copies.mjs').split('\n').filter(l => l && !l.startsWith('// ----') );
   const mine = lines.slice(3); // 머리글 3줄
