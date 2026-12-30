@@ -17,7 +17,9 @@ import { claimDownload, releaseDownload } from './download-once.mjs';
 import { gatherCandidates, gatherFolders, gatherIntoNewRoot, GatherError, parseGatherRequest, renameCandidates } from '../_shared/gather-folders.mjs';
 // S69-20 ③④⑤·S70-76: 자료실 앱 폴더 = 드라이브 폴더(늘 같게 'auto' 하나 — 옮길 때마다 화면이 부름). 규칙은 library-mirror.mjs 한 곳.
 // S70-76: [드라이브 폴더 맞추기]('align')·[드라이브와 맞는지 보기](drive-check)는 일회용이 되어 지웠다(AGENTS.md 4절).
-import { DriveFail, MIRROR_BUDGET_MS, mirrorLibrary, parseMirrorBody } from '../_shared/library-mirror.mjs';
+import { appPlaced, DriveFail, MIRROR_BUDGET_MS, mirrorLibrary, parseMirrorBody } from '../_shared/library-mirror.mjs';
+// LIBTWO ②(이슈 #5477): 업무 자료에 아직 반영하지 않은 드라이브의 바뀐 것(읽기만 — 자리를 앞으로 옮기는 것은 library-files뿐).
+import { ChangesFail, parseDriveState, readChanges } from '../_shared/drive-changes.mjs';
 const SB=Deno.env.get('SUPABASE_URL')!;const SERVICE=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;const admin=createClient(SB,SERVICE,{auth:{persistSession:false}});
 const cors={'Access-Control-Allow-Headers':'authorization, x-client-info, apikey, content-type','Access-Control-Allow-Methods':'GET, POST, OPTIONS'};const json=(d:unknown,s=200)=>new Response(JSON.stringify(d),{status:s,headers:{...cors,'Content-Type':'application/json; charset=utf-8'}});
 // SEC-정리묶음: Google·AI 쪽 오류 원문은 서버 로그에만 남기고, 응답에는 우리 글(단계)만 싣는다.
@@ -125,6 +127,23 @@ function libraryDb(auth:string,own:string){
 // POST ?action=drive-mirror {mode:'auto'} → 숫자만 {ok,state,folders_made,folders_fixed,files_moved,cant,pending,left,more,stopped,stage}.
 // 작업공간은 로그인 owner 작업공간, 드라이브 연결도 그 작업공간 것만. 연결이 없거나 DB 칸이 아직 없으면(적용 전) ok:false + code(화면은 조용히 넘어감).
 // 밀린 것은 서버 DB(자료실 폴더·연결 줄)와 드라이브의 차이로 부를 때마다 다시 계산한다(따로 표를 두지 않음 — 같은 상태를 두 곳에 두지 않는다).
+// LIBTWO ②: 드라이브 쪽을 고치기 직전에만 부른다(library-mirror pendingDrive). 칸이 없거나(DB 적용 전) 자리가 비었거나 구글이 자리를 더 안 받으면 null = 전처럼.
+//   서버 키로는 로그인한 본인 owner 작업공간의 설정 행 한 칸만 읽는다.
+function pendingChanges(own:string,token:string){
+  return async()=>{
+    const {data,error}=await admin.from('app_drive_settings').select('library_drive_state').eq('workspace_id',own).maybeSingle();
+    if(error){if(error.code==='42703'||error.code==='PGRST204')return null;throw new Error('state read')}
+    const state=parseDriveState(data?.library_drive_state),cursor=state.cursor;
+    if(!cursor)return null;
+    const get=async(url:string)=>{const r=await fetch(url,{headers:{Authorization:`Bearer ${token}`},signal:AbortSignal.timeout(15000)});return {status:r.status,data:await r.json().catch(()=>null)}};
+    try{
+      const got=await readChanges(get,cursor,{fields:'id,parents,trashed,appProperties'});
+      if(!got.done)throw new Error('changes not finished');
+      // 한 번에 많이 지워져 사람을 기다리는 폴더도 '아직 반영하지 않은 것'이다(맞추기가 드라이브 휴지통에서 도로 꺼내지 않게).
+      return new Map([...state.gone.folders.map((id:string)=>[id,{at:null,trashed:true,placed:false}]),...got.list.map((c:any)=>[c.id,{at:c.at,trashed:c.gone||c.file?.trashed===true,placed:appPlaced(c.file)}])] as any);
+    }catch(e){if(e instanceof ChangesFail&&e.reset)return null;throw e}
+  };
+}
 async function driveMirrorOf(userId:string,auth:string,mode:'auto'){
   const own=await callerOwnerWorkspace(admin,userId);
   if(!own)return json({error:'워크스페이스 소유자 권한이 필요합니다.'},403);
@@ -133,7 +152,7 @@ async function driveMirrorOf(userId:string,auth:string,mode:'auto'){
   if(!s?.library_folder_id)return json({ok:true,state:'none'});
   let token='';
   try{token=await workspaceDriveToken(admin,own,{fetch})}catch{return json({ok:false,code:'drive_not_connected',stage:'token'})}
-  const db=libraryDb(auth,own);
+  const db={...libraryDb(auth,own),pending:pendingChanges(own,token)};
   try{
     // 요청 #4954 11: 드라이브 목록이 잘린 부름은 기록 한 줄(낱말만) — 옮길 것이 없어 아래 줄이 안 남는 때에도 흔적이 남는다.
     const r=await mirrorLibrary({libraryId:s.library_folder_id,db,drive:mirrorDrive(token),budgetMs:MIRROR_BUDGET_MS,log:(code:string)=>console.error('workspace-drive mirror',{code})});
