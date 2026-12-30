@@ -36,7 +36,7 @@ for (const [label, ...size] of SIZES) test.describe(label, () => {
   test('한국사: 하루치를 끝까지 하고, 진도는 서버에 남아 새로 고침 뒤에도 그대로', async ({ page }) => {
     const { s, row, errors } = await open(page, size);
     await expect.poll(() => view(page)).toBe('study');
-    await expect(st(page).locator('[data-st-tab]')).toHaveText(['한국사', '영어 말하기']);
+    await expect(st(page).locator('[data-st-tab]')).toHaveText(['한국사', 'NCS', '영어 말하기']);
     await expect(st(page).locator('[data-st-go]')).toHaveText('오늘 공부 시작');
     expect(await overflow(page)).toBeLessThanOrEqual(1);
     await st(page).locator('[data-st-go]').click();

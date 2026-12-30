@@ -1,5 +1,5 @@
 // STUDY-TAB(설계 docs/design/study-tab.md): 생활 › 공부의 셈만 하는 순수 모듈(화면·서버 호출 없음).
-// 한국사 진도 한 줄(body)의 모양: {done:{일차:{d,ok,all}}, box:{문항:{b,d,w}}, qs:{문제번호:[맞음,푼횟수]}, cur:하던 공부|null, mocks:[{d,p}], exam:'YYYY-MM-DD'}
+// 한국사·직업기초능력(NCS) 진도 한 줄(body)의 모양은 같다: {done:{일차:{d,ok,all}}, box:{문항:{b,d,w}}, qs:{문제번호:[맞음,푼횟수]}, cur:하던 공부|null, mocks:[{d,p}], exam:'YYYY-MM-DD'}
 export const DAY_MS = 864e5;
 export const dayNo = key => { const [y, m, d] = String(key).split('-').map(Number); return Math.round(Date.UTC(y, m - 1, d) / DAY_MS); };
 export const isDay = v => /^\d{4}-\d{2}-\d{2}$/.test(v || '') && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
@@ -7,7 +7,15 @@ export const isDay = v => /^\d{4}-\d{2}-\d{2}$/.test(v || '') && new Date(`${v}T
 export const GAP = Object.freeze([1, 3, 7, 14, 30]);
 export const REVIEW_MAX = 10, DRILL_MAX = 20, MOCK_COUNT = 25, MOCK_MIN = 40, PASS = 70, LAST_DAYS = 12;
 export const ERAS = Object.freeze([['선사 ~ 남북국', 30, 5], ['고려', 55, 4], ['조선 전기', 75, 3], ['조선 후기', 100, 4], ['개항기', 120, 4], ['일제 강점기', 138, 3], ['현대', 150, 2]].map(Object.freeze));
-export const eraOf = n => ERAS.find(e => n <= e[1])?.[0] || '';
+// 문항 번호 → 어느 묶음(시대·영역). 묶음 = [이름, 끝 번호, 모의에 나오는 수].
+export const partOf = (n, parts) => parts.find(e => n <= e[1])?.[0] || '';
+export const eraOf = n => partOf(n, ERAS);
+// 직업기초능력(NCS): 한 문제 목표 60초, 하루에 한 유형 많아야 8문제. 모의는 세 영역 10문항씩 30분, 열 영역 4문항씩 45분.
+export const NCS_GOAL = 60, NCS_DAY = 8;
+export const AREAS = Object.freeze([['의사소통', 40, 10], ['수리', 90, 10], ['문제해결', 140, 10], ['자원관리', 148, 0], ['조직이해', 156, 0], ['정보', 164, 0], ['기술', 172, 0], ['자기계발', 180, 0], ['대인관계', 188, 0], ['직업윤리', 196, 0]].map(Object.freeze));
+export const NCS_MOCKS = Object.freeze([{k: 3, name: '세 영역 30문항', min: 30, parts: AREAS}, {k: 10, name: '열 영역 40문항', min: 45, parts: AREAS.map(([a, to]) => [a, to, 4])}].map(Object.freeze));
+export const areaOf = n => partOf(n, AREAS);
+export const clockText = n => `${Math.floor(n / 60)}:${String(Math.floor(n % 60)).padStart(2, '0')}`;
 const plain = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 export const cleanState = v => { const s = plain(v); return {done: plain(s.done), box: plain(s.box), qs: plain(s.qs), cur: s.cur && typeof s.cur === 'object' ? s.cur : null, mocks: Array.isArray(s.mocks) ? s.mocks.slice(-20) : [], exam: isDay(s.exam) ? s.exam : ''}; };
 
@@ -19,12 +27,14 @@ export function mark(s, id, ok, today) {
 }
 export const due = (s, today) => Object.entries(s.box).filter(([, v]) => v.d <= today).sort((a, b) => a[1].b - b[1].b || b[1].w - a[1].w || a[1].d - b[1].d || (a[0] < b[0] ? -1 : 1)).map(x => x[0]);
 export const nextLesson = (s, count) => { for (let i = 0; i < count; i++) if (!s.done[i]) return i; return -1; };
+/** 안 해 본 것부터, 다 했으면 한 지 가장 오래된 것. */
+export const nextTopic = (s, count) => { const n = nextLesson(s, count); if (n >= 0) return n; let at = 0; for (let i = 1; i < count; i++) if (s.done[i].d < s.done[at].d) at = i; return at; };
 export const learned = (s, lessons) => lessons.flatMap((c, i) => (s.done[i] ? c.q : []));
 /** 섞기. rnd를 주면 시험에서 같은 차례가 나온다. */
 export function shuffle(list, rnd = Math.random) { const a = [...list]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 export const least = (s, ids, rnd) => shuffle(ids, rnd).sort((a, b) => (s.qs[a]?.[1] || 0) - (s.qs[b]?.[1] || 0));
-/** 모의 25문제: 시대마다 정한 수만큼, 덜 푼 문제부터. */
-export function mockSet(s, rnd) { let from = 0; return ERAS.flatMap(([, to, count]) => { const ids = Array.from({length: to - from}, (_, i) => from + 1 + i); from = to; return least(s, ids, rnd).slice(0, count); }).sort((a, b) => a - b); }
+/** 모의: 묶음(시대·영역)마다 정한 수만큼, 덜 푼 문제부터. */
+export function mockSet(s, rnd, parts = ERAS) { let from = 0; return parts.flatMap(([, to, count]) => { const ids = Array.from({length: to - from}, (_, i) => from + 1 + i); from = to; return least(s, ids, rnd).slice(0, count); }).sort((a, b) => a - b); }
 /** 남은 날에 견준 하루 분량 한 줄. */
 export function paceLine(left, exam, today) {
   if (!left) return '과정을 다 마쳤어요. 이제 복습과 모의로 굳히면 돼요.';

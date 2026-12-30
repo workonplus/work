@@ -55,6 +55,8 @@
 .st-table table{ width:100%; margin:6px 0 12px; border-collapse:collapse; }
 .st-table :is(th,td){ padding:5px 7px; overflow-wrap:break-word; text-align:left; vertical-align:top; border:var(--ds-line-width) solid var(--kptu-border); }
 
+.st-table .is-num{ text-align:right; font-variant-numeric:tabular-nums; }
+
 /* 말하기 */
 .st-stage{ --st-rec:var(--kptu-danger); display:flex; flex-direction:column; gap:12px; min-height:60dvh; }
 .st-stage-body{ flex:1 1 auto; }

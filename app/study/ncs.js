@@ -1,0 +1,80 @@
+// STUDY-TAB 직업기초능력(NCS)(설계 docs/design/study-tab.md 2-1절): 하루치 = 복습 → 유형 하나의 푸는 법 → 그 유형 문제. 영역 골라 풀기·모의 둘.
+// 푸는 틀·진도 모양·복습 간격은 한국사와 같다(quiz.js·study-model.mjs). 어디서 멈췄는지(cur)도 진도라 다른 기기에서 이어 한다.
+import {el, button, bar, foot, asker, grid} from './dom.js';
+import {makeQuiz} from './quiz.js';
+import {LESSONS, QUESTIONS} from './ncs-items.mjs';
+import {AREAS, NCS_GOAL, NCS_DAY, NCS_MOCKS, REVIEW_MAX, DRILL_MAX, areaOf, due, nextLesson, nextTopic, least, mockSet, paceLine, examLine, dayNo, clockText} from '../study-model.mjs';
+import {askDate} from '../ask-pick.js';
+
+const Q = new Map(QUESTIONS.map(q => [q[0], q])), no = id => Number(id.slice(1)), known = id => id[0] === 'q' && Q.has(no(id));
+const kindOf = new Map(LESSONS.flatMap(c => c.q.map(n => [n, c.t]))), idsOf = area => QUESTIONS.map(q => q[0]).filter(n => areaOf(n) === area);
+const STEPS = [['rev', '복습'], ['read', '푸는 법'], ['q', '문제']], NAME = '직업기초능력(NCS)';
+const tableText = t => (t ? `${t.n || ''}\n${[t.h, ...t.r].map(r => r.join(' | ')).join('\n')}\n` : '');
+const EASY = '왜 이 답인지 모르겠어요. 푸는 차례를 아주 쉽게 하나씩 설명하고, 다음에 더 빨리 푸는 요령도 하나 알려 주세요.';
+/** 문제의 자료: 글과 표. 둘 다 없을 수 있다. */
+const material = (text, table) => [text && el('div', {class: 'st-src', textContent: text}), table && grid(table)];
+
+function spec(id) {
+  const [n, text, q, opts, a, why, table] = Q.get(no(id)), answer = opts[a - 1];
+  return {body: [material(text, table), el('p', {class: 'st-q', textContent: q})], options: opts.map((t, i) => [t, i + 1 === a]), answer, why, label: `${areaOf(n)} · ${kindOf.get(n)}`,
+    about: `과목: ${NAME} ${areaOf(n)} · ${kindOf.get(n)}\n${text}\n${tableText(table)}${q}\n${opts.join('\n')}\n정답: ${answer}\n해설: ${why}`};
+}
+
+export function mountNcs(host, {box, today, askStudy, onRun}) {
+  const s = () => box.value, quiz = makeQuiz(host, {box, today, askStudy, onRun, home: () => home(), spec, goal: NCS_GOAL, easy: EASY}), {show, begin, stop, quit, head: headOf, item, drill, day} = quiz;
+
+  // ---------- 하루치 ----------
+  function start(i) {
+    const cur = {i, s: 0, n: 0, ok: 0, all: 0, sec: 0, rev: due(s(), day()).filter(known).slice(0, REVIEW_MAX), qs: least(s(), LESSONS[i].q).slice(0, NCS_DAY).sort((a, b) => a - b).map(n => `q${n}`)};
+    box.change(v => { v.cur = structuredClone(cur); }, {now: true}); go();
+  }
+  function go() { begin(); step(); }
+  function step() {
+    const u = s().cur, c = u && LESSONS[u.i]; if (!c) return quit();
+    const at = STEPS[u.s]; if (!at) return done();
+    const list = {rev: u.rev, q: u.qs}[at[0]], total = list ? list.length : 1;
+    const forward = () => { box.change(v => { v.cur.s++; v.cur.n = 0; }, {now: true}); step(); };
+    if (list && u.n >= total) return forward();
+    const head = headOf(`${u.i + 1}일차 · ${at[1]}${list ? ` ${u.n + 1}/${total}` : ''}`, (u.s + u.n / total) / STEPS.length);
+    if (list) return item(list[u.n], head, (ok, sec) => { box.change(v => { const w = v.cur; if (at[0] === 'q') { w.all++; w.sec += sec; if (ok) w.ok++; } w.n++; }); step(); });
+    const {x} = c;
+    show(head, el('p', {class: 'st-dim', textContent: c.e}), el('h3', {class: 'st-title', textContent: c.t}), el('ol', {class: 'st-ul'}, c.s.map(t => el('li', {textContent: t}))),
+      el('h4', {textContent: '보기 문제'}), material(x.s, x.tb), el('p', {class: 'st-q', textContent: x.q}), el('p', {}, el('b', {textContent: `답: ${x.a}`})), el('p', {textContent: x.w}),
+      asker(`과목: ${NAME} ${c.e} · ${c.t}\n${c.s.join('\n')}\n보기 문제\n${x.s}\n${tableText(x.tb)}${x.q}\n답: ${x.a}\n${x.w}`, askStudy, EASY), foot('문제 풀기', forward));
+  }
+  function done() {
+    const u = structuredClone(s().cur), now = day(); box.change(v => { v.done[u.i] = {d: now, ok: u.ok, all: u.all}; v.cur = null; }, {now: true});
+    const miss = u.qs.filter(id => s().box[id]?.b === 0);
+    show(el('h3', {class: 'st-title', textContent: `${u.i + 1}일차 끝 · ${LESSONS[u.i].t}`}), el('p', {textContent: `${u.all}문제 가운데 ${u.ok}개를 맞혔고, 한 문제에 평균 ${clockText(u.sec / Math.max(1, u.all))} 걸렸어요.${miss.length ? ` 틀린 ${miss.length}개는 내일 복습에 다시 나와요.` : ''}`}),
+      miss.length > 0 && el('ul', {class: 'st-ul'}, miss.map(id => el('li', {textContent: Q.get(no(id))[5]}))), foot('처음으로', quit));
+  }
+
+  // ---------- 모의 ----------
+  const mock = m => quiz.mock({ids: mockSet(s(), undefined, m.parts).map(n => `q${n}`), minutes: m.min, extra: {k: m.k}, result: ({ids, right, spent}) => {
+    const line = (name, list) => [name, `${list.filter(right).length}/${list.length}`, clockText(list.reduce((t, id) => t + spent(id), 0))];
+    return grid({h: ['영역', '맞은 수', '걸린 시간'], r: [...AREAS.map(([a]) => [a, ids.filter(id => areaOf(no(id)) === a)]).filter(x => x[1].length).map(x => line(...x)), line('모두', ids)]});
+  }});
+
+  // ---------- 처음 화면 ----------
+  function home() {
+    const v = s(), now = day(), n = nextTopic(v, LESSONS.length), all = nextLesson(v, LESSONS.length) < 0, left = LESSONS.filter((_, i) => !v.done[i]).length, wait = due(v, now).filter(known), cur = v.cur && LESSONS[v.cur.i] ? v.cur : null;
+    const todayDone = Object.values(v.done).some(x => x.d === now), next = LESSONS[n];
+    const main = cur ? [el('p', {}, el('b', {textContent: `${cur.i + 1}일차 · ${LESSONS[cur.i].t}`}), el('span', {class: 'st-dim', textContent: ' 하다 멈춤'})), button('이어서 하기', 'primary', go, {'data-st-go': ''})]
+      : [el('p', {}, el('b', {textContent: `${n + 1}일차 · ${next.e} · ${next.t}`}), el('span', {class: 'st-dim is-block', textContent: `${wait.length ? `복습 ${Math.min(REVIEW_MAX, wait.length)}개 → ` : ''}푸는 법 → 문제 ${Math.min(NCS_DAY, next.q.length)}개`})), button(todayDone ? '하나 더 하기' : '오늘 공부 시작', todayDone ? 'secondary' : 'primary', () => start(n), {'data-st-go': ''})];
+    const date = button(v.exam ? examLine(v.exam, now) : '시험일 정하기', 'row-act', async () => { const got = await askDate(date, {text: `${NAME} 시험일`, value: v.exam || ''}); if (got) { box.change(b => { b.exam = got; }, {now: true}); home(); } }, {'data-st-exam': ''});
+    const marks = m => v.mocks.filter(x => x.k === m.k).slice(-6).map(x => `${x.p}점`).join(' → ');
+    show(el('div', {class: 'st-card'}, main, bar(1 - left / LESSONS.length), el('div', {class: 'st-line'}, el('span', {class: 'st-dim', textContent: all ? '유형을 모두 한 번씩 했어요. 오래된 것부터 다시 해요.' : paceLine(left, v.exam, now)}), date)),
+      el('div', {class: 'st-row'}, wait.length > 0 && button(`복습만 ${Math.min(DRILL_MAX, wait.length)}개`, 'secondary', () => drill('복습', wait.slice(0, DRILL_MAX))), NCS_MOCKS.map(m => button(`모의 ${m.name} (${m.min}분)`, 'secondary', () => mock(m), {'data-st-mock': String(m.k)}))),
+      NCS_MOCKS.map(m => marks(m) && el('p', {class: 'st-dim', textContent: `${m.name}: ${marks(m)}`})),
+      el('h4', {}, '영역별 풀기', el('span', {class: 'st-dim', textContent: ' 10문제까지'})),
+      el('div', {class: 'st-row'}, AREAS.map(([a]) => button(a, 'secondary', () => drill(a, least(s(), idsOf(a)).slice(0, 10).map(x => `q${x}`)), {'data-st-area': a}))),
+      el('h4', {textContent: '유형'}),
+      AREAS.map(([area]) => {
+        const rows = LESSONS.map((c, i) => [c, i]).filter(x => x[0].e === area), fin = rows.filter(x => v.done[x[1]]).length; let a = 0, b = 0; for (const k in v.qs) if (areaOf(Number(k)) === area) { a += v.qs[k][0]; b += v.qs[k][1]; }
+        return el('details', {class: 'st-fold', open: next.e === area}, el('summary', {}, area, el('span', {class: 'st-dim', textContent: ` ${fin}/${rows.length}${b ? ` · 정답률 ${Math.round(a / b * 100)}%` : ''}`})),
+          rows.map(([c, i]) => el('button', {type: 'button', class: 'st-lesson', onclick: () => (cur?.i === i ? go() : start(i))}, el('span', {class: `st-num${v.done[i] ? ' is-done' : ''}`, textContent: String(i + 1)}), el('span', {class: 'st-grow', textContent: c.t}), el('span', {class: 'st-dim', textContent: v.done[i] ? `${v.done[i].ok}/${v.done[i].all}` : ''}))));
+      }),
+      el('p', {class: 'st-dim', textContent: '문제는 실제 기출이 아니라 새로 쓴 거예요.'}));
+  }
+  return {home, stop, leaveText: quiz.leaveText};
+}

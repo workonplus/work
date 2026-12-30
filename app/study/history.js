@@ -1,8 +1,9 @@
 // STUDY-TAB 한국사(설계 docs/design/study-tab.md 2절): 하루치 = 복습 → 이야기 → 확인 → 문제 → 순서. 섞어 풀기·모의 25문제·요약 노트.
 // 진도는 box(study-data.js stateBox)로만 고친다. 어디서 멈췄는지(cur)도 진도라 다른 기기에서 이어 한다.
-import {el, button, bar, runHead, foot, asker} from './dom.js';
+import {el, button, bar, foot, asker} from './dom.js';
+import {makeQuiz} from './quiz.js';
 import {LESSONS, QUESTIONS, YEARS, NOTES} from './history-items.mjs';
-import {ERAS, REVIEW_MAX, DRILL_MAX, MOCK_MIN, PASS, eraOf, mark, due, nextLesson, learned, least, mockSet, shuffle, paceLine, examLine, dayNo} from '../study-model.mjs';
+import {ERAS, REVIEW_MAX, DRILL_MAX, MOCK_MIN, PASS, eraOf, due, nextLesson, learned, least, mockSet, shuffle, paceLine, examLine, dayNo} from '../study-model.mjs';
 import {askDate} from '../ask-pick.js';
 
 const Q = new Map(QUESTIONS.map(q => [q[0], q])), year = n => YEARS[n - 1];
@@ -13,32 +14,16 @@ const known = id => (id[0] === 'q' ? Q.has(Number(id.slice(1))) : !!cardOf(id).p
 const source = q => el('div', {class: 'st-src', textContent: q[1].replace(/\*\*/g, '')});
 
 export function mountHistory(host, {box, today, askStudy, onRun}) {
-  let clock = 0, run = 0;
-  const s = () => box.value, day = () => dayNo(today());
-  const show = (...kids) => { host.replaceChildren(...kids.flat(3).filter(Boolean)); host.closest('.st')?.scrollIntoView({block: 'start'}); };
-  const begin = () => { run++; onRun(true); }, quit = () => { stop(); onRun(false); home(); };
-  function stop() { run++; clearInterval(clock); clock = 0; void box.flush(); }
+  const s = () => box.value, quiz = makeQuiz(host, {box, today, askStudy, onRun, home: () => home(), spec}), {show, begin, stop, quit, head: headOf, item, drill, day} = quiz;
 
-  // ---------- 한 문항 ----------
-  function item(id, head, next) {
-    let options, answer, why, body, about;
+  // ---------- 한 문항(문제 q · 단서 카드 k) ----------
+  function spec(id) {
     if (id[0] === 'q') {
-      const q = Q.get(Number(id.slice(1))); answer = q[3][q[4] - 1]; why = q[5]; options = q[3].map((t, i) => [t, i + 1 === q[4]]);
-      body = [source(q), el('p', {class: 'st-q', textContent: q[2]})]; about = `${q[1]}\n${q[2]}\n${q[3].join('\n')}\n정답: ${answer}\n해설: ${why}`;
-    } else {
-      const {lesson, pair} = cardOf(id); answer = pair[1]; why = `${pair[0]} → ${answer}`;
-      options = shuffle([answer, ...shuffle(uniq(lesson.k.map(x => x[1]).filter(x => x !== answer))).slice(0, 3)]).map(t => [t, t === answer]);
-      body = [el('p', {class: 'st-dim', textContent: lesson.t}), el('p', {class: 'st-q', textContent: pair[0]})]; about = `${lesson.t}\n${lesson.s.join('\n')}\n${why}`;
+      const q = Q.get(Number(id.slice(1))), answer = q[3][q[4] - 1];
+      return {body: [source(q), el('p', {class: 'st-q', textContent: q[2]})], options: q[3].map((t, i) => [t, i + 1 === q[4]]), answer, why: q[5], label: eraOf(q[0]), about: `${q[1]}\n${q[2]}\n${q[3].join('\n')}\n정답: ${answer}\n해설: ${q[5]}`};
     }
-    const after = el('div'), skip = button('모르겠어요', 'secondary', () => finish(null, false));
-    const picks = options.map(([t, right]) => button(t, 'st-opt', () => finish(t, right)));
-    function finish(text, ok) {
-      picks.forEach((b, i) => { b.disabled = true; if (options[i][1]) b.classList.add('is-right'); else if (options[i][0] === text) b.classList.add('is-wrong'); }); skip.hidden = true;
-      const now = day(); box.change(v => mark(v, id, ok, now));
-      after.append(el('div', {class: 'st-why', role: 'status'}, el('b', {textContent: ok ? '맞았어요' : `정답: ${answer}`}), el('p', {textContent: why})), asker(about, askStudy), foot('다음', () => next(ok)));
-      after.querySelector('[data-st-next]').focus({preventScroll: true}); if (!ok) after.scrollIntoView({block: 'nearest'});
-    }
-    show(head, body, picks, skip, after);
+    const {lesson, pair} = cardOf(id), answer = pair[1], why = `${pair[0]} → ${answer}`;
+    return {body: [el('p', {class: 'st-dim', textContent: lesson.t}), el('p', {class: 'st-q', textContent: pair[0]})], options: shuffle([answer, ...shuffle(uniq(lesson.k.map(x => x[1]).filter(x => x !== answer))).slice(0, 3)]).map(t => [t, t === answer]), answer, why, label: lesson.t, about: `${lesson.t}\n${lesson.s.join('\n')}\n${why}`};
   }
 
   // ---------- 하루치 ----------
@@ -54,7 +39,7 @@ export function mountHistory(host, {box, today, askStudy, onRun}) {
     const list = {rev: u.rev, card: u.cards, q: u.qs}[at[0]], total = list ? list.length : 1;
     const forward = () => { box.change(v => { v.cur.s++; v.cur.n = 0; }, {now: true}); step(); };
     if (list && u.n >= total) return forward();
-    const head = runHead(`${u.i + 1}일차 · ${at[1]}${list ? ` ${u.n + 1}/${total}` : ''}`, (u.s + u.n / total) / STEPS.length, quit);
+    const head = headOf(`${u.i + 1}일차 · ${at[1]}${list ? ` ${u.n + 1}/${total}` : ''}`, (u.s + u.n / total) / STEPS.length);
     if (list) return item(list[u.n], head, ok => { const id = list[u.n]; box.change(v => {
       const w = v.cur; if (at[0] !== 'rev') { w.all++; if (ok) w.ok++; }
       if (at[0] === 'card' && !ok && !w.again.includes(id)) { w.again.push(id); w.cards.push(id); } // 틀린 카드는 그 자리에서 한 번 더
@@ -89,33 +74,8 @@ export function mountHistory(host, {box, today, askStudy, onRun}) {
       miss.length > 0 && el('ul', {class: 'st-ul'}, miss.map(id => { if (id[0] === 'q') return el('li', {textContent: Q.get(Number(id.slice(1)))[5]}); const {pair} = cardOf(id); return el('li', {textContent: `${pair[0]} → ${pair[1]}`}); })), foot('처음으로', quit));
   }
 
-  // ---------- 복습·섞어 풀기·모의 ----------
-  function drill(name, ids) {
-    begin(); let n = 0, ok = 0;
-    const next = () => (n >= ids.length ? show(el('h3', {class: 'st-title', textContent: `${name} 끝`}), el('p', {textContent: `${ids.length}개 가운데 ${ok}개를 맞혔어요.`}), foot('처음으로', quit))
-      : item(ids[n], runHead(`${name} ${n + 1}/${ids.length}`, n / ids.length, quit), r => { n++; if (r) ok++; next(); }));
-    next();
-  }
-  function mock() {
-    begin(); const mine = run, ids = mockSet(s()), pick = new Map(), end = Date.now() + MOCK_MIN * 6e4, left = el('b', {class: 'st-num'}); let n = 0;
-    const tick = () => { if (mine !== run) return; const r = Math.max(0, Math.round((end - Date.now()) / 1000)); left.textContent = `${Math.floor(r / 60)}:${String(r % 60).padStart(2, '0')}`; if (!r) grade(); };
-    clock = setInterval(tick, 500);
-    function draw() {
-      const q = Q.get(ids[n]), picks = q[3].map((t, i) => button(t, `st-opt${pick.get(q[0]) === i + 1 ? ' is-on' : ''}`, () => { pick.set(q[0], i + 1); picks.forEach((b, j) => b.classList.toggle('is-on', j === i)); }));
-      show(runHead(`모의 ${n + 1}/${ids.length}`, n / ids.length, quit), el('p', {class: 'st-dim'}, '남은 시간 ', left), source(q), el('p', {class: 'st-q', textContent: q[2]}), picks,
-        el('div', {class: 'st-foot'}, button('앞 문제', 'secondary', () => { n--; draw(); }, {disabled: !n}), n < ids.length - 1 ? button('다음 문제', 'primary', () => { n++; draw(); }, {'data-st-next': ''}) : button(`채점하기${pick.size < ids.length ? ` (안 푼 문제 ${ids.length - pick.size})` : ''}`, 'primary', grade, {'data-st-next': ''})));
-      tick();
-    }
-    function grade() {
-      clearInterval(clock); clock = 0; if (mine !== run) return;
-      const now = day(), wrong = ids.filter(x => pick.get(x) !== Q.get(x)[4]), p = Math.round((ids.length - wrong.length) / ids.length * 100);
-      box.change(v => { for (const x of ids) mark(v, `q${x}`, !wrong.includes(x), now); v.mocks = [...v.mocks, {d: now, p}].slice(-20); }, {now: true});
-      show(el('h3', {class: 'st-title', textContent: `${p}점`}), el('p', {textContent: `${ids.length}문제 가운데 ${ids.length - wrong.length}개를 맞혔어요. ${p >= 80 ? '1급 점수대예요.' : p >= PASS ? '2급 점수대예요.' : '2급은 70점부터예요. 틀린 문제는 내일부터 복습에 나와요.'}`}),
-        el('p', {class: 'st-dim', textContent: '새로 쓴 문제라 실제 시험과 난이도가 다를 수 있어요.'}),
-        wrong.map(x => { const q = Q.get(x); return el('details', {class: 'st-fold'}, el('summary', {textContent: `${eraOf(x)} · ${q[3][q[4] - 1]}`}), source(q), el('p', {class: 'st-q', textContent: q[2]}), el('p', {textContent: pick.has(x) ? `내 답: ${q[3][pick.get(x) - 1]}` : '안 풀었어요.'}), el('p', {textContent: q[5]})); }), foot('처음으로', quit));
-    }
-    draw();
-  }
+  // ---------- 모의 ----------
+  const mock = () => quiz.mock({ids: mockSet(s()).map(n => `q${n}`), minutes: MOCK_MIN, result: ({p, ids, right}) => el('p', {textContent: `${ids.length}문제 가운데 ${ids.filter(right).length}개를 맞혔어요. ${p >= 80 ? '1급 점수대예요.' : p >= PASS ? '2급 점수대예요.' : '2급은 70점부터예요. 틀린 문제는 내일부터 복습에 나와요.'}`})});
 
   // ---------- 요약 노트 ----------
   function note([title, text]) {
@@ -149,5 +109,5 @@ export function mountHistory(host, {box, today, askStudy, onRun}) {
       el('details', {class: 'st-fold'}, el('summary', {textContent: '요약 노트'}), el('div', {class: 'st-row'}, NOTES.map(x => button(x[0].replace(/ \(.*/, ''), 'secondary', () => note(x))))),
       el('p', {class: 'st-dim', textContent: '문제는 실제 기출이 아니라 새로 쓴 거예요.'}));
   }
-  return {home, stop};
+  return {home, stop, leaveText: quiz.leaveText};
 }
