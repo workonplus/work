@@ -123,7 +123,7 @@ test('매체 단계: 공용 기사는 기사마다 한 줄(작업공간·키워�
 test('비용: 공용 대기 기사(예전엔 두 작업공간 줄이 따로 있던 같은 주소) → 원문 1번·요약 AI 1번, 결과는 공용 기사 한 줄에, 옛 표 요청 0', async () => {
   const url = 'https://news.example.org/a/1', key = 'news.example.org/a/1';
   const w = world({tables: {
-    app_news_articles: [{id: id(1), origin: 'tg_scrap', lane: 'channel', url, url_key: key, state: 'pending', created_at: recent}],
+    app_news_articles: [{id: id(1), origin: 'user', lane: 'channel', url, url_key: key, state: 'pending', created_at: recent}],
   }, sites: {'https://news.example.org/robots.txt': 'User-agent: *\nAllow: /\n', [url]: PAGE}});
   const out = await w.cron({step: 'pending'});
   assert.equal(out.done, 1, '한 묶음');
@@ -183,14 +183,33 @@ test('prune 단계: 지우기(app_news_prune)만 부르고 보충 함수(app_new
   assert.equal(H.REFS_SYNC_FN, undefined, '보충 함수 부품이 사라짐'); assert.equal(H.refsCounts, undefined);
 });
 
-test('공용 기사만 있는 대기 기사(뉴스방 수집분)도 예약 실행이 읽고, AI는 운영자 작업공간에 센다', async () => {
+test('텔레그램 방에서 온 대기 기사(뉴스방·채널 스크랩)는 예약 실행이 읽어 제목·본문을 채우지만 AI 요약은 만들지 않는다(이슈 5430)', async () => {
+ for (const origin of ['tg_room', 'tg_scrap']) {
   const url = 'https://news.example.org/a/2';
-  const w = world({tables: {app_news_articles: [{id: id(3), origin: 'tg_room', lane: 'channel', url, url_key: 'news.example.org/a/2', state: 'pending', created_at: recent}]},
+  const w = world({tables: {app_news_articles: [{id: id(3), origin, lane: 'channel', url, url_key: 'news.example.org/a/2', state: 'pending', created_at: recent}]},
     sites: {'https://news.example.org/robots.txt': 'User-agent: *\nAllow: /\n', [url]: PAGE}});
   await w.cron({step: 'pending'});
   assert.equal(w.db.app_news_articles[0].state, 'ok');
-  assert.equal(w.db.app_news_articles[0].summary, '합성 한 문장 요약.');
-  assert.deepEqual(w.db.app_news_days.map(d => d.workspace_id), [OP]);
+  assert.equal(w.db.app_news_articles[0].title, 'Synthetic strike story');
+  assert.ok(!w.db.app_news_articles[0].summary, '요약 없음');
+  assert.equal(w.calls.ai, 0, 'AI 0번');
+  // 외국어 제목도 AI로 옮기지 않는다(Google 열쇠가 없으면 원래 제목 그대로).
+  await w.cron({step: 'titles'});
+  assert.equal(w.calls.ai, 0); assert.ok(!w.db.app_news_articles[0].title_ko);
+ }
+});
+
+test('텔레그램 방에서 먼저 온 기사를 매체 수집이 다시 만나면 새 줄 없이 그 줄을 매체 기사로 넓힌다(이슈 5430)', async () => {
+  const s = C.newsSourceByKey('news-labortoday'), url = 'https://www.labortoday.co.kr/news/articleView.html?idxno=1';
+  const rss = `<rss><channel><item><title>합성 철도 파업 기사</title><link>${url}</link></item></channel></rss>`;
+  const key = (await import('../../supabase/functions/_shared/news-url.ts')).urlKey(url);
+  const w = world({tables: {app_outside_sources: [{workspace_id: OP, source_key: 'news-labortoday', enabled: true}],
+    app_news_articles: [{id: id(3), origin: 'tg_room', lane: 'channel', url, url_key: key, state: 'ok', title: '합성 철도 파업 기사', lang: 'ko', created_at: recent}]},
+    sites: {[s.lists[0]]: rss, 'https://www.labortoday.co.kr/robots.txt': 'User-agent: *\nAllow: /\n'}, newsWs: OP});
+  await w.cron({step: 'media', source: 'news-labortoday'});
+  assert.equal(w.db.app_news_articles.length, 1);
+  const a = w.db.app_news_articles[0];
+  assert.deepEqual([a.id, a.origin, a.lane, a.source_key], [id(3), 'site', 'media', 'news-labortoday']);
 });
 
 test('재사용: 공용 기사가 이미 읽혔으면 대기 단계는 그 기사를 다시 읽지 않는다(원문·AI 0, 옛 표 요청 0)', async () => {

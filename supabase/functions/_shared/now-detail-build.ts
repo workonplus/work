@@ -279,7 +279,7 @@ export async function relatedCandidates(deps: DetailDeps, item: DetailItem, topi
   // 공용 글(가입자 누구나 읽는 표)에서 고른다 — id는 공용 글 id(화면이 그 자리를 연다). 내가 숨긴 뉴스는 뺀다(사람별 표시).
   const query = words.slice(0, 3).join(" ");
   const [posts, news, found, ledger] = await Promise.all([
-    readOptional(deps, `app_outside_articles?fetched_at=gte.${encodeURIComponent(since)}&or=${orTitle(words, ["title", "title_ko"])}&select=id,title,title_ko&order=fetched_at.desc&limit=8`, "related_outside"),
+    readOptional(deps, `app_outside_articles?source_key=not.like.tg-*&fetched_at=gte.${encodeURIComponent(since)}&or=${orTitle(words, ["title", "title_ko"])}&select=id,title,title_ko&order=fetched_at.desc&limit=8`, "related_outside"),
     readOptional(deps, `app_news_articles?created_at=gte.${encodeURIComponent(since)}&or=${orTitle(words, ["title", "title_ko"])}&select=id,title,title_ko&order=created_at.desc&limit=8`, "related_news"),
     deps.rpc ? deps.rpc("app_search_records", { p_query: query, p_kinds: ["update", "document"], p_per_kind: 4, p_offset: 0, p_kind: null })
       .catch(() => { deps.log("now_read_skipped", { stage: "related_records" }); return null; }) : Promise.resolve(null),

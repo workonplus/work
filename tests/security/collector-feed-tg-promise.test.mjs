@@ -16,8 +16,8 @@ const aiOk=o=>respond({status:'completed',output:[{type:'message',content:[{type
 const PROMISE={what:'요구안 초안 보내 주기',quote:'m1',due:'2027-01-02'};
 
 // 서버 흉내: 마친 묶음과 약속 줄을 기억한다(DB 함수 app_tg_promise_scope·_save와 같은 규칙 — 규칙 자체는 tests/auth-handoff/tg-archive-lines-db.test.mjs가 진짜 DB로 본다).
-function harness({ai=()=>aiOk({promises:[PROMISE]}),scope={},scopeStatus=200,names=[{label:'A',name:'가상 위원장'},{label:'B',name:'',is_self:true}],open=[],ready={on:false,organization_ids:[]},orgs=[{id:ORG1,workspace_id:WS,name:'가상지부',aliases:[],active:true}],saveFail=0,month=0,key='synthetic-openai-key',patchFail=false}={}){
-  const calls={ai:[],seen:[],scope:[],save:[],senders:[],touch:[],patch:[],read:[],hints:[],logs:[],order:[]},rows=new Map(),done=new Set();
+function harness({ai=()=>aiOk({promises:[PROMISE]}),posts={ok:true,news:false},scope={},scopeStatus=200,names=[{label:'A',name:'가상 위원장'},{label:'B',name:'',is_self:true}],open=[],ready={on:false,organization_ids:[]},orgs=[{id:ORG1,workspace_id:WS,name:'가상지부',aliases:[],active:true}],saveFail=0,month=0,key='synthetic-openai-key',patchFail=false}={}){
+  const calls={ai:[],posts:[],links:[],seen:[],scope:[],save:[],senders:[],touch:[],patch:[],read:[],hints:[],logs:[],order:[]},rows=new Map(),done=new Set();
   const doFetch=async(input,init={})=>{
     const url=new URL(String(input)),method=init.method||'GET',body=init.body?JSON.parse(init.body):null;
     if(url.origin==='https://api.openai.com'){calls.ai.push(body);calls.order.push('ai');return ai(calls.ai.length);}
@@ -26,7 +26,8 @@ function harness({ai=()=>aiOk({promises:[PROMISE]}),scope={},scopeStatus=200,nam
     if(path==='rpc/app_operator_feature_workspace')return respond(WS);
     if(path===`rpc/${H.SENDERS_FN}`){calls.senders.push(body);calls.order.push('senders');return respond({ok:true,people:1,linked:1,conflicts:0});}
     if(path===`rpc/${H.ROOM_TOUCH_FN}`){calls.touch.push(body);calls.order.push('touch');return respond({ok:true,changed:false});}
-    if(path===`rpc/${H.NEWS_ROOM_FN}`)return respond({ok:true,news:false});
+    if(path==='rpc/app_news_room_posts'){calls.posts.push(body);return respond(posts);}
+    if(path===`rpc/${H.NEWS_ROOM_FN}`){calls.links.push(body);return respond({ok:true,news:posts.news===true});}
     if(path==='rpc/app_tg_promise_scope'){calls.scope.push(body);if(scopeStatus!==200)return respond({code:'X'},scopeStatus);return respond(done.has(body.p_batch)?{ok:true,skip:'done'}:{ok:true,skip:null,one_sender:false,bot_labels:[],...scope});}
     if(path==='rpc/app_tg_promise_save'){calls.order.push('save');if(saveFail-->0)return respond({code:'XX'},500);calls.save.push(body);let added=0,skipped=0;for(const r of body.p_rows){if(rows.has(r.source_ref))skipped++;else{rows.set(r.source_ref,r);added++;}}done.add(body.p_batch);return respond({ok:true,added,renewed:0,skipped});}
     if(path===`rpc/${'app_tg_sender_names_for_day'}`)return respond(names);
@@ -94,6 +95,17 @@ test('AI와 이야기하는 방·뉴스방·방송 채널·나와 봇뿐인 묶�
   }
   // 어느 방이 AI와 이야기하는 방인지 읽지 못하면 보내지 않고 다시 받게 한다.
   const down=harness({scopeStatus:500});assert.equal((await down.send()).status,503);assert.equal(down.calls.ai.length,0);
+});
+
+test('뉴스방 글까지 모으기(이슈 #5430): 긴 글은 제목·주소만 서버 함수로 가고, 여럿이 쓰는 방이어도 AI 호출 0',async()=>{
+  const long='가상 연대 집회 소식을 알립니다\n'+'토요일 오후 두 시에 가상 광장에서 모입니다. '.repeat(5)+'내일까지 자료를 보내 드릴게요 https://union.example.org/s/9';
+  for(const mode of ['posts','links']){
+    const h=harness({scope:{skip:'news'},posts:{ok:true,news:true,mode,taken:1}}),r=await h.send({chat_kind:'channel',messages:[A('1001',long),ME('1002','네 감사합니다')]});
+    assert.equal(r.status,200,mode);assert.equal(h.calls.ai.length,0,mode);assert.equal(h.calls.save.length,0,mode);
+    assert.equal(h.calls.posts.length,1,mode);assert.deepEqual(h.calls.posts[0].p_items.map(x=>[x.id,x.title,x.links]),[['1001','가상 연대 집회 소식을 알립니다',['https://union.example.org/s/9']]],mode);
+    assert.doesNotMatch(JSON.stringify([h.calls.posts,h.calls.links]),/보내 드릴게요|가상 업무방|가상 위원장/,mode+': 본문·방 이름·보낸 사람은 넘기지 않는다');
+    assert.ok(!h.calls.seen.some(x=>/app_ai_usage_events/.test(x)),mode);assert.ok(h.logs().includes('"telegram_promise_skipped","stage":"NEWS"'),mode);
+  }
 });
 
 test('여럿이 쓰는 큰 단체방(종류는 channel로 옴)의 사람 약속은 남는다',async()=>{
