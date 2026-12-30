@@ -73,7 +73,7 @@ class WidgetLoginFlowTest {
         // 돌아오는 화면(native-auth-bridge.js)과 웹이 받는 번호 모양 안에 든다.
         assertTrue(Regex("^[A-Za-z0-9_-]{8,64}$").matches(own))
         // 웹 로그인에서 돌아온 것은 그대로 웹으로 간다.
-        assertEquals("https://workonplus.com/work/app/?handoff=3f0c1a52-8d1e&reason=$web", ShellRules.homeForReturn("kptuwork://auth?handoff=3f0c1a52-8d1e&reason=$web"))
+        assertEquals("https://bokdoong.com/work/app/?handoff=3f0c1a52-8d1e&reason=$web", ShellRules.homeForReturn("kptuwork://auth?handoff=3f0c1a52-8d1e&reason=$web"))
         val back = File("src/main/java/kr/or/kptu/work/MainActivity.kt").readText().substringAfter("if (ShellRules.isAppReturn(data)) {").substringBefore("when {")
         assertTrue(back.indexOf("if (WidgetRules.isLoginId(id)) {") in 0 until back.indexOf("takeLogin()"))
     }

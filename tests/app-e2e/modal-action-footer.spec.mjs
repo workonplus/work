@@ -22,7 +22,8 @@ async function open(page,c,{gate=null,error="합성 저장 오류"}={}){
     if(p.endsWith('google-calendar')&&u.searchParams.get('action')==='event')return route.fulfill({json:{event}});
     // UI-앱안알림 4·5: 맨 위 알림 줄이 시작 때 묻는 phone-push notices(POST로 묻는 읽기)는 이 시험의 저장 요청이 아니다.
     if(p.endsWith('/functions/v1/phone-push')&&/[?&]action=(notices|recent)\b/.test(req.url()))return route.fulfill({json:{ok:true,items:[]}});
-    if(req.method()==='POST'&&p.includes('/functions/')){writes.push(req.postDataJSON());await gate;return route.fulfill({status:500,json:{message:error}});}
+    // 저장 요청 = 이 세 창이 쓰는 달력·할 일 함수뿐. 첫 화면 뒤에 앱이 POST로 미리 묻는 읽기(원드라이브·드라이브 상태, 회의 대기 목록 등)는 세지 않는다.
+    if(req.method()==='POST'&&/\/functions\/v1\/google-(calendar|tasks)$/.test(p)){writes.push(req.postDataJSON());await gate;return route.fulfill({status:500,json:{message:error}});}
     return route.fallback();
   });
   await page.waitForFunction(()=>window.__KPTU_RELOAD_SUBORGANIZATIONS__&&window.KPTUGoogleTasks);

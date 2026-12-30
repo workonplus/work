@@ -171,12 +171,12 @@ function onSelection() {
   // 마우스로 끌어 고르는 중(누른 채)에는 띄우지 않는다 — 뗀 뒤(pointerup) 다시 본다.
   if (mouseHeld) { if (bar && !bar.hidden) { bar.hidden = true; unfollow(); } return; }
   const now = readSelection();
-  if (now) { clearTimeout(hideTimer); picked = now; paint(); return; }
+  if (now?.z.floats) { clearTimeout(hideTimer); picked = now; paint(); return; }
   if (!picked) return;
   // 줄을 막 누른 참이면(폰이 고른 글을 풀었음) 그대로 둔다. 아니면 잠깐 뒤 거둔다(다시 고르는 중일 수 있음).
   if (Date.now() - pressAt < 800) return;
   clearTimeout(hideTimer);
-  hideTimer = setTimeout(() => { if (!readSelection() && Date.now() - pressAt >= 800) hide(); }, 300);
+  hideTimer = setTimeout(() => { if (!readSelection()?.z.floats && Date.now() - pressAt >= 800) hide(); }, 300);
 }
 async function act(kind, button) {
   const p = picked;
@@ -235,9 +235,10 @@ let bound = false;
 // onNote(info): [노트로](⋯ 안) — 없으면 감춘다. info = {zoneEl, source, quote, start, end, anchor, mark}.
 // marks(S70-16·V89-HL2): 형광펜·메모 — text-highlights.js markActions {save(info, color), recolor(h, color), erase(h), lastColor(), find(zoneEl, start, end), memo(info)}.
 // 없으면 색 칸·[메모]를 감춘다(복사·공유만). V89-HL2: [밑줄 저장](onSave)·[답글](onReply)은 없앴다(결정 G).
-export function bindSelectZone(container, {zone, source, onNote = null, marks = null} = {}) {
+// bar:false = 막대는 띄우지 않고 우클릭 메뉴(selectBarActs·runSelectBarAct)만 쓰는 글 칸(업무 자료 노트 읽기).
+export function bindSelectZone(container, {zone, source, onNote = null, marks = null, bar: floats = true} = {}) {
   if (!container || !zone) return;
-  zones.push({container, zone, source, onNote, marks});
+  zones.push({container, zone, source, onNote, marks, floats});
   if (!bound) {
     bound = true;
     document.addEventListener('selectionchange', onSelection);
@@ -269,6 +270,8 @@ export function selectBarActs(zoneEl) {
   return [z.marks && {id: 'mark', label: '형광펜'}, z.marks?.memo && {id: 'memo', label: '댓글'}, z.onNote && {id: 'note', label: '노트로'},
     {id: 'copy', label: '복사'}, canShare() && {id: 'share', label: '공유'}].filter(Boolean);
 }
+// 지금 고른 글이 그 글 칸 안인가.
+export const selectedInZone = zoneEl => readSelection()?.zoneEl === zoneEl;
 export async function runSelectBarAct(kind, anchor = null) {
   const now = readSelection();
   if (!now) return;

@@ -19,7 +19,7 @@
 // - 넣지 않는 것: 공용 거름(drive-skip.mjs + S70-69 _shared/drive-hidden-files.mjs — 폴더·바로가기·0바이트·앱 임시 문서·열쇠·비밀번호·
 //   비밀값 보관 폴더 안·운영 문서·앱 표식),
 //   이미 자료실에 있는 드라이브 파일(지금 파일 + 교체로 남긴 옛 파일), 할 일·노트 첨부로 쓰는 파일,
-//   만든 지 RECENT_MS가 안 된 파일(앱이 올리는 중 — 드라이브에 파일을 만든 뒤 자료 행을 넣으므로 그 사이를 겹치지 않게. 다음 열 때 들어감).
+//   막 만든 파일(youngMs, 앱이 올리는 중 — 드라이브에 파일을 만든 뒤 자료 행을 넣으므로 그 사이를 겹치지 않게. 다음 열 때 들어감).
 // - V93-LB2(요청 #3838, 사용자 결정 2026-12-09 "추천대로" ③ — 자료실 나무에 보이는 것은 업무 자료에도): 남이 올린 파일(ownedByMe 거짓,
 //   공유받은 파일)과 자료실 자료와 내용(md5 + 크기)이 같은 파일도 넣는다(예전 S70-73의 '남의 파일'·'같은 내용' 빼기를 없앰).
 //   남의 파일은 앱에서 지워도 드라이브 원본은 두고(_shared/basket-file-origin.ts — 내 파일 아님 = 'linked_original'),
@@ -35,9 +35,12 @@
 //   짝이 없는 드라이브 하위 폴더가 있으면 같은 이름 자료실 폴더를 그 짝 폴더 아래에 만들고(또는 같은 부모 아래 같은 이름·짝 없는 자료실 폴더에
 //   연결만) 그 안 파일을 그 폴더로 넣는다. 여러 단계도 위에서 아래로 같게(planFolders). 만들기 길은 지금 것 그대로:
 //   내 토큰으로 app_library_folders 넣기(owner RLS·칸 권한·나무 검사 그대로) → app_library_folder_set_drive(짝 칸은 이 함수로만).
-//   새 표·칸 없음. 드라이브는 읽기만(표식도 붙이지 않음). 자료실 맨 위 바로 아래 새 드라이브 폴더는 지금처럼 만들지 않는다(지시 범위).
+//   새 표·칸 없음. 드라이브는 읽기만(표식도 붙이지 않음).
+//   LIBTWO(요청 #5477): 자료실 맨 위 바로 아래 새 드라이브 폴더도 업무 자료 맨 위 폴더로 만든다(빈 폴더도). 예전에는 맨 위만 건너뛰어 그 폴더와
+//   그 아래 나무가 업무 자료에 영영 없고, 안의 파일은 받는 폴더(잡동사니)로 갔다. 그렇게 간 자료는 짝이 생기면 따라가기(planFollow)가 제 폴더로 옮긴다.
 //   만들지 않는 것: 앱 폴더·앱 표식·비밀값 보관 폴더(나무 훑기에서 이미 빠짐), 자료실 이름 규칙(1~40자)에 안 맞는 이름,
-//   예전에 짝이었던 표식(won_n·won_p)이 있는 드라이브 폴더(자료실에서 휴지통에 넣은 폴더의 짝 — 되살리기 전에는 다시 만들지 않음).
+//   지금 업무 자료 휴지통에 있는 폴더의 짝(되살리기 전에는 다시 만들지 않음 — app_library_trashed_drive_folders로 안다). 그 목록을 못 읽으면
+//   예전 짝 표식(won_n·won_p)이 있는 폴더는 모두 휴지통 폴더의 짝일 수 있다고 보고 만들지 않는다(LIBTWO 전과 같음).
 //   한 번에 FOLDER_MAKE_MAX개까지. 못 만든(한도·실패) 폴더 안 파일은 이번에 넣지 않고 다음 열 때(잡동사니로 잘못 가지 않게).
 // - 파일을 복사·이동·삭제하지 않는다. 자료 행만 넣는다(제목·분류는 파일 이름으로만, AI 없음).
 // - 드라이브에서 파일이 지워지거나 자료실 밖으로 옮겨진 자료는 여기서 지우지 않는다(데이터 보존 — 이 PR 범위 밖, 보고만).
@@ -56,14 +59,23 @@
 // - 이렇게 들어온 자료는 보통 자료실 자료다(classification_note 앞머리 AUTO_NOTE, document-actions의 '연결만 한 원본' 표식이 아님):
 //   지우면 지금처럼 드라이브 파일도 휴지통으로 간다. 그래야 지운 자료가 다음 확인 때 다시 들어오지 않는다.
 //   (V93-LB2: 공유받은 파일은 원본을 두므로, 드라이브 자료실 나무에 남아 있는 동안은 다음 확인 때 다시 들어온다 — 나무에 보이면 목록에도.)
+// - LIBTWO ②(이슈 #5477, 설계 docs/design/library-drive-two-way.md 4절): 이제 보통 부름은 나무를 훑지 않고 드라이브 '바뀐 것 목록'만 본다
+//   (_shared/drive-changes.mjs → drive-live.mjs). 나무 전체 훑기는 처음 한 번·하루 한 번·구글이 자리를 더 안 받을 때만. 위 '드라이브 changes 목록은 쓰지
+//   않는다'·'지워진 자료는 지우지 않는다'는 훑기에만 남는 말이다(훑기는 여전히 아무것도 치우지 않는다). 어디까지 읽었는지는 app_drive_settings.library_drive_state.
+//   그 칸이 아직 없으면(DB 적용 전) 전처럼 훑기만 한다. 답에 watch:true가 있으면 화면이 1분 안에 다시 물어도 된다(바뀐 것이 없으면 구글에 한 번 묻고 끝).
+//   막 만든 파일은 30초만 기다린다(FRESH_MS). 앱이 올린 파일(표식 won_up)은 전처럼 10분 — 자료 행을 앱이 넣는 중일 수 있다.
+//   새로 만든·연결한 폴더의 드라이브 짝에 '맞춘 모양' 표식(won_n·won_p)을 바로 붙인다 — 표식이 없으면 곧바로 드라이브에서 이름을 바꿨을 때 맞추기가 되돌린다.
 // 순수 규칙 + 주입받은 입출력(admin·db·fetch)만. 시험: tests/security/library-files-drive-auto.test.mjs.
 import { knownFolderNames } from '../_shared/brand-folders.mjs';
 import { FOLDER_MIME, appMarked, isSecretFolder, linkKind, skipReason } from './drive-skip.mjs';
-import { SYNC_NAME, SYNC_PARENT, appNameOk, FOLLOW_QUIET_MS, followTarget, withMirrorLock } from '../_shared/library-mirror.mjs';
+import { SYNC_NAME, SYNC_PARENT, appNameOk, appPlaced, FOLLOW_QUIET_MS, followTarget, nameSig, withMirrorLock } from '../_shared/library-mirror.mjs';
 import { MEETING_MARK, RECORDING_FOLDER } from '../_shared/meeting-drive-place.mjs';
+import { ChangesFail, driveStateRow, parseDriveState, readChanges, startToken } from '../_shared/drive-changes.mjs';
+import { applyDriveChanges, untrashRestored } from './drive-live.mjs';
 export { FOLLOW_QUIET_MS };
 
 export const AUTO_NOTE = '자료실 드라이브 폴더에서 자동 등록 · 파일명 기반 자동분류';
+const isAutoNote = v => String(v || '').startsWith('자료실 드라이브 폴더에서 자동 등록');
 // 일정 첨부 폴더 이름(_shared/event-attach-file.ts EVENT_ATTACH_FOLDER와 같음 — 시험이 견준다).
 export const EVENT_FOLDER_NAME = '일정 첨부';
 // 옛 [맨 위 파일 정리](S69-40, S70-29에서 지움)가 자료실 아래 만든 폴더 이름. 폴더·파일은 드라이브에 남아 있을 수 있어 계속 들어가지 않는다.
@@ -78,7 +90,11 @@ export const SKIP_FOLDER_NAMES = Object.freeze([
 // 설정(app_drive_settings)의 *_folder_id 중 자료실 나무의 뿌리·그 위라 빼지 않는 것.
 export const KEEP_SETTING_KEYS = Object.freeze(['library_folder_id', 'root_folder_id']);
 
-export const RECENT_MS = 10 * 60 * 1000;
+export const RECENT_MS = 10 * 60 * 1000; // 앱이 올린 파일(UPLOAD_MARK)이 자료 행 없이 남은 때 기다리는 시간
+export const FRESH_MS = 30 * 1000;       // 그 밖의 막 만든 파일(드라이브에서 넣은 것, 표식을 안 붙이는 다른 앱 길)
+export const UPLOAD_MARK = 'won_up';     // library-files 올리기가 드라이브 파일에 붙이는 표식
+export const FULL_MS = 24 * 60 * 60 * 1000; // 나무 전체 훑기 간격(바뀐 것 목록을 쓸 때)
+const youngMs = f => (f?.appProperties?.[UPLOAD_MARK] ? RECENT_MS : FRESH_MS);
 export const PAGE_SIZE = 1000;
 export const FOLDERS_MAX = 10000;
 export const PARENTS_PER_QUERY = 40;
@@ -136,20 +152,21 @@ export const wasPaired = f => !!f?.appProperties && typeof f.appProperties === '
 /**
  * S70-73b 짝 없는 드라이브 하위 폴더 → 만들 자료실 폴더. 순수 규칙.
  * driveFolders: 나무 훑기에서 들어간 폴더(위에서 아래 차례) · libraryId · pairOf: Map(드라이브 폴더 id → 자료실 폴더 id)
- * 답: steps [{drive, name, parentKey(드라이브 부모 id)}] — 위에서 아래 차례(부모가 앞 차례면 그 결과 짝 아래).
- *     hold: Set(이번에 못 하는 드라이브 폴더 — 그 안 파일은 다음에), skipped: {top, stamped, name}, more
+ * trashed: Set·Map(열쇠 = 업무 자료 휴지통 폴더의 짝 드라이브 id) | null(모름)
+ * 답: steps [{drive, name, parentKey(드라이브 부모 id — libraryId면 업무 자료 맨 위)}] — 위에서 아래 차례(부모가 앞 차례면 그 결과 짝 아래).
+ *     hold: Set(이번에 못 하는 드라이브 폴더 — 그 안 파일은 다음에), skipped: {stamped, name}, more
  */
-export function planFolders({ driveFolders, libraryId, pairOf = new Map(), max = FOLDER_MAKE_MAX }) {
-  const steps = [], hold = new Set(), skipped = { top: 0, stamped: 0, name: 0 };
+export function planFolders({ driveFolders, libraryId, pairOf = new Map(), trashed = null, max = FOLDER_MAKE_MAX }) {
+  const steps = [], hold = new Set(), skipped = { stamped: 0, name: 0 };
   const planned = new Set();
   let more = false;
   for (const f of Array.isArray(driveFolders) ? driveFolders : []) {
     if (!isDriveId(f?.id) || pairOf.has(f.id)) continue;
     const parent = (Array.isArray(f.parents) ? f.parents : []).find(isDriveId) || null;
-    if (!parent || parent === libraryId) { skipped.top++; continue; }
+    if (!parent) continue;
     if (hold.has(parent)) { hold.add(f.id); continue; }
-    if (!pairOf.has(parent) && !planned.has(parent)) continue; // 부모도 짝 없음(맨 위 바로 아래 등) → 지금처럼 잡동사니
-    if (wasPaired(f)) { skipped.stamped++; continue; }
+    if (parent !== libraryId && !pairOf.has(parent) && !planned.has(parent)) continue; // 부모가 못 들어온 폴더(이름 규칙 등) → 지금처럼 잡동사니
+    if (trashed ? trashed.has(f.id) : wasPaired(f)) { skipped.stamped++; continue; }
     if (!appNameOk(f.name)) { skipped.name++; continue; }
     if (steps.length >= max) { more = true; hold.add(f.id); continue; }
     steps.push({ drive: f.id, name: f.name, parentKey: parent });
@@ -212,7 +229,8 @@ export function planAuto({ files, libraryId, registered = new Set(), used = new 
     // DRIVEIN126: 막 만든 파일은 건너뛰되 언제 들어올 수 있는지 돌려준다(예전에는 건너뛴 채 아무도 다시 묻지 않았다).
     // 만든 시각이 RECENT_MS 넘게 앞날인 것(시계가 어긋난 PC가 올린 파일)은 앱이 올리는 중일 수 없으므로 막지 않는다.
     const age = now - made;
-    if (age < RECENT_MS && age > -RECENT_MS) { skipped.recent++; const w = RECENT_MS - age; if (waitMs === null || w < waitMs) waitMs = w; continue; }
+    const young = youngMs(f);
+    if (age < young && age > -RECENT_MS) { skipped.recent++; const w = young - Math.max(age, 0); if (waitMs === null || w < waitMs) waitMs = w; continue; }
     const parent = (Array.isArray(f.parents) ? f.parents : []).find(isDriveId) || null;
     if (parent && hold.has(parent)) { skipped.hold++; more = true; continue; }
     if (add.length >= ADD_MAX) { more = true; continue; }
@@ -226,9 +244,10 @@ export function planAuto({ files, libraryId, registered = new Set(), used = new 
  * S70-73c 드라이브에서 옮긴 등록 자료 → 자료실 폴더를 드라이브 부모의 짝으로. 순수 규칙.
  * docs: [{id, file_id}] · files: 자료실 나무에서 읽은 파일(parents) · items: [{document_id, folder_id, moved_at}]
  * appPair: Map(휴지통 아닌 자료실 폴더 id → 짝 드라이브 id 또는 null) · pairOf: Map(드라이브 폴더 id → 자료실 폴더 id, 휴지통 아님)
- * 답: moves [{docId, from, to}], skipped {...}, more — to null = 폴더 밖(V93-LB3, followTarget {outside})
+ * changedAt: Map(드라이브 파일 id → 바뀐 때 ms) | null — 바뀐 것 목록으로 부를 때만(LIBTWO, 나중 것이 이긴다). 목록에 때가 없는 파일은 전 규칙.
+ * 답: moves [{docId, from, to}], skipped {...}, more — to null = 폴더 밖(V93-LB3, followTarget {outside}) · from null = 폴더 밖이던 자료
  */
-export function planFollow({ docs, files, items, appPair = new Map(), pairOf = new Map(), libraryId, now = Date.now(), quietMs = FOLLOW_QUIET_MS, max = FOLLOW_MAX }) {
+export function planFollow({ docs, files, items, appPair = new Map(), pairOf = new Map(), libraryId, now = Date.now(), quietMs = FOLLOW_QUIET_MS, max = FOLLOW_MAX, changedAt = null }) {
   const skipped = { loose: 0, trashed: 0, parents: 0, top: 0, nopair: 0, quiet: 0, unknown: 0 };
   const moves = [];
   const fileOf = new Map((Array.isArray(files) ? files : []).filter(f => isDriveId(f?.id) && f.mimeType !== FOLDER_MIME).map(f => [f.id, f]));
@@ -239,11 +258,13 @@ export function planFollow({ docs, files, items, appPair = new Map(), pairOf = n
     if (!f) continue; // 자료실 나무 밖(다른 앱 폴더·휴지통·자료실 밖) → 그대로
     const item = itemOf.get(d.id) || null;
     // S71-05: 드라이브가 이기는지는 드라이브 맞추기(_shared/library-mirror.mjs mirrorLibrary)와 같은 한 곳(followTarget)에서 정한다.
-    const r = followTarget({ item, parents: f.parents, appPair, pairOf, libraryId, now, quietMs });
+    const at = changedAt?.get(d.file_id) ?? null;
+    const settled = isAutoNote(d.classification_note) || now - Date.parse(String(f.createdTime || '')) > RECENT_MS;
+    const r = followTarget({ item, parents: f.parents, appPair, pairOf, libraryId, now, quietMs, changedAt: at, settled, placed: appPlaced(f) });
     if (!r.to && !r.outside) { if (r.skip !== 'same') skipped[r.skip]++; continue; }
     if (moves.length >= max) { more = true; continue; }
     // V93-LB3: to null = 폴더 밖(연결 줄을 거둠 — 휴지통 폴더 안 자료인데 드라이브 파일은 자료실 맨 위).
-    moves.push({ docId: d.id, from: item.folder_id, to: r.to || null });
+    moves.push({ docId: d.id, file: d.file_id, from: item?.folder_id ?? null, to: r.to || null });
   }
   return { moves, skipped, more };
 }
@@ -275,7 +296,11 @@ export function topReport({ files, libraryId, registered = new Set(), fileDoc = 
 
 export function parseAutoRequest(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
-  return input.action === 'drive-auto' && Object.keys(input).join(',') === 'action' ? { action: 'auto' } : null;
+  if (input.action !== 'drive-auto') return null;
+  const keys = Object.keys(input).sort().join(',');
+  // trash:true = 한 번에 많이 지워져 멈춘 것을 사람이 [삭제]로 허락한 부름(LIBTWO). 무엇을 넣을지는 서버가 적어 둔 것만 — 화면은 고르지 않는다.
+  if (keys === 'action,trash' && input.trash === true) return { action: 'auto', trash: true };
+  return keys === 'action' ? { action: 'auto' } : null;
 }
 
 // 작업공간 잠금(드라이브 맞추기와 같은 서버 함수 app_library_mirror_lock — 내 토큰, 주인만). 함수가 없으면(DB 적용 전) null = 잠금 없이.
@@ -314,6 +339,24 @@ export function createDriveAuto(deps) {
     if (!r.ok) { log(stage + '_' + r.status); throw new AutoFail('drive_unavailable'); }
     return d;
   }
+  // 바뀐 것 목록 읽기용(상태 번호를 그대로 돌려준다).
+  async function getJson(url) {
+    let r;
+    try { r = await request(url, { headers: auth }); } catch { log('changes_network'); throw new AutoFail('drive_unavailable'); }
+    let d = null;
+    try { d = await r.json(); } catch { d = null; }
+    return { status: r.status, data: d };
+  }
+  // 드라이브 고치기 둘뿐: 표식(appProperties won_*) · 휴지통에서 꺼내기(trashed:false). 답 true | 'gone'(없음·권한 없음) | false(잠깐 실패).
+  async function write(id, body) {
+    if (!isDriveId(id)) return 'gone';
+    let r;
+    try { r = await request(`${DRIVE}/${encodeURIComponent(id)}?fields=id`, { method: 'PATCH', headers: { ...auth, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); } catch { log('write_network'); return false; }
+    if (r.ok) return true;
+    log('write_' + r.status);
+    return r.status === 403 || r.status === 404 ? 'gone' : false;
+  }
+  async function writeAll(list) { for (let i = 0; i < list.length; i += LIST_PARALLEL) await Promise.all(list.slice(i, i + LIST_PARALLEL).map(([id, body]) => write(id, body))); }
   async function scopeOk() {
     let r;
     try { r = await request('https://oauth2.googleapis.com/tokeninfo', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ access_token: token }) }); }
@@ -338,8 +381,9 @@ export function createDriveAuto(deps) {
   //   예전에는 폴더와 파일을 한 줄로 앞에서부터 MAX_PAGES(30번)까지만 물어, 나무가 크면 깊은 폴더는 '폴더는 찾았는데 안 파일은 못 물음'으로
   //   늘 같은 자리에서 끊겼다(다음에도 맨 위부터라 영영 못 닿음). 이제 한도는 시간이고, 다 못 물을 때는 업무 자료에서 비어 있는 폴더부터,
   //   나머지는 부를 때마다 차례를 섞어 묻는다(늘 같은 폴더가 밀리지 않게 — 위치를 따로 적어 두지 않음). first(폴더 id) = 먼저 물을 것인가.
-  async function walk(libraryId, appFolderIds, first) {
-    const files = [], folders = [], seen = new Set([libraryId]), topSkip = {}, recordings = [];
+  // roots: 훑기를 시작할 폴더(보통 자료실 하나, LIBTWO 바뀐 것 목록에서는 새로 들어온 폴더들).
+  async function walk(libraryId, appFolderIds, first, roots = [libraryId]) {
+    const files = [], folders = [], seen = new Set(roots), topSkip = {}, recordings = [];
     const began = clock();
     let partial = false;
     // 드라이브가 목록을 덜 줬거나(incompleteSearch) 폴더 수 한도를 넘어 잘린 횟수 — 시간 한도(평소에도 생김)와 달리 기록을 남긴다(숫자만).
@@ -353,7 +397,7 @@ export function createDriveAuto(deps) {
         // id는 isDriveId로 이미 걸렀다(따옴표·공백 없음).
         const p = new URLSearchParams({
           q: `(${batch.map(x => `'${x}' in parents`).join(' or ')}) and mimeType ${wantFolders ? '=' : '!='} '${FOLDER_MIME}' and trashed = false`, spaces: 'drive', corpora: 'user', pageSize: String(PAGE_SIZE),
-          fields: 'nextPageToken,incompleteSearch,files(id,name,mimeType,size,md5Checksum,createdTime,parents,appProperties,ownedByMe,webViewLink)',
+          fields: 'nextPageToken,incompleteSearch,files(id,name,mimeType,size,md5Checksum,createdTime,modifiedTime,parents,appProperties,ownedByMe,webViewLink)',
         });
         if (pageToken) p.set('pageToken', pageToken);
         const d = await drive('list', `${DRIVE}?${p}`);
@@ -373,7 +417,7 @@ export function createDriveAuto(deps) {
       return out;
     }
     // ① 폴더: 한 층씩(위에서 아래 차례 — planFolders가 부모를 먼저 본다).
-    let level = [libraryId];
+    let level = [...roots];
     while (level.length) {
       const next = [];
       for (const f of await underAll(level, true, FOLDERS_MS)) {
@@ -397,27 +441,37 @@ export function createDriveAuto(deps) {
     return { files, folders, partial, topSkip, recordings };
   }
 
-  // S70-73b: 짝 없는 드라이브 하위 폴더 → 자료실 폴더(만들기 또는 같은 이름에 연결). pairOf를 채운다. 드라이브에는 쓰지 않는다.
+  // 업무 자료 휴지통 폴더의 짝 드라이브 id(주인만·id만, 드라이브 맞추기와 같은 함수). 못 읽으면 null.
+  async function trashedRows() {
+    let r;
+    try { r = await db.rpc('app_library_trashed_drive_folders', { p_workspace: workspaceId }); } catch { r = { error: { code: 'x' } }; }
+    if (r?.error || !Array.isArray(r?.data)) { if (!noFn(r?.error)) log('trashed_read'); return null; }
+    return new Map(r.data.filter(f => isDriveId(f?.drive_folder_id) && f.id).map(f => [f.drive_folder_id, f.id]));
+  }
+
+  // S70-73b: 짝 없는 드라이브 폴더 → 자료실 폴더(만들기 또는 같은 이름에 연결). pairOf를 채운다. 드라이브에는 쓰지 않는다.
   async function placeFolders(driveFolders, libraryId, pairOf, appFolders) {
-    const plan = planFolders({ driveFolders, libraryId, pairOf });
-    const hold = plan.hold, skipped = { folder_top: plan.skipped.top, folder_stamped: plan.skipped.stamped, folder_name: plan.skipped.name, folder_failed: 0 };
+    const unpaired = driveFolders.some(f => !pairOf.has(f.id));
+    const plan = planFolders({ driveFolders, libraryId, pairOf, trashed: unpaired ? await trashedRows() : null });
+    const hold = plan.hold, skipped = { folder_stamped: plan.skipped.stamped, folder_name: plan.skipped.name, folder_failed: 0 };
     let made = 0, linked = 0;
+    const marks = [];
     const sortOf = new Map(), taken = new Set();
     for (const a of appFolders) { const k = a.parent_id || ''; sortOf.set(k, Math.max(sortOf.get(k) ?? 0, Number(a.sort_order) || 0)); }
     const projectOf = new Map(appFolders.map(a => [a.id, a.project_id ?? null]));
     for (const st of plan.steps) {
-      const parentApp = pairOf.get(st.parentKey);
-      if (!parentApp || hold.has(st.parentKey)) { hold.add(st.drive); continue; }
+      const top = st.parentKey === libraryId, parentApp = top ? null : pairOf.get(st.parentKey);
+      if ((!top && !parentApp) || hold.has(st.parentKey)) { hold.add(st.drive); continue; }
       // 같은 부모 아래 같은 이름·짝 없는 자료실 폴더가 있으면 새로 만들지 않고 그 행에 연결(중복 폴더 금지).
-      const same = appFolders.find(a => a && !a.drive_folder_id && !taken.has(a.id) && a.parent_id === parentApp && nfc(a.name).trim() === nfc(st.name).trim());
+      const same = appFolders.find(a => a && !a.drive_folder_id && !taken.has(a.id) && (a.parent_id || null) === parentApp && (!top || !a.project_id) && nfc(a.name).trim() === nfc(st.name).trim());
       let folderId = same ? same.id : null, fresh = false;
       if (same) taken.add(same.id);
       if (!folderId) {
-        const sort = (sortOf.get(parentApp) ?? 0) + 1;
+        const sort = (sortOf.get(parentApp || '') ?? 0) + 1;
         const ins = await db.from('app_library_folders').insert({ workspace_id: workspaceId, project_id: projectOf.get(parentApp) ?? null, parent_id: parentApp, name: st.name, sort_order: sort }).select('id');
         const row = Array.isArray(ins?.data) ? ins.data[0] : ins?.data;
         if (ins?.error || !row?.id) { log('folder_insert'); skipped.folder_failed++; hold.add(st.drive); continue; }
-        folderId = row.id; fresh = true; sortOf.set(parentApp, sort); projectOf.set(folderId, projectOf.get(parentApp) ?? null);
+        folderId = row.id; fresh = true; sortOf.set(parentApp || '', sort); projectOf.set(folderId, projectOf.get(parentApp) ?? null);
       }
       const set = await db.rpc('app_library_folder_set_drive', { p_id: folderId, p_drive: st.drive, p_expect: null });
       if (set?.error || set?.data?.ok !== true) {
@@ -426,8 +480,10 @@ export function createDriveAuto(deps) {
         skipped.folder_failed++; hold.add(st.drive); continue;
       }
       pairOf.set(st.drive, folderId);
+      marks.push([st.drive, { appProperties: { [SYNC_NAME]: nameSig(st.name), [SYNC_PARENT]: st.parentKey } }]);
       if (fresh) made++; else linked++;
     }
+    await writeAll(marks); // 표식은 최선만(못 붙이면 다음 맞추기가 붙인다)
     return { made, linked, hold, skipped, more: plan.more };
   }
 
@@ -503,22 +559,32 @@ export function createDriveAuto(deps) {
   }
 
   // S70-73c: 드라이브에서 옮긴 등록 자료 → 자료실 폴더 칸만 고친다(내 토큰, owner RLS). 연결 줄을 못 읽으면(옮긴 시각 칸 없음 등) 통째로 쉰다.
-  async function follow(docs, items, files, folders, pairOf, libraryId) {
+  async function follow(docs, items, files, folders, pairOf, libraryId, changedAt = null) {
     const skip = { follow_off: 0, follow_lost: 0 };
     if (!items) return { moved: 0, outside: 0, more: false, items: null, skipped: { ...skip, follow_off: 1 } };
     const appPair = appPairs(folders, pairOf);
     const t = now();
-    const plan = planFollow({ docs, files, items, appPair, pairOf, libraryId, now: t });
+    const plan = planFollow({ docs, files, items, appPair, pairOf, libraryId, now: t, changedAt });
     const skipped = { ...skip };
     for (const [k, v] of Object.entries(plan.skipped)) skipped['follow_' + k] = v;
     const groups = new Map();
-    for (const m of plan.moves) { const k = m.from + '>' + (m.to || ''); if (!groups.has(k)) groups.set(k, { from: m.from, to: m.to, ids: [] }); groups.get(k).ids.push(m.docId); }
+    for (const m of plan.moves) { const k = (m.from || '') + '>' + (m.to || ''); if (!groups.has(k)) groups.set(k, { from: m.from, to: m.to, ids: [] }); groups.get(k).ids.push(m.docId); }
     // 그때 본 폴더 그대로이고 옮긴 시각이 여전히 조용한 시간 밖인 줄만(그 사이 앱이 옮겼으면 0줄).
-    const cutoff = new Date(t - FOLLOW_QUIET_MS).toISOString();
+    // 바뀐 것 목록으로 부를 때는 30분을 기다리지 않으므로, 그때 본 옮긴 시각 가운데 가장 늦은 것까지만(읽은 뒤에 앱이 옮긴 줄은 그보다 늦다).
+    const seenAt = changedAt ? (items || []).map(i => i.moved_at).filter(Boolean).sort((a, b) => Date.parse(a) - Date.parse(b)).pop() : null;
+    const cutoff = changedAt ? new Date(Date.parse(seenAt || 0) + 1).toISOString() : new Date(t - FOLLOW_QUIET_MS).toISOString();
     let moved = 0, outside = 0;
     for (const g of groups.values()) {
       for (let i = 0; i < g.ids.length; i += INSERT_CHUNK) {
         const ids = g.ids.slice(i, i + INSERT_CHUNK);
+        // LIBTWO: 폴더 밖이던 자료 → 연결 줄을 새로 넣는다(그 사이 앱이 넣었으면 기본키가 겹쳐 거절되고 앱 값이 남는다).
+        if (!g.from) {
+          for (const document_id of ids) {
+            const put = await db.from('app_library_folder_items').insert({ document_id, folder_id: g.to, workspace_id: workspaceId });
+            if (put?.error) { log('follow_insert'); skipped.follow_lost++; } else moved++;
+          }
+          continue;
+        }
         // V93-LB3: 폴더 밖(to 없음)은 연결 줄을 거둔다 — 같은 조건(그때 본 폴더·옮긴 시각이 여전히 옛날)인 줄만. 자료 행은 그대로.
         const q = g.to ? db.from('app_library_folder_items').update({ folder_id: g.to }) : db.from('app_library_folder_items').delete();
         const up = await q.eq('workspace_id', workspaceId).eq('folder_id', g.from).lt('moved_at', cutoff).in('document_id', ids).select('document_id');
@@ -526,6 +592,11 @@ export function createDriveAuto(deps) {
         const n = Array.isArray(up?.data) ? up.data.length : 0;
         moved += n; if (!g.to) outside += n; skipped.follow_lost += ids.length - n;
       }
+    }
+    // 앱이 놓았던 자리 표식(won_p)이 있는 파일은 따라간 자리로 고쳐 둔다 — 안 그러면 다음에 사람이 그 옛 자리로 되옮겼을 때 '앱이 놓은 자리'로 읽힌다.
+    if (changedAt) {
+      const fileOf = new Map(files.map(f => [f.id, f]));
+      await writeAll(plan.moves.map(m => fileOf.get(m.file)).filter(f => f?.appProperties?.[SYNC_PARENT]).map(f => [f.id, { appProperties: { [SYNC_PARENT]: f.parents[0] } }]));
     }
     return { moved, outside, more: plan.more, items, skipped };
   }
@@ -546,24 +617,110 @@ export function createDriveAuto(deps) {
     return data;
   }
 
-  async function run() {
-    const { data: settings, error } = await admin.from('app_drive_settings').select('*').eq('workspace_id', workspaceId).maybeSingle();
+  const readSettings = async () => {
+    const { data, error } = await admin.from('app_drive_settings').select('*').eq('workspace_id', workspaceId).maybeSingle();
     if (error) { log('settings_read'); throw new AutoFail('db_read'); }
-    const libraryId = settings?.library_folder_id;
-    if (!isDriveId(libraryId)) return { ok: true, added: 0, code: 'library_missing' };
-    if (!(await scopeOk())) return { ok: true, added: 0, code: 'scope_missing' };
+    return data;
+  };
+  const locked = (work, extra = {}) => withMirrorLock(mirrorLock(db, workspaceId), { tries: LOCK_TRIES_AUTO, ...(deps.sleep ? { sleep: deps.sleep } : {}) },
+    work, () => ({ ok: true, added: 0, followed: 0, busy: true, more: true, ...extra }));
+  // 자료실 드라이브 폴더가 살아 있고 앱이 만들지 않은 파일도 볼 수 있는 연결인가. null = 됨, 아니면 답에 실을 code.
+  async function blocked(libraryId, scope) {
+    if (scope && !(await scopeOk())) return 'scope_missing';
     const lib = await drive('library', `${DRIVE}/${encodeURIComponent(libraryId)}?fields=id,mimeType,trashed`);
-    if (!lib || lib.trashed === true || lib.mimeType !== FOLDER_MIME) return { ok: true, added: 0, code: 'library_missing' };
-    return withMirrorLock(mirrorLock(db, workspaceId), { tries: LOCK_TRIES_AUTO, ...(deps.sleep ? { sleep: deps.sleep } : {}) },
-      () => register(settings, libraryId), () => ({ ok: true, added: 0, followed: 0, busy: true, more: true }));
+    return !lib || lib.trashed === true || lib.mimeType !== FOLDER_MIME ? 'library_missing' : null;
   }
-  async function register(settings, libraryId) {
+  // LIBTWO: 구글이 저장한 자리를 더 안 받으면 null(처음부터), 다른 실패는 그대로 멈춘다(자리를 옮기지 않으므로 다음에 다시 읽는다).
+  async function changesAfter(cursor) {
+    try { return await readChanges(getJson, cursor); }
+    catch (e) {
+      if (!(e instanceof ChangesFail)) throw e;
+      log('changes_' + e.status);
+      if (e.reset) return null;
+      throw new AutoFail(e.status === 401 ? 'drive_auth_expired' : e.status === 403 ? 'drive_denied' : 'drive_unavailable', e.status === 401 || e.status === 403 ? 424 : 503);
+    }
+  }
+
+  async function run({ trash = false } = {}) {
+    const settings = await readSettings(), libraryId = settings?.library_folder_id;
+    if (!isDriveId(libraryId)) return { ok: true, added: 0, code: 'library_missing' };
+    // 칸이 아직 없으면(DB 적용 전) 전처럼 훑기만.
+    if (!('library_drive_state' in settings)) {
+      const code = await blocked(libraryId, true);
+      return code ? { ok: true, added: 0, code } : locked(() => register(settings, libraryId));
+    }
+    const state = parseDriveState(settings.library_drive_state);
+    const due = s => !s.cursor || !s.full_at || now() - s.full_at > FULL_MS;
+    let peek = null;
+    if (!due(state)) {
+      peek = await changesAfter(state.cursor);
+      // 바뀐 것도 되살린 것도 없으면 여기서 끝(보고 있는 동안의 보통 부름 — 잠금·폴더 읽기 없음).
+      if (peek && !peek.list.length && !trash && !(await restoredSome(state))) return { ok: true, watch: true, added: 0, followed: 0, more: false, held: state.held };
+    }
+    if (!peek) { const code = await blocked(libraryId, true); if (code) return { ok: true, added: 0, code }; }
+    return locked(() => live(libraryId, { trash, peek, due }), { watch: true });
+  }
+  // 드라이브를 따라 휴지통에 넣었던 자료 가운데 앱에서 되살린 것이 있나.
+  async function restoredSome(state) {
+    const ids = Object.keys(state.trashed);
+    if (!ids.length) return false;
+    const { data, error } = await admin.from('app_documents').select('id').eq('workspace_id', workspaceId).in('id', ids).is('deleted_at', null);
+    return !error && Array.isArray(data) && data.length > 0;
+  }
+  // 잠금 안에서: 바뀐 것 반영 → (처음·하루 한 번) 나무 훑기 → 자리 저장. 저장은 반영이 끝난 뒤에만 하므로 중간에 멈추면 다음에 같은 것을 다시 본다(두 번 해도 결과가 같다).
+  async function live(libraryId, { trash, peek, due }) {
+    const settings = await readSettings(), state = parseDriveState(settings?.library_drive_state), was = JSON.stringify(driveStateRow(state, now()));
+    if (settings?.library_folder_id !== libraryId) return { ok: true, added: 0, followed: 0, more: true, watch: true };
+    const ctx = {
+      admin, db, workspaceId, libraryId, log, now, titleFor: deps.titleFor, write, folderRead: () => folderRows(true), trashedPairs: trashedRows, fromDrive: d => isAutoNote(d.classification_note),
+      skip: f => skipFolder(f, appFolderIdsFrom(settings)), recordings: f => isRecordingsFolder(f, libraryId),
+      walkUnder: ids => walk(libraryId, appFolderIdsFrom(settings), () => true, ids), register: seen => register(settings, libraryId, seen),
+    };
+    const got = state.cursor ? (peek?.from === state.cursor ? peek : await changesAfter(state.cursor)) : null;
+    let out = { ok: true, watch: true, added: 0, followed: 0, more: false }, did = null;
+    if (state.cursor && !got) { state.cursor = null; state.full_at = null; }
+    if (got) {
+      if (got.list.some(c => c.gone || c.file?.trashed === true) || state.gone.docs.length || state.gone.folders.length) {
+        const code = await blocked(libraryId, false);
+        if (code) return { ok: true, added: 0, code };
+      }
+      const undone = await untrashRestored(ctx, state);
+      try { did = await applyDriveChanges(ctx, { state, changes: got.list, done: got.done, confirm: trash }); }
+      catch (e) { if (e instanceof AutoFail) throw e; log('live_apply'); throw new AutoFail('db_read'); }
+      if (did.missing) return { ok: true, added: 0, code: 'library_missing' };
+      if (!did.hold) state.cursor = got.next;
+      out = { ...out, ...did.result, renamed: did.renamed, updated: did.updated, trashed: did.trashed, restored: did.restored + undone, held: did.held, more: !got.done };
+    } else {
+      // 처음: 지금 자리를 먼저 받아 두고 훑는다(훑는 사이 바뀐 것은 다음에 목록으로 온다).
+      try { state.cursor = await startToken(getJson); }
+      catch (e) { if (e instanceof AutoFail) throw e; log('start_token'); throw new AutoFail('drive_unavailable'); }
+      state.full_at = null;
+    }
+    if (due(state)) {
+      const full = await register(settings, libraryId);
+      if (!full.more) state.full_at = now();
+      out = { ...full, ...(did ? { renamed: did.renamed, updated: did.updated, trashed: did.trashed, restored: out.restored, held: did.held } : {}), added: out.added + full.added, followed: out.followed + full.followed,
+        folders_made: (out.folders_made || 0) + full.folders_made, folders_linked: (out.folders_linked || 0) + full.folders_linked, more: full.more || out.more, watch: true };
+    }
+    const row = driveStateRow(state, now());
+    if (JSON.stringify(row) !== was) {
+      const { error } = await admin.from('app_drive_settings').update({ library_drive_state: row }).eq('workspace_id', workspaceId);
+      if (error) { log('state_write'); throw new AutoFail('db_write'); }
+    }
+    return out;
+  }
+  const folderRows = async visible => {
+    const rows = await pages((a, b) => db.from('app_library_folders').select('id,parent_id,name,sort_order,project_id,drive_folder_id,deleted_at').eq('workspace_id', workspaceId).order('id').range(a, b), 'folders');
+    return visible ? rows.filter(f => f && !f.deleted_at) : rows;
+  };
+  // seen(LIBTWO): 바뀐 것 목록에서 고른 것만 {files, folders, recordings, docs, items, changedAt, folderRows, pairOf}. 없으면 나무를 훑는다.
+  async function register(settings, libraryId, seen = null) {
     const appFolderIds = appFolderIdsFrom(settings);
 
-    const folderRead = () => pages((a, b) => db.from('app_library_folders').select('id,parent_id,name,sort_order,project_id,drive_folder_id,deleted_at').eq('workspace_id', workspaceId).order('id').range(a, b), 'folders');
+    const folderRead = () => folderRows(false);
     const taskRead = () => pages((a, b) => db.from('app_task_attachments').select('drive_file_id').eq('workspace_id', workspaceId).order('drive_file_id').range(a, b), 'tasks');
     // 새 길인지: 자료가 든 폴더 목록(먼저 물을 폴더 차례에 쓴다)을 DB 함수에 묻는다. 함수가 없으면 옛 길.
-    const first = await askSpots({}, {});
+    const first = seen ? { filled: [] } : await askSpots({}, {});
     let docs, folders, tasks, notes = [], items, registered;
     if (first === null) {
       [docs, folders, tasks, notes, items] = await Promise.all([
@@ -575,20 +732,26 @@ export function createDriveAuto(deps) {
       ]);
       registered = registeredIds(docs);
     } else {
-      [folders, tasks] = await Promise.all([folderRead(), taskRead()]);
+      [folders, tasks] = seen ? [seen.folderRows, seen.files.length > seen.docs.length ? await taskRead() : []] : await Promise.all([folderRead(), taskRead()]);
     }
     const used = new Set();
     for (const t of tasks) if (isDriveId(t?.drive_file_id)) used.add(t.drive_file_id);
     for (const n of notes) for (const a of Array.isArray(n?.attachments) ? n.attachments : []) if (isDriveId(a?.drive_file_id)) used.add(a.drive_file_id);
-    const pairOf = new Map();
+    const pairOf = seen ? seen.pairOf : new Map();
     for (const f of folders) if (!f?.deleted_at && isDriveId(f?.drive_folder_id)) pairOf.set(f.drive_folder_id, f.id);
 
     // 업무 자료에서 비어 있는(또는 짝이 아직 없는) 폴더의 파일부터 묻는다.
     const filled = new Set(first === null ? (items || []).map(i => i?.folder_id).filter(Boolean) : first.off ? [] : first.filled);
-    const tree = await walk(libraryId, appFolderIds, driveId => !filled.has(pairOf.get(driveId)));
+    const tree = seen ? { files: seen.files, folders: seen.folders, partial: false, topSkip: {}, recordings: seen.recordings } : await walk(libraryId, appFolderIds, driveId => !filled.has(pairOf.get(driveId)));
     const made = await placeFolders(tree.folders, libraryId, pairOf, folders.filter(f => f && !f.deleted_at));
     const recordings = await placeRecordings(tree.recordings, folders, pairOf);
-    if (first !== null) {
+    if (seen) {
+      const ids = [...new Set(tree.files.map(f => f.id))], mine = new Set(seen.docs.map(d => d.file_id));
+      const known = await askKnown(ids.filter(x => !mine.has(x)));
+      registered = new Set(ids.filter(x => !known.fresh.has(x)));
+      for (const x of known.noted) used.add(x);
+      docs = seen.docs; items = seen.items;
+    } else if (first !== null) {
       // 본 파일만 묻는다. 등록 여부·노트 첨부(서비스 역할) → 연결 줄(내 토큰, 자리가 이미 같은 것은 빼고).
       const seen = [...new Set(tree.files.filter(f => isDriveId(f?.id) && f.mimeType !== FOLDER_MIME).map(f => f.id))];
       const known = await askKnown(seen);
@@ -613,7 +776,7 @@ export function createDriveAuto(deps) {
       }
     }
     const plan = planAuto({ files: tree.files, libraryId, registered, used, pairOf, hold: made.hold, now: now() });
-    const followed = await follow(docs, items, tree.files, folders, pairOf, libraryId);
+    const followed = await follow(docs, items, tree.files, folders, pairOf, libraryId, seen ? seen.changedAt : null);
 
     let added = 0, placed = 0, failed = 0, outside = 0, outsideLost = 0;
     for (let i = 0; i < plan.add.length; i += INSERT_CHUNK) {
@@ -672,7 +835,7 @@ export function createDriveAuto(deps) {
       topFolders: { paired: topDrive.filter(f => pairOf.has(f.id)).length, unpaired: topDrive.filter(f => !pairOf.has(f.id)).length, skipped: { ...tree.topSkip } },
     });
     if (followed.items === null) top.items_unread = true;
-    info(top);
+    if (!seen) info(top);
     return { ok: true, added, placed, outside, failed, followed: followed.moved, followed_outside: followed.outside, top, recordings, folders_made: made.made, folders_linked: made.linked, partial: tree.partial, wait_ms: plan.waitMs, more: plan.more || tree.partial || made.more || followed.more, skipped: { ...plan.skipped, ...made.skipped, ...followed.skipped, ...(outsideLost ? { outside_lost: outsideLost } : {}) } };
   }
   return { run, AutoFail };

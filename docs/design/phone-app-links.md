@@ -4,8 +4,8 @@
 
 ## 1. 받는 문
 
-- 매니페스트는 `android-app/app/src/github/AndroidManifest.xml` 한 곳. 호스트 `workonplus.com`·`work.bokdoong.com`, 경로 `/work/app/` 정확히 하나, `https`만. 플레이 판은 받지 않는다(`docs/design/play-store-workonplus.md`의 방침).
-- 공유 화면(`share.workonplus.com/work/share/`)·로그인 화면(`/work/app/login/`)·로그인 복귀 화면(`/work/app/native-callback.html`)은 경로가 달라 받지 않는다. `bokdoong.com`·`nojoplus.com`은 이전 안내 한 장이라 넣지 않았다.
+- 매니페스트는 `android-app/app/src/github/AndroidManifest.xml` 한 곳. 호스트 `bokdoong.com`(0.5.73부터)·`workonplus.com`·`work.bokdoong.com`, 경로 `/work/app/` 정확히 하나, `https`만. 플레이 판은 받지 않는다(`docs/design/play-store-workonplus.md`의 방침).
+- 공유 화면(`share.workonplus.com/work/share/`)·로그인 화면(`/work/app/login/`)·로그인 복귀 화면(`/work/app/native-callback.html`)은 경로가 달라 받지 않는다. `nojoplus.com`은 이전 안내 한 장이라 넣지 않았다. 다시 지은 주소는 늘 새 주소 `bokdoong.com`이다(BRAND-복둥닷컴).
 - 안드로이드는 물음표 뒤로는 가르지 못한다. 그래서 물음표 뒤는 앱이 판단한다(2절).
 
 ## 2. 규칙 (`ShellRules.outsideLink`)
@@ -44,7 +44,7 @@
 
 ## 4. 묻지 않고 바로 열리려면: 확인 파일 (아직 안 올림)
 
-안드로이드는 각 호스트의 `https://<호스트>/.well-known/assetlinks.json`을 보고 앱을 확인한다. 두 호스트의 맨 위 경로는 Cloudflare Worker(`cloudflare/bokdoong-router.mjs`)가 답하고, 지금은 404다. GitHub Pages는 `/work/` 아래만 내보내므로 이 저장소 Pages 배포로는 올릴 수 없다. Worker 변경은 정지 지점이라 여기 적어 두고 멈춘다.
+안드로이드는 각 호스트의 `https://<호스트>/.well-known/assetlinks.json`을 보고 앱을 확인한다. 세 호스트의 맨 위 경로는 Cloudflare Worker(`cloudflare/bokdoong-router.mjs`)가 답하고, 지금은 404다. GitHub Pages는 `/work/` 아래만 내보내므로 이 저장소 Pages 배포로는 올릴 수 없다. Worker 변경은 정지 지점이라 여기 적어 두고 멈춘다.
 
 - 파일 내용(두 호스트 같음):
 
@@ -56,7 +56,7 @@
 - 자리: `fetch()` 안, `http → https` 넘김 바로 다음(현황판 분기 앞).
 
 ```js
-if (incoming.pathname === '/.well-known/assetlinks.json' && (host === WORKON_HOST || host === 'work.bokdoong.com')) {
+if (incoming.pathname === '/.well-known/assetlinks.json' && (host === WEB2_HOST || host === WORKON_HOST || host === 'work.bokdoong.com')) {
   return new Response(request.method === 'HEAD' ? null : ASSET_LINKS, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=3600' } });
 }
 ```

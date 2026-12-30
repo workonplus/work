@@ -121,6 +121,7 @@ test.describe('LB4 내보내기 폴더',()=>{
     const sent=[];
     await page.route('**/functions/v1/library-files',async route=>{
       const body=route.request().postDataBuffer()?.toString('utf8')||'';
+      if(body==='{"action":"drive-auto"}')return route.fulfill({json:{ok:true,added:0}}); // 자료실이 뒤에서 묻는 드라이브 확인(첫 화면 뒤에 옴) — 올리기가 아님
       const folder=/name="folder_id"\r\n\r\n([^\r]+)/.exec(body)?.[1]||null;
       sent.push(folder);
       if(folder==='gone-folder')return route.fulfill({status:404,contentType:'application/json',body:JSON.stringify({code:'folder_not_found',error:'x'})});

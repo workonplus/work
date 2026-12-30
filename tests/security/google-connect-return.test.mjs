@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { takeGoogleReturn, finishGoogleReturn, googleReturnText } from '../../app/google-connect-return.js';
 
-const APP = 'https://workonplus.com/work/app/', T = 'Ab3_-'.repeat(60);
+const APP = 'https://bokdoong.com/work/app/', T = 'Ab3_-'.repeat(60);
 function page(path) {
   const loc = new URL(APP + path), seen = [];
   return { loc, seen, hist: { replaceState: (_, __, to) => { loc.href = new URL(to, loc).href; seen.push(loc.href); } }, rest: () => loc.href.slice(APP.length) };

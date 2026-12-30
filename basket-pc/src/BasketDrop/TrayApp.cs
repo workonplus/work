@@ -3,7 +3,7 @@ using System.Diagnostics;
 namespace BasketDrop.App;
 
 /// <summary>
-/// The program's single owner: tray icon, login, auto start, update, 'WORK ON+에서 이 PC 보기', the two drop boxes
+/// The program's single owner: tray icon, login, auto start, update, '복둥닷컴에서 이 PC 보기', the two drop boxes
 /// (screen-corner box and desktop tile, back in S69-31) and the queue pump. Everything dropped goes through
 /// <see cref="Submit"/>, so limits, the program-file question and the duplicate question are asked in one place, and it
 /// is sent by the one existing queue path (<see cref="QueueProcessor"/>). The clipboard hotkey and right-click Send to
@@ -24,8 +24,8 @@ internal sealed class TrayApp : ApplicationContext
     private readonly SemaphoreSlim _wake = new(0);
     // Hidden control whose handle lives on the UI thread; background threads hop onto the UI through it.
     private readonly Control _ui = new();
-    // S63-09 PC도우미구분: [WORK ON+ 열기] (the web app in the browser; S68-21 name) and the helper window.
-    private readonly ToolStripMenuItem _openNojoPlusItem = new("WORK ON+ 열기");
+    // S63-09 PC도우미구분: [복둥닷컴 열기] (the web app in the browser; S68-21 name) and the helper window.
+    private readonly ToolStripMenuItem _openNojoPlusItem = new("복둥닷컴 열기");
     private readonly EventWaitHandle _helperSignal = HelperSignal.Create();
     private RegisteredWaitHandle? _helperWait;
     private readonly ToolStripMenuItem _loginStatusItem = new("로그인 상태") { Enabled = false };
@@ -35,14 +35,14 @@ internal sealed class TrayApp : ApplicationContext
     private readonly ToolStripMenuItem _autoStartItem = new("윈도우를 켤 때 자동 실행");
     private readonly ToolStripMenuItem _cornerMenu = new("화면 구석 칸");
     private readonly ToolStripMenuItem _desktopTileItem = new("바탕화면 칸");
-    private readonly ToolStripMenuItem _doorItem = new("WORK ON+에서 이 PC 보기");
+    private readonly ToolStripMenuItem _doorItem = new("복둥닷컴에서 이 PC 보기");
     private readonly ToolStripMenuItem _restartForUpdateItem = new("새 버전으로 다시 시작") { Visible = false };
     private readonly SettingsStore _settings = new(AppPaths.Settings);
     private readonly AutoStartManager _autoStart;
     private readonly UpdateService _updates;
     private readonly CornerWatcher _cornerWatcher;
     private readonly DesktopTile _desktopTile;
-    // 'WORK ON+에서 이 PC 보기' (docs/design/files-pc-drive.md): closed unless the menu turned it on and this app is signed in.
+    // '복둥닷컴에서 이 PC 보기' (docs/design/files-pc-drive.md): closed unless the menu turned it on and this app is signed in.
     private readonly HttpWebUserVerifier _webUsers = new();
     private readonly CachedWebUserVerifier _webUsersCached;
     private PcDoor? _door;
@@ -189,7 +189,7 @@ internal sealed class TrayApp : ApplicationContext
             : "바탕화면 칸을 껐어요. 트레이 메뉴에서 다시 켤 수 있어요.");
     }
 
-    // ---- WORK ON+에서 이 PC 보기 ----
+    // ---- 복둥닷컴에서 이 PC 보기 ----
 
     private void ToggleDoor()
     {
@@ -198,9 +198,9 @@ internal sealed class TrayApp : ApplicationContext
         try { _settings.Save(s); }
         catch (IOException) { _log.Write(LogCode.Error); return; }
         SyncDoor(notify: true);
-        if (!s.WebDoor) ToastForm.Show("WORK ON+에서 이 PC 보기를 껐어요.");
-        else if (_door != null) ToastForm.Show("WORK ON+ [파일]에서 이 PC를 볼 수 있어요. 이 PC의 브라우저에서만 보여요.");
-        else if (_auth.State != AuthState.SignedIn) ToastForm.Show("로그인하면 WORK ON+에서 이 PC를 볼 수 있어요.");
+        if (!s.WebDoor) ToastForm.Show("복둥닷컴에서 이 PC 보기를 껐어요.");
+        else if (_door != null) ToastForm.Show("복둥닷컴 [파일]에서 이 PC를 볼 수 있어요. 이 PC의 브라우저에서만 보여요.");
+        else if (_auth.State != AuthState.SignedIn) ToastForm.Show("로그인하면 복둥닷컴에서 이 PC를 볼 수 있어요.");
     }
 
     /// <summary>The one place the door opens or closes: wanted in the menu and signed in. Called whenever either may change.</summary>
@@ -230,7 +230,7 @@ internal sealed class TrayApp : ApplicationContext
             CloseDoor();
         }
         _doorItem.Checked = wanted;
-        _doorItem.Text = wanted && _auth.State != AuthState.SignedIn ? "WORK ON+에서 이 PC 보기 (로그인하면 열려요)" : "WORK ON+에서 이 PC 보기";
+        _doorItem.Text = wanted && _auth.State != AuthState.SignedIn ? "복둥닷컴에서 이 PC 보기 (로그인하면 열려요)" : "복둥닷컴에서 이 PC 보기";
     }
 
     private void CloseDoor()
@@ -356,7 +356,7 @@ internal sealed class TrayApp : ApplicationContext
                 RefreshJunkLabel();
                 break;
             case SignInOutcome.NotOwner:
-                ToastForm.Show("이 구글 계정은 WORK ON+ 소유자가 아니에요. 평소 WORK ON+에 쓰는 계정으로 다시 로그인해 주세요. 아무것도 보내지 않았어요.", true);
+                ToastForm.Show("이 구글 계정은 복둥닷컴 소유자가 아니에요. 평소 복둥닷컴에 쓰는 계정으로 다시 로그인해 주세요. 아무것도 보내지 않았어요.", true);
                 break;
             case SignInOutcome.PortsBusy:
                 ToastForm.Show("로그인 연결 창구를 열지 못했어요. 이전 로그인 창이 남아 있으면 닫고 잠시 뒤 다시 시도해 주세요.", true);
@@ -443,7 +443,7 @@ internal sealed class TrayApp : ApplicationContext
     /// </summary>
     public void PickFiles(IWin32Window? owner, int dpi = 96)
     {
-        using var dialog = new OpenFileDialog { Multiselect = true, Title = "WORK ON+로 올릴 파일 선택", CheckFileExists = true };
+        using var dialog = new OpenFileDialog { Multiselect = true, Title = "복둥닷컴으로 올릴 파일 선택", CheckFileExists = true };
         if (dialog.ShowDialog(owner) != DialogResult.OK || dialog.FileNames.Length == 0) return;
         var what = $"파일 {dialog.FileNames.Length}개";
         if (DestChoiceForm.Ask(owner, LastDest, JunkLabel, what, dpi) is not { } dest) return;
@@ -501,7 +501,7 @@ internal sealed class TrayApp : ApplicationContext
 
     public void ShowQueued(string what)
     {
-        if (_auth.State == AuthState.SignedIn) ToastForm.Show($"WORK ON+로 보내는 중 ({what})");
+        if (_auth.State == AuthState.SignedIn) ToastForm.Show($"복둥닷컴으로 보내는 중 ({what})");
         else ToastForm.Show($"담아 뒀어요 ({what}). 트레이 메뉴에서 로그인하면 보내요.", true);
     }
 
@@ -594,7 +594,7 @@ internal sealed class TrayApp : ApplicationContext
                 ToastForm.Show(f.FileCount > 0 ? $"{SlotWords.Placed(f.Dest, JunkLabel)} · 파일 {f.FileCount}개" : SlotWords.Placed(f.Dest, JunkLabel));
                 break;
             case FinishKind.NeedsCheck:
-                ToastForm.Show($"저장됐는지 확인이 필요해요. WORK ON+ {SlotWords.Label(f.Dest, JunkLabel)}에서 확인하고 기록 창에서 정해 주세요.", true);
+                ToastForm.Show($"저장됐는지 확인이 필요해요. 복둥닷컴 {SlotWords.Label(f.Dest, JunkLabel)}에서 확인하고 기록 창에서 정해 주세요.", true);
                 break;
             case FinishKind.Rejected when f.Code == "receive_folder_off":
                 ToastForm.Show(SlotWords.ReceiveOff, true);

@@ -1,7 +1,7 @@
 // FAMILY-잊지말기 4단계 + S51-26 FAMILY-노트로: 홈 '잊지 말기' 칸 규칙(app/family-notes-model.mjs)과 [노트로] 규칙(app/family-note-send.mjs). 글은 지어낸 값.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {cleanNotes, suggestions, metaLine, draftOf, decisionBody, openedFromPush, shortDay, noteLine, FIRM_LABEL, NOTE_SELECT} from '../app/family-notes-model.mjs';
+import {cleanNotes, suggestions, metaLine, draftOf, decisionBody, shortDay, noteLine, FIRM_LABEL, NOTE_SELECT} from '../app/family-notes-model.mjs';
 import {listLine, addTopLines, addTopDoc, dropLine, defaultFolder, listNoteIn, newNoteTitle, nextTopOrder, isListNote, FAMILY_FOLDER} from '../app/family-note-send.mjs';
 import {toPlain} from '../app/ed-text.mjs';
 const id = n => `f0000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -34,8 +34,6 @@ test('고치는 칸은 상태 칸뿐(제안으로 되돌리면 결정 시각을 
   assert.deepEqual(Object.keys(decisionBody('kept', 't')).sort(), ['decided_at', 'status', 'updated_at']);
   assert.equal(decisionBody('new', 't').decided_at, null);
   assert.equal(decisionBody('deleted', 't'), null);
-  assert.equal(openedFromPush('?view=home&family=1'), true);
-  assert.equal(openedFromPush('?view=home'), false);
 });
 test('노트 한 줄 = 체크 목록 한 줄 ☐ 내용 (출처 날짜 · 말한 때)', () => {
   const n = cleanNotes(rows);

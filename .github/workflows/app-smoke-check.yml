@@ -20,9 +20,11 @@ on:
       - 'tests/web2-csp.test.mjs'
       - 'tests/report-filter-chip.test.mjs'
       - 'tests/domain/web2-pwa-registration.test.mjs'
+      - 'tests/domain/moved-paths.test.mjs'
       - 'tests/app-icon.test.mjs'
       - 'tests/app-icon-model.test.mjs'
       - 'tests/brand-app-name.test.mjs'
+      - 'tests/brand-server-name.test.mjs'
       - 'tests/same-file.test.mjs'
       - 'tests/ui-no-updown-buttons.test.mjs'
       - 'supabase/functions/basket-files/photo-prune.ts'
@@ -113,6 +115,7 @@ on:
       - 'tests/wardrobe-prop-model.test.mjs'
       - 'tests/wardrobe-plain-files.test.mjs'
       - 'tests/wardrobe-looks-model.test.mjs'
+      - 'tests/wardrobe-type-model.test.mjs'
       - 'tests/wardrobe-worn-clip.test.mjs'
       - 'tests/wardrobe-cutout.test.mjs'
       - 'tests/life-folders.test.mjs'
@@ -126,6 +129,7 @@ on:
       - 'tests/file-actions.test.mjs'
       - 'tests/library-photo.test.mjs'
       - 'tests/library-drive-auto.test.mjs'
+      - 'tests/library-drive-live.test.mjs'
       - 'tests/library-move-write.test.mjs'
       - 'tests/org-files-folder-model.test.mjs'
       - 'tests/weekly-save-folder-model.test.mjs'
@@ -194,7 +198,9 @@ on:
       - 'supabase/functions/_shared/meeting-draft-prompt.mjs'
       - 'tests/recording-removed.test.mjs'
       - 'tests/voice-model.test.mjs'
+      - 'tests/voice-hear.test.mjs'
       - 'tests/voice-put.test.mjs'
+      - 'tests/voice-polish.test.mjs'
       - 'tests/phone-widget-write.test.mjs'
       - 'tests/phone-pull-refresh.test.mjs'
       - 'tests/phone-reopen.test.mjs'
@@ -249,6 +255,7 @@ on:
       - 'tests/embed-read.test.mjs'
       - 'tests/note-calendar-block.test.mjs'
       - 'tests/photo-people-model.test.mjs'
+      - 'tests/photo-places-model.test.mjs'
       - 'tests/photos-people-link.test.mjs'
       - 'tests/occasion-model.test.mjs'
       - 'tests/occasion-paste.test.mjs'
@@ -325,6 +332,7 @@ on:
       - 'scripts/ops/record-backup-restore.mjs'
       - 'tests/mcp-read-model.test.mjs'
       - 'tests/ai-clients-model.test.mjs'
+      - 'tests/codex-callback.test.mjs'
       - 'tests/mcp-write-undo.test.mjs'
       - 'tests/tg-send-model.test.mjs'
       - 'tests/tg-bot-settings.test.mjs'
@@ -409,6 +417,7 @@ on:
       - '.github/workflows/main-e2e-watch.yml'
       - 'scripts/ci/e2e-shard.mjs'
       - 'tests/ci-e2e-shard.test.mjs'
+      - 'tests/ci-e2e-retry.test.mjs'
       - 'scripts/ci/e2e-select.mjs'
       - 'tests/ci-e2e-select.test.mjs'
       - 'tests/ci-e2e-gate.test.mjs'
@@ -543,9 +552,11 @@ on:
       - 'tests/web2-csp.test.mjs'
       - 'tests/report-filter-chip.test.mjs'
       - 'tests/domain/web2-pwa-registration.test.mjs'
+      - 'tests/domain/moved-paths.test.mjs'
       - 'tests/app-icon.test.mjs'
       - 'tests/app-icon-model.test.mjs'
       - 'tests/brand-app-name.test.mjs'
+      - 'tests/brand-server-name.test.mjs'
       - 'supabase/functions/basket-files/photo-prune.ts'
       - 'supabase/functions/basket-files/note-delete.ts'
       - 'supabase/functions/basket-files/mcp-life.ts'
@@ -634,6 +645,7 @@ on:
       - 'tests/wardrobe-prop-model.test.mjs'
       - 'tests/wardrobe-plain-files.test.mjs'
       - 'tests/wardrobe-looks-model.test.mjs'
+      - 'tests/wardrobe-type-model.test.mjs'
       - 'tests/wardrobe-worn-clip.test.mjs'
       - 'tests/wardrobe-cutout.test.mjs'
       - 'tests/life-folders.test.mjs'
@@ -706,7 +718,9 @@ on:
       - 'supabase/functions/_shared/meeting-draft-prompt.mjs'
       - 'tests/recording-removed.test.mjs'
       - 'tests/voice-model.test.mjs'
+      - 'tests/voice-hear.test.mjs'
       - 'tests/voice-put.test.mjs'
+      - 'tests/voice-polish.test.mjs'
       - 'tests/phone-widget-write.test.mjs'
       - 'tests/phone-pull-refresh.test.mjs'
       - 'tests/phone-reopen.test.mjs'
@@ -761,6 +775,7 @@ on:
       - 'tests/embed-read.test.mjs'
       - 'tests/note-calendar-block.test.mjs'
       - 'tests/photo-people-model.test.mjs'
+      - 'tests/photo-places-model.test.mjs'
       - 'tests/photos-people-link.test.mjs'
       - 'tests/occasion-model.test.mjs'
       - 'tests/occasion-paste.test.mjs'
@@ -837,6 +852,7 @@ on:
       - 'scripts/ops/record-backup-restore.mjs'
       - 'tests/mcp-read-model.test.mjs'
       - 'tests/ai-clients-model.test.mjs'
+      - 'tests/codex-callback.test.mjs'
       - 'tests/mcp-write-undo.test.mjs'
       - 'tests/tg-send-model.test.mjs'
       - 'tests/tg-bot-settings.test.mjs'
@@ -921,6 +937,7 @@ on:
       - '.github/workflows/main-e2e-watch.yml'
       - 'scripts/ci/e2e-shard.mjs'
       - 'tests/ci-e2e-shard.test.mjs'
+      - 'tests/ci-e2e-retry.test.mjs'
       - 'scripts/ci/e2e-select.mjs'
       - 'tests/ci-e2e-select.test.mjs'
       - 'tests/ci-e2e-gate.test.mjs'
@@ -1210,7 +1227,7 @@ jobs:
       - name: Check one shared loading/failed/empty part (UI-기다림표시통일)
         run: node --test tests/wait-state.test.mjs
       - name: Check read turns and open-ahead (12/28 속도 요청 — 읽기 차례표·미리 열기)
-        run: node --test tests/read-turns.test.mjs tests/read-spare.test.mjs tests/open-ahead.test.mjs tests/wake.test.mjs
+        run: node --test tests/read-turns.test.mjs tests/open-ahead.test.mjs tests/wake.test.mjs tests/first-open.test.mjs tests/read-spare.test.mjs
       - name: Check every menu screen keeps the top find box and the scope stays visible (요청 4512번)
         run: node --test tests/screen-page-find.test.mjs
       - name: Check one shared upload time budget (UPLOAD-올리기안됨)
@@ -1356,7 +1373,7 @@ jobs:
       - name: Check main E2E break watch (OPS-main깨짐감시)
         run: node --test tests/ops-main-e2e-watch.test.mjs
       - name: Check browser E2E shard plan covers every test once (OPS-작업속도)
-        run: node --test tests/ci-e2e-shard.test.mjs
+        run: node --test tests/ci-e2e-shard.test.mjs tests/ci-e2e-retry.test.mjs
 
       - name: Check related browser E2E selection (OPS-시험줄)
         run: node --test tests/ci-e2e-select.test.mjs
@@ -1508,11 +1525,11 @@ jobs:
       - name: Check phone bottom tab selection rule
         run: node --test tests/mobile-tab-selection.test.mjs tests/menu-model.test.mjs tests/read-bar-model.test.mjs tests/fold-bottom-bar.test.mjs tests/blog-app-model.test.mjs tests/blog-store.test.mjs tests/org-biz-tabs.test.mjs tests/menu-home-prefs.test.mjs tests/record-backup-model.test.mjs tests/record-backup-restore.test.mjs tests/mcp-read-model.test.mjs tests/help-removed.test.mjs tests/app-download-guide-short.test.mjs tests/tg-send-model.test.mjs tests/tg-confirm-model.test.mjs tests/tg-contacts-model.test.mjs tests/note-six.test.mjs tests/tg-bot-settings.test.mjs tests/mind-model.test.mjs
 
-      - name: MCP-다른AI 다른 AI 연결(ChatGPT·Gemini) 화면 판정·되돌리기 한 곳(요청 #5427)
-        run: node --test tests/ai-clients-model.test.mjs tests/mcp-write-undo.test.mjs
+      - name: MCP-다른AI 다른 AI 연결(ChatGPT·Gemini·Codex) 화면 판정·되돌리기 한 곳(요청 #5427)
+        run: node --test tests/ai-clients-model.test.mjs tests/codex-callback.test.mjs tests/mcp-write-undo.test.mjs
 
       - name: Check basket data and sequential file uploads
-        run: node --test tests/open-exact-one-step.test.mjs tests/basket-data.test.mjs tests/save-guard.test.mjs tests/note-day-value.test.mjs tests/note-props-model.test.mjs tests/fresh-name.test.mjs tests/note-prop-templates.test.mjs tests/note-wardrobe-model.test.mjs tests/wardrobe-sheet-model.test.mjs tests/wardrobe-sheet-requests.test.mjs tests/wardrobe-outfit-model.test.mjs tests/wardrobe-shot-model.test.mjs tests/wardrobe-color-model.test.mjs tests/wardrobe-plain-files.test.mjs tests/wardrobe-looks-model.test.mjs tests/wardrobe-weather-pick.test.mjs tests/wardrobe-style-model.test.mjs tests/wardrobe-worn-model.test.mjs tests/wardrobe-worn-clip.test.mjs tests/wardrobe-cutout.test.mjs tests/life-folders.test.mjs tests/life-plants-model.test.mjs tests/life-plant-info-model.test.mjs tests/life-plants-join.test.mjs tests/note-timeline-model.test.mjs tests/note-timeline-pieces.test.mjs tests/note-calendar-key.test.mjs tests/upload-done-model.test.mjs tests/upload-done-open.test.mjs tests/basket-upload.test.mjs tests/paste-files.test.mjs tests/record-attach.test.mjs tests/basket-clip-icon-only.test.mjs tests/basket-ocr-text.test.mjs tests/basket-ocr.test.mjs tests/basket-ocr-runtime.test.mjs tests/basket-classification.test.mjs tests/basket-link-records.test.mjs tests/basket-record-delete.test.mjs tests/basket-manual-link.test.mjs tests/basket-ai-summary.test.mjs tests/todo-radar-data.test.mjs tests/todo-feedback-model.test.mjs tests/basket-note-tasks.test.mjs tests/basket-kind-filter.test.mjs tests/basket-library-send.test.mjs tests/diary-data.test.mjs tests/journal-data.test.mjs tests/home-first-reads.test.mjs tests/open-speed-first-reads.test.mjs tests/note-address.test.mjs tests/day-lines-model.test.mjs tests/google-link.test.mjs tests/connect-note.test.mjs tests/journal-weekly.test.mjs tests/weekly-file-lines.test.mjs tests/journal-org-summary.test.mjs tests/journal-meeting-kinds.test.mjs tests/project-order.test.mjs tests/basket-file-docs.test.mjs tests/document-categories.test.mjs tests/basket-note-pin.test.mjs tests/update-requests.test.mjs tests/update-journal.test.mjs tests/task-files.test.mjs tests/task-note-files.test.mjs tests/file-actions.test.mjs tests/chip-no-ellipsis.test.mjs tests/color-swatch.test.mjs tests/home-asks-word.test.mjs tests/grid-fr-guard.test.mjs tests/library-ai-fill.test.mjs tests/library-drop.test.mjs tests/open-window.test.mjs tests/quick-links.test.mjs tests/feed-model.test.mjs tests/call-row-tag.test.mjs tests/call-counterpart-resolve.test.mjs tests/org-write-in.test.mjs tests/call-personal-screen.test.mjs tests/call-user-edit.test.mjs tests/project-trash-model.test.mjs tests/summary-part-unify.test.mjs tests/tg-sender-model.test.mjs tests/tg-day-model.test.mjs tests/tg-mark-model.test.mjs tests/ai-tone.test.mjs tests/quick-links-groups.test.mjs tests/tg-summary-edit-model.test.mjs tests/wardrobe-lay-model.test.mjs tests/create-once.test.mjs tests/life-plants-map-model.test.mjs tests/wardrobe-plain-model.test.mjs tests/wardrobe-prop-model.test.mjs
+        run: node --test tests/open-exact-one-step.test.mjs tests/basket-data.test.mjs tests/save-guard.test.mjs tests/note-day-value.test.mjs tests/note-props-model.test.mjs tests/fresh-name.test.mjs tests/note-prop-templates.test.mjs tests/note-wardrobe-model.test.mjs tests/wardrobe-sheet-model.test.mjs tests/wardrobe-sheet-requests.test.mjs tests/wardrobe-outfit-model.test.mjs tests/wardrobe-shot-model.test.mjs tests/wardrobe-color-model.test.mjs tests/wardrobe-plain-files.test.mjs tests/wardrobe-looks-model.test.mjs tests/wardrobe-type-model.test.mjs tests/wardrobe-weather-pick.test.mjs tests/wardrobe-style-model.test.mjs tests/wardrobe-worn-model.test.mjs tests/wardrobe-worn-clip.test.mjs tests/wardrobe-cutout.test.mjs tests/life-folders.test.mjs tests/life-plants-model.test.mjs tests/life-plant-info-model.test.mjs tests/life-plants-join.test.mjs tests/note-timeline-model.test.mjs tests/note-timeline-pieces.test.mjs tests/note-calendar-key.test.mjs tests/upload-done-model.test.mjs tests/upload-done-open.test.mjs tests/basket-upload.test.mjs tests/paste-files.test.mjs tests/record-attach.test.mjs tests/basket-clip-icon-only.test.mjs tests/basket-ocr-text.test.mjs tests/basket-ocr.test.mjs tests/basket-ocr-runtime.test.mjs tests/basket-classification.test.mjs tests/basket-link-records.test.mjs tests/basket-record-delete.test.mjs tests/basket-manual-link.test.mjs tests/basket-ai-summary.test.mjs tests/todo-radar-data.test.mjs tests/todo-feedback-model.test.mjs tests/basket-note-tasks.test.mjs tests/basket-kind-filter.test.mjs tests/basket-library-send.test.mjs tests/diary-data.test.mjs tests/journal-data.test.mjs tests/home-first-reads.test.mjs tests/open-speed-first-reads.test.mjs tests/note-address.test.mjs tests/day-lines-model.test.mjs tests/google-link.test.mjs tests/connect-note.test.mjs tests/journal-weekly.test.mjs tests/weekly-file-lines.test.mjs tests/journal-org-summary.test.mjs tests/journal-meeting-kinds.test.mjs tests/project-order.test.mjs tests/basket-file-docs.test.mjs tests/document-categories.test.mjs tests/basket-note-pin.test.mjs tests/update-requests.test.mjs tests/update-journal.test.mjs tests/task-files.test.mjs tests/task-note-files.test.mjs tests/file-actions.test.mjs tests/chip-no-ellipsis.test.mjs tests/color-swatch.test.mjs tests/home-asks-word.test.mjs tests/grid-fr-guard.test.mjs tests/library-ai-fill.test.mjs tests/library-drop.test.mjs tests/open-window.test.mjs tests/quick-links.test.mjs tests/feed-model.test.mjs tests/call-row-tag.test.mjs tests/call-counterpart-resolve.test.mjs tests/org-write-in.test.mjs tests/call-personal-screen.test.mjs tests/call-user-edit.test.mjs tests/project-trash-model.test.mjs tests/summary-part-unify.test.mjs tests/tg-sender-model.test.mjs tests/tg-day-model.test.mjs tests/tg-mark-model.test.mjs tests/ai-tone.test.mjs tests/quick-links-groups.test.mjs tests/tg-summary-edit-model.test.mjs tests/wardrobe-lay-model.test.mjs tests/create-once.test.mjs tests/life-plants-map-model.test.mjs tests/wardrobe-plain-model.test.mjs tests/wardrobe-prop-model.test.mjs
 
       - name: TG-방고정 텔레그램 방 고정 칸 규칙·고정 읽기쓰기·메뉴 문구
         run: node --test tests/tg-room-pin.test.mjs
@@ -1589,7 +1606,7 @@ jobs:
         run: node --test tests/origin-redirect.test.mjs
 
       - name: Check library toggle tree model
-        run: node --test tests/library-tree.test.mjs tests/library-receive.test.mjs tests/org-files-folder-model.test.mjs tests/weekly-save-folder-model.test.mjs tests/meeting-folder-model.test.mjs tests/library-sort-model.test.mjs tests/library-drive-auto.test.mjs tests/library-move-write.test.mjs tests/library-notes-model.test.mjs tests/library-tidy-model.test.mjs tests/library-learn-model.test.mjs tests/library-category-pick.test.mjs tests/list-edit.test.mjs tests/library-twins.test.mjs tests/library-folder-pick.test.mjs tests/library-bulk.test.mjs tests/library-view-pref.test.mjs tests/library-move.test.mjs tests/category-chips.test.mjs tests/org-dispute-stage-model.test.mjs tests/view-prefs.test.mjs tests/view-prefs-size.test.mjs tests/theme-contrast.test.mjs tests/theme-bootstrap.test.mjs tests/library-upload-organization.test.mjs tests/library-rename.test.mjs tests/library-photo.test.mjs tests/report-photos.test.mjs tests/library-photoset.test.mjs tests/photo-fold-model.test.mjs tests/activity-photo.test.mjs tests/report-views.test.mjs
+        run: node --test tests/library-tree.test.mjs tests/library-receive.test.mjs tests/org-files-folder-model.test.mjs tests/weekly-save-folder-model.test.mjs tests/meeting-folder-model.test.mjs tests/library-sort-model.test.mjs tests/library-drive-auto.test.mjs tests/library-drive-live.test.mjs tests/library-move-write.test.mjs tests/library-notes-model.test.mjs tests/library-tidy-model.test.mjs tests/library-learn-model.test.mjs tests/library-category-pick.test.mjs tests/list-edit.test.mjs tests/library-twins.test.mjs tests/library-folder-pick.test.mjs tests/library-bulk.test.mjs tests/library-view-pref.test.mjs tests/library-move.test.mjs tests/category-chips.test.mjs tests/org-dispute-stage-model.test.mjs tests/view-prefs.test.mjs tests/view-prefs-size.test.mjs tests/theme-contrast.test.mjs tests/theme-bootstrap.test.mjs tests/library-upload-organization.test.mjs tests/library-rename.test.mjs tests/library-photo.test.mjs tests/report-photos.test.mjs tests/library-photoset.test.mjs tests/photo-fold-model.test.mjs tests/activity-photo.test.mjs tests/report-views.test.mjs
 
       - name: BARGAIN 교섭 건 계산(찬성률·개시/타결일·경고·값 목록 = DB 검사)
         run: node --test tests/bargaining-model.test.mjs tests/bargaining-report-model.test.mjs tests/agreement-split.test.mjs tests/agreement-run.test.mjs tests/agreement-model.test.mjs
@@ -1636,8 +1653,11 @@ jobs:
       - name: In-app recording removed (V93-RM1, 2026-12-09 user decision; recording happens outside the app)
         run: node --test tests/recording-removed.test.mjs
 
-      - name: Voice day record (REC-말로남기기 요청 4213 — 넣을 곳 셋·첫머리 낱말·일기 줄·폰 앱 받아쓰기 다리 글, 앱은 녹음하지 않음)
-        run: node --test tests/voice-model.test.mjs
+      - name: Voice day record (REC-말로남기기 요청 4213 — 넣을 곳 넷·첫머리 낱말·일기 줄·폰 앱 받아쓰기 다리 글·직접 끌 때까지 듣기, 앱은 녹음하지 않음)
+        run: node --test tests/voice-model.test.mjs tests/voice-hear.test.mjs
+
+      - name: Voice polish button (REC-말로남기기 요청 5457 — [다듬기]는 누를 때 한 번, 운영자 기능만, 실패는 한 줄)
+        run: node --test tests/voice-polish.test.mjs
 
       - name: Voice into day record (DAYFIX3 — 홈 '오늘 한 일'과 같은 한 길로 한 줄 더하기·그 줄만 되돌리기)
         run: node --test tests/voice-put.test.mjs
@@ -1664,7 +1684,7 @@ jobs:
         run: node --test tests/markdown-view.test.mjs tests/md-telegram.test.mjs tests/html-frame.test.mjs tests/note-markdown.test.mjs tests/basket-notes-data.test.mjs tests/number-shape.test.mjs
 
       - name: Unified editor pin, saved form and text export unit tests (ED-통합편집기)
-        run: node --test tests/ed-check-lines.test.mjs tests/ed-editor.test.mjs tests/note-calendar-block.test.mjs tests/photo-people-model.test.mjs tests/photos-people-link.test.mjs tests/occasion-model.test.mjs tests/occasion-paste.test.mjs tests/ed-gtasks-sync.test.mjs tests/ed-now-text.test.mjs tests/ed-window.test.mjs tests/update-window.test.mjs tests/record-doc.test.mjs tests/note-doc.test.mjs tests/note-attach-limit.test.mjs tests/ed-photo-row-file.test.mjs tests/ed-blocks-model.test.mjs tests/record-line-model.test.mjs tests/ed-block-menu-kind.test.mjs tests/ed-toggle-heading.test.mjs tests/ed-toggle-nested.test.mjs tests/ed-record-nodes.test.mjs tests/ed-record-embed.test.mjs tests/ed-list-icons-model.test.mjs tests/ed-format-model.test.mjs tests/ed-photo-width.test.mjs tests/ed-wide-attr.test.mjs tests/ed-mark-linebreak.test.mjs tests/ed-photo-look-attr.test.mjs tests/ed-photo-row-fit.test.mjs tests/ed-photo-stack.test.mjs tests/ed-vertical-rule.test.mjs tests/ed-columns.test.mjs tests/ed-quote-src.test.mjs tests/ed-wait-model.test.mjs tests/note-wait-photos.test.mjs tests/note-upload-hold.test.mjs tests/note-photo-pick.test.mjs tests/note-pending-media.test.mjs tests/note-import-model.test.mjs tests/note-link-import-model.test.mjs tests/ed-image-link.test.mjs tests/news-highlights-eight-colors.test.mjs tests/note-md-drive-photo.test.mjs
+        run: node --test tests/ed-check-lines.test.mjs tests/ed-editor.test.mjs tests/note-calendar-block.test.mjs tests/photo-people-model.test.mjs tests/photo-places-model.test.mjs tests/photos-people-link.test.mjs tests/occasion-model.test.mjs tests/occasion-paste.test.mjs tests/ed-gtasks-sync.test.mjs tests/ed-now-text.test.mjs tests/ed-window.test.mjs tests/update-window.test.mjs tests/record-doc.test.mjs tests/note-doc.test.mjs tests/note-attach-limit.test.mjs tests/ed-photo-row-file.test.mjs tests/ed-blocks-model.test.mjs tests/record-line-model.test.mjs tests/ed-block-menu-kind.test.mjs tests/ed-toggle-heading.test.mjs tests/ed-toggle-nested.test.mjs tests/ed-record-nodes.test.mjs tests/ed-record-embed.test.mjs tests/ed-list-icons-model.test.mjs tests/ed-format-model.test.mjs tests/ed-photo-width.test.mjs tests/ed-wide-attr.test.mjs tests/ed-mark-linebreak.test.mjs tests/ed-photo-look-attr.test.mjs tests/ed-photo-row-fit.test.mjs tests/ed-photo-stack.test.mjs tests/ed-vertical-rule.test.mjs tests/ed-columns.test.mjs tests/ed-quote-src.test.mjs tests/ed-wait-model.test.mjs tests/note-wait-photos.test.mjs tests/note-upload-hold.test.mjs tests/note-photo-pick.test.mjs tests/note-pending-media.test.mjs tests/note-import-model.test.mjs tests/note-link-import-model.test.mjs tests/ed-image-link.test.mjs tests/news-highlights-eight-colors.test.mjs tests/note-md-drive-photo.test.mjs
 
       - name: Note evernote-style model unit tests (S69-97 NOTE-알림·서식)
         run: node --test tests/note-evernote-model.test.mjs
@@ -1883,7 +1903,7 @@ jobs:
         run: node --test tests/security/app-tasks-loaded-writes.test.mjs
 
       - name: Check domain routing and service worker registration
-        run: node --test tests/domain/bokdoong-router.test.mjs tests/domain/orgmove-pages-origin.test.mjs tests/domain/web2-pwa-registration.test.mjs tests/domain/share-link-open.test.mjs tests/domain/cc-board.test.mjs tests/cc-board-history.test.mjs
+        run: node --test tests/domain/bokdoong-router.test.mjs tests/domain/moved-paths.test.mjs tests/domain/orgmove-pages-origin.test.mjs tests/domain/web2-pwa-registration.test.mjs tests/domain/share-link-open.test.mjs tests/domain/cc-board.test.mjs tests/cc-board-history.test.mjs
 
       - name: Check Web2 report-only CSP and referrer policy (SEC-Web2CSP 1단계)
         run: node --test tests/web2-csp.test.mjs
@@ -2150,7 +2170,7 @@ jobs:
         run: node --test tests/security/no-operator-defaults.test.mjs tests/security/org-names-cross-workspace.test.mjs
 
       - name: Check the two faces and that 노동조합+ screen words stay the same (APP-올인원다이어리 단계 2)
-        run: node --test tests/brand-faces.test.mjs tests/brand-app-name.test.mjs tests/app-icon-model.test.mjs tests/brand-old-name-visible.test.mjs tests/brand-folders.test.mjs tests/brand-known-names.test.mjs tests/brand-rename-folders.test.mjs tests/library-drive-place.test.mjs tests/library-drive-mirror.test.mjs tests/library-drive-mirror-libx2.test.mjs tests/library-drive-follow-back.test.mjs tests/library-drive-follow-order.test.mjs tests/drive-follow.test.mjs tests/app-folders.test.mjs tests/app-folders-resolve.test.mjs tests/library-folder-upload.test.mjs tests/text-temp-sweep.test.mjs
+        run: node --test tests/brand-faces.test.mjs tests/brand-app-name.test.mjs tests/brand-server-name.test.mjs tests/app-icon-model.test.mjs tests/brand-old-name-visible.test.mjs tests/brand-folders.test.mjs tests/brand-known-names.test.mjs tests/brand-rename-folders.test.mjs tests/library-drive-place.test.mjs tests/library-drive-mirror.test.mjs tests/library-drive-mirror-libx2.test.mjs tests/library-drive-follow-back.test.mjs tests/library-drive-follow-order.test.mjs tests/drive-follow.test.mjs tests/app-folders.test.mjs tests/app-folders-resolve.test.mjs tests/library-folder-upload.test.mjs tests/text-temp-sweep.test.mjs
 
       - name: Check per-person menu and kind names over the face defaults (APP-기록+이름바꾸기)
         run: node --test tests/custom-words.test.mjs

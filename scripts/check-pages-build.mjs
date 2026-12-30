@@ -57,8 +57,8 @@ export async function checkBuild(files) {
   };
   try {
     resetManifestMemo();
-    // S68-01: Web2 is served on workonplus.com (bokdoong.com and nojoplus.com show the moved notice).
-    for (const host of ['workonplus.com']) {
+    // BRAND-복둥닷컴 ③: Web2 is served on bokdoong.com (workonplus.com and nojoplus.com show the moved notice).
+    for (const host of ['bokdoong.com']) {
       for (const [file, v] of urls) {
         const response = await router.fetch(new Request(`https://${host}/work/${file}?v=${v}`), {}, { waitUntil() {} });
         if (response.headers.get('Cache-Control') !== 'public, max-age=31536000, immutable') errors.push(`(c) ${host} ${file}?v=${v}: ${response.status} ${response.headers.get('Cache-Control')}`);

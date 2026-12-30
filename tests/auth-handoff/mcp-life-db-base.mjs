@@ -51,6 +51,7 @@ export const prereq=`
     called_at timestamptz not null default now(), tool text not null, kind text not null, target_id uuid, target_day date, action text not null,
     chars_before integer, chars_after integer, after_version timestamptz, undone_at timestamptz, files jsonb, file_bytes bigint, client_key text not null);
   ${['tool','kind','action'].map(logCheck).join('\n')}
+  ${cut('20261128120000_mcp_claude_attach.sql','alter table public.app_mcp_write_log add constraint app_mcp_write_log_files_check',';')}
   create table public.app_mcp_write_before(log_id uuid primary key references public.app_mcp_write_log(id) on delete cascade,
     workspace_id uuid not null references public.app_workspaces(id) on delete cascade, created_at timestamptz not null default now(), vals jsonb not null);
   alter table public.app_mcp_write_log enable row level security;

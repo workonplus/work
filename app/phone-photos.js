@@ -15,6 +15,7 @@
 //   'photos:meta:write:{items:[{id,taken?,loc?}]}' → 수정 허락 창 한 번 → 'photos:metadone:{ok,count,failed,error}'(파일 EXIF + 사진첩 DATE_TAKEN).
 // - PHOTOPICK(요청 4379번 ②, 앱 0.5.53+, 상태에 pick): 'photos:pick:{max,video}' = 폰 앱 사진 선택기 → 'photos:picked:{ok,items,missing,cancel,error}'.
 //   items는 사진 메뉴 목록과 같은 한 장 모양(번호 = phoneId). 사진 바이트는 오지 않는다(미리보기는 element 길). 옛 앱·브라우저는 pickPhotos가 null.
+// - 장소별 보기(이슈 5455번, 상태에 places): places 읽기·'photos:places:read' → 'photos:places:{loc,run,left,total}'. 약속은 docs/design/photo-more-features.md 4절 ⑤-2.
 // - PHOTO-더하기 ⑤ 글자 꺼내기(요청 4180번, 앱 0.5.67+, 상태에 text): 'photos:text:<n>:id:<번호>' 또는 'photos:text:<n>:data:<base64>'(폰에 없는 사진 — 화면이 받은 그림)
 //   → 'photos:textdone:{n,ok,text,error}'. 폰 안에서만 읽는다. 글은 돌려주기만 하고 어디에도 남기지 않는다.
 import {phoneToItem, phoneFailure} from './photo-sources-model.mjs';
@@ -40,9 +41,9 @@ export function createPhonePhotos(win = globalThis.window) {
   const ua = /KPTUAndroid/i.test(win?.navigator?.userAgent || '');
   const bridge = win?.[BRIDGE];
   const usable = ua && !!bridge && typeof bridge.postMessage === 'function' && typeof bridge.addEventListener === 'function';
-  let state = {known:false, access:'none', key:'', trash:false, hide:false, ops:false, manage:false, edit:false, restore:false, meta:false, pick:false, text:false};
+  let state = {known:false, access:'none', key:'', trash:false, hide:false, ops:false, manage:false, edit:false, restore:false, meta:false, pick:false, text:false, places:false};
   let helloWait = null, trashWait = null, opWait = null, editWait = null, saveWait = null, metaWait = null, metaDoneWait = null, pickWait = null, textWait = null, textNo = 0, peopleWait = null, peopleAt = null, peopleOld = false;
-  const listeners = new Set();
+  const listeners = new Set(), placeListeners = new Set();
   const send = t => { try { bridge.postMessage(t); return true; } catch { return false; } };
   if (usable) {
     bridge.addEventListener('message', event => {
@@ -58,8 +59,8 @@ export function createPhonePhotos(win = globalThis.window) {
         // S70-45: 플레이 판 앱은 사진 권한이 없어 off:true로 답한다 → '폰 사진' 아이콘·메뉴를 그리지 않는다(available false, 열쇠·기능 모두 꺼짐).
         const off = v?.off === true;
         state = off
-          ? {known:true, off:true, access:'none', key:'', trash:false, hide:false, ops:false, manage:false, edit:false, restore:false, meta:false, pick:false, text:false}
-          : {known:true, access:key ? access : 'none', key, trash:v?.trash === true, hide:v?.hide === true, ops:v?.hide === true && v?.ops === true, manage:v?.manage === true, edit:v?.edit === true, restore:v?.restore === true, meta:v?.meta === true, pick:v?.pick === true, text:v?.text === true};
+          ? {known:true, off:true, access:'none', key:'', trash:false, hide:false, ops:false, manage:false, edit:false, restore:false, meta:false, pick:false, text:false, places:false}
+          : {known:true, access:key ? access : 'none', key, trash:v?.trash === true, hide:v?.hide === true, ops:v?.hide === true && v?.ops === true, manage:v?.manage === true, edit:v?.edit === true, restore:v?.restore === true, meta:v?.meta === true, pick:v?.pick === true, text:v?.text === true, places:v?.places === true};
         helloWait?.(state); helloWait = null;
         if (changed) listeners.forEach(fn => { try { fn(state); } catch { /* 한 곳 실패가 다른 곳을 막지 않게 */ } });
       } else if (d.startsWith('photos:trashed:')) {
@@ -92,6 +93,10 @@ export function createPhonePhotos(win = globalThis.window) {
         const got = textDone(d.slice('photos:textdone:'.length));
         if (!got || got.n !== textNo) return; // 앞 부탁의 늦은 답
         const w = textWait; textWait = null; w?.(got);
+      } else if (d.startsWith('photos:places:')) {
+        let v = null; try { v = JSON.parse(d.slice('photos:places:'.length)); } catch { return; }
+        const got = {loc:v?.loc === true, run:v?.run === true, left:Number.isInteger(v?.left) && v.left > 0 ? v.left : 0, done:v?.run !== true};
+        placeListeners.forEach(fn => { try { fn(got); } catch { /* 한 곳 실패가 다른 곳을 막지 않게 */ } });
       } else if (d.startsWith('photos:done:')) {
         let v = null; try { v = JSON.parse(d.slice('photos:done:'.length)); } catch { v = null; }
         const w = opWait; opWait = null;
@@ -205,6 +210,12 @@ export function createPhonePhotos(win = globalThis.window) {
       const d = await getJson(`page?${q}`);
       return {items:items(d?.items), next:Number.isInteger(d?.next) ? d.next : null};
     },
+    // 사진 장소별 보기(이슈 5455번, 앱 새 판 — 상태에 places): 폰 안에 모아 둔 사진 위치. 좌표는 이 화면까지만 온다(서버로 보내지 않음).
+    // 약속은 docs/design/photo-more-features.md 4절 ⑤-2 한 곳. 옛 앱은 canPlaces가 거짓이라 부르지 않는다.
+    canPlaces: () => state.places && !!state.key,
+    places: ({hide = null} = {}) => getJson(`places?${withHide(new URLSearchParams(), hide)}`),
+    readPlaces: () => (state.places ? send('photos:places:read') : false),
+    onPlaces: fn => { placeListeners.add(fn); return () => placeListeners.delete(fn); },
     // 번호로(별표·앨범). 폰에서 지워졌거나 허용 밖이면 빠진다. 500개씩.
     async byIds(ids, {hide = null} = {}) {
       const out = [];

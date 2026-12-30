@@ -120,7 +120,7 @@ object PhoneMedia {
     }
 
     // S70-45: 플레이 판(PHONE_GALLERY=false)은 어디서 부르든 '폰 사진 없음'만 알린다(설정에서 돌아올 때 onResume 포함).
-    fun stateMessage(context: Context): String = if (!BuildConfig.PHONE_GALLERY) PhoneMediaRules.OFF_MESSAGE else PhoneMediaRules.stateMessage(access(context), key, Build.VERSION.SDK_INT, canManage(context), PhotoText.AVAILABLE)
+    fun stateMessage(context: Context): String = if (!BuildConfig.PHONE_GALLERY) PhoneMediaRules.OFF_MESSAGE else PhoneMediaRules.stateMessage(access(context), key, Build.VERSION.SDK_INT, canManage(context), PhotoText.AVAILABLE, PhotoPlaces.available)
 
     /** PHOTO-폴더스위치: '미디어 관리 허용'(안드로이드 12+)이 켜져 있나. 켜져 있으면 바꾸기·휴지통 요청에 시스템이 묻지 않는다. */
     fun canManage(context: Context): Boolean = try {
@@ -147,6 +147,7 @@ object PhoneMedia {
                 is PhoneMediaRules.Request.Page -> json(PhoneMediaRules.pageJson(PhoneMediaRules.page(PhoneMediaRules.visible(all(context), req.hide), req)))
                 is PhoneMediaRules.Request.Ids -> json(PhoneMediaRules.idsJson(PhoneMediaRules.visible(all(context), req.hide), req.ids))
                 PhoneMediaRules.Request.Folders -> json(PhoneMediaRules.foldersJson(all(context)))
+                is PhoneMediaRules.Request.Places -> json(PhotoPlaces.json(context, PhoneMediaRules.visible(all(context), req.hide)))
                 is PhoneMediaRules.Request.Months -> json(PhoneMediaRules.monthsJson(PhoneMediaRules.filter(PhoneMediaRules.visible(all(context), req.hide), req.filter)))
                 is PhoneMediaRules.Request.Days -> json(PhoneMediaRules.daysJson(PhoneMediaRules.filter(PhoneMediaRules.visible(all(context), req.hide), req.filter), req.month, req.prefer))
                 is PhoneMediaRules.Request.Thumb -> thumb(context, req)
@@ -227,6 +228,7 @@ object PhoneMedia {
                         addedMs = (long(iAdd) ?: 0L) * 1000, mime = str(iMime) ?: if (video) "video/mp4" else "image/jpeg",
                         width = (long(iW) ?: 0L).toInt(), height = (long(iH) ?: 0L).toInt(), durationMs = long(iDur) ?: 0L,
                         video = video, screenshot = PhoneMediaRules.isScreenshot(str(iPath), name), folder = str(iPath) ?: "",
+                        modSec = long(iMod) ?: 0L,
                     ),
                 )
             }

@@ -166,7 +166,9 @@ export async function readFeedRooms(rt = window.KPTURuntime) {
   const ws = workspaceOf(rt), path = cols => `/rest/v1/app_feed_rooms?workspace_id=eq.${encode(ws)}&select=${cols}&order=room_key.asc`;
   let rows, pinReady = true, news = null, aiReady = true;
   // TG-불러오기속도: 칸이 다 있으면 한 번에 읽는다(두 번 차례로 읽던 것). 칸이 없을 때만 예전처럼 나눠 읽는다.
-  try { rows = await readRecordPages(path('room_key,room_label,folder_id,archived_at,pinned_at,chat_kind,news_at,news_mode,ai_at'), rt); news = new Map(rows.filter(r => r?.room_key).map(r => [r.room_key, r])); }
+  // news_mode는 merge 뒤에 적용하는 DB 20270120000000의 칸이라, 그 사이에도 [AI 방으로]가 사라지지 않게 그 칸만 빼고 한 번 더 읽는다.
+  const all = 'room_key,room_label,folder_id,archived_at,pinned_at,chat_kind,news_at,ai_at';
+  try { rows = await readRecordPages(path(all + ',news_mode'), rt).catch(() => readRecordPages(path(all), rt)); news = new Map(rows.filter(r => r?.room_key).map(r => [r.room_key, r])); }
   catch {
     aiReady = false;
     try { rows = await readRecordPages(path('room_key,room_label,folder_id,archived_at,pinned_at'), rt); }

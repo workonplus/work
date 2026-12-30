@@ -10,6 +10,7 @@ export const AHEAD_DAYS = 3;
 export const CALL_DAYS = 7;
 export const CALL_MAX = 1000;
 export const MSG_PAGE = 100;
+export const AROUND = 50; // 메시지 하나로 열 때 그 앞쪽으로 받는 수(뒤쪽은 한 쪽)
 export const FILE_WORD = Object.freeze({photo:'사진', doc:'문서', video:'영상', audio:'음성', other:'파일'});
 
 // app_tg_archive_day_lines 한 줄 → 목록 줄. arch: true = AI 정리가 없는 날(요약·소식 없이 메시지 수와 마지막 글 한 줄).

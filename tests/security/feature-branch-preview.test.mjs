@@ -50,19 +50,19 @@ test('로그인 뿌리: 미리보기에서는 미리보기 폴더, 운영은 그
   const source = read('app/auth-service.js');
   const rootOf = pathname => {
     const window = { KPTURuntime: { config: { url: 'https://example.test', key: 'synthetic' }, session: { write() {} } } };
-    vm.runInNewContext(source, { window, location: { origin: 'https://workonplus.com', pathname }, URL, fetch: async () => ({}) });
+    vm.runInNewContext(source, { window, location: { origin: 'https://bokdoong.com', pathname }, URL, fetch: async () => ({}) });
     return window.KPTUAuth;
   };
-  assert.equal(rootOf('/work/app/').APP_ROOT, 'https://workonplus.com/work/app/');
-  assert.equal(rootOf('/work/app/login/').APP_ROOT, 'https://workonplus.com/work/app/');
-  assert.equal(rootOf('/app/index.html').APP_ROOT, 'https://workonplus.com/app/');
+  assert.equal(rootOf('/work/app/').APP_ROOT, 'https://bokdoong.com/work/app/');
+  assert.equal(rootOf('/work/app/login/').APP_ROOT, 'https://bokdoong.com/work/app/');
+  assert.equal(rootOf('/app/index.html').APP_ROOT, 'https://bokdoong.com/app/');
   const preview = rootOf('/work/app/preview/closet-seam/login/');
-  assert.equal(preview.APP_ROOT, 'https://workonplus.com/work/app/preview/closet-seam/');
-  assert.equal(preview.loginUrl('https://workonplus.com/work/app/preview/closet-seam/?view=x').startsWith('https://workonplus.com/work/app/preview/closet-seam/login/?return='), true);
+  assert.equal(preview.APP_ROOT, 'https://bokdoong.com/work/app/preview/closet-seam/');
+  assert.equal(preview.loginUrl('https://bokdoong.com/work/app/preview/closet-seam/?view=x').startsWith('https://bokdoong.com/work/app/preview/closet-seam/login/?return='), true);
   // 미리보기 로그인은 미리보기 밖(운영)으로 돌려보내지 않는다.
-  assert.equal(preview.safeReturn('https://workonplus.com/work/app/?view=x'), 'https://workonplus.com/work/app/preview/closet-seam/');
+  assert.equal(preview.safeReturn('https://bokdoong.com/work/app/?view=x'), 'https://bokdoong.com/work/app/preview/closet-seam/');
   // 이름 모양이 아니면 운영 뿌리.
-  assert.equal(rootOf('/work/app/preview/../x/').APP_ROOT, 'https://workonplus.com/work/app/');
+  assert.equal(rootOf('/work/app/preview/../x/').APP_ROOT, 'https://bokdoong.com/work/app/');
 });
 
 async function request(url, upstream) {
@@ -75,15 +75,15 @@ const html = () => new Response('<!doctype html>', { status: 200, headers: { 'Co
 test('Worker: 미리보기 첫 화면·로그인은 운영과 같은 CSP, 미리보기 전부 검색 제외, 운영 화면은 검색 제외 없음', async () => {
   for (const path of ['/work/app/preview/a/', '/work/app/preview/a/index.html', '/work/app/preview/closet-seam/login/', '/work/app/preview/closet-seam/login/index.html']) {
     assert.equal(web2CspPage(path), true, path);
-    const response = await request(`https://workonplus.com${path}`, html());
+    const response = await request(`https://bokdoong.com${path}`, html());
     assert.equal(response.headers.get('Content-Security-Policy'), WEB2_ENFORCE_CSP, path);
     assert.equal(response.headers.get('X-Robots-Tag'), 'noindex, nofollow', path);
     assert.ok(response.headers.get('X-Frame-Options'), path);
   }
   for (const path of ['/work/app/preview/A/', '/work/app/preview/a/b/', '/work/app/preview/', '/work/app/preview/a/my-work.html']) assert.equal(web2CspPage(path), false, path);
-  const js = await request('https://workonplus.com/work/app/preview/a/app.js', new Response('x', { headers: { 'Content-Type': 'text/javascript' } }));
+  const js = await request('https://bokdoong.com/work/app/preview/a/app.js', new Response('x', { headers: { 'Content-Type': 'text/javascript' } }));
   assert.equal(js.headers.get('X-Robots-Tag'), 'noindex, nofollow');
-  const prod = await request('https://workonplus.com/work/app/', html());
+  const prod = await request('https://bokdoong.com/work/app/', html());
   assert.equal(prod.headers.get('X-Robots-Tag'), null);
 });
 

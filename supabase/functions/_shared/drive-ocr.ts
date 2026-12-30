@@ -1,4 +1,5 @@
 import { decodeOcrBytes, OCR_LIMITS } from "./basket-ocr-text.mjs";
+import { APP_NAME } from "./brand-folders.mjs";
 
 const DRIVE = "https://www.googleapis.com/drive/v3/files";
 const DOC = "application/vnd.google-apps.document";
@@ -216,7 +217,7 @@ export function createDriveOcr(options: { fetch?: typeof fetch } = {}) {
     const prefix = encoder.encode(
       `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${
         JSON.stringify({
-          name: `Web2 OCR ${markers.attempt}`,
+          name: `${APP_NAME} OCR ${markers.attempt}`, // 찾기·지우기는 표식(web2_ocr 등)으로 한다
           mimeType: DOC,
           parents: [folder],
           appProperties: markers,

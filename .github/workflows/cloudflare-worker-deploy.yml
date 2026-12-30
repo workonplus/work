@@ -167,7 +167,7 @@ jobs:
           set -euo pipefail
           # Resolve the release URLs from the tree GitHub Pages serves before any production request.
           # A read/parse failure exits the step through set -e (no fallback URLs).
-          # S68-01: the URLs are on workonplus.com, the Web2 host in use (bokdoong.com and nojoplus.com show the moved notice).
+          # BRAND-복둥닷컴 ③: the URLs are on bokdoong.com, the Web2 host in use (workonplus.com and nojoplus.com show the moved notice).
           asset_urls="$(node scripts/cloudflare-check-urls.mjs "$PAGES_TREE")"
           IFS=$'\t' read -r APP_URL LOADER_URL PWA_URL SW_URL APP_ICON_URL <<< "$asset_urls"
           USER_AGENT='Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/140 Safari/537.36'
@@ -269,11 +269,11 @@ jobs:
           }
 
           # DOMAIN-workonplus PR-B: nojoplus.com app addresses answer one notice page (200, noindex) whose link keeps the path.
-          # S68-01: bokdoong.com answers the same notice with its own title (third argument).
+          # BRAND-복둥닷컴 ③: workonplus.com answers the same notice with its own title (third argument).
           check_moved_notice() {
             local url="$1"
             local href="$2"
-            local title="${3:-WORK ON+로 옮겼어요}"
+            local title="${3:-복둥닷컴으로 옮겼어요}"
             local result=""
             local body=""
             local code=""
@@ -340,6 +340,25 @@ jobs:
             return 1
           }
 
+          # The app's own first page (not the moved notice, which is 200 too): its script tag, with the build's ?v=.
+          check_app_page() {
+            local url="$1"
+            local body=""
+
+            for attempt in {1..20}; do
+              body="$(curl --silent --show-error --connect-timeout 10 --max-time 30 --header "User-Agent: $USER_AGENT" "$url" || true)"
+              if grep -qE 'src="\./app\.js(\?v=[0-9a-f]{10})?"' <<< "$body"; then
+                echo "OK  $url -> the app"
+                return 0
+              fi
+              echo "WAIT ($attempt/20)  $url"
+              sleep 5
+            done
+
+            echo "FAIL  $url (expected the app page)"
+            return 1
+          }
+
           # One redirect, exact status and Location (no --location): same path and ?query on bokdoong.com.
           check_redirect() {
             local url="$1"
@@ -371,7 +390,7 @@ jobs:
             return 1
           }
 
-          # BLOG ②-b: bokdoong.com/ answers the one static blog page (200, noindex); check the page marks, not a status for /post/<key> (that is the same file, 200).
+          # BLOG ②-b: blog.bokdoong.com/ answers the one static blog page (200, noindex); check the page marks, not a status for /post/<key> (that is the same file, 200).
           # Pages 빌드가 저장소 파일 참조에 ?v=<해시 10자>를 붙이므로 blog.js 참조는 해시 유무 둘 다 받는다(해시 자리는 16진수 10자로 고정).
           check_blog_page() {
             local url="$1"
@@ -395,7 +414,7 @@ jobs:
                 && grep -qF '<title>블로그</title>' "$body" \
                 && grep -qF 'id="blMain"' "$body" \
                 && grep -qE '<script type="module" src="\./blog\.js(\?v=[0-9a-f]{10})?"></script>' "$body" \
-                && ! grep -qF 'workonplus.com/work/app/' "$body"; then
+                && ! grep -qF 'bokdoong.com/work/app/' "$body"; then
                 rm -f "$body"
                 echo "OK  $url -> blog page"
                 return 0
@@ -409,24 +428,33 @@ jobs:
             return 1
           }
 
-          # S68-01: bokdoong.com /work/app/** show the moved notice (its own title). The old phone app sign-in return page
-          # stays served; registered return pages and the phone app calendar return go to the same address on workonplus.com.
-          # BLOG ②-b: plain bokdoong.com/ is the blog page (200, the static blog/index.html); only /?query and /work/app/** are the notice.
-          check_blog_page 'https://bokdoong.com/'
-          # BRAND-복둥닷컴 ③: the blog also answers on its own host.
+          # BRAND-복둥닷컴 ③ (docs/design/domain-bokdoong.md): bokdoong.com is the app; the blog is on blog.bokdoong.com and the blog
+          # addresses already sent go there. (The keys below are not real posts.)
+          check_redirect 'https://bokdoong.com/' 'https://bokdoong.com/work/app/'
+          check_redirect 'https://bokdoong.com/?view=calendar' 'https://bokdoong.com/work/app/?view=calendar'
           check_blog_page 'https://blog.bokdoong.com/'
-          check_moved_notice 'https://bokdoong.com/work/app/?view=calendar' 'https://workonplus.com/work/app/?view=calendar' '주소가 workonplus.com으로 바뀌었어요'
-          check_redirect 'https://bokdoong.com/work/app/onedrive-return.html?probe=1' 'https://workonplus.com/work/app/onedrive-return.html?probe=1'
-          check_redirect 'https://bokdoong.com/work/app/?view=calendar&google=error&native=android' 'https://workonplus.com/work/app/?view=calendar&google=error&native=android'
+          check_redirect 'https://bokdoong.com/board/0000000000?page=2' 'https://blog.bokdoong.com/board/0000000000?page=2'
+          check_redirect 'https://bokdoong.com/post/0000000000' 'https://blog.bokdoong.com/post/0000000000'
           check_200 'https://bokdoong.com/work/app/native-callback.html?native=android' 'text/html'
-          # DOMAIN-nojoplus: www still goes to nojoplus.com with 301. DOMAIN-workonplus PR-B: nojoplus.com app addresses show the
-          # moved notice (no automatic move); its link keeps the path and ?query on workonplus.com.
-          check_redirect 'https://www.nojoplus.com/work/app/?view=calendar' 'https://nojoplus.com/work/app/?view=calendar' 301
-          check_moved_notice 'https://nojoplus.com/' 'https://workonplus.com/work/app/'
-          check_moved_notice 'https://nojoplus.com/work/app/?view=calendar' 'https://workonplus.com/work/app/?view=calendar'
-          # DOMAIN-workonplus 1단계: WORK ON+ address answers on its own host; www goes there with 301.
+          check_200 'https://bokdoong.com/work/app/onedrive-return.html' 'text/html'
+          # workonplus.com shows the moved notice; registered return addresses go to the same address on bokdoong.com, and the old
+          # phone app (its own User-Agent mark) and its sign-in return page still get the app.
+          moved_title='주소가 bokdoong.com으로 바뀌었어요'
+          check_moved_notice 'https://workonplus.com/' 'https://bokdoong.com/work/app/' "$moved_title"
+          check_moved_notice 'https://workonplus.com/work/app/?view=calendar' 'https://bokdoong.com/work/app/?view=calendar' "$moved_title"
+          check_redirect 'https://workonplus.com/work/app/onedrive-return.html?probe=1' 'https://bokdoong.com/work/app/onedrive-return.html?probe=1'
+          check_redirect 'https://workonplus.com/work/app/?view=calendar&google=error&native=android' 'https://bokdoong.com/work/app/?view=calendar&google=error&native=android'
+          check_200 'https://workonplus.com/work/app/native-callback.html?native=android' 'text/html'
+          BROWSER_AGENT="$USER_AGENT"
+          USER_AGENT="$BROWSER_AGENT KPTUAndroid/0.5.70"
           check_redirect 'https://workonplus.com/' 'https://workonplus.com/work/app/'
+          check_app_page 'https://workonplus.com/work/app/'
+          USER_AGENT="$BROWSER_AGENT"
           check_redirect 'https://www.workonplus.com/work/app/?view=calendar' 'https://workonplus.com/work/app/?view=calendar' 301
+          # nojoplus.com: www still goes to nojoplus.com with 301; its app addresses show the notice for the new address.
+          check_redirect 'https://www.nojoplus.com/work/app/?view=calendar' 'https://nojoplus.com/work/app/?view=calendar' 301
+          check_moved_notice 'https://nojoplus.com/' 'https://bokdoong.com/work/app/'
+          check_moved_notice 'https://nojoplus.com/work/app/?view=calendar' 'https://bokdoong.com/work/app/?view=calendar'
           check_redirect 'https://desk.bokdoong.com/' 'https://bokdoong.com/work/app/'
           check_redirect 'https://desk.bokdoong.com/work/app/?view=library&drive=connected' 'https://bokdoong.com/work/app/?view=library&drive=connected'
           check_redirect 'https://desk.bokdoong.com/work/app/onedrive-return.html?probe=1' 'https://bokdoong.com/work/app/onedrive-return.html?probe=1'
@@ -469,13 +497,15 @@ jobs:
           check_200 "$LOADER_URL"
           check_200 "$PWA_URL"
           check_200 "$APP_ICON_URL"
-          # BLOG 주소 ②(요청 #3650): the share page answers on share.workonplus.com; the old share address moves there with 301.
+          # BRAND-복둥닷컴 ③: the share page answers on share.bokdoong.com and, for links already sent, share.workonplus.com;
+          # the first share address (work.bokdoong.com) moves to the new one with 301.
           check_200 'https://share.workonplus.com/work/share/' 'text/html'
           check_200 'https://share.bokdoong.com/work/share/' 'text/html'
-          check_redirect 'https://work.bokdoong.com/work/share/?s=probe-check-abcdefgh' 'https://share.workonplus.com/work/share/?s=probe-check-abcdefgh' 301
+          check_redirect 'https://work.bokdoong.com/work/share/?s=probe-check-abcdefgh' 'https://share.bokdoong.com/work/share/?s=probe-check-abcdefgh' 301
           check_200 'https://work.bokdoong.com/work/about/' 'text/html'
           check_200 'https://nojoplus.com/work/about/' 'text/html'
-          check_200 'https://workonplus.com/work/app/' 'text/html'
+          check_200 'https://bokdoong.com/work/app/' 'text/html'
+          check_200 'https://bokdoong.com/work/about/' 'text/html'
           check_200 'https://workonplus.com/work/about/' 'text/html'
           check_200 'https://work.bokdoong.com/work/favicon.svg'
           # CC-현황판주소(요청 #4218): 현황판은 검색 제외·CSP를 늘 붙인다. GitHub 한도로 503(불러오지 못했어요)이어도 배포 실패로 보지 않는다.
@@ -509,7 +539,7 @@ jobs:
             echo "FAIL  expected one HWP editor stylesheet in the checkout"
             exit 1
           fi
-          editor_url="https://workonplus.com/work/${editor_css[0]}"
+          editor_url="https://bokdoong.com/work/${editor_css[0]}"
           headers="$(curl --silent --show-error --connect-timeout 10 --max-time 30 --dump-header - --output /dev/null "$editor_url")"
           if ! grep -qi 'cache-control: public, max-age=31536000, immutable' <<< "$headers"; then
             echo "FAIL  immutable cache policy $editor_url"
@@ -518,7 +548,7 @@ jobs:
           echo "OK  immutable cache policy $editor_url"
 
           for missing_url in \
-            "https://workonplus.com/work/app/__missing-cache-probe__.js?v=$GITHUB_SHA"
+            "https://bokdoong.com/work/app/__missing-cache-probe__.js?v=$GITHUB_SHA"
           do
             missing_code="$(curl --silent --show-error --connect-timeout 10 --max-time 30 --output /dev/null --write-out '%{http_code}' "$missing_url" || true)"
             missing_headers="$(curl --silent --show-error --connect-timeout 10 --max-time 30 --dump-header - --output /dev/null "$missing_url" || true)"
@@ -536,10 +566,10 @@ jobs:
           # These are stable URLs whose contents change on GitHub Pages deploys.
           # Fail the deploy verification if Cloudflare starts giving browsers a TTL.
           for url in \
-            https://workonplus.com/work/app/ \
-            https://share.workonplus.com/work/share/share.css \
+            https://bokdoong.com/work/app/ \
+            https://share.bokdoong.com/work/share/share.css \
             "$SW_URL" \
-            https://share.workonplus.com/work/share/
+            https://share.bokdoong.com/work/share/
           do
             headers="$(curl \
               --silent \

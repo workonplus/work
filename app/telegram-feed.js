@@ -25,7 +25,7 @@ import {summaryCopyText} from './summary-copy-model.mjs';
 import {copyButtonHtml, copySummary} from './summary-copy.js';
 import {copyText} from './copy-text.js';
 import {esc, newLinkBox, linkBoxHtml, openOrgPicker, saveLinkBox, orgName} from './feed-link.js';
-import {askConfirm} from './small-notice.js';
+import {askConfirm, notify} from './small-notice.js';
 import {quickAct, freshRead} from './quick-act.js';
 import {bindSelectZone} from './text-select-bar.js';
 import {bindRowSwipe, EDIT, DELETE} from './row-swipe.js';
@@ -100,7 +100,10 @@ const pull = createFeedPull({source:'telegram', rt, scope:() => scopeOf(rt), rel
 const itemOf = id => { for (const d of state.dcache.values()) { const r = d.items?.find(x => x.id === id); if (r) return r; } return state.pins.find(r => r.id === id) || state.trashed.find(r => r.id === id) || null; };
 const lineAt = (room, day) => state.lines.find(l => l.room_key === room && l.day === day) || state.pinLines.find(l => l.room_key === room && l.day === day) || null;
 const selKey = () => (state.sel ? rdKey(state.sel.room, state.sel.day) : '');
-const detailOf = () => state.dcache.get(selKey()) || null;
+// 방·날 하나의 자료: 읽은 소식·요약, 아직이면 목록 줄이 새 날(AI 정리 없음)이라고 말할 때만 ARCH_DAY. 이것은 '어떤 날인가'일 뿐이고, 원문을 읽었는지는 arch.state 한 곳이 안다.
+const ARCH_DAY = Object.freeze({items:Object.freeze([]), parts:Object.freeze([]), arch:true});
+const dayOf = (room, day) => state.dcache.get(rdKey(room, day)) || (lineAt(room, day)?.arch ? ARCH_DAY : null);
+const detailOf = () => (state.sel ? dayOf(state.sel.room, state.sel.day) : null);
 // TG-요약고치기: edits = 고친 요약(Map) 또는 null(표를 읽지 못함: 고치기 입구를 보이지 않는다). se = 열려 있는 고치기 상자 {kind:'item'|'day', ...}.
 const editsOn = () => state.edits instanceof Map;
 const sumOf = r => itemSummary(r, state.edits);
@@ -110,7 +113,7 @@ const labelOfRoom = key => state.rooms.get(key)?.room_label || state.lines.find(
 
 // ---------- data
 // 방·날 줄 = AI 정리가 있는 날(소식) + 없는 날(수집함). 수집함 쪽은 못 읽어도 던지지 않는다(tg-archive-store.js).
-const arch = createTgArchive({rt});
+const arch = createTgArchive({rt, named:(room, day) => names.ensureDay(room, day)});
 // 수집함 줄을 읽지 못한 날이 있으면 목록·방 상세 위에 공용 실패 줄과 [다시](load). 못 읽은 것을 '없음'으로 말하지 않는다(재발 방지 점검 RC5-09·10).
 const lostHtml = () => (arch.failed() ? failHtml({retry:'data-tg-retry', text:'일부 날의 대화를 불러오지 못했어요'}) : '');
 const noneHtml = () => (arch.failed() ? '' : emptyHtml('받은 소식이 없어요', {attrs:'data-tg-empty="none"'}));
@@ -271,19 +274,16 @@ async function ensureDetail() { const sel = state.sel; if (sel) await loadDay(se
 // 방·날 하나의 소식·요약을 읽어 둔다(날짜별 상세와 방별 상세가 같이 쓴다). 다 읽으면 그 날이 아직 보이는 동안만 다시 그린다.
 // 읽는 중인 날은 같은 읽기(약속)를 돌려준다 — 기다려야 하는 곳(줄 밀기 [수정] → 요약 수정 칸)이 같은 읽기를 한 번만 기다린다.
 async function loadDay(room, day) {
-  const key = rdKey(room, day), was = state.dcache.get(key); if (was?.items) return; if (was?.loading) return was.wait;
+  const key = rdKey(room, day), was = dayOf(room, day);
+  if (was?.arch) { if (retryMsgs(room, day)) paintDetail(); return; } // 새 날: 읽을 소식·요약이 없다. 원문은 그린 자리에서 읽는다(readNeeded)
+  if (was?.items) return; if (was?.loading) return was.wait;
   const me = run, box = {loading:true}; state.dcache.set(key, box); box.wait = loadDayNow(room, day, key, me); return box.wait;
 }
-const archDay = () => ({items:[], parts:[], arch:true});
-// 그 방·그 날의 원문 첫 쪽과 이름표를 함께 기다린다(한 번에 그리게).
-const openMsgs = (room, day) => Promise.all([arch.open(room, day), names.ensureDay(room, day)]);
 async function loadDayNow(room, day, key, me) {
   try {
-    const l = lineAt(room, day);
-    let d = l?.arch ? null : await readRoomDay(room, day, rt); if (me !== run) return;
-    // AI 정리가 없는 날(또는 불러온 기간 밖이라 아직 모르는 날): 수집함 원문.
-    if (!d || !l && !d.items.length && !d.parts?.length) { await openMsgs(room, day); if (me !== run) return; if (!d || arch.box(room, day)?.rows.length) d = archDay(); }
-    state.dcache.set(key, d);
+    const d = await readRoomDay(room, day, rt); if (me !== run) return;
+    // 불러온 기간 밖이라 줄이 없는 날에 소식도 요약도 없으면 새 날과 같이 원문을 보인다('없음'은 원문을 읽은 뒤에만).
+    state.dcache.set(key, !lineAt(room, day) && !d.items.length && !d.parts?.length ? {...ARCH_DAY} : d);
   }
   catch { if (me !== run) return; state.dcache.set(key, {error:true}); }
   if (selKey() === key || state.rsel === room) paintDetail();
@@ -298,8 +298,7 @@ async function ensureRoomDays() {
 }
 // 아직 안 읽은 날들을 한꺼번에 읽고 한 번만 그린다(날마다 따로 읽고 그리지 않는다). 읽는 중인 날은 같은 약속을 함께 기다린다.
 async function loadDays(room, days) {
-  for (const day of days) if (lineAt(room, day)?.arch && !state.dcache.has(rdKey(room, day))) { state.dcache.set(rdKey(room, day), archDay()); if (state.rexp.has(rdKey(room, day))) void showMsgs(room, day); }
-  const me = run, need = days.filter(day => { const was = state.dcache.get(rdKey(room, day)); return !was?.items && !was?.loading; });
+  const me = run, need = days.filter(day => { const was = dayOf(room, day); return !was?.items && !was?.loading; });
   const waits = days.map(day => state.dcache.get(rdKey(room, day))?.wait).filter(Boolean);
   if (need.length) {
     const job = (async () => {
@@ -332,7 +331,7 @@ const rawWait = new Map();
 // 이름 없는 사람이 있는 원문이면 [이름 붙이기] 상자의 칩 재료를 미리 읽어 둔다(누르면 바로, 칩까지 한 번에 열리게).
 function warmChips(at, text) { if (at && text && names.canName(at.room_key, at.day) && rawRows(telegramLines(text), names.index(), at.room_key, at.day, {canName:true}).some(l => l.tag)) void names.ensureRecent(); }
 function loadRaw(id) {
-  if (state.raw.has(id)) return rawWait.get(id) || Promise.resolve();
+  if (state.raw.has(id) && !state.raw.get(id).error) return rawWait.get(id) || Promise.resolve(); // 못 읽은 것은 읽은 것이 아니다 — 다시 펴면 다시 읽는다
   const raws = state.raw;
   raws.set(id, {loading:true});
   const p = (async () => {
@@ -361,6 +360,7 @@ function paintNow() {
   mountSplitResize({container:$('#tgSplit'), name:'telegram', inherit:'tasks', label:'텔레그램 소식과 방 상세 칸 폭 조절', list:() => $('#tgList'), pane:() => $('#tgDetail'), active:() => pc.matches && !!(state.sel || state.rsel) && !view()?.classList.contains('hidden')});
   // UI-칸안스크롤하나로: PC는 화면 스크롤 하나. 방 상세 칸은 화면에 붙어 따라오고, 다른 방·날을 고르면 머리부터 보인다.
   if (wide && open) { const key = state.rsel ? 'room:' + state.rsel : rdKey(state.sel.room, state.sel.day); followPane($('#tgDetail'), {reset: followed !== key, under: () => $('#tgList > .feed-head')}); followed = key; }
+  if (open) jumpTo($('#tgDetail'));
   refreshScreenFind();
 }
 const TG_WAIT = '\u0000wait'; // UI-기다림표시통일 2차: 이전 날을 찾는 동안은 글자 없는 회색 칸
@@ -551,7 +551,7 @@ function itemHtml(r) {
 function rawHtml(r) {
   const raw = state.raw.get(r.id);
   if (!raw || raw.loading) return waitHtml({rows:3});
-  if (raw.error) return '<p class="feed-faint">원문을 불러오지 못했어요.</p>';
+  if (raw.error) return failHtml({retry:'data-tg-raw-retry', text:'원문을 불러오지 못했어요'});
   if (!raw.raw_text) return emptyHtml('원문 없음 · 원본은 Drive');
   const canName = names.canName(r.room_key, r.day), rows = rawRows(telegramLines(raw.raw_text), names.index(), r.room_key, r.day, {canName});
   const editing = state.sedit?.kind === 'raw' && state.sedit.rowId === r.id ? state.sedit.label : '';
@@ -571,12 +571,12 @@ function paintDetail() {
   const note = state.note ? `<p class="feed-notice" role="status" data-tg-note>${esc(state.note)}</p>` : '';
   roomSeen?.disconnect();
   box.innerHTML = `${head}${nav}${note}<div class="feed-detail" data-tg-detail="${esc(selKey())}">${dayBodyHtml(sel.room, sel.day, d, sum, dedit)}<p class="feed-status" data-tg-detail-status role="status">${statusHtml()}</p></div>${undoHtml()}`;
-  mountTgMemos(box); paintTgMarks(box); fitRawFolds(box); revealTg(box); fitAll(box); // UI-줄입력늘어나기: 목록 한 줄 고치기 칸은 글 전체가 보이게
+  mountTgMemos(box); paintTgMarks(box); fitRawFolds(box); revealTg(box); jumpTo(box); readNeeded(); fitAll(box); // UI-줄입력늘어나기: 목록 한 줄 고치기 칸은 글 전체가 보이게
 }
 // 방·날 하나의 몸통: 요약 상자(고치기·복사) + 그날 소식 줄. 날짜별 상세와 방별 상세가 같이 쓴다. 단추의 값은 그 방·날 열쇠.
 function dayBodyHtml(room, day, d, sum, dedit, {fold = false} = {}) {
   if (!d || d.loading) return waitHtml({rows:4});
-  if (d.error) return '<p class="feed-faint">이 방의 소식을 불러오지 못했어요.</p>';
+  if (d.error) return failHtml({retry:'data-tg-retry', text:'이 방의 소식을 불러오지 못했어요'});
   const items = d.items || [], key = rdKey(room, day);
   if (d.arch) return archDayHtml(room, day, key, fold);
   const title = fold && sum.kind === 'titles' ? '요약 없음' : day === kstDay() ? '오늘 요약' : '그날 요약';
@@ -584,12 +584,12 @@ function dayBodyHtml(room, day, d, sum, dedit, {fold = false} = {}) {
   const lines = editing ? sumeditHtml(state.se) : sum.lines.length ? `${sum.shown.map(t => `<p class="feed-dl">${esc(t)}</p>`).join('')}${sum.rest.length ? `<details class="feed-sumrest"><summary>더 보기</summary>${sum.rest.map(t => `<p class="feed-dl">${esc(t)}</p>`).join('')}</details>` : ''}` : emptyHtml('요약 없음');
   const kind = sum.kind === 'titles' && !fold ? `${sum.old ? ' <span class="feed-badge" data-tg-old>AI 요약 이전 날</span>' : ''}` : '';
   const mark = dedit ? ' <span class="feed-edited">수정됨</span>' : '';
-  const pen = editsOn() && !editing && sum.kind !== 'none' ? `<button type="button" class="copy-mini" data-tg-sumedit-day="${esc(key)}" aria-label="요약 수정" title="요약 수정"><span aria-hidden="true">✎</span></button>` : '';
+  const pen = editsOn() && !editing && sum.kind !== 'none' ? `<button type="button" class="copy-mini" data-tg-sumedit-day="${esc(key)}" data-ctx-read-item="수정" data-ctx-read-icon="edit" aria-label="요약 수정" title="요약 수정"><span aria-hidden="true">✎</span></button>` : '';
   // 방 상세(fold): 그날 소식 줄·원문은 접어 두고 상자 오른쪽 위 작은 [소식 n]·[원문 n]으로 펼친다.
   const on = fold && state.rexp.has(key), rawOn = on && items.length > 0 && items.every(r => state.open.has(r.id)), l = fold ? lineAt(room, day) : null;
   const nItems = l?.item_count ?? items.length, nRaw = l?.raw_count ?? items.reduce((n, r) => n + (Number(r.raw_count) || 0), 0);
   const tg = fold && items.length ? `<button type="button" class="row-act feed-rexp" data-tg-rexp="${esc(key)}" aria-expanded="${on}">소식 ${nItems}</button><button type="button" class="row-act feed-rexp" data-tg-rraw="${esc(key)}" aria-expanded="${rawOn}">원문 ${nRaw}</button>` : '';
-  const sumBox = `<div class="feed-daybox" data-tg-daybox data-kind="${sum.kind}"><div class="feed-k-row"><p class="feed-k">${title}${kind}${mark}</p><span class="feed-k-btns">${tg}${pen}${sum.lines.length && !editing ? copyButtonHtml(`data-tg-daycopy="${esc(key)}"`) : ''}</span></div>${lines}</div>`;
+  const sumBox = `<div class="feed-daybox" data-tg-daybox data-ctx-read data-kind="${sum.kind}"><div class="feed-k-row"><p class="feed-k">${title}${kind}${mark}</p><span class="feed-k-btns">${tg}${pen}${sum.lines.length && !editing ? copyButtonHtml(`data-tg-daycopy="${esc(key)}" data-ctx-read-item="복사" data-ctx-read-icon="copy"`) : ''}</span></div>${lines}</div>`;
   if (fold && !on) return sumBox + (items.length ? '' : emptyHtml('소식 없음'));
   // AI 정리가 있는 날도 그날 대화를 수집함에서 이어 볼 수 있다(누를 때만 읽는다).
   const all = state.archOpen.has(key), whole = arch.off() ? '' : `<div class="feed-older"><button type="button" class="row-act feed-rexp" data-tg-whole="${esc(key)}" aria-expanded="${all}">${all ? '대화 접기' : '대화 전체'}</button></div>${all ? msgsHtml(room, day, key) : ''}`;
@@ -602,38 +602,57 @@ function archDayHtml(room, day, key, fold) {
   return `<div class="feed-daybox" data-tg-daybox data-kind="messages"><div class="feed-k-row"><p class="feed-k">그날 대화</p><span class="feed-k-btns"><button type="button" class="row-act feed-rexp" data-tg-rexp="${esc(key)}" aria-expanded="${on}">대화 ${l?.msg_count || ''}</button></span></div>${on ? '' : `<p class="feed-dl">${esc(l?.headline || '')}</p>`}</div>${on ? msgsHtml(room, day, key) : ''}`;
 }
 const ARCH = 'arch:'; // 원문 줄의 [이름 붙이기]가 쓰는 자리 이름(소식 ID 자리)
+// 원문 칸. 무엇을 그릴지는 arch.state가 정한다: 안 읽음·읽는 중 = 기다림, 못 읽음 = 실패 줄 [다시], 다 읽었는데 비었을 때만 '원문 없음'.
+// 안 읽은 채 그린 칸은 needMsgs에 적어 두고, 그린 뒤 readNeeded가 읽는다 — 어느 길로 열었든 보이는 원문은 읽힌다.
+let needMsgs = new Map();
 function msgsHtml(room, day, key) {
-  const b = arch.box(room, day), rows = b?.rows || [];
-  if (!rows.length && (!b || b.wait)) return waitHtml({rows:4});
-  const more = text => `<div class="feed-older"><button type="button" class="row-act feed-rexp" data-tg-msgs-more="${esc(key)}">${text}</button></div>`;
-  if (!rows.length) return b.error ? `<p class="feed-faint" role="status">대화를 불러오지 못했어요.</p>${more('다시 시도')}` : emptyHtml('원문 없음 · 원본은 Drive');
+  const s = arch.state(room, day), b = arch.box(room, day), rows = b?.rows || [], busy = s === 'unread' || s === 'reading';
+  if (s === 'unread') needMsgs.set(key, {room, day});
+  const fail = `<div data-tg-msgs-fail="${esc(key)}">${failHtml({retry:'data-tg-msgs-retry', text:rows.length ? '이어지는 대화를 불러오지 못했어요' : '대화를 불러오지 못했어요'})}</div>`;
+  if (!rows.length) return busy ? waitHtml({rows:4}) : s === 'failed' ? fail : emptyHtml('원문 없음 · 원본은 Drive');
   const canName = names.canName(room, day), editing = state.sedit?.kind === 'raw' && state.sedit.rowId === ARCH + key ? state.sedit.label : '';
   const list = archRows(rows, {ids:arch.ids(), labels:names.labels(room, day), index:names.index(), canName});
-  const tail = b.wait ? `<div class="feed-older">${waitInlineHtml()}</div>` : b.error ? `<p class="feed-faint" role="status">이어지는 대화를 불러오지 못했어요.</p>${more('다시 시도')}` : b.end ? '' : more('이어서 더 보기');
-  return `<div class="feed-raw${canName ? ' feed-raw-wide' : ''}" data-tg-msgs="${esc(key)}">${list.map(l => rawLineHtml(l, editing, rawMoreKey(ARCH + key, l.id))).join('')}</div>${tail}`;
+  const wait = `<div class="feed-older">${waitInlineHtml()}</div>`, act = (attr, text) => `<div class="feed-older"><button type="button" class="row-act feed-rexp" ${attr}="${esc(key)}">${text}</button></div>`;
+  const at = side => (b.at !== side ? '' : busy ? wait : s === 'failed' ? fail : '');
+  const top = at('head') || (b.start ? '' : act('data-tg-msgs-before', '앞 대화 더 보기')), tail = at('tail') || (b.end || busy ? '' : act('data-tg-msgs-more', '이어서 더 보기'));
+  return `${top}<div class="feed-raw${canName ? ' feed-raw-wide' : ''}" data-tg-msgs="${esc(key)}">${list.map(l => rawLineHtml(l, editing, rawMoreKey(ARCH + key, l.id))).join('')}</div>${tail}`;
 }
-async function showMsgs(room, day, read = () => openMsgs(room, day)) {
-  const me = run, p = read(); paintDetail(); await p;
-  if (me === run && (state.rsel === room || state.sel?.room === room && state.sel.day === day)) paintDetail();
+// 읽기(약속)가 끝나면 그 방·날이 아직 보이는 동안만 다시 그린다. 그사이 목록을 새로 읽었어도(run) 그린다 — 로그인이 바뀐 때만 버린다.
+async function follow(room, day, wait) {
+  const st = state; await wait;
+  if (st === state && (state.rsel === room || state.sel?.room === room && state.sel.day === day)) paintDetail();
 }
+function showMsgs(room, day, wait) { paintDetail(); return follow(room, day, wait); }
+function readNeeded() { const list = needMsgs; needMsgs = new Map(); for (const {room, day} of list.values()) if (arch.state(room, day) === 'unread') void follow(room, day, arch.open(room, day)); }
+// 못 읽은 원문을 다시 열었으면 다시 읽는다. 읽기 시작했으면 true.
+function retryMsgs(room, day) { if (arch.state(room, day) !== 'failed') return false; void follow(room, day, arch.open(room, day)); return true; }
 function toggleWhole(key) {
   const k = splitRdKey(key); if (!k) return;
-  if (state.archOpen.has(key)) { state.archOpen.delete(key); if (state.sedit?.rowId === ARCH + key) endEdit(); paintDetail(); } else { state.archOpen.add(key); void showMsgs(k.room, k.day); }
+  if (state.archOpen.has(key)) { state.archOpen.delete(key); if (state.sedit?.rowId === ARCH + key) endEdit(); paintDetail(); } else { state.archOpen.add(key); retryMsgs(k.room, k.day); paintDetail(); }
   $(`#tgDetail [data-tg-whole="${CSS.escape(key)}"]`)?.focus({preventScroll:true});
 }
-function moreMsgs(key) { const k = splitRdKey(key); if (k) void showMsgs(k.room, k.day, () => arch.more(k.room, k.day)); }
+function moreMsgs(key) { const k = splitRdKey(key); if (k) void showMsgs(k.room, k.day, arch.more(k.room, k.day)); }
+function againMsgs(key) { const k = splitRdKey(key); if (k && retryMsgs(k.room, k.day)) paintDetail(); }
+// 앞 대화를 위에 붙여도 보던 글은 제자리: 맨 앞 글의 자리를 재어 두고 그린 뒤 그만큼 굴린다.
+async function beforeMsgs(key) {
+  const k = splitRdKey(key), id = k && arch.box(k.room, k.day)?.rows[0]?.message_id; if (!id) return;
+  const at = () => $(`#tgDetail [data-tg-msgs="${CSS.escape(key)}"] [data-tg-msg="${CSS.escape(String(id))}"]`), wait = arch.before(k.room, k.day);
+  paintDetail(); await wait; const top = at()?.getBoundingClientRect().top; if (top === undefined) return;
+  paintDetail(); const el = at(); if (el) scrollBox(el).scrollBy({top:el.getBoundingClientRect().top - top, behavior:'instant'});
+}
+function scrollBox(el) { for (let n = el.parentElement; n && n !== document.body; n = n.parentElement) if (/auto|scroll/.test(getComputedStyle(n).overflowY) && n.scrollHeight > n.clientHeight) return n; return document.scrollingElement; }
 const daySum = (room, day, d) => { const dedit = dayEdit(state.edits, room, day); return {dedit, sum:d?.items ? daySummary(d.parts, d.items, {partsKnown:d.parts !== null, edit:dedit}) : null}; };
 // TG-방별보기: 방 상세 — 머리(방 이름 · 텔레그램에서 열기) 아래 그 방의 날을 최근부터 이어서. 끝의 [이전 날 더 보기]가 화면에 보이면 저절로 이어 불러온다.
 let roomSeen = null;
 function paintRoomDetail(box) {
   const room = state.rsel, days = roomDays(allLines(), room), page = roomPage(days, state.rshown, {end:state.end});
   const latest = days[0] ? lineAt(room, days[0]) : null, label = labelOfRoom(room);
-  const first = days[0] ? daySum(room, days[0], state.dcache.get(rdKey(room, days[0]))).sum : null;
+  const first = days[0] ? daySum(room, days[0], dayOf(room, days[0])).sum : null;
   // 방 상세의 '‹ 소식'은 data-tg-roomback도 단다: 폰에서도 맨 위 머리 줄(화면 찾기 칸)을 감추지 않는다(feed.css).
   const back = pc.matches ? '' : '<button type="button" class="back-text" data-tg-back data-tg-roomback>‹ 소식</button>';
   const head = `<div class="feed-detail-head">${back}<span class="feed-detail-name feed-r${roomTone(room)}"><span class="feed-rn">${esc(label)}</span></span>${openLinkHtml(latest, latest?.arch ? {openRef:latest.first_id} : first, room)}</div>`;
   const note = state.note ? `<p class="feed-notice" role="status" data-tg-note>${esc(state.note)}</p>` : '';
-  const dayHtml = day => { const d = state.dcache.get(rdKey(room, day)), {sum, dedit} = daySum(room, day, d); return `<section class="feed-rday" data-tg-rday="${esc(rdKey(room, day))}" aria-label="${esc(dayLabel(day))}"><h3 class="feed-day feed-rday-head">${esc(dayLabel(day))}</h3>${dayBodyHtml(room, day, d, sum, dedit, {fold:true})}</section>`; };
+  const dayHtml = day => { const d = dayOf(room, day), {sum, dedit} = daySum(room, day, d); return `<section class="feed-rday" data-tg-rday="${esc(rdKey(room, day))}" aria-label="${esc(dayLabel(day))}"><h3 class="feed-day feed-rday-head">${esc(dayLabel(day))}</h3>${dayBodyHtml(room, day, d, sum, dedit, {fold:true})}</section>`; };
   const more = state.rbusy ? `<div class="feed-older">${waitInlineHtml()}</div>` : page.more ? '<div class="feed-older"><button type="button" class="feed-text-btn" data-tg-rolder>이전 날 더 보기</button></div>' : '';
   const body = page.days.length ? page.days.map(dayHtml).join('') : arch.failed() ? '' : emptyHtml('불러온 기간에 소식이 없어요');
   // 다시 그려도(소식·원문이 늦게 와도) 초점은 같은 단추·찾기 칸(글자·커서 그대로)에 남는다.
@@ -641,7 +660,7 @@ function paintRoomDetail(box) {
   box.innerHTML = `${head}${findHtml()}${note}<div class="feed-detail feed-rdays" data-tg-roomdetail="${esc(room)}">${lostHtml()}${body}${more}<p class="feed-status" data-tg-detail-status role="status">${statusHtml()}</p></div>${undoHtml()}`;
   mountTgMemos(box); // 다시 그린 자리에 같은 메모 칸을 먼저 끼운다(재기 전에 — 높이가 잠깐 줄어 스크롤이 밀리지 않게)
   fo?.();
-  paintTgMarks(box); fitRawFolds(box); revealTg(box); jumpTo(box);
+  paintTgMarks(box); fitRawFolds(box); revealTg(box); jumpTo(box); readNeeded();
   roomSeen?.disconnect(); roomSeen = null;
   const tail = box.querySelector('[data-tg-rolder]');
   if (tail && !state.rstop && 'IntersectionObserver' in window) { roomSeen = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { roomSeen?.disconnect(); roomSeen = null; void moreRoomDays(); } }, {rootMargin:'0px 0px 200px 0px'}); roomSeen.observe(tail); }
@@ -695,13 +714,13 @@ async function goFound(id) {
   if (at < 0) { if (!state.status) state.status = '이 소식이 든 날은 목록에서 삭제했어요. 휴지통에서 되살리면 보여요.'; paintDetail(); return; }
   if (at + 1 > state.rshown) state.rshown = at + 1;
   const key = rdKey(room, row.day); state.rexp.add(key); state.found = id; jump = id; state.status = '';
-  if (row.arch) { if (!lineAt(room, row.day)?.arch) state.archOpen.add(key); void ensureRoomDays(); void showMsgs(room, row.day, () => Promise.all([arch.until(room, row.day, row.message_id), names.ensureDay(room, row.day)])); goFoundWaiting(); return; }
+  if (row.arch) { if (!lineAt(room, row.day)?.arch) state.archOpen.add(key); void ensureRoomDays(); void showMsgs(room, row.day, arch.around(room, row.day, row.message_id)); goFoundWaiting(); return; }
   state.open.add(id); paintDetail(); void ensureRoomDays(); void loadRaw(id); goFoundWaiting();
 }
 // 찾은 소식 줄이 그려지면 한 번만 그 자리로 옮기고 그 줄 단추에 초점(소식이 아직 안 읽혔으면 다음 그리기에서).
 function jumpTo(box) {
   if (!jump) return;
-  const msg = jump.startsWith('m:'), el = box.querySelector(msg ? `[data-tg-msg="${CSS.escape(jump.slice(2))}"]` : `[data-tg-di="${CSS.escape(jump)}"]`); if (!el) return;
+  const msg = jump.startsWith('m:'), el = box.querySelector(msg ? `[data-tg-msg="${CSS.escape(jump.slice(2))}"]` : `[data-tg-di="${CSS.escape(jump)}"]`); if (!el?.getClientRects().length) return; // 칸이 아직 숨어 있으면 보인 뒤에(paintNow 끝)
   jump = ''; el.scrollIntoView({block:'center'}); el.querySelector('[data-tg-open]')?.focus({preventScroll:true});
 }
 // 그날 소식 줄 펼치기·접기. 접으면 그날 펼친 원문도 접는다(쓰던 조직 연결 요약이 있으면 먼저 묻는다).
@@ -715,7 +734,7 @@ function foldDay(key, again) {
 }
 function toggleDayItems(key) {
   const at = splitRdKey(key);
-  if (at && !state.rexp.has(key) && state.dcache.get(key)?.arch) void showMsgs(at.room, at.day);
+  if (at && !state.rexp.has(key) && dayOf(at.room, at.day)?.arch) retryMsgs(at.room, at.day);
   if (state.rexp.has(key)) { if (!foldDay(key, () => toggleDayItems(key))) return; state.rexp.delete(key); }
   else state.rexp.add(key);
   paintDetail(); $(`#tgDetail [data-tg-rexp="${CSS.escape(key)}"]`)?.focus({preventScroll:true});
@@ -868,12 +887,14 @@ const pickDay = (room, day) => { const v = `${room}:${day}`; return /^[A-Za-z0-9
 const splitPickDay = v => { const s = String(v || ''), at = s.lastIndexOf(':'); return at > 0 && at < s.length - 1 ? {room:s.slice(0, at), day:s.slice(at + 1)} : null; };
 // 방 상세 열기. item: 열자마자 원문을 펼칠 소식. 폰은 router layer 한 칸(뒤로가기 = 목록).
 // NAV-PC뒤로직전2: picked = 사람이 PC 목록에서 고른 날 → 뒤로 한 칸(router pick). 앞뒤 날(navDay)·새로고침으로 연 날은 자리만 적는다.
-function select(room, day, item = '', {picked = false} = {}) {
-  if (state.link && !dropLink(() => select(room, day, item, {picked}))) return;
+// message: 그 메시지가 바로 보이게 연다(요약이 있는 날은 [대화 전체]를 편 채). 그날 그런 메시지가 없으면 그날 처음.
+function select(room, day, item = '', {picked = false, message = ''} = {}) {
+  if (state.link && !dropLink(() => select(room, day, item, {picked, message}))) return;
   if (state.sedit?.kind === 'raw') endEdit();
   const shown = !!state.rsel || !!state.sel;
   reveal = '';
-  state.rsel = ''; state.sel = {room, day}; state.status = ''; state.note = ''; state.open = new Set(item ? [item] : []); state.archOpen = new Set(); state.more = new Set(); undo = null; markSeen(room, day);
+  state.rsel = ''; state.sel = {room, day}; state.status = ''; state.note = ''; state.open = new Set(item ? [item] : []); state.archOpen = new Set(); state.more = new Set(); state.found = jump = ''; undo = null; markSeen(room, day);
+  if (message) { state.archOpen.add(rdKey(room, day)); state.found = jump = `m:${message}`; void follow(room, day, arch.around(room, day, message).then(() => { if (jump === `m:${message}` && arch.state(room, day) !== 'failed' && !arch.has(room, day, message)) jump = ''; })); }
   if (!pc.matches) layer ||= window.KPTURouter?.layer?.open('telegram-day', {reopen:() => select(room, day), close:() => { layer = null; closeDetail({fromBack:true}); return true; }}) || null;
   const rday = pickDay(room, day);
   window.KPTURouter?.setPlace?.('telegram', {room:null, rday:rday || null});
@@ -1049,25 +1070,27 @@ function pinRoom(room, on, isUndo = false) {
 const NEWS_FAIL = {...ROOM_FAIL, NEWS_KIND:'1:1 대화방은 뉴스방으로 정할 수 없어요.', NEWS_FAMILY:'가족 방은 뉴스방으로 정할 수 없어요.', NEWS_POSTS:'올린 글까지 모으는 것은 채널에서만 할 수 있어요.', UNAVAILABLE:'뉴스방은 아직 준비 중이에요.'};
 const isNewsRoom = room => !!roomRow(room).news_at;
 const newsRoomOk = room => state.newsReady && ['group', 'channel'].includes(roomRow(room).chat_kind);
-// mode: 'links' 기사 링크만 · 'posts' 올린 글까지 · 'off' 빼기.
-const NEWS_DONE = {links:'뉴스방으로 정했어요 · 이 방 글 속 기사 주소가 읽을 거리에 들어가요', posts:'이 방에 올린 글도 읽을 거리에 들어가요', off:'뉴스방에서 뺐어요 · 이미 들어간 기사는 남아요'};
+// mode: 'links' 기사 링크만 · 'posts' 올린 글까지 · 'off' 빼기. 결과는 [AI 방으로]처럼 공용 작은 알림으로 말한다(목록 맨 아래 상태 줄은 긴 목록에서 화면 밖).
+const NEWS_DONE = {links:'뉴스방으로 정했어요 · 기사 링크가 읽을 거리에 들어가요', posts:'이제 올린 글까지 읽을 거리에 들어가요', off:'뉴스방에서 뺐어요 · 이미 들어간 것은 남아요'};
 const newsRoom = (room, mode) => guarded(async current => {
   const prev = roomRow(room), saved = await setRoomNews(room, mode, rt); if (!current()) return;
-  if (!saved.ok) { state.status = NEWS_FAIL[saved.error] || NEWS_FAIL.REFUSED; if (saved.error === 'UNAVAILABLE') state.newsReady = false; if (saved.error === 'GONE') void load(); return; }
+  state.status = '';
+  if (!saved.ok) { notify(NEWS_FAIL[saved.error] || NEWS_FAIL.REFUSED, {error:true}); if (saved.error === 'UNAVAILABLE') state.newsReady = false; if (['UNKNOWN', 'GONE'].includes(saved.error)) void load(); return; }
   const rooms = new Map(state.rooms); rooms.set(room, {...prev, news_at:mode === 'off' ? null : (saved.news_at || prev.news_at || new Date().toISOString()), news_mode:mode === 'off' ? null : mode});
   applyRooms(rooms);
-  state.status = NEWS_DONE[mode];
+  notify(prev.news_at && mode === 'links' ? '이제 기사 링크만 읽을 거리에 들어가요' : NEWS_DONE[mode]);
 });
 // 요청 5420(2026-12-30 사용자 결정): [AI 방으로]·[AI 방에서 빼기]. 정한 방에서는 서버가 약속을 찾지 않고(AI에 보내지 않음) 잊지 말기 '기다리는 것'에서도 그 방 줄이 빠진다. 원문은 이 화면에 그대로 보인다.
 // DB 함수 app_feed_room_ai(주인·텔레그램 기능만): {ok, ai_at, moved(빠지거나 돌아온 줄 수)} 또는 {ok:false, error}.
 const isAiRoom = room => !!roomRow(room).ai_at;
 const aiRoom = (room, on) => guarded(async current => {
   const prev = roomRow(room), saved = await tgdg('app_feed_room_ai', {p_room_key:room, p_on:on}, rt); if (!current()) return;
-  if (!saved.ok) { state.status = saved.error === 'UNAVAILABLE' ? 'AI 방은 아직 준비 중이에요.' : ROOM_FAIL[saved.error] || ROOM_FAIL.REFUSED; if (saved.error === 'UNAVAILABLE') state.aiReady = false; if (['UNKNOWN', 'GONE'].includes(saved.error)) void load(); return; }
+  if (!saved.ok) { notify(saved.error === 'UNAVAILABLE' ? 'AI 방은 아직 준비 중이에요.' : ROOM_FAIL[saved.error] || ROOM_FAIL.REFUSED, {error:true}); if (saved.error === 'UNAVAILABLE') state.aiReady = false; if (['UNKNOWN', 'GONE'].includes(saved.error)) void load(); return; }
   const rooms = new Map(state.rooms); rooms.set(room, {...prev, ai_at:on ? (saved.ai_at || new Date().toISOString()) : null});
   applyRooms(rooms);
   const n = Number(saved.moved) || 0;
-  state.status = on ? `AI 방으로 정했어요 · 이 방에서는 약속을 찾지 않아요${n ? ` · 기다리는 것 ${n}줄도 뺐어요` : ''}` : `AI 방에서 뺐어요 · 다음 대화부터 약속을 찾아요${n ? ` · 기다리는 것 ${n}줄이 돌아왔어요` : ''}`;
+  state.status = ''; // 목록 맨 아래 상태 줄은 긴 목록에서 화면 밖이라 공용 작은 알림으로 말한다
+  notify(on ? `AI 방으로 정했어요 · ${n ? `기다리는 것 ${n}줄도 뺐어요` : '약속을 찾지 않아요'}` : `AI 방에서 뺐어요 · ${n ? `기다리는 것 ${n}줄이 돌아왔어요` : '다음 대화부터 약속을 찾아요'}`);
 });
 const moveRoom = (room, folder, archived, text) => guarded(current => roomCore(room, folder, archived, text, current));
 function trashDay(room, day) {
@@ -1131,7 +1154,7 @@ function enterShelf(mode) {
 function leaveShelf() { const l = shelfLayer; shelfLayer = null; state.mode = 'live'; state.sedit = null; state.sman = null; l?.close(); }
 const tgText = r => summaryCopyText({title:r.room_label, meta:[dayLabel(r.day), hhmm(r.occurred_at)].filter(Boolean).join(' '), body:[sumOf(r)]});
 const dayText = (key = '') => {
-  const k = splitRdKey(key), sel = k ? {room:k.room, day:k.day} : state.sel, d = sel ? state.dcache.get(rdKey(sel.room, sel.day)) : null; if (!d?.items || !sel) return '';
+  const k = splitRdKey(key), sel = k ? {room:k.room, day:k.day} : state.sel, d = sel ? dayOf(sel.room, sel.day) : null; if (!d?.items || !sel) return '';
   return summaryCopyText({title:lineAt(sel.room, sel.day)?.room_label || d.items[0]?.room_label || '', meta:dayLabel(sel.day), body:daySummary(d.parts, d.items, {partsKnown:d.parts !== null, edit:dayEdit(state.edits, sel.room, sel.day)}).lines});
 };
 const say = text => { state.status = text; for (const el of view()?.querySelectorAll('[data-tg-status],[data-tg-detail-status]') || []) el.innerHTML = statusHtml(); };
@@ -1182,7 +1205,7 @@ function startSumEdit(kind, target) {
     const r = target; if (!r?.id) return;
     state.se = {kind, id:r.id, value:sumOf(r), edited:isItemEdited(r, state.edits), status:''};
   } else {
-    const k = splitRdKey(target), sel = k ? {room:k.room, day:k.day} : state.sel, d = sel ? state.dcache.get(rdKey(sel.room, sel.day)) : null; if (!sel || !d?.items) return;
+    const k = splitRdKey(target), sel = k ? {room:k.room, day:k.day} : state.sel, d = sel ? dayOf(sel.room, sel.day) : null; if (!sel || !d?.items) return;
     const e = dayEdit(state.edits, sel.room, sel.day), sum = daySummary(d.parts, d.items, {partsKnown:d.parts !== null, edit:e}), line = lineAt(sel.room, sel.day);
     state.se = {kind, room:sel.room, day:sel.day, value:linesToText(sum.lines), headline:lineView(line || {})?.headline || '', edited:!!e, status:''};
   }
@@ -1390,6 +1413,9 @@ function bind() {
     else if (d.tgNameOpen) startRawEdit(d.tgNameOpen, b.closest('[data-tg-di]')?.dataset.tgDi || ARCH + (b.closest('[data-tg-msgs]')?.dataset.tgMsgs || ''));
     else if (d.tgWhole) toggleWhole(d.tgWhole);
     else if (d.tgMsgsMore) moreMsgs(d.tgMsgsMore);
+    else if (d.tgMsgsBefore) void beforeMsgs(d.tgMsgsBefore);
+    else if (b.hasAttribute('data-tg-raw-retry')) { const id = b.closest('[data-tg-di]')?.dataset.tgDi; if (id) { void loadRaw(id); paintDetail(); } }
+    else if (b.hasAttribute('data-tg-msgs-retry')) againMsgs(b.closest('[data-tg-msgs-fail]')?.dataset.tgMsgsFail || '');
     else if (d.tgPersonName) startPersonEdit(d.tgPersonName);
     else if (b.hasAttribute('data-tg-sbox-cancel') || b.hasAttribute('data-tg-sman-cancel')) cancelPanel();
     else if (b.hasAttribute('data-tg-sbox-save')) void saveName();
@@ -1449,10 +1475,10 @@ pc.addEventListener?.('change', () => { if (view() && !view().classList.contains
 paint();
 // ORG-주요인물: 담당조직 [주요 인물] 탭의 텔레그램 줄이 부른다. 그 방·날 상세를 열고(item이 있으면 그 소식 원문을 펼침).
 // highlight: News [밑줄] 탭에서 연 그 원문의 밑줄 id(S61-51a) — 원문·밑줄이 그려지면 그 자리로(revealTg).
-async function showDay(room, day, item = '', {highlight = ''} = {}) {
+async function showDay(room, day, item = '', {highlight = '', message = ''} = {}) {
   if (!room || !day) return false;
   if (!state.loaded || state.owner !== scopeOf(rt)) await load();
-  select(room, day, item);
+  select(room, day, item, {message});
   if (item && highlight) { reveal = highlight; void loadHighlights().catch(() => {}); revealTg($('#tgDetail')); }
   return true;
 }

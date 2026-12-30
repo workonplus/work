@@ -230,7 +230,7 @@ test('Web1 reader source draws server content with textContent only and keeps no
   const meta = [...html.matchAll(/<meta (?:property|name)="((?:og|twitter):[a-z:_]+)" content="([^"]*)">/g)].map(m => [m[1], m[2]]);
   expect(Object.fromEntries(meta)).toEqual({
     'og:type':'website', 'og:locale':'ko_KR', 'og:title':'공유 페이지',
-    'og:url':'https://share.workonplus.com/work/share/', 'og:image':'https://workonplus.com/work/app/icons/app-icon-512.png',
+    'og:url':'https://share.bokdoong.com/work/share/', 'og:image':'https://bokdoong.com/work/app/icons/app-icon-512.png',
     'og:image:width':'512', 'og:image:height':'512',
     'twitter:card':'summary', 'twitter:title':'공유 페이지',
   });

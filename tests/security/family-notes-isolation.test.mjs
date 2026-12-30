@@ -40,6 +40,7 @@ const ALLOWED=new Set([
  'tests/app-e2e/forget-work-note.spec.mjs',
  // FORGET-두묶음(V89-HM2): 잊지 말기 업무·가족 두 묶음 화면 시험(지어낸 가족 줄 하나를 흉내 낸 서버로만 돌려줌).
  'tests/app-e2e/forget-two-groups.spec.mjs',
+ 'tests/app-e2e/forget-push-open.spec.mjs', // 잊지 말기 알림을 누르면 새 가족 제안이 보이는지(가짜 자료)
  // FORGETWORK(요청 4411): 업무 제안 줄이 없어져 줄 단추·줄 메뉴 화면 시험은 지어낸 가족 줄(흉내 낸 서버)로 본다.
  'tests/app-e2e/forget-btn-slim.spec.mjs','tests/app-e2e/helpers/row-menu-screens.mjs',
  'tests/app-e2e/forget-color-groups.spec.mjs', // V90-HM5(#3783): 가짜 서버 응답 흉내(시험 파일)

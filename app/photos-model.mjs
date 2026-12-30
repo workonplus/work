@@ -148,11 +148,11 @@ export function sortCompare(sort) {
 // 서버 값 photo_view({filter, cols, sort, burst}) 읽기. 모양이 틀리면 그 칸만 버린다. burst(연속 사진 묶어 보기)는 기본 켜짐 — 꺼진 것(false)만 저장한다.
 export function parsePhotoView(v) {
   const o = v && typeof v === 'object' && !Array.isArray(v) ? v : {};
-  return {filter: validFilter(o.filter), cols: Number.isInteger(o.cols) && o.cols >= 3 && o.cols <= 12 ? o.cols : null, sort: validSort(o.sort), burst: o.burst !== false};
+  return {filter: validFilter(o.filter), cols: Number.isInteger(o.cols) && o.cols >= 3 && o.cols <= 12 ? o.cols : null, sort: validSort(o.sort), burst: o.burst !== false, cal: o.cal === 'place' ? 'place' : 'day'};
 }
 // 저장할 photo_view(기본 정렬·기본 켜짐 묶어 보기는 적지 않는다: DB 적용 전에도 다른 칸 저장이 거절되지 않게).
-export const photoViewValue = ({filter = 'all', cols = null, sort = DEFAULT_SORT, burst = true} = {}) =>
-  ({filter: validFilter(filter), ...(Number.isInteger(cols) ? {cols} : {}), ...(validSort(sort) !== DEFAULT_SORT ? {sort: validSort(sort)} : {}), ...(burst === false ? {burst: false} : {})});
+export const photoViewValue = ({filter = 'all', cols = null, sort = DEFAULT_SORT, burst = true, cal = 'day'} = {}) =>
+  ({filter: validFilter(filter), ...(Number.isInteger(cols) ? {cols} : {}), ...(validSort(sort) !== DEFAULT_SORT ? {sort: validSort(sort)} : {}), ...(burst === false ? {burst: false} : {}), ...(cal === 'place' ? {cal} : {})});
 
 // PHOTO-더하기 P1 스크린샷 정리(요청 #4180, 고른 안 docs/design/approved/photo-more.md D①): 거르기 '스크린샷'일 때 격자 위 한 줄
 // '30일 지난 스크린샷 n장 [휴지통으로]'의 계산 한 곳. 찍은 날(item.day, 서울 날짜)이 오늘 − 30일보다 앞인 화면 캡처만.

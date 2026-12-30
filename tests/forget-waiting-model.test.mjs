@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {cleanWaiting, lateFrom, isLate, waitingGroups, waitingLateCount, waitingLine, waitingPatch} from '../app/forget-waiting-model.mjs';
-import {remindChoices} from '../app/forget-waiting-open.js';
+import {remindChoices, waitingSource} from '../app/forget-waiting-open.js';
 
 const U = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const row = (n, o = {}) => ({id: U(n), origin: 'telegram', who_name: '가상 위원장', what: `가상 자료 ${n}`, due_day: null, said_day: '2026-12-10', source_ref: `wait:tg:x:${n}`, status: 'waiting', remind_at: null, ...o});
@@ -48,4 +48,11 @@ test('고치는 칸은 status·remind_at·decided_at·updated_at뿐', () => {
   assert.deepEqual(waitingPatch('remind', t, 'x'), {remind_at: 'x', updated_at: t});
   assert.equal(waitingPatch('remind', t), null);
   assert.equal(waitingPatch('delete', t), null);
+});
+
+test('출처: 새 줄은 방·날·메시지 번호, 옛 줄은 소식, 번호가 숫자가 아니면 날까지만', () => {
+  assert.deepEqual(waitingSource('wait:tg:r:-100123:2026-12-30:4567'), {room: '-100123', day: '2026-12-30', message: '4567'});
+  assert.equal(waitingSource('wait:tg:r:-100123:2026-12-30:x9').message, '');
+  assert.deepEqual(waitingSource(`wait:tg:${'a'.repeat(32)}:1`), {feedRef: `tg:${'a'.repeat(32)}:1`});
+  assert.equal(waitingSource('wait:call:x:1'), null);
 });

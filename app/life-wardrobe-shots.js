@@ -256,7 +256,7 @@ export function createShots({rt, S, list, root, noteOf, hidden, inLine, patchNot
     const ask = new Map(d.open.map(g => [g.slot, g.alike.some(slotOf) ? '비슷한 옷이 있어요 · 선택해 주세요' : '내 옷에 없어 보여요 · ＋로 더해요'])), box = q('[data-lo-slots]');
     const lead = slot => { const mine = d.guess.map((g, i) => ({g, i})).filter(x => x.g.slot === slot); return (mine.length ? mine : [{g: null, i: ''}]).map(({g, i}) => `<button type="button" class="row-act lo-pick lc-add" data-lc-add="${slot}" data-lc-guess="${i}" aria-label="${esc(`새 옷으로 더하기 · ${newName(g, slot)}`)}"><span class="lw-pic"${g?.box ? ` data-lc-cut="${i}"` : ''}><b aria-hidden="true">＋</b></span></button>`).join(''); };
     const typing = w.form?.el.contains(document.activeElement) ? document.activeElement : null;
-    kit.syncSlots(box, d.rows, go, {spot: 'shot-', all: true, first: slot => firstIn(d.guess, slot), lead, ask: slot => ask.get(slot) || ''});
+    box.loWho = w.id; kit.syncSlots(box, d.rows, go, {spot: 'shot-', all: true, first: slot => firstIn(d.guess, slot), lead, ask: slot => ask.get(slot) || ''});
     for (const s of box.querySelectorAll('[data-lc-cut]')) void cut(note, d.guess[+s.dataset.lcCut]).then(got => { if (got && s.isConnected && !s.querySelector('img')) { const img = document.createElement('img'); img.alt = ''; img.src = got.url; s.prepend(img); } });
     for (const el of box.querySelectorAll('.lc-new')) if (el !== w.form?.el) el.remove();
     if (w.form) { const line = box.querySelector(`[data-lo-slot="${w.form.slot}"]`); if (line.nextElementSibling !== w.form.el) { line.after(w.form.el); typing?.focus({preventScroll: true}); } }
@@ -296,6 +296,7 @@ export function createShots({rt, S, list, root, noteOf, hidden, inLine, patchNot
     else if ('lcUnwear' in d) void w.sheet.close().then(() => toggleWorn(note.id, w.day));
     else if ('lcFormClose' in d) { w.form = null; paint(); }
     else if (d.lcAdd) openForm(note, d.lcAdd, d.lcGuess === '' ? null : guessOf(note)[+d.lcGuess]);
+    else if (d.loChip) kit.tapChip(b);
     else if (d.loTone === '' || d.loSleeve || d.loForm) { const rows = draftOf(note).rows, next = kit.tapSlot(rows, b); if (next === rows) paint(); else choose(note, b.closest('[data-lo-slot]').dataset.loSlot, null, next); }
     else if ('loPick' in d) choose(note, b.closest('[data-lo-slot]').dataset.loSlot, d.loPick || null, kit.tapSlot(draftOf(note).rows, b));
   }

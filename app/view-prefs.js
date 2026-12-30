@@ -201,7 +201,7 @@ const noteBoardName = v => typeof v === 'string' && v.length > 0 && [...v].lengt
 export const KEYS = Object.freeze(['theme', 'nav_collapsed', 'calendar_view', 'home_quick_mode', 'note_folder', 'split_ratio', 'collect_hidden_on', 'report_view', 'menu_layout', 'home_cards', 'photo_cols', 'photo_cols_wide', 'diary_view', 'diary_onedrive', 'photo_view', 'quiet_weeks', 'note_view', 'note_boards', 'note_board', 'photo_hint', 'photo_sources', 'org_tab', 'tg_view', 'phone_folders_off', 'album_view', 'link_hidden_on', 'ed_more', 'phone_folders_known', 'now_tab', 'photo_sources_phone', 'photo_sources_pc', 'photo_level', 'col_widths', 'report_period', 'files_sources', 'files_dest_recent', 'files_two', 'note_sort', 'photo_zoom', 'org_order', 'report_calendar', 'news_tab', 'news_font', 'files_look', 'recent_folded', 'files_panes', 'box_shut', 'files_tree', 'files_pins', 'files_last', 'category_roles', 'org_row_order', 'library_two', 'biz_week_open', 'note_zoom', 'record_backup', 'home_off', 'drive_import_folder', 'files_sort', 'note_blocks', 'row_size', 'note_list_sort', 'note_cols', 'files_prev_shut', 'brief_sort', 'note_board_bg', 'share_folder', 'pick_tone', 'note_open', 'split_shut', 'rec_size', 'forget_shut', 'phone_folders_new', 'resurface', 'voice_dest', 'voice_auto', 'ed_grips_off', 'upcoming_done', 'forget_seen', 'day_plan', 'app_icon']);
 export const APP_ICON_FACES = Object.freeze(['00', '01', '02', '03', '04', '05', '06']), APP_ICON_BGS = Object.freeze(['own', 'ink', 'green', 'khaki', 'ochre', 'chestnut']); // DB 검사와 같음
 const appIconOk = v => !!v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length === 2 && APP_ICON_FACES.includes(v.face) && APP_ICON_BGS.includes(v.bg);
-export const VOICE_DESTS_SAVED = Object.freeze(['note', 'work']); // voice_dest 서버 값(기본 일기 'diary'는 저장하지 않는다, DB 검사와 같음)
+export const VOICE_DESTS_SAVED = Object.freeze(['note', 'family', 'work']); // voice_dest 서버 값(기본 일기 'diary'는 저장하지 않는다, DB 검사와 같음)
 export const ID_RE = /^[a-z][a-z0-9_-]{0,29}$/;
 // S51-22 '최근' 상자 접기: recent_folded = 접은 화면 이름 배열(4개까지, 값은 아래 셋). migration 20261106233000. 적용 전에는 쓰기가 400이라 rejectable로 보내 이번 접속만 접힌다(알림 없음).
 export const FORGET_GROUPS = Object.freeze(['work', 'family']); // 잊지 말기 두 묶음 이름(forget-list.js)
@@ -225,6 +225,7 @@ const ratioOk = v => typeof v === 'number' && Number.isFinite(v) && v > 0 && v <
 
 // 칸 하나의 값이 맞는 모양인가(DB 검사와 같은 규칙).
 export function validValue(key, value) {
+  const plain = !!value && typeof value === 'object' && !Array.isArray(value); // {칸: 값} 묶음인지
   switch (key) {
     case 'theme': return THEMES.includes(value);
     case 'nav_collapsed': return typeof value === 'boolean';
@@ -234,7 +235,7 @@ export function validValue(key, value) {
     case 'note_folder': return typeof value === 'string' && FOLDER_RE.test(value);
     case 'collect_hidden_on':
     case 'link_hidden_on': return typeof value === 'string' && DATE_RE.test(value);
-    case 'menu_layout': return !!value && typeof value === 'object' && !Array.isArray(value)
+    case 'menu_layout': return plain
       && Object.keys(value).every(name => name === 'bar' || name === 'rest') && idList(value.bar, MENU_BAR_MAX) && idList(value.rest, MENU_REST_MAX);
     case 'home_cards': return idList(value, HOME_CARDS_MAX);
     // S67-52 HOME-칸끄기: home_off = 홈에서 끈 칸 이름 배열(12개까지, 같은 이름 규칙 — DB 검사와 같음, 겹친 이름은 home-off-model.mjs가 하나로). 뜻은 home-off-model.mjs. migration 20261120230000.
@@ -248,7 +249,7 @@ export function validValue(key, value) {
     case 'share_folder': return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
     // UI-머리눌러정렬: files_sort = [파일] 목록 정렬 {key: 이름·바뀐 날·크기·종류, dir: 오름·내림}(모든 기기 같음, 두 칸도 같은 값으로 시작). 뜻은 head-sort.mjs·files-model.mjs SORTS.
     // migration 20261124170000. 적용 전에는 쓰기가 400이라 rejectable로 보내 이번 접속만 기억한다. 기본(이름 오름)은 지운다(null).
-    case 'files_sort': return !!value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length === 2
+    case 'files_sort': return plain && Object.keys(value).length === 2
       && FILES_SORT_KEYS.includes(value.key) && (value.dir === 'asc' || value.dir === 'desc');
     // UI-폴더줄크기(S69-99): row_size = 파일·자료실·노트·사진 폴더·항목 줄 크기 단계 's'|'l'|'xl'(보통 m은 칸을 지움, 모든 화면·모든 기기 같음). 뜻은 row-size-model.mjs.
     // migration 20261125090000. 적용 전에는 쓰기가 400이라 rejectable로 보내 이번 접속만 기억한다(row-size.js).
@@ -265,7 +266,7 @@ export function validValue(key, value) {
     case 'news_tab': return NEWS_TABS.includes(value);
     case 'news_font': return NEWS_FONTS.includes(value);
     case 'note_zoom': return NOTE_ZOOMS.includes(value);
-    case 'record_backup': return !!value && typeof value === 'object' && !Array.isArray(value)
+    case 'record_backup': return plain
       && Object.keys(value).every(k => (k === 'auto' || k === 'intro') && typeof value[k] === 'boolean');
     case 'recent_folded': return Array.isArray(value) && value.length <= RECENT_FOLD_SCREENS.length + 1 && value.every(v => RECENT_FOLD_SCREENS.includes(v));
     case 'org_order': return orgOrderOk(value);
@@ -275,7 +276,7 @@ export function validValue(key, value) {
     case 'note_board': return typeof value === 'string' && (value === 'all' || NOTE_BOARD_ID_RE.test(value));
     // S71-50 NOTE-보드배경색: note_board_bg = {보드 id: 색 이름}(1~12칸, 색은 note-boards-model.mjs BOARD_BGS 여덟 가지만). migration 20261126220000.
     // 비면 칸을 지운다(null). 적용 전에는 쓰기가 400이라 rejectable로 보내 되돌리고 알린다(보드는 기본 바탕).
-    case 'note_board_bg': return !!value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length >= 1 && Object.keys(value).length <= NOTE_BOARDS_MAX
+    case 'note_board_bg': return plain && Object.keys(value).length >= 1 && Object.keys(value).length <= NOTE_BOARDS_MAX
       && Object.entries(value).every(([id, bg]) => NOTE_BOARD_ID_RE.test(id) && NOTE_BOARD_BGS.includes(bg));
     // VIEW-탭거르기통일: pick_tone = 탭의 고른 칸·거르기 ▾ 상자 바탕색 이름(pick-tone-model.mjs 열다섯 가지, 기본 회색은 칸을 지움). migration 20261128230000.
     // 적용 전에는 쓰기가 400이라 rejectable로 보내 원래 색으로 되돌리고 알린다(pick-tone.js).
@@ -292,8 +293,8 @@ export function validValue(key, value) {
     // READ-밑줄다시보기(요청 4214): resurface = 홈 '다시 볼 밑줄' 본 기록 {seen?: {날짜: [열쇠 8자 1~30개]}(날짜 1~15개), skip?: [열쇠 8자 1~30개]}(resurface-model.mjs).
     // 열쇠는 밑줄·메모 id의 짧은 해시(글 내용 없음). 비면 칸을 지운다(null). migration 20261212170000. 적용 전에는 쓰기가 400이라 rejectable로 보내 이번 접속만 기억한다.
     case 'resurface': return resurfaceOk(value);
-    // REC-말로남기기(요청 4213): voice_dest = '말로 남기기' 창의 지난번 넣을 곳('note'|'work', 기본 일기는 칸을 지움), voice_auto = '말하고 바로 넣기'(켜면 true, 끄면 칸을 지움).
-    // migration 20261212190000. 적용 전에는 쓰기가 400이라 rejectable로 이 칸만 되돌린다(이번 접속만 기억, 알림 없음).
+    // REC-말로남기기(요청 4213·5457): voice_dest = 말로 남기기 창의 지난번 넣은 곳(기본 일기는 칸을 지움), voice_auto = '말하고 바로 넣기'(끄면 칸을 지움).
+    // migration 20261212190000·20270126000000('family'). 적용 전에는 쓰기가 400이라 rejectable로 이번 접속만 기억한다(알림 없음).
     case 'voice_dest': return VOICE_DESTS_SAVED.includes(value);
     case 'voice_auto': return typeof value === 'boolean';
     // EDGRIP2(요청 4326): ed_grips_off = 폰 노트 편집기 줄 손잡이를 끈 쪽 배열('left'·'right' 중 겹침 없이 1~2개, 없으면 양쪽 켬, ed-grips-model.mjs). 모든 기기 같음.
@@ -321,11 +322,11 @@ export function validValue(key, value) {
     case 'files_prev_shut': return typeof value === 'boolean';
     // S70-84 BRIEF-두칸폴더: brief_sort = 브리핑 룸 목록 정렬 {key: 이름·넣은 날·크기·종류, dir: 오름·내림}(모든 기기 같음, files_sort와 같은 모양). migration 20261126120000.
     // 적용 전에는 쓰기가 400이라 rejectable로 보내 이번 접속만 기억한다. 기본(이름 오름)은 지운다(null).
-    case 'brief_sort': return !!value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length === 2
+    case 'brief_sort': return plain && Object.keys(value).length === 2
       && FILES_SORT_KEYS.includes(value.key) && (value.dir === 'asc' || value.dir === 'desc');
     // S70-35 NOTE-목록표머리 ①-2: note_list_sort = 노트 [목록] 정렬 {key: 제목·폴더·수정일·작성일·첨부·메모·글자 수, dir: 오름·내림}(모든 기기 같음). files_sort와 같은 모양.
     // migration 20261125100000. 적용 전에는 쓰기가 400이라 rejectable로 보내 이번 접속만 기억한다. 기본(수정일 내림)은 지운다(null).
-    case 'note_list_sort': return !!value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length === 2
+    case 'note_list_sort': return plain && Object.keys(value).length === 2
       && NOTE_LIST_SORT_KEYS.includes(value.key) && (value.dir === 'asc' || value.dir === 'desc');
     // S70-35 NOTE-목록표머리 ②: note_cols = 노트 [목록] '보일 칸'으로 켠 칸 이름(제목은 늘 켜짐이라 없음, 겹침 없음, 8개까지). migration 20261125110000. 적용 전에는 이번 접속만.
     case 'note_cols': return Array.isArray(value) && value.length <= NOTE_COLS.length && new Set(value).size === value.length && value.every(v => NOTE_COLS.includes(v));
@@ -337,7 +338,7 @@ export function validValue(key, value) {
       && value.every(v => typeof v === 'string' && /^(DCIM|Pictures)\/[^\p{Cc}]{1,240}\/$/u.test(v));
     case 'phone_folders_known': return Array.isArray(value) && value.length <= PHONE_FOLDERS_KNOWN_MAX && value.every(v => typeof v === 'string' && /^[0-9a-f]{8}$/.test(v));
     case 'photo_level': return PHOTO_LEVELS.includes(value);
-    case 'report_period': return !!value && typeof value === 'object' && !Array.isArray(value)
+    case 'report_period': return plain
       && Object.keys(value).every(name => name === 'mode' || name === 'from' || name === 'to') && REPORT_PERIOD_MODES.includes(value.mode)
       && (value.mode === 'range' ? DATE_RE.test(String(value.from)) && DATE_RE.test(String(value.to)) && typeof value.from === 'string' && typeof value.to === 'string' && value.from <= value.to : !('from' in value) && !('to' in value));
     case 'files_last': return filesLastOk(value);
@@ -352,21 +353,22 @@ export function validValue(key, value) {
     case 'files_tree':
     case 'biz_week_open':
     case 'files_two':
-    case 'files_sources': return !!value && typeof value === 'object' && !Array.isArray(value)
+    case 'files_sources': return plain
       && Object.keys(value).every(dev => FILES_SOURCE_DEVICES.includes(dev) && DEVICE_KEYS[key](value[dev]));
     case 'photo_sources_phone':
     case 'photo_sources_pc':
-    case 'photo_sources': return !!value && typeof value === 'object' && !Array.isArray(value)
+    case 'photo_sources': return plain
       && Object.keys(value).every(name => PHOTO_SOURCE_NAMES.includes(name) && typeof value[name] === 'boolean');
-    case 'photo_view': return !!value && typeof value === 'object' && !Array.isArray(value)
-      && Object.keys(value).every(name => name === 'filter' || name === 'cols' || name === 'sort' || name === 'burst')
+    case 'photo_view': return plain
+      && Object.keys(value).every(name => ['filter', 'cols', 'sort', 'burst', 'cal'].includes(name))
+      && (!('cal' in value) || ['day', 'place'].includes(value.cal))
       && (!('burst' in value) || typeof value.burst === 'boolean')
       && (!('filter' in value) || PHOTO_VIEW_FILTERS.includes(value.filter))
       && (!('sort' in value) || PHOTO_VIEW_SORTS.includes(value.sort))
       && (!('cols' in value) || (Number.isInteger(value.cols) && value.cols >= 3 && value.cols <= 12));
-    case 'col_widths': return !!value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length <= 12
+    case 'col_widths': return plain && Object.keys(value).length <= 12
       && Object.keys(value).every(name => COL_NAME_RE.test(name) && colWidthsOk(value[name]));
-    case 'split_ratio': return !!value && typeof value === 'object' && !Array.isArray(value)
+    case 'split_ratio': return plain
       && Object.keys(value).every(name => SPLIT_SCREENS.includes(name) && ratioOk(value[name]));
     default: return false;
   }

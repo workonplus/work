@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>옷장 유형 — 눌러 보는 가상 사이트</title>
+<meta name="claude:search" content="옷장 앱의 코디 화면에서 옷이 많은 줄을 유형(코트·패딩·체크 등)으로 빨리 찾는 방법을 눌러 보는 시안. 작은 유형 칩으로 거르는 안과 줄 안에 유형 이름을 세우고 건너뛰는 안을 바꿔 본다. 가짜 옷 그림만 든 폰·폴드·PC 화면 모양의 시제품.">
+<style>
+/* 앱 공용 토큰 값 복사(app/theme-tokens.css 기본 '먹' 테마 밝은·어두운 값, --ds-*). 줄·칩·탭 모양은 app/life.css .lo-*, app/ui-standard.css .ds-chip·.ds-seg를 옮긴 것.
+   가짜 자료만 쓰고 앱 파일·외부 주소를 부르지 않는다. 화면 상태는 이 페이지 안에만 있고 저장하지 않는다. */
+:root{color-scheme:light dark;
+ --bg:light-dark(#f3f1ea,#161613);--surface:light-dark(#fffefa,#1f1f1b);--subtle:light-dark(#f7f5ee,#292924);
+ --ink:light-dark(#2a2a23,#ebe9e1);--muted:light-dark(#6e6c60,#b1aea2);--faint:light-dark(#8f8c7f,#938f84);
+ --line:light-dark(#cfc8b6,#4a4840);--primary:light-dark(#22262b,#f3f1ea);--soft:light-dark(#e7e5df,#2e3035);--on-primary:light-dark(#f3f1ea,#22262b);
+ --pick-bg:light-dark(#e6e4df,#3d3d38);--lo-bg:light-dark(#f7f5ee,color-mix(in srgb,#ebe9e1 68%,#1f1f1b));--sel:light-dark(#22262b,#1f1f1b);--sel-in:-2px;
+ --out:light-dark(#dcd9cf,#0c0c0a);
+ --head:15px;--row:13px;--meta:12px;--tab:11px;--w:.5px;--bar:36px;--h:32px;--h-sm:28px;--gap:4px;--gap-bar:6px;--gap-pane:10px;--touch:44px}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark;--sel-in:-4px}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;display:flex;flex-direction:column;height:100dvh;background:var(--out);color:var(--ink);font:400 var(--row)/1.45 system-ui,"Noto Sans KR",sans-serif;overflow:hidden;word-break:keep-all;-webkit-text-size-adjust:100%}
+button,select{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+:is(button,select):focus-visible{outline:2px solid var(--primary);outline-offset:-1px}
+p,h1{margin:0}[hidden]{display:none!important}
+.hbar{scrollbar-width:none;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain}.hbar::-webkit-scrollbar{display:none}
+/* 고를 점(앱 화면이 아님) */
+.pick{flex:none;display:flex;gap:var(--gap-bar) 12px;align-items:center;padding:6px 8px;width:100%;max-width:1280px;margin:0 auto}
+.pick .sp{flex:1}
+/* ⑤ 보기 바꾸기 */
+.seg{display:inline-flex;flex:none}
+.seg button{position:relative;min-width:var(--touch);height:var(--h);padding:0 12px;background:var(--surface);box-shadow:inset 0 0 0 var(--w) var(--line);color:var(--muted);font-weight:500;line-height:1;white-space:nowrap}
+.seg button::after{content:"";position:absolute;inset:-6px 0}
+.seg button+button{margin-left:calc(var(--w)*-1)}
+.seg button:first-child{border-radius:6px 0 0 6px}.seg button:last-child{border-radius:0 6px 6px 0}
+.seg [aria-pressed=true]{background:var(--pick-bg);color:var(--ink);font-weight:600}
+@media (max-width:420px){.pick{gap:6px}.pick .seg button{padding:0 9px;min-width:0}}
+@media (max-width:900px){.only-wide{display:none}}
+/* 앱 */
+.app{container:app/inline-size;position:relative;flex:1;min-height:0;width:100%;max-width:1280px;margin:0 auto;background:var(--bg);display:flex;overflow:hidden}
+.app[data-w="412"]{max-width:412px}.app[data-w="690"]{max-width:690px}
+.rail{display:none}
+.side{flex:1;display:flex;flex-direction:column}
+.top{flex:none;display:flex;align-items:center;min-height:44px;padding:0 var(--gap-pane);gap:var(--gap-bar)}
+.top h1{flex:1;font-size:var(--head);font-weight:500}
+.panes{flex:1;min-height:0;display:flex}
+.list,.detail{overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding:0 var(--gap-pane) 72px;scrollbar-width:thin}
+.list{flex:1}.detail{display:none}
+.is-open .detail{display:block;flex:1}.is-open .list,.is-open .top{display:none}
+.dock{flex:none;height:50px;display:flex;justify-content:space-around;align-items:center;border-top:var(--w) solid var(--line);font-size:var(--tab);color:var(--muted);background:var(--surface)}
+.dock b,.rail b{color:var(--ink);font-weight:600}
+@container app (min-width:761px){
+ .is-open .list,.is-open .top{display:block}.is-open .top{display:flex}
+ .is-open .detail{flex:0 0 38%;border-left:var(--w) solid var(--line)}
+}
+@container app (min-width:1000px){
+ .rail{display:flex;flex-direction:column;flex:none;width:130px;padding:10px;gap:2px;background:var(--surface);border-right:var(--w) solid var(--line);color:var(--muted)}
+ .rail>*{display:flex;align-items:center;height:28px;padding:0 10px}.rail b{background:var(--soft);border-radius:8px}
+ .dock{display:none}
+}
+.ta{flex:none;position:relative;min-height:var(--h-sm);color:var(--ink);font-weight:500;white-space:nowrap}.ta::after{content:"";position:absolute;inset:-8px -4px}
+.ta.mu{color:var(--muted);font-size:var(--meta);font-weight:400}
+.ta:disabled{color:var(--faint);cursor:default}
+.ic{flex:none;width:var(--touch);height:var(--touch);margin-left:-14px;font-size:20px;color:var(--muted)}
+/* 오늘 코디 */
+.day{display:flex;align-items:center;justify-content:space-between;min-height:26px;color:var(--muted);font-size:var(--meta)}
+.looks{position:relative;display:flex;gap:var(--gap-bar);scroll-snap-type:x mandatory}
+.look{flex:0 0 100%;scroll-snap-align:center;scroll-snap-stop:always}
+.look>button{position:relative;display:block;width:100%;border-radius:12px;background:var(--lo-bg);overflow:hidden}
+.look svg{display:block;width:100%;height:min(46vh,340px)}
+.names{display:flex;flex-wrap:wrap;align-content:flex-start;min-height:calc(1.35em*3);padding-top:4px;font-size:var(--meta);line-height:1.35}
+.names span{flex:0 0 50%;padding-right:.7em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dots{display:flex;justify-content:center;gap:4px;padding-top:2px}.dots i{width:5px;height:5px;border-radius:50%;background:var(--faint);opacity:.5}.dots .on{background:var(--primary);opacity:1}
+@container app (min-width:600px){
+ .looks{overflow:hidden}.look{flex:0 1 calc((100% - 12px)/3)}.dots{display:none}
+ .look.on>button::after{content:"";position:absolute;inset:0;border-radius:inherit;outline:2px solid var(--sel);outline-offset:var(--sel-in)}
+ .look svg{height:300px}
+}
+.swap{display:flex;align-items:center;justify-content:space-between;min-height:var(--bar);margin-top:2px}
+/* 옷 줄: 앱 .lo-slot·.lo-slot-head·.lo-strip·.lo-pick 그대로 */
+.slot{padding-top:var(--gap);border-top:var(--w) solid var(--line)}
+.sh{display:flex;align-items:baseline;gap:var(--gap)}
+.sh b{flex:none;width:6.6em;color:var(--muted);font-size:var(--meta);font-weight:400;white-space:nowrap}
+.now{flex:1;font-size:var(--meta);line-height:1.3;min-height:1.3em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.now em{color:var(--muted);font-style:normal}
+.strip{position:relative;padding:2px 0}
+.in{display:flex;width:max-content;gap:var(--gap)}
+.tile{position:relative;flex:none;display:block;width:3.6rem;height:3.6rem;border-radius:8px;background:var(--lo-bg);overflow:hidden;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+.tile svg{display:block;width:100%;height:100%;pointer-events:none}
+.none{display:grid;place-items:center;background:var(--subtle);color:var(--muted)}.none svg,.tone svg{width:1.6em;height:1.6em;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
+.tile[aria-pressed=true]::after{content:"";position:absolute;inset:0;border-radius:inherit;outline:2px solid var(--sel);outline-offset:var(--sel-in)}
+.none[aria-pressed=true]{color:var(--ink)}.none[aria-pressed=true]::after{outline-color:var(--primary);outline-offset:-2px}
+.basic{display:flex;align-items:center}
+.basic .ta{margin-right:8px;color:var(--faint);min-height:var(--bar)}.basic .ta[aria-pressed=true]{color:var(--ink);font-weight:600}
+.tone{flex:none;display:grid;place-items:center;width:var(--bar);height:var(--bar)}
+.tone i{width:20px;height:20px;border-radius:50%;box-shadow:inset 0 0 0 1px #0003}
+.tone[aria-pressed=true] i{outline:2px solid var(--primary);outline-offset:2px}
+/* 안 A: 유형 칩 한 줄(④ ds-chip). 누르는 범위는 위쪽(머리 글)으로만 넓혀 아래 옷 칸을 가리지 않는다 */
+.chips{display:flex;margin:-16px -8px 0;padding-top:16px;pointer-events:none}
+.chip{pointer-events:auto;position:relative;flex:none;height:var(--h-sm);padding:0 8px;border-radius:4px;color:var(--muted);font-size:var(--meta);font-weight:500;line-height:1;white-space:nowrap}
+.chip::after{content:"";position:absolute;inset:-16px 0 0}
+.chip[aria-pressed=true]{color:var(--ink);font-weight:600}
+.chip[aria-pressed=true]::before{content:"";position:absolute;left:8px;right:8px;bottom:2px;height:2px;background:var(--primary)}
+.chip:active{background:var(--soft)}
+/* 안 B: 줄 안에 세운 유형 이름. 지난 이름은 왼쪽 끝, 아직 안 온 이름은 오른쪽 끝에 겹치지 않게 붙어 늘 보인다 */
+.b .in{gap:0}.b .tile{margin-right:var(--gap)}
+.mark{position:sticky;left:calc(var(--l)*1px);right:calc(var(--r)*1px);z-index:2;flex:none;width:calc(var(--mw)*1px);height:3.6rem;background:var(--bg);color:var(--muted);font-size:var(--tab);line-height:1.15;border-left:var(--w) solid var(--line);display:grid;place-items:center}
+.mark span{writing-mode:vertical-lr;text-orientation:upright;white-space:pre;letter-spacing:-.03em}
+.mark.on{color:var(--ink);font-weight:600}
+@media (hover:hover){.chip:not([aria-pressed=true]):hover{background:var(--subtle)}.mark:hover{color:var(--ink)}}
+/* 옷 상세 */
+.dh{display:flex;align-items:center;min-height:44px}
+.big{height:220px;border-radius:12px;background:var(--lo-bg)}.big svg{display:block;width:100%;height:100%}
+.ttl{font-size:18px;font-weight:500;padding:8px 2px}
+.f{display:flex;align-items:center;gap:8px;min-height:var(--bar);border-bottom:var(--w) solid var(--line)}
+.f>b{flex:none;width:4.5em;color:var(--muted);font-size:var(--meta);font-weight:400}
+.f select{flex:1;height:var(--h);padding:0 2px;font-size:var(--row);appearance:none;cursor:pointer;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 4'%3E%3Cpath d='M0 0h8L4 4z' fill='%23938f84'/%3E%3C/svg%3E") no-repeat right 4px center/8px 4px}
+.f select option{background:var(--surface);color:var(--ink)}
+/* 메뉴·이름표·알림 */
+.menu{position:absolute;z-index:20;min-width:132px;max-width:240px;padding:4px 0;border-radius:8px;background:var(--surface);box-shadow:0 2px 12px #0004}
+.menu p{padding:4px 12px;color:var(--muted);font-size:var(--meta)}.menu button{display:block;width:100%;min-height:var(--touch);padding:0 12px;text-align:left}
+.tip{position:absolute;z-index:15;padding:3px 8px;border-radius:6px;background:var(--surface);box-shadow:0 1px 6px #0004;font-size:var(--meta);pointer-events:none;white-space:nowrap}
+.toast{position:absolute;z-index:30;left:50%;bottom:58px;transform:translateX(-50%);display:flex;align-items:center;gap:14px;max-width:calc(100% - 20px);min-height:var(--bar);padding:0 12px;border-radius:8px;background:var(--primary);color:var(--on-primary)}
+.toast span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.toast button{flex:none;min-height:var(--touch);text-decoration:underline;text-underline-offset:2px;white-space:nowrap}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<pattern id="p-check" width="9" height="9" patternUnits="userSpaceOnUse"><path d="M0 2h9M2 0v9" stroke="#fff" stroke-opacity=".6" stroke-width="1.4"/><path d="M0 6h9M6 0v9" stroke="#000" stroke-opacity=".28" stroke-width="1.6"/></pattern>
+<pattern id="p-flannel" width="18" height="18" patternUnits="userSpaceOnUse"><path d="M0 5h18M5 0v18" stroke="#000" stroke-opacity=".3" stroke-width="6"/><path d="M0 13h18M13 0v18" stroke="#fff" stroke-opacity=".45" stroke-width="1.2"/></pattern>
+<pattern id="p-cord" width="3.4" height="10" patternUnits="userSpaceOnUse"><path d="M1 0v10" stroke="#000" stroke-opacity=".28" stroke-width="1"/></pattern>
+<pattern id="p-quilt" width="10" height="12" patternUnits="userSpaceOnUse"><path d="M0 1h10" stroke="#000" stroke-opacity=".32" stroke-width="1.2"/><path d="M0 3h10" stroke="#fff" stroke-opacity=".22" stroke-width="1.6"/></pattern>
+<pattern id="p-denim" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M-1 5L5 -1" stroke="#fff" stroke-opacity=".28" stroke-width=".8"/></pattern>
+<pattern id="p-fleece" width="6" height="6" patternUnits="userSpaceOnUse"><circle cx="1.5" cy="1.5" r="1.1" fill="#fff" fill-opacity=".45"/><circle cx="4.5" cy="4.5" r="1.1" fill="#000" fill-opacity=".14"/></pattern>
+<pattern id="p-knit" width="6" height="5" patternUnits="userSpaceOnUse"><path d="M0 0l3 3 3-3" fill="none" stroke="#000" stroke-opacity=".2" stroke-width=".9"/></pattern>
+</defs></svg>
+<div class="pick" aria-label="고를 점">
+ <span class="seg" data-pick="plan" role="group" aria-label="안"><button data-v="a">안 A 칩</button><button data-v="b">안 B 이름</button></span>
+ <span class="seg" data-pick="mode" role="group" aria-label="밝기"><button data-v="light">밝게</button><button data-v="dark">어둡게</button></span>
+ <span class="seg only-wide" data-pick="w" role="group" aria-label="폭"><button data-v="412">폰</button><button data-v="690">폴드</button><button data-v="">PC</button></span>
+ <span class="sp"></span><button class="ta mu" data-open-one>옷 상세</button>
+</div>
+<div class="app" data-w=""><nav class="rail" aria-label="메뉴"><span>노트</span><span>일정</span><span>습관</span><b>옷장</b><span>식물</span><span>파일</span></nav>
+ <div class="side"><div class="top"><h1>옷장</h1><span class="seg" role="group" aria-label="옷장 보기"><button aria-pressed="true">코디</button><button aria-pressed="false" data-idle>옷</button><button aria-pressed="false" data-idle>스타일</button></span></div>
+ <div class="panes"><main class="list"></main><section class="detail" aria-label="옷 상세"></section></div>
+ <div class="dock"><span>홈</span><span>노트</span><span>일정</span><b>생활</b><span>메뉴</span></div></div></div>
+<script>
+{
+// ---------- 가짜 옷 91벌(88 + 신발 3). 이름 | 재질 | 색 | 제철이 아님(1) ----------
+const RAW = {
+ outer: `네이비 더플 코트|울 80|#2d3c5c
+카멜 싱글 코트|울 90|#b98a55
+차콜 체스터 코트|울 70|#55565a
+베이지 트렌치 코트|면 100|#cbb48a|1
+블랙 숏 패딩|나일론|#2b2b2b
+올리브 롱 패딩|나일론|#6a7030
+크림 다운 점퍼|나일론|#ddd2b8
+네이비 푸퍼 재킷|나일론|#33456b
+브라운 워크 재킷|면 캔버스|#7a5238
+인디고 데님 재킷|면 100|#3a5480
+연청 트러커 재킷|데님|#8fb0cf|1
+베이지 초어 재킷|면 100|#c9b68f
+올리브 왁스 재킷|왁스 코튼|#5d6238
+네이비 왁스 재킷|왁스 코튼|#2f3a4c
+카키 필드 재킷|면 나일론|#8a7d58
+그레이 바람막이|나일론|#8d8f93|1
+블루 하드쉘|나일론|#3f6fb5
+블랙 윈드 재킷|폴리에스터|#36383b|1
+브라운 가죽 재킷|양가죽|#5c3b29
+네이비 블레이저|울 100|#2b3550
+그레이 헤링본 블레이저|울 100|#8a8a88`,
+ knit: `크림 케이블 니트|울 100|#e4dac2
+네이비 라운드 니트|울 100|#2d3c5c
+그레이 터틀넥 니트|캐시미어|#9a9b9e
+와인 브이넥 니트|울 80|#7d2f3a
+브라운 카디건|울 60|#7a5238
+오트밀 하프집업|울 80|#d3c4a6
+네이비 하프집업|면 100|#33456b
+그린 하프집업|면 60|#4b6e52
+블랙 집업|면 100|#2f3032
+그레이 후드 집업|면 80|#a1a3a7
+네이비 트랙 집업|폴리에스터|#2c3a58|1
+아이보리 플리스|폴리에스터|#e9e2d0
+브라운 플리스 재킷|폴리에스터|#8a6748
+그린 플리스 집업|폴리에스터|#57704f
+카키 퀼팅 조끼|나일론|#8a7d58
+네이비 다운 조끼|나일론|#2d3c5c
+블랙 경량 패딩|나일론|#313338
+베이지 누빔 재킷|나일론|#cdbb97
+그레이 울 조끼|울 100|#8d8f93`,
+ shirt: `화이트 옥스퍼드 셔츠|면 100|#f4f2ec
+스카이 옥스퍼드 셔츠|면 100|#a9c8e2
+핑크 옥스퍼드 셔츠|면 100|#e6b9c3
+화이트 린넨 셔츠|린넨 100|#f1ede2|1
+네이비 스트라이프 셔츠|면 100|#6f86ab
+블루 체크 셔츠|면 100|#6c93c4|1
+그린 깅엄 체크 셔츠|면 100|#6f9a78|1
+베이지 체크 셔츠|면 100|#cbb48a
+레드 타탄 셔츠|면 100|#a83a32
+레드 플란넬 셔츠|면 100|#963530
+그레이 플란넬 셔츠|면 100|#85868a
+그린 플란넬 체크 셔츠|면 100|#476349
+브라운 플란넬 셔츠|면 100|#7a5238
+인디고 데님 셔츠|면 100|#3f5b87
+라이트 샴브레이 셔츠|면 100|#9db7d2
+블랙 데님 셔츠|면 100|#3b3d42
+화이트 드레스 셔츠|면 100|#f7f6f2
+블루 드레스 셔츠|면 100|#bcd2ea
+카키 워크 셔츠|면 100|#8f8359
+네이비 워크 셔츠|면 100|#34415a
+브라운 코듀로이 셔츠|면 100|#8a5f3f`,
+ tee: `그레이 맨투맨|면 100|#a1a3a7
+네이비 후드티|면 80|#2d3c5c
+스트라이프 긴팔 티셔츠|면 100|#dcd8cc`,
+ bottom: `인디고 데님 팬츠|면 100|#33476c
+연청 데님 팬츠|면 98|#93b1cd|1
+블랙 청바지|면 98|#303136
+생지 셀비지 데님|면 100|#26334f
+그레이 데님 팬츠|면 100|#84868a
+와이드 데님 팬츠|면 100|#4a6690
+베이지 치노 팬츠|면 98|#cbb48a
+네이비 치노 팬츠|면 98|#2f3b55
+올리브 치노 팬츠|면 98|#6a7030
+크림 면바지|면 100|#e2d8bf|1
+브라운 면바지|면 100|#7a5238
+카키 치노 팬츠|면 98|#948763
+브라운 워크 팬츠|면 캔버스|#6e4a33
+블랙 워크 팬츠|면 캔버스|#323337
+올리브 퍼티그 팬츠|면 100|#5f6638
+베이지 카펜터 팬츠|면 캔버스|#c5b088
+네이비 카고 팬츠|면 100|#34415a
+브라운 코듀로이 팬츠|면 100|#83593a
+네이비 코듀로이 팬츠|면 100|#303c57
+베이지 코듀로이 팬츠|면 100|#ccb68c
+블랙 기모 팬츠|폴리에스터|#2f3033
+그레이 울 슬랙스|울 70|#77797d
+네이비 패딩 팬츠|나일론|#2b3650
+그레이 조거 팬츠|면 80|#a4a6a9`,
+ shoes: `화이트 스니커즈|가죽|#f2f0ea
+브라운 더비 슈즈|가죽|#5c3b29
+블랙 부츠|가죽|#2b2b2b`};
+const SLOTS = {outer:'겉옷', knit:'미드레이어', shirt:'셔츠', tee:'티셔츠·맨투맨', bottom:'하의', shoes:'신발'}, WEAR = ['outer','knit','shirt','tee'];
+// ---------- 유형: 화면 차례와 저절로 정하는 낱말(설계 wardrobe-types.md 2절). 판별은 test 차례대로 처음 맞는 것 ----------
+const TYPES = {
+ outer: [['coat','코트'],['puffer','패딩'],['work','워크·데님'],['wax','왁스·필드'],['wind','바람막이'],['leather','가죽·블레이저']],
+ knit: [['knit','니트'],['half','하프집업'],['zip','집업'],['fleece','플리스'],['vest','조끼·경량패딩']],
+ shirt: [['oxford','옥스퍼드·면'],['check','체크'],['flannel','플란넬'],['denim','데님'],['dress','드레스'],['work','워크']],
+ bottom: [['denim','데님'],['chino','치노·면바지'],['work','워크'],['cord','코듀로이'],['warm','방한·기타']]};
+const WORDS = {
+ outer: [['puffer',/패딩|다운|푸퍼|구스|누빔|퀼팅/],['leather',/가죽|레더|무스탕|스웨이드|블레이저|정장|수트/],['wax',/왁스|필드|야상|사파리|헌팅|피시테일/],['wind',/바람막이|윈드|[쉘셸]|레인|아노락/],['work',/데님|청 ?자켓|청 ?재킷|트러커|(?<!패치)워크|초어|커버올|캔버스|코듀로이/],['coat',/코트|파카|더플|트렌치|체스터/]],
+ knit: [['vest',/조끼|(?<!하|인)베스트|질레|경량|패딩|다운|누빔|퀼팅|깔깔이/],['fleece',/플리스|후리스|뽀글이/],['half',/(?:하프|반|쿼터) ?집/],['zip',/집업|풀 ?집|지퍼/],['knit',/니트|스웨터|[가카]디건|터틀|폴라|(?<!겨)울|캐시미어/]],
+ shirt: [['flannel',/플란넬|기모/],['denim',/데님|샴브레이|청 ?셔츠|청남방/],['check',/체크|깅엄|타탄|마드라스/],['work',/(?<!패치)워크|캔버스|코듀로이|유틸리티|밀리터리/],['dress',/드레스|정장|와이드 ?칼라/],['oxford',/옥스퍼드|버튼 ?다운|포플린|스트라이프|린넨|코튼|(?:^|\s)면(?=$|[\s\d])/]],
+ bottom: [['denim',/데님|청바지|셀비지|(?:^|\s)진(?=$|\s)/],['cord',/코듀로이|골덴/],['work',/(?<!패치)워크|카펜터|카고|퍼티그|더블 ?니|페인터|캔버스/],['warm',/기모|패딩|방한|본딩|플리스|조거|트레이닝|스웨트|반바지|쇼츠|슬랙스/],['chino',/치노|면바지|코튼|트윌|(?:^|\s)면(?=$|[\s\d])/]]};
+const word = (row, t) => WORDS[row]?.find(([, re]) => re.test(t))?.[0] || '';
+const autoType = (row, c) => word(row, c.name) || word(row, c.made) || (row === 'bottom' ? 'warm' : ''); // 이름 → 재질 → (하의만) 방한·기타
+const typeOf = c => { const list = TYPES[c.row]; if (!list) return ''; const [r, k] = (c.set || '').split('.'); return r === c.row && list.some(t => t[0] === k) ? k : autoType(c.row, c); };
+const CHIPS_FROM = 8;
+let seq = 0; const all = Object.entries(RAW).flatMap(([row, t]) => t.split('\n').map(l => { const [name, made, color, off] = l.trim().split('|'); return {id: 'c' + seq++, row, auto: row, name, made, color, off: !!off, set: ''}; }));
+const by = new Map(all.map(c => [c.id, c])), find = name => all.find(c => c.name === name).id;
+const TONES = [['흰색','#f7f6f2'],['아이보리','#ece3cd'],['회색','#a8a9ad'],['차콜','#4d4f54'],['검정','#2a2a2c'],['네이비','#2d3c5c'],['베이지','#d8c5a0'],['브라운','#7a5238'],['올리브','#6a7030'],['하늘색','#9cc3e4']];
+TONES.forEach(([n, color], i) => by.set('p' + i, {id: 'p' + i, row: 'tee', plain: true, name: n + ' 무지티', made: '', color}));
+// 유형 안의 옷(제철 먼저, 나머지는 넣은 차례). 유형을 모르는 옷은 맨 뒤 '그 밖'.
+const inRow = row => all.filter(c => c.row === row).sort((a, b) => a.off - b.off);
+const groups = row => { if (!TYPES[row]) return []; const list = inRow(row); if (list.length < CHIPS_FROM) return []; const g = [...TYPES[row], ['', '그 밖']].map(([k, n]) => ({k, n, list: list.filter(c => typeOf(c) === k)})).filter(x => x.list.length); return g.length > 1 ? g : []; };
+// ---------- 입기: 앱의 규칙(tapCloth·setSlot) 축약. 유형은 여기에 들어오지 않는다 ----------
+const part = c => c.row === 'knit' ? (/니트|[가카]디건|스웨터/.test(c.name) ? 'knit' : 'mid') : c.row === 'tee' ? (/맨투맨|후드|스웨트/.test(c.name) ? 'sweat' : /긴팔/.test(c.name) ? 'long' : 'tee') : c.row;
+const ORDER = ['tee','long','shirt','sweat','knit','mid','outer','bottom','shoes'], ply = c => ORDER.indexOf(part(c));
+function wear(look, id, on = null) {
+ const c = by.get(id), had = look.includes(id); if (had && !on) return look.filter(x => x !== id);
+ let rest = look.filter(x => x !== id && (by.get(x).row !== c.row || (part(by.get(x)) !== part(c))));
+ const same = rest.filter(x => by.get(x).row === c.row); if (c.row === 'tee' && same.length > 1) rest = rest.filter(x => x !== (same.find(y => part(by.get(y)) === 'long') || same[0]));
+ return [...rest, id];
+}
+// ---------- 그림(직접 그린 도형) ----------
+const dark = c => { const n = parseInt(c.slice(1), 16); return (n >> 16) * .3 + (n >> 8 & 255) * .59 + (n & 255) * .11 < 90; };
+function art(c) {
+ const t = `${c.name} ${c.made}`, line = dark(c.color) ? '#0009' : '#0006', fills = [], st = `stroke="${line}" stroke-width="1.3" stroke-linejoin="round"`;
+ const tex = /플란넬/.test(t) ? 'flannel' : /체크|깅엄|타탄|헤링본/.test(t) ? 'check' : /코듀로이/.test(t) ? 'cord' : /패딩|다운|푸퍼|퀼팅|누빔/.test(t) ? 'quilt' : /데님|청바지|샴브레이/.test(t) ? 'denim' : /플리스/.test(t) ? 'fleece' : /니트|카디건|울 조끼/.test(t) ? 'knit' : '';
+ const add = d => fills.push(d), ln = d => `<path d="${d}" fill="none" ${st}/>`; let more = '';
+ if (c.row === 'bottom') {
+  const w = /와이드|조거|워크|퍼티그|카고|카펜터/.test(t) ? 4 : 0; add(`M76 168H124L${130 + w} 282H${106 - w / 2}L100 202 ${94 + w / 2} 282H${70 - w}Z`); more = ln('M76 174H124M100 174V200') + (/카고|카펜터|퍼티그/.test(t) ? ln(`M${72 - w} 218h14v16h-15zM${128 + w} 218h-14v16h15z`) : '');
+ } else if (c.row === 'shoes') { add('M66 294c0-7 6-10 12-12h15v14H66z'); add('M134 294c0-7-6-10-12-12h-15v14h27z');
+ } else {
+  const o = c.row === 'outer', g = o ? 5 : c.row === 'knit' ? 3 : 0, hem = /롱 패딩|코트/.test(t) ? 236 : o ? 192 : c.row === 'knit' ? 186 : 182, open = o || /집업|카디건|플리스|조끼|누빔|경량/.test(t) && !/하프|울 조끼/.test(t), vest = /조끼/.test(t);
+  const side = vest ? [[82,60],[67-g,70],[70-g,104],[68-g,hem]] : [[82,60],[62-g,69],[44-g,152],[58-g,157],[69-g,112],[68-g,hem]], flip = l => l.map(([x, y]) => [200 - x, y]), poly = l => `M${l.map(q => q.join(' ')).join('L')}Z`;
+  if (open) { const half = [...side, [89,hem], [91,80]]; add(poly(half)); add(poly(flip(half))); } else add(poly([...side, ...flip(side).reverse(), [109,68], [100,/브이/.test(t) ? 86 : 71], [91,68]]));
+  if (c.row === 'shirt') more += ln(`M82 60L88 76 100 70 112 76 118 60M100 72V${hem}`) + (/워크|데님|플란넬/.test(t) ? ln('M76 100h14v14H76zM110 100h14v14h-14z') : '');
+  if (/터틀/.test(t)) more += `<path d="M87 54h26v14H87z" fill="${c.color}" ${st}/>`;
+  if (/하프집업|집업/.test(t)) more += `<path d="M85 55L90 70M115 55L110 70" stroke="${c.color}" stroke-width="6"/>` + (/하프/.test(t) ? ln('M100 64V106') : '');
+  if (/후드/.test(t)) more += `<path d="M80 62Q82 42 100 42T120 62L110 72Q100 62 90 72Z" fill="${c.color}" ${st}/>`;
+  if (/블레이저|코트|가죽|워크 재킷|데님 재킷|트러커|초어|왁스|필드/.test(t)) more += `<path d="M82 60L${/블레이저|코트/.test(t) ? '80 88' : '78 74'}L91 82zM118 60L${/블레이저|코트/.test(t) ? '120 88' : '122 74'}L109 82z" fill="${c.color}" ${st}/>`;
+  if (/워크 재킷|초어|왁스|필드/.test(t)) more += ln('M68 150h15v18H68zM117 150h15v18h-15z'); if (/데님 재킷|트러커/.test(t)) more += ln('M72 102h16M112 102h16M78 102l4 80M122 102l-4 80');
+  if (/맨투맨|니트/.test(t) && !/터틀|브이/.test(t)) more += ln(`M85 61Q100 78 115 61M68 ${hem - 7}H132`); if (/스트라이프/.test(t)) for (let y = 90; y < hem; y += 9) more += `<path d="M70 ${y}H130" stroke="#0005" stroke-width="1.6"/>`;
+ }
+ return fills.map(d => `<path d="${d}" fill="${c.color}" ${st}/>${tex ? `<path d="${d}" fill="url(#p-${tex})"/>` : ''}`).join('') + more;
+}
+const crop = c => c.row === 'bottom' ? '38 163 124 124' : c.row === 'shoes' ? '62 254 76 60' : /코트|롱 패딩/.test(c.name) ? '6 48 188 192' : '30 40 140 156';
+const pic = c => `<svg viewBox="${crop(c)}" aria-hidden="true">${art(c)}</svg>`;
+const body = '<path d="M84 60h32l22 12 14 84-9 3-18-60v96l6 90h-24l-7-80-7 80H69l6-90V99l-18 60-9-3 14-84z" fill="#e3b592"/><path d="M92 44h16v18H92z" fill="#d8a681"/><ellipse cx="100" cy="28" rx="17" ry="21" fill="#e8bd9c"/><path d="M82 27c-2-28 38-28 36 0-4-9-9-12-18-12s-14 3-18 12z" fill="#3a2c24"/>';
+const sorted = look => look.map(id => by.get(id)).sort((a, b) => ply(a) - ply(b));
+const rowsNow = Object.keys(SLOTS), byRow = look => sorted(look).reverse().sort((a, b) => rowsNow.indexOf(a.row) - rowsNow.indexOf(b.row));
+const figure = look => { const l = sorted(look), tops = l.filter(c => !['bottom','shoes'].includes(c.row)), low = l.filter(c => ['bottom','shoes'].includes(c.row)); return `<svg viewBox="30 2 140 300" aria-hidden="true">${body}${[...low, ...tops].map(art).join('')}</svg>`; };
+// ---------- 화면 ----------
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)], app = $('.app'), list = $('.list'), detail = $('.detail');
+const NONE = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M6.3 6.3l11.4 11.4"/></svg>';
+const S = {plan: 'a', mode: matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light', w: '', at: 0, open: null, saved: new Set(), filter: {}, pin: {}, x: {}, looks: [
+ ['네이비 더플 코트','크림 케이블 니트','스카이 옥스퍼드 셔츠','베이지 치노 팬츠','브라운 더비 슈즈'],
+ ['올리브 왁스 재킷','네이비 다운 조끼','레드 플란넬 셔츠','인디고 데님 팬츠','블랙 부츠'],
+ ['블랙 숏 패딩','그레이 맨투맨','브라운 코듀로이 팬츠','화이트 스니커즈']].map(l => l.map(find))};
+S.looks[2].push('p0');
+const look = () => S.looks[S.at], wornIn = row => sorted(look()).filter(c => c.row === row).reverse();
+const nowHtml = row => { const w = wornIn(row); return !w.length ? '<em>없이</em>' : w.length > 1 ? w.map(c => c.name).join('<em> + </em>') : `${w[0].name}${w[0].made ? `<em> · ${w[0].made}</em>` : ''}`; };
+const tile = c => `<button class="tile" data-id="${c.id}" data-type="${typeOf(c)}" aria-label="${c.name}">${pic(c)}</button>`;
+// 안 B의 세운 이름: 길면 '·'에서 두 줄. mw = 이름 칸 폭
+const upright = n => n.length > 5 ? n.replace('·', '\n') : n, markW = n => upright(n).includes('\n') ? 30 : 19;
+function slotHtml(row) {
+ const g = groups(row), none = '<button class="tile none" data-id="" aria-label="없이">' + NONE + '</button>'; let chips = '', inner;
+ if (S.plan === 'a' || !g.length) {
+  if (g.length) chips = `<div class="chips hbar" role="group" aria-label="${SLOTS[row]} 유형">${[{k: '*', n: '전체'}, ...g].map(x => `<button class="chip" data-chip="${x.k}"${x.list ? ` aria-label="${x.n} ${x.list.length}벌"` : ''}>${x.n}</button>`).join('')}</div>`;
+  inner = none + inRow(row).map(tile).join('');
+ } else {
+  const ws = g.map(x => markW(x.n)), sum = a => a.reduce((p, q) => p + q, 0);
+  inner = none + g.map((x, i) => `<button class="mark" data-jump="${x.k}" style="--l:${sum(ws.slice(0, i))};--r:${sum(ws.slice(i + 1))};--mw:${ws[i]}" aria-label="${x.n}로 건너뛰기"><span aria-hidden="true">${upright(x.n)}</span></button>${x.list.map(tile).join('')}`).join('');
+ }
+ const basic = row === 'tee' ? `<div class="basic hbar" role="group" aria-label="기본 무지티"><button class="ta" aria-pressed="true" data-idle>반팔</button>${TONES.map(([n, c], i) => `<button class="tone" data-id="p${i}" aria-label="${n}"><i style="background:${c}"></i></button>`).join('')}</div>` : '';
+ return `<div class="slot" data-row="${row}"><div class="sh"><b>${SLOTS[row]}</b><span class="now"></span></div>${chips}<div class="strip hbar ${S.plan === 'b' && g.length ? 'b' : ''}" role="group" aria-label="${SLOTS[row]}"><div class="in">${inner}</div></div>${basic}</div>`;
+}
+function draw() { // 옷 줄 틀은 자료(안·유형·줄)가 바뀔 때만 다시 만든다
+ $('.slots').innerHTML = Object.keys(SLOTS).map(slotHtml).join('');
+ for (const s of $$('.strip')) { const row = s.closest('.slot').dataset.row; if (S.filter[row] && !groups(row).some(g => g.k === S.filter[row])) delete S.filter[row]; s.scrollLeft = S.x[row] || 0; s.addEventListener('scroll', () => { S.x[row] = s.scrollLeft; marks(s); hideTip(); }, {passive: true}); if (s.classList.contains('b')) marks(s); }
+ sync();
+}
+function sync() { // 고른 표시·이름·거르기만 맞춘다(옷 칸은 그대로라 자리가 안 튄다)
+ $$('.look').forEach((el, i) => { const key = S.looks[i].join(); if (el.dataset.key !== key) { el.dataset.key = key; $('button', el).innerHTML = figure(S.looks[i]); $('.names', el).innerHTML = byRow(S.looks[i]).map(c => `<span>${c.name}</span>`).join(''); $('button', el).setAttribute('aria-label', `오늘 코디 ${i + 1}: ${byRow(S.looks[i]).map(c => c.name).join(', ')}`); } el.classList.toggle('on', i === S.at); $('button', el).setAttribute('aria-pressed', i === S.at); });
+ $$('.dots i').forEach((x, i) => x.classList.toggle('on', i === S.at));
+ for (const slot of $$('.slot')) { const row = slot.dataset.row, w = wornIn(row).map(c => c.id), f = S.filter[row] ?? '*', pin = S.pin[row] || [];
+  $('.now', slot).innerHTML = nowHtml(row);
+  for (const b of $$('[data-id]', slot)) { b.setAttribute('aria-pressed', b.dataset.id ? w.includes(b.dataset.id) : !w.length); if (b.matches('.tile:not(.none)')) b.hidden = !(f === '*' || b.dataset.type === f || w.includes(b.dataset.id) || pin.includes(b.dataset.id)); }
+  for (const c of $$('.chip', slot)) c.setAttribute('aria-pressed', c.dataset.chip === f);
+ }
+ const save = $('[data-save]'), has = S.saved.has([...look()].sort().join()); save.textContent = has ? '저장됨' : '코디로 저장'; save.disabled = has;
+}
+// 안 B: 붙은 이름이 차지한 폭을 빼고 자리를 잡는다. go(이름)은 그 유형 첫 옷이 붙은 이름 바로 뒤에 오게.
+const still = matchMedia('(prefers-reduced-motion:reduce)');
+const glide = (el, left) => el.scrollTo({left, behavior: still.matches ? 'auto' : 'smooth'});
+const edge = m => +m.style.getPropertyValue('--l') + +m.style.getPropertyValue('--mw');
+function marks(s) { if (!s.classList.contains('b')) return; const ms = $$('.mark', s), at = ms.findLast(m => m.nextElementSibling.offsetLeft - edge(m) <= s.scrollLeft + 1); ms.forEach(m => m.classList.toggle('on', m === at)); }
+function jump(m) { const s = m.closest('.strip'); glide(s, m.nextElementSibling.offsetLeft - edge(m)); }
+function reveal(slot) { const s = $('.strip', slot), t = $('.tile[aria-pressed=true]', s); if (!t || !s.clientWidth) return; let l = 0, r = 0;
+ if (s.classList.contains('b')) { const ms = $$('.mark', s); for (const m of ms) if (m.offsetLeft < t.offsetLeft && m.compareDocumentPosition(t) & 4) l = edge(m); const next = ms.find(m => m.compareDocumentPosition(t) & 2); r = next ? +next.style.getPropertyValue('--mw') + +next.style.getPropertyValue('--r') : 0; }
+ const x = t.offsetLeft, w = t.offsetWidth; if (x - l < s.scrollLeft || x + w > s.scrollLeft + s.clientWidth - r) s.scrollLeft = x - l - (l ? 0 : w); }
+const revealAll = () => $$('.slot').forEach(reveal);
+function toLook(i) { S.at = i; S.pin = {}; for (const row in S.filter) S.pin[row] = wornIn(row).map(c => c.id); sync(); revealAll(); }
+list.innerHTML = `<div class="day"><span>−2° / 5° · 맑음</span><button class="ta mu" data-idle>↻ 다시 선택</button></div><div class="looks hbar" role="group" aria-label="오늘 코디 3벌">${S.looks.map((_, i) => `<div class="look"><button data-look="${i}"></button><div class="names"></div></div>`).join('')}</div><div class="dots" aria-hidden="true"><i></i><i></i><i></i></div><div class="swap"><span class="seg" role="group" aria-label="코디 그림 보기"><button aria-pressed="true">입은 모습</button><button aria-pressed="false" data-idle>펼쳐 놓기</button></span><button class="ta" data-save></button></div><div class="slots"></div>`;
+// ---------- 옷 상세 ----------
+function drawDetail() {
+ const c = S.open && by.get(S.open); app.classList.toggle('is-open', !!c); if (!c) { detail.innerHTML = ''; return; }
+ const ts = TYPES[c.row], opt = (v, n, on) => `<option value="${v}"${on ? ' selected' : ''}>${n}</option>`, now = typeOf(c);
+ detail.innerHTML = `<div class="dh"><button class="ic" data-back aria-label="코디로">‹</button></div><div class="big"><svg viewBox="${crop(c)}" aria-hidden="true">${art(c)}</svg></div><p class="ttl">${c.name}</p>
+ <div class="f"><b>종류</b><span>${{bottom: '하의', shoes: '신발', outer: '겉옷'}[c.auto] || '상의'}</span></div>`
+ + (WEAR.includes(c.row) ? `<label class="f"><b>코디 줄</b><select data-set="row">${WEAR.map(r => opt(r, SLOTS[r], r === c.row)).join('')}</select></label>` : '')
+ + (ts ? `<label class="f"><b>유형</b><select data-set="type">${now ? '' : opt('', '그 밖', true)}${ts.map(([k, n]) => opt(k, n, k === now)).join('')}</select></label>` : '')
+ + `<div class="f"><b>재질</b><span>${c.made}</span></div><div class="f"><b>계절</b><span>${c.off ? '여름' : '겨울'}</span></div>`;
+}
+function openCloth(id) { closeMenu(); if (!S.open) try { history.pushState({cloth: 1}, ''); } catch {} S.open = id; drawDetail(); detail.scrollTop = 0; }
+function shut() { const id = S.open; S.open = null; drawDetail(); $$('.strip').forEach(s => { s.scrollLeft = S.x[s.closest('.slot').dataset.row] || 0; }); $(`.tile[data-id="${id}"]`)?.focus({preventScroll: true}); }
+addEventListener('popstate', () => { if (S.open) shut(); });
+let poppy = 0; const back = () => { clearTimeout(poppy); try { if (history.state?.cloth) { history.back(); poppy = setTimeout(() => S.open && shut(), 250); return; } } catch {} shut(); };
+function change(c, patch, say) { const was = {row: c.row, set: c.set}, before = S.looks.map(l => [...l]); Object.assign(c, patch);
+ if (patch.row && patch.row !== was.row) S.looks = S.looks.map(l => l.includes(c.id) ? wear(l.filter(x => x !== c.id), c.id, true) : l);
+ draw(); drawDetail(); toast(say, () => { Object.assign(c, was); S.looks = before; draw(); drawDetail(); }); }
+detail.addEventListener('change', e => { const c = by.get(S.open), k = e.target.dataset.set, v = e.target.value; if (k === 'row') change(c, {row: v}, `${SLOTS[v]}${/(옷|맨투맨)$/.test(SLOTS[v]) ? '으로' : '로'} 옮겼어요`);
+ if (k === 'type') change(c, {set: v === autoType(c.row, c) ? '' : `${c.row}.${v}`}, `유형: ${TYPES[c.row].find(t => t[0] === v)[1]}`); $(`[data-set="${k}"]`)?.focus({preventScroll: true}); });
+// ---------- 알림·메뉴·이름표 ----------
+let toastAt = 0; function toast(text, undo) { $('.toast')?.remove(); clearTimeout(toastAt); const el = document.createElement('div'); el.className = 'toast'; el.setAttribute('role', 'status'); el.innerHTML = `<span>${text}</span>${undo ? '<button>되돌리기</button>' : ''}`; $('button', el)?.addEventListener('click', () => { el.remove(); undo(); }); app.append(el); toastAt = setTimeout(() => el.remove(), 5000); }
+const closeMenu = () => $('.menu')?.remove(), hideTip = () => $('.tip')?.remove();
+function near(el, b, gap = 4) { app.append(el); const a = app.getBoundingClientRect(), r = b.getBoundingClientRect(), x = Math.max(6, Math.min(a.width - el.offsetWidth - 6, r.left - a.left)), up = r.bottom - a.top + gap + el.offsetHeight > a.height - 56; el.style.left = x + 'px'; el.style.top = (up ? r.top - a.top - gap - el.offsetHeight : r.bottom - a.top + gap) + 'px'; }
+function menu(b) { hideTip(); closeMenu(); const c = by.get(b.dataset.id), el = document.createElement('div'); el.className = 'menu'; el.setAttribute('role', 'menu'); el.innerHTML = `<p>${c.name}</p><button role="menuitem">옷 열기</button>`; $('button', el).onclick = () => openCloth(c.id); near(el, b); $('button', el).focus({preventScroll: true}); }
+const clothAt = t => t.closest?.('.tile[data-id]:not(.none)');
+let hold = 0, held = false; list.addEventListener('pointerdown', e => { held = false; const b = clothAt(e.target); if (b && e.pointerType !== 'mouse') hold = setTimeout(() => { held = true; menu(b); }, 500); });
+for (const n of ['pointerup','pointercancel','pointerleave']) list.addEventListener(n, () => clearTimeout(hold)); list.addEventListener('scroll', () => { clearTimeout(hold); hideTip(); closeMenu(); }, true);
+list.addEventListener('contextmenu', e => { const b = clothAt(e.target); if (b) { e.preventDefault(); if (!$('.menu')) menu(b); } });
+const tip = e => { const b = clothAt(e.target); hideTip(); if (!b || $('.menu') || (e.type === 'pointerover' ? e.pointerType !== 'mouse' : !b.matches(':focus-visible'))) return; const el = document.createElement('div'); el.className = 'tip'; el.textContent = by.get(b.dataset.id).name; near(el, b); };
+list.addEventListener('pointerover', tip); list.addEventListener('focusin', tip); list.addEventListener('pointerleave', hideTip);
+document.addEventListener('pointerdown', e => { if (!e.target.closest('.menu')) closeMenu(); }, true);
+addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('.menu')) closeMenu(); else if (S.open) back(); } });
+document.addEventListener('click', e => {
+ const b = e.target.closest('button'); if (!b) return; if (held) { held = false; return; }
+ const p = b.closest('[data-pick]'), slot = b.closest('.slot'), row = slot?.dataset.row;
+ if (p) { S[p.dataset.pick] = b.dataset.v; if (p.dataset.pick === 'mode') return paint(); if (p.dataset.pick === 'plan') { S.filter = {}; S.pin = {}; S.x = {}; } setup(); return; }
+ if ('openOne' in b.dataset) return openCloth(find('그린 플란넬 체크 셔츠'));
+ if ('idle' in b.dataset) return toast('이 시안에서는 눌러 볼 수 없어요');
+ if ('back' in b.dataset) return back();
+ if ('save' in b.dataset) { S.saved.add([...look()].sort().join()); sync(); return toast('코디를 저장했어요'); }
+ if (b.dataset.look) { const i = +b.dataset.look; if (i !== S.at) toLook(i); return; }
+ if (b.dataset.chip != null) { // 같은 칩을 다시 누르면 전체로. 칩을 누른 순간 입고 있던 옷은 다음 칩을 누를 때까지 남는다(옷을 바꿔도 칸이 안 밀리게)
+  const k = b.dataset.chip === S.filter[row] ? '*' : b.dataset.chip; if (k === '*') { delete S.filter[row]; delete S.pin[row]; } else { S.filter[row] = k; S.pin[row] = wornIn(row).map(c => c.id); }
+  sync(); const s = $('.strip', slot); s.scrollLeft = 0; if (k === '*') reveal(slot); const box = b.parentElement; if (b.offsetLeft < box.scrollLeft || b.offsetLeft + b.offsetWidth > box.scrollLeft + box.clientWidth) glide(box, b.offsetLeft - 40); return; }
+ if (b.dataset.jump != null) return jump(b);
+ if (row && b.dataset.id != null) { S.looks[S.at] = b.dataset.id ? wear(look(), b.dataset.id) : look().filter(id => by.get(id).row !== row); sync(); }
+});
+const rail = $('.looks'); let railAt = 0; rail.addEventListener('scroll', () => { clearTimeout(railAt); railAt = setTimeout(() => { if (rail.scrollWidth <= rail.clientWidth + 2) return; const i = Math.round(rail.scrollLeft / (rail.clientWidth + 6)); if (i !== S.at && S.looks[i]) toLook(i); }, 90); }, {passive: true});
+let wide = 0; const seat = new ResizeObserver(() => { const w = list.clientWidth; if (!w || w === wide) return; wide = w; if (rail.scrollWidth > rail.clientWidth + 2) rail.scrollLeft = S.at * (rail.clientWidth + 6); revealAll(); }); seat.observe(list);
+function paint() { document.documentElement.dataset.theme = S.mode; app.dataset.w = S.w; $$('[data-pick]').forEach(p => $$('button', p).forEach(b => b.setAttribute('aria-pressed', b.dataset.v === S[p.dataset.pick]))); }
+function setup() { paint(); draw(); revealAll(); }
+setup();
+globalThis.wardrobeTypes = {all, typeOf, autoType, groups, part, state: S}; // 확인용
+}
+</script></body></html>

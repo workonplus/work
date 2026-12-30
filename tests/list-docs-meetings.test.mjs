@@ -209,8 +209,9 @@ test('정적: 자료·사업 보고·사업 나무 목록 전부 읽기는 이 �
   const lines = readdirSync('app').filter(f => /\.m?js$/.test(f)).flatMap(f => readFileSync('app/' + f, 'utf8').split('\n').filter(l => !/^\s*\/\//.test(l)).map(l => [f, l]));
   const users = re => [...new Set(lines.filter(([, l]) => re.test(l)).map(([f]) => f))];
   // 칸 묶음을 쓰는 다른 파일은 한 건·한 사업 읽기뿐이다(나가는 데이터 09: select=* 대신 목록 칸).
-  assert.deepEqual(users(/(DOCUMENT|MEETING)_LIST_FIELDS/), ['library-upload.js', 'project-system-v3.js', 'report-list-read.js']);
-  for (const [f, l] of lines) if (f !== 'report-list-read.js') for (const m of l.matchAll(/app_documents\?([^`']*)['`+${\s]*[^`']*?DOCUMENT_LIST_FIELDS/g)) assert.match(m[1], /^(id|project_id)=eq\./, f);
+  // 요청 5422: library-first.mjs는 첫 화면에 보이는 몫만(폴더 밖·최근) — 두 물음 모두 limit이 있다(tests/first-open.test.mjs).
+  assert.deepEqual(users(/(DOCUMENT|MEETING)_LIST_FIELDS/), ['library-first.mjs', 'library-upload.js', 'project-system-v3.js', 'report-list-read.js']);
+  for (const [f, l] of lines) if (!/^(report-list-read\.js|library-first\.mjs)$/.test(f)) for (const m of l.matchAll(/app_documents\?([^`']*)['`+${\s]*[^`']*?DOCUMENT_LIST_FIELDS/g)) assert.match(m[1], /^(id|project_id)=eq\./, f);
   assert.deepEqual(users(/app_spaces\?workspace_id=eq\.[^`]*select=\*/), ['project-catalog.js', 'report-list-read.js', 'team.js']);
   assert.equal(lines.filter(([f, l]) => f === 'team.js' && /app_spaces\?workspace_id=eq\.[^`]*select=\*/.test(l)).length, 1, 'team.js에는 부르는 곳 없는 loadAll 한 줄만');
 });

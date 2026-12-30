@@ -181,6 +181,8 @@
 | Claude 연결 동의(`/work/app/oauth-consent/`) | `bokdoong.com`에서 302 | 301이 이어 줌. 등록 주소 정리는 후속 |
 | Worker 배포 확인(`cloudflare-worker-deploy.yml`)·시험(`tests/domain/*`) | bokdoong 안내·넘김 확인 | 새 301·블로그 경로·`/work/blog/` 다른 호스트 404 확인으로 |
 
+> 2026-12-29 BRAND-복둥닷컴 ③: 블로그 주소는 **`blog.bokdoong.com`**이 되었다(`bokdoong.com`은 앱). 옛 `bokdoong.com/board/`·`/post/` 주소는 같은 경로의 새 주소로 302. 이 문서의 `bokdoong.com` 블로그 주소는 그렇게 읽는다. 주소표는 [`domain-bokdoong.md`](domain-bokdoong.md).
+
 ### 6-4. 단계 (모두 정지 지점: Worker merge = Cloudflare 자동 배포, CC가 처리)
 
 | 단계 | 할 일 | 되돌리기 |

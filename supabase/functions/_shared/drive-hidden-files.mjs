@@ -7,6 +7,8 @@
 // 쓰는 곳: library-files drive-skip.mjs(S70-73 드라이브 자동 등록 — 옛 [드라이브에서 가져오기]·[맨 위 파일 정리]는 지움).
 // DOM·네트워크 없음. 시험: tests/security/drive-hidden-files.test.mjs.
 
+import { APP_NAME } from './brand-folders.mjs';
+
 // 열쇠·인증서·비밀번호 보관 형식(확장자).
 export const SECRET_EXT_RE = /\.(keystore|jks|bks|p12|pfx|pem|key|der|crt|cer|csr|ppk|kdbx|keychain|gpg|pgp|ovpn|mobileprovision)$/i;
 // 이름에 비밀값을 뜻하는 말이 든 파일(.env·서비스 계정 열쇠 json 포함).
@@ -20,10 +22,11 @@ export const SECRET_MIMES = Object.freeze([
 export const SECRET_FOLDER_RE = /keystore|key[\s_-]*(백업|backup)|키\s*백업|열쇠|비밀\s*번호|비번|password|secrets?(\b|$)|credentials?/i;
 
 // 앱이 만든 임시 문서 표식(글자 읽기 임시 사본·노트 사진 OCR 임시본)과 표식 없는 옛것의 이름.
+// 요청 #5424: 새 이름은 지금 앱 이름, 옛 이름('Web2 …')도 계속 알아본다(이미 드라이브에 있는 문서).
 export const APP_TEMP_MARKS = Object.freeze(['web2_text_tmp', 'web2_ocr']);
-export const APP_TEMP_NAME_RE = /^(Web2 글자 읽기 임시|Web2 OCR\b)/;
-// 운영용 문서(앱 밖 운영 흐름이 id로 쓰는 문서). 이름이 정확히 같을 때만.
-export const OPS_DOC_NAMES = Object.freeze(['Web2 요청함']);
+export const APP_TEMP_NAME_RE = new RegExp(`^(?:Web2|${APP_NAME}) (?:글자 읽기 임시|OCR\\b)`);
+// 운영용 문서(앱 밖 운영 흐름이 id로 쓰는 문서). 이름이 정확히 같을 때만. 문서 이름을 새 앱 이름으로 바꿔도 화면에 나오지 않게 둘 다 둔다.
+export const OPS_DOC_NAMES = Object.freeze(['Web2 요청함', `${APP_NAME} 요청함`]);
 
 const nameOf = f => String(f?.name || '').normalize('NFKC').trim();
 const propsOf = f => (f && typeof f.appProperties === 'object' && f.appProperties ? f.appProperties : {});

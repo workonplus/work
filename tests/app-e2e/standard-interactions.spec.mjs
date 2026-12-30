@@ -21,6 +21,7 @@ import { photoPlant, cell, viewer, sheet, openPickFromViewer } from './helpers/p
 import { wardrobeServer } from './helpers/wardrobe-server.mjs';
 import { goalServer, GOAL_NOW, GOAL_FEATURES, U as goalId } from './helpers/goal-server.mjs'; // GOALS-TAB: 생활 › 준비
 import { farSession } from './helpers/habit-view-fixture.mjs';
+import { READ_CTX_SCREENS, shownMenuLabels } from './helpers/read-ctx-screens.mjs';
 import { readFileSync } from 'node:fs';
 import { visibleText } from './helpers/visible-text.mjs';
 import { start as startNews, openNews } from './helpers/news-server.mjs';
@@ -1659,7 +1660,29 @@ for (const [name, open] of KEY_SCREENS) test(`S5·K1 ${name} PC 1280: 글 칸 �
 });
 
 // ---------- C7 읽는 글 칸 오른쪽 클릭 = 앱 메뉴(S70-27, docs/design/standard-interactions.md 12절 C7) ----------
-// 화면마다 {line(): 글 줄 locator, editField(): 고치는 칸을 연 뒤 그 칸 locator}를 돌려주는 여는 함수를 CTX_SCREENS에 더한다.
+// 화면 표는 helpers/read-ctx-screens.mjs READ_CTX_SCREENS 한 곳(context-menu-audit.spec.mjs와 함께 씀) — 글을 읽는 화면이 생기면 거기 한 줄 더한다.
+// 글·제목 위 우클릭 = 그 글의 메뉴, 바깥 상자의 빈자리 메뉴([새 노트]·[새 폴더]…)는 절대 뜨지 않는다. 글은 끌어 고를 수 있다(빈 곳 사각형이 삼키지 않음).
+for (const s of READ_CTX_SCREENS) test(`C7 ${s.name} PC 1280: 읽는 글 우클릭은 그 글의 메뉴(빈자리 메뉴 아님)`, async ({ page }) => {
+  const { errors } = await s.open(page);
+  await page.evaluate(() => { window.__ctx = []; window.addEventListener('contextmenu', e => setTimeout(() => window.__ctx.push(e.defaultPrevented))); });
+  for (const sel of s.spots) {
+    const el = page.locator(sel).first();
+    await el.scrollIntoViewIfNeeded();
+    const b = await el.boundingBox();
+    await page.evaluate(() => { window.__ctx.length = 0; });
+    await page.mouse.click(b.x + Math.min(30, b.width / 2), b.y + Math.min(12, b.height / 2), { button: 'right' });
+    await expect.poll(() => page.evaluate(() => window.__ctx.length), sel).toBe(1);
+    expect(await page.evaluate(() => window.__ctx[0]), sel).toBe(s.want === 'app');
+    if (s.want === 'app') await expect.poll(async () => (await shownMenuLabels(page)).length, sel).toBeGreaterThan(0);
+    const got = await shownMenuLabels(page);
+    for (const no of s.never) expect(got, `${sel} 빈자리 메뉴 아님`).not.toContain(no);
+    if (s.first) expect(got[0], sel).toBe(s.first);
+    if (s.has) expect(got, sel).toContain(s.has);
+    await page.keyboard.press('Escape');
+    await expect.poll(() => shownMenuLabels(page)).toEqual([]);
+  }
+  expect(errors).toEqual([]);
+});
 
 // ---------- [파일] 고르기·끌기(S70-30 FILES-선택드래그, 사용자 11/24 20:08 "파일에 선택 만들어줘." / "드래그도 안되네;") ----------
 // 자료실·노트와 같은 규칙: 줄 ⋯·우클릭 메뉴 첫 묶음 맨 위 [선택] = 그 줄을 고른 채 고르기 막대(공용 holdPick),

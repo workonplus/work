@@ -113,7 +113,7 @@ function callFeed_check() {
 /** 시험 모드 끄기: 다음 실행부터 실제로 보낸다. */
 function callFeed_testModeOff() {
   PropertiesService.getScriptProperties().setProperty(CALL_FEED_TEST_KEY, '끔');
-  Logger.log('시험 모드를 껐습니다. 다음 실행부터 Web2로 보냅니다.');
+  Logger.log('시험 모드를 껐습니다. 다음 실행부터 복둥닷컴으로 보냅니다.');
 }
 
 /** 시험 모드 다시 켜기: 보내기를 멈추고 개수만 센다. */
@@ -1247,7 +1247,7 @@ function tgFeed_backfillSendersReset() {
 /** 시험 모드 끄기: 다음 실행부터 실제로 보낸다. */
 function tgFeed_testModeOff() {
   PropertiesService.getScriptProperties().setProperty(TG_FEED_TEST_KEY, '끔');
-  Logger.log('텔레그램 시험 모드를 껐습니다. 다음 실행부터 Web2로 보냅니다.');
+  Logger.log('텔레그램 시험 모드를 껐습니다. 다음 실행부터 복둥닷컴으로 보냅니다.');
 }
 
 /** 시험 모드 다시 켜기: 보내기를 멈추고 개수만 센다. */
@@ -2893,7 +2893,7 @@ function tgScrap_check() {
 /** 시험 모드 끄기: 다음 실행부터 실제로 보낸다. */
 function tgScrap_testModeOff() {
   PropertiesService.getScriptProperties().setProperty(TG_SCRAP_TEST_KEY, '끔');
-  Logger.log('채널 기사 시험 모드를 껐습니다. 다음 실행부터 Web2로 보냅니다.');
+  Logger.log('채널 기사 시험 모드를 껐습니다. 다음 실행부터 복둥닷컴으로 보냅니다.');
 }
 
 /** 시험 모드 켜기: 보내지 않고 개수만 센다. */
@@ -3205,7 +3205,7 @@ function feedGuard_(which, core) {
 function feedReport_(report) {
   try {
     var secret = PropertiesService.getScriptProperties().getProperty(FEED_REPORT_SECRET_KEY) || '';
-    if (secret.length < 32) { Logger.log('멈춤 알림: 스크립트 속성 ' + FEED_REPORT_SECRET_KEY + '가 없어 Web2에 알리지 않았습니다(안내 문서 멈춤 알림 단계).'); return; }
+    if (secret.length < 32) { Logger.log('멈춤 알림: 스크립트 속성 ' + FEED_REPORT_SECRET_KEY + '가 없어 복둥닷컴에 알리지 않았습니다(안내 문서 멈춤 알림 단계).'); return; }
     var res = UrlFetchApp.fetch(FEED_REPORT_URL, {
       method: 'post', contentType: 'application/json', headers: { 'x-collector-heartbeat-secret': secret },
       payload: JSON.stringify(feedReportBody(report.source, report.lastAt, report.state)), muteHttpExceptions: true,
@@ -3221,7 +3221,7 @@ function feedReport_(report) {
 function feedReportCheckText_(stall) {
   var len = (PropertiesService.getScriptProperties().getProperty(FEED_REPORT_SECRET_KEY) || '').length;
   var st = feedStallClean(stall);
-  return '멈춤 알림: 비밀값 ' + (len >= 32 ? '있음' : '없음 — Web2 홈에 멈춤이 알려지지 않음(안내 문서 멈춤 알림 단계)') +
+  return '멈춤 알림: 비밀값 ' + (len >= 32 ? '있음' : '없음 — 복둥닷컴 홈에 멈춤이 알려지지 않음(안내 문서 멈춤 알림 단계)') +
     (st ? ' · 마지막으로 글을 보낸 시각 ' + (st.sentAt || '없음') + ' · 이어진 실패 ' + st.bad + '번' : ' · 아직 기록 없음');
 }
 

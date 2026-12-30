@@ -43,7 +43,7 @@ test('readFeedRooms reads pinned_at; before the DB step it falls back without th
   assert.equal(got.rooms.get('room-a').chat_kind, 'group');
   // TG-불러오기속도: 칸이 다 있으면 한 번에 읽는다(방 상태와 뉴스방 표시를 차례로 두 번 읽지 않음).
   assert.equal(paths.length, 1);
-  assert.match(paths[0], /^\/rest\/v1\/app_feed_rooms\?workspace_id=eq\.w&select=room_key,room_label,folder_id,archived_at,pinned_at,chat_kind,news_at,news_mode,ai_at&order=room_key\.asc&/);
+  assert.match(paths[0], /^\/rest\/v1\/app_feed_rooms\?workspace_id=eq\.w&select=room_key,room_label,folder_id,archived_at,pinned_at,chat_kind,news_at,ai_at,news_mode&order=room_key\.asc&/);
   const seen = [];
   const before = rtWith(async path => {
     seen.push(path);
@@ -53,10 +53,22 @@ test('readFeedRooms reads pinned_at; before the DB step it falls back without th
   const old = await feed.readFeedRooms(before);
   assert.equal(old.pinReady, false);
   assert.deepEqual(old.rooms.get('room-a'), {room_label: '방', folder_id: 'f1', archived_at: null, pinned_at: null, chat_kind: null, news_at: null, news_mode: null, ai_at: null});
-  assert.equal(seen.length, 4);
-  assert.match(seen[1], /select=room_key,room_label,folder_id,archived_at,pinned_at&/);
-  assert.doesNotMatch(seen[2], /pinned_at/);
-  assert.match(seen[3], /select=room_key,chat_kind,news_at&/, 'NEWS-모두에게열기: room kind and news mark are read separately when the full read fails');
+  assert.equal(seen.length, 5);
+  assert.match(seen[2], /select=room_key,room_label,folder_id,archived_at,pinned_at&/);
+  assert.doesNotMatch(seen[3], /pinned_at/);
+  assert.match(seen[4], /select=room_key,chat_kind,news_at&/, 'NEWS-모두에게열기: room kind and news mark are read separately when the full read fails');
+});
+
+test('readFeedRooms before DB 20270120000000 (no news_mode): the AI-room and news marks stay', async () => {
+  const seen = [];
+  const got = await feed.readFeedRooms(rtWith(async path => {
+    seen.push(path);
+    if (path.includes('news_mode')) throw Object.assign(new Error('column app_feed_rooms.news_mode does not exist'), {status: 400, code: '42703'});
+    return [{room_key: 'room-a', room_label: '방', folder_id: null, archived_at: null, pinned_at: null, chat_kind: 'channel', news_at: '2026-12-30T01:00:00Z', ai_at: '2026-12-30T02:00:00Z'}];
+  }));
+  assert.equal(seen.length, 2);
+  assert.deepEqual([got.pinReady, got.newsReady, got.aiReady], [true, true, true]);
+  assert.deepEqual([got.rooms.get('room-a').ai_at, got.rooms.get('room-a').news_at, got.rooms.get('room-a').news_mode], ['2026-12-30T02:00:00Z', '2026-12-30T01:00:00Z', null]);
 });
 
 test('setRoomPin: one DB function call; archived, limit and missing function map to their own errors', async () => {

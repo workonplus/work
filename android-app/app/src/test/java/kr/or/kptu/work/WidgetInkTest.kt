@@ -58,7 +58,7 @@ class WidgetInkTest {
         assertEquals("#F3F1EA", night["widget_today_bg"])
         assertEquals("#22262B", night["widget_today_ink"])
         // 낮·밤에 같은 색 이름이 다 있다.
-        assertEquals(light.keys, night.keys + setOf("app_icon_bg"))
+        assertEquals(light.keys, night.keys)
     }
 
     @Test

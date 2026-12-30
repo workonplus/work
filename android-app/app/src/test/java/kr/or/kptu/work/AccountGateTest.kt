@@ -176,6 +176,62 @@ class AccountGateTest {
     }
 
     @Test
+    fun movingToTheNewAddressKeepsTheAppLogin() {
+        val dir = java.nio.file.Files.createTempDirectory("gate").toFile()
+        try {
+            val f = File(dir, "web-account")
+            f.writeText("v1\nUSER\n$a\n\n1\n") // 0.5.72가 남긴 기록(주소 칸 없음 = workonplus.com)
+            vault.value = null
+            val moved = AccountGate(f)
+            assertTrue(moved.same(a))
+            val s = WidgetSession(http, vault, moved) { now }
+            answer = { WidgetResponse(200, """{"session":{"access_token":"a1","refresh_token":"r1","expires_in":3600,"user":{"id":"$a"}}}""") }
+            assertTrue(s.consume(handoff, verifier) is WidgetSession.Outcome.Ok)
+            // 새 주소를 처음 열면 웹은 로그아웃이다: 위젯·뒤에서 올리기의 로그인은 남는다.
+            moved.web(AccountGate.NONE, "bokdoong.com") { s.userId() }
+            assertTrue(s.signedIn())
+            assertFalse(s.settle())
+            assertEquals(AccountGate.Web.OUT, AccountGate(f).state.web)
+            assertFalse(s.sameAccount()) // 웹이 누구인지 모르는 동안 공유 저장은 앱 화면으로
+            // 다시 로그인하면 그대로 이어진다.
+            moved.web(a, "bokdoong.com") { s.userId() }
+            assertTrue(s.sameAccount())
+            assertEquals("bokdoong.com", AccountGate(f).state.host)
+            // 새 주소에서 정말 로그아웃하면 지금처럼 끊는다.
+            answer = { throw IOException("offline") }
+            moved.web(AccountGate.NONE, "bokdoong.com") { s.userId() }
+            assertFalse(s.signedIn())
+            assertTrue(s.settle())
+            assertNull(vault.value)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun movingDoesNotOpenADoorForAnotherPerson() {
+        // 앞 주소에서 웹(b)과 앱 쪽(a)이 다른 사람이라 막혀 있었다면 새 주소에서도 풀리지 않는다.
+        gate.web(a, "workonplus.com")
+        assertTrue(signIn(a))
+        gate.web(b, "workonplus.com")
+        assertFalse(session.signedIn())
+        gate.web(AccountGate.NONE, "bokdoong.com") { session.userId() }
+        assertFalse(session.signedIn())
+        assertEquals(AccountGate.Web.CUT, gate.state.web)
+        // 새 주소에서 다른 사람이 로그인하면 막힌다.
+        gate.settled()
+        gate.web(a, "workonplus.com")
+        gate.web(AccountGate.NONE, "bokdoong.com") { a }
+        assertEquals(AccountGate.Web.OUT, gate.state.web)
+        gate.web(b, "bokdoong.com")
+        assertFalse(session.signedIn())
+        // 앞 주소에서 로그아웃한 것은 로그아웃이다.
+        gate.web(a, "workonplus.com")
+        gate.web(AccountGate.NONE, "workonplus.com") { a }
+        assertEquals(AccountGate.Web.CUT, gate.state.web)
+    }
+
+    @Test
     fun batchesBelongToWhoeverStartedThem() {
         val dir = java.nio.file.Files.createTempDirectory("owners").toFile()
         try {

@@ -76,11 +76,11 @@ test('other /work/app/ addresses on the share host still go to the Web2 host', a
 
 test('share addresses all reach the share page file (the link value never goes to Pages); old ones move there with 301', async () => {
   const page = 'https://share.workonplus.com/work/share/';
-  // BLOG 주소 ②(요청 #3650): old work.bokdoong.com share links move to the same path and value on share.workonplus.com.
+  // BLOG 주소 ②(요청 #3650): old work.bokdoong.com share links move to the same path and value on share.bokdoong.com (BRAND-복둥닷컴 ③).
   for (const url of [`https://work.bokdoong.com/work/share/?t=${TOKEN}`, 'https://work.bokdoong.com/work/share/']) {
     const { response, calls } = await fetchPath(url);
     assert.equal(response.status, 301, url);
-    assert.equal(response.headers.get('Location'), url.replace('https://work.bokdoong.com', 'https://share.workonplus.com'), url);
+    assert.equal(response.headers.get('Location'), url.replace('https://work.bokdoong.com', 'https://share.bokdoong.com'), url);
     assert.equal(calls.length, 0, url);
   }
   for (const url of [`${page}?t=${TOKEN}`, page, `${page}#t=${TOKEN}`]) {
@@ -94,6 +94,6 @@ test('share addresses all reach the share page file (the link value never goes t
   for (const host of ['bokdoong.com', 'nojoplus.com', 'workonplus.com']) {
     const short = await fetchPath(`https://${host}/s/meeting-notes-abcdefgh`);
     assert.equal(short.response.status, 302, host);
-    assert.equal(short.response.headers.get('Location'), `${page}?s=meeting-notes-abcdefgh`, host);
+    assert.equal(short.response.headers.get('Location'), `https://share.bokdoong.com/work/share/?s=meeting-notes-abcdefgh`, host);
   }
 });
