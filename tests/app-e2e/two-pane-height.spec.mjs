@@ -112,6 +112,19 @@ for (const [name, open] of SCREENS) for (const [width, height] of [[1280, 800], 
 
 // 폰 390 회귀: 한 칸(본문이 화면 전체), 가로 넘침 없음.
 test.describe('폰', () => { test.use({ hasTouch: true });
+// 펼친 폴드(690, 폰 틀)는 떠 있는 [+]가 오른쪽 칸 위에 뜬다. 칸을 끝까지 내리면 마지막 내용이 [+] 위로 올라와야 한다(메모 [남기기]가 가려 못 누르던 것).
+test('UI-두칸높이 저장한 글 폴드 690: 칸 끝까지 내리면 떠 있는 [+]가 아무것도 가리지 않는다', async ({ page }) => {
+  await page.setViewportSize({ width: 690, height: 560 });
+  const { pane } = await SCREENS.find(s => s[0] === '저장한 글')[1](page, 690);
+  await page.setViewportSize({ width: 690, height: 560 });
+  await expect(page.locator(pane)).toHaveClass(/kptu-follow-narrow/);
+  await expect.poll(() => page.evaluate(sel => {
+    const el = document.querySelector(sel), fab = [...document.querySelectorAll('button.ds-new')].find(b => b.checkVisibility() && getComputedStyle(b).position === 'fixed');
+    el.scrollTop = 1e6; // 칸은 스크롤을 화면으로 넘기지 않는다 — 칸만 민 때를 본다
+    const last = Math.max(...[...el.querySelectorAll('*')].filter(e => !e.children.length && e.checkVisibility()).map(e => e.getBoundingClientRect().bottom));
+    return Math.round(fab.getBoundingClientRect().top - last);
+  }, pane)).toBeGreaterThanOrEqual(0);
+});
 for (const [name, open, sel] of [['저장한 글', page => openSavedDoc(page, 390, { body: LONG }), '#readingView [data-rd-detail]'], ['통화', async page => { await callFixture(page, { width: 390 }); await openCalls(page, 390); await page.locator('#callsView .feed-rows:not(.feed-ask-rows) [data-cf-row]').first().tap(); }, '#cfDetail']]) {
   test(`UI-두칸높이 ${name} 폰 390: 본문 한 칸, 가로 넘침 없음`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });

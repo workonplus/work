@@ -67,6 +67,8 @@ test('quarter: 새 제안이 있는 작업공간에 "잊지 말기 n건" 한 번
   const msg=JSON.stringify(h.state.fcm[0]);
   assert.match(msg,/잊지 말기 2건/);assert.doesNotMatch(msg,new RegExp(NOTE_SECRET));
   assert.equal(h.state.fcm[0].message.data.kind,'family');assert.equal(h.state.fcm[0].message.data.open,H.FAMILY_OPEN);
+  // 누르면 홈이 아니라 잊지 말기 화면의 새 제안 묶음(2026-12-30 사용자 지적). 조금 다른 알림('이번 주 기억할 것')과 주소가 달라 폰에서 서로 덮지 않는다.
+  assert.equal(H.FAMILY_OPEN,'/work/app/?view=basket&pane=family');
   assert.deepEqual(h.state.log.map(l=>[l.kind,l.ref_key,l.status]),[['family',`fam:${Math.floor(Date.parse('2026-11-05T02:00:00Z')/1000)}`,'sent']]);
   // 같은 제안 묶음이면 다시 보내지 않는다. 다른 작업공간(제안 없음)에는 보내지 않는다.
   await h.cron('quarter');assert.equal(h.state.fcm.length,1);

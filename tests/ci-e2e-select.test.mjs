@@ -329,13 +329,21 @@ test('전체 갈래 수: workflow의 seq와 MAX_SHARDS가 같고 동시 실행 �
   assert.ok(MAX_SHARDS < 20);
 });
 
-test('갈래 수: 시간 기록이 있으면 걸린 시간 기준, 하나라도 없으면 파일 수 기준, 언제나 1~MAX', () => {
+test('갈래 수: 시간 기록이 있으면 걸린 시간 기준(없는 파일은 평균으로 어림), 기록에 하나도 없으면 파일 수 기준, 언제나 1~MAX', () => {
   const t = {'tests/app-e2e/a.spec.mjs': {tests: 10, seconds: 100}, 'tests/app-e2e/b.spec.mjs': {tests: 10, seconds: 700}};
   const some = specs => ({mode: 'some', specs});
   assert.equal(shardsFor(some(['tests/app-e2e/a.spec.mjs']), t), 1);
   assert.equal(shardsFor(some(['tests/app-e2e/a.spec.mjs', 'tests/app-e2e/b.spec.mjs']), t), 2);
-  // 기록에 없는 파일이 끼면 파일 수 기준(6개당 1갈래 → 1갈래)
+  // 기록에 없는 파일이 끼면 그 파일은 기록의 파일당 평균(400초)으로 어림한다(CC152-A): 100 + 400 = 500초 → 1갈래.
   assert.equal(shardsFor(some(['tests/app-e2e/a.spec.mjs', 'tests/app-e2e/new.spec.mjs']), t), 1);
+  // 100 + 700 + 400 = 1200초 → 2갈래, 새 파일 10개 = 100 + 4000초 → 7갈래(고치기 전: 파일 수 기준 1갈래·2갈래로 시간과 무관).
+  assert.equal(shardsFor(some(['tests/app-e2e/a.spec.mjs', 'tests/app-e2e/b.spec.mjs', 'tests/app-e2e/new.spec.mjs']), t), 2);
+  assert.equal(shardsFor(some(['tests/app-e2e/a.spec.mjs', ...Array.from({length: 10}, (_, i) => `tests/app-e2e/new${i}.spec.mjs`)]), t), 7);
+  // 가벼운 시험 여럿에 새 파일 하나: 파일 수(13개 → 3갈래)가 아니라 시간(12×10 + 평균 10 = 130초 → 1갈래)으로 정한다.
+  const light = Object.fromEntries(Array.from({length: 12}, (_, i) => [`tests/app-e2e/l${i}.spec.mjs`, {tests: 5, seconds: 10}]));
+  assert.equal(shardsFor(some([...Object.keys(light), 'tests/app-e2e/new.spec.mjs']), light), 1);
+  // 고른 파일이 기록에 하나도 없으면 전과 같이 파일 수 기준.
+  assert.equal(shardsFor(some(Array.from({length: 13}, (_, i) => `tests/app-e2e/n${i}.spec.mjs`)), t), 3);
   assert.equal(shardsFor(some(Array.from({length: 40}, (_, i) => `tests/app-e2e/x${i}.spec.mjs`)), {}), 7);
   const huge = {'tests/app-e2e/h.spec.mjs': {tests: 1, seconds: 999999}};
   assert.equal(shardsFor(some(['tests/app-e2e/h.spec.mjs']), huge), MAX_SHARDS);
@@ -510,6 +518,73 @@ test('사용 지도 있음 + 이름으로 관련 시험을 찾은 화면 파일 
   assert.deepEqual(select(['app/calendar-drag.js'], app, withOther, null).specs, ['tests/app-e2e/calendar-drag-move.spec.mjs', 'tests/app-e2e/calendar-month.spec.mjs', 'tests/app-e2e/model.spec.mjs']);
 });
 
+// CI-지도포화(CC152-A): 앱이 쉬는 틈에 미리 받아 두는 화면 프로그램은 거의 모든 시험이 '받은' 것으로 지도에 적힌다.
+// 고치기 전: 그런 파일 하나를 고치면 지도가 시험 1,000개 넘게 더해 PR이 사실상 전체를 돌았다(지도가 없을 때보다 오히려 많이).
+{
+  const {USAGE_SATURATED, USAGE_SATURATED_MIN, usageSaturated, WIDE_SPECS, prPlan} = await import('../scripts/ci/e2e-select.mjs');
+  const many = Array.from({length: 400}, (_, i) => `tests/app-e2e/bulk-${String(i).padStart(3, '0')}.spec.mjs`);
+  const bigTests = new Map([...usageTests, ...many.map(f => [f, "test('x', () => {});"]), ...WIDE_SPECS.map(n => [`tests/app-e2e/${n}`, "test('w', () => {});"])]);
+  // warmed = 시험 400개 모두가 받는 파일(포화), 그중 hub.mjs(공용 부품)·calendar-drag.js(이름으로 찾는 화면 파일)·lonely-thing.js(관련 시험 못 찾음).
+  // 절반 아래(150개)만 받는 파일은 포화가 아니다.
+  const bigMap = (files, n = many.length) => mergeShards([
+    {version: 1, shard: 1, total: 1, uses: Object.fromEntries([
+      ...many.map((f, i) => [f, i < n ? [...files, 'app/index.html'] : ['app/index.html']]),
+      ['tests/app-e2e/hub-user.spec.mjs', ['app/hub.mjs', 'app/index.html']],
+    ])},
+  ], {total: 1, sha: 'e'.repeat(40), knownApp: [...app.keys()], knownSpecs: [...bigTests.keys()].filter(f => f.endsWith('.spec.mjs')), createdAt: 'x'});
+
+  test('지도 포화: 문턱 — 시험 수와 몫을 둘 다 넘을 때만', () => {
+    const u = {ok: true, specTotal: 1000};
+    assert.equal(usageSaturated(u, 1000 * USAGE_SATURATED), true);
+    assert.equal(usageSaturated(u, 1000 * USAGE_SATURATED - 1), false);
+    assert.equal(usageSaturated({ok: true, specTotal: USAGE_SATURATED_MIN - 1}, USAGE_SATURATED_MIN - 1), false, '작은 지도는 몫이 100%여도 전과 같이');
+    assert.equal(usageSaturated({ok: false, specTotal: 1000}, 1000), false);
+    assert.equal(usageSaturated(null, 1000), false);
+  });
+
+  test('지도 포화: 거의 모든 시험이 받는 공용 부품 → 지도 몫을 빼고 이름·node import로 찾은 시험 + 대표 시험(영향이 넓음), 전체는 merge 줄', () => {
+    const sel = select(['app/hub.mjs'], app, bigTests, usageState(bigMap(['app/hub.mjs']), 0));
+    assert.equal(sel.mode, 'full', '영향이 넓음 표시(지도 없음과 같은 길)');
+    assert.ok(sel.related.length < 20, `관련 시험 ${sel.related.length}개`);
+    assert.ok(!sel.related.some(s => many.includes(s)), '지도만으로 걸린 시험은 PR에서 돌지 않는다');
+    for (const n of WIDE_SPECS) assert.ok(sel.related.includes(`tests/app-e2e/${n}`), n);
+    assert.ok(sel.related.includes('tests/app-e2e/hub-node.spec.mjs'), 'node에서 import하는 시험은 그대로');
+    assert.match(sel.reasons.join('\n'), /사용 지도가 가르지 못함\(시험 40[01]\/40[01]개가 받는 파일\)/);
+    // PR 칸: 관련 시험만, 전체 아님(전체는 merge 줄이 판정).
+    const plan = prPlan(sel);
+    assert.equal(plan.e2e, 'true'); assert.equal(plan.full, 'false');
+    // 지도가 없을 때와 같은 시험 묶음이다(지도가 포화면 지도 없음보다 더 돌지도 덜 돌지도 않는다).
+    assert.deepEqual(sel.related, select(['app/hub.mjs'], app, bigTests, null).related);
+  });
+
+  test('지도 포화: 이름으로 찾은 화면 파일 → 이름으로 찾은 시험은 그대로 + 대표 시험, 지도 몫은 더하지 않음', () => {
+    const sel = select(['app/calendar-drag.js'], app, bigTests, usageState(bigMap(['app/calendar-drag.js']), 0));
+    assert.equal(sel.mode, 'full');
+    for (const s of ['tests/app-e2e/calendar-drag-move.spec.mjs', 'tests/app-e2e/calendar-month.spec.mjs', 'tests/app-e2e/model.spec.mjs']) assert.ok(sel.related.includes(s), s);
+    for (const n of WIDE_SPECS) assert.ok(sel.related.includes(`tests/app-e2e/${n}`), n);
+    assert.ok(!sel.related.some(s => many.includes(s)));
+  });
+
+  test('지도 포화: 관련 시험을 못 찾은 파일도 같은 길(대표 시험, 전체는 merge 줄)', () => {
+    const sel = select(['app/lonely-thing.js'], app, bigTests, usageState(bigMap(['app/lonely-thing.js']), 0));
+    assert.equal(sel.mode, 'full');
+    for (const n of WIDE_SPECS) assert.ok(sel.related.includes(`tests/app-e2e/${n}`), n);
+    assert.ok(!sel.related.some(s => many.includes(s)));
+  });
+
+  test('지도 포화 아님: 절반 아래 시험만 받는 파일은 전과 같이 지도대로 모두 돈다', () => {
+    const sel = select(['app/hub.mjs'], app, bigTests, usageState(bigMap(['app/hub.mjs'], 150), 0));
+    assert.equal(sel.mode, 'some');
+    assert.equal(sel.specs.filter(s => many.includes(s)).length, 150);
+  });
+
+  test('지도 포화여도 merge 줄·main은 이 계산을 쓰지 않고 늘 전체(workflow 글)', async () => {
+    const {readFileSync} = await import('node:fs');
+    const wf = readFileSync('.github/workflows/app-e2e-check.yml', 'utf8');
+    assert.match(wf, /if \[ "\$EVENT_NAME" != "pull_request" \]; then[\s\S]*?echo "e2e=true"; echo "full=true"; echo "shards=\[\$\(seq -s, 1 16\)\]"; echo "specs=tests\/app-e2e"/);
+  });
+}
+
 test('사용 지도 뒤에 생긴 시험 파일은 지도로 고를 때 함께 돈다', () => {
   const withNew = new Map([...usageTests, ['tests/app-e2e/brand-new.spec.mjs', "test('n', () => {});"]]);
   const sel = select(['app/hub.mjs'], app, withNew, usageState(usageMap(), 0));
@@ -679,4 +754,72 @@ test('목록을 읽는 파일을 고치면 바이트 예산 시험이 돈다', (
   }
   const later = select(['app/list-sync.mjs'], new Map([...app, ['app/list-sync.mjs', 'export const a = 1;']]), new Map([...tests, ['tests/app-e2e/egress-budget.spec.mjs', "test('b', () => {});"]]));
   assert.ok((later.mode === 'full' ? later.related : later.specs).includes('tests/app-e2e/egress-budget.spec.mjs'));
+});
+
+// CC151-E: matrix가 256칸을 넘으면 GitHub가 반복 검사를 통째로 실패시킨다. 넘으면 짧은 갈래를 한 칸에 묶는다(횟수·시험은 그대로).
+// cells = 묶기 전 칸 수. 짧은 파일(1칸)과 긴 파일(여러 갈래)을 섞어 만든다.
+const repeatCase = (cells, {long = 0} = {}) => {
+  const targets = [];
+  const counts = new Map();
+  const narrow = new Map();
+  let left = cells;
+  const add = (tests) => {
+    const spec = `tests/app-e2e/f${String(targets.length).padStart(3, '0')}.spec.mjs`;
+    targets.push(spec);
+    counts.set(spec, tests);
+    return spec;
+  };
+  for (let i = 0; i < long && left > 0; i++) { const parts = Math.min(24, left); add(parts * 10); left -= parts; }
+  for (let i = 0; left > 0; i++, left--) {
+    const spec = add(1 + (i % 10));
+    if (i % 7 === 3) narrow.set(spec, {lines: [3 + i, 900 + i], tests: 1 + (i % 10)});
+  }
+  return {targets, counts, narrow};
+};
+// 칸들이 대상(파일 또는 파일:줄)을 하나도 빠뜨리거나 겹치지 않는지: 대상마다 갈래 1..total이 정확히 한 번씩.
+const assertCovered = ({targets, narrow}, repeat) => {
+  const seen = new Map();
+  for (const cell of repeat) {
+    for (const t of cell.filter.split(' ')) {
+      const list = seen.get(t) || [];
+      list.push(`${cell.shard}/${cell.total}`);
+      seen.set(t, list);
+    }
+    assert.match(cell.filter, /^(tests\/app-e2e\/[A-Za-z0-9._-]+\.spec\.mjs(:[0-9]+)?)( tests\/app-e2e\/[A-Za-z0-9._-]+\.spec\.mjs(:[0-9]+)?)*$/);
+  }
+  const want = targets.flatMap(s => narrow.has(s) ? narrow.get(s).lines.map(l => `${s}:${l}`) : [s]);
+  assert.deepEqual([...seen.keys()].sort(), want.sort());
+  for (const [t, parts] of seen) {
+    const total = Number(parts[0].split('/')[1]);
+    assert.deepEqual([...parts].sort(), Array.from({length: total}, (_, i) => `${i + 1}/${total}`).sort(), t);
+  }
+};
+
+test('repeatPlan: 0·1·256·257·600칸에서 시험이 빠지거나 겹치지 않고 256칸·시간 제한 안', async () => {
+  const {repeatPlan, REPEAT_COUNT, SECONDS_PER_RUN, SETUP_MINUTES, MAX_PART_TIMEOUT_MINUTES} = await import('../scripts/ci/e2e-select.mjs');
+  assert.equal(REPEAT_COUNT, 20);
+  for (const [cells, long] of [[0, 0], [1, 0], [256, 0], [257, 0], [600, 0], [256, 3], [257, 3], [600, 25], [600, 10]]) {
+    const c = repeatCase(cells, {long});
+    const {repeat, notes} = repeatPlan(c.targets, c.counts, c.narrow);
+    const name = `${cells}칸(긴 파일 ${long})`;
+    assert.ok(repeat.length <= 256, `${name}: ${repeat.length}`);
+    // 256칸 이하는 전과 똑같이 나눈다(묶지 않음).
+    if (cells <= 256) assert.equal(repeat.length, cells, name);
+    else assert.ok(repeat.length < cells, name);
+    assertCovered(c, repeat);
+    assert.equal(notes.length, c.targets.length, name);
+    // 칸마다 예상 시간이 그 칸의 시간 제한 안.
+    const testsOf = new Map(notes.map(n => [n.spec, n.tests]));
+    for (const cell of repeat) {
+      const specs = [...new Set(cell.filter.split(' ').map(t => t.replace(/:\d+$/, '')))];
+      const minutes = specs.reduce((sum, s) => sum + Math.ceil((testsOf.get(s) * REPEAT_COUNT) / cell.total), 0) * SECONDS_PER_RUN / 60;
+      assert.ok(cell.timeout <= MAX_PART_TIMEOUT_MINUTES && minutes * 1.5 + SETUP_MINUTES <= cell.timeout, `${name}: ${minutes}분 / 제한 ${cell.timeout}분`);
+    }
+  }
+});
+
+test('repeatPlan: 어떤 묶기로도 256칸 안에 시간 제한을 못 지키면 조용히 덜 돌리지 않고 실패', async () => {
+  const {repeatPlan} = await import('../scripts/ci/e2e-select.mjs');
+  const c = repeatCase(24 * 300, {long: 300});
+  assert.throws(() => repeatPlan(c.targets, c.counts, c.narrow), /256칸/);
 });

@@ -1,9 +1,10 @@
 /* REC-말로남기기(요청 4213, 시안 docs/design/mockups/voice-day-record.html ②-A): '말로 남기기' 아래 판 안쪽 자리만.
    판 자체(하단바 위에서 끝남·폭·손잡이)는 공용 .bottom-sheet(ui-standard.css), 칩은 공용 ④ button.ds-chip, [넣기]는 공용 button.primary.
-   글자·높이는 --ds-* 기준값만. 큰 단추·카드·안내 문장 없음. 넣을 곳 줄은 판 맨 아래(엄지 닿는 자리), 글이 길어도 칩 줄은 늘 보인다(글 칸이 줄 수 상한까지 늘고 넘치면 칸 안 스크롤). */
+   글자·높이는 --ds-* 기준값만. 큰 단추·카드·안내 문장 없음. 넣을 곳 줄은 판 맨 아래(엄지 닿는 자리), 글이 길어도 칩 줄은 늘 보인다(글 칸이 줄 수 상한까지 늘고 넘치면 칸 안 스크롤.
+   자판이 올라오거나 화면이 낮으면 글 칸이 줄어든다 — 판 높이에서 머리·상태·＋말·넣을 곳 줄 몫을 뺀 만큼까지만). */
 .vw-sheet .vw-head{ display:flex; align-items:center; gap:var(--ds-gap-bar); min-height:var(--ds-compact-height); }
 .vw-sheet .vw-title{ flex:1 1 auto; min-width:0; font-size:var(--ds-text-section); font-weight:var(--ds-weight-strong,600); color:var(--kptu-ink); }
-.vw-sheet .vw-text{ display:block; box-sizing:border-box; width:100%; margin:4px 0 0; padding:6px 8px; font-size:var(--ds-text-row); line-height:1.5; color:var(--kptu-ink);
+.vw-sheet .vw-text{ display:block; min-height:calc(var(--ds-compact-height) + 4px); max-height:calc(100dvh - 72px - var(--ds-compact-height) * 5 - var(--kptu-mobile-tab-height,0px) - var(--kptu-switch-dock,0px) - var(--kptu-keyboard-inset,0px)); box-sizing:border-box; width:100%; margin:4px 0 0; padding:6px 8px; font-size:var(--ds-text-row); line-height:1.5; color:var(--kptu-ink);
   background:var(--kptu-surface); border:var(--ds-line-width) solid var(--ds-line); border-radius:var(--kptu-radius-sm); resize:none; touch-action:pan-y; }
 .vw-sheet .vw-status{ display:flex; flex-wrap:wrap; align-items:center; gap:var(--ds-gap-bar); margin:4px 0 0; font-size:var(--ds-text-meta); color:var(--kptu-muted); }
 .vw-sheet .vw-status[hidden]{ display:none; }

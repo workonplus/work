@@ -103,15 +103,15 @@ async function readingMarks(page) {
   await expect(page.locator('#readingView')).toBeVisible();
   // MENU125b: 저장한 글 화면에서 [노트] 안 [밑줄·메모] 칸으로 간다(모아 보기는 노트 화면 한 곳).
   const tab = page.locator('[data-read-bar-item="marks"]:visible');
-  await expect(tab).toHaveText('밑줄·메모');
+  await expect(tab).toHaveText('밑줄·댓글');
   await tab.click();
-  await expect(readPicked(page)).toHaveText('밑줄·메모'); // RBP1: 폰 = 막대 눌린 칸, PC = 왼쪽 고른 줄
+  await expect(readPicked(page)).toHaveText('밑줄·댓글'); // RBP1: 폰 = 막대 눌린 칸, PC = 왼쪽 고른 줄
   return tab;
 }
 async function noteMarks(page, n) {
   await page.evaluate(() => window.KPTURouter.go('basket'));
   await chooseBasketKind(page, 'note');
-  const tab = await marksTab(page, 'highlight'); // MENU125b: [밑줄·메모] 칸을 열고 그 안 전환
+  const tab = await marksTab(page, 'highlight'); // MENU125b: [밑줄·댓글] 칸을 열고 그 안 전환
   await expect(tab).toBeVisible();
   if ((await tab.getAttribute('aria-pressed')) !== 'true') await tab.click();
   await expect(page.locator('[data-nt-chips] [data-hl-group=""]')).toHaveText(`전체 ${n}`);
@@ -151,7 +151,7 @@ for (const [label, width] of [['phone-412', 412], ['pc-1280', 1280]]) {
     await expect(noteRows(page)).toHaveCount(3);
     await noteRows(page).first().locator('[data-nh-more]').click();
     const menu = page.locator('#hlMarkMenu');
-    await expect(menu.locator('button:visible')).toHaveText(['메모 달기', '원문에서 보기', '노트로 이어 쓰기', '연결하기', '복사', '삭제']);
+    await expect(menu.locator('button:visible')).toHaveText(['댓글 달기', '원문에서 보기', '노트로 이어 쓰기', '연결하기', '복사', '삭제']);
     // [메모 달기] → 메모 표에 그 칠의 글과 함께 → 줄에 메모가 보인다.
     await menu.locator('[data-hl-menu="pen-memo"]').click();
     await page.locator('#kptuAskField').fill('형광 줄 메모');

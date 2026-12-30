@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync, existsSync} from 'node:fs';
+import {readFileSync, existsSync, readdirSync} from 'node:fs';
 import {join, dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {lineCount, pickedToggles} from '../app/chip-rows-model.mjs';
@@ -97,8 +97,11 @@ test('옆으로 미는 칩 줄 코드는 없다: 공용 칩 부품 둘이 chip-r
   assert.equal(existsSync(join(app, 'scroll-edge.js')), false);
   for (const f of ['filter-chips.js', 'telegram-feed.js']) { // note-boards.js: NOTE-보드폴더로 보드 칸 줄(칩)을 없애 목록 칸·서랍이 됨
     assert.match(read(f), /import \{[^}]*fitChipRows[^}]*\} from '\.\/chip-rows\.js'/, f);
-    assert.doesNotMatch(read(f), /scrollLeft|watchScrollEdges/, f);
+    assert.doesNotMatch(read(f).replace(/^  function slideTo\(b\)\{.*$/m, ''), /scrollLeft|watchScrollEdges/, f);
   }
+  // 예외 하나(2026-12-30 사용자 요청, standard-interactions.md UPN3): 업데이트 화면 분류 칩만 한 줄로 두고 옆으로 민다. 다른 화면이 line:true를 쓰면 여기서 막힌다.
+  const line = readdirSync(app).filter(f => /\.m?js$/.test(f) && f !== 'filter-chips.js' && /renderFilterChips\([\s\S]{0,400}?line:\s*true/.test(read(f)));
+  assert.deepEqual(line, ['update-news-ui.js']);
   assert.doesNotMatch(read('note-boards.js'), /fitChipRows|scrollLeft|watchScrollEdges/);
   assert.doesNotMatch(noComments(read('ui-standard.css')), /data-scroll-more/);
   assert.doesNotMatch(read('ledger-browse-model.mjs'), /chipFit/);

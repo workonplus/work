@@ -138,7 +138,7 @@ test('PRJ-기록입력 old records and items have no line to edit or delete, and
   // 남은 줄의 ⋯ 메뉴는 연결 기록 메뉴(S71-71 기록 ⋯ 한 벌 [수정][메모][삭제] — 그 연결 기록만 다룬다). 옛 진행 기록을 고치는 길은 없다.
   await lines(page).first().getByRole('button',{name:'기록 메뉴',exact:true}).click();
   const menu=page.locator('#ps3RecordMenu');await expect(menu).toBeVisible();
-  await expect(menu.getByRole('button')).toHaveText([/^수정$/,/^메모( \d+)?$/,/^삭제$/]);
+  await expect(menu.getByRole('button')).toHaveText([/^수정$/,/^댓글( \d+)?$/,/^삭제$/]);
   await page.keyboard.press('Escape');await expect(menu).toBeHidden();
   await expect(page.locator('#ps3WorkstreamModal')).toBeHidden();
   // 상세는 두 표를 그대로 읽어 오고, 쓰지 않는다.

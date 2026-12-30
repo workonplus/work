@@ -96,6 +96,8 @@
 #appView #homeView .journal-weekly h3:focus{ outline:none; }
 #appView #homeView .journal-weekly-body{ display:flex; flex-direction:column; gap:14px; }
 #appView #homeView .journal-weekly-chapter{ display:flex; flex-direction:column; gap:8px; padding-top:10px; border-top:var(--ds-line-width) solid var(--ds-line); }
+/* 요청 5426: 아직 모르는 절 제목('내 양식' 글)도 한 줄 자리를 먼저 잡는다 — 제목이 오며 아래 장을 밀지 않게. */
+#appView #homeView [data-journal-weekly] [aria-busy="true"]:is(h4,h5,h6):empty::before{ content:"\200b"; }
 #appView #homeView .journal-weekly-chapter > h4.journal-heading{ margin:0; font-size:var(--ds-text-head); font-weight:700; line-height:1.4; color:var(--kptu-ink); }
 /* WEEKLY-제목서식(2026-11-28 사용자 결정 시안 A, docs/design/approved/weekly-tidy.md ③ — 앞 ①의 '글자 네 단계'를 고침): 제목 세 단계는 한글 양식처럼
    색·크기로 — 1.(큰 제목) 붉은 갈색 굵게 가장 큼 / 1)(중간 제목) 네이비 굵게 / (1)(작은 제목 = 칸 이름·표 머리) 초록 약간 굵게 / 본문은 줄 글자(--ds-text-row).

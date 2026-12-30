@@ -12,7 +12,7 @@ test('탭은 [전체][사회운동][언론][밑줄][메모]([보관] 탭 없앰 
   // DB 검사 값('archive' 포함)은 그대로 두고(DB 바꾸지 않음), 기억하는 탭은 그 안에서 [밑줄]·옛 [보관]을 뺀 셋.
   assert.deepEqual([...NEWS_TABS], [...SAVED_TAB_IDS, 'archive'], 'S53-5: [밑줄]은 news_tab DB 검사 값에 없어 기억하지 않는다');
   assert.deepEqual(SAVED_TAB_IDS, NOW_TAB_IDS.slice(0, 3));
-  assert.deepEqual(NOW_TABS.map(t => t.label), ['전체', '사회운동', '언론', '밑줄', '메모']);
+  assert.deepEqual(NOW_TABS.map(t => t.label), ['전체', '사회운동', '언론', '밑줄', '댓글']);
   assert.equal(keepNowTab('memos'), 'memos');
   assert.ok(!SAVED_TAB_IDS.includes('memos'), 'S69-70: [메모]도 news_tab DB 검사 값에 없어 기억하지 않는다');
   assert.equal(keepNowTab('marks'), 'marks');

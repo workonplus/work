@@ -203,7 +203,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
       + `<span class="lw-pic">${locked ? shapeHtml('', null) : picHtml(note)}</span><span class="lw-name"><span class="lw-t">${esc(name)}</span></span>`
       + (line.length ? `<span class="lw-line">${color?.css ? dotHtml(color.css) : ''}${lineHtml(line, valueOf('브랜드'))}</span>` : '') + more.map(v => `<span class="lw-note">${esc(v)}</span>`).join('') + '</button>'
       + (edit && !past ? `<div class="lw-set"><span class="lw-conds" role="group" aria-label="${esc(name)} 상태">${CONDITIONS.map(c => chip(c, c === condNow)).join('')}${chip(FAVORITE, fav)}</span>`
-        + (note.doc ? (memo.trim() ? `<span class="lw-memo-read">${esc(memo)}</span>` : '') : `<textarea class="lw-memo-in" data-lw-memo-in="${id}" rows="1" placeholder="메모" aria-label="${esc(name)} 메모" data-autogrow>${esc(memo)}</textarea>`) + '</div>' : '') + '</div>';
+        + (note.doc ? (memo.trim() ? `<span class="lw-memo-read">${esc(memo)}</span>` : '') : `<textarea class="lw-memo-in" data-lw-memo-in="${id}" rows="1" placeholder="내용" aria-label="${esc(name)} 내용" data-autogrow>${esc(memo)}</textarea>`) + '</div>' : '') + '</div>';
   }
   function headHtml(shown) {
     const r = root(), worn = S.tab === 'outfit', plain = S.tab === 'style', all = clothCount(), chips = S.tab === 'cloth' && r && S.notes.length ? kindChips({rootId: r.id, folders: S.folders, notes: S.notes, folderOf, past: false}) : [], gone = chips.length && !S.past ? listOf(true).length : 0;
@@ -347,7 +347,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     const kinds = kindChoices(r.id, S.folders), kindId = kindFolderOf(note)?.id || '';
     const sizes = measureNames(kindFolderOf(note)?.name).map(n => propNamed(props, n, 'number')).filter(Boolean), fit = propNamed(props, FIT, 'select');
     const memo = String(note.raw_text || '');
-    const memoHtml = note.doc ? (memo.trim() ? fieldRow('메모', `<span class="lw-memo-read">${esc(memo)}</span>`) : '') : fieldRow('메모', `<textarea data-lw-memo rows="2" placeholder="비어 있음" aria-label="메모" data-autogrow>${esc(memo)}</textarea>`);
+    const memoHtml = note.doc ? (memo.trim() ? fieldRow('내용', `<span class="lw-memo-read">${esc(memo)}</span>`) : '') : fieldRow('내용', `<textarea data-lw-memo rows="2" placeholder="비어 있음" aria-label="내용" data-autogrow>${esc(memo)}</textarea>`);
     return topHtml(note, '옷')
       + '<div data-lw-art hidden></div><details class="lw-more-box" data-lw-orig open><summary hidden>원본 사진</summary><div data-lw-hero></div></details>'
       + `<input type="text" class="lw-title" data-lw-title value="${esc(noteLineTitle(note))}" maxlength="200" aria-label="이름" autocomplete="off">`
@@ -359,13 +359,13 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
       + (rowNow(note) ? fieldRow('코디 줄', `<select data-lw-row-set aria-label="코디 줄">${WEAR_ROWS.map(r => `<option value="${r}"${r === rowNow(note) ? ' selected' : ''}>${SLOT_NAMES[r]}</option>`).join('')}</select>`) : '')
       + (color ? `${fieldRow(COLOR, '<span data-lw-color-at></span>')}<div data-lw-color-list-at></div>` : '') + main.map(p => fieldRow(p.name, propHtml(p, note))).join('')
       + (fit ? fieldRow(FIT, fitHtml(fit, note)) : '') + (sizes.length ? fieldRow('실측', `<span class="lw-sizes" role="group" aria-label="실측">${sizes.map(p => `<label class="lw-size"><span>${esc(p.name)}</span>${propHtml(p, note)}</label>`).join('')}</span>`) : '')
-      + `<details class="lw-more-box"><summary>더 적기${more.length ? ` · ${esc(more.slice(0, 2).map(p => p.name).join('·'))}·메모` : ' · 메모'}</summary>${more.map(p => fieldRow(sizes.length && p.name === MEASURE_MEMO ? '실측 메모' : p.name, propHtml(p, note))).join('')}${memoHtml}</details>`
+      + `<details class="lw-more-box"><summary>더 적기${more.length ? ` · ${esc(more.slice(0, 2).map(p => p.name).join('·'))}·내용` : ' · 내용'}</summary>${more.map(p => fieldRow(sizes.length && p.name === MEASURE_MEMO ? '실측 내용' : p.name, propHtml(p, note))).join('')}${memoHtml}</details>`
       + '<div data-lw-worn></div>';
   }
   function outfitHtml(note) {
     const props = propsOf(note), seasons = SEASONS.map(s => propNamed(props, s, 'check')).filter(Boolean), memo = String(note.raw_text || '');
     return `${topHtml(note, '코디')}${outfits.boardHtml}<input type="text" class="lw-title" data-lw-title value="${esc(noteLineTitle(note))}" maxlength="200" aria-label="이름" autocomplete="off">`
-      + (note.doc ? (memo.trim() ? `<p class="lw-memo-read">${esc(memo)}</p>` : '') : `<textarea class="lw-memo-in" data-lw-memo rows="1" placeholder="메모" aria-label="메모" data-autogrow>${esc(memo)}</textarea>`)
+      + (note.doc ? (memo.trim() ? `<p class="lw-memo-read">${esc(memo)}</p>` : '') : `<textarea class="lw-memo-in" data-lw-memo rows="1" placeholder="내용" aria-label="내용" data-autogrow>${esc(memo)}</textarea>`)
       + `<p class="lw-facts" data-lw-facts></p><div class="lw-acts"><button type="button" class="row-act" data-lw-wear>${shirt}오늘 입음</button></div>${outfits.swapHtml}`
       + (seasons.length ? fieldRow('계절', `<span class="lw-seasons" role="group" aria-label="계절">${seasons.map(p => propHtml(p, note)).join('')}</span>`) : '') + '<div data-lw-worn></div>';
   }
@@ -500,7 +500,9 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
   // 아직 서버에 안 간 코디(옷 고르기)·자리(놓기)는 화면 값을 남긴다: 앞서 보낸 저장의 늦은 답이 방금 고른 옷을 되돌리지 않게(takeRows와 같은 뜻). keep = 부르는 쪽이 더 새 뜻이 있음을 아는 칸.
   const merge = (id, row, keep = []) => {
     const old = row && noteOf(id); if (!old) return;
-    const got = mergeSaved(old, row, dirty.get(id)), mine = old.metadata?.wardrobe || {}, stay = row.metadata ? [...(isPending(`outfit:${id}`) ? ['outfit', 'lay', 'guess'] : []), ...(isPending(`cloth:${id}:row`) ? ['row'] : []), ...keep].filter(k => k in mine) : [];
+    const got = mergeSaved(old, row, dirty.get(id)), mine = old.metadata?.wardrobe || {};
+    if (row.metadata && wantKind.has(id)) got.metadata = {...got.metadata, folder_id: old.metadata?.folder_id, folder: old.metadata?.folder}; // 방금 고른 종류(아직 서버에 안 감)도 화면 값을 남긴다
+    const stay = row.metadata ? [...(isPending(`outfit:${id}`) ? ['outfit', 'lay', 'guess'] : []), ...(isPending(`cloth:${id}:row`) ? ['row'] : []), ...keep].filter(k => k in mine) : [];
     const next = stay.length ? {...got, metadata: {...got.metadata, wardrobe: {...(got.metadata.wardrobe || {}), ...Object.fromEntries(stay.map(k => [k, mine[k]]))}}} : got, all = new Set([...Object.keys(old.props || {}), ...Object.keys(next.props || {})]);
     S.notes = S.notes.map(n => n.id === id ? next : n);
     if (here() && [...all].some(k => old.props?.[k] !== next.props?.[k])) draw();
@@ -669,12 +671,13 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
   }
   function setKind(id, value) {
     const note = noteOf(id), r = root(); if (!note || !r || !value) return;
-    const choice = value.startsWith('+') ? {id: null, name: value.slice(1)} : kindChoices(r.id, S.folders).find(k => k.id === value); if (!choice || choice.id === kindFolderOf(note)?.id) return;
+    const choice = value.startsWith('+') ? {id: null, name: value.slice(1)} : kindChoices(r.id, S.folders).find(k => k.id === value); const want = wantKind.get(id);
+    if (!choice || (want ? want.id === choice.id && want.name === choice.name : choice.id === kindFolderOf(note)?.id)) return; // 저장 중이면 마지막으로 고른 종류와 견준다
     const before = note.metadata, at = meta => patchNote(id, n => ({...n, metadata: meta}));
     wantKind.set(id, choice); // 빠르게 두 번 바꾸면 늦게 끝난 앞 저장이 화면을 되돌리지 않게, 마지막으로 고른 종류만 반영
     // 아직 없는 기본 종류는 폴더가 생긴 뒤에 화면을 바꾼다(없는 폴더를 가리키지 않게).
     void quickAct({key: `cloth:${id}:kind`, apply: () => { if (choice.id) at({...before, folder_id: choice.id, folder: choice.name}); }, revert: () => at(before),
-      send: () => inLine(id, async () => { const got = await moveCloth({id}, S.folders, choice, rt); takeFolders(got.folders); if (wantKind.get(id) === choice) { wantKind.delete(id); patchNote(id, n => ({...n, metadata: {...n.metadata, folder_id: got.kind.id, folder: got.kind.name}})); } return got.saved; })});
+      send: () => inLine(id, async () => { if (!wantKind.has(id)) wantKind.set(id, choice); /* [다시 시도] */ let got; try { got = await moveCloth({id}, S.folders, choice, rt); } catch (error) { if (wantKind.get(id) === choice) wantKind.delete(id); throw error; } takeFolders(got.folders); if (wantKind.get(id) === choice) { wantKind.delete(id); patchNote(id, n => ({...n, metadata: {...n.metadata, folder_id: got.kind.id, folder: got.kind.name}})); } return got.saved; })});
   }
 
   // ---------- 시트에서 가져오기(life-wardrobe-sheet.js) ----------
@@ -828,8 +831,9 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
         if (scope !== ownerScope(rt)) return;
         const file = F.file, id = got.note.id;
         takeFolders(got.folders); S.notes = [got.note, ...S.notes]; S.fresh = [id, ...S.fresh]; S.phase = 'ready'; if (S.kind && S.kind !== got.kind.id) S.kind = null;
-        await sheet.close({focus: false});
-        S.tab = 'cloth'; S.past = false; setPlace(); if (file) setPhoto(id, file); else draw();
+        // 저장된 옷부터 보이고 판을 닫는다: 판은 뒤로가기 답이 와야 닫힘을 마치는데, 그때까지 넣은 옷이 안 보이지 않게. 주소는 판의 기록 칸이 빠진 뒤에 적는다.
+        S.tab = 'cloth'; S.past = false; if (file) setPhoto(id, file); else draw();
+        await sheet.close({focus: false}); setPlace();
         cardEl(id)?.querySelector('[data-lw-open]')?.focus({preventScroll: true});
         notify(`옷을 넣었어요 · ${title}`, {record: false, actions: [{label: '열기', run: ({close}) => { close(); show(id); }}]});
       } catch (error) {

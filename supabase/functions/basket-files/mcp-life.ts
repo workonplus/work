@@ -3,6 +3,8 @@
 //   (가) 입력 확인: 비었거나 틀린 칸이 있으면 저장하지 않고 무엇이 모자란지 모두 답한다(need). 날짜·끼니·음식을 짐작해 채우지 않는다.
 //   ③ 같은 열쇠로 DB 쓰기 입구 app_mcp_write — 문지기·대상(식사 습관·식물)·두 번 올림·상한 + 기록 1행. 하나로 정해지지 않으면 후보만. 거절이면 서버 키·Drive 요청 0건.
 //   ④ 서버 키로 owner 확인 → 그 작업공간 Drive 연결 → 앱과 같은 폴더(식사 = 일기 사진 자리, 식물 = '노트 첨부')에 올리기.
+//   사진은 두 길: photos(base64 글자) 또는 photo_ids(PC 봇이 mcp-photo.ts로 먼저 보낸 파일의 번호, 17절). 번호 길은 ③ 앞에서 같은 열쇠로 사진 상태·지문을 묻고,
+//     ③을 지난 기록 행으로만 서버 키로 사진을 받아 온다. 그 뒤는 똑같다(같은 폴더·이름·모양, 저장은 app_mcp_life_commit_uploads가 같은 저장 함수를 부름).
 //   ⑤ 서버 키로 app_mcp_life_commit(같은 기록 행으로만 사진 붙이기 + 기록 한 줄). 확실히 거절되면 올린 사진을 지운다.
 // 사진 크기 규칙은 앱과 같다(app/diary-data.js shrinkPhoto: 긴 변 1280px JPEG). 이 함수는 그림을 다시 그리지 못하므로 큰 사진은 줄여 달라고 답한다.
 import { UploadError } from "../_shared/drive-upload.ts";
@@ -20,12 +22,15 @@ const DB_CODES = ["RATE_LIMITED", "DISCONNECTED", "WRITE_OFF", "NOT_FOUND", "CHA
 const SLOTS: Record<string, string> = { breakfast: "아침", lunch: "점심", dinner: "저녁", snack: "간식" };
 const MACROS = [["kcal", 5000], ["carb_g", 1000], ["protein_g", 1000], ["fat_g", 1000]] as const;
 const KEYS: Record<string, string[]> = {
-  web2_meal_add: ["day", "slot", "items", "photos", "estimated", "habit", "add_to_full_day"],
-  web2_plant_record_add: ["plant", "photos", "memo", "day"],
+  web2_meal_add: ["day", "slot", "items", "photos", "photo_ids", "estimated", "habit", "add_to_full_day"],
+  web2_plant_record_add: ["plant", "photos", "photo_ids", "memo", "day"],
 };
 
+const LOWER_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const PHOTO_GONE = { field: "photo_ids", why: "이미 다른 기록에 썼거나 시간이 지난 사진입니다. photo_upload부터 다시 하세요(사용자에게 물을 일 아님)." };
+
 type Need = { field: string; why: string };
-type Photo = { bytes: Uint8Array<ArrayBuffer>; sum: string; taken: string | null };
+type Photo = { bytes: Uint8Array<ArrayBuffer> | null; size: number; sum: string; taken: string | null };
 const seoulDay = (ms: number) => new Date(ms + 9 * 3600000).toISOString().slice(0, 10);
 const realDay = (v: unknown, today: string): v is string => {
   if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v) || v < "2000-01-01" || v > today) return false;
@@ -55,6 +60,12 @@ export function jpegSize(b: Uint8Array): { width: number; height: number } | nul
   return null;
 }
 
+// 사진에 적힌 찍은 때. 화면 올리기(handler.ts takenTimes)와 같은 범위만 믿는다.
+export function takenOf(bytes: Uint8Array, now: number): string | null {
+  const meta = readJpegMeta(bytes), ms = meta.ok && meta.meta.taken ? Date.parse(meta.meta.taken) : NaN;
+  return ms >= Date.UTC(1990, 0, 1) && ms <= now ? new Date(ms).toISOString() : null;
+}
+
 async function readPhotos(ctx: LibraryContext, value: unknown, need: Need[], now: number): Promise<Photo[] | "TOO_LARGE"> {
   if (value === undefined) return [];
   if (!Array.isArray(value) || value.length > PHOTOS_MAX) {
@@ -76,9 +87,7 @@ async function readPhotos(ctx: LibraryContext, value: unknown, need: Need[], now
     }
     total += bytes.length;
     if (total > ctx.limits.direct) return "TOO_LARGE";
-    const meta = readJpegMeta(bytes), ms = meta.ok && meta.meta.taken ? Date.parse(meta.meta.taken) : NaN;
-    // 찍은 때는 화면 올리기(handler.ts takenTimes)와 같은 범위만 믿는다.
-    out.push({ bytes, sum: await sha256(bytes), taken: ms >= Date.UTC(1990, 0, 1) && ms <= now ? new Date(ms).toISOString() : null });
+    out.push({ bytes, size: bytes.length, sum: await sha256(bytes), taken: takenOf(bytes, now) });
   }
   if (new Set(out.map((p) => p.sum)).size !== out.length) need.push({ field: "photos", why: "같은 사진이 두 번 들어 있습니다." });
   return out;
@@ -141,10 +150,54 @@ export async function addLifeRecord(ctx: LibraryContext, tool: string, args: any
     // deno-lint-ignore no-control-regex
     if (typeof args.memo !== "string" || memo && ([...memo].length > MEMO_MAX || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(memo))) need.push({ field: "memo", why: `글은 ${MEMO_MAX}자까지입니다.` });
   }
-  const photos = await readPhotos(ctx, args.photos, need, now);
-  if (photos === "TOO_LARGE") return refuse(413, "TOO_LARGE");
+  const given = await readPhotos(ctx, args.photos, need, now);
+  if (given === "TOO_LARGE") return refuse(413, "TOO_LARGE");
+  let photos = given;
+  const ids: string[] = Array.isArray(args.photo_ids) ? args.photo_ids : [];
+  if (args.photo_ids !== undefined && !Array.isArray(args.photo_ids) || ids.length > PHOTOS_MAX || ids.some((id) => typeof id !== "string" || !LOWER_UUID.test(id)) || new Set(ids).size !== ids.length) {
+    need.push({ field: "photo_ids", why: `photo_upload가 준 photo_id 목록입니다(서로 다른 ${PHOTOS_MAX}장까지).` });
+  } else if (ids.length && photos.length) need.push({ field: "photo_ids", why: "photos와 photo_ids 중 하나만 쓰세요." });
+
+  // 같은 열쇠로 DB 쓰기 입구를 부른다(문지기).
+  // deno-lint-ignore no-explicit-any
+  const write = async (p_tool: string, p_args: unknown): Promise<{ check?: any; code?: string; status?: number }> => {
+    try {
+      const res = await ctx.request(`${ctx.env.supabaseUrl}/rest/v1/rpc/app_mcp_write`, {
+        method: "POST",
+        headers: { apikey: ctx.env.anonKey, Authorization: `Bearer ${ctx.token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ p_tool, p_args }),
+        redirect: "error",
+      });
+      const check = await res.json().catch(() => null);
+      if (res.ok) return { check };
+      const message = String(check?.message || "");
+      const code = DB_CODES.find((c) => message.includes(c)) || (res.status === 401 || res.status === 403 ? "NOT_ALLOWED" : "UPSTREAM_UNAVAILABLE");
+      return { code, status: code === "UPSTREAM_UNAVAILABLE" ? 503 : code === "RATE_LIMITED" ? 429 : 403 };
+    } catch {
+      return { code: "UPSTREAM_UNAVAILABLE", status: 503 };
+    }
+  };
+  // 먼저 보낸 사진 파일: 다른 칸이 다 맞을 때만 상태·지문·크기를 묻는다(내용은 아직 받지 않는다).
+  let spent = false;
+  if (ids.length && !need.length) {
+    const seen = await write("web2_photo_upload", { use: meal ? "meal" : "plant", ids });
+    if (seen.code) return refuse(seen.status!, seen.code);
+    // deno-lint-ignore no-explicit-any
+    const rows: any[] = Array.isArray(seen.check?.photos) ? seen.check.photos : [];
+    if (rows.length !== ids.length || rows.some((r, i) => r?.id !== ids[i])) return refuse(503, "UPSTREAM_UNAVAILABLE");
+    rows.forEach((r, i) => {
+      if (r.state === "waiting") need.push({ field: "photo_ids", why: `사진 ${i + 1}: 파일이 아직 오지 않았습니다. 받은 표로 파일을 먼저 보내세요.` });
+      else if (r.state !== "ready" && r.state !== "used" || !/^[0-9a-f]{64}$/.test(String(r.sum)) || !Number.isInteger(r.size_bytes)) need.push({ field: "photo_ids", why: `사진 ${i + 1}: 없거나 시간이 지났거나 다른 용도로 받은 번호입니다. photo_upload부터 다시 하세요(사용자에게 물을 일 아님).` });
+    });
+    if (!need.length) {
+      spent = rows.some((r) => r.state === "used");
+      photos = rows.map((r) => ({ bytes: null, size: r.size_bytes, sum: r.sum, taken: typeof r.taken_at === "string" ? r.taken_at : null }));
+      if (new Set(photos.map((p) => p.sum)).size !== photos.length) need.push({ field: "photo_ids", why: "같은 사진이 두 번 들어 있습니다." });
+      if (photos.reduce((sum, p) => sum + p.size, 0) > ctx.limits.direct) return refuse(413, "TOO_LARGE");
+    }
+  }
   if (!meal) {
-    if (!photos.length && !memo && !need.some((n) => n.field === "photos" || n.field === "memo")) need.push({ field: "photos", why: "사진이나 글 중 하나는 있어야 합니다." });
+    if (!photos.length && !ids.length && !memo && !need.some((n) => ["photos", "photo_ids", "memo"].includes(n.field))) need.push({ field: "photos", why: "사진이나 글 중 하나는 있어야 합니다." });
     if (!day && !need.length) {
       // 앱과 같이 사진에 적힌 찍은 날. 서로 다르면 어느 날에 넣을지 짐작하지 않는다.
       const days = [...new Set(photos.map((p) => p.taken && seoulDay(Date.parse(p.taken))).filter((d): d is string => !!d && d <= today))];
@@ -157,27 +210,10 @@ export async function addLifeRecord(ctx: LibraryContext, tool: string, args: any
 
   // ③ 같은 열쇠로 DB 확인. 사진 내용·음식·글은 보내지 않는다(같은 요청인지 볼 지문만).
   const estimated = args.estimated !== false;
-  const size = photos.reduce((sum, p) => sum + p.bytes.length, 0);
+  const size = photos.reduce((sum, p) => sum + p.size, 0);
   const source = "sha256:" + await sha256(new TextEncoder().encode(JSON.stringify([tool, args.day || null, slot, items, meal && estimated, habit, plant, memo, photos.map((p) => p.sum)])));
   const target = meal ? { day, slot, ...(habit ? { habit } : {}), ...(args.add_to_full_day === true ? { add_to_full_day: true } : {}) } : { ...(day ? { day } : {}), ...(plant ? { plant } : {}) };
-  // deno-lint-ignore no-explicit-any
-  const ask = async (): Promise<{ check?: any; code?: string; status?: number }> => {
-    try {
-      const res = await ctx.request(`${ctx.env.supabaseUrl}/rest/v1/rpc/app_mcp_write`, {
-        method: "POST",
-        headers: { apikey: ctx.env.anonKey, Authorization: `Bearer ${ctx.token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ p_tool: tool, p_args: { source, photos: photos.length, size_bytes: size, ...target } }),
-        redirect: "error",
-      });
-      const check = await res.json().catch(() => null);
-      if (res.ok) return { check };
-      const message = String(check?.message || "");
-      const code = DB_CODES.find((c) => message.includes(c)) || (res.status === 401 || res.status === 403 ? "NOT_ALLOWED" : "UPSTREAM_UNAVAILABLE");
-      return { code, status: code === "UPSTREAM_UNAVAILABLE" ? 503 : code === "RATE_LIMITED" ? 429 : 403 };
-    } catch {
-      return { code: "UPSTREAM_UNAVAILABLE", status: 503 };
-    }
-  };
+  const ask = () => write(tool, { source, photos: photos.length, size_bytes: size, ...target });
   // deno-lint-ignore no-explicit-any
   const saved = (row: any, again: boolean) =>
     reply({
@@ -189,6 +225,8 @@ export async function addLifeRecord(ctx: LibraryContext, tool: string, args: any
   if (refused) return refuse(status!, refused);
   if (typeof check?.need === "string") return notSaved(check.need, { candidates: Array.isArray(check.candidates) ? check.candidates : [] });
   if (check?.again === true && UUID.test(String(check.row?.id || ""))) return saved(check.row, true);
+  // 이미 쓴 사진은 똑같은 요청을 다시 물은 때(위 again)만 뜻이 있다.
+  if (spent) return notSaved("NEED_INFO", { need: [PHOTO_GONE] });
   if (!UUID.test(String(check?.log_id || "")) || typeof check.day !== "string") return refuse(503, "UPSTREAM_UNAVAILABLE");
 
   // ④ 여기서부터 서버 키·Drive.
@@ -200,6 +238,21 @@ export async function addLifeRecord(ctx: LibraryContext, tool: string, args: any
       .select("workspace_id,role").eq("user_id", ctx.userId).maybeSingle();
     if (memberError) throw new UploadError(503, "authorize_unavailable", stage);
     if (member?.role !== "owner") return refuse(403, "NOT_ALLOWED");
+    if (ids.length) {
+      stage = "photo_take";
+      const { data, error } = await admin.rpc("app_mcp_photo_take", { p_log_id: check.log_id, p_user_id: ctx.userId, p_ids: ids });
+      if (error) {
+        const message = String(error.message || "");
+        if (message.includes("PHOTO_GONE")) return notSaved("NEED_INFO", { need: [PHOTO_GONE] });
+        const code = DB_CODES.find((c) => message.includes(c));
+        return refuse(code ? 409 : 503, code || "UPSTREAM_UNAVAILABLE");
+      }
+      for (const [i, p] of photos.entries()) {
+        const bytes = data?.[i]?.id === ids[i] && typeof data[i].data === "string" ? ctx.decodeBase64(data[i].data) : null;
+        if (!bytes || bytes.length !== p.size || await sha256(bytes) !== p.sum) throw new UploadError(503, "photo_take_failed", stage);
+        p.bytes = bytes;
+      }
+    }
     const files: Record<string, unknown>[] = [];
     if (photos.length) {
       stage = "drive_token";
@@ -209,19 +262,24 @@ export async function addLifeRecord(ctx: LibraryContext, tool: string, args: any
       stage = "drive_upload";
       for (const [i, p] of photos.entries()) {
         const name = `${meal ? `식사_${check.day}_${SLOTS[slot]}` : `식물_${check.day}`}_${i + 1}.jpg`;
-        const id = await drive.upload(new File([p.bytes], name, { type: "image/jpeg" }), folder, driveToken);
+        const id = await drive.upload(new File([p.bytes!], name, { type: "image/jpeg" }), folder, driveToken);
         if (made.includes(id)) throw new UploadError(503, "drive_upload_failed", stage);
         made.push(id);
-        files.push({ drive_file_id: id, file_name: name, mime_type: "image/jpeg", size_bytes: p.bytes.length, ...(p.taken ? { taken_at: p.taken } : {}) });
+        files.push({ drive_file_id: id, file_name: name, mime_type: "image/jpeg", size_bytes: p.size, ...(p.taken ? { taken_at: p.taken } : {}) });
       }
     }
     // ⑤ 같은 기록 행으로만 저장(서버 키 전용 함수).
     stage = "record_save";
-    const { data: row, error } = await admin.rpc("app_mcp_life_commit", {
+    const { data: row, error } = await admin.rpc(ids.length ? "app_mcp_life_commit_uploads" : "app_mcp_life_commit", {
+      ...(ids.length ? { p_ids: ids } : {}),
       p_log_id: check.log_id, p_user_id: ctx.userId, p_files: files, p_data: meal ? { items, estimated } : memo ? { memo } : {},
     });
     if (error) {
       const message = String(error.message || "");
+      if (message.includes("PHOTO_GONE")) {
+        await discard();
+        return notSaved("NEED_INFO", { need: [PHOTO_GONE] });
+      }
       const code = /REPEAT_ENTRY_DAY_LIMIT|NOTE_TIMELINE_LIMIT/.test(message) ? "TOO_MANY" : DB_CODES.find((c) => message.includes(c));
       if (code || /^[0-9A-Z]{5}$/.test(String(error.code || ""))) {
         await discard();

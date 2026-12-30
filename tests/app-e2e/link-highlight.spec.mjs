@@ -14,7 +14,7 @@ for(const width of WIDTHS){
     const {errors,db}=await linkFixture(page,width,{highlights:[highlight(H1)]});
     await openNotes(page);await openNote(page,N1);
     await markOf(page).click();
-    await expect(menu(page).locator('button')).toHaveText(['메모 달기','노트로 이어 쓰기','연결하기','복사','삭제']);
+    await expect(menu(page).locator('button')).toHaveText(['댓글 달기','노트로 이어 쓰기','연결하기','복사','삭제']);
     await menu(page).getByRole('button',{name:'노트로 이어 쓰기'}).click();
     await expect.poll(()=>db.ties.length).toBe(1);
     const made=db.calls.find(c=>c[0]==='note')[1];
@@ -92,7 +92,7 @@ for(const width of WIDTHS){
     await expect(markOf(page)).toBeVisible();
     await expect(markOf(page)).not.toHaveAttribute('data-tie',/./);
     await markOf(page).click();
-    await expect(menu(page).locator('button')).toHaveText(['메모 달기','노트로 이어 쓰기','연결하기','복사','삭제']);
+    await expect(menu(page).locator('button')).toHaveText(['댓글 달기','노트로 이어 쓰기','연결하기','복사','삭제']);
     expect(errors).toEqual([]);
   });
 }

@@ -86,7 +86,7 @@ test('읽을 거리 1280: 줄 우클릭 메뉴 [공유] = 제목 + 원래 주소
   const row = page.locator('#newsRoot [data-nc-item="c1"]');
   await row.locator('.nw-title').click({ button: 'right' });
   const items = page.locator('[data-row-item]:visible');
-  await expect(items).toHaveText(['좋아요', '별로예요', '수정', '저장', '메모', '공유', '숨기기']); // 평가 두 항목(W4)이 맨 앞
+  await expect(items).toHaveText(['좋아요', '별로예요', '수정', '저장', '댓글', '공유', '숨기기']); // 평가 두 항목(W4)이 맨 앞
   await items.filter({ hasText: '공유' }).click();
   await expect.poll(async () => (await got(page)).copied.at(-1)).toBe('가짜 채널 기사\nhttps://example.org/c1');
   expect(errors).toEqual([]);

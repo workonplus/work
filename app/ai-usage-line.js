@@ -42,7 +42,7 @@ export function mountAiUsageLine(host, {rt = window.KPTURuntime, now = () => Dat
     // 경고 줄일 때는 펼친 칸 맨 위에 기간·요약을 한 번 보인다.
     const top = warn ? `<p class="aiu-head-line"><span class="aiu-title">${esc(titleText(s, at))}</span> <span>${esc(summaryLine(s, at))}</span></p>` : '';
     const rows = featureRows(s), saved = savedAmounts(s), fg = s.forecast?.gemini, fo = s.forecast?.openai;
-    const feat = `<details class="aiu-fold" data-aiu-fold="feat"${state.fold.feat ? ' open' : ''}><summary>${esc(featureSummary(rows))}</summary>`
+    const feat = `<details class="aiu-fold" data-aiu-fold="feat"${state.fold.feat ? ' open' : ''}><summary>${esc(featureSummary(rows, s))}</summary>`
       + `<ul class="aiu-list aiu-feat">${featureRowsHtml(rows)}</ul><p class="aiu-sub">${esc(limitLine(s))}</p></details>`;
     // 빈 칸 안 흐린 숫자 = 서버 권장 금액(넣지 않으면 저장되지 않음).
     const hint = [amountText(fg?.suggest_cap_krw), amountText(fo?.suggest_reload_krw)];

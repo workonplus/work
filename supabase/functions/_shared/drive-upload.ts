@@ -249,6 +249,8 @@ export function createDriveUpload(
           request(url, { ...init, redirect: "error", headers: { ...(init.headers as Record<string, string> || {}), ...auth(token) } }),
         kind: "basket",
         file: { id: f.id, name: f.name, parents: f.parents },
+        // 요청 #5424: 이름을 바꿀 때 바구니 표식도 같이 적는다(이미 있으면 같은 값). 이름을 모르는 옛 판 서버도 표식으로 같은 폴더를 찾는다.
+        mark: { [APP_FOLDER_MARK]: "basket" },
       }).catch(() => "failed");
     };
     // Root membership comes from the query, never GET /files/root (404 with drive.file).

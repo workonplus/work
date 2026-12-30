@@ -63,7 +63,7 @@ async function barsOnScreen(page, pressed) {
   }), { message: '막대·하단바가 화면 안에 있어야 한다' }).toEqual({ wide: false, layout: true, tabs: true, bar: true, keyboard: false });
 }
 
-test('폰(기기 흉내): 띄어쓰기 없는 긴 글자가 있는 밑줄·메모·저장한 글에서도 아래 막대·하단바가 화면 안에 남고, 긴 글자는 줄을 바꿔 보인다', async ({ page }) => {
+test('폰(기기 흉내): 띄어쓰기 없는 긴 글자가 있는 밑줄·댓글·저장한 글에서도 아래 막대·하단바가 화면 안에 남고, 긴 글자는 줄을 바꿔 보인다', async ({ page }) => {
   test.setTimeout(120000);
   const { errors } = await start(page, 412);
   await server(page);
@@ -75,7 +75,7 @@ test('폰(기기 흉내): 띄어쓰기 없는 긴 글자가 있는 밑줄·메�
   for (let round = 0; round < 2; round++) {
     await noteViewOpen(page, 'highlight');
     await expect(page.locator(MARKS_BOX + ' .nh-row')).toHaveCount(12);
-    await barsOnScreen(page, '밑줄·메모');
+    await barsOnScreen(page, '밑줄·댓글');
     // 긴 출처 제목·매체 이름은 잘려 숨지 않고 줄을 바꿔 줄 칸 안에 들어온다.
     // 상자가 아니라 글자 자체를 잰다(상자는 칸 안이어도 글자가 넘쳐 잘릴 수 있다).
     const spill = await page.evaluate(sel => {
@@ -91,7 +91,7 @@ test('폰(기기 흉내): 띄어쓰기 없는 긴 글자가 있는 밑줄·메�
 
     await noteViewOpen(page, 'comment');
     await expect(page.locator(MEMOS_BOX + ' .nh-row')).toHaveCount(4);
-    await barsOnScreen(page, '밑줄·메모');
+    await barsOnScreen(page, '밑줄·댓글');
 
     await barItem(page, 'saved').tap();
     await expect(page.locator('#readingView .rd-row')).toHaveCount(6);

@@ -138,11 +138,10 @@ for (const [width, height] of WIDTHS) {
     await expect(page.locator('#profileView')).toBeVisible();
     const panel = page.locator('#psStatusPanel');
     await expect(panel).toBeAttached();
-    // MULTI-다른담당자맞춤 ⑥: 이름 '사용 현황'(S71-36: 내 프로필의 '사용 현황' 장 머리), '연락 없는 조직' 기준은 조직 보고 ⋯로 옮겼다.
+    // MULTI-다른담당자맞춤 ⑥: 이름 '사용 현황'(S71-36: 내 프로필의 '사용 현황' 장 머리).
     await expect(page.locator('#profileView [data-ps-page="status"] .sl-page-title')).toHaveText('사용 현황');
     await expect(panel.locator('[data-ps-collect]')).toBeAttached();
     await expect(panel.locator('[data-ps-ai-usage]')).toBeAttached();
-    await expect(panel.locator('[data-ps-quiet]')).toHaveCount(0);
     expect(f.errors).toEqual([]);
   });
 }

@@ -51,7 +51,7 @@ export const PHOTO_VIEW_FILTERS = Object.freeze(['all', 'star', 'video', 'shot',
 // PHOTO-정렬: photo_view.sort = 사진·폴더·앨범 정렬 기준(없으면 찍은 날 최근 먼저). migration 20261030150000. 뜻은 photos-model.mjs SORTS. 적용 전에는 쓰기가 400이라 rejectable로 되돌리고 알린다.
 export const PHOTO_VIEW_SORTS = Object.freeze(['taken_desc', 'taken_asc', 'uploaded_desc', 'name_asc', 'size_desc', 'duration_desc']);
 // OD-연결아이콘: diary_onedrive = 일기에서 원드라이브 사진 보이기(참·거짓, 기본 참). migration 20261028150000. 적용 전에는 쓰기가 400이라 이번 접속만 기억
-// FEAT-1029묶음 ③: quiet_weeks = '연락 없는 조직'(조직 관리 목록 맨 아래) 기준 주 수(정수 0=끔, 1~12주, 없으면 3주). 뜻은 org-quiet-model.mjs, 모양은 DB 검사(migration 20261029103000)와 같다.
+// FEAT-1029묶음 ③: quiet_weeks = 없앤 '연락 없는 조직' 줄의 옛 기준 주 수(정수 0=끔, 1~12주). 요청 5420으로 읽고 쓰는 화면은 없고, 이미 저장된 값을 버리지 않으려고 이름과 모양만 남긴다. DB 검사(migration 20261029103000)와 같다.
 // 적용 전에는 쓰기가 400이라 rejectable로 보내 이 칸만 되돌리고 알린다(기본 3주 그대로).
 // NOTE-보기3가지: note_view = 노트 화면 [폴더|목록|포스트잇] 중 마지막에 고른 보기(없으면 폴더). migration 20261029183000. 적용 전에는 쓰기가 400이라 rejectable로 보내 이번 접속만 기억
 export const NOTE_VIEWS = Object.freeze(['folder', 'list', 'board']);
@@ -201,7 +201,7 @@ const noteBoardName = v => typeof v === 'string' && v.length > 0 && [...v].lengt
 export const KEYS = Object.freeze(['theme', 'nav_collapsed', 'calendar_view', 'home_quick_mode', 'note_folder', 'split_ratio', 'collect_hidden_on', 'report_view', 'menu_layout', 'home_cards', 'photo_cols', 'photo_cols_wide', 'diary_view', 'diary_onedrive', 'photo_view', 'quiet_weeks', 'note_view', 'note_boards', 'note_board', 'photo_hint', 'photo_sources', 'org_tab', 'tg_view', 'phone_folders_off', 'album_view', 'link_hidden_on', 'ed_more', 'phone_folders_known', 'now_tab', 'photo_sources_phone', 'photo_sources_pc', 'photo_level', 'col_widths', 'report_period', 'files_sources', 'files_dest_recent', 'files_two', 'note_sort', 'photo_zoom', 'org_order', 'report_calendar', 'news_tab', 'news_font', 'files_look', 'recent_folded', 'files_panes', 'box_shut', 'files_tree', 'files_pins', 'files_last', 'category_roles', 'org_row_order', 'library_two', 'biz_week_open', 'note_zoom', 'record_backup', 'home_off', 'drive_import_folder', 'files_sort', 'note_blocks', 'row_size', 'note_list_sort', 'note_cols', 'files_prev_shut', 'brief_sort', 'note_board_bg', 'share_folder', 'pick_tone', 'note_open', 'split_shut', 'rec_size', 'forget_shut', 'phone_folders_new', 'resurface', 'voice_dest', 'voice_auto', 'ed_grips_off', 'upcoming_done', 'forget_seen', 'day_plan', 'app_icon']);
 export const APP_ICON_FACES = Object.freeze(['00', '01', '02', '03', '04', '05', '06']), APP_ICON_BGS = Object.freeze(['own', 'ink', 'green', 'khaki', 'ochre', 'chestnut']); // DB 검사와 같음
 const appIconOk = v => !!v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length === 2 && APP_ICON_FACES.includes(v.face) && APP_ICON_BGS.includes(v.bg);
-export const VOICE_DESTS_SAVED = Object.freeze(['note', 'work']); // voice_dest 서버 값(기본 일기 'diary'는 저장하지 않는다, DB 검사와 같음)
+export const VOICE_DESTS_SAVED = Object.freeze(['note', 'family', 'work']); // voice_dest 서버 값(기본 일기 'diary'는 저장하지 않는다, DB 검사와 같음)
 export const ID_RE = /^[a-z][a-z0-9_-]{0,29}$/;
 // S51-22 '최근' 상자 접기: recent_folded = 접은 화면 이름 배열(4개까지, 값은 아래 셋). migration 20261106233000. 적용 전에는 쓰기가 400이라 rejectable로 보내 이번 접속만 접힌다(알림 없음).
 export const FORGET_GROUPS = Object.freeze(['work', 'family']); // 잊지 말기 두 묶음 이름(forget-list.js)
@@ -292,8 +292,8 @@ export function validValue(key, value) {
     // READ-밑줄다시보기(요청 4214): resurface = 홈 '다시 볼 밑줄' 본 기록 {seen?: {날짜: [열쇠 8자 1~30개]}(날짜 1~15개), skip?: [열쇠 8자 1~30개]}(resurface-model.mjs).
     // 열쇠는 밑줄·메모 id의 짧은 해시(글 내용 없음). 비면 칸을 지운다(null). migration 20261212170000. 적용 전에는 쓰기가 400이라 rejectable로 보내 이번 접속만 기억한다.
     case 'resurface': return resurfaceOk(value);
-    // REC-말로남기기(요청 4213): voice_dest = '말로 남기기' 창의 지난번 넣을 곳('note'|'work', 기본 일기는 칸을 지움), voice_auto = '말하고 바로 넣기'(켜면 true, 끄면 칸을 지움).
-    // migration 20261212190000. 적용 전에는 쓰기가 400이라 rejectable로 이 칸만 되돌린다(이번 접속만 기억, 알림 없음).
+    // REC-말로남기기(요청 4213·5457): voice_dest = 말로 남기기 창의 지난번 넣은 곳(기본 일기는 칸을 지움), voice_auto = '말하고 바로 넣기'(끄면 칸을 지움).
+    // migration 20261212190000·20270126000000('family'). 적용 전에는 쓰기가 400이라 rejectable로 이번 접속만 기억한다(알림 없음).
     case 'voice_dest': return VOICE_DESTS_SAVED.includes(value);
     case 'voice_auto': return typeof value === 'boolean';
     // EDGRIP2(요청 4326): ed_grips_off = 폰 노트 편집기 줄 손잡이를 끈 쪽 배열('left'·'right' 중 겹침 없이 1~2개, 없으면 양쪽 켬, ed-grips-model.mjs). 모든 기기 같음.
@@ -453,7 +453,7 @@ const LEGACY = [
 ];
 
 // 고른 적 없을 때 화면이 보여 주는 값: 이 값으로 "바꾸는" 호출은 저장할 것이 없다.
-const DEFAULTS = { note_sort: 'changed', note_folder: 'all', home_quick_mode: 'update', nav_collapsed: false, report_view: 'list', photo_cols: 4, photo_cols_wide: 6, diary_view: 'calendar', diary_onedrive: true, quiet_weeks: 3, note_view: 'folder', tg_view: 'day', album_view: 'card', ed_more: false };
+const DEFAULTS = { note_sort: 'changed', note_folder: 'all', home_quick_mode: 'update', nav_collapsed: false, report_view: 'list', photo_cols: 4, photo_cols_wide: 6, diary_view: 'calendar', diary_onedrive: true, note_view: 'folder', tg_view: 'day', album_view: 'card', ed_more: false };
 const defaultStorage = () => { try { return globalThis.localStorage || null; } catch { return null; } };
 const getPath = (prefs, path) => path.startsWith('split_ratio.') ? prefs.split_ratio?.[path.slice(12)] : path.startsWith('col_widths.') ? prefs.col_widths?.[colScreen(path)]
   : devKeyOf(path) ? prefs[devKeyOf(path)]?.[devOf(path)] : prefs[path];
