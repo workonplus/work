@@ -168,3 +168,20 @@ for(const width of [390,880,1440])test(`AI 비용은 내 프로필에만, 홈에
   await expect(page.locator('#homeView [data-aiu-toggle],#homeView .home-ai-usage,[data-he-more]')).toHaveCount(0);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
+
+// 요청 #5421 ③: OpenAI 실제 청구. 받은 값이면 실제·추정을 나눠 적고, 못 읽으면 추정과 까닭 한 줄.
+for(const width of [412,1280])test(`OpenAI 실제 청구와 추정, 키가 없을 때 안내 (${width})`,async({page})=>{
+  const ai=over=>usage({openai:{...usage().openai,...over}});
+  const {line}=await fixture(page,{width,ai:ai({krw:560,actual:true,actual_state:'ok',actual_read_at:'2026-10-06T00:10:00Z'})});
+  await expect(line.locator('.aiu-title')).toHaveText('AI 비용 · 10월 1일~6일 (이번 달)');
+  await expect(line.locator('.aiu-sum')).toContainText('OpenAI 실제 560원 · Gemini 추정 0원');
+  await line.locator('[data-aiu-toggle]').click();
+  await expect(line.locator('[data-aiu-actual]')).toHaveText('실제 청구(계정 전체) · 10월 6일 9시 기준 · 추정 393원');
+  expect(await noSideScroll(page)).toBe(true);expect(await insideBox(line)).toBe(true);
+});
+test('OpenAI 키가 없으면 추정만 보이고 까닭을 한 줄로 알림',async({page})=>{
+  const {line}=await fixture(page,{width:412,ai:usage({openai:{...usage().openai,actual_state:'no_key',actual_read_at:null}})});
+  await expect(line.locator('.aiu-sum')).toContainText('OpenAI 393원 · Gemini 0원');
+  await line.locator('[data-aiu-toggle]').click();
+  await expect(line.locator('[data-aiu-actual]')).toHaveText('실제 청구 연결 전이라 추정만 보여요');
+});

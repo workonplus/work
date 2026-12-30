@@ -75,8 +75,8 @@ export function titleCopy(title) {
 // 저장 전 검사(표가 같은 규칙으로 다시 막는다). 통과하면 보낼 글, 아니면 오류(쉬운 말).
 export function memoDraft(body) {
   const text = String(body ?? '').replace(/\r\n?/g, '\n');
-  if (!text.trim()) throw new Error('메모를 써 주세요.');
-  if ([...text].length > MEMO_LIMITS.body) throw new Error(`메모는 ${MEMO_LIMITS.body}자까지 쓸 수 있어요.`);
+  if (!text.trim()) throw new Error('댓글을 써 주세요.');
+  if ([...text].length > MEMO_LIMITS.body) throw new Error(`댓글은 ${MEMO_LIMITS.body}자까지 쓸 수 있어요.`);
   return text;
 }
 
@@ -132,7 +132,7 @@ export const GONE_LINE = '원래 기록이 없어요';
 export function memoMenuItems({open = true, edit = true} = {}) {
   return [
     open && {id: 'open', label: '원문에서 보기'},
-    edit && {id: 'edit', label: '메모 수정'},
+    edit && {id: 'edit', label: '댓글 수정'},
     {id: 'copy', label: '복사'},
     {id: 'delete', label: MENU_WORDS.delete, last: true},
   ].filter(Boolean);

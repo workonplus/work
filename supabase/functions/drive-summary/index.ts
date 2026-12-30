@@ -28,6 +28,8 @@ Deno.serve(withWebCors(createHandler({
     // AI-사용량줄: the same price overrides ai-assist·collector-feed use (optional; defaults in _shared/ai-prices.mjs, checked against _shared/ai-model.ts by tests).
     WEB2_AI_PRICE_IN_KRW_PER_MTOK: Deno.env.get('WEB2_AI_PRICE_IN_KRW_PER_MTOK'),
     WEB2_AI_PRICE_OUT_KRW_PER_MTOK: Deno.env.get('WEB2_AI_PRICE_OUT_KRW_PER_MTOK'),
+    // 요청 #5421 ③: OpenAI 관리자 열쇠(실제 청구 읽기, openai-costs.mjs). 없으면 추정만.
+    WEB2_OPENAI_ADMIN_KEY: Deno.env.get('WEB2_OPENAI_ADMIN_KEY'),
   },
   // LIB-이전파일정리: Drive trash (trashed=true, never DELETE) for the library's expired previous files; cron secret only.
   driveTrash: { inspect: inspectDriveFile, trash: moveDriveFileToTrash },

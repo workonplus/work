@@ -62,7 +62,7 @@ function paintTop(s) {
 function paintOff(s) {
   const box = el('div', 'bg-off');
   box.append(el('p', 'bg-lead', '블로그가 꺼져 있어요.'));
-  box.append(el('p', 'bg-sub', '켜면 노트에서 쓴 글을 게시판별로 올려 bokdoong.com에서 누구나 볼 수 있어요.'));
+  box.append(el('p', 'bg-sub', '켜면 노트에서 쓴 글을 게시판별로 올려 blog.bokdoong.com에서 누구나 볼 수 있어요.'));
   const label = el('label', 'bg-field', '블로그 이름');
   const input = el('input'); input.maxLength = BLOG_TITLE_MAX; input.value = s.blog?.title || '내 블로그'; input.dataset.bgTitle = ''; input.autocomplete = 'off';
   label.append(input);
@@ -205,7 +205,7 @@ async function settings(anchor) {
   const {openFormModal} = await import('./small-form-modal.js');
   const s = store(), cur = s.get().blog;
   const modal = openFormModal({id: 'blogSettingsModal', title: '블로그 설정', okLabel: '이름 바꾸기', trigger: anchor,
-    foot: '블로그를 끄면 bokdoong.com 주소가 모두 열리지 않아요. 글과 게시판은 남고, 다시 켜면 그대로 보여요.',
+    foot: '블로그를 끄면 blog.bokdoong.com 주소가 모두 열리지 않아요. 글과 게시판은 남고, 다시 켜면 그대로 보여요.',
     fill(body) {
       body.innerHTML = '<label class="bg-pick-field">블로그 이름<input data-bg-newtitle maxlength="60" autocomplete="off"></label><div class="bg-set-off"><button type="button" class="secondary row-act-danger" data-bg-disable>블로그 끄기</button></div>';
       const input = body.querySelector('[data-bg-newtitle]'); input.value = cur?.title || '';

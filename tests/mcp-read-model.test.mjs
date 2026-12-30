@@ -79,14 +79,22 @@ test('화면 파일 경계: 설정 칸은 enabled·revoked_before·영역 칸(ar
   assert.equal((src.match(/method: 'PATCH'/g) || []).length, 2);
   assert.match(src, /method: 'PATCH', body: \{write_enabled: want\}/);
   // POST는 셋: 되돌리기 RPC, ③ 첨부 되돌리기의 첨부 [삭제] 길(trash-file만, 노트 대상)과 되돌림 표시 RPC.
-  assert.equal((src.match(/method: 'POST'/g) || []).length, 3);
+  // MCP-다른AI(요청 #5427): 이 셋은 다른 AI 묶음과 같이 쓰는 한 곳(mcp-write-undo.js)으로 옮겼다 — 화면 파일에는 POST가 없고 그 한 곳만 부른다.
+  assert.equal((src.match(/method: 'POST'/g) || []).length, 0);
+  assert.match(src, /if \(!canUndo\(row\)\) return;\n      if \(!\(await confirmUndo\(undoBtn, row, 'Claude'\)\)\) return;/);
+  assert.match(src, /await runUndo\(rt, row\);/);
+  const undo = read('app/mcp-write-undo.js');
+  assert.equal((undo.match(/method: 'POST'/g) || []).length, 3);
   // MCX 열기: 원장·통화·가족 줄 줄은 새 되돌리기 RPC(app_mcp_write_undo_ext, 일반 로그인만)로. 같은 POST 한 자리에서 기록 종류로 고른다.
-  assert.match(src, /rt\.api\(isExtRow\(row\) \? UNDO_EXT : UNDO, \{method: 'POST', body: \{p_log_id: id\}/);
-  assert.match(src, /const UNDO_EXT = '\/rest\/v1\/rpc\/app_mcp_write_undo_ext';/);
-  assert.match(src, /rt\.api\(FILE_TRASH, \{method: 'POST', body: \{action: 'trash-file', target: 'note', id: row\.target_id, drive_file_id: f\.drive_file_id\}/);
-  assert.match(src, /rt\.api\(ATTACH_UNDONE, \{method: 'POST', body: \{p_log_id: id\}/);
-  assert.match(src, /const ATTACH_UNDONE = '\/rest\/v1\/rpc\/app_mcp_attach_undone';/);
-  assert.match(src, /const UNDO = '\/rest\/v1\/rpc\/app_mcp_write_undo';/);
+  assert.match(undo, /rt\.api\(isExtRow\(row\) \? UNDO_EXT : UNDO, \{method: 'POST', body: \{p_log_id: row\.id\}/);
+  assert.match(undo, /const UNDO_EXT = '\/rest\/v1\/rpc\/app_mcp_write_undo_ext';/);
+  assert.match(undo, /rt\.api\(FILE_TRASH, \{method: 'POST', body: \{action: 'trash-file', target: 'note', id: row\.target_id, drive_file_id: f\.drive_file_id\}/);
+  assert.match(undo, /rt\.api\(ATTACH_UNDONE, \{method: 'POST', body: \{p_log_id: row\.id\}/);
+  assert.match(undo, /const ATTACH_UNDONE = '\/rest\/v1\/rpc\/app_mcp_attach_undone';/);
+  assert.match(undo, /const UNDO = '\/rest\/v1\/rpc\/app_mcp_write_undo';/);
+  assert.doesNotMatch(undo, /method: '(DELETE|PUT|PATCH)'/);
+  // Claude 칸의 기록에는 다른 AI 연결 줄을 섞지 않는다(그 연결의 짧은 이름만 받아 뺀다 — 못 읽으면 전과 같은 모양).
+  assert.match(src, /others = otherClients\(more\);\n\s+except = exceptFilter\(others\.map\(c => c\.key\)\);/);
   assert.doesNotMatch(src, /method: '(DELETE|PUT)'/);
   assert.doesNotMatch(src, /allowed_client_id\s*:/);
   const consent = read('app/oauth-consent/consent.js');
@@ -233,7 +241,13 @@ test('허락 뒤 따라갈 주소: claude.ai 또는 등록된 봇 주소(같은 
 
 test('동의 화면 파일: 봇 줄은 주인일 때만 믿고, 글은 읽기와 내가 명령한 쓰기', () => {
   const consent = read('app/oauth-consent/consent.js');
-  assert.match(consent, /if \(!owner\) bots = \[\];\n  const details = readDetails\(raw, bots\);/);
+  // 주인이 아니면 봇 줄도 다른 AI 줄도 믿지 않는다(MCP-다른AI, 요청 #5427). 이미 허락한 연결의 되돌아갈 주소도 등록된 줄일 때만.
+  assert.match(consent, /if \(!owner\) \{ bots = \[\]; others = \[\]; \}/);
+  assert.match(consent, /const registered = \[\.\.\.bots, \.\.\.others\];\n  const details = readDetails\(raw, registered\);\n  if \(details\.kind === 'redirect'\) \{ go\(details\.url, registered\); return; \}/);
+  // 다른 AI 연결은 client_id가 정확히 같은 줄일 때만, 되돌아갈 곳 판정을 지난 뒤에만 [허락]을 그린다. 허락 뒤 따라갈 주소는 그 줄 하나.
+  assert.match(consent, /const other = otherClientFor\(details, others\);\n  if \(other\) \{[\s\S]{0,260}const stop = otherConsentRefusal\(\{details, owner, client: other\}\);\n    if \(stop\) \{ refuse\(stop\); return; \}\n    await renderOther\(other, id, rt\);\n    return;/);
+  assert.match(consent, /bindActions\(id, rt, \[c\]\);/);
+  assert.match(consent, /app_mcp_clients\?kind=eq\.general&client_key=neq\.claude&select=/);
   assert.match(consent, /app_mcp_clients\?kind=eq\.\$\{BOT_KIND\}&select=client_id,name,redirect_uri,kind/);
   assert.match(consent, /<b>읽기와 내가 명령한 쓰기<\/b>/);
   assert.match(consent, /consentRefusal\(\{details, owner, settings, bots\}\)/);

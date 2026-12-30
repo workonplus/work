@@ -1,4 +1,4 @@
-// SEC-github.io넘기기: Web2를 github.io에서 열면 workonplus.com 같은 경로·?뒤·#뒤로 넘기고, 뒤따르는 스크립트가 돌지 않게 한다.
+// SEC-github.io넘기기: Web2를 github.io에서 열면 bokdoong.com 같은 경로·?뒤·#뒤로 넘기고, 뒤따르는 스크립트가 돌지 않게 한다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -21,18 +21,18 @@ function run(href, ua = BROWSER_UA) {
   return {calls, api: window.KPTUOriginRedirect};
 }
 
-test('github.io의 Web2 주소는 workonplus.com 같은 경로·?뒤·#뒤로 넘기고 남은 문서를 막는다', () => {
+test('github.io의 Web2 주소는 bokdoong.com 같은 경로·?뒤·#뒤로 넘기고 남은 문서를 막는다', () => {
   const {calls} = run('https://workonplus.github.io/work/app/?view=home&x=1#section');
-  assert.deepEqual(calls.replace, ['https://workonplus.com/work/app/?view=home&x=1#section']);
+  assert.deepEqual(calls.replace, ['https://bokdoong.com/work/app/?view=home&x=1#section']);
   assert.deepEqual(calls.write, ['<plaintext hidden>'], '뒤따르는 스크립트가 실행되지 않게');
   for (const [from, to] of [
-    ['https://workonplus.github.io/work/app/login/?return=https%3A%2F%2Fworkonplus.github.io%2Fwork%2Fapp%2F', 'https://workonplus.com/work/app/login/?return=https%3A%2F%2Fworkonplus.github.io%2Fwork%2Fapp%2F'],
-    ['https://workonplus.github.io/work/app/native-callback.html?native=android', 'https://workonplus.com/work/app/native-callback.html?native=android'],
-    ['https://workonplus.github.io/work/app/onedrive-return.html', 'https://workonplus.com/work/app/onedrive-return.html'],
+    ['https://workonplus.github.io/work/app/login/?return=https%3A%2F%2Fworkonplus.github.io%2Fwork%2Fapp%2F', 'https://bokdoong.com/work/app/login/?return=https%3A%2F%2Fworkonplus.github.io%2Fwork%2Fapp%2F'],
+    ['https://workonplus.github.io/work/app/native-callback.html?native=android', 'https://bokdoong.com/work/app/native-callback.html?native=android'],
+    ['https://workonplus.github.io/work/app/onedrive-return.html', 'https://bokdoong.com/work/app/onedrive-return.html'],
   ]) assert.deepEqual(run(from).calls.replace, [to], from);
 });
 
-test('넘기지 않는 경우: workonplus.com·다른 호스트·Web2 밖 경로·설치 앱', () => {
+test('넘기지 않는 경우: bokdoong.com·다른 호스트·Web2 밖 경로·설치 앱', () => {
   for (const href of [
     'https://workonplus.com/work/app/?view=home',
     'https://bokdoong.com/work/app/?view=home',
@@ -69,9 +69,9 @@ test('모든 Web2 HTML이 다른 스크립트·미리 불러오기보다 먼저 
 // ORGMOVE2: 저장소 단체 이전 뒤 Pages 주소(workonplus.github.io) 하나만 넘긴다. 비슷한 호스트는 넘기지 않는다.
 test('ORGMOVE2: workonplus.github.io의 Web2 주소를 같은 규칙으로 넘기고, 설치 앱·Web2 밖·비슷한 호스트는 넘기지 않는다', () => {
   const {calls} = run('https://workonplus.github.io/work/app/?view=home&x=1#section');
-  assert.deepEqual(calls.replace, ['https://workonplus.com/work/app/?view=home&x=1#section']);
+  assert.deepEqual(calls.replace, ['https://bokdoong.com/work/app/?view=home&x=1#section']);
   assert.deepEqual(calls.write, ['<plaintext hidden>']);
-  assert.deepEqual(run('https://workonplus.github.io/work/app/login/').calls.replace, ['https://workonplus.com/work/app/login/']);
+  assert.deepEqual(run('https://workonplus.github.io/work/app/login/').calls.replace, ['https://bokdoong.com/work/app/login/']);
   for (const href of [
     'https://workonplus.github.io/work/',
     'https://workonplus.github.io/work/share/',

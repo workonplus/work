@@ -1,21 +1,27 @@
 // BLOG 주소 ①(docs/design/blog.md 6-4 ①, 요청 #3650): share-page-read가 받는 출처는 새 공유 화면·블로그 화면 둘뿐이다.
 // 옛 공유 주소(work.bokdoong.com)는 사람을 301로 새 주소에 보내므로(oldShareMove) 6-4 ⑥에서 뺐다.
-// 새 공유 주소(share.workonplus.com)는 앱(workonplus.com)과 다른 출처라야 한다 — 앱 출처는 이 함수 허용 목록에 넣지 않는다.
+// 새 공유 주소(share.bokdoong.com)는 앱(bokdoong.com)과 다른 출처라야 한다. 목록의 bokdoong.com은 옛 블로그 자리라 남은 줄이다(되돌리기 여유분,
+// 뺄 때는 docs/design/domain-bokdoong.md 6절).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {WEB2_ORIGINS} from '../supabase/functions/_shared/web-cors.ts';
 import {ALLOWED_ORIGINS} from '../supabase/functions/share-page-read/handler.ts';
-import router, {SHARE_NEW_HOST, SHARE_OLD_HOST} from '../cloudflare/bokdoong-router.mjs';
+import {SHARE_ORIGIN} from '../app/share-pages-model.mjs';
+import {BLOG_ORIGIN} from '../app/blog-app-model.mjs';
+import router, {BLOG_HOST, SHARE_KEPT_HOST, SHARE_NEW_HOST, SHARE_OLD_HOST} from '../cloudflare/bokdoong-router.mjs';
 
-test('share-page-read allows exactly the new share host and the blog, never the app origin', () => {
+test('share-page-read allows exactly the share hosts and the blog hosts', () => {
   assert.deepEqual([...ALLOWED_ORIGINS].sort(), ['https://blog.bokdoong.com', 'https://bokdoong.com', 'https://share.bokdoong.com', 'https://share.workonplus.com']);
   for (const app of ['https://workonplus.com', 'https://www.workonplus.com', 'https://nojoplus.com', 'https://desk.bokdoong.com', `https://${SHARE_OLD_HOST}`]) {
     assert.equal(ALLOWED_ORIGINS.has(app), false, app);
   }
   assert.ok(ALLOWED_ORIGINS.has(`https://${SHARE_NEW_HOST}`));
-  assert.equal(SHARE_NEW_HOST, 'share.workonplus.com');
-  assert.notEqual(SHARE_NEW_HOST, 'workonplus.com');
+  assert.ok(ALLOWED_ORIGINS.has(`https://${SHARE_KEPT_HOST}`), 'links already sent keep opening');
+  assert.equal(SHARE_NEW_HOST, 'share.bokdoong.com');
+  assert.equal(SHARE_KEPT_HOST, 'share.workonplus.com');
+  assert.equal(SHARE_ORIGIN, `https://${SHARE_NEW_HOST}`);
+  assert.equal(BLOG_ORIGIN, `https://${BLOG_HOST}`);
 });
 
 // BRAND-복둥닷컴 ③(docs/design/domain-bokdoong.md): 로그인 자료를 다루는 서버 함수는 앱의 새 주소(bokdoong.com)를 받고, 블로그·공유 주소는

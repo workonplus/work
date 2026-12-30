@@ -47,7 +47,7 @@ export function memoRowHtml(m, {titleOf = x => x.target_title || '', exists = ()
   const main = link.open
     ? `<button type="button" class="ghost nh-open memo-line-open" data-memo-open="${esc(m.id)}">${inner}</button>`
     : `<div class="nh-open memo-line-open" aria-disabled="true">${inner}</div>`;
-  const more = locked ? '' : `<button type="button" class="icon-btn basket-row-more nh-more" data-memo-more="${esc(m.id)}" aria-haspopup="true" aria-expanded="false" aria-label="메모 메뉴">${MORE}</button>`;
+  const more = locked ? '' : `<button type="button" class="icon-btn basket-row-more nh-more" data-memo-more="${esc(m.id)}" aria-haspopup="true" aria-expanded="false" aria-label="댓글 메뉴">${MORE}</button>`;
   return `<div class="${cls}" data-memo-line="${esc(m.id)}"${color ? ' data-memo-pen' : ''}${lockHere}>${main}${more}</div>`;
 }
 
@@ -60,7 +60,7 @@ export function bindMemoLines(root, {openLine, exists = () => undefined} = {}) {
     const m = memoOf(row?.dataset?.memoLine);
     if (!m) return;
     const items = withMemoTies(memoMenuItems({open: !!memoLink(m, exists).open, edit: !memoState().legacy}), m);
-    openRowMenu(trigger, {key: `memo:${m.id}`, label: '메모', items, at, row, run: id => {
+    openRowMenu(trigger, {key: `memo:${m.id}`, label: '댓글', items, at, row, run: id => {
       const now = memoOf(m.id); if (!now) return;
       if (id === 'open') openLine?.(now.id);
       else if (id === 'edit') void edit(now, trigger);

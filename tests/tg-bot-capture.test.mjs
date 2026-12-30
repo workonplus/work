@@ -62,7 +62,7 @@ test('링크: 뒤에 쓴 글은 메모로만 붙고, 이미 있으면 새로 만
   const ctx = fakeCtx({ tgb_reading_add: { ok: true, data: { id: 'r1', version: 'v1', created: false, title: '', site: 'news.example.com', memo_added: true } } });
   const reply = await A['capture.link'](ctx, { input: typed('http://news.example.com/a/1 노트 삭제\n할일 내일 전화하기') });
   assert.deepEqual(ctx.calls, [{ name: 'tgb_reading_add', args: { url: 'https://news.example.com/a/1', memo: '노트 삭제\n할일 내일 전화하기' } }]);
-  assert.match(reply.text, /이미 저장한 글에 있어요 · news\.example\.com · 메모는 붙였어요/);
+  assert.match(reply.text, /이미 저장한 글에 있어요 · news\.example\.com · 댓글은 붙였어요/);
 });
 
 test('링크: 안쪽 주소·숫자 주소·사용자 정보·포트는 거절하고 도구를 부르지 않는다', async () => {
@@ -120,7 +120,7 @@ test('전달한 글: 고르기 전에는 저장 0건, 단추에는 글이 없고
   const reply = await A['capture.forward'](ctx, { input: fwd('내일 간담회 자료 부탁드립니다') });
   assert.equal(ctx.calls.length, 0);
   assert.equal(ctx.fileCalls.length, 0);
-  assert.deepEqual(flat(reply).map((b) => b.label), ['조직', '노트', '할 일', '메모', '버리기']);
+  assert.deepEqual(flat(reply).map((b) => b.label), ['조직', '노트', '할 일', '잊지 말기', '버리기']);
   for (const b of flat(reply)) {
     assert.equal(b.action, 'capture.pick');
     assert.deepEqual(Object.keys(b.data).sort(), ['b', 'to']);
@@ -185,10 +185,10 @@ test('전달한 글: 답장으로 가리킨 글·인용은 읽지 않는다(직�
   assert.ok(!/replyTo\s*[.?]|\.quote\b/.test(src.replace(/\/\/.*$/gm, '')), 'capture는 답장 대상 글을 읽지 않는다');
 });
 
-test('전달한 글: 단추 [메모]·[버리기] — core가 넘겨 준 묶음으로 한 건, 버리기는 0건', async () => {
+test('전달한 글: 단추 [잊지 말기]·[버리기] — core가 넘겨 준 묶음으로 한 건, 버리기는 0건', async () => {
   const ctx = fakeCtx();
   const reply = await A['capture.forward'](ctx, { inputs: [fwd('하나'), fwd('둘', '')] });
-  const memo = await A['capture.pick'](ctx, press(reply, '메모'));
+  const memo = await A['capture.pick'](ctx, press(reply, '잊지 말기'));
   assert.deepEqual(writes(ctx).map((c) => c.name), ['web2_update_create']);
   assert.match(writes(ctx)[0].args.body, /^\[전달\] 가상이름 · 12\/24 09:35\n하나\n\n\[전달\] 이름 숨김 · 12\/24 09:35\n둘$/);
   assert.equal(memo.expect, null);
@@ -340,11 +340,11 @@ test('전달한 글 → 저장한 글: 링크가 있으면 맨 앞 단추·낱�
   const ctx = fakeCtx();
   const reply = await A['capture.forward'](ctx, { input: post('가상 기사 제목\nhttps://news.example.com/a/1', ['https://news.example.com/a/1']) });
   assert.equal(ctx.calls.length, 0, '고르기 전에는 저장하지 않는다');
-  assert.deepEqual(labels(reply), [['저장한 글', '조직', '노트'], ['할 일', '메모', '버리기']]);
-  assert.match(reply.text, /낱말로 답해도 돼요: 저장한 글 · 조직 · 노트 · 할 일 · 메모 · 버리기$/);
+  assert.deepEqual(labels(reply), [['저장한 글', '조직', '노트'], ['할 일', '잊지 말기', '버리기']]);
+  assert.match(reply.text, /낱말로 답해도 돼요: 저장한 글 · 조직 · 노트 · 할 일 · 잊지 말기 · 버리기$/);
   for (const b of flat(reply)) { assert.deepEqual(Object.keys(b.data).sort(), ['b', 'to']); assert.doesNotMatch(JSON.stringify(b.data), /example/); }
   const plain = await A['capture.forward'](ctx, { input: fwd('링크 없는 글') });
-  assert.deepEqual(labels(plain), [['조직', '노트', '할 일'], ['메모', '버리기']]);
+  assert.deepEqual(labels(plain), [['조직', '노트', '할 일'], ['잊지 말기', '버리기']]);
   assert.doesNotMatch(plain.text, /저장한 글/);
   // 저장할 수 없는 주소(안쪽 주소)만 있으면 링크가 없는 것과 같다.
   const inner = await A['capture.forward'](ctx, { input: post('안쪽', ['https://10.0.0.5/a', 'https://db.internal/a', 'https://u:p@news.example.com/a', 'javascript:alert(1)']) });

@@ -51,6 +51,29 @@ test('일부만 거절되면 그것만 제자리로, [다시 시도]는 같은 �
   await until(() => b.server.length === 3); b.server[2].ok(); await writesSettled(); assert.equal(b.shown.get('b'), 7);
 });
 
+// 새로고침·앱 닫기: 그 신호(pagehide)에 차례를 기다리던 일을 보낸다. 줄이 겹치는 일은 순서가 뒤집힐 수 있어 그대로 기다린다.
+const leaving = [], listen = globalThis.addEventListener;
+async function withLeave(run) {
+  globalThis.addEventListener = (type, fn) => { if (type === 'pagehide') leaving.push(fn); };
+  try { await run(() => { for (const fn of leaving) fn(); }); } finally { globalThis.addEventListener = listen; leaving.length = 0; }
+}
+test('화면을 떠나면 차례를 기다리던 다른 줄도 곧바로 보내고, 그 뒤 누른 것은 앞엣것이 모두 끝난 다음에 간다', () => withLeave(async leave => {
+  const b = board({a: 1, b: 1, c: 1}), one = b.move({a: 2}), two = b.move({b: 2});
+  await tick(); assert.equal(b.server.length, 1);
+  leave(); await tick(); assert.equal(b.server.length, 2);
+  const three = b.move({c: 2}); b.server[1].ok(); await two; await tick();
+  assert.equal(b.server.length, 2, '먼저 누른 a가 아직 가는 중');
+  b.server[0].ok(); await until(() => b.server.length === 3); b.server[2].ok(); await one; await three;
+  assert.deepEqual([...b.shown], [['a', 2], ['b', 2], ['c', 2]]);
+}));
+
+test('화면을 떠나도 같은 줄을 두 번 옮긴 것은 차례를 건너뛰지 않는다', () => withLeave(async leave => {
+  const b = board({a: 1, b: 1}), one = b.move({b: 2}), two = b.move({a: 2}), back = b.move({a: 1});
+  await tick(); leave(); await tick(); assert.equal(b.server.length, 1);
+  b.server[0].ok(); await until(() => b.server.length === 2); b.server[1].ok(); await until(() => b.server.length === 3); b.server[2].ok();
+  await Promise.all([one, two, back]); assert.equal(b.shown.get('a'), 1);
+}));
+
 // 업무 자료 표 흉내: 폴더 줄 PATCH, 자료 연결 줄 POST·PATCH·DELETE.
 function library({deny = () => false} = {}) {
   const items = [{document_id: 'd1', folder_id: 'f1'}], folders = [{id: 'f1', parent_id: null, sort_order: 1024}, {id: 'f2', parent_id: null, sort_order: 2048}], real = new Map([['d1', 'f1']]), calls = [];

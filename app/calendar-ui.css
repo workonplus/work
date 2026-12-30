@@ -49,7 +49,7 @@
 .cmv-event-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .kptu-day-more{pointer-events:auto;align-self:start;width:auto;min-width:0;height:var(--cmv-more-height,44px);box-sizing:border-box;display:flex;align-items:flex-start;line-height:var(--cmv-more-line-height,18px);border:0;background:transparent;color:var(--kptu-link);font-size:var(--cmv-more-font-size,clamp(9.5px,.65vw,11px));font-weight:800;text-align:left;padding:0 2px;cursor:pointer;overflow:hidden}
 
-.kptu-day-list{display:grid;gap:5px}
+.kptu-day-list{display:grid;grid-template-columns:minmax(0,1fr);gap:5px} /* 칸 폭 = 창 폭: 안의 한 줄 글(일기·할 일 제목)이 칸을 창 밖으로 밀지 않게(요청 5426) */
 .kptu-day-list .cal-event{display:flex!important;align-items:center;width:100%;min-height:44px;margin:0!important;padding:7px 9px!important;font-size:14px!important;white-space:normal!important;overflow:visible!important;text-overflow:clip!important;border:0;border-radius:var(--kptu-radius-md)!important;text-align:left}
 .kptu-day-list .cmv-day-time{flex:0 0 42px;font-size:12px;font-weight:800;opacity:.9}
 .kptu-day-list .cmv-day-title{font-weight:700}

@@ -61,7 +61,7 @@ test('원문 연결: 있으면 그 화면·그 메모, 없어졌으면 링크만
 
 test('남기기 검사·제목 사본: 빈 글·4000자 넘음 막음, 제목은 한 줄 300자', () => {
   assert.equal(memoDraft('줄\r\n바꿈'), '줄\n바꿈');
-  assert.throws(() => memoDraft('   '), /메모를 써 주세요/);
+  assert.throws(() => memoDraft('   '), /댓글을 써 주세요/);
   assert.throws(() => memoDraft('가'.repeat(4001)), /4000자/);
   assert.equal(memoDraft('가'.repeat(4000)).length, 4000);
   assert.equal(titleCopy('  바다\n\t책  '), '바다 책');
@@ -107,8 +107,8 @@ test('옛 노트 댓글(새 표 적용 전에만 읽음) → 메모 모양, 종�
 });
 
 // MML1(요청 #3961): 메모 모아 보기 줄 ⋯ 메뉴 한 표 — MN 규칙(8줄 안쪽·항목 2개 이상·삭제는 맨 아래, 글자는 menu-words.mjs).
-test('MML1: 메모 줄 메뉴 항목(원문에서 보기 · 메모 수정 · 복사 — 삭제)', () => {
-  assert.deepEqual(memoMenuItems().map(it => it.label), ['원문에서 보기', '메모 수정', '복사', MENU_WORDS.delete]);
+test('MML1: 메모 줄 메뉴 항목(원문에서 보기 · 댓글 수정 · 복사 — 삭제)', () => {
+  assert.deepEqual(memoMenuItems().map(it => it.label), ['원문에서 보기', '댓글 수정', '복사', MENU_WORDS.delete]);
   assert.equal(memoMenuItems().at(-1).last, true);
   assert.deepEqual(memoMenuItems({open: false}).map(it => it.id), ['edit', 'copy', 'delete']); // 원문이 없어진 메모
   assert.deepEqual(memoMenuItems({edit: false}).map(it => it.id), ['open', 'copy', 'delete']); // 옛 댓글 표로 읽는 동안

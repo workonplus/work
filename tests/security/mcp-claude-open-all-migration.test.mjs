@@ -47,7 +47,7 @@ test('edge ext tools = db ext tools: names, argument keys, log check and gate li
   assert.match(fnBody('public.app_mcp_write'), /when 'web2_record_get' then array\['kind', 'id', 'day', 'page', 'ledger_id'\]/);
   const inList = (text) => [...text.matchAll(/'(web2_[a-z_]+)'/g)].map((m) => m[1]);
   const logCheck = /app_mcp_write_log_tool_check check \(tool in \(([^)]*)\)\)/.exec(code)[1];
-  for (const t of WRITE_TOOLS.filter((x) => !x.cloth)) assert.ok(inList(logCheck).includes(t.dbName), t.name);
+  for (const t of WRITE_TOOLS.filter((x) => !x.cloth && !x.report)) assert.ok(inList(logCheck).includes(t.dbName), t.name);
   assert.match(fnBody('private.app_mcp_write_gate'), /p_tool = any \(private\.app_mcp_write_ext_tools\(\)\)/);
   // 원장 ID 모양은 입구·DB가 같다.
   assert.equal(TOOLS.find((t) => t.name === 'ledger_get').inputSchema.properties.ledger_id.pattern, '^[A-Z]{2,6}-\\d{1,6}$');

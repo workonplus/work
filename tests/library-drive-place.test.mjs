@@ -50,8 +50,8 @@ test('드라이브 읽기 주소는 폴더 이름·부모만 묻는다(내용 �
   assert.equal(metaUrl(LIB), 'https://www.googleapis.com/drive/v3/files/libraryFolder0001?fields=id,name,parents,trashed,mimeType&supportsAllDrives=true');
 });
 
-test('② 새 사용자 맨 위 폴더 이름은 WORK ON+ — 노조·팀 이름이 박힌 맨 위 폴더 이름이 남지 않음', () => {
-  assert.equal(ROOT_FOLDER_NAME, 'WORK ON+');
+test('② 새 사용자 맨 위 폴더 이름은 복둥닷컴 — 노조·팀 이름이 박힌 맨 위 폴더 이름이 남지 않음', () => {
+  assert.equal(ROOT_FOLDER_NAME, '복둥닷컴');
   for (const fn of ['library-files', 'workspace-drive', 'meeting-files', 'meeting-transcribe']) {
     const src = readFileSync(new URL(`../supabase/functions/${fn}/index.ts`, import.meta.url), 'utf8');
     assert.ok(!src.includes('공공기관사업팀 Workspace'), fn);

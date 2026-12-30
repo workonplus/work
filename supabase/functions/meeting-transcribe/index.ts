@@ -58,6 +58,7 @@ import { gatherIntoNewRoot } from '../_shared/gather-folders.mjs'; // S70-29: �
 import { PlaceFail, meetingRecordingFolder } from '../_shared/meeting-drive-place.mjs';
 import { AI_REASONING_TOKEN_HEADROOM, AI_TONE_RULE, DEFAULT_AI_MODEL, withReasoning } from '../_shared/ai-model.ts';
 import { outputText } from '../_shared/openai-responses.ts';
+import { guessChargedUsage } from '../_shared/ai-prices.mjs';
 import { FCM_SECRET_NAME, makeFcmSender, readFcmConfig } from '../_shared/fcm-send.ts';
 import { DRAFT_INPUT_CHARS, cut, meetingDraftDeveloper, meetingDraftPrompt, meetingDraftRequest, normalizeDraft, ownerRole, partsText } from '../_shared/meeting-draft-prompt.mjs';
 import { readOwnerOrg } from '../_shared/owner-role.mjs'; // S67-51: AI가 부르는 말에 맡긴 사람 프로필 소속도
@@ -1256,17 +1257,20 @@ async function serverDraft(job: Job, transcript: string, stage: { kind: '' | 'pa
   const meeting = { title: '회의', meeting_at: job.created_at, location: null, attendee_count: null };
   const prompt = meetingDraftPrompt({ meeting, names, projectContext: null, materialText: '', transcript: cut(transcript, DRAFT_INPUT_CHARS), stage });
   const body = meetingDraftRequest({ model: set.default_model || DEFAULT_AI_MODEL, maxOutput: set.max_output_tokens, headroom: AI_REASONING_TOKEN_HEADROOM, developer: meetingDraftDeveloper(AI_TONE_RULE, role), prompt });
-  let d;
+  let d, answered = false;
   try {
     const r = await fetch('https://api.openai.com/v1/responses', {
       method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
       body: JSON.stringify(withReasoning(body)), signal: AbortSignal.timeout(300000),
     });
-    d = await r.json().catch(() => null);
+    answered = r.ok;
+    d = await r.json();
     if (!r.ok || !d) { console.warn('meeting-transcribe: draft request', stage.kind || 'one', r.status); throw new Fail('draft_failed'); }
   } catch (e) {
     const late = e instanceof DOMException && e.name === 'TimeoutError';
     if (!(e instanceof Fail)) console.warn('meeting-transcribe: draft request', stage.kind || 'one', late ? 'timeout' : 'error');
+    // 답을 받지 못했지만(시간 초과·답 읽기 실패) OpenAI가 썼을 수 있는 호출도 추정으로 센다.
+    if (late || answered) await addAiRequest(admin, { workspaceId: job.workspace_id, userId: job.created_by, day: today.day, row: today.row, usage: guessChargedUsage(body), feature: AI_FEATURE, model: set.default_model || DEFAULT_AI_MODEL });
     // 시간 초과는 따로(draft_timeout): '요약이 오래 걸려 멈췄어요'. 그 밖은 draft_failed.
     throw e instanceof Fail ? e : new Fail(late ? 'draft_timeout' : 'draft_failed');
   }

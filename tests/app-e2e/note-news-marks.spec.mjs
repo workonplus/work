@@ -98,10 +98,10 @@ const navRow = (page, id, width) => page.locator(`${width < 600 ? '#noteRows' : 
 const box = page => page.locator('#basketView [data-nnm]');
 // NOTE-밑줄탭(2026-11-30 사용자 "밑줄도 메모처럼 따로 탭을 만들어 주는 게 어때요? 그리고 폴더에서는 밑줄이랑 메모를 빼는 거죠"):
 // 밑줄 목록은 노트 보기 [밑줄](폴더 아래 '밑줄' 줄은 없음). 줄 모양·메뉴·누르면 원문 그 자리는 그대로("밑줄은 지금이 좋아 유지").
-const hlView = async (page, width) => press(page, await marksTab(page, 'highlight'), width); // MENU125b: [밑줄·메모] 칸 안 [밑줄]
+const hlView = async (page, width) => press(page, await marksTab(page, 'highlight'), width); // MENU125b: [밑줄·댓글] 칸 안 [밑줄]
 
 for (const width of [412, 880, 1280]) {
-  test(`${width}: 폴더 아래는 저장한 글·휴지통만(밑줄·메모 줄 없음) · 보기 [밑줄] = 밑줄 목록(출처 칩·⋯ 메뉴에 원문에서 보기) · 내 작업공간 자료만 읽음`, async ({ page }) => {
+  test(`${width}: 폴더 아래는 저장한 글·휴지통만(밑줄·댓글 줄 없음) · 보기 [밑줄] = 밑줄 목록(출처 칩·⋯ 메뉴에 원문에서 보기) · 내 작업공간 자료만 읽음`, async ({ page }) => {
     const { s, errors, ws } = await fixture(page, width);
     const list = width < 600 ? page.locator('#noteRows') : page.locator('[data-nx-tree]');
     // 폰: 폴더 상자 안 얇은 구분 줄(글자 없음) 뒤 '저장한 글'. 폴드·PC 왼쪽 나무: 따로 선 상자(저장한 글·휴지통). 'News에서' 글자 없음.
@@ -138,7 +138,7 @@ for (const width of [412, 880, 1280]) {
     await expect(b.locator('.nh-row').first().locator('.nh-src')).toHaveText('읽을 거리');
     await press(page, b.locator('.nh-row').first().locator('[data-nh-more]'), width);
     const menu = page.locator('#hlMarkMenu');
-    await expect(menu.locator('button')).toHaveText(['메모 수정', '원문에서 보기', '노트로 이어 쓰기', '연결하기', '복사', '삭제']);
+    await expect(menu.locator('button')).toHaveText(['댓글 수정', '원문에서 보기', '노트로 이어 쓰기', '연결하기', '복사', '삭제']);
     if (SHOTS) await page.screenshot({ path: SHOTS + `${width}-2-highlights-menu.png` });
     await page.keyboard.press('Escape');
     // [노트] 칸 [폴더]로 돌아가면 밑줄 목록은 사라진다.
@@ -267,7 +267,7 @@ for (const width of [412, 880, 1280]) {
     expect(await page.evaluate(() => window.KPTURouter.current)).toBe('basket');
     // 노트 안 밑줄을 누르면 밑줄 메뉴(요청 4325: 모든 밑줄에 [노트로 이어 쓰기]·[연결하기]).
     await read.locator(`mark.hl-mark[data-hl-id="${HL3}"]`).click();
-    await expect(page.locator('#hlMarkMenu button')).toHaveText(['메모 달기', '노트로 이어 쓰기', '연결하기', '복사', '삭제']);
+    await expect(page.locator('#hlMarkMenu button')).toHaveText(['댓글 달기', '노트로 이어 쓰기', '연결하기', '복사', '삭제']);
     await page.keyboard.press('Escape');
     // 본문에서 글을 골라 형광펜 노랑(V89-HL2: [밑줄 저장]은 없앰) → 서버에 note 종류·노트 id·제목, 노란 칠.
     await pickInNote(page, '가상');

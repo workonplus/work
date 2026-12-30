@@ -43,7 +43,7 @@ function ensureBar() {
   bar.setAttribute('role', 'toolbar');
   bar.setAttribute('aria-label', '선택한 글');
   bar.hidden = true;
-  bar.innerHTML = `<span class="hl-dots" role="group" aria-label="형광펜 색">${dotsHtml()}</span><button type="button" class="ghost hl-bar-act" data-hl-bar="memo">메모</button><button type="button" class="icon-btn hl-bar-act" data-hl-bar="more" data-ctx="off" aria-label="선택한 글 메뉴" aria-haspopup="true" aria-expanded="false"><span class="more-dots" aria-hidden="true">⋯</span></button><div class="hl-bar-more" role="group" aria-label="선택한 글 메뉴" hidden>${actHtml('copy', '복사')}${actHtml('share', '공유')}${actHtml('note', '노트로')}${actHtml('erase', '삭제')}</div>`;
+  bar.innerHTML = `<span class="hl-dots" role="group" aria-label="형광펜 색">${dotsHtml()}</span><button type="button" class="ghost hl-bar-act" data-hl-bar="memo">댓글</button><button type="button" class="icon-btn hl-bar-act" data-hl-bar="more" data-ctx="off" aria-label="선택한 글 메뉴" aria-haspopup="true" aria-expanded="false"><span class="more-dots" aria-hidden="true">⋯</span></button><div class="hl-bar-more" role="group" aria-label="선택한 글 메뉴" hidden>${actHtml('copy', '복사')}${actHtml('share', '공유')}${actHtml('note', '노트로')}${actHtml('erase', '삭제')}</div>`;
   // 줄을 누를 때 PC는 고른 글이 풀리지 않게(폰은 풀려도 받아 둔 글로 실행). 빈 곳을 잡고 끌 때도 고른 글이 풀리지 않게 mousedown은 늘 막는다.
   bar.addEventListener('pointerdown', e => { pressAt = Date.now(); if (e.target.closest('button')) e.preventDefault(); });
   bar.addEventListener('mousedown', e => { pressAt = Date.now(); e.preventDefault(); });
@@ -266,7 +266,7 @@ export function selectBarActs(zoneEl) {
   const z = zoneEl ? zoneOf(zoneEl)?.z : picked?.z;
   if (!z) return [];
   // [형광펜](S70-16)은 칠할 수 있는 글 칸에서만, 마지막에 쓴 색으로(색 고르기·지우기는 막대에서).
-  return [z.marks && {id: 'mark', label: '형광펜'}, z.marks?.memo && {id: 'memo', label: '메모'}, z.onNote && {id: 'note', label: '노트로'},
+  return [z.marks && {id: 'mark', label: '형광펜'}, z.marks?.memo && {id: 'memo', label: '댓글'}, z.onNote && {id: 'note', label: '노트로'},
     {id: 'copy', label: '복사'}, canShare() && {id: 'share', label: '공유'}].filter(Boolean);
 }
 export async function runSelectBarAct(kind, anchor = null) {

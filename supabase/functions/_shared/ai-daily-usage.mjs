@@ -7,6 +7,7 @@
 // - Node 시험·Deno 배포 양쪽에서 읽으므로 .mjs로 둔다(ai-prices.mjs와 같은 방식).
 // - S70-55 I-3: 토큰을 더하는 두 길(recordAiDailyUsage·addAiRequest usage)은 기능 키(feature)를 받아 기능별 표(app_ai_usage_events)에도
 //   1행을 넣는다(_shared/ai-features.mjs). 하루 행 기록과 따로 시도하고, 어느 쪽 실패도 본 작업을 막지 않는다.
+import { billedUsage, guessChargedUsage } from './ai-prices.mjs';
 import { insertWithClient, recordAiUsageEvent } from './ai-features.mjs';
 
 /** @param {unknown} v */
@@ -52,19 +53,19 @@ export async function readTodayAiUsage(admin, { workspaceId, userId, nowMs = Dat
  * @returns {Promise<'recorded'|'failed'>}
  */
 export async function addAiRequest(admin, { workspaceId, userId, day, row, usage, feature, model, nowMs = Date.now(), log = console.warn }) {
+  const u = billedUsage({ usage }, model);
   if (usage && typeof usage === 'object') {
     await recordAiUsageEvent(insertWithClient(admin), {
-      workspaceId, day, feature, model, calls: 1, input: tok(usage.input_tokens), output: tok(usage.output_tokens),
+      workspaceId, day, feature, model, calls: 1, input: u.input, output: u.output,
     }, log);
   }
   try {
-    const u = usage && typeof usage === 'object' ? usage : {};
     const { error } = await admin.from('app_ai_daily_usage').upsert({
       workspace_id: workspaceId, user_id: userId, day,
       requests: tok(row?.requests) + 1,
       advanced_requests: tok(row?.advanced_requests),
-      input_tokens: tok(row?.input_tokens) + tok(u.input_tokens),
-      output_tokens: tok(row?.output_tokens) + tok(u.output_tokens),
+      input_tokens: tok(row?.input_tokens) + u.input,
+      output_tokens: tok(row?.output_tokens) + u.output,
       updated_at: new Date(nowMs).toISOString(),
     }, { onConflict: 'workspace_id,user_id,day' });
     return error ? 'failed' : 'recorded';
@@ -73,17 +74,19 @@ export async function addAiRequest(admin, { workspaceId, userId, day, row, usage
 
 // 요청 하나 동안 부른 AI 횟수·토큰을 모은다. raw는 OpenAI Responses 응답(usage.input_tokens·output_tokens).
 // 모델 이름은 응답의 model(실제로 쓴 모델) — 마지막 호출 값. 숫자·이름만 모은다.
-/** @returns {{ add: (raw: unknown) => void, readonly calls: number, readonly input: number, readonly output: number, readonly model: string }} */
+// addCharged: 답을 받지 못한 호출(시간 초과·답 읽기 실패)의 추정 토큰. body는 보낸 요청 몸통(글은 길이만 센다).
+/** @returns {{ add: (raw: unknown) => void, addCharged: (body: any) => void, readonly calls: number, readonly input: number, readonly output: number, readonly model: string }} */
 export function createAiUsageMeter() {
   const m = { calls: 0, input: 0, output: 0, model: '' };
   return {
     add(raw) {
-      const u = raw && typeof raw === 'object' && raw.usage && typeof raw.usage === 'object' ? raw.usage : {};
+      const u = billedUsage(raw);
       m.calls += 1;
-      m.input += tok(u.input_tokens);
-      m.output += tok(u.output_tokens);
+      m.input += u.input;
+      m.output += u.output;
       if (raw && typeof raw === 'object' && typeof raw.model === 'string') m.model = raw.model;
     },
+    addCharged(body) { this.add({ usage: guessChargedUsage(body), model: body?.model }); },
     get calls() { return m.calls; },
     get input() { return m.input; },
     get output() { return m.output; },

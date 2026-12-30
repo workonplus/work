@@ -77,7 +77,7 @@ test('목록 머리 폰 390: 화면 이름은 앱 머리 줄 한 번(머리 줄 
 test('보기 탭: 안 읽은 글이 없으면 숫자 0 없이 [안 읽음]', async ({ page }) => {
   test.setTimeout(60000);
   const { errors } = await open(page, 1280, { unread: false });
-  await expect(page.locator('#readingView .rd-switch [data-filter-value]')).toHaveText(['전체', '안 읽음'] /* RTB2: 밑줄·메모는 [읽기] 아래 막대 */);
+  await expect(page.locator('#readingView .rd-switch [data-filter-value]')).toHaveText(['전체', '안 읽음'] /* RTB2: 밑줄·댓글은 [읽기] 아래 막대 */);
   expect(errors).toEqual([]);
 });
 

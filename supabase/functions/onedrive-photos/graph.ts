@@ -1,5 +1,5 @@
 // S69-42: 사진 휴지통 이름(지금·옛)은 서버 공용 표 한 곳.
-import { FOLDER_NAMES } from "../_shared/brand-folders.mjs";
+import { FOLDER_NAMES, knownFolderNames } from "../_shared/brand-folders.mjs";
 // Microsoft Graph 도우미. 요청 범위는 Files.ReadWrite + offline_access + User.Read 뿐이다(2026-10-27 결정: 사진 지우기).
 // 전체 범위(.All)·앱 폴더·선택 범위는 요청도 허용도 하지 않는다(scopeAllowed).
 export const SCOPE = "Files.ReadWrite offline_access User.Read";
@@ -43,11 +43,14 @@ export const NOJO_TRASH_NAME = ".노조+ 휴지통";
 export const OLD_TRASH_NAME = ".Web2 휴지통";
 /** 옛 휴지통 이름(찾기·바꾸기 대상). */
 export const TRASH_OLD_NAMES: readonly string[] = FOLDER_NAMES.photo_trash.olds;
-if (TRASH_NAME !== ".WORK ON+ 휴지통" || !TRASH_OLD_NAMES.includes(NOJO_TRASH_NAME) || !TRASH_OLD_NAMES.includes(OLD_TRASH_NAME)) {
+/** 요청 #5424: 같은 휴지통으로 알아보는 이름 전부(지금·옛 이름 + 앞으로 쓸 이름). 지금 이름이 맨 앞. 알아보기만 하고, 바꾸는 것은 TRASH_OLD_NAMES뿐이다. */
+export const TRASH_KNOWN_NAMES: readonly string[] = [TRASH_NAME, ...knownFolderNames("photo_trash").filter((n: string) => n !== TRASH_NAME)];
+// 이름 모양(점으로 시작·' 휴지통'으로 끝남)과 옛 이름 둘이 그대로인지만 본다. 앱 이름 글자는 brand-folders.mjs가 정한다(여기에 다시 적지 않는다).
+if (!/^\..+ 휴지통$/.test(TRASH_NAME) || !TRASH_OLD_NAMES.includes(NOJO_TRASH_NAME) || !TRASH_OLD_NAMES.includes(OLD_TRASH_NAME) || TRASH_OLD_NAMES.includes(TRASH_NAME)) {
   throw new Error("photo trash folder names drifted");
 }
-/** 휴지통 폴더 이름인가(지금·옛 이름). */
-export const isTrashName = (name: string) => [TRASH_NAME, ...TRASH_OLD_NAMES].includes(name.normalize("NFC"));
+/** 휴지통 폴더 이름인가(지금·옛 이름·앞으로 쓸 이름). */
+export const isTrashName = (name: string) => TRASH_KNOWN_NAMES.includes(name.normalize("NFC"));
 export const TRASH_DAYS = 30;
 export const TRASH_PURGE_STEP = 20;
 export const TRASH_LIST_MAX = 2000;

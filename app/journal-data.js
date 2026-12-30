@@ -679,7 +679,7 @@ export function dayCard(materials, day, {kinds = null, tree = null} = {}) {
     part('orgs', word('조직 소식'), () => (basket || shownItems(materials, 'orgUpdates')) ? sectioned(orgNewsOn({basket, orgUpdates:shownItems(materials, 'orgUpdates')}, day, {open:true, unsorted:false})) : {}),
   ];
   // 기타 메모: 화면에는 그리지 않고 오늘 한 줄 AI 초안 재료(journal-draft-model.mjs draftMaterial)로만 쓴다.
-  const memos = part('memos', '기타 메모', () => ({items:journalMemoItemsOn(basket, day)}));
+  const memos = part('memos', '잊지 말기', () => ({items:journalMemoItemsOn(basket, day)}));
   return {tasks, events, report, memos};
 }
 // 할 일 / 한 일 with nothing: the line under the empty column says when the reason is the reads' range, not the day.

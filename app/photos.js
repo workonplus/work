@@ -6,7 +6,7 @@ import {nearOptions} from './photo-queue.mjs'; // 사진 미리 받기 여유 �
 //   거르기·칸 수는 서버 view_prefs.photo_view(사용자 결정 6, 일기 칸 수와 따로). 칸 수는 폰 3~6·PC 5~12.
 // - [사진]: 최신순 격자 120장씩(library cursor) + 날짜 머리줄. 오른쪽 끝 얇은 막대(months)를 끌면 달 말풍선 '2026.09', 놓으면 그 달로.
 // - [달력]: 날마다 대표 사진·장수(days). 칸을 누르면 [사진]의 그날부터.
-// - [휴지통](사용자 결정 1): 앱에서 지운 사진('.WORK ON+ 휴지통' 폴더, 옛 이름 '.노조+ 휴지통'·'.Web2 휴지통'은 서버가 쓸 때 바꿈). 고르면 [되살리기]·[바로 지우기], 위 줄 [모두 비우기].
+// - [휴지통](사용자 결정 1): 앱에서 지운 사진('.복둥닷컴 휴지통' 폴더, 옛 이름 '.WORK ON+ 휴지통'·'.노조+ 휴지통'·'.Web2 휴지통'은 서버가 쓸 때 바꿈). 고르면 [되살리기]·[바로 지우기], 위 줄 [모두 비우기].
 // - 크게 보기: 일기와 같은 공용 부품 photo-strip.js. 동영상은 ▶로 재생(media-url play, 주소는 메모리에만), [ⓘ] 판 [⤓ 원본 받기](media-url download).
 // - 여러 장 고르기: 길게 누르기(0.5초)로 시작, 고른 뒤 좌우로 끌면 여러 칸(화면 끝 자동 스크롤). 아래 [☆ 별표] [⇪ 공유] [⤓ 받기] [🗑 지우기].
 //   지우기는 묻지 않고 바로 빠지고 [되돌리기] 5초(사용자 결정 7), 그 뒤 한 번에(ids ≤ 50) Web2 휴지통으로.
@@ -96,7 +96,7 @@ import {setFolderOrderLook, photoFolderRows, photoFolderTrail, photoSubfolders, 
 import {notify, askConfirm} from './small-notice.js';
 import {askChoice} from './ask-pick.js';
 import {quickAct, freshRead} from './quick-act.js';
-import {createPhotoMoves} from './photo-moves.js'; // 여러 장 옮기기·폴더 삭제·구글 드라이브 폴더 쓰기
+import {createPhotoMoves, odFolderPhotos, gdFolderPhotos} from './photo-moves.js'; // 여러 장 옮기기·폴더 삭제·구글 드라이브 폴더 쓰기 · 폴더 사진 읽기
 import {viewPrefs, validValue} from './view-prefs.js';
 import {registerScreenFind, toolsBox, finderOf, screenFind, refreshScreenFind} from './screen-find.js';
 import {readDeviceSources, deviceSourcesPref} from './photo-sources-device.js';
@@ -178,7 +178,9 @@ const headReveal = createScreenHeadReveal('photos', {picking:() => select.active
 // 요청 4203번(검증 12/18): 접은 폴드(344)·좁은 폰에서는 묶어 보기 단추까지 한 줄에 서면 화면 이름과 고르기 상자가 한 글자만 남는다.
 // 단추가 가장 많은 [사진] 보기에서만 덜 쓰는 둘(순서·가져올 곳)을 ⋯ 메뉴 줄로 넣는다 — 보이기는 paintTools 한 곳이 정하고, 폭은 photos.css 같은 이름 규칙과 같은 값.
 const TIGHT = window.matchMedia('(max-width:380px)');
-const tucked = () => TIGHT.matches && tab === 'all';
+// 요청 5426: 380보다 넓은 폰도 출처가 셋이거나 거르기 이름이 길거나 글꼴이 넓으면 한 줄에 안 들어간다 — 그때도 같은 둘을 ⋯ 안으로(fitHead가 폭을 재어 정한다).
+let headOver = false;
+const tucked = () => (TIGHT.matches || headOver) && tab === 'all';
 let srcMenu = null, headMenu = null; // 가져올 곳·⋯ 메뉴는 아래(다른 작은 메뉴들 뒤)에서 만든다. 그 전 처음 그리기에서는 건너뛴다.
 root.innerHTML = `<div class="photos-sel kptu-selbar" data-photos-sel role="toolbar" aria-label="선택한 사진" hidden>${sbCloseHtml('data-photos-sel-off', '선택 끝내기')}<span class="kptu-sb-count" data-photos-sel-count>0개 선택됨</span>${sbAllHtml({attrs: 'data-photos-sel-all'})}</div><div class="photos-sel kptu-selbar" data-photos-fsel role="toolbar" aria-label="선택한 폴더" hidden>${sbCloseHtml('data-photos-fsel-off', '선택 끝내기')}<span class="kptu-sb-count" data-photos-fsel-count>0개 선택됨</span></div><form class="photos-name" data-photos-name hidden><input type="text" data-photos-name-input autocomplete="off" enterkeyhint="done" maxlength="200"><button type="submit" class="mini" data-photos-name-ok>만들기</button><button type="button" class="mini photos-name-x" data-photos-name-cancel aria-label="닫기">×</button></form><p class="photos-note" data-photos-note role="status"></p><div class="photos-od" data-photos-od></div><div class="photos-body" data-photos-body></div><div class="photos-rail" data-photos-rail role="slider" tabindex="0" aria-label="달 빠른 이동" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-valuetext="" hidden><span class="photos-rail-thumb" data-photos-rail-thumb></span><span class="photos-rail-mark" data-photos-rail-mark aria-hidden="true" hidden></span><span class="photos-rail-bubble" data-photos-rail-bubble aria-hidden="true" hidden></span></div><div class="photos-act kptu-actbar kptu-actbar-icon" data-photos-act role="group" aria-label="선택한 사진" hidden>${photoActButtons(['personMove', 'personNot'], id => `data-photos-act-${id.toLowerCase()}`)}${photoActButtons(PHOTO_MENUS.selectBar, id => `data-photos-act-${id}`)}</div><div class="photos-act kptu-actbar" data-photos-fact role="group" aria-label="선택한 폴더" hidden><button type="button" class="kptu-act" data-photos-fact-enter>들어가기</button><button type="button" class="kptu-act" data-photos-fact-move>${actInner(ACT_ICON.move,'옮기기')}</button><button type="button" class="kptu-act" data-photos-fact-sw>끄기</button><button type="button" class="kptu-act" data-photos-fact-more aria-label="폴더 메뉴">${actInner(ACT_ICON.more,'메뉴')}</button></div><div class="photos-act kptu-actbar kptu-actbar-icon" data-photos-trash-act role="group" aria-label="선택한 휴지통 사진" hidden><button type="button" class="kptu-act" data-photos-restore>${actInner(ACT_ICON.restore,'되살리기')}</button><button type="button" class="kptu-act kptu-act-danger" data-photos-purge>${actInner(ACT_ICON.delete,'영구 삭제')}</button></div>`;
 const $ = sel => root.querySelector(sel);
@@ -1437,7 +1439,7 @@ function keepAnchor(fn) {
   railSync(); // 자리를 맞춘 뒤의 '지금 보는 달'로 — 다음 스크롤 이벤트까지 미루면 그사이 손잡이가 딴 달에 가 있다
 }
 // 머리 줄 [↑ 최신으로]: 달·날로 건너뛰어 보는 동안만(맨 위 최신 사진부터 다시).
-function paintNewest() { const b = h$('[data-photos-newest]'); if (b) b.hidden = !(from && tab === 'all' && level === 'day'); }
+function paintNewest() { const b = h$('[data-photos-newest]'); if (b) b.hidden = !(from && tab === 'all' && level === 'day'); fitHead(); }
 // 한 달의 날별 장수·대표 사진(달력·월 칸 대표 사진이 같이 쓴다). 같은 달·거르기·출처는 한 번만 받는다.
 async function monthDays(key, want, r) {
   const u = useSrc(), cacheKey = `${want}:${key}:${u.onedrive ? 'o' : ''}${u.phone ? 'p' : ''}`;
@@ -1676,10 +1678,25 @@ const headMenuEmpty = () => tab === 'calendar' || (tab === PEOPLE_TAB && !people
 function paintTools() {
   h$('[data-photos-filter]').hidden = tab !== 'all' && tab !== 'calendar';
   paintPeopleOption(); paintAlikeOption();
+  h$('[data-photos-head-more]').hidden = headMenuEmpty();
+  paintSize(); paintBurstButton(); paintNewest();
+}
+function paintTuck() {
   h$('[data-photos-sort]').hidden = tab === 'calendar' || tab === 'trash' || tab === PEOPLE_TAB || tucked() || alikeShown();
   h$('[data-photos-src-pick]').hidden = tab === PEOPLE_TAB || tucked(); // [사람]은 폰 사진만이라 가져올 곳을 고르지 않는다
-  h$('[data-photos-head-more]').hidden = headMenuEmpty();
-  paintSrcProblem(); paintNewest(); paintSize(); paintBurstButton();
+  paintSrcProblem();
+}
+// 폰(~599px) 머리 줄에 단추가 다 서는지 잰다: 둘을 꺼내 놓고 줄 끝 [⋯]이 줄 밖으로 나가면 둘을 ⋯ 안으로. 같은 일 안이라 그려지기 전에 정해진다.
+// 줄이 안 보이거나(다른 화면) 찾기 칸을 펼친 동안은 재지 않는다(그때 답을 그대로 둔다).
+const PHONE_HEAD = window.matchMedia('(max-width:599px)');
+function fitHead() {
+  const line = srcBox.closest('.mobile-shell-header'), more = h$('[data-photos-head-more]');
+  if (!PHONE_HEAD.matches || tab !== 'all') headOver = false;
+  else if (!TIGHT.matches && line?.getClientRects().length && !line.classList.contains('sf-open')) {
+    headOver = false; paintTuck();
+    headOver = more.getBoundingClientRect().right > line.getBoundingClientRect().right - parseFloat(getComputedStyle(line).paddingRight) + 1;
+  }
+  paintTuck();
 }
 const SIZE_LABEL = {'-1':['사진 작게(한 줄 칸 늘리기)', '앨범 작게 보기'], '1':['사진 크게(한 줄 칸 줄이기)', '앨범 크게 보기']};
 // 크기 [－][＋]는 ⋯ 메뉴 안(#photosHeadMenu)에만 있다 — 메뉴가 열려 있을 때만 칠한다(열 때 onOpen이 다시 칠함).
@@ -3195,6 +3212,14 @@ function loadFolder(id) {
   })();
   return fLoading;
 }
+// 보던 폴더 사진을 둔 채 뒤에서 다시 읽어 바꾼다(photo-moves.js — 못 옮긴 사진·다른 기기에서 먼저 바뀐 사진). 못 읽으면 보던 것 그대로.
+async function rereadFolder() {
+  const id = fFor, o = owner, token = fToken, want = fItems.length;
+  if (id === null || fLoading) return;
+  const got = await freshRead(() => odFolderPhotos(rt, id, want, sort)).catch(() => null);
+  if (!got || o !== owner || fToken !== token || fFor !== id || fLoading) return;
+  moves.forgot.od(id); fItems = got.list; fNext = got.cursor; fEnded = !got.cursor;
+}
 // PHOTO-폴더스위치(요청함 10/31 11:04, 시안 확정): 폴더 줄 [📁 이름 · (같은 이름이면 위치) | 장수 | 스위치]. 켜짐(색 칠함) = 그 폴더 사진이
 // [사진]·[달력]·앨범·★ 어디에나 보임, 꺼짐(색 없음, 줄 흐림) = 어디에도 안 보임. 이름을 누르면 지금처럼 폴더 안으로. 상태는 서버(app_onedrive_folders.enabled).
 // 스위치는 원드라이브 전체 보기(tree.whole, 서버 새 판)일 때만. 같은 이름 위치 이름은 renderFolders가 places에 둔다.
@@ -3882,9 +3907,9 @@ const moves = createPhotoMoves({rt, body, max:SELECT_MAX, undoMs:UNDO_MS, owner:
   draw:() => { if (tab === 'folders') renderFolders(); else if (tab === 'albums') renderAlbums(); else if (tab === 'all' || tab === 'calendar') render(); },
   resetLists:({keep}) => { if (!keep) { resetList(); aFor = null; } calData.clear(); },
   od:{tree:() => tree, at:() => at, setAt:id => { at = id; }, open:() => tab === 'folders' && gdAt === null && pAt === null, key:() => fFor, items:() => fItems, setItems:list => { fItems = list; },
-    forget:() => { fFor = null; fItems = []; }, loadTree:() => loadTree(true)},
+    forget:() => { fFor = null; fItems = []; }, reread:rereadFolder, loadTree:() => loadTree(true)},
   gd:{levels:gdLevels, opened:gdOpen, tree:() => gdTree(), at:() => gdAt, setAt:id => { gdAt = id; }, wide:() => treeWide(), usable:() => gdUsable(), open:() => tab === 'folders' && gdAt !== null,
-    key:() => gdFFor, items:() => gdFItems, setItems:list => { gdFItems = list; }, forget:() => { gdFFor = null; gdFItems = []; }, targets:() => gdTargets(), load:parent => gdLoadLevel(parent, true),
+    key:() => gdFFor, items:() => gdFItems, setItems:list => { gdFItems = list; }, forget:() => { gdFFor = null; gdFItems = []; }, reread:gdRereadFolder, targets:() => gdTargets(), load:parent => gdLoadLevel(parent, true),
     problem:gdProblemFrom, patch:gdPatch, drop:gdDrop, trashNote:'드라이브 휴지통에서 30일 안에 되살릴 수 있어요', folderOff:() => { gd = {...gd, foldersOn:Math.max(0, gd.foldersOn - 1)}; }}});
 const {movePhotos, gdMovePicked, deleteFolder, gdTrashFolder} = moves;
 function folderClick(b) {
@@ -4070,29 +4095,22 @@ function renderGdFolderNow() {
   syncFolderLayer();
   paintGdFolderGrid();
 }
-// 그 폴더 사진: 켠 폴더 사진 목록(서버 list)에서 그 폴더 것만(300장씩, 20쪽까지).
+// 그 폴더 사진: 켠 폴더 사진 목록(서버 list)에서 그 폴더 것만(읽기는 photo-moves.js gdFolderPhotos).
+async function gdRereadFolder() { // 원드라이브 rereadFolder와 같음
+  const id = gdFFor, o = owner, alive = () => o === owner && gdFFor === id && !gdFLoading;
+  if (id === null || !alive()) return;
+  const got = await freshRead(() => gdFolderPhotos(rt, id, alive)).catch(() => null);
+  if (got && alive()) { moves.forgot.gd(id); gdFItems = got.sort(sortCompare(sort)); }
+}
 function gdLoadFolderPhotos(id) {
   if (gdFFor === id && gdFLoading) return gdFLoading;
   gdFFor = id; gdFItems = []; gdFFailed = '';
   const o = owner, token = {};
   moves.forgot.gd(id);
   gdFLoading = token;
-  const read = async () => { // 옮기는 중이면 다 들어간 뒤에, 읽는 사이 또 옮겼으면 처음부터 다시(freshRead)
-      const out = [];
-      let before = null;
-      for (let guard = 0; guard < 20; guard++) {
-        const page = await gdList(rt, {before, limit:300});
-        if (o !== owner || gdFLoading !== token) return null;
-        const got = (Array.isArray(page?.items) ? page.items : []).map(gdriveToItem).filter(Boolean);
-        out.push(...got.filter(x => x.folder === id));
-        if (page?.more !== true || !got.length) break;
-        before = gdriveBefore(got[got.length - 1]);
-      }
-      return out;
-  };
   const job = (async () => {
     try {
-      const out = await freshRead(read);
+      const out = await freshRead(() => gdFolderPhotos(rt, id, () => o === owner && gdFLoading === token)); // 옮기는 중이면 다 들어간 뒤에, 읽는 사이 또 옮겼으면 처음부터 다시
       if (!out || o !== owner || gdFLoading !== token || gdFFor !== id) return;
       gdFItems = out.sort(sortCompare(sort));
     } catch (error) { if (o === owner && gdFLoading === token) { gdFFailed = gdriveErrorText(error); gdProblemFrom(error); } }
@@ -5080,6 +5098,9 @@ function paintSrcProblem() {
   for (const b of [h$('[data-photos-src-pick]'), h$('[data-photos-head-more]')]) b.toggleAttribute('data-problem', srcProblem && at in b.dataset);
 }
 TIGHT.addEventListener?.('change', () => { if (window.KPTURouter?.current === 'photos') void closeHeadMenus().then(paintTools); });
+// 줄 폭·화면 이름·고르기 상자·찾기 칸의 폭이 정해지거나 바뀌면(화면에 들어올 때 포함) 그리기 전에 다시 잰다. fitHead는 이 칸들의 폭을 바꾸지 않아 되풀이되지 않는다.
+const headSize = new ResizeObserver(() => { if (window.KPTURouter?.current === 'photos') fitHead(); });
+for (const el of [...document.querySelectorAll('#appView > .mobile-shell-header, #appView > .mobile-shell-header > :is([data-mobile-view-name], .mobile-shell-find)'), ...srcBox.querySelectorAll('select')]) headSize.observe(el);
 const nowShown = new WeakMap(); // 머리 줄 [가져올 곳] 아이콘: 같은 글이면 다시 쓰지 않는다
 function paintSources() {
   const pick = h$('[data-photos-src-pick]'); if (!pick) return;
@@ -5090,7 +5111,7 @@ function paintSources() {
     ? shownOn.map(b => `<span class="photos-src-now-ic" data-src="${b.name}"${b.state && b.state !== 'ok' ? ` data-state="${b.state}"` : ''}>${SRC_ICON[b.name]}</span>`).join('')
     : `<span class="photos-src-now-ic" data-state="none">${PHONE_SVG}</span>`;
   const nowEl = pick.querySelector('[data-photos-src-now]'); if (nowShown.get(nowEl) !== nowHtml) { nowEl.innerHTML = nowHtml; nowShown.set(nowEl, nowHtml); }
-  srcProblem = rows.some(b => b.problem || b.state === 'error'); paintSrcProblem();
+  srcProblem = rows.some(b => b.problem || b.state === 'error'); fitHead();
   const t = `가져올 곳: ${shownOn.length ? shownOn.map(b => SRC_NAME[b.name]).join('·') : '없음'}`;
   pick.setAttribute('aria-label', t); pick.title = t;
   srcMenu?.refresh(); if (headMenu?.refresh()) paintSize(); // 열어 둔 메뉴도 같은 값으로

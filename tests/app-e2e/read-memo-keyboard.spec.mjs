@@ -70,7 +70,7 @@ for (const c of cases) {
         await th.locator('[data-cm-save]').click();
         await expect.poll(() => memos.posts.length).toBe(1);
         expect(memos.posts[0]).toMatchObject({ target_type: 'reading', target_id: id, body: '가상 메모 한 줄' });
-        await expect(th.locator('[data-cm-count]')).toHaveText('메모 1');
+        await expect(th.locator('[data-cm-count]')).toHaveText('댓글 1');
         expect(errors).toEqual([]);
       });
     }

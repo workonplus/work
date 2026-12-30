@@ -6,6 +6,7 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import { chooseBasketKind } from './helpers/basket-kind.mjs';
+import { noteViewOpen } from './helpers/note-view.mjs';
 import { noteTrash } from './helpers/note-trash.mjs';
 import { openNoteRowMenu, enterNoteFolder } from './helpers/note-row-menu.mjs';
 
@@ -15,7 +16,7 @@ const U = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const F1 = U(1), PLAIN = U(11), WRITTEN = U(12), WRITTEN_IN = U(13), IN_F = U(14), PLAIN2 = U(15), PARENT = U(16), CHILD = U(17), LINK = U(31);
 const T = { [PLAIN]: '가상 회의 메모', [WRITTEN]: '가상 직접 쓴 글', [WRITTEN_IN]: '가상 폴더에 넣은 글', [IN_F]: '가상 폴더 노트', [PLAIN2]: '가상 장보기', [PARENT]: '가상 상위 노트', [CHILD]: '가상 하위 노트' };
 
-async function open(page, width, { features, light = 'ok', full = 'ok', lightDelay = 0, fullDelay = 0, fullWait = null, failAdd = false, failFolder = false, folders = true, watch = false } = {}) {
+async function open(page, width, { features, light = 'ok', full = 'ok', lightDelay = 0, fullDelay = 0, fullWait = null, failAdd = false, failFolder = false, folders = true, watch = false, boards = [] } = {}) {
   await page.setViewportSize({ width, height: 860 });
   const errors = [], s = { failAdd, failFolder, light, full, adds: [], drops: [], patches: [], lights: 0, fulls: 0 };
   page.on('pageerror', e => errors.push(e.message));
@@ -55,6 +56,8 @@ async function open(page, width, { features, light = 'ok', full = 'ok', lightDel
       const withNote = x => { const n = s.notes.find(y => y.id === x.note_id); return { ...x, note: n ? { title: n.title, raw_text: n.raw_text } : null }; };
       return r.fulfill({ json: s.items.filter(x => !eq('id') || x.id === eq('id')).map(withNote) });
     }
+    if (p === 'app_note_boards' && method === 'GET') return r.fulfill({ json: boards });
+    if (p === 'app_note_board_folders' && method === 'GET') return r.fulfill({ json: [] });
     if (['app_record_links', 'app_note_comments', 'app_news_highlights'].includes(p)) return r.fulfill({ json: [] });
     return r.fallback();
   });
@@ -322,4 +325,22 @@ test('WP1 1280: 저장한 글 목록을 처음 읽는 사이에 줄이 바뀌어
   await page.evaluate(() => window.dispatchEvent(new CustomEvent('kptu:reading-changed', { detail: { kind: 'trash' } })));
   release();
   await expect(savedNum(page, 1280)).toHaveText('2'); await expect(outNum(page, 1280)).toHaveText('3');
+});
+
+// 요청 5426: 같은 폴더의 개수가 노트 [폴더] 목록과 보드에서 달랐다(보드는 하위 노트와 저장한 글에만 두는 글까지 셌다). 세는 기준은 note-subnote-model.mjs folderNotes 한 곳.
+for (const width of [1280, 412]) test(`폴더 개수는 노트 목록과 보드의 노트 목록(폰: 붙이기 창)에서 같다 ${width}`, async ({ page }) => {
+  const { errors } = await open(page, width, { boards: [{ id: 'b000001', folder_id: null, name: '가상 보드', sort_order: 1024, bg: null, created_at: '2026-10-01T00:00:00Z' }] });
+  await expect(outNum(page, width)).toHaveText('2'); // 저장한 글을 다 읽은 뒤
+  const list = [await nav(page, width).locator(`[data-nx-folder="${F1}"] .ft-num`).textContent(), await outNum(page, width).textContent()];
+  await noteViewOpen(page, 'board');
+  if (width < 761) await page.locator('[data-nb-add-note]:visible').first().click();
+  const tree = page.locator(width < 761 ? '[data-nbb-pick-list]' : '[data-nbb-list]'), attr = width < 761 ? 'nbb-pf' : 'nbb-folder';
+  const folder = tree.locator(`.ft-row:has([data-${attr}="${F1}"])`), out = tree.locator('.ft-row.nx-outside');
+  await expect(folder).toBeVisible();
+  expect([await folder.locator('.ft-num').textContent(), await out.locator('.ft-num').textContent()]).toEqual(list);
+  // 하위 노트도 보드에 붙일 수 있게 상위 노트 아래 한 칸 들여 보인다.
+  await folder.locator('.ft-main').click();
+  await expect(tree.getByText(T[CHILD], { exact: true })).toBeVisible();
+  await expect(tree.getByText(T[WRITTEN], { exact: true })).toHaveCount(0);
+  expect(errors).toEqual([]);
 });

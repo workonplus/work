@@ -393,13 +393,14 @@ export function photoMoveTargets(tree, {moving = null, here = null} = {}) {
 }
 // 폴더 이름 규칙(서버 cleanFolderName과 같음): 원드라이브 금지 글자·제어 글자·끝 점·1~200자·휴지통 이름(새·옛) 거절. 맞으면 다듬은 이름, 아니면 null.
 // 사진 휴지통 폴더 이름(서버 onedrive-photos/graph.ts·_shared/brand-folders.mjs photo_trash와 같은 값).
-// S69-42(사용자 11/24 15:46): 지금 이름은 누구나 '.WORK ON+ 휴지통'. 옛 '.노조+ 휴지통'·'.Web2 휴지통'은 서버가 쓸 때 지금 이름으로 바꾼다.
-// 폴더 이름 거절은 세 이름 모두.
-export const TRASH_FOLDER_NAME = '.WORK ON+ 휴지통';
-export const WORKON_TRASH_FOLDER_NAME = TRASH_FOLDER_NAME;
+// 요청 5424: 지금 이름은 누구나 '.복둥닷컴 휴지통'. 옛 '.WORK ON+ 휴지통'·'.노조+ 휴지통'·'.Web2 휴지통'은 서버가 쓸 때 지금 이름으로 바꾼다.
+// 폴더 이름 거절은 알아보는 이름 모두.
+export const TRASH_FOLDER_NAME = '.복둥닷컴 휴지통';
+export const WORKON_TRASH_FOLDER_NAME = '.WORK ON+ 휴지통';
 export const NOJO_TRASH_FOLDER_NAME = '.노조+ 휴지통';
 export const OLD_TRASH_FOLDER_NAME = '.Web2 휴지통';
-export const TRASH_FOLDER_NAMES = Object.freeze([TRASH_FOLDER_NAME, NOJO_TRASH_FOLDER_NAME, OLD_TRASH_FOLDER_NAME]);
+// 요청 5424: 서버가 같은 휴지통으로 알아보는 이름 전부(_shared/brand-folders.mjs knownFolderNames('photo_trash') — 시험이 견준다). 옛 이름도 거절한다.
+export const TRASH_FOLDER_NAMES = Object.freeze([...new Set([TRASH_FOLDER_NAME, WORKON_TRASH_FOLDER_NAME, NOJO_TRASH_FOLDER_NAME, OLD_TRASH_FOLDER_NAME])]);
 export function cleanPhotoFolderName(v) {
   if (typeof v !== 'string') return null;
   const name = v.normalize('NFC').trim();

@@ -1,5 +1,7 @@
 # 새 주소 workonplus.com 연결 (DOMAIN-workonplus)
 
+> **2026-12-29부터 앱 주소는 `bokdoong.com`이다**(BRAND-복둥닷컴 ③, [`domain-bokdoong.md`](domain-bokdoong.md)). 이 문서는 그 전 경과다.
+
 2026-11-21 사용자 요청: 앱 이름이 WORK ON+(11/21 07:35 확정, `AGENTS.md` 5절)로 바뀌어 주소도 `workonplus.com`으로 옮긴다(사용자가 가비아에서 삼, 같은 Cloudflare 계정에 존을 더함). `nojoplus.com`에 오는 사람에게는 '개인 업무 앱으로 바뀌었고 노동조합+는 집행부·조합원 공간 중심으로 다시 출시 예정'이라는 안내와 새 주소로 가는 링크 하나를 보여 준다. 방식은 [`domain-nojoplus.md`](domain-nojoplus.md) 1단계와 같다. 운영 반영(Worker 배포·Edge 배포·Supabase Auth·구글 OAuth·폰 앱 릴리스)은 커맨드센터가 한다.
 
 작업은 PR 둘로 줄 세운다.

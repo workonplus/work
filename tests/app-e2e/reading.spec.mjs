@@ -97,7 +97,7 @@ for (const [label, width] of [['phone-412', 412], ['pc-1280', 1280]]) {
       source_title: '예시 기사 하나', source_media: 'example.com', source_date: null, source_url: 'https://example.com/a', mark_kind: null, mark_color: null, created_at: '2026-11-22T04:00:00Z', updated_at: '2026-11-22T04:00:00Z' });
     await goReading(page, width);
     // 처음은 [전체](S70-24): 두 줄. 칩은 [전체][안 읽음 1][밑줄][메모] — News 기능이 있는 계정(기본 운영자 흉내)도 [News] 칩 없음(S68-29).
-    await expect(list(page).locator('.rd-switch [data-filter-value]')).toHaveText(['전체', '안 읽음 1']); // RTB2: 밑줄·메모는 [읽기] 아래 막대(개수 없음)
+    await expect(list(page).locator('.rd-switch [data-filter-value]')).toHaveText(['전체', '안 읽음 1']); // RTB2: 밑줄·댓글은 [읽기] 아래 막대(개수 없음)
     await expect(list(page).locator('.rd-row')).toHaveCount(2);
     await list(page).locator('.rd-switch [data-filter-value="unread"]').click();
     await expect(list(page).locator('.rd-row')).toHaveCount(1);
