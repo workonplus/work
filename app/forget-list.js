@@ -110,6 +110,16 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
   let promises = {status: 'failed'}, pLoaded = false, pWs = '';
   let fKnown = false; // 가족 기능 판정이 끝났나 — 끝나기 전에는 목록을 그리지 않는다(한 목록이었다가 두 묶음으로 바뀌는 깜박임 방지)
   const shutMem = new Map(); // 묶음 접힘: 서버 view_prefs.forget_shut이 기준, 서버가 거절하면 이번 접속만 이 메모리(기기 저장 없음)
+  // 폰 알림으로 열었을 때 보일 묶음 하나(reveal). 목록이 다 읽혀 최종 모양이 된 뒤 한 번만 옮기고, 그 전에 사용자가 화면을 만지면 그만둔다.
+  let revealing = null;
+  const stopReveal = () => { revealing = null; for (const type of ['pointerdown', 'wheel', 'keydown']) win.removeEventListener(type, stopReveal, true); };
+  function settleReveal() {
+    if (!revealing || !shown()) return;
+    const {kind, done} = revealing, group = host.querySelector(`[data-nbx-kind="${kind}"]`);
+    stopReveal();
+    group?.scrollIntoView({block: 'start'});
+    done(!!group);
+  }
   const groupShut = name => shutMem.has(name) ? shutMem.get(name) : !!viewPrefs.getForgetShut?.(name);
   const ws = () => rt.context?.read?.()?.workspace?.id || '';
   const say = text => { status = text; paint(); };
@@ -198,6 +208,7 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
     let n = api.openCount();
     if (n > 0 && !u.loading && fKnown && upcoming.loaded && wLoaded && pLoaded && hLoaded && !query.trim() && shown()) { markForgetSeen(rt, countRows()); n = api.openCount(); }
     if (n !== null) setHomeAsks(n);
+    if (settled()) settleReveal();
   }
 
   async function loadFamily() {
@@ -242,7 +253,8 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
   }
   // 숫자 재료: 이 목록이 그리는 처리 전 줄(지난 약속은 세지 않음). 모르는 것은 null.
   const countRows = () => ({family: fOn ? notes : null, updates: updateStamps(), upcoming: upcoming.loaded ? upcoming.items() : null, waiting: wLoaded ? waiting.filter(w => isLate(w)) : null});
-  const refresh = ({fresh = false} = {}) => Promise.all([loadFamily(), upcoming.refresh({fresh}), loadWaiting(), loadPromises(), loadHints()]);
+  let refreshing = Promise.resolve();
+  const refresh = ({fresh = false} = {}) => refreshing = Promise.all([loadFamily(), upcoming.refresh({fresh}), loadWaiting(), loadPromises(), loadHints()]);
   // 기능 점검 12/28: 읽기에 실패한 것을 '없음'으로 말하지 않는다 — 맨 위 한 줄 '불러오지 못했습니다 · 약속, 일정 [다시]'. 읽은 묶음은 그대로 그린다.
   const lostNames = () => [promises?.lost && '약속', upcoming.failed.events && '일정', upcoming.failed.tasks && '할 일', wFailed && '기다리는 것', fFailed && '가족 줄'].filter(Boolean);
   const failLine = () => { const names = lostNames(); return names.length ? `<li data-forget-fail>${failHtml({retry: 'data-forget-retry', reason: names.join(', ')})}</li>` : ''; };
@@ -455,7 +467,15 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
     notes = []; fOn = false; fWs = ''; fKnown = false; status = ''; busy.clear(); scope = radarScope(rt);
     paint();
   });
+  const settled = () => !updates().loading && fKnown && upcoming.loaded && wLoaded && pLoaded && hLoaded;
   const api = {refresh, paint,
+    // 묶음 하나가 보이게(접혀 있으면 이번 접속만 편다 — 서버 접힘 기억은 그대로). done(있었는지)은 옮긴 뒤 한 번.
+    reveal: (kind, done = () => {}) => {
+      stopReveal(); revealing = {kind, done};
+      for (const type of ['pointerdown', 'wheel', 'keydown']) win.addEventListener(type, stopReveal, true);
+      if (groupShut(kind)) shutMem.set(kind, false);
+      void refreshing.then(() => { if (revealing?.kind === kind) paint(); });
+    },
     // 업데이트 줄 ⋯(basket.js 메뉴)의 [보낼 곳…] 하위 창 노트 갈래 — 이 목록 줄과 같은 판정(noteActsFor, 가족 기능 있을 때만 [가족 노트에]).
     noteActs: kind => noteActsFor(kind, fOn),
     // S70-57: 맨 위 칸 '잊지 말기에서 찾기'(basket.js registerScreenFind)가 부른다. 같은 글자면 다시 그리지 않는다.
