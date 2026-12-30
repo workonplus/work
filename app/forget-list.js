@@ -58,7 +58,7 @@ import {decide as decideFamily, hasFamily, readNotes} from './family-notes-data.
 import {createUpcoming} from './forget-upcoming.js';
 import {upcomingLine} from './forget-upcoming-model.mjs';
 import {readWaiting, setWaiting} from './forget-waiting.js';
-import {waitingGroups, waitingLine, isLate, remindChoices} from './forget-waiting-model.mjs';
+import {waitingGroups, waitingLine, isLate} from './forget-waiting-model.mjs';
 import {hasFeature, fullApp} from './my-features.js';
 import {readPromises, promiseGroup, seoulDay, PROMISE_ACTS, promiseCloseTo, closePromise, undoClosePromise, withoutPromise, withPromise, PROMISE_DONE_TEXT, PROMISE_FAIL_TEXT, PROMISE_MENU, PROMISES_CHANGED} from './forget-promise-model.mjs';
 
@@ -165,7 +165,7 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
     const upcGroup = upc.length ? {html: groupHtml({key: 'upcoming', kind: 'upcoming', label: '다가오는 것', count: upc.length, rows: upc, open: !shutMem.get('upcoming')})} : null;
     // FORGETWORK ①-c: 기다리는 것 — 지난 것은 [받음][됐어][다시 알림], 아직인 것은 흐리게(버튼 [받음][됐어]만). 머리 숫자 = 지난 것만(홈과 같은 셈).
     const wg = waitingGroups(waiting.filter(w => hit(w.who, w.what)));
-    const wRow = (w, late) => rowHtml({id: `w:${w.id}`, ...waitingLine(w), busy: busy.has(`w:${w.id}`), dots: false, src: '',
+    const wRow = (w, late) => rowHtml({id: `w:${w.id}`, ...waitingLine(w), busy: busy.has(`w:${w.id}`), dots: false, src: '', open: /^wait:tg:(r|[0-9a-f]{32}):/.test(w.ref) ? {attrs: `data-wait-open="${esc(w.id)}"`} : null,
       acts: late ? [['wait-received', '받음'], ['wait-dropped', '됐어'], ['wait-remind', '다시 알림']] : [['wait-received', '받음'], ['wait-dropped', '됐어']],
       attrs: `data-forget-src="waiting"${late ? '' : ' data-wait-pending'}`});
     const wRows = [...wg.late.map(w => wRow(w, true)), ...wg.wait.map(w => wRow(w, false))];
@@ -358,8 +358,7 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
     if (!w || busy.has(key)) return;
     let remindAt = null;
     if (act === 'wait-remind') {
-      const choices = remindChoices();
-      let ask; try { ask = await loadAskPick().catch(loadAskPick); } catch { say('창을 열지 못했어요. 다시 눌러 주세요'); return; }
+      let ask, choices; try { ask = await loadAskPick().catch(loadAskPick); choices = (await import('./forget-waiting-open.js')).remindChoices(); } catch { say('창을 열지 못했어요. 다시 눌러 주세요'); return; }
       status = '';
       const pick = await ask.askChoice(anchor, {text: '언제 다시 알릴까요?', choices: choices.map(([value, label]) => ({value, label}))}).catch(() => null);
       remindAt = choices.find(([value]) => value === pick)?.[2] || null;
@@ -378,6 +377,12 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
         return {status: 'done', message: '되돌렸어요.'};
       }});
     } catch { busy.delete(key); say('바꾸지 못했어요. 다시 눌러 주세요'); }
+  }
+  // 줄 누르기 = 약속이 나온 대화(요청 5420).
+  async function openWait(id) {
+    const w = waiting.find(x => x.id === id);
+    let ok = false; try { ok = !!w && await (await import('./forget-waiting-open.js')).openWaitingSource(rt, w); } catch { /* 아래 한 줄로 알린다 */ }
+    if (!ok) say('원래 대화를 열지 못했어요');
   }
   // FORGETWORK ③-b 교섭 건에 넣을까요? 줄 버튼(id = 후보 id): [넣기] = 서버 함수가 그 교섭 건의 빈 날짜 칸에 넣음(찬 칸은 덮지 않고 까닭을 알림), [아님] = 넣지 않음(같은 후보를 다시 묻지 않음).
   // 둘 다 줄이 빠지고 공용 되돌리기 알림. 저절로 넣는 길은 없다 — 사람이 눌러야만 교섭 건이 바뀐다.
@@ -451,6 +456,7 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
     if (past && (!b || b.matches('[data-forget-promise],[data-nbx-open]'))) { void openPromise(past.dataset.nbxRow); return; }
     if (!b || !host.contains(b) || b.disabled) return;
     if (openFromMeta(b)) return;
+    if (b.dataset.waitOpen) { void openWait(b.dataset.waitOpen); return; }
     if (b.dataset.forgetMore) { openRow(b); return; }
     const act = b.dataset.nbxAct, row = b.closest('[data-nbx-row]')?.dataset.nbxRow || '';
     if (!act || !row) return;
