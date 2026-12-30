@@ -1,4 +1,5 @@
 // UI-업데이트안내: 새 버전 알림 한 줄 문구(바뀐 것). UI-업데이트기록입구: 계정 메뉴 [내 프로필] 아래 [업데이트 기록] → 업데이트 기록 화면(?view=updates).
+// 요청 4954번: 새 판 안내 문구는 기록 전체가 아니라 업데이트 소식(app_update_news_page)에서 센다.
 // UPDATE-운영자전용기록업데이트소식 PR1: 기록은 공개 배포물이 아니라 서버 함수(app_release_notes_read, 운영자만)에서 읽는다. 여기서는 page.route로 흉내 낸다.
 // 운영자 판정은 서버 허용 표(app_my_features의 dev_inbox). 운영자가 아니면 메뉴 줄·새 판 안내·기록 화면이 없다.
 import { appOrigin } from './helpers/test-origin.mjs';
@@ -15,9 +16,11 @@ const screenTest=UPDATES_LOG_HIDDEN?test.skip:test;
 const origin=appOrigin,current=shellVersion;
 const note=(v,changes,checks=[])=>({v,date:'2026-10-29',changes,checks});
 const list=notes=>({schema:1,current:notes[0]?.v??null,notes});
-const state={deployed:false,reads:0};
-async function boot(page,{view='calendar',notes=()=>null,operator=true}={}){
-  state.deployed=false;state.reads=0;
+// 업데이트 소식(app_update_news_page): 최신 먼저, 40개씩. 새 판 안내의 문구는 이것으로 만든다.
+const news=(n,line)=>({id:`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`,title:null,lines:[line],sent_at:new Date(Date.UTC(2026,9,1)+n*60000).toISOString(),edited_at:null});
+const state={deployed:false,reads:0,newsReads:[]};
+async function boot(page,{view='calendar',notes=()=>null,news=()=>[],operator=true}={}){
+  state.deployed=false;state.reads=0;state.newsReads=[];
   await page.addInitScript(()=>Object.defineProperty(navigator,'onLine',{configurable:true,get:()=>true}));
   await serveBuiltShell(page,origin);
   const user={id:'notes-user',email:'notes@example.org'},workspace={id:'notes-workspace',name:'QA',slug:'qa'};
@@ -36,6 +39,14 @@ async function boot(page,{view='calendar',notes=()=>null,operator=true}={}){
       const body=notes(String(state.deployed?current+1:current));
       return body===null?route.fulfill({status:500,body:''}):route.fulfill({contentType:'application/json',body:typeof body==='string'?body:JSON.stringify(body)});
     }
+    else if(path==='/rest/v1/rpc/app_update_news_page'){
+      const all=news(state.deployed),{p_before_id}=route.request().postDataJSON();
+      if(all===null)return route.fulfill({status:500,body:''});
+      const from=p_before_id?all.findIndex(n=>n.id===p_before_id)+1:0;
+      const body=typeof all==='string'?all:JSON.stringify({items:all.slice(from,from+40),more:from+40<all.length});
+      state.newsReads.push(Buffer.byteLength(body));
+      return route.fulfill({contentType:'application/json',body});
+    }
     else if(path==='/functions/v1/push-notifications')data={enabled:false,web_enabled:false,native_enabled:false,public_key:'qa'};
     else if(path.startsWith('/functions/'))data={connected:false,enabled:false,tasks:[],events:[],calendars:[]};
     return route.fulfill({contentType:'application/json',body:JSON.stringify(data)});
@@ -48,14 +59,14 @@ async function boot(page,{view='calendar',notes=()=>null,operator=true}={}){
 const deploy=(page,version)=>{state.deployed=true;return page.route(origin+'/app/index.html',route=>route.fulfill({contentType:'text/html',body:`<script src="./app.js?v=${version}" defer></script>`}))};
 const status=page=>page.locator('#versionNotice [role="status"]');
 async function baseline(page){
-  // 알림은 열린 뒤 3초쯤 서버 기록을 한 번 읽어 마지막 버전명을 기억한다(운영자만).
+  // 알림은 열린 뒤 3초쯤 업데이트 소식 첫 쪽을 한 번 읽어 마지막 소식을 기억한다(운영자만).
   await page.waitForTimeout(3500);
 }
 const visible=page=>page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
 
 test('새 기록 1건이면 알림 한 줄에 그 바뀐 점이 보인다',async({page})=>{
-  const old=note('10/29-1',['옛 변경']),fresh=note('10/29-2',['일정 목록이 더 빨리 열려요'],['일정 탭 열어 보기']);
-  await boot(page,{notes:d=>d===String(current)?list([old]):list([fresh,old])});
+  const old=news(1,'옛 변경'),fresh=news(2,'일정 목록이 더 빨리 열려요');
+  await boot(page,{news:deployed=>deployed?[fresh,old]:[old]});
   await baseline(page);
   await deploy(page,current+1);await visible(page);
   await expect(status(page)).toHaveText('새 버전: 일정 목록이 더 빨리 열려요');
@@ -66,16 +77,30 @@ test('새 기록 1건이면 알림 한 줄에 그 바뀐 점이 보인다',async
 
 test('여러 건이면 건수, 모양이 틀린 기록은 빼고 글자는 실행되지 않는다',async({page})=>{
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
-  const old=note('10/28-1',['옛 변경']);
-  await boot(page,{notes:d=>d===String(current)?list([old]):list([note('10/29-2',['둘째']),{v:'10/29-9',date:'2026-10-29',changes:['<img src=x onerror="window.__pwned=1">']},note('10/29-1',['첫째']),old])});
+  const old=news(1,'옛 변경');
+  await boot(page,{news:deployed=>deployed?[news(4,'둘째'),news(3,'<img src=x onerror="window.__pwned=1">'),news(2,'첫째'),old]:[old]});
   await baseline(page);
   await deploy(page,current+1);await visible(page);
   await expect(status(page)).toHaveText('새 버전 · 바뀐 것 2건');
   expect(await page.evaluate(()=>window.__pwned)).toBeUndefined();expect(errors).toEqual([]);
 });
 
+// 요청 4954번: 켤 때마다·새 판마다 개발 기록 전체(약 1.1MB)를 받던 것을 최근 소식 한 쪽으로 줄였다. 운영만큼 많은 소식(1,238개)으로 받는 양을 지킨다.
+test('운영자가 앱을 켤 때 개발 기록 전체를 받지 않고, 새 판의 건수는 쪽을 이어 받아 센다',async({page})=>{
+  const line=i=>`가상 화면의 목록이 더 빨리 열리고 자리가 밀리지 않아요 ${i} `.padEnd(60,'가'),all=Array.from({length:1238},(_,i)=>({...news(1238-i,line(i)),lines:[line(i),line(i),line(i)]}));
+  await boot(page,{news:deployed=>deployed?all:all.slice(50)});
+  await baseline(page);
+  await expect.poll(()=>state.newsReads.length).toBe(1);
+  console.log('EGRESS_NOTICE '+JSON.stringify(state.newsReads));
+  expect(state.newsReads[0]).toBeLessThanOrEqual(26500);
+  await deploy(page,current+1);await visible(page);
+  await expect(status(page)).toHaveText('새 버전 · 바뀐 것 50건');
+  expect(state.newsReads).toHaveLength(3); // 켤 때 한 쪽 + 새로 생긴 50개를 세는 두 쪽
+  expect(state.reads,'개발 기록 전체 읽기').toBe(0);
+});
+
 for(const mode of ['missing','broken','unknown-baseline'])test(`기록을 못 쓰면 지금 문구 그대로 (${mode})`,async({page})=>{
-  await boot(page,{notes:d=>mode==='missing'?null:mode==='broken'?'{not json':d===String(current)?list([note('9/1-1',['다른 기록'])]):list([note('10/29-1',['새것'])])});
+  await boot(page,{news:deployed=>mode==='missing'?null:mode==='broken'?'{not json':deployed?[news(1,'새것')]:[]});
   await baseline(page);
   await deploy(page,current+1);await visible(page);
   await expect(page.locator('#versionNotice')).toBeVisible();
@@ -304,5 +329,6 @@ for(const width of [1280,412])test(`이용자: 메뉴에 업데이트 기록 줄
   await expect(page).not.toHaveURL(/view=updates/);
   await expect(page.locator('#updatesView')).toHaveCount(0);
   expect(state.reads).toBe(0);
+  expect(state.newsReads).toEqual([]);
   expect(state.publicFile||0).toBe(0);
 });
