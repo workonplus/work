@@ -7,6 +7,8 @@ export const STATUS_HOLD_MS = 60000, DOOR_MS = 300, EARLY_WAIT_MS = 1000;
 const FN = '/functions/v1/cloud-files';
 const scopeOf = rt => { const c = rt?.context?.read?.(); return c?.user?.id && c?.workspace?.id ? `${c.user.id}:${c.workspace.id}` : ''; };
 let held = null;
+// 물어 둔 사이 이 탭에서 연결을 끊었으면 그 답은 옛것이다(runtime-client.js가 저장 뒤 알린다).
+globalThis.window?.addEventListener?.('kptu:api-saved', e => { if (e.detail?.action === 'disconnect') held = null; });
 export function askStatusAhead(rt, now = Date.now()) {
   const scope = scopeOf(rt);
   if (!scope || held?.scope === scope && now - held.at < STATUS_HOLD_MS) return false;

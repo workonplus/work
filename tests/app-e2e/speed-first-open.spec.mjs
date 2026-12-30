@@ -227,6 +227,21 @@ for (const width of [1280, 412]) test(`드라이브: 새로 물은 답도 옛 �
   expect(errors).toEqual([]);
 });
 
+test('드라이브: 먼저 물은 뒤 이 탭에서 연결을 끊으면 그 답을 쓰지 않고 새로 묻는다', async ({page}) => {
+  const {server, errors} = await start(page, 1280);
+  let asks = 0;
+  server.slow({statusAs: () => asks++ ? {ok: true, od: {connected: false}, gd: {connected: true}} : null});
+  expect(await page.evaluate(async () => (await import('/app/files-first.mjs')).askStatusAhead(window.KPTURuntime))).toBe(true);
+  await expect.poll(() => asks).toBe(1);
+  await expect.poll(() => server.pending).toBe(0);
+  await page.evaluate(async () => { const m = await import('/app/diary-onedrive.js'); await m.odDisconnect(window.KPTURuntime); });
+  await openScreen(page, 'files');
+  await expect(page.locator('#filesRoot [data-fx-tree] [data-fx-box="gd"]')).toBeVisible();
+  await expect(page.locator('#filesRoot [data-fx-tree] [data-fx-box="od"]')).toHaveCount(0);
+  expect(asks).toBe(2);
+  expect(errors).toEqual([]);
+});
+
 test('드라이브: 답 없는 내 PC 문은 첫 그림을 붙들지 않고, 늦게 답해도 다른 줄을 밀지 않는다', async ({browser}) => {
   const context = await browser.newContext({userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36'}), page = await context.newPage();
   await page.addInitScript(() => {

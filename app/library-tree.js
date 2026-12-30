@@ -160,7 +160,7 @@ export function buildTree(o){
 // LIB-폴더개수(사용자 11/24 18:04): 폴더 줄 회색 개수 — 하위 폴더가 있으면 '폴더 N · 파일 M'(M = 바로 안 자료, 0이면 '폴더 N'), 없으면 숫자.
 // 폴더가 아닌 묶음(사업영역·분류·월·'폴더 밖')은 지금처럼 안의 자료 모두(숫자). 한 칸 목록·탐색기·PC 나무·두 칸이 이 하나를 쓴다.
 export function folderCountOf(n){
-  if(n?.part)return {text:'',label:''}; // library-first.mjs
+  if(n?.part)return {text:'',label:''};
   if(n?.kind!=='folder')return {text:String(n?.count??0),label:`자료 ${n?.count??0}건`};
   const subs=(n.children||[]).filter(c=>c.kind==='folder').length,files=(n.files||[]).length;
   return {text:folderFileText(subs,files),label:folderFileLabel(subs,files,{fileWord:'자료',unit:'건'})};
