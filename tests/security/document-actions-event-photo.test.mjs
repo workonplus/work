@@ -76,7 +76,7 @@ function harness(o = {}) {
       return Response.json(rows, { headers: { 'Content-Range': rows.length ? '0-0/1' : '*/0' } });
     }
     if (table === 'app_notes') return Response.json([], { headers: { 'Content-Range': '*/0' } });
-    if (table === 'app_task_attachments') return Response.json([]);
+    if (table === 'app_task_attachment_refs') return Response.json([]); // 서버 키는 할 일 첨부 표를 읽지 못한다 — 좁은 함수로만
     if (table === 'app_drive_download_tokens') return new Response(null, { status: 204 });
     if (table === 'app_documents') {
       if (method === 'GET') {
