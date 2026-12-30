@@ -91,12 +91,12 @@ test('화면: 백업 폴더 이름은 서버가 알려 준 실제 이름, 모를
 
 // S68-21: 새로 만드는 문서 안 앱 이름 — 폴더 이름과 같은 규칙(모름은 지금 글자).
 test('S68-21: appNameFor', () => {
-  assert.deepEqual({...APP_NAMES}, {old: '노조+', now: 'WORK ON+'});
-  assert.equal(appNameFor(false), 'WORK ON+');
-  // S69-42: 누구나 WORK ON+.
-  assert.equal(appNameFor(true), 'WORK ON+');
-  assert.equal(appNameFor(null), 'WORK ON+');
-  assert.equal(appNameFor(undefined), 'WORK ON+');
+  assert.deepEqual({...APP_NAMES}, {old: '노조+', now: '복둥닷컴'});
+  assert.equal(appNameFor(false), '복둥닷컴');
+  // S69-42: 누구나 복둥닷컴.
+  assert.equal(appNameFor(true), '복둥닷컴');
+  assert.equal(appNameFor(null), '복둥닷컴');
+  assert.equal(appNameFor(undefined), '복둥닷컴');
 });
 
 // S71-49: 보드 사진 폴더 이름은 공용 자리 한 곳(앱 이름이 붙지 않아 브랜드가 바뀌어도 그대로).

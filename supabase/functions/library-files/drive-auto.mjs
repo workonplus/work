@@ -35,9 +35,12 @@
 //   짝이 없는 드라이브 하위 폴더가 있으면 같은 이름 자료실 폴더를 그 짝 폴더 아래에 만들고(또는 같은 부모 아래 같은 이름·짝 없는 자료실 폴더에
 //   연결만) 그 안 파일을 그 폴더로 넣는다. 여러 단계도 위에서 아래로 같게(planFolders). 만들기 길은 지금 것 그대로:
 //   내 토큰으로 app_library_folders 넣기(owner RLS·칸 권한·나무 검사 그대로) → app_library_folder_set_drive(짝 칸은 이 함수로만).
-//   새 표·칸 없음. 드라이브는 읽기만(표식도 붙이지 않음). 자료실 맨 위 바로 아래 새 드라이브 폴더는 지금처럼 만들지 않는다(지시 범위).
+//   새 표·칸 없음. 드라이브는 읽기만(표식도 붙이지 않음).
+//   LIBTWO(요청 #5477): 자료실 맨 위 바로 아래 새 드라이브 폴더도 업무 자료 맨 위 폴더로 만든다(빈 폴더도). 예전에는 맨 위만 건너뛰어 그 폴더와
+//   그 아래 나무가 업무 자료에 영영 없고, 안의 파일은 받는 폴더(잡동사니)로 갔다. 그렇게 간 자료는 짝이 생기면 따라가기(planFollow)가 제 폴더로 옮긴다.
 //   만들지 않는 것: 앱 폴더·앱 표식·비밀값 보관 폴더(나무 훑기에서 이미 빠짐), 자료실 이름 규칙(1~40자)에 안 맞는 이름,
-//   예전에 짝이었던 표식(won_n·won_p)이 있는 드라이브 폴더(자료실에서 휴지통에 넣은 폴더의 짝 — 되살리기 전에는 다시 만들지 않음).
+//   지금 업무 자료 휴지통에 있는 폴더의 짝(되살리기 전에는 다시 만들지 않음 — app_library_trashed_drive_folders로 안다). 그 목록을 못 읽으면
+//   예전 짝 표식(won_n·won_p)이 있는 폴더는 모두 휴지통 폴더의 짝일 수 있다고 보고 만들지 않는다(LIBTWO 전과 같음).
 //   한 번에 FOLDER_MAKE_MAX개까지. 못 만든(한도·실패) 폴더 안 파일은 이번에 넣지 않고 다음 열 때(잡동사니로 잘못 가지 않게).
 // - 파일을 복사·이동·삭제하지 않는다. 자료 행만 넣는다(제목·분류는 파일 이름으로만, AI 없음).
 // - 드라이브에서 파일이 지워지거나 자료실 밖으로 옮겨진 자료는 여기서 지우지 않는다(데이터 보존 — 이 PR 범위 밖, 보고만).
@@ -136,20 +139,21 @@ export const wasPaired = f => !!f?.appProperties && typeof f.appProperties === '
 /**
  * S70-73b 짝 없는 드라이브 하위 폴더 → 만들 자료실 폴더. 순수 규칙.
  * driveFolders: 나무 훑기에서 들어간 폴더(위에서 아래 차례) · libraryId · pairOf: Map(드라이브 폴더 id → 자료실 폴더 id)
- * 답: steps [{drive, name, parentKey(드라이브 부모 id)}] — 위에서 아래 차례(부모가 앞 차례면 그 결과 짝 아래).
- *     hold: Set(이번에 못 하는 드라이브 폴더 — 그 안 파일은 다음에), skipped: {top, stamped, name}, more
+ * trashed: Set(업무 자료 휴지통 폴더의 짝 드라이브 id) | null(모름)
+ * 답: steps [{drive, name, parentKey(드라이브 부모 id — libraryId면 업무 자료 맨 위)}] — 위에서 아래 차례(부모가 앞 차례면 그 결과 짝 아래).
+ *     hold: Set(이번에 못 하는 드라이브 폴더 — 그 안 파일은 다음에), skipped: {stamped, name}, more
  */
-export function planFolders({ driveFolders, libraryId, pairOf = new Map(), max = FOLDER_MAKE_MAX }) {
-  const steps = [], hold = new Set(), skipped = { top: 0, stamped: 0, name: 0 };
+export function planFolders({ driveFolders, libraryId, pairOf = new Map(), trashed = null, max = FOLDER_MAKE_MAX }) {
+  const steps = [], hold = new Set(), skipped = { stamped: 0, name: 0 };
   const planned = new Set();
   let more = false;
   for (const f of Array.isArray(driveFolders) ? driveFolders : []) {
     if (!isDriveId(f?.id) || pairOf.has(f.id)) continue;
     const parent = (Array.isArray(f.parents) ? f.parents : []).find(isDriveId) || null;
-    if (!parent || parent === libraryId) { skipped.top++; continue; }
+    if (!parent) continue;
     if (hold.has(parent)) { hold.add(f.id); continue; }
-    if (!pairOf.has(parent) && !planned.has(parent)) continue; // 부모도 짝 없음(맨 위 바로 아래 등) → 지금처럼 잡동사니
-    if (wasPaired(f)) { skipped.stamped++; continue; }
+    if (parent !== libraryId && !pairOf.has(parent) && !planned.has(parent)) continue; // 부모가 못 들어온 폴더(이름 규칙 등) → 지금처럼 잡동사니
+    if (trashed ? trashed.has(f.id) : wasPaired(f)) { skipped.stamped++; continue; }
     if (!appNameOk(f.name)) { skipped.name++; continue; }
     if (steps.length >= max) { more = true; hold.add(f.id); continue; }
     steps.push({ drive: f.id, name: f.name, parentKey: parent });
@@ -397,27 +401,36 @@ export function createDriveAuto(deps) {
     return { files, folders, partial, topSkip, recordings };
   }
 
-  // S70-73b: 짝 없는 드라이브 하위 폴더 → 자료실 폴더(만들기 또는 같은 이름에 연결). pairOf를 채운다. 드라이브에는 쓰지 않는다.
+  // 업무 자료 휴지통 폴더의 짝 드라이브 id(주인만·id만, 드라이브 맞추기와 같은 함수). 못 읽으면 null.
+  async function trashedPairs() {
+    let r;
+    try { r = await db.rpc('app_library_trashed_drive_folders', { p_workspace: workspaceId }); } catch { r = { error: { code: 'x' } }; }
+    if (r?.error || !Array.isArray(r?.data)) { if (!noFn(r?.error)) log('trashed_read'); return null; }
+    return new Set(r.data.map(f => f?.drive_folder_id).filter(isDriveId));
+  }
+
+  // S70-73b: 짝 없는 드라이브 폴더 → 자료실 폴더(만들기 또는 같은 이름에 연결). pairOf를 채운다. 드라이브에는 쓰지 않는다.
   async function placeFolders(driveFolders, libraryId, pairOf, appFolders) {
-    const plan = planFolders({ driveFolders, libraryId, pairOf });
-    const hold = plan.hold, skipped = { folder_top: plan.skipped.top, folder_stamped: plan.skipped.stamped, folder_name: plan.skipped.name, folder_failed: 0 };
+    const unpaired = driveFolders.some(f => !pairOf.has(f.id));
+    const plan = planFolders({ driveFolders, libraryId, pairOf, trashed: unpaired ? await trashedPairs() : null });
+    const hold = plan.hold, skipped = { folder_stamped: plan.skipped.stamped, folder_name: plan.skipped.name, folder_failed: 0 };
     let made = 0, linked = 0;
     const sortOf = new Map(), taken = new Set();
     for (const a of appFolders) { const k = a.parent_id || ''; sortOf.set(k, Math.max(sortOf.get(k) ?? 0, Number(a.sort_order) || 0)); }
     const projectOf = new Map(appFolders.map(a => [a.id, a.project_id ?? null]));
     for (const st of plan.steps) {
-      const parentApp = pairOf.get(st.parentKey);
-      if (!parentApp || hold.has(st.parentKey)) { hold.add(st.drive); continue; }
+      const top = st.parentKey === libraryId, parentApp = top ? null : pairOf.get(st.parentKey);
+      if ((!top && !parentApp) || hold.has(st.parentKey)) { hold.add(st.drive); continue; }
       // 같은 부모 아래 같은 이름·짝 없는 자료실 폴더가 있으면 새로 만들지 않고 그 행에 연결(중복 폴더 금지).
-      const same = appFolders.find(a => a && !a.drive_folder_id && !taken.has(a.id) && a.parent_id === parentApp && nfc(a.name).trim() === nfc(st.name).trim());
+      const same = appFolders.find(a => a && !a.drive_folder_id && !taken.has(a.id) && (a.parent_id || null) === parentApp && (!top || !a.project_id) && nfc(a.name).trim() === nfc(st.name).trim());
       let folderId = same ? same.id : null, fresh = false;
       if (same) taken.add(same.id);
       if (!folderId) {
-        const sort = (sortOf.get(parentApp) ?? 0) + 1;
+        const sort = (sortOf.get(parentApp || '') ?? 0) + 1;
         const ins = await db.from('app_library_folders').insert({ workspace_id: workspaceId, project_id: projectOf.get(parentApp) ?? null, parent_id: parentApp, name: st.name, sort_order: sort }).select('id');
         const row = Array.isArray(ins?.data) ? ins.data[0] : ins?.data;
         if (ins?.error || !row?.id) { log('folder_insert'); skipped.folder_failed++; hold.add(st.drive); continue; }
-        folderId = row.id; fresh = true; sortOf.set(parentApp, sort); projectOf.set(folderId, projectOf.get(parentApp) ?? null);
+        folderId = row.id; fresh = true; sortOf.set(parentApp || '', sort); projectOf.set(folderId, projectOf.get(parentApp) ?? null);
       }
       const set = await db.rpc('app_library_folder_set_drive', { p_id: folderId, p_drive: st.drive, p_expect: null });
       if (set?.error || set?.data?.ok !== true) {

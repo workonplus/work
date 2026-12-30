@@ -229,7 +229,7 @@ export function sharePhotoIds(blocks: unknown[]): string[] {
   return coverFirst([...found], cover);
 }
 
-// BLOG ①: 사용자 블로그 화면(bokdoong.com, docs/design/blog.md 5절) 정확히 하나를 더한다.
+// BLOG ①: 사용자 블로그 화면(docs/design/blog.md 5절). 2026-12-29부터 blog.bokdoong.com.
 // BLOG 주소 ①(요청 #3650): 새 공유 주소(앱과 다른 출처) 정확히 하나. 옛 공유 주소(work.bokdoong.com)는 사람을 301로 새 주소에
 // 보내므로(cloudflare/bokdoong-router.mjs oldShareMove) 그 주소에서 오는 브라우저 요청이 없어 뺐다. 미리보기 카드는 Worker가 묻고 Origin이 없다.
 // BRAND-복둥닷컴 ③(docs/design/domain-bokdoong.md): 블로그·공유 화면의 새 주소를 정확히 하나씩 더한다(별표·접미사 비교 없음). 이미 나간

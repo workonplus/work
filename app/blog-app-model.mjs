@@ -7,7 +7,7 @@
 import {pageTitleFor, notePhotoSrcs, notePhotoPlan} from './note-publish-model.mjs';
 import {photoLook, publicValue, publicLetters} from './ed-schema.mjs';
 
-export const BLOG_ORIGIN = 'https://bokdoong.com';
+export const BLOG_ORIGIN = 'https://blog.bokdoong.com';
 export const BOARD_NAME_MAX = 40;
 export const BLOG_TITLE_MAX = 60;
 export const BLOCKS_MAX_BYTES = 262144; // app_share_pages_blocks_check와 같은 한도(글자 크기 기준)

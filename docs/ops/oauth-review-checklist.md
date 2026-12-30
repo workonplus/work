@@ -48,7 +48,7 @@
 
 **AI 처리 관련(심사관이 물을 수 있는 부분)**: 사용자가 AI 기능을 직접 눌렀을 때만 그 기능에 필요한 내용이 AI 처리 업체로 간다는 점이 개인정보 처리방침 5절에 적혀 있다. 영어 칸에도 한 줄 더한다: "AI features run only when the user starts them; the content is sent only to produce that result and is not used to train models." *(AI 업체 약관상 학습 미사용 여부는 CC가 확인한 뒤 확정 — 확인 필요)*
 
-**제출 링크(콘솔 '브랜딩')**: 홈페이지 `https://workonplus.com/work/about/`, 개인정보 처리방침 `…/about/privacy/`, 이용 약관 `…/about/terms/`, 계정 삭제 `…/about/delete-account/`. 처리방침 3절의 권한 표가 위 §1 표와 같아야 한다(`tests/about-privacy-page.test.mjs`).
+**제출 링크(콘솔 '브랜딩')**: 홈페이지 `https://bokdoong.com/work/about/`(2026-12-29 전에는 `workonplus.com`, 그 주소도 계속 열림), 개인정보 처리방침 `…/about/privacy/`, 이용 약관 `…/about/terms/`, 계정 삭제 `…/about/delete-account/`. 처리방침 3절의 권한 표가 위 §1 표와 같아야 한다(`tests/about-privacy-page.test.mjs`).
 
 ## 3. 데모 영상 대본
 
@@ -117,8 +117,8 @@ CC가 못 하는 것만 적었다. 나머지(콘솔 설정 값·문구·가짜 �
 | --- | --- | --- | --- |
 | 1 | 구글 클라우드 콘솔 로그인(2단계 인증) | 사용자 | — |
 | 2 | 'Google 인증 플랫폼 › 브랜딩': 앱 이름 `WORK ON+`(로그인 화면·`about/` 첫 줄과 글자까지 같게), 로고 `about/nojoplus-logo-120.png`(120×120), 지원 메일(공개용 주소), 홈페이지·처리방침·약관 주소(§2 제출 링크) | CC(브라우저 연결 시) | 저장 뒤 화면 캡처(§4 9번) |
-| 3 | '승인된 도메인'에 `workonplus.com` | CC | 같은 화면 |
-| 4 | 구글 Search Console에서 `workonplus.com` 소유 확인(DNS TXT 한 줄 — Cloudflare) | CC(Cloudflare·Search Console 로그인 필요 시 사용자) | Search Console '확인됨' |
+| 3 | '승인된 도메인'에 `bokdoong.com`(옛 `workonplus.com`은 남김) | CC | 같은 화면 |
+| 4 | 구글 Search Console에서 `bokdoong.com` 소유 확인(DNS TXT 한 줄 — Cloudflare) | CC(Cloudflare·Search Console 로그인 필요 시 사용자) | Search Console '확인됨' |
 | 5 | **[확인 필요]** 로그인 돌아오는 주소가 Supabase 프로젝트 주소(`<프로젝트>.supabase.co`)라 '승인된 도메인'에 그 도메인이 필요하다고 나오면, 그 도메인은 우리가 소유 확인을 할 수 없다. 그러면 브랜드 인증이 막힐 수 있고 Supabase 맞춤 도메인(로그인 주소를 우리 도메인으로)이 필요하다 — 콘솔 안내를 보고 CC가 일상어로 보고, 맞춤 도메인은 비용·설정이 드는 결정이라 사용자에게 묻는다 | CC 확인 → 사용자 결정 | 콘솔 경고 문구 캡처 |
 | 6 | '인증 센터'에서 브랜드 인증 신청(이름·로고만 — 권한 심사와 별개) | 사용자([제출] 누르기) | 구글 메일(영업일 며칠) |
 | 7 | 구글 메일 답장 초안 → 사용자가 보냄 | CC 초안, 사용자 | — |
