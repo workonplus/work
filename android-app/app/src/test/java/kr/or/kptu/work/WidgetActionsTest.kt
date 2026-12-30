@@ -117,8 +117,8 @@ class WidgetActionsTest {
 
     @Test
     fun writeAddressAndBridgeMessageOnlyForWriteKinds() {
-        assertEquals("https://workonplus.com/work/app/?write=task", WidgetActions.writeUrl(WidgetAction.TASK))
-        assertEquals("https://workonplus.com/work/app/?write=note", WidgetActions.writeUrl(WidgetAction.NOTE))
+        assertEquals("https://bokdoong.com/work/app/?write=task", WidgetActions.writeUrl(WidgetAction.TASK))
+        assertEquals("https://bokdoong.com/work/app/?write=note", WidgetActions.writeUrl(WidgetAction.NOTE))
         assertEquals("write:open:note", WidgetActions.writeMessage(WidgetAction.NOTE))
         assertTrue(ShellRules.isInternalApp(WidgetActions.writeUrl(WidgetAction.TASK)))
         // 밖에서 MainActivity로 보낸 값은 쓰기 종류만 받는다.
@@ -184,7 +184,7 @@ class WidgetActionsTest {
         // MANAGE_MEDIA는 사진 [폴더]의 폰 폴더 바꾸기(PHOTO-폴더스위치, 0.4.1)용 — 사용자가 설정에서 켜야만 쓰인다.
         // ACCESS_MEDIA_LOCATION은 사진 [정보 고치기](S48-60, 0.4.15)용 — 사진 안 위치(EXIF)를 가리지 않고 읽고 고친다(기기 위치 아님).
         // MANAGE_EXTERNAL_STORAGE는 [파일] '이 폰'(S49-51, 0.5.0, 사용자 결정 H-1)용 — 설정에서 사용자가 켜야만 쓰인다. 다리는 PhoneFilesRules가 막는다.
-        // 마이크(RECORD_AUDIO)·앞쪽 서비스(마이크)는 앱 안 녹음과 함께 없앴다(2026-12-09 사용자 결정). 앞쪽 서비스·알림은 뒤에서 올리기·폰 알림이 쓴다.
+        // 앞쪽 서비스(마이크)는 앱 안 녹음과 함께 없앴다(2026-12-09 사용자 결정). 마이크(RECORD_AUDIO)는 말로 남기기 이어 듣기(요청 #5457) 하나에만 쓴다. 앞쪽 서비스·알림은 뒤에서 올리기·폰 알림이 쓴다.
         val perms = children(xml("src/main/AndroidManifest.xml"), "uses-permission").map { attr(it, "name") }.toSet()
         assertEquals(
             setOf(
@@ -195,6 +195,8 @@ class WidgetActionsTest {
                 "android.permission.MANAGE_EXTERNAL_STORAGE",
                 // S67-38: 뒤에서 올리기 앞쪽 작업 알림(종류 dataSync). 사용자에게 묻지 않는 권한.
                 "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
+                // 말로 남기기: 앱 안 받아쓰기로 직접 끌 때까지 듣기(녹음 아님). [말]을 처음 누를 때만 묻는다.
+                "android.permission.RECORD_AUDIO",
                 // HLTH-걷기(요청 4321번): Health Connect 읽기 셋(쓰기·뒤에서 읽기 없음). 위젯과 무관, 걷기 카드에서 [허용]을 누를 때만 묻는다.
                 "android.permission.health.READ_STEPS", "android.permission.health.READ_DISTANCE", "android.permission.health.READ_EXERCISE",
             ),

@@ -77,7 +77,7 @@ test('사진 메뉴들은 공용 목록을 읽고 옛 이름이 남지 않는다
   // 폰 공유 창 이름(앱 새 판에 들어감).
   const manifest = read('android-app/app/src/main/AndroidManifest.xml');
   // SHARE-노트로: 기본 공유 칸은 새 노트로 바로 넣는다(SEND·SEND_MULTIPLE 두 칸).
-  assert.equal((manifest.match(/android:label="WORK ON\+ 노트로 보내기"/g) || []).length, 2);
+  assert.equal((manifest.match(/android:label="복둥닷컴 노트로 보내기"/g) || []).length, 2);
   assert.doesNotMatch(manifest, /잊지 말기로 보내기|업데이트로 보내기/);
   assert.doesNotMatch(manifest, /android:label="노동조합\+ 정리함"/);
 });

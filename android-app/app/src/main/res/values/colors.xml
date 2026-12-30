@@ -2,8 +2,6 @@
 <resources>
     <!-- 웹 theme-color 기본값(app/index.html). 웹이 열리면 계정 테마 바탕으로 바뀐다. -->
     <color name="web_bg">#F3F1EA</color>
-    <!-- WORK ON+ 아이콘 바탕(밤 모드에도 같은 색). scripts/app-icon/build-app-icons.py와 같은 값 -->
-    <color name="app_icon_bg">#22262B</color>
     <!-- 홈 화면 위젯(톤다운). -->
     <color name="widget_bg">#F7F5F0</color>
     <color name="widget_ink">#262624</color>

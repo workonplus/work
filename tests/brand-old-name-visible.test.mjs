@@ -99,6 +99,20 @@ test('로그인 돌아가기 화면·공개 페이지·폰 앱 글자에는 옛 
   assert.match(read('app/native-callback.html'), /<title>복둥닷컴 로그인<\/title>/);
 });
 
+test('폰 앱의 보이는 이름(라벨·위젯·공유 창·릴리스 제목)은 복둥닷컴이고 옛 이름이 없다', () => {
+  const old = /웹\s?2|(?<![A-Za-z_])Web\s?2|노조\+|노동조합\+|WORK\s?ON/;
+  const shown = read('android-app/app/src/main/AndroidManifest.xml').replace(/<!--[\s\S]*?-->/g, '').match(/android:label="[^"]*"/g);
+  assert.ok(shown.length >= 9 && shown.some(t => t.includes('복둥닷컴')));
+  assert.deepEqual(shown.filter(t => old.test(t)), []);
+  const res = files('android-app/app/src/main/res', /\.xml$/).filter(p => old.test(read(p).replace(/<!--[\s\S]*?-->/g, '')));
+  assert.deepEqual(res, []);
+  // 코드 글자는 이미 폰에 있는 옛 폴더를 알아보는 값만 남는다(웹과 약속한 기본 경로 포함).
+  const kept = {'AppFolderRules.kt': /^"(?:노조\+|WORK ON\+)"$/, 'PhoneAppTrash.kt': /^"\.WORK ON\+ 휴지통"$/, 'PhotoEditRules.kt': /^"(?:Pictures|Movies)\/노조\+\/"$/};
+  const bad = files('android-app/app/src/main/java', /\.kt$/).flatMap(p => literals(read(p)).filter(t => old.test(t) && !kept[p.split('/').at(-1)]?.test(t)).map(t => `${p}: ${t}`));
+  assert.deepEqual(bad, []);
+  assert.match(read('.github/workflows/phone-app-release.yml'), /TITLE="복둥닷컴 폰 앱 \$VERSION"/);
+});
+
 test('폰 앱 뒤에서 올리기 알림은 노조 색 낱말(사업 보고) 없이 쓴다', () => {
   const kt = literals(read('android-app/app/src/main/java/kr/or/kptu/work/BackUploadRules.kt'));
   assert.deepEqual(kt.filter(t => /사업 보고/.test(t)), []);

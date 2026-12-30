@@ -169,6 +169,6 @@ class HealthRulesTest {
         for (w in listOf("SharedPreferences", "getSharedPreferences", "openFileOutput", "FileOutputStream", "insertRecords", "deleteRecords", "updateRecords")) {
             assertFalse(w, read.contains(w))
         }
-        assertTrue(HealthRules.PRIVACY_URL.startsWith("https://"))
+        assertTrue(HealthRules.PRIVACY_URL.startsWith("https://bokdoong.com/work/about/privacy/"))
     }
 }

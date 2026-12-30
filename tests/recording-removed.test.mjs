@@ -59,10 +59,20 @@ test('app/에 마이크를 쥐거나 녹음하는 코드가 없다(MediaRecorder
   for (const f of files) assert.doesNotMatch(readFileSync(f, 'utf8'), /\bMediaRecorder\b|getUserMedia/, f);
 });
 
-test('폰 앱은 마이크 권한·녹음 서비스·녹음 위젯 칸이 없다', () => {
+test('폰 앱은 녹음 부품·녹음 서비스·녹음 위젯 칸이 없고, 마이크 권한은 받아쓰기 하나에만(요청 #5457, 2026-12-30 사용자 결정) github 판만 쓴다', () => {
   for (const m of ['android-app/app/src/main/AndroidManifest.xml', 'android-app/app/src/play/AndroidManifest.xml']) {
     const x = read(m);
-    assert.doesNotMatch(x, /RECORD_AUDIO|FOREGROUND_SERVICE_MICROPHONE|RecorderService|RecordActionActivity|foregroundServiceType="microphone"/, m);
+    assert.doesNotMatch(x, /FOREGROUND_SERVICE_MICROPHONE|RecorderService|RecordActionActivity|foregroundServiceType="microphone"/, m);
+  }
+  assert.equal([...read('android-app/app/src/main/AndroidManifest.xml').matchAll(/android\.permission\.RECORD_AUDIO/g)].length, 1);
+  assert.match(read('android-app/app/src/play/AndroidManifest.xml'), /android\.permission\.RECORD_AUDIO" tools:node="remove"/);
+  // 소리를 받거나 파일로 만드는 부품은 어디에도 없고, 마이크 권한을 다루는 코드는 VoiceLive.kt 한 파일이다.
+  const kt = dir => (has(dir) ? readdirSync(new URL(dir, root), {recursive: true}).filter(f => /\.(kt|java)$/.test(f)).map(f => `${dir}/${f}`) : []);
+  const code = ['main', 'github', 'play'].flatMap(f => kt(`android-app/app/src/${f}/java`));
+  assert.ok(code.length > 20);
+  for (const f of code) {
+    assert.doesNotMatch(read(f), /android\.media\.MediaRecorder|\bMediaRecorder\(|AudioRecord|AudioPlaybackCapture/, f);
+    if (!f.endsWith('/VoiceLive.kt')) assert.doesNotMatch(read(f), /permission\.RECORD_AUDIO|create(?:OnDevice)?SpeechRecognizer/, f);
   }
   const main = read('android-app/app/src/main/java/kr/or/kptu/work/MainActivity.kt');
   assert.doesNotMatch(main, /RecordHub|"rec:|RECORD_AUDIO/);

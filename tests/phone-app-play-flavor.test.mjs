@@ -50,6 +50,7 @@ const PLAY_REMOVED = [
   'android.permission.READ_MEDIA_IMAGES',
   'android.permission.READ_MEDIA_VIDEO',
   'android.permission.READ_MEDIA_VISUAL_USER_SELECTED',
+  'android.permission.RECORD_AUDIO', // 말로 남기기 이어 듣기(요청 #5457): 받아쓰기용 마이크는 github 판만
   'android.permission.REQUEST_INSTALL_PACKAGES',
   'android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION',
   // HLTH-걷기(요청 4321번): Health Connect 읽기 셋은 github 판만(플레이 건강 앱 신고서 전).
@@ -71,11 +72,11 @@ test('play 판 매니페스트는 정한 권한만 빼고, github 판(main)은 �
   }
   // 알림·인터넷은 두 판 모두 남긴다(플레이 신고 대상 아님).
   for (const keep of ['POST_NOTIFICATIONS', 'INTERNET']) assert.doesNotMatch(playManifest, new RegExp(`permission\\.${keep}"`));
-  // 앱 안 녹음 삭제(2026-12-09 사용자 결정, 녹음은 앱 밖에서만): 마이크·앞쪽 서비스(마이크) 권한은 두 판 어디에도 없다.
-  for (const gone of ['RECORD_AUDIO', 'FOREGROUND_SERVICE_MICROPHONE']) {
-    assert.doesNotMatch(mainManifest, new RegExp(`permission\\.${gone}"`));
-    assert.doesNotMatch(playManifest, new RegExp(`permission\\.${gone}"`));
-  }
+  // 앱 안 녹음 삭제(2026-12-09 사용자 결정, 녹음은 앱 밖에서만): 앞쪽 서비스(마이크) 권한은 두 판 어디에도 없다. 마이크 권한은 받아쓰기용으로 github 판에만(위 PLAY_REMOVED).
+  assert.doesNotMatch(mainManifest, /permission\.FOREGROUND_SERVICE_MICROPHONE"/);
+  assert.doesNotMatch(playManifest, /permission\.FOREGROUND_SERVICE_MICROPHONE"/);
+  assert.match(flavorBlock('github'), /'VOICE_LIVE', 'true'/);
+  assert.match(flavorBlock('play'), /'VOICE_LIVE', 'false'/);
   // 판마다 앱 ID를 따르는 FileProvider 이름(두 판을 한 폰에 깔아도 부딪히지 않음).
   assert.match(mainManifest, /android:authorities="\$\{applicationId\}\.shareout"/);
   assert.doesNotMatch(mainManifest, /android:authorities="kr\.or\.kptu\.work/);
@@ -135,8 +136,8 @@ test('S69-10: 플레이 판은 새 앱 com.workonplus.app — 옛 초안 앱 ID�
     'android-app/app/src/test/java/kr/or/kptu/work/FlavorTest.kt', 'android-app/app/src/test/java/kr/or/kptu/work/WidgetAuthTest.kt',
   ];
   for (const f of files) assert.ok(!read(f).includes(old), `${f}에 옛 앱 ID`);
-  // 앱 이름은 두 판 모두 main 매니페스트 하나(WORK ON+). play 판이 이름을 덮어쓰지 않는다.
-  assert.match(mainManifest, /android:label="WORK ON\+"/);
+  // 앱 이름은 두 판 모두 main 매니페스트 하나(복둥닷컴). play 판이 이름을 덮어쓰지 않는다.
+  assert.match(mainManifest, /android:label="복둥닷컴"/);
   assert.doesNotMatch(playManifest, /android:label=/);
   assert.match(flavorBlock('play'), /'UA_MARK', '" WorkOnPlay"'/);
   assert.match(bundle, /workonplus-play-\$VERSION\.aab/);
@@ -163,7 +164,7 @@ test('phone-app-release.yml은 github 판만 만들고 APK 이름·태그 모양
   assert.match(release, /:app:testGithubReleaseUnitTest/);
   assert.match(release, /apk\/github\/release\/app-github-release-unsigned\.apk/);
   assert.match(release, /out\/web2-phone-\$VERSION\.apk/);
-  assert.match(release, /TITLE="웹2 폰 앱 \$VERSION"/);
+  assert.match(release, /TITLE="복둥닷컴 폰 앱 \$VERSION"/);
   assert.doesNotMatch(release, /[Pp]lay(Release|Debug)/);
 });
 
