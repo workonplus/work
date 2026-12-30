@@ -11,7 +11,7 @@ import {trackUpload,setUploadRetry,mountUploadRows,paintUploadLine,watchUploads,
 import {createMeetingSend,createAppHandoff,bindAppJobs,sendDoneLine,sendFailLine,sendHandedLine,sendHandingLine} from './meeting-send.mjs'; // BIZ-저장먼저닫기: 사업 보고 사진·자료 한 묶음 올리기(뒤 줄)
 import {appUpload,uploadReasonText} from './app-upload.js'; // APP-뒤에서올리기 PR-2: 폰 앱 다리(있으면 넘긴다)
 import {openReport} from './report-open.js';
-import {readView,saveView,orderedGroups} from './library-view-pref.js';
+import {readView,createViewSaver,orderedGroups} from './library-view-pref.js';
 import {readReceiveFolder,saveReceiveFolder,liveReceiveFolder,outsideDocuments,RECEIVE_MARK} from './library-receive.js'; // LIB-받는폴더(S59-11)
 import {recentFolded,toggleRecentFolded} from './recent-fold.js';
 import {FOLDER_EMPTY_TEXT} from './folder-tree-ui.mjs';
@@ -167,7 +167,7 @@ let luEnterAllOn=false;
 let luBooted=false; // STAB110a: luInit이 처음 자료를 다 받았는지(아래 luRenderLibrary 설명)
 // LIB-보기기억(2026-10-23 사용자 요청 11:47): 들어올 때의 기본 상태 = 서버에 기억해 둔 종류 칩(없으면 [회의]만 꺼짐). 묶기도 같다.
 // luRemembered = 마지막으로 읽거나 저장한 {groupBy?, categoriesOff?}. luViewHold = 이번 방문에서 사용자가 고르거나 다른 화면이 정해 준 뒤라 서버 값으로 덮지 않는다.
-let luRemembered=null,luViewHold=false,luViewOwner='',luViewTimer=0,luViewChain=Promise.resolve();const luViewPending=new Set();
+let luRemembered=null,luViewHold=false,luViewOwner='';
 const luDefaultOff=()=>new Set(luRemembered?.categoriesOff??LU_DEFAULT_OFF);
 // LIB-폴더로옮기기: '최근 넣은 폴더'(맨 앞이 가장 최근, 최대 5). 서버(app_profiles.library_view.recent_folders)에 기억하고, 서버가 아직 그 칸을 받지 못하면(DB 적용 전) 이번 방문 동안만 화면에 둔다.
 let luRecentFolders=[],luRecentRejected=false;
@@ -182,7 +182,7 @@ const luTools=toolsBox('library','library');
 // S70-67 SEARCH-비슷한것찾기: 자료 거르기(luRenderLibraryNow)는 공용 판정(findFor — 띄어쓰기 무시·오타·초성·앞부분, 비슷한 말·기간), 맞은 부분 굵게.
 registerScreenFind('library',{label:'업무 자료에서 찾기',active:()=>window.KPTURouter?.current==='library',value:()=>luQuery,marks:'#documentList [data-lu-document]',
   apply:(raw,{again}={})=>{const next=String(raw??'');if(next===luQuery&&!again)return;luQuery=next;luRenderLibrary()}});
-function luPushRecentFolder(id){luRecentFolders=rememberFolder(luRecentFolders,id);luViewPending.add('recent');clearTimeout(luViewTimer);luViewTimer=setTimeout(luFlushView,400)}
+function luPushRecentFolder(id){luRecentFolders=rememberFolder(luRecentFolders,id);luViewSaver.touch('recent')}
 // 걸러 보는 중인지 가를 때 비교하는 '들어올 때의 칩 상태'(고른 칩이 이것과 다르면 맞는 자료가 든 토글을 펼친다).
 let luBaselineOff=new Set(LU_DEFAULT_OFF);
 function luResetCategories(){luCategorySub='';luCategoryOff=luEnterAllOn?new Set():luDefaultOff();luBaselineOff=luDefaultOff();luEnterAllOn=false}
@@ -196,32 +196,19 @@ const luCategoryShown=(name,hidden=luHiddenCategories())=>!hidden.has(name);
 // LIB-거르기전체(2026-10-23 사용자 확정 11:46): [전체]는 맨 앞 칩. 모두 켜졌으면 누르면 모두 끄고, 일부만 켜졌거나 모두 꺼졌으면 누르면 모두 켠다.
 // 일부만 켜진 상태는 칩이 반쯤 찬 모양(aria-pressed="mixed"). 모두 끄면 목록 자리에 '고른 분류 없음' 한 줄.
 // 사용자가 묶기·종류 칩을 고르면 0.4초 뒤 서버에 기억한다(바꾼 칸만 새로 쓰고 나머지는 기억해 둔 값 그대로). 못 쓰면(칸이 아직 없음 등) 화면은 그대로 동작한다.
-function luUserChangedView(field){luViewHold=true;luViewPending.add(field);clearTimeout(luViewTimer);luViewTimer=setTimeout(luFlushView,400)}
-function luFlushView(){
-  clearTimeout(luViewTimer);luViewTimer=0;
-  if(!luViewPending.size||!luViewOwner)return;
-  const fields=new Set(luViewPending);luViewPending.clear();
-  const next={};
+// 모아 보내기·적용 전 서버·화면을 떠날 때 보내기는 library-view-pref.js createViewSaver가 맡고, 여기는 보낼 값만 만든다.
+function luUserChangedView(field){luViewHold=true;luViewSaver.touch(field)}
+const luViewSaver=createViewSaver({build:luViewToSave,remember:view=>{luRemembered=view},rejected:name=>{if(name==='order')luOrderRejected=true;else luRecentRejected=true}});
+function luViewToSave(fields){
+  if(!luViewOwner)return null;
+  const next={},previous=luRemembered;
   // LIB-폴더묶기기억(2026-10-26 사용자 결정 '기억'): 폴더 묶기도 다른 묶기와 똑같이 서버에 저장한다.
-  const previous=luRemembered;
   const group=fields.has('groupBy')?luGroupBy:luRemembered?.groupBy;if(group!==undefined)next.groupBy=group;
   const off=fields.has('categories')?topDocumentCategories().filter(n=>luCategoryOff.has(n)):luRemembered?.categoriesOff;if(off!==undefined)next.categoriesOff=off;
   if(!luRecentRejected&&(luRecentFolders.length||luRemembered?.recentFolders!==undefined))next.recentFolders=[...luRecentFolders];
   if(!luOrderRejected&&luGroupOrder)next.groupOrder=[...luGroupOrder];
   luRemembered=next;
-  luViewChain=luViewChain.then(async()=>{
-    let sent=next,result=await saveView(sent);
-    // DB 검사가 아직 recent_folders를 받지 않는 서버(적용 전)면 400이다. 그 칸만 빼고 다시 보내 묶기·종류 칩 기억은 지키고, 최근 폴더는 이번 방문 동안만 화면에 둔다.
-    // group_order도 같다(20261028140000 적용 전): 그 칸만 빼고 다시 보내고 칩 순서는 이번 방문 동안만.
-    if(result.status==='pending'&&sent.groupOrder!==undefined){luOrderRejected=true;sent={...sent};delete sent.groupOrder;luRemembered=sent;result=await saveView(sent)}
-    if(result.status==='pending'&&sent.recentFolders!==undefined){luRecentRejected=true;sent={...sent};delete sent.recentFolders;luRemembered=sent;result=await saveView(sent)}
-    // DB 검사가 아직 '폴더'를 받지 않는 서버(적용 전)면 400이다. 폴더만 빼고(앞서 기억한 묶기 그대로) 다시 보내 종류 칩 기억은 지키고, 폴더는 이번 방문 동안만 유지한다(luSessionFolder).
-    if(result.status==='pending'&&sent.groupBy==='folder'){
-      const fallback={...sent};if(previous?.groupBy!==undefined)fallback.groupBy=previous.groupBy;else delete fallback.groupBy;
-      luRemembered=fallback;result=await saveView(fallback);
-    }
-    if(result.status==='error')console.warn('library view not saved');
-  }).catch(()=>{});
+  return {next,previous};
 }
 // 자료실에 들어올 때(그리고 처음 열 때) 서버의 기억을 다시 읽어, 그 사이 다른 기기에서 바꾼 것을 맞춘다. 읽는 동안 사용자가 이미 골랐으면 그대로 둔다.
 // 서버에 기억된 묶기가 폴더인가. 폴더 표를 읽기 전에 기억이 먼저 도착해도 읽은 뒤 맞춘다(luApplyRememberedFolder).
@@ -235,13 +222,13 @@ async function luRefreshView(rt){
   if(luViewOwner&&luViewOwner!==owner){luRemembered=null;luRecentFolders=[];luRecentRejected=false;luGroupOrder=null;luOrderRejected=false}
   luViewOwner=owner;
   // 아직 보내지 못한 고른 값이 있으면 먼저 보내고 끝나길 기다린 뒤 읽는다(방금 고른 값을 옛 서버 값으로 덮지 않게).
-  luFlushView();await luViewChain;
+  luViewSaver.flush();await luViewSaver.settled();
   const result=await readView(rt);
-  if(result.status!=='ok'||luUser?.id!==owner||luViewHold||luViewPending.size)return;
+  if(result.status!=='ok'||luUser?.id!==owner||luViewHold||luViewSaver.pending.size)return;
   luRemembered=result.view;luBaselineOff=luDefaultOff();
   if(result.view.recentFolders!==undefined)luRecentFolders=cleanRecentFolders(result.view.recentFolders);
   let changed=false;
-  if(result.view.groupOrder!==undefined&&!luViewPending.has('groupOrder')){const next=orderedGroups(result.view.groupOrder);if(JSON.stringify(next)!==JSON.stringify(orderedGroups(luGroupOrder))){luGroupOrder=next;changed=true}}
+  if(result.view.groupOrder!==undefined&&!luViewSaver.pending.has('groupOrder')){const next=orderedGroups(result.view.groupOrder);if(JSON.stringify(next)!==JSON.stringify(orderedGroups(luGroupOrder))){luGroupOrder=next;changed=true}}
   luWantFolder=result.view.groupBy==='folder';
   // 폴더 표가 아직 없거나 못 읽었으면 폴더 묶기는 열 수 없어 프로젝트로 연다.
   const group=luFoldersReady&&(luSessionFolder||luWantFolder)?'folder':(luWantFolder?'project':(result.view.groupBy||'project'));
@@ -279,7 +266,7 @@ async function luRefreshWeekly(rt){
   catch{luWeekly={status:'error',personal:null,team:null,owner}}
 }
 const luCells=()=>import('./profile-cells.mjs');
-async function luRefreshProfile(){let rt;try{luFlushView();rt=(await luCells()).libraryCells(luViewChain)}catch{}return Promise.all([loadDocumentCategories(rt&&{rt}),luRefreshView(rt),luRefreshReceive(rt),luRefreshWeekly(rt)])}
+async function luRefreshProfile(){let rt;try{luViewSaver.flush();rt=(await luCells()).libraryCells(luViewSaver.settled())}catch{}return Promise.all([loadDocumentCategories(rt&&{rt}),luRefreshView(rt),luRefreshReceive(rt),luRefreshWeekly(rt)])}
 const luWeeklyReady=()=>luWeekly.status==='ok'&&luWeekly.owner===(luUser?.id||'');
 const luWeeklyGet=kind=>{if(!luWeeklyReady())return null;const id=kind==='personal'?luWeekly.personal:luWeekly.team;return luFolders_.some(f=>f.id===id)?id:null};
 function luWeeklyShow(fid){
@@ -1013,7 +1000,7 @@ let luNotesUi=null;
 function luNotes(){if(!luNotesUi)luNotesUi=createLibraryNotes({api:luApi,esc:luEsc,workspace:()=>luWorkspace,render:()=>luRenderLibrary(),folders:()=>luFolders_,openMenu:(el,x,y)=>{if(luSelBusy||luRenameBusy)return false;luOpenMenuAt(el,x,y);return true}});return luNotesUi}
 function luResetTree(){luXOpen.clear();luOpened.clear();luFilterOpen.clear();luShowAll.clear();luFilterSignature='';luTwo?.reset?.()}
 // 폴더 표(app_library_folders·_items, 소유자 RLS)는 읽기만 한다. 표가 없거나 읽기에 실패하면 폴더 없이 그대로 그린다.
-async function luLoadFolders(){if(!luWorkspace)return;luNeed.now();const w=encodeURIComponent(luWorkspace);try{const [folders,items]=await(read=>luFolderUi?luFolderUi.fresh(read):read())(()=>Promise.all([readLibraryFolders(luApi,luWorkspace),readLibraryFolderItems(luApi,luWorkspace),luNotesFirst?luNotesFirst():luNotes().load()]));/* 요청 3885: 방금 옮긴 것이 서버에 들어간 뒤의 목록만 받는다 */luFolders_=Array.isArray(folders)?folders:[];luFolderItems=Array.isArray(items)?items:[];luFoldersReady=true;if(window.KPTURouter?.current==='library')luDrive().changed(luDriveSign())}catch{luFolders_=[];luFolderItems=[];luFoldersReady=false}}
+async function luLoadFolders(){if(!luWorkspace)return;luNeed.now();const w=encodeURIComponent(luWorkspace);try{const [folders,items]=await(read=>luFolderUi?luFolderUi.fresh(read):read())(()=>Promise.all([readLibraryFolders(luApi,luWorkspace),readLibraryFolderItems(luApi,luWorkspace),luNotesFirst?luNotesFirst():luNotes().load()]));/* 요청 3885: 방금 옮긴 것이 서버에 들어간 뒤의 목록만 받는다 */luFolders_=Array.isArray(folders)?folders:[];luFolderItems=Array.isArray(items)?items:[];luFoldersReady=true;if(window.KPTURouter?.current==='library')luDrive().changed(luDriveSign())}catch(err){/* 첫 몫을 보이는 중이면 이미 보이는 폴더를 지키고, 못 받은 것으로 알린다(luHoldPart의 [다시]) */if(luPart)throw err;luFolders_=[];luFolderItems=[];luFoldersReady=false}}
 // SUMMARY-자료요약노트 ①: 이미 요약 노트가 있는 자료(노트 표시 metadata.summary.doc)를 뒤에서 읽어 메뉴 글자를 정한다(library-summary-marks.mjs). 못 읽으면 비워 두고 누를 때 다시 확인한다.
 let luSummaryDocs=new Set();
 async function luLoadSummaryDocs(){if(!luWorkspace)return;try{luSummaryDocs=await(await import('./library-summary-marks.mjs')).readSummaryMarks(luWorkspace)}catch{luSummaryDocs=new Set()}luSummaryLate()}
@@ -1039,7 +1026,9 @@ async function luToggleSummary(button,forceOpen=false){
     onPick:choice=>{luCloseMenu(()=>{if(choice==='ai')void luAiSummary(id,anchor);else void luOpenSummary(id)})}});
   button.setAttribute('aria-expanded','true');
 }
-async function luLoadAll(options){void loadMemos();void luLoadSummaryDocs();await Promise.all([luLoadDocuments(options),luLoadFolders(),luLoadTrashCount()]);if(aiOn(window.KPTURuntime))void import('./summary-ai-start.js').then(m=>m.resumeSummaryJobs()).catch(()=>{})} // S69-95: 자료 ⋯ [메모 n]
+// 만드는 중인 요약이 남아 있는지 한 번 묻고(그 줄만), 있으면 이어 지켜본다. 자료 목록은 필요 없어 미리 열기도 부른다(요청 4954).
+function luResumeSummary(){if(aiOn(window.KPTURuntime))void import('./summary-ai-start.js').then(m=>m.resumeSummaryJobs()).catch(()=>{})}
+async function luLoadAll(options){void loadMemos();void luLoadSummaryDocs();await Promise.all([luLoadDocuments(options),luLoadFolders(),luLoadTrashCount()]);luResumeSummary()} // S69-95: 자료 ⋯ [메모 n]
 // TRASH-다른삭제 3단계: 보관 창 휴지통에서 폴더를 되돌리거나 영구 삭제하면 이미 열려 있는 자료실도 폴더 표를 다시 읽는다(안 열렸으면 처음 열 때 읽는다).
 window.addEventListener('kptu:library-folders-changed',()=>{if(!luWorkspace)return;void luLoadFolders().then(()=>luRenderLibrary()).catch(()=>{})});
 // WORKNOTE PR-3: 노트를 휴지통에서 되돌리거나(노트 화면·되돌리기 알림) 노트 폴더 잠금이 바뀌면 노트 줄을 다시 맞춘다(같은 읽기·같은 그리기 주인).
@@ -1087,7 +1076,7 @@ let luPlaceFolder=null;
 function luApplyPlaceFolder(){
   if(!luPlaceFolder||!luFoldersReady)return;
   const id=luPlaceFolder;luPlaceFolder=null;
-  if(!luFolders_.some(f=>f.id===id)||(luGroupBy!=='folder'&&luViewPending.has('groupBy')))return;
+  if(!luFolders_.some(f=>f.id===id)||(luGroupBy!=='folder'&&luViewSaver.pending.has('groupBy')))return;
   if(luGroupBy!=='folder'){luGroupBy='folder';luSessionFolder=true;luOpened.clear();luFilterOpen.clear();luShowAll.clear()}
   luInFolder=id;luOpened.add('f:'+id);
 }
@@ -1333,14 +1322,14 @@ const filtering=luFiltering(q,pid),signature=filtering?JSON.stringify([q,[...luC
 if(luGroupBy==='organization'&&!luOrganizations)luLoadOrganizations();
 const nr=luGroupBy==='folder'&&luFoldersReady&&!scope&&!luOrganization?luNotes().rows(luFolders_,n=>!q||!!luFind.hitAt(n.title,n.tags.join(' '))):null;if(luPart&&nr)nr.docs=nr.docs.filter(d=>!d.libFolderId); // WORKNOTE PR-3: 업무 메모 노트는 그 업무 자료 폴더 자리에 파일과 섞어(같은 정렬)
 const tree=buildTree({groupBy:luGroupBy,docs:nr?.docs.length?[...matches,...nr.docs]:matches,filtering,receiveId:luPart?'':luReceiveFolder()?.id||'',tree:luCatalog()?.tree||[],folders:luFolders_,items:nr?.items.length?[...luItems,...nr.items]:luItems,organizations:luOrganizations||[],categories:orderedDocumentCategories(),categoryOf,categoryLabel,projectName:luProjectName,sortKey:luSortKey,orderOf:luOrderOf(new Map(luFolderItems.map(x=>[x.document_id,x.sort_order==null?null:Number(x.sort_order)]))),monthLabel:luMonthLabel});
-if(luPart)markPart(tree);
+if(luPart)markPart(tree,luPart.failed);
 if(luTwoActive())luOutOnly=false;const shown=luFolderScope(tree),inKey=luInFolder?'f:'+luInFolder:luOutOnly?OUT_KEY:'';
 luLastTree=shown;const matched=filtering?matchedKeys(luTwoActive()?tree:shown):new Set();luTwins=twinPlan(luTwoActive()?luTwo.shownNodes(tree,k=>filtering&&luIsOpen(k,filtering,matched)):shown);
 // LIB-정리보충 ③: 폴더 묶기의 '폴더 밖' 자료마다 작게 '📁 ○○?' 추천(AI 없음, 고르는 중에는 숨김). 누르면 그 폴더로 옮기고 '옮겼어요 · 되돌리기'.
 luSuggest=!luPart&&luGroupBy==='folder'&&!luPick.items?folderSuggestions((tree.find(n=>n.key==='x:out')?.files||[]).filter(d=>!d.note),{docs:luDocuments,items:luFolderItems,folders:luFolders_,categoryOf}):new Map();
 luExplorerNow=luExplorerOn(filtering,inKey);const luLazy=!!luPart||luVisibleIds().length>LU_LAZY;const treeOpts={isOpen:k=>k===inKey||luIsOpen(k,filtering,matched),showAll:k=>luShowAll.has(k),fileHtml:luDragRowHtml,esc:luEsc,menu:luNodeMenuLabel,canDrag:n=>luCanDrag()&&n.kind==='folder',pick:luNodePick,emoji:luGroupBy==='folder',isPhoto:luIsPhotoRow,photoTail:luPhotoTail};
-const html=luPart&&(luPart.failed||filtering||inKey||luGroupBy!=='folder')?luPart.failed?failHtml({retry:'data-lu-first-retry',text:'업무 자료를 불러오지 못했어요'}):waitHtml({rows:6}):luTwoActive()?luTwo.html(tree):luExplorerNow?luExplorerHtml(tree,shown,{...treeOpts,isOpen:k=>luXOpen.has(k)}):((inKey?shown.length>0:(matches.length||tree.some(n=>n.children.length)||(luGroupBy==='folder'&&!filtering)))?treeHtml(shown,{...treeOpts,lazy:luLazy}):'');luFillFrom=!luLazy||luTwoActive()||luExplorerNow?null:{list:shown,opts:{...treeOpts,lazy:true}};
-luRenderPath(box);luRenderFolderNav(tree);box.innerHTML=(html||(globalThis.KPTUWait?.emptyHtml?.(!inKey&&topDocumentCategories().every(n=>luCategoryOff.has(n))?'선택한 분류 없음':'없음',/* 요청 4513번: 거르지 않은 맨 위가 비었으면 다음 할 일 한 줄 */!inKey&&!filtering&&!luDocuments.length?{hint:globalThis.matchMedia?.('(max-width:760px)').matches===false?'[+ 자료 등록]으로 자료를 올려요':'[+]로 자료를 올려요'}:{})||''))+(q?luOffHint(found.filter(d=>!luCategoryShown(categoryOf(d.category),hiddenNow))):'')+(!inKey&&!filtering&&!luTwoActive()&&!document.querySelector('#libraryFolderNav')?luTrashRowHtml(false):'');/* TRASH-자료실자료 ③: 왼쪽 나무가 없는 모양(폰·다른 묶기)은 맨 위 목록 맨 아래에 '휴지통 N'(두 칸은 칸마다 — library-two-pane.js) */// 다시 그려도 초점이 있던 자료 줄에 초점을 돌려준다(다른 화면이 짚어 연 줄이 늦게 끝난 읽기의 다시 그리기로 초점을 잃지 않게).
+const failLine=luPart?.failed?failHtml({retry:'data-lu-first-retry',text:'업무 자료를 불러오지 못했어요'}):'',html=luPart&&(filtering||inKey||luGroupBy!=='folder')?failLine?' ':waitHtml({rows:6}):luTwoActive()?luTwo.html(tree):luExplorerNow?luExplorerHtml(tree,shown,{...treeOpts,isOpen:k=>luXOpen.has(k)}):((inKey?shown.length>0:(matches.length||tree.some(n=>n.children.length)||(luGroupBy==='folder'&&!filtering)))?treeHtml(shown,{...treeOpts,lazy:luLazy}):'');luFillFrom=!luLazy||luTwoActive()||luExplorerNow?null:{list:shown,opts:{...treeOpts,lazy:true}};
+luRenderPath(box);luRenderFolderNav(tree);box.innerHTML=failLine+(html||(globalThis.KPTUWait?.emptyHtml?.(!inKey&&topDocumentCategories().every(n=>luCategoryOff.has(n))?'선택한 분류 없음':'없음',/* 요청 4513번: 거르지 않은 맨 위가 비었으면 다음 할 일 한 줄 */!inKey&&!filtering&&!luDocuments.length?{hint:globalThis.matchMedia?.('(max-width:760px)').matches===false?'[+ 자료 등록]으로 자료를 올려요':'[+]로 자료를 올려요'}:{})||''))+(q?luOffHint(found.filter(d=>!luCategoryShown(categoryOf(d.category),hiddenNow))):'')+(!inKey&&!filtering&&!luTwoActive()&&!document.querySelector('#libraryFolderNav')?luTrashRowHtml(false):'');/* TRASH-자료실자료 ③: 왼쪽 나무가 없는 모양(폰·다른 묶기)은 맨 위 목록 맨 아래에 '휴지통 N'(두 칸은 칸마다 — library-two-pane.js) */// 다시 그려도 초점이 있던 자료 줄에 초점을 돌려준다(다른 화면이 짚어 연 줄이 늦게 끝난 읽기의 다시 그리기로 초점을 잃지 않게).
 {const reading=luNotes().placeRead(box,{two:luTwoActive(),folder:luInFolder||null,loose:!luTwoActive()&&!luInFolder&&!(luExplorerNow&&LU_SPLIT?.matches)});document.querySelector('#libraryPath')?.toggleAttribute('hidden',!!reading)} // 요청 4420 LIBNOTE: 읽는 노트가 있으면 내용 칸(두 칸이면 그 폴더 칸)을 그 노트 읽기로 바꾼다(그리기 끝 한 곳). 읽는 동안 칸 맨 위 폴더 길 줄은 읽기 머리의 길 한 줄로 합쳐 숨긴다(FIX111: 두 겹 없음)
 if(focusId)box.querySelector(`[data-lu-document="${CSS.escape(focusId)}"],[data-lu-note="${CSS.escape(focusId)}"]`)?.focus({preventScroll:true});luRenderExpandAll(filtering,matched);luMarkLongNames(box);if(luTwoActive())luTwo.after(SPLIT_QUERY);hydrateLibraryThumbs(box);mountReportPhotos(box,{isCurrent:()=>box.isConnected});luRenderRecent(luPart?luFoldPart(luPart.recent).filter(d=>!isPhotoSet(d)&&fits(d)&&shownKind(d)):matches);luFollowMenus(...menuSpots);luAfterRender()}
 // LIB-최근올린파일 (2026-10-27 17:01 요청): 묶기 칩 바로 아래 작은 칸. 서버에 있는 올린 시각(created_at) 기준 최근 5개(더보기 15개)를 줄마다
@@ -2514,5 +2503,5 @@ async function luInit(){if(!(await luContext()))return;const luAhead=window.KPTU
 const readRest=()=>Promise.all([luProjectsRead,luLoadAll({onFresh}),luProfileRead]).then(async()=>{if(luLate)await luTakeDocuments(luLate);luFirst=false});
 let rest=luFirstRead&&luAhead?luNeed.wait().then(()=>{luNotesFirst=null;void luRefreshProfile();return readRest()}):luFirstRead?luCells().then(()=>new Promise(go=>setTimeout(go,0))).then(readRest):readRest();
 const part=luFirstRead?await Promise.race([luFirstPart(luFirstRead,luProfileRead),rest.then(()=>null,()=>new Promise(()=>{}))]):null;if(!part){luNeed.now();await rest}else luHoldPart(part,rest,readRest);
-luBooted=true;luApplyRememberedFolder();luRenderUploadCategory();if(window.KPTURouter?.current==='library'){luRenderLibrary();/* 아직 안 보이는 화면이면 들어올 때(아래 on 'library') 한 번만 그린다 */void luDrive().refresh();luDrive().entered()}window.KPTULibrary={render:luRenderLibrary,reveal:id=>void luAllHere().then(()=>luGoToRecent(id)),showOrganization:luShowOrganization,startUploadForOrganization:luStartUploadForOrganization,startUploadForProject:luStartUploadForProject,startUploadForMeeting:luStartUploadForMeeting,uploadFileForMeeting:luUploadFileForMeeting,uploadFileForOrganization:(org,file)=>luUploadDropped(file,{field:'organization_id',value:org.id}),sendForMeeting:(meeting,files)=>luMeetingSend.send(meeting,files),sendFileForMeeting:luSendOneForMeeting,meetingSending:(id,file)=>luMeetingSend.has(id,file),startUploadFromFiles:luStartUploadFromFiles};const save=document.querySelector('#saveDocumentBtn');if(save){const original=save.onclick;save.onclick=()=>luUploadOrOriginal(original)}const newDocument=document.querySelector('#newDocumentBtn');if(newDocument)newDocument.addEventListener('click',()=>{luResetUploadSelection();luRenderUploadProject('');luSetUploadOrg(null);luSetUploadMeeting(null);luSetUploadFolder(window.KPTURouter?.current==='library'?luOpenedFolder():null)},true);luRenderUploadProject('');const catPick=document.querySelector('#libraryCategoryPick');if(catPick)catPick.onclick=e=>luOpenCategorySheet(e.currentTarget);window.addEventListener('kptu:before-view-change',e=>{if(e.detail?.view==='library')luEntering=window.KPTURouter?.current!=='library'});window.KPTURouter?.on('library',()=>{luOpenRequestedUpload();if(luEntering){luViewHold=false;luResetCategories();luResetTree()}luEntering=false;luApplyEntry();const fresh=!!window.KPTUViewLoader?.justLoaded?.('library');if(!fresh)luRenderLibrary();/* 방금 다 읽었으면 바로 아래 after가 한 번 그린다 */void luDrive().refresh();luDrive().entered();const later=()=>{luRevealRequested();luStartAutoTidy();luStartTextRead();luWarmHwp();luStartDriveAuto()},after=()=>{luRenderLibrary();later()};if(luPart){luNeed.now();luRenderLibrary();void luWhole.then(later);return}if(fresh){after();return}void luRefreshProfile();luLoadAll().then(after).catch(err=>console.error('library entry refresh failed',err))});window.addEventListener('kptu:edit-document',e=>{const id=e.detail?.id;if(id)luOpenEditById(id)});window.addEventListener('kptu:documents-changed',async e=>{if(e.detail?.source===LU_EDIT_SOURCE)return;await luLoadAll();luRenderLibrary()});window.addEventListener('kptu:project-catalog-updated',luOnProjectsChanged);window.addEventListener('kptu:document-categories-changed',luOnCategoriesChanged);window.addEventListener('kptu:view-changed',event=>{if(event.detail?.view!=='library'){luFlushView();if(luOrganization){luOrganization=null;luRenderLibrary()}}});document.addEventListener('visibilitychange',()=>{if(document.hidden)luFlushView()});if(window.KPTURouter?.current==='library')luApplyEntry();if(luPart)return;luStartAutoTidy();luStartTextRead();luWarmHwp();luStartDriveAuto()}
+luBooted=true;if(luAhead&&luPart)luResumeSummary();luApplyRememberedFolder();luRenderUploadCategory();if(window.KPTURouter?.current==='library'){luRenderLibrary();/* 아직 안 보이는 화면이면 들어올 때(아래 on 'library') 한 번만 그린다 */void luDrive().refresh();luDrive().entered()}window.KPTULibrary={render:luRenderLibrary,reveal:id=>void luAllHere().then(()=>luGoToRecent(id)),showOrganization:luShowOrganization,startUploadForOrganization:luStartUploadForOrganization,startUploadForProject:luStartUploadForProject,startUploadForMeeting:luStartUploadForMeeting,uploadFileForMeeting:luUploadFileForMeeting,uploadFileForOrganization:(org,file)=>luUploadDropped(file,{field:'organization_id',value:org.id}),sendForMeeting:(meeting,files)=>luMeetingSend.send(meeting,files),sendFileForMeeting:luSendOneForMeeting,meetingSending:(id,file)=>luMeetingSend.has(id,file),startUploadFromFiles:luStartUploadFromFiles};const save=document.querySelector('#saveDocumentBtn');if(save){const original=save.onclick;save.onclick=()=>luUploadOrOriginal(original)}const newDocument=document.querySelector('#newDocumentBtn');if(newDocument)newDocument.addEventListener('click',()=>{luResetUploadSelection();luRenderUploadProject('');luSetUploadOrg(null);luSetUploadMeeting(null);luSetUploadFolder(window.KPTURouter?.current==='library'?luOpenedFolder():null)},true);luRenderUploadProject('');const catPick=document.querySelector('#libraryCategoryPick');if(catPick)catPick.onclick=e=>luOpenCategorySheet(e.currentTarget);window.addEventListener('kptu:before-view-change',e=>{if(e.detail?.view==='library')luEntering=window.KPTURouter?.current!=='library'});window.KPTURouter?.on('library',()=>{luOpenRequestedUpload();if(luEntering){luViewHold=false;luResetCategories();luResetTree()}luEntering=false;luApplyEntry();const fresh=!!window.KPTUViewLoader?.justLoaded?.('library');if(!fresh)luRenderLibrary();/* 방금 다 읽었으면 바로 아래 after가 한 번 그린다 */void luDrive().refresh();luDrive().entered();const later=()=>{luRevealRequested();luStartAutoTidy();luStartTextRead();luWarmHwp();luStartDriveAuto()},after=()=>{luRenderLibrary();later()};if(luPart){luNeed.now();luRenderLibrary();void luWhole.then(later);return}if(fresh){after();return}void luRefreshProfile();luLoadAll().then(after).catch(err=>console.error('library entry refresh failed',err))});window.addEventListener('kptu:edit-document',e=>{const id=e.detail?.id;if(id)luOpenEditById(id)});window.addEventListener('kptu:documents-changed',async e=>{if(e.detail?.source===LU_EDIT_SOURCE)return;await luLoadAll();luRenderLibrary()});window.addEventListener('kptu:project-catalog-updated',luOnProjectsChanged);window.addEventListener('kptu:document-categories-changed',luOnCategoriesChanged);window.addEventListener('kptu:view-changed',event=>{if(event.detail?.view!=='library'){luViewSaver.flush();if(luOrganization){luOrganization=null;luRenderLibrary()}}});document.addEventListener('visibilitychange',()=>{if(document.hidden)luViewSaver.flush()});if(window.KPTURouter?.current==='library')luApplyEntry();if(luPart)return;luStartAutoTidy();luStartTextRead();luWarmHwp();luStartDriveAuto()}
 window.__KPTU_LIBRARY_UPLOAD_READY__=Promise.resolve().then(luInit).then(()=>true).catch(err=>{console.error('library upload init',err);return false});

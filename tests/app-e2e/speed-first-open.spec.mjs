@@ -331,3 +331,34 @@ test('업무 자료: 미리 연 뒤 다른 화면에서 올린 자료 [보기]�
   expect((await counts(page)).length).toBeGreaterThan(5);
   expect(errors).toEqual([]);
 });
+// 전체 받기가 바로 실패해도 이미 보이던 폴더·최근 줄·묶기는 그대로이고 [다시]만 더 보인다.
+for (const [name, width, two] of [['두 칸', 1280, true], ['한 칸', 1280, false], ['폰', 412, true]]) test(`업무 자료: 미리 연 뒤 전체 받기가 실패해도 보이던 목록과 묶기를 지키고 [다시]로 이어 받는다 ${name}`, async ({page}) => {
+  const {server, errors} = await start(page, width, {two});
+  expect(await aheadLibrary(page)).toBe(true); await quiet(server);
+  const all = gate(); server.gate = () => all.wait;
+  await openScreen(page, 'library');
+  await expect(folderRow(page, '가상 자료 폴더 1')).toBeVisible();
+  const words = () => page.evaluate(COUNT => [...document.querySelectorAll('#libraryRecent .lu-recent-row, #documentList .ft-folder, #documentList summary.lu-node-head, #documentList .lu-row')].filter(el => el.getClientRects().length)
+    .map(el => { const copy = el.cloneNode(true); copy.querySelectorAll(COUNT).forEach(n => n.remove()); return copy.textContent.trim(); }), COUNT), group = () => page.locator('#libraryGroupBy').innerText();
+  const before = await words(), grouped = await group();
+  expect(before.length).toBeGreaterThan(15);
+  server.gate = () => 'cut'; all.go();
+  const again = list(page).locator('[data-lu-first-retry]');
+  await expect(again).toBeVisible({timeout: 10000}); await quiet(server);
+  expect(await words()).toEqual(before);
+  expect(await group()).toBe(grouped);
+  expect(await counts(page), '덜 온 수를 보이지 않는다').toEqual([]);
+  await page.screenshot({path: `/tmp/library-failed-${width}-${two}.png`});
+  server.gate = null; await again.click(); await whole(page);
+  await expect(again).toHaveCount(0);
+  expect(await words()).toEqual(before);
+  expect(errors).toEqual([]);
+});
+test('업무 자료: 만들던 요약은 업무 자료를 열지 않아도 미리 열 때 이어지고, 자료 전체는 받지 않는다', async ({page}) => {
+  const {server, errors} = await start(page, 1280), old = new Date(Date.now() - 3600000).toISOString();
+  server.tables.app_document_briefs = [{id: 'e0000000-0000-4000-8000-0000000000aa', workspace_id: server.tables.app_documents[0].workspace_id, document_id: server.tables.app_documents[0].id, status: 'running', error_code: null, created_at: old, updated_at: old}];
+  expect(await aheadLibrary(page)).toBe(true);
+  await expect.poll(() => server.asked.filter(a => a.path === '/functions/v1/document-actions' && a.body?.action === 'brief-step').length).toBe(1);
+  expect(wholeAsks(server)).toBe(0);
+  expect(errors).toEqual([]);
+});

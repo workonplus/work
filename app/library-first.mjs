@@ -29,8 +29,8 @@ export function firstDocs(loose, recent) {
 export const readFirstDocs = (api, ws) => Promise.all(['loose', 'recent'].map(kind => api(firstPath(ws, kind)))).then(got => firstDocs(...got), () => null);
 // 사업 보고에 붙은 사진은 보고마다 한 묶음으로 접힌다. 보고 제목은 아직 모르지만 접힌 줄은 [사진 n] 안에만 있어 보이지 않는다 — 접기만 같게 한다.
 export const stubMeetings = docs => new Map([...groupReportPhotos((docs || []).filter(d => d?.meeting_id && d.file_id)).keys()].map(id => [id, {id}]));
-/** 나무의 폴더·'폴더 밖' 마디에 '안을 아직 다 모름'을 적는다(개수 빈칸·펼치면 기다림 줄 — library-tree.js·library-two-pane.js가 읽는다). */
-export function markPart(tree) { for (const n of tree) { n.part = true; markPart(n.children); } return tree; }
+/** 나무의 폴더·'폴더 밖' 마디에 '안을 아직 다 모름'을 적는다(개수 빈칸·펼치면 기다림 줄, 못 받았으면('failed') 실패 줄 — library-tree.js·library-two-pane.js가 읽는다). */
+export function markPart(tree, failed = false) { for (const n of tree) { n.part = failed ? 'failed' : true; markPart(n.children, failed); } return tree; }
 
 /** 전체 목록을 필요할 때까지 미루는 문. wait() = now()가 불릴 때 풀리는 약속. 미루는 중이 아니면 now()는 아무것도 하지 않는다. */
 export function waitForNeed() {
