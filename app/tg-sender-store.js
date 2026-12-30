@@ -50,6 +50,8 @@ export function createSenderStore({rt}) {
   return {reset, refresh, ensureDay, ensureWhole, ensureRecent,
     people:() => people, whole:() => !!(whole && people), wholeFailed:() => wholeFailed, index:() => index,
     canName:(room, day) => !!people && !!room && !!day && (!!whole || days.has(keyOf(room, day))),
+    // 그 방·그 날의 사람 id → 라벨(A·B). 수집함 원문에 이름을 입히고 [이름 붙이기]를 걸 때 쓴다.
+    labels:(room, day) => new Map((whole ? whole.filter(l => l.room_key === room && l.day === day) : days.get(keyOf(room, day))?.links || []).map(l => [l.sender_id, l.label])),
     rows:roomLabelOf => people && whole ? peopleRows(people, whole, roomLabelOf) : [],
     chips:excludeId => { const rows = whole || recent; return people && rows ? chipsOf(peopleRows(people, rows), excludeId, CHIPS) : []; }};
 }

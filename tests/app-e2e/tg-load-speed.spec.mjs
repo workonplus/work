@@ -12,15 +12,16 @@ test.beforeEach(({page})=>noAhead(page));
 test.use({hasTouch:true});
 const SB='https://xmlkxfjeagycwttklxjw.supabase.co';
 // 첫 목록이 기다려도 되는 읽기(이것 밖은 모두 붙잡아 둔다).
-const FIRST=new Set(['/rest/v1/rpc/app_feed_room_day_lines','/rest/v1/app_feed_rooms','/rest/v1/app_feed_folders','/rest/v1/app_feed_summary_edits']);
+const FIRST=new Set(['/rest/v1/rpc/app_feed_room_day_lines','/rest/v1/rpc/app_tg_archive_day_lines','/rest/v1/app_feed_rooms','/rest/v1/app_feed_folders','/rest/v1/app_feed_summary_edits']);
 // 고정한 소식 띠 읽기(같은 표의 휴지통 읽기와는 조건으로 가른다).
 const isPinRead=u=>u.pathname==='/rest/v1/app_feed_items'&&u.searchParams.get('pinned_at')==='not.is.null';
 const isFirst=u=>FIRST.has(u.pathname)||isPinRead(u);
 // 텔레그램 소식 화면이 부르는 표·함수(첫 화면 앞 홈 화면이 늦게 끝내는 요청은 세지 않는다).
 // 조직은 텔레그램 화면이 읽는 두 표만 센다(조직 소식 app_suborganization_updates는 이 화면이 읽지 않는다 — 홈이 늦게 끝내는 읽기).
-const TG=/^\/rest\/v1\/(rpc\/app_feed_|app_feed_|app_tg_|app_todo_candidates$|app_suborganizations$|app_suborganization_assignees$)/;
-// 상한: 첫 목록까지 끝난 요청 수·받은 바이트(가짜 자료 기준), 화면을 열 때 부르는 전체 요청 수. 첫 목록 요청 수는 고정한 소식 띠 읽기 하나를 더해 6.
-const FIRST_MAX_REQUESTS=6,FIRST_MAX_BYTES=3000,OPEN_MAX_REQUESTS=17;
+const TG=/^\/rest\/v1\/(rpc\/app_feed_|rpc\/app_tg_|app_feed_|app_tg_|app_todo_candidates$|app_suborganizations$|app_suborganization_assignees$)/;
+// 상한: 첫 목록까지 끝난 요청 수·받은 바이트(가짜 자료 기준), 화면을 열 때 부르는 전체 요청 수. 첫 목록 요청 수는 고정한 소식 띠 읽기 하나를 더해 6,
+// 요청 #5420으로 수집함의 방·날 줄(AI 정리가 없는 새 날, 7일씩 두 번)을 더해 8.
+const FIRST_MAX_REQUESTS=8,FIRST_MAX_BYTES=3000,OPEN_MAX_REQUESTS=19;
 
 async function fixture(page,{width=390,height=860,items=telegramRows(),hold=false}={}){
  await page.setViewportSize({width,height});
@@ -33,7 +34,7 @@ async function fixture(page,{width=390,height=860,items=telegramRows(),hold=fals
  });
  await openHome(page,{beforeLoad:async()=>{
   for(const path of ['app_tg_senders','app_tg_day_senders'])await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/'+path,r=>r.fulfill({json:[]}));
-  await installTgServer(page,{items,calls,roomPins:true});
+  await installTgServer(page,{items,calls,roomPins:true,roomAi:true});
   // 나중에 건 길이 먼저 받는다: 첫 목록 밖 읽기는 풀어 줄 때까지 붙잡는다.
   await page.route(u=>u.origin===SB&&u.pathname.startsWith('/rest/v1/'),r=>{
    const url=new URL(r.request().url()),path=url.pathname;
@@ -88,6 +89,7 @@ test('텔레그램 화면을 열 때 부르는 요청 수 상한, 같은 표를 
  // 방 상태는 한 번에(두 번 차례로 읽지 않음), 방·날 줄은 7일씩 두 번.
  expect(counts['/rest/v1/app_feed_rooms']).toBe(1);
  expect(counts['/rest/v1/rpc/app_feed_room_day_lines']).toBe(2);
+ expect(counts['/rest/v1/rpc/app_tg_archive_day_lines']).toBe(2);
  expect(f.errors).toEqual([]);
 });
 
@@ -99,10 +101,10 @@ test('텔레그램 390: 날짜별 목록을 아래 끝까지 내리면 [이전 �
  await expect(view.locator('[data-tg-rd]')).toHaveCount(19);
  // 처음 그린 채로는 더 읽지 않는다.
  await page.waitForTimeout(300);
- expect(f.calls.length).toBe(2);
+ expect(f.calls.filter(c=>c.fn==='lines').length).toBe(2);
  await page.mouse.move(195,400);
- for(let i=0;i<8&&f.calls.length<4;i++){await page.mouse.wheel(0,1500);await page.waitForTimeout(150);}
- await expect.poll(()=>f.calls.map(c=>c.p_from).sort()[0]).toBe('2026-09-09');
+ for(let i=0;i<8&&f.calls.filter(c=>c.fn==='lines').length<4;i++){await page.mouse.wheel(0,1500);await page.waitForTimeout(150);}
+ await expect.poll(()=>f.calls.filter(c=>c.fn==='lines').map(c=>c.p_from).sort()[0]).toBe('2026-09-09');
  await expect(view.locator('[data-tg-day]').last()).toHaveText('9. 20. (일)');
  expect(f.errors).toEqual([]);
 });

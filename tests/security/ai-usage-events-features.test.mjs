@@ -119,7 +119,7 @@ test('폴더별 호출 수 = 기능별 기록 수(목록과 실제 호출 대조
   // 공용 callOpenAi 길.
   {
     const src = read('collector-feed/handler.ts');
-    assert.equal(count(src, /await callOpenAi\(/g), 2);
+    assert.equal(count(src, /await callOpenAi\(/g), 2, '업무 방 약속 뽑기와 가족 잊지 말기(요약은 요청 #5420으로 없음)');
     assert.equal(count(src, /await recordAiEvent\(db, ws, today, config\.model, usage, deps\.log\);/g), 2);
   }
   {

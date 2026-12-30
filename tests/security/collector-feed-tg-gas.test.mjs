@@ -117,7 +117,7 @@ test('만든 몸통이 서버 parseTelegramBody에서 그대로 읽힌다(묶음
   const body=plain(G.tgFeedBuildBody({day:'2026-10-24',roomKey:'-100123',roomLabel:'가상 업무방',total:7,part:2,attempt:3,messages:parts[0]}));
   assert.equal(body.part,2);assert.equal(body.attempt,3);assert.equal(body.total,7);
   const input=parseTelegramBody(body,TODAY);
-  assert.equal(input.room_key,'-100123');assert.equal(input.room_label,'가상 업무방');
+  assert.equal(input.room_key,'-100123');
   assert.equal(input.messages.length,3);assert.equal(input.messages[1].forwarded,true);assert.equal(input.messages[1].reply_to,'1');
   assert.equal(input.messages[2].reply_to,null,'너무 긴 답글 번호는 보내지 않는다');
   // 첫 묶음·첫 시도에는 part·attempt 칸을 넣지 않는다

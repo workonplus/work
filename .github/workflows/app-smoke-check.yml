@@ -196,6 +196,7 @@ on:
       - 'tests/voice-model.test.mjs'
       - 'tests/voice-hear.test.mjs'
       - 'tests/voice-put.test.mjs'
+      - 'tests/voice-polish.test.mjs'
       - 'tests/phone-widget-write.test.mjs'
       - 'tests/phone-pull-refresh.test.mjs'
       - 'tests/phone-reopen.test.mjs'
@@ -385,8 +386,8 @@ on:
       - 'supabase/functions/document-actions/brief-run.mjs'
       - 'supabase/functions/document-actions/brief.ts'
       - 'supabase/functions/_shared/ai-model.ts'
-      - 'supabase/functions/collector-feed/telegram.ts'
       - 'supabase/functions/collector-feed/handler.ts'
+      - 'supabase/functions/collector-feed/telegram.ts'
       - 'docs/ops/collector-feed.gs'
       - 'tests/tg-feed-hourly.test.mjs'
       - 'supabase/functions/ai-assist/**'
@@ -708,6 +709,7 @@ on:
       - 'tests/voice-model.test.mjs'
       - 'tests/voice-hear.test.mjs'
       - 'tests/voice-put.test.mjs'
+      - 'tests/voice-polish.test.mjs'
       - 'tests/phone-widget-write.test.mjs'
       - 'tests/phone-pull-refresh.test.mjs'
       - 'tests/phone-reopen.test.mjs'
@@ -897,8 +899,8 @@ on:
       - 'supabase/functions/document-actions/brief-run.mjs'
       - 'supabase/functions/document-actions/brief.ts'
       - 'supabase/functions/_shared/ai-model.ts'
-      - 'supabase/functions/collector-feed/telegram.ts'
       - 'supabase/functions/collector-feed/handler.ts'
+      - 'supabase/functions/collector-feed/telegram.ts'
       - 'docs/ops/collector-feed.gs'
       - 'tests/tg-feed-hourly.test.mjs'
       - 'supabase/functions/ai-assist/**'
@@ -1210,7 +1212,7 @@ jobs:
       - name: Check one shared loading/failed/empty part (UI-기다림표시통일)
         run: node --test tests/wait-state.test.mjs
       - name: Check read turns and open-ahead (12/28 속도 요청 — 읽기 차례표·미리 열기)
-        run: node --test tests/read-turns.test.mjs tests/read-spare.test.mjs tests/open-ahead.test.mjs tests/wake.test.mjs
+        run: node --test tests/read-turns.test.mjs tests/open-ahead.test.mjs tests/wake.test.mjs tests/first-open.test.mjs tests/read-spare.test.mjs
       - name: Check every menu screen keeps the top find box and the scope stays visible (요청 4512번)
         run: node --test tests/screen-page-find.test.mjs
       - name: Check one shared upload time budget (UPLOAD-올리기안됨)
@@ -1515,6 +1517,9 @@ jobs:
       - name: TG-방고정 텔레그램 방 고정 칸 규칙·고정 읽기쓰기·메뉴 문구
         run: node --test tests/tg-room-pin.test.mjs
 
+      - name: 업무 텔레그램 AI 요약 꺼짐·약속 뽑기 지킴 · 새 날 원문 규칙과 읽기 (요청 5420)
+        run: node --test tests/tg-archive-model.test.mjs tests/security/collector-feed-tg-ai-off.test.mjs tests/security/collector-feed-tg-promise.test.mjs
+
       - name: UI-고른것접기 긴 체크 목록 공용 부품(고른 것 + 접힌 그 외, 맨 위 찾기·초성) 시험
         run: node --test tests/pick-fold.test.mjs
 
@@ -1633,6 +1638,9 @@ jobs:
 
       - name: Voice day record (REC-말로남기기 요청 4213 — 넣을 곳 넷·첫머리 낱말·일기 줄·폰 앱 받아쓰기 다리 글·직접 끌 때까지 듣기, 앱은 녹음하지 않음)
         run: node --test tests/voice-model.test.mjs tests/voice-hear.test.mjs
+
+      - name: Voice polish button (REC-말로남기기 요청 5457 — [다듬기]는 누를 때 한 번, 운영자 기능만, 실패는 한 줄)
+        run: node --test tests/voice-polish.test.mjs
 
       - name: Voice into day record (DAYFIX3 — 홈 '오늘 한 일'과 같은 한 길로 한 줄 더하기·그 줄만 되돌리기)
         run: node --test tests/voice-put.test.mjs
