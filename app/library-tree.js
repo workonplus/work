@@ -2,7 +2,7 @@
 // 상태 주인과 그리기는 library-upload.js의 luRenderLibrary 하나다. 이 파일은 노드 목록 만들기·HTML 바꾸기만 하고
 // 화면·저장소·네트워크에 닿지 않는다(node --test로 시험).
 // 노드 모양(묶기 4가지 공통): {kind:'group'|'folder', key, label, depth, count, files, children, more, ...}
-// source는 나중에 Drive 폴더 보기(DRIVE-자료트리)를 더할 자리다(결정 D10). 지금은 늘 'library'.
+// source는 늘 'library'(결정 D10).
 
 import {FOLDER_DEPTH_LIMIT,folderIndent,folderDepthLimitFrom} from './folder-limits.mjs';
 // FOLDER-나무새기준(S51-12): 폴더 그림(닫힌/열린)·'n개 더 보기' 줄은 노트·파일·사진과 같은 공용 부품(folder-tree-ui.mjs). 점(●)은 그리지 않는다.
