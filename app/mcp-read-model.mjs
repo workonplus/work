@@ -28,11 +28,14 @@ export function safeClaudeRedirect(raw) {
 // 봇 연결은 연결 표(app_mcp_clients)의 kind 'bot' 줄이다. 화면은 그 줄의 client_id·redirect_uri와 글자 하나까지 같을 때만 봇 연결로 받는다.
 // 줄은 SQL로만 생기고(화면·API로 못 넣음) 주인 읽기 정책으로 읽으므로, 여기서 비교하는 값은 내 작업공간에 등록된 값뿐이다.
 export const BOT_KIND = 'bot';
-const plainHttps = raw => {
+/** 이 PC 안을 가리키는 이름·번호인지(localhost·127.*·0.0.0.0·::1). URL이 정리한 hostname을 받는다. */
+export const isLocalHost = host => /^(?:.+\.)?localhost\.?$|^127(?:\.\d+){3}$|^0\.0\.0\.0$|^\[::1?\]$|^\[::ffff:7f/i.test(String(host || ''));
+// 등록된 되돌아올 주소 모양: https, 이 PC 안이 아님, 사용자·비밀번호·# 없음, 글자 그대로(고쳐 쓴 흔적 없음).
+export const plainHttps = raw => {
   if (typeof raw !== 'string' || !raw || /[\s\u0000-\u001f]/.test(raw)) return null;
   try {
     const u = new URL(raw);
-    return u.protocol === 'https:' && !u.username && !u.password && !u.hash && u.href === raw ? u : null;
+    return u.protocol === 'https:' && !isLocalHost(u.hostname) && !u.username && !u.password && !u.hash && u.href === raw ? u : null;
   } catch { return null; }
 };
 /** 연결 표 줄 → 동의 화면이 믿을 봇 연결 목록. 모양이 틀린 줄(다른 종류·https 아님·# 뒤가 있는 주소)은 뺀다. */
@@ -58,19 +61,23 @@ export function safeBotRedirect(raw, bots) {
     return '';
   } catch { return ''; }
 }
-/** 되돌아갈 주소 한 곳 판정: claude.ai이거나 등록된 봇 주소. */
+// 이 PC에서 도는 Codex(설계 docs/design/mcp-other-ai.md 10절)가 되돌아올 주소. 이 PC 안(http 127.0.0.1)으로 돌아가는 길은 이 한 줄뿐이고 번호·길까지 글자 그대로 견준다.
+// 같은 값이 Auth 등록·연결 표 검사(20270129000000_mcp_codex_local)에도 있다 — 바꾸려면 셋을 함께 바꾼다.
+export const CODEX_KEY = 'codex';
 export const CODEX_CALLBACK = 'http://127.0.0.1:55437/callback/Xr0K-B7IDGHA';
-export function safeConsentRedirect(raw, bots) {
-  if (typeof raw === 'string' && raw.startsWith(CODEX_CALLBACK + '?')) {
-    if (!Array.isArray(bots) || !bots.some(c => c?.key === 'codex' && c.enabled === true && c.clientId && c.redirectUri === CODEX_CALLBACK)) return '';
-    if (/[\s\u0000-\u001f#]/.test(raw)) return '';
-    const u = new URL(raw);
-    const one = k => u.searchParams.getAll(k).length === 1 && !!u.searchParams.get(k);
-    if (!one('state') || u.href !== raw) return '';
-    return (one('code') && !u.searchParams.has('error')) || (one('error') && !u.searchParams.has('code')) ? raw : '';
-  }
-  return safeClaudeRedirect(raw) || safeBotRedirect(raw, bots);
+/** 그 주소가 Codex의 이 PC 안 주소로 돌아가려는 것인지(허락해도 되는지는 아래 safeConsentRedirect). */
+export const toCodexCallback = raw => typeof raw === 'string' && raw.startsWith(CODEX_CALLBACK + '?');
+// Codex 연결 줄이 내 작업공간에 등록돼 있고 켜져 있을 때만, state 하나와 code·error 중 하나만 붙은 주소를 그대로 돌려준다.
+function safeCodexRedirect(raw, registered) {
+  if (!(Array.isArray(registered) ? registered : []).some(c => c?.key === CODEX_KEY && c.enabled === true && c.clientId && c.redirectUri === CODEX_CALLBACK)) return '';
+  if (/[\s\u0000-\u001f#]/.test(raw)) return '';
+  const u = new URL(raw);
+  const one = k => u.searchParams.getAll(k).length === 1 && !!u.searchParams.get(k);
+  if (!one('state') || u.href !== raw) return '';
+  return (one('code') && !u.searchParams.has('error')) || (one('error') && !u.searchParams.has('code')) ? raw : '';
 }
+/** 되돌아갈 주소 한 곳 판정: claude.ai이거나 등록된 주소(봇·다른 AI). 이 PC 안 주소는 켜진 Codex 줄만. */
+export const safeConsentRedirect = (raw, bots) => (toCodexCallback(raw) ? safeCodexRedirect(raw, bots) : safeClaudeRedirect(raw) || safeBotRedirect(raw, bots));
 
 /** 열쇠 몸통 읽기(서명 검사는 Auth 몫). 동의 화면은 일반 로그인 열쇠로만 연다 — 위임 열쇠(client_id 있음)면 거절. */
 export function tokenClaims(token) {
