@@ -1,6 +1,6 @@
 // Fresh local PostgreSQL only. No Supabase or production credentials. All data synthetic.
 // 함수가 돌려주는 안내 글 세 곳의 앱 이름을 '복둥닷컴'으로(20270128000000_brand_name_words, 요청 #5424).
-// - 앞 상태는 저장소에 있는 그 함수의 마지막 정의(번호 순 전수로 찾음)를 그대로 넣는다. 다른 migration이 뒤에 다시 만들면 이 시험이 먼저 떨어진다.
+// - 앞 상태는 저장소에 있는 그 함수의 마지막 정의(번호 순 전수로 찾음)를 그대로 넣는다. 앞 번호의 migration이 나중에 끼어들어 다시 만들면 이 시험이 먼저 떨어진다(뒤 번호의 옛 이름은 tests/brand-old-name-visible.test.mjs가 본다).
 // - 지키는 것: 이름 글자 하나씩만 다름, INVOKER·search_path·실행권 그대로, 불러 보면 새 이름이 나옴, 원문이 다르면 멈춤, 되돌리면 앞과 글자까지 같음.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -52,14 +52,13 @@ const prerequisites=`
   insert into public.app_tg_sends(id, workspace_id, text, confirm_level) values ('${JOB}', '${WS_A}', '가상 글', 'strict');
   insert into public.app_tg_send_items(job_id, workspace_id, position, tg_user_id, name, status, contact_id) values ('${JOB}', '${WS_A}', 1, 1234567, '가상 사람', 'draft', '${CONTACT}');`;
 
-test('앞 정의: 세 함수를 만드는 마지막 migration은 표에 적은 파일이고, 이 migration은 이름 글자 하나씩만 바꾼다',async()=>{
+test('앞 정의: 이 번호 앞에서 세 함수를 만드는 마지막 migration은 표에 적은 파일이고, 이 migration은 이름 글자 하나씩만 바꾼다',async()=>{
  const files=readdirSync(join(root,'supabase/migrations')).filter(f=>f.endsWith('.sql')).sort();
  const migration=await read('supabase/migrations/'+stem+'.sql'),rollback=await read('docs/'+stem+'.rollback.sql');
  const all=await Promise.all(files.map(async f=>[f,await read('supabase/migrations/'+f)]));
  for(const [fn,sig,old,last] of FUNCTIONS){
-  const makers=all.filter(([,s])=>block(s,fn)).map(([f])=>f);
-  assert.equal(makers.at(-1),stem+'.sql',`${fn}: 뒤 migration이 다시 만들면 그 파일도 새 이름을 써야 한다`);
-  assert.equal(makers.at(-2),last,fn);
+  const makers=all.filter(([f,s])=>f<stem&&block(s,fn)).map(([f])=>f);
+  assert.equal(makers.at(-1),last,`${fn}: 앞 판이 표와 다르면 그 판에서 다시 만든다`);
   const source=block(all.find(([f])=>f===last)[1],fn).replace(/^create (?:or replace )?function/,'create or replace function');
   assert.equal(source.split(old).length,2,fn);
   assert.equal(block(migration,fn),source.replace(old,old==='Web2는'?NAME+'은':NAME),fn);
