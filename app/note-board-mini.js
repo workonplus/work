@@ -11,7 +11,7 @@ export function createBoardMini({mini, body, canvas, box, toggle, openNow, onOpe
   const isOpen = () => { const v = openNow(); return v === null || v === undefined ? !window.matchMedia?.('(max-width:760px)')?.matches : !!v; };
   // 끄는 동안에는 전체 범위를 그대로 둔다(손가락 아래에서 지도가 늘어나 자리가 미끄러지지 않게). 놓으면 다시 맞춘다.
   const layoutNow = () => (drag !== null && map ? map : miniLayout(miniWhole(list.map(i => i.r), seen()), canvas.width, canvas.height));
-  const same = (a, b) => a === b || (!!a && !!b && a.x === b.x && a.y === b.y && a.s === b.s);
+  const same = (a, b) => a === b || (!!a && !!b && ['x', 'y', 's', 'ox', 'oy'].every(k => a[k] === b[k])); // 축척이 같아도 놓는 자리(ox·oy)가 바뀌면 다시 그린다
   function draw() {
     const W = canvas.width, H = canvas.height, ctx = canvas.getContext?.('2d');
     if (!ctx) return;

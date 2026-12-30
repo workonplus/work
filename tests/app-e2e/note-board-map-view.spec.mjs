@@ -256,3 +256,29 @@ for (const width of [1280, 412]) {
     expect(errors).toEqual([]);
   });
 }
+
+test('⑭ 미니맵: 휠로 옮기거나 창 크기를 바꾼 바로 그 자리에서도 접었다 편 것과 같은 그림이다 (1280)', async ({ page }) => {
+  // 가로로 넓은 보드: 위아래로 옮기면 축척은 같고 놓는 자리(ox·oy)만 바뀐다.
+  const wide = [['P', 0, 300], ['Q', 2000, 200], ['S', 4000, 500]].map(([id, x, y]) => ({ id, board_id: BID, body: `주제 ${id}`, x, y, font: 4 }));
+  const { errors } = await boardFixture(page, 1280, { bid: BID, seed: wide });
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  const toggle = page.locator('[data-note-board] [data-nb-mini-toggle]');
+  const frames = () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const look = async () => { await frames(); return miniLook(page); };
+  const fresh = async () => { await toggle.click(); await toggle.click(); return look(); };
+  const over = async () => { const b = await page.locator('[data-note-board] [data-nb-scroll]').boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); };
+  for (const steps of [5, 4, 3]) {
+    await over();
+    let last = null;
+    for (let i = 0; i < steps; i++) { await page.mouse.wheel(0, 200); last = await look(); }
+    expect(last).toEqual(await fresh());
+  }
+  // 많이 줄인 채 창을 좁히면 보이는 네모도 바로 그만큼 바뀐다.
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await zoomOut(page, 40);
+  const big = await look();
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await expect.poll(async () => (await look()).view.w).toBeLessThan(big.view.w);
+  expect(await look()).toEqual(await fresh());
+  expect(errors).toEqual([]);
+});

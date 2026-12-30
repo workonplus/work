@@ -2589,7 +2589,7 @@ export function mountNoteBoard(box, {esc, cardText, onMenu = () => {}, onCardLab
   });
   // 두 번째 손가락이 판 밖에서 닿아도(공용 지킴이) 카드 끌기·선 긋기를 끈다(판 안 두 손가락은 위 확대·축소).
   onMultiTouch(() => { cancelDrag(); cancelWire(); cancelTextDrag(); cancelBend(); cancelResize(); });
-  if (typeof ResizeObserver === 'function') new ResizeObserver(() => { if (sizeStale && scroll.clientWidth && scroll.clientHeight) { sizeStale = false; renderTexts(); } if (needFit && scroll.clientWidth && scroll.clientHeight) fitBoard(); else queue(true); }).observe(scroll);
+  if (typeof ResizeObserver === 'function') new ResizeObserver(() => { if (sizeStale && scroll.clientWidth && scroll.clientHeight) { sizeStale = false; renderTexts(); } if (needFit && scroll.clientWidth && scroll.clientHeight) fitBoard(); else queue(true); miniUi?.paintView(); }).observe(scroll);
 
   // Space를 누른 채 끌기 = 판 이동(PC). 글자 칸 안에서는 그대로 글자.
   const typing = t => !!t?.closest?.('input,textarea,select,[contenteditable]');
