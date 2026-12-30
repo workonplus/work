@@ -2,6 +2,7 @@
 // - 폰: 세계 지도 + 아래 끝 한 줄('장소 12곳 · 위치 없는 사진 n장', 누르거나 위로 끌면 장소 목록). 넓은 화면(폴드 펼침·PC): 왼쪽 지도 | 오른쪽 목록(칸마다 자기 스크롤).
 // - 원드라이브 사진과 폰 사진이 한 지도·한 목록. 묶음 계산은 photo-places-model.mjs 한 곳이라 지도 점과 목록 장수가 같다. 폰 위치를 못 받으면 원드라이브만.
 // - 자료(위치·아는 이름·지도 열쇠)를 다 받은 뒤 한 번에 그린다. 모르는 이름은 '…' 자리를 잡아 두고 받은 이름으로 한 번만 바꾼다(줄 차례·높이는 그대로).
+// - 장소가 아직 0곳인데 폰 사진 안내(허용·읽는 중·지금 읽기)가 남았으면 '보일 장소가 없다'고 하고 그 안내를 잇는다. 지도를 받는 중이면 기다림 모양 그대로 둔다('못 연다'고 하지 않는다).
 // - 지도를 못 쓰면(아직 켜지 않음·사용량 끝) 지도 대신 한 줄 + 목록. 지도가 없는 목록에도 이름 출처('Google Maps')를 적는다(구글 정책).
 // - 이 파일이 장소 칸(host 안 하나)의 유일한 그리는 곳이다. 장소 하나의 사진 격자([모두 보기])는 사진 화면의 지금 격자를 쓴다(cx.showAll).
 import {joinSources, rowsItems, groupPlaces, placeName, askCells, repOf, spanText, countText, sumText, phoneLine, cleanPlaceName, NO_NAME} from './photo-places-model.mjs';
@@ -85,7 +86,7 @@ export function createPhotoPlaces(cx) {
   // ---- 그리기 ----
   const wide = () => !!WIDE?.matches;
   function paint() {
-    if (!data) { host.replaceChildren(cx.head()); host.insertAdjacentHTML('beforeend', failed ? failHtml({text: '사진 위치를 읽지 못했어요.', retry: 'data-pl-retry'}) : waitHtml({rows: 4, h: 72})); return; }
+    if (!data || (mapping && !mapBad)) { host.replaceChildren(cx.head()); host.insertAdjacentHTML('beforeend', failed ? failHtml({text: '사진 위치를 읽지 못했어요.', retry: 'data-pl-retry'}) : waitHtml({rows: 4, h: 72})); return; }
     if (!places.length && !phoneLine(data.ph)) { host.replaceChildren(cx.head()); host.insertAdjacentHTML('beforeend', emptyHtml(cx.use().onedrive || cx.use().phone ? '위치가 있는 사진이 없어요.' : '원드라이브나 폰 사진을 켜면 장소로 볼 수 있어요.')); return; }
     if (wrap.parentElement !== host || host.childElementCount !== 2) host.replaceChildren(cx.head(), wrap); else host.firstElementChild.replaceWith(cx.head());
     wrap.classList.toggle('is-wide', wide()); wrap.classList.toggle('no-map', !map);
@@ -94,7 +95,7 @@ export function createPhotoPlaces(cx) {
   }
   function paintMap() {
     if (map) { if (map.el.parentElement !== mapBox) mapBox.replaceChildren(map.el); map.set(places); }
-    else mapBox.replaceChildren(make('p', 'photos-pl-off', mapBad === 'off' ? '지도는 아직 켜지 않았어요 · 목록으로 보여요' : '지금은 지도를 열 수 없어요 · 목록으로 보여요'));
+    else mapBox.replaceChildren(make('p', 'photos-pl-off', !places.length ? '아직 지도에 보일 장소가 없어요' : mapBad === 'off' ? '지도는 아직 켜지 않았어요 · 목록으로 보여요' : '지금은 지도를 열 수 없어요 · 목록으로 보여요'));
   }
   const opened = () => listOpen || wide() || !map;
   function paintLine() {

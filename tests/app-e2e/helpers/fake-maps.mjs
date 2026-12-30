@@ -1,5 +1,5 @@
 // 가짜 지도 부품: 사진 장소별 보기 시험이 구글 지도 대신 쓴다(바깥을 부르지 않음). 앱과 묶음 부품(markerclusterer)이 쓰는 것만 — 지도·점·묶음 계산에 필요한 좌표 셈·끌기·휠.
-// routeFakeMaps(page) → {loads: 지도 스크립트를 부른 횟수, urls, other: 그 밖에 구글로 나간 요청}.
+// routeFakeMaps(page, {fail: 못 받음, wait: 이 약속이 풀린 뒤에 준다}) → {loads: 지도 스크립트를 부른 횟수, urls, other: 그 밖에 구글로 나간 요청}.
 const BODY = `(() => {
   const TILE = 256, clampLat = v => Math.max(-85, Math.min(85, v));
   class LatLng { constructor(a, b) { if (a instanceof LatLng) { b = a.lng(); a = a.lat(); } else if (typeof a === 'object') { b = a.lng; a = a.lat; } this.a = a; this.b = b; } lat() { return this.a; } lng() { return this.b; } toJSON() { return {lat: this.a, lng: this.b}; } equals(o) { return !!o && o.a === this.a && o.b === this.b; } }
@@ -54,12 +54,13 @@ const BODY = `(() => {
   window.google = {maps: {Map: GMap, LatLng, LatLngBounds, OverlayView, event, MVCObject: MVC, Marker: class {}, ColorScheme: {DARK: 'DARK', LIGHT: 'LIGHT'}, marker: {AdvancedMarkerElement}}};
   const cb = new URL(document.currentScript.src).searchParams.get('callback'); setTimeout(() => window[cb]?.(), 0);
 })();`;
-export async function routeFakeMaps(page, {fail = false} = {}) {
+export async function routeFakeMaps(page, {fail = false, wait = null} = {}) {
   const seen = {loads: 0, urls: [], other: []};
-  await page.route(u => /(^|\.)(googleapis|gstatic|google)\.com$/.test(u.hostname), r => {
+  await page.route(u => /(^|\.)(googleapis|gstatic|google)\.com$/.test(u.hostname), async r => {
     const u = new URL(r.request().url());
     if (u.hostname !== 'maps.googleapis.com' || u.pathname !== '/maps/api/js') { seen.other.push(u.href); return r.abort(); }
     seen.loads++; seen.urls.push(u.href);
+    if (wait) await wait;
     return fail ? r.abort() : r.fulfill({contentType: 'text/javascript', body: BODY});
   });
   return seen;

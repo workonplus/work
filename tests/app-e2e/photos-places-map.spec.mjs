@@ -27,11 +27,11 @@ const cellOf = place => CELL.get(place);
 const NAMES = {[cellOf(A)]: '가상시 가상구 가짜동', [cellOf(B)]: '가상시 가상구 샘동', [cellOf(C)]: '가상시 보기구 물가동', [cellOf(FAR)]: '가짜시티, 가상나라', [cellOf(FAR2)]: '먼시티, 샘나라'};
 const svg = seed => { const h = [...String(seed)].reduce((s, c) => s * 31 + c.charCodeAt(0), 7) % 360; return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 90" width="180" height="180"><rect width="90" height="90" fill="hsl(${h},35%,72%)"/><circle cx="62" cy="26" r="10" fill="hsl(${(h + 40) % 360},60%,86%)"/><path d="M0 70 L28 40 L48 60 L64 46 L90 72 V90 H0Z" fill="hsl(${(h + 160) % 360},28%,45%)"/></svg>`; };
 
-async function start(page, width, {app = true, can = {places: true}, features = ['full_app'], config = {ok: true, on: true, names: true, key: 'synthetic-browser-key', map_id: 'DEMO_MAP_ID'}, known = [], phone = {loc: true, run: false, left: 0, rows: PH}, cal = null, mapFail = false, slowNames = 0} = {}) {
+async function start(page, width, {app = true, can = {places: true}, features = ['full_app'], config = {ok: true, on: true, names: true, key: 'synthetic-browser-key', map_id: 'DEMO_MAP_ID'}, known = [], phone = {loc: true, run: false, left: 0, rows: PH}, cal = null, mapFail = false, mapWait = null, slowNames = 0, points = OD} = {}) {
   const seen = {rpc: [], asked: [], renamed: [], names: known.map(k => [...k]), phone, reads: 0};
   let maps;
   const {state, prefs} = await phonePhotosFixture(page, {app, can, before: async () => {
-    maps = await routeFakeMaps(page, {fail: mapFail});
+    maps = await routeFakeMaps(page, {fail: mapFail, wait: mapWait});
     if (cal) await installViewPrefsServer(page, {photo_view: {cal}});
     await page.route(u => u.origin === SB && u.pathname === '/rest/v1/rpc/app_my_features', r => r.fulfill({json: [...OPERATOR_MENU_FEATURES.filter(f => f !== 'full_app'), ...features]}));
     await page.route(u => u.origin === SB && u.pathname.startsWith('/rest/v1/rpc/app_photo_place'), r => {
@@ -39,7 +39,7 @@ async function start(page, width, {app = true, can = {places: true}, features = 
       seen.rpc.push([fn, body]);
       if (fn === 'app_photo_place_names_read') return r.fulfill({json: {names: seen.names, left: 200}});
       if (fn === 'app_photo_place_points') {
-        const rows = OD.filter(x => body.p_all || x[4] !== null), from = body.p_after ? rows.findIndex(x => x[0] === body.p_after) + 1 : 0, part = rows.slice(from, from + 9); // 쪽을 나눠 준다(이어 받기)
+        const rows = points.filter(x => body.p_all || x[4] !== null), from = body.p_after ? rows.findIndex(x => x[0] === body.p_after) + 1 : 0, part = rows.slice(from, from + 9); // 쪽을 나눠 준다(이어 받기)
         return r.fulfill({json: {on: true, none: body.p_after ? null : 2, next: from + 9 < rows.length ? part.at(-1)[0] : null, rows: part}});
       }
       if (fn === 'app_photo_place_rename') { seen.renamed.push([body.p_cell, body.p_name]); return r.fulfill({json: body.p_name}); }
@@ -55,14 +55,23 @@ async function start(page, width, {app = true, can = {places: true}, features = 
     await page.route(u => u.pathname.includes('/__phone/') && u.pathname.includes('/thumb/'), r => r.fulfill({contentType: 'image/svg+xml', body: svg(new URL(r.request().url()).pathname)}));
     await page.route(u => u.pathname.includes('/__phone/') && u.pathname.endsWith('/places'), r => { seen.reads++; return r.fulfill({json: {ok: true, ...seen.phone}}); });
   }});
+  // 원드라이브 달력 답(빈 달): 공용 틀은 이 물음을 몰라 달력에 '불러오지 못했어요' 줄이 끼었다 빠졌다 한다.
+  await page.route(u => u.origin === SB && u.pathname === '/functions/v1/onedrive-photos', r => (r.request().postDataJSON()?.action === 'days' ? r.fulfill({json: {days: {}}}) : r.fallback()));
   await openPhotos(page, width);
   const wide = width >= 600;
   const sel = page.locator('[data-sf-tools="photos"] [data-photos-view]');
   await expect(sel).toBeVisible(); await sel.selectOption('calendar');
   const root = page.locator('#photosRoot');
-  return {state, prefs, seen, maps, root, wide, sel};
+  return {page, state, prefs, seen, maps, root, wide, sel};
 }
 const place = async ({root}) => { await root.locator('[data-photos-cal-mode="place"]').click(); await expect(root.locator('[data-photos-places]')).toBeVisible(); };
+// [달력]의 자리·크기: head = '날짜 | 장소' 묶음과 두 단추, all = 위 도구 줄과 달력 안 모든 것(글자 굵기·색까지). x는 사진 칸 왼쪽에서 잰다.
+const dayLook = async ({page, root}) => page.evaluate(() => {
+  const root = document.querySelector('#photosRoot'), body = root.querySelector('.photos-cal-mode').parentElement, base = body.getBoundingClientRect(), y = scrollY;
+  const at = el => { const b = el.getBoundingClientRect(), s = getComputedStyle(el), n = v => Math.round(v * 10) / 10; return {x: n(b.left - base.left), y: n(b.top + y), w: n(b.width), h: n(b.height), look: `${s.font}|${s.color}|${s.backgroundColor}|${s.padding}|${s.margin}`}; };
+  const head = [root.querySelector('.photos-cal-mode .ds-seg'), ...root.querySelectorAll('[data-photos-cal-mode]')].map(at).map(({look, ...r}) => r);
+  return {width: base.width, left: base.left, head, all: [...document.querySelectorAll('[data-sf-tools="photos"] *'), ...body.querySelectorAll('*')].filter(e => e.getClientRects().length).map(e => ({el: `${e.tagName}.${typeof e.className === 'string' ? e.className : ''}`, ...at(e)}))};
+});
 const openList = async c => { if (!c.wide) { const l = c.root.locator('[data-pl-line]'); if (await l.getAttribute('aria-expanded') === 'false') await l.click(); } await expect(c.root.locator('[data-pl-place]').first()).toBeVisible(); };
 const rows = c => c.root.locator('[data-pl-place]').evaluateAll(els => els.map(e => [e.querySelector('.photos-pl-name').textContent, e.querySelector('.photos-pl-n').textContent]));
 const sumDots = async page => (await fakeDots(page)).reduce((s, d) => s + Number(d.n), 0);
@@ -80,6 +89,8 @@ for (const [width, height] of [[1280, 860], [880, 860], [690, 860], [412, 860], 
       await expect(c.root.locator('[data-photos-cal-mode="day"]')).toHaveAttribute('aria-pressed', 'true');
       expect(c.maps.loads, '[달력] 날짜에서는 지도 스크립트를 부르지 않는다').toBe(0); expect(c.seen.rpc).toEqual([]);
       await shot(page, `day-${width}`);
+      await expect(c.root.locator('[data-wait]')).toHaveCount(0); const day = await dayLook(c);
+      await c.root.locator('[data-photos-cal-mode="place"]').click(); expect((await dayLook(c)).head, '누르자마자(기다림 모양)도 같은 자리').toEqual(day.head);
       await place(c);
       await expect(page.locator('[data-fake-mark]').first()).toBeVisible();
       expect(c.maps.loads).toBe(1); expect(c.maps.urls[0]).toContain('key=synthetic-browser-key'); expect(c.maps.other).toEqual([]);
@@ -105,6 +116,11 @@ for (const [width, height] of [[1280, 860], [880, 860], [690, 860], [412, 860], 
       await expect(sheet.locator('[data-pl-photo] img').first()).toBeVisible();
       await expect.poll(() => dotImages(page), '묶음이 풀려 나온 점도 그림이 있다').toBe(true);
       await shot(page, `sheet-${width}`);
+      // 장소를 연 뒤 늦게 읽힌 모양 파일이 이미 있던 것을 옮기지 않는다: 단추는 누르기 전 자리 그대로, [날짜]로 돌아오면 달력 전체가 처음과 같다.
+      expect((await dayLook(c)).head, "'날짜 | 장소' 단추 자리").toEqual(day.head);
+      expect(Math.abs(day.head[0].x + (day.head[0].w - day.width) / 2), '줄 가운데').toBeLessThanOrEqual(1);
+      await c.root.locator('[data-photos-cal-mode="day"]').click(); await expect(c.root.locator('.photos-cal-head')).toBeVisible();
+      await expect.poll(() => dayLook(c)).toEqual(day);
       expect(c.state.errors).toEqual([]);
     });
   });
@@ -175,6 +191,30 @@ test.describe('폰 앱', () => {
     c.seen.phone = {loc: true, run: false, left: 0, rows: PH};
     await page.evaluate(() => window.__photoSay('photos:places:{"loc":true,"run":false,"left":0,"total":4}'));
     await expect(c.root.locator('[data-pl-line]')).toContainText('장소 5곳 · 위치 없는 사진 2장'); await expect(say).toHaveCount(0); expect(c.seen.reads).toBe(2); expect(c.state.errors).toEqual([]);
+  });
+
+  // PLACE7: 원드라이브에 위치 있는 사진이 없고 폰 사진은 아직(허용 전·읽는 중·덜 읽음) — 지도가 고장 난 것이 아니다.
+  for (const [name, state, say, act] of [['허용 전', {loc: false, run: false, left: 4}, '폰 사진 위치를 볼 수 있게 허용해 주세요', '허용'], ['읽는 중', {loc: true, run: true, left: 3}, '폰 사진 위치 읽기 · 3장 남음', null], ['덜 읽음', {loc: true, run: false, left: 4}, '폰 사진 4장은 위치를 아직 안 읽었어요', '지금 읽기']]) {
+    test(`장소 0곳 + 폰 사진 ${name}: '열 수 없어요'가 아니라 보일 장소가 없다는 말과 할 일, 다 읽으면 지도`, async ({page}) => {
+      const c = await start(page, 412, {points: OD.filter(x => x[4] === null), phone: {...state, rows: []}}); await place(c);
+      const off = c.root.locator('.photos-pl-off'), note = c.root.locator('[data-pl-phone]');
+      await expect(off).toHaveText('아직 지도에 보일 장소가 없어요'); await expect(note).toHaveText(`${say} ${act || ''}`.trim()); await expect(note.getByRole('button')).toHaveCount(act ? 1 : 0);
+      await expect(c.root).not.toContainText('열 수 없어요'); expect(c.maps.loads).toBe(0);
+      await shot(page, `empty-${state.loc ? (state.run ? 'run' : 'left') : 'ask'}-412`);
+      if (act) { await note.getByRole('button', {name: act}).click(); expect((await page.evaluate(() => window.__photoSent)).at(-1)).toBe('photos:places:read'); }
+      c.seen.phone = {loc: true, run: false, left: 0, rows: PH};
+      await page.evaluate(() => { window.__photoSay('photos:places:{"loc":true,"run":true,"left":2,"total":4}'); window.__photoSay('photos:places:{"loc":true,"run":false,"left":0,"total":4}'); });
+      await expect(page.locator('[data-fake-mark]').first()).toBeVisible(); await expect(off).toHaveCount(0); await expect(note).toHaveCount(0); expect(c.maps.loads).toBe(1); expect(c.state.errors).toEqual([]);
+    });
+  }
+
+  test('지도를 받는 동안 화면을 펼쳐 다시 그려도 기다림 모양이고 "열 수 없어요"가 뜨지 않는다', async ({page}) => {
+    await page.addInitScript(() => { window.__sawOff = 0; new MutationObserver(() => { if (document.querySelector('.photos-pl-off')) window.__sawOff++; }).observe(document, {childList: true, subtree: true}); });
+    let give; const c = await start(page, 412, {mapWait: new Promise(ok => { give = ok; })});
+    await c.root.locator('[data-photos-cal-mode="place"]').click(); await expect.poll(() => c.maps.loads).toBe(1);
+    await page.setViewportSize({width: 690, height: 860}); await expect(c.root.locator('[data-wait]').first()).toBeVisible();
+    await page.evaluate(() => new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)))); expect(await page.evaluate(() => window.__sawOff)).toBe(0);
+    give(); await expect(page.locator('[data-fake-mark]').first()).toBeVisible(); expect(await page.evaluate(() => window.__sawOff)).toBe(0); expect(c.maps.loads).toBe(1); expect(c.state.errors).toEqual([]);
   });
 
   test('폰 읽기가 실패해도 원드라이브는 보인다', async ({page}) => {

@@ -1,5 +1,4 @@
-/* 사진 [달력] '장소'(이슈 5455번, photo-places.js): 폰 = 지도 + 아래 한 줄(펼치면 목록), 넓은 화면(폴드 펼침·PC) = 지도 | 목록. 높이는 photo-places.js size()가 하단바 위까지로 잰다. */
-#appView #photosView .photos-cal-mode{ display:flex; justify-content:center; margin:0 0 var(--ds-gap-bar); }
+/* 사진 [달력] '장소'(이슈 5455번, photo-places.js): 폰 = 지도 + 아래 한 줄(펼치면 목록), 넓은 화면(폴드 펼침·PC) = 지도 | 목록. 높이는 photo-places.js size()가 하단바 위까지로 잰다. [달력]에 먼저 보이는 것(단추 줄 .photos-cal-mode)의 모양은 여기 두지 않고 photos.css에 둔다 — 이 파일은 장소를 열 때에야 읽힌다. */
 #appView #photosView .photos-places{ position:relative; display:flex; flex-direction:column; min-width:0; overflow:hidden; border:var(--ds-line-width) solid var(--ds-line); border-radius:var(--ds-radius-control); background:var(--kptu-surface); }
 #appView #photosView .photos-pl-map{ position:relative; flex:1 1 0; min-width:0; min-height:0; overflow:hidden; background:var(--kptu-surface-subtle); }
 #appView #photosView .photos-pl-canvas{ position:absolute; inset:0; }
