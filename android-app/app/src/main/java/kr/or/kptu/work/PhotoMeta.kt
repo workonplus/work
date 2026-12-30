@@ -22,7 +22,8 @@ object PhotoMeta {
     fun locationAllowed(context: Context): Boolean =
         Build.VERSION.SDK_INT < 29 || ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_MEDIA_LOCATION) == PackageManager.PERMISSION_GRANTED
 
-    private fun original(context: Context, uri: Uri): Uri =
+    /** 위치가 가려지지 않은 원본 주소(허락이 있을 때). PhotoPlaces도 쓴다. */
+    fun original(context: Context, uri: Uri): Uri =
         if (Build.VERSION.SDK_INT >= 29 && locationAllowed(context)) MediaStore.setRequireOriginal(uri) else uri
 
     fun targets(context: Context, ids: List<Long>): List<PhoneMediaRules.Media> {

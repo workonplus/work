@@ -19,8 +19,8 @@ android {
         applicationId 'kr.or.kptu.work'
         minSdk 29
         targetSdk 36
-        versionCode 129
-        versionName '0.5.72'
+        versionCode 130
+        versionName '0.5.73'
         // S73-132: ML Kit 묶음 모델의 기계어 조각이 CPU 종류마다 들어가 앱이 커진다. 이 앱은 안드로이드 폰(갤럭시) 전용이라 폰 CPU 두 종류만 담는다(x86 에뮬레이터·크롬북 빼기).
         ndk {
             abiFilters 'arm64-v8a', 'armeabi-v7a'
@@ -52,6 +52,8 @@ android {
             buildConfigField 'boolean', 'PHONE_GALLERY', 'true'
             // HLTH-걷기(요청 4321번): Health Connect 읽기(걸음·거리·운동 기록). github 판만 켬.
             buildConfigField 'boolean', 'HEALTH', 'true'
+            // 말로 남기기 이어 듣기(요청 #5457): 앱 안 받아쓰기(마이크 권한). github 판만 켬.
+            buildConfigField 'boolean', 'VOICE_LIVE', 'true'
             // 로그인 복귀 주소의 native 값(app/native-auth-bridge.js가 이 값으로 돌아갈 앱 패키지를 고른다).
             buildConfigField 'String', 'LOGIN_RETURN', '"android"'
             // 웹이 플레이 판인지 아는 사용자 에이전트 표시(github 판은 붙이지 않는다 = 지금과 같다).
@@ -70,6 +72,8 @@ android {
             buildConfigField 'boolean', 'PHONE_GALLERY', 'false'
             // HLTH-걷기: 플레이 판은 건강 앱 신고서 전이라 Health Connect 권한을 매니페스트에서 빼고 기능도 끈다.
             buildConfigField 'boolean', 'HEALTH', 'false'
+            // 말로 남기기: 플레이 판은 마이크 권한을 빼고(개인정보처리방침·플레이 신고 전) 지금처럼 시스템 받아쓰기 창을 쓴다.
+            buildConfigField 'boolean', 'VOICE_LIVE', 'false'
             buildConfigField 'String', 'LOGIN_RETURN', '"android-play"'
             // S69-10: 노조 약칭이 든 옛 표시 대신 WorkOnPlay. 웹 login/native-google-return.js가 이 표시를 읽는다.
             buildConfigField 'String', 'UA_MARK', '" WorkOnPlay"'

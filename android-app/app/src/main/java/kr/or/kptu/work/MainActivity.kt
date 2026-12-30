@@ -17,6 +17,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.ValueCallback
+import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -57,13 +58,16 @@ import java.time.LocalDate
 
 /**
  * 웹2 폰 앱 껍데기(설계 docs/design/phone-app-v2.md 단계 ①).
- * 화면은 모두 workonplus.com/work/app/ 웹이다(0.5.16까지 bokdoong.com, DOMAIN-workonplus). 앱은 시스템 바 색, 뒤로가기, 로그인 복귀, 바깥 링크, 파일 선택만 맡는다.
+ * 화면은 모두 bokdoong.com/work/app/ 웹이다(0.5.17~0.5.72은 workonplus.com, BRAND-복둥닷컴). 앱은 시스템 바 색, 뒤로가기, 로그인 복귀, 바깥 링크, 파일 선택만 맡는다.
  * 단계 ②: 다른 앱의 [공유]로 받은 것을 메모리에 들고 웹 바구니 확인 줄로 넘긴다(ShareIntake, 폰에 저장하지 않음).
  * 앱은 웹 화면의 토큰·업무 데이터를 따로 저장하지 않는다. 로그인은 브라우저 탭에서 하고 기존 handoff로 돌아온다.
  * 단계 ③: 홈 화면 위젯은 따로 로그인한 위젯 세션(WidgetSession)을 쓴다. 위젯 로그인이 연 창에서 돌아온 것(번호로 앎)만 앱이 직접 받고,
  * 그 밖은 지금처럼 웹 화면으로 넘긴다(설계 docs/design/phone-widget-auth.md 3·22절). 위젯 토큰은 WebView에 넘기지 않는다.
  */
 class MainActivity : ComponentActivity() {
+    /** 지금 여는 웹2 주소(새 주소, 아직 열리지 않았으면 앞 주소). 앱이 켜져 있는 동안 화면을 다시 만들어도 이어진다. */
+    private val homeSwitch get() = HOME_SWITCH
+
     private lateinit var root: LinearLayout
     private lateinit var webView: WebView
     /** APP-당겨서새로고침: 웹 화면을 감싸는 당겨서 새로고침. 웹이 그 손가락에 'pull:on'을 보낸 때만 받는다. */
@@ -114,6 +118,7 @@ class MainActivity : ComponentActivity() {
     private val voiceAsk = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         voiceListening = false
         val message = VoiceRules.resultMessage(result.resultCode, result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS))
+        if (voiceLive.fromSystem(message)) return@registerForActivityResult
         if (message == null) {
             // 받아쓰기 창을 뒤로가기로 닫음: 위젯·바로가기로 왔으면 앱도 뒤로(홈 화면으로), 앱 안 [말]이면 보던 화면 그대로.
             if (voiceFromWidget) { voiceFromWidget = false; moveTaskToBack(true) }
@@ -122,6 +127,8 @@ class MainActivity : ComponentActivity() {
         voicePending = message
         flushVoice()
     }
+    /** 요청 #5457: 앱 안에서 직접 끌 때까지 이어 듣기(github 판, VoiceLive). 듣기는 웹2 창이 시작하고 그 창이 떠 있을 때만 한다. */
+    private val voiceLive = VoiceLive(this, { if (::webView.isInitialized) webView else null }, ::postVoice, ::startVoice)
     /** APP-스스로업데이트: 업데이트 상태가 바뀌면 위쪽 줄을 다시 그린다. */
     private val updateListener: () -> Unit = { ui.post { renderUpdate() } }
     /** [닫기]를 누른 상태(그 상태가 바뀌면 다시 보인다). */
@@ -242,6 +249,8 @@ class MainActivity : ComponentActivity() {
         metaRead = null
         if (ids != null) readMeta(ids)
     }
+    /** 사진 장소별 보기(이슈 #5455) [지금 읽기]: 같은 '사진 위치 정보' 허락을 묻고, 허락하면 바로 읽는다. 거절하면 그대로 알리기만 한다. */
+    private val placesLocation = registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> readPlaces() }
     private var metaChanges: List<PhotoMetaRules.Change>? = null
     private var metaList: List<PhoneMediaRules.Media> = emptyList()
     private val metaWrite = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
@@ -366,6 +375,8 @@ class MainActivity : ComponentActivity() {
         BackUpload.listener = upListener
         // S73-132 PHOTO-찾는말 ④: 폰 사진 찾는 말 만들기(기본 켬) 주기 작업을 맞춘다(켜져 있으면 걸고, 꺼져 있으면 지움).
         WidgetGuard.run { PhotoWords.sync(applicationContext) }
+        // 사진 장소별 보기(이슈 #5455): 폰 사진 위치 모아 두기(충전 중·화면 꺼짐일 때만, 폰 안에만).
+        WidgetGuard.run { PhotoPlaces.sync(applicationContext) }
         // PHOTO-사람 ③: 폰이 얼굴을 찾아 올리는 주기 작업(github 판만, 서버 허용 photo_people이 꺼진 계정은 작업이 스스로 쉰다).
         WidgetGuard.run { PhotoPeople.sync(applicationContext) }
         // 앱 안 녹음 삭제(2026-12-09 사용자 결정): 옛 판이 만든 '녹음' 알림 종류를 폰 설정의 알림 목록에서도 지운다. 녹음 파일은 건드리지 않는다.
@@ -417,6 +428,8 @@ class MainActivity : ComponentActivity() {
         ReopenBook.log.expect(reopenKind, System.currentTimeMillis())
         if (savedInstanceState == null) checkForUpdate(force = true)
         if (savedInstanceState == null) publishVoiceShortcut()
+        // 첫 화면 아이콘이 늘 하나 켜져 있게 맞추고, 최근 앱 목록에도 고른 그림을 보인다.
+        Thread { WidgetGuard.run { AppIcon.check(applicationContext) }; showIconInRecents() }.apply { isDaemon = true }.start()
     }
 
     // 요청 3639 ①: 키보드가 보낸 그림(삼성·구글 키보드 클립보드 사진, 그림 키보드)을 웹 화면 지금 글 칸에 붙여넣기(파일 하나)로 넘긴다 —
@@ -469,9 +482,9 @@ class MainActivity : ComponentActivity() {
             setSupportMultipleWindows(false)
             cacheMode = WebSettings.LOAD_DEFAULT
             // 웹은 이 표시로 앱인지 안다(native-google-return.js, native-back-guard.js, google-tasks.js).
-            // REC-말로남기기: 받아쓰기 다리(voice:)가 있는 판은 " KPTUVoice/1"을 붙인다 — 웹 홈 [말] 단추는 이 표시가 있을 때만 처음부터 그린다.
+            // REC-말로남기기: 받아쓰기 다리(voice:)가 있는 판은 " KPTUVoice/1"(이어 듣는 판은 /2)을 붙인다 — 웹 홈 [말] 단추는 이 표시가 있을 때만 처음부터 그린다.
             // S62-34: 플레이 판은 뒤에 " WorkOnPlay"를 붙인다(native-google-return.js가 로그인 복귀를 플레이 판으로 돌린다). github 판은 그대로.
-            userAgentString = "$userAgentString KPTUAndroid/${BuildConfig.VERSION_NAME}${VoiceRules.UA}${if (BuildConfig.HEALTH) HealthRules.UA else ""}${BuildConfig.UA_MARK}"
+            userAgentString = "$userAgentString KPTUAndroid/${BuildConfig.VERSION_NAME}${if (BuildConfig.VOICE_LIVE) VoiceRules.UA_LIVE else VoiceRules.UA}${if (BuildConfig.HEALTH) HealthRules.UA else ""}${AppIconRules.UA}${BuildConfig.UA_MARK}"
         }
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
 
@@ -483,14 +496,14 @@ class MainActivity : ComponentActivity() {
                 val data = message.data ?: return@addWebMessageListener
                 if (data.startsWith("bar:")) ShellRules.parseColor(data.substring(4))?.let(::applyBarColor)
                 else if (data.startsWith("share:")) onShareMessage(data, reply)
-                else if (data.startsWith(AccountGate.MESSAGE)) { if (sourceOrigin.toString() == WidgetRules.ORIGIN) onWebAccount(data.substring(AccountGate.MESSAGE.length)) }
+                else if (data.startsWith(AccountGate.MESSAGE)) { if (sourceOrigin.toString() == homeSwitch.origin) onWebAccount(data.substring(AccountGate.MESSAGE.length), sourceOrigin.host.orEmpty()) }
                 else if (data.startsWith("widget:")) onWidgetMessage(data, reply)
                 else if (data.startsWith("photos:")) onPhotoMessage(data, reply)
                 else if (data.startsWith("pfiles:")) onPhoneFilesMessage(data, reply)
                 else if (data.startsWith("out:")) onShareOutMessage(data, reply)
                 else if (data.startsWith("up:")) onUploadMessage(data, reply)
                 else if (data.startsWith("push:")) onPushMessage(data, reply)
-                else if (data == "write:hello") { writeReply = reply; flushVoice() }
+                else if (data == "write:hello") { writeReply = reply; flushVoice(); voiceLive.onWebReady() }
                 else if (data.startsWith("voice:")) onVoiceMessage(data, reply)
                 else if (data == "pull:on" || data == "pull:off") pullOn = data == "pull:on"
                 else if (data.startsWith("reopen:")) onReopenMessage(data, reply)
@@ -500,6 +513,7 @@ class MainActivity : ComponentActivity() {
                 else if (data == PhotoPeopleDriveRules.STATE) onPeopleMessage(reply)
                 else if (data.startsWith(HealthRules.PREFIX)) onHealthMessage(data, reply)
                 else if (data.startsWith(GestureRules.PREFIX)) onGestureMessage(data)
+                else if (AppIconRules.isMessage(data)) onAppIconMessage(data, reply)
             }
         }
 
@@ -530,6 +544,9 @@ class MainActivity : ComponentActivity() {
                     true
                 }
             }
+
+            // 요청 #5457: 앱에 마이크 권한이 있어도 웹 화면(다른 주소 포함)에는 넘기지 않는다. 마이크·카메라 요청은 모두 거절한다.
+            override fun onPermissionRequest(request: PermissionRequest) = request.deny()
 
             // NOTE-유튜브보기: 화면 안 영상 창의 [전체 화면]. WebView는 이 두 콜백이 없으면 전체 화면 단추가 아무 일도 안 한다.
             // 받은 화면을 창 맨 위에 검은 바탕으로 덮고 상태·이동 바를 숨긴다. 뒤로가기·영상 쪽 [나가기]가 되돌린다.
@@ -563,6 +580,7 @@ class MainActivity : ComponentActivity() {
                 readyReply = null
                 writeReply = null
                 voiceReply = null
+                voiceLive.onPageGone()
                 photoReply = null
                 filesReply = null
                 pushReply = null
@@ -577,8 +595,8 @@ class MainActivity : ComponentActivity() {
                 // 화면 안 작은 창(iframe)은 그 자리에서 연다. 최상위 이동만 판정한다.
                 if (!request.isForMainFrame) return false
                 val url = request.url.toString()
-                // DOMAIN-workonplus: nojoplus.com 앱 주소는 안내 화면 대신 같은 경로의 새 주소로 연다.
-                ShellRules.movedToHome(url)?.let { view.loadUrl(it); return true }
+                // BRAND-복둥닷컴: 옛 앱 주소(workonplus.com 등)는 안내 화면 대신 같은 경로의 새 주소로 연다.
+                homeSwitch.follow(url)?.let { view.loadUrl(it); return true }
                 if (!ShellRules.opensOutside(url)) return false
                 openOutside(request.url)
                 return true
@@ -592,8 +610,15 @@ class MainActivity : ComponentActivity() {
             override fun onPageFinished(view: WebView, url: String?) {
                 super.onPageFinished(view, url)
                 if (ShellRules.isInternalApp(url)) syncBarColor()
+                leaveNotice(url)
                 // 웹2가 로그인 화면으로 보냈다 = 앱(웹 화면)도 로그아웃 상태. 기다리지 않고 구글 로그인 탭으로 간다.
                 if (ShellRules.isLoginPage(url)) onWidgetAuto(WidgetLoginFlow.Event.WEB_SIGNED_OUT)
+            }
+
+            override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse) {
+                super.onReceivedHttpError(view, request, errorResponse)
+                if (!request.isForMainFrame) return
+                homeSwitch.missing(request.url.toString(), errorResponse.statusCode, System.currentTimeMillis())?.let { next -> ui.post { if (alive) webView.loadUrl(next) } }
             }
 
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
@@ -630,7 +655,7 @@ class MainActivity : ComponentActivity() {
         if (intent?.action == WidgetActions.ACTION_VOICE) {
             // REC-말로남기기: 위젯 [말]·바로가기. 웹2 첫 화면을 여는 동안 받아쓰기 창을 먼저 띄운다(받은 글은 화면이 준비되면 넘김).
             load(ShellRules.HOME, "widget")
-            startVoice(fromWidget = true)
+            openVoice()
             return
         }
         if (intent?.action == PushRules.ACTION_OPEN) {
@@ -665,7 +690,16 @@ class MainActivity : ComponentActivity() {
     /** APP-다시열림: 웹2를 통째로 연다. 그 전에 까닭(종류)만 표시해 둔다. */
     private fun load(url: String, kind: String) {
         ReopenBook.log.expect(kind, System.currentTimeMillis())
-        webView.loadUrl(ShellRules.movedToHome(url) ?: url)
+        webView.loadUrl(homeSwitch.open(url))
+    }
+
+    /** 새 주소가 아직 열리지 않아(또는 앞 주소가 닫혀) 앱 대신 이전 안내 한 장이 떴으면 다른 쪽 주소로 연다(HomeSwitch). */
+    private fun leaveNotice(page: String?) {
+        if (ShellRules.appHost(page) == null) return
+        webView.evaluateJavascript(HomeSwitch.NOTICE_SCRIPT) { value ->
+            val go = MiniJson.str(MiniJson.parse(value))
+            if (alive && !go.isNullOrEmpty() && webView.url == page) homeSwitch.notice(page, go, System.currentTimeMillis())?.let { webView.loadUrl(it) }
+        }
     }
 
     /**
@@ -741,7 +775,7 @@ class MainActivity : ComponentActivity() {
         if (intent.action == WidgetActions.ACTION_VOICE) {
             // REC-말로남기기: 떠 있는 화면은 다시 열지 않는다(쓰던 글이 남음). 웹2가 아니면 첫 화면.
             if (!ShellRules.isInternalApp(webView.url)) load(ShellRules.HOME, "widget")
-            startVoice(fromWidget = true)
+            openVoice()
             return
         }
         if (intent.action == WeekWidget.ACTION_DAY) {
@@ -771,7 +805,7 @@ class MainActivity : ComponentActivity() {
      */
     private fun startWidgetLogin() {
         if (!WidgetHub.session(this).loginPending()) {
-            if (!ShellRules.isInternalApp(webView.url)) webView.loadUrl(ShellRules.HOME)
+            if (!ShellRules.isInternalApp(webView.url)) webView.loadUrl(homeSwitch.open(ShellRules.HOME))
             return
         }
         if (uploadLogin) endUploadLogin(false)
@@ -782,7 +816,7 @@ class MainActivity : ComponentActivity() {
             onWidgetAuto(WidgetLoginFlow.Event.WEB_SIGNED_OUT)
             return
         }
-        if (!ShellRules.isInternalApp(webView.url)) webView.loadUrl(ShellRules.HOME)
+        if (!ShellRules.isInternalApp(webView.url)) webView.loadUrl(homeSwitch.open(ShellRules.HOME))
         val ready = readyReply
         if (ready != null) askMint(ready)
         if (widgetAuto == WidgetLoginFlow.Step.WAITING) ui.postDelayed(widgetTimeout, READY_WAIT_MS)
@@ -917,10 +951,10 @@ class MainActivity : ComponentActivity() {
     }
 
     /** 웹이 알린 로그인(요청 4992). 문은 바로 닫고, 다른 사람이거나 로그아웃이면 열쇠를 지운다(뒤 스레드, 인터넷 없이도). */
-    private fun onWebAccount(value: String) {
+    private fun onWebAccount(value: String, host: String) {
         val app = applicationContext
         val session = WidgetHub.session(app)
-        session.gate.web(value)
+        session.gate.web(value, host) { session.userId() }
         if (value == AccountGate.NONE) quietTried = ""
         Thread {
             if (session.settle()) {
@@ -1055,6 +1089,34 @@ class MainActivity : ComponentActivity() {
         webView.systemGestureExclusionRects = boxes.map { android.graphics.Rect(it.left, it.top, it.right, it.bottom) }
     }
 
+    /** 폰 첫 화면 아이콘 바꾸기(AppIconRules). 허용 Origin 최상위 화면만 이 다리를 본다. 보던 화면은 그대로 둔다. */
+    private fun onAppIconMessage(data: String, reply: JavaScriptReplyProxy) {
+        val asked = data == AppIconRules.STATE
+        val want = AppIconRules.ask(data)
+        val app = applicationContext
+        Thread {
+            val ok = want != null && WidgetGuard.get { AppIcon.use(app, want) } == true
+            if (ok) showIconInRecents()
+            val now = if (asked || ok) WidgetGuard.get { AppIcon.now(app) } else null
+            runOnUiThread {
+                if (!alive) return@runOnUiThread
+                // 꾹 눌러 보이는 바로가기는 켜진 아이콘 이름에 붙는다 — 아이콘을 바꾸면 새 이름에 다시 붙인다.
+                if (ok) publishVoiceShortcut()
+                try {
+                    reply.postMessage(if (now != null) AppIconRules.stateMessage(now) else if (asked || want != null) AppIconRules.FAIL else AppIconRules.BAD)
+                } catch (_: Exception) {
+                }
+            }
+        }.apply { isDaemon = true }.start()
+    }
+
+    /** 최근 앱 목록의 그림(이름은 앱 이름 그대로). 뒤 스레드에서 부른다. */
+    private fun showIconInRecents() {
+        val icon = WidgetGuard.get { AppIcon.drawable(this) } ?: return
+        @Suppress("DEPRECATION")
+        runOnUiThread { if (alive) WidgetGuard.run { setTaskDescription(android.app.ActivityManager.TaskDescription(null, icon, 0)) } }
+    }
+
     /**
      * PHOTO-사람 ① 시험판: 내 프로필 '얼굴 묶기 시험' 줄(app/phone-face-probe-line.js)과 주고받는다. 허용 Origin 최상위 화면만 이 다리를 본다.
      * face:state → 상태 글, face:run → 시험 한 번(뒤 스레드, 진행·끝 글을 같은 다리로). 글에는 숫자 요약만 있다(사진·얼굴·숫자값 없음).
@@ -1093,7 +1155,7 @@ class MainActivity : ComponentActivity() {
     private fun deliverShare(intent: Intent) {
         val share = ShareIntake.receive(intent, contentResolver, packageName)
         if (share == null) {
-            if (!ShellRules.isInternalApp(webView.url)) webView.loadUrl(ShellRules.HOME)
+            if (!ShellRules.isInternalApp(webView.url)) webView.loadUrl(homeSwitch.open(ShellRules.HOME))
             return
         }
         val target = ShellRules.shareHome(share.id, share.target)
@@ -1163,14 +1225,14 @@ class MainActivity : ComponentActivity() {
      */
     private fun openWrite(kind: WidgetAction?) {
         if (kind == null) {
-            if (!ShellRules.isInternalApp(webView.url)) webView.loadUrl(ShellRules.HOME)
+            if (!ShellRules.isInternalApp(webView.url)) webView.loadUrl(homeSwitch.open(ShellRules.HOME))
             return
         }
         if (!postWrite(WidgetActions.writeMessage(kind))) load(WidgetActions.writeUrl(kind), "widget")
     }
 
     /**
-     * REC-말로남기기: 폰의 받아쓰기 창(안드로이드 음성 인식, 시스템 앱)을 연다. 앱은 소리를 받지 않고 마이크 권한도 없다(시스템 창이 듣는다).
+     * REC-말로남기기: 폰의 받아쓰기 창(안드로이드 음성 인식, 시스템 앱)을 연다. 앱은 소리를 받지 않는다(시스템 창이 듣는다). 이어 듣는 판은 권한 거절·옛 웹일 때만 여기로 온다.
      * 받아쓰기 창이 없는 폰이면 웹에 voice:none을 보내 자판으로 쓰는 같은 창을 열게 한다. 창이 이미 떠 있으면 다시 열지 않는다.
      */
     private fun startVoice(fromWidget: Boolean) {
@@ -1184,12 +1246,10 @@ class MainActivity : ComponentActivity() {
         try {
             voiceListening = true
             voiceAsk.launch(ask)
-        } catch (_: ActivityNotFoundException) {
-            voiceListening = false
-            voicePending = VoiceRules.NONE
-            flushVoice()
         } catch (_: Exception) {
+            // 받아쓰기 창이 없는 폰(ActivityNotFoundException) 포함.
             voiceListening = false
+            if (voiceLive.fromSystem(VoiceRules.NONE)) return
             voicePending = VoiceRules.NONE
             flushVoice()
         }
@@ -1197,6 +1257,10 @@ class MainActivity : ComponentActivity() {
 
     /** 웹2 '말로 남기기' 창(app/voice-write.js)이 보낸 다리 글: 받아쓰기 열기·창 닫음. 다른 값은 무시한다. */
     private fun onVoiceMessage(data: String, reply: JavaScriptReplyProxy) {
+        if (BuildConfig.VOICE_LIVE) {
+            voiceReply = reply
+            if (voiceLive.onMessage(data)) return
+        }
         when (data) {
             VoiceRules.LISTEN -> {
                 voiceReply = reply
@@ -1209,20 +1273,31 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** 위젯·바로가기 [말]: 이어 듣는 판은 웹2 창이 듣기를 시작하고(그 창에 상태가 보임), 아니면 시스템 받아쓰기 창. */
+    private fun openVoice() {
+        voiceFromWidget = true
+        if (BuildConfig.VOICE_LIVE) voiceLive.openFromWidget() else startVoice(fromWidget = true)
+    }
+
     /** 받은 글을 웹2 화면에 넘긴다(다리가 아직 없으면 화면이 다리를 붙일 때 다시 부른다). 넘기면 메모리에서 지운다. */
     private fun flushVoice() {
         val message = voicePending ?: return
         if (!VoiceRules.isOutgoing(message)) { voicePending = null; return }
-        if (!ShellRules.isInternalApp(webView.url) || ShellRules.isLoginPage(webView.url)) return
+        if (postVoice(message)) voicePending = null
+    }
+
+    /** 받아쓰기 다리 글 하나를 웹2 화면(허용 주소, 로그인 화면 아님)에 보낸다. 보냈으면 true. */
+    private fun postVoice(message: String): Boolean {
+        if (!ShellRules.isInternalApp(webView.url) || ShellRules.isLoginPage(webView.url)) return false
         for (reply in listOfNotNull(voiceReply, writeReply)) {
             try {
                 reply.postMessage(message)
-                voicePending = null
-                return
+                return true
             } catch (_: Exception) {
                 if (reply === voiceReply) voiceReply = null else writeReply = null
             }
         }
+        return false
     }
 
     /** REC-말로남기기: 앱 아이콘을 꾹 누르면 보이는 바로가기 '말로 남기기'(위젯 [말]과 같은 길). 실패해도 앱은 그대로 연다. */
@@ -1320,6 +1395,11 @@ class MainActivity : ComponentActivity() {
         if (pick != null) {
             photoReply = reply
             startPick(pick)
+            return
+        }
+        if (data == PhotoPlacesRules.READ) {
+            photoReply = reply
+            startPlaces()
             return
         }
         val text = PhotoTextRules.message(data)
@@ -1561,6 +1641,26 @@ class MainActivity : ComponentActivity() {
             }
             is PhotoMetaRules.Message.Write -> startMetaWrite(m.changes)
             else -> postPhotos(PhotoMetaRules.doneMessage(false, 0, error = "bad"))
+        }
+    }
+
+    private fun startPlaces() {
+        if (!PhotoPlaces.available || PhoneMedia.access(this) == PhoneMediaRules.Access.NONE || PhotoMeta.locationAllowed(this)) return readPlaces()
+        try {
+            placesLocation.launch(android.Manifest.permission.ACCESS_MEDIA_LOCATION)
+        } catch (_: Exception) {
+            readPlaces()
+        }
+    }
+
+    private fun readPlaces() {
+        if (!PhotoPlaces.ready(this)) {
+            postPhotos(PhotoPlacesRules.sayMessage(PhotoMeta.locationAllowed(this), false, 0, 0))
+            return
+        }
+        val activity = java.lang.ref.WeakReference(this)
+        PhotoPlaces.readNow(applicationContext) { text ->
+            activity.get()?.let { a -> a.ui.post { if (a.alive) a.postPhotos(text) } }
         }
     }
 
@@ -2075,6 +2175,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         resumed = false
+        voiceLive.onAway()
         super.onPause()
     }
 
@@ -2113,7 +2214,7 @@ class MainActivity : ComponentActivity() {
         val scheme = uri.scheme?.lowercase() ?: return
         when {
             scheme == "https" || scheme == "http" -> openTab(uri)
-            scheme == "kptuwork" -> if (ShellRules.isAppReturn(uri.toString())) webView.loadUrl(ShellRules.homeForReturn(uri.toString()))
+            scheme == "kptuwork" -> if (ShellRules.isAppReturn(uri.toString())) webView.loadUrl(homeSwitch.open(ShellRules.homeForReturn(uri.toString())))
             scheme == "intent" -> openIntentUri(uri.toString())
             scheme in ShellRules.OUTSIDE_SCHEMES -> openView(uri)
         }
@@ -2440,6 +2541,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         alive = false
+        voiceLive.close()
         ui.removeCallbacks(widgetTimeout)
         readyReply = null
         // 앱을 닫으면 공유로 받은 것도 버린다(폰에 보관하지 않음, D6). 화면 다시 만들기(다크 전환 등)에는 유지한다.
@@ -2467,6 +2569,7 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val BAR_BRIDGE = "KPTUAppShell"
+        val HOME_SWITCH = HomeSwitch()
         /** PHOTO-갤러리편집: 편집기를 열지 않은 상태. */
         const val EDIT_IDLE = Long.MIN_VALUE
         const val STATE_LINK = "waiting_link"

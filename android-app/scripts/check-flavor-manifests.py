@@ -4,10 +4,11 @@
   S70-45: 앞쪽 서비스 권한(FOREGROUND_SERVICE·_DATA_SYNC)과 서비스의 foregroundServiceType,
   사진·동영상 권한(READ_MEDIA_*·READ_EXTERNAL_STORAGE·ACCESS_MEDIA_LOCATION·MANAGE_MEDIA)도 없어야 한다.
   github 판은 위 권한이 모두 있고 서비스 종류도 dataSync 그대로여야 한다.
-- 두 판 모두: 앱 안 녹음을 없앴으므로(2026-12-09 사용자 결정) 마이크·앞쪽 서비스(마이크) 권한이 없어야 한다.
+- 두 판 모두: 앱 안 녹음을 없앴으므로(2026-12-09 사용자 결정) 앞쪽 서비스(마이크) 권한이 없어야 한다.
+  마이크(RECORD_AUDIO)는 말로 남기기 이어 듣기(요청 #5457, 2026-12-30 사용자 결정)에만 쓰며 github 판에만 있고 play 판에는 없어야 한다.
 - github 판(kr.or.kptu.work): 지금과 같다(위 권한이 그대로 있다).
 - 두 판 모두: 플레이에서 신고서 없이는 막히는 권한(통화·SMS·통화 기록·백그라운드 위치·모든 앱 보기·접근성 등)이 라이브러리를 통해서도 들어오지 않았다.
-- 요청 5180: 우리 웹 주소를 받는 것(호스트 둘·경로 하나)은 github 판만.
+- 요청 5180: 우리 웹 주소를 받는 것(호스트 셋·경로 하나)은 github 판만.
 - FileProvider 이름(authorities)이 판의 앱 ID를 따른다.
 
 사용: python3 android-app/scripts/check-flavor-manifests.py <aapt2 경로> [--github <apk>] [--play <apk>]
@@ -34,6 +35,8 @@ PLAY_REMOVED = [
     'android.permission.READ_EXTERNAL_STORAGE',
     'android.permission.ACCESS_MEDIA_LOCATION',
     'android.permission.MANAGE_MEDIA',
+    # 말로 남기기 이어 듣기(요청 #5457): 받아쓰기용 마이크는 github 판만.
+    'android.permission.RECORD_AUDIO',
     # HLTH-걷기(요청 4321번): Health Connect 읽기 셋은 github 판만.
     'android.permission.health.READ_STEPS',
     'android.permission.health.READ_DISTANCE',
@@ -69,7 +72,6 @@ NEVER = [
     'android.permission.GET_ACCOUNTS',
     'android.permission.CAMERA',
     # 앱 안 녹음 삭제(2026-12-09 사용자 결정, 녹음은 앱 밖에서만). 라이브러리가 끌어와도 잡는다.
-    'android.permission.RECORD_AUDIO',
     'android.permission.FOREGROUND_SERVICE_MICROPHONE',
     # HLTH-걷기(설계 docs/design/health-steps.md 6절): 건강 자료는 읽기 셋만. 쓰기·뒤에서 읽기·옛 기록 읽기·다른 건강 자료는 어느 판에도 없다.
     'android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND',
@@ -93,7 +95,7 @@ HEALTH_PARTS = [
 ]
 
 # 요청 5180: github 판만 받는 우리 웹 앱 주소(android-app/app/src/github/AndroidManifest.xml). 'auth'는 로그인 복귀 kptuwork://auth.
-LINK_HOSTS = {'workonplus.com', 'work.bokdoong.com'}
+LINK_HOSTS = {'bokdoong.com', 'workonplus.com', 'work.bokdoong.com'}
 LINK_PATHS = {'/work/app/'}
 
 # 있으면 플레이 콘솔 '광고 ID' 질문의 답이 달라진다. 실패로 보지 않고 알려만 준다.

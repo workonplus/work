@@ -62,9 +62,9 @@ test('앱의 여는 주소(ShellRules.shareHome)와 웹의 화면 표가 같다'
 
 test('폰 앱: 저장 칸은 저장한 글 하나, 글만 받고 새 권한 없음. 옛 저장 길 파일은 없다', () => {
   const xml = read('android-app/app/src/main/AndroidManifest.xml');
-  assert.doesNotMatch(xml, /android:name="\.ShareToNews"|android:label="WORK ON\+ 저장"/);
+  assert.doesNotMatch(xml, /android:name="\.ShareToNews"|android:label="(?:WORK ON\+|복둥닷컴) 저장"/);
   const alias = xml.match(/<activity-alias\s+android:name="\.ShareToReading"[\s\S]*?<\/activity-alias>/)?.[0] || '';
-  assert.match(alias, /android:label="WORK ON\+ 저장한 글"/);
+  assert.match(alias, /android:label="복둥닷컴 저장한 글"/);
   assert.match(alias, /android:mimeType="text\/\*"/);
   assert.doesNotMatch(alias, /android:permission=/);
   for (const gone of ['app/share-news.js', 'app/share-news-words.mjs']) assert.equal(existsSync(new URL('../' + gone, import.meta.url)), false);
