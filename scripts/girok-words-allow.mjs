@@ -28,6 +28,8 @@ export const GIROK_ALLOW = Object.freeze([
   { file: 'app/brand/custom-words-model.mjs', reason: '사람별 이름 칸이 맡는 단어표 열쇠(노조 글자 → 칸 id 찾기용, 화면 글자 아님 — 화면에는 얼굴 기본 이름이나 사람이 쓴 이름이 나옴, S67-44)' },
 
   { file: 'app/study/history-items.mjs', reason: "생활 '공부' 칸의 역사 공부 내용('만주의 독립군 조직' 같은 역사 속 말, 앱 메뉴·이름 글자가 아님 — STUDY-TAB)" },
+  { file: 'app/study/ncs-items.mjs', reason: "생활 '공부' 칸의 직업기초능력 문제 내용(시험 영역 이름 '조직이해'와 지문 속 '사업별 조직' 같은 말, 앱 메뉴·이름 글자가 아님 — STUDY-TAB)" },
+  { file: 'app/study-model.mjs', text: '조직이해', reason: "생활 '공부' 칸의 직업기초능력 시험 영역 이름(앱 메뉴 이름이 아님 — STUDY-TAB)" },
 
   // ── 묶음 A ──
   { file: 'app/call-feed.js', reason: OFF },

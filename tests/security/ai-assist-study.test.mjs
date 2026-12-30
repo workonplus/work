@@ -81,6 +81,12 @@ test('채점 답이 어긋나면(문항 빠짐·겹침·범위 밖 점수·모�
   await err(await post(harness({openai: () => respond(answer(graded(1, 4)))}).handler, {kind: 'study_grade', items: [item({no: 7, type: 'qa', ans: 30})], images: []}), 502, 'ai_invalid_response');
 });
 
+test('묻기: 직업기초능력 내용도 같은 쓰임으로 받고, 지시문은 두 과목을 가려 답하게 하며 받은 글은 지시문에 섞이지 않는다', async () => {
+  const h = harness({openai: () => respond(answer({answer: '1,000 ÷ 25로 구해요.'}))}), about = '과목: 직업기초능력(NCS) 수리 · 거리·속력·시간\nsynthetic flexible 1,000m\n정답: 40초';
+  assert.deepEqual(await (await post(h.handler, {...ASK, about})).json(), {ok: true, kind: 'study_ask', answer: '1,000 ÷ 25로 구해요.'});
+  const o = h.calls.openai[0]; assert.equal(o.input[0].content, st.ASK_INSTRUCTIONS); assert.match(st.ASK_INSTRUCTIONS, /직업기초능력\(NCS\)/); assert.match(st.ASK_INSTRUCTIONS, /한국사/); assert.ok(o.input[1].content.includes(about)); assert.equal(o.tools, undefined);
+});
+
 test('묻기와 새 문제', async () => {
   const a = await (await post(harness({openai: () => respond(answer({answer: '호족의 힘을 빼려고 했어요.'}))}).handler, ASK)).json();
   assert.deepEqual(a, {ok: true, kind: 'study_ask', answer: '호족의 힘을 빼려고 했어요.'});
