@@ -8,7 +8,7 @@ import {join, relative} from 'node:path';
 // 바깥에 내보내는 글(주간보고 한글·성명·보도자료)의 재료를 만드는 지시문은 주간보고 문체(명사형, '~함' 금지)를 따로 가지므로 이 규칙을 넣지 않는다.
 const FUNCTIONS = new URL('../supabase/functions/', import.meta.url);
 const model = await import('../supabase/functions/_shared/ai-model.ts');
-const telegram = await import('../supabase/functions/collector-feed/telegram.ts');
+const family = await import('../supabase/functions/collector-feed/family.ts');
 const auto = await import('../supabase/functions/ai-assist/ledger-auto.ts');
 const candidates = await import('../supabase/functions/ai-assist/ledger-candidates.ts');
 const fix = await import('../supabase/functions/ai-assist/ledger-fix.ts');
@@ -29,8 +29,8 @@ test('the tone rule names the ending style, the forbidden endings and the three 
   assert.ok(!RULE.includes('\n'), 'one line so every instruction list can hold it as one entry');
 });
 
-test('summary-writing instructions carry the one shared rule: telegram news, ledger auto/candidates/fix, meeting draft', () => {
-  for (const [name, text] of [['telegram', telegram.TELEGRAM_INSTRUCTIONS], ['ledger_auto', auto.LEDGER_AUTO_INSTRUCTIONS], ['ledger_candidates', candidates.LEDGER_CANDIDATES_INSTRUCTIONS], ['ledger_fix', fix.LEDGER_FIX_INSTRUCTIONS], ['journal_draft', journal.JOURNAL_DRAFT_INSTRUCTIONS], ['journal_memorable', memorable.MEMORABLE_INSTRUCTIONS]]) {
+test('summary-writing instructions carry the one shared rule: family notes, ledger auto/candidates/fix, meeting draft', () => {
+  for (const [name, text] of [['family', family.FAMILY_INSTRUCTIONS], ['ledger_auto', auto.LEDGER_AUTO_INSTRUCTIONS], ['ledger_candidates', candidates.LEDGER_CANDIDATES_INSTRUCTIONS], ['ledger_fix', fix.LEDGER_FIX_INSTRUCTIONS], ['journal_draft', journal.JOURNAL_DRAFT_INSTRUCTIONS], ['journal_memorable', memorable.MEMORABLE_INSTRUCTIONS]]) {
     assert.equal(text.split(RULE).length - 1, 1, `${name}: rule appears exactly once, as the shared text`);
   }
   // S49-2: 회의 초안 지시문은 _shared/meeting-draft-prompt.mjs 한 곳(화면 요약·서버 정리 공용). 말투 규칙은 부르는 쪽이 넘긴다.
@@ -46,8 +46,6 @@ test('no instruction still asks for the old noun ending on a summary it now tell
     assert.match(text, /title은[^\n]*명사형으로 맺는다/, `${name}: titles stay noun phrases`);
   }
   // 텔레그램: 예시가 새 말투와 같은 꼴이고 옛 '~했다' 예시가 남지 않는다.
-  assert.ok(!telegram.TELEGRAM_INSTRUCTIONS.includes("'가기로 했다'"));
-  assert.ok(telegram.TELEGRAM_INSTRUCTIONS.includes("'가기로 함'"));
 });
 
 test('instructions that feed the outward weekly report keep their own style and do not get the rule', () => {
@@ -78,12 +76,13 @@ test('AI 요약 실패 문구 검사 목록: 재료 없음 안내 문장은 잡�
 });
 
 // 새 AI 지시문이 생기면 아래 목록에 '적용' 또는 '제외(이유)'로 올려야 한다. 말투를 빠뜨린 채 새 요약이 생기는 일을 막는다.
-const APPLIED = new Set(['document-actions/brief.ts', 'library-files/record-line.ts', 'library-files/photo-brief.ts', 'collector-feed/telegram.ts', 'collector-feed/family.ts', 'ai-assist/org-people-brief.ts', 'ai-assist/org-now.ts', 'ai-assist/ledger-auto.ts', 'ai-assist/ledger-candidates.ts', 'ai-assist/ledger-fix.ts', 'ai-assist/journal-draft.ts', 'ai-assist/journal-memorable.ts', 'ai-assist/home-day-picks.ts', 'ai-assist/web2-ask.ts', 'meeting-ai-draft/index.ts', 'outside-feed/handler.ts', '_shared/now-detail-build.ts']);
+const APPLIED = new Set(['document-actions/brief.ts', 'library-files/record-line.ts', 'library-files/photo-brief.ts', 'collector-feed/family.ts', 'ai-assist/org-people-brief.ts', 'ai-assist/org-now.ts', 'ai-assist/ledger-auto.ts', 'ai-assist/ledger-candidates.ts', 'ai-assist/ledger-fix.ts', 'ai-assist/journal-draft.ts', 'ai-assist/journal-memorable.ts', 'ai-assist/home-day-picks.ts', 'ai-assist/web2-ask.ts', 'meeting-ai-draft/index.ts', 'outside-feed/handler.ts', '_shared/now-detail-build.ts']);
 const EXCLUDED = new Map([
   ['plant-info/handler.ts', '식물 정보 카드 칸 채우기(이름으로 물 주기·빛·온도 같은 정해진 칸을 JSON 틀로 받음, 요약 문장이 아님 — 요청 4910번)'],
   ['ai-assist/now-detail.ts', '관심 주제 후보 지시만 남음(30자 쟁점 이름과 근거 한 줄, 요약 문장 아님). 글 상세 요약·시사점 지시는 _shared/now-detail-build.ts(적용, NEWS-전면개편 P3b)'],
   ['ai-assist/read-recs-learn.ts', '관심 주제 후보 지시(now-detail.ts)에 덧붙이는 재료 설명 두 줄(좋아요·별로예요·의견 글을 읽는 법, 30자 쟁점 이름 후보 — 요약 문장 아님, READ-추천 ④)'],
-  ['collector-feed/handler.ts', '부르기만 한다. 텔레그램 지시문은 telegram.ts, 가족 잊지 말기 지시문은 family.ts(둘 다 적용)에 있다'],
+  ['collector-feed/telegram.ts', '약속 찾기 지시문(요청 #5420). 해 주기로 한 것 한 줄(\'○○ 보내 주기\' 꼴)·기한·참조만 받고 요약 문장을 쓰지 않는다'],
+  ['collector-feed/handler.ts', '부르기만 한다. 약속 찾기 지시문은 telegram.ts, 가족 잊지 말기 지시문은 family.ts(적용)에 있다'],
   ['ai-assist/handler.ts', '연결 요약(주간보고 업무보고형)·챙길 것·겹침 판정이 한 파일에 있다. 연결 요약은 주간보고 문체라 제외'],
   ['ai-assist/org-status-rows.ts', '담당조직 현황 표 줄(주간보고 투쟁 사업장 칸에 그대로 들어가는 보고서 명사형 끝맺음 \'승인\'·\'개최\', DESK-전체현황표 ⑨ 11/03 사용자 결정 — \'~함\' 금지)'],
   ['ai-assist/org-summary.ts', '주간보고 산하 조직 현황 요약 칸의 재료(주간보고 문체)'],

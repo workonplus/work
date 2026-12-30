@@ -16,7 +16,6 @@
       "paths": [
         "app/feed-model.mjs",
         "supabase/functions/collector-feed/context.ts",
-        "supabase/functions/collector-feed/telegram.ts",
         "supabase/functions/collector-feed/family.ts",
         "supabase/functions/drive-summary/core.mjs",
         "supabase/functions/ai-assist/hwp-convert.ts",

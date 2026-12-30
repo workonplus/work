@@ -95,10 +95,10 @@ test('몸통: 앞서 보낸 방·날이면 cont를 넣고 서버 parseTelegramBo
   const today='2026-10-28';
   const b1=plain(G.tgFeedBuildBody({day:DAY,roomKey:'-1001',roomLabel:'가상 방',total:1,part:1,attempt:1,messages:msgs,cont:true}));
   assert.equal(b1.cont,true);
-  assert.equal(parseTelegramBody(b1,today).cont,true);
+  assert.equal(parseTelegramBody(b1,today).messages.length,b1.messages.length);
   const b2=plain(G.tgFeedBuildBody({day:DAY,roomKey:'-1001',roomLabel:'가상 방',total:1,part:1,attempt:1,messages:msgs}));
   assert.ok(!('cont' in b2));
-  assert.equal(parseTelegramBody(b2,today).cont,false);
+  parseTelegramBody(b2,today);
   assert.throws(()=>parseTelegramBody({...b2,cont:'yes'},today),/INVALID_BODY/);
 });
 
@@ -107,83 +107,6 @@ test('스크립트 문구: 매일 08:10·하루 상한 80개 같은 옛 안내�
   const code=tg.replace(/\/\*\*?[\s\S]*?\*\//g,'');
   assert.ok(!/내일 08:10/.test(code));
   assert.ok(!/묶음 80개/.test(code));
-});
-
-// ---- 서버(collector-feed): 앞서 모인 소식으로 그날 요약 다시 쓰기 ----
-const H=await import('../supabase/functions/collector-feed/handler.ts');
-const T=await import('../supabase/functions/collector-feed/telegram.ts');
-const SB='https://synthetic.supabase.test',WS='a0000000-0000-4000-8000-000000000001',SECRET='synthetic-collector-feed-secret-0123456789';
-const NOW=Date.parse('2026-10-28T03:00:00Z'),TODAY='2026-10-28';
-const respond=(b,status=200)=>new Response(JSON.stringify(b),{status,headers:{'Content-Type':'application/json'}});
-const aiOk=()=>respond({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({
-  day:{headline:'가상 하루 흐름',lines:['앞서 모인 일과 새 일을 합친 첫 줄.','둘째 줄.','셋째 줄.']},
-  items:[{title:'가상 새 소식',summary:'가상 새 일이 생겼다.',refs:['m1'],organization:'',project:''}]})}]}],usage:{input_tokens:100,output_tokens:50}});
-function harness({context='ok'}={}){
-  const calls={openai:[],rpc:[],days:[]};
-  const doFetch=async(input,init={})=>{
-    const url=new URL(String(input)),method=init.method||'GET';
-    if(url.origin==='https://api.openai.com'){calls.openai.push(JSON.parse(init.body));return aiOk();}
-    const path=url.pathname.replace('/rest/v1/','');
-    if(path==='rpc/app_operator_feature_workspace')return respond(WS);
-    if(path.startsWith('rpc/')){
-      const fn=path.slice(4),args=JSON.parse(init.body);calls.rpc.push({fn,args});
-      if(fn===H.ROOM_DAY_CONTEXT_FN){
-        if(context==='missing')return respond({code:'PGRST202',message:'not found'},404);
-        if(context==='fail')return respond({message:'x'},500);
-        return respond([{at:'2026-10-28T00:10:00+00:00',title:'가상 앞선 소식',summary:'가상 앞선 일이 정해졌다.'}]);
-      }
-      if(fn===H.NAMES_FN)return respond([]);
-      return respond({ok:true,added:true});
-    }
-    if(path==='app_workspaces')return respond([{id:WS}]);
-    if(path==='app_suborganizations'||path==='app_spaces')return respond([]);
-    if(path==='app_feed_items'){if(method==='GET')return respond([]);return new Response(null,{status:201});}
-    if(path==='app_feed_days'){if(method==='GET')return respond([]);if(method==='POST'){calls.days.push(JSON.parse(init.body));return new Response(null,{status:201});}return respond([{day:TODAY}]);}
-    throw new Error('unexpected '+method+' '+path);
-  };
-  const handler=H.createCollectorFeedHandler({resolve: async () => ['93.184.216.34'], env:n=>({SUPABASE_URL:SB,SUPABASE_SERVICE_ROLE_KEY:'synthetic-service',COLLECTOR_FEED_SECRET:SECRET,WEB2_OPENAI_API_KEY:'synthetic-openai'})[n],fetch:doFetch,now:()=>NOW,sleep:async()=>{},log:()=>{}});
-  const send=b=>handler(new Request(`${SB}/functions/v1/collector-feed?action=telegram`,{method:'POST',headers:{'Content-Type':'application/json','x-collector-feed-secret':SECRET},body:JSON.stringify(b)}));
-  return {send,calls};
-}
-const tgBody=(o={})=>({day:TODAY,room_key:'-1001234',room_label:'가상 방',total:1,messages:[{ref:'2001',at:'2026-10-28T02:10:00Z',sender:'A',text:'가상 새 일이 생겼습니다'}],...o});
-
-test('서버: 앞서 모인 소식을 읽어 재료에 붙이고, 그날 요약은 c- 묶음으로 저장한다. cont면 방 수를 다시 세지 않는다',async()=>{
-  const h=harness();
-  const r=await h.send(tgBody({cont:true}));
-  assert.equal(r.status,200);assert.equal((await r.json()).kept,1);
-  const ctx=h.calls.rpc.find(c=>c.fn===H.ROOM_DAY_CONTEXT_FN);
-  assert.deepEqual(ctx.args,{p_workspace:WS,p_room_key:'-1001234',p_day:TODAY});
-  const material=h.calls.openai[0].input[1].content;
-  assert.match(material,/앞서 모인 소식:\n- 09:10 가상 앞선 소식: 가상 앞선 일이 정해졌다\./);
-  assert.match(material,/묶음: 그날 대화의 일부/,'이어 보내는 묶음은 그날의 일부');
-  assert.match(T.TELEGRAM_INSTRUCTIONS,/앞서 모인 소식과 이번에 남긴 소식을 모두 합쳐/);
-  const add=h.calls.rpc.find(c=>c.fn===H.ROOM_DAY_ADD_FN);
-  assert.match(add.args.p_part.batch,/^c-[0-9a-f]{32}$/);
-  assert.equal(H.CUMULATIVE_PREFIX,'c-');
-  const counted=h.calls.days.filter(d=>d.day===TODAY&&'room_count' in d);
-  assert.ok(counted.every(d=>!d.room_count),'cont면 방 수 0');
-});
-
-test('서버: 앞서 모인 소식 함수가 없거나 실패하면 지금처럼 묶음 몫 요약(c- 없음)으로 저장하고 소식 저장은 계속한다',async()=>{
-  for(const context of ['missing','fail']){
-    const h=harness({context});
-    const r=await h.send(tgBody());
-    assert.equal(r.status,200,context);assert.equal((await r.json()).kept,1);
-    assert.doesNotMatch(h.calls.openai[0].input[1].content,/앞서 모인 소식/);
-    const add=h.calls.rpc.find(c=>c.fn===H.ROOM_DAY_ADD_FN);
-    assert.match(add.args.p_part.batch,/^[0-9a-f]{32}$/,context);
-  }
-  const h=harness();await h.send(tgBody());
-  assert.ok(h.calls.days.some(d=>d.day===TODAY&&d.room_count===1),'처음 보내는 방·날은 방 수 1');
-});
-
-test('서버 재료: 앞서 모인 소식은 40개·요약 200자까지만',()=>{
-  const many=Array.from({length:45},(_,i)=>({at:NOW,title:`제목${i}`,summary:'가'.repeat(300)}));
-  const mat=T.telegramMaterial(TODAY,'가상 방',[],[],[],true,new Map(),many);
-  const lines=mat.split('\n').filter(l=>l.startsWith('- '));
-  assert.equal(lines.length,40);
-  assert.ok(lines.every(l=>(l.match(/가/g)||[]).length===200));
-  assert.ok(!T.telegramMaterial(TODAY,'가상 방',[],[],[]).includes('앞서 모인 소식'));
 });
 
 // TODO-내일만 3: 수집기가 메시지 json·room.json에 적은 방 종류(chat_kind)를 몸통에 넣는다. 정해진 세 값만, 그 밖은 넣지 않는다.
