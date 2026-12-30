@@ -935,7 +935,7 @@ function callFeedVerdict(code) {
 //   - 시험 모드(기본 켬): 서버로 보내지 않고 방·날짜별 개수만 실행 로그에 적는다. 어디까지 보냈는지도 바꾸지 않는다.
 //   - 보내는 이(sender_id)는 방·날짜마다 A, B, C 같은 임시 이름으로 바꿔 보낸다. 실제 값(번호)은 서버로 가지 않는다.
 //   - 이름표(TG-발언자이름 3단계): 열쇠(스크립트 속성 TG_FEED_SENDER_KEY)가 있으면 라벨마다 {label, key(번호를 열쇠로 섞은 고정 해시), name, self}를 몸통의 senders로 함께 보낸다.
-//     name·self는 수집기가 sender_name·sender_is_self 칸을 적었을 때만 있다. 열쇠가 없으면 senders를 보내지 않는다. 번호·이름·key는 로그에 남기지 않는다.
+//     name·self·bot은 수집기가 sender_name·sender_is_self·sender_is_bot 칸을 적었을 때만 있다. 열쇠가 없으면 senders를 보내지 않는다. 번호·이름·key는 로그에 남기지 않는다.
 //   - 방 종류(TODO-내일만 3, 10/30): 수집기가 메시지 json(또는 방 폴더 room.json)에 적은 chat_kind('user'|'group'|'channel')를 몸통 chat_kind로 보낸다.
 //     그 밖의 값·없음은 보내지 않는다(서버가 방 번호 모양으로 채우고, 실제 값이 오면 방 표에서 덮인다).
 //   - 1시간마다(TG-1시간수집, 사용자 10/28 결정): 트리거가 매시 tgFeed_run을 부른다. 한국 시각 0~7시(TG_FEED_QUIET_FROM~TG_FEED_QUIET_UNTIL)는 쉬고,
@@ -1898,7 +1898,7 @@ function tgFeedParseTime(value, defaultOffset) {
 
 /**
  * 메시지 파일 하나(JSON 객체)를 보낼 모양으로 바꾼다.
- * 반환: null(읽을 수 없음) 또는 {id, day, at(ISO), text, hasText, service, senderId, senderName(없으면 ''), senderSelf(true/false/null), replyTo, forwarded,
+ * 반환: null(읽을 수 없음) 또는 {id, day, at(ISO), text, hasText, service, senderId, senderName(없으면 ''), senderSelf(true/false/null), senderBot(봇 계정이면 true), replyTo, forwarded,
  *   fileName(첨부 이름, 없으면 ''), fileKind(photo·doc·video·audio·other, 없으면 ''), groupedId(없으면 ''), jsonId(메시지 파일 Drive id, 모르면 '')}.
  *   첨부·묶음·파일 id 칸은 수집함 보관(tgArchive, TG-수집함찾기 ③)만 쓴다. 소식 보내기는 쓰지 않는다.
  * - 날짜는 date_utc(없으면 date_kst, 시간대 없으면 한국 시간)로 시각을 만들고, 날짜는 그 시각의 한국 날짜.
@@ -1922,6 +1922,7 @@ function tgFeedParseMessage(obj, jsonId) {
   var senderName = tgFeedCleanName(obj.sender_name);
   // 본인 메시지: 수집기의 sender_is_self, 또는 텔레그램 원래 칸 out(내 계정이 보낸 메시지면 true). 둘 다 없으면 모름(null) — 내 번호로 다시 정한다(tgFeedMarkSelf).
   var senderSelf = obj.sender_is_self === true || obj.out === true ? true : (obj.sender_is_self === false ? false : null);
+  var senderBot = obj.sender_is_bot === true;   // 텔레그램이 봇 계정이라고 알려 준 사람(수집기가 적을 때만). 이름 글자로 어림하지 않는다
   var chatKind = tgFeedChatKindOf(obj.chat_kind);   // 수집기가 적은 방 종류(10/30~). 없거나 틀리면 null
   var file = tgArchiveFileOf(obj, id);
   var grouped = obj.grouped_id;
@@ -1930,7 +1931,7 @@ function tgFeedParseMessage(obj, jsonId) {
   return {
     id: id, day: callFeedKstDay(ms), at: new Date(ms).toISOString(),
     text: Array.from(text).slice(0, TG_FEED_MAX_CHARS).join(''), hasText: !service && text.length > 0, service: service,
-    senderId: sender, senderName: senderName, senderSelf: senderSelf, chatKind: chatKind, replyTo: replyTo, forwarded: !!obj.forwarded,
+    senderId: sender, senderName: senderName, senderSelf: senderSelf, senderBot: senderBot, chatKind: chatKind, replyTo: replyTo, forwarded: !!obj.forwarded,
     // TGBACK ①: 과거 백필 스크립트(scripts/tg-backfill)가 거슬러 채운 메시지(backfill true + backfill_kind 'history'). 소식 몸통에 실어 서버가 뺀다.
     // 수집기가 원래 쓰던 backfill 칸만 있는 메시지는 뜻(늦게 따라잡은 최근 메시지일 수 있음)이 확인되지 않아 지금처럼 보낸다.
     backfill: obj.backfill === true && obj.backfill_kind === 'history',
@@ -2061,9 +2062,10 @@ function tgFeedBuildSenders(messages, keyFn) {
   var map = {}, order = [], n = 0;
   messages.forEach(function (m) {
     var id = m.senderId || '?';
-    if (!map.hasOwnProperty(id)) { map[id] = { label: tgFeedSenderName(n++), id: id, name: '', self: null }; order.push(map[id]); }
+    if (!map.hasOwnProperty(id)) { map[id] = { label: tgFeedSenderName(n++), id: id, name: '', self: null, bot: false }; order.push(map[id]); }
     var e = map[id];
     if (!e.name && m.senderName) e.name = m.senderName;
+    if (m.senderBot) e.bot = true;
     if (m.senderSelf === true) e.self = true;
     else if (m.senderSelf === false && e.self === null) e.self = false;
   });
@@ -2073,7 +2075,8 @@ function tgFeedBuildSenders(messages, keyFn) {
     if (e.id !== '?') { var key = keyFn(e.id); if (/^[0-9a-f]{32}$/.test(key || '')) item.key = key; }
     if (e.name) item.name = e.name;
     if (e.self !== null) item.self = e.self;
-    if (item.key || item.name || item.self !== undefined) out.push(item);
+    if (e.bot) item.bot = true;   // 서버가 이 사람의 글에서는 약속을 찾지 않는다(요청 #5420)
+    if (item.key || item.name || item.self !== undefined || item.bot) out.push(item);
   });
   return out.slice(0, TG_FEED_SENDERS_MAX);
 }
