@@ -47,6 +47,8 @@ export const MIRROR_MARK = 'won_mirror';
 export const MIRROR_BUDGET_MS = 10000;
 export const FOLDER_MIME = 'application/vnd.google-apps.folder';
 export const PARENTS_PER_LIST = 40;
+export const LIST_AT_ONCE = 6;      // 나란히 묻는 묶음 수(library-files drive-auto의 훑기와 같음)
+export const READ_FREE_MS = 10000;  // 드라이브 목록을 읽은 시간은 이만큼까지 시간 한도(budgetMs)에서 뺀다 — 화면은 30초를 기다리고 잠금은 120초
 const DRIVE_ID = /^[A-Za-z0-9_-]{10,200}$/;
 
 export class DriveFail extends Error {
@@ -280,7 +282,9 @@ async function mirrorOnce({ libraryId, db, drive, now = Date.now, clock = Date.n
   const aligned = lib.appProperties?.[MIRROR_MARK] === '1';
   out.state = aligned ? 'aligned' : 'not_aligned';
 
-  const late = () => now() - started > budgetMs;
+  // 폴더가 많으면 읽는 데만 한도를 다 써서 부를 때마다 아무것도 못 고치고 more만 돌려줬다(폴더 약 1,000개, 2026-12-30). 읽은 시간은 따로 센다.
+  let readMs = 0;
+  const late = () => now() - started - Math.min(readMs, READ_FREE_MS) > budgetMs;
   const failed = (e, stage) => { out.stage = out.stage || stage; out.pending++; return e; };
 
   // 부모 드라이브 폴더 → 바로 아래(폴더·파일). 여러 부모를 한 번에 묻는다.
@@ -291,19 +295,26 @@ async function mirrorOnce({ libraryId, db, drive, now = Date.now, clock = Date.n
   // 목록이 잘리면(쪽 한도·드라이브의 '다 못 찾음'·깨진 답) 그 부름은 조용히 미루기만 해서 서버 기록에 흔적이 없었다 — 부름마다 한 번, 낱말 하나만 남긴다(이름·id 없음).
   let cutLogged = false;
   const cutSeen = () => { partial = true; if (!cutLogged && typeof log === 'function') { cutLogged = true; try { log('list_cut'); } catch { /* 기록 실패는 맞추기를 막지 않는다 */ } } };
-  async function listMany(parents) {
-    const need = [...new Set(parents)].filter(p => !kids.has(p));
-    for (let i = 0; i < need.length; i += PARENTS_PER_LIST) {
-      const batch = need.slice(i, i + PARENTS_PER_LIST);
-      if (typeof drive.list === 'function') {
-        const all = await drive.list(batch);
-        if (!Array.isArray(all) || all.cut) { cutSeen(); for (const p of batch) cutOf.add(p); }
-        for (const p of batch) kids.set(p, []);
-        for (const c of Array.isArray(all) ? all : []) for (const p of Array.isArray(c.parents) ? c.parents : []) if (kids.has(p) && batch.includes(p)) kids.get(p).push(c);
-      } else {
-        for (const p of batch) { const all = await drive.children(p); if (!Array.isArray(all) || all.cut) { cutSeen(); cutOf.add(p); } kids.set(p, Array.isArray(all) ? all : []); }
-      }
+  async function listBatch(batch) {
+    if (typeof drive.list === 'function') {
+      const all = await drive.list(batch);
+      if (!Array.isArray(all) || all.cut) { cutSeen(); for (const p of batch) cutOf.add(p); }
+      for (const p of batch) kids.set(p, []);
+      for (const c of Array.isArray(all) ? all : []) for (const p of Array.isArray(c.parents) ? c.parents : []) if (batch.includes(p)) kids.get(p).push(c);
+    } else {
+      for (const p of batch) { const all = await drive.children(p); if (!Array.isArray(all) || all.cut) { cutSeen(); cutOf.add(p); } kids.set(p, Array.isArray(all) ? all : []); }
     }
+  }
+  // 묶음을 LIST_AT_ONCE개씩 나란히 읽는다. 하나가 실패해도 함께 물은 묶음의 답은 남기고, 처음 실패를 던진다(그 뒤 묶음은 묻지 않음).
+  async function listMany(parents) {
+    const need = [...new Set(parents)].filter(p => !kids.has(p)), batches = [], from = now();
+    for (let i = 0; i < need.length; i += PARENTS_PER_LIST) batches.push(need.slice(i, i + PARENTS_PER_LIST));
+    try {
+      for (let i = 0; i < batches.length; i += LIST_AT_ONCE) {
+        const bad = (await Promise.allSettled(batches.slice(i, i + LIST_AT_ONCE).map(listBatch))).find(x => x.status === 'rejected');
+        if (bad) throw bad.reason;
+      }
+    } finally { if (need.length) readMs += now() - from; }
   }
   const childrenOf = p => kids.get(p) || [];
 
@@ -326,6 +337,10 @@ async function mirrorOnce({ libraryId, db, drive, now = Date.now, clock = Date.n
   // 1) 폴더: 한 층씩(그 층의 부모들을 한 번에 읽고) 위에서 아래로.
   const byParent = new Map();
   for (const f of folders) { const k = f.parent_id || ''; if (!byParent.has(k)) byParent.set(k, []); byParent.get(k).push(f); }
+  // 짝을 아는 폴더는 층을 기다리지 않고 한꺼번에 먼저 읽는다(아래 층별 읽기와 자료 읽기가 이 답을 쓴다). 못 읽은 묶음(드라이브에서 아주 지워진 짝 등)은 여기서 세지 않고 아래에서 다시 묻는다.
+  if (typeof drive.list === 'function' && used.size > PARENTS_PER_LIST) { try { await listMany([libraryId, ...used]); } catch { /* 아래에서 다시 */ } }
+  // 드라이브 휴지통에서 꺼낸 폴더와 그 아래는 다시 읽는다(휴지통에 있을 때 읽은 목록은 비어 있다).
+  const forget = f => { const q = [f]; while (q.length) { const x = q.pop(); if (x.drive_folder_id) kids.delete(x.drive_folder_id); q.push(...(byParent.get(x.id) || [])); } };
   let level = byParent.get('') || [];
   while (level.length && !out.stopped && !out.more) {
     const parents = level.map(f => f.parent_id ? pair.get(f.parent_id) : libraryId).filter(Boolean);
@@ -347,7 +362,7 @@ async function mirrorOnce({ libraryId, db, drive, now = Date.now, clock = Date.n
           const mine = !!meta.appProperties?.[SYNC_TRASH], pend = mine ? null : await pendingDrive();
           if (pend === false) { waitFor(f); continue; }
           if (pend?.get(id)?.trashed) { waitFor(f); out.drive_wins++; continue; } // 사람이 드라이브에서 지움 → drive-auto가 업무 자료 휴지통으로
-          try { await drive.patch(id, { trashed: false, ...(mine ? { appProperties: { [SYNC_TRASH]: null } } : {}) }); meta = { ...meta, trashed: false }; out.folders_restored++; kids.delete(id); }
+          try { await drive.patch(id, { trashed: false, ...(mine ? { appProperties: { [SYNC_TRASH]: null } } : {}) }); meta = { ...meta, trashed: false }; out.folders_restored++; forget(f); }
           catch (e) { if (cantFail(e)) meta = null; else throw e; }
         }
         if (!meta) {

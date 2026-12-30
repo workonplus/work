@@ -11,7 +11,7 @@
 // - 로그를 남기지 않는다(본문·이름·파일 이름 없음). AI를 부르지 않는다.
 import { parseHabit } from '../commands.mjs';
 import { openPath } from '../open-path.mjs';
-import { parseMealPaste, pasteTotalDiff, parseDuration, exifTakenAt } from '../life-app-copies.mjs';
+import { parseMealPaste, pasteTotalDiff, parseDuration, exifTakenAt, stepsValue } from '../life-app-copies.mjs';
 
 // 시험·합치기 전 자리: files.mjs(7-browse 갈래)가 아직 없으면 식물 사진은 '준비 중'으로 답한다.
 export const deps = { loadFiles: () => import('../files.mjs') };
@@ -191,26 +191,36 @@ export function weekText(d) {
   for (const t of d.tracks || []) {
     const checks = new Map((d.checks || []).filter(c => c.track_id === t.id).map(c => [c.day, c]));
     const entries = (d.entries || []).filter(e => e.track_id === t.id);
-    const marks = days.map(day => (checks.has(day) ? '●' : '○')).join('');
+    // 동그라미와 글이 같은 날을 센다. 기본은 '했음' 줄이 있는 날, 거리·식사·걷기는 앱 카드처럼 기록이 있는 날(아래에서 바꾼다):
+    // 앱에서 기록 줄을 지워도 그날 '했음' 줄은 남는다.
+    let on = checks;
     let tail = `${checks.size}일`;
     if (t.shape === 'drink') tail = days.filter(day => checks.has(day)).map(day => { const n = Math.round(num(checks.get(day).num)); return `${md(day)} ${DRINK_NAME[n >= 1 && n <= 3 ? n : 2]}`; }).join(', ') || '마신 날 없음';
     else if (t.shape === 'distance') {
       // 등산(sport 'hike')은 거리가 없다: 달리기·수영의 번·km에 섞지 않고 횟수·합친 시간으로 따로 보인다.
       const hikes = entries.filter(e => e.data?.sport === 'hike'), far = entries.filter(e => e.data?.sport !== 'hike');
+      // 앱 카드와 같이 기록 줄이 있는 날을 센다(하루 두 번 뛰어도 1).
+      const runDays = new Set(far.map(e => e.day)).size;
+      on = new Set(entries.map(e => e.day));
       const min = Math.round(hikes.reduce((s, e) => s + num(e.data?.seconds), 0) / 60);
-      tail = [far.length || !hikes.length ? `${far.length}번 · ${f1(far.reduce((s, e) => s + num(e.data?.meters), 0) / 1000)}km` : '',
+      tail = [far.length || !hikes.length ? `${runDays}번 · ${f1(far.reduce((s, e) => s + num(e.data?.meters), 0) / 1000)}km` : '',
         hikes.length ? `등산 ${hikes.length}번 ${[min >= 60 ? `${Math.floor(min / 60)}시간` : '', min % 60 ? `${min % 60}분` : ''].filter(Boolean).join(' ')}` : ''].filter(Boolean).join(' · ');
     }
     else if (t.shape === 'meal') {
       const by = new Map();
-      for (const e of entries) by.set(e.day, (by.get(e.day) || 0) + (e.data?.items || []).reduce((s, it) => s + num(it.kcal), 0));
+      for (const e of entries) if (e.data?.items?.length) by.set(e.day, (by.get(e.day) || 0) + e.data.items.reduce((s, it) => s + num(it.kcal), 0));
+      on = by;
       tail = by.size ? `적은 날 ${by.size}일 · 하루 평균 ${Math.round([...by.values()].reduce((a, b) => a + b, 0) / by.size).toLocaleString('ko-KR')}kcal` : '적은 날 없음';
     } else if (t.shape === 'steps' || t.fields?.number_unit) {
-      const vals = [...checks.values()].map(c => num(c.num)).filter(v => v > 0);
-      const steps = entries.length ? entries.map(e => num(e.data?.steps)).filter(v => v > 0) : vals;
+      // 걷기는 날마다 앱의 stepsValue(기록 줄이 먼저, 없으면 손으로 적은 '했음' 숫자). 그 밖의 숫자 습관은 '했음' 줄의 숫자. 0도 앱처럼 적은 값이다.
+      const byDay = new Map(entries.map(e => [e.day, e]));
+      const has = v => v != null && v !== '' && Number.isFinite(Number(v));
+      const value = day => (t.shape === 'steps' ? stepsValue(byDay.get(day), checks.get(day))?.steps : checks.get(day)?.num);
+      const known = days.filter(day => has(value(day))), steps = known.map(day => Number(value(day)));
+      if (t.shape === 'steps') on = new Set(known);
       tail = steps.length ? `${steps.length}일 · 평균 ${Math.round(steps.reduce((a, b) => a + b, 0) / steps.length).toLocaleString('ko-KR')}${t.fields?.number_unit || '보'}` : '기록 없음';
     }
-    lines.push(`${t.name} ${marks} ${tail}`);
+    lines.push(`${t.name} ${days.map(day => (on.has(day) ? '●' : '○')).join('')} ${tail}`);
   }
   if (lines.length === 1) lines.push('습관이 없어요. 앱의 생활 › 습관에서 만들어 주세요.');
   return lines.join('\n');

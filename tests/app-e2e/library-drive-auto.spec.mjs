@@ -12,7 +12,7 @@ for(const width of [390,1280])test.describe(`${width}`,()=>{
     const {s,errors}=await bootLibrary(page,width,{folders:[libFolder(RECV,null,{name:'잡동사니'})],items:[],docs:[libDoc('a-1',null)],group:'폴더',init:{viewPrefs:{library_two:false},receiveFolder:RECV,autoAdded:added}});
     await expect.poll(()=>(s.autoCalls||[]).length).toBe(1);
     expect(s.autoCalls[0]).toEqual({action:'drive-auto'}); // 화면은 action 하나만(작업공간·폴더 값 없음)
-    await expect(page.locator('#libraryFolderStatusLine')).toHaveText('드라이브 자료실 폴더에서 새 자료 1개가 들어왔어요');
+    await expect(page.locator('#kptuNotice .kptu-notice-text')).toHaveText('드라이브 자료실 폴더에서 새 자료 1개가 들어왔어요');
     await expect(page.locator('#documentList [data-lu-document="auto-1"]')).toHaveCount(1);
     await press(page,page.locator('#libraryTopMenuBtn'),width);
     await expect(page.locator('#luTopMenu')).toBeVisible();
@@ -27,6 +27,7 @@ test('새 자료가 없으면 한 줄도 없음',async({page})=>{
   await expect.poll(()=>(s.autoCalls||[]).length).toBe(1);
   await page.waitForTimeout(300);
   await expect(page.locator('#libraryFolderStatusLine')).toBeHidden();
+  await expect(page.locator('#kptuNotice:not([hidden])')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 // DRIVEIN126(요청 #4719): 자료실을 열어 둔 채 드라이브에 넣은 파일도 들어온다. 예전에는 자료실을 열 때 한 번만 부탁해, 폴더만 생기고(막 만든 파일은 서버가 건너뜀) '비어 있음'으로 남았다.
@@ -71,7 +72,7 @@ for(const width of [412,1280])test.describe(`DRIVEIN126 ${width}`,()=>{
     expect(calls.length).toBe(1); // 안 보이는 동안은 부르지 않음
     await seen(page,'visible');
     await expect.poll(()=>calls.length).toBe(2);
-    await expect(page.locator('#libraryFolderStatusLine')).toHaveText('드라이브 자료실 폴더에서 새 자료 13개가 들어왔어요');
+    await expect(page.locator('#kptuNotice .kptu-notice-text')).toHaveText('드라이브 자료실 폴더에서 새 자료 13개가 들어왔어요');
     await expectInNew(page,width,13);
     expect(errors).toEqual([]);
   });
@@ -91,7 +92,7 @@ for(const width of [412,1280])test.describe(`DRIVEIN126 ${width}`,()=>{
     expect(calls.length).toBe(1);
     await page.clock.fastForward(3*60*1000+1000);
     await expect.poll(()=>calls.length).toBe(2);
-    await expect(page.locator('#libraryFolderStatusLine')).toContainText('새 자료 2개');
+    await expect(page.locator('#kptuNotice')).toContainText('새 자료 2개');
     await page.clock.fastForward(10*60*1000);
     expect(calls.length).toBe(2); // 아무 일 없으면 저절로 계속 부르지 않음
     expect(errors).toEqual([]);
@@ -108,5 +109,5 @@ test('DRIVEIN126 1280: 폴더 이름을 쓰는 중에 새 자료가 들어와도
   await page.waitForTimeout(300);
   await expect(input).toBeFocused();await expect(input).toHaveValue('쓰는 중');
   await page.keyboard.press('Escape');await page.clock.runFor(1000);
-  await expect(page.locator('#libraryFolderStatusLine')).toContainText('새 자료 1개');
+  await expect(page.locator('#kptuNotice')).toContainText('새 자료 1개');
 });
