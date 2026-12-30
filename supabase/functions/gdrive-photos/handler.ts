@@ -21,7 +21,7 @@ import { createSlimGate, slimFullRestReader } from "../_shared/slim-gate.mjs";
 import { isDelegatedToken } from "../_shared/delegated-token-guard.mjs";
 import { readJpegMeta, validLoc, writeJpegMeta } from "../_shared/jpeg-exif.ts";
 import { DRIVE_FULL_SCOPE as SHARED_DRIVE_FULL_SCOPE, DriveCredentialError, driveRefreshCredentials, refreshAccessToken } from "../_shared/google-oauth-clients.mjs";
-import { ROOT_FOLDER_NAME } from "../_shared/brand-folders.mjs";
+import { ROOT_BRAND_NAMES } from "../_shared/brand-folders.mjs";
 
 type Env = (name: string) => string | undefined;
 export type GdriveOptions = { fetch?: typeof fetch; env: Env; now?: () => number };
@@ -541,11 +541,11 @@ export function createGdriveHandler(options: GdriveOptions) {
     const v = await db("feature", "rpc/app_operator_feature_workspace", { method: "POST", body: JSON.stringify({ p_feature: feature }) });
     if (typeof v !== "string" || v.toLowerCase() !== workspaceId.toLowerCase()) throw new Fail(403, "feature_off");
   }
-  // 'WORK ON+' 폴더: 맨 위 앱 폴더(저장한 id)와 그 이름의 내 폴더(휴지통 아님). 그 바로 안 '사진 색인' 시트가 정확히 1개여야 한다.
+  // 앱 폴더: 맨 위 앱 폴더(저장한 id)와 앱 이름(지금·옛·앞으로 쓸 이름, brand-folders.mjs ROOT_BRAND_NAMES)의 내 폴더(휴지통 아님). 그 바로 안 '사진 색인' 시트가 정확히 1개여야 한다.
   async function findIndexSheet(workspaceId: string, token: string): Promise<string | null> {
     const [settings, named] = await Promise.all([
       rows("drive_settings", `app_drive_settings?workspace_id=eq.${workspaceId}&select=root_folder_id&limit=1`),
-      listAll(token, `name = '${q(ROOT_FOLDER_NAME)}' and mimeType = '${FOLDER_MIME}' and trashed = false and 'me' in owners`, "id", 1),
+      listAll(token, `(${ROOT_BRAND_NAMES.map((n: string) => `name = '${q(n)}'`).join(" or ")}) and mimeType = '${FOLDER_MIME}' and trashed = false and 'me' in owners`, "id", 1),
     ]);
     const parents = [...new Set([settings[0]?.root_folder_id, ...named.files.map((f) => f.id)].filter(isDriveId))].slice(0, 20) as string[];
     if (!parents.length) return null;

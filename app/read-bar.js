@@ -11,6 +11,7 @@
 // 서버 기능 목록은 loader-v2.js가 첫 그리기 전에 받아 둔 답을 쓴다(menu-sub-tabs.js와 같은 규칙, 없으면 null = 빼지 않음). 기기 저장 없음.
 import {barItems, barOf, targetOf, feedPicks, isBarView, isFeedView, keepNoteView, NOTE_PLAIN, MARK_KINDS} from './read-bar-model.mjs';
 import {createAnchoredMenu} from './anchored-menu.js';
+import {showPicked} from './menu-sub-tabs.js';
 
 const boot = globalThis.__KPTU_CUSTOM_WORDS__;
 const got = boot && typeof boot.then === 'function' ? await boot.catch(() => null) : null;
@@ -39,7 +40,8 @@ bar.setAttribute('aria-label', '읽기');
 export const barHtml = (current, feats = features) => barItems(feats).map(item =>
   `<button type="button" class="ds-seg-btn" data-read-bar-item="${esc(item.id)}" aria-pressed="${item.id === current}">${esc(item.label)}</button>`).join('');
 
-function place(view = window.KPTURouter?.current) {
+// show = 화면을 열거나 폭이 바뀐 때: 줄이 폭보다 길면 고른 칸을 가운데로(사람이 밀어 둔 자리는 다른 때 바꾸지 않는다).
+function place(view = window.KPTURouter?.current, show = false) {
   // PC 틀이면 막대를 두지 않는다(왼쪽 메뉴 하위 줄이 맡는다). 폰 틀에서 넣어 둔 막대가 있으면 뺀다.
   // 마지막으로 본 노트 보기는 폭과 관계없이 기억한다(왼쪽 메뉴 줄도 같은 길 go()로 그 보기를 연다).
   const noteView = view === 'basket' ? noteViewNow() : '';
@@ -52,11 +54,13 @@ function place(view = window.KPTURouter?.current) {
   const host = hostOf(view, panel);
   const html = barHtml(barOf(view, noteView));
   if (bar.innerHTML !== html) {
+    show = true;
     const had = bar.contains(document.activeElement) ? document.activeElement.dataset.readBarItem : '';
     bar.innerHTML = html;
     if (had) bar.querySelector(`[data-read-bar-item="${CSS.escape(had)}"]`)?.focus({preventScroll: true});
   }
-  if (bar.parentElement !== host) host.append(bar);
+  if (bar.parentElement !== host) { host.append(bar); show = true; }
+  if (show) showPicked(bar);
 }
 
 function go(id) {
@@ -99,9 +103,10 @@ document.addEventListener('click', event => {
   menu.open(b);
 });
 
-window.addEventListener('kptu:view-changed', event => place(event.detail?.view));
+window.addEventListener('kptu:view-changed', event => place(event.detail?.view, true));
 window.addEventListener('kptu:read-place', () => place());
 window.addEventListener('kptu:note-view-changed', () => place());
 window.addEventListener('kptu:basket-kind', () => place()); // [정리함] ↔ [노트] 쪽이 바뀌면(노트 쪽일 때만 막대가 선다)
 PHONE.addEventListener?.('change', () => place());
+window.addEventListener('resize', () => { if (PHONE.matches) place(undefined, true); });
 place();

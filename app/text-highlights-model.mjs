@@ -39,7 +39,7 @@ export const markPart = h => (HL_PARTS.includes(h?.source_part) ? h.source_part 
 export const partOf = src => (HL_PARTS.includes(src?.part) ? src.part : PART_BODY);
 export const partName = h => PART_NAMES[markPart(h)] || '';
 // 칸 글이 다시 만들어져(AI 요약 갱신) 그 칸 형광펜 자리를 못 찾을 때 그 칸 아래 한 줄(형광펜·메모는 지우지 않는다 — 밑줄 목록에 그대로).
-export const partGoneLine = (part, n) => `${PART_NAMES[part] || '이 칸'}이 새로 만들어져 형광펜 ${n}개 자리를 못 찾았어요 · 형광펜·메모는 밑줄 목록에 그대로 있어요`;
+export const partGoneLine = (part, n) => `${PART_NAMES[part] || '이 칸'}이 새로 만들어져 형광펜 ${n}개 자리를 못 찾았어요 · 형광펜·댓글은 밑줄 목록에 그대로 있어요`;
 // 칸 형광펜을 열었는데 그 칸에서 자리를 못 찾을 때(공용 revealMark의 안내 대신).
 export const partGone = part => `${PART_NAMES[part] || '이 칸'}이 새로 만들어져 형광펜 자리를 못 찾았어요 · 형광펜은 그대로 있어요`;
 // 메모(app_memos)는 칸 칸이 없다 — 그 메모의 고른 글을 덮는 형광 줄의 칸을 따른다(memosOfRow와 같은 '고른 글이 칠한 글 안' 규칙).
@@ -240,7 +240,7 @@ export function sourceLine(h) {
 export function noteOf(list) {
   const rows = (Array.isArray(list) ? list : []).filter(h => h && typeof h.quote === 'string' && h.quote.trim());
   if (!rows.length) return null;
-  const parts = rows.map(h => [h.quote.trim().split('\n').map(l => `> ${l}`).join('\n'), h.memo ? `메모: ${String(h.memo).trim()}` : '',
+  const parts = rows.map(h => [h.quote.trim().split('\n').map(l => `> ${l}`).join('\n'), h.memo ? `댓글: ${String(h.memo).trim()}` : '',
     ['출처: ' + (sourceLine(h) || '—'), h.source_url ? h.source_url : ''].filter(Boolean).join('\n')].filter(Boolean).join('\n\n'));
   const first = rows[0].source_title && String(rows[0].source_title).trim();
   const title = (rows.length > 1 ? `밑줄 ${rows.length}개 · ` : '밑줄 · ') + (first || '모음');
@@ -252,7 +252,7 @@ export function replyNoteOf(draft, memo) {
   if (!m || !q) return null;
   const n = noteOf([{...draft, memo: m}]);
   const first = draft.source_title && String(draft.source_title).trim();
-  return {title: `메모 · ${first || '선택한 글'}`.slice(0, 80), raw_text: n.raw_text};
+  return {title: `댓글 · ${first || '선택한 글'}`.slice(0, 80), raw_text: n.raw_text};
 }
 // [복사]·[공유]: 고른 글 + 출처 한 줄 + 주소.
 export function copyOf(h) {

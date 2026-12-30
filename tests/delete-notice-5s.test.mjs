@@ -65,7 +65,7 @@ const DELETES = [
   ['습관', 'repeat-form-save.js', '기록을 휴지통으로 옮겼어요', 1],
   ['주간보고 요청 줄', 'journal.js', '요청 줄을 삭제했어요', 1],
   ['식물 기록', 'life-plants.js', "'기록을 휴지통으로 옮겼어요.'", 1],
-  ['메모(칸·본문 줄·모아 보기 한 곳)', 'memo-ties.js', "'메모를 삭제했어요'", 1],
+  ['메모(칸·본문 줄·모아 보기 한 곳)', 'memo-ties.js', "'댓글을 삭제했어요'", 1],
   ['노트 보드', 'note-board.js', '개 삭제했어요', 1],
   ['저장한 글에서 삭제·기사 삭제', 'now-row-acts.js', 'deleted: true', 3],
   ['매체', 'outside-statements.js', '곳 삭제함', 1],

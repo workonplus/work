@@ -29,18 +29,20 @@ test('서버와 Worker의 앱 이름은 이름 원본과 같다', () => {
   for (const host of ['workonplus.com', 'nojoplus.com']) assert.ok(movedNoticeHtml('https://bokdoong.com/work/app/', host).includes(NAME), host);
 });
 
-test('이름을 글자로 적은 줄은 서버 한 줄, Worker 한 줄뿐이다', () => {
+// 요청 #5424: 드라이브 폴더 이름(DRIVE_BRAND·KNOWN_BRANDS)도 brand-folders.mjs 안에만 적는다. 앱 이름과 폴더 이름은 되돌리는 때가 달라 줄을 나눠 둔다.
+test('이름을 글자로 적은 줄은 서버 한 파일(앱 이름 한 줄·폴더 이름 두 줄), Worker 한 줄뿐이다', () => {
   assert.deepEqual(hits(new RegExp(NAME)), [
+    {file: 'supabase/functions/_shared/brand-folders.mjs', text: `export const DRIVE_BRAND = '${NAME}';`},
+    {file: 'supabase/functions/_shared/brand-folders.mjs', text: `export const KNOWN_BRANDS = Object.freeze(['WORK ON+', '${NAME}']);`},
     {file: 'supabase/functions/_shared/brand-folders.mjs', text: `export const APP_NAME = '${NAME}';`},
     {file: 'cloudflare/bokdoong-router.mjs', text: `export const APP_NAME = '${NAME}';`}
   ]);
 });
 
-test('앞 이름은 폴더 이름과 바뀌었다는 안내에만 남는다', () => {
+test('앞 이름은 옛 폴더 이름 목록과 바뀌었다는 안내에만 남는다', () => {
   const left = hits(/WORK ?ON\b/);
   const kept = {
-    'supabase/functions/_shared/brand-folders.mjs': /DRIVE_BRAND = 'WORK ON\+'|PAST_BRANDS = Object\.freeze\(\['WORK ON\+'\]\)/,
-    'supabase/functions/onedrive-photos/graph.ts': /TRASH_NAME !== "\.WORK ON\+ 휴지통"/,
+    'supabase/functions/_shared/brand-folders.mjs': /(?:PAST|KNOWN)_BRANDS = Object\.freeze\(\['WORK ON\+'/,
     'cloudflare/bokdoong-router.mjs': /WORK ON\+는 이름이 \$\{APP_NAME\}으로 바뀌어/
   };
   assert.deepEqual(left.filter(h => !kept[h.file]?.test(h.text)), []);

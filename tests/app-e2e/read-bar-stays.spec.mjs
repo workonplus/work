@@ -65,7 +65,7 @@ async function barsShown(page, width, pressed) {
 }
 async function titleIs(page, width, { pickText, noteSide = false }) {
   const t = title(page, width);
-  if (noteSide) { await expect(t).toContainText('노트'); await expect(pick(page)).toHaveCount(0); return; } // MENU125b: 밑줄·메모는 노트 화면 안이라 제목이 '노트'
+  if (noteSide) { await expect(t).toContainText('노트'); await expect(pick(page)).toHaveCount(0); return; } // MENU125b: 밑줄·댓글은 노트 화면 안이라 제목이 '노트'
   await expect(t.locator('.read-title-name')).toHaveText('읽기');
   if (pickText) await expect(pick(page)).toHaveText(pickText);
   else await expect(pick(page)).toHaveCount(0);
@@ -91,12 +91,12 @@ for (const width of WIDTHS) {
 
       await noteViewOpen(page, 'highlight');
       await expect(page.locator(MARKS_BOX + ' .nh-row')).toHaveCount(40);
-      await barsShown(page, width, '밑줄·메모');
+      await barsShown(page, width, '밑줄·댓글');
       await titleIs(page, width, { noteSide: true });
 
       await noteViewOpen(page, 'comment');
       await expect(page.locator(MEMOS_BOX)).toBeVisible();
-      await barsShown(page, width, '밑줄·메모');
+      await barsShown(page, width, '밑줄·댓글');
       await titleIs(page, width, { noteSide: true });
 
       await barItem(page, 'feed').click(); // P10: 막대로 들어오면 늘 추천

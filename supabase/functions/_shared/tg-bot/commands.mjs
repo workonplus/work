@@ -28,20 +28,20 @@ export const COMMANDS = frz([
   // 2.1 쓰기(본문 없이 쓰면 2.2 읽기)
   def('노트', 'write', 'note', '새 노트 (첫 줄 제목, 다음 줄부터 내용)'),
   def('조직', 'write', 'org', '조직 기록 쓰기 · 이름만 쓰면 지금 상태'),
-  def('사업', 'write', 'biz', '사업 기록 쓰기 · 이름만 쓰면 진행 상황', { enAliases: ['project'] }),
   def('보고', 'write', 'report', '사업 보고 쓰기 · 내용 없이 쓰면 최근 보고'),
   def('할일', 'write', 'todo', '할 일 만들기 (할일 내일 15:00 자료 보내기) · 내용 없이 쓰면 남은 할 일', { forms: ['할 일'], enAliases: ['task'] }),
   def('일정', 'write', 'event', '일정 만들기 (일정 12/28 14:00 제목 @장소)', { enAliases: ['cal'] }),
-  def('일지', 'write', 'log', '오늘 한 일에 한 줄(그날 일기)'),
-  def('메모', 'write', 'memo', '빠른 메모'),
-  def('가족', 'write', 'family', '가족 노트에 한 줄 · 내용 없이 쓰면 최근 줄'),
+  def('오늘한일', 'write', 'done', '오늘 한 일 쓰기 (오늘 한 일 자료 정리함) — 그날 일기에 들어감', { forms: ['오늘 한 일'] }),
+  def('잊지말기', 'write', 'forget', '잊지 말기에 넣기 (잊지말기 전화 다시 하기)', { forms: ['잊지 말기'] }),
   // 2.4 바로 넣기: 링크만 보내도 되지만(명령 없이), 글로 분명히 시킬 수도 있다.
-  def('저장', 'write', 'save', '기사 링크를 저장한 글에 넣기 (저장 https://… 다음 줄에 메모) · 기사를 전달하고 [저장한 글]을 골라도 됨'),
+  def('저장', 'write', 'save', '기사 링크를 저장한 글에 넣기 (저장 https://… 다음 줄에 댓글) · 기사를 전달하고 [저장한 글]을 골라도 됨'),
   // 2.2 읽기
   def('오늘', 'read', 'today', '오늘 일정과 할 일', { args: 'none' }),
   def('내일', 'read', 'tomorrow', '내일 일정과 할 일', { args: 'none' }),
   def('이번주', 'read', 'week', '이번 주 일정과 할 일', { forms: ['이번 주'], args: 'none' }),
+  def('가족', 'read', 'family', '가족 기록 최근 줄 보기'),
   def('찾기', 'read', 'find', '노트에서 찾기 (찾기 낱말)', { enAliases: ['search'] }),
+  def('사업', 'read', 'biz', '사업 진행 상황 보기 (사업 이름)', { enAliases: ['project'] }),
   def('교섭', 'read', 'bargain', '교섭 건 진행 (교섭 조직 이름)'),
   // '한 장'은 흔한 말이라 띄어 쓴 것은 줄 전체가 그 글자일 때만 명령이다.
   def('한장', 'read', 'sheet', '내일 일정의 한 장 (한장 · 한장 오늘 · 한장 조직이름)', { exactOnly: ['한 장'] }),
@@ -74,9 +74,13 @@ export const COMMANDS = frz([
   def('삭제', 'edit', 'delete', '답장으로: 그 기록을 휴지통으로', { replyOnly: true }),
 ]);
 
+/** 이름이 바뀐 명령(요청 #5413): 목록·도움말에는 없고, 치면 저장하지 않고 새 이름을 알려 준다(records.mjs '옛명령'). */
+export const RENAMED = frz({ 일지: '오늘한일', 메모: '잊지말기' });
+const OLD = frz({ name: '옛명령', args: 'any', datePrefix: false });
 const BY_NAME = new Map(COMMANDS.map((c) => [c.name, c]));
 const BY_EN = new Map();
 for (const c of COMMANDS) for (const e of [c.en, ...c.enAliases]) BY_EN.set(e, c);
+for (const [en, old] of [['log', '일지'], ['memo', '메모']]) BY_EN.set(en, frz({ ...OLD, old }));
 
 /** 텔레그램 setMyCommands에 넣을 목록(영문 이름 + 한글 설명). 답장 전용 명령은 뺀다. */
 export function botCommandList() {
@@ -114,6 +118,7 @@ for (const c of COMMANDS) {
   for (const f of c.forms) FORMS.push({ c, f, re: formRe(f), exact: false });
   for (const f of c.exactOnly) FORMS.push({ c, f, re: formRe(f), exact: true });
 }
+for (const old of Object.keys(RENAMED)) FORMS.push({ c: frz({ ...OLD, old }), f: old, re: formRe(old), exact: false });
 FORMS.sort((a, b) => b.f.replace(/\s/g, '').length - a.f.replace(/\s/g, '').length || b.f.length - a.f.length);
 
 function emptyCmd(raw) {
@@ -189,6 +194,7 @@ export function parseMessage(text, opts = {}) {
   cmd.title = hit.rest;
   cmd.body = body;
   cmd.prefix = prefix;
+  if (hit.c.old) cmd.old = hit.c.old;
   return cmd;
 }
 

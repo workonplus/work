@@ -189,6 +189,8 @@
 - **main push 전체 시험은 그대로 돈다**: 사용 지도 모으기(AGENTS.md 9절)와 `main-e2e-watch`가 main push·밤 정기 실행 결과를 보므로 빼지 않는다. 연속으로 들어간 PR은 push 시험이 마지막 것만 돈다(9절).
 - **긴급 끄기**: 줄 때문에 아무것도 못 들어가면 CC가 줄 규칙만 지운다 — `gh api -X DELETE repos/workonplus/work/rulesets/<줄 규칙 id>`(id는 `gh api repos/workonplus/work/rulesets`에서 이름 `main-merge-queue`). `main-protect`(필수 검사 `browser-e2e`·지우기 금지·force push 금지·PR 필수)는 건드리지 않으므로 2절 직접 merge로 돌아간다. **단 PR의 `browser-e2e`는 관련 시험만 본 결과다.** 줄이 꺼진 동안에는 merge 전에 CC가 그 PR(또는 묶음 PR)을 최신 main에 맞춘 head에서 `App browser E2E check`를 수동 실행해 전체 녹색을 본 뒤 넣는다. 끈 사실과 이유를 현황판에 한 줄 적는다.
 
+- **`[skip ci]`를 묶음에 남기지 않는다**(2026-12-29 확인): 작업 가지의 중간 저장 커밋에 `[skip ci]`를 쓰면 줄이 합칠 때 커밋 글을 모두 모아 main 커밋에 그 말이 들어가고, main의 웹 배포·Worker 배포·전체 시험이 저절로 시작되지 않는다(#5402·#5415에서 생김). 작업 세션은 중간 저장을 초안 PR이나 PR 없는 가지에 올리고 `[skip ci]`는 쓰지 않는다. 이미 들어간 가지를 합쳤으면 CC가 merge 뒤 `pages-deploy.yml`·`cloudflare-worker-deploy.yml`(cloudflare/가 바뀐 때)·`app-e2e-check.yml`을 직접 시작한다.
+
 ## 2-2. 기능 갈래·미리보기 (2026-12-21 사용자 결정, OPS-기능갈래미리보기)
 
 눈으로 보며 여러 번 다듬는 큰 기능은 작은 수정마다 main에 넣지 않고, **기능 갈래 하나에서 끝까지 만든 뒤 main에 한 번만 합친다.** 나머지 일은 지금처럼 바로 main으로 간다.

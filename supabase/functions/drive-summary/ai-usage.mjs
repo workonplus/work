@@ -5,9 +5,9 @@
 // - GET ?action=ai_usage: 소유자 JWT만. 이번 달 OpenAI(Web2 서버 AI: ai-assist의 app_ai_daily_usage + collector-feed의 app_feed_days.ai_*)·
 //   + 뉴스·사회운동 [번역]의 app_news_days.ai_*(AI-비용보기 3단계)·Gemini(위 보고) 사용량을 단가(_shared/ai-prices.mjs)로 셈해 원으로 돌려주고, 사용자가 넣은 충전·청구 금액(app_ai_cost_entries)으로
 //   잔액과 보정 비율을 계산한다. 읽기는 호출한 사람의 토큰 + anon 키(소유자 RLS)로만 한다(서버 키로 읽지 않음).
-// 금액은 모두 '추정'이다. OpenAI·Gemini 모두 잔액을 프로그램으로 주지 않으므로(관리자 키는 쓰지 않음) 충전 금액에서 쓴 만큼 뺀다.
+// 금액은 '추정'이고, OpenAI 이번 달은 관리자 키가 있으면 실제 청구(openai-costs.mjs, kind bill)로 바뀐다. 잔액은 두 회사 모두 프로그램으로 주지 않는다.
 import {
-  AI_MONTHLY_LIMIT_ASSIST_KRW, AI_MONTHLY_LIMIT_FEED_KRW, AI_MONTHLY_LIMIT_NEWS_KRW, OPENAI_DEFAULT_IN_KRW, OPENAI_DEFAULT_OUT_KRW, geminiKrw, geminiPrice,
+  AI_MONTHLY_LIMIT_ASSIST_KRW, AI_MONTHLY_LIMIT_FEED_KRW, AI_MONTHLY_LIMIT_NEWS_KRW, OPENAI_DEFAULT_IN_KRW, OPENAI_DEFAULT_OUT_KRW, geminiKrw, geminiPrice, openAiPriceFor, openAiPriceRow,
 } from '../_shared/ai-prices.mjs';
 
 export const AI_USAGE_BODY_BYTES = 1024;
@@ -72,6 +72,8 @@ export function openAiPrice(env = {}) {
 }
 const tok = v => (Number.isSafeInteger(Number(v)) && Number(v) >= 0 ? Number(v) : 0);
 const openAiKrw = (input, output, price) => (input * price.input + output * price.output) / 1_000_000;
+// 기능별 표 1행의 원(그 행의 모델 단가).
+const eventKrw = (r, price) => openAiKrw(tok(r.input_tokens), tok(r.output_tokens), openAiPriceFor(r.model, price));
 const won = n => Math.round(n);
 const isDay = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
@@ -95,13 +97,23 @@ export function readStart(entries, today) {
 // 날짜별 원(추정). openai: {day: {assist, telegram, call, news}}, gemini: {day: krw}.
 function byDay(rows, price) {
   const openai = new Map(), gemini = new Map(), unknown = new Set();
-  const o = day => { if (!openai.has(day)) openai.set(day, { assist: 0, telegram: 0, call: 0, news: 0, requests: 0 }); return openai.get(day); };
+  const o = day => { if (!openai.has(day)) openai.set(day, { assist: 0, telegram: 0, call: 0, news: 0, extra: 0, requests: 0 }); return openai.get(day); };
   for (const r of rows.assist) if (isDay(r?.day)) { const d = o(r.day); d.assist += openAiKrw(tok(r.input_tokens), tok(r.output_tokens), price); d.requests += tok(r.requests); }
   for (const r of rows.feed) if (isDay(r?.day) && (r.source === 'telegram' || r.source === 'call')) {
     const d = o(r.day); d[r.source] += openAiKrw(tok(r.ai_input_tokens), tok(r.ai_output_tokens), price); d.requests += tok(r.ai_requests);
   }
   // 뉴스·사회운동 [번역]: news-feed·outside-feed가 하루 한 행에 더한다(서버 상한 계산과 같은 OpenAI 단가).
   for (const r of rows.news || []) if (isDay(r?.day)) { const d = o(r.day); d.news += openAiKrw(tok(r.ai_input_tokens), tok(r.ai_output_tokens), price); d.requests += tok(r.ai_requests); }
+  // 기능별 표(app_ai_usage_events)는 부를 때마다 1행이라 모델 이름이 있고, 하루 표에 없는 호출(예약 수집 요약, 동시에 불러 겹쳐 써진 것)도 남는다.
+  // ① 하루 표를 기본 단가로 센 값에 모델별 단가 차이를 더하고 ② 그래도 기능별 합보다 작으면 기능별 합까지 올린다. 상한 판정 칸(assist·telegram·call·news)은 그대로.
+  const byModel = new Map(), unknownOpenAi = new Set();
+  for (const r of rows.events || []) if (isDay(r?.day) && FEATURE_KEY.test(String(r.feature ?? ''))) {
+    const v = byModel.get(r.day) || { real: 0, flat: 0 };
+    v.real += eventKrw(r, price); v.flat += openAiKrw(tok(r.input_tokens), tok(r.output_tokens), price);
+    byModel.set(r.day, v);
+    if (typeof r.model === 'string' && !openAiPriceRow(r.model)) unknownOpenAi.add(r.model);
+  }
+  for (const [day, v] of byModel) { const d = o(day), base = openTotal(d); d.extra = Math.max(base + v.real - v.flat, v.real) - base; }
   for (const r of rows.external) if (isDay(r?.day) && typeof r.model === 'string') {
     const krw = geminiKrw(r.model, tok(r.input_tokens), tok(r.audio_tokens), tok(r.output_tokens));
     gemini.set(r.day, (gemini.get(r.day) || 0) + krw);
@@ -109,10 +121,10 @@ function byDay(rows, price) {
     r.month = monthOf(r.day);
     r._krw = krw;
   }
-  return { openai, gemini, unknown };
+  return { openai, gemini, unknown, unknownOpenAi };
 }
 const sumRange = (map, from, to, pick) => { let s = 0; for (const [day, v] of map) if (day >= from && day < to) s += pick(v); return s; };
-const openTotal = v => v.assist + v.telegram + v.call + v.news;
+const openTotal = v => v.assist + v.telegram + v.call + v.news + v.extra;
 
 // 가장 최근 지난달 이전 청구 금액 ÷ 그 달 추정 = 보정 비율(0.25~4). 없거나 추정이 0이면 null.
 function ratioFor(bills, estimateOf, month) {
@@ -126,23 +138,23 @@ function ratioFor(bills, estimateOf, month) {
 const latest = list => list.reduce((a, b) => (!a || String(b.created_at) > String(a.created_at) ? b : a), null);
 
 // AI-비용보기 6단계: 기능별 표(app_ai_usage_events, 5단계부터 쌓임)의 이번 달 금액. 표를 못 읽으면(옛 DB·읽기 실패) null — 화면은 '기능 구분 전' 한 줄로 보인다.
-// 금액은 다른 OpenAI 줄과 같은 단가(보정 전 추정). features_from = 이번 달 첫 기록 날(그 전 사용은 화면이 '기능 구분 전'으로 묶는다).
+// 금액은 모델별 단가(보정 전 추정). features_from = 이번 달 첫 기록 날(그 전 사용은 화면이 '기능 구분 전'으로 묶는다).
 export function featureUsage(events, month, next, price) {
   if (!Array.isArray(events)) return { by_feature: null, features_from: null };
   const sums = new Map();
   let from = null;
   for (const r of events) {
     if (!isDay(r?.day) || r.day < month || r.day >= next || !FEATURE_KEY.test(String(r.feature ?? ''))) continue;
-    sums.set(r.feature, (sums.get(r.feature) || 0) + openAiKrw(tok(r.input_tokens), tok(r.output_tokens), price));
+    sums.set(r.feature, (sums.get(r.feature) || 0) + eventKrw(r, price));
     if (!from || r.day < from) from = r.day;
   }
   return { by_feature: Object.fromEntries([...sums].map(([k, v]) => [k, won(v)])), features_from: from };
 }
 const FEATURE_KEY = /^[a-z_]{2,20}$/;
 
-export function summarizeAiUsage({ assist = [], feed = [], news = [], external = [], entries = [], events = null }, now, price) {
+export function summarizeAiUsage({ assist = [], feed = [], news = [], external = [], entries = [], events = null, actual: actualRead = null }, now, price) {
   const today = seoulDay(now), month = monthOf(today), next = addMonths(month, 1);
-  const days = byDay({ assist, feed, news, external }, price);
+  const days = byDay({ assist, feed, news, external, events }, price);
   const cleanEntries = entries.filter(e => ['openai', 'gemini'].includes(e?.provider) && ['topup', 'bill'].includes(e?.kind) && Number.isSafeInteger(e.amount_krw));
   const out = { month: month.slice(0, 7), warn: [] };
   const monthEst = (provider, m) => provider === 'openai'
@@ -177,6 +189,7 @@ export function summarizeAiUsage({ assist = [], feed = [], news = [], external =
     assist_krw: won(assistKrw), telegram_krw: won(tgKrw), call_krw: won(callKrw), news_krw: won(newsKrw),
     requests: sumRange(days.openai, month, next, v => v.requests),
     limit_assist_krw: AI_MONTHLY_LIMIT_ASSIST_KRW, limit_feed_krw: AI_MONTHLY_LIMIT_FEED_KRW, limit_news_krw: AI_MONTHLY_LIMIT_NEWS_KRW,
+    actual_state: actualRead?.state ?? null, actual_read_at: actualRead?.read_at ?? null, unknown_models: [...days.unknownOpenAi].slice(0, 5),
   }, featureUsage(events, month, next, price));
   // 상한은 서버가 실제로 막는 기준(보정 전 추정)과 같게 본다.
   if (assistKrw >= AI_MONTHLY_LIMIT_ASSIST_KRW * WARN_RATIO) out.warn.unshift('openai_limit');
@@ -221,7 +234,9 @@ export function forecastAiCost({ days, entries, today, month, next, out }) {
   const pick = { openai: [days.openai, openTotal], gemini: [days.gemini, v => v] };
   const res = {};
   for (const provider of ['openai', 'gemini']) {
-    const [map, f] = pick[provider], ratio = out[provider].ratio ?? 1;
+    const [map, f] = pick[provider], p = out[provider];
+    // 지난달 보정 비율이 없고 이번 달 실제 청구가 있으면, 실제 ÷ 추정으로 남은 날을 센다.
+    const ratio = p.ratio ?? (p.actual && p.estimate_krw > 0 ? Math.min(RATIO_RANGE[1], Math.max(RATIO_RANGE[0], p.krw / p.estimate_krw)) : 1);
     const daily = new Map();
     for (const [day, v] of map) if (day >= avgFrom && day < today) daily.set(day, f(v) * ratio);
     const avg = [...daily.values()].reduce((a, b) => a + b, 0) / AVG_DAYS;
@@ -294,7 +309,8 @@ export async function readAiUsage({ fetcher, baseUrl, anonKey, userAuthorization
     get(`app_news_days?workspace_id=eq.${ws}&day=gte.${start}&select=day,ai_requests,ai_input_tokens,ai_output_tokens&limit=1000`),
     getPages(`app_ai_external_usage?workspace_id=eq.${ws}&day=gte.${start}&select=day,ref,source,model,calls,input_tokens,audio_tokens,output_tokens&order=day.asc,ref.asc`),
   ]);
+  const today = seoulDay(now), avgFrom = addDays(today, -AVG_DAYS), eventsFrom = avgFrom < monthOf(today) ? avgFrom : monthOf(today);
   // 기능별 표는 없거나 못 읽어도 나머지 숫자는 그대로 보인다(events null → 화면 '기능 구분 전').
-  const events = await getPages(`app_ai_usage_events?workspace_id=eq.${ws}&day=gte.${monthOf(seoulDay(now))}&select=day,feature,input_tokens,output_tokens&order=day.asc,id.asc`).catch(() => null);
+  const events = await getPages(`app_ai_usage_events?workspace_id=eq.${ws}&day=gte.${eventsFrom}&select=day,feature,model,input_tokens,output_tokens&order=day.asc,id.asc`).catch(() => null);
   return { assist, feed, news, external, entries, events };
 }

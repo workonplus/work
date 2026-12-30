@@ -33,7 +33,7 @@ test('모으기 대상 표: 앱이 만든 폴더만, 앱 코드 밖 폴더(텔�
   const q = gatherQuery();
   assert.match(q, /^'root' in parents and 'me' in owners and trashed = false and mimeType = 'application\/vnd.google-apps.folder' and \(/);
   for (const k of GATHER_KINDS) assert.ok(q.includes(`key='${k.mark.key}' and value='${k.mark.value}'`), k.kind);
-  for (const name of ['Web2 바구니', '노조+ 편집 백업', 'WORK ON+ 편집 백업', 'Web2 편집 백업']) assert.ok(q.includes(`name = '${name}'`), name);
+  for (const name of ['Web2 바구니', '노조+ 편집 백업', '복둥닷컴 편집 백업', 'Web2 편집 백업']) assert.ok(q.includes(`name = '${name}'`), name);
   for (const n of ['Telegram업무자료', 'AI 업무수집', '음성 녹음 백업', 'web2-phone-key', '요청함']) assert.equal(q.includes(n), false, n);
   assert.deepEqual(NOT_GATHERED.map(x => x.name).slice(0, 3), ['Telegram업무자료', 'AI 업무수집', '음성 녹음 백업']);
   assert.deepEqual(gatherKindOf({ name: 'Web2 바구니' }), { kind: 'basket', marked: false });
@@ -126,23 +126,23 @@ test('[모으기] 세기 → 옮기기 → 이름 맞추기: 앱 폴더 4개만 
   assert.deepEqual(plan, { root_name: '웹2', root_url: ROOT_URL, count: 4, kinds: { basket: 1, record_backup: 1, edit_backup: 1, copy: 1 }, rename: 5, rename_dup: 0 });
   assert.equal(state.calls.some(c => c.method === 'PATCH'), false, '세기는 아무것도 바꾸지 않는다');
   const r = await gatherFolders({ drive, rootId: ROOT });
-  assert.deepEqual(r, { root_name: 'WORK ON+', root_url: ROOT_URL, moved: 4, failed: 0, left: 0, kinds: { basket: 1, record_backup: 1, edit_backup: 1, copy: 1 }, renamed: 5, rename_failed: 0, rename_left: 0, rename_dup: 0 });
+  assert.deepEqual(r, { root_name: '복둥닷컴', root_url: ROOT_URL, moved: 4, failed: 0, left: 0, kinds: { basket: 1, record_backup: 1, edit_backup: 1, copy: 1 }, renamed: 5, rename_failed: 0, rename_left: 0, rename_dup: 0 });
   const byId = Object.fromEntries(state.files.map(f => [f.id, f]));
   for (const id of ['basket-folder-01', 'record-backup-01', 'edit-backup-0001', 'copy-folder-0001']) assert.deepEqual(byId[id].parents, [ROOT], id);
   assert.deepEqual(byId['telegram-folder1'].parents, [DRIVE_ROOT], '앱 코드 밖 폴더는 그대로');
   assert.equal(byId['basket-folder-01'].appProperties.kptu_app_folder, 'basket');
   assert.equal(byId['edit-backup-0001'].appProperties.kptu_app_folder, 'edit_backup');
   assert.equal(byId['record-backup-01'].appProperties.kptu_app_folder, undefined, '기존 표식 폴더에는 새 표식을 붙이지 않는다');
-  assert.equal(state.rootName, 'WORK ON+');
+  assert.equal(state.rootName, '복둥닷컴');
   assert.deepEqual(['basket-folder-01', 'record-backup-01', 'edit-backup-0001', 'copy-folder-0001'].map(id => byId[id].name),
-    ['WORK ON+ 바구니', 'WORK ON+ 백업', 'WORK ON+ 편집 백업', 'WORK ON+ 읽기용 사본']);
+    ['복둥닷컴 바구니', '복둥닷컴 백업', '복둥닷컴 편집 백업', '복둥닷컴 읽기용 사본']);
   for (const id of ['telegram-folder1', 'library-folder01', 'person-folder-01', 'person-folder-02']) assert.equal(byId[id].name, SCENE().find(f => f.id === id).name, '사람·앱 밖 폴더 이름은 그대로: ' + id);
   assert.equal(byId['person-folder-01'].appProperties, undefined, '사람 폴더에 표식을 붙이지 않는다');
   assert.equal(state.calls.some(c => c.method === 'DELETE' || /trashed/.test(c.body || '')), false, '지우지 않는다');
   // 이어서 다시 눌러도 이미 옮기고 바꾼 것은 다시 하지 않는다(→ 화면 '모아 둠').
   const again = await gatherFolders({ drive, rootId: ROOT });
-  assert.deepEqual(again, { root_name: 'WORK ON+', root_url: ROOT_URL, moved: 0, failed: 0, left: 0, kinds: {}, renamed: 0, rename_failed: 0, rename_left: 0, rename_dup: 0 });
-  assert.deepEqual(await gatherFolders({ drive, rootId: ROOT, dryRun: true }), { root_name: 'WORK ON+', root_url: ROOT_URL, count: 0, kinds: {}, rename: 0, rename_dup: 0 });
+  assert.deepEqual(again, { root_name: '복둥닷컴', root_url: ROOT_URL, moved: 0, failed: 0, left: 0, kinds: {}, renamed: 0, rename_failed: 0, rename_left: 0, rename_dup: 0 });
+  assert.deepEqual(await gatherFolders({ drive, rootId: ROOT, dryRun: true }), { root_name: '복둥닷컴', root_url: ROOT_URL, count: 0, kinds: {}, rename: 0, rename_dup: 0 });
 });
 
 test('[이름 맞추기] 사람이 바꾼 이름(표식 있는 앱 폴더·맨 위 앱 폴더)은 그대로, 이미 안에 있는 옛 이름 폴더는 바꾼다, 실패는 세기만', async () => {
@@ -159,7 +159,7 @@ test('[이름 맞추기] 사람이 바꾼 이름(표식 있는 앱 폴더·맨 �
   const byId = Object.fromEntries(state.files.map(f => [f.id, f]));
   assert.equal(state.rootName, '내 업무 폴더', '맨 위 앱 폴더를 사람이 바꾼 이름은 그대로');
   assert.equal(byId['record-backup-02'].name, '내가 정한 백업');
-  assert.equal(byId['basket-folder-02'].name, 'WORK ON+ 바구니');
+  assert.equal(byId['basket-folder-02'].name, '복둥닷컴 바구니');
   assert.equal(byId['edit-backup-0002'].name, 'Web2 편집 백업', '실패하면 그대로(다음에 다시)');
   assert.equal(byId['copy-folder-0002'].name, '노조+ 읽기용 사본', '다른 작업공간 표식 사본은 앱 폴더로 보지 않는다');
 });
@@ -188,7 +188,7 @@ test('[모으기] 맨 위 앱 폴더가 공유돼 있거나 없거나 못 읽으
 });
 
 test('[모으기] 맨 위 앱 폴더 자신·남의 폴더·부모가 여럿인 폴더는 후보가 아니다', async () => {
-  const { drive, state } = fakeDrive({ rootName: 'WORK ON+', files: [
+  const { drive, state } = fakeDrive({ rootName: '복둥닷컴', files: [
     { id: ROOT, name: 'Web2 바구니', parents: [DRIVE_ROOT] },
     { id: 'not-mine-folder1', name: 'Web2 바구니', parents: [DRIVE_ROOT], ownedByMe: false },
   ] });
@@ -267,7 +267,7 @@ test('S69-41: [한곳으로 모으기]로 이름을 바꾼 뒤에도 바구니 �
   const { drive, state } = fakeDrive({ files: [{ id: 'basket-folder-01', name: 'Web2 바구니', parents: [DRIVE_ROOT] }] });
   await gatherFolders({ drive, rootId: ROOT });
   const renamed = state.files[0];
-  assert.deepEqual([renamed.name, renamed.parents, renamed.appProperties], ['WORK ON+ 바구니', [ROOT], { kptu_app_folder: 'basket' }]);
+  assert.deepEqual([renamed.name, renamed.parents, renamed.appProperties], ['복둥닷컴 바구니', [ROOT], { kptu_app_folder: 'basket' }]);
   const asDrive = f => ({ ...f, mimeType: 'application/vnd.google-apps.folder', ownedByMe: true, trashed: false, permissions: [{ type: 'user', role: 'owner' }] });
   const folders = [asDrive(renamed)];
   const fetch = async (url, init = {}) => {
@@ -313,7 +313,7 @@ test('S69-42: 바구니를 쓸 때 옛 이름은 새 이름으로(같은 id, 안
       if (method === 'GET') return f ? Response.json(f) : Response.json({}, { status: 404 });
       if (method === 'PATCH' && f) {
         const b = JSON.parse(init.body);
-        assert.deepEqual(Object.keys(b), ['name'], '이름만 바꾼다(부모·휴지통·권한 그대로)');
+        assert.deepEqual(b, { name: b.name, appProperties: { kptu_app_folder: 'basket' } }, '이름과 바구니 표식만 바꾼다(부모·휴지통·권한 그대로)');
         f.name = b.name; return Response.json({ id, name: f.name });
       }
       throw new Error('unexpected ' + method + ' ' + url);
@@ -324,14 +324,14 @@ test('S69-42: 바구니를 쓸 때 옛 이름은 새 이름으로(같은 id, 안
   const w = world();
   const up = createDriveUpload(fakeAdmin(settings).admin, { fetch: w.fetch, log: () => {} });
   assert.equal(await up.ensurePrivateRootFolder('ws-1', 'token'), 'basket-folder-01');
-  assert.equal(w.folders[0].name, 'WORK ON+ 바구니');
+  assert.equal(w.folders[0].name, '복둥닷컴 바구니');
   assert.deepEqual(w.folders[0].parents, [ROOT], '자리 그대로');
   assert.ok(w.calls.filter(c => c.method === 'PATCH').every(c => c.auth === 'Bearer token'), '내 토큰으로만');
   // 바꾼 뒤에도 같은 폴더(저장한 id), 이름을 다시 바꾸지 않는다.
   assert.equal(await up.ensurePrivateRootFolder('ws-1', 'token'), 'basket-folder-01');
   assert.equal(w.calls.filter(c => c.method === 'PATCH').length, 1);
-  // 같은 자리에 'WORK ON+ 바구니'(사람이 만든 폴더)가 이미 있으면 합치지 않고 옛 이름 그대로 쓴다.
-  const d = world([{ ...basketFolder(ROOT, 'person-made-0001'), name: 'WORK ON+ 바구니' }]);
+  // 같은 자리에 '복둥닷컴 바구니'(사람이 만든 폴더)가 이미 있으면 합치지 않고 옛 이름 그대로 쓴다.
+  const d = world([{ ...basketFolder(ROOT, 'person-made-0001'), name: '복둥닷컴 바구니' }]);
   const up2 = createDriveUpload(fakeAdmin(settings).admin, { fetch: d.fetch, log: () => {} });
   assert.equal(await up2.ensurePrivateRootFolder('ws-1', 'token'), 'basket-folder-01');
   assert.equal(d.folders[0].name, 'Web2 바구니');
@@ -438,13 +438,13 @@ test('화면: 자료실 위 줄·내 프로필 장 모두 [한곳으로 모으�
   const mod = await import('../app/drive-folders-panel.js');
   for (const name of ['gatherAppFolders', 'gatherAskText', 'gatherResultText']) assert.equal(mod[name], undefined, name);
   const { driveFoldersHtml, cleanPlan } = mod;
-  const p = cleanPlan({ ok: true, root_name: 'WORK ON+', root_url: 'https://drive.google.com/drive/folders/abcdefghij12', count: 3, rename: 2 });
+  const p = cleanPlan({ ok: true, root_name: '복둥닷컴', root_url: 'https://drive.google.com/drive/folders/abcdefghij12', count: 3, rename: 2 });
   // S71-36 PROFILE-설정화면: 공용 설정 줄 '앱이 쓰는 폴더 · 내 드라이브 › 이름 · 열기 ↗'(줄 전체가 드라이브 링크).
-  assert.match(driveFoldersHtml(p), /<a class="sl-row sl-link"[^>]*href="https:\/\/drive\.google\.com\/drive\/folders\/abcdefghij12"[^>]*>.*앱이 쓰는 폴더.*내 드라이브 › WORK ON\+.*열기.*↗/);
+  assert.match(driveFoldersHtml(p), /<a class="sl-row sl-link"[^>]*href="https:\/\/drive\.google\.com\/drive\/folders\/abcdefghij12"[^>]*>.*앱이 쓰는 폴더.*내 드라이브 › 복둥닷컴.*열기.*↗/);
   assert.match(driveFoldersHtml(p, {account: 'a@example.org'}), /로그인 계정.*a@example\.org/);
   assert.doesNotMatch(driveFoldersHtml(p), /로그인 계정/, '계정을 모르면 그 줄은 없다');
   assert.doesNotMatch(driveFoldersHtml(p), /<button|data-dfp-gather|한곳으로 모으기|모아 둠/, '모을 것이 남아도 버튼 없음');
-  assert.match(driveFoldersHtml(cleanPlan({ ok: true, root_name: 'WORK ON+', count: 0, rename: 0, rename_dup: 2 })), /data-dfp-dup[^>]*>.*같은 이름 있어 그대로.*>2</, 'S69-42: 같은 이름이 있어 둔 것은 작게 한 마디');
+  assert.match(driveFoldersHtml(cleanPlan({ ok: true, root_name: '복둥닷컴', count: 0, rename: 0, rename_dup: 2 })), /data-dfp-dup[^>]*>.*같은 이름 있어 그대로.*>2</, 'S69-42: 같은 이름이 있어 둔 것은 작게 한 마디');
   assert.doesNotMatch(driveFoldersHtml(p), /data-dfp-dup/);
   assert.equal(cleanPlan({ ok: true, root_name: 'x', root_url: 'https://evil.example/drive/folders/abcdefghij12', count: 0 }).url, null, '드라이브 주소가 아니면 링크를 그리지 않는다');
   assert.equal(cleanPlan(null), null);

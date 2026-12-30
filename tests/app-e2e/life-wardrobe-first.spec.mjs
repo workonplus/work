@@ -69,6 +69,12 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
     await reload(page); await expect(view(page).locator('[data-lw-card]')).toHaveCount(1); await on(page, 'cloth', ['all', null]); await tab(page, 'outfit').click(); await expect(view(page).locator('[data-lw-new]')).toHaveCount(0); expect(errors).toEqual([]);
   });
 
+  test('새 옷: 판을 닫는 뒤로가기의 답이 늦어도 저장된 옷은 바로 보이고, 답이 오면 주소도 [옷]', async ({ page }) => {
+    const { errors } = await open(page, width, height, { notes: [] }); await on(page, 'outfit', [null, null]); await expect(view(page)).toContainText('옷이 없어요'); await view(page).locator('[data-lw-new]').click(); const sheet = page.locator('#lifeClothSheet'); await sheet.locator('[data-ls-name]').fill('가상 새 니트');
+    await page.evaluate(() => { const back = history.back.bind(history); history.back = () => { window.__back = back; }; }); await sheet.locator('[data-ls-save]').click(); await expect.poll(() => page.evaluate(() => typeof window.__back)).toBe('function');
+    await expect(view(page).locator('[data-lw-card]')).toHaveText(/가상 새 니트/); await on(page, 'cloth', [null, null]); await page.evaluate(() => window.__back()); await on(page, 'cloth', ['all', null]); expect(errors).toEqual([]);
+  });
+
   test('받는 그림: 화면 아래 내 코디의 그림은 가까이 갈 때만 받는다', async ({ page }) => {
     const all = Array.from({ length: 48 }, (_, i) => cloth(U(300 + i), `가상 옷 ${i}`, [2, 3, 6, 7][i % 4], i)), set = i => [0, 1, 2, 3].map(k => [U(300 + i * 4 + k), ['knit', 'bottom', 'outer', 'shoes'][k]]);
     // 만든 지 하루가 안 된 코디라 오늘 코디 후보에는 들지 않는다

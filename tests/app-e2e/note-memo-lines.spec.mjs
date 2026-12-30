@@ -105,15 +105,15 @@ for (const width of [412, 1280]) {
     // PC 우클릭 = 같은 줄 메뉴(공용 row-menu.js). 브라우저 기본 메뉴 대신 앱 메뉴 하나.
     if (width >= 761) {
       await pen.locator('.memo-line-meta').click({ button: 'right' });
-      await expect(page.locator('#rowMenu [data-row-item]')).toHaveText(['원문에서 보기', '메모 수정', '복사', '연결하기', '삭제']);
+      await expect(page.locator('#rowMenu [data-row-item]')).toHaveText(['원문에서 보기', '댓글 수정', '복사', '연결하기', '삭제']);
       await page.keyboard.press('Escape');
       await expect(page.locator('#rowMenu')).toBeHidden();
     }
     // ⋯ 메뉴: [원문에서 보기] [메모 수정] [복사] [삭제].
     await press(page, plain.locator('[data-memo-more]'), width);
     const items = page.locator('#rowMenu [data-row-item]');
-    await expect(items).toHaveText(['원문에서 보기', '메모 수정', '복사', '연결하기', '삭제']);
-    await press(page, items.filter({ hasText: '메모 수정' }), width);
+    await expect(items).toHaveText(['원문에서 보기', '댓글 수정', '복사', '연결하기', '삭제']);
+    await press(page, items.filter({ hasText: '댓글 수정' }), width);
     const field = page.locator('.kptu-ask-input textarea.kptu-ask-field');
     await expect(field).toHaveValue('노트 전체에 단 가상 메모');
     // 여러 줄 칸: 엔터는 줄바꿈(창이 닫히지 않음), [저장]으로 저장.
@@ -138,11 +138,11 @@ for (const width of [412, 1280]) {
 }
 
 // 앱 점검 03: 메모를 고치는 사이 다른 기기에서 그 메모가 바뀌었으면 묻고, 아니오면 쓴 글이 든 입력창이 다시 열린다.
-test('[메모 수정] 사이 다른 곳에서 바뀐 메모: 묻고, 아니오면 쓴 글이 입력창에 남고, [내 글로 저장]이면 저장 (1280)', async ({ page }) => {
+test('[댓글 수정] 사이 다른 곳에서 바뀐 메모: 묻고, 아니오면 쓴 글이 입력창에 남고, [내 글로 저장]이면 저장 (1280)', async ({ page }) => {
   const { errors, memos } = await fixture(page, 1280);
   await press(page, await marksTab(page, 'comment'), 1280);
   const field = page.locator('textarea.kptu-ask-field'), save = page.locator('.kptu-ask-input .primary');
-  await line(page, '노트 전체에 단').locator('[data-memo-more]').click(); await page.locator('#rowMenu [data-row-item]').filter({ hasText: '메모 수정' }).click();
+  await line(page, '노트 전체에 단').locator('[data-memo-more]').click(); await page.locator('#rowMenu [data-row-item]').filter({ hasText: '댓글 수정' }).click();
   await field.fill('내 메모'); const row = memos.memos.find(m => m.id === M(2)); Object.assign(row, { body: '다른 기기 메모', updated_at: '2026-10-25T01:00:00Z' }); await save.click();
   // 아니오면 물음이 닫히고 쓴 글이 든 입력창이 다시 열린다.
   const ask = page.locator('.kptu-ask', { hasText: '내 글로 저장할까요?' }); await expect(ask).toBeVisible(); await ask.locator('.secondary').click(); await expect(ask).toHaveCount(0);

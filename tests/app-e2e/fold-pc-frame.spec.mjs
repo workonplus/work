@@ -53,7 +53,7 @@ const MENU=[
   // MENU125b: 노트 화면의 보기 셋(보드·달력·밑줄·메모)도 [노트] 아래 줄.
   ['보드','.nav-sub-btn[data-read-bar-item="board"]','basket',true,true],
   ['노트 달력','.nav-sub-btn[data-read-bar-item="calendar"]','basket',true,true],
-  ['밑줄·메모','.nav-sub-btn[data-read-bar-item="marks"]','basket',true,true]
+  ['밑줄·댓글','.nav-sub-btn[data-read-bar-item="marks"]','basket',true,true]
 ];
 // UI-폴드메뉴이름: 좁은 칸 양 끝 폭(761·1023)도 본다.
 const SIZES=[{width:884,height:1104,rail:true},{width:1104,height:884,rail:false},{width:900,height:800,rail:true},{width:761,height:900,rail:true},{width:1023,height:768,rail:true}];

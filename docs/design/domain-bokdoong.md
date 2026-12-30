@@ -94,7 +94,7 @@
 
 | 값 | 자리 | 까닭 |
 | --- | --- | --- |
-| `WORK ON+`, `WORK ON+ 바구니`·`백업`·`편집 백업`·`읽기용 사본`, `.WORK ON+ 휴지통` | `_shared/brand-folders.mjs` `DRIVE_BRAND`, `onedrive-photos/graph.ts` | 사용자 드라이브·원드라이브에 이미 있는 폴더 이름. 바꾸려면 옛 이름 목록과 이름 맞추기를 함께 해야 하는 별도 작업 |
+| `WORK ON+`·`노조+`·`Web2`로 시작하는 폴더 이름 목록 | `_shared/brand-folders.mjs` `PAST_BRANDS`·`KNOWN_BRANDS` | 폴더 이름은 #5436·#5437로 이미 '복둥닷컴 …'이 됐다(번호·안의 파일 그대로). 옛 이름 목록은 이미 있는 폴더를 같은 폴더로 알아보는 값이라 남긴다 |
 | `workonplus` | `mcp-read` `SERVER_INFO.name` | Claude 연결이 서버를 알아보는 이름 |
 | Claude 커넥터에 등록한 이름·OAuth client | claude.ai·Supabase 대시보드 | 바꾸면 다시 연결 |
 | `web2_*` DB 함수, `kptu_*` 드라이브 표식, `kptuwork://`, 폰 앱 묶음 이름 | DB·드라이브·폰 앱 | 식별자 |
@@ -149,7 +149,7 @@
 
 | 차례 | 커맨드센터가 할 일 | 확인 | 되돌리기 |
 | --- | --- | --- | --- |
-| 2-7 | Edge `mcp-read`, `phone-push`, `tg-send`, `ai-assist`, `drive-summary`, `record-backup`, `photo-looks-drive`(보이는 이름만 바뀜, 차례 상관없음). 같은 함수를 고치는 다른 PR(#5416·#5417, 요청 #5420·#5421)과 가까우면 그 PR까지 들어간 main으로 한 번만 배포한다 | 버전 증가, 비로그인 401 | 2-3에 적은 ref |
+| 2-7 | Edge `mcp-read`, `phone-push`, `tg-send`, `ai-assist`, `drive-summary`, `record-backup`, `photo-looks-drive`(보이는 이름만 바뀜, 차례 상관없음). 남은 글자 정리 PR(#5439)이 곧 들어가면 그 PR까지 들어간 main으로 한 번만 배포한다 | 버전 증가, 비로그인 401 | 2-3에 적은 ref |
 | 2-8 | #5390 merge → 폰 앱 0.5.73 릴리스. #5391 merge → PC 앱 0.9.3 릴리스. **2-4의 확인이 끝나기 전에는 넣지 않는다**(새 앱은 `bokdoong.com`에서 시작한다) | 릴리스에 새 판, 서명 지문이 앞 판과 같음 | 낸 판은 거두지 않고 더 높은 번호로 고친다 |
 | 2-9 | 사용자가 새 폰 앱을 깐 뒤 Edge `tg-bot`(봇 [열기]가 새 주소). 비밀값 `TG_BOT_APP_URL`이 있으면 그 값이 먼저라 `https://bokdoong.com/work/app/`로 바꾼다. 먼저 배포하면 고장은 아니지만 [열기]가 폰 앱 대신 브라우저로 열린다 | 버전 증가, 봇 [열기] 한 번 | 2-3에 적은 ref, 비밀값 옛 값 |
 | 2-10 | 원드라이브: 비밀값 `ONEDRIVE_REDIRECT_URI`의 주소가 `bokdoong.com`·`workonplus.com`·`desk.bokdoong.com` 가운데 무엇이든 새 주소로 이어지므로 **할 일 없음**. 바꾸고 싶을 때만 Azure 앱 등록에 새 주소를 더한 뒤 비밀값을 바꾼다 | — | 비밀값 옛 값(Azure 옛 줄은 지우지 않음) |

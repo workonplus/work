@@ -852,7 +852,7 @@ test('D-project names appear before optional reads and survive failed metadata',
  const state=baseState();state.summaryFail=true;let release;state.summaryDelay=new Promise(r=>release=r);
  await mockApp(page,state);await page.goto(testOrigin+'/app/');await signIn(page);await clickView(page,'projects');
  await expect(page.locator('#projectGrid .ps3-plist [data-ps3-project]')).toHaveCount(2);await expect(page.locator('[data-ps3-total]')).toHaveText('사업영역 1개');
- release();await expect.poll(()=>state.summaryQueries?.length).toBe(1);
+ release();await expect.poll(()=>state.summaryQueries?.length).toBe(2);/* 실패한 읽기는 여벌까지 두 번 */
  await page.locator('#projectGrid .ps3-plist [data-ps3-project="main-1"]').click();await expectProjectTitle(page,'민자철도 정책·조직사업');
 });
 
@@ -864,7 +864,7 @@ for(const failure of ['tasks','dates','both'])test(`D-project ${failure} failure
  if(failure==='tasks')await expect(main.locator('.ps3-dday')).toHaveCount(1);
  // UI-디자인기준 3/3: the list no longer reads tasks for counts; a failed date read leaves the right side empty.
  // UI-PC프로젝트좌우: on a PC the first project opens in the pane and its own detail read fills its D-day; the other row shows the failed list read.
- if(failure!=='tasks'){await expect.poll(()=>state.summaryQueries?.length).toBe(1);const listOnly=(await projectDetailDocked(page))?page.locator('#projectGrid .ps3-plist [data-ps3-project="child-1"]'):main;await expect(listOnly.locator('.ps3-prow-meta')).toBeEmpty();}
+ if(failure!=='tasks'){await expect.poll(()=>state.summaryQueries?.length).toBe(2);/* 실패한 읽기는 여벌까지 두 번(runtime-client.js withSpare) */const listOnly=(await projectDetailDocked(page))?page.locator('#projectGrid .ps3-plist [data-ps3-project="child-1"]'):main;await expect(listOnly.locator('.ps3-prow-meta')).toBeEmpty();}
  await expect(page.locator('#projectGrid .ps3-plist [data-ps3-project]')).toHaveCount(2);
  await main.click();await expectProjectTitle(page,'민자철도 정책·조직사업');
 });
@@ -890,6 +890,26 @@ for(const width of [390,1280])test(`V3 generated dialogs expose consistent acces
     }
     await expect(modal.locator('[data-ps3-close]').first()).toHaveAttribute('aria-label','닫기');
   }
+});
+
+// 흔들림 #4523: 줄을 누른 뒤 목록을 다시 읽은 답이 와서 줄이 새로 그려지면, 초점이 옛 줄과 함께 사라져 상세를 닫아도 눌렀던 줄로 돌아가지 못했다.
+test('V3 closing the detail returns focus to the pressed row even when the list was redrawn meanwhile',async({page})=>{
+  await page.setViewportSize({width:390,height:900});
+  const state=baseState();await mockApp(page,state);await page.goto(testOrigin+'/app/');await signIn(page);await clickView(page,'projects');
+  const card=page.locator('#projectGrid .ps3-plist [data-ps3-project="main-1"]'),detail=page.locator('#ps3DetailModal');
+  await expect(card).toBeVisible();await page.evaluate(()=>window.KPTURuntime.quiet());
+  await page.keyboard.press('Escape');await expect(page.locator('#areaWindow')).toBeHidden();
+  // 다시 들어오면 목록은 전에 받은 줄로 바로 보이고 뒤에서 새로 읽는다. 그 답을 붙잡은 채 줄을 누른다.
+  let release,held=0;const late=new Promise(done=>{release=done});
+  await page.route(u=>u.pathname.endsWith('/rest/v1/app_spaces'),async route=>{if(route.request().method()==='GET'){held++;await late}return route.fallback()});
+  await clickView(page,'projects');await expect(card).toBeVisible();await expect.poll(()=>held).toBeGreaterThan(0);
+  await card.evaluate(el=>{el.dataset.old='1'});await card.click();
+  release();await expect(detail).toBeVisible();await expect(page.locator('#projectGrid [data-old]')).toHaveCount(0);
+  await page.keyboard.press('Escape');await expect(detail).toHaveClass(/hidden/);await expect(card).toBeFocused();
+  // 상세를 보는 사이 목록이 새로 그려져도 같다.
+  await card.click();await expect(detail).toBeVisible();
+  await page.evaluate(()=>{const list=document.querySelector('#projectGrid .ps3-plist');list.replaceWith(list.cloneNode(true))});
+  await page.keyboard.press('Escape');await expect(detail).toHaveClass(/hidden/);await expect(card).toBeFocused();
 });
 
 for(const width of [390,1280])test(`V3 detail and edit dialogs manage focus, Escape, and trigger restoration ${width}`,async({page})=>{
@@ -1693,7 +1713,7 @@ for(const width of [390,1440])for(const fallback of [false,true])test(`D-3e reco
   const geometry=await trigger.evaluate(b=>{const r=b.getBoundingClientRect(),row=b.closest('[data-basket-link]').getBoundingClientRect(),list=b.closest('[data-ps3-records]').getBoundingClientRect();return {w:r.width,h:r.height,right:Math.round(r.right),rowRight:Math.round(row.right),row:Math.round(row.width),list:Math.round(list.width)}});
   expect(page.viewportSize().width).toBe(width);expect(geometry.row).toBe(geometry.list);expect(geometry.right).toBe(geometry.rowRight);expect(geometry.w).toBeGreaterThanOrEqual(44);expect(geometry.h).toBeGreaterThanOrEqual(44);
   const r=await trigger.boundingBox();await page.mouse.click(r.x+r.width-4,r.y+4);await expect(panel).toBeVisible();
-  await expect(panel.locator('button')).toHaveText(['수정','메모','삭제']); // S71-71 RECORD-기록하나로: 기록 ⋯ 한 벌
+  await expect(panel.locator('button')).toHaveText(['수정','댓글','삭제']); // S71-71 RECORD-기록하나로: 기록 ⋯ 한 벌
   for(const button of await panel.locator('button').all())expect((await button.boundingBox()).height).toBe(44);
   const rect=await panel.boundingBox();expect(rect.x).toBeGreaterThanOrEqual(0);expect(rect.x+rect.width).toBeLessThanOrEqual(width);
   await page.keyboard.press('Escape');await expect(panel).toBeHidden();await expect(trigger).toBeFocused();await expect(page.locator('#ps3DetailModal')).toBeVisible();
