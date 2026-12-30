@@ -125,10 +125,18 @@ function ciUnsaved(){
   if(!ciGoogleCurrent||ciLoadedDraft===null||(ciDraft(false)===ciLoadedDraft&&!ciPicksChanged(ciGoogleCurrent)))return false;
   ciStatus('#ciGoogleStatus','수정한 내용을 먼저 저장해 주세요.',true);return true;
 }
-function ciDraft(picks=true){return JSON.stringify([...['ciGoogleCalendar','ciGoogleTitle','ciGoogleMemo','ciGoogleLocation','ciGoogleStartDate','ciGoogleStartTime','ciGoogleEndDate','ciGoogleEndTime'].map(id=>document.getElementById(id).value),document.getElementById('ciGoogleAllDay').checked,window.KPTUCalendarColors?.value?.('#ciGoogleColor'),ciRepeat?.draft(),...(picks?[window.__KPTU_SELECTED_GOOGLE_EDIT_ORGS__?.()||[],window.__KPTU_SELECTED_GOOGLE_EDIT_AREAS__?.()??null]:[])])}
+function ciDraft(picks=true){return JSON.stringify([...['ciGoogleCalendar','ciGoogleTitle','ciGoogleMemo','ciGoogleLocation','ciGoogleStartDate','ciGoogleStartTime','ciGoogleEndDate','ciGoogleEndTime'].map(id=>document.getElementById(id).value),document.getElementById('ciGoogleAllDay').checked,window.KPTUCalendarColors?.value?.('#ciGoogleColor'),ciRepeat?.draft(),...(picks?[ciPicks()]:[])])}
+// 이 일정의 담당조직·사업영역. 고르는 칸(suborganizations.js)은 창보다 늦게 올 수 있다: 이 일정으로 채우기 전에는 읽어 온 값이 곧 고른 값이다
+// (늦게 채워진 것을 '저장 누른 뒤 고친 것'으로 보거나, 비어 있거나 앞 일정 것인 칸을 저장하지 않게 — 이슈 5490번).
+const ciPicksFilled=()=>window.__KPTU_GOOGLE_EDIT_ORGS_FILLED__===window.__KPTU_GOOGLE_EDIT_ORGS_PENDING__;
+const ciPickedOrgs=e=>(ciPicksFilled()&&window.__KPTU_SELECTED_GOOGLE_EDIT_ORGS__?.())||e?.organizationIds||[];
+function ciPicks(){
+  const sorted=ids=>[...new Set(ids)].sort(),areas=ciPicksFilled()&&window.__KPTU_SELECTED_GOOGLE_EDIT_AREAS__?window.__KPTU_SELECTED_GOOGLE_EDIT_AREAS__():ciGoogleAreaRows?.map(x=>x.project_id);
+  return [sorted(ciPickedOrgs(ciGoogleCurrent)),areas?sorted(areas):null];
+}
 // 조직·사업영역 고르기는 창보다 늦게 채워질 수 있어, 이 일정으로 채운 뒤에만(…FILLED__, suborganizations.js) 읽어 온 값과 견준다. 모두 해제한 것도 바뀐 것이다.
 function ciPicksChanged(e){
-  if(window.__KPTU_GOOGLE_EDIT_ORGS_FILLED__!==window.__KPTU_GOOGLE_EDIT_ORGS_PENDING__)return false;
+  if(!ciPicksFilled())return false;
   const same=(now,was)=>!Array.isArray(now)||JSON.stringify([...new Set(now)].sort())===JSON.stringify([...new Set(was)].sort());
   return !same(window.__KPTU_SELECTED_GOOGLE_EDIT_ORGS__?.(),e.organizationIds||[])||!same(window.__KPTU_SELECTED_GOOGLE_EDIT_AREAS__?.(),(ciGoogleAreaRows||[]).map(x=>x.project_id));
 }
@@ -143,7 +151,7 @@ function ciAcceptAddress(r,event,{preserveSelection=false}={}){
 }
 async function ciSaveGoogle(){
   if(!ciGoogleCurrent||ciGoogleSavePending||ciGoogleReadySeq!==ciGoogleOpenSeq)return;
-  const current=ciGoogleCurrent,areaRows=ciGoogleAreaRows,areas=areaRows?window.__KPTU_SELECTED_GOOGLE_EDIT_AREAS__?.()??null:null,r={current,seq:ciGoogleOpenSeq,owner:ciRuntime().session.read()?.user?.id,epoch:ciRuntime().session.epoch(),draft:ciDraft(),selected:document.querySelector('#ciGoogleCalendar').value};
+  const current=ciGoogleCurrent,areaRows=ciGoogleAreaRows,areas=areaRows&&ciPicksFilled()?window.__KPTU_SELECTED_GOOGLE_EDIT_AREAS__?.()??null:null,r={current,seq:ciGoogleOpenSeq,owner:ciRuntime().session.read()?.user?.id,epoch:ciRuntime().session.epoch(),draft:ciDraft(),selected:document.querySelector('#ciGoogleCalendar').value};
   const title=document.querySelector('#ciGoogleTitle').value.trim(),allDay=document.querySelector('#ciGoogleAllDay').checked,startDate=document.querySelector('#ciGoogleStartDate').value,endDate=document.querySelector('#ciGoogleEndDate').value;
   if(!title){document.querySelector('#ciGoogleTitle')?.focus();return ciStatus('#ciGoogleStatus','제목을 입력해 주세요.',true)} // 요청 4386 E(11번과 같은 종류): 커서를 제목 칸으로
   if(!startDate||!endDate)return ciStatus('#ciGoogleStatus','시작 날짜와 종료 날짜를 입력해 주세요.',true);
@@ -151,7 +159,7 @@ async function ciSaveGoogle(){
   if(!current.recurring&&r.selected&&r.selected!==current.calendarId)body.target_calendar_id=r.selected;
   if(color?.touched)body.color_hex=color.hex;
   if(!allDay){const st=document.querySelector('#ciGoogleStartTime').value,et=document.querySelector('#ciGoogleEndTime').value;if(!st||!et)return ciStatus('#ciGoogleStatus','시작 시간과 종료 시간을 입력해 주세요.',true);const sn=normalizeTime(st),en=normalizeTime(et);if(!sn||!en)return ciStatus('#ciGoogleStatus','시작·종료 시간을 확인해 주세요. 예: 0930 → 09:30',true);const s=new Date(toSeoulISO(startDate+'T'+sn)),e=new Date(toSeoulISO(endDate+'T'+en));if(e<=s)return ciStatus('#ciGoogleStatus','종료 시각은 시작 시각보다 뒤여야 합니다.',true);body.start_iso=s.toISOString();body.end_iso=e.toISOString()}
-  body.organization_ids=[...(window.__KPTU_SELECTED_GOOGLE_EDIT_ORGS__?.()||current.organizationIds||[])];
+  body.organization_ids=[...ciPickedOrgs(current)];
   // 반복 일정은 저장 때 한 번 범위를 묻는다(취소 = 보내지 않음).
   const repeatProblem=ciRepeat?.problem();if(repeatProblem)return ciStatus('#ciGoogleStatus',repeatProblem,true);
   const rule=ciRepeat?.value();let scoped=false;

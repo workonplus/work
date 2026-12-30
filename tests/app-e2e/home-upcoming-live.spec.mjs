@@ -85,10 +85,38 @@ test("일정 창에서 제목을 고쳐 저장하면 새로고침 없이 홈 칩
   const { patches } = await open(page, { milestones: [row("a", "2026-10-08T05:00:00.000Z")], events: [ev("a", "2026-10-08T14:00:00+09:00", "일정 A")] });
   await expect(chips(page)).toHaveText(["D-2 일정 A"]);
   await chips(page).first().click();
-  await expect(page.locator("#ciGoogleModal")).toBeVisible();
+  await expect(page.locator("#ciGoogleTitle")).toHaveValue("일정 A"); // 읽어 온 값이 찬 뒤에 고친다
   await page.locator("#ciGoogleTitle").fill("일정 A 바꾼 제목");
   await page.locator("#ciGoogleSave").click();
   await expect(page.locator("#ciGoogleModal")).toBeHidden();
   await expect(chips(page)).toHaveText(["D-2 일정 A 바꾼 제목"]);
   expect(patches.some((p) => p.gid === "a" && p.body.title === "일정 A 바꾼 제목")).toBe(true);
+});
+// 이슈 5490번: 담당조직 고르는 칸이 저장하는 사이에 채워지면, 고친 것이 없는데도 '이후 수정한 내용…'으로 보고 창이 닫히지 않았다.
+test("담당조직 칸이 저장하는 사이에 늦게 와도 저장하면 창이 닫히고, 걸린 조직·사업영역은 그대로다", async ({ page }) => {
+  let go, answer; const held = new Promise((done) => { go = done; }), saved = new Promise((done) => { answer = done; });
+  const events = [{ ...ev("a", "2026-10-08T14:00:00+09:00", "일정 A") }], sent = [], areaCalls = [];
+  await page.route((u) => u.pathname.endsWith("/app/suborganizations.js"), async (r) => { await held; await r.continue(); });
+  await page.setViewportSize({ width: 412, height: 900 });
+  await openHome(page, { beforeLoad: async () => {
+    await routes(page, { events, milestones: [row("a", "2026-10-08T05:00:00.000Z")] });
+    await page.route("**/rest/v1/app_project_milestones**", (r) => { if (r.request().method() !== "GET") areaCalls.push(r.request().method()); return r.fallback(); });
+    await page.route("**/functions/v1/google-calendar**", async (r) => {
+      const req = r.request(), action = new URL(req.url()).searchParams.get("action"), full = () => ({ ...events[0], recurring: false, organizationIds: ["org-far", "org-near"], location: "" });
+      if (req.method() === "POST") { const b = req.postDataJSON(); sent.push(b); await saved; events[0].title = b.title; return r.fulfill({ json: { ok: true, event: full() } }); }
+      return action === "event" ? r.fulfill({ json: { event: full() } }) : r.fallback();
+    });
+  } });
+  await chips(page).first().click();
+  await expect(page.locator("#ciGoogleTitle")).toHaveValue("일정 A");
+  await page.locator("#ciGoogleTitle").fill("일정 A 바꾼 제목");
+  await page.locator("#ciGoogleSave").click();
+  await expect.poll(() => sent.length).toBe(1);
+  go(); // 저장 답을 기다리는 사이에 고르는 칸이 채워진다
+  await page.waitForFunction(() => window.__KPTU_GOOGLE_EDIT_ORGS_FILLED__ && window.__KPTU_GOOGLE_EDIT_ORGS_FILLED__ === window.__KPTU_GOOGLE_EDIT_ORGS_PENDING__);
+  answer();
+  await expect(page.locator("#ciGoogleModal")).toBeHidden();
+  await expect(chips(page)).toHaveText(["D-2 일정 A 바꾼 제목"]);
+  expect(sent[0].organization_ids).toEqual(["org-far", "org-near"]);
+  expect(areaCalls.filter((m) => m === "DELETE" || m === "POST")).toEqual([]);
 });

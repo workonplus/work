@@ -343,7 +343,7 @@ function areaMatch(list){if(!areaTree||areaChip==='all')return list;const roots=
 // 목록 줄의 작은 글자는 직접 단 꼬리표만(옛 보고에 빌려 보이는 꼬리표는 보기 면에만).
 function areaNameOf(m){if(!areaTree)return '';const id=areaIdOf(m),x=id&&areaTree.find(r=>String(r.project.id)===id);return x?[x.path,x.project.name].filter(Boolean).join(' › '):''}
 let areaOptions=[];
-function renderAreaChips(){loadAreaTree();const options=areaTree?areaChipOptions(filterByReportKind(meetings,reportChip),areaTree):[];areaOptions=options.length<2?[]:options;if(!areaOptions.length){if(areaChip!=='all')areaChip='all'}else if(!options.some(o=>o.value===areaChip))areaChip='all';renderReportSelects()}
+function renderAreaChips(){if(!reportKitLoaded)return;/* 화면 부품보다 사업영역이 먼저 바뀌면 그리지 않는다 — 부품이 온 뒤 첫 그리기(renderMeetings)가 새 값으로 그린다 */loadAreaTree();const options=areaTree?areaChipOptions(filterByReportKind(meetings,reportChip),areaTree):[];areaOptions=options.length<2?[]:options;if(!areaOptions.length){if(areaChip!=='all')areaChip='all'}else if(!options.some(o=>o.value===areaChip))areaChip='all';renderReportSelects()}
 // S52-22 TEAM-맨위한줄(요청 11/07 16:18, 시안 docs/design/mockups/report-top-bar.html): 맨 위는 언제나 한 줄 [종류 ▾][사업영역 ▾][녹음][⋯].
 // 고르기는 공용 고르기 상자(<select>, 열리는 작은 목록은 select-menu.js)다. BIZ-위쪽정돈PC(사용자 11/09 10:52 A): 종류는 모든 폭에서 [회의 ▾] 상자 하나(PC 종류 칩 줄은 없앰).
 // 사업영역 상자 = 전체 · 각 사업영역 · 사업영역 없음('안 단 보고'는 목록 위 '사업영역 안 단 보고 n건 · 달기' 줄). 고른 값이 있으면 상자 글자가 진하다(is-on).

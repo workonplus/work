@@ -198,3 +198,22 @@ test('412: [이번 주 ▾] — 전체 기간·기간 정하기·주 넘기면 �
   await openReportBoxes(page);await period.selectOption('range');
   await expect(page.locator('#reportWeekFilter [data-report-period-panel]')).toBeVisible();
 });
+
+// 화면 부품(team-report-kit.js)이 아직 오는 중에 사업영역 목록이 먼저 바뀌어도(다른 기기 수정 등) 오류 없이 기다렸다가, 부품이 온 뒤 새 목록으로 그린다.
+test('사업영역 목록이 화면 부품보다 먼저 바뀌어도 오류가 없고, 부품이 온 뒤 바로 열린다', async ({page}) => {
+  const errors = []; page.on('pageerror', e => errors.push(e.message));
+  let go, asked; const held = new Promise(done => { go = done; }), wanted = new Promise(done => { asked = done; });
+  await page.route(u => u.pathname.endsWith('/app/team-report-kit.js'), async route => { asked(); await held; await route.continue(); });
+  const area = name => ({id: 'area-1', workspace_id: 'workspace-1', owner_id: 'user-1', name, parent_id: null, kind: 'project', status: 'active', visibility: 'private', sort_order: 1, updated_at: name});
+  const opened = open(page, makeState(), 1280);
+  await wanted;
+  await page.waitForFunction(() => window.KPTUProjectCatalog && window.KPTURuntime?.context?.read?.()?.workspace?.id);
+  // 공용 목록이 새 줄을 받을 때마다 'kptu:project-catalog-updated'를 알린다. 첫 나무를 읽은 뒤의 알림부터 칩을 다시 그리려 한다.
+  for (let i = 0; i < 8; i++) {
+    await page.evaluate(row => window.KPTUProjectCatalog.publish({workspaceId: 'workspace-1', userId: 'user-1', spaces: [row]}), area('가상 영역 ' + i));
+    await page.waitForTimeout(100);
+  }
+  go();
+  await opened;
+  expect(errors).toEqual([]);
+});
