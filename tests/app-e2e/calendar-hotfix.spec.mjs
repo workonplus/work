@@ -27,7 +27,7 @@ test('calendar hotfix removes stale local calendar UI and returns OAuth to Web2'
   expect(calendarEdge).toContain('nearestColorId');
   expect(calendarEdge).toContain('payload.colorId=id');
   expect(calendarEdge).toContain('patch.colorId=id');
-  expect(callback).toContain("const APP_URL = 'https://workonplus.com/work/app/';");
+  expect(callback).toContain("const APP_URL = 'https://bokdoong.com/work/app/';");
   expect(callback).toContain("u.searchParams.set('view', drive ? 'library' : 'calendar')");
   expect(callback).toContain("if (android) u.searchParams.set('native', 'android')");
   expect(bridge).toContain("params.get('native')==='android'");

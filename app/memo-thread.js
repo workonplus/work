@@ -43,12 +43,12 @@ export function createMemoThread({onChange = () => {}} = {}) {
   const say = text => { const p = box?.querySelector('[data-cm-status]'); if (p) { p.textContent = text; p.hidden = !text; } };
   function rowHtml(m, canEdit) {
     if (editing === m.id) {
-      return `<li class="memo-th-row memo-th-editing" data-cm-row="${esc(m.id)}" tabindex="-1"><div class="memo-th-text"><label class="a11y-only" for="${uid}e">메모 수정</label><textarea id="${uid}e" data-cm-edit-text rows="1" data-autogrow="8" maxlength="${MEMO_LIMITS.body}">${esc(editText)}</textarea><div class="save-row memo-th-actions" data-enter-save="[data-cm-edit-save]"><button type="button" class="secondary" data-cm-edit-cancel>취소</button><button type="button" class="primary" data-cm-edit-save>저장</button></div></div></li>`;
+      return `<li class="memo-th-row memo-th-editing" data-cm-row="${esc(m.id)}" tabindex="-1"><div class="memo-th-text"><label class="a11y-only" for="${uid}e">댓글 수정</label><textarea id="${uid}e" data-cm-edit-text rows="1" data-autogrow="8" maxlength="${MEMO_LIMITS.body}">${esc(editText)}</textarea><div class="save-row memo-th-actions" data-enter-save="[data-cm-edit-save]"><button type="button" class="secondary" data-cm-edit-cancel>취소</button><button type="button" class="primary" data-cm-edit-save>저장</button></div></div></li>`;
     }
     const edited = m.updated_at && m.created_at && Date.parse(m.updated_at) - Date.parse(m.created_at) > 1000;
     const flash = m.id === flashId && Date.now() < flashUntil ? ' memo-th-flash' : '';
     // MTL1: 꼬리(날짜 · 폰 ⋯)는 글 단락 안 맨 끝 — 오른쪽으로 띄워(memo-thread.css .memo-th-tail) 마지막 줄 끝에 붙고, 자리가 없으면 그 아래 오른쪽.
-    const more = dots ? `<button type="button" class="icon-btn memo-th-more" data-cm-more="${esc(m.id)}" aria-label="메모 메뉴" aria-haspopup="true"><span class="more-dots" aria-hidden="true">⋯</span></button>` : '';
+    const more = dots ? `<button type="button" class="icon-btn memo-th-more" data-cm-more="${esc(m.id)}" aria-label="댓글 메뉴" aria-haspopup="true"><span class="more-dots" aria-hidden="true">⋯</span></button>` : '';
     return `<li class="memo-th-row${flash}" data-cm-row="${esc(m.id)}" tabindex="0"><div class="memo-th-text">${m.quote ? `<q class="memo-th-quote">${esc(m.quote)}</q>` : ''}${memoBodyHtml(m.body, esc, {tail: `<span class="memo-th-tail"><time datetime="${esc(m.created_at || '')}">${esc(noteLineDate(m.created_at))}${edited ? ' · 수정됨' : ''}</time><span class="memo-th-ties" data-cm-ties>${tiesText(m)}</span>${more}</span>`})}</div></li>`;
   }
   const tiesText = m => { const n = memoTies(m); return n ? `연결 ${n}` : ''; };
@@ -59,7 +59,7 @@ export function createMemoThread({onChange = () => {}} = {}) {
   function paintLine() {
     if (!lineBox || !target) return;
     const st = memoState(), last = st.loaded ? memosOf(memosNow(), target.type, target.id).at(-1) : null, ok = st.loaded && st.ready && !st.legacy;
-    lineBox.innerHTML = !st.loaded ? '' : `<span class="memo-th-line-text">${last ? esc(memoPreview(last.body)) : '메모 없음'}</span>${ok ? `<button type="button" class="row-act" data-cm-line="${last ? esc(last.id) : ''}">${last ? '수정' : '+ 메모'}</button>` : ''}`;
+    lineBox.innerHTML = !st.loaded ? '' : `<span class="memo-th-line-text">${last ? esc(memoPreview(last.body)) : '댓글 없음'}</span>${ok ? `<button type="button" class="row-act" data-cm-line="${last ? esc(last.id) : ''}">${last ? '수정' : '+ 댓글'}</button>` : ''}`;
   }
   function onLine(e) {
     const b = e.target.closest?.('[data-cm-line]'); if (!b || busy) return;
@@ -74,8 +74,8 @@ export function createMemoThread({onChange = () => {}} = {}) {
   function openMemoMenu(row, {at = null, trigger = null} = {}) {
     const id = row?.dataset?.cmRow, m = id && memosNow().find(x => x.id === id);
     if (!m || busy || editing) return false;
-    const items = withMemoTies([!memoState().legacy && {id: 'edit', label: '메모 수정'}, {id: 'copy', label: '복사'}, {id: 'delete', label: '메모 삭제', last: true}], m);
-    return openRowMenu(trigger || row, {key: `memo-th:${id}`, label: '메모', items, at, row, run: key => {
+    const items = withMemoTies([!memoState().legacy && {id: 'edit', label: '댓글 수정'}, {id: 'copy', label: '복사'}, {id: 'delete', label: '댓글 삭제', last: true}], m);
+    return openRowMenu(trigger || row, {key: `memo-th:${id}`, label: '댓글', items, at, row, run: key => {
       if (key === 'edit') { editing = m.id; editText = m.body; editBase = m; paint(); }
       else if (key === 'copy') void copyText(m.body || '').then(ok => notify(ok ? '복사했어요' : '복사하지 못했어요. 다시 눌러 주세요.', {error: !ok, record: false}));
       else if (key === 'delete') void remove(m.id);
@@ -87,8 +87,8 @@ export function createMemoThread({onChange = () => {}} = {}) {
     if (!box || !target) return;
     paintLine();
     const st = memoState();
-    if (!st.loaded) { box.innerHTML = `<p class="memo-th-head">메모</p>${waitInlineHtml()}`; return; }
-    if (!st.ready) { box.innerHTML = `<p class="memo-th-head">메모</p><p class="memo-th-wait" data-cm-wait>${st.missing ? '메모는 준비 중이에요.' : '메모를 읽지 못했어요.'}</p>`; return; }
+    if (!st.loaded) { box.innerHTML = `<p class="memo-th-head">댓글</p>${waitInlineHtml()}`; return; }
+    if (!st.ready) { box.innerHTML = `<p class="memo-th-head">댓글</p><p class="memo-th-wait" data-cm-wait>${st.missing ? '댓글은 준비 중이에요.' : '댓글을 읽지 못했어요.'}</p>`; return; }
     const rows = memosOf(memosNow(), target.type, target.id);
     const canWrite = !st.legacy || target.type === 'note', canEdit = !st.legacy;
     const keepFocus = writeFor === key() && box.contains(document.activeElement) && document.activeElement.matches?.('[data-cm-text]');
@@ -96,15 +96,15 @@ export function createMemoThread({onChange = () => {}} = {}) {
     const keepOpen = !openOff && !!box.querySelector('[data-cm-text].memo-th-open');
     openOff = false;
     dots = rowDotsShown({holdMenu: true});
-    const top = `<div class="memo-th-head"><span data-cm-count>메모 ${rows.length}</span></div>${rows.length ? `<ol class="memo-th-list" data-cm-list>${rows.map(m => rowHtml(m, canEdit)).join('')}</ol>` : ''}`;
+    const top = `<div class="memo-th-head"><span data-cm-count>댓글 ${rows.length}</span></div>${rows.length ? `<ol class="memo-th-list" data-cm-list>${rows.map(m => rowHtml(m, canEdit)).join('')}</ol>` : ''}`;
     // 같은 원문을 다시 그릴 때 쓰기 칸은 그 요소를 그대로 둔다(머리·메모 줄만 갈아 끼움): 늦게 온 답으로 다시 그려도 초점·커서·한글 조합·누르던 것이 끊기지 않는다.
     const write = canWrite && writeFor === key() ? box.querySelector('[data-cm-write]') : null;
     if (write) {
       while (write.previousSibling) write.previousSibling.remove();
       write.insertAdjacentHTML('beforebegin', top);
     } else box.innerHTML = `${top}${canWrite
-      ? `<div class="memo-th-write" data-cm-write data-enter-save="[data-cm-save]"><label class="a11y-only" for="${uid}">메모 남기기</label><div class="memo-th-line"><textarea id="${uid}" data-cm-text rows="1" data-autogrow="5" maxlength="${MEMO_LIMITS.body}" placeholder="메모 남기기…"></textarea><button type="button" class="secondary memo-th-save" data-cm-save aria-label="메모 남기기" disabled>남기기</button></div><p class="memo-th-status" data-cm-status role="status" hidden></p></div>`
-      : '<p class="memo-th-wait" data-cm-wait>메모는 준비 중이에요.</p>'}`;
+      ? `<div class="memo-th-write" data-cm-write data-enter-save="[data-cm-save]"><label class="a11y-only" for="${uid}">댓글 남기기</label><div class="memo-th-line"><textarea id="${uid}" data-cm-text rows="1" data-autogrow="5" maxlength="${MEMO_LIMITS.body}" placeholder="댓글 남기기…"></textarea><button type="button" class="secondary memo-th-save" data-cm-save aria-label="댓글 남기기" disabled>남기기</button></div><p class="memo-th-status" data-cm-status role="status" hidden></p></div>`
+      : '<p class="memo-th-wait" data-cm-wait>댓글은 준비 중이에요.</p>'}`;
     writeFor = canWrite ? key() : '';
     const ta = box.querySelector('[data-cm-text]'), text = drafts.get(key()) || '';
     if (ta) { if (ta.value !== text) ta.value = text; ta.classList.toggle('memo-th-open', keepOpen); canSave(); if (keepFocus && document.activeElement !== ta) ta.focus({preventScroll: true}); }
@@ -146,7 +146,7 @@ export function createMemoThread({onChange = () => {}} = {}) {
       drafts.delete(k);
       openOff = true; onChange(); paint();
       box?.querySelector('[data-cm-text]')?.focus({preventScroll: true});
-    } catch { if (key() === k) { say('메모를 저장하지 못했어요. 다시 눌러 주세요.'); if (button) button.disabled = false; } }
+    } catch { if (key() === k) { say('댓글을 저장하지 못했어요. 다시 눌러 주세요.'); if (button) button.disabled = false; } }
     finally { busy = false; }
   }
   async function saveEdit() {
@@ -157,7 +157,7 @@ export function createMemoThread({onChange = () => {}} = {}) {
     // 앱 점검 03: 고치는 사이 다른 곳에서 바뀐 메모면 묻는다. 아니오·실패면 고치던 칸과 글이 그대로 남는다.
     const button = () => box?.querySelector('[data-cm-edit-save]') || null;
     try { await saveAsking(base => editMemo(id, body, base), editBase, button, () => editing === id); if (editing === id) { editing = null; editText = ''; } paint(); box?.querySelector(`[data-cm-row="${CSS.escape(id)}"]`)?.focus({preventScroll: true}); }
-    catch (e) { notify(['note_changed', 'note_missing'].includes(e?.code) ? (editing === id ? e.message : lostText(e)) : '메모를 수정하지 못했어요. 다시 눌러 주세요.', {error: true, record: false}); }
+    catch (e) { notify(['note_changed', 'note_missing'].includes(e?.code) ? (editing === id ? e.message : lostText(e)) : '댓글을 수정하지 못했어요. 다시 눌러 주세요.', {error: true, record: false}); }
     finally { busy = false; }
   }
   async function remove(id) {
@@ -232,7 +232,7 @@ export const memoChipsHtml = (groups, current, {attr = 'data-memo-group'} = {}) 
 // S69-95 NOTE-메모넓히기: 다시 그려지는 목록 안 원문마다(텔레그램 소식 줄처럼 펼친 것만) 메모 칸을 끼우는 손잡이. 같은 메모 칸 부품(createMemoThread)을
 // 원문마다 하나씩 두고, 칸 요소는 다시 그려도 같은 것을 끼운다(쓰던 글·초점 유지). 목록이 그 자리를 더는 그리지 않으면 그 칸을 버린다.
 // 자리: memoSlotHtml(type, id) — 부르는 화면이 원문 아래에 그린다. 끼우기: mount(root, key → {type, id, title}|null).
-export const memoSlotHtml = (type, id, cls = '') => `<section class="memo-slot${cls ? ` ${esc(cls)}` : ''}" data-memo-slot="${esc(type)}:${esc(id)}" aria-label="메모"></section>`;
+export const memoSlotHtml = (type, id, cls = '') => `<section class="memo-slot${cls ? ` ${esc(cls)}` : ''}" data-memo-slot="${esc(type)}:${esc(id)}" aria-label="댓글"></section>`;
 export function createMemoSlots({cls = ''} = {}) {
   const slots = new Map(); // 'type:id' → {host, thread}
   return {
@@ -244,7 +244,7 @@ export function createMemoSlots({cls = ''} = {}) {
         let s = slots.get(key);
         if (!s) {
           const host = document.createElement('section');
-          host.className = `memo-th${cls ? ` ${cls}` : ''}`; host.dataset.memoHost = key; host.setAttribute('aria-label', '메모');
+          host.className = `memo-th${cls ? ` ${cls}` : ''}`; host.dataset.memoHost = key; host.setAttribute('aria-label', '댓글');
           s = {host, thread: createMemoThread()}; slots.set(key, s);
         }
         // 칸을 옮기면 브라우저가 초점을 놓는다: 쓰던 칸이면 같은 자리(커서 그대로)로 돌려준다.

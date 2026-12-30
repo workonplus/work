@@ -179,6 +179,14 @@ for (const [name, width, height] of SIZES) {
   });
 }
 
+test('고른 바탕색의 ✓는 어두운 화면에서도 보인다(짙은 칸 위 흰색)', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await openProfile(page, newServer());
+  await openRow(page);
+  await expect(bg(page, 'ink')).toHaveAttribute('aria-checked', 'true');
+  expect(await bg(page, 'ink').locator('.ui-swatch-fill').evaluate(el => { const s = getComputedStyle(el, '::after'); return [s.content, s.color]; })).toEqual(['"✓"', 'rgb(255, 255, 255)']);
+});
+
 test.describe('폰 앱', () => {
   test.use({ viewport: { width: 412, height: 915 }, userAgent: ANDROID, hasTouch: true });
   async function phone(page, answer) {

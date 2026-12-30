@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createHandler, TOOLS, WRITE_TOOLS, WRITE_RULE, LEDGER_RULE, validateArguments, writeResult, mapRpcFailure } from '../../supabase/functions/mcp-read/core.mjs';
+import { createHandler, TOOLS, WRITE_TOOLS, WRITE_RULE, LEDGER_RULE, validateArguments, writeResult, mapRpcFailure, findTool } from '../../supabase/functions/mcp-read/core.mjs';
 
 const env = { supabaseUrl: 'https://example.supabase.co', anonKey: 'public-anon', resourceUrl: 'https://example.supabase.co/functions/v1/mcp-read' };
 const b64 = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url');
@@ -33,8 +33,8 @@ test('도구 이름 고정: 읽기 26 + 쓰기 17, 쓰기는 모두 app_mcp_writ
     assert.equal(t.inputSchema.additionalProperties, false);
     for (const key of Object.keys(t.inputSchema.properties)) assert.doesNotMatch(key, /workspace|user|url/i, t.name);
   }
-  assert.deepEqual(WRITE_TOOLS.filter((t) => !t.ext).map((t) => t.name).sort(), ['business_record_add', 'business_record_edit', 'note_create', 'note_edit',
-    'org_record_add', 'org_record_edit', 'record_get', 'trash', 'update_create', 'update_edit', 'work_line_add']);
+  assert.deepEqual(WRITE_TOOLS.filter((t) => !t.ext).map((t) => t.name).sort(), ['business_record_edit', 'note_create', 'note_edit',
+    'org_record_add', 'org_record_edit', 'record_get', 'report_add', 'today_done_add', 'trash', 'update_create', 'update_edit']);
   assert.deepEqual(WRITE_TOOLS.filter((t) => t.ext).map((t) => t.name).sort(), ['call_edit', 'cloth_care_set', 'clothes_find', 'family_line_set', 'ledger_add', 'ledger_supersede']);
   // 완전 삭제·원장 지우기·일정·할 일·첨부 도구는 없다(원장은 더하기·대체만, 통화는 사람 칸만, 가족은 줄 상태만).
   assert.doesNotMatch(WRITE_TOOLS.map((t) => t.name).join(' '), /delete|purge|remove|calendar|task|attach|upload|diary|tg_|telegram|recording/);
@@ -67,7 +67,7 @@ test('허용된 계정: 목록 49개(식사·식물 기록 2개·업무 자료 �
   const calls = [];
   const handle = createHandler({ env, fetchImpl: fake(calls, { allowed: true, write: { status: 200, body: { result: { ok: true, kind: 'note', id: 'n1', version: 'v', action: 'edit', title: '비밀 제목', body: '숨은 글' }, records: undefined } } }) });
   const list = await (await handle(post({ jsonrpc: '2.0', id: 3, method: 'tools/list' }))).json();
-  assert.equal(list.result.tools.length, 49);
+  assert.equal(list.result.tools.length, 50);
   assert.equal(list.result.tools.find((t) => t.name === 'trash').annotations.destructiveHint, true);
   assert.equal(list.result.tools.find((t) => t.name === 'record_get').annotations.readOnlyHint, true);
   assert.equal('rpc' in list.result.tools[20], false);
@@ -100,8 +100,8 @@ test('입력 검사: 모르는 칸·판 모양·제목 줄바꿈 거절, 본문 
   assert.equal(validateArguments(get('note_create'), { title: '제목', body: '종\u0007' }), 'body has control characters');
   assert.equal(validateArguments(get('note_edit'), { note_id: '70000000-0000-4000-8000-000000000001', base_version: 'yesterday' }), 'base_version format');
   assert.equal(validateArguments(get('note_edit'), { note_id: 'x', base_version: '2026-11-28T00:00:00Z' }), 'note_id format');
-  assert.equal(validateArguments(get('work_line_add'), { day: '2026-11-28', line: 'a'.repeat(301) }), 'line length');
-  assert.equal(validateArguments(get('work_line_add'), { day: '2026-11-28', line: '한\n줄' }), 'line has control characters');
+  assert.equal(validateArguments(get('today_done_add'), { day: '2026-11-28', line: 'a'.repeat(301) }), 'line length');
+  assert.equal(validateArguments(get('today_done_add'), { day: '2026-11-28', line: '한\n줄' }), 'line has control characters');
   assert.equal(validateArguments(get('trash'), { kind: 'diary', id: '70000000-0000-4000-8000-000000000001', base_version: '2026-11-28T00:00:00Z' }), 'kind value');
   assert.equal(validateArguments(get('record_get'), { kind: 'family' }), 'kind value');
 });
@@ -112,10 +112,43 @@ test('거절 문구: 쓰기 전용 코드도 일상어 코드로만', () => {
   assert.deepEqual(writeResult({ result: { ok: true, id: 'x', nested: { a: 1 } } }).structuredContent.result, { ok: true, id: 'x' });
 });
 
+test('없앤 도구(요청 #5412·#5413): 사업 기록 한 줄·옛 이름 work_line_add는 목록에 없고, 불러도 어디에도 넘기지 않고 까닭을 답한다', async () => {
+  for (const name of ['business_record_add', 'web2_business_record_add', 'work_line_add', 'web2_work_line_add']) {
+    const calls = [];
+    const res = await (await createHandler({ env, fetchImpl: fake(calls, { allowed: true }) })(post({ jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name, arguments: { project: '가상 사업', body: 'x' } } }))).json();
+    assert.equal(res.result.isError, true);
+    assert.match(res.result.content[0].text, /^CLOSED: .*저장하지 않았/);
+    assert.deepEqual(rest(calls), []);
+    if (/work_line/.test(name)) assert.match(res.result.content[0].text, /today_done_add/);
+    assert.equal(WRITE_TOOLS.some((t) => t.name === name), false);
+  }
+  assert.ok(findTool('business_record_edit')); // 이미 있는 줄 고치기는 그대로
+});
+
+test('사업 보고 올리기: 모자란 칸은 입구가 막지 않고 DB에 넘기며, 답은 정한 칸과 다음에 할 일만', async () => {
+  const tool = WRITE_TOOLS.find((t) => t.name === 'report_add');
+  assert.equal(tool.inputSchema.required, undefined); assert.match(tool.description, /짐작하지 말고 비워/);
+  assert.equal(validateArguments(tool, {}), null); assert.equal(validateArguments(tool, { body: '가'.repeat(20000) }), null);
+  assert.equal(validateArguments(tool, { body: '가'.repeat(20001) }), 'body length'); assert.equal(validateArguments(tool, { kind: 'oneline' }), 'kind value');
+  const ask = async (result, args = {}) => {
+    const calls = [];
+    const res = await (await createHandler({ env, fetchImpl: fake(calls, { allowed: true, write: { status: 200, body: { result } } }) })(post({ jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name: 'report_add', arguments: args } }))).json();
+    assert.deepEqual(JSON.parse(rest(calls)[0].init.body), { p_tool: 'web2_report_add', p_args: args });
+    return res.result.structuredContent;
+  };
+  const miss = await ask({ ok: false, kind: 'report', need: 'missing', missing: ['day', 'x'] });
+  assert.deepEqual(miss.result.missing, ['day']); assert.equal(miss.result.saved, false); assert.match(miss.note, /저장하지 않았습니다/);
+  const pick = await ask({ ok: false, kind: 'report', need: 'project', choices: [{ id: 'a', name: '가상\u200b 사업', secret: 1 }] });
+  assert.deepEqual(pick.result.choices, [{ id: 'a', name: '가상 사업' }]); assert.equal(pick.untrusted_text, true);
+  assert.deepEqual((await ask({ ok: false, kind: 'report', need: 'title', similar: ['가상 회의'] })).result.similar, ['가상 회의']);
+  const made = await ask({ ok: true, kind: 'report', id: 'r', version: 'v', action: 'create', title: '가상 회의', area: '가상 사업', round_no: 3, body: '새지 않음' }, { body: '가'.repeat(20000) });
+  assert.deepEqual([made.result.project, made.result.round_no, made.result.body], ['가상 사업', 3, undefined]); assert.match(made.note, /되돌릴 수/);
+});
+
 test('한 줄 더하기는 그날 일기의 오늘 한 일: 설명·이미 있음·가득 참', () => {
-  const add = WRITE_TOOLS.find((t) => t.name === 'work_line_add');
+  const add = WRITE_TOOLS.find((t) => t.name === 'today_done_add');
   assert.match(add.description, /그날 일기의 ‘오늘 한 일’/); assert.doesNotMatch(add.description, /50줄/);
-  for (const t of [...TOOLS, ...WRITE_TOOLS].filter((x) => ['day_list', 'day_get', 'record_get', 'work_line_add'].includes(x.name))) assert.doesNotMatch(JSON.stringify(t), /업무일지/, t.name);
+  for (const t of [...TOOLS, ...WRITE_TOOLS].filter((x) => ['day_list', 'day_get', 'record_get', 'today_done_add'].includes(x.name))) assert.doesNotMatch(JSON.stringify(t), /업무일지/, t.name);
   const twice = writeResult({ result: { ok: true, kind: 'work', id: 'x', day: '2026-12-29', action: 'append', already: true } }).structuredContent;
   assert.equal(twice.result.already, true); assert.match(twice.note, /또 적지 않았습니다/);
   assert.match(writeResult({ result: { ok: true, kind: 'work', id: 'x', action: 'append' } }).structuredContent.note, /되돌릴 수 있습니다/);
@@ -127,8 +160,11 @@ test('서버 안내에 쓰기 규칙, 입구 코드에 서버 키·표 이름·�
   assert.ok(init.result.instructions.includes(WRITE_RULE));
   const code = readFileSync(new URL('../../supabase/functions/mcp-read/core.mjs', import.meta.url), 'utf8') + readFileSync(new URL('../../supabase/functions/mcp-read/index.ts', import.meta.url), 'utf8');
   // ③ 첨부: 다른 Edge 함수 주소는 basket-files 첨부 길 하나만(같은 열쇠를 넘김, 서버 키 없음).
-  assert.doesNotMatch(code, /SERVICE_ROLE|service_role|\/rest\/v1\/app_|\/storage\/v1|\/functions\/v1\/(?!mcp-read|basket-files\?action=mcp-attach`|tg-send\?action=\$\{tool\.edge\}`)/);
-  assert.equal([...code.matchAll(/\/functions\/v1\/basket-files/g)].length, 1);
+  assert.doesNotMatch(code, /SERVICE_ROLE|service_role|\/rest\/v1\/app_|\/storage\/v1|\/functions\/v1\/(?!mcp-read|basket-files\?action=mcp-attach`|basket-files\?action=mcp-photo`|tg-send\?action=\$\{tool\.edge\}`)/);
+  assert.equal([...code.matchAll(/\/functions\/v1\/basket-files\?action=mcp-attach`/g)].length, 1);
+  // 사진 파일 보내기(17절): 이 입구는 그 주소를 부르지 않고, 답에 '보낼 곳'으로 한 번 적기만 한다.
+  assert.equal([...code.matchAll(/\/functions\/v1\/basket-files/g)].length, 2);
+  assert.equal([...code.matchAll(/upload_url: `\$\{supabaseUrl\}\/functions\/v1\/basket-files\?action=mcp-photo`/g)].length, 1);
   // TGSEND PR3: 텔레그램 찾기·초안·확인은 tg-send 위임 길 하나(action은 도구 정의의 고정 값 mcp-find·mcp-prepare·mcp-confirm).
   assert.equal([...code.matchAll(/\/functions\/v1\/tg-send/g)].length, 1);
   assert.deepEqual([...code.matchAll(/edge: '([a-z-]+)'/g)].map((m) => m[1]).sort(), ['mcp-confirm', 'mcp-find', 'mcp-prepare']);

@@ -148,7 +148,7 @@ for (const width of [412, 1280]) test(`운영자: 블로그 켜기 → 게시판
   await expect(view.locator('.bg-h')).toHaveText('일기');
   await expect(view.locator('[data-bg-post]')).toContainText('오늘 쓴 글');
   await view.locator('[data-bg-post]').click();
-  await expect(view.locator('.bg-link')).toHaveText(`https://bokdoong.com/post/${server.posts[0].public_key}`);
+  await expect(view.locator('.bg-link')).toHaveText(`https://blog.bokdoong.com/post/${server.posts[0].public_key}`);
   expect(await noOverflow(page)).toBe(true);
 
   // 새로 고침 뒤에도 그대로(서버 저장)

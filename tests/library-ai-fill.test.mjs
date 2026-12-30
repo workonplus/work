@@ -195,7 +195,7 @@ test('library screen: auto tidy has no button, no progress text, no storage; lis
   const block=src.slice(start,end);
   assert.ok(block.length>200);
   for(const bad of ['local'+'Storage','session'+'Storage','indexed'+'DB','innerHTML','textContent','await '])assert.ok(!block.includes(bad),bad);
-  assert.match(src,/luRenderLibrary\(\);luRevealRequested\(\);luStartAutoTidy\(\)/);
+  assert.match(src,/later=\(\)=>\{luRevealRequested\(\);luStartAutoTidy\(\).*after=\(\)=>\{luRenderLibrary\(\);later\(\)\}/); // 그린 뒤에 시작(요청 5422: 덜 온 첫 그림이면 다 온 뒤)
   const lib=readFileSync(new URL('../app/library-ai-fill.js',import.meta.url),'utf8');
   for(const bad of ['local'+'Storage','session'+'Storage','indexed'+'DB','buildTidyProposals','groupTidyProposals'])assert.ok(!lib.includes(bad),bad);
   const css=readFileSync(new URL('../app/library-upload.css',import.meta.url),'utf8');

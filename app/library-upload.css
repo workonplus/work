@@ -126,6 +126,7 @@
 :is(.lu-more-panel,.lu-folder-menu) button,:is(.lu-more-panel,.lu-folder-menu) button.row-act{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;min-height:36px;padding:0 var(--kptu-space-3,12px);text-align:left;border:0;border-radius:var(--kptu-radius-md);background:transparent;color:var(--kptu-ink);font-size:var(--kptu-text-meta);font-weight:600;cursor:pointer}
 :is(.lu-more-panel,.lu-folder-menu) button.row-act{position:static;line-height:inherit}
 :is(.lu-more-panel,.lu-folder-menu) button.row-act::after{content:none}
+:is(.lu-more-panel,.lu-folder-menu) :is(button,button.row-act).lu-menu-danger{color:var(--kptu-danger)} /* 자료 줄·노트 줄 [삭제] 같은 경고색(RC1-06) — 위 글자 단추 색보다 앞선다 */
 :is(.lu-more-panel,.lu-folder-menu) button:is(:hover,:focus-visible),:is(.lu-more-panel,.lu-folder-menu) button.row-act:is(:hover,:focus-visible){background:var(--kptu-primary-soft)}
 :is(.lu-more-panel,.lu-folder-menu) button:focus-visible,:is(.lu-more-panel,.lu-folder-menu) button.row-act:focus-visible{outline:2px solid var(--kptu-primary-ink);outline-offset:-2px}
 /* LIB-줄안이름바꾸기: 메뉴 줄 높이는 다른 ⋯ 메뉴(프로젝트 상세 등)와 같은 36px. F2 안내는 PC에서만 오른쪽에 작게, 삭제 앞에는 구분선. */

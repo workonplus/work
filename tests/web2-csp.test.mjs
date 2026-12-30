@@ -109,10 +109,10 @@ async function request(url, upstream) {
 }
 const page = (status = 200) => new Response(status === 304 ? null : '<!doctype html>', {status, headers: status === 304 ? {} : {'Content-Type': 'text/html; charset=utf-8'}});
 
-test('Worker: workonplus.com의 Web2 첫 화면·로그인 화면·작은 화면 넷에만 CSP와 Referrer-Policy를 붙인다', async () => {
-  for (const url of ['https://workonplus.com/work/app/', 'https://workonplus.com/work/app/index.html', 'https://workonplus.com/work/app/login/', 'https://workonplus.com/work/app/login/index.html', 'https://workonplus.com/work/app/?view=calendar',
-    'https://workonplus.com/work/app/save/?u=https%3A%2F%2Fnews.example.com%2F', 'https://workonplus.com/work/app/save/index.html', 'https://workonplus.com/work/app/oauth-consent/?authorization_id=x', 'https://workonplus.com/work/app/oauth-consent/index.html',
-    'https://workonplus.com/work/app/native-callback.html?native=android', 'https://workonplus.com/work/app/onedrive-return.html']) {
+test('Worker: bokdoong.com의 Web2 첫 화면·로그인 화면·작은 화면 넷에만 CSP와 Referrer-Policy를 붙인다', async () => {
+  for (const url of ['https://bokdoong.com/work/app/', 'https://bokdoong.com/work/app/index.html', 'https://bokdoong.com/work/app/login/', 'https://bokdoong.com/work/app/login/index.html', 'https://bokdoong.com/work/app/?view=calendar',
+    'https://bokdoong.com/work/app/save/?u=https%3A%2F%2Fnews.example.com%2F', 'https://bokdoong.com/work/app/save/index.html', 'https://bokdoong.com/work/app/oauth-consent/?authorization_id=x', 'https://bokdoong.com/work/app/oauth-consent/index.html',
+    'https://bokdoong.com/work/app/native-callback.html?native=android', 'https://bokdoong.com/work/app/onedrive-return.html']) {
     for (const status of [200, 304]) {
       const response = await request(url, page(status));
       assert.equal(response.headers.get('Content-Security-Policy-Report-Only'), WEB2_CSP, `${url} ${status}`);
@@ -126,11 +126,11 @@ test('Worker: workonplus.com의 Web2 첫 화면·로그인 화면·작은 화면
 
 test('Worker: 다른 화면·파일·공유 페이지·오류 응답에는 붙이지 않는다', async () => {
   for (const [url, upstream] of [
-    ['https://workonplus.com/work/app/html-frame-host.html', page()],
-    ['https://workonplus.com/work/app/save/missing.html', page(404)],
-    ['https://workonplus.com/work/app/hwp-lab/rhwp-0.8.7/studio/index.html', page()],
-    ['https://workonplus.com/work/app/app.js', new Response('js', {headers: {'Content-Type': 'text/javascript'}})],
-    ['https://workonplus.com/work/app/login/missing/', page(404)],
+    ['https://bokdoong.com/work/app/html-frame-host.html', page()],
+    ['https://bokdoong.com/work/app/save/missing.html', page(404)],
+    ['https://bokdoong.com/work/app/hwp-lab/rhwp-0.8.7/studio/index.html', page()],
+    ['https://bokdoong.com/work/app/app.js', new Response('js', {headers: {'Content-Type': 'text/javascript'}})],
+    ['https://bokdoong.com/work/app/login/missing/', page(404)],
     ['https://work.bokdoong.com/work/share/', page()],
     ['https://work.bokdoong.com/work/', page()]
   ]) {
@@ -143,15 +143,15 @@ test('Worker: 다른 화면·파일·공유 페이지·오류 응답에는 붙�
 });
 
 // SEC-보안헤더: Web2 모든 응답에 끼워 넣기 금지(frame-ancestors·X-Frame-Options)와 형식 추측 금지(nosniff).
-test('Worker: workonplus.com의 Web2 응답 전부에 frame-ancestors·X-Frame-Options·nosniff를 붙인다', async () => {
+test('Worker: bokdoong.com의 Web2 응답 전부에 frame-ancestors·X-Frame-Options·nosniff를 붙인다', async () => {
   for (const [url, upstream] of [
-    ['https://workonplus.com/work/app/', page()],
-    ['https://workonplus.com/work/app/?view=calendar', page(304)],
-    ['https://workonplus.com/work/app/login/', page()],
-    ['https://workonplus.com/work/app/html-frame-host.html', page()],
-    ['https://workonplus.com/work/app/hwp-lab/rhwp-0.8.7/studio/index.html', page()],
-    ['https://workonplus.com/work/app/app.js', new Response('js', {headers: {'Content-Type': 'text/javascript'}})],
-    ['https://workonplus.com/work/app/login/missing/', page(404)]
+    ['https://bokdoong.com/work/app/', page()],
+    ['https://bokdoong.com/work/app/?view=calendar', page(304)],
+    ['https://bokdoong.com/work/app/login/', page()],
+    ['https://bokdoong.com/work/app/html-frame-host.html', page()],
+    ['https://bokdoong.com/work/app/hwp-lab/rhwp-0.8.7/studio/index.html', page()],
+    ['https://bokdoong.com/work/app/app.js', new Response('js', {headers: {'Content-Type': 'text/javascript'}})],
+    ['https://bokdoong.com/work/app/login/missing/', page(404)]
   ]) {
     const response = await request(url, upstream);
     const cspPage = url.endsWith('/work/app/') || url.endsWith('/work/app/?view=calendar') || url.endsWith('/work/app/login/');
@@ -160,7 +160,7 @@ test('Worker: workonplus.com의 Web2 응답 전부에 frame-ancestors·X-Frame-O
     assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff', url);
   }
   // 첫 화면은 막는 헤더(WEB2_ENFORCE_CSP)와 보고 전용 CSP가 함께 붙는다.
-  const home = await request('https://workonplus.com/work/app/', page());
+  const home = await request('https://bokdoong.com/work/app/', page());
   assert.equal(home.headers.get('Content-Security-Policy-Report-Only'), WEB2_CSP);
 });
 
@@ -177,7 +177,7 @@ test('Worker: 저장해 둔 판(edge cache)을 돌려줄 때도 같은 헤더를
   const original = globalThis.caches;
   globalThis.caches = {default: {match: async () => stored.clone(), put: async () => {}}};
   try {
-    const response = await request('https://workonplus.com/work/app/app.js?v=abc', new Response('never'));
+    const response = await request('https://bokdoong.com/work/app/app.js?v=abc', new Response('never'));
     assert.equal(await response.text(), 'js');
     assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff');
     assert.equal(response.headers.get('X-Frame-Options'), 'SAMEORIGIN');

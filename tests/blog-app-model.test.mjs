@@ -77,8 +77,8 @@ test('blogMenu: 올라간 글은 [다시 게시][공개 끄기], 안 올린 글�
   assert.deepEqual(blogMenu(null, {ready: false}), []);
 });
 test('주소·날짜·노트 바뀜', () => {
-  assert.equal(postUrl('0123456789'), 'https://bokdoong.com/post/0123456789');
-  assert.equal(boardUrl('0123456789'), 'https://bokdoong.com/board/0123456789');
+  assert.equal(postUrl('0123456789'), 'https://blog.bokdoong.com/post/0123456789');
+  assert.equal(boardUrl('0123456789'), 'https://blog.bokdoong.com/board/0123456789');
   assert.equal(postUrl('x'), null);
   assert.equal(shortDate('2026-11-25T16:00:00Z', new Date('2026-12-05T00:00:00Z')), '11.26', '서울 날짜');
   assert.equal(shortDate('2025-11-25T01:00:00Z', new Date('2026-12-05T00:00:00Z')), '2025.11.25');

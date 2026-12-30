@@ -60,7 +60,7 @@ for(const width of [1280,412])test(`organization ${width}: a note line's ⋯ is 
  const modal=page.locator('#wdModal'),row=modal.locator('[data-basket-link="l-note-o"]');await expect(row).toBeVisible();
  await expect(row.locator('a,[data-record-mark]')).toHaveCount(0);await expect(row).not.toContainText('노트 연결');
  const menu=page.locator('#basketLinkMenu');
- for(const id of ['l-up','l-note-o']){await press(modal.locator(`[data-basket-link="${id}"] [data-basket-link-menu]`),width);await expect(menu.getByRole('button')).toHaveText([/^수정$/,/^메모( \d+)?$/,/^삭제$/]);await page.keyboard.press('Escape');await expect(menu).toBeHidden();}
+ for(const id of ['l-up','l-note-o']){await press(modal.locator(`[data-basket-link="${id}"] [data-basket-link-menu]`),width);await expect(menu.getByRole('button')).toHaveText([/^수정$/,/^댓글( \d+)?$/,/^삭제$/]);await page.keyboard.press('Escape');await expect(menu).toBeHidden();}
  await press(row.locator('[data-basket-link-menu]'),width);const del=menu.getByRole('button',{name:'삭제',exact:true});await expect(del).toHaveClass(/basket-link-danger/);
  await press(del,width);expect(await answerAsk(page,false)).toBe('이 기록을 삭제할까요?');await expect(row).toBeVisible();
  await press(row.locator('[data-basket-link-menu]'),width);await press(menu.getByRole('button',{name:'삭제',exact:true}),width);expect(await answerAsk(page,true)).toBe('이 기록을 삭제할까요?');
@@ -76,7 +76,7 @@ for(const width of [1280,412])test(`project ${width}: a note record's ⋯ is [�
  await expectProjectTitle(page,'합성 정책 사업',{contains:true});
  const records=page.locator('#ps3-progress [data-ps3-records]'),row=records.locator('[data-basket-link="l-note"]'),menu=page.locator('#ps3RecordMenu');
  await expect(row).toBeVisible();await expect(row.locator('a,[data-record-mark]')).toHaveCount(0);
- await press(row.locator('[data-ps3-record-menu]'),width);await expect(menu.getByRole('button')).toHaveText([/^수정$/,/^메모( \d+)?$/,/^삭제$/]);
+ await press(row.locator('[data-ps3-record-menu]'),width);await expect(menu.getByRole('button')).toHaveText([/^수정$/,/^댓글( \d+)?$/,/^삭제$/]);
  await expect(menu.getByRole('button',{name:'삭제',exact:true})).toHaveClass(/ps3-record-danger/);await page.keyboard.press('Escape');
  const view=await page.evaluate(()=>window.KPTURouter.current);await row.locator('.ps3-rec-text').click();await page.waitForTimeout(150);expect(await page.evaluate(()=>window.KPTURouter.current)).toBe(view);await expect(page.locator('#kptuRecordSheet:not(.hidden)')).toHaveCount(0);
  expect(f.deletes).toEqual([]);expect(f.posts).toEqual([]);expect(f.errors).toEqual([]);

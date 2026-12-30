@@ -77,7 +77,7 @@ import {RECORD_ONE_FROM} from './record-window-model.mjs'; // ORG/BIZ-기록하�
 import {keepMenus} from './anchored-menu.js';
 import {photoBriefTargets} from './weekly-photo-material.mjs'; // WEEKLY-재료전체 ②: 설명이 없는 기록 사진
 import {word} from './brand/brand.mjs';
-import {voiceButtonHtml} from './voice-model.mjs'; // REC-말로남기기: 홈 머리 줄 [말](받아쓰기가 되는 곳만, 처음부터 그 모양)
+import {voiceButtonHtml} from './voice-way.mjs'; // REC-말로남기기: 홈 머리 줄 [말](받아쓰기가 되는 곳만, 처음부터 그 모양)
 import {WEEK_HEAD_ONE_LINE_QUERY, weekNumberShort} from './org-biz-tabs.mjs'; // WEEKLY-머리한줄: 폰·폴드 주간 보고 머리 한 줄(폭 기준 한 곳)
 
 // ORG-묶음순서: the shared organization order (window.KPTUOrganizationOrder) orders the 조직 소식 sections.
@@ -489,7 +489,7 @@ function renderTasksNow(card) {
   const count = waiting || (part.failed && !part.todo?.length) ? '' : String((part.todo || []).length); // 못 읽었으면 '0'이라고 하지 않는다(요청 4823)
   head.innerHTML = `<span class="journal-head-name"><h4 class="journal-heading">${selected === dayNow() ? '오늘 할 일' : '할 일'}</h4><small class="journal-head-count" data-journal-todo-count>${count}</small></span><button type="button" class="journal-schedule-cal" data-journal-tasks-open aria-label="할 일 화면 열기">할 일 ›</button>`;
   box.append(head);
-  if (waiting) box.insertAdjacentHTML('beforeend', waitHtml({rows:selected === dayNow() ? Math.max(1, homeRows().t) : 2, h:43}));
+  if (waiting) box.insertAdjacentHTML('beforeend', waitHtml({rows:selected === dayNow() ? Math.max(1, homeRows().t) : 2, h:32}));
   else {
     if (selected === dayNow() && !part.failed) keepHomeRows({t:(part.todo || []).length});
     // DAY-열고닫기: 오늘 [시작]에서 고른 꼭 할 것이 맨 위(고른 차례). 고른 것이 없거나 허용이 아니면 원래 차례 그대로.
@@ -818,6 +818,10 @@ function dayReportBlock(card) {
   else report.insertAdjacentHTML('beforeend', emptyHtml('없음', {attrs: 'data-journal-report-empty'}));
   return report;
 }
+// 요청 5426: 처음 여는 [주간 보고]는 표 읽기(내 기록·초안·요청·사업 나무)가 다 온 뒤 한 번에 그린다 — 전에는 읽기가 하나 올 때마다 줄·표가 생기며 아래 장이 여러 번 밀렸다.
+// 구글 일정·할 일과 오늘 한 일 줄은 기다리지 않는다(제 칸의 기다림 표시만 바뀐다). 못 읽은 것도 '온 것'으로 본다(그 칸이 [다시]를 보인다).
+const WEEKLY_FIRST = ['weekDraft', 'execRequests', 'orgUpdates', 'projectUpdates', 'meetings', 'basket', 'documents', 'sharePages', 'catalog'];
+const weeklyWaits = () => kinds?.status === 'loading' || WEEKLY_FIRST.some(key => materials[key]?.status === 'loading');
 // [주간 정리]: the week in report order. Drawn only while that side is shown; every read that lands redraws it.
 function renderWeekly_({refreshBox = true, only = ''} = {}) {
   if (!only && (refreshBox || !weeklyBox) && weeklyFrame) { cancelAnimationFrame(weeklyFrame); weeklyFrame = 0; weeklyBox = false; markRefreshing(); } // 모아 둔 그림을 지금 그린다
@@ -835,6 +839,7 @@ function renderWeekly_({refreshBox = true, only = ''} = {}) {
   const host = $('[data-journal-weekly]');
   // WEEKLY-내양식자유변형 핫픽스 ①(11/15 ★급★): 바탕(자료실 확정본)이 없고 그 주 초안도 없으면 다른 팀 양식 대신 백지 + 올리기 한 줄.
   hwpx?.checkBase?.(start);
+  if (!host.querySelector('[data-journal-weekly-chapter]') && weeklyWaits()) { if (!host.querySelector('[data-journal-kit-wait]')) host.innerHTML = `<div data-journal-kit-wait>${waitHtml({rows:3})}</div>`; return; }
   // ④-2: 내 양식이 있으면 그 아래 그 주 초안(weekly-own-draft.js) — 재료는 아래 바탕 있는 길과 같은 주 기록 모델에서.
   if (hwpx?.baseState?.(start) === 'none' && !weekRow()?.draft) { W.paintBlank(host, W.weeklySummary({start, ...reportLines(), materials, doneDays, kinds, memory}), {rt, start:() => start, hwpx:() => hwpx}); return; }
   // 다시 그려도 초점이 있던 칸(id 가 있는 입력칸)은 그 칸으로 돌아간다 — 바탕을 여는 동안·저장 뒤 다시 그릴 때 2)·3) 표 입력 초점이 빠지지 않게.

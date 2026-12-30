@@ -65,7 +65,7 @@ test("사회운동 국제 묶음: 카탈로그 묶음 foreign 글만 아래로, 
 test('글 줄의 메모 첫 줄은 글자 그대로(태그로 풀리지 않음), 없으면 그 칸 없음', () => {
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
   const base = {key: 'outside:a', openAttr: 'data-nm-open', openId: 'a', title: '제목', src: '단체', color: 'x', tag: '', time: '', read: null};
-  assert.match(rowHtml({...base, memo: '<b>메모</b>'}, esc), /<p class="nw-memo"><span class="nm-k">메모<\/span>&lt;b&gt;메모&lt;\/b&gt;<\/p>/);
+  assert.match(rowHtml({...base, memo: '<b>메모</b>'}, esc), /<p class="nw-memo"><span class="nm-k">댓글<\/span>&lt;b&gt;메모&lt;\/b&gt;<\/p>/);
   assert.doesNotMatch(rowHtml(base, esc), /nw-memo/);
 });
 test('관심 주제 후보는 목록 위 줄이 아니라 [수집 설정…] 창 안 한 줄(0개면 없음, MU2-5)', () => {

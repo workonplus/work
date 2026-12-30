@@ -13,7 +13,9 @@ test('폴더 나무·목록은 listed()로 읽는다(하위 노트 제외, 찾�
     assert.match(notes, new RegExp(`${fn}\\(\\{folders, notes:(?:listed|placed)\\(\\)`), `${fn}는 listed()(폴더별로 놓는 곳은 거기서 저장한 글에만 있는 노트를 뺀 placed())로 읽는다`);
   }
   // WP1(2026-12-28): 저장한 글에 직접 쓴 글은 '폴더 없음'에 세지도 보이지도 않는다 — 계산 한 곳(savedOnly·isOutside·inPlace·placed).
-  assert.match(notes, /const placed = \(\) => \(query \? listed\(\) : listed\(\)\.filter\(n => !savedOnly\(n\)\)\);/);
+  // 요청 5426: 폴더별로 놓고 세는 노트를 고르는 곳은 folderNotes 하나(보드의 노트 목록·붙이기 창도 같은 placed()).
+  assert.match(notes, /const placed = \(searching = !!query\) => folderNotes\(notes, \{searching, savedOnly, parents:noteParentReady\(\)\}\);/);
+  assert.match(notes, /placed:searching => placed\(searching\)/);
   assert.match(notes, /const isOutside = n => folderOf\(n\) === null && !written\.has\(n\.id\);/);
   assert.match(notes, /const outCount = listed\(\)\.filter\(isOutside\)/);
   assert.doesNotMatch(notes, /listed\(\)\.filter\(n => folderOf\(n\) === null\)/);

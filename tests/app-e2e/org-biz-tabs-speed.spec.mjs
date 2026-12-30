@@ -36,7 +36,7 @@ for (const width of [412, 1280]) test(`${width}: 조직 관리 첫 열기 — �
   await shown(page, 'team');
   await expect(page.locator('#soOrganizationList .so-card[data-so-org]').first()).toBeVisible();
   await page.waitForLoadState('networkidle');
-  // 조직 목록 화면이 읽는 자료(목록·담당자·이름·최근 기록·연결 기록). 운영자 전용 통화·텔레그램 보조 읽기(연락 없는 조직·조직 상세가 따로 읽음)는 범위 밖.
+  // 조직 목록 화면이 읽는 자료(목록·담당자·이름·최근 기록·연결 기록). 운영자 전용 통화·텔레그램 보조 읽기(조직 상세가 따로 읽음)는 범위 밖.
   const urls = rec.stop().filter(u => /\/rest\/v1\/(app_suborganizations|app_suborganization_assignees|app_profiles|app_suborganization_updates|app_record_links)\?/.test(u));
   expect(dupes(urls), '같은 자료를 두 번 읽은 요청').toEqual([]);
   expect(errors).toEqual([]);

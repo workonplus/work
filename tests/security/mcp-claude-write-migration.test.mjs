@@ -16,7 +16,9 @@ const rollback = readFileSync(`docs/${version}_${name}.rollback.sql`, 'utf8');
 const guard = (f) => readFileSync(`docs/ops/mcp-claude-write-guard.${f}.sql`, 'utf8');
 // MCX 열기(20261212130000)의 묶음 도구(ext)는 이 1판 파일에 없다 — tests/security/mcp-claude-open-all-migration.test.mjs가 본다.
 // DB가 쓰는 속 이름(dbName, 옛 이름 web2_*)과 대조한다 — Claude에 보이는 이름은 접두사 없음(MCPNAME).
-const names = WRITE_TOOLS.filter((t) => !t.ext).map((t) => t.dbName).sort();
+// 1판에 있던 '사업 기록 더하기'는 20270116000000_no_one_line(요청 #5412)이 없앴다 — 이 파일에는 남아 있다.
+const GONE = 'web2_business_record_add';
+const names = [...WRITE_TOOLS.filter((t) => !t.ext && !t.report).map((t) => t.dbName), GONE].sort();
 const quoted = (list) => list.map((n) => `'${n}'`).join(', ');
 
 test('plan: expanded rules accept the file; every grant is to authenticated only', () => {
@@ -33,7 +35,7 @@ test('plan: expanded rules accept the file; every grant is to authenticated only
 test('edge tools = db tools: names and argument keys match; log check and gate list the same names', () => {
   const cases = [...code.matchAll(/when '(web2_[a-z_]+)' then array\[([^\]]*)\]/g)].map((m) => [m[1], m[2].match(/'([a-z_]+)'/g).map((s) => s.slice(1, -1)).sort()]);
   assert.deepEqual(cases.map((c) => c[0]).sort(), names);
-  for (const [tool, keys] of cases) assert.deepEqual(keys, Object.keys(WRITE_TOOLS.find((t) => t.dbName === tool).inputSchema.properties).filter((k) => k !== 'ledger_id').sort(), tool); // ledger_id는 MCX 열기에서 더함
+  for (const [tool, keys] of cases) if (tool !== GONE) assert.deepEqual(keys, Object.keys(WRITE_TOOLS.find((t) => t.dbName === tool).inputSchema.properties).filter((k) => k !== 'ledger_id').sort(), tool); // ledger_id는 MCX 열기에서 더함
   const inList = (text) => [...text.matchAll(/'(web2_[a-z_]+)'/g)].map((m) => m[1]);
   const logCheck = /app_mcp_write_log_tool_check check \(tool in \(([^)]*)\)\)/.exec(code)[1];
   assert.deepEqual(inList(logCheck).sort(), names);

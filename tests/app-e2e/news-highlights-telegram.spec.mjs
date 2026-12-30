@@ -72,7 +72,7 @@ for (const width of [412, 1280]) {
     await expect(mark).not.toHaveAttribute('data-journal-flash', /.*/, { timeout: 5000 });
     await back(page, width);
     await expect(page.locator('#basketView')).toBeVisible();
-    await expect(readPicked(page)).toHaveText('밑줄·메모'); // 폰 = 아래 막대 눌린 칸, PC = 왼쪽 [읽기] 아래 고른 줄(RBP1)
+    await expect(readPicked(page)).toHaveText('밑줄·댓글'); // 폰 = 아래 막대 눌린 칸, PC = 왼쪽 [읽기] 아래 고른 줄(RBP1)
     await expect(row(page, QUOTE)).toBeVisible();
     expect(errors).toEqual([]);
   });

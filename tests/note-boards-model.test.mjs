@@ -99,7 +99,7 @@ test('화면 연결: 보드 칸 줄·PC 끌어 놓기·폰 고르기·서버 저
   assert.doesNotMatch(js, />전체</); assert.doesNotMatch(js, /\bALL\b/);
   assert.match(notes, /data-nbw-none hidden>보드가 없어요\. \[\+ 새 보드\]로 만들어 보세요\.</); assert.match(notes, /box\.hidden = !named; none\.hidden = !!named \|\| boards\.loading\(\);/);
   assert.match(js, /왼쪽 노트를 끌어다 놓으세요/);
-  assert.match(js, /treeRows\(\{folders:shownFolders\(folders\(\)\), notes:shownNotes\(all\)/, 'PC 왼쪽 목록은 노트 화면의 같은 폴더 나무(잠근 폴더 가림은 feature-lock.js 판정)');
+  assert.match(js, /treeRows\(\{folders:shownFolders\(folders\(\)\), notes:shownNotes\(notes\.placed\(!!m\)\)/, 'PC 왼쪽 목록은 노트 화면의 같은 폴더 나무(잠근 폴더 가림은 feature-lock.js 판정)');
   assert.match(js, /import \* as pinLock from '\.\/feature-lock\.js'/, '보드 왼쪽 목록·고르기 창도 노트 폴더 잠금 판정 한 곳을 쓴다');
   assert.match(js, /e\.dataTransfer\.setData\(NOTE_DRAG/); assert.match(board, /scroll\.addEventListener\('drop'/);
   assert.match(js, /side\.addEventListener\('contextmenu', onContext\)/); assert.doesNotMatch(js, /LONG_MS|pointerdown', e => \{\s*const chip/); // 보드 줄 메뉴는 ⋯·우클릭 하나(꾹 누르기 메뉴 없음)

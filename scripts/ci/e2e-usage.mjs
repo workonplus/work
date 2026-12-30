@@ -90,6 +90,8 @@ export function usageState(map, changesSince) {
     knows: file => knownApp.has(file),
     knowsSpec: spec => knownSpecs.has(spec),
     specsOf: file => users.get(file) || [],
+    // 지도에 기록을 남긴 시험 파일 수(고르기가 '거의 모든 시험이 받는 파일'을 가를 때 쓴다 — e2e-select.mjs USAGE_SATURATED).
+    specTotal: map.specs.length,
   };
 }
 

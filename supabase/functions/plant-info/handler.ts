@@ -182,7 +182,11 @@ export function createPlantInfoHandler(deps: PlantInfoDeps) {
         store: false,
       }, { url: OPENAI_URL, timeoutMs: OPENAI_TIMEOUT_MS, retryDelayMs: RETRY_DELAY_MS, maxResponseBytes: OPENAI_RESPONSE_BYTES });
       const used = { input: 0, output: 0, calls: 0 };
-      const count = (r: OpenAiResult) => { if (r.ok) { used.input += r.usage.input; used.output += r.usage.output; used.calls += 1; } };
+      // 답을 못 받은 호출(시간 초과·답 읽기 실패)도 OpenAI가 썼을 수 있어 추정으로 센다(ai-assist와 같은 셈).
+      const count = (r: OpenAiResult) => {
+        if (r.ok) { used.input += r.usage.input; used.output += r.usage.output; used.calls += 1; }
+        else if (r.charged) { used.input += (PLANT_PROMPT.length + JSON.stringify(input).length) * 2; used.output += MAX_OUTPUT_TOKENS + AI_REASONING_TOKEN_HEADROOM; used.calls += 1; }
+      };
       let searched = true, result = await ask(true);
       count(result);
       // 웹 검색 도구를 못 쓰는 모델·계정이면(요청 거절, 토큰 안 씀) 도구 없이 한 번 더(모델 지식으로).

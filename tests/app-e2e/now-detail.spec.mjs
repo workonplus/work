@@ -211,13 +211,13 @@ for (const width of [412, 884, 1280]) {
     const acts = nd.locator('[data-nd-acts]');
     await expect(nd.locator('[data-nd-memo-go]')).toHaveCount(0);
     await expect(acts.locator('button')).toHaveText(['관심 없음', '저장됨 ✓']);
-    await expect(nd.locator('[data-nd-memos] [data-cm-count]')).toHaveText('메모 0');
+    await expect(nd.locator('[data-nd-memos] [data-cm-count]')).toHaveText('댓글 0');
     const actsEl = await acts.elementHandle();
     const firstChip = await acts.locator('button').first().elementHandle();
     await nd.locator('[data-nd-memos] [data-cm-text]').fill('가상 메모');
     await nd.locator('[data-nd-memos] [data-cm-save]').click();
     await expect(nd.locator('[data-nd-memos] .memo-th-row')).toContainText('가상 메모');
-    await expect(nd.locator('[data-nd-memos] [data-cm-count]')).toHaveText('메모 1');
+    await expect(nd.locator('[data-nd-memos] [data-cm-count]')).toHaveText('댓글 1');
     // 메모 수가 바뀌어도 아래 줄은 다시 그려지지 않는다(같은 칩 그대로 붙어 있음 = 흔들림 없음).
     expect(await firstChip.evaluate((el, box) => el.isConnected && el.parentElement === box, actsEl)).toBe(true);
     expect(server.memoTable.posts).toEqual([{ workspace_id: 'w', target_type: 'outside', target_id: P1, target_title: '[성명] 가상 철도 민영화 반대', body: '가상 메모' }]);

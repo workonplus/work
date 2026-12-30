@@ -31,14 +31,14 @@ export async function readMemos(rt = window.KPTURuntime) {
 export async function addMemo({target_type, target_id, target_title = null, body, quote = null, kind = null}, {legacy = false} = {}, rt = window.KPTURuntime) {
   const w = ws(rt);
   if (legacy) {
-    if (target_type !== 'note') throw new Error('메모는 준비 중이에요.');
+    if (target_type !== 'note') throw new Error('댓글은 준비 중이에요.');
     const rows = await rt.api('/rest/v1/app_note_comments?select=' + OLD_FIELDS, {method: 'POST', prefer: 'return=representation', body: {workspace_id: w, note_id: target_id, kind: kind || 'thought', quote, body}});
-    if (!Array.isArray(rows) || rows.length !== 1) throw new Error('메모를 저장하지 못했어요.');
+    if (!Array.isArray(rows) || rows.length !== 1) throw new Error('댓글을 저장하지 못했어요.');
     return fromNoteComment(rows[0]);
   }
   const rows = await rt.api('/rest/v1/app_memos?select=' + FIELDS, {method: 'POST', prefer: 'return=representation',
     body: {workspace_id: w, target_type, target_id, target_title, body, ...(quote ? {quote} : {}), ...(kind ? {kind} : {})}});
-  if (!Array.isArray(rows) || rows.length !== 1) throw new Error('메모를 저장하지 못했어요.');
+  if (!Array.isArray(rows) || rows.length !== 1) throw new Error('댓글을 저장하지 못했어요.');
   return rows[0];
 }
 
@@ -50,7 +50,7 @@ export async function updateMemo(id, body, base, rt = window.KPTURuntime) {
 export async function deleteMemo(id, {legacy = false} = {}, rt = window.KPTURuntime) {
   const table = legacy ? 'app_note_comments' : 'app_memos';
   const rows = await rt.api(`/rest/v1/${table}?id=eq.${enc(id)}&workspace_id=eq.${enc(ws(rt))}&select=id`, {method: 'DELETE', prefer: 'return=representation'});
-  if (!Array.isArray(rows) || rows.length !== 1) throw new Error('메모를 삭제하지 못했어요.');
+  if (!Array.isArray(rows) || rows.length !== 1) throw new Error('댓글을 삭제하지 못했어요.');
 }
 
 // 원문이 아직 있나(MEMO_OPEN 표의 check 표, id만 읽음 — 기존 RLS 그대로). 돌려줌 Set(있는 id). 읽지 못하면 null(모름 — 링크는 켜 둔다).

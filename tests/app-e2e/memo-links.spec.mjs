@@ -45,7 +45,7 @@ const row = (th, n) => th.locator(`[data-cm-row="${M(n)}"]`);
 for (const width of [390, 1280]) {
   test(`저장한 글 메모 속 주소가 눌리는 링크: 새 탭 속성·끝 문장부호·안전하지 않은 주소와 HTML 글자는 글자 그대로·긴 주소 칸 안 (${width})`, async ({ page }) => {
     const { errors, th } = await fixture(page, width);
-    await expect(th.locator('[data-cm-count]')).toHaveText('메모 5');
+    await expect(th.locator('[data-cm-count]')).toHaveText('댓글 5');
 
     // 1) https 주소 = 링크(새 탭·noopener noreferrer), 끝 마침표는 주소 밖.
     const a1 = row(th, 1).locator('a');
@@ -91,7 +91,7 @@ for (const width of [390, 1280]) {
 
   test(`링크 누르면 수정 칸으로 안 넘어가고 새 탭만 열림, [수정]을 누르면 칸에는 원문 그대로 (${width})`, async ({ page, context }) => {
     const { errors, th, memos } = await fixture(page, width);
-    await expect(th.locator('[data-cm-count]')).toHaveText('메모 5');
+    await expect(th.locator('[data-cm-count]')).toHaveText('댓글 5');
     // 새 탭 열림 가로채기: 실제 바깥 주소로 나가지 않게 막는다.
     await context.route(u => u.hostname === 'www.youtube.com', r => r.fulfill({ status: 200, contentType: 'text/html', body: '<title>x</title>' }));
     const a1 = row(th, 1).locator('a');
@@ -105,7 +105,7 @@ for (const width of [390, 1280]) {
 
     // [메모 수정](MTL1: 줄 메뉴 — 폰 꼬리 ⋯, PC 우클릭) → 원문 그대로(주소·끝 마침표 포함).
     if (width < 761) await row(th, 1).locator('[data-cm-more]').tap(); else await row(th, 1).click({ button: 'right', position: { x: 4, y: 8 } });
-    await page.locator('#rowMenu').getByRole('button', { name: '메모 수정' }).click();
+    await page.locator('#rowMenu').getByRole('button', { name: '댓글 수정' }).click();
     await expect(th.locator('[data-cm-edit-text]')).toHaveValue(`영상 ${YT}.`);
     await th.locator('[data-cm-edit-cancel]').click();
     expect(memos.patches).toEqual([]);
@@ -115,7 +115,7 @@ for (const width of [390, 1280]) {
 // 앱 점검 03: 원문 아래 메모 칸에서 고치는 사이 다른 기기에서 그 메모가 바뀌었으면 묻고, 아니오면 고치던 칸이 그대로다.
 for (const width of [390, 1280]) test(`메모 고치는 사이 다른 곳에서 바뀌었으면 묻고 쓴 글은 칸에 남는다 (${width})`, async ({ page }) => {
   const { errors, th, memos } = await fixture(page, width), one = memos.memos.find(m => m.id === M(2)), box = th.locator('[data-cm-edit-text]');
-  const edit = async () => { if (width < 761) await row(th, 2).locator('[data-cm-more]').tap(); else await row(th, 2).click({ button: 'right', position: { x: 4, y: 8 } }); await page.locator('#rowMenu').getByRole('button', { name: '메모 수정' }).click(); };
+  const edit = async () => { if (width < 761) await row(th, 2).locator('[data-cm-more]').tap(); else await row(th, 2).click({ button: 'right', position: { x: 4, y: 8 } }); await page.locator('#rowMenu').getByRole('button', { name: '댓글 수정' }).click(); };
   await edit(); await box.fill('내 메모'); Object.assign(one, { body: '다른 기기 메모', updated_at: '2026-12-01T01:00:00Z' });
   await th.locator('[data-cm-edit-save]').click(); await answerAsk(page, false);
   await expect(box).toHaveValue('내 메모'); expect(one.body).toBe('다른 기기 메모'); expect(memos.patches).toEqual([]);

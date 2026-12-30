@@ -89,6 +89,7 @@ test('412: 전에 적은 산은 목록에서 고른다 — 12주보다 앞선 �
   expect(await input.getAttribute('list')).toBe(await list.getAttribute('id'));
   await expect.poll(() => list.locator('option').evaluateAll(os => os.map(o => o.value))).toEqual(['모의산', '가상산', '옛가상봉']);
   await sport(panel(page), 'run').click(); await sport(panel(page), 'hike').click();
+  await page.evaluate(() => window.KPTURuntime.quiet()); // 산 이름 읽기는 칸을 그린 뒤 뒤에서 떠난다: 요청이 모두 끝난 뒤에 센다
   const reads = f.state.calls.filter(c => c.method === 'GET' && c.query.includes('sport=eq.hike'));
   expect(reads).toHaveLength(1); expect(reads[0].query).toContain('workspace_id=eq.'); expect(reads[0].query).toContain('deleted_at=is.null');
   expect(f.errors).toEqual([]);

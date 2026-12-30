@@ -53,10 +53,11 @@ export function paneRows(content, isOpen = () => false, sort = 'date', titleOf) 
     for (const f of folders) {
       const kids = paneSorted({folders: (f.children || []).filter(n => n.kind === 'folder'), files: f.files || []}, sort, titleOf);
       // UI-폴더이름펼치기(사용자 11/24 18:09): 빈 폴더도 그 자리에서 펼친다 — 펼치면 안에 '빈 폴더' 한 줄({kind:'empty'}), 들어가지 않음.
-      const hasContent = kids.folders.length + kids.files.length > 0, open = !!isOpen(f.key);
+      const hasContent = !!f.part || kids.folders.length + kids.files.length > 0, open = !!isOpen(f.key);
       out.push({kind: 'folder', node: f, depth, open, hasContent});
       if (open && !hasContent) out.push({kind: 'empty', node: f, depth: depth + 1});
-      else if (open && depth < 100) walk(kids.folders, kids.files, f, depth + 1);
+      else if (open && depth < 100) walk(kids.folders, f.part ? [] : kids.files, f, depth + 1);
+      if (open && f.part) out.push({kind: 'wait', node: f, depth: depth + 1}); // 안을 아직 다 받지 못함(library-first.mjs)
     }
     if (files.length) out.push({kind: 'files', node, depth, files});
   };
@@ -64,9 +65,9 @@ export function paneRows(content, isOpen = () => false, sort = 'date', titleOf) 
   // LIB-두칸폴더밖(S69, 사용자 11/24 16:12): 맨 위(자료실)에서는 한 칸 나무처럼 맨 위에 '폴더 밖' 줄(개수) 하나,
   // 폴더 밖 자료는 그 줄을 펼쳤을 때 그 안에만(폴더 줄 아래 섞이지 않음). 펼침은 폴더와 같은 곳(isOpen 'x:out').
   if (content.top) {
-    const n = content.node, hasContent = top.files.length > 0, open = hasContent && !!isOpen(OUT_KEY);
+    const n = content.node, hasContent = !!n?.part || top.files.length > 0, open = hasContent && !!isOpen(OUT_KEY);
     if (n) out.push({kind: 'out', node: n, depth: 0, open, hasContent});
-    if (open) out.push({kind: 'files', node: n, depth: 1, files: top.files});
+    if (open) out.push(n.part ? {kind: 'wait', node: n, depth: 1} : {kind: 'files', node: n, depth: 1, files: top.files});
     walk(top.folders, [], content.node, 0);
     return out;
   }
@@ -125,9 +126,10 @@ export function createLibraryTwo(h) {
   }
   // 펼친 빈 폴더 안 한 줄. data-lu-pane-sub(그 폴더 id) — 여기에 놓으면 그 폴더(LIB-펼친폴더안놓기 paneDropAt 그대로).
   const emptyIn = ({node, depth}) => `<div class="lu-pane-sub lu-pane-empty" data-lu-pane-sub="${h.esc(node?.id || '')}" style="--ft-depth:${depth}">${emptyHtml(FOLDER_EMPTY_TEXT)}</div>`;
+  const waitIn = ({depth}) => `<div class="lu-pane-sub lu-pane-empty" style="--ft-depth:${depth}">${waitHtml({rows: 1})}</div>`;
   // 맨 위 '폴더 밖' 줄: 한 칸 나무의 '폴더 밖' 줄과 같은 모양·같은 표시(data-lu-nav="x:out" — 놓으면 폴더 밖으로, library-folders.js dropFor).
   function outRow({node: n, open, hasContent}) {
-    return ftFolderRowHtml({name: n.label, count: n.count, countLabel: `${n.count}건`, depth: 0, open, hasContent, tree: true, icon: h.outIcon?.() ?? null, className: 'lu-pane-folder lu-pane-out', mainAttrs: {'data-lu-nav': OUT_KEY, 'data-lu-prow': OUT_KEY}});
+    return ftFolderRowHtml({name: n.label, count: n.part ? '' : n.count, countLabel: n.part ? '' : `${n.count}건`, depth: 0, open, hasContent, tree: true, icon: h.outIcon?.() ?? null, className: 'lu-pane-folder lu-pane-out', mainAttrs: {'data-lu-nav': OUT_KEY, 'data-lu-prow': OUT_KEY}});
   }
   function filesHtml({node, depth, files}) {
     // LIB-사진숨김(S60-10): 사진은 줄에서 빼고 끝에 '사진 n' 하나(한 칸 목록과 같은 h.isPhoto·h.photoTail).
@@ -152,7 +154,7 @@ export function createLibraryTwo(h) {
     const up = id ? `<button type="button" class="icon-btn fp-up lu-pane-up" data-lu-pane-up aria-label="${side} 칸 위 폴더로" title="위 폴더로 (Backspace)">‹</button>` : '';
     const sort = `<select class="lu-pane-sort" data-lu-pane-sort aria-label="${side} 칸 정렬">${SORTS.map(([v, l]) => `<option value="${v}"${v === sorts[i] ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
     const node = c.node || {key: id ? 'f:' + id : OUT_KEY};
-    const rows = paneRows({...c, node}, paneOpen(i), sorts[i]).map(r => (r.kind === 'folder' ? folderRow(r) : r.kind === 'out' ? outRow(r) : r.kind === 'empty' ? emptyIn(r) : filesHtml(r))).join('');
+    const rows = paneRows({...c, node}, paneOpen(i), sorts[i]).map(r => (r.kind === 'folder' ? folderRow(r) : r.kind === 'out' ? outRow(r) : r.kind === 'empty' ? emptyIn(r) : r.kind === 'wait' ? waitIn(r) : filesHtml(r))).join('');
     return `<section class="lu-pane" data-lu-pane-i="${i}" data-lu-pane-folder="${h.esc(id || '')}" aria-label="${side} 칸">`
       + `<div class="lu-pane-head">${up}<nav class="lu-pane-path" aria-label="${side} 칸 위치">${steps}</nav>${h.sortBtn?.(id) || ''}${sort}</div>`
       + `<div class="lu-pane-list" role="list">${rows || (h.ready() ? (c.found && id ? emptyUpHtml(emptyHtml(FOLDER_EMPTY_TEXT)) : emptyHtml(c.found ? FOLDER_EMPTY_TEXT : '없음')) : waitHtml({rows: 3}))}${!id && h.ready() ? h.trashRow?.() || '' : ''}</div></section>`; // 맨 위 자리 맨 아래에 '휴지통 N'(TRASH-자료실자료 ③)

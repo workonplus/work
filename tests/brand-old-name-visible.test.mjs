@@ -57,20 +57,20 @@ test('mcp-read 사용자 안내 글에는 옛 이름 Web2가 없다(DB 속 이�
   const lines = read('supabase/functions/mcp-read/core.mjs').split('\n').filter(l => !l.trim().startsWith('//'));
   const bad = lines.filter(l => /Web2/.test(l));
   assert.deepEqual(bad, []);
-  assert.match(read('supabase/functions/mcp-read/core.mjs'), /resource_name: 'WORK ON\+',/); // MCPNAME: 쓰기도 하므로 '읽기'를 뺌
+  assert.match(read('supabase/functions/mcp-read/core.mjs'), /resource_name: APP_NAME,/); // MCPNAME: 쓰기도 하므로 '읽기'를 뺌
 });
 
-test('물어보기 준비 안 됨 안내는 WORK ON+ 이름을 쓴다', () => {
+test('물어보기 준비 안 됨 안내는 지금 이름(복둥닷컴)을 쓴다', () => {
   const s = read('supabase/functions/ai-assist/handler.ts');
-  assert.match(s, /ask_not_ready: "WORK ON\+에 물어보기/);
+  assert.match(s, /ask_not_ready: `\$\{APP_NAME\}에 물어보기/);
   assert.doesNotMatch(s, /노동조합\+에 물어보기/);
-  assert.match(read('supabase/functions/ai-assist/web2-ask.ts'), /개인 업무 시스템\(WORK ON\+\)/);
+  assert.match(read('supabase/functions/ai-assist/web2-ask.ts'), /개인 업무 시스템\(\$\{APP_NAME\}\)/);
 });
 
-test('드라이브에 만드는 읽기용 사본 안내 문장은 WORK ON+ 이름을 쓴다', () => {
-  assert.match(read('supabase/functions/drive-summary/core.mjs'), /이 문서는 WORK ON\+가 자동으로 만드는 읽기용 사본입니다\..*원본은 WORK ON\+입니다\./);
-  assert.match(read('supabase/functions/drive-summary/ledger-export.mjs'), /이 문서는 WORK ON\+가 자동으로 만드는 원장 읽기용 사본입니다\./);
-  assert.match(read('supabase/functions/drive-summary/basket.mjs'), /\(내용은 WORK ON\+에서 확인\)/);
+test('드라이브에 만드는 읽기용 사본 안내 문장은 지금 이름(복둥닷컴)을 쓴다', () => {
+  assert.match(read('supabase/functions/drive-summary/core.mjs'), /이 문서는 \$\{APP_NAME\}이 자동으로 만드는 읽기용 사본입니다\..*원본은 \$\{APP_NAME\}입니다\./);
+  assert.match(read('supabase/functions/drive-summary/ledger-export.mjs'), /이 문서는 \$\{APP_NAME\}이 자동으로 만드는 원장 읽기용 사본입니다\./);
+  assert.match(read('supabase/functions/drive-summary/basket.mjs'), /\(내용은 \$\{APP_NAME\}에서 확인\)/);
 });
 
 // 요청 #3644 ③: 누구나 보는 서버 안내·오류 글에 노조 색 낱말을 쓰지 않는다(사람마다 고친 이름은 서버 글에 닿지 않으므로 중립 낱말).
@@ -97,6 +97,20 @@ test('로그인 돌아가기 화면·공개 페이지·폰 앱 글자에는 옛 
   }
   assert.deepEqual(bad, []);
   assert.match(read('app/native-callback.html'), /<title>복둥닷컴 로그인<\/title>/);
+});
+
+test('폰 앱의 보이는 이름(라벨·위젯·공유 창·릴리스 제목)은 복둥닷컴이고 옛 이름이 없다', () => {
+  const old = /웹\s?2|(?<![A-Za-z_])Web\s?2|노조\+|노동조합\+|WORK\s?ON/;
+  const shown = read('android-app/app/src/main/AndroidManifest.xml').replace(/<!--[\s\S]*?-->/g, '').match(/android:label="[^"]*"/g);
+  assert.ok(shown.length >= 9 && shown.some(t => t.includes('복둥닷컴')));
+  assert.deepEqual(shown.filter(t => old.test(t)), []);
+  const res = files('android-app/app/src/main/res', /\.xml$/).filter(p => old.test(read(p).replace(/<!--[\s\S]*?-->/g, '')));
+  assert.deepEqual(res, []);
+  // 코드 글자는 이미 폰에 있는 옛 폴더를 알아보는 값만 남는다(웹과 약속한 기본 경로 포함).
+  const kept = {'AppFolderRules.kt': /^"(?:노조\+|WORK ON\+)"$/, 'PhoneAppTrash.kt': /^"\.WORK ON\+ 휴지통"$/, 'PhotoEditRules.kt': /^"(?:Pictures|Movies)\/노조\+\/"$/};
+  const bad = files('android-app/app/src/main/java', /\.kt$/).flatMap(p => literals(read(p)).filter(t => old.test(t) && !kept[p.split('/').at(-1)]?.test(t)).map(t => `${p}: ${t}`));
+  assert.deepEqual(bad, []);
+  assert.match(read('.github/workflows/phone-app-release.yml'), /TITLE="복둥닷컴 폰 앱 \$VERSION"/);
 });
 
 test('폰 앱 뒤에서 올리기 알림은 노조 색 낱말(사업 보고) 없이 쓴다', () => {

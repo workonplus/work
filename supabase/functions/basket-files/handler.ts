@@ -5,6 +5,7 @@ import {createOcrHandler, NOTE_FILES_FOLDER} from "./ocr.ts";
 import { attachmentFolder, validateFiles } from "./attach-common.ts";
 import { createMcpAttachHandler } from "./mcp-attach.ts";
 import type { McpAttachEnv } from "./mcp-attach.ts";
+import { createMcpPhotoHandler } from "./mcp-photo.ts";
 import { createNoteDeleteHandler } from "./note-delete.ts";
 import { createPhotoHandler } from "./photo.ts";
 import { createPhotoPruneHandler } from "./photo-prune.ts";
@@ -80,6 +81,7 @@ export function createBasketHandler(
   const photo = createPhotoHandler(admin, { ...options, log });
   const photoPrune = createPhotoPruneHandler(admin, { ...options, log });
   const mcpAttach = createMcpAttachHandler(admin, { fetch: options.fetch, log, env: options.env });
+  const mcpPhoto = createMcpPhotoHandler(admin, { log });
   return async (req: Request): Promise<Response> => {
     if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
     let token = "";
@@ -93,6 +95,8 @@ export function createBasketHandler(
       // MCP-Claude쓰기 ③: the only path that takes a delegated (Claude) key. It does its own checks (delegated key only →
       // Auth userinfo → DB gate with the same key) before any service-key or Drive request; every other action below still refuses it.
       if (new URL(req.url).searchParams.get("action") === "mcp-attach") return await mcpAttach(req);
+      // Photo file from the owner's own PC bot: no login key here, only a single-use upload ticket the DB gate issued (mcp-photo.ts).
+      if (new URL(req.url).searchParams.get("action") === "mcp-photo") return await mcpPhoto(req);
       // Same Web2 authentication path as library-files: JWT verified by Supabase Auth, not decoded locally.
       const match = (req.headers.get("Authorization") || "").match(
         /^Bearer\s+(\S+)$/i,

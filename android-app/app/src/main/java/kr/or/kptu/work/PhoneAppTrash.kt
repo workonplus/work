@@ -8,7 +8,9 @@ import java.nio.file.Files
  * PHONE-폴더휴지통(사용자 결정 2026-11-30 "폴더째로 휴지통에 넣고 폴더째로 복구" → 추천안 "ㄱ"): [파일] › 이 폰 폴더 [삭제] = 폴더째 앱 휴지통.
  * 안드로이드 휴지통은 파일만 그 폴더 안에 숨겨(.trashed-…) 폴더가 30일 남는다. 그래서 폴더는 앱 전용 휴지통 폴더로 '이름 바꾸기 한 번'(renameTo)으로 옮긴다.
  *
- * - 자리: 내부 저장소 뿌리의 숨은 폴더 하나 [DIR_NAME](이름은 서버 _shared/brand-folders.mjs photo_trash.now와 같은 규칙 '.WORK ON+ 휴지통').
+ * - 자리: 내부 저장소 뿌리의 숨은 폴더 하나 [DIR_NAME](이름은 서버 _shared/brand-folders.mjs photo_trash.now와 같은 규칙 '.복둥닷컴 휴지통').
+ *   요청 #5424: 0.5.72까지 만든 '.WORK ON+ 휴지통'([OLD_DIR_NAMES])이 있으면 그 폴더가 같은 휴지통이다([home]). 휴지통에 넣을 때([ensure]) 폴더 이름만
+ *   새 이름으로 한 번 바꿔 보고(renameTo 한 번 — 칸·안 파일은 그대로), 안 되면 옛 이름 폴더를 그대로 쓴다. 휴지통을 하나 더 만들지 않는다.
  *   점으로 시작해 다리 목록·경로에서 막히고(PhoneFilesRules.segments), '.nomedia'로 갤러리·미디어 색인에서 빠진다.
  * - 칸 하나 = <id>/ (id = 지운 시각 ms 13자리 + '-' + 무작위 16진 8자리). 그 안에 옮긴 폴더(원래 이름 그대로)와 기록 '.where'(원래 자리·이름·지운 시각·개수).
  *   기록은 휴지통 칸 안에 함께 있어 실제 휴지통과 어긋나지 않는다: 목록은 늘 실제 칸을 읽고, 기록이 없거나 깨졌으면 칸에서 다시 센다(원래 자리 모름 = 맨 위).
@@ -18,7 +20,9 @@ import java.nio.file.Files
  * - 안드로이드 API 없이 java.io만 써 JVM 시험으로 고정한다(PhoneAppTrashTest). 색인 다시 맞추기는 PhoneFilesWrite가 한다.
  */
 object PhoneAppTrash {
-    const val DIR_NAME = ".WORK ON+ 휴지통"
+    const val DIR_NAME = ".복둥닷컴 휴지통"
+    /** 예전 판이 만든 휴지통 폴더 이름. 이미 있으면 같은 휴지통으로 쓴다. */
+    val OLD_DIR_NAMES: List<String> = listOf(".WORK ON+ 휴지통")
     const val INFO = ".where"
     const val NOMEDIA = ".nomedia"
     const val KEEP_DAYS = 30
@@ -35,12 +39,22 @@ object PhoneAppTrash {
     /** 휴지통 한 칸. from = 원래 부모 폴더(뿌리 기준 상대 경로, 빈 글 = 맨 위), count = 안 파일 수. */
     data class Item(val id: String, val name: String, val from: String, val at: Long, val count: Int)
 
-    fun home(root: File): File = File(root.canonicalFile, DIR_NAME)
+    /** 휴지통 폴더: 옛 이름 폴더가 이미 있으면 그것(안의 칸이 이어진다), 없으면 지금 이름. */
+    fun home(root: File): File {
+        val base = root.canonicalFile
+        return OLD_DIR_NAMES.map { File(base, it) }.firstOrNull { it.isDirectory } ?: File(base, DIR_NAME)
+    }
 
     /** 휴지통 폴더와 '.nomedia'를 만든다(이미 있으면 그대로). */
     fun ensure(root: File): File {
-        val h = home(root)
+        var h = home(root)
         if (Files.isSymbolicLink(h.toPath())) throw Failed("blocked")
+        // 옛 이름 폴더면 이름만 지금 이름으로(같은 자리 renameTo 한 번). 지금 이름이 이미 있거나 실패하면 옛 폴더를 그대로 쓴다.
+        if (h.name != DIR_NAME) {
+            val now = File(h.parentFile, DIR_NAME)
+            val renamed = try { !now.exists() && !Files.isSymbolicLink(now.toPath()) && h.renameTo(now) } catch (_: Exception) { false }
+            if (renamed) h = now
+        }
         if (!h.isDirectory && !h.mkdirs()) throw Failed("write")
         val n = File(h, NOMEDIA)
         if (!n.exists()) try { n.createNewFile() } catch (_: Exception) { throw Failed("write") }
