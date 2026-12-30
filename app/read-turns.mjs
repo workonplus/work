@@ -91,6 +91,7 @@ export function makeTurns({send, quiet, keyOf, epoch, RuntimeError}, {front = nu
     // 지금 누른(보이는) 화면.
     front(view) { frontView = view || null; touched = true; pumpAll(); settle(); },
     frontNow: () => frontView, // 지금 누른(보이는) 화면 — 화면 프로그램이 사람이 누른 것인지 안다
+    openingNow: openingAhead,
     // 미리 열기가 화면 하나를 여는 동안(view) 나간 읽기는 그 화면의 뒷줄이다. 그 사이 사람이 누르거나 치면(touch) 그 뒤 읽기는 다시 지금 화면 것으로 본다.
     ahead(view) { aheadView = opening = view || null; touched = false; },
     touch() { touched = true; },

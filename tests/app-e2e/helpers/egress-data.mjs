@@ -16,7 +16,7 @@ export function heavyTables(ws, user) {
   const back = sinceTuesday();
   const base = budgetTables(ws, user), today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10), org = orgReadTables({ws, user, today});
   const {app_documents: _d, app_record_links: _r, app_meetings: _m, ...people} = org;
-  const doc = i => ({...base.app_documents[i % base.app_documents.length], id: uid('d', i), title: `가상 자료 ${i + 1}`, file_name: `가상 자료 ${i + 1}.pdf`, file_id: `fake${i}`, created_at: new Date(Date.parse(base.app_documents[i % base.app_documents.length].created_at) - back).toISOString(), project_id: i % 5 ? null : uid('8', i % 14), meeting_id: i % 9 ? null : uid('7', i % 300)});
+  const doc = i => ({...base.app_documents[i % base.app_documents.length], id: uid('d', i), title: `가상 자료 ${i + 1}`, file_name: `가상 자료 ${i + 1}.pdf`, file_id: `fake${i}`, category: i % 7 === 5 ? '회의자료' : '정책자료', created_at: new Date(Date.parse(base.app_documents[i % base.app_documents.length].created_at) - back).toISOString(), project_id: i % 5 ? null : uid('8', i % 14), meeting_id: i % 9 ? null : uid('7', i % 300)});
   return {...base, ...people,
     app_documents: Array.from({length: HEAVY.documents}, (_, i) => doc(i)),
     app_library_folder_items: Array.from({length: HEAVY.documents}, (_, i) => ({...base.app_library_folder_items[0], document_id: uid('d', i), folder_id: uid('e', i % 40)})),
@@ -24,9 +24,23 @@ export function heavyTables(ws, user) {
     app_call_personal: org.app_call_personal.map((r, i) => ({...r, summary: say(160, i), points: [say(50, i)]})),
   };
 }
+// 업무 자료 첫 몫(app/library-first.mjs firstPath)의 답: 자료마다 폴더 연결을 함께 준다. PostgREST처럼 묶어 읽은 표의 is.null은 '연결이 없는 줄만'이다. 그 물음이 아니면 undefined.
+export const isFirst = url => url.pathname === '/rest/v1/app_documents' && /app_library_folder_items\(/.test(decodeURIComponent(url.search));
+export function firstRows(url, tables) {
+  if (!isFirst(url)) return undefined;
+  const map = tables.linked ||= new Map(tables.app_library_folder_items.map(x => [x.document_id, x])), q = new URL(url.href), none = q.searchParams.get('app_library_folder_items') === 'is.null';
+  q.searchParams.delete('app_library_folder_items');
+  const cols = q.searchParams.get('select').split(',').filter(c => !c.includes('(')); q.searchParams.set('select', '*');
+  return restRows({app_documents: none ? tables.app_documents.filter(d => !map.has(d.id)) : tables.app_documents}, q.href)
+    .map(d => ({...Object.fromEntries(cols.map(c => [c, d[c] ?? null])), app_library_folder_items: map.has(d.id) ? {folder_id: map.get(d.id).folder_id} : null}));
+}
+// 업무 자료를 폴더로 묶어 보는 사람(나머지는 처음 값).
+const PROFILE = {custom_words: null, view_prefs: null, library_view: {group_by: 'folder'}, document_categories: null, library_receive_folder: null, weekly_folder: null, weekly_team_folder: null};
 // installSpeedServer에 넘길 것. 목록 판(…_mark)이 든 읽기와 여기 없는 표는 그 서버의 답을 쓰고, 나머지 표 읽기는 주소의 조건을 그대로 지켜 답한다.
 export const heavyServer = {real: true, marks: true, realFor: heavyTables, features: HEAVY_FEATURES, answers: {'/rest/v1/rpc/app_lock_read': LOCK},
   answer: (url, body, method, tables) => {
+    if (method === 'GET' && url.pathname === '/rest/v1/app_profiles') { const cols = (url.searchParams.get('select') || '').split(','); if (cols.every(c => c in PROFILE)) return [Object.fromEntries(cols.map(c => [c, PROFILE[c]]))]; }
+    const first = method === 'GET' ? firstRows(url, tables) : undefined; if (first) return first;
     if (method !== 'GET' || !url.pathname.startsWith('/rest/v1/app_') || /_mark\b/.test(url.search) || /^\/rest\/v1\/app_(profiles|workspaces|workspace_members)$/.test(url.pathname)) return undefined;
     return restRows(tables, url.href);
   }};

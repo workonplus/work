@@ -3,7 +3,8 @@
 // - 덜 온 것을 전부로 보이지 않는다: 폴더 옆 개수는 비워 두고, 펼친 폴더 안은 '불러오는 중' 줄이다. 찾기·거르기는 다 올 때까지 기다림을 보인다.
 //   고르기·끌기·이름 바꾸기·메뉴는 다 온 뒤에 된다(holdPresses — 그 사이 누른 것은 버리지 않고 다 오면 그 자리에 다시 누른다).
 // - 줄 자리는 다 온 뒤와 같다: 폴더 목록은 처음부터 전부이고, 폴더 밖 줄이 있는지·최근 줄이 무엇인지 확실할 때만 먼저 그린다. 확실하지 않으면(null) 전처럼 다 받은 뒤 한 번에 그린다.
-// - 화면을 켤 때 미리 받지 않는다. 미리 열기(open-ahead.mjs)·다른 화면이 업무 자료의 기능만 쓰려고 부를 때는 이 읽기를 보내지 않는다.
+// - 미리 열기(open-ahead.mjs)도 이 몫만 받아 숨은 칸에 그려 둔다(요청 4954): 처음 누르면 그 그림이 바로 보이고, 전체 목록은 그때부터 받는다(waitForNeed) — 업무 자료를 열지 않은 켜기는 전체를 받지 않는다.
+//   다른 화면이 업무 자료의 기능만 쓰려고 부를 때는 이 읽기를 보내지 않는다(전처럼 전체).
 // DOM은 holdPresses만 쓴다(나머지는 node --test로 시험).
 import {DOCUMENT_LIST_FIELDS, DOCUMENT_ORDER} from './report-list-read.js';
 import {groupReportPhotos} from './report-photos-model.mjs';
@@ -30,6 +31,12 @@ export const readFirstDocs = (api, ws) => Promise.all(['loose', 'recent'].map(ki
 export const stubMeetings = docs => new Map([...groupReportPhotos((docs || []).filter(d => d?.meeting_id && d.file_id)).keys()].map(id => [id, {id}]));
 /** 나무의 폴더·'폴더 밖' 마디에 '안을 아직 다 모름'을 적는다(개수 빈칸·펼치면 기다림 줄 — library-tree.js·library-two-pane.js가 읽는다). */
 export function markPart(tree) { for (const n of tree) { n.part = true; markPart(n.children); } return tree; }
+
+/** 전체 목록을 필요할 때까지 미루는 문. wait() = now()가 불릴 때 풀리는 약속. 미루는 중이 아니면 now()는 아무것도 하지 않는다. */
+export function waitForNeed() {
+  let go = null;
+  return {wait: () => new Promise(done => { go = done; }), now: () => { const run = go; go = null; run?.(); }};
+}
 
 // ---- 다 올 때까지 누름 맡아 두기 ----
 const AREA = '#libraryView,#libraryGroupBy,#libraryCategoryPick';
