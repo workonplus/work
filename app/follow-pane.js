@@ -62,15 +62,16 @@ function paint(el, at) {
   const v = `${followMax({ view: window.innerHeight - below, top, rectTop })}px`;
   if (el.style.getPropertyValue('--follow-max') !== v) el.style.setProperty('--follow-max', v);
   // SPL1: 칸 아래 여유(--follow-room = 칸이 붙는 자리까지 남은 거리). 두 칸이 모두 붙은 칸이면 문서 길이를 늘려 주던 긴 목록이 없어,
-  // 두 칸 위 내용이 길 때 문서가 칸을 붙는 자리까지 올릴 만큼 내려가지 못했다. 칸 높이 + 여유 = 붙었을 때 높이라 문서 길이는 그대로 유지된다.
-  const r = `${roomBelow({ view: window.innerHeight - below, top, rectTop })}px`;
+  // 두 칸 위 내용이 길 때 문서가 칸을 붙는 자리까지 올릴 만큼 내려가지 못했다. 최소 높이가 없는 칸(폴드)은 내용 높이(own)까지만.
+  const own = at.bottom ? el.scrollHeight + el.offsetHeight - el.clientHeight : Infinity;
+  const r = `${roomBelow({ view: window.innerHeight - below, top, rectTop, own })}px`;
   if (el.style.getPropertyValue('--follow-room') !== r) el.style.setProperty('--follow-room', r);
   return top;
 }
-/** 순수 계산(tests/follow-pane-math.test.mjs): 칸이 붙는 자리(top)보다 아래(rectTop)에 있을 때 칸 아래에 둘 여유(px, 0 이상).
- *  칸 높이 + 여유 = 붙었을 때 높이(늘 같음) — 칸이 최소 높이(160)에 걸려도 문서가 붙는 자리를 넘어 내려가지 않는다. */
-export function roomBelow({ view, top, rectTop }) {
-  return Math.max(0, followMax({ view, top, rectTop: top }) - followMax({ view, top, rectTop }));
+/** 순수 계산(tests/follow-pane-math.test.mjs): 칸이 붙는 자리(top)보다 아래(rectTop)에 있을 때 칸 아래에 둘 여유(px). 칸 높이 + 여유는 늘 같다
+ *  (최소 높이 160에 걸려도). own = 늘 꽉 차지는 않는 칸의 내용 높이 — 그보다 여유를 더 주면 내릴수록 문서가 짧아져 화면이 끝없이 떨린다. */
+export function roomBelow({ view, top, rectTop, own = Infinity }) {
+  return Math.max(0, Math.min(own, followMax({ view, top, rectTop: top })) - Math.min(own, followMax({ view, top, rectTop })));
 }
 /** 순수 계산(tests/follow-pane-math.test.mjs): 윗선 맞춤 — 칸을 틀 위끝(boxTop)에서 왼쪽 머리 줄 아래 끝(underBottom)까지 내릴 거리(px, 0 이상). */
 export function underOffset({ underBottom, boxTop }) {

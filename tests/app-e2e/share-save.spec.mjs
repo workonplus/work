@@ -7,6 +7,8 @@ import {openShareApp, shareIn, pressBack, viewNow, notice, listOf, ANDROID, ID, 
 test.use({userAgent: ANDROID, viewport: {width: 412, height: 915}, hasTouch: true});
 const row = (page, id) => page.locator(`#readingView [data-rd-pick="${id}"]`);
 const first = page => page.locator('#readingView [data-rd-pick]').first();
+// 저장한 글 화면 묶음을 미리 받아 둔다(앱도 쉬는 틈에 받는다): 화면 파일 수십 개를 받는 시간이 '줄이 보이나'를 기다리는 시간에 섞이지 않게.
+const opened = page => page.evaluate(() => window.KPTUViewLoader.load('reading').then(() => true));
 const ready = page => expect.poll(() => page.evaluate(() => typeof window.KPTUShareIntake?.arrive)).toBe('function');
 
 test.describe('앱이 꺼져 있었음(새로 열림)', () => {
@@ -186,6 +188,7 @@ test.describe('앱이 뒤에 켜져 있었음', () => {
 test('이미 있는 글: 한 줄 그대로, 그 줄을 밝힌다', async ({page}) => {
   const {s, errors} = await openShareApp(page);
   await ready(page);
+  await opened(page);
   await shareIn(page, listOf('reading', {text: 'http://news.example.org/old?utm_medium=app#c'}));
   await expect(notice(page)).toContainText('이미 저장한 글에 있어요');
   await expect(row(page, OLD)).toHaveAttribute('data-journal-flash', '');
@@ -283,11 +286,42 @@ test.describe('인터넷이 끊겨 화면 조각을 못 받음', () => {
   test('저장 요청이 끊기면 알림을 오래 두고, 다시 연결되면 한 번만 넣는다', async ({page}) => {
     const {s} = await openShareApp(page, {failAdd: 1});
     await ready(page);
+    await opened(page);
     await shareIn(page, listOf('reading'));
     await expect(notice(page)).toContainText('저장한 글에 넣지 못했어요');
     await page.evaluate(() => { window.dispatchEvent(new Event('online')); window.dispatchEvent(new Event('online')); });
     await expect(row(page, NEW)).toBeVisible();
     expect(s.adds).toHaveLength(2);
     expect(s.rows).toHaveLength(2);
+  });
+  // 흔들림(12/27·12/28 합치기 줄): 먼저 떠난 읽기가 목록은 받고 뒤따르는 휴지통 수를 기다리는 사이 글이 들어가면, 그 옛 읽기가 늦게 끝나며 새 목록을 덮어 방금 넣은 줄이 사라졌다.
+  test('먼저 떠난 읽기가 늦게 끝나도 방금 넣은 줄이 사라지지 않는다', async ({page}) => {
+    let release, held, hold = false;
+    const late = new Promise(done => { release = done; }), arrived = new Promise(done => { held = done; });
+    const {errors} = await openShareApp(page, {before: p => p.route(SB + '/rest/v1/rpc/app_trash_list**', async route => {
+      if (!hold || route.request().postDataJSON()?.p_kind !== 'reading') return route.fallback();
+      hold = false; held(); await late;
+      return route.fallback();
+    })});
+    await ready(page);
+    await opened(page);
+    await page.evaluate(() => { window.KPTURouter.go('reading', {source: 'delegated'}); });
+    await expect(row(page, OLD)).toBeVisible();
+    await page.evaluate(() => window.KPTURuntime.quiet());
+    const listed = page.waitForResponse(r => r.request().method() === 'GET' && /app_reading_items\?/.test(r.url()));
+    hold = true; await page.evaluate(() => { void window.KPTUReading.refresh(); });
+    await arrived; await (await listed).finished(); // 이 읽기는 새 글이 없는 목록을 받고 멈춰 있다
+    await shareIn(page, listOf('reading'));
+    await expect(row(page, NEW)).toBeVisible();
+    // 원문을 받은 뒤의 새 읽기가 곧 다시 살려 놓으므로, 끝 모양만 보지 않고 한 번이라도 빠졌는지 본다.
+    await page.evaluate(id => {
+      window.__lost = false;
+      new MutationObserver(() => { if (!document.querySelector(`#readingView [data-rd-pick="${id}"]`)) window.__lost = true; }).observe(document.querySelector('#readingView'), {childList: true, subtree: true});
+    }, NEW);
+    release();
+    await page.evaluate(() => window.KPTURuntime.quiet());
+    await expect(row(page, NEW)).toBeVisible();
+    expect(await page.evaluate(() => window.__lost)).toBe(false);
+    expect(errors).toEqual([]);
   });
 });

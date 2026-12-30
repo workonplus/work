@@ -323,7 +323,7 @@
 
 | 무엇 | 바꾼 것 | 까닭 |
 | --- | --- | --- |
-| DB 두 파일 | 장소 이름 표 `20270125000000_photo_place_names`와 보기 값 `20270125001000_profile_view_prefs_photo_place`(`view_prefs.photo_view.cal`)를 나눔 | 화면 기억 검사는 `profile_view_prefs*` 이름으로 줄을 세워 앞 판을 확인하므로, 다른 이름에 섞으면 다음 단계가 덮어쓰는 것을 못 막는다 |
+| DB 두 파일 | 장소 이름 표 `20270125000000_photo_place_names`와 보기 값 `20270127000000_profile_view_prefs_photo_place`(`view_prefs.photo_view.cal`)를 나눔 | 화면 기억 검사는 `profile_view_prefs*` 이름으로 줄을 세워 앞 판을 확인하므로, 다른 이름에 섞으면 다음 단계가 덮어쓰는 것을 못 막는다 |
 | 원드라이브 위치 읽기 | DB 함수 `app_photo_place_points`(주인 + full_app, 켠 폴더만, 5,000장씩) | 지금은 달마다 한 번씩만 읽을 수 있어 지도 한 장에 수십 번 물어야 했다. 표 권한은 그대로 닫혀 있다 |
 | 하루 셈 | 새 표 `app_photo_place_usage`가 묻기 **전에** 센다 | 화면·창 여럿이 함께 물어도 200칸을 넘지 않게 |
 | 역지오코딩 | v4(`geocode.googleapis.com/v4/geocode/location/…`), 열쇠는 머리글로 | 주소에 열쇠가 남지 않고, 구글이 v3에서 옮기라고 안내한다. 콘솔에서 켜는 것은 그대로 'Geocoding API' |

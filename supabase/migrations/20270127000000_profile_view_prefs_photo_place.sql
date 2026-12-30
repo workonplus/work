@@ -1,25 +1,49 @@
 begin;
--- 20270125001000_profile_view_prefs_photo_place의 짝 되돌리기. 화면 기억 검사를 20270109000000 profile_view_prefs_app_icon 모양(photo_view.cal 없음)으로 되돌리고 이번 기록 1행만 지운다.
--- 달력 보기(photo_view.cal)를 저장한 프로필이 하나라도 있으면 멈춘다
---   (값을 지우거나 고쳐서 통과시키지 않는다 — 사용자 화면 기억을 고쳐 쓰지 않는다. 사전 확인의 'photo calendar view saved' 개수로 미리 본다).
+-- 사진 [달력] '날짜 | 장소' 바꾸기(이슈 #5455, 설계 docs/design/photo-more-features.md 4절 P6a): 고른 보기를 내 프로필 화면 기억(view_prefs.photo_view.cal = 'day' | 'place')에 둔다(기기 저장 없음).
+-- 바뀌는 것: 화면 기억 검사(app_profiles_view_prefs_check)의 photo_view에 열쇠 cal 하나와 그 허용 값 둘만 더한다. 허용 값 넓히기만.
+--   다른 칸 규칙·전체 한도 16000바이트는 20270126000000 profile_view_prefs_voice_family 판 그대로(지우고 같은 이름으로 다시 만듦). 기존 행은 고쳐 쓰지 않는다.
+-- 권한: grant·revoke·정책·RLS·함수·트리거·새 열·외래 키 변경 없음. 프로필 정책은 task12a 두 개 그대로(내 행만).
+-- 적용은 커맨드센터가 docs/ops-db-workflow.md "승인 한 번 흐름"으로만 한다(이 브랜치는 적용 직전 정지).
+-- 앞 단계: 20270126000000_profile_view_prefs_voice_family 기록이 있어야 한다(없으면 멈춘다). 그 뒤 다른 화면 기억 단계가 먼저 들어가면 사전 확인에서 멈추므로 그 판 위로 다시 줄 세운다.
+-- 장소 이름 표(20270125000000_photo_place_names)와는 따로다. 어느 것을 먼저 적용해도 된다.
+-- 짝: docs/20270127000000_profile_view_prefs_photo_place.{precheck,snapshot,postcheck,rollback}.sql, .summary.md
 set local lock_timeout = '5s';
 set local statement_timeout = '60s';
 lock table public.app_profiles in access exclusive mode;
+
 do $$
 begin
-  if (select count(*) from supabase_migrations.schema_migrations
-      where version = '20270125001000' and name = 'profile_view_prefs_photo_place') <> 1 then
-    raise exception 'PROFILE_VIEW_PREFS_PHOTO_PLACE_ROLLBACK_BLOCKED: migration record differs';
-  end if;
-  if exists (select 1 from public.app_profiles where view_prefs -> 'photo_view' ? 'cal') then
-    raise exception 'PROFILE_VIEW_PREFS_PHOTO_PLACE_ROLLBACK_BLOCKED: photo calendar view saved; decide it first';
+  if exists (select 1 from supabase_migrations.schema_migrations where version = '20270127000000')
+     or (select count(*) from supabase_migrations.schema_migrations
+         where version = '20270126000000' and name = 'profile_view_prefs_voice_family') <> 1
+     or exists (select 1 from supabase_migrations.schema_migrations where version > '20270126000000' and name like 'profile_view_prefs%')
+     or (select count(*) from pg_constraint where conrelid = 'public.app_profiles'::regclass and conname = 'app_profiles_view_prefs_check'
+         and contype = 'c' and convalidated) <> 1
+     or (select count(*) from information_schema.check_constraints
+         where constraint_schema = 'public' and constraint_name = 'app_profiles_view_prefs_check'
+           and check_clause ~ 'upcoming_done' and check_clause ~ '<= 16000' and check_clause ~ '"plants"' and check_clause ~ '"wardrobe"'
+           and check_clause ~ 'forget_seen' and check_clause ~ 'day_plan' and check_clause ~ '''alike''' and check_clause ~ 'app_icon'
+           and check_clause ~ '''note''::text, ''family''::text, ''work''::text' and check_clause !~ '"cal"') <> 1
+     or (select count(*) from pg_attribute
+         where attrelid = 'public.app_profiles'::regclass and not attisdropped and attname = 'view_prefs') <> 1
+     or exists (select 1 from pg_class where oid = 'public.app_profiles'::regclass and not relrowsecurity)
+     or exists (select 1 from pg_class where oid = 'public.app_profiles'::regclass and relacl::text ~ '(^|[{,])(anon)?=')
+     or (select count(*) from pg_policy where polrelid = 'public.app_profiles'::regclass) <> 2
+     or (select count(*) from pg_catalog.pg_policies
+         where schemaname = 'public' and tablename = 'app_profiles' and policyname = 'task12a_owner_all'
+           and permissive = 'PERMISSIVE' and cmd = 'ALL' and roles = array['authenticated']::name[]) <> 1
+     or (select count(*) from pg_catalog.pg_policies
+         where schemaname = 'public' and tablename = 'app_profiles' and policyname = 'task12a_profile_self_select'
+           and permissive = 'PERMISSIVE' and cmd = 'SELECT' and roles = array['authenticated']::name[]) <> 1 then
+    raise exception 'PROFILE_VIEW_PREFS_PHOTO_PLACE_PREREQUISITE_CHANGED; stop';
   end if;
 end
 $$;
+
 alter table public.app_profiles drop constraint app_profiles_view_prefs_check;
 alter table public.app_profiles
   add constraint app_profiles_view_prefs_check check (
-    -- 앱 아이콘(app_icon) 한 칸만 더함. 전체 한도 16000과 다른 칸 규칙은 20261227120000 profile_view_prefs_photo_alike 그대로.
+    -- 사진 달력 보기(photo_view.cal = day·place) 하나만 더함. 전체 한도 16000과 다른 칸 규칙은 20270126000000 profile_view_prefs_voice_family(넣을 곳 note·family·work) 그대로.
     case
       when view_prefs is null then true
       when jsonb_typeof(view_prefs) <> 'object' then false
@@ -69,7 +93,7 @@ alter table public.app_profiles
               else jsonb_typeof(view_prefs -> 'diary_onedrive') = 'boolean' end
         and case when not (view_prefs ? 'photo_view') then true
               when jsonb_typeof(view_prefs -> 'photo_view') <> 'object' then false
-              else not jsonb_path_exists(view_prefs, 'strict $.photo_view.keyvalue() ? (!(@.key == "filter" || @.key == "cols" || @.key == "sort" || @.key == "burst"))')
+              else not jsonb_path_exists(view_prefs, 'strict $.photo_view.keyvalue() ? (!(@.key == "filter" || @.key == "cols" || @.key == "sort" || @.key == "burst" || @.key == "cal"))')
                and (not (view_prefs -> 'photo_view' ? 'filter')
                  or (jsonb_typeof(view_prefs -> 'photo_view' -> 'filter') = 'string'
                    and view_prefs -> 'photo_view' ->> 'filter' in ('all', 'star', 'video', 'shot', 'alike')))
@@ -80,7 +104,10 @@ alter table public.app_profiles
                  or (jsonb_typeof(view_prefs -> 'photo_view' -> 'sort') = 'string'
                    and view_prefs -> 'photo_view' ->> 'sort' in ('taken_desc', 'taken_asc', 'uploaded_desc', 'name_asc', 'size_desc', 'duration_desc')))
                and (not (view_prefs -> 'photo_view' ? 'burst')
-                 or jsonb_typeof(view_prefs -> 'photo_view' -> 'burst') = 'boolean') end
+                 or jsonb_typeof(view_prefs -> 'photo_view' -> 'burst') = 'boolean')
+               and (not (view_prefs -> 'photo_view' ? 'cal')
+                 or (jsonb_typeof(view_prefs -> 'photo_view' -> 'cal') = 'string'
+                   and view_prefs -> 'photo_view' ->> 'cal' in ('day', 'place'))) end
         and case when not (view_prefs ? 'quiet_weeks') then true
               else jsonb_typeof(view_prefs -> 'quiet_weeks') = 'number' and view_prefs ->> 'quiet_weeks' in ('0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12') end
         and case when not (view_prefs ? 'note_view') then true
@@ -351,7 +378,7 @@ alter table public.app_profiles
               else not jsonb_path_exists(view_prefs, 'strict $.resurface.seen.*[*] ? (@.type() != "string" || !(@ like_regex "^[0-9a-z]{8}$"))') end
         -- 말로 남기기 지난번 넣을 곳(REC-말로남기기 VOX-기억): 노트·업무 기억할 것 둘 중 하나. 기본 하루 기록은 칸을 지운다(저장하지 않음).
         and case when not (view_prefs ? 'voice_dest') then true
-              else jsonb_typeof(view_prefs -> 'voice_dest') = 'string' and view_prefs ->> 'voice_dest' in ('note', 'work') end
+              else jsonb_typeof(view_prefs -> 'voice_dest') = 'string' and view_prefs ->> 'voice_dest' in ('note', 'family', 'work') end
         -- 운전용 '말하고 바로 넣기'(기본 꺼짐): 참/거짓.
         and case when not (view_prefs ? 'voice_auto') then true
               else jsonb_typeof(view_prefs -> 'voice_auto') = 'boolean' end
@@ -418,5 +445,23 @@ alter table public.app_profiles
                and view_prefs -> 'app_icon' ->> 'bg' in ('own', 'ink', 'green', 'khaki', 'ochre', 'chestnut') end
     end
   );
-delete from supabase_migrations.schema_migrations where version = '20270125001000' and name = 'profile_view_prefs_photo_place';
+
+do $$
+begin
+  if exists (select 1 from pg_class where oid = 'public.app_profiles'::regclass and not relrowsecurity)
+     or exists (select 1 from pg_class where oid = 'public.app_profiles'::regclass and relacl::text ~ '(^|[{,])(anon)?=')
+     or (select count(*) from pg_policy where polrelid = 'public.app_profiles'::regclass) <> 2
+     or (select count(*) from pg_constraint where conrelid = 'public.app_profiles'::regclass and conname = 'app_profiles_view_prefs_check'
+         and convalidated) <> 1
+     or (select count(*) from information_schema.check_constraints
+         where constraint_schema = 'public' and constraint_name = 'app_profiles_view_prefs_check'
+           and check_clause ~ '"cal"' and check_clause ~ '''note''::text, ''family''::text, ''work''::text' and check_clause ~ 'app_icon' and check_clause ~ '''alike''' and check_clause ~ 'day_plan' and check_clause ~ 'forget_seen' and check_clause ~ '"plants"' and check_clause ~ '"wardrobe"'
+           and check_clause ~ 'upcoming_done' and check_clause ~ '<= 16000' and check_clause ~ 'split_shut' and check_clause ~ '"brief"' and check_clause ~ 'ed_grips_off' and check_clause ~ 'voice_dest' and check_clause ~ 'resurface' and check_clause ~ 'forget_shut') <> 1 then
+    raise exception 'PROFILE_VIEW_PREFS_PHOTO_PLACE_POSTCHECK_FAILED; stop';
+  end if;
+end
+$$;
+
+insert into supabase_migrations.schema_migrations (version, name, statements)
+values ('20270127000000', 'profile_view_prefs_photo_place', array['Photo places (issue 5455): app_profiles_view_prefs_check rebuilt on the profile_view_prefs_voice_family version with one more photo_view key cal (day or place); every other key rule and the 16000 byte limit unchanged; no grant, policy, RLS, trigger or row change']);
 commit;

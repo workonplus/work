@@ -1,7 +1,7 @@
 {
  "boot": {
   "files": 122,
-  "kb": 1462,
+  "kb": 1461,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -384,7 +384,7 @@
    "view-loader.js",
    "view-prefs-size.mjs",
    "view-prefs.js",
-   "voice-model.mjs",
+   "voice-way.mjs",
    "wait-state.js",
    "weekly-cell-names.mjs",
    "weekly-file-lines.mjs",
