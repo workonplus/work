@@ -395,7 +395,7 @@ test('쓰기 칸: 그 뒤에 바뀌어 되돌리기가 거절되면 일상어 �
   await p.locator('[data-mw-log] > summary').click();
   await p.locator('[data-mw-undo="w1"]').click();
   await page.locator('.kptu-ask-actions button', {hasText: '되돌리기'}).click();
-  await expect(p.locator('.mr-error')).toHaveText('그 뒤에 또 바뀌어서 되돌리지 않았어요.');
+  await expect(page.locator('#kptuNotice .kptu-notice-text')).toHaveText('그 뒤에 또 바뀌어서 되돌리지 않았어요.');
   expect(state.undos).toEqual([{p_log_id: 'w1'}]);
   expect(state.errors).toEqual([]);
 });

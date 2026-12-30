@@ -148,15 +148,17 @@ export function readDetails(data, bots) {
 // 설계 9.1 순서가 '연결(허락) → 그다음 스위치 켜기'라서, 꺼진 채 허락하고 켜기 전까지는 DB가 모든 읽기를 거절한다.
 export const REFUSE = Object.freeze({
   framed: '다른 화면 안에서는 열 수 없어요. 주소를 브라우저에서 직접 열어 주세요.',
-  bad_request: '연결 요청이 올바르지 않아요. claude.ai에서 다시 연결해 주세요.',
   delegated: word`이 로그인으로는 허락할 수 없어요. ${APP_NAME}에 다시 로그인해 주세요.`,
   not_owner: '내 작업공간이 있는 계정에서만 허락할 수 있어요.',
   not_ready: '이 계정은 Claude 연결을 쓰지 않아요.',
   client: '등록된 Claude 연결이 아니에요. 허락하지 마세요.',
   redirect: '되돌아갈 곳이 claude.ai가 아니에요. 허락하지 마세요.',
   bot_redirect: '되돌아갈 곳이 등록된 텔레그램 봇 주소가 아니에요. 허락하지 마세요.',
-  failed: '연결 요청을 읽지 못했어요. claude.ai에서 다시 연결해 주세요.',
 });
+
+// 거절 화면의 글. app = 지금 연결하는 앱(연결 표의 이름, Claude면 claude.ai). 아직 어느 앱인지 모르면 비운다. 글만 고른다 — 판정은 부르는 쪽 그대로.
+const AGAIN = Object.freeze({bad_request: '연결 요청이 올바르지 않아요.', failed: '연결 요청을 읽지 못했어요.'});
+export const refuseText = (code, app = '') => (AGAIN[code] ? `${AGAIN[code]} ${app || '연결을 시작한 앱'}에서 다시 연결해 주세요.` : REFUSE[code] || '');
 
 export function consentRefusal({details, owner, settings, bots}) {
   if (!details || details.kind !== 'ask') return 'bad_request';

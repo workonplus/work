@@ -12,7 +12,7 @@ import {settingsState, toolLabel, statusLabel, monthStartIso, COUNT_CAP, countTe
 import {myFeatures} from './my-features.js';
 import {formatSeoulTime} from './meeting-time.js';
 import {waitHtml, failHtml} from './wait-state.js';
-import {askConfirm} from './small-notice.js';
+import {askConfirm, notify} from './small-notice.js';
 import {canUndo, confirmUndo, runUndo} from './mcp-write-undo.js';
 import {otherClients, exceptFilter, connectionSummary} from './ai-clients-model.mjs';
 import {groupHtml, switchRow, infoRow, foldRow, actionRow, noteHtml} from './settings-list.mjs';
@@ -32,7 +32,8 @@ const when = at => formatSeoulTime(at, {month: 'numeric', day: 'numeric', hour: 
 /** host 안을 이 함수만 그린다. 설정 행이 없으면 이 칸은 비어 있다.
  *  첫 화면 'AI 연결' 줄(onSummary)은 이 칸이 모든 연결을 모아 알린다: 다른 AI 연결의 켜짐은 여기서 함께 읽고, 아래 묶음에서 바뀌면 setOthers로 받는다. onRevokedAll: 모든 연결을 끊은 뒤. */
 export function mountMcpReadSettings(host, {rt = window.KPTURuntime, now = () => new Date(), onSummary, onRevokedAll} = {}) {
-  let settings = null, recent = null, month = null, logFailed = false, busy = false, error = '', loading = null, loaded = false;
+  const fail = text => notify(text, {error: true}); // 저장·끊기·되돌리기 실패는 누른 줄이 어디 있든 보이는 자리(공용 알림)로
+  let settings = null, recent = null, month = null, logFailed = false, busy = false, loading = null, loaded = false;
   // write: null = 쓰기 칸 없음(허용 안 된 계정·못 읽음), {on} = 쓰기 스위치 값. writes: 최근 고친 것(null = 읽는 중).
   let write = null, writes = null, writesFailed = false;
   // features: 서버 허용 표의 기능 이름(텔레그램 수집함 줄·쓰기 칸을 그릴지). 설정 행과 함께 받아 한 번에 그린다.
@@ -78,7 +79,6 @@ export function mountMcpReadSettings(host, {rt = window.KPTURuntime, now = () =>
         switchRow({label: 'Claude 쓰기 켜기', desc: '내가 대화에서 시킨 것만 써요 · 삭제는 휴지통으로', ...sw('write_enabled', write.on), attrs: {'data-mw-enabled': true}, ariaLabel: 'Claude 쓰기 켜기'}),
         foldRow({label: '최근 Claude가 수정한 것', sum: writes ? (writes.length ? `${writes.length}줄` : '없음') : '', body: wlog, attrs: {'data-mw-log': true}, open: wroteOpen}),
       ], {title: 'Claude · 쓰기'}) : '')
-      + (error ? `<p class="sl-status sl-error mr-error" role="alert">${esc(error)}</p>` : '')
       + groupHtml([
         foldRow({label: '최근 읽은 기록', sum: recent ? (recent.length ? `${recent.length}줄` : '없음') : '', body: log, attrs: {'data-mr-log': true}, open: wasOpen}),
         actionRow({label: '모든 연결 끊기', desc: [others.length ? 'Claude와 아래 다른 AI 모두' : '', s.revokedBefore ? `마지막으로 모두 끊은 때 ${when(s.revokedBefore)}` : ''].filter(Boolean).join(' · '), danger: true, disabled: busy, attrs: {'data-mr-revoke': true}}),
@@ -97,12 +97,12 @@ export function mountMcpReadSettings(host, {rt = window.KPTURuntime, now = () =>
     if (e.target.matches?.('[data-mw-enabled]')) {
       if (busy || !settings || !write) { render(); return; } // 앞 저장이 끝나기 전에 또 누른 것: 저장하는 모양 그대로
       const want = e.target.checked;
-      busy = true; pending = {field: 'write_enabled', on: want}; error = ''; render();
+      busy = true; pending = {field: 'write_enabled', on: want}; render();
       try {
         const rows = await rt.api(`${SETTINGS}?workspace_id=eq.${encodeURIComponent(settings.workspaceId)}&select=write_enabled`, {method: 'PATCH', body: {write_enabled: want}, prefer: 'return=representation', singleFlight: false});
         if (!Array.isArray(rows) || rows.length !== 1) throw new Error('not_saved');
         write = {on: rows[0].write_enabled === true};
-      } catch { error = '저장하지 못했어요. 잠시 뒤 다시 해 주세요.'; }
+      } catch { fail('저장하지 못했어요. 잠시 뒤 다시 해 주세요.'); }
       busy = false; pending = null; render();
       return;
     }
@@ -111,8 +111,8 @@ export function mountMcpReadSettings(host, {rt = window.KPTURuntime, now = () =>
     if (busy || !settings) { render(); return; }
     if (area && !READ_AREAS.some(a => a.key === area)) return;
     const want = e.target.checked;
-    busy = true; pending = {field: area ? `area_${area}` : 'enabled', on: want}; error = ''; render();
-    try { await patch(area ? {[`area_${area}`]: want} : {enabled: want}); } catch { error = '저장하지 못했어요. 잠시 뒤 다시 해 주세요.'; }
+    busy = true; pending = {field: area ? `area_${area}` : 'enabled', on: want}; render();
+    try { await patch(area ? {[`area_${area}`]: want} : {enabled: want}); } catch { fail('저장하지 못했어요. 잠시 뒤 다시 해 주세요.'); }
     busy = false; pending = null; render();
   });
   host.addEventListener('click', async e => {
@@ -126,10 +126,10 @@ export function mountMcpReadSettings(host, {rt = window.KPTURuntime, now = () =>
       // 되돌리기 확인 글·서버 길은 다른 AI 묶음과 같이 쓰는 한 곳(mcp-write-undo.js)에 있다.
       if (!canUndo(row)) return;
       if (!(await confirmUndo(undoBtn, row, 'Claude'))) return;
-      busy = true; error = ''; render();
+      busy = true; render();
       try {
         await runUndo(rt, row);
-      } catch (err) { error = undoError(err); }
+      } catch (err) { fail(undoError(err)); }
       busy = false;
       await loadWrites();
       return;
@@ -139,8 +139,8 @@ export function mountMcpReadSettings(host, {rt = window.KPTURuntime, now = () =>
     if (!(await askConfirm(btn, except
       ? {text: '지금까지 맺은 AI 연결을 모두 끊을까요?', note: 'Claude와 아래 다른 AI 연결이 모두 끊겨요. 다시 쓰려면 각 AI에서 다시 연결해야 해요.', ok: '끊기', danger: true}
       : {text: '지금까지 맺은 Claude 연결을 모두 끊을까요?', note: '다시 쓰려면 claude.ai에서 다시 연결해야 해요.', ok: '끊기', danger: true}))) return;
-    busy = true; error = ''; render();
-    try { await patch({revoked_before: now().toISOString()}); void onRevokedAll?.(); } catch { error = '끊지 못했어요. 잠시 뒤 다시 해 주세요.'; }
+    busy = true; render();
+    try { await patch({revoked_before: now().toISOString()}); void onRevokedAll?.(); } catch { fail('끊지 못했어요. 잠시 뒤 다시 해 주세요.'); }
     busy = false; render();
   });
 

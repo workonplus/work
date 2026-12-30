@@ -10,5 +10,7 @@
 .mc-k{flex:none;width:6.5em;color:var(--kptu-muted)}
 .mc-v{flex:1 1 auto;min-width:0;overflow-wrap:anywhere;color:var(--kptu-ink)}
 .mc-note{margin:6px 0 10px;font-size:12px;color:var(--kptu-muted);line-height:1.5}
-.mc-actions{display:flex;justify-content:flex-end;gap:6px}
+/* 기다림 표시(#mcStatus)는 단추 줄 왼쪽 빈자리에 선다 — [허락]을 눌러도 단추가 움직이지 않는다 */
+.mc-actions{display:flex;justify-content:flex-end;align-items:center;gap:6px}
+.mc-actions .mc-status{flex:1 1 auto;min-width:0;margin:0}
 .mc-actions button{min-height:32px;padding:0 14px;font-size:13px}

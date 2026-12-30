@@ -11,7 +11,7 @@
 #profileView .mr-log > li + li{border-top:var(--ds-line-width,.5px) solid var(--ds-line)}
 /* 기록 줄 오른쪽 요약(예 '1/2명 보냄'·'성공 · 3건')은 짧은 결과라 줄이지 않는다 — 폰에서 설명이 길어도 '1/2…'로 잘리지 않게, 설명 쪽이 말줄임으로 양보. */
 #profileView .mr-log .sl-sum{flex-shrink:0}
-#profileView :is(.mr-limited,.mr-denied,.mr-error){color:var(--kptu-danger)}
+#profileView :is(.mr-limited,.mr-denied){color:var(--kptu-danger)}
 
 /* HOME-업무일지홈: '사용 현황' 장(profile-status.js). 모양은 home-quick.css의 수집 칸·AI 사용량 줄 그대로, 칸 사이만 촘촘히. */
 #profileView .ps-status{display:flex;flex-direction:column;gap:8px}
