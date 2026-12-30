@@ -531,7 +531,8 @@ async function hasFeature(ctx: Ctx, feature: "calls" | "telegram" | "outside" | 
   return f instanceof Set && f.has(feature);
 }
 
-const BODY_CAP_BYTES = Math.max(SCHEDULE_BODY_BYTES, HWP_CONVERT_BODY_BYTES, JOURNAL_DRAFT_BODY_BYTES, MEAL_PHOTO_BODY_BYTES, REVIEW_REPORT_BODY_BYTES);
+// 쓰임마다의 상한 가운데 가장 큰 것. 큰 몸통을 받는 쓰임을 더하면 여기에도 넣는다 — 빠지면 그 쓰임의 상한까지 가지 못하고 413이 난다(공부 받아쓰기·옷 사진에서 있었음).
+const BODY_CAP_BYTES = Math.max(SCHEDULE_BODY_BYTES, HWP_CONVERT_BODY_BYTES, JOURNAL_DRAFT_BODY_BYTES, MEAL_PHOTO_BODY_BYTES, WEAR_PHOTO_BODY_BYTES, REVIEW_REPORT_BODY_BYTES, STUDY_HEAR_BODY_BYTES, STUDY_GRADE_BODY_BYTES);
 // 몸통은 2KB까지. 주요 일정 제목 다듬기(kind=schedule_titles)만 일정 줄을 실어 20KB까지 받는다(한글 제목 30줄): 20KB까지 읽은 뒤 그 쓰임이 아니면
 // 선언 길이·실제 길이가 2KB를 넘을 때 전처럼 413으로 거절한다.
 async function readBody(req: Request): Promise<unknown> {

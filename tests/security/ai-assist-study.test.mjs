@@ -119,3 +119,18 @@ test('몸통은 정한 칸·크기만', async () => {
   for (const b of bad) { const h = harness(); await err(await post(h.handler, b), 400, 'invalid_request'); assert.equal(h.calls.openai.length + h.calls.hear.length, 0, JSON.stringify(b).slice(0, 80)); }
   await err(await post(harness().handler, {...ASK, about: '가'.repeat(30000)}), 413, 'invalid_request');
 });
+
+test('전체 모의 크기: 11문항을 시간껏 답한 소리(32kbps·330초)도 받는다. 상한을 넘으면 413', async () => {
+  const secs = [45, 45, 30, 30, 15, 15, 30, 15, 15, 30, 60], sized = sec => clip({sec, data: Buffer.alloc(sec * 4000, 7).toString('base64')});
+  assert.equal(secs.reduce((a, b) => a + b), 330);
+  const h = harness(), res = await post(h.handler, {kind: 'study_hear', clips: secs.map(sized)});
+  assert.equal(res.status, 200); assert.equal((await res.json()).texts.length, 11); assert.equal(h.calls.hear.length, 11);
+  const big = harness(); assert.equal((await post(big.handler, {kind: 'study_hear', clips: Array.from({length: 11}, () => clip({sec: 60, data: 'A'.repeat(300 * 1024)}))})).status, 413); assert.equal(big.calls.hear.length, 0);
+});
+test('어떤 쓰임의 상한도 전체 상한에서 빠지지 않는다', async () => {
+  const {readFileSync} = await import('node:fs'), src = readFileSync(new URL('../../supabase/functions/ai-assist/handler.ts', import.meta.url), 'utf8');
+  const cap = /const BODY_CAP_BYTES = Math\.max\(([^)]*)\)/.exec(src)[1], own = /const own = ([^;]*);/.exec(src)[1];
+  const small = new Set(['MAX_BODY_BYTES', 'AREA_SUGGEST_BODY_BYTES', 'HOME_DAY_BODY_BYTES', 'WEEKLY_LEARN_BODY_BYTES', 'MEAL_PARSE_BODY_BYTES', 'VOICE_POLISH_BODY_BYTES', 'STUDY_TEXT_BODY_BYTES']); // 100KB 아래라 HWP 상한 안
+  const missing = [...new Set(own.match(/\b[A-Z_]+_BODY_BYTES\b/g))].filter(n => !small.has(n) && !cap.includes(n));
+  assert.deepEqual(missing, []);
+});
