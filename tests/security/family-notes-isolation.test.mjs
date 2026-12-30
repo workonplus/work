@@ -65,6 +65,8 @@ const ALLOWED=new Set([
  'supabase/migrations/20270110000000_mcp_library_add.sql','docs/20270110000000_mcp_library_add.rollback.sql',
  // 식사·식물 사진 기록(2026-12-29): 같은 되돌리기 함수를 앞 판 원문 그대로 다시 만들며 식사·식물 갈래만 더한다(적용 전 원문 해시 확인).
  'supabase/migrations/20270115000000_mcp_life_add.sql','docs/20270115000000_mcp_life_add.rollback.sql',
+ // 식사 기록 고치기(2026-12-31): 같은 되돌리기 함수를 앞 판 원문 그대로 다시 만들며 식사 고침·휴지통 갈래만 더한다(적용 전 원문 해시 확인).
+ 'supabase/migrations/20270131006000_mcp_meal_edit.sql','docs/20270131006000_mcp_meal_edit.rollback.sql',
  'docs/design/mcp-claude-write.md','supabase/migrations/20261212130000_mcp_claude_open_all.sql','docs/20261212130000_mcp_claude_open_all.precheck.sql',
  // RLS-주인확인한번 ①(2026-12-20): 이 표 정책 3개를 같은 뜻으로 다시 만드는 파일과 짝(정책 정의만 다룸, 줄은 읽지 않음).
  'supabase/migrations/20261220070000_rls_owner_once_main.sql','docs/20261220070000_rls_owner_once_main.precheck.sql','docs/20261220070000_rls_owner_once_main.snapshot.sql',

@@ -200,6 +200,9 @@ test('excluded forever: no function names diary, basket, work journal, call, tra
     // 안내 글의 앱 이름(20270128000000_brand_name_words, 요청 #5424): 할 일·일정 자리 안내(app_mcp_google_where)와 일기 읽기(app_mcp_day_get)를 같은 서명·같은 권한으로 다시 만들어 이름 글자만 바꿈
     // (시험은 tests/auth-handoff/brand-name-words-db.test.mjs). 새 app_mcp_ 함수는 만들지 않는다.
     && f !== '20270128000000_brand_name_words.sql'
+    // 식사 기록 고치기(20270131006000_mcp_meal_edit, 설계 18절): INVOKER 함수 다섯(private.app_mcp_w_meals_get·_meal_edit·_meal_trash·_meal_add·_meal_item)을 더하고 묶음 이름·갈래·되돌리기를 같은 서명·같은 권한으로 다시 만듦
+    // (시험은 tests/auth-handoff/mcp-meal-edit-db.test.mjs). 문지기·요청 전 함수(L1) 목록은 바꾸지 않는다.
+    && f !== '20270131006000_mcp_meal_edit.sql'
     && /function (public|private)\.app_mcp_/.test(readFileSync(`supabase/migrations/${f}`, 'utf8')));
   assert.deepEqual(others, []);
 });
