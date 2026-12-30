@@ -84,7 +84,7 @@ test('받아쓰기 길: 받아쓰기 다리가 있는 폰 앱 · 받아쓰기 �
 });
 
 test('앱은 녹음하지 않는다: 말로 남기기 파일에 마이크를 쥐는 코드가 없고, 낱말 녹음도 쓰지 않는다', () => {
-  for (const f of ['app/voice-model.mjs', 'app/voice-way.mjs', 'app/voice-hear.mjs', 'app/voice-listen.js', 'app/voice-write.js', 'app/voice-put.js', 'app/voice-auto-line.js', 'app/voice-write.css']) {
+  for (const f of ['app/voice-model.mjs', 'app/voice-way.mjs', 'app/voice-hear.mjs', 'app/voice-listen.js', 'app/voice-write.js', 'app/voice-put.js', 'app/voice-auto-line.js', 'app/voice-polish.js', 'app/voice-write.css']) {
     const text = readFileSync(new URL('../' + f, import.meta.url), 'utf8');
     assert.doesNotMatch(text, /\bMediaRecorder\b|getUserMedia|AudioContext/, f);
   }
