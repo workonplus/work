@@ -208,11 +208,13 @@ test('사업영역 목록이 화면 부품보다 먼저 바뀌어도 오류가 �
   const opened = open(page, makeState(), 1280);
   await wanted;
   await page.waitForFunction(() => window.KPTUProjectCatalog && window.KPTURuntime?.context?.read?.()?.workspace?.id);
-  // 공용 목록이 새 줄을 받을 때마다 'kptu:project-catalog-updated'를 알린다. 첫 나무를 읽은 뒤의 알림부터 칩을 다시 그리려 한다.
-  for (let i = 0; i < 8; i++) {
-    await page.evaluate(row => window.KPTUProjectCatalog.publish({workspaceId: 'workspace-1', userId: 'user-1', spaces: [row]}), area('가상 영역 ' + i));
-    await page.waitForTimeout(100);
-  }
+  await page.evaluate(async row => {
+    const {loadReportTree} = await import('/app/report-places-sheet.js');
+    const settled = async () => { await loadReportTree(); await new Promise(done => setTimeout(done, 0)); };
+    await settled(); // 화면이 첫 사업영역 나무를 받은 뒤(같은 읽기를 함께 기다린다)
+    window.KPTUProjectCatalog.publish({workspaceId: 'workspace-1', userId: 'user-1', spaces: [row]}); // 'kptu:project-catalog-updated'
+    await settled(); // 그 알림으로 칩을 다시 그리는 일까지
+  }, area('가상 영역'));
   go();
   await opened;
   expect(errors).toEqual([]);
