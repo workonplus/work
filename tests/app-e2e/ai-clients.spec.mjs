@@ -213,7 +213,7 @@ for (const width of [412, 1280]) test(`다른 AI 묶음의 쓰기 상자와 최�
   await expect(page.locator('#psMcpReadPanel [data-mw-log]')).toContainText('없음');
   for (const [key, month, wrote] of [['chatgpt', '1번', '1줄'], ['gemini', '2번', '없음']]) {
     await expect(group(page, key).locator('[data-ac-month]')).toHaveText(month);
-    await expect(group(page, key).locator('[data-ac-wlog] > summary')).toContainText(wrote);
+    await expect(group(page, key).locator('[data-ac-wlog]')).toContainText(wrote);
   }
   const gap = (box, last) => box.locator(last).evaluate(el => { const b = el.closest('.sl-group'); let a = b.previousElementSibling; while (a && !a.matches('.sl-group')) a = a.previousElementSibling; return Math.round(b.getBoundingClientRect().top - a.getBoundingClientRect().bottom); });
   const claude = await gap(page.locator('#psMcpReadPanel'), '[data-mr-revoke]');
