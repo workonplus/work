@@ -208,6 +208,13 @@ for (const width of [412, 1280]) test(`다른 AI 묶음의 쓰기 상자와 최�
   await boot(page);
   await openPage(page);
   await expect(panel(page).locator('[data-ac-client]')).toHaveCount(2);
+  // 기록까지 다 받아 마지막으로 그린 뒤에 잰다(받을 때마다 묶음을 새로 그려, 그 사이에 재면 떼어진 옛 상자를 잰다).
+  await expect(page.locator('#psMcpReadPanel [data-mr-month]')).toHaveText('1번');
+  await expect(page.locator('#psMcpReadPanel [data-mw-log]')).toContainText('없음');
+  for (const [key, month, wrote] of [['chatgpt', '1번', '1줄'], ['gemini', '2번', '없음']]) {
+    await expect(group(page, key).locator('[data-ac-month]')).toHaveText(month);
+    await expect(group(page, key).locator('[data-ac-wlog] > summary')).toContainText(wrote);
+  }
   const gap = (box, last) => box.locator(last).evaluate(el => { const b = el.closest('.sl-group'); let a = b.previousElementSibling; while (a && !a.matches('.sl-group')) a = a.previousElementSibling; return Math.round(b.getBoundingClientRect().top - a.getBoundingClientRect().bottom); });
   const claude = await gap(page.locator('#psMcpReadPanel'), '[data-mr-revoke]');
   expect(claude).toBeGreaterThan(4);
