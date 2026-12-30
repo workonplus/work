@@ -187,10 +187,10 @@ test('한 건을 열 때 구글 일정과 다르면 일정에 맞춘다, 일정�
   await row(page, '강하늘').click();
   await expect(layer(page).locator('[data-occ="cal-add"]')).toBeVisible();
   await expect(layer(page).locator('[data-occ-cal]')).toContainText('일정에 없음');
-  await expect.poll(() => srv.state.occasions.find(o => o.id === U(14)).event_id).toBeNull(); // 화면 글 뒤에 가는 저장을 기다린다
   await layer(page).locator('[data-occ="cal-add"]').click();
   await expect(layer(page).locator('[data-occ-cal]')).toContainText('구글 일정에 있음');
   expect(srv.state.cal.filter(c => c.action === 'create-event')).toHaveLength(1);
+  await expect.poll(() => srv.writes().some(w => w.body?.event_id === null)).toBe(true); // 지워진 일정과의 연결을 먼저 끊었다
 });
 
 test('삭제 = 휴지통 + [되돌리기]: 이어 둔 일정도 지우고 되돌리면 한 번만 다시 만든다', async ({ page }) => {
