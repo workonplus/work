@@ -22,7 +22,7 @@ import {fitHeight} from './auto-grow.js';
 import {hasFeature, knownFeatures} from './my-features.js';
 import {DEST_LABEL, TITLE, MISS_TEXT, AGAIN_LABEL, MORE_LABEL, PUT_LABEL, LISTEN_TEXT, READY_TEXT, ENDING_TEXT, STOP_LABEL, RESUME_LABEL, DISCARD_TEXT, REOPEN_LABEL, AUTO_SECONDS, VOICE_MAX,
   destOf, destsFor, savedDest, cleanVoice, pickDest, doneText, bridgeVoice, bridgeVersion, voiceWay} from './voice-model.mjs';
-import {newHear, hearPart, hearFinal, hearSettle, hearEdit, hearAny, hearText, overMax, capText, OFF_TEXT, canResume, bridgeHear} from './voice-hear.mjs';
+import {newHear, hearPart, hearFinal, hearEdit, hearAny, hearText, overMax, capText, OFF_TEXT, canResume, bridgeHear} from './voice-hear.mjs';
 import {listenWeb} from './voice-listen.js';
 
 await partStyles('voice-write');
@@ -124,8 +124,8 @@ function listen(s) {
   if (s.hear) return;
   if ([...s.area.value].length >= VOICE_MAX) { setStatus(s, OFF_TEXT.max); return; }
   if (way === 'app' && bridgeVersion() < 2) { s.appendNext = true; post('voice:listen'); return; }
-  const hear = {h: newHear(s.area.value), n: 0, web: null, on: false, stopping: false, timer: 0, chosen: s.dest, pick: !s.area.value.trim() && !s.destTouched};
-  s.hear = hear; s.more.disabled = true;
+  const hear = {h: newHear(s.area.value), n: 0, web: null, on: false, stopping: false, final: false, timer: 0, chosen: s.dest, pick: !s.area.value.trim() && !s.destTouched};
+  s.hear = hear; s.late = null; s.more.disabled = true;
   if (way === 'app') { hear.n = ++hearSeq; statusHear(s, hear); post(`voice:listen:2:${hear.n}`); return; }
   hear.on = true; statusHear(s, hear);
   hear.web = listenWeb({hear: hear.h, onText: () => { if (s.hear === hear) paintHear(s, hear); }, onOff: why => offHear(s, hear, why)});
@@ -137,9 +137,9 @@ function statusHear(s, hear) {
 function stopHear(s) {
   const hear = s.hear;
   if (!hear || hear.stopping) return;
-  hear.stopping = true; statusHear(s, hear);
+  hear.stopping = true; hear.final = false; statusHear(s, hear);
   if (hear.web) { hear.web.stop(); return; }
-  hear.timer = setTimeout(() => offHear(s, hear, 'stop'), APP_STOP_WAIT_MS);
+  hear.timer = setTimeout(() => { hear.final = false; offHear(s, hear, 'stop'); }, APP_STOP_WAIT_MS);
   post(`voice:stop:${hear.n}`);
 }
 // 바로 끊는다([넣기]·창 닫기·화면 벗어남·상한): 지금 보이는 글이 그대로 남고, 뒤늦게 온 말은 버린다(듣기 번호가 다름).
@@ -150,18 +150,19 @@ function cutHear(s) {
   if (hear.web) hear.web.abort(); else post(`voice:stop:${hear.n}`);
   return hear;
 }
-// 듣기가 끝난 뒤의 글·상태 줄. why: 'stop'([그만]) · 'cancel' · 'miss' · OFF_TEXT의 까닭.
-function offHear(s, hear, why) {
+// 듣기가 끝난 뒤의 글·상태 줄. why: 'stop'([그만]) · 'cancel' · 'miss' · OFF_TEXT의 까닭. auto=false면 '바로 넣기'를 세지 않는다.
+// 폰 앱 듣기가 마지막 확정 말 없이 'stop'으로 끝났으면(앱의 답이 상한보다 늦음 등) 그 듣기를 s.late에 둔다: 뒤늦게 온 확정 말이 보이던 부분 말을 갈아 끼운다.
+function offHear(s, hear, why, auto = true) {
   if (s.closed || (s.hear && s.hear !== hear)) return;
   s.hear = null; clearTimeout(hear.timer); s.more.disabled = false;
-  hearSettle(hear.h);
+  s.late = why === 'stop' && !hear.web && !hear.final ? hear : null;
   paintHear(s, hear);
   if (overMax(hearText(hear.h))) why = 'max'; // 마지막 말에서 넘쳐도 조용히 자르지 않고 알린다
   if (why === 'cancel') { setStatus(s); return; }
   if (why === 'stop' || why === 'miss') {
     if (!hearAny(hear.h) && !hear.edited) { setStatus(s, MISS_TEXT, againAct(s)); return; }
     setStatus(s);
-    startAuto(s);
+    if (auto) startAuto(s);
     return;
   }
   setStatus(s, OFF_TEXT[why] || OFF_TEXT.error, canResume(why) ? {label: RESUME_LABEL, run: () => listen(s)} : null);
@@ -169,7 +170,7 @@ function offHear(s, hear, why) {
 }
 // 듣는 동안 사람이 글을 고치거나 넣을 곳을 골랐다: 보이는 글을 바탕으로 굳히고 그 뒤만 붙인다(고친 것을 덮어쓰지 않는다).
 function holdText(s) {
-  const hear = s.hear;
+  const hear = s.hear || s.late;
   if (!hear) return;
   hear.edited ||= hearAny(hear.h); hear.pick = false;
   hearEdit(hear.h, s.area.value);
@@ -180,7 +181,7 @@ async function put(s) {
   stopAuto(s); cutHear(s);
   const text = cleanVoice(s.area.value);
   if (!text) { setStatus(s, '넣을 글이 없어요'); s.area.focus({preventScroll: true}); return; }
-  s.busy = true; s.put.disabled = true; s.put.setAttribute('aria-busy', 'true');
+  s.late = null; s.busy = true; s.put.disabled = true; s.put.setAttribute('aria-busy', 'true');
   setStatus(s);
   const dest = s.dest;
   try {
@@ -232,7 +233,7 @@ async function drawSheet({text = '', miss = false, listenNow = false, received =
     }});
   const panel = sheet.panel;
   const s = {panel, dests, dest: picked.dest, destTouched: !!dest, area: panel.querySelector('[data-vw-text]'), status: panel.querySelector('[data-vw-status]'),
-    more: panel.querySelector('[data-vw-more]'), put: panel.querySelector('[data-vw-put]'), busy: false, saved: false, closed: false, auto: 0, hear: null, composing: false, appendNext: false,
+    more: panel.querySelector('[data-vw-more]'), put: panel.querySelector('[data-vw-put]'), busy: false, saved: false, closed: false, auto: 0, hear: null, late: null, composing: false, appendNext: false,
     close: () => sheet.close()};
   // 화면이 가려지거나 앱을 벗어나면 듣기를 멈춘다(브라우저). 폰 앱 2판은 앱이 스스로 멈추고 'voice:off:<번호>:away'로 알린다 — 권한 창·시스템 받아쓰기 창에 멈추지 않게.
   const onAway = event => {
@@ -246,10 +247,10 @@ async function drawSheet({text = '', miss = false, listenNow = false, received =
   // 글 칸 안에서 끌면 글 고르기다(판을 아래로 밀어 닫지 않는다). 창 안을 누르거나 글을 고치면 바로 넣기를 멈춘다.
   s.area.addEventListener('pointerdown', event => event.stopPropagation());
   panel.addEventListener('pointerdown', () => stopAuto(s), true);
-  s.area.addEventListener('compositionstart', () => { holdText(s); s.composing = true; });
+  s.area.addEventListener('compositionstart', () => { s.late = null; holdText(s); s.composing = true; });
   s.area.addEventListener('compositionend', () => { s.composing = false; if (s.hear) { s.hear.h.base = s.area.value; paintHear(s, s.hear); } });
   s.area.addEventListener('input', () => {
-    stopAuto(s);
+    stopAuto(s); s.late = null;
     if (!s.hear) return;
     if (s.composing) s.hear.h.base = s.area.value; else holdText(s);
   });
@@ -268,13 +269,25 @@ async function listenOpen(trigger = null) {
 }
 // 폰 앱 2판이 보낸 듣는 중 글. 지금 듣는 번호가 아니면 버린다(닫힌 창·지난 듣기의 늦은 글).
 function receiveHear(v) {
-  const s = openNow(), hear = s?.hear;
+  const s = openNow(), hear = s?.hear || s?.late;
   if (!hear || hear.web || hear.n !== v.n) return;
+  if (hear === s.late) { lateHear(s, hear, v); return; }
   if (v.kind === 'off') { offHear(s, hear, v.why); return; }
   if (!hear.on) { hear.on = true; statusHear(s, hear); }
   if (v.kind === 'on') return;
+  if (v.kind === 'final') hear.final = true;
   (v.kind === 'final' ? hearFinal : hearPart)(hear.h, v.text);
   paintHear(s, hear);
+}
+
+// 마지막 확정 말이 끝보다 늦게 왔다. [넣기]·닫기·고쳐 쓰기·새 듣기가 있었으면 s.late가 이미 비어 여기 오지 않는다(버림).
+// '바로 넣기'는 세고 있었거나 아직 들은 말이 없었을 때만 (다시) 센다 — 사람이 멈춘 것을 되살리지 않는다.
+function lateHear(s, hear, v) {
+  if (v.kind === 'off') { s.late = null; return; } // 앱의 끝은 늘 맨 뒤에 온다: 더 올 말이 없다
+  if (v.kind !== 'final') return;
+  const auto = !!s.auto || (!hearAny(hear.h) && !hear.edited);
+  hearFinal(hear.h, v.text);
+  offHear(s, hear, 'stop', auto);
 }
 
 /** 폰 앱 다리 글(voice:…)을 받았을 때. 1판 글(text·miss·none)은 창이 열려 있으면 그 창에, 아니면 새로 연다. */

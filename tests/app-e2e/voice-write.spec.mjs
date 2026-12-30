@@ -560,4 +560,115 @@ test.describe('새 폰 앱(이어 듣기) 412', () => {
     await expect(area(page)).toHaveValue('한 번에 받은 글');
     await expect(sheet(page).locator('[data-vw-more]')).toBeEnabled();
   });
+
+  test('앱 다리 흉내는 보낸 차례를 지킨다: 시계가 다른 타이머를 처리하는 틈에 보낸 마지막 말을 바로 뒤의 끝이 앞지르지 않는다', async ({page}) => {
+    await fakeApp(page);
+    await boot(page);
+    await voiceBtn(page).click();
+    const n = await listenNo(page);
+    await page.evaluate(n => new Promise(done => {
+      window.__got = [];
+      window.KPTUAppShell.addEventListener('message', event => { window.__got.push(event.data.split(':')[1]); if (window.__got.length === 2) done(); });
+      const clock = window.__pwClock.controller, first = clock._callFirstTimer;
+      let ready = false;
+      clock._callFirstTimer = async to => {
+        const result = await first.call(clock, to);
+        if (ready) { clock._callFirstTimer = first; window.__appPush(`voice:off:${n}:stop`); }
+        ready &&= clock._callFirstTimer !== first;
+        return result;
+      };
+      setTimeout(() => { ready = true; window.__appPush(`voice:final:${n}:"한 번에 받은 글"`); }, 0);
+    }), n);
+    expect(await page.evaluate(() => window.__got)).toEqual(['final', 'off']);
+    await expect(area(page)).toHaveValue('한 번에 받은 글');
+  });
+
+  // 앱은 늘 마지막 말 → 끝 차례로 보낸다(VoiceFlow.finish). 아래는 앱의 답이 상한(5초)보다 늦었거나 차례가 어긋난 때에도 말이 사라지지 않는지 본다.
+  const heard = async (page, options) => {
+    await fakeApp(page);
+    const {state} = await boot(page, options);
+    await voiceBtn(page).click();
+    const n = await listenNo(page);
+    await push(page, `voice:part:${n}:"업무 가상 자료 두"`);
+    await expect(area(page)).toHaveValue('가상 자료 두');
+    await stop(page);
+    return {n, state};
+  };
+
+  test('마지막 말이 끝보다 늦게 와도 잃지 않는다: 보이던 부분 말을 갈아 끼우고 겹치지 않는다', async ({page}) => {
+    const {n} = await heard(page);
+    await page.clock.runFor(5100); // 앱이 답하지 않아 창이 먼저 듣기를 끝냄
+    await expect(status(page)).toBeHidden();
+    await expect(area(page)).toHaveValue('가상 자료 두');
+    await push(page, `voice:final:${n}:"업무 가상 자료 두 부"`);
+    await expect(area(page)).toHaveValue('가상 자료 두 부');
+    await expect(chip(page, 'work')).toHaveAttribute('aria-pressed', 'true');
+    await push(page, `voice:final:${n}:"더 챙김"`);
+    await expect(area(page)).toHaveValue('가상 자료 두 부 더 챙김');
+    await push(page, `voice:off:${n}:stop`); // 앱의 끝 뒤에는 더 받지 않는다
+    await push(page, `voice:final:${n}:"늦은 말"`);
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await expect(area(page)).toHaveValue('가상 자료 두 부 더 챙김');
+  });
+
+  test('아무 말도 없이 끝난 줄 알았는데 마지막 말이 오면 글이 들어오고 못 알아들음 줄이 사라진다', async ({page}) => {
+    await fakeApp(page);
+    await boot(page);
+    await voiceBtn(page).click();
+    const n = await listenNo(page);
+    await push(page, `voice:off:${n}:stop`);
+    await expect(status(page)).toContainText('못 알아들었어요');
+    await push(page, `voice:final:${n}:"한 번에 받은 글"`);
+    await expect(area(page)).toHaveValue('한 번에 받은 글');
+    await expect(status(page)).toBeHidden();
+  });
+
+  test('끝난 뒤 글을 고쳤거나 [＋말]·[넣기]를 눌렀으면 늦은 마지막 말을 버린다. 넣을 곳만 바꿨으면 그 곳을 두고 받는다', async ({page}) => {
+    const {n, state} = await heard(page);
+    await push(page, `voice:off:${n}:stop`);
+    await expect(status(page)).toBeHidden();
+    await chip(page, 'note').click();
+    await push(page, `voice:final:${n}:"업무 가상 자료 두 부"`);
+    await expect(area(page)).toHaveValue('가상 자료 두 부');
+    await expect(chip(page, 'note')).toHaveAttribute('aria-pressed', 'true');
+    await area(page).fill('고친 글');
+    await push(page, `voice:final:${n}:"늦은 말"`);
+    await sheet(page).locator('[data-vw-more]').click();
+    await expect.poll(() => listenNo(page)).toBe(n + 1);
+    await push(page, `voice:final:${n}:"지난 듣기 말"`);
+    await push(page, `voice:part:${n + 1}:"새 말"`);
+    await expect(area(page)).toHaveValue('고친 글 새 말');
+    await push(page, `voice:off:${n + 1}:stop`);
+    await expect(status(page)).toBeHidden();
+    await sheet(page).locator('[data-vw-put]').click();
+    await push(page, `voice:final:${n + 1}:"넣은 뒤 말"`);
+    await expect(sheet(page)).toHaveCount(0);
+    expect(state.posts.map(p => p.raw_text)).toEqual(['고친 글 새 말']);
+  });
+
+  test("'바로 넣기'를 세는 중에 온 늦은 마지막 말은 3초를 다시 세어 함께 넣고, 사람이 멈춘 뒤면 다시 세지 않는다", async ({page}) => {
+    const {n, state} = await heard(page, {prefs: {voice_auto: true}});
+    await push(page, `voice:off:${n}:stop`);
+    await expect(status(page)).toContainText('초 뒤');
+    await chip(page, 'work').click(); // 창 안을 누르면 세기를 멈춤
+    await expect(status(page)).toBeHidden();
+    await push(page, `voice:final:${n}:"업무 가상 자료 두 부"`);
+    await expect(area(page)).toHaveValue('가상 자료 두 부');
+    await page.clock.runFor(4000);
+    await expect(status(page)).toBeHidden();
+    expect(state.posts).toHaveLength(0);
+    await sheet(page).locator('[data-vw-more]').click();
+    await expect.poll(() => listenNo(page)).toBe(n + 1);
+    await push(page, `voice:part:${n + 1}:"더"`);
+    await expect(area(page)).toHaveValue('가상 자료 두 부 더');
+    await push(page, `voice:off:${n + 1}:stop`);
+    await expect(status(page)).toContainText('초 뒤');
+    await page.clock.runFor(1500);
+    await push(page, `voice:final:${n + 1}:"더 챙김"`);
+    await expect(area(page)).toHaveValue('가상 자료 두 부 더 챙김');
+    await expect(status(page)).toContainText('3초 뒤');
+    await page.clock.runFor(3500);
+    await expect(sheet(page)).toHaveCount(0);
+    expect(state.posts.map(p => p.raw_text)).toEqual(['☐ 가상 자료 두 부 더 챙김']);
+  });
 });
