@@ -26,6 +26,13 @@ export const YOUTUBE_PLAYER = 'https://www.youtube-nocookie.com';
 export const CF_INSIGHTS_SCRIPT = 'https://static.cloudflareinsights.com';
 export const CF_INSIGHTS_BEACON = 'https://cloudflareinsights.com';
 
+// 사진 장소별 보기(이슈 5455번, app/photo-places-map.js): 구글 지도. 장소 화면을 열 때만 부른다. 구글 안내의 넓은 줄(*.googleapis.com, 'unsafe-eval', 'unsafe-inline')은 쓰지 않고 이 주소들만 연다.
+//  스크립트·지도 조각·지도 자료 = maps.googleapis.com, 지도 그림(단추·저작권 표시) = maps.gstatic.com, 지도 글자 모양 = fonts.googleapis.com·fonts.gstatic.com.
+export const MAPS_API = 'https://maps.googleapis.com';
+export const MAPS_IMAGES = 'https://maps.gstatic.com';
+export const MAPS_FONT_CSS = 'https://fonts.googleapis.com';
+export const MAPS_FONT = 'https://fonts.gstatic.com';
+
 // 바구니 PC 앱 문 번호(app/pc-files-model.mjs PC_PORTS와 같게, tests/pc-files-model.test.mjs가 맞춰 본다).
 export const PC_DOOR = Object.freeze(['http://127.0.0.1:47620', 'http://127.0.0.1:47621', 'http://127.0.0.1:47622']);
 
@@ -44,18 +51,18 @@ export const WEB2_REPORTING_ENDPOINTS = web2ReportingEndpoints();
 const DIRECTIVES = Object.freeze([
   ['default-src', ["'self'"]],
   // 'wasm-unsafe-eval': 저장소 안 pdf.js(app/pdf-lib)가 WebAssembly를 쓸 수 있다. eval·new Function은 허용하지 않는다.
-  ['script-src', ["'self'", THEME_BOOTSTRAP_HASH, "'wasm-unsafe-eval'", CF_INSIGHTS_SCRIPT]],
+  ['script-src', ["'self'", THEME_BOOTSTRAP_HASH, "'wasm-unsafe-eval'", CF_INSIGHTS_SCRIPT, MAPS_API]],
   // on…= 속성은 두 화면 어디에도 없다(PR 본문 표). 생기면 위반으로 바로 보인다.
   ['script-src-attr', ["'none'"]],
   // 2단계 정리 대상: 화면 코드의 style="…" 약 50곳·JS가 만드는 <style> 7곳과 편집기·수식(KaTeX)·도표(mermaid)가 쓰는 인라인 스타일.
-  ['style-src', ["'self'", "'unsafe-inline'"]],
-  ['img-src', ["'self'", 'data:', 'blob:', SUPABASE_ORIGIN, ...ONEDRIVE_MEDIA, YOUTUBE_THUMB]],
+  ['style-src', ["'self'", "'unsafe-inline'", MAPS_FONT_CSS]],
+  ['img-src', ["'self'", 'data:', 'blob:', SUPABASE_ORIGIN, ...ONEDRIVE_MEDIA, YOUTUBE_THUMB, MAPS_API, MAPS_IMAGES]],
   ['media-src', ["'self'", 'blob:', ...ONEDRIVE_MEDIA]],
-  ['font-src', ["'self'", 'data:']],
+  ['font-src', ["'self'", 'data:', MAPS_FONT]],
   // OPS1(#3646): 옛 Web1 게시판 원문 읽기(raw.githubusercontent.com, app/web1-board.js 삭제됨)와 쓰지 않던 Supabase 실시간(wss:)은 뺐다.
   // www.googleapis.com: [파일] 올리기(FILES-통합 2-④) — 서버가 연 구글 이어 올리기 자리로 조각을 직접 보낸다. 원드라이브 자리(*.1drv.com·*.sharepoint.com)는 ONEDRIVE_MEDIA에 있다.
   // http://127.0.0.1:47620~47622: [파일] '내 PC'(S50-27) — 그 PC 안 바구니 PC 앱 문(basket-pc PcDoor.cs, app/pc-files-model.mjs PC_PORTS). 그 PC 안에서만 열리고 문이 Origin·로그인을 본다.
-  ['connect-src', ["'self'", 'blob:', 'data:', SUPABASE_ORIGIN, 'https://www.googleapis.com', ...ONEDRIVE_MEDIA, ...PC_DOOR, CF_INSIGHTS_BEACON]],
+  ['connect-src', ["'self'", 'blob:', 'data:', SUPABASE_ORIGIN, 'https://www.googleapis.com', ...ONEDRIVE_MEDIA, ...PC_DOOR, CF_INSIGHTS_BEACON, MAPS_API]],
   // pdf.js worker(app/pdf-lib), 서비스워커(app/sw.js).
   ['worker-src', ["'self'", 'blob:']],
   // HWP 편집기(app/hwp-lab, 같은 주소)와 srcdoc 칸막이(HTML 보기·공유 페이지 상세). blob:은 HWP 미리보기 여유분.

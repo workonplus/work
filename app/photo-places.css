@@ -1,0 +1,42 @@
+/* 사진 [달력] '장소'(이슈 5455번, photo-places.js): 폰 = 지도 + 아래 한 줄(펼치면 목록), 넓은 화면(폴드 펼침·PC) = 지도 | 목록. 높이는 photo-places.js size()가 하단바 위까지로 잰다. [달력]에 먼저 보이는 것(단추 줄 .photos-cal-mode)의 모양은 여기 두지 않고 photos.css에 둔다 — 이 파일은 장소를 열 때에야 읽힌다. */
+#appView #photosView .photos-places{ position:relative; display:flex; flex-direction:column; min-width:0; overflow:hidden; border:var(--ds-line-width) solid var(--ds-line); border-radius:var(--ds-radius-control); background:var(--kptu-surface); }
+#appView #photosView .photos-pl-map{ position:relative; flex:1 1 0; min-width:0; min-height:0; overflow:hidden; background:var(--kptu-surface-subtle); }
+#appView #photosView .photos-pl-canvas{ position:absolute; inset:0; }
+#appView #photosView .photos-pl-side{ display:flex; flex-direction:column; flex:none; min-width:0; min-height:0; border-top:var(--ds-line-width) solid var(--ds-line); }
+#appView #photosView .photos-places.is-open:not(.is-wide,.no-map) .photos-pl-side{ flex:0 0 55%; }
+#appView #photosView .photos-places.no-map .photos-pl-map{ flex:none; }
+#appView #photosView .photos-places.no-map .photos-pl-side{ flex:1 1 0; }
+#appView #photosView .photos-places.is-wide:not(.no-map){ display:grid; grid-template-columns:minmax(0,1fr) minmax(220px,34%); grid-template-rows:minmax(0,1fr); }
+#appView #photosView .photos-places.is-wide:not(.no-map) .photos-pl-side{ border-top:0; border-left:var(--ds-line-width) solid var(--ds-line); }
+#appView #photosView .photos-pl-line{ display:block; width:100%; height:var(--kptu-touch-target); min-height:0; margin:0; padding:0 var(--ds-compact-pad-x); overflow:hidden; border:0; border-radius:0; background:none; box-shadow:none; color:var(--kptu-ink); font-size:var(--ds-text-meta); text-align:left; text-overflow:ellipsis; white-space:nowrap; touch-action:none; }
+#appView #photosView .photos-pl-line .kptu-chev{ margin-right:var(--ds-gap-bar); }
+#appView #photosView .photos-pl-line:disabled{ height:auto; padding-block:var(--ds-gap-bar); opacity:1; color:var(--kptu-muted); }
+#appView #photosView .photos-pl-note{ flex:none; padding:0 var(--ds-compact-pad-x); }
+#appView #photosView .photos-pl-note .photos-muted{ margin:0 0 var(--ds-gap-bar); }
+#appView #photosView .photos-pl-off{ margin:0; padding:var(--ds-compact-pad-x); color:var(--kptu-muted); font-size:var(--ds-text-meta); }
+#appView #photosView .photos-pl-list{ flex:1 1 0; min-height:0; overflow-y:auto; overscroll-behavior:contain; }
+#appView #photosView .photos-places:not(.is-open) .photos-pl-list{ display:none; }
+#appView #photosView .photos-pl-item + .photos-pl-item{ border-top:var(--ds-line-width) solid var(--ds-line); }
+#appView #photosView .photos-pl-row{ display:grid; grid-template-columns:36px minmax(0,1fr) auto; grid-template-rows:auto auto; column-gap:var(--ds-gap-bar); align-items:center; width:100%; height:auto; min-height:var(--kptu-touch-target); margin:0; padding:4px var(--ds-compact-pad-x); border:0; border-radius:0; background:none; box-shadow:none; color:var(--kptu-ink); font-size:var(--ds-text-row); font-weight:400; text-align:left; -webkit-touch-callout:none; user-select:none; }
+#appView #photosView .photos-pl-row:is(:hover,:active,[aria-current]){ background:var(--kptu-surface-subtle); }
+#appView #photosView .photos-pl-im{ grid-row:1 / 3; position:relative; display:block; width:36px; height:36px; overflow:hidden; border-radius:var(--ds-radius-control); background:var(--kptu-surface-subtle); }
+#appView #photosView .photos-pl-name{ grid-column:2; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#appView #photosView .photos-pl-n{ grid-column:3; grid-row:1 / 3; color:var(--kptu-muted); font-size:var(--ds-text-meta); }
+#appView #photosView .photos-pl-row .photos-pl-when{ grid-column:2; }
+#appView #photosView .photos-pl-when{ min-width:0; overflow:hidden; color:var(--kptu-muted); font-size:var(--ds-text-meta); text-overflow:ellipsis; white-space:nowrap; }
+#appView #photosView .photos-pl-from{ margin:0; padding:var(--ds-gap-bar) var(--ds-compact-pad-x); color:var(--kptu-muted); font-size:var(--ds-text-meta); }
+#appView #photosView .photos-pl-tail{ display:block; height:1px; }
+/* 지도 점: 대표 사진 작은 그림 + 오른쪽 위 장수. */
+#appView #photosView .photos-pl-dot{ position:relative; width:44px; height:44px; cursor:pointer; }
+#appView #photosView .photos-pl-dot-im{ position:absolute; inset:0; overflow:hidden; border:2px solid var(--kptu-surface); border-radius:var(--ds-radius-control); background:var(--kptu-surface-subtle); box-shadow:var(--ds-new-shadow); }
+#appView #photosView .photos-pl-dot-n{ position:absolute; right:-7px; top:-7px; min-width:18px; box-sizing:border-box; padding:0 4px; border-radius:9px; background:var(--kptu-ink); color:var(--kptu-surface); font-size:var(--ds-text-meta); line-height:18px; text-align:center; white-space:nowrap; }
+#appView #photosView :is(.photos-pl-im,.photos-pl-dot-im,.photos-pl-cell) .diary-photo{ position:absolute; inset:0; display:block; }
+#appView #photosView :is(.photos-pl-im,.photos-pl-dot-im,.photos-pl-cell) img{ display:block; width:100%; height:100%; object-fit:cover; }
+/* 장소 판: 지도 아래쪽에 얹힌다(지도 칸 안이라 하단바를 가리지 않는다). */
+#appView #photosView .photos-pl-sheet{ position:absolute; left:0; right:0; bottom:0; z-index:5; padding:var(--ds-gap-bar) var(--ds-compact-pad-x) var(--ds-compact-pad-x); border-top:var(--ds-line-width) solid var(--ds-line); background:var(--kptu-surface); }
+#appView #photosView .photos-pl-sheet-top{ display:flex; align-items:center; gap:var(--ds-gap-bar); min-width:0; margin-bottom:var(--ds-gap-bar); }
+#appView #photosView .photos-pl-sheet-top b{ flex:0 1 auto; min-width:0; overflow:hidden; font-size:var(--ds-text-row); font-weight:var(--ds-weight-medium); text-overflow:ellipsis; white-space:nowrap; }
+#appView #photosView .photos-pl-sheet-top .photos-pl-when{ flex:1 1 0; }
+#appView #photosView .photos-pl-sheet-top .secondary,#appView #photosView .photos-pl-sheet-top .icon-btn{ flex:none; }
+#appView #photosView .photos-pl-strip{ display:flex; gap:4px; overflow-x:auto; overscroll-behavior-x:contain; scrollbar-width:none; }
+#appView #photosView .photos-pl-cell{ position:relative; flex:none; width:64px; height:64px; min-height:0; margin:0; padding:0; overflow:hidden; border:0; border-radius:var(--ds-radius-control); background:var(--kptu-surface-subtle); box-shadow:none; }

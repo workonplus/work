@@ -329,6 +329,13 @@
 | 역지오코딩 | v4(`geocode.googleapis.com/v4/geocode/location/…`), 열쇠는 머리글로 | 주소에 열쇠가 남지 않고, 구글이 v3에서 옮기라고 안내한다. 콘솔에서 켜는 것은 그대로 'Geocoding API' |
 | 지도 ID | 고급 표시에 지도 ID가 필요해 `MAPS_MAP_ID`(비밀 아님, 없어도 됨)를 읽고, 없으면 구글 시험용 `DEMO_MAP_ID` | 톤다운 색은 나중에 콘솔에서 지도 ID에 붙일 수 있다 |
 
+| 묶음 부품 | `app/markerclusterer-2.6.2/`(Apache-2.0, 저장소에 들임) | 바깥 주소를 하나 덜 연다 |
+| CSP | `maps.googleapis.com`(스크립트·그림·연결), `maps.gstatic.com`(그림), `fonts.googleapis.com`(스타일), `fonts.gstatic.com`(글꼴)만 정확히 더함 | 구글 [안내](https://developers.google.com/maps/documentation/javascript/content-security-policy)의 예는 넓은 줄(`*.googleapis.com`)과 `'unsafe-eval'`을 쓰지만 보호를 낮추므로 넣지 않았다. **그래도 지도가 그려지는지는 추정** — 진짜 열쇠로 켠 뒤 확인 |
+| [모두 보기] 격자 | 달마다 묶음 | 날마다 나누면 한 장씩 흩어져 빈 칸이 많다([사람] 화면과 같은 모양) |
+| 거르기 칸 | 장소 보기에서는 숨김 | 위치 있는 사진 모두를 보인다 |
+| 장소 줄 꾹 누르기 | 바로 메뉴 | 장소는 고르는 대상이 아니다. 눌러 보는 사이트와 같다 |
+| 지도 색 | 밝은·어두운 기본 색 | 고급 표시를 쓰면 코드로 색을 못 바꾼다. 톤다운은 콘솔 지도 ID에서 |
+
 ### ⑤-2 폰 앱 다리(P6c 화면과 P6d 앱이 같이 보는 한 곳)
 
 폰 앱 안 화면(허용 주소의 맨 위 화면)에서만 쓴다. **사진별 좌표는 이 다리로 화면까지만** 가고 서버에 보내지 않는다.
