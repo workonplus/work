@@ -12,7 +12,7 @@ import {canUndo, confirmUndo, runUndo} from './mcp-write-undo.js';
 import {myFeatures} from './my-features.js';
 import {formatSeoulTime} from './meeting-time.js';
 import {waitHtml, failHtml} from './wait-state.js';
-import {askConfirm} from './small-notice.js';
+import {askConfirm, notify} from './small-notice.js';
 import {esc, groupHtml, switchRow, infoRow, foldRow, actionRow, noteHtml} from './settings-list.mjs';
 import {readRows} from './page-reads.mjs';
 import {focusKeeper} from './keep-focus.js';
@@ -34,7 +34,7 @@ export function mountAiClientsSettings(host, {rt = window.KPTURuntime, now = () 
   const sw = (c, field, on) => { const mine = pending?.key === c.key && pending.field === field; return {checked: mine ? pending.on : on, disabled: busy && !mine}; };
   // 연결마다: 최근 읽은 기록(null = 읽는 중)·이번 달 횟수·최근 수정한 것·오류 글.
   const logs = new Map();
-  const logOf = key => { if (!logs.has(key)) logs.set(key, {recent: null, month: null, failed: false, writes: null, writesFailed: false, error: ''}); return logs.get(key); };
+  const logOf = key => { if (!logs.has(key)) logs.set(key, {recent: null, month: null, failed: false, writes: null, writesFailed: false}); return logs.get(key); };
   const canWrite = () => features.includes('mcp_write');
   const find = key => clients.find(c => c.key === key) || null;
   const openNow = name => new Set([...host.querySelectorAll(`[${name}][open]`)].map(el => el.getAttribute(name)));
@@ -66,7 +66,6 @@ export function mountAiClientsSettings(host, {rt = window.KPTURuntime, now = () 
         switchRow({label: '쓰기 켜기', desc: '내가 대화에서 시킨 것만 써요 · 삭제는 휴지통으로', ...sw(c, 'write_on', c.writeOn), attrs: {'data-ac-write': c.key}, ariaLabel: `${who} 쓰기 켜기`}),
         foldRow({label: '최근 수정한 것', sum: l.writes ? (l.writes.length ? `${l.writes.length}줄` : '없음') : '', body: wlog, attrs: {'data-ac-wlog': c.key}, open: wroteOpen.has(c.key)}),
       ], {title: `${who} · 쓰기`}) : '')
-      + `<p class="sl-status sl-error mr-error" role="alert" data-ac-error="${esc(c.key)}"${l.error ? '' : ' hidden'}>${esc(l.error)}</p>`
       + groupHtml([
         foldRow({label: '최근 읽은 기록', sum: l.recent ? (l.recent.length ? `${l.recent.length}줄` : '없음') : '', body: log, attrs: {'data-ac-log': c.key}, open: readOpen.has(c.key)}),
         actionRow({label: '이 연결 끊기', desc: c.revokedBefore ? `마지막으로 끊은 때 ${when(c.revokedBefore)}` : '', danger: true, disabled: busy, attrs: {'data-ac-revoke': c.key}}),
@@ -91,10 +90,12 @@ export function mountAiClientsSettings(host, {rt = window.KPTURuntime, now = () 
   async function save(key, body, failText = '저장하지 못했어요. 잠시 뒤 다시 해 주세요.') {
     const c = find(key);
     if (!c || busy) { render(); return; } // 앞 저장이 끝나기 전에 또 누른 것: 저장하는 모양 그대로 둔다
-    const l = logOf(key), [field, on] = Object.entries(body)[0];
-    busy = true; pending = typeof on === 'boolean' ? {key, field, on} : null; l.error = ''; render();
-    try { await patch(c, body); } catch { l.error = failText; }
+    const [field, on] = Object.entries(body)[0];
+    busy = true; pending = typeof on === 'boolean' ? {key, field, on} : null; render();
+    let fail = '';
+    try { await patch(c, body); } catch { fail = failText; }
     busy = false; pending = null; render();
+    if (fail) notify(fail, {error: true}); // 누른 스위치가 어디 있든 보이는 자리(공용 알림)
   }
 
   host.addEventListener('change', e => {
@@ -117,8 +118,8 @@ export function mountAiClientsSettings(host, {rt = window.KPTURuntime, now = () 
       const row = (l.writes || []).find(r => r.id === undoBtn.getAttribute('data-ac-undo'));
       if (busy || !c || !canWrite() || !canUndo(row)) return;
       if (!(await confirmUndo(undoBtn, row, c.name))) return;
-      busy = true; l.error = ''; render();
-      try { await runUndo(rt, row); } catch (err) { l.error = undoError(err); }
+      busy = true; render();
+      try { await runUndo(rt, row); } catch (err) { notify(undoError(err), {error: true}); }
       busy = false;
       await loadWrites(key);
       return;

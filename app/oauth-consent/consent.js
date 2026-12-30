@@ -11,7 +11,7 @@
 //   AI 이름은 Auth가 준 이름이 아니라 우리 표의 이름을 보인다(Auth 쪽 이름은 믿지 않는다). 표에 없는 클라이언트는 전처럼 Claude 검사에서 거절된다.
 //   이 PC에서 도는 Codex(같은 설계 10절)는 되돌아갈 곳이 이 PC 안(127.0.0.1)의 정한 주소 하나이고, 연결을 켠 동안만 [허락]이 있다. 다른 연결은 https로만 돌아간다.
 import {waitInlineHtml} from '../wait-state.js';
-import {authorizationPath, consentPath, validAuthorizationId, safeConsentRedirect, isDelegatedToken, settingsState, readDetails, consentRefusal, REFUSE, BOT_KIND, CODEX_KEY, botClients, botClientFor} from '../mcp-read-model.mjs';
+import {authorizationPath, consentPath, validAuthorizationId, safeConsentRedirect, isDelegatedToken, settingsState, readDetails, consentRefusal, refuseText, BOT_KIND, CODEX_KEY, botClients, botClientFor} from '../mcp-read-model.mjs';
 import {otherClients, otherClientFor, otherConsentRefusal, codexRedirectRefusal, OTHER_REFUSE, hostOf} from '../ai-clients-model.mjs';
 import {word, APP_NAME} from '../brand/brand.mjs';
 import {myFeaturesOrNull} from '../my-features.js';
@@ -20,8 +20,9 @@ const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 
 let title = 'Claude 연결';
+let app = '', backText = ''; // 거절 글에 쓰는 지금 연결하는 앱 이름과 '되돌아갈 곳이 다름' 글(글만 — 판정에는 쓰지 않는다)
 function refuse(code) {
-  $('#mcCard').innerHTML = `<h1>${esc(title)}</h1><p class="mc-status is-error" role="alert">${esc(REFUSE[code] || OTHER_REFUSE[code] || REFUSE.failed)}</p>`;
+  $('#mcCard').innerHTML = `<h1>${esc(title)}</h1><p class="mc-status is-error" role="alert">${esc((code === 'redirect' && backText) || OTHER_REFUSE[code] || refuseText(code, app) || refuseText('failed', app))}</p>`;
 }
 function go(raw, bots) {
   const url = safeConsentRedirect(raw, bots);
@@ -71,8 +72,7 @@ function renderBot(bot, id, rt) {
 </div>
 <p class="mc-note" data-mc-warn>텔레그램 계정이 곧 내 기록 열쇠가 돼요.<br>읽은 답과 받은 파일은 텔레그램 서버와 로그인한 모든 기기에 남아요.<br>텔레그램 2단계 인증과 앱 잠금을 켜 두세요.</p>
 <p class="mc-note">언제든 내 프로필 › 텔레그램 봇 연결에서 끊을 수 있어요.</p>
-<p class="mc-status" id="mcStatus" role="status"></p>
-<div class="mc-actions"><button type="button" class="secondary" data-mc="deny">거절</button><button type="button" class="primary" data-mc="approve">허락</button></div>`;
+<div class="mc-actions"><p class="mc-status" id="mcStatus" role="status"></p><button type="button" class="secondary" data-mc="deny">거절</button><button type="button" class="primary" data-mc="approve">허락</button></div>`;
   bindActions(id, rt, [bot]);
 }
 
@@ -100,8 +100,7 @@ ${can}${cannot}<div class="mc-row"><span class="mc-k">되돌아갈 곳</span><sp
 </div>${local}${off}
 <p class="mc-note" data-mc-out>읽은 내용은 ${esc(c.name)}를 만든 회사로 나가요.</p>
 <p class="mc-note">언제든 내 프로필 › AI 연결에서 이 연결만 끄거나 끊을 수 있어요.</p>
-<p class="mc-status" id="mcStatus" role="status"></p>
-<div class="mc-actions"><button type="button" class="secondary" data-mc="deny">거절</button><button type="button" class="primary" data-mc="approve">허락</button></div>`;
+<div class="mc-actions"><p class="mc-status" id="mcStatus" role="status"></p><button type="button" class="secondary" data-mc="deny">거절</button><button type="button" class="primary" data-mc="approve">허락</button></div>`;
   bindActions(id, rt, [c]);
 }
 
@@ -136,8 +135,7 @@ function render(details, settings, id, rt, {write, send}) {
 ${can}${cannot}<div class="mc-row"><span class="mc-k">되돌아갈 곳</span><span class="mc-v">claude.ai</span></div>
 </div>${off}
 <p class="mc-note">언제든 내 프로필 › Claude 연결에서 끄거나 모든 연결을 끊을 수 있어요.</p>
-<p class="mc-status" id="mcStatus" role="status"></p>
-<div class="mc-actions"><button type="button" class="secondary" data-mc="deny">거절</button><button type="button" class="primary" data-mc="approve">허락</button></div>`;
+<div class="mc-actions"><p class="mc-status" id="mcStatus" role="status"></p><button type="button" class="secondary" data-mc="deny">거절</button><button type="button" class="primary" data-mc="approve">허락</button></div>`;
   bindActions(id, rt, []);
 }
 
@@ -166,7 +164,7 @@ async function start() {
   if (!owner) { bots = []; others = []; }
   // 이미 허락한 Codex 연결이 꺼져 있거나 등록되지 않았으면 따라가지 않고 그 까닭을 말한다.
   const stopped = codexRedirectRefusal(raw, others);
-  if (stopped) { title = 'Codex 연결'; refuse(stopped); return; }
+  if (stopped) { app = 'Codex'; title = 'Codex 연결'; refuse(stopped); return; }
   // 이미 허락한 연결이면 Auth가 되돌아갈 주소만 준다: claude.ai이거나 내 작업공간에 등록된 주소(봇·다른 AI)일 때만 따라간다.
   const registered = [...bots, ...others];
   const details = readDetails(raw, registered);
@@ -174,6 +172,7 @@ async function start() {
   // 등록된 다른 AI 연결(client_id 정확히 같음): 되돌아갈 곳도 그 줄의 주소와 정확히 같아야 한다. 허락 뒤에는 그 줄의 주소로만 따라간다.
   const other = otherClientFor(details, others);
   if (other) {
+    app = other.name; backText = OTHER_REFUSE.other_redirect;
     title = `${other.name} 연결`; document.title = word`${other.name} 연결 · ${APP_NAME}`;
     const stop = otherConsentRefusal({details, owner, client: other});
     if (stop) { refuse(stop); return; }
@@ -181,7 +180,8 @@ async function start() {
     return;
   }
   const bot = botClientFor(details, bots);
-  if (bot) { title = '텔레그램 봇 연결'; document.title = word`텔레그램 봇 연결 · ${APP_NAME}`; }
+  app = bot ? '텔레그램 봇' : 'claude.ai';
+  if (bot) { backText = refuseText('bot_redirect'); title = '텔레그램 봇 연결'; document.title = word`텔레그램 봇 연결 · ${APP_NAME}`; }
   const problem = consentRefusal({details, owner, settings, bots});
   if (problem) { refuse(problem); return; }
   if (bot) renderBot(bot, id, rt); else render(details, settings, id, rt, await readWrite(rt));

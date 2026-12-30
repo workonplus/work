@@ -276,7 +276,7 @@ for (const [name, at, fail] of [['Claude', '#psMcpReadPanel [data-mr-enabled]', 
   await expect(page.locator('#psAiClientsPanel [data-ac-revoke]').first()).toBeEnabled();
   await expect(box).toBeChecked({checked: fail ? was : !was});
   await expect(box).toBeFocused();
-  if (fail) await expect(page.locator('[data-ac-error="chatgpt"]')).toContainText('저장하지 못했어요');
+  if (fail) await expect(page.locator('#kptuNotice')).toContainText('저장하지 못했어요');
   else { expect(new Set(await page.evaluate(() => window.__seen))).toEqual(new Set([!was])); expect(state.patches.length + state.settingsPatches.length).toBe(1); }
   expect(state.errors).toEqual([]);
 });
@@ -433,4 +433,59 @@ test('동의 화면(Codex): [허락] 뒤 서버가 이 PC의 다른 주소를 �
   expect(page.url()).toContain('/app/oauth-consent/');
   expect(state.local).toEqual([]);
   expect(state.errors).toEqual([]);
+});
+
+// 동의 화면의 작은 문제 셋: 실패 글의 앱 이름 · 저장 실패 글이 보이는 자리 · [허락]을 눌러도 단추가 움직이지 않음.
+for (const width of [412, 690, 1280]) for (const [name, opts, app] of [
+  ['Codex', {rows: [GPT, COD_ON], details: COD_DETAILS}, 'Codex'],
+  ['ChatGPT', {details: DETAILS}, 'ChatGPT'],
+  ['Claude', {details: {...DETAILS, redirect_uri: 'https://claude.ai/api/mcp/auth_callback', client: {client_id: 'cid-claude', name: 'Claude'}}}, 'claude.ai'],
+]) test(`동의 화면: [허락]을 눌러도 단추가 움직이지 않고, 실패하면 지금 연결하는 앱(${name}) 이름으로 말한다 (${width}px)`, async ({page}) => {
+  await page.setViewportSize({width, height: 900});
+  await boot(page, opts);
+  let answer; const held = new Promise(done => { answer = done; });
+  await page.route(u => u.pathname.endsWith(`/oauth/authorizations/${AUTH_ID}/consent`), async route => { await held; return route.fulfill({status: 500, json: {message: '가상 고장'}}); });
+  await openConsent(page);
+  const buttons = page.locator('[data-mc]');
+  await expect(buttons).toHaveCount(2);
+  const spots = () => Promise.all([0, 1].map(i => buttons.nth(i).boundingBox()));
+  const before = await spots();
+  await page.locator('[data-mc="approve"]').click();
+  await expect(page.locator('#mcStatus > *')).toHaveCount(1); // 기다림 표시가 들어온 뒤에 잰다
+  expect(await spots()).toEqual(before);
+  expect(await fits(page)).toBe(true);
+  answer();
+  await expect(page.locator('.mc-status.is-error')).toHaveText(`연결 요청을 읽지 못했어요. ${app}에서 다시 연결해 주세요.`);
+  await expect(page.locator('.mc-status.is-error')).toBeInViewport();
+});
+test('동의 화면(ChatGPT): 되돌아온 주소가 다르면 claude.ai가 아니라 등록된 주소로 말한다', async ({page}) => {
+  await boot(page, {details: DETAILS, consent: {redirect_url: 'https://evil.example/connector/back?code=x'}});
+  await openConsent(page);
+  await page.locator('[data-mc="approve"]').click();
+  await expect(page.locator('.mc-status.is-error')).toHaveText('되돌아갈 곳이 등록된 주소가 아니에요. 허락하지 마세요.');
+});
+test('동의 화면: 어느 앱의 요청인지 읽지 못했으면 앱 이름을 지어 말하지 않는다', async ({page}) => {
+  await boot(page, {details: DETAILS});
+  await page.route(u => u.pathname.endsWith(`/oauth/authorizations/${AUTH_ID}`), route => route.fulfill({status: 500, json: {message: '가상 고장'}}));
+  await openConsent(page);
+  await expect(page.locator('.mc-status.is-error')).toHaveText('연결 요청을 읽지 못했어요. 연결을 시작한 앱에서 다시 연결해 주세요.');
+});
+
+for (const width of [412, 690, 1280]) for (const [name, at, path] of [
+  ['Claude', '#psMcpReadPanel [data-mr-enabled]', '/rest/v1/app_mcp_settings'],
+  ['ChatGPT', '[data-ac-client="chatgpt"] [data-ac-enabled]', '/rest/v1/app_mcp_clients'],
+]) test(`AI 연결 장: 맨 위 스위치 저장이 실패하면 글이 화면 안에 보인다 (${name}, ${width}px)`, async ({page}) => {
+  await page.setViewportSize({width, height: 900});
+  await boot(page);
+  await page.route(u => u.pathname === path, route => route.request().method() === 'PATCH' ? route.fulfill({status: 500, json: {message: '가상 고장'}}) : route.fallback());
+  await openPage(page);
+  const box = page.locator(at), was = await box.isChecked();
+  await expect(page.locator('#psAiClientsPanel [data-ac-month]').first()).toHaveText('1번');
+  // 스위치가 화면 가운데 있을 때 누른다(전에는 글이 그 묶음 맨 아래에 떠 화면 밖이었다).
+  await box.evaluate(el => el.closest('.sl-row').scrollIntoView({block: 'center'}));
+  await box.focus(); await page.keyboard.press('Space');
+  const said = page.getByRole('alert').filter({hasText: '저장하지 못했어요. 잠시 뒤 다시 해 주세요.'});
+  await expect(said).toBeVisible();
+  await expect(said).toBeInViewport({ratio: 1});
+  await expect(box).toBeChecked({checked: was});
 });
