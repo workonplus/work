@@ -6,7 +6,8 @@
      S70-45 APP-플레이판권한줄이기(사용자 결정 11/25 '플레이 판만 빼고 먼저'): 플레이 검토의 신고 두 가지(앞쪽 서비스 종류·사진과 동영상 권한)를 없앤다.
      - FOREGROUND_SERVICE·FOREGROUND_SERVICE_DATA_SYNC와 서비스의 foregroundServiceType:
        플레이 판은 앞쪽 서비스를 쓰지 않는다(BuildConfig.FG_SERVICES=false). 뒤에서 올리기는 알림 없는 보통 작업.
-       (앱 안 녹음과 그 마이크 권한·녹음 서비스는 2026-12-09 사용자 결정으로 두 판 모두에서 없앴다.)
+       (앱 안 녹음과 녹음 서비스는 2026-12-09 사용자 결정으로 두 판 모두에서 없앴다.)
+     말로 남기기 이어 듣기(요청 #5457)의 마이크 권한(RECORD_AUDIO): 플레이 판은 빼고 시스템 받아쓰기 창을 쓴다(BuildConfig.VOICE_LIVE=false).
      - READ_MEDIA_IMAGES·READ_MEDIA_VIDEO·READ_MEDIA_VISUAL_USER_SELECTED·READ_EXTERNAL_STORAGE·ACCESS_MEDIA_LOCATION·MANAGE_MEDIA:
        사진 메뉴 '폰 사진'(폰 사진 폴더 전체 보기)을 끈다(BuildConfig.PHONE_GALLERY=false). 사진 넣기는 안드로이드 사진 고르기(권한 없음) 그대로.
      HLTH-걷기(요청 4321번, 설계 docs/design/health-steps.md 2-1절): Health Connect 읽기 셋(READ_STEPS·READ_DISTANCE·READ_EXERCISE).
@@ -25,6 +26,7 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove" />
     <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" tools:node="remove" />
     <uses-permission android:name="android.permission.MANAGE_MEDIA" tools:node="remove" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove" />
     <uses-permission android:name="android.permission.health.READ_STEPS" tools:node="remove" />
     <uses-permission android:name="android.permission.health.READ_DISTANCE" tools:node="remove" />
     <uses-permission android:name="android.permission.health.READ_EXERCISE" tools:node="remove" />

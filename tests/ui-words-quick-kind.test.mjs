@@ -20,7 +20,7 @@ test("같은 곳으로 가는 글자: 큰 쓰기 창 안내는 '잊지 말기', 
   assert.match(win, /placeholder:'잊지 말기에 남길 것'/);
   assert.doesNotMatch(readFileSync('app/topbar-actions.js', 'utf8'), /\['update','잊지 말기'\]/);
   const manifest = readFileSync('android-app/app/src/main/AndroidManifest.xml', 'utf8');
-  assert.equal((manifest.match(/android:label="WORK ON\+ 노트로 보내기"/g) || []).length, 2);
+  assert.equal((manifest.match(/android:label="복둥닷컴 노트로 보내기"/g) || []).length, 2);
   assert.doesNotMatch(manifest, /잊지 말기로 보내기/);
   assert.doesNotMatch(manifest, /android:label="노동조합\+ 업데이트로 보내기"/);
 });

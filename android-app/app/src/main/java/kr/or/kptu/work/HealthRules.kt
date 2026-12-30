@@ -61,7 +61,7 @@ object HealthRules {
     const val INSTALL_URL = "https://play.google.com/store/apps/details?id=$PROVIDER"
 
     /** 권한 설명 화면이 여는 개인정보 처리방침(건강 숫자 절). */
-    const val PRIVACY_URL = "https://workonplus.com/work/about/privacy/#health"
+    const val PRIVACY_URL = "https://bokdoong.com/work/about/privacy/#health"
 
     enum class State(val word: String) { READY("ready"), ASK("ask"), NO_APP("no-app"), UPDATE("update"), OFF("off") }
 

@@ -11,7 +11,7 @@ class ReturnEnvelopeTest {
     fun finishValuePassesUnchanged() {
         for (reason in listOf(ticket, "drive.$ticket")) {
             assertEquals(
-                "https://workonplus.com/work/app/?google=finish&reason=$reason",
+                "https://bokdoong.com/work/app/?google=finish&reason=$reason",
                 ShellRules.homeForReturn("kptuwork://auth?google=finish&reason=$reason"),
             )
         }
@@ -20,7 +20,7 @@ class ReturnEnvelopeTest {
     @Test
     fun driveFailureNamePassesUnchanged() {
         assertEquals(
-            "https://workonplus.com/work/app/?google=error&reason=drive.invalid_state",
+            "https://bokdoong.com/work/app/?google=error&reason=drive.invalid_state",
             ShellRules.homeForReturn("kptuwork://auth?google=error&reason=drive.invalid_state"),
         )
     }

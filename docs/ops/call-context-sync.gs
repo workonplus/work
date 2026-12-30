@@ -32,7 +32,7 @@ var CALL_CTX_TEST_KEY = 'CALL_CTX_TEST_MODE';        // 없거나 '켬'이면 �
 var CALL_CTX_STATE_KEY = 'CALL_CTX_STATE';           // {fails, lastOkDay}
 var CALL_CTX_START = '<<WEB2 자동 시작>>';
 var CALL_CTX_END = '<<WEB2 자동 끝>>';
-var CALL_CTX_NOTE = '(이 구간은 Web2에서 하루 한 번 자동으로 바뀝니다. 직접 고치지 마세요. 아래 시작·끝 표시 줄도 지우지 마세요.)';
+var CALL_CTX_NOTE = '(이 구간은 복둥닷컴에서 하루 한 번 자동으로 바뀝니다. 직접 고치지 마세요. 아래 시작·끝 표시 줄도 지우지 마세요.)';
 var CALL_CTX_FAIL_ALERT = 3;                         // 연속 실패가 이 횟수가 되면 오류를 내서 알림 메일이 가게 한다
 // 서버 context.ts 와 같은 상한(스크립트도 한 번 더 지킨다)
 var CALL_CTX_MAX_ORGS = 150;
@@ -122,7 +122,7 @@ function callCtx_attempt_(write) {
   var secret = PropertiesService.getScriptProperties().getProperty(CALL_CTX_SECRET_KEY);
   if (!secret) return '스크립트 속성 ' + CALL_CTX_SECRET_KEY + ' 이 없습니다';
   var res = callCtx_post_(secret);
-  if (res.code !== 200) return 'Web2 응답 ' + res.code + (res.code === 0 ? '(연결 실패)' : '');
+  if (res.code !== 200) return '복둥닷컴 응답 ' + res.code + (res.code === 0 ? '(연결 실패)' : '');
   var ctx = callCtxParse(res.json);
   if (!ctx.ok) return '받은 목록을 쓰지 않습니다: ' + ctx.reason;
   var lines = callCtxRender(ctx, callCtxKstDay(Date.now()));

@@ -24,7 +24,7 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 /**
- * 공유 창 'WORK ON+ 저장한 글'을 받는 보이지 않는 화면(요청 4992, 2026-12-23 사용자 결정: 보던 브라우저에 그대로 머물고 작은 알림만).
+ * 공유 창 '복둥닷컴 저장한 글'을 받는 보이지 않는 화면(요청 4992, 2026-12-23 사용자 결정: 보던 브라우저에 그대로 머물고 작은 알림만).
  * 주소·제목만 읽어 뒤에서 넣기를 맡기고 그리기 전에 닫는다. 아래면 지금까지처럼 앱을 열어 웹이 넣는다(ShareToReadingOpen → MainActivity):
  * 앱 쪽 로그인(위젯과 같은 것)이 없거나 앱 화면에 로그인한 사람과 같은지 모름 · 주소가 없음(사진·글만) · 여기서 다듬지 않는 주소 · 맡기기 실패.
  * 다른 앱이 보낸 값은 믿지 않는다: SEND의 글·제목 글자만 읽고, http·https 주소 하나만 쓴다. 로그에 아무것도 남기지 않는다.
@@ -125,8 +125,9 @@ object ShareSave {
     fun failed(context: Context, key: String, title: String, text: String) {
         val app = context.applicationContext
         val nm = app.getSystemService(NotificationManager::class.java)
-        val open = app.packageManager.getLaunchIntentForPackage(app.packageName)
-        if (nm == null || open == null || !PushSetup.canPost(app)) {
+        // 첫 화면 아이콘 이름은 바뀔 수 있어(AppIcon) 화면을 바로 가리킨다 — 알림이 떠 있는 동안 아이콘을 바꿔도 눌린다.
+        val open = Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (nm == null || !PushSetup.canPost(app)) {
             QuickPhoto.toast(app, title)
             return
         }
