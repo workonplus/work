@@ -1,4 +1,6 @@
-# WORK ON+ 파일 올리기 (옛 이름 노조+ 파일 올리기·노조+ 업로드·바구니 PC드롭, BASKET-PC드롭)
+# 복둥닷컴 파일 올리기 (옛 이름 WORK ON+ 파일 올리기·노조+ 파일 올리기·노조+ 업로드·바구니 PC드롭, BASKET-PC드롭)
+
+> BRAND-복둥닷컴(사용자 결정 2026-12-29, 0.9.3부터): 보이는 이름 **복둥닷컴 파일 올리기**, 메뉴 **[복둥닷컴 열기]**·**[복둥닷컴에서 이 PC 보기]**, 아이콘은 강아지 그림(먹색 바탕), 여는 주소는 `https://bokdoong.com/work/app/`. 이 PC 문이 받는 주소 목록에는 `https://bokdoong.com`이 처음부터 있다. 설치 ID(`BasketDropApp`)·실행 파일·설치 파일 이름·설치·데이터 폴더·자동 시작 이름·로그인 보관 이름·업데이트 태그는 그대로라 깔린 PC가 저절로 업데이트된다. 옛 바로가기 `WORK ON+ 파일 올리기.lnk`는 새 이름 바로가기가 같은 폴더에 생긴 뒤에만 지운다.
 
 > S68-21(사용자 11/22 17:04): 앱 이름이 WORK ON+로 바뀌어 보이는 이름을 **WORK ON+ 파일 올리기**(설치 제목·시작 메뉴·바탕화면 바로가기·트레이·창 제목·릴리스 이름), 메뉴를 **[WORK ON+ 열기]**·**[WORK ON+에서 이 PC 보기]**로 바꿨다(0.8.0부터). 프로그램 하나를 모두가 쓰므로 사람마다 다르게 보이지 않는다. 내부 ID·실행 파일·설치 파일·설치 폴더·데이터 폴더·자동 시작 항목 이름(`BasketDrop`)·자격 증명 이름은 그대로다. 옛 바로가기 `노조+ 파일 올리기.lnk`는 새 이름 바로가기가 같은 폴더에 생긴 뒤에만 지운다(`RenamedShortcuts`).
 
@@ -23,7 +25,7 @@
 - 사용자 11/24 "배경화면에 상시 뜨는 위젯이 안 보임" / "화면 구석 칸 써": S54-13(#2161)에서 지운 두 칸을 `74fdb18e9^`의 코드 기준으로 되살렸다.
 - **화면 구석 칸**(`CornerWatcher`·`CornerDropForm`, 규칙 `CornerRules`): 오른쪽 위 구석(트레이 [화면 구석 칸]에서 오른쪽 위·오른쪽 아래·끄기)에 마우스를 0.6초 대거나, 파일을 끌고 와 0.15초 머물면 작은 칸이 포커스를 뺏지 않고 나타난다. 전체 화면·발표 중에는 안 나타난다. 마우스 위치와 버튼 눌림만 50ms마다 읽고, 키·클립보드는 읽지 않는다.
 - **바탕화면 칸**(`DesktopTile`·`DesktopTileForm`, 규칙 `DesktopTileRules`): Win+D를 해도 남고, 다른 창을 열면 그 뒤로 간다. 눌러서 끌면 옮겨지고 위치는 `settings.json`(`DesktopTileX/Y`)에 기억한다. 트레이 [바탕화면 칸]으로 켜고 끈다.
-- 모양: WORK ON+ 아이콘 색(#22262B·#F3F1EA). 글자 'WORK ON+로' · '끌어 놓기'. 화면 배율(100·125·150%)마다 그 모니터 배율로 크기를 계산한다. 누르면 윈도우 파일 선택 창이 열린다(예전 붙여넣기 창 대신).
+- 모양: 앱 아이콘 색(#22262B·#F3F1EA). 글자 '복둥닷컴으로' · '끌어 놓기'. 화면 배율(100·125·150%)마다 그 모니터 배율로 크기를 계산한다. 누르면 윈도우 파일 선택 창이 열린다(예전 붙여넣기 창 대신).
 - 보내기 길: 두 칸 모두 `DropData.Send` → `TrayApp.Submit`(제한·프로그램 파일 질문·중복 질문) → 대기열 → 기존 `QueueProcessor` 하나뿐이다. 새 서버 통로는 없다.
 - 이미 깔린 PC: 0.8.2가 처음 켜질 때 한 번(`DropBoxDefaults.RestoreOnce`, `DropBoxesRestored`에 기억) 두 칸을 켠다. S54-13 이전에 꺼 두었던 값이 남아 있어도 켠다. 그 뒤에는 트레이 메뉴의 선택을 지킨다.
 
@@ -139,7 +141,7 @@ main 최신 커밋에서 `git tag basket-pc-v0.1.2` 후 `git push origin basket-
 - `src/BasketDrop.Core` — 화면과 무관한 논리(남은 대기열 보내기, 로그인, 이 PC 문, 상태 전이, 제한). 윈도우 없이 테스트된다.
 - `src/BasketDrop` — WinForms 트레이 프로그램(.NET 10).
 - `tests/BasketDrop.Tests` — 자동 테스트(가짜 서버 포함, 운영 호출 없음).
-- `icon/basket-icon.svg` — 아이콘 원본 그림 하나. S69(0.8.1부터)는 WORK ON+ 표장 그대로다(Web2 아이콘 `app/app-icon.svg`와 같은 그림·같은 수치: 어두운 둥근 네모, 밝은 원 안 W, 원 오른쪽 위 +). 32px 이하(16·20·24·32)에서는 웹 탭 아이콘처럼 선만 조금 굵은 작은 판을 쓴다. `python3 basket-pc/tools/make-icon.py`(Pillow만 필요)가 `src/BasketDrop/app.ico`(프로그램·설치 파일·시작 메뉴·창·제어판 프로그램 제거 목록), 트레이 상태 아이콘 3개(`tray-pending.ico` 보낼 것 대기 중 = 오른쪽 아래 주황 점, `tray-signedout.ico` 로그인 필요 = 흐린 회색, `tray-signedout-pending.ico` 둘 다), `icon/png/` 크기별 PNG, `docs/design/basket-pc-icon-preview.png` 미리보기를 다시 만든다. 웹 앱 아이콘이 바뀌면 그 수치를 이 SVG에 옮기고 `IconRefresh.Revision`을 올린 뒤 이 스크립트를 돌려 결과 파일을 함께 커밋한다. 이미 깔린 PC는 새 판이 처음 켜질 때 한 번 윈도우에 "바로가기 그림이 바뀌었다"고 알려(`ShellIcons.RefreshOnce`: 지금 이름 바로가기 시각 갱신 + `SHChangeNotify`) 시작 메뉴·바탕화면 바로가기도 옛 그림 캐시 대신 새 그림으로 다시 그리게 한다(사용자가 캐시를 지울 필요 없음).
+- 아이콘은 웹 앱과 같은 강아지 그림 `app/icons/faces/00.png`를 먹색(#2B2F36) 둥근 네모에 얹은 것이다(0.9.3부터). `python3 basket-pc/tools/make-icon.py`(Pillow만 필요)가 `src/BasketDrop/app.ico`(프로그램·설치 파일·시작 메뉴·창·제어판 프로그램 제거 목록), 트레이 상태 아이콘 3개(`tray-pending.ico` 보낼 것 대기 중 = 오른쪽 아래 주황 점, `tray-signedout.ico` 로그인 필요 = 흐린 회색, `tray-signedout-pending.ico` 둘 다), `icon/png/` 크기별 PNG, `docs/design/basket-pc-icon-preview.png` 미리보기를 다시 만든다. 32px 이하에서는 얼굴을 조금 크게 그린다. 그림이 바뀌면 `IconRefresh.Revision`도 올린다(깔린 PC의 바로가기 그림이 저절로 새로 그려진다).
 - 트레이 그림·툴팁은 `TrayStatus`(Core)가 대기열 상태와 로그인 상태에서 정하고 `TrayApp.RefreshTray` 한 곳에서만 바꾼다. 따로 저장하는 상태는 없다.
 
 남은 항목을 보내는 길은 기존 바구니 길 그대로다: 파일 → `functions/v1/basket-files`(파일 하나씩), 글만 → REST `app_notes`. 서버·DB·Edge·Supabase 설정은 바꾸지 않는다. 공개용 키만 쓰며 서버 전용 키는 없다.

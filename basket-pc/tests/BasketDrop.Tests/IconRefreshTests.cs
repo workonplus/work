@@ -51,15 +51,18 @@ public class IconRefreshTests : IDisposable
     }
 
     [Fact]
-    public void The_icon_source_is_the_work_on_plus_mark_and_the_program_refreshes_shortcuts()
+    public void The_icon_is_the_dog_picture_of_the_app_and_the_program_refreshes_shortcuts()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir != null && !Directory.Exists(Path.Combine(dir.FullName, "src", "BasketDrop"))) dir = dir.Parent;
         var root = dir?.FullName ?? throw new InvalidOperationException("basket-pc root not found");
-        var svg = File.ReadAllText(Path.Combine(root, "icon", "basket-icon.svg"));
-        Assert.Contains("aria-label=\"WORK ON+ 파일 올리기\"", svg);
-        Assert.Contains("M19 27L25 42L32 30L39 42L45 27", svg); // the W of app/app-icon.svg
-        Assert.DoesNotContain("노조", svg);
+        // BRAND-복둥닷컴: one source, the web app's own picture (face 00) on ink; the old W drawing is gone and shortcuts refresh once more.
+        var make = File.ReadAllText(Path.Combine(root, "tools", "make-icon.py"));
+        Assert.Contains("\"app\" / \"icons\" / \"faces\" / \"00.png\"", make);
+        Assert.True(File.Exists(Path.Combine(root, "..", "app", "icons", "faces", "00.png")));
+        Assert.Contains("INK = (0x2B, 0x2F, 0x36, 255)", make);
+        Assert.False(File.Exists(Path.Combine(root, "icon", "basket-icon.svg")));
+        Assert.Equal(3, IconRefresh.Revision);
         var tray = File.ReadAllText(Path.Combine(root, "src", "BasketDrop", "TrayApp.cs"));
         Assert.Contains("ShellIcons.RefreshOnce(", tray);
     }

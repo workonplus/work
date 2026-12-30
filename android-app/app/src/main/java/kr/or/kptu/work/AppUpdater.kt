@@ -282,12 +282,13 @@ object AppUpdater {
         File(app.noBackupFilesDir, DIR).deleteRecursively()
         WorkManager.getInstance(app).cancelUniqueWork(WORK)
         WidgetGuard.run { HomeWidgets.repaintAll(app) }
+        WidgetGuard.run { AppIcon.check(app) } // 새 판에서도 첫 화면 아이콘이 꼭 하나 켜져 있게
         if (!canNotify(app)) return
         channel(app)
         val open = PendingIntent.getActivity(app, 0, Intent(app, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val note = NotificationCompat.Builder(app, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
-            .setContentTitle("WORK ON+ ${BuildConfig.VERSION_NAME}로 업데이트했어요")
+            .setContentTitle("복둥닷컴 ${BuildConfig.VERSION_NAME}로 업데이트했어요")
             .setContentIntent(open)
             .setAutoCancel(true)
             .setSilent(true)

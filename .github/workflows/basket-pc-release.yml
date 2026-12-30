@@ -141,7 +141,7 @@ jobs:
       - name: Pack installer and update packages
         run: |
           dotnet tool install vpk --version 1.2.161 --tool-path vpk-tool
-          ./vpk-tool/vpk pack --packId $env:PACK_ID --packVersion $env:VERSION --packDir publish --mainExe BasketDrop.exe --icon basket-pc/src/BasketDrop/app.ico --packTitle "WORK ON+ 파일 올리기" --outputDir releases
+          ./vpk-tool/vpk pack --packId $env:PACK_ID --packVersion $env:VERSION --packDir publish --mainExe BasketDrop.exe --icon basket-pc/src/BasketDrop/app.ico --packTitle "복둥닷컴 파일 올리기" --outputDir releases
 
       - name: Record where the files came from
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
@@ -171,7 +171,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TITLE="WORK ON+ 파일 올리기 (Windows PC) $VERSION"
+          TITLE="복둥닷컴 파일 올리기 (Windows PC) $VERSION"
           NOTES="Installer: ${PACK_ID}-win-Setup.exe. The installed program updates itself from this repository's basket-pc-v releases."
           existing=0
           # A release for this tag may already exist (made by hand with the tag, or left by an earlier failed run).

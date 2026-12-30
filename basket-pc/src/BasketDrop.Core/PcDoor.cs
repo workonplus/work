@@ -38,7 +38,7 @@ public sealed class PcDoor : IDisposable
 {
     /// <summary>Web2 addresses (same list as supabase/functions/_shared/web-cors.ts, minus the Pages preview host). Exact match only: no other scheme, host or port.</summary>
     // DOMAIN-nojoplus 1단계: 새 Web2 주소 nojoplus.com(정확히 이 값, www 없음)도 받는다.
-    // DOMAIN-workonplus 1단계: WORK ON+ 주소 workonplus.com(정확히 이 값, www 없음)도 받는다.
+    // DOMAIN-workonplus 1단계: 앞 주소 workonplus.com(정확히 이 값, www 없음)도 받는다. 지금 주소 bokdoong.com은 처음부터 목록에 있다.
     public static readonly IReadOnlyList<string> AllowedOrigins = new[] { "https://bokdoong.com", "https://work.bokdoong.com", "https://desk.bokdoong.com", "https://nojoplus.com", "https://workonplus.com" };
 
     public static bool IsAllowedOrigin(string? origin) => origin != null && AllowedOrigins.Contains(origin, StringComparer.Ordinal);

@@ -1,7 +1,7 @@
 namespace BasketDrop.App;
 
 /// <summary>
-/// The small "WORK ON+로" tile on the desktop (paper ground, charcoal text and the WORK ON+ icon, S69-30 colours). It is an ordinary,
+/// The small "복둥닷컴으로" tile on the desktop (paper ground, charcoal text and the 복둥닷컴 icon, S69-30 colours). It is an ordinary,
 /// never-topmost window: other windows cover it, and <see cref="DesktopTile"/> keeps it above the desktop so it stays
 /// after Win+D. It never takes focus. PC-끌어놓기세칸: a drag over it splits it into [노트] [잡동사니] [잊지 말기] and the row it is
 /// dropped on is where it goes. Files, text and pictures dropped on it go through <see cref="DropData.Send"/>
@@ -51,9 +51,9 @@ internal sealed class DesktopTileForm : Form
         AutoScaleMode = AutoScaleMode.None;
         AllowDrop = true;
         Cursor = Cursors.Hand;
-        Text = "WORK ON+ 바탕화면 칸";
-        AccessibleName = "WORK ON+로";
-        AccessibleDescription = "파일·글·사진을 끌어다 놓으면 WORK ON+로 보냅니다. 누르면 파일 선택 창, 두 번 누르면 붙여넣기 창이 열립니다. 눌러서 끌면 옮겨지고, 가장자리를 끌면 크기가 바뀝니다.";
+        Text = "복둥닷컴 바탕화면 칸";
+        AccessibleName = "복둥닷컴으로";
+        AccessibleDescription = "파일·글·사진을 끌어다 놓으면 복둥닷컴으로 보냅니다. 누르면 파일 선택 창, 두 번 누르면 붙여넣기 창이 열립니다. 눌러서 끌면 옮겨지고, 가장자리를 끌면 크기가 바뀝니다.";
         _clickTimer.Interval = Math.Max(100, SystemInformation.DoubleClickTime);
         _clickTimer.Tick += (_, _) => SingleClick();
     }

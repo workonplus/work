@@ -83,7 +83,7 @@ function web2Heartbeat_try_(source, read, secret) {
     var note = beat.partial ? ' (시간 제한으로 일부만 확인)' : '';
     if (code === 200) return source + ': 정상(200)' + note;
     if (code === 401) return source + ': 비밀값 불일치(401) — Supabase 비밀값과 스크립트 속성 값이 같은지 확인';
-    if (code === 409) return source + ': Web2 읽기용 사본 폴더 없음(409) — 커맨드센터에 알리기';
+    if (code === 409) return source + ': 복둥닷컴 읽기용 사본 폴더 없음(409) — 커맨드센터에 알리기';
     if (code === 405 || code === 404) return source + ': 받는 입구 미배포(' + code + ') — 커맨드센터에 알리기';
     return source + ': 실패(HTTP ' + code + ')';
   } catch (e) {

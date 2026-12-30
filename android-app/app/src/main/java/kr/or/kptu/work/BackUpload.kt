@@ -349,7 +349,7 @@ object BackUploadNote {
                 .setAutoCancel(true)
                 .setSilent(true)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            openIntent(context)?.let { n.setContentIntent(it) }
+            n.setContentIntent(openIntent(context))
             context.getSystemService(NotificationManager::class.java)?.notify(DONE_ID, n.build())
         }
     }
@@ -364,10 +364,12 @@ object BackUploadNote {
         }
     }
 
-    private fun openIntent(context: Context): PendingIntent? =
-        context.packageManager.getLaunchIntentForPackage(context.packageName)
-            ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-            ?.let { PendingIntent.getActivity(context, NOTE_ID, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE) }
+    /** 첫 화면 아이콘 이름은 바뀔 수 있어(AppIcon) 화면을 바로 가리킨다 — 알림이 떠 있는 동안 아이콘을 바꿔도 눌린다. */
+    private fun openIntent(context: Context): PendingIntent = PendingIntent.getActivity(
+        context, NOTE_ID,
+        Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
 
     private fun build(context: Context, title: String, text: String?, done: Int, total: Int, down: Boolean = false): Notification {
         channel(context)
@@ -381,7 +383,7 @@ object BackUploadNote {
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-        if (open != null) b.setContentIntent(open)
+        b.setContentIntent(open)
         if (total > 0 && text != null) b.setContentText(text).setProgress(total, done.coerceIn(0, total), false)
         else b.setProgress(0, 0, true)
         return b.build()

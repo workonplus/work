@@ -11,5 +11,5 @@ internal static class AppPaths
     public static string Log => Path.Combine(Root, "log.txt");
 
     /// <summary>The basket lives in Web2; this only opens the page, nothing is passed in the address.</summary>
-    public const string BasketUrl = "https://desk.bokdoong.com/";
+    public const string BasketUrl = NojoPlusWeb.AppUrl;
 }

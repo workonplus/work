@@ -1,4 +1,4 @@
-// S69-11 STORE-플레이등록자료: 플레이 스토어 'WORK ON+' 폰 스크린샷(9:16, 1080×1920)을 찍는다.
+// S69-11 STORE-플레이등록자료: 플레이 스토어 '복둥닷컴' 폰 스크린샷(9:16, 1080×1920)을 찍는다.
 // 실행: 정적 서버(python3 tests/app-e2e/helpers/static-server.py 8123)를 띄운 뒤
 //   npx playwright test scripts/store/workonplus-shots.spec.mjs --browser=chromium --workers=1
 // 결과: docs/store/workonplus/screenshots/*.png (SHOT_DIR로 바꿀 수 있음).
@@ -108,7 +108,7 @@ const shot = (page, name) => page.screenshot({ path: `${OUT}/${name}.png` });
 
 test.use({ viewport: { width: 360, height: 640 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
 
-test('WORK ON+ 스토어 스크린샷(앱 화면)', async ({ page }) => {
+test('복둥닷컴 스토어 스크린샷(앱 화면)', async ({ page }) => {
   test.setTimeout(120000);
   mkdirSync(OUT, { recursive: true });
   await openHome(page, { features: [], menuLayout: null, weeklyBase: false, milestones: false, now: NOW, beforeLoad: () => fakeServer(page) });
@@ -161,11 +161,11 @@ const widgetHtml = () => `<!doctype html><meta charset="utf-8"><meta name="viewp
 <div style="position:absolute;left:0;right:0;bottom:14px;text-align:center;font-size:11px;color:#F3F1EA;opacity:.7">그림 예시 · 일정은 지어낸 것입니다</div></body>`;
 const featureHtml = () => `<!doctype html><meta charset="utf-8"><body style="margin:0;${FONT};width:1024px;height:500px;background:#F3F1EA;color:#22262B;display:flex;align-items:center;overflow:hidden">
 <div style="width:220px;height:220px;margin:0 56px 0 92px;flex:none">${ICON_SVG.replace('<svg ', '<svg width="220" height="220" ')}</div>
-<div><div style="font-size:64px;font-weight:800;letter-spacing:.02em">WORK ON+</div>
+<div><div style="font-size:64px;font-weight:800;letter-spacing:.02em">복둥닷컴</div>
 <div style="font-size:30px;margin-top:14px;color:#3f444b">일정·할 일·노트를 한 앱에서</div>
 <div style="font-size:20px;margin-top:22px;color:#646a72">구글 캘린더·할 일 연결 · 폰과 PC 같은 기록</div></div></body>`;
 
-test('WORK ON+ 스토어 그림(위젯 예시·그래픽 이미지·아이콘)', async ({ browser }) => {
+test('복둥닷컴 스토어 그림(위젯 예시·그래픽 이미지·아이콘)', async ({ browser }) => {
   mkdirSync(OUT, { recursive: true });
   mkdirSync(ART, { recursive: true });
   const phone = await browser.newPage({ viewport: { width: 360, height: 640 }, deviceScaleFactor: 3 });

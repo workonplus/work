@@ -48,9 +48,9 @@ internal sealed class PasteForm : Form
         KeyPreview = true;
         AllowDrop = true;
         BackColor = Paper;
-        Text = "WORK ON+로 붙여넣기";
-        AccessibleName = "WORK ON+로 붙여넣기";
-        AccessibleDescription = "글을 쓰거나 Ctrl+V로 글·그림·파일을 붙여 넣고 보내기를 누르면 WORK ON+로 보냅니다.";
+        Text = "복둥닷컴으로 붙여넣기";
+        AccessibleName = "복둥닷컴으로 붙여넣기";
+        AccessibleDescription = "글을 쓰거나 Ctrl+V로 글·그림·파일을 붙여 넣고 보내기를 누르면 복둥닷컴으로 보냅니다.";
 
         _box.BackColor = Field;
         _text.BackColor = Field;

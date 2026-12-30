@@ -50,12 +50,12 @@ public class SourceRulesTests
         var program = File.ReadAllText(Path.Combine(Root(), "src", "BasketDrop", "Program.cs"));
         Assert.Contains("if (LaunchArgs.StartedByUser()) HelperSignal.Ring();", program);
         var tray = File.ReadAllText(Path.Combine(Root(), "src", "BasketDrop", "TrayApp.cs"));
-        Assert.Contains("ToolStripMenuItem _openNojoPlusItem = new(\"WORK ON+ 열기\")", tray);
+        Assert.Contains("ToolStripMenuItem _openNojoPlusItem = new(\"복둥닷컴 열기\")", tray);
         Assert.Contains("if (LaunchArgs.StartedByUser()) HelperForm.ShowOrFocus();", tray);
         Assert.Contains("RegisterWaitForSingleObject(_helperSignal", tray);
         var helper = File.ReadAllText(Path.Combine(Root(), "src", "BasketDrop", "HelperForm.cs"));
-        Assert.Contains("이 프로그램은 PC 파일을 WORK ON+로 올려 줘요.", helper);
-        Assert.Contains("Text = \"WORK ON+ 열기\"", helper);
+        Assert.Contains("이 프로그램은 PC 파일을 복둥닷컴으로 올려 줘요.", helper);
+        Assert.Contains("Text = \"복둥닷컴 열기\"", helper);
         Assert.Contains("new ProcessStartInfo(NojoPlusWeb.AppUrl) { UseShellExecute = true }", helper);
         var update = File.ReadAllText(Path.Combine(Root(), "src", "BasketDrop", "UpdateService.cs"));
         Assert.Contains("ApplyUpdatesAndRestart(_pending, [LaunchArgs.Background])", update);
@@ -230,7 +230,7 @@ public class SourceRulesTests
         Assert.Contains("${PACK_ID}-win-Setup.exe", release);
         var tray = File.ReadAllText(Path.Combine(Root(), "src", "BasketDrop", "TrayApp.cs"));
         Assert.Contains("BalloonTipTitle = TrayStatus.Name", tray);
-        Assert.Contains("WORK ON+에서 이 PC 보기", tray);
+        Assert.Contains("복둥닷컴에서 이 PC 보기", tray);
         Assert.Contains("LegacyEntries.RemoveRenamedShortcuts(", tray);
         foreach (var file in Sources())
         {
@@ -239,6 +239,8 @@ public class SourceRulesTests
             Assert.DoesNotContain("바구니 PC드롭", text);
             // S68-21(사용자 11/22 17:04): 보이는 글자에 옛 앱 이름 '노조+'가 남지 않는다(옛 바로가기 파일 이름 목록은 RenamedShortcuts.cs만, 주석 제외).
             if (Path.GetFileName(file) != "RenamedShortcuts.cs") Assert.DoesNotMatch("\"[^\"\\n]*노조\\+[^\"\\n]*\"", text);
+            // BRAND-복둥닷컴(사용자 결정 2026-12-29): 바로 앞 이름 'WORK ON+'도 마찬가지.
+            if (Path.GetFileName(file) != "RenamedShortcuts.cs") Assert.DoesNotMatch("\"[^\"\\n]*WORK ?ON[^\"\\n]*\"", text);
             Assert.DoesNotMatch("\"[^\"\\n]*(웹2|Web2)[^\"\\n]*\"", text); // shown words only, not comments
         }
     }
@@ -310,14 +312,12 @@ public class SourceRulesTests
     }
 
     [Fact]
-    public void Icon_drawing_uses_the_web2_icon_colours()
+    public void Icon_drawing_uses_the_chosen_ink_and_only_one_extra_colour()
     {
-        static HashSet<string> Colours(string svg) =>
-            Regex.Matches(svg, "#[0-9A-Fa-f]{6}").Select(m => m.Value.ToUpperInvariant()).ToHashSet();
-        var web2 = Colours(File.ReadAllText(Path.Combine(Root(), "..", "app", "app-icon.svg")));
-        var basket = Colours(File.ReadAllText(Path.Combine(Root(), "icon", "basket-icon.svg")));
-        basket.Remove("#C9673D"); // the waiting dot, the only extra colour
-        Assert.Equal(web2.OrderBy(x => x), basket.OrderBy(x => x));
-        Assert.True(File.Exists(Path.Combine(Root(), "tools", "make-icon.py")));
+        // BRAND-복둥닷컴: the picture brings its own colours; the script adds the ink ground and the orange waiting dot, nothing else.
+        var make = File.ReadAllText(Path.Combine(Root(), "tools", "make-icon.py"));
+        var colours = Regex.Matches(make, @"^([A-Z]+) = \(0x([0-9A-F]{2}), 0x([0-9A-F]{2}), 0x([0-9A-F]{2}), 255\)", RegexOptions.Multiline)
+            .Select(m => $"{m.Groups[1].Value}#{m.Groups[2].Value}{m.Groups[3].Value}{m.Groups[4].Value}").ToArray();
+        Assert.Equal(new[] { "INK#2B2F36", "DOT#C9673D" }, colours);
     }
 }

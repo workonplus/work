@@ -1,6 +1,6 @@
 namespace BasketDrop;
 
-/// <summary>Which of the four tray pictures to show (basket-pc/icon/basket-icon.svg, built by tools/make-icon.py).</summary>
+/// <summary>Which of the four tray pictures to show (app/icons/faces/00.png, built by basket-pc/tools/make-icon.py).</summary>
 public enum TrayPicture
 {
     /// <summary>Signed in, nothing waiting: the program icon (app.ico).</summary>
@@ -20,8 +20,8 @@ public enum TrayPicture
 public sealed record TrayStatus(TrayPicture Picture, int Waiting, int NeedsCheck, string Tooltip)
 {
     // S63-09 PC도우미구분: 웹 앱 자체와 헷갈리지 않게 하는 일을 이름에 담는다. 옛 이름은 RenamedShortcuts.OldFileNames.
-    // S68-21(사용자 11/22 17:04): 앱 이름이 WORK ON+로 바뀌어 'WORK ON+ 파일 올리기'. 설치 ID·실행 파일·설치 폴더·자동 시작 이름은 그대로.
-    public const string Name = "WORK ON+ 파일 올리기";
+    // BRAND-복둥닷컴(사용자 결정 2026-12-29): 앱 이름이 WORK ON+에서 복둥닷컴으로 바뀌어 '복둥닷컴 파일 올리기'(0.9.3부터). 설치 ID·실행 파일·설치 폴더·자동 시작 이름은 그대로.
+    public const string Name = "복둥닷컴 파일 올리기";
 
     /// <summary>Windows cuts the tray tooltip; keep it within the old, safe limit.</summary>
     public const int TooltipMax = 63;

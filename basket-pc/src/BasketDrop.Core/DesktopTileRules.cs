@@ -3,7 +3,7 @@ using System.Drawing;
 namespace BasketDrop;
 
 /// <summary>
-/// Where the desktop tile sits (the small "WORK ON+로" box that stays on the desktop, also after Win+D).
+/// Where the desktop tile sits (the small "복둥닷컴으로" box that stays on the desktop, also after Win+D).
 /// Pure arithmetic in physical pixels, tested without Windows. The saved place is the tile's top-left corner.
 /// </summary>
 public static class DesktopTileGeometry

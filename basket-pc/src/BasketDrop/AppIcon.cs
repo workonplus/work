@@ -2,7 +2,7 @@ namespace BasketDrop.App;
 
 /// <summary>
 /// The program icon (app.ico, many sizes) used by the .exe, the installer, the window title bars, the taskbar and the tray,
-/// plus the three tray status pictures. All are built from basket-pc/icon/basket-icon.svg by tools/make-icon.py.
+/// plus the three tray status pictures. All are built from app/icons/faces/00.png by basket-pc/tools/make-icon.py.
 /// </summary>
 internal static class AppIcon
 {
