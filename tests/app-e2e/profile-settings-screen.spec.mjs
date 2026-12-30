@@ -204,7 +204,7 @@ test('같은 장의 읽기가 겹쳐도 알림 설정 요약은 빈 글에서 �
   // 앞 읽기들을 먼저 끝낸다(밀린 읽기 — 요약을 알리지 않는다).
   const last = held.length - 1;
   held.slice(0, last).forEach(release => release());
-  await expect(root(page).locator('[data-ps-open]')).toHaveCount(9);
+  await expect(root(page).locator('[data-ps-open]')).toHaveCount(10);
   await expect(root(page).locator('[data-ps-open="push"] .sl-sum')).toHaveCount(0);
   free = true;
   held.slice(last).forEach(release => release());
