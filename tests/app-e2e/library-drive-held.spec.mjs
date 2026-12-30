@@ -7,21 +7,22 @@ const SB='https://xmlkxfjeagycwttklxjw.supabase.co',CORS={'access-control-allow-
 const IN=22,OUTSIDE=3,ALL=1+IN+OUTSIDE; // 폴더 하나(안에 22) + 폴더 밖 3 = 26개
 const SHOTS=process.env.DRIVE_SHOTS||''; // 있으면 PR에 붙일 사진을 남긴다
 const shot=(page,name)=>SHOTS?page.screenshot({path:`${SHOTS}/${name}.png`}):null;
-async function open(page,width,{keep=8,height=900,answer=null}={}){
+async function open(page,width,{keep=8,height=900,answer=null,two=false,loose=0}={}){
   const w=twoWayWorld();
   w.mkdir('fold','가상 폴더',LIB);w.mkdir('stay','가상 남는 폴더',LIB);
   for(let i=0;i<IN;i++)w.put('in'+i,`가상 안 ${String(i).padStart(2,'0')}.pdf`,did('fold'));
   for(let i=0;i<OUTSIDE;i++)w.put('out'+i,`가상 밖 ${i}.pdf`,LIB);
   for(let i=0;i<keep;i++)w.put('keep'+i,`가상 남는 줄 ${String(i).padStart(2,'0')}.pdf`,did('stay'));
+  for(let i=0;i<loose;i++)w.put('loose'+i,`가상 두 칸 줄 ${String(i).padStart(2,'0')}.pdf`,did('stay'));
   w.tick(20*60*1000);await w.settle();
   const T=w.tables,calls=[],asks=[];
   const sync=s=>{
     s.folders=T.app_library_folders.filter(f=>!f.deleted_at).map(f=>({sort_order:1024,created_at:'2026-10-01T00:00:00Z',...f,workspace_id:'workspace-1'}));
     s.items=T.app_library_folder_items.map(i=>({...i,workspace_id:'workspace-1'}));
-    s.docs=T.app_documents.filter(d=>!d.deleted_at).map(d=>libDoc(d.id,null,{title:d.title,file_name:d.file_name,file_id:d.file_id,created_at:'2026-10-01T00:00:00Z',...(d.file_id===did('fresh')?{document_date:'2026-12-30',created_at:'2026-12-30T00:00:00Z'}:{})}));
+    s.docs=T.app_documents.filter(d=>!d.deleted_at).map(d=>libDoc(d.id,null,{title:d.title,file_name:d.file_name,file_id:d.file_id,created_at:'2026-10-01T00:00:00Z',...(d.title.includes('새 파일')?{document_date:'2026-12-30',created_at:'2026-12-30T00:00:00Z'}:{})}));
   };
   await page.clock.install();await page.setViewportSize({width,height});
-  const boot=await bootLibrary(page,width,{group:'폴더',docs:[],init:{viewPrefs:{library_two:false}},before:async(p,s)=>{
+  const boot=await bootLibrary(page,width,{group:'폴더',docs:[],init:{viewPrefs:{library_two:two}},before:async(p,s)=>{
     sync(s);
     await p.route(`${SB}/functions/v1/workspace-drive?action=drive-place`,r=>r.fulfill({headers:CORS,json:{ok:true,place:{folder_id:LIB,url:`https://drive.google.com/drive/folders/${LIB}`,path:['가상','자료실'],pairs:{}}}}));
     await p.route(`${SB}/functions/v1/workspace-drive?action=drive-mirror`,async r=>{const out=await w.mirror();sync(s);await r.fulfill({headers:CORS,json:out});asks.push('mirror')});
@@ -138,4 +139,26 @@ test('1280: 그 사이 사람이 따로 지운 자료가 섞이면 그것까지 
   await del(page).click();
   await expect(page.locator('#kptuNotice')).toContainText('휴지통으로 옮겼어요.');
   await expect(undo(page)).toHaveCount(0);expect(gone(T)).toEqual([OUTSIDE+1,1]);
+});
+// 검증에서 나온 막는 문제: 두 칸 보기는 칸마다 따로 굴러가는데(.lu-pane-list) 바깥 틀만 찾아, 보던 줄이 더해진 줄 수만큼 밀렸다.
+for(const width of [690,1280])for(const side of [0,1])test(`${width} 두 칸(${side?'오른쪽':'왼쪽'}): 드라이브에서 위에 파일이 더해지거나 빠져도 보던 줄이 제자리, 다른 칸도 그대로`,async({page})=>{
+  const {w,next,errors}=await open(page,width,{two:true,keep:0,loose:30,height:600});
+  const pane=i=>page.locator(`#documentList [data-lu-pane-i="${i}"]`),list=i=>pane(i).locator('.lu-pane-list');
+  for(const i of [0,1])await pane(i).locator('[data-lu-nav]',{hasText:'가상 남는 폴더'}).first().click(); // 칸 안에서 펼침
+  for(const i of [0,1])await expect(pane(i).locator('[data-lu-document]',{hasText:'두 칸 줄 20'})).toHaveCount(1);
+  const other=side?0:1;
+  await list(side).evaluate(e=>{e.scrollTop=Math.round((e.scrollHeight-e.clientHeight)*.6)});
+  await list(other).evaluate(e=>{e.scrollTop=Math.round((e.scrollHeight-e.clientHeight)*.3)});
+  // 칸마다 가운데에 가장 가까운 줄
+  const mid=i=>list(i).evaluate(e=>{const b=e.getBoundingClientRect(),m=(b.top+b.bottom)/2;return [...e.querySelectorAll('[data-lu-document]')].map(x=>{const r=x.getBoundingClientRect();return [Math.abs((r.top+r.bottom)/2-m),x.dataset.luDocument]}).sort((p,q)=>p[0]-q[0])[0][1]});
+  const ids=[await mid(0),await mid(1)],y=i=>pane(i).locator(`[data-lu-document="${ids[i]}"]`).evaluate(e=>e.getBoundingClientRect().top);
+  const was=[await y(0),await y(1)];expect(await list(side).evaluate(e=>e.scrollTop)).toBeGreaterThan(100);
+  const still=async()=>{for(const i of [0,1])expect(Math.abs(await y(i)-was[i])).toBeLessThanOrEqual(1)};
+  w.tick(60*1000);for(let i=0;i<3;i++)w.put('up'+i,`가상 가 새 파일 ${i}.pdf`,did('stay'));w.tick(60*1000);await next();
+  for(const i of [0,1])await expect(pane(i).locator('[data-lu-document]',{hasText:'가상 가 새 파일'})).toHaveCount(3);
+  expect(await pane(side).locator('[data-lu-document]').first().textContent()).toContain('새 파일'); // 보던 줄 위에 끼어듦
+  await still();await shot(page,`two-${side}-${width}`);
+  for(const k of ['up0','up1'])w.person(did(k),{trashed:true});await next();
+  for(const i of [0,1])await expect(pane(i).locator('[data-lu-document]',{hasText:'가상 가 새 파일'})).toHaveCount(1);
+  await still();expect(errors).toEqual([]);
 });
