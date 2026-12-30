@@ -125,7 +125,9 @@ export function harness(options = {}) {
           ? Response.json(o.docDeleteEmpty ? [] : [{ id: DOC }])
           : new Response(null, { status: 204 });
       }
-      if (table === "app_task_attachments") return Response.json(o.taskRefs || []);
+      // 운영과 같이: 할 일 첨부 표는 서버 키에 권한이 없고(20261022003000), 좁은 함수(20270131003000)로만 답한다. taskRefsStatus로 함수 없음·거절을 흉내 낸다.
+      if (table === "app_task_attachments") return Response.json({ code: "42501", message: "permission denied" }, { status: 403 });
+      if (table === "app_task_attachment_refs") return o.taskRefsStatus ? Response.json({ code: "PGRST202" }, { status: o.taskRefsStatus }) : Response.json(o.taskRefs || []);
       if (table === "app_drive_download_tokens") {
         return o.tokenDeleteStatus
           ? Response.json({ message: "delete unavailable" }, {

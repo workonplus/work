@@ -9,6 +9,7 @@
 // 제목·파일 이름은 오류·로그·답에 싣지 않는다.
 import { inspectBasketOriginal } from './basket-file-origin.ts';
 import { eventFolderOrigin } from './event-attach-file.ts';
+import { taskUsesFile } from './task-file-refs.mjs';
 
 // deno-lint-ignore no-explicit-any
 type Db = (path: string, opts?: { method?: string; body?: unknown; prefer?: string; range?: [number, number] }) => Promise<any>;
@@ -37,15 +38,16 @@ async function usedElsewhere(db: Db, workspaceId: string, documentId: string, fi
   const reads: [string, string][] = [
     ['document_reference', `app_documents?${ws}&${other}&file_id=eq.${enc(fileId)}&select=id&limit=1`],
     ['document_reference', `app_documents?${ws}&${other}&previous_files=cs.${enc(JSON.stringify([{ file_id: fileId }]))}&select=id&limit=1`],
-    ['task_reference', `app_task_attachments?${ws}&drive_file_id=eq.${enc(fileId)}&select=drive_file_id&limit=1`],
   ];
+  const unknown = () => fail('같은 파일을 쓰는 곳이 있는지 확인하지 못했습니다. 삭제하지 않고 다시 확인해 주세요.', 'REFERENCE_UNKNOWN');
   for (const [reason, path] of reads) {
     let rows: unknown;
     try { rows = await db(path); } catch { rows = null; }
-    if (!Array.isArray(rows)) throw fail('같은 파일을 쓰는 곳이 있는지 확인하지 못했습니다. 삭제하지 않고 다시 확인해 주세요.', 'REFERENCE_UNKNOWN');
+    if (!Array.isArray(rows)) throw unknown();
     if (rows.length) return reason;
   }
-  return null;
+  // 할 일 첨부 표는 서버 키로 읽을 수 없어 좁은 함수로 묻는다. 못 물으면 지우지 않는다.
+  try { return await taskUsesFile((path: string) => db(path), workspaceId, fileId) ? 'task_reference' : null; } catch { throw unknown(); }
 }
 
 export async function purgeDocument(input: PurgeInput, deps: PurgeDeps): Promise<PurgeResult> {

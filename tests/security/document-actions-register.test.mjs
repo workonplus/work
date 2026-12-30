@@ -49,7 +49,7 @@ function harness(o = {}) {
     // FILES-자료실로보내기: [파일] 색인(서버만 씀). 그 작업공간·구글·그 id만 돌려준다.
     if (table === 'app_cloud_items') return Response.json((state.cloudItems || []).filter(i => 'eq.' + i.workspace_id === u.searchParams.get('workspace_id') && 'eq.' + i.source === u.searchParams.get('source') && 'eq.' + i.item_id === u.searchParams.get('item_id')).slice(0, 1));
     if (table === 'app_drive_settings') return Response.json([], { headers: { 'Content-Range': '*/0' } });
-    if (table === 'app_task_attachments') return Response.json([]);
+    if (table === 'app_task_attachment_refs') return Response.json([]); // 서버 키는 할 일 첨부 표를 읽지 못한다 — 좁은 함수로만
     if (table === 'app_drive_download_tokens') return new Response(null, { status: 204 });
     if (table === 'app_documents') {
       if (method === 'GET') {

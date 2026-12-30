@@ -119,7 +119,7 @@
 ## LIB-이전파일정리 · `POST ?action=library_prev_prune[&dry_run=1]`
 
 크론 비밀값 헤더만 받는다(JWT 경로 없음, 헤더가 틀리면 401). 자료실에서 파일을 교체해 밀려난 이전 파일(`app_documents.previous_files`)이 교체한 지 30일이 지나고 [계속 보관]이 아니면 Drive **휴지통**으로 옮기고(`trashed=true`, 영구 삭제 없음, `_shared/drive-trash.ts`) 항목에 `pruned_at`·`prune_result`를 남긴다.
-내 소유이고 저장된 자료실 폴더 바로 아래인 파일만 옮긴다. 그 밖은 Drive를 건드리지 않고 목록에서만 뺀다. 다른 자료·노트(휴지통 포함)·할 일 첨부가 같은 파일을 쓰면 건드리지 않는다. 하룻밤 최대 50개. `dry_run=1`은 Drive 메타데이터만 읽고 아무것도 쓰지 않는다. 응답은 건수만(파일 이름·ID 없음). 설계: `docs/design/library-replace-file.md` 8절.
+내 소유이고 저장된 자료실 폴더 바로 아래인 파일만 옮긴다. 그 밖은 Drive를 건드리지 않고 목록에서만 뺀다. 다른 자료·노트(휴지통 포함)·할 일 첨부가 같은 파일을 쓰면 건드리지 않는다. 할 일 첨부는 표에 서버 키 권한이 없어 함수 `app_task_attachment_refs`(`20270131003000`)로 묻고(`_shared/task-file-refs.mjs`), 함수가 없거나 거절되면 `REFERENCE_UNAVAILABLE`로 멈춘다(지우지 않음). 하룻밤 최대 50개. `dry_run=1`은 Drive 메타데이터만 읽고 아무것도 쓰지 않는다. 응답은 건수만(파일 이름·ID 없음). 설계: `docs/design/library-replace-file.md` 8절.
 
 ## AI-사용량줄 (`?action=ai_usage`)
 - `POST ?action=ai_usage`: 수집 점검 신호와 같은 `x-collector-heartbeat-secret` 머리글만. 몸통(1KB 이하) `{ref, source: transcript|analysis, model, calls, input_tokens, audio_tokens, output_tokens}` — 숫자·모델 이름·보고 번호만. `app_ai_external_usage`에 한 행 넣기(같은 ref는 무시). Drive는 건드리지 않음.
@@ -138,4 +138,4 @@
 
 ## 업무 자료 휴지통 30일 자동 비우기 (`document_trash_purge`)
 
-`POST ?action=document_trash_purge[&dry_run=1]`, `x-drive-summary-cron-secret`만 받는다(TRASH-자료실자료 ④, 요청 #3636). 휴지통에 든 지 30일이 지난 업무 자료를 모든 작업공간에서 그 작업공간의 주인·Drive 연결로 영구 삭제한다(공용 `_shared/document-purge.ts`, Drive 원본은 Drive 휴지통으로). `dry_run=1`은 개수만 센다. 답에는 개수와 단계 코드만 있다. 매일 `.github/workflows/library-prev-prune.yml`의 `document-trash`가 부른다.
+`POST ?action=document_trash_purge[&dry_run=1]`, `x-drive-summary-cron-secret`만 받는다(TRASH-자료실자료 ④, 요청 #3636). 휴지통에 든 지 30일이 지난 업무 자료를 모든 작업공간에서 그 작업공간의 주인·Drive 연결로 영구 삭제한다(공용 `_shared/document-purge.ts`, Drive 원본은 Drive 휴지통으로). 하룻밤 최대 200개. 할 일 첨부로도 쓰는지 묻는 함수(`app_task_attachment_refs`)가 없거나 거절되면 그 자료는 지우지 않고 `failed`로 센다. `dry_run=1`은 개수만 센다. 답에는 개수와 단계 코드만 있다. 매일 `.github/workflows/library-prev-prune.yml`의 `document-trash`가 부른다.

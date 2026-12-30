@@ -59,7 +59,7 @@ test('model: 30 days from the replace day, label counts down, keep and un-keep r
 });
 
 // 가짜 PostgREST(자료·노트·할 일 첨부)와 가짜 Drive.
-function world({ docs, notes = [], tasks = [], driveAnswers = {}, failRef = false, racing = false } = {}) {
+function world({ docs, notes = [], tasks = [], driveAnswers = {}, failRef = false, failTaskRefs = '', racing = false } = {}) {
   const rows = structuredClone(docs), log = { patches: [], gets: [], trashed: [], inspected: [] };
   const matches = (row, params) => {
     for (const [k, v] of params) {
@@ -80,7 +80,15 @@ function world({ docs, notes = [], tasks = [], driveAnswers = {}, failRef = fals
       log.gets.push(path);
       const url = new URL('https://x/' + path), table = url.pathname.slice(1), params = [...url.searchParams];
       if (failRef && table !== 'app_documents') return null;
-      const src = table === 'app_documents' ? rows : table === 'app_notes' ? notes : tasks;
+      // 운영과 같이: 할 일 첨부 표는 서버 키에 권한이 없고, 좁은 함수(20270131003000)가 그 작업공간에서 물은 번호만 답한다.
+      if (table === 'app_task_attachments') throw new Error('DB_READ_FAILED');
+      if (table === 'rpc/app_task_attachment_refs' || table === 'app_task_attachment_refs') {
+        if (failTaskRefs === 'throw') throw new Error('DB_READ_FAILED');
+        if (failTaskRefs === 'shape') return [{ drive_file_id: 'someoneElse' }];
+        const asked = JSON.parse(url.searchParams.get('p_file_ids').replace(/^\{/, '[').replace(/\}$/, ']'));
+        return tasks.filter(t => t.workspace_id === url.searchParams.get('p_workspace') && asked.includes(t.drive_file_id)).map(t => ({ drive_file_id: t.drive_file_id }));
+      }
+      const src = table === 'app_documents' ? rows : notes;
       let hit = src.filter(r => matches(r, params));
       const off = Number(url.searchParams.get('offset') || 0), lim = Number(url.searchParams.get('limit') || 1000);
       return hit.slice(off, off + lim).map(r => structuredClone(r));
@@ -135,12 +143,18 @@ test('prune: files outside the library folder are only dropped from the list; te
 
 test('prune: a file another record still uses is left alone; an unreadable reference table stops the job', async () => {
   const w = world({ docs: [doc(1, [entry('sharedNote', 40), entry('sharedDoc', 40), entry('sharedPrev', 40), entry('sharedTask', 40), entry('free', 40)]), doc(2, [entry('sharedPrev', 1)], { file_id: 'sharedDoc' })],
-    notes: [{ id: 'n1', attachments: [{ drive_file_id: 'sharedNote' }] }], tasks: [{ id: 't1', drive_file_id: 'sharedTask' }] });
+    notes: [{ id: 'n1', attachments: [{ drive_file_id: 'sharedNote' }] }], tasks: [{ id: 't1', workspace_id: WS, drive_file_id: 'sharedTask' }] });
   const r = await run(w);
   assert.deepEqual(w.log.trashed, ['free']); assert.equal(r.referenced, 4);
   const bad = world({ docs: [doc(1, [entry('x', 40)])], failRef: true });
   await assert.rejects(run(bad), /REFERENCE_UNAVAILABLE/);
   assert.deepEqual(bad.log.trashed, []);
+  // 할 일 첨부 함수가 아직 없거나(예외) 답 모양이 다르면: 실제 실행도 시험 실행도 멈추고 아무것도 옮기지 않는다.
+  for (const failTaskRefs of ['throw', 'shape']) for (const dryRun of [false, true]) {
+    const w2 = world({ docs: [doc(1, [entry('x', 40)])], failTaskRefs });
+    await assert.rejects(run(w2, { dryRun }), /REFERENCE_UNAVAILABLE/);
+    assert.deepEqual([w2.log.trashed, w2.log.inspected, w2.log.patches], [[], [], []]);
+  }
 });
 
 test('prune: nightly cap, oldest first; the rest waits for the next night', async () => {

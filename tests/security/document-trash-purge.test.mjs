@@ -64,7 +64,7 @@ test('그사이 되살린 자료는 실패가 아니라 바뀜으로 세고, 알
 });
 
 // 공용 영구 삭제 길을 실제 코드로(자료 표·Drive는 가짜).
-function world({ row, connected = true }) {
+function world({ row, connected = true, taskRefs = [], taskRefsStatus = 200 }) {
   const calls = [];
   const fetchMock = async (url, init = {}) => {
     const u = new URL(String(url)), method = init.method || 'GET', t = u.pathname.split('/').at(-1);
@@ -74,6 +74,9 @@ function world({ row, connected = true }) {
       if (method === 'DELETE') { assert.equal(u.searchParams.get('deleted_at'), 'not.is.null'); return Response.json([{ id: row.id }]); }
       return Response.json(u.searchParams.get('id')?.startsWith('eq.') ? [row] : []);
     }
+    // 운영과 같이: 할 일 첨부 표는 서버 키에 권한이 없고(20261022003000), 좁은 함수(20270131003000)로만 답한다.
+    if (t === 'app_task_attachments') return Response.json({ code: '42501' }, { status: 403 });
+    if (t === 'app_task_attachment_refs') return Response.json(taskRefsStatus === 200 ? taskRefs : { code: 'PGRST202' }, { status: taskRefsStatus });
     if (t === 'app_workspace_members') return ranged([{ workspace_id: row.workspace_id, role: 'owner' }]);
     if (t === 'app_drive_connections') return Response.json(connected ? [{ workspace_id: row.workspace_id, google_refresh_token: 'r' }] : []);
     if (t === 'public_policy_drive_config') return Response.json([{ google_client_id: 'c', google_client_secret: 's' }]);
@@ -94,6 +97,17 @@ test('공용 길: Drive 원본을 휴지통으로 보낸 뒤 자료 행을 지�
   const again = world({ row: doc(1, 1, 2) });
   await assert.rejects(again.purge(input(doc(1, 1, 2))), e => e.code === 'NOT_IN_TRASH');
   assert.ok(!again.calls.some(c => /PATCH|DELETE/.test(c)));
+});
+
+test('공용 길: 할 일 첨부로 쓰는 파일이면 Drive 원본은 두고 자료 행만 지운다. 물을 함수가 없거나 거절되면 아무것도 지우지 않는다', async () => {
+  const used = world({ row: doc(1, 1, 31), taskRefs: [{ drive_file_id: 'file-1' }] }), r = await used.purge(input(doc(1, 1, 31)));
+  assert.deepEqual([r.drive_result, r.reason], ['preserved', 'task_reference']);
+  assert.ok(!used.calls.some(c => /^PATCH/.test(c)) && used.calls.includes('DELETE app_documents'));
+  for (const taskRefsStatus of [404, 403, 500]) {
+    const w = world({ row: doc(1, 1, 31), taskRefsStatus });
+    await assert.rejects(w.purge(input(doc(1, 1, 31))), e => e.code === 'REFERENCE_UNKNOWN');
+    assert.ok(!w.calls.some(c => /PATCH|DELETE/.test(c)));
+  }
 });
 
 test('공용 길: Drive 연결이 없으면 driveAuth로 알리고 아무것도 지우지 않는다', async () => {

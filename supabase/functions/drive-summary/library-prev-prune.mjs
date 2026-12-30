@@ -9,6 +9,7 @@
 // - 쓰기는 읽은 updated_at 그대로일 때만(교체·보관 표시·수정과 겹치면 다시 읽어 적용). 하룻밤 최대 maxPerRun개.
 // - 응답·기록에는 건수만. 파일 이름·ID는 내보내지 않는다.
 import { counts, dueEntries, markPruned } from '../_shared/library-prev-model.mjs';
+import { taskUsesFile } from '../_shared/task-file-refs.mjs';
 
 export const PREV_PRUNE = Object.freeze({ maxPerRun: 50, dryInspectMax: 300, pageSize: 200, maxPages: 50, budgetMs: 100000, writeTries: 3 });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -49,14 +50,14 @@ export async function runLibraryPrevPrune({ db, drive, workspaceId, dryRun = fal
       `app_documents?${ws}&file_id=eq.${id}&select=id&limit=1`,
       `app_documents?${ws}&id=neq.${docId}&previous_files=cs.${cs([{ file_id: fileId }])}&select=id&limit=1`,
       `app_notes?attachments=cs.${cs([{ drive_file_id: fileId }])}&select=id&limit=1`,
-      `app_task_attachments?drive_file_id=eq.${id}&select=id&limit=1`,
     ];
     for (const path of checks) {
       const rows = await db.get(path);
       if (!Array.isArray(rows)) throw new PrevPruneError('REFERENCE_UNAVAILABLE');
       if (rows.length) return true;
     }
-    return false;
+    // 할 일 첨부 표는 서버 키로 읽을 수 없어 좁은 함수로 묻는다. 못 물으면 멈춘다(지우지 않음).
+    try { return await taskUsesFile(path => db.get(path), workspaceId, fileId); } catch { throw new PrevPruneError('REFERENCE_UNAVAILABLE'); }
   };
 
   if (dryRun) {

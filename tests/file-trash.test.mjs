@@ -10,7 +10,7 @@ const NOTE = '20000000-0000-4000-8000-000000000001', FOREIGN = '20000000-0000-40
 const T1 = '2026-11-10T01:00:00.000Z';
 const att = (id, extra = {}) => ({ drive_file_id: id, file_name: id + '.html', mime_type: 'text/html', size_bytes: 33280, ...extra });
 
-function harness({ notes, files, refs = {}, refThrows = false, patchMiss = 0, driveGet = {}, drivePatch = {}, tokenThrows = false } = {}) {
+function harness({ notes, files, refs = {}, refThrows = false, taskRefThrows = false, patchMiss = 0, driveGet = {}, drivePatch = {}, tokenThrows = false } = {}) {
   const state = {
     notes: structuredClone(notes ?? [{ id: NOTE, workspace_id: WS, updated_at: T1, attachments: [att('f1'), att('f2')] }, { id: FOREIGN, workspace_id: OTHER_WS, updated_at: T1, attachments: [att('x1')] }]),
     files: new Map((files ?? [{ id: 'f1', name: 'f1.html', mimeType: 'text/html', size: '33280', ownedByMe: true, trashed: false }, { id: 'f2', name: 'f2.html', mimeType: 'text/html', size: '9', ownedByMe: true, trashed: false }]).map((f) => [f.id, { ...f }])),
@@ -20,7 +20,13 @@ function harness({ notes, files, refs = {}, refThrows = false, patchMiss = 0, dr
   const param = (path, key) => new URLSearchParams(path.split('?')[1]).get(key);
   const userDb = async (path, opts = {}) => {
     calls.user.push({ path, method: opts.method || 'GET', body: opts.body });
-    assert.ok(path.startsWith('app_notes?'), '로그인 토큰으로는 노트만 읽고 쓴다: ' + path);
+    // 할 일 첨부 표는 서버 키에 권한이 없어(20261022003000) 로그인 토큰으로, RLS로 읽은 행의 작업공간만 읽는다.
+    if (path.startsWith('app_task_attachments?')) {
+      assert.equal(opts.method || 'GET', 'GET'); assert.equal(param(path, 'workspace_id'), 'eq.' + WS);
+      if (taskRefThrows) throw new Error('db');
+      return structuredClone(refs.app_task_attachments ?? []);
+    }
+    assert.ok(path.startsWith('app_notes?'), '로그인 토큰으로는 노트(와 할 일 첨부 읽기)만: ' + path);
     // RLS 모형: 내 작업공간(WS) 행만 보인다.
     const id = param(path, 'id')?.replace(/^eq\./, ''), upd = param(path, 'updated_at')?.replace(/^eq\./, '');
     const rows = state.notes.filter((n) => n.workspace_id === WS && n.id === id && (!upd || n.updated_at === upd));
@@ -35,6 +41,7 @@ function harness({ notes, files, refs = {}, refThrows = false, patchMiss = 0, dr
     if (refThrows) throw new Error('db');
     assert.equal(param(path, 'workspace_id'), 'eq.' + WS, '같은 파일 찾기는 RLS로 읽은 행의 작업공간만');
     const table = path.split('?')[0];
+    if (table === 'app_task_attachments') throw new Error('42501'); // 운영과 같이 서버 키는 거절
     return structuredClone(refs[table] ?? []);
   };
   const fetch = async (url, init = {}) => {
@@ -93,9 +100,11 @@ test('[삭제]: 다른 줄(휴지통 노트 포함·할 일·자료)이 같은 �
     assert.equal(r.drive, 'kept'); assert.equal(h.calls.drive.length, 0);
     assert.deepEqual(h.state.notes[0].attachments.map((a) => a.drive_file_id), ['f2']);
   }
-  const h = harness({ refThrows: true });
-  assert.equal((await trashFile(req('trash-file'), h.deps)).drive, 'kept');
-  assert.equal(h.calls.drive.length, 0);
+  for (const o of [{ refThrows: true }, { taskRefThrows: true }, { refs: { app_task_attachments: {} } }]) {
+    const h = harness(o);
+    assert.equal((await trashFile(req('trash-file'), h.deps)).drive, 'kept');
+    assert.equal(h.calls.drive.length, 0);
+  }
 });
 
 test('[삭제]: 이 앱이 만든 내 파일이 아니면 휴지통에 보내지 않고 빼기만(not_ours), Drive 실패도 떼기는 유지', async () => {
@@ -208,9 +217,10 @@ function taskHarness({ rows, refs = {}, files } = {}) {
     calls.user.push({ path, method: opts.method || 'GET' });
     assert.ok(path.startsWith('app_task_attachments?'), '할 일 첨부는 그 표를 읽기만: ' + path);
     assert.equal(opts.method || 'GET', 'GET', '떼기·붙이기는 google-tasks가 한다');
-    return structuredClone(state.rows.filter((r) => r.workspace_id === WS && r.google_task_id === param(path, 'google_task_id') && r.drive_file_id === param(path, 'drive_file_id')));
+    const task = param(path, 'google_task_id'), hit = (id) => (task.startsWith('neq.') ? id !== task.slice(4) : id === task);
+    return structuredClone(state.rows.filter((r) => r.workspace_id === WS && hit(r.google_task_id) && r.drive_file_id === param(path, 'drive_file_id')));
   };
-  const refDb = async (path) => { calls.ref.push(path); assert.equal(param(path, 'workspace_id'), WS); return structuredClone(refs[path.split('?')[0]] ?? []); };
+  const refDb = async (path) => { calls.ref.push(path); assert.equal(param(path, 'workspace_id'), WS); if (path.startsWith('app_task_attachments?')) throw new Error('42501'); return structuredClone(refs[path.split('?')[0]] ?? []); };
   const fetch = async (url, init = {}) => {
     const u = new URL(url), method = init.method || 'GET', id = decodeURIComponent(u.pathname.split('/').at(-1));
     calls.drive.push({ method, id, body: init.body });
@@ -234,7 +244,8 @@ test('할 일 [삭제]: 지금 그 할 일에 붙어 있는지 확인한 뒤 휴
   const r = await trashFile(treq('trash-file'), h.deps);
   assert.equal(r.ok, true); assert.equal(r.detached, false); assert.equal(r.drive, 'trashed');
   assert.equal(h.state.files.get('f1').trashed, true);
-  assert.ok(h.calls.ref.some((p) => p.startsWith('app_task_attachments?') && p.includes('google_task_id=neq.task-1')));
+  assert.ok(h.calls.user.some((c) => c.path.startsWith('app_task_attachments?') && c.path.includes('google_task_id=neq.task-1')));
+  assert.ok(!h.calls.ref.some((p) => p.startsWith('app_task_attachments')), '서버 키로는 그 표를 읽지 않는다');
   assert.equal(h.state.rows.length, 2, '줄은 그대로(google-tasks detach가 뗀다)');
 });
 
