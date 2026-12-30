@@ -44,6 +44,7 @@
 | RC1-08 | 쓰지 않는 항목·도움말([쓰는 법])·거의 안 쓰는 ⋯는 숨기지 않고 경로·본문까지 지운다. 항목 1개짜리 ⋯는 두지 않는다 | 3 | #3793 #3788 #3872 | MN3, AGENTS 4절 '삭제 요청' | `recording-removed.spec.mjs`(녹음), `menu-words.test.mjs` 'RC1-08 [쓰는 법]·도움말 메뉴 글자가 화면 코드에 없다'·'MNU2 항목 1개짜리 ⋯', `row-more-solo.spec.mjs`(공용 rowMore `solo: true` = 늘 1개뿐인 ⋯를 글자 단추로 — 주간 보고 기억 삭제·거절 풀기·내 양식) |
 | RC1-03 | 꾹 누르기가 고르기인 화면은 꾹 누르기 = 고르기를 지키고, 메뉴는 고른 뒤 아래 막대 [메뉴]로 연다 | 2 | #3660 #3979 | C6, P4 | `pcm3-bar-menu.spec.mjs`, `pcm2-hold-menu.spec.mjs` |
 | RC1-07 | 사진 같은 칸을 우클릭하면 브라우저 기본 메뉴가 아니라 그 대상의 메뉴가 뜨고, 묶음 안이면 누른 한 장에만 적용된다. 글 쓰는 칸·링크 위는 기본 메뉴 그대로 | 2 | #3702 #3706 | C14, C4 | `ed-photo-context-menu.spec.mjs` |
+| RC1-13 | 글을 읽는 칸은 빈 자리가 아니다: 새 읽기 화면은 글 칸에 `data-ctx-read`를 붙여 바깥 상자의 빈자리 메뉴·화면 메뉴·빈 곳 사각형이 글을 삼키지 않게 하고, [수정]이 있는 글은 글 우클릭 메뉴에도 [수정]이 있다. 읽기 화면 표(`read-ctx-screens.mjs`)에 한 줄 더한다 | 1 | #5467 | C2·C3·C7 | `standard-interactions.spec.mjs` C7, `context-menu-audit.spec.mjs` '읽는 글', `read-context-menu.spec.mjs` |
 | RC1-09 | 운영자 전용 항목은 공용 한 곳에서 톤다운 바탕으로 구분하고, 다른 사람에게는 항목 자체가 없다(서버 허용 표) | 2 | #3899 #4021 | AGENTS 5절 운영자 기능 | `operator-menu-tint.spec.mjs` |
 | RC1-10 | 뜻이 겹치는 메뉴 항목은 합치고, 이름은 하는 일이 분명하게 짓는다 | 2 | #3940 #3790 | MN2 | `org-manage-gather.spec.mjs` |
 | RC1-11 | 글 속 메모 줄은 눌러서 그 자리에서 전체가 펼쳐지고(수정 창 아님, 다시 누르면 접힘), 수정은 펼친 메모 ⋯·우클릭·꾹 누르기 메뉴의 [메모 수정]에 있다(요청 #4324가 #3944를 바꿈) | 2 | #3944 #4324 | G4 | `read-highlight-memo.spec.mjs` |
