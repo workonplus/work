@@ -1,0 +1,32 @@
+// STUDY-TAB 한국사 긴 이야기·유물 사진(설계 docs/design/study-tab.md 2절).
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {existsSync, readFileSync, statSync} from 'node:fs';
+import {LESSONS} from '../app/study/history-items.mjs';
+import {STORIES, RELICS} from '../app/study/history-stories.mjs';
+
+// 풀이가 필요 없는 일상말(이야기에는 말끝이 달라져 나온다).
+const PLAIN = new Set(['설립', '왜를', '옮김', '이김', '정함', '파견', '세움', '개편', '맞섬', '왔다가', '뽑음', '쫓겨남']);
+const tight = t => t.replace(/[\s『』「」]/g, '');
+test('단서에 나오는 말은 그날 이야기 안에서 모두 풀어 준다', () => {
+  assert.ok(STORIES.length >= 8 && STORIES.length <= LESSONS.length);
+  STORIES.forEach((parts, i) => {
+    const text = tight(parts.flatMap(([h, ps]) => [h, ...ps]).join(' ')), miss = [];
+    for (const [clue, answer] of LESSONS[i].k) for (const w of [...clue.split(/[,·]/), answer]) {
+      // 토막 낱말이 모두 이야기에 있어야 한다(말끝·토씨가 달라도 되게 앞 두 글자로 본다).
+      for (const one of w.trim().split(/\s+/)) { const key = tight(one).slice(0, 2); if (key.length === 2 && !PLAIN.has(one) && !text.includes(key)) miss.push(`${answer}: ${one}`); }
+    }
+    assert.deepEqual(miss, [], `${i + 1}일차 ${LESSONS[i].t}`);
+  });
+});
+
+test('유물 사진: 파일·출처·보기가 갖춰져 있고, 모두 이야기에서 한 번씩 보이며, 물음이 답을 말하지 않는다', () => {
+  const used = STORIES.flatMap(s => s.flatMap(x => x[2] || []));
+  assert.deepEqual([...used].sort(), Object.keys(RELICS).sort());
+  const doc = readFileSync(new URL('../docs/design/study-tab.md', import.meta.url), 'utf8');
+  for (const [name, r] of Object.entries(RELICS)) {
+    assert.ok(existsSync(new URL(r.src)), name); assert.ok(statSync(new URL(r.src)).size < 200_000, name);
+    assert.ok(r.t && r.look && r.by, name); assert.match(doc, new RegExp(`\\| ${name} \\|`));
+    assert.equal(new Set([r.answer, ...r.others]).size, 4, name); assert.ok(!r.ask.includes(r.answer), name);
+  }
+});

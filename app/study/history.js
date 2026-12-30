@@ -3,6 +3,7 @@
 import {el, button, bar, foot, asker} from './dom.js';
 import {makeQuiz} from './quiz.js';
 import {LESSONS, QUESTIONS, YEARS, NOTES} from './history-items.mjs';
+import {STORIES, RELICS} from './history-stories.mjs';
 import {ERAS, REVIEW_MAX, DRILL_MAX, MOCK_MIN, PASS, eraOf, due, nextLesson, learned, least, mockSet, shuffle, paceLine, examLine, dayNo} from '../study-model.mjs';
 import {askDate} from '../ask-pick.js';
 
@@ -10,17 +11,26 @@ const Q = new Map(QUESTIONS.map(q => [q[0], q])), year = n => YEARS[n - 1];
 const STEPS = [['rev', '복습'], ['read', '이야기'], ['card', '확인'], ['q', '문제'], ['ord', '순서']];
 const uniq = a => [...new Set(a)];
 const cardOf = id => { const [i, j] = id.slice(1).split('-').map(Number); return {lesson: LESSONS[i], pair: LESSONS[i]?.k[j]}; };
-const known = id => (id[0] === 'q' ? Q.has(Number(id.slice(1))) : !!cardOf(id).pair);
+const relic = id => RELICS[id.slice(1)], photosOf = i => (STORIES[i] || []).flatMap(x => x[2] || []).map(n => `p${n}`);
+const known = id => (id[0] === 'q' ? Q.has(Number(id.slice(1))) : id[0] === 'p' ? !!relic(id) : !!cardOf(id).pair);
+const storyText = i => (STORIES[i] ? STORIES[i].flatMap(([h, ps]) => [h, ...ps]) : LESSONS[i].s).join('\n');
+// 사진 칸은 크기를 미리 잡아 늦게 와도 글이 밀리지 않는다. 문제에서는 이름을 보이지 않는다(답이라서).
+const photo = (r, asked) => el('figure', {class: 'st-relic'}, el('img', {src: r.src, alt: asked ? '문제 사진' : r.t}), !asked && el('figcaption', {}, el('b', {textContent: r.t}), el('span', {textContent: r.look})), el('span', {class: 'st-relic-by', textContent: `사진: ${r.by}`}));
+const story = i => el('div', {class: 'st-story'}, STORIES[i] ? STORIES[i].map(([h, ps, pics = []]) => [el('h4', {textContent: h}), ps.map(t => el('p', {textContent: t})), pics.map(n => photo(RELICS[n]))]) : LESSONS[i].s.map(t => el('p', {textContent: t})));
 const source = q => el('div', {class: 'st-src', textContent: q[1].replace(/\*\*/g, '')});
 
 export function mountHistory(host, {box, today, askStudy, onRun}) {
   const s = () => box.value, quiz = makeQuiz(host, {box, today, askStudy, onRun, home: () => home(), spec}), {show, begin, stop, quit, head: headOf, item, drill, day} = quiz;
 
-  // ---------- 한 문항(문제 q · 단서 카드 k) ----------
+  // ---------- 한 문항(문제 q · 단서 카드 k · 유물 사진 p) ----------
   function spec(id) {
     if (id[0] === 'q') {
       const q = Q.get(Number(id.slice(1))), answer = q[3][q[4] - 1];
       return {body: [source(q), el('p', {class: 'st-q', textContent: q[2]})], ask: q[2], options: q[3].map((t, i) => [t, i + 1 === q[4]]), answer, why: q[5], label: eraOf(q[0]), about: `${q[1]}\n${q[2]}\n${q[3].join('\n')}\n정답: ${answer}\n해설: ${q[5]}`};
+    }
+    if (id[0] === 'p') {
+      const r = relic(id), why = `${r.t}: ${r.look}`;
+      return {body: [photo(r, true), el('p', {class: 'st-q', textContent: r.ask})], ask: r.ask, options: shuffle([r.answer, ...r.others]).map(t => [t, t === r.answer]), answer: r.answer, why, label: r.t, about: `${r.ask}\n정답: ${r.answer}\n${why}`};
     }
     const {lesson, pair} = cardOf(id), answer = pair[1], why = `${pair[0]} → ${answer}`;
     return {body: [el('p', {class: 'st-dim', textContent: lesson.t}), el('p', {class: 'st-q', textContent: pair[0]})], ask: pair[0], options: shuffle([answer, ...shuffle(uniq(lesson.k.map(x => x[1]).filter(x => x !== answer))).slice(0, 3)]).map(t => [t, t === answer]), answer, why, label: lesson.t, about: `${lesson.t}\n${lesson.s.join('\n')}\n${why}`};
@@ -29,7 +39,7 @@ export function mountHistory(host, {box, today, askStudy, onRun}) {
   // ---------- 하루치 ----------
   function start(i) {
     const c = LESSONS[i], now = day();
-    const cur = {i, s: 0, n: 0, ok: 0, all: 0, rev: due(s(), now).filter(known).slice(0, REVIEW_MAX), cards: shuffle(c.k.map((_, j) => `k${i}-${j}`)), qs: c.q.map(n => `q${n}`), again: []};
+    const cur = {i, s: 0, n: 0, ok: 0, all: 0, rev: due(s(), now).filter(known).slice(0, REVIEW_MAX), cards: shuffle([...c.k.map((_, j) => `k${i}-${j}`), ...photosOf(i)]), qs: c.q.map(n => `q${n}`), again: []};
     box.change(v => { v.cur = structuredClone(cur); }, {now: true}); go();
   }
   function go() { begin(); step(); }
@@ -45,10 +55,10 @@ export function mountHistory(host, {box, today, askStudy, onRun}) {
       if (at[0] === 'card' && !ok && !w.again.includes(id)) { w.again.push(id); w.cards.push(id); } // 틀린 카드는 그 자리에서 한 번 더
       w.n++;
     }); step(); });
-    if (at[0] === 'read') return show(head, el('p', {class: 'st-dim', textContent: c.e}), el('h3', {class: 'st-title', textContent: c.t}), el('div', {class: 'st-story'}, c.s.map(t => el('p', {textContent: t}))),
+    if (at[0] === 'read') return show(head, el('p', {class: 'st-dim', textContent: c.e}), el('h3', {class: 'st-title', textContent: c.t}), story(u.i),
       el('h4', {textContent: '이 단서가 나오면'}), el('dl', {class: 'st-kv'}, c.k.map(x => el('div', {}, el('dt', {textContent: x[0]}), el('dd', {textContent: x[1]})))),
       el('h4', {textContent: '헷갈리는 것'}), el('ul', {class: 'st-ul'}, c.p.map(t => el('li', {textContent: t}))),
-      c.y.length > 0 && [el('h4', {textContent: '오늘 연도'}), years(c.y)], asker(`${c.t}\n${c.s.join('\n')}`, askStudy), foot('확인하러 가기', forward));
+      c.y.length > 0 && [el('h4', {textContent: '오늘 연도'}), years(c.y)], asker(`${c.t}\n${storyText(u.i)}`, askStudy), foot('확인하러 가기', forward));
     // 순서 맞히기: 그날 연도에 앞에서 배운 연도를 섞어 넷.
     const old = shuffle(LESSONS.slice(0, u.i).flatMap(x => x.y)), pool = shuffle([...c.y, ...old.slice(0, Math.max(0, 4 - c.y.length))]).slice(0, 4);
     if (pool.length < 3) return forward();
@@ -71,7 +81,7 @@ export function mountHistory(host, {box, today, askStudy, onRun}) {
     const u = structuredClone(s().cur), now = day(); box.change(v => { v.done[u.i] = {d: now, ok: u.ok, all: u.all}; v.cur = null; }, {now: true});
     const miss = u.qs.concat(uniq(u.cards)).filter(id => s().box[id]?.b === 0);
     show(el('h3', {class: 'st-title', textContent: `${u.i + 1}일차 끝 · ${LESSONS[u.i].t}`}), el('p', {textContent: `${u.all}개 가운데 ${u.ok}개를 맞혔어요.${miss.length ? ` 틀린 ${miss.length}개는 내일 복습에 다시 나와요.` : ''}`}),
-      miss.length > 0 && el('ul', {class: 'st-ul'}, miss.map(id => { if (id[0] === 'q') return el('li', {textContent: Q.get(Number(id.slice(1)))[5]}); const {pair} = cardOf(id); return el('li', {textContent: `${pair[0]} → ${pair[1]}`}); })), foot('처음으로', quit));
+      miss.length > 0 && el('ul', {class: 'st-ul'}, miss.map(id => { if (id[0] === 'q') return el('li', {textContent: Q.get(Number(id.slice(1)))[5]}); if (id[0] === 'p') return el('li', {textContent: `${relic(id).t}: ${relic(id).look}`}); const {pair} = cardOf(id); return el('li', {textContent: `${pair[0]} → ${pair[1]}`}); })), foot('처음으로', quit));
   }
 
   // ---------- 모의 ----------
@@ -95,11 +105,11 @@ export function mountHistory(host, {box, today, askStudy, onRun}) {
     const v = s(), now = day(), n = nextLesson(v, LESSONS.length), left = LESSONS.filter((_, i) => !v.done[i]).length, wait = due(v, now).filter(known), cur = v.cur && LESSONS[v.cur.i] ? v.cur : null;
     const todayDone = Object.values(v.done).some(x => x.d === now), ready = learned(v, LESSONS);
     const main = cur ? [el('p', {}, el('b', {textContent: `${cur.i + 1}일차 · ${LESSONS[cur.i].t}`}), el('span', {class: 'st-dim', textContent: ' 하다 멈춤'})), button('이어서 하기', 'primary', go, {'data-st-go': ''})]
-      : n >= 0 ? [el('p', {}, el('b', {textContent: `${n + 1}일차 · ${LESSONS[n].t}`}), el('span', {class: 'st-dim is-block', textContent: `${wait.length ? `복습 ${Math.min(REVIEW_MAX, wait.length)}개 → ` : ''}이야기 → 확인 ${LESSONS[n].k.length}개 → 문제 ${LESSONS[n].q.length}개`})), button(todayDone ? '하나 더 하기' : '오늘 공부 시작', todayDone ? 'secondary' : 'primary', () => start(n), {'data-st-go': ''})]
+      : n >= 0 ? [el('p', {}, el('b', {textContent: `${n + 1}일차 · ${LESSONS[n].t}`}), el('span', {class: 'st-dim is-block', textContent: `${wait.length ? `복습 ${Math.min(REVIEW_MAX, wait.length)}개 → ` : ''}이야기 → 확인 ${LESSONS[n].k.length + photosOf(n).length}개 → 문제 ${LESSONS[n].q.length}개`})), button(todayDone ? '하나 더 하기' : '오늘 공부 시작', todayDone ? 'secondary' : 'primary', () => start(n), {'data-st-go': ''})]
       : [el('p', {textContent: wait.length ? `복습할 것이 ${wait.length}개 있어요.` : '오늘 복습할 것은 없어요.'}), wait.length > 0 && button('복습하기', 'primary', () => drill('복습', wait.slice(0, DRILL_MAX)), {'data-st-go': ''})];
     const date = button(v.exam ? examLine(v.exam, now) : '시험일 정하기', 'row-act', async () => { const got = await askDate(date, {text: '한국사 시험일', value: v.exam || ''}); if (got) { box.change(b => { b.exam = got; }, {now: true}); home(); } }, {'data-st-exam': ''});
     show(el('div', {class: 'st-card'}, main, bar(1 - left / LESSONS.length), el('div', {class: 'st-line'}, el('span', {class: 'st-dim', textContent: paceLine(left, v.exam, now)}), date)),
-      el('div', {class: 'st-row'}, wait.length > 0 && n >= 0 && button(`복습만 ${Math.min(DRILL_MAX, wait.length)}개`, 'secondary', () => drill('복습', wait.slice(0, DRILL_MAX))), ready.length > 0 && button('배운 데까지 10문제', 'secondary', () => drill('섞어 풀기', least(v, ready).slice(0, 10).map(x => `q${x}`))), button(`모의 25문제 (${MOCK_MIN}분)`, 'secondary', mock)),
+      el('div', {class: 'st-row'}, wait.length > 0 && n >= 0 && button(`복습만 ${Math.min(DRILL_MAX, wait.length)}개`, 'secondary', () => drill('복습', wait.slice(0, DRILL_MAX))), ready.length > 0 && button('배운 데까지 10문제', 'secondary', () => drill('섞어 풀기', least(v, ready).slice(0, 10).map(x => `q${x}`))), button(`유물 사진 ${Object.keys(RELICS).length}장`, 'secondary', () => drill('유물 사진', shuffle(Object.keys(RELICS)).map(x => `p${x}`)), {'data-st-relics': ''}), button(`모의 25문제 (${MOCK_MIN}분)`, 'secondary', mock)),
       v.mocks.length > 0 && el('p', {class: 'st-dim', textContent: `모의 점수: ${v.mocks.slice(-6).map(m => `${m.p}점`).join(' → ')}`}),
       ERAS.map(([era]) => {
         const rows = LESSONS.map((c, i) => [c, i]).filter(x => x[0].e === era), fin = rows.filter(x => v.done[x[1]]).length; let a = 0, b = 0; for (const k in v.qs) if (eraOf(Number(k)) === era) { a += v.qs[k][0]; b += v.qs[k][1]; }

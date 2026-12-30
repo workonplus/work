@@ -31,6 +31,12 @@
 /* 푸는 화면 */
 .st-run-head{ margin-bottom:14px; }
 .st-story p{ line-height:1.75; }
+.st-story h4{ margin:22px 0 6px; }
+.st-relic{ margin:10px 0 16px; }
+.st-relic img{ display:block; width:100%; max-width:420px; aspect-ratio:3/2; object-fit:contain; background:var(--kptu-surface); border:var(--ds-line-width) solid var(--kptu-border); border-radius:var(--ds-radius-control); }
+.st-relic figcaption{ margin-top:6px; font-size:var(--ds-text-read); line-height:1.6; }
+.st-relic figcaption b{ margin-right:6px; }
+.st-relic-by{ display:block; margin-top:2px; font-size:var(--ds-text-meta); color:var(--kptu-muted); }
 .st-kv{ margin:0; }
 .st-kv > div{ display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); gap:12px; padding:7px 0; font-size:var(--ds-text-read); border-bottom:var(--ds-line-width) solid var(--kptu-border); }
 .st-kv.is-year > div{ grid-template-columns:6.5em minmax(0,1fr); }

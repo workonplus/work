@@ -53,6 +53,24 @@ for (const [label, ...size] of SIZES) test.describe(label, () => {
     expect(errors).toEqual([]);
   });
 
+  test('한국사: 긴 이야기 속에 유물 사진이 보이고, 유물 사진 문제는 이름을 숨겼다가 답한 뒤에 알려 준다', async ({ page }) => {
+    const { row, errors } = await open(page, size);
+    await st(page).locator('[data-st-go]').click();
+    const relics = st(page).locator('.st-story .st-relic'); await expect(relics).toHaveCount(8);
+    await expect(relics.first()).toContainText('주먹도끼');
+    // 사진이 늦게 와도 자리가 밀리지 않는다: 칸 높이가 사진과 상관없이 정해져 있다.
+    const img = relics.nth(6).locator('img'), box = await img.boundingBox(); expect(Math.round(box.width / box.height * 10)).toBe(15);
+    await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.st-story .st-relic img')].every(i => i.complete && i.naturalWidth > 0))).toBe(true);
+    expect(await overflow(page)).toBeLessThanOrEqual(1);
+    await st(page).locator('[data-st-quit]').click();
+    await st(page).locator('[data-st-relics]').click();
+    await expect(st(page).locator('.st-relic img')).toHaveAttribute('alt', '문제 사진'); await expect(st(page).locator('.st-relic figcaption')).toHaveCount(0);
+    await expect(st(page).locator('.st-opt')).toHaveCount(4); await st(page).locator('.st-opt').first().click();
+    await expect(st(page).locator('.st-why p').first()).not.toBeEmpty();
+    await expect.poll(() => Object.keys(row('history', 'state')?.body.box || {}).filter(k => k[0] === 'p').length).toBe(1);
+    expect(await overflow(page)).toBeLessThanOrEqual(1); expect(errors).toEqual([]);
+  });
+
   test('말하기 3문제: 저절로 녹음·끝, 받아쓴 글과 채점이 보이고 서버에는 글만 남는다', async ({ page }) => {
     const { s, errors } = await open(page, size, { mic: { fast: 40 } }, '?view=study&st=speak');
     await expect(st(page).locator('[data-st-tab="speak"]')).toHaveAttribute('aria-pressed', 'true');

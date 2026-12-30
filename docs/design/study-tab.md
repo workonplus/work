@@ -13,6 +13,8 @@
 
 - 하루치 33개: 복습(많아야 10개) → 이야기 → 확인 → 문제 → 순서. 멈춘 자리도 진도라 다른 기기에서 이어 한다.
 - 틀리면 다음 날, 맞힐 때마다 3·7·14·30일 뒤 다시 나온다(처음 맞힌 것은 7일 뒤).
+- 이야기는 처음 배우는 사람 기준이다(사용자 결정 2026-12-31): 까닭부터 풀고 어려운 말은 그 자리에서 뜻을 단다. 긴 이야기·사진은 `study/history-stories.mjs`. 지금은 1~8일차(선사 ~ 남북국)이고 나머지는 짧은 이야기를 그대로 보인다.
+- 유물·유적 사진 14장: 이야기 속에 보이고 '확인'에 사진 문제로 나온다. 처음 화면의 [유물 사진]은 모두 이어 푼다. 문제에서는 사진 이름을 보이지 않는다.
 - 배운 데까지 10문제, 모의 25문제(40분, 시대마다 정한 수), 요약 노트. 시험일을 정하면 하루 몫을 셈한다. 시험일은 코드에 넣지 않고 사용자가 화면에서 정한다.
 - 문제 150개·연도 100개는 새로 쓴 것이고 실제 기출이 아니다. 화면에도 그렇게 적는다.
 
@@ -81,6 +83,25 @@
 | night-platform | People waiting for the train (Unsplash).jpg |
 | cafe-laptop | Rawpixel.com 2017-06-02 (Unsplash).jpg |
 | crosswalk | People at pedestrian crossing (Unsplash).jpg |
+
+### 유물·유적 사진(`app/study/relics/`, Wikimedia Commons. 가장자리를 자르고 줄였고, 세형동검은 눕혔다. 화면 사진 아래에도 찍은 이·조건을 보인다)
+
+| 파일 | Commons 이름 | 조건 |
+| --- | --- | --- |
+| hand-axe | 250207 전곡선사박물관 28.jpg | CC0 |
+| comb-pottery | 빗살무늬토기.jpg | 공공누리 1유형 |
+| quern | Saddle Quern and Milling Stone.jpg | CC BY 4.0 |
+| dolmen | Dolmen at Ganghwa Island.jpg | CC BY-SA 4.0 |
+| mandolin-dagger | Bronze dagger.jpg | CC BY 2.0 |
+| half-moon-knife | 부여 송국리 유적 출토 반달돌칼.jpg | 공공누리 1유형 |
+| slender-dagger | 세형동검.jpg | CC BY-SA 3.0 |
+| knife-money | Yan State Coins.jpg | CC BY-SA 3.0 |
+| gwanggaeto-stele | Gwanggaeto Stele 1903.jpg | 퍼블릭 도메인 |
+| muryeong-beast | 무령왕릉 석수.jpg | 공공누리 1유형 |
+| mireuksa-pagoda | 익산 미륵사지 석탑(2019년) 동측면.jpg | 공공누리 1유형 |
+| sunsubi | 북한산 신라 진흥왕 순수비.jpg | 공공누리 1유형 |
+| cheomseongdae | 경주 첨성대.jpg | CC BY-SA 3.0 |
+| seokgatap | Seokgatap Pagoda.jpg | CC0 |
 
 ## 7. 적용 순서와 되돌리기
 
