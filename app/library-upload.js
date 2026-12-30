@@ -11,7 +11,7 @@ import {trackUpload,setUploadRetry,mountUploadRows,paintUploadLine,watchUploads,
 import {createMeetingSend,createAppHandoff,bindAppJobs,sendDoneLine,sendFailLine,sendHandedLine,sendHandingLine} from './meeting-send.mjs'; // BIZ-저장먼저닫기: 사업 보고 사진·자료 한 묶음 올리기(뒤 줄)
 import {appUpload,uploadReasonText} from './app-upload.js'; // APP-뒤에서올리기 PR-2: 폰 앱 다리(있으면 넘긴다)
 import {openReport} from './report-open.js';
-import {readView,saveView,orderedGroups} from './library-view-pref.js';
+import {readView,createViewSaver,orderedGroups} from './library-view-pref.js';
 import {readReceiveFolder,saveReceiveFolder,liveReceiveFolder,outsideDocuments,RECEIVE_MARK} from './library-receive.js'; // LIB-받는폴더(S59-11)
 import {recentFolded,toggleRecentFolded} from './recent-fold.js';
 import {FOLDER_EMPTY_TEXT} from './folder-tree-ui.mjs';
@@ -167,7 +167,7 @@ let luEnterAllOn=false;
 let luBooted=false; // STAB110a: luInit이 처음 자료를 다 받았는지(아래 luRenderLibrary 설명)
 // LIB-보기기억(2026-10-23 사용자 요청 11:47): 들어올 때의 기본 상태 = 서버에 기억해 둔 종류 칩(없으면 [회의]만 꺼짐). 묶기도 같다.
 // luRemembered = 마지막으로 읽거나 저장한 {groupBy?, categoriesOff?}. luViewHold = 이번 방문에서 사용자가 고르거나 다른 화면이 정해 준 뒤라 서버 값으로 덮지 않는다.
-let luRemembered=null,luViewHold=false,luViewOwner='',luViewTimer=0,luViewChain=Promise.resolve();const luViewPending=new Set();
+let luRemembered=null,luViewHold=false,luViewOwner='';
 const luDefaultOff=()=>new Set(luRemembered?.categoriesOff??LU_DEFAULT_OFF);
 // LIB-폴더로옮기기: '최근 넣은 폴더'(맨 앞이 가장 최근, 최대 5). 서버(app_profiles.library_view.recent_folders)에 기억하고, 서버가 아직 그 칸을 받지 못하면(DB 적용 전) 이번 방문 동안만 화면에 둔다.
 let luRecentFolders=[],luRecentRejected=false;
@@ -182,7 +182,7 @@ const luTools=toolsBox('library','library');
 // S70-67 SEARCH-비슷한것찾기: 자료 거르기(luRenderLibraryNow)는 공용 판정(findFor — 띄어쓰기 무시·오타·초성·앞부분, 비슷한 말·기간), 맞은 부분 굵게.
 registerScreenFind('library',{label:'업무 자료에서 찾기',active:()=>window.KPTURouter?.current==='library',value:()=>luQuery,marks:'#documentList [data-lu-document]',
   apply:(raw,{again}={})=>{const next=String(raw??'');if(next===luQuery&&!again)return;luQuery=next;luRenderLibrary()}});
-function luPushRecentFolder(id){luRecentFolders=rememberFolder(luRecentFolders,id);luViewPending.add('recent');clearTimeout(luViewTimer);luViewTimer=setTimeout(luFlushView,400)}
+function luPushRecentFolder(id){luRecentFolders=rememberFolder(luRecentFolders,id);luViewSaver.touch('recent')}
 // 걸러 보는 중인지 가를 때 비교하는 '들어올 때의 칩 상태'(고른 칩이 이것과 다르면 맞는 자료가 든 토글을 펼친다).
 let luBaselineOff=new Set(LU_DEFAULT_OFF);
 function luResetCategories(){luCategorySub='';luCategoryOff=luEnterAllOn?new Set():luDefaultOff();luBaselineOff=luDefaultOff();luEnterAllOn=false}
@@ -196,32 +196,19 @@ const luCategoryShown=(name,hidden=luHiddenCategories())=>!hidden.has(name);
 // LIB-거르기전체(2026-10-23 사용자 확정 11:46): [전체]는 맨 앞 칩. 모두 켜졌으면 누르면 모두 끄고, 일부만 켜졌거나 모두 꺼졌으면 누르면 모두 켠다.
 // 일부만 켜진 상태는 칩이 반쯤 찬 모양(aria-pressed="mixed"). 모두 끄면 목록 자리에 '고른 분류 없음' 한 줄.
 // 사용자가 묶기·종류 칩을 고르면 0.4초 뒤 서버에 기억한다(바꾼 칸만 새로 쓰고 나머지는 기억해 둔 값 그대로). 못 쓰면(칸이 아직 없음 등) 화면은 그대로 동작한다.
-function luUserChangedView(field){luViewHold=true;luViewPending.add(field);clearTimeout(luViewTimer);luViewTimer=setTimeout(luFlushView,400)}
-function luFlushView(){
-  clearTimeout(luViewTimer);luViewTimer=0;
-  if(!luViewPending.size||!luViewOwner)return;
-  const fields=new Set(luViewPending);luViewPending.clear();
-  const next={};
+// 모아 보내기·적용 전 서버·화면을 떠날 때 보내기는 library-view-pref.js createViewSaver가 맡고, 여기는 보낼 값만 만든다.
+function luUserChangedView(field){luViewHold=true;luViewSaver.touch(field)}
+const luViewSaver=createViewSaver({build:luViewToSave,remember:view=>{luRemembered=view},rejected:name=>{if(name==='order')luOrderRejected=true;else luRecentRejected=true}});
+function luViewToSave(fields){
+  if(!luViewOwner)return null;
+  const next={},previous=luRemembered;
   // LIB-폴더묶기기억(2026-10-26 사용자 결정 '기억'): 폴더 묶기도 다른 묶기와 똑같이 서버에 저장한다.
-  const previous=luRemembered;
   const group=fields.has('groupBy')?luGroupBy:luRemembered?.groupBy;if(group!==undefined)next.groupBy=group;
   const off=fields.has('categories')?topDocumentCategories().filter(n=>luCategoryOff.has(n)):luRemembered?.categoriesOff;if(off!==undefined)next.categoriesOff=off;
   if(!luRecentRejected&&(luRecentFolders.length||luRemembered?.recentFolders!==undefined))next.recentFolders=[...luRecentFolders];
   if(!luOrderRejected&&luGroupOrder)next.groupOrder=[...luGroupOrder];
   luRemembered=next;
-  luViewChain=luViewChain.then(async()=>{
-    let sent=next,result=await saveView(sent);
-    // DB 검사가 아직 recent_folders를 받지 않는 서버(적용 전)면 400이다. 그 칸만 빼고 다시 보내 묶기·종류 칩 기억은 지키고, 최근 폴더는 이번 방문 동안만 화면에 둔다.
-    // group_order도 같다(20261028140000 적용 전): 그 칸만 빼고 다시 보내고 칩 순서는 이번 방문 동안만.
-    if(result.status==='pending'&&sent.groupOrder!==undefined){luOrderRejected=true;sent={...sent};delete sent.groupOrder;luRemembered=sent;result=await saveView(sent)}
-    if(result.status==='pending'&&sent.recentFolders!==undefined){luRecentRejected=true;sent={...sent};delete sent.recentFolders;luRemembered=sent;result=await saveView(sent)}
-    // DB 검사가 아직 '폴더'를 받지 않는 서버(적용 전)면 400이다. 폴더만 빼고(앞서 기억한 묶기 그대로) 다시 보내 종류 칩 기억은 지키고, 폴더는 이번 방문 동안만 유지한다(luSessionFolder).
-    if(result.status==='pending'&&sent.groupBy==='folder'){
-      const fallback={...sent};if(previous?.groupBy!==undefined)fallback.groupBy=previous.groupBy;else delete fallback.groupBy;
-      luRemembered=fallback;result=await saveView(fallback);
-    }
-    if(result.status==='error')console.warn('library view not saved');
-  }).catch(()=>{});
+  return {next,previous};
 }
 // 자료실에 들어올 때(그리고 처음 열 때) 서버의 기억을 다시 읽어, 그 사이 다른 기기에서 바꾼 것을 맞춘다. 읽는 동안 사용자가 이미 골랐으면 그대로 둔다.
 // 서버에 기억된 묶기가 폴더인가. 폴더 표를 읽기 전에 기억이 먼저 도착해도 읽은 뒤 맞춘다(luApplyRememberedFolder).
@@ -235,13 +222,13 @@ async function luRefreshView(rt){
   if(luViewOwner&&luViewOwner!==owner){luRemembered=null;luRecentFolders=[];luRecentRejected=false;luGroupOrder=null;luOrderRejected=false}
   luViewOwner=owner;
   // 아직 보내지 못한 고른 값이 있으면 먼저 보내고 끝나길 기다린 뒤 읽는다(방금 고른 값을 옛 서버 값으로 덮지 않게).
-  luFlushView();await luViewChain;
+  luViewSaver.flush();await luViewSaver.settled();
   const result=await readView(rt);
-  if(result.status!=='ok'||luUser?.id!==owner||luViewHold||luViewPending.size)return;
+  if(result.status!=='ok'||luUser?.id!==owner||luViewHold||luViewSaver.pending.size)return;
   luRemembered=result.view;luBaselineOff=luDefaultOff();
   if(result.view.recentFolders!==undefined)luRecentFolders=cleanRecentFolders(result.view.recentFolders);
   let changed=false;
-  if(result.view.groupOrder!==undefined&&!luViewPending.has('groupOrder')){const next=orderedGroups(result.view.groupOrder);if(JSON.stringify(next)!==JSON.stringify(orderedGroups(luGroupOrder))){luGroupOrder=next;changed=true}}
+  if(result.view.groupOrder!==undefined&&!luViewSaver.pending.has('groupOrder')){const next=orderedGroups(result.view.groupOrder);if(JSON.stringify(next)!==JSON.stringify(orderedGroups(luGroupOrder))){luGroupOrder=next;changed=true}}
   luWantFolder=result.view.groupBy==='folder';
   // 폴더 표가 아직 없거나 못 읽었으면 폴더 묶기는 열 수 없어 프로젝트로 연다.
   const group=luFoldersReady&&(luSessionFolder||luWantFolder)?'folder':(luWantFolder?'project':(result.view.groupBy||'project'));
@@ -279,7 +266,7 @@ async function luRefreshWeekly(rt){
   catch{luWeekly={status:'error',personal:null,team:null,owner}}
 }
 const luCells=()=>import('./profile-cells.mjs');
-async function luRefreshProfile(){let rt;try{luFlushView();rt=(await luCells()).libraryCells(luViewChain)}catch{}return Promise.all([loadDocumentCategories(rt&&{rt}),luRefreshView(rt),luRefreshReceive(rt),luRefreshWeekly(rt)])}
+async function luRefreshProfile(){let rt;try{luViewSaver.flush();rt=(await luCells()).libraryCells(luViewSaver.settled())}catch{}return Promise.all([loadDocumentCategories(rt&&{rt}),luRefreshView(rt),luRefreshReceive(rt),luRefreshWeekly(rt)])}
 const luWeeklyReady=()=>luWeekly.status==='ok'&&luWeekly.owner===(luUser?.id||'');
 const luWeeklyGet=kind=>{if(!luWeeklyReady())return null;const id=kind==='personal'?luWeekly.personal:luWeekly.team;return luFolders_.some(f=>f.id===id)?id:null};
 function luWeeklyShow(fid){
@@ -1087,7 +1074,7 @@ let luPlaceFolder=null;
 function luApplyPlaceFolder(){
   if(!luPlaceFolder||!luFoldersReady)return;
   const id=luPlaceFolder;luPlaceFolder=null;
-  if(!luFolders_.some(f=>f.id===id)||(luGroupBy!=='folder'&&luViewPending.has('groupBy')))return;
+  if(!luFolders_.some(f=>f.id===id)||(luGroupBy!=='folder'&&luViewSaver.pending.has('groupBy')))return;
   if(luGroupBy!=='folder'){luGroupBy='folder';luSessionFolder=true;luOpened.clear();luFilterOpen.clear();luShowAll.clear()}
   luInFolder=id;luOpened.add('f:'+id);
 }
