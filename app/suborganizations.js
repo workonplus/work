@@ -100,7 +100,7 @@ function renderTeam(){const box=document.querySelector('#soOrganizationList');if
  // MULTI-다른담당자맞춤 ②: 묶음이 있거나(값) 빈 묶음을 만들었으면 묶음 칸·손잡이·묶음 ⋯(org-groups-drag.js), 아니면 지금처럼 가나다순 한 목록.
  const grouped=!!soGroupsMod&&(window.KPTUOrganizationOrder.hasGroups?.()||soGroupsMod.hasPending());
  box.classList.toggle('so-picking',pk);
- const html=(pk?pickBarHtml():'')+(mine.length?(grouped?soGroupsMod.sectionsHtml(shown,row):ordered(shown,row,true))+excludedHtml:all.length?emptyHtml(word('맞는 담당조직 없음')):soEmptyHtml());if(html!==soTeamHtml||box!==soTeamBox||!box.firstElementChild){/* STAB109: 줄을 통째로 다시 그려도 열려 있던 밀기 칸·밀던 손가락은 공용 keep(row-swipe.js)이 같은 줄에 다시 이어 붙인다 */(box===soSwipeBox&&soSwipe?soSwipe.keep:paint=>paint())(()=>{box.innerHTML=html});soTeamHtml=html;soTeamBox=box}placeQuiet(box,pk);bindSwipe(box);paintSelection();paintStageTags();repaintRecency();window.dispatchEvent(new CustomEvent('kptu:suborganizations-rendered',{detail:{count:mine.length}}));
+ const html=(pk?pickBarHtml():'')+(mine.length?(grouped?soGroupsMod.sectionsHtml(shown,row):ordered(shown,row,true))+excludedHtml:all.length?emptyHtml(word('맞는 담당조직 없음')):soEmptyHtml());if(html!==soTeamHtml||box!==soTeamBox||!box.firstElementChild){/* STAB109: 줄을 통째로 다시 그려도 열려 있던 밀기 칸·밀던 손가락은 공용 keep(row-swipe.js)이 같은 줄에 다시 이어 붙인다 */(box===soSwipeBox&&soSwipe?soSwipe.keep:paint=>paint())(()=>{box.innerHTML=html});soTeamHtml=html;soTeamBox=box}bindSwipe(box);paintSelection();paintStageTags();repaintRecency();window.dispatchEvent(new CustomEvent('kptu:suborganizations-rendered',{detail:{count:mine.length}}));
  // DESK-전체현황표: 담당조직 맨 위 소탭 [목록|전체 표]. 전체 표(org-overview.js)는 같은 내 담당조직 목록을 받아 묶음별 표로 그린다.
  if(soLoadedFor===soWorkspace&&(mine.length||document.querySelector('#soTeamTabs')))import('./org-overview.js').then(m=>m.syncOverview({orgs:mine,workspaceId:soWorkspace,rt})).catch(err=>console.error('org overview',err))}
 // ORG-쟁의단계: 목록 줄 꼬리표(모든 조직의 지금 단계, 색 = 투쟁 중·끝남·평시 — ORG-단계꼬리표전부)와 ⋯ 메뉴 [쟁의 단계 관리]. 판정은 org-dispute-stage-model.mjs 한 곳, 읽기·쓰기는 org-dispute-stage.js.
@@ -130,7 +130,7 @@ const soMenuItem=(attr,label)=>`<button type="button" ${attr}>${label}</button>`
 // PC 줄 우클릭(맨 위 [열기]가 더 붙음, 화면 메뉴와 함께)에서 연다. 쟁의 단계는 상세의 단계 줄에서 바로 고친다(메뉴 줄 없음).
 let menuFrom='screen';
 // ORGM1(2026-12-09 사용자 결정, 요청 3940번): 화면 ⋯ = [새 담당조직 · 목록 구분 만들기] ─ [설정…] ─ [여러 개 선택 · 휴지통].
-// MNU2(요청 3791번 ⑤): 설정성 세 줄(쟁의 단계 관리·첨부 파일 저장 폴더…·'연락 없는 조직' 기준)은 [설정…] 하위 창(공용 고르기 창 choice-sheet.js — 읽을 거리 [수집 설정…]·자료실 [폴더 설정…]과 같은 부품) 하나에 있다. 글자는 menu-words.mjs ORG_MENU_WORDS 한 곳. 빈 칸 묶음은 구분선 없이 건너뛴다(구분선 두 줄 겹침 없음).
+// MNU2(요청 3791번 ⑤): 설정성 두 줄(쟁의 단계 관리·첨부 파일 저장 폴더…)은 [설정…] 하위 창(공용 고르기 창 choice-sheet.js — 읽을 거리 [수집 설정…]·자료실 [폴더 설정…]과 같은 부품) 하나에 있다. 글자는 menu-words.mjs ORG_MENU_WORDS 한 곳. 빈 칸 묶음은 구분선 없이 건너뛴다(구분선 두 줄 겹침 없음).
 // 옛 [부서 묶음 만들기]·[노조 묶음 만들기]와 목록 아래 접힌 '내 묶음' 칸은 화면에서 내렸다(메뉴 줄·칸·코드째, 서버 app_collab_* 함수·권한·자료는 그대로).
 const SEP='<hr class="so-menu-sep" role="separator">';
 const joinParts=parts=>parts.filter(Boolean).join(SEP);
@@ -141,13 +141,7 @@ function screenMenuHtml(){return joinParts([
 // S71-35: '담당 조직에서 제외'/'담당 조직으로 추가'는 이름을 [보관]/[꺼내기]로 맞췄다(용어 기준표 '보관', 같은 값 org_order.hidden·같은 함수).
 const isArchived=o=>!!o&&!!window.KPTUOrganizationOrder?.PICKER_EXCLUDED?.includes(o.name);
 function orgMenuItems(id){const o=soOrganizations.find(x=>x.id===id);if(!o)return '';const out=isArchived(o);const mine=canEdit(o);return (mine?soMenuItem('data-so-rename','이름 바꾸기'):'')+soMenuItem('data-so-exclude',out?'꺼내기':'보관')+(mine?'<hr class="so-menu-sep" role="separator">'+soMenuItem('data-so-row-delete','삭제'):'')}
-// MULTI-다른담당자맞춤 ⑥: '연락 없는 조직' 줄(2026-11-24 홈에서 이 화면 목록 맨 아래로 옮김)의 기준 [2주|3주|4주|6주|끄기]는 내 프로필에서 조직 보고 화면 ⋯로 옮겼다. 값은 그대로
-// 서버 화면 기억 view_prefs.quiet_weeks 하나(바꾸면 바로 서버 저장). 통화·텔레그램 수집이 있는 작업공간(서버 운영자 기능)에서만 보인다.
-let quietMod=null,quietShown=false;
-// 2026-11-24 사용자 요청("홈화면에서 이거 없애고, 이거는 조직 관리 화면 맨 아래로"): 줄의 유일한 renderer는 org-quiet.js, 이 화면은 자리(soQuietEl)만 둔다.
-// 목록(renderTeam)이 다시 그려도 같은 자리를 목록 맨 끝에 다시 붙인다. 고르기 중에는 빼 둔다. 무거운 읽기라 조직 관리를 처음 열 때 불러온다.
-let soQuietEl=null,soQuietFlight=null;
-function placeQuiet(box,pk){if(!soQuietEl)return;if(pk||!box){soQuietEl.remove();return}if(soQuietEl.parentNode!==box||box.lastElementChild!==soQuietEl)box.appendChild(soQuietEl)}
+// '연락 없는 조직' 줄과 그 기준 칸은 없앴다(요청 5420).
 // ORGM1(2026-12-09 사용자 결정): 부서·노조 묶음(COLLAB-묶인사람끼리공유 1단계)은 화면에서 내렸다 — 접힌 '내 묶음' 칸·⋯ 만들기 줄·칸 그리는 모듈(collab-groups.js)째.
 // 서버 app_collab_* 함수·권한·이미 만든 묶음 자료는 그대로다. 받은 초대 링크(?view=team&join=…)는 이 화면이 열릴 때 주소에서 지우기만 하고
 // 서버에 묻지도(app_collab_invite_peek) 들어가지도 않는다(collab-groups-model.mjs dropInviteToken 한 곳 — 옛 ?view=profile 링크는 내 프로필이 같은 것을 부른다).
@@ -158,33 +152,23 @@ function bindSwipe(box){if(!box||soSwipeBox===box)return;soSwipeBox=box;soSwipe=
  actions:el=>{const o=soOrganizations.find(x=>x.id===el.dataset.soOrg);if(!o)return null;const mine=canEdit(o);return {start:isAdmin()&&mine?PICK:null,end:[isArchived(o)?{key:'restore',label:'꺼내기',tone:'info',icon:'undo'}:{key:'archive',label:'보관',tone:'info',icon:'archive'},mine?RENAME:null,mine?DELETE:null].filter(Boolean)}},
  run:(key,el)=>{const id=el.dataset.soOrg;if(key==='archive'||key==='restore')void toggleExcluded(id);else if(key==='rename')openEdit(id,{trigger:el});else if(key==='delete')void removeOrg(id)},
  select:{attr:'data-so-org',open:el=>{const id=el.dataset.soOrg;void startPick().then(()=>togglePick([id],null)).catch(err=>console.error('org pick',err))}}});if(soSwipeBox===box)soSwipe=h}).catch(err=>{if(soSwipeBox===box)soSwipeBox=null;console.error('org swipe',err)})}
-function mountQuiet(){if(soQuietFlight)return;soQuietEl=document.createElement('section');soQuietEl.className='so-quiet';soQuietEl.dataset.teamQuiet='';soQuietEl.setAttribute('aria-labelledby','orgQuietTitle');placeQuiet(document.querySelector('#soOrganizationList'),picking());
- // 목록 맨 아래 한 줄이라 통화·텔레그램·주요 인물을 여러 번 읽는 셈은, 그 자리가 화면 가까이 왔을 때(CC151-B) 보이는 화면의 읽기가 모두 끝난 뒤에 한다(KPTURuntime.quiet).
- // 그때까지 칸은 높이 0인 빈 칸이다(숨기면 가까이 왔는지 알 수 없다). 담당조직은 이 목록이 읽은 것을 넘긴다.
- const near=import('./photo-queue.mjs').then(({whenNear})=>new Promise(go=>whenNear(soQuietEl,go)));
- const mine=()=>soLoadedFor&&soLoadedFor===soWorkspace?{organizations:soOrganizations,assignments:soAssignments.filter(x=>x.user_id===soUser?.id)}:null;
- soQuietFlight=near.then(()=>rt.quiet?.()).then(()=>import('./org-quiet.js').then(({mountOrgQuiet})=>mountOrgQuiet(soQuietEl,{rt,mine})?.refresh())).catch(err=>{soQuietFlight=null;console.warn('org quiet load',err?.message||err)})}
-// MNU2: [설정…] 창 안 줄들. 쟁의 단계 관리·첨부 파일 저장 폴더… 는 누르면 창이 닫힌 뒤 예전 메뉴 줄과 같은 길로 그 창을 연다. '연락 없는 조직' 기준 [2주|3주|4주|6주|끄기]는 창 안 한 줄(통화·텔레그램 수집이 있는 작업공간만).
+// MNU2: [설정…] 창 안 줄들. 쟁의 단계 관리·첨부 파일 저장 폴더… 는 누르면 창이 닫힌 뒤 예전 메뉴 줄과 같은 길로 그 창을 연다.
 const setRow=(value,label,extra='')=>`<button type="button" class="home-choice-row" style="--home-choice-depth:0" data-depth="0" data-sheet-value="${value}" data-so-set="${value}"${extra}><span class="home-choice-name">${esc(label)}</span></button>`;
-function quietSeg(){if(!quietShown||!quietMod)return '';const now=quietMod.weeksOf(window.KPTUViewPrefs?.get?.('quiet_weeks'));return '<div class="so-menu-label" id="soQuietLabel">'+esc(word("'연락 없는 조직' 기준"))+'</div><span class="ds-seg so-quiet-seg" role="group" aria-labelledby="soQuietLabel">'+quietMod.WEEK_CHOICES.map(w=>`<button type="button" class="ds-seg-btn" data-sheet-value="quiet:${w}" data-so-quiet="${w}" aria-pressed="${now===w}">${w?w+'주':'끄기'}</button>`).join('')+'</span>'}
-const settingsHtml=()=>setRow('stage',word('쟁의 단계 관리'))+setRow('files',ORG_FILES_FOLDER_ITEM)+quietSeg();
+const settingsHtml=()=>setRow('stage',word('쟁의 단계 관리'))+setRow('files',ORG_FILES_FOLDER_ITEM);
 let setSheet=null;
 async function openOrgSettings(trigger){
  const {createChoiceSheet}=await import('./choice-sheet.js');
  setSheet||=createChoiceSheet({id:'soSetSheet',titleId:'soSetSheetTitle',historyKey:'kptuOrgSettings',canOpen:()=>!!document.querySelector('#soTeamMore'),choices:async()=>{},
   render:()=>({title:OW.settings,html:settingsHtml()}),
   onSelect:(kind,value)=>{
-   if(value.startsWith('quiet:')){setQuiet(Number(value.slice(6)));return}
    const at=trigger?.isConnected?trigger:document.querySelector('#soTeamMore');
    if(value==='stage')queueMicrotask(()=>setSheet.close().then(()=>stageMod?.openStageManager({workspaceId:soWorkspace,rt,trigger:at,orgNames:()=>new Map(soOrganizations.map(o=>[o.id,o.name]))})));
    else if(value==='files')queueMicrotask(()=>setSheet.close().then(()=>import('./org-files-folder.js').then(m=>m.chooseOrgFilesParent(at,rt)).catch(()=>notify('자료를 확인하지 못했어요. 다시 시도해 주세요.',{error:true}))))}});
  return setSheet.open('settings',trigger);
 }
-// FIXD(RC5): 화면 ⋯의 기능 줄('연락 없는 조직' 기준·[교섭 현황 표])은 기능 목록(app_my_features — 시작 때 이미 받는 값) 하나로 메뉴를 열기 전에 정한다.
+// FIXD(RC5): 화면 ⋯의 기능 줄([교섭 현황 표]·[합의서 모음])은 기능 목록(app_my_features — 시작 때 이미 받는 값) 하나로 메뉴를 열기 전에 정한다.
 // 교섭 표 읽기(단협 만료, refreshStages)가 늦어도 메뉴 구성은 처음부터 같다.
-async function quietReady(){try{const [{myFeatures},m,{BARGAIN_FEATURE}]=await Promise.all([import('./my-features.js'),import('./org-quiet-model.mjs'),import('./bargaining-cases.js')]);quietMod=m;const f=await myFeatures(rt);quietShown=f.includes('calls')||f.includes('telegram');bargainOn=f.includes(BARGAIN_FEATURE)}catch{quietShown=false;bargainOn=false}}
-function setQuiet(w){const prefs=window.KPTUViewPrefs;if(!prefs?.set||!quietMod)return;prefs.set('quiet_weeks',w,{rejectable:true});void prefs.flush?.();window.dispatchEvent(new CustomEvent('kptu:quiet-weeks-changed'));toast(w?word`'연락 없는 조직' 기준을 ${w}주로 바꿨어요.`:word("'연락 없는 조직' 줄을 껐어요."))}
-window.addEventListener('kptu:view-prefs-rejected',e=>{if(!e.detail?.paths?.includes('quiet_weeks'))return;notify('서버가 아직 이 기준을 받지 못해 이전 값으로 되돌렸어요.',{error:true});window.dispatchEvent(new CustomEvent('kptu:quiet-weeks-changed'))});
+async function featuresReady(){try{const [{myFeatures},{BARGAIN_FEATURE}]=await Promise.all([import('./my-features.js'),import('./bargaining-cases.js')]);bargainOn=(await myFeatures(rt)).includes(BARGAIN_FEATURE)}catch{bargainOn=false}}
 // TRASH-조직기록 ②(이슈 3636번): 화면 ⋯ 맨 아래 '휴지통 N'(지운 조직 기록·메모·타임라인, trash-standard 3-1). 건수는 메뉴를 열 때마다 서버에서 한 번 읽어
 // 메뉴는 그 답을 기다리지 않고 바로 연다(CC149): 지난번에 읽은 수로(처음이면 수 없이 '휴지통') 열고, 답이 오면 그 줄의 수만 고친다 — 줄 수·자리는 그대로다.
 // 서버가 아직 이 휴지통을 모르면(DB 적용 전) 다음 열기부터 줄이 없고, 0이면 흐린 줄(빈 휴지통도 열어 '비어 있음'을 본다).
@@ -195,7 +179,7 @@ async function trashRefresh(){const turn=++trashRead;let n=soTrashN;try{const m=
 const trashLabel=()=>soTrashN===''?OW.trash:`${OW.trash} ${soTrashN}`;
 function trashItem(){if(soTrashN===null)return '';return soMenuItem(`data-so-trash${soTrashN===0?' class="so-menu-dim"':''}`,trashLabel())} // ORGM1: 앞 구분선은 screenMenuHtml이 칸 사이에 둔다
 async function installStageMenu(trigger,org=null,from=org?'ctx':'screen'){
- await Promise.all([stageModules(),org?null:quietReady()]);if(!org)void trashRefresh();const {createAnchoredMenu}=await import('./anchored-menu.js');
+ await Promise.all([stageModules(),org?null:featuresReady()]);if(!org)void trashRefresh();const {createAnchoredMenu}=await import('./anchored-menu.js');
  if(!stageMenu)stageMenu=createAnchoredMenu({id:'soTeamMenu',className:'basket-link-menu so-team-menu',label:word('조직 관리 메뉴'),historyKey:'kptuSoTeamMenu',key:()=>'team',parent:t=>t.closest('#wdModal'),
   render:()=>{if(menuOrg&&menuFrom==='detail')return orgMenuItems(menuOrg);if(!menuOrg)return screenMenuHtml();return (menuOrg!==soSelected?soMenuItem('data-so-open-org','열기')+SEP:'')+orgMenuItems(menuOrg)+SEP+soMenuItem('data-so-stage-manage',word('쟁의 단계 관리'))},
   onAction:(button,active)=>{const id=menuOrg;if(button.matches('[data-so-open-org]')){const row=id&&[...document.querySelectorAll('#soOrganizationList [data-so-org]')].find(r=>r.dataset.soOrg===id);row?.click();return}
@@ -328,8 +312,8 @@ const soRenamed=new Map();let soNumbers=null,soNumbersSeen=null;
 function syncNumbers(){if(!soWorkspace||soLoadedFor!==soWorkspace||!isAdmin()||!window.KPTUOrganizationOrder||window.KPTUViewPrefs?.status?.()!=='ok')return; // 순서 값을 못 읽은 때(기본 가나다순)는 번호를 바꾸지 않는다
 const O=window.KPTUOrganizationOrder,all=soOrganizations.slice(),list=myOrganizations(),workspace=soWorkspace,renamed=Object.fromEntries(soRenamed),seen=soNumbersSeen?.workspace===workspace?soNumbersSeen.ids:null,gone=!!seen&&[...seen].some(id=>!all.some(o=>o.id===id));soNumbersSeen={workspace,ids:new Set(all.map(o=>o.id))};void import('./org-numbers.mjs').then(async m=>{const ids=m.orgNumberIds(list,{sort:O.sort,hidden:O.PICKER_EXCLUDED||[]}),state=m.numbersState(all,ids);if(state==='absent'||(state==='same'&&!gone&&!Object.keys(renamed).length))return;soNumbers||=m.createOrgNumbersSync({api,askDrive:a=>import('./drive-follow.mjs').then(d=>d.askDriveFollow(a))});const r=await soNumbers.sync({workspace,ids,renamed});if(r)for(const id of Object.keys(renamed))soRenamed.delete(id)}).catch(err=>console.warn('org numbers load failed',err?.name||'Error'))}
 async function load(shown=''){if(!soWorkspace)return;let rule;const ws=soWorkspace;/* 요청 4513번: 처음 읽는 동안 목록 자리에 공용 기다림(빈 칸으로 두지 않음), 실패 뒤 다시 읽기도 같음 */if(soLoadFailed===ws||soLoadedFor!==ws){soLoadFailed=null;renderTeam()}[soOrganizations,soAssignments,rule]=await Promise.all([api(`/rest/v1/app_suborganizations?workspace_id=eq.${soWorkspace}&active=eq.true&select=*&order=name.asc`),api('/rest/v1/app_suborganization_assignees?select=organization_id,user_id,assigned_by,created_at'),import('./my-organizations.js'),loadGroups()]).catch(err=>{/* 요청 4513번: 못 읽었으면 기다림을 남기지 않고 공용 실패 한 줄 + [다시] */if(soWorkspace===ws&&soLoadedFor!==ws){soLoadFailed=ws;renderTeam()}throw err});soPickRule=rule.pickMyOrganizations;soLoadedFor=soWorkspace;renderTeam();syncNumbers();if(window.KPTURouter?.current==='team'){if(!shown||shown!==mineKey())enterTeam()}else void loadSummaries();renderEventCreate(undefined,undefined,{withAreas:false});return {organizations:soOrganizations,assignments:soAssignments}}
-// 조직 관리 화면에 있을 때 목록을 그린 뒤 하는 일(연락 없는 조직·묶음·최근 기록 표시·쟁의 단계). 처음 들어올 때는 목록을 방금 읽었으므로 이것만 한다(아래 view-changed).
-function enterTeam(){dropInviteToken();mountQuiet();void loadSummaries();void refreshStages(soStagesAhead);soStagesAhead=false}
+// 조직 관리 화면에 있을 때 목록을 그린 뒤 하는 일(묶음·최근 기록 표시·쟁의 단계). 처음 들어올 때는 목록을 방금 읽었으므로 이것만 한다(아래 view-changed).
+function enterTeam(){dropInviteToken();void loadSummaries();void refreshStages(soStagesAhead);soStagesAhead=false}
 // CC151-I('1초 안'): 이미 받아 둔 목록으로 다시 들어오면 목록 새로 읽기와 줄에 딸린 읽기(최근 기록·단계)를 함께 보낸다 — 전에는 목록 답이 온 뒤에야 보냈다.
 // 새 목록에서 내 담당조직이 달라졌으면 load가 그 줄들로 한 번 더 한다(shown = 들어올 때의 담당조직).
 const mineKey=()=>myOrganizations().map(o=>o.id).sort().join();
@@ -407,6 +391,5 @@ function afterReveal(){return new Promise(resolve=>{const next=()=>requestAnimat
 // — 상세를 따로 띄운 시험 틀은 자기가 고른 모듈을 그대로 쓴다.
 function preloadDetail(){void afterReveal().then(loadDetail).catch(err=>console.error('organization detail load',err))}
 if(window.KPTUViewLoader){if(window.KPTURouter?.current==='team')preloadDetail();window.KPTURouter?.on?.('team',preloadDetail)}
-window.KPTURouter?.on?.('team',()=>{if(soLoadedFor)mountQuiet()});
 window.__KPTU_SUBORGANIZATIONS_READY__=boot().catch(err=>{console.error('suborganizations init',err);return false});
 })();

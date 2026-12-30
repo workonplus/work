@@ -104,3 +104,10 @@ test('roomBelow: 칸 높이 + 여유 = 붙었을 때 높이(최소 높이에 걸
   assert.equal(roomBelow({view: 800, top: 60, rectTop: 60}), 0);
   assert.equal(roomBelow({view: 800, top: 60, rectTop: -200}), 0);
 });
+test('roomBelow: 내용이 짧은 칸은 제 높이까지만 여유를 두고, 어디까지 내려도 칸 높이 + 여유가 같다(#5445 떨림)', () => {
+  for (const own of [120, 393, 700, 2000]) {
+    const at = rectTop => Math.min(own, followMax({view: 800, top: 60, rectTop})) + roomBelow({view: 800, top: 60, rectTop, own});
+    const totals = [60, 61, 144, 151, 300, 400, 960].map(at);
+    assert.deepEqual([...new Set(totals)], [Math.min(own, 728)], `제 높이 ${own}`);
+  }
+});

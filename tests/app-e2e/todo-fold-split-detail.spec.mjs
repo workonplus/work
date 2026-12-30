@@ -4,7 +4,7 @@
 // 아무것도 안 골랐을 때 오른쪽은 '오늘 할 일' 요약. 접은 폰(412)은 지금처럼 수정 창([저장]).
 import {test,expect} from '@playwright/test';
 import {openEmphasisFixture} from './helpers/calendar-task-emphasis.mjs';
-import { toggleKeys } from './helpers/area-org-picker.mjs';
+import { openPicker, toggleKeys } from './helpers/area-org-picker.mjs';
 
 const NOW=Date.parse('2026-10-08T03:00:00Z'); // 한국 시각 10월 8일(목) 정오
 const task=(id,due=null,extra={})=>({id,title:'할 일 '+id,taskListId:'@default',taskListTitle:'내 할 일',due,status:'needsAction',notes:'',...extra});
@@ -208,4 +208,18 @@ test('폰 412: 지금처럼 묶음 목록과 수정 창([저장]), 상세 칸 �
   expect(await modal.evaluate(e=>({parent:e.parentElement.tagName,role:e.getAttribute('role')}))).toEqual({parent:'BODY',role:'dialog'});
   await expect(modal.locator('#gtSaveBtn')).toBeVisible();
   await page.goBack();await expect(modal).toBeHidden();
+});
+
+// #5445: 제목을 고쳐 화면이 아래로 내려간 채 고르기 창을 열면 문서 높이와 화면 자리가 서로를 밀어 상세 칸과 창이 7px씩 끝없이 떨렸다(follow-pane.js 여유 계산).
+test('690: 화면을 끝까지 내려도 상세 칸과 그 위 고르기 창이 떨리지 않는다',async({page})=>{
+  await open(page,690,[task('a','2026-10-08'),task('b','2026-10-08')]);
+  await page.locator('[data-gt-edit="a"]').click();await expect(page.locator('#gtSaveBtn')).toBeEnabled();
+  await openPicker(page,'#gtDetailPane','org');
+  const seen=await page.evaluate(async()=>{
+    const pane=document.querySelector('#gtDetailPane'),sheet=document.querySelector('#areaOrgPickSheet'),frame=()=>new Promise(requestAnimationFrame);
+    window.scrollTo({top:document.documentElement.scrollHeight,behavior:'instant'});for(let i=0;i<5;i++)await frame();
+    const out=new Set();for(let i=0;i<30;i++){await frame();out.add([document.documentElement.scrollHeight,Math.round(window.scrollY),Math.round(pane.getBoundingClientRect().top),Math.round(sheet.getBoundingClientRect().top)].join('/'));}
+    return [...out];
+  });
+  expect(seen).toHaveLength(1);
 });
