@@ -292,8 +292,8 @@ export function validValue(key, value) {
     // READ-밑줄다시보기(요청 4214): resurface = 홈 '다시 볼 밑줄' 본 기록 {seen?: {날짜: [열쇠 8자 1~30개]}(날짜 1~15개), skip?: [열쇠 8자 1~30개]}(resurface-model.mjs).
     // 열쇠는 밑줄·메모 id의 짧은 해시(글 내용 없음). 비면 칸을 지운다(null). migration 20261212170000. 적용 전에는 쓰기가 400이라 rejectable로 보내 이번 접속만 기억한다.
     case 'resurface': return resurfaceOk(value);
-    // REC-말로남기기(요청 4213): voice_dest = '말로 남기기' 창의 지난번 넣을 곳('note'|'family'|'work', 기본 일기는 칸을 지움), voice_auto = '말하고 바로 넣기'(켜면 true, 끄면 칸을 지움).
-    // migration 20261212190000·20270126000000('family'). 적용 전에는 400이라 rejectable로 이 칸만 되돌린다.
+    // REC-말로남기기(요청 4213·5457): voice_dest = 말로 남기기 창의 지난번 넣은 곳(기본 일기는 칸을 지움), voice_auto = '말하고 바로 넣기'(끄면 칸을 지움).
+    // migration 20261212190000·20270126000000('family'). 적용 전에는 쓰기가 400이라 rejectable로 이번 접속만 기억한다(알림 없음).
     case 'voice_dest': return VOICE_DESTS_SAVED.includes(value);
     case 'voice_auto': return typeof value === 'boolean';
     // EDGRIP2(요청 4326): ed_grips_off = 폰 노트 편집기 줄 손잡이를 끈 쪽 배열('left'·'right' 중 겹침 없이 1~2개, 없으면 양쪽 켬, ed-grips-model.mjs). 모든 기기 같음.
