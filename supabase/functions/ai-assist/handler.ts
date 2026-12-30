@@ -4638,7 +4638,8 @@ async function runHomeDayPicks(ctx: Ctx, input: HomeDayPicksInput, deps: RadarDe
     // HOME-읽을만한글넓힘: 최근 사흘 일반 기사(DAY_NEWS_READ_MAX) + 읽을 거리 묶음(사설·칼럼·외국 등, 카탈로그 region이 국내 뉴스 밖인 매체) 기사를 따로 읽어 합친다.
     // AI에 보내는 글 수는 서버가 먼저 줄여(rankReads) 예전과 같은 DAY_NEWS_MAX개 이하다.
     // 공용 기사(사용자 로그인 — 읽기 정책 그대로)에서 내가 숨긴 것을 뺀다. 공유로 직접 넣은 기사(origin user)는 고를 글이 아니다.
-    const base = `app_news_articles?origin=neq.user&created_at=gte.${encodeURIComponent(from)}&app_news_marks.workspace_id=eq.${ws}&app_news_marks.hidden_at=not.is.null&app_news_marks=is.null&select=id,title,title_ko,publisher,summary,url,published_at,created_at,source_key,lang,state,app_news_marks(hidden_at)&order=created_at.desc`;
+    // 텔레그램 방에서 온 기사(tg_room·tg_scrap)도 고르기 재료로 쓰지 않는다(이슈 #5430).
+    const base = `app_news_articles?origin=not.in.(user,tg_room,tg_scrap)&created_at=gte.${encodeURIComponent(from)}&app_news_marks.workspace_id=eq.${ws}&app_news_marks.hidden_at=not.is.null&app_news_marks=is.null&select=id,title,title_ko,publisher,summary,url,published_at,created_at,source_key,lang,state,app_news_marks(hidden_at)&order=created_at.desc`;
     // READ-큐레이션: 취미·생활·책·문화·역사 묶음은 따로 읽는다(업무 읽을 거리 묶음 한도를 밀어내지 않게).
     const [recent, groups, leisure] = await Promise.all([
       readRows(`${base}&limit=${DAY_NEWS_READ_MAX}`),
@@ -4708,7 +4709,7 @@ async function runHomeDayPicks(ctx: Ctx, input: HomeDayPicksInput, deps: RadarDe
       const newsIds = idsOf("news_article_id"), outsideIds = idsOf("outside_article_id");
       const [ratedNews, ratedOutside] = await Promise.all([
         newsIds.length ? soft(`app_news_articles?id=in.(${newsIds.join(",")})&select=id,title,title_ko,source_key,lang&limit=${newsIds.length}`) : Promise.resolve([]),
-        outsideIds.length ? soft(`app_outside_articles?id=in.(${outsideIds.join(",")})&select=id,title,title_ko,source_key&limit=${outsideIds.length}`) : Promise.resolve([]),
+        outsideIds.length ? soft(`app_outside_articles?id=in.(${outsideIds.join(",")})&source_key=not.like.tg-*&select=id,title,title_ko,source_key&limit=${outsideIds.length}`) : Promise.resolve([]),
       ]);
       const taste = ratingTaste(readRatingsOf(myRatings, ratedNews, ratedOutside, ctx.workspaceId), topics);
       const rows = rankReads(all, { topics, names: [...myOrgs, ...myAreas, ...events.map((e) => e.title)], seen, taste });
@@ -4829,7 +4830,7 @@ async function runReadRecs(ctx: Ctx, input: ReadRecsInput, deps: RadarDeps): Pro
 
   // 재료: 공용 글 표(뉴스 최근 사흘 일반 + 읽을 거리 묶음, 사회운동 글 최근 이레) — 읽을 수 있는 줄은 서버 정책이 정한다(로그인 토큰).
   const at = (days: number) => encodeURIComponent(new Date(Date.parse(`${day}T00:00:00+09:00`) - (days - 1) * 86400000).toISOString());
-  const newsBase = `app_news_articles?created_at=gte.${at(RECS_BACK_DAYS)}&select=id,title,title_ko,publisher,summary,url,published_at,created_at,source_key,lang,state&order=created_at.desc`;
+  const newsBase = `app_news_articles?origin=not.in.(tg_room,tg_scrap)&created_at=gte.${at(RECS_BACK_DAYS)}&select=id,title,title_ko,publisher,summary,url,published_at,created_at,source_key,lang,state&order=created_at.desc`;
   const seenFrom = new Date(Date.parse(`${day}T00:00:00Z`) - RECS_SEEN_BACK_DAYS * 86400000).toISOString().slice(0, 10);
   const signalFrom = encodeURIComponent(new Date(started - REC_SIGNAL_BACK_DAYS * 86400000).toISOString());
   const readFrom = at(RECS_OUTSIDE_BACK_DAYS + 1);
@@ -4837,7 +4838,8 @@ async function runReadRecs(ctx: Ctx, input: ReadRecsInput, deps: RadarDeps): Pro
     readRows(`${newsBase}&limit=${RECS_NEWS_READ_MAX}`),
     READS_GROUP_KEYS.length ? soft(`${newsBase}&source_key=in.(${READS_GROUP_KEYS.map(encodeURIComponent).join(",")})&limit=${RECS_GROUP_READ_MAX}`) : Promise.resolve([]),
     READS_LEISURE_KEYS.length ? soft(`${newsBase}&source_key=in.(${READS_LEISURE_KEYS.map(encodeURIComponent).join(",")})&limit=${RECS_LEISURE_READ_MAX}`) : Promise.resolve([]),
-    soft(`app_outside_articles?fetched_at=gte.${at(RECS_OUTSIDE_BACK_DAYS)}&select=id,title,title_ko,summary_ko,url,published_at,fetched_at,source_key,lang&order=fetched_at.desc&limit=${RECS_OUTSIDE_READ_MAX}`),
+    // 뉴스방 글(source_key 'tg-…')과 뉴스방 기사(origin tg_*)는 고르기 재료로 만들지 않는다(이슈 #5430 사용자 결정: 이 길은 읽을 거리에서 보기만).
+    soft(`app_outside_articles?source_key=not.like.tg-*&fetched_at=gte.${at(RECS_OUTSIDE_BACK_DAYS)}&select=id,title,title_ko,summary_ko,url,published_at,fetched_at,source_key,lang&order=fetched_at.desc&limit=${RECS_OUTSIDE_READ_MAX}`),
     // 관심(side like)·제외(side avoid) 칩은 읽기 곳(place read) 줄만. 후보(candidate)는 아직 쓰지 않는다(확정·뺀 것만).
     soft(`app_now_interests?workspace_id=eq.${ws}&place=eq.read&state=in.(confirmed,dropped)&select=workspace_id,place,side,topic,state&limit=200`),
     soft(`app_read_ratings?workspace_id=eq.${ws}&select=workspace_id,news_article_id,outside_article_id,rating&order=rated_at.desc&limit=${DAY_RATINGS_READ_MAX}`),
@@ -4869,7 +4871,7 @@ async function runReadRecs(ctx: Ctx, input: ReadRecsInput, deps: RadarDeps): Pro
   const newsLookup = [...new Set([...ratedNewsIds, ...sigNewsIds])], outsideLookup = [...new Set([...ratedOutsideIds, ...sigOutsideIds])];
   const [lookedNews, lookedOutside] = await Promise.all([
     newsLookup.length ? soft(`app_news_articles?id=in.(${newsLookup.join(",")})&select=id,title,title_ko,source_key,lang&limit=${newsLookup.length}`) : Promise.resolve([]),
-    outsideLookup.length ? soft(`app_outside_articles?id=in.(${outsideLookup.join(",")})&select=id,title,title_ko,source_key&limit=${outsideLookup.length}`) : Promise.resolve([]),
+    outsideLookup.length ? soft(`app_outside_articles?id=in.(${outsideLookup.join(",")})&source_key=not.like.tg-*&select=id,title,title_ko,source_key&limit=${outsideLookup.length}`) : Promise.resolve([]),
   ]);
   const taste = ratingTaste(readRatingsOf(myRatings, lookedNews, lookedOutside, ctx.workspaceId), topics);
   const sourceOf = new Map<string, string>();
