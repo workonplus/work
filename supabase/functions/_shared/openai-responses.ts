@@ -43,7 +43,7 @@ export type OpenAiResult =
   | { ok: true; raw: unknown; usage: { input: number; output: number } }
   | { ok: false; code: string; charged: boolean };
 
-export type CallOptions = { url: string; timeoutMs: number; retryDelayMs: number; maxResponseBytes: number };
+export type CallOptions = { url: string; timeoutMs: number; retryDelayMs: number; maxResponseBytes: number; /** 부르는 횟수 상한(기본 2 = 잠깐 막히면 1번 더). */ tries?: number };
 
 // charged: 실패했어도 OpenAI가 토큰을 썼을 수 있는 경우(시간 초과·답 읽기 실패). 사용량 추정에 쓴다.
 export async function callOpenAi(
@@ -52,7 +52,8 @@ export async function callOpenAi(
   body: Record<string, unknown>,
   options: CallOptions,
 ): Promise<OpenAiResult> {
-  for (let attempt = 0; attempt < 2; attempt++) {
+  const last = (options.tries ?? 2) - 1;
+  for (let attempt = 0; attempt <= last; attempt++) {
     let r: Response;
     try {
       r = await deps.doFetch(options.url, {
@@ -65,14 +66,14 @@ export async function callOpenAi(
       const name = (e as { name?: string })?.name;
       if (name === "TimeoutError" || name === "AbortError") return { ok: false, code: "ai_timeout", charged: true };
       deps.log("openai_network_error");
-      if (attempt === 0) { await deps.sleep(options.retryDelayMs); continue; }
+      if (attempt < last) { await deps.sleep(options.retryDelayMs); continue; }
       return { ok: false, code: "ai_busy", charged: false };
     }
     if (r.status === 429 || r.status >= 500) {
       try { await r.body?.cancel(); } catch { /* ignore */ }
       deps.log("openai_retryable", { status: r.status });
       // 잠깐 막힘은 서버가 1번만 다시 시도한다.
-      if (attempt === 0) { await deps.sleep(options.retryDelayMs); continue; }
+      if (attempt < last) { await deps.sleep(options.retryDelayMs); continue; }
       return { ok: false, code: "ai_busy", charged: false };
     }
     if (!r.ok) {
