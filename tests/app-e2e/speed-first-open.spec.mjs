@@ -321,3 +321,13 @@ test('업무 자료: 미리 열 때 첫 몫만으로 모양이 정해지지 않�
   expect((await counts(page)).length).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });
+test('업무 자료: 미리 연 뒤 다른 화면에서 올린 자료 [보기]를 부르면 전체를 받아 그 줄로 간다', async ({page}) => {
+  const {server, errors} = await start(page, 1280);
+  expect(await aheadLibrary(page)).toBe(true); await quiet(server);
+  const id = server.tables.app_documents[1].id;
+  await page.evaluate(id => window.KPTULibrary.reveal(id), id); // 화면을 옮기지 않아도 기다림이 끝난다
+  await expect.poll(() => wholeAsks(server)).toBe(10); await quiet(server);
+  await openScreen(page, 'library');
+  expect((await counts(page)).length).toBeGreaterThan(5);
+  expect(errors).toEqual([]);
+});
