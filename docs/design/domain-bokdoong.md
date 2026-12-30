@@ -98,7 +98,7 @@
 | `workonplus` | `mcp-read` `SERVER_INFO.name` | Claude 연결이 서버를 알아보는 이름 |
 | Claude 커넥터에 등록한 이름·OAuth client | claude.ai·Supabase 대시보드 | 바꾸면 다시 연결 |
 | `web2_*` DB 함수, `kptu_*` 드라이브 표식, `kptuwork://`, 폰 앱 묶음 이름 | DB·드라이브·폰 앱 | 식별자 |
-| 텔레그램 보내기 미리 보기의 'WORK ON+ → 텔레그램 보내기' 한 줄 | DB 함수(`20261218190000_tg_send_files_db.sql`) | 보이는 글이지만 DB migration이 필요 — 이 작업에서 하지 않음, 따로 할 일 |
+| 텔레그램 보내기 미리 보기의 'WORK ON+ → 텔레그램 보내기' 한 줄 | DB 함수(`20261218190000_tg_send_files_db.sql`) | 보이는 글이지만 DB migration이 필요 — `20270128000000_brand_name_words`가 바꾼다. 남은 옛 이름 전수표는 [`brand-old-names.md`](brand-old-names.md) |
 
 ## 5. 커맨드센터 운영 순서
 

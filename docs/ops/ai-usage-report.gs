@@ -33,12 +33,12 @@ var WEB2_AI_USAGE_PREFIX = { transcript: 'call-', analysis: 'calla-' };
  */
 function web2AiUsage_report(source, geminiJson, model) {
   try {
-    if (!WEB2_AI_USAGE_PREFIX[source]) { Logger.log('Web2 AI 사용량: source는 transcript 또는 analysis만'); return false; }
+    if (!WEB2_AI_USAGE_PREFIX[source]) { Logger.log('복둥닷컴 AI 사용량: source는 transcript 또는 analysis만'); return false; }
     var json = typeof geminiJson === 'string' ? JSON.parse(geminiJson) : geminiJson;
     var body = web2AiUsage_body_(source, json, model);
-    if (!body) { Logger.log('Web2 AI 사용량: 답에 사용량이나 모델 이름이 없어 보내지 않음'); return false; }
+    if (!body) { Logger.log('복둥닷컴 AI 사용량: 답에 사용량이나 모델 이름이 없어 보내지 않음'); return false; }
     var secret = PropertiesService.getScriptProperties().getProperty(WEB2_AI_USAGE_SECRET_KEY);
-    if (!secret) { Logger.log('Web2 AI 사용량: 스크립트 속성에 ' + WEB2_AI_USAGE_SECRET_KEY + '가 없음'); return false; }
+    if (!secret) { Logger.log('복둥닷컴 AI 사용량: 스크립트 속성에 ' + WEB2_AI_USAGE_SECRET_KEY + '가 없음'); return false; }
     // 서버가 잠깐 막히면(5xx) 한 번만 더 보낸다. 같은 보고 번호라 두 번 들어가도 한 번만 센다.
     var code = 0;
     for (var i = 0; i < 2; i++) {
@@ -51,10 +51,10 @@ function web2AiUsage_report(source, geminiJson, model) {
       }).getResponseCode();
       if (code < 500) break;
     }
-    if (code !== 200) { Logger.log('Web2 AI 사용량: 보내기 실패 HTTP ' + code); return false; }
+    if (code !== 200) { Logger.log('복둥닷컴 AI 사용량: 보내기 실패 HTTP ' + code); return false; }
     return true;
   } catch (e) {
-    Logger.log('Web2 AI 사용량: 보내기 실패 ' + (e && e.name ? e.name : 'Error'));
+    Logger.log('복둥닷컴 AI 사용량: 보내기 실패 ' + (e && e.name ? e.name : 'Error'));
     return false;
   }
 }
@@ -72,7 +72,7 @@ function web2AiUsage_test() {
   });
   var code = res.getResponseCode();
   if (code === 400) Logger.log('비밀값 정상(400 INVALID_BODY). 이제 전사·분석 뒤 한 줄을 더하면 됩니다.');
-  else if (code === 401) throw new Error('401: 스크립트 속성 ' + WEB2_AI_USAGE_SECRET_KEY + ' 값이 Web2와 다릅니다.');
+  else if (code === 401) throw new Error('401: 스크립트 속성 ' + WEB2_AI_USAGE_SECRET_KEY + ' 값이 복둥닷컴과 다릅니다.');
   else throw new Error('예상 밖 응답 HTTP ' + code);
 }
 
