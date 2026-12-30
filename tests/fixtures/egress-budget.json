@@ -1,5 +1,5 @@
 {
-  "start": {"start": 2790000, "start_and_round": 15500000, "second_round": 450000},
+  "start": {"start": 2790000, "start_and_round": 15500000, "second_round": 390000},
   "first": {
     "total": 9640000,
     "app_documents": 2805000,
