@@ -1,5 +1,5 @@
 // STUDY-TAB: 한국사와 직업기초능력(NCS)이 함께 쓰는 푸는 틀 — 한 문항(보기 → 정답·해설 → 묻기), 이어 풀기, 시간을 재는 모의, 나가기.
-// 과목마다 다른 것은 spec(문항 id → {body, ask(물음), options, answer, why, about, label})과 모의 결과 줄뿐이다. 진도는 box(study-data.js stateBox)로만 고친다.
+// 과목마다 다른 것은 spec(문항 id → {body, ask(물음), options, answer, why, about, label, goal(그 문제만의 목표 초), set(딸린 지문 {key, name, body()})})과 모의 결과 줄뿐이다. 진도는 box(study-data.js stateBox)로만 고친다.
 import {el, button, runHead, foot, asker, askLeave} from './dom.js';
 import {mark, dayNo, clockText} from '../study-model.mjs';
 import {closeAsk} from '../small-notice.js';
@@ -7,7 +7,7 @@ import {closeAsk} from '../small-notice.js';
 const LEAVE = '모의를 그만할까요? 지금까지 푼 답은 저장되지 않아요';
 
 /** goal: 한 문제 목표 시간(초). 0이면 걸린 시간을 보이지 않는다. easy: [더 쉽게 설명]이 보내는 물음(없으면 기본). */
-export function makeQuiz(host, {box, today, askStudy, onRun, home, spec, goal = 0, easy}) {
+export function makeQuiz(host, {box, today, askStudy, onRun, home, spec, goal: usual = 0, easy}) {
   let clock = 0, run = 0, testing = false;
   const day = () => dayNo(today());
   const show = (...kids) => { host.replaceChildren(...kids.flat(3).filter(Boolean)); host.closest('.st')?.scrollIntoView({block: 'start'}); };
@@ -21,11 +21,25 @@ export function makeQuiz(host, {box, today, askStudy, onRun, home, spec, goal = 
   }
   const head = (text, share) => runHead(text, share, askQuit);
 
-  /** 한 문항. next(맞음, 걸린 초) */
-  function item(id, top, next) {
-    halt(); const x = spec(id), from = Date.now(), after = el('div'), skip = button('모르겠어요', 'secondary', () => finish(-1));
+  // 지문 칸. 폰에서는 접었다 펼 수 있다(넓은 화면은 늘 펼친 채 옆에 — study.css).
+  function source({name, body}) {
+    const fold = button(`${name} 접기`, 'row-act', () => { const off = pane.classList.toggle('is-folded'); fold.textContent = `${name} ${off ? '펼치기' : '접기'}`; fold.setAttribute('aria-expanded', String(!off)); }, {'aria-expanded': 'true', 'data-st-fold': ''});
+    const pane = el('div', {class: 'st-set-src'}, fold, el('div', {class: 'st-set-body'}, body())); return pane;
+  }
+  /** 문제 한 장: 위 줄들(top) + 문제(kids). 지문이 딸린 문제는 지문 칸과 문제 칸으로 나누고, 같은 지문이 이어지면 지문 칸은 건드리지 않고 문제만 바꾼다(접어 둔 것·읽던 자리 그대로). */
+  function put(x, top, kids) {
+    const list = a => a.flat(3).filter(Boolean), was = host.querySelector(':scope > .st-set');
+    if (!x.set) return show(top, kids);
+    if (was?.getAttribute('data-set') !== x.set.key) return show(top, el('div', {class: 'st-set', 'data-set': x.set.key}, source(x.set), el('div', {class: 'st-set-q'}, kids)));
+    while (was.previousSibling) was.previousSibling.remove();
+    was.before(...list(top)); was.lastChild.replaceChildren(...list(kids)); was.querySelector('.st-q').scrollIntoView({block: 'nearest'});
+  }
+
+  /** 한 문항. next(맞음, 걸린 초). 묶음을 이어 풀 때는 aim(묶음 목표 초)·base(앞 문제까지 걸린 초)로 묶음의 시간을 보인다. */
+  function item(id, top, next, {aim = 0, base = 0} = {}) {
+    halt(); const x = spec(id), goal = aim || x.goal || usual, from = Date.now(), after = el('div'), skip = button('모르겠어요', 'secondary', () => finish(-1));
     const passed = () => Math.round((Date.now() - from) / 1000), time = goal > 0 && el('b', {class: 'st-num'});
-    const tick = () => { const n = passed(); time.textContent = clockText(n); time.classList.toggle('is-warn', n > goal); };
+    const tick = () => { const n = base + passed(); time.textContent = clockText(n); time.classList.toggle('is-warn', n > goal); };
     const picks = x.options.map(([t], i) => button(t, 'st-opt', () => finish(i)));
     function finish(at) {
       if (time) tick(); halt(); const used = passed(), ok = !!x.options[at]?.[1];
@@ -34,7 +48,7 @@ export function makeQuiz(host, {box, today, askStudy, onRun, home, spec, goal = 
       after.append(el('div', {class: 'st-why', role: 'status'}, el('b', {textContent: ok ? '맞았어요' : `정답: ${x.answer}`}), el('p', {textContent: x.why})), asker(x.about, askStudy, easy), foot('다음', () => next(ok, used)));
       after.querySelector('[data-st-next]').focus({preventScroll: true}); if (!ok) after.scrollIntoView({block: 'nearest'});
     }
-    show(top, time && el('p', {class: 'st-dim', 'data-st-time': ''}, '걸린 시간 ', time, ` · 목표 ${clockText(goal)}`), x.body, picks, skip, after);
+    put(x, [top, time && el('p', {class: 'st-dim', 'data-st-time': ''}, '걸린 시간 ', time, ` · ${aim ? '묶음 목표' : '목표'} ${clockText(goal)}`)], [x.body, picks, skip, after]);
     if (time) { tick(); clock = setInterval(tick, 500); }
   }
 
@@ -57,8 +71,8 @@ export function makeQuiz(host, {box, today, askStudy, onRun, home, spec, goal = 
       const id = ids[n], x = specs.get(id), last = n === ids.length - 1, endText = () => `채점하기${pick.size < ids.length ? ` (안 푼 문제 ${ids.length - pick.size})` : ''}`;
       const go = last ? button(endText(), 'primary', grade, {'data-st-next': ''}) : button('다음 문제', 'primary', () => move(1), {'data-st-next': ''});
       const picks = x.options.map(([t], i) => button(t, `st-opt${pick.get(id) === i ? ' is-on' : ''}`, () => { pick.set(id, i); picks.forEach((b, j) => b.classList.toggle('is-on', j === i)); if (last) go.textContent = endText(); }));
-      show(head(`모의 ${n + 1}/${ids.length}`, n / ids.length), el('p', {class: 'st-dim'}, '남은 시간 ', left), x.body, picks,
-        el('div', {class: 'st-foot'}, button('앞 문제', 'secondary', () => move(-1), {disabled: !n}), go));
+      put(x, [head(`모의 ${n + 1}/${ids.length}`, n / ids.length), el('p', {class: 'st-dim'}, '남은 시간 ', left)], [x.body, picks,
+        el('div', {class: 'st-foot'}, button('앞 문제', 'secondary', () => move(-1), {disabled: !n}), go)]);
       tick();
     }
     function grade() {
@@ -68,7 +82,7 @@ export function makeQuiz(host, {box, today, askStudy, onRun, home, spec, goal = 
       box.change(v => { for (const id of ids) mark(v, id, right(id), now); v.mocks = [...v.mocks, {d: now, p, ...extra}].slice(-20); }, {now: true});
       show(el('h3', {class: 'st-title', textContent: `${p}점`}), result({p, ids, right, spent: id => (used.get(id) || 0) / 1000}),
         el('p', {class: 'st-dim', textContent: '새로 쓴 문제라 실제 시험과 난이도가 다를 수 있어요.'}),
-        wrong.map(id => { const x = specs.get(id); return el('details', {class: 'st-fold'}, el('summary', {class: 'st-clip', textContent: `${x.label} · ${x.ask}`}), x.body, el('p', {textContent: pick.has(id) ? `내 답: ${x.options[pick.get(id)][0]}` : '안 풀었어요.'}), el('p', {textContent: `정답: ${x.answer}`}), el('p', {textContent: x.why})); }), foot('처음으로', quit));
+        wrong.map(id => { const x = specs.get(id); return el('details', {class: 'st-fold'}, el('summary', {class: 'st-clip', textContent: `${x.label} · ${x.ask}`}), x.set?.body(), x.body, el('p', {textContent: pick.has(id) ? `내 답: ${x.options[pick.get(id)][0]}` : '안 풀었어요.'}), el('p', {textContent: `정답: ${x.answer}`}), el('p', {textContent: x.why})); }), foot('처음으로', quit));
     }
     draw();
   }

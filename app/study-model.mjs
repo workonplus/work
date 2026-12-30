@@ -1,5 +1,5 @@
 // STUDY-TAB(설계 docs/design/study-tab.md): 생활 › 공부의 셈만 하는 순수 모듈(화면·서버 호출 없음).
-// 한국사·직업기초능력(NCS) 진도 한 줄(body)의 모양은 같다: {done:{일차:{d,ok,all}}, box:{문항:{b,d,w}}, qs:{문제번호:[맞음,푼횟수]}, cur:하던 공부|null, mocks:[{d,p}], exam:'YYYY-MM-DD'}
+// 한국사·직업기초능력(NCS) 진도 한 줄(body)의 모양은 같다: {done:{일차:{d,ok,all}}, box:{문항:{b,d,w}}, qs:{문제번호:[맞음,푼횟수]}, sets:{영역:{id,n,ok,sec}} 하다 멈춘 실전 묶음, cur:하던 공부|null, mocks:[{d,p}], exam:'YYYY-MM-DD'}
 export const DAY_MS = 864e5;
 export const dayNo = key => { const [y, m, d] = String(key).split('-').map(Number); return Math.round(Date.UTC(y, m - 1, d) / DAY_MS); };
 export const isDay = v => /^\d{4}-\d{2}-\d{2}$/.test(v || '') && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
@@ -13,17 +13,26 @@ export const eraOf = n => partOf(n, ERAS);
 // 직업기초능력(NCS): 한 문제 목표 60초, 하루에 한 유형 많아야 8문제. 모의는 세 영역 10문제씩 30분, 열 영역 4문제씩 45분.
 export const NCS_GOAL = 60, NCS_DAY = 8;
 export const AREAS = Object.freeze([['의사소통', 40, 10], ['수리', 90, 10], ['문제해결', 140, 10], ['자원관리', 148, 0], ['조직이해', 156, 0], ['정보', 164, 0], ['기술', 172, 0], ['자기계발', 180, 0], ['대인관계', 188, 0], ['직업윤리', 196, 0]].map(Object.freeze));
-export const NCS_MOCKS = Object.freeze([{k: 3, name: '세 영역 30문제', min: 30, parts: AREAS}, {k: 10, name: '열 영역 40문제', min: 45, parts: AREAS.map(([a, to]) => [a, to, 4])}].map(Object.freeze));
+export const NCS_MOCKS = Object.freeze([{k: 3, name: '세 영역 30문제', min: 30, parts: AREAS, sets: {의사소통: 2, 수리: 1, 문제해결: 1}}, {k: 10, name: '열 영역 40문제', min: 45, parts: AREAS.map(([a, to]) => [a, to, 4]), sets: {의사소통: 1, 수리: 1, 문제해결: 1}}].map(Object.freeze));
 export const areaOf = n => partOf(n, AREAS);
+// 실전 묶음(지문·표 하나에 문제 2~3개): 영역마다 묶음별 문제 수. 묶음 이름은 s01부터 이어지고 문제 이름은 's01-1'. 자료(study/ncs-sets.mjs)를 받지 않고도 차례를 정할 수 있게 수만 여기 둔다.
+export const NCS_SETS = Object.freeze([['의사소통', [3, 3, 2, 3, 3, 2, 2, 2]], ['수리', [3, 3, 3, 2, 2, 2]], ['문제해결', [3, 3, 3, 2, 2, 2]]].flatMap(([area, sizes]) => sizes.map(size => [area, size])).map(([area, size], i) => {
+  const id = `s${String(i + 1).padStart(2, '0')}`; return Object.freeze({id, area, q: Object.freeze(Array.from({length: size}, (_, k) => `${id}-${k + 1}`))});
+}));
+const SET_AT = new Map(NCS_SETS.flatMap(x => [[x.id, x], ...x.q.map(q => [q, x])]));
+/** 묶음 이름이나 묶음 문제 이름 → 그 묶음(없으면 undefined). */
+export const setOf = id => SET_AT.get(id);
+/** 진도 qs의 열쇠('41' 또는 's01-1') → 영역. */
+export const areaOfKey = k => (k[0] === 's' ? setOf(k)?.area || '' : areaOf(Number(k)));
 export const clockText = n => `${Math.floor(n / 60)}:${String(Math.floor(n % 60)).padStart(2, '0')}`;
 const plain = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
-export const cleanState = v => { const s = plain(v); return {done: plain(s.done), box: plain(s.box), qs: plain(s.qs), cur: s.cur && typeof s.cur === 'object' ? s.cur : null, mocks: Array.isArray(s.mocks) ? s.mocks.slice(-20) : [], exam: isDay(s.exam) ? s.exam : ''}; };
+export const cleanState = v => { const s = plain(v); return {done: plain(s.done), box: plain(s.box), qs: plain(s.qs), sets: plain(s.sets), cur: s.cur && typeof s.cur === 'object' ? s.cur : null, mocks: Array.isArray(s.mocks) ? s.mocks.slice(-20) : [], exam: isDay(s.exam) ? s.exam : ''}; };
 
-/** 푼 결과 하나를 진도에 적는다(s를 고친다). id: 'q<번호>' 문제 · 'k<일차>-<줄>' 단서 카드. */
+/** 푼 결과 하나를 진도에 적는다(s를 고친다). id: 'q<번호>' 문제 · 's<묶음>-<차례>' 실전 묶음 문제 · 'k<일차>-<줄>' 단서 카드. */
 export function mark(s, id, ok, today) {
   const was = s.box[id], b = ok ? Math.min(GAP.length - 1, was ? was.b + 1 : 2) : 0;
   s.box[id] = {b, d: today + GAP[b], w: (was?.w || 0) + (ok ? 0 : 1)};
-  if (id[0] === 'q') { const n = id.slice(1), q = s.qs[n] || [0, 0]; s.qs[n] = [q[0] + (ok ? 1 : 0), q[1] + 1]; }
+  if (id[0] === 'q' || id[0] === 's') { const n = id[0] === 'q' ? id.slice(1) : id, q = s.qs[n] || [0, 0]; s.qs[n] = [q[0] + (ok ? 1 : 0), q[1] + 1]; }
 }
 export const due = (s, today) => Object.entries(s.box).filter(([, v]) => v.d <= today).sort((a, b) => a[1].b - b[1].b || b[1].w - a[1].w || a[1].d - b[1].d || (a[0] < b[0] ? -1 : 1)).map(x => x[0]);
 export const nextLesson = (s, count) => { for (let i = 0; i < count; i++) if (!s.done[i]) return i; return -1; };
@@ -35,6 +44,15 @@ export function shuffle(list, rnd = Math.random) { const a = [...list]; for (let
 export const least = (s, ids, rnd) => shuffle(ids, rnd).sort((a, b) => (s.qs[a]?.[1] || 0) - (s.qs[b]?.[1] || 0));
 /** 모의: 묶음(시대·영역)마다 정한 수만큼, 덜 푼 문제부터. */
 export function mockSet(s, rnd, parts = ERAS) { let from = 0; return parts.flatMap(([, to, count]) => { const ids = Array.from({length: to - from}, (_, i) => from + 1 + i); from = to; return least(s, ids, rnd).slice(0, count); }).sort((a, b) => a - b); }
+/** 그 영역의 묶음을 덜 푼 것부터(문제를 모두 한 번씩 풀어야 한 번 푼 묶음). 푼 횟수가 같으면 번호 차례, rnd를 주면 섞은 차례. */
+export const leastSets = (s, area, rnd) => { const all = NCS_SETS.filter(x => x.area === area), tries = x => Math.min(...x.q.map(q => s.qs[q]?.[1] || 0)); return (rnd ? shuffle(all, rnd) : all).sort((a, b) => tries(a) - tries(b)); };
+/** 같은 지문의 문제를 처음 나온 자리에 차례대로 모은다(복습에서 지문이 한 번만 나오게). */
+export const together = ids => [...new Set(ids.map(id => setOf(id)?.id || id))].flatMap(k => (setOf(k) ? setOf(k).q.filter(q => ids.includes(q)) : [k]));
+/** NCS 모의: 영역마다 정한 수. 낱개 문제 뒤에 실전 묶음을 붙인 채로 둔다(묶음 문제 수만큼 낱개를 던다). */
+export const ncsMock = (s, {parts, sets}, rnd = Math.random) => { let from = 0; return parts.flatMap(([area, to, count]) => {
+  const ids = Array.from({length: to - from}, (_, i) => from + 1 + i), pack = leastSets(s, area, rnd).slice(0, sets[area] || 0).flatMap(x => x.q); from = to;
+  return [...least(s, ids, rnd).slice(0, count - pack.length).sort((a, b) => a - b).map(n => `q${n}`), ...pack];
+}); };
 /** 남은 날에 견준 하루 분량 한 줄. */
 export function paceLine(left, exam, today) {
   if (!left) return '과정을 다 마쳤어요. 이제 복습과 모의로 굳히면 돼요.';
