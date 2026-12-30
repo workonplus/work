@@ -169,7 +169,9 @@ test('mcp photo upload db: single-use tickets, closed store, one photo one recor
    await refuse(store(over.ticket,picture()),'RATE_LIMITED');await pool.query("delete from public.app_mcp_photo_uploads where sum='x'");await store(over.ticket,picture());
    // 하루 파일 상한은 첨부·업무 자료·식사·식물과 함께. 표를 줄 때와 쓸 때 모두.
    const w=(await start()).tickets[0];await claim(w.ticket);const l=await attempt('plant',[{id:'cap',bytes:picture()}]);
-   await pool.query("update public.app_mcp_write_log set files=$2, file_bytes=30 where id=$1",[l.log_id,JSON.stringify(Array.from({length:30},()=>({})))]);
+   // 한 줄은 5장까지(files 검사)라 여섯 줄로 30장
+   await pool.query("update public.app_mcp_write_log set files=$2, file_bytes=5 where id=$1",[l.log_id,JSON.stringify(Array.from({length:5},()=>({})))]);
+   await pool.query(`begin;set local session_replication_role=replica;insert into public.app_mcp_write_log(workspace_id,tool,kind,target_day,action,client_key,files,file_bytes,called_at) select workspace_id,tool,kind,target_day,action,client_key,files,file_bytes,called_at from public.app_mcp_write_log, generate_series(1,5) where id='${l.log_id}';commit`);
    await refuse(raw(T,{use:'meal'}),'RATE_LIMITED');await refuse(store(w.ticket,picture()),'RATE_LIMITED');await pool.query('delete from public.app_mcp_write_log where id=$1',[l.log_id]);
    // 한 시간 40개.
    await pool.query('delete from public.app_mcp_photo_uploads');for(let i=0;i<10;i++)await start({use:'plant',count:4});await refuse(start(),'RATE_LIMITED');assert.equal((await start({use:'meal'},key(OTHER))).tickets.length,1);
