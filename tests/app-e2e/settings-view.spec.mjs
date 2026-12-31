@@ -10,8 +10,10 @@ import {openHome,OPERATOR_MENU_FEATURES} from './helpers/home-entry.mjs';
 const OPERATOR=[...OPERATOR_MENU_FEATURES,'dev_inbox'];
 const MOVED='[data-theme-open],[data-menu-edit-open],[data-feedback-open],[data-app-info-open],[data-signups-open],[data-feedback-inbox]';
 const ACCOUNT=['내 프로필','설정','업데이트'];
-const USER_GROUPS=[['화면',['화면 색','메뉴 수정']],['도움',['의견 보내기','앱 정보']]];
-const OP_GROUPS=[...USER_GROUPS,['운영자',['가입자 현황','받은 의견']]];
+// 요청 5505번(2026-12-31 사용자 결정): 설정 = 앱이 보이고 움직이고 이어지는 방식. '연결'·'업무' 줄은 서버가 연 사람에게만.
+const COMMON=[['화면',['화면 색','앱 아이콘','메뉴 수정','홈 칸','글쓰기 손잡이']],['알림·잠금',['알림 설정','잠금']],['',['폰·음성']]],HELP=['도움',['의견 보내기','앱 정보']];
+const USER_GROUPS=[...COMMON,['연결',['구글 드라이브','AI 연결']],HELP]; // 가짜 서버가 두 연결을 답한다 — 기능 키가 없는 사람은 그 답을 기다려 한 번에 그린다
+const OP_GROUPS=[...COMMON,['연결',['구글 드라이브','AI 연결','텔레그램 방·이름']],['업무',['주간 보고 폴더']],HELP,['운영자',['가입자 현황','받은 의견']]];
 const shownNames=locator=>locator.evaluateAll(list=>list.filter(el=>el.getClientRects().length).map(el=>(el.querySelector('.account-action-name')||el).textContent.trim()).filter(n=>!/앱 설치|다운로드|PC 도우미|파일 올리기/.test(n)));
 // 화면에 보이는 묶음 제목과 줄 이름(묶음마다).
 const groupsOf=page=>page.locator('#settingsView [data-st-root]').evaluate(root=>[...root.querySelectorAll('.sl-group')].map(g=>[
@@ -119,7 +121,8 @@ for(const [width,height,name] of [[412,915,'폰 412'],[700,900,'펼친 폴드 70
     await expect(view.locator('[data-whatsnew-open]')).toHaveCount(0);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
     // 마지막 줄이 하단바에 가리지 않는다.
-    const last=await view.locator('.sl-row').last().boundingBox(),bar=await page.locator('.mobile-tabs').boundingBox();
+    await page.evaluate(()=>window.scrollTo({top:document.documentElement.scrollHeight,behavior:'instant'}));
+    const last=await view.locator('[data-st-root] .sl-row').last().boundingBox(),bar=await page.locator('.mobile-tabs').boundingBox();
     expect(last.y+last.height).toBeLessThanOrEqual(bar.y+1);
     await page.screenshot({path:`test-results/settings-view-phone-${width}-${operator?'op':'user'}.png`});
     await view.locator('[data-theme-open]').click();await expect(page.locator('#themeModal')).toBeVisible();

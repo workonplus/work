@@ -1,4 +1,4 @@
-// MCP-Claude읽기 M-5(설계 docs/design/mcp-claude-read.md 2판 6·7.1절, 3판 15.2 영역 스위치): 내 프로필 'Claude 연결' 칸(2026-11-28 사용자 결정: 쓰기가 생겨 '읽기'를 뺀 이름)의 화면 주인 하나.
+// MCP-Claude읽기 M-5(설계 docs/design/mcp-claude-read.md 2판 6·7.1절, 3판 15.2 영역 스위치): 설정 'Claude 연결' 칸(2026-11-28 사용자 결정: 쓰기가 생겨 '읽기'를 뺀 이름)의 화면 주인 하나.
 // - 설정: app_mcp_settings(owner RLS, 화면이 고치는 칸은 enabled·revoked_before와 영역 칸 area_* 다섯 — 열 단위 권한). 행은 SQL로만 생긴다(설계 7.6):
 //   행이 없으면(다른 사용자, 아직 연결 준비 전) 이 칸은 보이지 않는다. 표가 아직 없을 때(DB 적용 전)도 같다 — 화면은 깨지지 않고 칸만 없다.
 //   칸을 숨기는 것은 편의다. 실제로 막는 것은 DB 문지기(private.app_mcp_gate: 행·허용 클라이언트·스위치·끊기 시각·상한)다.

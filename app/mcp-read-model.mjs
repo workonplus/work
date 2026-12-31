@@ -1,5 +1,5 @@
 // MCP-Claude읽기 M-5(설계 docs/design/mcp-claude-read.md 2판 4.6·6절): Claude 연결 화면의 판정만 모은 곳(화면 없음, 시험이 직접 부른다).
-// 쓰는 곳: 내 프로필 'Claude 연결' 칸(mcp-read-settings.js), 동의 화면(oauth-consent/consent.js).
+// 쓰는 곳: 설정 'Claude 연결' 칸(mcp-read-settings.js), 동의 화면(oauth-consent/consent.js).
 // 화면 판정은 편의일 뿐이다. 실제 차단은 DB 문지기(private.app_mcp_gate)가 한다(설계 7.2).
 
 // 되돌아갈 곳: claude.ai 커넥터의 되돌아올 주소 하나만(설계 4.5 표). 그 밖의 주소로는 보내지 않는다.

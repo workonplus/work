@@ -114,16 +114,17 @@ export function startReopen(win = window, {openItem = openRecord} = {}) {
         return true;
       }
       if (target.item) { run(target.item); return true; }
+      const {view, sub} = router.placeOf?.(target.view, target.sub) || target; // 옮긴 장의 옛 주소(요청 5505번)는 새 화면으로 — 아래 '아직 받지 않은 화면' 판정도 새 화면으로 본다
       // 열린 창·쓰던 글 확인은 화면 이동의 기존 길(kptu:before-view-change)이 맡는다. 거기서 멈추면 그 자리에 그대로 둔다(다시 열지 않음 = true).
       let held = false;
       const watch = event => { if (event.defaultPrevented) held = true; };
       win.addEventListener?.('kptu:before-view-change', watch);
       try {
-        if (router.go(target.view, {source: 'delegated', sub: target.sub}) !== false || held) return true;
+        if (router.go(view, {source: 'delegated', sub}) !== false || held) return true;
         if (router.current === 'lock') return true; // 잠근 기능: 라우터가 잠금 화면으로 보냈고, 풀면 그 화면으로 간다
         // 아직 받지 않은 화면은 받은 뒤 옮긴다(go가 받기를 시작하고 false를 돌려줌).
         const lazy = win.KPTUViewLoader;
-        return typeof lazy?.isLoaded === 'function' && !lazy.isLoaded(target.view);
+        return typeof lazy?.isLoaded === 'function' && !lazy.isLoaded(view);
       } catch {
         return false;
       } finally {

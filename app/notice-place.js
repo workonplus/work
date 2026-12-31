@@ -1,4 +1,4 @@
-// UI-앱안알림 4·5단계: 알림(폰 알림·맨 위 알림 줄·내 프로필 '최근 알림 7일')을 누르면 그 자리로 화면 안 이동.
+// UI-앱안알림 4·5단계: 알림(폰 알림·맨 위 알림 줄·설정 '최근 알림 7일')을 누르면 그 자리로 화면 안 이동.
 // 알림 줄(notice-done.js)과 최근 알림 목록(phone-push-settings.js)이 함께 쓴다. 주소 검사는 phone-push-model.mjs noticePlace.
 import {noticePlace} from './phone-push-model.mjs';
 

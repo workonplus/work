@@ -89,7 +89,7 @@ export async function readSideDays(room, day, rt = window.KPTURuntime) {
   return {prev, next};
 }
 
-// ---------- 텔레그램 방 표(app_feed_rooms): 소유자 읽기만, 쓰기는 DB 함수로만 한다. 뉴스방·AI 방 정하기는 내 프로필 › 텔레그램 방·이름(tg-room-settings.js).
+// ---------- 텔레그램 방 표(app_feed_rooms): 소유자 읽기만, 쓰기는 DB 함수로만 한다. 뉴스방·AI 방 정하기는 설정 › 텔레그램 방·이름(tg-room-settings.js).
 // 돌려주는 값 {rooms: Map(room_key → {room_label, chat_kind(1:1·그룹·채널), news_at(뉴스방으로 정한 시각), ai_at(AI 방으로 정한 시각)})}.
 export async function readFeedRooms(rt = window.KPTURuntime) {
   const rows = await readRecordPages(`/rest/v1/app_feed_rooms?workspace_id=eq.${encode(workspaceOf(rt))}&select=room_key,room_label,chat_kind,news_at,ai_at&order=room_key.asc`, rt);

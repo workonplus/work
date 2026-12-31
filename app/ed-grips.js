@@ -3,7 +3,7 @@
 // - 편집기(ed-blocks.js)는 열 때 gripSidesNow() 한 번으로 손잡이 개수·글 여백을 정한다(앱 시작 때 view_prefs를 먼저 받으므로 나중에 바뀌는 깜박임 없음).
 // - 바뀌면 'kptu:ed-grips' 하나를 알린다. 열려 있는 편집기는 그 알림으로 같은 한 곳(paintRail)이 다시 그린다.
 // - DB 적용 전(쓰기 400)이면 view-prefs가 서버 값으로 되돌리므로 이번 접속에서 고른 값만 화면 메모리에 들고 있는다(home-off.js와 같은 방식).
-// - 켜고 끄는 곳: 내 프로필 '글쓰기 손잡이'(mountEdGripsSettings).
+// - 켜고 끄는 곳: 설정 '글쓰기 손잡이'(mountEdGripsSettings).
 import {viewPrefs} from './view-prefs.js';
 import {GRIP_SIDES, GRIP_SIDE_LABEL, offSides, sidesOn, toggledSide, savedOffSides} from './ed-grips-model.mjs';
 import {groupHtml, switchRow, noteHtml} from './settings-list.mjs';
@@ -23,7 +23,7 @@ export function setGripSide(side, on) {
   return true;
 }
 const summaryOf = on => (on.left && on.right ? '양쪽' : on.left ? '왼쪽' : on.right ? '오른쪽' : '끔');
-// 내 프로필 '글쓰기 손잡이' 장: 왼쪽·오른쪽 스위치 둘(켜짐 = 그쪽에 손잡이). 바꾸면 바로 서버 저장. 줄은 공용 설정 줄(settings-list.mjs).
+// 설정 '글쓰기 손잡이' 장: 왼쪽·오른쪽 스위치 둘(켜짐 = 그쪽에 손잡이). 바꾸면 바로 서버 저장. 줄은 공용 설정 줄(settings-list.mjs).
 export function mountEdGripsSettings(host, {onSummary} = {}) {
   const render = () => {
     const on = gripSidesNow();

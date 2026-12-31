@@ -1,4 +1,4 @@
-// APP-폰알림 N4(설계 docs/design/phone-notifications.md 3절): 내 프로필 '폰 알림' 칸의 규칙. 화면·서버 호출 없이 node --test로 확인한다.
+// APP-폰알림 N4(설계 docs/design/phone-notifications.md 3절): 설정 '폰 알림' 칸의 규칙. 화면·서버 호출 없이 node --test로 확인한다.
 // 설정 모양은 DB 검사 제약(app_profiles_notify_prefs_check, migration 20261101010000)과 같다:
 //   {"kinds":{"task_due":true,…},"quiet":{"from":"22:00","to":"07:00"}}. 비어 있으면 기본(전부 켬, 22:00~07:00 서울).
 // 폰 앱 다리 글(push:…)은 android-app PushRules.kt와 같다.

@@ -1,4 +1,4 @@
-// CC151-B: 텔레그램 지난 요약 화면(telegram-feed.js)과 내 프로필 › 텔레그램 방·이름(tg-room-settings.js)이 들고 있는 보낸 사람 이름표(이 탭 메모리만). 전에는 화면을 열 때마다 방·날·라벨 줄 수천 개를 모두 읽었다.
+// CC151-B: 텔레그램 지난 요약 화면(telegram-feed.js)과 설정 › 텔레그램 방·이름(tg-room-settings.js)이 들고 있는 보낸 사람 이름표(이 탭 메모리만). 전에는 화면을 열 때마다 방·날·라벨 줄 수천 개를 모두 읽었다.
 // 사람 줄은 목록과 함께 한 번 읽고, 방·날 줄은 원문을 펼친 그 방·그 날 것만 읽는다. 전부(whole)는 그 장에서만(방 수·최근 날을 센다).
 // 이름을 입히는 규칙은 tg-sender-model.mjs 그대로, 그리기는 두 화면이 각자 한다. 못 읽은 날은 A·B 그대로 보이고 [이름 붙이기]를 내지 않는다.
 import {readSenderPeople, readSenderLinks, readRecentLinks} from './tg-sender-data.js';

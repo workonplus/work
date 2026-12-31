@@ -1,4 +1,4 @@
-// MCP-다른AI(설계 docs/design/mcp-other-ai.md 4절, 요청 5427번): 내 프로필 'AI 연결' 장 아래쪽, Claude 말고 등록한 AI 연결(ChatGPT·Gemini 등)의 화면 주인 하나.
+// MCP-다른AI(설계 docs/design/mcp-other-ai.md 4절, 요청 5427번): 설정 'AI 연결' 장 아래쪽, Claude 말고 등록한 AI 연결(ChatGPT·Gemini 등)의 화면 주인 하나.
 // - 연결 표(app_mcp_clients)의 일반 줄(kind 'general', client_key가 claude가 아닌 것)마다 묶음 하나. 줄은 SQL로만 생기고(자동 등록 없음) 꺼진 채로 생긴다.
 //   줄이 없으면 이 자리는 비어 있다(숨김이 아니라 그리지 않음). 줄 수·순서는 받은 뒤 한 번에 그리고, 그 뒤에는 줄 안 글과 스위치만 바뀐다.
 // - 묶음 안: 연결 켜기 / 이번 달 읽은 횟수 / 읽을 영역 / 쓰기 켜기 + 최근 수정한 것(되돌리기) / 최근 읽은 기록 / 이 연결 끊기.

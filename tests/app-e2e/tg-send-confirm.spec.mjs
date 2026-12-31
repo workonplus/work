@@ -165,7 +165,7 @@ test('만료: 늦게 누른 알림도, 누르는 사이 지난 것도 10분이 �
   state.open = true; state.job = {...state.job, draft_expires_at: new Date(Date.now() + 600000).toISOString()};
   state.confirm = s => { s.open = false; s.job = {...s.job, status: 'expired'}; return 'DRAFT_EXPIRED'; };
   await page.evaluate(() => window.KPTURouter.go('home'));
-  await page.evaluate(() => window.KPTURouter.go('profile', {sub: 'tgsend'}));
+  await page.evaluate(() => window.KPTURouter.go('settings', {sub: 'tgsend'}));
   await box(page).locator('[data-tgc-send]').click({timeout: 15000});
   await expect(result(page)).toContainText('10분이 지나 보내지 않았어요');
 });
@@ -202,7 +202,7 @@ test('앱이 열려 있으면 다시 보일 때 맨 위 줄로 저절로, [보�
   await expect(box(page)).toBeVisible({timeout: 15000});
   await expect(line(page)).toHaveCount(0);
   await page.goBack();
-  await expect(page.locator('#profileView')).toBeHidden();
+  await expect(page.locator('#settingsView')).toBeHidden();
   await expect(line(page)).toBeVisible();
   await line(page).locator('[data-notice-close]').click();
   await expect(line(page)).toHaveCount(0);
@@ -223,9 +223,9 @@ test('늘 복둥닷컴에서 확인: 서버 설정에 저장, 기다리는 글�
 test('허용 없는 사람: 알림 주소로 와도 칸·장·줄이 없고 초안을 묻지도 않음', async ({page}) => {
   const state = await boot(page, {allowed: false});
   await fromPush(page);
-  await expect(page.locator('#psRoot [data-ps-open="backup"]')).toBeVisible({timeout: 15000});
+  await expect(page.locator('#settingsView [data-st-root] [data-ps-open="push"]')).toBeVisible({timeout: 15000});
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-  await expect(page.locator('#psRoot [data-ps-open="tgsend"]:not([disabled])')).toHaveCount(0);
+  await expect(page.locator('#settingsView [data-st-root] [data-ps-open="tgsend"]:not([disabled])')).toHaveCount(0);
   await expect(box(page)).toHaveCount(0);
   await expect(line(page)).toHaveCount(0);
   expect(state.rpc).toEqual([]);
@@ -331,10 +331,10 @@ for (const width of [412, 1280]) test(`고치기: [수정] → [취소]는 그�
   await expect(page.getByText('수정하던 글을 저장하지 않고 닫을까요?', {exact: true})).toBeVisible();
   await page.getByRole('button', {name: '머물기', exact: true}).click(); await expect(input(page)).toHaveValue('쓰던 글');
   // 머리의 ‹도 뒤로가기와 같다: 칸부터, 그다음 내 프로필
-  const up = page.locator('#profileView [data-ps-page="tgsend"] [data-ps-back]');
+  const up = page.locator('#settingsView [data-ps-page="tgsend"] [data-ps-back]');
   await up.click(); await page.getByRole('button', {name: '닫기', exact: true}).last().click();
   await expect(input(page)).toHaveCount(0); await expect(shownText(page)).toHaveText('내일 모임은 3시입니다.');
-  await up.click(); await expect(box(page)).toBeHidden(); await expect(page.locator('#psRoot')).toBeVisible();
+  await up.click(); await expect(box(page)).toBeHidden(); await expect(page.locator('#settingsView [data-st-root]')).toBeVisible();
   expect(state.edits).toEqual([]); expect(confirms(state)).toEqual([]); expect(state.errors).toEqual([]);
 });
 test('고치기: 다른 화면에 다녀와도 쓰던 글이 남고, 뒤로가기 한 겹도 다시 걸린다 (412px)', async ({page}) => {
@@ -342,7 +342,7 @@ test('고치기: 다른 화면에 다녀와도 쓰던 글이 남고, 뒤로가�
   await pen(page).click(); await input(page).fill('다녀와도 남을 글');
   expect(await page.evaluate(() => { const detail = {}; window.dispatchEvent(new CustomEvent('kptu:before-reload', {cancelable: true, detail})); return detail.otherDraft; })).toBe(true);
   await page.evaluate(() => window.KPTURouter.go('home')); await expect(box(page)).toBeHidden();
-  await page.evaluate(() => window.KPTURouter.go('profile', {sub: 'tgsend'}));
+  await page.evaluate(() => window.KPTURouter.go('settings', {sub: 'tgsend'}));
   await expect(input(page)).toHaveValue('다녀와도 남을 글');
   await expect.poll(() => page.evaluate(() => (history.state?.kptuLayers || []).length)).toBe(1);
   await save(page).click(); await expect(shownText(page)).toHaveText('다녀와도 남을 글');

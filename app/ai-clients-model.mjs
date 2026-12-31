@@ -1,5 +1,5 @@
 // MCP-다른AI(설계 docs/design/mcp-other-ai.md, 요청 5427번): Claude 말고 등록한 AI 연결(ChatGPT·Gemini 등)의 화면 판정만 모은 곳(화면 없음, 시험이 직접 부른다).
-// 쓰는 곳: 내 프로필 'AI 연결' 장의 다른 AI 묶음(ai-clients-settings.js), 동의 화면(oauth-consent/consent.js).
+// 쓰는 곳: 설정 'AI 연결' 장의 다른 AI 묶음(ai-clients-settings.js), 동의 화면(oauth-consent/consent.js).
 // 연결은 연결 표(app_mcp_clients)의 일반 줄(kind 'general')이고 줄은 SQL로만 생긴다(화면·API로 못 넣음, 자동 등록 없음).
 // 여기 판정은 편의일 뿐이다. 실제로 막는 것은 Auth(등록된 클라이언트·되돌아올 주소 정확히 같음)와 DB 문지기(private.app_mcp_gate·app_mcp_write_gate)다.
 // Claude 줄(client_key 'claude')은 전부터 있던 길(mcp-read-model.mjs·mcp-read-settings.js)이 그대로 맡는다 — 여기서는 다루지 않는다.
@@ -53,7 +53,7 @@ export function codexRedirectRefusal(answer, registered) {
 }
 export const OTHER_REFUSE = Object.freeze({
   other_redirect: '되돌아갈 곳이 등록된 주소가 아니에요. 허락하지 마세요.',
-  codex_off: '내 프로필 › AI 연결에서 Codex 연결을 먼저 켜 주세요.',
+  codex_off: '설정 › AI 연결에서 Codex 연결을 먼저 켜 주세요.',
 });
 
 /** 그 줄 하나만 가리키는 고치기 주소(작업공간 + 클라이언트 id 둘 다 걸어 다른 줄에 닿지 않게). */

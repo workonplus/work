@@ -31,7 +31,7 @@ export function loadPeople(rt = window.KPTURuntime, now = Date.now()) {
 
 // 조직이 있으면 그 조직 상세의 [주요 인물] 탭(그 사람 칩), 없으면 주소록이 있는 '텔레그램 보내기' 설정.
 export async function openPerson(p) {
-  if (!p.orgId) return openOnScreen('profile', null, {sub: 'tgsend'});
+  if (!p.orgId) return openOnScreen('settings', null, {sub: 'tgsend'});
   return openOnScreen('team', async () => {
     if (!window.KPTUWorkplace?.open) await window.KPTUWorkplace?.load?.();
     await window.KPTUWorkplace?.open?.(p.orgId);

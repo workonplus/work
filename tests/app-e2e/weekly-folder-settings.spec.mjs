@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test';
 import {bootLibrary,libFolder,libDoc,movePicker,moveFolder,press} from './helpers/library-folder-server.mjs';
-// 요청 #3838 LB5(사용자 결정 2026-12-09 16:11 "주간보고 폴더 설정 ㅇㅇ 둬"): 내 프로필 '업무' 묶음 [주간 보고 폴더 ›] 장에서
+// 요청 #3838 LB5(사용자 결정 2026-12-09 16:11 "주간보고 폴더 설정 ㅇㅇ 둬"): 설정 '업무' 묶음 [주간 보고 폴더 ›] 장에서
 // 내 주간 보고 저장 폴더(LB4·S69-67과 같은 서버 칸 weekly_folder)를 처음부터 고르고·바꾸고·비운다. 고르기는 공용 업무 자료 폴더 고르기 창.
 // 고른 폴더가 다음 내보내기(weeklyTarget)의 폴더가 되고, 비우면 저장 뒤 지금처럼 한 번 묻는다. 내 폴더가 아닌 id는 서버가 거절한다.
 // 가짜 서버만 쓴다. 이름은 지어낸 것.
@@ -11,10 +11,10 @@ const FOLDERS=[
 ];
 const P='주간보고›개인 확정본';
 const DOCS=[libDoc('w-new',null,{category:P})];
-const boot=(page,width,init)=>bootLibrary(page,width,{folders:FOLDERS,items:[],docs:DOCS,group:'폴더',init:{viewPrefs:null,downloads:[],...init}}); // downloads: 내 프로필 '구글 드라이브' 장 읽기를 가짜 서버가 받게
+const boot=(page,width,init)=>bootLibrary(page,width,{folders:FOLDERS,items:[],docs:DOCS,group:'폴더',init:{viewPrefs:null,downloads:[],...init}}); // downloads: 설정 '구글 드라이브' 장 읽기를 가짜 서버가 받게
 const target=page=>page.evaluate(()=>import('/app/weekly-save-folder.js').then(m=>m.weeklyTarget({kind:'personal',day:'2026-12-07'})).then(f=>f?.id||null));
-const openProfile=page=>page.evaluate(()=>window.KPTURouter.go('profile',{source:'delegated'}));
-const root=page=>page.locator('#psRoot');
+const openProfile=page=>page.evaluate(()=>window.KPTURouter.go('settings',{source:'delegated'}));
+const root=page=>page.locator('#settingsView [data-st-root]');
 const panel=page=>page.locator('#psWeeklyFolderPanel');
 // 이 가짜 서버는 자료실용이라 내 프로필의 다른 장(백업·알림 등) 읽기는 받지 않는다 — 그 장 줄만 빼고 본다(이 장·앱 오류는 그대로 센다).
 const mine=errors=>errors.filter(e=>!/^profile (backup|push|mcp|drive|home|status) /.test(e));
@@ -90,7 +90,7 @@ test.describe('PC 1280',()=>{
   test('서버 칸이 아직 없으면 첫 화면에 줄이 없다',async({page})=>{
     const {errors}=await boot(page,1280,{weeklyFolderMissing:true});
     await openProfile(page);
-    await expect(root(page).locator('[data-ps-open="account"]')).toBeVisible();
+    await expect(root(page).locator('[data-ps-open="push"]')).toBeVisible();
     await expect(root(page).locator('[data-ps-open="weekly"]:not([disabled])')).toHaveCount(0);
     expect(mine(errors)).toEqual([]);
   });

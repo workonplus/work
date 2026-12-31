@@ -1,17 +1,17 @@
-/* S71-36 PROFILE-설정화면: 줄·묶음·스위치 모양은 공용 'UI-설정줄'(ui-standard.css .sl-*). 여기서는 내 프로필 안의 자리만 정한다.
+/* S71-36 PROFILE-설정화면: 줄·묶음·스위치 모양은 공용 'UI-설정줄'(ui-standard.css .sl-*). 여기서는 내 프로필·설정(요청 5505번) 안의 자리만 정한다.
    PC도 같은 줄 목록이 가운데 좁은 칸 하나(.sl-page max-width + 가운데). */
-#profileView .ps-page[hidden]{display:none}
-#profileView .ps-page{margin-inline:auto}
-#profileView .sl-row > input.ps-push-time{flex:none;width:auto;min-width:7.2em;height:var(--ds-compact-height-sm,28px);min-height:0;padding:0 6px;font-size:var(--ds-compact-text)}
-#profileView .ps-push-quiet-row{gap:6px}
+:is(#profileView,#settingsView) .ps-page[hidden]{display:none}
+:is(#profileView,#settingsView) .ps-page{margin-inline:auto}
+#settingsView .sl-row > input.ps-push-time{flex:none;width:auto;min-width:7.2em;height:var(--ds-compact-height-sm,28px);min-height:0;padding:0 6px;font-size:var(--ds-compact-text)}
+#settingsView .ps-push-quiet-row{gap:6px}
 /* UIU2 소속 한 줄(요청 3638 ④ A): '이름' 장의 두 칸은 왼쪽 이름표 + 입력칸. 이름표 폭은 글자 기준(em)이라 두 줄 입력칸 시작이 맞는다. */
-#profileView .ps-field-label{flex:0 0 4em;color:var(--kptu-muted);font-size:var(--ds-text-meta,12px)}
-#profileView .ps-push-recent[data-opened] .sl-label{color:var(--kptu-muted)}
-#profileView .mr-log{list-style:none;margin:0;padding:0}
-#profileView .mr-log > li + li{border-top:var(--ds-line-width,.5px) solid var(--ds-line)}
+:is(#profileView,#settingsView) .ps-field-label{flex:0 0 4em;color:var(--kptu-muted);font-size:var(--ds-text-meta,12px)}
+#settingsView .ps-push-recent[data-opened] .sl-label{color:var(--kptu-muted)}
+#settingsView .mr-log{list-style:none;margin:0;padding:0}
+#settingsView .mr-log > li + li{border-top:var(--ds-line-width,.5px) solid var(--ds-line)}
 /* 기록 줄 오른쪽 요약(예 '1/2명 보냄'·'성공 · 3건')은 짧은 결과라 줄이지 않는다 — 폰에서 설명이 길어도 '1/2…'로 잘리지 않게, 설명 쪽이 말줄임으로 양보. */
-#profileView .mr-log .sl-sum{flex-shrink:0}
-#profileView :is(.mr-limited,.mr-denied){color:var(--kptu-danger)}
+#settingsView .mr-log .sl-sum{flex-shrink:0}
+#settingsView :is(.mr-limited,.mr-denied){color:var(--kptu-danger)}
 
 /* HOME-업무일지홈: '사용 현황' 장(profile-status.js). 모양은 home-quick.css의 수집 칸·AI 사용량 줄 그대로, 칸 사이만 촘촘히. */
 #profileView .ps-status{display:flex;flex-direction:column;gap:8px}
@@ -39,43 +39,43 @@
 /* TGSEND2 PR4(요청 4636): '텔레그램 보내기' 장 맨 위 '보낼 글 확인' 칸(tg-confirm.js). 줄·단추 모양은 공용, 여기서는 글·그림 자리와 단추 줄 자리만.
    단추 줄은 받는 사람·그림이 많아도 늘 하단바 위에 보인다(자판이 올라오면 하단바 높이가 0이 되어 자판 바로 위).
    고치는 칸(.tgc-input)은 글과 같은 크기·줄 높이라 글이 제자리에서 칸으로 바뀐다(높이는 auto-grow.js). */
-#profileView .tgc-title{display:flex;justify-content:space-between;gap:var(--ds-button-gap)}
-#profileView .tgc-body{display:flex;flex-direction:column;align-items:flex-start;gap:var(--ds-gap-bar);padding:var(--ds-row-pad-y) var(--ds-row-pad-x)}
-#profileView .tgc-text{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;max-width:100%;margin:0;font-size:var(--ds-text-row);line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
-#profileView .tgc-text.tgc-open{display:block;overflow:visible}
-#profileView .tgc-write{display:flex;flex-direction:column;align-items:flex-start;gap:var(--ds-gap-bar);width:100%}
-#profileView :is(.tgc-write:empty,.tgc-acts[hidden]){display:none}
-#profileView .tgc-acts{display:flex;gap:var(--ds-button-gap)}
-#profileView .tgc-input{display:block;box-sizing:border-box;width:100%;min-height:var(--ds-compact-height);resize:none;font:inherit;font-size:var(--ds-text-row);line-height:1.5;overflow-wrap:anywhere}
-#profileView .tgc-file{max-width:100%;margin:0;color:var(--kptu-muted);font-size:var(--ds-text-meta);line-height:1.4;overflow-wrap:anywhere}
-#profileView .tgc-photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(8em,1fr));gap:var(--ds-button-gap);width:100%;margin:0;padding:0;list-style:none}
-#profileView .tgc-photo{display:flex;align-items:center;justify-content:center;aspect-ratio:4/3;border-radius:var(--kptu-radius-sm);background:var(--kptu-surface-subtle);color:var(--kptu-muted);font-size:var(--ds-text-meta);overflow:hidden}
-#profileView .tgc-photo img{width:100%;height:100%;object-fit:contain}
-#profileView .tgc-outcome .sl-label{white-space:normal}
-#profileView .tgc-actions{position:sticky;bottom:calc(var(--kptu-mobile-tab-height,0px) + var(--kptu-switch-dock,0px) + env(safe-area-inset-bottom,0px) + var(--kptu-keyboard-inset,0px));z-index:1;justify-content:flex-end;padding:var(--ds-gap-bar) 0;background:var(--kptu-bg)}
-#profileView [data-tgc],#profileView [data-tgc-result]{margin-bottom:var(--ds-gap-pane)}
+#settingsView .tgc-title{display:flex;justify-content:space-between;gap:var(--ds-button-gap)}
+#settingsView .tgc-body{display:flex;flex-direction:column;align-items:flex-start;gap:var(--ds-gap-bar);padding:var(--ds-row-pad-y) var(--ds-row-pad-x)}
+#settingsView .tgc-text{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;max-width:100%;margin:0;font-size:var(--ds-text-row);line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+#settingsView .tgc-text.tgc-open{display:block;overflow:visible}
+#settingsView .tgc-write{display:flex;flex-direction:column;align-items:flex-start;gap:var(--ds-gap-bar);width:100%}
+#settingsView :is(.tgc-write:empty,.tgc-acts[hidden]){display:none}
+#settingsView .tgc-acts{display:flex;gap:var(--ds-button-gap)}
+#settingsView .tgc-input{display:block;box-sizing:border-box;width:100%;min-height:var(--ds-compact-height);resize:none;font:inherit;font-size:var(--ds-text-row);line-height:1.5;overflow-wrap:anywhere}
+#settingsView .tgc-file{max-width:100%;margin:0;color:var(--kptu-muted);font-size:var(--ds-text-meta);line-height:1.4;overflow-wrap:anywhere}
+#settingsView .tgc-photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(8em,1fr));gap:var(--ds-button-gap);width:100%;margin:0;padding:0;list-style:none}
+#settingsView .tgc-photo{display:flex;align-items:center;justify-content:center;aspect-ratio:4/3;border-radius:var(--kptu-radius-sm);background:var(--kptu-surface-subtle);color:var(--kptu-muted);font-size:var(--ds-text-meta);overflow:hidden}
+#settingsView .tgc-photo img{width:100%;height:100%;object-fit:contain}
+#settingsView .tgc-outcome .sl-label{white-space:normal}
+#settingsView .tgc-actions{position:sticky;bottom:calc(var(--kptu-mobile-tab-height,0px) + var(--kptu-switch-dock,0px) + env(safe-area-inset-bottom,0px) + var(--kptu-keyboard-inset,0px));z-index:1;justify-content:flex-end;padding:var(--ds-gap-bar) 0;background:var(--kptu-bg)}
+#settingsView [data-tgc],#settingsView [data-tgc-result]{margin-bottom:var(--ds-gap-pane)}
 /* TGSEND2 PR4 ②: 같은 장의 [주소록](tg-contacts.js). 줄은 공용 .sl-row, 여기서는 고치는 칸의 자리만. */
-#profileView .tgk{margin-top:var(--ds-gap-pane)}
-#profileView .tgk-row{cursor:pointer}
-#profileView .tgk-row[hidden]{display:none}
-#profileView [data-tgk-many] .tgk-row{content-visibility:auto;contain-intrinsic-size:auto 44px} /* 줄이 많으면 화면 밖 줄은 그리지 않는다(files.css와 같은 방식) */
-@media (min-width:761px) and (hover:hover){ #profileView .tgk-row:not(:hover,:focus-within) .tgk-more{visibility:hidden} }
-#profileView .tgk-new{margin-left:var(--ds-row-pad-x)}
-#profileView button.tgk-found{width:100%;text-align:left;cursor:pointer}
-#profileView .tgk-form{padding-bottom:var(--ds-gap-bar)}
-#profileView .tgk-role > input{flex:1 1 0}
-#profileView .tgk-role > select{flex:0 1 auto;min-width:0;max-width:6em}
-#profileView .tgk-form .ps-field-label{flex-basis:2.8em;font-weight:var(--ds-weight-regular)}
-#profileView .tgk-past{flex:1 1 auto;color:var(--kptu-muted);font-size:var(--ds-text-meta)}
-#profileView .tgk-foot{padding:0 var(--ds-row-pad-x)}
-#profileView .tgk-add{margin-right:auto}
-#profileView .tgk-form .sl-status,#profileView .tgk-auto{padding:0 var(--ds-row-pad-x)}
+#settingsView .tgk{margin-top:var(--ds-gap-pane)}
+#settingsView .tgk-row{cursor:pointer}
+#settingsView .tgk-row[hidden]{display:none}
+#settingsView [data-tgk-many] .tgk-row{content-visibility:auto;contain-intrinsic-size:auto 44px} /* 줄이 많으면 화면 밖 줄은 그리지 않는다(files.css와 같은 방식) */
+@media (min-width:761px) and (hover:hover){ #settingsView .tgk-row:not(:hover,:focus-within) .tgk-more{visibility:hidden} }
+#settingsView .tgk-new{margin-left:var(--ds-row-pad-x)}
+#settingsView button.tgk-found{width:100%;text-align:left;cursor:pointer}
+#settingsView .tgk-form{padding-bottom:var(--ds-gap-bar)}
+#settingsView .tgk-role > input{flex:1 1 0}
+#settingsView .tgk-role > select{flex:0 1 auto;min-width:0;max-width:6em}
+#settingsView .tgk-form .ps-field-label{flex-basis:2.8em;font-weight:var(--ds-weight-regular)}
+#settingsView .tgk-past{flex:1 1 auto;color:var(--kptu-muted);font-size:var(--ds-text-meta)}
+#settingsView .tgk-foot{padding:0 var(--ds-row-pad-x)}
+#settingsView .tgk-add{margin-right:auto}
+#settingsView .tgk-form .sl-status,#settingsView .tgk-auto{padding:0 var(--ds-row-pad-x)}
 /* BRAND-복둥닷컴 ②: '앱 아이콘' 줄을 편 칸(app-icon-picker.js). 그림 칸 일곱은 폰 한 줄에 들어가고, 바탕색 칸은 공용 색 고르기(.ui-swatch) 그대로. */
-#profileView .ps-icon-pick{display:flex;flex-direction:column;gap:var(--ds-gap-bar);padding:var(--ds-row-pad-y) var(--ds-row-pad-x)}
-#profileView .ps-icon-faces{display:flex;flex-wrap:wrap}
-#profileView .ps-icon-face{display:grid;place-items:center;width:var(--kptu-touch-target,44px);height:var(--kptu-touch-target,44px);min-width:0;min-height:0;margin:0;padding:0;border:0;background:transparent;cursor:pointer}
-#profileView .ps-icon-face>img{display:block;box-sizing:border-box;width:36px;height:36px;border-radius:var(--kptu-radius-md)}
-#profileView .ps-icon-face[aria-checked="true"]>img{outline:1.5px solid var(--kptu-ink);outline-offset:1.5px}
-#profileView .ps-icon-face:focus-visible{outline:2px solid var(--kptu-link);outline-offset:-2px;border-radius:var(--kptu-radius-md)}
-#profileView .ps-icon-pick .sl-note{margin:0;padding:0}
-@media (max-width:700px),(pointer:coarse){#profileView .ps-icon-pick .ui-swatches{margin-left:-7px}} /* 누르는 칸이 44px로 넓어져도 색 네모가 그림 칸과 왼쪽을 맞춘다 */
+#settingsView .ps-icon-pick{display:flex;flex-direction:column;gap:var(--ds-gap-bar);padding:var(--ds-row-pad-y) var(--ds-row-pad-x)}
+#settingsView .ps-icon-faces{display:flex;flex-wrap:wrap}
+#settingsView .ps-icon-face{display:grid;place-items:center;width:var(--kptu-touch-target,44px);height:var(--kptu-touch-target,44px);min-width:0;min-height:0;margin:0;padding:0;border:0;background:transparent;cursor:pointer}
+#settingsView .ps-icon-face>img{display:block;box-sizing:border-box;width:36px;height:36px;border-radius:var(--kptu-radius-md)}
+#settingsView .ps-icon-face[aria-checked="true"]>img{outline:1.5px solid var(--kptu-ink);outline-offset:1.5px}
+#settingsView .ps-icon-face:focus-visible{outline:2px solid var(--kptu-link);outline-offset:-2px;border-radius:var(--kptu-radius-md)}
+#settingsView .ps-icon-pick .sl-note{margin:0;padding:0}
+@media (max-width:700px),(pointer:coarse){#settingsView .ps-icon-pick .ui-swatches{margin-left:-7px}} /* 누르는 칸이 44px로 넓어져도 색 네모가 그림 칸과 왼쪽을 맞춘다 */

@@ -78,7 +78,7 @@ async function boot(page, extra = 0, first = {}) {
     else if (path.startsWith('/functions/')) data = {connected: false, enabled: false, tasks: [], events: [], calendars: [], ok: false};
     return route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify(data)});
   });
-  await openSignedIn(page, appOrigin + '/app/?view=profile&pane=tgsend', user.email);
+  await openSignedIn(page, appOrigin + '/app/?view=settings&pane=tgsend', user.email);
   const fold = page.locator('[data-tgk-fold]');
   await expect(fold.locator('> summary .sl-sum')).toHaveText(`${2 + extra}명`, {timeout: 15000});
   await fold.locator('> summary').click();
@@ -118,7 +118,7 @@ test('다른 곳에서 먼저 바뀐 줄은 덮지 않고 알림, 뒤로가기�
   expect(state.rows[0].name).toBe('가상 위원장');
   await page.goBack();
   await expect(form(page)).toHaveCount(0);
-  await expect(page.locator('#profileView [data-ps-page="tgsend"]')).toBeVisible();
+  await expect(page.locator('#settingsView [data-ps-page="tgsend"]')).toBeVisible();
 });
 
 test('PC 1280 우클릭과 폰 ⋯는 같은 차례 메뉴, 삭제는 휴지통으로 가고 되돌리기·복구', async ({page}) => {
@@ -168,7 +168,7 @@ for (const [width, height] of [[412, 900], [1280, 900]]) test(`${width}: [+ 사�
   await page.setViewportSize({width, height});
   const state = await boot(page), add = page.locator('[data-tgk-new]'), query = page.locator('[data-tgk-query]'), found = page.locator('[data-tgk-pick]');
   await add.click(); await expect(query).toBeFocused();
-  await query.press('Escape'); await expect(query).toHaveCount(0); await expect(add).toBeFocused(); await expect(page.locator('#profileView [data-ps-page="tgsend"]')).toBeVisible();
+  await query.press('Escape'); await expect(query).toHaveCount(0); await expect(add).toBeFocused(); await expect(page.locator('#settingsView [data-ps-page="tgsend"]')).toBeVisible();
   await add.click(); await query.fill('없는 사람'); await query.press('Enter');
   await expect(page.locator('[data-tgk-say]')).toContainText('찾은 사람이 없어요'); await expect(query).toHaveValue('없는 사람');
   state.found = [{user_id: '11', name: '가상 위원장', username: 'gasang_1', last_chat_on: '2026-12-18', is_contact: true}, {user_id: '12', name: '가상 동료', username: null, last_chat_on: null, is_contact: false}];
@@ -185,7 +185,7 @@ for (const [width, height] of [[412, 900], [1280, 900]]) test(`${width}: [+ 사�
 
 test('찾기 칸: 뒤로가기는 찾기 칸만 닫고, 못 찾은 까닭을 그대로 알린다. 고치는 동안은 [+ 사람]이 없다 (412px)', async ({page}) => {
   await page.setViewportSize({width: 412, height: 900});
-  const state = await boot(page), add = page.locator('[data-tgk-new]'), query = page.locator('[data-tgk-query]'), pane = page.locator('#profileView [data-ps-page="tgsend"]');
+  const state = await boot(page), add = page.locator('[data-tgk-new]'), query = page.locator('[data-tgk-query]'), pane = page.locator('#settingsView [data-ps-page="tgsend"]');
   await add.click(); await expect(query).toBeFocused();
   await page.goBack(); await expect(query).toHaveCount(0); await expect(add).toBeFocused(); await expect(pane).toBeVisible();
   await add.click(); state.findError = 'RATE_LIMITED'; await query.fill('가상'); await query.press('Enter');
@@ -333,7 +333,7 @@ for (const [width, height] of [[1280, 900], [412, 900], [344, 882]]) test(`${wid
 
 test('모두 가져오기: 0명·새로 넣을 사람 없음·자리 모자람이면 [넣기] 단추가 없고, 취소·Esc·뒤로가기는 그 칸만 닫는다 (412px)', async ({page}) => {
   await page.setViewportSize({width: 412, height: 900});
-  const state = await boot(page), pane = page.locator('#profileView [data-ps-page="tgsend"]');
+  const state = await boot(page), pane = page.locator('#settingsView [data-ps-page="tgsend"]');
   for (const [counts, text, close] of [
     [{...COUNTS, import_id: null, total: 0, already: 0, trashed: 0, unnamed: 0, fresh: 0}, '텔레그램 연락처에 사람이 없어요.', () => box(page).locator('[data-tgk-find-close]').click()],
     [{...COUNTS, import_id: null, total: 2, trashed: 0, unnamed: 0, fresh: 0}, '새로 넣을 사람이 없어요.', () => page.keyboard.press('Escape')],

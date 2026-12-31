@@ -12,7 +12,7 @@ async function fixture(page,{width,news=null,locked=false,features}={}){
  const rooms=[{room_key:'-1001',room_label:'가상 채널',chat_kind:'channel',news_at:'2026-10-01T00:00:00Z'},{room_key:'room-a',room_label:'가상지부 단톡',chat_kind:'group'},{room_key:'room-b',room_label:'예시 간부방',chat_kind:'user'}];
  let people=[{id:P1,workspace_id:'w',name:null,auto_name:'가상갑',is_self:false,sender_key:'k1'},{id:P2,workspace_id:'w',name:'손이름',auto_name:null,is_self:false,sender_key:null},{id:P3,workspace_id:'w',name:null,auto_name:null,is_self:false,sender_key:null}];
  let links=[[P1,'room-a','A'],[P2,'room-b','A'],[P3,'room-b','B']].map(([sender_id,room_key,label])=>({workspace_id:'w',room_key,day:'2026-10-06',label,sender_id}));
- await openHome(page,{query:'?view=profile&pane=tgroom',...(features?{features}:{}),beforeLoad:async()=>{
+ await openHome(page,{query:'?view=settings&pane=tgroom',...(features?{features}:{}),beforeLoad:async()=>{
   const on=(path,fn)=>page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/'+path,fn),list=get=>r=>r.fulfill({json:Number(new URL(r.request().url()).searchParams.get('offset')||0)?[]:get()});
   await installTgServer(page,{items:telegramRows(),writes,rooms,roomAi:2,news});
   await on('app_tg_senders',list(()=>people));await on('app_tg_day_senders',list(()=>links));
@@ -79,6 +79,6 @@ test('412: 텔레그램을 잠갔으면 방·사람 이름 대신 잠김 한 줄
  await fixture(page,{width:412,locked:true});
  await expect(pane(page).locator('[data-locked-line]')).toContainText('잠김');await expect(pane(page)).not.toContainText('가상 채널');
  const other=await context.newPage();await fixture(other,{width:412,features:[]});
- await other.evaluate(()=>window.KPTURouter.go('profile'));
- await expect(other.locator('#psRoot [data-ps-open="name"]')).toBeVisible();await expect(other.locator('#psRoot [data-ps-open="tgroom"]')).toHaveCount(0);
+ await other.evaluate(()=>window.KPTURouter.go('settings'));
+ await expect(other.locator('#settingsView [data-st-root] [data-ps-open="push"]')).toBeVisible();await expect(other.locator('#settingsView [data-st-root] [data-ps-open="tgroom"]')).toHaveCount(0);
 });

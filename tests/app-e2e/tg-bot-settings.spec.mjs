@@ -1,4 +1,4 @@
-// TGBOT PR4(설계 docs/design/tg-bot-commands.md 4·5절 B3, 10절 3번): 내 프로필 '텔레그램 봇 연결' 장과 동의 화면의 봇 연결.
+// TGBOT PR4(설계 docs/design/tg-bot-commands.md 4·5절 B3, 10절 3번): 설정 '텔레그램 봇 연결' 장과 동의 화면의 봇 연결.
 // - 서버 허용 표에 tg_bot이 없으면 첫 화면 줄도 장도 없고 봇 서버에 묻지도 않는다. 서버가 거절해도 줄이 없다.
 // - 상태와 연결 줄을 받은 뒤 한 번에 그린다: 줄이 생긴 뒤 줄 수가 바뀌지 않는다.
 // - 연결 시작 → 우리 서버의 OAuth 입구로만 이동 → 돌아오면(?tgbot=linked) 이 장이 열리고 주소에서 그 값이 지워진다 →
@@ -66,13 +66,13 @@ async function boot(page, {features = ['tg_bot'], status = 'off', ready = true, 
   return state;
 }
 async function openProfile(page) {
-  await page.goto(appOrigin + '/app/login/?return=' + encodeURIComponent(appOrigin + '/app/?view=profile'));
+  await page.goto(appOrigin + '/app/login/?return=' + encodeURIComponent(appOrigin + '/app/?view=settings'));
   await signInWithSession(page, user.email);
-  await expect(page.locator('#profileView')).toBeVisible({timeout: 15000});
+  await expect(page.locator('#settingsView')).toBeVisible({timeout: 15000});
 }
-const row = page => page.locator('#psRoot [data-ps-open="tgbot"]');
+const row = page => page.locator('#settingsView [data-st-root] [data-ps-open="tgbot"]');
 const panel = page => page.locator('#psTgBotPanel');
-const sheet = page => page.locator('#profileView [data-ps-page="tgbot"]');
+const sheet = page => page.locator('#settingsView [data-ps-page="tgbot"]');
 const botCalls = state => state.calls.map(c => c.action);
 const fits = page => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 async function enter(page) {
@@ -85,9 +85,9 @@ for (const [name, opts] of [['허용 표에 없는 계정', {features: []}], ['�
   test(`${name}: 첫 화면 줄도 장도 없고 화면은 그대로`, async ({page}) => {
     const state = await boot(page, opts);
     await openProfile(page);
-    await expect(page.locator('#psRoot [data-ps-open="backup"]')).toBeVisible({timeout: 15000});
+    await expect(page.locator('#settingsView [data-st-root] [data-ps-open="push"]')).toBeVisible({timeout: 15000});
     await page.waitForTimeout(300);
-    await expect(page.locator(`#psRoot [data-ps-open="tgbot"]:not([disabled])`)).toHaveCount(0);
+    await expect(page.locator(`#settingsView [data-st-root] [data-ps-open="tgbot"]:not([disabled])`)).toHaveCount(0);
     await expect(panel(page)).toBeHidden();
     if (!opts.features) expect(botCalls(state)).toEqual(['status']); else expect(state.calls).toEqual([]); // 허용 표에 없으면 묻지도 않는다
     expect(state.patches).toEqual([]);
@@ -100,7 +100,7 @@ for (const width of [412, 1280]) test(`연결 시작 → 동의하고 돌아옴 
   await openProfile(page);
   // 첫 화면 줄은 요약과 함께 한 번에 생긴다.
   await expect(row(page).locator('.sl-sum')).toHaveText('꺼짐', {timeout: 15000});
-  const rootRows = await page.locator('#psRoot .sl-row').count();
+  const rootRows = await page.locator('#settingsView [data-st-root] .sl-row').count();
   await enter(page);
   const p = panel(page);
   await expect(p.locator('[data-tgb-state]')).toHaveText('연결 안 됨');
@@ -159,7 +159,7 @@ for (const width of [412, 1280]) test(`연결 시작 → 동의하고 돌아옴 
   // 첫 화면으로 돌아가도 줄 수는 처음 그대로.
   await sheet(page).locator('[data-ps-back]').click();
   await expect(row(page).locator('.sl-sum')).toHaveText('꺼짐');
-  expect(await page.locator('#psRoot .sl-row').count()).toBe(rootRows);
+  expect(await page.locator('#settingsView [data-st-root] .sl-row').count()).toBe(rootRows);
   expect(state.errors).toEqual([]);
 });
 
@@ -185,7 +185,7 @@ test('주소 판정: 서버가 다른 곳의 동의 주소를 주면 브라우�
   const p = panel(page);
   await p.locator('[data-tgb-start]').click();
   await expect(p.locator('[data-tgb-error]')).toContainText('열지 않았어요');
-  expect(page.url()).toContain('/app/?view=profile');
+  expect(page.url()).toContain('/app/?view=settings');
   expect(botCalls(state)).toEqual(['status', 'oauth-start']);
   expect(state.errors).toEqual([]);
 });

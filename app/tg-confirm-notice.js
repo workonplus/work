@@ -14,14 +14,14 @@ export async function startTgConfirmNotice({rt = window.KPTURuntime, win = windo
   if (!(await myFeatures(rt)).includes('tg_send')) return null;
   const closed = new Set();
   let asked = 0, expiry = 0;
-  const onPage = () => win.KPTURouter?.current === 'profile' && win.KPTURouter.sub === 'tgsend';
+  const onPage = () => win.KPTURouter?.current === 'settings' && win.KPTURouter.sub === 'tgsend';
   function paint() {
     clearTimeout(expiry);
     const d = waitingNow()?.drafts.find(x => !closed.has(x.id) && Date.parse(x.until) > Date.now());
     if (!d || onPage()) { removeNotice(KEY); return; }
     const el = makeLine(KEY, '보낼 글 확인 안내', '보기');
     el.querySelector('[role="status"]').textContent = `텔레그램 보낼 글 확인 · ${d.people[0]?.name || ''}${d.people.length > 1 ? ` 외 ${d.people.length - 1}명` : ''}`;
-    el.querySelector('[data-notice-act]').onclick = () => win.KPTURouter?.go?.('profile', {source: 'delegated', sub: 'tgsend'});
+    el.querySelector('[data-notice-act]').onclick = () => win.KPTURouter?.go?.('settings', {source: 'delegated', sub: 'tgsend'});
     el.querySelector('[data-notice-close]').onclick = () => { closed.add(d.id); paint(); };
     putNotice(KEY, {priority: 5, element: el});
     expiry = setTimeout(paint, Math.max(0, Date.parse(d.until) - Date.now()) + 500);

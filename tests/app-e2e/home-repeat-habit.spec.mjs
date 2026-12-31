@@ -59,8 +59,8 @@ test('412: 시트 머리에 [칸 끄기] 없음 — 홈 칸 끄기·켜기는 �
   await expect(sheet.locator('[data-repeat-off]')).toHaveCount(0);
   await expect(sheet.getByText('칸 끄기')).toHaveCount(0);
   await page.keyboard.press('Escape');
-  await page.evaluate(() => window.KPTURouter.go('profile'));
-  await page.locator('#psRoot [data-ps-open="home"]').click();
+  await page.evaluate(() => window.KPTURouter.go('settings'));
+  await page.locator('#settingsView [data-st-root] [data-ps-open="home"]').click();
   const sw = page.locator('#psHomeOffPanel [data-home-off-switch="repeat"]');
   await expect(sw).toBeVisible({ timeout: 15000 });
   await expect(page.locator('#psHomeOffPanel')).toContainText('습관');

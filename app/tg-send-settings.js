@@ -1,4 +1,4 @@
-// TGSEND PR4(요청 4380, 설계 docs/design/tg-send.md 4.2·10·12절): 내 프로필 '텔레그램 보내기' 장의 화면 주인 하나.
+// TGSEND PR4(요청 4380, 설계 docs/design/tg-send.md 4.2·10·12절): 설정 '텔레그램 보내기' 장의 화면 주인 하나.
 // - 이 장은 서버 화면 확인(app_tg_send_login_check, 일반 로그인만 · 운영자 기능 tg_send 허용 작업공간만)이 참일 때만 있다.
 //   거짓·실패면 첫 화면 줄도 없다(숨김이 아니라 그리지 않음). 실제로 막는 것은 서버(tg-send 함수·DB 함수)다.
 // - 상태·연결·끊기는 tg-send 함수 하나(?action=status|login-start|login-code|login-password|disconnect). 세션·코드·비밀번호는

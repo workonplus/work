@@ -1,4 +1,4 @@
-// BRAND-복둥닷컴 ②(2026-12-29 사용자 결정): 내 프로필 '앱 아이콘' 줄을 펴서 강아지 그림 일곱과 바탕색을 고른다.
+// BRAND-복둥닷컴 ②(2026-12-29 사용자 결정): 설정 '앱 아이콘' 줄을 펴서 강아지 그림 일곱과 바탕색을 고른다.
 // - 누르는 즉시 탭 파비콘과 앱 안 머리 표시가 바뀌고 서버(view_prefs.app_icon)에 저장돼 다시 열거나 다른 기기에서도 그대로다. 기기 저장 없음.
 // - 저장이 안 되면 앞서 고른 것으로 되돌리고 한 줄 알린다. 그림 02는 바탕색을 고를 수 없다. 켤 때 기본 아이콘이 보였다가 바뀌지 않는다.
 // - 폰 앱에는 '할 수 있다'고 답한 앱에만, 저장된 뒤에만 알린다.
@@ -40,10 +40,10 @@ async function wire(page, server) {
 }
 async function openProfile(page, server) {
   const user = await wire(page, server);
-  await openSignedIn(page, appOrigin + '/app/?view=profile', user.email);
+  await openSignedIn(page, appOrigin + '/app/?view=settings', user.email);
   await expect(row(page)).toBeVisible();
 }
-const row = page => page.locator('#psRoot [data-ps-icon]');
+const row = page => page.locator('#settingsView [data-st-root] [data-ps-icon]');
 const sum = page => row(page).locator('[data-ps-icon-sum]');
 const face = (page, id) => row(page).locator(`[data-app-face="${id}"]`);
 const bg = (page, id) => row(page).locator(`[data-app-bg="${id}"]`);

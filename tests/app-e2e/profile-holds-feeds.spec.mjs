@@ -12,13 +12,12 @@ const current = page => page.evaluate(() => window.KPTURouter?.current);
 
 // 내 프로필 첫 화면에 '설정 줄'이 처음 생긴 순간의 '소식' 줄 수와, 그 뒤 본 가장 큰 '소식' 줄 수를 적는다.
 async function watchRoot(page) {
-  // 요청 4315의 [잠금] 줄('앱' 묶음, data-ps-goto=lock)은 소식 줄이 아니라 빼고 센다.
   await page.addInitScript(() => {
     window.__psFeeds = { first: null, max: 0 };
     const look = () => {
       const root = document.querySelector('#psRoot');
       if (!root) return;
-      const n = root.querySelectorAll('[data-ps-goto]:not([data-ps-goto="lock"])').length;
+      const n = root.querySelectorAll('[data-ps-goto]').length;
       if (window.__psFeeds.first === null && root.querySelector('[data-ps-open]')) window.__psFeeds.first = n;
       window.__psFeeds.max = Math.max(window.__psFeeds.max, n);
     };
@@ -64,19 +63,19 @@ for (const width of [412, 1280]) test(`${width}: 메뉴 창·계정 메뉴에 �
   await openProfile(page, width);
   // 첫 화면은 칸마다 서버 요약이 올 때 통째로 다시 그려진다(같은 모양) — 그래서 한 번에 읽는 #psRoot 안에서 잰다.
   const shape = () => page.locator('#psRoot').evaluate(root => {
-    const group = [...root.querySelectorAll('.sl-group')].find(g => g.querySelector('[data-ps-goto]:not([data-ps-goto="lock"])'));
+    const group = [...root.querySelectorAll('.sl-group')].find(g => g.querySelector('[data-ps-goto]'));
     if (!group) return null;
     const title = group.previousElementSibling?.matches('.sl-group-title') ? group.previousElementSibling.textContent.trim() : '';
-    const rows = [...group.querySelectorAll('[data-ps-goto]:not([data-ps-goto="lock"])')];
+    const rows = [...group.querySelectorAll('[data-ps-goto]')];
     const name = root.querySelector('[data-ps-open="name"]').getBoundingClientRect().height;
     return {
-      groups: root.querySelectorAll('.sl-group:has([data-ps-goto]:not([data-ps-goto="lock"]))').length, title,
+      groups: root.querySelectorAll('.sl-group:has([data-ps-goto])').length, title,
       titles: [...root.querySelectorAll('.sl-group-title')].map(t => t.textContent.trim()),
       rows: rows.map(r => [r.dataset.psGoto, r.querySelector('.sl-label')?.textContent.trim(), r.matches('.sl-row.sl-nav') && !!r.querySelector('.sl-chev'),
         Math.abs(r.getBoundingClientRect().height - name) <= 1]),
     };
   });
-  await expect.poll(shape).toEqual({ groups: 1, title: '소식', titles: ['앱', '자료', '업무', '소식'], // 업무 = 요청 3838 LB5 '주간 보고 폴더'
+  await expect.poll(shape).toEqual({ groups: 1, title: '소식', titles: ['소식'], // 앱·연결·업무 줄은 설정 화면에(요청 5505번)
     // 다른 줄과 같은 꼴(공용 설정 줄 › , 같은 높이).
     rows: [['calls', '통화', true, true]] });
   // 첫 화면을 그린 순간 이미 그 줄(나중에 끼어들지 않음).
@@ -90,7 +89,7 @@ for (const width of [412, 1280]) test(`${width}: 메뉴 창·계정 메뉴에 �
     await expect(page).toHaveURL(new RegExp(`[?&]view=${v}(?:&|$)`));
     await page.goBack();
     await expect.poll(() => current(page)).toBe('profile');
-    await expect(page.locator('#psRoot [data-ps-goto]:not([data-ps-goto="lock"])')).toHaveCount(1);
+    await expect(page.locator('#psRoot [data-ps-goto]')).toHaveCount(1);
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(errors).toEqual([]);
@@ -104,8 +103,8 @@ for (const width of [412, 1280]) test(`${width}: 기능 없는 계정 — 계정
   expect(names).not.toContain('통화');
   expect(names).not.toContain('텔레그램 소식');
   await openProfile(page, width);
-  await expect(page.locator('#psRoot .sl-group-title')).toHaveText(['앱', '자료']); // OPS-생활주간운영자만(요청 4882번): '업무'(주간 보고 폴더)는 weekly_report 키가 있을 때만
-  await expect(page.locator('#psRoot [data-ps-goto]:not([data-ps-goto="lock"])')).toHaveCount(0);
+  await expect(page.locator('#psRoot .sl-group-title')).toHaveCount(0);
+  await expect(page.locator('#psRoot [data-ps-goto]')).toHaveCount(0);
   await expect(page.locator('#psRoot')).not.toContainText('통화');
   expect(await page.evaluate(() => window.__psFeeds)).toEqual({ first: 0, max: 0 });
 });

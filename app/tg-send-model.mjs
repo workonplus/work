@@ -1,4 +1,4 @@
-// TGSEND PR4(요청 4380, 설계 docs/design/tg-send.md 4.2·6·12절): 내 프로필 '텔레그램 보내기' 장의 글자·판단(화면 없이 시험).
+// TGSEND PR4(요청 4380, 설계 docs/design/tg-send.md 4.2·6·12절): 설정 '텔레그램 보내기' 장의 글자·판단(화면 없이 시험).
 // 화면 주인은 tg-send-settings.js 하나. 여기에는 상태 → 글자, 서버 거절 코드 → 일상어, 보낸 기록 줄 요약만 둔다.
 
 export const STATUS = Object.freeze(['off', 'pending_code', 'pending_password', 'connected']);

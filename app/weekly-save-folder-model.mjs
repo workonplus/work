@@ -147,10 +147,10 @@ export const WEEKLY_FOLDER_TEXT = Object.freeze({
   menuFailed: '저장 폴더를 바꾸지 못했어요. 잠시 뒤 다시 해 주세요.',
   saveFailed: '저장 폴더를 저장하지 못했어요. 다시 시도해 주세요.',
   putFailed: '주간 보고 파일을 폴더에 넣지 못했어요. 업무 자료에서 옮겨 주세요.',
-  // 요청 3838 LB5: 저장 뒤 안내 끝에 붙는 설정 길(내 프로필 › 주간 보고 폴더). 알림 단추 이름.
+  // 요청 3838 LB5: 저장 뒤 안내 끝에 붙는 설정 길(설정 › 주간 보고 폴더). 알림 단추 이름.
   setting: '설정',
 });
-// 요청 3838 LB5(사용자 결정 2026-12-09 16:11): 내 프로필 '주간 보고 폴더' 장(weekly-folder-settings.js)의 글.
+// 요청 3838 LB5(사용자 결정 2026-12-09 16:11): 설정 '주간 보고 폴더' 장(weekly-folder-settings.js)의 글.
 export const WEEKLY_FOLDER_SETTING_TEXT = Object.freeze({
   page: '주간 보고 폴더',
   label: '내 주간 보고 저장 폴더',

@@ -91,9 +91,9 @@ async function pickOther({box, close}, folders, onPick) {
   const {openLibraryFolderPicker} = await import('./library-folder-pick.js');
   openLibraryFolderPicker({anchor: box, folders, onPick: f => { close(); void onPick(f); }, onClosed: () => {}});
 }
-// 요청 3838 LB5: 저장 뒤 안내에서 내 프로필 '주간 보고 폴더' 장(weekly-folder-settings.js)으로 — 거기서 언제든 바꾸거나 비운다.
+// 요청 3838 LB5: 저장 뒤 안내에서 설정 '주간 보고 폴더' 장(weekly-folder-settings.js)으로 — 거기서 언제든 바꾸거나 비운다.
 // 그 장은 '내 주간 보고' 칸만 다루므로 개인 종류 안내에만 붙인다.
-const settingAction = kind => kind === 'personal' ? [{label: T.setting, run: ({close}) => { close(); window.KPTURouter?.go?.('profile', {source: 'delegated', sub: 'weekly'}); }}] : [];
+const settingAction = kind => kind === 'personal' ? [{label: T.setting, run: ({close}) => { close(); window.KPTURouter?.go?.('settings', {source: 'delegated', sub: 'weekly'}); }}] : [];
 async function choose(folder, docId, rt, kind, legacy) {
   if (!folder?.id) return;
   if (!(await saveWeeklyFolder(folder.id, rt, kind))) { notify(T.saveFailed, {error: true}); return; }

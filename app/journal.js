@@ -1553,7 +1553,7 @@ function refreshUnwritten() {
   })();
 }
 window.addEventListener('kptu:meetings-changed', () => { if (unwritten && window.KPTURouter?.current === 'home') refreshUnwritten(); });
-// HOME-오늘한장 TODAY-1: 칸을 끄거나 켜면(이 줄 끄기·내 프로필 '홈 칸') 일정 칸을 다시 그린다. 기억할 것을 다시 켰으면 서버에서 다시 읽는다.
+// HOME-오늘한장 TODAY-1: 칸을 끄거나 켜면(이 줄 끄기·설정 '홈 칸') 일정 칸을 다시 그린다. 기억할 것을 다시 켰으면 서버에서 다시 읽는다.
 // 화면 기억이 처음 준비될 때도 이 알림이 오므로, 오늘 한 장 줄의 켜고 끔이 실제로 바뀐 때만 다시 그린다(그대로면 일정 줄을 다시 만들지 않음).
 let sheetOffKey = '';
 const sheetOff = () => ['today_remind', 'today_missed'].filter(id => homeCardOff(id)).join(',');

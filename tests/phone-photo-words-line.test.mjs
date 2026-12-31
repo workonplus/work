@@ -95,7 +95,7 @@ test('기능이 없는 판(none)·옛 앱(답 없음)은 줄을 그리지 않는
 test('앱 다리는 words: 글을 허용 Origin 최상위 화면에서만 받고, 프로필 계정 장에 자리가 있다', () => {
   const kt = readFileSync(new URL('../android-app/app/src/main/java/kr/or/kptu/work/MainActivity.kt', import.meta.url), 'utf8');
   assert.match(kt, /if \(!isMainFrame \|\| sourceOrigin\.toString\(\) !in ShellRules\.ALLOWED_ORIGINS\) return@addWebMessageListener[\s\S]*data\.startsWith\("words:"\)\) onPhotoWordsMessage/);
-  const ps = readFileSync(new URL('../app/profile-settings.js', import.meta.url), 'utf8');
+  const ps = readFileSync(new URL('../app/settings-view.js', import.meta.url), 'utf8');
   assert.match(ps, /<div data-ps-phone-words><\/div>/);
   assert.match(ps, /phone-photo-words-line\.js'\)\.then\(m=>m\.mountPhotoWordsLine/);
 });

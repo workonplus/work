@@ -1,4 +1,4 @@
-// TGSEND PR4(요청 #4380, 설계 docs/design/tg-send.md 4.2·11·재발 방지 점검): 내 프로필 '텔레그램 보내기' 장.
+// TGSEND PR4(요청 #4380, 설계 docs/design/tg-send.md 4.2·11·재발 방지 점검): 설정 '텔레그램 보내기' 장.
 // - 서버 화면 확인(app_tg_send_login_check)이 참일 때만 첫 화면 줄·장이 있다. 거짓·없음이면 줄이 없고 화면 오류도 없다.
 // - 상태(tg-send status)를 받은 뒤 한 번에 그린다(RC5-01): 줄이 생긴 뒤 바뀌지 않는다.
 // - 단계: 전화번호 → [코드 받기] → 코드 → [연결] → (2단계면) 비밀번호 → [연결] → 연결됨. [연결 끊기]는 확인 뒤.
@@ -53,22 +53,22 @@ async function boot(page, {allowed = true, status = 'off', ready = true, needPas
   return state;
 }
 async function openProfile(page) {
-  await page.goto(appOrigin + '/app/login/?return=' + encodeURIComponent(appOrigin + '/app/?view=profile'));
+  await page.goto(appOrigin + '/app/login/?return=' + encodeURIComponent(appOrigin + '/app/?view=settings'));
   await signInWithSession(page, user.email);
-  await expect(page.locator('#profileView')).toBeVisible({timeout: 15000});
+  await expect(page.locator('#settingsView')).toBeVisible({timeout: 15000});
 }
-const row = page => page.locator('#psRoot [data-ps-open="tgsend"]');
+const row = page => page.locator('#settingsView [data-st-root] [data-ps-open="tgsend"]');
 const panel = page => page.locator('#psTgSendPanel');
 async function enter(page) {
   await row(page).click({timeout: 15000});
-  await expect(page.locator('#profileView [data-ps-page="tgsend"]')).toBeVisible();
-  await expect(page.locator('#profileView [data-ps-page="tgsend"] .sl-page-title')).toHaveText('텔레그램 보내기');
+  await expect(page.locator('#settingsView [data-ps-page="tgsend"]')).toBeVisible();
+  await expect(page.locator('#settingsView [data-ps-page="tgsend"] .sl-page-title')).toHaveText('텔레그램 보내기');
 }
 
 test('허용 안 된 계정: 첫 화면 줄도 장도 없고, 상태를 묻지도 않는다', async ({page}) => {
   const state = await boot(page, {allowed: false});
   await openProfile(page);
-  await expect(page.locator('#psRoot [data-ps-open="mcp"], #psRoot [data-ps-open="backup"]').first()).toBeVisible({timeout: 15000});
+  await expect(page.locator('#settingsView [data-st-root] [data-ps-open="mcp"], #settingsView [data-st-root] [data-ps-open="push"]').first()).toBeVisible({timeout: 15000});
   await page.waitForTimeout(300);
   await expect(row(page)).toHaveCount(0);
   expect(state.calls).toEqual([]);
@@ -84,7 +84,7 @@ for (const width of [412, 1280]) test(`연결하기: 번호 → 코드 → 2단�
   await enter(page);
   const p = panel(page);
   await expect(p.locator('[data-tgs-state]')).toHaveText('연결 안 됨');
-  await page.locator('#profileView [data-ps-page="tgsend"]').screenshot({path: `${SHOTS}/off-${width}.png`});
+  await page.locator('#settingsView [data-ps-page="tgsend"]').screenshot({path: `${SHOTS}/off-${width}.png`});
   await p.locator('#tgsPhone').fill(PHONE);
   await p.locator('[data-tgs-start]').click();
   const code = p.locator('#tgsCode');
@@ -105,7 +105,7 @@ for (const width of [412, 1280]) test(`연결하기: 번호 → 코드 → 2단�
   await p.locator('[data-tgs-password]').click();
   await expect(p.locator('[data-tgs-state]')).toHaveText('연결됨 · 가상 계정');
   await expect(p.locator('[data-tgs-disconnect]')).toBeVisible();
-  await page.locator('#profileView [data-ps-page="tgsend"]').screenshot({path: `${SHOTS}/connected-${width}.png`});
+  await page.locator('#settingsView [data-ps-page="tgsend"]').screenshot({path: `${SHOTS}/connected-${width}.png`});
   expect(state.calls.map(c => c.action)).toEqual(['status', 'login-start', 'login-code', 'login-code', 'login-password']);
   expect(state.calls[1].body).toEqual({phone: '+821000000000'});
   expect(state.checks).toEqual(['GET']); // 화면 확인은 읽기(GET) 한 번

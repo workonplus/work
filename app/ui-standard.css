@@ -1791,7 +1791,7 @@ body.kptu-mobile-keyboard .modal:not(.ed-window) > .modal-card{ max-height:100% 
 
 /* UI-줄버튼(S49-20, 요청함 11/04 00:10): 목록 줄 안의 작은 동작 버튼(숨기기·꺼내기·빼기·끊기 등)은 테두리·바탕 없는 작은 회색 글자 한 규칙.
    보이는 글자는 '고정' 꼬리표와 같은 크기이고, 누르는 범위는 줄 높이만큼(::after) 둔다. 새 줄 버튼은 class="row-act"만 붙인다(docs/design-decisions.md UI-버튼기준 '줄 안 동작 버튼'). */
-button.row-act,.modal button.row-act,#profileView button.row-act{ position:relative; flex:none; box-sizing:border-box; height:auto; min-height:0; padding:0 4px; border:0; border-radius:var(--kptu-radius-sm,4px); background:none; color:var(--kptu-muted); font-size:11px; font-weight:var(--ds-weight-regular,400); line-height:1.4; cursor:pointer; }
+button.row-act,.modal button.row-act,#profileView button.row-act,#settingsView button.row-act{ position:relative; flex:none; box-sizing:border-box; height:auto; min-height:0; padding:0 4px; border:0; border-radius:var(--kptu-radius-sm,4px); background:none; color:var(--kptu-muted); font-size:11px; font-weight:var(--ds-weight-regular,400); line-height:1.4; cursor:pointer; }
 button.row-act::after{ content:""; position:absolute; left:-4px; right:-4px; top:calc(50% - var(--kptu-touch-target,44px) / 2); height:var(--kptu-touch-target,44px); }
 button.row-act:is(:hover,:focus-visible){ color:var(--kptu-ink); }
 button.row-act:focus-visible{ outline:2px solid var(--kptu-primary-ink); outline-offset:1px; }
@@ -1984,7 +1984,7 @@ button.row-act.row-more-solo.row-more-danger{ color:var(--kptu-danger); }
   content:""; position:absolute; inset:auto; left:calc(50% - max(50%, var(--kptu-touch-target,44px) / 2)); right:auto; top:calc(50% - var(--kptu-touch-target,44px) / 2); width:max(100%, var(--kptu-touch-target,44px)); min-width:0; height:var(--kptu-touch-target,44px);
 }
 
-/* ===== UI-설정줄(S71-36 PROFILE-설정화면, 줄 단추는 ③ 글자 버튼(row-act) 규칙(#profileView 포함)보다 이기도록 :not(#sl-none)으로 id 하나만큼 높인다.
+/* ===== UI-설정줄(S71-36 PROFILE-설정화면, 줄 단추는 ③ 글자 버튼(row-act) 규칙(#profileView·#settingsView 포함)보다 이기도록 :not(#sl-none)으로 id 하나만큼 높인다.
     사용자 11/26 시안 확정 'ㅇㅋ'): 설정 화면의 줄 하나 — 안드로이드 설정처럼 '한 줄 메뉴 → 들어가면 상세'.
    글자는 app/settings-list.mjs 하나가 만든다. 줄 = 이름(+ 회색 설명 한 줄) · 오른쪽 작은 회색 요약 · 끝(› / 스위치 / ↗ / 작은 동작).
    줄 높이 44px(누르는 범위 그대로), 묶음은 공용 상자(0.5px 선·모서리 12px), 큰 단추·카드 없음. 위험 줄은 빨간 글자. 화면 CSS는 자리만 정한다. */

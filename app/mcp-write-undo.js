@@ -1,5 +1,5 @@
 // AI 연결이 쓴 것 되돌리기 한 곳(설계 docs/design/mcp-claude-write.md 5.2·11.6·13·16절, docs/design/mcp-other-ai.md 4절).
-// 내 프로필 'AI 연결' 장의 Claude 칸(mcp-read-settings.js)과 다른 AI 묶음(ai-clients-settings.js)이 같이 쓴다 — 되돌리기 길을 연결마다 따로 만들지 않는다.
+// 설정 'AI 연결' 장의 Claude 칸(mcp-read-settings.js)과 다른 AI 묶음(ai-clients-settings.js)이 같이 쓴다 — 되돌리기 길을 연결마다 따로 만들지 않는다.
 // 되돌리기는 일반 로그인만 통과하는 서버 함수가 한다(위임 열쇠 거절): 어느 AI 열쇠로도 자기가 쓴 것을 되돌리거나 되돌림 표시를 못 바꾼다.
 // who: 화면에 보일 AI 이름(연결 표의 이름). 내용은 기록에 없다 — 종류·동작·글자 수만.
 import {isAttachRow, attachDone, isExtRow, isLifeRow} from './mcp-read-model.mjs';
