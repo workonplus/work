@@ -45,8 +45,7 @@ export const fakeShell = (page, state = 'ask') => page.addInitScript(state => {
   window.KPTUAppShell = { postMessage(t) { if (!String(t).startsWith('mic:')) return; window.__toApp.push(t); if (t === 'mic:state') queueMicrotask(() => window.__app(`mic:state:${state}`)); },
     addEventListener: (_, fn) => subs.add(fn), removeEventListener: (_, fn) => subs.delete(fn) };
 }, state);
-export const fakeMic = (page, { on = true, fast = 1 } = {}) => page.addInitScript(({ on, fast }) => {
-  if (fast > 1) { const now = performance.now.bind(performance); performance.now = () => now() * fast; } // 준비·답변 시계만 빨리
+export const fakeMic = (page, { on = true } = {}) => page.addInitScript(({ on }) => {
   window.__micStops = 0; window.__micOpens = 0;
   const media = { getUserMedia: async () => {
     if (!on) throw new DOMException('denied', 'NotAllowedError');
@@ -56,4 +55,20 @@ export const fakeMic = (page, { on = true, fast = 1 } = {}) => page.addInitScrip
   } };
   Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: media });
   Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: { cancel() {}, speak(u) { setTimeout(() => { u.onstart?.(); u.onend?.(); }, 30); } } });
-}, { on, fast });
+}, { on });
+/** 말하기를 no번 문제가 나올 때까지(없으면 끝까지) 넘긴다. 시계는 보통 빠르기 그대로 두고, 화면 안에서 단계 신호를 보며 준비·답변 시계만 건너뛴다:
+ *  컴퓨터가 느려도 앞에서 기다리다 떨어지거나, no번을 지나쳐 버리지 않는다. 돌아오면 그 문제가 보통 빠르기로 흐른다. */
+export async function speakTo(page, no = 0) {
+  await page.locator('#studyView .st-run-head').waitFor();
+  await page.evaluate(async no => {
+    // 이 안에서만: 준비·답변 시계를 건너뛰고(extra), 0.5초까지의 짧은 쉼을 10분의 1로 줄인다. 소리를 잰 횟수(heard)를 보아 녹음은 두 번 잰 뒤에 끝낸다.
+    const root = document.querySelector('#studyView .st'), now = performance.now.bind(performance), { setTimeout: later, setInterval: every } = window, ear = AnalyserNode.prototype, hear = ear.getFloatTimeDomainData, short = ms => (ms <= 500 ? ms / 10 : ms);
+    let extra = 0, heard = 0, at = '', from = 0; performance.now = () => now() + extra;
+    window.setTimeout = (f, ms, ...rest) => later(f, short(ms), ...rest); window.setInterval = (f, ms, ...rest) => every(f, short(ms), ...rest); ear.getFloatTimeDomainData = function (a) { heard++; return hear.call(this, a); };
+    for (let head; (head = root.querySelector('.st-run-head')) && !(no && head.textContent.startsWith(`${no}번`)); await new Promise(r => later(r, 10))) {
+      const phase = root.querySelector('.st-phase').textContent, key = head.textContent + phase; if (key !== at) { at = key; from = heard; }
+      if (phase === '준비' || phase === '표 읽기' || (phase === '녹음 중' && heard >= from + 2)) extra += 6e4;
+    }
+    window.setTimeout = later; window.setInterval = every; ear.getFloatTimeDomainData = hear;
+  }, no);
+}
