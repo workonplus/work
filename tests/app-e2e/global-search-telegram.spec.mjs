@@ -9,21 +9,21 @@ test.use({hasTouch:true});
 const NOTE={kind:'note',source:'note',id:'10000000-0000-4000-8000-000000000001',title:'가상 교섭 노트',matched_in:'title',snippet:null,occurred_at:'2026-10-01T00:00:00Z',day:null,state:null,project_id:null,project_name:null,organization_id:null,organization_name:null};
 const tgItem=(r,word)=>{const body=r.summary||'',title=[r.room_label,r.title].filter(Boolean).join(' · '),inBody=body.includes(word);
  return {kind:'telegram',source:'telegram',id:r.id,title,matched_in:inBody?'body':'title',snippet:inBody?body:null,occurred_at:r.occurred_at,day:r.day,state:null,project_id:null,project_name:null,organization_id:null,organization_name:null,summary:body,room_key:r.room_key}};
-async function fixture(page,{width,features=OPERATOR_MENU_FEATURES,lock=[],fail=false,notes=[NOTE],query='',hold=null,edit=null}={}){
+async function fixture(page,{width,features=OPERATOR_MENU_FEATURES,lock=[],fail=false,notes=[NOTE],query='',hold=null,also=null,edit=null}={}){
  await page.setViewportSize({width,height:860});
  const items=telegramRows(),roomDays=roomDayRows(),calls=[],errors=[];edit?.(items,roomDays);
  page.on('pageerror',e=>errors.push(e.message));
  const gone=r=>r.hidden_at||roomDays.some(d=>d.room_key===r.room_key&&d.day===r.day&&d.hidden_at);
  await openHome(page,{features,query,beforeLoad:async()=>{
   for(const t of ['app_tg_senders','app_tg_day_senders'])await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/'+t,r=>r.fulfill({json:[]}));
-  await page.route(SB+'/functions/v1/ai-assist',r=>r.fulfill({json:{words:[],from:'',to:''}}));
+  await page.route(SB+'/functions/v1/ai-assist',async r=>r.fulfill({json:{words:also?await also:[],from:'',to:''}}));
   if(lock.length)await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/rpc/app_lock_read',r=>r.fulfill({json:{has_pin:true,features:lock,relock:'5m',left:5,blocked_until:null}}));
   await installTgServer(page,{items,roomDays});
   await page.route(SB+'/rest/v1/rpc/app_search_records',async r=>{
    const b=r.request().postDataJSON();calls.push(b);
    const words=String(b.p_query).split(/\s+/).filter(Boolean),off=b.p_offset||0;
-   if(b.p_kind==='telegram'){if(hold)await hold;if(fail)return r.fulfill({status:500,json:{}});}
-   const of=kind=>kind==='telegram'?items.filter(x=>!gone(x)&&words.every(w=>`${x.room_label} ${x.title} ${x.summary}`.includes(w))).sort((a,c)=>c.occurred_at.localeCompare(a.occurred_at)).map(x=>tgItem(x,words[0])):kind==='note'?notes:[];
+   if(b.p_kind==='telegram'){const h=typeof hold==='function'?hold(b):hold;if(h)await h;if(fail)return r.fulfill({status:500,json:{}});}
+   const of=kind=>kind==='telegram'?items.filter(x=>!gone(x)&&words.every(w=>`${x.room_label} ${x.title} ${x.summary}`.includes(w))).sort((a,c)=>c.occurred_at.localeCompare(a.occurred_at)).map(x=>tgItem(x,words[0])):kind==='note'?(typeof notes==='function'?notes(words):notes):[];
    return r.fulfill({json:{words,groups:(b.p_kind?[b.p_kind]:b.p_kinds).map(kind=>{const all=of(kind);return {kind,total:all.length,capped:false,offset:off,items:all.slice(off,off+b.p_per_kind)}})}});
   });
  }});
@@ -115,4 +115,68 @@ test('412: 텔레그램 답을 기다리는 동안 없다고 하지 않고, 못 
  await expect(box.locator('.gs-status [data-wait-empty]')).toHaveCount(0);
  go();
  await expect(box).toContainText('텔레그램 요약은 이번에 찾지 못했어요.');expect(f.errors).toEqual([]);
+});
+
+const gate=()=>{let go;const wait=new Promise(r=>{go=r});return {wait,go}};
+for(const width of [412,1280])test(`${width}: 비슷한 말 결과가 정해진 뒤에 맨 아래로 붙어, 보이던 텔레그램 줄이 내려가지 않는다`,async({page})=>{
+ const ai=gate(),f=await fixture(page,{width,also:ai.wait,notes:words=>words[0]==='가상비슷'?[NOTE,{...NOTE,id:'10000000-0000-4000-8000-000000000002',title:'가상 둘째 노트'}]:[]});
+ await page.evaluate(()=>{window.__tops=[];const see=()=>{const x=document.querySelector('[data-gs-group="telegram"]');if(x){const t=Math.round(x.getBoundingClientRect().top);if(window.__tops.at(-1)!==t)window.__tops.push(t);}requestAnimationFrame(see)};see()});
+ const answered=page.waitForResponse(r=>r.url().includes('app_search_records')&&r.request().postDataJSON().p_kind==='telegram');
+ const box=await find(page,width,'교섭');
+ await answered;await expect(box.locator('.gs-status > *')).not.toHaveCount(0); // 기다리는 표시, '없음' 아님
+ await expect(box.locator('.gs-status [data-wait-empty]')).toHaveCount(0);
+ ai.go(['가상비슷']);
+ await expect(group(box).locator('.gs-row')).toHaveCount(1);await expect(box.locator('[data-gs-group="note"] .gs-row')).toHaveCount(2);
+ await expect(box.locator('[data-gs-group]').last()).toHaveAttribute('data-gs-group','telegram');
+ expect(await page.evaluate(()=>window.__tops)).toHaveLength(1);expect(f.errors).toEqual([]);
+});
+
+test('1280: 이어 치면 앞 묶음과 건수가 자리를 지키고 누를 수 없다가, 새 답으로 바뀐다',async({page})=>{
+ const g=gate(),many=Array.from({length:3},(_,i)=>({...NOTE,id:`10000000-0000-4000-8000-00000000001${i}`}));
+ const f=await fixture(page,{width:1280,notes:many,hold:b=>b.p_query==='기자회견'?g.wait:null});
+ const box=await find(page,1280,'교섭'),all=box.locator('.gs-chips [data-filter-value="all"]');
+ await expect(group(box).locator('.gs-row')).toHaveCount(1);await expect(all).toHaveText('전체 4');
+ await page.evaluate(()=>{window.__seen=[];const see=()=>{const x=[document.querySelectorAll('#gsPanel [data-gs-group="telegram"]').length,document.querySelector('#gsPanel [data-filter-value="all"]')?.textContent].join('/');if(window.__seen.at(-1)!==x)window.__seen.push(x);requestAnimationFrame(see)};see()});
+ await page.locator('#gsTopInput').fill('기자회견');
+ await expect(group(box)).toHaveAttribute('aria-busy','true');await expect(group(box).locator('[role="option"]')).toHaveCount(0);
+ await group(box).locator('.gs-row').click();expect(await current(page)).toBe('home');
+ g.go();
+ await expect(group(box).locator('.gs-row-title')).toHaveText('가상지부 단톡 · 기자회견');await expect(group(box).locator('[role="option"]')).toHaveCount(1);
+ expect(await page.evaluate(()=>window.__seen)).toEqual(['1/전체 4']);expect(f.errors).toEqual([]);
+});
+
+test('1280: 다른 줄을 누르고 있는 사이 텔레그램 답이 와도 그 줄이 열린다',async({page})=>{
+ const g=gate(),many=Array.from({length:3},(_,i)=>({...NOTE,id:`10000000-0000-4000-8000-00000000001${i}`}));
+ await fixture(page,{width:1280,notes:many,hold:g.wait});
+ const box=await find(page,1280,'교섭'),row=box.locator('[data-gs-group="note"] .gs-row').first();
+ await row.hover();await page.mouse.down();g.go();
+ await expect(group(box).locator('.gs-row')).toHaveCount(1);
+ await page.mouse.up();
+ await expect.poll(()=>current(page)).toBe('basket');
+});
+
+test("1280: '모두 보기'에서 못 읽으면 없음이 아니라 못 찾았다고 한다",async({page})=>{
+ const f=await fixture(page,{width:1280});
+ const box=await find(page,1280,'가상지부');await expect(group(box).locator('.gs-more')).toBeVisible();
+ await page.route(SB+'/rest/v1/rpc/app_search_records',r=>r.request().postDataJSON().p_per_kind===20?r.fulfill({status:500,json:{}}):r.fallback());
+ await group(box).locator('.gs-more').click();
+ const view=page.locator('#searchView');
+ await expect(view.locator('.gs-status')).toHaveText('찾지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+ await expect(view.locator('[data-wait-empty]')).toHaveCount(0);await expect(group(view)).toHaveCount(0);expect(f.errors).toEqual([]);
+});
+
+test("1280: 다른 종류를 고른 채 새 낱말을 쳐도 텔레그램에만 있으면 '전체 0'이라 하지 않는다",async({page})=>{
+ const f=await fixture(page,{width:1280,notes:words=>words[0]==='교섭'?[NOTE]:[]});
+ const box=await find(page,1280,'교섭');await expect(group(box).locator('.gs-row')).toHaveCount(1);
+ await box.locator('.gs-chips [data-filter-value="note"]').click();await expect(box.locator('.gs-chips [aria-checked="true"]')).toHaveText('노트 1');
+ await page.locator('#gsTopInput').fill('기자회견');
+ await expect(box.locator('.gs-chips [aria-checked="true"]')).toHaveText('노트 0');await expect(box.locator('.gs-chips [data-filter-value="all"]')).toHaveText('전체 1');
+ await box.locator('.gs-chips [data-filter-value="all"]').click();await expect(group(box).locator('.gs-row')).toHaveCount(1);
+ expect(f.tgCalls().filter(b=>b.p_query==='기자회견')).toHaveLength(1);expect(f.errors).toEqual([]);
+});
+
+test('412: 비슷한 말 답이 오지 않아도 텔레그램 줄은 나온다',async({page})=>{
+ const f=await fixture(page,{width:412,notes:[],also:new Promise(()=>{})});
+ const box=await find(page,412,'교섭');
+ await expect(group(box).locator('.gs-row')).toHaveCount(1);await expect(box.locator('.gs-status')).toBeEmpty();expect(f.errors).toEqual([]);
 });

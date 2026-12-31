@@ -30,6 +30,9 @@
 .gs-status:empty{display:none}
 .gs-list{display:flex;flex-direction:column}
 .gs-group{display:flex;flex-direction:column}
+/* 앞 낱말의 텔레그램 줄(누를 수 없음): 답이 조금 늦을 때만 옅어진다 — 바로 오면 깜박이지 않게 */
+.gs-group.is-old .gs-row,.gs-group.is-old .gs-more{cursor:default;animation:gs-old .2s linear .4s both}
+@keyframes gs-old{to{opacity:.45}}
 /* 묶음 제목: 옅은 바탕 한 줄 띠(아이콘 + 굵은 이름 + 오른쪽 건수), 위아래 구분선. */
 .gs-band{display:flex;align-items:center;gap:6px;min-height:28px;padding:4px 12px;border-top:var(--ds-line-width,.5px) solid var(--ds-line);border-bottom:var(--ds-line-width,.5px) solid var(--ds-line);background:var(--kptu-surface-subtle);font-size:var(--ds-text-meta,12px);color:var(--kptu-ink)}
 .gs-group:first-child .gs-band{border-top:0}
