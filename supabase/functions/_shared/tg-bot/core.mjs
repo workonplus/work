@@ -281,6 +281,8 @@ export function safeDetail(detail) {
   return out;
 }
 
+// 앱에서 봇을 연결하는 장(설정 › 텔레그램 봇 연결). 잠김 안내의 [앱에서 열기]와 동의 뒤 되돌아가는 주소가 함께 쓴다.
+const BOT_PLACE = '?view=settings&pane=tgbot';
 // env: { supabaseUrl, anonKey, serviceKey, botToken, webhookSecret, sessionKey, tickSecret, oauthClientId, oauthClientSecret, botUsername, appUrl, functionUrl }
 // commands: { parseMessage, splitText? }(commands.mjs), features: registry의 FEATURES, engine: { runTick, tickFailed? }(alert-engine.mjs, 없으면 null)
 // waitUntil: 200을 먼저 돌려주고 뒤에서 처리하게 하는 길(없으면 그 자리에서 기다린다).
@@ -1049,7 +1051,7 @@ export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), fe
         lockedSeen.add(update.update_id);
         if (lockedSeen.size > 500) lockedSeen.delete(lockedSeen.values().next().value);
         if (query) await tg('answerCallbackQuery', { callback_query_id: String(query.id) });
-        await tg('sendMessage', { chat_id: person.chatId, text: '오래 안 써서 잠갔어요. 앱에서 다시 연결해 주세요.', reply_markup: { inline_keyboard: [[{ text: '앱에서 열기', url: appUrl('?view=profile') }]] } });
+        await tg('sendMessage', { chat_id: person.chatId, text: '오래 안 써서 잠갔어요. 앱에서 다시 연결해 주세요.', reply_markup: { inline_keyboard: [[{ text: '앱에서 열기', url: appUrl(BOT_PLACE) }]] } });
         log('locked');
         return quiet();
       }
@@ -1242,7 +1244,7 @@ export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), fe
   async function oauthCallback(url) {
     const back = (result) => {
       const to = new URL(appBase);
-      to.searchParams.set('view', 'profile');
+      to.search = BOT_PLACE; // 출처·경로는 정해 둔 앱 주소 그대로, 장만 가리킨다
       to.searchParams.set('tgbot', result);
       return new Response(null, { status: 302, headers: { Location: to.href, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
     };

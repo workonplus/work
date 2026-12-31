@@ -38,9 +38,9 @@ export function kstParts(ms: number) {
 const PLACE: Record<string, string> = {
   meeting_done: "?view=reports",
   task_due: "?view=tasks",
-  collect_stall: "?view=profile",
+  collect_stall: "?view=profile&pane=status",
   morning: "?view=basket&pane=todo",
-  test: "?view=profile",
+  test: "?view=settings&pane=push",
   signup: "?view=signups", // 운영자 전용 '가입자' 목록(OPS-새가입알림 ③)
   evening: "?view=news", // 저녁 Now 한 줄(OUTSIDE-바깥성명 ⑥) → News 화면
 };

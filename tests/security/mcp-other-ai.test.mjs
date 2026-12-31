@@ -107,7 +107,10 @@ test('같은 입구: 로그인 안내는 우리 인가 서버 하나만 가리�
   // 코드 글자(주석 말고)에도 없다 — 쓰기 답의 되돌리기 안내 등.
   const code = read('supabase/functions/mcp-read/core.mjs').split('\n').filter(l => !/^\s*\/\//.test(l)).map(l => l.replace(/\s\/\/ .*$/, '')).join('\n');
   assert.doesNotMatch(code, /Claude|ChatGPT|Gemini/);
-  assert.match(code, /\$\{APP_NAME\} 내 프로필 > AI 연결 > 최근 수정한 것에서 되돌릴 수 있습니다/);
+  assert.match(code, /\$\{APP_NAME\} 설정 > AI 연결 > 최근 수정한 것에서 되돌릴 수 있습니다/);
+  // 요청 5505번: AI 연결 장은 설정 화면에 있다 — 도구 설명·거절 글·쓰기 답 어디에도 옛 자리 이름이 없다.
+  assert.doesNotMatch(code, /내 프로필/);
+  for (const m of ['DISCONNECTED', 'WRITE_OFF']) assert.match(core.mapRpcFailure(403, {message: m})[1], /설정 > AI 연결에서/, m);
   // 읽기 도구에는 읽기 표시가 있어야 다른 AI 앱이 읽기를 쓰기로 보고 매번 확인창을 띄우지 않는다. 쓰기 도구는 읽기 표시가 없어야 한다(확인창이 뜬다).
   for (const t of core.TOOLS) assert.equal(t.annotations?.readOnlyHint, true, t.name);
   // 쓰기 묶음의 도구는 모두 표시가 분명히 적혀 있고(빠지면 앱마다 다르게 본다), 기록을 바꾸는 도구는 읽기 표시가 없다(확인창이 뜬다).

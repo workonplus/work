@@ -182,6 +182,7 @@ test('자동 잠금: 묶인 사람에게 안내 한 줄과 [앱에서 열기]만
   assert.deepEqual(w.calls.filter((c) => c.rpc).map((c) => c.rpc), ['app_tg_bot_link_find']);
   assert.equal(w.sent.length, 1);
   assert.equal(w.sent[0].text, '오래 안 써서 잠갔어요. 앱에서 다시 연결해 주세요.');
+  assert.equal(w.sent[0].reply_markup.inline_keyboard[0][0].url, 'https://app.example/work/app/?view=settings&pane=tgbot', '다시 연결하는 장(설정 › 텔레그램 봇 연결)으로');
   assert.equal(w.sent[0].reply_markup.inline_keyboard[0][0].text, '앱에서 열기');
   assert.match(w.sent[0].reply_markup.inline_keyboard[0][0].url, /^https:\/\/app\.example\//);
 });
@@ -1052,7 +1053,7 @@ test('되돌아오기: state 한 번 쓰기 + PKCE + 사람 확인 뒤에만 갱
   const w = await world();
   const res = await w.bot.handle(back(`state=${state}&code=auth-code-123`));
   assert.equal(res.status, 302);
-  assert.equal(res.headers.get('Location'), 'https://app.example/work/app/?view=profile&tgbot=linked');
+  assert.equal(res.headers.get('Location'), 'https://app.example/work/app/?view=settings&pane=tgbot&tgbot=linked');
   assert.deepEqual(w.rpcs('app_tg_bot_code_take')[0].args, { p_kind: 'oauth', p_code_hash: await sha256Hex(state) });
   const tokenCall = w.calls.find((c) => c.url.endsWith('/auth/v1/oauth/token'));
   const form = new URLSearchParams(tokenCall.body);
@@ -1073,7 +1074,7 @@ test('되돌아오기: state 한 번 쓰기 + PKCE + 사람 확인 뒤에만 갱
   ];
   for (const [bad, query, result] of fails) {
     const r = await bad.bot.handle(back(query));
-    assert.equal(r.headers.get('Location'), `https://app.example/work/app/?view=profile&tgbot=${result}`);
+    assert.equal(r.headers.get('Location'), `https://app.example/work/app/?view=settings&pane=tgbot&tgbot=${result}`);
     if (result === 'denied' || bad.rpcs('app_tg_bot_link_save').length) continue;
     assert.equal(bad.rpcs('app_tg_bot_link_save').length, 0);
   }

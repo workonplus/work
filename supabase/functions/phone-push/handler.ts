@@ -14,7 +14,7 @@
 // UI-앱안알림 4·5단계(S47-40, migration 20261101210000_push_log_notices): 사용자 입구에 셋을 더한다.
 // - `notices`: 뒤에서 끝난 일(done-items.ts 공용 목록) 중 아직 열지 않은 것 → 맨 위 알림 줄. 처음 뜬 것은 app_push_log에 shown_at을 남긴다.
 // - `opened` {kind, ref_key}: 폰 알림·알림 줄을 눌러 연 것 → 같은 종류·열쇠 기록에 opened_at(한 번 열면 끝).
-// - `recent`: 최근 알림 7일(폰으로 보낸 것·알림 줄에 뜬 것) — 내 프로필 '폰 알림' 아래 목록. 종류·열쇠·시각·여는 주소만.
+// - `recent`: 최근 알림 7일(폰으로 보낸 것·알림 줄에 뜬 것) — 설정 '알림 설정' 장의 목록. 종류·열쇠·시각·여는 주소만.
 // 저녁 'Now' 한 줄(now-line.ts, OUTSIDE-글상세·관심환류): 사회운동 글·뉴스 기사·본 시각 표를 service_role select로 건수만 센다.
 // 재료 표 중 service_role 권한이 없는 것(회의 녹음 전사 작업)은 그 사용자 로그인 그대로(owner RLS) 읽는다(SUPABASE_ANON_KEY).
 // S62-27(JOURNAL-다음주준비삭제·PUSH-원장약속알림빼기): 다음 주 준비(next_week)·원장 약속(commitment) 종류와 금요일 예약(slot=friday)을 지웠다.

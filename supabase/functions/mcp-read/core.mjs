@@ -504,7 +504,7 @@ export const MEAL_TOOLS = Object.freeze([
   },
   {
     name: 'meal_trash', dbName: 'web2_meal_trash', annotations: OVERWRITE,
-    description: W(`식사 기록 하나를 휴지통으로 보낸다(완전 삭제 아님, ${APP_NAME} 내 프로필 > AI 연결에서 되살릴 수 있음). 먼저 meals_get. 일기에 붙은 사진은 남는다.`),
+    description: W(`식사 기록 하나를 휴지통으로 보낸다(완전 삭제 아님, ${APP_NAME} 설정 > AI 연결에서 되살릴 수 있음). 먼저 meals_get. 일기에 붙은 사진은 남는다.`),
     inputSchema: { type: 'object', additionalProperties: false, required: ['meal_id', 'base_version'], properties: { meal_id: mealId, base_version: mealVersion } },
   },
 ].map((tool) => Object.freeze({ ...tool, rpc: 'app_mcp_write', write: true, meal: true })));
@@ -724,10 +724,10 @@ export function mapRpcFailure(status, payload) {
   if (/TEMP_FOLDER/.test(message)) return ['TEMP_FOLDER', '대화에 올린 파일을 잠깐 둘 드라이브 앱 폴더를 쓸 수 없습니다. 파일을 사용자 드라이브에 먼저 올린 뒤 drive_file_id로 다시 하세요.'];
   if (/\bGONE\b/.test(message)) return ['GONE', '받는 사람을 텔레그램에서 찾을 수 없습니다(계정이 없어졌거나 바뀜). 초안은 안 보냄이 되었습니다.'];
   if (/EXISTS/.test(message)) return ['EXISTS', '이미 주소록에 있는 사람·조직입니다. tg_contacts_resolve로 찾아 고치세요.'];
-  if (/DISCONNECTED/.test(message)) return ['DISCONNECTED', `${APP_NAME} 내 프로필 > AI 연결에서 이 연결이 꺼져 있거나 끊겼습니다.`];
+  if (/DISCONNECTED/.test(message)) return ['DISCONNECTED', `${APP_NAME} 설정 > AI 연결에서 이 연결이 꺼져 있거나 끊겼습니다.`];
   if (/AREA_OFF/.test(message)) return ['AREA_OFF', `${APP_NAME} 설정에서 이 영역이 꺼져 있습니다(또는 앱 잠금 영역).`];
   if (/NOT_FOUND/.test(message)) return ['NOT_FOUND', '찾는 기록이 없습니다.'];
-  if (/WRITE_OFF/.test(message)) return ['WRITE_OFF', `${APP_NAME} 내 프로필 > AI 연결에서 이 연결의 쓰기가 꺼져 있습니다.`];
+  if (/WRITE_OFF/.test(message)) return ['WRITE_OFF', `${APP_NAME} 설정 > AI 연결에서 이 연결의 쓰기가 꺼져 있습니다.`];
   if (/CHANGED/.test(message)) return ['CHANGED', '그사이 기록이 바뀌었습니다. record_get으로 다시 읽은 뒤 사용자에게 확인하세요.'];
   if (/LOCKED/.test(message)) return ['LOCKED', '이 기록은 AI 연결로 쓸 수 없습니다(잠근 폴더·앱 잠금).'];
   if (/LEDGER_NOT_READY/.test(message)) return ['LEDGER_NOT_READY', '이 작업공간에는 아직 그 종류의 원장 번호표가 없습니다.'];
@@ -801,7 +801,7 @@ export function writeResult(payload) {
   const raw = payload && typeof payload.result === 'object' && payload.result ? payload.result : {};
   const result = {};
   for (const key of RESULT_KEYS) if (raw[key] !== undefined && (typeof raw[key] !== 'object' || raw[key] === null)) result[key] = raw[key];
-  const body = { source: SOURCE, result, note: result.already ? '방금 같은 줄을 더해 두어 또 적지 않았습니다.' : `${APP_NAME} 내 프로필 > AI 연결 > 최근 수정한 것에서 되돌릴 수 있습니다.` };
+  const body = { source: SOURCE, result, note: result.already ? '방금 같은 줄을 더해 두어 또 적지 않았습니다.' : `${APP_NAME} 설정 > AI 연결 > 최근 수정한 것에서 되돌릴 수 있습니다.` };
   return { content: [{ type: 'text', text: JSON.stringify(body) }], structuredContent: body };
 }
 
@@ -819,7 +819,7 @@ export function clothResult(payload) {
     result.changed.some((row) => row.before) ? 'changed의 before는 바꾸기 전 값입니다. 사용자에게 알려 주세요.' : '',
     result.kept.length ? 'kept는 이미 값이 있어 바꾸지 않은 칸입니다. 지금 값을 보여 주고 바꿀지 사용자에게 물어보세요.' : '',
     result.missing.length ? 'missing은 옷장에 없는 칸이라 적지 못했습니다. 사용자에게 알려 주세요.' : '',
-    result.action === 'edit' ? `${APP_NAME} 내 프로필 > AI 연결 > 최근 수정한 것에서 되돌릴 수 있습니다.` : '',
+    result.action === 'edit' ? `${APP_NAME} 설정 > AI 연결 > 최근 수정한 것에서 되돌릴 수 있습니다.` : '',
   ].filter(Boolean).join(' ');
   const body = { notice: NOTICE, source: SOURCE, untrusted_text: true, result, note };
   return { content: [{ type: 'text', text: JSON.stringify(body) }], structuredContent: body };
@@ -851,7 +851,7 @@ export function libraryResult(payload) {
   const again = raw.again === true;
   const result = { ...writeResult(payload).structuredContent.result, title: text(raw.title), file_name: text(raw.file_name), folder: text(raw.folder) };
   const note = again ? '이미 업무 자료에 있는 파일이라 새로 올리지 않았습니다. 이 자료를 사용자에게 알려 주세요.'
-    : `folder가 비어 있으면 폴더 밖에 있습니다. 어디에 올라갔는지 사용자에게 알려 주세요. ${APP_NAME} 내 프로필 > AI 연결 > 최근 수정한 것에서 되돌릴 수 있습니다(휴지통으로).`;
+    : `folder가 비어 있으면 폴더 밖에 있습니다. 어디에 올라갔는지 사용자에게 알려 주세요. ${APP_NAME} 설정 > AI 연결 > 최근 수정한 것에서 되돌릴 수 있습니다(휴지통으로).`;
   const body = { notice: NOTICE, source: SOURCE, untrusted_text: true, result, note };
   return { content: [{ type: 'text', text: JSON.stringify(body) }], structuredContent: body };
 }
@@ -896,7 +896,7 @@ export function lifeResult(payload) {
     : raw.again === true ? '방금 같은 요청을 저장해 두어 또 저장하지 않았습니다. result가 그 기록입니다.'
     : raw.action === 'none' ? '이미 그 내용이라 바뀐 것이 없습니다.'
     : already.length ? '저장했습니다. 그런데 같은 날·끼니에 거의 같은 기록(already)이 이미 있음 — 지금은 둘 다 있어 겹쳐 셉니다. 사용자에게 알리고, 있던 것을 고치려던 것이면 방금 것(result의 id·version)을 meal_trash로 보낸 뒤 already의 기록을 meals_get → meal_edit으로 고치세요. 따로 먹은 것이면 그대로 둡니다.'
-      : `저장한 내용을 사용자에게 짧게 알려 주세요. ${APP_NAME} 내 프로필 > AI 연결 > 최근 수정한 것에서 되돌릴 수 있습니다.`;
+      : `저장한 내용을 사용자에게 짧게 알려 주세요. ${APP_NAME} 설정 > AI 연결 > 최근 수정한 것에서 되돌릴 수 있습니다.`;
   const body = { notice: NOTICE, source: SOURCE, untrusted_text: true, result, note };
   return { content: [{ type: 'text', text: JSON.stringify(body) }], structuredContent: body };
 }
