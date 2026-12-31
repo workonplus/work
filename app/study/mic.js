@@ -24,16 +24,22 @@ export function micState(win = window) {
     const timer = setTimeout(() => done(''), 2000); b.addEventListener('message', hear); tell(b, 'mic:state');
   });
 }
+/** 앱이 마이크를 가져간 까닭(onLost의 값 → 'taken' 통화·말로 남기기, 'away' 화면을 벗어남, 'off' 모름). 앱의 'mic:away'에는 까닭이 없어 바로 물어본다. */
+export async function lostWhy(why, win = window) {
+  if (why !== 'app') return why || 'off';
+  return await micState(win) === 'busy' ? 'taken' : win.document.hidden ? 'away' : 'off';
+}
 export const openMicSettings = (win = window) => tell(bridge(win), 'mic:settings');
-/** 마이크를 쥔다. 폰 앱에서는 앱이 뒤로 가거나 통화·말로 남기기가 마이크를 가져가면 바로 놓고 onLost를 부른다. */
+/** 마이크를 쥔다. 폰 앱에서는 앱이 뒤로 가거나 통화·말로 남기기가 마이크를 가져가면 바로 놓고 onLost(까닭)를 부른다: 'away' 화면을 벗어남, 'app' 앱이 놓으라고 함(까닭은 lostWhy가 묻는다), '' 모름.
+ * 허락을 묻는 사이 앱이 뒤로 갔으면 away 표시를 단 오류로 끝난다(브라우저가 주는 AbortError와 가른다). */
 export async function openMic(win = window, onLost = () => {}) {
   const app = inApp(win), shell = bridge(win), doc = win.document; tell(shell, 'mic:hello');
   const stream = await win.navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true}}), tracks = stream.getTracks();
   const release = () => { for (const t of tracks) { t.onended = null; t.stop(); } tell(shell, 'mic:done'); };
-  if (app && doc.hidden) { release(); throw new DOMException('away', 'AbortError'); }
+  if (app && doc.hidden) { release(); throw Object.assign(new DOMException('away', 'AbortError'), {away: true}); }
   const ctx = new (win.AudioContext || win.webkitAudioContext)(), ear = ctx.createAnalyser(), wave = new Float32Array(1024);
-  const lose = () => { release(); onLost(); }, hid = () => { if (doc.hidden) lose(); }, heard = e => { if (e?.data === 'mic:away') lose(); };
-  if (app) { doc.addEventListener('visibilitychange', hid); shell?.addEventListener('message', heard); for (const t of tracks) t.onended = lose; }
+  const lose = why => { release(); onLost(why); }, hid = () => { if (doc.hidden) lose('away'); }, heard = e => { if (e?.data === 'mic:away') lose('app'); };
+  if (app) { doc.addEventListener('visibilitychange', hid); shell?.addEventListener('message', heard); for (const t of tracks) t.onended = () => lose(''); }
   await ctx.resume(); ear.fftSize = 1024; ctx.createMediaStreamSource(stream).connect(ear);
   const level = () => { ear.getFloatTimeDomainData(wave); let sum = 0; for (const v of wave) sum += v * v; return Math.sqrt(sum / wave.length); };
   const type = TYPES.find(t => win.MediaRecorder.isTypeSupported(t)) || '';

@@ -69,6 +69,7 @@ async function mockApp(page,state){
     }
     if(path==='/functions/v1/workspace-drive'&&url.searchParams.get('action')==='drive-mirror')(state.mirrors||(state.mirrors=[])).push(body?.mode); // S69-67: 맞추기 부탁 기록
     if(path==='/functions/v1/workspace-drive'&&String(url.searchParams.get('action')).startsWith('drive-'))return ok({ok:true,place:null}); // S69-20: 저장 위치 한 줄(이 시험들과 무관)
+    if(path==='/functions/v1/workspace-drive'&&url.searchParams.get('action')==='gather-folders')return ok({ok:true,root_name:'가상 앱 폴더',root_url:null}); // 설정 › 구글 드라이브 줄이 묻는 앱 폴더 위치(이 시험들과 무관)
     if(path==='/functions/v1/workspace-drive'){state.downloads.push(body);return ok({url:`${appOrigin}/tests/app-e2e/library-open-fixture.html?download=1`})}
     {const reply=req.method()==='POST'?await documentTrashReply(state,path,body):undefined;if(reply!==undefined)return ok(reply)} // TRASH-자료실자료 ③
     if(path.startsWith('/functions/v1/'))return ok({});

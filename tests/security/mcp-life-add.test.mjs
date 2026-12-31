@@ -189,8 +189,8 @@ async function callEntry(name, args, answer) {
   return { status: res.status, calls, result: body.result, error: body.error };
 }
 
-test('mcp-read: 도구 둘은 규칙을 적고, 모자란 입력도 그대로 넘겨 답을 받는다', async () => {
-  assert.deepEqual(LIFE_TOOLS.map((t) => t.name), ['meal_add', 'plant_record_add']);
+test('mcp-read: 도구 셋은 규칙을 적고, 모자란 입력도 그대로 넘겨 답을 받는다', async () => {
+  assert.deepEqual(LIFE_TOOLS.map((t) => t.name), ['meal_add', 'plant_record_add', 'outfit_add']);
   for (const t of LIFE_TOOLS) { assert.ok(t.description.includes(WRITE_RULE)); assert.ok(t.description.includes(LIFE_RULE)); assert.equal(t.inputSchema.additionalProperties, false); assert.equal(t.inputSchema.required, undefined); }
   const got = await callEntry('meal_add', { day: '어제' }, { body: { ok: true, result: { ok: false, saved: false, kind: 'meal', reason: 'NEED_INFO', need: [{ field: 'day', why: '날\u202e짜', secret: 1 }] } } });
   assert.equal(got.calls[0].url, `${SB}/functions/v1/basket-files?action=mcp-attach`); assert.equal(got.calls[0].init.headers.Authorization, `Bearer ${DELEGATED}`);

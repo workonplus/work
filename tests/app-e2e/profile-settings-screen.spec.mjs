@@ -9,6 +9,7 @@
 import { appOrigin } from './helpers/test-origin.mjs';
 import { test, expect } from '@playwright/test';
 import { openSignedIn } from './helpers/session-login.mjs';
+import { viewReady } from './helpers/view-ready.mjs';
 
 const ANDROID = 'Mozilla/5.0 (Linux; Android 14; wv) AppleWebKit/537.36 Chrome/141.0 Mobile Safari/537.36 KPTUAndroid/0.4.4';
 const TOKEN = 'fake_fcm_token-0123456789abcdefghij:XYZ';
@@ -87,7 +88,8 @@ async function boot(page, {app = false, features = ['calls', 'telegram'], mcp = 
   });
   await openSignedIn(page, appOrigin + `/app/?view=${view}`, user.email);
   await expect(page.locator('#appView')).toHaveClass(/kptu-ui-ready/);
-  await expect(root(page, view)).toBeVisible({timeout: 15000});
+  await viewReady(page, view);
+  await expect(root(page, view)).toBeVisible();
   return state;
 }
 const viewOf = key => ['name', 'backup', 'status', 'account'].includes(key) ? 'profile' : 'settings';
@@ -194,13 +196,13 @@ test('드라이브가 연결 안 된 것으로 밝혀져도 줄 수·자리는 �
 test('같은 장의 읽기가 겹쳐도 알림 설정 요약은 빈 글에서 마지막 값으로 한 번만 바뀐다', async ({page}) => {
   await watchRoot(page);
   const held = [];
-  let free = false;
+  let free = false, asked; const firstAsk = new Promise(r => { asked = r; });
   const hold = ({path, url, method}) => {
     if (free || method !== 'GET' || path !== '/rest/v1/app_profiles' || !(url.searchParams.get('select') || '').includes('notify_prefs')) return;
-    return new Promise(release => held.push(release));
+    return new Promise(release => { held.push(release); asked(); });
   };
   const booted = boot(page, {hold});
-  await expect.poll(() => held.length, {timeout: 15000}).toBeGreaterThan(0);
+  await firstAsk; // 설정 모듈이 알림 설정을 처음 물은 때
   await expect.poll(() => page.evaluate(() => window.KPTURouter?.current)).toBe('settings');
   const before = held.length;
   await page.evaluate(() => { window.KPTURouter.go('settings'); }); // 같은 화면을 다시 부르면 읽기를 한 번 더 한다
@@ -223,7 +225,8 @@ test('주소로 바로 연 장(새로고침): ‹는 설정 첫 화면으로', a
   await boot(page);
   await open(page, 'push');
   await page.reload();
-  await expect(pageOf(page, 'push')).toBeVisible({timeout: 15000});
+  await viewReady(page, 'settings');
+  await expect(pageOf(page, 'push')).toBeVisible();
   await pageOf(page, 'push').locator('[data-ps-back]').click();
   await expect(root(page)).toBeVisible();
   await expect(page).not.toHaveURL(/pane=/);
@@ -243,7 +246,8 @@ test('알림 설정: 종류 스위치·조용한 시간은 바로 서버 저장,
   await p.locator('[data-ps-push-quiet="from"]').fill('23:00');
   await expect.poll(() => state.prefs?.quiet?.from).toBe('23:00');
   await page.reload();
-  await expect(pageOf(page, 'push')).toBeVisible({timeout: 15000});
+  await viewReady(page, 'settings');
+  await expect(pageOf(page, 'push')).toBeVisible();
   await expect(p.locator('[data-ps-push-kind="morning"]')).not.toBeChecked();
   await expect(p.locator('[data-ps-push-kind="task_due"]')).toBeChecked();
   await expect(p.locator('[data-ps-push-quiet-sum]')).toHaveText('23:00–07:00');
@@ -307,7 +311,8 @@ test('내 기록 백업: 자동 백업 스위치는 서버 저장(다시 열어�
   await expect.poll(() => state.backups.length).toBe(2);
   expect(state.backups[1]).toEqual({kinds: ['notes', 'family']});
   await page.reload();
-  await expect(pageOf(page, 'backup')).toBeVisible({timeout: 15000});
+  await viewReady(page, 'profile');
+  await expect(pageOf(page, 'backup')).toBeVisible();
   await expect(p.locator('[data-rb-auto]')).toBeChecked();
   expect(state.errors).toEqual([]);
 });
@@ -320,7 +325,8 @@ test('Claude 연결: 켜기 스위치는 서버 저장, 다시 열어도 켜짐 
   await expect.poll(() => state.mcpPatches).toEqual([{enabled: true}]);
   await expect(p.locator('[data-mr-revoke]')).toHaveClass(/sl-danger/);
   await page.reload();
-  await expect(pageOf(page, 'mcp')).toBeVisible({timeout: 15000});
+  await viewReady(page, 'settings');
+  await expect(pageOf(page, 'mcp')).toBeVisible();
   await expect(p.locator('[data-mr-enabled]')).toBeChecked();
   await p.locator('[data-ps-back]').click();
   await expect(root(page).locator('[data-ps-open="mcp"] .sl-sum')).toHaveText('켜짐');
@@ -353,7 +359,8 @@ test('이름·홈 칸: 바꾸면 바로 서버 저장(저장 단추 없음), 첫
   await h.locator(`label:has([data-home-off-switch="${id}"])`).click();
   await expect.poll(() => state.viewPrefs?.home_off).toEqual([id]);
   await page.reload();
-  await expect(pageOf(page, 'home')).toBeVisible({timeout: 15000});
+  await viewReady(page, 'settings');
+  await expect(pageOf(page, 'home')).toBeVisible();
   await expect(h.locator(`[data-home-off-switch="${id}"]`)).not.toBeChecked();
   expect(state.errors).toEqual([]);
 });
@@ -364,10 +371,12 @@ test('운영자 아닌 사람: 사용 현황 줄 없음, 주소로 열어도 첫
   await expect(root(page, 'profile').locator('[data-ps-goto]')).toHaveCount(0);
   await expect(root(page, 'profile').locator('[data-ps-open="status"]:not([disabled])')).toHaveCount(0);
   await page.goto(appOrigin + '/app/?view=profile&pane=status');
-  await expect(root(page, 'profile')).toBeVisible({timeout: 15000});
+  await viewReady(page, 'profile');
+  await expect(root(page, 'profile')).toBeVisible();
   await expect(pageOf(page, 'status')).toBeHidden();
   await page.evaluate(() => window.KPTURouter.go('settings'));
-  await expect(root(page).locator('[data-ps-open="push"]')).toBeVisible({timeout: 15000});
+  await viewReady(page, 'settings');
+  await expect(root(page).locator('[data-ps-open="push"]')).toBeVisible();
   await expect(root(page).locator('[data-ps-open="mcp"]:not([disabled])')).toHaveCount(0);
 });
 

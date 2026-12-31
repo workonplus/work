@@ -703,7 +703,6 @@
 "primary-button-tone.spec.mjs": {"fixedWait":1,"longTimeout":1},
 "prj-polish.spec.mjs": {"boxDeref":8},
 "profile-holds-feeds.spec.mjs": {"longTimeout":4,"nowBranch":2},
-"profile-settings-screen.spec.mjs": {"fixedWait":2,"longTimeout":8},
 "profile-workplaces.spec.mjs": {"fixedWait":1,"networkIdle":1},
 "project-3-levels.spec.mjs": {"longTimeout":1},
 "project-fold.spec.mjs": {"actInRetry":1,"fixedWait":1,"longTimeout":2},

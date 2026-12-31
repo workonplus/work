@@ -135,6 +135,10 @@ function plainLetters(content) {
   return out.replace(/^\n+|\n+$/g, '');
 }
 
+// One cleaned block as markdown lines, nothing tidied (blank lines in a code block stay). The AI connection's note reader
+// (supabase/functions/_shared/ai-note-doc.mjs) writes a note block by block with it, so there is one writer of markdown letters.
+export const blockToMarkdown = node => join(blocks([node], 0, true));
+
 export function docToMarkdown(value) {
   const clean = cleanDoc(value);
   if (!clean) return '';
