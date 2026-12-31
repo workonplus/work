@@ -423,7 +423,12 @@ export function shortSlugOf(path) {
   const slug = path.slice(SHORT_PREFIX.length).replace(/\/$/, '');
   return SHARE_SLUG.test(slug) && slug.slice(0, -9).length >= 2 ? slug : null;
 }
-export const SHARE_TITLE_TIMEOUT_MS = 2000;
+// The lookup's time limit, one value for every card (?t=, ?s=, /s/<short>, board links, blog posts). Measured 2026-12-31:
+// 2134 ms for the first call after the function had slept, then 305-379 ms. The old 2000 ms cut the first call off, so the
+// first card was the shared one and the collector kept it. 4000 ms is that measured first call plus about 1.9 s for a slower
+// wake-up. It is not longer because collectors give up too (their limits are not published as one number), and past that
+// point no card at all would be shown. A "no" (closed, expired, unknown link) is still answered the moment it arrives.
+export const SHARE_TITLE_TIMEOUT_MS = 4000;
 export const SHARE_IMAGE_TIMEOUT_MS = 3500;
 const SHARE_IMAGE_MAX_BYTES = 1500000;
 const SHARE_IMAGE_PATH = '/work/share/preview-image';
