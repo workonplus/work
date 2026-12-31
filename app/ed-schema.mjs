@@ -32,6 +32,8 @@ export const QUOTE_ID = /^q[0-9a-z]{6,24}$/;
 // 글자색·형광펜: a short fixed list of names (never a raw color), drawn by ed-doc.css from theme tokens so dark mode and the
 // Web1 reader follow the theme. [value, label].
 export const TEXT_COLORS = [['red', '빨강'], ['orange', '주황'], ['green', '초록'], ['blue', '파랑'], ['purple', '보라'], ['gray', '회색']];
+// 표 칸 음영(요청 5535번): 저장하는 이름. 화면 색은 theme-tokens.css --ds-shade-<이름>.
+export const CELL_SHADES = 'yellow apricot pink purple blue sky mint green gray1 gray2 gray3 gray4 gray5'.split(' ');
 export const HIGHLIGHTS = [['yellow', '노랑'], ['green', '연두'], ['blue', '하늘'], ['pink', '분홍'], ['orange', '살구']];
 const COLOR_NAMES = {red:1, orange:1, green:1, blue:1, purple:1, gray:1};
 const HIGHLIGHT_NAMES = {yellow:1, green:1, blue:1, pink:1, orange:1};
@@ -417,6 +419,7 @@ function attrsOf(type, a) {
   if (type === 'table_cell' || type === 'table_header') {
     var cell = {colspan:intIn(a.colspan, 1, LIMITS.tableCols, 1), rowspan:intIn(a.rowspan, 1, 500, 1)};
     var cw = colWidthOf(a.colwidth, cell.colspan); if (cw) cell.colwidth = cw;
+    if (CELL_SHADES.indexOf(a.shade) >= 0) cell.shade = a.shade;
     return cell;
   }
   return null;

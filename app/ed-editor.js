@@ -49,6 +49,7 @@
 // the box first (that ends the composition), then runs and puts focus back.
 import {mountBlocks, gripIcon, phoneTouchMedia} from './ed-blocks.js';
 import {mountTableSize, MIN_COL} from './ed-table-size.js';
+import {SHADE_ATTRIBUTE, inChosenCells, shadeNow, setShade, fillShadePanel, shadeSerializer} from './ed-table-shade.js';
 import {mountFormatPop} from './ed-format-pop.js';
 import {FORMAT_SHORTCUTS} from './ed-format-model.mjs';
 import {blockIcon} from './ed-icons.js';
@@ -74,6 +75,7 @@ import {nowText} from './ed-now-text.mjs';
 import {slotLoading, slotShown, slotFailed} from './img-slot.js';
 import {clipboardFiles, namePasted} from './paste-files.mjs';
 import {keepLetterBreaks, splitBlankLines} from './ed-paste.mjs';
+import {keepSheetShades} from './ed-sheet-shade.mjs';
 import {hasPasteTable, pastedToDoc} from './ed-table-paste.mjs';
 import {imageLinkUrl, imageLinkFailText} from './ed-image-link.mjs';
 import {splitPictures} from './picture-file.mjs';
@@ -116,7 +118,7 @@ const newQuoteId = () => { const b = new Uint8Array(12); crypto.getRandomValues(
 // NTB2: 하위 노트 블록 복사 글자(toDOM)가 쓸 제목 — 그린 블록(subnoteView)이 적어 둔다.
 const SUBNOTE_TITLES = new Map();
 export function buildSchema(pm) { // 시험(tests/ed-editor.test.mjs)도 이 스키마로 문서를 연다
-  const tables = pm.tableNodes({tableGroup: 'block', cellContent: 'block+', cellAttributes: {}});
+  const tables = pm.tableNodes({tableGroup: 'block', cellContent: 'block+', cellAttributes: {shade: SHADE_ATTRIBUTE}});
   // 글 폭 넘게 보기(이슈 3698) · 들여쓰기(이슈 3718, 문단·제목과 같은 1–8단계). 복사·붙여넣기에서도 단계가 따라가도록 DOM 쪽에도 싣는다.
   tables.table = {...tables.table, attrs: {wide: {default: null}, indent: {default: 0}},
     parseDOM: [{tag: 'table', getAttrs: el => ({indent: indentOf(el)})}],
@@ -273,6 +275,7 @@ function cleanPastedHtml(html, plain = '') {
     const doc = new DOMParser().parseFromString(html, 'text/html');
     if (!/data-pm-slice/.test(html)) keepLetterBreaks(doc, plain);
     if (!/data-pm-slice/.test(html)) for (const el of doc.querySelectorAll('[data-record-embed]')) el.removeAttribute('data-record-embed'); // 밖에서 온 글은 넣은 기록 칸을 만들지 못한다
+    keepSheetShades(doc, html);
     for (const el of doc.querySelectorAll('script,style,template,iframe,object,embed,svg,math,link,meta')) el.remove();
     for (const img of doc.querySelectorAll('img')) {
       const src = img.getAttribute('src') || '';
@@ -322,7 +325,7 @@ const TABLE_TOOLS = [
   ['rowBefore', '위에 행', '위에 행 넣기'], ['rowAfter', '아래에 행', '아래에 행 넣기'],
   ['colBefore', '왼쪽에 열', '왼쪽에 열 넣기'], ['colAfter', '오른쪽에 열', '오른쪽에 열 넣기'],
   ['rowDel', '행 삭제', null], ['colDel', '열 삭제', null], ['merge', '칸 합치기', null], ['split', '칸 나누기', null],
-  ['head', '머리줄', null], ['fit', '글자에 맞추기', '표 폭을 글자에 맞추기'], ['select', '표 선택', '표 전체 선택'], ['tableDel', '표 삭제', null],
+  ['shade', '음영 ▾', '칸 음영 선택'], ['head', '머리줄', null], ['fit', '글자에 맞추기', '표 폭을 글자에 맞추기'], ['select', '표 선택', '표 전체 선택'], ['tableDel', '표 삭제', null],
 ];
 // S87-07 표 칸 미니 막대(폰 시안 C): 셀 옆 막대 [행＋][열＋][폭－][폭＋][⋯]. 행＋·열＋는 아래에 행·오른쪽에 열(위·왼쪽은 [⋯] 목록 맨 위).
 // KEEP_OPEN = 눌러도 막대가 닫히지 않는 항목(반복해서 누르는 동작). 나머지는 한 번에 끝나서 누르면 닫힌다.
@@ -330,7 +333,7 @@ const TABLE_BAR = [['rowAfter', '행＋', '아래에 행 넣기'], ['colAfter', 
 const TABLE_BAR_COLW = [['narrower', '폭－', '열 너비 좁게'], ['wider', '폭＋', '열 너비 넓게']];
 const TABLE_MORE = [
   ['rowBefore', '위에 행', '위에 행 넣기'], ['colBefore', '왼쪽에 열', '왼쪽에 열 넣기'],
-  ['rowDel', '행 삭제', null], ['colDel', '열 삭제', null], ['merge', '칸 합치기', null], ['split', '칸 나누기', null],
+  ['rowDel', '행 삭제', null], ['colDel', '열 삭제', null], ['shade', '음영', '칸 음영 선택'], ['merge', '칸 합치기', null], ['split', '칸 나누기', null],
   ['head', '머리줄', null], ['fit', '글자에 맞추기', '표 폭을 글자에 맞추기'], ['select', '표 선택', '표 전체 선택'], ['tableDel', '표 삭제', null],
 ];
 const TABLE_COLW_ALL = [['wider', '넓게', '열 너비 넓게'], ['narrower', '좁게', '열 너비 좁게'], ['even', '고르게', '열 너비 고르게']];
@@ -567,6 +570,7 @@ export async function createDocEditor({host, value = null, onChange = null, labe
   panels.highlight = panel('ed-highlight-menu', '형광펜', true);
   { const b = btn('형광펜 없음', {edHighlight: ''}); b.append(checkMark()); panels.highlight.append(b); }
   for (const [v, text] of HIGHLIGHTS) { const b = btn('', {edHighlight: v}, `형광펜 ${text}`); b.append(Object.assign(document.createElement('mark'), {className: `ed-hl ed-hl-${v}`, textContent: text}), checkMark()); panels.highlight.append(b); }
+  panels.shade = panel('ed-shade-menu', '칸 음영', true); fillShadePanel(panels.shade, btn, checkMark);
   panels.align = panel('ed-align-menu', '정렬', true);
   for (const [v, text] of ALIGNS) { const b = btn('', {edAlign: v}, `${text} 정렬`); b.append(alignIcon(v), Object.assign(document.createElement('span'), {className: 'ed-opt-text', textContent: text}), checkMark()); panels.align.append(b); }
   // 목록 ▾ / 번호 ▾: each choice shows two lines of what it will look like; [목록 풀기] takes the item out of the list.
@@ -604,6 +608,8 @@ export async function createDocEditor({host, value = null, onChange = null, labe
   const linkOk = btn('넣기', {edLinkOk: ''}, '링크 넣기 확인'), linkOff = btn('링크 빼기', {edLinkOff: ''});
   const tableRow = panel('ed-table-tools', '표 수정');
   for (const [key, text, aria] of TABLE_TOOLS) tableRow.append(btn(text, {edTable: key}, aria));
+  const shadeBtn = tableRow.querySelector('[data-ed-table="shade"]');
+  shadeBtn.setAttribute('aria-haspopup', 'true'); shadeBtn.setAttribute('aria-expanded', 'false');
   for (const [key, text, aria] of TABLE_COLW_ALL) tableRow.append(btn(`열 ${text}`, {edColw: key}, aria));
   // S48-21 사진 나란히: shown while one photo is chosen (like the table tools row).
   const photoTools = panel('ed-photo-tools', '사진 놓기');
@@ -636,7 +642,7 @@ export async function createDocEditor({host, value = null, onChange = null, labe
   const uploadEnds = file => { upGoing.delete(file); forgetUploads(); };
   const status = document.createElement('p');
   status.className = 'ed-status a11y-only'; status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
-  const PANEL_ORDER = [...GROUP_KEYS, 'gMore', 'style', 'color', 'highlight', 'align', 'bullet', 'ordered', 'symDot', 'symNote', 'symArrow', 'symCircled', 'symBracket', 'grid', 'link'];
+  const PANEL_ORDER = [...GROUP_KEYS, 'gMore', 'style', 'color', 'highlight', 'align', 'bullet', 'ordered', 'symDot', 'symNote', 'symArrow', 'symCircled', 'symBracket', 'grid', 'link', 'shade'];
   // The full-width rows (table tools, offers, notes) sit in the flow; popovers are placed on the screen.
   bar.append(tools, tableRow, photoTools, suggest, note, ...PANEL_ORDER.map(k => panels[k]));
   const box = document.createElement('div');
@@ -1052,6 +1058,7 @@ export async function createDocEditor({host, value = null, onChange = null, labe
       record_line: (node, v, getPos) => recordLineView(node, v, getPos), date_line: (node, v, getPos) => recordLineView(node, v, getPos), record_body: node => recordView(node)},
     attributes: {class: 'ed-doc ed-input', role: 'textbox', 'aria-multiline': 'true', 'aria-label': label, spellcheck: 'false',
       ...(placeholder ? {'data-placeholder': placeholder} : {})},
+    clipboardSerializer: shadeSerializer(pm, schema),
     transformPastedHTML: html => cleanPastedHtml(html, outsidePaste?.text || ''),
     // A whole table copied from this editor (all cells chosen) comes as an open slice that only fits inside a table; outside
     // one it goes in as a table of its own.
@@ -1136,6 +1143,13 @@ export async function createDocEditor({host, value = null, onChange = null, labe
         v.dispatch(v.state.tr.insertText(event.data).scrollIntoView());
         return true;
       },
+      // 고른 칸 묶음 안을 오른쪽으로 누를 때 브라우저가 그 칸에 글 커서를 놓아 묶음이 풀리지 않게 한다(칸 메뉴는 이어지는 contextmenu가 연다).
+      mousedown(v, event) {
+        const cell = event.button === 2 && event.target.closest?.('td,th');
+        if (!cell || !v.dom.contains(cell) || !inChosenCells(pm, v.state, v.posAtDOM(cell, 0))) return false;
+        event.preventDefault();
+        return true;
+      },
       contextmenu(v, event) {
         // NOTE-사진우클릭(2026-12-07): PC 마우스로 사진(한 줄 사진·묶음 안 사진)을 오른쪽 클릭 = 브라우저 메뉴 대신 그 사진의 기능 메뉴(⠿ 메뉴와 같은 목록).
         // 손가락(폰·터치)은 꾹 누르기 길 그대로, 링크·표 칸 안은 지금 그대로.
@@ -1152,7 +1166,7 @@ export async function createDocEditor({host, value = null, onChange = null, labe
         const pos = v.posAtDOM(cell, 0);
         // Right click inside a chosen group of cells keeps the group (to merge them); elsewhere the cursor goes there.
         const sel = v.state.selection;
-        const inChosen = sel instanceof pm.CellSelection && pos >= sel.from && pos <= sel.to;
+        const inChosen = inChosenCells(pm, v.state, pos);
         if (!inChosen) v.dispatch(v.state.tr.setSelection(pm.TextSelection.near(v.state.doc.resolve(pos))));
         event.preventDefault();
         openCtx(event.clientX, event.clientY);
@@ -3187,7 +3201,10 @@ export async function createDocEditor({host, value = null, onChange = null, labe
 
   // ── panels ──
   let openName = null, grouped = false;
-  const triggerOf = name => name === 'grid' ? buttons.table : buttons[name];
+  const triggerOf = name => name === 'grid' ? buttons.table : name === 'shade' ? shadeBtn : buttons[name];
+  // 칸 음영: 표 단추 줄에서 열면 그 단추 아래, 칸 메뉴에서 열면 그 칸 아래(shadeAt)에 뜬다.
+  let shadeAt = null;
+  const openShade = at => { shadeAt = at; openPanel(!at && openName === 'shade' ? null : 'shade'); };
   // The panel a panel's own button sits in (a group popover), or null when the button is on the row: that one stays
   // open under the panel opened from inside it, and a second press (or Esc) goes back to it.
   const hostOf = name => {
@@ -3204,7 +3221,7 @@ export async function createDocEditor({host, value = null, onChange = null, labe
   // screen: moved left when it would pass the right edge, put above the button when there is no room below, and its own list
   // scrolls when neither fits. (A phone's bottom bar is kept clear, as the cell menu does.)
   function placePop(name) {
-    const pop = panels[name], trigger = triggerOf(name);
+    const pop = panels[name], trigger = name === 'shade' && shadeAt?.isConnected ? shadeAt : triggerOf(name);
     if (!pop || !pop.classList.contains('ed-pop') || pop.hidden || !trigger) return;
     const vv = window.visualViewport;
     const view0 = {l: vv ? vv.offsetLeft : 0, t: vv ? vv.offsetTop : 0, w: vv ? vv.width : innerWidth, h: vv ? vv.height : innerHeight};
@@ -3447,6 +3464,7 @@ export async function createDocEditor({host, value = null, onChange = null, labe
     const keep = !b.dataset.edQuote && KEEP_OPEN.has(key);
     if (!keep) closeCtx(false);
     if (b.dataset.edQuote) { run(quoteSelection); return; }
+    if (key === 'shade') { view.focus(); openShade(chosenCellEl()); return; }
     if (b.dataset.edColw) run(() => columnWidthCmd(b.dataset.edColw));
     else run(() => tableCmd(b.dataset.edTable));
     // The cell may have moved (a row put above it, a column made wider): the bar follows it, still open for the next press.
@@ -3580,6 +3598,8 @@ export async function createDocEditor({host, value = null, onChange = null, labe
     if (d.edCmd === 'form') { closePanels(); RUN.form(); return; }
     if (d.edCmd === 'noteLink') { closePanels(); noteLinkPart?.pick(); return; } // 초점은 목록의 찾기 칸으로(자판은 그대로)
     if (d.edCmd && RUN[d.edCmd]) { closePanels(); run(RUN[d.edCmd]); return; }
+    if ('edShade' in d) { closePanels(); run(() => setShade(pm, d.edShade)(view.state, view.dispatch)); return; }
+    if (d.edTable === 'shade') { openShade(null); return; }
     if (d.edTable) { run(() => tableCmd(d.edTable)); return; }
     if (d.edColw) { run(() => columnWidthCmd(d.edColw)); return; }
     if ('edConvert' in d) { void (pasteKey.getState(view.state) ? convertPasted() : convertWhole()); return; }
@@ -3767,6 +3787,10 @@ export async function createDocEditor({host, value = null, onChange = null, labe
     if (pic) { photoJoin.hidden = !!pic.row; photoJoin.disabled = !pic.row && !canJoin(st); photoApart.hidden = !pic.row; }
     buttons.table.disabled = inTable;
     if (!inTable && !ctx.hidden) closeCtx(false);
+    if (openName === 'shade') {
+      if (!inTable) closePanels();
+      else { const now = shadeNow(pm, st); for (const b of panels.shade.children) b.setAttribute('aria-pressed', String(b.dataset.edShade === now)); }
+    }
     if (inTable) {
       const can = {merge: pm.mergeCells(st), split: pm.splitCell(st), rowDel: pm.deleteRow(st), colDel: pm.deleteColumn(st)};
       for (const list of [tableRow, ctx]) for (const b of list.querySelectorAll('[data-ed-table]')) if (b.dataset.edTable in can) b.disabled = !can[b.dataset.edTable];

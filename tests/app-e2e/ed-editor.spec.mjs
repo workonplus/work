@@ -155,7 +155,7 @@ test('table: insert, type in cells, add and remove rows and columns, head row', 
   await expect(box.locator('table tr')).toHaveCount(2);
   const tools = page.locator('.ed-table-tools');
   await expect(tools).toBeVisible();
-  await expect(tools.getByRole('button')).toHaveText(['위에 행', '아래에 행', '왼쪽에 열', '오른쪽에 열', '행 삭제', '열 삭제', '칸 합치기', '칸 나누기', '머리줄', '글자에 맞추기', '표 선택', '표 삭제', '열 넓게', '열 좁게', '열 고르게']);
+  await expect(tools.getByRole('button')).toHaveText(['위에 행', '아래에 행', '왼쪽에 열', '오른쪽에 열', '행 삭제', '열 삭제', '칸 합치기', '칸 나누기', '음영 ▾', '머리줄', '글자에 맞추기', '표 선택', '표 삭제', '열 넓게', '열 좁게', '열 고르게']);
   await page.keyboard.type('가');
   await page.keyboard.press('Tab');
   await page.keyboard.type('나');

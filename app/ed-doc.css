@@ -21,8 +21,9 @@
 .ed-doc .ed-justify{text-align:justify}
 .ed-doc .ed-indent-1{margin-left:2em}.ed-doc .ed-indent-2{margin-left:4em}.ed-doc .ed-indent-3{margin-left:6em}.ed-doc .ed-indent-4{margin-left:8em}
 .ed-doc .ed-indent-5{margin-left:10em}.ed-doc .ed-indent-6{margin-left:12em}.ed-doc .ed-indent-7{margin-left:14em}.ed-doc .ed-indent-8{margin-left:16em}
-.ed-c-red{color:var(--ds-project-red)}.ed-c-orange{color:var(--ds-project-orange)}.ed-c-green{color:var(--ds-project-green)}
-.ed-c-blue{color:var(--ds-project-blue)}.ed-c-purple{color:var(--ds-project-purple)}.ed-c-gray{color:var(--kptu-muted)}
+.ed-c{color:var(--ed-c)}
+.ed-c-red{--ed-c:var(--ds-project-red)}.ed-c-orange{--ed-c:var(--ds-project-orange)}.ed-c-green{--ed-c:var(--ds-project-green)}
+.ed-c-blue{--ed-c:var(--ds-project-blue)}.ed-c-purple{--ed-c:var(--ds-project-purple)}.ed-c-gray{--ed-c:var(--kptu-muted)}
 .ed-hl{padding:0 1px;border-radius:2px;color:inherit}
 .ed-hl-yellow{background:var(--ds-project-yellow-soft)}.ed-hl-green{background:var(--ds-project-green-soft)}.ed-hl-blue{background:var(--ds-project-blue-soft)}
 .ed-hl-pink{background:var(--ds-project-pink-soft)}.ed-hl-orange{background:var(--ds-project-orange-soft)}
@@ -217,6 +218,13 @@
 .ed-sym-menu,.ed-link-menu{--ed-pop-row:var(--ds-compact-height-sm,28px)}
 .ed-sym-menu{flex-direction:row;flex-wrap:wrap;max-width:240px}
 .ed-bar .ed-sym-menu button{width:auto;justify-content:center;min-width:32px;padding:0 6px;font-size:15px}
+/* 칸 음영 고르기: 첫 줄 [없음], 파스텔 한 줄, 회색 한 줄. 네모 하나 = 그 색, 지금 색은 테두리. */
+.ed-shade-menu{display:grid;grid-template-columns:repeat(8,var(--ds-menu-row-height,28px));gap:var(--ds-chip-gap,4px)}
+.ed-shade-menu[hidden]{display:none}
+.ed-bar .ed-shade-menu button[data-ed-shade=""]{grid-column:1/-1}
+.ed-bar .ed-shade-menu button.ed-sh{width:auto;min-width:0;padding:0;justify-content:center;border:var(--ds-line-width,1px) solid var(--kptu-border-strong);background:var(--ed-sh);color:var(--ed-sh-ink)}
+.ed-bar .ed-shade-menu button[data-ed-shade="gray1"]{grid-column-start:1}
+.ed-bar .ed-shade-menu button.ed-sh:is([aria-pressed="true"],:hover,:focus-visible){border-color:var(--kptu-primary);box-shadow:inset 0 0 0 1px var(--kptu-primary),inset 0 0 0 2px var(--kptu-surface)}
 .ed-color-menu,.ed-highlight-menu{min-width:150px}
 /* 목록 ▾·번호 ▾: 고를 모양마다 두 줄 미리보기 */
 .ed-bar .ed-list-menu button[data-ed-list-marker]{height:auto;min-height:40px;padding:3px 8px}
@@ -247,6 +255,8 @@
 .ed-editor[data-ed-empty] .ed-input[data-placeholder]::before{content:attr(data-placeholder);position:absolute;color:var(--kptu-faint);pointer-events:none}
 .ed-input .ed-photo.ProseMirror-selectednode{outline:2px solid var(--kptu-primary);outline-offset:2px}
 .ed-input .selectedCell{background:var(--kptu-primary-soft)}
+/* 음영이 있는 칸을 고르면 색은 그대로 두고 안쪽 두 겹 테두리(강조색 + 바탕색)로 보인다 — 어느 음영에서도 골라진 칸이 보인다. */
+.ed-input :is(th,td).ed-sh.selectedCell::after{content:"";position:absolute;inset:0;border:2px solid var(--kptu-primary);box-shadow:inset 0 0 0 1px var(--kptu-surface);pointer-events:none}
 /* 표 편집: 칸 경계 끌기 손잡이, 왼쪽 위 모서리 [표 전체 고르기] 손잡이, 표 전체가 골라졌을 때 테두리 */
 .ed-input .ed-table-wrap{position:relative;padding-top:10px;padding-left:10px;margin-left:-10px}
 .ed-input .ed-table-wrap.ed-indent-1{margin-left:calc(2em - 10px)}
@@ -419,6 +429,18 @@
    --line-w는 숫자 길이로 등록해 .line-w(또는 그 안 .ed-doc)의 글자 크기로 한 번 계산된 px가 아래로 내려간다(제목 1처럼 큰 글자 줄도 같은 폭).
    표·수식·그림 묶음은 이 폭을 넘어도 된다(잘리지 않게). 코드 칸은 글 줄과 같은 폭(ED3, 사용자 결정 12/09: 긴 줄은 칸 안에서 줄바꿈). 창이 더 좁으면 창 폭. 폰·폴드 접은 화면(600px 미만)은 묶지 않는다(지금처럼 창 폭). */
 @property --line-w{syntax:'<length>';inherits:true;initial-value:0px}
+/* 표 칸 음영(요청 5535번, 색 값은 theme-tokens.css --ds-shade-*). 칸 글자 = --ed-sh-ink(가장 진한 회색만 흰 글자), 글자색·링크·흐린 글자는 그 칸 글자색 쪽으로 섞어 읽히게 한다.
+   제 바탕이 있는 것(형광펜·인용·코드·파일 줄)은 음영과 상관없이 원래 글자색. 인쇄에서도 바탕을 뺀 채 흰 글자만 남지 않게 색을 그대로 찍는다. */
+.ed-sh{--ed-sh-ink:var(--kptu-ink);--ed-sh-keep:var(--ds-shade-keep)}
+.ed-sh-yellow{--ed-sh:var(--ds-shade-yellow)}.ed-sh-apricot{--ed-sh:var(--ds-shade-apricot)}.ed-sh-pink{--ed-sh:var(--ds-shade-pink)}.ed-sh-purple{--ed-sh:var(--ds-shade-purple)}.ed-sh-blue{--ed-sh:var(--ds-shade-blue)}.ed-sh-sky{--ed-sh:var(--ds-shade-sky)}.ed-sh-mint{--ed-sh:var(--ds-shade-mint)}.ed-sh-green{--ed-sh:var(--ds-shade-green)}
+.ed-sh-gray1{--ed-sh:var(--ds-shade-gray1)}.ed-sh-gray2{--ed-sh:var(--ds-shade-gray2)}.ed-sh-gray3{--ed-sh:var(--ds-shade-gray3)}.ed-sh-gray4{--ed-sh:var(--ds-shade-gray4)}.ed-sh-gray5{--ed-sh:var(--ds-shade-gray5)}.ed-sh-gray3{--ed-sh-keep:var(--ds-shade-keep-mid)}.ed-sh-gray4,.ed-sh-gray5{--ed-sh-keep:var(--ds-shade-keep-deep)}.ed-sh-gray5{--ed-sh-ink:var(--ds-shade-ink-strong)}
+.ed-doc :is(th,td).ed-sh{background:var(--ed-sh);color:var(--ed-sh-ink);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.ed-sh .ed-c-orange{--ed-c:var(--ds-shade-orange)}
+.ed-sh .ed-c{color:color-mix(in srgb,var(--ed-c) var(--ed-sh-keep),var(--ed-sh-ink))}
+.ed-doc .ed-sh :is(.ed-link,a.auto-link){color:color-mix(in srgb,var(--kptu-link) var(--ed-sh-keep),var(--ed-sh-ink))}
+.ed-doc .ed-sh :is(.ed-hl,.ed-code,.ed-file){color:var(--kptu-ink)}
+.ed-doc .ed-sh :is(.ed-c .ed-hl,.ed-hl .ed-c,.ed-quote .ed-c){color:var(--ed-c)}
+.ed-doc .ed-sh :is(.ed-hl,.ed-quote,.ed-file) :is(.ed-link,a.auto-link){color:var(--kptu-link)}
 .line-w-host{position:relative}
 @media(min-width:600px){
 .line-w,.line-w>.ed-doc{--line-w:calc(var(--line-em,40) * 1em)}
