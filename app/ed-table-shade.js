@@ -38,7 +38,7 @@ export function setShade(pm, name) {
 // 고르기 상자(다른 고르기 상자와 같은 .ed-pop)의 단추들: [음영 없음], 파스텔 한 줄, 회색 한 줄.
 export function fillShadePanel(panel, btn, checkMark) {
   const none = btn('음영 없음', {edShade: ''}); none.append(checkMark()); panel.append(none);
-  for (const name of CELL_SHADES) { const text = shadeLabel(name), b = btn('', {edShade: name}, `음영 ${text}`); b.classList.add('ed-sh', `ed-sh-${name}`); b.title = text; panel.append(b); }
+  for (const name of CELL_SHADES) { const text = shadeLabel(name), b = btn('', {edShade: name}, `음영 ${text}`); b.append(Object.assign(document.createElement('span'), {className: `ed-shade-chip ed-sh ed-sh-${name}`})); b.title = text; panel.append(b); }
 }
 // 복사할 때만 칸에 실제 색을 함께 적는다(엑셀·한글·메일은 우리 이름을 모른다). 우리 편집기는 class를 읽는다.
 export function shadeSerializer(pm, schema) {

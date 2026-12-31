@@ -222,9 +222,10 @@
 .ed-shade-menu{display:grid;grid-template-columns:repeat(8,var(--ds-menu-row-height,28px));gap:var(--ds-chip-gap,4px)}
 .ed-shade-menu[hidden]{display:none}
 .ed-bar .ed-shade-menu button[data-ed-shade=""]{grid-column:1/-1}
-.ed-bar .ed-shade-menu button.ed-sh{width:auto;min-width:0;padding:0;justify-content:center;border:var(--ds-line-width,1px) solid var(--kptu-border-strong);background:var(--ed-sh);color:var(--ed-sh-ink)}
+.ed-bar .ed-shade-menu button:not([data-ed-shade=""]){width:auto;min-width:0;padding:0}
 .ed-bar .ed-shade-menu button[data-ed-shade="gray1"]{grid-column-start:1}
-.ed-bar .ed-shade-menu button.ed-sh:is([aria-pressed="true"],:hover,:focus-visible){border-color:var(--kptu-primary);box-shadow:inset 0 0 0 1px var(--kptu-primary),inset 0 0 0 2px var(--kptu-surface)}
+.ed-shade-chip{flex:1 1 auto;align-self:stretch;border:var(--ds-line-width,1px) solid var(--kptu-border-strong);border-radius:inherit;background:var(--ed-sh)}
+.ed-shade-menu :is([aria-pressed="true"],:hover,:focus-visible)>.ed-shade-chip{border-color:var(--kptu-primary);box-shadow:inset 0 0 0 1px var(--kptu-primary),inset 0 0 0 2px var(--kptu-surface)}
 .ed-color-menu,.ed-highlight-menu{min-width:150px}
 /* 목록 ▾·번호 ▾: 고를 모양마다 두 줄 미리보기 */
 .ed-bar .ed-list-menu button[data-ed-list-marker]{height:auto;min-height:40px;padding:3px 8px}
