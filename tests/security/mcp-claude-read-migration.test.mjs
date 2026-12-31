@@ -203,6 +203,12 @@ test('excluded forever: no function names diary, basket, work journal, call, tra
     // 식사 기록 고치기(20270131006000_mcp_meal_edit, 설계 18절): INVOKER 함수 다섯(private.app_mcp_w_meals_get·_meal_edit·_meal_trash·_meal_add·_meal_item)을 더하고 묶음 이름·갈래·되돌리기를 같은 서명·같은 권한으로 다시 만듦
     // (시험은 tests/auth-handoff/mcp-meal-edit-db.test.mjs). 문지기·요청 전 함수(L1) 목록은 바꾸지 않는다.
     && f !== '20270131006000_mcp_meal_edit.sql'
+    // 노트 서식(20270201000000_mcp_note_format, 설계 20절): 쓰기 입구(app_mcp_write) 하나를 같은 서명·같은 권한으로 다시 만들어 서식 문서를 글자와 함께 받음
+    // (시험은 tests/auth-handoff/mcp-note-format-db.test.mjs). 새 app_mcp_ 함수는 만들지 않는다.
+    && f !== '20270201000000_mcp_note_format.sql'
+    // 입은 옷 사진 올리기(20270201001000_mcp_outfit_add, 설계 19절): INVOKER 함수 둘(private.app_mcp_w_outfit_same·_outfit_add)을 더하고, 식사·식물 저장·사진 표 함수와 묶음 이름·갈래·되돌리기를 같은 서명·같은 권한으로 다시 만듦
+    // (시험은 tests/auth-handoff/mcp-outfit-add-db.test.mjs). 문지기·요청 전 함수(L1) 목록은 바꾸지 않는다.
+    && f !== '20270201001000_mcp_outfit_add.sql'
     && /function (public|private)\.app_mcp_/.test(readFileSync(`supabase/migrations/${f}`, 'utf8')));
   assert.deepEqual(others, []);
 });

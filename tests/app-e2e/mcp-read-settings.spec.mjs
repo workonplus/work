@@ -512,6 +512,7 @@ test('식사·식물 기록을 올린 줄(설계 16절): 이름과 사진 수가
     {...base, id: 'm1', kind: 'habit', called_at: '2026-12-29T02:30:00Z', files: [photo('p1'), photo('p2')], file_bytes: 409600},
     {...base, id: 'm2', kind: 'habit', called_at: '2026-12-29T02:20:00Z', files: [], file_bytes: null},
     {...base, id: 'g1', kind: 'plant_record', called_at: '2026-12-29T02:10:00Z', files: [photo('p3')], file_bytes: 204800},
+    {...base, id: 'o1', kind: 'outfit', called_at: '2026-12-29T02:05:00Z', files: [photo('p4')], file_bytes: 204800},
     {...base, id: 'g2', kind: 'plant_record', called_at: '2026-12-29T02:00:00Z', files: null, file_bytes: null, target_id: null},
   ];
   const state = await boot(page, {row: {...ROW, write_enabled: true}, features: ['mcp_write'], writes, undoExt: {photos: ['p1', 'p2']}});
@@ -519,9 +520,9 @@ test('식사·식물 기록을 올린 줄(설계 16절): 이름과 사진 수가
   const p = panel(page);
   await p.locator('[data-mw-log] > summary').click();
   const rows = p.locator('[data-mw-log] .mr-log li');
-  await expect(rows).toHaveCount(4);
-  for (const [i, words] of [['식사 기록 올림', '사진 2장 · 400 KB'], ['식사 기록 올림', '사진 없음'], ['식물 기록 올림', '사진 1장 · 200 KB'], ['식물 기록 올림', '저장 못 함']].entries()) for (const word of words) await expect(rows.nth(i)).toContainText(word);
-  await expect(rows.nth(3).locator('[data-mw-undo]')).toHaveCount(0);
+  await expect(rows).toHaveCount(5);
+  for (const [i, words] of [['식사 기록 올림', '사진 2장 · 400 KB'], ['식사 기록 올림', '사진 없음'], ['식물 기록 올림', '사진 1장 · 200 KB'], ['입은 옷 사진 올림', '사진 1장 · 200 KB'], ['식물 기록 올림', '저장 못 함']].entries()) for (const word of words) await expect(rows.nth(i)).toContainText(word);
+  await expect(rows.nth(4).locator('[data-mw-undo]')).toHaveCount(0);
   await p.locator('[data-mw-undo="m1"]').click();
   await expect(page.locator('.kptu-ask')).toContainText('Claude가 올린 식사 기록을 되돌릴까요?');
   await page.locator('.kptu-ask-actions button', {hasText: '되돌리기'}).click();
@@ -534,5 +535,11 @@ test('식사·식물 기록을 올린 줄(설계 16절): 이름과 사진 수가
   await page.locator('.kptu-ask-actions button', {hasText: '되돌리기'}).click();
   await expect(rows.nth(2)).toContainText('되돌림');
   expect(state.undos.at(-1)).toEqual({ext: {p_log_id: 'g1'}});
+  // 입은 옷 사진(설계 19절): 같은 되돌리기 RPC 하나뿐(사진은 휴지통에 간 기록에 남아 따로 치우지 않는다).
+  await p.locator('[data-mw-undo="o1"]').click();
+  await expect(page.locator('.kptu-ask')).toContainText('Claude가 올린 입은 옷 사진을 되돌릴까요?');
+  await page.locator('.kptu-ask-actions button', {hasText: '되돌리기'}).click();
+  await expect(rows.nth(3)).toContainText('되돌림');
+  expect(state.undos.slice(3)).toEqual([{ext: {p_log_id: 'o1'}}]);
   expect(state.errors).toEqual([]);
 });

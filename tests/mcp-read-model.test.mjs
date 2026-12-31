@@ -163,6 +163,7 @@ test('MCX 열기: 최근 Claude가 수정한 것 — 원장·통화·가족 줄 
   const photos = [{size_bytes: 1024}, {size_bytes: 1024}];
   assert.equal(M.writeLabel({kind: 'habit', action: 'attach'}), '식사 기록 올림');
   assert.equal(M.writeLabel({kind: 'plant_record', action: 'attach'}), '식물 기록 올림');
+  assert.deepEqual([M.writeLabel({kind: 'outfit', action: 'attach'}), M.isExtRow({kind: 'outfit', action: 'attach'})], ['입은 옷 사진 올림', true]);
   assert.equal(M.isExtRow({kind: 'habit', action: 'attach'}), true);
   assert.equal(M.isExtRow({kind: 'habit', action: 'set'}), false);
   // AI 연결이 고치거나 지운 식사(18절)는 종류가 meal이라 봇의 습관 고침(habit·edit)과 섞이지 않는다.

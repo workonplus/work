@@ -11,7 +11,7 @@ export const button = (text, cls, onclick, props = {}) => el('button', {type: 'b
 export const bar = share => { const i = el('i'); i.style.width = `${Math.round(Math.max(0, Math.min(1, share)) * 100)}%`; return el('div', {class: 'st-bar', 'aria-hidden': 'true'}, i); };
 export const runHead = (text, share, onQuit) => el('div', {class: 'st-run-head'}, el('div', {class: 'st-line'}, el('span', {class: 'st-dim', textContent: text}), button('나가기', 'row-act', onQuit, {'data-st-quit': ''})), bar(share));
 /** 나가기 전에 묻기(모의처럼 푼 답이 사라질 때). text가 비면 묻지 않고 참. */
-export const askLeave = (at, text) => (text ? askConfirm(at, {text, ok: '나가기', cancel: '머물기', danger: true}) : Promise.resolve(true));
+export const askLeave = (at, text, ok = '나가기') => (text ? askConfirm(at, {text, ok, cancel: '머물기', danger: true}) : Promise.resolve(true));
 export const foot = (text, onclick) => el('div', {class: 'st-foot'}, button(text, 'primary', onclick, {'data-st-next': ''}));
 /** 자료 표 {n: 이름, h: 머리 칸, r: 줄}. 숫자 칸은 오른쪽에 맞춘다. */
 export const grid = t => el('div', {class: 'st-table'}, t.n && el('b', {textContent: t.n}), el('table', {}, el('tr', {}, t.h.map(c => el('th', {textContent: c}))), t.r.map(r => el('tr', {}, r.map(c => el('td', {class: /^[\d,.]+$/.test(c) ? 'is-num' : '', textContent: c}))))));
