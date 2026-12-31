@@ -6,6 +6,7 @@
 import {LIST_COLS, NOTE_COLS, NOTE_FULL_COLS, LIST_LIMIT, newRow, bodyPatch, keepOwn, isId, linkOf, copyPatch, titleFixes, ownTitle, seenRow, needsRefetch, betterBody} from './reading-model.mjs';
 import {requestFailReason} from './note-import-model.mjs';
 import {openOnScreen} from './source-open.js';
+import {eachLane, listOf} from './page-reads.mjs';
 
 export const CHANGED = 'kptu:reading-changed';
 const FN = '/functions/v1/note-import';
@@ -171,12 +172,10 @@ export const setTitle = (id, title, site) => patchItem(id, {title: ownTitle(titl
 // V91-TT1: 외국어 기사(뉴스·사회운동)에 한국어 제목이 생겼고 사본이 원래 외국어 제목 그대로면 한국어 제목으로(같은 titleFixes).
 const linkedIds = (rows, col) => [...new Set((Array.isArray(rows) ? rows : []).map(r => r?.[col]).filter(isId).map(v => v.toLowerCase()))];
 async function readLinked(table, ids, filter, cols) {
-  const out = [];
-  for (let i = 0; i < ids.length; i += 80) {
-    const got = await api(`/rest/v1/${table}?id=in.(${ids.slice(i, i + 80).join(',')})&${filter}&select=${cols}`);
-    if (Array.isArray(got)) out.push(...got);
-  }
-  return out;
+  // 목록은 이 답을 기다렸다가 그린다(제목이 나중에 바뀌지 않게) — 80개씩 나눈 묶음을 하나씩 이어 묻지 않고 함께 묻는다(500줄이면 앞뒤로 7번 → 1번).
+  const parts = [];
+  for (let i = 0; i < ids.length; i += 80) parts.push(ids.slice(i, i + 80));
+  return (await eachLane(parts, part => api(`/rest/v1/${table}?id=in.(${part.join(',')})&${filter}&select=${cols}`))).flatMap(listOf);
 }
 // V91-TT2(저장한 글 첫 열기 깜박임): 맞춤 값은 목록을 그리기 *전에* 받는다 — 읽기(linkedTitleFixes)와 서버 저장(saveLinkedTitles)을 나눠,
 // 화면은 읽은 값을 메모리 줄에 먼저 적용한 뒤 한 번에 그리고, 저장은 그리기와 무관하게 뒤에서 한다(저장이 실패해도 다음에 열 때 같은 맞춤이 그리기 전에 다시 적용된다).

@@ -2,7 +2,8 @@
 // 화면·저장·네트워크에 닿지 않는다(node --test). 창은 library-sort.js, 쓰기는 기존 소유자 RLS 표(app_library_folders·app_library_folder_items).
 // 제안 차례: ① 지금 규칙(library-tree.js folderSuggestions, AI 없음) ② 못 찾은 것만 서버 AI(ai-assist kind=library_sort)가 기존 폴더 중 고름
 // ③ 기존 폴더로 담기 어려우면 새 폴더(이름 + 놓을 자리) 제안 — 같은 이름·같은 자리 새 폴더는 하나로 묶는다. AI는 제안까지, 옮기기·만들기는 [옮기기]를 눌러야.
-import {learnModel,nearestFolder,learnWhy,pickWhy,folderPath} from './library-learn-model.mjs';
+import {drainSteps} from './long-steps.mjs';
+import {learnModelSteps,nearestFolder,learnWhy,pickWhy,folderPath} from './library-learn-model.mjs';
 import {receiveUnits} from './library-receive.js';
 import {folderSuggestionReasons,cleanFolderName,canAddChild,titleWord,fileKindOf,cleanTitle,titleSubject,subjectKey,sameSubject,subjectHasName,folderHomes} from './library-tree.js';
 
@@ -42,25 +43,32 @@ export function autoMovedIds(batches,items){
 }
 // 본보기 판정(받는 폴더 나누기·정돈 제안 공용). items: 본보기로 쓸 연결(받는 폴더 연결은 부르는 쪽이 뺌). 반환 Map(unit.key → 판정 글).
 const pathTail=(folders,id)=>folderPath(folders,id).slice(-2).join(' › ');
-export function learnReasons(units,{docs=[],items=[],folders=[],targets=null,auto=null}={}){
+export const learnReasons=(units,opts)=>drainSteps(learnReasonsSteps(units,opts));
+function* learnReasonsSteps(units,{docs=[],items=[],folders=[],targets=null,auto=null}={}){
   const byDoc=new Map((Array.isArray(docs)?docs:[]).map(d=>[d?.id,d])),alive=new Set((Array.isArray(folders)?folders:[]).map(f=>f?.id));
   const examples=(Array.isArray(items)?items:[]).filter(x=>alive.has(x?.folder_id)&&byDoc.has(x.document_id)).map(x=>{const d=byDoc.get(x.document_id);return {key:x.document_id,title:d.title||d.file_name,folder:x.folder_id,category:d.category||null,auto:!!auto?.has?.(x.document_id)}});
   const out=new Map();
   // 폴더에 든 자료가 하나도 없으면(처음 쓰는 사람) 본보기 없음 — 옛 규칙(폴더 이름 포함 찾기)에 맡긴다.
   if(!examples.length)return out;
-  const model=learnModel(examples,folders,{targets});
+  const model=yield* learnModelSteps(examples,folders,{targets});
   // S69-12와 같은 막이: 제목 앞 임자(단체·회의체)가 그 폴더 주인 임자와 다르면 그 폴더는 고르지 않는다('회의자료'처럼 흔한 말만 닮은 경우).
-  const homes=folderHomes(examples.map(e=>({folder:e.folder,subject:tidySubject(e.title)})));
-  const nameOf=id=>String((folders||[]).find(f=>f?.id===id)?.name||'');
+  const subjOf=new Map();for(const e of examples){yield;subjOf.set(e,tidySubject(e.title))}
+  const homes=folderHomes(examples.map(e=>({folder:e.folder,subject:subjOf.get(e)}))),homeNames=[...new Set(homes.values())];
+  const byId=new Map((folders||[]).map(f=>[f?.id,f])),nameOf=id=>String(byId.get(id)?.name||'');
   // 막이를 조금 푸는 경우: 이 임자가 주인인 폴더가 하나도 없으면(예: 사람이 그 자료들을 손으로 다른 폴더에 옮겨 섞어 둠) 같은 임자 자료가 든 폴더는 막지 않는다.
-  const bySubj=new Map();for(const e of examples){const t=tidySubject(e.title);if(!t)continue;if(!bySubj.has(e.folder))bySubj.set(e.folder,[]);bySubj.get(e.folder).push({key:e.key,s:t})}
+  const bySubj=new Map();for(const e of examples){const t=subjOf.get(e);if(!t)continue;if(!bySubj.has(e.folder))bySubj.set(e.folder,[]);bySubj.get(e.folder).push({key:e.key,s:t})}
+  // 임자가 같은 자료끼리는 막이 판정(폴더 주인과 임자 견주기)이 같다 — 임자마다 한 번만 센다.
+  const bySubject=new Map();
+  const guardOf=subject=>{let g=bySubject.get(subject);if(!g)bySubject.set(subject,g={strict:homeNames.some(h=>sameSubject(h,subject)),fits:new Map()});return g};
+  const fits=(g,subject,id)=>{if(!g.fits.has(id)){const h=homes.get(id);g.fits.set(id,!h||sameSubject(h,subject)||subjectHasName(subject,nameOf(id)))}return g.fits.get(id)};
   for(const u of Array.isArray(units)?units:[]){
+    yield;
     const subject=tidySubject(u.title),self=new Set(u.ids||[u.key]);
-    const strict=!!subject&&[...homes.values()].some(h=>sameSubject(h,subject));
-    const veto=subject?id=>{const h=homes.get(id);if(!h||sameSubject(h,subject)||subjectHasName(subject,nameOf(id)))return false;return strict||!(bySubj.get(id)||[]).some(x=>!self.has(x.key)&&sameSubject(x.s,subject))}:null;
+    const guard=subject?guardOf(subject):null;
+    const veto=subject?id=>{if(fits(guard,subject,id))return false;return guard.strict||!(bySubj.get(id)||[]).some(x=>!self.has(x.key)&&sameSubject(x.s,subject))}:null;
     const r=nearestFolder(model,{title:u.title,category:u.doc?.category||u.category||null},{exclude:new Set(u.ids||[u.key]),veto});
     if(r.state==='move')out.set(u.key,{folder:r.folder,why:learnWhy(r.why),learn:true,like:r.why});
-    else if(r.state==='pick')out.set(u.key,{folder:null,pick:true,alt:r.alt,why:pickWhy(r.alt,id=>pathTail(folders,id)),learn:true});
+    else if(r.state==='pick')out.set(u.key,{folder:null,pick:true,alt:r.alt,why:pickWhy(r.alt,id=>pathTail(byId,id)),learn:true});
   }
   return out;
 }
@@ -303,9 +311,11 @@ export function tidyLabel(subject,kind){return [subject,kind].filter(Boolean).jo
 // receiveId(받는 폴더)·폴더 밖(null)은 옮길 곳 후보가 아니다(잡동사니에서 꺼내는 것이 목적). allUnits: 주인 임자를 셀 때 쓰는 자료실 전체 단위(없으면 units).
 // S69-16: ⓪ 본보기 먼저 — 폴더 밖·받는 폴더 자료는 이미 폴더에 든 내 자료와 가장 닮은 폴더로(묶음 'e:폴더', 줄마다 '닮은 자료: …').
 //    비슷한 폴더가 여럿이면 '고르기' 묶음('p:…', 기본 '그대로'), 닮음이 약하면 아래 ①②의 옛 규칙으로 넘긴다. auto: learnReasons와 같음.
-export function tidyGroups(units,{folders=[],receiveId=null,scopeId=null,allUnits=null,auto=null}={}){
+// 자료가 많으면 화면은 tidyGroupsSteps를 끊어 돌린다(long-steps.mjs runSteps). 결과는 같다.
+export const tidyGroups=(units,opts)=>drainSteps(tidyGroupsSteps(units,opts));
+export function* tidyGroupsSteps(units,{folders=[],receiveId=null,scopeId=null,allUnits=null,auto=null}={}){
   const fs=Array.isArray(folders)?folders:[],byId=new Map(fs.map(f=>[f.id,f])),order=new Map(fs.map((f,i)=>[f.id,i]));
-  const subj=new Map(),every=[...(allUnits||units)];for(const u of [...units,...every])if(!subj.has(u.key))subj.set(u.key,tidySubject(u.title));
+  const subj=new Map(),every=[...(allUnits||units)];for(const u of [...units,...every])if(!subj.has(u.key)){yield;subj.set(u.key,tidySubject(u.title))}
   const homes=folderHomes(every.filter(u=>u.from).map(u=>({folder:u.from,subject:subj.get(u.key)})));
   const nameOf=id=>String(byId.get(id)?.name||'').trim();
   const usable=id=>id&&id!==receiveId&&byId.has(id)&&nameOf(id)!==TIDY_SKIP_FOLDER;
@@ -316,7 +326,7 @@ export function tidyGroups(units,{folders=[],receiveId=null,scopeId=null,allUnit
   const lctx={docs:examples.map(u=>({id:u.key,title:u.title,category:u.doc?.category||null})),items:examples.map(u=>({document_id:u.key,folder_id:u.from})),folders:fs,targets:fs.filter(f=>usable(f.id)).map(f=>f.id),auto:auto?new Set(examples.filter(u=>u.ids.some(id=>auto.has(id))).map(u=>u.key)):null};
   {
     const loose=units.filter(u=>!u.from||u.from===receiveId);
-    const learned=loose.length&&examples.length?learnReasons(loose,lctx):new Map();
+    const learned=loose.length&&examples.length?yield* learnReasonsSteps(loose,lctx):new Map();
     const lg=new Map();
     for(const u of loose){
       const l=learned.get(u.key);if(!l)continue;
@@ -334,6 +344,7 @@ export function tidyGroups(units,{folders=[],receiveId=null,scopeId=null,allUnit
   }
   const buckets=new Map();
   for(const u of units){
+    yield;
     if(taken.has(u.key))continue;
     const s=subj.get(u.key),k=lastKind(u.title),sk=subjectKey(s);if(!sk&&!k)continue;
     const key=sk+'|'+k;if(!buckets.has(key))buckets.set(key,{kind:k,raw:new Map(),list:[]});
@@ -343,11 +354,12 @@ export function tidyGroups(units,{folders=[],receiveId=null,scopeId=null,allUnit
   const newFolder=(label,parent,alts=[],s='')=>{const here=fs.filter(f=>(f.parent_id||null)===parent);const same=here.find(f=>String(f.name).trim()===label)||alts.filter(Boolean).map(a=>here.find(f=>String(f.name).trim()===a&&usable(f.id)&&(!s||!homes.get(f.id)||sameSubject(homes.get(f.id),s)))).find(Boolean);if(same)return {folder:same.id};const g={gid:'t'+(newGroups.length+1),name:label,parent};newGroups.push(g);return {group:g.gid}};
   // S69-16: 사람이 이미 폴더에 넣어 둔 자료가 그 폴더 본보기와 가장 닮았으면(자기 자신은 빼고 계산) 그 자리는 사람이 고른 자리 — 흩어진 묶음에서 체크를 풀어 둔다.
   const placed=[...buckets.values()].flatMap(b=>b.list.length>=TIDY_MIN?b.list.filter(u=>u.from&&usable(u.from)):[]);
-  const here=placed.length?learnReasons(placed,lctx):new Map();
+  const here=placed.length?yield* learnReasonsSteps(placed,lctx):new Map();
   const fitsHere=u=>{const l=here.get(u.key);return !!l&&(l.folder===u.from||!!l.alt?.includes(u.from))};
   // 사람이 넣어 둔 자료: 새 폴더로 가는 묶음에서는 체크하지 않고(폴더 밖·받는 폴더 자료만), 본보기가 옮길 폴더 아닌 다른 폴더를 가리켜도 체크하지 않는다.
   const pointsTo=(u,to)=>{if(!u.from||u.from===receiveId||!usable(u.from))return true;if(!to.folder)return false;const l=here.get(u.key);return !(l?.folder&&l.folder!==to.folder)};
   for(const [key,b] of buckets){
+    yield;
     const list=b.list;if(list.length<TIDY_MIN)continue;
     const count=new Map();for(const u of list)count.set(u.from,(count.get(u.from)||0)+1);
     if(count.size<2)continue;
@@ -367,22 +379,25 @@ export function tidyGroups(units,{folders=[],receiveId=null,scopeId=null,allUnit
     out.push({...g,mode:g.rows.some(r=>r.checked)?'move':'keep'});
   }
   if(scopeId){
-    const inScope=new Set(units.map(u=>u.from).filter(Boolean));
-    for(const fid of inScope){
+    const inScope=new Map();for(const u of units)if(u.from){if(!inScope.has(u.from))inScope.set(u.from,[]);inScope.get(u.from).push(u)}
+    const sizeOf=new Map();for(const u of every)sizeOf.set(u.from,(sizeOf.get(u.from)||0)+1);
+    for(const [fid,inside] of inScope){
+      yield;
       // 주인 임자: 가장 많은 임자(동률이면 없음) — 없으면 폴더 이름이 든 임자 중 가장 많은 것('집행위' 폴더 → '본부집행위원회').
       let home=homes.get(fid);
-      if(!home){const c=new Map();for(const u of units){const s=subj.get(u.key);if(u.from===fid&&s&&subjectHasName(s,nameOf(fid))){const k=subjectKey(s),x=c.get(k)||{raw:s,n:0};x.n++;c.set(k,x)}}home=[...c.values()].sort((a,b)=>b.n-a.n)[0]?.raw||''}
+      if(!home){const c=new Map();for(const u of inside){const s=subj.get(u.key);if(s&&subjectHasName(s,nameOf(fid))){const k=subjectKey(s),x=c.get(k)||{raw:s,n:0};x.n++;c.set(k,x)}}home=[...c.values()].sort((a,b)=>b.n-a.n)[0]?.raw||''}
       if(!home)continue;
       const mixed=new Map();
-      for(const u of units){
-        if(u.from!==fid||taken.has(u.key))continue;
+      for(const u of inside){
+        if(taken.has(u.key))continue;
         const s=subj.get(u.key);if(!s||sameSubject(s,home)||subjectHasName(s,nameOf(fid)))continue;
         const k=subjectKey(s);if(!mixed.has(k))mixed.set(k,{raw:s,list:[]});mixed.get(k).list.push(u);
       }
       for(const [k,m] of mixed){
+        yield;
         // 같은 임자의 자리: 주인 임자가 같은 다른 폴더(자료가 많은 쪽), 없으면 이름에 그 임자가 든 폴더.
         const cand=fs.filter(f=>f.id!==fid&&usable(f.id));
-        const byHome=cand.filter(f=>homes.get(f.id)&&sameSubject(homes.get(f.id),m.raw)).sort((a,b)=>every.filter(u=>u.from===b.id).length-every.filter(u=>u.from===a.id).length)[0];
+        const byHome=cand.filter(f=>homes.get(f.id)&&sameSubject(homes.get(f.id),m.raw)).sort((a,b)=>(sizeOf.get(b.id)||0)-(sizeOf.get(a.id)||0))[0];
         const byName=byHome||cand.find(f=>{const n=String(f.name||'').toLowerCase().replace(/\s+/g,'');return [...n].length>=2&&n.includes(subjectKey(m.raw))&&!(homes.get(f.id)&&!sameSubject(homes.get(f.id),m.raw))});
         const to=byName?{folder:byName.id}:newFolder(m.raw.slice(0,40),byId.get(fid)?.parent_id||null);
         const all=m.list.map(u=>({key:u.key,ids:u.ids,title:u.title,from:u.from,photoset:u.photoset,checked:true,note:''}));
