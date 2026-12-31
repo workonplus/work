@@ -22,10 +22,9 @@ test('자동 백업을 켜고 꺼도 두 날짜가 남고, 모양이 틀린 값�
   assert.deepEqual(backupPrefs({auto: true, later: '2027-01-01', got: '2027-01-02'}), {auto: true, intro: false, later: '2027-01-01', got: '2027-01-02'});
   assert.deepEqual(backupPrefs({got: 'x', later: 3}), {auto: false, intro: false});
 });
-test('운영자는 안내 파일을 받지도 않고, 기능 목록을 모르면 아무것도 하지 않는다. 기기 저장·서비스 끝 날짜 없음', () => {
+test('운영자는 안내 파일을 받지도 않고, 기능 목록을 모르면 아무것도 하지 않는다. 서비스 끝 날짜 없음(기기 저장은 browser-storage-audit.yml이 막는다)', () => {
   const hook = read('app/view-prefs.js').split('export async function showBackupAsk')[1].split('\n}')[0];
   assert.match(hook, /if \(!Array\.isArray\(got\?\.features\) \|\| isFullApp\(got\.features\)\) return;\n[^\n]*import\('\.\/backup-ask\.js'\)/);
   const source = ['app/backup-ask.js', 'app/record-file.js', 'app/record-file-panel.js', 'app/record-file-model.mjs'].map(read).join('\n');
-  assert.doesNotMatch(source, /localStorage|sessionStorage|indexedDB/);
   assert.doesNotMatch(source, /종료 예정|서비스가 끝|곧 (?:닫|끝)/);
 });

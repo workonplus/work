@@ -2,6 +2,7 @@
 // - 무엇을 읽나: 서버 record-backup ?action=tables가 준 목록(드라이브 백업과 같은 종류·표·조건 한 곳). 읽기는 이 화면의 로그인으로만 한다(표마다 owner RLS 그대로).
 // - 끝까지: 한 쪽 500줄씩 줄 수 제한 없이. 쪽이 실패하면 쪽을 줄여 다시 묻고, 그래도 안 되면 그 표만 '못 받음'으로 적고 나머지를 받는다(missing이 있으면 '모두 받았어요'라고 하지 않는다).
 // - 로그인이 바뀌거나 끊기면 만들던 것을 버린다. 바이트는 이 화면 메모리에만 있고 서버·기기 저장소에 두지 않는다. 내용은 로그에 쓰지 않는다.
+import {word, APP_NAME} from './brand/brand.mjs';
 import {attachmentsOf, buildFiles, driveUrl, DRIVE_ID, hasRecords, planPathOk, totalOf, zipFileName} from './record-file-model.mjs';
 
 const ENDPOINT = '/functions/v1/record-backup?action=tables';
@@ -54,8 +55,8 @@ export async function readRecords(rt, {onStep = () => {}, sleep} = {}) {
   if (halt) throw halt;
   return {
     date: plan.date,
-    kinds: plan.kinds.map(kind => ({key: kind.key, label: kind.label, tables: jobs.filter(j => j.kind === kind && !j.failed).map(j => ({name: j.table.name, label: j.table.label, rows: j.rows}))})),
-    missing: jobs.filter(j => j.failed).map(j => ({kind: j.kind.label, table: j.table.label})),
+    kinds: plan.kinds.map(kind => ({key: kind.key, label: word(kind.label), tables: jobs.filter(j => j.kind === kind && !j.failed).map(j => ({name: j.table.name, label: word(j.table.label), rows: j.rows}))})),
+    missing: jobs.filter(j => j.failed).map(j => ({kind: word(j.kind.label), table: word(j.table.label)})),
   };
 }
 
@@ -68,8 +69,8 @@ export async function saveRecordFile(rt, {onStep, sleep, save} = {}) {
   const total = totalOf(got.kinds);
   if (got.missing.length && !total) throw new Error('READ_FAILED');
   if (!got.missing.length && !hasRecords(got.kinds)) return {total: 0, missing: [], files: 0, empty: true};
-  const [{writeZipAsync}, {renderDoc}, {APP_NAME}, {download}] = await Promise.all([
-    import('./weekly-hwpx/zip.mjs'), import('./ed-render.mjs'), import('./brand/brand.mjs'), import('./note-board-export.js'),
+  const [{writeZipAsync}, {renderDoc}, {download}] = await Promise.all([
+    import('./weekly-hwpx/zip.mjs'), import('./ed-render.mjs'), import('./note-board-export.js'),
   ]);
   // 본문 사진 자리에는 내 드라이브의 그 사진으로 가는 링크를 둔다(사진 자체는 담지 않는다).
   const docHtml = value => {

@@ -2,12 +2,13 @@
 // - 홈: 맨 위(#homeView의 업무일지 앞)에 칸 하나. 화면을 공개하기 전에 넣어 두므로 나중에 밀려 내려오지 않는다.
 // - 홈이 아닌 화면으로 들어오면 같은 안내를 맨 위 알림 줄(notice-bar.js) 한 줄로. 내 프로필(받는 화면)과 잠금 화면에서는 보이지 않는다.
 // - [지금 받기] 내 프로필 › 내 기록 백업 · [나중에] 이레 뒤 다시 · 끝까지 받으면 사라진다. 저장은 서버 화면 기억 record_backup(later·got)뿐(기기 저장 없음).
-import {viewPrefs} from './view-prefs.js';
 import {seoulDateKey} from './meeting-time.js';
 import {putNotice, removeNotice} from './notice-bar.js';
 import {APP_NAME} from './brand/brand.mjs';
 import {askDue} from './backup-ask-model.mjs';
 
+// view-prefs.js가 켤 때 이 파일을 부르므로 서로 import하지 않는다(app-icon.js와 같은 길 — 창에 걸어 둔 같은 것).
+const viewPrefs = window.KPTUViewPrefs;
 const KEY = 'backup-ask';
 export const ASK_TITLE = '쓴 기록을 받아 두세요';
 export const ASK_TEXT = `${APP_NAME}에 쓴 기록을 내 컴퓨터나 내 구글 드라이브에 받아 두세요. 쓴 기록은 그대로 있고 나만 볼 수 있어요.`;
