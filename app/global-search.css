@@ -130,4 +130,3 @@ html[data-screen-find] .app-topline .topline-search{min-width:140px}
 .gs-talk-text{white-space:pre-wrap;font-size:var(--ds-text-row,13px);color:var(--kptu-ink)}
 .gs-talk-file{font-size:var(--ds-text-meta,12px);color:var(--kptu-primary-ink)}
 .gs-talk-more{align-self:center}
-.gs-talk-wait{margin:0;padding:12px 0;font-size:var(--ds-text-meta,12px);color:var(--kptu-muted)}

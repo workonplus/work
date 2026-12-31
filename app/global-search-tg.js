@@ -3,6 +3,7 @@
 import {messageUrl} from './forget-waiting-model.mjs';
 import {formatSeoulTime, seoulDateKey} from './meeting-time.js';
 import {openFormModal, closeFormModal} from './small-form-modal.js';
+import {waitEl, showFail, showEmpty} from './wait-state.js';
 import * as lock from './feature-lock.js';
 
 export const FIND_URL = 'https://find.bokdoong.com';
@@ -53,7 +54,7 @@ const dayOf = at => { const [y, m, d] = seoulDateKey(at).split('-').map(Number);
 export async function openTalk(row) {
   const trigger = document.activeElement;
   let items = [], older = false, newer = false, seq = 0;
-  const {body, status} = openFormModal({id: WINDOW, title: row.title, ok: false, className: 'gs-talk', trigger, fill: host => { host.append(el('p', 'gs-talk-wait', '불러오는 중…')); }});
+  const {body, status} = openFormModal({id: WINDOW, title: row.title, ok: false, className: 'gs-talk', trigger, fill: host => { host.append(waitEl({rows: 6, h: 44})); }});
   const alive = () => body.isConnected;
   const more = (label, dir) => { const b = el('button', 'row-act gs-talk-more', label); b.type = 'button'; b.addEventListener('click', () => { b.disabled = true; void load(dir); }); return b; };
   const line = m => {
@@ -80,7 +81,7 @@ export async function openTalk(row) {
     const got = await ask('/around', {id: from, dir});
     if (!alive() || mine !== seq) return;
     if (!Array.isArray(got.items)) {
-      if (dir === 'both') { const again = el('button', 'row-act', '다시'); again.type = 'button'; again.addEventListener('click', () => { void load('both'); }); body.replaceChildren(el('p', 'gs-talk-wait', got.code === 'NOT_FOUND' ? '이 대화가 찾기 사본에 없어요.' : '대화를 불러오지 못했어요.'), ...(got.code === 'NOT_FOUND' ? [] : [again])); }
+      if (dir === 'both') { if (got.code === 'NOT_FOUND') showEmpty(body, '이 대화가 찾기 사본에 없어요'); else showFail(body, {onRetry: () => { body.replaceChildren(waitEl({rows: 6, h: 44})); void load('both'); }}); }
       else { draw(); status.textContent = '더 불러오지 못했어요. 다시 눌러 주세요.'; }
       return;
     }
