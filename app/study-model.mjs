@@ -15,7 +15,7 @@ export const NCS_GOAL = 60, NCS_DAY = 8;
 export const AREAS = Object.freeze([['의사소통', 40, 10], ['수리', 90, 10], ['문제해결', 140, 10], ['자원관리', 148, 0], ['조직이해', 156, 0], ['정보', 164, 0], ['기술', 172, 0], ['자기계발', 180, 0], ['대인관계', 188, 0], ['직업윤리', 196, 0]].map(Object.freeze));
 export const NCS_MOCKS = Object.freeze([{k: 3, name: '세 영역 30문제', min: 30, parts: AREAS, sets: {의사소통: 2, 수리: 1, 문제해결: 1}}, {k: 10, name: '열 영역 40문제', min: 45, parts: AREAS.map(([a, to]) => [a, to, 4]), sets: {의사소통: 1, 수리: 1, 문제해결: 1}}].map(Object.freeze));
 export const areaOf = n => partOf(n, AREAS);
-// 실전 묶음(지문·표 하나에 문제 2~3개): 영역마다 묶음별 문제 수. 묶음 이름은 s01부터 이어지고 문제 이름은 's01-1'. 자료(study/ncs-sets.mjs)를 받지 않고도 차례를 정할 수 있게 수만 여기 둔다.
+// 실전 묶음(지문·표 하나에 문제 2~3개): 영역마다 묶음별 문제 수. 묶음 이름은 s01부터 이어지고 문제 이름은 's01-1'. 자료(study/ncs-sets.json)를 받지 않고도 차례를 정할 수 있게 수만 여기 둔다.
 export const NCS_SETS = Object.freeze([['의사소통', [3, 3, 2, 3, 3, 2, 2, 2]], ['수리', [3, 3, 3, 2, 2, 2]], ['문제해결', [3, 3, 3, 2, 2, 2]]].flatMap(([area, sizes]) => sizes.map(size => [area, size])).map(([area, size], i) => {
   const id = `s${String(i + 1).padStart(2, '0')}`; return Object.freeze({id, area, q: Object.freeze(Array.from({length: size}, (_, k) => `${id}-${k + 1}`))});
 }));

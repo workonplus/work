@@ -163,8 +163,8 @@ export function createEventFiles(admin: UploadAdmin, deps: Deps) {
       return null;
     }
   }
-  // 같은 작업공간에서 이 파일을 쓰는 다른 Web2 기록(자료·할 일 첨부·노트 첨부)이 있나. 내 로그인 토큰(RLS)으로 읽고, 읽기 실패는 '씀'(지우지 않는 쪽).
-  async function usedElsewhere(db: Db, workspaceId: string, fileId: string) {
+  // 같은 작업공간에서 이 파일을 쓰는 다른 Web2 기록(자료·할 일 첨부·노트 첨부)이 있나. 내 로그인 토큰(RLS)으로 읽고, 읽기 실패는 '모름'(unknown) — 부르는 쪽이 아무것도 바꾸지 않고 멈춘다.
+  async function usedElsewhere(db: Db, workspaceId: string, fileId: string): Promise<"used" | "free" | "unknown"> {
     try {
       const reads = await Promise.all([
         // TRASH-자료실자료 ①: 휴지통 자료가 쓰는 파일도 '쓰는 중' — 공용 참조 확인 함수(주인만, 파일 id만)로 묻는다.
@@ -172,10 +172,10 @@ export function createEventFiles(admin: UploadAdmin, deps: Deps) {
         db.from("app_task_attachments").select("drive_file_id").eq("workspace_id", workspaceId).eq("drive_file_id", fileId).limit(1),
         db.from("app_notes").select("id").eq("workspace_id", workspaceId).contains("attachments", JSON.stringify([{ drive_file_id: fileId }])).limit(1),
       ]);
-      if (reads.some((x: any) => x?.error || !Array.isArray(x?.data))) return true;
-      return reads.some((x: any) => x.data.length > 0);
+      if (reads.some((x: any) => x?.error || !Array.isArray(x?.data))) return "unknown";
+      return reads.some((x: any) => x.data.length > 0) ? "used" : "free";
     } catch {
-      return true;
+      return "unknown";
     }
   }
 
@@ -260,14 +260,17 @@ export function createEventFiles(admin: UploadAdmin, deps: Deps) {
   }
 
   // POST {action:'trash-file', ...}: [삭제] = 일정에서 떼고, 다른 기록이 쓰지 않으면 Drive 휴지통으로. drive: trashed|kept|not_ours|missing|failed.
+  // 다른 기록이 쓰는지는 떼기 전에 묻는다: 확인을 못 하면 떼지도 지우지도 않고 409(첨부가 그대로라 다시 [삭제]할 수 있다).
   async function trash(body: any, ctx: Ctx): Promise<Result> {
     const r = ref(body), fileId = String(body?.drive_file_id || "");
     if (!r || !FILE_ID.test(fileId)) return fail(400, "trash_invalid", "삭제할 파일을 확인하지 못했습니다.");
+    const used = await usedElsewhere(ctx.db, ctx.workspaceId, fileId);
+    if (used === "unknown") return fail(409, "reference_unknown", "다른 곳에서도 쓰는 파일인지 확인하지 못해 삭제하지 않았어요. 다시 시도해 주세요.");
     const off = await detach({ ...body, drive_file_id: fileId }, ctx);
     if (off.status !== 200) return off;
     let driveState = "failed";
     try {
-      if (await usedElsewhere(ctx.db, ctx.workspaceId, fileId)) driveState = "kept";
+      if (used === "used") driveState = "kept";
       else {
         const at = await eventFolder(ctx.workspaceId);
         const moved = await moveDriveFileToTrash(request, fileId, at.folder, at.token);

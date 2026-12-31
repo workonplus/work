@@ -52,7 +52,7 @@ function harness({ attachments = [], readOnly = false, conflicts = 0, used = {},
       assert.equal(authorization, 'Bearer token-a');
       assert.ok(['app_task_attachments', 'app_notes'].includes(table), 'unexpected user table ' + table);
       userReads.push(table);
-      const b = { select: () => b, eq: () => b, contains: () => b, limit: () => b, then: (ok, f) => Promise.resolve({ data: used[table] ? [{ id: 'x' }] : [], error: null }).then(ok, f) };
+      const b = { select: () => b, eq: () => b, contains: () => b, limit: () => b, then: (ok, f) => Promise.resolve(used[table] === 'error' ? { data: null, error: { message: 'net' } } : { data: used[table] ? [{ id: 'x' }] : [], error: null }).then(ok, f) };
       return b;
     }
   });
@@ -231,6 +231,16 @@ test('삭제: 다른 기록(자료)이 같은 파일을 쓰면 Drive는 그대�
   assert.equal(o.body.drive, 'not_ours');
   assert.equal(other.drive.files.get('a1').trashed, false);
   assert.deepEqual(o.body.files, [], '떼기는 된다');
+});
+
+test('삭제: 다른 기록이 쓰는지 확인을 못 하면 쓰는 파일이라고 하지 않고 409 — 일정에서 떼지도 지우지도 않아 다시 할 수 있다', async () => {
+  const used = { app_notes: 'error' };
+  const h = harness({ attachments: [ref('a1', '사진.jpg')], files: [{ id: 'a1', name: '사진.jpg' }], used });
+  const r = await h.post('trash-file', { drive_file_id: 'a1' });
+  assert.equal(r.status, 409); assert.equal(r.body.code, 'reference_unknown'); assert.match(r.body.error, /확인하지 못해 삭제하지 않았어요/);
+  assert.deepEqual(h.ev.attachments.map(a => a.fileId), ['a1']); assert.equal(h.drive.files.get('a1').trashed, false);
+  delete used.app_notes;
+  assert.equal((await h.post('trash-file', { drive_file_id: 'a1' })).body.drive, 'trashed', '다시 누르면 된다');
 });
 
 test('되돌리기: 일정 첨부 폴더 밖 파일은 다시 붙이지 않는다', async () => {

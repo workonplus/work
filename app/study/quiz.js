@@ -32,7 +32,9 @@ export function makeQuiz(host, {box, today, askStudy, onRun, home, spec, goal: u
     if (!x.set) return show(top, kids);
     if (was?.getAttribute('data-set') !== x.set.key) return show(top, el('div', {class: 'st-set', 'data-set': x.set.key}, source(x.set), el('div', {class: 'st-set-q'}, kids)));
     while (was.previousSibling) was.previousSibling.remove();
-    was.before(...list(top)); was.lastChild.replaceChildren(...list(kids)); was.querySelector('.st-q').scrollIntoView({block: 'nearest'});
+    was.before(...list(top)); was.lastChild.replaceChildren(...list(kids));
+    // 두 칸이면 첫 문제와 같은 자리(머리 줄부터)로, 위아래면 새 물음이 보일 만큼만 옮긴다. 지문 칸 안의 읽던 자리는 어느 쪽도 그대로다.
+    if (getComputedStyle(was).display === 'grid') host.closest('.st')?.scrollIntoView({block: 'start'}); else was.querySelector('.st-q').scrollIntoView({block: 'nearest'});
   }
 
   /** 한 문항. next(맞음, 걸린 초). 묶음을 이어 풀 때는 aim(묶음 목표 초)·base(앞 문제까지 걸린 초)로 묶음의 시간을 보인다. */

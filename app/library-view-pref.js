@@ -69,11 +69,48 @@ export async function readView(rt=globalThis.window?.KPTURuntime){
     return view?{status:'ok',view}:{status:'error'};
   }catch(error){return {status:error?.status===400?'pending':'error'}}
 }
-export async function saveView(view,rt=globalThis.window?.KPTURuntime){
+// options: rt.api에 더 넘길 것(떠날 때 keepalive 등 — 아래 createViewSaver).
+export async function saveView(view,rt=globalThis.window?.KPTURuntime,options={}){
   const url=profileUrl(rt),body=serializeView(view);
   if(!url||!body)return {status:'error'};
   try{
-    const saved=await rt.api(url,{method:'PATCH',prefer:'return=representation',body:{library_view:body}});
+    const saved=await rt.api(url,{method:'PATCH',prefer:'return=representation',body:{library_view:body},...options});
     return Array.isArray(saved)&&saved.length===1?{status:'ok'}:{status:'error'};
   }catch(error){return {status:error?.status===400?'pending':'error'}}
+}
+
+// 고른 값을 0.4초 모아 한 번에 보내는 저장 줄(library-upload.js에서 뗌). 화면 상태의 주인은 부르는 쪽이고, 여기는 언제·어떤 차례로 보내는지만 맡는다.
+//   build(fields) = 지금 화면 값으로 보낼 것 {next, previous}(previous = 앞서 기억한 값) 또는 null(아직 보낼 수 없음 — 기다리던 것은 그대로 둔다).
+//   remember(view) = 서버가 받는 모양으로 줄였을 때 새로 기억할 값 · rejected('order'|'recent') = 서버가 아직 그 칸을 받지 않음.
+// 화면을 떠날 때(새로 고침·닫기·앱 바꾸기)는 view-prefs.js flushHidden과 같은 길: 기다리던 것을 바로, 앞 저장을 기다리지 않고 keepalive로 보낸다.
+//   그 보내기가 실패하면 기다리던 것으로 되돌려 두어 다음 저장 때 함께 간다. 기기에는 아무것도 저장하지 않는다.
+export function createViewSaver({build,remember,rejected,save=saveView,delay=400,win=globalThis.window}){
+  let timer=0,chain=Promise.resolve();const pending=new Set();
+  const touch=field=>{pending.add(field);clearTimeout(timer);timer=setTimeout(()=>flush(),delay)};
+  function flush({leaving=false}={}){
+    clearTimeout(timer);timer=0;
+    if(!pending.size)return;
+    const fields=new Set(pending),made=build(fields);if(!made)return;
+    pending.clear();
+    const how=leaving?{keepalive:true,refreshSession:false}:{keepalive:true},put=view=>save(view,undefined,how);
+    const send=async()=>{
+      let sent=made.next,result=await put(sent);
+      // DB 검사가 아직 group_order·recent_folders를 받지 않는 서버(적용 전)면 400이다. 그 칸만 빼고 다시 보내 묶기·종류 칩 기억은 지키고, 그 칸은 이번 방문 동안만 화면에 둔다.
+      for(const [key,name] of [['groupOrder','order'],['recentFolders','recent']])
+        if(result.status==='pending'&&sent[key]!==undefined){rejected(name);sent={...sent};delete sent[key];remember(sent);result=await put(sent)}
+      // DB 검사가 아직 '폴더'를 받지 않는 서버(적용 전)면 400이다. 폴더만 빼고(앞서 기억한 묶기 그대로) 다시 보내 종류 칩 기억은 지키고, 폴더는 이번 방문 동안만 유지한다.
+      if(result.status==='pending'&&sent.groupBy==='folder'){
+        sent={...sent};if(made.previous?.groupBy!==undefined)sent.groupBy=made.previous.groupBy;else delete sent.groupBy;
+        remember(sent);result=await put(sent);
+      }
+      if(result.status!=='error')return;
+      if(leaving)for(const field of fields)pending.add(field);
+      console.warn('library view not saved');
+    };
+    chain=Promise.all([chain,(leaving?send():chain.then(send)).catch(()=>{})]).then(()=>{});
+  }
+  const leave=()=>flush({leaving:true});
+  win?.addEventListener?.('pagehide',leave);
+  win?.document?.addEventListener?.('visibilitychange',()=>{if(win.document.visibilityState==='hidden')leave()});
+  return {touch,flush,pending,settled:()=>chain};
 }
