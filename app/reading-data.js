@@ -3,7 +3,7 @@
 // - 원문 받아 오기(News에서 온 줄은 News 쪽 본문이 있으면 그것 먼저 — S68-32): 기존 Edge note-import(노트 '주소로 가져오기'와 같은 입구, 읽기 전용·로그인 owner만·내부 주소 차단·크기/시간/리다이렉트/robots 검사)에
 //   주소 하나만 보낸다. 답의 글자 블록을 글자로만 원문 사본 칸에 넣는다(HTML 없음). AI·발송·공유로 잇지 않는다.
 // - 한 번에 하나씩 차례로 받는다(같은 줄은 한 번). 바뀌면 'kptu:reading-changed'. 기기에 아무것도 저장하지 않는다(메모리뿐).
-import {LIST_COLS, NOTE_COLS, NOTE_FULL_COLS, LIST_LIMIT, newRow, bodyPatch, keepOwn, isId, linkOf, copyPatch, titleFixes, ownTitle, seenRow, needsRefetch} from './reading-model.mjs';
+import {LIST_COLS, NOTE_COLS, NOTE_FULL_COLS, LIST_LIMIT, newRow, bodyPatch, keepOwn, isId, linkOf, copyPatch, titleFixes, ownTitle, seenRow, needsRefetch, betterBody} from './reading-model.mjs';
 import {requestFailReason} from './note-import-model.mjs';
 import {openOnScreen} from './source-open.js';
 
@@ -64,9 +64,10 @@ export async function listItems() {
   }
 }
 // whole: 글을 여는 때 — 직접 쓴 글이면 노트의 서식 본문·첨부까지 같은 요청 한 번으로(요청 5504번).
-export async function getItem(id, {whole = false} = {}) {
+export const getItem = async (id, opts) => seen(await rawItem(id, opts));
+async function rawItem(id, {whole = false} = {}) {
   if (!isId(id) || !ws()) return null;
-  return seen(first(await api(`${T}?id=eq.${enc(id)}&workspace_id=eq.${enc(ws())}&select=${itemCols(whole ? NOTE_FULL_COLS : NOTE_COLS)},body&limit=1`)));
+  return first(await api(`${T}?id=eq.${enc(id)}&workspace_id=eq.${enc(ws())}&select=${itemCols(whole ? NOTE_FULL_COLS : NOTE_COLS)},body&limit=1`));
 }
 async function byUrl(url) {
   return first(await api(`${T}?workspace_id=eq.${enc(ws())}&url=eq.${enc(url)}&select=${LIST_COLS}&limit=1`));
@@ -133,20 +134,26 @@ export async function patchItem(id, body, {keepalive = false} = {}) {
   emit({id, kind: 'patch'});
   return seen(row);
 }
-// 받아 온 원문 저장 한 곳(원문 다시 가져오기·자동 다시 읽기·News 본문 복사가 모두 이 길). 규칙: 전문(ok)을 받았을 때만 저장된 본문을 바꾼다.
-// - 못 받았으면(본문 없음) 저장된 본문이 없는 줄에만 상태를 적는다. 앞부분만(paywall·lead) 받았으면 전문이 저장된 줄은 그대로 둔다.
-// - 조건은 서버가 저장하는 그 순간에 본다(주소 조건) — 그사이 다른 기기에서 붙여 넣은 본문도 지우지 않는다.
-// → {row, kept}. kept: 저장된 본문을 그대로 두었음(아무것도 쓰지 않음).
+// 받아 온 원문 저장 한 곳(원문 다시 가져오기·자동 다시 읽기·News 본문 복사가 모두 이 길). 저장된 것보다 나을 때만 바꾼다(reading-model betterBody).
+// - 전문(ok)이 아니면 지금 저장된 줄을 한 번 읽어 견주고, 그 줄이 그대로일 때만(body_at·body_state가 읽은 값과 같음) 쓴다. 본문이 바뀌면 body_at이 늘 함께 바뀌므로
+//   그사이 다른 기기에서 붙여 넣은 본문을 덮지 않는다(그때는 다시 읽어 견준다). 조건은 돌려받는 칸으로만 건다 — 서버(PostgREST) 판에 따라
+//   or 조건의 칸이 select에 없는 수정 요청을 400으로 거절한다.
+// → {row, kept}. kept: 저장된 본문을 그대로 두었음.
 async function saveFetched(row, patch) {
   if (patch.body_state === 'ok') return {row: await patchItem(row.id, patch), kept: false};
-  const only = patch.body ? '&or=(body.is.null,body_state.neq.ok)' : '&body=is.null';
-  const got = first(await api(`${T}?id=eq.${enc(row.id)}&workspace_id=eq.${enc(ws())}${only}&select=${LIST_COLS}`, {method: 'PATCH', prefer: 'return=representation', body: {...patch, updated_at: new Date().toISOString()}}));
-  if (got?.id) { emit({id: row.id, kind: 'patch'}); return {row: seen(got), kept: false}; }
-  const now = await getItem(row.id);
-  if (!now?.id) throw Object.assign(new Error('gone'), {code: 'gone'});
-  // 저절로 다시 읽는 줄(제목이 사이트 이름뿐)은 해 본 시각만 적는다 — 열 때마다 되풀이하지 않게.
-  if (needsRefetch(now)) return {row: await patchItem(row.id, {body_at: patch.body_at}), kept: true};
-  return {row: now, kept: true};
+  const at = `${T}?id=eq.${enc(row.id)}&workspace_id=eq.${enc(ws())}`, same = (k, v) => `&${k}=${v == null ? 'is.null' : 'eq.' + enc(v)}`;
+  for (let i = 0; i < 3; i++) {
+    const was = await rawItem(row.id);
+    if (!was?.id) throw Object.assign(new Error('gone'), {code: 'gone'});
+    if (!betterBody(was, patch)) {
+      // 저절로 다시 읽는 줄(제목이 사이트 이름뿐)은 해 본 시각만 적는다 — 열 때마다 되풀이하지 않게.
+      const now = seen(was);
+      return {row: needsRefetch(now) ? await patchItem(row.id, {body_at: patch.body_at}) : now, kept: true};
+    }
+    const got = first(await api(`${at}${same('body_at', was.body_at)}${same('body_state', was.body_state)}&select=${LIST_COLS}`, {method: 'PATCH', prefer: 'return=representation', body: {...patch, updated_at: new Date().toISOString()}}));
+    if (got?.id) { emit({id: row.id, kind: 'patch'}); return {row: seen(got), kept: false}; }
+  }
+  throw new Error('busy'); // 그사이 계속 바뀌면 아무것도 쓰지 않고 '다시'로
 }
 export async function removeItem(id) {
   await api(`${T}?id=eq.${enc(id)}&workspace_id=eq.${enc(ws())}`, {method: 'DELETE'});

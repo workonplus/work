@@ -730,7 +730,7 @@ function paintDetail() {
     p.setAttribute('role', 'status');
     if (!busy && canRetry(row)) p.append(' ', btn('row-act', '원문 다시 가져오기', {rdFetch: row.id}));
     // 확인 안내로 보여 가린 글도 저장된 글자는 볼 수 있다(판정이 틀렸을 때 글을 잃지 않게).
-    if (!busy && hiddenBody(row.id) && !state.body) p.append(' ', btn('row-act', '저장된 글 보기', {rdSaved: row.id}));
+    if (!busy && hiddenBody(row.id)) { const b = btn('row-act', state.body ? '저장된 글 접기' : '저장된 글 보기', {rdSaved: row.id}); b.setAttribute('aria-expanded', String(!!state.body)); p.append(' ', b); }
     parts.push(p);
   }
   // News에서 온 줄은 그 기사·성명에 News에서 그은 밑줄도 같이 칠한다(같은 원문 사본 — 글자로 찾아 칠함).
@@ -863,7 +863,7 @@ async function startFetch(row) {
   draw();
   const out = await fetchBody(row);
   if (out.state === 'request') state.lines.set(row.id, out.reason === 'gone' ? '이미 삭제한 글이에요.' : requestLine(out.reason));
-  if (out.state === 'kept' && out.row.body_state !== 'ok') state.lines.set(row.id, stateLine({body_state: out.tried})); // 저장된 본문은 그대로 두고 까닭만
+  if (out.state === 'kept' && out.row.body_state !== 'ok' && !['paywall', 'lead'].includes(out.tried)) state.lines.set(row.id, stateLine({body_state: out.tried})); // 저장된 본문은 그대로 두고 까닭만
   if (out.row) adopt(rowOf(row.id), out.row);
   if (state.open === row.id && out.row) {
     try { const full = await getItem(row.id); if (state.open === row.id) { state.body = full?.body || ''; state.bodyFor = row.id; } } catch { /* 다음에 열 때 다시 읽는다 */ }
@@ -1216,7 +1216,7 @@ function bind() {
     const f = t.closest?.('[data-rd-fetch]');
     if (f) { const row = rowOf(f.dataset.rdFetch); if (row) void startFetch(row); return; }
     const sv = t.closest?.('[data-rd-saved]');
-    if (sv) { if (state.open === sv.dataset.rdSaved) { state.body = hiddenBody(state.open); drawDetail(); } return; }
+    if (sv) { if (state.open === sv.dataset.rdSaved) { state.body = state.body ? '' : hiddenBody(state.open); drawDetail(); detailBox?.querySelector('[data-rd-saved]')?.focus({preventScroll: true}); } return; }
     const re = t.closest?.('[data-rd-reopen]');
     if (re) { void openItem(re.dataset.rdReopen); return; }
     if (t.closest?.('[data-rd-edit-cancel]')) { if (!state.editBusy) { state.editing = null; state.editNote = ''; void editBack.off(); drawDetail(); } return; }

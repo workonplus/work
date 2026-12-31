@@ -122,6 +122,13 @@ export function pastedBody(text, nowIso = new Date().toISOString()) {
   const body = bodyText([{t: 'p', text: String(text ?? '')}]);
   return body ? {body, body_state: 'ok', body_at: nowIso} : null;
 }
+// 새로 받은 원문(patch)이 저장된 것(was: 본문까지 읽은 서버 줄)보다 나은가 — 나을 때만 바꾼다.
+// 전문(ok)이거나, 저장된 본문이 없거나, 둘 다 앞부분(paywall·lead)인데 새 글자가 더 많을 때.
+export function betterBody(was, patch) {
+  if (patch?.body && patch.body_state === 'ok') return true;
+  if (!was?.body) return true;
+  return !!patch?.body && was.body_state !== 'ok' && [...patch.body].length > [...was.body].length;
+}
 const FAIL_STATE = {robots: 'robots', bot_check: 'bot_check', paywall: 'paywall', too_big: 'too_big', blocked: 'blocked', redirect: 'blocked', login_page: 'login'};
 export function bodyPatch(result, nowIso = new Date().toISOString()) {
   const outcome = resultOutcome(result);

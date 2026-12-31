@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {pageWall, savedWall, blocksWall, headerWall, isWallTitle, seenBody} from '../app/bot-wall.mjs';
-import {seenRow, lineOf, stateLine, canRetry, bodyPatch, keepOwn, copyPatch, titleFixes} from '../app/reading-model.mjs';
+import {seenRow, lineOf, stateLine, canRetry, bodyPatch, keepOwn, copyPatch, titleFixes, betterBody} from '../app/reading-model.mjs';
 import {resultOutcome} from '../app/note-import-model.mjs';
 import {bodyView, canRefetch, BODY_REASONS} from '../app/now-model.mjs';
 import {itemView} from '../app/news-clipping-model.mjs';
@@ -92,4 +92,16 @@ test('읽을 거리: 저장된 안내 본문은 못 읽은 글(까닭 + 다시 �
   assert.doesNotMatch(v.title + v.origTitle, /not a bot|봇이 아닌지/);
   const p = postView({title: "Making sure you're not a bot!", title_ko: '봇이 아닌지 확인하는 중!', lang: 'en', url: 'https://docs.example.org/posts/spring-schedule-guide'});
   assert.deepEqual([p.title, p.origTitle], ['spring schedule guide', '']);
+});
+
+test('본문 지킴(견주기): 새로 받은 것이 저장된 것보다 나을 때만 바꾼다', () => {
+  const was = (body, body_state) => ({body, body_state}), long = '앞부분 세 문단이다. '.repeat(5);
+  for (const w of [was(null, 'pending'), was(null, 'failed')]) for (const p of [was(null, 'bot_check'), was('소개 한 줄', 'lead'), was('글', 'ok')]) assert.equal(betterBody(w, p), true);
+  for (const s of ['ok', 'paywall', 'lead']) {
+    assert.equal(betterBody(was(long, s), was(null, 'bot_check')), false, s);
+    assert.equal(betterBody(was(long, s), was('소개 한 줄', 'lead')), false, s);
+    assert.equal(betterBody(was(long, s), was(long, 'paywall')), false, s);
+    assert.equal(betterBody(was(long, s), was('새 전문', 'ok')), true, s);
+    assert.equal(betterBody(was(long, s), was(long + '더 있다.', 'paywall')), s !== 'ok', s);
+  }
 });
