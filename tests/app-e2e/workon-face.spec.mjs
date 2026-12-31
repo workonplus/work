@@ -42,7 +42,9 @@ for (const width of [412, 690, 1280]) test(`workonplus.com ${width}: 첫 그림�
   const icons = await page.evaluate(() => [...document.querySelectorAll('link[rel~="icon"],link[rel="apple-touch-icon"],.brand-icon,.head-mark>img,.sidebar-brand>img')].map(el => el.getAttribute('href') || el.getAttribute('src')));
   expect(icons.length).toBeGreaterThan(3); for (const src of icons) expect(src).toMatch(/icons\/workon\/app-icon/);
   for (const [view, opts] of [['basket', {sub: 'note'}], ['calendar'], ['tasks'], ['library'], ['team'], ['profile'], ['profile', {sub: 'backup'}], ['settings'], ['whatsnew'], ['home']]) {
-    await page.evaluate(async ([v, o]) => { await window.KPTUViewLoader.load(v); window.KPTURouter.go(v, o || {}); }, [view, opts]);
+    // 답을 기다리는 약속을 evaluate에 맡기면 브라우저가 그 약속을 치워 드물게 '화면이 새로 열림' 오류로 끝난다(화면은 그대로였다). 시작만 시키고 끝난 표시를 본다.
+    await page.evaluate(([v, o]) => { window.__went = ''; void window.KPTUViewLoader.load(v).then(() => { window.KPTURouter.go(v, o || {}); window.__went = v; }); }, [view, opts]);
+    await expect.poll(() => page.evaluate(() => window.__went)).toBe(view);
     await expect.poll(() => page.evaluate(() => window.KPTURouter.current)).toBe(view);
     expect(await spoken(page), view).not.toMatch(/복둥|bokdoong/);
     if (view === 'settings') await expect(page.locator('#settingsView').getByText('앱 아이콘')).toHaveCount(0);

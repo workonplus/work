@@ -13,7 +13,6 @@ import { openHome } from './helpers/home-entry.mjs';
 import { chooseBasketKind } from './helpers/basket-kind.mjs';
 import { openSavedDoc, READ_ID } from './helpers/doc-view.mjs';
 import { newsServer, openNews } from './helpers/news-server.mjs';
-import { pickNowGroup } from './helpers/now-tabs.mjs';
 
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
 const NOTE = 'd7080000-0000-4000-8000-000000000001', NEWS = 'a7080000-0000-4000-8000-000000000001';
@@ -78,19 +77,10 @@ const SCREENS = [
     };
     await reopen();
     const prose = page.locator('#outsideRoot [data-now-detail] [data-nd-prose]');
-    // 새로 불러오면 폰은 글 보기 자리를 되살린다 — 이미 열렸으면 그대로, 읽을 거리면 첫 기사만 다시 연다.
+    // 새로 불러오면 앱이 보던 글을 스스로 다시 연다(폰·PC 같음). 목록이 먼저 잠깐 보이므로 누르지 않고 글이 뜨기를 기다린다.
     const again = async () => {
       await expect(page.locator('#appView')).toHaveClass(/kptu-ui-ready/, { timeout: 20000 });
-      await expect.poll(async () => (await prose.isVisible()) || (await page.locator('#outsideRoot [data-nc-item]').first().isVisible()) || (await page.locator('#homeView').isVisible())).toBe(true);
-      if (await prose.isVisible()) return;
-      if (!(await page.locator('#outsideView').isVisible())) return reopen();
-      if ((await page.locator('#outsideRoot').getAttribute('data-tab')) !== 'media' && await page.locator('[data-nw-media]:visible').count()) await pickNowGroup(page, 'media');
-      // 목록이 잠깐 보인 뒤에 앱이 보던 글을 되살리면 줄은 가려진다 — 누르기 전마다 글이 열렸는지 다시 본다.
-      await expect(async () => {
-        if (await prose.isVisible()) return;
-        await page.locator('#outsideRoot [data-nc-item]').first().click({ position: { x: 60, y: 12 }, timeout: 1000 });
-        await expect(prose).toBeVisible({ timeout: 5000 });
-      }).toPass({ timeout: 20000 });
+      await expect(prose).toBeVisible();
     };
     return { zone: '#outsideRoot [data-now-detail] [data-nd-prose]', text: '본문 첫 문단', type: 'news', id: NEWS, reopen: again };
   }],
