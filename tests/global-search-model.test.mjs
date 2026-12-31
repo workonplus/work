@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readdirSync, readFileSync} from 'node:fs';
 import {
   parseQuery, errorMessage, highlightParts, snippetAround, filterEvents, filterTasks, cleanServer, buildGroups, chipOptions,
-  countLabel, openTarget, dateLabel, placeLabel, eventRanges, byRecent, GROUPS, CAP, mergeServerGroups
+  countLabel, openTarget, dateLabel, placeLabel, eventRanges, byRecent, GROUPS, CAP, mergeServerGroups,
+  SEARCH_KINDS, TELEGRAM_KIND, serverKindOf
 } from '../app/global-search-model.mjs';
 import {dayOfQuery, dayTitle, dayRows, mergePeople, matchPeople} from '../app/global-search-top-model.mjs';
 
@@ -296,4 +298,32 @@ test('사람 찾기: 주요 인물·주소록을 합치고, 이름이 똑같은 
   assert.deepEqual(matchPeople(list, '가온 누리').map(p => p.id), ['key:k']);
   assert.deepEqual(matchPeople(list, '온누리님').map(p => p.id), ['key:k'], '주소록 별칭으로도');
   assert.deepEqual(matchPeople(list, '회의'), []); assert.deepEqual(matchPeople(list, '누'), []);
+});
+
+test('텔레그램 지난 요약: 맨 아래 묶음, 기본 물음에는 섞지 않고, 줄은 그 방·그날을 연다(요청 5420)', () => {
+  assert.ok(!SEARCH_KINDS.includes(TELEGRAM_KIND), '다른 결과를 묻는 요청은 그대로');
+  assert.equal(serverKindOf(TELEGRAM_KIND), 'telegram');
+  assert.deepEqual([GROUPS.at(-1).key, GROUPS.at(-1).label, GROUPS.at(-1).chip], ['telegram', '텔레그램 요약', false]);
+  const raw = {kind: 'telegram', source: 'telegram', id: 't1', title: '가상 방 · 소식', matched_in: 'body', snippet: '가상 요약', occurred_at: '2026-10-06T00:00:00Z', day: '2026-10-06', summary: '긴 요약', room_key: '-100:7'};
+  const got = cleanServer({groups: [{kind: 'telegram', total: 1, items: [raw]}, {kind: 'call', total: 1, items: [{id: 'c'}]}]});
+  assert.deepEqual([...got.keys()], ['telegram'], '통화는 지금처럼 버린다');
+  const item = got.get('telegram').items[0];
+  assert.equal(item.summary, undefined);
+  assert.deepEqual(openTarget(item), {view: 'telegram', room: '-100:7', day: '2026-10-06', item: 't1'});
+  assert.equal(openTarget({...item, room_key: null}), null);
+  assert.equal(buildGroups(got, {}).at(-1).total, 1);
+  assert.equal(mergeServerGroups([got]).size, 0, '비슷한 말 넓히기(낱말마다 50줄)에는 섞지 않는다');
+});
+
+test('운영 찾기 함수의 마지막 판이 텔레그램 요약을 이름으로 부를 때만, 휴지통(소식·날)을 빼고, 부른 사람 권한으로 찾는다', () => {
+  const dir = new URL('../supabase/migrations/', import.meta.url);
+  const last = readdirSync(dir).filter(f => f.endsWith('.sql')).sort().map(f => readFileSync(new URL(f, dir), 'utf8')).filter(sql => /create or replace function public\.app_search_records\(/.test(sql)).at(-1);
+  const body = last.slice(last.indexOf('create or replace function public.app_search_records('));
+  assert.match(body.slice(0, 400), /security invoker/);
+  assert.match(body, /v_known text\[\] := array\[[^\]]*'telegram'/);
+  assert.doesNotMatch(/v_all text\[\] := array\[([^\]]*)\]/.exec(body)[1], /telegram/);
+  const tgs = body.slice(body.indexOf('  tgs as ('), body.indexOf('  readings as ('));
+  assert.match(tgs, /'telegram' = any \(v_kinds\) and f\.source = 'telegram' and f\.hidden_at is null/);
+  assert.match(tgs, /not exists \(select 1 from public\.app_feed_room_days rd[\s\S]*rd\.hidden_at is not null\)/);
+  assert.match(body, /'room_key', h\.attach ->> 'room'/);
 });

@@ -12,6 +12,10 @@ export const SERVER_KINDS = Object.freeze(['update', 'note', 'document', 'meetin
 // 전체 검색은 기본 8종류에 이것을 더해 이름으로 부른다(물어보기·지금 자세히 재료에는 섞이지 않음).
 export const READING_KIND = 'reading';
 export const SEARCH_KINDS = Object.freeze([...SERVER_KINDS, READING_KIND]);
+// 텔레그램 지난 요약(요청 5420, docs/design/tg-ai-off.md 7절): 서버가 이름으로 부를 때만 찾는 종류. 위 물음에 섞지 않고 따로 묻는다(global-search.js askTelegram) —
+// 다른 결과가 늦어지지 않게. 기능 키('telegram')가 있는 계정만 묻고, 막는 것은 서버(RLS)다. 휴지통에 든 소식·날은 서버가 뺀다.
+export const TELEGRAM_KIND = 'telegram';
+const KNOWN_KINDS = Object.freeze([...SEARCH_KINDS, TELEGRAM_KIND]);
 // 화면 묶음: 서버 종류 + 브라우저가 찾는 할 일(task). 일정(schedule) = 프로젝트 주요 일정(milestone) + Google 일정.
 export const GROUPS = Object.freeze([
   {key: 'update', label: '잊지 말기', icon: 'update', chip: true},
@@ -23,12 +27,14 @@ export const GROUPS = Object.freeze([
   {key: 'schedule', label: '일정', icon: 'schedule', chip: true},
   // 칩 없이 '전체'에만(프로젝트·담당조직은 요청 칩에 없다).
   {key: 'project', label: word('사업영역'), icon: 'project', chip: false},
-  {key: 'organization', label: word('담당조직'), icon: 'organization', chip: false}
+  {key: 'organization', label: word('담당조직'), icon: 'organization', chip: false},
+  // 늦게 와도 위 줄을 밀지 않게 맨 아래.
+  {key: TELEGRAM_KIND, label: '텔레그램 요약', icon: 'telegram', chip: false}
 ]);
 export const GROUP_KEYS = Object.freeze(GROUPS.map(g => g.key));
 export const groupOf = key => GROUPS.find(g => g.key === key) || null;
 // 화면 묶음 → 서버에 묻는 종류(없으면 브라우저만).
-export const serverKindOf = key => key === 'schedule' ? 'milestone' : SEARCH_KINDS.includes(key) ? key : null;
+export const serverKindOf = key => key === 'schedule' ? 'milestone' : KNOWN_KINDS.includes(key) ? key : null;
 export const groupKeyOfServer = kind => kind === 'milestone' ? 'schedule' : kind;
 
 // 낱말 나누기. 서버와 같은 규칙: 공백으로 나눔, 같은 낱말 한 번(대소문자 무시), 1~6개, 낱말 2~100자, 전체 200자, 제어문자 불가.
@@ -200,13 +206,14 @@ function cleanItem(raw) {
     snippet: tidySnippet(s(raw.snippet)), occurred_at: s(raw.occurred_at), day: s(raw.day),
     state: ['held', 'done', 'cancelled'].includes(raw.state) ? raw.state : null,
     project_id: s(raw.project_id), project_name: s(raw.project_name),
-    organization_id: s(raw.organization_id), organization_name: s(raw.organization_name)
+    organization_id: s(raw.organization_id), organization_name: s(raw.organization_name),
+    ...(raw.room_key ? {room_key: String(raw.room_key)} : {}) // 텔레그램 줄만: 그 방·그날을 여는 데 쓴다
   };
 }
 export function cleanServer(data) {
   const groups = new Map();
   for (const g of Array.isArray(data?.groups) ? data.groups : []) {
-    if (!SEARCH_KINDS.includes(g?.kind)) continue;
+    if (!KNOWN_KINDS.includes(g?.kind)) continue;
     groups.set(g.kind, {
       kind: g.kind, total: Math.max(0, Number(g.total) || 0), capped: g.capped === true, offset: Math.max(0, Number(g.offset) || 0),
       items: (Array.isArray(g.items) ? g.items : []).map(cleanItem).filter(Boolean)
@@ -287,6 +294,7 @@ export function openTarget(item) {
     // S71-15 SEARCH-결과원문으로: 조직 기록·타임라인 한 줄은 그 조직의 그 기록으로(조직만 열지 않는다).
     case 'org_update': return item.organization_id ? {view: 'team', id: item.organization_id, record: {kind: 'update', id: item.id}} : null;
     case 'org_timeline': return item.organization_id ? {view: 'team', id: item.organization_id, record: {kind: 'timeline', id: item.id}} : null;
+    case 'telegram': return item.room_key && item.day ? {view: 'telegram', room: item.room_key, day: item.day, item: item.id} : null;
     case 'google_task': return {view: 'tasks', id: item.id};
     case 'google_event': return {view: 'calendar', id: item.id, calendarId: item.calendar_id};
     default: return null;

@@ -17,7 +17,7 @@ const squash=s=>String(s).replace(/\s+/g,'');
 // 서버 흉내: 낱말마다 띄어쓰기를 빼고 '야간총회'에 들어 있으면 조직 기록 두 줄(기록·타임라인)을 돌려준다.
 async function routeServer(page,calls,{ai=null}={}){
   await page.route(SB+'/rest/v1/rpc/app_search_records',r=>{
-    const b=r.request().postDataJSON();calls.push(b);
+    const b=r.request().postDataJSON();if(b.p_kind!=='telegram')calls.push(b); // 텔레그램 요약 물음은 global-search-telegram.spec.mjs가 본다
     const words=String(b.p_query).split(/\s+/).filter(Boolean);
     const hit=words.every(w=>'가상야간총회준비기록'.includes(squash(w)));
     const kinds=b.p_kind?[b.p_kind]:KINDS;
