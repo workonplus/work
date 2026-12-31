@@ -263,6 +263,7 @@ function looksOf(node, out = new Map()) {
   if (a.style && a.style !== DEFAULT_BODY) add('본문 크기');
   if (a.gtask) add('구글 할 일 연결');
   if (a.colspan > 1 || a.rowspan > 1) add('합친 칸');
+  if (a.shade) add('칸 음영');
   if (isCell(node) && (node.content || []).some((c) => !isText(c))) add('표 칸 안의 목록·사진');
   for (const c of node.content || []) looksOf(c, out);
   return out;

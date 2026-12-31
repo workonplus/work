@@ -248,7 +248,7 @@ for (const [label, viewport, touch] of [['PC 1280', {width: 1280, height: 800}, 
         await page.mouse.move(r.left + 1, y);
         await expect(wrap).toHaveClass(/is-edge/);
         expect(await wrap.locator('td').first().evaluate(el => getComputedStyle(el).cursor)).toBe('pointer');
-        expect(await tbl.evaluate(el => getComputedStyle(el).outlineStyle)).toBe('solid');
+        expect(await tbl.evaluate(el => getComputedStyle(el, '::after').borderTopStyle)).toBe('solid');
         await page.mouse.move(r.left + 40, y);
         await expect(wrap).not.toHaveClass(/is-edge/);
         await page.mouse.move(r.left + r.width / 2, r.top + 1);
