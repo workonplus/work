@@ -106,6 +106,12 @@ test('마이크를 막으면 한 줄로 알리고 처음 화면에 남는다', a
   await expect(notice(page)).toContainText('마이크를 허용해야'); await expect(st(page).locator('[data-st-go]')).toBeVisible();
 });
 
+test('브라우저가 마이크를 열다 그만둬도(AbortError) 허용하라고 알린다', async ({ page }) => {
+  await open(page, PHONE, {}, '?view=study&st=speak');
+  await page.evaluate(() => { navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('stopped', 'AbortError'); }; });
+  await st(page).locator('[data-st-go]').click(); await expect(notice(page)).toContainText('마이크를 허용해야');
+});
+
 test('AI가 답하지 못하면 다시 할 단추가 있고, 직접 적어도 채점할 수 있다', async ({ page }) => {
   const { s } = await open(page, PHONE, { mic: { fast: 40 }, ai: { study_hear: () => ({ code: 'upstream' }) } }, '?view=study&st=speak');
   await st(page).locator('[data-st-kind="op"]').click();
@@ -150,7 +156,7 @@ test.describe('폰 앱', () => {
     await st(page).locator('[data-st-go]').click(); await expect(st(page).locator('.st-phase')).toHaveText('준비');
     await page.evaluate(() => window.__app('mic:away'));
     expect(await stops(page)).toBeGreaterThan(0); expect(await toApp(page)).toContain('mic:done');
-    await expect(st(page).locator('[data-st-go]')).toBeVisible(); await expect(notice(page)).toContainText('마이크를 껐어요');
+    await expect(st(page).locator('[data-st-go]')).toBeVisible(); await expect(notice(page)).toContainText('마이크가 꺼져서 멈췄어요');
     expect(s.asks).toEqual([]); expect(errors).toEqual([]);
   });
 
@@ -163,6 +169,26 @@ test.describe('폰 앱', () => {
     await expect(st(page).locator('.st-one textarea')).toHaveCount(1); await expect(st(page).locator('.st-one textarea')).toHaveValue(/sample answer/);
     await page.evaluate(() => { window.__hidden = false; document.dispatchEvent(new Event('visibilitychange')); });
     await expect(notice(page)).toContainText('마이크를 껐어요'); expect(errors).toEqual([]);
+  });
+
+  // 그 번호가 나오는 순간 앱이 마이크를 가져간다(보는 사이 다음 문제로 넘어가지 않게 화면 안에서 한 번에).
+  const cutAt = (page, no) => page.waitForFunction(no => { const on = document.querySelector('#studyView .st-run-head')?.textContent.startsWith(`${no}번`); if (on) window.__app('mic:away'); return on; }, no);
+  test('통화·말로 남기기가 가져가면 까닭을 말하고, 끊긴 문제부터 이어서 끝까지 한다', async ({ page }) => {
+    await fakeShell(page, 'busy'); const { s, errors } = await open(page, PHONE, { mic: { fast: 40 } }, SPEAK), rest = st(page).locator('[data-st-rest]'), fields = st(page).locator('.st-one textarea');
+    await st(page).locator('[data-st-go]').click(); await cutAt(page, 7);
+    await expect(notice(page)).toContainText('통화나 말로 남기기가 마이크를 써서 멈췄어요'); await expect(fields).toHaveValue(/sample answer/);
+    await expect(st(page)).toContainText('7번에서 멈췄어요'); await expect(rest).toHaveText('남은 2문제 이어서 하기'); expect(await overflow(page)).toBeLessThanOrEqual(1);
+    await fields.fill('My own fixed words.'); await rest.click(); await expect(st(page).locator('.st-run-head')).toContainText('7번');
+    await expect(fields).toHaveCount(3, { timeout: 15000 }); await expect(rest).toHaveCount(0); await expect(fields.nth(2)).toHaveValue(/sample answer/); await expect(fields.nth(0)).toHaveValue('My own fixed words.');
+    expect(s.asks.map(a => a.clips.length)).toEqual([1, 2]); await expect.poll(() => s.rows.filter(r => r.topic === 'speaking').length).toBe(3); expect(errors).toEqual([]);
+  });
+
+  test('전체 모의가 끊겨도 남은 문제를 이어서 하고, 이어서 하는 중에도 나갈 때 묻는다', async ({ page }) => {
+    await fakeShell(page); const { errors } = await open(page, PHONE, { mic: { fast: 40 } }, SPEAK);
+    await st(page).locator('[data-st-mock]').click(); await cutAt(page, 3);
+    await expect(st(page).locator('.st-one textarea')).toHaveCount(2); await expect(st(page)).toContainText('3번에서 멈췄어요');
+    await st(page).locator('[data-st-rest]').click(); await expect(st(page).locator('.st-run-head')).toContainText('3번');
+    await st(page).locator('[data-st-quit]').click(); await expect(page.locator('.kptu-ask:visible')).toContainText('모의를 그만할까요?'); expect(errors).toEqual([]);
   });
 
   test('다시 묻지 않게 거절했으면 폰 설정으로 가는 단추가 있다', async ({ page }) => {

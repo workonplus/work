@@ -191,6 +191,22 @@ test('말하기 전체 모의: [받아쓰기 다시]는 못 받아쓴 답만 보
   await field(page, 9).fill('I typed this answer.'); await quitRun(page); await expect(go(page)).toBeVisible(); await expect(ask(page)).toHaveCount(0); await expect.poll(() => kept(s)).toBe(11); expect(errors).toEqual([]);
 });
 
+const redo = page => st(page).getByRole('button', { name: '같은 문제 다시' }).click(), opens = page => page.evaluate(() => window.__micOpens);
+test('말하기 전체 모의: 못 받아쓴 답이 있으면 [같은 문제 다시]도 묻고, 머물거나 마이크를 못 열면 답이 그대로', async ({ page }) => {
+  const { errors } = await open(page, PHONE, partly({ now: [2] }), SPEAK); await startSpeak(page); await toResult(page); await expect(st(page)).toContainText('1개는 받아쓰지 못했어요');
+  await redo(page); await expect(ask(page)).toContainText('다시 시작할까요?'); await ask(page).getByRole('button', { name: '머물기' }).click(); await expect(ask(page)).toHaveCount(0); await expect(field(page, 1)).toHaveValue(heard(1)); expect(await opens(page)).toBe(1);
+  await page.evaluate(() => { const m = navigator.mediaDevices; window.__realMic = m.getUserMedia; m.getUserMedia = async () => { throw new DOMException('denied', 'NotAllowedError'); }; });
+  await redo(page); await ask(page).getByRole('button', { name: '다시 하기' }).click(); await expect(page.locator('.kptu-notice:visible').last()).toContainText('마이크를 허용해야');
+  await expect(field(page, 1)).toHaveValue(heard(1)); await quitRun(page); await stay(page); // 화면이 살아 있고 여전히 묻는다
+  await page.evaluate(() => { navigator.mediaDevices.getUserMedia = window.__realMic; });
+  await redo(page); await ask(page).getByRole('button', { name: '다시 하기' }).click(); await expect(st(page).locator('.st-run-head')).toContainText('1번'); expect(await opens(page)).toBe(2); expect(errors).toEqual([]);
+});
+
+test('말하기 전체 모의: 답이 모두 저장됐으면 [같은 문제 다시]는 묻지 않는다', async ({ page }) => {
+  await open(page, PHONE, {}, SPEAK); await startSpeak(page); await toResult(page); await expect(field(page, 11)).toHaveValue(heard(11));
+  await redo(page); await expect(st(page).locator('.st-run-head')).toContainText('1번'); await expect(ask(page)).toHaveCount(0);
+});
+
 test('채점 뒤 틀린 문제 줄에는 물음이 한 줄로 보이고, 펼치면 정답과 해설', async ({ page }) => {
   await open(page, [344, 860]); await st(page).locator('[data-st-mock="3"]').click(); await answerMock(page, 0, 29, 30); await next(page).click();
   const row = st(page).locator('details').first(), sum = row.locator('summary');
