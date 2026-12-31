@@ -37,6 +37,7 @@
 .st-relic figcaption{ margin-top:6px; font-size:var(--ds-text-read); line-height:1.6; }
 .st-relic figcaption b{ margin-right:6px; }
 .st-relic-by{ display:block; margin-top:2px; font-size:var(--ds-text-meta); color:var(--kptu-muted); }
+.st-relic-by a{ color:inherit; text-decoration:underline; }
 .st-kv{ margin:0; }
 .st-kv > div{ display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); gap:12px; padding:7px 0; font-size:var(--ds-text-read); border-bottom:var(--ds-line-width) solid var(--kptu-border); }
 .st-kv.is-year > div{ grid-template-columns:6.5em minmax(0,1fr); }

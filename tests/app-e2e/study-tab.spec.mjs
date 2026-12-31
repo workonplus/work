@@ -58,6 +58,9 @@ for (const [label, ...size] of SIZES) test.describe(label, () => {
     await st(page).locator('[data-st-go]').click();
     const relics = st(page).locator('.st-story .st-relic'); await expect(relics).toHaveCount(8);
     await expect(relics.first()).toContainText('주먹도끼');
+    // 이용 조건 표시: 만든 이·원본·조건문 링크·고친 것
+    const by = relics.nth(6).locator('.st-relic-by'); await expect(by).toHaveText('사진: Dorosy2002 · 원본 · CC BY-SA 3.0 · 자르고 줄이고 눕힘, 이 사진도 같은 조건');
+    await expect(by.getByRole('link', { name: '원본' })).toHaveAttribute('href', /^https:\/\/commons\.wikimedia\.org\/wiki\/File:/); await expect(by.getByRole('link', { name: 'CC BY-SA 3.0' })).toHaveAttribute('href', /creativecommons\.org\/licenses\/by-sa\/3\.0/);
     // 사진이 늦게 와도 자리가 밀리지 않는다: 칸 높이가 사진과 상관없이 정해져 있다.
     const img = relics.nth(6).locator('img'), box = await img.boundingBox(); expect(Math.round(box.width / box.height * 10)).toBe(15);
     await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.st-story .st-relic img')].every(i => i.complete && i.naturalWidth > 0))).toBe(true);

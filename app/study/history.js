@@ -15,7 +15,10 @@ const relic = id => RELICS[id.slice(1)], photosOf = i => (STORIES[i] || []).flat
 const known = id => (id[0] === 'q' ? Q.has(Number(id.slice(1))) : id[0] === 'p' ? !!relic(id) : !!cardOf(id).pair);
 const storyText = i => (STORIES[i] ? STORIES[i].flatMap(([h, ps]) => [h, ...ps]) : LESSONS[i].s).join('\n');
 // 사진 칸은 크기를 미리 잡아 늦게 와도 글이 밀리지 않는다. 문제에서는 이름을 보이지 않는다(답이라서).
-const photo = (r, asked) => el('figure', {class: 'st-relic'}, el('img', {src: r.src, alt: asked ? '문제 사진' : r.t}), !asked && el('figcaption', {}, el('b', {textContent: r.t}), el('span', {textContent: r.look})), el('span', {class: 'st-relic-by', textContent: `사진: ${r.by}`}));
+const out = (text, href) => (href ? el('a', {href, target: '_blank', rel: 'noopener noreferrer', textContent: text}) : text);
+// 이용 조건이 바라는 표시: 만든 이·기관, 원본, 조건, 고친 것. 한 줄 회색 글로 문제에서도 보인다.
+const relicBy = b => el('span', {class: 'st-relic-by'}, '사진: ', out(b.who, b.site), ' · ', out('원본', b.page), ' · ', out(b.terms, b.termsUrl), ` · ${b.edit}`);
+const photo = (r, asked) => el('figure', {class: 'st-relic'}, el('img', {src: r.src, alt: asked ? '문제 사진' : r.t}), !asked && el('figcaption', {}, el('b', {textContent: r.t}), el('span', {textContent: r.look})), relicBy(r.by));
 const story = i => el('div', {class: 'st-story'}, STORIES[i] ? STORIES[i].map(([h, ps, pics = []]) => [el('h4', {textContent: h}), ps.map(t => el('p', {textContent: t})), pics.map(n => photo(RELICS[n]))]) : LESSONS[i].s.map(t => el('p', {textContent: t})));
 const source = q => el('div', {class: 'st-src', textContent: q[1].replace(/\*\*/g, '')});
 

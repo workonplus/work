@@ -26,7 +26,11 @@ test('유물 사진: 파일·출처·보기가 갖춰져 있고, 모두 이야�
   const doc = readFileSync(new URL('../docs/design/study-tab.md', import.meta.url), 'utf8');
   for (const [name, r] of Object.entries(RELICS)) {
     assert.ok(existsSync(new URL(r.src)), name); assert.ok(statSync(new URL(r.src)).size < 200_000, name);
-    assert.ok(r.t && r.look && r.by, name); assert.match(doc, new RegExp(`\\| ${name} \\|`));
+    // 화면의 출처와 문서 표가 같다: 만든 이·원본 주소·조건문 주소·고친 것
+    const b = r.by, row = doc.split('\n').find(l => l.startsWith(`| ${name} |`)) || ''; assert.ok(r.t && r.look && b.who && b.edit, name);
+    assert.match(b.page, /^https:\/\/commons\.wikimedia\.org\/wiki\/File:[^ ]+\.jpg$/, name); assert.ok(b.termsUrl.startsWith('https://') || b.terms === '저작권 끝남', name);
+    if (b.terms.startsWith('공공누리')) assert.ok(b.site.startsWith('https://') && b.who.endsWith('박물관'), name);
+    for (const x of [b.who, b.page, b.terms, b.termsUrl, b.edit]) assert.ok(row.includes(x), `${name} 문서: ${x}`);
     assert.equal(new Set([r.answer, ...r.others]).size, 4, name); assert.ok(!r.ask.includes(r.answer), name);
   }
 });
