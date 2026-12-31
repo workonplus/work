@@ -397,9 +397,11 @@ test('News에서 온 앞부분만 줄: ⋯ [원문 다시 가져오기] → 원�
   expect(s.bodyReads).toContain(ART1);
   expect(s.patches.find(x => x.id === N1 && 'body_state' in x.body).body).toMatchObject({ body_state: 'ok' });
   await refetch(N2);
-  await expect.poll(() => s.patches.filter(x => x.id === N2 && 'body_state' in x.body).length).toBe(1);
-  expect(s.imports.map(x => x.url)).toEqual(['https://example.net/news/1', 'https://example.net/news/2']);
-  expect(s.patches.find(x => x.id === N2 && 'body_state' in x.body).body).toMatchObject({ body: 'News 리드 문단.', body_state: 'paywall' });
+  await expect.poll(() => s.imports.map(x => x.url)).toEqual(['https://example.net/news/1', 'https://example.net/news/2']);
+  await expect(list(page)).not.toContainText('원문을 가져오는 중');
+  // 저장된 앞부분보다 나은 것을 받지 못했으면 다시 쓰지 않고 그대로 둔다(본문 지킴).
+  expect(s.patches.filter(x => x.id === N2 && 'body_state' in x.body)).toEqual([]);
+  expect(s.rows.find(x => x.id === N2)).toMatchObject({ body: 'News 리드 문단.', body_state: 'paywall' });
 });
 
 test('글 보기 [원문 다시 가져오기] 폰 폭: 단추가 줄 안에 보이고 누르면 본문, 가로 넘침 없음', async ({ page }) => {
