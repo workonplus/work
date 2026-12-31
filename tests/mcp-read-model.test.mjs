@@ -107,17 +107,17 @@ test('화면 파일 경계: 설정 칸은 enabled·revoked_before·영역 칸(ar
   assert.match(read('app/settings-view.js'), /import\('\.\/mcp-read-settings\.js'\)\.then\(m=>m\.mountMcpReadSettings/);
 });
 
-test('3판 영역: 여섯 칸(텔레그램 수집함은 기능 telegram 계정에만 그림), 가족 방만 기본 꺼짐, 칸이 없으면 기본값, 기록 도구 이름', () => {
-  // 여섯 영역(봇 설정과 함께 쓰는 목록)은 그대로, Claude 연결 칸만 일곱째 '저장한 글'(늦게 생기는 칸)을 더 본다.
+test('3판 영역: 봇 설정 여섯 칸(텔레그램 수집함은 기능 telegram 계정에만)·AI 연결은 텔레그램 수집함 없이 여섯 칸, 가족 방만 기본 꺼짐, 칸이 없으면 기본값, 기록 도구 이름', () => {
+  // 여섯 영역(봇 설정과 함께 쓰는 목록)은 그대로, AI 연결 칸은 텔레그램 수집함을 빼고 '저장한 글'(늦게 생기는 칸)을 더 본다.
   assert.deepEqual(M.AREAS.map(a => a.key), ['diary', 'calls', 'recordings', 'basket', 'family', 'telegram']);
   assert.deepEqual(M.AREA_COLUMNS, ['area_diary', 'area_calls', 'area_recordings', 'area_basket', 'area_family', 'area_telegram']);
-  assert.deepEqual(M.READ_AREAS.map(a => a.key), ['diary', 'calls', 'recordings', 'basket', 'family', 'telegram', 'reading']);
-  assert.deepEqual(M.READ_AREA_COLUMNS, [...M.AREA_COLUMNS, 'area_reading']);
+  assert.deepEqual(M.READ_AREAS.map(a => a.key), ['diary', 'calls', 'recordings', 'basket', 'family', 'reading']); // 텔레그램 수집함 스위치는 내렸다(요청 #5420)
+  assert.deepEqual(M.READ_AREA_COLUMNS, [...M.AREA_COLUMNS.filter(c => c !== 'area_telegram'), 'area_reading']);
   assert.deepEqual(M.shownAreas(['telegram']).map(a => a.key), ['diary', 'calls', 'recordings', 'basket', 'family', 'telegram']); // 봇 설정: 칸 정보 없이 부름 — 저장한 글 줄 없음
-  assert.deepEqual(M.settingsState([{workspace_id: 'w', enabled: false}]).areas, {diary: true, calls: true, recordings: true, basket: true, family: false, telegram: true, reading: true});
+  assert.deepEqual(M.settingsState([{workspace_id: 'w', enabled: false}]).areas, {diary: true, calls: true, recordings: true, basket: true, family: false, reading: true});
   assert.deepEqual(M.settingsState([{workspace_id: 'w', enabled: true, area_diary: false, area_family: true, area_telegram: false}]).areas,
-    {diary: false, calls: true, recordings: true, basket: true, family: true, telegram: false, reading: true});
-  // TG-수집함찾기 ⑥(요청 #3657): 텔레그램 수집함 줄은 기능 telegram이 있을 때만(없으면 다섯 줄 그대로).
+    {diary: false, calls: true, recordings: true, basket: true, family: true, reading: true});
+  // TG-수집함찾기 ⑥(요청 #3657): 봇 설정의 텔레그램 수집함 줄은 기능 telegram이 있을 때만(없으면 다섯 줄 그대로).
   assert.deepEqual(M.shownAreas([]).map(a => a.key), ['diary', 'calls', 'recordings', 'basket', 'family']);
   assert.deepEqual(M.shownAreas(['calls', 'mcp_write']).map(a => a.key), ['diary', 'calls', 'recordings', 'basket', 'family']);
   assert.deepEqual(M.shownAreas(['telegram']).map(a => a.key), ['diary', 'calls', 'recordings', 'basket', 'family', 'telegram']);
@@ -128,8 +128,8 @@ test('3판 영역: 여섯 칸(텔레그램 수집함은 기능 telegram 계정�
   assert.equal(withCol.has.reading, true);
   assert.equal(noCol.has.reading, false);
   assert.deepEqual(M.shownAreas([], withCol.has).map(a => a.key), ['diary', 'calls', 'recordings', 'basket', 'family', 'reading']);
-  assert.deepEqual(M.shownAreas(['telegram'], withCol.has).map(a => a.key), ['diary', 'calls', 'recordings', 'basket', 'family', 'telegram', 'reading']);
-  assert.deepEqual(M.shownAreas(['telegram'], noCol.has).map(a => a.key), ['diary', 'calls', 'recordings', 'basket', 'family', 'telegram']);
+  assert.deepEqual(M.shownAreas(['telegram'], withCol.has).map(a => a.key), ['diary', 'calls', 'recordings', 'basket', 'family', 'reading']);
+  assert.deepEqual(M.shownAreas(['telegram'], noCol.has).map(a => a.key), ['diary', 'calls', 'recordings', 'basket', 'family']);
   assert.equal(M.toolLabel('reading_list'), '저장한 글 목록');
   assert.equal(M.toolLabel('reading_get'), '저장한 글 한 건');
   assert.equal(M.toolLabel('web2_bargaining_cases'), '교섭 건 찾기');

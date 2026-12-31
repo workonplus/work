@@ -4,7 +4,7 @@
 **사람이 나에게 한 약속('기다리는 것')은 계속 뽑는다.** 사용자가 AI와 이야기하는 방은 여기서 뺀다(12-30 결정: 없애라고 한 것은 요약뿐이다).
 화면까지 지웠던 첫 안(PR #5425)은 쓰지 않는다.
 
-> **2026-12-31 사용자 결정: 대화 사본을 앱 DB에 두지 않는다(원본은 드라이브). 그래서 [텔레그램 소식] 메뉴와 새 날 원문 화면을 없앴다 — 지금 기준은 7절이다.** 1·2절의 약속 뽑기는 그대로이고, 3·4절의 새 날 화면과 수집함 읽기, 6절의 그 부분은 당시 기록이다.
+> **2026-12-31 사용자 결정: 대화 사본을 앱 DB에 두지 않는다(원본은 드라이브). 그래서 [텔레그램 소식] 메뉴와 새 날 원문 화면을 없앴다 — 지금 기준은 7절이다.** 1·2절의 약속 뽑기는 그대로이고, 3·4절의 새 날 화면과 수집함 읽기, 6절의 그 부분은 당시 기록이다. 2절에 나오는 원문 보기도 같다.
 
 이 문서가 지금 기준이다. `call-telegram-feed.md`·`tg-room-day-group.md`의 AI 정리 부분은 당시 기록으로 남긴다.
 
@@ -16,7 +16,7 @@
 | 나한테 온 요청 알아보기 | **끔** | 이미 후보로 넣지 않고 개수만 세던 것이라 함께 지움(`replied.ts` 포함) |
 | 약속 뽑기 | 남김 | 상대가 나에게 한 약속 → '기다리는 것', 상대가 해 줌 → 저절로 닫힘, 교섭 날짜 후보. 묶음당 AI 한 번(2절) |
 | `?action=telegram` 입구 | 남김 | 약속 뽑기 전에 ① 보낸 사람 이름표 ② 방 이름·종류·아이디(글 없음) ③ 뉴스방의 기사 주소를 먼저 저장한다. 앱 스크립트는 고치지 않아도 돈다 |
-| 수집함(`?action=archive`)과 찾기(`tg_search`·`tg_get`) | 남김 | 소식 표를 읽지 않는다 |
+| 수집함(`?action=archive`)과 찾기(`tg_search`·`tg_get`) | 닫음(2026-12-31, 7절) | 대화 사본을 앱 DB에 두지 않는다 |
 | 통화 저장·상대 이름 보조 | 남김 | 이름표를 읽는다(①이 계속 채움) |
 | 가족 방 '잊지 말기' 제안 | 남김 | `?action=family_tg` |
 | 개인 봇·보내기·주소록 | 남김 | 소식 표를 읽지 않는다 |
@@ -127,16 +127,41 @@
 메뉴를 없앨 때 '찾기에서 연다'고 안내했지만 전체 찾기는 텔레그램을 묻지도 그리지도 않았다. 찾기는 방 안 찾기뿐이었고 그것도 함께 없어졌다.
 전체 찾기 맨 아래에 **텔레그램 요약** 묶음을 넣었다. 서버 함수 `app_search_records`가 전부터 이 종류를 알고 있어 DB는 바꾸지 않았다. 자세한 것은 `global-search.md` 10절.
 
-### 앱이 더 부르지 않는 서버 길 (이번에는 바꾸지 않음)
+### 앱이 더 부르지 않는 서버 길 (정리함, DB `20270202000000_tg_unused_fns_close`)
 
-| 서버 길 | 상태 |
+부르는 곳은 앱·Edge Function·봇·앱 스크립트·Worker·폰 앱·PC 앱·scripts·workflow·다른 DB 함수·트리거·예약까지 저장소에서 다시 찾았다. **표와 저장된 행은 하나도 지우지 않았다.**
+
+| 서버 길 | 한 일 |
 | --- | --- |
-| `collector-feed?action=archive`, 표 `app_tg_archive_messages`·`app_tg_archive_files` | 화면에서 읽는 곳 없음. 앱 스크립트가 보내지 않게 하고 입구를 닫는 일이 남음 |
-| DB 함수 `app_tg_archive_day_lines` | 부르는 곳 없음 |
-| Claude 연결 도구 `tg_search`·`tg_get`과 AI 연결 장의 '텔레그램 수집함' 스위치 | 사본만 찾으므로 늘 빈 답. 도구와 스위치를 함께 내릴 것 |
-| `app_news_room_posts`·`app_reading_body`의 뉴스방 글 부분 | `posts` 방이 없어지면 부르는 일이 없음 |
-| `app_feed_room_set`·`_pin`·`_day_set`·`_day_seen`, `app_feed_set_state`, `app_feed_folder_create`·`_rename`·`_delete` | 목록과 함께 화면에서 부르는 곳이 없어짐 |
-| `view_prefs.tg_view`, 칸 폭 `split_ratio.telegram` | 저장된 값은 남고 읽는 화면이 없음 |
+| `collector-feed?action=archive` | **닫음.** 열쇠 확인은 전과 같이 맨 앞이고, 통과하면 몸통을 읽지 않고 410 `ARCHIVE_CLOSED`. 저장 코드(`archive.ts`)와 저장소 앱 스크립트의 보내기(`tgArchive_*`)도 지웠다 |
+| 표 `app_tg_archive_messages`·`app_tg_archive_files` | **남김.** 새로 넣는 곳은 없다. 방 이름 저장·뉴스방·AI 방 함수와 보관 본문 채우기가 아직 읽는다 |
+| `app_tg_archive_day_lines` | 부르는 곳 없음 → 실행권 거둠 |
+| AI 연결 도구 `tg_search`·`tg_get`, AI 연결 장의 '텔레그램 수집함' 스위치 | **내림**(Claude와 다른 AI 모두). 옛 이름으로 부르면 `CLOSED`와 드라이브에서 찾으라는 답. 칸 `area_telegram`은 남음 |
+| DB 함수 `app_mcp_tg_get` | 도구를 내려 부르는 곳 없음 → 실행권 거둠 |
+| DB 함수 `app_mcp_tg_search`와 도우미 | **남김: 텔레그램 봇 명령 '텔레 낱말'이 부른다.** 그래서 봇 설정의 '텔레그램 수집함' 줄도 남는다. 사본이 비어 있으면 늘 '없음'이라, 명령을 없앨지는 따로 정한다 |
+| `app_news_room_posts` | **남김: `collector-feed?action=telegram`이 묶음마다 부른다**(그 방이 뉴스방인지도 이 답으로 안다) |
+| `private.app_reading_body`의 뉴스방 글 부분 | **남김: [보관] 함수 `app_reading_keep`·`app_reading_keep_row`가 부른다** |
+| `app_feed_room_set`·`_pin`·`_day_set`·`_day_seen`, `app_feed_set_state`, `app_feed_folder_create`·`_rename`·`_delete` | 부르는 곳 없음 → 실행권 거둠 |
+| `view_prefs.tg_view`, 칸 폭 `split_ratio.telegram` | **남김.** 저장된 값이고 함수가 아니다. 화면 설정 모듈과 DB 검사가 아는 칸 이름이라 따로 지우지 않는다 |
+
+함수를 지우지 않고 실행권만 거둔 까닭: 승인형 DB workflow는 적용 파일의 함수 지우기를 받지 않고, 실행권만 거두면 되돌리기가 권한 한 줄씩이라 정의를 다시 만들 필요가 없다.
+
+적용 차례: 화면(Pages) → Edge `collector-feed` → Edge `mcp-read` → DB(시험 적용 → 적용). `mcp-read`보다 DB가 먼저면 그사이 `tg_get`이 오류로 답한다. `tg-bot`은 배포하지 않아도 전과 같이 돈다.
+되돌리기: Edge는 배포 전 ref로 다시 배포, DB는 짝 rollback(실행권만 다시 줌), 화면은 PR 되돌리기.
+
+사용자의 앱 스크립트가 옛것이어도 해가 없다: 410은 '다시 시도'로 읽혀 그 실행의 보관만 멈추고 약속 뽑기 보내기는 그대로다(매시 한 번씩 헛 호출). 다만 옛 '처음 몰아 넣기' 예약(`tgArchive_backfill`)이 켜져 있으면 끝나지 않고 하루 URL 호출 몫(기본 3,000)까지 헛읽기를 되풀이하니 지운다. 새 스크립트로 바꾸기 **전에** `tgArchive_removeBackfillTrigger`와 `tgArchive_off`를 한 번씩 실행한다 — 먼저 바꾸면 없는 함수를 부르는 예약이 남아 실패 알림이 올 수 있다.
+
+적용 전에 운영에서 볼 것(개수만):
+
+```sql
+select 'archive messages' as item, count(*) from public.app_tg_archive_messages
+union all select 'archive files', count(*) from public.app_tg_archive_files
+union all select 'archive messages, last 2 days', count(*) from public.app_tg_archive_messages where sent_at > now() - interval '2 days'
+union all select 'rooms still in posts mode', count(*) from public.app_feed_rooms where news_mode = 'posts'
+union all select 'tg_search calls, 30 days', count(*) from public.app_mcp_read_log where tool = 'web2_tg_search' and called_at > now() - interval '30 days'
+union all select 'tg_get calls, 30 days', count(*) from public.app_mcp_read_log where tool = 'web2_tg_get' and called_at > now() - interval '30 days'
+union all select 'cron jobs naming a closed function (0)', count(*) from cron.job where command ~ 'app_tg_archive_day_lines|app_mcp_tg_get|app_feed_room_(set|pin|day_set|day_seen)|app_feed_set_state|app_feed_folder_(create|rename|delete)';
+```
 
 남겨야 하는 것: `?action=telegram`(약속 뽑기·이름표·방 이름·기사 링크), `app_feed_room_news_set`·`app_feed_room_ai`, 이름표 함수 넷, `app_feed_room_day_lines`, `app_feed_summary_edit`.
 

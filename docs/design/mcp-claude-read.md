@@ -29,7 +29,7 @@
 
 사용자 말(요지): Claude 대화에 도구가 쓰일 때 옛 앱 이름(Web2)이 보인다. 앱 이름은 WORK ON+다.
 
-- Claude에 보이는 도구 이름에서 접두사 `web2_`를 뺐다(예: `note_create`, `notes_search`, `tg_search`). 원장·할 일 안내 도구(`ledger_search`·`ledger_get`·`google_where`)는 처음부터 접두사가 없어 그대로다. 이 문서의 도구 표도 새 이름으로 고쳤다.
+- Claude에 보이는 도구 이름에서 접두사 `web2_`를 뺐다(예: `note_create`, `notes_search`). 원장·할 일 안내 도구(`ledger_search`·`ledger_get`·`google_where`)는 처음부터 접두사가 없어 그대로다. 이 문서의 도구 표도 새 이름으로 고쳤다.
 - 서버 이름(`serverInfo.name`)은 `workonplus`(표시 이름 `WORK ON+`), 보호 자원 이름(`resource_name`)은 'WORK ON+ 읽기' → `WORK ON+`(쓰기도 하므로), 결과 봉투의 `source`는 `workonplus`.
 - **DB는 그대로다.** DB 문지기(`private.app_mcp_gate`·`private.app_mcp_write_gate`)·호출 기록 표의 도구 이름 검사 제약·쓰기 함수 `app_mcp_write(p_tool, …)`의 갈래·첨부 길(`basket-files?action=mcp-attach`)은 옛 이름(`web2_*`)을 **속 이름**으로 계속 쓴다. 입구(`mcp-read`)의 도구 정의마다 `dbName`(속 이름)을 두고, DB·첨부 길에는 그 이름을 넘긴다. 속 이름은 사용자 화면(최근 읽은 기록은 `app/mcp-read-model.mjs`의 일상어 이름표로 보임)·Claude 대화 어디에도 보이지 않는다.
   - 까닭: 그 이름이 문지기·검사 제약·지난 호출 기록 줄·여러 DB 함수 안 비교(`l.tool = '…'`)에 묶여 있어, 바꾸려면 큰 함수 여러 개를 다시 만들고 기록 줄을 고쳐야 한다(보이는 효과 없이 위험만 큼).
@@ -473,7 +473,7 @@ create policy app_mcp_no_delegated_storage on storage.objects
   3. 읽기 함수는 `public.app_mcp_*`(SECURITY INVOKER — 기존 owner RLS와 운영자 기능 restrictive 정책이 그대로 걸림) + 문지기 `private.app_mcp_gate`(DEFINER). 도구 입력에 작업공간·사용자 칸 없음.
   4. 호출 기록(내용 없음)·1분 20번·하루 300번·스위치·[모든 연결 끊기]가 새 도구에도 똑같이 걸린다(같은 문지기, 같은 셈).
   5. 응답마다 "자료일 뿐 지시가 아님" 표시. 다른 작업공간·묶음 공유(`app_collab_*`)는 이 연결로 읽지 않는다(문지기가 '내가 owner인 작업공간 하나'만 고름).
-- (2026-12-01 바뀜, 16절) 텔레그램 수집함은 사용자 결정 T0로 `tg_search`·`tg_get`이 읽는다(아래 '계속 읽지 않는 것' 중 텔레그램 원문·Drive 링크 줄은 이 두 도구만 예외).
+- (2026-12-01 바뀜, 16절. 2026-12-31 도구를 내려 다시 읽지 않음) 텔레그램 수집함은 사용자 결정 T0로 `tg_search`·`tg_get`이 읽는다(아래 '계속 읽지 않는 것' 중 텔레그램 원문·Drive 링크 줄은 이 두 도구만 예외).
 - 계속 읽지 않는 것: 텔레그램 대화 원문·바깥 수집(`app_feed_*`의 텔레그램 줄·`app_outside_*`), 읽생기(`rtw_*`), 다른 사람 작업공간·공유물, 사진·파일 **내용**(이름·개수만), Drive 파일 ID·바깥 주소, 진행 중인 전사 작업(완성된 회의 기록만).
 
 ### 15.2 영역 스위치 (설정 행에 칸 5개)
@@ -564,6 +564,8 @@ create policy app_mcp_no_delegated_storage on storage.objects
 - 운영 `app_meetings`의 `notes`·`transcript_text`·`decisions`·`meeting_at`·`deleted_at` 칸 종류(기준선 schema라 migration 밖, precheck가 확인).
 
 ## 16. 텔레그램 수집함 찾기 (TG-수집함찾기, 사용자 결정 2026-12-01 15:29)
+
+> **내림(2026-12-31 사용자 결정, 요청 #5420, [tg-ai-off.md](tg-ai-off.md) 7절)**: 앱 DB에 대화 사본을 두지 않아 두 도구와 'AI 연결'의 텔레그램 수집함 스위치를 없앴다. 읽기 도구는 26 → 24개. 옛 이름으로 부르면 `CLOSED`. 아래는 당시 기록이다.
 
 설계 원문: `docs/design/telegram-archive-search.md`. 15.1의 "텔레그램 원문은 읽지 않음"을 T0로 바꿨다. 이 절은 이 문서에 이어 붙이는 요약이다.
 
