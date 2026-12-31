@@ -115,6 +115,24 @@ function readItems(value: unknown, need: Need[]) {
   });
 }
 
+// 음식 이름 → 견줄 낱말: 띄어쓰기·대소문자를 빼고, 끝의 양('2그릇'·'한 줄'·'200g')도 뺀다(양만 고쳐 다시 적은 것이 가장 흔한 두 번 쌓임).
+const foodKey = (name: unknown) => {
+  const all = String(name ?? "").toLowerCase().replace(/\s+/g, "");
+  return all.replace(/\(?(?:\d[\d.,]*|½|반|한|두|세|네)(?:인분|그릇|공기|접시|대접|병|캔|잔|컵|조각|개|알|장|줄|마리|봉지|봉|모|쪽|팩|스푼|kg|g|ml|l)(?:반)?\)?$/, "") || all;
+};
+/** 같은 날·끼니에 있던 기록 가운데 거의 같은 것: 음식 이름(양 빼고)이 많은 쪽의 절반 이상 겹침. */
+// deno-lint-ignore no-explicit-any
+export function nearSame(rows: any, items: { name?: unknown }[]) {
+  const mine = new Set(items.map((it) => foodKey(it.name)));
+  // deno-lint-ignore no-explicit-any
+  return (Array.isArray(rows) ? rows : []).filter((row: any) => {
+    const theirs = new Set((Array.isArray(row?.items) ? row.items : []).map(foodKey));
+    const both = [...mine].filter((key) => theirs.has(key)).length;
+    return UUID.test(String(row?.id || "")) && both > 0 && both * 2 >= Math.max(mine.size, theirs.size);
+    // deno-lint-ignore no-explicit-any
+  }).slice(0, 5).map((row: any) => ({ id: row.id, version: row.version, items: row.items, kcal: row.kcal }));
+}
+
 // deno-lint-ignore no-explicit-any
 export async function addLifeRecord(ctx: LibraryContext, tool: string, args: any): Promise<Response> {
   const { refuse, admin, drive } = ctx;
@@ -215,10 +233,10 @@ export async function addLifeRecord(ctx: LibraryContext, tool: string, args: any
   const target = meal ? { day, slot, ...(habit ? { habit } : {}), ...(args.add_to_full_day === true ? { add_to_full_day: true } : {}) } : { ...(day ? { day } : {}), ...(plant ? { plant } : {}) };
   const ask = () => write(tool, { source, photos: photos.length, size_bytes: size, ...target });
   // deno-lint-ignore no-explicit-any
-  const saved = (row: any, again: boolean) =>
+  const saved = (row: any, again: boolean, already: Record<string, unknown>[] = []) =>
     reply({
       ok: true, saved: true, again, kind: meal ? "meal" : "plant_record", id: row.id, version: row.version, day: row.day, photos: row.photos,
-      ...(meal ? { slot: row.slot, slot_name: SLOTS[row.slot] || null, items: row.items, total: row.total, estimated: row.estimated, habit: row.habit }
+      ...(meal ? { slot: row.slot, slot_name: SLOTS[row.slot] || null, items: row.items, total: row.total, estimated: row.estimated, habit: row.habit, ...(already.length ? { already } : {}) }
         : { plant: row.plant, action: again ? "none" : row.action }),
     });
   const { check, code: refused, status } = await ask();
@@ -297,7 +315,8 @@ export async function addLifeRecord(ctx: LibraryContext, tool: string, args: any
     }
     // 같은 요청이 거의 함께 와서 앞의 것이 먼저 저장됐다: 방금 올린 사진은 어디에도 붙지 않았으므로 지운다.
     if (row.again === true) await discard();
-    return saved(row, row.again === true);
+    // 저장은 했고, 같은 날·끼니에 거의 같은 기록이 이미 있었으면 함께 알린다(막지 않음). DB가 앞 판이면 same_slot이 없어 알리지 않을 뿐이다.
+    return saved(row, row.again === true, meal && row.again !== true ? nearSame(check.same_slot, items) : []);
   } catch (error) {
     if (stage !== "record_save") await discard();
     const e = error instanceof UploadError ? error : new UploadError(500, "internal_error", stage);

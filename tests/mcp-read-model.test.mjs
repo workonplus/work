@@ -165,6 +165,9 @@ test('MCX 열기: 최근 Claude가 수정한 것 — 원장·통화·가족 줄 
   assert.equal(M.writeLabel({kind: 'plant_record', action: 'attach'}), '식물 기록 올림');
   assert.equal(M.isExtRow({kind: 'habit', action: 'attach'}), true);
   assert.equal(M.isExtRow({kind: 'habit', action: 'set'}), false);
+  // AI 연결이 고치거나 지운 식사(18절)는 종류가 meal이라 봇의 습관 고침(habit·edit)과 섞이지 않는다.
+  assert.deepEqual(['edit', 'trash'].map(action => [M.writeLabel({kind: 'meal', action}), M.isExtRow({kind: 'meal', action}), M.writeChars({kind: 'meal', action})]), [['식사 기록 수정', true, ''], ['식사 기록 휴지통으로', true, '']]);
+  assert.equal(M.isExtRow({kind: 'habit', action: 'edit'}), false);
   assert.equal(M.writeChars({kind: 'habit', action: 'attach', files: photos}), '사진 2장 · 2 KB');
   assert.equal(M.writeChars({kind: 'habit', action: 'attach', files: []}), '사진 없음');
   assert.equal(M.writeChars({kind: 'plant_record', action: 'attach', files: null}), '저장 못 함');
