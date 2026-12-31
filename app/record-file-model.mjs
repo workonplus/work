@@ -19,16 +19,21 @@ export function safeName(value, fallback = '제목 없음', max = 80) {
 /** 읽을 수 있는 표 주소인가: 서버가 준 글자를 그대로 쓰기 전에 모양을 본다('app_표?…', 다른 서버·다른 길·다른 쓰임 없음). */
 export const planPathOk = path => typeof path === 'string' && path.length < 1000 && /^app_[a-z0-9_]{1,80}\?[A-Za-z0-9_.,:!*()=&%+-]+$/.test(path);
 
-// 읽기 쉬운 글의 칸 이름. 여기 없는 칸은 이름 그대로 보이고, SKIP은 사람이 읽을 것이 아니라 뺀다(csv·json에는 모든 칸이 있다).
+// 읽기 쉬운 글의 칸 이름. 여기 없는 칸은 빠뜨리지 않고 '그 밖(칸 이름)'으로 보이고, SKIP은 사람이 읽을 것이 아니라 뺀다(csv·json에는 모든 칸이 있다).
 const LABELS = Object.freeze({
   title: '제목', name: '이름', body: '내용', raw_text: '내용', doc: '내용', notes: '내용', notes_doc: '내용', transcript_doc: '받아쓴 글', summary: '한 줄 정리', one_line: '한 줄 정리', memo: '적은 글', quote: '인용한 글',
   day: '날짜', end_day: '끝난 날', occurred_at: '날짜', effective_on: '날짜', journal_day: '날짜', week_start: '주 시작', meeting_at: '때', saved_at: '저장한 날', created_at: '만든 날', read_at: '읽은 날', document_date: '문서 날짜', taken_day: '날짜',
   description: '설명', location: '장소', attendees: '참석', activity_kind: '종류', next_plan: '다음 할 일', series_name: '모임 이름', round_no: '회차', status: '상태', tags: '태그', url: '주소', drive_url: '드라이브 주소', site: '사이트',
   organization_type: '종류', representative_name: '대표', contact: '연락처', member_count: '인원', aliases: '다른 이름', category: '분류', file_name: '파일 이름', draft_text: '초안', text: '내용', label: '이름', color: null,
   display_name: '이름', union_name: '소속', department_name: '부서', job_title: '직책', recent_month_summary: '최근 한 달 정리', year_summary: '한 해 정리', target_title: '붙인 곳', nums: '숫자', data: '내용', said_when: '말한 때', kind: '종류', record_kind: '종류',
+  year: '연도', counterpart: '상대', demand_sent_on: '요구안 보낸 날', first_session_on: '첫 교섭', broke_off_on: '결렬', strike_right_on: '쟁의권 얻은 날', tentative_on: '잠정합의', signed_on: '체결', valid_from: '시작', valid_to: '끝',
+  demand_summary: '요구 정리', employer_summary: '사용자안 정리', agreed_summary: '합의 정리', serial: '번호', issued_on: '낸 날', recipient: '받는 곳', scope: '범위', scope_note: '범위 설명', round: '차수', eligible: '투표할 사람', voted: '투표한 사람', yes: '찬성', method: '방법',
+  vote_from: '투표 시작', vote_to: '투표 끝', result: '결과', file_kind: '파일 종류', doc_kind: '문서 종류', chapter: '장', article_no: '조', topics: '주제', flag: '확인할 것', flag_reason: '확인할 까닭', owner_text: '내가 쓴 글', evidence: '근거', match_names: '다른 이름',
+  event_title: '일정', event_start: '시작', event_end: '끝', event_location: '장소', groups: '내용', sections: '내용', top_lines: '맨 위 줄', task_completed: '완료', archived_at: '보관한 날', weekdays: '요일', per_week: '한 주 횟수', custom_words: '내 낱말',
+  source_title: '글 제목', source_media: '매체', source_date: '글 날짜', source_url: '글 주소', target_id: '붙은 곳', case_id: '교섭 건',
   parent_id: '위', folder_id: '폴더', organization_id: word('조직'), project_id: '사업', space_id: '사업', business_area_id: '사업', note_id: '노트', meeting_id: '회의', document_id: '자료', track_id: '습관', parent_note_id: '위 노트', topic_id: '주제',
 });
-const SKIP = /^(id|workspace_id|created_by|updated_by|user_id|owner_id|updated_at|deleted_at|deleted_root_id|metadata|version|sort_order|list_no|list_mark|sha256|content_hash|color|bg|visibility|field_origin|previous_files|props_def|table_view|timeline_def|google_[a-z_]+|.*_etag|ai_export_allowed|model|props|record_props)$/;
+const SKIP = /^(id|workspace_id|created_by|updated_by|user_id|owner_id|updated_at|deleted_at|deleted_root_id|metadata|version|sort_order|list_no|list_mark|sha256|content_hash|color|bg|visibility|field_origin|previous_files|props_def|table_view|timeline_def|google_[a-z_]+|.*_etag|ai_export_allowed|model|props|record_props|source|source_type|source_kind|source_ref|source_hash|source_part|source_(?:update|note|status)_ids|target_type|item_key|event_key|bundle_id|origin|body_state|body_at|ai_status|made_by|edited|edited_by_user|state|sort|shape|cadence|in_review|estimated|text_state|text_chars|split_rule|split_at|seq|piece_type|in_addendum|topics_by|mark_kind|mark_color|quote_prefix|quote_suffix|day_none|business_area_none|report_group|is_struggle|is_ending|is_default|report_kind|task_checked_at|auto_lines|view_prefs|library_view|notify_prefs|quick_links|quick_link_groups|document_categories|weekly_hidden_meeting_kinds|weekly_schedule_memory|ledger_calendar|meeting_name_sorts|report_group_words|[a-z_]+_folder)$/;
 const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
 const seoul = value => { const at = Date.parse(value); return Number.isFinite(at) ? new Date(at + 9 * 3600000).toISOString().slice(0, 16).replace('T', ' ') : String(value); };
 export const titleOf = row => [row?.title, row?.name, row?.display_name, row?.file_name, row?.label].find(v => typeof v === 'string' && v.trim())?.trim() || '';
@@ -62,7 +67,7 @@ export function rowHtml(row, ctx) {
   for (const [key, value] of Object.entries(row || {})) {
     if (SKIP.test(key) || (title && ['title', 'name', 'display_name'].includes(key)) || (drawn && ['raw_text', 'body', 'notes'].includes(key)) || LABELS[key] === null) continue;
     const html = cellHtml(key, value, ctx);
-    if (html) lines.push(`<tr><th>${esc(LABELS[key] || key)}</th><td>${html}</td></tr>`);
+    if (html) lines.push(`<tr><th>${esc(LABELS[key] || `그 밖(${key})`)}</th><td>${html}</td></tr>`);
   }
   if (!title && !lines.length) return '';
   return `<section${isTrashed(row) ? ' class="trash"' : ''}><h3>${esc(title || '제목 없음')}${isTrashed(row) ? ' <small>휴지통</small>' : ''}</h3><table>${lines.join('')}</table></section>`;
@@ -124,10 +129,14 @@ export function noteFiles(kind, ctx) {
   for (const t of kind.tables) if (t.name === 'app_memos') for (const m of t.rows) if (m.target_id) memos.set(String(m.target_id), [...(memos.get(String(m.target_id)) || []), m]);
   const taken = new Map();
   return table.rows.map(note => {
-    const title = titleOf(note) || String(note.raw_text || '').split('\n').find(l => l.trim())?.trim().slice(0, 60) || '제목 없음';
-    const dir = ['노트', folderPath(noteFolderOf(note), folders)].filter(Boolean).join('/');
+    // 일기·업무 한 줄은 '적은 날'이 아니라 그 기록의 날짜(journal_day)가 날짜다: 제목·파일 이름 맨 앞에 두어 날짜순으로도 선다.
+    const day = /^\d{4}-\d{2}-\d{2}$/.test(note.journal_day || '') ? note.journal_day : '';
+    const head = titleOf(note) || String(note.raw_text || '').split('\n').find(l => l.trim())?.trim().slice(0, 60) || (day ? '' : '제목 없음'), title = [day, head.startsWith(day) && day ? head.slice(day.length).trim() : head].filter(Boolean).join(' ');
+    // 옛 노트는 폴더 번호 없이 이름(metadata.folder)만 있다 — 앱에서처럼 그 이름의 폴더 안에 둔다.
+    const old = typeof note.metadata?.folder === 'string' && note.metadata.folder.trim() ? safeName(note.metadata.folder.trim(), '폴더', 50) : '';
+    const dir = ['노트', folderPath(noteFolderOf(note), folders) || old].filter(Boolean).join('/');
     const used = taken.get(dir) || []; const file = numberedName(`${safeName(title)}.html`, used); used.push(file); taken.set(dir, used);
-    const when = [note.occurred_at || note.created_at ? `쓴 날 ${seoul(note.occurred_at || note.created_at)}` : '', note.updated_at ? `수정한 날 ${seoul(note.updated_at)}` : ''].filter(Boolean).join(' · ');
+    const when = [day ? `날짜 ${day}` : '', note.occurred_at || note.created_at ? `쓴 날 ${seoul(note.occurred_at || note.created_at)}` : '', note.updated_at ? `수정한 날 ${seoul(note.updated_at)}` : ''].filter(Boolean).join(' · ');
     const body = (isDoc(note.doc) && ctx.docHtml?.(note.doc)) || (note.raw_text ? plainHtml(note.raw_text) : '');
     const mine = (memos.get(String(note.id)) || []).map(m => `<section>${m.quote ? `<blockquote>${esc(m.quote)}</blockquote>` : ''}${plainHtml(m.body || '')}</section>`).join('');
     const tags = Array.isArray(note.tags) && note.tags.length ? `<p class="sub">태그 ${esc(note.tags.join(', '))}</p>` : '';

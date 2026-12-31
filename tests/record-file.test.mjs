@@ -35,6 +35,20 @@ test('서버가 주는 읽는 주소: 백업과 같은 조건이고, 화면이 �
   }
   for (const bad of ['rpc/app_my_features?x=1', '../auth/v1/user?x=1', 'app_notes', 'https://evil.example/app_notes?x=1', 'app_notes?select=*#x', 'pg_tables?select=*', null]) assert.equal(planPathOk(bad), false, String(bad));
 });
+test('날짜가 따로 있는 기록(일기·업무 한 줄)은 그 날짜가 제목·파일 이름·머리 줄에 — 적은 날로 보이지 않는다', () => {
+  const files = buildFiles({date: '2027-01-01', appName: '가상앱', kinds: kindsOf({notes: [
+    {id: 'd1', kind: 'diary', journal_day: '2026-03-15', raw_text: '가상 하루', created_at: '2026-09-20T01:00:00Z', occurred_at: '2026-09-20T01:00:00Z'},
+    {id: 'd2', kind: 'diary', journal_day: '2026-03-16', raw_text: '', created_at: '2026-09-20T01:00:00Z'},
+    {id: 'd3', title: '2026-03-17 가상 업무', kind: 'work', journal_day: '2026-03-17', raw_text: '글'},
+    {id: 'o1', title: '옛 노트', raw_text: '글', metadata: {folder: '가상 폴더'}}]})}), names = files.map(f => f.name);
+  for (const name of ['노트/2026-03-15 가상 하루.html', '노트/2026-03-16.html', '노트/2026-03-17 가상 업무.html', '노트/가상 폴더/옛 노트.html']) assert.ok(names.includes(name), name + '\n' + names.join('\n'));
+  assert.match(fileOf(files, '노트/2026-03-15 가상 하루.html'), /날짜 2026-03-15 · 쓴 날 2026-09-20/);
+});
+test('읽는 글: 우리말 이름이 없는 칸도 빠뜨리지 않고, 기계만 쓰는 칸은 나오지 않는다', () => {
+  const files = buildFiles({date: '2027-01-01', appName: '가상앱', kinds: kindsOf({notes: [{id: 'n1', title: '가상 노트', raw_text: '글'}], memos: [{id: 'm1', target_id: 'n1', target_type: 'note', body: '붙인 글', new_column: '새 칸 글'}]})});
+  const html = fileOf(files, '기록/노트 폴더 · 보드 · 댓글.html');
+  assert.match(html, /붙은 곳<\/th><td>가상 노트/); assert.match(html, /그 밖\(new_column\)<\/th><td>새 칸 글/); assert.doesNotMatch(html, /target_/);
+});
 test('노트는 노트마다 문서 하나 — 폴더 그대로, 같은 제목은 번호, 댓글, 글자는 막는다', () => {
   const files = buildFiles({date: '2027-01-01', appName: '가상앱', docHtml: () => '<div class="ed-doc"><p>본문</p></div>', kinds: kindsOf({
     folders: [{id: 'f1', name: '업무/메모', parent_id: null}, {id: 'f2', name: '아래', parent_id: 'f1'}],
