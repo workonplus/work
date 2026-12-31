@@ -148,3 +148,29 @@ test('폰 360: 칸을 꾹 눌러 나온 메뉴에서 음영을 고르고, 상자
   expect(await shades(page)).toEqual([',', ',apricot', ',']);
   await context.close();
 });
+
+test.describe('좁은 창 500', () => {
+  test.use({viewport: {width: 500, height: 800}});
+  test('[음영]이 줄 끝 [⋯]에 들어가도 고를 수 있고, 칸 메뉴에서 열면 [⋯] 목록은 뜨지 않는다', async ({page}) => {
+    await open(page, ed1(para('앞'), table(), para('뒤')));
+    await cell(page, 1, 1).click();
+    const more = page.getByRole('button', {name: '표 단추 더 보기', exact: true}), list = page.getByRole('group', {name: '표 단추 더 보기', exact: true});
+    await more.click();
+    const shade = list.getByRole('button', {name: '칸 음영 선택'});
+    await shade.click();
+    await expect(panel(page)).toBeVisible(); await expect(list).toBeVisible();
+    await shade.click();
+    await expect(panel(page)).toBeHidden(); await expect(list).toBeVisible();
+    await shade.click();
+    await panel(page).getByRole('button', {name: '음영 민트'}).click();
+    expect(await shades(page)).toEqual([',,', ',mint,', ',,']);
+    await expect(panel(page)).toBeHidden(); await expect(list).toBeHidden();
+    await cell(page, 2, 2).click({button: 'right'});
+    const ctx = page.getByRole('menu', {name: '표 칸 메뉴'});
+    await ctx.getByRole('menuitem', {name: '표 칸 메뉴 더 열기'}).click();
+    await ctx.getByRole('menuitem', {name: '칸 음영 선택'}).click();
+    await expect(panel(page)).toBeVisible(); await expect(list).toBeHidden();
+    await panel(page).getByRole('button', {name: '음영 분홍'}).click();
+    expect(await shades(page)).toEqual([',,', ',mint,', ',,pink']);
+  });
+});
