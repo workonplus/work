@@ -493,7 +493,7 @@ window.addEventListener('kptu:sub-changed',e=>{
   closeRowMenu();
   // NAV-새로고침제자리: a reload on the note side arrives here (the screen was shown before this module loaded, so its view hook did not
   // run): the open note and the folder entered come from the address, like the view hook reads them.
-  const written=wantedKind==='note'?window.KPTURouter?.place?.('basket')||{}:{};showKind(wantedKind,{address:false,openId:written.doc||null,folder:written.folder||null});
+  const written=wantedKind==='note'?window.KPTURouter?.place?.('basket')||{}:{};showKind(wantedKind,{address:false,openId:written.doc||null,folder:written.folder||null,fresh:wantedKind==='note'&&!written.nv});
   if(listSub(e.detail.sub))showListPart(e.detail.sub);
 });
 // address: how the side reaches the address — 'replace' corrects it to the side shown (entering the screen), 'push' is a step of its

@@ -3,6 +3,7 @@ import { openHome } from './helpers/home-entry.mjs';
 import { chooseBasketKind } from './helpers/basket-kind.mjs';
 import { openNoteRowMenu } from './helpers/note-row-menu.mjs';
 import { closeNote } from './helpers/note-close.mjs';
+import { installViewPrefsServer } from './helpers/view-prefs-server.mjs';
 import { laidOutBox } from './helpers/laid-out.mjs';
 
 // NOTE-즐겨찾기(요청 5544번): 노트 탭을 열면 여러 폴더에서 즐겨찾기한 노트가 맨 먼저 보인다(최근은 눌러서). 고정은 폴더 안 맨 위 그대로.
@@ -15,7 +16,8 @@ const FAV = '2025-10-20T00:00:00.000Z', FAV2 = '2025-10-21T00:00:00.000Z'; // �
 const SIZES = [1280, 690, 412];
 const phone = width => width < 600;
 
-async function fixture(page, width, { fav = true, folders = true, go = true } = {}) {
+async function fixture(page, width, { fav = true, folders = true, go = true, prefs = null } = {}) {
+  const saved = prefs ? await installViewPrefsServer(page, prefs) : null;
   await page.setViewportSize({ width, height: 900 });
   const errors = [], writes = [], gate = { fail: false, slow: 0 };
   page.on('pageerror', e => errors.push(e.message));
@@ -43,7 +45,7 @@ async function fixture(page, width, { fav = true, folders = true, go = true } = 
   await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_note_folders', r => r.request().method() === 'GET' ? r.fulfill({ json: structuredClone(tree) }) : r.fulfill({ status: 500, json: {} }));
   await page.route(SB + '/rest/v1/app_record_links?**', r => { const q = new URL(r.request().url()).searchParams; return q.has('note_id') ? r.fulfill({ json: [] }) : r.fallback(); });
   if (go) await openNotes(page);
-  return { rows, writes, errors, gate };
+  return { rows, writes, errors, gate, saved };
 }
 async function openNotes(page) {
   await page.evaluate(() => window.KPTURouter.go('basket'));
@@ -189,5 +191,31 @@ for (const width of [1280, 412]) test(`폴더로 가기 ${width}: 즐겨찾기 �
   await page.locator('#noteDocMenu [data-nx-goto-folder]').click();
   await expect(page.locator('#noteRows [data-nx-note="n3"]')).toBeVisible();
   await expect(page.locator(phone(width) ? '#noteRows .ft-focus' : '[data-nx-here]')).toContainText('가상 자료');
+  expect(f.errors).toEqual([]);
+});
+
+// 보기를 [목록]으로 기억해 둔 사람: 즐겨찾기가 있으면 탭을 새로 열 때 [폴더] 보기의 즐겨찾기가 처음부터(목록을 그렸다 바꾸지 않음), 기억한 값은 그대로.
+const viewOn = (page, id) => expect(page.locator(`[data-note-view="${id}"]`)).toHaveAttribute('aria-pressed', 'true');
+const reopen = async (page, how) => { await page.evaluate(() => window.KPTURouter.go('home', { source: 'delegated' })); await expect(page.locator('#homeView')).toBeVisible(); if (how === 'back') await page.goBack(); else await page.evaluate(() => { window.KPTUNoteViewAsk = 'folder'; window.KPTURouter.go('basket', { source: 'delegated', sub: 'note' }); }); await expect(page.locator('[data-note-list]')).toBeVisible(); };
+for (const width of [1280, 412]) test(`기억한 보기 ${width}: [목록]이어도 즐겨찾기가 있으면 그것부터, 뒤로가기·새로고침은 보던 보기`, async ({ page }) => {
+  const f = await fixture(page, width, { go: false, prefs: { note_view: 'list' } });
+  await page.evaluate(() => { window.__views = []; new MutationObserver(() => { const on = document.querySelector('#basketView [data-note-view][aria-pressed="true"]')?.dataset.noteView, rows = document.querySelector('#basketView [data-note-row]'); if (rows && window.__views.at(-1) !== on) window.__views.push(on); }).observe(document.body, { childList: true, subtree: true, attributes: true }); });
+  await openNotes(page);
+  await expectAt(page, width, 'favorite');
+  await expect.poll(() => titles(page, width)).toEqual(['자주 보는 표', '회의 준비물']);
+  await viewOn(page, 'folder');
+  expect(await page.evaluate(() => window.__views)).toEqual(['folder']);
+  expect(f.saved.value.note_view).toBe('list'); expect(f.saved.patches.filter(p => p?.note_view && p.note_view !== 'list')).toEqual([]);
+  // 직접 [목록]으로 바꾸고 다른 화면에 갔다가 뒤로가기·새로고침 = 목록 그대로, 탭을 새로 열면 즐겨찾기.
+  await press(width, page.locator('[data-note-view="list"]')); await viewOn(page, 'list');
+  await reopen(page, 'back'); await viewOn(page, 'list');
+  await page.reload(); await expect(page.locator('[data-nx-count]')).toHaveText('노트 · 4'); await viewOn(page, 'list');
+  await reopen(page, 'menu'); await viewOn(page, 'folder'); await expectAt(page, width, 'favorite');
+  expect(f.errors).toEqual([]);
+});
+for (const width of [1280, 412]) test(`기억한 보기 ${width}: 즐겨찾기가 없으면 전처럼 [목록]`, async ({ page }) => {
+  const f = await fixture(page, width, { fav: false, prefs: { note_view: 'list' } });
+  await viewOn(page, 'list');
+  await reopen(page, 'menu'); await viewOn(page, 'list');
   expect(f.errors).toEqual([]);
 });

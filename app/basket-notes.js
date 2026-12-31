@@ -1046,13 +1046,14 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   // 어느 묶음이 보이는지는 지금 보기가 정한다(보이는 묶음 하나, 나머지는 문서에 남되 hidden — 같은 줄이 늘 같은 자리).
   const NV_GROUP_OF = v => (v === 'highlight' || v === 'comment' ? 'marks' : v === 'board' || v === 'calendar' ? '' : 'note');
   function paintViewSwitch() {
-    host.querySelectorAll('[data-note-view]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.noteView === view)));
+    const open = homeAsk && ['list', 'tag'].includes(view); // 어느 보기로 열지 아직 모름(목록을 읽는 중): 고른 표시·주소를 미리 적지 않는다
+    host.querySelectorAll('[data-note-view]').forEach(b => b.setAttribute('aria-pressed', String(!open && b.dataset.noteView === view)));
     const group = NV_GROUP_OF(view);
     host.querySelectorAll('[data-nv-group]').forEach(g => { const hide = g.dataset.nvGroup !== group; if (g.hidden !== hide) g.hidden = hide; });
     // 주소 nv(새로고침 제자리·왼쪽 메뉴 고른 줄)는 지금 주소와 다를 때마다 맞춘다 — 화면을 막 여는 동안에는 라우터가 아직 주소를 쓰기 전이라
     // 거절되거나 지워질 수 있어, 보기가 바뀐 그때 한 번만 적으면 왼쪽 메뉴가 '노트' 줄에 남았다. 노트 쪽이 안 보이면(잊지 말기) 적지 않는다.
     const router = window.KPTURouter;
-    if (!host.hidden && router?.place?.('basket')?.nv !== view && router?.setPlace?.('basket', {nv:view})) router.syncNavigation?.();
+    if (!open && !host.hidden && router?.place?.('basket')?.nv !== view && router?.setPlace?.('basket', {nv:view})) router.syncNavigation?.();
     if (list.dataset.notesView !== view) { // 보기가 바뀐 때만 아래 막대에 알린다
       list.dataset.notesView = view;
       window.dispatchEvent(new CustomEvent('kptu:note-view-changed', {detail:{view}}));
@@ -1064,7 +1065,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   function setView(next) {
     if (!ALL_VIEWS.includes(next) || next === view) return;
     dropFindFor(next);
-    viewChosen = true; view = next; if (['folder', 'list', 'tag'].includes(view)) plainView = view;
+    viewChosen = true; homeAsk = false; homeFrom = ''; view = next; if (['folder', 'list', 'tag'].includes(view)) plainView = view;
     if (view !== 'folder') at = null;
     if (VIEWS.includes(view)) viewPrefs.set('note_view', view, {rejectable:true});
     renderTop();
@@ -1074,14 +1075,26 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   // '노트' 칸 부탁('folder')은 마지막으로 본 폴더·목록·태그(없으면 기억한 보기가 폴더·목록이면 그것, 아니면 폴더)로 간다.
   const lastPlain = () => (['folder', 'list', 'tag'].includes(plainView) ? plainView : savedView() === 'list' ? 'list' : 'folder');
   let plainView = '';
-  function takeViewAsk() {
+  // NOTE-즐겨찾기: 노트 탭을 새로 열 때 즐겨찾기가 하나라도 있으면 [목록]·[태그]를 기억해 둔 사람도 [폴더] 보기의 즐겨찾기로 연다. 기억한 값(note_view)은 바꾸지 않는다.
+  // homeAsk = 아직 목록을 못 읽어 정하지 못한 때(정한 뒤 처음 그린다 — 목록을 그렸다 바꾸지 않음), homeFrom = 바꾸기 전 보기(다음에 새로 열 때 즐겨찾기가 없으면 그 보기로).
+  let homeAsk = false, homeFrom = '';
+  function decideHome() {
+    if (!homeAsk || !loaded) return;
+    homeAsk = false;
+    if (!['list', 'tag'].includes(view) || home.now() !== FAVORITE) return;
+    dropFindFor('folder'); homeFrom = view; viewChosen = true; view = plainView = 'folder';
+  }
+  // fresh = 노트 탭을 새로 여는 때(바로 열 노트·폴더 없이). 다시 그리기는 부르는 show가 한 번에 한다.
+  function takeViewAsk(fresh) {
     const ask = window.KPTUNoteViewAsk; window.KPTUNoteViewAsk = null;
     const fromUrl = window.KPTURouter?.place?.('basket')?.nv;
     const want = typeof ask === 'string' && ask ? ask : fromUrl;
+    homeAsk = fresh && !fromUrl && (!want || want === 'folder');
+    if (homeAsk && homeFrom && view === 'folder') { view = plainView = homeFrom; homeFrom = ''; }
     if (!want) return;
     const next = want === 'folder' && ask === 'folder' && !['folder', 'list', 'tag'].includes(fromUrl || '') ? lastPlain() : want;
     // 부탁·주소가 정한 보기면 지금 보기와 같아도 '정해진 것'이다 — 늦게 온 기억한 보기(note_view)가 뒤에서 바꾸지 않는다.
-    if (ALL_VIEWS.includes(next)) { viewChosen = true; if (next !== view) { dropFindFor(next); view = next; if (loaded && !selected) renderList(); } }
+    if (ALL_VIEWS.includes(next)) { viewChosen = true; if (next !== view) { dropFindFor(next); view = next; } }
     else window.KPTURouter?.setPlace?.('basket', {nv:''});
   }
   window.addEventListener('kptu:note-view', e => {
@@ -1748,7 +1761,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
       foldersReady = fold.ready; foldersMissing = !!fold.missing;
       if (!same) { takeFolders(fold.ready ? fold.folders : foldersFromNames(rows)); putNotes(rows); }
       for (const [id, text] of [...lateSent]) if (notes.some(n => n.id === id)) { lateSent.delete(id); void rereadSent(id, text); }
-      loaded = true;
+      loaded = true; decideHome();
       if (early) bodies.put(await early);
       if (owner !== scope()) return;
       const untitled = notes.filter(n => !titleKnown(n)).map(n => n.id);
@@ -4783,17 +4796,18 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     // openId: a note just moved here from the basket opens once the list is read.
     // 휴지통에서 되돌린 노트를 목록에 다시 올린다(열어 둔 노트·편집 중이면 건드리지 않는다).
     reload() { if (loaded && !selected && !busy) void refresh(); },
-    show({openId = null, folder = null, fresh = false} = {}) { takeViewAsk();
+    show({openId = null, folder = null, fresh = false} = {}) {
       // NOTE-즐겨찾기: 탭을 새로 열면(fresh) 첫 화면부터 — 즐겨찾기가 있으면 즐겨찾기. 뒤로가기·새로고침은 주소에 적힌 자리(없으면 처음 값) 그대로.
       // 이미 읽어 둔 목록이 있으면 다시 읽기 전에 바로 그 모양으로 그린다(옛 칸을 보였다 바꾸지 않게).
-      const was = placeNow() + ':' + home.now(), atHome = home.is(folder);
+      const here = () => [view, placeNow(), home.now()].join(':'), was = here(), atHome = home.is(folder), blank = fresh && !openId && !folder;
       if (!folder || atHome) { if (fresh || atHome) { at = null; folderLayer = null; treeScroll = null; } home.enter(atHome ? folder : null, fresh); folder = null; }
-      if (loaded && !selected && was !== placeNow() + ':' + home.now()) renderTop();
+      takeViewAsk(blank); decideHome();
+      if (loaded && !selected && was !== here()) renderTop();
       paintViewSwitch(); /* 여는 그 자리에서 그 보기의 전환 줄([밑줄|메모] 등)·막대 칸·주소·왼쪽 메뉴 줄로 — 목록을 다 읽을 때까지 [폴더|목록|태그]를 보였다 바꾸지 않는다. 다시 들어올 때도: 읽은 목록이 전과 같으면 다시 그리지 않으므로, 여기서 맞추지 않으면 왼쪽 메뉴가 '노트' 줄에 남았다 */ void preloadMarkdown(); pendingOpen = openId; pendingFolder = folder || null; if (!folder && at) window.KPTURouter?.setPlace?.('basket', {folder:at}); if (!selected) void refresh({back:true}); },
     // SHARE-저장하나: 폰 공유로 넣은 노트의 폴더(없으면 '폴더 없음')를 새로 읽어 보인다. 쓰던 것이 있으면 부르는 쪽(share-land.js)이 오지 않는다.
     async landed(folder) { if (busy || (selected && !close({focus:false, fromBack:true}))) return; window.KPTURouter?.setPlace?.('basket', {doc:null}); pendingFolder = folder || OUTSIDE; await refresh({back:true}); },
     close,
-    reset() { pendingFolder = null; closeMenu(); closePropsEditor(); boards.reset(); boardLinks.reset(); board?.closeMenu(); newsMarks.reset(); if (folderSheetOpen()) closeFolderSheet(); addPick = null; endSelect(); at = null; openSet = new Set(); paneOpen = new Set(); moreSet = new Set(); home.reset(); treeScroll = null; { const l = folderLayer; folderLayer = null; l?.close(); } folders = []; foldersReady = false; folderSay(''); endQuoteTrip(); releaseSubLayers(); const openedLayer = layer; layer = null; pageOwnsScroll(false); openedLayer?.close(); ++epoch; bigWriter?.close({silent:true}); bigWriter = null; dropField(); selected = null; sendWhere(null); editing = false; busy = false; manual.reset(); noteComments.reset(); resetMemos(); tagSel = []; tagTouched = false; readPick = null; editPick = null; memoGroup = ''; hlGroup = ''; calMonth = monthNow(); calDay = ''; notes = []; lifeNotes = []; links = []; loaded = false; waiting = false; bodies.reset(); bodiesFailed = false; sideKnown.clear(); sideRun = {}; linksKnown = false; linkOne.clear(); ++linkRun; ++openAsk; marksRun = 0; query = ''; noteTrash.reset(); mirrorPlaces.clear(); tied = null; tiedFor = ''; detail.replaceChildren(); placeDetail(); findText = ''; refreshScreenFind(); host.querySelector('[data-note-rows]').replaceChildren(); status.textContent = ''; onOpenChange(false); },
+    reset() { pendingFolder = null; closeMenu(); closePropsEditor(); boards.reset(); boardLinks.reset(); board?.closeMenu(); newsMarks.reset(); if (folderSheetOpen()) closeFolderSheet(); addPick = null; endSelect(); at = null; openSet = new Set(); paneOpen = new Set(); moreSet = new Set(); home.reset(); homeAsk = false; homeFrom = ''; treeScroll = null; { const l = folderLayer; folderLayer = null; l?.close(); } folders = []; foldersReady = false; folderSay(''); endQuoteTrip(); releaseSubLayers(); const openedLayer = layer; layer = null; pageOwnsScroll(false); openedLayer?.close(); ++epoch; bigWriter?.close({silent:true}); bigWriter = null; dropField(); selected = null; sendWhere(null); editing = false; busy = false; manual.reset(); noteComments.reset(); resetMemos(); tagSel = []; tagTouched = false; readPick = null; editPick = null; memoGroup = ''; hlGroup = ''; calMonth = monthNow(); calDay = ''; notes = []; lifeNotes = []; links = []; loaded = false; waiting = false; bodies.reset(); bodiesFailed = false; sideKnown.clear(); sideRun = {}; linksKnown = false; linkOne.clear(); ++linkRun; ++openAsk; marksRun = 0; query = ''; noteTrash.reset(); mirrorPlaces.clear(); tied = null; tiedFor = ''; detail.replaceChildren(); placeDetail(); findText = ''; refreshScreenFind(); host.querySelector('[data-note-rows]').replaceChildren(); status.textContent = ''; onOpenChange(false); },
     isBusy: () => busy,
     holdsLeave: () => busy && !placing, // 다른 화면으로 가는 것을 막을 일(저장·옮기기 중). 이미 저장한 새 노트를 목록에 올리는 뒷일은 막지 않는다
     isUploading: () => fileQueue.any(), // 뒤에서 노트 첨부를 올리는 중(최신화 전에 막는 데 쓴다)
