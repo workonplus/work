@@ -1070,8 +1070,8 @@
   ]
  },
  "library": {
-  "files": 244,
-  "kb": 2890,
+  "files": 242,
+  "kb": 2813,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -1179,7 +1179,6 @@
    "library-folder-data.js",
    "library-folder-upload.mjs",
    "library-folders.js",
-   "library-learn-model.mjs",
    "library-move.mjs",
    "library-notes-model.mjs",
    "library-notes.js",
@@ -1192,8 +1191,7 @@
    "library-recent.js",
    "library-rename.js",
    "library-select.js",
-   "library-sort-model.mjs",
-   "library-sort.js",
+   "library-sort-late.mjs",
    "library-tree.js",
    "library-twins.mjs",
    "library-two-pane.js",

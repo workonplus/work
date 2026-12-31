@@ -89,7 +89,7 @@ for (const width of [412, 1280]) test(`운영자: 블로그 켜기 → 게시판
 
   // 내 프로필 › 블로그 줄 → 꺼진 화면 → 켜기
   await go(page, 'profile');
-  await expect(page.locator('#psRoot .sl-group-title', { hasText: '블로그' })).toBeVisible();
+  await expect(page.locator('#psRoot .sl-group-title')).toHaveText('기록');
   await page.locator('[data-ps-goto="blog"]').click();
   const view = page.locator('#blogView');
   await expect(view).toBeVisible();

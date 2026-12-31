@@ -331,4 +331,6 @@ test('직접 쓴 글 줄: 노트 제목(없으면 노트 첫 줄)·직접 씀·�
   assert.equal(m.needsRefetch(base), false);
   assert.deepEqual(m.refetchBatches([base]), []);
   assert.equal(m.NOTE_COLS, 'note_id,note:app_notes(title,raw_text)');
+  assert.match(m.NOTE_FULL_COLS, /^note_id,note:app_notes\(id,title,raw_text,doc,attachments,metadata,updated_at\)$/); // 글을 열 때만
+  assert.equal(m.oldNoteText('첫 줄\n둘째 줄\n\n[사진]\n\n 끝 '), '첫 줄\n둘째 줄[사진]끝');
 });

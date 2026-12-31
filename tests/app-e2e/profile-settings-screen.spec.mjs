@@ -101,7 +101,7 @@ async function open(page, key) {
 }
 
 const ROWS = {
-  profile: {titles: ['소식'], pages: ['name', 'backup', 'status', 'account'],
+  profile: {titles: ['기록'], pages: ['name', 'backup', 'status', 'account'],
     rows: [/이름\s*처음 이름/, /내 기록 백업.*마지막 11\/20/, /사용 현황/, /계정/]},
   settings: {titles: ['화면', '알림·잠금', '연결', '도움'], pages: ['home', 'edit', 'push', 'phone', 'drive', 'mcp', 'tgroom'],
     rows: [/홈 칸.*켜짐/, /글쓰기 손잡이.*양쪽/, /알림 설정.*폰 없음 · 조용한 시간 22–07/, /폰·음성/, /구글 드라이브.*WORK ON\+ 폴더/, /AI 연결.*꺼짐/, /텔레그램 방·이름/]},
@@ -110,7 +110,7 @@ for (const view of ['profile', 'settings']) for (const width of [412, 1280]) tes
   await page.setViewportSize({width, height: 900});
   const state = await boot(page, {view});
   const r = root(page, view), all = page.locator(`#${view}View`), want = ROWS[view];
-  await expect(r.locator('.sl-group-title')).toHaveText(want.titles); // NAV-프로필안수집: 통화·텔레그램 기능이 있는 사람은 '소식' 묶음(profile-holds-feeds.spec.mjs)
+  await expect(r.locator('.sl-group-title')).toHaveText(want.titles); // NAV-프로필안수집: 통화·텔레그램 기능이 있는 사람은 '기록' 묶음(profile-holds-feeds.spec.mjs)
   await expect(r.locator('[data-ps-open]')).toHaveText(want.rows);
   // 첫 화면에 입력칸·스위치·큰 단추가 없다(한 줄 메뉴만).
   await expect(all.locator(':is(input, button.primary, .save-row):visible')).toHaveCount(0);
@@ -270,7 +270,8 @@ test.describe('폰 앱', () => {
     await p.locator('[data-ps-push-phone="on"]').click();
     await expect(p.locator('[data-ps-push-phone="off"]')).toBeVisible();
     expect(state.push.map(x => x.action)).toEqual(['register', 'unregister']);
-    expect(await page.evaluate(() => window.__sent.at(-1))).toBe('push:forget');
+    // 다리(KPTUAppShell)는 여러 모듈이 함께 쓴다(예: 공유 창 app-share.js의 out:hello가 제 때에 온다) — 이 스위치가 보낸 알림 글만 차례로 본다.
+    expect((await page.evaluate(() => window.__sent)).filter(m => m.startsWith('push:') && m !== 'push:hello')).toEqual(['push:enable', 'push:forget']);
     await p.locator('[data-ps-back]').click();
     await expect(root(page).locator('[data-ps-open="push"] .sl-sum')).toHaveText(/^꺼짐 · 조용한 시간/);
     await open(page, 'phone');

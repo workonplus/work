@@ -28,7 +28,7 @@ export const clockText = n => `${Math.floor(n / 60)}:${String(Math.floor(n % 60)
 const plain = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 export const cleanState = v => { const s = plain(v); return {done: plain(s.done), box: plain(s.box), qs: plain(s.qs), sets: plain(s.sets), cur: s.cur && typeof s.cur === 'object' ? s.cur : null, mocks: Array.isArray(s.mocks) ? s.mocks.slice(-20) : [], exam: isDay(s.exam) ? s.exam : ''}; };
 
-/** 푼 결과 하나를 진도에 적는다(s를 고친다). id: 'q<번호>' 문제 · 's<묶음>-<차례>' 실전 묶음 문제 · 'k<일차>-<줄>' 단서 카드. */
+/** 푼 결과 하나를 진도에 적는다(s를 고친다). id: 'q<번호>' 문제 · 's<묶음>-<차례>' 실전 묶음 문제 · 'k<일차>-<줄>' 단서 카드 · 'p<이름>' 유물 사진. */
 export function mark(s, id, ok, today) {
   const was = s.box[id], b = ok ? Math.min(GAP.length - 1, was ? was.b + 1 : 2) : 0;
   s.box[id] = {b, d: today + GAP[b], w: (was?.w || 0) + (ok ? 0 : 1)};

@@ -3,7 +3,7 @@
 import {el, button, bar, runHead, askLeave} from './dom.js';
 import {READ, QA, INFO, OP, PHOTOS} from './speak-items.mjs';
 import {SPEAK_KIND, SPEAK_NO, makeSpeak, pickSpeak, wordCount, sec, examLine, dayNo} from '../study-model.mjs';
-import {micBlock, openMic, clipOf, photoData} from './mic.js';
+import {micBlock, micState, openMic, openMicSettings, inApp, clipOf, photoData} from './mic.js';
 import {listSpoken, addRow, putRow} from '../study-data.js';
 import {askDate} from '../ask-pick.js';
 import {waitHtml, failHtml} from '../wait-state.js';
@@ -13,16 +13,18 @@ const BANK = {read: READ, photo: PHOTOS, qa: QA, info: INFO, op: OP}, KEY = {rea
 const itemOf = (type, i) => { const d = BANK[type][i], id = KEY[type] + (i + 1); return type === 'photo' ? {id, src: d} : type === 'read' || type === 'op' ? {id, text: d} : {id, ...d}; };
 const MOCK = 11, LEAVE = '모의를 그만할까요? 아직 저장하지 않은 답은 사라져요';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const BLOCK = {app: `폰 앱에서는 아직 녹음이 안 돼요. 폰 브라우저나 PC에서 ${APP_NAME} 주소를 열어 주세요.`, none: '이 브라우저는 녹음이 안 돼요. 크롬이나 삼성 인터넷에서 열어 주세요.'};
+const BLOCK = {old: '지금 폰 앱은 녹음이 안 돼요. 새 앱을 받으면 녹음할 수 있어요.', play: `플레이 스토어에서 받은 앱은 녹음이 안 돼요. 폰 브라우저나 PC에서 ${APP_NAME} 주소를 열어 주세요.`, none: '이 브라우저는 녹음이 안 돼요. 크롬이나 삼성 인터넷에서 열어 주세요.'};
+// 마이크를 열지 못한 까닭(폰 앱은 앱이 알려 준다, mic.js micState).
+const NO_MIC = {web: '마이크를 허용해야 연습할 수 있어요. 주소창 옆 자물쇠에서 마이크를 허용해 주세요.', ask: '마이크를 허용해야 연습할 수 있어요. 다시 누르면 허용할지 물어봐요.', blocked: '마이크를 허용해야 연습할 수 있어요. 폰 설정의 권한에서 마이크를 허용해 주세요.', busy: '통화나 말로 남기기가 마이크를 쓰고 있어요. 끝난 뒤 다시 눌러 주세요.', on: '마이크를 열지 못했어요. 잠시 뒤 다시 눌러 주세요.', none: '마이크를 찾지 못했어요.', away: '화면을 벗어나서 마이크를 껐어요.'};
 
 export function mountSpeak(host, {box, today, askStudy, onRun, notify}) {
-  let past = [], rows = new Map(), loaded = false, run = 0, mic = null, skip = null, items = [], urls = [], testing = false;
+  let past = [], rows = new Map(), loaded = false, run = 0, mic = null, skip = null, items = [], urls = [], unsaved = null;
   const show = (...kids) => { host.replaceChildren(...kids.flat(3).filter(Boolean)); host.closest('.st')?.scrollIntoView({block: 'start'}); };
   const quiet = () => { window.speechSynthesis?.cancel(); mic?.close(); mic = null; };
-  function stop() { run++; testing = false; skip = null; quiet(); void box.flush(); }
+  function stop() { run++; unsaved = null; skip = null; quiet(); void box.flush(); }
   const quit = () => { stop(); for (const u of urls) URL.revokeObjectURL(u); urls = []; items = []; onRun(false); home(); };
-  // 전체 모의는 답이 글로 저장되기 전에 나가면 사라지므로 묻는다(뒤로가기·메뉴는 라우터가 leaveText로 같은 것을 묻는다).
-  const leaveText = () => (testing ? LEAVE : '');
+  // 전체 모의는 답이 글로 저장되기 전에 나가면 사라지므로 묻는다(뒤로가기·메뉴는 라우터가 leaveText로 같은 것을 묻는다). unsaved() = 지금 나가면 사라질 답이 있는가. 전체 모의가 아니면 null.
+  const leaveText = () => (unsaved?.() ? LEAVE : '');
   const askQuit = async e => { const mine = run; if (await askLeave(e.currentTarget, leaveText()) && mine === run) quit(); };
 
   async function load() {
@@ -39,9 +41,9 @@ export function mountSpeak(host, {box, today, askStudy, onRun, notify}) {
   async function begin(list, mock = false) {
     const why = micBlock(); if (why) return notify(BLOCK[why]);
     stop(); const my = ++run; items = list;
-    try { mic = await openMic(); } catch (error) { if (my === run) notify(error?.name === 'NotFoundError' ? '마이크를 찾지 못했어요.' : '마이크를 허용해야 연습할 수 있어요. 주소창 옆 자물쇠에서 마이크를 허용해 주세요.'); return; }
+    try { mic = await openMic(window, () => lost(my)); } catch (error) { if (my === run) void noMic(error, my); return; }
     if (my !== run) return quiet();
-    testing = mock; onRun(true);
+    unsaved = mock ? () => true : null; onRun(true);
     const body = el('div', {class: 'st-stage-body'}), phase = el('span', {class: 'st-phase', role: 'status'}), left = el('b', {class: 'st-clock'}), fill = el('i'), wave = el('canvas', {class: 'st-wave', height: 30, 'aria-hidden': 'true'}), end = button('다 말했어요', 'secondary', () => skip?.(), {hidden: true, 'data-st-done': ''}), head = el('div');
     const stage = el('div', {class: 'st-stage'}, body, wave, el('div', {class: 'st-time'}, phase, el('div', {class: 'st-bar'}, fill), left), el('div', {class: 'st-foot'}, end));
     show(head, stage);
@@ -71,6 +73,18 @@ export function mountSpeak(host, {box, today, askStudy, onRun, notify}) {
     }
     quiet(); result(my);
   }
+  async function noMic(error, my) {
+    const why = error?.name === 'NotFoundError' ? 'none' : error?.name === 'AbortError' ? 'away' : inApp() ? await micState() || 'on' : 'web';
+    if (my === run) notify(NO_MIC[why], why === 'blocked' ? [{label: '설정 열기', run: ({close}) => { close(); openMicSettings(); }}] : []);
+  }
+  /** 폰 앱: 앱이 뒤로 가거나 통화·말로 남기기가 마이크를 가져감. 바로 놓고, 끝낸 답이 있으면 그 답까지만 확인으로 넘긴다. */
+  function lost(my) {
+    if (my !== run) return;
+    const kept = items.filter(x => x.r); run++; skip = null; quiet(); items = kept;
+    if (kept.length) void result(run); else quit();
+    const say = () => { if (document.hidden) document.addEventListener('visibilitychange', say, {once: true}); else notify(NO_MIC.away); };
+    say();
+  }
   const table = d => el('div', {class: 'st-table'}, el('b', {textContent: d.title}), d.sub.map(t => el('div', {textContent: t})), el('table', {}, d.rows.map(r => el('tr', {}, r.map(c => el('td', {textContent: c}))))));
 
   // ---------- 답 확인·채점 ----------
@@ -87,11 +101,13 @@ export function mountSpeak(host, {box, today, askStudy, onRun, notify}) {
       return {x, field, facts, mark, node: el('section', {class: 'st-one'}, el('b', {textContent: `${x.no}번 · ${SPEAK_KIND[x.type]}`}), x.type === 'photo' ? el('img', {src: x.src, alt: '묘사한 사진'}) : el('p', {class: 'st-dim', textContent: x.q}), el('audio', {controls: true, src: url}), facts, field, mark)};
     });
     show(el('div', {class: 'st-line'}, el('h3', {class: 'st-title', textContent: '답 확인'}), button('나가기', 'row-act', askQuit, {'data-st-quit': ''})), el('p', {class: 'st-dim', textContent: '받아쓰기가 잘못 적은 낱말만 수정하세요. 틀리게 말한 것은 그대로 두세요. 녹음은 이 화면을 나가면 사라져요.'}), el('div', {class: 'st-row'}, grade, hear, again), msg, sum, draws.map(d => d.node));
+    // 말한 답이 하나라도 글로 저장되지 않았으면(받아쓰는 중·일부만 받아씀) 나갈 때 묻는다. 직접 적어 저장한 답은 저장한 것이다.
+    if (unsaved) unsaved = () => items.some(x => x.r.end != null && !(x.text && x.key));
     async function hearAll() {
-      hear.hidden = true; const todo = draws.filter(d => !d.field.value.trim() && d.x.r.end != null); if (!todo.length) { testing = false; msg.textContent = '들린 말이 없어요. 마이크를 가까이 두고 다시 해 보세요.'; return; }
+      hear.hidden = true; const todo = draws.filter(d => !d.field.value.trim() && d.x.r.end != null); if (!todo.length) { msg.textContent = '들린 말이 없어요. 마이크를 가까이 두고 다시 해 보세요.'; return; }
       msg.textContent = '받아쓰는 중…'; const got = await askStudy({kind: 'study_hear', clips: await Promise.all(todo.map(d => clipOf(d.x.r)))}); if (my !== run) return;
       if (!got.ok) { msg.textContent = got.message; hear.hidden = false; return; }
-      testing = false; let missed = 0; todo.forEach((d, i) => { const t = got.data.texts?.[i]; if (typeof t === 'string' && t) { d.field.value = d.x.text = t; d.facts.replaceChildren(metrics(d.x)); void keep(d.x); } else missed++; });
+      let missed = 0; todo.forEach((d, i) => { const t = got.data.texts?.[i]; if (typeof t === 'string' && t) { d.field.value = d.x.text = t; d.facts.replaceChildren(metrics(d.x)); void keep(d.x); } else missed++; });
       grade.disabled = !items.some(x => x.text); hear.hidden = !missed; msg.textContent = missed ? `${missed}개는 받아쓰지 못했어요. 다시 하거나 직접 적어 주세요.` : '';
     }
     async function gradeAll() {
@@ -125,7 +141,8 @@ export function mountSpeak(host, {box, today, askStudy, onRun, notify}) {
     const now = dayNo(today()), why = micBlock(), exam = box.value.exam || '', date = button(exam ? examLine(exam, now) : '시험일 정하기', 'row-act', async () => { const got = await askDate(date, {text: '말하기 시험일', value: exam}); if (got) { box.change(b => { b.exam = got; }, {now: true}); home(); } }, {'data-st-exam': ''});
     const days = new Map(); for (const p of past) { const k = new Date(p.t + 9 * 36e5).toISOString().slice(0, 10); if (!days.has(k)) days.set(k, []); days.get(k).push(p); }
     const rate = list => { const g = list.filter(p => p.g); return g.length ? Math.round(g.reduce((s, p) => s + p.g.score / p.g.max, 0) / g.length * 100) : null; };
-    show(why && el('p', {class: 'st-note', textContent: BLOCK[why]}),
+    const info = why === 'old' && button('앱 정보', 'secondary', () => window.KPTUAccountActions?.openAppInfo(info), {'data-st-app-info': ''});
+    show(why && el('div', {class: 'st-note st-line'}, el('span', {textContent: BLOCK[why]}), info),
       el('div', {class: 'st-card'}, el('div', {class: 'st-line'}, el('span', {class: 'st-dim', textContent: '문제를 보고 시간에 맞춰 말하면 저절로 녹음돼요.'}), date), el('div', {class: 'st-row'}, button('3문제 (약 5분)', 'primary', () => begin([...pick('photo', 1), {...pick('qa', 1)[2], first: true}, ...pick('op', 1)]), {disabled: !!why, 'data-st-go': ''}), button('전체 모의 11문제 (약 20분)', 'secondary', () => begin([...pick('read', 2), ...pick('photo', 2), ...pick('qa', 1), ...pick('info', 1), ...pick('op', 1)], true), {disabled: !!why, 'data-st-mock': ''}))),
       el('div', {class: 'st-kinds'}, Object.keys(SPEAK_KIND).map(type => {
         const list = past.filter(p => p.type === type).slice(0, 6), r = rate(list), cut = list.filter(p => p.cut).length, make = type === 'photo' ? button('내 사진', 'secondary', own, {disabled: !!why}) : button('새 문제', 'secondary', () => fresh(type, make), {disabled: !!why});

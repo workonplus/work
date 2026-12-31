@@ -7,15 +7,15 @@ import {paintDoc, paintMarkdownPhotos} from './note-body.js';
 import {noteMarkdown} from './note-markdown.mjs';
 import {bindQuoteJump, decorateQuotes} from './quote-jump.js';
 
-// docNote: 본문(doc)으로 그릴 때 쓸 노트 값(하위 노트 블록 묶음이 다르면 노트 화면이 바꿔 준다). docOpts: paintDoc 추가 옵션(tasks·shape·subnote).
-export function paintNoteBody(text, note, {rt, docNote = note, docOpts = {}, isCurrent = () => true, onDoc = () => {}, onText = () => {}} = {}) {
+// docNote: 본문(doc)으로 그릴 때 쓸 노트 값(하위 노트 블록 묶음이 다르면 노트 화면이 바꿔 준다). docOpts: paintDoc 추가 옵션(tasks·shape·subnote). room: 처음 보는 사진 자리도 먼저 잡기.
+export function paintNoteBody(text, note, {rt, docNote = note, docOpts = {}, room = false, isCurrent = () => true, onDoc = () => {}, onText = () => {}} = {}) {
   const raw = note.raw_text || '';
   // QUOTEJUMP: 원래 글을 기억하는 인용 칸은 누르면 원래 글로(quote-jump.js). 같은 그리기 안에서 표시를 두고, 누르기는 칸마다 한 번만 붙인다.
-  if (paintDoc(text, docNote, {rt, ...docOpts})) { decorateQuotes(text); bindQuoteJump(text); onDoc(); return; }
+  if (paintDoc(text, docNote, {rt, room, ...docOpts})) { decorateQuotes(text); bindQuoteJump(text); onDoc(); return; }
   showPlainText(text, raw);
   text.dataset.noteView = noteMarkdown(note) ? 'markdown' : 'plain';
   // NOTE-유튜브보기: 있는 그대로 보기에서도 글 속 유튜브 주소마다 영상 칸(글 끝에). 글자는 그대로.
   if (!noteMarkdown(note)) { autoLink(text); addVideoBoxes(text, {whole: true}); onText(); return; } // 요청 4944: 있는 그대로 노트의 주소도 누르면 열린다(원문 그대로 보기 단추는 글자만).
   // IMG1: 글 줄에 사진(`![설명](drive:<id>)`)이 있는 마크다운 노트는 변환한 모양으로 사진을 그 자리에.
-  void paintMarkdownPhotos(text, note, {rt, isCurrent}).then(drew => drew ? onText() : renderMarkdownInto(text, raw, {isCurrent, videos: true}).then(onText));
+  void paintMarkdownPhotos(text, note, {rt, isCurrent, room}).then(drew => drew ? onText() : renderMarkdownInto(text, raw, {isCurrent, videos: true}).then(onText));
 }

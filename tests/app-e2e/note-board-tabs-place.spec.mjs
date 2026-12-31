@@ -64,10 +64,9 @@ async function checkPlace(page, { side }) {
   // 전체 화면 줄은 위아래 안쪽 여백이 있으므로 여백·선을 뺀 안쪽 높이를 본다.
   const inner = await page.locator('[data-nbb]').evaluate(el => { const c = getComputedStyle(el); return el.getBoundingClientRect().height - ['paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth'].reduce((s, k) => s + (parseFloat(c[k]) || 0), 0); });
   expect(inner, '보드 칸 줄 안쪽 높이 = 작은 단추 한 줄').toBeLessThanOrEqual(compact + 0.5);
-  for (const b of await page.locator('[data-nbb] :is([data-split-fold],[data-nbb-drawer],[data-nbb-cur-more])').all()) {
-    if (!(await b.isVisible())) continue;
-    expect((await box(b)).height, '보드 칸 줄 단추 높이 = 작은 단추').toBeLessThanOrEqual(compact + 0.5);
-  }
+  // 보이는지와 높이를 한 번에 잰다(둘로 나눠 물으면 그 사이 줄이 다시 그려져 단추가 없어질 수 있다).
+  const rowHeights = await page.locator('[data-nbb] :is([data-split-fold],[data-nbb-drawer],[data-nbb-cur-more])').evaluateAll(els => els.filter(el => el.checkVisibility()).map(el => el.getBoundingClientRect().height));
+  for (const h of rowHeights) expect(h, '보드 칸 줄 단추 높이 = 작은 단추').toBeLessThanOrEqual(compact + 0.5);
   // BOARD-세로막대: 왼쪽 세로 막대·오른쪽 위 보기 줄 둘 다. 단추 자리는 한 번에 잰다(보이는 단추만).
   const barButtons = await page.locator('[data-nbb] button').evaluateAll(els => els.filter(el => el.checkVisibility()).map(el => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }));
   for (const tools of [rail, view]) {

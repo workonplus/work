@@ -18,7 +18,7 @@ const PARTS = Object.freeze({
 });
 
 export function mountStudy(root, rt = window.KPTURuntime) {
-  const router = () => window.KPTURouter, here = () => router()?.current === VIEW, notify = text => smallNotice(text, {error: true, record: false});
+  const router = () => window.KPTURouter, here = () => router()?.current === VIEW, notify = (text, actions = []) => smallNotice(text, {error: true, record: false, actions});
   const seg = el('div', {class: 'ds-seg', role: 'group', 'aria-label': '과목'}), top = el('div', {class: 'st-top'}, seg), body = el('div', {class: 'st-body'});
   root.replaceChildren(el('div', {class: 'st'}, top, body));
   let tab = '', scope = '', parts = {}, seq = 0, running = false;

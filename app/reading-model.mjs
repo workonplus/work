@@ -24,6 +24,8 @@ export const isId = v => typeof v === 'string' && UUID.test(v);
 // (DB 20261217193000 — origin 'note', note_id, 주소 없음). 제목·본문은 노트가 원본이라 목록은 노트의 제목·글자를 함께 읽는다(PostgREST 끼워 읽기, 노트 owner RLS 그대로).
 // 줄 모양은 주소 글과 같고 두 번째 자리(사이트)만 '직접 씀'(C①). 원문 받아 오기·원래 페이지·공유 링크는 없다(주소가 없으므로).
 export const NOTE_COLS = 'note_id,note:app_notes(title,raw_text)';
+// 요청 5504번: 그 글을 열 때만 한 번 — 노트 화면과 같은 본문을 그리는 데 드는 칸(서식 본문·첨부·마크다운 표시). 목록은 위 글자만.
+export const NOTE_FULL_COLS = 'note_id,note:app_notes(id,title,raw_text,doc,attachments,metadata,updated_at)';
 export const NOTE_SITE = '직접 씀';
 export const isNoteRow = row => row?.origin === 'note' && isId(row?.note_id);
 // 노트 글자(끼워 읽은 노트가 휴지통에 갔거나 아직 못 읽었으면 '').
@@ -246,6 +248,8 @@ export const requestLine = reason => failInfo(reason).text;
 export function paragraphs(body) {
   return String(body ?? '').split(/\n{2,}/).map(p => p.trim()).filter(Boolean);
 }
+// 직접 쓴 글을 글자로만 그리던 때의 글 칸 글자(문단을 이은 것) — 그때 그은 밑줄의 자리를 찾는 데 쓴다(text-highlights.js keepOldText).
+export const oldNoteText = raw => paragraphs(raw).join('');
 // 밑줄 출처(text-highlights.js cleanSource 모양).
 export function sourceOf(row) {
   if (!isId(row?.id)) return null;

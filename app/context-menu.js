@@ -10,6 +10,7 @@
 // .view-panel, not inside a dialog, where no card or area ⋯ answers) opens it. The browser's own menu stays when the target is inside an input / textarea /
 // select / contenteditable, on a link (<a href>), when text is selected, with Shift held, when the card has no visible ⋯, on a phone-width window,
 // and for a touch long-press (no long-press menu this time).
+import { openRowMenu, ROW_MENU_ICON } from './row-menu.js';
 (() => {
 'use strict';
 if (window.__KPTU_CONTEXT_MENU__) return;
@@ -112,21 +113,29 @@ function screenItems(target) {
   return list.length ? list : null;
 }
 const itemLabel = el => (el.dataset.ctxScreenItem || el.getAttribute('aria-label') || el.textContent || '').replace(/\s+/g, ' ').replace(/^\+\s*/, '').trim();
-const itemsMenu = () => import('./context-items-menu.js');
-const openScreenItems = (items, x, y) => void itemsMenu().then(m => m.openButtons(items[0], items.map(el => ({ el, label: itemLabel(el), icon: 'mkdir' })), x, y, { key: 'screen-items', label: '이 화면' }));
+// 단추들로 만든 메뉴(고르면 그 단추를 누름). 메뉴 부품을 우클릭 때 받지 않는다 — 기본 메뉴를 막은 그 순간 열리게.
+const openButtons = (owner, els, x, y, key, label, labelOf, iconOf) => openRowMenu(owner, { key, label, at: { x, y },
+  items: els.map((el, i) => ({ id: String(i), label: labelOf(el), icon: ROW_MENU_ICON[iconOf(el)] || '' })),
+  run: id => { if (visible(els[id])) els[id].click(); } });
+const openScreenItems = (items, x, y) => openButtons(items[0], items, x, y, 'screen-items', '이 화면', itemLabel, () => 'mkdir');
 
-// C15(이슈 3636번): data-ctx-trash="그 휴지통 이름"(+ data-ctx-trash-n="건수")를 단 줄·칸은 [휴지통 비우기] 한 줄 메뉴 — 고르면 'kptu:trash-empty'를 올려 보낸다(context-items-menu.js).
+// C15(이슈 3636번): data-ctx-trash="그 휴지통 이름"(+ data-ctx-trash-n="건수")를 단 줄·칸은 [휴지통 비우기] 한 줄 메뉴 — 고르면 'kptu:trash-empty'를 올려 보낸다.
 const TRASH_CTX = '[data-ctx-trash]';
-const openTrashMenu = (host, x, y) => void itemsMenu().then(m => m.openTrashMenu(host, x, y));
+function openTrashMenu(host, x, y) {
+  const empty = host.dataset.ctxTrashN === '0'; // 0건이면 흐린 줄
+  openRowMenu(host, { key: 'trash-empty', label: '휴지통', at: { x, y },
+    items: [{ id: 'trash-empty', label: '휴지통 비우기', icon: ROW_MENU_ICON.trash, last: true, off: empty }],
+    run: () => { if (host.isConnected) host.dispatchEvent(new CustomEvent('kptu:trash-empty', { bubbles: true, detail: { key: host.dataset.ctxTrash, anchor: host, empty } })); } });
+}
 
 // C7 읽는 글(이슈 5467): data-ctx-read 칸은 어느 화면에서도 빈 자리가 아니다(library-blank-context.js·marquee-select.js도 이 표시를 본다). 그 칸 안 ⋯가 없으면
-// 화면이 'kptu:ctx-read'({x, y}, preventDefault = 열었음)로 제 메뉴를, 아니면 data-ctx-read-item 단추로 만든 메뉴(context-items-menu.js). 다 없으면 브라우저 메뉴.
+// 화면이 'kptu:ctx-read'({x, y}, preventDefault = 열었음)로 제 메뉴를, 아니면 data-ctx-read-item 단추로 만든 메뉴(row-menu.js). 다 없으면 브라우저 메뉴.
 const READ = '[data-ctx-read]';
 const picked = () => !!window.getSelection?.()?.toString().trim();
 function openRead(read, x, y) {
   let done = !read.dispatchEvent(new CustomEvent('kptu:ctx-read', { bubbles: true, cancelable: true, detail: { x, y } }));
   const items = done || picked() ? [] : [...read.querySelectorAll('[data-ctx-read-item]')].filter(visible);
-  if (items.length) { done = true; void itemsMenu().then(m => m.openReadItems(read, items, x, y)); }
+  if (items.length) { done = true; openButtons(read, items, x, y, 'read-items', '이 글', el => el.dataset.ctxReadItem, el => el.dataset.ctxReadIcon); }
   if (done) closeDetails(false);
   return done;
 }

@@ -15,7 +15,7 @@
 .st-row{ display:flex; flex-wrap:wrap; gap:6px; margin:8px 0; }
 .st-card{ margin:8px 0; padding:12px; background:var(--kptu-surface); border:var(--ds-line-width) solid var(--kptu-border); border-radius:var(--ds-radius-box); }
 .st-card > .st-bar{ margin:12px 0 4px; }
-.st-note{ padding:10px 12px; background:var(--kptu-surface-subtle); border-radius:var(--ds-radius-control); }
+.st-note{ margin:0 0 8px; padding:10px 12px; font-size:var(--ds-text-read); line-height:1.6; background:var(--kptu-surface-subtle); border-radius:var(--ds-radius-control); }
 .st-bar{ height:3px; margin:4px 0; background:var(--kptu-border); border-radius:2px; overflow:hidden; }
 .st-bar i{ display:block; height:100%; background:var(--kptu-primary); }
 .st-fold > summary{ cursor:pointer; padding:8px 2px; font-size:var(--ds-text-row); border-bottom:var(--ds-line-width) solid var(--kptu-border); }
@@ -31,6 +31,17 @@
 /* 푸는 화면 */
 .st-run-head{ margin-bottom:14px; }
 .st-story p{ line-height:1.75; }
+.st-story h4{ margin:22px 0 6px; }
+.st-relic{ margin:10px 0 16px; }
+.st-relic-pic{ box-sizing:border-box; width:100%; max-width:420px; aspect-ratio:3/2; overflow:hidden; background:var(--kptu-surface); border:var(--ds-line-width) solid var(--kptu-border); border-radius:var(--ds-radius-control); }
+.st-relic-pic img{ display:block; width:100%; height:100%; object-fit:contain; }
+/* 문제 사진이 오기 전에는 답을 못 누른다. 받는 잠깐은 흐려지지 않고(깜박임 없음), 못 받았을 때만 흐리다. */
+#appView .st .st-relic:has([data-img-state="loading"]) ~ :is(.st-opt,.secondary){ opacity:1; }
+#appView .st .st-relic:has([data-img-state="failed"]) ~ :is(.st-opt,.secondary){ opacity:.5; }
+.st-relic figcaption{ margin-top:6px; font-size:var(--ds-text-read); line-height:1.6; }
+.st-relic figcaption b{ margin-right:6px; }
+.st-relic-by{ display:block; margin-top:2px; font-size:var(--ds-text-meta); color:var(--kptu-muted); }
+.st-relic-by a{ color:inherit; text-decoration:underline; }
 .st-kv{ margin:0; }
 .st-kv > div{ display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); gap:12px; padding:7px 0; font-size:var(--ds-text-read); border-bottom:var(--ds-line-width) solid var(--kptu-border); }
 .st-kv.is-year > div{ grid-template-columns:6.5em minmax(0,1fr); }
