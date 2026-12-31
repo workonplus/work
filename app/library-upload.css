@@ -655,7 +655,7 @@
 :is(#librarySortModal,#libraryTidyModal) .lu-sort-edit input{width:11em;min-height:26px;padding:0 6px;font-size:var(--ds-text-meta,12px)}
 :is(#librarySortModal,#libraryTidyModal) .lu-sort-stay>summary{padding:6px 2px;color:var(--kptu-muted);font-size:var(--ds-text-meta,12px);cursor:pointer}
 /* LIB-정돈제안(S61-13): 받는 폴더 나누기와 같은 창 모양 + 묶음 머리(낱말·개수·[옮기기|그대로])·'지금: … ' 한 줄·묶음 옮길 곳 */
-#libraryTidyModal .lu-tidy-group{padding:6px 2px 4px;border-bottom:1px solid var(--kptu-border)}
+#libraryTidyModal .lu-tidy-group{padding:6px 2px 4px;border-bottom:1px solid var(--kptu-border);content-visibility:auto;contain-intrinsic-size:auto 120px} /* 줄이 수천 개여도 보이는 묶음만 자리를 잡는다(안 그러면 다 붙인 순간 0.6초 멈춤) */
 #libraryTidyModal .lu-tidy-head{display:flex;align-items:center;gap:6px;font-size:var(--ds-text-body,14px)}
 #libraryTidyModal .lu-tidy-head small{color:var(--kptu-muted);font-size:var(--ds-text-meta,12px)}
 #libraryTidyModal .lu-tidy-seg{margin-left:auto}

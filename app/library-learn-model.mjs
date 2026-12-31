@@ -10,6 +10,9 @@
 // - 판정: 가장 닮은 폴더 점수가 LEARN_MIN 아래면 'none'(그대로 — 옮기지 않음), 둘째 폴더가 LEARN_CLOSE 배 이상 가까우면 'pick'(고르기 — 상위 폴더로 뭉뚱그리지 않음),
 //   아니면 'move'. why는 그 폴더에서 가장 닮은 자료 이름 2~3개.
 
+// - 자료가 수천 개여도 화면이 멈추지 않게, 오래 걸리는 셈은 끊어 갈 수 있는 꼴(…Steps, 한 걸음마다 yield)이 원본이고 같은 이름의 보통 함수는 그것을 한 번에 돌린다(long-steps.mjs).
+import {drainSteps} from './long-steps.mjs';
+
 export const LEARN_MIN=0.28;     // 이 아래는 닮음이 약함 → 그대로
 export const LEARN_CLOSE=0.75;   // 둘째/첫째가 이 위면 비슷한 폴더 여럿 → 고르기
 export const AUTO_WEIGHT=0.35;   // 정돈·나누기가 옮겨 두고 사람이 손대지 않은 자료의 본보기 무게
@@ -40,21 +43,23 @@ export function featuresOf(text){
   return [...out];
 }
 
-// 폴더 id → 맨 위부터 그 폴더까지 이름들(100단 안, 순환 방지).
+// 폴더 id → 맨 위부터 그 폴더까지 이름들(100단 안, 순환 방지). folders는 목록 또는 이미 만든 Map(id → 폴더) — 여러 번 부르면 Map을 넘긴다.
 export function folderPath(folders,id){
-  const byId=new Map((Array.isArray(folders)?folders:[]).map(f=>[f?.id,f])),out=[];
+  const byId=folders instanceof Map?folders:new Map((Array.isArray(folders)?folders:[]).map(f=>[f?.id,f])),out=[];
   let f=byId.get(id),n=0;while(f&&n++<101){out.unshift(String(f.name||''));f=f.parent_id?byId.get(f.parent_id):null}
   return out;
 }
 
 // 본보기 만들기. examples: [{key, title, folder, category?, auto?}] — folder는 지금 든 폴더 id, auto=정돈·나누기가 옮기고 사람이 손대지 않음.
 // targets: 고를 수 있는 폴더 id 목록(받는 폴더·녹음 폴더 등은 부르는 쪽이 뺀다). 자료가 없는 폴더도 경로 이름으로 한 줄 본보기를 갖는다.
-export function learnModel(examples,folders,{targets=null}={}){
-  const fs=Array.isArray(folders)?folders:[],ok=new Set(targets||fs.map(f=>f?.id).filter(Boolean));
+export const learnModel=(examples,folders,opts)=>drainSteps(learnModelSteps(examples,folders,opts));
+export function* learnModelSteps(examples,folders,{targets=null}={}){
+  const fs=Array.isArray(folders)?folders:[],byId=new Map(fs.map(f=>[f?.id,f])),ok=new Set(targets||fs.map(f=>f?.id).filter(Boolean));
   const pathFeat=new Map();
-  const featOfFolder=id=>{if(!pathFeat.has(id))pathFeat.set(id,[...new Set(folderPath(fs,id).flatMap(featuresOf))]);return pathFeat.get(id)};
+  const featOfFolder=id=>{if(!pathFeat.has(id))pathFeat.set(id,[...new Set(folderPath(byId,id).flatMap(featuresOf))]);return pathFeat.get(id)};
   const rows=[];
   for(const e of Array.isArray(examples)?examples:[]){
+    yield;
     if(!e?.folder||!ok.has(e.folder))continue;
     const own=new Map();
     for(const f of featuresOf(e.title))own.set(f,1);
@@ -62,13 +67,28 @@ export function learnModel(examples,folders,{targets=null}={}){
     for(const f of featOfFolder(e.folder))if(!own.has(f))own.set(f,PATH_WEIGHT);
     if(own.size)rows.push({key:e.key,title:String(e.title||''),folder:e.folder,weight:e.auto?AUTO_WEIGHT:1,raw:own});
   }
-  for(const id of ok){const p=featOfFolder(id);if(p.length)rows.push({key:null,title:'',folder:id,weight:0.7,raw:new Map(p.map(f=>[f,PATH_WEIGHT]))})}
+  for(const id of ok){yield;const p=featOfFolder(id);if(p.length)rows.push({key:null,title:'',folder:id,weight:0.7,raw:new Map(p.map(f=>[f,PATH_WEIGHT]))})}
+  // 특징 → 그 특징이 든 본보기 줄 번호와 무게(자료가 많아도 닮은 줄만 훑게). 흔한 특징은 줄이 수천이라 숫자 배열로 둔다.
   const df=new Map();for(const r of rows)for(const f of r.raw.keys())df.set(f,(df.get(f)||0)+1);
+  yield;
   const N=rows.length,idf=f=>Math.log(1+N/(df.get(f)||0.5));
-  // 특징 → 그 특징이 든 본보기 줄(자료가 많아도 닮은 줄만 훑게).
-  const index=new Map();
-  for(const r of rows){r.vec=new Map();let s=0;for(const [f,w] of r.raw){const v=w*idf(f);r.vec.set(f,v);s+=v*v;if(!index.has(f))index.set(f,[]);index.get(f).push(r)}r.norm=Math.sqrt(s)||1}
-  return {rows,idf,N,folders:fs,index};
+  const index=new Map(),norm=new Float64Array(N),slots=new Map(),slot=new Int32Array(N);
+  for(let i=0;i<N;i++){
+    yield;
+    const r=rows[i];let s=0;
+    for(const [f,w] of r.raw){
+      const v=w*idf(f);s+=v*v;
+      let x=index.get(f);if(!x)index.set(f,x={n:0,at:new Int32Array(df.get(f)),v:new Float64Array(df.get(f))});
+      x.at[x.n]=i;x.v[x.n++]=v;
+    }
+    norm[i]=Math.sqrt(s)||1;r.raw=null;
+    if(!slots.has(r.folder))slots.set(r.folder,slots.size);
+    slot[i]=slots.get(r.folder);
+  }
+  const F=slots.size;
+  // tmp: 자료마다 새로 만들지 않고 다시 쓰는 셈 칸(nearestFolder가 쓰고 나올 때 비운다).
+  const tmp={dot:new Float64Array(N),hit:new Uint8Array(N),rows:new Int32Array(N),state:new Uint8Array(F),first:new Float64Array(F),second:new Float64Array(F),folders:new Int32Array(F)};
+  return {rows,idf,N,folders:fs,index,norm,slot,ids:[...slots.keys()],tmp};
 }
 
 // 자료 하나 → 판정. unit: {key, title, category?}. exclude: 본보기에서 뺄 자료 key(자기 자신 등).
@@ -82,25 +102,42 @@ export function nearestFolder(model,unit,{exclude=null,skip=null,veto=null}={}){
   if(unit.category){const f='c:'+String(unit.category).toLowerCase();q.set(f,0.6*model.idf(f))}
   // 본보기에 없는 낱말도 무게에 넣는다(낯선 낱말이 많은 자료는 덜 닮음) — 단, 한 번 나온 특징만큼만.
   let qs=0;for(const v of q.values())qs+=v*v;const qn=Math.sqrt(qs)||1;
-  const dots=new Map();
-  for(const [f,v] of q)for(const r of model.index?.get(f)||[])dots.set(r,(dots.get(r)||0)+v*r.vec.get(f));
-  const by=new Map(),vetoed=new Map();
-  for(const [r,dot] of dots){
-    if(r.key&&exclude&&(exclude===r.key||exclude.has?.(r.key)))continue;
-    if(skip&&skip.has?.(r.folder))continue;
-    if(veto){if(!vetoed.has(r.folder))vetoed.set(r.folder,!!veto(r.folder));if(vetoed.get(r.folder))continue}
-    const sim=dot/(qn*r.norm)*r.weight;
-    if(!by.has(r.folder))by.set(r.folder,[]);
-    by.get(r.folder).push({sim,title:r.title,key:r.key});
+  // 닮음: 특징이 하나라도 같은 줄만. 줄·폴더를 처음 만난 차례를 지킨다(점수가 같으면 먼저 만난 것이 앞).
+  const {index,norm,slot,ids,rows:all}=model,{dot,hit,rows:met,state,first,second,folders:open}=model.tmp;
+  let nr=0,nf=0;
+  for(const [f,v] of q){const x=index.get(f);if(!x)continue;const {at,v:w}=x;for(let j=0;j<at.length;j++){const i=at[j];if(!hit[i]){hit[i]=1;met[nr++]=i}dot[i]+=v*w[j]}}
+  // 폴더마다 가장 닮은 자료와 둘째. state: 0 아직 · 1 막힘 · 2 후보 · 3 후보(점수 있음).
+  const simOf=i=>dot[i]/(qn*norm[i])*all[i].weight,out=r=>!!r.key&&!!exclude&&(exclude===r.key||!!exclude.has?.(r.key));
+  const seen=[];
+  for(let k=0;k<nr;k++){
+    const i=met[k],r=all[i],s=slot[i];
+    if(out(r))continue;
+    if(!state[s]){state[s]=skip?.has?.(r.folder)||veto?.(r.folder)?1:2;seen.push(s)}
+    if(state[s]===1)continue;
+    const sim=simOf(i);
+    if(state[s]===2){state[s]=3;first[s]=sim;second[s]=0;open[nf++]=s}
+    else if(sim>first[s]){second[s]=first[s];first[s]=sim}
+    else if(sim>second[s])second[s]=sim;
   }
-  if(!by.size)return none;
-  // 폴더 점수: 가장 닮은 자료 + 둘째의 일부(자료 하나만 우연히 닮은 폴더보다 여럿이 닮은 폴더를 조금 더).
-  const scored=[...by].map(([folder,list])=>{list.sort((a,b)=>b.sim-a.sim);return {folder,score:list[0].sim+0.25*(list[1]?.sim||0),list}}).sort((a,b)=>b.score-a.score);
-  const best=scored[0],second=scored[1];
-  const ranks=scored.slice(0,3).map(x=>({folder:x.folder,score:x.score}));
-  const why=best.list.filter(x=>x.key&&x.title&&x.sim>0).slice(0,WHY_MAX).map(x=>x.title);
+  // 폴더 점수: 가장 닮은 자료 + 둘째의 일부(자료 하나만 우연히 닮은 폴더보다 여럿이 닮은 폴더를 조금 더). 쓰는 것은 위 셋뿐이라 전부 줄 세우지 않는다.
+  const scored=[];
+  for(let k=0;k<nf;k++){
+    const s=open[k],score=first[s]+0.25*second[s];
+    if(scored.length===3&&!(score>scored[2].score))continue;
+    let p=scored.length;while(p>0&&score>scored[p-1].score)p--;
+    scored.splice(p,0,{folder:ids[s],slot:s,score});if(scored.length>3)scored.pop();
+  }
+  const list=[];
+  if(nf)for(let k=0;k<nr;k++){const i=met[k],r=all[i];if(slot[i]===scored[0].slot&&!out(r))list.push({sim:simOf(i),title:r.title,key:r.key})}
+  for(let k=0;k<nr;k++){dot[met[k]]=0;hit[met[k]]=0}
+  for(const s of seen)state[s]=0;
+  if(!nf)return none;
+  list.sort((a,b)=>b.sim-a.sim);
+  const best=scored[0],second_=scored[1];
+  const ranks=scored.map(x=>({folder:x.folder,score:x.score}));
+  const why=list.filter(x=>x.key&&x.title&&x.sim>0).slice(0,WHY_MAX).map(x=>x.title);
   if(best.score<LEARN_MIN)return {...none,score:best.score,ranks};
-  if(second&&second.score>=best.score*LEARN_CLOSE)return {state:'pick',folder:null,alt:scored.filter(x=>x.score>=best.score*LEARN_CLOSE).slice(0,3).map(x=>x.folder),why,score:best.score,ranks};
+  if(second_&&second_.score>=best.score*LEARN_CLOSE)return {state:'pick',folder:null,alt:scored.filter(x=>x.score>=best.score*LEARN_CLOSE).map(x=>x.folder),why,score:best.score,ranks};
   return {state:'move',folder:best.folder,alt:[],why,score:best.score,ranks};
 }
 

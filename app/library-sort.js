@@ -12,8 +12,9 @@ import {ftIconHtml} from './folder-tree-ui.mjs';
 import {waitInlineHtml,emptyHtml} from './wait-state.js';
 import {fileKindOf,folderSiblings,nextSortOrder,canAddChild,folderErrorText} from './library-tree.js';
 import {requestDocumentText} from './document-text-read.js';
-import {receiveUnits,ruleReasons,startRows,aiBatches,mergeAi,settleRows,aiFailWhy,aiShouldStop,WHY_AI_NONE,genericImage,textIdsFor,textsFrom,textReasons,imageHome,imageFallback,aiIdOf,WHY_IMAGES,WHY_IMAGES_AI,WHY_IMAGES_READING,renameGroup,placeGroup,applyPlan,sortSummary,doneText,tidyUnits,tidyGroups,tidyPlan,retargetGroup,tidyAtText,tidySummary,autoMovedIds} from './library-sort-model.mjs';
+import {receiveUnits,ruleReasons,startRows,aiBatches,mergeAi,settleRows,aiFailWhy,aiShouldStop,WHY_AI_NONE,genericImage,textIdsFor,textsFrom,textReasons,imageHome,imageFallback,aiIdOf,WHY_IMAGES,WHY_IMAGES_AI,WHY_IMAGES_READING,renameGroup,placeGroup,applyPlan,sortSummary,doneText,tidyUnits,tidyGroupsSteps,tidyPlan,retargetGroup,tidyAtText,tidySummary,autoMovedIds} from './library-sort-model.mjs';
 import {readRows} from './page-reads.mjs';
+import {runSteps} from './long-steps.mjs';
 
 const T_FOLDERS='/rest/v1/app_library_folders',T_ITEMS='/rest/v1/app_library_folder_items',T_LOG='/rest/v1/app_library_move_log',CHUNK=100;
 const enc=encodeURIComponent;
@@ -306,7 +307,9 @@ async function undoMoveBatch(api,ws,b,alive){
 export function createTidySuggest({api,esc,state,reload,say}){
   let root=null,groups=[],made=[],busy=false,run=0,trigger=null,picker=null,scope=null,done=false,past=null;
   const s=()=>state();
-  const folderOf=id=>s().folders.find(f=>f.id===id);
+  // 폴더·자료를 번호로 바로 찾는다 — 줄마다 목록을 처음부터 훑으면 자료 수천 개에서 그리기가 멈춘다. 목록이 바뀌면(다시 읽기) 다시 만든다.
+  const lookup=list=>{let from=null,size=-1,map=null;return id=>{const now=list();if(now!==from||now.length!==size){from=now;size=now.length;map=new Map();for(const x of now)if(!map.has(x.id))map.set(x.id,x)}return map.get(id)}};
+  const folderOf=lookup(()=>s().folders),docOf=lookup(()=>s().docs);
   const pathName=id=>{const out=[];let f=folderOf(id),g=0;while(f&&g++<102){out.unshift(f.name);f=f.parent_id?folderOf(f.parent_id):null}return out.join(' › ')};
   const shortName=id=>folderOf(id)?.name||'폴더';
   const newOf=gid=>made.find(g=>g.gid===gid);
@@ -339,7 +342,7 @@ export function createTidySuggest({api,esc,state,reload,say}){
       +`<span class="lu-sort-edit"><span class="lu-sort-edit-label" aria-hidden="true">새 폴더 이름</span><input type="text" maxlength="40" autocomplete="off" aria-label="새 폴더 이름" data-tidy-gname="${esc(n.gid)}" value="${esc(n.name)}"><button type="button" class="row-act lu-sort-pick" data-tidy-place="${esc(n.gid)}" aria-haspopup="true">놓을 자리: ${esc(n.parent?pathName(n.parent):'맨 위')} ▾</button></span>`;
   }
   function rowHtml(g,r){
-    const d=s().docs.find(x=>x.id===r.ids[0]),kind=r.photoset?'그림':fileKindOf(d?.file_name||r.title,d?.mime_type);
+    const d=docOf(r.ids[0]),kind=r.photoset?'그림':fileKindOf(d?.file_name||r.title,d?.mime_type);
     return `<div class="lu-sort-row" data-tidy-row="${esc(r.key)}"><input type="checkbox" class="lu-sort-check" data-tidy-check="${esc(g.gid)}" data-tidy-key="${esc(r.key)}" aria-label="${esc(r.title)} 옮기기"${r.checked?' checked':''}><span class="lu-sort-name"><span class="lu-sort-kind">${esc(kind)}</span> ${esc(r.title)}${r.ids.length>1?` <small>(${r.ids.length}장)</small>`:''}</span><span class="lu-sort-why">${esc(r.note||`지금 ${fromText(r.from)}에 있음`)}</span></div>`;
   }
   function groupHtml(g){
@@ -350,16 +353,30 @@ export function createTidySuggest({api,esc,state,reload,say}){
         :g.pick?`<p class="lu-sort-why">닮은 폴더가 여럿(${esc(g.alt.map(pathName).join(' · '))})이라 그대로 둬요. [옮기기]를 누르고 폴더를 선택하세요.</p>${g.rows.map(r=>`<p class="lu-sort-why lu-tidy-pick-row">${esc(r.title)}</p>`).join('')}`
         :`<p class="lu-sort-why">'그대로'를 선택해 이 묶음은 옮기지 않아요.</p>`)+'</section>';
   }
-  function paint(){
+  const listEl=()=>root.querySelector('#libraryTidyList');
+  // 머리 한 줄과 [옮기기] 단추. 묶음은 건드리지 않는다.
+  function paintHead(){
     if(!root)return;
-    const list=root.querySelector('#libraryTidyList'),y=list.scrollTop;
-    list.innerHTML=groups.map(groupHtml).join('')+(done?(groups.length?'':emptyHtml('흩어진 자료 없음')):`<p class="lu-tidy-wait">${waitInlineHtml()}</p>`);
-    list.scrollTop=y;
-    root.querySelector('#libraryTidySub').textContent=(scope?pathName(scope)+' 안 · ':'')+tidySummary(groups,{done});
-    const n=tidyPlan(groups,made).count,b=root.querySelector('[data-tidy-apply]');
+    root.querySelector('#libraryTidySub').textContent=(scope?pathName(scope)+' 안 · ':'')+(done?tidySummary(groups,{done}):'');
+    const n=done?tidyPlan(groups,made).count:0,b=root.querySelector('[data-tidy-apply]');
     b.textContent=`선택한 ${n}개 옮기기`;b.disabled=!n||busy||!done;
     paintPast();
   }
+  // 처음 그림: 찾는 동안은 기다림 한 줄. 다 찾으면 묶음을 위에서부터 붙이고(자료가 많으면 끊어서 — 기다림 줄이 맨 아래에 남는다), 다 붙인 뒤 기다림 줄을 뺀다.
+  function paintWait(){listEl().innerHTML=`<p class="lu-tidy-wait">${waitInlineHtml()}</p>`;listEl().scrollTop=0;paintHead()}
+  function* paintSteps(){
+    const wait=listEl().querySelector('.lu-tidy-wait');
+    for(let i=0;i<groups.length;i++){yield;wait.insertAdjacentHTML('beforebegin',groupHtml(groups[i]))}
+    if(groups.length)wait.remove();else wait.outerHTML=emptyHtml('흩어진 자료 없음');
+    return true;
+  }
+  // 고친 묶음만 다시 그린다(보던 자리 그대로).
+  function paintGroups(gids){
+    const list=listEl(),y=list.scrollTop;
+    for(const gid of gids){const el=list.querySelector(`[data-tidy-group="${CSS.escape(gid)}"]`),g=groupOf(gid);if(el&&g)el.outerHTML=groupHtml(g)}
+    list.scrollTop=y;paintHead();
+  }
+  const usersOf=gid=>groups.filter(g=>g.to.group===gid).map(g=>g.gid); // 그 새 폴더로 가는 묶음들
   // 지난 정돈 되돌리기: 30일 안에 [옮기기]로 옮긴 묶음(최근 5개). 접어 두고, 펼치면 묶음마다 [되돌리기].
   function paintPast(){
     const el=root?.querySelector('#libraryTidyPast');if(!el)return;
@@ -371,7 +388,7 @@ export function createTidySuggest({api,esc,state,reload,say}){
   }
   async function undoPast(batch){
     const b=past?.find(x=>x.batch===batch);if(!b||busy)return;
-    busy=true;paint();say2('되돌리는 중…');
+    busy=true;paintHead();say2('되돌리는 중…');
     const {back,miss}=await undoMoveBatch(api,s().workspace,b,new Set(s().folders.map(f=>f.id)));
     busy=false;
     try{await reload()}catch{}
@@ -384,7 +401,7 @@ export function createTidySuggest({api,esc,state,reload,say}){
   async function open(from,scopeId=null){
     trigger=from||document.activeElement;ensure();
     const me=++run;scope=scopeId&&folderOf(scopeId)?scopeId:null;groups=[];made=[];done=false;busy=false;past=null;
-    say2('');paint();
+    say2('');paintWait();
     root.classList.remove('hidden');root.setAttribute('aria-hidden','false');
     window.KPTUA11y?.dialog?.activate?.(root,{trigger,initialFocus:root.querySelector('[data-tidy-close]'),onRequestClose:close});
     if(!window.KPTUA11y?.dialog)root.querySelector('[data-tidy-close]')?.focus();
@@ -394,13 +411,17 @@ export function createTidySuggest({api,esc,state,reload,say}){
     // S69-16: 옮긴 기록을 먼저 읽어(지난 정돈 목록과 같은 읽기) 정돈이 옮겨 두고 손대지 않은 자료는 본보기 무게를 낮춘다.
     const log=await quickMoveLog(api,s().workspace);
     if(me!==run)return;
-    const st=s(),units=tidyUnits(st.listDocs,st.items,st.folders,{scopeId:scope}),allUnits=scope?tidyUnits(st.listDocs,st.items,st.folders):units;
-    ({groups,newGroups:made}=tidyGroups(units,{folders:st.folders,receiveId:st.receiveId||null,scopeId:scope,allUnits,auto:autoMovedIds(log,st.items)}));
-    done=true;past=log;paint();paintPast();
+    // 자료가 수천 개여도 화면이 멈추지 않게 셈과 그리기를 끊어 돌린다(long-steps.mjs). 그 사이 창을 닫거나 다시 열면 그만둔다.
+    const st=s(),list=st.listDocs,units=tidyUnits(list,st.items,st.folders,{scopeId:scope}),allUnits=scope?tidyUnits(list,st.items,st.folders):units,alive=()=>me===run;
+    const found=await runSteps(tidyGroupsSteps(units,{folders:st.folders,receiveId:st.receiveId||null,scopeId:scope,allUnits,auto:autoMovedIds(log,st.items)}),{alive});
+    if(!found||!alive())return;
+    ({groups,newGroups:made}=found);
+    if(!await runSteps(paintSteps(),{alive,ms:8}))return;
+    done=true;past=log;paintHead();
   }
 
   // ---- 고치기 ----
-  const setGroup=(gid,fn)=>{groups=groups.map(g=>g.gid===gid?fn(g):g);paint()};
+  const setGroup=(gid,fn)=>{groups=groups.map(g=>g.gid===gid?fn(g):g);paintGroups([gid])};
   function onChange(e){
     const c=e.target.closest?.('[data-tidy-check]');if(!c)return;
     setGroup(c.dataset.tidyCheck,g=>({...g,rows:g.rows.map(r=>r.key===c.dataset.tidyKey?{...r,checked:c.checked}:r)}));
@@ -408,7 +429,7 @@ export function createTidySuggest({api,esc,state,reload,say}){
   function nameChanged(input){
     const next=renameGroup(made,input.dataset.tidyGname,input.value);
     if(!next){say2('폴더 이름은 1~40자로 써 주세요.',true);input.value=newOf(input.dataset.tidyGname)?.name||'';return}
-    if(next.some((g,i)=>g.name!==made[i].name)){made=next;say2('');paint()}
+    if(next.some((g,i)=>g.name!==made[i].name)){made=next;say2('');paintGroups(usersOf(input.dataset.tidyGname))}
   }
   function onClick(e){
     if(e.target.closest('[data-tidy-close]')){close();return}
@@ -430,7 +451,7 @@ export function createTidySuggest({api,esc,state,reload,say}){
     const n=newOf(btn.dataset.tidyPlace);if(!n)return;
     openFolderSheet({anchor:btn,title:'새 폴더 놓을 곳',rootName:'업무 자료',folders:()=>s().folders,start:n.parent??null,goLabel:'여기에 두기',
       blocked:id=>id&&!canAddChild(s().folders,id)?'이 폴더 안에는 더 만들 수 없어요':'',
-      onGo:id=>{if(id&&!canAddChild(s().folders,id))return;made=placeGroup(made,n.gid,id||null);paint()}});
+      onGo:id=>{if(id&&!canAddChild(s().folders,id))return;made=placeGroup(made,n.gid,id||null);paintGroups(usersOf(n.gid))}});
   }
 
   // ---- 옮기기 ----
@@ -438,7 +459,7 @@ export function createTidySuggest({api,esc,state,reload,say}){
     if(busy)return;
     const plan=tidyPlan(groups,made),ws=s().workspace;
     if(!plan.count)return;
-    busy=true;paint();say2('옮기는 중…');
+    busy=true;paintHead();say2('옮기는 중…');
     const created=new Map(),moved=[];let failed=0;
     try{
       for(const g of plan.create){
@@ -467,7 +488,7 @@ export function createTidySuggest({api,esc,state,reload,say}){
     }catch(e){
       busy=false;say2(folderErrorText(e),true);
       if(created.size&&!moved.length)await removeEmptyFolders(api,[...created.values()].map(m=>m.id),ws);
-      try{await reload()}catch{}paint();return;
+      try{await reload()}catch{}paintGroups(groups.map(g=>g.gid));return;
     }
     busy=false;
     const count=moved.reduce((n,m)=>n+m.ids.length,0),madeIds=[...created.values()].map(m=>m.id);
