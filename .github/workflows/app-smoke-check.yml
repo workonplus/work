@@ -350,6 +350,8 @@ on:
       - 'tests/global-search-model.test.mjs'
       - 'tests/global-search-people.test.mjs'
       - 'tests/find-match-model.test.mjs'
+      - 'tests/tg-search-match.test.mjs'
+      - 'cloudflare/tg-search/**'
       - 'tests/ledger-candidate-model.test.mjs'
       - 'tests/ledger-auto-model.test.mjs'
       - 'tests/calendar-ref-model.test.mjs'
@@ -873,6 +875,8 @@ on:
       - 'tests/global-search-model.test.mjs'
       - 'tests/global-search-people.test.mjs'
       - 'tests/find-match-model.test.mjs'
+      - 'tests/tg-search-match.test.mjs'
+      - 'cloudflare/tg-search/**'
       - 'tests/ledger-candidate-model.test.mjs'
       - 'tests/ledger-auto-model.test.mjs'
       - 'tests/calendar-ref-model.test.mjs'
@@ -1715,6 +1719,9 @@ jobs:
 
       - name: Find-alike model (SEARCH-비슷한것찾기 spaces, typos, initials, jamo boundary, prefix, ranking)
         run: node --test tests/find-match-model.test.mjs
+
+      - name: Telegram search matching rules (TG-찾기 two-letter pieces, typos, similar words, excerpts)
+        run: node --test tests/tg-search-match.test.mjs
 
       - name: Ledger import checker (CSV·xlsx·import file, synthetic sheet)
         run: node --test tests/ledger-import-model.test.mjs tests/ledger-browse-model.test.mjs tests/ledger-candidate-model.test.mjs tests/ledger-auto-model.test.mjs tests/calendar-ref-model.test.mjs tests/overlap-model.test.mjs tests/overlap-paths.test.mjs tests/overlap-weekly.test.mjs

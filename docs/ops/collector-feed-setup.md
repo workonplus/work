@@ -380,6 +380,10 @@ Web2 통화·텔레그램 화면의 [최신화]를 누르면 Web2 서버(`drive-
 ### 멈추기·되돌리기
 [배포 → 배포 관리]에서 웹 앱 배포를 [보관](archive)하면 [최신화]는 "수집기를 깨우지 못했어요"로 끝나고 매시 보내기는 그대로다. Supabase Secrets의 `COLLECTOR_PULL_URL`·`COLLECTOR_PULL_SECRET`을 지워도 같다(서버는 "준비 안 됨"). 스크립트 속성 `FEED_PULL_STATE`는 지워도 된다(받은 수 기록뿐).
 
+## 텔레그램 찾기 보내기 (요청 #5557)
+
+같은 프로젝트에 `tg-search.gs`·`tg-search-hwp.gs`를 더하면 매시 텔레그램 보내기가 방금 읽은 글을 찾기 사본(Cloudflare)으로도 보낸다. 파일이 없거나 `TG_SEARCH_ON`이 `켬`이 아니면 전과 같다. 차례는 [tg-search-setup.md](tg-search-setup.md).
+
 ## 텔레그램 수집함 보관 — 없앰 (2026-12-31, 요청 #5420)
 
 대화 사본을 앱 DB에 두지 않는다(원본은 드라이브, `docs/design/tg-ai-off.md` 7절). 서버 입구는 410 `ARCHIVE_CLOSED`로 답하고, 이 파일에서 `tgArchive_*`를 지웠다.

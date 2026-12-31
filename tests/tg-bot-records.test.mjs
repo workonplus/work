@@ -195,6 +195,20 @@ test('가족: 새 줄 쓰기는 서버 길이 없어 만들지 않는다고 답�
   assert.equal(read.text, '가족 기록 최근 줄\n1. 2026-12-23 · 저녁 장보기');
 });
 
+test('텔레: 메시지 주소가 있는 방은 그 주소, 없는 방이 섞이면 [앱에서 찾기], 비슷한 말·글자는 그렇다고 적는다', async () => {
+  const at = '2026-12-20T15:30:00Z';
+  const ctx = makeCtx({ web2_tg_search: { ok: true, data: { truncated: false, records: [
+    { id: '1', room: '가상지부 간부방', room_key: '-1001234567890', message: 77, at, who: '가상 사람', text: '간담회 자료', hit: 'text', how: 'exact' },
+    { id: '2', room: '홍길동 1대1', room_key: '12345', message: 5, at, who: '', text: '면담 시간', hit: 'text', how: 'also' },
+    { id: '3', room: '가상지부 간부방', room_key: '-1001234567890', message: 78, at, who: '', text: '…간당회 순서…', file: '순서지.hwp', hit: 'doc', how: 'typo' }] } } });
+  const got = await run(ctx, '텔레 간담회');
+  assert.equal(got.text, ["'간담회' 텔레그램 글", '1. 2026-12-21 · 가상지부 간부방 · 가상 사람\n간담회 자료\nhttps://t.me/c/1234567890/77', '2. 2026-12-21 · 홍길동 1대1 · 비슷한 말\n면담 시간',
+    '3. 2026-12-21 · 가상지부 간부방 · 비슷한 글자\n첨부 순서지.hwp 안: …간당회 순서…\nhttps://t.me/c/1234567890/78'].join('\n'));
+  assert.deepEqual(flat(got), [{ label: '앱에서 찾기', url: 'https://app.example/work/app/?view=search' }]);
+  assert.match((await run(makeCtx({ web2_tg_search: { ok: true, data: { records: [] } } }), '텔레 없는말')).text, /없어요/);
+  assert.match((await run(makeCtx({ web2_tg_search: { ok: false, code: 'SHORT_QUERY' } }), '텔레 가')).text, /두 글자/);
+});
+
 test('읽기: 찾기·원장·하루·교섭·텔레·통화·녹음은 읽기 도구만 부른다', async () => {
   const rows = { ok: true, data: { records: [{ id: REC, title: '가상회의 준비', date: '2026-12-20', text: '자료' }] } };
   const tools = { web2_notes_search: rows, ledger_search: rows, web2_day_get: rows, web2_bargaining_cases: rows, web2_tg_search: rows, web2_calls_list: rows, web2_recordings_list: rows };

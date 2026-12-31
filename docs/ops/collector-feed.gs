@@ -1359,6 +1359,7 @@ function tgFeed_runCore_(isContinue) {
       if (rd.status === 'fail') { e.blocked = true; run.tally.readFail++; run.kind = feedKindPick(run.kind, 'bad'); run.resumable = true; Logger.log('읽지 못해 이번에는 건너뜀: ' + e.n + '번째 방 (' + rd.note + ')'); continue; }
       run.tally.visits++;
       if (state.pri === e.room.key) state.pri = '';
+      if (!test && typeof tgSearch_collect_ === 'function') tgSearch_collect_(run, e.room, found.family, rd.parsed, picks.map(function (p) { return p.day; }));
       var byDay = tgFeedByDay(rd.parsed);
       for (var d = 0; d < picks.length && !run.stop; d++) {
         tgFeed_sendDay_(run, e, picks[d].day, picks[d].back, tgFeedGroupDay(byDay[picks[d].day] || [], picks[d].day));
@@ -1390,6 +1391,7 @@ function tgFeed_runCore_(isContinue) {
       (test ? '보낼 묶음: ' : '보낸 묶음: ') + tally.parts + (test ? '' : ' (소식 ' + tally.kept + '개 저장 · 이미 있음 ' + tally.duplicate + ' · 넘김 ' + tally.skipped + ' · 3번 실패 ' + tally.failed + (tally.retry ? ' · 다시 보낼 것 ' + tally.retry : '') + ')'),
       found.missing.length ? '못 찾은 허용 방: ' + found.missing.join(' / ') : '허용 방 모두 찾음',
       '가족 방(잊지 말기): ' + tgFeedFamilyText(found.family),
+      run.search ? '텔레그램 찾기: 새로 ' + run.search.added + '개' + (run.search.stop ? ' · 멈춤(' + run.search.stop + ')' : '') : '텔레그램 찾기: 꺼짐',
       stop ? '멈춘 이유: ' + stop : '끝까지 봄',
     ].join('\n'));
     return { source: 'telegram_send', lastAt: rep.lastAt, state: rep.state };
@@ -1748,7 +1750,9 @@ function tgFeed_readDays_(run, entry, days, firstVisit, allowShrink, narrow, unt
   days.forEach(function (d) { want[d] = true; });
   var fetched = tgFeed_fetchFiles_(run, ids, function (text, fileId) {
     var p = null;
-    try { p = tgFeedParseMessage(JSON.parse(String(text).replace(/^﻿/, ''))); } catch (pe) { p = null; }
+    // 텔레그램 찾기(tg-search.gs)가 같은 프로젝트에 있으면 첨부 이름까지 함께 읽어 둔다(파일을 다시 받지 않게).
+    if (typeof tgSearch_parse_ === 'function') p = tgSearch_parse_(text, fileId);
+    else try { p = tgFeedParseMessage(JSON.parse(String(text).replace(/^﻿/, ''))); } catch (pe) { p = null; }
     if (p && want[p.day]) out.parsed.push(p);
   });
   run.tally.files += ids.length - fetched.unread - fetched.gone;

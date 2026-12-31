@@ -116,6 +116,21 @@ function listReply(title, rows, { max = 8, empty = '없어요.', more = false } 
   if (rows.length > max || more) out.push('더 있어요. 앱에서 볼 수 있어요.');
   return text(out.join('\n'));
 }
+// 텔레그램 찾기 답: 정확한 것이 위. 메시지 주소가 있는 방은 그 메시지 주소를, 없는 1:1 방·작은 그룹은 앱에서 앞뒤 대화를 보게 [앱에서 찾기] 단추를 둔다.
+const TG_HOW = Object.freeze({ also: '비슷한 말', typo: '비슷한 글자' });
+function tgReply(ctx, q, rows, more) {
+  if (!rows.length) return text(`'${q}' 텔레그램 글: 없어요.`);
+  let app = more;
+  const out = rows.map((r, i) => {
+    const at = Date.parse(r.at), day = Number.isFinite(at) ? new Date(at + 9 * 3600000).toISOString().slice(0, 10) : '';
+    const room = /^-100(\d{1,15})$/.exec(String(r.room_key || '')), url = room && Number.isSafeInteger(r.message) && r.message > 0 ? `https://t.me/c/${room[1]}/${r.message}` : '';
+    if (!url) app = true;
+    const head = [day, clip(r.room, 40), clip(r.who, 20), TG_HOW[r.how] || ''].filter(Boolean).join(' · ');
+    const file = clip(r.file, 60), said = clip(r.text, 120);
+    return `${i + 1}. ${head}\n${r.hit === 'file' ? `첨부 ${file || said}` : r.hit === 'doc' ? `첨부 ${file} 안: ${said}` : said}${url ? `\n${url}` : ''}`;
+  });
+  return text([`'${q}' 텔레그램 글`, ...out].join('\n'), app ? { buttons: [[{ label: '앱에서 찾기', url: ctx.appUrl(openPath('search')) }]] } : {});
+}
 // 쪽으로 나뉜 글(record_get·call_get·recording_get)의 첫 쪽과, 뒤쪽이 더 있는지.
 function pageText(row) {
   const v = row && (row.body ?? row.text ?? row.transcript);
@@ -309,8 +324,8 @@ const commands = {
       const q = clip(cmd.title, 100);
       if (!q) return text('찾을 낱말을 함께 써 주세요. 예: 텔레 간담회');
       const got = await ctx.tool('web2_tg_search', { query: q });
-      // 수집한 글은 다른 사람이 쓴 자료다. 보여 주기만 한다.
-      return got.ok ? listReply(`'${q}' 수집한 텔레그램 글(자료)`, rowsOf(got.data)) : text(`찾지 못했어요. ${fail(got.code)}`);
+      // 찾은 글은 다른 사람이 쓴 자료다. 보여 주기만 한다.
+      return got.ok ? tgReply(ctx, q, rowsOf(got.data), got.data.truncated === true) : text(got.code === 'SHORT_QUERY' ? '두 글자 이상으로 써 주세요.' : `찾지 못했어요. ${fail(got.code)}`);
     },
   },
   명령: {

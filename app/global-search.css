@@ -119,3 +119,15 @@ html[data-screen-find] .app-topline .topline-search{min-width:140px}
 ::highlight(kptu-find){color:var(--kptu-ink);background-color:color-mix(in srgb,var(--kptu-primary-ink) 14%,transparent);text-shadow:.35px 0 0 currentColor,-.35px 0 0 currentColor}
 .sf-also{position:fixed;z-index:55;box-sizing:border-box;margin:0;padding:2px 8px;border:var(--ds-line-width,.5px) solid var(--ds-line);border-radius:var(--ds-radius-control,8px);background:var(--kptu-surface);color:var(--kptu-muted);font-size:var(--ds-text-meta,12px);line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;box-shadow:var(--kptu-shadow-float)}
 .sf-also[hidden]{display:none}
+/* 텔레그램 앞뒤 대화 창(global-search-tg.js). 창 틀은 small-form-modal.css. */
+.gs-talk .sfm-body{max-height:min(68vh,640px);overflow-y:auto;overscroll-behavior:contain}
+.gs-talk-list{display:flex;flex-direction:column;gap:2px}
+.gs-talk-day{padding:8px 0 4px;text-align:center;font-size:var(--ds-text-meta,12px);color:var(--kptu-muted)}
+.gs-talk-line{padding:5px 8px;border-radius:var(--kptu-radius-md);overflow-wrap:anywhere}
+.gs-talk-line.is-found{background:var(--kptu-primary-soft)}
+.gs-talk-head{font-size:var(--ds-text-meta,12px);color:var(--kptu-muted)}
+.gs-talk-head b{color:var(--kptu-ink);font-weight:600}
+.gs-talk-text{white-space:pre-wrap;font-size:var(--ds-text-row,13px);color:var(--kptu-ink)}
+.gs-talk-file{font-size:var(--ds-text-meta,12px);color:var(--kptu-primary-ink)}
+.gs-talk-more{align-self:center}
+.gs-talk-wait{margin:0;padding:12px 0;font-size:var(--ds-text-meta,12px);color:var(--kptu-muted)}

@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'cloudflare/**'
+      - '!cloudflare/tg-search/**' # 텔레그램 찾기 Worker는 따로 배포한다(tg-search-worker.yml)
       - '.github/workflows/cloudflare-worker-deploy.yml'
   workflow_dispatch:
 

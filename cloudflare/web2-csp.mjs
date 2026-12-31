@@ -33,6 +33,9 @@ export const MAPS_IMAGES = 'https://maps.gstatic.com';
 export const MAPS_FONT_CSS = 'https://fonts.googleapis.com';
 export const MAPS_FONT = 'https://fonts.gstatic.com';
 
+// 텔레그램 찾기 Worker(app/global-search-tg.js, docs/design/tg-search-d1.md): 전체 찾기가 텔레그램 글을 묻는 주소 하나.
+export const TG_FIND_ORIGIN = 'https://find.bokdoong.com';
+
 // 바구니 PC 앱 문 번호(app/pc-files-model.mjs PC_PORTS와 같게, tests/pc-files-model.test.mjs가 맞춰 본다).
 export const PC_DOOR = Object.freeze(['http://127.0.0.1:47620', 'http://127.0.0.1:47621', 'http://127.0.0.1:47622']);
 
@@ -62,7 +65,7 @@ const DIRECTIVES = Object.freeze([
   // OPS1(#3646): 옛 Web1 게시판 원문 읽기(raw.githubusercontent.com, app/web1-board.js 삭제됨)와 쓰지 않던 Supabase 실시간(wss:)은 뺐다.
   // www.googleapis.com: [파일] 올리기(FILES-통합 2-④) — 서버가 연 구글 이어 올리기 자리로 조각을 직접 보낸다. 원드라이브 자리(*.1drv.com·*.sharepoint.com)는 ONEDRIVE_MEDIA에 있다.
   // http://127.0.0.1:47620~47622: [파일] '내 PC'(S50-27) — 그 PC 안 바구니 PC 앱 문(basket-pc PcDoor.cs, app/pc-files-model.mjs PC_PORTS). 그 PC 안에서만 열리고 문이 Origin·로그인을 본다.
-  ['connect-src', ["'self'", 'blob:', 'data:', SUPABASE_ORIGIN, 'https://www.googleapis.com', ...ONEDRIVE_MEDIA, ...PC_DOOR, CF_INSIGHTS_BEACON, MAPS_API]],
+  ['connect-src', ["'self'", 'blob:', 'data:', SUPABASE_ORIGIN, 'https://www.googleapis.com', ...ONEDRIVE_MEDIA, ...PC_DOOR, TG_FIND_ORIGIN, CF_INSIGHTS_BEACON, MAPS_API]],
   // pdf.js worker(app/pdf-lib), 서비스워커(app/sw.js).
   ['worker-src', ["'self'", 'blob:']],
   // HWP 편집기(app/hwp-lab, 같은 주소)와 srcdoc 칸막이(HTML 보기·공유 페이지 상세). blob:은 HWP 미리보기 여유분.

@@ -15,6 +15,8 @@ export const SEARCH_KINDS = Object.freeze([...SERVER_KINDS, READING_KIND]);
 // 텔레그램 지난 요약(요청 5420, docs/design/tg-ai-off.md 7절): 서버가 이름으로 부를 때만 찾는 종류. 위 물음에 섞지 않고 따로 묻는다(global-search.js askTelegram) —
 // 다른 결과가 늦어지지 않게. 기능 키('telegram')가 있는 계정만 묻고, 막는 것은 서버(RLS)다. 휴지통에 든 소식·날은 서버가 뺀다.
 export const TELEGRAM_KIND = 'telegram';
+// 텔레그램 글(요청 5557, docs/design/tg-search-d1.md): 앱 서버가 아니라 찾기 Worker가 답하는 묶음(global-search-tg.js). 맞은 정도 차례 그대로 보인다.
+export const TG_TEXT_KIND = 'tg_message';
 const KNOWN_KINDS = Object.freeze([...SEARCH_KINDS, TELEGRAM_KIND]);
 // 화면 묶음: 서버 종류 + 브라우저가 찾는 할 일(task). 일정(schedule) = 프로젝트 주요 일정(milestone) + Google 일정.
 export const GROUPS = Object.freeze([
@@ -29,12 +31,13 @@ export const GROUPS = Object.freeze([
   {key: 'project', label: word('사업영역'), icon: 'project', chip: false},
   {key: 'organization', label: word('담당조직'), icon: 'organization', chip: false},
   // 늦게 와도 위 줄을 밀지 않게 맨 아래.
+  {key: TG_TEXT_KIND, label: '텔레그램', icon: 'telegram', chip: false},
   {key: TELEGRAM_KIND, label: '텔레그램 요약', icon: 'telegram', chip: false}
 ]);
 export const GROUP_KEYS = Object.freeze(GROUPS.map(g => g.key));
 export const groupOf = key => GROUPS.find(g => g.key === key) || null;
 // 화면 묶음 → 서버에 묻는 종류(없으면 브라우저만).
-export const serverKindOf = key => key === 'schedule' ? 'milestone' : KNOWN_KINDS.includes(key) ? key : null;
+export const serverKindOf = key => key === 'schedule' ? 'milestone' : key === TG_TEXT_KIND || KNOWN_KINDS.includes(key) ? key : null;
 export const groupKeyOfServer = kind => kind === 'milestone' ? 'schedule' : kind;
 
 // 낱말 나누기. 서버와 같은 규칙: 공백으로 나눔, 같은 낱말 한 번(대소문자 무시), 1~6개, 낱말 2~100자, 전체 200자, 제어문자 불가.
@@ -229,7 +232,7 @@ export function buildGroups(server, local = {}, per = PREVIEW) {
     const kind = serverKindOf(g.key);
     const s = kind ? server?.get?.(kind) : null;
     const extra = Array.isArray(local[g.key]) ? local[g.key] : [];
-    const items = [...(s?.items || []), ...extra].sort(byRecent);
+    const items = g.key === TG_TEXT_KIND ? s?.items || [] : [...(s?.items || []), ...extra].sort(byRecent);
     const total = (s?.total || 0) + extra.length;
     const capped = !!s?.capped || total > CAP;
     out.push({key: g.key, label: g.label, total: Math.min(total, CAP), capped, items: items.slice(0, per)});
