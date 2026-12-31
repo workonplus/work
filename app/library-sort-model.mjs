@@ -2,8 +2,8 @@
 // 화면·저장·네트워크에 닿지 않는다(node --test). 창은 library-sort.js, 쓰기는 기존 소유자 RLS 표(app_library_folders·app_library_folder_items).
 // 제안 차례: ① 지금 규칙(library-tree.js folderSuggestions, AI 없음) ② 못 찾은 것만 서버 AI(ai-assist kind=library_sort)가 기존 폴더 중 고름
 // ③ 기존 폴더로 담기 어려우면 새 폴더(이름 + 놓을 자리) 제안 — 같은 이름·같은 자리 새 폴더는 하나로 묶는다. AI는 제안까지, 옮기기·만들기는 [옮기기]를 눌러야.
-import {receiveUnits} from './library-sort-late.mjs';
 import {learnModel,nearestFolder,learnWhy,pickWhy,folderPath} from './library-learn-model.mjs';
+import {receiveUnits} from './library-receive.js';
 import {folderSuggestionReasons,cleanFolderName,canAddChild,titleWord,fileKindOf,cleanTitle,titleSubject,subjectKey,sameSubject,subjectHasName,folderHomes} from './library-tree.js';
 
 // S68-16: 40개 한 묶음은 답이 올 때까지(최대 75초) 모든 줄이 '⋯'였다. 10개씩 차례로 보내 묶음마다 줄이 바로 채워지게 한다
@@ -11,7 +11,7 @@ import {folderSuggestionReasons,cleanFolderName,canAddChild,titleWord,fileKindOf
 export const SORT_AI_BATCH=10;
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export {receiveUnits} from './library-sort-late.mjs'; // 받는 폴더 안 자료 단위(단추를 그릴지 첫 그림이 세므로 가벼운 들머리에 둔다)
+export {receiveUnits}; // 받는 폴더 안 자료 단위 — 단추를 그릴지 첫 그림도 세므로 library-receive.js에 둔다
 export const receiveCount=(listDocs,items,receiveId)=>receiveUnits(listDocs,items,receiveId).length;
 
 // 고를 수 있는 폴더: 받는 폴더 자신은 빼고(그 안 하위 폴더는 넣음).

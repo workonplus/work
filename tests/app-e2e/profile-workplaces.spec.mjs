@@ -172,3 +172,12 @@ test('이름을 고치다 다른 화면으로 가면 묻지 않고 저장한다(
   expect(await leave()).toEqual({passed:true,asked:[]});
   await expect.poll(()=>page.evaluate(()=>window.__state.profile[0].display_name)).toBe('쓰던이름');
 });
+
+// 화면 칸은 모듈이 실행되는 순간 있어야 한다: 딸린 파일을 받은 뒤에 만들면, 그 사이 누른 [내 프로필]이 보일 칸을 못 찾고 사라진다.
+test('딸린 파일이 늦게 와도 열자마자 누른 [내 프로필]이 사라지지 않는다',async({page})=>{
+  await page.route(/\/app\/settings-list\.mjs/,async route=>{await new Promise(done=>setTimeout(done,1500));return route.continue()});
+  await page.goto(url);
+  await page.click('#userBadge');
+  await expect(page.locator('#profileView')).toBeVisible();
+  await expect(page.locator('#psRoot [data-ps-open="name"]')).toBeVisible();
+});

@@ -1,7 +1,8 @@
 // 업무 자료 [폴더로 나누기]·[정돈 제안] 창의 늦은 받기(app/library-sort-late.mjs): 첫 그림에는 들머리만, 창은 뒤에서 미리.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createSortWindows, sortButtonHtml, receiveUnits} from '../app/library-sort-late.mjs';
+import {createSortWindows, sortButtonHtml} from '../app/library-sort-late.mjs';
+import {receiveUnits} from '../app/library-receive.js';
 import * as model from '../app/library-sort-model.mjs';
 import {chainOf, rootsOf} from './first-paint-budget.mjs';
 
