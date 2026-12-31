@@ -1,10 +1,11 @@
+import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import { studyServer, STUDY_NOW, STUDY_FEATURES } from './helpers/study-server.mjs';
-import { SETS } from '../../app/study/ncs-sets.mjs';
 
 // STUDY-TAB(설계 docs/design/study-tab.md 2-2절): 공부 › NCS 실전 묶음 — 지문·표 하나에 문제 2~3개, 문제를 넘겨도 지문 그대로, 묶음 목표 시간, 이어 하기, 복습·모의에 지문과 함께.
 // 시계는 가짜(고정 시각)라 시간이 흐른 것은 later()로만 만든다.
+const SETS = JSON.parse(readFileSync(new URL('../../app/study/ncs-sets.json', import.meta.url), 'utf8'));
 const SIZES = [['폰 344', 344, 860], ['폰 412', 412, 915], ['폴드 690', 690, 860], ['PC 1280', 1280, 900]], PHONE = [412, 915];
 const st = page => page.locator('#studyView .st'), go = page => st(page).locator('[data-st-go]'), next = page => st(page).locator('[data-st-next]'), title = page => st(page).locator('.st-title');
 const sets = (page, area) => st(page).locator(`[data-st-sets="${area}"]`), src = page => st(page).locator('.st-set-src'), stem = page => st(page).locator('.st-set-q .st-q'), opts = page => st(page).locator('.st-opt'), head = page => st(page).locator('.st-run-head');
@@ -16,7 +17,7 @@ async function open(page, [width, height], opts = {}) {
   const errors = [], loaded = []; page.on('pageerror', e => errors.push(e.message)); page.on('request', r => loaded.push(new URL(r.url()).pathname));
   const srv = studyServer(page, opts);
   await openHome(page, { menuLayout: null, query: '?view=study&st=ncs', now: STUDY_NOW, features: STUDY_FEATURES, beforeLoad: srv.install });
-  await expect(st(page).locator('[data-st-sets]')).toHaveCount(3); return { ...srv, errors, sheets: () => loaded.filter(p => p.endsWith('/study/ncs-sets.mjs')).length };
+  await expect(st(page).locator('[data-st-sets]')).toHaveCount(3); return { ...srv, errors, sheets: () => loaded.filter(p => p.endsWith('/study/ncs-sets.json')).length };
 }
 // 지금 보이는 묶음 문제가 자료의 id-n번 문제이고 지문이 함께 보이는지 본 뒤 답을 누른다.
 async function answer(page, id, n, right = true) {
@@ -53,6 +54,8 @@ for (const [label, ...size] of SIZES.slice(2)) test(`${label}: 긴 지문은 그
   await src(page).evaluate(e => { e.scrollTop = 57; }); await answer(page, 's01', 1, false); expect(await top()).toBe(57); await next(page).click(); await expect(head(page)).toContainText('문제 2/3'); expect(await top()).toBe(57);
   await answer(page, 's01', 2, false); await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight)); expect(await clear()).toBe(true); expect(await top()).toBe(57);
   await next(page).click(); await expect(head(page)).toContainText('문제 3/3'); expect(await top()).toBe(57); await expect(stem(page)).toBeInViewport({ ratio: 1 });
+  // 끝까지 내려 두었어도 새 문제에서는 머리 줄(차례·나가기)과 시간 줄이 보인다
+  for (const line of [head(page).locator('.st-dim'), st(page).locator('[data-st-quit]'), st(page).locator('[data-st-time]')]) { await expect(line).toBeInViewport({ ratio: .9 }); expect(await line.evaluate(e => { const r = e.getBoundingClientRect(), hit = document.elementFromPoint(r.left + 8, r.top + r.height / 2); return e.contains(hit); })).toBe(true); }
 });
 
 test('폰: 지문을 접으면 다음 문제에서도 접힌 채, 펼치면 다시 보이고, 화면은 처음으로 튀지 않는다', async ({ page }) => {
@@ -90,8 +93,8 @@ test('복습: 틀린 묶음 문제가 지문과 함께 나오고, 같은 지문�
 });
 
 // 모의를 끝까지 훑으며 묶음이 붙어 나오는지, 지문이 그대로인지 브라우저 안에서 본다. 답은 모두 맞는 것을 누르되 묶음의 첫 문제만 틀린다.
-const walk = (page, count) => page.evaluate(async count => {
-  const [{ QUESTIONS }, { SETS }] = await Promise.all(['ncs-items', 'ncs-sets'].map(x => import(new URL(`./study/${x}.mjs`, location.href)))), root = document.querySelector('#studyView .st'), text = sel => [...root.querySelectorAll(sel)].map(x => x.textContent).join('|'), out = []; let pane = null, last = '';
+const walk = (page, count) => page.evaluate(async ([count, SETS]) => {
+  const { QUESTIONS } = await import(new URL('./study/ncs-items.mjs', location.href)), root = document.querySelector('#studyView .st'), text = sel => [...root.querySelectorAll(sel)].map(x => x.textContent).join('|'), out = []; let pane = null, last = '';
   for (let i = 0; i < count; i++) {
     if (!text('.st-run-head').includes(`모의 ${i + 1}/${count}`)) throw new Error(`${i + 1}번이 아님`);
     const set = root.querySelector('.st-set'), id = set?.dataset.set || '', s = SETS.find(x => x.id === id), k = s ? s.questions.findIndex(q => q.q === text('.st-q')) : -1;
@@ -101,7 +104,7 @@ const walk = (page, count) => page.evaluate(async count => {
     if (i < count - 1) root.querySelector('[data-st-next]').click();
   }
   return out;
-}, count);
+}, [count, SETS]);
 for (const [k, count, min, packs, width] of [[3, 30, 30, [2, 1, 1], 344], [10, 40, 45, [1, 1, 1], 1280]]) test(`모의 ${count}문제(폭 ${width}): 묶음이 붙어 나오고 틀린 묶음 문제에는 지문이 함께 보인다`, async ({ page }) => {
   const { row, errors } = await open(page, [width, 860]); await st(page).locator(`[data-st-mock="${k}"]`).click(); await expect(st(page)).toContainText(`남은 시간 ${min}:00`);
   const ids = await walk(page, count), used = [...new Set(ids.filter(x => x !== 'q').map(x => x.slice(0, 3)))];
@@ -114,19 +117,32 @@ for (const [k, count, min, packs, width] of [[3, 30, 30, [2, 1, 1], 344], [10, 4
   await expect.poll(() => row('ncs', 'state')?.body.mocks?.length).toBe(1); for (const id of used) expect(row('ncs', 'state').body.box[`${id}-1`]).toEqual({ b: 0, d: today + 1, w: 1 }); expect(errors).toEqual([]);
 });
 
-test('묶음 자료를 못 받으면 알리고 처음 화면에 머문다. 기다리는 사이 다른 것을 누르면 그것만 열린다', async ({ page }) => {
-  const { errors } = await open(page, PHONE); let hold = null; const URL_ = u => u.pathname.endsWith('/study/ncs-sets.mjs');
-  await page.route(URL_, route => { hold = route; }); await sets(page, '의사소통').click(); await expect.poll(() => !!hold).toBe(true);
-  await st(page).locator('[data-st-area="정보"]').click(); await expect(head(page)).toContainText('정보 1/8'); await hold.abort(); await expect(head(page)).toContainText('정보 1/8'); await expect(page.locator('.kptu-notice:visible')).toHaveCount(0);
-  await st(page).locator('[data-st-quit]').click(); hold = null; await sets(page, '의사소통').click(); await expect.poll(() => !!hold).toBe(true); await hold.abort();
-  await expect(page.locator('.kptu-notice:visible').last()).toContainText('문제를 불러오지 못했어요'); await expect(go(page)).toBeVisible();
-  await page.unroute(URL_); await sets(page, '의사소통').click(); await expect(head(page)).toContainText('문제 1/3'); expect(errors).toEqual([]);
+const SHEET = u => u.pathname.endsWith('/study/ncs-sets.json'), notice = page => page.locator('.kptu-notice:visible');
+test('묶음 자료를 받는 동안 맨 위 막대가 돌고, 그 사이 다른 것을 누르면 그것만 열린다', async ({ page }) => {
+  const { errors } = await open(page, PHONE), bar = page.locator('.top-wait'); await expect(bar).toHaveCount(0); let hold = null; await page.route(SHEET, route => { hold = route; });
+  await sets(page, '의사소통').click(); await expect.poll(() => !!hold).toBe(true); await expect(bar).toHaveCount(1); await expect(go(page)).toBeVisible();
+  await st(page).locator('[data-st-area="정보"]').click(); await expect(head(page)).toContainText('정보 1/8'); await expect(bar).toHaveCount(0);
+  const late = page.waitForEvent('requestfinished', r => SHEET(new URL(r.url()))); await hold.continue(); await late; await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))); // 늦게 온 뒤에도
+  await expect(head(page)).toContainText('정보 1/8'); await expect(st(page).locator('.st-set')).toHaveCount(0); await expect(notice(page)).toHaveCount(0); expect(errors).toEqual([]);
+});
+
+// 묶음 문제를 쓰는 네 길 모두: 못 받으면 알리고 그 자리, 다시 누르면 화면을 새로 열지 않고 새로 받아 시작한다(진도는 그대로).
+const DUE = { 's10-3': { b: 0, d: today, w: 1 } }, CUR = { i: 0, s: 0, n: 0, ok: 0, all: 0, sec: 0, rev: ['s10-3'], qs: ['q1', 'q2'] };
+const FAILS = [['끊김', r => r.abort()], ['서버 오류', r => r.fulfill({ status: 503, body: '' })], ['덜 온 자료', r => r.fulfill({ json: SETS.slice(0, 3) })]];
+const WAYS = [['실전 묶음', {}, page => sets(page, '의사소통'), '문제 1/3'], ['모의', {}, page => st(page).locator('[data-st-mock="3"]'), '모의 1/30'], ['복습만', { box: DUE }, page => st(page).getByRole('button', { name: '복습만 1개' }), '복습 1/1'], ['오늘 공부', { box: DUE }, go, '복습 1/1'], ['이어서 하기', { box: DUE, cur: CUR }, go, '복습 1/1']];
+for (const [way, body, press, text] of WAYS) test(`${way}: 묶음 자료를 못 받으면 알리고, 다시 누르면 새로 받아 열린다`, async ({ page }) => {
+  const { s, errors, sheets } = await open(page, PHONE, { rows: state({ qs: {}, done: {}, ...body }) }); let n = 0; await page.evaluate(() => { window.__same = true; });
+  for (const [how, fail] of FAILS) {
+    await page.route(SHEET, fail); await press(page).click(); await expect.poll(sheets, how).toBe(++n);
+    await expect(notice(page).last()).toContainText('문제를 불러오지 못했어요'); await expect(page.locator('.top-wait')).toHaveCount(0); await expect(go(page)).toBeVisible(); await expect(head(page)).toHaveCount(0); await page.unroute(SHEET);
+  }
+  expect(s.writes).toEqual([]); await press(page).click(); await expect(head(page)).toContainText(text); expect(sheets()).toBe(n + 1); expect(await page.evaluate(() => window.__same)).toBe(true); expect(errors).toEqual([]);
 });
 
 for (const [label, ...size] of SIZES) test(`${label}: 묶음 스무 개의 지문·표·물음·보기가 모두 칸 안에 들어온다`, async ({ page }) => {
   await open(page, size); await sets(page, '의사소통').click(); await expect(stem(page)).toBeVisible();
-  const bad = await page.evaluate(async () => {
-    const [{ SETS }, { grid, el, button }] = await Promise.all([import(new URL('./study/ncs-sets.mjs', location.href)), import(new URL('./study/dom.js', location.href))]);
+  const bad = await page.evaluate(async SETS => {
+    const { grid, el, button } = await import(new URL('./study/dom.js', location.href));
     const left = document.querySelector('.st-set-body'), right = document.querySelector('.st-set-q'), out = [];
     for (const s of SETS) for (const [i, q] of s.questions.entries()) {
       left.replaceChildren(el('div', { class: 'st-src' }, s.passage.map(x => el('p', { textContent: x }))), ...s.tables.map(t => grid({ n: t.cap, h: t.h, r: t.r })));
@@ -135,6 +151,6 @@ for (const [label, ...size] of SIZES) test(`${label}: 묶음 스무 개의 지�
       if (document.documentElement.scrollWidth > document.documentElement.clientWidth + 1) out.push(`${s.id} 화면`);
     }
     return out;
-  });
+  }, SETS);
   expect(bad).toEqual([]);
 });

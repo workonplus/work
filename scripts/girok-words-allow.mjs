@@ -29,7 +29,6 @@ export const GIROK_ALLOW = Object.freeze([
 
   { file: 'app/study/history-items.mjs', reason: "생활 '공부' 칸의 역사 공부 내용('만주의 독립군 조직' 같은 역사 속 말, 앱 메뉴·이름 글자가 아님 — STUDY-TAB)" },
   { file: 'app/study/ncs-items.mjs', reason: "생활 '공부' 칸의 직업기초능력 문제 내용(시험 영역 이름 '조직이해'와 지문 속 '사업별 조직' 같은 말, 앱 메뉴·이름 글자가 아님 — STUDY-TAB)" },
-  { file: 'app/study/ncs-sets.mjs', reason: "생활 '공부' 칸의 직업기초능력 실전 묶음 문제 내용(지문·해설 속 '시범 기간·부서' 같은 말, 앱 메뉴·이름 글자가 아님 — STUDY-TAB)" },
   { file: 'app/study-model.mjs', text: '조직이해', reason: "생활 '공부' 칸의 직업기초능력 시험 영역 이름(앱 메뉴 이름이 아님 — STUDY-TAB)" },
 
   // ── 묶음 A ──

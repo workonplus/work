@@ -1,11 +1,12 @@
+import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import { studyServer, fakeMic, STUDY_NOW, STUDY_FEATURES } from './helpers/study-server.mjs';
 import { QUESTIONS } from '../../app/study/ncs-items.mjs';
-import { SETS } from '../../app/study/ncs-sets.mjs';
 
 // STUDY-TAB(설계 docs/design/study-tab.md 2-1절): 생활 › 공부 › NCS — 하루치(복습 → 푸는 법 → 문제), 걸린 시간, 이어 하기, 영역별 풀기, 모의 둘, 모의 나가기 묻기(한국사와 같은 길).
 // 시계는 가짜(고정 시각)라 시간이 흐른 것은 later()로만 만든다. 정답은 자료 파일에서 찾아 누른다.
+const SETS = JSON.parse(readFileSync(new URL('../../app/study/ncs-sets.json', import.meta.url), 'utf8'));
 const SIZES = [['폰 344', 344, 860], ['폰 412', 412, 915], ['폴드 690', 690, 860], ['PC 1280', 1280, 900]], PHONE = [412, 915];
 const st = page => page.locator('#studyView .st'), go = page => st(page).locator('[data-st-go]'), next = page => st(page).locator('[data-st-next]'), title = page => st(page).locator('.st-title');
 const ask = page => page.locator('.kptu-ask:visible'), view = page => page.evaluate(() => window.KPTURouter?.current);
@@ -29,15 +30,15 @@ async function answer(page, right = true) {
   await opts.nth(right ? q[4] - 1 : q[4] % 5).click(); return q;
 }
 // 모의 문제 from~to(끝은 빼고)를 이어서 누른다. 모의는 누르면 바로 다음 문제를 그리므로 브라우저 안에서 누르고, 문제마다 번호·고른 표시가 맞는지 본다. 다섯째마다 틀린 답.
-const answerMock = (page, from, to, count) => page.evaluate(async ([from, to, count]) => {
-  const [{ QUESTIONS }, { SETS }] = await Promise.all(['ncs-items', 'ncs-sets'].map(x => import(new URL(`./study/${x}.mjs`, location.href)))), root = document.querySelector('#studyView .st'), text = sel => [...root.querySelectorAll(sel)].map(x => x.textContent).join('|');
+const answerMock = async (page, from, to, count) => { await expect(st(page).locator('.st-run-head')).toContainText(`모의 ${from + 1}/${count}`); /* 묶음 자료를 받은 뒤에 첫 문제가 열린다 */ await page.evaluate(async ([from, to, count, SETS]) => {
+  const { QUESTIONS } = await import(new URL('./study/ncs-items.mjs', location.href)), root = document.querySelector('#studyView .st'), text = sel => [...root.querySelectorAll(sel)].map(x => x.textContent).join('|');
   for (let i = from; i < to; i++) {
     const at = `모의 ${i + 1}/${count}`; if (!text('.st-run-head').includes(at)) throw new Error(`${at}이 아님: ${text('.st-run-head')}`);
     const hit = [...QUESTIONS, ...SETS.flatMap(s => s.questions.map(q => [s.id, s.passage.join(''), q.q, q.o, q.a]))].filter(q => q[1] === text('.st-src') && q[2] === text('.st-q') && q[3].join('|') === text('.st-opt')); if (hit.length !== 1) throw new Error(`${at}: 자료에서 ${hit.length}개 찾음`);
     const opt = root.querySelectorAll('.st-opt')[i % 5 ? hit[0][4] - 1 : hit[0][4] % 5]; opt.click(); if (!opt.classList.contains('is-on')) throw new Error(`${at}: 고른 표시 없음`);
     root.querySelector('[data-st-next]').click();
   }
-}, [from, to, count]);
+}, [from, to, count, SETS]); };
 const state = body => [{ topic: 'ncs', item: 'state', body }];
 
 for (const [label, ...size] of SIZES) test(`${label}: 하루치를 끝까지 — 걸린 시간·해설이 보이고 넘치지 않으며 진도는 서버에 남는다`, async ({ page }) => {

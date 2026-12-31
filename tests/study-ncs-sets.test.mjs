@@ -3,8 +3,10 @@
 //  - 의사소통 20문제: 글을 읽고 판단하는 문제라 사람이 읽어 확인했고, 정답 번호만 아래 READ에 적어 지킨다.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {SETS} from '../app/study/ncs-sets.mjs';
+import {readFileSync} from 'node:fs';
 import * as M from '../app/study-model.mjs';
+
+const SETS = JSON.parse(readFileSync(new URL('../app/study/ncs-sets.json', import.meta.url), 'utf8'));
 
 const S = Object.fromEntries(SETS.map(s => [s.id, s]));
 const num = x => Number(String(x).replace(/[^0-9.\-]/g, ''));

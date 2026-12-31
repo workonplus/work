@@ -5,10 +5,17 @@ import {makeQuiz} from './quiz.js';
 import {LESSONS, QUESTIONS} from './ncs-items.mjs';
 import {AREAS, NCS_GOAL, NCS_DAY, NCS_MOCKS, NCS_SETS, REVIEW_MAX, DRILL_MAX, areaOf, areaOfKey, setOf, leastSets, together, ncsMock, due, nextLesson, nextTopic, least, paceLine, examLine, dayNo, clockText} from '../study-model.mjs';
 import {askDate} from '../ask-pick.js';
+import {barHtml} from '../wait-state.js';
 
 const Q = new Map(QUESTIONS.map(q => [q[0], q])), no = id => Number(id.slice(1)), known = id => (id[0] === 'q' ? Q.has(no(id)) : !!setOf(id));
-let SETS = null; // 실전 묶음 자료는 묶음 문제를 처음 풀 때만 받는다
-const loadSets = async () => { SETS ||= new Map((await import('./ncs-sets.mjs')).SETS.map(x => [x.id, x])); };
+// 실전 묶음 자료(ncs-sets.json)는 묶음 문제를 처음 풀 때만 받는다. import가 아니라 fetch다: 브라우저는 한 번 못 받은 import를 기억해 다시 받지 않기도 해서, 그러면 화면을 새로 열어야 하고 풀던 모의가 사라진다.
+// 앱이 아는 묶음(NCS_SETS)과 문제 수가 다르면(덜 받음·옛 자료) 못 받은 것으로 본다.
+let SETS = null;
+async function loadSets() {
+  const res = await fetch(new URL('./ncs-sets.json', import.meta.url).href, {cache: 'no-cache', credentials: 'omit'}); if (!res.ok) throw new Error('STUDY_SETS');
+  const got = new Map((await res.json()).map(x => [x.id, x])); if (NCS_SETS.some(x => got.get(x.id)?.questions.length !== x.q.length)) throw new Error('STUDY_SETS');
+  SETS = got;
+}
 const SET_AREAS = [...new Set(NCS_SETS.map(x => x.area))], areaOfId = id => areaOfKey(id[0] === 'q' ? id.slice(1) : id);
 const kindOf = new Map(LESSONS.flatMap(c => c.q.map(n => [n, c.t]))), idsOf = area => QUESTIONS.map(q => q[0]).filter(n => areaOf(n) === area);
 const STEPS = [['rev', '복습'], ['read', '푸는 법'], ['q', '문제']], NAME = '직업기초능력(NCS)';
@@ -33,11 +40,15 @@ function spec(id) {
 export function mountNcs(host, {box, today, askStudy, onRun, notify}) {
   const s = () => box.value, quiz = makeQuiz(host, {box, today, askStudy, onRun, home: () => home(), spec, goal: NCS_GOAL, easy: EASY}), {show, begin, stop, quit, head: headOf, item, drill, day} = quiz;
 
-  // 풀 문제에 묶음 문제가 있으면 자료를 받은 뒤에 시작한다. 기다리는 사이 다른 것을 눌렀거나 화면을 떠났으면 시작하지 않는다.
+  // 풀 문제에 묶음 문제가 있으면 자료를 받은 뒤에 시작한다. 기다리는 사이 다른 것을 눌렀거나 화면을 떠났으면 시작하지 않는다. 받는 동안은 공용 맨 위 막대가 돈다.
   let asked = 0;
   async function ready(ids, run) {
     const mine = ++asked;
-    if (!SETS && ids.some(id => id[0] === 's')) { try { await loadSets(); } catch { if (mine === asked) notify('문제를 불러오지 못했어요 · 다시 눌러 주세요'); return; } if (mine !== asked) return; }
+    if (!SETS && ids.some(id => id[0] === 's')) {
+      host.insertAdjacentHTML('beforeend', barHtml()); const wait = host.lastElementChild;
+      try { await loadSets(); } catch { if (mine === asked) notify('문제를 불러오지 못했어요 · 다시 눌러 주세요'); return; } finally { wait.remove(); }
+      if (mine !== asked) return;
+    }
     run();
   }
   const review = max => together(due(s(), day()).filter(known).slice(0, max));
