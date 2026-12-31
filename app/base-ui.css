@@ -541,6 +541,7 @@ html .img-slot[data-img-preview="shown"]:not([data-img-state="shown"]){backgroun
    V89-HL2(사용자 결정 2026-12-08, 시안 docs/design/approved/read-highlight-memo-bookmark.html 1-가): 한 줄 = 형광펜 여덟 색(옅은 넷 | 진한 넷) + [메모] + ⋯.
    ⋯ 안(작은 목록, 줄 위·아래 자리 남는 쪽): 복사·공유·노트로·삭제. '선택한 글' 글자·✕·[밑줄 저장]은 없앴다(줄 밖을 누르거나 Esc로 닫음).
    줄 폭은 내용 폭(폰 412에서 380px 안 — tests/app-e2e/read-highlight-memo.spec.mjs). */
+html.text-picked :is(.col-grip,.split-resize-handle){pointer-events:none}
 .hl-bar{position:fixed;left:50%;transform:translateX(-50%);z-index:60;box-sizing:border-box;width:max-content;max-width:calc(100vw - 16px);bottom:calc(var(--kptu-mobile-tab-height,0px) + var(--kptu-switch-dock,0px) + env(safe-area-inset-bottom,0px) + 8px);display:flex;align-items:center;gap:2px;height:var(--ds-select-bar-height);padding:0 4px;border:var(--ds-line-width,1px) solid var(--kptu-border-strong,var(--kptu-border));border-radius:var(--kptu-radius-md,10px);background:var(--kptu-surface);color:var(--kptu-ink);box-shadow:var(--kptu-shadow-float,none);font-size:var(--ds-compact-text,13px)}
 .hl-bar[hidden]{display:none}
 /* S61-38 UI-선택줄글아래: 고른 글 바로 아래(자리가 없으면 위)에 둘 때는 text-select-bar.js가 left·top·width를 직접 준다(가운데 맞춤 끔). */

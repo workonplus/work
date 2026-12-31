@@ -51,10 +51,11 @@ import {createChoiceSheet} from './choice-sheet.js';
 import {waitHtml, emptyHtml, failHtml} from './wait-state.js';
 import {viewPrefs, FORGET_GROUPS} from './view-prefs.js';
 import {offerUndoNotice} from './basket-record-delete.js';
+import {askConfirm} from './small-notice.js';
 import {compileFind} from './find-match-model.mjs'; // S70-67 SEARCH-비슷한것찾기: 공용 판정(화면에서는 screen-find.js findFor, 순수 시험에서는 같은 규칙 그대로)
 import {radarScope} from './todo-radar-data.js';
 import {FIRM_LABEL, draftOf, metaLine, noteLine} from './family-notes-model.mjs';
-import {decide as decideFamily, hasFamily, readNotes} from './family-notes-data.js';
+import {decide as decideFamily, decideMany, hasFamily, readNotes} from './family-notes-data.js';
 import {createUpcoming} from './forget-upcoming.js';
 import {upcomingLine} from './forget-upcoming-model.mjs';
 import {readWaiting, readWaitingRooms, setWaiting} from './forget-waiting.js';
@@ -186,8 +187,8 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
     // V90-HM5 FORGET-색으로묶기(2026-12-08 사용자 결정 이슈 3776, 시안 docs/design/approved/home-forget-color-groups.html): 머리 줄 글자는 기억할 것 상자 머리와 같은 꼴
     // '업무 · 잊지 말기 제안 n'·'가족 · 잊지 말기 제안 n'(앞 표시 ■·● 없음). 업무·가족은 바탕색으로 가른다. 위·아래 기억할 것 상자와의 순서·색은 CSS 한 곳(ui-standard.css)이 정한다.
     // FORGETWORK: 업무 제안이 없어져 묶음은 줄이 있는 것만 그린다(업무 묶음 = 처리 전 업데이트가 있을 때만).
-    const fam = newestFirst(famOut), shown = (kind, label, rowsIn) => ({html: groupHtml({key: kind, kind, label: `${label} · 잊지 말기 제안`, count: rowsIn.length, rows: rowsIn.map(x => x.html), open: !groupShut(kind)})});
-    return [upcGroup, waitGroup, promGroup, hintGroup, sorted.length && shown('work', '업무', sorted), fam.length && shown('family', '가족', fam)].filter(Boolean);
+    const fam = newestFirst(famOut), shown = (kind, label, rowsIn, tool = '') => ({html: groupHtml({tool, key: kind, kind, label: `${label} · 잊지 말기 제안`, count: rowsIn.length, rows: rowsIn.map(x => x.html), open: !groupShut(kind)})});
+    return [upcGroup, waitGroup, promGroup, hintGroup, sorted.length && shown('work', '업무', sorted), fam.length && shown('family', '가족', fam, q ? '' : `<button type="button" class="row-act forget-clear" data-forget-clear${clearing ? ' disabled' : ''}>모두 삭제</button>`)].filter(Boolean);
   }
   // FILES-다시그리기메뉴자리: 메뉴가 열린 채 다시 그려도(재조회·다른 화면 알림) 열린 ⋯ 메뉴는 같은 줄의 새 칸에 붙는다(공용 keepMenus).
   function paint() { return keepMenus([more, rowMenuFollower], {attrs:['data-forget-more', 'data-nbx-row']}, paintNow); }
@@ -305,6 +306,34 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
         catch { return {status: 'done', message: '제안은 돌렸지만 노트의 줄은 남았어요'}; }
       }
       return {status: 'done', message: kept ? `되돌렸어요. ${kept}` : '되돌렸어요.'};
+    }});
+  }
+  // 가족 묶음 머리 [모두 삭제](요청 5555번): 남은 줄을 처리하지 않고 목록에서 한꺼번에 지운다(줄마다 [무시]와 같은 값). 한 번 묻고, 지운 뒤 [되돌리기]. 찾는 중에는 단추가 없다(안 보이는 줄까지 지우지 않게).
+  let clearing = false;
+  async function clearFamily(anchor) {
+    const workspaceId = ws(), last = notes.map(n => n.at).sort().pop() || '';
+    if (clearing || !workspaceId || !notes.length) return;
+    if (!(await askConfirm(anchor, {text: '가족 제안을 모두 삭제할까요?', note: '할 일·일정·노트로 옮기지 않고 목록에서 없어져요', ok: '모두 삭제', danger: true}))) return;
+    if (clearing || workspaceId !== ws()) return;
+    clearing = true; status = ''; paint();
+    const gone = [], ids = new Set(); let left = notes.slice(), ok = true;
+    // 읽기는 한 번에 100줄까지라, 물었을 때 이미 있던 줄이 더 나오면 이어서 지운다(그 뒤에 새로 온 줄은 남긴다).
+    while (left.length && ok) {
+      const out = await decideMany(rt, workspaceId, left.map(n => n.id), 'dismissed', 'new');
+      ok = out.ok; for (const id of out.done) ids.add(id); gone.push(...left.filter(n => ids.has(n.id)));
+      if (!ok || left.length < 100 || !out.done.length) break;
+      left = (await readNotes(rt, workspaceId).catch(() => [])).filter(n => n.at <= last && !ids.has(n.id));
+    }
+    clearing = false;
+    if (workspaceId !== ws()) return;
+    notes = notes.filter(n => !ids.has(n.id));
+    status = ok ? '' : '일부를 삭제하지 못했어요. 다시 눌러 주세요';
+    paint(); void loadFamily();
+    if (!gone.length) return;
+    offerUndoNotice({deleted: true, text: `${gone.length}개를 삭제했어요`, onUndo: async () => {
+      const back = await decideMany(rt, workspaceId, gone.map(n => n.id), 'new', 'dismissed');
+      if (workspaceId === ws()) await loadFamily();
+      return back.ok ? {status: 'done', message: '되돌렸어요.'} : {status: 'failed', message: '되돌리지 못했어요. 다시 시도해 주세요.'};
     }});
   }
   async function familyAct(n, kind, trigger) {
@@ -459,6 +488,7 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
     if (past && (!b || b.matches('[data-forget-promise],[data-nbx-open]'))) { void openPromise(past.dataset.nbxRow); return; }
     if (!b || !host.contains(b) || b.disabled) return;
     if (openFromMeta(b)) return;
+    if (b.hasAttribute('data-forget-clear')) { void clearFamily(b); return; }
     if (b.dataset.waitOpen) { void openWait(b.dataset.waitOpen); return; }
     if (b.dataset.forgetMore) { openRow(b); return; }
     const act = b.dataset.nbxAct, row = b.closest('[data-nbx-row]')?.dataset.nbxRow || '';

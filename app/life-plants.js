@@ -46,13 +46,13 @@ import * as lock from './feature-lock.js';
 import {createPlantAsks} from './life-plant-asks.js';
 import {createPlantInfo} from './life-plant-info.js';
 import {joinPlants, openJoinSheet} from './life-plants-join.js';
-import {syncLifePanes} from './life-split.js';
+import {syncLifePanes, lifeListShown} from './life-split.js';
 import {createPlantMap} from './life-plants-map.js';
 import {savePin} from './life-plants-map-data.js';
 import {pinLetter} from './life-plants-map-model.mjs';
 import {withBoardPlace} from './note-boards-model.mjs';
 import {isWide} from './anchored-popup.js';
-import {registerScreenFind, finderOf} from './screen-find.js';
+import {registerScreenFind, refreshScreenFind, finderOf} from './screen-find.js';
 
 const VIEW = 'plants', EMPTY = '식물이 없어요';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -240,6 +240,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
   function drawDetail() {
     const note = S.open ? noteOf(S.open) : null, on = !!note && S.phase === 'ready';
     syncLifePanes(frame, 'plants', on);
+    refreshScreenFind(); // 한 그루를 열고 닫으면 맨 위 찾기 칸도 맞춘다
     if (!on) { detail.replaceChildren(); delete detail.dataset.lwId; return; }
     const side = seenOf(note) ? 'seen' : pastNow(note) ? 'past' : 'mine';
     if (detail.dataset.lwId !== note.id || detail.dataset.lpSide !== side) { detail.innerHTML = detailHtml(note); detail.dataset.lwId = note.id; detail.dataset.lpSide = side; detail.scrollTop = 0; void loadLog(note.id); }
@@ -269,7 +270,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     if (S.tl === 'missing' || S.logs.has(note.id)) asks.sync(detail, note); // 기록을 그린 뒤에(줄이 밀리지 않게)
   }
   // 맨 위 칸 = 식물 찾기(요청: 식물 검색이 안 됨 — 화면 안 글자 찾기는 칠하기만 해서 목록이 그대로였다). 목록 보기에서만 쓴다.
-  registerScreenFind('plants', {label: '식물에서 찾기', active: () => here(), value: () => S.find, marks: '#plantsView .lw-card .lw-t',
+  registerScreenFind('plants', {label: '식물에서 찾기', active: () => here() && lifeListShown(S.open), value: () => S.find, marks: '#plantsView .lw-card .lw-t',
     apply: (raw, {again} = {}) => { const next = String(raw ?? ''); if (next === S.find && !again) return; S.find = next; drawList(); }});
   function draw() { drawList(); drawDetail(); }
 

@@ -1333,7 +1333,6 @@ function keepFxMenus(paint) { return keepMenus(fxLookMade ? [rowMenuFollower, lo
 // 나무를 끝까지 내려도 목록·위치 길은 제자리. 두 칸이면 칸마다 따로(칸 머리 줄은 칸 안 위에 고정). 폰(600px 미만, 폰 두 칸 위·아래 포함)은 지금대로.
 // 사용자 요청(11/08)이 C8 'UI-칸안스크롤하나로'(화면 스크롤 하나)보다 우선이다 — [파일]의 나무·목록 칸에서만.
 const SPLIT_SCROLL = window.matchMedia('(min-width:600px)'), FOLLOW_WIDE = window.matchMedia('(min-width:761px)');
-const dockBelow = () => parseFloat(getComputedStyle(root).getPropertyValue('--kptu-mobile-tab-height')) || 0;
 let headWatch = null;
 function paintScroll() {
   if (!root) return;
@@ -1346,7 +1345,7 @@ function paintScroll() {
   root.style.setProperty('--fx-top-h', `${topH}px`);
   root.style.setProperty('--fx-head-h', `${head}px`);
   // 칸은 맨 위 줄 아래 6px(files.css '.fx-split-scroll > .fx-cols'의 띄움과 같은 값)에 붙는다 — 내려도 칸이 움찔하지 않게.
-  const at = {top: head + 6, reset: false, narrow: !FOLLOW_WIDE.matches, bottom: dockBelow};
+  const at = {top: head + 6, reset: false, narrow: !FOLLOW_WIDE.matches}; // 아래 떠 있는 줄(하단바 + [업무 자료·드라이브·사진] 전환 줄) 높이는 공용 dockBottom이 뺀다
   if (tree) followPane(tree, at);
   for (const el of cols) { if (two()) followPane(el, at); else el.classList.remove('kptu-follow-pane', 'kptu-follow-narrow'); }
   if (!headWatch && typeof ResizeObserver === 'function') {
@@ -1461,7 +1460,7 @@ function paneSrcPick(p, src) {
   const value = panesValue(viewPrefs.getFilesPanes?.(DEVICE), i, src, other);
   if (value) viewPrefs.setFilesPanes?.(DEVICE, value);
   state.open.add(folderKey(src, null));
-  setWhere(p, {source: src, parent: null}, {keepPreview: i !== state.cur});
+  walkStep(p, () => setWhere(p, {source: src, parent: null}, {keepPreview: i !== state.cur}));
   inPane(p, '[data-fx-psrc]')?.focus({preventScroll: true});
 }
 function paintPaneTree(p) { return keepFxMenus(() => paintPaneTreeNow(p)); }
@@ -1913,7 +1912,7 @@ function focusTreeFolder(key) {
   return done;
 }
 // LIB-최근폴더로가기(S61-12, 요청함 V28 11/13 04:40 사용자 ㅇ): '최근' 상자 파일 줄 ⋯·우클릭 맨 위 [폴더로 가기] = 그 파일이 든 폴더로 들어가 그 줄을 잠깐 강조.
-// 폰 나무 = 두 손가락 '그 폴더만'과 같은 길(뒤로·[‹] = 들어오기 전 나무 자리), PC = 지금 칸에 그 폴더 열기(뒤로 = 앞 화면, 폴더 열기와 같은 기록).
+// 폰 나무 = 두 손가락 '그 폴더만'과 같은 길(뒤로·[‹] = 들어오기 전 나무 자리), PC = 지금 칸에 그 폴더 열기(뒤로 = 직전 폴더, 폴더 열기와 같은 기록).
 // 사진이면 그 폴더의 [사진 n]을 펴고 그 칸을 강조한다. 줄 그냥 누르기(미리보기)는 그대로.
 async function gotoFolder(r) {
   if (!r || r.is_folder) return;
@@ -4892,17 +4891,36 @@ function clearQuery(p) {
   p.findRaw = ''; if (p === P()) refreshScreenFind();
 }
 // openSelf: false = 나무 이름 누르기(TREE-탐색기꺾쇠 T10) — 오른쪽만 그 폴더로, 나무에서 그 폴더 자신은 펼치지 않는다(위 폴더들은 펼쳐 그 줄을 보임).
-function goFolder(source, id, p = P(), {down = false, openSelf = true} = {}) {
+// 넓은 화면(나무 | 목록·두 칸, 600px~)에서 사람이 들어간 폴더·묶음 = 뒤로 한 칸(router pick, 한 주인 — 업무 자료·사진과 같은 규칙, 기준표 T3·P2, 요청 5553번).
+// 주소가 적는 왼쪽(첫) 칸만. 떠난 자리를 먼저 지금 칸에 적어 두면(같으면 아무 일 없음) 첫 폴더에서도 뒤로 = 들어오기 전 폴더다. 폰 한 칸은 겹 하나(listLayerOpen) 그대로.
+function walkStep(p, go) {
+  const from = placeOf(p.where), done = go(), to = placeOf(p.where);
+  if (p !== state.panes[0] || PHONE.matches || JSON.stringify(from) === JSON.stringify(to)) return done;
+  const pick = window.KPTURouter?.pick;
+  if (from.at || from.shelf) pick?.record?.('files', from);
+  pick?.record?.('files', to);
+  return done;
+}
+// ‹ › 로 돌아온 자리를 다시 보인다(기록 안 함). 적힌 자리를 못 읽으면(이 폰·내 PC 안쪽 폴더) 그 출처 맨 위.
+window.KPTURouter?.pick?.on?.('files', (place = {}) => {
+  const p = state.panes[0], src = String(place.at || '').split(':')[0], want = whereOf(place) || (src === PH && phoneOn() || src === PC && pcOn() ? {source: src, parent: null} : null);
+  if (PHONE.matches || !state.status || !want || JSON.stringify(placeOf(p.where)) === JSON.stringify(place)) return true;
+  if (want.shelf) goShelf(want.shelf, p, {picked: false}); else goFolder(want.source, want.parent, p, {picked: false});
+  return true;
+});
+function goFolder(source, id, p = P(), {down = false, openSelf = true, picked = true} = {}) {
   if (!SOURCES.includes(source) && !(source === PH && phoneOn()) && !(source === PC && pcOn())) return;
   clearQuery(p);
   const parent = id || null;
   p.shutSelf = openSelf || !parent ? '' : folderKey(source, parent);
   if (!p.shutSelf) state.open.add(folderKey(source, parent));
-  return setWhere(p, {source, parent}, {down});
+  const go = () => setWhere(p, {source, parent}, {down});
+  return picked ? walkStep(p, go) : go();
 }
-function goShelf(shelf, p = P()) {
+function goShelf(shelf, p = P(), {picked = true} = {}) {
   clearQuery(p);
-  return setWhere(p, {shelf});
+  const go = () => setWhere(p, {shelf});
+  return picked ? walkStep(p, go) : go();
 }
 // FILES-폰폴더위로 ①④: 폰 한 칸 목록의 [‹]·뒤로 키·화면 왼쪽 끝 밀기 = 한 곳. 이 화면에서 한 단계씩 내려온 길이면 한 단계 위,
 // 들어온 폴더(길 처음)·묶음이면 그 폴더를 펼친 나무 자리(S51-24). (두 손가락으로는 돌아가지 않는다, S69-99)
@@ -4968,7 +4986,7 @@ root?.addEventListener('click', event => {
     const key = b.dataset.fxRow, p = P();
     if (event.ctrlKey || event.metaKey) { event.preventDefault(); togglePick(key); return; }
     if (event.shiftKey) { event.preventDefault(); rangePick(key); return; }
-    if (p.picked.size && PHONE.matches) { togglePick(key); return; }
+    if (p.picked.size && (tapOpens() || event.pointerType === 'touch')) { togglePick(key); return; } // 손가락 판정은 기기 값(S펜 기기는 '손가락이 주 입력' 아님으로 답하기도 함)만 믿지 않고 이번 누름이 손가락인지도 본다
     if (p.picked.size) unpick();
     p.anchor = key;
     activate(key); return;

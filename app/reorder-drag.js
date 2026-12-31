@@ -179,7 +179,7 @@ export function mountReorder(root, {ghost = null, altStep = false, escape = fals
     const src = event.target;
     touch = {el: item, x: event.clientX, y: event.clientY, grabbed: false, moved: false, timer: setTimeout(() => {
       if (!touch || touch.el !== item) return;
-      touch.grabbed = true; touch.unfollow = followTouch(src, {move: onTouchMove, end: onTouchEnd, cancel: onTouchCancel}); // S70-10: 누른 칸이 다시 그려져 빠져도 이어진다
+      touch.grabbed = true; window.dispatchEvent(new Event('kptu:row-grabbed')); /* 이 손짓은 끌기 것(gesture-claim.js가 받는다 — 이 파일은 첫 화면 사슬이라 부르지 않는다) */ touch.unfollow = followTouch(src, {move: onTouchMove, end: onTouchEnd, cancel: onTouchCancel}); // S70-10: 누른 칸이 다시 그려져 빠져도 이어진다
       if (draggable) begin(item, touch.x, touch.y); item.classList.add('re-grabbed'); try { navigator.vibrate?.(12); } catch { /* 진동 없는 기기 */ }
     }, LONG_MS)};
   });

@@ -53,9 +53,8 @@ import {iconSvg} from './tree-icons.js';
 import {notify} from './small-notice.js';
 import {fitAll, fitHeight} from './auto-grow.js';
 import * as lock from './feature-lock.js';
-import {syncLifePanes} from './life-split.js';
+import {syncLifePanes, lifeListShown} from './life-split.js';
 import {registerScreenFind, refreshScreenFind, finderOf} from './screen-find.js';
-import {SPLIT_QUERY} from './screen-width.mjs';
 
 const VIEW = 'wardrobe', EMPTY = '옷이 없어요', EMPTY_OUTFIT = '코디가 없어요';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -966,7 +965,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
   window.addEventListener('kptu:session-changed', () => { reset(''); if (here()) void load(); });
   // 화면을 떠나면 라우터가 이 화면의 겹을 잊는다: 손잡이도 놓아야 다시 와서 연 상세가 제 겹을 얻는다(안 놓으면 ‹가 듣지 않음).
   window.addEventListener('kptu:view-changed', e => { if (e.detail?.view === VIEW || !S.open && !pick.active && !S.past) return; inner.close(); layer.close(); pastLayer.close(); S.open = null; S.from = null; S.past = false; S.reason = null; pick.stop(); drawDetail(); void closeBottomSheet({focus: false}); });
-  registerScreenFind('wardrobe', {label: '옷장에서 찾기', active: () => here() && S.tab !== 'style' && (!S.open || window.matchMedia(SPLIT_QUERY).matches), value: () => S.find, // 폰에서 한 벌을 연 동안(목록이 가려짐)과 [스타일]에서는 칸 없음
+  registerScreenFind('wardrobe', {label: '옷장에서 찾기', active: () => here() && S.tab !== 'style' && lifeListShown(S.open), value: () => S.find, // 폰에서 한 벌을 연 동안(목록이 가려짐)과 [스타일]에서는 칸 없음
     marks: '#wardrobeView .lw-card .lw-t, #wardrobeView .lw-brand, #wardrobeView .lw-rest, #wardrobeView .lw-note',
     apply: (raw, {again} = {}) => { const next = String(raw ?? ''); if (next === S.find && !again) return; S.find = next; drawList(); }});
   return {enter: () => { land(); const loading = load(), seq = S.seq; void loading.then(() => { if (!here()) return; if (S.phase === 'ready') retryPics(); void sheet.read({fresh: S.loaded === seq}); }); }};

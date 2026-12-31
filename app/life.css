@@ -530,6 +530,7 @@
   /* 한 개를 고르면 상세는 넓게·목록은 좁게(기본 1:2, 경계를 끌어 바꿈 — life-split.js가 --ds-split-list·detail에 fr 값을 넣는다). */
   .lw.has-detail{ display:grid; grid-template-columns:minmax(var(--ds-split-list-min),var(--ds-split-list)) minmax(0,var(--ds-split-detail)); column-gap:var(--ds-gap-pane); }
   .lw.has-detail .lw-list,.lw.has-detail .lw-detail{ min-width:0; }
+  .lw.has-detail .lw-head:has(> .ds-seg){ flex-wrap:wrap; } /* 좁은 목록 칸(폴드를 돌린 화면·884)에서 [+ 새 옷]·[+ 새 식물]이 칸 밖으로 잘리지 않게 */
 }
 
 /* 식물 정보 카드(life-plant-info.js, 요청 4910번, 확정 시안 docs/design/approved/plant-info.html): 이름 아래 작은 카드 6줄 + 자세히 + 이야기(2줄 접힘) + 맨 아래 한 줄. 토큰만. */

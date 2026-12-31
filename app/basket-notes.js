@@ -34,6 +34,7 @@ import { noteParentReady, createNoteDoc, readNoteList, readNoteBodies, readNoteR
 import { readNoteFolders, createNoteFolder, updateNoteFolder, deleteNoteFolder, setNoteFolderColor, setNoteFolderSort, setNoteFolderProps, setNoteFolderTableView, trashWorkFolder } from './note-folders-data.js';
 import { isWorkFolder, isWorkRoot, isWorkChild, workRootOf, workMoveBlock, canMoveWork, workErrorKind, WORK_TAG, WORK_OPEN_LABEL } from './note-work-mirror.mjs'; // WORKNOTE PR-2: 업무 자료 거울 폴더(서버 표시) 알아보기·옮길 곳 규칙·말
 import { spotAtLine, findSpot, showSpot, stickyBottom, viewHeight } from './read-spot.js'; // NRS1 읽던 자리
+import { foldSpot } from './fold-spot.js';
 import { paintNoteProps, openPropsEditor, closePropsEditor } from './note-props.js'; // NTP 노트 속성(요청 3640번): 속성 줄·폴더 [속성 칸…] 창
 import { noteProps, tableProps, toggleTableCol, patchTableView, compareProp, propColKey, propColId, propColWidth, tableWidths, withTableWidth, formatValue, optionOf, effectiveProps, propAge, seoulToday, nextNumber, numberTaken, FILTER_TYPES, FILTER_TEXT_MAX, DATE_OP_NAMES, cleanFilters, matchFilters, filterLabel, setPropFilters } from './note-props-model.mjs';
 // FOLDER-순서·색 ②(S49-38): 폴더 색·끌기 순서 공용 부품(folder-look-model.mjs 계산, folder-look.js 그림, reorder-drag.js 끌기).
@@ -1680,7 +1681,9 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   // MML1: [메모] 보기 줄 ⋯·우클릭·꾹 누르기 = 메모 줄 메뉴(원문에서 보기 = 위 줄 누르기와 같은 길 · 메모 수정 · 복사 · 삭제 — memo-lines.js 한 곳).
   bindMemoLines(host.querySelector('[data-note-rows]'), {openLine:openMemoLine, exists:noteMemoExists});
   // 폭이 바뀌면(폴드 접기·펴기) 두 칸 ↔ 한 화면도 다시 정한다(열린 노트는 그대로).
-  wideList.addEventListener?.('change', () => { if (loaded) renderList(); else placeDetail(); });
+  // 요청 5553번: 읽던 문장도 그대로(fold-spot.js) — 노트는 두 칸에서도 화면이 굴러가 줄바꿈만 바뀌는데, 접고 펼 때마다 자리가 몇 문단씩 밀렸다.
+  const readingAt = foldSpot({query:wideList, box:() => null, text:() => readBox(), key:() => (selected && !editing ? selected.id : '')});
+  wideList.addEventListener?.('change', () => { if (loaded) renderList(); else placeDetail(); readingAt.restore(); });
   // STAB131: 목록을 읽는 사이 노트를 열거나 닫으면(epoch가 옮겨짐) 그 읽기를 통째로 버려, 열린 노트도 뒤로 간 목록도 옛 글로 남았다.
   // 그사이 열기·닫기만 있었고(shown) 노트가 하나도 바뀌지 않았으면(같은 notes) 읽은 것을 그대로 쓰고, 아니면(고치는 중·저장함) 노트를 닫을 때 다시 읽는다(missedRead).
   let shown = 0, lastRead = 0, missedRead = false;
@@ -2469,10 +2472,11 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
       return openLinked(id, {after, mark, asked}); // 열릴 때까지의 약속(늘 참)
     },
     // [노트로 이어 쓰기]: 방금 만든 노트를 목록에 넣고, 노트 화면에 있으면 연다(열린 노트가 있으면 뒤로 한 번 = 그 노트).
-    show:saved => {
+    // stay = 그사이 사람이 자리를 옮겼다: 목록에만 넣는다.
+    show:(saved, {stay = false} = {}) => {
       if (!loaded || !saved?.id || !saved.workspace_id) return false;
-      takeNote(saved, {reveal:true});
-      if (window.KPTURouter?.current !== 'basket' || editing || busy) { if (!selected) renderList(); return false; }
+      takeNote(saved, {reveal:!stay});
+      if (stay || window.KPTURouter?.current !== 'basket' || editing || busy) { if (!selected) renderList(); return false; }
       if (selected) void openLinked(saved.id); else open(saved.id);
       return true;
     },

@@ -21,3 +21,17 @@ async function patch(rt, workspaceId, id, body) {
   if (!Array.isArray(rows) || rows.length !== 1) throw new Error('not saved');
 }
 export const decide = (rt, workspaceId, id, status) => patch(rt, workspaceId, id, decisionBody(status, new Date().toISOString()));
+// 남은 제안을 한꺼번에(요청 5555번, 2026-12-31 사용자 결정 '처리하지 않고 지우는 것'): 줄마다 하는 decide와 같은 칸·같은 문지기. 다른 기기에서 이미 처리한 줄은 건드리지 않는다(from).
+// 돌려주는 것 = 정말 바뀐 줄 id. 주소가 길어지지 않게 50개씩, 도중에 막히면 그때까지 바뀐 것만(ok:false).
+export async function decideMany(rt, workspaceId, ids, status, from) {
+  const done = [], body = decisionBody(status, new Date().toISOString());
+  if (!body) throw new Error('bad');
+  for (let i = 0; i < ids.length; i += 50) {
+    try {
+      const rows = await rt.api(`/rest/v1/${TABLE}?id=in.(${ids.slice(i, i + 50).map(enc).join(',')})&workspace_id=eq.${enc(workspaceId)}&status=eq.${enc(from)}&select=id`, {method: 'PATCH', prefer: 'return=representation', body});
+      if (!Array.isArray(rows)) throw new Error('not saved');
+      done.push(...rows.map(r => String(r.id)));
+    } catch { return {ok: false, done}; }
+  }
+  return {ok: true, done};
+}
