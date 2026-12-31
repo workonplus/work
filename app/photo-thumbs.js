@@ -12,6 +12,11 @@
 //   그래서 처음 열 때 요청 수는 그대로이고 다시 열 때는 요청이 없다. 언제든 지워져도 되는 사본이고 기록은 계속 서버에만 있다.
 //   ver(판)를 준 그림만 둔다: 시트 그림은 내용 지문, 첨부는 NOTE_VER(내용이 바뀌면 파일 id가 바뀜). 판을 모르는 그림은 늘 서버에 묻는다.
 import './od-thumb-cache.js';
+// 바깥 저장(이슈 #5560, docs/design/big-data-off-supabase.md 8·9절). mirror = 넣고 지울 때 바깥 저장도 같게(뒤에서, 실패해도 화면은 그대로). read = 받을 때 바깥 저장부터.
+// read는 대조(store-copy check)가 이틀 깨끗한 뒤에 켠다. 되돌리기 = 다시 false.
+export const STORE = {mirror: true, read: false};
+const store = () => import('./photo-thumbs-store.js');
+const mirror = (keys, rt) => { if (STORE.mirror && keys.length) void store().then(m => m.syncKeys(keys, rt)).catch(() => {}); };
 // 사본의 긴 변: 목록용(옷 그림·사진·식물)은 목록 칸(약 130~190px × 화면 배율 2~3)에 맞는 480(서버 함수의 작은 그림과 같음). 입은 모습(wear·body)은 큰 칸에 겹쳐 그리므로 640.
 // 첨부(식물)의 이미 저장한 640 사본은 그대로 쓴다.
 export const THUMB_EDGE = 480, WORN_EDGE = 640;
@@ -43,23 +48,30 @@ const keepCopy = (rt, owner, fileId, ver, blob) => { if (owner && ver && owner =
 
 let gather = null; // {rt, ws, asks: Map(사본 줄 이름 → [{id, done, ver, again}])}
 async function flush({rt, ws, asks}) {
-  const owner = ownerOf(rt), store = owner ? copies(owner) : null;
+  const owner = ownerOf(rt), shelved = owner ? copies(owner) : null;
+  const hand = (list, blob) => { const {id, ver} = list[0]; for (const a of list) a.done(blob); if (blob && list.every(a => a.ver === ver)) keepCopy(rt, owner, id, ver, blob); };
   await Promise.all([...asks].map(async ([key, list]) => {
     const {id, ver} = list[0];
-    if (!store || !ver || list.some(a => a.ver !== ver)) return;
-    if (list.some(a => a.again)) return void await within(store.remove(owner, id)); // 화면이 못 그린 사본: 버리고 서버 것을 받는다
-    const had = await within(store.get(owner, id, 'small', ver));
+    if (!shelved || !ver || list.some(a => a.ver !== ver)) return;
+    if (list.some(a => a.again)) return void await within(shelved.remove(owner, id)); // 화면이 못 그린 사본: 버리고 서버 것을 받는다
+    const had = await within(shelved.get(owner, id, 'small', ver));
     if (had && owner === ownerOf(rt)) { asks.delete(key); for (const a of list) a.done(had); }
   }));
   if (ws !== wsOf(rt)) { for (const list of asks.values()) for (const a of list) a.done(null); return; }
+  // 바깥 저장에 없거나 답이 없는 것만 아래 전부터 있던 길로. 판을 모르는 그림은 묻지 않는다(지운 알림이 늦으면 옛 그림일 수 있다 — 판이 있으면 이름이 달라 섞이지 않는다).
+  const known = STORE.read ? [...asks].filter(([, list]) => list[0].ver).map(([key]) => key) : [];
+  if (known.length) {
+    const got = await store().then(m => m.readKeys(known, rt)).catch(() => new Map());
+    if (ws === wsOf(rt)) for (const [key, image] of got) { const blob = toBlob(image), list = asks.get(key); if (blob && list) { asks.delete(key); hand(list, blob); } }
+  }
+  if (ws !== wsOf(rt)) return void [...asks.values()].flat().forEach(a => a.done(null));
   const keys = [...asks.keys()];
   for (let i = 0; i < keys.length; i += BATCH) {
     const part = keys.slice(i, i + BATCH); let rows = [];
     try { rows = await rt.api(`${TABLE}?workspace_id=eq.${ws}&file_id=${inList(part)}&select=file_id,image`, {singleFlight: false}); } catch { /* 사본 없이 원본 길로 */ }
     const got = new Map((Array.isArray(rows) ? rows : []).map(r => [r.file_id, r.image]));
     for (const key of part) {
-      const blob = toBlob(got.get(key)), list = asks.get(key), {id, ver} = list[0]; for (const a of list) a.done(blob);
-      if (blob && list.every(a => a.ver === ver)) keepCopy(rt, owner, id, ver, blob);
+      hand(asks.get(key), toBlob(got.get(key)));
     }
   }
 }
@@ -95,13 +107,14 @@ export async function saveThumb(fileId, blob, rt = window.KPTURuntime, ws = wsOf
   const owner = ownerOf(rt);
   const image = await toText(blob), key = thumbKey(fileId, ver); if (!ws || !key || ws !== wsOf(rt) || image.length > MAX_TEXT) return false;
   await rt.api(`${TABLE}?on_conflict=workspace_id,file_id`, {method: 'POST', prefer: 'resolution=ignore-duplicates,return=minimal', body: {workspace_id: ws, file_id: key, image}, singleFlight: false});
-  keepCopy(rt, owner, fileId, ver, blob);
+  keepCopy(rt, owner, fileId, ver, blob); mirror([key], rt);
   return true;
 }
 export async function dropThumbs(ids, rt = window.KPTURuntime) {
   const ws = wsOf(rt), list = [...new Set(ids)]; if (!ws) return 0;
   for (let i = 0; i < list.length; i += BATCH) await rt.api(`${TABLE}?workspace_id=eq.${ws}&file_id=${inList(list.slice(i, i + BATCH))}`, {method: 'DELETE', prefer: 'return=minimal', singleFlight: false});
   const owner = ownerOf(rt); if (owner && list.length) await within(copies(owner).remove(owner, list));
+  mirror(list, rt);
   return list.length;
 }
 // pics = 시트를 읽을 때 함께 온 그림 [{id, time}]. 물을 파일만 묶어 묻는다(표 전체를 훑지 않음). 사본보다 나중에 고친 원본의 사본만 지운다.

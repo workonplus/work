@@ -47,6 +47,8 @@ export const SLIM_ACTIONS = Object.freeze({
   }),
   // 폰 앱 사진 뜻 묶음(사진 화면 찾기용)만 쓴다 → 모두 full.
   'photo-looks-drive': table({ list: F, get: F, put: F }),
+  // 작은 사진을 바깥 저장에도 두기(이슈 #5560). 전체 기능 작업공간의 사본만 옮긴다 → 모두 full.
+  'store-copy': table({ sync: F, check: F, fill: F }),
   // 올리기 한 입구가 여러 일을 한다. 요청 모양으로 동작 이름을 정한다(slimLibraryUploadAction).
   //   upload:meeting  사업 보고(회의) 첨부 — 폰 앱 뒤에서 올리기도 이 모양 → keep
   //   upload:new      이어진 곳 없이 파일만 — 조직 화면 첨부가 이 모양으로 올리고 화면이 뒤에 조직에 잇는다(서버가 가를 값이 없다) → keep

@@ -40,6 +40,8 @@ on:
       - 'docs/ops/tg-search*.gs'
       - 'docs/ops/collector-feed.gs'
       - 'app/find-match-model.mjs'
+      # 이슈 #5560: tests/security/store-worker.test.mjs가 보는 파일.
+      - 'app/photo-thumbs-store.js'
       - 'tests/fixtures/tg-search-corpus.mjs'
       - 'tests/helpers/d1-sqlite.mjs'
   pull_request:
@@ -79,6 +81,8 @@ on:
       - 'docs/ops/tg-search*.gs'
       - 'docs/ops/collector-feed.gs'
       - 'app/find-match-model.mjs'
+      # 이슈 #5560: tests/security/store-worker.test.mjs가 보는 파일.
+      - 'app/photo-thumbs-store.js'
       - 'tests/fixtures/tg-search-corpus.mjs'
       - 'tests/helpers/d1-sqlite.mjs'
   workflow_dispatch:

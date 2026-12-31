@@ -6,6 +6,7 @@ on:
     paths:
       - 'cloudflare/**'
       - '!cloudflare/tg-search/**' # 텔레그램 찾기 Worker는 따로 배포한다(tg-search-worker.yml)
+      - '!cloudflare/store/**' # 큰 자료 저장 Worker도 따로 배포한다(store-worker.yml)
       - '.github/workflows/cloudflare-worker-deploy.yml'
   workflow_dispatch:
 

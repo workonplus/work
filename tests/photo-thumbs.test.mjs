@@ -127,6 +127,7 @@ test('첨부의 작은 그림만 브라우저가 받아 둔 것을 쓰고, 화�
 async function drive(run) {
   const m = await import('../app/diary-data.js'), rows = new Map(), file = {v: 'old1', body: 'RED'}, asked = [];
   const api = async (u, o = {}) => {
+    if (u.startsWith('/functions/')) return {saved: 1, dropped: 0}; // 바깥 저장에 알리기(이슈 #5560)
     if (o.method === 'POST') { if (!rows.has(o.body.file_id)) rows.set(o.body.file_id, o.body.image); return null; }
     const ids = decodeURIComponent(u.match(/file_id=in\.\(([^)]*)\)/)[1]).split(',');
     if (o.method === 'DELETE') { for (const id of ids) rows.delete(id); return null; }

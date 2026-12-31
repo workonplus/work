@@ -1,0 +1,177 @@
+name: Big data store worker (D1)
+
+# 큰 자료 저장 Worker와 저장(D1). 설계 docs/design/big-data-off-supabase.md, 차례 docs/ops/store-setup.md. 저절로 돌지 않는다: 손으로 시작 → production-edge 승인.
+# 뼈대는 tg-search-worker.yml과 같다(토큰·승인·순서). 저장과 비밀값은 따로다.
+#  check  토큰으로 D1을 볼 수 있는지·비밀값이 모두 있는지·로그인 공개키 방식(바꾸는 것 없음)
+#  setup  저장 만들기(있으면 그대로) + 표 만들기(있으면 그대로)
+#  deploy Worker 배포 + 닫힌 문 확인
+#  off    Worker만 내리기(사본은 저장에 남고 아무도 못 부름)
+#  wipe   저장째 모두 지우기(원본은 드라이브와 Supabase에 그대로)
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: What to do
+        required: true
+        type: choice
+        options: [check, setup, deploy, 'off', wipe]
+        default: check
+      confirm:
+        description: Only for wipe — type exactly "delete all"
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: store-worker
+  cancel-in-progress: false
+
+jobs:
+  run:
+    if: github.repository == 'workonplus/work' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: production-edge
+    env:
+      ACTION: ${{ inputs.action }}
+      DB_NAME: bokdoong-store
+      WRANGLER_HIDE_BANNER: 'true'
+      WRANGLER_SEND_METRICS: 'false'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: checkout
+        timeout-minutes: 3
+        continue-on-error: true
+        with:
+          persist-credentials: false
+      - name: Checkout again (first try hung or failed)
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 3
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Test the worker before touching production
+        if: inputs.action == 'deploy'
+        run: node --test tests/security/store-worker.test.mjs
+
+      - name: Install pinned wrangler (no install scripts, no tokens in this step)
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/wrangler"
+          npm install --prefix "$RUNNER_TEMP/wrangler" wrangler@4.177.0 --ignore-scripts --no-audit --no-fund
+          echo "WRANGLER=$RUNNER_TEMP/wrangler/node_modules/.bin/wrangler" >> "$GITHUB_ENV"
+
+      - name: Look at D1 with this token
+        id: db
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          # The answer (ids, names of other databases) is not printed.
+          if ! "$WRANGLER" d1 list --json > "$RUNNER_TEMP/d1.json" 2> "$RUNNER_TEMP/d1.err"; then
+            grep -oE 'code: [0-9]+' "$RUNNER_TEMP/d1.err" | sort -u || true
+            echo '::error::이 토큰으로 D1을 볼 수 없습니다. docs/ops/tg-search-setup.md 1단계(토큰에 D1 Edit 더하기)를 하세요.'
+            exit 1
+          fi
+          id="$(node -e 'const l=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).filter(d=>d.name===process.argv[2]);if(l.length>1)process.exit(1);process.stdout.write(l[0]?.uuid||"")' "$RUNNER_TEMP/d1.json" "$DB_NAME")"
+          if [[ -n "$id" && ! "$id" =~ ^[0-9a-f-]{36}$ ]]; then echo '::error::D1 번호 모양이 다릅니다'; exit 1; fi
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+          if [[ -n "$id" ]]; then echo 'D1을 볼 수 있음 · 저장 있음'; else echo 'D1을 볼 수 있음 · 저장 없음(setup 필요)'; fi
+
+      - name: Check secrets and the sign-in key type
+        if: inputs.action == 'check' || inputs.action == 'deploy'
+        env:
+          INGEST_SECRET: ${{ secrets.STORE_INGEST_SECRET }}
+          OWNER_ID: ${{ secrets.TG_SEARCH_OWNER_ID }}
+        run: |
+          set -euo pipefail
+          bad=0
+          say() { if [[ "$2" == ok ]]; then echo "OK   $1"; else echo "::error::$1"; bad=1; fi; }
+          [[ ${#INGEST_SECRET} -ge 32 ]] && r=ok || r=no; say 'STORE_INGEST_SECRET (32자 이상)' "$r"
+          [[ "$OWNER_ID" =~ ^[0-9a-fA-F-]{36}$ ]] && r=ok || r=no; say 'TG_SEARCH_OWNER_ID (주인 사용자 번호)' "$r"
+          issuer="$(sed -n 's/^AUTH_ISSUER = "\(.*\)"$/\1/p' cloudflare/store/wrangler.toml)"
+          algs="$(curl --silent --fail --max-time 20 "$issuer/.well-known/jwks.json" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const k=JSON.parse(s).keys||[];process.stdout.write([...new Set(k.map(x=>x.alg||x.kty))].join(" "))})' || true)"
+          if [[ " $algs " == *' ES256 '* || " $algs " == *' RS256 '* ]]; then echo "OK   로그인 공개키: $algs"; else echo "::error::로그인 공개키(ES256·RS256)가 없습니다(지금: ${algs:-없음}). 이대로면 읽기가 늘 401입니다 — docs/ops/tg-search-setup.md 2단계"; bad=1; fi
+          exit "$bad"
+
+      - name: Create the database and tables
+        if: inputs.action == 'setup'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DB_ID: ${{ steps.db.outputs.id }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$DB_ID" ]]; then
+            "$WRANGLER" d1 create "$DB_NAME" > /dev/null
+            echo '저장을 만들었습니다'
+          fi
+          "$WRANGLER" d1 execute "$DB_NAME" --remote --yes --file cloudflare/store/schema.sql > /dev/null
+          echo '표가 있습니다'
+
+      - name: Deploy the worker with its secrets
+        if: inputs.action == 'deploy'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DB_ID: ${{ steps.db.outputs.id }}
+          INGEST_SECRET: ${{ secrets.STORE_INGEST_SECRET }}
+          OWNER_ID: ${{ secrets.TG_SEARCH_OWNER_ID }}
+        run: |
+          set -euo pipefail
+          [[ -n "$DB_ID" ]] || { echo '::error::저장이 없습니다. setup을 먼저 하세요'; exit 1; }
+          umask 077
+          file="$RUNNER_TEMP/worker-secrets.json"
+          trap 'rm -f "$file"' EXIT
+          node -e 'const o={};for(const k of ["INGEST_SECRET","OWNER_ID"])o[k]=process.env[k]||"";require("fs").writeFileSync(process.argv[1],JSON.stringify(o))' "$file"
+          sed -i "s/^database_id = .*/database_id = \"$DB_ID\"/" cloudflare/store/wrangler.toml
+          "$WRANGLER" deploy --config cloudflare/store/wrangler.toml --secrets-file "$file" > "$RUNNER_TEMP/deploy.log" 2>&1 || { grep -oE '(code: [0-9]+|Authentication error|already exists)' "$RUNNER_TEMP/deploy.log" | sort -u; echo '::error::배포 실패'; exit 1; }
+          echo '배포했습니다'
+
+      - name: Verify that every door is closed without a key
+        if: inputs.action == 'deploy'
+        run: |
+          set -euo pipefail
+          code() { curl --silent --output /dev/null --max-time 20 --write-out '%{http_code}' -X POST -H 'Content-Type: application/json' "${@:2}" --data '{}' "https://store.bokdoong.com$1" || true; }
+          for attempt in {1..30}; do [[ "$(code /thumbs/put)" == 401 ]] && break; echo "WAIT ($attempt/30)"; sleep 10; done
+          for path in /thumbs/put /thumbs/drop /thumbs/list /wipe; do got="$(code "$path")"; [[ "$got" == 401 ]] || { echo "::error::$path 401이 아님($got)"; exit 1; }; done
+          got="$(code /thumbs/get -H 'Origin: https://bokdoong.com')"; [[ "$got" == 401 ]] || { echo "::error::열쇠 없는 읽기가 401이 아님($got)"; exit 1; }
+          got="$(code /thumbs/get -H 'Origin: https://example.com')"; [[ "$got" == 403 ]] || { echo "::error::다른 출처가 403이 아님($got)"; exit 1; }
+          got="$(curl --silent --output /dev/null --max-time 20 --write-out '%{http_code}' https://store.bokdoong.com/ || true)"; [[ "$got" == 404 ]] || { echo "::error::첫 주소가 404가 아님($got)"; exit 1; }
+          echo 'OK 열쇠 없이는 모두 닫힘'
+
+      - name: Take the worker down (data stays)
+        if: inputs.action == 'off'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          "$WRANGLER" delete "$DB_NAME" --force > /dev/null
+          echo 'Worker를 내렸습니다'
+
+      - name: Delete the whole database
+        if: inputs.action == 'wipe'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DB_ID: ${{ steps.db.outputs.id }}
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          set -euo pipefail
+          [[ "$CONFIRM" == 'delete all' ]] || { echo '::error::confirm 칸에 delete all 을 그대로 써야 합니다'; exit 1; }
+          [[ -n "$DB_ID" ]] || { echo '저장이 이미 없습니다'; exit 0; }
+          "$WRANGLER" d1 delete "$DB_NAME" --skip-confirmation > /dev/null
+          echo '저장을 지웠습니다. 다시 쓰려면 setup → deploy → store-copy fill'

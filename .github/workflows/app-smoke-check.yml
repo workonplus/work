@@ -1781,7 +1781,7 @@ jobs:
         run: node --test tests/od-thumb-cache.test.mjs
 
       - name: Check picture cells (PHOTO-못받은사진, gray while loading, small retry mark when failed, every image place uses it, synthetic)
-        run: node --test tests/img-slot.test.mjs tests/photo-queue.test.mjs tests/photo-thumbs.test.mjs
+        run: node --test tests/img-slot.test.mjs tests/photo-queue.test.mjs tests/photo-thumbs.test.mjs tests/photo-thumbs-store.test.mjs
 
       - name: Check phone top-line icon (S67-64 UI-윗줄한줄, one shared mark, same text in index.html and journal.js, phone-only style block)
         run: node --test tests/head-mark.test.mjs

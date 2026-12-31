@@ -18,6 +18,7 @@ const SOURCES = {
   'gdrive-photos': () => tableKeys(src('gdrive-photos/handler.ts')),
   'onedrive-photos': () => { const t = src('onedrive-photos/handler.ts'); return [...tableKeys(t), ...all(t, /if \(action === "([a-z-]+)"\) return await/g)]; },
   'photo-looks-drive': () => all(src('photo-looks-drive/handler.ts'), /action === "([a-z]+)"/g),
+  'store-copy': () => all(src('store-copy/handler.ts').match(/\[("sync", [^\]]+)\]\.includes\(action\)/)[1], /"([a-z]+)"/g),
   'library-files': () => {
     const t = src('library-files/index.ts');
     return [...all(t, /searchParams\.get\('action'\)==='([a-z-]+)'/g), ...all(t, /input\?\.action[!=]==\s*'([a-z-]+)'/g),
@@ -62,6 +63,7 @@ test('남기는 기능이 쓰는 동작은 keep, 끄는 기능의 쓰기는 full
     'gdrive-photos': ['rename', 'move', 'trash', 'folder-create', 'folder-rename', 'folder-trash', 'desc-set', 'photos-meta-write'],
     'onedrive-photos': ['photo-delete', 'photos-meta-write', 'photos-move', 'folder-create', 'folder-rename', 'folder-move', 'folder-delete', 'trash-purge', 'trash-restore'],
     'photo-looks-drive': ['list', 'get', 'put'],
+    'store-copy': ['sync', 'check', 'fill'],
     'library-files': ['upload:replace', 'upload:receive', 'upload:folder', 'drive-auto', 'previous-keep'],
     'document-actions': ['hwp-open', 'hwp-overwrite', 'register-drive-file'],
     'workspace-drive': ['upload', 'drive-mirror', 'drive-place', 'gather-folders'],

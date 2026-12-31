@@ -3,9 +3,9 @@
 import {readFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 
-export function openD1({size = 0} = {}) {
+export function openD1({size = 0, schema = 'cloudflare/tg-search/schema.sql'} = {}) {
   const sql = new DatabaseSync(':memory:');
-  sql.exec(readFileSync(new URL('../../cloudflare/tg-search/schema.sql', import.meta.url), 'utf8'));
+  sql.exec(readFileSync(new URL(`../../${schema}`, import.meta.url), 'utf8'));
   const box = {size, statements: []};
   const statement = (text, args = []) => {
     if (args.length > 100) throw new Error('D1: 묶는 값은 100개까지');
