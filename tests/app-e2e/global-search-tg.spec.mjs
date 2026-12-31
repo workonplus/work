@@ -94,3 +94,9 @@ test('412: 글 속 태그는 글자로만 보인다',async({page})=>{
  await fixture(page,{width:412,answer:path=>path==='/find'?{json:{ok:true,items:[item(1,{room:'<img src=x onerror=window.__x=1>',text:'<b>간담회</b><script>window.__x=1</script>',marks:[[3,6]]})],total:1,more:false}}:null});
  const box=await find(page,412,'간담회');await expect(group(box).locator('.gs-row-title')).toHaveText('<img src=x onerror=window.__x=1>');expect(await page.evaluate(()=>window.__x)).toBeUndefined();await expect(group(box).locator('img,b.x,script')).toHaveCount(0);
 });
+test('412: 앞뒤 대화를 못 읽으면 [다시], 누르면 열린다',async({page})=>{
+ let broken=true;const f=await fixture(page,{width:412,answer:path=>path==='/around'&&broken?{status:503,json:{ok:false,error:'UNAVAILABLE'}}:null}),box=await find(page,412,'간담회');
+ await group(box).locator('.gs-row').nth(1).tap();
+ const win=page.locator('#gsTgTalk');await expect(win).toContainText('불러오지 못했어요');broken=false;
+ await win.getByRole('button',{name:'다시'}).tap();await expect(win.locator('.is-found')).toBeVisible();expect(f.errors).toEqual([]);
+});
