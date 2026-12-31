@@ -87,22 +87,30 @@ export const knownFolderNames = kind => FOLDER_NAMES[kind].known;
 // 가르는 값은 주소가 아니라 서버의 작업공간 기능이다: full = true(전체 기능)·false(없음)·null(확인 못 함). 부르는 쪽이 안 넘기면(운영자만 쓰는 길) 전체 기능으로 본다.
 // 이미 '복둥닷컴 …'이 된 그 사람의 폴더는 되돌리지 않고 같은 폴더로 계속 쓴다(KNOWN_BRANDS). 확인을 못 했으면 이미 있는 폴더 이름을 바꾸지 않는다.
 export const SLIM_BRAND = 'WORK ON+';
+/** @param {boolean | null} [full] */
 export const brandFor = (full = true) => full === false ? SLIM_BRAND : DRIVE_BRAND;
 const slimNow = kind => FOLDER_NAMES[kind].now.replace(DRIVE_BRAND, SLIM_BRAND);
-/** 이 작업공간에 새로 만들 때 쓸 폴더 이름. kind 'root'는 맨 위 앱 폴더. */
+/** 이 작업공간에 새로 만들 때 쓸 폴더 이름. kind 'root'는 맨 위 앱 폴더.
+ * @param {string} kind
+ * @param {boolean | null} [full] */
 export const newFolderName = (kind, full = true) => kind === 'root' ? brandFor(full) : full === false ? slimNow(kind) : FOLDER_NAMES[kind].now;
 /** 폴더 이름을 바꿀지 정하려고 작업공간 기능을 물어야 하는가(이미 지금 이름이면 묻지 않는다 — 읽기 수가 늘지 않게). */
 export const mayRename = (kind, name) => (kind === 'root' ? rootRenameTo(name) : renameTo(kind, name)) !== null;
 
 /** 이름 맞추기: 지금 이름이 이 종류의 옛 이름이면 새 이름, 아니면(이미 새 이름·사람이 바꾼 이름) null.
- * S69-42: 원드라이브 사진 휴지통도 같은 규칙(서버가 쓸 때 바꾼다). NFC로 맞춰 본다(원드라이브 이름은 NFD로 올 수 있음). */
+ * S69-42: 원드라이브 사진 휴지통도 같은 규칙(서버가 쓸 때 바꾼다). NFC로 맞춰 본다(원드라이브 이름은 NFD로 올 수 있음).
+ * @param {string} kind
+ * @param {any} name
+ * @param {boolean | null} [full] */
 export function renameTo(kind, name, full = true) {
   const k = FOLDER_NAMES[kind];
   if (!k || full === null || typeof name !== 'string') return null;
   const now = newFolderName(kind, full), was = name.normalize('NFC').trim();
   return was !== now && k.olds.includes(was) ? now : null;
 }
-/** 맨 위 앱 폴더 이름 맞추기: 옛 기본 이름이면 새 이름, 아니면 null. */
+/** 맨 위 앱 폴더 이름 맞추기: 옛 기본 이름이면 새 이름, 아니면 null.
+ * @param {any} name
+ * @param {boolean | null} [full] */
 export const rootRenameTo = (name, full = true) => {
   if (full === null || typeof name !== 'string' || !ROOT_OLD_NAMES.includes(name.trim())) return null;
   const now = newFolderName('root', full);
@@ -116,7 +124,8 @@ export const APP_NAME = '복둥닷컴';
 // S68-21(사용자 11/22 17:04): 서버가 새로 만드는 문서 안에 쓰는 앱 이름(record-backup 읽기용 문서 첫 줄). 폴더 이름과 같은 규칙.
 export const APP_NAMES = Object.freeze({ old: '노조+', now: APP_NAME });
 
-/** 서버가 이 작업공간 사람에게 보이는 글에 쓸 앱 이름(이슈 5561: 전체 기능이 없으면 'WORK ON+', 확인 못 했으면 지금 이름). */
+/** 서버가 이 작업공간 사람에게 보이는 글에 쓸 앱 이름(이슈 5561: 전체 기능이 없으면 'WORK ON+', 확인 못 했으면 지금 이름).
+ * @param {boolean | null} [full] */
 export const appNameFor = (full = true) => full === false ? SLIM_BRAND : APP_NAMES.now;
 
 /** 이 종류 폴더의 이름 둘(옛·새). 찾기·휴지통 판별·이름 거절에 쓴다. */

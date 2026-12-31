@@ -793,7 +793,7 @@ export function createPhonePushHandler(deps: PhonePushDeps) {
       if (!devices.length) throw new Fail(409, "NO_DEVICE");
       // 이슈 5561: 알림 제목의 앱 이름은 이 작업공간의 기능으로(전체 기능 없음 = 'WORK ON+'). 못 읽으면 지금 이름.
       const features = await makeUserRead(sb, deps.env("SUPABASE_ANON_KEY"), auth!.slice("Bearer ".length), doFetch)("rpc/app_my_features").catch(() => null);
-      const appName = appNameFor(Array.isArray(features) ? features.includes("full_app") : null);
+      const appName = appNameFor(Array.isArray(features) ? (features as unknown[]).includes("full_app") : null);
       const out = await sendToDevices(db, makeFcmSender(cfg, doFetch, now), devices,
         { kind: "test", title: `${appName} · 시험 알림`, open: "/work/app/", urgent: true }, nowIso);
       await logPush(db, who.workspaceId, "test", `t${nowMs}`, day, out.sent ? "sent" : "failed");

@@ -150,7 +150,7 @@ function harness({ check = { status: 200, body: { log_id: LOG, kind: 'note', not
   };
   const admin = {
     auth: { getUser: async () => ({ data: { user: { id: USER } }, error: null }) },
-    rpc: async (fn, args) => { calls.rpc.push({ fn, args }); return commit || { data: { ok: true, kind: 'note', id: NOTE, version: '2026-11-28T01:00:01+00:00', action: 'attach' }, error: null, status: 200 }; },
+    rpc: async (fn, args) => { if (fn === 'app_workspace_is_full') { (calls.full ??= []).push(args); return { data: true, error: null }; } calls.rpc.push({ fn, args }); return commit || { data: { ok: true, kind: 'note', id: NOTE, version: '2026-11-28T01:00:01+00:00', action: 'attach' }, error: null, status: 200 }; },
     from: (table) => {
       calls.admin.push(table);
       const b = { select: () => b, eq: () => b, is: () => b, maybeSingle: () => exec(), single: () => exec(), then: (r, e) => exec().then(r, e) };
@@ -176,7 +176,7 @@ async function attach(h, { tool = 'web2_attach_file', args = fileArgs(), token =
   return { status: res.status, body: await res.json() };
 }
 const driveArgs = (extra = {}) => ({ kind: 'note', id: NOTE, base_version: VERSION, drive_file_id: SRC, ...extra });
-const untouched = (h) => { assert.deepEqual(h.calls.admin, [], '서버 키 요청 0건'); assert.deepEqual(h.calls.drive, [], 'Drive 요청 0건'); assert.deepEqual(h.calls.rpc, []); };
+const untouched = (h) => { assert.deepEqual(h.calls.admin, [], '서버 키 요청 0건'); assert.deepEqual(h.calls.drive, [], 'Drive 요청 0건'); assert.deepEqual(h.calls.rpc, []); assert.equal(h.calls.full, undefined, '작업공간 기능도 묻지 않음'); };
 
 test('basket-files mcp-attach: 일반 로그인 열쇠·userinfo 불일치는 401, 아무 요청도 더 나가지 않음', async () => {
   const a = harness();

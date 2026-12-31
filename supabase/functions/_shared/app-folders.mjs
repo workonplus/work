@@ -118,7 +118,9 @@ export function renameQuery(rootId) {
   return `${topParentsClause(rootId)} and 'me' in owners and trashed = false and mimeType = 'application/vnd.google-apps.folder' and (${any.join(' or ')})`;
 }
 
-/** 찾은 폴더 하나 → {kind, name: 새 이름, mark: 같이 붙일 표식|null} 또는 null(앱 폴더가 아니거나 이미 새 이름·사람이 바꾼 이름). */
+/** 찾은 폴더 하나 → {kind, name: 새 이름, mark: 같이 붙일 표식|null} 또는 null(앱 폴더가 아니거나 이미 새 이름·사람이 바꾼 이름).
+ * @param {any} file
+ * @param {boolean | null} [full] */
 export function renameTarget(file, full = true) {
   const k = gatherKindOf(file);
   if (!k || !FOLDER_NAMES[k.kind]) return null;
@@ -135,7 +137,10 @@ const FOLDER_MIME = 'application/vnd.google-apps.folder';
 // 드라이브가 준 id(쿼리·주소에 넣어도 되는 글자만). 'root' 별칭도 부모로는 받는다.
 const SAFE_ID = /^[A-Za-z0-9_-]{1,200}$/;
 
-/** 이 폴더(이름)의 새 이름. kind 'root'는 맨 위 앱 폴더(옛 기본 이름일 때만). 옛 이름이 아니면 null. */
+/** 이 폴더(이름)의 새 이름. kind 'root'는 맨 위 앱 폴더(옛 기본 이름일 때만). 옛 이름이 아니면 null.
+ * @param {string} kind
+ * @param {any} name
+ * @param {boolean | null} [full] */
 export const renameNameFor = (kind, name, full = true) => kind === 'root' ? rootRenameTo(name, full) : renameTo(kind, name, full);
 
 /** 같은 자리에 같은 이름 폴더가 있는지 묻는 Drive 검색(q). */

@@ -65,7 +65,7 @@ function harness({ checks = null, need = null, status = 200, commit = null, memb
   };
   const admin = {
     auth: { getUser: async () => ({ data: {}, error: null }) },
-    rpc: async (fn, args) => { calls.rpc.push({ fn, args }); return commit || { data: args.p_data.items ? { ...mealRow, photos: args.p_files.length } : plantRow, error: null }; },
+    rpc: async (fn, args) => { if (fn === 'app_workspace_is_full') { (calls.full ??= []).push(args); return { data: true, error: null }; } calls.rpc.push({ fn, args }); return commit || { data: args.p_data.items ? { ...mealRow, photos: args.p_files.length } : plantRow, error: null }; },
     from: (table) => {
       calls.admin.push(table);
       const b = { select: () => b, eq: () => b, is: () => b, maybeSingle: async () => {
@@ -86,7 +86,7 @@ async function add(h, tool, args, token = DELEGATED) {
     method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ tool, arguments: args }) }));
   return { status: res.status, body: await res.json() };
 }
-const untouched = (h) => { assert.deepEqual(h.calls.admin, []); assert.deepEqual(h.calls.drive, []); assert.deepEqual(h.calls.rpc, []); };
+const untouched = (h) => { assert.deepEqual(h.calls.admin, []); assert.deepEqual(h.calls.drive, []); assert.deepEqual(h.calls.rpc, []); assert.equal(h.calls.full, undefined); };
 const needs = async (tool, args) => {
   const h = harness(), r = await add(h, tool, args); untouched(h); assert.equal(h.calls.check.length, 0);
   assert.deepEqual([r.status, r.body.result?.saved, r.body.result?.reason], [200, false, 'NEED_INFO'], JSON.stringify(r.body));

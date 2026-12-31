@@ -9,7 +9,6 @@ import {workonHtml, workonKind, workonManifest, workonMayRewrite, workonShareCar
 import {belongsElsewhere, workonUrl} from '../app/other-address-model.mjs';
 import * as B from '../supabase/functions/_shared/brand-folders.mjs';
 import {renameIfOld} from '../supabase/functions/_shared/app-folders.mjs';
-import {buildPages, readTree} from '../scripts/build-pages.mjs';
 
 const root = new URL('../', import.meta.url), read = path => readFileSync(new URL(path, root), 'utf8');
 const PAGES = ['app/index.html', 'app/login/index.html', 'app/save/index.html', 'app/oauth-consent/index.html', 'app/native-callback.html', 'app/onedrive-return.html',
@@ -38,7 +37,6 @@ test('배포 빌드(번호 붙은 파일)도 같다: 아이콘은 이 주소의 
   const out = workonHtml(built);
   assert.ok(!out.includes('app-icon.svg?v=') && out.includes('"./icons/workon/app-icon.svg"'));
   assert.equal(out.includes('./styles.css?v=abcdef0123'), built.includes('./styles.css?v=abcdef0123'));
-  assert.equal(typeof buildPages, 'function'); assert.equal(typeof readTree, 'function');
 });
 test('앱 설치 정보: 이름·설명·그림이 WORK ON+, 나머지 칸은 같다', () => {
   const before = JSON.parse(read('app/windows-manifest.json')), after = JSON.parse(workonManifest(read('app/windows-manifest.json')));

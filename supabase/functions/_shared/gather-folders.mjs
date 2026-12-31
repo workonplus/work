@@ -74,7 +74,10 @@ export async function checkAppRoot(drive, rootId) {
 
 const countKinds = list => list.reduce((a, x) => (a[x.kind] = (a[x.kind] || 0) + 1, a), {});
 
-/** 이름 맞추기 후보(맨 위 또는 맨 위 앱 폴더 바로 아래, 내 폴더, 표식·옛 이름). 답: [{id, kind, name(새 이름), mark}]. */
+/** 이름 맞추기 후보(맨 위 또는 맨 위 앱 폴더 바로 아래, 내 폴더, 표식·옛 이름). 답: [{id, kind, name(새 이름), mark}].
+ * @param {any} drive
+ * @param {any} rootId
+ * @param {boolean | null} [full] */
 export async function renameCandidates(drive, rootId, full = true) {
   const found = [];
   const pages = new Set();
@@ -114,6 +117,7 @@ async function renameRound(drive, root, dryRun, full) {
  * rootId: app_drive_settings.root_folder_id(서버가 읽은 값, 없으면 부르는 쪽이 먼저 만들어 넘김). dryRun: 세기만.
  * 답: {root_name, root_url, count, kinds, rename, rename_dup} (dry_run) 또는 {root_name, root_url, moved, failed, left, kinds, renamed, rename_failed, rename_left, rename_dup}.
  * 순서: 옮기기 → 이름 맞추기(맨 위 앱 폴더 먼저). 옮기기가 남았으면(left > 0) 이름 맞추기는 다음 부름에서 한다.
+ * @param {{ drive: any, rootId: any, dryRun?: boolean, full?: boolean | null }} args
  */
 export async function gatherFolders({ drive, rootId, dryRun = false, full = true }) {
   const root = await checkAppRoot(drive, rootId);
@@ -152,6 +156,7 @@ export const NEW_ROOT_ROUNDS = 3; // 처음 만들 때 한 번에 이어서 부�
 /**
  * S70-29: 맨 위 앱 폴더를 방금 만들었을 때 서버가 저절로 한 번 모은다(옮기기 → 옛 이름 맞추기). 절대 throw하지 않는다.
  * drive: (url, init) => Response(토큰을 붙여 부르는 쪽이 만든다). 답: {moved, failed, renamed} 또는 null(맨 위 폴더 확인 실패 등).
+ * @param {{ drive: any, rootId: any, rounds?: number, full?: boolean | null }} args
  */
 export async function gatherIntoNewRoot({ drive, rootId, rounds = NEW_ROOT_ROUNDS, full = true }) {
   if (!isDriveId(rootId) || typeof drive !== 'function') return null;
