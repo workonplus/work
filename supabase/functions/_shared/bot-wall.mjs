@@ -23,7 +23,7 @@ const BOT_LINES = [
   /\banubis (?:is a compromise|uses a proof-of-work|requires the use of modern javascript)/i, /at individual scales the additional load is ignorable/i,
   /^ultimately, this is a (?:hack|placeholder solution)/i, /^please disable jshelter/i, /^protected by anubis/i, /^mascot design by/i,
   /enable javascript to get past this challenge/i, /^why am i seeing this\?$/i,
-  /^just a moment\.\.\.$/i, /^checking your browser before accessing\b.{0,80}$/i, /^(?:please )?enable javascript and cookies to continue\.?$/i, /^this process is automatic\.?$/i,
+  /^just a moment\.\.\.$/i, /^checking your browser before accessing(?: [\w.-]+\.[a-z]{2,})?\.*$/i, /^(?:please )?enable javascript and cookies to continue\.?$/i, /^this process is automatic\.?$/i,
   /needs to review the security of your connection/i, /^checking if the site connection is secure\.?$/i, /^performing security verification\.?$/i,
   /^(?:ddos protection|performance (?:&|and) security) by cloudflare\.?$/i, /^(?:cloudflare )?ray id:/i, /^(?:please )?verify(?:ing)? (?:that )?you are (?:a )?human\b.{0,60}$/i,
   /^(?:please )?complete the security check\b.{0,60}$/i, /^(?:please )?(?:prove|confirm) (?:that )?you(?:'re| are) (?:a )?(?:human|not a (?:ro)?bot)\.?$/i, /^i'm not a robot$/i,

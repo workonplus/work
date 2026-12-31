@@ -41,6 +41,7 @@ export const ARTICLES = {
 };
 // 진짜 짧은 글(지어낸 문장): 자바스크립트·DDoS·보안·로봇 확인을 말하지만 안내 쪽이 아니다. 하나도 막히거나 가려지면 안 된다.
 export const SHORT_REAL = [
+  'Verify that you are human before you argue about robots, the essay says.',
   '이번 교육은 자바스크립트를 사용해 실습한다.',
   '예시사는 모든 고객에게 DDoS protection by default를 제공한다.',
   'Our new widget works without JavaScript.',
