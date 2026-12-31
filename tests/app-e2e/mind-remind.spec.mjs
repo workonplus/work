@@ -30,7 +30,7 @@ for (const [width, height] of [[344, 800], [360, 800], [412, 860], [884, 900], [
     test.setTimeout(90000);
     const at = query.replace('?view=', '');
     asUser(page); // 시험 계정은 기본이 전체 기능이라, 없는 계정은 따로 밝힌다
-    const small = await openMind(page, { width, height, query, features: NONE });
+    const small = await openMind(page, { width, height, query, features: NONE, gotRecords: true });
     await expect.poll(() => view(page)).toMatch(new RegExp(`^(${at}|home)$`)); // 사진 화면은 기능이 없으면 홈
     await noButton(page);
     const opened = await view(page), base = await settled(page);

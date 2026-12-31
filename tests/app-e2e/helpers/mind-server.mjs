@@ -45,10 +45,10 @@ export function mindServer(page, { pauses = [], controls = [], moods = [], texts
   return { state, install, writes: () => state.calls.filter(c => c.method !== 'GET') };
 }
 // 휴식 칸을 연다. features 기본 = 전체 기능 작업공간(생활 + full_app).
-export async function openMind(page, { width = 412, height = 860, query = '?view=mind', features = FULL, ...data } = {}) {
+export async function openMind(page, { width = 412, height = 860, query = '?view=mind', features = FULL, gotRecords = false, ...data } = {}) {
   const errors = []; page.on('pageerror', e => errors.push(e.message));
   await page.setViewportSize({ width, height });
   const srv = mindServer(page, data);
-  await openHome(page, { menuLayout: null, query, features, beforeLoad: srv.install });
+  await openHome(page, { menuLayout: null, query, features, gotRecords, beforeLoad: srv.install });
   return { srv, errors };
 }
