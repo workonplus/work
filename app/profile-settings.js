@@ -1,3 +1,5 @@
+import * as sl from './settings-list.mjs';
+import {createSettingsPages} from './settings-pages.mjs';
 (()=>{
 'use strict';
 // PROFILE-화면정리(docs/design/profile-screen-tidy.md): 이 모듈이 #profileView의 유일한 renderer다.
@@ -26,7 +28,7 @@ const PAGES=[
   ['status','사용 현황','<div class="ps-status" id="psStatusPanel"></div>'],
   ['account','계정','<div id="psAccountPanel"><div class="ps-account-actions" data-ps-account-rows></div><div data-ps-account-delete></div></div>'],
 ];
-let sl=null,ui=null,statusMount=null;
+let ui=null,statusMount=null;
 // NAV-프로필안수집(2026-11-29 19:59 사용자 "통화 텔레그램 소식은 아예 내 프로필을 누르면 나오게 하라는 말"): 묶음 '기록'(2026-12-31 옛 이름 '소식'·'블로그' 두 묶음을 합침) 안 줄 [통화 ›]·[블로그 ›].
 // 줄 목록은 메뉴 모델 한 곳(menu-model.mjs PROFILE_VIEWS)이 정하고, 서버 허용 표(app_my_features)에 그 키가 있는 사람에게만 줄이 있다
 // (숨김이 아니라 목록에서 빼기 — 화면·데이터는 서버가 같은 표로 거절). 운영자 기능 키로만 켜지는 줄에는 공용 표시(ops-mark.mjs)를 붙인다.
@@ -93,7 +95,7 @@ function bindName(){
 window.addEventListener('kptu:before-view-change',e=>{if(window.KPTURouter?.current==='profile'&&e.detail?.view!=='profile'&&ui?.page==='name')void saveNamePage()});
 window.addEventListener('beforeunload',e=>{if($('#profileView')&&!$('#profileView').classList.contains('hidden')&&(nameSaving||(ui?.page==='name'&&namePageDirty()))){e.preventDefault();e.returnValue=''}});
 // '계정' 장: [내 공간](허용된 사람만 — 서버가 정함, myspace-return.js) · 계정 삭제(따로 떨어진 묶음).
-function renderAccountRows(allowed=window.__KPTU_MYSPACE_ALLOWED__){const box=$('#profileView [data-ps-account-rows]');if(!box||!sl)return;box.innerHTML=allowed?sl.groupHtml([sl.navRow({label:'내 공간',attrs:{id:'psMySpaceEntry','data-goto':'myspace'}})]):''}
+function renderAccountRows(allowed=window.__KPTU_MYSPACE_ALLOWED__){const box=$('#profileView [data-ps-account-rows]');if(!box)return;box.innerHTML=allowed?sl.groupHtml([sl.navRow({label:'내 공간',attrs:{id:'psMySpaceEntry','data-goto':'myspace'}})]):''}
 window.addEventListener('kptu:myspace-access',event=>renderAccountRows(event.detail?.allowed));
 // HOME-업무일지홈: 마지막 수집 시각·AI 사용량(+ 글자 읽기 끝남 줄)은 '사용 현황' 장(profile-status.js, MULTI-다른담당자맞춤 ⑥).
 // 보일 줄이 하나도 없으면(운영자 기능이 없는 사람 — 서버 허용 표가 정함) 첫 화면에 '사용 현황' 줄이 없다.
@@ -102,12 +104,11 @@ window.addEventListener('kptu:view-changed',e=>{if(e.detail?.view==='profile')st
 // S69 STORE-계정삭제: '계정' 장 끝 따로 떨어진 묶음의 [계정 삭제](account-delete.js가 줄·확인 창의 주인). 폰 앱·웹 모두.
 function installAccountDelete(){import('./account-delete.js').then(m=>m.mountAccountDelete($('#profileView [data-ps-account-delete]'))).catch(()=>{})}
 // ORGM1(2026-12-09 사용자 결정): 묶음 화면을 내려 옛 초대 링크(?view=profile&join=…)도 아무 일도 하지 않는다 — 주소에서 join만 지우고 내 프로필 그대로
-// (지우는 규칙은 collab-groups-model.mjs dropInviteToken 한 곳, 조직 관리도 같은 것을 부른다). 일반 스크립트라 동적 import.
+// (지우는 규칙은 collab-groups-model.mjs dropInviteToken 한 곳, 조직 관리도 같은 것을 부른다). 옛 링크일 때만 받는다.
 function dropInvite(){try{if(new URL(location.href).searchParams.has('join'))import('./collab-groups-model.mjs').then(m=>m.dropInviteToken()).catch(()=>{})}catch{}}
 async function boot(){
-  const [list,pages]=await Promise.all([import('./settings-list.mjs'),import('./settings-pages.mjs')]);
-  sl=list;
-  ui=pages.createSettingsPages({view:'profile',label:'내 프로필',rootAttrs:' id="psRoot"',pages:PAGES,summaryKeys:['backup','status'],hideable:['status'],prepare,groups,load,
+  // 칸(#profileView)은 이 파일이 실행되는 순간 만든다: 뒤에 만들면 그 사이 [내 프로필]을 누른 것이 보일 칸을 못 찾고 사라진다.
+  ui=createSettingsPages({view:'profile',label:'내 프로필',rootAttrs:' id="psRoot"',pages:PAGES,summaryKeys:['backup','status'],hideable:['status'],prepare,groups,load,
     onShow:(key,was)=>{if(was==='name'&&key!=='name')void saveNamePage()},
     onReset:()=>{user=null;saved={...EMPTY_SAVED};feeds=[];for(const [id] of FIELDS){const el=$(id);if(el)el.value=''}},
     onClick:e=>{if(e.target.closest?.('[data-ps-logout]'))void window.KPTUTeamAuth?.logout?.()}});
