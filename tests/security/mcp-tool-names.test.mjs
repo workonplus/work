@@ -76,7 +76,7 @@ test('새 이름·옛 이름 어느 쪽으로 불러도 DB에는 같은 속 이�
     const calls = [];
     const res = await (await createHandler({ env, fetchImpl: fake(calls) })(post({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name, arguments: args } }))).json();
     assert.equal(res.result.isError, undefined, name);
-    assert.deepEqual(rest(calls).map((c) => [c.url, JSON.parse(c.init.body)]), [[`${env.supabaseUrl}/rest/v1/rpc/app_mcp_write`, { p_tool: 'web2_note_create', p_args: args }]], name);
+    assert.deepEqual(rest(calls).map((c) => [c.url, JSON.parse(c.init.body)]), [[`${env.supabaseUrl}/rest/v1/rpc/app_mcp_write`, { p_tool: 'web2_note_create', p_args: { ...args, doc: { v: 'ed1', g: 2, doc: { type: 'doc', content: [{ type: 'paragraph', attrs: { style: 'body2' }, content: [{ type: 'text', text: '본문' }] }] } } } }]], name); // 본문은 서식 문서와 함께(mcp-note-format.test.mjs)
     assert.equal(rest(calls)[0].init.headers.Authorization, `Bearer ${tok}`);
   }
 });

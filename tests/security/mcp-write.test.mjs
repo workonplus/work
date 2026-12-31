@@ -63,7 +63,7 @@ test('허용 안 된 계정이 쓰기 도구를 불러도 DB 거절 문구만(NO
   }
 });
 
-test('허용된 계정: 목록 53개(식사·식물 기록 2개·식사 읽기·고치기·휴지통 3개·업무 자료 올리기 2개·③ 첨부 2개·옷장 2개·MCX 열기 4개·교섭 건 읽기 2개·저장한 글 읽기 2개·합의서 모음 읽기 3개 포함), 쓰기 호출은 같은 열쇠로 RPC 하나·입력 그대로, 결과는 서버 칸만', async () => {
+test('허용된 계정: 목록 53개(식사·식물 기록 2개·식사 읽기·고치기·휴지통 3개·업무 자료 올리기 2개·③ 첨부 2개·옷장 2개·MCX 열기 4개·교섭 건 읽기 2개·저장한 글 읽기 2개·합의서 모음 읽기 3개 포함), 쓰기 호출은 같은 열쇠로 쓰기 RPC만(본문 고치기는 읽기 한 번 뒤)·입력 그대로, 결과는 서버 칸만', async () => {
   const calls = [];
   const handle = createHandler({ env, fetchImpl: fake(calls, { allowed: true, write: { status: 200, body: { result: { ok: true, kind: 'note', id: 'n1', version: 'v', action: 'edit', title: '비밀 제목', body: '숨은 글' }, records: undefined } } }) });
   const list = await (await handle(post({ jsonrpc: '2.0', id: 3, method: 'tools/list' }))).json();
@@ -72,7 +72,7 @@ test('허용된 계정: 목록 53개(식사·식물 기록 2개·식사 읽기·
   assert.equal(list.result.tools.find((t) => t.name === 'record_get').annotations.readOnlyHint, true);
   assert.equal('rpc' in list.result.tools[20], false);
   calls.length = 0;
-  const args = { note_id: '70000000-0000-4000-8000-000000000001', base_version: '2026-11-28T09:00:00.123456+09:00', body: '첫 줄\n둘째 줄\t탭' };
+  const args = { note_id: '70000000-0000-4000-8000-000000000001', base_version: '2026-11-28T09:00:00.123456+09:00', title: '새 제목' };
   const res = await (await handle(post({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'note_edit', arguments: args } }))).json();
   assert.deepEqual(rest(calls).map((c) => [c.url, c.init.method]), [['https://example.supabase.co/rest/v1/rpc/app_mcp_write', 'POST']]);
   assert.equal(rest(calls)[0].init.headers.Authorization, `Bearer ${tok}`);
