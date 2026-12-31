@@ -86,7 +86,6 @@ for (const width of [690, 884, 1280]) { // 690 = 실제 펼친 폴드(폰 틀)
 }
 
 test('690↔884: 폴드에서 화면 크기가 바뀌어도(틀이 바뀜) 왼쪽 나무는 다시 재어 화면 안에서 따로 굴러간다', async ({ page }) => {
-  test.setTimeout(90000);
   const { errors } = await fixture(page, 690, { folderCount: 70 });
   await expect(tree(page).locator('[data-nx-folder]')).toHaveCount(70);
   const box = () => tree(page).evaluate(el => ({ own: el.scrollHeight > el.clientHeight + 200, sticky: getComputedStyle(el).position === 'sticky', inside: el.getBoundingClientRect().bottom <= innerHeight + 1, narrow: el.classList.contains('kptu-follow-narrow') }));
