@@ -14,6 +14,7 @@ export const swatchColor = value => { const s = String(value ?? '').trim(); retu
  * role 'radio'(하나 고르기, aria-checked) 또는 'toggle'(여러 개 켜고 끄기, aria-pressed).
  * text는 색을 모를 때만 네모 안에 보이는 짧은 글자(예: 번호).
  * shape 'round'(V90-HL3 시안 1-가): 칸 모양을 동그라미로. 그 밖(기본)은 둥근 네모 그대로 — 다른 화면 모양은 바뀌지 않는다.
+ * shape 'line'(요청 5559번): 그 색 선 한 줄(밑줄 색 고르기).
  */
 export function swatchHtml({color, ink = '', label, on = false, role = 'toggle', attrs = {}, disabled = false, text = '', shape = ''} = {}) {
   const fill = swatchColor(color), fg = swatchColor(ink);
@@ -21,7 +22,7 @@ export function swatchHtml({color, ink = '', label, on = false, role = 'toggle',
   const extra = Object.entries(attrs).filter(([k, v]) => SAFE_ATTR.test(k) && v != null).map(([k, v]) => ` ${k}="${esc(v)}"`).join('');
   const style = [fill ? `background:${fill}` : '', fg ? `--ui-swatch-ink:${fg}` : ''].filter(Boolean).join(';');
   const fillAttrs = `${style ? ` style="${style}"` : ''}${!fill && text ? ` data-text="${esc(text)}"` : ''}`;
-  const cls = shape === 'round' ? 'ui-swatch ui-swatch-round' : 'ui-swatch';
+  const cls = shape === 'round' || shape === 'line' ? `ui-swatch ui-swatch-${shape}` : 'ui-swatch';
   return `<button type="button" class="${cls}" ${state} aria-label="${esc(label)}"${extra}${disabled ? ' disabled' : ''}><span class="ui-swatch-fill" aria-hidden="true"${fillAttrs}></span></button>`;
 }
 

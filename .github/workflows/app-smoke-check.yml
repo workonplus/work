@@ -328,6 +328,9 @@ on:
       - 'tests/note-open-model.test.mjs'
       - 'app/note-open-model.mjs'
       - 'tests/record-backup-model.test.mjs'
+      - 'tests/record-file.test.mjs'
+      - 'tests/backup-ask.test.mjs'
+      - 'tests/workon-face.test.mjs'
       - 'tests/record-backup-restore.test.mjs'
       - 'tests/record-backup-undecided.json'
       - 'scripts/ops/record-backup-restore.mjs'
@@ -855,6 +858,9 @@ on:
       - 'tests/note-open-model.test.mjs'
       - 'app/note-open-model.mjs'
       - 'tests/record-backup-model.test.mjs'
+      - 'tests/record-file.test.mjs'
+      - 'tests/backup-ask.test.mjs'
+      - 'tests/workon-face.test.mjs'
       - 'tests/record-backup-restore.test.mjs'
       - 'tests/record-backup-undecided.json'
       - 'scripts/ops/record-backup-restore.mjs'
@@ -1547,7 +1553,7 @@ jobs:
         run: node --test tests/report-library-pick-model.test.mjs
 
       - name: Check phone bottom tab selection rule
-        run: node --test tests/mobile-tab-selection.test.mjs tests/menu-model.test.mjs tests/read-bar-model.test.mjs tests/fold-bottom-bar.test.mjs tests/blog-app-model.test.mjs tests/blog-store.test.mjs tests/org-biz-tabs.test.mjs tests/menu-home-prefs.test.mjs tests/record-backup-model.test.mjs tests/record-backup-restore.test.mjs tests/mcp-read-model.test.mjs tests/help-removed.test.mjs tests/app-download-guide-short.test.mjs tests/tg-send-model.test.mjs tests/tg-confirm-model.test.mjs tests/tg-contacts-model.test.mjs tests/note-six.test.mjs tests/tg-bot-settings.test.mjs tests/mind-model.test.mjs
+        run: node --test tests/mobile-tab-selection.test.mjs tests/menu-model.test.mjs tests/read-bar-model.test.mjs tests/fold-bottom-bar.test.mjs tests/blog-app-model.test.mjs tests/blog-store.test.mjs tests/org-biz-tabs.test.mjs tests/menu-home-prefs.test.mjs tests/record-backup-model.test.mjs tests/record-file.test.mjs tests/backup-ask.test.mjs tests/workon-face.test.mjs tests/record-backup-restore.test.mjs tests/mcp-read-model.test.mjs tests/help-removed.test.mjs tests/app-download-guide-short.test.mjs tests/tg-send-model.test.mjs tests/tg-confirm-model.test.mjs tests/tg-contacts-model.test.mjs tests/note-six.test.mjs tests/tg-bot-settings.test.mjs tests/mind-model.test.mjs
 
       - name: MCP-다른AI 다른 AI 연결(ChatGPT·Gemini·Codex) 화면 판정·되돌리기 한 곳(요청 #5427)
         run: node --test tests/ai-clients-model.test.mjs tests/codex-callback.test.mjs tests/mcp-write-undo.test.mjs

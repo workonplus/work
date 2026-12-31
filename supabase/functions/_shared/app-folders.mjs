@@ -118,11 +118,13 @@ export function renameQuery(rootId) {
   return `${topParentsClause(rootId)} and 'me' in owners and trashed = false and mimeType = 'application/vnd.google-apps.folder' and (${any.join(' or ')})`;
 }
 
-/** 찾은 폴더 하나 → {kind, name: 새 이름, mark: 같이 붙일 표식|null} 또는 null(앱 폴더가 아니거나 이미 새 이름·사람이 바꾼 이름). */
-export function renameTarget(file) {
+/** 찾은 폴더 하나 → {kind, name: 새 이름, mark: 같이 붙일 표식|null} 또는 null(앱 폴더가 아니거나 이미 새 이름·사람이 바꾼 이름).
+ * @param {any} file
+ * @param {boolean | null} [full] */
+export function renameTarget(file, full = true) {
   const k = gatherKindOf(file);
   if (!k || !FOLDER_NAMES[k.kind]) return null;
-  const name = renameTo(k.kind, file?.name);
+  const name = renameTo(k.kind, file?.name, full);
   return name ? { kind: k.kind, name, mark: k.marked ? null : markFor(k.kind) } : null;
 }
 
@@ -135,8 +137,11 @@ const FOLDER_MIME = 'application/vnd.google-apps.folder';
 // 드라이브가 준 id(쿼리·주소에 넣어도 되는 글자만). 'root' 별칭도 부모로는 받는다.
 const SAFE_ID = /^[A-Za-z0-9_-]{1,200}$/;
 
-/** 이 폴더(이름)의 새 이름. kind 'root'는 맨 위 앱 폴더(옛 기본 이름일 때만). 옛 이름이 아니면 null. */
-export const renameNameFor = (kind, name) => kind === 'root' ? rootRenameTo(name) : renameTo(kind, name);
+/** 이 폴더(이름)의 새 이름. kind 'root'는 맨 위 앱 폴더(옛 기본 이름일 때만). 옛 이름이 아니면 null.
+ * @param {string} kind
+ * @param {any} name
+ * @param {boolean | null} [full] */
+export const renameNameFor = (kind, name, full = true) => kind === 'root' ? rootRenameTo(name, full) : renameTo(kind, name, full);
 
 /** 같은 자리에 같은 이름 폴더가 있는지 묻는 Drive 검색(q). */
 export const sameNameQuery = (name, parentId) =>
@@ -146,11 +151,12 @@ export const sameNameQuery = (name, parentId) =>
  * drive(url, init) → Response(인증 머리말은 부르는 쪽이 붙인다). file: {id, name, parents?}. mark: 같이 붙일 표식(appProperties)|null.
  * 인증: drive가 init.headers에 Authorization을 더해 보낸다. dryRun: 바꾸지 않고 바꿀 수 있는지만('renamed'는 '바꿀 수 있음').
  * 답: 'renamed' | 'dup'(같은 자리에 새 이름이 이미 있음) | 'skip'(옛 이름 아님·id 모양 틀림) | 'failed'(드라이브 실패 — 다음에 쓸 때 다시).
- * @param {{ drive: any, kind: string, file: any, mark?: Record<string, string> | null, dryRun?: boolean }} args
+ * full: 이 작업공간이 전체 기능인가(brand-folders.mjs, 안 넘기면 운영자 길). false면 'WORK ON+ …'로, null(확인 못 함)이면 바꾸지 않는다('skip').
+ * @param {{ drive: any, kind: string, file: any, mark?: Record<string, string> | null, dryRun?: boolean, full?: boolean | null }} args
  * @returns {Promise<'renamed' | 'dup' | 'skip' | 'failed'>}
  */
-export async function renameIfOld({ drive, kind, file, mark = null, dryRun = false }) {
-  const to = renameNameFor(kind, file?.name);
+export async function renameIfOld({ drive, kind, file, mark = null, dryRun = false, full = true }) {
+  const to = renameNameFor(kind, file?.name, full);
   if (!to || typeof file?.id !== 'string' || !SAFE_ID.test(file.id)) return 'skip';
   try {
     let parents = Array.isArray(file.parents) ? file.parents : null;

@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 
 // Reads the release chain from the build-pages.mjs output folder given as the only argument (what
 // GitHub Pages serves). The checkout has no ?v= since CI-버전자동화 3단계, so it is refused.
-// URLs are on bokdoong.com, the Web2 host since BRAND-복둥닷컴 ③ (workonplus.com and nojoplus.com show the moved notice).
+// URLs are on bokdoong.com, the Web2 host since BRAND-복둥닷컴 ③ (workonplus.com serves the same files under the name WORK ON+; nojoplus.com shows the moved notice).
 // `--host bokdoong.com` is accepted and gives the same output.
 const WEB2_HOSTS = ['bokdoong.com'];
 const [root, ...extra] = process.argv.slice(2);

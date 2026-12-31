@@ -63,7 +63,8 @@ function harness({ photos = [], claim = null, store = null, take = null, check =
   };
   const admin = {
     auth: { getUser: async () => { throw new Error('login path must not run'); } },
-    rpc: async (fn, args) => { calls.rpc.push({ fn, args }); calls.order.push(fn); return { data: null, error: null, ...answers[fn](args) }; },
+    // 이슈 5561: 폴더 이름의 앱 이름을 고르려고 작업공간 기능을 묻는 읽기는 이 시험이 보는 차례에 넣지 않는다.
+    rpc: async (fn, args) => { if (fn === 'app_workspace_is_full') return { data: true, error: null }; calls.rpc.push({ fn, args }); calls.order.push(fn); return { data: null, error: null, ...answers[fn](args) }; },
     from: (table) => {
       const b = { select: () => b, eq: () => b, is: () => b, maybeSingle: async () => ({ error: null, data: {
         app_workspace_members: { workspace_id: WS, role: 'owner' }, public_policy_drive_config: { google_client_id: 'c', google_client_secret: 's' },

@@ -271,12 +271,14 @@ export async function odKeptDrop(rt, ids) {
 // 연결 뒤 돌아올 화면(사용자 결정 5): 마이크로소프트가 그대로 돌려주는 state 끝에 '~photos'를 붙인다. 돌아오는 페이지가 떼어 내고 그 화면으로 보낸다
 // (서버가 확인하는 서명 부분은 그대로, 저장 없음). 일기는 붙이지 않는다(예전 그대로).
 export const OD_BACK_VIEWS = Object.freeze(['photos']);
-export function odAuthUrlBack(url, back) {
-  if (!OD_BACK_VIEWS.includes(back)) return url;
+// 이슈 5561: 마이크로소프트에 등록한 돌아올 주소는 하나(bokdoong.com)라, workonplus.com에서 시작했으면 꼬리에 'won'을 앞세워 그 주소로 돌아오게 한다(onedrive-return.js).
+export function odAuthUrlBack(url, back, host = globalThis.location?.hostname) {
+  const tail = (host === 'workonplus.com' ? 'won' : '') + (OD_BACK_VIEWS.includes(back) ? back : '');
+  if (!tail) return url;
   try {
     const u = new URL(url), state = u.searchParams.get('state');
     if (!state || state.includes('~')) return url;
-    u.searchParams.set('state', `${state}~${back}`);
+    u.searchParams.set('state', `${state}~${tail}`);
     return u.href;
   } catch { return url; }
 }

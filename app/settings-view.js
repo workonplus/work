@@ -13,6 +13,7 @@ import {shellOf} from './app-info-model.mjs';
 import {iconText} from './app-icon-model.mjs';
 import {mountAppIconPicker} from './app-icon-picker.js'; // 첫 그림에 함께 있게(늦게 끼어들지 않음)
 import {voiceWay} from './voice-way.mjs';
+import {FACE} from './brand/brand.mjs';
 
 const rt=window.KPTURuntime;
 const $=sel=>document.querySelector(sel);
@@ -40,7 +41,7 @@ export const SETTINGS_GROUPS=Object.freeze([
   ]},
 ]);
 const PAGES=[
-  ['icon','앱 아이콘','<div class="sl-group" data-ps-icon-pick></div>'],
+  ...(FACE.workon?[]:[['icon','앱 아이콘','<div class="sl-group" data-ps-icon-pick></div>']]), // 이슈 5561: workonplus.com은 늘 WORK ON+ 아이콘이라 고르는 장이 없다
   ['home','홈 칸','<div id="psHomeOffPanel"></div>'],
   ['edit','글쓰기 손잡이','<div id="psEdGripsPanel"></div>'],
   ['push','알림 설정','<div id="psPushPanel"></div>'],
@@ -72,7 +73,7 @@ const actRow=r=>navRow({
   // 요청 4021(2026-12-10 사용자 '운영자 줄 회색 음영 없애기'): 운영자 줄은 [운영자] 묶음 제목이 구분한다 — 음영(.ds-ops-only)을 붙이지 않는다.
   attrs:{...r.attrs,'data-st-act':r.act},
 });
-const rowHtml=(r,nav)=>r.page==='icon'?nav('icon',iconSum()):r.page?nav(r.page):r.goto?navRow({label:r.label,attrs:{'data-ps-goto':r.goto}}):actRow(r);
+const rowHtml=(r,nav)=>r.page==='icon'?(FACE.workon?'':nav('icon',iconSum())):r.page?nav(r.page):r.goto?navRow({label:r.label,attrs:{'data-ps-goto':r.goto}}):actRow(r);
 const groups=({nav})=>SETTINGS_GROUPS.filter(g=>!g.ops||operator).map(g=>groupHtml(g.rows.map(r=>rowHtml(r,nav)),{title:g.title})).join('');
 
 const ui=createSettingsPages({view:'settings',label:'설정',rootAttrs:' data-st-root',pages:PAGES,
@@ -157,5 +158,5 @@ function run(button){
 window.addEventListener('kptu:feedback-changed',()=>{void fillInboxCount()});
 const started=ui.start();
 installPhoneLines();
-mountAppIconPicker($('#settingsView [data-ps-icon-pick]'),{onSummary:()=>ui.renderRoot()}); // 고르면 첫 화면 그 줄의 요약도 바로
+if(!FACE.workon)mountAppIconPicker($('#settingsView [data-ps-icon-pick]'),{onSummary:()=>ui.renderRoot()}); // 고르면 첫 화면 그 줄의 요약도 바로
 window.__KPTU_SETTINGS_READY__=started.then(ok=>ok?ui.firstDraw:false).catch(error=>{console.error('settings view',error?.name||'Error');return false});

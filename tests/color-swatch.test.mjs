@@ -48,6 +48,7 @@ test('공용 부품: shape round는 동그라미 칸 이름만 더하고, 기본
   assert.match(base, /class="ui-swatch"/);
   assert.match(round, /class="ui-swatch ui-swatch-round"/);
   assert.equal(round.replace(' ui-swatch-round', ''), base);
+  assert.equal(swatchHtml({color: '#a4bdfc', label: 'x', shape: 'line'}).replace(' ui-swatch-line', ''), base); // 요청 5559번: 밑줄 색 = 선 칸
   assert.equal(swatchHtml({color: '#a4bdfc', label: 'x', shape: 'weird'}), base);
 });
 

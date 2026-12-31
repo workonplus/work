@@ -70,6 +70,6 @@ test('거절(DB 적용 전 400): 앞서 고른 것으로 되돌리고 알린다'
 });
 test('켤 때: 화면 공개 전에 입히고, 고른 적 없으면 아이콘 파일을 받지 않는다', () => {
   const loader = readFileSync(new URL('../app/loader-v2.js', import.meta.url), 'utf8'), vp = readFileSync(new URL('../app/view-prefs.js', import.meta.url), 'utf8');
-  assert.match(loader, /await m\.viewPrefs\.load\(\);await m\.showSavedIcon\(\);return m\.viewPrefs/);
+  assert.match(loader, /await m\.viewPrefs\.load\(\);await Promise\.all\(\[m\.showSavedIcon\(\),m\.showBackupAsk\(\)\]\);return m\.viewPrefs/);
   assert.match(vp, /export function showSavedIcon\(\) \{\n  if \(!viewPrefs\.get\('app_icon'\)\) return null;/);
 });

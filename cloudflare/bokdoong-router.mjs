@@ -1,4 +1,5 @@
 import { ccBoardResponse, ccBoardRoute } from './cc-board.mjs';
+import { WORKON_HOST, WORKON_NAME, workonHtml, workonKind, workonManifest, workonMayRewrite, workonShareCard } from './workon-face.mjs';
 import { WEB2_CSP, WEB2_ENFORCE_CSP, WEB2_REFERRER_POLICY, WEB2_REPORTING_ENDPOINTS, WEB2_SECURITY_HEADERS, web2CspPage } from './web2-csp.mjs';
 
 // ORGMOVE2: the repository lives in the workonplus organization; Pages answers only on this one address.
@@ -25,7 +26,7 @@ const SERVICES = Object.freeze({
 // clearing, CSP and security headers). desk.bokdoong.com (/ and /work/app/**), work.bokdoong.com/work/app/** and arsenal go
 // there in one step with 302 (same path and ?query; the browser keeps the #fragment). The blog that used to be on
 // bokdoong.com is on blog.bokdoong.com. Web1 on work is closed (web1Closed()).
-// Undo: deploy the previous Worker version (workonplus.com is the app again and bokdoong.com the blog).
+// Undo: deploy the previous Worker version.
 const WEB2_HOST = 'bokdoong.com';
 const WEB2_ORIGIN = `https://${WEB2_HOST}`;
 const WEB2_PREFIX = '/work/app/';
@@ -34,27 +35,19 @@ const PREVIEW_PREFIX = '/work/app/preview/';
 
 // Older app addresses. Every Web2 host also serves about/ and /s/ short addresses itself; www hosts go to their bare host (301).
 const NEW_HOST = 'nojoplus.com';
-const WORKON_HOST = 'workonplus.com';
 const WWW_HOSTS = Object.freeze({ 'www.nojoplus.com': NEW_HOST, 'www.workonplus.com': WORKON_HOST });
 const WEB2_HOSTS = Object.freeze(new Set([WEB2_HOST, NEW_HOST, WORKON_HOST]));
 const NEW_HOST_KEPT = Object.freeze(['/work/about']);
 
-// The moved notice: one page with one button to the same path and ?query on bokdoong.com. Nothing is fetched from GitHub Pages
-// and nothing moves on its own.
-//  - nojoplus.com (DOMAIN-workonplus PR-B): / and everything under /work/app/ (pages and files).
-//  - workonplus.com (BRAND-복둥닷컴 ③): / and the app's pages (movedPage()). Three groups stay out of it:
-//    1. The installed phone app. Versions up to 0.5.72 at least open workonplus.com, and turn every bokdoong.com app address back into the
-//       same address on workonplus.com by themselves, so a redirect would go round and round and a notice would shut people out.
-//       Requests that carry the app's own User-Agent mark get the app exactly as before, on every path. No version is compared:
-//       newer apps open bokdoong.com and do not come here, and a wrong guess about a version would lock a phone out. The mark
-//       decides only which public static files are sent; sign-in and data rules live in Supabase and do not look at it.
-//    2. Registered return addresses (WORKON_FORWARD and a Google connection return): 302 to the same address on bokdoong.com.
-//       The 302 keeps the #fragment, which holds the one-time value that finishes a Google connection (a notice would lose it).
-//    3. Files, and native-callback.html (the phone app's sign-in opens it in the phone's browser, without the app's mark). A tab
-//       opened before the move keeps loading its screens and saving; the notice appears when it is opened again.
-const MOVED_HOSTS = Object.freeze(new Set([NEW_HOST, WORKON_HOST]));
+// workonplus.com (이슈 5561, 사용자 결정 2027-01-01): the same app under the name WORK ON+, for the people who used it there. Same Pages files,
+// cache, CSP and security headers as bokdoong.com; only the HTML and the install manifest get that name, icon and address (workon-face.mjs).
+// Two addresses still go to bokdoong.com (302, the #fragment stays): the OneDrive return page and the Claude connection consent, because
+// Microsoft and Supabase know one address each. The OneDrive page sends the person back here when the connection began here.
+// The old phone app (up to 0.5.72) rewrites bokdoong.com into workonplus.com by itself, so it gets those two pages here as well.
+// The moved notice is left for nojoplus.com only (DOMAIN-workonplus PR-B): / and everything under /work/app/, one page with one button to the
+// same path and ?query on workonplus.com. Nothing is fetched from GitHub Pages and nothing moves on its own.
+const MOVED_HOSTS = Object.freeze(new Set([NEW_HOST]));
 const WORKON_FORWARD = Object.freeze(['/work/app/onedrive-return.html', '/work/app/oauth-consent']);
-const CONNECT_RETURN = Object.freeze(['connected', 'error', 'denied']);
 const PHONE_APP = /\bKPTUAndroid\/\d{1,4}\.\d{1,4}\.\d{1,4}\b/;
 
 export function phoneApp(request) {
@@ -62,20 +55,7 @@ export function phoneApp(request) {
 }
 
 export function workonForward(host, incoming) {
-  if (host !== WORKON_HOST) return false;
-  const path = incoming.pathname;
-  if (WORKON_FORWARD.some(kept => path === kept || path.startsWith(`${kept}/`))) return true;
-  return (path === '/' || path === '/work/app' || path === WEB2_PREFIX)
-    && ['google', 'drive'].some(name => CONNECT_RETURN.includes(incoming.searchParams.get(name)));
-}
-
-// The addresses a person opens: the app's first page, login/, save/, previews (folders and their index.html). The HWP editor's
-// pages are frames of an open tab, not addresses.
-function movedPage(path) {
-  if (path === '/' || path === '/work/app') return true;
-  if (!path.startsWith(WEB2_PREFIX) || path.startsWith('/work/app/hwp-lab/')) return false;
-  const last = path.slice(path.lastIndexOf('/') + 1);
-  return !last.includes('.') || last === 'index.html';
+  return host === WORKON_HOST && WORKON_FORWARD.some(kept => incoming.pathname === kept || incoming.pathname.startsWith(`${kept}/`));
 }
 
 // BLOG ②-b (docs/design/blog.md 5절): the owner's personal blog. Only three addresses draw it: / (boards), /board/<key> and
@@ -140,16 +120,15 @@ async function blogResponse(request, route, incoming, previewKey = null) {
 }
 
 export function movedNotice(host, path) {
-  if (host === WORKON_HOST) return movedPage(path);
   return MOVED_HOSTS.has(host) && (path === '/' || isWeb2Route(path));
 }
 
 // One-time sign-in values are never carried by the notice link: ?handoff= (the old phone app's sealed value) and ?code=&lr= (a sign-in
-// that was started on the old address in a browser tab). Only the address that started them can finish them, so on bokdoong.com they
-// would just show a failed sign-in. Registered return addresses (workonForward) keep every value.
+// that was started on the old address in a browser tab). Only the address that started them can finish them. Registered return
+// addresses (workonForward) keep every value.
 const SIGN_IN_VALUES = Object.freeze(['handoff', 'code', 'lr']);
-export function movedTarget(incoming, { keepSignIn = false } = {}) {
-  const target = new URL(WEB2_ORIGIN);
+export function movedTarget(incoming, { origin = `https://${WORKON_HOST}`, keepSignIn = false } = {}) {
+  const target = new URL(origin);
   target.pathname = incoming.pathname.startsWith(WEB2_PREFIX) ? incoming.pathname : WEB2_PREFIX;
   target.search = incoming.search;
   if (!keepSignIn) for (const name of SIGN_IN_VALUES) target.searchParams.delete(name);
@@ -158,25 +137,17 @@ export function movedTarget(incoming, { keepSignIn = false } = {}) {
 
 const MOVED_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
-// The app's name as people see it. The original is app/brand/faces.mjs NAME; tests/brand-server-name.test.mjs pins this copy to it.
-export const APP_NAME = '복둥닷컴';
+export { APP_NAME } from './workon-face.mjs';
 
 const MOVED_TEXT = Object.freeze({
-  [NEW_HOST]: {
-    title: `${APP_NAME}으로 옮겼어요`,
-    lines: [`이 앱은 개인용 웹 앱 ${APP_NAME}으로 바뀌어 bokdoong.com에서 계속 쓸 수 있어요. 기록은 그대로이고, 새 주소에서 한 번만 다시 로그인하면 돼요.`,
-      '노동조합+는 노조 집행부·조합원 공간 중심으로 바꾸어 다시 출시할 예정이에요.']
-  },
-  [WORKON_HOST]: {
-    title: '주소가 bokdoong.com으로 바뀌었어요',
-    lines: [`WORK ON+는 이름이 ${APP_NAME}으로 바뀌어 이제 bokdoong.com에서 써요. 기록은 그대로이고, 새 주소에서 한 번만 다시 로그인하면 돼요.`,
-      '폰 앱을 쓰고 있다면 앱을 새 판으로 올려 주세요.']
-  }
+  title: `${WORKON_NAME}에서 이어서 쓰세요`,
+  lines: [`이 앱은 ${WORKON_NAME}로 이름이 바뀌어 ${WORKON_HOST}에서 계속 쓸 수 있어요. 기록은 그대로이고, 그 주소에서 한 번만 다시 로그인하면 돼요.`,
+    '노동조합+는 노조 집행부·조합원 공간 중심으로 바꾸어 다시 출시할 예정이에요.']
 });
 
-export function movedNoticeHtml(href, host = NEW_HOST) {
+export function movedNoticeHtml(href) {
   const link = escapeHtml(href);
-  const text = MOVED_TEXT[host] || MOVED_TEXT[NEW_HOST];
+  const text = MOVED_TEXT;
   return '<!doctype html><html lang="ko"><head><meta charset="utf-8">'
     + '<meta name="viewport" content="width=device-width,initial-scale=1">'
     + '<meta name="robots" content="noindex, nofollow"><meta name="color-scheme" content="light dark">'
@@ -192,12 +163,12 @@ export function movedNoticeHtml(href, host = NEW_HOST) {
     + '</style></head><body><main><div class="card">'
     + `<h1>${escapeHtml(text.title)}</h1>`
     + text.lines.map(line => `<p>${escapeHtml(line)}</p>`).join('')
-    + `<a class="go" href="${link}">bokdoong.com으로 가기</a>`
+    + `<a class="go" href="${link}">${WORKON_NAME} 열기</a>`
     + '</div></main></body></html>';
 }
 
-function movedNoticeResponse(incoming, host, method) {
-  return new Response(method === 'HEAD' ? null : movedNoticeHtml(movedTarget(incoming), host), {
+function movedNoticeResponse(incoming, method) {
+  return new Response(method === 'HEAD' ? null : movedNoticeHtml(movedTarget(incoming)), {
     status: 200,
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
@@ -268,7 +239,7 @@ function movesToWeb2(host, path) {
   return false;
 }
 
-// Same path (/ and /work/app become /work/app/) and the same ?query on bokdoong.com. The old phone app stays on workonplus.com.
+// Same path (/ and /work/app become /work/app/) and the same ?query on bokdoong.com; workonplus.com stays on itself.
 function web2Redirect(incoming, host) {
   const target = new URL(host === WORKON_HOST ? `https://${WORKON_HOST}` : WEB2_ORIGIN);
   target.pathname = incoming.pathname.startsWith(WEB2_PREFIX) ? incoming.pathname : WEB2_PREFIX;
@@ -593,7 +564,7 @@ async function sharePreview(originUrl, init, ask, host) {
   if (upstream.status !== 200 || !/^text\/html\b/i.test(headers.get('Content-Type') || '')) {
     return new Response(upstream.body, { status: upstream.status, headers });
   }
-  const html = await upstream.text();
+  const page = await upstream.text(), html = host === SHARE_KEPT_HOST ? workonShareCard(page) : page;
   for (const name of ['Content-Length', 'Content-Encoding', 'ETag', 'Last-Modified']) headers.delete(name);
   return new Response(info ? withSharePreview(html, info, ask, host) : html, { status: 200, headers });
 }
@@ -663,10 +634,9 @@ export default {
       });
     }
     if (host === ARSENAL_HOST) return arsenalRedirect();
-    const oldPhoneApp = host === WORKON_HOST && phoneApp(request);
-    if (!oldPhoneApp && workonForward(host, incoming)) {
+    if (workonForward(host, incoming) && !phoneApp(request)) {
       return new Response(null, { status: 302, headers: {
-        Location: movedTarget(incoming, { keepSignIn: true }), 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
+        Location: movedTarget(incoming, { origin: WEB2_ORIGIN, keepSignIn: true }), 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
     }
     const movedBlog = blogMove(host, incoming);
     if (movedBlog) {
@@ -678,7 +648,7 @@ export default {
     const blog = blogRoute(host, incoming.pathname);
     const blogBot = blog && request.method === 'GET' && !incoming.search && previewBot(request) ? BLOG_POST_ONLY.exec(incoming.pathname) : null;
     if (blog) return blogResponse(request, blog, incoming, blogBot ? blogBot[1] : null);
-    if (!oldPhoneApp && movedNotice(host, incoming.pathname)) return movedNoticeResponse(incoming, host, request.method);
+    if (movedNotice(host, incoming.pathname)) return movedNoticeResponse(incoming, request.method);
     if (movesToWeb2(host, incoming.pathname)) return web2Redirect(incoming, host);
     if (incoming.pathname === '/' && SERVICES[host]) {
       incoming.pathname = SERVICES[host].root;
@@ -694,10 +664,10 @@ export default {
       const slug = shortSlugOf(incoming.pathname);
       if (!slug || incoming.search) return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow, noarchive' } });
       if (request.method === 'GET' && previewBot(request)) {
-        return sharePreview(new URL(SHARE_PAGE, PAGES_ORIGIN), { method: 'GET', headers: { Accept: 'text/html' }, redirect: 'manual', cache: 'no-store' }, { slug }, SHARE_NEW_HOST);
+        return sharePreview(new URL(SHARE_PAGE, PAGES_ORIGIN), { method: 'GET', headers: { Accept: 'text/html' }, redirect: 'manual', cache: 'no-store' }, { slug }, host === WORKON_HOST ? SHARE_KEPT_HOST : SHARE_NEW_HOST);
       }
       return new Response(null, { status: 302, headers: {
-        Location: `https://${SHARE_NEW_HOST}${SHARE_PAGE}?s=${slug}`,
+        Location: `https://${host === WORKON_HOST ? SHARE_KEPT_HOST : SHARE_NEW_HOST}${SHARE_PAGE}?s=${slug}`, // 이슈 5561: WORK ON+ 주소의 짧은 링크는 그 이름의 공유 주소로
         'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow, noarchive' } });
     }
     if (SHARE_HOSTS.has(host) && incoming.pathname === SHARE_IMAGE_PATH) return sharePreviewImage(request, incoming);
@@ -726,6 +696,8 @@ export default {
       const value = request.headers.get(name);
       if (value) headers.set(name, value);
     }
+    // WORK ON+ 이름으로 바꿔 내줄 화면은 늘 몸 전체를 받는다(304면 브라우저에 남은 옛 이름이 그대로 보인다).
+    if (workonMayRewrite(host, incoming.pathname)) for (const name of ['If-None-Match', 'If-Modified-Since', 'Range']) headers.delete(name);
     const versionedAsset = web2Path(host, incoming.pathname)
       && incoming.searchParams.has('v')
       && !incoming.pathname.endsWith('/sw.js')
@@ -770,6 +742,12 @@ export default {
     // A versioned Web2 asset is immutable in the browser and the edge only when its bytes match
     // app/asset-manifest.json for this exact ?v=; old bytes served while a deploy propagates are never pinned.
     let body = upstream.body;
+    const rewrite = upstream.status === 200 && request.method === 'GET' ? workonKind(host, incoming.pathname, responseHeaders.get('Content-Type')) : null;
+    if (rewrite) {
+      const text = await upstream.text();
+      body = rewrite === 'html' ? workonHtml(text) : workonManifest(text);
+      for (const name of ['Content-Length', 'Content-Encoding', 'ETag', 'Last-Modified']) responseHeaders.delete(name);
+    }
     let immutableAsset = false;
     if (edgeCacheable && upstream.status === 200) {
       body = await upstream.arrayBuffer();

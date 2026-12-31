@@ -56,6 +56,7 @@ import { safeErrorLog } from "../_shared/safe-error.ts";
 import { gatherIntoNewRoot } from '../_shared/gather-folders.mjs'; // S70-29: 맨 위 앱 폴더 처음 만들 때 앱 폴더 모으기
 // S71-02 MTG-회의자료폴더없애기: '회의 녹음'은 자료실 드라이브 폴더 바로 아래('회의자료' 폴더는 만들지 않음). 규칙은 _shared/meeting-drive-place.mjs 한 곳.
 import { PlaceFail, meetingRecordingFolder } from '../_shared/meeting-drive-place.mjs';
+import { workspaceFullOrNull } from '../_shared/slim-gate.mjs';
 import { AI_REASONING_TOKEN_HEADROOM, AI_TONE_RULE, DEFAULT_AI_MODEL, withReasoning } from '../_shared/ai-model.ts';
 import { outputText } from '../_shared/openai-responses.ts';
 import { guessChargedUsage } from '../_shared/ai-prices.mjs';
@@ -163,9 +164,11 @@ async function createFolder(token: string, name: string, parent?: string) {
 // 자료실 폴더가 없는 새 사용자는 자료실 폴더를 만드는 기존 길과 같은 모양으로 만든다. 예전 자리('회의자료/회의 녹음')만 있으면 그 폴더를 읽기만 하고 계속 쓴다.
 async function recordingFolder(workspaceId: string, token: string, create: boolean): Promise<string | null> {
   const drive = (url: string, init: RequestInit = {}) => fetch(url, { ...init, headers: { ...(init.headers || {}), Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15000) });
+  const full = () => workspaceFullOrNull(admin, workspaceId); // 이슈 5561: 폴더 이름의 앱 이름
   const ctx = {
     drive,
-    gather: (rootId: string) => gatherIntoNewRoot({ drive, rootId }),
+    full,
+    gather: async (rootId: string) => gatherIntoNewRoot({ drive, rootId, full: await full() }),
     db: {
       settings: async () => {
         const { data, error } = await admin.from('app_drive_settings').select('root_folder_id,library_folder_id,meetings_folder_id').eq('workspace_id', workspaceId).maybeSingle();

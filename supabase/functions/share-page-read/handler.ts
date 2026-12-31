@@ -12,7 +12,7 @@
 import { type BlogReader, type BlogRequest, parseBlogRequest, readBlog, signPhotos, SIGN_BATCH } from "./blog.ts";
 import { cleanBoard } from "../_shared/board-share.mjs";
 import { photoLook, publicLetters, publicText, publicValue, PUBLISH_PHOTO_MAX } from "../_shared/ed-schema.mjs";
-import { markColor, publicSpot } from "../_shared/text-highlights-model.mjs";
+import { markColor, publicSpot, styleOf, UNDERLINE } from "../_shared/text-highlights-model.mjs";
 
 export type ShareLinkRow = {
   page_id: string;
@@ -128,7 +128,7 @@ export function noteBlocks(note: NoteRow, photos: Map<string, string> = new Map(
 export const MAX_MARKS = 500;
 export const MAX_COMMENT = 4000;
 export type ShareMarks = {
-  highlights?: Array<{ q: string; p: string; s: string; c: string }>;
+  highlights?: Array<{ q: string; p: string; s: string; c: string; k?: "u" }>; // k "u" = 밑줄(요청 5559번), 없으면 칠하기
   comments?: Array<{ body: string; q?: string }>;
 };
 // 공개 글 블록의 글자만 차례로(받는 화면이 그리는 글자와 같은 차례 — 자리 찾기는 빈칸을 보지 않는다).
@@ -160,7 +160,7 @@ export function cleanMarks(raw: unknown, blocks: unknown[]): ShareMarks | null {
     for (const h of r.highlights.slice(0, MAX_MARKS)) {
       const o = h && typeof h === "object" ? h as Record<string, unknown> : null;
       const at = o ? spot(o.quote, o.prefix, o.suffix) : null;
-      if (at) out.highlights.push({ q: at.quote, p: at.quote_prefix, s: at.quote_suffix, c: markColor(o!.color) });
+      if (at) out.highlights.push({ q: at.quote, p: at.quote_prefix, s: at.quote_suffix, c: markColor(o!.color), ...(styleOf(o!.style) === UNDERLINE ? { k: "u" as const } : {}) });
     }
   }
   if (Array.isArray(r.comments)) {
