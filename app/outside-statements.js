@@ -844,11 +844,13 @@ async function load() {
 }
 // 주소에 남은 글(새로고침·되돌아온 주소)을 다시 연다. 그동안 PC 맨 위 글 저절로 열기는 쉰다.
 function restorePlaced() {
-  const m = /^(outside|news):(.+)$/.exec(window.KPTURouter?.place?.('outside')?.item || '');
+  const placed = () => window.KPTURouter?.place?.('outside')?.item || '', key = placed();
+  const m = /^(outside|news):(.+)$/.exec(key);
   if (!m || !isUuid(m[2]) || detail.current() || restoring) return;
   restoring = true;
   fetchItem(m[1], m[2]).then(row => {
-    if (!row || detail.current() || window.KPTURouter?.current !== 'outside') return;
+    // 글을 읽는 동안 뒤로가기로 목록에 갔으면(주소에 그 글이 없음) 열지 않는다 — 방금 닫은 글이 다시 뜨지 않게.
+    if (!row || detail.current() || placed() !== key || window.KPTURouter?.current !== 'outside') return;
     // S63-11: 그 글이 들어 있는 탭으로 맞춘다(기억한 마지막 탭은 그대로 — 저장하지 않음).
     const want = tabForItem(m[1], state.tab || 'all');
     if (want !== (state.tab || 'all')) setTab(want, {save: false});

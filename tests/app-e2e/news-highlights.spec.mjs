@@ -21,7 +21,7 @@ const DETAIL = { level: 'full', summary: '가상 상세 요약.', key_sentences:
 const SOURCES = [{ key: 'kctu', name: '민주노총', group: 'labor', lang: 'ko' }, { key: 'jacobin', name: 'Jacobin', group: 'foreign', lang: 'en' }];
 
 async function server(page) {
-  const s = { calls: [], translate: [], hl: [], hlPosts: [], notes: [] };
+  const s = { calls: [], translate: [], hl: [], hlPosts: [], notes: [], made: [], oneGate: null, oneAsked: 0 };
   s.trGate = new Promise(r => { s.trRelease = r; });
   const POSTS = [post(EN, { source_key: 'jacobin', kind: 'article', lang: 'en', title: 'A fake strike wave', title_ko: '가상 파업 물결', url: 'https://jacobin.com/2026/10/fake', has_body: false, published_at: '2026-10-06T00:35:00Z' }), post(KO)];
   await page.route('https://img.example.org/**', route => route.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="3"/>' }));
@@ -47,7 +47,7 @@ async function server(page) {
     }
     const table = p.startsWith('/rest/v1/') ? p.slice('/rest/v1/'.length) : '';
     if (table) s.calls.push(table + decodeURIComponent(u.search));
-    if (table === 'app_outside_articles') { const id = (u.searchParams.get('id') || '').replace(/^eq\./, ''); return ok(id ? POSTS.filter(x => x.id === id) : POSTS); }
+    if (table === 'app_outside_articles') { const id = (u.searchParams.get('id') || '').replace(/^eq\./, ''); if (id && s.oneGate) { s.oneAsked++; await s.oneGate; } return ok(id ? POSTS.filter(x => x.id === id) : POSTS); }
     if (table === 'app_outside_article_bodies') { const id = (u.searchParams.get('article_id') || '').replace(/^eq\./, ''); return ok(id === EN || id === KO ? [{ state: 'ok', reason: null, blocks: id === EN ? BLOCKS : [{ t: 'p', text: QUOTE_LINE }] }] : []); }
     if (table === 'app_news_highlights') {
       if (method === 'POST') { const row = { ...body, id: 'b3000000-0000-4000-8000-00000000000' + (s.hl.length + 1), created_at: '2026-11-08T01:0' + s.hl.length + ':00Z', updated_at: '2026-11-08T01:00:00Z' }; s.hlPosts.push(body); s.hl.unshift(row); return ok([row], 201); }
@@ -55,7 +55,12 @@ async function server(page) {
       if (method === 'DELETE') { const id = (u.searchParams.get('id') || '').replace(/^eq\./, ''); s.hl = s.hl.filter(x => x.id !== id); return route.fulfill({ status: 204 }); }
       return ok(s.hl);
     }
-    if (table === 'app_notes' && method === 'POST') { s.notes.push(body); return ok([{ id: 'c3000000-0000-4000-8000-00000000000' + s.notes.length, kind: 'note', title: body.title, raw_text: body.raw_text, metadata: body.metadata || {}, created_at: '2026-11-08T01:00:00Z', updated_at: '2026-11-08T01:00:00Z', archived_at: null }], 201); }
+    if (table === 'app_notes' && method === 'POST') {
+      s.notes.push(body);
+      const made = { id: 'c3000000-0000-4000-8000-00000000000' + s.notes.length, workspace_id: 'w', kind: 'note', title: body.title, raw_text: body.raw_text, metadata: body.metadata || {}, attachments: [], created_at: '2026-11-08T01:00:00Z', updated_at: '2026-11-08T01:00:00Z', archived_at: null, deleted_at: null };
+      s.made.unshift(made); return ok([made], 201);
+    }
+    if (table === 'app_notes' && method === 'GET') return ok((u.searchParams.get('offset') || '0') === '0' ? s.made : []); // 만든 노트가 노트 화면에서 열리게
     if (table === 'app_outside_reads' || table === 'app_feed_reads') return method === 'POST' ? route.fulfill({ status: 201 }) : ok([]);
     if (table === 'app_outside_sources') return ok(SOURCES.map(x => ({ source_key: x.key, enabled: true, last_ok_at: '2026-10-05T09:07:00Z', last_error: null })));
     if (table === 'app_outside_seen') return ok([{ seen_at: '2026-10-06T00:00:00Z' }]);
@@ -100,6 +105,7 @@ const OLD_LINE = { id: 'b3000000-0000-4000-8000-000000000001', workspace_id: 'w'
   source_title: '가상 글 2', source_media: SOURCES[0].name, source_date: '2026-10-06T00:30:00Z', source_url: post(KO).url, mark_kind: null, mark_color: null, created_at: '2026-11-08T01:00:00Z', updated_at: '2026-11-08T01:00:00Z' };
 const copied = page => page.evaluate(() => window.__copied.at(-1) ?? null);
 const bar = page => page.locator('div[data-hl-bar]');
+const noteScreenReady = page => page.waitForFunction(() => window.KPTUViewLoader.isLoaded('basket'));
 // 원문 글자 일부를 고른다(손가락으로 끈 것과 같은 선택 — 폰 기본 메뉴는 브라우저 몫이라 여기서는 보지 않는다).
 const pick = (page, text) => page.evaluate(t => {
   const p = document.querySelector('#outsideRoot [data-now-detail] [data-nd-prose] p'), w = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
@@ -161,7 +167,14 @@ for (const width of [412, 1440]) {
     expect(s.notes[0].metadata).toBeUndefined();
 
     // [밑줄] 탭: 새 것이 위, 글·매체·제목. 찾기 칸이 밑줄 글도 찾는다. 누르면 그 글의 그 자리.
-    if (width <= 760) await page.goBack();
+    // [노트로 이어 쓰기]는 저장·연결 뒤 만든 노트를 연다(요청 4325). 노트가 열린 것을 본 뒤에 뒤로: 서버에 노트가 생긴 것만 보고 뒤로 가면
+    // 화면이 옮겨 가기 전이냐 뒤냐에 따라 뒤로 한 번이 목록이 되기도, 글이 되기도 했다(글에서는 아래 막대가 없다).
+    // PC는 이 시험에서 노트 화면에 처음 가므로 그 화면 프로그램을 받은 다음에 옮겨 간다.
+    await noteScreenReady(page);
+    await expect(page.locator('#basketView [data-basket-read-text]')).toContainText(QUOTE);
+    await page.goBack(); // 뒤로 한 번 = 누르던 글
+    await expect(mark).toBeVisible();
+    if (width <= 760) { await page.goBack(); await expect(nd(page)).toBeHidden(); } // 폰: 한 번 더 = 목록(막대가 보이는 곳)
     // RTB2(2026-12-10): 옛 [밑줄] 탭은 [노트] 안 [밑줄·메모] 칸(MENU125b).
     await page.locator('[data-read-bar-item="marks"]:visible').click();
     const rows = page.locator(MARKS_BOX + ' [data-nh-row]');
@@ -179,6 +192,30 @@ for (const width of [412, 1440]) {
     expect(errors).toEqual([]);
   });
 }
+
+// 노트에서 글로 되돌아오면 글이 바로 보이고, 주소의 글을 한 번 더 읽는다. 그 답이 오기 전에 뒤로 한 번 더 눌러 목록에 갔으면, 늦게 온 답이 방금 닫은 글을 다시 열지 않는다.
+test('글로 되돌아온 직후 뒤로 한 번 더 = 목록, 늦게 온 글이 다시 열리지 않음 412', async ({ page }) => {
+  test.setTimeout(90000);
+  const { errors, s } = await start(page, 412, { seed: [OLD_LINE] });
+  await open(page, KO);
+  await nd(page).locator('[data-nd-prose] mark.hl-mark').click();
+  await page.locator('#hlMarkMenu').getByRole('button', { name: '노트로 이어 쓰기' }).click();
+  await noteScreenReady(page);
+  await expect(page.locator('#basketView [data-basket-read-text]')).toContainText(QUOTE);
+  let release; s.oneGate = new Promise(r => { release = r; });
+  await page.goBack();
+  await expect(nd(page)).toBeVisible();
+  await expect.poll(() => s.oneAsked).toBeGreaterThan(0); // 글 다시 읽기가 아직 답을 못 받은 때
+  await page.goBack();
+  await expect(nd(page)).toBeHidden();
+  const answered = page.waitForResponse(r => r.url().includes('/app_outside_articles') && new URL(r.url()).searchParams.has('id'));
+  release(); await (await answered).finished();
+  await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); // 답을 받은 화면이 그려진 뒤
+  await expect(nd(page)).toBeHidden();
+  await expect(page.locator('[data-read-bar-item="marks"]:visible')).toBeVisible();
+  expect(new URL(page.url()).searchParams.get('item')).toBeNull();
+  expect(errors).toEqual([]);
+});
 
 // S61-38 UI-선택줄글아래(11/13) → S70-16 UI-고른글메뉴(11/25 09:51 사용자 "이 메뉴가 글을 가리지 않는 곳에 뜨게", 사진: 바로 아래 줄이 다음 줄 글을 가림)로 바뀜:
 // 줄은 고른 글과 바로 앞뒤 줄을 가리지 않는다. S70-80(11/26): 옛 '글 칸 옆 여백'은 두 칸 보기에서 목록 칸 위에 떠서 없앴다 —
