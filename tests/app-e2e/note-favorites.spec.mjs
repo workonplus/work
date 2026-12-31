@@ -1,3 +1,4 @@
+import { holdTouch } from './helpers/finger.mjs';
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import { chooseBasketKind } from './helpers/basket-kind.mjs';
@@ -223,12 +224,7 @@ for (const width of [1280, 412]) test(`기억한 보기 ${width}: 즐겨찾기�
 // 화면 검증(5552)에서 찾음: 꾹 눌러 고른 뒤 [메뉴]에서 해제하면 줄은 사라지는데 '1개 선택됨' 막대(옮기기·삭제)가 남아, 안 보이는 노트를 지울 수 있었다.
 test('고른 줄을 해제 412: 줄이 사라지면 고르기도 끝난다', async ({ page }) => {
   const f = await fixture(page, 412);
-  const cdp = await page.context().newCDPSession(page), title = page.locator('[data-nx-recent] [data-nx-note="n3"] .basket-title-text');
-  await expect(title).toBeVisible();
-  const at = await title.evaluate(el => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, id: 0 }; });
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
-  await page.waitForTimeout(700); // 꾹 누르기(움직이지 않고 뗀다) — 누르고 있는 시간이 곧 동작이다
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await holdTouch(page.locator('[data-nx-recent] [data-nx-note="n3"] [data-note-row]'));
   await expect(page.locator('[data-nx-select-count]')).toHaveText('1개 선택됨');
   await page.locator('[data-nx-select-bar]').getByRole('button', { name: '메뉴' }).tap();
   await inMenu(page).tap();
