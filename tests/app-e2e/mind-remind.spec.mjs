@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import {asUser} from './helpers/session-login.mjs';
 import { openMind, pause, ago } from './helpers/mind-server.mjs';
 import { OPERATOR_MENU_FEATURES } from './helpers/home-entry.mjs';
+import { installViewPrefsServer } from './helpers/view-prefs-server.mjs';
 
 // MIND-고치기(이슈 #5215, 2026-12-25 사용자 결정): 머리 줄에는 잠깐 멈춤 단추가 없다(휴식 화면 안에만). 다시 볼 때 앱 안 알림은 켠 사람에게만.
 // 가짜 서버·가짜 글만.
@@ -30,6 +31,8 @@ for (const [width, height] of [[344, 800], [360, 800], [412, 860], [884, 900], [
     test.setTimeout(90000);
     const at = query.replace('?view=', '');
     asUser(page); // 시험 계정은 기본이 전체 기능이라, 없는 계정은 따로 밝힌다
+    // 견주는 것은 휴식 단추뿐: 그 이용자에게만 뜨는 '기록 받기' 알림 줄(이슈 5561번)은 이미 받은 사람으로 두어 뺀다.
+    await installViewPrefsServer(page, { record_backup: { auto: false, intro: true, got: '2026-10-01' } });
     const small = await openMind(page, { width, height, query, features: NONE });
     await expect.poll(() => view(page)).toMatch(new RegExp(`^(${at}|home)$`)); // 사진 화면은 기능이 없으면 홈
     await noButton(page);

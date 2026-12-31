@@ -85,8 +85,12 @@ const SCREENS = [
       if (await prose.isVisible()) return;
       if (!(await page.locator('#outsideView').isVisible())) return reopen();
       if ((await page.locator('#outsideRoot').getAttribute('data-tab')) !== 'media' && await page.locator('[data-nw-media]:visible').count()) await pickNowGroup(page, 'media');
-      await page.locator('#outsideRoot [data-nc-item]').first().click({ position: { x: 60, y: 12 } });
-      await expect(prose).toBeVisible();
+      // 목록이 잠깐 보인 뒤에 앱이 보던 글을 되살리면 줄은 가려진다 — 누르기 전마다 글이 열렸는지 다시 본다.
+      await expect(async () => {
+        if (await prose.isVisible()) return;
+        await page.locator('#outsideRoot [data-nc-item]').first().click({ position: { x: 60, y: 12 }, timeout: 1000 });
+        await expect(prose).toBeVisible({ timeout: 5000 });
+      }).toPass({ timeout: 20000 });
     };
     return { zone: '#outsideRoot [data-now-detail] [data-nd-prose]', text: '본문 첫 문단', type: 'news', id: NEWS, reopen: again };
   }],
