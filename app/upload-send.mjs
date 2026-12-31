@@ -97,3 +97,21 @@ export async function sendUploadApi(rt, path, {body, size = 0, job = null, timeo
   }
   return data;
 }
+
+// 한 묶음 올리기의 한 줄 글(사업 보고 사진·자료 — meeting-send.mjs가 다시 내보낸다).
+const words = (photos, files) => [photos ? `사진 ${photos}장` : '', files ? `자료 ${files}개` : ''].filter(Boolean).join('·');
+// 올리는 중 한 줄: '사진 7장·자료 1개 올리는 중'.
+export const sendLiveLine = ({photos = 0, files = 0} = {}) => { const w = words(photos, files); return w ? `${w} 올리는 중` : ''; };
+// 다 올림: '사진 7장·자료 1개 올렸어요'.
+export const sendDoneLine = ({photos = 0, files = 0} = {}) => { const w = words(photos, files); return w ? `${w} 올렸어요` : ''; };
+// 못 올린 것이 있음: '사진 2장 못 올렸어요 · 사진 5장·자료 1개 올렸어요'.
+export function sendFailLine({okPhotos = 0, okFiles = 0, badPhotos = 0, badFiles = 0} = {}) {
+  const bad = words(badPhotos, badFiles), ok = words(okPhotos, okFiles);
+  if (!bad) return sendDoneLine({photos: okPhotos, files: okFiles});
+  return `${bad} 못 올렸어요${ok ? ` · ${ok} 올렸어요` : ''}`;
+}
+
+// 앱에 넘기는 동안(화면이 살아 있어야 하는 몇 초): '사진 7장·자료 1개 앱에 넘기는 중'.
+export const sendHandingLine = ({photos = 0, files = 0} = {}) => { const w = words(photos, files); return w ? `${w} 앱에 넘기는 중` : ''; };
+// 앱이 맡은 묶음을 기다리는 한 줄: '사진 7장·자료 1개 앱이 뒤에서 올리는 중'.
+export const sendHandedLine = ({photos = 0, files = 0} = {}) => { const w = words(photos, files); return w ? `${w} 앱이 뒤에서 올리는 중` : ''; };

@@ -76,7 +76,7 @@ function harness({now, note = {id: NOTE_ID, doc: DOC, updated_at: '2026-11-10T01
 }
 
 test('서버 줄 고르기 규칙은 앱 규칙 파일의 바이트 사본이다(규칙 한 곳)', () => {
-  for (const f of ['family-remind-model.mjs', 'ed-schema.mjs']) {
+  for (const f of ['family-remind-model.mjs', 'line-key.mjs', 'ed-schema.mjs']) {
     const banner = `// Source of truth: app/${f}.\n// Deployment-local copy; the regression compares everything below this banner byte for byte.\n`;
     const copy = read(`supabase/functions/_shared/${f}`);
     assert.ok(copy.startsWith(banner), f);
