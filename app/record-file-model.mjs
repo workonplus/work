@@ -5,6 +5,7 @@
 //   휴지통에 넣은 것(DB의 숨김 정책 app_*_trash_hidden이 화면 로그인 읽기에서 뺀다 — 드라이브 백업도 같다).
 import {toCsv} from './backup-csv.mjs';
 import {numberedName} from './file-rename-name.mjs';
+import {word} from './brand/brand.mjs';
 
 export const NOTE_KEY = 'notes';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -25,7 +26,7 @@ const LABELS = Object.freeze({
   description: '설명', location: '장소', attendees: '참석', activity_kind: '종류', next_plan: '다음 할 일', series_name: '모임 이름', round_no: '회차', status: '상태', tags: '태그', url: '주소', drive_url: '드라이브 주소', site: '사이트',
   organization_type: '종류', representative_name: '대표', contact: '연락처', member_count: '인원', aliases: '다른 이름', category: '분류', file_name: '파일 이름', draft_text: '초안', text: '내용', label: '이름', color: null,
   display_name: '이름', union_name: '소속', department_name: '부서', job_title: '직책', recent_month_summary: '최근 한 달 정리', year_summary: '한 해 정리', target_title: '붙인 곳', nums: '숫자', data: '내용', said_when: '말한 때', kind: '종류', record_kind: '종류',
-  parent_id: '위', folder_id: '폴더', organization_id: '조직', project_id: '사업', space_id: '사업', business_area_id: '사업', note_id: '노트', meeting_id: '회의', document_id: '자료', track_id: '습관', parent_note_id: '위 노트', topic_id: '주제',
+  parent_id: '위', folder_id: '폴더', organization_id: word('조직'), project_id: '사업', space_id: '사업', business_area_id: '사업', note_id: '노트', meeting_id: '회의', document_id: '자료', track_id: '습관', parent_note_id: '위 노트', topic_id: '주제',
 });
 const SKIP = /^(id|workspace_id|created_by|updated_by|user_id|owner_id|updated_at|deleted_at|deleted_root_id|metadata|version|sort_order|list_no|list_mark|sha256|content_hash|color|bg|visibility|field_origin|previous_files|props_def|table_view|timeline_def|google_[a-z_]+|.*_etag|ai_export_allowed|model|props|record_props)$/;
 const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
@@ -143,7 +144,7 @@ export function readmeHtml({appName, date, kinds, missing, files}) {
   const miss = missing.length ? `<div class="missing"><b>아직 다 받지 못했어요.</b> 아래 ${missing.length}가지는 읽지 못해 이 파일에 없어요. ${esc(appName)}에서 다시 받아 주세요.<ul>${missing.map(m => `<li>${esc(m.kind)} › ${esc(m.table)}</li>`).join('')}</ul></div>` : '';
   const rows = kinds.map(k => `<tr><td>${esc(k.label)}</td><td>${k.tables.filter(t => t.rows.length).map(t => `${esc(t.label)} ${count(t.rows.length)}건`).join(', ') || '없음'}</td></tr>`).join('');
   return page(`${appName} 기록 ${date}`, `<h1>${esc(appName)} 기록</h1><p class="sub">${esc(date)}에 받음 · 모두 ${count(totalOf(kinds))}건</p>${miss}
-<h2>무엇이 들어 있나</h2><ul><li><b>노트</b> 폴더: 노트마다 문서 하나. 두 번 누르면 인터넷 브라우저로 열려요.</li><li><b>기록</b> 폴더: 조직·사업·일정 등 종류마다 읽기 쉬운 글 하나.</li><li><b>표</b> 폴더: 모든 기록을 엑셀에서 여는 표(csv)로.</li><li><b>원본 자료</b> 폴더: 다른 앱으로 옮길 때 쓰는 원본(json). 빠진 칸이 없어요.</li><li><b>첨부 목록</b>: 붙인 파일과 사진 ${count(files)}개의 이름과 자리.</li></ul>
+<h2>무엇이 들어 있나</h2><ul><li><b>노트</b> 폴더: 노트마다 문서 하나. 두 번 누르면 인터넷 브라우저로 열려요.</li><li><b>기록</b> 폴더: ${word('조직')}·사업·일정 등 종류마다 읽기 쉬운 글 하나.</li><li><b>표</b> 폴더: 모든 기록을 엑셀에서 여는 표(csv)로.</li><li><b>원본 자료</b> 폴더: 다른 앱으로 옮길 때 쓰는 원본(json). 빠진 칸이 없어요.</li><li><b>첨부 목록</b>: 붙인 파일과 사진 ${count(files)}개의 이름과 자리.</li></ul>
 <h2>담지 않은 것</h2><ul><li>붙인 파일과 사진 자체: 내 구글 드라이브나 원드라이브에 그대로 있어요. 자리는 '첨부 목록'에 있어요.</li><li>일정과 할 일 원본: 내 구글 캘린더와 구글 할 일에 그대로 있어요. 여기에는 기록과 이은 표시만 있어요.</li><li>휴지통에 넣은 노트와 기록: 필요하면 앱의 휴지통에서 되살린 뒤 다시 받아 주세요.</li></ul>
 <h2>종류마다 몇 건인가</h2><table class="list">${rows}</table>`);
 }
