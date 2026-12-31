@@ -7,36 +7,16 @@
 import {lineKey} from './line-key.mjs';
 import {dueDay} from './task-due.mjs';
 import {daysLate, lateText} from './home-urgent-model.mjs';
+import {PICKS_MAX, MOVED_MAX, KEY_RE, dayPlanOk} from './day-plan-ok.mjs'; // 모양 검사는 앱 바탕(view-prefs.js)도 쓰므로 따로 둔다(첫 화면 무게)
 
-export const PICKS_MAX = 3, MOVED_MAX = 20;
+export {PICKS_MAX, MOVED_MAX, dayPlanOk};
 export const OPEN_UNTIL_HOUR = 12, CLOSE_FROM_HOUR = 17; // C①: 정오 전 '시작 전 준비', 17시 뒤 '퇴근 전 정리'
 export const NOTE_HEAD = '내일의 나에게:';
-const DAY_RE = /^\d{4}-\d{2}-\d{2}$/, KEY_RE = /^[0-9a-z]{8}$/, AT_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/;
-const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
-const onlyKeys = (v, keys) => Object.keys(v).every(k => keys.includes(k));
-const keyList = (v, min, max) => Array.isArray(v) && v.length >= min && v.length <= max && v.every(k => typeof k === 'string' && KEY_RE.test(k));
 
 // 할 일 id → 저장 열쇠(소문자 영문·숫자 8자). 다가오는 것 표시(forget-upcoming-model.mjs idKey)와 같은 방식.
 export const taskKey = id => lineKey(`t:${id}`).padEnd(8, '0').slice(0, 8);
 const prevDay = day => new Date(Date.parse(`${day}T00:00:00Z`) - 86400000).toISOString().slice(0, 10);
 
-// DB 검사와 같은 규칙(view-prefs.js changeOk·tests/day-plan-model.test.mjs가 DB 시험과 같은 표로 본다).
-export function dayPlanOk(value) {
-  if (!isObj(value) || !Object.keys(value).length || !onlyKeys(value, ['open', 'close'])) return false;
-  if ('open' in value) {
-    const o = value.open;
-    if (!isObj(o) || !onlyKeys(o, ['day', 'picks']) || typeof o.day !== 'string' || !DAY_RE.test(o.day)) return false;
-    if ('picks' in o && !keyList(o.picks, 0, PICKS_MAX)) return false;
-  }
-  if ('close' in value) {
-    const c = value.close;
-    if (!isObj(c) || !onlyKeys(c, ['day', 'at', 'first', 'moved']) || typeof c.day !== 'string' || !DAY_RE.test(c.day)) return false;
-    if ('at' in c && !(typeof c.at === 'string' && AT_RE.test(c.at))) return false;
-    if ('first' in c && !(typeof c.first === 'string' && KEY_RE.test(c.first))) return false;
-    if ('moved' in c && !keyList(c.moved, 1, MOVED_MAX)) return false;
-  }
-  return true;
-}
 // 서버 값 → 믿을 수 있는 값(모양이 다르면 없는 것으로 본다).
 export const readPlan = value => (dayPlanOk(value) ? value : null);
 

@@ -1,7 +1,7 @@
 {
  "boot": {
-  "files": 120,
-  "kb": 1378,
+  "files": 119,
+  "kb": 1369,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -29,7 +29,7 @@
    "create-once.mjs",
    "custom-words-boot.js",
    "date-field.js",
-   "day-plan-model.mjs",
+   "day-plan-ok.mjs",
    "details-menu-back.js",
    "drag-edge-scroll.js",
    "drag-ghost.js",
@@ -47,7 +47,6 @@
    "google-connect-return.js",
    "guide-content.mjs",
    "home-first-reads.mjs",
-   "home-urgent-model.mjs",
    "input-kind.mjs",
    "keyboard-keys.js",
    "line-key.mjs",
@@ -126,7 +125,7 @@
   ]
  },
  "home": {
-  "files": 264,
+  "files": 265,
   "kb": 3111,
   "list": [
    "accessibility-dialog.js",
@@ -173,6 +172,7 @@
    "date-field.js",
    "day-lines-model.mjs",
    "day-plan-model.mjs",
+   "day-plan-ok.mjs",
    "day-plan.js",
    "details-menu-back.js",
    "document-categories.js",
@@ -398,7 +398,6 @@
  "basket": {
   "files": 249,
   "kb": 2942,
-  "kb": 2942,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -449,7 +448,7 @@
    "create-once.mjs",
    "custom-words-boot.js",
    "date-field.js",
-   "day-plan-model.mjs",
+   "day-plan-ok.mjs",
    "details-menu-back.js",
    "diary-data.js",
    "diary-doc.mjs",
@@ -652,8 +651,8 @@
   ]
  },
  "calendar": {
-  "files": 204,
-  "kb": 2290,
+  "files": 203,
+  "kb": 2282,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -712,7 +711,7 @@
    "custom-words-boot.js",
    "data-freshness.js",
    "date-field.js",
-   "day-plan-model.mjs",
+   "day-plan-ok.mjs",
    "details-menu-back.js",
    "drag-edge-scroll.js",
    "drag-ghost.js",
@@ -748,7 +747,6 @@
    "guide-content.mjs",
    "home-first-reads.mjs",
    "home-read-model.js",
-   "home-urgent-model.mjs",
    "img-slot.js",
    "input-kind.mjs",
    "keyboard-keys.js",
@@ -862,8 +860,8 @@
   ]
  },
  "tasks": {
-  "files": 198,
-  "kb": 2273,
+  "files": 197,
+  "kb": 2269,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -908,7 +906,7 @@
    "custom-words-boot.js",
    "data-freshness.js",
    "date-field.js",
-   "day-plan-model.mjs",
+   "day-plan-ok.mjs",
    "details-menu-back.js",
    "drag-edge-scroll.js",
    "drag-ghost.js",
@@ -945,7 +943,6 @@
    "home-first-reads.mjs",
    "home-quick.js",
    "home-read-model.js",
-   "home-urgent-model.mjs",
    "icons.js",
    "input-kind.mjs",
    "input-line.mjs",
@@ -1066,8 +1063,8 @@
   ]
  },
  "library": {
-  "files": 241,
-  "kb": 2755,
+  "files": 240,
+  "kb": 2750,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -1106,7 +1103,7 @@
    "create-once.mjs",
    "custom-words-boot.js",
    "date-field.js",
-   "day-plan-model.mjs",
+   "day-plan-ok.mjs",
    "details-menu-back.js",
    "document-categories.js",
    "document-category-editor.js",
@@ -1157,7 +1154,6 @@
    "height-resize-model.mjs",
    "height-resize.js",
    "home-first-reads.mjs",
-   "home-urgent-model.mjs",
    "hwp-drive.js",
    "icons.js",
    "img-slot.js",

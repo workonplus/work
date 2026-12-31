@@ -23,7 +23,7 @@ import {gripsOffOk} from './ed-grips-model.mjs';
 import {compactPrefs} from './view-prefs-size.mjs';
 import {seoulDateKey} from './meeting-time.js';
 import {forgetSeenOk} from './forget-seen-model.mjs';
-import {dayPlanOk} from './day-plan-model.mjs';
+import {dayPlanOk} from './day-plan-ok.mjs';
 import {isFullApp} from './full-app.mjs';
 // THEME-흙빛·탭색(사용자 2026-11-30): 고르는 창 차례 그대로. 뺀 이름(lavender·sky·mint·coral·lemon·red)은 parsePrefs가 버려 기본(먹)으로 보이고 다음 저장 때 서버 값이 바뀐다.
 export const THEMES = Object.freeze(['olive', 'khaki', 'army', 'beige', 'sage', 'mocha', 'navy', 'ink', 'teal']);
