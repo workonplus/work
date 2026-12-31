@@ -59,10 +59,11 @@ for (const width of [1280, 884]) test(`자료실 ${width}: 왼쪽 나무를 내�
   await expect(row).toBeVisible();
   const box = nav.locator('.lu-fnav-in');
   const same = await box.elementHandle();
-  // S69-28 LIB-한칸탐색기: 나무 칸은 따로 굴러가지 않고(카드가 늘어남) 화면이 굴러간다. 펼치기·접기는 줄 앞 폴더 그림(이름 누르기 = 그 폴더 열기).
+  // 이슈 5553(칸마다 자기 스크롤): 나무 칸만 굴러가고 화면은 그대로다. 펼치기·접기는 줄 앞 폴더 그림(이름 누르기 = 그 폴더 열기).
   const tog = nav.locator('[data-lu-nav-tog="f22"]');
   await pressStays(page, row, { press: tog, open: () => expect(kid).toBeVisible(), shots: `library-${width}` });
-  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
+  expect(await nav.evaluate(e => e.scrollTop)).toBeGreaterThan(100);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
   expect(await same.evaluate(b => b.isConnected)).toBe(true); // 나무 상자는 그대로, 안쪽만 바뀐다
   await pressStays(page, row, { press: tog, open: () => expect(kid).toHaveCount(0) });
   await pressStays(page, row, { press: tog, open: () => expect(kid).toBeVisible() });
