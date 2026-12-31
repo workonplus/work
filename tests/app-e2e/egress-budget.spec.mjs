@@ -69,7 +69,9 @@ test('켜기 예산: 앱을 켜고, 다시 돌아오고, 메뉴를 한 바퀴 �
   const more = server.take(), stayed = sum(opened.bytes) + sum(more.bytes);
   expect([...opened.asks, ...more.asks].filter(([address]) => whole(address)), '자료 전체는 업무 자료에 들어가기 전에 받지 않는다').toEqual([]);
   const back = async minutes => { await awayAndBack(page, minutes); server.last = Date.now(); await settle(server); return server.take(); }; // 돌아온 때부터 다시 조용함을 센다: 한 박자 쉬고 묻는 화면이 있다(달력 0.25초 등)
-  const backHome = await back(1);
+  // 켤 때 시작한 사진 달 미리 받기(od-warm.js)는 한가한 틈마다 한 달씩 이어져, 바쁜 기계에서는 끝이 이 구간까지 넘어온다(CI에서 24번·1.1KB).
+  // 돌아와서 받은 것이 아니므로 짧게 떠난 구간에서만 뺀다. 한참 뒤(backLate)는 그대로 잰다.
+  const backHome = await back(1); for (const map of [backHome.counts, backHome.bytes]) delete map['functions/onedrive-photos'];
   const round = async () => { const spans = []; for (const view of MENUS) { await shownThenQuiet(page, server, view); spans.push(server.take()); } await settle(server); spans.push(server.take()); return spans; };
   const first = await round(), second = await round(), backLate = await back(11); // backLate: 메뉴를 모두 연 채 홈에서 한참 떠났다 돌아온다
   const bytes = spans => spans.reduce((n, s) => n + sum(s.bytes), 0), requests = spans => spans.reduce((n, s) => n + s.asks.filter(([address]) => new URL(address).pathname.startsWith('/rest/v1/')).length, 0); // 표·RPC 물음만: 뒤에서 도는 사진 달 미리 받기(od-warm.js)는 기계 빠르기에 따라 몇 달을 받는지가 달라진다
