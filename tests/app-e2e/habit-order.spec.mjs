@@ -98,6 +98,7 @@ test.describe('폰 손짓', () => {
     await expect(root.locator('[data-repeat-item="b"]')).toBeVisible();
     await root.locator('[data-repeat-detail-back]').click();
     await expect(head(root, 'a')).toBeVisible(); await page.waitForTimeout(700);
+    await page.clock.setFixedTime(new Date(await page.evaluate(() => Date.now()) + 1000)); // 시험은 시계를 멈춰 둔다 — 실제처럼 앞의 꾹 누르기보다 뒤에 시작한 손짓(gesture-claim.js)
     const p = await centerOf(head(root, 'b'));
     await swipe(page, { x: 320, y: p.y }, { x: 120, y: p.y });
     await expect.poll(() => now(page)).toBe('wardrobe');
