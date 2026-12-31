@@ -274,3 +274,91 @@ test('드라이브: 연결 상태를 못 읽으면 처음 보일 때부터 실�
   await expect(page.locator('#filesView [data-fx-list] [data-fx-row]').first()).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+// ── 미리 열기와 자료 전체(요청 4954, 12/31) ──
+// 미리 열기는 첫 화면에 보이는 몫만 받아 그려 둔다. 자료 전체(켜기 한 번에 받는 양의 절반이 넘음)는 업무 자료에 들어갈 때, 또는 그 전에 자료가 바뀌었을 때 받는다.
+const wholeAsks = server => server.asked.filter(a => isWhole({pathname: a.path, search: a.search})).length;
+const firstAsks = server => server.asked.filter(a => isFirst({pathname: a.path, search: a.search})).length;
+// 미리 열기 그 함수로 업무 자료만 연다(언제 여는지는 open-ahead.test.mjs).
+const aheadLibrary = page => page.evaluate(async () => { const t = window.KPTURuntime.turns; t.ahead('library'); try { return (await window.KPTUViewLoader.ahead.load('library')).ok; } finally { t.ahead(null); } });
+const quiet = server => expect.poll(() => server.pending === 0 && Date.now() - server.last > 500, {timeout: 10000}).toBe(true);
+for (const width of [1280, 412]) test(`업무 자료: 미리 열기는 첫 몫만 받고, 누르면 답을 기다리지 않고 보이며 그때 전체를 받는다 ${width}`, async ({page}) => {
+  const all = gate(), {server, errors} = await start(page, width);
+  expect(await aheadLibrary(page)).toBe(true); await quiet(server);
+  expect([firstAsks(server), wholeAsks(server)]).toEqual([2, 0]);
+  server.gate = () => all.wait; // 이제부터 어떤 답도 오지 않는다
+  await openScreen(page, 'library');
+  await expect(folderRow(page, '가상 자료 폴더 1')).toBeVisible();
+  await expect(page.locator('#libraryRecent .lu-recent-row')).toHaveCount(5);
+  expect(await counts(page)).toEqual([]);
+  const before = await rowsAt(page);
+  all.go(); server.gate = null; await whole(page); await quiet(server);
+  expect(await rowsAt(page)).toEqual(before);
+  expect(wholeAsks(server)).toBe(10); // 자료 쪽 5 + 폴더 연결 쪽 5, 한 번씩
+  // 나갔다 다시 들어오면 전체를 또 받지 않는다.
+  await openScreen(page, 'home'); await openScreen(page, 'library'); await quiet(server);
+  expect(wholeAsks(server)).toBe(10);
+  expect(errors).toEqual([]);
+});
+test('업무 자료: 미리 연 뒤 다른 화면에서 자료가 바뀌면 그때 전체를 받아, 들어가면 새 자료가 바로 보인다', async ({page}) => {
+  const {server, errors} = await start(page, 1280);
+  expect(await aheadLibrary(page)).toBe(true); await quiet(server);
+  const docs = server.tables.app_documents, now = new Date().toISOString();
+  docs.unshift({...docs[0], id: 'd0000000-0000-4000-8000-00000000fffe', title: '방금 올린 자료', file_name: '방금 올린 자료.pdf', created_at: now, updated_at: now}); delete server.tables.linked;
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('kptu:documents-changed')));
+  await expect.poll(() => wholeAsks(server)).toBeGreaterThan(0); await quiet(server);
+  const all = gate(); server.gate = () => all.wait;
+  await openScreen(page, 'library');
+  await expect(page.locator('#libraryRecent .lu-recent-row').first()).toContainText('방금 올린 자료');
+  expect((await counts(page)).length).toBeGreaterThan(5);
+  all.go(); expect(errors).toEqual([]);
+});
+test('업무 자료: 미리 열 때 첫 몫만으로 모양이 정해지지 않으면 전처럼 전체를 받아 둔다', async ({page}) => {
+  const {server, errors} = await start(page, 1280, {group: 'project'});
+  expect(await aheadLibrary(page)).toBe(true); await quiet(server);
+  expect(wholeAsks(server)).toBe(10);
+  await openScreen(page, 'library');
+  expect((await counts(page)).length).toBeGreaterThan(0);
+  expect(errors).toEqual([]);
+});
+test('업무 자료: 미리 연 뒤 다른 화면에서 올린 자료 [보기]를 부르면 전체를 받아 그 줄로 간다', async ({page}) => {
+  const {server, errors} = await start(page, 1280);
+  expect(await aheadLibrary(page)).toBe(true); await quiet(server);
+  const id = server.tables.app_documents[1].id;
+  await page.evaluate(id => window.KPTULibrary.reveal(id), id); // 화면을 옮기지 않아도 기다림이 끝난다
+  await expect.poll(() => wholeAsks(server)).toBe(10); await quiet(server);
+  await openScreen(page, 'library');
+  expect((await counts(page)).length).toBeGreaterThan(5);
+  expect(errors).toEqual([]);
+});
+// 전체 받기가 바로 실패해도 이미 보이던 폴더·최근 줄·묶기는 그대로이고 [다시]만 더 보인다.
+for (const [name, width, two] of [['두 칸', 1280, true], ['한 칸', 1280, false], ['폰', 412, true]]) test(`업무 자료: 미리 연 뒤 전체 받기가 실패해도 보이던 목록과 묶기를 지키고 [다시]로 이어 받는다 ${name}`, async ({page}) => {
+  const {server, errors} = await start(page, width, {two});
+  expect(await aheadLibrary(page)).toBe(true); await quiet(server);
+  const all = gate(); server.gate = () => all.wait;
+  await openScreen(page, 'library');
+  await expect(folderRow(page, '가상 자료 폴더 1')).toBeVisible();
+  const words = () => page.evaluate(COUNT => [...document.querySelectorAll('#libraryRecent .lu-recent-row, #documentList .ft-folder, #documentList summary.lu-node-head, #documentList .lu-row')].filter(el => el.getClientRects().length)
+    .map(el => { const copy = el.cloneNode(true); copy.querySelectorAll(COUNT).forEach(n => n.remove()); return copy.textContent.trim(); }), COUNT), group = () => page.locator('#libraryGroupBy').innerText();
+  const before = await words(), grouped = await group();
+  expect(before.length).toBeGreaterThan(15);
+  server.gate = () => 'cut'; all.go();
+  const again = list(page).locator('[data-lu-first-retry]');
+  await expect(again).toBeVisible({timeout: 10000}); await quiet(server);
+  expect(await words()).toEqual(before);
+  expect(await group()).toBe(grouped);
+  expect(await counts(page), '덜 온 수를 보이지 않는다').toEqual([]);
+  await page.screenshot({path: `/tmp/library-failed-${width}-${two}.png`});
+  server.gate = null; await again.click(); await whole(page);
+  await expect(again).toHaveCount(0);
+  expect(await words()).toEqual(before);
+  expect(errors).toEqual([]);
+});
+test('업무 자료: 만들던 요약은 업무 자료를 열지 않아도 미리 열 때 이어지고, 자료 전체는 받지 않는다', async ({page}) => {
+  const {server, errors} = await start(page, 1280), old = new Date(Date.now() - 3600000).toISOString();
+  server.tables.app_document_briefs = [{id: 'e0000000-0000-4000-8000-0000000000aa', workspace_id: server.tables.app_documents[0].workspace_id, document_id: server.tables.app_documents[0].id, status: 'running', error_code: null, created_at: old, updated_at: old}];
+  expect(await aheadLibrary(page)).toBe(true);
+  await expect.poll(() => server.asked.filter(a => a.path === '/functions/v1/document-actions' && a.body?.action === 'brief-step').length).toBe(1);
+  expect(wholeAsks(server)).toBe(0);
+  expect(errors).toEqual([]);
+});
