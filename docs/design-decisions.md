@@ -2126,3 +2126,7 @@ PC(1024px~) 담당조직 상세 칸만 바꾼다. 왼쪽 조직 목록과 폰·7
 - 2026-12-09 '녹음은 앱 밖에서만'은 업무 녹음에 대한 결정으로 그대로 두고, 말하기 연습의 답(문항당 1분 안쪽)만 예외로 한다. 마이크를 쥐는 곳은 `app/study/mic.js` 한 파일이고, 소리는 받아쓰기 요청에만 실으며 저장하지 않는다. 푸는 화면을 떠나면 바로 놓는다.
 - 폰 앱(안드로이드 웹뷰)은 마이크 요청을 거절하므로 녹음 대신 안내를 보인다. 앱의 마이크 권한은 바꾸지 않았다.
 - 모양·서버: `docs/design/study-tab.md`. 시험: `study-tab.spec.mjs`·`study-ncs.spec.mjs`·`study-ncs-sets.spec.mjs`·`study-model.test.mjs`·`ai-assist-study.test.mjs`·`study-tab-db.test.mjs`·`study-tab-isolation.test.mjs`·`recording-removed.test.mjs`.
+
+### NOTE-즐겨찾기 (2026-12-31 사용자 요청, 이슈 #5544): 노트 탭 첫 화면은 즐겨찾기한 노트
+- 여러 폴더의 노트를 즐겨찾기하면 PC·폴드·폰 모두 노트 탭을 열 때 맨 먼저 보인다. 최근은 눌러서 본다. 고정(폴더 안 맨 위)과 따로다. 하나도 없으면 전처럼 최근.
+- 기준·시험: `docs/design/standard-interactions.md` NFAV1~3.

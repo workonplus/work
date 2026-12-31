@@ -241,6 +241,7 @@ body.kptu-mobile-keyboard #basketView .basket-approval-footer { position:static;
 /* NOTE-최근5개 → FOLDER-나무새기준 ①: 폰 첫 화면 맨 위 '최근' 상자(공용 .ft-box, 자료실 '최근 올린 파일'과 같은 상자). */
 .nx-recent:not([hidden]) { display:block; }
 .nx-recent-foot { display:flex; justify-content:flex-end; }
+.nx-recent .ft-box .wait-empty { margin:0; padding:var(--ds-gap-bar) var(--ds-row-pad-x); }
 /* NEWS-클리핑 C2: 기사 메모 노트의 [기사로 가기] — 메타 줄 안 작은 글자 링크(테두리 없음, 누르는 범위 44px). */
 #appView #basketView .basket-note-meta .note-meta-news{ position:relative; min-height:0; height:auto; margin:0; padding:0; font:inherit; font-size:12px; color:var(--kptu-muted); background:transparent; border:0; box-shadow:none; text-decoration:underline; text-underline-offset:2px; cursor:pointer; }
 #appView #basketView .basket-note-meta .note-meta-news::after{ content:""; position:absolute; inset:-14px -6px; }
@@ -906,11 +907,13 @@ html.nb-drag-on, html.nb-drag-on body { overscroll-behavior:none; }
   .nl-ph-acts { display:flex; flex:none; align-items:center; gap:12px; min-width:0; }
   #appView #basketView [data-note-list] .nl-ph[hidden], #appView #basketView [data-note-list] .nl-ph .nl-ph-btn[hidden] { display:none; }
   #appView #basketView [data-note-list] .nl-ph .nl-ph-recent { flex:none; gap:2px; }
+  /* NOTE-즐겨찾기: [즐겨찾기 | 최근] 두 글자 단추 — 지금 칸만 진한 글자 + 꺾쇠. */
+  #appView #basketView [data-note-list] .nl-ph .nl-ph-recent + .nl-ph-recent { margin-left:6px; }
   .nl-ph-recent:not([hidden]) + .nl-ph-count::before { content:"· "; }
   #appView #basketView [data-note-list] .nl-ph .nl-ph-recent .ft-box-caret { margin:0; }
   #appView #basketView [data-note-list] .nl-ph .nl-ph-btn { position:relative; display:inline-flex; align-items:center; box-sizing:border-box; height:auto; min-height:0; margin:0; padding:0; border:0; border-radius:0; background:none; box-shadow:none; font:inherit; color:inherit; white-space:nowrap; cursor:pointer; }
   #appView #basketView [data-note-list] .nl-ph .nl-ph-btn::after { content:""; position:absolute; inset:-6px -6px; height:auto; }
-  #appView #basketView [data-note-list] .nl-ph .nl-ph-btn:is(:hover,[aria-expanded="true"]) { color:var(--kptu-ink); }
+  #appView #basketView [data-note-list] .nl-ph .nl-ph-btn:is(:hover,[aria-expanded="true"],[aria-pressed="true"]) { color:var(--kptu-ink); }
   #appView #basketView [data-note-list] .nl-ph .nl-ph-btn:focus-visible { outline:2px solid var(--kptu-primary-ink,var(--kptu-primary)); outline-offset:2px; }
 }
 /* '보일 칸' 메뉴 체크 줄: 왼쪽 고정 폭 체크 자리(켜진 칸만 ✓). */
