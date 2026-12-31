@@ -1139,6 +1139,7 @@
 .hv .hv-td-i{display:grid;gap:2px;min-width:0}
 .hv .hv-td-l{font-size:var(--ds-tab-text);color:var(--kptu-muted)}
 .hv .hv-td-v{font-size:var(--ds-text-meta);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden}
+@media(min-width:600px) and (max-width:760px){.hv .hv-td{grid-template-columns:repeat(4,minmax(min-content,1fr))}.hv .hv-td-v{overflow:visible}} /* 펼친 폴드: 긴 숫자('1,240/1,850') 끝이 잘리지 않게 긴 칸만 넓힌다. 다른 폭은 확정 시안 그대로 */
 .hv .hv-td-v b{font-weight:var(--ds-weight-strong)}
 .hv .hv-td-v i{font-style:normal;color:var(--kptu-faint)}
 .hv .hv-td-v.hv-ok b{color:var(--ds-goal-ok-ink)}.hv .hv-td-v.hv-over b{color:var(--ds-goal-over-ink)}

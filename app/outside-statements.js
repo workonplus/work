@@ -9,6 +9,7 @@ import {mountSplitResize} from './split-resize.js';
 import {paintReadWidth} from './reading-width.js'; // READ-본문폭
 import {SPLIT_QUERY, NARROW_QUERY} from './screen-width.mjs';
 import {followPane} from './follow-pane.js';
+import {foldSpot} from './fold-spot.js';
 import {hasNewsItem, takeNewsTab, takeNewsOpen} from './news-request.mjs';
 import {itemView, whenOf} from './news-clipping-model.mjs';
 import {TEXT_TABS, pickRows, pickName, pickIsSet, SAVED_TAB_IDS, keepNowTab, startTab, openTabFor, itemKey, isUuid, interestHit, dateText, MEDIA_ALL, keepMedia, outsideKeysOf, newsKeysOf, mergeFeed, tabForItem, removeRows, removePlan, mediaAfterRemove, mediaOfItem, MEDIA_REMOVE_LABEL} from './now-model.mjs';
@@ -420,6 +421,13 @@ function askInterests() {
 let autoOpening = false;
 // S63-11 PC 두 칸: 상세를 연 탭(detailFrom)과 다른 탭으로 옮기면 그 탭 목록이 다 그려진 뒤 한 번(fitWanted) 열린 글이 그 목록에 있는지 본다.
 let detailFrom = '', fitWanted = false;
+// 오른쪽 칸을 화면 위에 붙인다(공용 follow-pane): 폴드 펼침(600~760px, 폰 틀)은 narrow, PC 틀은 UI-두칸높이(칸 높이 = 창 남은 높이, 2026-11-26) 규칙.
+function seatDetail({reset = false} = {}) { if (PC.matches && detailBox) followPane(detailBox, {narrow: !FRAME_PC.matches, reset}); }
+let opened = null; // 지금 연 글 {item, head, from} — 접어서 한 칸이 되면 뒤로가기 겹을 이 글로 만든다
+function openDetailLayer() {
+  const o = opened; if (detailLayer || !o) return;
+  detailLayer = window.KPTURouter?.layer?.open('now-detail', {reopen: () => openDetail(o.item, o.head, {from: o.from}), close: () => { detailLayer = null; closeDetail({fromLayer: true}); return true; }}) || null;
+}
 function openDetail(item, head, opts = {}) {
   if (!item || !head) return;
   const shown = !!detail.current();
@@ -429,10 +437,10 @@ function openDetail(item, head, opts = {}) {
   if (!autoOpening) markRead(item);
   if (root) root.dataset.detail = 'open'; refreshScreenFind();
   mountSplit();
-  // 오른쪽 칸을 화면 위에 붙인다(공용 follow-pane): 폴드 펼침(600~760px, 폰 틀)은 narrow, PC 틀은 UI-두칸높이(칸 높이 = 창 남은 높이, 2026-11-26) 규칙.
-  if (PC.matches && detailBox) followPane(detailBox, {narrow: !FRAME_PC.matches, reset: !shown});
+  seatDetail({reset: !shown});
   // 폰(좁은 화면): 상세가 전체 화면 — 뒤로가기 한 번 = 목록(라우터 겹). PC·폴드 펼침은 오른쪽 칸이라 겹 없음.
-  if (!PC.matches) { detailLayer ||= window.KPTURouter?.layer?.open('now-detail', {reopen: () => openDetail(item, head, {from: opts.from}), close: () => { detailLayer = null; closeDetail({fromLayer: true}); return true; }}) || null; window.scrollTo({top: 0, behavior: 'instant'}); }
+  opened = {item, head, from: opts.from};
+  if (!PC.matches) { openDetailLayer(); window.scrollTo({top: 0, behavior: 'instant'}); }
   // 주소에 연 글(?item=outside:<id>) — 새로고침해도 같은 글. PC에서 맨 위 글을 저절로 연 것은 남기지 않는다.
   if (!autoOpening) window.KPTURouter?.setPlace?.('outside', {item: itemKey(item)});
   // NAV-PC뒤로직전: on PC·the unfolded Fold a post the person picked in the list is a back step of its own (router pick).
@@ -489,8 +497,18 @@ function mountSplit() {
     {el: () => detailBox, varName: '--ds-split-detail', minVar: '--ds-split-detail-min', minFallback: 320, share: fold ? 3 : 2},
   ], active: () => PC.matches && (root.dataset.detail === 'open' || root.dataset.detail === 'empty') && root.isConnected && !document.getElementById('outsideView')?.classList.contains('hidden')});
 }
-// 폴드를 펼치거나 창을 넓혀 두 칸 폭이 되면: 경계를 붙이고, 열린 글이 없으면 맨 위 글을 오른쪽에(탭마다 한 번 — autoOpenTop 규칙 그대로).
-PC.addEventListener?.('change', () => { if (!PC.matches || window.KPTURouter?.current !== 'outside') return; mountSplit(); autoOpenTop(); });
+// 폴드를 펼치거나 창을 넓혀 두 칸 폭이 되면: 경계를 붙이고, 열린 글은 오른쪽 칸에 붙이고(요청 5553번 — 접은 채 연 글은 칸이 붙지 않아 왼쪽·오른쪽이
+// 화면째 같이 굴러갔다), 열린 글이 없으면 맨 위 글을 오른쪽에(탭마다 한 번 — autoOpenTop 규칙 그대로).
+// 접어서 한 칸이 되면: 글이 화면 전체이므로 뒤로가기 한 번 = 목록이 되게 겹을 연다(전에는 겹이 없어 앞 화면으로 나갔다 — 저장한 글과 같은 규칙).
+const readingAt = foldSpot({query: PC, box: () => detailBox, text: () => detailBox?.querySelector('[data-nd-prose]'), key: () => { const c = detail.current(); return c ? itemKey(c) : ''; }});
+PC.addEventListener?.('change', () => {
+  if (window.KPTURouter?.current !== 'outside') return;
+  const on = !!detail.current();
+  if (PC.matches) { mountSplit(); if (on) seatDetail(); }
+  else if (on) openDetailLayer();
+  if (on) readingAt.restore(); else if (PC.matches) autoOpenTop();
+});
+FRAME_PC.addEventListener?.('change', () => { if (window.KPTURouter?.current === 'outside' && detail.current()) seatDetail(); }); // 돌려서 앱 틀(폰 ↔ PC)이 바뀌면 칸 모양도 다시
 
 // ---------- 관심 주제 칸(같은 화면 안, 뒤로가기 한 번 = 목록) ----------
 function openInterests() {

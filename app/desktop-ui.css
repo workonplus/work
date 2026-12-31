@@ -212,9 +212,9 @@
 /* S51-13 TODO-폴드목록상세: 폴드 펼침(600~760px)에서 follow-pane.js가 narrow로 붙인 칸도 같은 모양(최대 높이는 아래 떠 있는 줄만큼 뺀 값, JS). */
 @media (min-width:600px) and (max-width:760px){
   .kptu-follow-pane.kptu-follow-narrow{position:sticky;top:var(--follow-top,12px);align-self:start;max-height:var(--follow-max,calc(100dvh - var(--follow-top,12px) - 12px));overflow-y:auto;overscroll-behavior:contain}
-  .kptu-follow-pane.kptu-follow-narrow .modal-action-footer{bottom:0}
+  .kptu-follow-pane.kptu-follow-narrow :is(.modal-action-footer,.save-row-sticky){bottom:0} /* 칸은 이미 하단바 위에서 끝난다 — 저장 줄이 하단바 몫만큼 더 떠올라 글 칸 끝을 덮지 않게(요청 5553번) */
   .kptu-follow-pane.kptu-follow-narrow[data-follow-mate]{position:sticky !important}
   .kptu-follow-pane.kptu-follow-narrow{margin-bottom:var(--follow-room,0px)}
   /* 떠 있는 [+](LOOK-다섯가지 ④)는 오른쪽 칸 위에 뜬다. 칸은 따로 스크롤해 화면 끝 여백(--ds-new-room)이 닿지 않으므로 칸 끝에도 같은 몫을 비운다. */
-  #readingView .kptu-follow-pane.kptu-follow-narrow:not([data-follow-mate])::after{content:"";display:block;height:var(--ds-new-room,0px)}
+  :is(#readingView,#meetingsView) .kptu-follow-pane.kptu-follow-narrow:not([data-follow-mate])::after{content:"";display:block;flex:none;height:var(--ds-new-room,0px)}
 }

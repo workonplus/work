@@ -55,6 +55,7 @@ import {folderTrail,folderPathHtml,collapseSteps,moreStepHtml} from './folder-pa
 import {bindFolderPinch} from './folder-pinch.js';
 import {fillGestureArea,settleGestureAreas} from './gesture-fill.js';
 import {SPLIT_QUERY,NARROW_QUERY} from './screen-width.mjs';
+import {followPane} from './follow-pane.js';
 import {viewPrefs} from './view-prefs.js';
 import {mountLibraryCardSize} from './library-pane-size.js'; // S69-29 한 칸 탐색기: 나무 폭·카드 높이 끌기
 import {createLibraryTwo} from './library-two-pane.js';
@@ -997,7 +998,7 @@ const luOpened=new Set(),luFilterOpen=new Map(),luShowAll=new Set();
 const luXOpen=new Set();
 // WORKNOTE PR-3: 업무 메모 노트(폴더 읽기와 함께 읽고 다 받은 뒤 한 번에 그림 — luLoadFolders). 노트 줄은 폴더 묶기에서만 섞인다.
 let luNotesUi=null;
-function luNotes(){if(!luNotesUi)luNotesUi=createLibraryNotes({api:luApi,esc:luEsc,workspace:()=>luWorkspace,render:()=>luRenderLibrary(),folders:()=>luFolders_,openMenu:(el,x,y)=>{if(luSelBusy||luRenameBusy)return false;luOpenMenuAt(el,x,y);return true}});return luNotesUi}
+function luNotes(){if(!luNotesUi)luNotesUi=createLibraryNotes({api:luApi,esc:luEsc,workspace:()=>luWorkspace,render:()=>luRenderLibrary(),folders:()=>luFolders_,here:()=>luInFolder||null,openMenu:(el,x,y)=>{if(luSelBusy||luRenameBusy)return false;luOpenMenuAt(el,x,y);return true}});return luNotesUi}
 function luResetTree(){luXOpen.clear();luOpened.clear();luFilterOpen.clear();luShowAll.clear();luFilterSignature='';luTwo?.reset?.()}
 // 폴더 표(app_library_folders·_items, 소유자 RLS)는 읽기만 한다. 표가 없거나 읽기에 실패하면 폴더 없이 그대로 그린다.
 async function luLoadFolders(){if(!luWorkspace)return;luNeed.now();const w=encodeURIComponent(luWorkspace);try{const [folders,items]=await(read=>luFolderUi?luFolderUi.fresh(read):read())(()=>Promise.all([readLibraryFolders(luApi,luWorkspace),readLibraryFolderItems(luApi,luWorkspace),luNotesFirst?luNotesFirst():luNotes().load()]));/* 요청 3885: 방금 옮긴 것이 서버에 들어간 뒤의 목록만 받는다 */luFolders_=Array.isArray(folders)?folders:[];luFolderItems=Array.isArray(items)?items:[];luFoldersReady=true;if(window.KPTURouter?.current==='library')luDrive().changed(luDriveSign())}catch(err){/* 첫 몫을 보이는 중이면 이미 보이는 폴더를 지키고, 못 받은 것으로 알린다(luHoldPart의 [다시]) */if(luPart)throw err;luFolders_=[];luFolderItems=[];luFoldersReady=false}}
@@ -1239,6 +1240,8 @@ function luRenderFolderNav(tree){
   // FILES-기억목록(요청 4266): 같은 줄은 같은 노드로 두고 바뀐 줄만 고친다(공용 dom-patch.mjs) — 다시 그려도 누르던 줄·펼침·초점이 튀지 않게.
   patchHtml(inner,`${top}${out}${rows.join('')}${luTrashRowHtml(true)}`); // 맨 아래 '휴지통 N'(trash-standard 3-1 — 나무가 있는 화면은 나무 맨 아래)
   size();
+  // 칸마다 자기 스크롤(RC11-02, 요청 5553번): 나무는 화면에 붙고 창보다 길면 나무만 굴러간다(공용 follow-pane — [파일] 나무와 같다). 높이는 내용만큼(narrow — 짧은 나무가 카드를 늘리지 않는다).
+  followPane(nav,{reset:false,narrow:true});
 }
 // S51-25 FOLDER-PC나무 → UI-폴더누르기한규칙(S57-5): 줄(이름·아이콘) 누르기 = 오른쪽은 그대로 두고 그 자리에서 펼치기·접기만(세모 없음). 들어가기 = 우클릭 [이 폴더로 들어가기].
 document.addEventListener('click',e=>{

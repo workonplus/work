@@ -151,7 +151,7 @@ function ensureStyle(){
 .split-resize-handle::before{content:"";position:absolute;top:0;bottom:0;left:50%;width:2px;margin-left:-1px;border-radius:2px;background:transparent;transition:background-color .12s}
 @media(hover:none){.split-resize-handle:not([data-edge])::before{background:var(--kptu-border)}}
 .split-resize-handle:hover::before,.split-resize-handle.is-dragging::before{background:var(--kptu-border-strong)}
-.split-resize-handle:focus-visible::before{background:var(--kptu-info);width:3px;margin-left:-1.5px}
+.split-resize-handle:focus-visible:not(.by-pointer)::before{background:var(--kptu-info);width:3px;margin-left:-1.5px}
 html.split-resizing,html.split-resizing *{cursor:col-resize!important;user-select:none!important}
 [data-split-shut]>.split-folded{visibility:hidden;overflow:hidden;min-width:0}
 .split-fold-btn{position:relative;box-sizing:border-box;display:inline-grid;place-items:center;flex:none;width:var(--ds-compact-height,32px);min-width:var(--ds-compact-height,32px);height:var(--ds-compact-height,32px);min-height:0;margin:0;padding:0;border:0;border-radius:var(--kptu-radius-md);background:transparent;box-shadow:none;color:var(--kptu-muted);line-height:1;cursor:pointer}
@@ -363,7 +363,7 @@ export function mountSplitResize(o){
     const at=!shut&&w>0?left+sum(fitted(),0,i+1)*w+gap()*(i+0.5):e.clientX;
     drag={id:e.pointerId,left,off:e.clientX-at,x:e.clientX,type:e.pointerType,moved:false,shut,start:shares.slice()};
     try{handle.setPointerCapture(e.pointerId)}catch{}
-    handle.classList.add('is-dragging');document.documentElement.classList.add('split-resizing');handle.focus({preventScroll:true});
+    handle.classList.add('is-dragging','by-pointer');document.documentElement.classList.add('split-resizing');handle.focus({preventScroll:true});
   };
   handles.forEach((handle,i)=>{
     handle.addEventListener('pointerdown',e=>{if((e.pointerType==='mouse'&&e.button!==0)||handle.hidden)return;dragged=false;begin(handle,i,e)});
@@ -403,7 +403,10 @@ export function mountSplitResize(o){
     handle.addEventListener('touchend',e=>{if(eatTouch){eatTouch=false;if(e.cancelable)e.preventDefault()}},{passive:false});
     handle.addEventListener('click',()=>{if(dragFold&&i===0&&handle.classList.contains('is-shut')&&!drag&&!dragged)setShut(false)}); // ⑥ 막대 누르기 = 펼치기(마우스·손가락)
     handle.addEventListener('dblclick',e=>{e.preventDefault();if(handle.classList.contains('is-shut')||Date.now()-unshutAt<600)return;resetBoundary(i);persist()});
+    // 폴드 펼침(이슈 5553): 손가락·마우스로 끈 뒤에는 초점 줄(파란 세로줄)을 남기지 않는다. 자판을 누르거나 초점이 떠나면 전처럼 보인다.
+    handle.addEventListener('blur',()=>handle.classList.remove('by-pointer'));
     handle.addEventListener('keydown',e=>{
+      handle.classList.remove('by-pointer');
       if(dragFold&&i===0&&handle.classList.contains('is-shut')){if(e.key==='Enter'||e.key===' '||e.key==='ArrowRight'){e.preventDefault();setShut(false)}return}
       const w=width();if(!(w>0))return;
       const s=fitted(),m=mins(w),cur=sum(s,0,i+1),before=sum(s,0,i);let next=null;

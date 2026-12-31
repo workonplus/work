@@ -516,7 +516,7 @@
 #appView #libraryView .lu-pick-row > .lu-search-pick-all{flex:none;height:var(--ds-compact-height,32px);min-height:0;margin-left:auto;padding:0 8px;font-size:12px;white-space:nowrap}
 /* FILES-폴드나무목록 ⑦(S51-20 ④): 펼친 폴드·PC(600px~) 폴더 묶기 = 왼쪽 폴더 나무 | 오른쪽 목록. 줄 모양은 공용 폴더 줄(folder-tree.css ft-). 폰은 그대로(이 칸 없음).
    S69-28 LIB-한칸탐색기(사용자 11/24 '화면 깨짐'·'펼치면 창이 같이 늘어나야'): 나무 칸은 카드 안 흐름(float)이라 카드(흰 상자)가 나무·목록 중 긴 쪽만큼 늘어난다.
-   칸 안 스크롤·화면 높이 자르기는 없다 — 화면 스크롤 하나. (원인: 예전에는 나무 칸을 카드 높이에 묶어 두고(position:absolute;top:0;bottom:0)
+   오른쪽 목록은 화면 스크롤, 나무는 화면에 붙어 창보다 길면 나무만 굴러간다(follow-pane.js — 왼쪽을 밀면 왼쪽만, 요청 5553번). (옛 원인: 예전에는 나무 칸을 카드 높이에 묶어 두고(position:absolute;top:0;bottom:0)
    안쪽만 화면 높이까지(max-height 100dvh) 키워서, 오른쪽 목록이 짧으면 안쪽이 카드 아래 테두리를 뚫고 밖으로 그려졌다.)
    폭은 카드 왼쪽 여백(padding)과 나무 칸 폭이 같은 값이어야 해서 %(둘의 기준 폭이 다름) 대신 화면 폭(vw)으로 정한다. 가운데 세로 선은 카드 높이 전체(::before). */
 @media(min-width:600px){
@@ -529,8 +529,11 @@
   #appView #libraryListCard[data-lu-split][data-lu-fixed-h]{display:flex;flex-direction:column;box-sizing:border-box;height:var(--lu-card-h);min-height:0}
   #appView #libraryListCard[data-lu-split][data-lu-fixed-h] > *{flex:none}
   #appView #libraryListCard[data-lu-split][data-lu-fixed-h] > #documentList{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;align-content:start}
-  #appView #libraryListCard[data-lu-split][data-lu-fixed-h] > #libraryFolderNav{position:absolute;float:none;margin:0;left:0;top:var(--lu-pad-t,0px);bottom:var(--lu-pad-b,0px);overflow:auto;overscroll-behavior:contain}
+  #appView #libraryListCard[data-lu-split][data-lu-fixed-h] > #libraryFolderNav{position:absolute;float:none;margin:0;left:0;top:var(--lu-pad-t,0px);bottom:var(--lu-pad-b,0px);max-height:none;align-self:stretch;overflow:auto;overscroll-behavior:contain}
   #libraryFolderNav{float:left;box-sizing:border-box;width:var(--lu-fnav-w);margin-left:calc(-1 * var(--lu-fnav-w) - 12px)}
+  /* 펼친 폴드(폰 틀 ~760px): 짧은 나무도 칸은 창 아래 끝까지 — 나무 아래 빈 곳을 밀어도 오른쪽 목록(화면)이 움직이지 않는다(요청 5553번).
+     PC는 전처럼 내용 높이 — 나무 아래 빈 곳은 카드의 빈 자리(우클릭·사각형 고르기·맨 위로 놓기 자리)다. */
+  @media (max-width:760px){#appView #libraryListCard[data-lu-split]:not([data-lu-fixed-h]) > #libraryFolderNav{min-height:var(--follow-max,0px)}}
   #libraryFolderNav .lu-fnav-in{padding:0 6px 4px 0}
   /* S69-84: 나무·두 칸 칸 폴더 줄 ⋯(ft-dots)의 닿는 자리(::after)는 줄 높이 안으로만 — 위아래로 넓히면 맨 아래 줄 밖으로 나와 칸이 몇 px 굴러가고(스크롤 끝 자리가 흔들림) 옆 줄과 겹친다. */
   #libraryFolderNav .ft-dots::after,#documentList .lu-pane-folder .ft-dots::after{inset:0 -8px}

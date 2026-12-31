@@ -195,6 +195,9 @@
 | RC9-05 | 계정 메뉴·[메뉴] 창 구성은 폰·폴드·PC가 같다 | 2 | #4123 #3638 | design-decisions 'UI-설정화면' | `home-mobile-navigation.spec.mjs`, `settings-view.spec.mjs` |
 | RC9-04 | 쓰지 않는 기능은 PC·폰 웹·폰 앱에서 단추·띠·설정·권한까지 모두 지운다 | 1 | #3872 | AGENTS 4절 | `recording-removed.spec.mjs` |
 | RC9-07 | 잠깐(30분 안) 다른 앱에 다녀오면 보던 화면 그대로다: 새 판 바꾸기(웹 `AWAY_SWAP_MS`)·앱 새 판 설치(`BACKGROUND_DELAY_MIN`)는 30분 넘게 떠났을 때만, 돌아올 때 다시 읽는 화면은 창·글을 건드리지 않는다 | 2 | S71-20 UPDKEEP(2026-12-15) | `docs/design/update-auto-swap.md` 9절, `docs/design/input-resume.md` | `version-notice.spec.mjs` 'UPDKEEP', `keep-open-on-resume.spec.mjs`, `UpdateRulesTest` |
+| RC9-08 | 두 칸 화면은 **접은 채 열고 펴기 · 펼친 채 열고 접기 · 돌리기**(600·761px 경계 양쪽)를 모두 본다: 폭이 바뀐 알림에서 칸 붙이기(`followPane`)와 뒤로가기 겹을 다시 맞추고, 읽던 문장·쓰던 글이 남는다. 폭 하나에서 새로 연 화면만 보면 놓친다. 두 칸의 붙은 칸 안에 떠 있는 메뉴를 두지 않는다(옆 칸 뒤로 들어감) | 1 | 요청 5553번 | NRS2 | `fold-690-reading.spec.mjs` |
+| RC9-09 | 폴드를 접었다 펴도(690 ↔ 412) 보던 것과 쓰던 글이 남는다: 상세는 칸 ↔ 창으로 자리만 옮기고, 창일 때 쌓은 뒤로가기 한 칸은 칸으로 앉을 때 거둔다(헛 뒤로가기 없음). 두 칸 화면은 고르기 전부터 칸마다 구르고, 줄을 누르거나 저장으로 다시 그려도 목록 자리가 튀지 않는다. 떠 있는 [+]가 오른쪽 칸 끝 단추를 가리지 않는다 | 1 | #5553 | RC11-02 | `fold-real-width.spec.mjs`(실제 폭 690·손가락) |
+| RC9-10 | 글 위에 겹쳐 뜨는 손잡이(글 폭·칸 경계)는 글을 고르는 동안 누름 대상에서 빠진다 — 고르는 끝이 손잡이로 넘어가 화면이 튀거나 아래 글이 모두 골라지지 않게(`text-select-bar.js` markPicked, `html.text-picked`) | 1 | #5553 | — | `fold-690-reading.spec.mjs` ⑧ |
 
 ## 10. 날짜 입력·파일 끌어 놓기·붙여넣기
 
@@ -215,7 +218,7 @@
 | RC11-01 | 창 안에 작은 스크롤 상자를 또 만들지 않고 마지막 줄이 반쯤 잘리지 않는다. PC 창은 스크롤 없이 다 보이고, 넘치면 전체 화면 목록으로 연다 | 6 | #3848 #3927 #3803 #3638 PR #3407 #3807 | Z1, design-decisions 'UI-설정줄' | `news-media-picker-fit.spec.mjs`, `journal.spec.mjs`, `menu-no-scroll.spec.mjs` |
 | RC11-03 | 긴 제목·이름·낱말이 화면을 넓히거나 하단바를 밀지 않고, 줄임표는 정한 곳에서만 | 4 | PR #3531 #3988 #4036 #4018 | Z3, L2, design-decisions 'UI-화면폭넘침' | `read-bar-long-word.spec.mjs`, `topbar-chip-clip.spec.mjs`, `chip-no-ellipsis.test.mjs` |
 | RC11-06 | 옆으로 미는 사진 줄은 스크롤 막대를 숨기고 끝 사진이 가장자리에서 잘려 보이지 않는다. 폰 사진 칸은 최소 크기를 지킨다 | 3 | #3664 #3671 PR #3983 | — | `ed-divider-scrollbar.spec.mjs`, `blog-row-photos.spec.mjs` 'RC11-06 … 끝까지 밀면 마지막 사진이 잘리지 않고 스크롤 막대가 없다'(블로그 글·공유 페이지 412·1280) — **편집 화면 폰 사진 칸 최소 크기는 시험 없음** |
-| RC11-02 | 두 칸 화면은 칸마다 자기 스크롤만 한다: 두 칸 모두 자기 높이(창 남은 높이) 안에서 스크롤하고, 한쪽을 끝까지 밀어도 다른 칸·바깥 문서가 움직이지 않는다(상세 칸만 붙이고 왼쪽 목록을 문서 스크롤에 맡기지 않는다 — 공용 `follow-pane.js`가 왼쪽 목록 칸도 붙인다) | 2 | #4117 #4264 | T6, design-decisions 'UI-상세칸고정' SPL1 | `two-pane-own-scroll.spec.mjs`, `two-pane-apart.spec.mjs`(두 칸 화면 표, 폴드 884·PC 1280) |
+| RC11-02 | 두 칸 화면은 칸마다 자기 스크롤만 한다: 두 칸 모두 자기 높이(창 남은 높이) 안에서 스크롤하고, 한쪽을 끝까지 밀어도 다른 칸·바깥 문서가 움직이지 않는다(상세 칸만 붙이고 왼쪽 목록을 문서 스크롤에 맡기지 않는다 — 공용 `follow-pane.js`가 왼쪽 목록 칸도 붙인다) | 2 | #4117 #4264 | T6, design-decisions 'UI-상세칸고정' SPL1 | `two-pane-own-scroll.spec.mjs`, `two-pane-apart.spec.mjs`(두 칸 화면 표, 폴드 884·PC 1280), `fold-690-files-life.spec.mjs`(폰 틀 폴드 690 — 업무 자료·드라이브, 짧은 칸 빈 곳·전환 줄 위에서 끝남) |
 | RC11-04 | 긴 글은 칸 폭을 다 써서 좁게 꺾이지 않는다(날짜·단추가 세로 칸을 따로 차지하지 않음) | 1 | #3959 | — | `memo-row-full-width.spec.mjs`, `text-wrap-chars.spec.mjs` |
 | RC11-05 | 긴 칸을 고칠 때 서식 줄은 위에 고정되어 늘 보인다 | 1 | #3799 | — | `report-edit-stick.spec.mjs` |
 | RC11-07 | 세로로 긴 사진은 잘릴 때 보이는 위치를 옮기거나 전체 보기로 고를 수 있다 | 1 | #3703 | C17 | `ed-photo-position-whole.spec.mjs` |

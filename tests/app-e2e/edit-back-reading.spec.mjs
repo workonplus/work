@@ -6,13 +6,14 @@ import { clickSheetSub } from './helpers/shell-navigation.mjs';
 // 새로고침 뒤에도 헛도는 뒤로가기가 없다. 글·주소는 모두 지어낸 것.
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
 const D1 = 'c6900000-0000-4000-8000-0000000000e1';
+const D2 = 'c6900000-0000-4000-8000-0000000000e2';
 const PARAS = Array.from({ length: 120 }, (_, i) => `가상 문단 ${i + 1}. 바다와 산을 걸은 이야기를 적는다.`);
 const line = extra => ({ url: 'https://example.com/d/1', title: '직접 넣은 예시 글', site: 'example.com', saved_at: '2026-11-22T00:00:00Z', read_at: '2026-11-22T01:00:00Z', body_state: 'ok', body_at: '2026-11-23T00:30:00Z', business_area_id: null, updated_at: '2026-11-23T00:30:00Z', origin: 'direct', news_article_id: null, outside_article_id: null, ...extra });
-async function start(page, width) {
+async function start(page, width, more = []) {
   await page.setViewportSize({ width, height: 900 });
   const errors = [], patches = []; page.on('pageerror', e => errors.push(e.message));
   await openHome(page);
-  const reading = [line({ id: D1 })];
+  const reading = [line({ id: D1 }), ...more];
   await page.route(SB + '/**', async route => {
     const req = route.request(), u = new URL(req.url()), p = u.pathname, method = req.method();
     const ok = (data, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data) });
@@ -78,3 +79,34 @@ for (const width of [412, 1280]) {
     expect(errors).toEqual([]);
   });
 }
+// 요청 5553번 A-10: 고치던 제목이 있으면 뒤로가기·다른 글 열기가 먼저 묻는다(전에는 묻지 않고 버렸다).
+for (const width of [412, 690, 1280]) test(`저장한 글 [수정] 중 고친 제목이 있으면 뒤로가기가 묻는다: [머물기] = 쓰던 글 그대로, [닫기] = 읽던 글 (${width})`, async ({ page }) => {
+  const { errors, patches } = await start(page, width);
+  await openItem(page, width); await enter(page);
+  const title = form(page).locator('input[name="title"]'), ask = page.locator('.kptu-ask-text');
+  await title.fill('고치던 예시 제목');
+  await page.evaluate(() => history.back());
+  await expect(ask).toHaveText('수정하던 내용을 저장하지 않고 닫을까요?');
+  await page.getByRole('button', { name: '머물기', exact: true }).click();
+  await expect(ask).toHaveCount(0); await expect(title).toHaveValue('고치던 예시 제목');
+  expect((await state(page)).layers.at(-1)).toBe('reading-edit');
+  await page.evaluate(() => history.back());
+  await expect(ask).toBeVisible();
+  await page.locator('.kptu-ask-actions .danger').click();
+  await expect(form(page)).toHaveCount(0); await expect(detail(page).locator('.rd-title')).toHaveText('직접 넣은 예시 글');
+  expect((await state(page)).layers).not.toContain('reading-edit');
+  // 고친 것이 없으면 묻지 않는다.
+  await enter(page); await page.evaluate(() => history.back()); await expect(form(page)).toHaveCount(0); await expect(ask).toHaveCount(0);
+  expect(patches).toEqual([]); expect(errors).toEqual([]);
+});
+test('저장한 글 [수정] 중 두 칸에서 다른 글을 누르면 묻고, [머물기]면 쓰던 글 그대로 (1280)', async ({ page }) => {
+  const { errors } = await start(page, 1280, [line({ id: D2, title: '다른 예시 글', url: 'https://example.com/d/2' })]);
+  await openItem(page, 1280); await enter(page);
+  const title = form(page).locator('input[name="title"]'), other = page.locator(`#readingView [data-rd-list] .rd-row[data-rd-open="${D2}"]`);
+  await title.fill('고치던 예시 제목');
+  await other.click(); await page.getByRole('button', { name: '머물기', exact: true }).click();
+  await expect(title).toHaveValue('고치던 예시 제목');
+  await other.click(); await page.locator('.kptu-ask-actions .danger').click();
+  await expect(form(page)).toHaveCount(0); await expect(detail(page).locator('.rd-title')).toHaveText('다른 예시 글');
+  expect(errors).toEqual([]);
+});
