@@ -1595,6 +1595,9 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
         if (!box.querySelector('[data-img-state="loading"]') && [...box.querySelectorAll('img')].every(img => img.complete)) break;
         await new Promise(r => setTimeout(r, 150));
       }
+      // 이슈 5549번: 화면에서 가로로 밀어 보는 넓은 표는 파일에서 밀 수 없으니(PDF) 그만큼 종이를 넓혀 오른쪽 칸까지 담는다.
+      const over = Math.max(0, ...[...box.querySelectorAll('.ed-table-wrap,.ed-photo-row')].map(el => el.scrollWidth - el.clientWidth));
+      if (over > 1) wrap.style.width = `${760 + over}px`;
       return await make(page);
     } finally { wrap.remove(); }
   }
