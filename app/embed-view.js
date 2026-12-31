@@ -5,7 +5,7 @@
 import {kindTagHtml} from './link-kinds.mjs';
 import {EMBED_KINDS} from './ed-schema.mjs';
 import {renderDoc} from './ed-render.mjs';
-import {fillPhotos} from './note-body.js';
+import {fillPhotos} from './note-body-photos.js';
 import {waitInlineHtml, FAIL_TEXT} from './wait-state.js';
 import {chevHtml} from './fold-chevron.mjs';
 import {readEmbeds, forgetEmbed, rememberTitle, embedTitle} from './embed-read.js';

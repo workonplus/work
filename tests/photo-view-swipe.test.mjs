@@ -222,13 +222,13 @@ test('연결: 기록 줄·잊지 말기·노트 첨부·노트 본문 사진은 
   assert.match(read('app/basket.js'), /openPhotoView\(\{row:selected,file,files:/);
   const notes = read('app/basket-notes.js');
   assert.match(notes, /files: attachedPhotos\(selected\)/);
-  // S73-13: 본문 사진(노트·잊지 말기·일기)는 글 읽기 공용 부품 note-body.js 한 곳이 같은 본문 사진끼리 연다 — 화면마다 따로 넘기지 않는다.
-  const body = read('app/note-body.js');
+  // S73-13: 본문 사진(노트·잊지 말기·일기)는 글 읽기 공용 부품 note-body-photos.js 한 곳이 같은 본문 사진끼리 연다 — 화면마다 따로 넘기지 않는다.
+  const body = read('app/note-body-photos.js');
   assert.match(body, /openPhotoView\(\{row: note, file, files: bodyPhotos\(box, note\), trigger: place, rt\}\)/);
   for (const f of ['app/basket.js', 'app/basket-notes.js', 'app/diary.js']) assert.doesNotMatch(read(f), /paintDoc\([^)]*onOpen|fillPhotos\([^)]*onOpen/, `${f}: 본문 사진 여는 길을 따로 두지 않는다`);
 });
 test('S73-13 연결: 사진 안 확대 손동작은 공용 하나(photo-zoom-gesture.js)를 [사진] 메뉴 보기와 글 읽기 크게 보기가 함께 쓴다', () => {
-  const zoom = read('app/photo-zoom-gesture.js'), strip = read('app/photo-strip.js'), view = read('app/photo-view.js'), body = read('app/note-body.js');
+  const zoom = read('app/photo-zoom-gesture.js'), strip = read('app/photo-strip.js'), view = read('app/photo-view.js'), body = read('app/note-body-photos.js');
   assert.match(zoom, /export function attachPhotoZoom\(/);
   assert.match(strip, /attachPhotoZoom\(strip,/); assert.match(view, /attachPhotoZoom\(stage,/);
   for (const src of [strip, view]) assert.doesNotMatch(src, /\bpinchTo\(|\bzoomToggle\(|addEventListener\('wheel'/, '두 번째 확대 구현을 두지 않는다');
