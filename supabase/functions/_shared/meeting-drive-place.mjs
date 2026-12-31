@@ -18,7 +18,7 @@
 //   (library-files/drive-import.mjs appMarked) 녹음 조각·아직 저장하지 않은 녹음이 자료실 자료로 끌려 들어가지 않는다. 표식 없는 옛 폴더는 찾을 때 한 번 붙인다(실패해도 그냥 씀).
 // - 다루는 값은 폴더 id·코드의 고정 이름뿐(파일 내용은 열지 않음).
 // DOM·Deno 없음(단위 시험 tests/security/meeting-drive-place.test.mjs). drive = (url, init) => Response(토큰은 부르는 쪽이 붙임), db = 아래 모양.
-import { ROOT_FOLDER_NAME } from './brand-folders.mjs';
+import { newFolderName } from './brand-folders.mjs';
 import { MIRROR_MARK } from './library-mirror.mjs';
 
 export const DRIVE_FILES = 'https://www.googleapis.com/drive/v3/files';
@@ -100,7 +100,7 @@ export async function meetingLibraryFolder(ctx, { verify = true, settings } = {}
   // 자료실을 아직 만든 적 없는 사용자: 저장한 맨 위 앱 폴더 아래에(library-files ensureLibrary와 같은 길), 없으면 맨 위 앱 폴더부터.
   let root = isDriveId(s.root_folder_id) ? s.root_folder_id : null;
   if (!root) {
-    root = await createFolder(ctx.drive, ROOT_FOLDER_NAME, null);
+    root = await createFolder(ctx.drive, newFolderName('root', ctx.full ? await ctx.full() : true), null); // full: 이 작업공간이 전체 기능인가(이슈 5561)
     await ctx.db.save({ root_folder_id: root });
     try { await ctx.gather?.(root); } catch { /* 모으기는 최선만 */ }
   }

@@ -134,10 +134,13 @@ for (const scheme of ['light', 'dark']) test(`음영 13가지 × 형광펜 8색 
       see(p, s + ' 작은 글');
       for (const memo of ['hl-memo-line', 'sm-memo']) see(add(memo), `${s} ${memo}`);
       for (const c of MARK_COLORS) for (const w of ['', 'ed-link', ...['red', 'orange', 'green', 'blue', 'purple', 'gray'].map(x => 'ed-c ed-c-' + x)]) see(add('hl-mark hl-pen hl-c-' + markToken(c), 'mark', add(w)), `${s} ${c} ${w}`);
+      // 요청 5559번: 밑줄은 바탕이 없으니 글자는 그 칸 글자색 그대로여야 읽힌다.
+      for (const u of ['hl-mark hl-ul', 'hl-mark hl-ul sm-ul']) see(add(u + ' hl-c-yellow', 'mark'), `${s} ${u}`);
+      for (const c of MARK_COLORS) { const e = add('hl-mark hl-ul hl-c-' + markToken(c), 'mark'), line = getComputedStyle(e).textDecorationColor, [x, y] = [lum(line), lum(getComputedStyle(e.closest('td')).backgroundColor)].sort((p, q) => q - p), r = (x + 0.05) / (y + 0.05); if (r < 2.5) out.push(`${s} 선 ${c} ${r.toFixed(2)}`); }
     }
     read.remove();
     return { out, n };
   }, { shades: CELL_SHADES });
-  expect(low.n).toBe(13 * (3 + 8 * 8));
+  expect(low.n).toBe(13 * (3 + 8 * 8 + 2));
   expect(low.out).toEqual([]);
 });

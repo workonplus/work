@@ -6,6 +6,7 @@
 //  ③ 색 점을 누르면 그 색으로 바로 칠해지고 서버 줄(mark_kind highlight·mark_color) 하나.
 //  ④ 새로 불러와 다시 열어도 같은 색.
 //  ⑤ 칠한 곳을 누르면 색 바꾸기(서버 mark_color만 고침)·[삭제](서버 줄 지움).
+//  ⑥ 진짜 밑줄도 모든 화면에서 같은 길(요청 5559번).
 // 새 글 보기 화면이 이 막대를 쓰면 SCREENS에 한 줄 더한다. 글·이름은 모두 예시, 서버는 흉내(owner RLS REST).
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
@@ -190,6 +191,17 @@ for (const [screen, open] of SCREENS) {
       await menu.getByRole('button', { name: '삭제', exact: true }).click();
       await expect.poll(() => s.deletes).toBe(1);
       await expect(zone.locator('mark.hl-mark.hl-pen')).toHaveCount(0);
+
+      // ⑥ 진짜 밑줄(요청 5559번): 막대 맨 앞 단추로 바꿔 긋고, 새로 불러와도 그대로 선이다.
+      expect(await pick(page, sc.zone, sc.text)).toBe(true);
+      await bar(page).getByRole('button', { name: '밑줄로 바꾸기' }).click();
+      await bar(page).getByRole('button', { name: '밑줄 초록' }).click();
+      await expect(zone.locator('mark.hl-mark.hl-ul')).toHaveText(sc.text);
+      expect(s.posts.at(-1)).toMatchObject({ source_type: sc.type, mark_kind: 'highlight', mark_color: 'green', mark_style: 'underline', quote: sc.text });
+      await page.reload();
+      await expect(page.locator('#appView')).toBeVisible();
+      await sc.reopen();
+      await expect(zone.locator('mark.hl-mark.hl-ul')).toHaveCSS('text-decoration-line', 'underline');
       expect(errors).toEqual([]);
     });
   }

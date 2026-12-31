@@ -8,9 +8,13 @@ const SB = Deno.env.get('SUPABASE_URL')!;
 const SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 // 사용자 확인(/auth/v1/user)에는 공개 키를 쓴다(auth-handoff와 같은 원칙).
 const ANON = Deno.env.get('SUPABASE_ANON_KEY') || '';
-// 구글 연결 뒤 돌아갈 화면은 이 주소 하나로 고정한다. 화면·state가 보낸 값으로 다른 주소를 고르지 않는다.
+// 구글 연결 뒤 돌아갈 화면은 아래 두 주소로 고정한다. 화면·state가 보낸 값을 주소로 쓰지 않는다.
 // BRAND-복둥닷컴 ③: 앱의 새 주소. 옛 폰 앱(workonplus.com)에서 시작한 연결도 이 주소의 화면이 kptuwork://auth로 앱에 돌려준다(app/native-auth-bridge.js).
 const APP_URL = 'https://bokdoong.com/work/app/';
+// 이슈 5561: workonplus.com 화면에서 시작한 연결은 그 화면으로 돌아간다. 고를 수 있는 것은 이 두 주소뿐이고(글자 그대로), 어느 쪽인지는
+// 시작할 때 서버가 Origin(정확히 이 값)을 보고 state에 적은 'won' 칸으로만 정한다.
+const WORKON_ORIGIN = 'https://workonplus.com';
+const WORKON_APP_URL = `${WORKON_ORIGIN}/work/app/`;
 const CALLBACK_URL = `${SB}/functions/v1/public-policy-drive/callback`;
 // 연결의 마무리 표: 돌아오기(callback)가 봉인해 화면에 넘기고, 로그인한 화면이 finish로 되돌려 준다. 5분·한 번(state 줄이 지워지면 끝).
 const TICKET_LABEL = 'kptu-google-connect-v1:';
@@ -170,7 +174,7 @@ async function startDriveAuth(req: Request, platform: unknown) {
   const cfg = await getOAuthConfig();
   const plan = driveStartPlan({ isOperator: await hasOperatorFeature(workspaceId, OPERATOR_FEATURE), env: (k: string) => Deno.env.get(k) });
   // 폰 앱에서 시작했으면 'android' 칸(캘린더·할 일과 같은 뜻: 끝난 뒤 앱으로 돌아간다). 그 밖의 값은 보지 않는다.
-  const raw = 'drive.' + (plan.kind === 'full' ? 'full.' : '') + (platform === 'android' ? 'android.' : '') + crypto.randomUUID() + crypto.randomUUID();
+  const raw = 'drive.' + (plan.kind === 'full' ? 'full.' : '') + (platform === 'android' ? 'android.' : '') + (req.headers.get('Origin') === WORKON_ORIGIN ? 'won.' : '') + crypto.randomUUID() + crypto.randomUUID();
   const stateHash = await sha256(raw);
   await servicePost('app_google_oauth_states', {
     state_hash: stateHash,
@@ -197,7 +201,7 @@ type Ticket = { v: 1; sh: string; c: string; k: Kind; f: 'review' | 'full'; e: n
 // 폰 앱이 넘겨받는 칸은 google·reason 둘뿐이라, android면 드라이브도 google 칸으로 보내고 이유 앞에 'drive.'을 붙인다.
 function appRedirect(state: string | null, reason: string, ticket = '') {
   const drive = oauthKind(state) === 'drive', android = !!state?.split('.').includes('android');
-  const u = new URL(APP_URL);
+  const u = new URL(state?.split('.').includes('won') ? WORKON_APP_URL : APP_URL);
   u.searchParams.set('view', drive ? 'library' : 'calendar');
   u.searchParams.set(drive && !android ? 'drive' : 'google', 'error');
   u.searchParams.set('reason', (drive && android ? 'drive.' : '') + reason);

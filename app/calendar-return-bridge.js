@@ -17,10 +17,11 @@ if((isCalendarReturn||ticket)&&nativeAndroid&&!isKptuApp){
   else if(reason)q.set('reason',reason);
   const target='kptuwork://auth?'+q.toString();
   const ok=googleResult==='connected';
+  const app=location.hostname==='workonplus.com'?'WORK ON+':'복둥닷컴'; // 앱 이름(brand/faces.mjs와 같은 글자)
   const service=drive?'Google Drive':'Google Calendar';
   const title=ticket?'구글 연결을 마무리할게요.':ok?service+' 연결이 완료됐어요.':service+' 연결을 완료하지 못했어요.';
-  const line=ticket?'복둥닷컴 앱으로 돌아가 연결을 마무리합니다.':ok?'복둥닷컴 앱으로 돌아갑니다.':'앱으로 돌아가 연결 상태를 확인합니다.';
-  document.documentElement.innerHTML=`<head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="font-family:system-ui,sans-serif;padding:28px;line-height:1.6"><h2>${title}</h2><p>${line}</p><p><a id="openKptuApp" style="display:inline-block;padding:12px 16px;border-radius:10px;background:#17324d;color:#fff;text-decoration:none;font-weight:700">복둥닷컴 앱 열기</a></p></body>`;
+  const line=ticket?app+' 앱으로 돌아가 연결을 마무리합니다.':ok?app+' 앱으로 돌아갑니다.':'앱으로 돌아가 연결 상태를 확인합니다.';
+  document.documentElement.innerHTML=`<head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="font-family:system-ui,sans-serif;padding:28px;line-height:1.6"><h2>${title}</h2><p>${line}</p><p><a id="openKptuApp" style="display:inline-block;padding:12px 16px;border-radius:10px;background:#17324d;color:#fff;text-decoration:none;font-weight:700">${app} 앱 열기</a></p></body>`;
   const link=document.querySelector('#openKptuApp');
   if(link)link.href=target;
   setTimeout(()=>{location.href=target},150);

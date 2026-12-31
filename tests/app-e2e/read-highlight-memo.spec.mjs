@@ -202,7 +202,7 @@ test.describe('폰 412 손가락', () => {
     test.setTimeout(120000);
     const { errors, s } = await start(page, 412);
     await touchPick(page, QUOTE);
-    // 한 줄 = 여덟 색 + [메모] + ⋯. 옛 [밑줄 저장]·✕·'선택한 글' 글자는 없다.
+    // 한 줄 = 모양 단추(형광펜 ↔ 밑줄) + 여덟 색 + [메모] + ⋯. 옛 [밑줄 저장]·✕·'선택한 글' 글자는 없다.
     await expect(bar(page).locator('.ui-swatch')).toHaveCount(8);
     await expect(bar(page).getByRole('button', { name: '댓글', exact: true })).toBeVisible();
     await expect(bar(page).getByRole('button', { name: '선택한 글 메뉴' })).toBeVisible();
@@ -210,7 +210,7 @@ test.describe('폰 412 손가락', () => {
     await expect(bar(page).getByRole('button', { name: '선택 끝내기' })).toHaveCount(0);
     await expect(bar(page)).not.toContainText('선택한 글');
     const line = await oneLine(page);
-    expect(line.count).toBe(10);
+    expect(line.count).toBe(11); // 모양 단추(요청 5559번) + 여덟 색 + [댓글] + ⋯
     expect(line.spread).toBeLessThanOrEqual(2);
     expect(line.width).toBeLessThanOrEqual(380);
     expect(line.height).toBeLessThanOrEqual(44);
@@ -416,7 +416,7 @@ test.describe('폰 412 손가락', () => {
     const menu = page.locator('#hlMarkMenu');
     await mark.first().tap();
     await expect(menu).toBeVisible();
-    await expect(menu.locator('button.row-act')).toHaveText(['댓글 달기', '노트로 이어 쓰기', '연결하기', '복사', '삭제']);
+    await expect(menu.locator('button.row-act')).toHaveText(['밑줄로 바꾸기', '댓글 달기', '노트로 이어 쓰기', '연결하기', '복사', '삭제']);
     if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/hl-pen-menu-412.png` });
     await menu.getByRole('button', { name: '댓글 달기' }).tap();
     const field = page.locator('#kptuAskField');
@@ -429,7 +429,7 @@ test.describe('폰 412 손가락', () => {
     await expect(prose(page).locator('p').first().locator('.hl-memo-line')).toHaveAttribute('data-memo', '칠에 단 메모');
     // 메모가 있으면 같은 자리 메뉴는 [메모 수정] — 그 메모를 고친다.
     await mark.first().tap();
-    await expect(menu.locator('button.row-act')).toHaveText(['댓글 수정', '노트로 이어 쓰기', '연결하기', '복사', '삭제']);
+    await expect(menu.locator('button.row-act')).toHaveText(['밑줄로 바꾸기', '댓글 수정', '노트로 이어 쓰기', '연결하기', '복사', '삭제']);
     await menu.getByRole('button', { name: '댓글 수정' }).tap();
     await expect(field).toHaveValue('칠에 단 메모');
     await field.fill('칠 메모 고침');
@@ -465,7 +465,7 @@ test('PC 1280: 같은 한 줄, ⋯ 안 복사·공유·노트로, Esc는 목록 
   });
   await expect(bar(page)).toBeVisible();
   const line = await oneLine(page);
-  expect(line.count).toBe(10);
+  expect(line.count).toBe(11); // 모양 단추(요청 5559번) + 여덟 색 + [댓글] + ⋯
   expect(line.spread).toBeLessThanOrEqual(2);
   await expectSketchShape(page);
   if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/hl-bar-1280.png` });

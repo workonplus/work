@@ -5,10 +5,15 @@
 (() => {
   const query = new URLSearchParams(location.search), out = new URLSearchParams();
   const code = query.get('code');
-  let state = query.get('state'), view = 'diary';
+  let state = query.get('state'), view = 'diary', app = './';
   const tail = state ? /^([^~]+)~([a-z]{1,20})$/.exec(state) : null;
-  if (tail) { state = tail[1]; if (tail[2] === 'photos') view = 'photos'; }
+  if (tail) {
+    state = tail[1];
+    // 이슈 5561: workonplus.com에서 시작한 연결('~won…')은 그 주소의 앱으로(정해진 주소 하나, 주소에서 받은 값을 쓰지 않음). 로그인은 그쪽에 있다.
+    if (tail[2].slice(0, 3) === 'won') app = 'https://workonplus.com/work/app/';
+    if (tail[2].replace(/^won/, '') === 'photos') view = 'photos';
+  }
   if (code && state) { out.set('onedrive_code', code); out.set('onedrive_state', state); }
   else out.set('onedrive_error', /^[a-z_]{1,40}$/.test(query.get('error') || '') ? query.get('error') : 'unknown');
-  location.replace('./?view=' + view + '#' + out.toString());
+  location.replace(app + '?view=' + view + '#' + out.toString());
 })();

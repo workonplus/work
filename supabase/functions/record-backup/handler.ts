@@ -9,6 +9,7 @@
 // - 드라이브는 그 작업공간의 연결만 쓴다(workspaceDriveToken). 다른 작업공간 연결·id=1 열쇠는 읽지 않는다.
 // 무엇을 읽나: 기록 표는 사용자 토큰 + anon 키로만 읽는다(기존 owner RLS 그대로, 서비스 역할로 기록을 읽지 않음). 표·조건은 model.mjs 목록뿐.
 // 입구: GET  ?action=status → {connected, last_at, last_count, kinds:[{key,label,note,count}]} (개수만)
+//       GET  ?action=tables → {date, kinds:[{key,label,tables:[{name,label,path,drop?}]}]} (이슈 #5561 [파일로 받기]: 화면이 본인 로그인으로 직접 읽을 표 목록. 기록 내용·개수 없음, 드라이브를 보지 않음)
 //       POST ?action=run   몸통 {kinds:[...]} → {date, count, folder_url, root_url, root_name}(status에는 folder_name: 맨 위 폴더 실제 이름)
 // 종류 목록(요청 #3648 B2): 텔레그램·통화처럼 운영자 기능 종류는 서버 허용 표(로그인 토큰으로 부른 app_my_features)에 그 기능이 있을 때만
 // status에 싣고 run에서 받는다(없으면 BAD_KINDS). 기능을 못 읽으면 기능 종류는 빼고 나머지는 그대로. 각 종류의 default(false면 기본 꺼짐)를 화면에 알린다.
@@ -16,12 +17,12 @@
 // 휴지통으로 보내는 것은 앱이 만든 것만: 날짜 폴더는 표식(kptu_backup=day)·내 소유로 찾고, 그 안에 사람이 넣은 파일이 있으면 폴더는 두고 앱이 만든 파일(kptu_backup=file)만 보낸다.
 // 로그·응답: 코드와 숫자만. 기록 내용·제목·파일 ID를 로그에 싣지 않는다.
 import { isDelegatedToken } from "../_shared/delegated-token-guard.mjs";
-import { FOLDER_NAMES, appNameFor, folderNameFor, keepOldFromMyFeatures, knownFolderNames } from "../_shared/brand-folders.mjs";
+import { appNameFor, knownFolderNames, newFolderName } from "../_shared/brand-folders.mjs";
 // S69-22: 백업 맨 위 폴더는 내 드라이브 맨 위 또는 맨 위 앱 폴더 바로 아래 어디에 있어도 같은 폴더.
 // DRVFIX(12/15): 맨 위 폴더는 저장한 id(app_drive_settings.backup_folder_id)로 찾는다. 없으면 표식(어느 창구든)·같은 이름 하나를 채택해 저장,
 // 못 찾거나 둘이면 새로 만들지 않고 실패(화면이 알림 줄). 처음 쓰는 사람만 새로 만든다. 백업 실행은 작업공간마다 한 번에 하나(DB 잠금).
 import { AppFolderError, anyMarkClause, createParentFor, isDriveId, markBody, mergedProps, renameIfOld, resolveAppFolder, topParents } from "../_shared/app-folders.mjs";
-import { DOC_BYTES, KEEP_WEEKS, ROWS_PER_TABLE, autoResting, availableCategories, cleanRow, foldersToTrash, kstDate, trashPlan, parseKinds, readableHtml, tableQuery, toCsv } from "./model.mjs";
+import { DOC_BYTES, KEEP_WEEKS, ROWS_PER_TABLE, autoResting, availableCategories, cleanRow, foldersToTrash, kstDate, tablePlan, trashPlan, parseKinds, readableHtml, tableQuery, toCsv } from "./model.mjs";
 
 // 파일을 하나씩 올리면 42개에 93초가 걸렸다(2026-12-16). 표가 늘어 서버 시간 한도(150초)를 넘지 않게 몇 개씩 함께 한다. 결과 차례는 받은 차례.
 const LANES = 4;
@@ -196,7 +197,7 @@ export function createRecordBackupHandler(deps: BackupDeps) {
     return deps.folderStore;
   }
   // create=false(상태 보기): 찾기만(잠금·저장·만들기 없음). create=true(백업): 저장 id → 채택·저장 → 처음 쓰는 사람만 만들기.
-  async function rootFolder(t: string, workspaceId: string, create: boolean, keepOld: boolean | null = null): Promise<Row | null> {
+  async function rootFolder(t: string, workspaceId: string, create: boolean, full: boolean | null = null): Promise<Row | null> {
     const folderStore = store();
     const appRoot = await appRootOf(workspaceId);
     try {
@@ -204,7 +205,7 @@ export function createRecordBackupHandler(deps: BackupDeps) {
         drive: driveWith(t), store: folderStore, workspaceId, kind: "record_backup",
         marks: [{ key: "kptu_backup", value: "root" }], names: [...knownFolderNames("record_backup")], parents: topParents(appRoot),
         readOnly: !create,
-        create: create ? async () => ({ name: folderNameFor("record_backup", keepOld), parent: createParentFor(appRoot), props: { kptu_backup: "root" } }) : null,
+        create: create ? async () => ({ name: newFolderName("record_backup", full), parent: createParentFor(appRoot), props: { kptu_backup: "root" } }) : null,
       });
       return r ? { ...r.folder, appProperties: mergedProps(r.folder) } as Row : null;
     } catch (e) {
@@ -282,6 +283,14 @@ export function createRecordBackupHandler(deps: BackupDeps) {
     return json({ ok: true, connected: !!t, last_at, tried_at, last_count, folder_url, folder_name, folder_error, keep_weeks: KEEP_WEEKS, kinds });
   }
 
+  // 이슈 #5561: 구글 드라이브 없이 받는 길. 기록은 화면이 같은 로그인으로 읽는다(owner RLS 그대로) — 여기서는 이 작업공간이 받을 수 있는 종류와 읽는 조건만 준다.
+  async function tables(req: Request) {
+    const w = await who(req);
+    const kinds = (availableCategories(await myFeatures(w.auth)) as Category[])
+      .map((c) => ({ key: c.key, label: c.label, tables: c.tables.map((t) => tablePlan(t, w)) }));
+    return json({ ok: true, date: kstDate(now()), kinds });
+  }
+
   async function run(req: Request) {
     const w = await who(req);
     const raw = await req.text().catch(() => "");
@@ -307,15 +316,16 @@ export function createRecordBackupHandler(deps: BackupDeps) {
   async function runLocked(w: { userId: string; workspaceId: string; auth: string }, t: string, allowed: Category[], kinds: string[], features: string[] | null, auto: boolean) {
     const at = now(), date = kstDate(at);
     // S68-21: 이번 실행에서 한 번만 확인한다 — 새로 만드는 맨 위 폴더 이름과 새로 만드는 읽기용 문서 첫 줄의 앱 이름이 같은 답을 쓴다.
-    const keepOld = keepOldFromMyFeatures(features), appName = appNameFor(keepOld);
-    const root = await rootFolder(t, w.workspaceId, true, keepOld) as Row;
+    // 이슈 5561: 전체 기능(full_app)이 없는 작업공간이면 'WORK ON+ …'. 기능을 못 읽었으면(null) 이미 있는 폴더 이름은 바꾸지 않는다.
+    const full = features ? features.includes("full_app") : null, appName = appNameFor(full);
+    const root = await rootFolder(t, w.workspaceId, true, full) as Row;
     await assertPrivate(t, String(root.id));
     // S69-42: 맨 위 백업 폴더가 옛 이름('노조+ 백업')이면 쓸 때 새 이름으로(같은 자리에 새 이름 폴더가 있으면 그대로). 이름만 — id·안 파일은 그대로, 실패해도 백업은 한다.
     const renamed = await renameIfOld({
       drive: driveWith(t),
-      kind: "record_backup", file: { id: String(root.id), name: root.name, parents: root.parents },
+      kind: "record_backup", file: { id: String(root.id), name: root.name, parents: root.parents }, full,
     });
-    if (renamed === "renamed") root.name = FOLDER_NAMES.record_backup.now;
+    if (renamed === "renamed") root.name = newFolderName("record_backup", full);
     // 요청 4954: 드라이브 쪽 문제(폴더 없음·둘·공유 켜짐)는 위에서 먼저 걸러, 기록을 다 읽은 뒤에야 실패하는 일이 없게 한다.
     // 자동 백업은 앞선 시도가 실패로 끝났으면 AUTO_RETRY_DAYS 동안 기록을 읽지 않고 그만둔다(전에는 앱을 켤 때마다 전부 다시 읽었다).
     const props = (root.appProperties || {}) as Record<string, string>;
@@ -358,6 +368,7 @@ export function createRecordBackupHandler(deps: BackupDeps) {
     try {
       // 상태는 읽기만(GET), 백업은 POST. 다른 짝은 405.
       if (action === "status") { if (req.method !== "GET") throw new Fail(405, "METHOD_NOT_ALLOWED"); return await status(req); }
+      if (action === "tables") { if (req.method !== "GET") throw new Fail(405, "METHOD_NOT_ALLOWED"); return await tables(req); }
       if (action === "run") { if (req.method !== "POST") throw new Fail(405, "METHOD_NOT_ALLOWED"); return await run(req); }
       throw new Fail(400, "UNKNOWN_ACTION");
     } catch (e) {

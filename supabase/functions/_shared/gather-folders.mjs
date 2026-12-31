@@ -14,7 +14,7 @@
 //   합치지 않고 두고 rename_dup으로 센다(세기 dry_run도 같은 확인을 해서 '바꿀 것'에 넣지 않는다).
 // DOM·네트워크 없음: 드라이브 호출(drive)은 부르는 쪽이 넣는다(단위 시험 tests/app-folders.test.mjs).
 import { gatherKindOf, gatherQuery, isDriveId, markFor, privateOwnedFolder, renameIfOld, renameQuery, renameTarget } from './app-folders.mjs';
-import { ROOT_FOLDER_NAME, rootRenameTo } from './brand-folders.mjs';
+import { rootRenameTo } from './brand-folders.mjs';
 
 export const GATHER_MAX_MOVES = 10;
 export const RENAME_MAX = 10;
@@ -74,8 +74,11 @@ export async function checkAppRoot(drive, rootId) {
 
 const countKinds = list => list.reduce((a, x) => (a[x.kind] = (a[x.kind] || 0) + 1, a), {});
 
-/** 이름 맞추기 후보(맨 위 또는 맨 위 앱 폴더 바로 아래, 내 폴더, 표식·옛 이름). 답: [{id, kind, name(새 이름), mark}]. */
-export async function renameCandidates(drive, rootId) {
+/** 이름 맞추기 후보(맨 위 또는 맨 위 앱 폴더 바로 아래, 내 폴더, 표식·옛 이름). 답: [{id, kind, name(새 이름), mark}].
+ * @param {any} drive
+ * @param {any} rootId
+ * @param {boolean | null} [full] */
+export async function renameCandidates(drive, rootId, full = true) {
   const found = [];
   const pages = new Set();
   let pageToken = '';
@@ -87,7 +90,7 @@ export async function renameCandidates(drive, rootId) {
     if (!d || !Array.isArray(d.files) || d.incompleteSearch === true) throw new GatherError(502, 'drive_list_failed');
     for (const f of d.files) {
       if (!isDriveId(f?.id) || f.id === rootId || f.ownedByMe !== true) continue;
-      const t = renameTarget(f);
+      const t = renameTarget(f, full);
       if (t && !found.some(x => x.id === f.id)) found.push({ id: f.id, ...t, from: f.name, parents: Array.isArray(f.parents) ? f.parents : null });
     }
     pageToken = typeof d.nextPageToken === 'string' ? d.nextPageToken : '';
@@ -98,13 +101,14 @@ export async function renameCandidates(drive, rootId) {
 }
 
 /** 이름 맞추기 한 차례(맨 위 앱 폴더 먼저, 그다음 후보 RENAME_MAX개). dryRun이면 세기만. 답: {renamed, failed, dup, left, rootName}. */
-async function renameRound(drive, root, dryRun) {
+async function renameRound(drive, root, dryRun, full) {
   const out = { renamed: 0, failed: 0, dup: 0, left: 0, rootName: root.name };
   const add = (r, onRenamed) => { if (r === 'renamed') { out.renamed++; onRenamed?.(); } else if (r === 'dup') out.dup++; else if (r === 'failed') out.failed++; };
-  if (rootRenameTo(root.name)) add(await renameIfOld({ drive, kind: 'root', file: { id: root.id, name: root.name }, dryRun }), () => { if (!dryRun) out.rootName = ROOT_FOLDER_NAME; });
-  const renames = await renameCandidates(drive, root.id);
+  const rootTo = rootRenameTo(root.name, full);
+  if (rootTo) add(await renameIfOld({ drive, kind: 'root', file: { id: root.id, name: root.name }, dryRun, full }), () => { if (!dryRun) out.rootName = rootTo; });
+  const renames = await renameCandidates(drive, root.id, full);
   const batch = dryRun ? renames : renames.slice(0, RENAME_MAX);
-  for (const c of batch) add(await renameIfOld({ drive, kind: c.kind, file: { id: c.id, name: c.from, parents: c.parents }, mark: c.mark, dryRun }));
+  for (const c of batch) add(await renameIfOld({ drive, kind: c.kind, file: { id: c.id, name: c.from, parents: c.parents }, mark: c.mark, dryRun, full }));
   out.left = renames.length - batch.length;
   return out;
 }
@@ -113,14 +117,15 @@ async function renameRound(drive, root, dryRun) {
  * rootId: app_drive_settings.root_folder_id(서버가 읽은 값, 없으면 부르는 쪽이 먼저 만들어 넘김). dryRun: 세기만.
  * 답: {root_name, root_url, count, kinds, rename, rename_dup} (dry_run) 또는 {root_name, root_url, moved, failed, left, kinds, renamed, rename_failed, rename_left, rename_dup}.
  * 순서: 옮기기 → 이름 맞추기(맨 위 앱 폴더 먼저). 옮기기가 남았으면(left > 0) 이름 맞추기는 다음 부름에서 한다.
+ * @param {{ drive: any, rootId: any, dryRun?: boolean, full?: boolean | null }} args
  */
-export async function gatherFolders({ drive, rootId, dryRun = false }) {
+export async function gatherFolders({ drive, rootId, dryRun = false, full = true }) {
   const root = await checkAppRoot(drive, rootId);
   const list = await gatherCandidates(drive, rootId);
   const root_url = `https://drive.google.com/drive/folders/${rootId}`;
   if (dryRun) {
     // 세기는 바꿀 수 있는 것만(같은 이름이 이미 있는 것·드라이브 확인 실패는 '바꿀 것'에서 뺀다 — 실패는 누를 때 다시 본다).
-    const r = await renameRound(drive, root, true);
+    const r = await renameRound(drive, root, true, full);
     return { root_name: root.name, root_url, count: list.length, kinds: countKinds(list), rename: r.renamed, rename_dup: r.dup };
   }
   const now = list.slice(0, GATHER_MAX_MOVES);
@@ -139,7 +144,7 @@ export async function gatherFolders({ drive, rootId, dryRun = false }) {
   const left = list.length - now.length;
   let renamed = 0, rename_failed = 0, rename_left = 0, rename_dup = 0, root_name = root.name;
   if (!left) {
-    const r = await renameRound(drive, root, false);
+    const r = await renameRound(drive, root, false, full);
     ({ renamed, failed: rename_failed, left: rename_left, dup: rename_dup } = r);
     root_name = r.rootName;
   }
@@ -151,13 +156,14 @@ export const NEW_ROOT_ROUNDS = 3; // 처음 만들 때 한 번에 이어서 부�
 /**
  * S70-29: 맨 위 앱 폴더를 방금 만들었을 때 서버가 저절로 한 번 모은다(옮기기 → 옛 이름 맞추기). 절대 throw하지 않는다.
  * drive: (url, init) => Response(토큰을 붙여 부르는 쪽이 만든다). 답: {moved, failed, renamed} 또는 null(맨 위 폴더 확인 실패 등).
+ * @param {{ drive: any, rootId: any, rounds?: number, full?: boolean | null }} args
  */
-export async function gatherIntoNewRoot({ drive, rootId, rounds = NEW_ROOT_ROUNDS }) {
+export async function gatherIntoNewRoot({ drive, rootId, rounds = NEW_ROOT_ROUNDS, full = true }) {
   if (!isDriveId(rootId) || typeof drive !== 'function') return null;
   const sum = { moved: 0, failed: 0, renamed: 0 };
   try {
     for (let i = 0; i < rounds; i++) {
-      const r = await gatherFolders({ drive, rootId });
+      const r = await gatherFolders({ drive, rootId, full });
       sum.moved += r.moved; sum.failed += r.failed; sum.renamed += r.renamed;
       if ((!r.left && !r.rename_left) || (!r.moved && !r.renamed)) break;
     }

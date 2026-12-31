@@ -94,6 +94,6 @@ test('share addresses all reach the share page file (the link value never goes t
   for (const host of ['bokdoong.com', 'nojoplus.com', 'workonplus.com']) {
     const short = await fetchPath(`https://${host}/s/meeting-notes-abcdefgh`);
     assert.equal(short.response.status, 302, host);
-    assert.equal(short.response.headers.get('Location'), `https://share.bokdoong.com/work/share/?s=meeting-notes-abcdefgh`, host);
+    assert.equal(short.response.headers.get('Location'), `https://${host === 'workonplus.com' ? 'share.workonplus.com' : 'share.bokdoong.com'}/work/share/?s=meeting-notes-abcdefgh`, host);
   }
 });

@@ -1,5 +1,5 @@
 // APP-올인원다이어리 단계 2·3: 이 배포물의 얼굴. 화면 글자의 노조 색 단어는 word()를 거쳐 나온다.
-// 얼굴은 빌드가 face.mjs 한 줄로 정한다(scripts/brand-face.mjs). 주소·기기 저장소·사용자 조작으로 바꾸는 길은 두지 않는다.
+// 얼굴은 빌드가 face.mjs 한 줄로 정한다(scripts/brand-face.mjs). 기기 저장소·사용자 조작으로 바꾸는 길은 두지 않는다. 이름·아이콘만 workonplus.com에서 WORK ON+다(faces.mjs onHost, 이슈 5561).
 // APP-기록+이름바꾸기(S67-44): 얼굴 기본값 위에 '내가 고친 이름'(서버 내 프로필, custom-words.mjs)을 얹는다.
 // S67-62: 그 사이에 사람별 '바탕 낱말 묶음'(서버 운영자 허용 표, custom-words-model.mjs WORD_BASE_FEATURES)이 끼일 수 있다.
 //   고칠 수 있는 칸·뜻은 custom-words-model.mjs 한 곳. FACE는 얼굴 그대로(기본 이름), word()만 고친 이름을 쓴다.
@@ -9,11 +9,11 @@
 //   word('조직 관리', 'title')   같은 글자를 자리마다 다르게(표의 '조직 관리#title')
 //   word`${name} 담당조직`        사용자 글이 섞일 때: 고정 조각만 바꾸고 ${값}은 그대로 둔다
 import {FACE_ID} from './face.mjs';
-import {faceOf, withJosa, wordIn} from './faces.mjs';
+import {faceOf, onHost, withJosa, wordIn} from './faces.mjs';
 import {CUSTOM_WORDS, WORD_BASE} from './custom-words.mjs';
 import {applyCustomWords, withWordBase} from './custom-words-model.mjs';
 
-export const FACE = faceOf(FACE_ID);
+export const FACE = onHost(faceOf(FACE_ID), globalThis.location?.hostname);
 export const APP_NAME = FACE.name;
 /** 앱 이름 + 받침에 맞춘 조사: appName('은') */
 export const appName = (josa = '') => withJosa(APP_NAME, josa);

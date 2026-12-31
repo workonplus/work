@@ -145,7 +145,9 @@ test('얼굴은 빌드만 정한다: 주소·전역 값·네트워크로 바꾸�
   for (const file of ['app/brand/brand.mjs', 'app/brand/faces.mjs', 'app/brand/face.mjs']) {
     const source = read(file).replace(/^\s*\/\/.*$/gm, '');
     // 기기 저장소는 browser-storage-audit.yml이 app/ 전체에서 막는다. 여기서는 주소·화면·전역 값·네트워크로 얼굴을 고르는 길이 없는지 본다.
-    assert.doesNotMatch(source, /location|URLSearchParams|document|window|globalThis|navigator|fetch\(/, file);
+    // 이슈 5561: 하나뿐인 예외 — 연 주소의 호스트 이름(brand.mjs 한 줄)으로 이름·아이콘만 고른다(faces.mjs onHost).
+    const rest = file === 'app/brand/brand.mjs' ? source.replace('export const FACE = onHost(faceOf(FACE_ID), globalThis.location?.hostname);', '') : source;
+    assert.doesNotMatch(rest, /location|URLSearchParams|document|window|globalThis|navigator|fetch\(/, file);
   }
   assert.doesNotMatch(read('app/brand/brand.mjs').replace(/^\s*\/\/.*$/gm, ''), /\bexport\s+(?:let|var|function\s+set)/, '바꾸는 함수·바뀌는 값 없음');
 });
@@ -215,7 +217,7 @@ test('S68-02: 화면 글자가 word()를 거친다 — HWP 스타일 묶음 이�
   assert.doesNotMatch(styles, /'노조 양식 스타일'/);
   // S69-42: 앱 폴더 기본 이름은 누구나 새 이름(서버가 쓸 때 옛 이름을 바꿈) — word()를 거치지 않는 고정 글자.
   assert.match(read('app/hwp-drive.js'), /export const EDIT_BACKUP_FOLDER='복둥닷컴 편집 백업';/);
-  assert.match(read('app/record-backup.js'), /export const DEFAULT_FOLDER = '복둥닷컴 백업';/);
+  assert.match(read('app/record-backup.js'), /export const DEFAULT_FOLDER = `\$\{APP_NAME\} 백업`;/);
   for (const file of ['app/pc-files-model.mjs', 'app/files.js', 'app/guide-content.mjs', 'app/app-download.mjs']) {
     const src = read(file);
     assert.doesNotMatch(src, /도우미을|도우미이 /, `${file}: 조사`);

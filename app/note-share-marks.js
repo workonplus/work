@@ -5,7 +5,7 @@
 // 기기에 아무것도 저장하지 않는다. 로그에 고른 글·댓글을 남기지 않는다.
 import {loadHighlights, sourceMarks} from './text-highlights.js';
 import {loadMemos, memosNow} from './memo-store.js';
-import {isHighlight, markColor, DEFAULT_COLOR} from './text-highlights-model.mjs';
+import {isHighlight, isUnderline, markColor, DEFAULT_COLOR} from './text-highlights-model.mjs';
 import {SHARE_COMMENTS_TITLE} from './share-marks.mjs';
 
 // 창을 열기 전에 두 목록을 받아 둔다(창이 열릴 때 이미 최종 모양 — 칸이 늦게 켜지며 바뀌지 않게). 못 읽으면 '없음'으로 본다.
@@ -17,7 +17,7 @@ export const noteMarkCounts = id => ({highlights: pensOf(id).length, comments: m
 // 그릴 값(받는 화면이 서버에서 받는 것과 같은 모양). pick = {highlights, comments} 고른 것만.
 export function noteMarksFor(id, pick) {
   const out = {};
-  if (pick?.highlights) out.highlights = pensOf(id).map(h => ({q: h.quote, p: h.quote_prefix || '', s: h.quote_suffix || '', c: isHighlight(h) ? markColor(h.mark_color) : DEFAULT_COLOR}));
+  if (pick?.highlights) out.highlights = pensOf(id).map(h => ({q: h.quote, p: h.quote_prefix || '', s: h.quote_suffix || '', c: isHighlight(h) ? markColor(h.mark_color) : DEFAULT_COLOR, ...(isUnderline(h) ? {k: 'u'} : {})}));
   if (pick?.comments) out.comments = memosOf(id).map(m => (m.quote ? {body: m.body, q: m.quote} : {body: m.body}));
   return out;
 }

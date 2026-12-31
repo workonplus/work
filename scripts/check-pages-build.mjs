@@ -57,7 +57,7 @@ export async function checkBuild(files) {
   };
   try {
     resetManifestMemo();
-    // BRAND-복둥닷컴 ③: Web2 is served on bokdoong.com (workonplus.com and nojoplus.com show the moved notice).
+    // BRAND-복둥닷컴 ③: Web2 is served on bokdoong.com (workonplus.com serves the same files under the name WORK ON+; nojoplus.com shows the moved notice).
     for (const host of ['bokdoong.com']) {
       for (const [file, v] of urls) {
         const response = await router.fetch(new Request(`https://${host}/work/${file}?v=${v}`), {}, { waitUntil() {} });

@@ -24,6 +24,13 @@ const FOLDERS = new Map([
   ['app/files-trash.js', /'\.WORK ON\+ 휴지통'/],
   ['app/photos-model.mjs', /'\.WORK ON\+ 휴지통'/],
 ]);
+// 이슈 5561: 기존 이용자가 workonplus.com에서 보는 이름. 원본은 faces.mjs 한 줄이고, 불러오기를 쓸 수 없는 다리 두 파일과 그 주소의 아이콘 이름표만 같은 글자를 적는다.
+const WORKON = new Map([
+  ['app/brand/faces.mjs', /WORKON_NAME = 'WORK ON\+';/],
+  ['app/native-auth-bridge.js', /location\.hostname==='workonplus\.com'\?'WORK ON\+':'복둥닷컴'/],
+  ['app/calendar-return-bridge.js', /location\.hostname==='workonplus\.com'\?'WORK ON\+':'복둥닷컴'/],
+  ['app/icons/workon/app-icon.svg', /aria-label="WORK ON\+"/],
+]);
 // 요청 #5424: 폴더의 지금 이름('복둥닷컴 …')을 폴더 이름 값으로 적는 파일(위 셋 + 기본 이름만 적는 둘).
 const FOLDER_FILES = new Set([...FOLDERS.keys(), 'app/hwp-drive.js', 'app/record-backup.js']);
 // 이름을 글자로 적는 자리(불러오기를 쓸 수 없는 곳).
@@ -40,8 +47,9 @@ test('이름은 faces.mjs 한 줄: 두 얼굴·APP_NAME이 같고, 조사는 받
 
 test('화면에 보이는 글자에 앞 이름이 남지 않는다(이미 있는 드라이브 폴더 이름만 예외)', () => {
   const files = [...tree('app', /\.(?:m?js|html|json|svg|css)$/), ...tree('blog', /\.(?:m?js|html)$/), ...tree('share', /\.(?:m?js|html)$/), 'favicon.svg', 'README.md'];
-  const old = hits(files, /WORK ?ON\b|워크온/).filter(h => !FOLDERS.get(h.file)?.test(h.text));
+  const old = hits(files, /WORK ?ON\b|워크온/).filter(h => !FOLDERS.get(h.file)?.test(h.text) && !WORKON.get(h.file)?.test(h.text));
   assert.deepEqual(old, []);
+  for (const [file, kept] of WORKON) assert.match(read(file), kept, file);
   for (const file of FOLDERS.keys()) assert.ok(hits([file], /WORK ON\+/).length, `${file}: 예외가 쓰이지 않으면 목록에서 뺀다`);
 });
 

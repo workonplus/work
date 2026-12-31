@@ -80,7 +80,9 @@ async function back(state, query = `code=synthetic-code&state=${state}`) {
   assert.equal(r.headers.get('referrer-policy'), 'no-referrer');
   assert.equal(r.headers.get('cache-control'), 'no-store');
   const u = new URL(r.headers.get('location'));
-  assert.equal(u.origin + u.pathname, 'https://bokdoong.com/work/app/');
+  // 이슈 5561: 돌아갈 주소는 둘 중 하나 — 서버가 만든 state에 'won' 칸이 있으면 workonplus.com, 그 밖은 모두 bokdoong.com.
+  const asked = new URLSearchParams(query).get('state') || '';
+  assert.equal(u.origin + u.pathname, asked.split('.').includes('won') ? 'https://workonplus.com/work/app/' : 'https://bokdoong.com/work/app/');
   return { u, ticket: new URLSearchParams(u.hash.slice(1)).get('gfin') };
 }
 async function finish(ticket, jwt = 'me-jwt', origin = 'https://workonplus.com') {
@@ -96,7 +98,7 @@ async function ticketFor(state, user = ME) { seed(state, user); const { ticket }
 
 test('돌아오기는 표만 넘긴다: 구글 호출·저장·state 지우기 없음, 값은 # 뒤 봉인 안에만', async () => {
   for (const [state, view, key, native] of [
-    ['calendar.won.s1', 'calendar', 'google', null], ['tasks.android.s2', 'calendar', 'google', 'android'],
+    ['calendar.won.s1', 'calendar', 'google', null], ['tasks.android.s2', 'calendar', 'google', 'android'], ['tasks.android.won.s6', 'calendar', 'google', 'android'], ['drive.won.s7', 'library', 'drive', null], ['drive.android.won.s8', 'library', 'google', 'android'],
     ['drive.s3', 'library', 'drive', null], ['drive.full.android.s4', 'library', 'google', 'android'], ['calendar.nojo.s5', 'calendar', 'google', null],
   ]) {
     reset(); seed(state);

@@ -86,7 +86,7 @@ function fakeServer({ oldDb = false } = {}) {
     if (!note) return { status: 404, body: '{"error":"not_found"}' };
     const flat = v => String(v || '').replace(/\s+/g, '');
     const marks = {};
-    if (pair.share_highlights) marks.highlights = s.highlights.slice().reverse().map(h => ({ q: flat(h.quote), p: flat(h.quote_prefix), s: flat(h.quote_suffix), c: h.mark_color }));
+    if (pair.share_highlights) marks.highlights = s.highlights.slice().reverse().map(h => ({ q: flat(h.quote), p: flat(h.quote_prefix), s: flat(h.quote_suffix), c: h.mark_color, ...(h.mark_style === 'underline' ? { k: 'u' } : {}) }));
     if (pair.share_comments) marks.comments = s.memos.map(m => (m.quote ? { body: m.body, q: flat(m.quote) } : { body: m.body }));
     return { status: 200, body: JSON.stringify({ ok: true, page: { title: note.title, blocks: [{ type: 'doc', doc: note.doc }] }, ...(Object.keys(marks).length ? { marks } : {}) }) };
   };
@@ -280,6 +280,55 @@ test('보내기: 고른 것만 HTML·PDF 파일과 글에 들어간다 — 고�
   await openPanel(page, N1);
   for (const k of ['highlights', 'comments']) await expect(pick(page, k)).not.toBeChecked();
   expect(server.patches).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+// 요청 5559번: 진짜 밑줄도 형광펜 칸 하나로 함께 나간다 — 링크를 받은 화면·HTML·PDF 모두 글자 아래 선, 같은 글자에 칠하기와 함께여도 둘 다.
+for (const width of [412, 1280]) test(`밑줄: 받은 화면과 보낸 파일에도 선으로, 칠하기와 겹쳐도 둘 다 (${width})`, async ({ page, context }) => {
+  const server = fakeServer();
+  const [green, pink] = server.highlights;
+  pink.mark_style = 'underline';
+  server.highlights.push({ ...green, id: H(3), mark_color: 'blue', mark_style: 'underline' });
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: ORIGIN });
+  const errors = await start(page, server, width);
+  await openPanel(page, N1);
+  await sec(page, 'link').locator('[data-ns-act="link-make"]').click();
+  await expect(linkWith(page, 'highlights')).toBeEnabled();
+  await linkWith(page, 'highlights').click();
+  await expect(linkWith(page, 'highlights')).toBeChecked();
+  await linkWith(page, 'comments').click();
+  await expect(linkWith(page, 'comments')).toBeChecked();
+  for (const dark of [false, true]) {
+    const { reader } = await openReader(context, server, { width, dark });
+    const lines = reader.locator('mark.sm-ul');
+    await expect(lines).toHaveText(['가상 결정 사항', '가상 후속 일정']);
+    await expect(reader.locator('mark.sm-pen')).toHaveText(['가상 결정 사항']);
+    await expect(reader.locator('mark.sm-pen mark.sm-ul')).toHaveCount(1);
+    const css = await lines.nth(1).evaluate(m => { const cs = getComputedStyle(m); return [cs.textDecorationLine, cs.backgroundColor]; });
+    expect(css).toEqual(['underline', 'rgba(0, 0, 0, 0)']);
+    expect(contrast(await paint(lines.nth(1), 'textDecorationColor'), await paint(reader.locator('body'), 'backgroundColor'))).toBeGreaterThan(2.5);
+    await expect(reader.locator('.ed-doc p .sm-memo')).toHaveClass(/hl-c-blue/); // 댓글 막대는 안쪽 표시(밑줄) 색
+    if (SHOTS) await reader.screenshot({ path: `${SHOTS}/share-underline-${width}${dark ? '-dark' : ''}.png` });
+    await reader.close();
+  }
+  const send = async kind => {
+    const [dl] = await Promise.all([page.waitForEvent('download'), sec(page, 'send').locator(`[data-ns-send="${kind}"]`).click()]);
+    return readFileSync(await dl.path());
+  };
+  await pick(page, 'highlights').click();
+  const html = String(await send('html'));
+  expect(html.match(/<mark[^>]*sm-ul/g)).toHaveLength(2);
+  expect(html).toMatch(/<mark[^>]*sm-ul[^>]*style="[^"]*text-decoration[^"]*underline/);
+  await openPanel(page, N1);
+  const plain = await send('pdf');
+  await openPanel(page, N1); await pick(page, 'highlights').click();
+  const pdf = await send('pdf');
+  expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
+  expect(Buffer.compare(plain, pdf)).not.toBe(0);
+  if (SHOTS) {
+    const { writeFileSync } = await import('node:fs');
+    writeFileSync(`${SHOTS}/share-underline-${width}.pdf`, pdf); writeFileSync(`${SHOTS}/share-underline-${width}.html`, html);
+  }
   expect(errors).toEqual([]);
 });
 

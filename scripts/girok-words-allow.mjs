@@ -18,6 +18,9 @@ const NAV_ORGBIZ = '[조직·사업] 메뉴·큰 탭 이름은 모든 사람 같
 export const GIROK_ALLOW = Object.freeze([
   // ── 꺼진 화면 ──
   { file: 'app/arsenal/', reason: OFF },
+  { file: 'app/brand/faces.mjs', text: 'WORK ON+', reason: '기존 이용자가 workonplus.com에서 보는 이름(이슈 5561, 2027-01-01 사용자 결정)' },
+  { file: 'app/calendar-return-bridge.js', text: 'WORK ON+', reason: '기존 이용자가 workonplus.com에서 보는 이름(이슈 5561, 2027-01-01 사용자 결정)' },
+  { file: 'app/native-auth-bridge.js', text: 'WORK ON+', reason: '기존 이용자가 workonplus.com에서 보는 이름(이슈 5561, 2027-01-01 사용자 결정)' },
   { file: 'app/brand/faces.mjs', text: '노동조합', reason: '노동조합+ 얼굴 정의(기록+는 GIROK 값만 씀)' },
   { file: 'app/brand/girok-words.mjs', text: '<option value="', reason: '단어표 값: 저장되는 option 값(옛 값 그대로)만 남기고 보이는 글자는 기록+ 말' },
   { file: 'app/report-group-model.mjs', text: '집회', reason: '사업 보고 종류 자동 분류의 기본 낱말 표(DB 기본 표와 같은 비교용 값, 화면에 보이지 않음 — NTK1)' },
