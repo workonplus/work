@@ -22,7 +22,7 @@ const FULL = doc(
   P([]),
   { type: 'table', attrs: { wide: true }, content: [
     { type: 'table_row', content: [cell('table_header', P('항목')), cell('table_header', P('금액'))] },
-    { type: 'table_row', content: [cell('table_cell', P([T('인쇄', M('strong'))])), cell('table_cell', P([T('12,000', M('color', 'red')), T('원')], { align: 'right' }))] },
+    { type: 'table_row', attrs: { height: 80 }, content: [{ type: 'table_cell', attrs: { colspan: 1, rowspan: 1, colwidth: [120], shade: 'mint' }, content: [P([T('인쇄', M('strong'))])] }, cell('table_cell', P([T('12,000', M('color', 'red')), T('원')], { align: 'right' }))] },
     { type: 'table_row', content: [cell('table_cell', P('운송'), P('두 줄')), cell('table_cell', P('3,000'))] }] },
   { type: 'bullet_list', attrs: { marker: 'check' }, content: [{ type: 'list_item', attrs: { gtask: 'task1' }, content: [P('할 일 하나')] }, { type: 'list_item', attrs: { checked: true }, content: [P('끝난 일')] }] },
   { type: 'ordered_list', attrs: { order: 3, marker: 'circled' }, content: [{ type: 'list_item', content: [P('셋'), { type: 'bullet_list', content: [{ type: 'list_item', content: [P('안쪽')] }] }] }] },

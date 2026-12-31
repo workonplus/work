@@ -1727,7 +1727,7 @@ jobs:
         run: node --test tests/share-menu.test.mjs
 
       - name: Check article link share (S71-69 SHARE-글공유, synthetic)
-        run: node --test tests/link-share.test.mjs
+        run: node --test tests/link-share.test.mjs tests/share-warm.test.mjs
 
       - name: Check note share text and the one share panel (S71-69 SHARE-글공유 ② · V91-NM1 ②, synthetic)
         run: node --test tests/note-share-model.test.mjs tests/note-share-panel-model.test.mjs
@@ -1751,7 +1751,7 @@ jobs:
         run: node --test tests/photo-share.test.mjs
 
       - name: Check phone app share bridge (PHOTO-폰앱공유, Android share sheet, quiet notice row, synthetic)
-        run: node --test tests/app-share.test.mjs tests/file-share.test.mjs
+        run: node --test tests/app-share.test.mjs tests/file-share.test.mjs tests/share-trim-top.test.mjs
 
       - name: Check phone app background upload bridge (APP-뒤에서올리기, hand files to the app, synthetic)
         run: node --test tests/app-upload.test.mjs

@@ -87,6 +87,32 @@ export function renderClosed() {
     el('p', '', '링크가 꺼졌거나 기한이 지났거나, 주소가 잘못됐을 수 있어요. 링크를 보낸 사람에게 다시 받아 주세요.'));
   return [box];
 }
+// 요청 5537번: 받은 사람이 고르는 글 폭. 로그인이 없어 서버에 둘 곳이 없고 기기에도 남기지 않으므로, 이 탭이 열려 있는 동안만 html[data-sr-line]에 있다
+// (새로 열면 보통). 보내는 사람의 글 폭(앱의 --line-em)은 그 사람 화면 설정이라 공유 자료에 없다. 단추는 글을 그린 화면에만 있다(안내·HTML·보드에는 없음).
+const LINE_WIDTHS = [['narrow', '좁게'], ['normal', '보통'], ['wide', '넓게']];
+let widthBar = null;
+function hideWidthBar() { if (widthBar && widthBar.parentNode) widthBar.parentNode.removeChild(widthBar); }
+function showWidthBar() {
+  const root = document.documentElement;
+  if (!widthBar) {
+    widthBar = el('div', 'sr-width');
+    widthBar.setAttribute('role', 'group');
+    widthBar.setAttribute('aria-label', '글 폭');
+    const paint = value => {
+      root.setAttribute('data-sr-line', value);
+      for (const b of widthBar.children) b.setAttribute('aria-pressed', String(b.getAttribute('data-sr-width') === value));
+    };
+    for (const [value, label] of LINE_WIDTHS) {
+      const b = el('button', '', label);
+      b.type = 'button';
+      b.setAttribute('data-sr-width', value);
+      b.addEventListener('click', () => paint(value));
+      widthBar.appendChild(b);
+    }
+    paint('normal');
+  }
+  main.parentNode.insertBefore(widthBar, main);
+}
 function show(nodes, title) {
   while (main.firstChild) main.removeChild(main.firstChild);
   for (const node of nodes) main.appendChild(node);
@@ -97,6 +123,7 @@ function show(nodes, title) {
 async function start() {
   document.body.classList.remove('is-html');
   document.body.classList.remove('is-board');
+  hideWidthBar();
   const ask = askFor(location.hash, location.search);
   if (!ask) { show(renderClosed()); return; }
   let page, media = null;
@@ -136,7 +163,8 @@ async function start() {
   // Drawing is outside the try above: a drawing problem is not a closed link (renderPage keeps each block apart).
   const sr = await drawing;
   if (!sr) { show(renderFailed()); return; }
-  show(sr.renderPage(page, media), page.title);
+  show(sr.renderPage({title:page.title, blocks:sr.trimTop(page.title, page.blocks)}, media), page.title);
+  showWidthBar();
   // NOTE-게시 ②·③(설계 5절): 주인이 게시하며 올리지 못한 노트 사진은 자리만 남는다 — 그런 자리가 있으면 안내 한 줄.
   if (main.querySelector('.ed-photo.is-place')) main.appendChild(el('p', 'sr-photo-note', '사진은 이 링크에서 보이지 않아요.'));
 }

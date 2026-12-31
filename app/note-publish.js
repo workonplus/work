@@ -8,6 +8,7 @@
 import {pubStates, pageTitleFor, liveLink, photoKey, mirrorBlocks, readMirror, notePhotoPlan, PUB_ON, PUB_OFF, PUB_NONE} from './note-publish-model.mjs';
 import {shareUrl} from './share-pages-model.mjs';
 import {copyText} from './copy-text.js';
+import {warmShareRead} from './share-warm.js';
 import {createSharePhotos, shareIdOf} from './share-photos.js';
 import {diaryPhotoUrl} from './diary-data.js';
 
@@ -39,7 +40,9 @@ export function createNotePublish({rt = window.KPTURuntime} = {}) {
     if (!Array.isArray(rows) || rows.length !== 1 || rows[0].status !== status) throw new Error('게시 상태를 바꾸지 못했어요.');
   }
   // 열린 링크가 없으면 하나 만든다(이름표 없음·기한 없음). 링크 값은 돌려주기만 하고 들고 있지 않는다.
+  // 링크를 켤 때·복사할 때·공유 창에 넘길 때 모두 이 길을 지난다 → 미리보기 카드가 물을 함수를 여기서 깨워 둔다(기다리지 않음).
   async function linkToken(pageId) {
+    warmShareRead({rt});
     // 목록은 링크 값 없이 읽고, 고른 링크 하나의 값만 따로 읽는다(공유 페이지 화면 [복사]와 같은 길).
     const rows = await api(`/rest/v1/app_share_page_links?page_id=eq.${q(pageId)}&workspace_id=eq.${q(ws())}&select=id,expires_at,disabled_at,created_at&order=created_at.asc`);
     const live = liveLink(rows);
