@@ -37,8 +37,8 @@
 //     (판정은 DB 함수 app_tg_promise_scope). 봇이 쓴 줄(senders의 bot 또는 AI 방 상대와 같은 사람)은 재료에서 뺀다. AI·저장 실패는 5xx로 답해 앱 스크립트가 같은 묶음을 다시 보내고,
 //     같은 약속은 두 줄이 되지 않는다(출처 = 방·날·메시지 번호 + 묶음 표, app_tg_promise_save). 한 달 상한·열쇠 없음·DB 적용 전은 이 일만 쉬고 200이다(원문 수집이 멈추지 않게).
 //     여기서 만드는 것은 화면에 보일 줄뿐이다: 보내기·공유·삭제로 이어지지 않는다.
-//   메시지 글은 저장하지 않는다(글은 ?action=archive의 수집함 표에만 — 화면은 그 표의 원문을 보인다). 응답 kept는 늘 0. part·attempt·cont·open_ref 칸은 앱 스크립트 몸통 모양 그대로 받아 검사만 한다.
-//   메시지 선택 칸 `backfill`(TGBACK ①, 요청 #4524): true인 메시지는 parseTelegramBody에서 빼고 개수만 로그에 남긴다(가족 방 family_tg도 같은 함수). 과거 메시지는 ?action=archive로만.
+//   메시지 글은 저장하지 않는다(원문은 드라이브에만). 응답 kept는 늘 0. part·attempt·cont·open_ref 칸은 앱 스크립트 몸통 모양 그대로 받아 검사만 한다.
+//   메시지 선택 칸 `backfill`(TGBACK ①, 요청 #4524): true인 메시지는 parseTelegramBody에서 빼고 개수만 로그에 남긴다(가족 방 family_tg도 같은 함수). 과거 메시지는 드라이브에만 있다.
 // - 하루 숫자는 app_feed_days에 더한다. 받은 요청 수(batch_count)·AI 사용량(ai_*)은 받은 날(한국 날짜) 줄, 나머지는 내용 날짜 줄.
 //   통화 숫자의 뜻(2단계 정리): total_count = 받은 전사 수(업무·개인함 저장·개수만 모두), kept_count = 업무 통화함에 저장한 줄,
 //   personal_count·unsure_count = 줄 없이 **개수만** 센 통화(요약 없는 옛 개인 기록 등. 개인 통화함에 저장한 통화는 세지 않는다: 그 수는 개인 표의 실제 줄 수),
@@ -69,13 +69,8 @@
 //   서버 쪽 거름: 가족 방의 줄은 source_ref에 방 표(작업공간 + 방 번호의 해시 16자)를 담는다. 같은 방 번호로 ?action=telegram이 오면 400 FAMILY_ROOM으로
 //   거절해 업무 소식 표에 들어가지 않게 한다(앱 스크립트가 먼저 빼는 것이 첫째 장치, 이것은 둘째 장치).
 //   할 일·일정·원장·업무일지를 만들지 않는다. 화면에서 사용자가 눌러야만 생긴다(4단계).
-// - POST ?action=archive(TG-수집함찾기 ③, 설계 docs/design/telegram-archive-search.md 3-3절): 앱 스크립트 tgArchive_*가 텔레그램 메시지 글·첨부 이름을
-//   '찾기용 사본'으로 보낸다(archive.ts). AI 없음. 몸통 {room_key, room_label, messages:[{id, at, sender_key?, text?, reply_to?, forwarded?, grouped_id?,
-//   file_name?, file_kind?, drive_file_id?, md5?}]} 300개·200 KB 이하. app_tg_archive_messages(migration 20261201153000의 칸 단위 insert)에 넣고
-//   같은 메시지는 건너뛴다. 문서 md5는 app_tg_archive_files에 한 줄. 작업공간은 telegram 기능, 가족 방은 400 FAMILY_ROOM. 하루 상한 ARCHIVE_DAILY_REQUESTS(인스턴스 메모리).
-// 응답·로그에는 개수와 단계 코드만 넣는다. 원문·요약·이름·주소·오류 원문은 넣지 않는다.
+// - POST ?action=archive: 닫음(요청 #5420, docs/design/tg-ai-off.md 7절). 열쇠 확인 뒤 410 ARCHIVE_CLOSED. 원문은 드라이브에만 있다.
 import { markPostLinks, takeRoomPosts } from "./news-rooms.ts"; // 뉴스방 '글까지 모으기'(이슈 #5430)
-import { ARCHIVE_DAILY_REQUESTS, ARCHIVE_MAX_BYTES, ArchiveFail, parseArchiveBody, runArchive } from "./archive.ts";
 import { readBoundedJson } from "../_shared/bounded-json.mjs";
 import { cleanArticleUrl, openArticleUrl, urlKey } from "../_shared/news-url.ts";
 import { makeFeedReader } from "../_shared/feed-fetch.ts";
@@ -372,7 +367,7 @@ export function parseTelegramBody(b: Record<string, unknown>, today: string): Te
     seen.add(m.ref);
     // TGBACK ①(요청 #4524): 수집기가 과거 구간을 거슬러 읽어 채운 메시지(backfill 표시)는 소식·AI 요약·할 일 후보·잊지 말기 후보·
     // 그날 기록 재료(app_feed_items 뒤 흐름 전부)로 보내지 않는다. 검사는 이 한 곳(가족 방 family_tg도 이 함수를 쓴다).
-    // 개수에만 남긴다(backfillDropped). 과거 메시지는 수집함 보관(?action=archive, AI 없음)으로만 들어간다.
+    // 개수에만 남긴다(backfillDropped). 과거 메시지는 드라이브에만 있다.
     if (back) { backfillDropped++; continue; }
     messages.push({ ref: m.ref, at, sender: m.sender, text: m.text.normalize("NFC"), reply_to: reply as string | null, forwarded: fwd });
   }
@@ -429,8 +424,6 @@ type Db = {
   rpcObject: (fn: string, args: Record<string, unknown>) => Promise<{ ok: true; value: Record<string, unknown> } | { ok: false; code: string }>;
   // 값 하나를 돌려주는 읽기 DB 함수. 함수가 없으면(404) "missing", 그 밖의 실패는 503.
   rpcScalar: (fn: string, args: Record<string, unknown>, maxBytes?: number) => Promise<unknown>;
-  // TG-수집함찾기 ③: 여러 줄 넣기(겹침 건너뜀). returning이 있으면 새로 들어간 줄 수(그 칸만 돌려받음), 없으면 0. 실패는 503.
-  insertIgnore: (table: string, conflict: string, rows: Record<string, unknown>[], returning: string | null) => Promise<number>;
 };
 function makeDb(sb: string, key: string, doFetch: typeof fetch): Db {
   const headers = { apikey: key, Authorization: `Bearer ${key}` };
@@ -482,21 +475,6 @@ function makeDb(sb: string, key: string, doFetch: typeof fetch): Db {
       if (r.status === 404) { try { await r.body?.cancel(); } catch { /* ignore */ } return "missing"; }
       if (!r.ok) { try { await r.body?.cancel(); } catch { /* ignore */ } throw new Fail(503, "DB_READ_FAILED"); }
       try { return await readBoundedJson(r, { maxBytes }); } catch { throw new Fail(503, "DB_READ_FAILED"); }
-    },
-    async insertIgnore(table, conflict, rows, returning) {
-      const qs = `on_conflict=${encodeURIComponent(conflict)}${returning ? `&select=${encodeURIComponent(returning)}` : ""}`;
-      const r = await send(`${table}?${qs}`, {
-        method: "POST",
-        headers: { ...headers, "Content-Type": "application/json", Accept: "application/json",
-          Prefer: `resolution=ignore-duplicates,${returning ? "return=representation" : "return=minimal"}` },
-        body: JSON.stringify(rows),
-      });
-      if (!r.ok || !returning) { try { await r.body?.cancel(); } catch { /* ignore */ } }
-      if (!r.ok) throw new Fail(503, "DB_WRITE_FAILED");
-      if (!returning) return 0;
-      let out: unknown;
-      try { out = await readBoundedJson(r, { maxBytes: DB_RESPONSE_BYTES }); } catch { throw new Fail(503, "DB_WRITE_FAILED"); }
-      return Array.isArray(out) ? out.length : 0;
     },
     async rpcObject(fn, args) {
       let r: Response;
@@ -1361,7 +1339,6 @@ export function createCollectorFeedHandler(deps: CollectorFeedDeps) {
   const sendersUse = { day: "", n: 0 };
   const scrapUse = { day: "", n: 0 };
   const familyUse = { day: "", n: 0 };
-  const archiveUse = { day: "", n: 0 };
   const recheckUse = { day: "", n: 0 };
   return async (req: Request): Promise<Response> => {
     if (req.method === "OPTIONS") return new Response(null, { status: 204 });
@@ -1375,6 +1352,8 @@ export function createCollectorFeedHandler(deps: CollectorFeedDeps) {
       let action: string | null = null;
       try { action = new URL(req.url).searchParams.get("action"); } catch { /* ignore */ }
       if (action !== "call" && action !== "call_skip" && action !== "telegram" && action !== "telegram_senders" && action !== "context" && action !== "scrap" && action !== "family_tg" && action !== "archive" && action !== "call_recheck") throw new Fail(400, "UNKNOWN_ACTION");
+      // 닫은 입구(요청 #5420): 대화 사본을 앱 DB에 두지 않는다. 몸통을 읽지 않고 DB에도 가지 않는다. 410이면 옛 앱 스크립트는 그 실행의 보관만 멈추고 소식 보내기는 그대로 한다.
+      if (action === "archive") throw new Fail(410, "ARCHIVE_CLOSED");
       const length = Number(req.headers.get("content-length") || 0);
       if (length > MAX_BODY_BYTES) throw new Fail(413, "BODY_TOO_LARGE");
       let body: unknown;
@@ -1417,20 +1396,6 @@ export function createCollectorFeedHandler(deps: CollectorFeedDeps) {
         const ndb = makeDb(sb, key, doFetch);
         await workspaceId(ndb, "telegram"); // 운영자 기능이 켜진 작업공간이 하나일 때만(아니면 503)
         return json(await runScrap(ndb, items, nowMs, log, peek));
-      }
-      if (action === "archive") {
-        if (length > ARCHIVE_MAX_BYTES || bytes(JSON.stringify(b)) > ARCHIVE_MAX_BYTES) throw new Fail(413, "BODY_TOO_LARGE");
-        let ain;
-        try { ain = parseArchiveBody(b, nowMs); } catch (e) { if (e instanceof ArchiveFail) throw new Fail(e.status, e.code); throw e; }   // 몸통을 먼저 다 검사한 뒤에 센다·DB에 간다
-        if (archiveUse.day !== today) { archiveUse.day = today; archiveUse.n = 0; }
-        if (archiveUse.n >= ARCHIVE_DAILY_REQUESTS) throw new Fail(429, "DAILY_LIMIT");
-        archiveUse.n++;
-        const adb = makeDb(sb, key, doFetch);
-        const aws = await workspaceId(adb, "telegram");
-        if (await isFamilyRoom(adb, aws, ain.room_key, log)) throw new Fail(400, "FAMILY_ROOM");
-        const out = await runArchive(adb, aws, ain);
-        log("archive_saved", { received: out.received, added: out.added, existing: out.existing, dropped: out.dropped, docs: out.docs });
-        return json(out);
       }
       if (action === "call_recheck") {
         const rin = parseRecheckBody(b);   // 몸통을 먼저 다 검사한 뒤에 센다·DB에 간다

@@ -94,8 +94,8 @@ export const isDelegatedToken = token => {
 
 // 3판(설계 15.2): 읽을 영역 스위치. 칸은 설정 행의 area_* 여섯 개. 실제 판정은 DB 문지기가 한다.
 // MCX 열기(2026-12-12 사용자 결정 "다 열어"): 가족 방 칸도 새 설정 행부터 기본 켜짐(DB 기본값). 이미 있는 행은 그 값대로 그린다.
-// TG-수집함찾기 ⑥(docs/design/telegram-archive-search.md 6절, 요청 #3657): 텔레그램 수집함은 운영자 기능 telegram이 있는 계정에만
-// 스위치를 그린다(feature). 칸(area_telegram, 기본 켬)은 모든 설정 행에 있고, 기능이 없으면 DB 문지기가 어차피 막는다.
+// 텔레그램 수집함(칸 area_telegram)은 봇 설정에만 줄이 있다: AI 연결의 찾기 도구를 내려(요청 5420번) 아래 READ_AREAS에서 뺐다. 봇 명령 '텔레'가 아직 그 칸을 본다.
+// 운영자 기능 telegram이 있는 계정에만 그린다(feature).
 export const AREAS = Object.freeze([
   {key: 'diary', label: '일기', desc: '그날 쓴 글(오늘 한 일 포함)·사진 이름'},
   {key: 'calls', label: '통화', desc: '요약·전사'},
@@ -104,11 +104,11 @@ export const AREAS = Object.freeze([
   {key: 'family', label: '가족 방', desc: '잊지 말기 줄·가족 노트'},
   {key: 'telegram', label: '텔레그램 수집함', desc: '단체방 메시지·첨부 이름', feature: 'telegram'},
 ]);
-// 저장한 글(요청 #4994, 설계 18절): Claude 연결 칸의 일곱째 영역. 칸 area_reading은 DB 20261228100000이 더한다. 화면이 DB보다 먼저 나가도 연결 칸 전체가
+// 저장한 글(요청 #4994, 설계 18절): AI 연결 칸에만 있는 영역. 칸 area_reading은 DB 20261228100000이 더한다. 화면이 DB보다 먼저 나가도 연결 칸 전체가
 // 사라지지 않게, 늦게 생기는 칸(late)은 설정 행에 그 칸이 있을 때만 줄을 그린다(화면은 그 칸을 뺀 모양으로 한 번 더 읽는다 — mcp-read-settings.js).
 // AREAS·AREA_COLUMNS(여섯)는 그대로 둔다: 텔레그램 봇 설정(tg-bot-settings.js)이 연결 표에서 이 칸들을 읽으므로, 늦게 생기는 칸을 거기에 섞으면
 // DB 적용 전에 봇 설정의 '읽을 영역'이 통째로 사라진다. 봇은 저장한 글 도구를 부르지 않아 그 화면에는 이 줄이 없다.
-export const READ_AREAS = Object.freeze([...AREAS, Object.freeze({key: 'reading', label: '저장한 글', desc: '받아 둔 본문·내 밑줄·댓글', late: true})]);
+export const READ_AREAS = Object.freeze([...AREAS.filter(a => a.key !== 'telegram'), Object.freeze({key: 'reading', label: '저장한 글', desc: '받아 둔 본문·내 밑줄·댓글', late: true})]);
 /** 이 계정에 그릴 영역 줄(features: 서버 허용 표의 기능 이름 목록, has: Claude 연결 설정 행에 있는 영역 칸 — 주면 늦게 생기는 칸까지 본다). 기능이 필요한 영역은 그 기능이 있을 때만. */
 export const shownAreas = (features, has = null) => (has ? READ_AREAS : AREAS).filter(a => (!a.feature || (Array.isArray(features) && features.includes(a.feature)))
   && (!a.late || has[a.key] === true));

@@ -94,7 +94,7 @@ async function renderOther(c, id, rt) {
   $('#mcCard').innerHTML = word`<h1>${esc(title)}</h1>
 <p class="mc-lead"><b>${esc(c.name)}</b>가 내 ${APP_NAME} 기록을 ${lead}</p>
 <div class="mc-list">
-<div class="mc-row"><span class="mc-k">볼 수 있는 것</span><span class="mc-v">담당조직 현황·조직 기록 요지, 사업 보고, 프로젝트 현황, 원장, 노트, 구글 캘린더·할 일 목록 이름. 설정에서 이 연결에 켠 영역(일기·통화·녹음·잊지 말기 원문·가족 방·텔레그램 수집함·저장한 글)</span></div>
+<div class="mc-row"><span class="mc-k">볼 수 있는 것</span><span class="mc-v">담당조직 현황·조직 기록 요지, 사업 보고, 프로젝트 현황, 원장, 노트, 구글 캘린더·할 일 목록 이름. 설정에서 이 연결에 켠 영역(일기·통화·녹음·잊지 말기 원문·가족 방·저장한 글)</span></div>
 <div class="mc-row"><span class="mc-k">볼 수 없는 것</span><span class="mc-v">첨부·사진 파일 내용, 꺼 둔 영역, 앱 잠금을 건 영역·잠근 폴더</span></div>
 ${can}${cannot}<div class="mc-row"><span class="mc-k">되돌아갈 곳</span><span class="mc-v">${esc(hostOf(c))}</span></div>
 </div>${local}${off}
@@ -130,7 +130,7 @@ function render(details, settings, id, rt, {write, send}) {
   $('#mcCard').innerHTML = word`<h1>Claude 연결</h1>
 <p class="mc-lead">${who}${lead}</p>
 <div class="mc-list">
-<div class="mc-row"><span class="mc-k">볼 수 있는 것</span><span class="mc-v">담당조직 현황·조직 기록 요지, 사업 보고, 프로젝트 현황, 원장, 노트, 구글 캘린더·할 일 목록 이름. 설정에서 켠 영역(일기·통화·녹음·잊지 말기 원문·가족 방·텔레그램 수집함·저장한 글)</span></div>
+<div class="mc-row"><span class="mc-k">볼 수 있는 것</span><span class="mc-v">담당조직 현황·조직 기록 요지, 사업 보고, 프로젝트 현황, 원장, 노트, 구글 캘린더·할 일 목록 이름. 설정에서 켠 영역(일기·통화·녹음·잊지 말기 원문·가족 방·저장한 글)</span></div>
 <div class="mc-row"><span class="mc-k">볼 수 없는 것</span><span class="mc-v">첨부·사진 파일 내용, 꺼 둔 영역, 앱 잠금을 건 영역·잠근 폴더</span></div>
 ${can}${cannot}<div class="mc-row"><span class="mc-k">되돌아갈 곳</span><span class="mc-v">claude.ai</span></div>
 </div>${off}

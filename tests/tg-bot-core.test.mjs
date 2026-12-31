@@ -1189,3 +1189,16 @@ test('열쇠 모양: 32바이트 hex·base64url만 받는다', async () => {
   assert.equal(await unseal(key, refreshScope(WS), head + broken.toString('base64url')), null);
   assert.equal(await unseal(key, refreshScope(WS), 'plain'), null);
 });
+
+// 요청 #5420: AI 연결 목록에서 내린 수집함 찾기를 봇 명령 '텔레'만 아직 부른다(봇 안에만 있는 정의). 앞뒤 읽기(tg_get)는 봇에도 없다.
+test("명령 '텔레'의 찾기는 봇의 길로만 DB 함수 하나를 부르고, 모르는 칸은 거절한다", async () => {
+  const out = [];
+  const feature = { id: 'probe', commands: { 노트: { help: '', run: async (ctx) => { out.push(await ctx.tool('web2_tg_search', { query: '가상 낱말', limit: 5 }), await ctx.tool('web2_tg_search', { query: ' 가상 낱말 ' })); return null; } } }, actions: {} };
+  const w = await world({ features: [feature] });
+  await w.bot.handle(hook({ message: msg('노트 가상회의') }));
+  assert.deepEqual(out[0], { ok: false, code: 'BAD_INPUT' });
+  assert.equal(w.rpcs('app_mcp_tg_search').length, 1);
+  assert.deepEqual(JSON.parse(w.rpcs('app_mcp_tg_search')[0].body), { p_query: '가상 낱말' });
+  const mcp = await import('../supabase/functions/mcp-read/core.mjs');
+  assert.equal(mcp.findTool('web2_tg_search'), null);
+});
