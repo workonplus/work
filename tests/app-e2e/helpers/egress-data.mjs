@@ -55,3 +55,20 @@ export function groupsOf(...spans) {
   for (const got of spans) for (const g of Object.keys(got.bytes)) { const c = out[g] ||= [0, 0]; c[0] += got.counts[g]; c[1] += got.bytes[g]; }
   return Object.fromEntries(Object.entries(out).sort((a, b) => b[1][1] - a[1][1]));
 }
+
+// ── 앱을 떠났다가 다시 돌아오기(이슈 #5560) ──
+/** 앱을 열기 전에 부른다: 떠나 있던 시간을 기다리지 않고 화면의 날짜 시계만 앞으로 옮길 자리(잠든 폰이 깨어난 것과 같다 — 타이머·performance.now는 그대로). */
+export const prepareAway = page => page.addInitScript(() => {
+  const Real = Date; let ahead = 0;
+  window.Date = class extends Real {
+    constructor(...args) { if (args.length) super(...args); else super(Real.now() + ahead); }
+    static now() { return Real.now() + ahead; }
+  };
+  const show = state => { Object.defineProperty(document, 'visibilityState', {configurable: true, get: () => state}); Object.defineProperty(document, 'hidden', {configurable: true, get: () => state === 'hidden'}); document.dispatchEvent(new Event('visibilitychange')); };
+  window.__egressAway = {leave() { show('hidden'); window.dispatchEvent(new Event('blur')); }, back(ms) { ahead += ms; show('visible'); window.dispatchEvent(new Event('focus')); }};
+});
+/** 다른 앱으로 갔다가 minutes분 뒤 돌아온다. */
+export async function awayAndBack(page, minutes) {
+  await page.evaluate(() => window.__egressAway.leave());
+  await page.evaluate(ms => window.__egressAway.back(ms), minutes * 60000);
+}
