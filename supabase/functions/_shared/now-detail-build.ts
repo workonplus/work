@@ -11,6 +11,7 @@
 // 보안: AI에 보내는 내 기록은 제목만(본문·메모 내용 없음), 내 업무 맥락은 사업영역·담당조직 이름만. 원장은 S0·S1 제목만.
 //   '함께 볼 것'은 서버가 뽑은 후보 안에서만 고른다(AI가 id를 지어내지 못함). 로그에는 건수·단계 코드만.
 //   외국 원문 쪽 읽기는 카탈로그 그 단체의 허용 호스트만(주소·리다이렉트·robots 모두), 읽은 글은 재료로만 쓰고 버린다.
+import { pageWall, savedWall } from "./bot-wall.mjs";
 import { ACCEPT_HTML, makeFeedReader } from "./feed-fetch.ts";
 import { readerUserAgent } from "./reader-headers.ts";
 import { allowedUrl, sourceByKey } from "./outside-catalog.ts";
@@ -112,12 +113,15 @@ const SHARED = { outside: { art: "app_outside_articles", body: "app_outside_arti
 // 부르는 쪽이 이미 가진 글자를 넘기면 그것을 쓰고 표를 읽지 않는다(at 없음).
 async function feedText(deps: DetailDeps, it: DetailItemRef, articleId: string): Promise<{ text: string; at: string | null }> {
   if (typeof it.feedText === "string") return { text: cut(clean(it.feedText), NOW_MATERIAL_CHARS), at: null };
-  const rows = await readOptional(deps, `${SHARED[it.type].body}?article_id=eq.${articleId}&select=state,blocks,extracted_at&limit=1`, "feed_body");
+  const rows = await readOptional(deps, `${SHARED[it.type].body}?article_id=eq.${articleId}&select=state,blocks,extracted_at,rule&limit=1`, "feed_body");
   const row = rows[0];
   if (!row || !NOW_FEED_STATES.includes(String(row.state))) return { text: "", at: null };
-  const text = blocksText(row.blocks);
+  const text = row.rule === "manual@1" ? blocksText(row.blocks) : notWall(blocksText(row.blocks)); // 사람이 넣은 본문은 판정하지 않는다
   return { text, at: text && typeof row.extracted_at === "string" && Number.isFinite(Date.parse(row.extracted_at)) ? row.extracted_at : null };
 }
+
+// 예전에 본문으로 저장된 확인 안내 쪽(사람인지 확인 중 등)은 글이 아니라 요약 재료가 아니다(_shared/bot-wall.mjs).
+const notWall = (text: string) => (savedWall({ body: text }) ? "" : text);
 
 export async function loadItem(deps: DetailDeps, it: DetailItemRef): Promise<DetailItem> {
   let row: Record<string, unknown> | null = null;
@@ -157,7 +161,7 @@ export async function loadItem(deps: DetailDeps, it: DetailItemRef): Promise<Det
     type: "news", id: artId, title: oneLine(row.title), titleKo: oneLine(row.title_ko), lang: String(row.lang ?? "ko"),
     source: oneLine(row.publisher) || src?.name || "", sourceKey: String(row.source_key ?? ""), kind: "news",
     author: "", url: String(row.url ?? ""), summary: clean(row.summary), keySentences: [],
-    body: stored || cut(clean(row.body), NOW_MATERIAL_CHARS), fromFeed: !!stored, bodyAt: feed.at,
+    body: stored || notWall(cut(clean(row.body), NOW_MATERIAL_CHARS)), fromFeed: !!stored, bodyAt: feed.at,
   };
 }
 
@@ -224,6 +228,7 @@ export async function foreignBody(deps: DetailDeps, item: DetailItem): Promise<s
   try {
     const got = await reader.get(item.url, ACCEPT_HTML);
     if (!got.ok) { deps.log("now_foreign_skipped", { stage: got.code }); return ""; }
+    if (pageWall(got.text, got.url)) { deps.log("now_foreign_skipped", { stage: "bot_check" }); return ""; }
     return cut(clean(extractBody(got.text, item.title, source.bodyClass)), NOW_MATERIAL_CHARS);
   } catch {
     deps.log("now_foreign_skipped", { stage: "parse" });

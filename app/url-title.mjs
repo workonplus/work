@@ -25,3 +25,8 @@ export function urlTitle(url) {
   for (const s of segs) { const t = piece(s); if (t) return t; }
   return '';
 }
+
+// 원 사이트가 글 대신 준 확인 화면('사람인지 확인 중' 등)의 제목인가. 제목 글자 전체가 이것일 때만 — '…라는 화면이 뜨는 까닭' 같은 기사 제목은 아님. 쪽·본문 판정은 bot-wall.mjs.
+export const plainTitle = s => String(s ?? '').replace(/[\u2018\u2019]/g, "'").replace(/\u2026/g, '...').replace(/[\s\u00a0]+/g, ' ').trim();
+const TITLE_STRONG = /^(?:making sure you're not a bot!?|just a moment\.\.\.|attention required! \| cloudflare|checking your browser(?: before accessing(?: [\w.-]+\.[a-z]{2,})?)?\.*|ddos-guard|잠시만 기다리십시오\.\.\.)$/i;
+export const isWallTitle = title => TITLE_STRONG.test(plainTitle(title));

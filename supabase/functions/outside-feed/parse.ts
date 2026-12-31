@@ -1,5 +1,6 @@
 // outside-feed 읽기 도구(순수 함수, 네트워크 없음): RSS·목록 HTML 해석, 글 본문 글자 뽑기, 문장 나누기, robots.txt 판정.
 // 받은 HTML은 글자만 뽑는다(태그·스크립트는 버림). 화면도 글자로만 그린다(설계 6절).
+import { pageWall } from "../_shared/bot-wall.mjs";
 import { allowedUrl, type Kind, type OutsideSource } from "../_shared/outside-catalog.ts";
 import { isNoiseLine } from "../_shared/outside-tidy.ts";
 import { decodeEntities, decodeEntitiesDeep, decodeText } from "../_shared/html-entities.ts";
@@ -305,12 +306,10 @@ export function parseTelegram(source: OutsideSource, html: string, nowMs: number
 
 // 피드·목록 대신 '사람인지 확인' 스크립트 쪽이 온 경우(무료 호스팅의 자바스크립트 쿠키 확인 등).
 // 이 쪽은 풀지 않는다(우회 금지) — 단체 상태를 bot_check(사이트가 자동 읽기를 막아 둠)로 남길 뿐이다.
-// S69-06: Cloudflare가 보통 쪽에도 넣는 측정 스크립트(`/cdn-cgi/challenge-platform/scripts/jsd/main.js`)는 확인 쪽이 아니다.
-//   예전에는 'challenge-platform' 글자만 보고 노동자연대 글 쪽 전부를 bot_check로 버렸다(본문이 있는데 '원문 없음'). 확인 쪽 자체의 표시
-//   (challenge-platform/h/… 확인 틀, cf-chl-, _cf_chl_opt, 'Just a moment...')만 본다.
-export function looksLikeBotCheck(text: string): boolean {
-  if (/<(rss|feed|rdf:RDF)\b/i.test(text)) return false;
-  return /slowAES|\/aes\.js|\/cupid\.js|__test=|challenge-platform\/h\/|cf-chl-|_cf_chl_opt|Just a moment\.\.\./i.test(text);
+// 판정은 공용 한 곳(_shared/bot-wall.mjs pageWall — 태그·스크립트 표시·제목·글 길이의 조합). text는 태그를 떼지 않은 HTML 그대로 넘긴다
+// (예전에는 뉴스·저장한 글이 태그를 뗀 글자만 넘겨 스크립트 표시를 못 봤고, 모르는 확인 쪽의 안내 글이 본문으로 저장됐다).
+export function looksLikeBotCheck(text: string, url = ""): boolean {
+  return pageWall(text, url) === "bot";
 }
 
 // ---- 목록 HTML -----------------------------------------------------------------------------------------------------
