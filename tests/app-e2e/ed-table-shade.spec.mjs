@@ -2,6 +2,9 @@
 import {test, expect} from '@playwright/test';
 import {appOrigin} from './helpers/test-origin.mjs';
 import {laidOutBox} from './helpers/laid-out.mjs';
+import {openHome} from './helpers/home-entry.mjs';
+import {chooseBasketKind} from './helpers/basket-kind.mjs';
+import {noteViewOpen} from './helpers/note-view.mjs';
 
 const url = `${appOrigin}/tests/app-e2e/ed-editor-fixture.html`;
 const para = text => ({type: 'paragraph', attrs: {style: 'body2'}, content: [{type: 'text', text}]});
@@ -173,4 +176,30 @@ test.describe('좁은 창 500', () => {
     await panel(page).getByRole('button', {name: '음영 분홍'}).click();
     expect(await shades(page)).toEqual([',,', ',mint,', ',,pink']);
   });
+});
+
+// 시험용 편집기 화면에는 앱의 화면별 링크 규칙(ui-standard.css #basketView a)이 없다 → 진짜 노트 읽기 화면에서 음영 칸의 링크가 읽히는지 본다.
+for (const colorScheme of ['light', 'dark']) test(`노트 읽기 화면: 음영 칸의 링크가 바탕과 4.5:1 이상으로 읽힌다 (${colorScheme})`, async ({page}) => {
+  const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co', names = ['yellow', 'gray3', 'gray4', 'gray5'];
+  const link = {type: 'paragraph', attrs: {style: 'body2'}, content: [{type: 'text', text: '가상 링크', marks: [{type: 'link', attrs: {href: 'https://ok.example/'}}]}]};
+  const note = {id: 'b0000000-0000-4000-8000-000000000001', workspace_id: 'w', kind: 'note', title: '음영 노트', raw_text: '가상 링크', attachments: [], tags: [], metadata: {}, archived_at: null, ai_export_allowed: true,
+    occurred_at: '2026-10-05T01:00:00Z', created_at: '2026-10-01T00:00:00Z', updated_at: '2026-10-01T00:00:00Z',
+    doc: ed1({type: 'table', content: [{type: 'table_row', content: names.map(shade => ({type: 'table_cell', attrs: {shade}, content: [link]}))}]})};
+  await page.setViewportSize({width: 1280, height: 860}); await page.emulateMedia({colorScheme});
+  const get = (path, answer) => page.route(u => u.origin === SB && u.pathname === path, r => r.fulfill({json: answer(new URL(r.request().url()).searchParams)}));
+  await openHome(page, {beforeLoad: async () => {
+    for (const t of ['app_note_folders', 'app_record_links', 'app_note_comments', 'app_journal_memorable', 'app_todo_candidates']) await get('/rest/v1/' + t, () => []);
+    await get('/rest/v1/app_notes', q => [note].filter(n => (!q.get('kind') || q.get('kind') === 'eq.note') && !q.get('metadata->>family_list') && !q.get('metadata->>work_list') && !q.get('journal_day')));
+  }});
+  await chooseBasketKind(page, 'note'); await noteViewOpen(page, 'list');
+  await page.locator('#noteRows [data-note-row]').first().click();
+  const links = page.locator('#basketView .ed-doc td a:visible');
+  await expect(links).toHaveCount(names.length);
+  const ratios = await links.evaluateAll(list => list.map(a => {
+    const ctx = Object.assign(document.createElement('canvas'), {width: 1, height: 1}).getContext('2d', {willReadFrequently: true});
+    const lum = c => { ctx.fillStyle = c; ctx.fillRect(0, 0, 1, 1); const [r, g, b] = [...ctx.getImageData(0, 0, 1, 1).data].map(v => v / 255).map(v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
+    const [x, y] = [lum(getComputedStyle(a).color), lum(getComputedStyle(a.closest('td')).backgroundColor)];
+    return (Math.max(x, y) + .05) / (Math.min(x, y) + .05);
+  }));
+  for (const [i, r] of ratios.entries()) expect(r, names[i]).toBeGreaterThanOrEqual(4.5);
 });

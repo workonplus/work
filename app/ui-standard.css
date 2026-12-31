@@ -143,7 +143,7 @@
 
 /* 읽기 화면의 상태 줄은 보조 정보 크기, 본문 속 링크는 테마 링크 색. */
 #appView #basketView [data-basket-detail] > [data-basket-state]{ font-size:var(--ds-text-section); color:var(--kptu-muted); }
-#appView #basketView a:not([data-basket-attachments] a){ color:var(--kptu-link); }
+#appView #basketView a:not([data-basket-attachments] a){ color:var(--ed-link-ink,var(--kptu-link)); }
 
 @media(max-width:760px){
   #appView #calendarView .calendar-toolbar #calendarTodayBtn{ padding:0; }
