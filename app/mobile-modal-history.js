@@ -11,8 +11,19 @@
   const tracks=modal=>modal?.dataset.kptuHistoryOff!=='1'&&modal?.getAttribute('role')!=='region'&&(mq.matches||modal?.dataset.kptuHistoryAll==='1');
   const isVisible=el=>!!el&&!el.classList.contains('hidden')&&getComputedStyle(el).display!=='none';
 
+  // 폴드 펼침(이슈 5553): 접은 채 창으로 연 상세를 펴면 화면 칸으로 옮겨 앉는다. 칸은 창이 아니므로 창일 때 쌓은 기록 한 칸도 거둔다 —
+  // 남겨 두면 뒤로가기를 한 번 눌러도 아무 일이 없는 헛 칸이 된다. 다른 층이 그 위에 얹혀 있으면(맨 위 칸이 아니면) 건드리지 않는다.
+  const inPane=modal=>modal.dataset.kptuHistoryOff==='1'||modal.getAttribute('role')==='region';
+  function settle(modal){
+    if(!inPane(modal)||modal.dataset.kptuHistoryOpen!=='1')return;
+    modal.dataset.kptuHistoryOpen='0';touched.delete(modal);
+    if(waiting.delete(modal)){delete modal.dataset.kptuHistoryClosing;return}
+    if(history.state?.kptuOverlay===modal.id){askBack(modal.id);history.back()}
+  }
   function sync(modal){
-    if(!tracks(modal)||!modal.id)return;
+    if(!modal?.id)return;
+    settle(modal);
+    if(!tracks(modal))return;
     const open=isVisible(modal),tracked=modal.dataset.kptuHistoryOpen==='1';
     if(open&&!tracked){
       modal.dataset.kptuHistoryOpen='1';

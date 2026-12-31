@@ -195,6 +195,7 @@
 | RC9-05 | 계정 메뉴·[메뉴] 창 구성은 폰·폴드·PC가 같다 | 2 | #4123 #3638 | design-decisions 'UI-설정화면' | `home-mobile-navigation.spec.mjs`, `settings-view.spec.mjs` |
 | RC9-04 | 쓰지 않는 기능은 PC·폰 웹·폰 앱에서 단추·띠·설정·권한까지 모두 지운다 | 1 | #3872 | AGENTS 4절 | `recording-removed.spec.mjs` |
 | RC9-07 | 잠깐(30분 안) 다른 앱에 다녀오면 보던 화면 그대로다: 새 판 바꾸기(웹 `AWAY_SWAP_MS`)·앱 새 판 설치(`BACKGROUND_DELAY_MIN`)는 30분 넘게 떠났을 때만, 돌아올 때 다시 읽는 화면은 창·글을 건드리지 않는다 | 2 | S71-20 UPDKEEP(2026-12-15) | `docs/design/update-auto-swap.md` 9절, `docs/design/input-resume.md` | `version-notice.spec.mjs` 'UPDKEEP', `keep-open-on-resume.spec.mjs`, `UpdateRulesTest` |
+| RC9-08 | 폴드를 접었다 펴도(690 ↔ 412) 보던 것과 쓰던 글이 남는다: 상세는 칸 ↔ 창으로 자리만 옮기고, 창일 때 쌓은 뒤로가기 한 칸은 칸으로 앉을 때 거둔다(헛 뒤로가기 없음). 두 칸 화면은 고르기 전부터 칸마다 구르고, 줄을 누르거나 저장으로 다시 그려도 목록 자리가 튀지 않는다. 떠 있는 [+]가 오른쪽 칸 끝 단추를 가리지 않는다 | 1 | #5553 | RC11-02 | `fold-real-width.spec.mjs`(실제 폭 690·손가락) |
 
 ## 10. 날짜 입력·파일 끌어 놓기·붙여넣기
 
