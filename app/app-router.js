@@ -42,7 +42,7 @@
   // (detail.sub) and, for a back/forward step inside the same screen, kptu:sub-changed.
   // NAV-새로고침제자리: [노트] is a side of the same screen too (?view=basket&pane=note), so a reload on the note side stays there.
   // S71-36 PROFILE-설정화면: 내 프로필·설정의 장(이름·내 기록 백업 … / 홈 칸·알림 설정 …)도 한 겹 아래 쪽이다(?view=settings&pane=push). 뒤로가기 = 그 첫 화면.
-  const SUB_PARAMS={basket:{param:'pane',values:['todo','family','note']},profile:{param:'pane',values:['name','backup','status','account']},settings:{param:'pane',values:['home','edit','push','phone','drive','mcp','tgbot','tgsend','tgroom','weekly']}};
+  const SUB_PARAMS={basket:{param:'pane',values:['todo','family','note']},profile:{param:'pane',values:['name','backup','status','account']},settings:{param:'pane',values:['home','edit','push','phone','drive','mcp','tgbot','tgsend','tgroom','weekly','icon']}};
   // 요청 5505번(2026-12-31 사용자 결정): 내 프로필에서 설정으로 옮긴 장. 옛 주소(?view=profile&pane=push)·옛 부름(go('profile',{sub:'push'}))은 설정의 같은 장을 연다.
   // 옛 이름을 새 자리로 바꾸는 표는 여기 하나다(placeOf — go·openFrom·legacyAddress·phone-reopen.js가 함께 쓴다).
   const MOVED_SUB={profile:{view:'settings',subs:['home','edit','push','drive','mcp','tgsend','tgbot','tgroom','weekly']}};
