@@ -13,9 +13,9 @@
 //   ② [삭제]는 News 줄 ★ 끄기와 같은 dropSaved(서버 함수 app_reading_keep — 이 줄을 지우고 News 쪽 표시도 끔, 5초 [되돌리기]). 이름은 똑같이 '삭제'.
 //   키가 없거나 답을 모르면 News 쪽 길은 부르지 않는다(연결된 줄도 이 화면 보기로 열고, 삭제는 읽을 거리 지우기).
 // - S68-33 READ-글자크기(사용자 11/23 02:30 "+ - 버튼 텍스트 크기"): 글 보기 머리 단추줄 끝 [−][+] — 공용 text-size.js(News 글 상세와 같은 다섯 단계·서버 값 news_font).
-import {DEFAULT_FILTER, keepFilter, filterEntries, filterOptions, entriesOf, linkOf, emptyText, lineOf, stateLine, canRetry, requestLine, paragraphs, sourceOf, readingUrl, isId, refetchBatches, stopsAuto, readingNote, isNoteRow, noteText, oldNoteText, pastedBody} from './reading-model.mjs';
+import {DEFAULT_FILTER, keepFilter, filterEntries, filterOptions, entriesOf, linkOf, emptyText, lineOf, realTitle, stateLine, canRetry, requestLine, paragraphs, sourceOf, readingUrl, isId, refetchBatches, stopsAuto, readingNote, isNoteRow, noteText, oldNoteText, pastedBody} from './reading-model.mjs';
 import {createEditBack} from './edit-back.js';
-import {CHANGED, listItems, getItem, addItem, setRead, setArea, setTitle, linkedTitleFixes, saveLinkedTitles, fetchBody, fetching, folderColumn, noteColumn, addNoteItem, removeItem, trashNote, readFolders, createFolder, renameFolder, deleteFolder, moveFolder, moveItems, patchItem} from './reading-data.js';
+import {CHANGED, listItems, getItem, addItem, setRead, setArea, setTitle, hiddenBody, linkedTitleFixes, saveLinkedTitles, fetchBody, fetching, folderColumn, noteColumn, addNoteItem, removeItem, trashNote, readFolders, createFolder, renameFolder, deleteFolder, moveFolder, moveItems, patchItem} from './reading-data.js';
 import {OUTSIDE, OUTSIDE_NAME, ALL, NAME_MAX, FOLDER_DEPTH_LIMIT, keepFolder, folderOfRow, inFolder, folderTreeRows, sortFolders, nextSort, folderName, nameTaken, parentOf, childrenOf, moveBlocked, canMakeIn} from './reading-folders-model.mjs';
 import {folderRowItems} from './folder-row-menu.mjs'; // V91-MU1 ③ 폴더 줄 ⋯ 한 표
 import {ftExplorePress, ftHoverExpander, ftKeepPlace, ftBindTreeArrows} from './folder-tree-press.mjs';
@@ -729,6 +729,8 @@ function paintDetail() {
     const p = el('p', 'ds-doc-fail rd-line', line);
     p.setAttribute('role', 'status');
     if (!busy && canRetry(row)) p.append(' ', btn('row-act', '원문 다시 가져오기', {rdFetch: row.id}));
+    // 확인 안내로 보여 가린 글도 저장된 글자는 볼 수 있다(판정이 틀렸을 때 글을 잃지 않게).
+    if (!busy && hiddenBody(row.id) && !state.body) p.append(' ', btn('row-act', '저장된 글 보기', {rdSaved: row.id}));
     parts.push(p);
   }
   // News에서 온 줄은 그 기사·성명에 News에서 그은 밑줄도 같이 칠한다(같은 원문 사본 — 글자로 찾아 칠함).
@@ -809,7 +811,7 @@ function editForm(row) {
     box.append(el('span', null, label), input);
     return box;
   };
-  form.append(field('title', '제목', row.title || '', 500), field('site', '매체', row.site || '', 120));
+  form.append(field('title', '제목', realTitle(row.title), 500), field('site', '매체', row.site || '', 120));
   // SHARE-저장하나(요청 4992): 원문을 못 받은 글(유료·막힘)은 본문도 붙여 넣는다 — 옛 '저장' 칸으로 넣은 기사의 [직접 넣기]에 있던 일. 원문이 있으면 칸이 없다.
   if (needsBody(row)) {
     const box = el('label', 'rd-edit-f rd-edit-body'), area = el('textarea', 'rd-url'), old = was?.querySelector('textarea[name="body"]');
@@ -861,6 +863,7 @@ async function startFetch(row) {
   draw();
   const out = await fetchBody(row);
   if (out.state === 'request') state.lines.set(row.id, out.reason === 'gone' ? '이미 삭제한 글이에요.' : requestLine(out.reason));
+  if (out.state === 'kept' && out.row.body_state !== 'ok') state.lines.set(row.id, stateLine({body_state: out.tried})); // 저장된 본문은 그대로 두고 까닭만
   if (out.row) adopt(rowOf(row.id), out.row);
   if (state.open === row.id && out.row) {
     try { const full = await getItem(row.id); if (state.open === row.id) { state.body = full?.body || ''; state.bodyFor = row.id; } } catch { /* 다음에 열 때 다시 읽는다 */ }
@@ -1212,6 +1215,8 @@ function bind() {
     if (t.closest?.('[data-rd-back]')) { closeDetail(); return; }
     const f = t.closest?.('[data-rd-fetch]');
     if (f) { const row = rowOf(f.dataset.rdFetch); if (row) void startFetch(row); return; }
+    const sv = t.closest?.('[data-rd-saved]');
+    if (sv) { if (state.open === sv.dataset.rdSaved) { state.body = hiddenBody(state.open); drawDetail(); } return; }
     const re = t.closest?.('[data-rd-reopen]');
     if (re) { void openItem(re.dataset.rdReopen); return; }
     if (t.closest?.('[data-rd-edit-cancel]')) { if (!state.editBusy) { state.editing = null; state.editNote = ''; void editBack.off(); drawDetail(); } return; }

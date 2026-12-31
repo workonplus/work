@@ -113,10 +113,10 @@ const SHARED = { outside: { art: "app_outside_articles", body: "app_outside_arti
 // 부르는 쪽이 이미 가진 글자를 넘기면 그것을 쓰고 표를 읽지 않는다(at 없음).
 async function feedText(deps: DetailDeps, it: DetailItemRef, articleId: string): Promise<{ text: string; at: string | null }> {
   if (typeof it.feedText === "string") return { text: cut(clean(it.feedText), NOW_MATERIAL_CHARS), at: null };
-  const rows = await readOptional(deps, `${SHARED[it.type].body}?article_id=eq.${articleId}&select=state,blocks,extracted_at&limit=1`, "feed_body");
+  const rows = await readOptional(deps, `${SHARED[it.type].body}?article_id=eq.${articleId}&select=state,blocks,extracted_at,rule&limit=1`, "feed_body");
   const row = rows[0];
   if (!row || !NOW_FEED_STATES.includes(String(row.state))) return { text: "", at: null };
-  const text = notWall(blocksText(row.blocks));
+  const text = row.rule === "manual@1" ? blocksText(row.blocks) : notWall(blocksText(row.blocks)); // 사람이 넣은 본문은 판정하지 않는다
   return { text, at: text && typeof row.extracted_at === "string" && Number.isFinite(Date.parse(row.extracted_at)) ? row.extracted_at : null };
 }
 

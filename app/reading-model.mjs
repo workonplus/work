@@ -58,11 +58,12 @@ export function shortDay(iso) {
 }
 // 목록 한 줄 값: 안 읽음 점 · 제목 · 사이트 · 날짜. 제목이 없으면 주소 경로의 읽을 만한 조각(S69 NEWS-제목늘읽기, url-title.mjs), 그다음 사이트(그것도 없으면 주소).
 // 확인 안내 쪽의 제목('사람인지 확인 중' 화면)이 예전에 글 제목으로 저장된 줄은 제목이 없는 것과 같다.
-const realTitle = v => { const t = oneLine(v, TITLE_MAX); return isWallTitle(t) ? '' : t; };
+export const realTitle = v => { const t = oneLine(v, TITLE_MAX); return isWallTitle(t) ? '' : t; };
 // 예전에 확인 안내 쪽을 원문으로 저장한 줄(본문까지 읽은 줄) → 못 가져온 줄과 같은 모양. 서버 줄은 지우지 않는다 — [원문 다시 가져오기]로 진짜 글이 오면 바뀐다.
 export function seenRow(row) {
-  const wall = row && !isNoteRow(row) && row.body ? savedWall({title: row.title, body: row.body}) : null;
-  return wall ? {...row, body: null, body_state: wall === 'bot' ? 'bot_check' : 'failed'} : row;
+  // 주소가 없는 글·직접 쓴 글은 가져온 글이 아니라 판정하지 않는다.
+  const wall = row?.url && !isNoteRow(row) && row.body ? savedWall({title: row.title, body: row.body}) : null;
+  return wall ? {...row, body: null, body_state: 'bot_check'} : row;
 }
 export function lineOf(row) {
   if (isNoteRow(row)) return {id: row.id, url: '', title: noteTitle(row) || '제목 없음', site: NOTE_SITE, day: shortDay(row?.saved_at), unread: !row?.read_at,

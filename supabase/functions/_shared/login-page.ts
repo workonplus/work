@@ -10,7 +10,7 @@
 //    (긴 쪽의 '댓글은 로그인 후 이용' 같은 문구는 보지 않는다.) 유료벽 쪽은 handler가 bodyOk=true로 넘겨 1)만 본다(공개 리드를 지킴).
 // 뉴스 기사 쪽에 흔한 '숨은 로그인 창'(비밀번호 칸이 들어 있음)만으로는 로그인 화면으로 보지 않는다 — 본문이 뽑히면 2)에 걸리지 않는다.
 import { htmlToText } from "../outside-feed/parse.ts";
-import { decodeText } from "../_shared/html-entities.ts";
+import { decodeText } from "./html-entities.ts";
 
 const LOGIN_PATH = /(?:^|\/)(?:log[-_]?in|sign[-_]?in|signon|sso|auth\/(?:login|signin)|accounts?\/(?:login|signin)|member\/login|users\/sign_in|session\/new)(?:\/|\.[a-z]{2,5}|$)/i;
 const PASSWORD = /<input\b[^>]*\btype\s*=\s*["']?password\b/i;

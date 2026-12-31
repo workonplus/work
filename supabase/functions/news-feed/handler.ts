@@ -1790,13 +1790,14 @@ export function createNewsFeedHandler(deps: NewsFeedDeps) {
         // S69-02: again(true만) — 글 보기 ⋯ [원문 다시 가져오기]. 이미 전문이 있는 글도 한 번 더 읽어, 더 긴 전문이면 바꾼다(아래).
         if (!exactKeys(b, ["id"]) && !(exactKeys(b, ["id", "again"]) && b.again === true)) throw new Fail(400, "INVALID_BODY");
         let art = await ownArticle(reads, b.id);
+        const wall = !handOwned(art) && !!savedWall({ title: String(art.title ?? ""), body: String(art.body ?? "") });
         // 예전에 확인 안내 쪽을 본문으로 저장한 기사는 '못 읽은 기사'와 같다: 줄은 지우지 않고, 한 번 더 읽어 진짜 글이 나오면 바꾼다. 그 안내 글로 만든 요약도 쓰지 않는다.
-        if (!handOwned(art) && savedWall({ title: String(art.title ?? ""), body: String(art.body ?? "") })) {
+        if (wall) {
           const last = typeof art.fetched_at === "string" ? Date.parse(art.fetched_at) : NaN;
           if (Number.isFinite(last) && nowMs - last >= 0 && nowMs - last < REOPEN_COOLDOWN_MS) return json({ ok: true, status: "recent" });
           art = { ...art, body: null, body_kind: null, summary: null };
         }
-        let betterThan: number | undefined;
+        let betterThan: number | undefined = wall ? 0 : undefined; // 안내 글이 저장된 기사는 전문을 받았을 때만 바꾼다(못 받으면 아무것도 쓰지 않음)
         const shortHand = b.again === true && handShort(art);
         if (shortHand) {
           // S69: 짧은 손 본문 — 쿨다운·손 규칙 검사 없이 한 번 더 읽되, 전문(ok)이 나왔을 때만 바꾼다(betterThan 0).

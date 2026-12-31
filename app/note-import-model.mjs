@@ -224,7 +224,7 @@ export function resultOutcome(result) {
   if (!isObject(result) || result.ok !== true) return {state: 'failed', reason: 'busy'};
   // 서버가 못 알아본 확인 안내 쪽(사람인지 확인 중 등)이 글로 왔으면 넣지 않는다(판정은 bot-wall.mjs 한 곳).
   const wall = result.state === 'ok' || result.state === 'lead' ? blocksWall(result.blocks, result.title) : null;
-  if (wall) return {state: 'failed', reason: wall === 'bot' ? 'bot_check' : 'no_body'};
+  if (wall) return {state: 'failed', reason: 'bot_check'};
   if (result.state === 'ok') return {state: 'ok', reason: result.truncated === true ? 'cut' : null};
   if (result.state === 'lead') return {state: 'ok', reason: 'lead', lead: result.reason === 'paywall' ? 'paywall' : 'lead_only'};
   if (result.reason === 'login') return {state: 'failed', reason: 'login_page'};

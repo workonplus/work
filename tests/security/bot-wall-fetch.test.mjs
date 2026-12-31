@@ -2,7 +2,7 @@
 // 확인을 풀거나 돌아가지 않는다(요청은 글 쪽 한 번). 진짜 글은 그대로 읽힌다. 네트워크 없음 — 글·주소는 지어낸 것.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ANUBIS, ANUBIS_TEXT, ABOUT_ANUBIS, JS_SHELL } from '../fixtures/bot-wall-pages.mjs';
+import { ANUBIS, ANUBIS_TEXT, ABOUT_ANUBIS, JS_SHELL, SHORT_REAL } from '../fixtures/bot-wall-pages.mjs';
 
 const P = await import('../../supabase/functions/news-feed/page.ts');
 const NH = await import('../../supabase/functions/news-feed/handler.ts');
@@ -74,7 +74,7 @@ function world(make, { article, stored, site }) {
   const res = (v, s = 200) => new Response(v === null ? null : JSON.stringify(v), { status: s, headers: { 'content-type': 'application/json' } });
   const doFetch = async (url, init = {}) => {
     const u = new URL(url), method = init.method ?? 'GET';
-    if (u.origin !== SB) { calls.site.push(u.href); return new Response(site, { status: 200, headers: { 'content-type': 'text/html' } }); }
+    if (u.origin !== SB) { calls.site.push(u.href); if (site === null) return new Response('', { status: 503 }); return new Response(site, { status: 200, headers: { 'content-type': 'text/html' } }); }
     if (u.pathname === '/auth/v1/user') return res({ id: USER });
     const p = u.pathname.replace('/rest/v1/', '');
     if (method !== 'GET' && !p.startsWith('rpc/')) { calls.writes.push({ method, p, q: decodeURIComponent(u.search), body: JSON.parse(init.body ?? 'null'), prefer: init.headers?.Prefer }); return res(null, 201); }
@@ -90,6 +90,22 @@ function world(make, { article, stored, site }) {
 }
 const stored = { state: 'ok', reason: null, rule: 'open@1', chars: [...ANUBIS_TEXT].length, updated_at: '2026-12-29T00:00:00Z', blocks: [{ t: 'p', text: ANUBIS_TEXT }] };
 
+// 실패한 다시 가져오기가 하지 않아야 할 것: 저장된 기사·본문 줄에 쓰기(하루 횟수 줄만 예외).
+const noBodyWrite = w => assert.deepEqual(w.calls.writes.filter(c => /article/.test(c.p)), []);
+
+test('본문 지킴(서버): 다시 가져오기가 어떤 까닭으로 실패해도 저장된 글에 아무것도 쓰지 않는다 — 안내 글로 판정된 줄도, 진짜 글도', async () => {
+  const news = { id: AID, url: URL0, url_key: 'k', origin: 'user', lane: 'channel', title: '지어낸 글', title_ko: null, lang: 'ko', publisher: null, published_at: null, state: 'ok', fetched_at: '2026-12-29T00:00:00Z', summary: null, body_kind: 'full', manual_at: null };
+  const outside = { id: AID, url: 'https://ws.or.kr/article/1', source_key: 'ws', title: '지어낸 글', lang: 'ko' };
+  const lead = '<html><head><meta property="og:description" content="소개 한 줄"></head><body></body></html>';
+  for (const site of [ANUBIS, JS_SHELL, lead, '<html><body></body></html>', null]) for (const text of [ANUBIS_TEXT, SHORT_REAL[0]]) {
+    const row = { ...stored, chars: [...text].length, blocks: [{ t: 'p', text }] };
+    const n = world(NH.createNewsFeedHandler, { article: { ...news, body: text }, stored: row, site });
+    assert.equal((await n.call('news-feed', 'open', { id: AID, again: true })).status, 'same'); noBodyWrite(n); assert.equal(n.calls.site.length, 1);
+    const o = world(OH.createOutsideFeedHandler, { article: outside, stored: row, site });
+    assert.equal((await o.call('outside-feed', 'reread', { id: AID, again: true })).status, 'same'); noBodyWrite(o); assert.equal(o.calls.site.length, 1);
+  }
+});
+
 test('다시 가져오기(뉴스 open): 저장된 안내 글은 못 읽은 글로 보고 다시 읽어 제목·본문을 바꾼다. 진짜 글은 다시 읽지 않는다', async () => {
   const article = { id: AID, url: URL0, url_key: 'k', origin: 'user', lane: 'channel', title: "Making sure you're not a bot!", title_ko: '안내 번역', lang: 'en', publisher: null, published_at: null, state: 'ok', fetched_at: '2026-12-29T00:00:00Z', summary: null, body: ANUBIS_TEXT, body_kind: 'full', manual_at: null };
   const w = world(NH.createNewsFeedHandler, { article, stored, site: ABOUT_ANUBIS });
@@ -99,8 +115,8 @@ test('다시 가져오기(뉴스 open): 저장된 안내 글은 못 읽은 글�
   assert.match(art.title, /화면이 뜨는 까닭/); assert.equal(art.title_ko, null); assert.equal(art.body_kind, 'full');
   assert.ok(w.calls.writes.some(c => c.p === 'app_news_article_bodies' && c.body.state === 'ok' && /merge-duplicates/.test(c.prefer)));
   const still = world(NH.createNewsFeedHandler, { article, stored, site: ANUBIS });
-  assert.equal((await still.call('news-feed', 'open', { id: AID })).status, 'bot_check');
-  assert.ok(still.calls.writes.every(c => c.method !== 'DELETE' && !('body' in (c.body ?? {}))), '저장된 것을 지우거나 안내 글을 다시 쓰지 않는다');
+  assert.equal((await still.call('news-feed', 'open', { id: AID })).status, 'same');
+  noBodyWrite(still);
   const real = world(NH.createNewsFeedHandler, { article: { ...article, title: '진짜 글', body: '진짜 본문이다.' }, stored, site: ABOUT_ANUBIS });
   assert.equal((await real.call('news-feed', 'open', { id: AID })).status, 'stored'); assert.equal(real.calls.site.length, 0);
 });

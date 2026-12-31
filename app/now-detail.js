@@ -122,8 +122,8 @@ export function createNowDetail({box, topics = () => [], onClose, onChanged, onS
   async function readLegacyText(item) {
     const real = text => (savedWall({body: text}) ? '' : text); // 확인 안내 쪽(사람인지 확인 중 등)이 저장된 것은 본문이 아니다
     if (item.type === 'news') {
-      const r = await readArticleCols(item, 'body,body_kind');
-      return legacyBody(real(plainText(r?.body).trim()), {lead: r?.body_kind === 'lead'});
+      const r = await readArticleCols(item, 'body,body_kind,manual_at');
+      return legacyBody(r?.manual_at ? plainText(r?.body).trim() : real(plainText(r?.body).trim()), {lead: r?.body_kind === 'lead'});
     }
     const rows = await readSentences(item.id);
     const text = (Array.isArray(rows) ? rows : []).filter(r => r && typeof r.text === 'string').sort((a, b) => a.idx - b.idx).map(r => r.text.trim()).filter(Boolean).join(' ');
@@ -544,7 +544,7 @@ export function createNowDetail({box, topics = () => [], onClose, onChanged, onS
     // 바뀐 것이 없으면 까닭 한 줄만(단추는 그대로 — S69-02). 서버가 다시 읽고도 못 읽었거나 방금 다시 읽었으면(recent) 원래 사이트 링크를 '원래 사이트에서 열기'로(gaveUp).
     if (status === 'daily_limit' || status === 'error') c.refetchNote = unreadReason(status, '');
     else if (status === 'original_only') c.refetchNote = '원래 사이트에서 보는 글이에요';
-    else if (status === 'same' || (b && b.state === 'ok')) c.refetchNote = '다시 읽어도 더 긴 본문이 없어요';
+    else if ((status === 'same' && b?.state !== 'failed') || (b && b.state === 'ok')) c.refetchNote = '다시 읽어도 더 긴 본문이 없어요';
     else { gaveUp.add(key); c.refetchNote = status === 'recent' ? '조금 전에 다시 읽어 봤어요 · 원래 사이트에서 볼 수 있어요' : '다시 읽어도 사이트가 본문을 주지 않아요'; }
     paintBody();
   }

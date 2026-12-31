@@ -38,7 +38,7 @@ import type { PageInfo } from "../news-feed/page.ts";
 import { needsAttachment, withAttachment } from "../news-feed/attach.ts";
 import { makeGuardedFetch, newGuardState, noteImportUrl, type GuardState, type Resolve } from "../_shared/address-guard.ts";
 import { noteBody, readAuthor, textKind, type NoteBlock } from "./article.ts";
-import { looksLikeLoginPage } from "./login-page.ts";
+import { looksLikeLoginPage } from "../_shared/login-page.ts";
 import { ACCEPT_IMAGE, IMAGE_MAX_BYTES, sniffImage, toBase64 } from "./image.ts";
 
 export type Env = (name: string) => string | undefined;

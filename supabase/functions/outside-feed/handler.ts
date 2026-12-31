@@ -26,7 +26,7 @@
 //   NEWS-모두에게열기 E1b(설계 news-for-all.md 14절, D1b 20261115150000): 공용 글 app_outside_articles·공용 문장 app_outside_article_sentences·
 //   공용 본문 app_outside_article_bodies(넣기·고치기). 글마다 한 번 모은다. 로그·응답에는 단계 코드·건수·단체 키만(제목·본문·주소 없음).
 import { blocksWall, headerWall, pageWall, WALL_MAX_CHARS } from "../_shared/bot-wall.mjs";
-import { looksLikeLoginPage } from "../note-import/login-page.ts";
+import { looksLikeLoginPage } from "../_shared/login-page.ts";
 import { isDelegatedToken } from "../_shared/delegated-token-guard.mjs";
 import { allowedUrl, OUTSIDE_CATALOG, publicCatalog, sourceByKey, type OutsideSource } from "../_shared/outside-catalog.ts";
 import { aiConfigFrom, callOpenAi, outputText, tokenCount, type Env, type Log } from "../_shared/openai-responses.ts";
@@ -1056,8 +1056,8 @@ export function createOutsideFeedHandler(deps: OutsideFeedDeps) {
         if (!await takeDaily(db, ws, "fetch_n", REREAD_DAILY, nowMs)) throw new Fail(429, "DAILY_LIMIT");
         const nowIso = new Date(nowMs).toISOString();
         const ex = await rereadPage(makeReader(doFetch, sleep, log), source, art.url, typeof art.title === "string" ? art.title : "");
-        if (readBefore) {
-          const longer = ex.state === "ok" && ex.chars > (have?.state === "ok" ? Number(have.chars) || 0 : 0);
+        if (readBefore || wall) { // 안내 글이 저장된 줄도 전문(ok)을 받았을 때만 바꾼다 — 못 받으면 저장된 줄에 아무것도 쓰지 않는다
+          const longer = ex.state === "ok" && ex.chars > (have?.state === "ok" && !wall ? Number(have.chars) || 0 : 0);
           if (!longer) { log("reread_done", { source: source.key, state: ex.state, reason: "same" }); return json({ ok: true, status: "same" }); }
           await saveSharedBody(db, log, source, artId, ex, nowIso, true);
           // 이미 읽힌 글을 바꿀 때는 공용 본문의 updated_at도 지금으로 — 다음 간격 판단에 쓴다(saveSharedBody가 함께 적음).

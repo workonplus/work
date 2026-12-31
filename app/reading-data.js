@@ -3,7 +3,7 @@
 // - 원문 받아 오기(News에서 온 줄은 News 쪽 본문이 있으면 그것 먼저 — S68-32): 기존 Edge note-import(노트 '주소로 가져오기'와 같은 입구, 읽기 전용·로그인 owner만·내부 주소 차단·크기/시간/리다이렉트/robots 검사)에
 //   주소 하나만 보낸다. 답의 글자 블록을 글자로만 원문 사본 칸에 넣는다(HTML 없음). AI·발송·공유로 잇지 않는다.
 // - 한 번에 하나씩 차례로 받는다(같은 줄은 한 번). 바뀌면 'kptu:reading-changed'. 기기에 아무것도 저장하지 않는다(메모리뿐).
-import {LIST_COLS, NOTE_COLS, NOTE_FULL_COLS, LIST_LIMIT, newRow, bodyPatch, keepOwn, isId, linkOf, copyPatch, titleFixes, ownTitle, seenRow} from './reading-model.mjs';
+import {LIST_COLS, NOTE_COLS, NOTE_FULL_COLS, LIST_LIMIT, newRow, bodyPatch, keepOwn, isId, linkOf, copyPatch, titleFixes, ownTitle, seenRow, needsRefetch} from './reading-model.mjs';
 import {requestFailReason} from './note-import-model.mjs';
 import {openOnScreen} from './source-open.js';
 
@@ -32,12 +32,14 @@ const listCols = () => LIST_COLS + (folderCol !== false ? ',folder_id' : '') + (
 const itemCols = (note = NOTE_COLS) => LIST_COLS + (noteCol === true ? ',' + note : '');
 // 예전에 확인 안내 쪽(사람인지 확인 중 등)을 원문으로 저장한 줄: 본문까지 읽어야 알 수 있으므로 글을 열 때 알아보고(reading-model seenRow),
 // 그 줄이 그대로인 동안(body_at 같음) 목록·읽음 저장의 답에서도 같은 상태로 보인다. 메모리뿐 — 서버 줄은 고치거나 지우지 않는다.
-const walls = new Map(); // id → {at: body_at, state}
+const walls = new Map(); // id → {at: body_at, state, text: 저장된 글자}
+/** 가려진 줄에 저장된 글자([저장된 글 보기]). 가려진 줄이 아니면 ''. */
+export const hiddenBody = id => walls.get(id)?.text || '';
 function seen(row) {
   if (!row?.id) return row;
   if ('body' in row) {
     const now = seenRow(row);
-    if (now === row) walls.delete(row.id); else walls.set(row.id, {at: row.body_at, state: now.body_state});
+    if (now === row) walls.delete(row.id); else walls.set(row.id, {at: row.body_at, state: now.body_state, text: row.body});
     return now;
   }
   const w = walls.get(row.id);
@@ -131,6 +133,21 @@ export async function patchItem(id, body, {keepalive = false} = {}) {
   emit({id, kind: 'patch'});
   return seen(row);
 }
+// 받아 온 원문 저장 한 곳(원문 다시 가져오기·자동 다시 읽기·News 본문 복사가 모두 이 길). 규칙: 전문(ok)을 받았을 때만 저장된 본문을 바꾼다.
+// - 못 받았으면(본문 없음) 저장된 본문이 없는 줄에만 상태를 적는다. 앞부분만(paywall·lead) 받았으면 전문이 저장된 줄은 그대로 둔다.
+// - 조건은 서버가 저장하는 그 순간에 본다(주소 조건) — 그사이 다른 기기에서 붙여 넣은 본문도 지우지 않는다.
+// → {row, kept}. kept: 저장된 본문을 그대로 두었음(아무것도 쓰지 않음).
+async function saveFetched(row, patch) {
+  if (patch.body_state === 'ok') return {row: await patchItem(row.id, patch), kept: false};
+  const only = patch.body ? '&or=(body.is.null,body_state.neq.ok)' : '&body=is.null';
+  const got = first(await api(`${T}?id=eq.${enc(row.id)}&workspace_id=eq.${enc(ws())}${only}&select=${LIST_COLS}`, {method: 'PATCH', prefer: 'return=representation', body: {...patch, updated_at: new Date().toISOString()}}));
+  if (got?.id) { emit({id: row.id, kind: 'patch'}); return {row: seen(got), kept: false}; }
+  const now = await getItem(row.id);
+  if (!now?.id) throw Object.assign(new Error('gone'), {code: 'gone'});
+  // 저절로 다시 읽는 줄(제목이 사이트 이름뿐)은 해 본 시각만 적는다 — 열 때마다 되풀이하지 않게.
+  if (needsRefetch(now)) return {row: await patchItem(row.id, {body_at: patch.body_at}), kept: true};
+  return {row: now, kept: true};
+}
 export async function removeItem(id) {
   await api(`${T}?id=eq.${enc(id)}&workspace_id=eq.${enc(ws())}`, {method: 'DELETE'});
   emit({id, kind: 'delete'});
@@ -223,7 +240,7 @@ export function fetchBody(row) {
     const copy = await newsCopy(row);
     if (me() !== owner) return {state: 'skipped'};
     const saveCopy = async () => {
-      try { const saved = await patchItem(row.id, copy); return {state: 'ok', row: saved}; }
+      try { const saved = await saveFetched(row, copy); return {state: 'ok', row: saved.row}; }
       catch (e) { return {state: 'request', reason: e?.code === 'gone' ? 'gone' : requestFailReason(e)}; }
     };
     // S68-52: News 쪽 본문이 전문이면 그것으로 끝. 앞부분(리드)뿐이면 원래 주소로 한 번 더 읽어 보고, 전문을 못 받으면 그 앞부분을 넣는다
@@ -241,7 +258,8 @@ export function fetchBody(row) {
       if (same && (same.body_state === 'ok' || !patch.body)) Object.assign(patch, same);
     }
     try {
-      const saved = await patchItem(row.id, patch);
+      const {row: saved, kept} = await saveFetched(row, patch);
+      if (kept) return {state: 'kept', row: saved, tried: patch.body_state};
       return {state: saved.body_state === 'ok' || saved.body_state === 'paywall' || saved.body_state === 'lead' ? 'ok' : 'failed', row: saved};
     } catch (e) { return {state: 'request', reason: e?.code === 'gone' ? 'gone' : requestFailReason(e)}; }
   }).finally(() => { running.delete(row.id); emit({id: row.id, kind: 'fetched'}); });

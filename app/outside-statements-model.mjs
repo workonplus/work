@@ -1,5 +1,6 @@
 // OUTSIDE-바깥성명 ④ 화면 1(설계 docs/design/outside-statements.md 2·4절): '바깥 성명' 화면의 계산만(DOM·네트워크 없음).
 // 화면(outside-statements.js)이 그리기·서버 읽기/쓰기를 맡고, 여기서는 묶음·날짜 묶음·글 한 건의 보이는 모양을 정한다(S51-8: 칩 줄 계산은 매체 고르기 now-model.mjs로 바뀌어 뺐다).
+import {isWallTitle, urlTitle} from './url-title.mjs';
 import {kstDay, addDays, dayLabel, hhmm} from './feed-model.mjs';
 
 // 단체 묶음(카탈로그 group 값과 같은 이름). 단체 이름·묶음은 서버 카탈로그(outside-feed ?action=catalog)에서만 받는다.
@@ -118,10 +119,11 @@ export function postView(p, now = Date.now()) {
     if (!foreign && p?.has_body === true) body = 'sentences';
     else if (foreign && (keys.length || (summary && summary.replace(/\s+/g, ' ') !== lead))) body = 'foreign';
   }
-  const title = String((foreign && p?.title_ko) || p?.title || '').trim();
+  const wall = isWallTitle(p?.title); // 확인 안내 쪽의 제목은 글 제목이 아니다(그 번역도)
+  const title = wall ? urlTitle(p?.url) || '제목 없음' : String((foreign && p?.title_ko) || p?.title || '').trim();
   return {
     title,
-    origTitle: foreign && p?.title_ko && p.title_ko.trim() !== String(p?.title || '').trim() ? String(p.title || '').trim() : '',
+    origTitle: !wall && foreign && p?.title_ko && p.title_ko.trim() !== String(p?.title || '').trim() ? String(p.title || '').trim() : '',
     kind: Object.hasOwn(KIND_LABEL, p?.kind) ? KIND_LABEL[p.kind] : '',
     tag: isGongdaewi(p) ? '공대위' : '',
     time: timeText(p),

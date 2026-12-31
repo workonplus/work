@@ -7,7 +7,7 @@
 import { bodyScopeHtml, cut, htmlToText, oneLine } from "../outside-feed/parse.ts";
 import { decodeText } from "../_shared/html-entities.ts";
 import { pageWall } from "../_shared/bot-wall.mjs";
-import { looksLikeLoginPage } from "../note-import/login-page.ts";
+import { looksLikeLoginPage } from "../_shared/login-page.ts";
 import { pageTitle, titleKey } from "../_shared/page-title.ts";
 import { extractBlocks, failedBody, JSON_BODY_RATIO, textBlocks, withPageJson, type Extracted, type ExtractRule } from "../_shared/feed-extract.ts";
 

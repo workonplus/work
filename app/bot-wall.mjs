@@ -3,7 +3,7 @@
 // - 서버(가져오기): headerWall(응답 머리말) · pageWall(HTML). 앱과 서버(이미 저장된 글): savedWall · isWallTitle(글자만 남아 있음).
 // - 여기서는 알아보기만 한다. 확인을 풀거나 돌아가는 요청은 하지 않는다(정직한 이름 그대로 한 번 읽고, 막히면 '못 가져옴'으로 남긴다).
 // - 이런 확인을 다룬 진짜 기사를 막지 않게 신호 하나로 정하지 않는다: 실제 태그·스크립트에 있는 표시(글 속에 적힌 코드는 보지 않음) + 짧은 쪽,
-//   또는 안내 문장이 글의 대부분인 짧은 글일 때만. 기사 메타(article:published_time 등)가 있는 쪽은 글자만으로 판정하지 않는다.
+//   또는 서로 다른 안내 문장이 글의 대부분인 짧은 글일 때만. 기사 메타(article:published_time 등)가 있는 쪽은 글자만으로 판정하지 않는다.
 // 앱 파일(app/bot-wall.mjs·url-title.mjs)과 서버 사본(supabase/functions/_shared/)은 바이트까지 같다(tests/bot-wall.test.mjs).
 import {isWallTitle, plainTitle as plain} from './url-title.mjs'; // 제목 판정은 목록(첫 화면)도 쓰는 가벼운 파일에
 
@@ -21,14 +21,14 @@ const TITLE_CONSENT = /^before you continue(?: to (?:google(?: search)?|youtube)
 const BOT_LINES = [
   /making sure you're not a bot/i, /administrator of this website has set up anubis/i, /this can and does cause downtime for the websites/i,
   /\banubis (?:is a compromise|uses a proof-of-work|requires the use of modern javascript)/i, /at individual scales the additional load is ignorable/i,
-  /ultimately, this is a (?:hack|placeholder solution)/i, /please disable jshelter/i, /protected by anubis/i, /mascot design by/i,
+  /^ultimately, this is a (?:hack|placeholder solution)/i, /^please disable jshelter/i, /^protected by anubis/i, /^mascot design by/i,
   /enable javascript to get past this challenge/i, /^why am i seeing this\?$/i,
-  /^just a moment\.\.\.$/i, /checking your browser before accessing/i, /enable javascript and cookies to continue/i, /this process is automatic/i,
-  /needs to review the security of your connection/i, /checking if the site connection is secure/i, /performing security verification/i,
-  /(?:ddos protection|performance (?:&|and) security) by/i, /^ray id\b/i, /verif(?:y|ying) (?:that )?you are (?:a )?human/i,
-  /complete the security check/i, /(?:prove|confirm) (?:that )?you(?:'re| are) (?:a )?(?:human|not a (?:ro)?bot)/i, /^i'm not a robot$/i,
-  /unusual traffic from your computer network/i, /request unsuccessful\. incapsula incident/i, /press (?:&|and) hold to confirm/i,
-  /^로봇이 아닙니다\.?$/, /^(?:귀하가 )?사람인지 확인(?:하는 중(?:입니다)?|하십시오|해 주세요)/, /연결의 보안을 (?:검토|확인)해야/,
+  /^just a moment\.\.\.$/i, /^checking your browser before accessing\b.{0,80}$/i, /^(?:please )?enable javascript and cookies to continue\.?$/i, /^this process is automatic\.?$/i,
+  /needs to review the security of your connection/i, /^checking if the site connection is secure\.?$/i, /^performing security verification\.?$/i,
+  /^(?:ddos protection|performance (?:&|and) security) by cloudflare\.?$/i, /^(?:cloudflare )?ray id:/i, /^(?:please )?verify(?:ing)? (?:that )?you are (?:a )?human\b.{0,60}$/i,
+  /^(?:please )?complete the security check\b.{0,60}$/i, /^(?:please )?(?:prove|confirm) (?:that )?you(?:'re| are) (?:a )?(?:human|not a (?:ro)?bot)\.?$/i, /^i'm not a robot$/i,
+  /unusual traffic from your computer network/i, /request unsuccessful\. incapsula incident/i, /^press (?:&|and) hold to confirm\b/i,
+  /^로봇이 아닙니다\.?$/, /^(?:귀하가 )?사람인지 확인(?:하는 중(?:입니다)?|하십시오|해 주세요)[.…]*$/, /연결의 보안을 (?:검토|확인)해야 합니다[.…]*$/,
 ];
 const JS_LINES = [
   /(?:please |must |need to )(?:enable|turn on|activate) javascript/i, /^(?:enable|turn on) javascript/i, /javascript (?:is|has been) (?:disabled|not available|not enabled|required|turned off)/i,
@@ -48,15 +48,16 @@ function share(text, lines) {
   }
   return {all, kinds: hit.size, part: all ? on / all : 0};
 }
-const mostly = s => s.all > 0 && s.all <= WALL_MAX_CHARS && s.part >= WALL_SHARE && (s.kinds >= 2 || s.all <= 120);
+// 서로 다른 안내 문장이 두 가지 이상이고 글의 대부분일 때만(문장 하나로는 판정하지 않는다 — 진짜 짧은 글일 수 있다).
+const mostly = s => s.all > 0 && s.all <= WALL_MAX_CHARS && s.part >= WALL_SHARE && s.kinds >= 2;
 
-// 이미 저장된 글(제목·본문 글자만 남아 있음) → 'bot' | 'js' | null.
+// 이미 저장된 글(제목·본문 글자만 남아 있어 구조를 볼 수 없다) → 'bot' | null. 가장 엄격하게: 사람 확인 안내 문장 두 가지 이상, 또는 안내 제목 + 안내 문장이
+// 글의 대부분일 때만. 자바스크립트를 말하는 문장은 근거로 쓰지 않는다. 사람이 쓰거나 넣은 글은 부르는 쪽이 넘기지 않는다.
 export function savedWall({title = '', body = ''} = {}) {
   const text = String(body ?? '');
   if (!text.trim() || len(text) > WALL_MAX_CHARS) return null;
   const bot = share(text, BOT_LINES);
-  if (mostly(bot) || (isWallTitle(title) && bot.kinds >= 1 && bot.part >= 0.25)) return 'bot';
-  return mostly(share(text, JS_LINES)) ? 'js' : null;
+  return mostly(bot) || (isWallTitle(title) && bot.kinds >= 1 && bot.part >= WALL_SHARE) ? 'bot' : null;
 }
 // 저장된 본문 블록(p·h·quote 글자)으로 같은 판정.
 export const blocksWall = (blocks, title = '') => savedWall({title, body: (Array.isArray(blocks) ? blocks : [])
@@ -65,7 +66,7 @@ export const blocksWall = (blocks, title = '') => savedWall({title, body: (Array
 // 공용 본문 줄(blocks·state·reason·rule) → 화면이 볼 줄. 예전에 안내 쪽을 본문으로 저장한 줄은 '못 읽은 글'로 본다(서버 줄은 그대로, 사람이 넣은 본문은 보지 않음).
 export function seenBody(row) {
   const wall = row && row.state !== 'failed' && row.rule !== 'manual@1' ? blocksWall(row.blocks) : null;
-  return wall ? {...row, state: 'failed', blocks: [], reason: wall === 'bot' ? 'bot_check' : 'no_body'} : row;
+  return wall ? {...row, state: 'failed', blocks: [], reason: 'bot_check'} : row;
 }
 
 // 응답 머리말: 사이트가 스스로 '확인 화면'이라고 밝힌 것(Cloudflare·AWS WAF). headers: Headers 또는 get(name)이 있는 것.
@@ -89,7 +90,8 @@ function partsOf(html) {
   const tags = (bare.match(/<(?:script|iframe|form|div|input|img|link|span|main|section)\b[^>]*>/gi) ?? []).join('\n');
   const text = textOf(bare.replace(/<title\b[\s\S]*?<\/title\s*>/gi, ' ').replace(/<noscript\b[^>]*>([\s\S]*?)<\/noscript\s*>/gi, (m, t) => { noscript += textOf(t) + '\n'; return ' '; })
     .replace(/<(style|template|svg)\b[\s\S]*?<\/\1\s*>/gi, ' '));
-  return {title, tags, code, text, noscript, article: /<meta\b[^>]*(?:article:published_time|content\s*=\s*["']article["'])/i.test(bare) || /"articleBody"\s*:/.test(clean)};
+  const root = /<(div|main)\b[^>]*\bid\s*=\s*["']?(?:root|app|__next|__nuxt|react-root)\b[^>]*>\s*<\/\1\s*>/i.test(bare); // 스크립트가 채울 빈 자리
+  return {title, tags, code, text, noscript, root, article: /<meta\b[^>]*(?:article:published_time|content\s*=\s*["']article["'])/i.test(bare) || /"articleBody"\s*:/.test(clean)};
 }
 // 확인 쪽 자체의 표시. Cloudflare가 보통 쪽에도 넣는 측정 스크립트(…/scripts/jsd/…)는 아니다.
 const CF_PATH = /challenge-platform\/h\/[^\s"'<>]*/gi;
@@ -117,9 +119,9 @@ export function pageWall(html, url = '') {
   if (p.article) return null;
   const title = plain(p.title), bot = share(p.text, BOT_LINES);
   if (TITLE_CONSENT.test(title)) return 'consent';
-  if (isWallTitle(title) && (n < 200 || bot.part >= 0.25)) return 'bot';
+  if (isWallTitle(title) && (n < 40 || bot.part >= 0.25)) return 'bot';
   if (mostly(bot)) return 'bot';
-  if (n < BARE_CHARS && bot.kinds >= 1 && (TITLE_WEAK.test(title) || WIDGET.test(p.tags))) return 'bot';
-  if (mostly(share(p.text, JS_LINES)) || (n < 40 && share(p.noscript, JS_LINES).kinds >= 1)) return 'js';
+  if (n < BARE_CHARS && bot.part >= 0.3 && (TITLE_WEAK.test(title) || WIDGET.test(p.tags))) return 'bot';
+  if ((p.root && mostly(share(p.text, JS_LINES))) || ((n === 0 || (p.root && n < 40)) && share(p.noscript, JS_LINES).kinds >= 1)) return 'js';
   return null;
 }

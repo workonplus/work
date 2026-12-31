@@ -8,7 +8,8 @@ import {seenRow, lineOf, stateLine, canRetry, bodyPatch, keepOwn, copyPatch, tit
 import {resultOutcome} from '../app/note-import-model.mjs';
 import {bodyView, canRefetch, BODY_REASONS} from '../app/now-model.mjs';
 import {itemView} from '../app/news-clipping-model.mjs';
-import {WALLS, ANUBIS_TEXT, ARTICLES} from './fixtures/bot-wall-pages.mjs';
+import {postView} from '../app/outside-statements-model.mjs';
+import {WALLS, ANUBIS_TEXT, ARTICLES, SHORT_REAL} from './fixtures/bot-wall-pages.mjs';
 
 test('앱 파일과 서버 사본(_shared)은 바이트까지 같다', () => {
   const read = f => readFileSync(new URL(f, import.meta.url), 'utf8');
@@ -24,6 +25,17 @@ test('피드·빈 값·긴 쪽은 안내 쪽이 아니다', () => {
   assert.equal(pageWall(`<html><head><title>글</title></head><body><script>window._cf_chl_opt={}</script><p>${'지어낸 긴 글이다. '.repeat(400)}</p></body></html>`), null);
 });
 
+test('진짜 짧은 글: 자바스크립트·DDoS·보안을 말하는 한국어·영어 글은 저장된 글로도, 새로 가져온 쪽으로도 하나도 막히지 않는다', () => {
+  assert.ok(SHORT_REAL.length >= 20);
+  for (const text of SHORT_REAL) {
+    assert.equal(savedWall({title: '지어낸 글', body: text}), null, text);
+    assert.equal(savedWall({body: text}), null, text);
+    const p = text.split('\n').map(t => `<p>${t}</p>`).join('');
+    for (const html of [`<html><head><title>지어낸 글</title></head><body><article>${p}</article></body></html>`, `<html><body><nav>처음 소식 자료</nav>${p}</body></html>`,
+      `<html><head><title>${text.split('\n')[0]} - 지어낸 누리집</title></head><body><noscript>자바스크립트를 켜 주세요.</noscript><main>${p}</main></body></html>`]) assert.equal(pageWall(html), null, html);
+  }
+});
+
 test('응답 머리말: 사이트가 스스로 확인 화면이라고 밝힌 것만', () => {
   assert.equal(headerWall(new Headers({'cf-mitigated': 'challenge'})), true);
   assert.equal(headerWall(new Headers({'x-amzn-waf-action': 'captcha'})), true);
@@ -34,7 +46,7 @@ test('저장된 글자만으로: 안내 글이면 bot, 그 안내를 인용한 �
   assert.equal(savedWall({title: "Making sure you're not a bot!", body: ANUBIS_TEXT}), 'bot');
   assert.equal(savedWall({title: '공유 창이 준 진짜 제목', body: ANUBIS_TEXT}), 'bot', '제목이 멀쩡해도 본문으로 알아본다');
   assert.equal(savedWall({title: 'Just a moment...', body: 'example.org needs to review the security of your connection before proceeding.\n\nPerformance & security by Cloudflare'}), 'bot');
-  assert.equal(savedWall({body: "JavaScript is not available.\nWe've detected that JavaScript is disabled in this browser. Please enable JavaScript or switch to a supported browser to continue."}), 'js');
+  assert.equal(savedWall({body: "JavaScript is not available.\nWe've detected that JavaScript is disabled in this browser. Please enable JavaScript or switch to a supported browser to continue."}), null, '자바스크립트 문장만으로는 판정하지 않는다');
   const quoted = `요즘 웹사이트를 열면 낯선 화면이 뜬다. "Making sure you're not a bot!" 이라는 글이다.\n\nAnubis라는 도구를 단 사이트가 늘어난 까닭이다. 지어낸 개발자는 수집 프로그램이 서버를 멈추게 한다고 말했다.\n\n"Anubis uses a Proof-of-Work scheme"이라는 설명도 붙는다. 이용자는 몇 초 기다리면 글을 볼 수 있다.`;
   assert.equal(savedWall({title: "'Making sure you're not a bot!' 화면이 뜨는 까닭", body: quoted}), null);
   assert.equal(savedWall({title: '짧은 공지', body: '내일 회의는 두 시에 시작한다.'}), null);
@@ -55,6 +67,8 @@ test('이미 저장된 글: 열면 못 가져온 글과 같은 모양 + 다시 �
   assert.equal(saved.body, ANUBIS_TEXT, '원래 줄은 그대로');
   assert.doesNotMatch(lineOf(saved).title, /not a bot/i);
   assert.equal(keepOwn(saved, {title: '진짜 글 제목', body: '글', body_state: 'ok'}).title, '진짜 글 제목');
+  assert.equal(seenRow({...saved, url: null}).body, ANUBIS_TEXT, '주소가 없는 글은 판정하지 않는다');
+  assert.equal(seenRow({...saved, origin: 'note', note_id: ID}).body, ANUBIS_TEXT, '직접 쓴 글은 판정하지 않는다');
   const real = {...saved, title: '진짜 글', body: '진짜 본문이다.'};
   assert.equal(seenRow(real), real);
 });
@@ -76,4 +90,6 @@ test('읽을 거리: 저장된 안내 본문은 못 읽은 글(까닭 + 다시 �
   assert.equal(seenBody(hand), hand); assert.equal(seenBody(real), real); assert.equal(seenBody(null), null);
   const v = itemView({title: "Making sure you're not a bot!", title_ko: '봇이 아닌지 확인하는 중!', lang: 'en', state: 'ok', url: 'https://docs.example.org/'});
   assert.doesNotMatch(v.title + v.origTitle, /not a bot|봇이 아닌지/);
+  const p = postView({title: "Making sure you're not a bot!", title_ko: '봇이 아닌지 확인하는 중!', lang: 'en', url: 'https://docs.example.org/posts/spring-schedule-guide'});
+  assert.deepEqual([p.title, p.origTitle], ['spring schedule guide', '']);
 });
