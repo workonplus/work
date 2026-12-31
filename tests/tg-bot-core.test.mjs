@@ -182,6 +182,7 @@ test('자동 잠금: 묶인 사람에게 안내 한 줄과 [앱에서 열기]만
   assert.deepEqual(w.calls.filter((c) => c.rpc).map((c) => c.rpc), ['app_tg_bot_link_find']);
   assert.equal(w.sent.length, 1);
   assert.equal(w.sent[0].text, '오래 안 써서 잠갔어요. 앱에서 다시 연결해 주세요.');
+  assert.equal(w.sent[0].reply_markup.inline_keyboard[0][0].url, 'https://app.example/work/app/?view=settings&pane=tgbot', '다시 연결하는 장(설정 › 텔레그램 봇 연결)으로');
   assert.equal(w.sent[0].reply_markup.inline_keyboard[0][0].text, '앱에서 열기');
   assert.match(w.sent[0].reply_markup.inline_keyboard[0][0].url, /^https:\/\/app\.example\//);
 });
@@ -1052,7 +1053,7 @@ test('되돌아오기: state 한 번 쓰기 + PKCE + 사람 확인 뒤에만 갱
   const w = await world();
   const res = await w.bot.handle(back(`state=${state}&code=auth-code-123`));
   assert.equal(res.status, 302);
-  assert.equal(res.headers.get('Location'), 'https://app.example/work/app/?view=profile&tgbot=linked');
+  assert.equal(res.headers.get('Location'), 'https://app.example/work/app/?view=settings&pane=tgbot&tgbot=linked');
   assert.deepEqual(w.rpcs('app_tg_bot_code_take')[0].args, { p_kind: 'oauth', p_code_hash: await sha256Hex(state) });
   const tokenCall = w.calls.find((c) => c.url.endsWith('/auth/v1/oauth/token'));
   const form = new URLSearchParams(tokenCall.body);
@@ -1073,7 +1074,7 @@ test('되돌아오기: state 한 번 쓰기 + PKCE + 사람 확인 뒤에만 갱
   ];
   for (const [bad, query, result] of fails) {
     const r = await bad.bot.handle(back(query));
-    assert.equal(r.headers.get('Location'), `https://app.example/work/app/?view=profile&tgbot=${result}`);
+    assert.equal(r.headers.get('Location'), `https://app.example/work/app/?view=settings&pane=tgbot&tgbot=${result}`);
     if (result === 'denied' || bad.rpcs('app_tg_bot_link_save').length) continue;
     assert.equal(bad.rpcs('app_tg_bot_link_save').length, 0);
   }
@@ -1187,4 +1188,17 @@ test('열쇠 모양: 32바이트 hex·base64url만 받는다', async () => {
   broken[broken.length >> 1] ^= 1;
   assert.equal(await unseal(key, refreshScope(WS), head + broken.toString('base64url')), null);
   assert.equal(await unseal(key, refreshScope(WS), 'plain'), null);
+});
+
+// 요청 #5420: AI 연결 목록에서 내린 수집함 찾기를 봇 명령 '텔레'만 아직 부른다(봇 안에만 있는 정의). 앞뒤 읽기(tg_get)는 봇에도 없다.
+test("명령 '텔레'의 찾기는 봇의 길로만 DB 함수 하나를 부르고, 모르는 칸은 거절한다", async () => {
+  const out = [];
+  const feature = { id: 'probe', commands: { 노트: { help: '', run: async (ctx) => { out.push(await ctx.tool('web2_tg_search', { query: '가상 낱말', limit: 5 }), await ctx.tool('web2_tg_search', { query: ' 가상 낱말 ' })); return null; } } }, actions: {} };
+  const w = await world({ features: [feature] });
+  await w.bot.handle(hook({ message: msg('노트 가상회의') }));
+  assert.deepEqual(out[0], { ok: false, code: 'BAD_INPUT' });
+  assert.equal(w.rpcs('app_mcp_tg_search').length, 1);
+  assert.deepEqual(JSON.parse(w.rpcs('app_mcp_tg_search')[0].body), { p_query: '가상 낱말' });
+  const mcp = await import('../supabase/functions/mcp-read/core.mjs');
+  assert.equal(mcp.findTool('web2_tg_search'), null);
 });

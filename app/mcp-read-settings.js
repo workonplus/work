@@ -36,7 +36,7 @@ export function mountMcpReadSettings(host, {rt = window.KPTURuntime, now = () =>
   let settings = null, recent = null, month = null, logFailed = false, busy = false, loading = null, loaded = false;
   // write: null = 쓰기 칸 없음(허용 안 된 계정·못 읽음), {on} = 쓰기 스위치 값. writes: 최근 고친 것(null = 읽는 중).
   let write = null, writes = null, writesFailed = false;
-  // features: 서버 허용 표의 기능 이름(텔레그램 수집함 줄·쓰기 칸을 그릴지). 설정 행과 함께 받아 한 번에 그린다.
+  // features: 서버 허용 표의 기능 이름(쓰기 칸을 그릴지). 설정 행과 함께 받아 한 번에 그린다.
   let features = [];
   // 다른 AI 연결(ChatGPT·Gemini 등 — 같은 장 아래 ai-clients-settings.js가 그린다)의 기록은 이 칸에 섞지 않는다: 그 연결의 짧은 이름만 받아 기록 읽기에서 뺀다.
   // 못 읽으면 빼지 않는다(전과 같은 모양). 텔레그램 봇·사진 연결 줄은 전과 같이 그대로 보인다.
@@ -183,7 +183,7 @@ export function mountMcpReadSettings(host, {rt = window.KPTURuntime, now = () =>
     loading = (async () => {
       try {
         // 이 칸은 allowed_client_id를 읽지도 고치지도 않는다(동의 화면만 비교용으로 읽어 본다).
-        // 기능 목록은 못 읽어도 빈 목록(텔레그램 줄·쓰기 칸 없음) — 나머지는 그대로 그린다.
+        // 기능 목록은 못 읽어도 빈 목록(쓰기 칸 없음) — 나머지는 그대로 그린다.
         // 늦게 생기는 영역 칸(저장한 글 — DB 20261228100000)이 아직 없으면 그 칸을 뺀 모양으로 한 번 더 읽는다(그 줄만 안 그림, 설계 18절).
         const readRow = cols => rt.api(`${SETTINGS}?select=workspace_id,enabled,revoked_before,${cols.join(',')}&limit=1`, {singleFlight: false});
         const [list, rows, more] = await Promise.all([

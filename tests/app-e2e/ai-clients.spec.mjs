@@ -109,7 +109,7 @@ for (const width of [412, 1280]) test(`AI 연결 장: Claude 칸 아래에 ChatG
   await expect(gpt.locator('[data-ac-write]')).not.toBeChecked();
   await expect(gem.locator('[data-ac-enabled]')).toBeChecked();
   await expect(gpt.locator('.sl-note')).toContainText('ChatGPT를 만든 회사로 나가요');
-  await expect(gpt.locator('[data-ac-area]')).toHaveCount(6); // 텔레그램 수집함은 그 기능이 있는 계정만
+  await expect(gpt.locator('[data-ac-area]')).toHaveCount(6); // 텔레그램 수집함 스위치는 없다(요청 #5420)
   // 기록은 연결마다 따로: 횟수·줄 수가 서로 다르다.
   await expect(gpt.locator('[data-ac-month]')).toHaveText('1번');
   await expect(gem.locator('[data-ac-month]')).toHaveText('2번');

@@ -27,7 +27,7 @@ test('연결 표 줄 → 다른 AI 연결: 일반 줄만, Claude 줄·봇·사�
   assert.deepEqual({workspaceId: c.workspaceId, clientId: c.clientId, key: c.key, name: c.name, redirectUri: c.redirectUri, enabled: c.enabled, writeOn: c.writeOn, revokedBefore: c.revokedBefore},
     {workspaceId: 'w1', clientId: 'cid-gpt', key: 'chatgpt', name: 'ChatGPT', redirectUri: BACK, enabled: false, writeOn: false, revokedBefore: null});
   // 영역: 꺼 둔 칸만 꺼짐. 켜짐·쓰기는 true일 때만 켜짐(모르는 값은 꺼진 쪽).
-  assert.deepEqual(c.areas, {diary: true, calls: false, recordings: true, basket: true, family: true, telegram: true, reading: true});
+  assert.deepEqual(c.areas, {diary: true, calls: false, recordings: true, basket: true, family: true, reading: true});
   assert.equal(A.otherClients([{...ROW, enabled: 'true', write_on: 1}])[0].enabled, false);
   assert.equal(A.otherClients([{...ROW, enabled: 'true', write_on: 1}])[0].writeOn, false);
   // 늦게 생긴 칸(저장한 글)이 줄에 없으면 그 칸은 '없음'으로 본다(그 줄을 그리지 않는다).

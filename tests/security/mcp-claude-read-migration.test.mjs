@@ -209,6 +209,8 @@ test('excluded forever: no function names diary, basket, work journal, call, tra
     // 입은 옷 사진 올리기(20270201001000_mcp_outfit_add, 설계 19절): INVOKER 함수 둘(private.app_mcp_w_outfit_same·_outfit_add)을 더하고, 식사·식물 저장·사진 표 함수와 묶음 이름·갈래·되돌리기를 같은 서명·같은 권한으로 다시 만듦
     // (시험은 tests/auth-handoff/mcp-outfit-add-db.test.mjs). 문지기·요청 전 함수(L1) 목록은 바꾸지 않는다.
     && f !== '20270201001000_mcp_outfit_add.sql'
+    // 텔레그램 수집함 도구 내리기(20270202000000_tg_unused_fns_close, 요청 #5420): app_mcp_tg_get의 실행권을 거두기만 함(시험은 tests/auth-handoff/tg-unused-fns-close-db.test.mjs). 새 app_mcp_ 함수는 만들지 않는다.
+    && f !== '20270202000000_tg_unused_fns_close.sql'
     && /function (public|private)\.app_mcp_/.test(readFileSync(`supabase/migrations/${f}`, 'utf8')));
   assert.deepEqual(others, []);
 });

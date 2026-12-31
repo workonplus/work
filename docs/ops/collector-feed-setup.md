@@ -380,17 +380,11 @@ Web2 통화·텔레그램 화면의 [최신화]를 누르면 Web2 서버(`drive-
 ### 멈추기·되돌리기
 [배포 → 배포 관리]에서 웹 앱 배포를 [보관](archive)하면 [최신화]는 "수집기를 깨우지 못했어요"로 끝나고 매시 보내기는 그대로다. Supabase Secrets의 `COLLECTOR_PULL_URL`·`COLLECTOR_PULL_SECRET`을 지워도 같다(서버는 "준비 안 됨"). 스크립트 속성 `FEED_PULL_STATE`는 지워도 된다(받은 수 기록뿐).
 
-## 텔레그램 수집함 보관 (TG-수집함찾기 ③, CC가 함)
+## 텔레그램 수집함 보관 — 없앰 (2026-12-31, 요청 #5420)
 
-Claude 읽기 연결의 텔레그램 찾기(`web2_tg_search`·`web2_tg_get`)가 읽을 '찾기용 사본'을 Web2 서버에 이어 붙인다. 설계: `docs/design/telegram-archive-search.md` 3-3절. 서버는 AI를 부르지 않는다.
+대화 사본을 앱 DB에 두지 않는다(원본은 드라이브, `docs/design/tg-ai-off.md` 7절). 서버 입구는 410 `ARCHIVE_CLOSED`로 답하고, 이 파일에서 `tgArchive_*`를 지웠다.
+옛 스크립트가 계속 보내도 저장되는 것이 없고 텔레그램 보내기는 그대로다. 새 파일로 바꾸는 차례:
 
-순서(앞 단계가 끝나야 다음으로):
-
-1. DB `20261201153000_tg_archive` 적용(승인형 workflow) → Edge `collector-feed` 배포(이 PR이 merge된 커밋, 되돌리기 ref 기록).
-2. 앱 스크립트 프로젝트에 이 파일(`docs/ops/collector-feed.gs`) 전체를 붙여 넣고 저장. 맨 위 폴더 칸 두 개는 지금 값 그대로 둔다.
-3. `tgArchive_on` [실행] → 다음 매시 텔레그램 보내기(`tgFeed_run`)부터 새 메시지가 함께 보관된다(Drive를 다시 읽지 않음, 가족 방 제외).
-4. 옛 메시지 처음 몰아 넣기: `tgArchive_backfill`을 한 번 [실행]해 로그(방·달·메시지·첨부 종류별 **개수만**)를 확인한 뒤, `tgArchive_installBackfillTrigger`로 10분마다 돌린다. 다 끝나면 트리거를 스스로 지운다. 하루 URL 호출은 속성 `TG_ARCHIVE_FETCH_BUDGET`(기본 3000)까지만.
-5. 진행 보기: `tgArchive_check`(개수만).
-
-멈추기: `tgArchive_off`(매시·몰아 넣기 모두 멈춤) + `tgArchive_removeBackfillTrigger`. 소식 보내기에는 영향이 없다.
-스크립트 속성: `TG_ARCHIVE_ON`(켬/끔), `TG_ARCHIVE_STATE`(방별 보낸 번호·끝낸 달, 이름·글 없음), `TG_ARCHIVE_FETCH_BUDGET`(선택). 지우면 처음부터 다시 보내지만 서버가 같은 메시지는 한 번만 받는다.
+1. **바꾸기 전에** 옛 스크립트에서 `tgArchive_removeBackfillTrigger` → `tgArchive_off`를 한 번씩 [실행]한다(없는 함수를 부르는 예약이 남지 않게).
+2. `docs/ops/collector-feed.gs` 전체를 붙여 넣고 저장한다. 맨 위 폴더 칸 두 개는 지금 값 그대로 둔다.
+3. 스크립트 속성 `TG_ARCHIVE_ON`·`TG_ARCHIVE_STATE`·`TG_ARCHIVE_FETCH_BUDGET`은 지워도 된다.

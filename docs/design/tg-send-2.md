@@ -305,7 +305,7 @@ Claude ─tg_send_confirm(draft_id, content_hash)─▶ tg-send?action=mcp-confi
 
 ### 5.4 확인 화면 첫 PR(TGSEND2-PR4, 2026-12-18) — 설계와 다르거나 정해진 것
 
-- **자리**: 새 주소를 만들지 않고 `?view=profile&pane=tgsend` 장 맨 위에 그린다(`app/tg-confirm.js`). 폰 앱은 view·pane만 있는 주소를 다시 열지 않고 자리만 옮기므로 뒤로가기가 직전 화면이다.
+- **자리**: 새 주소를 만들지 않고 `?view=settings&pane=tgsend` 장 맨 위에 그린다(`app/tg-confirm.js`). 폰 앱은 view·pane만 있는 주소를 다시 열지 않고 자리만 옮기므로 뒤로가기가 직전 화면이다.
 - **휴대폰 알림**: strict 초안만, 초안 확인이 끝난 뒤 `tg-send`가 하나 보낸다(`notify.ts`). 제목은 '텔레그램 보낼 글 확인 · n명'뿐이고 이름·글은 싣지 않는다. 조용한 시간에도 보낸다(사용자가 방금 시킨 일). 설치된 폰 앱은 모르는 알림 종류를 그리지 않아 지금은 `test` 종류를 쓴다 — 폰 앱을 다음에 낼 때 새 종류를 더한다.
 - **앱이 열려 있을 때**: 앱·탭이 다시 보이거나 창으로 돌아올 때 읽어 맨 위 알림 줄로 보인다(`app/tg-confirm-notice.js`). 주기 확인은 없으므로, 두 창을 나란히 두고 WORK ON+ 창을 한 번도 누르지 않으면 줄이 뜨지 않는다.
 - **그림**: `tg-send?action=app-file`이 본인의 열린 초안에 적힌 첨부만 작은 그림으로 준다(요청은 초안 번호와 자리 번호뿐).

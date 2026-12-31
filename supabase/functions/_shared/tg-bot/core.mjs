@@ -78,6 +78,11 @@ export const BOT_TOOLS = Object.freeze([
   'tgb_library_list', 'tgb_library_find', 'tgb_library_file', 'tgb_library_file_add', 'tgb_note_folders', 'tgb_notes_list', 'tgb_note_open',
   'tgb_reading_add', 'tgb_habits_week', 'tgb_habit_set', 'tgb_plants_list', 'tgb_plant_add', 'tgb_plant_record_add', 'tgb_report_add',
 ]);
+// AI 연결 도구 목록에서는 내렸지만(요청 #5420) 봇 명령 '텔레'가 아직 부르는 찾기. 봇의 이 길에만 있다. 명령을 없애면 이 줄과 DB 함수 app_mcp_tg_search를 함께 내린다.
+const BOT_ONLY_TOOLS = Object.freeze({
+  web2_tg_search: Object.freeze({ name: 'tg_search', dbName: 'web2_tg_search', rpc: 'app_mcp_tg_search',
+    inputSchema: { type: 'object', additionalProperties: false, required: ['query'], properties: { query: { type: 'string', minLength: 1, maxLength: 100 } } } }),
+});
 // 첨부 길(basket-files)로 넘기는 도구도 쓰는 것만.
 export const BOT_ATTACH_TOOLS = Object.freeze(['web2_attach_file']);
 
@@ -281,6 +286,8 @@ export function safeDetail(detail) {
   return out;
 }
 
+// 앱에서 봇을 연결하는 장(설정 › 텔레그램 봇 연결). 잠김 안내의 [앱에서 열기]와 동의 뒤 되돌아가는 주소가 함께 쓴다.
+const BOT_PLACE = '?view=settings&pane=tgbot';
 // env: { supabaseUrl, anonKey, serviceKey, botToken, webhookSecret, sessionKey, tickSecret, oauthClientId, oauthClientSecret, botUsername, appUrl, functionUrl }
 // commands: { parseMessage, splitText? }(commands.mjs), features: registry의 FEATURES, engine: { runTick, tickFailed? }(alert-engine.mjs, 없으면 null)
 // waitUntil: 200을 먼저 돌려주고 뒤에서 처리하게 하는 길(없으면 그 자리에서 기다린다).
@@ -434,7 +441,7 @@ export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), fe
           // 봇 전용 도구(build.md 2절): 모두 쓰기 입구 하나로.
           rpc = 'app_mcp_write'; write = true; body = { p_tool: name, p_args: input };
         } else {
-          const def = findTool(name);
+          const def = Object.hasOwn(BOT_ONLY_TOOLS, name) ? BOT_ONLY_TOOLS[name] : findTool(name);
           if (BLOCKED_TOOL(def)) return { ok: false, code: 'NOT_ALLOWED' };
           if (validateArguments(def, input)) return { ok: false, code: 'BAD_INPUT' };
           rpc = def.rpc; write = def.write === true;
@@ -1049,7 +1056,7 @@ export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), fe
         lockedSeen.add(update.update_id);
         if (lockedSeen.size > 500) lockedSeen.delete(lockedSeen.values().next().value);
         if (query) await tg('answerCallbackQuery', { callback_query_id: String(query.id) });
-        await tg('sendMessage', { chat_id: person.chatId, text: '오래 안 써서 잠갔어요. 앱에서 다시 연결해 주세요.', reply_markup: { inline_keyboard: [[{ text: '앱에서 열기', url: appUrl('?view=profile') }]] } });
+        await tg('sendMessage', { chat_id: person.chatId, text: '오래 안 써서 잠갔어요. 앱에서 다시 연결해 주세요.', reply_markup: { inline_keyboard: [[{ text: '앱에서 열기', url: appUrl(BOT_PLACE) }]] } });
         log('locked');
         return quiet();
       }
@@ -1242,7 +1249,7 @@ export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), fe
   async function oauthCallback(url) {
     const back = (result) => {
       const to = new URL(appBase);
-      to.searchParams.set('view', 'profile');
+      to.search = BOT_PLACE; // 출처·경로는 정해 둔 앱 주소 그대로, 장만 가리킨다
       to.searchParams.set('tgbot', result);
       return new Response(null, { status: 302, headers: { Location: to.href, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
     };
