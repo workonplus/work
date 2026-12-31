@@ -25,7 +25,7 @@ export const OPERATOR_MENU_FEATURES = Object.freeze(['arsenal', 'calls', 'files'
 export const NO_LIFE_FEATURES = Object.freeze(OPERATOR_MENU_FEATURES.filter(f => f !== 'life'));
 export async function openHome(
   page,
-  { delay = 0, delays = {}, holds = {}, fail = "", connected = true, calendarWarning = "", query = "", milestones = true, beforeLoad = null, now = "2026-10-06T01:00:00Z", quickRest = false, features = OPERATOR_MENU_FEATURES, menuLayout = OPERATOR_MENU_LAYOUT, weeklyBase = true, repeatLine = false, resurfaceLine = false, gotRecords = false } = {},
+  { delay = 0, delays = {}, holds = {}, fail = "", connected = true, calendarWarning = "", query = "", milestones = true, beforeLoad = null, now = "2026-10-06T01:00:00Z", quickRest = false, features = OPERATOR_MENU_FEATURES, menuLayout = OPERATOR_MENU_LAYOUT, weeklyBase = true, repeatLine = false, resurfaceLine = false } = {},
 ) {
   await page.clock.setFixedTime(new Date(now)); // now: HOME-하루채우기 ③처럼 저녁 시각이 필요한 시험만 바꾼다(기본 10:00 KST 그대로)
   // SET-보기선택서버저장: 화면 선택(빠른 입력 모드·메뉴 접기·달력 보기 등)은 서버 프로필에 저장되므로 시험도 흉내 낸 서버를 쓴다(새로고침 뒤에도 이어짐).
@@ -35,8 +35,7 @@ export async function openHome(
   // HAB-홈(요청 4184): 홈 맨 위 '꾸준히' 줄은 기본으로 끈 계정(view_prefs.home_off ['repeat'])이다 — 홈 배치·사진을 보는 다른 시험은 지금 모양 그대로.
   // 꾸준히 줄을 보는 시험(home-repeat.spec.mjs)만 repeatLine: true로 연다.
   // READ-밑줄다시보기(요청 4214): 홈 맨 아래 '다시 볼 밑줄' 줄도 기본으로 끈 계정(home_off 'resurface') — 그 줄을 보는 시험(home-resurface.spec.mjs)만 resurfaceLine: true.
-  // 이슈 5561: gotRecords = 전체 기능이 없는 계정에서 '기록 받기' 안내를 이미 끝낸 사람(안내가 없는 화면 모양을 보는 시험).
-  const prefs = await installViewPrefsServer(page, null, { base: { ...(gotRecords ? { record_backup: { auto: false, intro: true, got: '2026-10-01' } } : {}), org_order: OPERATOR_ORG_ORDER, report_calendar: OPERATOR_REPORT_CALENDAR, ...(menuLayout ? { menu_layout: menuLayout } : {}), ...((repeatLine && resurfaceLine) ? {} : { home_off: [...(repeatLine ? [] : ['repeat']), ...(resurfaceLine ? [] : ['resurface'])] }) } });
+  const prefs = await installViewPrefsServer(page, null, { base: { org_order: OPERATOR_ORG_ORDER, report_calendar: OPERATOR_REPORT_CALENDAR, ...(menuLayout ? { menu_layout: menuLayout } : {}), ...((repeatLine && resurfaceLine) ? {} : { home_off: [...(repeatLine ? [] : ['repeat']), ...(resurfaceLine ? [] : ['resurface'])] }) } });
   const requests = [],
     user = { id: "home-test", email: "home@example.org" },
     tasks = [
