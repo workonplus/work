@@ -53,3 +53,13 @@ test('app_update_event_body를 부르는 곳이 앱·서버 함수·scripts·wor
     .filter(rel => !rel.startsWith('scripts/sql/') && readFileSync(join(root, rel), 'utf8').includes('app_update_event_body'));
   assert.deepEqual(found, []);
 });
+
+// 20270202000000_tg_unused_fns_close(요청 #5420): 텔레그램 목록·대화 사본 읽기를 없앤 뒤 부르는 곳이 없는 함수 10개. 이름은 적용 SQL에서 읽는다.
+test('텔레그램 목록·수집함 읽기 함수 10개를 부르는 곳이 어디에도 없다', () => {
+  const close = readFileSync(join(root, 'supabase/migrations/20270202000000_tg_unused_fns_close.sql'), 'utf8');
+  const names = [...close.matchAll(/^revoke all on function public\.(\w+)\(/gm)].map(m => m[1]);
+  assert.equal(new Set(names).size, 10);
+  const word = new RegExp(`\\b(${names.join('|')})\\b`);
+  const found = DIRS.flatMap(dir => walk(join(root, dir))).filter(file => word.test(readFileSync(file, 'utf8'))).map(file => relative(root, file).split('\\').join('/'));
+  assert.deepEqual(found, []);
+});

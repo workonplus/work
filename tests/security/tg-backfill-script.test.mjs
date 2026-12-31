@@ -31,11 +31,6 @@ test('스크립트 파일: 열쇠·방 번호·폴더 경로를 담지 않고, �
   assert.ok(!/collector-feed|supabase|functions\/v1/i.test(SCRIPT),'서버 주소가 없다');
   const ignore=readFileSync(new URL('../../.gitignore',import.meta.url),'utf8');
   assert.match(ignore,/scripts\/tg-backfill\/\*\.local\.json/);assert.match(ignore,/scripts\/tg-backfill\/\*\.local\.txt/);assert.match(ignore,/scripts\/tg-backfill\/\*\.session/);
-  // 문서 확장자 목록은 앱 스크립트 수집함 보관과 같다.
-  const gs=readFileSync(new URL('../../docs/ops/collector-feed.gs',import.meta.url),'utf8');
-  const gsDoc=JSON.parse(/var TG_ARCHIVE_DOC_EXT = (\[[^\]]*\]);/.exec(gs)[1].replace(/'/g,'"'));
-  const pyDoc=[.../DOC_EXT = \(([\s\S]*?)\)/.exec(SCRIPT)[1].matchAll(/"([a-z]+)"/g)].map((m)=>m[1]);
-  assert.deepEqual(pyDoc,gsDoc);
 });
 
 test('순수 함수: 구간 경계(한국 날짜), 달 폴더, 문서만 받기, 파일 이름 정리, 이어 하기 자리',{skip:!hasPython&&'python3 없음'},()=>{
@@ -108,7 +103,6 @@ print(json.dumps(out,ensure_ascii=False))`);
   const G=sandbox.module.exports;
   const parsed=recs.map((r)=>G.tgFeedParseMessage(JSON.parse(JSON.stringify(r))));
   assert.ok(parsed.every((p)=>p&&p.backfill===true));
-  const file=sandbox.tgArchiveFileOf(recs[1],'502');assert.equal(file.kind,'doc');assert.equal(file.name,'가상_공문.hwp');
   const g=G.tgFeedGroupDay(parsed,'2019-03-04');
   const body=JSON.parse(JSON.stringify(G.tgFeedBuildBody({day:'2019-03-04',roomKey:'-1001',roomLabel:'가상 업무방',total:3,part:1,attempt:1,messages:G.tgFeedAssignSenders(g.messages)})));
   assert.ok(body.messages.length>=1&&body.messages.every((m)=>m.backfill===true));
@@ -118,9 +112,6 @@ print(json.dumps(out,ensure_ascii=False))`);
   const recent={...body,day:'2026-12-10',messages:body.messages.map((m,i)=>({...m,at:`2026-12-10T01:0${i}:00.000Z`}))};
   const input=parseTelegramBody(recent,'2026-12-15');
   assert.equal(input.messages.length,0);assert.equal(input.backfillDropped,body.messages.length);
-  // 수집함 보관(검색용 사본, AI 없음)에는 그대로 들어간다 — 과거 기록이 가는 곳.
-  const rows=sandbox.tgArchiveRows(parsed,{},null,'');
-  assert.deepEqual(JSON.parse(JSON.stringify(rows.map((r)=>r.id))),['501','502','503']);
 });
 
 test('디스크 쓰기: 이미 있는 메시지 파일은 건드리지 않는다(방 + 메시지 번호 중복 방지), 상태 파일은 이어 하기 자리를 남긴다',{skip:!hasPython&&'python3 없음'},()=>{

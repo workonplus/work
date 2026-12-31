@@ -1360,8 +1360,6 @@ function tgFeed_runCore_(isContinue) {
       run.tally.visits++;
       if (state.pri === e.room.key) state.pri = '';
       var byDay = tgFeedByDay(rd.parsed);
-      // TG-수집함찾기 ③: 같은 읽기로 수집함 보관도 보낸다(켰을 때만, 가족 방 제외, 소식 보내기와 따로 센 위치). 실패해도 소식 보내기는 그대로.
-      if (!test && !e.room.family) tgArchive_collect_(run, e.room, rd.parsed, picks.map(function (p) { return p.day; }));
       for (var d = 0; d < picks.length && !run.stop; d++) {
         tgFeed_sendDay_(run, e, picks[d].day, picks[d].back, tgFeedGroupDay(byDay[picks[d].day] || [], picks[d].day));
       }
@@ -1372,7 +1370,6 @@ function tgFeed_runCore_(isContinue) {
       run.stop = '읽지 못했거나 시간이 모자라 미룬 방 ' + entries.filter(function (x) { return x.blocked; }).length + '개 — 다음 실행에서 이어 함';
     }
     tgFeed_saveDirs_(run);
-    if (run.archive) tgArchive_saveState_(run.archive.state);
     var tally = run.tally, stop = run.stop;
     var rep = feedStallNext(state.stall, { test: test, kind: run.kind, sent: tally.parts > 0 }, Date.now());
     if (!test) state.stall = { bad: rep.bad, sentAt: rep.sentAt, base: rep.base };
@@ -1393,7 +1390,6 @@ function tgFeed_runCore_(isContinue) {
       (test ? '보낼 묶음: ' : '보낸 묶음: ') + tally.parts + (test ? '' : ' (소식 ' + tally.kept + '개 저장 · 이미 있음 ' + tally.duplicate + ' · 넘김 ' + tally.skipped + ' · 3번 실패 ' + tally.failed + (tally.retry ? ' · 다시 보낼 것 ' + tally.retry : '') + ')'),
       found.missing.length ? '못 찾은 허용 방: ' + found.missing.join(' / ') : '허용 방 모두 찾음',
       '가족 방(잊지 말기): ' + tgFeedFamilyText(found.family),
-      run.archive ? '수집함 보관: 새로 ' + run.archive.added + '개 · 이미 있음 ' + run.archive.existing + '개' + (run.archive.stop ? ' · 멈춤(' + run.archive.stop + ')' : '') : '수집함 보관: 꺼짐',
       stop ? '멈춘 이유: ' + stop : '끝까지 봄',
     ].join('\n'));
     return { source: 'telegram_send', lastAt: rep.lastAt, state: rep.state };
@@ -1752,7 +1748,7 @@ function tgFeed_readDays_(run, entry, days, firstVisit, allowShrink, narrow, unt
   days.forEach(function (d) { want[d] = true; });
   var fetched = tgFeed_fetchFiles_(run, ids, function (text, fileId) {
     var p = null;
-    try { p = tgFeedParseMessage(JSON.parse(String(text).replace(/^﻿/, '')), fileId); } catch (pe) { p = null; }
+    try { p = tgFeedParseMessage(JSON.parse(String(text).replace(/^﻿/, ''))); } catch (pe) { p = null; }
     if (p && want[p.day]) out.parsed.push(p);
   });
   run.tally.files += ids.length - fetched.unread - fetched.gone;
@@ -1898,14 +1894,12 @@ function tgFeedParseTime(value, defaultOffset) {
 
 /**
  * 메시지 파일 하나(JSON 객체)를 보낼 모양으로 바꾼다.
- * 반환: null(읽을 수 없음) 또는 {id, day, at(ISO), text, hasText, service, senderId, senderName(없으면 ''), senderSelf(true/false/null), senderBot(봇 계정이면 true), replyTo, forwarded,
- *   fileName(첨부 이름, 없으면 ''), fileKind(photo·doc·video·audio·other, 없으면 ''), groupedId(없으면 ''), jsonId(메시지 파일 Drive id, 모르면 '')}.
- *   첨부·묶음·파일 id 칸은 수집함 보관(tgArchive, TG-수집함찾기 ③)만 쓴다. 소식 보내기는 쓰지 않는다.
+ * 반환: null(읽을 수 없음) 또는 {id, day, at(ISO), text, hasText, service, senderId, senderName(없으면 ''), senderSelf(true/false/null), senderBot(봇 계정이면 true), replyTo, forwarded}.
  * - 날짜는 date_utc(없으면 date_kst, 시간대 없으면 한국 시간)로 시각을 만들고, 날짜는 그 시각의 한국 날짜.
  * - service_action이 있으면 service:true(보내지 않고, 개수에도 더하지 않는다).
  * - 글이 없거나(첨부만) 빈칸뿐이면 hasText:false(보내지 않고 개수에만 더한다).
  */
-function tgFeedParseMessage(obj, jsonId) {
+function tgFeedParseMessage(obj) {
   if (!obj || typeof obj !== 'object') return null;
   var id = obj.message_id;
   if (typeof id === 'number' && isFinite(id)) id = String(id);
@@ -1924,10 +1918,6 @@ function tgFeedParseMessage(obj, jsonId) {
   var senderSelf = obj.sender_is_self === true || obj.out === true ? true : (obj.sender_is_self === false ? false : null);
   var senderBot = obj.sender_is_bot === true;   // 텔레그램이 봇 계정이라고 알려 준 사람(수집기가 적을 때만). 이름 글자로 어림하지 않는다
   var chatKind = tgFeedChatKindOf(obj.chat_kind);   // 수집기가 적은 방 종류(10/30~). 없거나 틀리면 null
-  var file = tgArchiveFileOf(obj, id);
-  var grouped = obj.grouped_id;
-  if (typeof grouped === 'number' && isFinite(grouped)) grouped = String(grouped);
-  if (typeof grouped !== 'string' || !/^-?[1-9]\d{0,17}$/.test(grouped)) grouped = '';
   return {
     id: id, day: callFeedKstDay(ms), at: new Date(ms).toISOString(),
     text: Array.from(text).slice(0, TG_FEED_MAX_CHARS).join(''), hasText: !service && text.length > 0, service: service,
@@ -1935,7 +1925,6 @@ function tgFeedParseMessage(obj, jsonId) {
     // TGBACK ①: 과거 백필 스크립트(scripts/tg-backfill)가 거슬러 채운 메시지(backfill true + backfill_kind 'history'). 소식 몸통에 실어 서버가 뺀다.
     // 수집기가 원래 쓰던 backfill 칸만 있는 메시지는 뜻(늦게 따라잡은 최근 메시지일 수 있음)이 확인되지 않아 지금처럼 보낸다.
     backfill: obj.backfill === true && obj.backfill_kind === 'history',
-    fileName: file.name, fileKind: file.kind, groupedId: grouped, jsonId: typeof jsonId === 'string' && /^[A-Za-z0-9_-]{10,200}$/.test(jsonId) ? jsonId : '',
   };
 }
 
@@ -2468,370 +2457,6 @@ function tgFeedVerdict(code, errorCode) {
   if (code === 400 || code === 413) return 'drop';
   if (code === 503 && (errorCode === 'AI_NOT_CONFIGURED' || errorCode === 'DB_UNAVAILABLE')) return 'pause';
   return 'retry';
-}
-
-// ═══════════════════════════════════════════════════════════════════════
-// 텔레그램 수집함 보관 (TG-수집함찾기 ③, 설계 docs/design/telegram-archive-search.md 3-3절)
-//
-// 하는 일: 업무 방(가족 방 제외) 메시지의 글·첨부 이름·첨부 Drive id·문서 md5를 Web2 서버(collector-feed ?action=archive)로 보내
-//   '찾기용 사본'에 이어 붙인다. Claude 읽기 연결의 web2_tg_search·web2_tg_get이 그 사본을 찾는다. 서버는 AI를 부르지 않는다.
-//   - 매시: 텔레그램 보내기(tgFeed_run)가 이미 읽은 메시지를 그대로 쓴다(Drive를 다시 읽지 않음). 첨부 id·md5만 방·월마다 목록 한 번.
-//     어디까지 보냈는지는 소식 보내기와 따로 스크립트 속성 TG_ARCHIVE_STATE의 방별 번호에 적는다(소식 흐름과 섞지 않음).
-//   - 처음 몰아 넣기(옛 메시지): tgArchive_backfill을 [실행]하거나 tgArchive_installBackfillTrigger로 10분마다 돌린다. 방마다 최근 달부터
-//     거꾸로 한 달씩 읽어 보낸다. 다 끝나면 스스로 트리거를 지운다. 서버가 같은 메시지는 한 번만 받으므로 다시 돌려도 안전하다.
-//     하루 URL 호출은 TG_ARCHIVE_FETCH_BUDGET(기본 3000)까지만 쓴다(매시 소식 보내기 몫과 따로).
-//   - 켜기: 스크립트 속성 TG_ARCHIVE_ON = 켬(tgArchive_on). 없거나 다른 값이면 아무것도 보내지 않는다.
-//   - 로그에는 개수만 적는다(방 이름·번호·글·파일 이름 없음). 같은 비밀값(COLLECTOR_FEED_SECRET)을 쓴다. 이름은 모두 tgArchive로 시작한다.
-// ═══════════════════════════════════════════════════════════════════════
-
-var TG_ARCHIVE_ON_KEY = 'TG_ARCHIVE_ON';                 // '켬'일 때만 보낸다
-var TG_ARCHIVE_STATE_KEY = 'TG_ARCHIVE_STATE';           // {rooms: {방 번호: 보낸 가장 큰 메시지 번호}, back: {방 번호: [끝낸 달]}, fetch: {d, n}, lastRun}
-var TG_ARCHIVE_FILES_FOLDER = 'files';
-var TG_ARCHIVE_MAX_MESSAGES = 300;                       // 서버 한 번 상한(archive.ts ARCHIVE_MAX_MESSAGES)
-var TG_ARCHIVE_MAX_BODY_BYTES = 190 * 1024;              // 서버 상한 200 KB보다 작게 나눈다
-var TG_ARCHIVE_FETCH_BUDGET_KEY = 'TG_ARCHIVE_FETCH_BUDGET';
-var TG_ARCHIVE_FETCH_BUDGET_DEFAULT = 3000;
-var TG_ARCHIVE_MAX_SENDS = 60;                           // 한 번 실행에 보낼 묶음 수 상한(서버 하루 상한 2,000번 안)
-var TG_ARCHIVE_PHOTO_EXT = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'heic', 'heif', 'bmp'];
-var TG_ARCHIVE_DOC_EXT = ['hwp', 'hwpx', 'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'rtf', 'odt', 'ods', 'odp', 'csv', 'md'];
-var TG_ARCHIVE_VIDEO_EXT = ['mp4', 'mov', 'avi', 'mkv', 'webm', 'm4v', '3gp'];
-var TG_ARCHIVE_AUDIO_EXT = ['mp3', 'm4a', 'ogg', 'oga', 'opus', 'wav', 'aac', 'flac'];
-
-// ── 손으로 [실행]하는 함수 ───────────────────────────────────────────────
-
-function tgArchive_on() { PropertiesService.getScriptProperties().setProperty(TG_ARCHIVE_ON_KEY, '켬'); Logger.log('수집함 보관을 켰습니다. 다음 매시 텔레그램 보내기부터 함께 보냅니다.'); }
-function tgArchive_off() { PropertiesService.getScriptProperties().setProperty(TG_ARCHIVE_ON_KEY, '끔'); Logger.log('수집함 보관을 껐습니다.'); }
-
-/** 상태 보기(개수만). */
-function tgArchive_check() {
-  var st = tgArchive_loadState_();
-  var rooms = Object.keys(st.rooms).length, back = Object.keys(st.back).length, months = 0;
-  Object.keys(st.back).forEach(function (k) { months += st.back[k].length; });
-  Logger.log([
-    '수집함 보관: ' + (tgArchive_enabled_() ? '켬' : '꺼짐'),
-    '매시 보관 위치가 있는 방: ' + rooms + '곳',
-    '처음 몰아 넣기: ' + back + '곳 · 끝낸 달 ' + months + '개',
-    '오늘 URL 호출(몰아 넣기): ' + (st.fetch.d === callFeedKstDay(Date.now()) ? st.fetch.n : 0) + ' / ' + tgArchive_budget_(),
-    '마지막 몰아 넣기: ' + (st.lastRun || '없음'),
-    '몰아 넣기 트리거: ' + feedTriggerSummary_(['tgArchive_backfill'], '없음'),
-  ].join('\n'));
-}
-
-/** 처음 몰아 넣기를 10분마다 돌린다(다 끝나면 tgArchive_backfill이 스스로 지운다). */
-function tgArchive_installBackfillTrigger() {
-  tgArchive_removeBackfillTrigger();
-  ScriptApp.newTrigger('tgArchive_backfill').timeBased().everyMinutes(10).create();
-  Logger.log('처음 몰아 넣기를 10분마다 돌립니다.');
-}
-function tgArchive_removeBackfillTrigger() {
-  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'tgArchive_backfill') ScriptApp.deleteTrigger(t); });
-}
-
-/**
- * 처음 몰아 넣기 한 번(6분 안). 업무 방마다 messages 아래 달 폴더를 최근 달부터 거꾸로 한 달씩: 메시지 파일 전부 읽기 → 첨부 목록 → 보내기.
- * 한 달을 다 보낸 뒤에만 그 달을 끝낸 것으로 적는다(중간에 멈추면 다음 실행이 그 달을 다시 읽고, 서버가 겹침을 건너뜀).
- * 로그: 방 수·달 수·메시지 수·첨부 종류별 수(이름·번호 없음).
- */
-function tgArchive_backfill() {
-  var started = Date.now();
-  if (!tgArchive_enabled_()) { Logger.log('수집함 보관이 꺼져 있습니다(tgArchive_on 먼저).'); return; }
-  var lock = LockService.getScriptLock();
-  if (!lock.tryLock(10000)) { Logger.log('다른 텔레그램 작업이 돌고 있어 이번에는 건너뜁니다.'); return; }
-  try {
-    var props = PropertiesService.getScriptProperties();
-    var secret = props.getProperty(CALL_FEED_SECRET_KEY) || '';
-    if (secret.length < 32) throw new Error('스크립트 속성에 ' + CALL_FEED_SECRET_KEY + '가 없습니다.');
-    var wanted = tgFeedParseRooms(props.getProperty(TG_FEED_ROOMS_KEY) || '');
-    if (!wanted.length) throw new Error('허용 방 목록(' + TG_FEED_ROOMS_KEY + ')이 비어 있습니다.');
-    var rooms = tgFeed_rooms_(wanted).rooms.filter(function (r) { return !r.family; });
-    var st = tgArchive_loadState_();
-    var today = callFeedKstDay(Date.now());
-    if (st.fetch.d !== today) st.fetch = { d: today, n: 0 };
-    var run = {
-      state: { fetch: st.fetch }, started: started, readLimit: started + TG_FEED_TIME_LIMIT_MS, budget: tgArchive_budget_(),
-      statFiles: 0, statMs: 0, token: '', dirs: null, dirsDirty: false,
-      archive: { state: st, secret: secret, added: 0, existing: 0, sends: 0, stop: '' },
-    };
-    var count = { rooms: 0, months: 0, messages: 0, kinds: { photo: 0, doc: 0, video: 0, audio: 0, other: 0 } };
-    var allDone = true;
-    for (var i = 0; i < rooms.length && !run.archive.stop; i++) {
-      var room = rooms[i];
-      var months = tgArchive_months_(run, room);
-      var done = st.back[room.key] || [];
-      var todo = months.filter(function (m) { return done.indexOf(m) < 0; }).sort().reverse();
-      if (!todo.length) continue;
-      count.rooms++;
-      for (var k = 0; k < todo.length && !run.archive.stop; k++) {
-        if (Date.now() - started > TG_FEED_TIME_LIMIT_MS) { run.archive.stop = '시간 제한'; break; }
-        var month = todo[k];
-        var monthDirs = tgFeed_dirIds_(run, room, [month + '-15']).filter(function (x, idx, arr) { return arr.indexOf(x) === idx; });
-        var ids = [];
-        for (var j = 0; j < monthDirs.length; j++) {
-          var lst = tgFeed_listFiles_(run, monthDirs[j], 0, Date.now() + 3600000);
-          if (lst.error) { run.archive.stop = lst.error === 'quota' ? 'URL 호출 하루 한도' : '목록 실패'; break; }
-          ids = ids.concat(lst.files);
-        }
-        if (run.archive.stop) break;
-        if (run.state.fetch.n + ids.length > run.budget) { run.archive.stop = '오늘 URL 호출 몫(' + run.budget + ') 도달'; break; }
-        var parsed = [];
-        var fetched = tgFeed_fetchFiles_(run, ids, function (text, fileId) {
-          var p = null;
-          try { p = tgFeedParseMessage(JSON.parse(String(text).replace(/^﻿/, '')), fileId); } catch (pe) { p = null; }
-          if (p) parsed.push(p);   // 달 경계(한국·UTC 달)의 메시지도 그대로 — 서버가 겹침을 건너뛴다
-        });
-        if (fetched.status !== 'ok' || fetched.unread) { run.archive.stop = fetched.status === 'quota' ? 'URL 호출 하루 한도' : fetched.status === 'time' ? '시간 제한' : '파일 못 읽음'; break; }
-        var att = tgArchive_attachIndex_(run, room, [month], 0, Date.now() + 3600000);
-        if (att === null) { run.archive.stop = '첨부 목록 실패'; break; }
-        var rows = tgArchiveRows(parsed, att, tgArchive_keyFn_(), '');
-        rows.forEach(function (r) { count.messages++; if (r.file_kind) count.kinds[r.file_kind]++; });
-        if (!tgArchive_sendRows_(run, room, rows)) break;
-        done.push(month);
-        st.back[room.key] = done;
-        count.months++;
-        tgArchive_saveState_(st);
-      }
-      if (todo.length && (st.back[room.key] || []).length < months.length) allDone = false;
-    }
-    if (run.archive.stop) allDone = false;
-    tgFeed_saveDirs_(run);
-    st.lastRun = new Date().toISOString().slice(0, 16) + ' ' + (run.archive.stop || (allDone ? '모두 끝' : '이어 함'));
-    tgArchive_saveState_(st);
-    if (allDone) tgArchive_removeBackfillTrigger();
-    Logger.log([
-      '처음 몰아 넣기: 방 ' + count.rooms + '곳 · 달 ' + count.months + '개 · 메시지 ' + count.messages + '개',
-      '첨부: 사진 ' + count.kinds.photo + ' · 문서 ' + count.kinds.doc + ' · 영상 ' + count.kinds.video + ' · 음성 ' + count.kinds.audio + ' · 기타 ' + count.kinds.other,
-      '서버: 새로 ' + run.archive.added + '개 · 이미 있음 ' + run.archive.existing + '개 · 오늘 URL 호출 ' + run.state.fetch.n + ' / ' + run.budget,
-      allDone ? '모두 끝 — 트리거를 지웠습니다.' : '멈춘 이유: ' + (run.archive.stop || '남은 달 있음') + ' — 다음 실행에서 이어 함',
-    ].join('\n'));
-  } finally {
-    lock.releaseLock();
-  }
-}
-
-// ── 매시 보내기(tgFeed_runCore_가 부른다) ────────────────────────────────
-
-/** 텔레그램 보내기가 읽은 메시지(parsedList)에서 이 방의 보관 위치 뒤 메시지를 보낸다. 어떤 실패도 소식 보내기를 멈추지 않는다. */
-function tgArchive_collect_(run, room, parsedList, days) {
-  try {
-    if (!run.archive) {
-      if (!tgArchive_enabled_()) { run.archive = null; return; }
-      run.archive = { state: tgArchive_loadState_(), secret: run.secret, added: 0, existing: 0, sends: 0, stop: '' };
-    }
-    var a = run.archive;
-    if (!a || a.stop || !parsedList || !parsedList.length) return;
-    var lastId = a.state.rooms[room.key] || '';
-    var fresh = parsedList.filter(function (p) { return p && tgFeedIdAfter(p.id, lastId); });
-    if (!fresh.length) return;
-    var win = tgFeedWindowRange(days);
-    var need = fresh.some(function (p) { return !!p.fileName; });
-    var att = need ? tgArchive_attachIndex_(run, room, tgFeedMonthsOf(days), win.fromMs - 3600000, Math.max(win.toMs, Date.now() + 3600000)) : {};
-    var rows = tgArchiveRows(fresh, att || {}, tgArchive_keyFn_(), lastId);
-    tgArchive_sendRows_(run, room, rows);
-  } catch (e) {
-    if (run.archive) run.archive.stop = '오류';
-    Logger.log('수집함 보관 오류 — 이번 실행은 보관을 멈추고 소식 보내기는 계속합니다.');
-  }
-}
-
-/** 묶음으로 나눠 보내고, 받은 묶음 끝 번호까지 위치를 옮긴다. 멈춰야 하면 run.archive.stop을 채우고 false. */
-function tgArchive_sendRows_(run, room, rows) {
-  var a = run.archive;
-  var parts = tgArchiveSplit(rows);
-  for (var i = 0; i < parts.length; i++) {
-    if (a.sends >= TG_ARCHIVE_MAX_SENDS) { a.stop = '한 번에 보낼 묶음 상한'; return false; }
-    var res = tgFeed_postAction_('archive', { room_key: room.key, room_label: room.label, messages: parts[i] }, a.secret);
-    a.sends++;
-    var verdict = tgFeedVerdict(res.code, res.json && res.json.error);
-    if (verdict === 'ok') {
-      a.added += (res.json && res.json.added) || 0;
-      a.existing += (res.json && res.json.existing) || 0;
-    } else if (verdict === 'drop') {
-      Logger.log('수집함 보관: 서버가 묶음 하나를 거절해 넘김 (HTTP ' + res.code + (res.json && res.json.error ? ' ' + res.json.error : '') + ')');
-    } else {
-      a.stop = verdict === 'auth' ? '비밀값 불일치(401)' : verdict === 'limit' ? '서버 하루 상한' : '서버·연결 실패(HTTP ' + res.code + ')';
-      return false;
-    }
-    var max = tgFeedMaxId(parts[i]);
-    if (max && tgFeedIdAfter(max, a.state.rooms[room.key] || '')) a.state.rooms[room.key] = max;
-  }
-  return true;
-}
-
-// ── Apps Script 도우미 ───────────────────────────────────────────────────
-
-function tgArchive_enabled_() { return PropertiesService.getScriptProperties().getProperty(TG_ARCHIVE_ON_KEY) === '켬'; }
-function tgArchive_budget_() {
-  var n = Number(PropertiesService.getScriptProperties().getProperty(TG_ARCHIVE_FETCH_BUDGET_KEY));
-  return isFinite(n) && n >= 200 ? Math.floor(n) : TG_ARCHIVE_FETCH_BUDGET_DEFAULT;
-}
-function tgArchive_loadState_() {
-  var raw = PropertiesService.getScriptProperties().getProperty(TG_ARCHIVE_STATE_KEY);
-  var obj = null;
-  try { obj = raw ? JSON.parse(raw) : null; } catch (e) { obj = null; }
-  return tgArchiveStateClean(obj);
-}
-function tgArchive_saveState_(st) {
-  var text = JSON.stringify(tgArchiveStateClean(st));
-  if (callFeedBytes(text) > TG_FEED_STATE_MAX_BYTES) { Logger.log('수집함 보관 위치가 너무 커서 저장하지 않았습니다(방 수 확인).'); return; }
-  PropertiesService.getScriptProperties().setProperty(TG_ARCHIVE_STATE_KEY, text);
-}
-/** 보낸 사람 번호 → 해시(텔레그램 보내기와 같은 열쇠·같은 모양). 열쇠가 없으면 null(sender_key를 보내지 않음). */
-function tgArchive_keyFn_() {
-  var secret = PropertiesService.getScriptProperties().getProperty(TG_FEED_SENDER_KEY) || '';
-  if (!secret) return null;
-  return function (number) { return tgFeedHmacHex(Utilities.computeHmacSha256Signature(number, secret)); };
-}
-
-/** 방의 messages 아래 달 폴더 이름(YYYY-MM) 목록. */
-function tgArchive_months_(run, room) {
-  var out = [];
-  var mf = callFeed_onlyChild_(room.folder, TG_FEED_MESSAGES_FOLDER);
-  if (!mf) return out;
-  var it = mf.getFolders();
-  while (it.hasNext()) { var n = it.next().getName(); if (/^\d{4}-\d{2}$/.test(n)) out.push(n); }
-  return out;
-}
-
-/**
- * 첨부 목록: files/<달> 폴더에서 고친 시각이 (fromMs, toMs) 사이인 파일 → {메시지 번호: {id, md5}}. 폴더 id는 폴더 기억(TG_FEED_DIRS)에 둔다.
- * 실패하면 null(그때는 첨부 id 없이 메시지 파일 id를 링크로 보낸다).
- */
-function tgArchive_attachIndex_(run, room, months, fromMs, toMs) {
-  var out = {};
-  var dirs = tgFeed_loadDirs_(run);
-  var c = dirs[room.key] || (dirs[room.key] = {});
-  var filesFolder = null;
-  try {
-    for (var i = 0; i < months.length; i++) {
-      var key = 'f' + months[i];
-      if (!c[key]) {
-        if (!filesFolder && c.f) { try { filesFolder = DriveApp.getFolderById(c.f); } catch (e) { delete c.f; } }
-        if (!filesFolder) { filesFolder = callFeed_onlyChild_(room.folder, TG_ARCHIVE_FILES_FOLDER); if (filesFolder) { c.f = filesFolder.getId(); run.dirsDirty = true; } }
-        var mf = filesFolder ? callFeed_onlyChild_(filesFolder, months[i]) : null;
-        if (mf) { c[key] = mf.getId(); run.dirsDirty = true; }
-      }
-      if (c[key] && !tgArchive_listAttach_(run, c[key], fromMs, toMs, out)) return null;
-    }
-  } catch (e) { return null; }
-  return out;
-}
-
-function tgArchive_listAttach_(run, folderId, fromMs, toMs, out) {
-  if (!/^[A-Za-z0-9_-]{10,}$/.test(folderId)) return false;
-  var q = "'" + folderId + "' in parents and trashed = false and mimeType != 'application/vnd.google-apps.folder'" +
-    " and modifiedTime > '" + new Date(Math.max(0, fromMs)).toISOString() + "' and modifiedTime < '" + new Date(toMs).toISOString() + "'";
-  var pageToken = '';
-  for (var page = 0; page < 100; page++) {
-    var url = 'https://www.googleapis.com/drive/v3/files?q=' + encodeURIComponent(q) + '&fields=' + encodeURIComponent('nextPageToken,files(id,name,md5Checksum)') +
-      '&pageSize=1000&supportsAllDrives=true&includeItemsFromAllDrives=true' + (pageToken ? '&pageToken=' + encodeURIComponent(pageToken) : '');
-    var resp = UrlFetchApp.fetch(url, { method: 'get', headers: { Authorization: 'Bearer ' + tgFeed_token_(run) }, muteHttpExceptions: true });
-    run.state.fetch.n++;
-    if (resp.getResponseCode() !== 200) return false;
-    var body = JSON.parse(resp.getContentText());
-    (body.files || []).forEach(function (f) {
-      var mid = f && typeof f.id === 'string' ? tgArchiveAttachId(String(f.name || '')) : '';
-      if (mid && !out[mid]) out[mid] = { id: f.id, md5: typeof f.md5Checksum === 'string' ? f.md5Checksum : '' };
-    });
-    pageToken = body.nextPageToken || '';
-    if (!pageToken) return true;
-  }
-  return false;
-}
-
-// ── 순수 함수 (네트워크·Drive 없음, tests/security/collector-feed-archive.test.mjs가 시험) ──────────
-
-/** 첨부 종류: 수집기 media_type과 확장자로. photo·doc·video·audio·other. */
-function tgArchiveFileKind(mediaType, ext) {
-  var t = String(mediaType || '').toLowerCase(), e = String(ext || '').toLowerCase().replace(/^\./, '');
-  if (TG_ARCHIVE_DOC_EXT.indexOf(e) >= 0) return 'doc';
-  if (t === 'photo' || t === 'sticker' || TG_ARCHIVE_PHOTO_EXT.indexOf(e) >= 0) return 'photo';
-  if (t === 'video' || t === 'video_note' || t === 'animation' || TG_ARCHIVE_VIDEO_EXT.indexOf(e) >= 0) return 'video';
-  if (t === 'voice' || t === 'audio' || TG_ARCHIVE_AUDIO_EXT.indexOf(e) >= 0) return 'audio';
-  return 'other';
-}
-
-/** 메시지 JSON → {name, kind}. 첨부가 없으면 둘 다 ''. 사진처럼 원래 이름이 없으면 '사진.jpg' 같은 이름. */
-function tgArchiveFileOf(obj, id) {
-  var path = typeof obj.attachment_path === 'string' ? obj.attachment_path : '';
-  var orig = typeof obj.original_filename === 'string' ? obj.original_filename : '';
-  var mediaType = typeof obj.media_type === 'string' ? obj.media_type : '';
-  if (!path && !orig && !mediaType && !obj.attachment_pending) return { name: '', kind: '' };
-  var base = path ? path.split('/').pop() : '';
-  if (base && id && base.indexOf(id + '_') === 0) base = base.slice(String(id).length + 1);
-  var ext = typeof obj.file_extension === 'string' && obj.file_extension ? obj.file_extension : (/\.([A-Za-z0-9]{1,8})$/.exec(orig || base) || ['', ''])[1];
-  var kind = tgArchiveFileKind(mediaType, ext);
-  var name = orig || (base && base !== 'attachment' && !/^attachment\./.test(base) ? base : '');
-  if (!name) name = ({ photo: '사진', video: '영상', audio: '음성', doc: '문서', other: '첨부' })[kind] + (ext ? '.' + String(ext).replace(/^\./, '').toLowerCase() : '');
-  name = callFeedNfc(name).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim();
-  return { name: Array.from(name).slice(0, 200).join(''), kind: kind };
-}
-
-/** 첨부 파일 이름 '<메시지 번호>_…' → 메시지 번호. 아니면 ''. */
-function tgArchiveAttachId(name) {
-  var m = /^(\d{1,20})_/.exec(String(name || ''));
-  return m ? m[1].replace(/^0+(?=\d)/, '') : '';
-}
-
-/**
- * 읽은 메시지 → 서버 archive 메시지 칸(handler archive.ts parseArchiveBody와 같은 모양). 시스템 메시지·글도 첨부도 없는 것은 뺀다.
- * lastId보다 큰 번호만, 번호 순. att: {메시지 번호: {id, md5}}(첨부 목록), keyFn: 보낸 사람 번호 → 해시(null이면 sender_key 없음).
- * 첨부 id를 못 찾으면 메시지 파일 id를 링크로 쓰고 md5는 보내지 않는다. md5는 문서만.
- */
-function tgArchiveRows(parsedList, att, keyFn, lastId) {
-  var seen = {}, out = [];
-  (parsedList || []).forEach(function (p) {
-    if (!p || p.service || seen.hasOwnProperty(p.id) || !/^\d{1,18}$/.test(p.id) || /^0+$/.test(p.id) || !tgFeedIdAfter(p.id, lastId)) return;
-    var text = p.hasText ? p.text : '';
-    if (!text && !p.fileName) return;
-    seen[p.id] = true;
-    var row = { id: p.id.replace(/^0+(?=\d)/, ''), at: p.at };
-    if (keyFn && p.senderId) { var k = keyFn(p.senderId); if (/^[0-9a-f]{16,32}$/.test(k || '')) row.sender_key = k; }
-    if (text) row.text = text;
-    if (p.replyTo && /^[1-9]\d{0,17}$/.test(p.replyTo)) row.reply_to = p.replyTo;
-    if (p.forwarded) row.forwarded = true;
-    if (p.groupedId) row.grouped_id = p.groupedId;
-    if (p.fileName) {
-      row.file_name = p.fileName;
-      row.file_kind = p.fileKind || 'other';
-      var a = att && att[row.id];
-      var drive = a && /^[A-Za-z0-9_-]{10,200}$/.test(a.id || '') ? a.id : (p.jsonId || '');
-      if (drive) row.drive_file_id = drive;
-      if (a && drive === a.id && row.file_kind === 'doc' && /^[0-9a-f]{32}$/.test(a.md5 || '')) row.md5 = a.md5;
-    } else if (p.jsonId) {
-      row.drive_file_id = p.jsonId;
-    }
-    out.push(row);
-  });
-  out.sort(function (x, y) { return x.id === y.id ? 0 : tgFeedIdAfter(x.id, y.id) ? 1 : -1; });
-  return out;
-}
-
-/** 서버 한 번 상한(300개·200 KB) 안으로 나눈다. */
-function tgArchiveSplit(rows) {
-  var parts = [], cur = [], bytes = 0;
-  (rows || []).forEach(function (r) {
-    var size = callFeedBytes(JSON.stringify(r)) + 1;
-    if (cur.length && (cur.length >= TG_ARCHIVE_MAX_MESSAGES || bytes + size > TG_ARCHIVE_MAX_BODY_BYTES)) { parts.push(cur); cur = []; bytes = 0; }
-    cur.push(r); bytes += size;
-  });
-  if (cur.length) parts.push(cur);
-  return parts;
-}
-
-/** 보관 상태 정리: 틀린 칸은 버린다. */
-function tgArchiveStateClean(raw) {
-  var st = { rooms: {}, back: {}, fetch: { d: '', n: 0 }, lastRun: '' };
-  if (!raw || typeof raw !== 'object') return st;
-  var rooms = raw.rooms && typeof raw.rooms === 'object' ? raw.rooms : {};
-  Object.keys(rooms).forEach(function (k) { if (/^-?\d{1,30}$/.test(k) && /^\d{1,20}$/.test(String(rooms[k]))) st.rooms[k] = String(rooms[k]); });
-  var back = raw.back && typeof raw.back === 'object' ? raw.back : {};
-  Object.keys(back).forEach(function (k) {
-    if (!/^-?\d{1,30}$/.test(k) || !Array.isArray(back[k])) return;
-    st.back[k] = back[k].filter(function (m) { return /^\d{4}-\d{2}$/.test(m); });
-  });
-  if (raw.fetch && /^\d{4}-\d{2}-\d{2}$/.test(raw.fetch.d || '') && typeof raw.fetch.n === 'number' && raw.fetch.n >= 0) st.fetch = { d: raw.fetch.d, n: Math.floor(raw.fetch.n) };
-  if (typeof raw.lastRun === 'string') st.lastRun = raw.lastRun.slice(0, 80);
-  return st;
 }
 
 // ═══════════════════════════════════════════════════════════════════════

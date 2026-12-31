@@ -5,7 +5,7 @@
 // - 주소에 notice 표시를 붙이지 않는다: 폰 앱은 view·pane만 있는 주소를 화면을 다시 열지 않고 그 자리로 옮긴다(app/phone-reopen.js) → 뒤로가기가 직전 화면.
 import { makeFcmSender, readFcmConfig } from "../_shared/fcm-send.ts";
 
-export const CONFIRM_OPEN = "/work/app/?view=profile&pane=tgsend";
+export const CONFIRM_OPEN = "/work/app/?view=settings&pane=tgsend";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // 한 대라도 보냈으면 true. 비밀값·기기가 없거나 실패하면 false(던지지 않음).
