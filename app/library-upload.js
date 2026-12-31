@@ -45,7 +45,7 @@ import {folderPick,isFolderPick,splitPicks,topPicked,pickCountLabel,looseDocs} f
 import {reportPhotosHtml,mountReportPhotos} from './report-photos.js';
 import {OUTSIDE_KEY as OUT_KEY,GROUP_BY,GROUP_LABELS,fileKindOf,buildTree,treeHtml,folderCountOf,folderSuggestions,keys as luTreeKeys,walk as luTreeWalk,matchedKeys,pathTo,documentsInTrashedFolders,nextSortOrder,folderDepth,FOLDER_DEPTH} from './library-tree.js';
 import {mountLibraryFolders} from './library-folders.js';
-import {createReceiveSort,sortButtonHtml,createTidySuggest,TIDY_LABEL} from './library-sort.js'; // LIB-받는폴더나누기(S60-18)·LIB-정돈제안(S61-13)
+import {createSortWindows,sortButtonHtml,TIDY_LABEL} from './library-sort-late.mjs'; // LIB-받는폴더나누기(S60-18)·LIB-정돈제안(S61-13) 들머리(창은 library-sort.js)
 import {readLibraryFolders,readLibraryFolderItems,createLibraryFolder} from './library-folder-data.js';
 import {createSelectMode} from './select-mode.js';
 import {bindMarquee,onGrip} from './marquee-select.js';
@@ -1156,14 +1156,12 @@ function luRenderPathNow(box){
   nav.hidden=false;
 }
 // LIB-받는폴더나누기: 창·제안·옮기기는 library-sort.js 하나. 여기서는 단추 자리(한 칸 위치 줄·두 칸 칸 머리·폴더 메뉴)와 상태만 건넨다.
-let luSortUi=null;
-function luSort(){if(!luSortUi)luSortUi=createReceiveSort({api:luApi,esc:luEsc,state:()=>({workspace:luWorkspace,folders:luFolders_,items:luFolderItems,docs:luDocuments,listDocs:luListDocs(),receiveId:luReceiveFolder()?.id||null,categoryOf:name=>categoryOf(name)}),reload:async()=>{await luLoadFolders();luRenderLibrary()},say:luRenameNotice});return luSortUi}
+// 창은 목록이 보인 뒤 뒤에서 받는다(library-sort-late.mjs).
+const luSorts=createSortWindows({api:luApi,esc:luEsc,state:()=>({workspace:luWorkspace,folders:luFolders_,items:luFolderItems,docs:luDocuments,listDocs:luListDocs(),receiveId:luReceiveFolder()?.id||null,categoryOf:name=>categoryOf(name)}),reload:async()=>{await luLoadFolders();luRenderLibrary()},say:(...a)=>luRenameNotice(...a)},{here:()=>window.KPTURouter?.current==='library'});
 // LIB-정돈제안(S61-13): 자료실 전체(또는 고른 폴더 안)의 흩어진 같은 종류 자료 묶음 — 같은 창 부품·옮기기 길(library-sort.js createTidySuggest).
 // 단추 자리: 자료실 맨 위 ⋯(폴더 보기, 들어간 폴더가 있으면 그 안)·PC 빈 자리 우클릭(그 칸의 지금 폴더)·폴더 메뉴(그 폴더 안).
-let luTidyUi=null;
-function luTidy(){if(!luTidyUi)luTidyUi=createTidySuggest({api:luApi,esc:luEsc,state:()=>({workspace:luWorkspace,folders:luFolders_,items:luFolderItems,docs:luDocuments,listDocs:luListDocs(),receiveId:luReceiveFolder()?.id||null}),reload:async()=>{await luLoadFolders();luRenderLibrary()},say:luRenameNotice});return luTidyUi}
-const luSortReady=id=>luWrite()&&!!id&&luFoldersReady&&luReceiveFolder()?.id===id&&luSort().count()>0;
-document.addEventListener('click',e=>{const b=e.target.closest?.('[data-lu-sort]');if(!b)return;e.preventDefault();void luSort().open(b)});
+const luSortReady=id=>luWrite()&&!!id&&luFoldersReady&&luReceiveFolder()?.id===id&&luSorts.count()>0;
+document.addEventListener('click',e=>{const b=e.target.closest?.('[data-lu-sort]');if(b)void luSorts.sort(b)});
 // FILES-폴드나무목록 ⑦(S51-20 ④, 시안 docs/design/mockups/files-fold-tree-list.html '같은 종류'): 펼친 폴드·PC(600px~, 공용 판정 screen-width.mjs)에서
 // 폴더 묶기면 왼쪽 폴더 나무 | 오른쪽 목록. 나무 줄을 누르면 그 폴더로 들어간다(상태 주인은 그대로 luInFolder — 위치 줄·뒤로가기·주소 같은 길).
 // 나무는 같은 묶기 계산(buildTree) 결과의 폴더만 그린다(거르기·순서·색 같음). 펼침: 들어간 폴더까지의 길 + 들어간 폴더 + 사람이 펼친 폴더(화면 메모리만).
@@ -1553,7 +1551,7 @@ async function luRenameUndo(id,renamed,snapshot){
   finally{luRenameBusy=false}
 }
 function luFolderStatus(text,error=false){const el=document.querySelector('#libraryFolderStatusLine');if(!el)return;el.textContent=text||'';el.hidden=!text;el.classList.toggle('error',!!error)}
-function luFolders(){if(!luFolderUi)luFolderUi=mountLibraryFolders({selectNode:luSelectNode,enter:(id,trigger)=>luTwoActive()?luTwo.enter(id,trigger):LU_SPLIT?.matches?luEnterFolder(id):luPressEnter(id),photoSetDocs:luPhotoSetMembers,twinDocs:luTwinDocs,api:luApi,esc:luEsc,state:()=>({workspace:luWorkspace,folders:luFolders_,items:luFolderItems,docs:luDocuments,projectName:luProjectName,free:luGroupBy==='folder',inFolder:!!luInFolder,treeView:luGroupBy==='project'||luGroupBy==='folder',isOpen:luNodeOpen,explorer:luExplorerNow}),reload:async()=>{await luLoadFolders();luFolderUi.keepFocus(luRenderLibrary)},/* 요청 3885: 뒤에서 옮긴 것을 맞춰 읽은 뒤 — 이미 그린 것과 같으면 다시 그리지 않는다(잡으려던 줄이 새로 만들어져 끌기가 끊기지 않게) */reread:async()=>{const was=luShownSign();await luLoadFolders();if(luShownSign()!==was)luFolderUi.calmDraw(luRenderLibrary)},render:()=>luRenderLibrary(),status:luFolderStatus,notify:luRenameNotice,reveal:luRevealKeys,toggleNode:luToggleNode,selected:()=>luPick.items?splitPicks(luPick.items).docs:[],pickedFolders:luPickedFolderIds,onPickedMoved:()=>{if(luPick.items&&!luSelBusy){luPick.items=null;luRenderLibrary()}},touchOk:()=>luFolderViews()||(luGroupBy==='category'&&luFoldersReady),categoryOf:name=>categoryOf(name),changeCategory:(docs,name)=>{const ids=docs.map(d=>d.id);if(!ids.length)return;const many=!!luPick.items&&ids.every(id=>luPick.items.has(id));return luBulkApply('category',name,many?null:ids)},onMoved:({done,failed})=>{const fromSel=!!luPick.items&&([...done,...failed].some(id=>luPick.items.has(id))||!luPick.items.size)/* S69-28: 들어간 폴더(탐색기 칸)에서 고른 것을 다른 폴더로 옮기면 다시 그릴 때 보이지 않는 고른 것이 먼저 빠져 빈 선택이 된다 — 그것도 선택에서 옮긴 것 */;luAfterBulk([...done,...failed],failed,fromSel)},recent:{get:()=>luRecentFolders,push:luPushRecentFolder},receive:{ready:()=>luReceive.status==='ok'&&luReceive.owner===(luUser?.id||''),get:()=>luReceiveFolder()?.id||null,set:luSetReceive,outside:()=>outsideDocuments(luDocuments,luFolderItems),sortCount:()=>luSort().count(),sort:trigger=>luSort().open(trigger)},weekly:{show:luWeeklyShow,get:luWeeklyGet,set:luWeeklySet},tidy:{open:(trigger,id)=>luTidy().open(trigger,id)},notes:luNotes(),onHold:el=>luRowHold(el),onDragState:v=>{luDragNow=v;luSyncPicks()},navOpen:luNavHoverOpen});return luFolderUi}
+function luFolders(){if(!luFolderUi)luFolderUi=mountLibraryFolders({selectNode:luSelectNode,enter:(id,trigger)=>luTwoActive()?luTwo.enter(id,trigger):LU_SPLIT?.matches?luEnterFolder(id):luPressEnter(id),photoSetDocs:luPhotoSetMembers,twinDocs:luTwinDocs,api:luApi,esc:luEsc,state:()=>({workspace:luWorkspace,folders:luFolders_,items:luFolderItems,docs:luDocuments,projectName:luProjectName,free:luGroupBy==='folder',inFolder:!!luInFolder,treeView:luGroupBy==='project'||luGroupBy==='folder',isOpen:luNodeOpen,explorer:luExplorerNow}),reload:async()=>{await luLoadFolders();luFolderUi.keepFocus(luRenderLibrary)},/* 요청 3885: 뒤에서 옮긴 것을 맞춰 읽은 뒤 — 이미 그린 것과 같으면 다시 그리지 않는다(잡으려던 줄이 새로 만들어져 끌기가 끊기지 않게) */reread:async()=>{const was=luShownSign();await luLoadFolders();if(luShownSign()!==was)luFolderUi.calmDraw(luRenderLibrary)},render:()=>luRenderLibrary(),status:luFolderStatus,notify:luRenameNotice,reveal:luRevealKeys,toggleNode:luToggleNode,selected:()=>luPick.items?splitPicks(luPick.items).docs:[],pickedFolders:luPickedFolderIds,onPickedMoved:()=>{if(luPick.items&&!luSelBusy){luPick.items=null;luRenderLibrary()}},touchOk:()=>luFolderViews()||(luGroupBy==='category'&&luFoldersReady),categoryOf:name=>categoryOf(name),changeCategory:(docs,name)=>{const ids=docs.map(d=>d.id);if(!ids.length)return;const many=!!luPick.items&&ids.every(id=>luPick.items.has(id));return luBulkApply('category',name,many?null:ids)},onMoved:({done,failed})=>{const fromSel=!!luPick.items&&([...done,...failed].some(id=>luPick.items.has(id))||!luPick.items.size)/* S69-28: 들어간 폴더(탐색기 칸)에서 고른 것을 다른 폴더로 옮기면 다시 그릴 때 보이지 않는 고른 것이 먼저 빠져 빈 선택이 된다 — 그것도 선택에서 옮긴 것 */;luAfterBulk([...done,...failed],failed,fromSel)},recent:{get:()=>luRecentFolders,push:luPushRecentFolder},receive:{ready:()=>luReceive.status==='ok'&&luReceive.owner===(luUser?.id||''),get:()=>luReceiveFolder()?.id||null,set:luSetReceive,outside:()=>outsideDocuments(luDocuments,luFolderItems),sortCount:luSorts.count,sort:luSorts.sort},weekly:{show:luWeeklyShow,get:luWeeklyGet,set:luWeeklySet},tidy:{open:luSorts.tidy},notes:luNotes(),onHold:el=>luRowHold(el),onDragState:v=>{luDragNow=v;luSyncPicks()},navOpen:luNavHoverOpen});return luFolderUi}
 // 토글 하나를 접거나 편다(폴더 ⋯ 메뉴의 [접기·펼치기]). 상태는 머리를 눌렀을 때와 같은 곳(luOpened·luFilterOpen)에 적는다.
 const luNodeEl=key=>[...document.querySelectorAll('#documentList details[data-lu-node]')].find(x=>x.dataset.luNode===key);
 // LIB-두칸폴더펼치기(S56-40): 두 칸은 details가 없고 칸 안 나무 줄이다. S69-68 UI-두칸따로: 펼침은 칸마다 따로(library-two-pane.js own[i]) —
@@ -2022,7 +2020,7 @@ function luScreenAct(act,trigger,folder){
   else if(act==='note')void luNotes().create(folder||null,trigger);
   else if(act==='folder')luFolders().createIn(folder||null,trigger);
   else if(act==='folder-upload')luPickFolderUpload(folder||null,trigger);
-  else if(act==='tidy')void luTidy().open(trigger,folder||null);
+  else if(act==='tidy')void luSorts.tidy(trigger,folder||null);
   else if(act==='add'){if(luOpenUploadWindow())luSetUploadFolder(folder||null);else notify('자료 업로드를 열지 못했어요.',{error:true})}
 }
 function luTopMenuOpen(trigger){
@@ -2393,6 +2391,7 @@ function luStartAutoTidy(){
 // 첫 화면 뒤에만 쓰므로 그때 받는다. 못 받으면(연결 끊김) 다음에 들어올 때 다시.
 let luWatch=null;
 function luStartDriveAuto(){
+  luSorts.warm();
   luWatch??=import('./library-drive-watch.js').then(({changedLine,keepRow,mountLibraryDriveWatch})=>{
     const watch=mountLibraryDriveWatch({api:luApi,enabled:luWrite,scope:luTidyScope,isLibrary:()=>window.KPTURouter?.current==='library',onHeld:n=>keepRow(()=>luDrive().held(n,watchTrash)),
       onAdded:(n,m)=>luHandsFree().then(luLoadAll).then(()=>{keepRow(luRenderLibrary);const line=changedLine(n,m);if(line&&!document.querySelector('#kptuNotice:not([hidden]) .kptu-notice-undo'))notify(line,{record:false})})});// 새 자료 한 줄은 목록 위 줄이 아니라 떠 있는 공용 알림(목록 상자가 밀리지 않게), 사람이 한 일의 [되돌리기]가 떠 있으면 갈아 끼우지 않는다

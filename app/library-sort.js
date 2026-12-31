@@ -17,9 +17,6 @@ import {readRows} from './page-reads.mjs';
 
 const T_FOLDERS='/rest/v1/app_library_folders',T_ITEMS='/rest/v1/app_library_folder_items',T_LOG='/rest/v1/app_library_move_log',CHUNK=100;
 const enc=encodeURIComponent;
-export const SORT_LABEL='폴더로 나누기';
-export const sortButtonHtml=(extra='')=>`<button type="button" class="row-act lu-sort-btn${extra?' '+extra:''}" data-lu-sort>${SORT_LABEL}</button>`;
-
 // state(): {workspace, folders, items, docs, listDocs, receiveId, categoryOf}
 // say(text,{error,undo}): '… · 되돌리기' 한 줄. reload(): 폴더·연결 다시 읽고 그리기.
 export function createReceiveSort({api,esc,state,reload,say,ai=callAiAssist}){
@@ -306,7 +303,6 @@ async function undoMoveBatch(api,ws,b,alive){
 // [옮기기]를 눌러야 옮긴다. 옮기기는 '지금 그 폴더에 든 연결'만 바꾸고(folder_id=원래 폴더 조건), 폴더 밖 자료는 연결을 새로 넣는다.
 // 되돌리기 한 번: 이번에 옮긴 것 중 아직 옮긴 폴더에 있는 것만 원래 자리로(폴더 밖이던 것은 연결을 지움), 이번에 만든 폴더는 비어 있으면 지운다.
 // Drive 원본 파일은 그대로, 자료실 폴더 연결만 바뀐다. 저절로 돌지 않음, 기기 저장 없음.
-export const TIDY_LABEL='정돈 제안';
 export function createTidySuggest({api,esc,state,reload,say}){
   let root=null,groups=[],made=[],busy=false,run=0,trigger=null,picker=null,scope=null,done=false,past=null;
   const s=()=>state();
