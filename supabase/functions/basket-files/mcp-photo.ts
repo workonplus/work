@@ -1,8 +1,8 @@
-// PC에서 도는 봇이 식사·식물 사진 파일을 그대로 보내는 길(설계 docs/design/mcp-claude-write.md 17절).
+// PC에서 도는 봇이 식사·식물·입은 옷 사진 파일을 그대로 보내는 길(설계 docs/design/mcp-claude-write.md 17절).
 // basket-files?action=mcp-photo — 로그인 열쇠 대신 올리기 표(머리글 X-Upload-Ticket)만 받는다. 표는 AI 연결의 photo_upload 도구가 DB 문지기를 지나 준 것으로,
 //   그 연결·그 사람·그 용도에 묶이고 5분 안에 한 번만 쓴다. DB에는 해시만 있다. 표로 할 수 있는 일은 사진 한 장을 잠깐 두는 것뿐이다(읽기·기록 저장 없음).
 // 순서: 표 모양 → 크기 머리글 → DB에서 표를 쓴 것으로(연결 켜짐·끊김·쓰기 스위치 다시 봄) → 몸통을 상한까지만 읽기 → 실제 JPEG인지 끝까지 보기 → DB에 잠깐 두기(스위치·상한 다시 봄).
-// Google Drive에는 가지 않는다. 저장은 meal_add·plant_record_add가 지금과 같은 길(mcp-life.ts)로 한다. 주소로 파일을 받아 오는 길은 없다.
+// Google Drive에는 가지 않는다. 저장은 meal_add·plant_record_add·outfit_add가 지금과 같은 길(mcp-life.ts)로 한다. 주소로 파일을 받아 오는 길은 없다.
 import type { UploadAdmin, UploadLog } from "../_shared/drive-upload.ts";
 import { jpegSize, PHOTO_EDGE, takenOf } from "./mcp-life.ts";
 

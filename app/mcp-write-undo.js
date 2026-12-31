@@ -19,6 +19,7 @@ export const canUndo = row => !!row && !row.undone_at && !(isAttachRow(row) && !
 export function undoAsk(row, who = 'Claude') {
   // 업무 자료에 바로 올린 줄(kind document)은 노트에서 떼는 것이 아니라 자료를 휴지통으로 보낸다(app_mcp_write_undo_ext).
   if (row?.kind === 'document') return {text: `${who}가 올린 자료를 휴지통으로 옮길까요?`, note: '휴지통에서 되살릴 수 있어요.', ok: '되돌리기'};
+  if (isLifeRow(row) && row.kind === 'outfit') return {text: `${who}가 올린 입은 옷 사진을 되돌릴까요?`, note: '옷장 코디 달력에서 빠져요. 휴지통에서 되살릴 수 있어요.', ok: '되돌리기'};
   // 식사·식물 기록(설계 16절)도 같은 되돌리기 함수가 기록·사진을 함께 뗀다.
   if (isLifeRow(row)) return {text: `${who}가 올린 ${row.kind === 'habit' ? '식사' : '식물'} 기록을 되돌릴까요?`, note: '올린 기록과 사진이 앱에서 빠져요. 전부터 있던 기록·사진은 그대로예요.', ok: '되돌리기'};
   if (row?.kind === 'meal') return row.action === 'trash' ? {text: `${who}가 삭제한 식사 기록을 되살릴까요?`, note: '휴지통에서 그 날짜로 돌아와요.', ok: '되살리기'}

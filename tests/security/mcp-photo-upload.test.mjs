@@ -9,7 +9,7 @@ import { createHandler, LIFE_TOOLS, PHOTO_TOOLS } from '../../supabase/functions
 
 const SB = 'https://synthetic.supabase.test', USER = '50000000-0000-4000-8000-000000000001', WS = '10000000-0000-4000-8000-000000000001';
 const ROW = '20000000-0000-4000-8000-000000000001', LOG = '60000000-0000-4000-8000-000000000001', A = '70000000-0000-4000-8000-000000000001', B = '70000000-0000-4000-8000-000000000002';
-const M = 'web2_meal_add', P = 'web2_plant_record_add', TICKET = 'ab'.repeat(32);
+const M = 'web2_meal_add', P = 'web2_plant_record_add', O = 'web2_outfit_add', TICKET = 'ab'.repeat(32);
 const b64u = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const KEY = `${b64u({ alg: 'none' })}.${b64u({ sub: USER, client_id: 'pc-bot-synthetic', role: 'authenticated' })}.signature-part-xx`;
 const sha = (v) => createHash('sha256').update(v).digest('hex');
@@ -56,7 +56,7 @@ function harness({ photos = [], claim = null, store = null, take = null, check =
     }
     const f = folders.find((x) => x.id === last); return f ? json(f) : json({}, 404);
   };
-  const row = (args) => ({ id: ROW, version: 'v', day: '2026-03-01', photos: args.p_files.length, again: false, action: 'create', ...(args.p_data.items ? { slot: 'lunch', items: ['가상볶음'], total: {}, estimated: true, habit: '식사' } : { plant: { id: A, number: 'P-001', name: '가상 나무' } }) });
+  const row = (args) => ({ id: ROW, version: 'v', day: '2026-03-01', photos: args.p_files.length, again: false, action: 'create', ...(calls.write.some((w) => w.p_tool === O) ? {} : args.p_data.items ? { slot: 'lunch', items: ['가상볶음'], total: {}, estimated: true, habit: '식사' } : { plant: { id: A, number: 'P-001', name: '가상 나무' } }) });
   const answers = {
     app_mcp_photo_claim: () => claim || { data: { photo_id: A } }, app_mcp_photo_store: () => store || { data: { photo_id: A } }, app_mcp_photo_take: () => take,
     app_mcp_life_commit: (a) => commit || { data: row(a) }, app_mcp_life_commit_uploads: (a) => commit || { data: row(a) },
@@ -160,6 +160,40 @@ test('저장: 안 온 사진·없는 번호·이미 쓴 사진·잘못된 칸은
   const swapped = harness({ photos: [ready(A, bytes)], take: { data: [{ id: A, data: jpeg({ seed: 3 }).toString('base64') }] } }); assert.equal((await add(swapped, M, meal())).status, 503); assert.ok(!swapped.calls.order.includes('drive'));
 });
 
+test('입은 옷: 사진 번호·base64 모두 노트 첨부 자리에 올리고 같은 저장 함수로. 날짜가 없으면 짐작하지 않고 DB가 오늘로 정한다. AI는 부르지 않는다', async () => {
+  const one = jpeg({ taken: '2026:03:02 23:30:00' }), two = jpeg({ seed: 2 }), at = '2026-03-02T14:30:00.000Z', b64 = [one, two].map((b) => b.toString('base64'));
+  const photos = [ready(A, one, { taken_at: at }), ready(B, two)], take = { data: [{ id: A, data: b64[0] }, { id: B, data: b64[1] }] };
+  const h = harness({ photos, take }), r = await add(h, O, { photo_ids: [A, B] }), k = r.body.result; assert.deepEqual([k.saved, k.again, k.kind, k.id, k.day, k.photos, k.action], [true, false, 'outfit', ROW, '2026-03-01', 2, 'create']);
+  assert.ok(!('plant' in k)); assert.deepEqual(h.calls.order.filter((x) => x !== 'drive'), ['web2_photo_upload', O, 'app_mcp_photo_take', 'app_mcp_life_commit_uploads']); // 낯선 주소(AI 서버 등)를 부르면 가짜 서버가 던진다
+  assert.deepEqual(h.calls.write[0].p_args, { use: 'outfit', ids: [A, B] }); const { source, ...asked } = h.calls.write[1].p_args; assert.match(source, /^sha256:[0-9a-f]{64}$/); assert.deepEqual(asked, { photos: 2, size_bytes: one.length + two.length, sums: [sha(one), sha(two)] }); // 사진에 적힌 날(3/2)을 날짜로 넣지 않는다
+  const saved = h.calls.rpc[1].args; assert.deepEqual(saved.p_data, {}); assert.deepEqual(saved.p_files[0], { drive_file_id: 'uploaded-1', file_name: '입은옷_2026-12-29_1.jpg', mime_type: 'image/jpeg', size_bytes: one.length, taken_at: at }); assert.deepEqual(h.calls.uploads[0].parents, ['notes-folder']);
+  const old = harness(); await add(old, O, { photos: b64, day: '2026-03-01' }); assert.deepEqual(old.calls.order.filter((x) => x !== 'drive'), [O, 'app_mcp_life_commit']); assert.equal(old.calls.write[0].p_args.day, '2026-03-01');
+});
+
+test('입은 옷: 이미 올린 사진·사진 없음·틀린 칸·옷장 없음은 Drive에 가지 않고 까닭을 답한다', async () => {
+  const bytes = jpeg(), b64 = bytes.toString('base64');
+  const again = harness({ photos: [ready(A, bytes, { state: 'used' })], check: { again: true, row: { id: ROW, day: '2026-03-01', photos: 1 } } }), r = await add(again, O, { photo_ids: [A] }); assert.deepEqual([r.body.result.saved, r.body.result.again, r.body.result.day, r.body.result.action], [true, true, '2026-03-01', 'none']); assert.deepEqual(again.calls.rpc, []);
+  for (const need of ['SAME_PHOTO_OTHER_DAY', 'SOME_ALREADY', 'NO_WARDROBE']) { const h = harness({ check: { need, candidates: [{ photo: 1, id: ROW, day: '2026-03-01' }] } }), x = await add(h, O, { photos: [b64] }); assert.deepEqual([x.body.result.saved, x.body.result.reason, x.body.result.candidates.length], [false, need, 1]); assert.deepEqual(h.calls.order, [O]); }
+  for (const [args, field] of [[{}, 'photos'], [{ photos: [] }, 'photos'], [{ photos: ['AAAA'] }, 'photos'], [{ photos: [b64], day: '2099-01-01' }, 'day'], [{ photos: [b64, b64] }, 'photos'], [{ photos: Array(5).fill(b64) }, 'photos']]) { const h = harness(), x = await add(h, O, args); assert.deepEqual([x.body.result?.reason, x.body.result?.need.map((n) => n.field)], ['NEED_INFO', [field]], JSON.stringify(x.body)); assert.deepEqual(h.calls.order, []); }
+  for (const args of [{ photos: [b64], memo: 'x' }, { photos: [b64], url: 'https://example.test/a.jpg' }]) { const h = harness(); assert.equal((await add(h, O, args)).body.code, 'BAD_INPUT'); assert.deepEqual(h.calls.order, []); }
+  // 거의 함께 온 같은 사진(저장 함수가 앞의 것을 답함)·거절: 올린 파일은 지운다.
+  const twin = harness({ commit: { data: { id: ROW, day: '2026-03-01', photos: 1, again: true } } }); assert.equal((await add(twin, O, { photos: [b64] })).body.result.again, true); assert.deepEqual(twin.calls.deleted, ['uploaded-1']);
+  const late = harness({ commit: fail('CHANGED') }); assert.equal((await add(late, O, { photos: [b64] })).body.code, 'CHANGED'); assert.deepEqual(late.calls.deleted, ['uploaded-1']);
+});
+
+test('입은 옷: mcp-read는 어디에 저장됐는지, 이미 있던 사진인지, 다른 날에 있는지를 답한다', async () => {
+  const say = async (result) => {
+    const fetchImpl = async (url) => new Response(JSON.stringify(url.endsWith('/oauth/userinfo') ? { sub: USER } : { ok: true, result }));
+    const res = await createHandler({ env, fetchImpl })(new Request(env.resourceUrl, { method: 'POST', headers: { Authorization: `Bearer ${KEY}` }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'outfit_add', arguments: { photo_ids: [A] } } }) }));
+    return (await res.json()).result.structuredContent;
+  };
+  const row = { ok: true, saved: true, again: false, kind: 'outfit', id: ROW, version: 'v', day: '2026-03-01', photos: 1, action: 'create' };
+  const made = await say(row); assert.deepEqual([made.result.day, made.result.photos, made.result.place], ['2026-03-01', 1, '옷장 › 코디 달력의 그날(day)']); assert.match(made.note, /되돌릴 수 있습니다/);
+  assert.match((await say({ ...row, again: true, action: 'none' })).note, /이미 올린 사진이라 새로 저장하지 않았습니다/);
+  const other = await say({ ok: false, saved: false, kind: 'outfit', reason: 'SAME_PHOTO_OTHER_DAY', candidates: [{ photo: 1, id: ROW, day: '2026-03-01' }] }); assert.deepEqual(other.result.candidates, [{ id: ROW, photo: 1, day: '2026-03-01' }]); assert.match(other.note, /다른 날/); assert.ok(!('place' in other.result));
+  const tool = LIFE_TOOLS.find((t) => t.name === 'outfit_add'); assert.deepEqual([tool.dbName, tool.annotations.readOnlyHint, Object.keys(tool.inputSchema.properties)], [O, false, ['photos', 'photo_ids', 'day']]); assert.ok(PHOTO_TOOLS[0].inputSchema.properties.use.enum.includes('outfit'));
+});
+
 test('mcp-read: 도구는 표와 보내는 방법만 답하고, 주소를 받는 칸이 없다', async () => {
   const call = async (args, answer, status = 200) => {
     const calls = [], fetchImpl = async (url, init = {}) => { if (url.endsWith('/oauth/userinfo')) return new Response(JSON.stringify({ sub: USER })); calls.push({ url, body: JSON.parse(init.body) }); return new Response(JSON.stringify(answer), { status }); };
@@ -174,6 +208,14 @@ test('mcp-read: 도구는 표와 보내는 방법만 답하고, 주소를 받는
   for (const code of ['WRITE_OFF', 'DISCONNECTED', 'RATE_LIMITED', 'NOT_ALLOWED']) { const r = await call({ use: 'plant' }, { message: code }, 403); assert.equal(r.result.isError, true); assert.match(r.result.content[0].text, new RegExp(`^${code}:`)); }
   assert.deepEqual(PHOTO_TOOLS.map((t) => t.name), ['photo_upload']); assert.match(PHOTO_TOOLS[0].description, /base64로 옮겨 적지 말고/);
   for (const t of LIFE_TOOLS) { assert.ok(t.inputSchema.properties.photo_ids); assert.ok(t.inputSchema.properties.photos); assert.ok(!Object.keys(t.inputSchema.properties).some((k) => /url|link/.test(k))); }
+});
+
+test('DB(입은 옷): 새 함수는 INVOKER·빈 search_path, 다시 만드는 함수의 권한은 그대로, 표·정책·문지기는 바꾸지 않는다', () => {
+  const sql = readFileSync(new URL('../../supabase/migrations/20270201001000_mcp_outfit_add.sql', import.meta.url), 'utf8').replace(/--.*$/gm, '');
+  assert.doesNotMatch(sql, /create (policy|trigger|table)|add column|row level|grant [^;]* on table|grant [^;]* to (anon|public)\b|rtw_|ai-assist/i);
+  assert.deepEqual([...sql.matchAll(/create function (\S+?)\([\s\S]*?security (\w+)\s+set search_path = ''/g)].map((m) => [m[1], m[2]]), [['private.app_mcp_w_outfit_same', 'invoker'], ['private.app_mcp_w_outfit_add', 'invoker']]);
+  assert.deepEqual([...sql.matchAll(/create or replace function (\S+?)\([\s\S]*?security (\w+)\s+set search_path = ''/g)].filter((m) => m[2] === 'definer').map((m) => m[1]), ['public.app_mcp_life_commit', 'private.app_mcp_w_photo_upload', 'public.app_mcp_photo_take']); // 앞 판에서도 DEFINER이던 셋
+  for (const fn of ['app_mcp_life_commit', 'app_mcp_photo_take']) assert.match(sql, new RegExp(`revoke all on function public\\.${fn}\\([^)]*\\) from public, anon, authenticated;\\s+grant execute on function public\\.${fn}\\([^)]*\\) to service_role;`));
 });
 
 test('DB: 새 표는 닫혀 있고, 있는 표·정책·문지기·저장 함수는 바꾸지 않는다', () => {

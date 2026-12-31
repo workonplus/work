@@ -449,9 +449,9 @@ const lifePhotoIds = { type: 'array', maxItems: 4, items: uuid('photo_upload가 
 export const PHOTO_TOOLS = Object.freeze([
   {
     name: 'photo_upload', dbName: 'web2_photo_upload', annotations: WRITE, rpc: 'app_mcp_write',
-    description: W('사용자가 보낸 식사·식물 사진이 네가 명령을 실행할 수 있는 PC에 파일로 있으면 base64로 옮겨 적지 말고 이 도구를 먼저 쓴다. 사진마다 5분 동안 한 번만 쓰는 올리기 표를 준다. 답의 how대로 그 파일을 보낸 뒤, 받은 photo_id를 meal_add나 plant_record_add의 photo_ids에 넣어야 저장된다. 사용자가 이 기록에 쓰라고 보낸 사진만 보낸다. 표는 다른 곳에 적거나 보내지 않는다.'),
+    description: W('사용자가 보낸 식사·식물·입은 옷 사진이 네가 명령을 실행할 수 있는 PC에 파일로 있으면 base64로 옮겨 적지 말고 이 도구를 먼저 쓴다. 사진마다 5분 동안 한 번만 쓰는 올리기 표를 준다. 답의 how대로 그 파일을 보낸 뒤, 받은 photo_id를 meal_add·plant_record_add·outfit_add의 photo_ids에 넣어야 저장된다. 사용자가 이 기록에 쓰라고 보낸 사진만 보낸다. 표는 다른 곳에 적거나 보내지 않는다.'),
     inputSchema: { type: 'object', additionalProperties: false, required: ['use'], properties: {
-      use: { type: 'string', enum: ['meal', 'plant'], description: '식사 기록(meal_add)에 쓸지 식물 기록(plant_record_add)에 쓸지' },
+      use: { type: 'string', enum: ['meal', 'plant', 'outfit'], description: '쓸 곳: 식사 기록(meal_add) / 식물 기록(plant_record_add) / 입은 옷(outfit_add)' },
       count: { type: 'integer', minimum: 1, maximum: 4, description: '사진 수(기본 1)' } } },
   },
 ].map((tool) => Object.freeze({ ...tool, write: true, photo: true })));
@@ -477,6 +477,12 @@ export const LIFE_TOOLS = Object.freeze([
     inputSchema: { type: 'object', additionalProperties: false, properties: {
       plant: str(200, '식물 이름, 번호(예: P-003), 또는 후보로 받은 id'), photos: lifePhotos, photo_ids: lifePhotoIds,
       memo: str(1000, '사용자가 말한 기록 글. 사진을 보고 지어 쓰지 않는다'), day: day('기록 날짜. 비우면 사진에 적힌 찍은 날, 없으면 오늘') } },
+  },
+  {
+    name: 'outfit_add', dbName: 'web2_outfit_add', annotations: WRITE,
+    description: W(`입은 옷 사진을 앱 옷장 › 코디 달력의 그날에 저장한다. 올리기만 한다 — 옷을 분석하거나 평가하지 않는다. 한 번에 보낸 사진(4장까지)은 한 코디가 되니 다른 코디는 나눠서 부른다. 이미 올린 사진이면 새로 만들지 않고 있던 기록을 답한다. 답의 saved가 참일 때만 저장된 것이다. ${LIFE_RULE}`),
+    inputSchema: { type: 'object', additionalProperties: false, properties: {
+      photos: lifePhotos, photo_ids: lifePhotoIds, day: day('입은 날. 비우면 오늘(한국 시각)') } },
   },
 ].map((tool) => Object.freeze({ ...tool, write: true, attach: true, life: true })));
 // 이미 적은 식사 기록 읽기·고치기·휴지통(설계 18절). 사진이 없으므로 다른 고치기 도구처럼 DB 쓰기 입구 하나로 바로 간다.
@@ -874,6 +880,9 @@ const LIFE_NOTES = Object.freeze({
   PLANT_MISSING: '어느 식물인지 없습니다. 후보(최근 순)를 보여 주고 물어보세요.',
   PLANT_NOT_FOUND: '그 이름과 똑같은 식물이 없습니다. candidates는 비슷한 이름일 뿐이니(past는 지난 식물) 맞는지 물어보세요. 비었으면 앱에 있는 이름을 물어보세요.',
   PLANT_AMBIGUOUS: '같은 이름의 식물이 여럿입니다. 번호를 보여 주고 어느 것인지 물어보세요.',
+  NO_WARDROBE: '앱에 옷장이 없습니다. 사용자에게 앱의 옷장 화면에서 옷이나 입은 옷을 하나 먼저 넣어 달라고 하세요.',
+  SOME_ALREADY: '일부 사진은 이미 올린 것입니다(candidates의 photo = 보낸 차례, day = 입은 날). 그 사진을 빼고 다시 부르세요(사용자에게 물을 일 아님).',
+  SAME_PHOTO_OTHER_DAY: '이미 다른 날(candidates의 day)에 올린 사진이라 새로 만들지도 날짜를 바꾸지도 않았습니다. 사용자에게 알려 주세요. 날짜가 틀렸으면 앱 옷장 › 코디의 그날 창에서 바꿀 수 있습니다.',
   NO_ITEMS_LEFT: '음식이 하나도 남지 않습니다. 이 식사 기록을 통째로 지우려는 것이면 사용자에게 확인하고 meal_trash를 부르세요.',
   TOO_MANY_ITEMS: '한 기록에는 음식 15가지까지입니다. 나눠서 적으세요.',
   NO_PLANTS: '앱에 식물 폴더가 없습니다. 사용자에게 앱의 식물 화면에서 식물을 먼저 만들어 달라고 하세요.',
@@ -886,13 +895,15 @@ export function lifeResult(payload) {
   const result = { ok: saved, saved, ...pickPlain(raw, ['again', 'kind', 'id', 'version', 'day', 'slot', 'slot_name', 'estimated', 'photos', 'habit', 'action', 'reason']) };
   if (saved && Array.isArray(raw.items)) result.items = raw.items.slice(0, 15).map(plain);
   if (saved && raw.total) result.total = pickPlain(raw.total, ['kcal', 'carb_g', 'protein_g', 'fat_g']);
+  if (saved && raw.kind === 'outfit') result.place = '옷장 › 코디 달력의 그날(day)';
   if (saved && raw.plant) result.plant = pickPlain(raw.plant, ['id', 'number', 'name']);
   if (Array.isArray(raw.need)) result.need = raw.need.slice(0, 40).map((row) => pickPlain(row, ['field', 'why']));
-  if (Array.isArray(raw.candidates) && raw.candidates.length) result.candidates = raw.candidates.slice(0, 20).map((row) => pickPlain(row, row && row.past === true ? ['id', 'number', 'name', 'past'] : ['id', 'number', 'name']));
+  if (Array.isArray(raw.candidates) && raw.candidates.length) result.candidates = raw.candidates.slice(0, 20).map((row) => pickPlain(row, row && row.past === true ? ['id', 'number', 'name', 'past'] : ['id', 'number', 'name', 'photo', 'day']));
   // 같은 날·끼니에 거의 같은 기록이 이미 있었다(저장은 했다): 고치려던 것이면 두 번 쌓인 것이므로 알아차리게 한다.
   const already = saved && Array.isArray(raw.already) ? raw.already.slice(0, 5).map((row) => ({ ...pickPlain(row, ['id', 'version', 'kcal']), items: (Array.isArray(row && row.items) ? row.items : []).slice(0, 15).map(plain) })) : [];
   if (already.length) result.already = already;
   const note = !saved ? `저장하지 않았습니다. ${LIFE_NOTES[result.reason] || '사용자에게 물어보고 다시 부르세요.'}`
+    : raw.again === true && raw.kind === 'outfit' ? '이미 올린 사진이라 새로 저장하지 않았습니다. result가 있던 기록입니다(day = 입은 날).'
     : raw.again === true ? '방금 같은 요청을 저장해 두어 또 저장하지 않았습니다. result가 그 기록입니다.'
     : raw.action === 'none' ? '이미 그 내용이라 바뀐 것이 없습니다.'
     : already.length ? '저장했습니다. 그런데 같은 날·끼니에 거의 같은 기록(already)이 이미 있음 — 지금은 둘 다 있어 겹쳐 셉니다. 사용자에게 알리고, 있던 것을 고치려던 것이면 방금 것(result의 id·version)을 meal_trash로 보낸 뒤 already의 기록을 meals_get → meal_edit으로 고치세요. 따로 먹은 것이면 그대로 둡니다.'
@@ -909,18 +920,18 @@ export function photoUploadResult(payload, supabaseUrl) {
     '사진마다 표 하나로 한 번만 보낸다. JPEG, 긴 변 1280px 이하(크면 PC에서 먼저 줄인다), 8 MB까지.',
     'POST upload_url, 머리글 X-Upload-Ticket에 ticket, 몸통은 사진 파일 그대로.',
     '예: echo "X-Upload-Ticket: <ticket>" | curl -sS -H @- -H "Content-Type: image/jpeg" --data-binary "@<사진 파일>" "<upload_url>" (윈도우는 curl.exe)',
-    "답이 ok면 1시간 안에 photo_ids에 photo_id를 넣어 meal_add나 plant_record_add를 부른다. ok가 아니면 답의 message대로 한다.",
+    "답이 ok면 1시간 안에 photo_ids에 photo_id를 넣어 use에 맞는 도구(meal_add·plant_record_add·outfit_add)를 부른다. ok가 아니면 답의 message대로 한다.",
   ];
   const body = { source: SOURCE, result, how };
   return { content: [{ type: 'text', text: JSON.stringify(body) }], structuredContent: body };
 }
 const LIFE_WORDS = Object.freeze({
-  LOCKED: '앱에서 잠근 곳(일기 또는 식물 폴더)이라 저장하지 않았습니다. 사용자에게 알려 주세요.',
+  LOCKED: '앱에서 잠근 곳(일기, 식물 또는 옷장 폴더)이라 저장하지 않았습니다. 사용자에게 알려 주세요.',
   TOO_MANY: '그날 일기 사진(20장)이나 기록 수가 가득 차 저장하지 않았습니다.',
   TOO_LARGE: `사진이 너무 큽니다(합쳐 ${ATTACH_LIMITS.fileBytes / 1024 / 1024} MB까지). 저장하지 않았습니다. 줄여서 다시 보내세요.`,
   CHANGED: '저장하지 못했습니다. 똑같은 입력으로 다시 부르세요.',
-  NOT_FOUND: '그사이 식물이나 식사 습관이 없어졌거나 시간이 지났습니다. 저장하지 않았습니다. 다시 부르세요.',
-  NOT_ALLOWED: '이 연결로는 식사·식물 기록을 쓸 수 없습니다.',
+  NOT_FOUND: '그사이 식물·식사 습관·옷장이 없어졌거나 시간이 지났습니다. 저장하지 않았습니다. 다시 부르세요.',
+  NOT_ALLOWED: '이 연결로는 식사·식물·입은 옷 기록을 쓸 수 없습니다.',
   RATE_LIMITED: '잠깐 멈춤: 횟수 상한에 닿았습니다(1분 10번, 하루 파일 30개·합계 1 GB). 저장하지 않았습니다.',
   UPSTREAM_UNAVAILABLE: '저장됐는지 알 수 없습니다. 10분 안에 똑같은 입력으로 다시 부르면 두 번 저장되지 않습니다.',
 });
