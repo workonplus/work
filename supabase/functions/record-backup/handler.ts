@@ -9,6 +9,7 @@
 // - 드라이브는 그 작업공간의 연결만 쓴다(workspaceDriveToken). 다른 작업공간 연결·id=1 열쇠는 읽지 않는다.
 // 무엇을 읽나: 기록 표는 사용자 토큰 + anon 키로만 읽는다(기존 owner RLS 그대로, 서비스 역할로 기록을 읽지 않음). 표·조건은 model.mjs 목록뿐.
 // 입구: GET  ?action=status → {connected, last_at, last_count, kinds:[{key,label,note,count}]} (개수만)
+//       GET  ?action=tables → {date, kinds:[{key,label,tables:[{name,label,path,drop?}]}]} (이슈 #5561 [파일로 받기]: 화면이 본인 로그인으로 직접 읽을 표 목록. 기록 내용·개수 없음, 드라이브를 보지 않음)
 //       POST ?action=run   몸통 {kinds:[...]} → {date, count, folder_url, root_url, root_name}(status에는 folder_name: 맨 위 폴더 실제 이름)
 // 종류 목록(요청 #3648 B2): 텔레그램·통화처럼 운영자 기능 종류는 서버 허용 표(로그인 토큰으로 부른 app_my_features)에 그 기능이 있을 때만
 // status에 싣고 run에서 받는다(없으면 BAD_KINDS). 기능을 못 읽으면 기능 종류는 빼고 나머지는 그대로. 각 종류의 default(false면 기본 꺼짐)를 화면에 알린다.
@@ -21,7 +22,7 @@ import { FOLDER_NAMES, appNameFor, folderNameFor, keepOldFromMyFeatures, knownFo
 // DRVFIX(12/15): 맨 위 폴더는 저장한 id(app_drive_settings.backup_folder_id)로 찾는다. 없으면 표식(어느 창구든)·같은 이름 하나를 채택해 저장,
 // 못 찾거나 둘이면 새로 만들지 않고 실패(화면이 알림 줄). 처음 쓰는 사람만 새로 만든다. 백업 실행은 작업공간마다 한 번에 하나(DB 잠금).
 import { AppFolderError, anyMarkClause, createParentFor, isDriveId, markBody, mergedProps, renameIfOld, resolveAppFolder, topParents } from "../_shared/app-folders.mjs";
-import { DOC_BYTES, KEEP_WEEKS, ROWS_PER_TABLE, availableCategories, cleanRow, foldersToTrash, kstDate, trashPlan, parseKinds, readableHtml, tableQuery, toCsv } from "./model.mjs";
+import { DOC_BYTES, KEEP_WEEKS, ROWS_PER_TABLE, availableCategories, cleanRow, foldersToTrash, kstDate, tablePlan, trashPlan, parseKinds, readableHtml, tableQuery, toCsv } from "./model.mjs";
 
 // 파일을 하나씩 올리면 42개에 93초가 걸렸다(2026-12-16). 표가 늘어 서버 시간 한도(150초)를 넘지 않게 몇 개씩 함께 한다. 결과 차례는 받은 차례.
 const LANES = 4;
@@ -280,6 +281,14 @@ export function createRecordBackupHandler(deps: BackupDeps) {
     return json({ ok: true, connected: !!t, last_at, last_count, folder_url, folder_name, folder_error, keep_weeks: KEEP_WEEKS, kinds });
   }
 
+  // 이슈 #5561: 구글 드라이브 없이 받는 길. 기록은 화면이 같은 로그인으로 읽는다(owner RLS 그대로) — 여기서는 이 작업공간이 받을 수 있는 종류와 읽는 조건만 준다.
+  async function tables(req: Request) {
+    const w = await who(req);
+    const kinds = (availableCategories(await myFeatures(w.auth)) as Category[])
+      .map((c) => ({ key: c.key, label: c.label, tables: c.tables.map((t) => tablePlan(t, w)) }));
+    return json({ ok: true, date: kstDate(now()), kinds });
+  }
+
   async function run(req: Request) {
     const w = await who(req);
     const raw = await req.text().catch(() => "");
@@ -351,6 +360,7 @@ export function createRecordBackupHandler(deps: BackupDeps) {
     try {
       // 상태는 읽기만(GET), 백업은 POST. 다른 짝은 405.
       if (action === "status") { if (req.method !== "GET") throw new Fail(405, "METHOD_NOT_ALLOWED"); return await status(req); }
+      if (action === "tables") { if (req.method !== "GET") throw new Fail(405, "METHOD_NOT_ALLOWED"); return await tables(req); }
       if (action === "run") { if (req.method !== "POST") throw new Fail(405, "METHOD_NOT_ALLOWED"); return await run(req); }
       throw new Fail(400, "UNKNOWN_ACTION");
     } catch (e) {

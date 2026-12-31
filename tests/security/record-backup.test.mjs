@@ -412,3 +412,24 @@ test('표 읽기와 파일 올리기는 4개씩 함께 하고, 결과 차례를 
   await assert.rejects(pool(Array.from({ length: 20 }, (_, i) => i), async i => { started++; await new Promise(r => setTimeout(r, 1)); if (i === 1) throw new Error('x'); }));
   await new Promise(r => setTimeout(r, 20)); assert.ok(started < 12, String(started));
 });
+
+test('이슈 5561 tables: 화면이 직접 읽을 표 목록 — 내 작업공간 조건뿐, 기록·개수·드라이브는 보지 않고, 운영자 기능 종류는 빠진다', async () => {
+  for (const features of [[], 'fail', ['full_app', 'calls', 'telegram']]) {
+    const w = world({ connected: false, features });
+    const r = await w.ask('tables', undefined, 'Bearer good', 'GET'), body = await r.json();
+    assert.equal(r.status, 200);
+    const want = M.availableCategories(Array.isArray(features) ? features : null);
+    assert.deepEqual(body.kinds.map(k => k.key), want.map(c => c.key));
+    assert.deepEqual(body.kinds.flatMap(k => k.tables.map(t => t.name)), want.flatMap(c => c.tables.map(t => t.name)));
+    for (const t of body.kinds.flatMap(k => k.tables)) {
+      const q = new URLSearchParams(t.path.split('?')[1]);
+      assert.ok([...q].some(([k, v]) => /(^|\.)workspace_id$/.test(k) && v === `eq.${WS}`) || q.get('user_id') === `eq.${USER}`, t.path);
+      assert.ok(!q.has('limit') && !q.has('offset'));
+    }
+    assert.deepEqual(w.calls.map(c => c.url.replace(SB, '')), ['/auth/v1/user', '/rest/v1/rpc/app_my_features']);
+  }
+  const w = world();
+  assert.equal((await w.ask('tables', undefined, '', 'GET')).status, 401);
+  assert.equal((await world({ owner: null }).ask('tables', undefined, 'Bearer good', 'GET')).status, 403);
+  assert.equal((await w.ask('tables', {}, 'Bearer good', 'POST')).status, 405);
+});

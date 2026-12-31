@@ -24,6 +24,7 @@ import {compactPrefs} from './view-prefs-size.mjs';
 import {seoulDateKey} from './meeting-time.js';
 import {forgetSeenOk} from './forget-seen-model.mjs';
 import {dayPlanOk} from './day-plan-model.mjs';
+import {isFullApp} from './full-app.mjs';
 // THEME-흙빛·탭색(사용자 2026-11-30): 고르는 창 차례 그대로. 뺀 이름(lavender·sky·mint·coral·lemon·red)은 parsePrefs가 버려 기본(먹)으로 보이고 다음 저장 때 서버 값이 바뀐다.
 export const THEMES = Object.freeze(['olive', 'khaki', 'army', 'beige', 'sage', 'mocha', 'navy', 'ink', 'teal']);
 export const DEFAULT_THEME = 'ink'; // S67-64: 기본 색은 먹(사용자 2026-11-21)
@@ -177,7 +178,7 @@ export const ROW_SIZES_SAVED = Object.freeze(['s', 'l', 'xl']); // row_size 서�
 // S61-16 NOTE-내용확대축소: note_zoom = 노트 보기에서 글·HTML 첨부 내용만 키우고 줄이는 배율(%) 하나(모든 기기·모든 노트 같음, 없으면 100).
 // migration 20261113110000. 적용 전에는 쓰기가 400이라 rejectable로 보내고 화면(note-zoom.js)이 이번 접속만 기억한다(알림 없음).
 export const NOTE_ZOOMS = Object.freeze([80, 90, 100, 110, 125, 150]);
-// PRIVACY-백업안내(S66-01): record_backup = {auto: 매주 자동 백업 켬, intro: 첫 안내를 이미 보여 줌}(둘 다 참·거짓, 선택). 모양은 DB 검사(migration 20261118100000)와 같다.
+// PRIVACY-백업안내(S66-01): record_backup = {auto: 매주 자동 백업 켬, intro: 첫 안내를 이미 보여 줌}(둘 다 참·거짓, 선택) + 이슈 5561 {later: 기록 받기 안내 [나중에]를 누른 날, got: 끝까지 받은 날}('YYYY-MM-DD', 선택). 모양은 DB 검사(migration 20270207000000)와 같다.
 // 적용 전에는 쓰기가 400이라 rejectable로 이번 접속만 기억(자동 백업 꺼짐으로 보임). 주인은 record-backup.js 하나다.
 // UI-앱안알림(S48-19): link_hidden_on = 맨 위 알림 줄 '연결 끊김' ✕를 누른 서울 날짜(오늘 하루 숨김, collect_hidden_on과 같은 모양).
 // migration 20261102170000. 적용 전에는 쓰기가 400이라 rejectable로 보내 그 칸만 되돌린다(알림 없음, 이 탭에서는 닫힌 채).
@@ -267,7 +268,7 @@ export function validValue(key, value) {
     case 'news_font': return NEWS_FONTS.includes(value);
     case 'note_zoom': return NOTE_ZOOMS.includes(value);
     case 'record_backup': return plain
-      && Object.keys(value).every(k => (k === 'auto' || k === 'intro') && typeof value[k] === 'boolean');
+      && Object.keys(value).every(k => (k === 'auto' || k === 'intro') ? typeof value[k] === 'boolean' : (k === 'later' || k === 'got') && typeof value[k] === 'string' && DATE_RE.test(value[k]));
     case 'recent_folded': return Array.isArray(value) && value.length <= RECENT_FOLD_SCREENS.length + 1 && value.every(v => RECENT_FOLD_SCREENS.includes(v));
     case 'org_order': return orgOrderOk(value);
     case 'report_calendar': return reportCalendarOk(value);
@@ -698,6 +699,12 @@ export const viewPrefs = createViewPrefs();
 export function showSavedIcon() {
   if (!viewPrefs.get('app_icon')) return null;
   return Promise.race([import('./app-icon.js').then(m => m.showIcon()), new Promise(resolve => setTimeout(resolve, 3000))]).catch(() => {});
+}
+/** 이슈 5561: 전체 기능이 없는 작업공간에만 '기록 받기' 안내를 화면 공개 전에 넣는다. 기능 목록을 모르거나 전체 기능이면 그 파일을 받지도 않는다. */
+export async function showBackupAsk() {
+  const got = await Promise.resolve(globalThis.window?.__KPTU_CUSTOM_WORDS__).catch(() => null);
+  if (!Array.isArray(got?.features) || isFullApp(got.features)) return;
+  await Promise.race([import('./backup-ask.js').then(m => m.mountBackupAsk()), new Promise(resolve => setTimeout(resolve, 3000))]).catch(() => {});
 }
 // MULTI ②-3: 일반 스크립트(organization-order.js 등)가 import 없이 같은 값을 읽는 문. 쓰기도 같은 viewPrefs 하나로 간다(새 저장소 아님).
 if (typeof window !== 'undefined' && !window.KPTUViewPrefs) window.KPTUViewPrefs = viewPrefs;

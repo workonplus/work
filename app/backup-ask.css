@@ -1,0 +1,5 @@
+/* 이슈 5561번: 홈 맨 위 '기록 받기' 안내 칸(backup-ask.js). 전체 기능이 없는 작업공간에서만 받는다. 크기·색은 공용 기준값만. */
+.backup-ask{box-sizing:border-box;margin:0 0 12px;padding:12px 14px;border:1px solid color-mix(in srgb,var(--kptu-warning) 45%,var(--kptu-border));border-radius:var(--kptu-radius-sm);background:var(--kptu-warning-soft)}
+.backup-ask h2{margin:0 0 4px;font-size:var(--ds-text-head);line-height:1.4}
+.backup-ask p{margin:0 0 10px;font-size:var(--kptu-text-body);line-height:1.6;color:var(--kptu-ink);overflow-wrap:anywhere;word-break:keep-all}
+.backup-ask-acts{display:flex;flex-wrap:wrap;gap:8px}

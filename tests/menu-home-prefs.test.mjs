@@ -40,7 +40,10 @@ const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8'
 // READ-추천 ③: rec_size(20261201170100)는 화면 허용 목록에도 더했다(읽기 › 추천 하루 개수, 적용 전에는 개수 기억만 이번 접속).
 const DB_ONLY = ['brief_lens'];
 test('허용 칸이 DB 검사(마지막 migration, THEME-흙빛·탭색 판 = NOTE-펼침기억 note_open 판, VIEW-탭거르기통일 pick_tone, UI-폴더줄크기 row_size·NOTE-목록표머리 note_list_sort 판 위에 NOTE-목록표머리 note_cols·READ-두칸보기 reading·FILES-상세칸정리 files_prev_shut·BRIEF-두칸폴더 brief_sort·NOTE-보드배경색 note_board_bg·SHARE-노트로 share_folder)와 같다', () => {
-  const sql = read('supabase/migrations/20270127000000_profile_view_prefs_photo_place.sql'); // 사진 달력 보기: 마지막 판(말로 남기기 가족노트 voice_family 판 위, photo_view 열쇠 cal 더함). 앞 판의 칸 규칙은 그대로 담고 있다
+  const sql = read('supabase/migrations/20270207000000_profile_view_prefs_backup_ask.sql'); // 기록 받기 안내: 마지막 판(사진 달력 보기 photo_place 판 위, record_backup 열쇠 later·got 더함). 앞 판의 칸 규칙은 그대로 담고 있다
+  // 이슈 5561: record_backup의 두 날짜는 'YYYY-MM-DD' 글자만 — DB 검사와 같은 규칙.
+  for (const v of [{}, {auto: true, intro: false}, {later: '2027-01-02'}, {auto: false, intro: true, later: '2027-01-02', got: '2027-01-03'}]) assert.equal(validValue('record_backup', v), true, JSON.stringify(v));
+  for (const v of [null, [], {later: true}, {got: '2027-1-3'}, {got: null}, {auto: '2027-01-02'}, {seen: '2027-01-02'}]) assert.equal(validValue('record_backup', v), false, JSON.stringify(v));
   const listed = [...sql.match(/strict \$\.keyvalue\(\) \? \(!\(([^)]*)\)\)/)[1].matchAll(/@\.key == "([a-z_]+)"/g)].map(m => m[1]);
   assert.deepEqual([...KEYS, ...DB_ONLY].sort(), listed.sort());
   assert.equal(KEYS.length, 81);
@@ -106,7 +109,7 @@ test('허용 칸이 DB 검사(마지막 migration, THEME-흙빛·탭색 판 = NO
   for (const t of RETIRED_TONES) assert.equal(validValue('pick_tone', t), false, t);
   for (const v of [null, '', 'Navy', 'red', '#e6e4df', 1, ['navy'], {tone: 'navy'}]) assert.equal(validValue('pick_tone', v), false, JSON.stringify(v));
   // note_board_bg 색 이름이 DB 검사 목록·화면 목록(view-prefs.js NOTE_BOARD_BGS)과 같다.
-  const bgNames = [...sql.match(/@\.value\.type\(\) != "string" \|\| !\(([^)]*)\)\)/)[1].matchAll(/@\.value == "([a-z]+)"/g)].map(m => m[1]);
+  const bgNames = [...sql.match(/@\.value\.type\(\) != "string" \|\| !\((@\.value == [^)]*)\)\)/)[1].matchAll(/@\.value == "([a-z]+)"/g)].map(m => m[1]);
   assert.deepEqual(bgNames, ['sand', 'sage', 'sky', 'lilac', 'peach', 'mint', 'rose', 'gray']);
   for (const c of bgNames) assert.equal(validValue('note_board_bg', {b1a2b3c4: c}), true, c);
   for (const v of [null, {}, 'sand', ['sand'], {b1a2b3c4: 'red'}, {b1a2b3c4: '#ffffff'}, {b1a2b3c4: 1}, {B1a2b3c4: 'sand'}, {all: 'sand'}]) assert.equal(validValue('note_board_bg', v), false, JSON.stringify(v));

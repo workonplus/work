@@ -238,7 +238,7 @@
   // tests/loader-preload.test.mjs가 이 목록과 빌드 결과를 실제 사슬과 맞춰 본다.
   preload(/*static-chain*/['./area-window.js']);
   const [viewPrefs,wait]=await Promise.all([
-    import('./view-prefs.js').then(async m=>{await m.viewPrefs.load();await m.showSavedIcon();return m.viewPrefs}).catch(()=>null),
+    import('./view-prefs.js').then(async m=>{await m.viewPrefs.load();await Promise.all([m.showSavedIcon(),m.showBackupAsk()]);return m.viewPrefs}).catch(()=>null),
     import('./wait-state.js'),
     // 화면 불러오기 도구가 실행되는 즉시 첫 화면의 모양 파일(CSS, 자료 없음)을 받기 시작한다 — 아래 await viewLoader.prepare(requested)는 같은 받기를 기다린다.
     import('./view-loader.js').then(()=>{const v=window.KPTUViewLoader;void v.prepare(startRoute(v).requested)}),
