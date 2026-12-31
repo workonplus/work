@@ -452,6 +452,8 @@
 .ed-doc .ed-sh :is(.ed-hl,.ed-quote,.ed-file){--ed-link-ink:var(--kptu-link)}
 /* 이슈 5549번: 노트에 칠한 형광펜(글자를 바로 감싸는 mark)도 제 바탕이 있어 원래 글자색, 댓글 줄은 바탕이 없어 그 칸 글자색 쪽으로 섞는다. 앱 노트(.hl-memo-line)·받은 화면·보내는 파일(.sm-memo)이 같은 규칙. */
 .ed-doc .ed-sh mark.hl-pen{color:var(--kptu-ink)}
+/* 요청 5559번: 음영 칸의 밑줄은 선 색을 그 칸 글자색 쪽으로 섞는다(진한 회색 칸에서도 선이 보이게). 칠한 글 안의 밑줄은 칠 바탕 위라 그대로. */
+.ed-doc .ed-sh mark.hl-ul:not(mark *){text-decoration-color:color-mix(in srgb,var(--hl-ul) 45%,var(--ed-sh-ink))}
 .ed-doc .ed-sh .ed-c mark.hl-pen{color:color-mix(in srgb,var(--ed-c) var(--kptu-hl-keep),var(--kptu-ink))}
 .ed-doc .ed-sh :is(.ed-link,a.auto-link) mark.hl-pen{color:color-mix(in srgb,var(--kptu-link) var(--kptu-hl-keep),var(--kptu-ink))}
 .ed-doc .ed-sh .ed-body3{color:color-mix(in srgb,var(--kptu-muted) var(--ed-sh-keep),var(--ed-sh-ink))}
@@ -720,6 +722,7 @@
    두 곳 모두 이 파일(노트 글 모양)을 이미 싣고 있어 여기 둔다(따로 받는 모양 파일 없음).
    색 값은 theme-tokens.css(--kptu-hl-* · .hl-c-*) — 앱 노트의 형광펜·댓글 줄과 같은 색이고, 어두운 화면에서는 바탕에 섞여 저절로 어두워진다.
    앱 글 칸(base-ui.css .hl-memo-line)과 다른 점: 댓글을 한 줄로 줄이지 않고 전체를 보이고(줄바꿈 그대로), 누르는 것이 없다. */
+mark.sm-ul{background:none;color:inherit;text-decoration:underline var(--hl-ul) var(--ds-mark-line-w);text-underline-offset:var(--ds-mark-line-gap);text-decoration-skip-ink:none}
 mark.sm-pen{background:var(--hl-c,var(--kptu-hl-mark-yellow));color:inherit;border-radius:var(--ds-tag-radius);-webkit-box-decoration-break:clone;box-decoration-break:clone}
 .sm-memo{display:block;margin:var(--kptu-space-1,4px) 0 var(--kptu-space-2,8px) var(--kptu-space-2,8px);padding-left:var(--kptu-space-2,8px);border-left:var(--ds-chip-mark-h,2px) solid var(--hl-line,var(--ds-line));color:var(--kptu-muted);font-size:var(--ds-text-meta);font-weight:var(--ds-weight-regular);font-style:normal;line-height:1.5;text-indent:0;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere}
 .sm-rest{margin:var(--kptu-space-4,16px) 0 0;padding-top:var(--kptu-space-3,12px);border-top:var(--ds-line-width,1px) solid var(--ds-line)}

@@ -17,6 +17,8 @@
 //   · 옛 개인 텔레그램 하루 요약 표(운영에 없음)·텔레그램 원문 보관 표는 넣지 않는다.
 // - 비밀값·토큰이 든 표(드라이브·원드라이브 연결, 폰 기기 등)는 담지 않는다.
 import { APP_NAME } from '../_shared/brand-folders.mjs';
+import { cellText, toCsv } from '../_shared/backup-csv.mjs';
+export { toCsv };
 
 // 맨 위 폴더 이름(새로 만들 때만 고름)은 ../_shared/brand-folders.mjs FOLDER_NAMES.record_backup(S68-02).
 // 백업에 담지 않는 새 표와 까닭. 2026-12-19 뒤에 만드는 작업공간 표는 CATEGORIES나 여기에 적어야 한다(tests/record-backup-model.test.mjs) —
@@ -214,21 +216,14 @@ export function tableQuery(table, { workspaceId, userId }, { limit, offset, coun
   return `${table.name}?${q}`;
 }
 // join으로 붙인 부모 칸은 백업에 넣지 않는다.
+// 이슈 #5561 [파일로 받기]: 화면이 본인 로그인으로 직접 읽을 표 목록(표 이름·조건·차례는 여기 한 곳 — 화면은 이 답에 쪽수만 붙인다).
+// path: '/rest/v1/' 뒤 글자(limit·offset 없음). drop: 부모를 거쳐 읽는 표에서 빼고 담을 칸.
+export const tablePlan = (table, who) => ({ name: table.name, label: table.label, path: tableQuery(table, who), ...(table.by === 'join' ? { drop: table.alias } : {}) });
 export const cleanRow = (table, row) => {
   if (table.by !== 'join' || !row || typeof row !== 'object') return row;
   const { [table.alias]: _drop, ...rest } = row;
   return rest;
 };
-
-const cellText = v => v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v);
-export function toCsv(rows) {
-  const cols = [];
-  for (const r of rows) for (const k of Object.keys(r || {})) if (!cols.includes(k)) cols.push(k);
-  const esc = s => /[",\r\n]/.test(s) || /^[=+\-@\t]/.test(s) ? `"${(/^[=+\-@\t]/.test(s) ? "'" : '') + s.replace(/"/g, '""')}"` : s;
-  const lines = [cols.map(esc).join(',')];
-  for (const r of rows) lines.push(cols.map(c => esc(cellText(r?.[c]))).join(','));
-  return '﻿' + lines.join('\r\n') + '\r\n'; // 엑셀에서 한글이 깨지지 않게 BOM
-}
 
 const html = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // 읽기 쉬운 글: 표마다 제목, 행마다 '칸: 값' 줄(빈 칸은 뺌). 이 앱을 그만 써도 구글 문서로 그대로 열린다.

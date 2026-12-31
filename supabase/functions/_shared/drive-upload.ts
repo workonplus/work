@@ -6,9 +6,11 @@ import { APP_FOLDER_MARK, basketFolderClause, createParentFor, isBasketFolder, r
 import {
   BOARD_FILES_FOLDER_NAME,
   BOARD_PHOTO_FOLDER_NAME,
-  FOLDER_NAMES,
+  mayRename,
+  newFolderName,
   NOTE_FILES_FOLDER_NAME,
 } from "./brand-folders.mjs";
+import { workspaceFullOrNull } from "./slim-gate.mjs";
 
 export type UploadAdmin = Pick<SupabaseClient, "auth" | "from">;
 export type UploadLog = (code: string) => void;
@@ -243,7 +245,10 @@ export function createDriveUpload(
     };
     // S69-42: 확인을 마친 바구니 폴더가 옛 이름('Web2 바구니')이면 쓸 때 새 이름으로(같은 자리에 새 이름 폴더가 있으면 그대로).
     // 이름만 바꾼다(id·자리·안 파일 그대로). 덤이라 실패해도 올리기는 그대로 한다(다음에 쓸 때 다시).
+    // 이슈 5561: 이름은 작업공간 기능으로 고른다(전체 기능 없음 = 'WORK ON+ …'). 바꾸거나 새로 만들 때만 묻는다.
     const renameOld = async (f: FolderMeta) => {
+      if (!mayRename("basket", f.name)) return;
+      const full = await workspaceFullOrNull(admin, workspaceId);
       await renameIfOld({
         drive: (url: string, init: RequestInit = {}) =>
           request(url, { ...init, redirect: "error", headers: { ...(init.headers as Record<string, string> || {}), ...auth(token) } }),
@@ -251,6 +256,7 @@ export function createDriveUpload(
         file: { id: f.id, name: f.name, parents: f.parents },
         // 요청 #5424: 이름을 바꿀 때 바구니 표식도 같이 적는다(이미 있으면 같은 값). 이름을 모르는 옛 판 서버도 표식으로 같은 폴더를 찾는다.
         mark: { [APP_FOLDER_MARK]: "basket" },
+        full,
       }).catch(() => "failed");
     };
     // Root membership comes from the query, never GET /files/root (404 with drive.file).
@@ -283,7 +289,7 @@ export function createDriveUpload(
     }
     const id = found.length
       ? found[0].id as string
-      : await createFolder(FOLDER_NAMES.basket.now, createParentFor(appRoot), token, { [APP_FOLDER_MARK]: "basket" });
+      : await createFolder(newFolderName("basket", await workspaceFullOrNull(admin, workspaceId)), createParentFor(appRoot), token, { [APP_FOLDER_MARK]: "basket" });
     // The POST with parents:[app root or 'root'] returned this ID; verify its full metadata with explicit permissions.
     // Never compare parents to a root metadata ID or overwrite root/library settings.
     if (!found.length) {

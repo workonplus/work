@@ -136,11 +136,12 @@ export function openFromMeta(button) {
 }
 // FORGET-기본이미함(S70-20b): 줄 여러 개를 접힌 한 줄로 묶는다(네이티브 <details>, 키보드·화면 읽기 그대로). rows: rowHtml 조각 목록,
 // label: 묶음 이름(글), faint: 뒤 흐린 글, key: data-nbx-group 값(다시 그려도 펼친 채로 두는 데 씀), open: 펼친 채로 그릴지.
-export function groupHtml({key, label, faint = '', rows = [], open = false, kind = '', count = null}) {
+// tool: 머리 줄 오른쪽 단추 하나(HTML). 접는 머리(summary) 밖에 두어 누름이 접기와 섞이지 않는다.
+export function groupHtml({key, label, faint = '', rows = [], open = false, kind = '', count = null, tool = ''}) {
   // V89-HM2 FORGET-두묶음 · V90-HM5 FORGET-색으로묶기: kind(work·family)가 있으면 머리 줄이 '업무 · 잊지 말기 제안 3' 꼴(기억할 것 상자 머리와 같은 꼴).
   // 앞 표시(■·●)는 없다 — 업무·가족은 바탕색(CSS ui-standard.css)과 '업무'·'가족' 글자로 가르고, 색만으로 가르지 않는다.
   const head = kind ? `${esc(label)} <span class="nbx-gcount">${esc(count ?? rows.length)}</span>` : esc(label);
-  return `<li class="nbx-group" data-nbx-group="${esc(key)}"${kind ? ` data-nbx-kind="${esc(kind)}"` : ''}><details${open ? ' open' : ''}><summary class="nbx-group-head">${head}`
+  return `<li class="nbx-group" data-nbx-group="${esc(key)}"${kind ? ` data-nbx-kind="${esc(kind)}"` : ''}>${tool}<details${open ? ' open' : ''}><summary class="nbx-group-head">${head}`
     + `${faint ? `<span class="nbx-faint">&nbsp;${esc(faint)}</span>` : ''}</summary><ul class="nbx-group-rows">${rows.join('')}</ul></details></li>`;
 }
 // 상자 안쪽 전체. rows: rowHtml 조각 목록. status: 상태 글, undo: 되돌리기 버튼을 보일지. foot: 맨 아래 흐린 한 줄(HTML).

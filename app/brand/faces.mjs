@@ -1,6 +1,6 @@
 // APP-올인원다이어리 단계 2(docs/design/allinone-diary-plan.md): 같은 코드에 얼굴 둘. 얼굴마다 다른 것은 이 파일 한 곳에만 둔다.
 // DOM·네트워크·기기 저장소 없음. 어떤 얼굴인지는 빌드가 정한다(app/brand/face.mjs 한 줄, scripts/brand-face.mjs가 고쳐 씀).
-// 실행 중 사용자 조작·주소·로컬 저장으로 바뀌지 않는다.
+// 실행 중 사용자 조작·로컬 저장으로 바뀌지 않는다. 주소로 갈리는 것은 이름·아이콘 하나뿐이다(아래 onHost, 이슈 5561).
 //
 // 앱 이름은 복둥닷컴(2026-12-29 사용자 결정 BRAND-복둥닷컴). 보이는 이름은 아래 NAME 한 줄에서만 나온다: 화면 JS는 brand.mjs APP_NAME·appName('은')을 쓴다.
 //   불러오기를 쓸 수 없는 HTML·설치 정보·다리 두 파일만 같은 글자를 적는다(tests/brand-app-name.test.mjs가 같은지 본다).
@@ -52,6 +52,18 @@ export const FACES = Object.freeze({
   })
 });
 
+// 이슈 5561(2027-01-01 사용자 결정 '복둥닷컴은 운영자만, 기존 이용자는 workonplus.com에서 WORK ON+'): 앱 이름과 아이콘은 연 주소가 정한다.
+// workonplus.com(글자 그대로 이 호스트 하나)에서는 WORK ON+, 그 밖은 위 NAME 그대로다. 단어표·메뉴·화면은 바꾸지 않는다. 보안 경계가 아니다(막는 것은 서버).
+// 불러오기를 쓸 수 없는 HTML·설치 정보는 Worker(cloudflare/workon-face.mjs)가 그 주소에서만 같은 이름·아이콘으로 바꿔 준다(tests/workon-face.test.mjs가 같은지 본다).
+export const WORKON_HOST = 'workonplus.com';
+export const WORKON_NAME = 'WORK ON+';
+export const WORKON_ICON = './icons/workon/app-icon.svg';
+export function onHost(face, host) {
+  if (host !== WORKON_HOST) return face;
+  const swap = text => text.replaceAll(NAME, WORKON_NAME);
+  return Object.freeze({...face, name: WORKON_NAME, shortName: WORKON_NAME, description: swap(face.description), icon: `app/${WORKON_ICON.slice(2)}`,
+    workon: true, words: Object.freeze(Object.fromEntries(Object.entries(face.words).map(([key, value]) => [key, swap(value)])))});
+}
 export const faceOf = id => FACES[Object.hasOwn(FACES, id) ? id : DEFAULT_FACE];
 
 // 받침: 없음 0, ㄹ 8. 한글 음절이 아니면 -1.
@@ -60,7 +72,7 @@ const isSyllable = ch => finalOf(ch) >= 0;
 const PARTICLES = [['을', '를'], ['은', '는'], ['과', '와'], ['이', '가']];
 /** 바꾼 말(to) 바로 뒤 조사를 새 말 받침에 맞춘다. [바뀐 조사, 원래 조사 길이]. 조사가 아니면 null. */
 function particleAfter(to, rest) {
-  const f = finalOf(to.at(-1));
+  const f = to.endsWith('+') ? 0 : finalOf(to.at(-1)); // 'WORK ON+'는 '플러스'로 읽어 받침이 없다
   if (f < 0) return null;
   const batchim = f > 0, rieul = f === 8;
   if (rest.startsWith('으로')) return [batchim && !rieul ? '으로' : '로', 2];

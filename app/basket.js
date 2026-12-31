@@ -111,7 +111,7 @@ const LINK_ICONS = {
   edit: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M10.5 2.5l3 3-8 8h-3v-3z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>',
 };
 const time = note => { const d = new Date(note.occurred_at); return Number.isNaN(d.getTime()) ? '' : formatSeoulTime(d, {year:'numeric', month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit'}); };
-root.innerHTML = `<div class="basket-head"><h2>잊지 말기</h2></div><div data-basket-list><p data-basket-list-status role="status"></p><button type="button" data-basket-retry hidden>다시 시도</button><section class="nbx fam-remind" data-nbx-tone="forget" data-work-remind aria-label="업무 기억할 것" hidden></section><section class="nbx fam-remind" data-nbx-tone="forget" data-fam-remind aria-label="가족 기억할 것" hidden></section><section class="nbx forget-list" data-nbx-tone="list" data-forget-section aria-label="잊지 말기 목록"><ul class="nbx-list" role="list" data-basket-rows id="basketRows"></ul><p class="nbx-status" role="status" aria-live="polite" data-forget-status></p></section><div id="basketRowMenu" class="basket-more-menu basket-row-pop-menu" role="group" aria-label="글 메뉴" hidden></div></div><div data-basket-detail hidden></div><div class="note-host" data-note-host hidden></div>`;
+root.innerHTML = `<div class="basket-head"><h2>잊지 말기</h2></div><div data-basket-list><p data-basket-list-status role="status"></p><button type="button" data-basket-retry hidden>다시 시도</button><section class="nbx fam-remind" data-nbx-tone="forget" data-work-remind aria-label="업무 기억할 것" hidden></section><section class="nbx fam-remind" data-nbx-tone="forget" data-fam-remind aria-label="가족 기억할 것" hidden></section><section class="nbx forget-list" data-nbx-tone="list" data-forget-section aria-label="잊지 말기 목록"><ul class="nbx-list" role="list" data-basket-rows id="basketRows"></ul><p class="nbx-status" role="status" aria-live="polite" data-forget-status></p></section></div><div data-basket-detail hidden></div><div id="basketRowMenu" class="basket-more-menu basket-row-pop-menu" role="group" aria-label="글 메뉴" hidden></div><div class="note-host" data-note-host hidden></div>`;
 // Keep the basket heading available to assistive navigation only: the phone header (~760px) and the PC top line (761px~,
 // '정리함' / '노트', UI-화면정리 B ①·UI-폴드PC틀) already name the screen at every width.
 const basketTitle=root.querySelector('.basket-head > h2');basketTitle.classList.add('a11y-only');
@@ -130,6 +130,7 @@ document.addEventListener('click',e=>{const wrap=root.querySelector('[data-baske
 // 수정 · 연결하기 · 할 일로 · 노트로 · 업무일지에 남기기(또는 업무일지에서 빼기) · 삭제. It opens right under the pressed ⋯ (anchored-popup.js, PC and phone),
 // one at a time, and closes on Esc (focus back to the ⋯), an outside press, leaving it by keyboard or choosing an item.
 // Each item reuses the detail's own path (openDetail and its buttons); an item the detail would refuse is left out.
+// 요청 5553번: 메뉴 상자는 목록 칸 밖(노트의 #noteDocMenu와 같은 자리)에 둔다. 두 칸일 때 목록은 화면에 붙은 칸(sticky)이라 그 안의 메뉴는 나중에 그려지는 오른쪽 글 칸 뒤로 들어가 눌리지 않았다.
 const rowMenuEl=root.querySelector('#basketRowMenu');
 let rowMenu=null;
 // UI-모바일노트복사메뉴·UI-화면정리 C4: 줄에 복사 아이콘 없음 — [복사]는 ⋯·우클릭 메뉴 안.
@@ -790,6 +791,7 @@ function paintSplit() {
   if (on) followDetail(false); else unfollowDetail();
 }
 SPLIT?.addEventListener?.('change', paintSplit);
+SPLIT_FRAME_PC?.addEventListener?.('change',()=>{if(selected&&kind==='memo'&&isSplit())followDetail(false)}); // 요청 5553번: 돌려서 앱 틀(폰 ↔ PC)이 바뀌면 칸 모양도 다시 — 안 그러면 두 칸이 화면째 같이 굴러간다
 // 뒤로가기(겹 닫기)는 라우터가 준 ask로 묻는다(UI-알림창정리 S61-31: 라우터가 겹으로 되돌린 뒤 공용 작은 확인창, [닫기]면 다시 뒤로).
 // ask가 없는 길(force 아님)은 물을 글이 있으면 닫지 않는다.
 // keepLayer(FOLD-넓은화면 ④): 폴드 펼침에서 다른 줄로 바꿀 때 — 뒤로가기 한 걸음(겹)은 그대로 두고 칸 안만 비운다(바로 다음 openDetail이 같은 겹을 쓴다).

@@ -17,7 +17,7 @@
 // 돌려주는 것: {close, picking, stopPicking, pickRow, hold, restore, keep} — 목록을 통째로 다시 그리는 주인은 그리기를 keep(paint)로 감싼다
 //   (또는 그리기 전 hold(), 그린 뒤 restore(held) — 아래 '열린 칸 지키기').
 import {swipeIntent, swipeEdge, rowOffset, rowSettle, openOffset, cellWidth, endCells, isPair, sides, pickedLabel, SWIPE_BTN} from './row-swipe-model.mjs';
-import {claimGesture, claimedSince} from './gesture-claim.js';
+import {claimGesture, claimedSince, claimCount} from './gesture-claim.js';
 import {partStyles} from './part-styles.js';
 import {iconSvg} from './tree-icons.js';
 import {createSelectMode} from './select-mode.js';
@@ -208,12 +208,13 @@ export function bindRowSwipe(root, {row, enabled = () => true, actions, run, sel
     if (swipeEdge(e.clientX, innerWidth)) return;
     const acts = actsOf(el), has = sides(acts); if (!has.start && !has.end) return;
     const reuse = open?.el === el ? open : null;
-    drag = {id:e.pointerId, x:e.clientX, y:e.clientY, el, acts, has, from:reuse ? reuse.x : 0, state:reuse, on:false, t:Date.now()};
+    drag = {id:e.pointerId, x:e.clientX, y:e.clientY, el, acts, has, from:reuse ? reuse.x : 0, state:reuse, on:false, claims:claimCount()};
   });
   root.addEventListener('pointermove', e => {
     if (!drag || e.pointerId !== drag.id) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (!drag.on) {
+      if (claimCount() !== drag.claims) { drag = null; return; } // 요청 5553번: 꾹 눌러 집어 든 줄(reorder-drag.js·touch-drag.js)을 끄는 손짓이면 줄 밀기가 아니다
       const intent = swipeIntent(dx, dy); if (intent === 'wait') return;
       if (intent === 'scroll') { drag = null; return; }
       drag.on = true; claimGesture();

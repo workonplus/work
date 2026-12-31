@@ -2,7 +2,8 @@ import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { installSpeedServer } from './helpers/speed-server.mjs';
 import { budgetTables } from './helpers/speed-real-data.mjs';
-import { heavyServer, MENUS, QUICK, groupsOf, sum, isFirst, firstRows } from './helpers/egress-data.mjs';
+import { heavyServer, MENUS, QUICK, groupsOf, sum, isFirst, firstRows, prepareAway, awayAndBack } from './helpers/egress-data.mjs';
+import { overBudget } from './helpers/egress-limit.mjs';
 import { signInWithSession } from './helpers/session-login.mjs';
 import { homeTodayShown, openScreen, screenShown } from './helpers/speed-measure.mjs';
 import { appOrigin } from './helpers/test-origin.mjs';
@@ -48,10 +49,12 @@ test('바이트 예산: 네 화면 첫 바퀴와 둘째 바퀴에 받는 양이 
 
 // 요청 4954(12/29): 하루 양은 '앱을 새로 켠 횟수 × 켤 때 받는 양'이 정한다. 그래서 운영만큼 무거운 자료로 켜기(작은 화면 미리 열기까지)와 메뉴 한 바퀴를 따로 묶는다.
 // 큰 목록을 받는 화면(BIG_VIEWS)은 이어서 BIG_STAY_MS 동안 보고 있을 때만 미리 열린다. 자료 전체는 그때도 받지 않고 업무 자료에 들어갈 때 받는다 — 들어가기 전에 나가면 실패한다.
-test('켜기 예산: 앱을 한 번 켜고 메뉴를 한 바퀴 돌 때 받는 양이 상한을 넘지 않는다', async ({ page }) => {
+// 이슈 #5560: 떠났다가 돌아올 때(잠깐 1분, 한참 11분 — 서버 맞추기 간격 10분을 넘김)와 요청 수·묻는 곳 목록까지 본다. 가짜 서버는 모르는 표에 빈 답을 주므로 새 표를 읽기 시작해도 바이트로는 안 보인다: '묻는 곳'이 그것을 잡는다.
+test('켜기 예산: 앱을 켜고, 다시 돌아오고, 메뉴를 한 바퀴 돌 때 받는 양이 상한을 넘지 않는다', async ({ page }) => {
   const errors = []; page.on('pageerror', e => errors.push(e.message));
   await page.setViewportSize({width: 1280, height: 800});
-  const server = await installSpeedServer(page, {...heavyServer, delays: QUICK}), limit = budget.start;
+  await prepareAway(page);
+  const server = await installSpeedServer(page, {...heavyServer, delays: QUICK});
   const whole = address => { const url = new URL(address); return url.pathname === '/rest/v1/app_documents' && !isFirst(url) && !/(^|&)(meeting_id|id|file_id|document_id|organization_id|project_id)=/.test(url.search.slice(1)); };
   await page.goto(`${appOrigin}/app/login/?return=${encodeURIComponent(`${appOrigin}/app/`)}`);
   await signInWithSession(page); await homeTodayShown(page, 60000); await settle(server, 800); server.take();
@@ -65,10 +68,18 @@ test('켜기 예산: 앱을 한 번 켜고 메뉴를 한 바퀴 돌 때 받는 �
   await ready(big, stay + 14000); await settle(server);
   const more = server.take(), stayed = sum(opened.bytes) + sum(more.bytes);
   expect([...opened.asks, ...more.asks].filter(([address]) => whole(address)), '자료 전체는 업무 자료에 들어가기 전에 받지 않는다').toEqual([]);
+  const back = async minutes => { await awayAndBack(page, minutes); server.last = Date.now(); await settle(server); return server.take(); }; // 돌아온 때부터 다시 조용함을 센다: 한 박자 쉬고 묻는 화면이 있다(달력 0.25초 등)
+  // 켤 때 시작한 사진 달 미리 받기(od-warm.js)는 한가한 틈마다 한 달씩 이어져, 바쁜 기계에서는 끝이 이 구간까지 넘어온다(CI에서 24번·1.1KB).
+  // 돌아와서 받은 것이 아니므로 짧게 떠난 구간에서만 뺀다. 한참 뒤(backLate)는 그대로 잰다.
+  const backHome = await back(1); for (const map of [backHome.counts, backHome.bytes]) delete map['functions/onedrive-photos'];
   const round = async () => { const spans = []; for (const view of MENUS) { await shownThenQuiet(page, server, view); spans.push(server.take()); } await settle(server); spans.push(server.take()); return spans; };
-  const first = await round(), second = await round(), bytes = spans => spans.reduce((n, s) => n + sum(s.bytes), 0);
-  const got = {start, stay: stayed, start_and_round: stayed + bytes(first), second_round: bytes(second)};
-  console.log('EGRESS_START ' + JSON.stringify({...got, requests: [sum(opened.counts) + sum(more.counts), first.reduce((n, s) => n + sum(s.counts), 0), second.reduce((n, s) => n + sum(s.counts), 0)], groups: groupsOf(opened, more, ...first)}));
-  for (const [name, max] of Object.entries(limit)) expect(got[name], name).toBeLessThanOrEqual(max);
+  const first = await round(), second = await round(), backLate = await back(11); // backLate: 메뉴를 모두 연 채 홈에서 한참 떠났다 돌아온다
+  const bytes = spans => spans.reduce((n, s) => n + sum(s.bytes), 0), requests = spans => spans.reduce((n, s) => n + s.asks.filter(([address]) => new URL(address).pathname.startsWith('/rest/v1/')).length, 0); // 표·RPC 물음만: 뒤에서 도는 사진 달 미리 받기(od-warm.js)는 기계 빠르기에 따라 몇 달을 받는지가 달라진다
+  const steps = {stay: [opened, more], back: [backHome], round: first, second_round: second, back_late: [backLate]};
+  const got = {start, stay: stayed, back: bytes([backHome]), start_and_round: stayed + bytes(first), second_round: bytes(second), back_late: bytes([backLate]),
+    requests: Object.fromEntries(Object.entries(steps).map(([name, spans]) => [name, requests(spans)])),
+    asks: Object.fromEntries(['stay', 'back', 'back_late'].map(name => [name, Object.keys(groupsOf(...steps[name])).sort()]))};
+  console.log('EGRESS_START ' + JSON.stringify({...got, groups: groupsOf(opened, more, ...first), back: groupsOf(backHome, backLate)}));
+  expect(overBudget(got, budget.start)).toEqual([]);
   expect(errors).toEqual([]);
 });

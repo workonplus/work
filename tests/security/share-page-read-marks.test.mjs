@@ -63,6 +63,13 @@ test('형광펜만 켬: 자리 실마리와 색만. 공개 글에 없는 글(넣
  assert.doesNotMatch(JSON.stringify(body),/숨은|x1|w1|workspace|없는색/);
 });
 
+test('밑줄(요청 5559번): 밑줄 줄에만 k가 붙고, 모르는 모양은 칠하기로 — 모양 값 원문은 나가지 않는다',()=>{
+ const blocks=[{type:'doc',doc:doc([p('가나다 라마바')])}];
+ const out=cleanMarks({highlights:[{quote:'나다',color:'blue',style:'underline'},{quote:'라마',color:'pink',style:'<b>'},{quote:'가',color:'green'}]},blocks).highlights;
+ assert.deepEqual(out.map(h=>[h.q,h.c,h.k]),[['나다','blue','u'],['라마','pink',undefined],['가','green',undefined]]);
+ assert.deepEqual(Object.keys(out[1]),['q','p','s','c']);
+});
+
 test('둘 다 켬: 댓글은 글과 자리 실마리만 — 종류·번호·제목 사본 없음, 숨은 글의 인용은 빠지고, 앱 안 기록 주소는 노트 글과 같은 규칙으로 걸러진다',async()=>{
  const {handler}=harness();
  const body=await (await post(handler,{token:tok.both})).json();

@@ -6,13 +6,13 @@
 //  ③ 색 점을 누르면 그 색으로 바로 칠해지고 서버 줄(mark_kind highlight·mark_color) 하나.
 //  ④ 새로 불러와 다시 열어도 같은 색.
 //  ⑤ 칠한 곳을 누르면 색 바꾸기(서버 mark_color만 고침)·[삭제](서버 줄 지움).
+//  ⑥ 진짜 밑줄도 모든 화면에서 같은 길(요청 5559번).
 // 새 글 보기 화면이 이 막대를 쓰면 SCREENS에 한 줄 더한다. 글·이름은 모두 예시, 서버는 흉내(owner RLS REST).
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import { chooseBasketKind } from './helpers/basket-kind.mjs';
 import { openSavedDoc, READ_ID } from './helpers/doc-view.mjs';
 import { newsServer, openNews } from './helpers/news-server.mjs';
-import { pickNowGroup } from './helpers/now-tabs.mjs';
 
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
 const NOTE = 'd7080000-0000-4000-8000-000000000001', NEWS = 'a7080000-0000-4000-8000-000000000001';
@@ -77,14 +77,9 @@ const SCREENS = [
     };
     await reopen();
     const prose = page.locator('#outsideRoot [data-now-detail] [data-nd-prose]');
-    // 새로 불러오면 폰은 글 보기 자리를 되살린다 — 이미 열렸으면 그대로, 읽을 거리면 첫 기사만 다시 연다.
+    // 새로 불러오면 앱이 보던 글을 스스로 다시 연다(폰·PC 같음). 목록이 먼저 잠깐 보이므로 누르지 않고 글이 뜨기를 기다린다.
     const again = async () => {
       await expect(page.locator('#appView')).toHaveClass(/kptu-ui-ready/, { timeout: 20000 });
-      await expect.poll(async () => (await prose.isVisible()) || (await page.locator('#outsideRoot [data-nc-item]').first().isVisible()) || (await page.locator('#homeView').isVisible())).toBe(true);
-      if (await prose.isVisible()) return;
-      if (!(await page.locator('#outsideView').isVisible())) return reopen();
-      if ((await page.locator('#outsideRoot').getAttribute('data-tab')) !== 'media' && await page.locator('[data-nw-media]:visible').count()) await pickNowGroup(page, 'media');
-      await page.locator('#outsideRoot [data-nc-item]').first().click({ position: { x: 60, y: 12 } });
       await expect(prose).toBeVisible();
     };
     return { zone: '#outsideRoot [data-now-detail] [data-nd-prose]', text: '본문 첫 문단', type: 'news', id: NEWS, reopen: again };
@@ -190,6 +185,17 @@ for (const [screen, open] of SCREENS) {
       await menu.getByRole('button', { name: '삭제', exact: true }).click();
       await expect.poll(() => s.deletes).toBe(1);
       await expect(zone.locator('mark.hl-mark.hl-pen')).toHaveCount(0);
+
+      // ⑥ 진짜 밑줄(요청 5559번): 막대 맨 앞 단추로 바꿔 긋고, 새로 불러와도 그대로 선이다.
+      expect(await pick(page, sc.zone, sc.text)).toBe(true);
+      await bar(page).getByRole('button', { name: '밑줄로 바꾸기' }).click();
+      await bar(page).getByRole('button', { name: '밑줄 초록' }).click();
+      await expect(zone.locator('mark.hl-mark.hl-ul')).toHaveText(sc.text);
+      expect(s.posts.at(-1)).toMatchObject({ source_type: sc.type, mark_kind: 'highlight', mark_color: 'green', mark_style: 'underline', quote: sc.text });
+      await page.reload();
+      await expect(page.locator('#appView')).toBeVisible();
+      await sc.reopen();
+      await expect(zone.locator('mark.hl-mark.hl-ul')).toHaveCSS('text-decoration-line', 'underline');
       expect(errors).toEqual([]);
     });
   }

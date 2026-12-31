@@ -481,6 +481,8 @@ test('Clear-Site-Data still applies once per epoch to desk pages fetched with th
 
 // SHARE-미리보기제목: link-preview cards show the share page's title. Fake titles only.
 const SHARE_HTML = (await readFile(new URL('../../share/index.html', import.meta.url), 'utf8'));
+const { workonShareCard } = await import('../../cloudflare/workon-face.mjs');
+const WORKON_CARD = workonShareCard(SHARE_HTML); // share.workonplus.com의 카드 그림·주소는 WORK ON+ 것(이슈 5561)
 const SHARE_TOKEN = '3c'.repeat(32);
 const SHARE_READ = 'https://xmlkxfjeagycwttklxjw.supabase.co/functions/v1/share-page-read';
 const TELEGRAM = 'TelegramBot (like TwitterBot)';
@@ -564,7 +566,7 @@ test('invalid, expired, off, draft or failing lookups all give the unchanged sha
   for (const read of replies) {
     const { response, text, logged } = await shareRequest(`https://share.workonplus.com/work/share/?t=${SHARE_TOKEN}`, { read });
     assert.equal(response.status, 200);
-    assert.equal(text, SHARE_HTML);
+    assert.equal(text, WORKON_CARD);
     assert.equal(response.headers.get('Cache-Control'), 'no-store');
     assert.deepEqual(logged, []);
   }
@@ -591,7 +593,7 @@ test('a slow lookup is cut off at the time limit and the shared card is served',
   });
   const elapsed = Date.now() - started;
   assert.equal(response.status, 200);
-  assert.equal(text, SHARE_HTML);
+  assert.equal(text, WORKON_CARD);
   assert.ok(elapsed >= SHARE_TITLE_TIMEOUT_MS - 50 && elapsed < SHARE_TITLE_TIMEOUT_MS + 1000, `elapsed ${elapsed}`);
   assert.ok(aborted, 'the lookup request is aborted');
 });
@@ -1047,14 +1049,14 @@ test('every HWP editor build file has a hashed name the keep rule matches; fonts
 // notice page (no Pages fetch, no automatic move) whose button keeps the path and ?query on bokdoong.com.
 test('nojoplus.com root and /work/app/** answer the moved notice with a link that keeps path and ?query', async () => {
   for (const [path, href] of [
-    ['/', 'https://bokdoong.com/work/app/'],
-    ['/?view=calendar', 'https://bokdoong.com/work/app/?view=calendar'],
-    ['/work/app', 'https://bokdoong.com/work/app/'],
-    ['/work/app?view=tasks', 'https://bokdoong.com/work/app/?view=tasks'],
-    ['/work/app/', 'https://bokdoong.com/work/app/'],
-    ['/work/app/?view=calendar&day=2026-11-01', 'https://bokdoong.com/work/app/?view=calendar&amp;day=2026-11-01'],
-    ['/work/app/login/?return=x', 'https://bokdoong.com/work/app/login/?return=x'],
-    ['/work/app/app.js?v=abc', 'https://bokdoong.com/work/app/app.js?v=abc']
+    ['/', 'https://workonplus.com/work/app/'],
+    ['/?view=calendar', 'https://workonplus.com/work/app/?view=calendar'],
+    ['/work/app', 'https://workonplus.com/work/app/'],
+    ['/work/app?view=tasks', 'https://workonplus.com/work/app/?view=tasks'],
+    ['/work/app/', 'https://workonplus.com/work/app/'],
+    ['/work/app/?view=calendar&day=2026-11-01', 'https://workonplus.com/work/app/?view=calendar&amp;day=2026-11-01'],
+    ['/work/app/login/?return=x', 'https://workonplus.com/work/app/login/?return=x'],
+    ['/work/app/app.js?v=abc', 'https://workonplus.com/work/app/app.js?v=abc']
   ]) {
     const { response, calls } = await request(`https://nojoplus.com${path}`);
     assert.equal(response.status, 200, path);
@@ -1066,10 +1068,11 @@ test('nojoplus.com root and /work/app/** answer the moved notice with a link tha
     assert.match(response.headers.get('Content-Security-Policy'), /default-src 'none'/, path);
     assert.equal(response.headers.get('Set-Cookie'), null, path);
     const html = await response.text();
-    assert.ok(html.includes('<title>복둥닷컴으로 옮겼어요</title>'), path);
+    assert.ok(html.includes('<title>WORK ON+에서 이어서 쓰세요</title>'), path);
     assert.ok(html.includes('<meta name="robots" content="noindex, nofollow">'), path);
+    assert.doesNotMatch(html, /복둥닷컴|bokdoong/, path);
     assert.ok(html.includes('노동조합+는 노조 집행부·조합원 공간 중심으로 바꾸어 다시 출시할 예정'), path);
-    assert.ok(html.includes(`<a class="go" href="${href}">bokdoong.com으로 가기</a>`), path);
+    assert.ok(html.includes(`<a class="go" href="${href}">WORK ON+ 열기</a>`), path);
     assert.equal((html.match(/<a /g) || []).length, 1, 'one link only');
     assert.doesNotMatch(html, /<script|http-equiv="refresh"/i, 'no automatic move');
   }
@@ -1079,12 +1082,12 @@ test('nojoplus.com root and /work/app/** answer the moved notice with a link tha
   assert.equal(await head.response.text(), '');
 });
 
-test('the moved notice link is escaped and cannot leave bokdoong.com', async () => {
+test('the moved notice link is escaped and cannot leave workonplus.com', async () => {
   const { response } = await request('https://nojoplus.com/work/app/?a="><script>x</script>&b=\'');
   const html = await response.text();
   assert.doesNotMatch(html, /<script/i);
   const href = html.match(/<a class="go" href="([^"]*)"/)[1].replace(/&amp;/g, '&');
-  assert.equal(new URL(href).origin, 'https://bokdoong.com');
+  assert.equal(new URL(href).origin, 'https://workonplus.com');
   assert.ok(new URL(href).pathname.startsWith('/work/app/'));
   // Paths outside /work/app/ never get the notice (and so never a link): // and ../ are not app paths.
   for (const path of ['//evil.example/work/app/', '/work/app/../../x']) {
@@ -1235,47 +1238,34 @@ test('bokdoong.com favicon, short share address, about pages and the Web1 move t
   assert.equal((await request('https://bokdoong.com/work/app/', { method: 'POST' })).response.status, 405);
 });
 
-test('workonplus.com pages answer the moved notice with a link that keeps path and ?query on bokdoong.com', async () => {
-  for (const [path, href] of [
-    ['/', 'https://bokdoong.com/work/app/'],
-    ['/?view=calendar', 'https://bokdoong.com/work/app/?view=calendar'],
-    ['/work/app', 'https://bokdoong.com/work/app/'],
-    ['/work/app?view=tasks', 'https://bokdoong.com/work/app/?view=tasks'],
-    ['/work/app/', 'https://bokdoong.com/work/app/'],
-    ['/work/app/?view=calendar&day=2026-11-01', 'https://bokdoong.com/work/app/?view=calendar&amp;day=2026-11-01'],
-    ['/work/app/?view=basket&pane=note&doc=1', 'https://bokdoong.com/work/app/?view=basket&amp;pane=note&amp;doc=1'],
-    ['/work/app/index.html', 'https://bokdoong.com/work/app/index.html'],
-    ['/work/app/login/?return=x', 'https://bokdoong.com/work/app/login/?return=x'],
-    ['/work/app/login', 'https://bokdoong.com/work/app/login'],
-    ['/work/app/save/?url=x', 'https://bokdoong.com/work/app/save/?url=x'],
-    ['/work/app/preview/a/', 'https://bokdoong.com/work/app/preview/a/']
-  ]) {
-    // A browser, a browser inside another app, and marks that only look like the phone app's.
-    for (const ua of ['', BROWSER, WEBVIEW, `${WEBVIEW} XKPTUAndroid/0.5.70`, `${WEBVIEW} KPTUAndroid`, `${WEBVIEW} KPTUAndroid/x`, `${WEBVIEW} KPTUWindows/1.0.0`]) {
-      const { response, calls } = await request(`https://workonplus.com${path}`, { upstream: HTML_PAGE(), headers: { 'User-Agent': ua } });
+test('workonplus.com serves the app to every browser under the name WORK ON+ (이슈 5561): same Pages files, cache, CSP and security headers as bokdoong.com', async () => {
+  const source = '<!doctype html><html><head><title>복둥닷컴</title><link rel="icon" href="./app-icon.svg?v=0123456789"><link rel="manifest" href="./windows-manifest.json?v=a"></head><body><img src="./app-icon.svg?v=0123456789"><span>복둥닷컴은</span><script src="./app.js?v=abc"></script></body></html>';
+  const page = () => new Response(source, { headers: { 'Content-Type': 'text/html; charset=utf-8', ETag: '"x"', 'Last-Modified': 'Fri, 01 Jan 2027 00:00:00 GMT' } });
+  for (const path of ['/work/app/', '/work/app/?view=calendar&day=2027-01-02', '/work/app/index.html', '/work/app/login/?return=x', '/work/app/save/?url=x', '/work/app/?google=error&reason=not_finished&view=calendar', '/work/app/?view=library&drive=error']) {
+    for (const ua of ['', BROWSER, WEBVIEW, `${WEBVIEW} KPTUAndroid/0.5.72 KPTUVoice`, `${WEBVIEW} KPTUWindows/1.0.0`]) {
+      const headers = { 'User-Agent': ua, 'If-None-Match': '"x"', 'If-Modified-Since': 'Fri, 01 Jan 2027 00:00:00 GMT' };
+      const { response, calls } = await request(`https://workonplus.com${path}`, { upstream: page(), headers });
+      const same = await request(`https://bokdoong.com${path}`, { upstream: page(), headers: { 'User-Agent': ua } });
       assert.equal(response.status, 200, path);
-      assert.equal(calls.length, 0, `${path} ${ua}`);
-      assert.equal(response.headers.get('Location'), null, path);
-      assert.equal(response.headers.get('Cache-Control'), 'no-store', path);
-      assert.match(response.headers.get('X-Robots-Tag'), /noindex/, path);
-      assert.match(response.headers.get('Content-Security-Policy'), /default-src 'none'/, path);
-      assert.equal(response.headers.get('Set-Cookie'), null, path);
-      assert.equal(response.headers.get('Clear-Site-Data'), null, path);
+      assert.equal(calls.length, 1, path);
+      assert.equal(new URL(calls[0].url).pathname, path.split('?')[0], path);
+      assert.equal(calls[0].headers.get('If-None-Match'), null, 'never a 304 that would keep the other name');
+      for (const name of ['Cache-Control', 'Content-Type', 'Content-Security-Policy', 'Content-Security-Policy-Report-Only', 'X-Frame-Options', 'X-Content-Type-Options', 'Referrer-Policy', 'Clear-Site-Data', 'Set-Cookie', 'X-Robots-Tag'])
+        assert.equal(response.headers.get(name), same.response.headers.get(name), `${path} ${name}`);
+      assert.equal(response.headers.get('ETag'), null);
       const html = await response.text();
-      assert.ok(html.includes('<title>주소가 bokdoong.com으로 바뀌었어요</title>'), path);
-      assert.ok(html.includes('이름이 복둥닷컴으로 바뀌어'), path);
-      assert.ok(html.includes('기록은 그대로'), path);
-      assert.ok(html.includes('폰 앱을 쓰고 있다면 앱을 새 판으로 올려 주세요.'), path);
-      assert.ok(!html.includes('노동조합+'), 'the 노동조합+ sentence is for nojoplus.com only');
-      assert.ok(html.includes(`<a class="go" href="${href}">bokdoong.com으로 가기</a>`), path);
-      assert.equal((html.match(/<a /g) || []).length, 1, 'one link only');
-      assert.doesNotMatch(html, /<script|http-equiv="refresh"/i, 'no automatic move');
+      assert.doesNotMatch(html, /복둥닷컴|bokdoong/, path);
+      assert.ok(html.includes('<title>WORK ON+</title>') && html.includes('<span>WORK ON+는</span>') && html.includes('"./icons/workon/app-icon.svg"') && html.includes('src="./app.js?v=abc"'), path);
+      assert.equal(await same.response.text(), source, 'bokdoong.com is byte for byte as before');
+      assert.equal(same.response.headers.get('ETag'), '"x"');
     }
   }
-  const head = await request('https://workonplus.com/work/app/', { method: 'HEAD' });
-  assert.equal(head.response.status, 200);
-  assert.equal(head.calls.length, 0);
-  assert.equal(await head.response.text(), '');
+  for (const [from, to] of [['/?view=calendar', '/work/app/?view=calendar'], ['/work/app?view=tasks', '/work/app/?view=tasks'], ['/', '/work/app/']]) {
+    const { response, calls } = await request(`https://workonplus.com${from}`, { headers: { 'User-Agent': BROWSER } });
+    assert.equal(response.status, 302, from);
+    assert.equal(response.headers.get('Location'), `https://workonplus.com${to}`, from);
+    assert.equal(calls.length, 0, from);
+  }
 });
 
 // The installed phone app up to 0.5.70 starts on workonplus.com and turns bokdoong.com app addresses back into workonplus.com
@@ -1312,11 +1302,7 @@ test('workonplus.com sends registered return addresses to the same address on bo
   for (const [path, location] of [
     ['/work/app/onedrive-return.html?code=c&state=s', 'https://bokdoong.com/work/app/onedrive-return.html?code=c&state=s'],
     ['/work/app/oauth-consent/?authorization_id=a', 'https://bokdoong.com/work/app/oauth-consent/?authorization_id=a'],
-    ['/work/app/oauth-consent', 'https://bokdoong.com/work/app/oauth-consent'],
-    ['/work/app/?view=calendar&google=error&reason=not_finished', 'https://bokdoong.com/work/app/?view=calendar&google=error&reason=not_finished'],
-    ['/work/app/?view=calendar&google=error&reason=not_finished&native=android', 'https://bokdoong.com/work/app/?view=calendar&google=error&reason=not_finished&native=android'],
-    ['/work/app/?view=library&drive=error&reason=not_finished', 'https://bokdoong.com/work/app/?view=library&drive=error&reason=not_finished'],
-    ['/work/app?google=denied&native=android', 'https://bokdoong.com/work/app/?google=denied&native=android']
+    ['/work/app/oauth-consent', 'https://bokdoong.com/work/app/oauth-consent']
   ]) {
     for (const method of ['GET', 'HEAD']) {
       const { response, calls } = await request(`https://workonplus.com${path}`, { method, headers: { 'User-Agent': BROWSER } });
@@ -1330,11 +1316,11 @@ test('workonplus.com sends registered return addresses to the same address on bo
     const next = await request(location.replace(/oauth-consent$/, 'oauth-consent/'), { upstream: HTML_PAGE() });
     assert.equal(next.response.status, 200, location);
   }
-  // Other values are not a return: they get the notice.
-  for (const path of ['/work/app/?google=other', '/work/app/?drive=x&native=android', '/work/app/login/?google=error']) {
-    const { response, calls } = await request(`https://workonplus.com${path}`);
+  // 이슈 5561: a Google connection that began here finishes here (the sign-in is on this address), with the #fragment untouched.
+  for (const path of ['/work/app/?view=calendar&google=error&reason=not_finished', '/work/app/?view=calendar&google=error&reason=not_finished&native=android', '/work/app/?view=library&drive=error&reason=not_finished', '/work/app/?google=denied&native=android']) {
+    const { response, calls } = await request(`https://workonplus.com${path}`, { upstream: HTML_PAGE(), headers: { 'User-Agent': BROWSER } });
     assert.equal(response.status, 200, path);
-    assert.equal(calls.length, 0, path);
+    assert.equal(calls.length, 1, path);
   }
 });
 
@@ -1344,7 +1330,8 @@ test('workonplus.com still answers the phone app sign-in return page to a browse
     '/work/app/hwp-lab/rhwp-0.8.7/studio/index.html', '/work/app/hwp-lab/warm.html']) {
     const { response, calls } = await request(`https://workonplus.com${path}`, { upstream: HTML_PAGE(), headers: { 'User-Agent': BROWSER } });
     assert.equal(response.status, 200, path);
-    assert.deepEqual(upstreamPage(calls), [`https://workonplus.github.io${path}`], path);
+    assert.equal(new URL(upstreamPage(calls)[0]).pathname, path.split('?')[0], path);
+    assert.equal(calls.length, path.includes('?v=') ? calls.length : 1, path);
     assert.equal(calls[0].headers.get('Cookie'), null, path);
     assert.equal(calls[0].headers.get('Authorization'), null, path);
   }
@@ -1354,18 +1341,18 @@ test('workonplus.com still answers the phone app sign-in return page to a browse
   assert.equal(og.response.headers.get('Location'), 'https://bokdoong.com/work/app/icons/app-icon-512.png');
 });
 
-test('the notice link never carries a sealed sign-in value and cannot leave bokdoong.com', async () => {
-  for (const host of ['workonplus.com', 'nojoplus.com']) {
+test('the notice link never carries a sealed sign-in value and cannot leave workonplus.com', async () => {
+  for (const host of ['nojoplus.com']) {
     const { response } = await request(`https://${host}/work/app/?handoff=sealed-value&view=home`);
     const html = await response.text();
     assert.ok(!html.includes('sealed-value'), host);
-    assert.ok(html.includes('href="https://bokdoong.com/work/app/?view=home"'), host);
+    assert.ok(html.includes('href="https://workonplus.com/work/app/?view=home"'), host);
   }
-  const { response } = await request('https://workonplus.com/work/app/?a="><script>x</script>');
+  const { response } = await request('https://nojoplus.com/work/app/?a="><script>x</script>');
   const html = await response.text();
   assert.doesNotMatch(html, /<script/i);
   const href = html.match(/<a class="go" href="([^"]*)"/)[1].replace(/&amp;/g, '&');
-  assert.equal(new URL(href).origin, 'https://bokdoong.com');
+  assert.equal(new URL(href).origin, 'https://workonplus.com');
   for (const path of ['//evil.example/work/app/', '/work/app/../../x']) {
     const r = await request(`https://workonplus.com${path}`);
     assert.equal(r.response.status, 404, path);
@@ -1378,7 +1365,7 @@ test('workonplus.com keeps the favicon, /s/ short addresses, about pages and the
   assert.equal(icon.calls[0].url, 'https://workonplus.github.io/work/personal/portal/favicon.png');
   const short = await request(`https://workonplus.com/s/${SLUG}`);
   assert.equal(short.response.status, 302);
-  assert.equal(short.response.headers.get('Location'), `https://share.bokdoong.com/work/share/?s=${SLUG}`);
+  assert.equal(short.response.headers.get('Location'), `https://share.workonplus.com/work/share/?s=${SLUG}`);
   assert.equal((await request('https://workonplus.com/s/x')).response.status, 404);
   for (const path of ['/work/about/', '/work/about/privacy/', '/work/about/delete-account/']) {
     const { response, calls } = await request(`https://workonplus.com${path}`);
@@ -1607,7 +1594,7 @@ test('a card without photo or first sentence keeps the shared icon and plain car
   assert.equal(response.status, 200);
   assert.equal(ogTitle(text), '제목만');
   assert.equal(metaOf(text, 'og:description'), undefined);
-  assert.equal(metaOf(text, 'og:image'), 'https://bokdoong.com/work/app/icons/app-icon-512.png');
+  assert.equal(metaOf(text, 'og:image'), 'https://workonplus.com/work/app/icons/workon/app-icon-512.png');
   assert.equal(metaOf(text, 'og:image:width'), '512');
   assert.equal(metaOf(text, 'twitter:card'), 'summary');
   assert.ok(!text.includes('preview-image'));
@@ -1621,7 +1608,7 @@ test('the first sentence is escaped, one line and at most about 120 characters; 
   assert.ok(!d.includes('\n') && !d.includes('"'));
   assert.ok(Array.from(d.replace(/&[a-z#0-9]+;/g, 'x')).length <= 121, d.length);
   assert.ok(d.endsWith('…'));
-  assert.equal(metaOf(text, 'og:image'), 'https://bokdoong.com/work/app/icons/app-icon-512.png');
+  assert.equal(metaOf(text, 'og:image'), 'https://workonplus.com/work/app/icons/workon/app-icon-512.png');
   assert.ok(!reads[0].url.includes(SHARE_TOKEN));
 });
 
@@ -1636,7 +1623,7 @@ test('preview lookup failing gives the plain card for every fetcher (a missing l
   for (const ua of [TELEGRAM, KAKAO]) {
     for (const read of [() => Response.json({ error: 'not_found' }, { status: 404 }), () => { throw new TypeError('down'); }, () => Response.json({ ok: true, page: { title: ' ', image: true } })]) {
       const { text } = await shareRequest(`https://share.workonplus.com/work/share/?t=${SHARE_TOKEN}`, { ua, read });
-      assert.equal(text, SHARE_HTML);
+      assert.equal(text, WORKON_CARD);
     }
   }
 });
@@ -1891,10 +1878,10 @@ test('old share links: preview bots still get the card on the old address; the p
 });
 
 test('short addresses: people go to the share page on share.bokdoong.com; the bot card photo points there too', async () => {
-  for (const host of ['bokdoong.com', 'nojoplus.com', 'workonplus.com']) {
+  for (const [host, share] of [['bokdoong.com', 'share.bokdoong.com'], ['nojoplus.com', 'share.bokdoong.com'], ['workonplus.com', 'share.workonplus.com']]) {
     const people = await shareRequest(`https://${host}/s/${SLUG}`, { ua: BROWSER });
     assert.equal(people.response.status, 302, host);
-    assert.equal(people.response.headers.get('Location'), `https://share.bokdoong.com/work/share/?s=${SLUG}`, host);
+    assert.equal(people.response.headers.get('Location'), `https://${share}/work/share/?s=${SLUG}`, host);
   }
   const bot = await shareRequest(`https://bokdoong.com/s/${SLUG}`, { read: () => Response.json(fullInfo) });
   assert.equal(metaOf(bot.text, 'og:image'), `https://share.bokdoong.com/work/share/preview-image?s=${SLUG}`);

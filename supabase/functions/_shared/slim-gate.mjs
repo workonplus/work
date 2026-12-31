@@ -146,6 +146,11 @@ export function slimFullReader(admin, workspaceId) {
   };
 }
 
+/** 이름 고르기용(이슈 5561, brand-folders.mjs): 전체 기능이면 true, 없으면 false, 확인하지 못하면 null. 막는 판정에는 쓰지 않는다(위 createSlimGate가 한다). */
+export async function workspaceFullOrNull(admin, workspaceId) {
+  try { const answer = await slimFullReader(admin, workspaceId)(); return typeof answer === 'boolean' ? answer : null; } catch { return null; }
+}
+
 /** 서버 키 PostgREST 길(db(path, init) → 답 JSON)로 읽기. */
 export function slimFullRestReader(rest, workspaceId) {
   return async () => await rest('rpc/app_workspace_is_full', { method: 'POST', body: JSON.stringify({ p_workspace: workspaceId }) });

@@ -18,7 +18,7 @@ const refs = [
   ['pwa.js', 'sw.js', '3d4e5f6071'],
   ['index.html', 'app-icon.svg', '4e5f607182'],
 ];
-// BRAND-복둥닷컴 ③: the URLs are on bokdoong.com, the Web2 host in use (workonplus.com and nojoplus.com show the moved notice).
+// BRAND-복둥닷컴 ③: the URLs are on bokdoong.com, the Web2 host in use (workonplus.com serves the same files under the name WORK ON+; nojoplus.com shows the moved notice).
 const base = 'https://bokdoong.com/work/app/';
 const built = (file, content) => {
   for (const [owner, asset, version] of refs) {
@@ -177,20 +177,18 @@ test('workflow checks the blog on its own host and the old blog addresses that g
 // DOMAIN-nojoplus: www 301 and about stay; the app addresses show the moved notice.
 test('workflow checks the nojoplus.com moved notice, www.nojoplus.com 301 and about', () => {
   assert.ok(workflow.includes("check_redirect 'https://www.nojoplus.com/work/app/?view=calendar' 'https://nojoplus.com/work/app/?view=calendar' 301"));
-  assert.ok(workflow.includes("check_moved_notice 'https://nojoplus.com/' 'https://bokdoong.com/work/app/'"));
-  assert.ok(workflow.includes("check_moved_notice 'https://nojoplus.com/work/app/?view=calendar' 'https://bokdoong.com/work/app/?view=calendar'"));
-  assert.ok(workflow.includes('local title="${3:-복둥닷컴으로 옮겼어요}"'));
+  assert.ok(workflow.includes("check_moved_notice 'https://nojoplus.com/' 'https://workonplus.com/work/app/'"));
+  assert.ok(workflow.includes("check_moved_notice 'https://nojoplus.com/work/app/?view=calendar' 'https://workonplus.com/work/app/?view=calendar'"));
+  assert.ok(workflow.includes('local title="${3:-WORK ON+에서 이어서 쓰세요}"'));
   assert.ok(workflow.includes('grep -qF "<title>$title</title>" "$body"'));
   assert.ok(workflow.includes("check_200 'https://nojoplus.com/work/about/' 'text/html'"));
 });
 
-// BRAND-복둥닷컴 ③: workonplus.com shows its own notice; return addresses go on; the old phone app still gets the app.
-test('workflow checks the workonplus.com moved notice, the forwarded returns and the app for the old phone app', () => {
-  assert.ok(workflow.includes("moved_title='주소가 bokdoong.com으로 바뀌었어요'"));
-  for (const line of ["check_moved_notice 'https://workonplus.com/' 'https://bokdoong.com/work/app/' \"$moved_title\"",
-    "check_moved_notice 'https://workonplus.com/work/app/?view=calendar' 'https://bokdoong.com/work/app/?view=calendar' \"$moved_title\"",
+// 이슈 5561: workonplus.com serves the app under the name WORK ON+ to every browser and to the old phone app.
+test('workflow checks the app and its name on workonplus.com, the one forwarded return and the old phone app', () => {
+  for (const line of ["check_redirect 'https://workonplus.com/' 'https://workonplus.com/work/app/'", "check_app_page 'https://workonplus.com/work/app/' 'WORK ON+'", "check_app_page 'https://bokdoong.com/work/app/' '복둥닷컴'",
+    "check_app_page 'https://workonplus.com/work/app/?view=calendar&google=error&native=android' 'WORK ON+'", "check_200 'https://workonplus.com/work/app/icons/workon/app-icon.svg' 'image/svg+xml'",
     "check_redirect 'https://workonplus.com/work/app/onedrive-return.html?probe=1' 'https://bokdoong.com/work/app/onedrive-return.html?probe=1'",
-    "check_redirect 'https://workonplus.com/work/app/?view=calendar&google=error&native=android' 'https://bokdoong.com/work/app/?view=calendar&google=error&native=android'",
     "check_200 'https://workonplus.com/work/app/native-callback.html?native=android' 'text/html'",
     "check_redirect 'https://www.workonplus.com/work/app/?view=calendar' 'https://workonplus.com/work/app/?view=calendar' 301",
     "check_200 'https://workonplus.com/work/about/' 'text/html'"]) assert.ok(workflow.includes(line), line);
@@ -208,7 +206,7 @@ test('workflow check_app_page accepts the app page as built and rejects the noti
   const page = readFileSync(resolve(root, 'app/index.html'), 'utf8');
   assert.equal(check(page), 0);
   assert.equal(check(page.replace('src="./app.js"', 'src="./app.js?v=0123456789"')), 0);
-  assert.equal(check(movedNoticeHtml('https://bokdoong.com/work/app/', 'workonplus.com')), 1);
+  assert.equal(check(movedNoticeHtml('https://workonplus.com/work/app/')), 1);
 });
 
 // WEB1-페이지삭제 D1: work.bokdoong.com answers Web1 paths with the 410 one-line notice; share·about·favicon.svg stay 200.

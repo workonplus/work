@@ -35,6 +35,26 @@ for(const width of WIDTHS){
     expect(errors).toEqual([]);
   });
 
+  test(`[노트로 이어 쓰기]를 누르고 저장이 끝나기 전에 뒤로 가면 보던 화면 그대로, 노트는 목록에 (${width})`,async({page})=>{
+    const {errors,db}=await linkFixture(page,width,{highlights:[highlight(H1)]});
+    let release;const held=new Promise(r=>{release=r});let asked=0;
+    await page.route(u=>u.pathname==='/rest/v1/app_notes',async route=>{if(route.request().method()!=='POST')return route.fallback();asked++;await held;return route.fallback()});
+    await openNotes(page);await openNote(page,N1);
+    await markOf(page).click();
+    await menu(page).getByRole('button',{name:'노트로 이어 쓰기'}).click();
+    await expect.poll(()=>asked).toBe(1);
+    await page.goBack();
+    await expect(detailOf(page)).toBeHidden();
+    const at=page.url();
+    release();
+    await expect(page.locator('#kptuNotices, .kptu-notice, [role="status"]').filter({hasText:'노트를 만들었어요 · 밑줄과 이어 두었어요'}).first()).toBeVisible();
+    await expect(page.locator('[data-note-row]').filter({hasText:'가상 첫 노트'})).toHaveCount(2); // 원래 노트 + 방금 만든 노트
+    await expect(detailOf(page)).toBeHidden();
+    expect(page.url()).toBe(at);
+    expect(db.ties.length).toBe(1);
+    expect(errors).toEqual([]);
+  });
+
   test(`밑줄 [연결하기] → ↔N → [연결 1개 보기]; 본문 글자는 그대로 (${width})`,async({page})=>{
     const {errors,db}=await linkFixture(page,width,{highlights:[highlight(H1)]});
     await openNotes(page);await openNote(page,N1);

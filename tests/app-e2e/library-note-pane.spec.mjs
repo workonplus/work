@@ -145,6 +145,20 @@ async function editWindow(page){
   const win=page.locator('.ed-window');await expect(win.locator('[data-edw-title]')).toHaveValue('가상 노트 하나');
   return win;
 }
+// 이슈 #5553: 오른쪽 목록에서 펼친 폴더 안의 노트(노트 폴더 ≠ 칸 폴더)를 누르면 아무 일이 없던 고장.
+for(const width of [690,1280])test(`목록 안에서 펼친 폴더의 노트를 눌러도 읽기로 열리고 뒤로가기는 보던 목록 ${width}`,async({page})=>{
+  const {errors}=await boot(page,width);
+  await page.locator(`#documentList details[data-lu-node="f:${LA}"] > summary`).click();
+  await noteRow(page,N1).click();
+  await expect(read(page)).toBeVisible();
+  await expect(read(page).locator('.lu-nr-crumb-i')).toHaveText(['업무 자료','가상 A','가상 노트 하나']);
+  await expect(page.locator('#libraryFolderNav')).toBeVisible();
+  await page.goBack();
+  await expect(read(page)).toHaveCount(0);
+  await expect(noteRow(page,N1)).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('저장 답이 늦을 때 창을 먼저 닫아도 답이 오면 읽기에 반영 (PC 1280)',async({page})=>{
   const {errors,s}=await boot(page,1280);
   await enter(page,LA,1280);

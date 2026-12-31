@@ -1673,6 +1673,10 @@ button.report-filter-chip.is-on{ border-color:var(--ds-line); } /* S56-11: ▾ �
 :root .ui-swatches-tight .ui-swatch::after{ content:""; position:absolute; inset:calc((100% - var(--kptu-touch-target,44px)) / 2) 0; }
 /* V90-HL3 동그라미 칸(shape 'round' — color-swatch.mjs): 보이는 칸만 동그라미(--ds-swatch-dot 20px). 누르는 칸·고름 표시는 그대로. 쓰는 곳: 고른 글 줄 형광펜 색. */
 :root .ui-swatch-round .ui-swatch-fill{ width:var(--ds-swatch-dot); height:var(--ds-swatch-dot); border-radius:50%; }
+/* 요청 5559번 선 칸(shape 'line'): 밑줄 색 고르기. 보이는 칸만 짧은 선이고 누르는 칸은 그대로. 고름은 선 둘레 얇은 테두리만(✓는 선보다 커서 두지 않는다). */
+:root .ui-swatch-line .ui-swatch-fill{ width:calc(var(--ds-swatch-dot) * .8); height:var(--ds-swatch-line); border:0; border-radius:var(--ds-swatch-line); }
+:root .ui-swatch-line:is([aria-pressed="true"],[aria-checked="true"]) .ui-swatch-fill{ outline-offset:var(--ds-swatch-line); }
+:root .ui-swatch-line:is([aria-pressed="true"],[aria-checked="true"]) .ui-swatch-fill::after{ content:none; }
 /* UI-고른것접기(PROFILE-담당사업장접기, pick-fold.mjs): 긴 체크 목록 = 고른 것 + 접힌 '그 외 n'(맨 위 찾기 칸). 새 색·카드 없음, 토큰만. */
 :root .pick-fold>summary,:root .pick-others>summary{ display:flex; align-items:center; gap:6px; min-height:var(--ds-compact-height); cursor:pointer; list-style:none; }
 :root .pick-fold>summary::-webkit-details-marker,:root .pick-others>summary::-webkit-details-marker{ display:none; }
@@ -2184,6 +2188,9 @@ button.icon-btn.ds-cam:has(.ds-cam-count){ display:inline-flex; align-items:cent
 .nbx-group:is([data-nbx-kind="upcoming"],[data-nbx-kind="waiting"],[data-nbx-kind="promise"],[data-nbx-kind="bargain"]) > details > summary{ background:var(--kptu-group-work-bg); color:var(--kptu-group-work-ink); }
 .nbx-group[data-nbx-kind="waiting"] [data-wait-pending] :is(.nbx-body,.nbx-meta,.row-act.nbx-body-btn){ color:var(--kptu-muted); } /* 아직 기다리는 중 = 흐리게(숫자에 안 셈) */
 .nbx-group[data-nbx-kind="family"] > details > summary{ background:var(--kptu-group-family-bg); color:var(--kptu-group-family-ink); }
+/* 머리 줄 오른쪽 단추(groupHtml tool, 요청 5555번 [모두 삭제]): 꺾쇠 왼쪽, 머리 줄의 넓은 누름 자리 위. */
+.nbx-group:has(> .forget-clear){ position:relative; }
+.nbx-group > .forget-clear{ position:absolute; z-index:1; top:0; right:calc(var(--ds-row-pad-x,10px) * 2.5); min-height:var(--ds-compact-height,32px); color:inherit; }
 .nbx-group[data-nbx-kind="work"] .nbx-src{ background:var(--kptu-group-work-bg); color:var(--kptu-group-work-ink); }
 .nbx-group[data-nbx-kind="family"] .nbx-src{ background:var(--kptu-group-family-bg); color:var(--kptu-group-family-ink); }
 /* 기억할 것 상자(family-remind.js, 공용 상자 tone forget): 업무·가족 색 쌍(머리 줄 글자색은 --nbx-ink가 상자 머리에 이미 쓰인다). 목록 규칙 앞뒤 순서는 아래 '네 덩어리'. */

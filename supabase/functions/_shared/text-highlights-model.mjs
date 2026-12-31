@@ -31,6 +31,14 @@ export function memoQuote(text) {
   return t ? t.slice(0, MEMO_QUOTE_MAX).trim() || null : null;
 }
 export const isHighlight = h => h?.mark_kind === 'highlight';
+// 진짜 밑줄(요청 5559번): 형광 줄과 한 식구다 — 같은 줄(mark_kind 'highlight'·색)에 모양 칸(mark_style, DB 20270206000000)만 다르다. 비움 = 칠하기(지금까지의 모든 형광 줄),
+// 'underline' = 글자 아래 선. 그래서 댓글·연결·모아 보기·지우기가 형광펜과 같은 길을 그대로 쓴다. 옛 '밑줄 저장' 줄(mark_kind 비움)은 이 모양이 아니다(모양·기록 그대로).
+export const FILL = 'fill', UNDERLINE = 'underline';
+export const STYLE_NAMES = Object.freeze({fill: '형광펜', underline: '밑줄'});
+export const styleOf = v => (v === UNDERLINE ? UNDERLINE : FILL);
+export const markStyle = h => (isHighlight(h) ? styleOf(h.mark_style) : FILL);
+export const isUnderline = h => markStyle(h) === UNDERLINE;
+export const otherStyle = v => (styleOf(v) === UNDERLINE ? FILL : UNDERLINE);
 // HLS1(요청 3946번, 사용자 2026-12-09): 읽을 거리 글 아래 AI '요약'·'시사점' 칸에도 칠한다. 줄마다 어느 칸인지(source_part, DB 20261209230000):
 // 비움 = 글 본문(지금까지의 모든 줄), 'summary' = 요약 칸, 'implications' = 시사점 칸. 위치(고른 글·앞뒤 글)는 그 칸 글자 기준이라
 // 칠하기·자리 찾기·메모 한 줄·지우기는 모두 같은 칸 줄끼리만 본다(같은 글자가 본문과 요약에 함께 있어도 섞이지 않게). 칸은 넣을 때만 정한다.
@@ -80,14 +88,17 @@ export function memosOfRow(h, memos, others = []) {
   });
 }
 // 마지막에 쓴 형광 색: 내 형광 줄 중 가장 최근에 칠하거나 색을 바꾼 줄의 색(서버 줄에서 읽으므로 다른 기기에서도 같다). 없으면 노랑.
-export function lastColor(list) {
+export const lastColor = list => { const h = lastUsed(list); return h ? markColor(h.mark_color) : DEFAULT_COLOR; };
+// 마지막에 쓴 모양(칠하기·밑줄)도 같은 줄에서 읽는다. 없으면 칠하기.
+export const lastStyle = list => markStyle(lastUsed(list));
+function lastUsed(list) {
   let best = null, at = -Infinity;
   for (const h of Array.isArray(list) ? list : []) {
     if (!isHighlight(h)) continue;
     const t = Math.max(Date.parse(h.updated_at || '') || -Infinity, Date.parse(h.created_at || '') || -Infinity);
     if (t > at) { at = t; best = h; }
   }
-  return best ? markColor(best.mark_color) : DEFAULT_COLOR;
+  return best;
 }
 // 고른 자리 [start, end)와 겹치는 형광 표시(칠한 자리 목록 ranges = markRanges 답, rows = 그 글의 줄들). 첫 번째만.
 export function highlightAt(ranges, rows, start, end) {
@@ -131,7 +142,7 @@ export function highlightBody(workspaceId, src, quote, {prefix = '', suffix = ''
   if (!s || !q || typeof workspaceId !== 'string' || !workspaceId) return null; // 작업공간 열쇠는 서버(외래 키·RLS)가 확인
   const body = {workspace_id: workspaceId, source_type: s.type, source_id: s.id, quote: q, quote_prefix: String(prefix).slice(-EDGE), quote_suffix: String(suffix).slice(0, EDGE),
     memo: cleanMemo(memo), source_title: s.title, source_media: s.media, source_date: s.date, source_url: s.url};
-  if (mark?.kind === 'highlight') Object.assign(body, {memo: null, mark_kind: 'highlight', mark_color: markColor(mark.color)});
+  if (mark?.kind === 'highlight') Object.assign(body, {memo: null, mark_kind: 'highlight', mark_color: markColor(mark.color), ...(styleOf(mark.style) === UNDERLINE ? {mark_style: UNDERLINE} : {})}); // 모양 칸은 밑줄만 보낸다(DB 적용 전에도 칠하기는 그대로)
   if (s.part) body.source_part = s.part; // HLS1: 본문은 칸을 보내지 않는다(DB 적용 전에도 본문 칠하기는 그대로 된다)
   return body;
 }
@@ -255,6 +266,8 @@ export function jumpDelta({top, height, bandTop, bandBottom, tol = 2}) {
   const d = top - want;
   return Math.abs(d) <= tol ? 0 : d;
 }
+// 칠하기와 밑줄은 서로 다른 켜에 그린다: 같은 글자에 둘을 함께 쓸 수 있고, 같은 모양끼리 겹치면 지금처럼 먼저 찾은 것만. 답: [칠한 자리(옛 밑줄 줄 포함), 밑줄 자리] — 이 차례로 감싸면 밑줄이 안쪽이다.
+export const markLayers = (full, list) => [FILL, UNDERLINE].map(s => markRanges(full, (Array.isArray(list) ? list : []).filter(h => markStyle(h) === s)));
 // 겹치는 밑줄은 먼저 찾은 것만 칠한다(새 것이 위 — 목록 차례 그대로). 답: [{start, end, id}] 앞에서 뒤 차례.
 export function markRanges(full, list) {
   const out = [];
@@ -267,7 +280,7 @@ export function markRanges(full, list) {
 // V90-HL3: 칠한 곳(mark)을 지울 때 함께 지울 메모 = 그 칠 자리와 겹치는 메모 중, 같은 글의 다른 칠이 아직 덮고 있지 않은 것.
 // full = 글 칸 글자, memos = 그 글의 메모들(quote 있는 것), mark = 지울 형광 줄, others = 그 글의 다른 형광 줄들. 순수 계산(DOM·서버 없음).
 export function memosUnderMark(full, memos, mark, others) {
-  const ranges = list => markRanges(full, list);
+  const ranges = list => markLayers(full, list).flat();
   const mine = ranges([mark]).find(r => r.id === mark?.id);
   if (!mine) return [];
   const rest = ranges((Array.isArray(others) ? others : []).filter(h => h && h.id !== mark.id));

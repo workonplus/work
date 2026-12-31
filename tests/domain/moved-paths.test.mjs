@@ -86,13 +86,12 @@ test('로그인(브라우저): 새 주소에서 시작해 새 주소로 돌아�
   }
 });
 
-test('로그인(브라우저, 옛 주소 탭에서 시작): 안내가 뜨고, 단추는 한 번 쓰는 로그인 값을 새 주소로 넘기지 않는다', async () => {
-  const {back} = await signIn(OLD, {returnTo: `${OLD}/work/app/?view=tasks`});
-  assert.ok(back.includes('code=') && back.includes('lr='));
-  const at = await open(back);
-  assert.equal(at.pages.length, 0);
-  assert.equal(at.notice, `${NEW}/work/app/?view=tasks`);
-  isApp(await open(at.notice), at.notice, 0);
+test('로그인(workonplus.com, 이슈 5561): 이 주소에서 시작해 이 주소로 돌아오고 bokdoong.com을 지나지 않는다', async () => {
+  for (const path of ['/work/app/', '/work/app/?view=tasks', '/work/app/save/?url=x']) {
+    const {back, login} = await signIn(OLD, {returnTo: OLD + path});
+    assert.ok(back.includes('code=') && back.includes('lr='));
+    for (const href of [login, back]) { isApp(await open(href), href, 0); assert.equal(new URL(href).origin, OLD); }
+  }
 });
 
 test('로그인(깔린 옛 폰 앱): 앱 안은 옛 주소 그대로, 폰 브라우저에서 돌아온 화면과 그 스크립트도 옛 주소에서 바로 열린다', async () => {
@@ -137,26 +136,37 @@ test('Claude 연결 동의: Site URL이 옛 값이어도 새 값이어도 새 �
   assert.equal(new URL(back).searchParams.get('authorization_id'), 'synthetic-request');
 });
 
-test('구글 다시 연결: 서버가 돌려보내는 주소가 # 뒤 마무리 표까지 새 주소에 닿는다(함수를 새로 배포하기 전에도)', async () => {
-  const appUrl = /const APP_URL = '([^']+)';/.exec(read('supabase/functions/public-policy-drive/index.ts'))[1];
+test('구글 연결: 시작한 주소로 # 뒤 마무리 표까지 돌아온다 — bokdoong.com은 그 주소, workonplus.com은 workonplus.com(이슈 5561)', async () => {
+  const drive = read('supabase/functions/public-policy-drive/index.ts');
+  const appUrl = /const APP_URL = '([^']+)';/.exec(drive)[1];
   assert.equal(appUrl, `${NEW}/work/app/`);
-  for (const query of ['view=calendar&google=error&reason=not_finished', 'view=calendar&google=denied', 'view=calendar&google=connected', 'view=library&drive=error&reason=not_finished', 'view=library&drive=connected']) {
+  assert.match(drive, /const WORKON_ORIGIN = 'https:\/\/workonplus\.com';\nconst WORKON_APP_URL = `\$\{WORKON_ORIGIN\}\/work\/app\/`;/);
+  for (const base of [appUrl, `${OLD}/work/app/`]) for (const query of ['view=calendar&google=error&reason=not_finished', 'view=calendar&google=denied', 'view=calendar&google=connected', 'view=library&drive=error&reason=not_finished', 'view=library&drive=connected']) {
     for (const native of ['', '&native=android']) {
-      const tail = `?${query}${native}#gfin=${'s'.repeat(48)}`;
-      isApp(await open(appUrl + tail), appUrl + tail, 0);
-      isApp(await open(`${OLD}/work/app/${tail}`), appUrl + tail, 1); // 아직 옛 함수일 때
+      const href = `${base}?${query}${native}#gfin=${'s'.repeat(48)}`;
+      isApp(await open(href), href, 0);
     }
   }
-  // 마무리(finish)는 연결을 시작한 화면이 부른다: 새 주소와, 옛 폰 앱의 옛 주소.
-  const allowed = /const ALLOWED_ORIGINS = new Set\(\[([\s\S]*?)\]\)/.exec(read('supabase/functions/public-policy-drive/index.ts'))[1];
+  // 마무리(finish)는 연결을 시작한 화면이 부른다.
+  const allowed = /const ALLOWED_ORIGINS = new Set\(\[([\s\S]*?)\]\)/.exec(drive)[1];
   for (const origin of [NEW, OLD]) assert.ok(allowed.includes(`'${origin}'`), origin);
 });
 
-test('원드라이브 연결: 등록된 돌아올 주소가 옛 값이어도 새 값이어도 새 주소에서 이어진다', async () => {
-  const back = `${NEW}/work/app/onedrive-return.html?code=synthetic&state=synthetic~photos`;
-  isApp(await open(back), back, 0);
-  isApp(await open(back.replace(NEW, OLD)), back, 1);
-  isApp(await open(back.replace(NEW, 'https://desk.bokdoong.com')), back, 1);
+test('원드라이브 연결: 등록된 돌아올 주소는 하나이고, 시작한 주소의 앱으로 이어진다(이슈 5561: 꼬리 won)', async () => {
+  const {odAuthUrlBack} = await import('../../app/diary-onedrive.js');
+  const run = href => { let to = ''; const at = new URL(href); vm.runInNewContext(read('app/onedrive-return.js'), {location: {search: at.search, replace: next => { to = new URL(next, at).href; }}, URLSearchParams}); return to; };
+  for (const [host, origin, back, tail, view] of [['bokdoong.com', NEW, 'photos', '~photos', 'photos'], ['bokdoong.com', NEW, 'diary', '', 'diary'], ['workonplus.com', OLD, 'photos', '~wonphotos', 'photos'], ['workonplus.com', OLD, 'diary', '~won', 'diary']]) {
+    const state = new URL(odAuthUrlBack('https://login.microsoftonline.com/x?state=synthetic', back, host)).searchParams.get('state');
+    assert.equal(state, 'synthetic' + tail);
+    const page = `${NEW}/work/app/onedrive-return.html?code=synthetic-code&state=${encodeURIComponent(state)}`;
+    for (const registered of [NEW, OLD, 'https://desk.bokdoong.com']) {
+      const at = await open(page.replace(NEW, registered));
+      isApp(at, page);
+      const done = run(at.url);
+      assert.equal(done, `${origin}/work/app/?view=${view}#onedrive_code=synthetic-code&onedrive_state=synthetic`);
+      isApp(await open(done), done, 0);
+    }
+  }
 });
 
 test('공유 링크: 지금까지 나간 모든 모양이 값 그대로 공유 화면에 닿고, 그 주소의 읽기를 서버가 받는다', async () => {
@@ -192,16 +202,24 @@ test('블로그 링크: 옛 주소로 나간 글·게시판이 새 블로그 주
   assert.ok(SHARE_READERS.has(BLOG_ORIGIN));
 });
 
-test('옛 앱 주소(브라우저): 안내나 넘김을 거쳐 같은 화면의 새 주소에 닿고 맴돌지 않는다', async () => {
-  const want = `${NEW}/work/app/?view=calendar&day=2027-01-02`;
-  for (const host of ['workonplus.com', 'www.workonplus.com', 'nojoplus.com', 'www.nojoplus.com', 'desk.bokdoong.com', 'bokdoong.com']) {
-    for (const path of ['/?', '/work/app?', '/work/app/?']) {
-      const at = await open(`https://${host}${path}view=calendar&day=2027-01-02`);
-      isApp(at.notice ? await open(at.notice) : at, want);
-      assert.equal(Boolean(at.notice), /workonplus|nojoplus/.test(host), host);
+test('옛 앱 주소(브라우저): nojoplus.com·www는 workonplus.com의 같은 화면에, 운영자 주소는 bokdoong.com에 닿고 맴돌지 않는다', async () => {
+  const query = '?view=calendar&day=2027-01-02';
+  for (const [host, to] of [['workonplus.com', OLD], ['www.workonplus.com', OLD], ['nojoplus.com', OLD], ['www.nojoplus.com', OLD], ['desk.bokdoong.com', NEW], ['bokdoong.com', NEW]]) {
+    for (const path of ['/', '/work/app', '/work/app/']) {
+      const at = await open(`https://${host}${path}${query}`);
+      isApp(at.notice ? await open(at.notice) : at, `${to}/work/app/${query}`);
+      assert.equal(Boolean(at.notice), /nojoplus/.test(host), host);
     }
   }
   isApp(await open('https://arsenal.bokdoong.com/'), `${NEW}/work/app/?view=arsenal`, 1);
+});
+
+test('운영자 주소에서 넘겨 보내는 안내의 단추(이슈 5561): 같은 화면으로, 폰 앱 안에서는 늘 브라우저로 나가는 www로 — 끝은 같은 앱', async () => {
+  const {workonUrl} = await import('../../app/other-address-model.mjs');
+  const from = `${NEW}/work/app/?view=note&handoff=sealed&code=c&lr=x&google=finish&reason=gfin#gfin=abc`;
+  assert.equal(workonUrl(from), `${OLD}/work/app/?view=note`);
+  assert.equal(workonUrl(from, {phone: true}), 'https://www.workonplus.com/work/app/?view=note');
+  for (const phone of [false, true]) isApp(await open(workonUrl(from, {phone})), `${OLD}/work/app/?view=note`);
 });
 
 test('봇 [열기]: 서버 기본값이 새 주소의 앱이고 바로 열린다', async () => {

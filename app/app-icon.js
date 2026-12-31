@@ -4,6 +4,7 @@
 // - 앱 안 표시와 파비콘은 같은 그림 하나(여기서 바탕색 위에 얹어 만든 것)를 쓴다. 나중에 그리는 머리 표시(홈)는 head-mark.mjs가 같은 주소를 넣는다.
 // - viewPrefs는 view-prefs.js가 창에 걸어 둔 같은 것(window.KPTUViewPrefs)을 쓴다 — 그 파일이 켤 때 이 파일을 부르므로 서로 import하지 않는다.
 // - 저장이 안 되면(거절·끊김) 앞서 고른 것으로 되돌리고 한 줄 알린다.
+import {FACE} from './brand/brand.mjs';
 import {setHeadMarkSrc} from './head-mark.mjs';
 import {colorOf, faceOfIcon, iconOf, isDefaultIcon, sameIcon, storedIcon} from './app-icon-model.mjs';
 
@@ -62,6 +63,7 @@ function paint(src) {
 let turn = 0;
 /** 지금 고른 아이콘을 입힌다. 뒤에 고른 것이 있으면 앞 것은 버린다(그림 받는 차례가 뒤바뀌어도 마지막 고른 것). */
 export async function showIcon(value = currentIcon()) {
+  if (FACE.workon) return; // workonplus.com은 늘 WORK ON+ 아이콘이다(이슈 5561)
   const mine = ++turn, icon = iconOf(value);
   try {
     const src = isDefaultIcon(icon) ? null : await compose(icon);

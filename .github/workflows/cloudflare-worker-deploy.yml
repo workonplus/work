@@ -168,7 +168,7 @@ jobs:
           set -euo pipefail
           # Resolve the release URLs from the tree GitHub Pages serves before any production request.
           # A read/parse failure exits the step through set -e (no fallback URLs).
-          # BRAND-복둥닷컴 ③: the URLs are on bokdoong.com, the Web2 host in use (workonplus.com and nojoplus.com show the moved notice).
+          # BRAND-복둥닷컴 ③: the URLs are on bokdoong.com, the operator's Web2 host (workonplus.com serves the same files under the name WORK ON+; nojoplus.com shows the moved notice).
           asset_urls="$(node scripts/cloudflare-check-urls.mjs "$PAGES_TREE")"
           IFS=$'\t' read -r APP_URL LOADER_URL PWA_URL SW_URL APP_ICON_URL <<< "$asset_urls"
           USER_AGENT='Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/140 Safari/537.36'
@@ -270,11 +270,10 @@ jobs:
           }
 
           # DOMAIN-workonplus PR-B: nojoplus.com app addresses answer one notice page (200, noindex) whose link keeps the path.
-          # BRAND-복둥닷컴 ③: workonplus.com answers the same notice with its own title (third argument).
           check_moved_notice() {
             local url="$1"
             local href="$2"
-            local title="${3:-복둥닷컴으로 옮겼어요}"
+            local title="${3:-WORK ON+에서 이어서 쓰세요}"
             local result=""
             local body=""
             local code=""
@@ -342,15 +341,19 @@ jobs:
           }
 
           # The app's own first page (not the moved notice, which is 200 too): its script tag, with the build's ?v=.
+          # The second argument is the app's name in <title> (이슈 5561), when the check is about the name too.
           check_app_page() {
             local url="$1"
+            local title="${2:-}"
             local body=""
 
             for attempt in {1..20}; do
               body="$(curl --silent --show-error --connect-timeout 10 --max-time 30 --header "User-Agent: $USER_AGENT" "$url" || true)"
               if grep -qE 'src="\./app\.js(\?v=[0-9a-f]{10})?"' <<< "$body"; then
-                echo "OK  $url -> the app"
-                return 0
+                if [[ -z "$title" ]] || grep -qF "<title>$title</title>" <<< "$body"; then
+                  echo "OK  $url -> the app${title:+ ($title)}"
+                  return 0
+                fi
               fi
               echo "WAIT ($attempt/20)  $url"
               sleep 5
@@ -438,13 +441,14 @@ jobs:
           check_redirect 'https://bokdoong.com/post/0000000000' 'https://blog.bokdoong.com/post/0000000000'
           check_200 'https://bokdoong.com/work/app/native-callback.html?native=android' 'text/html'
           check_200 'https://bokdoong.com/work/app/onedrive-return.html' 'text/html'
-          # workonplus.com shows the moved notice; registered return addresses go to the same address on bokdoong.com, and the old
-          # phone app (its own User-Agent mark) and its sign-in return page still get the app.
-          moved_title='주소가 bokdoong.com으로 바뀌었어요'
-          check_moved_notice 'https://workonplus.com/' 'https://bokdoong.com/work/app/' "$moved_title"
-          check_moved_notice 'https://workonplus.com/work/app/?view=calendar' 'https://bokdoong.com/work/app/?view=calendar' "$moved_title"
+          # 이슈 5561: workonplus.com is the app under the name WORK ON+ for every browser and for the old phone app (its own User-Agent mark);
+          # a Google connection that began there finishes there, and the OneDrive return page still goes to bokdoong.com.
+          check_redirect 'https://workonplus.com/' 'https://workonplus.com/work/app/'
+          check_app_page 'https://workonplus.com/work/app/' 'WORK ON+'
+          check_app_page 'https://workonplus.com/work/app/?view=calendar&google=error&native=android' 'WORK ON+'
+          check_app_page 'https://bokdoong.com/work/app/' '복둥닷컴'
+          check_200 'https://workonplus.com/work/app/icons/workon/app-icon.svg' 'image/svg+xml'
           check_redirect 'https://workonplus.com/work/app/onedrive-return.html?probe=1' 'https://bokdoong.com/work/app/onedrive-return.html?probe=1'
-          check_redirect 'https://workonplus.com/work/app/?view=calendar&google=error&native=android' 'https://bokdoong.com/work/app/?view=calendar&google=error&native=android'
           check_200 'https://workonplus.com/work/app/native-callback.html?native=android' 'text/html'
           BROWSER_AGENT="$USER_AGENT"
           USER_AGENT="$BROWSER_AGENT KPTUAndroid/0.5.70"
@@ -454,8 +458,8 @@ jobs:
           check_redirect 'https://www.workonplus.com/work/app/?view=calendar' 'https://workonplus.com/work/app/?view=calendar' 301
           # nojoplus.com: www still goes to nojoplus.com with 301; its app addresses show the notice for the new address.
           check_redirect 'https://www.nojoplus.com/work/app/?view=calendar' 'https://nojoplus.com/work/app/?view=calendar' 301
-          check_moved_notice 'https://nojoplus.com/' 'https://bokdoong.com/work/app/'
-          check_moved_notice 'https://nojoplus.com/work/app/?view=calendar' 'https://bokdoong.com/work/app/?view=calendar'
+          check_moved_notice 'https://nojoplus.com/' 'https://workonplus.com/work/app/'
+          check_moved_notice 'https://nojoplus.com/work/app/?view=calendar' 'https://workonplus.com/work/app/?view=calendar'
           check_redirect 'https://desk.bokdoong.com/' 'https://bokdoong.com/work/app/'
           check_redirect 'https://desk.bokdoong.com/work/app/?view=library&drive=connected' 'https://bokdoong.com/work/app/?view=library&drive=connected'
           check_redirect 'https://desk.bokdoong.com/work/app/onedrive-return.html?probe=1' 'https://bokdoong.com/work/app/onedrive-return.html?probe=1'

@@ -31,7 +31,9 @@ test('app functions accept bokdoong.com and workonplus.com exactly, never the bl
   for (const file of ['auth-handoff/index.ts', 'public-policy-drive/index.ts', '_shared/web-cors.ts']) {
     const code = read(file).replace(/\/\/ .*$/gm, '');
     const origins = [...code.matchAll(/['"](https?:\/\/(?:[a-z0-9-]+\.)*(?:bokdoong|workonplus|nojoplus)\.com)['"]/g)].map(m => m[1]);
-    for (const app of ['https://bokdoong.com', 'https://workonplus.com']) assert.equal(origins.filter(o => o === app).length, 1, `${file} ${app}`);
+    // 이슈 5561: 드라이브 연결은 workonplus.com에서 시작했는지도 이 글자 하나(WORKON_ORIGIN)로 가른다.
+    const twice = file.startsWith('public-policy-drive') ? 2 : 1;
+    for (const [app, times] of [['https://bokdoong.com', 1], ['https://workonplus.com', twice]]) assert.equal(origins.filter(o => o === app).length, times, `${file} ${app}`);
     assert.deepEqual(origins.filter(o => /^http:|\/\/(?:blog|share|www)\./.test(o)), [], file);
     assert.doesNotMatch(code, /(?:endsWith|includes)\(['"]\.?(?:bokdoong|workonplus)|\*\.(?:bokdoong|workonplus)/, file);
   }
